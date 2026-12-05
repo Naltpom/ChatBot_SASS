@@ -1,11 +1,12 @@
 // FICHIER COPIÉ depuis shared/cm-core/clip-jobs.test.ts : ne le modifiez pas ici (node shared/sync.mjs).
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import type { Clip, Job, JobSummary, Segment, Settings, Step, StepName } from './clip.ts'
+import type { Clip, ClipPublication, Job, JobSummary, Segment, Settings, Step, StepName } from './clip.ts'
 import {
-  DEFAULT_FILTERS, DEFAULT_SERIES_PREFS, SERIES_PROBLEM, STATUS_PILL, canEdit, clipFileName, cookieLines, costRows, editLimit,
-  isStudio, jobPollActive, listPollActive, localInput, manualClip, notBefore, optionsOf, orderClips, parseCurrent, parseFilters,
-  parseSeriesPrefs, postRef, rangePick, searchPlan, segInClip, segmentSpan, seriesProblems, stepperClamp, toMin, tooLong, videoKey,
+  DEFAULT_FILTERS, DEFAULT_SERIES_PREFS, PUBLICATION_MARK, PUBLICATION_PILL, SERIES_PROBLEM, STATUS_PILL, canEdit, clipFileName,
+  cookieLines, costRows, editLimit, isPartial, isStudio, jobPollActive, listPollActive, localInput, manualClip, notBefore, optionsOf,
+  orderClips, parseCurrent, parseFilters, parseSeriesPrefs, postRef, publicationLine, publicationParts, publicationPill,
+  publicationShown, rangePick, scheduleHint, searchPlan, segInClip, segmentSpan, seriesProblems, stepperClamp, toMin, tooLong, videoKey,
 } from './clip-jobs.ts'
 
 const JOB_ID = '20261204-141530-a1b2c3'
@@ -215,4 +216,83 @@ test('cookies.txt : lignes de cookies seulement', () => {
   const text = '# Netscape HTTP Cookie File\r\n\r\n.youtube.com\tTRUE\t/\tTRUE\t0\tPREF\tx\n#HttpOnly_.youtube.com\tTRUE\t/\tTRUE\t0\tSID\ty\n   \n# fin'
   assert.deepEqual(cookieLines(text), ['.youtube.com\tTRUE\t/\tTRUE\t0\tPREF\tx', '#HttpOnly_.youtube.com\tTRUE\t/\tTRUE\t0\tSID\ty'])
   assert.deepEqual(cookieLines(''), [])
+})
+
+const pub = (p: Partial<ClipPublication> = {}): ClipPublication => ({
+  state: 'none', published: 0, scheduled: 0, failed: 0, removed: 0, draft: 0, manual: 0, next_at: null, published_at: null,
+  platforms: [], ...p,
+})
+
+test('publicationParts : rien sans programmation, zéros omis, ordre, singulier et pluriel, tons', () => {
+  assert.deepEqual(publicationParts(undefined), [])
+  assert.deepEqual(publicationParts(null), [])
+  assert.deepEqual(publicationParts({ published: 0, scheduled: 0, failed: 0, none: 5 }), [], 'aucun clip programmé : 5/5 clips seulement')
+  assert.deepEqual(publicationParts({ published: 0, scheduled: 3, failed: 0, none: 2 }), [
+    { text: '{n} planifiés', vars: { n: 3 }, tone: 'info' },
+    { text: '{n} non programmés', vars: { n: 2 }, tone: 'muted' },
+  ])
+  assert.deepEqual(publicationParts({ published: 2, scheduled: 2, failed: 2, none: 2 }).map(p => [p.text, p.tone]), [
+    ['{n} publiés', 'ok'], ['{n} planifiés', 'info'], ['{n} en échec', 'danger'], ['{n} non programmés', 'muted'],
+  ])
+  assert.deepEqual(publicationParts({ published: 1, scheduled: 1, failed: 1, none: 1 }).map(p => p.text),
+    ['{n} publié', '{n} planifié', '{n} en échec', '{n} non programmé'])
+  assert.deepEqual(publicationParts({ published: 1, scheduled: 0, failed: 0, none: 0 }), [{ text: '{n} publié', vars: { n: 1 }, tone: 'ok' }])
+  assert.deepEqual(publicationParts({ published: 0, scheduled: 0, failed: 1, none: 3 }).map(p => p.text), ['{n} en échec', '{n} non programmés'])
+})
+
+test('publicationPill : partiel « Publié n/total », sinon pastille de l’état', () => {
+  const partial = pub({ state: 'published', published: 1, scheduled: 1, failed: 1 })
+  assert.ok(isPartial(partial))
+  assert.deepEqual(publicationPill(partial), { text: 'Publié {n}/{total}', vars: { n: 1, total: 3 }, tone: 'ok' })
+  assert.ok(!isPartial(pub({ state: 'published', published: 2 })))
+  assert.ok(!isPartial(pub({ state: 'scheduled', scheduled: 1, failed: 1 })))
+  for (const state of ['none', 'scheduled', 'published', 'failed'] as const) {
+    assert.deepEqual(publicationPill(pub({ state })), { text: PUBLICATION_PILL[state].label, vars: {}, tone: PUBLICATION_PILL[state].tone })
+  }
+  assert.deepEqual(PUBLICATION_PILL, {
+    published: { label: 'Publié', tone: 'ok' }, scheduled: { label: 'Planifié', tone: 'info' },
+    failed: { label: 'En échec', tone: 'danger' }, none: { label: 'Non programmé', tone: 'muted' },
+  })
+  assert.deepEqual(PUBLICATION_MARK, { published: '✓', scheduled: '📅', failed: '⚠', none: '' })
+})
+
+test('publicationShown : « Non programmé » sur un clip créé seulement, autre état quel que soit le statut', () => {
+  assert.ok(publicationShown({ status: 'done', publication: pub() }))
+  assert.ok(!publicationShown({ status: 'draft', publication: pub() }))
+  assert.ok(publicationShown({ status: 'draft', publication: pub({ state: 'scheduled', scheduled: 1 }) }))
+  assert.ok(!publicationShown({ status: 'done' }), 'API sans état de publication : rien')
+})
+
+test('publicationLine : une ligne par état, à la main, plateformes', () => {
+  assert.equal(publicationLine(undefined), null)
+  assert.equal(publicationLine(pub()), null)
+  const at = '2026-12-05T09:00:00Z'
+  assert.deepEqual(publicationLine(pub({ state: 'scheduled', scheduled: 2, next_at: at, platforms: ['instagram', 'youtube'] })),
+    { text: 'Programmé le {date} · {platforms}', vars: { platforms: 'Instagram, YouTube' }, tone: 'info', at })
+  assert.deepEqual(publicationLine(pub({ state: 'scheduled', scheduled: 1, next_at: at })),
+    { text: 'Programmé le {date}', vars: {}, tone: 'info', at })
+  assert.deepEqual(publicationLine(pub({ state: 'scheduled', scheduled: 1, next_at: at, platforms: ['youtube'] }))?.vars, { platforms: 'YouTube' })
+  assert.deepEqual(publicationLine(pub({ state: 'scheduled', scheduled: 1, next_at: at, platforms: ['mastodon'] }))?.vars,
+    { platforms: 'mastodon' }, 'plateforme inconnue gardée telle quelle')
+  assert.deepEqual(publicationLine(pub({ state: 'scheduled', scheduled: 2, manual: 2, platforms: ['tiktok'] })),
+    { text: 'À terminer à la main dans le planning', vars: {}, tone: 'info', at: null })
+  assert.equal(publicationLine(pub({ state: 'scheduled', scheduled: 2, manual: 1, next_at: at }))?.at, at)
+  assert.deepEqual(publicationLine(pub({ state: 'published', published: 1, published_at: at })),
+    { text: 'Publié le {date}', vars: {}, tone: 'ok', at })
+  assert.deepEqual(publicationLine(pub({ state: 'failed', failed: 1 })),
+    { text: 'Échec de la publication : à revoir dans le planning', vars: {}, tone: 'danger', at: null })
+})
+
+test('scheduleHint : pourquoi un clip est déjà pris dans le planning', () => {
+  const at = '2026-12-05T09:00:00Z'
+  assert.deepEqual(scheduleHint(pub({ state: 'scheduled', scheduled: 1, next_at: at })), { text: 'déjà programmé le {day}', at })
+  assert.deepEqual(scheduleHint(pub({ state: 'scheduled', scheduled: 1, manual: 1 })), { text: 'à terminer à la main dans le planning', at: null })
+  assert.deepEqual(scheduleHint(pub({ state: 'published', published: 1, published_at: at })), { text: 'déjà publié', at: null })
+  assert.deepEqual(scheduleHint(pub({ state: 'failed', failed: 1 })), { text: 'en échec dans le planning', at: null })
+  assert.deepEqual(scheduleHint(pub({ draft: 1 })), { text: 'en brouillon dans le planning', at: null })
+  assert.deepEqual(scheduleHint(pub({ removed: 1 })), { text: 'retiré du planning', at: null })
+  assert.deepEqual(scheduleHint(pub({ draft: 1, removed: 2 })), { text: 'en brouillon dans le planning', at: null })
+  assert.equal(scheduleHint(pub()), null)
+  assert.equal(scheduleHint(undefined), null)
+  assert.equal(scheduleHint(null), null)
 })

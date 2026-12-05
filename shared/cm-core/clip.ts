@@ -68,6 +68,16 @@ export interface Kpis {
   score?: { moment: number; montage: number; combined: number }
 }
 export interface MontageCheck { ok: boolean; points: number; max: number; note: string }
+export type PublicationState = 'none' | 'scheduled' | 'published' | 'failed'
+/** Publications d'un clip dans le planning : compteurs en nombre de cibles ; `manual` (à finir à la main) est compris
+ *  dans `scheduled` ; `draft` et `removed` n'entrent pas dans `state`. Dates ISO UTC. */
+export interface ClipPublication {
+  state: PublicationState
+  published: number; scheduled: number; failed: number; removed: number; draft: number; manual: number
+  next_at: string | null; published_at: string | null; platforms: string[]
+}
+/** Clips d'un projet par état ; `none` ne compte que les clips créés. */
+export interface PublicationCounts { published: number; scheduled: number; failed: number; none: number }
 export interface MontageKpi { score: number; details?: Record<string, MontageCheck | { score: number | null; advice: string[] }>; advice?: string[] }
 export interface Clip {
   id: string; start: number; end: number; title: string; hook: string; reason: string; score: number | null
@@ -77,6 +87,8 @@ export interface Clip {
   scores?: ClipScores; advice?: string[]; kpis?: Kpis; montage_kpi?: MontageKpi; validated_at?: number
   /** Programmé dans le planning de cm (« Programmer les clips »). */
   scheduled?: { post_id: number; at: string; accounts: string[] }
+  /** État de ses publications dans le planning, calculé par l'API à chaque lecture. */
+  publication?: ClipPublication
   style?: Style; layout?: Layout; size?: number; shots?: number | null; manual?: boolean; rendered_at?: number
 }
 export type ClipStatus = Clip['status']
@@ -97,6 +109,7 @@ export interface JobSummary {
   id: string; created_at: number; status: JobStatus; step: StepName; message: string | null; title: string | null
   channel: string | null; duration: number | null; thumbnail: string | null; has_thumb: boolean; clips: number; done: number; progress: number
   url?: string | null; video_id?: string | null
+  publications?: PublicationCounts
 }
 export interface Segment { s: number; e: number; t: string }
 export interface Transcript { language: string; duration: number; model: string; segments: Segment[] }

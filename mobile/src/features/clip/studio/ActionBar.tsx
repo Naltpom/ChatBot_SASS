@@ -1,14 +1,17 @@
 // Actions du clip affiché : fichiers, programmation et « Modifier » pour un clip créé ; validation, montage par l'IA et
-// suppression pour un brouillon ; « Tout valider tel quel » ; date de programmation (vers le Planning de l'app).
+// suppression pour un brouillon ; « Tout valider tel quel » ; pastille et ligne d'état de publication du clip (vers le
+// Planning de l'app).
 import { router } from 'expo-router'
 import { useState } from 'react'
 import { Pressable, View } from 'react-native'
 import type { Clip, DraftClip, Job } from '../../../core/clip.ts'
 import { payload } from '../../../core/clip-editor.ts'
+import { publicationLine, publicationPill, publicationShown } from '../../../core/clip-jobs.ts'
 import { locale, t } from '../../../lib/i18n'
 import { showDialog } from '../../../ui/dialog'
 import { Button, Icon, Row, Txt } from '../../../ui/kit'
 import { space, useTheme } from '../../../ui/theme'
+import { Pill } from '../../admin/ui'
 import { ClipFileButtons } from '../parts/ClipFileButtons'
 import { clipError, finalize, reopenReview, validateClip } from '../api'
 
@@ -55,6 +58,10 @@ export function ActionBar(p: ActionBarProps) {
     t('Supprimer le clip « {title} » ?', { title: clip.title || t('Moment') }),
     [{ text: t('Supprimer'), style: 'destructive', onPress: p.onRemove }, { text: t('Garder'), style: 'cancel' }])
 
+  const pill = publicationShown(clip) && clip.publication ? publicationPill(clip.publication) : null
+  const line = publicationLine(clip.publication)
+  const lineColor = line?.tone === 'danger' ? c.danger : c.primary
+
   const removeBtn = <Button small kind="danger" icon="trash" onPress={remove} accessibilityLabel={t('Supprimer le clip')} />
   let bar = null
   if (clip.status === 'done') {
@@ -86,11 +93,12 @@ export function ActionBar(p: ActionBarProps) {
     <View style={{ gap: space.sm }}>
       {bar}
       {clip.status === 'error' && clip.error ? <Txt small color={c.danger}>{clip.error}</Txt> : null}
-      {clip.scheduled ? (
+      {pill ? <Pill tone={pill.tone} dot>{t(pill.text, pill.vars)}</Pill> : null}
+      {line ? (
         <Pressable onPress={() => router.push('/')} accessibilityRole="link" style={{ alignSelf: 'flex-start' }}>
           <Row gap={6}>
-            <Icon name="calendar" size={15} color={c.primary} />
-            <Txt small color={c.primary}>{scheduledLabel(clip.scheduled)}</Txt>
+            <Icon name="calendar" size={15} color={lineColor} />
+            <Txt small color={lineColor}>{t(line.text, line.at ? { ...line.vars, date: fmtDate(line.at) } : line.vars)}</Txt>
           </Row>
         </Pressable>
       ) : null}
@@ -102,9 +110,5 @@ export function ActionBar(p: ActionBarProps) {
   )
 }
 
-function scheduledLabel(s: NonNullable<Clip['scheduled']>): string {
-  const date = new Date(s.at).toLocaleString(locale(), { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
-  return s.accounts.length
-    ? t('Programmé le {date} · {accounts}', { date, accounts: s.accounts.join(', ') })
-    : t('Programmé le {date}', { date })
-}
+const fmtDate = (at: string): string =>
+  new Date(at).toLocaleString(locale(), { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })

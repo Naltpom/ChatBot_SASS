@@ -6,5 +6,12 @@ const en: Record<string, string> = {
   'Aucun projet pour l’instant : lancez-en un depuis l’onglet « Nouveau ».': 'No projects yet: start one from the “New” tab.',
   '{done}/{total} clips': '{done}/{total} clips',
   'Avancement': 'Progress',
+  '{n} publié': '{n} published',
+  '{n} publiés': '{n} published',
+  '{n} planifié': '{n} scheduled',
+  '{n} planifiés': '{n} scheduled',
+  '{n} en échec': '{n} failed',
+  '{n} non programmé': '{n} not scheduled',
+  '{n} non programmés': '{n} not scheduled',
 }
 export default en

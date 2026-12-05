@@ -2,7 +2,8 @@
 
 `cm.chapote.fr/admin/proto-cut`, superadmins seulement (2FA comme toute l'administration). Sert à faire des démos à
 des créateurs avant de décider d'un vrai produit. Domaine isolé : `api/src/protocut/` (API + traitement),
-`cm/src/protocut/` (pages), aucune table en base, aucun réglage dans `core/config.py`.
+`cm/src/protocut/` (pages), aucune table à lui en base (il lit le planning de cm pour l'état de publication des clips),
+aucun réglage dans `core/config.py`.
 
 ## Chaîne
 
@@ -34,6 +35,37 @@ Cadrage par moment : visage (au rendu), cadre fixe (glisser le cadre), cible (to
 `reframe.track_object`, voir « Suivi » plus bas), fond flou. Enregistré tout seul (`PUT /jobs/{id}/draft`) ; « Créer les clips » (`POST /finalize`)
 lance le rendu. Sur un projet fini, « Ajuster les moments » (`POST /review`) rouvre l'éditeur : seuls les moments changés
 sont rendus à nouveau. « Programmer » sur un clip ouvre « Nouvelle publication » avec la vidéo, le titre et la légende.
+
+## État de publication des clips
+
+Chaque clip montre où il en est dans le planning de cm (`api/src/protocut/publications.py`), calculé à chaque lecture
+et jamais stocké dans `job.json` : une seule requête SQL pour tous les clips de tous les projets rendus
+(`cm_posts` joint à `cm_targets`), aucune quand il n'y a aucun clip, publications de tous les espaces (Proto Cut est
+commun aux admins de cm).
+
+- **Champs** : toute route qui rend un projet (création, lecture, relance, nouvelle sélection, ajout, retouche,
+  suppression d'un clip, brouillon, `finalize`, `validate`, `review`, `scheduled`) ajoute à chaque clip
+  `publication: {state, published, scheduled, failed, removed, draft, manual, next_at, published_at, platforms}` :
+  `state` ∈ `none` | `scheduled` | `published` | `failed` ; compteurs = nombres de cibles ; `next_at` et
+  `published_at` en ISO UTC terminé par `Z` ou `null` ; `platforms` = plateformes des cibles en ligne, en attente ou
+  en échec, sans doublon, triées. Jamais de titre, de compte, d'espace, d'id de publication ni de lien.
+  `GET /jobs` ajoute à chaque projet `publications: {published, scheduled, failed, none}` : nombre de clips dans
+  chaque état, quel que soit leur statut, sauf `none` qui ne compte que les clips créés (`status == "done"`).
+- **Publications d'un clip** : celles de référence `proto-cut/<projet>/<clip>`, plus celle de `scheduled.post_id` si
+  elle a été créée par la personne qui l'a notée (`scheduled.by`) et n'a pas de référence ou porte celle du clip.
+  Écartées : publication qui n'est pas prête (`RECEIVING`, `CANCELLED`), version d'essai (`variant_of`), publication
+  créée avant le clip (`created_at` du clip, voir plus bas).
+- **Cibles** : `PUBLISHED`, ou `CANCELLED` avec `published_at` (retirée du planning mais toujours en ligne) → en ligne
+  (`published`, `published_at` = la plus ancienne) ; `SCHEDULED`, `AWAITING_ROUTINE`, `ROUTINE_CLAIMED`,
+  `DISPATCHING`, `PUBLISHING` → en attente (`scheduled`, `next_at` = la plus proche) ; `MANUAL`, `INBOX` → en attente
+  à terminer à la main (`scheduled` et `manual`, sans `next_at`) ; `DRAFT` → brouillon (`draft`, sans effet sur
+  l'état) ; `FAILED` → `failed` ; `CANCELLED` sans `published_at` → ignorée (`removed` si retirée par une personne).
+- **État** : `published` s'il y a une cible en ligne, sinon `scheduled` s'il y en a une en attente, sinon `failed`
+  s'il y en a une en échec, sinon `none`.
+- **`created_at` d'un clip** (secondes epoch, écrit dans `job.json`) : posé à la création (sélection, clip à la main,
+  nouveau moment de l'éditeur), jamais modifié. Les ids de clip se réutilisent (nouvelle sélection, clip supprimé puis
+  ajouté) : une publication plus ancienne que le clip appartient à un clip précédent du même id. Un clip sans
+  `created_at` accepte toutes ses publications.
 
 ## Emplacement des sous-titres
 
@@ -112,7 +144,8 @@ Le téléchargement de vidéos de tiers ne sert qu'aux démos privées : licence
 
 ## Tests
 
-`api/tests/test_protocut.py` (sans base ni réseau) et `cm/src/protocut/logic.test.ts`.
+`api/tests/test_protocut.py` (sans base ni réseau), `api/tests/test_protocut_publications.py` (état de publication :
+règle sans base, routes sur une vraie base) et `cm/src/protocut/logic.test.ts`.
 
 ## Mise en page par calques (cadrage « compose », 02/12/2026)
 
