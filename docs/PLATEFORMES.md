@@ -68,7 +68,7 @@ fois à la main sur chaque plateforme, qui relève ensuite seule chaque épisode
 | **Statistiques** | 🟢 écoutes comptées par cm (téléchargements dédoublonnés, robots exclus) ; pas d'API des plateformes | 🟢 idem | 🟢 idem | 🟢 idem | 🟢 idem | 🟢 idem |
 | **Transcription** | ⚪ | 🟢 `podcast:transcript` | ⚪ | ⚪ | ⚪ | 🟢 |
 | **Limite d'envois** | aucune (flux) | aucune | aucune | aucune | aucune | aucune |
-| **Blocage actuel** | aucun (déploiement de cm) | aucun | aucun | aucun | disponibilité par pays | aucun |
+| **Blocage actuel** | aucun | aucun | aucun | aucun | disponibilité par pays | aucun |
 
 ## Dates de revue
 
