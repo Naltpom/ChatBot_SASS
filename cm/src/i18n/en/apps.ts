@@ -1,7 +1,7 @@
 // Traductions anglaises (clé = texte français exact passé à t()).
-// Apps de cm : lanceur (components/Launcher.tsx), portail (pages/AppsPortalPage.tsx), Chain Maker
-// (pages/ChainSoonPage.tsx, titres de /chain/new et /chain/:id dans nav.ts), Réglages → Apps
-// (pages/settings/AppsSettingsPage.tsx), barres d'une seule app (Layout).
+// Apps de cm : lanceur (components/Launcher.tsx), portail (pages/AppsPortalPage.tsx), titres de Chain Maker
+// (/chain/new et /chain/:id dans nav.ts), Réglages → Apps (pages/settings/AppsSettingsPage.tsx), barres d'une seule
+// app (Layout).
 const EN: Record<string, string> = {
   'Tes apps': 'Your apps',
   '(ouverte)': '(open)',
@@ -12,19 +12,6 @@ const EN: Record<string, string> = {
   'Montage de vidéos courtes': 'Short video editing',
   'Automatisations': 'Automations',
   'À l’ouverture, aller directement à la dernière app utilisée': 'On launch, go straight to the last app used',
-  'Et si': 'And if',
-  'Alors faire': 'Then do',
-  'Un déclencheur : une publication sort, un commentaire arrive, un compte est à reconnecter…':
-    'A trigger: a post goes live, a comment comes in, an account needs reconnecting…',
-  'Des conditions : le compte, la plateforme, un mot dans le commentaire…':
-    'Conditions: the account, the platform, a word in the comment…',
-  'Une action : répondre, prévenir quelqu’un, programmer une publication…':
-    'An action: reply, notify someone, schedule a post…',
-  'Des automatisations simples : quand quelque chose arrive, Chapote s’en occupe.':
-    'Simple automations: when something happens, Chapote takes care of it.',
-  'Bientôt': 'Coming soon',
-  'Chain Maker est en préparation : vos automatisations s’afficheront ici dès qu’elles seront prêtes.':
-    'Chain Maker is on its way: your automations will show up here as soon as they are ready.',
   'Chain Maker': 'Chain Maker',
   'Nouvelle automatisation': 'New automation',
   'Automatisation': 'Automation',

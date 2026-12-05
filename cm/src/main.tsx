@@ -86,7 +86,7 @@ const AssistantSettings = lazyPage(() => import('./pages/AssistantSettings'))
 const Help = lazyPage(() => import('./pages/settings/Help'))
 const AppsSettings = lazyPage(() => import('./pages/settings/AppsSettingsPage'))
 const AppsPortal = lazyPage(() => import('./pages/AppsPortalPage'))
-const ChainSoon = lazyPage(() => import('./pages/ChainSoonPage'))
+const ChainRules = lazyPage(() => import('./pages/chain/RulesPage'))
 const AiPolicy = lazyPage(() => import('./pages/AiPolicy'))
 const Promo = lazyPage(() => import('./pages/Promo'))
 const WhatsNew = lazyPage(() => import('./pages/WhatsNew'))
@@ -131,7 +131,7 @@ const TITLES: Record<string, string> = {
   '/nouvelle': 'Nouvelle publication', '/connexion': 'Connexion', '/inscription': 'Créer un compte', '/bienvenue': 'Bienvenue',
   '/mot-de-passe-oublie': 'Mot de passe oublié', '/avis': 'Donner mon avis', '/admin/utilisateurs': 'Utilisateurs', '/admin/utilisateurs/attente': 'Liste d’attente',
   '/admin/fonctionnalites': 'Fonctionnalités par plateforme', '/admin/vision': 'Notre vision',
-  '/apps': 'Tes apps', '/chain': 'Chain Maker',
+  '/apps': 'Tes apps', '/chain': 'Chain Maker', '/chain/new': 'Nouvelle automatisation',
 }
 
 /** Page protégée sans session : vers la connexion, en gardant la page demandée (et ses paramètres OAuth). */
@@ -174,7 +174,7 @@ function NotFound() {
 /** Chain Maker : une adresse inconnue pour qui n'y a pas accès. */
 function ChainRoute() {
   const { config } = useSession()
-  return config?.apps?.chain === true ? <ChainSoon /> : <NotFound />
+  return config?.apps?.chain === true ? <ChainRules /> : <NotFound />
 }
 
 /** Lancement (services/cm_launch.py côté API) : app ouverte, liste d'attente de la bêta, ou maintenance. */

@@ -445,9 +445,17 @@ Content Manager et Community Manager forment la **maison** ; Clip Maker (Proto C
   (site), le logo de l'en-tête avec une flèche ouvre la feuille « Tes apps » ; app, l'icône de l'app ouverte et sa
   flèche, à gauche du titre des onglets (`mobile/src/features/apps/Launcher.tsx`). Destinations : Content →
   `/planning` (app : Planning), Community → `/commentaires` (app : Commentaires), Clip → `/admin/proto-cut` (app : écran
-  `clip`), Chain → `/chain` (app : écran `chain`). Chain présente « Quand / Et si
-  / Alors faire » avec un message « bientôt », sans API ; ouvert sans `apps.chain` : « Page introuvable » sur le site,
+  `clip`), Chain → `/chain` (app : écran `chain`). Ouvert sans `apps.chain` : « Page introuvable » sur le site,
   retour en arrière dans l'app.
+- **Chain Maker** (contrat : docs/CM_CHAIN.md ; types, phrase et état de carte communs : `shared/cm-core/chain.ts`) :
+  sur le site, `/chain` liste les automatisations (`cm/src/pages/chain/`) : bloquées, arrêtées, actives puis
+  inactives, les plus récemment modifiées en tête. Chaque carte donne la phrase « Quand … · si … · alors … » (première
+  condition et première étape, les autres en « +N »), l'état (Active, Inactive, Bloquée, Arrêtée) et sa raison, le
+  nombre de déclenchements ignorés parce qu'une brique est coupée, le dernier essai sur 7 jours et sa version,
+  l'interrupteur (grisé pour une automatisation bloquée, ou inactive avec un paramètre à compléter) et « Réactiver »
+  pour une automatisation bloquée dont les briques sont revenues. Liste vide : les modèles utilisables (aucune brique
+  manquante), « Pré-remplir » ouvre `/chain/new?modele=<clé>`. Dans l'app, `/chain` donne la même liste
+  (`mobile/src/features/chain/`).
 - **Préférences**, synchronisées entre le site et l'app : `GET /api/cm/profile/apps` → `{open, last, seen,
   portal_new}`, par défaut `{open: "last", last: null, seen: [], portal_new: true}`. `PATCH /api/cm/profile/apps` est
   partiel : seuls les champs envoyés changent. `open` = `"last"`, `"portal"` ou un id d'app (app épinglée) ; `last` =
