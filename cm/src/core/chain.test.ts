@@ -115,6 +115,12 @@ test('raisons et statuts : libellés, détail, code inconnu', () => {
   assert.equal(runStatusLabel('waiting', null, t), 'en attente')
   assert.equal(runStatusLabel('ok', null, t), 'réussie')
   assert.equal(reasonLabel('nouveau', t), 'raison inconnue (nouveau)')
+  const message = 'Threads : texte trop long (600 caractères, 500 au plus).'
+  assert.deepEqual(parseReason(message), { code: message, detail: null })
+  assert.equal(reasonLabel(message, t), message)
+  assert.equal(reasonText(message, CATALOG, t), message)
+  assert.equal(failureReason('failed', message, CATALOG, t), message)
+  assert.equal(runStatusLabel('skipped', message, t), `ignorée : ${message}`)
   assert.equal(reasonLabel('internal', t), 'erreur interne')
   assert.equal(reasonText('brick_missing:content.video.age', CATALOG, t), 'brique indisponible (content.video.age)')
   const named: Catalog = { ...CATALOG, bricks: CATALOG.bricks.map(b => ({ ...b, label: `« ${b.key} »` })) }

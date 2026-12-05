@@ -252,16 +252,21 @@ const REASON_DETAIL_TEXT: Record<string, string> = {
 }
 const STATUS_DETAIL = 'statut {n}'
 
-/** « brick_missing:content.video.age » → { code: 'brick_missing', detail: 'content.video.age' }. */
+const REASON_CODE = /^[a-z][a-z0-9_]*$/
+/** « brick_missing:content.video.age » → { code: 'brick_missing', detail: 'content.video.age' } ; une raison qui ne
+ *  commence pas par un code (message d'un adaptateur : « Threads : texte trop long… ») reste entière dans `code`. */
 export function parseReason(reason: string | null | undefined): { code: string; detail: string | null } {
   const s = reason || ''
   const i = s.indexOf(':')
-  return i < 0 ? { code: s, detail: null } : { code: s.slice(0, i), detail: s.slice(i + 1) || null }
+  return i < 0 || !REASON_CODE.test(s.slice(0, i)) ? { code: s, detail: null }
+    : { code: s.slice(0, i), detail: s.slice(i + 1) || null }
 }
+/** Libellé d'un code connu ; un code inconnu est annoncé comme tel, un message est rendu tel quel. */
 export function reasonLabel(reason: string | null | undefined, t: Translate): string {
   const { code } = parseReason(reason)
   const text = (REASON_TEXT as Record<string, string | undefined>)[code]
-  return text ? t(text) : t(TEXT.unknownReason, { code })
+  if (text) return t(text)
+  return REASON_CODE.test(code) ? t(TEXT.unknownReason, { code }) : code
 }
 /** Raison lisible ; son détail est traduit s'il est connu (REASON_DETAIL_TEXT, statut HTTP), sinon le détail d'une
  *  raison de brique (brick_missing:<clé>) donne le nom de la brique, et un détail inconnu reste tel quel. */

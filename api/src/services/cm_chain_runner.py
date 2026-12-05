@@ -282,6 +282,10 @@ class _Play:
             for kind, object_id in outcome.produced:
                 self.db.add(CmChainProduced(object_kind=str(kind)[:20], object_id=int(object_id), run_id=self.run.id,
                                             rule_id=self.run.rule_id))
+            if outcome.produced and brick.effect == "publish":
+                # La publication est déjà commitée par la brique : sa trace l'est aussitôt, pour que l'anti-boucle
+                # la voie même si la suite de l'exécution échoue ou est annulée.
+                await self.db.commit()
             if len(path) == 1:
                 self.output(path[0], outcome.output)
             if outcome.status == "waiting":

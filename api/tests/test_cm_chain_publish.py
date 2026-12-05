@@ -157,7 +157,7 @@ async def test_library_video_at_the_next_slot_and_replayed_step(env):
                             "target.options": target.options}
     assert first.produced == (("post", post.id), ("target", target.id))
     again = await _run(space, space.video(), rule_id=7, run_id=9, path=(0,))
-    assert again.status == "ok" and again.output == first.output and again.produced == ()
+    assert again.status == "ok" and again.output == first.output and again.produced == first.produced
     assert await _count(env) == 1
     other = await _run(space, space.video(), rule_id=7, run_id=9, path=(2, "then", 0))
     assert other.output["post.ref"] == "chain/7/9/2.then.0" and await _count(env) == 2
