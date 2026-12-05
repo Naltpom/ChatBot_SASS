@@ -494,7 +494,7 @@ export function PublicationSheet({ g, group, onClose, onChanged }: { g: Group_; 
   const common = post?.caption || video?.title || ''
   const title = shortTitle(post?.title || g.title) || t('Sans titre')
   const tags = [...new Set(common.match(HASHTAG) || [])]
-  const body = common.replace(HASHTAG, '').replace(/\n{3,}/g, '\n\n').trim()
+  const body = common.replaceAll(HASHTAG, '').replaceAll(/\n{3,}/g, '\n\n').trim()
   const duration = post?.duration_sec ?? video?.duration_sec ?? null
   // Nature : la publication relue (ancienne API sans `kind` : vidéo), sinon le calendrier (post_kind des cibles et des
   // vidéos relevées d'une publication Chapote), sinon la vidéo relevée hors Chapote (miniature ou durée : une vidéo,

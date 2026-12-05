@@ -54,7 +54,7 @@ export default function AccountSheet() {
   useEffect(() => {
     const sub = AppState.addEventListener('change', s => { if (s === 'active') accounts.reload() })
     return () => sub.remove()
-  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps -- écoute posée une fois au montage : accounts.reload, neuve à chaque rendu, n'appelle que le setState stable de useLoad
 
   if (!a) {
     return (

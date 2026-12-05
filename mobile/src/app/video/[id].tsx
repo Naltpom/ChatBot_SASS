@@ -12,7 +12,7 @@ import { getCommentsPage, getVideoSheet, PLATFORM_LABEL, type Comment, type Plat
 import { fmtDate, num } from '../../lib/format'
 import { API_URL, authHeaders } from '../../lib/http'
 import { useLoad, useRole, useSession } from '../../lib/session'
-import { Button, Card, Chip, Divider, Empty, Icon, Msg, PlatformLogo, Row, Skeleton, Txt } from '../../ui/kit'
+import { Button, Card, Chip, Divider, Empty, Msg, PlatformLogo, Row, Skeleton, Txt } from '../../ui/kit'
 import { radius, space, useTheme } from '../../ui/theme'
 import { CommentCard } from '../../features/insights/CommentCard'
 import { openWeb, usePages } from '../../features/insights/hooks'

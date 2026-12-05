@@ -72,7 +72,7 @@ export function avatarBadge(w: Waiting): Badge {
 export const desktopAvatarBadge = avatarBadge
 
 /** Ce que la pastille couvre (libellé accessible de l'avatar). */
-export function badgeKeys(_desktop?: boolean): (keyof Waiting)[] {
+export function badgeKeys(): (keyof Waiting)[] {
   return ['news']
 }
 

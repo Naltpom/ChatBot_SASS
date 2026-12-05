@@ -11,7 +11,7 @@ import { YouTubeAnalytics } from '../components/YouTubeAnalytics'
 import { Empty, Icon, Msg, Skeleton } from '../components/ui'
 import { cap, fmtDate, num } from '../format'
 import { METRIC_SHORT, metricWord } from '../core/planning-actions.ts'
-import { useLoad, useRole, useSession } from '../session'
+import { useLoad, useRole } from '../session'
 import { t } from '../i18n'
 
 const FIELDS: ['views' | 'likes' | 'comments' | 'shares', string][] = [['views', 'Vues'], ['likes', 'J’aime'], ['comments', 'Commentaires'], ['shares', 'Partages']]

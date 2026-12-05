@@ -11,13 +11,13 @@ import { AccountPicker } from '../components/AccountPicker'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import {
   ALL, ApiError, creatorInfo, createPost, deletePost, getAccounts, getAsset, getProposal, getRobot, putCover, putPart, submitPost, PLATFORM_LABEL,
-  RIGHTS_LABEL, RIGHTS_WARNING, type Account, type Asset, type Platform, type PostKind, type Rights,
+  RIGHTS_LABEL, RIGHTS_WARNING, type Account, type Asset, type PostKind, type Rights,
   type Proposal,
 } from '../api'
 import {
   accountAccepts, availableKinds, isImageFile, isVideoFile, KIND_LABEL, mediaProblems, type MediaProblem,
 } from '../compose-kinds'
-import { Avatar, GroupDot, Icon, Loading, Msg, Seg, Sheet } from '../components/ui'
+import { Avatar, Icon, Loading, Msg, Seg, Sheet } from '../components/ui'
 import { confirmDialog } from '../components/confirm'
 import { AssetGrid } from './Library'
 import { NoAccount } from '../components/NoAccount'
@@ -136,7 +136,7 @@ export default function Composer() {
     const id = Number(params.get('video'))
     if (!id || asset) return
     getAsset(baseOrg, id).then(a => { if (accounts.data) useAsset(a); else setPendingAsset(a) }).catch(e => setErr((e as Error).message))
-  }, [params]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [params]) // eslint-disable-line react-hooks/exhaustive-deps -- ?video= lu quand l'adresse change ; asset (une vidéo déjà choisie reste), baseOrg, accounts.data et useAsset sont lus à ce moment
   // Vidéo passée par une autre page (Proto Cut, « Programmer » : ?depuis=proto-cut) : fichier, titre et légende pré-remplis.
   // Sa référence ne vaut que pour ce fichier-là : une autre vidéo choisie ensuite part sans référence.
   const [handoff, setHandoff] = useState<{ file: File; ref: string } | null>(null)
@@ -148,7 +148,7 @@ export default function Composer() {
     setHandoff(h.ref ? { file: h.file, ref: h.ref } : null)
     setTitle(h.title.slice(0, 200))
     setCaption(h.caption)
-  }, [params]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [params]) // eslint-disable-line react-hooks/exhaustive-deps -- ?depuis= lu quand l'adresse change ; onFile, recréée à chaque rendu, est lue à ce moment
   // Brouillon automatique (« À valider ») : vidéo, comptes, heure, titre et légende pré-remplis.
   const [draft, setDraft] = useState<Proposal | null>(null)
   useEffect(() => {
@@ -156,7 +156,7 @@ export default function Composer() {
     if (!id) return
     // Lien de l'assistant : le brouillon peut être d'un autre espace que celui affiché, le serveur retrouve le sien.
     getProposal(baseOrg, id).catch(() => getProposal(null, id)).then(setDraft).catch(e => setErr((e as Error).message))
-  }, [params]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [params]) // eslint-disable-line react-hooks/exhaustive-deps -- ?brouillon= lu quand l'adresse change ; baseOrg est lu à ce moment
   useEffect(() => {
     if (!draft || !accounts.data || !draft.asset) return
     const a = draft.asset
@@ -180,9 +180,9 @@ export default function Composer() {
       for (const [k, v] of Object.entries(o)) { const p = platformOfKey(k); if (next[k] && p) next[k] = COMPOSER[p].fromApi(v, next[k]) }
       return next
     }), 0)
-  }, [draft, accounts.data]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [draft, accounts.data]) // eslint-disable-line react-hooks/exhaustive-deps -- brouillon appliqué à son arrivée et à chaque lecture des comptes ; add, recréée à chaque rendu, est lue à ce moment
   const [pendingAsset, setPendingAsset] = useState<Asset | null>(null)
-  useEffect(() => { if (pendingAsset && accounts.data) { useAsset(pendingAsset); setPendingAsset(null) } }, [pendingAsset, accounts.data]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (pendingAsset && accounts.data) { useAsset(pendingAsset); setPendingAsset(null) } }, [pendingAsset, accounts.data]) // eslint-disable-line react-hooks/exhaustive-deps -- useAsset, recréée à chaque rendu, est lue à ce moment
 
   useEffect(() => () => { if (preview) URL.revokeObjectURL(preview) }, [preview])
 
@@ -241,19 +241,13 @@ export default function Composer() {
     const g = groups.find(x => x.id === gid)
     return g ? all.filter(a => g.accounts.some(x => x.platform === a.platform && x.id === a.id)) : []
   }
-  const groupFull = (gid: number) => { const l = groupAccounts(gid).filter(a => a.can_publish); return l.length > 0 && l.every(a => picked.includes(key(a))) }
-  const toggleGroup = (gid: number) => {
-    const l = groupAccounts(gid)
-    if (groupFull(gid)) setPicked(p => p.filter(k => !l.some(a => key(a) === k)))
-    else add(l)
-  }
   // Filtre choisi sur l'accueil / le planning (un compte ou un groupe) : proposé d'office (une fois).
   const [preset, setPreset] = useState(false)
   useEffect(() => {
     if (preset || !accounts.data || (!currentGroup && !currentAccount)) return
     setPreset(true)
     add(currentAccount ? accounts.data.filter(a => key(a) === currentAccount) : currentGroup ? groupAccounts(currentGroup.id) : [])
-  }, [accounts.data, currentGroup, currentAccount]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [accounts.data, currentGroup, currentAccount]) // eslint-disable-line react-hooks/exhaustive-deps -- add, groupAccounts et preset lus à ce moment : preset borne le préremplissage à une fois
   const set = <T extends Opts>(k: string, patch: Partial<T>) => setOpts(o => ({ ...o, [k]: { ...(o[k] as T), ...patch } }))
 
   const onFile = (f: File | null) => {
