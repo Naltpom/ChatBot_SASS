@@ -1,4 +1,5 @@
-"""Messages des podcasts (routers/cm_podcast.py, services/cm_podcast.py, services/cm_podcast_feed.py), en anglais.
+"""Messages des podcasts (routers/cm_podcast.py, services/cm_podcast.py, services/cm_podcast_feed.py,
+services/platforms/podcast.py), en anglais.
 
 Clé = texte français exact produit par le code ; ``{}`` = une valeur (f-string), dans l'ordre du français.
 """
@@ -85,4 +86,24 @@ EN = {
     "Préparation du son impossible. Relancez-la.": "Audio preparation failed. Retry it.",
     "Audio en préparation : l'épisode entre dans le flux dès qu'il est prêt.":
         "Audio being prepared: the episode enters the feed as soon as it is ready.",
+
+    # Plateforme « podcast » : l'émission est un compte, une cible de publication devient un épisode
+    "Émission": "Show",
+    "Cette émission": "This show",
+    "Cette émission a été déconnectée.": "This show was disconnected.",
+    "Épisode introuvable.": "Episode not found.",
+    "L'épisode a été retiré du flux.": "The episode was removed from the feed.",
+    "Préparation du son interrompue : relancez la publication.": "Audio preparation interrupted: retry the post.",
+    "Podcast : type d'épisode inconnu (full, trailer ou bonus).": "Podcast: unknown episode type (full, trailer or bonus).",
+    "Podcast : titre de l'épisode trop long ({} caractères au plus).": "Podcast: episode title too long ({} characters max).",
+    "Podcast : description de l'épisode trop longue ({} caractères au plus).":
+        "Podcast: episode description too long ({} characters max).",
+    "Podcast : le numéro d'épisode est un nombre entier de 1 à 100 000.":
+        "Podcast: the episode number is a whole number from 1 to 100,000.",
+    "Podcast : le numéro de saison est un nombre entier de 1 à 100 000.":
+        "Podcast: the season number is a whole number from 1 to 100,000.",
+    "Podcast : format non pris en charge (MP4, MOV ou WebM).": "Podcast: unsupported format (MP4, MOV or WebM).",
+    "Podcast : vidéo trop courte pour un épisode.": "Podcast: video too short for an episode.",
+    "Un podcast n'a pas de commentaires : rien à lire ni à répondre dans Chapote.":
+        "A podcast has no comments: nothing to read or answer in Chapote.",
 }

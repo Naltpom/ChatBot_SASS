@@ -1,10 +1,12 @@
 """Podcasts par flux RSS : règles des émissions et des épisodes, audio, images, transcriptions.
 
-Pas un réseau connecté : aucun compte OAuth, rien dans services/platforms/. Une émission vit dans un tiroir comme les
-autres données de cm ; cm héberge l'audio et sert un flux RSS par émission (services/cm_podcast_feed.py) que la
+Une émission est le compte de la plateforme « podcast » du registre (services/platforms/podcast.py, qui prend ce
+module comme module client : is_enabled, PodcastError, ReconnectRequired, clear_tokens). Elle vit dans un tiroir comme
+les autres comptes ; cm héberge l'audio et sert un flux RSS par émission (services/cm_podcast_feed.py) que la
 personne inscrit une fois à la main sur chaque plateforme (Spotify, Apple Podcasts, Deezer, Amazon Music, YouTube
 Music, Podcast Index). Un épisode paraît dans le flux dès que son audio est prêt et que sa date de publication est
-passée : rien à envoyer à l'heure, pas de tâche de fond. Écoutes : services/cm_podcast_stats.py.
+passée. Une cible « podcast » d'une publication devient un épisode à son heure (episode_for_target). Écoutes :
+services/cm_podcast_stats.py.
 
 Audio d'un épisode (`audio_state`) :
 - envoi d'un MP3 ou M4A (par morceaux, comme les vidéos) : gardé tel quel (le MP3 reçoit les tags ID3) ;
@@ -31,10 +33,12 @@ from pathlib import Path
 from typing import Optional
 
 from sqlalchemy import false, or_, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.config import settings
 from src.core.time import utcnow
+from src.models.cm import T_FAILED, T_PUBLISHED, T_PUBLISHING
 from src.models.cm_podcast import (AUDIO_ERROR, AUDIO_PROCESSING, AUDIO_READY, AUDIO_RECEIVING, CmPodcastEpisode,
                                    CmPodcastShow)
 from src.services import cm_sources
@@ -102,6 +106,24 @@ class PodcastError(Exception):
     def __init__(self, message: str, code: str = "invalid", http: int = 400):
         super().__init__(message)
         self.message, self.code, self.http = message, code, http
+
+    def describe(self) -> str:
+        return self.message
+
+
+class ReconnectRequired(PodcastError):
+    """Jamais levée : une émission n'a pas d'autorisation qui expire. Le code commun des comptes attend cette classe
+    du module client de chaque plateforme."""
+
+
+def is_enabled() -> bool:
+    """Toujours vrai : cm sert lui-même les flux, aucun service extérieur à attendre."""
+    return True
+
+
+def clear_tokens(show: CmPodcastShow) -> None:
+    """Une émission n'a pas de jeton : rien à effacer à la déconnexion."""
+    return None
 
 
 def base_url() -> str:
@@ -387,7 +409,8 @@ def episode_out(show: CmPodcastShow, ep: CmPodcastEpisode, now: Optional[datetim
         "audio_mime": ep.audio_mime, "audio_size": ep.audio_size, "duration_sec": ep.duration_sec,
         "source": ep.source, "image_url": episode_image_url(show, ep), "transcript_url": episode_transcript_url(show, ep),
         "audio_url": episode_audio_url(show, ep) if ep.audio_state == AUDIO_READY else None,
-        "in_feed": state == "published", "created_at": _iso(ep.created_at), "updated_at": _iso(ep.updated_at),
+        "in_feed": state == "published", "target_id": ep.target_id, "created_at": _iso(ep.created_at),
+        "updated_at": _iso(ep.updated_at),
     }
     if ep.audio_state == AUDIO_RECEIVING and ep.upload_size:
         from src.services import cm_service as cm
@@ -696,6 +719,76 @@ STALE_PROCESSING_MIN = 45
 def stale(ep: CmPodcastEpisode, now: datetime) -> bool:
     """Préparation interrompue (redémarrage du serveur) : « processing » depuis trop longtemps."""
     return ep.audio_state == AUDIO_PROCESSING and (now - (ep.updated_at or now)).total_seconds() > STALE_PROCESSING_MIN * 60
+
+
+# Épisode d'une cible de publication (plateforme « podcast » du registre : services/platforms/podcast.py)
+
+def _clip(text: Optional[str], maximum: int) -> str:
+    return (text or "").strip()[:maximum].strip()
+
+
+def episode_fields(options: Optional[dict], post_title: str, post_caption: Optional[str]) -> dict:
+    """Textes et numéros d'un épisode d'après les options de sa cible. Titre absent : celui du post ; description
+    absente : la légende du post, sinon son titre (le flux exige une description), coupés aux limites d'Apple."""
+    o = options or {}
+    title = (o.get("title") or "").strip() or _clip(post_title, TITLE_MAX)
+    description = (o.get("description") or "").strip() or _clip(post_caption or post_title, DESCRIPTION_MAX)
+    explicit = o.get("explicit")
+    return {"title": title, "description": description, "episode_number": o.get("episode_number"),
+            "season_number": o.get("season_number"), "episode_type": o.get("episode_type") or "full",
+            "explicit": None if explicit is None else bool(explicit)}
+
+
+async def episode_of_target(db: AsyncSession, target_id: int) -> Optional[CmPodcastEpisode]:
+    return (await db.execute(select(CmPodcastEpisode).where(CmPodcastEpisode.target_id == target_id))
+            ).scalar_one_or_none()
+
+
+async def episode_for_target(db: AsyncSession, target, post, show: CmPodcastShow,
+                             now: Optional[datetime] = None) -> tuple[CmPodcastEpisode, bool]:
+    """(épisode de la cible, préparation à lancer). L'épisode est retrouvé par `target_id`, sinon créé une seule fois
+    avec un guid neuf : une relance re-prépare le même épisode, jamais un deuxième. Son prêt, préparation en cours, ou
+    épisode retiré du flux par la personne : rien ne change. Sinon (nouveau, en échec, préparation interrompue) : textes
+    repris des options de la cible, son tiré de la vidéo du post, date de publication à maintenant, état
+    « processing » ; l'appelant lance alors start_processing après son commit. Pas de commit."""
+    now = now or utcnow()
+    fields = episode_fields(target.options, post.title, post.caption)
+    ep = await episode_of_target(db, target.id)
+    if ep is None:
+        ep = CmPodcastEpisode(show_id=show.id, user_id=post.user_id, target_id=target.id, guid=str(uuid.uuid4()),
+                              received_bytes=0, audio_state=AUDIO_RECEIVING, **fields)
+        try:
+            async with db.begin_nested():
+                db.add(ep)
+        except IntegrityError:          # envoi simultané de la même cible : l'autre a créé l'épisode
+            ep = await episode_of_target(db, target.id)
+    if ep.deleted_at is not None or ep.audio_state == AUDIO_READY \
+            or (ep.audio_state == AUDIO_PROCESSING and not stale(ep, now)):
+        return ep, False
+    for key, value in fields.items():
+        setattr(ep, key, value)
+    ep.source = {"kind": "post", "id": post.id, "file_name": post.title}
+    ep.publish_at = now.replace(microsecond=0)
+    ep.audio_state, ep.audio_error = AUDIO_PROCESSING, None
+    ep.updated_at = now
+    return ep, True
+
+
+def target_state(ep: Optional[CmPodcastEpisode],
+                 now: Optional[datetime] = None) -> tuple[str, Optional[str], Optional[str]]:
+    """État de la cible d'après celui de son épisode : (statut, code d'échec, message d'échec)."""
+    now = now or utcnow()
+    if ep is None:
+        return T_FAILED, "lost", "Épisode introuvable."
+    if ep.deleted_at is not None:
+        return T_FAILED, "episode_removed", "L'épisode a été retiré du flux."
+    if ep.audio_state == AUDIO_ERROR:
+        return T_FAILED, "audio_error", ep.audio_error or "Préparation du son impossible. Relancez-la."
+    if ep.audio_state == AUDIO_READY:
+        return T_PUBLISHED, None, None
+    if stale(ep, now):
+        return T_FAILED, "audio_interrupted", "Préparation du son interrompue : relancez la publication."
+    return T_PUBLISHING, None, None
 
 
 # Planning : source « podcast » (services/cm_sources.py)

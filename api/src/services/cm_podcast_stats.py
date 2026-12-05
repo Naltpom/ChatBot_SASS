@@ -121,6 +121,14 @@ async def record(db: AsyncSession, ep: CmPodcastEpisode, ip: str, ua: str, now: 
     return True
 
 
+async def listens_by_episode(db: AsyncSession, show_id: int) -> dict[int, int]:
+    """Écoutes comptées depuis toujours, par épisode de l'émission ({id de l'épisode: écoutes}) : le chiffre « vues »
+    d'un épisode publié (relevé de la plateforme « podcast »). Épisode sans écoute : absent."""
+    return dict((await db.execute(
+        select(CmPodcastDownload.episode_id, func.count()).where(CmPodcastDownload.show_id == show_id)
+        .group_by(CmPodcastDownload.episode_id))).all())
+
+
 async def summary(db: AsyncSession, show_id: int, days: int, now: Optional[datetime] = None) -> dict:
     """Écoutes de l'émission : par jour (sur `days` jours, jours sans écoute compris), par épisode (total, 7 derniers
     jours, période) et par appli (période)."""

@@ -199,7 +199,8 @@ class PlatformAdapter(ABC):
 
     # ---- Drapeaux et textes (valeurs par défaut = cas le plus courant) ------------------------------------
     health_key: ClassVar[Optional[str]] = None      # clé de GET /health et /config (None : `name`) ; Instagram : "instagram_api"
-    oauth_state_scope: ClassVar[str] = ""           # "tiktok_oauth", "instagram_oauth"… (scope du state signé)
+    # "tiktok_oauth", "instagram_oauth"… (scope du state signé) ; vide : connexion sans OAuth (podcast : formulaire).
+    oauth_state_scope: ClassVar[str] = ""
     connect_explicit_only: ClassVar[bool] = False   # cm_access.connect_group(explicit_only=True) : TikTok, YouTube
     pulls_media: ClassVar[bool] = False             # télécharge la vidéo par lien signé (routers/cm.PULL_PLATFORMS)
     serves_cover: ClassVar[bool] = False            # route /cover (Instagram seulement)
@@ -237,6 +238,9 @@ class PlatformAdapter(ABC):
     # La plateforme a une politique de droits (`rights_refused` redéfini : YouTube). routers/cm.update_post ne relit
     # le compte d'une cible que pour ces plateformes (comme avant : seules les cibles YouTube étaient relues).
     has_rights_policy: ClassVar[bool] = False
+    # Administration → Diffusion peut couper la publication programmée (cible « à publier à la main », MANUAL :
+    # services/cm_diffusion.py). Faux : toujours programmée (podcast : cm publie lui-même dans son flux).
+    manual_switch: ClassVar[bool] = True
 
     # ---- Accès dérivés -----------------------------------------------------------------------------------
     @property

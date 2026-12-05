@@ -514,3 +514,103 @@ def test_server_messages_are_translated():
     msgs = sorted({m for m in found if m and " " in m})
     assert len(msgs) > 50
     assert [m for m in msgs if tr(m, "en") == m] == []
+
+
+# Épisode d'une cible de publication
+
+async def _show_and_target(db, owner: int, *, caption="La légende du post.", options=None):
+    from src.models.cm import CmPost, CmTarget
+    from src.models.cm_podcast import CmPodcastShow
+    show = CmPodcastShow(owner_user_id=owner, user_id=owner, slug="contes", guid=pod.guid_for("contes"), title="Contes",
+                         description="Des contes", author="Chapote", owner_email="podcast@chapote.test", language="fr",
+                         categories=[["Fiction", None]], explicit=False, show_type="episodic", locked=True, listings={})
+    db.add(show)
+    await db.flush()
+    post = CmPost(owner_user_id=owner, user_id=owner, title="Le roi grenouille", caption=caption, video_size=10,
+                  status="READY", media_path="/x/v.mp4", mime_type="video/mp4")
+    db.add(post)
+    await db.flush()
+    target = CmTarget(post_id=post.id, platform="podcast", account_id=show.id, scheduled_at=utcnow(),
+                      options=options or {}, status="DISPATCHING")
+    db.add(target)
+    await db.commit()
+    return show, post, target
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_episode_for_target_is_created_once(env):
+    db, _started = env
+    owner = await _user(db, "owner@t.dev")
+    show, post, target = await _show_and_target(db, owner, options={"title": "Épisode 1", "episode_number": 1})
+    ep, start = await pod.episode_for_target(db, target, post, show)
+    await db.commit()
+    assert start and ep.target_id == target.id and ep.audio_state == "processing"
+    assert ep.source == {"kind": "post", "id": post.id, "file_name": "Le roi grenouille"}
+    assert ep.title == "Épisode 1" and ep.episode_number == 1 and ep.publish_at is not None
+    again, start = await pod.episode_for_target(db, target, post, show)
+    await db.commit()
+    assert again.id == ep.id and again.guid == ep.guid and not start           # préparation déjà en cours
+    assert pod.target_state(again) == ("PUBLISHING", None, None)
+    # Préparation en échec : la relance re-prépare le même épisode.
+    ep.audio_state, ep.audio_error = "error", "Ce fichier n'a pas de son."
+    await db.commit()
+    assert pod.target_state(ep) == ("FAILED", "audio_error", "Ce fichier n'a pas de son.")
+    retried, start = await pod.episode_for_target(db, target, post, show)
+    await db.commit()
+    assert start and retried.id == ep.id and retried.guid == ep.guid and retried.audio_error is None
+    rows = (await db.execute(select(CmPodcastEpisode).where(CmPodcastEpisode.target_id == target.id))).scalars().all()
+    assert len(rows) == 1
+    # Son prêt : rien ne change, la cible est publiée.
+    retried.audio_state = "ready"
+    await db.commit()
+    assert (await pod.episode_for_target(db, target, post, show))[1] is False
+    assert pod.target_state(retried) == ("PUBLISHED", None, None)
+    # Retiré du flux par la personne : une relance ne le fait pas revenir.
+    retried.deleted_at = utcnow()
+    await db.commit()
+    gone, start = await pod.episode_for_target(db, target, post, show)
+    assert not start and gone.deleted_at is not None and gone.audio_state == "ready"
+    assert pod.target_state(gone)[:2] == ("FAILED", "episode_removed")
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_episode_for_target_falls_back_to_post_title_and_caption(env):
+    db, _started = env
+    owner = await _user(db, "owner@t.dev")
+    show, post, target = await _show_and_target(db, owner)
+    ep, _start = await pod.episode_for_target(db, target, post, show)
+    assert (ep.title, ep.description, ep.episode_type, ep.explicit) == (
+        "Le roi grenouille", "La légende du post.", "full", None)
+    assert pod.episode_fields({}, "Titre", None)["description"] == "Titre"
+    clipped = pod.episode_fields({"title": "  ", "description": None}, "Titre", "x" * 5000)
+    assert clipped["title"] == "Titre" and clipped["description"] == "x" * pod.DESCRIPTION_MAX
+    given = pod.episode_fields({"title": "Mon titre", "description": "Ma description", "season_number": 2,
+                                "episode_type": "bonus", "explicit": True}, "Titre", "Légende")
+    assert given == {"title": "Mon titre", "description": "Ma description", "episode_number": None, "season_number": 2,
+                     "episode_type": "bonus", "explicit": True}
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_listens_by_episode_uses_counting_rules(env):
+    db, _started = env
+    owner = await _user(db, "owner@t.dev")
+    sid = (await _client(owner).post("/api/cm/podcasts", json=SHOW)).json()["id"]
+    eps = []
+    for i in range(2):
+        ep = CmPodcastEpisode(show_id=sid, guid=str(uuid.uuid4()), title=f"É{i}", description="a", episode_type="full",
+                              audio_state="ready", publish_at=utcnow())
+        db.add(ep)
+        eps.append(ep)
+    await db.commit()
+    now = utcnow()
+    assert await stats.record(db, eps[0], "203.0.113.9", APPLE_UA, now=now)
+    assert not await stats.record(db, eps[0], "203.0.113.9", APPLE_UA, now=now + timedelta(hours=2))   # même personne
+    assert not await stats.record(db, eps[0], "203.0.113.9", "Googlebot/2.1", now=now)                # robot
+    assert await stats.record(db, eps[0], "203.0.113.9", SPOTIFY_UA, now=now)
+    assert await stats.record(db, eps[0], "203.0.113.9", APPLE_UA, now=now + timedelta(hours=25))     # 24 h passées
+    assert await stats.record(db, eps[1], "198.51.100.7", APPLE_UA, now=now)
+    assert await stats.listens_by_episode(db, sid) == {eps[0].id: 3, eps[1].id: 1}
+    assert await stats.listens_by_episode(db, sid + 1000) == {}
