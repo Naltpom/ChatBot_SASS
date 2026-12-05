@@ -6,7 +6,7 @@ import { appReturnUrl, PREVIEW_APP_ID } from './session-logic.ts'
 type ResolvedConfig = {
   name: string
   scheme: string
-  ios: { bundleIdentifier: string }
+  ios: { bundleIdentifier: string; usesAppleSignIn?: boolean }
   android: {
     package: string
     intentFilters: { autoVerify?: boolean }[]
@@ -57,6 +57,7 @@ test('production : identité de l’app inchangée', () => {
     assert.equal(c.scheme, 'chapotecm')
     assert.equal(c.android.package, 'fr.chapote.cm')
     assert.equal(c.ios.bundleIdentifier, 'fr.chapote.cm')
+    assert.equal(c.ios.usesAppleSignIn, true)
     assert.equal(c.android.intentFilters.length, 2)
     assert.ok(c.android.intentFilters.every(f => f.autoVerify === true))
     assert.deepEqual(c.android.adaptiveIcon, appJson.expo.android.adaptiveIcon)
@@ -82,6 +83,7 @@ test('préversion : aucun identifiant partagé avec la production', () => {
     const c = resolve({ ...env, APP_VARIANT: 'preview' })
     assert.notEqual(c.android.package, 'fr.chapote.cm')
     assert.notEqual(c.ios.bundleIdentifier, 'fr.chapote.cm')
+    assert.equal(c.ios.usesAppleSignIn, true)
     assert.notEqual(c.scheme, 'chapotecm')
     assert.deepEqual(c.android.intentFilters, [])
     assert.equal(c.android.googleServicesFile, undefined)

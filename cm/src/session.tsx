@@ -4,6 +4,7 @@
 // `org` est le tiroir « où agir » : celui du compte ou du groupe choisi (null = le mien, -N = celui de la personne N),
 // sinon le mien. Chaque action sur un élément utilise le tiroir de son compte (`orgOf`). Règles : ./core/spaces.ts.
 import { ownerName } from './core/spaces.ts'
+import { appleWebClientId as readAppleWebClientId } from './core/sso.ts'
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
   ALL, getAccounts, getCapabilities, getConfig, getGroups, getInvitations, getLaunchMe, getLaunchStatus, getMe, getSpaces,
@@ -28,6 +29,8 @@ interface SessionCtx {
   /** Relit mon accès et mon formulaire bêta. */
   reloadLaunch: () => Promise<void>
   googleClientId: string | null
+  /** Services ID Apple du site, null tant que la config publique n'est pas lue ou si Apple n'y est pas configuré. */
+  appleWebClientId: string | null
   appUrl: string
   config: Config | null
   /** Mon tiroir (`org_id: null`, avec mon Drive) puis un par personne qui me partage des groupes (`org_id: -N`). */
@@ -101,6 +104,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [launch, setLaunch] = useState<LaunchMe | null>(null)
   const [launchStatus, setLaunchStatus] = useState<LaunchStatus | null>(null)
   const [googleClientId, setGoogle] = useState<string | null>(null)
+  const [appleWebClientId, setAppleWebClientId] = useState<string | null>(null)
   const [appUrl, setAppUrl] = useState('https://chapote.fr')
   const [config, setConfig] = useState<Config | null>(null)
   const [spaces, setSpaces] = useState<Space[]>([])
@@ -203,7 +207,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     forgetOldHome()
     refresh()
     getLaunchStatus().then(st => setLaunchStatus(cur => cur ?? st)).catch(() => {})
-    publicConfig().then(c => { setGoogle(c.google_client_id); setAppUrl(c.app_url) }).catch(() => {})
+    publicConfig().then(c => {
+      setGoogle(c.google_client_id)
+      setAppleWebClientId(readAppleWebClientId(c))
+      setAppUrl(c.app_url)
+    }).catch(() => {})
   }, [refresh])
   useEffect(() => { reloadGroups() }, [reloadGroups, spaces])
 
@@ -262,7 +270,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, [account, byKey, pickedKey]) // eslint-disable-line react-hooks/exhaustive-deps -- pickedGroups comparé par ses id (tableau neuf à chaque rendu) : le périmètre garde son identité
 
   return (
-    <Ctx.Provider value={{ me, ready, launch, launchStatus, reloadLaunch, googleClientId, appUrl, config, spaces, org, groups,
+    <Ctx.Provider value={{ me, ready, launch, launchStatus, reloadLaunch, googleClientId, appleWebClientId, appUrl, config, spaces, org, groups,
       picked: pickedGroups.map(g => g.id), group, setGroup, toggleGroup,
       account, setAccount, accounts, accountsReady, caps, orgOf, roleOf, ownerOf, invitations, invitationList,
       identity, setIdentity, reloadGroups, scope, refresh, signOut, signOutAll }}>

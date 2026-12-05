@@ -79,8 +79,8 @@ export function setStaff(isStaff: boolean) {
 }
 
 // --- Connexion à l'app et inscription ---------------------------------------------------------------------------
-// Méthode de la dernière connexion de cette ouverture de l'app : l'inscription par Google se termine à l'étape
-// « Vos informations » (le serveur ne dit pas à l'app qu'un compte Google vient d'être créé).
+// Méthode de la dernière connexion de cette ouverture de l'app : l'inscription par Google ou Apple se termine à l'étape
+// « Vos informations » (le serveur ne dit pas à l'app qu'un compte vient d'être créé).
 let lastMethod: string | null = null
 let signupCounted = false
 
