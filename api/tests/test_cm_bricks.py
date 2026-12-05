@@ -7,10 +7,15 @@ from datetime import timedelta
 import pytest
 
 from src.services import bricks as bricks_pkg
-from src.services import cm_bricks
+from src.services import cm_bricks, platforms
 from src.services.cm_bricks_check import check, check_announcement, check_template
+from src.services.platforms import base
 
 TEST_MODULE = "chain_test_bricks"
+
+# Un module de briques n'est importé qu'une fois : découvert ici, il garnit le vrai registre et non celui qu'un test
+# remplace par monkeypatch.
+cm_bricks.discover()
 
 
 def _params(**props) -> dict:
@@ -349,3 +354,84 @@ def test_each_announcement_rule_reports_its_error(registry, fields, expected):
     a = cm_bricks.Announcement(**{"key": "test.dm.send", "kind": "action", "provider": "test", "reason": "à venir",
                                   **fields})
     assert any(expected in e for e in check_announcement(a)), check_announcement(a)
+
+
+class _ChainFakeAdapter(base.PlatformAdapter):
+    name = "chainfake"
+    label = "Chainfake"
+    kinds = ("video", "text")
+
+    def account_name(self, acc):
+        return None
+
+    def slug_handle(self, acc):
+        return ""
+
+    def avatar(self, acc):
+        return None
+
+    def stats_available(self, acc):
+        return False
+
+    def can_publish(self, acc):
+        return False
+
+    def view_extras(self, acc):
+        return {}
+
+    def normalize_options(self, acc, options, post_title, post_caption):
+        return {}
+
+    def check_video(self, acc, mime, duration, size):
+        return None
+
+    async def dispatch(self, db, t, post):
+        return None
+
+    async def follow(self, db, t, post, now):
+        return None
+
+    async def sync_stats(self, db, acc, full=False):
+        return None
+
+    async def valid_token(self, db, acc):
+        return ""
+
+    def inbox_capabilities(self, acc):
+        return {}
+
+
+PLATFORM_KEYS = ("content.post.publish", "community.comment.reply", "community.comment.hide",
+                 "community.comment.unhide", "community.comment.private_reply", "community.dm.send")
+
+
+def _platform_enum(key: str) -> list[str]:
+    brick = next(b for b in cm_bricks.catalog() if b.key == key)
+    return brick.params["properties"]["platform"]["enum"]
+
+
+def test_platform_bricks_follow_registry():
+    by_key = {b.key: b for b in cm_bricks.catalog()}
+    assert set(PLATFORM_KEYS) <= set(by_key)
+    for key in PLATFORM_KEYS:
+        assert check(by_key[key]) == [], key
+        assert not cm_bricks.usable(by_key[key]) and by_key[key].run is None
+    assert _platform_enum("community.comment.private_reply") == [
+        a.name for a in platforms.ALL if a.supports_private_reply]
+
+    with platforms.registered(_ChainFakeAdapter()):
+        publish = next(b for b in cm_bricks.catalog() if b.key == "content.post.publish")
+        platform = publish.params["properties"]["platform"]
+        assert "chainfake" in platform["enum"] and platform["x-kinds"]["chainfake"] == ["video", "text"]
+        assert check(publish) == []
+        for key in PLATFORM_KEYS[1:]:
+            assert "chainfake" not in _platform_enum(key), key
+    assert "chainfake" not in _platform_enum("content.post.publish")
+
+
+def test_brick_offered_by_no_platform_is_not_produced(monkeypatch):
+    monkeypatch.setattr(platforms, "ALL", tuple(
+        a for a in platforms.ALL if not (a.supports_dm or a.supports_private_reply)))
+    keys = {b.key for b in cm_bricks.catalog()}
+    assert "community.dm.send" not in keys and "community.comment.private_reply" not in keys
+    assert "community.comment.reply" in keys
