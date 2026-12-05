@@ -14,6 +14,7 @@ const EN: Record<string, string> = {
   'Hashtags': 'Hashtags',
   'Miniature': 'Thumbnail',
   'Lire la vidéo en plein écran': 'Play video full screen',
+  'Lecture impossible : vidéo introuvable sur le serveur ou format non lu par ce navigateur.': 'Can’t play: video not found on the server or format not supported by this browser.',
   'Dossiers': 'Folders',
   'Par dossiers': 'By folder',
   'Toutes les vidéos': 'All videos',
