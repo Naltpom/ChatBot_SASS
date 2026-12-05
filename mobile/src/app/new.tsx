@@ -76,7 +76,7 @@ export default function NewPost() {
   const sharedVideo = useSharedVideo()
   const { org, config, groups, group: currentGroup, account: currentAccount, refresh: refreshSession, spaces: spacesAll } = useSession()
   // Rôle relu à l'ouverture (un administrateur a pu le changer depuis).
-  useEffect(() => { refreshSession() }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { refreshSession() }, []) // eslint-disable-line react-hooks/exhaustive-deps -- une seule fois à l'ouverture ; refreshSession est lue à ce moment
   const { canEdit } = useRole()
   const accounts = useLoad(() => getAccounts({ org: null, group: null, sel: ['all'] }), [], 'compose-all')
   const robot = useLoad(() => getRobot().catch(() => null), [], 'robot')
@@ -176,7 +176,7 @@ export default function NewPost() {
       add((accounts.data || []).filter(a => d.picked.includes(accKey(a))))
       setResumed(true)
     }).catch(() => {})
-  }, [accounts.data]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [accounts.data]) // eslint-disable-line react-hooks/exhaustive-deps -- add, draftKey et fresh lus à la première lecture des comptes : restored borne la reprise du brouillon à une fois
   useEffect(() => {
     if (!fresh || !restored.current || asset) return
     const t = setTimeout(() => {
@@ -184,7 +184,7 @@ export default function NewPost() {
       AsyncStorage.setItem(draftKey, JSON.stringify(d)).catch(() => {})
     }, 600)
     return () => clearTimeout(t)
-  }, [title, caption, picked, when, at, sameTime, video, rights, rightsNote, step, kids, ai, kind, image, items, sound]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [title, caption, picked, when, at, sameTime, video, rights, rightsNote, step, kids, ai, kind, image, items, sound]) // eslint-disable-line react-hooks/exhaustive-deps -- seule une modification de la saisie relance l'écriture du brouillon ; asset, draftKey et fresh sont lus à ce moment
   const clearDraft = () => AsyncStorage.removeItem(draftKey).catch(() => {})
   const restart = () => {
     clearDraft(); setResumed(false); setTitle(''); setCaption(''); setVideo(null); setPicked([]); setRights(''); setRightsNote(''); setWhen('at'); setAt(earliestSlot()); setStep(1); setKids(''); setAi(false)
@@ -228,7 +228,7 @@ export default function NewPost() {
     if (!id || assetDone.current || !accounts.data) return
     assetDone.current = true
     getAsset(org, id).then(takeAsset).catch(e => setErr((e as Error).message))
-  }, [params.asset, accounts.data]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [params.asset, accounts.data]) // eslint-disable-line react-hooks/exhaustive-deps -- org et takeAsset lus à ce moment : assetDone borne la reprise de la vidéo à une fois
   // Brouillon automatique (« À valider ») : vidéo, comptes, heure, titre et légende pré-remplis.
   const draftDone = useRef(false)
   useEffect(() => {
@@ -253,14 +253,14 @@ export default function NewPost() {
       if (Object.keys(o).length) setTimeout(() => setOpts(cur => Object.fromEntries(Object.entries(cur).map(([k, v]) =>
         [k, o[k] ? fromApiOptions(k, o[k], v) : v]))), 0)
     }).catch(e => setErr((e as Error).message))
-  }, [params.proposal, accounts.data]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [params.proposal, accounts.data]) // eslint-disable-line react-hooks/exhaustive-deps -- add, all, org et params.org lus à ce moment : draftDone borne la reprise du brouillon à une fois
   // Compte ou groupe affiché dans l'app : proposé d'office (une fois), sauf pour un brouillon.
   const preset = useRef(false)
   useEffect(() => {
     if (preset.current || !accounts.data || params.proposal || (!currentGroup && !currentAccount)) return
     preset.current = true
     add(currentAccount ? accounts.data.filter(a => accKey(a) === currentAccount) : currentGroup ? groupList(currentGroup.id) : [])
-  }, [accounts.data, currentGroup, currentAccount]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [accounts.data, currentGroup, currentAccount]) // eslint-disable-line react-hooks/exhaustive-deps -- add, groupList et params.proposal lus à ce moment : preset borne le préremplissage à une fois
 
   const set = <T extends Opts>(k: string, patch: Partial<T>) => setOpts(o => ({ ...o, [k]: { ...(o[k] as T), ...patch } }))
 
@@ -275,7 +275,7 @@ export default function NewPost() {
     setAsset(null); setErr(''); setKind('video')
     setTitle(t => t.trim() ? t : titleFromFile(name))
     sharedVideo.reset()
-  }, [sharedVideo.file]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [sharedVideo.file]) // eslint-disable-line react-hooks/exhaustive-deps -- sharedVideo, objet neuf à chaque rendu du fournisseur, suivi par son fichier ; reset est lu à ce moment
 
   const pickVideo = async () => {
     try {
@@ -357,7 +357,7 @@ export default function NewPost() {
   }
   const kinds = offeredKinds(config, all)
   // Nature plus proposée (brouillon repris, comptes Threads ou Facebook partis) : retour à la vidéo.
-  useEffect(() => { if (accounts.data && !kinds.includes(kind)) setKind('video') }, [accounts.data, kinds.join(), kind]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (accounts.data && !kinds.includes(kind)) setKind('video') }, [accounts.data, kinds.join(), kind]) // eslint-disable-line react-hooks/exhaustive-deps -- kinds comparé par ses valeurs jointes (tableau neuf à chaque rendu)
   const now = useNow()
   const sp = useMemo(() => stepProblems(state, config, now.getTime(), fmtSize, fmtDuration),
     [video, asset, kind, image, items, caption, title, chosen.map(accKey).join(), opts, creators, when, at, sameTime, times, config, now]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -382,7 +382,7 @@ export default function NewPost() {
     return getCalendar({ org: null, group: null, sel: ['all'] }, a, b).catch(() => null)
   }, [step, dayKeys, picked.join()], 'compose-near')
   const nearby = useMemo(() => nearbyPosts((near.data?.items || []).map(i => ({ ...i, status: (i as { status?: string }).status })), chosen, timeOf),
-    [near.data, chosen.map(accKey).join(), when, at.getTime(), sameTime, times]) // eslint-disable-line react-hooks/exhaustive-deps
+    [near.data, chosen.map(accKey).join(), when, at.getTime(), sameTime, times]) // eslint-disable-line react-hooks/exhaustive-deps -- chosen, tableau neuf à chaque rendu, comparé par ses clés, et at par getTime() ; timeOf, recréée à chaque rendu, ne lit que when, sameTime, at et times, au tableau
   const close = tooClose(nearby).map(k => known[k]?.name || k)
 
   // Versions d'essai Instagram : une publication chacune, reliée à la principale (variant_of), en Reel d'essai sur
