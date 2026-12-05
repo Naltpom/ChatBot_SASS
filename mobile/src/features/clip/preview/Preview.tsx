@@ -109,8 +109,7 @@ const WebStage = forwardRef<PreviewHandle, EngineProps>(function WebStage(p, ref
   }
 
   if (!initialCookie) return null
-  // Chargé seulement ici : le module natif manque sur le web (démo) et dans une build sans react-native-webview.
-  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  // eslint-disable-next-line @typescript-eslint/no-require-imports -- chargé seulement ici : le module natif manque sur le web (démo) et dans une build sans react-native-webview
   const { WebView } = require('react-native-webview') as typeof import('react-native-webview')
   return (
     <View pointerEvents="none" style={{ flex: 1 }}>

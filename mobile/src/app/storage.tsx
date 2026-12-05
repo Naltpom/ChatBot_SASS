@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react'
 import { View } from 'react-native'
 import { getStorage, putStorage, type Retention, type Storage } from '../lib/api'
 import { t } from '../lib/i18n'
+import { errorInfo } from '../lib/session-logic'
 import { useSession } from '../lib/session'
 import { connectDrive, Gauge, markLater } from '../features/storage'
 import { myDrawer } from '../core/spaces.ts'
@@ -30,9 +31,9 @@ export default function StorageScreen() {
       const x = await getStorage(null)
       setS(x); setQuota(x.quota_gb != null ? String(x.quota_gb) : ''); setRetention(x.retention || 'keep')
       setDays(String(x.delete_after_days || 30))
-    } catch (e: any) { if (e?.status !== 409) setMsg({ kind: 'err', text: e?.message || t('Erreur') }) }
+    } catch (e) { const { status, message } = errorInfo(e); if (status !== 409) setMsg({ kind: 'err', text: message || t('Erreur') }) }
   }
-  useEffect(() => { load() }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { load() }, [])
 
   const connect = async () => {
     setMsg(null)
@@ -40,7 +41,7 @@ export default function StorageScreen() {
       await connectDrive(null)
       await refresh(); await load()
       setMsg({ kind: 'info', text: t('Si cm.chapote.fr vous a demandé de vous connecter, connectez-vous puis relancez la connexion.') })
-    } catch (e: any) { setMsg({ kind: 'err', text: e?.message || t('Connexion impossible') }) }
+    } catch (e) { setMsg({ kind: 'err', text: errorInfo(e).message || t('Connexion impossible') }) }
   }
   const save = async () => {
     setMsg(null)
@@ -50,7 +51,7 @@ export default function StorageScreen() {
       setS(await putStorage(null, { quota_gb: q, retention, delete_after_days: retention === 'delete_after_days' ? Number(days) || 30 : null }))
       await refresh()
       setMsg({ kind: 'ok', text: t('Stockage enregistré.') })
-    } catch (e: any) { setMsg({ kind: 'err', text: e?.message || t('Erreur') }) }
+    } catch (e) { setMsg({ kind: 'err', text: errorInfo(e).message || t('Erreur') }) }
   }
 
   const missing = !s || !s.connected || s.state === 'missing'

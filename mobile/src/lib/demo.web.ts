@@ -5,10 +5,10 @@
 // réponses du serveur pour ces comptes-là, ils ne suivent pas le registre des plateformes (lib/platforms.ts).
 type S = 'out' | 'new' | 'young' | 'welcome' | 'drive' | 'groups' | 'popup' | 'full' | 'empty' | 'waitlist' | 'waitlist-saved' | 'maintenance' | 'admin'
 const qs = new URLSearchParams(globalThis.location?.search || '')
-let state = (qs.get('demo') || globalThis.sessionStorage?.getItem('cm.demo') || 'full') as S
+const state = (qs.get('demo') || globalThis.sessionStorage?.getItem('cm.demo') || 'full') as S
 try { if (qs.get('demo')) { sessionStorage.setItem('cm.demo', state); localStorage.clear() } } catch { /* */ }
 if (state !== 'popup') try { for (const k of ['push', 'lock', '2fa']) localStorage.setItem(`cm.ask.1.${k}`, 'no') } catch { /* */ }
-;(globalThis as any).__CM_DEMO__ = { signedIn: state !== 'out' }
+;(globalThis as { __CM_DEMO__?: { signedIn: boolean } }).__CM_DEMO__ = { signedIn: state !== 'out' }
 
 const now = Date.now()
 const H = 3600_000, D = 24 * H
@@ -26,7 +26,8 @@ const storage = state === 'drive' ? null : { connected: true, email: 'nathan@gma
 // Groupe de démonstration : photo du premier compte par défaut (avatar_url null), titre et description.
 const groups = state === 'full' || state === 'popup' ? [{ id: 1, name: 'Contes', color: 'purple', org_id: null, avatar_url: null, description: 'Les contes du soir, publiés chaque jour.',
   mine: true, owner_name: 'Nathan', can_share: true, can_rename: true, my_role: 'admin', accounts: own.map(a => ({ platform: a.platform, id: a.id })) }] : []
-const tgt = (id: number, post: number, acc: any, when: string, status: string, extra: any = {}) => ({
+type DemoAccount = { platform: string; id: number; name: string }
+const tgt = (id: number, post: number, acc: DemoAccount, when: string, status: string, extra: Record<string, unknown> = {}) => ({
   id, post_id: post, platform: acc.platform, account_id: acc.id, account_name: acc.name, scheduled_at: when, options: {}, status,
   external_id: null, url: status === 'PUBLISHED' ? 'https://example.com' : null, fail_reason: null, error_message: null, notice: null,
   published_at: status === 'PUBLISHED' ? when : null, can_edit: status === 'SCHEDULED', can_retry: status === 'FAILED', ...extra })
@@ -40,7 +41,7 @@ const posts = own.length && state !== 'empty' ? titles.map((title, i) => {
     video_size: 48e6, duration_sec: 74, status: 'active', has_media: true, created_at: iso(now - 5 * D), targets, rights: 'public_domain' }
 }) : []
 const cal = { start: iso(now - 7 * D), end: iso(now + 7 * D), days: [], items: posts.flatMap(p => p.targets.map(t => ({ ...t, kind: 'target', at: t.scheduled_at, title: p.title, rights: 'public_domain' }))) }
-const comment = (id: number, acc: any, author: string, text: string, vt: string) => ({ id, platform: acc.platform, account_id: acc.id, account_name: acc.name,
+const comment = (id: number, acc: DemoAccount, author: string, text: string, vt: string) => ({ id, platform: acc.platform, account_id: acc.id, account_name: acc.name,
   media_id: 'm', video_title: vt, video_url: 'https://example.com', external_id: String(id), parent_id: null, author, text, like_count: 3,
   published_at: iso(now - id * H), status: 'new', reply_text: null, replied_at: null, private_replied_at: null, pending: null, error: null,
   profile_url: null, dm_url: null, can_private_reply: acc.platform === 'instagram', video_id: 1, video_thumb: null })
@@ -50,7 +51,7 @@ const comments = own.length && state !== 'empty' ? [
   comment(3, own[1], 'Sophie M.', 'Superbe voix, merci pour ce moment', titles[4]),
   comment(4, own[0], 'tom.b', 'La partie 2 arrive quand ?', titles[0]),
 ] : []
-const video = (i: number, a: any) => ({ id: i, platform: a.platform, account_id: a.id, account_name: a.name, external_id: String(i), title: titles[i % 6],
+const video = (i: number, a: DemoAccount) => ({ id: i, platform: a.platform, account_id: a.id, account_name: a.name, external_id: String(i), title: titles[i % 6],
   url: 'https://example.com', thumbnail_url: null, published_at: iso(now - (i + 1) * D), duration_sec: 74, views: 52000 - i * 6100, likes: 4100 - i * 300,
   comments: 120 - i * 9, shares: 80, saves: 210, via_chapote: true })
 const videos = own.length ? [0, 1, 2, 3, 4].map(i => video(i, own[i % own.length])) : []
@@ -107,7 +108,7 @@ const news = [
 const feat = (key: string, label: string, description: string, auto: string, def: boolean | null, on = 0, off = 0) => ({ key, label, description, auto, default: def, users_on: on, users_off: off })
 const features = [feat('assistant', 'Assistant IA', 'L’onglet Assistant et ses réglages.', 'admins de CM et bêta', null, 3, 1), feat('proposals', 'Propositions', 'Proposer une vidéo à un groupe partagé.', 'tout le monde', true), feat('keyword_rules', 'Règles de mots-clés', 'Message privé automatique sur un mot-clé.', 'comptes Instagram reliés à l’API', null, 2)]
 const fs_ = (on: boolean, source = 'auto', override: boolean | null = null) => ({ on, source, override, note: null })
-const person = (id: number, name: string, email: string, extra: any = {}) => ({ id, email, name, avatar_url: null, created_at: iso(now - id * 9 * D), last_login: iso(now - id * 5 * H),
+const person = (id: number, name: string, email: string, extra: Record<string, unknown> = {}) => ({ id, email, name, avatar_url: null, created_at: iso(now - id * 9 * D), last_login: iso(now - id * 5 * H),
   is_active: true, is_superadmin: false, is_staff: false, cm_access: 'actif', access: 'ok', waitlist: false, role: 'member', status: 'active',
   features: { assistant: fs_(false), proposals: fs_(true, 'default'), keyword_rules: fs_(false) }, ...extra })
 const people = [
@@ -127,7 +128,7 @@ const levelTypes = [
 ].map(([key, label, description, category, category_label, level, default_level]) => ({ key, label, description, category, category_label, level, default_level,
   overridden: level !== default_level, email_offered: true, always: [], defaults: { phone: true, web: true, email: level === 'critique' } }))
 const levels = { types: levelTypes, levels: [{ key: 'critique', label: 'Critique' }, { key: 'important', label: 'Important' }, { key: 'info', label: 'Info' }] }
-const legalV = (kind: string, title: string, version: number, d: number, extra: any = {}) => ({ id: version * 10 + kind.length, kind, version, title, summary: null, published_at: iso(now - (d + 7) * D),
+const legalV = (kind: string, title: string, version: number, d: number, extra: Record<string, unknown> = {}) => ({ id: version * 10 + kind.length, kind, version, title, summary: null, published_at: iso(now - (d + 7) * D),
   effective_at: iso(now - d * D), in_force: d >= 0, requires_acceptance: false, url: `/legal/${kind}?version=${version}`, notify: true, content_en: null, summary_en: null, ...extra })
 const legal = [
   { kind: 'terms', title: 'Conditions d’utilisation', url: '/cgu', current: 3, upcoming: 4, draft: null, versions: [
@@ -175,7 +176,7 @@ const clipSettings = { model: 'claude-opus-5-5', model_suggest: 'claude-haiku-5-
   sub_bottom: 0.71, sub_side: 0.14, hook_top: 0.13, pc_url: '', pc_always: false, has_key: true, key_hint: 'sk-ant-…demo', has_cookies: false, has_proxy: false,
   has_pc_token: false, models: ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5'], whisper_models: ['base', 'small', 'medium', 'large-v3-turbo'] }
 const clipTemplates = [{ id: 'plein', label: 'Plein cadre' }, { id: 'facecam_haut', label: 'Tête en haut, jeu en bas' }, { id: 'duo', label: 'Deux personnes haut / bas' }]
-const adminRoutes: [RegExp, (m: RegExpMatchArray, method: string) => any][] = state !== 'admin' ? [] : [
+const adminRoutes: [RegExp, (m: RegExpMatchArray, method: string) => unknown][] = state !== 'admin' ? [] : [
   [/\/api\/cm\/admin$/, () => ({ notifications: { types: levelTypes.length, overridden: 2 },
     legal: legal.map(l => ({ kind: l.kind, title: l.title, current: l.current, upcoming: l.upcoming, draft: !!l.draft })),
     changelog: { published: 2, drafts: 1, last: iso(now - 4 * D) }, stories: { idea: 2, planned: 1, in_progress: 1, done: 1, dropped: 1 },
@@ -199,7 +200,7 @@ const adminRoutes: [RegExp, (m: RegExpMatchArray, method: string) => any][] = st
     archives: [{ id: 3, platform: 'tiktok', account_id: 31, name: 'lumen.studio', org_id: 4, owner_user_id: 9, created_at: iso(now - 6 * D), purge_after: iso(now + 24 * D), posts: 18, targets: 18 }] })],
 ]
 
-const routes: [RegExp, (m: RegExpMatchArray, method: string) => any][] = [
+const routes: [RegExp, (m: RegExpMatchArray, method: string) => unknown][] = [
   ...adminRoutes,
   [/\/api\/cm\/launch\/status$/, () => launchStatus],
   [/\/api\/cm\/launch\/me$/, () => launchMe()],
@@ -236,7 +237,7 @@ const routes: [RegExp, (m: RegExpMatchArray, method: string) => any][] = [
   [/\/api\/cm\/inbox\/keyword-rules/, () => own.length ? [{ id: 1, words: ['BETA'], messages: ['Salut {pseudo} ! Voici le lien pour rejoindre la bêta : https://cm.chapote.fr', 'Hello {pseudo} ! Le lien : https://cm.chapote.fr'],
     public_replies: ['@{pseudo} check tes DM !'], public_replies_new: ['@{pseudo} regarde tes demandes de messages', '@{pseudo} ton lien t’attend dans tes demandes de messages'],
     accounts: ['instagram:3'], groups: [], auto: true, sent: 12, failed: 1, last_sent_at: iso(now - H), created_at: iso(now - D), can_edit: true }] : []],
-  [/\/api\/cm\/inbox\/keyword/, () => comments.filter((x: any) => x.platform === 'instagram')],
+  [/\/api\/cm\/inbox\/keyword/, () => comments.filter((x) => x.platform === 'instagram')],
   [/\/api\/cm\/inbox\/conversations/, () => []],
   [/\/api\/cm\/drive\/storages$/, () => ({ ...(storage || { connected: false, state: 'missing' }), storages: storage ? [{ id: 1, name: 'cm.chapote.fr', position: 0, email: storage.email, folder_url: storage.folder_url, assign: null, state: 'ok' }] : [] })],
   [/\/api\/cm\/drive\/storage/, () => storage ? { ...storage, max_quota_gb: 14 } : { connected: false, state: 'missing' }],
@@ -258,7 +259,7 @@ const routes: [RegExp, (m: RegExpMatchArray, method: string) => any][] = [
 
 const realFetch = globalThis.fetch?.bind(globalThis)
 let verified = false
-globalThis.fetch = (async (input: any, init?: RequestInit) => {
+globalThis.fetch = (async (input: string | Request, init?: RequestInit) => {
   const u = typeof input === 'string' ? input : input.url
   if (!/\/api\//.test(u)) return realFetch(input, init)
   const path = new URL(u, 'https://x').pathname

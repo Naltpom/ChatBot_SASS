@@ -1,7 +1,7 @@
 // Traductions anglaises (clé = texte français exact passé à t()).
 // Apps de cm : lanceur (components/Launcher.tsx), portail (pages/AppsPortalPage.tsx), titres de Chain Maker
-// (/chain/new et /chain/:id dans nav.ts), Réglages → Apps (pages/settings/AppsSettingsPage.tsx), barres d'une seule
-// app (Layout).
+// (/chain/new et /chain/:id dans nav.ts), Réglages → Apps (pages/settings/AppsSettingsPage.tsx), menus par app
+// (home-nav.ts, Layout).
 const EN: Record<string, string> = {
   'Tes apps': 'Your apps',
   '(ouverte)': '(open)',
@@ -13,6 +13,7 @@ const EN: Record<string, string> = {
   'Automatisations': 'Automations',
   'À l’ouverture, aller directement à la dernière app utilisée': 'On launch, go straight to the last app used',
   'Chain Maker': 'Chain Maker',
+  'Clip Maker': 'Clip Maker',
   'Nouvelle automatisation': 'New automation',
   'Automatisation': 'Automation',
   'Apps': 'Apps',
@@ -29,5 +30,9 @@ const EN: Record<string, string> = {
   'Nouvelles apps': 'New apps',
   'Montrer le portail quand une nouvelle app arrive': 'Show the portal when a new app arrives',
   'Boîte': 'Inbox',
+  'Mots‑clés': 'Keywords',
+  'Projets': 'Projects',
+  'Changer d’app (ouverte : {app}, {n} commentaires ou messages non lus)': 'Switch app (open: {app}, {n} unread comments or messages)',
+  'Changer d’app (ouverte : {app}, {n} commentaire ou message non lu)': 'Switch app (open: {app}, {n} unread comment or message)',
 }
 export default EN

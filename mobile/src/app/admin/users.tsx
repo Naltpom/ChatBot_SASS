@@ -47,7 +47,7 @@ export default function AdminUsersScreen() {
       if (n === seq.current) { setData(d); setErr('') }
     } catch (e) { if (n === seq.current) setErr(adminError(e) || t('Vérification annulée : touchez « Réessayer ».')) }
   }
-  useEffect(() => { const h = setTimeout(load, q ? 300 : 0); return () => clearTimeout(h) }, [q, filter]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { const h = setTimeout(load, q ? 300 : 0); return () => clearTimeout(h) }, [q, filter]) // eslint-disable-line react-hooks/exhaustive-deps -- load recréé à chaque rendu : relu seulement quand la recherche ou le filtre change
   const loadMore = async () => {
     if (!data) return
     setMore(true)

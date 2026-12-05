@@ -19,7 +19,7 @@ import { CostCard, Heatmap, OptionsForm, ScheduleButton, SourceCard, StylePrevie
 import Editor from './Editor'
 import './protocut.css'
 
-const fill = (text: string, vars: Record<string, string | number>) => text.replace(/\{(\w+)\}/g, (m, k) => k in vars ? String(vars[k]) : m)
+const fill = (text: string, vars: Record<string, string | number>) => text.replaceAll(/\{(\w+)\}/g, (m, k) => k in vars ? String(vars[k]) : m)
 const fmtWhen = (iso: string) => new Date(iso).toLocaleString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
 
 export default function ProtoCutJob() {
@@ -66,7 +66,7 @@ export default function ProtoCutJob() {
 
       {studio && <Editor key={job.id} job={job} onJob={setJob} defaults={place} />}
 
-      {!studio && <Heatmap source={job.source} clips={job.clips} onPick={c => document.getElementById(`clip-${c.id}`)?.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' })} />}
+      {!studio && <Heatmap source={job.source} clips={job.clips} onPick={c => document.querySelector(`#clip-${c.id}`)?.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' })} />}
 
       {job.analysis && (
         <div className="card col" style={{ gap: 6 }}>

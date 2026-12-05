@@ -84,7 +84,7 @@ export function KeywordsCheck({ role, value, onChange, disabled, compact }: { ro
     <label className={`check small${disabled || admin ? ' disabled' : ''}`} style={compact ? { paddingTop: 0, minHeight: 0, alignItems: 'center' } : undefined}>
       <input type="checkbox" checked={admin || value} disabled={disabled || admin} onChange={e => onChange(e.target.checked)} />
       <span>{t('Peut modifier les mots-clés')}{admin && <span className="muted tiny"> · {t('inclus en Admin')}</span>}
-        {!compact && <><br /><span className="muted tiny">{t('Réponses automatiques de l’onglet Commentaires → Mot-clé, sur ces comptes. Sans cette case, la personne les voit sans pouvoir les changer.')}</span></>}</span>
+        {!compact && <><br /><span className="muted tiny">{t('Réponses automatiques de l’onglet Mots‑clés de Community Manager, sur ces comptes. Sans cette case, la personne les voit sans pouvoir les changer.')}</span></>}</span>
     </label>
   )
 }
@@ -249,8 +249,8 @@ export function GiveAccessSheet({ groupId, initialAccounts, onClose, onDone }: {
         : []
       if (mode === 'group') for (const id of gids) results.push(await giveAccess({ ...base, accounts: [], group_id: id }))
       await refresh(); await reloadGroups()
-      const r = results[results.length - 1]
-      const where = results.length > 1 ? t('{n} groupes', { n: results.length }) : `« ${r.group.name} »`
+      const r = results.at(-1)
+      const where = results.length > 1 ? t('{n} groupes', { n: results.length }) : `« ${r?.group.name} »`
       onDone(results.every(x => x.share?.status === 'accepted')
         ? t('{email} a maintenant le niveau « {role} » sur {where}.', { email: to, role: t(ROLE_NAME[role]), where })
         : results.some(x => x.invited)
@@ -310,7 +310,7 @@ type PhotoChoice = { kind: 'keep' } | { kind: 'reset' } | { kind: 'file'; file: 
 export function GroupEditor({ group, initialAccounts, onClose, onSaved }: { group: ManagedGroup | null; initialAccounts?: string[]; onClose: () => void; onSaved: (g: ManagedGroup) => void }) {
   const { accounts, reloadGroups } = useSession()
   const shareable = useMemo(() => shareableAccounts(accounts), [accounts])
-  const start = useMemo(() => (initialAccounts || []).filter(k => shareable.some(a => accKey(a) === k)), []) // eslint-disable-line react-hooks/exhaustive-deps
+  const start = useMemo(() => (initialAccounts || []).filter(k => shareable.some(a => accKey(a) === k)), []) // eslint-disable-line react-hooks/exhaustive-deps -- calculé une fois à l'ouverture : ne sert qu'aux valeurs initiales des useState qui suivent
   // Groupe créé ici mais dont la photo n'a pas pu partir : l'éditeur passe en modification de CE groupe (un nouveau
   // clic renvoie la photo au lieu de créer un deuxième groupe identique).
   const [created, setCreated] = useState<ManagedGroup | null>(null)

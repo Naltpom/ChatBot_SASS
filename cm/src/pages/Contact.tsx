@@ -18,7 +18,7 @@ function loadTurnstile(): Promise<Turnstile> {
   if (window.turnstile) return Promise.resolve(window.turnstile)
   return new Promise((resolve, reject) => {
     let s = document.querySelector<HTMLScriptElement>(`script[src="${TURNSTILE_JS}"]`)
-    if (!s) { s = document.createElement('script'); s.src = TURNSTILE_JS; s.async = true; s.defer = true; document.head.appendChild(s) }
+    if (!s) { s = document.createElement('script'); s.src = TURNSTILE_JS; s.async = true; s.defer = true; document.head.append(s) }
     s.addEventListener('load', () => window.turnstile ? resolve(window.turnstile) : reject(new Error('turnstile')))
     s.addEventListener('error', () => reject(new Error('turnstile')))
   })
@@ -60,7 +60,7 @@ export default function Contact() {
   const needCaptcha = !!cfg?.turnstile_site_key
   const submit = async (e: FormEvent) => {
     e.preventDefault(); setErr('')
-    if (!EMAIL_OK.test(email.trim())) { setEmailErr(t('Adresse incomplète (ex. vous@exemple.fr).')); document.getElementById('c-email')?.focus(); return }
+    if (!EMAIL_OK.test(email.trim())) { setEmailErr(t('Adresse incomplète (ex. vous@exemple.fr).')); document.querySelector<HTMLElement>('#c-email')?.focus(); return }
     if (message.trim().length < 5) { setErr(t('Écrivez votre message.')); return }
     if (needCaptcha && !token) { setErr(t('Cochez la vérification « Je suis humain » juste au-dessus.')); return }
     setState('busy')

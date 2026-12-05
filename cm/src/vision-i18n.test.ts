@@ -10,7 +10,7 @@ import { VISION_STATUT_LABEL } from './core/vision.ts'
 const dir = new URL('./i18n/en/', import.meta.url).pathname
 const entry = /^\s*(['"`])((?:\\.|(?!\1).)*)\1\s*:/gm
 const keys = new Set<string>()
-for (const f of readdirSync(dir)) for (const m of readFileSync(join(dir, f), 'utf8').matchAll(entry)) keys.add(m[2].replace(/\\(['"`\\])/g, '$1'))
+for (const f of readdirSync(dir)) for (const m of readFileSync(join(dir, f), 'utf8').matchAll(entry)) keys.add(m[2].replaceAll(/\\(['"`\\])/g, '$1'))
 
 test('chaque libellé d’état de la feuille de route a sa traduction anglaise', () => {
   const manquants = Object.values(VISION_STATUT_LABEL).filter(s => !keys.has(s))

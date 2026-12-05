@@ -31,7 +31,7 @@ const localInput = (iso: string) => {
 }
 const fromLocalInput = (v: string) => new Date(v).toISOString()
 /** Texte d'aperçu d'une ligne : le Markdown sans ses signes. */
-const plain = (md: string) => md.replace(/[#*_`>]+/g, '').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/^\s*-\s+/gm, '').replace(/\s+/g, ' ').trim()
+const plain = (md: string) => md.replaceAll(/[#*_`>]+/g, '').replaceAll(/\[([^\]]*)\]\([^)]*\)/g, '$1').replaceAll(/^\s*-\s+/gm, '').replaceAll(/\s+/g, ' ').trim()
 
 function Editor({ item, onSaved }: { item: AdminNews | null; onSaved: (n: AdminNews | null, id?: number) => void }) {
   const run = useAdmin()

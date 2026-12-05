@@ -65,14 +65,14 @@ export function useDrafts(job: Job, onJob: (j: Job) => void): Drafts {
     const p = send()
     inflight.current = p
     try { await p } finally { if (inflight.current === p) inflight.current = null }
-  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [])
 
   // Relancé aussi à la fin d'un envoi, pour les modifications faites pendant ; un échec sans modification depuis attend la suivante.
   useEffect(() => {
     if (readOnly || !canSend(save) || save.failed === save.rev) return
     const id = setTimeout(() => { if (canSend(saveRef.current)) flush().catch(() => {}) }, SAVE_DELAY_MS)
     return () => clearTimeout(id)
-  }, [save.rev, save.sending]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [save.rev, save.sending]) // eslint-disable-line react-hooks/exhaustive-deps -- save suivi par rev et sending : le minuteur ne repart qu'à une modification ou à la fin d'un envoi ; readOnly omis : flush relit live.current.readOnly et n'envoie rien en lecture seule ; flush est stable
 
   // Le retour ou le passage en arrière-plan coupe le minuteur : ce qui reste part tout de suite.
   useEffect(() => {

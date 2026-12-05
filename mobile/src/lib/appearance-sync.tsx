@@ -55,11 +55,11 @@ export function AppearanceSync() {
     } catch { /* hors ligne : on garde le choix du téléphone */ } finally { busy.current = false }
   }
 
-  useEffect(() => { synced.current = null; pull() }, [me?.id, loaded]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { synced.current = null; pull() }, [me?.id, loaded]) // eslint-disable-line react-hooks/exhaustive-deps -- pull recréé à chaque rendu ; me et loaded, qu'il lit, sont au tableau
   useEffect(() => {
     const sub = AppState.addEventListener('change', s => { if (s === 'active') pull() })
     return () => sub.remove()
-  }, [me?.id, loaded]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [me?.id, loaded]) // eslint-disable-line react-hooks/exhaustive-deps -- pull recréé à chaque rendu : l'écoute du premier plan se repose quand me ou loaded, qu'il lit, changent
 
   // Choix fait dans l'app : envoyé au compte.
   useEffect(() => {
@@ -70,7 +70,7 @@ export function AppearanceSync() {
     synced.current = { palette, langPref }
     const id = me.id
     patchAppearance(body).then(r => save(id, r)).catch(() => { synced.current = s })
-  }, [palette, langPref]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [palette, langPref]) // eslint-disable-line react-hooks/exhaustive-deps -- me et save lus à l'envoi : seul un choix de couleur ou de langue fait dans l'app part au compte
 
   return null
 }

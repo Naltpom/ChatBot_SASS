@@ -318,7 +318,7 @@ export default function People() {
   // Groupes relus à l'ouverture ; `groupsRead` : la liste est à jour, même vide (?groupe= d'un groupe disparu
   // chez quelqu'un qui n'a aucun groupe : la note s'affiche au lieu d'attendre).
   const [groupsRead, setGroupsRead] = useState(false)
-  useEffect(() => { reloadGroups().catch(() => {}).finally(() => setGroupsRead(true)) }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { reloadGroups().catch(() => {}).finally(() => setGroupsRead(true)) }, []) // eslint-disable-line react-hooks/exhaustive-deps -- la session relit déjà les groupes quand reloadGroups change
 
   const mine = (groups as ManagedGroup[]).filter(g => g.can_share)
   const shareable = shareableAccounts(accounts)
@@ -345,11 +345,11 @@ export default function People() {
     if (p.group == null || openGroup || (!groups.length && !groupsRead) || !withMe.data) return
     if (withMe.data.some(s => s.groups.some(g => g.group_id === p.group))) patch({ groupe: null, vue: 'avec-moi' })
     else { setNote({ kind: 'info', text: t('Ce groupe n’existe plus, ou vous ne le gérez pas.') }); patch({ groupe: null }) }
-  }, [p.group, openGroup, groups.length, groupsRead, withMe.data]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [p.group, openGroup, groups.length, groupsRead, withMe.data]) // eslint-disable-line react-hooks/exhaustive-deps -- patch, recréée à chaque rendu, ne fait qu'écrire l'adresse
   useEffect(() => {
     if (!p.person || openPerson || !people.data) return
     setNote({ kind: 'info', text: t('{email} n’a accès à rien de ce que vous gérez.', { email: p.person }) }); patch({ personne: null })
-  }, [p.person, openPerson, people.data]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [p.person, openPerson, people.data]) // eslint-disable-line react-hooks/exhaustive-deps -- patch, recréée à chaque rendu, ne fait qu'écrire l'adresse
   const staleInvitation = p.invitation != null && !!inv.data && !invList.some(i => i.id === p.invitation)
 
   const nothing = !loading && !people.error && !v.tabs.length && !invList.length && !p.link

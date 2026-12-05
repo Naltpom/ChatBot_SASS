@@ -1,13 +1,13 @@
 // Coque de l'application, alignée sur l'app mobile (docs/CM.md).
-// Ordinateur : barre latérale [+ Nouvelle publication] Planning · Stats · Commentaires · « Gérer » : Brouillons ·
-// Mes réseaux · Partage · Bibliothèque ; en haut, le titre de la page, la cloche et l'avatar (Réglages, Aide et avis,
-// Se déconnecter…). Téléphone : onglets en bas comme l'app ; en haut le titre, la cloche et l'avatar, qui ouvre la
-// feuille « Moi » (Mes réseaux, Partage, Brouillons, Réglages…).
+// Ordinateur : barre latérale avec le menu de l'app ouverte (home-nav.ts), puis « Gérer » : Mes réseaux · Partage ·
+// Bibliothèque (si Content est disponible) ; en haut, le titre de la page, la cloche et l'avatar (Réglages, Aide et
+// avis, Se déconnecter…). Téléphone : la barre du bas de l'app ouverte ; en haut le titre, la cloche et l'avatar, qui
+// ouvre la feuille « Moi » (Mes réseaux, Partage, Bibliothèque, Réglages…).
 // Pages de suivi (Planning, Stats, Vidéos, Commentaires, Brouillons) : barre de filtres (Tous, groupes, comptes) ;
 // sur téléphone, une puce « Afficher : … ».
 // L'assistant n'est pas dans la navigation : c'est la bulle en bas à droite (ChapoteAssistant, monté dans main.tsx).
-// À partir de 2 espaces, le lanceur des apps (Launcher.tsx) remplace le logo. Une seule app de la maison ouverte
-// (`homeMode`, core/apps.ts) : barres de cette app seulement.
+// À partir de 2 apps, le lanceur des apps (Launcher.tsx) remplace le logo. App ouverte : celle de l'adresse ; une page
+// partagée (Bibliothèque, Réglages…) garde l'app ouverte juste avant, sinon la dernière app choisie au lanceur.
 import { StorageGate } from './Storage'
 import { Component, Suspense, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
@@ -27,10 +27,10 @@ import { takeWelcomeReturn } from '../onboarding'
 import { t } from '../i18n'
 import { AppVersion } from './AppVersion'
 import { GroupAvatar } from './GroupAvatar'
-import { Launcher, useLauncherUpkeep } from './Launcher'
+import { Launcher, useAppsPrefs, useLauncherUpkeep } from './Launcher'
 import { useFlagsOn } from './Flags'
-import { APPS, homeApp, homeMode, showLauncher, type HomeMode } from '../core/apps.ts'
-import { commentsView, mainNav, type MainItem } from '../home-nav'
+import { APPS, homeApp, launcherCurrentApp, launcherHas, showLauncher, type AppId } from '../core/apps.ts'
+import { mainNav, manageNav, type MainItem } from '../home-nav'
 
 type NavItem = { to: string; label: string; icon: IconName; wait?: keyof Waiting; hint?: string }
 const MANAGE: NavItem[] = [
@@ -46,11 +46,10 @@ const ME_MENU = (superadmin: boolean): NavItem[] => [
   { to: '/reglages', label: 'Réglages', icon: 'settings' }, ...WHATS_NEW,
   { to: '/reglages/aide', label: 'Aide et avis', icon: 'info' }, ...(superadmin ? ADMIN : []),
 ]
-/** Feuille « Moi » sur téléphone : ce qui n'est pas dans la barre du bas. Bibliothèque n'y est jamais (barre du bas,
- *  ou Community seul) ; Brouillons seulement avec la maison complète. Mêmes libellés que l'app. */
-const ME_SHEET = (superadmin: boolean, mode: HomeMode): NavItem[] => [
-  ...MANAGE.filter(n => n.to !== '/bibliotheque'),
-  ...(mode === 'both' ? [{ to: '/brouillons', label: 'Brouillons', icon: 'clock', wait: 'drafts', hint: 'À programmer plus tard ou à supprimer' } as NavItem] : []),
+/** Feuille « Moi » sur téléphone : ce qui n'est pas dans la barre du bas, comme « Gérer » (`manageNav`). Mêmes
+ *  libellés que l'app. */
+const ME_SHEET = (superadmin: boolean, content: boolean): NavItem[] => [
+  ...manageNav(MANAGE, content),
   { to: '/reglages', label: 'Réglages', icon: 'settings' }, ...WHATS_NEW,
   { to: '/reglages/aide', label: 'Aide et avis', icon: 'info' }, ...(superadmin ? ADMIN : []),
 ]
@@ -184,7 +183,7 @@ function MeList({ items, waiting, onPick }: { items: NavItem[]; waiting: Waiting
 /** En haut à droite : la cloche, puis l'avatar (menu sur ordinateur, feuille « Moi » sur téléphone). La pastille
  *  de l'avatar dit ce qui attend ; sur ordinateur, seulement les nouveautés (le reste est dans la barre latérale,
  *  « Quoi de neuf » n'est que dans ce menu). */
-function HeaderActions({ waiting, mode }: { waiting: Waiting; mode: HomeMode }) {
+function HeaderActions({ waiting, content }: { waiting: Waiting; content: boolean }) {
   const desktop = useDesktop()
   const { me, signOut } = useSession()
   const [open, setOpen] = useState(false)
@@ -201,8 +200,8 @@ function HeaderActions({ waiting, mode }: { waiting: Waiting; mode: HomeMode }) 
   const superadmin = !!me?.is_superadmin
   const badge = desktop ? desktopAvatarBadge(waiting) : avatarBadge(waiting)
   const what = badgeKeys(desktop).filter(k => waiting[k] > 0).map(k => waitLabel(k, waiting[k])).join(', ')
-  // Se déconnecter : tout de suite, sans question (rien n'est perdu ; c'est l'usage). « De partout » est dans
-  // Réglages → Mon compte seulement (Nathan, 04/12/2026), plus dans ce menu.
+  // Se déconnecter : tout de suite, sans question (rien n'est perdu ; c'est l'usage). « De partout » est seulement dans
+  // Réglages → Mon compte.
   const logout = () => { setOpen(false); signOut() }
   return (
     <span className="row-nw" style={{ gap: 2, position: 'relative' }} ref={box}>
@@ -229,13 +228,14 @@ function HeaderActions({ waiting, mode }: { waiting: Waiting; mode: HomeMode }) 
           </button>
         </div>
       )}
-      {open && !desktop && <Sheet title={t('Moi')} onClose={() => setOpen(false)}><MeList items={ME_SHEET(superadmin, mode)} waiting={waiting} onPick={() => setOpen(false)} /></Sheet>}
+      {open && !desktop && <Sheet title={t('Moi')} onClose={() => setOpen(false)}><MeList items={ME_SHEET(superadmin, content)} waiting={waiting} onPick={() => setOpen(false)} /></Sheet>}
     </span>
   )
 }
 
-/** Compteur de l'onglet Commentaires : commentaires à traiter + messages privés non lus (relu toutes les 60 s,
- *  au retour sur l'onglet, à chaque notification reçue et après une action sur un commentaire : UNREAD_EVENT). */
+/** Commentaires à traiter + messages privés non lus de Community : pastille de la Boîte, point et nombre du
+ *  lanceur (relu toutes les 60 s, au retour sur l'onglet, à chaque notification reçue et après une action sur un
+ *  commentaire : UNREAD_EVENT). */
 function useUnread(pathname: string) {
   const [n, setN] = useState(0)
   useEffect(() => {
@@ -276,11 +276,16 @@ export default function Layout({ fallback }: { fallback?: ReactNode }) {
   const { pathname, search } = useLocation()
   const { invitations, accounts, scope, me, identity, signOut, config } = useSession()
   const apps = config?.apps
-  const mode = homeMode(apps)
   const launcher = showLauncher(apps)
   const home = APPS[homeApp(apps)].siteHome
-  const nav = mainNav(mode, useFlagsOn())
-  const view = commentsView(search)
+  const content = launcherHas(apps, 'content')
+  // App ouverte gardée pour les pages partagées ; notée seulement une fois les préférences lues, pour qu'une page
+  // partagée ouverte directement prenne la dernière app choisie au lanceur.
+  const { prefs, failed } = useAppsPrefs()
+  const [opened, setOpened] = useState<AppId | null>(null)
+  const app = launcherCurrentApp(pathname, apps, 'site', opened ?? prefs?.last)
+  if ((prefs || failed || !launcher) && opened !== app) setOpened(app)
+  const nav = mainNav(app, useFlagsOn())
   useLauncherUpkeep()
   const composing = pathname === '/nouvelle'
   const filtered = FILTERED(pathname)
@@ -308,8 +313,10 @@ export default function Layout({ fallback }: { fallback?: ReactNode }) {
   const unreadLabel = unread > 1 ? t('{n} commentaires ou messages non lus', { n: unread }) : t('{n} commentaire ou message non lu', { n: unread })
 
   const tab = (n: MainItem) => (
-    <NavLink key={n.to} to={n.to} className={() => (n.on(pathname, view) ? 'active' : '')}>
-      {n.unread ? <span className="tab-ic"><Icon name={n.icon} size={22} /><Count n={unread} label={unreadLabel} /></span> : <Icon name={n.icon} size={22} />}
+    <NavLink key={n.to} to={n.to} className={() => (n.on(pathname, search) ? 'active' : '')}>
+      {n.unread ? <span className="tab-ic"><Icon name={n.icon} size={22} /><Count n={unread} label={unreadLabel} /></span>
+        : n.drafts ? <span className="tab-ic"><Icon name={n.icon} size={22} /><Count n={drafts} label={waitLabel('drafts', drafts)} /></span>
+        : <Icon name={n.icon} size={22} />}
       {t(n.label)}
     </NavLink>
   )
@@ -323,19 +330,17 @@ export default function Layout({ fallback }: { fallback?: ReactNode }) {
     <div className="app">
       <a href="#contenu" className="skip">{t('Aller au contenu')}</a>
       <aside className="sidebar" aria-label={t('Navigation')}>
-        {launcher ? <Launcher variant="side" /> : <Brand to={home} />}
+        {launcher ? <Launcher variant="side" current={app} unread={unread} /> : <Brand to={home} />}
         {nav.fab && <Link to="/nouvelle" className="btn btn-primary btn-block" style={{ margin: '8px 0 10px' }}><Icon name="plus" />{t('Nouvelle publication')}</Link>}
         <nav className="side-nav" aria-label={t('Navigation principale')}>
           {nav.side.map(n => (
-            <NavLink key={n.to} to={n.to} className={() => (n.on(pathname, view) ? 'active' : '')}><Icon name={n.icon} />{t(n.label)}
+            <NavLink key={n.to} to={n.to} className={() => (n.on(pathname, search) ? 'active' : '')}><Icon name={n.icon} />{t(n.label)}
               {n.unread && unread > 0 && <span className="nav-badge" aria-label={unreadLabel}>{badgeText(unread)}</span>}
+              {n.drafts && drafts > 0 && <span className="nav-badge" aria-label={waitLabel('drafts', drafts)}>{badgeText(drafts)}</span>}
             </NavLink>
           ))}
           <div className="side-label">{t('Gérer')}</div>
-          {mode !== 'community' && <NavLink to="/brouillons"><Icon name="clock" />{t('Brouillons')}
-            {drafts > 0 && <span className="nav-badge" aria-label={waitLabel('drafts', drafts)}>{badgeText(drafts)}</span>}
-          </NavLink>}
-          {MANAGE.filter(n => mode !== 'community' || n.to !== '/bibliotheque').map(n => {
+          {manageNav(MANAGE, content).map(n => {
             const w = n.wait ? waiting[n.wait] : 0
             return (
               <NavLink key={n.to} to={n.to}><Icon name={n.icon} />{t(n.label)}
@@ -352,10 +357,10 @@ export default function Layout({ fallback }: { fallback?: ReactNode }) {
         <header className="appbar">
           {back
             ? <Link to={back} className="btn btn-ghost icon-btn only-mobile" aria-label={back === '/reglages' ? t('Retour aux réglages') : back === '/admin' ? t('Retour à l’administration') : back.startsWith('/admin/') ? t('Retour à la liste') : t('Retour au planning')}><Icon name="left" /></Link>
-            : <span className="only-mobile row-nw" style={{ flex: 'none' }}>{launcher ? <Launcher variant="header" /> : <Brand to={home} />}</span>}
+            : <span className="only-mobile row-nw" style={{ flex: 'none' }}>{launcher ? <Launcher variant="header" current={app} unread={unread} /> : <Brand to={home} />}</span>}
           {title && <span className="appbar-title ellipsis">{title}</span>}
           <span className="grow" />
-          {!composing && <HeaderActions waiting={waiting} mode={mode} />}
+          {!composing && <HeaderActions waiting={waiting} content={content} />}
         </header>
         {filtered && <ScopeBar />}
         <main id="contenu" className={`content${composing ? ' no-tabbar' : ''}`}>
@@ -368,7 +373,7 @@ export default function Layout({ fallback }: { fallback?: ReactNode }) {
 
       {!composing && (
         <nav className="tabbar" aria-label={t('Navigation principale')}
-             style={nav.fab ? undefined : { gridTemplateColumns: `repeat(${nav.left.length}, 1fr)` }}>
+             style={{ gridTemplateColumns: `repeat(${nav.left.length + nav.right.length + (nav.fab ? 1 : 0)}, 1fr)` }}>
           {nav.left.map(tab)}
           {/* Avec Content, toujours là comme sur ordinateur : /nouvelle explique quoi faire sans compte ou en « Lecture seule ». */}
           {nav.fab && <Link to="/nouvelle" className="fab" aria-label={t('Nouvelle publication')}><Icon name="plus" size={26} /></Link>}

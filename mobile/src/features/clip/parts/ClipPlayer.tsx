@@ -36,7 +36,7 @@ function Player({ uri, headers, title }: { uri: string; headers: Record<string, 
       })
       .catch(() => { if (alive) setErr(t('Lecture impossible pour le moment.')) })
     return () => { alive = false }
-  }, [uri, headers]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [uri, headers]) // eslint-disable-line react-hooks/exhaustive-deps -- player stable et title omis : seul un changement de source recharge la vidéo, à la même position
   return (
     <>
       <VideoView player={player} style={{ width: '100%', height: '100%' }} contentFit="contain" nativeControls

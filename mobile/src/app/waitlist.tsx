@@ -74,7 +74,7 @@ export default function Waitlist() {
     setForm({ role: entry.role, accounts: entry.accounts, price: entry.price, instagram: entry.instagram || '', tiktok: entry.tiktok || '', youtube: entry.youtube || '',
       android: entry.android, play_email: entry.play_email || '', notify: entry.notify, message: entry.message || '' })
     setEditing(!entry.filled_at)
-  }, [entry?.created_at, entry?.filled_at]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [entry?.created_at, entry?.filled_at]) // eslint-disable-line react-hooks/exhaustive-deps -- entry suivie par created_at et filled_at : le formulaire se recharge à la création ou à l'envoi de l'inscription, pas à chaque relecture
 
   // Une fois par question et par passage sur l'écran.
   const answered = useRef(new Set<Question>())

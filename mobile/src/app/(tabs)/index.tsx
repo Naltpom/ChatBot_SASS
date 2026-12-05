@@ -30,9 +30,9 @@ import { useLegalBannerInset } from '../../features/LegalBanner'
 import { t, locale } from '../../lib/i18n'
 import { FEATURES } from '../../lib/features'
 import { assistantAvailable } from '../../lib/assistant'
-import { visibleTabs } from '../../lib/nav-logic'
+import { appBar } from '../../lib/nav-logic'
 import { useAppsOpening } from '../../features/apps/prefs'
-import { homeMode } from '../../core/apps.ts'
+import { launcherCurrentApp } from '../../core/apps.ts'
 
 const STATUS_KEY = 'planning-status'
 
@@ -41,8 +41,9 @@ const longDay = (k: string) => fromKey(k).toLocaleDateString(locale(), { weekday
 export default function Planning() {
   const { config } = useSession()
   useAppsOpening()
-  // Community seul : Planning n'a pas d'onglet mais reste la route d'arrivée des onglets.
-  if (!visibleTabs(homeMode(config?.apps), { comments: FEATURES.comments, assistant: assistantAvailable }).index) return <Redirect href="/inbox" />
+  // Community seul : sa barre n'a pas Planning, qui reste la route d'arrivée des onglets et renvoie à la Boîte.
+  const bar = appBar(launcherCurrentApp('/', config?.apps, 'app'), { comments: FEATURES.comments, assistant: assistantAvailable })
+  if (!bar.some(e => e.name === 'index')) return <Redirect href="/inbox" />
   return <PlanningScreen />
 }
 

@@ -17,7 +17,7 @@ export function useNoIndex() {
   useEffect(() => {
     const m = document.createElement('meta')
     m.name = 'robots'; m.content = 'noindex,nofollow'
-    document.head.appendChild(m)
+    document.head.append(m)
     return () => { m.remove() }
   }, [])
 }
@@ -87,7 +87,7 @@ export function JourneyCallback({ platform, journey }: { platform: Platform | 'd
       nav(back, { replace: true })
     }
     done().catch(e => setErr((e as Error).message))
-  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps -- échange du code une seule fois au montage, l'adresse est vidée aussitôt ; back, journey, platform et nav sont lus à ce moment
   const label = platform === 'drive' ? 'Google Drive' : CM_PLATFORMS[platform].connectName?.() ?? PLATFORM_LABEL[platform]
   return (
     <JourneyFrame>

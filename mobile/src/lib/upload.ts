@@ -37,7 +37,7 @@ export async function putBytes<T = unknown>(path: string, body: Uint8Array, cont
     if (res.status === 401 && !renewed) { renewed = force = true; continue }
     if (res.status >= 500 && fails < retries) { fails++; await new Promise(r => setTimeout(r, 1500 * fails)); continue }
     let message = t('Envoi refusé ({status})', { status: res.status })
-    let data: Record<string, any> | undefined
+    let data: Record<string, unknown> | undefined
     try {
       const b = await res.json()
       const d = b?.detail

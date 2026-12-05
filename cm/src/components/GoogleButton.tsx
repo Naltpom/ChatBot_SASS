@@ -22,9 +22,9 @@ function loadGsi(): Promise<void> {
       const s = document.createElement('script')
       s.src = 'https://accounts.google.com/gsi/client'
       s.async = true
-      s.onload = () => resolve()
-      s.onerror = () => { window.__gsiLoading = undefined; reject(new Error('gsi')) }
-      document.head.appendChild(s)
+      s.addEventListener('load', () => resolve())
+      s.addEventListener('error', () => { window.__gsiLoading = undefined; reject(new Error('gsi')) })
+      document.head.append(s)
     })
   }
   return window.__gsiLoading

@@ -5,7 +5,7 @@ export const plural = (n: number, word: string, pl = `${word}s`) => `${n} ${n > 
 
 /** Traducteur passé par l'écran (t de lib/i18n) ; par défaut, le français avec ses {valeurs} remplies. */
 export type Tr = (fr: string, vars?: Record<string, string | number>) => string
-export const fill: Tr = (fr, vars) => (vars ? fr.replace(/\{(\w+)\}/g, (m, k) => (k in vars ? String(vars[k]) : m)) : fr)
+export const fill: Tr = (fr, vars) => (vars ? fr.replaceAll(/\{(\w+)\}/g, (m, k) => (k in vars ? String(vars[k]) : m)) : fr)
 
 /** Adresse complète d'un média de l'API (« /api/cm/assets/12/stream »), avec l'espace si besoin. */
 export function mediaUrl(base: string, path: string | null | undefined, org: number | null = null): string | null {

@@ -51,7 +51,7 @@ export function LegalBanner() {
     load()
     const app = AppState.addEventListener('change', s => { if (s === 'active') load() })
     return () => app.remove()
-  }, [ready, me?.id]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [ready, me?.id])
   // Seulement sur les onglets (au-dessus de leur barre) : jamais par-dessus une publication en cours ou un formulaire.
   const onTabs = !segments.length || (segments[0] as string) === '(tabs)'
   const tab = (segments as string[])[1]

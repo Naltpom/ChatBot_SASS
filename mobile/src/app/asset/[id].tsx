@@ -29,7 +29,7 @@ function Player({ a, org }: { a: Asset; org: number | null }) {
       .then(headers => { if (alive) return player.replaceAsync({ uri, headers, metadata: { title: a.title } }) })
       .catch(() => { if (alive) setErr('Lecture impossible pour le moment.') })
     return () => { alive = false }
-  }, [a.id, org]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [a.id, org]) // eslint-disable-line react-hooks/exhaustive-deps -- a suivi par id : la même vidéo relue (titre modifié) ne recharge pas le lecteur ; player est stable
   const ratio = a.width && a.height ? a.width / a.height : 9 / 16
   return (
     <View style={{ alignItems: 'center', gap: space.sm }}>
@@ -62,7 +62,7 @@ export default function AssetScreen() {
       setA(r); setTitle(r.title); setCaption(r.caption || ''); setLoadErr('')
     } catch (e) { setLoadErr((e as Error).message) }
   }
-  useEffect(() => { load() }, [id, org]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { load() }, [id, org]) // eslint-disable-line react-hooks/exhaustive-deps -- load recréé à chaque rendu : relu quand l'id ou l'espace change
 
   if (!a) {
     return (

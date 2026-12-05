@@ -1,78 +1,73 @@
 import { FEATURES } from '../../lib/features'
 import { Tabs, useRouter } from 'expo-router'
-import { Pressable, View } from 'react-native'
-import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import type { BottomTabBarProps } from 'expo-router/js-tabs'
+import { useEffect } from 'react'
 import { PageTitle, HeaderActions } from '../../ui/ScopeBar'
-import { SCOPED_TABS, visibleTabs } from '../../lib/nav-logic'
-import { Icon, type IconName } from '../../ui/kit'
+import { AppTabBar } from '../../ui/AppTabBar'
+import { activeHref, appBar, barApp, reachableTabs, SCOPED_TABS, type TabName } from '../../lib/nav-logic'
 import { useTheme } from '../../ui/theme'
 import { useRole, useSession } from '../../lib/session'
 import { t } from '../../lib/i18n'
 import { assistantAvailable } from '../../lib/assistant'
+import { useCounters } from '../../lib/counters'
 import { useUnread } from '../../lib/unread'
 import { Launcher } from '../../features/apps/Launcher'
-import { useAppsPrefs } from '../../features/apps/prefs'
-import { homeMode, launcherCurrentApp } from '../../core/apps.ts'
+import { rememberOpenedApp, useAppsPrefs, useOpenedApp } from '../../features/apps/prefs'
+import { APPS, launcherApps, launcherCurrentApp } from '../../core/apps.ts'
 
-const icon = (name: IconName) => ({ color }: { color: unknown }) => <Icon name={name} size={24} color={String(color)} />
+const BAR_OPTS = { comments: FEATURES.comments, assistant: assistantAvailable }
+
+/** Barre de l'app ouverte : celle de la route affichée, ou de l'app d'où l'on vient sur un écran partagé. */
+function Bar({ state, insets }: BottomTabBarProps) {
+  const router = useRouter()
+  const { canEdit } = useRole()
+  const { config } = useSession()
+  const { drafts } = useCounters()
+  const unread = useUnread()
+  const opened = useOpenedApp()
+  const route = state.routes[state.index]
+  const { app, remember } = barApp(route.name, config, opened)
+  useEffect(() => { if (remember && app !== opened) rememberOpenedApp(app) }, [app, opened, remember])
+  const entries = appBar(app, BAR_OPTS)
+  return (
+    <AppTabBar entries={entries} active={activeHref(entries, route.name, route.params)} counts={{ drafts, unread }} canEdit={canEdit}
+      bottomInset={insets.bottom}
+      onOpen={e => (e.name === 'publish' ? router.push('/new') : router.navigate(e.href as never))} />
+  )
+}
 
 export default function TabsLayout() {
   const { c } = useTheme()
-  const router = useRouter()
-  const insets = useSafeAreaInsets()
-  const { canEdit } = useRole()
-  const unread = useUnread()
   const { config } = useSession()
   const apps = config?.apps
   const { enabled: launcher } = useAppsPrefs()
-  const shown = visibleTabs(homeMode(apps), { comments: FEATURES.comments, assistant: assistantAvailable })
-  const href = (on: boolean) => (on ? undefined : null)
-  const badge = {
-    tabBarBadge: unread > 0 ? (unread > 99 ? '99+' : unread) : undefined,
-    tabBarBadgeStyle: { backgroundColor: c.primary, color: c.onPrimary, fontSize: 11 },
-  }
+  const opened = useOpenedApp()
+  // Rien de masqué tant que /config n'a pas répondu : un lien vers Clip serait renvoyé à Planning.
+  const reachable = config ? reachableTabs(launcherApps(apps), BAR_OPTS) : null
+  const href = (name: TabName) => (!reachable || reachable.includes(name) ? undefined : null)
   return (
-    <Tabs screenOptions={({ route }) => ({
+    // Un seul navigateur pour toutes les apps (une seule conversation de l'Assistant) ; le retour d'Android quitte
+    // l'app sans rouvrir l'onglet précédent, donc l'app précédente.
+    <Tabs backBehavior="none" tabBar={props => <Bar {...props} />} screenOptions={({ route }) => ({
       headerStyle: { backgroundColor: c.bg }, headerShadowVisible: false, headerTitleAlign: 'left',
-      headerLeft: launcher ? () => <Launcher current={launcherCurrentApp(`/${route.name}`, apps, 'app')} /> : undefined,
-      // Titre de la page ; puce « Afficher : … » dessous sur Planning, Stats et les vues des commentaires seulement.
+      headerLeft: launcher ? () => <Launcher current={launcherCurrentApp(`/${route.name}`, apps, 'app', opened)} /> : undefined,
+      // Titre de la page ; puce « Afficher : … » dessous sur les onglets de SCOPED_TABS seulement.
       headerTitle: ({ children }) => <PageTitle title={children} scoped={(SCOPED_TABS as readonly string[]).includes(route.name)} />,
       headerRight: () => <HeaderActions />,
-      tabBarActiveTintColor: c.primary, tabBarInactiveTintColor: c.muted,
-      tabBarStyle: { backgroundColor: c.surface, borderTopColor: c.border, height: 58 + insets.bottom, paddingTop: 6 },
-      tabBarLabelStyle: { fontSize: 11, fontWeight: '600' }, sceneStyle: { backgroundColor: c.bg },
+      sceneStyle: { backgroundColor: c.bg },
     })}>
-      {/* Barre du bas : Planning · Stats · « + » · Commentaires (compteur) · Assistant.
-          Bibliothèque, comptes, partage et réglages sont dans la feuille « Moi » de l'avatar (en haut). */}
-      <Tabs.Screen name="index" options={{ title: t('Planning'), tabBarIcon: icon('calendar'), href: href(shown.index) }} />
-      <Tabs.Screen name="stats" options={{ title: t('Stats'), tabBarIcon: icon('chart'), href: href(shown.stats) }} />
-      {/* Masqué par `href: null` et non par son seul bouton : sinon le routeur le garde parmi les onglets visibles et,
-          quand l'onglet affiché est caché, bascule sur lui (redirection vers /new) au lieu de la Boîte. */}
-      <Tabs.Screen name="publish" options={shown.publish ? {
-        title: t('Planifier'), tabBarAccessibilityLabel: t('Nouvelle publication'),
-        // Lecture seule : pas de bouton « + » (le rôle vient de l'espace affiché).
-        tabBarButton: () => !canEdit ? null : (
-          <Pressable onPress={() => router.push('/new')} accessibilityRole="button" accessibilityLabel={t('Nouvelle publication')}
-            style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
-            <View style={{ width: 52, height: 40, borderRadius: 14, backgroundColor: c.primary, alignItems: 'center', justifyContent: 'center' }}>
-              <Icon name="plus" size={24} color={c.onPrimary} strokeWidth={2.4} />
-            </View>
-          </Pressable>
-        ),
-      } : { title: t('Planifier'), href: null }} />
-      <Tabs.Screen name="comments" options={{
-        title: t('Commentaires'), tabBarIcon: icon('comment'), href: href(shown.comments), ...badge,
-        tabBarAccessibilityLabel: unread > 0 ? t('Commentaires, {n} non lus', { n: unread }) : t('Commentaires'),
-      }} />
-      {/* Community seul : ses trois vues à la place des onglets de Content. */}
-      <Tabs.Screen name="inbox" options={{
-        title: t('Boîte'), tabBarIcon: icon('comment'), href: href(shown.inbox), ...badge,
-        tabBarAccessibilityLabel: unread > 0 ? t('Boîte, {n} non lus', { n: unread }) : t('Boîte'),
-      }} />
-      <Tabs.Screen name="messages" options={{ title: t('Messages'), tabBarIcon: icon('users'), href: href(shown.messages) }} />
-      <Tabs.Screen name="keyword" options={{ title: t('Mot-clé'), tabBarIcon: icon('search'), href: href(shown.keyword) }} />
-      <Tabs.Screen name="assistant" options={{ title: t('Assistant'), tabBarIcon: icon('star'), href: href(shown.assistant) }} />
-      <Tabs.Screen name="library" options={{ title: t('Bibliothèque'), tabBarIcon: icon('folder'), href: href(shown.library) }} />
+      {/* Jamais masqué : route d'arrivée, et repli d'expo-router pour l'adresse d'un onglet masqué. */}
+      <Tabs.Screen name="index" options={{ title: t('Planning') }} />
+      <Tabs.Screen name="stats" options={{ title: t('Stats'), href: href('stats') }} />
+      <Tabs.Screen name="publish" options={{ title: t('Planifier'), href: href('publish') }} />
+      <Tabs.Screen name="drafts" options={{ title: t('Brouillons'), href: href('drafts') }} />
+      <Tabs.Screen name="clip" options={{ title: APPS.clip.name, href: href('clip') }} />
+      <Tabs.Screen name="inbox" options={{ title: t('Boîte'), href: href('inbox') }} />
+      <Tabs.Screen name="comments" options={{ title: t('Boîte'), href: href('comments') }} />
+      <Tabs.Screen name="keyword" options={{ title: t('Mots‑clés'), href: href('keyword') }} />
+      <Tabs.Screen name="messages" options={{ title: t('Messages'), href: href('messages') }} />
+      <Tabs.Screen name="assistant" options={{ title: t('Assistant'), href: href('assistant') }} />
+      <Tabs.Screen name="library" options={{ title: t('Bibliothèque') }} />
     </Tabs>
   )
 }

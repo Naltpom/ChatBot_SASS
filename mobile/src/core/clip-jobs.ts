@@ -165,7 +165,7 @@ export const localInput = (d: Date): string =>
 
 /** Nom de fichier d'un clip (sans extension) tiré de son titre. */
 export function clipFileName(title: string | null | undefined): string {
-  return (title || '').replace(/[^\p{L}\p{N}]+/gu, '-').toLowerCase().slice(0, 60).replace(/^-+|-+$/g, '') || 'clip'
+  return (title || '').replaceAll(/[^\p{L}\p{N}]+/gu, '-').toLowerCase().slice(0, 60).replaceAll(/^-+|-+$/g, '') || 'clip'
 }
 
 /** Meilleures notes d'abord, ou ordre de la vidéo. */

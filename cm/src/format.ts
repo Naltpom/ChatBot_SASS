@@ -2,6 +2,8 @@
 import type { TargetStatus } from './api'
 import { locale, t } from './i18n'
 
+export { dayKey, toLocalInput } from './core/dates.ts'
+
 // Langue fixée au chargement : changer de langue recharge la page.
 const nf = new Intl.NumberFormat(locale())
 const compact = new Intl.NumberFormat(locale(), { notation: 'compact', maximumFractionDigits: 1 })
@@ -38,12 +40,6 @@ export function relDay(iso: string): string {
   return d.toLocaleDateString(locale(), { weekday: 'short', day: 'numeric', month: 'short' })
 }
 
-/** Valeur d'un <input type="datetime-local"> (heure locale) pour une date. */
-export function toLocalInput(d: Date): string {
-  const p = (n: number) => String(n).padStart(2, '0')
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`
-}
-
 export const STATUS: Record<TargetStatus, { label: string; tone: 'ok' | 'warn' | 'danger' | 'muted' }> = {
   DRAFT: { label: 'Envoi de la vidéo…', tone: 'muted' },
   SCHEDULED: { label: 'Programmée', tone: 'muted' },
@@ -74,11 +70,6 @@ export const METRIC_LABEL: Record<string, string> = {
   followers: 'Abonnés', views: 'Vues', likes: "J'aime", comments: 'Commentaires', shares: 'Partages', saves: 'Enregistrements',
 }
 
-/** Jour local (AAAA-MM-JJ) d'une date. */
-export function dayKey(d: Date): string {
-  const p = (n: number) => String(n).padStart(2, '0')
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`
-}
 export function startOfWeek(d: Date): Date {
   const x = new Date(d.getFullYear(), d.getMonth(), d.getDate())
   x.setDate(x.getDate() - ((x.getDay() + 6) % 7))

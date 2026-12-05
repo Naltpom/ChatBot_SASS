@@ -1,5 +1,5 @@
 // Traductions anglaises (clé = texte français exact passé à t()).
-// Apps de cm : lanceur, portail, Réglages › Apps, onglets de Community seul.
+// Apps de cm : lanceur, portail, Réglages › Apps, Chain Maker, barres des apps.
 const EN: Record<string, string> = {
   '{app}, nouveau. {usage}': '{app}, new. {usage}',
   '{app}. Changer d’app': '{app}. Switch app',
@@ -8,7 +8,6 @@ const EN: Record<string, string> = {
   'Apps': 'Apps',
   'Automatisations': 'Automations',
   'Boîte': 'Inbox',
-  'Boîte, {n} non lus': 'Inbox, {n} unread',
   'Choisir à chaque ouverture': 'Choose on every launch',
   'Choisis l’app à ouvrir. Tu passes de l’une à l’autre avec l’icône en haut à gauche.': 'Choose the app to open. Switch between them with the icon at the top left.',
   'Commentaires, messages et mots-clés': 'Comments, messages and keywords',
@@ -20,5 +19,14 @@ const EN: Record<string, string> = {
   'Planning, publication et statistiques': 'Planning, publishing and stats',
   'Sur le site ; l’app s’ouvre sur la maison': 'On the website; the app opens on home',
   'Tes apps': 'Your apps',
+  'Mots‑clés': 'Keywords',
+  '{onglet}, {n} non lus': '{onglet}, {n} unread',
+  '{onglet}, 1 non lu': '{onglet}, 1 unread',
+  '{onglet}, {n} en attente': '{onglet}, {n} pending',
+  '{app}. Changer d’app. 1 non lu dans {community}': '{app}. Switch app. 1 unread in {community}',
+  '{app}. Changer d’app. {n} non lus dans {community}': '{app}. Switch app. {n} unread in {community}',
+  '{app}. {usage}. 1 non lu': '{app}. {usage}. 1 unread',
+  '{app}. {usage}. {n} non lus': '{app}. {usage}. {n} unread',
+  '{app}. {usage}': '{app}. {usage}',
 }
 export default EN

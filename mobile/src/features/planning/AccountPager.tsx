@@ -25,7 +25,7 @@ export function AccountPager({ accounts, render, problems, onRemove, disabled }:
   const tabX = useRef<Record<number, number>>({})
   const last = Math.max(accounts.length - 1, 0)
   // Compte retiré : on reste sur une page qui existe.
-  useEffect(() => { if (index > last) go(last, false) }, [last]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (index > last) go(last, false) }, [last]) // eslint-disable-line react-hooks/exhaustive-deps -- go recréé à chaque rendu : la page se recale seulement quand le nombre de comptes change
   useEffect(() => { tabs.current?.scrollTo({ x: Math.max(0, (tabX.current[index] || 0) - 40), animated: true }) }, [index])
   const go = (i: number, animated = true) => {
     setIndex(i)

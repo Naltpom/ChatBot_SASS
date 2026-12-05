@@ -7,6 +7,7 @@ import { useCallback, useState } from 'react'
 import { View } from 'react-native'
 import { getStorages, type DriveStorage } from '../../lib/api'
 import { t } from '../../lib/i18n'
+import { errorInfo } from '../../lib/session-logic'
 import { STEPS } from '../../lib/onboarding'
 import { useSession } from '../../lib/session'
 import { connectDrive } from '../../features/storage'
@@ -28,7 +29,7 @@ export default function SetupDrive() {
   useFocusEffect(load)
   const connect = async () => {
     setErr(null)
-    try { await connectDrive(null, name.trim() || undefined); await refresh(); load() } catch (e: any) { setErr(e?.message || t('Connexion impossible')) }
+    try { await connectDrive(null, name.trim() || undefined); await refresh(); load() } catch (e) { setErr(errorInfo(e).message || t('Connexion impossible')) }
   }
   const main = list?.[0]
   const folder = name.trim() ? `${ROOT} — ${name.trim()}` : ROOT

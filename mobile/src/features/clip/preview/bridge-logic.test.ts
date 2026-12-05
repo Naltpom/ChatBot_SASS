@@ -105,7 +105,7 @@ test('throttle : premier message tout de suite, puis 10 par seconde au plus, le 
   for (let i = 0; i < 60; i++) { th.push(i); advance(16) }
   advance(500)
   assert.deepEqual(sent[0], [0, 0])
-  assert.equal(sent[sent.length - 1][1], 59)
+  assert.equal(sent.at(-1)[1], 59)
   for (let i = 1; i < sent.length; i++) assert.ok(sent[i][0] - sent[i - 1][0] >= 100, `écart ${sent[i][0] - sent[i - 1][0]} ms`)
   const firstSecond = sent.filter(([at]) => at < 1000).length
   assert.ok(firstSecond <= 10, `${firstSecond} messages dans la première seconde`)

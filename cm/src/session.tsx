@@ -257,7 +257,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     }
     if (pickedGroups.length) return { org: null, group: null, scope: pickedGroups.map(g => `group:${g.id}`).join(',') }
     return ALL
-  }, [account, byKey, pickedGroups.map(g => g.id).join(',')]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [account, byKey, pickedGroups.map(g => g.id).join(',')]) // eslint-disable-line react-hooks/exhaustive-deps -- pickedGroups comparé par ses id (tableau neuf à chaque rendu) : le périmètre garde son identité
 
   return (
     <Ctx.Provider value={{ me, ready, launch, launchStatus, reloadLaunch, googleClientId, appUrl, config, spaces, org, groups,
@@ -295,7 +295,7 @@ export function useLoad<T>(fn: (scope: Scope) => Promise<T>, deps: unknown[] = [
       .catch(e => { if (alive) setError(e?.message || t('Erreur')) })
       .finally(() => { if (alive) setLoading(false) })
     return () => { alive = false }
-  }, [key, tick]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [key, tick]) // eslint-disable-line react-hooks/exhaustive-deps -- key contient déjà le texte de fn, scope et deps ; fn est une fonction neuve à chaque rendu
   return { data, error, loading, reload: () => setTick(n => n + 1), setData }
 }
 

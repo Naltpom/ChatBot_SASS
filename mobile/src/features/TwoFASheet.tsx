@@ -8,6 +8,7 @@ import { call } from '../lib/http'
 import { Button, Field, Msg, Row, Sheet, Txt } from '../ui/kit'
 import { space, useTheme } from '../ui/theme'
 import { t } from '../lib/i18n'
+import { errorInfo } from '../lib/session-logic'
 
 const send = <T,>(path: string, body?: unknown) => call<T>(path, { method: 'POST', body: body === undefined ? undefined : JSON.stringify(body) })
 
@@ -24,14 +25,14 @@ export function TwoFASheet({ visible, enabled, onClose, onChanged }: { visible: 
     setWasEnabled(enabled)
     setCode(''); setErr(''); setCodes(null); setSetup(null)
     if (!enabled) send<{ secret: string; otpauth_uri: string }>('/api/auth/2fa/totp/setup').then(setSetup).catch(e => setErr(e?.message || t('Erreur')))
-  }, [visible]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [visible]) // eslint-disable-line react-hooks/exhaustive-deps -- enabled lu à l'ouverture seulement : son passage à vrai après « Activer » ne réinitialise pas la fenêtre
 
   const confirm = async () => {
     setErr('')
     try {
       if (wasEnabled) { await send('/api/auth/2fa/totp/disable', { code: code.trim() }); onChanged(false); onClose() }
       else { const r = await send<{ recovery_codes: string[] }>('/api/auth/2fa/totp/enable', { code: code.trim() }); setCodes(r.recovery_codes); onChanged(true) }
-    } catch (e: any) { setErr(e?.message || t('Code refusé')) }
+    } catch (e) { setErr(errorInfo(e).message || t('Code refusé')) }
   }
 
   return (

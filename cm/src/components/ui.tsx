@@ -108,7 +108,7 @@ export function Sheet({ title, onClose, children, labelledBy = 'sheet-title', de
     const prev = document.activeElement as HTMLElement | null
     const id = ++sheetSeq
     openSheets.push(id)
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && openSheets[openSheets.length - 1] === id) close.current() }
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && openSheets.at(-1) === id) close.current() }
     document.addEventListener('keydown', onKey)
     const overflow = document.body.style.overflow
     document.body.style.overflow = 'hidden'
@@ -119,13 +119,13 @@ export function Sheet({ title, onClose, children, labelledBy = 'sheet-title', de
       document.body.style.overflow = overflow
       prev?.focus?.()
     }
-  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps -- initialFocus n'est lu qu'à l'ouverture
   const trap = (e: ReactKeyboardEvent) => {
     if (role !== 'alertdialog' || e.key !== 'Tab' || !box.current) return
     const all = Array.from(box.current.querySelectorAll<HTMLElement>(FOCUSABLE))
     if (!all.length) return
-    const first = all[0], last = all[all.length - 1]
-    if (e.shiftKey && (document.activeElement === first || document.activeElement === box.current)) { e.preventDefault(); last.focus() }
+    const first = all[0], last = all.at(-1)
+    if (e.shiftKey && (document.activeElement === first || document.activeElement === box.current)) { e.preventDefault(); last?.focus() }
     else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus() }
   }
   const head = role !== 'alertdialog' || title !== undefined

@@ -28,7 +28,7 @@ export function LibrarySheet({ visible, onClose, onPick }: { visible: boolean; o
       setItems(list => (reset ? page.items : [...list, ...page.items])); setNext(page.next)
     } catch (e) { setErr((e as Error).message) } finally { setLoading(false) }
   }
-  useEffect(() => { if (visible) load(null, true) }, [visible, q, org]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (visible) load(null, true) }, [visible, q, org]) // eslint-disable-line react-hooks/exhaustive-deps -- load recréé à chaque rendu : relu à l'ouverture, à une nouvelle recherche ou dans un autre espace
 
   return (
     <Sheet visible={visible} onClose={onClose} title={t('Choisir dans la bibliothèque')} scroll={false}>

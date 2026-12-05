@@ -8,10 +8,22 @@
   --pr-ok: #15803d; --pr-moyen: #b45309; --pr-faible: #dc2626;
   --pr-c1: #257de0; --pr-c2: #f47230; --pr-c3: #00b894; --pr-c4: #f2a600; --pr-c5: #ee7fac; --pr-c6: #008a17;
 }
+/* light-dark() suit le color-scheme posé sur :root par styles.css (thème forcé compris). Les blocs sombres du repli
+   restent sous @supports not : plus spécifiques, ils écraseraient light-dark(). */
+@supports (color: light-dark(#000, #fff)) {
+  .pr {
+    --pr-canvas: light-dark(var(--surface-2), var(--bg)); --pr-card: light-dark(var(--surface), var(--surface-2));
+    --pr-ok: light-dark(#15803d, #22c55e); --pr-moyen: light-dark(#b45309, #f59e0b); --pr-faible: light-dark(#dc2626, #f87171);
+    --pr-c1: light-dark(#257de0, #338ced); --pr-c2: light-dark(#f47230, #e76624); --pr-c3: light-dark(#00b894, #00a888);
+    --pr-c4: light-dark(#f2a600, #d28e05); --pr-c5: light-dark(#ee7fac, #e24d8b); --pr-c6: light-dark(#008a17, #0aac23);
+  }
+}
+@supports not (color: light-dark(#000, #fff)) {
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .pr { --pr-canvas: var(--bg); --pr-card: var(--surface-2); --pr-ok: #22c55e; --pr-moyen: #f59e0b; --pr-faible: #f87171;
   --pr-c1: #338ced; --pr-c2: #e76624; --pr-c3: #00a888; --pr-c4: #d28e05; --pr-c5: #e24d8b; --pr-c6: #0aac23; } }
 :root[data-theme="dark"] .pr { --pr-canvas: var(--bg); --pr-card: var(--surface-2); --pr-ok: #22c55e; --pr-moyen: #f59e0b; --pr-faible: #f87171;
   --pr-c1: #338ced; --pr-c2: #e76624; --pr-c3: #00a888; --pr-c4: #d28e05; --pr-c5: #e24d8b; --pr-c6: #0aac23; }
+}
 
 /* ───── App shell ───── */
 .pr { display: grid; grid-template-columns: var(--pr-side) minmax(0, 1fr); min-height: 100dvh; background: var(--pr-canvas); color: var(--text); font-size: 14px; }
