@@ -5,7 +5,7 @@ import {
   isBlock, type Block, type Brick, type BrickKind, type Catalog, type Choice, type ConditionNode, type Definition, type Rule,
 } from '../../core/chain.ts'
 import {
-  blockPaths, blockVariables, fieldErrorText, newBlock, validateParams, type Field, type Path,
+  blockPaths, blockVariables, changeParam, fieldErrorText, newBlock, validateParams, type Field, type Path,
 } from '../../core/chain-form.ts'
 import type { Translate } from '../../core/planning-actions.ts'
 
@@ -46,6 +46,15 @@ export const setBlock = (def: Definition, path: Path, block: Block | null): Defi
 export function setParams(def: Definition, path: Path, params: Record<string, unknown>): Definition {
   const block = nodeAt(def, path)
   return isBlock(block) ? replaceAt(def, path, { ...block, params }) : def
+}
+
+/** Saisie de `value` dans le paramètre `name` du bloc `path` (`undefined` la retire), selon le schéma de sa brique : un
+ *  pilote changé retire ce qu'il ne permet plus et remet les défauts des champs qu'il fait réapparaître. */
+export function setParam(def: Definition, catalog: Catalog, path: Path, name: string, value: unknown): Definition {
+  const block = nodeAt(def, path)
+  if (!isBlock(block)) return def
+  const schema = brickOf(catalog, block.key)?.params ?? {}
+  return setParams(def, path, changeParam(schema, block.params ?? {}, name, value))
 }
 
 /** Ajoute `node` à la fin de la liste `listPath` (créée si absente : sous-étapes d'un bloc de contrôle). */

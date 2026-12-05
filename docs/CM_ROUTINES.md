@@ -1029,6 +1029,11 @@ dans le tiroir du compte du jeton seulement : un `org_id` qui désigne un autre 
 
 - Une définition est vérifiée contre le catalogue du compte du jeton : 422 `{code, message, path}` en français
   (`variable_type`, `unknown_variable`, `brick_unavailable`…).
+- Un champ pilote (`platform`, `kind`, `source`, `when`, `tiktok_mode`, champ nommé dans un `x-show-if`…) n'accepte
+  aucune variable : 422 `variable_type` (docs/CM_CHAIN.md, « Variables »). Une définition enregistrée qui ne passe
+  plus ces contrôles est refusée au prochain `PATCH` de sa définition et à l'activation.
+- `content.post.publish` (docs/CM_CHAIN_PLATFORMS.md §7) : `tiktok_mode` n'accepte que `draft` (422 `enum` pour
+  `direct`) ; un compte d'une autre plateforme que `platform` : 422 `invalid`, `path` `steps.N.params.account`.
 - La routine n'active, ne désactive, ne supprime ni n'essaie une automatisation : ces gestes restent au site et à l'app
   (`POST /chain/rules/{id}/enabled`, `/reactivate`, `/trial` et `DELETE /chain/rules/{id}` avec le jeton : 403
   `chain_forbidden`).

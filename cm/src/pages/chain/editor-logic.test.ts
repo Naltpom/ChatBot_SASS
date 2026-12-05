@@ -1,11 +1,11 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import type { Brick, Catalog, Definition } from '../../core/chain.ts'
-import { blockPaths, blockVariables, definitionToSend, fieldsOf, slotsOf } from '../../core/chain-form.ts'
+import { blockPaths, blockVariables, compatibleVars, definitionToSend, fieldsOf, slotsOf } from '../../core/chain-form.ts'
 import type { Translate } from '../../core/planning-actions.ts'
 import {
   addNode, apiPath, blankDraft, blockFor, fieldErrors, fieldKey, moveNode, nodeAt, parseScalar, pickerBricks, removeNode,
-  sameDraft, serverError, setBlock, setParams, shownInline, templateDraft, toggleGroup, toggleNot, trialExamples,
+  sameDraft, serverError, setBlock, setParam, setParams, shownInline, templateDraft, toggleGroup, toggleNot, trialExamples,
   withVariable,
 } from './editor-logic.ts'
 
@@ -177,4 +177,46 @@ test('saisie : nombres, variables, brouillon modifié, exemples de l’essai', (
   assert.equal(sameDraft(blankDraft(), { ...blankDraft(), title: 'x' }), false)
   assert.deepEqual(trialExamples(Array.from({ length: 12 }, (_, i) => (i ? { n: i } : 'a'))).slice(0, 2), ['a', '{"n":1}'])
   assert.equal(trialExamples(Array.from({ length: 12 }, () => 'x')).length, 10)
+})
+
+const PUBLISH = brick('content.post.publish', 'action', {
+  type: 'object',
+  properties: {
+    platform: { type: 'string', enum: ['instagram', 'tiktok'], 'x-kinds': { instagram: ['video', 'story'], tiktok: ['video'] } },
+    kind: { type: 'string', enum: ['video', 'story'] },
+    account: { type: 'string', 'x-source': 'accounts', 'x-filter': 'platform' },
+    instagram_share_to_feed: { type: 'boolean', default: true, 'x-show-if': { platform: 'instagram' } },
+    caption: { type: 'string' },
+  },
+})
+const WITH_PUBLISH: Catalog = { ...CATALOG, bricks: [...CATALOG.bricks, PUBLISH] }
+
+test('saisie d’un paramètre : un pilote changé retire ce qu’il ne permet plus et remet les défauts revenus', () => {
+  const path = ['steps', 0, 'then', 0]
+  let def = addNode(blankDraft().definition, ['steps'], block('chain.flow.if'))
+  def = addNode(def, path.slice(0, -1), {
+    key: PUBLISH.key, version: 1,
+    params: { platform: 'instagram', kind: 'story', account: 'instagram:12', instagram_share_to_feed: true, caption: 'x' },
+  })
+  const params = () => (nodeAt(def, path) as { params: Record<string, unknown> }).params
+  def = setParam(def, WITH_PUBLISH, path, 'platform', 'tiktok')
+  assert.deepEqual(params(), { platform: 'tiktok', instagram_share_to_feed: true, caption: 'x' })
+  def = setParams(def, path, { platform: 'tiktok', caption: 'x' })
+  def = setParam(def, WITH_PUBLISH, path, 'platform', 'instagram')
+  assert.deepEqual(params(), { platform: 'instagram', caption: 'x', instagram_share_to_feed: true })
+  def = setParam(def, WITH_PUBLISH, path, 'caption', undefined)
+  assert.deepEqual(params(), { platform: 'instagram', instagram_share_to_feed: true })
+  assert.equal(setParam(def, WITH_PUBLISH, ['steps', 4], 'caption', 'y'), def)
+  const gone = setParam(def, CATALOG, path, 'caption', 'y')
+  assert.deepEqual((nodeAt(gone, path) as { params: Record<string, unknown> }).params,
+    { platform: 'instagram', instagram_share_to_feed: true, caption: 'y' })
+})
+
+test('champ pilote : aucune variable proposée, même du type attendu', () => {
+  const vars = [{ name: 'trigger.platform', type: 'platform' }, { name: 'trigger.text', type: 'text' }]
+  const fields = fieldsOf(PUBLISH.params, { platform: 'instagram' }, {})
+  const field = (name: string) => fields.find(f => f.name === name) ?? assert.fail(name)
+  assert.deepEqual(compatibleVars(field('platform'), vars), [])
+  assert.deepEqual(compatibleVars(field('kind'), vars), [])
+  assert.deepEqual(compatibleVars(field('caption'), vars).map(v => v.name), ['trigger.platform', 'trigger.text'])
 })

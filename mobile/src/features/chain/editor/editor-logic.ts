@@ -3,7 +3,8 @@
 // variables offertes et définition envoyée : ../../../core/chain-form.ts, communs avec le site.
 import { isBlock, missingBricks, type Block, type Brick, type BrickKind, type Catalog, type ConditionNode, type Definition, type Rule } from '../../../core/chain.ts'
 import {
-  CONTROL_SLOTS, blockPaths, blockVariables, isVariable, newBlock, validateParams, type Field, type FieldError, type Path,
+  CONTROL_SLOTS, blockPaths, blockVariables, changeParam, isVariable, newBlock, validateParams, type Field, type FieldError,
+  type Path,
 } from '../../../core/chain-form.ts'
 
 export interface Draft { title: string; definition: Definition }
@@ -57,6 +58,16 @@ export function setAt<T>(root: T, path: Path, value: unknown): T {
   const copy = (Array.isArray(root) ? [...root] : { ...(root as object) }) as Record<string | number, unknown>
   copy[k] = setAt(copy[k], rest, value)
   return copy as T
+}
+
+/** Saisie de `value` dans le paramètre `name` du bloc à `path` : le bloc reçoit tous les paramètres rendus par
+ *  `changeParam` (défauts des champs redevenus visibles, comptes et nature devenus impossibles retirés). */
+export function setParamAt<T>(root: T, catalog: Catalog, path: Path, name: string, value: unknown): T {
+  const block = getAt(root, path) as Block | null | undefined
+  if (!block) return root
+  const brick = catalog.bricks.find(b => b.key === block.key)
+  const params = block.params ?? {}
+  return setAt(root, [...path, 'params'], brick ? changeParam(brick.params, params, name, value) : { ...params, [name]: value })
 }
 
 export function appendAt<T>(root: T, listPath: Path, value: unknown): T {

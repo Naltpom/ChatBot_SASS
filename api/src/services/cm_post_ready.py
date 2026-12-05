@@ -107,13 +107,15 @@ async def plan(db: AsyncSession, tenant: Tenant, user: User, *, title: str, capt
 
 async def verify(db: AsyncSession, tenant: Tenant, user: User, *, title: str, caption: str, targets: list,
                  asset_id: Optional[int] = None, ref: Optional[str] = None, rights: Optional[str] = None,
-                 variant_of: Optional[int] = None) -> Plan:
+                 variant_of: Optional[int] = None, kind: Optional[str] = None) -> Plan:
     """Essai à blanc d'une création : vidéo de la bibliothèque `asset_id`, sinon publication texte. Mêmes refus que
-    `create_from_library` ou `create_text`, limite par 24 h comprise ; rien n'est écrit."""
+    `create_from_library` ou `create_text`, limite par 24 h comprise ; rien n'est écrit. `kind` : nature contrôlée
+    par `plan` ; sans elle, vidéo pour la bibliothèque et texte sinon."""
     asset = await library_asset(db, tenant, asset_id) if asset_id is not None else None
-    ready = await plan(db, tenant, user, title=title, caption=caption, targets=targets,
-                       kind=POST_KIND_VIDEO if asset is not None else POST_KIND_TEXT, asset=asset, ref=ref,
-                       rights=rights, variant_of=variant_of)
+    if kind is None:
+        kind = POST_KIND_VIDEO if asset is not None else POST_KIND_TEXT
+    ready = await plan(db, tenant, user, title=title, caption=caption, targets=targets, kind=kind, asset=asset,
+                       ref=ref, rights=rights, variant_of=variant_of)
     await _check_daily_posts(db, tenant)
     return ready
 

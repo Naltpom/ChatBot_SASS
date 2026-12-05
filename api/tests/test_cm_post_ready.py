@@ -231,6 +231,23 @@ async def test_verify_writes_nothing(pg_session, env):
     assert await _proposal_status(pg_session, proposal.id) == "open"
 
 
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_verify_with_the_kind_given(pg_session, env):
+    u, tenant, tk, thr, asset, _ = await _owner(pg_session)
+    with pytest.raises(HTTPException) as e:
+        await ready.verify(pg_session, tenant, u, title="Clip", caption="", targets=[_tiktok(tk.id)],
+                           asset_id=asset.id, kind="image")
+    assert (e.value.status_code, e.value.detail) == (400, "Une vidéo de la bibliothèque se publie en vidéo.")
+    video = await ready.verify(pg_session, tenant, u, title="Clip", caption="", targets=[_tiktok(tk.id)],
+                               asset_id=asset.id, kind="video")
+    text = await ready.verify(pg_session, tenant, u, title="Annonce", caption="Bientôt", targets=[_threads(thr.id)],
+                              kind="text")
+    assert (video.asset.id, text.asset) == (asset.id, None)
+    assert [t.platform for t, _, _ in text.planned] == ["threads"]
+    assert await _counts(pg_session) == (0, 0) and env == []
+
+
 async def _refused_library(db, case, u, tenant, asset):
     """Espace et `asset_id` du cas de refus `case` ; la vidéo de `_owner` est modifiée si besoin."""
     source = await db.get(CmSource, asset.source_id)

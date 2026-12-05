@@ -106,6 +106,8 @@ async def _steps(nodes: list, ctx: RunContext, bricks: Bricks, values: dict, out
         outcome = await _dry(brick, ctx, params)
         out.append({"key": brick.key, "status": outcome.status, "reason": outcome.reason,
                     "input": runner.redact(params), "output": runner.redact(outcome.output)})
+        if "post.id" in outcome.output:
+            ctx.vars["last_post"] = outcome.output["post.id"]
         if top is None:
             ctx.vars["steps"].append(dict(outcome.output))
             values.update({f"steps.{n}.{k}": v for k, v in outcome.output.items()})
