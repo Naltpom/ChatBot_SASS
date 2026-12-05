@@ -1,7 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  durationChoice, durationOf, heatBands, heatDuration, heatPeaks, kTokens, sliderFraction, sliderValue, snapValue,
+  autoAccountState, clampPerDay, durationChoice, durationOf, heatBands, heatDuration, heatPeaks, kTokens, sliderFraction, sliderValue,
+  snapValue, tiktokCreators,
 } from './parts-logic.ts'
 import type { Source } from '../../../core/clip.ts'
 
@@ -63,4 +64,42 @@ test('durationChoice et durationOf : préréglage ou « autre »', () => {
 test('kTokens : milliers arrondis', () => {
   assert.equal(kTokens(12600), 13)
   assert.equal(kTokens(null), 0)
+})
+
+test('clampPerDay : de 1 à 24 clips par jour, entier', () => {
+  assert.equal(clampPerDay(3), 3)
+  assert.equal(clampPerDay(0), 1)
+  assert.equal(clampPerDay(30), 24)
+  assert.equal(clampPerDay(2.6), 3)
+  assert.equal(clampPerDay(Number.NaN), 1)
+})
+
+test('autoAccountState : coché, ou grisé dans un autre espace', () => {
+  const perso = { platform: 'tiktok', id: 1, org_id: null }
+  const equipe = { platform: 'youtube', id: 2, org_id: 7 }
+  assert.deepEqual(autoAccountState(perso, [], []), { on: false, other: false })
+  assert.deepEqual(autoAccountState(perso, ['tiktok:1'], [perso]), { on: true, other: false })
+  assert.deepEqual(autoAccountState(equipe, ['tiktok:1'], [perso]), { on: false, other: true })
+  assert.deepEqual(autoAccountState({ platform: 'instagram', id: 3 }, ['tiktok:1'], [perso]), { on: false, other: false })
+})
+
+test('tiktokCreators : prêts, refus, erreurs de lecture et lecture en cours', () => {
+  const creator = {
+    nickname: 'a', username: 'a', avatar_url: null, privacy_level_options: ['SELF_ONLY'], comment_disabled: false, duet_disabled: false,
+    stitch_disabled: false, max_video_post_duration_sec: 600,
+  }
+  const accs = [
+    { platform: 'tiktok', id: 1 }, { platform: 'tiktok', id: 2 }, { platform: 'tiktok', id: 3 }, { platform: 'tiktok', id: 4 },
+    { platform: 'tiktok', id: 5 }, { platform: 'youtube', id: 6 },
+  ]
+  const r = tiktokCreators(accs, {
+    1: { can_post: true, creator }, 2: { can_post: false, message: 'Trop de publications', creator: null },
+    3: { error: 'Réseau injoignable' }, 4: { can_post: true, creator: null },
+  })
+  assert.equal(r.accounts.length, 5)
+  assert.deepEqual(r.ready, [creator])
+  assert.deepEqual(r.issues.map(i => [i.account.id, i.message]), [[2, 'Trop de publications'], [3, 'Réseau injoignable'], [4, null]])
+  assert.equal(r.loading, true)
+  assert.equal(tiktokCreators(accs.slice(0, 1), { 1: { can_post: true, creator } }).loading, false)
+  assert.deepEqual(tiktokCreators([{ platform: 'youtube', id: 6 }], {}), { accounts: [], ready: [], issues: [], loading: false })
 })

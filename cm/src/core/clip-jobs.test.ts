@@ -1,7 +1,12 @@
 // FICHIER COPIÉ depuis shared/cm-core/clip-jobs.test.ts : ne le modifiez pas ici (node shared/sync.mjs).
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import type { Clip, ClipPublication, Job, JobSummary, Segment, Settings, Step, StepName } from './clip.ts'
+import type { Clip, ClipPublication, Job, JobSummary, Options, Segment, Settings, Step, StepName } from './clip.ts'
+import {
+  AI_PICKED_FIELDS, AUTO_PROBLEM, DEFAULT_AUTO_PREFS, NO_KEY, accountKey, aiSettingRows, autoScheduleLine, autoSchedulePayload,
+  autoScheduleProblems, hasCover, launchMode, launchOptions, parseAutoPrefs, platformTexts, reviewBadge, reviewProblems, storedAutoPrefs,
+  tiktokChoices,
+} from './clip-jobs.ts'
 import {
   DEFAULT_FILTERS, DEFAULT_SERIES_PREFS, PUBLICATION_MARK, PUBLICATION_PILL, SERIES_PROBLEM, STATUS_PILL, canEdit, clipFileName,
   cookieLines, costRows, editLimit, isPartial, isStudio, jobPollActive, listPollActive, localInput, manualClip, notBefore, optionsOf,
@@ -12,7 +17,7 @@ import {
 const JOB_ID = '20261204-141530-a1b2c3'
 
 const settings = (p: Partial<Settings> = {}): Settings => ({
-  model: 'claude-opus-5-5', model_suggest: 'claude-haiku-5-5', model_montage: 'claude-sonnet-5-5', montage_auto: true, effort: 'medium',
+  model: 'claude-opus-5-5', model_suggest: 'claude-haiku-5-5', model_montage: 'claude-sonnet-5-5', model_review: 'claude-sonnet-5-5', montage_auto: true, effort: 'medium',
   whisper_model: 'base', language: 'auto', max_source_min: 90, clips: 0, min_sec: 20, max_sec: 60, style: 'karaoke', layout: 'auto',
   instructions: '', review: true, sub_bottom: 0.71, sub_side: 0.14, hook_top: 0.13, has_key: true, key_hint: null, has_cookies: false,
   has_proxy: false, pc_url: '', pc_always: false, has_pc_token: false, models: [], whisper_models: [], ...p,
@@ -295,4 +300,133 @@ test('scheduleHint : pourquoi un clip est déjà pris dans le planning', () => {
   assert.equal(scheduleHint(pub()), null)
   assert.equal(scheduleHint(undefined), null)
   assert.equal(scheduleHint(null), null)
+})
+
+const opts = (p: Partial<Options> = {}): Options => ({
+  montage: 'ai', review: true, clips: 5, min_sec: 20, max_sec: 60, style: 'pop', layout: 'auto', instructions: 'drôle', model: 'claude-opus-5-5', ...p,
+})
+const acc = (platform: string, id: number, org_id: number | null = null) => ({ platform, id, org_id })
+
+test('lancement « Clips seulement » : options envoyées identiques', () => {
+  const o = opts({ montage: 'simple' })
+  assert.deepEqual(launchOptions(o, { hasKey: true, auto: null }), o)
+  assert.equal('auto_settings' in launchOptions(o, { hasKey: true, auto: null }), false)
+  // Nouvelle sélection d'un projet lancé en « Clips + montage » : l'API doit oublier ses réglages choisis par l'IA.
+  const fromJob = opts({ montage: 'simple', auto_settings: true, auto_schedule: { org_id: null, accounts: [], per_day: 1, from: '09:00', to: '21:00', tz: 'UTC' } })
+  assert.deepEqual(launchOptions(fromJob, { hasKey: true, auto: null }), { ...o, auto_settings: false })
+})
+
+test('lancement « Clips + montage » : réglages choisis par l’IA, case de programmation', () => {
+  assert.equal(launchMode({ montage: undefined }, true), 'ai')
+  assert.deepEqual(launchOptions(opts(), { hasKey: true, auto: null }), { ...opts(), auto_settings: true })
+  const auto = { org_id: 4, accounts: [{ platform: 'youtube' as const, account_id: 9 }], per_day: 3, from: '09:00', to: '21:00', tz: 'Europe/Paris' }
+  assert.deepEqual(launchOptions(opts(), { hasKey: true, auto }), { ...opts(), auto_settings: true, auto_schedule: auto })
+  // Case décochée sur une nouvelle sélection : l'ancienne programmation du projet n'est pas renvoyée.
+  assert.equal('auto_schedule' in launchOptions(opts({ auto_schedule: auto }), { hasKey: true, auto: null }), false)
+  assert.deepEqual(AI_PICKED_FIELDS, ['Nombre de clips', 'Durée de chaque clip', 'Sous-titres', 'Cadrage 9:16'])
+})
+
+test('sans clé Anthropic : « Clips + montage » et programmation indisponibles', () => {
+  assert.equal(NO_KEY, 'Ajoutez une clé Anthropic dans les réglages.')
+  assert.equal(launchMode({ montage: 'ai' }, false), 'simple')
+  const auto = { org_id: null, accounts: [{ platform: 'tiktok' as const, account_id: 1 }], per_day: 3, from: '09:00', to: '21:00', tz: 'UTC' }
+  const sent = launchOptions(opts(), { hasKey: false, auto })
+  assert.equal(sent.montage, 'simple')
+  assert.equal('auto_settings' in sent, false)
+  assert.equal('auto_schedule' in sent, false)
+})
+
+test('case « Programmer automatiquement » : ce qui empêche de lancer', () => {
+  const on = { ...DEFAULT_AUTO_PREFS, on: true }
+  assert.deepEqual(autoScheduleProblems({ ...DEFAULT_AUTO_PREFS, on: false }, []), [], 'case décochée : rien à vérifier')
+  assert.deepEqual(autoScheduleProblems(on, [acc('youtube', 1)]), [])
+  assert.deepEqual(autoScheduleProblems(on, []), [SERIES_PROBLEM.noAccount])
+  assert.deepEqual(autoScheduleProblems({ ...on, from: '09:00', to: '09:29' }, [acc('youtube', 1)]), [SERIES_PROBLEM.range])
+  assert.deepEqual(autoScheduleProblems({ ...on, from: '09:00', to: '09:30' }, [acc('youtube', 1)]), [])
+  assert.deepEqual(autoScheduleProblems({ ...on, from: '21:00', to: '09:00' }, [acc('youtube', 1)]), [SERIES_PROBLEM.range])
+  assert.deepEqual(autoScheduleProblems(on, [acc('youtube', 1, 4), acc('instagram', 2, -3)]), [SERIES_PROBLEM.spaces])
+  assert.deepEqual(autoScheduleProblems(on, [acc('tiktok', 1)]), [AUTO_PROBLEM.privacy])
+  assert.deepEqual(autoScheduleProblems({ ...on, privacy: 'SELF_ONLY' }, [acc('tiktok', 1)]), [])
+})
+
+test('case « Programmer automatiquement » : option envoyée', () => {
+  const p = { ...DEFAULT_AUTO_PREFS, on: true, perDay: 4, from: '10:00', to: '20:30' }
+  assert.equal(autoSchedulePayload({ ...p, on: false }, [acc('youtube', 1)], 'Europe/Paris'), null)
+  assert.deepEqual(autoSchedulePayload(p, [acc('youtube', 1, 4), acc('threads', 5, 4)], 'Europe/Paris'),
+    { org_id: 4, accounts: [{ platform: 'youtube', account_id: 1 }], per_day: 4, from: '10:00', to: '20:30', tz: 'Europe/Paris' })
+  assert.deepEqual(autoSchedulePayload({ ...p, privacy: 'PUBLIC_TO_EVERYONE', comment: true, aigc: true }, [acc('tiktok', 7)], 'America/New_York'), {
+    org_id: null, accounts: [{ platform: 'tiktok', account_id: 7 }], per_day: 4, from: '10:00', to: '20:30', tz: 'America/New_York',
+    tiktok: { privacy_level: 'PUBLIC_TO_EVERYONE', allow_comment: true, allow_duet: false, allow_stitch: false, is_aigc: true },
+  })
+  assert.equal(accountKey({ platform: 'tiktok', id: 7 }), 'tiktok:7')
+})
+
+test('case « Programmer automatiquement » : valeurs reprises, sans les réglages TikTok', () => {
+  assert.deepEqual(parseAutoPrefs(null), DEFAULT_AUTO_PREFS)
+  assert.deepEqual(parseAutoPrefs('{pas du json'), DEFAULT_AUTO_PREFS)
+  const p = { ...DEFAULT_AUTO_PREFS, on: true, picked: ['tiktok:7', 'youtube:2'], perDay: 5, from: '08:30', to: '22:00', privacy: 'SELF_ONLY' as const, comment: true }
+  const again = parseAutoPrefs(storedAutoPrefs(p))
+  assert.deepEqual(again, { ...p, privacy: '', comment: false })
+  assert.deepEqual(parseAutoPrefs('{"on":"oui","picked":["tiktok:7",3,"x"],"perDay":0,"from":"8h","to":"25:00"}'), { ...DEFAULT_AUTO_PREFS, picked: ['tiktok:7'] })
+  assert.deepEqual(parseAutoPrefs('{"privacy":"PUBLIC_TO_EVERYONE","stitch":true}'), DEFAULT_AUTO_PREFS)
+})
+
+test('TikTok : visibilités proposées par tous les comptes, interactions coupées par un seul', () => {
+  const c = (privacy: string[], off = false) => ({ privacy_level_options: privacy, comment_disabled: off, duet_disabled: false, stitch_disabled: off })
+  assert.deepEqual(tiktokChoices([c(['PUBLIC_TO_EVERYONE', 'FOLLOWER_OF_CREATOR', 'SELF_ONLY']), c(['SELF_ONLY', 'PUBLIC_TO_EVERYONE'], true)]),
+    { privacy: ['PUBLIC_TO_EVERYONE', 'SELF_ONLY'], commentOff: true, duetOff: false, stitchOff: true })
+  assert.deepEqual(tiktokChoices([]), { privacy: [], commentOff: false, duetOff: false, stitchOff: false })
+})
+
+test('carte du clip : relecture, miniature, programmation automatique', () => {
+  assert.equal(reviewBadge(undefined), null)
+  assert.deepEqual(reviewBadge({ ok: true, problems: [], fixed: false, reviews: 1 }), { label: 'Relu par l’IA', tone: 'ok' })
+  assert.deepEqual(reviewBadge({ ok: true, problems: [], fixed: true, reviews: 2 }), { label: 'Relu par l’IA, corrigé', tone: 'ok' })
+  assert.deepEqual(reviewBadge({ ok: false, problems: [], fixed: true, reviews: 1, pending: true }), { label: 'Correction en cours', tone: 'info' })
+  const bad = { ok: false, problems: [{ kind: 'sub_on_text' as const, detail: 'sur le score' }, { kind: 'inconnu' as never, detail: '' }], fixed: true, reviews: 2, error: 'image illisible' }
+  assert.deepEqual(reviewBadge(bad), { label: 'À revoir', tone: 'warn' })
+  assert.deepEqual(reviewProblems(bad), [
+    { label: 'Sous-titre sur du texte affiché', detail: 'sur le score' }, { label: 'Autre problème', detail: '' }, { label: 'Relecture impossible', detail: 'image illisible' },
+  ])
+  assert.equal(hasCover(clip({ status: 'done', cover: { t: 2, text: 'Choc', position: 'top' } })), true)
+  assert.equal(hasCover(clip({ status: 'running', cover: { t: 2, text: 'Choc', position: 'top' } })), false)
+  assert.equal(hasCover(clip({ status: 'done' })), false)
+  assert.equal(autoScheduleLine(undefined), null)
+  assert.deepEqual(autoScheduleLine({ state: 'scheduled', at: '2026-12-11T14:07:00Z', post_id: 3 }),
+    { text: 'Programmé automatiquement le {date}', vars: {}, tone: 'info', at: '2026-12-11T14:07:00Z' })
+  assert.deepEqual(autoScheduleLine({ state: 'already', post_id: 3 }), { text: 'Déjà programmé dans le planning', vars: {}, tone: 'info', at: null })
+  assert.deepEqual(autoScheduleLine({ state: 'review', reason: null }),
+    { text: 'À revoir, pas programmé : {reason}', vars: { reason: 'la relecture a trouvé un problème' }, tone: 'warn', at: null })
+  assert.deepEqual(autoScheduleLine({ state: 'failed', reason: 'Limite de 50 publications par 24 h atteinte.' }),
+    { text: 'Programmation ratée : {reason}', vars: { reason: 'Limite de 50 publications par 24 h atteinte.' }, tone: 'danger', at: null })
+})
+
+test('studio : réglages choisis par l’IA et textes par plateforme', () => {
+  assert.deepEqual(aiSettingRows(undefined), [])
+  const rows = aiSettingRows({
+    tracking: { value: true, reason: 'le joueur bouge' }, duration: { value: 41.6, reason: 'idée complète' }, style: { value: 'sobre', reason: 'consigne' },
+    sub_bottom: { value: 0.62, reason: 'score en bas' }, framing: { value: 'compose', reason: 'jeu + tête' },
+  })
+  assert.deepEqual(rows.map(r => [r.key, r.label, r.value, r.reason]), [
+    ['duration', 'Durée', { text: '{n} s', vars: { n: 42 } }, 'idée complète'],
+    ['style', 'Sous-titres', { text: 'Sobre', vars: {} }, 'consigne'],
+    ['sub_bottom', 'Bas des sous-titres', { text: '{n} % depuis le haut', vars: { n: 62 } }, 'score en bas'],
+    ['framing', 'Cadrage', { text: 'Calques', vars: {} }, 'jeu + tête'],
+    ['tracking', 'Suivi des éléments', { text: 'Oui', vars: {} }, 'le joueur bouge'],
+  ])
+  assert.deepEqual(platformTexts(undefined), [])
+  assert.deepEqual(platformTexts({
+    tiktok: { caption: 'Il ne s’attendait pas à ça', hashtags: ['#foot', '#but'] }, youtube: { title: 'Le but', description: 'Le but. #Shorts', tags: ['foot', 'but'] },
+    instagram: { caption: '  ' }, facebook: { description: 'Le but du match' },
+  }), [
+    { platform: 'tiktok', label: 'TikTok', fields: [{ label: 'Légende', value: 'Il ne s’attendait pas à ça' }, { label: 'Hashtags', value: '#foot #but' }] },
+    { platform: 'youtube', label: 'YouTube', fields: [{ label: 'Titre', value: 'Le but' }, { label: 'Description', value: 'Le but. #Shorts' }, { label: 'Mots-clés', value: 'foot, but' }] },
+    { platform: 'facebook', label: 'Facebook', fields: [{ label: 'Description', value: 'Le but du match' }] },
+  ])
+})
+
+test('coûts : outils de l’IA de A à Z nommés sans la liste de l’API', () => {
+  const tools = ['reglages', 'relecture', 'textes', 'miniature', 'montage']
+  const rows = costRows({ usd: 0, calls: 5, by_model: {}, by_tool: Object.fromEntries(tools.map(k => [k, { usd: 0, calls: 1 }])) })
+  assert.deepEqual(rows.map(r => r.label), ['Réglages choisis par l’IA', 'Relecture des clips', 'Textes par plateforme', 'Miniature', 'Montage par calques'])
 })

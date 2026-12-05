@@ -1,12 +1,13 @@
-// Réglages → Mon compte : nom, e-mail, mot de passe (ou création d'un mot de passe pour un compte Google),
-// « Se déconnecter de partout » (seulement ici, plus dans le menu de l'avatar), confidentialité et données, puis « Supprimer mon compte » tout en bas. Même compte que chapote.fr : les
-// changements valent partout. La vérification en deux étapes et les clés d'accès sont dans « Sécurité et
-// connexion » (l'ancienne ancre #2fa y mène).
+// Réglages → Mon compte : nom, e-mail, mot de passe (création d'un mot de passe pour un compte Google, aucun pour un
+// compte Apple), « Se déconnecter de partout », confidentialité et données, puis « Supprimer mon compte » tout en bas.
+// Même compte que chapote.fr : les changements valent partout. La vérification en deux étapes et les clés d'accès sont
+// dans « Sécurité et connexion », où l'ancre #2fa redirige.
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link, Navigate, useLocation } from 'react-router-dom'
 import { changePassword, forgotPasswordFor, saveName } from '../../api'
 import { Icon, Msg } from '../../components/ui'
 import { confirmDialog } from '../../components/confirm'
+import { passwordSection } from '../../core/sso.ts'
 import { useSession } from '../../session'
 import { t } from '../../i18n'
 import { SetHead } from './shared'
@@ -46,7 +47,8 @@ export default function Account() {
     const body = encodeURIComponent(`Bonjour,\n\nJe demande la suppression de mon compte Chapote et de toutes mes données.\nCompte : ${me?.email}\n\nMerci.`)
     window.location.href = `mailto:${PRIVACY_EMAIL}?subject=${subject}&body=${body}`
   }
-  const google = me?.auth_source === 'google'
+  const pwSection = passwordSection(me?.auth_source)
+  const google = pwSection === 'google'
   if (hash === '#2fa') return <Navigate to="/reglages/securite" replace />
 
   return (
@@ -63,7 +65,9 @@ export default function Account() {
 
       <section id="mot-de-passe" className="card col set-card" aria-labelledby="t-pw">
         <h2 id="t-pw">{t('Mot de passe')}</h2>
-        {google ? (
+        {pwSection === 'apple' ? (
+          <p className="small muted" style={{ margin: 0 }}>{t('Compte créé avec Apple : la connexion passe par Apple, sans mot de passe.')}</p>
+        ) : google ? (
           pwSent ? <p className="small muted" style={{ margin: 0 }}>{t('Lien envoyé : regardez vos e-mails.')}</p> : <>
             <p className="small muted" style={{ margin: 0 }}>{t('Votre compte a été créé avec Google : il n’a pas de mot de passe. Créez-en un pour pouvoir aussi vous connecter avec votre e-mail.')}</p>
             <button type="button" className="btn btn-primary" disabled={busy} onClick={sendLink}>{t('Créer un mot de passe')}</button>

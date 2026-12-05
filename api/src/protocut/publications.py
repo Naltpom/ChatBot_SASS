@@ -3,13 +3,15 @@
 Calculé à chaque réponse, jamais écrit dans `job.json`. Un clip est relié à ses publications par sa référence
 `proto-cut/<projet>/<clip>`, et par `scheduled.post_id` pour une publication faite sans référence. Proto Cut est commun
 aux admins de cm : les publications sont lues dans tous les espaces.
+
+`clip_slots` lit les heures déjà prises par des clips sur des comptes (placement de la programmation automatique).
 """
 from __future__ import annotations
 
 from datetime import datetime, timezone
 from typing import Any, Optional
 
-from sqlalchemy import or_, select
+from sqlalchemy import and_, or_, select
 
 from src.models.cm import (
     POST_READY,
@@ -33,8 +35,11 @@ PENDING = (T_SCHEDULED, T_AWAITING_ROUTINE, T_ROUTINE_CLAIMED, T_DISPATCHING, T_
 BY_HAND = (T_MANUAL, T_INBOX)
 
 
+REF_PREFIX = "proto-cut/"
+
+
 def clip_ref(job_id: str, clip_id: str) -> str:
-    return f"proto-cut/{job_id}/{clip_id}"
+    return f"{REF_PREFIX}{job_id}/{clip_id}"
 
 
 def _epoch(dt: datetime) -> float:
@@ -165,3 +170,31 @@ def summary_counts(job: dict) -> dict:
         elif c.get("status") == "done":
             out["none"] += 1
     return out
+
+
+async def clip_slots(db, accounts: list[tuple[str, int]], since: datetime) -> list[list[datetime]]:
+    """Heures (UTC, avec fuseau) des cibles de clips (`proto-cut/…`, tous projets) en attente ou en ligne depuis
+    `since`, une liste par compte de `accounts` ((plateforme, id), même ordre). Les autres publications ne comptent pas :
+    les clips se placent entre eux."""
+    if not accounts:
+        return []
+    since = since.astimezone(timezone.utc).replace(tzinfo=None)
+    result = await db.execute(
+        select(CmTarget.platform, CmTarget.account_id, CmTarget.status, CmTarget.scheduled_at, CmTarget.published_at)
+        .join(CmPost, CmPost.id == CmTarget.post_id)
+        .where(CmPost.ref.startswith(REF_PREFIX, autoescape=True), CmPost.status == POST_READY,
+               CmPost.variant_of.is_(None),
+               or_(*(and_(CmTarget.platform == p, CmTarget.account_id == a) for p, a in accounts)),
+               or_(CmTarget.scheduled_at >= since, CmTarget.published_at >= since)))
+    by_account: dict[tuple[str, int], list[datetime]] = {key: [] for key in accounts}
+    for platform, account_id, status, scheduled_at, published_at in result.all():
+        online = status == T_PUBLISHED or (status == T_CANCELLED and published_at is not None)
+        if online:
+            at = published_at or scheduled_at
+        elif status in PENDING or status in BY_HAND:
+            at = scheduled_at
+        else:
+            continue
+        if at is not None and at >= since:
+            by_account[(platform, account_id)].append(at.replace(tzinfo=timezone.utc))
+    return [sorted(by_account[key]) for key in accounts]

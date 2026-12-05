@@ -1,5 +1,5 @@
-// Feuille « Nouveau projet » de Clip Maker : fiche de la vidéo (lien) ou du fichier du téléphone, options du découpage,
-// import du fichier par morceaux, puis création du projet.
+// Feuille « Nouveau projet » de Clip Maker : fiche de la vidéo (lien) ou du fichier du téléphone, options du découpage
+// et programmation automatique, import du fichier par morceaux, puis création du projet.
 import { useEffect, useRef, useState } from 'react'
 import { Linking, Pressable, View } from 'react-native'
 import * as ImagePicker from 'expo-image-picker'
@@ -9,11 +9,11 @@ import { showDialog } from '../../../ui/dialog'
 import { Button, Chip, Icon, Msg, Row, Sheet, Skeleton, Txt } from '../../../ui/kit'
 import { radius, useTheme } from '../../../ui/theme'
 import { fmtSize, modelOption, originLabel, type Job, type Options, type SearchItem, type Settings, type Source, type SuggestCost } from '../../../core/clip.ts'
-import { optionsOf, tooLong } from '../../../core/clip-jobs.ts'
+import { launchMode, launchOptions, optionsOf, tooLong } from '../../../core/clip-jobs.ts'
 import { clipError, createJob, getSettings, getStatus, probe } from '../api'
 import { uploadVideo } from '../import'
 import { Heatmap } from '../parts/Heatmap'
-import { OptionsForm } from '../parts/OptionsForm'
+import { OptionsForm, useAutoSchedule } from '../parts/OptionsForm'
 import { SourceCard } from '../parts/SourceCard'
 
 export interface PhoneVideo { uri: string; size: number; name: string; duration: number | null }
@@ -91,9 +91,12 @@ function StartBody({ pick, onClose, onCreated }: { pick: StartPick; onClose(): v
   }, [url])
 
   const long = tooLong(source, settings)
+  const hasKey = !!settings?.has_key
+  const auto = useAutoSchedule(!!opts && launchMode(opts, hasKey) === 'ai')
   const start = async () => {
-    if (!opts) return
+    if (!opts || auto.blocked) return
     setErr('')
+    const sent = launchOptions(opts, { hasKey, auto: auto.payload() })
     try {
       let uploadId: string | undefined
       if (file) {
@@ -109,8 +112,8 @@ function StartBody({ pick, onClose, onCreated }: { pick: StartPick; onClose(): v
       } else setSending(1)
       if (cancelled.current) return
       const job = url == null
-        ? await createJob({ ...opts, upload_id: uploadId })
-        : await createJob({ ...opts, url: source?.url || url, source: source || undefined, cost_ids: costIds, upload_id: uploadId })
+        ? await createJob({ ...sent, upload_id: uploadId })
+        : await createJob({ ...sent, url: source?.url || url, source: source || undefined, cost_ids: costIds, upload_id: uploadId })
       if (!cancelled.current) onCreated(job)
     } catch (e) {
       if (cancelled.current) return
@@ -132,7 +135,7 @@ function StartBody({ pick, onClose, onCreated }: { pick: StartPick; onClose(): v
   const locked = sending != null
   const footer = (
     <Button kind="primary" icon="bolt" title={locked ? t('Envoi…') : t('Lancer le découpage')} onPress={start}
-      disabled={!opts || locked || long || (url != null && !source)} />
+      disabled={!opts || locked || long || auto.blocked || (url != null && !source)} />
   )
 
   return (
@@ -150,8 +153,8 @@ function StartBody({ pick, onClose, onCreated }: { pick: StartPick; onClose(): v
         ? <Msg>{t('Sans clé Anthropic (onglet Réglages), les clips sont choisis aux pics d’audience, sans IA.')}</Msg>
         : null}
       {opts ? (
-        <OptionsForm value={opts} onChange={setOpts} settings={settings} duration={source?.duration ?? null}
-          withInstructions={!!settings?.has_key} source={url ? source : null} disabled={locked}
+        <OptionsForm value={opts} onChange={setOpts} settings={settings} duration={source?.duration ?? null} auto={auto}
+          source={url ? source : null} disabled={locked}
           onCost={(cost: SuggestCost) => setCostIds(ids => [...ids, cost.id])} />
       ) : !err ? <Skeleton h={160} /> : null}
       {opts && settings?.has_key ? (

@@ -1,5 +1,6 @@
-// Connexion avec Apple : contrat commun au site (cm/) et à l'app (mobile/) avec POST /api/auth/apple.
-// Le corps porte le nonce brut ; le serveur le compare à l'empreinte SHA-256 qu'Apple a mise dans le jeton.
+// Comptes Google et Apple, règles communes au site (cm/) et à l'app (mobile/) : contrat de POST /api/auth/apple et
+// section « Mot de passe » selon le fournisseur du compte. Le corps de POST /api/auth/apple porte le nonce brut ; le
+// serveur le compare à l'empreinte SHA-256 qu'Apple a mise dans le jeton.
 
 export const APPLE_LOGIN_PATH = '/api/auth/apple'
 
@@ -68,4 +69,14 @@ export function appleCancelled(err: unknown): boolean {
   if (!err || typeof err !== 'object') return false
   const e = err as { error?: unknown; code?: unknown }
   return (typeof e.error === 'string' && CANCELLED.has(e.error)) || (typeof e.code === 'string' && CANCELLED.has(e.code))
+}
+
+/** Section « Mot de passe » selon `auth_source` de GET /api/auth/me. `form` : changer ou réinitialiser le mot de passe ;
+ *  `google`, `apple` : compte sans mot de passe, dont l'API refuse le changement et n'envoie pas de lien de
+ *  réinitialisation. Une valeur inconnue garde le formulaire. */
+export type PasswordSection = 'form' | 'google' | 'apple'
+
+export function passwordSection(authSource: string | null | undefined): PasswordSection {
+  if (authSource === 'google' || authSource === 'apple') return authSource
+  return 'form'
 }

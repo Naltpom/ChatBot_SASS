@@ -1,5 +1,8 @@
-// Géométrie et valeurs des pièces communes de Clip Maker (courbe d'audience, curseur, durées), sans interface.
+// Géométrie et valeurs des pièces communes de Clip Maker (courbe d'audience, curseur, durées, programmation
+// automatique), sans interface.
 import { DURATIONS, durationIndex, type Clip, type Peak, type Source } from '../../../core/clip.ts'
+import { accountKey } from '../../../core/clip-jobs.ts'
+import type { Creator, CreatorInfo } from '../../../lib/api'
 
 /** Durée de référence de la courbe : celle donnée, sinon celle de la fiche, sinon la fin de la courbe. */
 export function heatDuration(source: Source | null | undefined, duration: number | null | undefined): number {
@@ -54,3 +57,39 @@ export function durationOf(choice: string): { min_sec: number; max_sec: number }
 
 /** Jetons en milliers, arrondis (détail des coûts). */
 export const kTokens = (n: number | null | undefined): number => Math.round((n || 0) / 1000)
+
+/** Bornes de « Clips par jour » (mêmes que l'API). */
+export const PER_DAY_MIN = 1
+export const PER_DAY_MAX = 24
+export const clampPerDay = (n: number): number => Math.max(PER_DAY_MIN, Math.min(PER_DAY_MAX, Math.round(n) || PER_DAY_MIN))
+
+type Org = { org_id?: number | null }
+
+/** Compte de la case « Programmer automatiquement » : coché, ou grisé parce qu'il est dans un autre espace que les
+ *  comptes déjà cochés (une publication appartient à un seul espace). */
+export function autoAccountState(a: { platform: string; id: number } & Org, picked: readonly string[], chosen: readonly Org[]):
+  { on: boolean; other: boolean } {
+  const on = picked.includes(accountKey(a))
+  return { on, other: !on && chosen.length > 0 && (a.org_id ?? null) !== (chosen[0].org_id ?? null) }
+}
+
+/** Options du créateur TikTok d'un compte, ou l'erreur de leur lecture. */
+export type CreatorResult = CreatorInfo | { error: string }
+
+/** Comptes TikTok choisis : créateurs lus et prêts, comptes qui ne peuvent pas publier (message de TikTok ou de la
+ *  lecture ; null = pas de message), lecture encore en cours. */
+export function tiktokCreators<A extends { platform: string; id: number }>(chosen: readonly A[],
+  creators: Readonly<Record<number, CreatorResult | undefined>>):
+  { accounts: A[]; ready: Creator[]; issues: { account: A; message: string | null }[]; loading: boolean } {
+  const accounts = chosen.filter(a => a.platform === 'tiktok')
+  const ready: Creator[] = []
+  const issues: { account: A; message: string | null }[] = []
+  for (const a of accounts) {
+    const ci = creators[a.id]
+    if (!ci) continue
+    if ('error' in ci) issues.push({ account: a, message: ci.error || null })
+    else if (ci.can_post && ci.creator) ready.push(ci.creator)
+    else issues.push({ account: a, message: ci.message || null })
+  }
+  return { accounts, ready, issues, loading: accounts.some(a => !creators[a.id]) }
+}

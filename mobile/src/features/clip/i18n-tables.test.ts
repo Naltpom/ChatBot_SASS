@@ -7,8 +7,9 @@ import {
   DURATIONS, LAYOUT_LABEL, MODEL_LABEL, SAFE_ZONES, STEPS, STYLE_LABEL, THEMES, ago, licenseLabel, modelOption, originLabel,
 } from '../../core/clip.ts'
 import {
-  DEFAULT_FILTERS, PUBLICATION_PILL, REGION_LABEL, STATUS_PILL, TOOL_LABEL, WHISPER_LABEL, costRows, publicationLine, publicationParts,
-  publicationPill, scheduleHint, seriesProblems,
+  AI_PICKED, AI_PICKED_FIELDS, AI_SETTING_LABEL, AUTO_PROBLEM, DEFAULT_AUTO_PREFS, DEFAULT_FILTERS, NO_KEY, PUBLICATION_PILL, REGION_LABEL,
+  REVIEW_PROBLEM_LABEL, STATUS_PILL, TOOL_LABEL, WHISPER_LABEL, aiSettingRows, autoScheduleLine, autoScheduleProblems, costRows,
+  platformTexts, publicationLine, publicationParts, publicationPill, reviewBadge, reviewProblems, scheduleHint, seriesProblems,
 } from '../../core/clip-jobs.ts'
 import { BGS, EFFECTS, SHAPES, TEMPLATES_FALLBACK, TRACK_NOTE, trackPatch } from '../../core/clip-compose.ts'
 import { CLIP_STATE, EDIT_LAYOUTS, IDEAS, PLATFORM, SUB, durationHint } from '../../core/clip-editor.ts'
@@ -55,14 +56,48 @@ test('libellés des tables de clip-jobs.ts', () => {
   check('TOOL_LABEL', Object.values(TOOL_LABEL))
   check('WHISPER_LABEL', Object.values(WHISPER_LABEL))
   check('REGION_LABEL', Object.values(REGION_LABEL))
-  const cost = { usd: 0, calls: 0, by_model: {}, by_tool: { selection: { usd: 0, calls: 1 }, idees: { usd: 0, calls: 1 } } }
-  check('costRows', costRows(cost).map(r => r.label))
+  const tools = ['selection', 'idees', 'montage', 'reglages', 'relecture', 'textes', 'miniature']
+  const cost = { usd: 0, calls: 0, by_model: {}, by_tool: Object.fromEntries(tools.map(k => [k, { usd: 0, calls: 1 }])) }
+  const rows = costRows(cost)
+  assert.equal(rows.length, tools.length)
+  assert.deepEqual(rows.filter(r => tools.includes(r.label)), [], 'outil sans libellé')
+  check('costRows', rows.map(r => r.label))
   const now = new Date(2026, 0, 10, 12)
   check('seriesProblems', [
     ...seriesProblems({ chosenOrgs: [], rows: [], from: 600, to: 610, now }),
     ...seriesProblems({ chosenOrgs: [1, 2], rows: [{ at: null }, { at: now }], from: 420, to: 1260, now }),
   ])
   assert.ok(DEFAULT_FILTERS.region in REGION_LABEL)
+})
+
+test('IA de A à Z : libellés du lancement, de la relecture, des réglages et de la programmation automatique', () => {
+  check('lancement', [NO_KEY, AI_PICKED, ...AI_PICKED_FIELDS, ...Object.values(AUTO_PROBLEM)])
+  const on = { ...DEFAULT_AUTO_PREFS, on: true, from: '10:00', to: '10:10' }
+  check('autoScheduleProblems', [
+    ...autoScheduleProblems(on, []),
+    ...autoScheduleProblems({ ...on, to: '21:00' }, [{ platform: 'tiktok', org_id: 1 }, { platform: 'youtube', org_id: 2 }]),
+  ])
+  check('AI_SETTING_LABEL', Object.values(AI_SETTING_LABEL))
+  const settings = aiSettingRows({
+    duration: { value: 42.4, reason: '' }, style: { value: 'pop', reason: '' }, sub_bottom: { value: 0.7, reason: '' },
+    hook_top: { value: 0.12, reason: '' }, framing: { value: 'blur', reason: '' }, tracking: { value: true, reason: '' },
+  })
+  assert.equal(settings.length, 6)
+  check('aiSettingRows', [...settings.map(r => r.value.text), aiSettingRows({ tracking: { value: false, reason: '' } })[0].value.text])
+  check('REVIEW_PROBLEM_LABEL', Object.values(REVIEW_PROBLEM_LABEL))
+  const review = { ok: false, problems: [{ kind: 'face_cut' as const, detail: '' }], fixed: true, reviews: 2, error: 'délai dépassé' }
+  check('reviewBadge', [
+    reviewBadge({ ...review, pending: true }), reviewBadge({ ...review, ok: true }), reviewBadge({ ...review, ok: true, fixed: false }), reviewBadge(review),
+  ].map(b => { assert.ok(b); return b.label }))
+  check('reviewProblems', reviewProblems(review).map(x => x.label))
+  const lines = (['scheduled', 'already', 'review', 'failed'] as const).map(state => autoScheduleLine({ state }))
+  check('autoScheduleLine', lines.flatMap(l => { assert.ok(l); return [l.text, ...(typeof l.vars.reason === 'string' ? [l.vars.reason] : [])] }))
+  const texts = platformTexts({
+    tiktok: { caption: 'a', hashtags: ['#a'] }, youtube: { title: 'a', description: 'a', tags: ['a'] }, instagram: { caption: 'a' },
+    facebook: { description: 'a' },
+  })
+  assert.equal(texts.length, 4)
+  check('platformTexts', texts.flatMap(x => x.fields.map(f => f.label)))
 })
 
 test('états de publication des clips : chaque modèle rendu a sa traduction', () => {

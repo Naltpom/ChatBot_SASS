@@ -232,8 +232,10 @@ def _frame_on(face: tuple, src: dict, dst: dict, ratio: float, noses: Optional[l
 
 def propose(api_key: str, model: str, effort: str, source: dict, clip: dict, transcript: str,
             images: list[tuple[float, bytes]], face_list: list, ratio: float, templates: list[dict],
-            instructions: str = "", sub_bottom: float = kpis.DEFAULT_PLACE["sub_bottom"]) -> tuple[dict, dict]:
-    """Appelle Claude ; rend (montage brut validé, usage). `instructions` : souhait de l'utilisateur, prioritaire."""
+            instructions: str = "", sub_bottom: float = kpis.DEFAULT_PLACE["sub_bottom"], context: str = ""
+            ) -> tuple[dict, dict]:
+    """Appelle Claude ; rend (montage brut validé, usage). `instructions` : souhait de l'utilisateur, prioritaire ;
+    `context` : contenu affiché repéré dans la vidéo et suivi décidé pour ce moment (réglages choisis par l'IA)."""
     import anthropic
     from .costs import usage_of
 
@@ -248,6 +250,7 @@ def propose(api_key: str, model: str, effort: str, source: dict, clip: dict, tra
         f"Moment : {clip['end'] - clip['start']:.1f} s. Titre : {clip.get('title') or ''}.",
         "Modèles : " + "; ".join(f"{t['id']} = {t['label']}" for t in templates) + ".",
         "Ce qui est dit : " + (transcript[:2500] or "(rien)"),
+        *([context] if context else []),
         *([f"Consigne de l'utilisateur (prioritaire, à suivre si l'image le permet) : {instructions.strip()[:800]}"]
           if instructions and instructions.strip() else []),
         "Compose le montage vertical de ce moment."])})
@@ -357,6 +360,7 @@ def fill_tracks(composition: dict, video: Path, clip: dict, min_quality: float =
         win = res.get("window")
         if not res.get("points") or not win or float(res.get("quality") or 0.0) < min_quality:
             l["track"] = None
+            l["track_lost"] = round(float(res.get("quality") or 0.0), 2)   # lu par la relecture : zone peut-être vide
             continue
         tr["points"] = res["points"]
         if l.get("start") is None and l.get("end") is None and (win[1] - win[0]) < (clip["end"] - clip["start"]) - 0.5:
@@ -430,12 +434,25 @@ def for_clip(api_key: str, model: str, effort: str, job: dict, clip: dict, video
     text = " ".join(w["w"] for w in words if clip["start"] <= w["s"] <= clip["end"])
     sub_bottom = kpis._placement(clip, job)["sub_bottom"]
     raw, usage = propose(api_key, model, effort, job["source"], clip, text, images, face_list, ratio, templates,
-                         instructions, sub_bottom)
+                         instructions, sub_bottom, ai_context(job, clip))
     comp = fill_tracks(to_composition(raw, clip, face_list, ratio), video, clip)
     moved = clear_faces(comp, ratio, sub_bottom)
     if moved is not None:
         comp["sub_bottom"] = moved
     return comp, usage
+
+
+def ai_context(job: dict, clip: dict) -> str:
+    """Ce que les réglages choisis par l'IA ont vu et décidé pour ce moment, à suivre par le montage ; vide sinon."""
+    lines = []
+    screen = ((job.get("analysis") or {}).get("screen") or "").strip()
+    if screen:
+        lines.append(f"Contenu affiché repéré dans la vidéo (à garder lisible, jamais sous les sous-titres) : {screen[:600]}")
+    tracking = (clip.get("ai_settings") or {}).get("tracking")
+    if tracking:
+        lines.append(("Suivi décidé : suis l'élément qui bouge" if tracking["value"] else "Suivi décidé : aucun calque suivi")
+                     + (f" ({tracking['reason']})" if tracking.get("reason") else "") + ".")
+    return "\n".join(lines)
 
 
 def template_list() -> list[dict]:

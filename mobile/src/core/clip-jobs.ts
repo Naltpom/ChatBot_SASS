@@ -1,10 +1,10 @@
 // FICHIER COPIÉ depuis shared/cm-core/clip-jobs.ts : ne le modifiez pas ici (node shared/sync.mjs).
 // Clip Maker : règles des écrans de projets, communes au site et à l'app (recherche de vidéos, page d'un projet, clip
 // à la main, programmation d'une série, coûts et réglages). Sans interface ; libellés en français comme dans clip.ts.
-import { THEMES, busy, themeQuery, MODEL_LABEL } from './clip.ts'
+import { LAYOUT_LABEL, STYLE_LABEL, THEMES, busy, themeQuery, MODEL_LABEL } from './clip.ts'
 import type {
-  Clip, ClipPublication, CostSummary, Job, JobStatus, JobSummary, Lang, Options, PublicationCounts, PublicationState, SearchQuery,
-  Segment, Settings, Source, Tone,
+  AiReview, AiSettings, AutoPlatform, AutoSchedule, Clip, ClipAutoSchedule, ClipPublication, ClipTexts, CostSummary, Job, JobStatus,
+  JobSummary, Lang, Options, PublicationCounts, PublicationState, ReviewProblemKind, SearchQuery, Segment, Settings, Source, TikTokPrivacy, Tone,
 } from './clip.ts'
 import { isPlatform, platformDef } from './platforms.ts'
 
@@ -278,7 +278,10 @@ export function scheduleHint(p: ClipPublication | null | undefined): { text: str
 
 // --------------------------------------------------------------------------- coûts et réglages
 
-const TOOL_COST_LABEL: Record<string, string> = { selection: 'Sélection des moments', idees: 'Idées de consignes' }
+const TOOL_COST_LABEL: Record<string, string> = {
+  selection: 'Sélection des moments', idees: 'Idées de consignes', montage: 'Montage par calques', reglages: 'Réglages choisis par l’IA',
+  relecture: 'Relecture des clips', textes: 'Textes par plateforme', miniature: 'Miniature',
+}
 
 export interface CostRow {
   kind: 'model' | 'tool'; key: string; label: string; usd: number; calls: number
@@ -301,3 +304,165 @@ export function costRows(costs: CostSummary, tools?: Record<string, string>): Co
  *  Netscape), pas un commentaire. */
 export const cookieLines = (text: string): string[] =>
   text.split(/\r?\n/).filter(l => l.trim() && (!l.startsWith('#') || l.startsWith('#HttpOnly_')))
+
+// --------------------------------------------------------------------------- IA de A à Z
+
+/** Message du lancement sans clé : « Clips + montage » et la programmation automatique ont besoin de Claude. */
+export const NO_KEY = 'Ajoutez une clé Anthropic dans les réglages.'
+/** Champs remplacés par « Choisi par l'IA » en « Clips + montage ». */
+export const AI_PICKED_FIELDS = ['Nombre de clips', 'Durée de chaque clip', 'Sous-titres', 'Cadrage 9:16'] as const
+export const AI_PICKED = 'Choisi par l’IA'
+
+/** Mode affiché et envoyé : « Clips + montage » seulement avec une clé Anthropic. */
+export const launchMode = (o: Pick<Options, 'montage'>, hasKey: boolean): 'ai' | 'simple' =>
+  hasKey && (o.montage || 'ai') === 'ai' ? 'ai' : 'simple'
+
+/** Options envoyées au lancement (nouveau projet, nouvelle sélection). « Clips + montage » = réglages choisis par l'IA,
+ *  avec la case de programmation (absente = décochée). « Clips seulement » : options inchangées ; `auto_settings: false`
+ *  seulement si elles venaient d'un projet en « Clips + montage », sinon l'API garderait ses réglages choisis par l'IA. */
+export function launchOptions(o: Options, ctx: { hasKey: boolean; auto: AutoSchedule | null }): Options {
+  const base: Options = { ...o }
+  delete base.auto_settings
+  delete base.auto_schedule
+  if (launchMode(o, ctx.hasKey) === 'simple') return { ...base, montage: 'simple', ...(o.auto_settings ? { auto_settings: false } : {}) }
+  return { ...base, montage: 'ai', auto_settings: true, ...(ctx.auto ? { auto_schedule: ctx.auto } : {}) }
+}
+
+export const AUTO_PLATFORMS: readonly AutoPlatform[] = ['tiktok', 'youtube', 'instagram', 'facebook']
+const isAutoPlatform = (p: string): p is AutoPlatform => (AUTO_PLATFORMS as readonly string[]).includes(p)
+/** Clé d'un compte dans les préférences (« tiktok:12 »). */
+export const accountKey = (a: { platform: string; id: number }): string => `${a.platform}:${a.id}`
+
+/** Case « Programmer automatiquement ». Les réglages TikTok ne sont jamais gardés sur l'appareil : TikTok veut une
+ *  visibilité choisie à chaque fois, sans valeur proposée. */
+export interface AutoPrefs {
+  on: boolean; picked: string[]; perDay: number; from: string; to: string
+  privacy: TikTokPrivacy | ''; comment: boolean; duet: boolean; stitch: boolean; aigc: boolean
+}
+export const DEFAULT_AUTO_PREFS: Readonly<AutoPrefs> = {
+  on: false, picked: [], perDay: 3, from: '09:00', to: '21:00', privacy: '', comment: false, duet: false, stitch: false, aigc: false,
+}
+
+/** Préférences gardées sur l'appareil : chaque valeur illisible prend sa valeur par défaut. */
+export function parseAutoPrefs(raw: string | null): AutoPrefs {
+  const r = parseJson(raw)
+  const o = (r && typeof r === 'object' ? r : {}) as Record<string, unknown>
+  const d = DEFAULT_AUTO_PREFS
+  return {
+    ...d,
+    on: typeof o.on === 'boolean' ? o.on : d.on,
+    picked: Array.isArray(o.picked) ? o.picked.filter((x): x is string => typeof x === 'string' && /^[a-z]+:\d+$/.test(x)) : [],
+    perDay: typeof o.perDay === 'number' && Number.isInteger(o.perDay) && o.perDay >= 1 && o.perDay <= 24 ? o.perDay : d.perDay,
+    from: typeof o.from === 'string' && HHMM.test(o.from) ? o.from : d.from,
+    to: typeof o.to === 'string' && HHMM.test(o.to) ? o.to : d.to,
+  }
+}
+/** Ce qui se garde sur l'appareil (sans les réglages TikTok). */
+export const storedAutoPrefs = (p: AutoPrefs): string => JSON.stringify({ on: p.on, picked: p.picked, perDay: p.perDay, from: p.from, to: p.to })
+
+export const AUTO_PROBLEM = { privacy: 'TikTok : choisissez qui peut voir les clips.' } as const
+
+/** Ce qui empêche de lancer avec la case cochée (mêmes règles que l'API, qui refuse en 422). */
+export function autoScheduleProblems(p: AutoPrefs, chosen: readonly { platform: string; org_id?: number | null }[]): string[] {
+  if (!p.on) return []
+  const out: string[] = []
+  if (!chosen.length) out.push(SERIES_PROBLEM.noAccount)
+  if (!HHMM.test(p.from) || !HHMM.test(p.to) || toMin(p.to) - toMin(p.from) < SERIES_MIN_RANGE_MIN) out.push(SERIES_PROBLEM.range)
+  if (new Set(chosen.map(a => a.org_id ?? null)).size > 1) out.push(SERIES_PROBLEM.spaces)
+  if (chosen.some(a => a.platform === 'tiktok') && !p.privacy) out.push(AUTO_PROBLEM.privacy)
+  return out
+}
+
+/** Option `auto_schedule` envoyée, null si la case est décochée ; `tz` = fuseau IANA de l'appareil. */
+export function autoSchedulePayload(p: AutoPrefs, chosen: readonly { platform: string; id: number; org_id?: number | null }[], tz: string): AutoSchedule | null {
+  if (!p.on) return null
+  const accounts = chosen.flatMap(a => isAutoPlatform(a.platform) ? [{ platform: a.platform, account_id: a.id }] : [])
+  const tiktok = accounts.some(a => a.platform === 'tiktok') && p.privacy
+    ? { tiktok: { privacy_level: p.privacy, allow_comment: p.comment, allow_duet: p.duet, allow_stitch: p.stitch, is_aigc: p.aigc } } : {}
+  return { org_id: chosen[0]?.org_id ?? null, accounts, per_day: p.perDay, from: p.from, to: p.to, tz, ...tiktok }
+}
+
+export const deviceTimeZone = (): string => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
+
+/** Choix TikTok communs aux comptes choisis : visibilités proposées par tous (ordre du premier), interactions coupées
+ *  chez au moins un créateur. */
+export function tiktokChoices(creators: readonly { privacy_level_options: string[]; comment_disabled: boolean; duet_disabled: boolean; stitch_disabled: boolean }[]):
+  { privacy: string[]; commentOff: boolean; duetOff: boolean; stitchOff: boolean } {
+  const [first, ...rest] = creators
+  return {
+    privacy: (first?.privacy_level_options || []).filter(p => rest.every(c => c.privacy_level_options.includes(p))),
+    commentOff: creators.some(c => c.comment_disabled), duetOff: creators.some(c => c.duet_disabled), stitchOff: creators.some(c => c.stitch_disabled),
+  }
+}
+
+/** Texte à `{variables}`, sans ton. */
+export interface TextVars { text: string; vars: Record<string, string | number> }
+
+export const AI_SETTING_LABEL: Record<keyof AiSettings, string> = {
+  duration: 'Durée', style: 'Sous-titres', sub_bottom: 'Bas des sous-titres', hook_top: 'Haut de l’accroche', framing: 'Cadrage', tracking: 'Suivi des éléments',
+}
+const AI_SETTING_ORDER: (keyof AiSettings)[] = ['duration', 'style', 'sub_bottom', 'hook_top', 'framing', 'tracking']
+
+/** Réglages choisis par l'IA, dans l'ordre d'affichage, avec leur raison. */
+export function aiSettingRows(s: AiSettings | null | undefined): { key: keyof AiSettings; label: string; value: TextVars; reason: string }[] {
+  if (!s) return []
+  const text = (key: keyof AiSettings, v: unknown): TextVars => {
+    if (key === 'duration' && typeof v === 'number') return { text: '{n} s', vars: { n: Math.round(v) } }
+    if ((key === 'sub_bottom' || key === 'hook_top') && typeof v === 'number') return { text: '{n} % depuis le haut', vars: { n: Math.round(v * 100) } }
+    if (key === 'style') return { text: STYLE_LABEL[v as keyof typeof STYLE_LABEL] ?? String(v), vars: {} }
+    if (key === 'framing') return { text: LAYOUT_LABEL[v as keyof typeof LAYOUT_LABEL] ?? String(v), vars: {} }
+    if (key === 'tracking') return { text: v ? 'Oui' : 'Non', vars: {} }
+    return { text: String(v), vars: {} }
+  }
+  return AI_SETTING_ORDER.flatMap(key => {
+    const c = s[key]
+    return c ? [{ key, label: AI_SETTING_LABEL[key], value: text(key, c.value), reason: c.reason || '' }] : []
+  })
+}
+
+export const REVIEW_PROBLEM_LABEL: Record<ReviewProblemKind, string> = {
+  face_cut: 'Visage coupé', sub_on_face: 'Sous-titre sur un visage', sub_on_text: 'Sous-titre sur du texte affiché',
+  app_zone: 'Élément sous l’interface des applis', empty_band: 'Bande ou zone vide', subject_lost: 'Sujet perdu', other: 'Autre problème',
+}
+
+/** Pastille de la relecture par l'IA ; « À revoir » = encore mauvais après la correction, ou relecture impossible. */
+export function reviewBadge(r: AiReview | null | undefined): { label: string; tone: Tone } | null {
+  if (!r) return null
+  if (r.pending) return { label: 'Correction en cours', tone: 'info' }
+  if (r.ok) return { label: r.fixed ? 'Relu par l’IA, corrigé' : 'Relu par l’IA', tone: 'ok' }
+  return { label: 'À revoir', tone: 'warn' }
+}
+
+/** Problèmes vus à la relecture ; type inconnu → « Autre problème » ; relecture impossible en dernier. */
+export function reviewProblems(r: AiReview | null | undefined): { label: string; detail: string }[] {
+  if (!r) return []
+  const out = (r.problems || []).map(p => ({ label: REVIEW_PROBLEM_LABEL[p.kind] ?? REVIEW_PROBLEM_LABEL.other, detail: p.detail || '' }))
+  return r.error ? [...out, { label: 'Relecture impossible', detail: r.error }] : out
+}
+
+/** Ligne de la programmation automatique sous un clip ; `at` est la date à formater en `{date}`. */
+export function autoScheduleLine(a: ClipAutoSchedule | null | undefined): (Phrase & { at: string | null }) | null {
+  if (!a) return null
+  if (a.state === 'scheduled') return { text: 'Programmé automatiquement le {date}', vars: {}, tone: 'info', at: a.at || null }
+  if (a.state === 'already') return { text: 'Déjà programmé dans le planning', vars: {}, tone: 'info', at: null }
+  if (a.state === 'review') return { text: 'À revoir, pas programmé : {reason}', vars: { reason: a.reason || 'la relecture a trouvé un problème' }, tone: 'warn', at: null }
+  return { text: 'Programmation ratée : {reason}', vars: { reason: a.reason || 'raison inconnue' }, tone: 'danger', at: null }
+}
+
+/** Textes de chaque plateforme, champs vides omis. */
+export function platformTexts(t: ClipTexts | null | undefined): { platform: AutoPlatform; label: string; fields: { label: string; value: string }[] }[] {
+  if (!t) return []
+  const rows: [AutoPlatform, [string, string | undefined][]][] = [
+    ['tiktok', [['Légende', t.tiktok?.caption], ['Hashtags', t.tiktok?.hashtags?.join(' ')]]],
+    ['youtube', [['Titre', t.youtube?.title], ['Description', t.youtube?.description], ['Mots-clés', t.youtube?.tags?.join(', ')]]],
+    ['instagram', [['Légende', t.instagram?.caption]]],
+    ['facebook', [['Description', t.facebook?.description]]],
+  ]
+  return rows.flatMap(([platform, fields]) => {
+    const kept = fields.flatMap(([label, value]) => value?.trim() ? [{ label, value: value.trim() }] : [])
+    return kept.length ? [{ platform, label: platformDef(platform).label, fields: kept }] : []
+  })
+}
+
+/** Miniature à montrer : clip créé avec une miniature de la programmation automatique. */
+export const hasCover = (c: Pick<Clip, 'status' | 'cover'>): boolean => c.status === 'done' && !!c.cover

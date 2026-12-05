@@ -15,7 +15,7 @@ import type { CommentFlag, ReplyMode } from './core/flags.ts'
 import type { CommentAgent, RefKind } from './core/references.ts'
 import { launcherPrefs, type AppsConfig, type AppsPrefs } from './core/apps.ts'
 import { profileAppsPath } from './core/api-paths.ts'
-import type { PublicConfig } from './core/sso.ts'
+import { APPLE_LOGIN_PATH, appleLoginBody, type PublicConfig } from './core/sso.ts'
 import { cleanPath, track } from './analytics'
 export type { AccountStatus, GroupColor, Platform, PostKind }
 /** Les plateformes, dans l'ordre du registre commun (core/platforms.ts). */
@@ -370,6 +370,10 @@ export const login = (email: string, password: string) => send<Me | TwoFAChallen
 export const register = (name: string, email: string, password: string) =>
   send<Me>('POST', '/api/auth/register', { name, email, password, account_type: 'perso', invites: [] })
 export const googleLogin = (credential: string) => send<Me | TwoFAChallenge>('POST', '/api/auth/google', { credential })
+/** « Continuer avec Apple » : jeton d'Apple, nonce brut, nom donné à la première autorisation, code d'autorisation
+ *  (révocation chez Apple à la suppression du compte) : core/sso.ts. */
+export const appleLogin = (idToken: string, rawNonce: string, name?: string | null, code?: string | null) =>
+  send<Me | TwoFAChallenge>('POST', APPLE_LOGIN_PATH, appleLoginBody(idToken, rawNonce, name, code))
 export const forgotPassword = (email: string) => send<unknown>('POST', '/api/auth/password/forgot', { email })
 export const logout = () => send<{ ok: boolean }>('POST', '/api/auth/logout', {})
 /** Se déconnecter de partout : la session de ce site et celles de ce navigateur sur les autres apps Chapote

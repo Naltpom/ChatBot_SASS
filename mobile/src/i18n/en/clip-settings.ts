@@ -13,12 +13,15 @@ const en: Record<string, string> = {
   'Clé refusée.': 'Key rejected.',
   'Modèle : sélection des meilleurs moments': 'Model: best moments selection',
   'Lit toute la transcription : la qualité compte, Opus par défaut.': 'Reads the whole transcript: quality matters, Opus by default.',
-  'Modèle : idées de consignes': 'Model: instruction ideas',
-  'Petite tâche (titre, description, miniature) : Haiku suffit et coûte ~40 fois moins.':
-    'Small task (title, description, thumbnail): Haiku is enough and costs ~40 times less.',
+  'Modèle : idées de consignes et textes par plateforme': 'Model: instruction ideas and per-platform texts',
+  'Petites tâches (titre, description, légendes) : Haiku suffit et coûte ~40 fois moins.':
+    'Small tasks (title, description, captions): Haiku is enough and costs ~40 times less.',
   'Modèle : montage par calques': 'Model: layer editing',
   'Regarde 5 images de chaque moment et place les calques (tête, jeu, objet suivi) : Sonnet par défaut.':
     'Looks at 5 frames of each moment and places the layers (face, game, tracked object): Sonnet by default.',
+  'Modèle : réglages choisis par l’IA, relecture et miniature': 'Model: settings picked by the AI, review and thumbnail',
+  'Regarde des images de la vidéo et des clips rendus (« Clips + montage ») : Sonnet par défaut.':
+    'Looks at frames of the video and of the rendered clips (“Clips + editing”): Sonnet by default.',
   'Montage par l’IA pour chaque moment': 'AI editing for each moment',
   'Les moments arrivent déjà montés en calques (modifiables dans le studio). Un appel par moment.':
     'Moments arrive already edited in layers (editable in the studio). One call per moment.',
