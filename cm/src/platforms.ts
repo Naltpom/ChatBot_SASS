@@ -35,7 +35,7 @@ export {
 } from './core/platforms.ts'
 
 /** Options d'une cible telles que l'API les rend (planning). */
-type TargetOptions = Record<string, any>
+type TargetOptions = Record<string, unknown>
 
 export interface CmPlatform {
   /** Couleur des courbes, barres et points : variable CSS (claire / sombre dans styles.css). */
