@@ -42,6 +42,8 @@ from __future__ import annotations
 import math
 from typing import Optional
 
+from . import cuts
+
 PLATFORMS = ("tiktok", "reels", "shorts")
 NAMES = {"tiktok": "TikTok", "reels": "Reels", "shorts": "Shorts"}
 ALIASES = {"tiktok": "tiktok", "reels": "reels", "instagram": "reels", "shorts": "shorts", "youtube": "shorts"}
@@ -129,10 +131,8 @@ def _fr(n: float) -> str:
 
 
 def _duration(clip: dict) -> float:
-    try:
-        return max(float(clip.get("end") or 0) - float(clip.get("start") or 0), 0.0)
-    except (TypeError, ValueError):
-        return 0.0
+    """Durée du clip publié : bornes moins les coupes actives du dérush."""
+    return cuts.final_duration(clip)
 
 
 # --------------------------------------------------------------------------- durée
