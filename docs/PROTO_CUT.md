@@ -1,6 +1,8 @@
 # Proto Cut — une vidéo longue → des clips verticaux (prototype, admin)
 
-`cm.chapote.fr/admin/proto-cut`, superadmins seulement (2FA comme toute l'administration). Sert à faire des démos à
+`cm.chapote.fr/clip-maker` (app Clip Maker), pour qui a l'app Clip (`app_clip`, sur invitation) ; l'API
+(`/api/cm/admin/proto-cut`) est réservée aux superadmins (2FA comme toute l'administration). `/admin/proto-cut[/<id>]`
+redirige vers `/clip-maker[/<id>]`, `?onglet=` gardé. Sert à faire des démos à
 des créateurs avant de décider d'un vrai produit. Domaine isolé : `api/src/protocut/` (API + traitement),
 `cm/src/protocut/` (pages), aucune table à lui en base (il lit le planning de cm pour l'état de publication des clips),
 aucun réglage dans `core/config.py`.
@@ -244,7 +246,7 @@ patiente pendant la coupure (jusqu'à ~5 min) et reprend à l'octet reçu (`GET 
 
 ## Notifications
 
-Type « Proto Cut : projets » du catalogue (superadmins, Réglages → Notifications) : projet lancé, bloqué (avec la raison),
+Type « Clip Maker : projets » du catalogue (qui a l'app Clip, Réglages → Notifications) : projet lancé, bloqué (avec la raison),
 repris après un redémarrage, clips prêts, clips programmés automatiquement (nombre, premier et dernier créneau),
 programmation ratée (clips à revoir ou refusés, avec la raison) ; cloche, téléphone et navigateur de la personne qui a lancé le projet
 (`api/src/protocut/notify.py`). Lien direct vers la page du projet.
@@ -257,11 +259,11 @@ YouTube (vues, courbe d'audience, idées) est gardée.
 ## App mobile
 
 Clip Maker dans l'app « Chapote CM » : écran `/clip` (onglets Nouveau, Projets, Réglages, choisis par `?onglet=`), page
-d'un projet `/clip/<id>` et studio, mêmes actions que le site. Les notifications et les liens `/admin/proto-cut[/<id>]`
-ouvrent ces écrans. Code : `mobile/src/app/clip/`, `mobile/src/features/clip/` ; logique et types communs au site et à
+d'un projet `/clip/<id>` et studio, mêmes actions que le site. Les notifications et les liens `/clip-maker[/<id>]` ou
+`/admin/proto-cut[/<id>]` ouvrent ces écrans. Code : `mobile/src/app/clip/`, `mobile/src/features/clip/` ; logique et types communs au site et à
 l'app dans `shared/cm-core/clip*.ts`.
 
-- **Accès** : `apps.clip` de `GET /api/cm/config` (admin de cm avec l'app Clip ouverte) ; sinon l'écran revient en
+- **Accès** : `apps.clip` de `GET /api/cm/config` (fonctionnalité `app_clip`) ; sinon l'écran revient en
   arrière. Chaque appel passe par la re-vérification de l'administration (`adminCall` : code ou biométrie, session
   vérifiée d'1 h) ; vérification annulée : message et « Réessayer ».
 - **Rafraîchissement** : liste toutes les 3 s tant qu'un projet est en attente ou en cours, projet toutes les 2 s tant

@@ -1,4 +1,4 @@
-// Proto Cut : page d'un projet (/admin/proto-cut/:id). Avancement étape par étape (rafraîchi toutes les 2 s),
+// Proto Cut : page d'un projet (/clip-maker/:id). Avancement étape par étape (rafraîchi toutes les 2 s),
 // fiche et courbe d'audience de la vidéo, résumé de Claude, clips (lecture, téléchargement MP4, projet HyperFrames,
 // légende à copier, retouche des bornes / accroche / style / cadrage puis nouveau rendu), clip choisi à la main dans
 // la transcription, nouvelle sélection avec une autre consigne ; relecture, miniature et programmation automatique.
@@ -45,10 +45,10 @@ export default function ProtoCutJob() {
   }
   const remove = async () => {
     if (!await confirmDialog({ message: 'Supprimer ce projet, sa vidéo et ses clips ?', confirmLabel: 'Supprimer', cancelLabel: 'Garder', danger: true })) return
-    try { await run(() => api.deleteJob(id)); nav('/admin/proto-cut?onglet=projets') } catch (e) { setActionErr(errorText(e)) }
+    try { await run(() => api.deleteJob(id)); nav('/clip-maker?onglet=projets') } catch (e) { setActionErr(errorText(e)) }
   }
 
-  if (err && !job) return <div className="pc col"><BackTo to="/admin/proto-cut?onglet=projets" label="Proto Cut" /><Msg kind="err">{err}</Msg></div>
+  if (err && !job) return <div className="pc col"><BackTo to="/clip-maker?onglet=projets" label="Proto Cut" /><Msg kind="err">{err}</Msg></div>
   if (!job) return <div className="pc col"><Skeleton h={120} /><Skeleton h={300} /></div>
   const { label, tone } = STATUS_PILL[job.status] ?? { label: job.status, tone: 'muted' }
   const working = busy(job.status)
@@ -56,7 +56,7 @@ export default function ProtoCutJob() {
   const studio = isStudio(job)
   return (
     <div className="pc col" style={{ gap: 16 }}>
-      <BackTo to="/admin/proto-cut?onglet=projets" label="Proto Cut" />
+      <BackTo to="/clip-maker?onglet=projets" label="Proto Cut" />
       <SourceCard source={job.source} thumb={job.has_thumb ? api.thumbUrl(job.id) : null}>
         <span className="row" style={{ gap: 8 }}>
           <Pill tone={tone} dot>{label}</Pill>

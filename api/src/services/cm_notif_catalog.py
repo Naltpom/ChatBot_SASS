@@ -36,13 +36,14 @@ logger = logging.getLogger(__name__)
 
 LEVELS = ("critique", "important", "info")
 CHANNELS = ("phone", "web", "email")
-CATEGORIES = ("important", "publications", "communaute", "partage", "securite", "admin")
+CATEGORIES = ("important", "publications", "communaute", "partage", "securite", "clip", "admin")
 CATEGORY_LABEL = {
     "important": ("Important", "Important"),
     "publications": ("Publications", "Posts"),
     "communaute": ("Communauté", "Community"),
     "partage": ("Partage", "Sharing"),
     "securite": ("Sécurité", "Security"),
+    "clip": ("Clip Maker", "Clip Maker"),
     "admin": ("Administration", "Administration"),
 }
 LEVEL_LABEL = {"critique": ("Critique", "Critical"), "important": ("Important", "Important"), "info": ("Info", "Info")}
@@ -75,6 +76,7 @@ class NotifType:
     bell_kind: str = ""                          # cm_notifications.kind (stable : lu par les apps déjà installées)
     legacy: Optional[str] = None                 # ancienne clé du réglage par appareil (« draft » …)
     staff_only: bool = False                     # seulement pour l'administration de la plateforme (superadmin)
+    feature: Optional[str] = None                # seulement pour qui a cette fonctionnalité (services/cm_features.py)
 
     def text(self, lang: Optional[str]) -> tuple[str, str]:
         return (self.label_en, self.description_en) if lang == "en" else (self.label, self.description)
@@ -147,10 +149,10 @@ TYPES: dict[str, NotifType] = {t.key: t for t in (
               "Quelqu’un rejoint la bêta (où il s’est arrêté dans le questionnaire), ou revient le finir.",
               "Someone joins the beta (and where they stopped in the questions), or comes back to finish.",
               "admin", "info", account=False, quiet_when_on_site=False, staff_only=True, bell_kind="beta_signup"),
-    NotifType("protocut", "Proto Cut : projets", "Proto Cut: projects",
+    NotifType("protocut", "Clip Maker : projets", "Clip Maker: projects",
               "Un projet de découpage est lancé, bloqué, repris après un redémarrage, ou ses clips sont prêts.",
               "A clipping project starts, gets stuck, resumes after a restart, or its clips are ready.",
-              "admin", "info", account=False, quiet_when_on_site=False, staff_only=True, bell_kind="protocut"),
+              "clip", "info", account=False, quiet_when_on_site=False, feature="app_clip", bell_kind="protocut"),
     NotifType("chain", "Automatisations (Chain Maker)", "Automations (Chain Maker)",
               "Une exécution échoue, une automatisation s’arrête après plusieurs échecs de suite, "
               "ou une étape « Me prévenir ».",
@@ -166,6 +168,12 @@ BELL_KINDS: dict[str, str] = {"published": "published", "failed": "failed", "dra
                               "reconnect": "reconnect", "drafts_ready": "drafts_ready", "new_login": "new_login",
                               "invitation": "invitation", "beta_signup": "beta_signup", "protocut": "protocut",
                               "keyword_blocked": "keyword_blocked", "chain": "chain"}
+
+
+def reserved_categories() -> set[str]:
+    """Rubriques dont tous les types sont réservés (`staff_only`, `feature`) : affichées seulement avec un de leurs
+    types."""
+    return {c for c in CATEGORIES if all(t.staff_only or t.feature for t in TYPES.values() if t.category == c)}
 
 
 def email_offered(t: NotifType, level: str) -> bool:

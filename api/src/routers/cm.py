@@ -352,18 +352,19 @@ async def config(db: AsyncSession = Depends(get_db), user: User = Depends(get_cm
         # /accounts/instagram/{id}/audience ; copyright_check : GET /accounts/instagram/{id}/copyright
         # (docs/CM_ROUTINES.md §11).
         # ig_trials_unlimited : pas de plafond de versions d'essai (Administration → Utilisateurs, services/cm_features.py).
+        # clip_relay : recherche et liens de Clip Maker, seulement avec l'app Clip.
         "features": {"flags": await cm_flags.features_for(db, user), "references": True, "agent_status": True,
                      "dm_routine": True, "stats_v2": True, "copyright_check": True,
                      # predictions : KPI prédictifs (GET/POST /predictions, calendar?predictions=1, relevés datés
                      # GET /videos/snapshots ; docs/CM_ROUTINES.md §12).
                      "predictions": True,
-                     "ig_trials_unlimited": app_states["ig_trials_unlimited"]["on"]},
-        # Apps du lanceur (services/cm_features.py, clés app_*). clip et chain exigent aussi d'être admin de CM : ce
-        # sont des apps d'admins de CM (l'API de Proto Cut leur est réservée), la fonctionnalité donnée à quelqu'un
-        # d'autre n'ouvre rien.
+                     "ig_trials_unlimited": app_states["ig_trials_unlimited"]["on"],
+                     "clip_relay": app_states["app_clip"]["on"] and app_states["clip_relay"]["on"]},
+        # Apps du lanceur (services/cm_features.py, clés app_*). chain exige aussi d'être admin de CM : c'est une app
+        # d'admins de CM, la fonctionnalité donnée à quelqu'un d'autre n'ouvre rien.
         "apps": {"content": app_states["app_content"]["on"],
                  "community": app_states["app_community"]["on"],
-                 "clip": is_cm_admin and app_states["app_clip"]["on"],
+                 "clip": app_states["app_clip"]["on"],
                  "chain": is_cm_admin and app_states["app_chain"]["on"]},
         # Plateformes sans publication programmée (Administration → Diffusion) : à l'heure prévue, la cible passe
         # « à publier à la main » (MANUAL). Lu par le site, l'app et les routines (pas de miniature collée pour TikTok).

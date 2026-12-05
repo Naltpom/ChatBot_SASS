@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { avatarBadge, backTo, badgeKeys, desktopAvatarBadge, driveMatters, pageTitle, podcastShowPath } from './nav.ts'
+import { avatarBadge, backTo, badgeKeys, clipMakerPath, desktopAvatarBadge, driveMatters, pageTitle, podcastShowPath } from './nav.ts'
 import { legacyTarget, SECTIONS } from './pages/settings/sections.ts'
 
 test('titre de la page dans la barre du haut, rubriques des Réglages comprises', () => {
@@ -103,15 +103,25 @@ test('apps : portail, Chain Maker et Réglages › Apps', () => {
 })
 
 test('Clip Maker : titre de l’app, pas de retour à sa racine, un projet revient à la liste des projets', () => {
-  assert.equal(pageTitle('/admin/proto-cut'), 'Clip Maker')
-  assert.equal(pageTitle('/admin/proto-cut/12'), 'Clip Maker')
-  assert.equal(backTo('/admin/proto-cut'), null)
-  assert.equal(backTo('/admin/proto-cut/'), null)
-  assert.equal(backTo('/admin/proto-cut/12'), '/admin/proto-cut?onglet=projets')
-  assert.equal(backTo('/admin/proto-cut/12/'), '/admin/proto-cut?onglet=projets')
-  assert.equal(backTo('/admin/proto-cut/12', false), null)
-  assert.equal(pageTitle('/admin/proto-cut', false), null)
-  assert.equal(backTo('/admin/proto-cutx/12'), '/admin/proto-cutx')
+  assert.equal(pageTitle('/clip-maker'), 'Clip Maker')
+  assert.equal(pageTitle('/clip-maker/12'), 'Clip Maker')
+  assert.equal(pageTitle('/clip-maker', false), 'Clip Maker')
+  assert.equal(pageTitle('/clip-makers'), null)
+  assert.equal(backTo('/clip-maker'), null)
+  assert.equal(backTo('/clip-maker/'), null)
+  assert.equal(backTo('/clip-maker/12'), '/clip-maker?onglet=projets')
+  assert.equal(backTo('/clip-maker/12/'), '/clip-maker?onglet=projets')
+  assert.equal(backTo('/clip-maker/12', false), '/clip-maker?onglet=projets')
+  assert.equal(backTo('/clip-makers/12'), null)
+})
+
+test('adresses /admin/proto-cut : la même page sous /clip-maker', () => {
+  assert.equal(clipMakerPath('/admin/proto-cut'), '/clip-maker')
+  assert.equal(clipMakerPath('/admin/proto-cut/'), '/clip-maker/')
+  assert.equal(clipMakerPath('/admin/proto-cut', '?onglet=projets'), '/clip-maker?onglet=projets')
+  assert.equal(clipMakerPath('/admin/proto-cut', '?onglet=reglages', '#x'), '/clip-maker?onglet=reglages#x')
+  assert.equal(clipMakerPath('/admin/proto-cut/20261204-141530-a1b2c3'), '/clip-maker/20261204-141530-a1b2c3')
+  assert.equal(clipMakerPath('/admin/proto-cutx'), '/admin/proto-cutx')
 })
 
 test('éditeur de Chain Maker : titre de /chain/new et /chain/:id, retour à la liste', () => {
@@ -137,7 +147,7 @@ test('titres de Chain Maker et de Clip Maker traduits (passés à t() par variab
   const entry = /^\s*(['"`])((?:\\.|(?!\1).)*)\1\s*:/gm
   const keys = new Set<string>()
   for (const f of readdirSync(dir)) for (const m of readFileSync(join(dir, f), 'utf8').matchAll(entry)) keys.add(m[2].replaceAll(/\\(['"`\\])/g, '$1'))
-  for (const p of ['/chain', '/chain/new', '/chain/12', '/chain/12/edit', '/admin/proto-cut']) {
+  for (const p of ['/chain', '/chain/new', '/chain/12', '/chain/12/edit', '/clip-maker']) {
     const title = pageTitle(p)
     assert.ok(title && keys.has(title), `${p} : ${title}`)
   }
