@@ -1,5 +1,5 @@
-// Réglages d'un découpage : ce que fait l'IA, validation des moments, nombre et durée des clips, sous-titres, cadrage,
-// consigne pour Claude et ses idées de consignes. En « Clips + montage », réglages choisis par l'IA et case
+// Réglages d'un découpage : ce que fait l'IA, validation des moments, dérush, nombre et durée des clips, sous-titres,
+// cadrage, consigne pour Claude et ses idées de consignes. En « Clips + montage », réglages choisis par l'IA et case
 // « Programmer automatiquement » (comptes d'un même espace, rythme, visibilité TikTok choisie à la main).
 import DateTimePicker, { DateTimePickerAndroid } from '@react-native-community/datetimepicker'
 import { getCalendars } from 'expo-localization'
@@ -28,6 +28,7 @@ import { accountName, videoAccounts } from '../schedule/schedule-logic'
 import {
   PER_DAY_MAX, PER_DAY_MIN, autoAccountState, clampPerDay, durationChoice, durationOf, tiktokCreators, type CreatorResult,
 } from './parts-logic'
+import { DerushChoice } from './DerushChoice'
 import { StylePreview } from './StylePreview'
 
 const COUNTS = [3, 5, 8, 12]
@@ -103,6 +104,7 @@ export function OptionsForm({ value, onChange, settings, duration, withInstructi
         hint={review
           ? t('Revue clip par clip dans le studio : vous validez, modifiez ou supprimez chaque clip ; il est créé dès qu’il est validé.')
           : t('Tout automatique : les clips sont rendus directement.')} />
+      <DerushChoice value={value.derush} onChange={derush => set({ derush })} />
       {byAi ? <AiPicked /> : (
         <>
           <Section label={t('Nombre de clips')}>

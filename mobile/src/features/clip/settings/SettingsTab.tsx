@@ -106,7 +106,7 @@ export function SettingsTab({ onOpenJob }: TabProps) {
       <Card style={{ gap: space.md }}>
         <H2>{t('Découpage par défaut')}</H2>
         <OptionsForm value={optionsOf(s)} settings={s} duration={null} withInstructions={false}
-          onChange={o => save('defaults', { review: o.review, clips: o.clips, min_sec: o.min_sec, max_sec: o.max_sec, style: o.style, layout: o.layout })} />
+          onChange={o => save('defaults', { review: o.review, clips: o.clips, min_sec: o.min_sec, max_sec: o.max_sec, style: o.style, layout: o.layout, derush: o.derush })} />
         {notice('defaults')}
       </Card>
 

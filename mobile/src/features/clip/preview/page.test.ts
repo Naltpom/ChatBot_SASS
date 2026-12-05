@@ -1,11 +1,13 @@
-// La page de l'aperçu (page.ts) réécrit à la main le calcul du plan d'image de core/clip-compose.ts : elle est exécutée
-// ici sur un faux canvas, et son plan comme ses appels de dessin sont comparés à `screenFrame` (0,5 px près).
+// La page de l'aperçu (page.ts) réécrit à la main le calcul du plan d'image de core/clip-compose.ts et les plages coupées
+// par le dérush de core/clip-derush.ts : elle est exécutée ici sur un faux canvas, son plan comme ses appels de dessin
+// sont comparés à `screenFrame` (0,5 px près), ses plages coupées et ses sauts à `activeSpans` et `skipTarget`.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import vm from 'node:vm'
-import type { Clip, Composition, Layer } from '../../../core/clip.ts'
+import type { Clip, Composition, Cut, Derush, Layer } from '../../../core/clip.ts'
 import { FRAME_CASES } from '../../../core/clip-compose.cases.ts'
 import { borderShape, screenFrame, type Frame, type Rect } from '../../../core/clip-compose.ts'
+import { activeSpans, changeSetting, derushPreset, skipTarget } from '../../../core/clip-derush.ts'
 import { PREVIEW_HTML } from './page.ts'
 
 const W = 360, H = 640
@@ -54,11 +56,15 @@ function openPage(o: { vw?: number; vh?: number; innerWidth?: number; innerHeigh
   }
   sandbox.window = sandbox
   vm.runInNewContext(script, sandbox)
-  const win = sandbox as { __cm(m: unknown): void; __frame(clip: Clip, abs: number, vw: number, vh: number, W: number, H: number): Frame }
+  const win = sandbox as {
+    __cm(m: unknown): void; __frame(clip: Clip, abs: number, vw: number, vh: number, W: number, H: number): Frame
+    __spans(clip: Clip): [number, number][]
+  }
   return {
     calls, video, canvas, sent, clock,
     send: (m: unknown) => win.__cm(JSON.parse(JSON.stringify(m))),
     frameOf: (clip: Clip, abs: number, vw: number, vh: number) => JSON.parse(JSON.stringify(win.__frame(clip, abs, vw, vh, W, H))) as Frame,
+    spansOf: (clip: Clip) => JSON.parse(JSON.stringify(win.__spans(JSON.parse(JSON.stringify(clip))))) as [number, number][],
     fire: (type: string) => (listeners[type] || []).forEach(fn => fn()),
     step(ms = 16) { clock.now += ms; const f = frame; frame = null; f?.() },
   }
@@ -334,4 +340,71 @@ test('messages inattendus ignorés', () => {
   for (const m of [null, 3, 'play', { type: 'inconnu' }, { type: 'seek', t: 'x' }, { type: 'seek' }]) page.send(m)
   assert.equal(page.video.currentTime, 0)
   assert.equal(page.video.paused, true)
+})
+
+const cut = (start: number, end: number, o: Partial<Cut> = {}): Cut => ({ start, end, kind: 'silence', reason: '', active: true, ...o })
+const derushed = (cuts: Cut[], derush: Derush = derushPreset('normal')) => base('d', { start: 10, end: 40, derush, cuts })
+const CUTS = [
+  cut(12, 13), cut(20, 22, { active: false }), cut(25, 27, { kind: 'off_topic', active: false }), cut(30, 31, { kind: 'filler' }),
+  cut(30.5, 32, { kind: 'false_start' }), cut(8, 10.5), cut(33, 33.01), cut(35, 36, { kind: 'off_topic', active: true }),
+]
+const SPAN_CASES: [string, Clip][] = [
+  ['coupes mêlées', derushed(CUTS)],
+  ['rythme personnalisé', derushed(CUTS, changeSetting(derushPreset('light'), { silence_min: 0.45 }))],
+  ['rythme Aucun : coupes gardées, rien de coupé', derushed(CUTS, { rhythm: 'none' })],
+  ['sans dérush', base('d', { cuts: CUTS })],
+  ['dérush sans coupes', base('d', { derush: derushPreset('nervous') })],
+  ['coupe jusqu’au-delà de la fin', derushed([cut(38, 45), cut(36, 38.5)])],
+  ['coupes dans le désordre', derushed([cut(30, 31), cut(14, 15), cut(14.5, 14.8)])],
+]
+
+test('plages coupées de la page = activeSpans sur chaque cas', () => {
+  const page = openPage()
+  for (const [name, clip] of SPAN_CASES) assert.deepEqual(diff(page.spansOf(clip), activeSpans(clip), 1e-9, name), [], name)
+})
+
+test('lecture d’un moment dérushé : chaque instant reprend où skipTarget le dit', () => {
+  for (const [name, clip] of SPAN_CASES.filter(([n]) => !n.includes('fin'))) {
+    const spans = activeSpans(clip)
+    const page = openPage()
+    page.send({ type: 'state', clip, mode: 'clip' })
+    page.send({ type: 'play' })
+    for (let at = 10; at < 39.9; at += 0.05) {
+      page.video.currentTime = at
+      page.step()
+      assert.equal(page.video.currentTime, skipTarget(at, spans) ?? at, `${name} à ${at.toFixed(2)} s`)
+      assert.equal(page.video.paused, false, `${name} à ${at.toFixed(2)} s`)
+    }
+  }
+})
+
+test('lecture d’un moment dérushé : jamais une image dans une coupe active, pause à la fin', () => {
+  const clip = derushed([...CUTS, cut(38, 45)])
+  const spans = activeSpans(clip)
+  const page = openPage()
+  page.send({ type: 'state', clip, mode: 'clip' })
+  page.video.currentTime = 10
+  page.send({ type: 'play' })
+  let jumps = 0
+  while (!page.video.paused) {
+    const before = page.video.currentTime + 1 / 60
+    page.video.currentTime = before
+    page.step(1000 / 60)
+    if (page.video.currentTime !== before) jumps++
+    const inside = spans.find(([a, b]) => page.video.currentTime >= a && page.video.currentTime < b - 0.02)
+    assert.equal(inside, undefined, `dans une coupe à ${page.video.currentTime}`)
+  }
+  assert.ok(jumps >= 3, `${jumps} sauts`)
+  assert.equal(page.video.currentTime, 40)
+})
+
+test('à l’arrêt ou hors d’un moment lu, une coupe n’est pas sautée', () => {
+  const page = openPage()
+  page.send({ type: 'state', clip: derushed(CUTS), mode: 'clip' })
+  page.send({ type: 'seek', t: 12.5 })
+  page.step()
+  assert.equal(page.video.currentTime, 12.5)
+  page.video.paused = false
+  page.step()
+  assert.equal(page.video.currentTime, 12.5)
 })

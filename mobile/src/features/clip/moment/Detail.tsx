@@ -1,13 +1,16 @@
-// Détail du clip choisi : ±20 s autour, mots du transcript, zone gardée et ses deux poignées, boutons à la seconde.
+// Détail du clip choisi : ±20 s autour, mots du transcript, zone gardée et ses deux poignées, coupes du dérush (appliquées
+// en plein, les autres en clair), boutons à la seconde.
 // Pendant un glissé, la fenêtre reste celle du toucher : sinon elle suivrait les bornes et la poignée fuirait le doigt.
 import { useMemo, useRef, useState } from 'react'
 import { View } from 'react-native'
 import { GestureDetector, useCompetingGestures, usePanGesture, useTapGesture } from 'react-native-gesture-handler'
 import { DETAIL_PAD, clampBounds, dragBounds, pxToTime, visibleWords } from '../../../core/clip-editor.ts'
+import { isDerushOn } from '../../../core/clip-derush.ts'
 import { snapTime, type Clip, type Word } from '../../../core/clip.ts'
 import { t } from '../../../lib/i18n'
 import { Button, Row, Txt } from '../../../ui/kit'
 import { radius, useTheme } from '../../../ui/theme'
+import { cutBoxes } from './derush-logic'
 
 const HEIGHT = 64
 const WORDS_H = 22
@@ -98,6 +101,8 @@ export function Detail(p: DetailProps) {
   const xs = toX(p.clip.start), xe = toX(p.clip.end)
   const head = p.t >= from && p.t <= to ? toX(p.t) : null
   const off = !p.editable
+  const cuts = cutBoxes(p.clip.cuts, from, to, width)
+  const applied = isDerushOn(p.clip)
   return (
     <View style={{ gap: 6 }}>
       <GestureDetector gesture={gesture}>
@@ -108,6 +113,10 @@ export function Detail(p: DetailProps) {
             <>
               <View pointerEvents="none" style={{ position: 'absolute', top: WORDS_H, bottom: 0, left: xs, width: Math.max(2, xe - xs),
                 backgroundColor: `${c.primary}2E`, borderTopWidth: 2, borderBottomWidth: 2, borderColor: c.primary }} />
+              {cuts.map(b => (
+                <View key={`cut${b.index}`} pointerEvents="none" style={{ position: 'absolute', top: WORDS_H + 2, bottom: 2, left: b.x, width: b.w,
+                  backgroundColor: b.active && applied ? `${c.danger}B3` : `${c.danger}33` }} />
+              ))}
               {shown.map(([w, s]) => (
                 <View key={`${s}-${w}`} pointerEvents="none" style={{ position: 'absolute', top: 3, left: toX(s), maxWidth: WORD_GAP - 2 }}>
                   <Txt size={11} muted numberOfLines={1}>{w}</Txt>

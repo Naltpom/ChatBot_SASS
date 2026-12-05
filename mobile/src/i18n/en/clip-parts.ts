@@ -80,5 +80,6 @@ const en: Record<string, string> = {
   'Vidéo d’un tiers ({license}) : vérifiez que vous avez le droit de la publier.': 'Third-party video ({license}): check that you have the right to publish it.',
   'Qui peut voir les clips (obligatoire)': 'Who can view the clips (required)',
   'publication impossible pour le moment.': 'posting is not possible right now.',
+  'Dérush des clips': 'Clip auto-trim',
 }
 export default en
