@@ -1,8 +1,8 @@
 // Réglages d'une émission, dans la fiche de son compte (Mes réseaux) : en-tête, adresse du flux à copier, inscription
-// sur les plateformes, écoutes, épisodes (numéro, état, date, durée, taille, erreur). Les réglages de l'émission sont
-// au propriétaire du compte (`manage`) ; les épisodes se modifient et se retirent dès que l'émission est modifiable
-// (`can_edit`). Un épisode naît d'une publication : pas de création ici. Relue toutes les 5 s tant qu'un son est en
-// préparation et qu'il avance.
+// sur les plateformes, aperçu du flux, écoutes, épisodes (numéro, état, date, durée, taille, erreur). Les réglages de
+// l'émission sont au propriétaire du compte (`manage`) ; les épisodes se modifient et se retirent dès que l'émission
+// est modifiable (`can_edit`). Un épisode naît d'une publication : pas de création ici. Relue toutes les 5 s tant
+// qu'un son est en préparation et qu'il avance.
 import { useRouter } from 'expo-router'
 import { useEffect, useRef, useState } from 'react'
 import { AppState, Pressable, View } from 'react-native'
@@ -11,6 +11,7 @@ import { getShow, type PodcastEpisode, type ShowWithEpisodes } from './api'
 import { CopyFeed } from './CopyFeed'
 import { DirectoriesSheet } from './DirectoriesSheet'
 import { EpisodeSheet } from './EpisodeSheet'
+import { FeedSheet } from './FeedSheet'
 import {
   REFRESH_IDLE, REFRESH_MS, episodeNumberLabel, episodePostId, episodeStateLabel, episodeStateTone, episodeTypeLabel, nextRefresh,
   showRights, type RefreshWatch, type Tone,
@@ -123,7 +124,7 @@ export function ShowSettings({ id, manage, onChanged }: { id: number; manage: bo
   const router = useRouter()
   const data = useLoad(() => getShow(id), [id], 'podcasts.show')
   const [openId, setOpenId] = useState<number | null>(null)
-  const [sheet, setSheet] = useState<null | 'edit' | 'directories'>(null)
+  const [sheet, setSheet] = useState<null | 'edit' | 'directories' | 'feed'>(null)
   const [editing, setEditing] = useState<PodcastEpisode | null>(null)
   const [note, setNote] = useState('')
   const show = data.data
@@ -141,6 +142,7 @@ export function ShowSettings({ id, manage, onChanged }: { id: number; manage: bo
         <CopyFeed show={show} />
         <Row gap={space.sm} wrap>
           <Button small icon="link" title={t('Inscrire sur les plateformes')} onPress={() => setSheet('directories')} />
+          <Button small icon="eye" title={t('Aperçu du flux')} onPress={() => setSheet('feed')} />
           {rights.settings ? <Button small icon="edit" title={t('Modifier l’émission')} onPress={() => setSheet('edit')} /> : null}
         </Row>
         {!rights.settings ? <Txt small muted>{t('Seul le propriétaire du compte modifie les réglages de l’émission.')}</Txt> : null}
@@ -168,6 +170,7 @@ export function ShowSettings({ id, manage, onChanged }: { id: number; manage: bo
       {sheet === 'directories' ? (
         <DirectoriesSheet show={show} canEdit={rights.settings} onClose={() => setSheet(null)} onSaved={() => data.reload()} />
       ) : null}
+      {sheet === 'feed' ? <FeedSheet id={show.id} slug={show.slug} onClose={() => setSheet(null)} /> : null}
       {sheet === 'edit' ? <ShowSheet show={show} onClose={() => setSheet(null)} onDone={() => { done(t('Émission enregistrée.')); onChanged() }} /> : null}
       {editing ? <EpisodeSheet episode={editing} onClose={() => setEditing(null)} onDone={done} /> : null}
     </>

@@ -34,7 +34,7 @@ import { metricWord } from '../core/planning-actions.ts'
 import { isOAuth, isPlatform, platformDef } from '../core/platforms.ts'
 import {
   BREAKDOWN_PAGE, breakdownMode, DOW, gainsByPlatform, insights, overviewDays, periodText, SLOTS, slotGrid, slotText, splitIdle,
-  splitPeriods, sumGained, trend, trendText, type Insight, type SlotGrid, type Tr,
+  splitPeriods, sumGained, trend, trendText, viewsWord, type Insight, type SlotGrid, type Tr,
 } from '../core/stats.ts'
 
 /** Compte né d'un formulaire de Chapote (émission de podcast) : ses chiffres ne viennent d'aucune API extérieure. */
@@ -95,9 +95,12 @@ type AccSort = 'views' | 'posts' | 'engagement_rate' | 'followers' | 'followers_
 const ACC_SORTS: [AccSort, string][] = [['views', 'Vues'], ['followers', 'Abonnés'], ['followers_delta', 'Abonnés gagnés'],
   ['engagement_rate', 'Engagement'], ['posts', 'Publications'], ['likes', 'J’aime'], ['name', 'Nom']]
 
-/** `views` : mot du chiffre des vues (écoutes d'une émission ; groupe sur plusieurs plateformes : vues). `followers`,
+/** `views` : mot du chiffre des vues de `platforms` (écoutes d'une émission ; plateformes mêlées : vues). `followers`,
  *  `likes` : chiffres que la plateforme fournit (une émission n'a ni abonnés ni j'aime, donc pas d'engagement). */
-type Row = { key: string; name: string; sub: ReactNode; avatar: ReactNode; r: AccountStats | GroupStats; posts: number; views: string; followers: boolean; likes: boolean; open: () => void }
+type Row = {
+  key: string; name: string; sub: ReactNode; avatar: ReactNode; r: AccountStats | GroupStats; posts: number; platforms: Platform[]; views: string
+  followers: boolean; likes: boolean; open: () => void
+}
 
 /** Tableau par groupe ou par compte : tableau sur ordinateur, liste sur téléphone ; 10 lignes puis « voir plus ». */
 function Breakdown({ rows, list, by, setBy, hasGroups, total }: {
@@ -109,6 +112,7 @@ function Breakdown({ rows, list, by, setBy, hasGroups, total }: {
   const shown = [...active, ...(showIdle || list.q ? idle : [])]
   const visible = shown.slice(0, limit)
   const what = by === 'groups' ? t('groupes') : t('comptes')
+  const word = viewsWord(rows.flatMap(x => x.platforms))
   return (
     <section className="card card-flush" aria-labelledby="t-acc">
       <div className="card-head bd-head">
@@ -130,7 +134,7 @@ function Breakdown({ rows, list, by, setBy, hasGroups, total }: {
                 <SortTh col="followers" list={list} right>{t('Abonnés')}</SortTh>
                 <SortTh col="followers_delta" list={list} right>{t('Gagnés')}</SortTh>
                 <SortTh col="posts" list={list} right>{t('Publications')}</SortTh>
-                <SortTh col="views" list={list} right>{t('Vues')}</SortTh>
+                <SortTh col="views" list={list} right>{word === 'écoutes' ? t('Écoutes') : t('Vues')}</SortTh>
                 <SortTh col="likes" list={list} right>{t('J’aime')}</SortTh>
                 <SortTh col="engagement_rate" list={list} right>{t('Engagement')}</SortTh>
               </tr></thead>
@@ -145,7 +149,7 @@ function Breakdown({ rows, list, by, setBy, hasGroups, total }: {
                     <td className="r strong">{x.followers && short(x.r.followers)}</td>
                     <td className="r">{x.followers && (x.r.followers_delta != null ? <Delta value={x.r.followers_delta} /> : <span className="muted">—</span>)}</td>
                     <td className="r">{num(x.r.posts)}</td>
-                    <td className="r">{short(x.r.views)}</td>
+                    <td className="r">{short(x.r.views)}{x.views !== word && <span className="tiny muted"> {t(x.views)}</span>}</td>
                     <td className="r">{x.likes && short(x.r.likes)}</td>
                     <td className="r">{x.likes && pct(x.r.engagement_rate)}</td>
                   </tr>
@@ -263,14 +267,14 @@ export default function Stats() {
   const toTop = () => window.scrollTo({ top: 0, behavior: 'smooth' })
   const rows: Row[] = !d ? [] : by === 'groups'
     ? statGroups.map(g => ({
-        key: `g${g.id}`, name: g.name, r: g, posts: g.posts, views: g.platforms.length === 1 ? metricWord(g.platforms[0], 'views') : 'vues',
+        key: `g${g.id}`, name: g.name, r: g, posts: g.posts, platforms: g.platforms, views: viewsWord(g.platforms),
         followers: true, likes: true,
         avatar: <GroupAvatar group={{ name: g.name, color: g.color, avatar_url: g.avatar_url, accounts: groups.find(x => x.id === g.id)?.accounts }} size={32} />,
         sub: <>{g.accounts > 1 ? t('{n} comptes', { n: g.accounts }) : t('{n} compte', { n: g.accounts })} · <span className="bd-logos">{g.platforms.map(p => <PlatformLogo key={p} platform={p} size={12} />)}</span></>,
         open: () => { setGroup(g.id); toTop() },
       }))
     : d.accounts.map(a => ({
-        key: `${a.platform}-${a.id}`, name: a.name || PLATFORM_LABEL[a.platform], r: a, posts: a.posts, views: metricWord(a.platform, 'views'),
+        key: `${a.platform}-${a.id}`, name: a.name || PLATFORM_LABEL[a.platform], r: a, posts: a.posts, platforms: [a.platform], views: metricWord(a.platform, 'views'),
         followers: provides(a.platform, 'followers'), likes: provides(a.platform, 'likes'),
         avatar: <Avatar src={a.avatar_url} name={a.name} platform={a.platform} />,
         sub: <>{PLATFORM_LABEL[a.platform]}{a.stats_available || !provides(a.platform, 'followers') ? '' : ` · ${t('abonnés non fournis')}`}</>,
@@ -281,7 +285,7 @@ export default function Stats() {
   const o = ov.data
   const reconnect = (o?.accounts || []).filter(a => a.needs_reconnect).length
   const summary = d ? periodText(tr, short, days, { posts: d.totals.posts, views: viewsNow ?? d.totals.views, followers_delta: d.totals.followers_delta },
-    d.platforms.filter(p => p.posts > 0).length) : ''
+    d.platforms.filter(p => p.posts > 0).length, viewsWord(d.platforms.map(p => p.platform))) : ''
   const showTikTok = importable.length > 0 || !!funnel.data?.totals
 
   return (

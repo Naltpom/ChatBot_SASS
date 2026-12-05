@@ -15,6 +15,7 @@ const EN: Record<string, string> = {
   'Voir': 'View',
   'Meilleure vidéo :': 'Best video:',
   '({account}), {n} vues.': '({account}), {n} views.',
+  '({account}), {n} écoutes.': '({account}), {n} listens.',
   'Publiées le': 'Posted on',
   'vos vidéos font {x} fois plus de vues que la moyenne.': 'your videos get {x} times more views than average.',
   'fait {p} de vos vues sur la période.': 'brings {p} of your views over the period.',

@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   breakdownMode, gainsByPlatform, insights, overviewDays, periodText, slotGrid, slotText, splitIdle, splitPeriods, sumGained,
-  trend, trendText, type PointLike, type Tr,
+  trend, trendText, viewsWord, type PointLike, type Tr,
 } from './stats.ts'
 
 // Traduction factice : remplace les {valeurs}, comme les deux projets.
@@ -70,6 +70,20 @@ test('résumé : une phrase, au singulier comme au pluriel', () => {
     'Ces 30 derniers jours : 12 vidéos publiées sur 3 réseaux, 450 vues, −3 abonnés.')
   assert.equal(periodText(t, fmt, 365, { posts: 0, views: null, followers_delta: null }, 0), 'Cette année : aucune vidéo publiée pour l’instant.')
   assert.equal(periodText(t, fmt, 7, { posts: 1, views: null, followers_delta: null }, 1), 'Ces 7 derniers jours : 1 vidéo publiée.')
+})
+
+test('résumé et meilleure vidéo : « écoutes » quand tout est podcast, « vues » sinon', () => {
+  assert.equal(viewsWord(['podcast']), 'écoutes')
+  assert.equal(viewsWord(['podcast', 'tiktok']), 'vues')
+  assert.equal(viewsWord([]), 'vues')
+  assert.equal(periodText(t, fmt, 7, { posts: 2, views: 40, followers_delta: null }, 1, viewsWord(['podcast'])),
+    'Ces 7 derniers jours : 2 vidéos publiées, 40 écoutes.')
+  assert.equal(periodText(t, fmt, 7, { posts: 2, views: 40, followers_delta: null }, 2, viewsWord(['podcast', 'youtube'])),
+    'Ces 7 derniers jours : 2 vidéos publiées sur 2 réseaux, 40 vues.')
+  const best = (platform: 'podcast' | 'youtube') => insights(t, fmt, fmt, { days: 7, slots: slotGrid([]), gainedTotal: 0, gains: {},
+    top: { id: 1, title: 'Conte', account_name: 'Contes', platform, views: 12 }, accounts: [], platformLabel: p => p })[0].parts[2].text
+  assert.equal(best('podcast'), ' (Contes), 12 écoutes.')
+  assert.equal(best('youtube'), ' (Contes), 12 vues.')
 })
 
 test('à retenir : chaque constat a son seuil, 4 au plus', () => {

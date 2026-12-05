@@ -158,5 +158,11 @@ const EN: Record<string, string> = {
   'vidéo ou son seulement.': 'video or audio only.',
   '{account} : vidéo ou son seulement.': '{account}: video or audio only.',
   'Écoutes des podcasts : comptées par Chapote sur le flux de l’émission, une par personne et par épisode sur 24 h, robots exclus.': 'Podcast listens: counted by Chapote on the show’s feed, one per person and per episode over 24 h, bots excluded.',
+  'Aperçu du flux': 'Feed preview',
+  'Avant l’inscription :': 'Before submitting:',
+  'Le flux a tout ce que demandent Apple et Spotify.': 'The feed has everything Apple and Spotify require.',
+  '{p} épisode(s) dans le flux, {s} programmé(s). Les plateformes le relisent toutes les quelques heures.': '{p} episode(s) in the feed, {s} scheduled. Platforms re-read it every few hours.',
+  'Image de l\'émission : carré de 1 400 à 3 000 px, JPEG ou PNG (Apple et Spotify la demandent).': 'Show artwork: square, 1,400 to 3,000 px, JPEG or PNG (Apple and Spotify require it).',
+  'Aucun épisode publié : les plateformes refusent un flux vide. Publiez au moins un épisode.': 'No published episode: platforms reject an empty feed. Publish at least one episode.',
 }
 export default EN

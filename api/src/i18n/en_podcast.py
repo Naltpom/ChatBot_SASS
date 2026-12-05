@@ -102,6 +102,8 @@ EN = {
     "Podcast : format non pris en charge (MP4, MOV ou WebM).": "Podcast: unsupported format (MP4, MOV or WebM).",
     "Podcast : vidéo trop courte pour un épisode.": "Podcast: video too short for an episode.",
     "Podcast : son trop court pour un épisode.": "Podcast: audio too short for an episode.",
+    "Podcast : l'épisode est publié par cm, il ne se marque pas à la main.":
+        "Podcast: the episode is published by cm, it cannot be marked by hand.",
     "Un podcast n'a pas de commentaires : rien à lire ni à répondre dans Chapote.":
         "A podcast has no comments: nothing to read or answer in Chapote.",
 }

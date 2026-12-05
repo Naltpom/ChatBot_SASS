@@ -499,13 +499,20 @@ async def _annotate_accounts(db: AsyncSession, user: User, accounts, out: list) 
             tenants[k] = await _tenant_of(db, user, a)
         t = tenants[k]
         # can_manage : droits réservés au propriétaire du compte (déconnecter, changer de propriétaire, réglages).
-        # can_reconnect : même règle que POST …/oauth/start (connect_group sans groupe) dans le tiroir du compte :
-        # son administrateur.
+        # can_reconnect : même règle que la route de reconnexion. OAuth (POST …/oauth/start, connect_group sans
+        # groupe) : l'administrateur du tiroir du compte ; sans OAuth (podcast, …/reconnect) : son propriétaire.
         v.update({"org_id": cm_access.space_of(a, user.id), "owner": owners[k]["name"], "mine": owners[k]["you"],
                   "groups": sorted(g for g in groups.get((p, a.id), []) if t is not None and cm_access.group_allowed(t, g)),
                   "role": cm_access.role_for(t, p, a.id) if t is not None else "viewer",
                   "can_manage": t is not None and cm_access.owns_account(t, p, a, user),
-                  "can_reconnect": t is not None and getattr(t, "cm_role", "admin") == "admin"})
+                  "can_reconnect": t is not None and _can_reconnect(t, p, a, user)})
+
+
+def _can_reconnect(tenant, platform: str, acc, user) -> bool:
+    adapter = platforms.find(platform)
+    if adapter is not None and not adapter.oauth_state_scope:
+        return cm_access.owns_account(tenant, platform, acc, user)
+    return getattr(tenant, "cm_role", "admin") == "admin"
 
 
 def _sort_rows(rows: list, sort: str, order: str, value) -> list:

@@ -87,7 +87,7 @@ account_status = cm.account_status
 async def disconnected_accounts(db: AsyncSession, tenant) -> list[tuple[str, object]]:
     """(plateforme, compte) déconnectés du tenant, encore gardés (pas de « Supprimer les données »)."""
     out = []
-    allowed = getattr(tenant, "allowed", None)
+    allowed = _allowed_disconnected(tenant)
     for a in platforms.ALL:
         platform, model = a.name, a.model
         rows = (await db.execute(select(model).where(tenant.where(model), model.revoked_at.is_not(None))
@@ -96,10 +96,18 @@ async def disconnected_accounts(db: AsyncSession, tenant) -> list[tuple[str, obj
     return out
 
 
+def _allowed_disconnected(tenant) -> Optional[set]:
+    """Comptes déconnectés permis (None = tous) : un périmètre combiné (?scope=) les liste à part, son `allowed` ne
+    contient que les comptes connectés."""
+    if getattr(tenant, "multi", False):
+        return tenant.allowed_disconnected
+    return getattr(tenant, "allowed", None)
+
+
 async def get_disconnected(db: AsyncSession, tenant, platform: str, account_id: int):
     adapter = platforms.find(platform)
     acc = await db.get(adapter.model, account_id) if adapter is not None else None
-    allowed = getattr(tenant, "allowed", None)
+    allowed = _allowed_disconnected(tenant)
     if acc is None or not tenant_has(tenant, acc) or (allowed is not None and (platform, acc.id) not in allowed):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Compte introuvable.")
     return acc

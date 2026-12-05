@@ -381,6 +381,26 @@ async def test_podcast_always_scheduled(env, tmp_path):
     assert "podcast" not in (await _client(owner).get("/api/cm/config")).json()["manual_platforms"]
 
 
+async def test_podcast_target_is_never_marked_by_hand(env, tmp_path):
+    db, _started, _launched = env
+    owner = await _user(db, "owner@t.dev")
+    await _show(owner)
+    later = (utcnow() + timedelta(days=1)).replace(microsecond=0)
+    out = await _post(_client(token=SERVICE), _video(tmp_path, "v.mp4"), [_podcast(scheduled_at=later.isoformat() + "Z")])
+    t = await _target(db, out["id"])
+    by_hand = await _client(owner).post(f"/api/cm/targets/{t.id}/published-by-hand", json={})
+    assert by_hand.status_code == 400
+    assert by_hand.json()["detail"] == "Podcast : l'épisode est publié par cm, il ne se marque pas à la main."
+    await db.refresh(t)
+    assert t.status == "SCHEDULED" and await _episodes(db) == []
+    t.status = "PUBLISHED"
+    await db.commit()
+    link = await _client(owner).put(f"/api/cm/targets/{t.id}/link", json={"url": "https://exemple.test/episode"})
+    assert link.status_code == 400
+    await db.refresh(t)
+    assert t.url is None
+
+
 async def test_config_announces_podcast(env):
     db, _started, _launched = env
     cfg = (await _client(await _user(db, "owner@t.dev")).get("/api/cm/config")).json()

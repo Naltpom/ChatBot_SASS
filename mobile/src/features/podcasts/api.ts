@@ -17,6 +17,11 @@ const send = <T>(method: string, path: string, body?: unknown) =>
 const orgQuery = (org: number | null) => (org != null ? `?org_id=${org}` : '')
 
 export const getShow = (id: number) => call<ShowWithEpisodes>(`/api/cm/podcasts/${id}`)
+/** Aperçu du flux : XML servi aux plateformes et ce qui manque encore pour s'y inscrire. */
+export interface FeedPreview {
+  feed_url: string; xml: string; last_build: string | null; missing: string[]; published: number; scheduled: number
+}
+export const getFeedPreview = (id: number) => call<FeedPreview>(`/api/cm/podcasts/${id}/feed-preview`)
 /** Nouvelle émission : toujours dans mon tiroir (l'API refuse un tiroir partagé). */
 export const createShow = (body: ShowInput) => send<PodcastShow>('POST', '/api/cm/podcasts', { ...body, org_id: null })
 /** Réglages de l'émission : propriétaire seulement (403 sinon). */

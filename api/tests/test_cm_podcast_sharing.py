@@ -15,7 +15,8 @@ from src.core.config import settings
 from src.core.database import get_db
 from src.core.security import AUTH_COOKIE_NAME, create_dashboard_token
 from src.main import app
-from src.models.cm import CmGroupShare, CmTarget
+from src.core.time import utcnow
+from src.models.cm import CmGroupShare, CmTarget, InstagramAccount
 from src.models.cm_podcast import AUDIO_ERROR, CmPodcastEpisode
 from src.models.user import User, UserApp
 from src.services import cm_jobs
@@ -230,3 +231,46 @@ async def test_member_outside_group_gets_404(env, tmp_path):
     r = await c.post("/api/cm/posts", json=_new_post(_video(tmp_path, "w.mp4"), show["id"], drawer))
     assert r.status_code == 404 and r.json()["detail"] == "Émission introuvable."
     assert len((await db.execute(select(CmTarget))).scalars().all()) == 1
+
+
+async def test_can_reconnect_show_is_for_the_owner_only(env):
+    db, _started, _launched = env
+    owner = await _user(db, "owner@t.dev")
+    show = await _show(owner, SHOW)
+    admin, drawer = await _shared(db, owner, show["id"], "admin@t.dev", "admin", "Contes")
+    assert (await _client(owner).delete(f"/api/cm/podcast/accounts/{show['id']}")).status_code == 200
+    for user, org, expected in ((admin, drawer, False), (owner, None, True)):
+        query = f"?disconnected=1&org_id={org}" if org is not None else "?disconnected=1"
+        rows = (await _client(user).get(f"/api/cm/accounts{query}")).json()
+        row = next(r for r in rows if r["platform"] == "podcast" and r["id"] == show["id"])
+        assert row["can_reconnect"] is expected, user
+        r = await _client(user).post(f"/api/cm/podcast/accounts/{show['id']}/reconnect"
+                                     + (f"?org_id={org}" if org is not None else ""))
+        assert (r.status_code == 200) is expected, r.text
+
+
+async def test_disconnected_accounts_in_combined_scope(env):
+    db, _started, _launched = env
+    owner = await _user(db, "owner@t.dev")
+    show = await _show(owner, SHOW)
+    member, _drawer = await _shared(db, owner, show["id"], "editor@t.dev", "editor", "Contes")
+    other = await _user(db, "other@t.dev")
+    gone = {}
+    for uid, name in ((owner, "owner_ig"), (member, "member_ig"), (other, "other_ig")):
+        acc = InstagramAccount(owner_user_id=uid, mode="api", ig_user_id=f"ig-{name}", username=name, revoked_at=utcnow())
+        db.add(acc)
+        await db.flush()
+        gone[name] = acc.id
+    await db.commit()
+    assert (await _client(owner).delete(f"/api/cm/podcast/accounts/{show['id']}")).status_code == 200
+
+    async def disconnected(user: int, query: str) -> set:
+        rows = (await _client(user).get(f"/api/cm/accounts?{query}")).json()
+        return {(r["platform"], r["id"]) for r in rows if r["status"] == "disconnected"}
+
+    # Le compte Instagram du propriétaire, hors du groupe partagé, ne se voit pas chez le membre ; celui d'une autre
+    # personne, nulle part.
+    assert await disconnected(owner, "scope=all&disconnected=1") == {("instagram", gone["owner_ig"]), ("podcast", show["id"])}
+    assert await disconnected(member, "scope=all&disconnected=1") == {("instagram", gone["member_ig"]), ("podcast", show["id"])}
+    assert await disconnected(member, f"scope=user:{owner}&disconnected=1") == {("podcast", show["id"])}
+    assert await disconnected(member, "scope=all") == set()

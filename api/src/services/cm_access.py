@@ -479,7 +479,7 @@ class MultiTenant:
     liste exactement les comptes visibles. Jamais d'écriture : `cm_role` = viewer (les écritures passent par
     l'espace du compte, avec son org_id)."""
 
-    def __init__(self, user_id: int, tenants: list, allowed: set):
+    def __init__(self, user_id: int, tenants: list, allowed: set, allowed_disconnected: Optional[set] = None):
         self.tenants = tenants
         self.org_id = None
         self.owner_user_id = user_id
@@ -489,6 +489,8 @@ class MultiTenant:
         self.cm_explicit = True
         self.group_ids = None
         self.allowed = allowed
+        # Comptes déconnectés encore gardés du même périmètre : `allowed` ne liste que les comptes connectés.
+        self.allowed_disconnected = allowed_disconnected or set()
         self.multi = True
 
     @property
@@ -520,13 +522,18 @@ async def _all_tenants(db: AsyncSession, user) -> list:
 
 
 async def _visible(db: AsyncSession, tenant) -> set:
-    rows = set()
+    return (await _visible_split(db, tenant))[0]
+
+
+async def _visible_split(db: AsyncSession, tenant) -> tuple[set, set]:
+    """Comptes visibles du tenant : (connectés, déconnectés encore gardés)."""
+    rows, gone = set(), set()
     for a in platforms.ALL:
         platform, model = a.name, a.model
-        for rid in (await db.execute(select(model.id).where(tenant.where(model), model.revoked_at.is_(None)))).scalars():
+        for rid, revoked in (await db.execute(select(model.id, model.revoked_at).where(tenant.where(model)))).all():
             if account_allowed(tenant, platform, rid):
-                rows.add((platform, rid))
-    return rows
+                (rows if revoked is None else gone).add((platform, rid))
+    return rows, gone
 
 
 async def resolve_scope(db: AsyncSession, user, scope: str) -> MultiTenant:
@@ -536,14 +543,16 @@ async def resolve_scope(db: AsyncSession, user, scope: str) -> MultiTenant:
     « acc:tiktok:7 » (le compte, où qu'il soit visible)."""
     tenants = await _all_tenants(db, user)
     by_key = {t.space_id: t for t in tenants}
-    visible = {t.key: await _visible(db, t) for t in tenants}
-    picked, allowed = {}, set()
+    split = {t.key: await _visible_split(db, t) for t in tenants}
+    visible = {k: v[0] for k, v in split.items()}
+    picked, allowed, gone = {}, set(), set()
     tokens = [x.strip() for x in (scope or "").split(",") if x.strip()]
     if not tokens or tokens == ["all"]:
         for t in tenants:
             picked[t.key] = t
             allowed |= visible[t.key]
-        return MultiTenant(user.id, list(picked.values()), allowed)
+            gone |= split[t.key][1]
+        return MultiTenant(user.id, list(picked.values()), allowed, gone)
     unset = object()
     for tok in tokens:
         space, group_id, acc = unset, None, None
@@ -584,21 +593,23 @@ async def resolve_scope(db: AsyncSession, user, scope: str) -> MultiTenant:
             t = None                                # groupe inconnu
         if t is None:
             raise HTTPException(status.HTTP_404_NOT_FOUND, f"Périmètre introuvable : « {tok} ».")
-        items = visible[t.key]
+        items, items_gone = visible[t.key], split[t.key][1]
         if group_id is not None:
             g = await db.get(CmGroup, group_id)
             if g is None or not _same_tenant(g, t):
                 raise HTTPException(status.HTTP_404_NOT_FOUND, f"Groupe introuvable : « {tok} ».")
-            items = items & await _group_accounts(db, group_id)
+            members = await _group_accounts(db, group_id)
+            items, items_gone = items & members, items_gone & members
             if not items and not group_allowed(t, group_id):
                 raise HTTPException(status.HTTP_404_NOT_FOUND, f"Groupe introuvable : « {tok} ».")
         if acc is not None:
             if acc not in items:
                 raise HTTPException(status.HTTP_404_NOT_FOUND, f"Compte introuvable : « {tok} ».")
-            items = {acc}
+            items, items_gone = {acc}, set()
         picked[t.key] = t
         allowed |= items
-    return MultiTenant(user.id, list(picked.values()), allowed)
+        gone |= items_gone
+    return MultiTenant(user.id, list(picked.values()), allowed, gone)
 
 
 async def _space_of_org(db: AsyncSession, user, org_id: int):
