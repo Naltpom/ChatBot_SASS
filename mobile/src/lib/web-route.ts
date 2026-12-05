@@ -117,3 +117,17 @@ export function notifLinkPath(data: unknown): string | null {
   if (/\s/.test(link) || !link.startsWith('/') || link[1] === '/' || link[1] === '\\') return null
   return appPathFor(link)
 }
+
+/** Types d'une publication : leur publication ou leur vidéo est plus précise que leur lien (« /planning »). */
+const POST_KINDS: ReadonlySet<string> = new Set(['published', 'failed', 'draft', 'manual'])
+
+/**
+ * Écran d'une notification touchée hors des types qui ont leur propre écran : la page de son lien, sinon l'écran
+ * Mot-clé pour `keyword_blocked`, sinon null (l'appelant ouvre sa vidéo ou sa publication). Null pour un type de
+ * publication.
+ * `kind` : `kind` d'une ligne de la cloche ou `type` des données d'un push.
+ */
+export function notifTarget(kind: unknown, data: unknown): string | null {
+  if (typeof kind === 'string' && POST_KINDS.has(kind)) return null
+  return notifLinkPath(data) ?? (kind === 'keyword_blocked' ? '/keyword' : null)
+}

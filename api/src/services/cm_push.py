@@ -646,8 +646,8 @@ async def notify_person(db: AsyncSession, user_id: int, key: str, *, title, body
     type (id de la session pour `new_login`), réservé tel quel au lieu d'un CRC de `ref` : deux personnes ne se
     volent jamais leur alerte par collision. `email=False` : pas d'e-mail d'alerte (l'appelant envoie le
     sien selon `wants(key, "email")`). `link` (ou `data.link`) : page ouverte depuis la cloche, le navigateur et
-    l'e-mail. `group_key` : rien de plus tant que la personne a une ligne ouverte de ce groupe. Rend le nombre de
-    téléphones servis. Ne lève jamais.
+    l'e-mail ; `link` part aussi aux téléphones, sans remplacer un `data.link`. `group_key` : rien de plus tant
+    que la personne a une ligne ouverte de ce groupe. Rend le nombre de téléphones servis. Ne lève jamais.
     Valide (commit) la session `db` : ce que l'appelant y a ajouté part avec ; en cas d'erreur, seul ce que cette
     fonction a écrit est annulé (point de sauvegarde), jamais les changements de l'appelant. Appels réseau (Expo,
     navigateurs) faits ici : depuis une requête, préférer une tâche de fond si la latence compte."""
@@ -656,7 +656,7 @@ async def notify_person(db: AsyncSession, user_id: int, key: str, *, title, body
         rid = ref_id if ref_id is not None else (_crc(f"{user_id}:{ref}") if ref else None)
         phone, bell = (await fan.reserve(key, rid)) if rid is not None else (bool(fan.devices), True)
         payload = {"type": key, **(data or {})}
-        fan.add([user_id], key=key, title=title, body=body, data=payload,
+        fan.add([user_id], key=key, title=title, body=body, data={"link": link, **payload} if link else payload,
                 bell_data={**payload, **({"link": link} if link else {})}, phone=phone, bell=bell, group=ref or "",
                 email=email, group_key=group_key)
         return fan
@@ -678,7 +678,7 @@ async def notify_account(db: AsyncSession, platform: str, account, key: str, *, 
         uids = await _Audience(db).users(account, platform, account.id)
         fan = await _Fanout.load(db, user_ids=uids)
         payload = {"type": key, **(data or {})}
-        fan.add(uids, key=key, title=title, body=body, data=payload,
+        fan.add(uids, key=key, title=title, body=body, data={"link": link, **payload} if link else payload,
                 bell_data={**payload, "platform": platform, "account_id": account.id, **({"link": link} if link else {})},
                 phone=bool(fan.devices), bell=True, platform=platform, account_id=account.id, tag=group_key,
                 group_key=group_key)

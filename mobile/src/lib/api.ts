@@ -15,6 +15,7 @@ import type { Forecast } from '../core/forecast.ts'
 import { isPlatformWith, oauthPath, PLATFORM_IDS, platformDef, platformsWhere, type PlatformWith, type PostKind } from '../core/platforms.ts'
 import { profileAppsPath } from '../core/api-paths.ts'
 import type { AppsConfig, AppsPrefs } from '../core/apps.ts'
+import type { NotifLink, NotifState } from '../core/notifications.ts'
 export type { AccountStatus, CalendarExtra, GroupColor, Platform }
 // Plateformes : registre partagé (src/core/platforms.ts) ; ces exports restent pour les écrans qui les importent d'ici.
 /** Les plateformes, dans l'ordre du registre. */
@@ -537,10 +538,14 @@ export function seenId(messages: DmMessage[], seenAt?: number | null): string | 
   return Date.parse(mine.at.replace(/\+0000$/, 'Z')) / 1000 <= seenAt + 1 ? mine.id : null
 }
 /** Notifications (même liste que la cloche du site) : 50 dernières, lues ou non. */
-export type NotifKind = 'published' | 'failed' | 'draft' | 'manual' | 'comments' | 'messages' | 'storage' | 'reconnect' | 'drafts_ready' | 'new_login' | 'invitation' | 'beta_signup' | 'protocut'
+export type NotifKind = 'published' | 'failed' | 'draft' | 'manual' | 'comments' | 'messages' | 'storage' | 'reconnect' | 'drafts_ready' | 'new_login' | 'invitation' | 'beta_signup' | 'protocut' | 'keyword_blocked'
 export interface Notif {
   id: number; kind: NotifKind; title: string; body: string | null; read: boolean; created_at: string
-  data: { link?: string; platform?: Platform; post_id?: number; comment_id?: number; account_id?: number; video_id?: number; type?: string }
+  state?: NotifState
+  closed_at?: string | null
+  /** `links` : brut du serveur, à lire par `notifLinks` (filtre des adresses). */
+  data: { link?: string; platform?: Platform; post_id?: number; comment_id?: number; account_id?: number; video_id?: number; type?: string
+    links?: Pick<NotifLink, 'label' | 'url'>[] }
 }
 export const getNotifications = () => call<{ items: Notif[]; unread: number }>('/api/cm/notifications')
 export const readNotifications = (ids?: number[]) => send<{ ok: boolean; unread: number }>('POST', '/api/cm/notifications/read', ids ? { ids } : {})

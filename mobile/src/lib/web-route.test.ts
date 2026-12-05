@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { appPathFor, appRoute, clipNotifPath, notifLinkPath } from './web-route.ts'
+import { appPathFor, appRoute, clipNotifPath, notifLinkPath, notifTarget } from './web-route.ts'
 
 test('pages du site vers les écrans de l’app, paramètres compris', () => {
   assert.equal(appRoute('https://cm.chapote.fr/partage'), '/people')
@@ -92,4 +92,17 @@ test('notification : son lien interne devient un écran de l’app, le reste rie
   assert.equal(notifLinkPath({ link: '/partage?invitation=%E0' }), '/people')
   assert.equal(notifLinkPath({ link: '/commentaires?vue=%' }), '/comments')
   assert.equal(notifLinkPath({ link: '  /commentaires?vue=keyword  ' }), '/keyword')
+})
+
+test('notification touchée : lien, repli Mot-clé, publication gardée', () => {
+  assert.equal(notifTarget('published', { link: '/planning', post_id: 3 }), null)
+  assert.equal(notifTarget('failed', { link: '/planning', video_id: 4 }), null)
+  assert.equal(notifTarget('keyword_blocked', { link: '/commentaires?vue=keyword', post_id: 5 }), '/keyword')
+  assert.equal(notifTarget('keyword_blocked', { post_id: 5 }), '/keyword')
+  assert.equal(notifTarget('keyword_blocked', { link: '/promo' }), '/keyword')
+  assert.equal(notifTarget('keyword_blocked', { link: '//autre-site.fr/x' }), '/keyword')
+  assert.equal(notifTarget('beta_signup', { link: '//autre-site.fr/x' }), null)
+  assert.equal(notifTarget('beta_signup', { link: '/partage?invitation=4' }), '/people?invitation=4')
+  assert.equal(notifTarget(undefined, { link: '/reglages/stockage' }), '/storage')
+  assert.equal(notifTarget(undefined, {}), null)
 })

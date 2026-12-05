@@ -559,6 +559,36 @@ async def test_explicit_link_goes_to_the_email(pg_session, cmenv, mails):
 
 @pytest.mark.real_db
 @pytest.mark.asyncio
+async def test_push_carries_explicit_link(pg_session, cmenv, mails):
+    """Le téléphone reçoit le `link` donné, sans remplacer un `data.link` ; sans lien, ses données n'en ont pas."""
+    db = pg_session
+    a = await _user(db, "a@t.dev")
+    db.add(CmMobileDevice(user_id=a.id, token_hash=secrets.token_hex(32), push_token=PHONE))
+    await db.commit()
+    expo = []
+
+    def handler(request: httpx.Request):
+        body = json.loads(request.content)
+        expo.extend(body)
+        return httpx.Response(200, json={"data": [{"status": "ok"} for _ in body]})
+    cm_push._transport = httpx.MockTransport(handler)
+    try:
+        await cm_push.notify_person(db, a.id, "keyword_blocked", title="AVEC", body="x", data={"post_id": 4},
+                                    link="/commentaires?vue=keyword", ref="kw-a")
+        await cm_push.notify_person(db, a.id, "keyword_blocked", title="LES DEUX", body="x",
+                                    data={"link": "/videos/12"}, link="/videos/13", ref="kw-b")
+        await cm_push.notify_person(db, a.id, "keyword_blocked", title="SANS", body="x", data={"post_id": 6},
+                                    ref="kw-c")
+    finally:
+        cm_push._transport = None
+    by_title = {m["title"]: m["data"] for m in expo}
+    assert by_title == {"AVEC": {"type": "keyword_blocked", "post_id": 4, "link": "/commentaires?vue=keyword"},
+                        "LES DEUX": {"type": "keyword_blocked", "link": "/videos/12"},
+                        "SANS": {"type": "keyword_blocked", "post_id": 6}}
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
 async def test_failed_and_reconnect_email_links_unchanged(pg_session, cmenv, mails):
     """Sans lien donné par l'appelant, l'e-mail garde sa page, différente de celle de la cloche."""
     db = pg_session
@@ -618,7 +648,7 @@ async def test_notify_account_follows_audience_prefs_and_account_mode(pg_session
     finally:
         cm_push._transport = None
     assert sent == [1, 0] and [(m["to"], m["title"]) for m in expo] == [(PHONE, "SHEET")]
-    assert expo[0]["data"] == {"type": "keyword_blocked", "post_id": 5}
+    assert expo[0]["data"] == {"type": "keyword_blocked", "post_id": 5, "link": "/videos/5"}
     assert [(m["endpoint"], m["payload"]["url"], m["payload"]["tag"]) for m in vapid.sent] == [
         (FCM + "a", "/videos/5", "keyword_blocked:post:5:missing")]
     assert [m["to"] for m in mails] == [["a@t.dev"]] and f"{settings.CM_URL.rstrip('/')}/videos/5" in mails[0]["text"]
