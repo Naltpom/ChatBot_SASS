@@ -91,6 +91,18 @@ test('apps : portail, Chain Maker et Réglages › Apps', () => {
   assert.equal(backTo('/chain'), null)
 })
 
+test('Clip Maker : titre de l’app, pas de retour à sa racine, un projet revient à la liste des projets', () => {
+  assert.equal(pageTitle('/admin/proto-cut'), 'Clip Maker')
+  assert.equal(pageTitle('/admin/proto-cut/12'), 'Clip Maker')
+  assert.equal(backTo('/admin/proto-cut'), null)
+  assert.equal(backTo('/admin/proto-cut/'), null)
+  assert.equal(backTo('/admin/proto-cut/12'), '/admin/proto-cut?onglet=projets')
+  assert.equal(backTo('/admin/proto-cut/12/'), '/admin/proto-cut?onglet=projets')
+  assert.equal(backTo('/admin/proto-cut/12', false), null)
+  assert.equal(pageTitle('/admin/proto-cut', false), null)
+  assert.equal(backTo('/admin/proto-cutx/12'), '/admin/proto-cutx')
+})
+
 test('éditeur de Chain Maker : titre de /chain/new et /chain/:id, retour à la liste', () => {
   assert.equal(pageTitle('/chain/new'), 'Nouvelle automatisation')
   assert.equal(pageTitle('/chain/new/'), 'Nouvelle automatisation')

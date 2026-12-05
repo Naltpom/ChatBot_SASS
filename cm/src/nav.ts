@@ -10,7 +10,7 @@ const TITLES: [string, string][] = [
   ['/bibliotheque', 'Bibliothèque'], ['/podcasts', 'Podcasts'], ['/brouillon', 'Programmation'], ['/quoi-de-neuf', 'Quoi de neuf'],
   ['/apps', 'Tes apps'], ['/chain/new', 'Nouvelle automatisation'], ['/chain', 'Chain Maker'],
   ['/admin/notifications', 'Niveaux des notifications'], ['/admin/legal', 'Textes légaux'], ['/admin/nouveautes', 'Nouveautés'],
-  ['/admin/utilisateurs', 'Utilisateurs'], ['/admin/user-stories', 'User stories'], ['/admin/proto-cut', 'Proto Cut'],
+  ['/admin/utilisateurs', 'Utilisateurs'], ['/admin/user-stories', 'User stories'], ['/admin/proto-cut', 'Clip Maker'],
   ['/admin/fonctionnalites', 'Fonctionnalités'], ['/admin/vision', 'Notre vision'],
   ['/admin', 'Administration'],
 ]
@@ -38,8 +38,10 @@ export function backTo(path: string, superadmin = true): string | null {
   if (path.startsWith('/chain/')) return '/chain'
   if (path.startsWith('/admin/')) {
     if (!superadmin) return null
-    // Éditeur d'un élément (/admin/user-stories/12) : retour à sa liste ; rubrique : retour au tableau de bord.
     const parts = path.replace(/\/+$/, '').split('/')
+    // Clip Maker est une app : sa racine n'a pas de retour, un projet revient à la liste des projets.
+    if (parts[2] === 'proto-cut') return parts.length > 3 ? '/admin/proto-cut?onglet=projets' : null
+    // Éditeur d'un élément (/admin/user-stories/12) : retour à sa liste ; rubrique : retour au tableau de bord.
     return parts.length > 3 ? parts.slice(0, 3).join('/') : '/admin'
   }
   return null
