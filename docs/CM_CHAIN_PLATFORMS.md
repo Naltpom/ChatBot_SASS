@@ -1,9 +1,10 @@
-# Chain : options de publication des plateformes
+# Chain : publication par une automatisation et options des plateformes
 
 Suite de [CM_CHAIN.md](CM_CHAIN.md) (« Briques des plateformes »). Code : `options_schema` de chaque adaptateur
 (`api/src/services/platforms/<plateforme>.py`, constructeurs dans `api/src/services/platforms/options.py`), mise à
-plat dans `api/src/services/bricks/_platform_made.py`, brique `content.post.publish` dans
-`api/src/services/bricks/content.py`.
+plat dans `api/src/services/bricks/_platform_made.py`, brique `content.post.publish` produite dans
+`api/src/services/bricks/content.py`, paramètres communs et exécution dans `api/src/services/bricks/content_publish.py`
+(§ 7).
 
 ## 1. Schéma d'une plateforme : `options_schema(kind)`
 
@@ -56,18 +57,31 @@ Pour chaque adaptateur de `platforms.ALL`, l'union des options de toutes ses nat
   Une option restreinte par `unattended_options` est requise pour la même raison : absente, elle prendrait le défaut
   de l'adaptateur (TikTok : `direct`). L'éditeur pose les défauts à la création d'un bloc.
 
+Ces options de pilotage, `tiktok_mode` réduit à une valeur, `platform`, `kind`, `source` et `when` sont des pilotes :
+aucune variable ([CM_CHAIN.md](CM_CHAIN.md), « Variables »).
+
 Un champ requis masqué par `x-show-if` n'est pas vérifié (`cm_chain_vars.check_params`) : `facebook_title` n'est lu
 qu'avec `platform` = `facebook`, `kind` = `video` et `facebook_format` = `auto` ou `video`, et les options des autres
 plateformes ne sont jamais vérifiées. Le formulaire commun retire les champs masqués avant l'envoi.
+
+Formulaire commun (`shared/cm-core/chain-form.ts`, site et app) :
+
+- `"x-filter": "platform"` sur `account` : seuls les choix `<plateforme>:…` de la plateforme choisie sont proposés
+  (tous tant qu'elle n'a pas de valeur ou vaut une variable) ; une valeur hors de cette liste est refusée ;
+- `changeParam(schema, params, name, value)` à chaque saisie : la valeur saisie dans le voisin d'un `x-filter` retire
+  le compte qui n'est pas de cette plateforme (dans une liste, ces comptes seuls), celle d'un champ porteur d'`x-kinds`
+  retire `kind` s'il n'y figure pas (une variable ou un champ à compléter reste) ; puis chaque champ qui redevient
+  visible sans valeur reprend son défaut, jusqu'aux champs que ce défaut montre à son tour. Repasser d'Instagram à
+  TikTok puis à Instagram recoche `instagram_share_to_feed`.
 
 ### Unicité des noms
 
 `platform_options` lève `ValueError` quand deux noms à plat sont identiques une fois les `_` retirés, entre deux
 plateformes ou avec un nom réservé aux paramètres communs de la brique (`COMMON_PARAMS` : `platform`, `kind`,
-`account`, `source`, `asset`, `post`, `media_url`, `title`, `caption`, `when`) : une plateforme `you` avec l'option
-`tube_title` se lirait comme `youtube_title`. Une collision retire `content.post.publish` du catalogue ; l'erreur est
-journalisée à chaque lecture du catalogue (`cm_bricks.catalog`), et le test du registre réel
-(`test_real_registry_names_are_unique`) la bloque en CI.
+`account`, `source`, `asset`, `post`, `media_url`, `title`, `caption`, `when`, `delay_minutes`, `scheduled_at`) : une
+plateforme `you` avec l'option `tube_title` se lirait comme `youtube_title`. Une collision retire
+`content.post.publish` du catalogue ; l'erreur est journalisée à chaque lecture du catalogue (`cm_bricks.catalog`), et
+le test du registre réel (`test_real_registry_names_are_unique`) la bloque en CI.
 
 ### `options_from_params(platform, params) -> dict`
 
@@ -155,3 +169,103 @@ n'est pas repris pour une image ou une story, sans effet puisque `normalize_opti
 sans `privacy_level`, `allow_*` ni `fallback_draft`, même après une cible en publication directe ; un compte sans
 `video.upload` est ignoré (`options_refused`). Nature de la publication hors des `kinds` de la plateforme : options de
 toutes ses natures, la cible étant refusée ensuite par `add_targets`.
+
+## 7. La brique `content.post.publish`
+
+Une cible par bloc, sur un compte de la plateforme du bloc : dans une nouvelle publication créée par `cm_post_ready`
+avec les règles de `POST /posts` (`source` = `asset` ou `text`), ou ajoutée à une publication existante par
+`cm_posts.add_targets` avec celles de `POST /posts/{id}/targets` (`source` = `post`). Plusieurs plateformes : un bloc
+par plateforme, le premier crée la publication, les suivants la complètent (`source` = `post`,
+`post` = `{{steps.1.post.id}}`). Brique `publish`, version 1, coût `Cost({"ig_publish": 1, "youtube_upload": 1})`.
+
+### Paramètres
+
+Requis en **gras** (vérifiés seulement quand ils sont montrés).
+
+| paramètre | valeur | montré si |
+|---|---|---|
+| **`platform`**, **`kind`** | plateforme du registre, nature qu'elle offre (`x-kinds`) | toujours |
+| **`account`** | `<plateforme>:<id>` de la plateforme du bloc (source `accounts`, `"x-filter": "platform"`) ou variable `account` | toujours |
+| **`source`** | `asset` (vidéo de la bibliothèque, défaut), `text`, `post` (publication existante) | toujours |
+| **`asset`** | id d'une vidéo de la bibliothèque ou variable `file` (`"x-var": "file"`, `{{trigger.asset.id}}`) | `source` = `asset` |
+| **`post`** | id d'une publication ou variable `post` (`"x-var": "post"`, `{{steps.1.post.id}}`, `{{trigger.post.id}}`) | `source` = `post` |
+| **`title`** | 200 caractères au plus | `source` = `asset` ou `text` |
+| `caption` | 5 000 caractères au plus | `source` = `asset` ou `text` |
+| **`when`** | `draft` (défaut), `next_slot`, `delay`, `at` | toujours |
+| `delay_minutes` | 0 à 43 200 (30 jours), défaut 0 | `when` = `delay` |
+| **`scheduled_at`** | date ISO (`format: date-time`) | `when` = `at` |
+| `<plateforme>_<clé>` | options à plat (§ 2) | selon `platform`, `kind` et leurs conditions |
+
+`validate` (§ 5) refuse à l'enregistrement, 422 `invalid` : un compte d'une autre plateforme que `platform` ou une
+valeur qui n'est pas un compte (`path` `….params.account`), `source` = `text` avec `kind` autre que `text`
+(`….params.kind`). Une variable ou un champ à compléter n'y est pas contrôlé. Avec le jeton de service
+(docs/CM_ROUTINES.md, « Automatisations (routine) »), mêmes refus ; `tiktok_mode` = `direct` : 422 `enum`.
+
+Sorties : `post.id` (`post`), `post.ref` (`text`), `target.id` (`target`), `target.platform` (`platform`),
+`target.account` (`account`), `target.scheduled_at` (`datetime`), `target.options` (`json`, options normalisées).
+Un refus porte aussi `message`, le texte entier du service ou de l'adaptateur (journal seulement, pas une variable).
+
+### Heure : `when`
+
+- `draft` : publication en brouillon à valider (page Brouillons, cibles `DRAFT`), à l'heure du prochain créneau libre
+  du compte (maintenant s'il n'y en a pas), pour que `content.post.schedule_draft` puisse la programmer à cette heure ;
+- `next_slot` : `cm_posts.next_free_slot` du compte, à une heure au moins de ses cibles ni annulées ni retirées,
+  brouillons compris ; aucun créneau : `skipped`, `no_free_slot` ;
+- `delay` : maintenant + `delay_minutes` ;
+- `at` : `scheduled_at` ; date illisible : `failed`, `invalid`.
+
+L'heure passe ensuite par `check_schedule`, comme pour `POST /posts` : passée de plus d'une minute ou à plus de 6 mois,
+`failed` avec son message. Une cible ajoutée (`source` = `post`) suit l'état de sa publication : en brouillon si elle
+l'est, programmée sinon (à la fin de sa réception pour une publication en réception) ; `draft` sur une publication
+qui n'est pas un brouillon (`draft_at` vide, quel que soit son statut, réception comprise) : `failed`, `not_draft`.
+
+### Référence, reprise et anti-boucle
+
+- `ref` de la publication créée : `chain/<règle>/<exécution>/<chemin>`, chemin = `RunContext.path` joint par « . »
+  (`0`, `2.then.0`) ; sans règle, exécution ni chemin (appel direct), aucune.
+- Étape rejouée (reprise, tick interrompu) : la référence déjà prise (409 `duplicate_ref` de `check_ref_free`) rend
+  la publication existante, jamais une 2ᵉ, si elle est encore à la personne de la règle et garde une cible non
+  annulée sur la plateforme du bloc, sur un compte qu'elle peut encore modifier : `ok`, mêmes sorties. Sans cible
+  active sur la plateforme : `failed`, `no_target` ; autre personne ou compte en lecture seule : `skipped`,
+  `access_removed`.
+- `source` = `post` : la publication garde sa référence ; la cible ajoutée est notée dans les objets produits de
+  l'exécution par `add_targets` (`on_added`), dans la transaction de l'ajout. Une étape rejouée ne reprend que la
+  cible de sa plateforme et de son compte notée pour l'exécution et rendue par aucune étape de son journal, quelle
+  que soit sa brique (`target.id`, `added[].target_id` de `content.post.add_platforms`) ; annulée entre temps :
+  `failed`, `no_target`. Une cible ajoutée par une personne pendant l'exécution (attente de plusieurs jours) ou rendue
+  par une autre étape n'est jamais reprise : `skipped`, `already_present`, rien n'est noté.
+- La publication est verrouillée juste avant `add_targets` et relue : ce qui a changé depuis les contrôles est refusé
+  comme dans « Raisons ».
+- Les objets produits d'une publication créée (`post`, `target`) sont rendus tant qu'ils ne sont pas notés pour
+  l'exécution, puis commités aussitôt par le moteur : une cible publiée par la règle R ne redéclenche pas R.
+
+### Raisons
+
+| cas | statut | raison |
+|---|---|---|
+| compte retiré du tiroir ou du groupe, ou en lecture seule | `skipped` | `access_removed` |
+| aucun créneau libre (`next_slot`) | `skipped` | `no_free_slot` |
+| limite de publications du tiroir par 24 h (`CM_DAILY_POSTS`, HTTP 429) | `skipped` | `quota` |
+| tiroir sans Drive (`CM_STORAGE_REQUIRED`) | `failed` | `storage_required` |
+| option hors d'`unattended_options` (définition en base avec `tiktok_mode` = `direct`) : rien n'est envoyé | `failed` | `options_refused` |
+| cible active introuvable pour une étape rejouée | `failed` | `no_target` |
+| `source` inconnue, compte illisible, date illisible, texte trop long, texte publié dans un autre format | `failed` | `invalid` (« Un texte se publie au format texte. » dans `message`) |
+| `asset` vide | `failed` | `not_found` |
+| `source` = `post` : `post` vide | `skipped` | `no_post` |
+| `source` = `post` : publication inconnue, d'un autre tiroir ou sans cible que la personne voit | `failed` | `not_found` |
+| `source` = `post` : aucune cible sur un compte que la personne peut modifier | `skipped` | `access_removed` |
+| `source` = `post` : plateforme déjà présente / retirée du planning par une personne | `skipped` | `already_present` (`target.id` de la cible présente) / `removed` |
+| `source` = `post` : nature autre que celle de la publication | `failed` | `invalid` (« Choisissez le format de la publication à compléter. ») |
+| `source` = `post` : `draft` sur une publication qui n'est pas un brouillon (programmée, ou en réception sans brouillon) | `failed` | `not_draft` (« Cette publication n'est pas un brouillon : choisissez quand publier sur cette plateforme. ») |
+| `source` = `post` : publication annulée, à l'essai comme à l'exécution | `failed` | « Cette publication est annulée : recréez-la. » |
+| autre refus du service ou de l'adaptateur : vidéo hors d'atteinte, nature refusée (« Une vidéo de la bibliothèque se publie en vidéo. », story d'un compte en mode routine), `normalize_options`, heure refusée, nombre de comptes atteint, `target_refusal` (TikTok sans `video.upload`) | `failed` | le message entier ; la publication d'une étape précédente reste |
+
+La limite Instagram de 100 publications par 24 h et par compte est contrôlée à l'envoi de la cible par l'adaptateur,
+pas par l'étape : l'étape réussit, la cible passe en échec avec le message de l'adaptateur.
+
+### Essai sur 7 jours
+
+`dry_run` fait les mêmes contrôles sans rien écrire (`cm_post_ready.verify` avec la nature du bloc, refus
+d'`add_targets` pour `source` = `post`) : aucune publication ni cible. Ses sorties n'ont ni `post.id` ni `target.id`
+pour une publication à créer, mais plateforme, compte, heure prévue et options normalisées, ou le refus. `source` =
+`post` sans publication (créée par une étape précédente, que l'essai ne crée pas) : compte, options et heure seulement.

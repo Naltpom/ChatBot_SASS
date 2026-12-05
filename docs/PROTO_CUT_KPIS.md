@@ -124,6 +124,9 @@ Emplacement lu dans le clip, puis les options du projet, puis les réglages (dé
 Adéquation = 0,6 × contenu (moyenne avec l'avis de Claude quand il y en a un) + 0,4 × durée (idéale 100, acceptable 70,
 trop longue 40) ; au-delà de la limite : 0.
 
+Durée d'un clip, partout dans ce document (indice de durée, contrôle `duration`, facteur de durée des vues) : durée
+finale, bornes moins les coupes actives du dérush (`cuts.final_duration`, docs/PROTO_CUT.md « Dérush »).
+
 ## 5. Vues estimées
 
 ```

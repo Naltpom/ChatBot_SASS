@@ -4,7 +4,12 @@ Chaque étape écrit son résultat dans le dossier du projet et se saute si ce r
 reprend là où le projet s'était arrêté. Modes :
 - « full »        : toutes les étapes qui restent ;
 - « analyze »     : nouvelle sélection (autre consigne, autre nombre de clips…) puis rendu ;
-- « render:<id> » : nouveau rendu d'un seul clip (bornes, accroche, style ou cadrage changés).
+- « render:<id> » : nouveau rendu d'un seul clip (bornes, accroche, style ou cadrage changés), sans relecture.
+Dérush (option `derush` du lancement) : chaque moment trouvé reçoit ses coupes après la sélection et le montage
+(`step_derush`).
+Réglages choisis par l'IA (option `auto_settings`) : réglages décidés à la sélection, puis chaque clip rendu est relu
+(`step_review`). Programmation automatique (option `auto_schedule`) : clips relus et bons programmés à la fin du rendu
+du projet, ou un par un après leur validation dans l'éditeur (`step_publish`).
 Un verrou de fichier fait passer les projets un par un (Whisper et ffmpeg prennent tout le processeur).
 """
 from __future__ import annotations
@@ -20,7 +25,7 @@ import time
 import traceback
 from pathlib import Path
 
-from . import analyze, config, costs, notify, render, source as src_mod, store, transcribe
+from . import analyze, config, costs, cuts, derush, notify, render, source as src_mod, store, transcribe
 
 
 def launch(job_id: str, mode: str = "full", message: str = "Démarrage…") -> None:
@@ -81,6 +86,8 @@ def run_review(job_id: str) -> None:
                     break
                 try:
                     step_render(job, only=pick["cid"])
+                    step_review(job, only=pick["cid"])
+                    step_publish(job, only=pick["cid"])
                     made += 1
                 except Exception as e:  # noqa: BLE001  un clip raté n'arrête pas les autres
                     traceback.print_exc()
@@ -242,6 +249,8 @@ def run(job_id: str, mode: str = "full") -> None:
             elif mode == "finalize":   # moments validés dans l'éditeur : rendu de tous les clips
                 job.update(lambda j: j.update(mode="finalize"))
                 step_render(job)
+                step_review(job)
+                step_publish(job)
             else:
                 if mode == "analyze":
                     job.update(lambda j: j.update(clips=[], analysis=None))
@@ -255,11 +264,14 @@ def run(job_id: str, mode: str = "full") -> None:
                 step_transcribe(job)
                 step_analyze(job)
                 step_montage(job)
+                step_derush(job)
                 from . import kpis
                 job.update(lambda j: kpis.attach(j, j.get("baselines")))   # notes, réseaux, vues estimées
                 review = bool(job.get()["options"].get("review"))
                 if not review:
                     step_render(job)
+                    step_review(job)
+                    step_publish(job)
         if review:
             # Mode « Je valide avant » : on s'arrête sur l'éditeur (frise, cadrage, sous-titres), rien n'est rendu.
             def to_review(j: dict) -> None:
@@ -394,10 +406,37 @@ def step_analyze(job: Job) -> None:
         c["style"] = opts.get("style") or "karaoke"
         c["layout"] = opts.get("layout") or "auto"
         c["created_at"] = created
-    job.update(lambda jj: jj.update(clips=clips, usage=usage,
-                                    analysis={"by": by, "summary": raw.get("summary"), "model": (usage or {}).get("model"),
-                                              "auto": opts["auto"], "max_clips": opts["clips"]}))
+    analysis = {"by": by, "summary": raw.get("summary"), "model": (usage or {}).get("model"), "auto": opts["auto"],
+                "max_clips": opts["clips"]}
+    if opts.get("auto_settings") and by == "claude":
+        screen = _decide_settings(job, j, key, settings, clips, tr["segments"])
+        if screen:
+            analysis["screen"] = screen
+    job.update(lambda jj: jj.update(clips=clips, usage=usage, analysis=analysis))
     job.step("analyze", "done", 1.0, f"{len(clips)} clips choisis")
+
+
+def _decide_settings(job: Job, j: dict, key: str, settings: dict, clips: list[dict], segments: list[dict]) -> str | None:
+    """Réglages choisis par l'IA posés sur chaque clip (analyze.decide_settings, trois images de la source par clip) ;
+    rend ce que Claude a vu d'affiché dans la vidéo. Un échec garde les réglages par défaut : le projet continue."""
+    from . import montage
+    video = job.dir / "proxy.mp4" if (job.dir / "proxy.mp4").exists() else source_file(job.dir)
+    model = settings.get("model_review") or "claude-sonnet-5-5"
+    job.step("analyze", "running", 0.5, f"Claude ({model}) choisit les réglages de chaque clip")
+    images = {c["id"]: montage.frames(video, c["start"], c["end"], 3) for c in clips} if video else {}
+    media = j.get("media") or {}
+    ratio = media.get("width", 16) / max(media.get("height", 9), 1)
+    try:
+        decided, usage = analyze.decide_settings(key, model, "medium", j["source"], clips, segments, images, ratio,
+                                                 j["options"].get("instructions") or "",
+                                                 j["options"].get("montage_instructions") or "")
+    except Exception as e:  # noqa: BLE001
+        print(f"[réglages] {e}", flush=True)
+        return None
+    costs.record("reglages", usage, job.id)
+    for c in clips:
+        analyze.apply_settings(c, decided["clips"].get(c["id"]) or {})
+    return decided["screen"] or None
 
 
 def step_render(job: Job, only: str | None = None) -> None:
@@ -416,6 +455,10 @@ def step_render(job: Job, only: str | None = None) -> None:
                 for c in jj["clips"]:
                     if c["id"] == cid:
                         c["status"] = status
+                        if status == "running" and not (c.get("ai_review") or {}).get("pending"):
+                            c.pop("ai_review", None)   # nouveau rendu : la relecture du précédent ne vaut plus
+                        if status == "running":
+                            c.pop("cover", None)       # miniature tirée de l'image du rendu précédent
                         c.update(extra or {})
             job.update(fn)
         mark("running")
@@ -436,7 +479,8 @@ def step_render(job: Job, only: str | None = None) -> None:
 
 def step_montage(job: Job) -> None:
     """Montage par calques proposé par l'IA pour chaque moment (réglage « montage_auto », avec une clé Anthropic). Un
-    moment dont le montage rate garde son cadrage simple : le projet continue."""
+    moment dont le montage rate garde son cadrage simple : le projet continue. Réglages choisis par l'IA : seulement
+    les moments dont le cadrage décidé est « compose » (ceux sans décision aussi)."""
     from . import montage
     key = store.secret("anthropic_key")
     settings = store.raw_settings()
@@ -452,6 +496,10 @@ def step_montage(job: Job) -> None:
     words = (store.read_json(job.id, "transcript.json", {}) or {}).get("words") or []
     model = settings.get("model_montage") or "claude-sonnet-5-5"
     clips = [c for c in j["clips"] if not c.get("composition")]
+    if j["options"].get("auto_settings"):
+        clips = [c for c in clips if ((c.get("ai_settings") or {}).get("framing") or {}).get("value", "compose") == "compose"]
+        if not clips:
+            return
     for n, clip in enumerate(clips):
         job.step("analyze", "running", 0.6 + 0.4 * n / len(clips), f"Montage IA : moment {n + 1}/{len(clips)}")
         try:
@@ -473,3 +521,134 @@ def step_montage(job: Job) -> None:
                         c["sub_bottom"] = sub_bottom
         job.update(put)
     job.step("analyze", "done", 1.0, f"{len(j['clips'])} moments montés")
+
+
+def step_derush(job: Job) -> None:
+    """Dérush des moments trouvés au rythme choisi au lancement (option `derush`). Un moment qui a déjà ses coupes
+    n'est pas repris ; la réponse de Claude gardée pour sa plage sert à une reprise après une coupure. Coupes qui
+    laisseraient moins de cuts.MIN_FINAL : gardées inactives."""
+    j = job.get()
+    rhythm = j["options"].get("derush") or "none"
+    todo = [c for c in j.get("clips") or [] if "derush" not in c]
+    if rhythm not in cuts.RHYTHMS or not todo:
+        return
+    src = source_file(job.dir) or (job.dir / "proxy.mp4" if (job.dir / "proxy.mp4").exists() else None)
+    words = (store.read_json(job.id, "transcript.json", {}) or {}).get("words") or []
+    for n, clip in enumerate(todo):
+        job.step("analyze", "running", None, f"Dérush : moment {n + 1}/{len(todo)}")
+        context = {k: clip.get(k) for k in ("title", "hook", "reason")}
+        try:
+            res = derush.compute(job.id, j, words, src, clip["start"], clip["end"], {"rhythm": rhythm}, None, context)
+        except Exception as e:  # noqa: BLE001  un moment sans dérush garde ses bornes : le projet continue
+            print(f"[dérush] {clip['id']} : {e}", flush=True)
+            continue
+        if res["usage"]:
+            costs.record("derush", res["usage"], job.id)
+        found = res["cuts"]
+        if res["duration"] < cuts.MIN_FINAL:
+            found = [{**c, "active": False} for c in found]
+
+        def put(jj: dict, cid: str = clip["id"], s: dict = res["derush"], found: list = found) -> None:
+            for c in jj["clips"]:
+                if c["id"] == cid:
+                    c.update(derush=s, cuts=found)
+        job.update(put)
+    job.step("analyze", "done", 1.0, f"{len(j['clips'])} moments dérushés")
+
+
+def step_review(job: Job, only: str | None = None) -> None:
+    """Relecture par l'IA de chaque clip rendu (réglages choisis par l'IA, avec une clé Anthropic) : une correction au
+    plus (réglages changés, nouveau rendu de ce clip), puis une seconde relecture. Reprise après une coupure : un clip
+    dont la correction est en cours (`ai_review.pending`) n'a plus que sa seconde relecture, jamais un autre rendu."""
+    j = job.get()
+    key = store.secret("anthropic_key")
+    if not j["options"].get("auto_settings") or not key:
+        return
+    todo = [c["id"] for c in j["clips"] if (only is None or c["id"] == only) and c.get("status") == "done"
+            and (not c.get("ai_review") or c["ai_review"].get("pending"))]
+    if not todo:
+        return
+    detail = j["steps"]["render"].get("detail")
+    model = store.raw_settings().get("model_review") or "claude-sonnet-5-5"
+    for n, cid in enumerate(todo):
+        job.step("render", "running", None, f"Relecture du clip {n + 1}/{len(todo)}")
+        try:
+            _review_clip(job, cid, key, model)
+        except Exception as e:  # noqa: BLE001  relecture impossible : le clip reste à revoir, les autres continuent
+            traceback.print_exc()
+            msg = str(e)[:300]
+
+            def fail(jj: dict, cid: str = cid, msg: str = msg) -> None:
+                for c in jj["clips"]:
+                    if c["id"] == cid:
+                        prev = c.get("ai_review") or {}
+                        c["ai_review"] = {"ok": False, "problems": [*(prev.get("problems") or []),
+                                                                    {"kind": "other", "detail": f"Relecture impossible : {msg}"}],
+                                          "fixed": bool(prev.get("fixed")), "reviews": prev.get("reviews", 0),
+                                          "changes": prev.get("changes") or {}, "error": msg}
+            job.update(fail)
+    job.step("render", "done", 1.0, detail)
+
+
+def _clip_images(job: Job, clip: dict) -> list[tuple[float, bytes]]:
+    from . import montage
+    images = montage.frames(job.dir / "clips" / clip["id"] / "clip.mp4", 0.0, cuts.final_duration(clip), 4)
+    if not images:
+        raise analyze.AnalyzeError("Images du clip illisibles.")
+    return images
+
+
+def _put_review(job: Job, cid: str, result: dict, patch: dict | None = None) -> None:
+    def fn(jj: dict) -> None:
+        for c in jj["clips"]:
+            if c["id"] == cid:
+                c.update(patch or {})
+                c["ai_review"] = result
+        if patch:
+            from . import kpis
+            kpis.attach(jj, jj.get("baselines"))   # note du montage à jour après la correction
+    job.update(fn)
+
+
+def _review_clip(job: Job, cid: str, key: str, model: str) -> None:
+    from . import review
+    j = job.get()
+    clip = next(c for c in j["clips"] if c["id"] == cid)
+    prev = clip.get("ai_review") or {}
+    if not prev.get("pending"):
+        first, usage = review.ask(key, model, clip, j, _clip_images(job, clip))
+        costs.record("relecture", usage, job.id)
+        if first["ok"]:
+            _put_review(job, cid, {"ok": True, "problems": [], "fixed": False, "reviews": 1, "changes": {}})
+            return
+        patch = review.fix_patch(clip, first["fix"], first["problems"])
+        if not patch:
+            _put_review(job, cid, {"ok": False, "problems": first["problems"], "fixed": False, "reviews": 1, "changes": {}})
+            return
+        # Correction notée avant le rendu : une reprise après une coupure ne corrige pas une seconde fois.
+        prev = {"ok": False, "problems": first["problems"], "fixed": True, "reviews": 1, "pending": True,
+                "changes": review.changes(clip, patch)}
+        _put_review(job, cid, prev, patch)
+        step_render(job, only=cid)
+    j = job.get()
+    clip = next(c for c in j["clips"] if c["id"] == cid)
+    done = {k: v for k, v in prev.items() if k != "pending"}
+    if clip.get("status") != "done":
+        _put_review(job, cid, {**done, "error": clip.get("error") or "Nouveau rendu raté."})
+        return
+    second, usage = review.ask(key, model, clip, j, _clip_images(job, clip))
+    costs.record("relecture", usage, job.id)
+    _put_review(job, cid, {**done, "ok": second["ok"], "problems": second["problems"], "reviews": 2})
+
+
+def step_publish(job: Job, only: str | None = None) -> None:
+    """Programmation automatique (option `auto_schedule`) des clips rendus, relus et bons : textes, miniature, créneau,
+    publication (autoschedule.run). Rien de ce qui rate ici n'arrête le projet : la raison reste sur le clip."""
+    j = job.get()
+    if not j["options"].get("auto_schedule") or not j["options"].get("auto_settings"):
+        return
+    from . import autoschedule
+    try:
+        autoschedule.run(job, only)
+    except Exception:  # noqa: BLE001
+        traceback.print_exc()

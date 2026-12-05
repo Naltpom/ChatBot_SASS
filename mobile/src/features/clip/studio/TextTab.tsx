@@ -1,10 +1,12 @@
-// Onglet Texte du studio : accroche, titre, légende, hashtags, style et hauteur des sous-titres, zones des applis.
+// Onglet Texte du studio : textes par plateforme écrits par l'IA, accroche, titre, légende, hashtags, style et hauteur des
+// sous-titres, zones des applis.
 import { useEffect, useRef, useState } from 'react'
 import { View } from 'react-native'
-import { SAFE_ZONES, STYLE_LABEL, captionHits, type Clip, type Platform9x16, type Style } from '../../../core/clip.ts'
+import { SAFE_ZONES, STYLE_LABEL, captionHits, type Clip, type ClipTexts, type Platform9x16, type Style } from '../../../core/clip.ts'
 import { DEFAULT_PLACEMENT, HASHTAGS_TIKTOK, parseHashtags, sameSubStyleForAll } from '../../../core/clip-editor.ts'
+import { platformTexts } from '../../../core/clip-jobs.ts'
 import { t } from '../../../lib/i18n'
-import { Button, Chip, Field, Row, Seg, Txt } from '../../../ui/kit'
+import { Button, Card, Chip, Field, Row, Seg, Txt } from '../../../ui/kit'
 import { space, useTheme } from '../../../ui/theme'
 import { Pill } from '../../admin/ui'
 import type { StudioTabProps } from '../contracts'
@@ -14,6 +16,8 @@ export interface TextTabProps extends StudioTabProps {
   safe: Platform9x16[]; setSafe(s: Platform9x16[]): void
   /** Modification de plusieurs clips à la fois. */
   editAll(fn: (cs: Clip[]) => Clip[]): void
+  /** Textes par plateforme du clip du serveur (programmation automatique). */
+  texts?: ClipTexts
 }
 
 const PLATFORMS = Object.keys(SAFE_ZONES) as Platform9x16[]
@@ -34,6 +38,7 @@ export function TextTab(p: TextTabProps) {
 
   return (
     <View style={{ gap: space.lg }}>
+      <PlatformTexts texts={p.texts} />
       <Field label={t('Accroche')} hint={t('À l’écran les 3 premières secondes. Courte : 8 mots au plus.')} maxLength={90}
         value={clip.hook} editable={!off} onChangeText={hook => update({ hook })} />
       <Field label={t('Titre')} maxLength={120} value={clip.title} editable={!off} onChangeText={title => update({ title })} />
@@ -76,6 +81,23 @@ export function TextTab(p: TextTabProps) {
       </View>
       <Button small title={t('Même style et hauteur de sous-titres pour tous')} disabled={off} style={{ alignSelf: 'flex-start' }}
         onPress={() => p.editAll(cs => sameSubStyleForAll(cs, { sub_bottom: clip.sub_bottom, style: clip.style }))} />
+    </View>
+  )
+}
+
+/** Textes de chaque plateforme écrits par l'IA ; appui long pour copier. */
+function PlatformTexts({ texts }: { texts?: ClipTexts }) {
+  const list = platformTexts(texts)
+  if (!list.length) return null
+  return (
+    <View style={{ gap: space.sm }} accessibilityLabel={t('Textes par plateforme (IA)')}>
+      <Txt small bold>{t('Textes par plateforme (IA)')}</Txt>
+      {list.map(x => (
+        <Card key={x.platform} style={{ gap: 4 }}>
+          <Txt small bold>{x.label}</Txt>
+          {x.fields.map(f => <Txt key={f.label} small selectable>{t('{label} : {detail}', { label: t(f.label), detail: f.value })}</Txt>)}
+        </Card>
+      ))}
     </View>
   )
 }

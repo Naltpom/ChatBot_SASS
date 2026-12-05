@@ -4,12 +4,12 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import type { Brick, Catalog, Definition, Rule } from '../../../core/chain.ts'
 import {
-  CHAIN_FORM_TEXTS, blockPaths, blockVariables, definitionToSend, fieldsOf, slotsOf, type Field,
+  CHAIN_FORM_TEXTS, blockPaths, blockVariables, compatibleVars, definitionToSend, fieldsOf, slotsOf, type Field,
 } from '../../../core/chain-form.ts'
 import {
   EDITOR_TEXTS, appendAt, blockFor, checkDraft, dateInput, dateText, draftOk, getAt, listInput, locateApiError, moveAt,
-  numberInput, pathKey, pickable, removeAt, ruleDraft, ruleIdParam, switchGroup, templateDraft, toggleChoice, toggleNot,
-  withVariable,
+  numberInput, pathKey, pickable, removeAt, ruleDraft, ruleIdParam, setParamAt, switchGroup, templateDraft, toggleChoice,
+  toggleNot, withVariable,
 } from './editor-logic.ts'
 
 // Même lecture des clés que scripts/i18n-check.mjs.
@@ -202,4 +202,50 @@ test('saisies : nombres, listes, choix, variables, dates, id', () => {
 test('automatisation enregistrée → brouillon complet', () => {
   const rule = { title: 'R', definition: { trigger: null } } as unknown as Rule
   assert.deepEqual(ruleDraft(rule), { title: 'R', definition: { trigger: null, conditions: [], steps: [] } })
+})
+
+const PUBLISH = brick('content.post.publish', 'action', {
+  platform: { type: 'string', enum: ['instagram', 'tiktok'], 'x-kinds': { instagram: ['video', 'story'], tiktok: ['video'] } },
+  kind: { type: 'string', enum: ['video', 'story'] },
+  account: { type: 'string', 'x-source': 'accounts', 'x-filter': 'platform' },
+  caption: { type: 'string' },
+  instagram_share_to_feed: { type: 'boolean', default: true, 'x-show-if': { platform: 'instagram' } },
+  tiktok_mode: { type: 'string', enum: ['draft'], default: 'draft', 'x-show-if': { platform: 'tiktok' } },
+})
+const PUBLISH_CATALOG: Catalog = {
+  bricks: [PUBLISH], templates: [],
+  choices: { accounts: [{ value: 'instagram:3', label: '@kiwi' }, { value: 'tiktok:4', label: '@kiwi.tt' }] },
+}
+const publishDef = (params: Record<string, unknown>): Definition =>
+  ({ trigger: null, conditions: [], steps: [{ key: PUBLISH.key, version: 1, params }] })
+const stepParams = (def: Definition) => def.steps[0].params
+
+test('saisie d’un paramètre : le bloc reçoit tous les paramètres rendus par changeParam', () => {
+  const saved = publishDef({ platform: 'tiktok', kind: 'video', account: 'tiktok:4', tiktok_mode: 'draft' })
+  const insta = setParamAt(saved, PUBLISH_CATALOG, ['steps', 0], 'platform', 'instagram')
+  assert.deepEqual(stepParams(insta), { platform: 'instagram', kind: 'video', tiktok_mode: 'draft', instagram_share_to_feed: true })
+  assert.deepEqual(stepParams(saved), { platform: 'tiktok', kind: 'video', account: 'tiktok:4', tiktok_mode: 'draft' })
+  const story = setParamAt(insta, PUBLISH_CATALOG, ['steps', 0], 'kind', 'story')
+  assert.equal('kind' in stepParams(setParamAt(story, PUBLISH_CATALOG, ['steps', 0], 'platform', 'tiktok')), false)
+  assert.equal('caption' in stepParams(setParamAt(insta, PUBLISH_CATALOG, ['steps', 0], 'caption', undefined)), false)
+  assert.deepEqual(stepParams(definitionToSend(insta, PUBLISH_CATALOG)),
+    { platform: 'instagram', kind: 'video', instagram_share_to_feed: true })
+})
+
+test('saisie d’un paramètre : brique inconnue posée telle quelle, bloc absent sans effet', () => {
+  const def = publishDef({ a: 1 })
+  assert.deepEqual(stepParams(setParamAt(def, CATALOG, ['steps', 0], 'b', 2)), { a: 1, b: 2 })
+  assert.equal(setParamAt(def, PUBLISH_CATALOG, ['trigger'], 'b', 2), def)
+})
+
+test('pilotes : aucune variable proposée, les comptes suivent la plateforme', () => {
+  const fields = fieldsOf(PUBLISH.params, { platform: 'instagram' }, PUBLISH_CATALOG.choices)
+  const vars = [{ name: 'trigger.platform', type: 'platform' }, { name: 'trigger.kind', type: 'text' },
+    { name: 'trigger.account', type: 'account' }]
+  const offered = (name: string) => compatibleVars(fields.find(f => f.name === name) ?? assert.fail(name), vars).map(v => v.name)
+  assert.deepEqual(offered('platform'), [])
+  assert.deepEqual(offered('kind'), [])
+  assert.deepEqual(offered('account'), ['trigger.account'])
+  assert.deepEqual(offered('caption'), ['trigger.platform', 'trigger.kind'])
+  assert.deepEqual(fields.find(f => f.name === 'account')?.options.map(o => o.value), ['instagram:3'])
 })

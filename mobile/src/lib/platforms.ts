@@ -83,7 +83,7 @@ const podcastDraft = (o: PodcastOpts, title: string, caption: string) => ({
 type Fmt = (n: number) => string
 type Row = [string, string]
 /** Options d'une cible telles que l'API les rend (brouillon de l'assistant, publication planifiée). */
-type ApiOptions = Record<string, any>   // eslint-disable-line @typescript-eslint/no-explicit-any
+type ApiOptions = Record<string, unknown>
 
 /** Ce que les règles d'un compte lisent de la publication en cours (problèmes bloquants). */
 export interface ProblemContext {
@@ -304,7 +304,7 @@ export const APP_PLATFORMS: Record<Platform, AppPlatform> = {
       diffs: o => [
         ...(o.title ? [['Titre YouTube', String(o.title)] as Row] : []),
         ...(Array.isArray(o.tags) && o.tags.length ? [['Mots-clés', o.tags.join(', ')] as Row] : []),
-        ...(o.privacy_status ? [['Visibilité', `${YT_PRIVACY_SHEET[o.privacy_status] || 'Privée'}${o.made_for_kids ? ' · pour enfants' : ''}`] as Row] : []),
+        ...(o.privacy_status ? [['Visibilité', `${YT_PRIVACY_SHEET[String(o.privacy_status)] || 'Privée'}${o.made_for_kids ? ' · pour enfants' : ''}`] as Row] : []),
       ],
       edit: { label: 'Titre YouTube', max: 100, multiline: false },
       manualTexts: (o, common) => {
@@ -426,7 +426,7 @@ export const APP_PLATFORMS: Record<Platform, AppPlatform> = {
     sheet: {
       ownLabel: 'Texte',
       diffs: o => [
-        ...(o.reply_control && o.reply_control !== 'everyone' ? [['Qui peut répondre', THREADS_REPLY_LABEL[o.reply_control] || String(o.reply_control)] as Row] : []),
+        ...(o.reply_control && o.reply_control !== 'everyone' ? [['Qui peut répondre', THREADS_REPLY_LABEL[String(o.reply_control)] || String(o.reply_control)] as Row] : []),
         ...(o.topic_tag ? [['Sujet', String(o.topic_tag)] as Row] : []),
         ...(o.crossreshare_to_ig ? [['Story Instagram', o.crossreshare_to_ig_status === 'FAILED' ? 'Échec' : 'Oui'] as Row] : []),
         ...(o.link ? [['Lien', String(o.link)] as Row] : []),
@@ -489,7 +489,7 @@ export const APP_PLATFORMS: Record<Platform, AppPlatform> = {
       ownLabel: 'Description',
       diffs: o => [
         ...(o.title ? [['Titre Facebook', String(o.title)] as Row] : []),
-        ...(o.format && o.format !== 'auto' ? [['Format', FACEBOOK_FORMAT[o.format] || String(o.format)] as Row] : []),
+        ...(o.format && o.format !== 'auto' ? [['Format', FACEBOOK_FORMAT[String(o.format)] || String(o.format)] as Row] : []),
         ...(o.link ? [['Lien', String(o.link)] as Row] : []),
       ],
       edit: { label: 'Description Facebook', max: 5000, multiline: true },

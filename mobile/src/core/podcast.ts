@@ -181,8 +181,8 @@ export function categoriesProblems(cats: readonly Category[]): string[] {
 
 /** Adresse lisible tirée d'un titre (« Contes d'automne » → « contes-d-automne »), même règle que le serveur. */
 export function slugify(text: string): string {
-  const s = (text || '').normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60).replace(/-+$/g, '')
+  const s = (text || '').normalize('NFKD').replaceAll(/[̀-ͯ]/g, '').toLowerCase()
+    .replaceAll(/[^a-z0-9]+/g, '-').replaceAll(/^-+|-+$/g, '').slice(0, 60).replaceAll(/-+$/g, '')
   return s.length >= 3 ? s : (s + '-podcast').slice(0, 60)
 }
 

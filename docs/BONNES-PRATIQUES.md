@@ -62,7 +62,7 @@ ESLint (configuration plate) : `cm/eslint.config.js` et `mobile/eslint.config.mj
 - Score d'une grille = (adoptés + 0,5 × partiels) / nombre de points, arrondi à l'entier.
 - Mesuré sur `cm/src` et `mobile/src` hors `core/` (copies générées de `shared/cm-core`).
 
-| grille | adoptés | partiels | absents | score sur 031b4429 |
+| grille | adoptés | partiels | absents | score sur 9be96cfa |
 |---|---|---|---|---|
 | site (31) | 19 | 4 | 8 | 68 % |
 | app (10) | 6 | 4 | 0 | 80 % |
@@ -241,12 +241,12 @@ Le React Compiler n'est pas activé ; ses règles préparent le code à l'être.
 
 Stock gelé restant : violations enregistrées par `eslint --suppress-all` dans `cm/eslint-suppressions.json` et
 `mobile/eslint-suppressions.json` (clé = chemin du fichier, puis règle, puis compteur) et pas encore corrigées. Chiffres
-du tableau sur 031b4429 ; chiffres à jour : `node shared/bonnes-pratiques.mjs score`.
+du tableau sur 9be96cfa ; chiffres à jour : `node shared/bonnes-pratiques.mjs score`.
 
 | | total | fichiers | principales règles |
 |---|---|---|---|
-| site | 208 | 69, dont 3 fichiers et 8 violations dans `src/core` | `set-state-in-effect` 74, `refs` 37, `require-description` 22, `no-unused-vars` 20, `prefer-string-replace-all` 14, `purity` 7, `prefer-at` 7, `no-explicit-any` 6, `css/use-baseline` 6, `immutability` 6 |
-| app | 209 | 82 | `set-state-in-effect` 81, `refs` 57, `no-explicit-any` 27, `require-description` 19, `no-restricted-imports` 5, `use-memo` 5 |
+| site | 135 | 59 | `set-state-in-effect` 74, `refs` 37, `purity` 7, `no-explicit-any` 6, `immutability` 6 |
+| app | 189 | 79 | `set-state-in-effect` 81, `refs` 57, `no-explicit-any` 27, `no-restricted-imports` 5, `use-memo` 5 |
 
 - `react-hooks/exhaustive-deps`, `incompatible-library` et `unsupported-syntax` sont sous le cliquet comme les autres
   règles : site 0, 0 et 0 violations gelées ; app 0, 0 et 0.
@@ -387,16 +387,10 @@ Une nouvelle exception s'ajoute à la configuration et à ce tableau dans la mê
 Le lot qui adopte `@starting-style` (S27) l'ajoute à `allowAtRules` : `css/use-baseline` le signale même dans un
 `@supports`, et sans lui l'élément apparaît seulement sans transition.
 
-Gelés exprès dans le stock (6), tous dans `cm/src/styles.css`, à traiter en lot :
-
-| fonction | nombre | correction |
-|---|---|---|
-| `backdrop-filter` | 4 | déclaration non préfixée dans un `@supports (backdrop-filter: blur(1px))` placé juste après sa règle, préfixe `-webkit-` laissé dans la règle là où il y est |
-| `clip` | 2 | `clip-path: inset(50%)` |
-
-Ces corrections ne changent pas le rendu des navigateurs cibles et n'ajoutent aucun repli pour un navigateur sans la
-fonction. Même forme que `backdrop-filter` pour `background-clip: text` et `field-sizing` ; `:fullscreen` : règles
-enveloppées telles quelles dans `@supports selector(:fullscreen)` ; `word-break: break-word` →
+Correction d'une fonction hors Baseline sans changer le rendu des navigateurs cibles ni ajouter de repli : déclaration
+non préfixée dans un `@supports` qui la teste, placé juste après sa règle, préfixe `-webkit-` laissé dans la règle là
+où il y est (`backdrop-filter`, `background-clip: text`, `field-sizing`) ; `clip` → `clip-path: inset(50%)` ;
+`:fullscreen` : règles enveloppées telles quelles dans `@supports selector(:fullscreen)` ; `word-break: break-word` →
 `overflow-wrap: anywhere`.
 
 Formes de `@supports` acceptées par la règle : une condition par fonction utilisée, par exemple

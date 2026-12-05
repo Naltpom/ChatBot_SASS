@@ -4,7 +4,7 @@
 Les briques sont relues à chaque `catalog()` : une plateforme ajoutée ou retirée de `platforms.ALL` (tests :
 `platforms.registered`) change aussitôt les énumérations. Pour un même registre, ce sont les mêmes objets (le contrôle
 des clés en double compare les briques par identité). Une brique qu'aucune plateforme n'offre n'est pas produite.
-Déclarées sans `run` : `available` rend faux.
+Celles de `community`, déclarées sans `run` : `available` rend faux.
 
 Les options de publication de chaque adaptateur (`options_schema`) sont mises à plat dans les paramètres :
 `<plateforme>_<clé>`, montrées par `x-show-if`, restreintes par `unattended_options` (une automatisation publie sans
@@ -22,7 +22,8 @@ from src.services.platforms.base import PlatformAdapter
 
 Adapters = tuple[PlatformAdapter, ...]
 # Noms réservés aux paramètres communs de la brique : aucune option à plat ne doit se lire comme l'un d'eux.
-COMMON_PARAMS = ("platform", "kind", "account", "source", "asset", "post", "media_url", "title", "caption", "when")
+COMMON_PARAMS = ("platform", "kind", "account", "source", "asset", "post", "media_url", "title", "caption", "when",
+                 "delay_minutes", "scheduled_at")
 YES_NO = {"no": False, "yes": True}
 WORDS = {False: "no", True: "yes"}
 

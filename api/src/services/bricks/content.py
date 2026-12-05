@@ -1,9 +1,10 @@
-"""Briques de Content : publication tirée du registre des plateformes, options de chaque plateforme à plat (voir
-`_platform_made`), déclencheurs `content.target.<quoi>` lus dans `cm_events` et conditions sur une publication ou une
-cible.
+"""Briques de Content : publication tirée du registre des plateformes (paramètres communs et exécution dans
+`content_publish`, options de chaque plateforme à plat dans `_platform_made`), déclencheurs `content.target.<quoi>`
+lus dans `cm_events` et conditions sur une publication ou une cible.
 
-Une condition lit son sujet dans les variables du déclencheur : `ctx.vars["trigger"]["post.id"]` ou
-`["target.id"]`.
+Une condition ou une action lit son sujet par `subject` : `post.id` de la dernière action jouée qui en rend un, à
+tout niveau (`last_post` de l'exécution : une publication créée ou complétée plus tôt, même dans un `if` ou une
+boucle), sinon celui du déclencheur ; `target.id` du déclencheur.
 """
 from __future__ import annotations
 
@@ -14,7 +15,8 @@ from sqlalchemy import select
 from src.models.cm import T_CANCELLED, T_FAILED, T_FINAL, T_PUBLISHED, CmPost, CmTarget
 from src.services import cm_bricks as b
 from src.services import cm_service as cm
-from src.services.bricks._platform_made import Adapters, platform_options, platform_param, producer, unavailable
+from src.services.bricks import content_publish as publish
+from src.services.bricks._platform_made import Adapters, platform_options, platform_param, producer
 from src.services.bricks.content_sources import FILTERS, account_value, groups_of, matches
 from src.services.platforms.base import KNOWN_KINDS
 
@@ -29,17 +31,17 @@ def _publish(adapters: Adapters) -> Optional[b.Brick]:
     kinds = [k for k in KNOWN_KINDS if any(k in a.kinds for a in adapters)]
     options, required = platform_options(adapters)
     return b.Brick(
-        key="content.post.publish", kind="action", version=1, provider="content",
+        key=publish.KEY, kind="action", version=1, provider="content",
         label="Publier", label_en="Publish",
         summary="publier sur {platform}", summary_en="publish on {platform}",
-        params={"type": "object", "required": ["platform", "kind", *required], "properties": {
+        params={"type": "object", "required": ["platform", "kind", *publish.REQUIRED, *required], "properties": {
             "platform": {**platform_param(adapters), "x-kinds": {a.name: list(a.kinds) for a in adapters}},
             "kind": {"type": "string", "enum": kinds, "title": "Format", "title_en": "Format",
                      "x-labels": [KIND_LABELS.get(k, (k, k))[0] for k in kinds],
                      "x-labels_en": [KIND_LABELS.get(k, (k, k))[1] for k in kinds]},
-            **options}},
-        outputs={"post.id": "post", "target.id": "target", "target.platform": "platform"},
-        effect="publish", available=unavailable,
+            **publish.PARAMS, **options}},
+        outputs=dict(publish.OUTPUTS), effect="publish", cost=publish.PUBLISH_COST,
+        run=publish.run, dry_run=publish.dry_run, validate=publish.validate,
     )
 
 
@@ -49,6 +51,14 @@ def _made(adapters: Adapters) -> tuple[Optional[b.Brick], ...]:
 
 
 def subject(ctx: b.RunContext, name: str) -> Optional[int]:
+    """Une étape qui rend `post.id` sans valeur (essai d'une publication qui n'est pas créée) le garde vide : il ne
+    revient pas à la publication du déclencheur. Sans `last_post`, les étapes de premier niveau."""
+    if name == "post.id" and "last_post" in ctx.vars:
+        return ctx.vars["last_post"]
+    if name == "post.id":
+        played = [out for out in ctx.vars.get("steps") or [] if isinstance(out, dict) and "post.id" in out]
+        if played:
+            return played[-1]["post.id"]
     return (ctx.vars.get("trigger") or {}).get(name)
 
 

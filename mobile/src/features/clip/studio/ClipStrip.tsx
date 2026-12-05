@@ -2,6 +2,7 @@
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native'
 import { fmtTime, type Clip } from '../../../core/clip.ts'
 import { CLIP_STATE, LOCKED } from '../../../core/clip-editor.ts'
+import { finalDuration } from '../../../core/clip-derush.ts'
 import { PUBLICATION_MARK } from '../../../core/clip-jobs.ts'
 import { t } from '../../../lib/i18n'
 import { Button, Icon, IconButton, Row, Txt } from '../../../ui/kit'
@@ -47,7 +48,7 @@ export function ClipStrip({ clips, index, readOnly, t: time, save, onGo, onAdd, 
         {clips.map((x, i) => {
           const st = CLIP_STATE[x.status] ?? { label: x.status, tone: 'muted' as const }
           const on = i === index
-          const meta = [`${Math.round(x.end - x.start)} s`, x.score != null ? String(x.score) : '', x.publication ? PUBLICATION_MARK[x.publication.state] : ''].filter(Boolean).join(' · ')
+          const meta = [`${Math.round(finalDuration(x))} s`, x.score != null ? String(x.score) : '', x.publication ? PUBLICATION_MARK[x.publication.state] : ''].filter(Boolean).join(' · ')
           return (
             <Pressable key={x.id} onPress={() => onGo(i)} accessibilityRole="button" accessibilityState={{ selected: on }}
               accessibilityLabel={t('Clip {i} : {title}, {state}', { i: i + 1, title: x.title || t('Moment'), state: t(st.label) })}

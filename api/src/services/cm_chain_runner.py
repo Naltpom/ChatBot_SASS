@@ -3,7 +3,8 @@
 garde-fous de la règle et notifications. Valeurs du journal bornées et masquées par cm_chain_journal.
 
 `ctx.vars` : `{"trigger": {sortie: valeur}, "steps": [sorties de l'étape 1, …, de l'étape N]}` (étapes de premier
-niveau), plus `"hook": {nom: valeur}` pour un webhook reçu ; les gabarits sont rendus sur les noms complets à plat
+niveau), plus `"hook": {nom: valeur}` pour un webhook reçu et `"last_post"`, le `post.id` de la dernière action qui en
+rend un, à tout niveau ; les gabarits sont rendus sur les noms complets à plat
 (`trigger.video.id`, `steps.1.post.id`, `hook.titre`). Une
 exécution en attente garde dans `resume_on` le chemin du bloc qui attend (`[2, "then", 0]`, `[1, "steps", 3, 0]`
 pour le 4ᵉ élément d'une boucle), l'événement déclencheur et les listes des boucles ; seules ces listes et les données
@@ -277,13 +278,19 @@ class _Play:
             if brick.effect == "external" and not self.ctx.dry and self.ctx.deadline is not None \
                     and time.monotonic() >= self.ctx.deadline:
                 return self.defer(path, again or {})
-            outcome = await self.call(brick, params, again)
+            outcome = await self.call(brick, params, again, path)
             self.journal(node, brick, outcome.status, outcome.reason, params, outcome.output, outcome.attempts)
             for kind, object_id in outcome.produced:
                 self.db.add(CmChainProduced(object_kind=str(kind)[:20], object_id=int(object_id), run_id=self.run.id,
                                             rule_id=self.run.rule_id))
+            if outcome.produced and brick.effect == "publish":
+                # La publication est déjà commitée par la brique : sa trace l'est aussitôt, pour que l'anti-boucle
+                # la voie même si la suite de l'exécution échoue ou est annulée.
+                await self.db.commit()
             if len(path) == 1:
                 self.output(path[0], outcome.output)
+            if "post.id" in outcome.output:
+                self.ctx.vars["last_post"] = outcome.output["post.id"]
             if outcome.status == "waiting":
                 return await self.wait(path, brick, params, outcome)
             if outcome.status != "ok":
@@ -313,15 +320,15 @@ class _Play:
                 return end
         return None
 
-    async def call(self, brick: cm_bricks.Brick, params: dict, again: Optional[dict]) -> Outcome:
-        self.ctx.again = again
+    async def call(self, brick: cm_bricks.Brick, params: dict, again: Optional[dict], path: list) -> Outcome:
+        self.ctx.again, self.ctx.path = again, tuple(path)
         try:
             return await (brick.dry_run if self.ctx.dry else brick.run)(self.ctx, params)
         except Exception as e:  # noqa: BLE001 - une brique qui lève échoue seule, le moteur continue
             logger.exception("Chain : brique %s en échec (règle %s)", brick.key, self.run.rule_id)
             return Outcome("failed", reason=type(e).__name__)
         finally:
-            self.ctx.again = None
+            self.ctx.again, self.ctx.path = None, ()
 
     def state(self, path: list) -> dict:
         event = {**_event_json(self.event), "data": bounded(self.event.data)}
@@ -442,6 +449,8 @@ async def resume(db, run: CmChainRun, catalog: Bricks, opened_of: OpenedOf, woke
                 "steps": list((run.vars or {}).get("steps") or [])}
     if (run.vars or {}).get("hook"):
         ctx.vars["hook"] = dict(run.vars["hook"])
+    if "last_post" in (run.vars or {}):
+        ctx.vars["last_post"] = run.vars["last_post"]
     if state.get("wait") and woke is None:
         if waiting is not None:
             waiting.reason_code = Reason.TIMEOUT

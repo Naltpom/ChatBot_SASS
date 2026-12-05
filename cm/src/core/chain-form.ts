@@ -25,6 +25,8 @@ export interface Field {
   /** Valeur encore à compléter (modèle) : obligatoire avant d'activer. */
   toFill: boolean
   options: Choice[]
+  /** La source d'un choix a des valeurs : une liste vide après le filtre `x-filter` ne laisse alors rien passer. */
+  choicesLoaded: boolean
   source?: string
   min?: number
   max?: number
@@ -39,7 +41,7 @@ export interface Variable { name: string; type: string }
 const KINDS_PARAM = 'kind'
 const TEXT_VARS: VarType[] = ['text', 'number', 'integer', 'bool', 'datetime', 'duration', 'url', 'platform']
 const SOURCE_VARS: Record<string, VarType[]> = {
-  accounts: ['account'], groups: ['group'], platforms: ['platform'], 'chain.secrets': [],
+  accounts: ['account'], groups: ['group'], platforms: ['platform'], 'chain.secrets': [], library_sources: [],
 }
 const SCALARS = ['string', 'number', 'integer']
 
@@ -57,7 +59,20 @@ function kindOf(s: ParamSchema): { kind: FieldKind; multiple: boolean; itemKind?
   return { kind: one.type === 'string' ? 'text' : one.type as FieldKind, multiple }
 }
 
-function varTypesOf(kind: FieldKind, itemKind: ItemKind | undefined, source: string | undefined, options: Choice[]): VarType[] {
+/** Pilotes d'une brique, comme l'API : `kind`, un champ porteur d'`x-kinds`, un champ nommé dans le `x-show-if` d'un
+ *  autre, ou une énumération à une seule valeur. Leur valeur décide des champs montrés ou des valeurs permises : ils
+ *  n'acceptent aucune variable. */
+function pilotNames(props: Record<string, ParamSchema>): Set<string> {
+  const named = new Set(Object.values(props).flatMap(s => Object.keys(s['x-show-if'] ?? {})))
+  return new Set(Object.entries(props).filter(([name, s]) =>
+    name === KINDS_PARAM || Object.keys(s['x-kinds'] ?? {}).length > 0 || named.has(name) || s.enum?.length === 1).map(([name]) => name))
+}
+
+const isVarType = (v: unknown): v is VarType => (VAR_TYPES as readonly unknown[]).includes(v)
+
+function varTypesOf(kind: FieldKind, itemKind: ItemKind | undefined, source: string | undefined, options: Choice[],
+  xVar: unknown): VarType[] {
+  if (isVarType(xVar)) return [xVar]
   const k = kind === 'list' ? itemKind : kind
   switch (k) {
     case 'text': return TEXT_VARS
@@ -92,20 +107,32 @@ function enumOptions(name: string, one: ParamSchema, props: Record<string, Param
   return values.map(v => ({ value: v, label: enumLabel(one, v) }))
 }
 
+// Les choix d'un compte valent « <plateforme>:<id> » : `x-filter` nomme le voisin qui donne la plateforme. Tant qu'il
+// n'a pas de valeur, tous les choix restent proposés.
+function choiceOptions(s: ParamSchema, one: ParamSchema, all: Choice[], params: Record<string, unknown>): Choice[] {
+  const by = s['x-filter'] ?? one['x-filter']
+  const chosen = by ? params[by] : undefined
+  if (typeof chosen !== 'string' || !chosen || isVariable(chosen)) return all
+  return all.filter(o => String(o.value).startsWith(`${chosen}:`))
+}
+
 /** Champs visibles d'un schéma de paramètres, dans l'ordre de `properties`. */
 export function fieldsOf(schema: ParamSchema, params: Record<string, unknown>, choices: Catalog['choices']): Field[] {
   const props = schema.properties ?? {}
+  const pilots = pilotNames(props)
   return Object.entries(props).filter(([name]) => shown(name, props, params, new Set())).map(([name, s]) => {
     const { kind, multiple, itemKind } = kindOf(s)
     const one = (s.type === 'array' ? s.items : s) ?? {}
     const source = s['x-source'] ?? one['x-source']
-    const options = kind === 'choice' ? choices[source ?? ''] ?? [] : kind === 'enum' ? enumOptions(name, one, props, params) : []
+    const all = kind === 'choice' ? choices[source ?? ''] ?? [] : []
+    const options = kind === 'choice' ? choiceOptions(s, one, all, params)
+      : kind === 'enum' ? enumOptions(name, one, props, params) : []
     return {
-      name, label: s.title || name, kind, multiple, itemKind, source, options,
+      name, label: s.title || name, kind, multiple, itemKind, source, options, choicesLoaded: all.length > 0,
       required: (schema.required ?? []).includes(name),
       toFill: isToFill(params[name]),
       min: one.minimum, max: one.maximum, maxLength: one.maxLength,
-      varTypes: varTypesOf(kind, itemKind, source, options),
+      varTypes: pilots.has(name) ? [] : varTypesOf(kind, itemKind, source, options, s['x-var']),
     }
   })
 }
@@ -259,7 +286,7 @@ function checkOne(field: Field, v: unknown, vars: readonly Variable[]): Check {
     case 'enum': return field.options.some(o => o.value === v) ? null : { code: 'enum' }
     case 'choice':
       if (typeof v !== 'string' && typeof v !== 'number') return { code: 'type' }
-      return !field.options.length || field.options.some(o => o.value === v) ? null : { code: 'enum' }
+      return !field.choicesLoaded || field.options.some(o => o.value === v) ? null : { code: 'enum' }
     default: return null
   }
 }
@@ -336,6 +363,49 @@ export function validateParams(schema: ParamSchema, params: Record<string, unkno
 export function paramsToSend(schema: ParamSchema, params: Record<string, unknown>): Record<string, unknown> {
   const props = schema.properties ?? {}
   return Object.fromEntries(Object.entries(params).filter(([k]) => k in props && shown(k, props, params, new Set())))
+}
+
+// Une valeur saisie dans un pilote retire ce qu'elle ne permet plus : les comptes d'une autre plateforme dans les champs
+// dont `x-filter` la nomme, et une nature absente de son `x-kinds`. Une variable ou une valeur à compléter reste. Rend
+// les clés à retirer ; les listes sont filtrées dans `next`.
+function dropStale(props: Record<string, ParamSchema>, next: Record<string, unknown>, name: string, value: string): Set<string> {
+  const gone = new Set<string>()
+  const keep = (v: unknown) => typeof v !== 'string' || WHOLE_VAR_RE.test(v) || v.startsWith(`${value}:`)
+  for (const [k, s] of Object.entries(props)) {
+    if ((s['x-filter'] ?? s.items?.['x-filter']) !== name) continue
+    const v = next[k]
+    if (Array.isArray(v)) next[k] = v.filter(keep)
+    else if (!keep(v)) gone.add(k)
+  }
+  const kinds = props[name]?.['x-kinds']?.[value]
+  const kind = next[KINDS_PARAM]
+  if (Array.isArray(kinds) && typeof kind === 'string' && !isVariable(kind) && !kinds.includes(kind)) gone.add(KINDS_PARAM)
+  return gone
+}
+
+/** Paramètres après la saisie de `value` dans `name` (`undefined` retire la valeur), chaque clé gardée à sa place : ce
+ *  que la nouvelle valeur d'un pilote ne permet plus est retiré (`dropStale`), puis chaque champ qui redevient visible
+ *  sans valeur reprend son défaut, jusqu'aux champs que ce défaut fait apparaître à leur tour. */
+export function changeParam(schema: ParamSchema, params: Record<string, unknown>, name: string,
+  value: unknown): Record<string, unknown> {
+  const props = schema.properties ?? {}
+  let next: Record<string, unknown> = { ...params, [name]: value }
+  const gone = typeof value === 'string' && !isVariable(value) ? dropStale(props, next, name, value) : new Set<string>()
+  if (value === undefined) gone.add(name)
+  next = Object.fromEntries(Object.entries(next).filter(([k]) => !gone.has(k)))
+  const hidden = new Set(Object.keys(props).filter(k => !shown(k, props, params, new Set())))
+  for (let changed = true; changed;) {
+    changed = false
+    for (const [k, s] of Object.entries(props)) {
+      if (!hidden.has(k) || !shown(k, props, next, new Set())) continue
+      hidden.delete(k)
+      if (s.default !== undefined && isEmpty(next[k])) {
+        next[k] = s.default
+        changed = true
+      }
+    }
+  }
+  return next
 }
 
 /** Bloc neuf d'une brique, avec les valeurs par défaut de son schéma. */

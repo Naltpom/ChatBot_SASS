@@ -1,11 +1,12 @@
 // Proto Cut (/admin/proto-cut) : appels à /api/cm/admin/proto-cut/… (superadmins ; contrat dans
 // api/src/protocut/router.py). Prototype à part : rien d'autre dans cm n'utilise ces appels.
 import { call } from '../api'
-import { CLIP_BASE, IMPORT_MAX_FAILS, clipFilePath, importRetryDelay, proxyPath, thumbPath } from '../core/clip.ts'
+import { CLIP_BASE, IMPORT_MAX_FAILS, clipFilePath, derushPath, importRetryDelay, proxyPath, thumbPath } from '../core/clip.ts'
 import type {
-  Box, Candidate, Clip, Composition, Costs, Job, JobSummary, Options, SearchItem, SearchQuery, Settings, Source, Status,
+  Box, Candidate, Clip, Composition, Costs, DerushResult, Job, JobSummary, Options, SearchItem, SearchQuery, Settings, Source, Status,
   SuggestCost, Template, Transcript, TrackResult, UploadStart, UploadState,
 } from '../core/clip.ts'
+import type { derushBody } from '../core/clip-derush.ts'
 
 export type * from '../core/clip.ts'
 
@@ -62,6 +63,9 @@ export const detect = (id: string, body: { t?: number | null; start: number; end
   send<{ items: Candidate[] }>('POST', `/jobs/${id}/detect`, body)
 export const clipScheduled = (id: string, cid: string, body: { post_id: number; at: string; accounts: string[] }) =>
   send<Job>('POST', `/jobs/${id}/clips/${cid}/scheduled`, body)
+/** Coupes du dérush d'une plage, sans rien enregistrer : le studio les envoie ensuite avec le brouillon. */
+export const derush = (id: string, body: ReturnType<typeof derushBody>) =>
+  call<DerushResult>(derushPath(id), { method: 'POST', body: JSON.stringify(body) })
 export const thumbUrl = thumbPath
 
 /** Import d'un fichier par morceaux (le nginx de cm limite chaque requête à 10 Mo). Une coupure (réseau, redémarrage du

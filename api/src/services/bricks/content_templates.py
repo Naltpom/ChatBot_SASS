@@ -1,5 +1,6 @@
 """Modèles d'automatisation de Content : rattrapage, cross-post, relance d'un échec, alertes sur les chiffres d'une
-vidéo. Les textes des notifications sont en français : la personne les modifie dans l'éditeur."""
+vidéo, brouillon d'une nouvelle vidéo de la bibliothèque. Les textes des notifications sont en français : la personne
+les modifie dans l'éditeur."""
 from __future__ import annotations
 
 from src.services import cm_bricks as b
@@ -104,5 +105,22 @@ b.template(
         ],
         "steps": [{"key": "chain.notify.me", "version": 1, "params": {
             "text": "« {{trigger.video.title}} » n'a que {{trigger.video.views}} vues après 24 h."}}],
+    },
+)
+
+b.template(
+    "content.library_autopost", provider="content", jobs=("video_creator", "social_media_manager"),
+    title="Nouvelle vidéo dans un dossier Drive → brouillon", title_en="New video in a Drive folder → draft",
+    description="Quand une vidéo arrive dans le dossier Drive choisi, préparer sa publication sur le compte choisi, "
+                "en brouillon à valider au prochain créneau libre.",
+    description_en="When a video arrives in the chosen Drive folder, prepare its post on the chosen account, as a "
+                   "draft to approve at the next free slot.",
+    gain="Déposer la vidéo dans le Drive suffit : il ne reste qu'à valider.",
+    gain_en="Dropping the video in the Drive is enough: all that's left is to approve it.",
+    definition={
+        "trigger": {"key": "library.asset.added", "version": 1, "params": {"source": b.to_fill()}},
+        "steps": [{"key": "content.post.publish", "version": 1, "params": {
+            "platform": b.to_fill(), "kind": "video", "account": b.to_fill(), "source": "asset",
+            "asset": "{{trigger.asset.id}}", "title": b.to_fill(), "when": "draft", "tiktok_mode": "draft"}}],
     },
 )

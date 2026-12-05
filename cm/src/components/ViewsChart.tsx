@@ -117,7 +117,8 @@ export default function ViewsChart({ series: all, metric = 'views', mode = 'dail
   const base = y(Math.max(bottom, Math.min(0, top)))
   // « Par jour » : la journée en cours n'est pas finie (quelques vues seulement) : pointillé, pas un vrai creux.
   const todayIso = new Date().toLocaleDateString('sv-SE')
-  const partial = mode === 'daily' && series.length > 1 && series[series.length - 1].day >= todayIso ? series.length - 1 : -1
+  const lastDay = series.at(-1)?.day
+  const partial = mode === 'daily' && series.length > 1 && lastDay != null && lastDay >= todayIso ? series.length - 1 : -1
   const lines = shown.map(p => {
     const runs: { i: number; pt: Pt }[][] = []
     let cur: { i: number; pt: Pt }[] = []
@@ -129,13 +130,14 @@ export default function ViewsChart({ series: all, metric = 'views', mode = 'dail
     if (cur.length) runs.push(cur)
     const stroke = runs.map(r => smooth(r.map(q => q.pt))).join('')
     const area = runs.filter(r => r.length > 1)
-      .map(r => `${smooth(r.map(q => q.pt))}L${r[r.length - 1].pt.x},${base}L${r[0].pt.x},${base}Z`).join('')
+      .map(r => `${smooth(r.map(q => q.pt))}L${r.at(-1)?.pt.x},${base}L${r[0].pt.x},${base}Z`).join('')
     const bridges = runs.slice(1).map((r, k) => {
-      const a = runs[k][runs[k].length - 1].pt, b = r[0].pt
+      const a = runs[k].at(-1)?.pt, b = r[0].pt
+      if (!a) return ''
       return `M${a.x},${a.y}L${b.x},${b.y}`
     }).join('')
     const lone = runs.filter(r => r.length === 1).map(r => r[0].pt)
-    const last = runs.length ? runs[runs.length - 1][runs[runs.length - 1].length - 1] : null
+    const last = runs.at(-1)?.at(-1) ?? null
     const now = partial >= 0 ? get(series[partial], p) : null
     const pending = last && now != null ? `M${last.pt.x},${last.pt.y}L${x(partial)},${y(now)}` : ''
     return { p, stroke, area, bridges, lone, last, pending, nowPt: now != null ? { x: x(partial), y: y(now) } : null }
@@ -148,7 +150,8 @@ export default function ViewsChart({ series: all, metric = 'views', mode = 'dail
       .sort((a, b) => a.y - b.y)
     : []
   for (let k = 1; k < tags.length; k++) tags[k].ty = Math.max(tags[k].ty, tags[k - 1].ty + 16)
-  const overflow = tags.length ? tags[tags.length - 1].ty - (PAD_T + ih) : 0
+  const lastTag = tags.at(-1)
+  const overflow = lastTag ? lastTag.ty - (PAD_T + ih) : 0
   if (overflow > 0) tags.forEach(tg => { tg.ty -= overflow })
   for (let k = tags.length - 2; k >= 0; k--) tags[k].ty = Math.min(tags[k].ty, tags[k + 1].ty - 16)
 

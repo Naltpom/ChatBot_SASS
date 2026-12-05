@@ -33,9 +33,11 @@ export type StepName = 'source' | 'download' | 'transcribe' | 'analyze' | 'rende
 export type JobStatus = 'queued' | 'running' | 'done' | 'error' | 'interrupted' | 'review'
 
 export interface Settings {
-  model: string; model_suggest: string; model_montage: string; montage_auto: boolean; effort: string; whisper_model: string; language: string; max_source_min: number
+  model: string; model_suggest: string; model_montage: string; model_review: string; montage_auto: boolean; effort: string; whisper_model: string; language: string; max_source_min: number
   clips: number; min_sec: number; max_sec: number; style: Style; layout: Layout; instructions: string
   review: boolean; sub_bottom: number; sub_side: number; hook_top: number
+  /** Dérush appliqué par défaut à chaque moment trouvé au lancement. */
+  derush?: DerushChoice
   has_key: boolean; key_hint: string | null; has_cookies: boolean; has_proxy: boolean
   pc_url: string; pc_always: boolean; has_pc_token: boolean
   models: string[]; whisper_models: string[]
@@ -56,7 +58,69 @@ export interface Options {
   language?: string; whisper_model?: string; model?: string; instructions?: string
   /** « ai » : chaque clip arrive monté par l'IA ; « simple » : clips seulement (montage à la demande). */
   montage?: 'ai' | 'simple'; montage_instructions?: string
+  /** Réglages de chaque clip choisis par l'IA ; seulement avec `montage: 'ai'` et une clé Anthropic. */
+  auto_settings?: boolean
+  /** Programmation automatique des clips relus et bons ; seulement avec `auto_settings`. */
+  auto_schedule?: AutoSchedule
+  /** Dérush de chaque moment trouvé (défaut : celui des réglages). */
+  derush?: DerushChoice
 }
+export type DerushRhythm = 'none' | 'light' | 'normal' | 'nervous' | 'custom'
+/** Choix du lancement et des réglages : un rythme de la table, ou aucun dérush. */
+export type DerushChoice = Exclude<DerushRhythm, 'custom'>
+/** Réglages du dérush d'un clip (docs/PROTO_CUT.md, « Dérush des clips ») ; `rhythm: 'none'` vient seul. `silence_min` et
+ *  `breath` en secondes. */
+export interface Derush {
+  rhythm: DerushRhythm
+  silence_min?: number; breath?: number; fillers?: boolean; false_starts?: boolean; off_topic?: boolean; keep_reactions?: boolean
+}
+export type CutKind = 'silence' | 'filler' | 'false_start' | 'off_topic'
+/** Coupe du dérush, en secondes de la source ; seules les coupes actives d'un clip dont le rythme n'est pas `none` sont
+ *  appliquées. Une coupe `off_topic` arrive inactive : c'est une proposition. */
+export interface Cut { start: number; end: number; kind: CutKind; reason: string; active: boolean }
+/** Réponse de POST /jobs/{id}/derush : `duration` = durée finale ; `ai` dit d'où viennent faux départs et hors sujet ;
+ *  `notice` = message à afficher ; `cost` = appel à Claude relevé. */
+export interface DerushResult {
+  derush: Derush; cuts: Cut[]; duration: number; ai: 'off' | 'cache' | 'claude' | 'local' | 'error'; notice: string | null
+  cost: SuggestCost | null
+}
+export type TikTokPrivacy = 'PUBLIC_TO_EVERYONE' | 'MUTUAL_FOLLOW_FRIENDS' | 'FOLLOWER_OF_CREATOR' | 'SELF_ONLY'
+export type AutoPlatform = 'tiktok' | 'youtube' | 'instagram' | 'facebook'
+/** Programmation automatique (api/src/protocut/autoschedule.py) : `per_day` créneaux (1 à 24) entre `from` et `to`
+ *  (« HH:MM », 30 min au moins) dans le fuseau IANA `tz` ; comptes d'un même espace `org_id`. `label` est ajouté par
+ *  l'API. `tiktok` est obligatoire avec un compte TikTok. */
+export interface AutoSchedule {
+  org_id: number | null
+  accounts: { platform: AutoPlatform; account_id: number; label?: string }[]
+  per_day: number; from: string; to: string; tz: string
+  tiktok?: { privacy_level: TikTokPrivacy; allow_comment?: boolean; allow_duet?: boolean; allow_stitch?: boolean; is_aigc?: boolean }
+}
+/** Décision de l'IA pour un réglage d'un clip, avec sa raison courte. */
+export interface AiChoice<T> { value: T; reason: string }
+/** Réglages choisis par l'IA ; un réglage illisible est absent. `sub_bottom`, `hook_top` : parts de la hauteur depuis
+ *  le haut ; `duration` en secondes. */
+export interface AiSettings {
+  duration?: AiChoice<number>; style?: AiChoice<Style>; sub_bottom?: AiChoice<number>; hook_top?: AiChoice<number>
+  framing?: AiChoice<Layout>; tracking?: AiChoice<boolean>
+}
+export type ReviewProblemKind = 'face_cut' | 'sub_on_face' | 'sub_on_text' | 'app_zone' | 'empty_band' | 'subject_lost' | 'other'
+/** Relecture du clip rendu : `ok` faux = « à revoir » ; `reviews` 1 ou 2 ; `fixed` = une correction a été rendue ;
+ *  `pending` pendant la correction ; `error` si la relecture n'a pas pu se faire. */
+export interface AiReview {
+  ok: boolean; problems: { kind: ReviewProblemKind; detail: string }[]; fixed: boolean; reviews: number
+  changes?: Record<string, unknown>; error?: string; pending?: boolean
+}
+/** Textes de chaque plateforme écrits par l'IA, dans la langue de la vidéo. */
+export interface ClipTexts {
+  tiktok?: { caption: string; hashtags: string[] }
+  youtube?: { title: string; description: string; tags: string[] }
+  instagram?: { caption: string }
+  facebook?: { description: string }
+}
+/** Miniature (cover.jpg) : image à `t` s dans le clip, texte court et sa place. */
+export interface ClipCover { t: number; text: string; position: 'top' | 'middle' | 'bottom' }
+/** Programmation automatique d'un clip ; `at` ISO UTC. */
+export interface ClipAutoSchedule { state: 'scheduled' | 'already' | 'review' | 'failed'; reason?: string | null; post_id?: number | null; at?: string | null }
 /** Notes d'un moment (0-100) : accroche, rythme, chute, émotion, partage… (api/src/protocut/analyze.py). */
 export interface ClipScores { hook?: number; flow?: number; payoff?: number; emotion?: number; share?: number; trend?: number; why?: string; estimated?: boolean }
 export type PlatformId = 'tiktok' | 'reels' | 'shorts'
@@ -86,16 +150,18 @@ export interface Clip {
   crop_x?: number; target?: { t: number; x: number; y: number; w?: number; h?: number }; sub_bottom?: number; hook_top?: number
   composition?: Composition | null
   scores?: ClipScores; advice?: string[]; kpis?: Kpis; montage_kpi?: MontageKpi; validated_at?: number
-  /** Programmé dans le planning de cm (« Programmer les clips »). */
-  scheduled?: { post_id: number; at: string; accounts: string[] }
+  /** Programmé dans le planning de cm (« Programmer les clips », ou automatiquement : `auto`). */
+  scheduled?: { post_id: number; at: string; accounts: string[]; auto?: boolean }
   /** État de ses publications dans le planning, calculé par l'API à chaque lecture. */
   publication?: ClipPublication
   style?: Style; layout?: Layout; size?: number; shots?: number | null; manual?: boolean; rendered_at?: number
+  ai_settings?: AiSettings; ai_review?: AiReview; texts?: ClipTexts; cover?: ClipCover; auto_schedule?: ClipAutoSchedule
+  derush?: Derush; cuts?: Cut[]
 }
 export type ClipStatus = Clip['status']
 /** Champs d'un clip envoyés par le studio (brouillon, validation, finalisation). */
 export type DraftClip = Pick<Clip, 'id' | 'start' | 'end' | 'title' | 'hook' | 'caption' | 'hashtags' | 'style' | 'layout'
-  | 'crop_x' | 'target' | 'sub_bottom' | 'hook_top' | 'composition' | 'reason' | 'score'>
+  | 'crop_x' | 'target' | 'sub_bottom' | 'hook_top' | 'composition' | 'reason' | 'score' | 'derush' | 'cuts'>
 export interface Step { status: 'todo' | 'running' | 'done' | 'error'; progress: number; detail?: string; started_at?: number; ended_at?: number }
 export interface Job {
   id: string; created_at: number; updated_at: number; status: JobStatus; step: StepName; message: string | null; error: string | null
@@ -138,8 +204,11 @@ export const CLIP_BASE = '/api/cm/admin/proto-cut'
 const seg = (s: string) => encodeURIComponent(s)
 export const proxyPath = (id: string) => `${CLIP_BASE}/jobs/${seg(id)}/proxy.mp4`
 export const thumbPath = (id: string) => `${CLIP_BASE}/jobs/${seg(id)}/thumb.jpg`
-/** Fichier d'un clip créé ; `v` (date du rendu) change l'adresse à chaque nouveau rendu, `dl` demande un téléchargement. */
-export function clipFilePath(id: string, cid: string, name: 'clip.mp4' | 'poster.jpg' | 'hyperframes.zip',
+/** Calcul des coupes du dérush d'une plage (POST, corps `derushBody` de clip-derush.ts). */
+export const derushPath = (id: string) => `${CLIP_BASE}/jobs/${seg(id)}/derush`
+/** Fichier d'un clip créé ; `v` (date du rendu) change l'adresse à chaque nouveau rendu, `dl` demande un téléchargement.
+ *  `cover.jpg` : miniature de la programmation automatique. */
+export function clipFilePath(id: string, cid: string, name: 'clip.mp4' | 'poster.jpg' | 'cover.jpg' | 'hyperframes.zip',
                              v?: number | string | null, dl = false): string {
   const q: string[] = []
   if (v) q.push(`v=${typeof v === 'number' ? Math.round(v) : seg(v)}`)

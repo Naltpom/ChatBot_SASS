@@ -153,7 +153,7 @@ export function ReconnectPanel({ queue, accounts, hint, onChange, onStop, onRelo
     const id = window.setInterval(() => setSecs(s => (s == null ? s : s - 1)), 1000)
     return () => window.clearInterval(id)
   }, [auto, key])
-  useEffect(() => { if (auto && secs === 0) go() }, [secs]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (auto && secs === 0) go() }, [secs]) // eslint-disable-line react-hooks/exhaustive-deps -- seule la fin du compte à rebours lance le compte suivant ; auto et go (recréée à chaque rendu, elle lit la file dans latest) sont lus à ce moment
   // Retour arrière depuis la page de la plateforme, page restaurée telle quelle par le navigateur (cache « précédent ») :
   // les boutons ne doivent pas rester bloqués sur « en cours ».
   useEffect(() => {

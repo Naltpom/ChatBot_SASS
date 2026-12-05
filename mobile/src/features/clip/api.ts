@@ -3,9 +3,10 @@
 import { call } from '../../lib/http'
 import { t } from '../../lib/i18n'
 import { adminCall, adminError } from '../admin/stepup'
-import { CLIP_BASE } from '../../core/clip.ts'
+import { CLIP_BASE, derushPath } from '../../core/clip.ts'
+import type { derushBody } from '../../core/clip-derush.ts'
 import type {
-  Box, Candidate, Clip, Composition, Costs, Job, JobSummary, Options, SearchItem, SearchQuery, Settings, Source, Status,
+  Box, Candidate, Clip, Composition, Costs, DerushResult, Job, JobSummary, Options, SearchItem, SearchQuery, Settings, Source, Status,
   SuggestCost, Template, Transcript, TrackResult, Word,
 } from '../../core/clip.ts'
 
@@ -66,5 +67,8 @@ export const trackZone = (id: string, body: { t: number; box: Box; start: number
   send<TrackResult>('POST', `/jobs/${seg(id)}/track`, body)
 export const detect = (id: string, body: { t?: number | null; start: number; end: number }) =>
   send<{ items: Candidate[] }>('POST', `/jobs/${seg(id)}/detect`, body)
+/** Coupes du dérush d'une plage, sans rien enregistrer : le studio les envoie ensuite avec le brouillon. */
+export const derush = (id: string, body: ReturnType<typeof derushBody>) =>
+  adminCall(() => call<DerushResult>(derushPath(id), { method: 'POST', body: JSON.stringify(body) }))
 export const clipScheduled = (id: string, cid: string, body: { post_id: number; at: string; accounts: string[] }) =>
   send<Job>('POST', `/jobs/${seg(id)}/clips/${seg(cid)}/scheduled`, body)

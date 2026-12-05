@@ -68,5 +68,6 @@ const en: Record<string, string> = {
   'faible': 'low',
   'Conseils': 'Tips',
   '{n}/100': '{n}/100',
+  'Textes par plateforme (IA)': 'Per-platform texts (AI)',
 }
 export default en

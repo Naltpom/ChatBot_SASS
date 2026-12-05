@@ -15,7 +15,9 @@
 - `POST /jobs/{id}/retry` (reprend où il s'est arrêté) · `POST /jobs/{id}/analyze {…options}` (nouvelle sélection).
 - `POST /jobs/{id}/clips {start,end,…}` (clip choisi à la main) · `PATCH /jobs/{id}/clips/{cid}` (re-rendu) ·
   `DELETE /jobs/{id}/clips/{cid}`.
-- `GET  /jobs/{id}/thumb.jpg` · `GET /jobs/{id}/clips/{cid}/{clip.mp4|poster.jpg|hyperframes.zip}` (lecture par plages).
+- `POST /jobs/{id}/derush {start,end,derush,cuts?,title?,hook?}` : coupes du dérush d'une plage (clip créé ou non).
+- `GET  /jobs/{id}/thumb.jpg` · `GET /jobs/{id}/clips/{cid}/{clip.mp4|poster.jpg|cover.jpg|hyperframes.zip}` (lecture
+  par plages ; `cover.jpg` : miniature de la programmation automatique).
 """
 from __future__ import annotations
 
@@ -35,7 +37,7 @@ from src.core.database import get_db
 from src.services import memberships
 from src.models.user import User
 
-from . import config, publications, store
+from . import config, cuts, publications, store
 
 router = APIRouter(prefix="/api/cm/admin/proto-cut", tags=["proto-cut"])
 
@@ -50,6 +52,7 @@ Admin = Depends(memberships.require_admin("cm"))
 
 Style = Literal["karaoke", "pop", "sobre"]
 Layout = Literal["auto", "center", "left", "right", "blur", "fixed", "track", "compose"]
+Rhythm = Literal["none", "light", "normal", "nervous"]   # dérush au lancement (cuts.RHYTHMS)
 
 
 def _err(status: int, msg: str) -> HTTPException:
@@ -95,6 +98,7 @@ class SettingsIn(BaseModel):
     model: Optional[str] = None
     model_suggest: Optional[str] = None
     model_montage: Optional[str] = None
+    model_review: Optional[str] = None
     montage_auto: Optional[bool] = None
     effort: Optional[Literal["low", "medium", "high", "xhigh", "max"]] = None
     whisper_model: Optional[str] = None
@@ -106,6 +110,7 @@ class SettingsIn(BaseModel):
     style: Optional[Style] = None
     layout: Optional[Layout] = None
     review: Optional[bool] = None
+    derush: Optional[Rhythm] = None
     sub_bottom: Optional[float] = Field(None, ge=0.2, le=0.98)
     sub_side: Optional[float] = Field(None, ge=0, le=0.3)
     hook_top: Optional[float] = Field(None, ge=0, le=0.6)
@@ -122,7 +127,7 @@ async def get_settings(user: User = Admin):
 @router.put("/settings")
 async def put_settings(body: SettingsIn, user: User = Admin):
     patch = body.model_dump(exclude_none=True)
-    for k in ("model", "model_suggest", "model_montage"):
+    for k in ("model", "model_suggest", "model_montage", "model_review"):
         if k in patch and patch[k] not in config.MODELS_CLAUDE:
             raise _err(422, "Modèle Claude inconnu.")
     if "whisper_model" in patch and patch["whisper_model"] not in config.MODELS_WHISPER:
@@ -335,6 +340,9 @@ class Options(BaseModel):
     instructions: Optional[str] = Field(None, max_length=1000)
     montage: Optional[Literal["ai", "simple"]] = None          # « Clips + montage par l'IA » ou « Clips seulement »
     montage_instructions: Optional[str] = Field(None, max_length=800)
+    auto_settings: Optional[bool] = None   # réglages de chaque clip choisis par l'IA (avec « Clips + montage »)
+    auto_schedule: Optional[dict] = None   # programmation automatique (autoschedule.check), avec auto_settings
+    derush: Optional[Rhythm] = None        # dérush de chaque moment trouvé
 
 
 class JobIn(Options):
@@ -346,10 +354,12 @@ class JobIn(Options):
 
 def _options(o: Options) -> dict:
     s = store.raw_settings()
-    out = {k: s.get(k) for k in ("clips", "min_sec", "max_sec", "style", "layout", "language", "whisper_model", "instructions", "review")}
+    out = {k: s.get(k) for k in ("clips", "min_sec", "max_sec", "style", "layout", "language", "whisper_model", "instructions", "review",
+                                 "derush")}
     out["model"] = s.get("model")
     out["montage"] = "ai" if s.get("montage_auto") else "simple"
-    out.update(o.model_dump(exclude_none=True, exclude={"url", "upload_id", "source", "cost_ids"}))
+    out.update(o.model_dump(exclude_none=True, exclude={"url", "upload_id", "source", "cost_ids", "auto_schedule"}))
+    _auto_settings(out, o.montage)
     if out["min_sec"] >= out["max_sec"]:
         raise _err(422, "La durée minimale doit être plus petite que la durée maximale.")
     if out.get("whisper_model") not in config.MODELS_WHISPER:
@@ -357,6 +367,33 @@ def _options(o: Options) -> dict:
     if out.get("model") not in config.MODELS_CLAUDE:
         out["model"] = "claude-opus-5-5"
     return out
+
+
+async def _auto_schedule(db, user: User, opts: dict, raw: Optional[dict]) -> None:
+    """Programmation automatique vérifiée (422 avec le message), seulement avec les réglages choisis par l'IA."""
+    from . import autoschedule
+    if raw is None:
+        return
+    if not opts.get("auto_settings"):
+        raise _err(422, "La programmation automatique va avec « Clips + montage » (réglages choisis par l'IA).")
+    try:
+        opts["auto_schedule"] = await autoschedule.check(db, user, raw)
+    except autoschedule.Invalid as e:
+        raise _err(422, str(e))
+
+
+def _auto_settings(opts: dict, montage: Optional[str]) -> None:
+    """Réglages choisis par l'IA : il faut une clé Anthropic et le mode « Clips + montage ». Nombre de clips et durées
+    laissés à l'IA (analyze.AUTO_MIN_SEC à AUTO_MAX_SEC) ; style et cadrage des options ne servent plus que de repli."""
+    if not opts.get("auto_settings"):
+        opts.pop("auto_settings", None)
+        return
+    if not store.secret("anthropic_key"):
+        raise _err(422, "Ajoutez une clé Anthropic dans les réglages pour que l'IA choisisse les réglages.")
+    if montage == "simple":
+        raise _err(422, "Les réglages choisis par l'IA vont avec « Clips + montage ».")
+    from . import analyze
+    opts.update(montage="ai", clips=0, min_sec=analyze.AUTO_MIN_SEC, max_sec=analyze.AUTO_MAX_SEC)
 
 
 SOURCE_KEYS = ("url", "id", "extractor", "title", "channel", "duration", "views", "likes", "comments", "upload_date",
@@ -367,6 +404,7 @@ SOURCE_KEYS = ("url", "id", "extractor", "title", "channel", "duration", "views"
 async def create_job(body: JobIn, user: User = Admin, db=Depends(get_db)):
     from . import pipeline
     opts = _options(body)
+    await _auto_schedule(db, user, opts, body.auto_schedule)
     upload = None
     if body.upload_id:
         d = config.UPLOADS / body.upload_id
@@ -482,9 +520,17 @@ async def reanalyze(job_id: str, body: Options, user: User = Admin, db=Depends(g
         raise _err(409, "Projet déjà en cours.")
     if j["steps"]["transcribe"]["status"] != "done":
         raise _err(409, "La transcription n'est pas finie.")
-    opts = {**j["options"], **body.model_dump(exclude_none=True)}
+    opts = {**j["options"], **body.model_dump(exclude_none=True, exclude={"auto_schedule"})}
+    _auto_settings(opts, body.montage or (None if body.auto_settings else opts.get("montage")))
     if opts["min_sec"] >= opts["max_sec"]:
         raise _err(422, "La durée minimale doit être plus petite que la durée maximale.")
+    # Une fiche qui envoie auto_settings envoie aussi la case de programmation (absente = décochée) ; sans
+    # auto_settings, la programmation du projet est gardée.
+    if body.auto_settings is not None:
+        opts.pop("auto_schedule", None)
+    await _auto_schedule(db, user, opts, body.auto_schedule)
+    if not opts.get("auto_settings"):
+        opts.pop("auto_schedule", None)
     store.patch_job(job_id, options=opts)
     pipeline.launch(job_id, "analyze")
     return await _job_out(db, store.read_job(job_id))
@@ -496,6 +542,24 @@ class Target(BaseModel):
     y: float = Field(..., ge=0, le=1)
     w: float = Field(0.18, gt=0, le=1)
     h: float = Field(0.3, gt=0, le=1)
+
+
+class DerushIn(BaseModel):
+    rhythm: Literal["none", "light", "normal", "nervous", "custom"]
+    silence_min: Optional[float] = Field(None, ge=cuts.SILENCE_RANGE[0], le=cuts.SILENCE_RANGE[1])
+    breath: Optional[float] = Field(None, ge=cuts.BREATH_RANGE[0], le=cuts.BREATH_RANGE[1])
+    fillers: Optional[bool] = None
+    false_starts: Optional[bool] = None
+    off_topic: Optional[bool] = None
+    keep_reactions: Optional[bool] = None
+
+
+class CutIn(BaseModel):
+    start: float = Field(..., ge=0)
+    end: float = Field(..., gt=0)
+    kind: Literal["silence", "filler", "false_start", "off_topic"]
+    reason: str = Field("", max_length=300)
+    active: bool = True
 
 
 class ClipIn(BaseModel):
@@ -512,6 +576,8 @@ class ClipIn(BaseModel):
     sub_bottom: Optional[float] = Field(None, ge=0.2, le=0.98)
     hook_top: Optional[float] = Field(None, ge=0, le=0.6)
     composition: Optional[dict] = None                        # mise en page par calques (compose.py), cadrage « compose »
+    derush: Optional[DerushIn] = None                         # absent : celui du serveur est gardé
+    cuts: Optional[list[CutIn]] = Field(None, max_length=cuts.MAX_CUTS)   # absent : gardées ; [] : effacées
 
 
 def _check_bounds(j: dict, start: float, end: float) -> None:
@@ -520,6 +586,13 @@ def _check_bounds(j: dict, start: float, end: float) -> None:
         raise _err(422, "Un clip dure entre 3 secondes et 3 minutes.")
     if dur and end > dur + 0.5:
         raise _err(422, "La fin dépasse la durée de la vidéo.")
+
+
+def _check_cuts(clip: dict) -> None:
+    try:
+        cuts.normalize_clip(clip)
+    except cuts.CutsError as e:
+        raise _err(422, str(e))
 
 
 @router.post("/jobs/{job_id}/clips")
@@ -559,8 +632,10 @@ async def edit_clip(job_id: str, cid: str, body: ClipIn, user: User = Admin, db=
     _check_bounds(j, start, end)
     if "composition" in patch:
         patch["composition"] = _check_composition(patch["composition"])
-    visual = any(k in patch and patch[k] != clip.get(k) for k in ("start", "end", "hook", "style", "layout", "crop_x", "target",
-                                                                 "sub_bottom", "hook_top", "composition"))
+    merged = {**clip, **patch}
+    _check_cuts(merged)
+    patch.update({k: merged[k] for k in ("derush", "cuts") if k in merged})   # coupes ramenées aux nouvelles bornes
+    visual = any(k in patch and patch[k] != clip.get(k) for k in VISUAL)
 
     def fn(jj: dict) -> None:
         for c in jj["clips"]:
@@ -596,7 +671,7 @@ class DraftIn(BaseModel):
     clips: list[DraftClip] = Field(..., max_length=30)
 
 
-VISUAL = ("start", "end", "hook", "style", "layout", "crop_x", "target", "sub_bottom", "hook_top", "composition")
+VISUAL = ("start", "end", "hook", "style", "layout", "crop_x", "target", "sub_bottom", "hook_top", "composition", "derush", "cuts")
 LOCKED = ("todo", "running")      # clip validé, en file ou en rendu : l'éditeur ne peut plus le changer
 
 
@@ -614,6 +689,7 @@ def _merge_clip(j: dict, old: Optional[dict], c: DraftClip, cid: str, strict: bo
     clip = {"title": "Clip", "hook": "", "reason": "Choisi à la main", "score": None, "caption": "", "hashtags": [],
             "style": j["options"].get("style") or "karaoke", "layout": j["options"].get("layout") or "auto",
             **base, **data, "id": cid, "start": round(c.start, 2), "end": round(c.end, 2), "status": "draft"}
+    _check_cuts(clip)
     if strict and clip.get("layout") == "track" and not clip.get("target"):
         raise _err(422, "Cadrage « suivre une cible » : touchez la cible sur l'image.")
     if strict and clip.get("layout") == "compose" and not (clip.get("composition") or {}).get("layers"):
@@ -830,6 +906,42 @@ async def detect(job_id: str, body: DetectIn, user: User = Admin):
     return {"items": items}
 
 
+class DerushRunIn(BaseModel):
+    start: float = Field(..., ge=0)
+    end: float = Field(..., gt=0)
+    derush: DerushIn
+    cuts: Optional[list[CutIn]] = Field(None, max_length=cuts.MAX_CUTS)   # coupes actuelles (choix de la personne)
+    title: Optional[str] = Field(None, max_length=120)                    # sujet du clip, pour le hors sujet
+    hook: Optional[str] = Field(None, max_length=90)
+
+
+@router.post("/jobs/{job_id}/derush")
+async def derush_range(job_id: str, body: DerushRunIn, user: User = Admin):
+    """Coupes du dérush d'une plage (le clip n'a pas besoin d'exister) : {derush, cuts, duration, ai, notice, cost}.
+    Rien n'est enregistré sur le clip : l'éditeur applique le résultat et l'enregistre avec le brouillon."""
+    from . import costs, derush, pipeline
+    j = _job_or_404(job_id)
+    if j["steps"]["transcribe"]["status"] != "done":
+        raise _err(409, "La transcription n'est pas finie.")
+    _check_bounds(j, body.start, body.end)
+    d = store.job_dir(job_id)
+    src = pipeline.source_file(d) or (d / "proxy.mp4" if (d / "proxy.mp4").exists() else None)
+    words = (store.read_json(job_id, "transcript.json", {}) or {}).get("words") or []
+    current = [c.model_dump() for c in body.cuts or []]
+    res = await asyncio.to_thread(derush.compute, job_id, j, words, src, body.start, body.end,
+                                  body.derush.model_dump(exclude_none=True), current,
+                                  {"title": body.title, "hook": body.hook})
+    usage = res.pop("usage")
+    res["cost"] = None
+    if usage:
+        entry = costs.record("derush", usage, job_id)
+        res["cost"] = {"id": entry["id"], "usd": entry["usd"], "model": entry["model"]}
+    if res["derush"]["rhythm"] != "none" and res["duration"] < cuts.MIN_FINAL:
+        raise _err(422, "Après les coupes, le clip durerait moins de 3 secondes : choisissez un rythme plus léger ou "
+                        "élargissez le moment.")
+    return res
+
+
 class ScheduledIn(BaseModel):
     post_id: int = Field(..., ge=1, le=publications.PG_INT_MAX)
     at: str = Field(..., max_length=40)                       # heure ISO de la publication
@@ -934,7 +1046,8 @@ async def proxy_video(job_id: str, request: Request, user: User = Admin):
 
 # --------------------------------------------------------------------------- fichiers (lecture par plages)
 
-FILES = {"clip.mp4": "video/mp4", "poster.jpg": "image/jpeg", "hyperframes.zip": "application/zip"}
+FILES = {"clip.mp4": "video/mp4", "poster.jpg": "image/jpeg", "cover.jpg": "image/jpeg",
+         "hyperframes.zip": "application/zip"}
 
 
 def parse_range(header: Optional[str], size: int) -> Optional[tuple[int, int]]:

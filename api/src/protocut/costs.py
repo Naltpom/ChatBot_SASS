@@ -22,7 +22,9 @@ PRICES = {   # (entrée, sortie) en $ / million de jetons
     "claude-sonnet-5": (2.0, 10.0),
 }
 HAIKU_LONG = (0.50, 2.50)   # Haiku 5.5 au-delà de 100 000 jetons d'entrée
-TOOLS = {"selection": "Sélection des moments", "idees": "Idées de consignes", "montage": "Montage par calques"}
+TOOLS = {"selection": "Sélection des moments", "idees": "Idées de consignes", "montage": "Montage par calques",
+         "reglages": "Réglages choisis par l'IA", "relecture": "Relecture des clips", "textes": "Textes par plateforme",
+         "miniature": "Miniature", "derush": "Dérush"}
 
 
 def _file():

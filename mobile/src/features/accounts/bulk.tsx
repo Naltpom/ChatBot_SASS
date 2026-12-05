@@ -143,7 +143,7 @@ export function ReconnectPanel({ queue, accounts, hint, onChange, onStop, focuse
     const id = setInterval(() => setSecs(s => (s == null ? s : s - 1)), 1000)
     return () => clearInterval(id)
   }, [auto, key])
-  useEffect(() => { if (auto && secs === 0) go() }, [secs]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (auto && secs === 0) go() }, [secs]) // eslint-disable-line react-hooks/exhaustive-deps -- seule la fin du compte à rebours lance le compte suivant ; auto et go (recréée à chaque rendu, elle lit la file dans latest) sont lus à ce moment
 
   if (finished(queue) || !item) {
     return (

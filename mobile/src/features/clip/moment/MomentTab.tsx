@@ -1,6 +1,8 @@
-// Onglet Moment du studio : bornes et durée du clip, frise de toute la vidéo, détail autour du clip, raison du choix.
+// Onglet Moment du studio : bornes et durée finale du clip, frise de toute la vidéo, détail autour du clip, raison du
+// choix, dérush.
 import { View } from 'react-native'
 import { durationHint } from '../../../core/clip-editor.ts'
+import { finalDuration } from '../../../core/clip-derush.ts'
 import { fmtTime } from '../../../core/clip.ts'
 import { t } from '../../../lib/i18n'
 import { Row, Txt } from '../../../ui/kit'
@@ -8,12 +10,15 @@ import { space } from '../../../ui/theme'
 import { Pill } from '../../admin/ui'
 import type { StudioTabProps } from '../contracts'
 import { Detail } from './Detail'
+import { DerushPanel, type DerushPanelProps } from './DerushPanel'
 import { Timeline } from './Timeline'
 
-export function MomentTab(p: StudioTabProps) {
+export type MomentTabProps = StudioTabProps & Pick<DerushPanelProps, 'computed' | 'setComputed'>
+
+export function MomentTab(p: MomentTabProps) {
   const { clip } = p
   const editable = !p.readOnly && !p.locked
-  const len = clip.end - clip.start
+  const len = finalDuration(clip)
   const hint = durationHint(len)
   const bounds = (start: number, end: number) => { if (editable) p.setBounds(start, end) }
   return (
@@ -30,6 +35,8 @@ export function MomentTab(p: StudioTabProps) {
       <Detail clip={clip} words={p.words} t={p.t} duration={p.duration} editable={editable}
         onSeek={p.seek} onBounds={bounds} onDragging={p.setDragging} />
       {clip.reason ? <Txt small muted>{clip.reason}</Txt> : null}
+      <DerushPanel jobId={p.job.id} clip={clip} editable={editable} t={p.t} update={p.update} seek={p.seek}
+        computed={p.computed} setComputed={p.setComputed} />
     </View>
   )
 }

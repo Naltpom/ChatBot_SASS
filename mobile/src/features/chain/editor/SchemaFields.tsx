@@ -22,7 +22,7 @@ export interface EditorApi {
   gen: number
   errors: Record<string, FieldError[]>
   apiError: { block: string; field: string | null; message: string } | null
-  change: (path: Path, value: unknown) => void
+  setParam: (path: Path, name: string, value: unknown) => void
   append: (listPath: Path, value: unknown) => void
   remove: (path: Path) => void
   move: (path: Path, delta: number) => void
@@ -167,7 +167,7 @@ export function SchemaFields({ path, block }: { path: Path; block: Block }) {
       {fields.map(field => {
         const err = ed.errors[key]?.find(e => e.name === field.name)
         const api = ed.apiError?.block === key && ed.apiError.field === field.name ? ed.apiError.message : null
-        const set = (v: unknown) => ed.change([...path, 'params', field.name], v)
+        const set = (v: unknown) => ed.setParam(path, field.name, v)
         const usable = compatibleVars(field, vars, { key: block.key, value: params[field.name] })
         return (
           <View key={field.name} style={{ gap: 4 }}>

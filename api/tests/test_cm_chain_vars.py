@@ -243,3 +243,88 @@ def test_templated_scheme_host_or_port_is_refused_even_as_draft(url):
                                  "HTTPS://a.example.test#{{hook.chemin}}", "https://a.example.test:443/x"])
 def test_templated_path_or_query_is_accepted(url):
     cm_chain.check_definition(_hook_definition(url), HOOK_DEFINITION_BRICKS, activating=True)
+
+
+PUBLISH = next(b for b in cm_bricks.catalog() if b.key == "content.post.publish")
+ADD_PLATFORMS = next(b for b in cm_bricks.catalog() if b.key == "content.post.add_platforms")
+SOURCED = cm_bricks.Brick(
+    key="test.post.make", kind="action", version=1, provider="test", label="Créer", label_en="Make",
+    summary="créer", summary_en="make",
+    params={"type": "object", "properties": {
+        "source": {"type": "string", "enum": ["asset", "text"]},
+        "asset": {"type": "integer", "x-var": "file", "x-show-if": {"source": "asset"}},
+        "post": {"type": "integer", "x-var": "post"},
+        "caption": {"type": "string", "x-show-if": {"source": "text"}}}},
+    outputs={"post.id": "post"}, run=lambda ctx, params: None, effect="write", dry_run=lambda ctx, params: None)
+# Paramètres communs requis de `content.post.publish` pour un bloc texte ; le compte suit la plateforme du cas.
+COMMON = {"source": "text", "title": "Titre", "when": "draft"}
+PILOT_KNOWN = {"trigger.post.title": "text", "trigger.target.platform": "platform", "trigger.asset.id": "file",
+               "trigger.hook.id": "integer", "steps.1.post.id": "post"}
+VALUE_IN = CHAIN["chain.value.in"]
+PILOT_CASES = [
+    (PUBLISH, {"platform": "{{trigger.target.platform}}", "kind": "video"}, "platform"),
+    (PUBLISH, {"platform": "tiktok", "kind": "{{trigger.post.title}}"}, "kind"),
+    (PUBLISH, {**COMMON, "account": "tiktok:1", "platform": "tiktok", "kind": "video",
+               "tiktok_mode": "{{trigger.post.title}}"}, "tiktok_mode"),
+    (PUBLISH, {**COMMON, "account": "facebook:1", "platform": "facebook", "kind": "video",
+               "facebook_format": "{{trigger.post.title}}"}, "facebook_format"),
+    (ADD_PLATFORMS, {"accounts": ["tiktok:1"], "when": "{{trigger.post.title}}"}, "when"),
+    (VALUE_IN, {"of": "{{trigger.post.title}}", "platform": "tiktok", "platforms": ["tiktok"]}, "of"),
+    (SOURCED, {"source": "{{trigger.post.title}}", "post": 3}, "source"),
+]
+
+
+@pytest.mark.parametrize("brick, params, name", PILOT_CASES, ids=[name for _, _, name in PILOT_CASES])
+def test_variable_in_a_pilot_is_refused(brick, params, name):
+    with pytest.raises(HTTPException) as e:
+        check_params(brick, params, PILOT_KNOWN, activating=False, path="steps.1.params")
+    assert (e.value.status_code, e.value.detail["code"], e.value.detail["path"]) == \
+        (422, "variable_type", f"steps.1.params.{name}")
+
+
+@pytest.mark.parametrize("brick, params", [
+    (PUBLISH, {**COMMON, "account": "tiktok:1", "platform": "tiktok", "kind": "video", "tiktok_mode": "draft"}),
+    (PUBLISH, {**COMMON, "account": "facebook:1", "platform": "facebook", "kind": "video",
+               "facebook_format": "reel"}),
+    (ADD_PLATFORMS, {"accounts": ["tiktok:1"], "when": "delay", "delay_minutes": 30}),
+    (VALUE_IN, {"of": "platform", "platform": "{{trigger.target.platform}}", "platforms": ["tiktok"]}),
+    (SOURCED, {"source": "text", "caption": "{{trigger.post.title}}", "post": 3}),
+])
+def test_literal_pilot_passes(brick, params):
+    check_params(brick, params, PILOT_KNOWN, activating=False, path="steps.1.params")
+
+
+@pytest.mark.parametrize("asset", ["{{trigger.asset.id}}", 12])
+def test_x_var_accepts_its_type_and_a_typed_integer(asset):
+    check_params(SOURCED, {"source": "asset", "asset": asset, "post": "{{steps.1.post.id}}"}, PILOT_KNOWN,
+                 activating=True, path="steps.1.params")
+
+
+@pytest.mark.parametrize("asset, code", [("{{steps.1.post.id}}", "variable_type"),
+                                         ("{{trigger.hook.id}}", "variable_type"), ("douze", "type")])
+def test_x_var_refuses_another_type(asset, code):
+    with pytest.raises(HTTPException) as e:
+        check_params(SOURCED, {"source": "asset", "asset": asset, "post": 3}, PILOT_KNOWN, activating=False,
+                     path="steps.1.params")
+    assert (e.value.detail["code"], e.value.detail["path"]) == (code, "steps.1.params.asset")
+
+
+@pytest.mark.parametrize("params, code", [
+    ({"source": "{{inconnue}}", "post": 3}, "unknown_variable"),
+    ({"source": "a {{trigger.post.title}}", "post": 3}, "type"),
+])
+def test_unknown_or_embedded_variable_in_a_pilot_is_refused(params, code):
+    with pytest.raises(HTTPException) as e:
+        check_params(SOURCED, params, PILOT_KNOWN, activating=False, path="steps.1.params")
+    assert (e.value.detail["code"], e.value.detail["path"]) == (code, "steps.1.params.source")
+
+
+UNMARKED = dataclasses.replace(SOURCED, params={"type": "object", "properties": {
+    "post": {"type": "integer", "x-var": "publication"}}})
+
+
+def test_x_var_outside_var_types_falls_back_to_the_field_kind():
+    check_params(UNMARKED, {"post": "{{trigger.hook.id}}"}, PILOT_KNOWN, activating=False, path="steps.1.params")
+    with pytest.raises(HTTPException) as e:
+        check_params(UNMARKED, {"post": "{{steps.1.post.id}}"}, PILOT_KNOWN, activating=False, path="steps.1.params")
+    assert (e.value.detail["code"], e.value.detail["path"]) == ("variable_type", "steps.1.params.post")

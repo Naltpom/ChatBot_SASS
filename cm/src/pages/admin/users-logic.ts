@@ -31,6 +31,7 @@ export const BRICK_GROUP_LABEL: Record<string, string> = {
   community: 'Community : commentaires et messages',
   account: 'Comptes : abonnés et connexion',
   storage: 'Stockage : Drive',
+  library: 'Bibliothèque : nouvelles vidéos des dossiers',
   webhook: 'Webhooks : appels d’URL',
 }
 export const brickGroupLabel = (group: string): string => BRICK_GROUP_LABEL[group] ?? group

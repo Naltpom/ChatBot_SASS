@@ -62,5 +62,7 @@ const en: Record<string, string> = {
   'Créer le clip ({n} s)': 'Create the clip ({n} s)',
   '3 minutes au plus.': '3 minutes at most.',
   '3 secondes au moins.': '3 seconds at least.',
+  'Miniature : {text}': 'Thumbnail: {text}',
+  '{label} : {detail}': '{label}: {detail}',
 }
 export default en

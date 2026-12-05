@@ -204,9 +204,8 @@ export function namesOf(targets: readonly { platform: string; account_name?: str
 }
 export function listNames(names: readonly string[], t: Translate): string {
   if (names.length <= 1) return names[0] || ''
-  return t('{list} et {last}', { list: names.slice(0, -1).join(', '), last: names[names.length - 1] })
+  return t('{list} et {last}', { list: names.slice(0, -1).join(', '), last: names.at(-1) ?? '' })
 }
-const platformNames = (ps: readonly string[], t: Translate) => listNames(namesOf(ps.map(platform => ({ platform }))), t)
 
 type KindKey = 'video' | 'image' | 'text' | 'carousel' | 'story' | 'other'
 const kindKey = (k: string | null | undefined): KindKey =>
@@ -451,7 +450,7 @@ export function mediaPreview(x: { kind?: string | null; platform?: string | null
 }
 /** Début lisible d'un texte (sans hashtags de fin), 140 caractères au plus. */
 export function textExcerpt(s: string | null | undefined, max = 140): string | null {
-  const clean = (s || '').replace(/(\s#[^\s#]+)+\s*$/, '').replace(/\s+/g, ' ').trim()
+  const clean = (s || '').replace(/(\s#[^\s#]+)+\s*$/, '').replaceAll(/\s+/g, ' ').trim()
   if (!clean) return null
   return clean.length > max ? `${clean.slice(0, max - 1).trimEnd()}…` : clean
 }
