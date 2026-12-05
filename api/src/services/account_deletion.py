@@ -156,7 +156,7 @@ async def revoke_apple(db: AsyncSession, user_id: int) -> None:
                 await db.execute(update(AppleIdentity).where(AppleIdentity.id == ident_id).values(refresh_token=None))
                 await db.commit()
             else:
-                logger.warning("Apple : accès du compte %s non révoqué à la fermeture, jeton gardé", user_id)
+                logger.warning("Apple : accès du compte %s non révoqué, jeton gardé", user_id)
         except Exception as e:  # noqa: BLE001 — une identité en échec n'empêche pas de révoquer les suivantes
             await _apple_interrupted(db, user_id, e)
 

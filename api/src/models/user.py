@@ -93,7 +93,7 @@ class User(Base):
     webauthn_challenge_at = Column(DateTime, nullable=True)
     # Suppression demandée par la personne : compte fermé, purgé au ménage horaire.
     deletion_requested_at = Column(DateTime, nullable=True)
-    # Dernier e-mail de repli à rgpd@chapote.fr pour ce compte : un par 24 h au plus.
+    # Dernier e-mail de repli à l'adresse RGPD pour ce compte (purge en échec) : un par 24 h au plus.
     deletion_alerted_at = Column(DateTime, nullable=True)
 
     __table_args__ = (

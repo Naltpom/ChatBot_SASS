@@ -95,6 +95,7 @@ from src.services import cm_debug
 from src.services import cm_diffusion
 from src.services import cm_events
 from src.services import cm_archive
+from src.services import cm_group_avatars
 from src.services import cm_storage
 from src.services import cm_paging as paging
 from src.services import cm_jobs
@@ -1227,7 +1228,6 @@ class GroupAccountIn(BaseModel):
 
 GROUP_DESCRIPTION_MAX = 500
 GROUP_AVATAR_MAX_BYTES = 2 * 1024 * 1024
-GROUP_AVATAR_TYPES = {"png": "image/png", "jpeg": "image/jpeg", "webp": "image/webp"}
 
 
 class GroupIn(BaseModel):
@@ -1344,23 +1344,6 @@ def _refuse_avatar_url(url: Optional[str]) -> None:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, AVATAR_BY_URL)
 
 
-def _avatar_dir():
-    """Photos envoyées pour les groupes : sous-dossier du volume média (le ménage des fichiers orphelins ne regarde
-    que les fichiers posés directement dans le volume)."""
-    d = cm.media_dir() / "groupes"
-    d.mkdir(parents=True, exist_ok=True, mode=0o700)
-    return d
-
-
-def _avatar_files(group_id: int) -> list:
-    return [_avatar_dir() / f"{group_id}.{ext}" for ext in GROUP_AVATAR_TYPES]
-
-
-def _remove_avatar_file(group_id: int) -> None:
-    for f in _avatar_files(group_id):
-        cm.unlink_quiet(str(f))
-
-
 def _image_type(data: bytes) -> Optional[str]:
     if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
         return "webp"
@@ -1446,7 +1429,7 @@ async def update_group(group_id: int, body: GroupPatch, org_id: Optional[int] = 
         # null : retour à la photo du premier compte (rien de gardé ici) ; l'image envoyée avant est effacée. Renvoyer
         # l'adresse actuelle ne change rien ; toute autre adresse est refusée.
         _refuse_avatar_url(body.avatar_url)
-        _remove_avatar_file(group.id)
+        cm_group_avatars.remove(group.id)
         group.avatar_url = None
     group.updated_at = utcnow()
     await db.commit()
@@ -1475,8 +1458,8 @@ async def upload_group_avatar(group_id: int, request: Request, db: AsyncSession 
     kind = _image_type(data)
     if kind is None:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Photo du groupe : seules les images PNG, JPEG ou WebP sont acceptées.")
-    _remove_avatar_file(g.id)
-    path = _avatar_dir() / f"{g.id}.{kind}"
+    cm_group_avatars.remove(g.id)
+    path = cm_group_avatars.directory() / f"{g.id}.{kind}"
     with open(path, "wb") as f:
         f.write(data)
     os.chmod(path, 0o600)
@@ -1512,8 +1495,8 @@ async def group_avatar(group_id: int, t: Optional[str] = Query(None, max_length=
         g = await _invited_to(db, user, group_id, t)
         if g is None:
             raise
-    for ext, mime in GROUP_AVATAR_TYPES.items():
-        path = _avatar_dir() / f"{g.id}.{ext}"
+    for ext, mime in cm_group_avatars.TYPES.items():
+        path = cm_group_avatars.directory() / f"{g.id}.{ext}"
         if (g.avatar_url or "").startswith(f"/api/cm/groups/{g.id}/avatar") and path.exists():
             return FileResponse(str(path), media_type=mime, headers={"Cache-Control": "private, max-age=86400"})
     raise HTTPException(status.HTTP_404_NOT_FOUND, "Pas de photo envoyée pour ce groupe.")
@@ -1600,7 +1583,7 @@ async def delete_group(group_id: int, org_id: Optional[int] = Query(None), db: A
     await cm_flags.drop_group(db, group)        # étiquettes qui visaient ce groupe
     await db.delete(group)
     await db.commit()
-    _remove_avatar_file(group_id)
+    cm_group_avatars.remove(group_id)
     return {"ok": True}
 
 
