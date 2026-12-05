@@ -1,5 +1,5 @@
 /* Démo interactive (page d'accueil et panneau de l'inscription). Couleurs de l'app, clair et sombre. */
-.dm { position: relative; width: 100%; aspect-ratio: 540 / 978; border-radius: 27px; background: var(--bg); color: var(--text); overflow: hidden; font-size: 14px; line-height: 1.35; text-align: left; }
+.dm { position: relative; width: 100%; aspect-ratio: 540 / 978; border-radius: 27px; background: var(--bg); color: var(--text); overflow: hidden; font-size: 14px; line-height: 1.35; text-align: start; }
 .dm-screen { position: absolute; inset: 0; padding: 18px 14px 14px; display: flex; flex-direction: column; gap: 8px; opacity: 0; transform: translateX(24px); transition: opacity .35s ease, transform .45s cubic-bezier(.2,.8,.2,1); pointer-events: none; }
 .dm-screen.on { opacity: 1; transform: none; pointer-events: auto; }
 .dm-screen.dm-plan:not(.on) { transform: translateX(24px); }
@@ -20,13 +20,13 @@
 .dm-go[aria-disabled="true"] { opacity: .55; cursor: default; }
 .dm-hint { min-height: 18px; font-size: 12px; color: var(--muted); text-align: center; }
 /* Onde de « toucher » pendant la lecture automatique */
-.tap::before { content: ""; position: absolute; left: 50%; top: 50%; width: 14px; height: 14px; margin: -7px; border-radius: 50%; background: color-mix(in srgb, var(--primary) 35%, transparent); animation: dm-tap .6s ease-out forwards; pointer-events: none; }
+.tap::before { content: ""; position: absolute; inset-inline-start: 50%; top: 50%; width: 14px; height: 14px; margin: -7px; border-radius: 50%; background: color-mix(in srgb, var(--primary) 35%, transparent); animation: dm-tap .6s ease-out forwards; pointer-events: none; }
 .dm-go.tap::before { background: color-mix(in srgb, var(--on-primary) 40%, transparent); }
 @keyframes dm-tap { from { transform: scale(1); opacity: 1; } to { transform: scale(14); opacity: 0; } }
 
 .dm-day { font-size: 13px; font-weight: 700; }
 .dm-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
-.dm-list li { display: flex; align-items: center; gap: 10px; background: var(--surface); border-radius: 14px; padding: 10px; border-left: 3px solid #7c5cd6; animation: dm-in .5s cubic-bezier(.2,.8,.2,1) both; }
+.dm-list li { display: flex; align-items: center; gap: 10px; background: var(--surface); border-radius: 14px; padding: 10px; border-inline-start: 3px solid #7c5cd6; animation: dm-in .5s cubic-bezier(.2,.8,.2,1) both; }
 @keyframes dm-in { from { opacity: 0; transform: translateY(14px) scale(.97); } to { opacity: 1; transform: none; } }
 .dm-time { font-weight: 700; font-size: 13px; font-variant-numeric: tabular-nums; }
 .dm-what { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }

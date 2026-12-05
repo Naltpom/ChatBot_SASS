@@ -127,7 +127,7 @@ export default function Security() {
     try { r = await addPasskey(deviceName(navigator.userAgent) || t('Clé d’accès')) }
     catch (e) {
       // Le navigateur a déjà une clé de ce compte (liste d'exclusion envoyée par l'API).
-      if ((e as DOMException)?.name === 'InvalidStateError') throw new Error(t('Cet appareil a déjà une clé d’accès pour ce compte.'))
+      if ((e as DOMException)?.name === 'InvalidStateError') throw new Error(t('Cet appareil a déjà une clé d’accès pour ce compte.'), { cause: e })
       throw e
     }
     if (!r) return

@@ -25,7 +25,7 @@ export default function Account() {
   useEffect(() => { if (me?.name) setName(n => n || me.name) }, [me?.name])
   const [msg, setMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null)
   const [pw, setPw] = useState({ current: '', next: '' })
-  const run = async (fn: () => Promise<string | void>) => {
+  const run = async (fn: () => Promise<string | undefined> | Promise<void>) => {
     setMsg(null)
     try { const r = await fn(); if (r) setMsg({ kind: 'ok', text: r }) } catch (e) { setMsg({ kind: 'err', text: errorInfo(e).message || t('Erreur') }) }
   }

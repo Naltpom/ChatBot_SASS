@@ -28,7 +28,7 @@ export default function Account() {
     if (id) setTimeout(() => document.querySelector('#' + CSS.escape(id))?.scrollIntoView({ block: 'start' }), 50)
   }, [hash])
 
-  const run = async (fn: () => Promise<string | void>) => {
+  const run = async (fn: () => Promise<string | undefined> | Promise<void>) => {
     setNote(null); setBusy(true)
     try { const msg = await fn(); if (msg) setNote({ kind: 'ok', text: msg }) }
     catch (e) { setNote({ kind: 'err', text: (e as Error).message }) }
@@ -39,7 +39,7 @@ export default function Account() {
     e.preventDefault()
     run(async () => { await changePassword(pw.current, pw.next); setPw({ current: '', next: '' }); return t('Mot de passe changé.') })
   }
-  const sendLink = () => run(async () => { await forgotPasswordFor(me!.email); setPwSent(true); return t('Un e-mail a été envoyé à {email} : ouvrez le lien pour choisir votre mot de passe.', { email: me!.email }) })
+  const sendLink = () => run(async () => { if (!me) return; await forgotPasswordFor(me.email); setPwSent(true); return t('Un e-mail a été envoyé à {email} : ouvrez le lien pour choisir votre mot de passe.', { email: me.email }) })
   const askDelete = async () => {
     if (!await confirmDialog({ message: t('Toutes vos données Chapote seront supprimées sous 7 jours (comptes connectés, planning, bibliothèque, commentaires). Un e-mail de demande va s’ouvrir. Continuer ?'), confirmLabel: t('Continuer'), danger: true })) return
     const subject = encodeURIComponent('Suppression de mon compte Chapote')

@@ -21,7 +21,8 @@ _SUMMARY_VAR_RE = re.compile(r"\{(\w+)\}")
 KEY_MAX = min(CmFeatureDefault.key.type.length, CmUserFeature.key.type.length) - len(cm_bricks.FEATURE_PREFIX)
 _JSON_TYPES = ("object", "array", "string", "integer", "number", "boolean")
 _SCHEMA_WORDS = ("type", "enum", "minimum", "maximum", "maxLength", "items", "required", "properties", "default",
-                 "title", "format", "x-source", "x-show-if", "x-kinds")
+                 "title", "title_en", "format", "x-source", "x-show-if", "x-kinds", "x-labels", "x-labels_en")
+_LABEL_PAIRS = (("title", "title_en"), ("x-labels", "x-labels_en"))
 _FORMATS = ("date-time", "duration")
 
 
@@ -29,10 +30,29 @@ def _is_number(n: object) -> bool:
     return isinstance(n, (int, float)) and not isinstance(n, bool)
 
 
+def _is_text(v: object) -> bool:
+    return isinstance(v, str) and bool(v.strip())
+
+
+def _label_errors(s: dict, path: str) -> list[str]:
+    errors = [f"{path} : {fr} et {en} vont ensemble" for fr, en in _LABEL_PAIRS if (fr in s) != (en in s)]
+    errors += [f"{path} : {w} vide" for w in ("title", "title_en") if w in s and not _is_text(s[w])]
+    for w in ("x-labels", "x-labels_en"):
+        if w not in s:
+            continue
+        enum = s.get("enum")
+        if not isinstance(enum, list):
+            errors.append(f"{path} : {w} sans enum")
+        elif not (isinstance(s[w], list) and len(s[w]) == len(enum) and all(_is_text(x) for x in s[w])):
+            errors.append(f"{path} : {w} doit donner un texte par valeur de enum")
+    return errors
+
+
 def _schema_errors(s: object, path: str, sources: set[str]) -> list[str]:
     if not isinstance(s, dict):
         return [f"{path} : schéma attendu"]
     errors = [f"{path} : mot-clé {w} hors du sous-ensemble" for w in s if w not in _SCHEMA_WORDS]
+    errors += _label_errors(s, path)
     if "format" in s and s["format"] not in _FORMATS:
         errors.append(f"{path} : format {s['format']} inconnu ({', '.join(_FORMATS)})")
     t = s.get("type")

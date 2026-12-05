@@ -8,6 +8,7 @@
 //   /reglages/securite#appareils                   → /settings/security?bloc=appareils
 //   /admin/proto-cut?onglet=projets                → /clip?onglet=projets ; /admin/proto-cut/<id> → /clip/<id>
 //   /podcasts → /accounts ; /podcasts/<id> → /account-sheet/podcast:<id> (fiche de l'émission) ; /stats/podcasts → /stats
+//   /chain/<id>                                    → /chain/<id> (journal de l'automatisation)
 
 import { ACCOUNT_KEY_RE } from '../core/platforms.ts'
 
@@ -19,7 +20,7 @@ const ROUTES: [RegExp, string][] = [
   [/^\/reglages\/preferences\/?$/, '/settings/preferences'], [/^\/reglages\/notifications\/?$/, '/settings/notifications'],
   [/^\/reglages\/securite\/?$/, '/settings/security'], [/^\/reglages\/aide\/?$/, '/settings/help'], [/^\/reglages\/stockage\/?$/, '/storage'],
   [/^\/quoi-de-neuf\/?$/, '/whats-new'], [/^\/admin\/proto-cut\/?$/, '/clip'],
-  [/^\/podcasts\/?$/, '/accounts'], [/^\/stats\/podcasts\/?$/, '/stats'],
+  [/^\/podcasts\/?$/, '/accounts'], [/^\/stats\/podcasts\/?$/, '/stats'], [/^\/chain\/?$/, '/chain'],
 ]
 
 /** Identifiant d'un projet Clip Maker (api/src/protocut/store.py : lettres, chiffres et tirets). */
@@ -69,6 +70,8 @@ export function appPathFor(path: string): string | null {
   if (v) return `/video/${v[1]}`
   const job = /^\/admin\/proto-cut\/([^/]+)\/?$/.exec(p)
   if (job) return CLIP_JOB.test(job[1]) ? `/clip/${job[1]}` : null
+  const rule = /^\/chain\/([^/]+)\/?$/.exec(p)
+  if (rule) return /^[1-9]\d*$/.test(rule[1]) ? `/chain/${rule[1]}` : null
   const podcast = /^\/podcasts\/([^/]+)\/?$/.exec(p)
   if (podcast) return ACCOUNT_KEY.test(`podcast:${podcast[1]}`) ? `/account-sheet/podcast:${podcast[1]}` : null
   const base = ROUTES.find(([re]) => re.test(p))?.[1] ?? null
@@ -101,6 +104,16 @@ export function clipNotifPath(data: { job_id?: unknown; link?: unknown }): strin
   if (typeof id === 'string' && CLIP_JOB.test(id)) return `/clip/${id}`
   const linked = typeof data.link === 'string' && /^\/admin\/proto-cut([/?#]|$)/.test(data.link) ? appPathFor(data.link) : null
   return linked || '/clip'
+}
+
+/** Écran ouvert par une notification Chain Maker : le journal de sa règle (`rule_id`), sinon la page de son lien,
+ *  sinon la liste. */
+export function chainNotifPath(data: { rule_id?: unknown; link?: unknown }): string {
+  const id = data.rule_id
+  if (typeof id === 'number' && Number.isInteger(id) && id > 0) return `/chain/${id}`
+  if (typeof id === 'string' && /^[1-9]\d*$/.test(id)) return `/chain/${id}`
+  const linked = typeof data.link === 'string' && /^\/chain([/?#]|$)/.test(data.link) ? appPathFor(data.link) : null
+  return linked || '/chain'
 }
 
 /**

@@ -12,10 +12,10 @@ export function spans(line: string): Span[] {
   const out: Span[] = []
   let at = 0
   for (const m of line.matchAll(INLINE)) {
-    if (m.index! > at) out.push({ text: line.slice(at, m.index) })
+    if (m.index > at) out.push({ text: line.slice(at, m.index) })
     if (m[1] != null) out.push({ text: m[1], bold: true })
     else out.push({ text: m[2], href: m[3] })
-    at = m.index! + m[0].length
+    at = m.index + m[0].length
   }
   if (at < line.length) out.push({ text: line.slice(at) })
   return out

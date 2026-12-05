@@ -408,3 +408,86 @@ async def test_signed_post_total_timeout_becomes_fetch_error(monkeypatch):
     monkeypatch.setattr(safe_fetch.httpx, "AsyncClient", _failing_post_client(post))
     with pytest.raises(FetchError, match="délai"):
         await signed_post("https://93.184.216.34/hook", b"{}", "k")
+
+
+@pytest.mark.asyncio
+async def test_signed_post_extra_headers_are_sent(monkeypatch):
+    captures = []
+    monkeypatch.setattr(safe_fetch.httpx, "AsyncClient",
+                        _fake_post_client(captures, _PostResp(200)))
+    body = b'{"a":1}'
+    await signed_post("https://hooks.example.com/p", body, "k", timestamped=False,
+                      ip="93.184.216.34",
+                      headers={"X-Chapote-Chain-Depth": "2", "Authorization": "Bearer abc"})
+    kw = captures[1][2]
+    assert kw["content"] == body
+    assert kw["headers"] == {
+        "Content-Type": "application/json",
+        "Host": "hooks.example.com",
+        "X-Chapote-Signature": "sha256=" + hmac.new(b"k", body, hashlib.sha256).hexdigest(),
+        "X-Chapote-Chain-Depth": "2",
+        "Authorization": "Bearer abc",
+    }
+
+
+@pytest.mark.asyncio
+async def test_signed_post_extra_headers_cannot_replace_reserved_ones(monkeypatch):
+    captures = []
+    monkeypatch.setattr(safe_fetch.httpx, "AsyncClient",
+                        _fake_post_client(captures, _PostResp(200)))
+    body = b"{}"
+    await signed_post("https://hooks.example.com/p", body, "s3cret", ip="93.184.216.34",
+                      delivery="dlv-1", headers={
+                          "Host": "evil.example.com",
+                          "content-type": "text/plain",
+                          "X-Chapote-Signature": "sha256=forged",
+                          "x-chapote-timestamp": "1",
+                          "X-CHAPOTE-DELIVERY": "other",
+                          "X-Extra": "ok",
+                      })
+    headers = captures[1][2]["headers"]
+    ts = headers["X-Chapote-Timestamp"]
+    expected = hmac.new(b"s3cret", ts.encode() + b"." + body, hashlib.sha256).hexdigest()
+    assert headers == {
+        "Content-Type": "application/json",
+        "Host": "hooks.example.com",
+        "X-Chapote-Timestamp": ts,
+        "X-Chapote-Delivery": "dlv-1",
+        "X-Chapote-Signature": f"sha256={expected}",
+        "X-Extra": "ok",
+    }
+    assert ts != "1"
+
+
+@pytest.mark.asyncio
+async def test_signed_post_reserved_extra_headers_ignored_even_when_not_set(monkeypatch):
+    captures = []
+    monkeypatch.setattr(safe_fetch.httpx, "AsyncClient",
+                        _fake_post_client(captures, _PostResp(200)))
+    await signed_post("https://hooks.example.com/p", b"{}", None, timestamped=False,
+                      ip="93.184.216.34", headers={
+                          "X-Chapote-Signature": "sha256=forged",
+                          "X-Chapote-Timestamp": "1",
+                          "X-Chapote-Delivery": "d",
+                      })
+    assert captures[1][2]["headers"] == {
+        "Content-Type": "application/json",
+        "Host": "hooks.example.com",
+    }
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("extra", [
+    {"X-Chapote-Chain-Depth": 2},
+    {"X-Note": "café"},
+    {"X-Note": "a\r\nX-Injected: 1"},
+    {"X-Bad\nName": "v"},
+    {"Host": 1},
+])
+async def test_signed_post_invalid_extra_header_raises_fetch_error_before_sending(monkeypatch, extra):
+    captures = []
+    monkeypatch.setattr(safe_fetch.httpx, "AsyncClient",
+                        _fake_post_client(captures, _PostResp(200)))
+    with pytest.raises(FetchError, match="En-tête invalide"):
+        await signed_post("https://hooks.example.com/p", b"{}", "k", ip="93.184.216.34", headers=extra)
+    assert captures == []

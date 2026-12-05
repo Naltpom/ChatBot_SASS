@@ -15,7 +15,7 @@ def _community(adapters: Adapters, offers: Callable[[PlatformAdapter], bool], ke
         return None
     props: dict = {"platform": platform_param(adapters)}
     if text:
-        props["text"] = {"type": "string"}
+        props["text"] = {"type": "string", "title": "Texte", "title_en": "Text"}
     return b.Brick(
         key=key, kind="action", version=1, provider="community",
         params={"type": "object", "required": ["text"] if text else [], "properties": props},

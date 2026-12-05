@@ -35,9 +35,9 @@ function Body({ blocks }: { blocks: Block[] }) {
         <View key={i} style={{ flexDirection: 'row', gap: 8, paddingLeft: b.kind === 'li' ? 4 : 0 }}>
           {b.kind === 'li' ? <Txt>•</Txt> : null}
           <Txt style={{ flex: 1 }}>
-            {b.spans.map((s, j) => s.href
-              ? <Txt key={j} color={c.primary} onPress={() => open(s.href!)}>{s.text}</Txt>
-              : <Txt key={j} bold={s.bold}>{s.text}</Txt>)}
+            {b.spans.map(({ href, text, bold }, j) => href
+              ? <Txt key={j} color={c.primary} onPress={() => open(href)}>{text}</Txt>
+              : <Txt key={j} bold={bold}>{text}</Txt>)}
           </Txt>
         </View>
       ))}

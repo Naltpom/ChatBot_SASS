@@ -91,7 +91,10 @@ export const editMultiline = (platform: string) => appPlatform(platform)?.sheet.
 export const tiktokLinkOk = (s: string) => !s.trim() || /^https:\/\/(www\.|vm\.|m\.)?tiktok\.com\//i.test(s.trim())
 
 /** Exemple de lien affiché pour chaque plateforme (lien d'une publication faite à la main). */
-export const LINK_EXAMPLE: Record<string, string> = Object.fromEntries(PLATFORM_IDS.map(p => [p, publishedLinkOf(p)!.example]))
+export const LINK_EXAMPLE: Record<string, string> = Object.fromEntries(PLATFORM_IDS.flatMap((p): [string, string][] => {
+  const link = publishedLinkOf(p)
+  return link ? [[p, link.example]] : []
+}))
 /** Le lien collé à la main est-il plausible pour ce réseau ? (vide = accepté : facultatif) */
 export const linkOk = (platform: string, s: string) => !s.trim() || (publishedLinkOf(platform)?.pattern ?? /^https:\/\//i).test(s.trim())
 

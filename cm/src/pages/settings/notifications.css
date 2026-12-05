@@ -30,10 +30,10 @@
 
 /* Par compte : lignes cliquables, sections par groupe (longues listes). */
 .nt-acc { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 6px 4px; border: 0; border-radius: 10px;
-  background: transparent; color: var(--text); text-align: left; font: inherit; cursor: pointer; }
+  background: transparent; color: var(--text); text-align: start; font: inherit; cursor: pointer; }
 .nt-acc:hover { background: var(--surface-2); }
 .nt-acc + .nt-acc { border-top: 1px solid var(--border); border-radius: 0; }
-.nt-mode { flex: none; max-width: 45%; text-align: right; }
+.nt-mode { flex: none; max-width: 45%; text-align: end; }
 .nt-mode.custom { color: var(--text); font-weight: 600; }
 .nt-sec { border-top: 1px solid var(--border); }
 .nt-sec > summary { display: flex; align-items: center; gap: 8px; min-height: 48px; cursor: pointer; font-weight: 600; list-style: none; }

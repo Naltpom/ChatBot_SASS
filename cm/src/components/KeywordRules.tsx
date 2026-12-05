@@ -36,9 +36,11 @@ export function useRefsOn(): boolean {
 const MAX_WORDS = 80
 const KIND_LABEL: Record<RefKind, string> = { url: 'Lien', text: 'Texte' }
 
+type RefErrBody = { code?: string; key?: string; detail?: RefErrBody | string }
+
 /** Erreurs connues de l'API des références et des mots-clés, dans la langue de l'interface. */
 function refErrText(e: unknown): string {
-  const d = (e as ApiError)?.data as Record<string, any> | undefined
+  const d = (e as ApiError)?.data as RefErrBody | undefined
   const detail = d && typeof d.detail === 'object' && d.detail ? d.detail : d
   switch (detail?.code) {
     case 'key_taken': return t('La référence « {key} » existe déjà.', { key: detail.key })
@@ -369,8 +371,8 @@ function RuleCard({ org, rule, canEdit: canEditPage, igAccounts, groups, editAcc
                              onCancel={() => setEdit(false)}
                              onSave={async b => { onChanged(await updateKeywordRule(org, rule.id, b)); setEdit(false) }} />
   const where = [
-    ...rule.groups.map(id => groups.find(g => g.id === id)).filter(Boolean).map(g => t('Groupe « {g} »', { g: g!.name })),
-    ...rule.accounts.map(k => igAccounts.find(a => accountKey(a) === k)).filter(Boolean).map(a => a!.name || a!.username || ''),
+    ...rule.groups.map(id => groups.find(g => g.id === id)).filter(g => g !== undefined).map(g => t('Groupe « {g} »', { g: g.name })),
+    ...rule.accounts.map(k => igAccounts.find(a => accountKey(a) === k)).filter(a => a !== undefined).map(a => a.name || a.username || ''),
   ]
   return (
     <section className={`card col${selected ? ' kw-on' : ''}`} style={{ gap: 8 }} aria-label={t('Mot-clé {w}', { w: ruleName(rule, flagCatalog) })}>
@@ -562,7 +564,7 @@ function References({ org, canEdit, keys, error, rules, flagCatalog, onChanged }
   const [editing, setEditing] = useState<number | null>(null)
   const [confirm, setConfirm] = useState<number | null>(null)
   const [err, setErr] = useState('')
-  const ruleNames = (ids: number[]) => ids.map(id => rules.find(r => r.id === id)).filter(Boolean).map(r => ruleName(r!, flagCatalog))
+  const ruleNames = (ids: number[]) => ids.map(id => rules.find(r => r.id === id)).filter(r => r !== undefined).map(r => ruleName(r, flagCatalog))
   return (
     <section className="card col" style={{ gap: 10 }} aria-labelledby="kw-refs">
       <div className="row-nw" style={{ gap: 8, alignItems: 'center' }}>

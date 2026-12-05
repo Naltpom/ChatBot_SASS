@@ -107,7 +107,7 @@ test('lignes : meilleures notes d’abord, seulement les clips créés', () => {
   const rows = seriesRows(prefs({ order: 'score' }), CLIPS, plan(), NOW)
   assert.deepEqual(rows.map(r => r.clip.id), ['b', 'a', 'c'])
   assert.ok(rows.every(r => r.at instanceof Date))
-  for (let i = 1; i < rows.length; i++) assert.ok(rows[i].at! > rows[i - 1].at!)
+  for (let i = 1; i < rows.length; i++) assert.ok(Number(rows[i].at) > Number(rows[i - 1].at))
 })
 
 test('lignes : ordre de la vidéo', () => {
@@ -118,8 +118,10 @@ test('lignes : heure choisie à la main gardée, les autres clips gardent leur c
   const base = seriesRows(prefs(), CLIPS, plan(), NOW)
   const moved = new Date(2026, 1, 3, 18, 45)
   const rows = seriesRows(prefs(), CLIPS, plan({ moved: { a: moved.getTime() } }), NOW)
-  assert.equal(rows.find(r => r.clip.id === 'a')!.at!.getTime(), moved.getTime())
-  assert.equal(rows.find(r => r.clip.id === 'b')!.at!.getTime(), base.find(r => r.clip.id === 'b')!.at!.getTime())
+  assert.equal(rows.find(r => r.clip.id === 'a')?.at?.getTime(), moved.getTime())
+  const baseB = base.find(r => r.clip.id === 'b')?.at
+  assert.ok(baseB)
+  assert.equal(rows.find(r => r.clip.id === 'b')?.at?.getTime(), baseB.getTime())
 })
 
 test('lignes : clip retiré absent, remis quand il n’est plus retiré', () => {
@@ -132,7 +134,7 @@ test('lignes : aucun créneau avant maintenant + 20 min', () => {
   const now = new Date(2026, 0, 10, 12, 0)
   const rows = seriesRows(prefs({ from: '07:00', to: '21:00', perDay: 5 }), CLIPS, plan({ start: new Date(2026, 0, 10) }), now)
   assert.equal(rows.length, 3)
-  for (const r of rows) assert.ok(r.at! >= notBefore(now), r.at!.toString())
+  for (const r of rows) assert.ok(Number(r.at) >= Number(notBefore(now)), String(r.at))
 })
 
 test('lignes : plage horaire de moins de 30 min, aucun créneau', () => {
@@ -144,7 +146,7 @@ test('lignes : plage horaire de moins de 30 min, aucun créneau', () => {
 test('lignes : à la suite de ce qui est déjà prévu', () => {
   const existing = [[new Date(2026, 0, 14, 9, 0)]]
   const rows = seriesRows(prefs({ mode: 'after' }), CLIPS, plan({ existing }), NOW)
-  assert.ok(rows.every(r => r.at! >= new Date(2026, 0, 15)))
+  assert.ok(rows.every(r => Number(r.at) >= Number(new Date(2026, 0, 15))))
 })
 
 test('problèmes des réseaux : un par compte et par problème, avec les clips concernés', () => {

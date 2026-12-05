@@ -31,7 +31,7 @@ export function useListState<S extends string>(defaultSort: S, natural: (s: S) =
   const patch = useCallback((changes: Record<string, string | null>) => {
     setParams(prev => {
       const p = new URLSearchParams(prev)
-      for (const [k, v] of Object.entries(changes)) (v ? p.set(k, v) : p.delete(k))
+      for (const [k, v] of Object.entries(changes)) if (v) p.set(k, v); else p.delete(k)
       return p
     }, { replace: true })
   }, [setParams])

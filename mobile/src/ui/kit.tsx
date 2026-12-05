@@ -50,7 +50,7 @@ export const Label = ({ children, style }: { children: ReactNode; style?: StyleP
 
 type BtnKind = 'primary' | 'secondary' | 'ghost' | 'danger' | 'ink' | 'destructive'
 export function Button({ title, onPress, kind = 'secondary', icon, disabled, loading, small, style, accessibilityLabel, flex }:
-  { title?: string; onPress?: () => void | Promise<unknown>; kind?: BtnKind; icon?: IconName; disabled?: boolean; loading?: boolean
+  { title?: string; onPress?: (() => void) | (() => Promise<unknown>); kind?: BtnKind; icon?: IconName; disabled?: boolean; loading?: boolean
     small?: boolean; style?: StyleProp<ViewStyle>; accessibilityLabel?: string; flex?: boolean }) {
   const { c } = useTheme()
   const [busy, setBusy] = useState(false)

@@ -41,16 +41,16 @@ export default function AdminLegalScreen() {
               {cur ? <Txt size={12} muted>{t('En vigueur depuis le {date}', { date: day(cur.effective_at, locale()) })}</Txt>
                 : <Txt size={12} muted>{t('Texte d’origine du site, aucune version publiée.')}</Txt>}
               {next ? <Pill tone="info">{t('v{n} à partir du {date}', { n: next.version, date: day(next.effective_at, locale()) })}</Pill> : null}
-              {[cur, next].filter(Boolean).map(v => v!.audience ? (
-                <View key={v!.id} style={{ gap: 4 }}>
-                  {v!.requires_acceptance ? (
+              {[cur, next].filter(v => v !== undefined).map(v => v.audience ? (
+                <View key={v.id} style={{ gap: 4 }}>
+                  {v.requires_acceptance ? (
                     <>
-                      <Txt size={12} muted>{t('v{n} : {a} accords sur {b} ({p} %)', { n: v!.version, a: v!.accepted || 0, b: v!.audience!, p: pct(v!.accepted || 0, v!.audience!) })}</Txt>
-                      <Bar value={v!.accepted || 0} max={v!.audience!} />
+                      <Txt size={12} muted>{t('v{n} : {a} accords sur {b} ({p} %)', { n: v.version, a: v.accepted || 0, b: v.audience, p: pct(v.accepted || 0, v.audience) })}</Txt>
+                      <Bar value={v.accepted || 0} max={v.audience} />
                     </>
                   ) : null}
-                  {v!.emails ? <Txt size={12} muted>{t('v{v} : e-mails {s} envoyés sur {n}{f}', { v: v!.version, s: v!.emails.sent, n: v!.emails.total,
-                    f: v!.emails.failed ? t(', {n} en échec', { n: v!.emails.failed }) : '' })}</Txt> : null}
+                  {v.emails ? <Txt size={12} muted>{t('v{v} : e-mails {s} envoyés sur {n}{f}', { v: v.version, s: v.emails.sent, n: v.emails.total,
+                    f: v.emails.failed ? t(', {n} en échec', { n: v.emails.failed }) : '' })}</Txt> : null}
                 </View>
               ) : null)}
               <Divider />
@@ -93,12 +93,12 @@ function DraftSheet({ item, onClose, onDone, onError }: { item: AdminLegal | nul
       .catch(() => setF({ content: `# ${item.title}\n\n`, summary: '', effective_at: '', requires_acceptance: false, notify: true }))
   }, [item])
 
-  const fields = (): DraftFields => ({ content: f!.content, summary: f!.summary.trim() || null, requires_acceptance: f!.requires_acceptance,
-    notify: f!.notify, effective_at: /^\d{4}-\d{2}-\d{2}$/.test(f!.effective_at) ? f!.effective_at : null })
+  const fields = (d: Form): DraftFields => ({ content: d.content, summary: d.summary.trim() || null, requires_acceptance: d.requires_acceptance,
+    notify: d.notify, effective_at: /^\d{4}-\d{2}-\d{2}$/.test(d.effective_at) ? d.effective_at : null })
   const save = async () => {
     if (!item || !f) return
     setErr('')
-    try { onDone(await adminCall(() => saveLegalDraft(item.kind, fields()))) } catch (e) { setErr(adminError(e)) }
+    try { onDone(await adminCall(() => saveLegalDraft(item.kind, fields(f)))) } catch (e) { setErr(adminError(e)) }
   }
   const nextVersion = (item?.versions.reduce((n, v) => Math.max(n, v.version), 0) || 0) + 1
   const publish = () => {
@@ -109,7 +109,7 @@ function DraftSheet({ item, onClose, onDone, onError }: { item: AdminLegal | nul
       { text: t('Annuler'), style: 'cancel' },
       { text: t('Publier'), onPress: async () => {
         try {
-          await adminCall(() => saveLegalDraft(item.kind, fields()))
+          await adminCall(() => saveLegalDraft(item.kind, fields(f)))
           onDone(await adminCall(() => publishLegal(item.kind)), t('Version {n} publiée.', { n: nextVersion }))
         } catch (e) { setErr(adminError(e)) }
       } },

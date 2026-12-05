@@ -32,6 +32,7 @@ export default function SetupDrive() {
     try { await connectDrive(null, name.trim() || undefined); await refresh(); load() } catch (e) { setErr(errorInfo(e).message || t('Connexion impossible')) }
   }
   const main = list?.[0]
+  const folderUrl = main?.folder_url
   const folder = name.trim() ? `${ROOT} — ${name.trim()}` : ROOT
 
   return (
@@ -53,7 +54,7 @@ export default function SetupDrive() {
           <Row gap={space.sm}><Icon name="check" size={20} color={c.ok} /><Txt bold>{t('Google Drive connecté')}</Txt></Row>
           <Txt small muted>{main.email}</Txt>
           <Row gap={space.sm}><Icon name="folder" size={18} color={c.muted} /><Txt>{main.name || ROOT}</Txt></Row>
-          {main.folder_url ? <Button small icon="external" title={t('Ouvrir le dossier dans Drive')} onPress={() => WebBrowser.openBrowserAsync(main.folder_url!).catch(() => {})} /> : null}
+          {folderUrl ? <Button small icon="external" title={t('Ouvrir le dossier dans Drive')} onPress={() => WebBrowser.openBrowserAsync(folderUrl).catch(() => {})} /> : null}
         </Card>
       ) : (
         <Card>

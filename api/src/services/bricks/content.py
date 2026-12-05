@@ -1,5 +1,6 @@
-"""Briques de Content : publication tirée du registre des plateformes (voir `_platform_made`), déclencheurs
-`content.target.<quoi>` lus dans `cm_events` et conditions sur une publication ou une cible.
+"""Briques de Content : publication tirée du registre des plateformes, options de chaque plateforme à plat (voir
+`_platform_made`), déclencheurs `content.target.<quoi>` lus dans `cm_events` et conditions sur une publication ou une
+cible.
 
 Une condition lit son sujet dans les variables du déclencheur : `ctx.vars["trigger"]["post.id"]` ou
 `["target.id"]`.
@@ -13,22 +14,30 @@ from sqlalchemy import select
 from src.models.cm import T_CANCELLED, T_FAILED, T_FINAL, T_PUBLISHED, CmPost, CmTarget
 from src.services import cm_bricks as b
 from src.services import cm_service as cm
-from src.services.bricks._platform_made import Adapters, platform_param, producer, unavailable
+from src.services.bricks._platform_made import Adapters, platform_options, platform_param, producer, unavailable
 from src.services.bricks.content_sources import FILTERS, account_value, groups_of, matches
 from src.services.platforms.base import KNOWN_KINDS
+
+
+KIND_LABELS = {"video": ("vidéo", "video"), "image": ("image", "image"), "text": ("texte", "text"),
+               "carousel": ("carrousel", "carousel"), "story": ("story", "story")}
 
 
 def _publish(adapters: Adapters) -> Optional[b.Brick]:
     if not adapters:
         return None
     kinds = [k for k in KNOWN_KINDS if any(k in a.kinds for a in adapters)]
+    options, required = platform_options(adapters)
     return b.Brick(
         key="content.post.publish", kind="action", version=1, provider="content",
         label="Publier", label_en="Publish",
         summary="publier sur {platform}", summary_en="publish on {platform}",
-        params={"type": "object", "required": ["platform", "kind"], "properties": {
+        params={"type": "object", "required": ["platform", "kind", *required], "properties": {
             "platform": {**platform_param(adapters), "x-kinds": {a.name: list(a.kinds) for a in adapters}},
-            "kind": {"type": "string", "enum": kinds}}},
+            "kind": {"type": "string", "enum": kinds, "title": "Format", "title_en": "Format",
+                     "x-labels": [KIND_LABELS.get(k, (k, k))[0] for k in kinds],
+                     "x-labels_en": [KIND_LABELS.get(k, (k, k))[1] for k in kinds]},
+            **options}},
         outputs={"post.id": "post", "target.id": "target", "target.platform": "platform"},
         effect="publish", available=unavailable,
     )
@@ -126,8 +135,8 @@ b.condition(
     label="Publication déjà sur une plateforme", label_en="Post already on a platform",
     summary="si la publication est déjà sur {platform}", summary_en="if the post is already on {platform}",
     params={"type": "object", "required": ["platform"], "properties": {
-        "platform": {"type": "string", "x-source": "platforms"},
-        "present": {"type": "boolean", "default": True}}},
+        "platform": {"type": "string", "x-source": "platforms", "title": "Plateforme", "title_en": "Platform"},
+        "present": {"type": "boolean", "default": True, "title": "Déjà présente", "title_en": "Already there"}}},
     outputs={}, needs=("post",), evaluate=_on_platform,
 )
 
@@ -136,6 +145,8 @@ b.condition(
     label="État d'une publication", label_en="Post status",
     summary="si la publication est {status}", summary_en="if the post is {status}",
     params={"type": "object", "required": ["status"], "properties": {
-        "status": {"type": "string", "enum": list(_TARGET_STATES), "default": "failed"}}},
+        "status": {"type": "string", "enum": list(_TARGET_STATES), "default": "failed", "title": "État",
+                   "title_en": "Status", "x-labels": ["en échec", "en ligne", "annulée", "en attente"],
+                   "x-labels_en": ["failed", "published", "cancelled", "pending"]}}},
     outputs={}, needs=("target",), evaluate=_target_status,
 )

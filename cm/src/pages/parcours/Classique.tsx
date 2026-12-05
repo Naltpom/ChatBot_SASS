@@ -8,7 +8,6 @@ import { Loading, Msg } from '../../components/ui'
 import { useSession } from '../../session'
 import { JOURNEY_PATHS, markClassique } from '../../parcours'
 import { JourneyFrame, useNoIndex } from './shared'
-import { t } from '../../i18n'
 
 export default function Classique() {
   useNoIndex()

@@ -1,32 +1,32 @@
 /* Page Comptes et fiche compte (pages/Accounts.tsx, pages/AccountSheet.tsx). */
 
 /* Bloc « À traiter » : une ligne par chose à faire, avec son bouton. */
-.todo-card { gap: 4px; border-left: 3px solid var(--danger); }
+.todo-card { gap: 4px; border-inline-start: 3px solid var(--danger); }
 .todo-card h2 { margin: 0 0 4px; }
 .todo-row { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--border); min-width: 0; flex-wrap: wrap; }
 .todo-row:first-of-type { border-top: 0; }
 .todo-row > .grow { flex: 1 1 220px; }
-.todo-row .todo-actions { display: flex; gap: 8px; flex: none; margin-left: auto; }
-.todo-row.hl { background: color-mix(in srgb, var(--primary) 8%, transparent); border-radius: 12px; padding-left: 8px; padding-right: 8px; }
+.todo-row .todo-actions { display: flex; gap: 8px; flex: none; margin-inline-start: auto; }
+.todo-row.hl { background: color-mix(in srgb, var(--primary) 8%, transparent); border-radius: 12px; padding-inline-start: 8px; padding-inline-end: 8px; }
 .todo-row.muted-row { color: var(--muted); }
-.todo-row .linkbtn { padding: 0; min-height: 0; display: inline; color: var(--text); font-size: inherit; text-align: left; }
+.todo-row .linkbtn { padding: 0; min-height: 0; display: inline; color: var(--text); font-size: inherit; text-align: start; }
 
 /* Liste : une ligne compacte par compte (avatar + logo, nom, état), toute la ligne ouvre la fiche. */
 .acc-list > li { padding: 0; }
 .acc-line { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 64px; padding: 8px 4px; border: 0; background: transparent;
-  color: var(--text); font: inherit; text-align: left; cursor: pointer; border-radius: 12px; min-width: 0; }
+  color: var(--text); font: inherit; text-align: start; cursor: pointer; border-radius: 12px; min-width: 0; }
 .acc-line:hover { background: var(--surface-2); }
 .acc-line .acc-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .acc-line > svg:last-child { color: var(--muted); flex: none; }
 .acc-line[aria-current="true"] { background: var(--surface-2); }
-.acc-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--danger); margin-left: 2px; }
+.acc-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--danger); margin-inline-start: 2px; }
 
 /* Sections (≥ 50 comptes) : en-tête repliable, lignes affichées par tranches. */
 .acc-section { padding: 0; overflow: hidden; }
 .acc-section-head { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 52px; padding: 8px 16px; border: 0; background: transparent;
-  color: var(--text); font: inherit; font-weight: 600; text-align: left; cursor: pointer; }
+  color: var(--text); font: inherit; font-weight: 600; text-align: start; cursor: pointer; }
 .acc-section-head:hover { background: var(--surface-2); }
-.acc-section-head > svg:last-child { margin-left: auto; color: var(--muted); }
+.acc-section-head > svg:last-child { margin-inline-start: auto; color: var(--muted); }
 .acc-section .acc-list { padding: 0 12px 8px; }
 .acc-more { margin: 4px 16px 12px; }
 
@@ -36,7 +36,7 @@
   display: flex; flex-direction: column; gap: 14px; padding: calc(10px + env(safe-area-inset-top)) 16px calc(28px + env(safe-area-inset-bottom));
   animation: up .24s cubic-bezier(.2, .8, .2, 1); }
 @media (min-width: 1024px) {
-  .acc-panel { left: auto; width: 460px; border-left: 1px solid var(--border); box-shadow: var(--shadow-lg); padding: 20px 24px 32px; animation: acc-slide .2s ease; }
+  .acc-panel { inset-inline-start: auto; width: 460px; border-inline-start: 1px solid var(--border); box-shadow: var(--shadow-lg); padding: 20px 24px 32px; animation: acc-slide .2s ease; }
 }
 @keyframes acc-slide { from { transform: translateX(40px); opacity: .4; } }
 @media (prefers-reduced-motion: reduce) { .acc-panel, .acc-panel-back { animation: none; } }

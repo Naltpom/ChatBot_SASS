@@ -11,7 +11,9 @@ import { PREVIEW_HTML } from './page.ts'
 const W = 360, H = 640
 const PX = 0.5
 
-const script = /<script>([\s\S]*)<\/script>/.exec(PREVIEW_HTML)![1]
+const scriptTag = /<script>([\s\S]*)<\/script>/.exec(PREVIEW_HTML)
+assert.ok(scriptTag)
+const script = scriptTag[1]
 
 type Call = { op: string; args: number[]; state: Record<string, unknown> }
 

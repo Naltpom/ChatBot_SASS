@@ -176,7 +176,7 @@ export default function Drafts() {
           <div className="row" style={{ justifyContent: 'space-between', gap: 8, alignItems: 'center' }}>
             <h2 id="drafts-drive" className="section-title">{t('Proposés depuis le Drive')}</h2>
             {canEdit && (count.data?.open || 0) > 0 && (
-              <button type="button" className="btn btn-sm btn-ghost" onClick={archiveAll}>{t('Tout ranger en archive ({n})', { n: count.data!.open })}</button>
+              <button type="button" className="btn btn-sm btn-ghost" onClick={archiveAll}>{t('Tout ranger en archive ({n})', { n: count.data?.open ?? 0 })}</button>
             )}
           </div>
           <LiveCount n={items.length} more={!!pages.next} what={t('brouillons')} />

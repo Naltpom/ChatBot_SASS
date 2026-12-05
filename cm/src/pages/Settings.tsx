@@ -66,7 +66,7 @@ function useStatus(): Partial<Record<SectionId, string>> & { ai: boolean | null;
   const storage = !perso?.storage || perso.storage.state === 'missing' ? t('À relier')
     : t('{n} Go utilisés', { n: (perso.storage.used_bytes / 1e9).toLocaleString(locale(), { minimumFractionDigits: 1, maximumFractionDigits: 1 }) })
   const theme = THEME_LABEL[look.theme]
-  const palette = PALETTES.find(x => x.id === look.palette)!.label
+  const palette = PALETTES.find(x => x.id === look.palette)?.label ?? ''
   return {
     ai,
     launcher: showLauncher(config?.apps),

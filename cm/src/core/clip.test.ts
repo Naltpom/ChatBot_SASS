@@ -107,8 +107,10 @@ test('programmation : créneaux, à la suite, compléter, couverture', async () 
   assert.ok(nb.every(x => x >= d(10, 15)))
   // Couverture : au moins 2 par jour jusqu'au 11, dernière le 12.
   const cov = coverage([[d(10, 9), d(10, 12), d(11, 9), d(11, 12), d(12, 9)]], 2, d(10, 0))
-  assert.equal(dayKey(cov.fullUntil!), '2026-12-11')
-  assert.equal(dayKey(cov.last!), '2026-12-12')
+  assert.ok(cov.fullUntil)
+  assert.ok(cov.last)
+  assert.equal(dayKey(cov.fullUntil), '2026-12-11')
+  assert.equal(dayKey(cov.last), '2026-12-12')
   assert.equal(cov.total, 5)
 })
 

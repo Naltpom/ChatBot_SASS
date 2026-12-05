@@ -688,7 +688,8 @@ export default function Waitlist() {
       <p className="wz-hint">{t('Ton @pseudo ou le lien du profil. Ça me permet de voir ce que tu publies.')}</p>
       <div className="wz-nets">
         {d.nets.map(n => {
-          const meta = NETS.find(x => x[0] === n.p)!
+          const meta = NETS.find(x => x[0] === n.p)
+          if (!meta) return null
           return (
             <div key={n.id} className={`wz-net${n.h.trim() ? ' set' : ''}`}>
               <div className="wz-net-row">

@@ -28,6 +28,7 @@ from src.models.youtube import YouTubeAccount, YouTubePost
 from src.services import crypto
 from src.services import youtube_jobs
 from src.services import youtube_service as yt
+from src.services.platforms import options as opt
 from src.services.platforms.base import Fail, Later, PlatformAdapter, _bool, _slugify, active_count, bad
 
 # Langue par défaut d'une vidéo (ancien cm_service.LANG, ré-exporté là-bas).
@@ -135,6 +136,25 @@ class Adapter(PlatformAdapter):
                 "synthetic_media": _bool(o.get("synthetic_media")),
                 "notify_subscribers": _bool(o.get("notify_subscribers"), True),
                 "default_language": o.get("default_language") or None}
+
+    def options_schema(self, kind: str) -> dict:
+        return opt.assemble(kind, self.kinds, {
+            "title": opt.text("Titre YouTube", "YouTube title", yt.TITLE_MAX),
+            "description": opt.text("Description YouTube", "YouTube description", yt.DESCRIPTION_MAX_BYTES),
+            "tags": opt.texts("Mots-clés", "Tags", yt.TAGS_MAX),
+            "privacy_status": opt.choice("Visibilité", "Visibility", (
+                ("public", "Publique", "Public"), ("unlisted", "Non répertoriée", "Unlisted"),
+                ("private", "Privée", "Private")), "public"),
+            "made_for_kids": opt.flag("Conçue pour les enfants", "Made for kids"),
+            "category_id": opt.choice("Catégorie", "Category", (
+                ("10", "Musique", "Music"), ("22", "Personnes et blogs", "People & Blogs"),
+                ("24", "Divertissement", "Entertainment"), ("27", "Éducation", "Education"),
+                ("26", "Vie pratique et style", "Howto & Style")), yt.DEFAULT_CATEGORY),
+            "default_language": opt.text("Langue de la vidéo", "Video language"),
+            "synthetic_media": opt.flag("Contenu modifié ou synthétique réaliste",
+                                        "Altered or realistic synthetic content", False),
+            "notify_subscribers": opt.flag("Prévenir les abonnés", "Notify followers", True),
+        }, required=("made_for_kids",))
 
     def check_video(self, acc, mime: str, duration: float, size: int) -> Optional[str]:
         if mime not in yt.ALLOWED_MIME:

@@ -127,7 +127,7 @@ export function EraseSheet({ a, visible, onClose, onDone }: { a: ManagedAccount;
                   <View key={d.post_id} style={{ gap: 2 }}>
                     <Txt small bold numberOfLines={2}>{d.title}</Txt>
                     <Txt small muted>{d.files.map(f => t(f.label)).join(' · ')}</Txt>
-                    {d.folder_url ? <Txt small color={c.primary} accessibilityRole="link" onPress={() => { Linking.openURL(d.folder_url!).catch(() => {}) }}>{t('Ouvrir le dossier')} ↗</Txt> : null}
+                    {d.folder_url ? <Txt small color={c.primary} accessibilityRole="link" onPress={() => { if (d.folder_url) Linking.openURL(d.folder_url).catch(() => {}) }}>{t('Ouvrir le dossier')} ↗</Txt> : null}
                   </View>
                 ))}
               </View>

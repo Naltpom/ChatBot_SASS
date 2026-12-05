@@ -48,7 +48,7 @@ export function Overlay(p: OverlayProps) {
         <Text style={[{ position: 'absolute', bottom: (1 - o.subBottom) * height, left: o.side * width, right: o.side * width,
           textAlign: 'center', color: '#fff', fontWeight: '900', fontSize: size, lineHeight: size * 1.1 }, sobre ? null : OUTLINE]}>
           {o.caption.words.map((w, i) => (
-            <Text key={i} style={[i === o.caption!.active && active ? { color: active } : null,
+            <Text key={i} style={[i === o.caption?.active && active ? { color: active } : null,
               sobre ? { backgroundColor: 'rgba(0,0,0,0.55)' } : null]}>{`${w} `}</Text>
           ))}
         </Text>

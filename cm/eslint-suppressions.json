@@ -4,11 +4,6 @@
       "count": 1
     }
   },
-  "src/analytics.ts": {
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 2
-    }
-  },
   "src/api.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 3
@@ -30,17 +25,11 @@
     }
   },
   "src/components/ChapoteAssistant.tsx": {
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 1
-    },
     "react-hooks/set-state-in-effect": {
       "count": 1
     }
   },
   "src/components/CommentCard.tsx": {
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 1
-    },
     "react-hooks/set-state-in-effect": {
       "count": 1
     }
@@ -89,12 +78,6 @@
     }
   },
   "src/components/KeywordRules.tsx": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 1
-    },
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 4
-    },
     "react-hooks/refs": {
       "count": 3
     },
@@ -131,11 +114,6 @@
       "count": 1
     }
   },
-  "src/components/StepUp.tsx": {
-    "preserve-caught-error": {
-      "count": 1
-    }
-  },
   "src/components/ViewsChart.tsx": {
     "@typescript-eslint/no-non-null-assertion": {
       "count": 4
@@ -155,9 +133,6 @@
     }
   },
   "src/components/list.tsx": {
-    "@typescript-eslint/no-unused-expressions": {
-      "count": 1
-    },
     "react-hooks/set-state-in-effect": {
       "count": 2
     }
@@ -175,31 +150,6 @@
   "src/composer/platforms.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 1
-    }
-  },
-  "src/core/apps.test.ts": {
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 1
-    }
-  },
-  "src/core/clip-compose.test.ts": {
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 26
-    }
-  },
-  "src/core/clip-compose.ts": {
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 1
-    }
-  },
-  "src/core/clip-editor.test.ts": {
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 1
-    }
-  },
-  "src/core/clip.test.ts": {
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 2
     }
   },
   "src/core/flags.ts": {
@@ -234,11 +184,6 @@
       "count": 1
     }
   },
-  "src/core/planning-card-scope.test.ts": {
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 8
-    }
-  },
   "src/core/platforms.test.ts": {
     "@typescript-eslint/no-non-null-assertion": {
       "count": 2
@@ -257,11 +202,6 @@
   "src/core/stats.test.ts": {
     "@typescript-eslint/no-non-null-assertion": {
       "count": 2
-    }
-  },
-  "src/home-nav.test.ts": {
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 1
     }
   },
   "src/landing.css": {
@@ -299,14 +239,6 @@
       "count": 1
     }
   },
-  "src/manual.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 1
-    },
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 1
-    }
-  },
   "src/nav.test.ts": {
     "unicorn/prefer-string-replace-all": {
       "count": 1
@@ -314,11 +246,6 @@
   },
   "src/nav.ts": {
     "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "src/onboarding.test.ts": {
-    "@typescript-eslint/no-explicit-any": {
       "count": 1
     }
   },
@@ -366,16 +293,6 @@
       "count": 1
     }
   },
-  "src/pages/AssistantSettings.tsx": {
-    "@typescript-eslint/no-invalid-void-type": {
-      "count": 1
-    }
-  },
-  "src/pages/BetaAdmin.tsx": {
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 4
-    }
-  },
   "src/pages/Callback.tsx": {
     "react-hooks/set-state-in-effect": {
       "count": 1
@@ -421,9 +338,6 @@
     }
   },
   "src/pages/Drafts.tsx": {
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 1
-    },
     "react-hooks/purity": {
       "count": 3
     },
@@ -452,9 +366,6 @@
     }
   },
   "src/pages/Library.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    },
     "react-hooks/refs": {
       "count": 2
     }
@@ -465,12 +376,6 @@
     }
   },
   "src/pages/People.tsx": {
-    "@typescript-eslint/no-unused-expressions": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    },
     "react-hooks/set-state-in-effect": {
       "count": 2
     }
@@ -483,11 +388,6 @@
       "count": 12
     },
     "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "src/pages/PlanningForecast.tsx": {
-    "@typescript-eslint/no-non-null-assertion": {
       "count": 1
     }
   },
@@ -511,9 +411,6 @@
     }
   },
   "src/pages/Settings.tsx": {
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 1
-    },
     "react-hooks/set-state-in-effect": {
       "count": 1
     }
@@ -538,9 +435,6 @@
     "@typescript-eslint/no-dynamic-delete": {
       "count": 1
     },
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 1
-    },
     "react-hooks/refs": {
       "count": 4
     },
@@ -549,31 +443,8 @@
     }
   },
   "src/pages/Welcome.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    },
     "react-hooks/set-state-in-effect": {
       "count": 1
-    }
-  },
-  "src/pages/WhatsNew.tsx": {
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 1
-    }
-  },
-  "src/pages/admin/Admin.tsx": {
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 1
-    }
-  },
-  "src/pages/admin/Fonctionnalites.tsx": {
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 1
-    }
-  },
-  "src/pages/admin/Legal.tsx": {
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 2
     }
   },
   "src/pages/admin/News.tsx": {
@@ -587,24 +458,8 @@
     }
   },
   "src/pages/admin/StoryTicket.tsx": {
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    },
     "react-hooks/refs": {
       "count": 2
-    }
-  },
-  "src/pages/auth/Register.tsx": {
-    "react-hooks/use-memo": {
-      "count": 1
-    }
-  },
-  "src/pages/parcours/Classique.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
     }
   },
   "src/pages/parcours/Discussion.tsx": {
@@ -660,52 +515,13 @@
       "count": 2
     }
   },
-  "src/pages/reconnect-logic.test.ts": {
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 17
-    }
-  },
-  "src/pages/reconnect-logic.ts": {
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 2
-    }
-  },
-  "src/pages/settings/Account.tsx": {
-    "@typescript-eslint/no-invalid-void-type": {
-      "count": 1
-    },
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 2
-    }
-  },
   "src/pages/settings/Notifications.tsx": {
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 3
-    },
     "react-hooks/set-state-in-effect": {
       "count": 1
     }
   },
   "src/pages/settings/Security.tsx": {
     "@typescript-eslint/no-invalid-void-type": {
-      "count": 1
-    },
-    "preserve-caught-error": {
-      "count": 1
-    }
-  },
-  "src/palette.ts": {
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 1
-    }
-  },
-  "src/parcours-discussion.test.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 1
-    }
-  },
-  "src/parcours-logic.test.ts": {
-    "@typescript-eslint/no-explicit-any": {
       "count": 1
     }
   },
@@ -720,9 +536,6 @@
     }
   },
   "src/promo/pages.tsx": {
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 10
-    },
     "react-hooks/set-state-in-effect": {
       "count": 1
     }
@@ -738,17 +551,11 @@
     }
   },
   "src/protocut/Compose.tsx": {
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 1
-    },
     "react-hooks/rules-of-hooks": {
       "count": 1
     }
   },
   "src/protocut/Editor.tsx": {
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 9
-    },
     "react-hooks/refs": {
       "count": 1
     },
@@ -756,23 +563,12 @@
       "count": 2
     }
   },
-  "src/protocut/Moments.tsx": {
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 2
-    }
-  },
   "src/protocut/ProtoCut.tsx": {
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 3
-    },
     "react-hooks/set-state-in-effect": {
       "count": 2
     }
   },
   "src/protocut/Schedule.tsx": {
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 2
-    },
     "react-hooks/set-state-in-effect": {
       "count": 2
     }
@@ -795,15 +591,7 @@
       "count": 1
     }
   },
-  "src/securite.test.ts": {
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 1
-    }
-  },
   "src/session.tsx": {
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 1
-    },
     "react-hooks/preserve-manual-memoization": {
       "count": 1
     },
@@ -815,11 +603,6 @@
     },
     "react-hooks/use-memo": {
       "count": 1
-    }
-  },
-  "src/stories-live.ts": {
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 3
     }
   },
   "src/styles.css": {
