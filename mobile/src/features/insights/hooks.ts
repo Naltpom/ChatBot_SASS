@@ -41,6 +41,7 @@ export function usePages<T>(load: (scope: Scope, cursor: string | null) => Promi
   const [busy, setBusy] = useState(false)
   const [refreshing, setRefreshing] = useState(false)
   const gen = useRef(0)
+  const depsKey = JSON.stringify(deps)
   useEffect(() => { gen.current++; setExtra([]); setNext(first.data?.next ?? null); setBusy(false) }, [first.data])
   useEffect(() => { if (!first.loading) setRefreshing(false) }, [first.loading])
   const more = useCallback(async () => {
@@ -52,7 +53,7 @@ export function usePages<T>(load: (scope: Scope, cursor: string | null) => Promi
       if (g !== gen.current) return
       setExtra(m => [...m, ...p.items]); setNext(p.next)
     } catch { if (g === gen.current) setNext(null) } finally { if (g === gen.current) setBusy(false) }
-  }, [next, busy, scope, ...deps]) // eslint-disable-line react-hooks/exhaustive-deps -- hook générique : load, recréée par l'appelant à chaque rendu, est représentée par les deps qu'il fournit
+  }, [next, busy, scope, depsKey]) // eslint-disable-line react-hooks/exhaustive-deps -- hook générique : load, recréée par l'appelant à chaque rendu, est représentée par les deps qu'il fournit
   const items = first.data ? [...first.data.items, ...extra] : null
   const reload = () => { setRefreshing(true); first.reload() }
   return { items, next, busy, more, reload, refreshing, error: first.error, loading: first.loading }
