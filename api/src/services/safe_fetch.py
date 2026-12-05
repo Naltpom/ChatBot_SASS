@@ -29,6 +29,22 @@ class RedirectRefused(FetchError):
     """Reponse 3xx d'un envoi qui ne suit aucune redirection."""
 
 
+class HostNotFound(FetchError):
+    """Nom d'hote sans adresse."""
+
+
+class NotPublic(FetchError):
+    """Adresse resolue ou donnee non publique."""
+
+
+class FetchTimeout(FetchError):
+    """Delai depasse."""
+
+
+class Unreachable(FetchError):
+    """Hote injoignable (connexion, TLS, protocole)."""
+
+
 _NAT64_PREFIX = ipaddress.ip_network("64:ff9b::/96")
 
 
@@ -63,18 +79,18 @@ async def resolve_public_ip(url: str) -> str:
     try:
         infos = await asyncio.get_running_loop().getaddrinfo(parsed.hostname, None)
     except OSError:
-        raise FetchError("Hôte introuvable")
+        raise HostNotFound("Hôte introuvable")
     ips: list = []
     for info in infos:
         try:
             ip = ipaddress.ip_address(info[4][0])
         except ValueError:
-            raise FetchError("Adresse non publique (refusée)")
+            raise NotPublic("Adresse non publique (refusée)")
         if not _is_public_ip(ip):
-            raise FetchError("Adresse non publique (refusée)")
+            raise NotPublic("Adresse non publique (refusée)")
         ips.append(ip)
     if not ips:
-        raise FetchError("Hôte introuvable")
+        raise HostNotFound("Hôte introuvable")
     # IPv4 d'abord (chemin le plus repandu), sinon la premiere IPv6 validee
     for ip in ips:
         if ip.version == 4:
@@ -124,7 +140,7 @@ async def _pinned_stream(method: str, url: str, *, headers: Optional[dict] = Non
             ) as resp:
                 yield resp
     except httpx.HTTPError:
-        raise FetchError("hôte injoignable")
+        raise Unreachable("hôte injoignable")
 
 
 async def _read_bounded(resp: httpx.Response, max_bytes: int) -> bytes:
@@ -267,7 +283,7 @@ async def signed_post(url: str, body: bytes, secret: Optional[str], *,
         except ValueError:
             raise FetchError("Adresse invalide (refusée)")
         if not _is_public_ip(parsed_ip):
-            raise FetchError("Adresse non publique (refusée)")
+            raise NotPublic("Adresse non publique (refusée)")
     pinned_url, host_header, hostname = pin_url(url, ip)
 
     final_headers = {"Content-Type": "application/json", "Host": host_header}
@@ -293,9 +309,9 @@ async def signed_post(url: str, body: bytes, secret: Optional[str], *,
                 resp = await client.post(pinned_url, content=body, headers=final_headers,
                                          extensions={"sni_hostname": hostname})
     except TimeoutError:
-        raise FetchError("délai dépassé")
+        raise FetchTimeout("délai dépassé")
     except httpx.HTTPError as exc:
-        raise FetchError(f"hôte injoignable ({type(exc).__name__})")
+        raise Unreachable(f"hôte injoignable ({type(exc).__name__})")
     if 300 <= resp.status_code < 400:
         raise RedirectRefused("Redirection refusée par sécurité")
     try:
