@@ -13,7 +13,7 @@ from src.core.database import get_db
 from src.core.security import AUTH_COOKIE_NAME, create_dashboard_token
 from src.core.time import utcnow
 from src.main import app
-from src.models.cm import CmAsset, CmPost, CmProposal, CmSource, CmTarget, ThreadsAccount
+from src.models.cm import CmAsset, CmGroup, CmPost, CmProposal, CmSource, CmTarget, ThreadsAccount
 from src.models.tiktok import TikTokAccount
 from src.models.user import User
 from src.services import cm_jobs
@@ -190,7 +190,7 @@ async def test_ref_taken_is_refused_with_the_first_post(pg_session, env):
 @pytest.mark.real_db
 @pytest.mark.asyncio
 async def test_daily_limit_refuses_before_writing(pg_session, env, monkeypatch):
-    u, tenant, _, thr, asset, _ = await _owner(pg_session)
+    u, tenant, _, thr, _, _ = await _owner(pg_session)
     plan = await ready.plan(pg_session, tenant, u, title="Annonce", caption="Un", targets=[_threads(thr.id)],
                             kind="text")
     monkeypatch.setattr(settings, "CM_DAILY_POSTS", 0)
@@ -229,3 +229,94 @@ async def test_verify_writes_nothing(pg_session, env):
     await pg_session.commit()
     assert await _counts(pg_session) == (0, 0) and env == []
     assert await _proposal_status(pg_session, proposal.id) == "open"
+
+
+async def _refused_library(db, case, u, tenant, asset):
+    """Espace et `asset_id` du cas de refus `case` ; la vidéo de `_owner` est modifiée si besoin."""
+    source = await db.get(CmSource, asset.source_id)
+    asset_id = asset.id
+    if case == "other_owner":
+        other = User(email="b@t.dev", name="b", hashed_password="x", is_active=True, email_verified=True)
+        db.add(other)
+        await db.flush()
+        tenant = Tenant(None, other.id, None)
+    elif case == "revoked":
+        source.revoked_at = utcnow()
+    elif case == "unknown":
+        asset_id = asset.id + 100000
+    elif case == "group":
+        mine, other = CmGroup(owner_user_id=u.id, name="Clips"), CmGroup(owner_user_id=u.id, name="Autres")
+        db.add_all([mine, other])
+        await db.flush()
+        source.group_id = mine.id
+        tenant.group_ids = [other.id]
+    elif case == "removed":
+        asset.removed_at = utcnow()
+    await db.commit()
+    return tenant, asset_id
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+@pytest.mark.parametrize("case,code,detail", [
+    ("other_owner", 404, "Vidéo introuvable dans la bibliothèque."),
+    ("revoked", 404, "Vidéo introuvable dans la bibliothèque."),
+    ("unknown", 404, "Vidéo introuvable dans la bibliothèque."),
+    ("group", 404, "Vidéo introuvable dans la bibliothèque."),
+    ("removed", 409, "Cette vidéo n'est plus dans le dossier Drive."),
+])
+async def test_library_asset_refusals(pg_session, env, case, code, detail):
+    u, tenant, tk, _, asset, proposal = await _owner(pg_session)
+    tenant, asset_id = await _refused_library(pg_session, case, u, tenant, asset)
+    with pytest.raises(HTTPException) as e:
+        await ready.library_asset(pg_session, tenant, asset_id)
+    assert (e.value.status_code, e.value.detail) == (code, detail)
+    with pytest.raises(HTTPException) as e:
+        await ready.verify(pg_session, tenant, u, title="Clip", caption="", targets=[_tiktok(tk.id)],
+                           asset_id=asset_id)
+    assert (e.value.status_code, e.value.detail) == (code, detail)
+    assert await _counts(pg_session) == (0, 0) and env == []
+    assert await _proposal_status(pg_session, proposal.id) == "open"
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_verify_variant_refused_writes_nothing(pg_session, env):
+    u, tenant, tk, thr, asset, proposal = await _owner(pg_session)
+    plan = await ready.plan(pg_session, tenant, u, title="Annonce", caption="Un", targets=[_threads(thr.id)],
+                            kind="text")
+    main, _ = await ready.create_text(pg_session, tenant, u, plan.title, "Un", plan.planned)
+    env.clear()
+    with pytest.raises(HTTPException) as e:
+        await ready.verify(pg_session, tenant, u, title="Clip", caption="", targets=[_tiktok(tk.id)],
+                           asset_id=asset.id, variant_of=main.id)
+    assert e.value.status_code == 400
+    assert e.value.detail == "Une version d'essai part sur un seul compte Instagram, en Reel d'essai."
+    await pg_session.commit()
+    assert await _counts(pg_session) == (1, 1) and env == []
+    assert await _proposal_status(pg_session, proposal.id) == "open"
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_library_past_time_becomes_now_and_launches(pg_session, env):
+    u, tenant, tk, _, asset, _ = await _owner(pg_session)
+    plan = await ready.plan(pg_session, tenant, u, title="Clip", caption="", targets=[_tiktok(tk.id)], asset=asset)
+    past = utcnow() - timedelta(hours=1)
+    planned = [(t, options, past) for t, options, _ in plan.planned]
+    before = utcnow()
+    _, targets = await ready.create_from_library(pg_session, tenant, u, asset, plan.title, "", planned)
+    assert before <= targets[0].scheduled_at <= utcnow()
+    assert targets[0].status == "SCHEDULED" and env == [targets[0].id]
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_library_future_time_is_not_launched(pg_session, env):
+    u, tenant, tk, _, asset, _ = await _owner(pg_session)
+    later = utcnow().replace(microsecond=0) + timedelta(hours=2)
+    plan = await ready.plan(pg_session, tenant, u, title="Clip", caption="", targets=[_tiktok(tk.id, later)],
+                            asset=asset)
+    _, targets = await ready.create_from_library(pg_session, tenant, u, asset, plan.title, "", plan.planned)
+    assert targets[0].scheduled_at == later and targets[0].status == "SCHEDULED"
+    assert env == []

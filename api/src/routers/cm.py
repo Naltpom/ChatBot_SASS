@@ -110,7 +110,7 @@ from src.services.cm_posts import (
     CAROUSEL_MIN,
     MAX_TARGETS,
     _account_by_slug,  # noqa: F401  importé d'ici par routers/cm_references et routers/cm_predictions
-    _plan_targets,  # noqa: F401  appelé par ce module depuis routers/cm_journeys
+    _plan_targets,  # noqa: F401  lu d'ici par routers/cm_journeys
     _rights_refused,
 )
 from src.services import gdrive_service as gd
@@ -2540,10 +2540,7 @@ async def upload_part(post_id: int, index: int, request: Request, db: AsyncSessi
 
 async def _check_ref_free(db: AsyncSession, tenant: Tenant, ref: str, post_id: Optional[int] = None) -> None:
     """409 duplicate_ref (règle : cm_post_create.check_ref_free)."""
-    try:
-        await cm_post_create.check_ref_free(db, tenant, ref, post_id)
-    except cm_post_create.PostCreateError as e:
-        raise _refusal(e)
+    await cm_post_ready.check_ref_free(db, tenant, ref, post_id)
 
 
 class PostPatch(BaseModel):

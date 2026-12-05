@@ -62,10 +62,10 @@ async def library_asset(db: AsyncSession, tenant: Tenant, asset_id: int) -> CmAs
     return row[0]
 
 
-async def check_ref_free(db: AsyncSession, tenant: Tenant, ref: str) -> None:
-    """409 duplicate_ref avec le `post_id` de la publication qui porte déjà la référence."""
+async def check_ref_free(db: AsyncSession, tenant: Tenant, ref: str, post_id: Optional[int] = None) -> None:
+    """409 duplicate_ref avec le `post_id` de la publication qui porte déjà la référence, hors `post_id`."""
     try:
-        await cm_post_create.check_ref_free(db, tenant, ref)
+        await cm_post_create.check_ref_free(db, tenant, ref, post_id)
     except cm_post_create.PostCreateError as e:
         raise HTTPException(e.status, e.detail, headers=e.headers) from None
 
