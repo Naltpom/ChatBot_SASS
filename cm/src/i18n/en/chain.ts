@@ -1,6 +1,6 @@
 // Traductions anglaises (clé = texte français exact passé à t()) : Chain Maker (pages/chain/), textes de
-// shared/cm-core/chain.ts (CHAIN_TEXTS) et chain-form.ts (CHAIN_FORM_TEXTS) ; ceux déjà traduits ailleurs ne sont pas
-// répétés ici.
+// shared/cm-core/chain.ts (CHAIN_TEXTS), chain-form.ts (CHAIN_FORM_TEXTS) et chain-hooks.ts (CHAIN_HOOK_TEXTS) ; ceux
+// déjà traduits ailleurs ne sont pas répétés ici.
 const EN: Record<string, string> = {
   'raison inconnue ({code})': 'unknown reason ({code})',
   'ignorée : {reason}': 'skipped: {reason}',
@@ -26,6 +26,11 @@ const EN: Record<string, string> = {
   'plafond du plan': 'plan limit',
   'conditions non remplies': 'conditions not met',
   'erreur interne': 'internal error',
+  'adresse refusée': 'address refused',
+  'appel en échec': 'call failed',
+  'secret introuvable': 'secret not found',
+  'Une lettre minuscule d’abord, puis lettres minuscules, chiffres ou _, 40 caractères au plus.':
+    'A lowercase letter first, then lowercase letters, digits or _, 40 characters at most.',
   'réussie': 'succeeded',
   'en échec': 'failed',
   'ignorée': 'skipped',
