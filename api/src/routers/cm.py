@@ -339,12 +339,13 @@ async def config(db: AsyncSession = Depends(get_db), user: User = Depends(get_cm
                      "ig_trials_unlimited": app_states["ig_trials_unlimited"]["on"],
                      # Drapeaux des sources hors réseaux (podcasts : docs/CM_ROUTINES.md §13).
                      **cm_sources.features()},
-        # Apps du lanceur (services/cm_features.py, clés app_*). clip exige aussi d'être admin de CM : l'API de
-        # Proto Cut est réservée aux admins de CM, la fonctionnalité donnée à quelqu'un d'autre n'ouvrirait rien.
+        # Apps du lanceur (services/cm_features.py, clés app_*). clip et chain exigent aussi d'être admin de CM : ce
+        # sont des apps d'admins de CM (l'API de Proto Cut leur est réservée), la fonctionnalité donnée à quelqu'un
+        # d'autre n'ouvre rien.
         "apps": {"content": app_states["app_content"]["on"],
                  "community": app_states["app_community"]["on"],
                  "clip": is_cm_admin and app_states["app_clip"]["on"],
-                 "chain": app_states["app_chain"]["on"]},
+                 "chain": is_cm_admin and app_states["app_chain"]["on"]},
         # Plateformes sans publication programmée (Administration → Diffusion) : à l'heure prévue, la cible passe
         # « à publier à la main » (MANUAL). Lu par le site, l'app et les routines (pas de miniature collée pour TikTok).
         "manual_platforms": sorted(await cm_diffusion.manual_platforms(db)),
