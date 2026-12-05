@@ -69,7 +69,7 @@ test('liens publiés et exemples : variante Facebook de l’app', () => {
     tiktok: 'https://www.tiktok.com/@compte/video/…', instagram: 'https://www.instagram.com/reel/…', youtube: 'https://youtube.com/shorts/…',
     threads: 'https://www.threads.com/@compte/post/…', facebook: 'https://www.facebook.com/reel/…', podcast: 'https://open.spotify.com/episode/…',
   })
-  assert.equal(publishedLinkOf('facebook')!.pattern.source, String.raw`^https:\/\/((www\.|m\.|web\.)?facebook\.com|fb\.watch)\/\S+`)
+  assert.equal(publishedLinkOf('facebook')?.pattern.source, String.raw`^https:\/\/((www\.|m\.|web\.)?facebook\.com|fb\.watch)\/\S+`)
 })
 
 test('textes « nouvelles permissions » : YouTube à part, repli d’avant pour une plateforme inconnue', () => {

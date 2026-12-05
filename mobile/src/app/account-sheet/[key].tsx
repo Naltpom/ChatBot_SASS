@@ -115,6 +115,9 @@ export default function AccountSheet() {
         routine ? t('{account} est retiré.', { account: name }) : t('{account} est déconnecté.', { account: name })) },
     ])
   }
+  const kind = accountKind(a)
+  const profile = profileUrl(a)
+  const pending = config && P?.statsPending?.(config)
   const goTo = (path: '/' | '/stats' | '/comments') => { setAccount(akey(a.platform, a.id)); openHref(router, path, false) }
   const row = (icon: 'calendar' | 'chart' | 'bell' | 'comment', label: string, onPress: () => void, first = false) => (
     <Pressable onPress={onPress} accessibilityRole="link" style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 48,
@@ -131,12 +134,12 @@ export default function AccountSheet() {
         <View style={{ flex: 1 }}>
           <Txt bold size={18} numberOfLines={1}>{name}</Txt>
           <Txt small muted numberOfLines={1}>
-            {accountKind(a) ? t(accountKind(a)!) : PLATFORM_LABEL[a.platform]}{can(a.platform, 'hasCategory') && a.category ? ` · ${a.category}` : ''}{a.owner && a.mine === false ? ` · ${t('De {owner}', { owner: a.owner })} · ${t(ROLE_LABEL[a.role || 'viewer'])}` : ''}
+            {kind ? t(kind) : PLATFORM_LABEL[a.platform]}{can(a.platform, 'hasCategory') && a.category ? ` · ${a.category}` : ''}{a.owner && a.mine === false ? ` · ${t('De {owner}', { owner: a.owner })} · ${t(ROLE_LABEL[a.role || 'viewer'])}` : ''}
           </Txt>
         </View>
       </Row>
-      {profileUrl(a) ? (
-        <Txt small bold color={c.primary} accessibilityRole="link" onPress={() => { Linking.openURL(profileUrl(a)!).catch(() => {}) }}>
+      {profile ? (
+        <Txt small bold color={c.primary} accessibilityRole="link" onPress={() => { Linking.openURL(profile).catch(() => {}) }}>
           {t('Voir sur {platform}', { platform: PLATFORM_LABEL[a.platform] })} ↗
         </Txt>
       ) : null}
@@ -161,7 +164,7 @@ export default function AccountSheet() {
             style={{ alignSelf: 'flex-start' }}
             onPress={() => run('sync', () => syncAccount(org, a), a.stats_available ? t('Chiffres actualisés.') : t('Nom et photo du compte actualisés.'))} />
         ) : null}
-        {config && P?.statsPending?.(config) ? <Txt small muted>{t(P.statsPending(config)!)}</Txt> : null}
+        {pending ? <Txt small muted>{t(pending)}</Txt> : null}
       </Card>
 
       {kpis.length && !gone ? (

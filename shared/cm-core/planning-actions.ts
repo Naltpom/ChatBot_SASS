@@ -311,11 +311,11 @@ export function stepsOf(a: PlanningAction, postId: number | null): Step[] {
   }
   if (a.id === 'remove') {
     const pending = a.targets.filter(x => x.status !== 'PUBLISHED')
-    const one = (op: StepOp) => (x: { id?: number; platform: string; account_name?: string | null }) => ({ op, id: x.id!, platform: x.platform, account_name: x.account_name ?? null })
+    const one = (op: StepOp) => (x: { id: number; platform: string; account_name?: string | null }) => ({ op, id: x.id, platform: x.platform, account_name: x.account_name ?? null })
     return [
       ...pending.map(one('cancel')),
       ...a.targets.filter(x => x.status === 'PUBLISHED').map(one('removePublished')),
-      ...a.videos.filter(v => v.id != null).map(one('removeVideo')),
+      ...a.videos.flatMap(v => (v.id == null ? [] : [one('removeVideo')({ id: v.id, platform: v.platform, account_name: v.account_name })])),
       ...(a.deletesPost && postId != null ? [{ op: 'deletePost' as const, id: postId, targets: pending.map(x => x.id) }] : []),
     ]
   }
@@ -363,7 +363,7 @@ export async function runSteps(steps: readonly Step[], exec: (s: Step) => Promis
 
 /** Message après l'action (`kind` : 'ok' ou 'err'). */
 export function resultMessage(a: PlanningAction, r: StepsResult, t: Translate): { kind: 'ok' | 'err'; text: string } {
-  const names = (l: Step[]) => listNames(namesOf(l.filter(s => s.platform).map(s => ({ platform: s.platform!, account_name: s.account_name }))), t)
+  const names = (l: Step[]) => listNames(namesOf(l.flatMap(s => (s.platform ? [{ platform: s.platform, account_name: s.account_name }] : []))), t)
   const own = r.done.filter(s => s.op !== 'deletePost')
   const online = r.online || []
   const parts: string[] = []
