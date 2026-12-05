@@ -1,4 +1,5 @@
-"""Registre des briques (services/cm_bricks.py) : découverte des modules de services/bricks/ et contrôle des briques."""
+"""Registre des briques (services/cm_bricks.py, contrôle dans services/cm_bricks_check.py) : découverte des modules de
+services/bricks/, contrôle des briques, des annonces et des modèles."""
 import dataclasses
 import sys
 from datetime import timedelta
@@ -7,6 +8,7 @@ import pytest
 
 from src.services import bricks as bricks_pkg
 from src.services import cm_bricks
+from src.services.cm_bricks_check import check, check_announcement, check_template
 
 TEST_MODULE = "chain_test_bricks"
 
@@ -26,12 +28,22 @@ BASE = cm_bricks.Brick(
 )
 
 
-@pytest.fixture
-def registry(monkeypatch):
+def _reset(monkeypatch, discovered: bool) -> None:
     monkeypatch.setattr(cm_bricks, "_BRICKS", [])
     monkeypatch.setattr(cm_bricks, "_TEMPLATES", [])
     monkeypatch.setattr(cm_bricks, "_ANNOUNCED", {})
-    monkeypatch.setattr(cm_bricks, "_discovered", True)
+    monkeypatch.setattr(cm_bricks, "_FAILED", set())
+    monkeypatch.setattr(cm_bricks, "_PRODUCERS", [cm_bricks._declared])
+    monkeypatch.setattr(cm_bricks, "_discovered", discovered)
+
+
+def _test_keys(items) -> list[str]:
+    return [i.key for i in items if i.key.startswith("test.")]
+
+
+@pytest.fixture
+def registry(monkeypatch):
+    _reset(monkeypatch, True)
 
 
 @pytest.fixture
@@ -47,14 +59,17 @@ def extra_module(monkeypatch, tmp_path):
     sys.modules.pop(name, None)
 
 
-def test_every_discovered_brick_passes_check():
+def test_every_discovered_brick_and_announcement_passes_check():
     cm_bricks.discover()
     for brick in cm_bricks.catalog():
-        assert cm_bricks.check(brick) == [], brick.key
+        assert check(brick) == [], brick.key
+    for a in cm_bricks.announced().values():
+        assert check_announcement(a) == [], a.key
 
 
 def test_base_brick_is_valid(registry):
-    assert cm_bricks.check(BASE) == []
+    assert check(BASE) == []
+    assert check(dataclasses.replace(BASE, cost=cm_bricks.Cost({"reply": 1, "claude_eur": 0.02}))) == []
 
 
 def test_module_added_to_package_appears_in_catalog(registry, extra_module):
@@ -68,53 +83,88 @@ def test_module_added_to_package_appears_in_catalog(registry, extra_module):
     )
     cm_bricks.discover()
     cm_bricks.discover()
-    keys = [b.key for b in cm_bricks.catalog()]
-    assert keys == ["test.video.added"]
-    assert cm_bricks.check(cm_bricks.catalog()[0]) == []
+    assert _test_keys(cm_bricks.catalog()) == ["test.video.added"]
+    added = next(b for b in cm_bricks.catalog() if b.key == "test.video.added")
+    assert check(added) == []
 
 
 def test_broken_module_does_not_stop_discovery(registry, extra_module, caplog):
     extra_module("raise RuntimeError('cassé')\n")
     cm_bricks.discover()
-    assert cm_bricks.catalog() == []
+    assert _test_keys(cm_bricks.catalog()) == []
     assert TEST_MODULE in caplog.text
 
 
+def test_module_that_declares_then_raises_keeps_nothing(registry, extra_module, caplog):
+    cm_bricks.announce("test.dm.send", "action", "test", "avant le module")
+    extra_module(
+        "from src.services import cm_bricks as b\n"
+        "b.trigger('test.video.added', version=1, provider='test',\n"
+        "    label='Nouvelle vidéo', label_en='New video', summary='quand', summary_en='when',\n"
+        "    params={'type': 'object', 'properties': {}}, outputs={}, source=b.Outbox())\n"
+        "b.announce('test.dm.send', 'action', 'test', 'écrasée par le module')\n"
+        "b.announce('test.video.aged', 'trigger', 'test', 'à venir')\n"
+        "b.template('test.catch_up', provider='test', jobs=('clipper',), title='t', title_en='t',\n"
+        "    description='d', description_en='d', gain='g', gain_en='g',\n"
+        "    definition={'trigger': {'key': 'test.video.aged', 'version': 1}})\n"
+        "b.producer(lambda: [b.Brick(key='test.made.up', kind='condition', version=1, provider='test',\n"
+        "    label='x', label_en='x', summary='x', summary_en='x', params={}, outputs={})])\n"
+        "raise RuntimeError('cassé')\n"
+    )
+    cm_bricks.discover()
+    cm_bricks.discover()
+    assert _test_keys(cm_bricks.catalog()) == []
+    assert _test_keys(cm_bricks.templates()) == []
+    assert cm_bricks.announced()["test.dm.send"].reason == "avant le module"
+    assert "test.video.aged" not in cm_bricks.announced()
+    assert f"{bricks_pkg.__name__}.{TEST_MODULE}" in cm_bricks._FAILED
+    assert len([r for r in caplog.records if TEST_MODULE in r.getMessage()]) == 1
+
+
+def test_producer_adds_its_bricks_to_catalog(registry):
+    cm_bricks.producer(lambda: [BASE])
+    assert _test_keys(cm_bricks.catalog()) == [BASE.key]
+
+
 def test_catalog_discovers_lazily(monkeypatch, extra_module):
-    monkeypatch.setattr(cm_bricks, "_BRICKS", [])
-    monkeypatch.setattr(cm_bricks, "_TEMPLATES", [])
-    monkeypatch.setattr(cm_bricks, "_ANNOUNCED", {})
-    monkeypatch.setattr(cm_bricks, "_discovered", False)
+    _reset(monkeypatch, False)
     extra_module(
         "from src.services import cm_bricks as b\n"
         "b.condition('test.video.long', version=1, provider='test',\n"
         "    label='Vidéo longue', label_en='Long video', summary='si longue', summary_en='if long',\n"
         "    params={'type': 'object', 'properties': {}}, outputs={}, evaluate=lambda *a: True)\n"
     )
-    assert [b.key for b in cm_bricks.catalog()] == ["test.video.long"]
+    assert _test_keys(cm_bricks.catalog()) == ["test.video.long"]
 
 
 def test_duplicate_key_is_reported(registry):
     fields = {f.name: getattr(BASE, f.name) for f in dataclasses.fields(BASE) if f.name not in ("key", "kind")}
     cm_bricks.trigger(BASE.key, **fields)
-    assert "clé en double" in cm_bricks.check(dataclasses.replace(BASE))
+    assert "clé en double" in check(dataclasses.replace(BASE))
 
 
 def test_choices_extend_x_source(registry):
     params = _params(channels={"type": "array", "items": {"type": "integer"}, "x-source": "twitch.channels"})
     brick = dataclasses.replace(BASE, params=params, summary="quand {channels}", summary_en="when {channels}")
-    assert any("x-source" in e for e in cm_bricks.check(brick))
-    assert cm_bricks.check(dataclasses.replace(brick, choices={"twitch.channels": lambda *a: []})) == []
+    assert any("x-source" in e for e in check(brick))
+    assert check(dataclasses.replace(brick, choices={"twitch.channels": lambda *a: []})) == []
 
 
-def test_unavailable_action_may_lack_run(registry):
-    brick = dataclasses.replace(BASE, key="test.stream.start", kind="action", source=None,
-                                available=lambda: False)
-    assert cm_bricks.check(brick) == []
+def test_check_ignores_available_and_usable_needs_run(registry):
+    def never_called() -> bool:
+        raise AssertionError("check ne doit pas appeler available()")
+
+    action = dataclasses.replace(BASE, key="test.stream.start", kind="action", source=None, available=never_called)
+    assert check(action) == []
+    action = dataclasses.replace(action, available=lambda: True)
+    assert not cm_bricks.usable(action)
+    assert cm_bricks.usable(dataclasses.replace(action, run=lambda *a: None))
+    assert not cm_bricks.usable(dataclasses.replace(action, run=lambda *a: None, available=lambda: False))
+    assert cm_bricks.usable(BASE)
 
 
 def test_version_above_one_with_migrate_is_valid(registry):
-    assert cm_bricks.check(dataclasses.replace(BASE, version=2, migrate=lambda p, v: p)) == []
+    assert check(dataclasses.replace(BASE, version=2, migrate=lambda p, v: p)) == []
 
 
 @pytest.mark.parametrize("changes,expected", [
@@ -134,6 +184,9 @@ def test_version_above_one_with_migrate_is_valid(registry):
     ({"params": _params(channels={"type": "date"})}, "params.channels : type 'date' inconnu"),
     ({"params": _params(channels={"type": "string", "enum": []})}, "enum vide"),
     ({"params": _params(channels={"type": "integer", "minimum": "1"})}, "minimum non numérique"),
+    ({"params": _params(channels={"type": "integer", "minimum": 5, "maximum": 1})}, "minimum au-delà de maximum"),
+    ({"params": _params(Channels={"type": "string"})}, "nom de paramètre 'Channels' invalide"),
+    ({"params": _params(**{"my-param": {"type": "string"}})}, "nom de paramètre 'my-param' invalide"),
     ({"params": _params(channels={"type": "string", "maxLength": -1})}, "maxLength invalide"),
     ({"params": _params(channels={"type": "array"})}, "params.channels[] : schéma attendu"),
     ({"params": _params(channels={"type": "string", "items": {"type": "string"}})}, "items hors d'un tableau"),
@@ -145,14 +198,16 @@ def test_version_above_one_with_migrate_is_valid(registry):
     ({"outputs": {"stream.url": "date"}}, "sortie 'stream.url'"),
     ({"outputs": {"Stream URL": "url"}}, "sortie 'Stream URL'"),
     ({"cost": cm_bricks.Cost({"reply": -1})}, "coût négatif"),
+    ({"cost": cm_bricks.Cost({"reply": "1"})}, "coût négatif ou non numérique"),
+    ({"cost": {"reply": 1}}, "cost : Cost attendu"),
+    ({"cost": cm_bricks.Cost({"tweet": 1})}, "ressource 'tweet' inconnue"),
     ({"source": None}, "source manquante pour un déclencheur"),
     ({"source": cm_bricks.Poll(every=timedelta(0), fn=lambda: None)}, "source Poll invalide"),
     ({"kind": "condition", "evaluate": lambda *a: True}, "source réservée aux déclencheurs"),
     ({"kind": "condition", "source": None}, "evaluate manquant pour une condition"),
-    ({"kind": "action", "source": None}, "run manquant pour une action disponible"),
 ])
 def test_each_rule_reports_its_error(registry, changes, expected):
-    errors = cm_bricks.check(dataclasses.replace(BASE, **changes))
+    errors = check(dataclasses.replace(BASE, **changes))
     assert any(expected in e for e in errors), errors
 
 
@@ -162,8 +217,8 @@ def _template(*block_keys: str, **changes) -> cm_bricks.Template:
         title="Rattrapage", title_en="Catch-up",
         description="Ajoute TikTok aux vidéos qui marchent.", description_en="Adds TikTok to videos that do well.",
         gain="Plus de vues sans effort.", gain_en="More views with no effort.",
-        definition={"trigger": {"key": block_keys[0], "version": 1, "params": {"hours": 48}},
-                    "steps": [{"key": k, "version": 1, "params": {"account": cm_bricks.to_fill()}}
+        definition={"trigger": {"key": block_keys[0], "version": 1, "params": {"channels": [1]}},
+                    "steps": [{"key": k, "version": 1, "params": {"channels": cm_bricks.to_fill()}}
                               for k in block_keys[1:]]},
     )
     return dataclasses.replace(base, **changes)
@@ -179,7 +234,7 @@ def _declare(key: str, kind: str = "condition", **changes) -> None:
 def test_every_discovered_template_passes_check():
     cm_bricks.discover()
     for t in cm_bricks.templates():
-        assert cm_bricks.check_template(t) == [], t.key
+        assert check_template(t) == [], t.key
 
 
 def test_template_from_added_module_appears(registry, extra_module):
@@ -192,8 +247,9 @@ def test_template_from_added_module_appears(registry, extra_module):
         "    definition={'trigger': {'key': 'test.video.aged', 'version': 1, 'params': {}}})\n"
     )
     cm_bricks.discover()
-    assert [t.key for t in cm_bricks.templates()] == ["test.catch_up"]
-    assert cm_bricks.check_template(cm_bricks.templates()[0]) == []
+    assert _test_keys(cm_bricks.templates()) == ["test.catch_up"]
+    added = next(t for t in cm_bricks.templates() if t.key == "test.catch_up")
+    assert check_template(added) == []
 
 
 def test_template_bricks_skip_params():
@@ -207,30 +263,40 @@ def test_template_missing_reasons(registry):
     _declare("test.likes.above")
     _declare("test.post.add", "action", evaluate=None)
     _declare("test.post.gone", "action", evaluate=None, available=lambda: False)
+    _declare("test.post.norun", "action", evaluate=None, run=None)
     cm_bricks.announce("test.dm.send", "action", "test", "messages privés à extraire")
     t = _template("test.video.aged", "test.likes.above", "test.post.add", "test.dm.send", "test.nope.none",
-                  "test.post.gone")
+                  "test.post.gone", "test.post.norun")
 
     assert cm_bricks.template_missing(t, {"test.video.aged", "test.likes.above"}) == [
         ("test.post.add", "cut"),
         ("test.dm.send", "announced"),
         ("test.nope.none", "absent"),
         ("test.post.gone", "absent"),
+        ("test.post.norun", "absent"),
     ]
     assert cm_bricks.template_missing(t, cm_bricks.template_bricks(t)) == []
 
 
 def test_template_check_accepts_declared_and_announced(registry):
+    _declare("test.video.aged", "trigger", source=cm_bricks.Outbox(), evaluate=None)
     _declare("test.likes.above")
     cm_bricks.announce("test.dm.send", "action", "test", "messages privés à extraire")
-    assert cm_bricks.check_template(_template("test.likes.above", "test.dm.send")) == []
+    t = _template("test.video.aged", "test.likes.above", "test.dm.send")
+    t = dataclasses.replace(t, definition={**t.definition, "conditions": [{"not": {
+        "key": "test.likes.above", "version": 1, "params": {"channels": [{"key": "x", "version": 0}]}}}]})
+    assert check_template(t) == []
 
 
 def test_template_duplicate_key_is_reported(registry):
-    cm_bricks.announce("test.dm.send", "action", "test", "à venir")
-    t = _template("test.dm.send")
+    cm_bricks.announce("test.video.aged", "trigger", "test", "à venir")
+    t = _template("test.video.aged")
     cm_bricks.template(t.key, **{f.name: getattr(t, f.name) for f in dataclasses.fields(t) if f.name != "key"})
-    assert "clé en double" in cm_bricks.check_template(t)
+    assert "clé en double" in check_template(t)
+
+
+def _steps(*blocks: dict) -> dict:
+    return {"trigger": {"key": "test.video.aged", "version": 1, "params": {"channels": [1]}}, "steps": list(blocks)}
 
 
 @pytest.mark.parametrize("changes,expected", [
@@ -242,8 +308,44 @@ def test_template_duplicate_key_is_reported(registry):
     ({"gain": " "}, "gain vide"),
     ({"definition": {"steps": []}}, "définition sans brique"),
     ({"definition": {"trigger": {"key": "test.nope.none", "version": 1}}}, "brique test.nope.none ni déclarée"),
+    ({"definition": _steps({"key": "test.dm.send"})}, "bloc 'test.dm.send' : version entière ≥ 1 attendue"),
+    ({"definition": _steps({"key": "test.dm.send", "version": 0})}, "version entière ≥ 1 attendue"),
+    ({"definition": _steps({"key": "test.dm.send", "version": True})}, "version entière ≥ 1 attendue"),
+    ({"definition": _steps({"key": "test.dm.send", "version": "1"})}, "version entière ≥ 1 attendue"),
+    ({"definition": _steps({"key": 3, "version": 1})}, "bloc 3 : clé texte attendue"),
+    ({"definition": _steps({"key": "test.likes.above", "version": 2})}, "test.likes.above : version 2 au-delà de 1"),
+    ({"definition": _steps({"key": "test.likes.above", "version": 1, "params": {"nope": 1}})},
+     "test.likes.above : paramètre 'nope' absent de la brique"),
+    ({"definition": _steps({"key": "test.likes.above", "version": 1, "params": [1]})},
+     "test.likes.above : params dictionnaire attendu"),
+    ({"definition": {"steps": [{"key": "test.dm.send", "version": 1}]}}, "trigger : bloc attendu"),
+    ({"definition": {"trigger": {"key": "test.dm.send", "version": 1}}},
+     "trigger : test.dm.send n'est pas un déclencheur"),
+    ({"definition": {"trigger": {"key": "test.likes.above", "version": 1}}},
+     "trigger : test.likes.above n'est pas un déclencheur"),
 ])
 def test_each_template_rule_reports_its_error(registry, changes, expected):
+    _declare("test.likes.above")
+    cm_bricks.announce("test.video.aged", "trigger", "test", "à venir")
     cm_bricks.announce("test.dm.send", "action", "test", "à venir")
-    errors = cm_bricks.check_template(_template("test.dm.send", **changes))
+    errors = check_template(_template("test.video.aged", "test.dm.send", **changes))
     assert any(expected in e for e in errors), errors
+
+
+def test_valid_announcement(registry):
+    assert check_announcement(cm_bricks.announce("test.dm.send", "action", "test", "à venir")) == []
+
+
+@pytest.mark.parametrize("fields,expected", [
+    ({"key": "dm.send"}, "clé hors du format"),
+    ({"key": "other.dm.send"}, "clé hors du format"),
+    ({"kind": "hook"}, "type 'hook' inconnu"),
+    ({"reason": " "}, "reason vide"),
+    ({"key": BASE.key}, "annonce déjà déclarée"),
+])
+def test_each_announcement_rule_reports_its_error(registry, fields, expected):
+    cm_bricks.trigger(BASE.key, **{f.name: getattr(BASE, f.name) for f in dataclasses.fields(BASE)
+                                   if f.name not in ("key", "kind")})
+    a = cm_bricks.Announcement(**{"key": "test.dm.send", "kind": "action", "provider": "test", "reason": "à venir",
+                                  **fields})
+    assert any(expected in e for e in check_announcement(a)), check_announcement(a)

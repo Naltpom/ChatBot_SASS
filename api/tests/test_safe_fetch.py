@@ -11,11 +11,13 @@ URL) ne fait plus de fetch laxiste et rejette http:// + IP internes via FetchErr
 
 Lancement : pytest tests/test_safe_fetch.py -q  (depuis api/).
 """
+import asyncio
 import hashlib
 import hmac
 import json
 import socket
 
+import httpx
 import pytest
 
 from src.services import safe_fetch
@@ -346,3 +348,63 @@ async def test_signed_post_truncates_response(monkeypatch):
                             delivery="d", max_chars=100)
     assert out.text == "x" * 100
     assert not out.is_json
+
+
+@pytest.mark.asyncio
+async def test_signed_post_timestamped_without_secret_nor_delivery(monkeypatch):
+    captures = []
+    monkeypatch.setattr(safe_fetch.httpx, "AsyncClient",
+                        _fake_post_client(captures, _PostResp(200)))
+    await signed_post("https://93.184.216.34/hook", b"{}", None)
+    headers = captures[1][2]["headers"]
+    assert headers["X-Chapote-Timestamp"].isdigit()
+    assert "X-Chapote-Delivery" not in headers
+    assert "X-Chapote-Signature" not in headers
+
+
+@pytest.mark.asyncio
+async def test_signed_post_malformed_ip_raises_fetch_error(monkeypatch):
+    captures = []
+    monkeypatch.setattr(safe_fetch.httpx, "AsyncClient",
+                        _fake_post_client(captures, _PostResp(200)))
+    with pytest.raises(FetchError):
+        await signed_post("https://hooks.example.com/x", b"{}", "k", ip="not-an-ip")
+    assert captures == []
+
+
+def _failing_post_client(post):
+    class _Client:
+        def __init__(self, *a, **k):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *a):
+            return False
+
+        async def post(self, url, **kw):
+            return await post()
+
+    return _Client
+
+
+@pytest.mark.asyncio
+async def test_signed_post_http_error_becomes_fetch_error_with_its_type(monkeypatch):
+    async def post():
+        raise httpx.ConnectError("down")
+
+    monkeypatch.setattr(safe_fetch.httpx, "AsyncClient", _failing_post_client(post))
+    with pytest.raises(FetchError, match="ConnectError"):
+        await signed_post("https://93.184.216.34/hook", b"{}", "k")
+
+
+@pytest.mark.asyncio
+async def test_signed_post_total_timeout_becomes_fetch_error(monkeypatch):
+    async def post():
+        await asyncio.sleep(5)
+
+    monkeypatch.setattr(safe_fetch, "_SIGNED_POST_TOTAL_S", 0.05)
+    monkeypatch.setattr(safe_fetch.httpx, "AsyncClient", _failing_post_client(post))
+    with pytest.raises(FetchError, match="délai"):
+        await signed_post("https://93.184.216.34/hook", b"{}", "k")

@@ -222,6 +222,9 @@ async def safe_post_json(url: str, payload: dict) -> None:
         pass  # statut/corps ignores volontairement (notification)
 
 
+_SIGNED_POST_TOTAL_S = 10
+
+
 @dataclass(frozen=True)
 class SignedResponse:
     status: int
@@ -232,25 +235,29 @@ class SignedResponse:
 
 async def signed_post(url: str, body: bytes, secret: Optional[str], *,
                       timestamped: bool = True, delivery: Optional[str] = None,
-                      ip: Optional[str] = None, headers: Optional[dict] = None,
-                      max_chars: int = 2000) -> SignedResponse:
+                      ip: Optional[str] = None, max_chars: int = 2000) -> SignedResponse:
     """POST JSON signe vers une URL https publique, connexion epinglee sur `ip`
-    (resolue ici si absente), aucune redirection, 10 s.
+    (resolue ici si absente), aucune redirection, 10 s au total, lecture de la reponse comprise.
 
     Horodate : `X-Chapote-Timestamp: <ts>`, `X-Chapote-Delivery: <delivery>` et
     `X-Chapote-Signature: sha256=HMAC(secret, "<ts>." + corps)`.
     Corps seul (`timestamped=False`) : `X-Chapote-Signature: sha256=HMAC(secret, corps)`.
     Sans secret, aucune signature. Le texte de la reponse est coupe a `max_chars`.
-    Leve FetchError (https, IP non publique, hote injoignable) ou RedirectRefused."""
+    Leve FetchError (https, IP invalide ou non publique, hote injoignable, delai depasse) ou RedirectRefused."""
     if urlparse(url).scheme != "https":
         raise FetchError("URL invalide (https:// requis)")
     if ip is None:
         ip = await resolve_public_ip(url)
-    elif not _is_public_ip(ipaddress.ip_address(ip)):
-        raise FetchError("Adresse non publique (refusée)")
+    else:
+        try:
+            parsed_ip = ipaddress.ip_address(ip)
+        except ValueError:
+            raise FetchError("Adresse invalide (refusée)")
+        if not _is_public_ip(parsed_ip):
+            raise FetchError("Adresse non publique (refusée)")
     pinned_url, host_header, hostname = pin_url(url, ip)
 
-    final_headers = {**(headers or {}), "Content-Type": "application/json", "Host": host_header}
+    final_headers = {"Content-Type": "application/json", "Host": host_header}
     signed = body
     if timestamped:
         ts = str(int(time.time()))
@@ -263,11 +270,14 @@ async def signed_post(url: str, body: bytes, secret: Optional[str], *,
         final_headers["X-Chapote-Signature"] = f"sha256={digest}"
 
     try:
-        async with httpx.AsyncClient(timeout=10, follow_redirects=False) as client:
-            resp = await client.post(pinned_url, content=body, headers=final_headers,
-                                     extensions={"sni_hostname": hostname})
-    except httpx.HTTPError:
-        raise FetchError("hôte injoignable")
+        async with asyncio.timeout(_SIGNED_POST_TOTAL_S):
+            async with httpx.AsyncClient(timeout=10, follow_redirects=False) as client:
+                resp = await client.post(pinned_url, content=body, headers=final_headers,
+                                         extensions={"sni_hostname": hostname})
+    except TimeoutError:
+        raise FetchError("délai dépassé")
+    except httpx.HTTPError as exc:
+        raise FetchError(f"hôte injoignable ({type(exc).__name__})")
     if 300 <= resp.status_code < 400:
         raise RedirectRefused("Redirection refusée par sécurité")
     try:
