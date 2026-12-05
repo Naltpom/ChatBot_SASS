@@ -12,7 +12,7 @@ import { assistantAvailable } from '../../lib/assistant'
 import { useUnread } from '../../lib/unread'
 import { Launcher } from '../../features/apps/Launcher'
 import { useAppsPrefs } from '../../features/apps/prefs'
-import { homeMode, launcherCurrentApp } from '../../core/apps.ts'
+import { APPS, homeMode, launcherCurrentApp } from '../../core/apps.ts'
 
 const icon = (name: IconName) => ({ color }: { color: unknown }) => <Icon name={name} size={24} color={String(color)} />
 
@@ -62,6 +62,8 @@ export default function TabsLayout() {
       } : { title: t('Planifier'), href: null }} />
       {/* Hors de la barre : ouvert par la feuille « Moi », la Bibliothèque et les notifications. */}
       <Tabs.Screen name="drafts" options={{ title: t('Brouillons'), href: null }} />
+      {/* Hors de la barre : ouvert par le lanceur, les liens et les notifications. */}
+      <Tabs.Screen name="clip" options={{ title: APPS.clip.name, href: null }} />
       <Tabs.Screen name="comments" options={{
         title: t('Commentaires'), tabBarIcon: icon('comment'), href: href(shown.comments), ...badge,
         tabBarAccessibilityLabel: unread > 0 ? t('Commentaires, {n} non lus', { n: unread }) : t('Commentaires'),
