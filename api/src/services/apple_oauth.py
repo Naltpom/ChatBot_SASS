@@ -14,6 +14,7 @@ deux appels signent un client_secret avec la clé de l'équipe : sans APPLE_TEAM
 APPLE_PRIVATE_KEY, la connexion avec Apple est coupée.
 """
 import asyncio
+import contextlib
 import hashlib
 import hmac
 import logging
@@ -233,7 +234,10 @@ async def exchange_code(code: str, client_id: str) -> Optional[str]:
     except Exception as e:  # noqa: BLE001 — clé mal collée, Apple injoignable ou réponse inattendue
         logger.warning("Apple : échange du code d'autorisation en échec (%s)", type(e).__name__)
         return None
-    return token if isinstance(token, str) and token else None
+    if not isinstance(token, str) or not token:
+        logger.warning("Apple : échange du code sans jeton de rafraîchissement")
+        return None
+    return token
 
 
 async def keep_refresh_token(db: AsyncSession, identity_id: int, code: str, client_id: str) -> None:
@@ -253,7 +257,8 @@ async def keep_refresh_token(db: AsyncSession, identity_id: int, code: str, clie
         await db.commit()
     except Exception as e:  # noqa: BLE001 — base indisponible ou clé de chiffrement absente
         logger.warning("Apple : jeton de rafraîchissement non gardé (%s)", type(e).__name__)
-        await db.rollback()
+        with contextlib.suppress(Exception):
+            await db.rollback()
 
 
 async def revoke_refresh_token(token: str, client_id: str) -> bool:

@@ -1,7 +1,6 @@
 // FICHIER COPIÉ depuis shared/cm-core/sso.ts : ne le modifiez pas ici (node shared/sync.mjs).
 // Connexion avec Apple : contrat commun au site (cm/) et à l'app (mobile/) avec POST /api/auth/apple.
-// Chaque interface tire ses octets au hasard et calcule le SHA-256 avec ses propres outils (Web Crypto, expo-crypto) ;
-// le serveur reçoit le nonce brut et le compare à l'empreinte qu'Apple a mise dans le jeton.
+// Le corps porte le nonce brut ; le serveur le compare à l'empreinte SHA-256 qu'Apple a mise dans le jeton.
 
 export const APPLE_LOGIN_PATH = '/api/auth/apple'
 

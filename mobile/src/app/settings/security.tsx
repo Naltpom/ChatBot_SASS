@@ -19,6 +19,7 @@ import { useSession } from '../../lib/session'
 import { deleteBioKey, deletePasskey, getBioKeys, type BioKey } from '../../lib/api'
 import { get2fa, getSessions, regenerateCodes, revokeOtherSessions, revokeSession, revokeTrusted, type SessionRow, type TrustedRow, type TwoFAStatus } from '../../lib/api-securite'
 import { appLabel, shownCount } from '../../lib/securite-logic'
+import { passwordSection } from '../../lib/account-logic'
 import { Button, Card, Divider, Field, Icon, Label, Msg, Row, Screen, Sheet, Skeleton, Txt } from '../../ui/kit'
 import { space, useTheme } from '../../ui/theme'
 import { enablePasskey, forgetPasskey, passkeyAvailable, passkeyDone, passkeyError, passkeyIdHere } from '../../lib/passkey'
@@ -304,7 +305,7 @@ export default function Security() {
       ) : null}
 
       <Card>
-        <NavRow icon="settings" label={t('Mot de passe')} value={me?.auth_source === 'google' ? t('Compte créé avec Google : pas de mot de passe. Vous pouvez en créer un.') : t('Le changer déconnecte vos autres appareils.')}
+        <NavRow icon="settings" label={t('Mot de passe')} value={{ google: t('Compte créé avec Google : pas de mot de passe. Vous pouvez en créer un.'), apple: t('Compte créé avec Apple : la connexion passe par Apple, sans mot de passe.'), form: t('Le changer déconnecte vos autres appareils.') }[passwordSection(me?.auth_source)]}
           onPress={() => router.push('/account')} />
       </Card>
 

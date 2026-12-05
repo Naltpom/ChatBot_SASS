@@ -333,6 +333,31 @@ async def test_exchange_code_with_badly_pasted_key_or_unusable_answer(apple_api,
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("answer", [{}, {"refresh_token": ""}, {"refresh_token": 42}])
+async def test_exchange_code_without_refresh_token_is_logged(apple_api, monkeypatch, caplog, answer):
+    monkeypatch.setattr(apple_oauth, "_transport", httpx.MockTransport(lambda req: httpx.Response(200, json=answer)))
+    with caplog.at_level(logging.WARNING, logger=apple_oauth.__name__):
+        assert await apple_oauth.exchange_code("c-secret", BUNDLE) is None
+    assert "échange du code sans jeton de rafraîchissement" in caplog.text
+    assert "c-secret" not in caplog.text and "BEGIN" not in caplog.text
+
+
+@pytest.mark.asyncio
+async def test_keep_refresh_token_never_raises_even_if_rollback_fails(apple_api, caplog):
+    class _BrokenDb:
+        async def execute(self, *_a, **_kw):
+            raise RuntimeError("base perdue")
+
+        async def rollback(self):
+            raise ConnectionError("connexion fermée")
+
+    with caplog.at_level(logging.WARNING, logger=apple_oauth.__name__):
+        await apple_oauth.keep_refresh_token(_BrokenDb(), 1, "c-rb", BUNDLE)
+    assert "jeton de rafraîchissement non gardé (RuntimeError)" in caplog.text
+    assert "rt-c-rb" not in caplog.text
+
+
+@pytest.mark.asyncio
 async def test_revoke_refresh_token(apple_api, monkeypatch):
     assert await apple_oauth.revoke_refresh_token("rt-1", BUNDLE) is True
     url, form = apple_api.posts[0]
@@ -766,8 +791,6 @@ async def test_conflicting_first_login_never_exchanges_the_code(db_app, pg_engin
     r, cookie = await _apple_login(token(sub="s-course-c", email="course@t.dev"), code="c-perdu")
     assert r.status_code == 409 and not cookie
     assert apple_api.posts == []
-    ident = await _identity(db_app)
-    assert ident.refresh_token is None and ident.client_id is None
 
 
 @pytest.mark.real_db

@@ -287,18 +287,6 @@ EN = {
     "Connexion déjà en cours : réessayez.": "Sign-in already in progress. Please try again.",
     "Apple n'a pas transmis d'adresse e-mail vérifiée : connectez-vous avec votre e-mail.":
         "Apple didn't share a verified email address. Sign in with your email.",
-    # Refus de services/apple_oauth.py, renvoyés tels quels par POST /api/auth/apple.
-    "Nonce manquant": "Missing nonce",
-    "Jeton Apple illisible": "Unreadable Apple token",
-    "Jeton Apple sans identifiant de clé": "Apple token without a key ID",
-    "Jeton Apple invalide ({})": "Invalid Apple token ({})",
-    "Émetteur du jeton inattendu": "Unexpected token issuer",
-    "Jeton Apple émis pour une autre application": "Apple token issued for another app",
-    "Jeton Apple sans date d'expiration": "Apple token without an expiry date",
-    "Jeton Apple : nonce incorrect": "Apple token: wrong nonce",
-    "Jeton Apple sans identifiant": "Apple token without a user ID",
-    "Clés d'Apple injoignables : réessayez dans un instant": "Can't reach Apple's keys. Try again in a moment.",
-    "Clé de signature Apple inconnue": "Unknown Apple signing key",
     "Mot de passe actuel incorrect": "Current password is incorrect",
     "Lien de confirmation invalide ou expiré": "Confirmation link is invalid or expired",
     "Si un compte existe pour cette adresse, un e-mail vient d'être envoyé.":

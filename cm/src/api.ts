@@ -28,7 +28,7 @@ export interface Membership { app: string; status: 'active' | 'waitlist' | 'bloc
 /** `is_superadmin` : admin de cm (l'app de la requête), pas de chapote.fr ; `is_platform_owner` : propriétaire de la
  *  plateforme ; `app` : « cm » sur ce site. Champs récents facultatifs (API plus ancienne). */
 export interface Me {
-  id: number; email: string; name: string; avatar_url?: string | null; auth_source?: 'local' | 'google'; is_superadmin?: boolean; email_verified?: boolean
+  id: number; email: string; name: string; avatar_url?: string | null; auth_source?: 'local' | 'google' | 'apple'; is_superadmin?: boolean; email_verified?: boolean
   app?: string; is_platform_owner?: boolean; memberships?: Membership[]
   nickname?: string | null; first_name?: string | null; last_name?: string | null; birth_date?: string | null
 }
