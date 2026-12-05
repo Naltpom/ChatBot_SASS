@@ -87,6 +87,8 @@ const Help = lazyPage(() => import('./pages/settings/Help'))
 const AppsSettings = lazyPage(() => import('./pages/settings/AppsSettingsPage'))
 const AppsPortal = lazyPage(() => import('./pages/AppsPortalPage'))
 const ChainRules = lazyPage(() => import('./pages/chain/RulesPage'))
+const ChainRule = lazyPage(() => import('./pages/chain/RulePage'))
+const ChainEditor = lazyPage(() => import('./pages/chain/RuleEditorPage'))
 const AiPolicy = lazyPage(() => import('./pages/AiPolicy'))
 const Promo = lazyPage(() => import('./pages/Promo'))
 const WhatsNew = lazyPage(() => import('./pages/WhatsNew'))
@@ -172,9 +174,9 @@ function NotFound() {
 }
 
 /** Chain Maker : une adresse inconnue pour qui n'y a pas accès. */
-function ChainRoute() {
+function ChainRoute({ page: Page = ChainRules }: { page?: ComponentType }) {
   const { config } = useSession()
-  return config?.apps?.chain === true ? <ChainRules /> : <NotFound />
+  return config?.apps?.chain === true ? <Page /> : <NotFound />
 }
 
 /** Lancement (services/cm_launch.py côté API) : app ouverte, liste d'attente de la bêta, ou maintenance. */
@@ -367,6 +369,9 @@ function Pages({ me, ready }: { me: boolean; ready: boolean }) {
         <Route path="/commentaires/etiquettes" element={<Etiquettes />} />
         <Route path="/quoi-de-neuf" element={<WhatsNew />} />
         <Route path="/chain" element={<ChainRoute />} />
+        <Route path="/chain/:id" element={<ChainRoute page={ChainRule} />} />
+        <Route path="/chain/new" element={<ChainRoute page={ChainEditor} />} />
+        <Route path="/chain/:id/edit" element={<ChainRoute page={ChainEditor} />} />
         <Route path="/admin" element={<Admin />}>
           <Route index element={<AdminHome />} />
           <Route path="diffusion" element={<AdminDiffusion />} />

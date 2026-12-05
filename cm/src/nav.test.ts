@@ -100,6 +100,9 @@ test('éditeur de Chain Maker : titre de /chain/new et /chain/:id, retour à la 
   assert.equal(pageTitle('/chain/'), 'Chain Maker')
   assert.equal(backTo('/chain/new'), '/chain')
   assert.equal(backTo('/chain/12'), '/chain')
+  assert.equal(pageTitle('/chain/12/edit'), 'Modifier l’automatisation')
+  assert.equal(backTo('/chain/12/edit'), '/chain/12')
+  assert.equal(backTo('/chain/12/edit/'), '/chain/12')
   assert.equal(backTo('/chain'), null)
   assert.equal(backTo('/chainx/12'), null)
   assert.equal(driveMatters('/chain/new'), false)
@@ -111,7 +114,7 @@ test('titres de Chain Maker traduits (passés à t() par variable : `npm run i18
   const entry = /^\s*(['"`])((?:\\.|(?!\1).)*)\1\s*:/gm
   const keys = new Set<string>()
   for (const f of readdirSync(dir)) for (const m of readFileSync(join(dir, f), 'utf8').matchAll(entry)) keys.add(m[2].replace(/\\(['"`\\])/g, '$1'))
-  for (const p of ['/chain', '/chain/new', '/chain/12']) {
+  for (const p of ['/chain', '/chain/new', '/chain/12', '/chain/12/edit']) {
     const title = pageTitle(p)
     assert.ok(title && keys.has(title), `${p} : ${title}`)
   }

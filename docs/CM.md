@@ -456,6 +456,18 @@ Content Manager et Community Manager forment la **maison** ; Clip Maker (Proto C
   pour une automatisation bloquée dont les briques sont revenues. Liste vide : les modèles utilisables (aucune brique
   manquante), « Pré-remplir » ouvre `/chain/new?modele=<clé>`. Dans l'app, `/chain` donne la même liste
   (`mobile/src/features/chain/`).
+  `/chain/<id>` (ouvert par les notifications « chain ») reprend la carte et son interrupteur, la définition complète,
+  « Modifier » (`/chain/<id>/edit`) et « Supprimer » ; puis le journal, de la plus récente exécution à la plus
+  ancienne (« Plus anciennes » : page suivante, `?before=<dernier id>`) : statut et raison (« ignorée : déjà
+  présente », « en attente : plafond atteint », nom de la brique pour une raison de brique), reprise prévue d'une
+  exécution en attente, déclencheur et version de l'automatisation qui a tourné. Une exécution ouverte montre chaque
+  étape : brique et version de la brique, statut, tentatives, entrée et sortie. En bas, les versions enregistrées et
+  leur phrase.
+  L'éditeur (`/chain/new`, `?modele=<clé>` pré-rempli, `/chain/<id>/edit`) dessine « Quand », « Et si » (groupes
+  « toutes » / « l'une », « non ») et « Alors faire » (sous-étapes des blocs de contrôle) avec un champ par paramètre
+  du schéma de chaque brique (`shared/cm-core/chain-form.ts`, type inconnu : champ JSON), variables compatibles au
+  choix, brique coupée visible mais jamais ajoutable, erreur 422 affichée à son champ ; « Tester sur 7 jours » essaie
+  la version enregistrée.
 - **Préférences**, synchronisées entre le site et l'app : `GET /api/cm/profile/apps` → `{open, last, seen,
   portal_new}`, par défaut `{open: "last", last: null, seen: [], portal_new: true}`. `PATCH /api/cm/profile/apps` est
   partiel : seuls les champs envoyés changent. `open` = `"last"`, `"portal"` ou un id d'app (app épinglée) ; `last` =
