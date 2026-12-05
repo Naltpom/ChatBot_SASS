@@ -3,6 +3,9 @@
 Un module déclare ses briques dans un fichier du paquet `services/bricks/`, à l'import, par `trigger(...)`,
 `condition(...)` ou `action(...)`. `discover()` importe chaque fichier du paquet ; `catalog()` rend les briques ;
 `check(brick)` liste les écarts d'une brique au contrat (clé, schéma des paramètres, sorties, libellés, fonctions).
+
+Les mêmes modules déclarent leurs modèles d'automatisation par `template(...)`, et par `announce(...)` les briques
+prévues que ces modèles citent déjà.
 """
 from __future__ import annotations
 
@@ -27,8 +30,10 @@ EFFECTS = ("none", "notify", "write", "publish", "external")
 VAR_TYPES = ("text", "number", "integer", "bool", "datetime", "duration", "url", "platform", "account", "group",
              "post", "target", "video", "comment", "clip_job", "clip", "file", "json")
 X_SOURCES = ("platforms", "accounts", "groups", "flags", "ref_keys")
+JOBS = ("video_creator", "streamer", "podcaster", "community_manager", "social_media_manager", "clipper", "agency")
 
 _KEY_RE = re.compile(r"^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*){2,}$")
+_TEMPLATE_KEY_RE = re.compile(r"^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$")
 _OUTPUT_RE = re.compile(r"^[a-z_][a-z0-9_]*(\.[a-z_][a-z0-9_]*)*$")
 _SUMMARY_VAR_RE = re.compile(r"\{(\w+)\}")
 _JSON_TYPES = ("object", "array", "string", "integer", "number", "boolean")
@@ -100,7 +105,34 @@ class Brick:
     history: Optional[Callable] = None
 
 
+@dataclass(frozen=True)
+class Template:
+    """Modèle d'automatisation : `definition` est une automatisation pré-remplie dont chaque bloc est un dictionnaire
+    portant `key` et `version` d'une brique ; un paramètre à compléter par la personne vaut `to_fill()`."""
+    key: str
+    provider: str
+    jobs: tuple[str, ...]
+    title: str
+    title_en: str
+    description: str
+    description_en: str
+    gain: str
+    gain_en: str
+    definition: dict
+
+
+@dataclass(frozen=True)
+class Announcement:
+    """Brique prévue mais pas encore déclarée, que les modèles peuvent déjà citer."""
+    key: str
+    kind: Kind
+    provider: str
+    reason: str
+
+
 _BRICKS: list[Brick] = []
+_TEMPLATES: list[Template] = []
+_ANNOUNCED: dict[str, Announcement] = {}
 _discovered = False
 
 
@@ -237,4 +269,82 @@ def check(brick: Brick) -> list[str]:
         errors.append("evaluate manquant pour une condition")
     if brick.kind == "action" and brick.run is None and brick.available():
         errors.append("run manquant pour une action disponible")
+    return errors
+
+
+def to_fill() -> dict:
+    return {"x-fill": True}
+
+
+def template(key: str, **fields) -> Template:
+    t = Template(key=key, **fields)
+    _TEMPLATES.append(t)
+    return t
+
+
+def templates() -> list[Template]:
+    if not _discovered:
+        discover()
+    return list(_TEMPLATES)
+
+
+def announce(key: str, kind: Kind, provider: str, reason: str) -> Announcement:
+    a = Announcement(key=key, kind=kind, provider=provider, reason=reason)
+    _ANNOUNCED[key] = a
+    return a
+
+
+def _block_keys(node: object) -> Iterable[str]:
+    if isinstance(node, dict):
+        if isinstance(node.get("key"), str) and "version" in node:
+            yield node["key"]
+        for name, value in node.items():
+            if name != "params":
+                yield from _block_keys(value)
+    elif isinstance(node, list):
+        for value in node:
+            yield from _block_keys(value)
+
+
+def template_bricks(t: Template) -> list[str]:
+    """Clés des briques des blocs de la définition, dans l'ordre, sans doublon."""
+    return list(dict.fromkeys(_block_keys(t.definition)))
+
+
+def template_missing(t: Template, keys_open: Iterable[str]) -> list[tuple[str, str]]:
+    """Briques du modèle qui manquent à une personne, avec la raison : « cut » (déclarée et disponible mais pas
+    ouverte pour elle), « announced » (prévue), « absent » (inconnue ou indisponible). Liste vide : modèle utilisable.
+    `keys_open` : clés des briques disponibles, autorisées et non coupées pour la personne."""
+    opened = set(keys_open)
+    declared = {b.key for b in catalog() if b.available()}
+    missing: list[tuple[str, str]] = []
+    for key in template_bricks(t):
+        if key in opened:
+            continue
+        if key in declared:
+            missing.append((key, "cut"))
+        elif key in _ANNOUNCED:
+            missing.append((key, "announced"))
+        else:
+            missing.append((key, "absent"))
+    return missing
+
+
+def check_template(t: Template) -> list[str]:
+    """Écarts de `t` au contrat des modèles, un message par écart ; liste vide si le modèle est valide."""
+    errors: list[str] = []
+    if not (isinstance(t.key, str) and _TEMPLATE_KEY_RE.match(t.key)) or not t.key.startswith(f"{t.provider}."):
+        errors.append("clé hors du format « <fournisseur>.<nom> »")
+    if any(o.key == t.key and o is not t for o in templates()):
+        errors.append("clé en double")
+    if not t.jobs or any(job not in JOBS for job in t.jobs):
+        errors.append(f"métiers {t.jobs!r} hors de la liste")
+    for name in ("title", "title_en", "description", "description_en", "gain", "gain_en"):
+        if not (isinstance(getattr(t, name), str) and getattr(t, name).strip()):
+            errors.append(f"{name} vide")
+    keys = template_bricks(t) if isinstance(t.definition, dict) else []
+    if not keys:
+        errors.append("définition sans brique")
+    known = {b.key for b in catalog()} | set(_ANNOUNCED)
+    errors += [f"brique {key} ni déclarée ni annoncée" for key in keys if key not in known]
     return errors

@@ -29,6 +29,8 @@ BASE = cm_bricks.Brick(
 @pytest.fixture
 def registry(monkeypatch):
     monkeypatch.setattr(cm_bricks, "_BRICKS", [])
+    monkeypatch.setattr(cm_bricks, "_TEMPLATES", [])
+    monkeypatch.setattr(cm_bricks, "_ANNOUNCED", {})
     monkeypatch.setattr(cm_bricks, "_discovered", True)
 
 
@@ -80,6 +82,8 @@ def test_broken_module_does_not_stop_discovery(registry, extra_module, caplog):
 
 def test_catalog_discovers_lazily(monkeypatch, extra_module):
     monkeypatch.setattr(cm_bricks, "_BRICKS", [])
+    monkeypatch.setattr(cm_bricks, "_TEMPLATES", [])
+    monkeypatch.setattr(cm_bricks, "_ANNOUNCED", {})
     monkeypatch.setattr(cm_bricks, "_discovered", False)
     extra_module(
         "from src.services import cm_bricks as b\n"
@@ -149,4 +153,97 @@ def test_version_above_one_with_migrate_is_valid(registry):
 ])
 def test_each_rule_reports_its_error(registry, changes, expected):
     errors = cm_bricks.check(dataclasses.replace(BASE, **changes))
+    assert any(expected in e for e in errors), errors
+
+
+def _template(*block_keys: str, **changes) -> cm_bricks.Template:
+    base = cm_bricks.Template(
+        key="test.catch_up", provider="test", jobs=("video_creator", "agency"),
+        title="Rattrapage", title_en="Catch-up",
+        description="Ajoute TikTok aux vidéos qui marchent.", description_en="Adds TikTok to videos that do well.",
+        gain="Plus de vues sans effort.", gain_en="More views with no effort.",
+        definition={"trigger": {"key": block_keys[0], "version": 1, "params": {"hours": 48}},
+                    "steps": [{"key": k, "version": 1, "params": {"account": cm_bricks.to_fill()}}
+                              for k in block_keys[1:]]},
+    )
+    return dataclasses.replace(base, **changes)
+
+
+def _declare(key: str, kind: str = "condition", **changes) -> None:
+    fields = {f.name: getattr(BASE, f.name) for f in dataclasses.fields(BASE) if f.name not in ("key", "kind")}
+    fields.update(provider=key.split(".")[0], source=None, evaluate=lambda *a: True, run=lambda *a: None)
+    fields.update(changes)
+    getattr(cm_bricks, kind)(key, **fields)
+
+
+def test_every_discovered_template_passes_check():
+    cm_bricks.discover()
+    for t in cm_bricks.templates():
+        assert cm_bricks.check_template(t) == [], t.key
+
+
+def test_template_from_added_module_appears(registry, extra_module):
+    extra_module(
+        "from src.services import cm_bricks as b\n"
+        "b.announce('test.video.aged', 'trigger', 'test', 'relevé horaire à brancher')\n"
+        "b.template('test.catch_up', provider='test', jobs=('clipper',),\n"
+        "    title='Rattrapage', title_en='Catch-up', description='Ajoute TikTok.', description_en='Adds TikTok.',\n"
+        "    gain='Plus de vues.', gain_en='More views.',\n"
+        "    definition={'trigger': {'key': 'test.video.aged', 'version': 1, 'params': {}}})\n"
+    )
+    cm_bricks.discover()
+    assert [t.key for t in cm_bricks.templates()] == ["test.catch_up"]
+    assert cm_bricks.check_template(cm_bricks.templates()[0]) == []
+
+
+def test_template_bricks_skip_params():
+    t = _template("test.video.aged", "test.post.add")
+    t = dataclasses.replace(t, definition={**t.definition, "extra": [{"params": {"key": "x.y.z", "version": 1}}]})
+    assert cm_bricks.template_bricks(t) == ["test.video.aged", "test.post.add"]
+
+
+def test_template_missing_reasons(registry):
+    _declare("test.video.aged", "trigger", source=cm_bricks.Outbox(), evaluate=None)
+    _declare("test.likes.above")
+    _declare("test.post.add", "action", evaluate=None)
+    _declare("test.post.gone", "action", evaluate=None, available=lambda: False)
+    cm_bricks.announce("test.dm.send", "action", "test", "messages privés à extraire")
+    t = _template("test.video.aged", "test.likes.above", "test.post.add", "test.dm.send", "test.nope.none",
+                  "test.post.gone")
+
+    assert cm_bricks.template_missing(t, {"test.video.aged", "test.likes.above"}) == [
+        ("test.post.add", "cut"),
+        ("test.dm.send", "announced"),
+        ("test.nope.none", "absent"),
+        ("test.post.gone", "absent"),
+    ]
+    assert cm_bricks.template_missing(t, cm_bricks.template_bricks(t)) == []
+
+
+def test_template_check_accepts_declared_and_announced(registry):
+    _declare("test.likes.above")
+    cm_bricks.announce("test.dm.send", "action", "test", "messages privés à extraire")
+    assert cm_bricks.check_template(_template("test.likes.above", "test.dm.send")) == []
+
+
+def test_template_duplicate_key_is_reported(registry):
+    cm_bricks.announce("test.dm.send", "action", "test", "à venir")
+    t = _template("test.dm.send")
+    cm_bricks.template(t.key, **{f.name: getattr(t, f.name) for f in dataclasses.fields(t) if f.name != "key"})
+    assert "clé en double" in cm_bricks.check_template(t)
+
+
+@pytest.mark.parametrize("changes,expected", [
+    ({"key": "catch_up"}, "clé hors du format"),
+    ({"key": "other.catch_up"}, "clé hors du format"),
+    ({"jobs": ()}, "métiers"),
+    ({"jobs": ("video_creator", "plumber")}, "métiers"),
+    ({"title_en": ""}, "title_en vide"),
+    ({"gain": " "}, "gain vide"),
+    ({"definition": {"steps": []}}, "définition sans brique"),
+    ({"definition": {"trigger": {"key": "test.nope.none", "version": 1}}}, "brique test.nope.none ni déclarée"),
+])
+def test_each_template_rule_reports_its_error(registry, changes, expected):
+    cm_bricks.announce("test.dm.send", "action", "test", "à venir")
+    errors = cm_bricks.check_template(_template("test.dm.send", **changes))
     assert any(expected in e for e in errors), errors
