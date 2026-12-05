@@ -12,6 +12,7 @@ import { useDesktop } from '../hooks'
 import { locale, t } from '../i18n'
 import { getAppearance, PALETTES } from '../palette'
 import { useSession } from '../session'
+import { iosPushHelpHere } from '../pwa'
 import { currentSubscription, pushPermission, pushSupported } from '../webpush'
 import { legacyTarget, SECTIONS, type SectionId } from './settings/sections'
 import { myDrawer } from '../core/spaces.ts'
@@ -33,7 +34,7 @@ function useStatus(): Partial<Record<SectionId, string>> & { ai: boolean | null;
   const { prefs: appsPrefs } = useAppsPrefs()
   const { pathname } = useLocation()
   const [look, setLook] = useState(getAppearance)
-  const [push, setPush] = useState<'on' | 'off' | 'none' | null>(null)
+  const [push, setPush] = useState<'on' | 'off' | 'none' | 'install' | null>(null)
   const [twofa, setTwofa] = useState<boolean | null>(null)
   const [ai, setAi] = useState<boolean | null>(null)
   useEffect(() => {
@@ -44,7 +45,10 @@ function useStatus(): Partial<Record<SectionId, string>> & { ai: boolean | null;
   }, [])
   // Relu en changeant de rubrique : un réglage fait dans une rubrique se voit dans le sommaire.
   useEffect(() => {
-    if (!pushSupported()) setPush('none')
+    if (!pushSupported()) {
+      const h = iosPushHelpHere(false)
+      setPush(h === 'install' || h === 'open-in-safari' ? 'install' : 'none')
+    }
     // Abonné ici ET « Recevoir ici » laissé ouvert côté serveur (il peut être coupé depuis un autre appareil).
     else currentSubscription().then(async s => {
       if (!s || pushPermission() !== 'granted') { setPush('off'); return }
@@ -69,7 +73,8 @@ function useStatus(): Partial<Record<SectionId, string>> & { ai: boolean | null;
     compte: me?.email,
     preferences: `${t(LANG_LABEL[look.language])} · ${t(theme)} · ${t(palette)}`,
     apps: appsPrefs ? openLabel(appsPrefs.open) : undefined,
-    notifications: push === 'on' ? t('Activées sur ce navigateur') : push === 'off' ? t('Désactivées sur ce navigateur') : push === 'none' ? t('Non disponibles sur ce navigateur') : undefined,
+    notifications: push === 'on' ? t('Activées sur ce navigateur') : push === 'off' ? t('Désactivées sur ce navigateur') : push === 'none' ? t('Non disponibles sur ce navigateur')
+      : push === 'install' ? t('À ajouter à l’écran d’accueil pour les recevoir') : undefined,
     securite: twofa == null ? undefined : twofa ? t('Vérification en deux étapes activée') : t('Vérification en deux étapes désactivée'),
     stockage: storage,
     aide: t('Donner mon avis, conditions'),
