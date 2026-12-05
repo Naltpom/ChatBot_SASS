@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  CHAIN_HOOK_TEXTS, HOOK_BODY_MAX, HOOK_TOLERANCE_S, chainRuleHookCallsPath, chainRuleHookPath, chainRuleHookRotatePath,
+  CHAIN_HOOK_TEXTS, HOOK_BODY_MAX, HOOK_TOLERANCE_S, HOOK_TRIGGER, chainRuleHookCallsPath, chainRuleHookPath, chainRuleHookRotatePath,
   chainSecretPath, chainSecretsPath, hookPublicPath, hookUrl, secretNameError, tokenUrl,
 } from './chain-hooks.ts'
 
@@ -26,6 +26,7 @@ test('adresses à coller : origine sans barre finale, jeton encodé dans ?token=
 test('plafonds du corps et de l’horodatage', () => {
   assert.equal(HOOK_BODY_MAX, 65536)
   assert.equal(HOOK_TOLERANCE_S, 300)
+  assert.equal(HOOK_TRIGGER, 'chain.hook.received')
 })
 
 test('nom d’un secret : vide, majuscule, 41 caractères, tiret, chiffre en tête refusés', () => {
