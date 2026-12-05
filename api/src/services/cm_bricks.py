@@ -6,6 +6,9 @@ Le contrôle des briques et des modèles est dans `cm_bricks_check`.
 
 Les mêmes modules déclarent leurs modèles d'automatisation par `template(...)`, et par `announce(...)` les briques
 prévues que ces modèles citent déjà.
+
+Chaque brique du catalogue est une fonctionnalité dynamique `brick.<clé>` de `cm_features` (réglage global et
+exceptions par personne), avec la règle `auto` de la brique.
 """
 from __future__ import annotations
 
@@ -17,7 +20,7 @@ from datetime import timedelta
 from typing import Callable, Iterable, Literal, Optional, Union, get_args
 
 from src.services import bricks as bricks_pkg
-from src.services import memberships
+from src.services import cm_features, memberships
 
 logger = logging.getLogger(__name__)
 
@@ -190,6 +193,18 @@ def catalog() -> list[Brick]:
     if not _discovered:
         discover()
     return [b for produce in _PRODUCERS for b in produce()]
+
+
+FEATURE_PREFIX = "brick."
+
+
+@cm_features.source
+def _features() -> list[cm_features.Feature]:
+    return [cm_features.Feature(
+        key=f"{FEATURE_PREFIX}{b.key}", label=b.label, description=b.summary, label_en=b.label_en,
+        description_en=b.summary_en, group=b.provider, auto=b.auto,
+        auto_text="Admins de CM" if b.auto is cm_admin else "Règle de la brique",
+    ) for b in catalog()]
 
 
 def to_fill() -> dict:

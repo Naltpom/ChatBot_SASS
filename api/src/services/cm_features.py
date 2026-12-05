@@ -9,6 +9,10 @@ Ordre de décision (aucune variable du serveur : tout se règle dans la page) :
 
 Ajouter une fonctionnalité : une entrée dans REGISTRY, puis `await cm_features.has(db, user, "<clé>")` là où elle
 s'applique. La page de l'administration la montre aussitôt (GET /api/cm/admin/features).
+
+Fonctionnalités dynamiques : un module déclare par `source(fn)` une fonction relue à chaque appel qui rend ses
+fonctionnalités (briques de Chain : `brick.<clé>`, enregistrées par cm_bricks). Elles se décident comme les autres
+mais restent hors de REGISTRY : l'administration les liste à part.
 """
 from __future__ import annotations
 
@@ -39,6 +43,9 @@ class Feature:
     description: str
     auto_text: str                       # la règle automatique, en clair
     auto: Callable[[object], bool]       # la règle automatique (personne -> oui/non)
+    group: Optional[str] = None
+    label_en: Optional[str] = None
+    description_en: Optional[str] = None
 
 
 REGISTRY: tuple[Feature, ...] = (
@@ -90,14 +97,28 @@ REGISTRY: tuple[Feature, ...] = (
     ),
 )
 BY_KEY = {f.key: f for f in REGISTRY}
+_SOURCES: list[Callable[[], Iterable[Feature]]] = []
 
 
 class UnknownFeature(Exception):
     pass
 
 
+def source(fn: Callable[[], Iterable[Feature]]) -> Callable[[], Iterable[Feature]]:
+    _SOURCES.append(fn)
+    return fn
+
+
+def dynamic() -> list[Feature]:
+    return [f for fn in _SOURCES for f in fn()]
+
+
+def _known() -> set[str]:
+    return {*BY_KEY, *(f.key for f in dynamic())}
+
+
 def get(key: str) -> Feature:
-    f = BY_KEY.get(key)
+    f = BY_KEY.get(key) or next((f for f in dynamic() if f.key == key), None)
     if f is None:
         raise UnknownFeature(key)
     return f
@@ -105,7 +126,8 @@ def get(key: str) -> Feature:
 
 async def defaults(db: AsyncSession) -> dict[str, bool]:
     rows = (await db.execute(select(CmFeatureDefault.key, CmFeatureDefault.enabled))).all()
-    return {k: bool(v) for k, v in rows if k in BY_KEY}
+    known = _known()
+    return {k: bool(v) for k, v in rows if k in known}
 
 
 async def overrides(db: AsyncSession, user_ids: Iterable[int]) -> dict[int, dict[str, CmUserFeature]]:
@@ -113,8 +135,9 @@ async def overrides(db: AsyncSession, user_ids: Iterable[int]) -> dict[int, dict
     out: dict[int, dict[str, CmUserFeature]] = {i: {} for i in ids}
     if not ids:
         return out
+    known = _known()
     for r in (await db.execute(select(CmUserFeature).where(CmUserFeature.user_id.in_(ids)))).scalars():
-        if r.key in BY_KEY:
+        if r.key in known:
             out.setdefault(r.user_id, {})[r.key] = r
     return out
 
@@ -155,7 +178,7 @@ async def has(db: AsyncSession, user, key: str, cache: Optional[dict] = None) ->
 
 
 async def states_for(db: AsyncSession, users: list) -> dict[int, dict[str, dict]]:
-    """États de toutes les fonctionnalités pour une liste de personnes (page de l'administration)."""
+    """États des fonctionnalités de REGISTRY pour une liste de personnes (page de l'administration)."""
     from src.services import memberships
     for u in users:
         await memberships.load(db, u)
@@ -164,14 +187,21 @@ async def states_for(db: AsyncSession, users: list) -> dict[int, dict[str, dict]
     return {u.id: {f.key: decide(f, u, ov.get(u.id, {}).get(f.key), d.get(f.key)) for f in REGISTRY} for u in users}
 
 
-async def feature_out(db: AsyncSession, key: Optional[str] = None) -> list[dict]:
+def _out(f: Feature, default: Optional[bool], counts: dict) -> dict:
+    out = {"key": f.key, "label": f.label, "description": f.description, "auto": f.auto_text, "default": default,
+           "users_on": counts.get((f.key, True), 0), "users_off": counts.get((f.key, False), 0)}
+    if f.group is not None:
+        out.update(group=f.group, label_en=f.label_en, description_en=f.description_en)
+    return out
+
+
+async def feature_out(db: AsyncSession, key: Optional[str] = None, *, dynamic_only: bool = False) -> list[dict]:
+    """Une fonctionnalité (`key`), sinon celles de REGISTRY, ou les dynamiques seules (`dynamic_only`)."""
     d = await defaults(db)
     counts = dict(((k, bool(e)), int(n)) for k, e, n in (await db.execute(
         select(CmUserFeature.key, CmUserFeature.enabled, func.count()).group_by(CmUserFeature.key, CmUserFeature.enabled))).all())
-    return [{"key": f.key, "label": f.label, "description": f.description, "auto": f.auto_text,
-             "default": d.get(f.key),
-             "users_on": counts.get((f.key, True), 0), "users_off": counts.get((f.key, False), 0)}
-            for f in REGISTRY if key is None or f.key == key]
+    feats = [get(key)] if key is not None else dynamic() if dynamic_only else REGISTRY
+    return [_out(f, d.get(f.key), counts) for f in feats]
 
 
 async def set_default(db: AsyncSession, key: str, enabled: Optional[bool], by_id: Optional[int]) -> None:
