@@ -536,7 +536,7 @@ export default function Waitlist() {
   }, [celebrate, !!tmDone]) // eslint-disable-line react-hooks/exhaustive-deps -- tmDone compte par sa présence : une relecture de la session (timing neuf) ne relance pas le délai ; said.length est lu à ce moment
   const target = networkTarget(d.accounts)
   const tone = countTone(nets.length, target)
-  const setRow = (id: number, h: string) => { chrono.current.touch(); setD(x => ({ ...x, nets: x.nets.map(n => (n.id === id ? { ...n, h } : n)) })); if (rowErr[id]) setRowErr(r => { const c = { ...r }; delete c[id]; return c }) }
+  const setRow = (id: number, h: string) => { chrono.current.touch(); setD(x => ({ ...x, nets: x.nets.map(n => (n.id === id ? { ...n, h } : n)) })); if (rowErr[id]) setRowErr(r => Object.fromEntries(Object.entries(r).filter(([k]) => k !== String(id)))) }
   const delRow = (id: number) => setD(x => ({ ...x, nets: x.nets.filter(n => n.id !== id) }))
   const addRow = (p: BetaNetwork) => {
     const r = row(p)

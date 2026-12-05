@@ -127,7 +127,7 @@ export function RecipeSheet({ s, onClose, onSaved }: { s: Source; onClose: () =>
                       {folders.map(f => (
                         <label key={f} className="field">{t('Dossier « {name} »', { name: f })}
                           <select className="input" value={(recipe.account.map[f] || [])[0] || ''}
-                                  onChange={e => set(r => { if (e.target.value) r.account.map[f] = [e.target.value]; else delete r.account.map[f]; return r })}>
+                                  onChange={e => set(r => { if (e.target.value) r.account.map[f] = [e.target.value]; else r.account.map = Object.fromEntries(Object.entries(r.account.map).filter(([k]) => k !== f)); return r })}>
                             <option value="">{t('Ne rien préparer')}</option>
                             {targets.map(x => <option key={x.key} value={x.key}>{x.name}</option>)}
                           </select>

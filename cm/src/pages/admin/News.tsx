@@ -36,12 +36,12 @@ const plain = (md: string) => md.replaceAll(/[#*_`>]+/g, '').replaceAll(/\[([^\]
 function Editor({ item, onSaved }: { item: AdminNews | null; onSaved: (n: AdminNews | null, id?: number) => void }) {
   const run = useAdmin()
   const nav = useNavigate()
-  const initial = useMemo(() => ({
+  const [initial] = useState(() => ({
     title: item?.title || '', body: item?.body || '', title_en: item?.title_en || '', body_en: item?.body_en || '',
     platform: (item?.platform || 'all') as Platform,
     // Brouillon daté du passé (sa création) : publié maintenant, il prend la date du jour (l'API fait de même).
     date: localInput(item && (item.published || new Date(item.date).getTime() > Date.now()) ? item.date : new Date().toISOString()),
-  }), [item])
+  }))
   const [f, setF] = useState(initial)
   const [lang, setLang] = useState<'fr' | 'en'>('fr')
   const [busy, setBusy] = useState(false)
