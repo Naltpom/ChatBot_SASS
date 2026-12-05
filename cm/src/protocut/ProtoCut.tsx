@@ -19,7 +19,7 @@ import '../pages/settings/notifications.css'   // interrupteur .nt-switch
 
 type Tab = 'nouveau' | 'projets' | 'reglages'
 
-const fill = (text: string, vars: Record<string, string | number>) => text.replace(/\{(\w+)\}/g, (m, k) => k in vars ? String(vars[k]) : m)
+const fill = (text: string, vars: Record<string, string | number>) => text.replaceAll(/\{(\w+)\}/g, (m, k) => k in vars ? String(vars[k]) : m)
 
 export default function ProtoCut() {
   const [params, setParams] = useSearchParams()
@@ -210,14 +210,13 @@ function StartSheet({ pick, onClose }: { pick: Pick; onClose: () => void }) {
     if (!opts) return
     setErr('')
     try {
-      let job
       let uploadId: string | undefined
       if (file) {
         abort.current = new AbortController()
         setSending(0)
-        uploadId = await run(() => api.upload(file, (d, t) => setSending(d / t), abort.current!.signal, setWaiting))
+        uploadId = await run(() => api.upload(file, (d, t) => setSending(d / t), abort.current?.signal, setWaiting))
       } else setSending(1)
-      job = pick.kind === 'file'
+      const job = pick.kind === 'file'
         ? await run(() => api.createJob({ ...opts, upload_id: uploadId }))
         : await run(() => api.createJob({ ...opts, url: source?.url || pick.url, source: source || undefined, cost_ids: costIds, upload_id: uploadId }))
       nav(`/admin/proto-cut/${job.id}`)
@@ -236,7 +235,7 @@ function StartSheet({ pick, onClose }: { pick: Pick; onClose: () => void }) {
         {source && <Heatmap source={source} />}
         {source && pick.kind === 'url' && !source.heatmap?.length && <span className="tiny muted">Pas de courbe d'audience pour cette vidéo (trop peu vue, ou hors YouTube) : Claude s'appuiera sur le texte seul.</span>}
         {err && <Msg kind="err">{err}</Msg>}
-        {tooLong && <Msg kind="err">Vidéo plus longue que la limite ({settings!.max_source_min} min, onglet Réglages).</Msg>}
+        {tooLong && settings && <Msg kind="err">Vidéo plus longue que la limite ({settings.max_source_min} min, onglet Réglages).</Msg>}
         {settings && !settings.has_key && <Msg>Sans clé Anthropic (onglet Réglages), les clips sont choisis aux pics d'audience, sans IA.</Msg>}
         {opts && <OptionsForm value={opts} onChange={setOpts} withInstructions={!!settings?.has_key} duration={source?.duration}
                               source={pick.kind === 'url' ? source : null} onCost={c => setCostIds(ids => [...ids, c.id])} />}
@@ -283,7 +282,7 @@ function JobsTab() {
   const [jobs, setJobs] = useState<JobSummary[] | null>(null)
   const [err, setErr] = useState('')
   const load = () => run(api.listJobs).then(r => setJobs(r.items)).catch(e => setErr(errorText(e)))
-  useEffect(() => { load() }, [run]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { load() }, [run]) // eslint-disable-line react-hooks/exhaustive-deps -- load, recréée à chaque rendu, ne lit que run, déjà dans le tableau
   usePoll(load, listPollActive(jobs), 3000)
   if (err) return <Msg kind="err">{err}</Msg>
   if (!jobs) return <Skeleton h={88} n={4} />
@@ -296,7 +295,7 @@ function JobsTab() {
         return (
           <li key={j.id}>
             <Link to={`/admin/proto-cut/${j.id}`} className="pc-job">
-              <span className="pc-job-img">{(j.has_thumb || j.thumbnail) ? <img src={j.has_thumb ? api.thumbUrl(j.id) : j.thumbnail!} alt="" loading="lazy" /> : <Icon name="video" />}</span>
+              <span className="pc-job-img">{(j.has_thumb || j.thumbnail) ? <img src={j.has_thumb ? api.thumbUrl(j.id) : j.thumbnail ?? undefined} alt="" loading="lazy" /> : <Icon name="video" />}</span>
               <span className="col" style={{ gap: 6, minWidth: 0, flex: 1 }}>
                 <span className="strong pc-clamp2">{j.title || 'Sans titre'}</span>
                 <span className="row" style={{ gap: 6 }}>

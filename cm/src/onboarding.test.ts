@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 
 // sessionStorage minimal pour node.
 const store = new Map<string, string>()
-;(globalThis as any).sessionStorage = {
+;(globalThis as { sessionStorage?: unknown }).sessionStorage = {
   getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => { store.set(k, v) }, removeItem: (k: string) => { store.delete(k) },
 }
 const { markNewAccount, isNewAccount, takeNewAccount, markWelcomeLeave, takeWelcomeReturn } = await import('./onboarding.ts')

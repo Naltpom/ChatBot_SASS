@@ -18,6 +18,7 @@ import { CommentCard } from '../../features/insights/CommentCard'
 import { openWeb, usePages } from '../../features/insights/hooks'
 import { absoluteUrl, applyChanges, isOwnUrl, sumField } from '../../features/insights/logic'
 import { ChipRow, SectionHead, Thumb } from '../../features/insights/parts'
+import { openHref } from '../../lib/nav-logic'
 import { t } from '../../lib/i18n'
 import { appPlatform } from '../../lib/platforms'
 
@@ -157,7 +158,7 @@ export default function VideoSheetScreen() {
             </View>
           ) : null}
 
-          {FEATURES.comments ? <SectionHead title={t('Commentaires · {scope}', { scope: scopeLabel })} action={t('Tous')} onAction={() => router.push('/comments')} /> : null}
+          {FEATURES.comments ? <SectionHead title={t('Commentaires · {scope}', { scope: scopeLabel })} action={t('Tous')} onAction={() => openHref(router, '/comments', false)} /> : null}
         </>
       ) : null}
     </View>

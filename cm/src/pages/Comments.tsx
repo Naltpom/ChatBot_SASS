@@ -107,12 +107,12 @@ function Messages({ accounts }: { accounts: InboxAccount[] }) {
     // Filet de sécurité si le direct (webhook) ne répond pas : relue toutes les 10 s (onglet visible seulement).
     const timer = window.setInterval(() => { if (!document.hidden) load() }, 10000)
     return () => window.clearInterval(timer)
-  }, [open?.id]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [open?.id]) // eslint-disable-line react-hooks/exhaustive-deps -- relu quand la conversation ouverte change ; current, dm et org suivent le compte, et changer de compte la referme
   useEffect(() => {
     if (open || !current?.messages) return
     const timer = window.setInterval(() => { if (!document.hidden) convs.reload() }, 30000)
     return () => window.clearInterval(timer)
-  }, [open?.id, current?.messages]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [open?.id, current?.messages]) // eslint-disable-line react-hooks/exhaustive-deps -- convs, objet neuf à chaque rendu, ne sert que pour reload, qui relit toujours le compte affiché ; open compte par son id
   // Onglet Messages ouvert sur ce compte : ses messages privés ne comptent plus comme non lus.
   useEffect(() => { if (current?.messages) markMessagesSeen(current.id).catch(() => {}) }, [current?.id, current?.messages, thread?.messages?.[0]?.id])
   // En direct : Meta prévient l'API (webhook) dès qu'un message arrive ; la page relit aussitôt.
@@ -136,7 +136,7 @@ function Messages({ accounts }: { accounts: InboxAccount[] }) {
       }
     })()
     return () => { alive = false }
-  }, [acc, current?.messages]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [acc, current?.messages]) // eslint-disable-line react-hooks/exhaustive-deps -- écoute relancée quand le compte change (acc) ; current.id, dm et org en dérivent
   if (!ig.length) return <Empty title={t('Aucun compte Instagram ni Page Facebook')} icon="comment">{t('Les messages privés concernent Instagram et les Pages Facebook (Messenger).')}</Empty>
   // Facebook : `with` est un nom affiché (pas de @).
   const who = (c: Conversation) => (dmUi?.at ? `@${c.with}` : c.with)

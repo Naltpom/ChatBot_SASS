@@ -32,7 +32,7 @@ export function trackAt(points: number[][], t: number): number[] | null {
       return a.map((v, j) => j === 0 ? t : v + ((b[j] ?? v) - v) * k)
     }
   }
-  return points[points.length - 1]
+  return points.at(-1) ?? null
 }
 
 /** Centre suivi à l'instant absolu t. */
@@ -44,8 +44,8 @@ export function trackCenter(points: number[][], t: number): [number, number] | n
 /** Facteur de taille suivie (compose.follow_scale) : √(w·h(t) / w·h(track.t)), borné à [0,25 ; 4]. */
 export function followScale(l: Layer, t: number): number {
   const pts = l.track?.points || []
-  if (!l.follow_size || !pts.length || pts[0].length < 5) return 1
-  const now = trackAt(pts, t), ref = trackAt(pts, l.track!.t)
+  if (!l.track || !l.follow_size || !pts.length || pts[0].length < 5) return 1
+  const now = trackAt(pts, t), ref = trackAt(pts, l.track.t)
   if (!now || !ref || !(ref[3] > 0) || !(ref[4] > 0)) return 1
   return clamp(Math.sqrt((now[3] * now[4]) / (ref[3] * ref[4])), 0.25, 4)
 }
@@ -134,7 +134,7 @@ export const TRACK_NOTE = {
   whole: 'Élément suivi sur tout le moment.',
   wholeQuality: 'Élément suivi sur tout le moment (fiabilité {quality} %).',
 } as const
-const fillNote = (s: string, vars: Record<string, string | number>) => s.replace(/\{(\w+)\}/g, (m, k) => k in vars ? String(vars[k]) : m)
+const fillNote = (s: string, vars: Record<string, string | number>) => s.replaceAll(/\{(\w+)\}/g, (m, k) => k in vars ? String(vars[k]) : m)
 
 /** Résultat d'un suivi appliqué à un calque : zone suivie, et si l'élément ne passe qu'un moment, calque montré
  *  seulement là (rebond à l'entrée, fondu à la sortie). Rend la modification et la phrase pour l'utilisateur. */

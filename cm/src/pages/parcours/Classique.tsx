@@ -8,7 +8,6 @@ import { Loading, Msg } from '../../components/ui'
 import { useSession } from '../../session'
 import { JOURNEY_PATHS, markClassique } from '../../parcours'
 import { JourneyFrame, useNoIndex } from './shared'
-import { t } from '../../i18n'
 
 export default function Classique() {
   useNoIndex()
@@ -23,7 +22,7 @@ export default function Classique() {
     startJourney('classique')
       .then(r => { if (r.next) markClassique(); nav(r.redirect || (r.journey && r.journey !== 'classique' ? JOURNEY_PATHS[r.journey] : r.next || '/inscription'), { replace: true }) })
       .catch(e => setErr((e as Error).message))
-  }, [ready, signedIn]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [ready, signedIn]) // eslint-disable-line react-hooks/exhaustive-deps -- once borne le départ à un seul ; nav, neuve quand l'adresse change, est lue à ce moment
   if (ready && signedIn) return <Navigate to="/planning" replace />
   return (
     <JourneyFrame>

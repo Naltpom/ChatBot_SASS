@@ -54,7 +54,7 @@ export default function Security() {
   const load2fa = useCallback(() => get2fa().then(setTf).catch(e => setMsg({ kind: 'err', text: (e as Error).message })), [])
   const loadDevs = useCallback(() => getSessions().then(setDevs).catch(e => setMsg({ kind: 'err', text: (e as Error).message })), [])
   useEffect(() => { load2fa(); loadDevs() }, [load2fa, loadDevs])
-  const run = async (fn: () => Promise<string | void>) => {
+  const run = async (fn: () => Promise<string | undefined> | Promise<void>) => {
     setMsg(null)
     try { const r = await fn(); if (r) setMsg({ kind: 'ok', text: r }); else ok() } catch (e) { setMsg({ kind: 'err', text: (e as Error)?.message || t('Erreur') }) }
   }
@@ -76,10 +76,10 @@ export default function Security() {
       if (here && !list.some(k => k.id === here)) { await forgetPasskey(id); setBio(false); setHereId(null) }
     } catch { setBioKeys(null) }
   }
-  useEffect(() => { if (me) loadBio() }, [me?.id, bio]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (me) loadBio() }, [me?.id, bio]) // eslint-disable-line react-hooks/exhaustive-deps -- loadBio recréé à chaque rendu : relu quand le compte ou l'état de l'empreinte change
   const activateBio = () => run(async () => {
     if (!me) return
-    try { const r = await enablePasskey(me.id); setBio(true); if (r?.length) setCodes(r) } catch (e) { throw new Error(passkeyError(e)) }
+    try { const r = await enablePasskey(me.id); setBio(true); if (r?.length) setCodes(r) } catch (e) { throw new Error(passkeyError(e), { cause: e }) }
   })
   const removeBio = (k: BioKey) => showDialog(t('Retirer « {nom} » ?', { nom: k.name || t('Téléphone') }),
     k.id === hereId ? t('Ce téléphone ne pourra plus se connecter avec l’empreinte. Vous pourrez la réactiver ensuite.')
@@ -98,7 +98,7 @@ export default function Security() {
     if (autoPk !== '1' || started.current || !me || !passkeyAvailable) return
     started.current = true
     passkeyDone(me.id).then(d => { if (!d) activateBio() })
-  }, [autoPk, me?.id]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [autoPk, me?.id]) // eslint-disable-line react-hooks/exhaustive-deps -- activateBio recréé à chaque rendu : started limite l'activation à une par arrivée
 
   // ---- Clés d'accès, codes de secours
   const removeKey = (k: TwoFAStatus['passkeys'][number]) => {
@@ -113,7 +113,7 @@ export default function Security() {
   const submitRegen = async () => {
     setRegenErr('')
     try {
-      const r = await regenerateCodes(regenCode.replace(/\s/g, ''))
+      const r = await regenerateCodes(regenCode.replaceAll(/\s/g, ''))
       setRegen(false); setRegenCode(''); setCodes(r.recovery_codes); await load2fa()
     } catch (e) { setRegenErr((e as Error)?.message || t('Erreur')) }
   }
@@ -240,7 +240,7 @@ export default function Security() {
     scrolled.current = true
     setTimeout(() => scroll.current?.scrollTo({ y: Math.max(0, (devicesY.current ?? 0) - 12), animated: true }), 150)
   }
-  useEffect(toDevices, [bloc, devs, tf]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(toDevices, [bloc, devs, tf])
   useEffect(() => { scrolled.current = false }, [bloc])
 
   return (
@@ -313,7 +313,7 @@ export default function Security() {
         <Field label={t('Code de l’application d’authentification')} value={regenCode} onChangeText={setRegenCode}
           keyboardType="number-pad" textContentType="oneTimeCode" autoComplete="one-time-code" onSubmitEditing={submitRegen} />
         {regenErr ? <Msg kind="err">{regenErr}</Msg> : null}
-        <Button kind="primary" title={t('Créer de nouveaux codes')} onPress={submitRegen} disabled={regenCode.replace(/\s/g, '').length < 6} />
+        <Button kind="primary" title={t('Créer de nouveaux codes')} onPress={submitRegen} disabled={regenCode.replaceAll(/\s/g, '').length < 6} />
       </Sheet>
       <Sheet visible={!!codes} title={t('Vos codes de secours')} onClose={() => setCodes(null)}>
         <Txt muted>{t('Si vous n’avez plus votre clé d’accès ni votre téléphone, un de ces codes vous laisse entrer, une seule fois chacun. Gardez-les en lieu sûr (gestionnaire de mots de passe, papier) : ils ne seront plus affichés.')}</Txt>

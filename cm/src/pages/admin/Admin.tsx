@@ -40,11 +40,12 @@ export default function AdminLayout() {
 }
 
 const day = (iso: string) => new Date(iso).toLocaleDateString(locale(), { day: 'numeric', month: 'long', year: 'numeric' })
-const sec = (to: string) => SECTIONS.find(s => s.to === to)!
+const sec = (to: string) => SECTIONS.find(s => s.to === to)
 
 /** Tuile d'une rubrique : icône, titre, chiffre clé, état ; toute la tuile mène à la rubrique. */
 function Tile({ to, metric, unit, children }: { to: string; metric?: ReactNode; unit?: string; children?: ReactNode }) {
   const s = sec(to)
+  if (!s) return null
   return (
     <Link to={to} className="adm-tile" style={{ '--tone': s.tone } as CSSProperties}>
       <span className="adm-tile-top">
@@ -132,6 +133,9 @@ export function AdminHome() {
           </Tile>
           <Tile to="/admin/proto-cut">
             <span className="small muted">{t('Prototype : une vidéo longue devient des clips verticaux sous-titrés (Whisper, Claude, rendu 9:16).')}</span>
+          </Tile>
+          <Tile to="/admin/automates">
+            <span className="small muted">{t('Les modèles de Chain Maker par métier, disponibles ou en attente d’une brique.')}</span>
           </Tile>
           <Tile to="/admin/fonctionnalites" metric={compteEtats().obtenu_fait} unit={t('cases 🟢')}>
             <span className="row" style={{ gap: 6 }}>

@@ -1,8 +1,8 @@
 // Commentaires et messages de tous les comptes, au même endroit (filtrés par l'en-tête : espace,
-// groupe ou compte). Comme cm/src/pages/Comments.tsx :
-// - À traiter : regroupés par vidéo ; répondre, réponse privée (Instagram, Facebook), masquer, traiter ;
-//   recherche et tri par l'API, pages au défilement.
-// - Mot-clé : réponses automatiques par mot-clé (features/insights/keywords.tsx), et ceux qui ont écrit le mot,
+// groupe ou compte). Comme cm/src/pages/Comments.tsx, une vue par onglet de Community :
+// - Boîte : regroupés par vidéo ; répondre, réponse privée (Instagram, Facebook), masquer, traiter ;
+//   recherche et tri par l'API, pages au défilement. `/comments` ouvre aussi la Boîte.
+// - Mots‑clés : réponses automatiques par mot-clé (features/insights/keywords.tsx), et ceux qui ont écrit le mot,
 //   pour les contacter à la main.
 // - Messages : conversations Instagram et Messenger des Pages Facebook (réponse possible 24 h après le dernier
 //   message reçu).
@@ -17,12 +17,12 @@ import { fmtAgo } from '../../lib/format'
 import { useLoad, useRole, useSession } from '../../lib/session'
 import { useLegalBannerInset } from '../../features/LegalBanner'
 import {
-  Button, Card, Chip, Divider, Empty, Field, Icon, Msg, PlatformLogo, Row, SearchField, Seg, Skeleton, Txt,
+  Button, Card, Chip, Divider, Empty, Field, Icon, Msg, PlatformLogo, Row, SearchField, Skeleton, Txt,
 } from '../../ui/kit'
 import { radius, space, useTheme } from '../../ui/theme'
 import { useNoAccount } from '../../features/steps'
 import { CommentCard, GroupHead } from '../../features/insights/CommentCard'
-import { errText, openApp, useDebounced, useListState, usePages, useStored } from '../../features/insights/hooks'
+import { errText, openApp, useListState, usePages } from '../../features/insights/hooks'
 import { applyChanges, byVideo, dmName, ruleName, type CommentGroup } from '../../features/insights/logic'
 import { ChipRow, SortChips, Thumb } from '../../features/insights/parts'
 import { t } from '../../lib/i18n'
@@ -176,7 +176,7 @@ function Keyword({ top, canEdit, onRefresh }: { top: ReactElement; canEdit: bool
   // partage un groupe) ; choix s'il y en a plusieurs, les miens d'abord. « À moi » se lit sur le compte (`mine`), pas sur l'identifiant.
   const spaces = drawerChoices(ig)
   const [org, setOrg] = useState<number | null>(spaces[0]?.org ?? null)
-  useEffect(() => { if (spaces.length && !spaces.some(d => d.org === org)) setOrg(spaces[0].org) }, [spaces.map(d => d.org).join(',')]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (spaces.length && !spaces.some(d => d.org === org)) setOrg(spaces[0].org) }, [spaces.map(d => d.org).join(',')]) // eslint-disable-line react-hooks/exhaustive-deps -- spaces, recalculé à chaque rendu, comparé par sa liste d'org ; org omis : le choix n'est corrigé que si cette liste change
   const igHere = ig.filter(a => (a.org_id ?? null) === org)
   const groupsHere = allGroups.filter(g => (g.org_id ?? null) === org && g.accounts.some(a => can(a.platform, 'keywordReplies')))
   const [rules, setRules] = useState<KeywordRule[] | null>(null)
@@ -196,7 +196,7 @@ function Keyword({ top, canEdit, onRefresh }: { top: ReactElement; canEdit: bool
   const rule = rules?.find(r => r.id === sel) || null
   const [people, setPeople] = useState<Comment[] | null>(null)
   const [done, setDone] = useState<number[]>([])
-  useEffect(() => { setPeople(null); if (rule) getRulePeople(org, rule.id).then(setPeople).catch(() => setPeople([])) }, [org, rule?.id, rule?.sent, tick]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setPeople(null); if (rule) getRulePeople(org, rule.id).then(setPeople).catch(() => setPeople([])) }, [org, rule?.id, rule?.sent, tick]) // eslint-disable-line react-hooks/exhaustive-deps -- rule suivie par id et sent : modifier un autre champ de la règle ne relit pas les personnes
   const rows = (people || []).filter(p => !done.includes(p.id))
   const groups = rule ? byVideo(rows) : []
   const change = (id: number, r: KeywordRule | null) => { setRules(rs => (r ? (rs || []).map(x => (x.id === id ? r : x)) : (rs || []).filter(x => x.id !== id))); if (!r && sel === id) setSel(null) }
@@ -272,7 +272,9 @@ function Thread({ acc, conv, onBack }: { acc: InboxAccount & { platform: DmPlatf
   const platform = acc.platform
   const org = orgOf(platform, acc.id)
   const who = dmName(conv.with, platform)
-  const dm = APP_PLATFORMS[platform].dm!     // DmPlatform : plateforme `dm` du registre, qui a ses textes de messages
+  const dm = APP_PLATFORMS[platform].dm
+  const app = dm?.app
+  const peer = conv.with
   const [thread, setThread] = useState<{ messages: DmMessage[]; can_write: boolean; seen_at?: number | null } | null>(null)
   const [text, setText] = useState('')
   const [err, setErr] = useState('')
@@ -283,7 +285,7 @@ function Thread({ acc, conv, onBack }: { acc: InboxAccount & { platform: DmPlatf
     // Filet de sécurité si le direct (webhook) ne répond pas : relue toutes les 10 s.
     const timer = setInterval(() => { if (AppState.currentState === 'active') load() }, 10000)
     return () => clearInterval(timer)
-  }, [conv.id]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [conv.id]) // eslint-disable-line react-hooks/exhaustive-deps -- load recréé à chaque rendu : fil relu et minuterie reposée seulement quand la conversation change
   useLiveDm(org, acc.id, load, platform)
   const send = async () => {
     const msg = text.trim()
@@ -322,8 +324,8 @@ function Thread({ acc, conv, onBack }: { acc: InboxAccount & { platform: DmPlatf
             </Row>
           ) : (
             <View style={{ gap: space.sm }}>
-              <Txt small muted>{t(dm.windowText)}</Txt>
-              {conv.with && dm.app ? <Button small title={t(dm.app.label)} icon="external" onPress={() => openApp(dm.app!.url(conv.with!))} /> : null}
+              {dm ? <Txt small muted>{t(dm.windowText)}</Txt> : null}
+              {peer && app ? <Button small title={t(app.label)} icon="external" onPress={() => openApp(app.url(peer))} /> : null}
             </View>
           )}
         </View>
@@ -351,7 +353,7 @@ function Messages({ top, accounts, onRefresh }: { top: ReactElement; accounts: I
     if (open || !current?.messages) return
     const timer = setInterval(() => { if (AppState.currentState === 'active') convs.reload() }, 30000)
     return () => clearInterval(timer)
-  }, [open?.id, current?.messages]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [open?.id, current?.messages]) // eslint-disable-line react-hooks/exhaustive-deps -- convs recréé à chaque rendu (son reload reste valable), open suivi par id : la minuterie ne repart qu'à l'ouverture ou la fermeture d'une conversation, ou quand les messages du compte affiché deviennent lisibles ou non
   // La liste de Meta se met à jour quelques secondes après le message : relue tout de suite, puis 4 s après.
   useLiveDm(current ? orgOf(current.platform, current.id) : null, open || !current?.messages ? null : current.id, () => { convs.reload(); setTimeout(() => convs.reload(), 4000) },
     current?.platform)
@@ -402,18 +404,15 @@ function Messages({ top, accounts, onRefresh }: { top: ReactElement; accounts: I
 }
 
 export default function Comments() {
-  return <CommentsScreen />
+  return <CommentsScreen view="todo" />
 }
 
-const VIEW_TITLE: Record<Tab, string> = { todo: 'Boîte', keyword: 'Mot-clé', messages: 'Messages' }
+const VIEW_TITLE: Record<Tab, string> = { todo: 'Boîte', keyword: 'Mots‑clés', messages: 'Messages' }
 
-/** `view` : vue fixée (onglets de Community seul), sans le choix « Vue ». */
-export function CommentsScreen({ view }: { view?: CommentsView }) {
+export function CommentsScreen({ view: tab }: { view: CommentsView }) {
   const { c } = useTheme()
   const { org, orgOf } = useSession()
   const { canEdit } = useRole()
-  const [chosen, setTab] = useState<Tab>('todo')
-  const tab = view ?? chosen
   const accounts = useLoad(s => getInboxAccounts(s), [], 'inbox-accounts')
   const [syncMsg, setSyncMsg] = useState<{ kind: 'info' | 'err'; text: string } | null>(null)
   const sync = async () => {
@@ -433,7 +432,7 @@ export function CommentsScreen({ view }: { view?: CommentsView }) {
     <View style={{ gap: space.md }}>
       <Row style={{ justifyContent: 'space-between' }}>
         <View style={{ flex: 1 }}>
-          <Txt size={26} bold accessibilityRole="header">{view ? t(VIEW_TITLE[view]) : t('Commentaires')}</Txt>
+          <Txt size={26} bold accessibilityRole="header">{t(VIEW_TITLE[tab])}</Txt>
           {fresh ? <Txt small muted>{fresh > 1 ? t('{n} nouveaux', { n: fresh }) : t('{n} nouveau', { n: fresh })}</Txt> : null}
         </View>
         <Button small icon="refresh" title={t('Relire')} onPress={sync} accessibilityLabel={t('Relire les commentaires')} />
@@ -441,8 +440,6 @@ export function CommentsScreen({ view }: { view?: CommentsView }) {
       {syncMsg ? <Msg kind={syncMsg.kind}>{syncMsg.text}</Msg> : null}
       {accounts.error ? <Msg kind="err">{accounts.error}</Msg> : null}
       {accounts.data ? <Notices accounts={accounts.data} /> : null}
-      {view ? null : <Seg<Tab> value={tab} onChange={setTab} label={t('Vue')} options={[['todo', t('À traiter')], ['keyword', t('Mot-clé')], ['messages', t('Messages')]]} />}
-
     </View>
   )
   return (

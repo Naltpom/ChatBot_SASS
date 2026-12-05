@@ -91,6 +91,18 @@ test('apps : portail, Chain Maker et Réglages › Apps', () => {
   assert.equal(backTo('/chain'), null)
 })
 
+test('Clip Maker : titre de l’app, pas de retour à sa racine, un projet revient à la liste des projets', () => {
+  assert.equal(pageTitle('/admin/proto-cut'), 'Clip Maker')
+  assert.equal(pageTitle('/admin/proto-cut/12'), 'Clip Maker')
+  assert.equal(backTo('/admin/proto-cut'), null)
+  assert.equal(backTo('/admin/proto-cut/'), null)
+  assert.equal(backTo('/admin/proto-cut/12'), '/admin/proto-cut?onglet=projets')
+  assert.equal(backTo('/admin/proto-cut/12/'), '/admin/proto-cut?onglet=projets')
+  assert.equal(backTo('/admin/proto-cut/12', false), null)
+  assert.equal(pageTitle('/admin/proto-cut', false), null)
+  assert.equal(backTo('/admin/proto-cutx/12'), '/admin/proto-cutx')
+})
+
 test('éditeur de Chain Maker : titre de /chain/new et /chain/:id, retour à la liste', () => {
   assert.equal(pageTitle('/chain/new'), 'Nouvelle automatisation')
   assert.equal(pageTitle('/chain/new/'), 'Nouvelle automatisation')
@@ -100,18 +112,21 @@ test('éditeur de Chain Maker : titre de /chain/new et /chain/:id, retour à la 
   assert.equal(pageTitle('/chain/'), 'Chain Maker')
   assert.equal(backTo('/chain/new'), '/chain')
   assert.equal(backTo('/chain/12'), '/chain')
+  assert.equal(pageTitle('/chain/12/edit'), 'Modifier l’automatisation')
+  assert.equal(backTo('/chain/12/edit'), '/chain/12')
+  assert.equal(backTo('/chain/12/edit/'), '/chain/12')
   assert.equal(backTo('/chain'), null)
   assert.equal(backTo('/chainx/12'), null)
   assert.equal(driveMatters('/chain/new'), false)
 })
 
-test('titres de Chain Maker traduits (passés à t() par variable : `npm run i18n:check` ne les voit pas)', () => {
+test('titres de Chain Maker et de Clip Maker traduits (passés à t() par variable : `npm run i18n:check` ne les voit pas)', () => {
   // Même lecture des clés que scripts/i18n-check.mjs.
   const dir = fileURLToPath(new URL('./i18n/en/', import.meta.url))
   const entry = /^\s*(['"`])((?:\\.|(?!\1).)*)\1\s*:/gm
   const keys = new Set<string>()
   for (const f of readdirSync(dir)) for (const m of readFileSync(join(dir, f), 'utf8').matchAll(entry)) keys.add(m[2].replace(/\\(['"`\\])/g, '$1'))
-  for (const p of ['/chain', '/chain/new', '/chain/12']) {
+  for (const p of ['/chain', '/chain/new', '/chain/12', '/chain/12/edit', '/admin/proto-cut']) {
     const title = pageTitle(p)
     assert.ok(title && keys.has(title), `${p} : ${title}`)
   }

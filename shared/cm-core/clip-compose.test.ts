@@ -10,6 +10,7 @@ import {
 
 const near = (a: number, b: number, eps = 1e-6) => assert.ok(Math.abs(a - b) <= eps, `${a} ≠ ${b}`)
 const nearRect = (a: Rect, b: Rect, eps = 1e-6) => a.forEach((v, i) => near(v, b[i], eps))
+const defined = <T>(v: T | null | undefined): T => { assert.ok(v != null); return v }
 
 const layer = (p: Partial<Layer> = {}): Layer => ({
   id: 'l1', name: 'Calque 1', src: { x: 0.25, y: 0.25, w: 0.5, h: 0.5 }, dst: { x: 0, y: 0, w: 1, h: 0.5 }, shape: 'rect',
@@ -22,7 +23,8 @@ test('trackAt : 3 valeurs interpolées, constantes avant et après', () => {
   const pts = [[10, 0.2, 0.4], [20, 0.6, 0.8]]
   assert.deepEqual(trackAt(pts, 5), [10, 0.2, 0.4])
   assert.deepEqual(trackAt(pts, 25), [20, 0.6, 0.8])
-  const mid = trackAt(pts, 15)!
+  const mid = trackAt(pts, 15)
+  assert.ok(mid)
   near(mid[0], 15); near(mid[1], 0.4); near(mid[2], 0.6)
   assert.deepEqual(trackCenter(pts, 25), [0.6, 0.8])
   assert.equal(trackAt([], 3), null)
@@ -30,7 +32,8 @@ test('trackAt : 3 valeurs interpolées, constantes avant et après', () => {
 
 test('trackAt : 5 valeurs (taille suivie) interpolées', () => {
   const pts = [[0, 0.5, 0.5, 0.1, 0.2], [10, 0.5, 0.5, 0.3, 0.4]]
-  const p = trackAt(pts, 5)!
+  const p = trackAt(pts, 5)
+  assert.ok(p)
   near(p[3], 0.2); near(p[4], 0.3)
   assert.deepEqual(trackAt(pts, -1), pts[0])
   assert.deepEqual(trackAt(pts, 99), pts[1])
@@ -80,20 +83,20 @@ test('effectAt : net, fondu, glissé, rebond à l’entrée et à la sortie', ()
   assert.equal(effectAt(layer(w), 9, 10), null)
   assert.deepEqual(effectAt(layer(w), 5, 10), { alpha: 1, scale: 1, dy: 0 })
   const fade = layer({ ...w, enter: 'fade', exit: 'fade' })
-  near(effectAt(fade, 2, 10)!.alpha, 0)
-  near(effectAt(fade, 2.15, 10)!.alpha, 0.5)
-  near(effectAt(fade, 7.85, 10)!.alpha, 0.5)
-  near(effectAt(fade, 5, 10)!.alpha, 1)
+  near(defined(effectAt(fade, 2, 10)).alpha, 0)
+  near(defined(effectAt(fade, 2.15, 10)).alpha, 0.5)
+  near(defined(effectAt(fade, 7.85, 10)).alpha, 0.5)
+  near(defined(effectAt(fade, 5, 10)).alpha, 1)
   const slide = layer({ ...w, enter: 'slide', exit: 'slide' })
-  near(effectAt(slide, 2, 10)!.dy, 0.15)
-  near(effectAt(slide, 5, 10)!.dy, 0)
-  near(effectAt(slide, 8, 10)!.dy, 0.15)
+  near(defined(effectAt(slide, 2, 10)).dy, 0.15)
+  near(defined(effectAt(slide, 5, 10)).dy, 0)
+  near(defined(effectAt(slide, 8, 10)).dy, 0.15)
   const pop = layer({ ...w, enter: 'pop', exit: 'pop' })
-  near(effectAt(pop, 2, 10)!.scale, 0.6)
-  near(effectAt(pop, 2.195, 10)!.scale, 1.08)
-  near(effectAt(pop, 5, 10)!.scale, 1)
-  near(effectAt(pop, 8, 10)!.scale, 0.6)
-  near(effectAt(pop, 7.9, 10)!.scale, 0.8)
+  near(defined(effectAt(pop, 2, 10)).scale, 0.6)
+  near(defined(effectAt(pop, 2.195, 10)).scale, 1.08)
+  near(defined(effectAt(pop, 5, 10)).scale, 1)
+  near(defined(effectAt(pop, 8, 10)).scale, 0.6)
+  near(defined(effectAt(pop, 7.9, 10)).scale, 0.8)
 })
 
 test('srcAspect et fitSrc : zone à la forme de sa place, dans l’image', () => {
@@ -118,15 +121,18 @@ test('lassoLayer : trop court ou trop petit → null ; sinon forme libre en part
   const tiny: [number, number][] = [[0.5, 0.5], [0.51, 0.5], [0.52, 0.51], [0.51, 0.52], [0.5, 0.52], [0.5, 0.51]]
   assert.equal(lassoLayer(tiny, 16 / 9, 1), null)
   const pts: [number, number][] = [[0.2, 0.2], [0.4, 0.2], [0.6, 0.3], [0.6, 0.6], [0.3, 0.6], [0.2, 0.4]]
-  const l = lassoLayer(pts, 16 / 9, 2, 'lz')!
+  const l = lassoLayer(pts, 16 / 9, 2, 'lz')
+  assert.ok(l)
   assert.equal(l.id, 'lz')
   assert.equal(l.shape, 'free')
   assert.equal(l.name, 'Détourage 2')
   assert.deepEqual(l.src, { x: 0.2, y: 0.2, w: 0.4, h: 0.4 })
-  assert.deepEqual(l.path![0], [0, 0])
-  assert.deepEqual(l.path![3], [1, 1])
+  assert.deepEqual(l.path?.[0], [0, 0])
+  assert.deepEqual(l.path?.[3], [1, 1])
   const many = Array.from({ length: 600 }, (_, i) => [0.5 + 0.3 * Math.cos(i / 100), 0.5 + 0.3 * Math.sin(i / 100)] as [number, number])
-  assert.ok(lassoLayer(many, 1, 1)!.path!.length <= 120)
+  const big = lassoLayer(many, 1, 1)
+  assert.ok(big?.path)
+  assert.ok(big.path.length <= 120)
 })
 
 test('trackPatch : fenêtre courte → calque montré là, rebond et fondu ; phrase sur son modèle', () => {
@@ -136,7 +142,7 @@ test('trackPatch : fenêtre courte → calque montré là, rebond et fondu ; phr
   assert.equal(p.start, 2); assert.equal(p.end, 10)
   assert.equal(p.enter, 'pop'); assert.equal(p.exit, 'fade')
   assert.equal(p.follow_size, true)
-  assert.equal(p.track!.t, 12.35)
+  assert.equal(p.track?.t, 12.35)
   assert.equal(msg, 'Élément suivi (fiabilité 80 %), visible de 0:02.0 à 0:10.0 : le calque n’apparaît que là.')
   const [q, whole] = trackPatch(layer({ start: 1 }), { points: [[12, 0.5, 0.5]], window: [12, 20] }, 12, box, clip)
   assert.equal(q.start, undefined)
@@ -230,16 +236,16 @@ test('screenFrame : les 5 cas de référence', () => {
 
   const face = plans['Visage centré']
   assert.equal(face.background, null)
-  nearRect(face.video!.src, [(1920 - 607.5) / 2, 0, 607.5, 1080])
-  nearRect(face.video!.dst, [0, 0, W, H])
+  nearRect(defined(face.video).src, [(1920 - 607.5) / 2, 0, 607.5, 1080])
+  nearRect(defined(face.video).dst, [0, 0, W, H])
 
   const fixed = plans['Fixe à crop_x 0,3']
-  nearRect(fixed.video!.src, [0.3 * 1920 - 607.5 / 2, 0, 607.5, 1080])
+  nearRect(defined(fixed.video).src, [0.3 * 1920 - 607.5 / 2, 0, 607.5, 1080])
 
   const blur = plans['Flou sur source horizontale']
   assert.ok(blur.background?.kind === 'video' && blur.background.blur === 12 && blur.background.brightness === 0.8)
   if (blur.background?.kind === 'video') nearRect(blur.background.dst, [-H * 0.4, 0, H * 16 / 9, H])
-  nearRect(blur.video!.dst, [0, (H - W * 9 / 16) / 2, W, W * 9 / 16])
+  nearRect(defined(blur.video).dst, [0, (H - W * 9 / 16) / 2, W, W * 9 / 16])
   assert.equal(blur.layers.length, 0)
 
   const cam = plans['Calques facecam_haut avec suivi']
@@ -256,7 +262,7 @@ test('screenFrame : les 5 cas de référence', () => {
   assert.equal(lasso.background?.kind, 'video')
   const [l] = lasso.layers
   assert.equal(l.shape, 'free')
-  assert.equal(l.path!.length, 6)
+  assert.equal(l.path?.length, 6)
   assert.equal(l.border, '#ffcc00')
   assert.ok(l.scale > 0.6 && l.scale < 1)
   near(l.dst[0] + l.dst[2] / 2, 0.5 * W)
@@ -266,7 +272,7 @@ test('screenFrame : source verticale → vidéo entière sur fond flou ; compose
   const clip: Clip = { ...FRAME_CASES[0].clip, layout: 'auto' }
   const v = screenFrame(clip, 12, 1080, 1920, 360, 640)
   assert.equal(v.background?.kind, 'video')
-  nearRect(v.video!.dst, [0, 0, 360, 640])
+  nearRect(defined(v.video).dst, [0, 0, 360, 640])
   const c = screenFrame({ ...clip, layout: 'compose', composition: null }, 12, 1920, 1080, 360, 640)
   assert.equal(c.background, null)
   assert.ok(c.video)

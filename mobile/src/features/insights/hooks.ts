@@ -52,7 +52,7 @@ export function usePages<T>(load: (scope: Scope, cursor: string | null) => Promi
       if (g !== gen.current) return
       setExtra(m => [...m, ...p.items]); setNext(p.next)
     } catch { if (g === gen.current) setNext(null) } finally { if (g === gen.current) setBusy(false) }
-  }, [next, busy, scope, ...deps]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [next, busy, scope, ...deps]) // eslint-disable-line react-hooks/exhaustive-deps -- hook générique : load, recréée par l'appelant à chaque rendu, est représentée par les deps qu'il fournit
   const items = first.data ? [...first.data.items, ...extra] : null
   const reload = () => { setRefreshing(true); first.reload() }
   return { items, next, busy, more, reload, refreshing, error: first.error, loading: first.loading }

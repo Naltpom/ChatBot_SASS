@@ -32,7 +32,7 @@ export default function Register() {
   const [err, setErr] = useState<React.ReactNode>('')
   const [busy, setBusy] = useState(false)
   const [emailErr, setEmailErr] = useState('')
-  const demo = useMemo(readDemoChoice, [])
+  const demo = useMemo(() => readDemoChoice(), [])
   // Accord IA : case SÉPARÉE, facultative, non cochée (docs/CM_MCP.md §3). Seulement si la fonction est proposée,
   // et jamais pendant la bêta privée : sur la liste d'attente, l'assistant n'est pas utilisable (demandé plus tard,
   // dans Réglages ou dans le chat).
@@ -47,7 +47,7 @@ export default function Register() {
   const submit = async (e: FormEvent) => {
     e.preventDefault(); setErr('')
     const pb = emailProblem(email)
-    if (pb) { setEmailErr(pb); document.getElementById('email')?.focus(); return }
+    if (pb) { setEmailErr(pb); document.querySelector<HTMLElement>('#email')?.focus(); return }
     if (password.length < 8) { setErr(t('Mot de passe trop court : 8 caractères minimum.')); return }
     setBusy(true)
     try {

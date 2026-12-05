@@ -6,14 +6,15 @@
 import Constants, { ExecutionEnvironment } from 'expo-constants'
 import * as Device from 'expo-device'
 import * as Notifications from 'expo-notifications'
-import { useRouter } from 'expo-router'
-import { useEffect } from 'react'
+import { useRouter, useSegments } from 'expo-router'
+import { useEffect, useRef } from 'react'
 import { Platform } from 'react-native'
 import { API_URL, ApiError, currentDevice } from './http'
 import { FEATURES } from './features'
 import { getLang, t } from './i18n'
 import { notificationOuverte } from './analytics'
-import { clipNotifPath, notifTarget } from './web-route'
+import { chainNotifPath, clipNotifPath, notifTarget } from './web-route'
+import { notifMove } from './nav-logic'
 
 export type PushPrefs = { published: boolean; failed: boolean; draft: boolean; comments: boolean; storage?: boolean; messages?: boolean
   /** Par compte : « instagram:9:messages » = false (coupé sur ce téléphone). */
@@ -94,25 +95,31 @@ export async function autoEnablePush(): Promise<void> {
 export function usePushRouting() {
   const router = useRouter()
   const last = Notifications.useLastNotificationResponse()
+  const segments = useSegments()
+  // Écran affiché lu par une ref : en dépendance, chaque navigation rouvrirait la dernière notification touchée.
+  const shown = useRef<readonly string[]>([])
+  useEffect(() => { shown.current = segments }, [segments])
   useEffect(() => {
+    const open = (path: string) => router[notifMove(path, shown.current)](path as never)
     const data = last?.notification.request.content.data as Record<string, any> | undefined
     if (!data) return
     // Mesure d'audience : type de la notification touchée (une fois par notification), jamais son texte.
     notificationOuverte(`${last?.notification.request.identifier}:${last?.actionIdentifier}`,
       typeof data.type === 'string' ? data.type : data.post_id ? 'post' : 'autre')
     const linked = notifTarget(data.type, data)
-    if (data.type === 'comment' || data.type === 'dm') { if (FEATURES.comments) router.push('/comments') }
+    if (data.type === 'comment' || data.type === 'dm') { if (FEATURES.comments) open('/comments') }
     else if (data.type === 'storage') router.push('/storage')
     else if (data.type === 'invitation') router.push(data.share_id ? `/people?invitation=${Number(data.share_id)}` : '/people')
     else if (data.type === 'new_login') router.push('/settings/security?bloc=appareils')
-    else if (data.type === 'drafts_ready') router.push('/drafts')
-    else if (data.type === 'protocut') router.push(clipNotifPath(data))
+    else if (data.type === 'drafts_ready') open('/drafts')
+    else if (data.type === 'protocut') open(clipNotifPath(data))
+    else if (data.type === 'chain') open(chainNotifPath(data))
     else if (data.type === 'reconnect') {
       // Fenêtre « Reconnecter / Activer » de ce compte sur la page Comptes.
       if (data.platform && data.account_id) router.push({ pathname: '/accounts', params: { reconnect: `${data.platform}:${data.account_id}` } })
       else router.push('/accounts')
     }
-    else if (linked) router.push(linked)
+    else if (linked) open(linked)
     else if (data.post_id) router.push({ pathname: '/post/[id]', params: { id: String(data.post_id) } })
   }, [last, router])
 }

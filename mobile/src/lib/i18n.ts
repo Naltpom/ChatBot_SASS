@@ -26,13 +26,15 @@ import apps from '../i18n/en/apps'
 import predictions from '../i18n/en/predictions'
 import clip from '../i18n/en/clip'
 import podcasts from '../i18n/en/podcasts'
+import chain from '../i18n/en/chain'
+import chainForm from '../i18n/en/chain-form'
 
 export type Lang = 'fr' | 'en'
 export type LangPref = 'system' | Lang
 
 // Clip Maker en premier : un texte déjà traduit ailleurs dans l'app garde cette traduction.
 const EN: Record<string, string> = { ...clip, ...common, ...part1, ...part2, ...part3, ...part4, ...part5,
-  ...securite, ...notifications, ...partage, ...comptes, ...navigation, ...admin, ...adminApp, ...launch, ...meta, ...planningMenu, ...apps, ...predictions, ...podcasts }
+  ...securite, ...notifications, ...partage, ...comptes, ...navigation, ...admin, ...adminApp, ...launch, ...meta, ...planningMenu, ...apps, ...predictions, ...podcasts, ...chain, ...chainForm }
 
 // Langue du téléphone : donnée par ui/theme.tsx (expo-localization) au démarrage. Ce fichier n'importe rien de
 // natif pour rester utilisable dans les tests (node --test), où tout est en français.
@@ -59,7 +61,7 @@ function lookup(fr: string): string | undefined {
     patterns = []
     for (const [k, v] of Object.entries(EN)) {
       // Assez de texte fixe (12 caractères) : un modèle court (« {n} compte ») capterait n'importe quoi.
-      if (!/\{\w+\}/.test(k) || k.replace(/\{\w+\}/g, '').trim().length < 12) continue
+      if (!/\{\w+\}/.test(k) || k.replaceAll(/\{\w+\}/g, '').trim().length < 12) continue
       const names: string[] = []
       const rx = k.split(/(\{\w+\})/).map(p => {
         const m = /^\{(\w+)\}$/.exec(p)
@@ -72,7 +74,7 @@ function lookup(fr: string): string | undefined {
   for (const [rx, v, names] of patterns) {
     const m = rx.exec(fr)
     if (!m) continue
-    const out = v.replace(/\{(\w+)\}/g, (x, n) => { const i = names.indexOf(n); return i >= 0 ? (lookup(m[i + 1]) ?? m[i + 1]) : x })
+    const out = v.replaceAll(/\{(\w+)\}/g, (x, n) => { const i = names.indexOf(n); return i >= 0 ? (lookup(m[i + 1]) ?? m[i + 1]) : x })
     found.set(fr, out)
     return out
   }
@@ -83,7 +85,7 @@ function lookup(fr: string): string | undefined {
 /** Le texte dans la langue choisie ; {nom} remplacés par les valeurs données. */
 export function t(fr: string, vars?: Record<string, string | number | null | undefined>): string {
   let s = lang === 'en' ? (lookup(fr) ?? fr) : fr
-  if (vars) s = s.replace(/\{(\w+)\}/g, (m, k) => (k in vars && vars[k] != null ? String(vars[k]) : m))
+  if (vars) s = s.replaceAll(/\{(\w+)\}/g, (m, k) => (k in vars && vars[k] != null ? String(vars[k]) : m))
   return s
 }
 

@@ -1,64 +1,308 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { appTarget, avatarBadge, BADGE_KEYS, drivePromptHere, launchHome, launchNeutral, openingTarget, SCOPED_TABS, visibleTabs } from './nav-logic.ts'
-import { DEFAULT_APPS_PREFS, type AppsPrefs } from '../core/apps.ts'
+import { readdirSync } from 'node:fs'
+import {
+  activeHref, appBar, appTarget, avatarBadge, BADGE_KEYS, barApp, drivePromptHere, hrefMove, isTabHref, launcherDot, launcherRowA11y,
+  launcherTileA11y, launchHome, launchNeutral, meItems, notifMove, openedForUser, openHref, openingTarget, opensInTab, reachableTabs, SCOPED_TABS, TAB_NAMES,
+  tabA11y, type Phrase,
+} from './nav-logic.ts'
+import { DEFAULT_APPS_PREFS, launcherApps, type AppsPrefs } from '../core/apps.ts'
+import APPS_EN from '../i18n/en/apps.ts'
 
 test('pastille de l’avatar : seulement un point pour les nouveautés, jamais ce que la cloche montre déjà', () => {
-  assert.deepEqual(avatarBadge({ invitations: 2, reconnect: 3, drafts: 7, news: 1 }), { kind: 'dot' })
-  assert.equal(avatarBadge({ invitations: 2, reconnect: 0, drafts: 0, news: 0 }), null)
-  assert.equal(avatarBadge({ invitations: 0, reconnect: 1, drafts: 0, news: 0 }), null)
-  assert.equal(avatarBadge({ invitations: 0, reconnect: 0, drafts: 4, news: 0 }), null)
-  assert.equal(avatarBadge({ invitations: 0, reconnect: 0, drafts: 0, news: 0 }), null)
+  assert.deepEqual(avatarBadge({ invitations: 2, reconnect: 3, news: 1 }), { kind: 'dot' })
+  assert.equal(avatarBadge({ invitations: 2, reconnect: 0, news: 0 }), null)
+  assert.equal(avatarBadge({ invitations: 0, reconnect: 1, news: 0 }), null)
+  assert.equal(avatarBadge({ invitations: 0, reconnect: 0, news: 0 }), null)
   assert.deepEqual(BADGE_KEYS, ['news'])
 })
 
-test('écran « Connecter votre Google Drive » : seulement là où le Drive compte', () => {
-  for (const s of [['(tabs)'], ['(tabs)', 'index'], ['(tabs)', 'library'], ['new'], ['drafts'], ['accounts']]) assert.equal(drivePromptHere(s), true, s.join('/'))
-  for (const s of [['settings'], ['settings', 'help'], ['people'], ['(tabs)', 'stats'], ['(tabs)', 'comments'], ['whats-new'], ['activity']]) assert.equal(drivePromptHere(s), false, s.join('/'))
+const meTo = (items: { to: string }[]) => items.map(i => i.to)
+
+test('feuille « Moi » : Bibliothèque dès que Content est disponible, jamais Brouillons, sans lien avec l’Assistant', () => {
+  const content = meItems(true, true)
+  assert.equal(meTo(content).includes('/library'), true)
+  assert.equal(meTo(content).includes('/drafts'), false)
+  assert.equal(meTo(meItems(true, false)).includes('/library'), true)
+  assert.equal(meTo(meItems(false, true)).includes('/library'), false)
+  assert.equal(meTo(meItems(false, true)).includes('/drafts'), false)
+  assert.deepEqual(content.find(i => i.to === '/library'), { to: '/library', label: 'Bibliothèque', icon: 'folder' })
+  assert.deepEqual(content.filter(i => i.wait).map(i => [i.to, i.wait]),
+    [['/accounts', 'reconnect'], ['/people', 'invitations'], ['/whats-new', 'news']])
+  assert.equal(meTo(meItems(true, false)).includes('/whats-new'), false)
+  assert.deepEqual(meTo(meItems(false, false)), ['/accounts', '/people', '/podcasts', '/settings', '/settings/help'])
 })
 
-test('puce « Afficher » : Planning, Stats, Commentaires et les vues de Community seul parmi les onglets', () => {
-  assert.deepEqual([...SCOPED_TABS], ['index', 'stats', 'comments', 'inbox', 'messages', 'keyword'])
+test('écran « Connecter votre Google Drive » : seulement là où le Drive compte', () => {
+  for (const s of [['(tabs)'], ['(tabs)', 'index'], ['(tabs)', 'library'], ['(tabs)', 'drafts'], ['new'], ['accounts']]) assert.equal(drivePromptHere(s), true, s.join('/'))
+  for (const s of [['settings'], ['settings', 'help'], ['people'], ['(tabs)', 'stats'], ['(tabs)', 'comments'], ['(tabs)', 'clip'], ['(tabs)', 'assistant'], ['whats-new'], ['activity']]) assert.equal(drivePromptHere(s), false, s.join('/'))
+})
+
+test('puce « Afficher » : Planning, Stats, Brouillons et les vues de Community, jamais Assistant ni Clip', () => {
+  assert.deepEqual([...SCOPED_TABS], ['index', 'stats', 'drafts', 'comments', 'inbox', 'messages', 'keyword'])
+  const scoped = SCOPED_TABS as readonly string[]
+  for (const name of ['assistant', 'clip', 'library', 'publish']) assert.equal(scoped.includes(name), false, name)
+})
+
+const labels = (bar: { label: string }[]) => bar.map(e => e.label)
+const on = { assistant: true, comments: true }
+const noWebView = { assistant: false, comments: true }
+
+test('barre de Content : Planning · Stats · + · Brouillons · Assistant, ni Commentaires ni Bibliothèque', () => {
+  const bar = appBar('content', on)
+  assert.deepEqual(labels(bar), ['Planning', 'Stats', 'Planifier', 'Brouillons', 'Assistant'])
+  assert.deepEqual(bar.map(e => e.href), ['/', '/stats', '/publish', '/drafts', '/assistant'])
+  assert.deepEqual(bar.map(e => e.badge), [null, null, null, 'drafts', null])
+  assert.deepEqual(labels(appBar('content', noWebView)), ['Planning', 'Stats', 'Planifier', 'Brouillons'])
+  for (const b of [bar, appBar('content', noWebView)]) {
+    assert.equal(b.some(e => e.name === 'library' || e.name === 'comments' || e.name === 'inbox'), false)
+  }
+})
+
+test('barre de Community : Boîte · Mots‑clés · Messages · Assistant, sans Planning, Stats ni « + »', () => {
+  const bar = appBar('community', on)
+  assert.deepEqual(bar.map(e => e.name), ['inbox', 'keyword', 'messages', 'assistant'])
+  assert.deepEqual(labels(bar), ['Boîte', 'Mots\u2011clés', 'Messages', 'Assistant'])
+  assert.deepEqual(bar.map(e => e.badge), ['unread', null, null, null])
+  assert.deepEqual(appBar('community', noWebView).map(e => e.name), ['inbox', 'keyword', 'messages'])
+  assert.equal(bar.some(e => ['index', 'stats', 'publish', 'drafts', 'library'].includes(e.name)), false)
+})
+
+test('Community sans les commentaires dans l’app : la barre de Content', () => {
+  assert.deepEqual(appBar('community', { assistant: true, comments: false }), appBar('content', on))
+  assert.deepEqual(appBar('community', { assistant: false, comments: false }), appBar('content', noWebView))
+})
+
+test('barre de Clip : Nouveau · Projets · Réglages · Assistant, rubriques dans `?onglet=`', () => {
+  const bar = appBar('clip', on)
+  assert.deepEqual(labels(bar), ['Nouveau', 'Projets', 'Réglages', 'Assistant'])
+  assert.deepEqual(bar.map(e => e.href), ['/clip', '/clip?onglet=projets', '/clip?onglet=reglages', '/assistant'])
+  assert.deepEqual(bar.map(e => e.name), ['clip', 'clip', 'clip', 'assistant'])
+  assert.deepEqual(labels(appBar('clip', noWebView)), ['Nouveau', 'Projets', 'Réglages'])
+  assert.equal(appBar('clip', noWebView).some(e => e.name === 'library'), false)
+})
+
+test('Chain, écran poussé : la barre de Content', () => {
+  assert.deepEqual(appBar('chain', on), appBar('content', on))
+  assert.deepEqual(appBar('chain', noWebView), appBar('content', noWebView))
+})
+
+test('barre : chaque appel rend une liste et des entrées neuves', () => {
+  const a = appBar('content', noWebView)
+  a.push(a[0])
+  a[0].label = 'changé'
+  const b = appBar('content', on)
+  const last = b.at(-1)
+  assert.ok(last)
+  last.href = '/ailleurs'
+  assert.equal(appBar('content', noWebView).length, 4)
+  assert.equal(appBar('content', noWebView)[0].label, 'Planning')
+  assert.equal(appBar('community', on).at(-1)?.href, '/assistant')
+})
+
+test('entrée active : la route affichée, les rubriques de Clip par `?onglet=`, la Boîte pour /comments', () => {
+  const content = appBar('content', on)
+  assert.equal(activeHref(content, 'index'), '/')
+  assert.equal(activeHref(content, 'drafts', {}), '/drafts')
+  assert.equal(activeHref(content, 'assistant'), '/assistant')
+  assert.equal(activeHref(content, 'library'), null)
+  assert.equal(activeHref(content, 'inbox'), null)
+  const clip = appBar('clip', on)
+  assert.equal(activeHref(clip, 'clip'), '/clip')
+  assert.equal(activeHref(clip, 'clip', { onglet: 'nouveau' }), '/clip')
+  assert.equal(activeHref(clip, 'clip', { onglet: 'projets' }), '/clip?onglet=projets')
+  assert.equal(activeHref(clip, 'clip', { onglet: 'reglages' }), '/clip?onglet=reglages')
+  assert.equal(activeHref(clip, 'clip', { onglet: 'inconnu' }), '/clip')
+  const community = appBar('community', on)
+  assert.equal(activeHref(community, 'comments'), '/inbox')
+  assert.equal(activeHref(community, 'keyword'), '/keyword')
 })
 
 const MEMBER = { content: true, community: true, clip: false, chain: false }
 const ADMIN = { content: true, community: true, clip: true, chain: true }
 const prefs = (p: Partial<AppsPrefs>): AppsPrefs => ({ ...DEFAULT_APPS_PREFS, seen: [], ...p })
-const shownTabs = (r: Record<string, boolean>) => Object.keys(r).filter(k => r[k])
+const sorted = (names: string[]) => [...names].sort()
 
-test('barre du bas : la maison complète, Content seul, Community seul', () => {
-  const opts = { comments: true, assistant: true }
-  assert.deepEqual(shownTabs(visibleTabs('both', opts)), ['index', 'stats', 'publish', 'comments', 'assistant'])
-  assert.deepEqual(shownTabs(visibleTabs('both', { comments: true, assistant: false })), ['index', 'stats', 'publish', 'comments', 'library'])
-  assert.deepEqual(shownTabs(visibleTabs('content', opts)), ['index', 'stats', 'publish', 'assistant'])
-  assert.deepEqual(shownTabs(visibleTabs('community', opts)), ['inbox', 'messages', 'keyword'])
-  assert.deepEqual(shownTabs(visibleTabs('community', { comments: false, assistant: false })), ['index', 'stats', 'publish', 'library'])
+test('onglets joignables : ceux des apps disponibles, jamais masqués par l’app ouverte', () => {
+  assert.deepEqual(sorted(reachableTabs(launcherApps(MEMBER), on)),
+    sorted(['index', 'stats', 'publish', 'drafts', 'assistant', 'inbox', 'keyword', 'messages', 'comments', 'library']))
+  assert.deepEqual(sorted(reachableTabs(launcherApps(ADMIN), on)),
+    sorted(['index', 'stats', 'publish', 'drafts', 'assistant', 'inbox', 'keyword', 'messages', 'comments', 'library', 'clip']))
+  assert.equal(reachableTabs(launcherApps(ADMIN), noWebView).includes('assistant'), false)
+  assert.equal(reachableTabs(launcherApps(ADMIN), noWebView).includes('library'), true)
+  const community = { content: false, community: true, clip: false, chain: false }
+  assert.deepEqual(sorted(reachableTabs(launcherApps(community), on)),
+    sorted(['index', 'inbox', 'keyword', 'messages', 'comments', 'assistant', 'library']))
+  assert.deepEqual(sorted(reachableTabs(launcherApps(community), { assistant: false, comments: false })),
+    sorted(['index', 'stats', 'publish', 'drafts', 'library']))
+  const content = { content: true, community: false, clip: false, chain: false }
+  assert.deepEqual(sorted(reachableTabs(launcherApps(content), on)), sorted(['index', 'stats', 'publish', 'drafts', 'assistant', 'library']))
+  assert.equal(reachableTabs(launcherApps({ content: true, community: false, clip: false, chain: true }), on).includes('clip'), false)
 })
 
-test('ouvrir une app : onglet de la maison, écrans Chain et Clip', () => {
-  assert.deepEqual(appTarget('content', ADMIN), { tab: '/' })
-  assert.deepEqual(appTarget('community', ADMIN), { tab: '/comments' })
-  assert.deepEqual(appTarget('community', { ...ADMIN, content: false }), { tab: '/inbox' })
-  assert.deepEqual(appTarget('chain', ADMIN), { screen: '/chain' })
-  assert.deepEqual(appTarget('clip', ADMIN), { screen: '/clip' })
+test('ouvrir une app : onglets de Content, Community (Boîte) et Clip, écran Chain', () => {
+  assert.deepEqual(appTarget('content'), { tab: '/' })
+  assert.deepEqual(appTarget('community'), { tab: '/inbox' })
+  assert.deepEqual(appTarget('clip'), { tab: '/clip' })
+  assert.deepEqual(appTarget('chain'), { screen: '/chain' })
 })
 
-test('ouverture : rien pour un membre, portail la première fois, puis la dernière app', () => {
-  assert.equal(openingTarget(prefs({}), MEMBER), null)
+test('app ouverte : seulement une app ouverte en onglet, jamais Chain', () => {
+  for (const id of ['content', 'community', 'clip'] as const) assert.equal(opensInTab(id), true, id)
+  assert.equal(opensInTab('chain'), false)
+})
+
+test('app ouverte au changement de personne : gardée pour la même, oubliée à la déconnexion et pour une autre', () => {
+  assert.equal(openedForUser('clip', 7, 7), 'clip')
+  assert.equal(openedForUser(null, null, null), null)
+  assert.equal(openedForUser('clip', 7, 8), null)
+  assert.equal(openedForUser('community', 7, null), null)
+  assert.equal(openedForUser('community', null, 8), null)
+})
+
+test('barre affichée : l’app de la route ou l’app ouverte, retenue seulement une fois /config lu', () => {
+  assert.deepEqual(barApp('clip', { apps: ADMIN }, null), { app: 'clip', remember: true })
+  assert.deepEqual(barApp('clip', { apps: ADMIN }, 'community'), { app: 'clip', remember: true })
+  assert.deepEqual(barApp('inbox', { apps: MEMBER }, 'content'), { app: 'community', remember: true })
+  assert.deepEqual(barApp('drafts', { apps: MEMBER }, 'community'), { app: 'content', remember: true })
+  assert.deepEqual(barApp('assistant', { apps: ADMIN }, 'clip'), { app: 'clip', remember: true })
+  assert.deepEqual(barApp('assistant', { apps: MEMBER }, 'community'), { app: 'community', remember: true })
+  assert.deepEqual(barApp('assistant', { apps: MEMBER }, 'clip'), { app: 'content', remember: true })
+  assert.deepEqual(barApp('clip', { apps: MEMBER }, null), { app: 'content', remember: true })
+})
+
+test('barre affichée sans /config (lent, en erreur, hors ligne) : celle de la maison, jamais retenue', () => {
+  assert.deepEqual(barApp('index', null, null), { app: 'content', remember: false })
+  assert.deepEqual(barApp('stats', undefined, null), { app: 'content', remember: false })
+  for (const route of ['inbox', 'comments', 'keyword', 'messages']) {
+    assert.deepEqual(barApp(route, null, null), { app: 'community', remember: false }, route)
+  }
+  assert.deepEqual(barApp('assistant', null, 'community'), { app: 'community', remember: false })
+  assert.deepEqual(barApp('library', null, null), { app: 'content', remember: false })
+  assert.deepEqual(barApp('clip', null, 'clip'), { app: 'content', remember: false })
+})
+
+test('point du lanceur : des non lus hors de Community, et seulement si Community est disponible', () => {
+  assert.equal(launcherDot(3, 'content', MEMBER), true)
+  assert.equal(launcherDot(3, 'clip', ADMIN), true)
+  assert.equal(launcherDot(3, 'community', MEMBER), false)
+  assert.equal(launcherDot(0, 'content', MEMBER), false)
+  assert.equal(launcherDot(3, 'content', { content: true, community: false, clip: true, chain: false }), false)
+})
+
+test('adresses des onglets : celles du groupe (tabs), rubriques de Clip comprises ; un projet de Clip est un écran', () => {
+  for (const h of ['/', '/stats', '/drafts', '/inbox', '/comments', '/keyword', '/messages', '/assistant', '/library', '/clip',
+    '/clip?onglet=projets', '/clip/', '/?day=2026-12-05']) assert.equal(isTabHref(h), true, h)
+  for (const h of ['/clip/12', '/clip/abc?x=1', '/new', '/activity', '/post/3', '/chain', '/storage', '/accounts', '/drafts/1']) {
+    assert.equal(isTabHref(h), false, h)
+  }
+})
+
+test('ouvrir une adresse : onglet rejoint sans deuxième groupe d’onglets, écran empilé', () => {
+  assert.equal(hrefMove('/inbox', true), 'navigate')
+  assert.equal(hrefMove('/clip?onglet=projets', true), 'navigate')
+  assert.equal(hrefMove('/comments', false), 'dismissTo')
+  assert.equal(hrefMove('/drafts', false), 'dismissTo')
+  assert.equal(hrefMove('/clip', false), 'dismissTo')
+  assert.equal(hrefMove('/clip/7', false), 'push')
+  assert.equal(hrefMove('/clip/7', true), 'push')
+  assert.equal(hrefMove('/storage', true), 'push')
+  const calls: string[] = []
+  const router = {
+    navigate: (h: string) => { calls.push(`navigate ${h}`) },
+    dismissTo: (h: string) => { calls.push(`dismissTo ${h}`) },
+    push: (h: string) => { calls.push(`push ${h}`) },
+  }
+  openHref(router, '/drafts', false)
+  openHref(router, '/inbox', true)
+  openHref(router, '/clip/9', false)
+  assert.deepEqual(calls, ['dismissTo /drafts', 'navigate /inbox', 'push /clip/9'])
+})
+
+test('ouverture : portail la première fois dès deux apps, membre compris, puis la dernière app', () => {
+  assert.deepEqual(openingTarget(prefs({}), MEMBER), { screen: '/portal' })
+  assert.deepEqual(openingTarget(prefs({ seen: ['content', 'community'], last: 'community' }), MEMBER),
+    appTarget('community'))
   assert.equal(openingTarget(prefs({}), undefined), null)
   const seen = ['content', 'community', 'clip', 'chain'] as AppsPrefs['seen']
   assert.deepEqual(openingTarget(prefs({}), ADMIN), { screen: '/portal' })
   assert.deepEqual(openingTarget(prefs({ seen, open: 'portal' }), ADMIN), { screen: '/portal' })
-  assert.deepEqual(openingTarget(prefs({ seen, last: 'community' }), ADMIN), { tab: '/comments' })
+  assert.deepEqual(openingTarget(prefs({ seen, last: 'community' }), ADMIN), { tab: '/inbox' })
   assert.deepEqual(openingTarget(prefs({ seen, last: 'chain' }), ADMIN), { screen: '/chain' })
-  assert.deepEqual(openingTarget(prefs({ seen, last: 'clip' }), ADMIN), { screen: '/clip' })
+  assert.deepEqual(openingTarget(prefs({ seen, last: 'clip' }), ADMIN), { tab: '/clip' })
   assert.equal(openingTarget(prefs({ seen, last: 'content' }), ADMIN), null)
-  assert.deepEqual(openingTarget(prefs({ seen, open: 'community', last: 'chain' }), ADMIN), { tab: '/comments' })
+  assert.deepEqual(openingTarget(prefs({ seen, open: 'community', last: 'chain' }), ADMIN), { tab: '/inbox' })
+  assert.deepEqual(openingTarget(prefs({ seen: ['content', 'community'], last: 'community' }), MEMBER), { tab: '/inbox' })
+  const alone = { content: false, community: true, clip: false, chain: false }
+  assert.equal(openingTarget(prefs({ seen: ['community'], last: 'community' }), alone), null)
 })
 
 test('ouverture : seulement depuis la route d’arrivée, connexion comprise', () => {
   for (const s of [['(tabs)'], ['(tabs)', 'index'], ['(tabs)', 'inbox']]) assert.equal(launchHome(s), true, s.join('/'))
-  for (const s of [['(tabs)', 'comments'], ['post', '[id]'], ['welcome'], ['onboarding'], ['waitlist'], ['new'], ['join']]) assert.equal(launchHome(s), false, s.join('/'))
+  for (const s of [['(tabs)', 'comments'], ['(tabs)', 'drafts'], ['(tabs)', 'clip'], ['post', '[id]'], ['welcome'], ['onboarding'], ['waitlist'], ['new'], ['join']]) assert.equal(launchHome(s), false, s.join('/'))
   for (const s of [[], ['login'], ['auth']]) assert.equal(launchNeutral(s), true, s.join('/'))
   for (const s of [['welcome'], ['onboarding'], ['(tabs)', 'comments']]) assert.equal(launchNeutral(s), false, s.join('/'))
+})
+
+const translated = (p: Phrase) => assert.equal(p.key in APPS_EN, true, p.key)
+
+test('libellé accessible d’un onglet : rien sans pastille, « en attente » pour Brouillons, non lus au singulier et au pluriel', () => {
+  for (const n of [0, 1, 3, 120]) assert.equal(tabA11y('Planning', null, n), null)
+  assert.equal(tabA11y('Brouillons', 'drafts', 0), null)
+  assert.equal(tabA11y('Boîte', 'unread', 0), null)
+  assert.deepEqual(tabA11y('Brouillons', 'drafts', 1), { key: '{onglet}, {n} en attente', vars: { onglet: 'Brouillons', n: 1 } })
+  assert.deepEqual(tabA11y('Brouillons', 'drafts', 3), { key: '{onglet}, {n} en attente', vars: { onglet: 'Brouillons', n: 3 } })
+  assert.deepEqual(tabA11y('Brouillons', 'drafts', 120), { key: '{onglet}, {n} en attente', vars: { onglet: 'Brouillons', n: 120 } })
+  assert.deepEqual(tabA11y('Boîte', 'unread', 1), { key: '{onglet}, 1 non lu', vars: { onglet: 'Boîte' } })
+  assert.deepEqual(tabA11y('Boîte', 'unread', 3), { key: '{onglet}, {n} non lus', vars: { onglet: 'Boîte', n: 3 } })
+  assert.deepEqual(tabA11y('Boîte', 'unread', 120), { key: '{onglet}, {n} non lus', vars: { onglet: 'Boîte', n: 120 } })
+  for (const n of [1, 3, 120]) for (const b of ['drafts', 'unread'] as const) {
+    const p = tabA11y('X', b, n)
+    assert.ok(p)
+    translated(p)
+  }
+})
+
+test('libellé accessible de la tuile du lanceur : non lus seulement quand le point est affiché', () => {
+  assert.deepEqual(launcherTileA11y('Content Manager', 'Community Manager', 0, false), { key: '{app}. Changer d’app', vars: { app: 'Content Manager' } })
+  assert.deepEqual(launcherTileA11y('Community Manager', 'Community Manager', 3, false), { key: '{app}. Changer d’app', vars: { app: 'Community Manager' } })
+  assert.deepEqual(launcherTileA11y('Content Manager', 'Community Manager', 1, true),
+    { key: '{app}. Changer d’app. 1 non lu dans {community}', vars: { app: 'Content Manager', community: 'Community Manager' } })
+  assert.deepEqual(launcherTileA11y('Content Manager', 'Community Manager', 3, true),
+    { key: '{app}. Changer d’app. {n} non lus dans {community}', vars: { app: 'Content Manager', community: 'Community Manager', n: 3 } })
+  assert.deepEqual(launcherTileA11y('Clip Maker', 'Community Manager', 120, true),
+    { key: '{app}. Changer d’app. {n} non lus dans {community}', vars: { app: 'Clip Maker', community: 'Community Manager', n: 120 } })
+  for (const n of [0, 1, 3, 120]) translated(launcherTileA11y('A', 'B', n, true))
+})
+
+test('libellé accessible d’une ligne de « Tes apps » : phrase entière, non lus au singulier et au pluriel', () => {
+  assert.deepEqual(launcherRowA11y('Content Manager', 'Planning', 0), { key: '{app}. {usage}', vars: { app: 'Content Manager', usage: 'Planning' } })
+  assert.deepEqual(launcherRowA11y('Community Manager', 'Boîte', 1), { key: '{app}. {usage}. 1 non lu', vars: { app: 'Community Manager', usage: 'Boîte' } })
+  assert.deepEqual(launcherRowA11y('Community Manager', 'Boîte', 3),
+    { key: '{app}. {usage}. {n} non lus', vars: { app: 'Community Manager', usage: 'Boîte', n: 3 } })
+  assert.deepEqual(launcherRowA11y('Community Manager', 'Boîte', 120),
+    { key: '{app}. {usage}. {n} non lus', vars: { app: 'Community Manager', usage: 'Boîte', n: 120 } })
+  for (const n of [0, 1, 3, 120]) translated(launcherRowA11y('A', 'B', n))
+})
+
+test('routes du groupe (tabs) : une par fichier de app/(tabs)/, et chaque onglet joignable a son adresse', () => {
+  const files = readdirSync(new URL('../app/(tabs)/', import.meta.url)).filter(f => f !== '_layout.tsx').map(f => f.replace(/\.tsx$/, ''))
+  assert.deepEqual(sorted([...TAB_NAMES]), sorted(files))
+  for (const apps of [MEMBER, ADMIN, { content: false, community: true, clip: false, chain: false }]) {
+    for (const opts of [on, noWebView, { assistant: true, comments: false }]) {
+      for (const name of reachableTabs(launcherApps(apps), opts)) {
+        assert.equal(isTabHref(name === 'index' ? '/' : `/${name}`), true, name)
+        assert.equal((TAB_NAMES as readonly string[]).includes(name), true, name)
+      }
+    }
+  }
+})
+
+test('notification touchée : comme une adresse, sauf sur le compositeur, qui ne se ferme pas (envoi en cours)', () => {
+  assert.equal(notifMove('/comments', ['(tabs)', 'index']), 'navigate')
+  assert.equal(notifMove('/drafts', ['activity']), 'dismissTo')
+  assert.equal(notifMove('/clip?onglet=projets', ['post', '[id]']), 'dismissTo')
+  assert.equal(notifMove('/clip/4', ['(tabs)', 'clip']), 'push')
+  for (const href of ['/comments', '/drafts', '/clip', '/clip/4']) assert.equal(notifMove(href, ['new']), 'push', href)
+  assert.equal(notifMove('/comments', []), 'dismissTo')
 })

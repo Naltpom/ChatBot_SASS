@@ -1,8 +1,8 @@
 """auth : identités Apple et jetons d'identité Apple déjà utilisés
 
 Revision ID: 7038a5268d4b
-Revises: a4f9d2e6b813
-Create Date: 2027-01-26 10:00:00.000000
+Revises: 11cae74d1990
+Create Date: 2027-01-28 10:00:00.000000
 
 - apple_identities : une ligne par `sub` Apple, liée à un compte ; dernière adresse donnée, jeton de
   rafraîchissement chiffré et application qui l'a obtenu (révocation chez Apple).
@@ -15,7 +15,7 @@ from alembic import op
 
 
 revision: str = '7038a5268d4b'
-down_revision: Union[str, None] = 'a4f9d2e6b813'
+down_revision: Union[str, None] = '11cae74d1990'
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 

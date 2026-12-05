@@ -47,7 +47,7 @@ export function EraseSheet({ a, visible, onClose, onDone }: { a: ManagedAccount;
     setPreview(null); setErr(null)
     erasePreview(a, posts).then(p => { if (alive) setPreview(p) }).catch(e => { if (alive) setErr((e as Error).message) })
     return () => { alive = false }
-  }, [visible, posts, a.platform, a.id, a.org_id]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [visible, posts, a.platform, a.id, a.org_id]) // eslint-disable-line react-hooks/exhaustive-deps -- a suivi par plateforme, id et espace : un objet neuf pour le même compte ne relance pas l'aperçu
   useEffect(() => { if (!visible) { setPosts('future'); setDrive(false); setTicket(null); setCode('') } }, [visible])
   useEffect(() => { setTicket(null); setCode('') }, [drive, posts])
 
@@ -127,7 +127,7 @@ export function EraseSheet({ a, visible, onClose, onDone }: { a: ManagedAccount;
                   <View key={d.post_id} style={{ gap: 2 }}>
                     <Txt small bold numberOfLines={2}>{d.title}</Txt>
                     <Txt small muted>{d.files.map(f => t(f.label)).join(' · ')}</Txt>
-                    {d.folder_url ? <Txt small color={c.primary} accessibilityRole="link" onPress={() => { Linking.openURL(d.folder_url!).catch(() => {}) }}>{t('Ouvrir le dossier')} ↗</Txt> : null}
+                    {d.folder_url ? <Txt small color={c.primary} accessibilityRole="link" onPress={() => { if (d.folder_url) Linking.openURL(d.folder_url).catch(() => {}) }}>{t('Ouvrir le dossier')} ↗</Txt> : null}
                   </View>
                 ))}
               </View>

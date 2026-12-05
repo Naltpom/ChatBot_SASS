@@ -15,7 +15,7 @@ export function AccountPager({ accounts, render, problems, onRemove, disabled }:
   const track = useRef<HTMLDivElement>(null)
   const tabs = useRef<HTMLDivElement>(null)
   const last = Math.max(accounts.length - 1, 0)
-  useEffect(() => { if (index > last) go(last) }, [last]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (index > last) go(last) }, [last]) // eslint-disable-line react-hooks/exhaustive-deps -- recadré quand le nombre de comptes change ; index, lu à ce moment, bouge à chaque page tournée
   const go = (i: number) => {
     setIndex(i)
     const tr = track.current

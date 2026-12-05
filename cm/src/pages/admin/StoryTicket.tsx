@@ -15,7 +15,7 @@ import { fmtAgo, fmtDateTime } from '../../format'
 import { t } from '../../i18n'
 import {
   FEED_PAGE, FOLLOW_MAX_PAGES, FOLLOW_PAGE, LIVE_POLL_MS, MEDIA_ACCEPT, excerpt, fileProblem, firstEventId, followFrom,
-  lastEventId, mergeEvents, previewable, sizeParts, timeline, touchedStories, unseen,
+  lastEventId, mergeEvents, previewable, sizeParts, timeline, unseen,
 } from '../../stories-live'
 import { NewsBody } from '../WhatsNew'
 import { Pill, errorText, useAdmin } from './shared'
@@ -124,7 +124,7 @@ export function actorName(a: StoryActor): string {
 
 function ActorBadge({ actor }: { actor: StoryActor }) {
   if (actor.kind === 'service') return <span className="adm-actor adm-actor-bot" aria-hidden="true"><Icon name="bolt" size={14} /></span>
-  const initials = (actor.name || '?').split(/[\s@.]+/).filter(Boolean).slice(0, 2).map(w => w[0]!.toUpperCase()).join('')
+  const initials = (actor.name || '?').split(/[\s@.]+/).filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join('')
   return <span className="adm-actor" aria-hidden="true">{initials || '?'}</span>
 }
 
@@ -249,7 +249,7 @@ async function download(m: StoryMedia) {
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
   a.href = url; a.download = m.filename; a.rel = 'noopener'
-  document.body.appendChild(a); a.click(); a.remove()
+  document.body.append(a); a.click(); a.remove()
   window.setTimeout(() => URL.revokeObjectURL(url), 60000)
 }
 

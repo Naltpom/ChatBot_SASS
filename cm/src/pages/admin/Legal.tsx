@@ -11,6 +11,7 @@ import {
 } from '../../api/admin'
 import { Icon, Msg, Seg, Skeleton } from '../../components/ui'
 import { confirmDialog } from '../../components/confirm'
+import { dayKey } from '../../core/dates.ts'
 import { locale, t } from '../../i18n'
 import privacy from '../../legal/privacy.md?raw'
 import terms from '../../legal/terms.md?raw'
@@ -31,7 +32,7 @@ const pct = (a: number, b: number) => (b ? Math.round((a / b) * 100) : 0)
 const dateInput = (iso: string | null) => {
   if (!iso) return ''
   const d = new Date(iso)
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+  return dayKey(d)
 }
 
 /** Suivi d'une version publiée : accords et e-mails, en barres. */
@@ -264,7 +265,7 @@ export default function AdminLegalPage() {
       {!list && !err && <div className="adm-docs"><Skeleton h={220} n={3} /></div>}
       {list && (
         <div className="adm-docs">
-          {KINDS.map(k => list.find(d => d.kind === k)).filter(Boolean).map(d => <DocCard key={d!.kind} d={d!} />)}
+          {KINDS.map(k => list.find(d => d.kind === k)).filter(d => d !== undefined).map(d => <DocCard key={d.kind} d={d} />)}
         </div>
       )}
     </>

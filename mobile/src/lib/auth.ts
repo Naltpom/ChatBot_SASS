@@ -1,7 +1,7 @@
 // Connexion de l'app : par le navigateur intégré (même compte que le site : Google, double
 // authentification…) ou par le formulaire e-mail / mot de passe. Les deux finissent par un jeton
 // d'appareil gardé dans le coffre du téléphone (voir api/src/routers/cm_mobile.py).
-import { isChallenge } from './session-logic'
+import { errorInfo, isChallenge } from './session-logic'
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import * as Application from 'expo-application'
 import * as Crypto from 'expo-crypto'
@@ -9,7 +9,7 @@ import * as Device from 'expo-device'
 import * as SecureStore from 'expo-secure-store'
 import * as WebBrowser from 'expo-web-browser'
 import { Platform } from 'react-native'
-import { API_URL, ApiError, callPublic, currentDevice, forgetDevice, saveDevice } from './http'
+import { API_URL, callPublic, currentDevice, forgetDevice, saveDevice } from './http'
 import { appReturnUrl, base64url, parseReturn } from './session-logic'
 import { JUST_SIGNED_IN } from './auth-flag'
 export { JUST_SIGNED_IN }
@@ -63,8 +63,8 @@ async function pickUp(verifier: string, tries: number): Promise<Me | null> {
       const out = await callPublic<DeviceOut>('/api/cm/mobile/token/pending', { verifier, ...deviceInfo() })
       await SecureStore.deleteItemAsync(PENDING_KEY).catch(() => {})
       return store(out)
-    } catch (e: any) {
-      if (e?.status !== 404) throw e
+    } catch (e) {
+      if (errorInfo(e).status !== 404) throw e
     }
     if (i < tries - 1) await new Promise(r => setTimeout(r, 1000))
   }
@@ -114,7 +114,7 @@ export async function sendPasswordLink(email: string): Promise<void> {
 
 /** Second facteur par l'empreinte (clé de ce téléphone, lue après l'empreinte), à la place du code. */
 export async function loginWithPasskey(challenge: string): Promise<Me> {
-  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  // eslint-disable-next-line @typescript-eslint/no-require-imports -- sans effet sur le chargement : app/_layout importe déjà lib/passkey au démarrage, sur toutes les plateformes ; un import statique ferait de même
   const { challengeUser, readPasskey } = require('./passkey') as typeof import('./passkey')
   const uid = challengeUser(challenge)
   if (!uid) throw new Error('NoKey')

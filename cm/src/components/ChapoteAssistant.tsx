@@ -74,7 +74,8 @@ export function openAssistant() { if (assistantEnabled) injectWidget(true) }
 function injectWidget(openNow: boolean) {
   if (document.querySelector(`script[data-bot-key="${BOT_KEY}"]`)) {
     if (!openNow) return
-    if (widgetApi()) widgetApi()!.open()
+    const api = widgetApi()
+    if (api) api.open()
     else window.addEventListener('chapote-widget-ready', () => widgetApi()?.open(), { once: true })
     return
   }
@@ -89,8 +90,8 @@ function injectWidget(openNow: boolean) {
   // Adresse de la page sans paramètres (?account=…, codes de connexion) : seul le chemin part.
   s.dataset.urlMode = 'path'
   if (openNow) s.dataset.open = 'true'
-  s.onerror = () => window.dispatchEvent(new CustomEvent('chapote-widget-error', { detail: { key: BOT_KEY } }))
-  document.body.appendChild(s)
+  s.addEventListener('error', () => window.dispatchEvent(new CustomEvent('chapote-widget-error', { detail: { key: BOT_KEY } })))
+  document.body.append(s)
 }
 
 // Info-bulle montrée d'elle-même une seule fois par navigateur (ensuite : au survol et au focus).

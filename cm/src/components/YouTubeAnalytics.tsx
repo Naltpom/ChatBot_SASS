@@ -19,7 +19,7 @@ export function YouTubeAnalytics({ videoId, duration }: { videoId: number; durat
     setLoading(true); setErr('')
     getVideoAnalytics(videoId, refresh).then(setA).catch(e => setErr((e as Error).message)).finally(() => setLoading(false))
   }
-  useEffect(() => { setA(null); load() }, [videoId]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setA(null); load() }, [videoId]) // eslint-disable-line react-hooks/exhaustive-deps -- load, recréée à chaque rendu, lit videoId, déjà dans le tableau
 
   return (
     <section className="col" style={{ gap: 10 }} aria-labelledby="t-yta">

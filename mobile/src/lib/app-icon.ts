@@ -9,7 +9,7 @@ import { t } from './i18n'
 type Mod = typeof import('expo-alternate-app-icons')
 let mod: Mod | null = null
 try {
-  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  // eslint-disable-next-line @typescript-eslint/no-require-imports -- module natif absent de certaines versions de l'app : chargé dans le try, un import statique planterait au chargement
   mod = require('expo-alternate-app-icons') as Mod
   if (!mod.supportsAlternateIcons) mod = null
 } catch { mod = null }

@@ -74,7 +74,7 @@ export default function ScheduleSheet({ job, clips, onClose, onJob }: { job: Job
         creatorInfo(a.id).then(ci => setCreators(c => ({ ...c, [k]: ci }))).catch(e => setCreators(c => ({ ...c, [k]: { error: errorText(e) } })))
       }
     }
-  }, [prefs.picked.join(','), accounts]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [prefs.picked.join(','), accounts]) // eslint-disable-line react-hooks/exhaustive-deps -- chosen suit prefs.picked (comparé par valeur) et accounts ; opts et creators ne servent qu'à sauter les comptes déjà réglés
   // Ce qui est déjà prévu sur ces comptes (90 jours).
   useEffect(() => {
     if (!chosen.length) { setExisting({}); return }
@@ -89,7 +89,7 @@ export default function ScheduleSheet({ job, clips, onClose, onJob }: { job: Job
       }
       setExisting(by)
     }).catch(() => setExisting({}))
-  }, [prefs.picked.join(','), accounts]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [prefs.picked.join(','), accounts]) // eslint-disable-line react-hooks/exhaustive-deps -- chosen suit prefs.picked (comparé par valeur) et accounts ; run, l'enveloppe des appels d'administration, est lu à ce moment
 
   const ready = clips.filter(c => c.status === 'done')
   const pending = clips.filter(c => c.status !== 'done').length
@@ -102,8 +102,9 @@ export default function ScheduleSheet({ job, clips, onClose, onJob }: { job: Job
     const [y, m, d] = startDay.split('-').map(Number)
     return planSeries(todo.length, { start: new Date(y, m - 1, d), from, to, perDay: prefs.perDay, mode: prefs.mode,
                                      existing: lists.length ? lists : [[]], notBefore: notBefore(new Date()) })
-  }, [todo.length, startDay, from, to, prefs.perDay, prefs.mode, existing]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [todo.length, startDay, from, to, prefs.perDay, prefs.mode, existing]) // eslint-disable-line react-hooks/exhaustive-deps -- lists dérive de existing, déjà dans le tableau
   const rows = todo.map((c, i) => ({ clip: c, at: moved[c.id] ? new Date(moved[c.id]) : plan[i] }))
+  const lastRow = rows.at(-1)
   const startDate = useMemo(() => { const [y, m, d] = startDay.split('-').map(Number); return new Date(y, m - 1, d) }, [startDay])
   const cov = coverage(lists.length ? lists : [[]], prefs.perDay, startDate)
   const maxDur = Math.max(0, ...ready.map(c => c.end - c.start))
@@ -256,7 +257,7 @@ export default function ScheduleSheet({ job, clips, onClose, onJob }: { job: Job
               ))}
             </ol>
             {skip.size > 0 && <button type="button" className="linkbtn tiny" style={{ alignSelf: 'flex-start' }} onClick={() => setSkip(new Set())}>Remettre les {skip.size} clip{skip.size > 1 ? 's' : ''} retirés</button>}
-            {rows[0]?.at && <span className="tiny muted">Du {fmtDay(rows[0].at)} {fmtHour(rows[0].at)} au {fmtDay(rows[rows.length - 1].at!)} {fmtHour(rows[rows.length - 1].at!)} · heures de votre appareil.</span>}
+            {rows[0]?.at && lastRow && <span className="tiny muted">Du {fmtDay(rows[0].at)} {fmtHour(rows[0].at)} au {fmtDay(lastRow.at)} {fmtHour(lastRow.at)} · heures de votre appareil.</span>}
           </section>
         )}
 

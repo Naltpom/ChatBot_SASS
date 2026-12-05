@@ -31,7 +31,7 @@ type Draft = Clip
 type Tab = 'montage' | 'moment' | 'texte' | 'analyse'
 const SAFE_KEY = 'pc.safe'
 const clipState = (c: Clip): { label: string; tone: Tone } => CLIP_STATE[c.status] ?? { label: c.status, tone: 'muted' }
-const fill = (text: string, vars: Record<string, string | number>) => text.replace(/\{(\w+)\}/g, (m, k) => k in vars ? String(vars[k]) : m)
+const fill = (text: string, vars: Record<string, string | number>) => text.replaceAll(/\{(\w+)\}/g, (m, k) => k in vars ? String(vars[k]) : m)
 const fmtWhen = (iso: string) => new Date(iso).toLocaleString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
 
 export default function Editor({ job, onJob, defaults }: {
@@ -90,7 +90,7 @@ export default function Editor({ job, onJob, defaults }: {
       run(() => api.saveDraft(job.id, clipsRef.current.map(payload))).then(j => { setSaved('ok'); onJob(j) }).catch(e => { setSaved('error'); setErr(errorText(e)) })
     }, 1000)
     return () => clearTimeout(id)
-  }, [rev]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [rev]) // eslint-disable-line react-hooks/exhaustive-deps -- enregistré sur rev seul (modification de l'utilisateur) ; job.id, onJob, readOnly et run sont lus à ce moment
   const flush = useCallback(async () => { if (!readOnly) await run(() => api.saveDraft(job.id, clipsRef.current.map(payload))) }, [run, job.id, readOnly])
 
   const edit = (fn: (cs: Draft[]) => Draft[]) => { if (readOnly) return; setClips(fn); setRev(r => r + 1) }
@@ -110,7 +110,7 @@ export default function Editor({ job, onJob, defaults }: {
     if (v) { v.pause(); v.currentTime = c.start }
     setT(c.start); loopTo.current = null
   }, [])
-  useEffect(() => { setDrawing(false); setCandidates(null); setShowRender(true); const ls = clip?.composition?.layers || []; setLayerSel(ls[ls.length - 1]?.id || null) }, [sel]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setDrawing(false); setCandidates(null); setShowRender(true); const ls = clip?.composition?.layers || []; setLayerSel(ls.at(-1)?.id || null) }, [sel]) // eslint-disable-line react-hooks/exhaustive-deps -- relancé au changement de clip : modifier ses calques ne change pas le calque choisi
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement
@@ -151,7 +151,7 @@ export default function Editor({ job, onJob, defaults }: {
     const onMeta = () => { const c = clipsRef.current.find(x => x.id === sel); if (c && v.currentTime < 0.01) { v.currentTime = c.start; setT(c.start) } }
     v.addEventListener('timeupdate', tick); v.addEventListener('seeked', tick); v.addEventListener('play', onPlay); v.addEventListener('pause', onPause); v.addEventListener('loadedmetadata', onMeta)
     return () => { v.removeEventListener('timeupdate', tick); v.removeEventListener('seeked', tick); v.removeEventListener('play', onPlay); v.removeEventListener('pause', onPause); v.removeEventListener('loadedmetadata', onMeta) }
-  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps -- src fixe (Editor remonté par job.id) : écouteurs posés au montage sans relance, si la vidéo est rendue ; onMeta ne sert qu'à son premier chargement, avec le clip choisi à l'ouverture
 
   // ---- aperçu 9:16 (canvas), même image que le rendu
   const frac = cropFrac(ratio)
@@ -161,9 +161,11 @@ export default function Editor({ job, onJob, defaults }: {
     const draw = () => {
       const v = video.current, cv = canvas.current
       if (v && cv && clip && v.readyState >= 2 && !rendered) {
-        const ctx = cv.getContext('2d')!
-        ctx.fillStyle = '#000'; ctx.fillRect(0, 0, cv.width, cv.height)
-        drawFrame(ctx, v, screenFrame(clip, v.currentTime, v.videoWidth, v.videoHeight, cv.width, cv.height))
+        const ctx = cv.getContext('2d')
+        if (ctx) {
+          ctx.fillStyle = '#000'; ctx.fillRect(0, 0, cv.width, cv.height)
+          drawFrame(ctx, v, screenFrame(clip, v.currentTime, v.videoWidth, v.videoHeight, cv.width, cv.height))
+        }
       }
       raf = requestAnimationFrame(draw)
     }
@@ -172,7 +174,7 @@ export default function Editor({ job, onJob, defaults }: {
   }, [clip, rendered])
 
   const inClip = clip && t >= clip.start - 0.05 && t <= clip.end + 0.05
-  const cap = inClip ? captionAt(words, t, captionGroupSize(clip!.style)) : null
+  const cap = inClip ? captionAt(words, t, captionGroupSize(clip.style)) : null
   const subBottom = clip?.sub_bottom ?? defaults.sub_bottom
   const hookTop = clip?.hook_top ?? defaults.hook_top
   const hits = safe.filter(p => captionHits(subBottom, defaults.sub_side, p))
@@ -181,7 +183,9 @@ export default function Editor({ job, onJob, defaults }: {
   const frame = useRef<HTMLDivElement>(null)
   const onFramePointer = (e: RPointerEvent, kind: 'down' | 'move') => {
     if (!clip || !editable || composing || (kind === 'move' && e.buttons === 0)) return
-    const r = frame.current!.getBoundingClientRect()
+    const el = frame.current
+    if (!el) return
+    const r = el.getBoundingClientRect()
     const p = { x: Math.min(Math.max((e.clientX - r.left) / r.width, 0), 1), y: Math.min(Math.max((e.clientY - r.top) / r.height, 0), 1) }
     if (clip.layout === 'fixed') { if (kind === 'down') (e.target as HTMLElement).setPointerCapture?.(e.pointerId); update(clip.id, { crop_x: Math.round(p.x * 1000) / 1000 }) }
     else if (clip.layout === 'track' && kind === 'down') update(clip.id, { target: { t: Math.round(t * 100) / 100, x: p.x, y: p.y, w: 0.18, h: 0.3 } })
@@ -318,7 +322,7 @@ export default function Editor({ job, onJob, defaults }: {
                   {composing && clip.composition && layerSel && editable && (
                     <BoxEditor tone="dst" selected={layerSel} onSelect={setLayerSel}
                                boxes={clip.composition.layers.filter(l => l.id === layerSel).map(l => ({ id: l.id, box: l.dst, label: 'Place', shape: l.shape }))}
-                               onChange={(id, box) => setComposition({ ...clip.composition!, layers: clip.composition!.layers.map(l => l.id === id ? { ...l, dst: box, src: l.track ? l.src : fitSrc(l.src, box, ratio) } : l) })} />
+                               onChange={(id, box) => { const comp = clip.composition; if (comp) setComposition({ ...comp, layers: comp.layers.map(l => l.id === id ? { ...l, dst: box, src: l.track ? l.src : fitSrc(l.src, box, ratio) } : l) }) }} />
                   )}
                   {safe.map(p => SAFE_ZONES[p].zones.map((z, i) => (
                     <span key={`${p}${i}`} className={`pc-safe pc-safe-${p}`} style={{ left: `${z.x * 100}%`, top: `${z.y * 100}%`, width: `${z.w * 100}%`, height: `${z.h * 100}%` }} />
@@ -396,15 +400,16 @@ export default function Editor({ job, onJob, defaults }: {
               {composing && clip.composition && editable && (
                 <BoxEditor tone="src" selected={layerSel} onSelect={setLayerSel}
                            boxes={clip.composition.layers.map(l => ({ id: l.id, box: srcAt(l, t), label: l.name, shape: l.shape, aspect: srcAspect(l.dst, ratio) }))}
-                           onChange={(id, box) => setComposition({ ...clip.composition!, layers: clip.composition!.layers.map(l => {
+                           onChange={(id, box) => { const comp = clip.composition; if (comp) setComposition({ ...comp, layers: comp.layers.map(l => {
                              if (l.id !== id) return l
                              if (!l.track) return { ...l, src: box }
                              const cur = srcAt(l, t)
                              const dx = box.x + box.w / 2 - (cur.x + cur.w / 2), dy = box.y + box.h / 2 - (cur.y + cur.h / 2)
                              return { ...l, src: { ...box }, track: { ...l.track, points: l.track.points.map(p => [p[0], p[1] + dx, p[2] + dy, ...p.slice(3)] as typeof p) } }
-                           }) })}
+                           }) }) }}
                            onLasso={drawing === 'lasso' ? pts => {
-                             const comp = clip.composition!
+                             const comp = clip.composition
+                             if (!comp) return
                              const l = lassoLayer(pts, ratio, comp.layers.length + 1)
                              setDrawing(false)
                              if (!l) { setErr('Détourage trop petit : entourez l’élément d’un trait continu.'); return }
@@ -418,7 +423,8 @@ export default function Editor({ job, onJob, defaults }: {
                              </button>
                            ))}
                            onDraw={drawing === 'rect' ? box => {
-                             const comp = clip.composition!
+                             const comp = clip.composition
+                             if (!comp) return
                              const l = newLayer(box, ratio, comp.layers.length + 1)
                              setComposition({ ...comp, layers: [...comp.layers, l] }); setLayerSel(l.id); setDrawing(false)
                            } : undefined} />

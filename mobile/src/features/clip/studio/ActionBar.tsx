@@ -8,6 +8,7 @@ import type { Clip, DraftClip, Job } from '../../../core/clip.ts'
 import { payload } from '../../../core/clip-editor.ts'
 import { publicationLine, publicationPill, publicationShown } from '../../../core/clip-jobs.ts'
 import { locale, t } from '../../../lib/i18n'
+import { openHref } from '../../../lib/nav-logic'
 import { showDialog } from '../../../ui/dialog'
 import { Button, Icon, Row, Txt } from '../../../ui/kit'
 import { space, useTheme } from '../../../ui/theme'
@@ -95,7 +96,7 @@ export function ActionBar(p: ActionBarProps) {
       {clip.status === 'error' && clip.error ? <Txt small color={c.danger}>{clip.error}</Txt> : null}
       {pill ? <Pill tone={pill.tone} dot>{t(pill.text, pill.vars)}</Pill> : null}
       {line ? (
-        <Pressable onPress={() => router.push('/')} accessibilityRole="link" style={{ alignSelf: 'flex-start' }}>
+        <Pressable onPress={() => openHref(router, '/', false)} accessibilityRole="link" style={{ alignSelf: 'flex-start' }}>
           <Row gap={6}>
             <Icon name="calendar" size={15} color={lineColor} />
             <Txt small color={lineColor}>{t(line.text, line.at ? { ...line.vars, date: fmtDate(line.at) } : line.vars)}</Txt>

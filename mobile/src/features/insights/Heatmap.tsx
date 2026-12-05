@@ -12,8 +12,7 @@ import { t } from '../../lib/i18n'
 /** `grid` : carte déjà calculée par l'écran (elle sert aussi à « À retenir ») ; sinon calculée ici. */
 export function Heatmap({ posts, grid }: { posts: DetailedStats['posts']; grid?: SlotGrid }) {
   const { c } = useTheme()
-  const own = useMemo(() => (grid ? null : heatmap(posts)), [posts, grid])
-  const h = grid ?? own!
+  const h = useMemo(() => grid ?? heatmap(posts), [posts, grid])
   if (h.empty) return <Txt small muted>{t('La carte se remplit dès que des vidéos avec des vues sont relevées sur la période.')}</Txt>
   const b = h.best
   const bestText = b ? t('{day} entre {from} h et {to} h', { day: t(DOW_LONG[b.d]), from: b.s * 3, to: b.s * 3 + 3 }) : ''

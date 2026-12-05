@@ -1,24 +1,14 @@
-// Barres principales de la coque selon les apps de la maison ouvertes (sans React, testées : home-nav.test.ts).
+// Menus de la coque selon l'app ouverte (sans React, testés : home-nav.test.ts).
 // Les libellés sont en français ; la coque les traduit avec t().
 import type { IconName } from './components/ui'
-import type { HomeMode } from './core/apps.ts'
+import type { AppId } from './core/apps.ts'
 
-/** Lien principal ; `on` reçoit le chemin et la vue de /commentaires (`?vue=`) ; `unread` : compteur des non lus. */
-export type MainItem = { to: string; label: string; icon: IconName; on: (path: string, view: string) => boolean; unread?: boolean }
+/** Lien principal ; `on` reçoit le chemin et la requête (`?vue=`, `?onglet=`) ; pastille : `unread` (non lus) ou
+ *  `drafts` (vidéos à valider). */
+export type MainItem = {
+  to: string; label: string; icon: IconName; on: (path: string, search: string) => boolean; unread?: boolean; drafts?: boolean
+}
 const at = (...prefixes: string[]) => (path: string) => prefixes.some(p => path.startsWith(p))
-export const PLANNING: MainItem = { to: '/planning', label: 'Planning', icon: 'calendar', on: at('/planning') }
-export const STATS: MainItem = { to: '/stats', label: 'Stats', icon: 'chart', on: at('/stats', '/videos') }
-export const COMMENTS: MainItem = { to: '/commentaires', label: 'Commentaires', icon: 'comment', on: at('/commentaires'), unread: true }
-export const LIBRARY: MainItem = { to: '/bibliotheque', label: 'Bibliothèque', icon: 'folder', on: at('/bibliotheque') }
-export const DRAFTS: MainItem = { to: '/brouillons', label: 'Brouillons', icon: 'clock', on: at('/brouillons') }
-const inboxView = (view: string, to: string, label: string, icon: IconName): MainItem =>
-  ({ to, label, icon, on: (p, v) => p === '/commentaires' && v === view, unread: view === 'todo' })
-export const INBOX: MainItem[] = [
-  inboxView('todo', '/commentaires', 'Boîte', 'comment'),
-  inboxView('messages', '/commentaires?vue=messages', 'Messages', 'text'),
-  inboxView('keyword', '/commentaires?vue=keyword', 'Mot-clé', 'bolt'),
-]
-export const LABELS: MainItem = { to: '/commentaires/etiquettes', label: 'Étiquettes', icon: 'tag', on: at('/commentaires/etiquettes') }
 
 /** Vue de /commentaires d'après `?vue=` ; toute autre valeur est la boîte. */
 export const commentsView = (search: string) => {
@@ -26,13 +16,50 @@ export const commentsView = (search: string) => {
   return v === 'messages' || v === 'keyword' ? v : 'todo'
 }
 
-/** Barre latérale et barre du bas (téléphone, avec « + » au milieu si `fab`) selon les apps de la maison ouvertes.
- *  Le reste est rangé dans la feuille « Moi » de l'avatar. */
-export function mainNav(mode: HomeMode, flags: boolean): { side: MainItem[]; left: MainItem[]; fab: boolean; right: MainItem[] } {
-  if (mode === 'community') {
-    const items = [...INBOX, ...(flags ? [LABELS] : [])]
-    return { side: items, left: items, fab: false, right: [] }
-  }
-  if (mode === 'content') return { side: [PLANNING, STATS], left: [PLANNING, STATS], fab: true, right: [LIBRARY, DRAFTS] }
-  return { side: [PLANNING, STATS, COMMENTS], left: [PLANNING, STATS], fab: true, right: [COMMENTS, LIBRARY] }
+/** Rubrique de Clip Maker (/admin/proto-cut) d'après `?onglet=` ; toute autre valeur est « Nouveau ». */
+export const clipTab = (search: string) => {
+  const v = new URLSearchParams(search).get('onglet')
+  return v === 'projets' || v === 'reglages' ? v : 'nouveau'
 }
+
+export const PLANNING: MainItem = { to: '/planning', label: 'Planning', icon: 'calendar', on: at('/planning') }
+export const STATS: MainItem = { to: '/stats', label: 'Stats', icon: 'chart', on: at('/stats', '/videos') }
+export const DRAFTS: MainItem = { to: '/brouillons', label: 'Brouillons', icon: 'clock', on: at('/brouillons', '/brouillon/'), drafts: true }
+
+const inboxView = (view: string, to: string, label: string, icon: IconName): MainItem =>
+  ({ to, label, icon, on: (p, s) => p === '/commentaires' && commentsView(s) === view, unread: view === 'todo' })
+/** Libellé écrit avec un trait d'union insécable : « Mots-clés » à trait d'union simple est déjà traduit « Tags »
+ *  (champ YouTube). */
+export const INBOX: MainItem[] = [
+  inboxView('todo', '/commentaires', 'Boîte', 'comment'),
+  inboxView('keyword', '/commentaires?vue=keyword', 'Mots‑clés', 'bolt'),
+  inboxView('messages', '/commentaires?vue=messages', 'Messages', 'text'),
+]
+export const LABELS: MainItem = { to: '/commentaires/etiquettes', label: 'Étiquettes', icon: 'tag', on: at('/commentaires/etiquettes') }
+
+const CLIP_ROOT = '/admin/proto-cut'
+/** Un projet ouvert (/admin/proto-cut/<id>) allume « Projets ». */
+export const CLIP: MainItem[] = [
+  { to: CLIP_ROOT, label: 'Nouveau', icon: 'plus', on: (p, s) => p === CLIP_ROOT && clipTab(s) === 'nouveau' },
+  { to: `${CLIP_ROOT}?onglet=projets`, label: 'Projets', icon: 'folder',
+    on: (p, s) => (p === CLIP_ROOT && clipTab(s) === 'projets') || p.startsWith(`${CLIP_ROOT}/`) },
+  { to: `${CLIP_ROOT}?onglet=reglages`, label: 'Réglages', icon: 'settings', on: (p, s) => p === CLIP_ROOT && clipTab(s) === 'reglages' },
+]
+export const CHAIN: MainItem = { to: '/chain', label: 'Automatisations', icon: 'bolt', on: at('/chain') }
+
+type Nav = { side: MainItem[]; left: MainItem[]; fab: boolean; right: MainItem[] }
+const only = (items: MainItem[]): Nav => ({ side: items, left: items, fab: false, right: [] })
+
+/** Barre latérale et barre du bas (téléphone, avec « + » au milieu si `fab`) de l'app ouverte. `flags` : étiquettes
+ *  ouvertes. */
+export function mainNav(app: AppId, flags: boolean): Nav {
+  if (app === 'community') return only([...INBOX, ...(flags ? [LABELS] : [])])
+  if (app === 'clip') return only(CLIP)
+  if (app === 'chain') return only([CHAIN])
+  return { side: [PLANNING, STATS, DRAFTS], left: [PLANNING, STATS], fab: true, right: [DRAFTS] }
+}
+
+/** Section « Gérer » (barre latérale) et feuille « Moi » (téléphone) : jamais Brouillons, qui est dans le menu de
+ *  Content ; Bibliothèque seulement si Content est disponible. */
+export const manageNav = <T extends { to: string }>(items: T[], content: boolean): T[] =>
+  items.filter(n => n.to !== '/brouillons' && (content || n.to !== '/bibliotheque'))

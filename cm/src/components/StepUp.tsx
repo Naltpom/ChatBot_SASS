@@ -41,7 +41,7 @@ export function useStepUp(): { guard: <T>(fn: () => Promise<T>) => Promise<T>; v
       try { challenge = await stepUp() }
       catch (e) {
         // Compte sans second facteur : rien à re-vérifier (ne devrait pas arriver après un 403 twofa_session_required).
-        if ((e as ApiError).message === 'twofa_setup_required') throw new Error(t('Activez d’abord la vérification en deux étapes.'))
+        if ((e as ApiError).message === 'twofa_setup_required') throw new Error(t('Activez d’abord la vérification en deux étapes.'), { cause: e })
         throw e
       }
       return new Promise<void>((resolve, reject) => {

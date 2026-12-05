@@ -7,9 +7,12 @@ import {
   recapOf, stepProblems, threadsLength, type ComposeState, type FacebookOpts, type ThreadsOpts,
 } from './compose.ts'
 import { diffsOf, editableText, isVideoPost, kindLabel, linkOk, manualTexts } from './sheet.ts'
+import type { Account, CalendarItem, Config } from '../../lib/api'
 
-const acc = (o: Record<string, any>): any => ({ platform: 'threads', id: 1, name: 'th', can_publish: true, needs_reconnect: false, mode: 'api', ...o })
-const config: any = { max_upload_bytes: 1000, threads_text_max: 500, threads_max_duration_sec: 300, threads_image_max_bytes: 8000,
+const acc = (o: Partial<Account>): Account => ({ platform: 'threads', id: 1, name: 'th', can_publish: true, needs_reconnect: false, mode: 'api',
+  avatar_url: null, stats_available: true, connected_at: null, stats: null, ...o })
+const config: Config = { tiktok: true, youtube: true, instagram_api: true, part_size: 100, tiktok_title_max: 2200, youtube_title_max: 100,
+  youtube_max_duration_sec: 180, youtube_daily_posts: 50, instagram_caption_max: 2200, instagram_max_duration_sec: 900, tiktok_stats: true, max_upload_bytes: 1000, threads_text_max: 500, threads_max_duration_sec: 300, threads_image_max_bytes: 8000,
   threads_carousel_max: 20, facebook_description_max: 5000, facebook_reel_max_sec: 90, facebook_image_max_bytes: 10000,
   post_kinds: { video: ['tiktok', 'youtube', 'instagram', 'threads', 'facebook'], image: ['threads', 'facebook'], text: ['threads', 'facebook'], carousel: ['threads'] } }
 const state = (o: Partial<ComposeState> = {}): ComposeState => ({
@@ -118,9 +121,11 @@ test('fiche : nature, texte modifiable, lien, textes à copier', () => {
   assert.equal(linkOk('threads', 'https://www.instagram.com/reel/DAbc12/'), false)
   assert.equal(linkOk('facebook', 'https://www.facebook.com/reel/123'), true)
   assert.equal(linkOk('facebook', 'https://www.tiktok.com/@a/video/1'), false)
-  assert.deepEqual(manualTexts({ platform: 'threads', options: { text: 'Salut' } } as any, ''), [['Texte', 'Salut']])
-  assert.deepEqual(manualTexts({ platform: 'facebook', options: { link: 'https://x.fr' } } as any, 'Commun'), [['Description', 'Commun'], ['Lien', 'https://x.fr']])
-  const item: any = { kind: 'target', platform: 'threads', status: 'SCHEDULED', options: { text: 'Propre', reply_control: 'followers_only', topic_tag: 'piano' } }
+  assert.deepEqual(manualTexts({ platform: 'threads', options: { text: 'Salut' } }, ''), [['Texte', 'Salut']])
+  assert.deepEqual(manualTexts({ platform: 'facebook', options: { link: 'https://x.fr' } }, 'Commun'), [['Description', 'Commun'], ['Lien', 'https://x.fr']])
+  const item: CalendarItem = { kind: 'target', platform: 'threads', status: 'SCHEDULED', options: { text: 'Propre', reply_control: 'followers_only', topic_tag: 'piano' },
+    id: 1, post_id: 1, account_id: 1, account_name: 'th', scheduled_at: '2026-12-01T10:00:00Z', at: '2026-12-01T10:00:00Z', title: 'T', external_id: null,
+    url: null, fail_reason: null, error_message: null, notice: null, published_at: null, can_edit: true, can_retry: false }
   assert.deepEqual(diffsOf(item, 'Commun'), [['Texte', 'Propre'], ['Qui peut répondre', 'Vos abonnés'], ['Sujet', 'piano']])
   assert.deepEqual(diffsOf({ ...item, platform: 'facebook', options: { description: 'Commun', format: 'reel' } }, 'Commun'), [['Format', 'Reel']])
 })

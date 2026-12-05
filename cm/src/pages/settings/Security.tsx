@@ -64,7 +64,7 @@ function CodeSheet({ title, intro, action, danger, onSubmit, onClose }:
   const [busy, setBusy] = useState(false)
   const submit = async (e: FormEvent) => {
     e.preventDefault(); setErr(''); setBusy(true)
-    try { await onSubmit(code.replace(/\s/g, '')) } catch (e) { setErr((e as Error).message) } finally { setBusy(false) }
+    try { await onSubmit(code.replaceAll(/\s/g, '')) } catch (e) { setErr((e as Error).message) } finally { setBusy(false) }
   }
   return (
     <Sheet title={title} onClose={onClose} labelledBy="code-title">
@@ -75,7 +75,7 @@ function CodeSheet({ title, intro, action, danger, onSubmit, onClose }:
                  onChange={e => setCode(e.target.value)} />
         </label>
         {err && <Msg kind="err">{err}</Msg>}
-        <button className={`btn ${danger ? 'btn-danger' : 'btn-primary'}`} disabled={busy || code.replace(/\s/g, '').length < 6}>{action}</button>
+        <button className={`btn ${danger ? 'btn-danger' : 'btn-primary'}`} disabled={busy || code.replaceAll(/\s/g, '').length < 6}>{action}</button>
       </form>
     </Sheet>
   )
@@ -110,8 +110,8 @@ export default function Security() {
   useEffect(() => {
     if (!hash || !devs) return
     const id = hash.slice(1) === '2fa' ? 'verification' : hash.slice(1)
-    setTimeout(() => document.getElementById(id)?.scrollIntoView({ block: 'start', behavior: 'smooth' }), 50)
-  }, [hash, !devs]) // eslint-disable-line react-hooks/exhaustive-deps
+    if (id) setTimeout(() => document.querySelector('#' + CSS.escape(id))?.scrollIntoView({ block: 'start', behavior: 'smooth' }), 50)
+  }, [hash, !devs]) // eslint-disable-line react-hooks/exhaustive-deps -- devs compte par sa présence (!devs) : défile une fois la liste chargée, pas à chaque relecture
 
   /** Action avec re-vérification si l'API la demande ; message d'erreur sinon (annulation : rien). */
   const run = async (fn: () => Promise<string | void>) => {
@@ -127,7 +127,7 @@ export default function Security() {
     try { r = await addPasskey(deviceName(navigator.userAgent) || t('Clé d’accès')) }
     catch (e) {
       // Le navigateur a déjà une clé de ce compte (liste d'exclusion envoyée par l'API).
-      if ((e as DOMException)?.name === 'InvalidStateError') throw new Error(t('Cet appareil a déjà une clé d’accès pour ce compte.'))
+      if ((e as DOMException)?.name === 'InvalidStateError') throw new Error(t('Cet appareil a déjà une clé d’accès pour ce compte.'), { cause: e })
       throw e
     }
     if (!r) return
@@ -148,7 +148,7 @@ export default function Security() {
   const enableTotp = (e: FormEvent) => {
     e.preventDefault()
     run(async () => {
-      const r = await totpEnable(code.replace(/\s/g, ''))
+      const r = await totpEnable(code.replaceAll(/\s/g, ''))
       setSetup(null); setCode(''); await load2fa()
       // Codes déjà créés avec une clé d'accès : ceux-ci les remplacent.
       setCodes(r.recovery_codes)
@@ -201,7 +201,7 @@ export default function Security() {
         <Qr text={setup.otpauth_uri} />
         <div className="col" style={{ gap: 8, minWidth: 0 }}>
           <p className="small" style={{ margin: 0 }}>{t('1. Dans votre application d’authentification (Google Authenticator, Microsoft Authenticator, 1Password…), ajoutez un compte : scannez ce QR code, ou saisissez cette clé.')}</p>
-          <code className="secret">{setup.secret.replace(/(.{4})/g, '$1 ').trim()}</code>
+          <code className="secret">{setup.secret.replaceAll(/(.{4})/g, '$1 ').trim()}</code>
           <div className="row" style={{ gap: 8 }}>
             <button type="button" className="btn btn-sm" onClick={() => navigator.clipboard?.writeText(setup.secret).then(() => setCopied(true)).catch(() => {})}>
               {copied ? t('Clé copiée') : t('Copier la clé')}
@@ -214,7 +214,7 @@ export default function Security() {
         <input className="input otp" inputMode="numeric" autoComplete="one-time-code" value={code} maxLength={8} onChange={e => setCode(e.target.value)} placeholder="123456" />
       </label>
       <div className="row" style={{ gap: 8 }}>
-        <button className="btn btn-primary" disabled={busy || code.replace(/\s/g, '').length < 6}>{t('Activer')}</button>
+        <button className="btn btn-primary" disabled={busy || code.replaceAll(/\s/g, '').length < 6}>{t('Activer')}</button>
         <button type="button" className="btn btn-ghost" onClick={() => { setSetup(null); setCode('') }}>{t('Annuler')}</button>
       </div>
     </form>

@@ -195,7 +195,7 @@ function Intro({ name, hold, onGo, from }: { name: string; hold: boolean; onGo: 
     const at = (ms: number, fn: () => void) => window.setTimeout(() => { if (!skipRef.current) fn() }, ms)
     const hs = [at(80, () => play('rise')), at(first ? 470 : 300, () => play('thump'))]
     return () => hs.forEach(h => window.clearTimeout(h))
-  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps -- bande-son jouée une fois au montage ; first, lu à ce moment, ne la rejoue pas si le prénom change
 
   const down = (e: React.PointerEvent) => {
     if (e.button > 0) return
@@ -341,7 +341,7 @@ export default function Waitlist() {
     setView(entry.filled_at ? 'ticket' : resumeScreen(entry.step))
     setFurthest(entry.filled_at ? STEP_DONE : entry.step || 0)
   }, [entry])
-  useEffect(() => { if (!name && googleName) setName(googleName) }, [googleName]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (!name && googleName) setName(googleName) }, [googleName]) // eslint-disable-line react-hooks/exhaustive-deps -- prénom Google repris à son arrivée sans écraser un prénom saisi : name n'est lu qu'à ce moment
 
   useEffect(() => { document.title = `${t('Liste d’attente')} · Chapote CM` }, [])
   useEffect(() => {
@@ -354,7 +354,7 @@ export default function Waitlist() {
   useEffect(() => {
     if (live) chrono.current.enter(view as Screen, dir === 'back')
     else chrono.current.pause()
-  }, [view, live]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [view, live]) // eslint-disable-line react-hooks/exhaustive-deps -- dir, posé avec view au même changement d'écran, est lu à ce moment
   useEffect(() => {
     if (!live || view === 'intro') return
     const h = window.setInterval(() => setTick(x => x + 1), 250)
@@ -501,7 +501,7 @@ export default function Waitlist() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }) // eslint-disable-line react-hooks/exhaustive-deps
+  })
 
   const clear = async () => {
     if (!await confirmDialog({ message: t('Effacer tes réponses ? Ta place reste réservée, mais tu ne recevras plus d’e-mails.'), confirmLabel: t('Effacer'), danger: true })) return
@@ -533,7 +533,7 @@ export default function Waitlist() {
     if (!celebrate || !tmDone || !said.length) return
     const h = window.setTimeout(openTime, reducedMotion() ? 400 : 2300)
     return () => window.clearTimeout(h)
-  }, [celebrate, !!tmDone]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [celebrate, !!tmDone]) // eslint-disable-line react-hooks/exhaustive-deps -- tmDone compte par sa présence : une relecture de la session (timing neuf) ne relance pas le délai ; said.length est lu à ce moment
   const target = networkTarget(d.accounts)
   const tone = countTone(nets.length, target)
   const setRow = (id: number, h: string) => { chrono.current.touch(); setD(x => ({ ...x, nets: x.nets.map(n => (n.id === id ? { ...n, h } : n)) })); if (rowErr[id]) setRowErr(r => { const c = { ...r }; delete c[id]; return c }) }
@@ -546,7 +546,7 @@ export default function Waitlist() {
   // Nouvelle ligne : le curseur y va dès qu'elle est affichée.
   useEffect(() => {
     if (focusRow == null) return
-    document.getElementById(`wz-net-${focusRow}`)?.focus()
+    document.querySelector<HTMLElement>(`#wz-net-${focusRow}`)?.focus()
     setFocusRow(null)
   }, [focusRow])
   const checkNets = () => {
@@ -554,7 +554,7 @@ export default function Waitlist() {
     for (const n of d.nets) if (!validHandle(n.p, n.h)) bad[n.id] = n.p === 'youtube' ? t('@chaîne ou lien de la chaîne YouTube.') : t('Pseudo sans espace ni accent (lettres, chiffres, point, tiret bas).')
     setRowErr(bad)
     const first = Object.keys(bad)[0]
-    if (first) { document.getElementById(`wz-net-${first}`)?.focus(); return false }
+    if (first) { document.querySelector<HTMLElement>(`#wz-net-${first}`)?.focus(); return false }
     return true
   }
 
@@ -688,7 +688,8 @@ export default function Waitlist() {
       <p className="wz-hint">{t('Ton @pseudo ou le lien du profil. Ça me permet de voir ce que tu publies.')}</p>
       <div className="wz-nets">
         {d.nets.map(n => {
-          const meta = NETS.find(x => x[0] === n.p)!
+          const meta = NETS.find(x => x[0] === n.p)
+          if (!meta) return null
           return (
             <div key={n.id} className={`wz-net${n.h.trim() ? ' set' : ''}`}>
               <div className="wz-net-row">

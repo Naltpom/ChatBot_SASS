@@ -21,6 +21,7 @@ import { BROWSER_HINT, accountKind, akey, groupsOf, isDisconnected, parseAccount
 import { accountAccess, type AccountAccessPerson } from '../../lib/api-partage'
 import { FEATURES } from '../../lib/features'
 import { t } from '../../lib/i18n'
+import { openHref } from '../../lib/nav-logic'
 import { appPlatform, can, upgradeOf } from '../../lib/platforms'
 import { PLATFORM_UI } from '../../lib/platforms-ui'
 import { GroupAvatar } from '../../ui/GroupAvatar'
@@ -104,7 +105,7 @@ export default function AccountSheet() {
         routine ? t('{account} est retiré.', { account: name }) : t('{account} est déconnecté.', { account: name })) },
     ])
   }
-  const goTo = (path: '/' | '/stats' | '/comments') => { setAccount(akey(a.platform, a.id)); router.navigate(path) }
+  const goTo = (path: '/' | '/stats' | '/comments') => { setAccount(akey(a.platform, a.id)); openHref(router, path, false) }
   const row = (icon: 'calendar' | 'chart' | 'bell' | 'comment', label: string, onPress: () => void, first = false) => (
     <Pressable onPress={onPress} accessibilityRole="link" style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 48,
       borderTopWidth: first ? 0 : StyleSheet.hairlineWidth, borderColor: c.border, opacity: pressed ? 0.6 : 1 })}>

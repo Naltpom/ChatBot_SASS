@@ -1,9 +1,12 @@
 """Briques de Content (services/bricks/content*.py) : déclencheurs des cibles, conditions, ajout de plateformes,
-brouillon, relance, références et sources de choix, sur une vraie base."""
+brouillon, relance, références, sources de choix et modèle « rattrapage », sur une vraie base."""
 from datetime import timedelta
 
 import pytest
+from fastapi import HTTPException
 from sqlalchemy import delete, func, select
+
+from app_admins import make_admin
 
 from src.core.time import utcnow
 from src.models.cm import (
@@ -12,7 +15,8 @@ from src.models.cm import (
 )
 from src.models.cm_events import CmEvent
 from src.models.user import User
-from src.services import cm_bricks, cm_jobs, cm_tenant
+from src.services import cm_bricks, cm_chain, cm_features, cm_jobs, cm_tenant
+from src.services.cm_bricks_check import check_template
 
 cm_bricks.discover()
 TIKTOK = 7
@@ -379,3 +383,34 @@ async def test_sources_list_the_choices_of_the_drawer(pg_session):
     assert [c["value"] for c in await cm_bricks.choices_for("accounts", db, tenant)] == [f"instagram:{ig.id}"]
     assert [c["label"] for c in await cm_bricks.choices_for("groups", db, tenant)] == ["Ghost Hands"]
     assert await cm_bricks.choices_for("ref_keys", db, tenant) == [{"value": "url_music", "label": "Partition"}]
+
+
+def _catch_up() -> cm_bricks.Template:
+    return next(t for t in cm_bricks.templates() if t.key == "content.catch_up")
+
+
+def test_catch_up_template_passes_check_and_its_values_fit_the_bricks():
+    t = _catch_up()
+    assert check_template(t) == [] and t.jobs == ("video_creator",)
+    assert cm_bricks.template_bricks(t) == ["content.video.age", "content.video.metric", "content.post.on_platform",
+                                           "chain.runs.daily_max", "content.post.add_platforms"]
+    bricks = {b.key: b for b in cm_bricks.catalog()}
+    cm_chain.check_definition(t.definition, bricks, activating=False)
+    with pytest.raises(HTTPException) as e:
+        cm_chain.check_definition(t.definition, bricks, activating=True)
+    assert e.value.detail["code"] == "to_fill" and e.value.detail["path"] == "trigger.params.accounts"
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_catch_up_template_is_usable_by_a_cm_admin_unless_a_brick_is_cut(pg_session):
+    db = pg_session
+    u = await _user(db, "admin@t.dev")
+    await make_admin(db, u, ("cm",))
+    tenant = await cm_tenant.tenant(db, u, None)
+    tpl = next(x for x in (await cm_chain.catalog_for(db, u, tenant))["templates"] if x["key"] == "content.catch_up")
+    assert tpl["missing"] == [] and tpl["title"] == "Rattrapage"
+    await cm_features.set_default(db, "brick.content.video.age", False, None)
+    tpl = next(x for x in (await cm_chain.catalog_for(db, u, tenant, "en"))["templates"]
+               if x["key"] == "content.catch_up")
+    assert tpl["missing"] == [{"key": "content.video.age", "reason": "cut"}] and tpl["title"] == "Catch-up"

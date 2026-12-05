@@ -224,7 +224,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const group = !account && pickedGroups.length === 1 ? pickedGroups[0] : null
   // Tiroir où agir : celui du compte ou du groupe choisi, sinon le mien.
   const org = useMemo(() => {
-    if (account && byKey.has(account)) return byKey.get(account)!.org_id ?? null
+    const picked = account ? byKey.get(account) : undefined
+    if (picked) return picked.org_id ?? null
     if (group) return group.org_id ?? null
     return null
   }, [account, byKey, group])
@@ -257,7 +258,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     }
     if (pickedGroups.length) return { org: null, group: null, scope: pickedGroups.map(g => `group:${g.id}`).join(',') }
     return ALL
-  }, [account, byKey, pickedGroups.map(g => g.id).join(',')]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [account, byKey, pickedGroups.map(g => g.id).join(',')]) // eslint-disable-line react-hooks/exhaustive-deps -- pickedGroups comparé par ses id (tableau neuf à chaque rendu) : le périmètre garde son identité
 
   return (
     <Ctx.Provider value={{ me, ready, launch, launchStatus, reloadLaunch, googleClientId, appUrl, config, spaces, org, groups,
@@ -295,7 +296,7 @@ export function useLoad<T>(fn: (scope: Scope) => Promise<T>, deps: unknown[] = [
       .catch(e => { if (alive) setError(e?.message || t('Erreur')) })
       .finally(() => { if (alive) setLoading(false) })
     return () => { alive = false }
-  }, [key, tick]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [key, tick]) // eslint-disable-line react-hooks/exhaustive-deps -- key contient déjà le texte de fn, scope et deps ; fn est une fonction neuve à chaque rendu
   return { data, error, loading, reload: () => setTick(n => n + 1), setData }
 }
 

@@ -7,7 +7,7 @@
 // Partager = ajouter quelqu'un à un groupe (fusion du 01/12/2026) : plus d'accès « tous les comptes » ni de compte seul.
 // ?groupe=<id> ouvre la fiche du groupe, ?personne=<e-mail> celle de la personne, ?vue= choisit la vue.
 // Sans session, /partage?… passe par la connexion ou l'inscription (?suite=) puis revient ici.
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import { getInvitations, removeGroupShare } from '../api'
 import { Invitations } from '../components/Invitations'
@@ -318,7 +318,7 @@ export default function People() {
   // Groupes relus à l'ouverture ; `groupsRead` : la liste est à jour, même vide (?groupe= d'un groupe disparu
   // chez quelqu'un qui n'a aucun groupe : la note s'affiche au lieu d'attendre).
   const [groupsRead, setGroupsRead] = useState(false)
-  useEffect(() => { reloadGroups().catch(() => {}).finally(() => setGroupsRead(true)) }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { reloadGroups().catch(() => {}).finally(() => setGroupsRead(true)) }, []) // eslint-disable-line react-hooks/exhaustive-deps -- la session relit déjà les groupes quand reloadGroups change
 
   const mine = (groups as ManagedGroup[]).filter(g => g.can_share)
   const shareable = shareableAccounts(accounts)
@@ -332,7 +332,7 @@ export default function People() {
 
   const patch = (changes: Record<string, string | null>) => setParams(prev => {
     const n = new URLSearchParams(prev)
-    for (const [k, val] of Object.entries(changes)) (val ? n.set(k, val) : n.delete(k))
+    for (const [k, val] of Object.entries(changes)) if (val) n.set(k, val); else n.delete(k)
     return n
   }, { replace: true })
   const reloadAll = () => { people.reload(); withMe.reload(); inv.reload() }
@@ -345,11 +345,11 @@ export default function People() {
     if (p.group == null || openGroup || (!groups.length && !groupsRead) || !withMe.data) return
     if (withMe.data.some(s => s.groups.some(g => g.group_id === p.group))) patch({ groupe: null, vue: 'avec-moi' })
     else { setNote({ kind: 'info', text: t('Ce groupe n’existe plus, ou vous ne le gérez pas.') }); patch({ groupe: null }) }
-  }, [p.group, openGroup, groups.length, groupsRead, withMe.data]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [p.group, openGroup, groups.length, groupsRead, withMe.data]) // eslint-disable-line react-hooks/exhaustive-deps -- patch, recréée à chaque rendu, ne fait qu'écrire l'adresse
   useEffect(() => {
     if (!p.person || openPerson || !people.data) return
     setNote({ kind: 'info', text: t('{email} n’a accès à rien de ce que vous gérez.', { email: p.person }) }); patch({ personne: null })
-  }, [p.person, openPerson, people.data]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [p.person, openPerson, people.data]) // eslint-disable-line react-hooks/exhaustive-deps -- patch, recréée à chaque rendu, ne fait qu'écrire l'adresse
   const staleInvitation = p.invitation != null && !!inv.data && !invList.some(i => i.id === p.invitation)
 
   const nothing = !loading && !people.error && !v.tabs.length && !invList.length && !p.link

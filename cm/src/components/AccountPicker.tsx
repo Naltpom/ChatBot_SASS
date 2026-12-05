@@ -12,7 +12,7 @@ import { t } from '../i18n'
 import { GroupAvatar } from './GroupAvatar'
 
 export const accKey = (a: { platform: string; id: number }) => `${a.platform}:${a.id}`
-const norm = (s: string | null | undefined) => (s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/^@/, '')
+const norm = (s: string | null | undefined) => (s || '').toLowerCase().normalize('NFD').replaceAll(/[̀-ͯ]/g, '').replace(/^@/, '')
 
 // ---------------------------------------------------------------------------
 // Épingles et récents (par espace, dans le navigateur)

@@ -43,7 +43,7 @@ export interface ReconnectQueue {
 
 export const itemKey = (a: { platform: Platform; id: number }) => `${a.platform}:${a.id}`
 const label = (a: QueueAccount) => a.name || a.username || a.handle || ''
-const fold = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/^@/, '')
+const fold = (s: string) => s.normalize('NFD').replaceAll(/[̀-ͯ]/g, '').toLowerCase().replace(/^@/, '')
 /** À reconnecter : connexion expirée, ou nouvelles permissions à donner. */
 export const needsReconnect = (a: QueueAccount) => !!a.needs_reconnect || (a.missing_scopes?.length ?? 0) > 0
 
@@ -102,7 +102,7 @@ export function recordReturn(q: ReconnectQueue, platform: Platform, accountId: n
   const k = accountId != null ? `${platform}:${accountId}` : null
   const inQueue = k != null && q.items.some(i => itemKey(i) === k)
   if (!inQueue) return touch(q, now, { pending: null, note: 'other' })
-  const results = q.results[k!] ? q.results : { ...q.results, [k!]: 'done' as Outcome }
+  const results = q.results[k] ? q.results : { ...q.results, [k]: 'done' as Outcome }
   const stillWaiting = q.pending !== null && q.pending !== k && !results[q.pending]
   return touch(q, now, { results, pending: null, note: stillWaiting ? 'other' : null })
 }

@@ -69,7 +69,9 @@ export function BoxEditor({ boxes, selected, onSelect, onChange, onDraw, onLasso
   const drag = useRef<{ id: string | null; kind: 'move' | 'size' | 'draw'; x0: number; y0: number; b0: Box; aspect?: number } | null>(null)
   const [draft, setDraft] = useState<Box | null>(null)
   const pt = (e: RPointerEvent) => {
-    const r = root.current!.getBoundingClientRect()
+    const el = root.current
+    if (!el) return null
+    const r = el.getBoundingClientRect()
     return { x: clamp((e.clientX - r.left) / r.width, 0, 1), y: clamp((e.clientY - r.top) / r.height, 0, 1) }
   }
   const start = (e: RPointerEvent, id: string | null, kind: 'move' | 'size' | 'draw', b0: Box, aspect?: number) => {
@@ -78,12 +80,15 @@ export function BoxEditor({ boxes, selected, onSelect, onChange, onDraw, onLasso
     if (id && id !== selected) { onSelect(id); return }
     root.current?.setPointerCapture(e.pointerId)
     const p = pt(e)
+    if (!p) return
     drag.current = { id, kind, x0: p.x, y0: p.y, b0, aspect }
   }
   const move = (e: RPointerEvent) => {
     const d = drag.current
     if (!d) return
-    const p = pt(e), dx = p.x - d.x0, dy = p.y - d.y0
+    const p = pt(e)
+    if (!p) return
+    const dx = p.x - d.x0, dy = p.y - d.y0
     if (d.kind === 'draw' && onLasso) {
       setLasso(l => [...(l || [[d.x0, d.y0]]), [p.x, p.y]])
     } else if (d.kind === 'draw') {
@@ -151,7 +156,7 @@ export function ComposePanel({ jobId, clip, ratio, t, templates, layerSel, onLay
   }
   const useTemplate = (name: string) => call(name, async () => {
     const r = await run(() => api.clipTemplate(jobId, clip.id, name))
-    onChange(r.composition); onLayerSel(r.composition.layers[r.composition.layers.length - 1]?.id || null)
+    onChange(r.composition); onLayerSel(r.composition.layers.at(-1)?.id || null)
   })
   const track = (l: Layer) => call('track', async () => {
     const at = clamp(t, clip.start, clip.end)

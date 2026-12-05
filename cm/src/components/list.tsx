@@ -31,7 +31,7 @@ export function useListState<S extends string>(defaultSort: S, natural: (s: S) =
   const patch = useCallback((changes: Record<string, string | null>) => {
     setParams(prev => {
       const p = new URLSearchParams(prev)
-      for (const [k, v] of Object.entries(changes)) (v ? p.set(k, v) : p.delete(k))
+      for (const [k, v] of Object.entries(changes)) if (v) p.set(k, v); else p.delete(k)
       return p
     }, { replace: true })
   }, [setParams])
@@ -112,7 +112,7 @@ export function useMorePages<T>(first: Page<T> | null, load: (cursor: string) =>
     }, { rootMargin: '600px 0px' })
     io.observe(el)
     return () => io.disconnect()
-  }, [next, busy, ...deps]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [next, busy, ...deps]) // eslint-disable-line react-hooks/exhaustive-deps -- deps de l'appelant tiennent lieu de load (fonction neuve à chaque rendu) : l'observateur se recrée quand elles changent
   const items = first ? [...first.items, ...more] : null
   return { items, next, busy, sentinel, reset: () => { setMore([]); setNext(first?.next ?? null) } }
 }

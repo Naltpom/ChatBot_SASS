@@ -23,7 +23,9 @@ def unavailable() -> bool:
 
 
 def platform_param(adapters: Adapters) -> dict:
-    return {"type": "string", "enum": [a.name for a in adapters]}
+    labels = [a.label for a in adapters]
+    return {"type": "string", "enum": [a.name for a in adapters], "title": "Plateforme", "title_en": "Platform",
+            "x-labels": labels, "x-labels_en": labels}
 
 
 def producer(make: Callable[[Adapters], Iterable[Optional[b.Brick]]]) -> Callable[[Adapters], tuple[b.Brick, ...]]:

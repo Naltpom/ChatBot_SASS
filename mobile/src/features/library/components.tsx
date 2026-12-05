@@ -17,7 +17,7 @@ import { radius, space, useTheme } from '../../ui/theme'
 import { BROWSER_HINT } from '../accounts/logic'
 import { assetBadge, recipeSavedNote, sourceLine } from './logic'
 import { RecipeSheet } from './RecipeSheet'
-import { AuthImage, Badge, Fold, Select, ToggleRow } from './ui'
+import { AuthImage, Badge, Fold, Select } from './ui'
 import { showDialog } from '../../ui/dialog'
 import { GroupAvatar } from '../../ui/GroupAvatar'
 
@@ -101,7 +101,7 @@ export function AddFolderSheet({ visible, robot, known, onClose, onAdded }:
       } catch { /* réessai au prochain passage */ }
     }, 8000)
     return () => clearInterval(t)
-  }, [org, visible]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [org, visible]) // eslint-disable-line react-hooks/exhaustive-deps -- onAdded recréé par le parent à chaque rendu : la minuterie ne repart que si org ou visible change
   const submit = async () => {
     setErr(''); setBusy(true)
     try { onAdded(await addSource(org, url.trim(), group === '' ? null : group)); setUrl('') }
@@ -204,7 +204,7 @@ export function DriveArchiveCard() {
   const [busy, setBusy] = useState(false)
   const [hint, setHint] = useState(false)
   const load = () => getDriveArchive(org).then(setA).catch(() => {})
-  useEffect(() => { load() }, [org]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { load() }, [org]) // eslint-disable-line react-hooks/exhaustive-deps -- load recréé à chaque rendu : relu quand org change
   if (!a) return null
   const connect = async () => {
     setErr(''); setBusy(true); setHint(true)
@@ -215,6 +215,7 @@ export function DriveArchiveCard() {
     { text: t('Annuler'), style: 'cancel' },
     { text: t('Déconnecter'), style: 'destructive', onPress: async () => { try { setA(await disconnectDriveArchive(org)) } catch (e) { setErr((e as Error).message) } } },
   ])
+  const folderUrl = a.folder_url
   return (
     <Card>
       <Row gap={space.md}>
@@ -230,7 +231,7 @@ export function DriveArchiveCard() {
       </Row>
       {a.connected ? (
         <Row gap={space.sm} wrap>
-          {a.folder_url ? <Button small icon="external" title={t('Ouvrir le dossier')} onPress={() => open(a.folder_url!)} /> : null}
+          {folderUrl ? <Button small icon="external" title={t('Ouvrir le dossier')} onPress={() => open(folderUrl)} /> : null}
           <Button small kind="ghost" title={t('Déconnecter')} onPress={off} />
         </Row>
       ) : a.oauth_enabled ? <Button small kind="primary" title={t('Connecter Google Drive')} loading={busy} onPress={connect} style={{ alignSelf: 'flex-start' }} />

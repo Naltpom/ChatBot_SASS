@@ -114,7 +114,7 @@ export default function AdminFonctionnalites() {
                 <tr key={x.id}>
                   <td>{t(x.label)}{x.note && <span className="tiny muted afx-block">{t(x.note)}</span>}</td>
                   <td>{x.ticket ? <span className="adm-tag">#{x.ticket}</span> : '—'}</td>
-                  {VUES.map(vue => <td key={vue}><Etat x={x[vue]} />{x[vue].attente && <span className="tiny muted afx-block">{x[vue].attente!.map(a => t(ATTENTE_LABEL[a])).join(' · ')}</span>}</td>)}
+                  {VUES.map(vue => <td key={vue}><Etat x={x[vue]} />{x[vue].attente && <span className="tiny muted afx-block">{x[vue].attente.map(a => t(ATTENTE_LABEL[a])).join(' · ')}</span>}</td>)}
                 </tr>
               ))}
             </tbody>

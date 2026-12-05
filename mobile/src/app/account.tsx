@@ -11,6 +11,7 @@ import { Button, Card, Divider, Field, Label, Msg, Screen, Txt } from '../ui/kit
 import { NavRow } from '../features/settings'
 import { showDialog } from '../ui/dialog'
 import { t } from '../lib/i18n'
+import { errorInfo } from '../lib/session-logic'
 
 const PRIVACY_EMAIL = 'nathan.provost78990@gmail.com'
 const send = <T,>(method: string, path: string, body?: unknown) => call<T>(path, { method, body: body === undefined ? undefined : JSON.stringify(body) })
@@ -24,9 +25,9 @@ export default function Account() {
   useEffect(() => { if (me?.name) setName(n => n || me.name) }, [me?.name])
   const [msg, setMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null)
   const [pw, setPw] = useState({ current: '', next: '' })
-  const run = async (fn: () => Promise<string | void>) => {
+  const run = async (fn: () => Promise<string | undefined> | Promise<void>) => {
     setMsg(null)
-    try { const r = await fn(); if (r) setMsg({ kind: 'ok', text: r }) } catch (e: any) { setMsg({ kind: 'err', text: e?.message || t('Erreur') }) }
+    try { const r = await fn(); if (r) setMsg({ kind: 'ok', text: r }) } catch (e) { setMsg({ kind: 'err', text: errorInfo(e).message || t('Erreur') }) }
   }
 
   const saveName = () => run(async () => { await send('PATCH', '/api/auth/me', { name: name.trim() }); await refresh(); return t('Nom enregistré.') })

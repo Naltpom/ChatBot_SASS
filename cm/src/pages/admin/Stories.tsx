@@ -100,7 +100,7 @@ function Editor({ item, areas, onSaved, bump }: { item: UserStory | null; areas:
             </div>
             <label className="sr-only" htmlFor="story-title">{t('Titre')}</label>
             <textarea id="story-title" className="adm-title-input" rows={1} value={f.title} maxLength={200} required autoFocus={!item}
-                      placeholder={t('Titre de la user story')} onChange={e => setF({ ...f, title: e.target.value.replace(/\n/g, ' ') })} />
+                      placeholder={t('Titre de la user story')} onChange={e => setF({ ...f, title: e.target.value.replaceAll('\n', ' ') })} />
             <label className="field adm-story-field">{t('Récit')}
               <textarea className="input textarea adm-story" value={f.story} maxLength={2000} required
                         placeholder={t('En tant que…, je veux…, afin de…')} onChange={e => setF({ ...f, story: e.target.value })} />

@@ -12,7 +12,7 @@ const HASHTAG = /#[^\s#.,;!?]+/g
 /** Légende commune : texte sans hashtags, et hashtags à part (sans doublon). */
 export function splitCommon(common: string): { body: string; tags: string[] } {
   const tags = [...new Set(common.match(HASHTAG) || [])]
-  const body = common.replace(HASHTAG, '').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim()
+  const body = common.replaceAll(HASHTAG, '').replaceAll(/[ \t]+\n/g, '\n').replaceAll(/\n{3,}/g, '\n\n').trim()
   return { body, tags }
 }
 
@@ -30,7 +30,7 @@ export function diffsOf(item: CalendarItem, common: string): [string, string][] 
 }
 
 /** Remplit {n} sans traduire (français, la langue source). */
-const fillFr = (k: string, v: Record<string, string | number> = {}) => k.replace(/\{(\w+)\}/g, (m, n) => (n in v ? String(v[n]) : m))
+const fillFr = (k: string, v: Record<string, string | number> = {}) => k.replaceAll(/\{(\w+)\}/g, (m, n) => (n in v ? String(v[n]) : m))
 
 /** Nature d'une publication à afficher (rien pour une vidéo, la nature habituelle) : « Texte », « Image »,
  *  « Carrousel · 3 éléments ». Absent (serveur plus ancien) : vidéo. Libellé de mediaPreview, traduit par `tr` (t()
@@ -91,7 +91,10 @@ export const editMultiline = (platform: string) => appPlatform(platform)?.sheet.
 export const tiktokLinkOk = (s: string) => !s.trim() || /^https:\/\/(www\.|vm\.|m\.)?tiktok\.com\//i.test(s.trim())
 
 /** Exemple de lien affiché pour chaque plateforme (lien d'une publication faite à la main). */
-export const LINK_EXAMPLE: Record<string, string> = Object.fromEntries(PLATFORM_IDS.map(p => [p, publishedLinkOf(p)!.example]))
+export const LINK_EXAMPLE: Record<string, string> = Object.fromEntries(PLATFORM_IDS.flatMap((p): [string, string][] => {
+  const link = publishedLinkOf(p)
+  return link ? [[p, link.example]] : []
+}))
 /** Le lien collé à la main est-il plausible pour ce réseau ? (vide = accepté : facultatif) */
 export const linkOk = (platform: string, s: string) => !s.trim() || (publishedLinkOf(platform)?.pattern ?? /^https:\/\//i).test(s.trim())
 

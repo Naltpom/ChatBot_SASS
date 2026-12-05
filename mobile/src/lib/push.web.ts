@@ -16,4 +16,4 @@ export async function autoEnablePush(): Promise<void> {}
 export function usePushRouting() {}
 
 /** Web : pas de notification du téléphone. */
-export const onNotification = (_fn: () => void) => ({ remove: () => {} })
+export const onNotification = () => ({ remove: () => {} })

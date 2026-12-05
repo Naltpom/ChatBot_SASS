@@ -19,7 +19,7 @@ export default function Done() {
   useEffect(() => {
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {})
     Animated.spring(pop, { toValue: 1, friction: 4, tension: 120, useNativeDriver: true }).start()
-  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps -- une seule fois au montage : la célébration ne se rejoue pas, pop est une valeur animée stable
   const finish = () => router.replace('/')
   const notify = async () => {
     setErr(null)

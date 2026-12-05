@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
 const store = new Map<string, string>()
-;(globalThis as any).sessionStorage = {
+;(globalThis as { sessionStorage?: unknown }).sessionStorage = {
   getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => { store.set(k, v) }, removeItem: (k: string) => { store.delete(k) },
 }
 const { clearLocal, driveGb, isPast, loadLocal, mergeAnswers, nextStep, notifPrefs, offerPlan, parseTags, saveLocal, withTags } = await import('./parcours-discussion.ts')

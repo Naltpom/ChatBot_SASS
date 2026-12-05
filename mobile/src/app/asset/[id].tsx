@@ -29,7 +29,7 @@ function Player({ a, org }: { a: Asset; org: number | null }) {
       .then(headers => { if (alive) return player.replaceAsync({ uri, headers, metadata: { title: a.title } }) })
       .catch(() => { if (alive) setErr('Lecture impossible pour le moment.') })
     return () => { alive = false }
-  }, [a.id, org]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [a.id, org]) // eslint-disable-line react-hooks/exhaustive-deps -- a suivi par id : la même vidéo relue (titre modifié) ne recharge pas le lecteur ; player est stable
   const ratio = a.width && a.height ? a.width / a.height : 9 / 16
   return (
     <View style={{ alignItems: 'center', gap: space.sm }}>
@@ -62,7 +62,7 @@ export default function AssetScreen() {
       setA(r); setTitle(r.title); setCaption(r.caption || ''); setLoadErr('')
     } catch (e) { setLoadErr((e as Error).message) }
   }
-  useEffect(() => { load() }, [id, org]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { load() }, [id, org]) // eslint-disable-line react-hooks/exhaustive-deps -- load recréé à chaque rendu : relu quand l'id ou l'espace change
 
   if (!a) {
     return (
@@ -85,6 +85,7 @@ export default function AssetScreen() {
   const links = Object.entries(a.links || {}) as [Platform, string][]
   const info = [fmtDuration(a.duration_sec), a.height && a.width ? `${a.width}×${a.height}` : '', a.size ? fmtSize(a.size) : '',
     a.drive_created_at ? t('déposée le {date}', { date: fmtDate(a.drive_created_at) }) : ''].filter(Boolean).join(' · ')
+  const folderUrl = a.folder_url
 
   return (
     <Screen onRefresh={async () => { setRefreshing(true); await load(); setRefreshing(false) }} refreshing={refreshing}
@@ -112,7 +113,7 @@ export default function AssetScreen() {
           <Txt small muted style={{ flex: 1 }} numberOfLines={2}>{a.source_name}{a.folder ? ` / ${a.folder}` : ''}</Txt>
         </Row>
         <Row gap={space.sm} wrap>
-          {a.folder_url ? <Button small icon="layers" title={t('Dossier Drive')} onPress={() => open(a.folder_url!)} /> : null}
+          {folderUrl ? <Button small icon="layers" title={t('Dossier Drive')} onPress={() => open(folderUrl)} /> : null}
           {a.drive_url ? <Button small icon="external" title={t('Fichier Drive')} onPress={() => open(a.drive_url)} /> : null}
         </Row>
       </Card>

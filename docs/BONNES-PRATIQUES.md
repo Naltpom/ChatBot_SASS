@@ -62,10 +62,10 @@ ESLint (configuration plate) : `cm/eslint.config.js` et `mobile/eslint.config.mj
 - Score d'une grille = (adoptés + 0,5 × partiels) / nombre de points, arrondi à l'entier.
 - Mesuré sur `cm/src` et `mobile/src` hors `core/` (copies générées de `shared/cm-core`).
 
-| grille | adoptés | partiels | absents | score sur 18cfa2e4 |
+| grille | adoptés | partiels | absents | score sur 92be9cb3 |
 |---|---|---|---|---|
-| site (31) | 15 | 5 | 11 | 56 % |
-| app (10) | 5 | 4 | 1 | 70 % |
+| site (31) | 19 | 4 | 8 | 68 % |
+| app (10) | 6 | 4 | 0 | 80 % |
 
 ## 4. Grille du site (cm/)
 
@@ -92,9 +92,9 @@ ESLint (configuration plate) : `cm/eslint.config.js` et `mobile/eslint.config.mj
 | S17 | Container queries | Faire : un composant se met en page selon son conteneur (`container-type`, `@container`) ; `@media` de largeur pour la mise en page de la page. Ne pas faire : `@media` de largeur dans le CSS d'un composant réutilisable. | [MDN](https://developer.mozilla.org/en-US/docs/Web/CSS/CSS_containment/Container_queries), guide `size-aware-styling` | mesure, relecture | partiel |
 | S18 | `:has()` | Faire : style d'un parent selon son contenu par `:has()` (`body:has(dialog[open])`). Ne pas faire : écrire `document.body.style` ou une classe de parent depuis JS pour ça. | [MDN](https://developer.mozilla.org/en-US/docs/Web/CSS/:has), guide `child-state-based-styling` | mesure | partiel |
 | S19 | Barre de défilement | Faire : `scrollbar-width` ; `scrollbar-gutter` et `scrollbar-color`, chacune dans un `@supports` qui la teste ; `::-webkit-scrollbar` seulement en repli dans `@supports not (scrollbar-color: auto)`. Ne pas faire : `::-webkit-scrollbar` seul. | [MDN](https://developer.mozilla.org/en-US/docs/Web/CSS/scrollbar-color), guide `customize-scrollbar-color-and-thickness` | `css/use-baseline`, mesure | partiel |
-| S20 | Dates | Faire : affichage par `Intl` (`DateTimeFormat`, `RelativeTimeFormat`), calcul par une fonction de `shared/cm-core` ; `Temporal` derrière un test de fonction. Ne pas faire : date assemblée à la main (`getMonth() + 1`, `padStart`). | [MDN Intl](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Intl), [MDN Temporal](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Temporal), guide `support-global-calendar-systems` | mesure | partiel |
-| S21 | Propriétés logiques | Faire : `margin-inline-start`, `inset-inline-end`, `text-align: start`… pour ce qui doit s'inverser en écriture de droite à gauche. Ne pas faire : `left`/`right` par habitude ; un `left`/`right` qui ne doit pas s'inverser reste physique. | [MDN](https://developer.mozilla.org/en-US/docs/Web/CSS/CSS_logical_properties_and_values), guide `css` | mesure, relecture | absent |
-| S22 | Nesting CSS | Faire : états et enfants d'un composant imbriqués dans sa règle (`&:hover`, `.x { .y {} }`). Ne pas faire : répéter le sélecteur parent sur dix règles. | [MDN](https://developer.mozilla.org/en-US/docs/Web/CSS/CSS_nesting), guide `css` | mesure | absent |
+| S20 | Dates | Faire : affichage par `Intl` (`DateTimeFormat`, `RelativeTimeFormat`), calcul par une fonction de `shared/cm-core` ; `Temporal` derrière un test de fonction. Ne pas faire : date assemblée à la main (`getMonth() + 1`, `padStart`). Date au format machine (clé AAAA-MM-JJ, valeur d'un `datetime-local`, cases de saisie) : seulement par `dayKey`, `toLocalInput`, `partsOf` de `shared/cm-core/dates.ts`, seul endroit où elle s'assemble à la main (hors mesure : copie dans `cm/src/core`, §3). | [MDN Intl](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Intl), [MDN Temporal](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Temporal), guide `support-global-calendar-systems` | mesure | adopté |
+| S21 | Propriétés logiques | Faire : propriété logique à la place de la physique, une pour une (`left` → `inset-inline-start`, `margin-right` → `margin-inline-end`, `border-left` → `border-inline-start`, `text-align: left` → `start`). Ne pas faire : `left`/`right` par habitude. Restent physiques : ce qui suit un repère physique (coordonnées posées en % par le code, poignée, tête de lecture, frise de temps, calque sur une vidéo, graphique, dégradé), un départ qu'un `translateX` déplace ou recentre (bouton d'interrupteur, `left: 50%` + `translateX(-50%)`), un centrage par marge négative d'un seul côté, une propriété dont le code écrit la jumelle physique (`borderLeftColor`). Les raccourcis physiques (`margin: 0 8px 0 0`) ne s'inversent pas : la cohérence de droite à gauche n'est pas assurée. | [MDN](https://developer.mozilla.org/en-US/docs/Web/CSS/CSS_logical_properties_and_values), guide `css` | mesure, relecture | adopté |
+| S22 | Nesting CSS | Faire : états et enfants d'un composant imbriqués dans sa règle (`&:hover`, `.x { .y {} }`). Ne pas faire : répéter le sélecteur parent sur dix règles. | [MDN](https://developer.mozilla.org/en-US/docs/Web/CSS/CSS_nesting), guide `css` | mesure | adopté |
 | S23 | `@layer` | Faire : ordre des couches déclaré une fois (`@layer reset, base, composants, utilitaires`). Ne pas faire : gagner la cascade par `!important` ou des sélecteurs alourdis. | [MDN](https://developer.mozilla.org/en-US/docs/Web/CSS/@layer), guide `css` | mesure, relecture | absent |
 | S24 | Popover API | Faire : menus et panneaux non modaux en `popover` (fermeture au clic dehors et Échap natifs), derrière un test de fonction. Ne pas faire : `div` `role="dialog"` positionné et fermé en JS. | [MDN](https://developer.mozilla.org/en-US/docs/Web/API/Popover_API), guides `menu`, `declarative-dialog-popover-control` | mesure, `css/use-baseline` (`:popover-open`) | absent |
 | S25 | Anchor positioning | Faire : `anchor-name` / `position-anchor` / `anchor()` dans un `@supports` qui les teste toutes, position JS en repli. Ne pas faire : position calculée en JS sans essayer l'ancrage. | [MDN](https://developer.mozilla.org/en-US/docs/Web/CSS/CSS_anchor_positioning), guide `viewport-aware-dropdowns` | `css/use-baseline`, mesure | absent |
@@ -103,7 +103,7 @@ ESLint (configuration plate) : `cm/eslint.config.js` et `mobile/eslint.config.mj
 | S28 | `text-wrap` | Faire : `text-wrap: balance` sur les titres, `pretty` sur les paragraphes ; `balance` dans `@supports (text-wrap: balance)`, `pretty` dans `@supports (text-wrap: pretty)`. Ne pas faire : `<br>` posés pour équilibrer. | [MDN](https://developer.mozilla.org/en-US/docs/Web/CSS/text-wrap), guide `improve-text-layout-and-legibility` | `css/use-baseline`, mesure | absent |
 | S29 | `fetchPriority` | Faire : `fetchPriority="high"` sur l'image principale du premier écran (attribut ignoré sans dommage ailleurs). Ne pas faire : précharger toutes les images. | [MDN](https://developer.mozilla.org/en-US/docs/Web/API/HTMLImageElement/fetchPriority), guide `optimize-image-priority` | mesure | absent |
 | S30 | `:user-invalid` | Faire : erreur de champ affichée par `:user-invalid` (après interaction). Ne pas faire : `:invalid` (rouge dès l'ouverture) ou état d'erreur tenu en JS pour le seul style. | [MDN](https://developer.mozilla.org/en-US/docs/Web/CSS/:user-invalid), guide `validate-input-after-interaction` | mesure | absent |
-| S31 | `light-dark()` | Faire : couleurs claires et sombres côte à côte par `light-dark()` dans `@supports`, `@media (prefers-color-scheme: dark)` en repli. Ne pas faire : palette sombre recopiée bloc par bloc. | [MDN](https://developer.mozilla.org/en-US/docs/Web/CSS/color_value/light-dark), guide `component-specific-light-dark-theme` | `css/use-baseline`, mesure | absent |
+| S31 | `light-dark()` | Faire : couleurs claires et sombres côte à côte par `light-dark()` dans `@supports`, `@media (prefers-color-scheme: dark)` en repli. Ne pas faire : palette sombre recopiée bloc par bloc. | [MDN](https://developer.mozilla.org/en-US/docs/Web/CSS/color_value/light-dark), guide `component-specific-light-dark-theme` | `css/use-baseline`, mesure | adopté |
 
 « guide `x` » : guide de Modern Web Guidance, lisible par `npx -y modern-web-guidance@latest retrieve x`.
 
@@ -173,7 +173,7 @@ balise, repli présent, usage justifié).
 | A07 | Listes longues | Faire : liste recyclée (FlashList ou LegendList ; l'ajout de la dépendance se décide avec Nathan dans le lot qui l'introduit). Ne pas faire : `ScrollView` + `map` sur une liste longue ; `FlatList` pour une liste longue. | [FlashList](https://shopify.github.io/flash-list/), [LegendList](https://legendapp.com/open-source/list/), [Callstack](https://github.com/callstackincubator/agent-skills) | mesure, relecture | partiel |
 | A08 | Pas de `any` | Faire : type précis, `unknown` réduit par un garde de type (`catch (e)` sans annotation). Ne pas faire : `any`, `as any`, `catch (e: any)`. | [typescript-eslint](https://typescript-eslint.io/rules/no-explicit-any/), [CONVENTIONS](CONVENTIONS.md#typescript-et-react-site-et-app) | `@typescript-eslint/no-explicit-any`, mesure | partiel |
 | A09 | Pas de `forwardRef` | Faire : React 19, `ref` passée comme une prop. Ne pas faire : `forwardRef` / `React.forwardRef`. | [React 19 : ref comme prop](https://react.dev/blog/2024/12/05/react-19#ref-as-a-prop), [react.dev](https://react.dev/reference/react/forwardRef) | `no-restricted-syntax`, mesure | partiel |
-| A10 | Scripts de WebView modernes | Faire : `const`/`let`, fonctions fléchées dans les scripts injectés dans une WebView (WebView système à jour). Ne pas faire : `var`, style ES5. | [MDN let](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Statements/let), [react-native-webview](https://github.com/react-native-webview/react-native-webview/blob/master/docs/Guide.md) | mesure (le lint ne voit pas l'intérieur des chaînes) | absent |
+| A10 | Scripts de WebView modernes | Faire : `const`/`let`, fonctions fléchées dans les scripts injectés dans une WebView (WebView système à jour). Ne pas faire : `var`, style ES5. | [MDN let](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Statements/let), [react-native-webview](https://github.com/react-native-webview/react-native-webview/blob/master/docs/Guide.md) | mesure (le lint ne voit pas l'intérieur des chaînes) | adopté |
 
 Sources générales de la grille : [Callstack, react-native-best-practices](https://github.com/callstackincubator/agent-skills),
 [expo/skills](https://github.com/expo/skills),
@@ -198,7 +198,7 @@ lu aussi : ses usages `RN.X` comptent pour X. Dépendances = `dependencies` + `d
 - **A07** — A : noms `FlatList`, `SectionList`, `VirtualizedList` importés de react-native [10] ; M : `from\s*['"](?:@shopify/flash-list|@legendapp/list)['"]` [0] ; adopté si A = 0 et M ≥ 1 ; partiel si A ≥ 1 ; absent si A = 0 et M = 0
 - **A08** interdit — A : `:\s*any\b|\bas\s+any\b|<any>|\bany\[\]` [64]
 - **A09** interdit — A : `\bforwardRef\b` [5]
-- **A10** — A : `\bvar\s+[\w$]` [57] (le lint interdit `var` dans le code : il n'en reste que dans les scripts injectés en chaîne) ; adopté si A = 0, partiel si 1 ≤ A ≤ 9, absent si A ≥ 10
+- **A10** — A : `\bvar\s+[\w$]` [57] (le lint interdit `var` dans le code mais ne lit pas les scripts injectés en chaîne) ; adopté si A = 0, partiel si 1 ≤ A ≤ 9, absent si A ≥ 10
 
 ## 6. Règles ESLint
 
@@ -211,6 +211,7 @@ lu aussi : ses usages `RN.X` comptent pour X. Dépendances = `dependencies` + `d
 | `eslint-plugin-react-hooks` `configs.flat.recommended`, plus `exhaustive-deps`, `incompatible-library` et `unsupported-syntax` passées en erreur | hook hors composant (`rules-of-hooks`), dépendances d'effet (`exhaustive-deps`), bibliothèque incompatible avec la mémoïsation (`incompatible-library`), syntaxe que le React Compiler ne sait pas compiler (`unsupported-syntax`), et règles du React Compiler : `static-components`, `use-memo`, `preserve-manual-memoization`, `immutability`, `globals`, `refs`, `set-state-in-effect`, `error-boundaries`, `purity`, `set-state-in-render`, `config`, `gating` ([doc](https://react.dev/reference/eslint-plugin-react-hooks), [pas besoin d'effet](https://react.dev/learn/you-might-not-need-an-effect)) |
 | `depend/ban-dependencies` | une dépendance remplaçable par du natif ([e18e](https://github.com/es-tooling/eslint-plugin-depend)) |
 | `@eslint-community/eslint-comments/require-description` | un `eslint-disable` sans `-- pourquoi` (§8.6) |
+| `@eslint-community/eslint-comments/no-unlimited-disable` | un `eslint-disable` sans règle nommée, de ligne ou de fichier (§8.6) |
 | `unicorn/prefer-at`, `prefer-string-replace-all`, `prefer-includes`, `prefer-object-from-entries`, `prefer-date-now`, `prefer-keyboard-event-key`, `prefer-query-selector`, `prefer-dom-node-append`, `prefer-add-event-listener`, `prefer-modern-dom-apis` | les API anciennes quand une API moderne existe ([unicorn](https://github.com/sindresorhus/eslint-plugin-unicorn)) |
 
 Le React Compiler n'est pas activé ; ses règles préparent le code à l'être.
@@ -223,6 +224,7 @@ Le React Compiler n'est pas activé ; ses règles préparent le code à l'être.
   pas « Widely available » est une erreur, sauf dans un `@supports` qui la teste ([doc](https://github.com/eslint/css/blob/main/docs/rules/use-baseline.md)).
   Exceptions : §8.7.
 - `tsconfig.json` en `lib: ES2022` (pour `.at()` et `.replaceAll()`), `target` inchangé : aucun effet sur le code produit.
+- Directive `eslint-disable` inutile (aucune violation sur la ligne) : avertissement d'ESLint, sans bloquer (§7).
 
 ### App (`mobile/eslint.config.mjs`)
 
@@ -231,22 +233,25 @@ Le React Compiler n'est pas activé ; ses règles préparent le code à l'être.
 - `no-restricted-imports` : `Animated` (→ Reanimated), `TouchableOpacity`, `TouchableHighlight`,
   `TouchableWithoutFeedback`, `TouchableNativeFeedback` (→ `Pressable`), `Image` (→ `expo-image`) de `react-native`.
 - `no-restricted-syntax` : `forwardRef(…)` et `React.forwardRef(…)` (React 19 : `ref` est une prop).
+- `linterOptions: { reportUnusedDisableDirectives: 'error' }` : une directive `eslint-disable` inutile (aucune violation
+  sur la ligne) fait échouer `npm run lint`. Elle ne se gèle pas (ESLint ne gèle que les messages d'une règle) : on la
+  retire.
 
 ## 7. Stock gelé
 
-Violations existantes au moment du gel, enregistrées par `eslint --suppress-all` dans `cm/eslint-suppressions.json` et
-`mobile/eslint-suppressions.json` (clé = chemin du fichier, puis règle, puis compteur). Chiffres à jour :
-`node shared/bonnes-pratiques.mjs score`.
+Stock gelé restant : violations enregistrées par `eslint --suppress-all` dans `cm/eslint-suppressions.json` et
+`mobile/eslint-suppressions.json` (clé = chemin du fichier, puis règle, puis compteur) et pas encore corrigées. Chiffres
+du tableau sur 92be9cb3 ; chiffres à jour : `node shared/bonnes-pratiques.mjs score`.
 
 | | total | fichiers | principales règles |
 |---|---|---|---|
-| site | 622 | 137, dont 18 fichiers et 98 violations dans `src/core` | `no-non-null-assertion` 211, `require-description` 78, `prefer-string-replace-all` 75, `set-state-in-effect` 74, `refs` 37, `no-unused-vars` 27, `prefer-at` 22, `css/use-baseline` 16 |
-| app | 543 | 152 | `no-non-null-assertion` 113, `require-description` 101, `set-state-in-effect` 84, `no-explicit-any` 77, `refs` 57, `prefer-string-replace-all` 38 |
+| site | 339 | 86, dont 8 fichiers et 44 violations dans `src/core` | `no-non-null-assertion` 91, `set-state-in-effect` 74, `refs` 37, `require-description` 28, `no-unused-vars` 22, `css/use-baseline` 16, `prefer-string-replace-all` 14, `purity` 13, `no-explicit-any` 7 |
+| app | 256 | 94 | `set-state-in-effect` 84, `refs` 57, `no-explicit-any` 33, `no-non-null-assertion` 28, `require-description` 19, `use-memo` 7 |
 
 - `react-hooks/exhaustive-deps`, `incompatible-library` et `unsupported-syntax` sont sous le cliquet comme les autres
   règles : site 1, 0 et 0 violations gelées ; app 3, 0 et 0.
-- Directives `eslint-disable` devenues inutiles (aucune violation sur la ligne) : signalées en avertissement par
-  `npm run lint`, sans bloquer (site 6, app 5). Elles se retirent dans un lot (§8.9).
+- Directives `eslint-disable` devenues inutiles (aucune violation sur la ligne) : site 4, signalées en avertissement par
+  `npm run lint` sans bloquer, à retirer dans un lot (§8.9) ; app 0, une nouvelle fait échouer le lint (§6).
 - On ne gèle jamais une violation nouvelle : `--suppress-all` n'est permis que sur le chemin d'un fichier déplacé
   (§8.5), jamais sur tout l'arbre.
 - On n'édite jamais un fichier de suppressions à la main.
@@ -358,8 +363,11 @@ avant l'étape (§8.9), ou l'étape corrige les violations du code extrait.
 - La description après `--` est obligatoire et suit [CONVENTIONS « Commentaires »](CONVENTIONS.md#commentaires) : le
   « pourquoi » non évident, sans date ni historique. `require-description` la vérifie dans les `.ts` et `.tsx` ; dans
   le CSS, elle se contrôle en relecture.
-- Jamais de `/* eslint-disable */` de fichier entier ni de directive sans règle nommée : contrôlé en relecture (aucune
-  règle ne l'interdit).
+- Directive sans règle nommée (`// eslint-disable-line`, `/* eslint-disable */`) : bloquée par `no-unlimited-disable`
+  dans les `.ts` et `.tsx` ; dans le CSS, contrôlée en relecture.
+- Jamais de `/* eslint-disable <règle> */` de fichier entier, même avec sa règle : contrôlé en relecture (aucune règle
+  ne l'interdit).
+- Directive devenue inutile : on la retire (app : le lint échoue ; site : avertissement, §7).
 
 ### 8.7 `css/use-baseline` : exceptions et `@supports`
 

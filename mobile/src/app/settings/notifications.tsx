@@ -69,7 +69,7 @@ export default function NotificationSettings() {
   }
   const setChannel = (x: NotifType, ch: Channel, on: boolean) => {
     if (!data) return
-    const types = data.types.map(y => (y.key === x.key ? { ...y, channels: { ...y.channels, [ch]: { ...y.channels[ch]!, on } } } : y))
+    const types = data.types.map(y => (y.key === x.key ? { ...y, channels: { ...y.channels, [ch]: { ...y.channels[ch], on } } } : y))
     save({ prefs: { [x.key]: { [ch]: on } } }, { ...data, types })
   }
   const setDevice = (kind: 'phone' | 'browser', id: number, enabled: boolean) => {
@@ -316,7 +316,7 @@ function AccountSheet({ a, types, onClose, onChange }: {
   // « Personnalisé » sans rien de coupé revient à « Comme d'habitude » côté serveur : le choix affiché reste
   // tant que la feuille est ouverte, pour qu'on puisse décocher.
   const [mode, setMode] = useState<AccountMode>(a?.mode ?? 'default')
-  useEffect(() => { if (a) setMode(a.mode) }, [a?.key]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (a) setMode(a.mode) }, [a?.key]) // eslint-disable-line react-hooks/exhaustive-deps -- a suivi par sa clé : le choix affiché reste tant que la feuille montre le même compte, même si le serveur le ramène à « Comme d'habitude »
   if (!a) return <Sheet visible={false} title="" onClose={onClose}><View /></Sheet>
   const mine = types.filter(x => a.types.includes(x.key))
   const important = importantOf(a, types).map(x => x.label)

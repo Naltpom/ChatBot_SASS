@@ -14,7 +14,7 @@ export function AnalyzeSheet({ visible, job, onClose, onJob }: ProjectSheetProps
   const [o, setO] = useState<Options>({ ...job.options, instructions: '' })
   const [sending, setSending] = useState(false)
   const [err, setErr] = useState('')
-  useEffect(() => { if (visible) { setO({ ...job.options, instructions: '' }); setErr('') } }, [visible]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (visible) { setO({ ...job.options, instructions: '' }); setErr('') } }, [visible]) // eslint-disable-line react-hooks/exhaustive-deps -- job.options lu à l'ouverture seulement : une relecture du projet n'efface pas la saisie en cours
 
   const run = async () => {
     setSending(true); setErr('')
