@@ -12,6 +12,7 @@ import type { CommentFlag, ReplyMode } from './core/flags.ts'
 import type { CommentAgent, RefKind } from './core/references.ts'
 import { launcherPrefs, type AppsConfig, type AppsPrefs } from './core/apps.ts'
 import { profileAppsPath } from './core/api-paths.ts'
+import type { PublicConfig } from './core/sso.ts'
 import { cleanPath, track } from './analytics'
 export type { AccountStatus, GroupColor, Platform, PostKind }
 /** Les plateformes, dans l'ordre du registre commun (core/platforms.ts). */
@@ -367,7 +368,7 @@ export const logout = () => send<{ ok: boolean }>('POST', '/api/auth/logout', {}
 /** Se déconnecter de partout : la session de ce site et celles de ce navigateur sur les autres apps Chapote
  *  (chapote.fr, music, emails). `closed` : nombre de sessions fermées. */
 export const logoutAll = () => send<{ ok: boolean; closed: number }>('POST', '/api/auth/logout-all', {})
-export const publicConfig = () => call<{ google_client_id: string | null; app_url: string }>('/api/cm/public-config')
+export const publicConfig = () => call<PublicConfig>('/api/cm/public-config')
 
 // cm
 export const getConfig = () => call<Config>('/api/cm/config')
