@@ -95,6 +95,7 @@ class SettingsIn(BaseModel):
     model: Optional[str] = None
     model_suggest: Optional[str] = None
     model_montage: Optional[str] = None
+    model_review: Optional[str] = None
     montage_auto: Optional[bool] = None
     effort: Optional[Literal["low", "medium", "high", "xhigh", "max"]] = None
     whisper_model: Optional[str] = None
@@ -122,7 +123,7 @@ async def get_settings(user: User = Admin):
 @router.put("/settings")
 async def put_settings(body: SettingsIn, user: User = Admin):
     patch = body.model_dump(exclude_none=True)
-    for k in ("model", "model_suggest", "model_montage"):
+    for k in ("model", "model_suggest", "model_montage", "model_review"):
         if k in patch and patch[k] not in config.MODELS_CLAUDE:
             raise _err(422, "Modèle Claude inconnu.")
     if "whisper_model" in patch and patch["whisper_model"] not in config.MODELS_WHISPER:
@@ -335,6 +336,7 @@ class Options(BaseModel):
     instructions: Optional[str] = Field(None, max_length=1000)
     montage: Optional[Literal["ai", "simple"]] = None          # « Clips + montage par l'IA » ou « Clips seulement »
     montage_instructions: Optional[str] = Field(None, max_length=800)
+    auto_settings: Optional[bool] = None   # réglages de chaque clip choisis par l'IA (avec « Clips + montage »)
 
 
 class JobIn(Options):
@@ -350,6 +352,7 @@ def _options(o: Options) -> dict:
     out["model"] = s.get("model")
     out["montage"] = "ai" if s.get("montage_auto") else "simple"
     out.update(o.model_dump(exclude_none=True, exclude={"url", "upload_id", "source", "cost_ids"}))
+    _auto_settings(out, o.montage)
     if out["min_sec"] >= out["max_sec"]:
         raise _err(422, "La durée minimale doit être plus petite que la durée maximale.")
     if out.get("whisper_model") not in config.MODELS_WHISPER:
@@ -357,6 +360,20 @@ def _options(o: Options) -> dict:
     if out.get("model") not in config.MODELS_CLAUDE:
         out["model"] = "claude-opus-5-5"
     return out
+
+
+def _auto_settings(opts: dict, montage: Optional[str]) -> None:
+    """Réglages choisis par l'IA : il faut une clé Anthropic et le mode « Clips + montage ». Nombre de clips et durées
+    laissés à l'IA (analyze.AUTO_MIN_SEC à AUTO_MAX_SEC) ; style et cadrage des options ne servent plus que de repli."""
+    if not opts.get("auto_settings"):
+        opts.pop("auto_settings", None)
+        return
+    if not store.secret("anthropic_key"):
+        raise _err(422, "Ajoutez une clé Anthropic dans les réglages pour que l'IA choisisse les réglages.")
+    if montage == "simple":
+        raise _err(422, "Les réglages choisis par l'IA vont avec « Clips + montage ».")
+    from . import analyze
+    opts.update(montage="ai", clips=0, min_sec=analyze.AUTO_MIN_SEC, max_sec=analyze.AUTO_MAX_SEC)
 
 
 SOURCE_KEYS = ("url", "id", "extractor", "title", "channel", "duration", "views", "likes", "comments", "upload_date",
@@ -483,6 +500,7 @@ async def reanalyze(job_id: str, body: Options, user: User = Admin, db=Depends(g
     if j["steps"]["transcribe"]["status"] != "done":
         raise _err(409, "La transcription n'est pas finie.")
     opts = {**j["options"], **body.model_dump(exclude_none=True)}
+    _auto_settings(opts, body.montage or (None if body.auto_settings else opts.get("montage")))
     if opts["min_sec"] >= opts["max_sec"]:
         raise _err(422, "La durée minimale doit être plus petite que la durée maximale.")
     store.patch_job(job_id, options=opts)

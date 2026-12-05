@@ -74,10 +74,46 @@ Reels et Shorts (approximations) ; réglable aussi par moment dans l'éditeur.
 
 ## Modèles et coûts
 
-Un modèle par outil (Réglages) : **sélection des moments** (Opus 5.5 par défaut : lit toute la transcription) et **idées
-de consignes** (Haiku 5.5 par défaut : petite tâche) ; le modèle de la sélection se change aussi au lancement d'un projet.
+Un modèle par outil (Réglages) : **sélection des moments** (Opus 5.5 par défaut : lit toute la transcription), **idées
+de consignes** (Haiku 5.5 par défaut : petite tâche), **montage par calques** (`model_montage`) et **réglages choisis par
+l'IA et relecture** (`model_review`, Sonnet 5.5 par défaut : regardent des images) ; le modèle de la sélection se change
+aussi au lancement d'un projet. Outils des coûts (`costs.TOOLS`) : `selection`, `idees`, `montage`, `reglages`,
+`relecture`.
 Chaque appel est relevé (`costs.jsonl` : modèle, jetons d'entrée / sortie / cache, coût en $ aux prix publics) et rattaché à
 son projet : coût par projet (page du projet) et total par modèle, par outil et par jour (Réglages → Dépenses IA).
+
+## IA de A à Z : réglages choisis par l'IA et relecture
+
+Option du projet `auto_settings: true` (`POST /jobs`, `POST /jobs/{id}/analyze`), envoyée par le choix « Clips + montage ».
+Absente ou fausse : comportement inchangé (réglages envoyés respectés, aucune relecture).
+
+- **Contrôles** : sans clé Anthropic → 422 « Ajoutez une clé Anthropic dans les réglages… » ; avec `montage: "simple"`
+  → 422. Avec l'option, l'API force `montage: "ai"`, `clips: 0` (nombre choisi par l'IA), `min_sec: 15`, `max_sec: 90`
+  (durée de chaque clip choisie par l'IA dans ces bornes) ; `style` et `layout` des options ne servent que de repli.
+  La « Consigne pour Claude » (`instructions`) et la « Consigne de montage » (`montage_instructions`) priment.
+- **Sélection** : chaque clip dit pourquoi il a sa durée (`duration_reason`).
+- **Réglages** (outil de coût `reglages`, modèle `model_review`) : un appel pour tous les clips, avec ce qui est dit et
+  3 images de la source prises dans chaque clip (`proxy.mp4`) ; Claude regarde ce qui est affiché (texte incrusté,
+  sous-titres d'origine, score, chat, logos, jeu, visages) et décide par clip. Échec de l'appel : réglages par défaut,
+  le projet continue. Ce qu'il a vu d'affiché est gardé dans `analysis.screen` et passé au montage avec le suivi décidé.
+- **`clip.ai_settings`** : `{duration, style, sub_bottom, hook_top, framing, tracking}`, chacun `{value, reason}` (raison
+  courte en français) ; un réglage illisible est absent (valeur par défaut). `style` ∈ `karaoke` | `pop` | `sobre` ;
+  `sub_bottom` ∈ [0,19 ; 0,80] et `hook_top` ∈ [0,07 ; 0,30] (parts de la hauteur depuis le haut) ; `framing` ∈
+  `compose` (montage par calques) | `auto` | `center` | `left` | `right` | `blur` ; `tracking` booléen ; `duration` en
+  secondes. Posés sur le clip : `style`, `sub_bottom`, `hook_top`, `layout` (= `framing`, sauf `compose` : `auto`
+  jusqu'à ce que le montage réussisse). Seuls les clips `compose` passent au montage par calques.
+- **Relecture** (outil de coût `relecture`, modèle `model_review`) : après le rendu de chaque clip (projet complet, clips
+  validés dans l'éditeur ; pas après une retouche à la main), 4 images du `clip.mp4` (sous-titres et accroche compris)
+  et ses réglages : visage coupé, sous-titre sur un visage ou sur du texte affiché, élément important dans les zones des
+  applis, bande ou zone vide, sujet perdu. Un calque dont le suivi est perdu (qualité < 0,3, `layer.track_lost`) est
+  toujours un problème. Problème → une correction au plus (réglages changés : style, `sub_bottom`, `hook_top`, cadrage,
+  calques retirés ; calque au suivi perdu retiré, ou recadrage `auto` s'il était seul), nouveau rendu de ce clip, seconde
+  relecture ; jamais un deuxième nouveau rendu, même après une coupure (`ai_review.pending` pendant la correction).
+- **`clip.ai_review`** : `{ok, problems: [{kind, detail}], fixed, reviews, changes}` ; `kind` ∈ `face_cut` |
+  `sub_on_face` | `sub_on_text` | `app_zone` | `empty_band` | `subject_lost` | `other` ; `fixed` = une correction a été
+  rendue ; `reviews` = 1 ou 2 ; `changes` = réglages changés (`removed_layers` pour les calques retirés) ; `error` si la
+  relecture n'a pas pu se faire. **« À revoir »** = `ok` faux (encore mauvais après la correction, aucune correction
+  possible, ou relecture impossible). Un nouveau rendu du clip retire `ai_review`.
 
 ## Reprise après un redémarrage
 
@@ -145,7 +181,8 @@ Le téléchargement de vidéos de tiers ne sert qu'aux démos privées : licence
 ## Tests
 
 `api/tests/test_protocut.py` (sans base ni réseau), `api/tests/test_protocut_publications.py` (état de publication :
-règle sans base, routes sur une vraie base) et `cm/src/protocut/logic.test.ts`.
+règle sans base, routes sur une vraie base), `api/tests/test_protocut_ai_settings.py` et `api/tests/test_protocut_review.py`
+(réglages choisis par l'IA et relecture, Claude simulé) et `cm/src/protocut/logic.test.ts`.
 
 ## Mise en page par calques (cadrage « compose », 02/12/2026)
 
