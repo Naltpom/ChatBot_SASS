@@ -94,6 +94,7 @@ class Adapter(PlatformAdapter):
     model = ThreadsAccount
     service = th
     kinds = ("video", "image", "text", "carousel")
+    reusable_options = ("reply_control", "crossreshare_to_ig")
     carousel_max = th.CAROUSEL_MAX
     error_name = "ThreadsError"
 

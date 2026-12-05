@@ -237,6 +237,9 @@ class PlatformAdapter(ABC):
     # La plateforme a une politique de droits (`rights_refused` redéfini : YouTube). routers/cm.update_post ne relit
     # le compte d'une cible que pour ces plateformes (comme avant : seules les cibles YouTube étaient relues).
     has_rights_policy: ClassVar[bool] = False
+    # Clés de `normalize_options` reprises par Chain d'une cible à la suivante du même compte : des réglages, jamais
+    # les textes, la miniature ni ce qui ne vaut que pour une publication (lien, collaborateurs, marque, IA).
+    reusable_options: ClassVar[tuple[str, ...]] = ()
 
     # ---- Accès dérivés -----------------------------------------------------------------------------------
     @property

@@ -21,7 +21,8 @@ _SUMMARY_VAR_RE = re.compile(r"\{(\w+)\}")
 KEY_MAX = min(CmFeatureDefault.key.type.length, CmUserFeature.key.type.length) - len(cm_bricks.FEATURE_PREFIX)
 _JSON_TYPES = ("object", "array", "string", "integer", "number", "boolean")
 _SCHEMA_WORDS = ("type", "enum", "minimum", "maximum", "maxLength", "items", "required", "properties", "default",
-                 "x-source", "x-show-if", "x-kinds")
+                 "title", "format", "x-source", "x-show-if", "x-kinds")
+_FORMATS = ("date-time", "duration")
 
 
 def _is_number(n: object) -> bool:
@@ -32,6 +33,8 @@ def _schema_errors(s: object, path: str, sources: set[str]) -> list[str]:
     if not isinstance(s, dict):
         return [f"{path} : schéma attendu"]
     errors = [f"{path} : mot-clé {w} hors du sous-ensemble" for w in s if w not in _SCHEMA_WORDS]
+    if "format" in s and s["format"] not in _FORMATS:
+        errors.append(f"{path} : format {s['format']} inconnu ({', '.join(_FORMATS)})")
     t = s.get("type")
     if t not in _JSON_TYPES:
         errors.append(f"{path} : type {t!r} inconnu")
