@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { EPISODE_PROBLEM_TEXT, SHOW_PROBLEM_TEXT, type PodcastEpisode, type PodcastShow } from '../../core/podcast.ts'
 import {
   ASSET_MISSING, AUDIO_PICKER_TYPES, EMPTY_FILE, FILE_MISSING, IMAGE_HEAVY, IMAGE_MISSING, IMAGE_SIDE, IMAGE_TYPE,
-  LISTING_URL_INVALID, REFRESH_IDLE, STALLED_REFRESHES_MAX, UNSUPPORTED_FILE, addCategory, barShares, chooseFile, clientRows,
+  LISTING_URL_INVALID, REFRESH_IDLE, STALLED_REFRESHES_MAX, UNSUPPORTED_FILE, addCategory, afterCreate, barShares, chooseFile, clientRows,
   conflictOutcome, episodeBody, episodeFormProblem, episodeNumberLabel, episodeStateLabel, episodeStateTone, episodeTypeLabel, imageUploadMime, isPreparing, listedDirectories, listingInput,
   nextRefresh, numberOrNull, partsToSend, pickedName, resumePlan, routeId, sentShare, showBody, showForm, showFormProblem,
   showImageProblem, showImageRequired, slugFrozen, subcategoryLabel, suggestedEpisodeNumber, reselectProblem, uploadFailure,
@@ -290,6 +290,13 @@ test('envoi en échec : reprise pour un arrêt ou une coupure seulement', () => 
   assert.deepEqual(uploadFailure(err(409, 'Cet épisode n’attend plus de fichier.')), { kind: 'finished' })
   assert.deepEqual(uploadFailure(err(400, 'Morceau hors limites.')), { kind: 'failed', message: 'Morceau hors limites.' })
   assert.deepEqual(uploadFailure(err(403, 'Accès refusé')), { kind: 'failed', message: 'Accès refusé' })
+})
+
+test('après la création : envoi du fichier, sauf si la feuille a été fermée entre-temps', () => {
+  assert.equal(afterCreate(true, false), 'upload')
+  assert.equal(afterCreate(true, true), 'reload')
+  assert.equal(afterCreate(false, false), 'added')
+  assert.equal(afterCreate(false, true), 'added')
 })
 
 test('409 d’un envoi : rendu si l’épisode n’attend plus de fichier, reprise sinon ou si la relecture échoue', () => {

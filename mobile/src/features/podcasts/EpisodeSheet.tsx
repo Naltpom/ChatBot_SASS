@@ -7,7 +7,7 @@ import type { PodcastShow } from '../../core/podcast.ts'
 import { createEpisode, uploadEpisodeFile, type PodcastEpisode } from './api'
 import { EpisodeForm, FileSource, type Chosen, type EpisodeDraft } from './EpisodeForm'
 import {
-  chooseFile, episodeBody, episodeFormProblem, numberOrNull, reselectProblem, suggestedEpisodeNumber, uploadFailure,
+  afterCreate, chooseFile, episodeBody, episodeFormProblem, numberOrNull, reselectProblem, suggestedEpisodeNumber, uploadFailure,
   type EpisodeFields, type PickedFile, type UploadFailure,
 } from './logic.ts'
 import { fmtSize } from '../../lib/format'
@@ -82,6 +82,8 @@ export function EpisodeSheet({ show, onClose, onDone }:
   const [err, setErr] = useState('')
   const [sheetKey, setSheetKey] = useState(0)
   const cancelled = useRef(false)
+  // Fermée pendant la création, la feuille ne doit plus rien envoyer quand l'épisode revient.
+  const closed = useRef(false)
 
   const take = (p: PickedFile) => {
     const r = chooseFile(p)
@@ -92,6 +94,7 @@ export function EpisodeSheet({ show, onClose, onDone }:
 
   /** Envoie le fichier ; au bout, la feuille se ferme, ou l'échec dit s'il faut reprendre ou choisir le fichier à nouveau. */
   const upload = async (ep: PodcastEpisode, f: Chosen) => {
+    if (closed.current) return
     cancelled.current = false
     setStopping(false); setFailure(null); setErr('')
     setProgress(0)
@@ -116,10 +119,11 @@ export function EpisodeSheet({ show, onClose, onDone }:
       const body = { ...episodeBody(fields, draft.when, draft.at),
         source: source === 'file' && file ? { kind: 'upload' as const, file_name: file.name, size: file.size } : { kind: 'asset' as const, id: assetId! } }
       const ep = await createEpisode(show.id, body)
-      if (source === 'file' && file) {
-        setCreated(ep)
-        await upload(ep, file)
-      } else onDone(added())
+      const next = afterCreate(source === 'file' && !!file, closed.current)
+      if (next === 'reload') { onClose(true); return }
+      if (next === 'added' || !file) { onDone(added()); return }
+      setCreated(ep)
+      await upload(ep, file)
     } catch (e) { setErr((e as Error).message) } finally { setBusy(false) }
   }
 
@@ -141,7 +145,7 @@ export function EpisodeSheet({ show, onClose, onDone }:
     run(f)
   }
 
-  const quit = () => { cancelled.current = true; onClose(!!created) }
+  const quit = () => { closed.current = true; cancelled.current = true; onClose(!!created) }
   // Un glissé vers le bas a déjà sorti la feuille de l'écran : la remonter (`sheetKey`) si l'envoi continue.
   const close = () => {
     if (progress === null) { quit(); return }

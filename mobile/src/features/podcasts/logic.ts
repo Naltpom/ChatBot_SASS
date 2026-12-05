@@ -166,6 +166,14 @@ export function conflictOutcome<E extends Pick<PodcastEpisode, 'audio_state'>>(a
   return after && after.audio_state !== 'receiving' ? { kind: 'done', episode: after } : { kind: 'resume' }
 }
 
+/** Suite de la création d'un épisode : `upload`, son fichier part ; `added`, il n'y a rien à envoyer (vidéo de la
+ *  bibliothèque) ; `reload`, la feuille a été fermée pendant la création : rien ne part, la fiche se relit et
+ *  l'épisode attend son fichier. */
+export function afterCreate(withFile: boolean, closed: boolean): 'upload' | 'added' | 'reload' {
+  if (!withFile) return 'added'
+  return closed ? 'reload' : 'upload'
+}
+
 /** Fichier choisi à nouveau pour reprendre un envoi : il doit avoir exactement la taille déclarée à la création. */
 export const reselectProblem = (size: number, expected: number): string | null => (size === expected ? null : UPLOAD_OTHER_FILE)
 
