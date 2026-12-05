@@ -21,6 +21,7 @@ from src.core.security import AUTH_COOKIE_NAME, create_dashboard_token
 from src.core.time import utcnow
 from src.main import app
 from src.models.cm_chain import CmChainHook, CmChainHookCall, CmChainRule
+from src.models.cm_events import CmEvent
 from src.services import background, cm_bricks, cm_chain_engine, cm_chain_hooks, cm_features
 
 pytestmark = [pytest.mark.real_db, pytest.mark.asyncio]
@@ -205,17 +206,23 @@ async def test_number_bounds_are_inclusive(env):
 
 async def test_only_replay_constraints_mean_replayed(env):
     _, hook = await _setup(env)
-    hook_id = (await env.execute(select(CmChainHook.id))).scalar_one()
+    hook_id, owner = (await env.execute(select(CmChainHook.id, CmChainRule.owner_user_id)
+                                        .join(CmChainRule, CmChainRule.id == CmChainHook.rule_id))).one()
     env.add(CmChainHookCall(hook_id=hook_id, at=utcnow(), status=202, nonce="n"))
     await env.commit()
+    env.add(CmEvent(key="chain.hook.received", owner_user_id=owner, dedup="hook:double"))
+    await env.commit()
     errors = []
-    for values in ({"hook_id": hook_id, "nonce": "n"}, {"hook_id": hook_id + 1000, "nonce": "m"}):
-        env.add(CmChainHookCall(at=utcnow(), status=202, **values))
+    for row in (CmChainHookCall(at=utcnow(), status=202, hook_id=hook_id, nonce="n"),
+                CmChainHookCall(at=utcnow(), status=202, hook_id=hook_id + 1000, nonce="m"),
+                CmEvent(key="chain.hook.received", owner_user_id=owner, dedup="hook:double")):
+        env.add(row)
         with pytest.raises(IntegrityError) as e:
             await env.flush()
         errors.append(e.value)
         await env.rollback()
-    assert [cm_chain_hooks._replayed(e) for e in errors] == [True, False]
+    assert cm_chain_hooks.REPLAY_CONSTRAINTS == ("uq_cm_chain_hook_calls_hook_nonce",)
+    assert [cm_chain_hooks._replayed(e) for e in errors] == [True, False, False]
 
 
 async def test_simultaneous_calls_respect_the_hourly_cap(env, pg_engine, monkeypatch):

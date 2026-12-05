@@ -50,8 +50,8 @@ REFUSED_LOGGED_PER_MINUTE = 60
 SIGNED_ONLY_KEYS = ("video_url",)
 # Au-delà, un entier n'est plus exact une fois relu comme nombre JSON par les étapes.
 NUMBER_MAX = 2 ** 53
-# Contraintes d'un événement déjà reçu : le nonce de l'appel, puis l'unicité du dedup de l'événement.
-REPLAY_CONSTRAINTS = ("uq_cm_chain_hook_calls_hook_nonce", "cm_events_dedup_key")
+# Contrainte d'un événement déjà reçu : le nonce de l'appel. L'événement en double est ignoré par cm_events.emit.
+REPLAY_CONSTRAINTS = ("uq_cm_chain_hook_calls_hook_nonce",)
 DEPTH_HEADER = "x-chapote-chain-depth"
 EVENT_ID_HEADER = "x-chapote-event-id"
 NOT_FOUND = "Webhook introuvable."

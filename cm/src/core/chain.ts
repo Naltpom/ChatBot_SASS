@@ -223,7 +223,7 @@ const REASON_DETAIL_TEXT: Record<string, string> = {
   'url_refused:invalid': 'adresse invalide',
   'http_failed:timeout': 'délai dépassé',
   'http_failed:unreachable': 'serveur injoignable',
-  'http_failed:too_large': 'réponse trop grosse',
+  'http_failed:too_large': 'données envoyées trop grosses',
   'http_failed:invalid_body': 'corps invalide',
   'secret_missing:sign_secret': 'secret de signature',
   'secret_missing:auth_secret': 'secret d’autorisation',

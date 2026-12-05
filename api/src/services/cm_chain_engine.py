@@ -150,6 +150,7 @@ class _Tick:
     catalog: runner.Bricks
     last_cursor: Optional[datetime]
     deadline: Optional[float] = None
+    began: Optional[datetime] = None
     halted: set = field(default_factory=set)
     muted: dict = field(default_factory=dict)
     hour: dict = field(default_factory=dict)
@@ -397,13 +398,18 @@ async def admit(db, rule: CmChainRule, row, depth: int) -> tuple[Optional[int], 
 
 
 async def play(db, run_id: int, event: Emitted) -> str:
-    """Joue hors du tick l'exécution réservée `run_id` ; interrompue, elle passe `failed`, `internal`."""
-    st = _Tick(catalog=_catalog(), last_cursor=None)
-    return await _play(db, st, run_id, lambda run, opened_of: runner.execute(db, run, event, st.catalog, opened_of))
+    """Joue hors du tick l'exécution réservée `run_id` ; interrompue, elle passe `failed`, `internal`. Son échéance
+    est déjà passée : une action à effet externe attend le tick, qui les joue sous son BUDGET, sans retenir une
+    connexion par appel reçu."""
+    st = _Tick(catalog=_catalog(), last_cursor=None, deadline=time.monotonic())
+    return await _play(db, st, run_id, lambda run, opened_of: runner.execute(db, run, event, st.catalog, opened_of,
+                                                                               st.deadline))
 
 
-async def _resume_due(db, st: _Tick, now: datetime) -> None:
-    due = (await db.execute(select(CmChainRun.id).where(CmChainRun.status == "waiting", CmChainRun.resume_at <= now)
+async def _resume_due(db, st: _Tick) -> None:
+    """Exécutions dont la reprise était due au début du tick : une action reportée pendant ce tick attend le suivant."""
+    due = (await db.execute(select(CmChainRun.id).where(CmChainRun.status == "waiting",
+                                                        CmChainRun.resume_at <= st.began)
                             .order_by(CmChainRun.resume_at).limit(BATCH))).scalars().all()
     for run_id in due:
         await _wake(db, st, run_id, None)
@@ -433,7 +439,7 @@ async def _flush_muted(db, st: _Tick) -> None:
 
 
 async def tick(db) -> None:
-    started = time.monotonic()
+    started, began = time.monotonic(), utcnow()
     index = await load_index(db)
     catalog = _catalog()
     if index:
@@ -443,7 +449,7 @@ async def tick(db) -> None:
     last_cursor = await _cursor(db, EVENTS_CURSOR)
     until = utcnow()
     since = (last_cursor or until) - LAG
-    st = _Tick(catalog=catalog, last_cursor=last_cursor, deadline=started + BUDGET.total_seconds())
+    st = _Tick(catalog=catalog, last_cursor=last_cursor, deadline=started + BUDGET.total_seconds(), began=began)
     waits = await _waits(db)
     keys = {key for key, _, _ in index} | set(waits)
     events = CmEvent.__table__
@@ -464,7 +470,7 @@ async def tick(db) -> None:
         if time.monotonic() - started > BUDGET.total_seconds():
             reached, cut = max(last_cursor or last[0], last[0]), last
             break
-    await _resume_due(db, st, utcnow())
+    await _resume_due(db, st)
     await _flush_muted(db, st)
     await _set_cursor(db, EVENTS_CURSOR, reached)
     await _write(db, AFTER_CURSOR, f"{cut[0].isoformat()}|{cut[1]}" if cut else None)

@@ -4,7 +4,7 @@ import { hasToFill, type Block, type Brick, type Catalog, type Definition, type 
 import {
   CHAIN_FORM_TEXTS, HOOK_VARS_MAX, blockPaths, blockVariables, compatibleVars, fieldErrorText, fieldsOf, hookVariables, hookVarsError,
   isVariable, newBlock,
-  paramsToSend, parseJson, ruleVariables, slotsOf, splitDuration, validateParams, varTypeLabel, type Variable,
+  paramsToSend, parseJson, ruleVariables, slotsOf, splitDuration, templatedOrigin, validateParams, varTypeLabel, type Variable,
 } from './chain-form.ts'
 import type { Translate } from './planning-actions.ts'
 
@@ -263,6 +263,59 @@ test('variables du webhook : noms, doublons et nombre contrôlés comme l’API,
   assert.deepEqual(validate({ text_vars: ['vues'], number_vars: ['vues'] }, 'a.b.c'), [])
   assert.deepEqual(validate({ text_vars: ['a'.repeat(41)] }), ['text_vars:max_length'])
   assert.equal(fieldErrorText({ name: 'number_vars', code: 'hook_var_duplicate', params: { name: 'vues' } }, t), 'Variable déjà déclarée : vues.')
+})
+
+test('secret du tiroir : aucune variable proposée ni acceptée, comme l’API', () => {
+  const schema: ParamSchema = { type: 'object', properties: { sign_secret: { type: 'string', 'x-source': 'chain.secrets' } } }
+  const [field] = fieldsOf(schema, {}, { 'chain.secrets': [{ value: 'cle', label: 'cle' }] })
+  const vars: Variable[] = [{ name: 'hook.titre', type: 'text' }, { name: 'trigger.n', type: 'integer' }]
+  assert.deepEqual([field.kind, field.varTypes, compatibleVars(field, vars)], ['choice', [], []])
+  const check = (v: unknown) => validateParams(schema, { sign_secret: v }, { choices: {}, vars }).map(e => `${e.name}:${e.code}`)
+  assert.deepEqual(check('{{hook.titre}}'), ['sign_secret:variable_type'])
+  assert.deepEqual(check('cle'), [])
+})
+
+test('adresse de « appeler une URL » : hôte, schéma ou port en variable refusés comme l’API', () => {
+  for (const url of ['{{hook.url}}', 'https://{{hook.host}}/x', 'https://a.example{{hook.p}}/x', 'https://a.example:{{hook.p}}/x',
+    'http://a.example/{{hook.id}}', ' {{hook.url}}/x', 'https://u@{{hook.host}}']) {
+    assert.equal(templatedOrigin(url), true, url)
+  }
+  for (const url of ['https://a.example/{{hook.id}}', 'HTTPS://a.example?q={{hook.id}}', '  https://a.example#{{hook.id}}',
+    'https://a.example:443/{{hook.id}}', 'http://a.example/x', 'https://{{ pas une variable', 3, undefined]) {
+    assert.equal(templatedOrigin(url), false, String(url))
+  }
+
+  const schema: ParamSchema = { type: 'object', required: ['url'], properties: { url: { type: 'string', maxLength: 2000 } } }
+  const vars: Variable[] = [{ name: 'hook.url', type: 'url' }, { name: 'hook.id', type: 'text' }]
+  const check = (url: unknown, key = 'webhook.url.call') =>
+    validateParams(schema, { url }, { choices: {}, vars, key }).map(e => `${e.name}:${e.code}`)
+  assert.deepEqual(check('{{hook.url}}'), ['url:type'])
+  assert.deepEqual(check('https://{{hook.url}}'), ['url:type'])
+  assert.deepEqual(check('https://a.example/{{hook.id}}'), [])
+  assert.deepEqual(check('{{hook.url}}', 'a.b.c'), [])
+  assert.deepEqual(check('https://a.example/{{nope}}'), ['url:unknown_variable'])
+
+  const [field] = fieldsOf(schema, {}, {})
+  const offered = (value: unknown, key = 'webhook.url.call') => compatibleVars(field, vars, { key, value }).map(v => v.name)
+  assert.deepEqual(offered(undefined), [])
+  assert.deepEqual(offered(''), [])
+  assert.deepEqual(offered('https://a.example'), [])
+  assert.deepEqual(offered('https://a.example/'), ['hook.url', 'hook.id'])
+  assert.deepEqual(offered('', 'a.b.c'), ['hook.url', 'hook.id'])
+  assert.deepEqual(compatibleVars(field, vars).map(v => v.name), ['hook.url', 'hook.id'])
+})
+
+test('champ objet : textes contrôlés à toute profondeur, variables connues de tout type, comme l’API', () => {
+  const vars: Variable[] = [{ name: 'trigger.video', type: 'video' }, { name: 'steps.1.n', type: 'integer' }]
+  const base = { title: 'a', count: 1 }
+  assert.deepEqual(errors({ ...base, extra: { a: 'vu {{trigger.video}}', b: [{ c: '{{steps.1.n}}' }, 2, null] } }, vars), [])
+  assert.deepEqual(errors({ ...base, extra: { a: 'ok', b: [{ c: 'x {{ inconnue }}' }] } }, vars), ['extra:unknown_variable'])
+  assert.deepEqual(validateParams(SCHEMA, { ...base, extra: { a: '{{z}}' } }, { choices: CHOICES, vars })[0],
+    { name: 'extra', code: 'unknown_variable', params: { name: 'z' } })
+  assert.deepEqual(errors({ ...base, extra: 'texte' }, vars), ['extra:type'])
+  assert.deepEqual(errors({ ...base, extra: [1] }, vars), ['extra:type'])
+  assert.deepEqual(errors({ ...base, extra: '{{trigger.video}}' }, vars), [])
+  assert.deepEqual(errors({ ...base, extra: 'a {{trigger.video}}' }, vars), ['extra:type'])
 })
 
 test('variable : valeur entière reconnue, type lisible', () => {

@@ -1,6 +1,6 @@
 """Chain Maker, action « appeler une URL » dans le tick : un essai par passage, nouveaux essais et étapes à effet
-externe reportés au tick suivant (cm_chain_runner, cm_chain_engine). Destinataire lent simulé à la place de
-`safe_fetch.signed_post`, résolution DNS remplacée. Vraie base jetable."""
+externe reportés au tick suivant (cm_chain_runner, cm_chain_engine), y compris depuis un webhook reçu. Destinataire
+lent simulé à la place de `safe_fetch.signed_post`, résolution DNS remplacée. Vraie base jetable."""
 import asyncio
 import json
 import time
@@ -8,11 +8,12 @@ from datetime import timedelta
 
 import pytest
 from sqlalchemy import update
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from chain_helpers import block, make_rule, make_user, runs_of, steps_of, use_bricks
 from src.core.time import utcnow
 from src.models.cm_chain import CmChainRun
-from src.services import cm_bricks, cm_chain_engine, cm_events, safe_fetch
+from src.services import background, cm_bricks, cm_chain_engine, cm_chain_hooks, cm_events, cm_tenant, safe_fetch
 from src.services.bricks import webhook
 
 pytestmark = [pytest.mark.real_db, pytest.mark.asyncio]
@@ -127,3 +128,95 @@ async def test_third_failed_attempt_ends_the_step(pg_session, monkeypatch):
     assert len({c["delivery"] for c in rcpt.calls}) == 1
     (step,) = await steps_of(pg_session, run.id)
     assert (step.status, step.reason_code, step.attempts) == ("failed", "http_failed:timeout", 3)
+
+
+async def _one_call_rule(db):
+    u = await make_user(db, "a@example.test")
+    rule = await make_rule(db, u, block("chain.hook.received", text_vars=["titre"]),
+                           [block(webhook.KEY, url=URL, fields={"i": "{{hook.titre}}"})])
+    await db.commit()
+    return u, rule
+
+
+async def test_retry_deferred_by_the_deadline_keeps_one_line_and_its_delivery(pg_session, monkeypatch):
+    use_bricks(monkeypatch, [*CHAIN, CALL])
+    monkeypatch.setattr(webhook, "ATTEMPT_S", 0.05)
+    rcpt = SlowRecipient(monkeypatch, [1.0, 0])
+    u, rule = await _one_call_rule(pg_session)
+    await cm_events.emit(pg_session, "chain.hook.received", drawer=(None, u.id), subject=("chain_hook", 7),
+                         data={"rule_id": rule.id, "hook_id": 7, "vars": {"titre": "x"}})
+    await pg_session.commit()
+    await cm_chain_engine.tick(pg_session)
+    (run,) = await runs_of(pg_session, rule.id)
+    first = {"delivery": rcpt.calls[0]["delivery"], "attempts": 1}
+    assert run.status == "waiting" and run.resume_on["again"] == first
+
+    await _due_now(pg_session, run.id)
+    monkeypatch.setattr(cm_chain_engine, "BUDGET", timedelta(0))
+    await cm_chain_engine.tick(pg_session)
+    (run,) = await runs_of(pg_session, rule.id)
+    assert (run.status, run.resume_on["again"], len(rcpt.calls)) == ("waiting", first, 1)
+    (step,) = await steps_of(pg_session, run.id)
+    assert (step.status, step.attempts, step.finished_at) == ("waiting", 1, None)
+
+    monkeypatch.setattr(cm_chain_engine, "BUDGET", timedelta(seconds=40))
+    await cm_chain_engine.tick(pg_session)
+    (run,) = await runs_of(pg_session, rule.id)
+    assert run.status == "succeeded" and [c["delivery"] for c in rcpt.calls] == [first["delivery"]] * 2
+    (step,) = await steps_of(pg_session, run.id)
+    assert (step.status, step.attempts, step.output["delivery"]) == ("ok", 2, first["delivery"])
+
+
+async def test_step_deferred_during_a_tick_waits_for_the_next_one(pg_session, monkeypatch):
+    use_bricks(monkeypatch, [*CHAIN, CALL])
+    monkeypatch.setattr(cm_chain_engine, "BUDGET", timedelta(0))
+    rcpt = SlowRecipient(monkeypatch, [])
+    resumed = []
+    resume = cm_chain_engine.runner.resume
+
+    async def counted(db, run, *a, **k):
+        resumed.append(run.id)
+        return await resume(db, run, *a, **k)
+
+    monkeypatch.setattr(cm_chain_engine.runner, "resume", counted)
+    u, rule = await _one_call_rule(pg_session)
+    await cm_events.emit(pg_session, "chain.hook.received", drawer=(None, u.id), subject=("chain_hook", 7),
+                         data={"rule_id": rule.id, "hook_id": 7, "vars": {"titre": "x"}})
+    await pg_session.commit()
+    await cm_chain_engine.tick(pg_session)
+    (run,) = await runs_of(pg_session, rule.id)
+    assert (run.status, run.resume_on["again"], resumed, rcpt.calls) == ("waiting", {}, [], [])
+
+    monkeypatch.setattr(cm_chain_engine, "BUDGET", timedelta(seconds=40))
+    await cm_chain_engine.tick(pg_session)
+    (run,) = await runs_of(pg_session, rule.id)
+    assert (run.status, resumed, len(rcpt.calls)) == ("succeeded", [run.id], 1)
+
+
+async def test_webhook_received_leaves_external_steps_to_the_tick(pg_session, pg_engine, monkeypatch):
+    use_bricks(monkeypatch, [*CHAIN, CALL])
+    monkeypatch.setattr(cm_chain_hooks, "LIMITERS", cm_chain_hooks.make_limiters())
+    monkeypatch.setattr(cm_chain_hooks, "AsyncSessionLocal",
+                        async_sessionmaker(pg_engine, class_=AsyncSession, expire_on_commit=False))
+    rcpt = SlowRecipient(monkeypatch, [])
+    u, rule = await _one_call_rule(pg_session)
+    hook, shown = await cm_chain_hooks.create(pg_session, await cm_tenant.tenant(pg_session, u, None), rule.id, "token")
+    public_id = hook.public_id
+
+    async def body():
+        yield json.dumps({"titre": "bonjour"}).encode()
+
+    answer = await cm_chain_hooks.receive(pg_session, public_id, token=None, body=body(), ip="203.0.113.7",
+                                          headers={"authorization": f"Bearer {shown['token']}"})
+    while background._background_tasks:
+        await asyncio.gather(*list(background._background_tasks), return_exceptions=True)
+    (run,) = await runs_of(pg_session, rule.id)
+    assert (run.id, run.status, run.resume_on["again"], run.resume_on["at"]) == (answer["run_id"], "waiting", {}, [0])
+    assert rcpt.calls == [] and await steps_of(pg_session, run.id) == []
+
+    await cm_chain_engine.tick(pg_session)
+    await cm_chain_engine.tick(pg_session)
+    (run,) = await runs_of(pg_session, rule.id)
+    assert run.status == "succeeded" and [c["i"] for c in rcpt.calls] == ["bonjour"]
+    (step,) = await steps_of(pg_session, run.id)
+    assert (step.status, step.attempts) == ("ok", 1)

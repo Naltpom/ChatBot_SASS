@@ -47,3 +47,18 @@ test('valeur d’un secret : obligatoire, de 8 à 4096 caractères', () => {
   assert.equal(secretValueError('a'.repeat(8)), null)
   assert.equal(secretValueError('a'.repeat(4096)), null)
 })
+
+test('valeur d’un secret : jugée sans les blancs des bords, ASCII imprimable seulement, comme l’API', () => {
+  const range = { text: 'Entre {min} et {max} caractères.', params: { min: 8, max: 4096 } }
+  const ascii = { text: CHAIN_HOOK_TEXTS[3] }
+  assert.equal(secretValueError('  abcdefgh \n'), null)
+  assert.equal(secretValueError('\x1c\u00a0abcdefgh\u3000'), null)
+  assert.deepEqual(secretValueError('   abcdefg   '), range)
+  assert.deepEqual(secretValueError(' \t\n '), { text: 'Champ obligatoire.' })
+  assert.deepEqual(secretValueError(` ${'a'.repeat(4096)} `), null)
+  assert.deepEqual(secretValueError(`${'a'.repeat(4097)}`), range)
+  for (const bad of ['clé-secrète', 'abcd\tefgh', 'abcdefgh\u{1F600}', 'abc\u00a0defgh', '\ufeffabcdefgh', 'abcd\x7fefgh']) {
+    assert.deepEqual(secretValueError(bad), ascii, JSON.stringify(bad))
+  }
+  assert.equal(secretValueError('a b~c!d"e{f}'), null)
+})

@@ -63,8 +63,9 @@ Accepté : dans une seule transaction, émission de `chain.hook.received` (tiroi
 `chain_hook`, `data` = `{rule_id, hook_id, vars, at}`, dedup `hook:<id>:<identifiant d'événement ou tirage>`) et
 réservation de l'exécution par `cm_chain_engine.admit` : filtre du déclencheur et garde-fous du tick (exécution
 unique par (règle, `event:<id>`), `MAX_DEPTH`, `HOURLY_CAP`), que le tick saute ensuite. L'exécution est jouée en
-tâche de fond (`cm_chain_engine.play`, session neuve) ; un processus arrêté avant la fin la laisse `running`, passée
-`failed`, `internal` par le tick après `STALE`.
+tâche de fond (`cm_chain_engine.play`, session neuve) avec une échéance déjà passée : sa première action à effet
+`external` (appel d'URL, publication…) la met `waiting` et part au tick suivant, sous le budget du tick ; un processus
+arrêté avant la fin la laisse `running`, passée `failed`, `internal` par le tick après `STALE`.
 
 ### Journal
 

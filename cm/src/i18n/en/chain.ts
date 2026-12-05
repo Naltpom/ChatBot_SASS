@@ -157,7 +157,7 @@ const EN: Record<string, string> = {
   'adresse invalide': 'invalid address',
   'délai dépassé': 'timed out',
   'serveur injoignable': 'server unreachable',
-  'réponse trop grosse': 'response too large',
+  'données envoyées trop grosses': 'data sent too large',
   'corps invalide': 'invalid body',
   'statut {n}': 'status {n}',
   'secret de signature': 'signing secret',
@@ -171,6 +171,8 @@ const EN: Record<string, string> = {
   'Copié : {label}': 'Copied: {label}',
   'Copie impossible : sélectionnez le texte.': 'Can’t copy: select the text.',
   'Entre {min} et {max} caractères.': 'Between {min} and {max} characters.',
+  'Caractères ASCII imprimables seulement : ni accent, ni emoji, ni tabulation.':
+    'Printable ASCII characters only: no accents, emoji or tabs.',
   'Catalogue des automates': 'Automation catalog',
   'Automates': 'Automations',
   'Les modèles de Chain Maker par métier, et ce qui manque pour chacun à votre compte.':

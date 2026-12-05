@@ -64,8 +64,8 @@ Toutes les fonctions d'exécution sont des coroutines.
 - `ctx` : `RunContext(db, tenant, owner, rule_id, run_id, depth=0, vars={}, dry=False, deadline=None, again=None)`.
   `tenant` est le tiroir (`cm_tenant.Tenant`), `owner` la personne à qui l'automatisation appartient, `depth` le
   nombre d'automatisations enchaînées avant celle-ci, `vars` les variables du déclencheur et des étapes déjà jouées,
-  `dry` vrai pendant un essai, `deadline` l'échéance du budget du tick (`time.monotonic()`, None hors du tick),
-  `again` l'état rendu par l'action rejouée (voir « Attente et reprise »).
+  `dry` vrai pendant un essai, `deadline` l'échéance du budget du tick (`time.monotonic()` ; déjà passée pour un
+  webhook reçu, None en essai), `again` l'état rendu par l'action rejouée (voir « Attente et reprise »).
 - `Outcome(status, reason=None, output={}, produced=(), again=None)` : `status` parmi `ok`, `skipped`, `failed`,
   `waiting` (`ValueError` sinon) ; `output` porte les sorties déclarées ; `produced` les objets créés, `(type, id)` ;
   `again`, avec `waiting`, l'état à rendre à l'action quand elle sera rejouée.
@@ -287,7 +287,8 @@ fenêtre glissante de `occurred_at` et s'appuie sur l'unicité (règle, événem
 
 ## 4. Appel sortant signé
 
-`await safe_fetch.signed_post(url, body, secret, *, timestamped=True, delivery=None, ip=None, max_chars=2000, headers=None)` :
+`await safe_fetch.signed_post(url, body, secret, *, timestamped=True, delivery=None, ip=None, max_chars=2000, headers=None,
+max_bytes=None)` :
 
 - `https://` seulement, IP publique résolue puis épinglée (SNI conservé), ou `ip` fournie et vérifiée publique ;
 - aucune redirection (`RedirectRefused`), 10 s au total ; `FetchError` sinon ;
@@ -298,6 +299,7 @@ fenêtre glissante de `occurred_at` et s'appuie sur l'unicité (règle, événem
 - `headers` : en-têtes ajoutés tels quels (ex. `X-Chapote-Chain-Depth`, `Authorization`) ; ceux nommés `Host`,
   `Content-Type`, `Content-Length`, `Transfer-Encoding`, `X-Chapote-Timestamp`, `X-Chapote-Signature` ou `X-Chapote-Delivery` (casse indifférente) sont
   ignorés, jamais remplacés ; sans `headers`, seuls les en-têtes ci-dessus partent ;
+- `max_bytes` : réponse lue en flux, arrêtée à `max_bytes` octets ; texte et JSON ne portent que sur ce début ;
 - rend `SignedResponse(status, text coupé à max_chars, is_json, data)`.
 
 ## 5. Moteur

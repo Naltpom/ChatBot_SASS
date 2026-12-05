@@ -111,8 +111,8 @@ function Control(p: ControlProps) {
                 onChange={e => onChange(kind === 'number' ? parseScalar(kind, e.target.value) : e.target.value || undefined)} />
 }
 
-function FieldInput({ field, value, vars, error, onChange }: {
-  field: Field; value: unknown; vars: readonly Variable[]; error: string | null; onChange: (v: unknown) => void
+function FieldInput({ brickKey, field, value, vars, error, onChange }: {
+  brickKey: string; field: Field; value: unknown; vars: readonly Variable[]; error: string | null; onChange: (v: unknown) => void
 }) {
   const id = useId()
   const errorId = `${id}-error`
@@ -124,7 +124,7 @@ function FieldInput({ field, value, vars, error, onChange }: {
           {field.required ? t('{label} (obligatoire)', { label: field.label }) : field.label}
           {field.toFill && <> <span className="chip-soft">{t('À compléter')}</span></>}
         </label>
-        <VariableMenu field={field} vars={vars} onPick={name => onChange(withVariable(field, shown, name))} />
+        <VariableMenu field={field} vars={vars} at={{ key: brickKey, value: shown }} onPick={name => onChange(withVariable(field, shown, name))} />
       </div>
       <Control id={id} field={field} value={shown} invalid={!!error} describedBy={error ? errorId : undefined} onChange={onChange} />
       {error && <span id={errorId} className="field-err">{error}</span>}
@@ -171,7 +171,7 @@ export default function SchemaForm({ ed, path, actions, children }: { ed: Editor
       {blockError && <span className="field-err">{blockError}</span>}
       {brick && fieldsOf(brick.params, params, ed.catalog.choices).map(f => {
         const key = fieldKey(path, f.name)
-        return <FieldInput key={f.name} field={f} value={params[f.name]} vars={vars} error={serverAt(ed.server, key) ?? ed.errors[key] ?? null}
+        return <FieldInput key={f.name} brickKey={block.key} field={f} value={params[f.name]} vars={vars} error={serverAt(ed.server, key) ?? ed.errors[key] ?? null}
                            onChange={v => set(f.name, v)} />
       })}
       {children}

@@ -8,6 +8,8 @@ export type HookMode = 'token' | 'signed'
 /** Déclencheur des automatisations qui ont un webhook ; ses listes `text_vars`, `number_vars`, `url_vars` déclarent les
  *  variables `hook.<nom>`. */
 export const HOOK_TRIGGER = 'chain.hook.received'
+/** Action « appeler une URL » : POST JSON signé vers une autre application. */
+export const URL_CALL = 'webhook.url.call'
 
 export interface Hook {
   public_id: string
@@ -71,6 +73,7 @@ const TEXT = {
   required: 'Champ obligatoire.',
   secretName: 'Une lettre minuscule d’abord, puis lettres minuscules, chiffres ou _, 40 caractères au plus.',
   secretValue: 'Entre {min} et {max} caractères.',
+  secretAscii: 'Caractères ASCII imprimables seulement : ni accent, ni emoji, ni tabulation.',
 }
 /** Texte de l'erreur du nom d'un secret, null s'il est valide. */
 export function secretNameError(name: string): string | null {
@@ -78,12 +81,20 @@ export function secretNameError(name: string): string | null {
   return SECRET_NAME.test(name) ? null : TEXT.secretName
 }
 
-/** Erreur de la valeur d'un secret, à passer au `t` du projet avec ses paramètres ; null si elle est valide. */
+// Blancs que retire `str.strip()` de Python : l'API garde la valeur sans eux.
+const BLANK = '[\\t-\\r\\x1c-\\x20\\x85\\xa0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]'
+const EDGE_BLANKS = new RegExp(`^${BLANK}+|${BLANK}+$`, 'g')
+const PRINTABLE_ASCII = /^[\x20-\x7e]+$/
+
+/** Erreur de la valeur d'un secret, jugée comme l'API sur la valeur sans les blancs des bords, à passer au `t` du projet
+ *  avec ses paramètres ; null si elle est valide. */
 export function secretValueError(value: string): { text: string; params?: Record<string, number> } | null {
-  if (!value) return { text: TEXT.required }
-  return value.length < SECRET_VALUE_MIN || value.length > SECRET_VALUE_MAX
-    ? { text: TEXT.secretValue, params: { min: SECRET_VALUE_MIN, max: SECRET_VALUE_MAX } }
-    : null
+  const clean = value.replaceAll(EDGE_BLANKS, '')
+  if (!clean) return { text: TEXT.required }
+  if (clean.length < SECRET_VALUE_MIN || clean.length > SECRET_VALUE_MAX) {
+    return { text: TEXT.secretValue, params: { min: SECRET_VALUE_MIN, max: SECRET_VALUE_MAX } }
+  }
+  return PRINTABLE_ASCII.test(clean) ? null : { text: TEXT.secretAscii }
 }
 
 export const CHAIN_HOOK_TEXTS: readonly string[] = Object.values(TEXT)

@@ -131,7 +131,7 @@ test('raisons des appels d’URL : adresse refusée, appel en échec, secret int
   assert.equal(reasonLabel('url_refused:private_ip', t), 'adresse refusée')
   assert.equal(reasonText('url_refused:private_ip', CATALOG, t), 'adresse refusée (adresse privée)')
   assert.equal(reasonText('url_refused:hooks_path', CATALOG, t), 'adresse refusée (adresse d’un webhook cm)')
-  assert.equal(reasonText('http_failed:too_large', CATALOG, t), 'appel en échec (réponse trop grosse)')
+  assert.equal(reasonText('http_failed:too_large', CATALOG, t), 'appel en échec (données envoyées trop grosses)')
   assert.equal(reasonText('http_failed:503', CATALOG, t), 'appel en échec (statut 503)')
   assert.equal(reasonText('secret_missing:auth_secret', CATALOG, t), 'secret introuvable (secret d’autorisation)')
   assert.equal(reasonText('url_refused:nouveau', CATALOG, t), 'adresse refusée (nouveau)')

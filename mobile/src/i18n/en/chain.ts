@@ -74,7 +74,7 @@ const EN: Record<string, string> = {
   'adresse invalide': 'invalid address',
   'délai dépassé': 'timed out',
   'serveur injoignable': 'server unreachable',
-  'réponse trop grosse': 'response too large',
+  'données envoyées trop grosses': 'data sent too large',
   'corps invalide': 'invalid body',
   'statut {n}': 'status {n}',
   'secret de signature': 'signing secret',

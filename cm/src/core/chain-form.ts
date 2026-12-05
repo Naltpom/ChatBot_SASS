@@ -7,7 +7,7 @@ import {
   VAR_TYPES, enumLabel, isBlock, isToFill, type Block, type Brick, type Catalog, type Choice, type ConditionNode, type Definition,
   type ParamSchema, type VarType,
 } from './chain.ts'
-import { HOOK_TRIGGER } from './chain-hooks.ts'
+import { HOOK_TRIGGER, URL_CALL } from './chain-hooks.ts'
 import { isPlatform } from './platforms.ts'
 import type { Translate } from './planning-actions.ts'
 
@@ -38,7 +38,9 @@ export interface Variable { name: string; type: string }
 /** Paramètre dont les choix (enum) sont restreints par le `x-kinds` d'un voisin : les natures de la plateforme choisie. */
 const KINDS_PARAM = 'kind'
 const TEXT_VARS: VarType[] = ['text', 'number', 'integer', 'bool', 'datetime', 'duration', 'url', 'platform']
-const SOURCE_VARS: Record<string, VarType[]> = { accounts: ['account'], groups: ['group'], platforms: ['platform'] }
+const SOURCE_VARS: Record<string, VarType[]> = {
+  accounts: ['account'], groups: ['group'], platforms: ['platform'], 'chain.secrets': [],
+}
 const SCALARS = ['string', 'number', 'integer']
 
 function kindOf(s: ParamSchema): { kind: FieldKind; multiple: boolean; itemKind?: ItemKind } {
@@ -123,7 +125,24 @@ const VAR_TYPE_LABEL: Record<VarType, string> = {
 }
 export const varTypeLabel = (v: Variable, t: Translate): string => t(VAR_TYPE_LABEL[typeOfVar(v)])
 
-export function compatibleVars(field: Field, vars: readonly Variable[]): Variable[] {
+const ORIGIN_RE = /^https:\/\/([^/?#]*)/i
+const HAS_VAR_RE = /\{\{\s*[\w.]+\s*\}\}/
+
+/** Adresse dont le schéma, l'hôte ou le port viendrait d'une variable, refusée par l'API : seuls chemin et requête
+ *  d'une adresse en `https://<hôte>` en acceptent. */
+export function templatedOrigin(url: unknown): boolean {
+  if (typeof url !== 'string' || !HAS_VAR_RE.test(url)) return false
+  const origin = ORIGIN_RE.exec(url.trim())
+  return origin === null || HAS_VAR_RE.test(origin[1])
+}
+
+/** Variables à proposer au champ ; `at` : brique et valeur du champ. À l'adresse de « appeler une URL », aucune tant
+ *  qu'une variable ajoutée au bout de la valeur ferait l'hôte. */
+export function compatibleVars(field: Field, vars: readonly Variable[], at?: { key?: string; value?: unknown }): Variable[] {
+  if (at?.key === URL_CALL && field.name === 'url') {
+    const before = typeof at.value === 'string' ? at.value : ''
+    if (templatedOrigin(`${before}{{x}}`)) return []
+  }
   return vars.filter(v => (field.varTypes as string[]).includes(typeOfVar(v)))
 }
 
@@ -265,18 +284,38 @@ export function hookVarsError(params: Record<string, unknown>): FieldError | nul
   return null
 }
 
+// Comme l'API : un objet JSON dont les textes, à toute profondeur, ne citent que des variables connues, de tout type.
+function objectVars(value: unknown, vars: readonly Variable[]): Check {
+  if (typeof value === 'string') {
+    const name = [...value.matchAll(VAR_RE)].map(m => m[1]).find(n => !vars.some(x => x.name === n))
+    return name === undefined ? null : { code: 'unknown_variable', params: { name } }
+  }
+  const children = Array.isArray(value) ? value : value !== null && typeof value === 'object' ? Object.values(value) : []
+  for (const child of children) {
+    const err = objectVars(child, vars)
+    if (err) return err
+  }
+  return null
+}
+
+const isPlainObject = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v)
 const isEmpty = (v: unknown) => v === undefined || v === null || v === '' || (Array.isArray(v) && v.length === 0)
 
 /** Erreurs des champs visibles, une au plus par champ. Sans `activating`, un champ à compléter (x-fill) est permis.
- *  `key` : clé de la brique, pour ses contrôles propres (variables du déclencheur « webhook reçu »). */
+ *  `key` : clé de la brique, pour ses contrôles propres (variables du déclencheur « webhook reçu », hôte de l'adresse de
+ *  « appeler une URL »). */
 export function validateParams(schema: ParamSchema, params: Record<string, unknown>,
   opts: { choices: Catalog['choices']; vars: readonly Variable[]; activating?: boolean; key?: string }): FieldError[] {
   const errors: FieldError[] = []
+  const props = schema.properties ?? {}
   for (const field of fieldsOf(schema, params, opts.choices)) {
     const v = params[field.name]
     let err: Check
     if (field.toFill) err = opts.activating ? { code: 'to_fill' } : null
     else if (isEmpty(v)) err = field.required ? { code: 'required' } : null
+    else if (props[field.name]?.type === 'object' && !(typeof v === 'string' && HAS_VAR_RE.test(v))) {
+      err = isPlainObject(v) ? objectVars(v, opts.vars) : { code: 'type' }
+    }
     else if (field.multiple && !Array.isArray(v)) {
       const byVar = typeof v === 'string' ? checkVars(field, v, opts.vars) : undefined
       err = byVar === undefined ? { code: 'type' } : byVar
@@ -287,6 +326,9 @@ export function validateParams(schema: ParamSchema, params: Record<string, unkno
   }
   const hook = opts.key === HOOK_TRIGGER ? hookVarsError(params) : null
   if (hook && !errors.some(e => e.name === hook.name)) errors.push(hook)
+  if (opts.key === URL_CALL && templatedOrigin(params.url) && !errors.some(e => e.name === 'url')) {
+    errors.push({ name: 'url', code: 'type' })
+  }
   return errors
 }
 
