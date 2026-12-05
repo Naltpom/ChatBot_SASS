@@ -205,7 +205,8 @@ async def test_trigger_variables_read_from_a_cm_events_row(pg_session):
         "post.id": p.id, "post.ref": "kiwi/1", "post.title": "Clair de lune", "post.kind": "video",
         "target.id": t.id, "target.platform": "instagram", "target.account": f"instagram:{ig.id}",
         "target.status": T_FAILED, "target.url": None, "target.error_message": "Envoi refusé",
-        "target.fail_reason": "upload_failed", "group": g.id,
+        "target.fail_reason": "upload_failed", "target.scheduled_at": t.scheduled_at.isoformat() + "Z",
+        "group": g.id,
     }
 
 
@@ -235,6 +236,21 @@ async def test_trigger_filters_platforms_accounts_groups(pg_session):
     db.add(CmGroupAccount(group_id=g.id, platform="instagram", account_id=ig.id))
     await db.commit()
     assert not await trigger.evaluate(ctx, {"groups": [g.id]}, event)
+    elsewhere = cm_bricks.Emitted(key=event.key, drawer=(None, other.id), subject=event.subject, data=event.data)
+    assert not await trigger.evaluate(ctx, {}, elsewhere)
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_variables_of_a_target_of_another_drawer_are_not_read(pg_session):
+    db = pg_session
+    u, other = await _user(db, "a@t.dev"), await _user(db, "b@t.dev")
+    p = await _post(db, other, _tt(T_FAILED, error_message="Envoi refusé"))
+    t = (await db.execute(select(CmTarget))).scalar_one()
+    event = cm_bricks.Emitted(key="content.target.failed", drawer=(None, other.id), subject=("target", t.id),
+                              data={"platform": "tiktok", "account_id": TIKTOK, "post_id": p.id})
+    out = await _brick("content.target.failed").run(await _ctx(db, u), {}, event)
+    assert (out["post.title"], out["target.status"], out["target.error_message"]) == (None, None, None)
 
 
 @pytest.mark.real_db
@@ -250,6 +266,8 @@ async def test_conditions_on_platform_and_target_status(pg_session):
     assert not await on_platform.evaluate(ctx, {"platform": "youtube"})
     assert await on_platform.evaluate(ctx, {"platform": "youtube", "present": False})
     assert await status.evaluate(ctx, {"status": "failed"})
+    no_post = await _ctx(db, u)
+    assert not await on_platform.evaluate(no_post, {"platform": "youtube", "present": False})
     assert not await status.evaluate(ctx, {"status": "pending"})
     stranger = await _user(db, "b@t.dev")
     assert not await status.evaluate(await _ctx(db, stranger, **{"target.id": t.id}), {"status": "failed"})
@@ -268,6 +286,47 @@ async def test_schedule_draft_once(pg_session):
     assert out.status == "ok" and t.status == T_SCHEDULED and p.draft_at is None
     again = await brick.run(await _ctx(db, u, **{"post.id": p.id}), {})
     assert (again.status, again.reason) == ("skipped", "not_draft")
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_schedule_draft_refusals_are_named(pg_session):
+    db = pg_session
+    u = await _user(db, "a@t.dev")
+    ig = await _ig(db, u)
+    brick = _brick("content.post.schedule_draft")
+    empty = await _post(db, u, {"platform": "instagram", "account_id": ig.id, "status": T_CANCELLED},
+                        draft_at=utcnow())
+    out = await brick.dry_run(await _ctx(db, u, **{"post.id": empty.id}), {})
+    assert (out.status, out.reason) == ("skipped", "nothing_to_schedule")
+
+    late = await _post(db, u, draft_at=utcnow())
+    db.add(CmTarget(post_id=late.id, platform="instagram", account_id=ig.id, status=T_DRAFT,
+                    scheduled_at=utcnow() - timedelta(minutes=5)))
+    await db.commit()
+    ctx = await _ctx(db, u, **{"post.id": late.id})
+    assert (await brick.dry_run(ctx, {})).reason == "schedule_passed"
+    assert (await brick.run(ctx, {})).reason == "schedule_passed"
+    assert (await brick.dry_run(ctx, {"when": "now"})).status == "ok"
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_actions_without_a_subject_are_skipped(pg_session):
+    db = pg_session
+    u = await _user(db, "a@t.dev")
+    ig = await _ig(db, u)
+    ctx = await _ctx(db, u, **{"video.id": 4})
+    for key, params, reason in (
+            ("content.post.add_platforms", {"accounts": [f"instagram:{ig.id}"]}, "no_post"),
+            ("content.post.schedule_draft", {}, "no_post"),
+            ("content.post.clear_reference", {"key": "url_music"}, "no_post"),
+            ("content.target.retry", {}, "no_target")):
+        brick = _brick(key)
+        for fn in (brick.dry_run, brick.run):
+            out = await fn(ctx, params)
+            assert (out.status, out.reason) == ("skipped", reason), key
+    assert await _count(db, CmTarget) == 0
 
 
 @pytest.mark.real_db

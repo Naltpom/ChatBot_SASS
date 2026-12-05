@@ -18,6 +18,7 @@ import inspect
 import logging
 import pkgutil
 import re
+import sys
 from dataclasses import dataclass, field
 from datetime import timedelta
 from enum import StrEnum
@@ -85,6 +86,20 @@ class Reason(StrEnum):
     ALREADY_PRESENT = "already_present"
     REMOVED = "removed"
     ACCESS_REMOVED = "access_removed"
+    NOT_FOUND = "not_found"
+    NO_POST = "no_post"
+    NO_TARGET = "no_target"
+    NOT_DRAFT = "not_draft"
+    NOTHING_TO_SCHEDULE = "nothing_to_schedule"
+    SCHEDULE_PASSED = "schedule_passed"
+    NOT_FAILED = "not_failed"
+    ALREADY_RETRIED = "already_retried"
+    NO_FREE_SLOT = "no_free_slot"
+    OPTIONS_MISSING = "options_missing"
+    OPTIONS_REFUSED = "options_refused"
+    CANNOT_PUBLISH = "cannot_publish"
+    INVALID = "invalid"
+    UNKNOWN_REFERENCE = "unknown_reference"
     BRICK_CUT = "brick_cut"
     BRICK_MISSING = "brick_missing"
     BRICK_OUTDATED = "brick_outdated"
@@ -109,6 +124,14 @@ class Emitted:
         subject = (row.subject_kind, row.subject_id) if row.subject_kind else None
         return cls(key=row.key, drawer=(row.organization_id, row.owner_user_id), subject=subject,
                    data=dict(row.data or {}), dedup=row.dedup)
+
+
+def in_drawer(tenant: Tenant, event: Emitted) -> bool:
+    """Vrai si l'événement est du tiroir `tenant` : même organisation, sinon même personne hors organisation."""
+    org_id, owner_user_id = event.drawer
+    if tenant.org_id:
+        return org_id == tenant.org_id
+    return org_id is None and owner_user_id == tenant.owner_user_id
 
 
 @dataclass
@@ -254,10 +277,15 @@ def discover() -> None:
             continue
         n_bricks, n_templates, n_producers = len(_BRICKS), len(_TEMPLATES), len(_PRODUCERS)
         announced, registered = dict(_ANNOUNCED), dict(_SOURCES)
+        loaded = set(sys.modules)
         try:
             importlib.import_module(name)
         except Exception:  # noqa: BLE001 - un module de briques cassé ne doit pas empêcher l'API de démarrer
             logger.exception("Module de briques %s illisible", name)
+            # Un module de briques importé par celui qui lève perd ses déclarations : il sera réimporté à son tour.
+            for other in set(sys.modules) - loaded:
+                if other.startswith(f"{bricks_pkg.__name__}."):
+                    del sys.modules[other]
             del _BRICKS[n_bricks:], _TEMPLATES[n_templates:], _PRODUCERS[n_producers:]
             _ANNOUNCED.clear()
             _ANNOUNCED.update(announced)

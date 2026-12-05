@@ -122,3 +122,39 @@ def test_emitted_from_cm_events_row():
                   subject_id=12, data={"platform": "tiktok"}, dedup=None)
     assert cm_bricks.Emitted.from_row(row) == cm_bricks.Emitted(
         key="content.target.failed", drawer=(None, 4), subject=("target", 12), data={"platform": "tiktok"})
+
+
+def test_title_and_known_formats_are_accepted(registry):
+    params = {"type": "object", "required": ["channels"], "properties": {
+        **BASE.params["properties"],
+        "at": {"type": "string", "format": "date-time", "title": "Heure"},
+        "wait": {"type": "integer", "format": "duration", "title": "Attente"}}}
+    assert check(dataclasses.replace(BASE, params=params)) == []
+    params["properties"]["at"]["format"] = "email"
+    assert check(dataclasses.replace(BASE, params=params)) == [
+        "params.at : format email inconnu (date-time, duration)"]
+
+
+def test_module_imported_by_a_broken_module_is_imported_again(registry, monkeypatch, tmp_path):
+    package = bricks_pkg.__name__
+    monkeypatch.setattr(bricks_pkg, "__path__", [*bricks_pkg.__path__, str(tmp_path)])
+    (tmp_path / "chain_test_a_broken.py").write_text(
+        f"import {package}.chain_test_b_shared\nraise RuntimeError('cassé')\n", encoding="utf-8")
+    (tmp_path / "chain_test_b_shared.py").write_text(
+        "from src.services import cm_bricks as b\nb.source('test.shared', lambda db, tenant: [])\n", encoding="utf-8")
+    try:
+        cm_bricks.discover()
+        assert "test.shared" in cm_bricks.sources()
+        assert f"{package}.chain_test_a_broken" in cm_bricks._FAILED
+    finally:
+        for name in ("chain_test_a_broken", "chain_test_b_shared"):
+            sys.modules.pop(f"{package}.{name}", None)
+
+
+@pytest.mark.parametrize("drawer, tenant, expected", [
+    ((None, 4), (None, 4), True), ((None, 4), (None, 5), False), ((9, 4), (None, 4), False),
+    ((9, 4), (9, None), True), ((8, 4), (9, None), False)])
+def test_in_drawer(drawer, tenant, expected):
+    from src.services.cm_tenant import Tenant
+    event = cm_bricks.Emitted(key="content.target.failed", drawer=drawer)
+    assert cm_bricks.in_drawer(Tenant(*tenant, None), event) is expected

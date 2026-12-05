@@ -1,7 +1,7 @@
 """Briques des relevés (services/bricks/content_stats.py, services/bricks/account.py) : âge et paliers des vidéos,
 heure d'une cible, abonnés, compte à reconnecter, Drive presque plein."""
 import itertools
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 import pytest
 from sqlalchemy import func, select
@@ -197,7 +197,8 @@ async def test_follower_milestone_crossed_once(pg_session):
     assert await brick.evaluate(ctx, {"value": 1000}, first[0])
     assert not await brick.evaluate(ctx, {"value": 500}, first[0])
     out = await brick.run(ctx, {"value": 1000}, again[0])
-    assert (out["account.id"], out["account.followers"]) == (f"instagram:{acc.id}", 1010)
+    assert (out["account.account"], out["account.followers"]) == (f"instagram:{acc.id}", 1010)
+    assert first[0].subject == ("instagram_account", acc.id)
 
 
 class _Podcast(base.PlatformAdapter):
@@ -257,18 +258,20 @@ async def test_reconnect_signalled_once_per_occurrence(pg_session):
     with platforms.registered(_Podcast()):
         first = await account.reconnect_events(db, *window)
     again = await account.reconnect_events(db, *window)
-    assert [e.subject for e in first] == [e.subject for e in again] == [("account", acc.id)]
+    assert [e.subject for e in first] == [e.subject for e in again] == [("instagram_account", acc.id)]
     assert await _store(db, first + again) == 1
 
-    acc.needs_reconnect = False
-    await db.commit()
-    acc.needs_reconnect, acc.updated_at = True, now + timedelta(minutes=5)
-    await db.commit()
-    later = await account.reconnect_events(db, now + timedelta(minutes=1), now + timedelta(minutes=10))
-    assert len(later) == 1 and later[0].dedup != first[0].dedup
-    assert await _store(db, later) == 2
-    out = await _brick("account.reconnect.needed").run(_ctx(db, u), {}, later[0])
-    assert out["account.id"] == f"instagram:{acc.id}"
+    found = []
+    for at, since, until in ((datetime(2026, 1, 5, 10), datetime(2026, 1, 5), datetime(2026, 1, 5, 12)),
+                             (datetime(2026, 1, 5, 18), datetime(2026, 1, 5, 12), datetime(2026, 1, 6)),
+                             (datetime(2026, 1, 6, 9), datetime(2026, 1, 6), datetime(2026, 1, 7))):
+        acc.updated_at = at
+        await db.commit()
+        found += await account.reconnect_events(db, since, until)
+    assert len(found) == 3 and found[0].dedup == found[1].dedup != found[2].dedup
+    assert await _store(db, found) == 3
+    out = await _brick("account.reconnect.needed").run(_ctx(db, u), {}, found[2])
+    assert out["account.account"] == f"instagram:{acc.id}"
 
 
 @pytest.mark.real_db
@@ -305,6 +308,7 @@ async def test_target_30_minutes_before(pg_session):
     assert not await brick.evaluate(ctx, {"minutes": -15}, events[0])
     out = await brick.run(ctx, {"minutes": -30}, events[0])
     assert (out["post.id"], out["post.ref"], out["target.id"]) == (post.id, "kiwi/1", target.id)
+    assert set(out) == set(brick.outputs) and out["target.scheduled_at"] == at.isoformat() + "Z"
 
 
 @pytest.mark.real_db
@@ -323,3 +327,58 @@ async def test_drive_almost_full_reads_the_storage_event(pg_session):
     assert isinstance(brick.source, cm_bricks.Outbox) and row.key == brick.key
     out = await brick.run(_ctx(db, u), {}, cm_bricks.Emitted.from_row(row))
     assert out == {"drive.id": link.id, "drive.name": "Drive principal", "drive.state": "almost_full"}
+    assert await brick.evaluate(_ctx(db, u), {}, cm_bricks.Emitted.from_row(row))
+    stranger = User(email="autre@t.dev", name="autre", hashed_password="x", is_active=True)
+    db.add(stranger)
+    await db.flush()
+    assert not await brick.evaluate(_ctx(db, stranger), {}, cm_bricks.Emitted.from_row(row))
+    assert (await brick.run(_ctx(db, stranger), {}, cm_bricks.Emitted.from_row(row)))["drive.name"] is None
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_video_of_another_drawer_is_refused(pg_session):
+    db, now = pg_session, utcnow()
+    u = await _user(db)
+    stranger = User(email="autre@t.dev", name="autre", hashed_password="x", is_active=True)
+    db.add(stranger)
+    await db.flush()
+    v = await _video(db, await _ig(db, u), now - timedelta(hours=48, minutes=1), likes=500, stats_updated_at=now)
+    await db.commit()
+    event = (await content_stats.age_events(db, now - timedelta(minutes=5), now))[0]
+    assert await _brick("content.video.age").evaluate(_ctx(db, u), {"hours": 48}, event)
+    assert not await _brick("content.video.age").evaluate(_ctx(db, stranger), {"hours": 48}, event)
+    metric = _brick("content.video.metric")
+    assert await metric.evaluate(_ctx(db, u, {"video.id": v.id}), {"metric": "likes", "value": 100})
+    assert not await metric.evaluate(_ctx(db, stranger, {"video.id": v.id}), {"metric": "likes", "value": 100})
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_milestone_is_not_crossed_again_after_a_drop(pg_session):
+    db, now = pg_session, utcnow()
+    u = await _user(db)
+    acc = await _ig(db, u)
+    published = now - timedelta(hours=30)
+    v = await _video(db, acc, published)
+    db.add_all([CmVideoSnapshot(video_id=v.id, at=published + timedelta(hours=h), likes=n)
+                for h, n in ((1, 5), (10, 120), (20, 90))])
+    db.add(CmVideoSnapshot(video_id=v.id, at=now - timedelta(minutes=2), likes=130))
+    await db.commit()
+    assert await content_stats.threshold_events(db, now - timedelta(minutes=15), now) == []
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_first_snapshot_of_an_old_video_is_only_a_base(pg_session):
+    db, now = pg_session, utcnow()
+    u = await _user(db)
+    acc = await _ig(db, u)
+    v = await _video(db, acc, now - timedelta(days=5))
+    db.add(CmVideoSnapshot(video_id=v.id, at=now - timedelta(minutes=2), likes=300))
+    await db.commit()
+    assert await content_stats.threshold_events(db, now - timedelta(minutes=15), now) == []
+    db.add(CmVideoSnapshot(video_id=v.id, at=now + timedelta(minutes=10), likes=520))
+    await db.commit()
+    later = await content_stats.threshold_events(db, now, now + timedelta(minutes=15))
+    assert [e.data["step"] for e in later] == [500]

@@ -11,7 +11,7 @@ from fastapi import HTTPException
 from sqlalchemy import func, select
 
 from src.core.time import utcnow
-from src.models.cm import T_CANCELLED, T_DRAFT, T_FAILED, CmPost, CmTarget
+from src.models.cm import POST_READY, T_CANCELLED, T_DRAFT, T_FAILED, CmPost, CmTarget
 from src.models.cm_events import CmEvent
 from src.services import cm_access, cm_posts, cm_references
 from src.services import cm_bricks as b
@@ -21,6 +21,9 @@ from src.services.bricks.content_sources import account_value, parse_account
 
 R = b.Reason
 MAX_DELAY_MINUTES = 30 * 24 * 60
+NOT_COPIED = ("title", "caption", "hashtags", "description", "tags", "cover_timestamp_ms", "children")
+# Majorant par exécution : une cible au plus par plateforme.
+PUBLISH_COST = b.Cost({"ig_publish": 1, "youtube_upload": 1})
 
 
 @dataclass
@@ -37,11 +40,18 @@ def _failed(e: HTTPException) -> b.Outcome:
     return b.Outcome("failed", str(e.detail))
 
 
-async def _post(ctx: b.RunContext) -> Optional[CmPost]:
+async def _post(ctx: b.RunContext, lock: bool) -> Optional[CmPost]:
     stmt = select(CmPost).where(CmPost.id == subject(ctx, "post.id"), ctx.tenant.where(CmPost))
-    if not ctx.dry:
+    if lock:
         stmt = stmt.with_for_update()
     return (await ctx.db.execute(stmt)).scalar_one_or_none()
+
+
+async def _post_or_refusal(ctx: b.RunContext, lock: bool) -> tuple[Optional[CmPost], Optional[b.Outcome]]:
+    if subject(ctx, "post.id") is None:
+        return None, b.Outcome("skipped", R.NO_POST)
+    post = await _post(ctx, lock)
+    return post, None if post is not None else b.Outcome("failed", R.NOT_FOUND)
 
 
 async def _targets(ctx: b.RunContext, post: CmPost) -> list[CmTarget]:
@@ -59,15 +69,34 @@ async def _slot(ctx: b.RunContext, params: dict, platform: str, account_id: int)
     return await cm_posts.next_free_slot(ctx.db, platform, account_id, after=utcnow())
 
 
-async def _add_plan(ctx: b.RunContext, params: dict) -> tuple[Optional[CmPost], list[_Wanted], list[dict]]:
-    """(publication, cibles à ajouter, plateformes ignorées avec leur raison)."""
-    post = await _post(ctx)
-    if post is None:
-        return None, [], []
+async def _options(ctx: b.RunContext, post: CmPost, platform: str, acc) -> tuple[dict, Optional[dict]]:
+    """Options de la dernière cible non annulée du compte dans le tiroir, sans ses textes, et la plateforme ignorée
+    si le compte ne peut pas publier ou si ces options sont refusées."""
+    last = await ctx.db.scalar(select(CmTarget.options).join(CmPost, CmPost.id == CmTarget.post_id).where(
+        CmTarget.platform == platform, CmTarget.account_id == acc.id, CmTarget.status != T_CANCELLED,
+        ctx.tenant.where(CmPost)).order_by(CmTarget.id.desc()).limit(1))
+    options = {k: v for k, v in (last or {}).items() if k not in NOT_COPIED}
+    if not cm.can_publish(platform, acc):
+        return options, {"platform": platform, "reason": str(R.CANNOT_PUBLISH),
+                         "message": "Compte à reconnecter ou module indisponible."}
+    try:
+        cm.normalize_options(platform, acc, options, post.title, post.caption or "")
+    except HTTPException as e:
+        return options, {"platform": platform, "reason": str(R.OPTIONS_REFUSED if options else R.OPTIONS_MISSING),
+                         "message": str(e.detail)}
+    return options, None
+
+
+async def _add_plan(ctx: b.RunContext, params: dict, lock: bool) \
+        -> tuple[Optional[CmPost], list[_Wanted], list[dict], Optional[b.Outcome]]:
+    """(publication, cibles à ajouter, plateformes ignorées avec leur raison, refus de toute l'action)."""
+    post, refused = await _post_or_refusal(ctx, lock)
+    if refused:
+        return None, [], [], refused
     existing = await _targets(ctx, post)
     active = {t.platform for t in existing if t.status != T_CANCELLED}
     removed = {t.platform for t in existing if t.removed_at is not None}
-    owned = {(p, acc.id) for p, acc in await cm.tenant_accounts(ctx.db, ctx.tenant)}
+    owned = {(p, acc.id): acc for p, acc in await cm.tenant_accounts(ctx.db, ctx.tenant)}
     wanted: list[_Wanted] = []
     skipped: list[dict] = []
     for value in params["accounts"]:
@@ -80,13 +109,17 @@ async def _add_plan(ctx: b.RunContext, params: dict) -> tuple[Optional[CmPost], 
         elif acc not in owned or not cm_access.can_edit_account(ctx.tenant, *acc):
             reason = R.ACCESS_REMOVED
         else:
+            options, refusal = await _options(ctx, post, platform, owned[acc])
+            if refusal:
+                skipped.append(refusal)
+                continue
             when = await _slot(ctx, params, *acc)
             if when is not None:
-                wanted.append(_Wanted(platform=platform, account_id=acc[1], scheduled_at=when))
+                wanted.append(_Wanted(platform=platform, account_id=acc[1], scheduled_at=when, options=options))
                 continue
-            reason = "no_free_slot"
+            reason = R.NO_FREE_SLOT
         skipped.append({"platform": platform, "reason": str(reason)})
-    return post, wanted, skipped
+    return post, wanted, skipped, None
 
 
 def _add_outcome(post: CmPost, added: list[dict], skipped: list[dict], produced=()) -> b.Outcome:
@@ -97,50 +130,57 @@ def _add_outcome(post: CmPost, added: list[dict], skipped: list[dict], produced=
 
 
 async def _add_dry(ctx: b.RunContext, params: dict) -> b.Outcome:
-    post, wanted, skipped = await _add_plan(ctx, params)
-    if post is None:
-        return b.Outcome("failed", "not_found")
+    post, wanted, skipped, refused = await _add_plan(ctx, params, lock=False)
+    if refused:
+        return refused
     added = [{"platform": w.platform, "account": account_value(w.platform, w.account_id), "target_id": None,
-              "scheduled_at": w.scheduled_at.isoformat()} for w in wanted]
+              "scheduled_at": cm.iso(w.scheduled_at)} for w in wanted]
     return _add_outcome(post, added, skipped)
 
 
 async def _add_run(ctx: b.RunContext, params: dict) -> b.Outcome:
-    post, wanted, skipped = await _add_plan(ctx, params)
-    if post is None:
-        return b.Outcome("failed", "not_found")
+    post, wanted, skipped, refused = await _add_plan(ctx, params, lock=True)
+    if refused:
+        return refused
     rows: list[CmTarget] = []
     if wanted:
         try:
-            rows, refused, _ = await cm_posts.add_targets(ctx.db, ctx.tenant, post, wanted, skip_removed=True)
+            rows, ignored, _ = await cm_posts.add_targets(ctx.db, ctx.tenant, post, wanted, skip_removed=True)
         except HTTPException as e:
             return _failed(e)
         skipped += [{"platform": s["platform"], "reason": str(R.REMOVED if s["status"] == "REMOVED"
-                                                              else R.ALREADY_PRESENT)} for s in refused]
+                                                              else R.ALREADY_PRESENT)} for s in ignored]
     added = [{"platform": t.platform, "account": account_value(t.platform, t.account_id), "target_id": t.id,
-              "scheduled_at": t.scheduled_at.isoformat()} for t in rows]
+              "scheduled_at": cm.iso(t.scheduled_at)} for t in rows]
     return _add_outcome(post, added, skipped, [("target", t.id) for t in rows])
 
 
-async def _draft_plan(ctx: b.RunContext) -> tuple[Optional[CmPost], Optional[b.Outcome]]:
-    post = await _post(ctx)
-    if post is None:
-        return None, b.Outcome("failed", "not_found")
-    if post.draft_at is None:
-        return post, b.Outcome("skipped", "not_draft", {"post.id": post.id})
+async def _draft_plan(ctx: b.RunContext, params: dict, lock: bool) -> tuple[Optional[CmPost], Optional[b.Outcome]]:
+    """Mêmes refus que `cm_posts.schedule_draft`, sans rien écrire."""
+    post, refused = await _post_or_refusal(ctx, lock)
+    if refused:
+        return None, refused
+    output = {"post.id": post.id}
+    if post.status != POST_READY or post.draft_at is None:
+        return post, b.Outcome("skipped", R.NOT_DRAFT, output)
     drafts = [t for t in await _targets(ctx, post) if t.status == T_DRAFT]
-    if not any(cm_access.can_edit_account(ctx.tenant, t.platform, t.account_id) for t in drafts):
-        return post, b.Outcome("skipped", R.ACCESS_REMOVED, {"post.id": post.id})
+    if not drafts:
+        return post, b.Outcome("skipped", R.NOTHING_TO_SCHEDULE, output)
+    mine = [t for t in drafts if cm_access.can_edit_account(ctx.tenant, t.platform, t.account_id)]
+    if not mine:
+        return post, b.Outcome("skipped", R.ACCESS_REMOVED, output)
+    if params.get("when") != "now" and any(t.scheduled_at <= utcnow() for t in mine):
+        return post, b.Outcome("failed", R.SCHEDULE_PASSED, output)
     return post, None
 
 
 async def _draft_dry(ctx: b.RunContext, params: dict) -> b.Outcome:
-    post, refused = await _draft_plan(ctx)
+    post, refused = await _draft_plan(ctx, params, lock=False)
     return refused or b.Outcome("ok", None, {"post.id": post.id})
 
 
 async def _draft_run(ctx: b.RunContext, params: dict) -> b.Outcome:
-    post, refused = await _draft_plan(ctx)
+    post, refused = await _draft_plan(ctx, params, lock=True)
     if refused:
         return refused
     try:
@@ -161,31 +201,41 @@ async def _retried(ctx: b.RunContext, target_id: int) -> bool:
     return found is not None
 
 
-async def _retry_plan(ctx: b.RunContext) -> tuple[Optional[CmTarget], Optional[CmPost], Optional[b.Outcome]]:
-    stmt = select(CmTarget).where(CmTarget.id == subject(ctx, "target.id"))
-    if not ctx.dry:
-        stmt = stmt.with_for_update()
-    t = (await ctx.db.execute(stmt)).scalar_one_or_none()
-    post = await ctx.db.scalar(select(CmPost).where(CmPost.id == t.post_id, ctx.tenant.where(CmPost))) if t else None
-    if t is None or post is None:
-        return None, None, b.Outcome("failed", "not_found")
+async def _retry_plan(ctx: b.RunContext, lock: bool) \
+        -> tuple[Optional[CmTarget], Optional[CmPost], Optional[b.Outcome]]:
+    if subject(ctx, "target.id") is None:
+        return None, None, b.Outcome("skipped", R.NO_TARGET)
+    stmt = select(CmTarget, CmPost).join(CmPost, CmPost.id == CmTarget.post_id).where(
+        CmTarget.id == subject(ctx, "target.id"), ctx.tenant.where(CmPost))
+    if lock:
+        stmt = stmt.with_for_update(of=CmTarget)
+    row = (await ctx.db.execute(stmt)).one_or_none()
+    if row is None:
+        return None, None, b.Outcome("failed", R.NOT_FOUND)
+    t, post = row
     output = {"target.id": t.id}
     if not cm_access.can_edit_account(ctx.tenant, t.platform, t.account_id):
         return t, post, b.Outcome("skipped", R.ACCESS_REMOVED, output)
     if t.status != T_FAILED:
-        return t, post, b.Outcome("skipped", "not_failed", output)
+        return t, post, b.Outcome("skipped", R.NOT_FAILED, output)
     if await _retried(ctx, t.id):
-        return t, post, b.Outcome("skipped", "already_retried", output)
+        return t, post, b.Outcome("skipped", R.ALREADY_RETRIED, output)
+    try:
+        acc = await cm.get_account(ctx.db, ctx.tenant, t.platform, t.account_id)
+    except HTTPException:
+        return t, post, b.Outcome("skipped", R.ACCESS_REMOVED, output)
+    if not cm.can_publish(t.platform, acc):
+        return t, post, b.Outcome("skipped", R.CANNOT_PUBLISH, output)
     return t, post, None
 
 
 async def _retry_dry(ctx: b.RunContext, params: dict) -> b.Outcome:
-    t, _, refused = await _retry_plan(ctx)
+    t, _, refused = await _retry_plan(ctx, lock=False)
     return refused or b.Outcome("ok", None, {"target.id": t.id})
 
 
 async def _retry_run(ctx: b.RunContext, params: dict) -> b.Outcome:
-    t, post, refused = await _retry_plan(ctx)
+    t, post, refused = await _retry_plan(ctx, lock=True)
     if refused:
         return refused
     try:
@@ -195,10 +245,10 @@ async def _retry_run(ctx: b.RunContext, params: dict) -> b.Outcome:
     return b.Outcome("ok", None, {"target.id": t.id})
 
 
-async def _ref_plan(ctx: b.RunContext, refs: dict) -> tuple[Optional[CmPost], Optional[b.Outcome]]:
-    post = await _post(ctx)
-    if post is None:
-        return None, b.Outcome("failed", "not_found")
+async def _ref_plan(ctx: b.RunContext, refs: dict, lock: bool) -> tuple[Optional[CmPost], Optional[b.Outcome]]:
+    post, refused = await _post_or_refusal(ctx, lock)
+    if refused:
+        return None, refused
     if not _can_edit_all(ctx, await _targets(ctx, post)):
         return post, b.Outcome("skipped", R.ACCESS_REMOVED, {"post.id": post.id})
     try:
@@ -210,12 +260,12 @@ async def _ref_plan(ctx: b.RunContext, refs: dict) -> tuple[Optional[CmPost], Op
 
 def _ref_action(value_of):
     async def dry(ctx: b.RunContext, params: dict) -> b.Outcome:
-        post, refused = await _ref_plan(ctx, {params["key"]: value_of(params)})
+        post, refused = await _ref_plan(ctx, {params["key"]: value_of(params)}, lock=False)
         return refused or b.Outcome("ok", None, {"post.id": post.id})
 
     async def run(ctx: b.RunContext, params: dict) -> b.Outcome:
         refs = {params["key"]: value_of(params)}
-        post, refused = await _ref_plan(ctx, refs)
+        post, refused = await _ref_plan(ctx, refs, lock=True)
         if refused:
             return refused
         await cm_references.set_post_refs(ctx.db, cm_references.row_drawer(post), post.id, refs, set_by="chain",
@@ -239,7 +289,7 @@ b.action(
         "delay_minutes": {"type": "integer", "minimum": 0, "maximum": MAX_DELAY_MINUTES, "default": 0,
                           "x-show-if": {"when": "delay"}}}},
     outputs={"post.id": "post", "added": "json", "skipped": "json"},
-    needs=("post",), effect="publish", run=_add_run, dry_run=_add_dry,
+    needs=("post",), effect="publish", cost=PUBLISH_COST, run=_add_run, dry_run=_add_dry,
 )
 
 b.action(
@@ -248,7 +298,8 @@ b.action(
     summary="programmer le brouillon", summary_en="schedule the draft",
     params={"type": "object", "properties": {
         "when": {"type": "string", "enum": ["planned", "now"], "default": "planned"}}},
-    outputs={"post.id": "post"}, needs=("post",), effect="publish", run=_draft_run, dry_run=_draft_dry,
+    outputs={"post.id": "post"}, needs=("post",), effect="publish", cost=PUBLISH_COST,
+    run=_draft_run, dry_run=_draft_dry,
 )
 
 b.action(
@@ -256,7 +307,8 @@ b.action(
     label="Relancer la publication", label_en="Retry the post",
     summary="relancer la publication en échec", summary_en="retry the failed post",
     params={"type": "object", "properties": {}},
-    outputs={"target.id": "target"}, needs=("target",), effect="publish", run=_retry_run, dry_run=_retry_dry,
+    outputs={"target.id": "target"}, needs=("target",), effect="publish", cost=PUBLISH_COST,
+    run=_retry_run, dry_run=_retry_dry,
 )
 
 b.action(

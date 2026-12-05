@@ -67,13 +67,22 @@ Toutes les fonctions d'exécution sont des coroutines.
   essai.
 - `Outcome(status, reason=None, output={}, produced=())` : `status` parmi `ok`, `skipped`, `failed`, `waiting`
   (`ValueError` sinon) ; `output` porte les sorties déclarées ; `produced` les objets créés, `(type, id)`.
-- Raisons nommées (`cm_bricks.Reason`) : `already_present`, `removed`, `access_removed`, `brick_cut`,
-  `brick_missing`, `brick_outdated`, `quota`, `timeout`, `depth_max`, `hourly_cap`. `reason` reste un texte libre :
-  un échec peut porter le code d'erreur de la plateforme.
+- Raisons nommées (`cm_bricks.Reason`) : `already_present`, `removed`, `access_removed`, `not_found`, `no_post`,
+  `no_target`, `not_draft`, `nothing_to_schedule`, `schedule_passed`, `not_failed`, `already_retried`,
+  `no_free_slot`, `options_missing`, `options_refused`, `cannot_publish`, `invalid`, `unknown_reference`,
+  `brick_cut`, `brick_missing`, `brick_outdated`, `quota`, `timeout`, `depth_max`, `hourly_cap`. `reason` reste un
+  texte libre : un échec peut porter le code d'erreur de la plateforme.
 - `event` : `Emitted(key, drawer, subject=None, data={}, dedup=None)`, mêmes champs que `cm_events.emit` ;
   `Emitted.from_row(row)` le tire d'une ligne `cm_events`.
-- `Poll.fn(db, since, until)` et `history(db, since, until)` rendent la liste des `Emitted` de la fenêtre ; `history`
-  sert à l'essai.
+- **Tiroir** : chaque `evaluate` de déclencheur commence par `cm_bricks.in_drawer(ctx.tenant, event)` (même
+  organisation, sinon même personne hors organisation) ; un événement d'un autre tiroir est refusé. Toute lecture par
+  id (cible, publication, vidéo, Drive) dans `run` ou une condition filtre le tiroir de `ctx.tenant`.
+- `Poll.fn(db, since, until)` et `history(db, since, until)` rendent la liste des `Emitted` de la fenêtre
+  `since < t <= until` ; `history` sert à l'essai.
+- **Fenêtres qui se chevauchent** : une ligne horodatée avant son commit peut être validée après le passage qui
+  couvrait son instant. Le moteur relit donc `since - marge` à chaque passage, et `Poll.fn` doit rester idempotente :
+  chaque `Emitted` d'un `Poll` porte un `dedup` stable (même occurrence, même `dedup`), que l'unicité de `cm_events`
+  écarte à la relecture.
 
 ### Sources de choix
 
@@ -96,7 +105,8 @@ b.source("twitch.channels", twitch_service.channels_of)   # fn(db, tenant), fonc
 `cm_bricks.discover()` importe chaque module de `services/bricks/` (au démarrage de l'API, et au premier `catalog()`,
 `templates()`, `announced()` ou `sources()`). Un module n'est importé qu'une fois. **Tout ou rien** : un module qui
 lève à l'import est journalisé, ne garde aucune de ses briques, modèles, annonces, sources ni producteurs, et n'est
-plus réimporté ; l'API démarre quand même.
+plus réimporté ; un module de briques qu'il a importé est oublié avec lui et réimporté à son tour. L'API démarre quand
+même.
 
 ### Producteur
 
@@ -123,6 +133,29 @@ produisent, d'après `platforms.ALL` à chaque lecture (une plateforme ajoutée,
 Toutes en version 1, sans `run`, `available` faux : inutilisables tant que leur service n'est pas branché.
 `platform` est une énumération tirée du registre, pas une `x-source`.
 
+### Briques de Content, des comptes et du stockage
+
+| clé | type | source | sujet | ce qu'elle fait |
+|---|---|---|---|---|
+| `content.target.scheduled`, `.published`, `.failed`, `.cancelled`, `.removed` | déclencheur | `Outbox` | `target` | événement de cible de `cm_events` |
+| `content.target.time` | déclencheur | `Poll` 1 min | `target` | `minutes` avant ou après l'heure prévue d'une cible |
+| `content.video.age` | déclencheur | `Poll` 5 min | `video` | vidéo qui atteint `hours` h, chiffres du dernier relevé |
+| `content.video.threshold` | déclencheur | `Poll` 15 min | `video` | palier franchi au-dessus du plus haut chiffre déjà relevé |
+| `account.followers.threshold` | déclencheur | `Poll` 1 h | `<plateforme>_account` | palier d'abonnés au-dessus du plus haut des jours précédents |
+| `account.reconnect.needed` | déclencheur | `Poll` 15 min | `<plateforme>_account` | compte à reconnecter, une fois par jour au plus |
+| `storage.drive.almost_full` | déclencheur | `Outbox` | `drive` | Drive presque plein ou plein |
+| `content.post.on_platform`, `content.target.status`, `content.video.metric` | condition | | | publication sur une plateforme, état d'une cible, chiffre d'une vidéo |
+| `content.post.add_platforms` | action `publish` | | `post` | ajoute des comptes ; options reprises de la dernière cible non annulée du compte, sans ses textes ; compte refusé ignoré (`options_missing`, `options_refused`, `cannot_publish`) |
+| `content.post.schedule_draft`, `content.target.retry` | action `publish` | | `post`, `target` | programme un brouillon, relance une fois une cible en échec |
+| `content.post.set_reference`, `content.post.clear_reference` | action `write` | | `post` | pose ou efface une référence |
+
+Les trois actions `publish` déclarent le majorant `Cost({"ig_publish": 1, "youtube_upload": 1})`. Un compte est
+désigné par `<plateforme>:<id>` (sorties de type `account`). Filtres communs des déclencheurs : `platforms`,
+`accounts`, `groups`.
+
+Sources enregistrées (`services/bricks/content_sources.py`) : `platforms`, `accounts` (comptes du tiroir), `groups`
+(groupes visibles par la personne), `ref_keys` (clés de référence du tiroir).
+
 ### Versionnage
 
 Une automatisation garde `key` et `version` de chaque bloc. Paramètre facultatif ou sortie ajoutés : même version.
@@ -144,11 +177,11 @@ anglais, `group` = fournisseur, règle `auto` de la brique ; la description est 
 ## 2. Modèles et annonces
 
 ```python
-b.announce("content.video.aged", "trigger", "content", "relevé horaire à brancher")
+b.announce("content.video.trending", "trigger", "content", "tendance à brancher")
 b.template("content.catch_up", provider="content", jobs=("video_creator",),
     title="Rattrapage", title_en="Catch-up", description="…", description_en="…", gain="…", gain_en="…",
     definition={
-        "trigger": {"key": "content.video.aged", "version": 1, "params": {"hours": 48}},
+        "trigger": {"key": "content.video.trending", "version": 1, "params": {}},
         "steps": [{"key": "content.post.publish", "version": 1, "params": {"platform": b.to_fill()}}]})
 ```
 
