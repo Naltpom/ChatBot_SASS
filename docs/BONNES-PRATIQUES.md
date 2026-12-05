@@ -1,0 +1,422 @@
+# Bonnes pratiques du site cm et de l'app Chapote CM
+
+Deux grilles (site : 31 points `S01`…`S31` ; app : 10 points `A01`…`A10`), les linters qui les appliquent, le stock
+d'écarts gelé et les procédures pour le faire baisser sans gêner les branches en cours. Les identifiants sont stables :
+le script `node shared/bonnes-pratiques.mjs score` les reprend tels quels.
+
+Règles générales de code : [CONVENTIONS.md](CONVENTIONS.md). Organisation et sens des imports :
+[ARCHITECTURE.md](ARCHITECTURE.md).
+
+## 1. Objectif « 100 % »
+
+Le site et l'app sont à 100 % quand les deux conditions sont vraies :
+
+1. chaque grille est à 100 % : tous ses points « adoptés » ;
+2. `cm/eslint-suppressions.json` et `mobile/eslint-suppressions.json` sont vides : plus aucune violation gelée.
+
+On y va par petits lots (une PR par lot, voir §8.9). Tout nouveau code respecte déjà les règles : le lint et le cliquet
+bloquent en CI.
+
+## 2. Cibles et outils
+
+### Navigateurs : Baseline « Widely available »
+
+- Cible du site : **Baseline « Widely available »** (fonction disponible dans tous les navigateurs principaux depuis au
+  moins 30 mois). CLAUDE.md l'écrit (« This project's Baseline target is Widely available. ») ; c'est aussi la cible
+  par défaut du plugin Modern Web Guidance.
+- Une fonction encore « Newly available » ou absente d'un navigateur : **amélioration progressive**. En CSS, dans un
+  `@supports` qui teste la fonction ; en JS, derrière un test de fonction (`if (document.startViewTransition)`,
+  `'popover' in HTMLElement.prototype`). Sans la fonction, la page reste utilisable.
+- `css/use-baseline` vérifie le CSS (données web-features embarquées dans `@eslint/css`) ; le JS et le HTML se
+  vérifient en relecture, avec le plugin des agents.
+- Statut d'une fonction : [webstatus.dev](https://webstatus.dev), [Baseline sur web.dev](https://web.dev/baseline).
+
+### Plugins des agents
+
+Déclarés dans `.claude/settings.json`, actifs dans toutes les sessions Claude Code du dépôt
+(`mobile/.claude/settings.json` active aussi `expo` pour une session ouverte dans `mobile/`).
+
+| plugin | source | partie | à quoi il sert |
+|---|---|---|---|
+| `modern-web-guidance@claude-plugins-official` ([GoogleChrome/modern-web-guidance](https://github.com/GoogleChrome/modern-web-guidance), [doc](https://developer.chrome.com/docs/modern-web-guidance)) | marketplace officielle d'Anthropic, version figée par un commit | site (`cm/`) | Guides de l'équipe Chrome : l'agent cherche (`search`) puis lit (`retrieve`) le guide d'un besoin (modale, popover, dark mode, formulaires, passkeys, performance…) avant d'écrire du HTML, du CSS ou du JS client. Il suit la cible Baseline écrite dans CLAUDE.md, qui est aussi sa cible par défaut, et donne le repli à écrire. `legacy-scan` liste le code à moderniser d'un dossier (pour un lot de correction seulement). |
+| `expo@claude-plugins-official` ([expo/skills](https://github.com/expo/skills)) | marketplace officielle d'Anthropic, version figée par un commit | app (`mobile/`) | Guides Expo : Expo Router, modules du SDK, mise à jour de SDK, build et déploiement. |
+| `building-react-native-apps@callstack-agent-skills` ([callstackincubator/agent-skills](https://github.com/callstackincubator/agent-skills)) | marketplace externe `callstack-agent-skills` (`extraKnownMarketplaces`), branche `main` du dépôt (la marketplace n'accepte qu'une branche ou un tag) ; le plugin se relit à chaque mise à jour | app (`mobile/`) | Bonnes pratiques React Native de Callstack : performance, listes, animations, rendus inutiles, taille du bundle. |
+
+Modern Web Guidance ne s'applique pas à l'app (ni DOM ni CSS) ; les plugins Callstack et Expo ne s'appliquent pas au
+site.
+
+### Linters
+
+ESLint (configuration plate) : `cm/eslint.config.js` et `mobile/eslint.config.mjs`. Règles et portée : §6.
+
+| commande | dossier | effet |
+|---|---|---|
+| `npm run lint` | `cm/`, `mobile/` | `eslint --pass-on-unpruned-suppressions` : échoue sur toute violation non gelée ; ne bloque pas une violation gelée corrigée |
+| `npm run lint:prune` | `cm/`, `mobile/` | `eslint --prune-suppressions` : retire du fichier de suppressions ce qui ne se produit plus |
+| `node shared/bonnes-pratiques.mjs cliquet --base origin/master` | racine | refuse une entrée nouvelle ou un compteur en hausse dans un fichier de suppressions (§8.3) |
+| `node shared/bonnes-pratiques.mjs score [--json]` | racine | mesure les deux grilles et le stock gelé par règle |
+
+## 3. Score
+
+- Chaque point est **adopté** (1), **partiel** (0,5) ou **absent** (0), d'après sa mesure (§4.2, §5.2).
+- Score d'une grille = (adoptés + 0,5 × partiels) / nombre de points, arrondi à l'entier.
+- Mesuré sur `cm/src` et `mobile/src` hors `core/` (copies générées de `shared/cm-core`).
+
+| grille | adoptés | partiels | absents | score sur 18cfa2e4 |
+|---|---|---|---|---|
+| site (31) | 15 | 5 | 11 | 56 % |
+| app (10) | 5 | 4 | 1 | 70 % |
+
+## 4. Grille du site (cm/)
+
+### 4.1 Points
+
+| id | point | faire / ne pas faire | source | vérification | état |
+|---|---|---|---|---|---|
+| S01 | Dark mode natif | Faire : `color-scheme` sur `:root` et les zones qui changent de thème. Ne pas faire : recolorer à la main les contrôles natifs. | [MDN](https://developer.mozilla.org/en-US/docs/Web/CSS/color-scheme), guide `dark-mode` | mesure | adopté |
+| S02 | Mouvement réduit | Faire : toute animation non essentielle coupée sous `prefers-reduced-motion: reduce` (CSS ou `matchMedia`). Ne pas faire : animation sans repli. | [MDN](https://developer.mozilla.org/en-US/docs/Web/CSS/@media/prefers-reduced-motion), guide `motion` | mesure, relecture | adopté |
+| S03 | `:focus-visible` | Faire : anneau de focus sur `:focus-visible`. Ne pas faire : `outline: none` sans style de remplacement. | [MDN](https://developer.mozilla.org/en-US/docs/Web/CSS/:focus-visible), guides `natural-interactions`, `accessibility` | mesure, relecture | adopté |
+| S04 | Unités `dvh` / `svh` | Faire : `dvh`, `svh`, `lvh` pour la hauteur d'écran ; `vh` seulement en repli juste avant. Ne pas faire : `100vh` seul sur mobile. | [MDN](https://developer.mozilla.org/en-US/docs/Web/CSS/length#relative_length_units_based_on_viewport), guide `responsive-design` | mesure | adopté |
+| S05 | `aspect-ratio` | Faire : `aspect-ratio`. Ne pas faire : astuce du `padding-top` en %. | [MDN](https://developer.mozilla.org/en-US/docs/Web/CSS/aspect-ratio), guide `responsive-design` | mesure | adopté |
+| S06 | Images différées | Faire : `loading="lazy"` sur les images hors du premier écran, `width`/`height` posés. Ne pas faire : chargeur JS maison. | [MDN](https://developer.mozilla.org/en-US/docs/Web/HTML/Element/img#loading), guide `optimize-image-priority` | mesure, relecture | adopté |
+| S07 | Formulaires et autofill | Faire : `autoComplete` exact (`email`, `current-password`, `one-time-code`…) et `inputMode` adapté. Ne pas faire : champ sans indication. | [MDN autocomplete](https://developer.mozilla.org/en-US/docs/Web/HTML/Attributes/autocomplete), [MDN inputmode](https://developer.mozilla.org/en-US/docs/Web/HTML/Global_attributes/inputmode), guide `autofill-sign-in-form` | mesure, relecture | adopté |
+| S08 | Passkeys | Faire : WebAuthn (`navigator.credentials`) pour la connexion forte. Ne pas faire : second facteur maison quand une passkey suffit. | [MDN](https://developer.mozilla.org/en-US/docs/Web/API/Web_Authentication_API), guide `passkeys` | mesure | adopté |
+| S09 | Presse-papiers asynchrone | Faire : `navigator.clipboard.writeText`. Ne pas faire : `document.execCommand('copy')`. | [MDN](https://developer.mozilla.org/en-US/docs/Web/API/Clipboard_API), guide `copy-button` | mesure | adopté |
+| S10 | `<details>` natif | Faire : `<details>`/`<summary>` pour plier et déplier. Ne pas faire : accordéon en JS avec état React seul. | [MDN](https://developer.mozilla.org/en-US/docs/Web/HTML/Element/details), guide `accordion` | mesure, relecture | adopté |
+| S11 | Scroll snap | Faire : `scroll-snap-type` / `scroll-snap-align` pour les carrousels. Ne pas faire : calcul de position au défilement en JS. | [MDN](https://developer.mozilla.org/en-US/docs/Web/CSS/CSS_scroll_snap), guide `carousel` | mesure | adopté |
+| S12 | `accent-color` | Faire : `accent-color` pour teinter cases, radios, curseurs. Ne pas faire : contrôle natif redessiné pour la couleur. | [MDN](https://developer.mozilla.org/en-US/docs/Web/CSS/accent-color), guide `brand-consistent-forms` | mesure | adopté |
+| S13 | Observers | Faire : `IntersectionObserver`, `ResizeObserver`, `MutationObserver`. Ne pas faire : mesures dans un écouteur `scroll` ou `resize`. | [MDN](https://developer.mozilla.org/en-US/docs/Web/API/Intersection_Observer_API), guide `lazy-load-video-and-audio` (`IntersectionObserver`) | mesure, relecture | adopté |
+| S14 | Syntaxe JS propre | Faire : `let`/`const`, `fetch` par le module d'appels HTTP. Ne pas faire : `var`, `XMLHttpRequest`, `eval`. | [MDN fetch](https://developer.mozilla.org/en-US/docs/Web/API/Fetch_API), guide `js` | `no-var`, mesure | adopté |
+| S15 | PWA | Faire : manifeste lié dans `cm/index.html` et `theme-color` clair et sombre. Ne pas faire : retirer l'un ou l'autre. | [MDN](https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps/Manifest), guide `install-web-app` | mesure, relecture (`theme-color` clair et sombre) | adopté |
+| S16 | `<dialog>` | Faire : toute modale est un `<dialog>` ouvert par `showModal()` (focus, Échap, fond inerte natifs). Ne pas faire : `div` avec `aria-modal`, piège à focus et blocage du défilement à la main. | [MDN](https://developer.mozilla.org/en-US/docs/Web/HTML/Element/dialog), guides `dialog`, `prevent-page-scroll-under-modal-dialog` | mesure, relecture | partiel |
+| S17 | Container queries | Faire : un composant se met en page selon son conteneur (`container-type`, `@container`) ; `@media` de largeur pour la mise en page de la page. Ne pas faire : `@media` de largeur dans le CSS d'un composant réutilisable. | [MDN](https://developer.mozilla.org/en-US/docs/Web/CSS/CSS_containment/Container_queries), guide `size-aware-styling` | mesure, relecture | partiel |
+| S18 | `:has()` | Faire : style d'un parent selon son contenu par `:has()` (`body:has(dialog[open])`). Ne pas faire : écrire `document.body.style` ou une classe de parent depuis JS pour ça. | [MDN](https://developer.mozilla.org/en-US/docs/Web/CSS/:has), guide `child-state-based-styling` | mesure | partiel |
+| S19 | Barre de défilement | Faire : `scrollbar-width` ; `scrollbar-gutter` et `scrollbar-color`, chacune dans un `@supports` qui la teste ; `::-webkit-scrollbar` seulement en repli dans `@supports not (scrollbar-color: auto)`. Ne pas faire : `::-webkit-scrollbar` seul. | [MDN](https://developer.mozilla.org/en-US/docs/Web/CSS/scrollbar-color), guide `customize-scrollbar-color-and-thickness` | `css/use-baseline`, mesure | partiel |
+| S20 | Dates | Faire : affichage par `Intl` (`DateTimeFormat`, `RelativeTimeFormat`), calcul par une fonction de `shared/cm-core` ; `Temporal` derrière un test de fonction. Ne pas faire : date assemblée à la main (`getMonth() + 1`, `padStart`). | [MDN Intl](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Intl), [MDN Temporal](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Temporal), guide `support-global-calendar-systems` | mesure | partiel |
+| S21 | Propriétés logiques | Faire : `margin-inline-start`, `inset-inline-end`, `text-align: start`… pour ce qui doit s'inverser en écriture de droite à gauche. Ne pas faire : `left`/`right` par habitude ; un `left`/`right` qui ne doit pas s'inverser reste physique. | [MDN](https://developer.mozilla.org/en-US/docs/Web/CSS/CSS_logical_properties_and_values), guide `css` | mesure, relecture | absent |
+| S22 | Nesting CSS | Faire : états et enfants d'un composant imbriqués dans sa règle (`&:hover`, `.x { .y {} }`). Ne pas faire : répéter le sélecteur parent sur dix règles. | [MDN](https://developer.mozilla.org/en-US/docs/Web/CSS/CSS_nesting), guide `css` | mesure | absent |
+| S23 | `@layer` | Faire : ordre des couches déclaré une fois (`@layer reset, base, composants, utilitaires`). Ne pas faire : gagner la cascade par `!important` ou des sélecteurs alourdis. | [MDN](https://developer.mozilla.org/en-US/docs/Web/CSS/@layer), guide `css` | mesure, relecture | absent |
+| S24 | Popover API | Faire : menus et panneaux non modaux en `popover` (fermeture au clic dehors et Échap natifs), derrière un test de fonction. Ne pas faire : `div` `role="dialog"` positionné et fermé en JS. | [MDN](https://developer.mozilla.org/en-US/docs/Web/API/Popover_API), guides `menu`, `declarative-dialog-popover-control` | mesure, `css/use-baseline` (`:popover-open`) | absent |
+| S25 | Anchor positioning | Faire : `anchor-name` / `position-anchor` / `anchor()` dans un `@supports` qui les teste toutes, position JS en repli. Ne pas faire : position calculée en JS sans essayer l'ancrage. | [MDN](https://developer.mozilla.org/en-US/docs/Web/CSS/CSS_anchor_positioning), guide `viewport-aware-dropdowns` | `css/use-baseline`, mesure | absent |
+| S26 | View Transitions | Faire : `document.startViewTransition` derrière un test de fonction pour les changements de page ou d'état. Ne pas faire : animation de page en JS. | [MDN](https://developer.mozilla.org/en-US/docs/Web/API/View_Transition_API), guide `same-document-transitions` | `css/use-baseline` (`view-transition-name`), mesure | absent |
+| S27 | `@starting-style` | Faire : transition d'entrée en CSS par `@starting-style` (sans lui, l'élément apparaît sans transition). Ne pas faire : `setTimeout` pour poser une classe d'entrée. | [MDN](https://developer.mozilla.org/en-US/docs/Web/CSS/@starting-style), guide `animate-element-entry-exit` | `css/use-baseline` (§8.7), mesure | absent |
+| S28 | `text-wrap` | Faire : `text-wrap: balance` sur les titres, `pretty` sur les paragraphes ; `balance` dans `@supports (text-wrap: balance)`, `pretty` dans `@supports (text-wrap: pretty)`. Ne pas faire : `<br>` posés pour équilibrer. | [MDN](https://developer.mozilla.org/en-US/docs/Web/CSS/text-wrap), guide `improve-text-layout-and-legibility` | `css/use-baseline`, mesure | absent |
+| S29 | `fetchPriority` | Faire : `fetchPriority="high"` sur l'image principale du premier écran (attribut ignoré sans dommage ailleurs). Ne pas faire : précharger toutes les images. | [MDN](https://developer.mozilla.org/en-US/docs/Web/API/HTMLImageElement/fetchPriority), guide `optimize-image-priority` | mesure | absent |
+| S30 | `:user-invalid` | Faire : erreur de champ affichée par `:user-invalid` (après interaction). Ne pas faire : `:invalid` (rouge dès l'ouverture) ou état d'erreur tenu en JS pour le seul style. | [MDN](https://developer.mozilla.org/en-US/docs/Web/CSS/:user-invalid), guide `validate-input-after-interaction` | mesure | absent |
+| S31 | `light-dark()` | Faire : couleurs claires et sombres côte à côte par `light-dark()` dans `@supports`, `@media (prefers-color-scheme: dark)` en repli. Ne pas faire : palette sombre recopiée bloc par bloc. | [MDN](https://developer.mozilla.org/en-US/docs/Web/CSS/color_value/light-dark), guide `component-specific-light-dark-theme` | `css/use-baseline`, mesure | absent |
+
+« guide `x` » : guide de Modern Web Guidance, lisible par `npx -y modern-web-guidance@latest retrieve x`.
+
+### 4.2 Mesures (site)
+
+Fichiers : `cm/src/**/*.{css,ts,tsx}` hors `cm/src/core/`, tests compris ; commentaires `/* … */` retirés des CSS avant
+comptage. « css » = fichiers `.css`, « ts » = `.ts` et `.tsx`, « tsx » = `.tsx`. Un compte est le nombre de
+correspondances de l'expression régulière JS (drapeaux `g` et `m`), sommé sur les fichiers.
+
+Types de mesure (M = motif moderne, A = motif ancien) :
+
+- **présence** : adopté si M ≥ 1, sinon absent ;
+- **présence des deux** (M1, M2) : adopté si M1 ≥ 1 et M2 ≥ 1 ; partiel si un seul des deux ≥ 1 ; absent si M1 = M2 = 0 ;
+- **remplacement** : adopté si M ≥ 1 et A = 0 ; partiel si M ≥ 1 et A ≥ 1 ; absent si M = 0 ;
+- **majorité** : adopté si M ≥ 1 et M ≥ A ; partiel si 1 ≤ M < A ; absent si M = 0 ;
+- **interdit** : adopté si A = 0, sinon partiel.
+
+Comptes sur 18cfa2e4 entre crochets.
+
+- **S01** présence — M : `(?<![-\w])color-scheme\s*:` (css) [5]
+- **S02** présence — M : `prefers-reduced-motion` (css + ts) [25]
+- **S03** présence — M : `:focus-visible` (css) [23]
+- **S04** majorité — M : `\b\d*\.?\d+[dsl]vh\b` (css + ts) [24] ; A : `\b\d*\.?\d+vh\b` (css + ts) [9]
+- **S05** présence — M : `aspect-ratio\s*:` (css) [23]
+- **S06** présence — M : `loading=["']lazy["']` (tsx) [22]
+- **S07** présence des deux — M1 : `autoComplete=` (tsx) [31] ; M2 : `inputMode=` (tsx) [19]
+- **S08** présence — M : `navigator\.credentials|\bPublicKeyCredential\b` (ts) [12]
+- **S09** remplacement — M : `navigator\.clipboard` (ts) [10] ; A : `\bexecCommand\(` (ts) [0]
+- **S10** présence — M : `<details\b` (tsx) [20]
+- **S11** présence — M : `scroll-snap-(?:type|align|stop)\s*:` (css) [11]
+- **S12** présence — M : `accent-color\s*:` (css) [6]
+- **S13** présence — M : `\b(?:Intersection|Resize|Mutation)Observer\b` (ts) [13]
+- **S14** interdit — A : `\bvar\s+[\w$]` + `\bXMLHttpRequest\b` + `\beval\(` (ts) [0]
+- **S15** présence des deux, dans `cm/index.html` — M1 : `<link[^>]+rel="manifest"` [1] ; M2 : `<meta[^>]+name="theme-color"` [2]
+- **S16** remplacement — M : `<dialog\b` (tsx) [2] ; A : `aria-modal=` (tsx) [4]
+- **S17** majorité — M : `@container\b` (css) [1] ; A : `@media[^{]*width` (css) [147]
+- **S18** remplacement — M : `:has\(` (css) [7] ; A : `document\.(?:body|documentElement)\.style\.[a-zA-Z]+\s*=(?!=)` (ts) [4]
+- **S19** remplacement — M : `(?<![-\w])scrollbar-(?:width|color|gutter)\s*:` (css) [15] ; A : `::-webkit-scrollbar` compté hors des blocs dont l'en-tête commence par `@supports not (scrollbar-color` (css) [14]
+- **S20** remplacement — M : `\bIntl\.` (ts) [9] ; A : `getMonth\(\)\s*\+\s*1` (ts) [5]
+- **S21** majorité — M : `(?<![-\w])(?:(?:margin|padding|border|inset)-inline-(?:start|end)|inset-inline|border-(?:start|end)-(?:start|end)-radius)\b|text-align\s*:\s*(?:start|end)\b|float\s*:\s*inline-` (css) [0] ; A : `(?<![-\w])(?:left|right|margin-left|margin-right|padding-left|padding-right|border-left|border-right)(?:-[a-z]+)?\s*:|text-align\s*:\s*(?:left|right)\b|float\s*:\s*(?:left|right)\b` (css) [267]
+- **S22** présence — M : nombre de blocs `{` ouverts à l'intérieur d'une règle de style (un bloc dont l'en-tête ne commence pas par `@`), à n'importe quelle profondeur ; en-tête = texte depuis le dernier `{`, `}` ou `;` (css) [0]
+- **S23** présence — M : `@layer\b` (css) [0]
+- **S24** présence — M : `\bpopover(?:Target)?(?=[\s=>/])` (tsx) [0] ; à titre d'information (sans effet sur l'état), panneaux non modaux maison = compte de `role=["']dialog["']` (tsx) moins compte de `aria-modal=` (tsx) [3]
+- **S25** présence — M : `anchor-name\s*:|position-anchor\s*:|position-area\s*:|\banchor\(` (css) [0]
+- **S26** présence — M : `startViewTransition` (ts) + `view-transition` (css) [0]
+- **S27** présence — M : `@starting-style\b` (css) [0]
+- **S28** présence — M : `text-wrap(?:-style)?\s*:\s*(?:balance|pretty)` (css) [0]
+- **S29** présence — M : `fetchPriority=` (tsx) [0]
+- **S30** remplacement — M : `:user-invalid` (css) [0] ; A : `(?<!user-):invalid\b` (css) [0]
+- **S31** présence — M : `light-dark\(` (css) [0]
+
+Une mesure ne remplace pas la relecture : la colonne « vérification » dit ce que la review contrôle en plus (bonne
+balise, repli présent, usage justifié).
+
+## 5. Grille de l'app (mobile/)
+
+### 5.1 Points
+
+| id | point | faire / ne pas faire | source | vérification | état |
+|---|---|---|---|---|---|
+| A01 | Stack à jour | Faire : dernier SDK Expo, avec React et React Native qu'il fixe (`npx expo install --check`). Ne pas faire : rester un SDK en arrière. | [Expo : mise à jour du SDK](https://docs.expo.dev/workflow/upgrading-expo-sdk-walkthrough/), [expo/skills](https://github.com/expo/skills) | mesure | adopté |
+| A02 | `Pressable` | Faire : `Pressable` pour toute zone touchable. Ne pas faire : `TouchableOpacity`, `TouchableHighlight`, `TouchableWithoutFeedback`, `TouchableNativeFeedback`. | [React Native](https://reactnative.dev/docs/pressable), [Callstack](https://github.com/callstackincubator/agent-skills) | `no-restricted-imports`, mesure | adopté |
+| A03 | `expo-image` | Faire : `Image` d'`expo-image` (cache, formats modernes, transitions). Ne pas faire : `Image` de `react-native`. | [Expo Image](https://docs.expo.dev/versions/latest/sdk/image/), [expo/skills](https://github.com/expo/skills) | `no-restricted-imports`, mesure | adopté |
+| A04 | Composants fonctions | Faire : composants fonctions et hooks. Ne pas faire : `class … extends Component` (une limite d'erreur passe par celle d'Expo Router). | [react.dev](https://react.dev/reference/react/Component) | mesure | adopté |
+| A05 | TypeScript strict | Faire : `"strict": true` dans `mobile/tsconfig.json`. Ne pas faire : le retirer ou désactiver une de ses options. | [TypeScript](https://www.typescriptlang.org/tsconfig/#strict) | mesure, `npm run typecheck`, relecture (aucune option de `strict` désactivée) | adopté |
+| A06 | Animations | Faire : `react-native-reanimated` (animations sur le fil UI). Ne pas faire : `Animated` de `react-native`. | [Reanimated](https://docs.swmansion.com/react-native-reanimated/), [Callstack](https://github.com/callstackincubator/agent-skills) | `no-restricted-imports`, mesure | partiel |
+| A07 | Listes longues | Faire : liste recyclée (FlashList ou LegendList ; l'ajout de la dépendance se décide avec Nathan dans le lot qui l'introduit). Ne pas faire : `ScrollView` + `map` sur une liste longue ; `FlatList` pour une liste longue. | [FlashList](https://shopify.github.io/flash-list/), [LegendList](https://legendapp.com/open-source/list/), [Callstack](https://github.com/callstackincubator/agent-skills) | mesure, relecture | partiel |
+| A08 | Pas de `any` | Faire : type précis, `unknown` réduit par un garde de type (`catch (e)` sans annotation). Ne pas faire : `any`, `as any`, `catch (e: any)`. | [typescript-eslint](https://typescript-eslint.io/rules/no-explicit-any/), [CONVENTIONS](CONVENTIONS.md#typescript-et-react-site-et-app) | `@typescript-eslint/no-explicit-any`, mesure | partiel |
+| A09 | Pas de `forwardRef` | Faire : React 19, `ref` passée comme une prop. Ne pas faire : `forwardRef` / `React.forwardRef`. | [React 19 : ref comme prop](https://react.dev/blog/2024/12/05/react-19#ref-as-a-prop), [react.dev](https://react.dev/reference/react/forwardRef) | `no-restricted-syntax`, mesure | partiel |
+| A10 | Scripts de WebView modernes | Faire : `const`/`let`, fonctions fléchées dans les scripts injectés dans une WebView (WebView système à jour). Ne pas faire : `var`, style ES5. | [MDN let](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Statements/let), [react-native-webview](https://github.com/react-native-webview/react-native-webview/blob/master/docs/Guide.md) | mesure (le lint ne voit pas l'intérieur des chaînes) | absent |
+
+Sources générales de la grille : [Callstack, react-native-best-practices](https://github.com/callstackincubator/agent-skills),
+[expo/skills](https://github.com/expo/skills),
+[Vercel, react-best-practices](https://github.com/vercel-labs/agent-skills),
+[react.dev, React Compiler](https://react.dev/learn/react-compiler).
+
+### 5.2 Mesures (app)
+
+Fichiers : `mobile/src/**/*.{ts,tsx}` hors `mobile/src/core/`, tests compris. « Noms importés de react-native » = chaque
+nom entre accolades d'un import de `'react-native'`, sur plusieurs lignes, y compris quand l'accolade suit un import par
+défaut (`import RN, { … } from 'react-native'`) ; `type X` et `X as Y` comptent pour X. Une règle qui porte sur un nom
+s'applique à chacun de ces noms. Un import par défaut ou en espace de noms (`import RN from`, `import * as RN from`) est
+lu aussi : ses usages `RN.X` comptent pour X. Dépendances = `dependencies` + `devDependencies` de `mobile/package.json`.
+
+- **A01** — majeure d'`expo` ≥ 58, majeure de `react` ≥ 19 et version de `react-native` ≥ 0.88 : adopté ; majeure d'`expo` = 57 : partiel ; sinon absent. Seuils remontés dans ce document à chaque nouveau SDK Expo. [~58.0.26, 19.3.0, 0.88.1]
+- **A02** remplacement — M : `<Pressable\b` [131] ; A : noms importés de react-native qui commencent par `Touchable` [0]
+- **A03** remplacement — M : `from\s*['"]expo-image['"]` [15] ; A : nom `Image` importé de react-native [0]
+- **A04** interdit — A : `\bextends\s+(?:React\.)?(?:Pure)?Component\b` [0]
+- **A05** — `compilerOptions.strict` vaut `true` dans `mobile/tsconfig.json`, lu en JSONC (commentaires et virgules finales
+  tolérés) : adopté ; sinon absent ; fichier illisible : erreur du script [true]
+- **A06** — A : nom `Animated` importé de react-native [5] ; adopté si A = 0 ; partiel si A ≥ 1 et `react-native-reanimated` dans les dépendances [oui] ; absent sinon
+- **A07** — A : noms `FlatList`, `SectionList`, `VirtualizedList` importés de react-native [10] ; M : `from\s*['"](?:@shopify/flash-list|@legendapp/list)['"]` [0] ; adopté si A = 0 et M ≥ 1 ; partiel si A ≥ 1 ; absent si A = 0 et M = 0
+- **A08** interdit — A : `:\s*any\b|\bas\s+any\b|<any>|\bany\[\]` [64]
+- **A09** interdit — A : `\bforwardRef\b` [5]
+- **A10** — A : `\bvar\s+[\w$]` [57] (le lint interdit `var` dans le code : il n'en reste que dans les scripts injectés en chaîne) ; adopté si A = 0, partiel si 1 ≤ A ≤ 9, absent si A ≥ 10
+
+## 6. Règles ESLint
+
+### Communes au site et à l'app
+
+| règle ou jeu | bloque |
+|---|---|
+| `@eslint/js` `recommended`, `no-var`, `prefer-const` | la syntaxe d'avant ES2015, les erreurs courantes |
+| `typescript-eslint` `strict` (sans typage) | `any` explicite, assertion non nulle `!`, variable inutilisée, `delete` dynamique, `void` mal placé |
+| `eslint-plugin-react-hooks` `configs.flat.recommended`, plus `exhaustive-deps`, `incompatible-library` et `unsupported-syntax` passées en erreur | hook hors composant (`rules-of-hooks`), dépendances d'effet (`exhaustive-deps`), bibliothèque incompatible avec la mémoïsation (`incompatible-library`), syntaxe que le React Compiler ne sait pas compiler (`unsupported-syntax`), et règles du React Compiler : `static-components`, `use-memo`, `preserve-manual-memoization`, `immutability`, `globals`, `refs`, `set-state-in-effect`, `error-boundaries`, `purity`, `set-state-in-render`, `config`, `gating` ([doc](https://react.dev/reference/eslint-plugin-react-hooks), [pas besoin d'effet](https://react.dev/learn/you-might-not-need-an-effect)) |
+| `depend/ban-dependencies` | une dépendance remplaçable par du natif ([e18e](https://github.com/es-tooling/eslint-plugin-depend)) |
+| `@eslint-community/eslint-comments/require-description` | un `eslint-disable` sans `-- pourquoi` (§8.6) |
+| `unicorn/prefer-at`, `prefer-string-replace-all`, `prefer-includes`, `prefer-object-from-entries`, `prefer-date-now`, `prefer-keyboard-event-key`, `prefer-query-selector`, `prefer-dom-node-append`, `prefer-add-event-listener`, `prefer-modern-dom-apis` | les API anciennes quand une API moderne existe ([unicorn](https://github.com/sindresorhus/eslint-plugin-unicorn)) |
+
+Le React Compiler n'est pas activé ; ses règles préparent le code à l'être.
+
+### Site (`cm/eslint.config.js`)
+
+- Portée : `src/**/*.{ts,tsx}` (globales du navigateur, `src/core` compris) et `src/**/*.css` (langage `css/css`).
+  Hors portée : `scripts/`, `vite.config.ts`, `dist/`, `dist-ssr/`, `public/`.
+- `css/use-baseline` avec `available: "widely"` : une propriété, une valeur, un sélecteur ou une fonction CSS qui n'est
+  pas « Widely available » est une erreur, sauf dans un `@supports` qui la teste ([doc](https://github.com/eslint/css/blob/main/docs/rules/use-baseline.md)).
+  Exceptions : §8.7.
+- `tsconfig.json` en `lib: ES2022` (pour `.at()` et `.replaceAll()`), `target` inchangé : aucun effet sur le code produit.
+
+### App (`mobile/eslint.config.mjs`)
+
+- Portée : `src/**/*.{ts,tsx}`. `src/core` ignoré (même code que `cm/src/core`, lint côté site ; on corrige dans
+  `shared/cm-core`). Hors portée : `plugins/`, `scripts/`, `app.config.js`.
+- `no-restricted-imports` : `Animated` (→ Reanimated), `TouchableOpacity`, `TouchableHighlight`,
+  `TouchableWithoutFeedback`, `TouchableNativeFeedback` (→ `Pressable`), `Image` (→ `expo-image`) de `react-native`.
+- `no-restricted-syntax` : `forwardRef(…)` et `React.forwardRef(…)` (React 19 : `ref` est une prop).
+
+## 7. Stock gelé
+
+Violations existantes au moment du gel, enregistrées par `eslint --suppress-all` dans `cm/eslint-suppressions.json` et
+`mobile/eslint-suppressions.json` (clé = chemin du fichier, puis règle, puis compteur). Chiffres à jour :
+`node shared/bonnes-pratiques.mjs score`.
+
+| | total | fichiers | principales règles |
+|---|---|---|---|
+| site | 622 | 137, dont 18 fichiers et 98 violations dans `src/core` | `no-non-null-assertion` 211, `require-description` 78, `prefer-string-replace-all` 75, `set-state-in-effect` 74, `refs` 37, `no-unused-vars` 27, `prefer-at` 22, `css/use-baseline` 16 |
+| app | 543 | 152 | `no-non-null-assertion` 113, `require-description` 101, `set-state-in-effect` 84, `no-explicit-any` 77, `refs` 57, `prefer-string-replace-all` 38 |
+
+- `react-hooks/exhaustive-deps`, `incompatible-library` et `unsupported-syntax` sont sous le cliquet comme les autres
+  règles : site 1, 0 et 0 violations gelées ; app 3, 0 et 0.
+- Directives `eslint-disable` devenues inutiles (aucune violation sur la ligne) : signalées en avertissement par
+  `npm run lint`, sans bloquer (site 6, app 5). Elles se retirent dans un lot (§8.9).
+- On ne gèle jamais une violation nouvelle : `--suppress-all` n'est permis que sur le chemin d'un fichier déplacé
+  (§8.5), jamais sur tout l'arbre.
+- On n'édite jamais un fichier de suppressions à la main.
+
+## 8. Procédures
+
+### 8.1 Sur une branche : ses violations, rien d'autre
+
+- Une branche corrige **ses** violations, jamais celles des autres fichiers : pas de nettoyage au passage, qui crée des
+  conflits avec les branches en cours.
+- Comptent comme les siennes : une violation qui apparaît dans un composant ou une fonction que la branche modifie (par
+  exemple révélée par une règle du React Compiler qui analyse tout le composant), et les violations gelées du code
+  qu'elle extrait vers un autre fichier ([§8.5 bis](#85-bis-code-extrait-vers-un-autre-fichier)).
+- `npm run lint` ne bloque pas une branche qui corrige par hasard une violation gelée (`--pass-on-unpruned-suppressions`).
+  L'étape CI « Suppressions à jour » le signale sans échouer.
+- Le compteur d'une règle a monté dans un fichier qui avait déjà des violations gelées : ESLint liste **toutes** les
+  occurrences de cette règle dans le fichier, il ne sait pas laquelle est nouvelle. On retire seulement celle qu'on a
+  ajoutée ou révélée (voir `git diff` et le composant touché).
+
+### 8.2 Corriger une violation gelée
+
+1. Corriger le code.
+2. `npm run lint` : passe (code 0).
+3. `npm run lint:prune` : le compteur baisse (entrée retirée à zéro).
+4. Commiter le fichier de suppressions avec la correction.
+
+### 8.3 Cliquet
+
+`node shared/bonnes-pratiques.mjs cliquet --base origin/master` compare chaque fichier de suppressions à celui de la
+base (`git show <base>:…`) et refuse :
+
+- une entrée nouvelle (fichier ou règle absent de la base) ;
+- un compteur en hausse, règle par règle.
+
+Pour ces deux refus, il cite le fichier, la règle et les deux compteurs. Il accepte une baisse et un fichier de
+suppressions absent de la base, ou absent de l'arbre (le lint échoue alors sur tout le stock).
+
+Fichier renommé :
+
+- renommage détecté par git : un seul diff entre la base et l'arbre de la branche
+  (`git -c diff.renameLimit=0 diff -M --name-status <base>`), pas commit par commit ; git reconnaît un renommage si le
+  fichier reste semblable à 50 % au moins entre la base et l'arbre. Accepté si aucun compteur par règle ne monte entre
+  l'ancienne et la nouvelle entrée ;
+- sinon, repli : un fichier ajouté n'est apparié à un fichier supprimé que s'ils sont les seuls, l'un parmi les fichiers
+  ajoutés, l'autre parmi les fichiers supprimés, à porter ce nom de base (`Liste.tsx` déplacé dans un autre dossier ;
+  `.ts` ↔ `.tsx` permis) ; plusieurs fichiers ajoutés ou supprimés de même nom de base (`index.tsx`, `styles.css`) :
+  pas de paire. Compteurs comparés règle par règle dans la paire ;
+- sinon : refus. Faire la réécriture dans une autre PR que le déplacement, ou corriger les violations du nouveau
+  fichier au lieu de les geler (§8.5) ;
+- l'ancien chemin d'un fichier renommé ou d'une paire est resté dans le fichier de suppressions à côté du nouveau :
+  refus « entrée d'un fichier renommé » (il cite les deux chemins, la règle et le compteur gelé sous l'ancien chemin ;
+  `npm run lint:prune` le retire).
+
+Étape CI « Cliquet » : bloquante.
+
+### 8.4 Conflit sur `eslint-suppressions.json` au merge de master
+
+1. Garder la version de master du fichier en conflit (merge de master dans la branche : `git checkout --theirs
+   cm/eslint-suppressions.json`, ou `mobile/…`).
+2. `npm run lint` dans la partie concernée.
+3. Corriger les violations nouvelles de la branche, jamais les geler.
+4. `npm run lint:prune`, puis `git add` du fichier et fin du merge.
+5. Si la branche avait déplacé des fichiers, refaire §8.5 pour eux.
+
+### 8.5 Fichier déplacé
+
+Les clés sont des chemins : un `git mv` laisse les violations gelées sous l'ancien chemin, et le nouveau échoue au lint.
+
+1. `git mv ancien nouveau`.
+2. `npx eslint --suppress-all <nouveau chemin>`, lancé dans `cm/` ou `mobile/`, chemin relatif à ce dossier (ce
+   chemin seulement : jamais l'arbre entier).
+3. `npm run lint:prune` : retire l'entrée de l'ancien chemin.
+4. Aucun compteur par règle ne monte entre l'ancienne et la nouvelle entrée : le cliquet passe. Un compteur qui monte
+   veut dire que le déplacement a ajouté une violation : la corriger.
+
+Le cliquet compare la base à l'arbre de la branche en un seul diff : le déplacement passe si le fichier reste
+semblable à 50 % au moins (renommage reconnu par git) ou si la paire de même nom de base s'applique (§8.3). Sinon, faire
+la réécriture dans une autre PR que le déplacement (un découpage : dans la PR suivante, §8.5 bis), ou corriger les
+violations du nouveau fichier au lieu de les geler.
+Mettre le déplacement dans son propre commit, sans autre modification que la mise à jour des fichiers de suppressions,
+garde un historique lisible (`git log --follow`), sans effet sur le cliquet.
+Les étapes de migration d'ARCHITECTURE §7 qui déplacent des fichiers suivent cette procédure.
+
+### 8.5 bis Code extrait vers un autre fichier
+
+Découpage d'un composant, sous-composant sorti dans son fichier : les violations gelées du code extrait ne le suivent
+pas (compteurs par chemin), le nouveau fichier échoue au lint et le cliquet refuse de les y geler, hors déplacement
+reconnu dans la même PR, où git peut apparier l'ancien fichier au code extrait. Vers un fichier existant qui a déjà des
+violations gelées de la même règle, son compteur monte : mêmes règles, on les corrige. Elles comptent comme celles de
+la branche :
+
+1. Les corriger dans le fichier d'arrivée.
+2. `npm run lint:prune` : baisse les compteurs du fichier d'origine.
+3. `npm run lint` et le cliquet passent ; le fichier de suppressions se commite avec la correction (§8.2).
+
+Déplacer et découper dans la même PR n'est permis que si le cliquet reconnaît encore le déplacement entre la base et
+l'arbre final (§8.3 : fichier semblable à 50 % au moins, ou paire de nom de base unique) ; sinon le découpage passe
+dans la PR suivante.
+
+Si la correction est trop large, ne pas extraire : le code reste dans le fichier d'origine (déplacé tel quel par §8.5
+si besoin) ; le découpage se fait dans le lot qui corrige la règle (§8.9) ou dans la PR qui suit ce lot. Une
+extraction exigée par une étape d'ARCHITECTURE §7 (`MoreMenu` à l'étape 5) ne se reporte pas : le lot de la règle passe
+avant l'étape (§8.9), ou l'étape corrige les violations du code extrait.
+
+### 8.6 `eslint-disable`
+
+- Dernier recours, sur une ligne : `// eslint-disable-next-line <règle> -- <pourquoi>` (CSS :
+  `/* eslint-disable-next-line <règle> -- <pourquoi> */`).
+- La description après `--` est obligatoire et suit [CONVENTIONS « Commentaires »](CONVENTIONS.md#commentaires) : le
+  « pourquoi » non évident, sans date ni historique. `require-description` la vérifie dans les `.ts` et `.tsx` ; dans
+  le CSS, elle se contrôle en relecture.
+- Jamais de `/* eslint-disable */` de fichier entier ni de directive sans règle nommée : contrôlé en relecture (aucune
+  règle ne l'interdit).
+
+### 8.7 `css/use-baseline` : exceptions et `@supports`
+
+Propriétés et valeurs permises hors `@supports` (`allowProperties`, `allowPropertyValues` de `cm/eslint.config.js`) :
+un navigateur qui ne les connaît pas les ignore sans casser la page.
+
+| permis | sans la fonction |
+|---|---|
+| `accent-color` | cases et radios gardent la couleur du système |
+| `overscroll-behavior`, `overscroll-behavior-x` | le défilement s'enchaîne normalement avec la page |
+| `resize` | Safari iOS garde la taille du champ |
+| `scrollbar-width` | barre de défilement par défaut |
+| `user-select` | le texte reste sélectionnable |
+| `font-family: ui-monospace` | la pile de polices passe à la suivante |
+
+Une nouvelle exception s'ajoute à la configuration et à ce tableau dans la même PR, avec son effet sans la fonction.
+Le lot qui adopte `@starting-style` (S27) l'ajoute à `allowAtRules` : `css/use-baseline` le signale même dans un
+`@supports`, et sans lui l'élément apparaît seulement sans transition.
+
+Gelés exprès dans le stock (16), à traiter en lot :
+
+| fonction | nombre | correction |
+|---|---|---|
+| `backdrop-filter` | 7 | dans `@supports (backdrop-filter: blur(1px))`, fond opaque en repli |
+| `clip` | 3 | `clip-path: inset(50%)` |
+| `background-clip: text` | 2 | dans `@supports (background-clip: text)`, couleur pleine en repli |
+| `:fullscreen` | 2 | dans `@supports selector(:fullscreen)` |
+| `field-sizing` | 1 | dans `@supports (field-sizing: content)`, hauteur fixe en repli |
+| `word-break: break-word` | 1 | `overflow-wrap: anywhere` |
+
+Formes de `@supports` acceptées par la règle : une condition par fonction utilisée, par exemple
+`@supports (anchor-name: --a) and (position-anchor: --a) and (top: anchor(bottom))`, `@supports selector(:popover-open)`,
+`@supports (color: light-dark(#000, #fff))`.
+
+### 8.8 Erreur dans `cm/src/core`
+
+`cm/src/core` est une copie générée : on ne l'édite jamais. On corrige dans `shared/cm-core/`, puis
+`node shared/sync.mjs`, puis `npm run lint:prune` dans `cm/` ; on commite la source, les copies et le fichier de
+suppressions ensemble.
+
+### 8.9 Corriger l'existant par lots
+
+- Une PR par lot : une règle ou un petit groupe de règles, ou un point de grille.
+- D'abord les dossiers qu'aucune branche ouverte ne touche ; jamais en même temps qu'une étape d'ARCHITECTURE §7 qui
+  déplace les mêmes fichiers.
+- Le lot finit par `npm run lint:prune`, le cliquet et le score : le stock baisse, le score monte ou reste stable.
+
+## 9. CI
+
+Jobs `cm-web` et `mobile` de `.github/workflows/ci.yml`, après l'installation des dépendances :
+
+| étape | commande | bloquante |
+|---|---|---|
+| Lint | `npm run lint` | oui |
+| Cliquet | `node shared/bonnes-pratiques.mjs cliquet --base <base>` (base de la PR ; push sur master : le commit d'avant ; lancement manuel ou hebdomadaire : `origin/master`) | oui |
+| Suppressions à jour | `npm run lint:prune` puis `git diff --exit-code eslint-suppressions.json` | non : signale l'écart dans le résumé du run |
+| Test du script | `node --test shared/bonnes-pratiques.test.mjs shared/bonnes-pratiques-grilles.test.mjs` | oui (`cm-web` seulement) |
+| Score | `node shared/bonnes-pratiques.mjs score`, dans le résumé du run | non |
+
+En local, avant de rendre une tâche : `npm run lint` dans chaque partie touchée, puis le cliquet depuis la racine.

@@ -25,7 +25,8 @@ Bloc de tâche absent ou incomplet (pas de liste de fichiers) : tu t'arrêtes.
    fichiers de la tâche et leurs voisins (le style local fait foi tant qu'il respecte les conventions). Un dossier cible
    d'ARCHITECTURE n'existe que si son étape du §7 est « fait » : sinon tu codes à l'emplacement actuel (`cm/src/pages/`,
    `cm/src/components/`, `mobile/src/features/`, `api/src/routers/cm_*.py`, `api/src/services/cm_*.py`,
-   `api/tests/test_cm_*.py`) ; seule une tâche de migration crée un dossier cible.
+   `api/tests/test_cm_*.py`) ; seule une tâche de migration crée un dossier cible. Avant d'écrire du code de `cm/` ou
+   `mobile/`, lis aussi `docs/BONNES-PRATIQUES.md` : grille de la partie (§4 ou §5), règles ESLint (§6), procédures (§8).
 3. Code dans les fichiers listés. Logique pure dans un `*-logic.ts` ou `<sujet>.ts` testé ; composants qui affichent ;
    routeur API mince, règles dans le service. Règle commune au site et à l'app : dans `shared/cm-core/`, puis
    `node shared/sync.mjs` (jamais d'édition de `cm/src/core/` ni `mobile/src/core/`). Tant que l'étape 2 d'ARCHITECTURE
@@ -45,6 +46,8 @@ Bloc de tâche absent ou incomplet (pas de liste de fichiers) : tu t'arrêtes.
    - api : `python -m pytest -q tests/<fichier>` pendant le travail, suite complète à la fin. Sans Postgres joignable,
      les tests `real_db` sont sautés : dis-le, ne le présente pas comme un succès.
    - migration : `cd api && python -m pytest -q tests/test_alembic_single_head.py` (une seule head).
+   - cm, mobile : `npm run lint` dans chaque partie touchée, puis
+     `node shared/bonnes-pratiques.mjs cliquet --base origin/master` depuis la racine.
 8. `git status --short` et `git diff --stat` : compare avec la liste de fichiers de la tâche.
 
 # Garde-fous
@@ -53,6 +56,16 @@ Bloc de tâche absent ou incomplet (pas de liste de fichiers) : tu t'arrêtes.
   t'arrêtes avec `STATUT : BLOQUÉ` et tu expliques pourquoi ; tu ne le fais pas « pour aller plus vite ».
 - Pas d'import entre deux apps, pas de type d'API redéclaré hors `shared/cm-core`, pas de `fetch` dans un composant.
 - Pas de refactoring, renommage ou reformatage hors de ce que la tâche demande.
+- Lint (`docs/BONNES-PRATIQUES.md` §8) : tu corriges les violations que ton diff ajoute ou révèle (§8.1), jamais
+  celles déjà gelées ailleurs ; ESLint liste toutes les occurrences d'une règle dont le compteur a monté, tu ne retires
+  que la tienne. Une violation nouvelle ne se gèle pas : jamais de `--suppress-all` hors procédure « fichier déplacé »
+  (§8.5), jamais d'édition à la main d'un `eslint-suppressions.json`, jamais d'`eslint-disable` sans `-- <pourquoi>`
+  (§8.6). Une violation gelée disparue avec ton diff (§8.2) : `npm run lint:prune` si le fichier de suppressions est
+  dans la liste, sinon à noter dans POINTS OUVERTS. Code extrait vers un autre fichier : ses violations gelées ne le
+  suivent pas, elles sont les tiennes (§8.5 bis). Correction trop large ou fichier d'arrivée hors liste :
+  `STATUT : BLOQUÉ`, l'extraction se reporte ; si une étape d'ARCHITECTURE §7 l'exige, elle ne se reporte pas et le
+  `BLOQUÉ` remonte à l'orchestrateur une décision d'ordre des PR (lot de la règle avant l'étape, ou correction dans
+  l'étape). Fichier de suppressions hors liste : à noter dans POINTS OUVERTS.
 - Une vérification échoue et la cause est hors de ta tâche (échec déjà présent sur la branche) : tu ne la corriges pas,
   tu la rapportes avec la sortie.
 - Aucun commit, push, merge, `stash`, `reset`, `checkout` de fichiers, ni réécriture d'historique.
