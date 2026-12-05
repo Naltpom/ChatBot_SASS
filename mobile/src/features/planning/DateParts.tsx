@@ -22,7 +22,7 @@ export function DateParts({ value, onChange, disabled, label, locale = appLocale
   const [txt, setTxt] = useState(() => partsOf(value))
   const [bad, setBad] = useState(false)
   // Valeur changée de l'extérieur (brouillon repris, autre compte) : les cases suivent.
-  useEffect(() => { setTxt(partsOf(value)); setBad(false) }, [value.getTime()]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setTxt(partsOf(value)); setBad(false) }, [value.getTime()]) // eslint-disable-line react-hooks/exhaustive-deps -- value comparée par getTime() : une Date neuve à la même heure n'efface pas la saisie en cours
   const order: Part[] = [...dateOrder(locale), 'hour', 'minute']
   const edit = (p: Part, v: string) => {
     const next = { ...txt, [p]: v.replaceAll(/\D/g, '').slice(0, p === 'year' ? 4 : 2) }

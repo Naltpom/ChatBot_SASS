@@ -96,7 +96,7 @@ export default function Callback({ platform }: { platform: Platform }) {
         setErr(ae.message)
         if (ae.data?.code === 'account_taken' && ae.data.claim_token) setClaim(ae.data.claim_token)
       })
-  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps -- échange du code une seule fois au montage, l'adresse est vidée aussitôt ; platform et finish sont lus à ce moment
 
   const ask = async () => {
     if (!claim) return

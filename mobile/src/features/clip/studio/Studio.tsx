@@ -81,7 +81,7 @@ export function Studio({ job, settings, onJob, footer }: StudioProps) {
     setModeRaw('clip'); setTool('none'); setCandidates([]); setShowRender(true)
     const ls = clip?.composition?.layers || []
     setLayer(ls.at(-1)?.id || null)
-  }, [sel]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [sel]) // eslint-disable-line react-hooks/exhaustive-deps -- clip lu au changement de sel seulement : une relecture du clip ne réinitialise ni l'outil ni le calque choisis
 
   const seek = useCallback((at: number) => {
     const v = Math.max(0, Math.min(at, duration || at))

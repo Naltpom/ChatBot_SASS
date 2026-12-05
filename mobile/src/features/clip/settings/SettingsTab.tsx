@@ -54,7 +54,7 @@ export function SettingsTab({ onOpenJob }: TabProps) {
     } catch (e) { setErr(clipError(e)) }
   }, [])
   useEffect(() => { load() }, [load])
-  useEffect(() => { if (s) setMaxText(String(s.max_source_min)) }, [s?.max_source_min]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (s) setMaxText(String(s.max_source_min)) }, [s?.max_source_min]) // eslint-disable-line react-hooks/exhaustive-deps -- s suivi par max_source_min : le champ n'est réécrit que si cette valeur change, pas à chaque relecture des réglages
 
   const refresh = () => { setRefreshing(true); setMsg(null); load().finally(() => setRefreshing(false)) }
 

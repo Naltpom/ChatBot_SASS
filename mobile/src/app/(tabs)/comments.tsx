@@ -176,7 +176,7 @@ function Keyword({ top, canEdit, onRefresh }: { top: ReactElement; canEdit: bool
   // partage un groupe) ; choix s'il y en a plusieurs, les miens d'abord. « À moi » se lit sur le compte (`mine`), pas sur l'identifiant.
   const spaces = drawerChoices(ig)
   const [org, setOrg] = useState<number | null>(spaces[0]?.org ?? null)
-  useEffect(() => { if (spaces.length && !spaces.some(d => d.org === org)) setOrg(spaces[0].org) }, [spaces.map(d => d.org).join(',')]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (spaces.length && !spaces.some(d => d.org === org)) setOrg(spaces[0].org) }, [spaces.map(d => d.org).join(',')]) // eslint-disable-line react-hooks/exhaustive-deps -- spaces, recalculé à chaque rendu, comparé par sa liste d'org ; org omis : le choix n'est corrigé que si cette liste change
   const igHere = ig.filter(a => (a.org_id ?? null) === org)
   const groupsHere = allGroups.filter(g => (g.org_id ?? null) === org && g.accounts.some(a => can(a.platform, 'keywordReplies')))
   const [rules, setRules] = useState<KeywordRule[] | null>(null)
@@ -196,7 +196,7 @@ function Keyword({ top, canEdit, onRefresh }: { top: ReactElement; canEdit: bool
   const rule = rules?.find(r => r.id === sel) || null
   const [people, setPeople] = useState<Comment[] | null>(null)
   const [done, setDone] = useState<number[]>([])
-  useEffect(() => { setPeople(null); if (rule) getRulePeople(org, rule.id).then(setPeople).catch(() => setPeople([])) }, [org, rule?.id, rule?.sent, tick]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setPeople(null); if (rule) getRulePeople(org, rule.id).then(setPeople).catch(() => setPeople([])) }, [org, rule?.id, rule?.sent, tick]) // eslint-disable-line react-hooks/exhaustive-deps -- rule suivie par id et sent : modifier un autre champ de la règle ne relit pas les personnes
   const rows = (people || []).filter(p => !done.includes(p.id))
   const groups = rule ? byVideo(rows) : []
   const change = (id: number, r: KeywordRule | null) => { setRules(rs => (r ? (rs || []).map(x => (x.id === id ? r : x)) : (rs || []).filter(x => x.id !== id))); if (!r && sel === id) setSel(null) }
@@ -283,7 +283,7 @@ function Thread({ acc, conv, onBack }: { acc: InboxAccount & { platform: DmPlatf
     // Filet de sécurité si le direct (webhook) ne répond pas : relue toutes les 10 s.
     const timer = setInterval(() => { if (AppState.currentState === 'active') load() }, 10000)
     return () => clearInterval(timer)
-  }, [conv.id]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [conv.id]) // eslint-disable-line react-hooks/exhaustive-deps -- load recréé à chaque rendu : fil relu et minuterie reposée seulement quand la conversation change
   useLiveDm(org, acc.id, load, platform)
   const send = async () => {
     const msg = text.trim()
@@ -351,7 +351,7 @@ function Messages({ top, accounts, onRefresh }: { top: ReactElement; accounts: I
     if (open || !current?.messages) return
     const timer = setInterval(() => { if (AppState.currentState === 'active') convs.reload() }, 30000)
     return () => clearInterval(timer)
-  }, [open?.id, current?.messages]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [open?.id, current?.messages]) // eslint-disable-line react-hooks/exhaustive-deps -- convs recréé à chaque rendu (son reload reste valable), open suivi par id : la minuterie ne repart qu'à l'ouverture ou la fermeture d'une conversation, ou quand les messages du compte affiché deviennent lisibles ou non
   // La liste de Meta se met à jour quelques secondes après le message : relue tout de suite, puis 4 s après.
   useLiveDm(current ? orgOf(current.platform, current.id) : null, open || !current?.messages ? null : current.id, () => { convs.reload(); setTimeout(() => convs.reload(), 4000) },
     current?.platform)

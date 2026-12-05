@@ -214,7 +214,7 @@ export function PlacementFrame({ value, onChange }: {
 }) {
   const [safe, setSafe] = useState<Platform9x16[]>(['tiktok', 'reels', 'shorts'])
   const [v, setV] = useState(value)
-  useEffect(() => setV(value), [value.sub_bottom, value.sub_side, value.hook_top]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => setV(value), [value.sub_bottom, value.sub_side, value.hook_top]) // eslint-disable-line react-hooks/exhaustive-deps -- value comparé champ par champ : un objet neuf aux mêmes valeurs n'écrase pas la saisie en cours
   const hits = safe.filter(p => captionHits(v.sub_bottom, v.sub_side, p))
   const commit = (next: typeof v) => { setV(next); onChange(next) }
   return (

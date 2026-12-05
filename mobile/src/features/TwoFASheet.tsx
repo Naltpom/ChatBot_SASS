@@ -24,7 +24,7 @@ export function TwoFASheet({ visible, enabled, onClose, onChanged }: { visible: 
     setWasEnabled(enabled)
     setCode(''); setErr(''); setCodes(null); setSetup(null)
     if (!enabled) send<{ secret: string; otpauth_uri: string }>('/api/auth/2fa/totp/setup').then(setSetup).catch(e => setErr(e?.message || t('Erreur')))
-  }, [visible]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [visible]) // eslint-disable-line react-hooks/exhaustive-deps -- enabled lu à l'ouverture seulement : son passage à vrai après « Activer » ne réinitialise pas la fenêtre
 
   const confirm = async () => {
     setErr('')

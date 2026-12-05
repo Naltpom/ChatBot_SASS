@@ -217,11 +217,11 @@ export default function People() {
   const [highlight, setHighlight] = useState<number | null>(params.invitation ? Number(params.invitation) || null : null)
   // `groupsRead` : groupes relus, même vides (?group= d'un groupe disparu : la note au lieu d'attendre).
   const [groupsRead, setGroupsRead] = useState(false)
-  useEffect(() => { reloadGroups().catch(() => {}).finally(() => setGroupsRead(true)) }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { reloadGroups().catch(() => {}).finally(() => setGroupsRead(true)) }, []) // eslint-disable-line react-hooks/exhaustive-deps -- une seule fois au montage : la session relit déjà les groupes quand reloadGroups change (compte, espaces), l'écran ne marque groupsRead qu'à cette première lecture
   // Invitations relues à l'ouverture et à chaque nouveau lien (notification touchée app ouverte : pas de retour au
   // premier plan, donc pas de relecture par la session) ; « n'attend plus » seulement une fois relues.
   const [invRead, setInvRead] = useState(false)
-  useEffect(() => { setInvRead(false); reloadInvitations().finally(() => setInvRead(true)) }, [params.invitation]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setInvRead(false); reloadInvitations().finally(() => setInvRead(true)) }, [params.invitation]) // eslint-disable-line react-hooks/exhaustive-deps -- reloadInvitations vient de la session : relu à l'ouverture et à chaque nouveau lien d'invitation
   // Écran déjà ouvert et nouveau lien (cloche, join) : les paramètres reprennent la main.
   useEffect(() => { if (params.view) setView(params.view as Vue) }, [params.view])
   useEffect(() => { if (params.group) setGroupId(Number(params.group) || null) }, [params.group])

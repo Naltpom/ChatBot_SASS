@@ -90,7 +90,7 @@ export default function Editor({ job, onJob, defaults }: {
       run(() => api.saveDraft(job.id, clipsRef.current.map(payload))).then(j => { setSaved('ok'); onJob(j) }).catch(e => { setSaved('error'); setErr(errorText(e)) })
     }, 1000)
     return () => clearTimeout(id)
-  }, [rev]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [rev]) // eslint-disable-line react-hooks/exhaustive-deps -- enregistré sur rev seul (modification de l'utilisateur) ; job.id, onJob, readOnly et run sont lus à ce moment
   const flush = useCallback(async () => { if (!readOnly) await run(() => api.saveDraft(job.id, clipsRef.current.map(payload))) }, [run, job.id, readOnly])
 
   const edit = (fn: (cs: Draft[]) => Draft[]) => { if (readOnly) return; setClips(fn); setRev(r => r + 1) }
@@ -110,7 +110,7 @@ export default function Editor({ job, onJob, defaults }: {
     if (v) { v.pause(); v.currentTime = c.start }
     setT(c.start); loopTo.current = null
   }, [])
-  useEffect(() => { setDrawing(false); setCandidates(null); setShowRender(true); const ls = clip?.composition?.layers || []; setLayerSel(ls.at(-1)?.id || null) }, [sel]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setDrawing(false); setCandidates(null); setShowRender(true); const ls = clip?.composition?.layers || []; setLayerSel(ls.at(-1)?.id || null) }, [sel]) // eslint-disable-line react-hooks/exhaustive-deps -- relancé au changement de clip : modifier ses calques ne change pas le calque choisi
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement
@@ -151,7 +151,7 @@ export default function Editor({ job, onJob, defaults }: {
     const onMeta = () => { const c = clipsRef.current.find(x => x.id === sel); if (c && v.currentTime < 0.01) { v.currentTime = c.start; setT(c.start) } }
     v.addEventListener('timeupdate', tick); v.addEventListener('seeked', tick); v.addEventListener('play', onPlay); v.addEventListener('pause', onPause); v.addEventListener('loadedmetadata', onMeta)
     return () => { v.removeEventListener('timeupdate', tick); v.removeEventListener('seeked', tick); v.removeEventListener('play', onPlay); v.removeEventListener('pause', onPause); v.removeEventListener('loadedmetadata', onMeta) }
-  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps -- src fixe (Editor remonté par job.id) : écouteurs posés au montage sans relance, si la vidéo est rendue ; onMeta ne sert qu'à son premier chargement, avec le clip choisi à l'ouverture
 
   // ---- aperçu 9:16 (canvas), même image que le rendu
   const frac = cropFrac(ratio)

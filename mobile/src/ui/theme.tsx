@@ -95,7 +95,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   setLang(lang)      // avant le rendu des écrans : t() lit déjà la bonne langue
   const isDark = pref === 'system' ? system === 'dark' : pref === 'dark'
   const value = useMemo(() => ({ c: PALETTES[palette][isDark ? 'dark' : 'light'], dark: isDark, pref, setPref, palette, setPalette, loaded, langPref, setLangPref, lang }),
-    [isDark, pref, palette, loaded, langPref, lang]) // eslint-disable-line react-hooks/exhaustive-deps
+    [isDark, pref, palette, loaded, langPref, lang])
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }
 

@@ -119,7 +119,7 @@ export function Sheet({ title, onClose, children, labelledBy = 'sheet-title', de
       document.body.style.overflow = overflow
       prev?.focus?.()
     }
-  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps -- initialFocus n'est lu qu'à l'ouverture
   const trap = (e: ReactKeyboardEvent) => {
     if (role !== 'alertdialog' || e.key !== 'Tab' || !box.current) return
     const all = Array.from(box.current.querySelectorAll<HTMLElement>(FOCUSABLE))

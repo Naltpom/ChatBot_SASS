@@ -12,6 +12,6 @@ export function useClipAccess(): boolean {
     if (!ready || open) return
     if (router.canGoBack()) router.back()
     else router.replace('/')
-  }, [ready, open]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [ready, open]) // eslint-disable-line react-hooks/exhaustive-deps -- router omis : seul un changement de ready ou de open décide de quitter l'écran
   return open
 }

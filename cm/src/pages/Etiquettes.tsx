@@ -89,7 +89,7 @@ export default function Etiquettes() {
   const readable = mine.filter(a => can(a.platform, 'comments', true))
   const spaces = drawerChoices(readable)
   const [org, setOrg] = useState<number | null>(spaces[0]?.org ?? null)
-  useEffect(() => { if (spaces.length && !spaces.some(d => d.org === org)) setOrg(spaces[0].org) }, [spaces.map(d => d.org).join(',')]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (spaces.length && !spaces.some(d => d.org === org)) setOrg(spaces[0].org) }, [spaces.map(d => d.org).join(',')]) // eslint-disable-line react-hooks/exhaustive-deps -- spaces comparé par ses org joints (tableau neuf à chaque rendu) ; org, choisi parmi eux, est lu à ce moment
   const accountsHere: Account[] = readable.filter(a => (a.org_id ?? null) === org)
   const groupsHere = allGroups.filter(g => (g.org_id ?? null) === org)
   const admin = isAdmin(org)

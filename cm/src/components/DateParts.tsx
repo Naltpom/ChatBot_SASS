@@ -16,7 +16,7 @@ export function DateParts({ value, onChange, disabled, label, locale = LOCALE }:
 }) {
   const [txt, setTxt] = useState(() => partsOf(value))
   const [bad, setBad] = useState(false)
-  useEffect(() => { setTxt(partsOf(value)); setBad(false) }, [value.getTime()]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setTxt(partsOf(value)); setBad(false) }, [value.getTime()]) // eslint-disable-line react-hooks/exhaustive-deps -- value comparé par getTime() : un Date neuf au même instant n'efface pas la saisie en cours
   const order: Part[] = [...dateOrder(locale), 'hour', 'minute']
   const edit = (p: Part, v: string) => {
     const next = { ...txt, [p]: v.replaceAll(/\D/g, '').slice(0, p === 'year' ? 4 : 2) }

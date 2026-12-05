@@ -84,14 +84,14 @@ export function useLauncherUpkeep() {
     getAppsPrefs()
       .then(p => { const seen = launcherPrunedSeen(p, apps); if (seen) return patchAppsPrefs({ seen }) })
       .catch(() => {})
-  }, [user, config]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [user, config]) // eslint-disable-line react-hooks/exhaustive-deps -- apps dérive de config, déjà dans le tableau
   useEffect(() => {
     const seen = prefs && launcherPrunedSeen(prefs, apps)
     // Une seule tentative par valeur : un échec remet l'ancienne valeur et relancerait l'effet sans fin.
     if (!seen || tried.current === seen.join()) return
     tried.current = seen.join()
     save({ seen }).catch(() => {})
-  }, [prefs, apps]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [prefs, apps]) // eslint-disable-line react-hooks/exhaustive-deps -- save est une fonction neuve à chaque rendu : seuls prefs et apps relancent
 }
 
 /** Pastille d'une app : sa couleur et son icône. */
