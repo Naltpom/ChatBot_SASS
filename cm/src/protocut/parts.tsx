@@ -27,7 +27,7 @@ export function usePoll(fn: () => void, active: boolean, ms = 2000) {
 /** Courbe « moments les plus revus » de YouTube, avec les clips choisis en bandes de couleur. */
 export function Heatmap({ source, clips = [], onPick }: { source: Source; clips?: Clip[]; onPick?: (c: Clip) => void }) {
   const hm = source.heatmap || []
-  const dur = source.duration || (hm.length ? hm[hm.length - 1][1] : 0)
+  const dur = source.duration || (hm.at(-1)?.[1] ?? 0)
   if (!dur || (!hm.length && !clips.length)) return null
   const W = 600, H = 70
   return (
@@ -214,7 +214,7 @@ export function PlacementFrame({ value, onChange }: {
 }) {
   const [safe, setSafe] = useState<Platform9x16[]>(['tiktok', 'reels', 'shorts'])
   const [v, setV] = useState(value)
-  useEffect(() => setV(value), [value.sub_bottom, value.sub_side, value.hook_top]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => setV(value), [value.sub_bottom, value.sub_side, value.hook_top]) // eslint-disable-line react-hooks/exhaustive-deps -- value comparé champ par champ : un objet neuf aux mêmes valeurs n'écrase pas la saisie en cours
   const hits = safe.filter(p => captionHits(v.sub_bottom, v.sub_side, p))
   const commit = (next: typeof v) => { setV(next); onChange(next) }
   return (

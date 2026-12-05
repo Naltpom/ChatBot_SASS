@@ -1,16 +1,20 @@
 // Centre d'activité (la cloche) : ce qui s'est passé sur vos publications, même si une notification a été
 // manquée ou coupée. Vidéos publiées, échecs, vidéos à terminer dans TikTok, 14 derniers jours. Onglet
-// Notifications : la même liste que la cloche du site, avec « Régler les notifications » (Réglages).
+// Notifications : la même liste que la cloche du site, avec « Régler les notifications » (Réglages) ; une ligne
+// résolue ou expirée y reste grisée, sans marque de non-lu.
 // Filtre par type (retenu sur l'appareil) : fait par le serveur (`status=`), pour ne pas chercher un brouillon
 // oublié au milieu de centaines de vidéos publiées.
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { useFocusEffect, useRouter } from 'expo-router'
+import * as WebBrowser from 'expo-web-browser'
 import { useCallback, useEffect, useState } from 'react'
 import { FlatList, Pressable, RefreshControl, View } from 'react-native'
 import { canReconnect, type ManagedAccount } from '../lib/api-comptes'
 import { storageHref } from '../features/storage'
 import { getNotifications, getPosts, PLATFORM_LABEL, readNotifications, type Notif, type Post, type Target } from '../lib/api'
 import { driveAlert, myDrawer } from '../core/spaces.ts'
+import { notifLinks, type NotifLink } from '../core/notifications.ts'
+import { API_URL } from '../lib/http'
 import { draftsLabel } from '../lib/platforms'
 import { Select } from '../features/library/ui'
 import { useSession } from '../lib/session'
@@ -18,7 +22,7 @@ import { notificationsRead } from '../lib/notifBus'
 import { Button, Empty, Icon, Msg, PlatformLogo, Seg, Skeleton, Txt } from '../ui/kit'
 import { radius, space, useTheme } from '../ui/theme'
 import { t, locale } from '../lib/i18n'
-import { appPathFor, clipNotifPath } from '../lib/web-route'
+import { appPathFor, clipNotifPath, notifTarget } from '../lib/web-route'
 import { openHref } from '../lib/nav-logic'
 import { upgradeOf } from '../lib/platforms'
 
@@ -30,9 +34,10 @@ const FILTERS: Filter[] = ['all', 'todo', 'failed', 'draft', 'published']   // �
 const SERVER: Record<Filter, 'action' | 'failed' | 'inbox' | 'published' | undefined> = { all: undefined, todo: 'action', failed: 'failed', draft: 'inbox', published: 'published', manual: 'action' }
 const KEEP: Record<Filter, Kind[]> = { all: ['published', 'failed', 'draft', 'manual'], todo: ['failed', 'draft', 'manual'], failed: ['failed'], draft: ['draft'], published: ['published'], manual: ['manual'] }
 const FILTER_KEY = 'activity-filter'
-const NOTIF_ICON: Partial<Record<Notif['kind'], 'check' | 'close' | 'clock' | 'comment' | 'folder' | 'refresh' | 'video' | 'shield' | 'users'>> = {
+const isClosed = (n: Notif) => n.state === 'resolved' || n.state === 'expired'
+const NOTIF_ICON: Partial<Record<Notif['kind'], 'check' | 'close' | 'clock' | 'comment' | 'folder' | 'refresh' | 'video' | 'shield' | 'users' | 'info'>> = {
   published: 'check', failed: 'close', draft: 'clock', manual: 'clock', comments: 'comment', messages: 'comment', storage: 'folder', reconnect: 'refresh',
-  drafts_ready: 'video', new_login: 'shield', invitation: 'users', beta_signup: 'users', protocut: 'video' }
+  drafts_ready: 'video', new_login: 'shield', invitation: 'users', beta_signup: 'users', protocut: 'video', keyword_blocked: 'info' }
 const ago = (iso: string) => {
   const m = Math.round((Date.now() - new Date(iso).getTime()) / 60000)
   if (m < 60) return t('il y a {n} min', { n: Math.max(m, 1) })
@@ -54,12 +59,17 @@ export default function Activity() {
     getNotifications().then(r => { setNotifs(r.items); setUnread(r.unread) }).catch(e => setErr(e?.message || t('Chargement impossible')))
   }, [])
   useFocusEffect(loadNotifs)
+  const markRead = (n: Notif) => {
+    if (n.read) return
+    setNotifs(l => (l || []).map(x => (x.id === n.id ? { ...x, read: true } : x)))
+    // Une ligne résolue ou expirée n'est jamais comptée par le serveur : elle ne décompte rien.
+    if (!isClosed(n)) setUnread(u => Math.max(0, u - 1))
+    readNotifications([n.id]).then(r => { setUnread(r.unread); notificationsRead() }).catch(() => {})
+  }
   const openNotif = (n: Notif) => {
-    if (!n.read) {
-      setNotifs(l => (l || []).map(x => (x.id === n.id ? { ...x, read: true } : x))); setUnread(u => Math.max(0, u - 1))
-      readNotifications([n.id]).then(r => { setUnread(r.unread); notificationsRead() }).catch(() => {})
-    }
+    markRead(n)
     const d = n.data || {}
+    const linked = notifTarget(n.kind, d)
     if (n.kind === 'reconnect' && d.platform && d.account_id) router.push({ pathname: '/accounts', params: { reconnect: `${d.platform}:${d.account_id}` } })
     else if (n.kind === 'reconnect') router.push('/accounts')
     else if (n.kind === 'comments' || n.kind === 'messages') openHref(router, '/comments', false)
@@ -68,8 +78,15 @@ export default function Activity() {
     else if (n.kind === 'new_login') router.push('/settings/security?bloc=appareils')
     else if (n.kind === 'drafts_ready') openHref(router, '/drafts', false)
     else if (n.kind === 'protocut') openHref(router, clipNotifPath(d), false)
+    else if (linked) openHref(router, linked, false)
     else if (d.video_id) router.push(`/video/${d.video_id}`)
     else if (d.post_id) router.push({ pathname: '/post/[id]', params: { id: String(d.post_id) } })
+  }
+  const followLink = (n: Notif, l: NotifLink) => {
+    markRead(n)
+    const inApp = l.external ? null : appPathFor(l.url)
+    if (inApp) openHref(router, inApp, false)
+    else WebBrowser.openBrowserAsync(l.external ? l.url : `${API_URL}${l.url}`).catch(() => {})
   }
   const readAll = () => { setNotifs(l => (l || []).map(x => ({ ...x, read: true }))); setUnread(0); readNotifications().then(() => notificationsRead()).catch(() => {}) }
   // Système : ce qui ne vient pas d'une publication (Drive, comptes à reconnecter, invitations).
@@ -147,22 +164,37 @@ export default function Activity() {
               {unread > 0 ? <Button small kind="ghost" icon="check" title={t('Tout marquer comme lu')} onPress={readAll} /> : null}
             </View>
           ) : null}
-          {tab === 'notifs' ? (!notifs ? <Skeleton h={64} n={4} /> : notifs.length ? notifs.map(n => (
-            <Pressable key={n.id} onPress={() => openNotif(n)} accessibilityRole="button"
-              accessibilityLabel={`${n.read ? '' : `${t('Non lue')}. `}${n.title}. ${n.body || ''}`}
-              style={({ pressed }) => ({ flexDirection: 'row', gap: space.md, padding: space.md, borderRadius: radius.lg, alignItems: 'center',
-                backgroundColor: n.read ? c.surface : c.surface2, borderWidth: 1, borderColor: n.read ? c.border : c.primary, opacity: pressed ? 0.7 : 1 })}>
-              <View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: c.surface2, alignItems: 'center', justifyContent: 'center' }}>
-                {n.data?.platform ? <PlatformLogo platform={n.data.platform} size={18} /> : <Icon name={NOTIF_ICON[n.kind] || 'bell'} size={18} color={c.text} />}
+          {tab === 'notifs' ? (!notifs ? <Skeleton h={64} n={4} /> : notifs.length ? notifs.map(n => {
+            const closed = !isClosed(n) ? null : n.state === 'resolved' ? t('Résolue') : t('Expirée')
+            const unreadMark = !n.read && !closed
+            const links = notifLinks(n.data)
+            return (
+              <View key={n.id} style={{ borderRadius: radius.lg, backgroundColor: unreadMark ? c.surface2 : c.surface, borderWidth: 1, borderColor: unreadMark ? c.primary : c.border }}>
+                <Pressable onPress={() => openNotif(n)} accessibilityRole="button"
+                  accessibilityLabel={`${unreadMark ? `${t('Non lue')}. ` : ''}${n.title}. ${n.body || ''}${closed ? ` ${closed}.` : ''}`}
+                  style={({ pressed }) => ({ flexDirection: 'row', gap: space.md, padding: space.md, alignItems: 'center', opacity: pressed ? 0.7 : 1 })}>
+                  <View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: c.surface2, alignItems: 'center', justifyContent: 'center', opacity: closed ? 0.6 : 1 }}>
+                    {n.data?.platform ? <PlatformLogo platform={n.data.platform} size={18} /> : <Icon name={NOTIF_ICON[n.kind] || 'bell'} size={18} color={c.text} />}
+                  </View>
+                  <View style={{ flex: 1, gap: 2 }}>
+                    <Txt bold={unreadMark} muted={!!closed}>{n.title}</Txt>
+                    {n.body ? <Txt small muted numberOfLines={2}>{n.body}</Txt> : null}
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                      <Txt size={12} muted>{ago(n.created_at)}</Txt>
+                      {closed ? <Txt size={12} muted bold style={{ paddingHorizontal: 6, borderRadius: 999, backgroundColor: c.surface2, overflow: 'hidden' }}>{closed}</Txt> : null}
+                    </View>
+                  </View>
+                  {unreadMark ? <View style={{ width: 9, height: 9, borderRadius: 5, backgroundColor: c.primary }} /> : <Icon name="right" size={16} color={c.muted} />}
+                </Pressable>
+                {/* Liens à côté du bouton de la ligne, pas dedans : les toucher n'ouvre pas la ligne. */}
+                {links.length ? (
+                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.xs, paddingLeft: 36 + space.md, paddingRight: space.md, paddingBottom: space.sm }}>
+                    {links.map((l, i) => <Button key={i} small kind="ghost" icon={l.external ? 'external' : undefined} title={l.label} onPress={() => followLink(n, l)} />)}
+                  </View>
+                ) : null}
               </View>
-              <View style={{ flex: 1, gap: 2 }}>
-                <Txt bold={!n.read}>{n.title}</Txt>
-                {n.body ? <Txt small muted numberOfLines={2}>{n.body}</Txt> : null}
-                <Txt size={12} muted>{ago(n.created_at)}</Txt>
-              </View>
-              {!n.read ? <View style={{ width: 9, height: 9, borderRadius: 5, backgroundColor: c.primary }} /> : <Icon name="right" size={16} color={c.muted} />}
-            </Pressable>
-          )) : <Empty title={t('Aucune notification')} icon="bell">{t('Publications, échecs, commentaires, messages et comptes à reconnecter apparaîtront ici.')}</Empty>) : null}
+            )
+          }) : <Empty title={t('Aucune notification')} icon="bell">{t('Publications, échecs, commentaires, messages et comptes à reconnecter apparaîtront ici.')}</Empty>) : null}
           {err ? <Msg kind="err">{err}</Msg> : null}
           {tab === 'posts' ? <Select label="" value={filter} onChange={setFilter} options={FILTERS.map(f => [f, filterLabel[f]] as [Filter, string])} /> : null}
           {tab === 'posts' && items ? <Txt small muted>{todo ? `${t('{n} à regarder', { n: todo })} · ` : ''}{t('14 derniers jours')}</Txt> : null}

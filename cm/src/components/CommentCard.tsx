@@ -129,7 +129,7 @@ export function CommentCard({ c, onChanged, canEdit, template, missingRefs, feed
   const blocked = !!missingRefs?.length
   // « À contacter » : le serveur n'a pas de message à envoyer sans référence manquante → trop long une fois rempli.
   const tooLong = keyword && c.message === null && !blocked
-  const personal = blocked ? '' : (template || '').replace(/\{pseudo\}/g, c.author ? `@${c.author}` : '')
+  const personal = blocked ? '' : (template || '').replaceAll('{pseudo}', c.author ? `@${c.author}` : '')
   const canPrivate = c.can_private_reply ?? (can(c.platform, 'privateReply') && !c.private_replied_at)
   // Sans commentaires par l'API (TikTok) : ni masquer ni répondre ici, un lien pour répondre dans l'app. Plateforme
   // inconnue (absente du registre) : traitée comme lisible, comme l'ancien code (`platform !== 'tiktok'`).
@@ -139,7 +139,7 @@ export function CommentCard({ c, onChanged, canEdit, template, missingRefs, feed
     setBusy(true); setErr('')
     try { changed(await fn()); setMode(null); setText(''); refreshUnread() } catch (e) { setErr(errText(e)) } finally { setBusy(false) }
   }
-  useEffect(() => { if (openReply && readable && canEdit && c.status !== 'replied') { setMode('reply'); setText('') } }, [openReply]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (openReply && readable && canEdit && c.status !== 'replied') { setMode('reply'); setText('') } }, [openReply]) // eslint-disable-line react-hooks/exhaustive-deps -- ouvre la réponse à chaque R (openReply compte les appuis) ; readable, canEdit et le statut sont lus à ce moment
   const copy = async () => {
     try { await navigator.clipboard.writeText(personal); setCopied(true); window.setTimeout(() => setCopied(false), 1500) }
     catch { setErr(t('Copie impossible : sélectionnez le message à la main.')) }

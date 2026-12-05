@@ -112,7 +112,7 @@ export function useMorePages<T>(first: Page<T> | null, load: (cursor: string) =>
     }, { rootMargin: '600px 0px' })
     io.observe(el)
     return () => io.disconnect()
-  }, [next, busy, ...deps]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [next, busy, ...deps]) // eslint-disable-line react-hooks/exhaustive-deps -- deps de l'appelant tiennent lieu de load (fonction neuve à chaque rendu) : l'observateur se recrée quand elles changent
   const items = first ? [...first.items, ...more] : null
   return { items, next, busy, sentinel, reset: () => { setMore([]); setNext(first?.next ?? null) } }
 }

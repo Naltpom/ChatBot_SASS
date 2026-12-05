@@ -92,7 +92,7 @@ export function ScheduleSheet({ visible, job, clips, onClose, onJob }: ScheduleS
           .catch(e => setCreators(x => ({ ...x, [k]: { error: clipError(e) } })))
       }
     }
-  }, [pickedKey]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [pickedKey]) // eslint-disable-line react-hooks/exhaustive-deps -- chosen comparé par pickedKey (tableau recalculé à chaque rendu) ; opts et creators lus pour ne compléter que les comptes qui n'en ont pas
 
   useEffect(() => {
     setExisting({})
@@ -106,14 +106,15 @@ export function ScheduleSheet({ visible, job, clips, onClose, onJob }: ScheduleS
       .then(posts => { if (live) { setExisting(plannedBy(posts, keys)); setPlanned({ state: 'ok' }) } })
       .catch(e => { if (live) setPlanned({ state: 'error', error: clipError(e) }) })
     return () => { live = false }
-  }, [pickedKey, plannedTry]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [pickedKey, plannedTry]) // eslint-disable-line react-hooks/exhaustive-deps -- chosen comparé par pickedKey : relu quand les comptes cochés changent ou à une nouvelle tentative
 
   const ready = clips.filter(x => x.status === 'done')
   const pending = clips.length - ready.length
   const lists = Object.values(existing)
   const startDate = useMemo(() => fromDayKey(startDay), [startDay])
   const rows: SeriesRow<Clip>[] = useMemo(() => seriesRows(prefs, clips, { start: startDate, existing: lists, moved, skipped }, now),
-    [prefs, clips, startDate, existing, moved, skipped, now]) // eslint-disable-line react-hooks/exhaustive-deps
+    [prefs, clips, startDate, existing, moved, skipped, now]) // eslint-disable-line react-hooks/exhaustive-deps -- existing au lieu de lists : lists (Object.values) est un tableau neuf à chaque rendu, existing change en même temps
+  const lastAt = rows.at(-1)?.at
   const cov = coverage(lists.length ? lists : [[]], prefs.perDay, startDate)
 
   const series = seriesProblems({ chosenOrgs: chosen.map(a => a.org_id ?? null), rows, from: toMin(prefs.from), to: toMin(prefs.to), now })
@@ -318,9 +319,9 @@ export function ScheduleSheet({ visible, job, clips, onClose, onJob }: ScheduleS
               </Pressable>
             </Row>
           ))}
-          {rows[0]?.at && rows[rows.length - 1]?.at ? (
+          {rows[0]?.at && lastAt ? (
             <Txt size={12} muted>{t('Du {from} au {to} · heures de votre appareil.', {
-              from: `${fmtDay(rows[0].at)} ${fmtHour(rows[0].at)}`, to: `${fmtDay(rows[rows.length - 1].at!)} ${fmtHour(rows[rows.length - 1].at!)}` })}</Txt>
+              from: `${fmtDay(rows[0].at)} ${fmtHour(rows[0].at)}`, to: `${fmtDay(lastAt)} ${fmtHour(lastAt)}` })}</Txt>
           ) : null}
         </View>
       ) : null}

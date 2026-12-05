@@ -91,7 +91,7 @@ function AddFolder({ robot, known, onClose, onAdded }: { robot: string; known: n
       } catch { /* réessai au prochain passage */ }
     }, 8000)
     return () => clearInterval(t)
-  }, [org, known.join(',')]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [org, known.join(',')]) // eslint-disable-line react-hooks/exhaustive-deps -- known comparé par valeur (tableau neuf à chaque rendu du parent) ; onAdded, neuve aussi, ne relance pas la minuterie
   const submit = async (e: React.FormEvent) => {
     e.preventDefault()
     setErr(''); setBusy(true)

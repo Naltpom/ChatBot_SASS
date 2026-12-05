@@ -32,7 +32,7 @@ export const loadMessage = (src: string): PageCommand => ({ type: 'load', src })
 // Le JSON est collé dans du code évalué : `<` (fin de balise script), U+2028 et U+2029 (fins de ligne pour les moteurs
 // JS anciens) sont écrits en échappement.
 const safeJson = (v: unknown): string => JSON.stringify(v)
-  .replace(/</g, '\\u003c').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029')
+  .replaceAll('<', '\\u003c').replaceAll('\u2028', '\\u2028').replaceAll('\u2029', '\\u2029')
 
 /** Code à passer à `injectJavaScript` pour remettre un message à la page. */
 export const injectScript = (msg: PageCommand): string => `window.__cm&&window.__cm(${safeJson(msg)});true;`

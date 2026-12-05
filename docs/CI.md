@@ -22,12 +22,12 @@ compare avec la branche cible (PR) ou le commit d'avant (push) et l'écrit dans 
 |---|---|
 | `api/` | `pytest`, `e2e-full`, `e2e-billing` |
 | `app/`, `widget/`, `demo/`, `e2e/`, `docker-compose.yml` (chapote.fr) | `e2e-full`, `e2e-billing` |
-| `cm/` (cm.chapote.fr) | `cm-web` : tests, traductions, typage + build |
-| `mobile/` (app Chapote CM) | `mobile` : typage, tests, traductions |
+| `cm/` (cm.chapote.fr), `shared/`, `docs/BONNES-PRATIQUES.md` | `cm-web` : lint, cliquet, tests, traductions, typage + build |
+| `mobile/` (app Chapote CM), `shared/` | `mobile` : lint, cliquet, typage, tests, traductions |
 | `music/` (music.chapote.fr) | `music-front` : tests, typage + build |
 | `emails/` (emails.chapote.fr) | `emails-front` |
 | `integrations/wordpress/` | `wp-plugin` |
-| `docs/`, autres fichiers | rien (seul `ci-ok` passe) |
+| `docs/` (sauf `docs/BONNES-PRATIQUES.md`), autres fichiers | rien (seul `ci-ok` passe) |
 
 - **API modifiée : pas besoin de tout relancer.** cm, music, emails et l'app mobile n'importent rien de
   l'API : leur typage et leur build ne bougent pas quand elle change. Ce qui vérifie l'API, ce sont
@@ -38,6 +38,14 @@ compare avec la branche cible (PR) ou le commit d'avant (push) et l'écrit dans 
 - **`ci-ok`** : vert si chaque job a réussi ou n'avait pas à tourner, rouge si un job a échoué ou a été
   annulé. C'est le seul check à exiger dans la protection de branche de master : un job sauté compte
   comme réussi, et la liste des jobs peut évoluer sans toucher à la protection.
+- **Bonnes pratiques (`cm-web` et `mobile`)** : `npm run lint` et le cliquet
+  (`node shared/bonnes-pratiques.mjs cliquet`, cm et mobile, contre la branche cible d'une PR, le commit d'avant
+  d'un push sur master, sinon le dernier commit de master : lancé à la main sur une autre branche, il compare à
+  master, à merger d'abord dans la branche) bloquent ; « Suppressions à jour » (`npm run lint:prune` puis
+  `git diff`) et le score de `docs/BONNES-PRATIQUES.md` vont dans le résumé du run sans le faire échouer. `cm-web`
+  lance aussi les tests du script
+  (`node --test shared/bonnes-pratiques.test.mjs shared/bonnes-pratiques-grilles.test.mjs`), et tourne aussi quand
+  `docs/BONNES-PRATIQUES.md` change : le test des grilles le lit.
 
 ## Job `pytest`
 

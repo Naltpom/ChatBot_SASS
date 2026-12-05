@@ -283,7 +283,7 @@ export default function Layout({ fallback }: { fallback?: ReactNode }) {
   const { prefs, failed } = useAppsPrefs()
   const [opened, setOpened] = useState<AppId | null>(null)
   const app = launcherCurrentApp(pathname, apps, 'site', opened ?? prefs?.last)
-  useEffect(() => { if (prefs || failed || !launcher) setOpened(app) }, [app, prefs, failed, launcher])
+  if ((prefs || failed || !launcher) && opened !== app) setOpened(app)
   const nav = mainNav(app, useFlagsOn())
   useLauncherUpkeep()
   const composing = pathname === '/nouvelle'

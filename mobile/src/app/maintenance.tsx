@@ -43,7 +43,7 @@ export default function Maintenance() {
     const poll = setInterval(check, 60_000)
     const sub = AppState.addEventListener('change', st => { if (st === 'active') check() })
     return () => { clearInterval(tick); clearInterval(poll); sub.remove() }
-  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps -- une seule fois au montage : minuteries et écoute posées pour la vie de l'écran, check est recréé à chaque rendu
   useEffect(() => { setEnd(launchStatus?.maintenance_end ?? null) }, [launchStatus?.maintenance_end])
 
   const e = endText(end, now)

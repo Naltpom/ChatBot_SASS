@@ -66,7 +66,7 @@ export default function Login() {
     tryResume()
     const sub = AppState.addEventListener('change', s => { if (s === 'active') tryResume() })
     return () => sub.remove()
-  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps -- une seule fois au montage : done est recréé à chaque rendu, l'écoute du retour au premier plan reste posée
 
   const compact = !!challenge || mode === 'email'
   const run = async (fn: () => Promise<void>) => {
@@ -118,7 +118,7 @@ export default function Login() {
   }, [challenge?.challenge])
   const [useCode, setUseCode] = useState(false)
   // Sans application d'authentification (clé d'accès ajoutée sur le site) : le code demandé est un code de secours.
-  useEffect(() => { if (challenge) setRecovery(recoveryFirst(challenge.methods)) }, [challenge?.challenge]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (challenge) setRecovery(recoveryFirst(challenge.methods)) }, [challenge?.challenge]) // eslint-disable-line react-hooks/exhaustive-deps -- suivi par le jeton du défi : le code de secours se choisit une fois par défi, la personne peut ensuite basculer
   const keyOnly = !!challenge && challenge.methods.passkey && !challenge.methods.totp
   const viaPasskey = () => run(async () => {
     if (!challenge) return
@@ -129,7 +129,7 @@ export default function Login() {
   const asked = useRef<string | null>(null)
   useEffect(() => {
     if (canPasskey && challenge && asked.current !== challenge.challenge) { asked.current = challenge.challenge; setUseCode(false); viaPasskey() }
-  }, [challenge?.challenge, canPasskey]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [challenge?.challenge, canPasskey]) // eslint-disable-line react-hooks/exhaustive-deps -- viaPasskey recréé à chaque rendu : l'empreinte se demande une fois par défi, dès que le téléphone la permet
 
   return (
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1, backgroundColor: c.bg }}>
@@ -241,7 +241,7 @@ function CodeInput({ value, recovery, onChange, onSubmit }: { value: string; rec
   const { c } = useTheme()
   return (
     <TextInput value={value} autoFocus onSubmitEditing={onSubmit} accessibilityLabel={recovery ? t('Code de secours') : t('Code à 6 chiffres')}
-      onChangeText={v => onChange(recovery ? v : v.replace(/\D/g, '').slice(0, 6))}
+      onChangeText={v => onChange(recovery ? v : v.replaceAll(/\D/g, '').slice(0, 6))}
       keyboardType={recovery ? 'default' : 'number-pad'} textContentType="oneTimeCode" autoComplete="one-time-code" autoCapitalize="characters"
       placeholder={recovery ? 'XXXX-XXXX' : '••••••'} placeholderTextColor={c.faint} maxLength={recovery ? 20 : 6}
       style={{ height: 64, borderRadius: radius.md, borderWidth: 1.5, borderColor: value ? c.primary : c.borderStrong, backgroundColor: c.surface,

@@ -109,7 +109,7 @@ export function FunnelCard({ data, onImport }: { data: Funnel; onImport: (() => 
   const follow = ratio(f.followers_gained, f.profile_views)
   const back = ratio(f.returning_viewers, f.viewers)
   const first = data.accounts.map(a => a.first_day).sort()[0]
-  const last = data.accounts.map(a => a.last_day).sort().slice(-1)[0]
+  const last = data.accounts.map(a => a.last_day).sort().at(-1)
   const steps: [string, number | null, string][] = [
     [t('Vues'), f.views, data.series.length > 1 ? t('sur {n} jours d’activité', { n: data.series.length }) : t('sur {n} jour d’activité', { n: data.series.length })],
     [t('Visites du profil'), f.profile_views, t('{n} pour 1 000 vues', { n: perThousand(f.profile_views, f.views) })],

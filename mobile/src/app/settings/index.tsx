@@ -34,7 +34,7 @@ export default function SettingsHome() {
   useEffect(() => {
     const to = settingsTarget(params)
     if (to) router.replace(to as never)
-  }, [params.section, params.passkey]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [params.section, params.passkey]) // eslint-disable-line react-hooks/exhaustive-deps -- params suivi par section et passkey, router omis : redirection seulement quand l'un de ces paramètres change
 
   // Relu au retour d'une rubrique : un réglage fait dedans se voit ici.
   const [push, setPush] = useState<boolean | null>(null)

@@ -133,7 +133,7 @@ export function mergeAnswers(server: Answers | null | undefined, local: Answers)
 export function parseTags(raw: string): string[] {
   const out: string[] = []
   for (const w of raw.split(/[\s,;]+/)) {
-    const tag = w.replace(/^#+/, '').replace(/[^\p{L}\p{N}_]/gu, '')
+    const tag = w.replace(/^#+/, '').replaceAll(/[^\p{L}\p{N}_]/gu, '')
     if (tag && !out.some(x => x.toLowerCase() === `#${tag}`.toLowerCase())) out.push(`#${tag}`)
   }
   return out.slice(0, 10)

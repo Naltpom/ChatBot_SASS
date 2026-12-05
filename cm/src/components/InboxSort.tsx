@@ -134,7 +134,7 @@ export function InboxSort({ canEdit }: { canEdit: boolean }) {
       })
     }
     prev.current = { id: cur?.id, posed }
-  }, [cur?.id, posedSig]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [cur?.id, posedSig]) // eslint-disable-line react-hooks/exhaustive-deps -- posed comparé par sa forme JSON (posedSig) : un objet neuf aux mêmes étiquettes ne relance pas
 
   const flags = catalog || []
   const keyed = keyedFlags(flags)

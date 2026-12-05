@@ -92,7 +92,9 @@ test('barre : chaque appel rend une liste et des entrées neuves', () => {
   a.push(a[0])
   a[0].label = 'changé'
   const b = appBar('content', on)
-  b[b.length - 1].href = '/ailleurs'
+  const last = b.at(-1)
+  assert.ok(last)
+  last.href = '/ailleurs'
   assert.equal(appBar('content', noWebView).length, 4)
   assert.equal(appBar('content', noWebView)[0].label, 'Planning')
   assert.equal(appBar('community', on).at(-1)?.href, '/assistant')
@@ -254,7 +256,11 @@ test('libellé accessible d’un onglet : rien sans pastille, « en attente » p
   assert.deepEqual(tabA11y('Boîte', 'unread', 1), { key: '{onglet}, 1 non lu', vars: { onglet: 'Boîte' } })
   assert.deepEqual(tabA11y('Boîte', 'unread', 3), { key: '{onglet}, {n} non lus', vars: { onglet: 'Boîte', n: 3 } })
   assert.deepEqual(tabA11y('Boîte', 'unread', 120), { key: '{onglet}, {n} non lus', vars: { onglet: 'Boîte', n: 120 } })
-  for (const n of [1, 3, 120]) for (const b of ['drafts', 'unread'] as const) translated(tabA11y('X', b, n)!)
+  for (const n of [1, 3, 120]) for (const b of ['drafts', 'unread'] as const) {
+    const p = tabA11y('X', b, n)
+    assert.ok(p)
+    translated(p)
+  }
 })
 
 test('libellé accessible de la tuile du lanceur : non lus seulement quand le point est affiché', () => {

@@ -57,7 +57,7 @@ export function parseReturn(url: string): { code: string | null; state: string |
   for (const part of q.split('&')) {
     if (!part) continue
     const [k, v = ''] = part.split('=')
-    try { params[decodeURIComponent(k)] = decodeURIComponent(v.replace(/\+/g, ' ')) } catch { /* lien abîmé */ }
+    try { params[decodeURIComponent(k)] = decodeURIComponent(v.replaceAll('+', ' ')) } catch { /* lien abîmé */ }
   }
   return { code: params.code ?? null, state: params.state ?? null }
 }

@@ -31,7 +31,7 @@ export function readDemoChoice(): { nets: Platform[]; when: When } | null {
 }
 export function demoChoiceText(c: { nets: Platform[]; when: When }) {
   const names = NETS.filter(n => c.nets.includes(n.p)).map(n => n.label)
-  const list = names.length > 1 ? t('{first} et {last}', { first: names.slice(0, -1).join(', '), last: names[names.length - 1] }) : names[0]
+  const list = names.length > 1 ? t('{first} et {last}', { first: names.slice(0, -1).join(', '), last: names.at(-1) }) : names[0]
   const W = WHEN[c.when]
   const time = getLang() === 'en' ? W.time : W.time.replace(':', ' h ')
   return `${list}, ${t('{when} à {time}', { when: t(W.label).toLowerCase(), time })}`

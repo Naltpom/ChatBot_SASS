@@ -427,7 +427,7 @@ export function KeywordRules({ canEdit }: { canEdit: boolean }) {
   // partage un groupe) ; choix s'il y en a plusieurs, les miens d'abord. « À moi » se lit sur le compte (`mine`), pas sur l'identifiant.
   const spaces = drawerChoices(ig)
   const [org, setOrg] = useState<number | null>(spaces[0]?.org ?? null)
-  useEffect(() => { if (spaces.length && !spaces.some(d => d.org === org)) setOrg(spaces[0].org) }, [spaces.map(d => d.org).join(',')]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (spaces.length && !spaces.some(d => d.org === org)) setOrg(spaces[0].org) }, [spaces.map(d => d.org).join(',')]) // eslint-disable-line react-hooks/exhaustive-deps -- spaces comparé par ses org joints (tableau neuf à chaque rendu) ; org, choisi parmi eux, est lu à ce moment
   const igHere = ig.filter(a => (a.org_id ?? null) === org)
   const groupsHere = allGroups.filter(g => (g.org_id ?? null) === org && g.accounts.some(a => can(a.platform, 'keywordReplies')))
   // Ce que je peux viser (permission « mots-clés » quand le compte m'est partagé) : le formulaire ne propose que ça.
@@ -450,7 +450,7 @@ export function KeywordRules({ canEdit }: { canEdit: boolean }) {
   const [refKeys, setRefKeys] = useState<RefKey[] | null>(null)
   const [refsErr, setRefsErr] = useState('')
   const loadRefs = () => { if (refsOn) getReferences(org).then(k => { setRefKeys(k); setRefsErr('') }).catch(e => { setRefKeys([]); setRefsErr(refErrText(e)) }) }
-  useEffect(() => { setRefKeys(null); loadRefs() }, [org, refsOn]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setRefKeys(null); loadRefs() }, [org, refsOn]) // eslint-disable-line react-hooks/exhaustive-deps -- loadRefs, recréée à chaque rendu, lit org et refsOn, déjà dans le tableau
   const [flagCatalog, setFlagCatalog] = useState<Flag[] | null>(null)
   useEffect(() => { setFlagCatalog(null); if (flagsOn) getFlags(org, { status: 'all' }).then(setFlagCatalog).catch(() => setFlagCatalog([])) }, [org, flagsOn])
   const formRefs = refsOn ? refKeys || [] : null

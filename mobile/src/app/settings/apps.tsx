@@ -28,7 +28,7 @@ export default function AppsSettings() {
       return
     }
     reload().catch(() => {})
-  }, [ready, enabled]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [ready, enabled]) // eslint-disable-line react-hooks/exhaustive-deps -- reload et router omis : relu ou quitté seulement quand ready ou enabled change
 
   const set = (patch: Partial<AppsPrefs>) => {
     setErr('')
