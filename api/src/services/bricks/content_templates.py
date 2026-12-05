@@ -81,8 +81,8 @@ b.template(
             "metric": "views", "value": b.to_fill(), "hours": 24}},
         "steps": [
             {"key": "chain.notify.me", "version": 1, "params": {
-                "text": "« {{trigger.video.title}} » a {{trigger.video.views}} vues après "
-                        "{{trigger.video.age_hours}} h."}},
+                "text": "« {{trigger.video.title}} » a {{trigger.video.views}} vues dans ses 24 premières "
+                        "heures."}},
             {"key": "content.post.add_platforms", "version": 1, "params": {
                 "accounts": b.to_fill(), "when": "next_slot"}},
         ],
