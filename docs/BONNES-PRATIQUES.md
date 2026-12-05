@@ -146,7 +146,7 @@ Comptes sur 18cfa2e4 entre crochets.
 - **S21** majorité — M : `(?<![-\w])(?:(?:margin|padding|border|inset)-inline-(?:start|end)|inset-inline|border-(?:start|end)-(?:start|end)-radius)\b|text-align\s*:\s*(?:start|end)\b|float\s*:\s*inline-` (css) [0] ; A : `(?<![-\w])(?:left|right|margin-left|margin-right|padding-left|padding-right|border-left|border-right)(?:-[a-z]+)?\s*:|text-align\s*:\s*(?:left|right)\b|float\s*:\s*(?:left|right)\b` (css) [267]
 - **S22** présence — M : nombre de blocs `{` ouverts à l'intérieur d'une règle de style (un bloc dont l'en-tête ne commence pas par `@`), à n'importe quelle profondeur ; en-tête = texte depuis le dernier `{`, `}` ou `;` (css) [0]
 - **S23** présence — M : `@layer\b` (css) [0]
-- **S24** présence — M : `\bpopover(?:Target)?(?=[\s=>/])` (tsx) [0] ; à titre d'information (sans effet sur l'état), panneaux non modaux maison = compte de `role="dialog"` moins compte de `aria-modal=` (tsx) [3]
+- **S24** présence — M : `\bpopover(?:Target)?(?=[\s=>/])` (tsx) [0] ; à titre d'information (sans effet sur l'état), panneaux non modaux maison = compte de `role=["']dialog["']` (tsx) moins compte de `aria-modal=` (tsx) [3]
 - **S25** présence — M : `anchor-name\s*:|position-anchor\s*:|position-area\s*:|\banchor\(` (css) [0]
 - **S26** présence — M : `startViewTransition` (ts) + `view-transition` (css) [0]
 - **S27** présence — M : `@starting-style\b` (css) [0]
@@ -279,13 +279,13 @@ base (`git show <base>:…`) et refuse :
 - un compteur en hausse, règle par règle.
 
 Il cite le fichier, la règle et les deux compteurs. Il accepte une baisse et un fichier de suppressions absent de la
-base.
+base, ou absent de l'arbre (le lint échoue alors sur tout le stock).
 
 Fichier renommé :
 
 - renommage détecté par git : un seul diff entre la base et l'arbre de la branche
   (`git -c diff.renameLimit=0 diff -M --name-status <base>`), pas commit par commit ; git reconnaît un renommage si le
-  fichier reste semblable à plus de 50 % entre la base et l'arbre. Accepté si aucun compteur par règle ne monte entre
+  fichier reste semblable à 50 % au moins entre la base et l'arbre. Accepté si aucun compteur par règle ne monte entre
   l'ancienne et la nouvelle entrée ;
 - sinon, repli : un fichier ajouté n'est apparié à un fichier supprimé que s'ils sont les seuls, l'un parmi les fichiers
   ajoutés, l'autre parmi les fichiers supprimés, à porter ce nom de base (`Liste.tsx` déplacé dans un autre dossier ;
@@ -293,8 +293,8 @@ Fichier renommé :
   pas de paire. Compteurs comparés règle par règle dans la paire ;
 - sinon : refus. Faire la réécriture dans une autre PR que le déplacement, ou corriger les violations du nouveau
   fichier au lieu de les geler (§8.5) ;
-- l'ancien chemin est resté dans le fichier de suppressions à côté du nouveau : refus « entrée d'un fichier renommé »
-  (`npm run lint:prune` le retire).
+- l'ancien chemin d'un fichier renommé ou d'une paire est resté dans le fichier de suppressions à côté du nouveau :
+  refus « entrée d'un fichier renommé » (`npm run lint:prune` le retire).
 
 Étape CI « Cliquet » : bloquante.
 
@@ -312,16 +312,17 @@ Fichier renommé :
 Les clés sont des chemins : un `git mv` laisse les violations gelées sous l'ancien chemin, et le nouveau échoue au lint.
 
 1. `git mv ancien nouveau`.
-2. `npx eslint --suppress-all <nouveau chemin>` (ce chemin seulement : jamais l'arbre entier).
+2. `npx eslint --suppress-all <nouveau chemin>`, lancé dans `cm/` ou `mobile/`, chemin relatif à ce dossier (ce
+   chemin seulement : jamais l'arbre entier).
 3. `npm run lint:prune` : retire l'entrée de l'ancien chemin.
 4. Aucun compteur par règle ne monte entre l'ancienne et la nouvelle entrée : le cliquet passe. Un compteur qui monte
    veut dire que le déplacement a ajouté une violation : la corriger.
 
 Le cliquet compare la base à l'arbre de la branche en un seul diff : le déplacement passe si le fichier reste
-semblable à plus de 50 % (renommage reconnu par git) ou si la paire de même nom de base s'applique (§8.3). Sinon, faire
+semblable à 50 % au moins (renommage reconnu par git) ou si la paire de même nom de base s'applique (§8.3). Sinon, faire
 la réécriture dans une autre PR que le déplacement, ou corriger les violations du nouveau fichier au lieu de les geler.
-Mettre le déplacement dans son propre commit, sans autre modification, garde un historique lisible
-(`git log --follow`), sans effet sur le cliquet.
+Mettre le déplacement dans son propre commit, sans autre modification que la mise à jour des fichiers de suppressions,
+garde un historique lisible (`git log --follow`), sans effet sur le cliquet.
 Les étapes de migration d'ARCHITECTURE §7 qui déplacent des fichiers suivent cette procédure.
 
 ### 8.6 `eslint-disable`
@@ -389,7 +390,7 @@ Jobs `cm-web` et `mobile` de `.github/workflows/ci.yml`, après l'installation d
 | Lint | `npm run lint` | oui |
 | Cliquet | `node shared/bonnes-pratiques.mjs cliquet --base <base>` (base de la PR ; push sur master : le commit d'avant ; push d'une autre branche, lancement manuel ou hebdomadaire : `origin/master`) | oui |
 | Suppressions à jour | `npm run lint:prune` puis `git diff --exit-code eslint-suppressions.json` | non : signale l'écart dans le résumé du run |
-| Test du script | `node --test shared/bonnes-pratiques.test.mjs shared/bonnes-pratiques-grilles.test.mjs` | oui |
+| Test du script | `node --test shared/bonnes-pratiques.test.mjs shared/bonnes-pratiques-grilles.test.mjs` | oui (`cm-web` seulement) |
 | Score | `node shared/bonnes-pratiques.mjs score`, dans le résumé du run | non |
 
 En local, avant de rendre une tâche : `npm run lint` dans chaque partie touchée, puis le cliquet depuis la racine.
