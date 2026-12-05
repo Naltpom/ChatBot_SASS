@@ -86,6 +86,7 @@ from src.models.cm import (
 )
 from src.models.user import User
 from src.routers.tiktok import Tenant, _tenant, _tenant_of
+from src.services import apple_oauth
 from src.services import cm_access
 from src.services import cm_account_data
 from src.services import cm_features
@@ -104,6 +105,7 @@ from src.services import cm_remove
 from src.services import cm_clients
 from src.services import cm_oauth
 from src.services import cm_podcast as pod
+from src.services import cm_post_create
 from src.services import cm_posts
 from src.services.cm_post_files import _check_carousel, _check_file, _final_path, _reject
 from src.services.cm_posts import (
@@ -297,8 +299,9 @@ async def health():
 
 @router.get("/public-config")
 async def public_config():
-    """Avant connexion : bouton Google (Client ID public) et lien vers chapote.fr."""
-    return {"google_client_id": settings.GOOGLE_CLIENT_ID or None, "app_url": settings.APP_URL}
+    """Sans session : identifiants publics de Google et d'Apple pour les boutons de connexion, lien vers chapote.fr."""
+    return {"google_client_id": settings.GOOGLE_CLIENT_ID or None, "app_url": settings.APP_URL,
+            **apple_oauth.public_config()}
 
 
 @router.get("/config")
@@ -2414,14 +2417,8 @@ async def _create_from_asset(db: AsyncSession, tenant: Tenant, user: User, asset
     return {"post_id": post.id, "ready": True, "post": _post_out(post, targets, names, user.id)}
 
 
-async def _asset_by_ref(db: AsyncSession, tenant: Tenant, ref: Optional[str]) -> Optional[int]:
-    """Vidéo du Drive (infos.json) qui porte cette référence, dans l'espace (ou None)."""
-    if not ref:
-        return None
-    from src.models.cm import CmSource
-    return (await db.execute(select(CmAsset.id).join(CmSource, CmSource.id == CmAsset.source_id).where(
-        CmAsset.origin_ref == ref, CmAsset.removed_at.is_(None), CmSource.revoked_at.is_(None),
-        tenant.where(CmSource)).limit(1))).scalar_one_or_none()
+def _refusal(e: cm_post_create.PostCreateError) -> HTTPException:
+    return HTTPException(e.status, e.detail, headers=e.headers)
 
 
 @router.post("/posts")
@@ -2495,8 +2492,10 @@ async def create_post(body: PostIn, request: Request = None, db: AsyncSession = 
     if receiving >= MAX_RECEIVING:
         raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS,
                             "Des vidéos sont déjà en cours d'envoi : attendez qu'elles se terminent.")
-    await _check_daily_posts(db, tenant)
-    cm.check_space(body.video_size)
+    try:
+        await cm_post_create.check_capacity(db, tenant, body.video_size)
+    except cm_post_create.PostCreateError as e:
+        raise _refusal(e)
 
     def _new_part() -> str:
         p = cm.media_dir() / f"{uuid.uuid4().hex}.part"
@@ -2516,7 +2515,7 @@ async def create_post(body: PostIn, request: Request = None, db: AsyncSession = 
                   file_name=os.path.basename(body.file_name)[:255] or None, video_size=body.video_size,
                   received_bytes=0, media_path=path, status=POST_RECEIVING, ref=ref, **rights,
                   variant_of=body.variant_of, draft_at=utcnow() if body.draft else None,
-                  asset_id=await _asset_by_ref(db, tenant, ref),
+                  asset_id=await cm_post_create.asset_by_ref(db, tenant, ref),
                   # Publication de l'outil : archivée dans le Drive de l'espace (cm_archive).
                   archive_state="pending" if ref and body.kind == POST_KIND_VIDEO else None,
                   archive={"conte": body.archive.model_dump(exclude_none=True)}
@@ -2624,26 +2623,12 @@ async def upload_part(post_id: int, index: int, request: Request, db: AsyncSessi
     return {"ok": True, "received_bytes": post.received_bytes}
 
 
-# Aucune routine ne recrée un clip de Clip Maker : la personne qui l'a retiré du planning doit pouvoir le reprogrammer.
-_RELEASED_REF_PREFIX = "proto-cut/"
-
-
 async def _check_ref_free(db: AsyncSession, tenant: Tenant, ref: str, post_id: Optional[int] = None) -> None:
-    """409 duplicate_ref si une autre publication non annulée porte déjà cette référence avec une cible non annulée
-    ou retirée par une personne (`removed_at`) ; une référence `proto-cut/…` (clip de Clip Maker) n'est gardée que
-    par une cible non annulée."""
-    # Une publication retirée par une personne garde sa référence : la routine ne la recrée pas.
-    kept = CmTarget.status != T_CANCELLED
-    if not ref.startswith(_RELEASED_REF_PREFIX):
-        kept = or_(kept, CmTarget.removed_at.is_not(None))
-    stmt = (select(CmPost.id).join(CmTarget, CmTarget.post_id == CmPost.id).where(
-        tenant.where(CmPost), CmPost.ref == ref, CmPost.status != POST_CANCELLED, kept))
-    if post_id is not None:
-        stmt = stmt.where(CmPost.id != post_id)
-    dup = (await db.execute(stmt.limit(1))).scalar_one_or_none()
-    if dup:
-        raise HTTPException(status.HTTP_409_CONFLICT, {"code": "duplicate_ref", "post_id": dup,
-                                                       "message": f"Une publication active porte déjà la référence « {ref} »."})
+    """409 duplicate_ref (règle : cm_post_create.check_ref_free)."""
+    try:
+        await cm_post_create.check_ref_free(db, tenant, ref, post_id)
+    except cm_post_create.PostCreateError as e:
+        raise _refusal(e)
 
 
 class PostPatch(BaseModel):
@@ -2851,17 +2836,11 @@ async def upload_cover(post_id: int, request: Request, db: AsyncSession = Depend
     if post.status == POST_CANCELLED:
         raise HTTPException(status.HTTP_409_CONFLICT, "Publication annulée.")
     data = await request.body()
-    if not data or len(data) > cm.COVER_MAX_BYTES:
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Couverture : image JPEG ou PNG de 8 Mo au plus.")
-    kind = cm.image_kind(data)
-    if kind is None:
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Couverture : seules les images JPEG ou PNG sont acceptées.")
-    cm.remove_cover(post)
-    path = str(cm.media_dir() / f"{uuid.uuid4().hex}.{'jpg' if kind == 'jpeg' else 'png'}")
-    with open(path, "wb") as f:
-        f.write(data)
-    os.chmod(path, 0o600)
-    post.cover_path = path
+    try:
+        kind = cm_post_create.cover_kind(data)
+    except cm_post_create.PostCreateError as e:
+        raise _refusal(e)
+    cm_post_create.write_cover(post, data, kind)
     await db.commit()
     return {"ok": True, "size": len(data)}
 
@@ -2886,22 +2865,9 @@ async def submit_post(post_id: int, db: AsyncSession = Depends(get_db), user: Us
         post.media_path = final
         post.mime_type = mime
         post.duration_sec = round(duration, 2) if duration is not None else None
-    post.status = POST_READY
-    now = utcnow()
-    due = []
-    for t in targets:
-        if post.draft_at is not None:         # brouillon : rien ne part (page Brouillons)
-            continue
-        t.status = T_SCHEDULED
-        cm_events.emit_target(t, "scheduled")
-        if t.scheduled_at <= now:
-            t.scheduled_at = now
-            due.append(t.id)
+    due = cm_post_create.mark_scheduled(post, targets)
     await db.commit()
-    if post.draft_at is None:
-        await cm_journeys.milestone(db, user, cm_journeys.POST_SCHEDULED)
-    for target_id in due:
-        cm_jobs.launch(target_id)
+    await cm_post_create.after_scheduled(db, user, post, due)
     _, names = await _tenant_index(db, tenant)
     return _post_out(post, targets, names, user.id)
 

@@ -1,13 +1,15 @@
-// Connexion et création de compte : Google ou e-mail, au même endroit. Double authentification ensuite si
-// elle est active. Les champs sont vérifiés quand on passe au suivant, et un bouton grisé dit ce qui manque.
+// Connexion et création de compte : Google, Apple (iPhone) ou e-mail, au même endroit. Double authentification
+// ensuite si elle est active. Les champs sont vérifiés quand on passe au suivant, et un bouton grisé dit ce qui manque.
 import { errorInfo, isChallenge } from '../lib/session-logic'
+import * as Application from 'expo-application'
 import * as WebBrowser from 'expo-web-browser'
 import { useEffect, useRef, useState } from 'react'
 import { AppState, KeyboardAvoidingView, Platform, Pressable, ScrollView, TextInput, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import Svg, { Path } from 'react-native-svg'
-import type { TwoFAChallenge } from '../lib/api'
-import { loginWithBrowser, loginWithCode, loginWithGoogle, loginWithPasskey, loginWithPassword, resumeBrowserLogin, sendPasswordLink, signUpWithPassword } from '../lib/auth'
+import { publicConfig, type TwoFAChallenge } from '../lib/api'
+import { loadAppleSignIn, type AppleModule } from '../lib/apple'
+import { loginWithApple, loginWithBrowser, loginWithCode, loginWithGoogle, loginWithPasskey, loginWithPassword, resumeBrowserLogin, sendPasswordLink, signUpWithPassword } from '../lib/auth'
 import { nativeGoogleAvailable } from '../lib/google'
 import { useSession } from '../lib/session'
 import { Logo } from '../ui/Logo'
@@ -23,6 +25,9 @@ import { connexion, inscription } from '../lib/analytics'
 WebBrowser.maybeCompleteAuthSession()
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/
+const SSO_BUTTON_HEIGHT = 52
+
+type Method = 'email' | 'google' | 'apple'
 
 function GoogleG({ size = 20 }: { size?: number }) {
   return (
@@ -54,8 +59,8 @@ export default function Login() {
 
   // Mesure d'audience : méthode du premier facteur (« google » : bouton Google, natif ou dans le navigateur), gardée
   // pendant la double authentification ; jamais l'adresse ni le code.
-  const method = useRef<'email' | 'google'>('email')
-  const done = (me: Parameters<typeof signedIn>[0], methode: 'email' | 'google', twofa = false) => {
+  const method = useRef<Method>('email')
+  const done = (me: Parameters<typeof signedIn>[0], methode: Method, twofa = false) => {
     connexion(methode, twofa ? { double_authentification: true } : undefined)
     signedIn(me)
   }
@@ -92,6 +97,19 @@ export default function Login() {
         else done(r, 'google')
       })
     : viaBrowser
+  const [apple, setApple] = useState<AppleModule | null>(null)
+  useEffect(() => {
+    let live = true
+    loadAppleSignIn(Platform.OS, publicConfig, Application.applicationId).then(m => { if (live) setApple(m) })
+    return () => { live = false }
+  }, [])
+  const viaApple = (m: AppleModule) => run(async () => {
+    const r = await loginWithApple(m)
+    if (!r) return
+    method.current = 'apple'
+    if (isChallenge(r)) setChallenge(r)
+    else done(r, 'apple')
+  })
   const emailOk = EMAIL_RE.test(email.trim())
   const pwOk = tab === 'in' ? password.length > 0 : password.length >= 8
   const missing = [!emailOk && t('une adresse e-mail valide'), !pwOk && (tab === 'up' ? t('un mot de passe de 8 caractères') : t('le mot de passe'))].filter(Boolean) as string[]
@@ -202,11 +220,12 @@ export default function Login() {
           ) : mode === 'choose' ? (
             <>
               <Pressable onPress={viaGoogle} accessibilityRole="button" accessibilityLabel={t('Continuer avec Google')}
-                style={({ pressed }) => ({ minHeight: 52, borderRadius: radius.md, backgroundColor: c.surface, borderWidth: 1, borderColor: c.borderStrong,
+                style={({ pressed }) => ({ minHeight: SSO_BUTTON_HEIGHT, borderRadius: radius.md, backgroundColor: c.surface, borderWidth: 1, borderColor: c.borderStrong,
                   flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, opacity: pressed ? 0.7 : 1 })}>
                 <GoogleG /><Txt bold size={16}>{t('Continuer avec Google')}</Txt>
               </Pressable>
-              <Button kind="primary" icon="bolt" title={t('Continuer avec un e-mail')} onPress={() => setMode('email')} style={{ minHeight: 52 }} />
+              {apple ? <AppleButton apple={apple} onPress={() => viaApple(apple)} /> : null}
+              <Button kind="primary" icon="bolt" title={t('Continuer avec un e-mail')} onPress={() => setMode('email')} style={{ minHeight: SSO_BUTTON_HEIGHT }} />
               {launchStatus?.maintenance ? null : <Txt small muted center>{t('Nouveau ? Le compte se crée en continuant.')}</Txt>}
             </>
           ) : (
@@ -235,6 +254,17 @@ export default function Login() {
         </Txt>
       </ScrollView>
     </KeyboardAvoidingView>
+  )
+}
+
+/** Bouton officiel d'Apple : l'App Store impose ses couleurs, seuls le style et l'arrondi se choisissent. */
+function AppleButton({ apple, onPress }: { apple: AppleModule; onPress: () => void }) {
+  const { dark } = useTheme()
+  const { AppleAuthenticationButton, AppleAuthenticationButtonStyle, AppleAuthenticationButtonType } = apple
+  return (
+    <AppleAuthenticationButton onPress={onPress} buttonType={AppleAuthenticationButtonType.CONTINUE}
+      buttonStyle={dark ? AppleAuthenticationButtonStyle.WHITE : AppleAuthenticationButtonStyle.BLACK}
+      cornerRadius={radius.md} style={{ width: '100%', height: SSO_BUTTON_HEIGHT }} />
   )
 }
 

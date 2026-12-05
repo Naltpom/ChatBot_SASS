@@ -3,7 +3,7 @@
 import * as WebBrowser from 'expo-web-browser'
 import { getLang } from './i18n'
 import { appClient } from './app-info'
-import { API_URL, ApiError, authHeaders, call, callPage, fetchLaunchStatus, type Page } from './http'
+import { API_URL, ApiError, authHeaders, call, callPage, fetchLaunchStatus, getPublic, type Page } from './http'
 import { comptesVus, connexionDebut, connexionEchec } from './analytics'
 export { ApiError, type Page }
 
@@ -16,6 +16,7 @@ import { isPlatformWith, oauthPath, PLATFORM_IDS, platformDef, platformsWhere, t
 import { profileAppsPath } from '../core/api-paths.ts'
 import type { AppsConfig, AppsPrefs } from '../core/apps.ts'
 import type { NotifLink, NotifState } from '../core/notifications.ts'
+import type { PublicConfig } from '../core/sso.ts'
 export type { AccountStatus, GroupColor, Platform }
 // Plateformes : registre partagé (src/core/platforms.ts) ; ces exports restent pour les écrans qui les importent d'ici.
 /** Les plateformes, dans l'ordre du registre. */
@@ -233,7 +234,7 @@ export const totpLogin = (challenge: string, code: string, recovery = false) =>
   send<Me>('POST', recovery ? '/api/auth/2fa/login/recovery' : '/api/auth/2fa/login/totp', { challenge, code })
 export const forgotPassword = (email: string) => send<unknown>('POST', '/api/auth/password/forgot', { email })
 export const logout = () => send<{ ok: boolean }>('POST', '/api/auth/logout', {})
-export const publicConfig = () => call<{ google_client_id: string | null; app_url: string }>('/api/cm/public-config')
+export const publicConfig = () => getPublic<PublicConfig>('/api/cm/public-config')
 
 // cm
 export const getConfig = () => call<Config>('/api/cm/config')

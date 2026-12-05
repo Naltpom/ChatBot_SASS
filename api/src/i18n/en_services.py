@@ -1,4 +1,4 @@
-"""Messages des services cm, TikTok, YouTube, Instagram et Google Drive (src/services/*), en anglais.
+"""Messages des services cm, TikTok, YouTube, Instagram, Google Drive et Apple (src/services/*), en anglais.
 
 Clé = texte français exact produit par le code ; ``{}`` = une valeur (f-string), dans l'ordre du français
 (``{0}``, ``{1}``… quand l'anglais change l'ordre). Les valeurs sont elles-mêmes traduites si elles sont connues
@@ -412,6 +412,19 @@ EN = {
     "Erreur Google Drive ({}) : {}": "Google Drive error ({}): {}",
     "fichier trop volumineux": "file too large",
     "pas d'adresse d'envoi": "no upload address",
+
+    # ---- apple_oauth.py (AppleAuthError, renvoyée telle quelle par POST /api/auth/apple)
+    "Nonce manquant": "Missing nonce",
+    "Jeton Apple illisible": "Unreadable Apple token",
+    "Jeton Apple sans identifiant de clé": "Apple token without a key ID",
+    "Jeton Apple invalide ({})": "Invalid Apple token ({})",
+    "Émetteur du jeton inattendu": "Unexpected token issuer",
+    "Jeton Apple émis pour une autre application": "Apple token issued for another app",
+    "Jeton Apple sans date d'expiration": "Apple token without an expiry date",
+    "Jeton Apple : nonce incorrect": "Apple token: wrong nonce",
+    "Jeton Apple sans identifiant": "Apple token without a user ID",
+    "Clés d'Apple injoignables : réessayez dans un instant": "Can't reach Apple's keys. Try again in a moment.",
+    "Clé de signature Apple inconnue": "Unknown Apple signing key",
 }
 
 # ---- tiktok_service.py : ERROR_MESSAGES et describe(), qui ajoute « (réf. <log_id>) » quand TikTok en donne un.

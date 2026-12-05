@@ -676,7 +676,7 @@ async def test_recovery_codes_regenerated_with_a_passkey(db_app, mails, monkeypa
 
 
 def test_cm_nginx_exposes_the_auth_routes_of_the_cm_front():
-    """Routes que le front cm appelle (phase 2) : relayées par le nginx de cm.chapote.fr."""
+    """Routes que le site cm et l'app mobile appellent : relayées par le nginx de cm.chapote.fr."""
     conf = (Path(__file__).resolve().parents[2] / "cm/nginx.conf").read_text()
     rx = re.compile(re.search(r"location ~ (\^/api/auth/\S+) \{", conf).group(1))
     for path in ("/api/auth/sessions", "/api/auth/sessions/revoke-others", "/api/auth/sessions/web/12",
@@ -685,9 +685,11 @@ def test_cm_nginx_exposes_the_auth_routes_of_the_cm_front():
                  "/api/auth/2fa/webauthn/register/begin", "/api/auth/2fa/webauthn/register/complete",
                  "/api/auth/2fa/login/webauthn/begin", "/api/auth/2fa/login/webauthn/complete",
                  "/api/auth/password/reset", "/api/auth/login", "/api/auth/2fa/login/totp",
-                 "/api/auth/2fa/recovery/regenerate/passkey/begin", "/api/auth/2fa/recovery/regenerate/passkey/complete"):
+                 "/api/auth/2fa/recovery/regenerate/passkey/begin", "/api/auth/2fa/recovery/regenerate/passkey/complete",
+                 "/api/auth/google", "/api/auth/apple"):
         assert rx.match(path), path
-    for closed in ("/api/auth/dev-login", "/api/auth/sessions/web/x", "/api/auth/verify-email/confirm"):
+    for closed in ("/api/auth/dev-login", "/api/auth/sessions/web/x", "/api/auth/verify-email/confirm",
+                   "/api/auth/apple/x"):
         assert not rx.match(closed), closed
 
 
