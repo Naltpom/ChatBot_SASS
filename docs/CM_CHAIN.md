@@ -44,7 +44,8 @@ b.trigger("twitch.stream.online", version=1, provider="twitch",
 | `choices` | `{source: résolveur}` ; aucune clé déjà enregistrée par `b.source()` |
 
 Champs facultatifs : `needs` (sujets requis), `feature` (droit en plus d'`app_chain`), `auto` (règle automatique du
-droit `brick.<clé>`, défaut : admins de CM), `available` (défaut : toujours), `subscribe`, `unsubscribe`, `history`.
+droit `brick.<clé>`, défaut : admins de CM), `available` (défaut : toujours), `subscribe`, `unsubscribe`, `history`,
+`validate` (contrôle propre à la brique à l'enregistrement : [CM_CHAIN_PLATFORMS.md](CM_CHAIN_PLATFORMS.md) §5).
 
 ### Utilisable
 

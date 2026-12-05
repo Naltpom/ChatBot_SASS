@@ -23,29 +23,61 @@ La plateforme reste offerte par la brique, sans aucune option à plat : la publi
 
 `normalize_options` reste la seule validation : le schéma décrit, il ne remplace aucun contrôle.
 
+### Exécution automatique : `unattended_options`
+
+`PlatformAdapter.unattended_options` (`{clé: (valeurs permises, …)}`, repli : `{}`) restreint les valeurs d'une option
+`enum` quand une automatisation publie sans personne devant l'écran. TikTok : `{"mode": ("draft",)}` (la publication
+directe veut que le créateur choisisse la visibilité au moment de publier). Seules la brique et `options_from_params`
+le lisent : `options_schema` et `normalize_options` du Composer n'en tiennent pas compte. Une restriction qui ne
+retient aucune valeur de l'`enum` lève `ValueError`.
+
 ## 2. Mise à plat dans `content.post.publish`
 
 Pour chaque adaptateur de `platforms.ALL`, l'union des options de toutes ses natures (`options_schema(k)` pour chaque
 `k` de `kinds`) est ajoutée aux paramètres de la brique :
 
-- nom `<plateforme>_<clé>` (`tiktok_privacy_level`, `youtube_made_for_kids`) ;
+- nom `<plateforme>_<clé>` (`tiktok_title`, `youtube_made_for_kids`) ;
 - schéma de l'option tel quel, plus un `x-show-if` :
   - `{"platform": "<plateforme>"}` toujours ;
   - `"kind": [natures]` quand l'option n'existe pas pour toutes les natures de la plateforme ;
-  - les conditions internes, préfixées : `tiktok_privacy_level` → `{"platform": "tiktok", "tiktok_mode": "direct"}`,
-    `facebook_title` → `{"platform": "facebook", "kind": ["video"], "facebook_format": ["auto", "video"]}` ;
+  - les conditions internes, préfixées : `facebook_title` →
+    `{"platform": "facebook", "kind": ["video"], "facebook_format": ["auto", "video"]}` ;
+- `unattended_options` appliqué : l'`enum` (et ses `x-labels`, `x-labels_en`) ne garde que les valeurs permises, le
+  défaut passe à la première d'entre elles s'il n'en fait pas partie ; une option dont une condition interne ne peut
+  plus être vraie disparaît, comme celles qui dépendent d'une option disparue. TikTok : `tiktok_mode` n'offre que
+  `draft` (« Brouillon dans l'app TikTok »), défaut `draft`, et aucune option du mode direct n'est mise à plat ;
+- une option booléenne requise sans défaut devient une liste `["no", "yes"]` (`x-labels` Non/Oui, `x-labels_en`
+  No/Yes), requise, sans défaut : une case à cocher vaudrait « non » sans que personne l'ait choisi
+  (`youtube_made_for_kids`) ;
 - une option requise pour chaque nature où elle existe passe dans le `required` de la brique ;
-- une option visée par une condition interne (option de pilotage : `tiktok_mode`, `facebook_format`) est requise
-  aussi : `cm_chain_vars` compare la valeur posée, pas le défaut, et un bloc sans elle masquerait les options qu'elle
-  commande (une publication TikTok directe passerait sans visibilité). L'éditeur pose les défauts à la création d'un
-  bloc.
+- une option visée par une condition interne (option de pilotage : `facebook_format`) est requise aussi :
+  `cm_chain_vars` compare la valeur posée, pas le défaut, et un bloc sans elle masquerait les options qu'elle commande.
+  Une option restreinte par `unattended_options` est requise pour la même raison : absente, elle prendrait le défaut
+  de l'adaptateur (TikTok : `direct`). L'éditeur pose les défauts à la création d'un bloc.
 
-Un champ requis masqué par `x-show-if` n'est pas vérifié (`cm_chain_vars.check_params`) : `tiktok_privacy_level` n'est
-exigé qu'avec `platform` = `tiktok` et `tiktok_mode` = `direct`, et les options des autres plateformes ne sont jamais
-vérifiées. Le formulaire commun retire les champs masqués avant l'envoi.
+Un champ requis masqué par `x-show-if` n'est pas vérifié (`cm_chain_vars.check_params`) : `facebook_title` n'est lu
+qu'avec `platform` = `facebook`, `kind` = `video` et `facebook_format` = `auto` ou `video`, et les options des autres
+plateformes ne sont jamais vérifiées. Le formulaire commun retire les champs masqués avant l'envoi.
 
-`options_from_params(platform, params) -> dict` fait l'inverse : il garde les `<platform>_<clé>` connus du schéma de la
-plateforme pour la nature `params["kind"]`, sans le préfixe, et ignore le reste (autres plateformes, autres natures).
+### Unicité des noms
+
+`platform_options` lève `ValueError` quand deux noms à plat sont identiques une fois les `_` retirés, entre deux
+plateformes ou avec un paramètre commun de la brique (`COMMON_PARAMS` : `platform`, `kind`, `account`, `source`,
+`asset`, `post`, `media_url`, `title`, `caption`, `when`) : une plateforme `you` avec l'option `tube_title` se lirait
+comme `youtube_title`. Le producteur de briques journalise l'erreur et la brique n'est pas produite.
+
+### `options_from_params(platform, params) -> dict`
+
+L'inverse de la mise à plat, pour la nature `params["kind"]` :
+
+1. garde les `<platform>_<clé>` du schéma de la plateforme encore offerts après `unattended_options`, sans le préfixe,
+   et ignore le reste (autres plateformes, autres natures) ;
+2. une option restreinte absente prend son défaut permis ; une valeur hors de la restriction lève `ValueError` (un
+   gabarit `{{…}}` rendu à l'exécution peut valoir n'importe quel texte) ;
+3. ne garde que les options que leurs conditions internes montrent, avec le calcul de `check_params` (`_shown` de
+   `cm_chain_vars`) : pas de `title` Facebook quand `format` vaut `reel` ;
+4. rend `"yes"` / `"no"` en `True` / `False` ; une autre valeur devient `None`, que `normalize_options` refuse.
+
 Plateforme inconnue ou nature hors de ses `kinds` : `ValueError`. Le résultat va à `normalize_options`.
 
 ## 3. Options par plateforme et nature
@@ -67,7 +99,9 @@ Requises en **gras** (défaut entre parenthèses).
 | Facebook | text | `description`, `link` |
 | Facebook | story | aucune |
 
-TikTok n'a ni visibilité par défaut ni case précochée (consignes de partage de contenu de TikTok).
+TikTok n'a ni visibilité par défaut ni case précochée (consignes de partage de contenu de TikTok). Dans
+`content.post.publish`, TikTok n'offre que `mode` = `draft` et `title` (`unattended_options`), et YouTube
+`made_for_kids` en Non/Oui.
 
 Catégorie YouTube : défaut `"22"` (Personnes et blogs, celui de `normalize_options`) ; le Composer du site part de
 `"10"` (Musique). Écart connu.
@@ -83,3 +117,14 @@ Absentes du schéma, refusées à l'exécution par `normalize_options` ou `kind_
 - YouTube : chaîne « domaine public seulement » (`rights_refused`) ; longueurs de description et de mots-clés en
   octets et en cumul ; code de catégorie et de langue ;
 - Threads : longueur comptée par `threads_len`, sujet de 50 caractères sans « # » de tête, nombre de liens.
+
+## 5. Contrôle propre à une brique : `validate`
+
+`Brick.validate(params) -> (champ, message) | None`, fonction ordinaire facultative, pour une règle que le schéma ne
+peut pas dire (cohérence entre deux paramètres, par exemple). `cm_chain.check_definition` l'appelle pour chaque bloc,
+à chaque enregistrement d'une règle, après `check_params` et `bricks.chain.bad_param` (heures, webhooks), sur
+les paramètres mis à la version de la brique. Un refus rend 422
+`{"code": "invalid", "message": <message>, "path": "steps.N.params.<champ>"}` (même forme pour le déclencheur et les
+conditions : `trigger.params.<champ>`, `conditions.N.params.<champ>`). Une brique sans `validate` ne change rien. Les
+valeurs peuvent encore être des gabarits `{{…}}` ou des champs à compléter (`{"x-fill": true}`) : `validate` ne refuse
+que ce qui est faux quelle que soit leur valeur à l'exécution.
