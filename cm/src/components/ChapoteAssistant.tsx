@@ -89,8 +89,8 @@ function injectWidget(openNow: boolean) {
   // Adresse de la page sans paramètres (?account=…, codes de connexion) : seul le chemin part.
   s.dataset.urlMode = 'path'
   if (openNow) s.dataset.open = 'true'
-  s.onerror = () => window.dispatchEvent(new CustomEvent('chapote-widget-error', { detail: { key: BOT_KEY } }))
-  document.body.appendChild(s)
+  s.addEventListener('error', () => window.dispatchEvent(new CustomEvent('chapote-widget-error', { detail: { key: BOT_KEY } })))
+  document.body.append(s)
 }
 
 // Info-bulle montrée d'elle-même une seule fois par navigateur (ensuite : au survol et au focus).

@@ -42,7 +42,7 @@ export function parseAccountKey(v: string | null | undefined): string | null {
   return m ? `${m[1]}:${Number(m[2])}` : null
 }
 
-const fold = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
+const fold = (s: string) => s.normalize('NFD').replaceAll(/[̀-ͯ]/g, '').toLowerCase()
 
 export type AccountFilter = { platform: string | null; special: boolean; q: string }
 

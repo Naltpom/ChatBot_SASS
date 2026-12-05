@@ -12,9 +12,9 @@ const dictDir = new URL('../../i18n/en/', import.meta.url).pathname
 const EN_KEYS = new Set<string>()
 for (const f of readdirSync(dictDir)) {
   const s = readFileSync(join(dictDir, f), 'utf8')
-  for (const m of s.matchAll(/^\s*(['"`])((?:\\.|(?!\1).)*)\1\s*:/gm)) EN_KEYS.add(m[2].replace(/\\(['"`\\])/g, '$1'))
+  for (const m of s.matchAll(/^\s*(['"`])((?:\\.|(?!\1).)*)\1\s*:/gm)) EN_KEYS.add(m[2].replaceAll(/\\(['"`\\])/g, '$1'))
 }
-const fr = (k: string, v?: Record<string, string | number>) => k.replace(/\{(\w+)\}/g, (m, n) => (v && n in v ? String(v[n]) : m))
+const fr = (k: string, v?: Record<string, string | number>) => k.replaceAll(/\{(\w+)\}/g, (m, n) => (v && n in v ? String(v[n]) : m))
 
 const target = (id: number, platform: string, status: string, extra: Record<string, unknown> = {}) =>
   ({ kind: 'target' as const, id, platform, account_id: 1, account_name: 'A', status, post_id: 7, group: 'p7', at: '2026-12-01T10:00:00Z', title: 'T', ...extra })

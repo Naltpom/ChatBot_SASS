@@ -59,7 +59,7 @@ export default function Assistant() {
     <WebView
       ref={r => { web.current = r }}
       onMessage={e => {
-        let m: { kind?: string; id?: string } = {}
+        let m: { kind?: string; id?: string }
         try { m = JSON.parse(e.nativeEvent.data) } catch { return }
         if (m.kind !== 'token' || typeof m.id !== 'string') return
         const id = m.id

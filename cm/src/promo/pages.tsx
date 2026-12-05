@@ -468,7 +468,7 @@ export function Blog() {
 
 const texteDe = (n: ReactNode): string => typeof n === 'string' || typeof n === 'number' ? String(n)
   : Array.isArray(n) ? n.map(texteDe).join('') : isValidElement(n) ? texteDe((n.props as { children?: ReactNode }).children) : ''
-const ancre = (t: string) => t.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
+const ancre = (t: string) => t.toLowerCase().normalize('NFD').replaceAll(/[̀-ͯ]/g, '').replaceAll(/[^a-z0-9]+/g, '-').replaceAll(/^-|-$/g, '')
 
 export function Article() {
   const { slug: s = '' } = useParams()
@@ -477,7 +477,7 @@ export function Article() {
   useEffect(() => { gfm().then(p => setPlugins([p])).catch(() => {}) }, [])
   useEffect(() => { setMd(null); const f = ARTICLES[`./articles/${s}.md`]; if (f) f().then(setMd); else setMd('') }, [s])
   useEffect(() => { document.title = `${TITRES[s] ?? s} · Promo Chapote CM` }, [s])
-  const plan = useMemo(() => (md ?? '').split('\n').filter(l => /^## /.test(l)).map(l => l.replace(/^## /, '').replace(/[*`]/g, '').trim()), [md])
+  const plan = useMemo(() => (md ?? '').split('\n').filter(l => /^## /.test(l)).map(l => l.replace(/^## /, '').replaceAll(/[*`]/g, '').trim()), [md])
   const h2 = ({ children }: { children?: ReactNode }) => <h2 id={ancre(texteDe(Children.toArray(children)))}>{children}</h2>
   return (
     <div className="pr-lecture">
@@ -488,7 +488,7 @@ export function Article() {
       {plan.length > 1 && (
         <nav className="pr-toc" aria-label="Sommaire">
           <p className="pr-nav-t">Sommaire</p>
-          {plan.map(t => <a key={t} href={`#${ancre(t)}`} onClick={ev => { ev.preventDefault(); document.getElementById(ancre(t))?.scrollIntoView({ behavior: 'smooth', block: 'start' }) }}>{t}</a>)}
+          {plan.map(t => <a key={t} href={`#${ancre(t)}`} onClick={ev => { ev.preventDefault(); const id = ancre(t); if (id) document.querySelector('#' + CSS.escape(id))?.scrollIntoView({ behavior: 'smooth', block: 'start' }) }}>{t}</a>)}
           <Link to="/promo/blog" className="pr-toc-retour">← Toutes les recherches</Link>
         </nav>
       )}
@@ -510,7 +510,7 @@ export function Regles() {
             if (vus.has(url)) continue
             vus.add(url)
             const lien = ligne.match(/\[([^\]]{2,140})\]\(https?:/)
-            const avant = ligne.slice(0, m.index).replace(/^[\s>*|-]*(\[S?\d+\])?\s*/, '').replace(/[\s:(—-]+$/, '').replace(/\*\*/g, '').trim()
+            const avant = ligne.slice(0, m.index).replace(/^[\s>*|-]*(\[S?\d+\])?\s*/, '').replace(/[\s:(—-]+$/, '').replaceAll('**', '').trim()
             out.push({ titre: lien ? lien[1] : (avant.length > 3 ? avant.slice(0, 160) : url), url, article: k })
           }
         }

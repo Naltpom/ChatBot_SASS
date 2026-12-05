@@ -40,18 +40,18 @@ export function strictestReplyMode(modes: readonly (string | null | undefined)[]
 }
 
 // ---- Repli des libellés et des valeurs (même règle que le serveur)
-const unaccent = (s: string) => (typeof s.normalize === 'function' ? s.normalize('NFKD') : s).replace(/[̀-ͯ]/g, '')
+const unaccent = (s: string) => (typeof s.normalize === 'function' ? s.normalize('NFKD') : s).replaceAll(/[̀-ͯ]/g, '')
 
 /** Clé d'une étiquette tirée de son libellé : minuscules, sans accents, `[a-z0-9_]`, 40 caractères au plus
  *  (« Demande de morceau » → `demande_de_morceau`). Sert aussi à comparer deux libellés. */
 export function foldSlug(label: string): string {
-  return unaccent(label.toLowerCase()).replace(/œ/g, 'oe').replace(/æ/g, 'ae')
-    .replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 40).replace(/_+$/, '')
+  return unaccent(label.toLowerCase()).replaceAll('œ', 'oe').replaceAll('æ', 'ae')
+    .replaceAll(/[^a-z0-9]+/g, '_').replaceAll(/^_+|_+$/g, '').slice(0, 40).replace(/_+$/, '')
 }
 
 /** Valeur repliée (minuscules, sans accents ni espaces doubles) : « Vivaldi –  Les Quatre Saisons » → « vivaldi – les quatre saisons ». */
 export function foldValue(value: string): string {
-  return unaccent(value.toLowerCase()).replace(/\s+/g, ' ').trim()
+  return unaccent(value.toLowerCase()).replaceAll(/\s+/g, ' ').trim()
 }
 
 /** Une étiquette du catalogue répond à une recherche (libellé ou clé, sans accents ni majuscules). */

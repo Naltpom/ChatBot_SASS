@@ -241,7 +241,7 @@ function CodeInput({ value, recovery, onChange, onSubmit }: { value: string; rec
   const { c } = useTheme()
   return (
     <TextInput value={value} autoFocus onSubmitEditing={onSubmit} accessibilityLabel={recovery ? t('Code de secours') : t('Code à 6 chiffres')}
-      onChangeText={v => onChange(recovery ? v : v.replace(/\D/g, '').slice(0, 6))}
+      onChangeText={v => onChange(recovery ? v : v.replaceAll(/\D/g, '').slice(0, 6))}
       keyboardType={recovery ? 'default' : 'number-pad'} textContentType="oneTimeCode" autoComplete="one-time-code" autoCapitalize="characters"
       placeholder={recovery ? 'XXXX-XXXX' : '••••••'} placeholderTextColor={c.faint} maxLength={recovery ? 20 : 6}
       style={{ height: 64, borderRadius: radius.md, borderWidth: 1.5, borderColor: value ? c.primary : c.borderStrong, backgroundColor: c.surface,

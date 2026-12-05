@@ -5,7 +5,7 @@
 // réponses du serveur pour ces comptes-là, ils ne suivent pas le registre des plateformes (lib/platforms.ts).
 type S = 'out' | 'new' | 'young' | 'welcome' | 'drive' | 'groups' | 'popup' | 'full' | 'empty' | 'waitlist' | 'waitlist-saved' | 'maintenance' | 'admin'
 const qs = new URLSearchParams(globalThis.location?.search || '')
-let state = (qs.get('demo') || globalThis.sessionStorage?.getItem('cm.demo') || 'full') as S
+const state = (qs.get('demo') || globalThis.sessionStorage?.getItem('cm.demo') || 'full') as S
 try { if (qs.get('demo')) { sessionStorage.setItem('cm.demo', state); localStorage.clear() } } catch { /* */ }
 if (state !== 'popup') try { for (const k of ['push', 'lock', '2fa']) localStorage.setItem(`cm.ask.1.${k}`, 'no') } catch { /* */ }
 ;(globalThis as any).__CM_DEMO__ = { signedIn: state !== 'out' }

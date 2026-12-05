@@ -199,8 +199,7 @@ export function GiveAccessSheet({ groupId, initialAccounts, onClose, onDone }: {
       const results = mode === 'new' ? [await giveAccess({ ...base, accounts: picked.map(fromKey), group_name: name.trim() })] : []
       if (mode === 'group') for (const id of gids) results.push(await giveAccess({ ...base, accounts: [], group_id: id }))
       await refresh(); await reloadGroups()
-      const r = results[results.length - 1]
-      const where = results.length > 1 ? t('{n} groupes', { n: results.length }) : `« ${r.group.name} »`
+      const where = results.length > 1 ? t('{n} groupes', { n: results.length }) : `« ${results[0].group.name} »`
       onDone(results.every(x => x.share?.status === 'accepted')
         ? t('{email} a maintenant le niveau « {role} » sur {where}.', { email: to, role: t(ROLE_NAME[role]), where })
         : results.some(x => x.invited)

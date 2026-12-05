@@ -21,8 +21,8 @@ import { ConsentSettings } from '../components/ConsentBanner'
 // Ancres stables des titres (#instagram…), déclarées chez les plateformes : « 8. Instagram » -> instagram.
 function slug(children: unknown): string {
   const text = (Array.isArray(children) ? children : [children]).map(c => typeof c === 'string' ? c : '').join('')
-  return text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
-    .replace(/^[0-9.\s]+/, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
+  return text.normalize('NFD').replaceAll(/[\u0300-\u036f]/g, '').toLowerCase()
+    .replace(/^[0-9.\s]+/, '').replaceAll(/[^a-z0-9]+/g, '-').replaceAll(/^-|-$/g, '')
 }
 
 const DOCS: Record<'privacy' | 'terms' | 'sales', { md: string | null; en: string | null; title: string; kind: LegalKind }> = {
@@ -71,7 +71,8 @@ export default function Legal({ doc }: { doc: 'privacy' | 'terms' | 'sales' }) {
   // la page restait en haut (remise en haut à l'ouverture, puis texte chargé après coup qui décale la section).
   useEffect(() => {
     if (!loc.hash || pub === undefined) return
-    const el = document.getElementById(decodeURIComponent(loc.hash.slice(1)))
+    const id = decodeURIComponent(loc.hash.slice(1))
+    const el = id ? document.querySelector('#' + CSS.escape(id)) : null
     if (el) requestAnimationFrame(() => el.scrollIntoView({ block: 'start' }))
   }, [loc.hash, pub])
   const fallback = getLang() === 'en' ? d.en : d.md

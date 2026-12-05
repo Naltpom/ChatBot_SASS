@@ -68,7 +68,7 @@ export default function Promo() {
   const fil = useFil()
   useEffect(() => {
     const m = document.createElement('meta'); m.name = 'robots'; m.content = 'noindex,nofollow'
-    document.head.appendChild(m)
+    document.head.append(m)
     return () => { m.remove() }
   }, [])
   useEffect(() => { setMenu(false); document.querySelector('.pr-main')?.scrollTo(0, 0); window.scrollTo(0, 0) }, [pathname])

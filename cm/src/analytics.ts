@@ -43,8 +43,8 @@ export function askConsent() {
 /** Les chemins à identifiant regroupés : /brouillon/123/lancer → /brouillon/:id/lancer. */
 export function cleanPath(path: string): string {
   return path.split('?')[0].split('#')[0]
-    .replace(/\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?=\/|$)/gi, '/:id')
-    .replace(/\/\d+(?=\/|$)/g, '/:id')
+    .replaceAll(/\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?=\/|$)/gi, '/:id')
+    .replaceAll(/\/\d+(?=\/|$)/g, '/:id')
 }
 
 let ph: PostHog | null = null
@@ -175,7 +175,7 @@ function loadClarity() {
   const s = document.createElement('script')
   s.async = true
   s.src = `https://www.clarity.ms/tag/${encodeURIComponent(CLARITY_ID)}`
-  document.head.appendChild(s)
+  document.head.append(s)
 }
 
 /** Le bandeau n'a de sens que si un outil à cookies est branché. */

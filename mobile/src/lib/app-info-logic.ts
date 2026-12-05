@@ -17,7 +17,7 @@ export function osLabel(name: string | null | undefined, version: string | null 
 }
 
 /** Id court d'une mise à jour EAS (8 premiers caractères, comme sur expo.dev) ; null sans mise à jour. */
-export const shortUpdate = (id: string | null | undefined): string | null => (id ? id.replace(/-/g, '').slice(0, 8) : null)
+export const shortUpdate = (id: string | null | undefined): string | null => (id ? id.replaceAll('-', '').slice(0, 8) : null)
 
 /** Ce que l'app dit d'elle-même avec un avis. Le serveur ajoute sa propre version. */
 export function feedbackClient(info: AppInfo) {
