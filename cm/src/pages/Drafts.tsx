@@ -1,9 +1,11 @@
-// Page Brouillons (ex-« À valider ») :
+// Page Brouillons :
 // - Mes brouillons : publications mises de côté (« Enregistrer en brouillon » dans Nouvelle publication, « Mettre en
-//   brouillon » dans le planning) ; rien ne part. « Programmer » (heure, ou tout de suite) ou « Supprimer ».
+//   brouillon » dans le planning) ; rien ne part. Vidéo : lecture plein écran (miniature) et téléchargement pour tout
+//   membre qui la voit ; « Programmer » (heure, ou tout de suite) ou « Supprimer » pour qui peut modifier.
 // - Proposés depuis le Drive : brouillons préparés automatiquement depuis la bibliothèque ; « Vérifier et programmer »
 //   ouvre le composeur pré-rempli, « Écarter » : la vidéo ne sera plus proposée. Section montrée s'il y en a.
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import {
   archiveProposals, deletePost, dismissProposal, getDrafts, getProposalsPage, getProposalCount, scheduleDraft,
@@ -14,6 +16,7 @@ import { PlatformLogo } from '../components/PlatformLogo'
 import { Empty, Icon, Msg, Sheet, Skeleton } from '../components/ui'
 import { confirmDialog } from '../components/confirm'
 import { fmtDateTime, fmtDuration, toLocalInput } from '../format'
+import { mediaPreview } from '../core/planning-actions.ts'
 import { useLoad, useRole, useSession } from '../session'
 import { t } from '../i18n'
 
@@ -81,13 +84,76 @@ function ScheduleSheet({ p, onClose, onDone }: { p: Post; onClose: () => void; o
   )
 }
 
-/** Un brouillon à moi : miniature, titre, comptes, heure prévue ; Programmer / Supprimer. */
+/** Miniature d'une vidéo en brouillon : un clic la lit en plein écran ; une lecture impossible est signalée par
+ *  `onFailed`. */
+function DraftVideoThumb({ id, onFailed }: { id: number; onFailed: (failed: boolean) => void }) {
+  const [playing, setPlaying] = useState(false)
+  const thumbBtn = useRef<HTMLButtonElement>(null)
+  const dlg = useRef<HTMLDialogElement>(null)
+  const closeBtn = useRef<HTMLButtonElement>(null)
+  const pending = useRef<Promise<void> | null>(null)
+  // Le plein écran met <html> dans la couche du dessus : la fenêtre ne s'ouvre qu'après lui pour rester par-dessus.
+  useEffect(() => {
+    if (!playing) return
+    // showModal() donne le focus à la vidéo, premier élément focalisable : le ✕ le reprend.
+    const show = () => { const d = dlg.current; if (d?.isConnected && !d.open) { d.showModal(); closeBtn.current?.focus() } }
+    if (pending.current) pending.current.then(show, show)
+    else show()
+  }, [playing])
+  // En plein écran, Échap est pris par le navigateur pour en sortir, sans keydown ni cancel pour la page : le lecteur
+  // se ferme avec le plein écran.
+  useEffect(() => {
+    if (!playing) return
+    const onChange = () => { if (!document.fullscreenElement) { setPlaying(false); dlg.current?.close(); thumbBtn.current?.focus() } }
+    document.addEventListener('fullscreenchange', onChange)
+    return () => document.removeEventListener('fullscreenchange', onChange)
+  }, [playing])
+  const openPlayer = () => {
+    onFailed(false)
+    setPlaying(true)
+    const req = document.documentElement.requestFullscreen?.()
+    if (!req) return
+    pending.current = req
+    req.catch(() => {}).finally(() => { if (pending.current === req) pending.current = null })
+  }
+  const closePlayer = () => {
+    setPlaying(false)
+    if (pending.current) pending.current.then(() => document.fullscreenElement && document.exitFullscreen()).catch(() => {})
+    else if (document.fullscreenElement) document.exitFullscreen().catch(() => {})
+    // La fenêtre modale rend la page inerte tant qu'elle est ouverte : la fermer avant de rendre le focus à la miniature.
+    dlg.current?.close()
+    thumbBtn.current?.focus()
+  }
+  return (
+    <>
+      <button ref={thumbBtn} type="button" className="draft-thumb" aria-label={t('Lire la vidéo en plein écran')} onClick={openPlayer}
+              style={{ position: 'relative', overflow: 'hidden', padding: 0, border: 0, display: 'grid', placeItems: 'center', cursor: 'pointer' }}>
+        <img className="pub-poster" src={`/api/cm/posts/${id}/thumbnail`} alt="" loading="lazy" decoding="async"
+             onError={e => { (e.currentTarget as HTMLImageElement).style.visibility = 'hidden' }} />
+        <span className="pub-play" aria-hidden="true" style={{ position: 'relative' }}><svg width="16" height="16" viewBox="0 0 24 24" fill="#fff"><path d="M8 5v14l11-7z" /></svg></span>
+      </button>
+      {playing && createPortal(
+        <dialog ref={dlg} className="vfull" aria-label={t('Vidéo')} onCancel={e => { e.preventDefault(); closePlayer() }}
+                style={{ maxWidth: 'none', maxHeight: 'none', width: '100%', height: '100%', margin: 0, padding: 0, border: 0 }}>
+          <video src={`/api/cm/posts/${id}/video`} controls autoPlay playsInline onError={() => { onFailed(true); closePlayer() }} />
+          <button type="button" className="vfull-x" aria-label={t('Fermer')} onClick={closePlayer} ref={closeBtn}><Icon name="close" size={22} /></button>
+        </dialog>, document.body)}
+    </>
+  )
+}
+
+/** Un brouillon à moi : miniature (vidéo : lecture plein écran), titre, comptes, heure prévue ; Télécharger la vidéo ;
+ *  Programmer / Supprimer. */
 function MyDraft({ p, canEdit, onSchedule, onDelete }: { p: Post; canEdit: boolean; onSchedule: () => void; onDelete: () => void }) {
   const first = p.targets.map(x => x.scheduled_at).sort()[0]
   const past = first ? new Date(first).getTime() < Date.now() : false
+  const isVideo = mediaPreview({ kind: p.kind ?? 'video' }).playable
+  const stream = `/api/cm/posts/${p.id}/video`
+  const [failed, setFailed] = useState(false)
   return (
     <article className="card draft">
       {p.kind === 'text' ? <span className="draft-thumb" aria-hidden="true" />
+        : isVideo ? <DraftVideoThumb id={p.id} onFailed={setFailed} />
         : <img className="draft-thumb" src={`/api/cm/posts/${p.id}/thumbnail`} alt="" loading="lazy" decoding="async"
                onError={e => { (e.currentTarget as HTMLImageElement).style.visibility = 'hidden' }} />}
       <div className="col grow" style={{ gap: 6, minWidth: 0 }}>
@@ -97,10 +163,12 @@ function MyDraft({ p, canEdit, onSchedule, onDelete }: { p: Post; canEdit: boole
         </div>
         {first && <div className="tiny muted"><Icon name="clock" size={13} /> {past ? t('Prévue le {when} (passé)', { when: fmtDateTime(first) }) : t('Prévue le {when}', { when: fmtDateTime(first) })}</div>}
         {p.caption && <p className="small muted clamp2" style={{ margin: 0 }}>{p.caption}</p>}
-        {canEdit && (
+        {failed && <Msg kind="err">{t('Lecture impossible : vidéo introuvable sur le serveur ou format non lu par ce navigateur.')}</Msg>}
+        {(canEdit || isVideo) && (
           <div className="row" style={{ gap: 8, marginTop: 4 }}>
-            <button type="button" className="btn btn-primary btn-sm" onClick={onSchedule}><Icon name="clock" size={16} />{t('Programmer')}</button>
-            <button type="button" className="btn btn-sm btn-ghost" style={{ color: 'var(--danger, #B91C1C)' }} onClick={onDelete}><Icon name="trash" size={16} />{t('Supprimer')}</button>
+            {canEdit && <button type="button" className="btn btn-primary btn-sm" onClick={onSchedule}><Icon name="clock" size={16} />{t('Programmer')}</button>}
+            {isVideo && <a className="btn btn-sm" href={stream} download><Icon name="download" size={16} />{t('Télécharger la vidéo')}</a>}
+            {canEdit && <button type="button" className="btn btn-sm btn-ghost" style={{ color: 'var(--danger, #B91C1C)' }} onClick={onDelete}><Icon name="trash" size={16} />{t('Supprimer')}</button>}
           </div>
         )}
       </div>
