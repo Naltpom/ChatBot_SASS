@@ -84,7 +84,7 @@ export function KeywordsCheck({ role, value, onChange, disabled, compact }: { ro
     <label className={`check small${disabled || admin ? ' disabled' : ''}`} style={compact ? { paddingTop: 0, minHeight: 0, alignItems: 'center' } : undefined}>
       <input type="checkbox" checked={admin || value} disabled={disabled || admin} onChange={e => onChange(e.target.checked)} />
       <span>{t('Peut modifier les mots-clés')}{admin && <span className="muted tiny"> · {t('inclus en Admin')}</span>}
-        {!compact && <><br /><span className="muted tiny">{t('Réponses automatiques de l’onglet Commentaires → Mot-clé, sur ces comptes. Sans cette case, la personne les voit sans pouvoir les changer.')}</span></>}</span>
+        {!compact && <><br /><span className="muted tiny">{t('Réponses automatiques de l’onglet Mots‑clés de Community Manager, sur ces comptes. Sans cette case, la personne les voit sans pouvoir les changer.')}</span></>}</span>
     </label>
   )
 }

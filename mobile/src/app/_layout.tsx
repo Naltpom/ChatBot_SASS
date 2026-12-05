@@ -31,7 +31,6 @@ import { useNoAccount } from '../features/steps'
 import { driveAlert, myDrawer } from '../core/spaces.ts'
 import { offerPasskey } from '../lib/passkey'
 import { AppearanceSync } from '../lib/appearance-sync'
-import { PageTitle } from '../ui/ScopeBar'
 import { LegalBanner } from '../features/LegalBanner'
 import { useLaunchWatch } from '../features/apps/prefs'
 import { APPS } from '../core/apps.ts'
@@ -150,7 +149,6 @@ function Gate() {
         <Stack.Screen name="asset/[id]" options={{ title: t('Vidéo de la bibliothèque') }} />
         <Stack.Screen name="accounts" options={{ title: t('Mes réseaux') }} />
         <Stack.Screen name="people" options={{ title: t('Partage') }} />
-        <Stack.Screen name="drafts" options={{ title: t('Brouillons'), headerTitle: ({ children }) => <PageTitle title={children} scoped /> }} />
         <Stack.Screen name="videos" options={{ title: t('Vidéos') }} />
         <Stack.Screen name="settings/index" options={{ title: t('Réglages') }} />
         <Stack.Screen name="settings/preferences" options={{ title: t('Préférences') }} />

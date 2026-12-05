@@ -1,15 +1,16 @@
-// Préférences d'ouverture des apps (GET / PATCH /api/cm/profile/apps), communes au site et à l'app, et ouverture
-// de l'app au lancement. Lues seulement quand le lanceur est affiché (au moins 2 espaces) : un membre ne fait
-// aucune requête de plus. Le téléphone garde une copie pour décider sans attendre le réseau.
+// Préférences d'ouverture des apps (GET / PATCH /api/cm/profile/apps), communes au site et à l'app, ouverture de
+// l'app au lancement et app ouverte. Préférences lues seulement quand le lanceur est affiché (au moins deux apps) ;
+// le téléphone en garde une copie pour décider sans attendre le réseau.
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { useRouter } from 'expo-router'
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
 import { getAppsPrefs, patchAppsPrefs } from '../../lib/api'
 import { useSession } from '../../lib/session'
 import { t } from '../../lib/i18n'
-import { launchHome, launchNeutral, openingTarget } from '../../lib/nav-logic'
+import { launchHome, launchNeutral, openedForUser, openingTarget, opensInTab } from '../../lib/nav-logic'
 import {
-  APP_IDS, APPS, homeCount, launcherPrefs, launcherPrunedSeen, launcherRecheckSeen, showLauncher, type AppsConfig, type AppsPrefs,
+  APP_IDS, APPS, homeCount, launcherPrefs, launcherPrunedSeen, launcherRecheckSeen, showLauncher, type AppId, type AppsConfig,
+  type AppsPrefs,
 } from '../../core/apps.ts'
 
 /** Délai au-delà duquel l'ouverture se décide avec la copie du téléphone plutôt que la réponse de l'API. */
@@ -60,6 +61,8 @@ export function useAppsPrefs() {
   const state = useSyncExternalStore(subscribe, () => store)
   const key = user == null || !config ? null : `${user}:${APP_IDS.map(id => (apps?.[id] ? 1 : 0)).join('')}`
   useEffect(() => {
+    const keptOpened = openedForUser(opened, store.user, user)
+    if (keptOpened !== opened) setOpened(keptOpened)
     if (store.user !== user) { emit({ user, prefs: null, fresh: false }); syncedFor = null }
     if (key == null || user == null || syncedFor === key) return
     syncedFor = key
@@ -135,3 +138,17 @@ export function useAppsOpening() {
     else if ('screen' in target) router.push(target.screen as never)
   }, [state, enabled, fresh, waited]) // eslint-disable-line react-hooks/exhaustive-deps -- prefs, apps et router lus au moment où l'ouverture se décide : une relecture des préférences ne relance pas la navigation
 }
+
+// App ouverte : celle de la dernière route d'une app affichée. L'Assistant, la Bibliothèque et les autres écrans
+// partagés gardent sa barre et sa tuile. Seules les apps ouvertes en onglet comptent (`opensInTab`).
+let opened: AppId | null = null
+const openedListeners = new Set<() => void>()
+const subscribeOpened = (l: () => void) => { openedListeners.add(l); return () => { openedListeners.delete(l) } }
+const setOpened = (id: AppId | null) => { opened = id; openedListeners.forEach(l => l()) }
+
+export function rememberOpenedApp(id: AppId) {
+  if (id !== opened && opensInTab(id)) setOpened(id)
+}
+
+/** App ouverte, repli de `launcherCurrentApp` pour les écrans partagés ; null avant la première route d'une app. */
+export const useOpenedApp = (): AppId | null => useSyncExternalStore(subscribeOpened, () => opened)

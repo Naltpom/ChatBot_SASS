@@ -6,15 +6,15 @@
 // {type:'seek', t} ; envoyés : {t, duration, playing, ready, error, fps?, image?}, 10 par seconde au plus.
 
 const SCRIPT = `
-(function () {
+(() => {
   'use strict';
-  var CLIP_W = 360, CLIP_H = 640, SOURCE_LONG = 640;
-  var OUT_W = 1080, OUT_H = 1920, EFFECT_S = 0.3, SLIDE_FRAC = 0.15, BORDER_PX = 6;
-  var BG_BLUR = { blur: 10, brightness: 0.93 }, SCREEN_BLUR = { blur: 12, brightness: 0.8 }, NO_BLUR = { blur: 0, brightness: 1 };
-  var REPORT_MS = 100, FPS_MS = 1000, MAX_STEP_MS = 1000;
-  var cv = document.getElementById('c'), ctx = cv.getContext('2d'), v = document.getElementById('v');
-  var clip = null, mode = 'clip', loopTo = null, error = null, src = null, resume = null, image = null;
-  var dirty = true, frames = 0, playMs = 0, fps = null, prev = null, lastReport = -Infinity, lastText = '';
+  const CLIP_W = 360, CLIP_H = 640, SOURCE_LONG = 640;
+  const OUT_W = 1080, OUT_H = 1920, EFFECT_S = 0.3, SLIDE_FRAC = 0.15, BORDER_PX = 6;
+  const BG_BLUR = { blur: 10, brightness: 0.93 }, SCREEN_BLUR = { blur: 12, brightness: 0.8 }, NO_BLUR = { blur: 0, brightness: 1 };
+  const REPORT_MS = 100, FPS_MS = 1000, MAX_STEP_MS = 1000;
+  const cv = document.getElementById('c'), ctx = cv.getContext('2d'), v = document.getElementById('v');
+  let clip = null, mode = 'clip', loopTo = null, error = null, src = null, resume = null, image = null;
+  let dirty = true, frames = 0, playMs = 0, fps = null, prev = null, lastReport = -Infinity, lastText = '';
 
   function clamp(x, lo, hi) { return Math.min(Math.max(x, lo), hi); }
   function cropFrac(ratio) { return Math.min(1, (9 / 16) / ratio); }
@@ -26,50 +26,50 @@ const SCRIPT = `
   function trackAt(points, t) {
     if (!points.length) return null;
     if (t <= points[0][0]) return points[0];
-    for (var i = 1; i < points.length; i++) {
-      var b = points[i];
+    for (let i = 1; i < points.length; i++) {
+      const b = points[i];
       if (t < b[0]) {
-        var a = points[i - 1];
-        var k = b[0] > a[0] ? (t - a[0]) / (b[0] - a[0]) : 0;
-        return a.map(function (x, j) { return j === 0 ? t : x + ((b[j] == null ? x : b[j]) - x) * k; });
+        const a = points[i - 1];
+        const k = b[0] > a[0] ? (t - a[0]) / (b[0] - a[0]) : 0;
+        return a.map((x, j) => j === 0 ? t : x + ((b[j] == null ? x : b[j]) - x) * k);
       }
     }
     return points[points.length - 1];
   }
   function trackPoints(l) { return l.track && l.track.points ? l.track.points : []; }
   function followScale(l, t) {
-    var pts = trackPoints(l);
+    const pts = trackPoints(l);
     if (!l.follow_size || !pts.length || pts[0].length < 5) return 1;
-    var now = trackAt(pts, t), ref = trackAt(pts, l.track.t);
+    const now = trackAt(pts, t), ref = trackAt(pts, l.track.t);
     if (!now || !ref || !(ref[3] > 0) || !(ref[4] > 0)) return 1;
     return clamp(Math.sqrt((now[3] * now[4]) / (ref[3] * ref[4])), 0.25, 4);
   }
   function takenPx(l, t, sw, sh) {
-    var cw = l.src.w * sw, ch = l.src.h * sh;
-    var a = (l.dst.w * OUT_W) / (l.dst.h * OUT_H);
+    let cw = l.src.w * sw, ch = l.src.h * sh;
+    const a = (l.dst.w * OUT_W) / (l.dst.h * OUT_H);
     if (cw / ch > a) cw = ch * a; else ch = cw / a;
-    var k = followScale(l, t) / clamp(l.zoom || 1, 0.5, 4);
-    var aw = cw * k, ah = ch * k;
+    const k = followScale(l, t) / clamp(l.zoom || 1, 0.5, 4);
+    let aw = cw * k, ah = ch * k;
     if (aw > sw) { ah *= sw / aw; aw = sw; }
     if (ah > sh) { aw *= sh / ah; ah = sh; }
-    var pts = trackPoints(l), p = pts.length ? trackAt(pts, t) : null;
-    var cx = p ? p[1] * sw : (l.src.x + l.src.w / 2) * sw;
-    var cy = p ? p[2] * sh : (l.src.y + l.src.h / 2) * sh;
+    const pts = trackPoints(l), p = pts.length ? trackAt(pts, t) : null;
+    const cx = p ? p[1] * sw : (l.src.x + l.src.w / 2) * sw;
+    const cy = p ? p[2] * sh : (l.src.y + l.src.h / 2) * sh;
     return [clamp(cx - aw / 2, 0, sw - aw), clamp(cy - ah / 2, 0, sh - ah), aw, ah];
   }
   function windowOf(l, dur) {
-    var a = l.start == null ? 0 : clamp(l.start, 0, dur);
-    var b = l.end == null ? dur : clamp(l.end, 0, dur);
+    const a = l.start == null ? 0 : clamp(l.start, 0, dur);
+    const b = l.end == null ? dur : clamp(l.end, 0, dur);
     return b > a ? [a, b] : [0, dur];
   }
   function effectAt(l, rel, dur) {
-    var w = windowOf(l, dur), a = w[0], b = w[1], e = EFFECT_S;
+    const w = windowOf(l, dur), a = w[0], b = w[1], e = EFFECT_S;
     if (rel < a || rel > b) return null;
-    var alpha = 1, scale = 1, dy = 0;
+    let alpha = 1, scale = 1, dy = 0;
     if (l.enter === 'fade') alpha *= clamp((rel - a) / e, 0, 1);
     if (l.exit === 'fade') alpha *= clamp((b - rel) / e, 0, 1);
     if (l.enter === 'pop') {
-      var u = rel - a;
+      const u = rel - a;
       scale *= u < e * 0.65 ? 0.6 + 0.48 * u / (e * 0.65) : u < e ? 1.08 - 0.08 * (u - e * 0.65) / (e * 0.35) : 1;
     }
     if (l.exit === 'pop' && rel > b - 0.2) scale *= Math.max(0.6, 1 - 0.4 * (rel - (b - 0.2)) / 0.2);
@@ -79,26 +79,26 @@ const SCRIPT = `
   }
   function roundRadius(w, h) { return Math.max(2, Math.min(w, h) * 0.08); }
   function look(base, extra) {
-    var o = {};
-    for (var k in base) o[k] = base[k];
-    for (var j in extra) o[j] = extra[j];
+    const o = {};
+    for (const k in base) o[k] = base[k];
+    for (const j in extra) o[j] = extra[j];
     return o;
   }
   function compositionFrame(comp, abs, clipStart, dur, vw, vh, W, H) {
-    var bg = comp.background || { type: 'blur', color: '#000000' };
-    var background;
+    const bg = comp.background || { type: 'blur', color: '#000000' };
+    let background;
     if (bg.type === 'color') background = { kind: 'color', color: bg.color || '#000' };
     else {
-      var k = Math.max(W / vw, H / vh);
+      const k = Math.max(W / vw, H / vh);
       background = look({ kind: 'video', src: [0, 0, vw, vh], dst: [(W - vw * k) / 2, (H - vh * k) / 2, vw * k, vh * k] },
         bg.type === 'blur' ? BG_BLUR : NO_BLUR);
     }
-    var rel = abs - clipStart, layers = [];
-    for (var i = 0; i < comp.layers.length; i++) {
-      var l = comp.layers[i], fx = effectAt(l, rel, dur);
+    const rel = abs - clipStart, layers = [];
+    for (let i = 0; i < comp.layers.length; i++) {
+      const l = comp.layers[i], fx = effectAt(l, rel, dur);
       if (!fx || fx.alpha <= 0) continue;
-      var dw = l.dst.w * W, dh = l.dst.h * H, dx = l.dst.x * W, dy = l.dst.y * H;
-      if (fx.scale !== 1) { var cx = dx + dw / 2, cy = dy + dh / 2; dw *= fx.scale; dh *= fx.scale; dx = cx - dw / 2; dy = cy - dh / 2; }
+      let dw = l.dst.w * W, dh = l.dst.h * H, dx = l.dst.x * W, dy = l.dst.y * H;
+      if (fx.scale !== 1) { const cx = dx + dw / 2, cy = dy + dh / 2; dw *= fx.scale; dh *= fx.scale; dx = cx - dw / 2; dy = cy - dh / 2; }
       dy += fx.dy * H;
       layers.push({
         id: l.id, src: takenPx(l, abs, vw, vh), dst: [dx, dy, dw, dh], alpha: fx.alpha, scale: fx.scale, dy: fx.dy * H,
@@ -111,21 +111,21 @@ const SCRIPT = `
   }
   function screenFrame(c, abs, vw, vh, W, H) {
     if (c.layout === 'compose' && c.composition) return compositionFrame(c.composition, abs, c.start, c.end - c.start, vw, vh, W, H);
-    var ratio = vw / vh;
+    const ratio = vw / vh;
     if (c.layout === 'blur' || ratio < 0.75) {
-      var h = W / ratio;
+      const h = W / ratio;
       return {
         background: look({ kind: 'video', src: [0, 0, vw, vh], dst: [-H * 0.4, 0, H * ratio, H] }, SCREEN_BLUR),
         video: { src: [0, 0, vw, vh], dst: [0, (H - h) / 2, W, h] },
         layers: []
       };
     }
-    var frac = cropFrac(ratio), x = clamp(centerX(c), frac / 2, 1 - frac / 2) - frac / 2;
+    const frac = cropFrac(ratio), x = clamp(centerX(c), frac / 2, 1 - frac / 2) - frac / 2;
     return { background: null, video: { src: [x * vw, 0, frac * vw, vh], dst: [0, 0, W, H] }, layers: [] };
   }
 
   function filterOf(b) {
-    var parts = [];
+    const parts = [];
     if (b.blur > 0) parts.push('blur(' + b.blur + 'px)');
     if (b.brightness !== 1) parts.push('brightness(' + b.brightness + ')');
     return parts.length ? parts.join(' ') : 'none';
@@ -141,10 +141,10 @@ const SCRIPT = `
     ctx.closePath();
   }
   function shapePath(shape, path, r, radius) {
-    var x = r[0], y = r[1], w = r[2], h = r[3];
+    const x = r[0], y = r[1], w = r[2], h = r[3];
     ctx.beginPath();
     if (shape === 'free' && path) {
-      for (var i = 0; i < path.length; i++) {
+      for (let i = 0; i < path.length; i++) {
         if (i) ctx.lineTo(x + path[i][0] * w, y + path[i][1] * h); else ctx.moveTo(x + path[i][0] * w, y + path[i][1] * h);
       }
       ctx.closePath();
@@ -159,19 +159,19 @@ const SCRIPT = `
     ctx.strokeStyle = l.border;
     if (l.shape === 'free') shapePath(l.shape, l.path, l.dst, l.radius);
     else {
-      var bw = l.borderWidth, r = [l.dst[0] + bw / 2, l.dst[1] + bw / 2, l.dst[2] - bw, l.dst[3] - bw];
+      const bw = l.borderWidth, r = [l.dst[0] + bw / 2, l.dst[1] + bw / 2, l.dst[2] - bw, l.dst[3] - bw];
       shapePath(l.shape, null, r, l.shape === 'round' ? roundRadius(r[2], r[3]) : 0);
     }
     ctx.stroke();
     ctx.restore();
   }
   function drawFrame(f) {
-    var b = f.background;
+    const b = f.background;
     if (b && b.kind === 'color') { ctx.fillStyle = b.color; ctx.fillRect(0, 0, cv.width, cv.height); }
     else if (b) { ctx.filter = filterOf(b); image9(b.src, b.dst); ctx.filter = 'none'; }
     if (f.video) image9(f.video.src, f.video.dst);
-    for (var i = 0; i < f.layers.length; i++) {
-      var l = f.layers[i];
+    for (let i = 0; i < f.layers.length; i++) {
+      const l = f.layers[i];
       ctx.save();
       ctx.globalAlpha = l.alpha;
       shapePath(l.shape, l.path, l.dst, l.radius);
@@ -182,7 +182,7 @@ const SCRIPT = `
     }
   }
   function drawSource(vw, vh) {
-    var W = cv.width, H = cv.height, k = Math.min(W / vw, H / vh), w = vw * k, h = vh * k, x = (W - w) / 2, y = (H - h) / 2;
+    const W = cv.width, H = cv.height, k = Math.min(W / vw, H / vh), w = vw * k, h = vh * k, x = (W - w) / 2, y = (H - h) / 2;
     image9([0, 0, vw, vh], [x, y, w, h]);
     return { x: x / W, y: y / H, w: w / W, h: h / H };
   }
@@ -195,9 +195,9 @@ const SCRIPT = `
   }
 
   function resize() {
-    var w = CLIP_W, h = CLIP_H;
+    let w = CLIP_W, h = CLIP_H;
     if (mode === 'source') {
-      var iw = window.innerWidth || CLIP_W, ih = window.innerHeight || CLIP_H, s = SOURCE_LONG / Math.max(iw, ih);
+      const iw = window.innerWidth || CLIP_W, ih = window.innerHeight || CLIP_H, s = SOURCE_LONG / Math.max(iw, ih);
       w = Math.round(iw * s); h = Math.round(ih * s);
     }
     if (cv.width !== w) cv.width = w;
@@ -205,18 +205,18 @@ const SCRIPT = `
     dirty = true;
   }
   function report(now, playing) {
-    var m = { t: v.currentTime || 0, duration: isFinite(v.duration) ? v.duration : 0, playing: playing, ready: v.readyState >= 2, error: error };
+    const m = { t: v.currentTime || 0, duration: isFinite(v.duration) ? v.duration : 0, playing: playing, ready: v.readyState >= 2, error: error };
     if (mode === 'source' && image) m.image = image;
     if (fps != null) m.fps = fps;
-    var text = JSON.stringify(m);
+    const text = JSON.stringify(m);
     if (text === lastText || !window.ReactNativeWebView) return;
     fps = null; lastText = text; lastReport = now;
     window.ReactNativeWebView.postMessage(text);
   }
   function tick() {
-    var now = performance.now(), step = prev == null ? 0 : Math.min(now - prev, MAX_STEP_MS);
+    const now = performance.now(), step = prev == null ? 0 : Math.min(now - prev, MAX_STEP_MS);
     prev = now;
-    var playing = !v.paused && !v.ended;
+    let playing = !v.paused && !v.ended;
     if (loopTo != null && v.currentTime >= loopTo) { v.pause(); loopTo = null; playing = false; }
     if (v.readyState >= 2 && v.videoWidth > 0 && (dirty || playing)) {
       draw();
@@ -235,8 +235,8 @@ const SCRIPT = `
     dirty = true;
   }
   function start() {
-    var p = v.play();
-    if (p && p.catch) p.catch(function () {});
+    const p = v.play();
+    if (p && p.catch) p.catch(() => {});
   }
   function play() {
     if (clip) {
@@ -254,18 +254,18 @@ const SCRIPT = `
     v.load();
   }
 
-  v.addEventListener('loadedmetadata', function () {
+  v.addEventListener('loadedmetadata', () => {
     if (resume) { v.currentTime = resume.t; if (resume.play) start(); resume = null; }
     else if (clip && v.currentTime < 0.01) v.currentTime = clip.start;
     dirty = true;
   });
-  v.addEventListener('loadeddata', function () { dirty = true; });
-  v.addEventListener('seeked', function () { dirty = true; });
-  v.addEventListener('error', function () { error = 'media' + (v.error && v.error.code ? ':' + v.error.code : ''); });
+  v.addEventListener('loadeddata', () => { dirty = true; });
+  v.addEventListener('seeked', () => { dirty = true; });
+  v.addEventListener('error', () => { error = 'media' + (v.error && v.error.code ? ':' + v.error.code : ''); });
   window.addEventListener('resize', resize);
 
   window.__frame = screenFrame;
-  window.__cm = function (m) {
+  window.__cm = m => {
     if (!m || typeof m !== 'object') return;
     if (m.type === 'load') load(m.src);
     else if (m.type === 'state') {

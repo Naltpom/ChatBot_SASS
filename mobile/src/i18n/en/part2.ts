@@ -171,7 +171,6 @@ const EN: Record<string, string> = {
   'Relire': 'Refresh',
   'Relire les commentaires': 'Refresh comments',
   'Vue': 'View',
-  'Mot-clé': 'Keyword',
   'Messages': 'Messages',
   'Cette année': 'This year',
   'Ces {n} derniers jours': 'Last {n} days',

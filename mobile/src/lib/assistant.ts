@@ -37,7 +37,7 @@ export { appRoute } from './web-route'
 /** Réponse du jeton au cadre du bot (injectée dans la page parente), seulement vers l'origine de chapote.fr. */
 export function tokenReply(id: string, token: string | null, aliases: Record<string, string> | null): string {
   const msg = JSON.stringify({ type: 'chapote-user-token', id, token, aliases })
-  return `(function(){var f=document.querySelector('iframe');if(f&&f.contentWindow){f.contentWindow.postMessage(${msg},${JSON.stringify(FRAME_ORIGIN)});}})();true;`
+  return `(()=>{const f=document.querySelector('iframe');if(f&&f.contentWindow){f.contentWindow.postMessage(${msg},${JSON.stringify(FRAME_ORIGIN)});}})();true;`
 }
 
 /** Page qui contient l'iframe du bot, aux couleurs de l'app. Aucune donnée du compte n'y est mise : le cadre
@@ -51,7 +51,7 @@ export function assistantHtml(color: string, text: string, theme: 'light' | 'dar
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <style>html,body,iframe{margin:0;padding:0;border:0;width:100%;height:100%;background:${bg};overflow:hidden}iframe{display:block}</style>
 </head><body><iframe src="${src}" title="${escapeAttr(t('Assistant Chapote CM'))}"></iframe>
-<script>window.addEventListener('message',function(e){var d=e.data;var f=document.querySelector('iframe');
+<script>window.addEventListener('message',e=>{const d=e.data;const f=document.querySelector('iframe');
 if(e.origin!==${JSON.stringify(FRAME_ORIGIN)}||!f||e.source!==f.contentWindow||!d||d.type!=='need-user-token'||typeof d.id!=='string')return;
 if(window.ReactNativeWebView)window.ReactNativeWebView.postMessage(JSON.stringify({kind:'token',id:d.id.slice(0,20)}));});</script>
 </body></html>`

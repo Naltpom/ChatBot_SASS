@@ -405,34 +405,68 @@ Les vidéos restent dans le Drive des utilisateurs ; cm les lit grâce à un **c
 
 ## Navigation et Réglages (web et app, mêmes libellés)
 
-- **Ordinateur** (`cm/src/components/Layout.tsx`) : barre latérale [+ Nouvelle publication] Planning · Stats ·
-  Commentaires · À valider (toujours visible) · « Gérer » : Comptes (● si un de mes comptes
-  est à reconnecter) · Partage (● invitations) · Bibliothèque. Barre du haut : titre de la page · cloche · avatar ▾
-  (Réglages · Quoi de neuf · Aide et avis · Administration pour un superadmin · Se déconnecter, sans question).
-- **Assistant** (site, si activé) : pas dans la navigation ; une bulle en bas à droite avec une info-bulle
-  (`ChapoteAssistant`, voir `docs/WIDGET_CM.md`). Sur téléphone, la barre du bas finit toujours par Bibliothèque
-  (elle n'est donc pas répétée dans la feuille « Moi » du site).
+Même cadre pour toutes les apps : en-tête `[tuile de l'app ▾] Titre (+ puce « Afficher : … ») … cloche · avatar`, et
+un menu (site) ou une barre du bas (app) propre à l'app ouverte. Pas de flèche retour à la racine d'une app, seulement
+sur un détail (publication, projet de clip, fiche vidéo…).
+
+- **App ouverte** : celle de l'adresse (site) ou de la route (app) ; une page partagée (Assistant, Bibliothèque,
+  Réglages…) garde l'app d'où l'on vient : sur le site, l'app affichée juste avant, sinon la dernière app choisie au
+  lanceur ; dans l'app, la dernière app ouverte pendant la session. À défaut, l'app d'accueil : Content (Community en
+  Community seul) : `launcherCurrentApp` de `shared/cm-core/apps.ts`.
+- **Ordinateur** (`cm/src/components/Layout.tsx`, menus `cm/src/home-nav.ts`) : barre latérale = lanceur (le logo
+  avec une seule app), menu de l'app ouverte, puis « Gérer » : Mes réseaux (● si un de mes comptes est à reconnecter)
+  · Partage (nombre d'invitations) · Bibliothèque (si Content est disponible) · Podcasts. Menus : Content
+  [+ Nouvelle publication] Planning · Stats · Brouillons (pastille : vidéos à valider et propositions du Drive) ;
+  Community Boîte (pastille : non lus) · Mots-clés · Messages · Étiquettes (si ouvertes) ; Clip Nouveau · Projets ·
+  Réglages (`/admin/proto-cut?onglet=projets|reglages`) ; Chain Automatisations (`/chain`). Barre du haut : titre de la page ·
+  cloche · avatar ▾ (Réglages · Quoi de neuf · Aide et avis · Administration pour un superadmin · Se déconnecter, sans
+  question).
+- **Téléphone, site** : en-tête = tuile de l'app ouverte ▾ (le logo avec une seule app ; flèche retour sur un détail,
+  dont `/admin/proto-cut/<id>` vers la liste des projets) · titre · cloche · avatar ; barre du bas = menu de l'app
+  ouverte (Content : Planning · Stats · + · Brouillons). L'avatar ouvre la feuille « Moi » : Mes réseaux · Partage ·
+  Bibliothèque (si Content) · Podcasts · Réglages · Quoi de neuf · Aide et avis · Administration pour un superadmin ;
+  jamais Brouillons, qui est dans le menu de Content.
+- **App** (`mobile/src/app/(tabs)/_layout.tsx`, barres dans `mobile/src/lib/nav-logic.ts`, en-tête et feuille « Moi »
+  dans `mobile/src/ui/ScopeBar.tsx`) : en-tête = tuile ▾ · titre · cloche · avatar. Une barre du bas par app :
+  - Content : Planning · Stats · + (Nouvelle publication) · Brouillons (pastille : vidéos à valider et propositions du
+    Drive) · Assistant ;
+  - Community : Boîte (pastille : non lus) · Mots-clés · Messages · Assistant ;
+  - Clip : Nouveau · Projets · Réglages · Assistant (`/clip`, `/clip?onglet=projets|reglages`) ; un projet
+    (`/clip/<id>`) s'ouvre par-dessus, sans barre, avec une flèche vers la liste ;
+  - Chain : écran posé avec flèche retour, tant que sa barre n'existe pas.
+
+  Un seul groupe d'onglets expo-router, `(tabs)`, pour toutes les apps : la barre montre les onglets de l'app ouverte,
+  l'Assistant garde la même conversation d'une app à l'autre, et le retour d'Android ne rouvre jamais l'app
+  précédente. Feuille « Moi » : Mes réseaux · Partage · Podcasts · Bibliothèque (si Content) · Réglages · Quoi de
+  neuf · Aide et avis ; jamais Brouillons. La Bibliothèque n'est dans aucune barre (onglet caché `/library`).
+- **Assistant** : sur le site, pas dans la navigation ; une bulle en bas à droite avec une info-bulle
+  (`ChapoteAssistant`, voir `docs/WIDGET_CM.md`). Dans l'app, dernier onglet des barres de Content, Community et
+  Clip ; sans module WebView (web, ancienne version native), pas d'onglet, et rien ne prend sa place.
+- **Pastilles** (site et app) : celle de l'avatar n'est qu'un point, pour une nouveauté de « Quoi de neuf » pas lue ;
+  invitations et comptes à reconnecter sont dans la cloche et sur leur ligne de la feuille « Moi » (ou de « Gérer »),
+  les vidéos à valider sur Brouillons, les commentaires non lus sur la Boîte et sur le lanceur (voir « Apps et
+  lanceur »).
+- **Puce « Afficher : … »** sous le titre : Planning, Stats, Brouillons, Boîte, Mots-clés et Messages ; jamais sur
+  l'Assistant ni sur Clip. Site : barre de filtres sur ordinateur, puce sur téléphone, sur ces pages plus Vidéos et
+  Étiquettes. « Quoi de neuf » et « Administration » n'apparaissent qu'une fois leur page livrée
+  (`cm/src/features.ts`, `FEATURES.whatsNew` dans l'app).
 - **Confirmations** (site) : jamais de fenêtre du navigateur ; `confirmDialog()` (`cm/src/components/confirm.tsx`)
   ouvre une feuille « Annuler / geste », seulement pour ce qui retire, efface ou ne se défait pas.
-- **Téléphone** (web et app, `mobile/src/ui/ScopeBar.tsx`) : en-tête = titre de la page · cloche · avatar ; l'avatar
-  ouvre la feuille « Moi » (Comptes · Partage · Bibliothèque · À valider · Réglages · Quoi de neuf · Aide et avis).
-  Sa pastille : le nombre d'invitations, sinon un point (compte à reconnecter, vidéos à valider), jamais une somme.
-  Puce « Afficher : … » sous le titre seulement sur Planning, Stats, Commentaires et À valider.
-  « Quoi de neuf » et « Administration » n'apparaissent qu'une fois leur page livrée (`cm/src/features.ts`,
-  `FEATURES.whatsNew` dans l'app).
 - **Réglages** = sommaire de rubriques, chacune avec son adresse : web `/reglages/compte|preferences|apps|notifications|
   securite|stockage|assistant-ia|aide` (sommaire à gauche sur ordinateur, `/reglages` ouvre « Mon compte ») ; app
   `/settings` (sommaire), `/settings/preferences|apps|notifications|security|help`, `/account`, `/storage`,
-  `/assistant-settings`. La rubrique Apps n'apparaît qu'à partir de deux espaces (voir « Apps et lanceur »). Les anciennes adresses (`/reglages#notifications`, `?avis=1`, `/avis`, `/settings?section=…`,
-  `?passkey=1`) mènent à la bonne rubrique.
+  `/assistant-settings`. La rubrique Apps n'apparaît qu'à partir de deux apps (voir « Apps et lanceur »). Les
+  anciennes adresses (`/reglages#notifications`, `?avis=1`, `/avis`, `/settings?section=…`, `?passkey=1`) mènent à la
+  bonne rubrique.
 - **Préférences** : la langue et la couleur sont enregistrées sur le compte (`/api/cm/profile`, `prefs_rev`) ; le
   thème clair / sombre est propre à chaque appareil (ni envoyé ni repris : `cm/src/appearance-logic.ts`,
   `mobile/src/lib/appearance-logic.ts`). App Android : interrupteur « Icône assortie à la couleur » (module natif).
 
 ## Apps et lanceur
 
-Content Manager et Community Manager forment la **maison** ; Clip Maker (Proto Cut) et Chain Maker s'y ajoutent
-(structure : docs/ARCHITECTURE.md). Registre, préférences et règles communes au site et à l'app :
+Content Manager et Community Manager forment la **maison** (même espace de comptes, même puce « Afficher ») ; Clip
+Maker (Proto Cut) et Chain Maker s'y ajoutent (structure : docs/ARCHITECTURE.md). Chaque app a son menu et sa barre
+(voir « Navigation et Réglages »). Registre, préférences et règles communes au site et à l'app :
 `shared/cm-core/apps.ts` (`node shared/sync.mjs`).
 
 - **Droits** : `GET /api/cm/config` → `apps: {content, community, clip, chain}` (booléens, champ de premier niveau, hors
@@ -440,15 +474,23 @@ Content Manager et Community Manager forment la **maison** ; Clip Maker (Proto C
   Utilisateurs : `app_content` et `app_community` (tout le monde), `app_clip` et `app_chain` (admins de CM). `clip`
   et `chain` ne sont vrais que pour un admin de CM qui a `app_clip` / `app_chain` : ce sont des apps d'admins de CM. Ces clés ne règlent que
   l'interface, l'API ne les fait pas respecter. Sans champ `apps` : la maison seule.
-- **Espaces** : la maison compte pour un, Clip et Chain pour un chacune. Avec un seul espace (cas d'un membre), rien
-  ne change à l'écran et aucune requête n'est ajoutée : ni lanceur, ni portail, ni rubrique Apps.
-- **Lanceur** (à partir de deux espaces, app ouverte cochée) : ordinateur, en haut de la barre latérale ; téléphone
-  (site), le logo de l'en-tête avec une flèche ouvre la feuille « Tes apps » ; app, l'icône de l'app ouverte et sa
-  flèche, à gauche du titre des onglets (`mobile/src/features/apps/Launcher.tsx`). Destinations : Content →
-  `/planning` (app : Planning), Community → `/commentaires` (app : Commentaires), Clip → `/admin/proto-cut` (app : écran
-  `clip`), Chain → `/chain` (app : écran `chain`). Chain présente « Quand / Et si
-  / Alors faire » avec un message « bientôt », sans API ; ouvert sans `apps.chain` : « Page introuvable » sur le site,
-  retour en arrière dans l'app.
+- **Nombre d'apps** : chaque app disponible compte pour une ; Content et Community en font deux. Avec une seule app
+  (Content seul ou Community seul, sans Clip ni Chain), ni lanceur, ni portail, ni rubrique Apps, et les préférences
+  ne sont pas lues (sauf une relecture quand le lanceur vient de disparaître, pour nettoyer `seen`). Sans champ `apps` :
+  la maison seule, sans lanceur.
+- **Lanceur** (dès deux apps, app ouverte cochée) : ordinateur, en haut de la barre latérale ; téléphone (site) et
+  app, la tuile de l'app ouverte et sa flèche, à gauche du titre, ouvrent la feuille « Tes apps »
+  (`cm/src/components/Launcher.tsx`, `mobile/src/features/apps/Launcher.tsx`). Commentaires non lus : un point sur la
+  tuile quand l'app ouverte n'est pas Community (la pastille de la Boîte suffit là), et leur nombre sur la ligne
+  Community Manager. Destinations : Content → `/planning` (app : Planning), Community → `/commentaires` (app : Boîte,
+  `/inbox`), Clip → `/admin/proto-cut` (app : onglet `/clip`), Chain → `/chain` (app : écran `chain`). Dans l'app,
+  changer d'app remplace l'app affichée sans rien empiler. Chain présente « Quand / Et si / Alors faire » avec un
+  message « bientôt », sans API ; ouvert sans `apps.chain` : « Page introuvable » sur le site, retour en arrière dans
+  l'app.
+- **Adresses** : elles ne dépendent pas des barres. `/comments` ouvre la Boîte, comme `/inbox` ; `/keyword`,
+  `/messages`, `/drafts`, `/library`, `/clip`, `/clip?onglet=…` et `/clip/<id>` restent valables (notifications,
+  liens de l'assistant). Un lien vers un onglet ouvert depuis un écran posé (notification, activité) revient au groupe
+  d'onglets existant au lieu d'en empiler un deuxième.
 - **Préférences**, synchronisées entre le site et l'app : `GET /api/cm/profile/apps` → `{open, last, seen,
   portal_new}`, par défaut `{open: "last", last: null, seen: [], portal_new: true}`. `PATCH /api/cm/profile/apps` est
   partiel : seuls les champs envoyés changent. `open` = `"last"`, `"portal"` ou un id d'app (app épinglée) ; `last` =
@@ -458,20 +500,19 @@ Content Manager et Community Manager forment la **maison** ; Clip Maker (Proto C
   dans le lanceur ou le portail, pas à chaque navigation. Réglages › Apps : « Dernière app utilisée », une app
   épinglée, « Choisir à chaque ouverture », et l'interrupteur du portail des nouvelles apps (`portal_new`).
 - **Ouverture** : site, seulement `/` (et le retour de connexion sans `suite`), qui attend la configuration et les
-  préférences 4 s au plus avant d'ouvrir la maison ; app, seulement un démarrage à froid sur Planning, une fois par
-  lancement. Un lien profond, une notification touchée ou une autre redirection du lancement ne sont jamais détournés.
-  Ordre : le portail s'il est dû, sinon l'app épinglée, sinon la dernière app choisie, sinon la maison ; une app
-  indisponible ouvre la maison.
-- **Portail** (site `/apps`, app écran `portal`) : à partir de deux espaces, la première fois (`seen` vide), à chaque
-  ouverture si `open = "portal"`, ou quand une app disponible n'est pas encore vue et que `portal_new` est vrai (elle y
-  porte « Nouveau »). Choisir une app l'ouvre, la note dans `last` et met dans `seen` les apps disponibles (une app
-  retirée puis rendue revient en « Nouveau »). Case « aller directement à la dernière app utilisée » décochée :
-  `open = "portal"`.
-- **Une seule app de la maison** (un admin retire `app_content` ou `app_community`) : Content seul, sans Commentaires
-  (barre du bas du site : Planning, Stats, +, Bibliothèque, Brouillons ; onglet Commentaires masqué dans l'app) ;
-  Community seul, accueil `/commentaires` et entrées Boîte (`/commentaires`), Messages (`?vue=messages`), Mot-clé
-  (`?vue=keyword`) et Étiquettes si ouvertes, onglets Boîte, Messages et Mot-clé dans l'app (écran Commentaires, vue
-  fixée). Les deux retirées : la maison complète.
+  préférences 4 s au plus avant d'ouvrir la maison ; app, seulement un démarrage à froid sur la route d'accueil
+  (Planning, ou la Boîte en Community seul), une fois par lancement. Un lien profond, une notification touchée ou une
+  autre redirection du lancement ne sont jamais détournés. Ordre : le portail s'il est dû, sinon l'app épinglée, sinon
+  la dernière app choisie, sinon la maison ; une app indisponible ouvre la maison.
+- **Portail** (site `/apps`, app écran `portal`) : dès deux apps, la première fois (`seen` vide), à chaque ouverture
+  si `open = "portal"`, ou quand une app disponible n'est pas encore vue et que `portal_new` est vrai (elle y porte
+  « Nouveau »). Un membre (Content et Community) le voit donc une fois. Choisir une app l'ouvre, la note dans `last`
+  et met dans `seen` les apps disponibles (une app retirée puis rendue revient en « Nouveau »). Case « aller
+  directement à la dernière app utilisée » décochée : `open = "portal"`.
+- **Une seule app de la maison** (un admin retire `app_content` ou `app_community`) : Content seul, sans Boîte,
+  Mots-clés ni Messages ; Community seul, accueil `/commentaires` (app : Boîte), sans Planning, Stats, Brouillons ni
+  Bibliothèque. Le lanceur n'apparaît que si une autre app (Clip, Chain) est disponible. Les deux retirées : la
+  maison complète.
 
 ## Parcours d'un nouvel utilisateur et états vides
 
@@ -493,10 +534,10 @@ Content Manager et Community Manager forment la **maison** ; Clip Maker (Proto C
   regarder l'app ; le site propose le même lien. La carte « Bien démarrer » du Planning de l'app porte la suite
   (connecter, Drive, 1re vidéo, notifications).
 - **États vides** : chaque page principale dit en une phrase à quoi elle sert et propose l'étape suivante.
-  Planning, Stats, Nouvelle publication et Commentaires sans compte → « Connecter un compte » (composant web
-  `components/NoAccount.tsx`, hook `useNoAccount` côté app) ; Commentaires avec seulement TikTok → explique que
-  TikTok n'a pas d'API de commentaires ; À valider → explique que les brouillons sont préparés automatiquement
-  depuis les dossiers Drive de la Bibliothèque (lien).
+  Planning, Stats, Nouvelle publication et Boîte sans compte → « Connecter un compte » (composant web
+  `components/NoAccount.tsx`, hook `useNoAccount` côté app) ; Boîte avec seulement TikTok → explique que TikTok
+  n'a pas d'API de commentaires ; Brouillons → explique « Enregistrer en brouillon » et « Mettre en brouillon » et
+  propose une nouvelle publication (l'app ajoute que les brouillons préparés depuis les dossiers Drive y arrivent).
 - Test : `api/scripts/seed_test_accounts.py` crée cm-solo / cm-agence / cm-monteur / cm-client @example.com
   (mot de passe `chapote-test`, sans 2FA) pour essayer chaque profil, de 1 compte à une agence.
 
@@ -680,7 +721,7 @@ signé, 15 min, usage unique, donné à qui vient de s'authentifier chez la plat
 - **Filtre « Afficher »** : `?account=tiktok:12` ou `?group_id=` sur toutes les routes `/api/cm`. Les outils de liste
   suivent le **nombre d'éléments**, pas la taille de l'écran : ≤ 5 liste seule ; ≥ 6 pastilles de filtre
   (plateforme, « À traiter ») ; ≥ 15 recherche ; ≥ 50 sections par groupe repliables, actions en lot, rendu
-  progressif. La puce « Afficher : … » n'existe que sur Planning, Stats, Commentaires et À valider ; Comptes,
+  progressif. La puce « Afficher : … » n'est que sur les pages listées dans « Navigation et Réglages » ; Comptes,
   Partage et Bibliothèque portent sur tout ce que la personne gère.
 - **Actions en lot de Comptes** (≥ 50 comptes, site et app) : actualiser, donner accès, notifications, et :
   « Ajouter à un groupe » = `POST /api/cm/groups/add-accounts?org_id=` `{group_id | group_name, accounts}` (une
@@ -1115,9 +1156,10 @@ Instagram, cm cherche le Reel parmi les dernières publications (même légende)
   (.txt à côté), couverture (image à côté : même nom, `couverture.jpg`, ou seule image du dossier → `cm_assets.cover_file_id`).
 - À chaque relecture du dossier, chaque nouvelle vidéo (pas encore programmée, jamais proposée) devient un
   `cm_proposals` « open » (une fois par vidéo ; « Aussi pour les vidéos déjà là » = arriéré). Date passée → heure à choisir.
-- Page **À valider** (toujours dans le menu, avec une pastille quand il y en a) : « Vérifier et programmer » ouvre le composeur pré-rempli
-  (`/nouvelle?brouillon=<id>`) — mêmes règles qu'à la main, dont les choix TikTok ; programmer la vidéo marque le
-  brouillon « used ». « Écarter » : plus jamais proposé. Rien ne part sans validation.
+- Page **Brouillons** (`/brouillons`, menu de Content, toujours visible, pastille quand il y en a), section « Proposés
+  depuis le Drive » : « Vérifier et programmer » ouvre le composeur pré-rempli (`/nouvelle?brouillon=<id>`) — mêmes
+  règles qu'à la main, dont les choix TikTok ; programmer la vidéo marque le brouillon « used ». « Écarter » :
+  plus jamais proposé. Rien ne part sans validation.
 
 ## Listes à grande échelle (recherche, tri, pages)
 

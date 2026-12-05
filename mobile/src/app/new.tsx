@@ -479,7 +479,7 @@ export default function NewPost() {
       if (asDraft) track('brouillon_cree', { plateformes, nb: chosen.length, nature: kind })
       else track('video_programmee', { plateformes, nb: chosen.length, nature: kind, maintenant: when === 'now' })
       if (asDraft) {
-        router.replace('/drafts')
+        router.dismissTo('/drafts')
         return
       }
       const flash = asset && isVideo
