@@ -450,6 +450,7 @@ const EN: Record<string, string> = {
   'le code': 'the code',
   'Utiliser le code de l’application': 'Use the app code',
   'Continuer avec Google': 'Continue with Google',
+  'Apple n’a pas confirmé votre identité. Réessayez.': 'Apple didn’t confirm your identity. Try again.',
   'Continuer avec un e-mail': 'Continue with email',
   'Nouveau ? Le compte se crée en continuant.': 'New? Your account is created as you continue.',
   'Se connecter': 'Sign in',

@@ -36,18 +36,21 @@ export const sessionExpiresAt = (): number | null => session.expiresAt()
 const accessListeners = new Set<(access: string) => void>()
 export const onAccessChange = (fn: (access: string) => void) => { accessListeners.add(fn); return () => { accessListeners.delete(fn) } }
 
-/** État public du lancement (sans session) : bêta privée, maintenance et sa fin prévue. */
-export async function fetchLaunchStatus<T>(): Promise<T> {
+/** GET sans session (écran de connexion, avant que l'appareil ait un jeton) : call en exigerait une. */
+export async function getPublic<T>(path: string): Promise<T> {
   let res: Response
   try {
-    res = await fetch(`${API_URL}/api/cm/launch/status`, { credentials: 'omit', headers: { 'X-Chapote-App': 'cm-mobile', 'X-Chapote-Lang': getLang() } })
+    res = await fetch(`${API_URL}${path}`, { credentials: 'omit', headers: { 'X-Chapote-App': 'cm-mobile', 'X-Chapote-Lang': getLang() } })
   } catch {
-    erreurApi('/api/cm/launch/status', 0)
+    erreurApi(path, 0)
     throw new ApiError(0, t('Connexion impossible : vérifiez votre réseau.'))
   }
-  if (!res.ok) { erreurApi('/api/cm/launch/status', res.status); throw new ApiError(res.status, t('Erreur {status}', { status: res.status })) }
+  if (!res.ok) { erreurApi(path, res.status); throw new ApiError(res.status, t('Erreur {status}', { status: res.status })) }
   return await res.json() as T
 }
+
+/** État public du lancement (sans session) : bêta privée, maintenance et sa fin prévue. */
+export const fetchLaunchStatus = <T>(): Promise<T> => getPublic<T>('/api/cm/launch/status')
 
 export async function loadDevice(): Promise<string | null> {
   // Version web de démonstration (captures d'écran) : voir ./demo.web.ts.

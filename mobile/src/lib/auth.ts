@@ -1,6 +1,6 @@
 // Connexion de l'app : par le navigateur intégré (même compte que le site : Google, double
-// authentification…) ou par le formulaire e-mail / mot de passe. Les deux finissent par un jeton
-// d'appareil gardé dans le coffre du téléphone (voir api/src/routers/cm_mobile.py).
+// authentification…), par Google ou Apple natifs, ou par le formulaire e-mail / mot de passe. Toutes finissent
+// par un jeton d'appareil gardé dans le coffre du téléphone (voir api/src/routers/cm_mobile.py).
 import { errorInfo, isChallenge } from './session-logic'
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import * as Application from 'expo-application'
@@ -12,6 +12,9 @@ import { Platform } from 'react-native'
 import { API_URL, callPublic, currentDevice, forgetDevice, saveDevice } from './http'
 import { appReturnUrl, base64url, parseReturn } from './session-logic'
 import { JUST_SIGNED_IN } from './auth-flag'
+import { appleSignIn, type AppleModule } from './apple'
+import { APPLE_LOGIN_PATH } from '../core/sso.ts'
+import { t } from './i18n'
 export { JUST_SIGNED_IN }
 import type { Me, TwoFAChallenge } from './api'
 
@@ -90,6 +93,18 @@ export async function loginWithGoogle(): Promise<Me | TwoFAChallenge | null> {
   const credential = await googleIdToken()
   if (!credential) return null
   const r = await callPublic<Me | TwoFAChallenge>('/api/auth/google', { credential }, true)
+  if (isChallenge(r)) return r
+  return finishCookieLogin()
+}
+
+/** Apple (iPhone) : jeton d'identité et nonce brut envoyés à /api/auth/apple ; null si la personne ferme la feuille. */
+export async function loginWithApple(apple: AppleModule): Promise<Me | TwoFAChallenge | null> {
+  const body = await appleSignIn(apple, {
+    randomBytes: Crypto.getRandomBytes,
+    sha256: data => Crypto.digest(Crypto.CryptoDigestAlgorithm.SHA256, data),
+  }, t('Apple n’a pas confirmé votre identité. Réessayez.'))
+  if (!body) return null
+  const r = await callPublic<Me | TwoFAChallenge>(APPLE_LOGIN_PATH, body, true)
   if (isChallenge(r)) return r
   return finishCookieLogin()
 }
