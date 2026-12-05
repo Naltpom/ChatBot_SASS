@@ -204,7 +204,7 @@ function Shell() {
   }, [pathname, me, mode])
 
   // Mesure d'audience : la personne connectée (id seulement ; le staff n'est pas compté).
-  useEffect(() => { if (ready) setUser(me ? { id: me.id, is_superadmin: me.is_superadmin } : null) }, [ready, me?.id, me?.is_superadmin]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (ready) setUser(me ? { id: me.id, is_superadmin: me.is_superadmin } : null) }, [ready, me?.id, me?.is_superadmin]) // eslint-disable-line react-hooks/exhaustive-deps -- me suivi par id et is_superadmin, seuls champs envoyés : une relecture de la session (objet me neuf) ne renvoie rien à la mesure d'audience
 
   // Apparence du compte (modifiable sur le site ou dans l'app) : relue à la connexion et au retour sur l'onglet.
   useEffect(() => {
@@ -217,7 +217,7 @@ function Shell() {
 
   useEffect(() => {
     if (!ready) return
-    try { me ? localStorage.setItem(HINT, '1') : localStorage.removeItem(HINT) } catch { /* stockage indisponible */ }
+    try { if (me) localStorage.setItem(HINT, '1'); else localStorage.removeItem(HINT) } catch { /* stockage indisponible */ }
   }, [ready, me])
 
   // Visiteur sans session connue : la landing et la connexion s'affichent tout de suite,

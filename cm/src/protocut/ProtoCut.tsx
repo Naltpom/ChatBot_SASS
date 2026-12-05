@@ -10,10 +10,10 @@ import * as api from './api'
 import type { Costs, JobSummary, Options, SearchItem, SearchQuery, Settings, Source, Status } from './api'
 import { STEPS, THEMES, ago, fmtUsd, modelOption, type Lang, busy, fmtCount, fmtSize, fmtTime, looksLikeUrl, originLabel } from '../core/clip.ts'
 import {
-  REGION_LABEL, STATUS_PILL, TOOL_LABEL, WHISPER_LABEL, cookieLines, costRows, listPollActive, optionsOf, parseCurrent,
+  REGION_LABEL, STATUS_PILL, TOOL_LABEL, WHISPER_LABEL, cookieLines, costRows, launchMode, launchOptions, listPollActive, optionsOf, parseCurrent,
   parseFilters, publicationParts, searchPlan, tooLong as isTooLong, videoKey, type Current, type Region,
 } from '../core/clip-jobs.ts'
-import { CostCard, Heatmap, OptionsForm, PlacementFrame, SourceCard, usePoll } from './parts'
+import { CostCard, Heatmap, OptionsForm, PlacementFrame, SourceCard, useAutoSchedule, usePoll } from './parts'
 import './protocut.css'
 import '../pages/settings/notifications.css'   // interrupteur .nt-switch
 
@@ -206,9 +206,12 @@ function StartSheet({ pick, onClose }: { pick: Pick; onClose: () => void }) {
   useEffect(() => () => abort.current?.abort(), [])
 
   const tooLong = isTooLong(source, settings)
+  const hasKey = !!settings?.has_key
+  const auto = useAutoSchedule(!!opts && launchMode(opts, hasKey) === 'ai')
   const start = async () => {
-    if (!opts) return
+    if (!opts || auto.problems.length) return
     setErr('')
+    const sent = launchOptions(opts, { hasKey, auto: auto.payload() })
     try {
       let uploadId: string | undefined
       if (file) {
@@ -217,8 +220,8 @@ function StartSheet({ pick, onClose }: { pick: Pick; onClose: () => void }) {
         uploadId = await run(() => api.upload(file, (d, t) => setSending(d / t), abort.current?.signal, setWaiting))
       } else setSending(1)
       const job = pick.kind === 'file'
-        ? await run(() => api.createJob({ ...opts, upload_id: uploadId }))
-        : await run(() => api.createJob({ ...opts, url: source?.url || pick.url, source: source || undefined, cost_ids: costIds, upload_id: uploadId }))
+        ? await run(() => api.createJob({ ...sent, upload_id: uploadId }))
+        : await run(() => api.createJob({ ...sent, url: source?.url || pick.url, source: source || undefined, cost_ids: costIds, upload_id: uploadId }))
       nav(`/admin/proto-cut/${job.id}`)
     } catch (e) { setErr(errorText(e)); setSending(null) }
   }
@@ -237,7 +240,7 @@ function StartSheet({ pick, onClose }: { pick: Pick; onClose: () => void }) {
         {err && <Msg kind="err">{err}</Msg>}
         {tooLong && settings && <Msg kind="err">Vidéo plus longue que la limite ({settings.max_source_min} min, onglet Réglages).</Msg>}
         {settings && !settings.has_key && <Msg>Sans clé Anthropic (onglet Réglages), les clips sont choisis aux pics d'audience, sans IA.</Msg>}
-        {opts && <OptionsForm value={opts} onChange={setOpts} withInstructions={!!settings?.has_key} duration={source?.duration}
+        {opts && <OptionsForm value={opts} onChange={setOpts} hasKey={hasKey} auto={auto} duration={source?.duration}
                               source={pick.kind === 'url' ? source : null} onCost={c => setCostIds(ids => [...ids, c.id])} />}
         {opts && settings?.has_key && (
           <label className="field">Modèle pour la sélection des moments
@@ -266,7 +269,7 @@ function StartSheet({ pick, onClose }: { pick: Pick; onClose: () => void }) {
         )}
         <div className="pc-sheet-actions">
           <button type="button" className="btn btn-primary btn-block btn-lg" onClick={start}
-                  disabled={!opts || sending != null || tooLong || (pick.kind === 'url' && !source)}>
+                  disabled={!opts || sending != null || tooLong || auto.problems.length > 0 || (pick.kind === 'url' && !source)}>
             <Icon name="bolt" />{sending != null ? 'Envoi…' : 'Lancer le découpage'}
           </button>
         </div>
@@ -368,13 +371,18 @@ function SettingsTab() {
             {s.models.map(m => <option key={m} value={m}>{modelOption(m)}</option>)}
           </select>
         </label>
-        <label className="field">Modèle : idées de consignes <span className="field-hint">Petite tâche (titre, description, miniature) : Haiku suffit et coûte ~40 fois moins.</span>
+        <label className="field">Modèle : idées de consignes et textes par plateforme <span className="field-hint">Petites tâches (titre, description, légendes) : Haiku suffit et coûte ~40 fois moins.</span>
           <select className="select" value={s.model_suggest} onChange={e => save({ model_suggest: e.target.value })}>
             {s.models.map(m => <option key={m} value={m}>{modelOption(m)}</option>)}
           </select>
         </label>
         <label className="field">Modèle : montage par calques <span className="field-hint">Regarde 5 images de chaque moment et place les calques (tête, jeu, objet suivi) : Sonnet par défaut.</span>
           <select className="select" value={s.model_montage} onChange={e => save({ model_montage: e.target.value })}>
+            {s.models.map(m => <option key={m} value={m}>{modelOption(m)}</option>)}
+          </select>
+        </label>
+        <label className="field">Modèle : réglages choisis par l’IA, relecture et miniature <span className="field-hint">Regarde des images de la vidéo et des clips rendus (« Clips + montage ») : Sonnet par défaut.</span>
+          <select className="select" value={s.model_review} onChange={e => save({ model_review: e.target.value })}>
             {s.models.map(m => <option key={m} value={m}>{modelOption(m)}</option>)}
           </select>
         </label>

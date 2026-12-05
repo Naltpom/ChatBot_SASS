@@ -108,7 +108,7 @@ export default function Discussion() {
     if (!ready) return
     if (provisional && !expired) load()
     else { if (!provisional && !starting) { clearLocal(); setAnswers({}) } setLoading(false) }
-  }, [ready, provisional, expired, load]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [ready, provisional, expired, load]) // eslint-disable-line react-hooks/exhaustive-deps -- starting lu à ce moment : le départ du parcours, ou son échec, ne relance pas l'effacement des réponses
 
   const v = st?.video
   const view = {
@@ -143,7 +143,7 @@ export default function Discussion() {
       return
     }
     await saveDiscussionChat(at, next).catch(() => { /* gardé dans l'onglet, renvoyé à la réponse suivante */ })
-  }, [provisional, refresh, view.uploaded, view.accounts, view.scheduled, view.status]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [provisional, refresh, view.uploaded, view.accounts, view.scheduled, view.status]) // eslint-disable-line react-hooks/exhaustive-deps -- view suivi champ par champ (objet neuf à chaque rendu) : answer garde son identité tant que ces valeurs ne changent pas
 
   const restart = async () => {
     if (!await confirmDialog({ message: t('Tout effacer (vidéo, publication et comptes connectés) et recommencer ? La vidéo déjà publiée reste sur votre compte.'), confirmLabel: t('Tout effacer'), danger: true })) return
@@ -555,7 +555,7 @@ function VideoPick({ st, answer, reload, setErr }: ActionProps) {
     setName(f.name); setProgress(0)
     try {
       const seconds = await videoSeconds(f)
-      const title = f.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim().slice(0, 100) || t('Ma vidéo')
+      const title = f.name.replace(/\.[^.]+$/, '').replaceAll(/[_-]+/g, ' ').trim().slice(0, 100) || t('Ma vidéo')
       const plan = await createJourneyVideo({ file_name: f.name, video_size: f.size, title, caption: '' })
       for (let i = 0; i < plan.part_count; i++) {
         await putPart(plan.post_id, i, f.slice(i * plan.part_size, Math.min(f.size, (i + 1) * plan.part_size)))
@@ -593,8 +593,8 @@ function videoSeconds(f: File): Promise<number | null> {
     let over = false
     const done = (v: number | null) => { if (over) return; over = true; el.removeAttribute('src'); el.load(); URL.revokeObjectURL(url); resolve(v) }
     el.preload = 'metadata'
-    el.onloadedmetadata = () => done(Number.isFinite(el.duration) ? el.duration : null)
-    el.onerror = () => done(null)
+    el.addEventListener('loadedmetadata', () => done(Number.isFinite(el.duration) ? el.duration : null))
+    el.addEventListener('error', () => done(null))
     window.setTimeout(() => done(null), 8000)
     el.src = url
   })
@@ -723,7 +723,7 @@ function Schedule(props: ActionProps) {
     if (!acc || !COMPOSER[acc.platform].needsCreatorInfo || ci[keyOf(acc)]) return
     setCi(c => ({ ...c, [keyOf(acc)]: 'loading' }))
     creatorInfo(acc.id).then(x => setCi(c => ({ ...c, [keyOf(acc)]: x }))).catch(e => setCi(c => ({ ...c, [keyOf(acc)]: { error: (e as Error).message } })))
-  }, [key]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [key]) // eslint-disable-line react-hooks/exhaustive-deps -- relu quand le compte choisi change ; acc en dérive et ci est lu à ce moment (un compte déjà lu ne se relit pas)
   const problem = useMemo(() => {
     if (!acc || !o) return t('connectez un compte qui peut publier')
     // Problème du compte dans le parcours (TikTok : options du créateur, visibilité ; YouTube : public enfant).
@@ -812,7 +812,7 @@ function CommentWatch({ st, answer, comments, setComments }: ActionProps) {
     poll()
     const h = window.setInterval(poll, COMMENT_POLL_MS)
     return () => { stop = true; window.clearInterval(h) }
-  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps -- une seule veille par étape, posée au montage ; answer, setComments, since et watchMs sont lus à ce moment
   if (!comments) return <Loading label={t('Je regarde si la plateforme donne les commentaires…')} />
   return (
     <div className="col" style={{ gap: 10 }}>
@@ -827,7 +827,7 @@ function FinaliseStep({ st, skew, setSt, reload }: ActionProps & { st: Discussio
   const left = remaining(st.expires_at, now, skew)
   const minutes = minutesLeft(left.ms, st.window_minutes)
   // Fin du temps : relu (410 journey_expired) -> l'écran « Le temps est écoulé ».
-  useEffect(() => { if (left.known && left.expired) reload() }, [left.known, left.expired]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (left.known && left.expired) reload() }, [left.known, left.expired]) // eslint-disable-line react-hooks/exhaustive-deps -- seul le passage à « temps écoulé » relance ; reload est lue à ce moment
   const onState = (s: JourneyState) => setSt(cur => (cur ? { ...cur, ...s } : cur))
   return (
     <div className="col" style={{ gap: 12 }}>

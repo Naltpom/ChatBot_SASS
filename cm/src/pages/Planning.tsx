@@ -13,12 +13,12 @@ import { ForecastBlock } from './PlanningForecast'
 import { readShown, saveShown } from '../forecast-logic'
 import { Link, useLocation } from 'react-router-dom'
 import {
-  cancelTarget, getCalendar, patchTarget, publishNow, retryTarget, PLATFORM_LABEL,
+  getCalendar, PLATFORM_LABEL,
   type CalendarDay, type CalendarItem, type Platform,
 } from '../api'
 import { chipPlatforms } from './accounts-logic'
-import { Delta, Empty, Icon, Msg, PlatformTag, Seg, Sheet, Skeleton, StatusText } from '../components/ui'
-import { addDays, cap, dayKey, fmtDateTime, fmtTime, num, sameDay, short, startOfWeek, toLocalInput } from '../format'
+import { Delta, Empty, Icon, Msg, Seg, Skeleton } from '../components/ui'
+import { addDays, cap, dayKey, sameDay, short, startOfWeek } from '../format'
 import { useDesktop } from '../hooks'
 import { useLoad, useRole, useSession } from '../session'
 import { t, locale } from '../i18n'
@@ -131,7 +131,7 @@ function DayStats({ d }: { d: CalendarDay | undefined }) {
 export default function Planning() {
   const desktop = useDesktop()
   const flash = (useLocation().state as { flash?: string } | null)?.flash
-  const { group, accounts } = useSession()
+  const { accounts } = useSession()
   const [view, setView] = useState<View>(desktop ? 'week' : 'agenda')
   const [anchor, setAnchor] = useState(() => new Date())
   const [selected, setSelected] = useState(() => dayKey(new Date()))
@@ -163,7 +163,7 @@ export default function Planning() {
     const m = new Map<string, CalendarItem[]>()
     for (const i of filters(found.data.items)) { const k = dayKey(new Date(i.at)); m.set(k, [...(m.get(k) || []), i]) }
     return [...m.entries()].sort((a, b) => b[0].localeCompare(a[0]))   // la plus récente d'abord
-  }, [search, found.data, platforms, kind]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [search, found.data, platforms, kind]) // eslint-disable-line react-hooks/exhaustive-deps -- filters, recréée à chaque rendu, ne lit que platforms et kind, déjà au tableau
 
   const items = filters(cal.data?.items || [])
   const byDay = useMemo(() => {

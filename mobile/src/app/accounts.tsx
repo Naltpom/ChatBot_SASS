@@ -91,7 +91,7 @@ export default function Accounts() {
       else setQueueState(null)
     } catch { setQueueState(q) }
   }
-  useEffect(() => { afterReturn() }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { afterReturn() }, []) // eslint-disable-line react-hooks/exhaustive-deps -- une seule fois au montage : afterReturn, recréée à chaque rendu, ne lit que le stockage et l'API et n'écrit que le stockage et des setState stables
   const startReconnect = () => {
     const plan = planReconnect(all, selected, canReconnectAccount, Date.now())
     stopSelecting()
@@ -131,7 +131,7 @@ export default function Accounts() {
       handled.current = reconnect
       router.push({ pathname: '/account-sheet/[key]', params: { key: reconnect } })
     }
-  }, [reconnect]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [reconnect]) // eslint-disable-line react-hooks/exhaustive-deps -- router omis : la fiche ne s'ouvre qu'à l'arrivée d'un nouveau ?reconnect= (handled empêche de la rouvrir)
 
   const reloadAll = () => { accounts.reload(); transfers.reload(); requests.reload(); reloadGroups() }
   // Retour depuis la fiche d'un compte (déconnecté, changé de propriétaire…) : la liste est relue.
@@ -142,12 +142,12 @@ export default function Accounts() {
     focused.current = true
     setOnTop(true)
     return () => setOnTop(false)
-  }, [])) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [])) // eslint-disable-line react-hooks/exhaustive-deps -- rappel créé une fois : accounts.reload, transfers.reload et afterReturn, neufs à chaque rendu, ne lisent que le stockage et l'API et n'écrivent que le stockage et des setState stables
   // Retour dans l'app (après la connexion d'un compte dans le navigateur) : tout est relu.
   useEffect(() => {
     const sub = AppState.addEventListener('change', s => { if (s === 'active') { accounts.reload(); transfers.reload(); requests.reload(); afterReturn() } })
     return () => sub.remove()
-  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps -- écoute posée une fois au montage : les reload et afterReturn, neufs à chaque rendu, ne lisent que le stockage et l'API et n'écrivent que le stockage et des setState stables
 
   // Un nouveau compte se connecte dans mon tiroir (null) ; dans le groupe d'une autre personne : depuis la fiche du groupe.
   const connect = async (p: Platform, where: number | null = null) => {

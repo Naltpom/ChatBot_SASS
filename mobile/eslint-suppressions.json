@@ -13,9 +13,6 @@
     }
   },
   "src/app/(tabs)/index.tsx": {
-    "@eslint-community/eslint-comments/require-description": {
-      "count": 1
-    },
     "no-restricted-imports": {
       "count": 1
     },
@@ -26,20 +23,12 @@
       "count": 3
     }
   },
-  "src/app/account-sheet/[key].tsx": {
-    "@eslint-community/eslint-comments/require-description": {
-      "count": 1
-    }
-  },
   "src/app/account.tsx": {
     "react-hooks/set-state-in-effect": {
       "count": 1
     }
   },
   "src/app/accounts.tsx": {
-    "@eslint-community/eslint-comments/require-description": {
-      "count": 4
-    },
     "react-hooks/set-state-in-effect": {
       "count": 1
     }
@@ -94,7 +83,7 @@
   },
   "src/app/new.tsx": {
     "@eslint-community/eslint-comments/require-description": {
-      "count": 10
+      "count": 1
     },
     "@typescript-eslint/no-explicit-any": {
       "count": 2
@@ -132,11 +121,6 @@
       "count": 3
     }
   },
-  "src/app/post/[id].tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
   "src/app/settings/notifications.tsx": {
     "react-hooks/set-state-in-effect": {
       "count": 2
@@ -162,9 +146,6 @@
   },
   "src/app/video/[id].tsx": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unused-vars": {
       "count": 1
     },
     "react-hooks/set-state-in-effect": {
@@ -197,9 +178,6 @@
     }
   },
   "src/features/accounts/bulk.tsx": {
-    "@eslint-community/eslint-comments/require-description": {
-      "count": 1
-    },
     "react-hooks/refs": {
       "count": 1
     },
@@ -346,11 +324,6 @@
       "count": 1
     }
   },
-  "src/features/insights/logic.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
   "src/features/library/RecipeSheet.tsx": {
     "react-hooks/set-state-in-effect": {
       "count": 1
@@ -442,7 +415,7 @@
   },
   "src/lib/platforms.ts": {
     "@eslint-community/eslint-comments/require-description": {
-      "count": 2
+      "count": 1
     }
   },
   "src/lib/push.ts": {

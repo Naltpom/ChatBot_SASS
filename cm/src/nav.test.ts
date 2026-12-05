@@ -46,7 +46,7 @@ test('pastille de l’avatar : seulement un point pour les nouveautés, jamais c
   assert.equal(avatarBadge({ invitations: 0, reconnect: 1, drafts: 0, news: 0 }), null)
   assert.equal(avatarBadge({ invitations: 0, reconnect: 0, drafts: 4, news: 0 }), null)
   assert.equal(avatarBadge({ invitations: 0, reconnect: 0, drafts: 0, news: 0 }), null)
-  assert.deepEqual(badgeKeys(false), ['news'])
+  assert.deepEqual(badgeKeys(), ['news'])
 })
 
 test('bandeau et fenêtre Google Drive : seulement sur les pages où le Drive compte', () => {
@@ -84,7 +84,7 @@ test('administration : titre de chaque rubrique, retour au tableau de bord ; nou
   // Ordinateur : la barre latérale montre le reste, seul « Quoi de neuf » (menu de l'avatar) donne un point.
   assert.deepEqual(desktopAvatarBadge({ invitations: 0, reconnect: 0, drafts: 0, news: 2 }), { kind: 'dot' })
   assert.equal(desktopAvatarBadge({ invitations: 3, reconnect: 1, drafts: 2, news: 0 }), null)
-  assert.deepEqual(badgeKeys(true), ['news'])
+  assert.deepEqual(badgeKeys(), ['news'])
   // Sans être superadmin : l'administration est une adresse inconnue (ni titre ni retour).
   assert.equal(pageTitle('/admin', false), null)
   assert.equal(pageTitle('/admin/legal', false), null)
@@ -136,7 +136,7 @@ test('titres de Chain Maker et de Clip Maker traduits (passés à t() par variab
   const dir = fileURLToPath(new URL('./i18n/en/', import.meta.url))
   const entry = /^\s*(['"`])((?:\\.|(?!\1).)*)\1\s*:/gm
   const keys = new Set<string>()
-  for (const f of readdirSync(dir)) for (const m of readFileSync(join(dir, f), 'utf8').matchAll(entry)) keys.add(m[2].replace(/\\(['"`\\])/g, '$1'))
+  for (const f of readdirSync(dir)) for (const m of readFileSync(join(dir, f), 'utf8').matchAll(entry)) keys.add(m[2].replaceAll(/\\(['"`\\])/g, '$1'))
   for (const p of ['/chain', '/chain/new', '/chain/12', '/chain/12/edit', '/admin/proto-cut']) {
     const title = pageTitle(p)
     assert.ok(title && keys.has(title), `${p} : ${title}`)

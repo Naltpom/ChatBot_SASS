@@ -130,7 +130,7 @@ function VideoStep({ st, provisional, refresh, onDone }: { st: JourneyState | nu
   const pick = (f: File | null) => {
     setErr(''); setFile(f); setDuration(null)
     setPreview(f ? URL.createObjectURL(f) : null)
-    if (f && !title.trim()) setTitle(f.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').slice(0, 200))
+    if (f && !title.trim()) setTitle(f.name.replace(/\.[^.]+$/, '').replaceAll(/[_-]+/g, ' ').slice(0, 200))
   }
   const missing = [!file && t('la vidéo'), !title.trim() && t('le titre')].filter(Boolean) as string[]
   const soon = tooSoon(at, Date.now(), lead)
@@ -226,7 +226,7 @@ function AccountsStep({ st, video: v, onState }: { st: JourneyState; video: Jour
       creatorInfo(a.id).then(ci => setCreators(c => ({ ...c, [keyOf(a)]: ci })))
         .catch(e => setCreators(c => ({ ...c, [keyOf(a)]: { error: (e as Error).message } })))
     }
-  }, [picked.join(',')]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [picked.join(',')]) // eslint-disable-line react-hooks/exhaustive-deps -- picked comparé par ses clés jointes ; chosen, tableau neuf à chaque rendu, en dérive et creators est lu à ce moment (un compte déjà lu ne se relit pas)
 
   const problems = useMemo(() => {
     const out: string[] = []
@@ -242,7 +242,7 @@ function AccountsStep({ st, video: v, onState }: { st: JourneyState; video: Jour
     }
     if (tooSoon(at, Date.now(), lead)) out.push(t('une heure au moins {n} minutes après maintenant', { n: lead }))
     return out
-  }, [chosen, opts, creators, at, lead]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [chosen, opts, creators, at, lead]) // eslint-disable-line react-hooks/exhaustive-deps -- optOf, recréée à chaque rendu, ne lit que opts, déjà au tableau
 
   const connect = async (p: Platform) => {
     setErr('')
@@ -330,7 +330,7 @@ function AccountsStep({ st, video: v, onState }: { st: JourneyState; video: Jour
 function Countdown({ st, skew, onExpired }: { st: JourneyState; skew: number; onExpired: () => void }) {
   const now = useNow()
   const left = remaining(st.expires_at, now, skew)
-  useEffect(() => { if (left.known && left.expired) onExpired() }, [left.expired, left.known]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (left.known && left.expired) onExpired() }, [left.expired, left.known]) // eslint-disable-line react-hooks/exhaustive-deps -- seul le passage à « temps écoulé » relance ; onExpired, recréée par le parent, est lue à ce moment
   const minutes = minutesLeft(left.ms, st.window_minutes)
   return (
     <div className={`pc-banner${urgency(left.ms) === 'urgent' ? ' urgent' : ''}`}>

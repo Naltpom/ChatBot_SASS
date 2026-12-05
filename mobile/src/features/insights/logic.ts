@@ -1,7 +1,7 @@
 // Calculs sans interface des écrans Commentaires, Stats, Vidéos et Fiche vidéo (testés avec Node) :
 // regroupement des commentaires par vidéo, échelle et tracés de la courbe, carte des créneaux,
 // état d'un compte, totaux, nom des chiffres selon la plateforme. Jamais d'import de react-native ici.
-import type { Account, Comment, CommentStatus, DetailedStats, KeywordRule, Platform, SeriesPoint } from '../../lib/api'
+import type { Account, Comment, CommentStatus, KeywordRule, Platform, SeriesPoint } from '../../lib/api'
 import { appPlatform, isPlatform, platformDef, PLATFORM_IDS, can, type StatMetric } from '../../lib/platforms.ts'
 import { agentActionLabel, agentBy } from '../../core/references.ts'
 

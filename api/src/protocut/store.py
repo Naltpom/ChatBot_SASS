@@ -23,6 +23,7 @@ DEFAULTS: dict[str, Any] = {
     "model": "claude-opus-5-5",          # sélection des meilleurs moments (la qualité compte)
     "model_suggest": "claude-haiku-5-5",  # idées de consignes (simple : le moins cher suffit)
     "model_montage": "claude-sonnet-5-5", # montage par calques (regarde des images : vision, bon rapport prix / qualité)
+    "model_review": "claude-sonnet-5-5",  # réglages choisis par l'IA et relecture des clips rendus (images)
     "montage_auto": True,                 # chaque moment arrive déjà monté par l'IA (avec une clé Anthropic)
     "effort": "medium",
     "whisper_model": "base",

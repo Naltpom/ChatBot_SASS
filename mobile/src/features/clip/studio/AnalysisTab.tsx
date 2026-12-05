@@ -1,14 +1,17 @@
-// Onglet Analyse du studio : notes détaillées du moment et du montage, réseaux et vues estimées, conseils.
+// Onglet Analyse du studio : réglages choisis par l'IA, notes détaillées du moment et du montage, réseaux et vues
+// estimées, conseils.
 import type { ReactNode } from 'react'
 import { StyleSheet, View } from 'react-native'
-import { fmtCount, type Clip } from '../../../core/clip.ts'
+import { fmtCount, type AiSettings, type Clip } from '../../../core/clip.ts'
 import { PLATFORM, SUB, adviceOf, montageChecks, montageScore, platformsByFit, scoreToneStrict } from '../../../core/clip-editor.ts'
+import { aiSettingRows } from '../../../core/clip-jobs.ts'
 import { t } from '../../../lib/i18n'
 import { Card, Row, Txt } from '../../../ui/kit'
 import { radius, space, useTheme } from '../../../ui/theme'
 import { Pill, useToneColor } from '../../admin/ui'
 
-export function AnalysisTab({ clip }: { clip: Clip }) {
+/** `aiSettings` : réglages du clip du serveur, choisis par l'IA en « Clips + montage ». */
+export function AnalysisTab({ clip, aiSettings }: { clip: Clip; aiSettings?: AiSettings }) {
   const { c } = useTheme()
   const sc = clip.scores || {}
   const subs = SUB.filter(([k]) => typeof sc[k] === 'number')
@@ -19,6 +22,7 @@ export function AnalysisTab({ clip }: { clip: Clip }) {
   const why = sc.why || clip.reason
   return (
     <View style={{ gap: space.lg }}>
+      <AiSettingsList settings={aiSettings} />
       <Block title={t('Moment')} score={clip.score} hint={sc.estimated ? t('Estimé sans IA (pics d’audience, débit, questions).') : undefined}>
         {subs.length
           ? subs.map(([key, label, help]) => <Bar key={key} label={t(label)} help={t(help)} value={sc[key] as number} />)
@@ -69,6 +73,23 @@ export function AnalysisTab({ clip }: { clip: Clip }) {
         </View>
       ) : null}
     </View>
+  )
+}
+
+/** Réglages choisis par l'IA pour ce clip, avec leur raison. */
+function AiSettingsList({ settings }: { settings?: AiSettings }) {
+  const rows = aiSettingRows(settings)
+  if (!rows.length) return null
+  return (
+    <Card style={{ gap: space.sm }}>
+      <Txt bold accessibilityRole="header">{t('Réglages choisis par l’IA')}</Txt>
+      {rows.map(r => (
+        <View key={r.key} style={{ gap: 1 }}>
+          <Txt small>{t('{label} : {detail}', { label: t(r.label), detail: t(r.value.text, r.value.vars) })}</Txt>
+          {r.reason ? <Txt size={12} muted>{r.reason}</Txt> : null}
+        </View>
+      ))}
+    </Card>
   )
 }
 
