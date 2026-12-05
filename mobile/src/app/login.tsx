@@ -124,7 +124,7 @@ export default function Login() {
   const viaPasskey = () => run(async () => {
     if (!challenge) return
     let me
-    try { me = await loginWithPasskey(challenge.challenge) } catch (e) { throw new Error(passkeyError(e)) }
+    try { me = await loginWithPasskey(challenge.challenge) } catch (e) { throw new Error(passkeyError(e), { cause: e }) }
     done2fa(me)
   })
   const asked = useRef<string | null>(null)

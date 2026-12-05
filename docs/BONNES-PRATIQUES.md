@@ -62,9 +62,9 @@ ESLint (configuration plate) : `cm/eslint.config.js` et `mobile/eslint.config.mj
 - Score d'une grille = (adoptés + 0,5 × partiels) / nombre de points, arrondi à l'entier.
 - Mesuré sur `cm/src` et `mobile/src` hors `core/` (copies générées de `shared/cm-core`).
 
-| grille | adoptés | partiels | absents | score sur 1a06585f |
+| grille | adoptés | partiels | absents | score sur 2c3cb71d |
 |---|---|---|---|---|
-| site (31) | 18 | 4 | 9 | 65 % |
+| site (31) | 19 | 4 | 8 | 68 % |
 | app (10) | 6 | 4 | 0 | 80 % |
 
 ## 4. Grille du site (cm/)
@@ -93,7 +93,7 @@ ESLint (configuration plate) : `cm/eslint.config.js` et `mobile/eslint.config.mj
 | S18 | `:has()` | Faire : style d'un parent selon son contenu par `:has()` (`body:has(dialog[open])`). Ne pas faire : écrire `document.body.style` ou une classe de parent depuis JS pour ça. | [MDN](https://developer.mozilla.org/en-US/docs/Web/CSS/:has), guide `child-state-based-styling` | mesure | partiel |
 | S19 | Barre de défilement | Faire : `scrollbar-width` ; `scrollbar-gutter` et `scrollbar-color`, chacune dans un `@supports` qui la teste ; `::-webkit-scrollbar` seulement en repli dans `@supports not (scrollbar-color: auto)`. Ne pas faire : `::-webkit-scrollbar` seul. | [MDN](https://developer.mozilla.org/en-US/docs/Web/CSS/scrollbar-color), guide `customize-scrollbar-color-and-thickness` | `css/use-baseline`, mesure | partiel |
 | S20 | Dates | Faire : affichage par `Intl` (`DateTimeFormat`, `RelativeTimeFormat`), calcul par une fonction de `shared/cm-core` ; `Temporal` derrière un test de fonction. Ne pas faire : date assemblée à la main (`getMonth() + 1`, `padStart`). Date au format machine (clé AAAA-MM-JJ, valeur d'un `datetime-local`, cases de saisie) : seulement par `dayKey`, `toLocalInput`, `partsOf` de `shared/cm-core/dates.ts`, seul endroit où elle s'assemble à la main (hors mesure : copie dans `cm/src/core`, §3). | [MDN Intl](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Intl), [MDN Temporal](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Temporal), guide `support-global-calendar-systems` | mesure | adopté |
-| S21 | Propriétés logiques | Faire : `margin-inline-start`, `inset-inline-end`, `text-align: start`… pour ce qui doit s'inverser en écriture de droite à gauche. Ne pas faire : `left`/`right` par habitude ; un `left`/`right` qui ne doit pas s'inverser reste physique. | [MDN](https://developer.mozilla.org/en-US/docs/Web/CSS/CSS_logical_properties_and_values), guide `css` | mesure, relecture | absent |
+| S21 | Propriétés logiques | Faire : propriété logique à la place de la physique, une pour une (`left` → `inset-inline-start`, `margin-right` → `margin-inline-end`, `border-left` → `border-inline-start`, `text-align: left` → `start`). Ne pas faire : `left`/`right` par habitude. Restent physiques : ce qui suit un repère physique (coordonnées posées en % par le code, poignée, tête de lecture, frise de temps, calque sur une vidéo, graphique, dégradé), un départ qu'un `translateX` déplace ou recentre (bouton d'interrupteur, `left: 50%` + `translateX(-50%)`), un centrage par marge négative d'un seul côté, une propriété dont le code écrit la jumelle physique (`borderLeftColor`). Les raccourcis physiques (`margin: 0 8px 0 0`) ne s'inversent pas : la cohérence de droite à gauche n'est pas assurée. | [MDN](https://developer.mozilla.org/en-US/docs/Web/CSS/CSS_logical_properties_and_values), guide `css` | mesure, relecture | adopté |
 | S22 | Nesting CSS | Faire : états et enfants d'un composant imbriqués dans sa règle (`&:hover`, `.x { .y {} }`). Ne pas faire : répéter le sélecteur parent sur dix règles. | [MDN](https://developer.mozilla.org/en-US/docs/Web/CSS/CSS_nesting), guide `css` | mesure | adopté |
 | S23 | `@layer` | Faire : ordre des couches déclaré une fois (`@layer reset, base, composants, utilitaires`). Ne pas faire : gagner la cascade par `!important` ou des sélecteurs alourdis. | [MDN](https://developer.mozilla.org/en-US/docs/Web/CSS/@layer), guide `css` | mesure, relecture | absent |
 | S24 | Popover API | Faire : menus et panneaux non modaux en `popover` (fermeture au clic dehors et Échap natifs), derrière un test de fonction. Ne pas faire : `div` `role="dialog"` positionné et fermé en JS. | [MDN](https://developer.mozilla.org/en-US/docs/Web/API/Popover_API), guides `menu`, `declarative-dialog-popover-control` | mesure, `css/use-baseline` (`:popover-open`) | absent |
@@ -241,12 +241,12 @@ Le React Compiler n'est pas activé ; ses règles préparent le code à l'être.
 
 Stock gelé restant : violations enregistrées par `eslint --suppress-all` dans `cm/eslint-suppressions.json` et
 `mobile/eslint-suppressions.json` (clé = chemin du fichier, puis règle, puis compteur) et pas encore corrigées. Chiffres
-du tableau sur 1a06585f ; chiffres à jour : `node shared/bonnes-pratiques.mjs score`.
+du tableau sur 2c3cb71d ; chiffres à jour : `node shared/bonnes-pratiques.mjs score`.
 
 | | total | fichiers | principales règles |
 |---|---|---|---|
-| site | 476 | 115, dont 14 fichiers et 83 violations dans `src/core` | `no-non-null-assertion` 211, `set-state-in-effect` 74, `refs` 37, `require-description` 28, `no-unused-vars` 27, `css/use-baseline` 16, `prefer-string-replace-all` 14, `purity` 13, `no-explicit-any` 12 |
-| app | 372 | 119 | `no-non-null-assertion` 111, `set-state-in-effect` 84, `refs` 57, `no-explicit-any` 35, `require-description` 25, `no-unused-vars` 15 |
+| site | 459 | 108, dont 14 fichiers et 83 violations dans `src/core` | `no-non-null-assertion` 211, `set-state-in-effect` 74, `refs` 37, `require-description` 28, `no-unused-vars` 22, `css/use-baseline` 16, `prefer-string-replace-all` 14, `purity` 13, `no-explicit-any` 7 |
+| app | 339 | 107 | `no-non-null-assertion` 111, `set-state-in-effect` 84, `refs` 57, `no-explicit-any` 33, `require-description` 19, `use-memo` 7 |
 
 - `react-hooks/exhaustive-deps`, `incompatible-library` et `unsupported-syntax` sont sous le cliquet comme les autres
   règles : site 1, 0 et 0 violations gelées ; app 3, 0 et 0.

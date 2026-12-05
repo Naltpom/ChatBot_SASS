@@ -54,7 +54,7 @@ export default function Security() {
   const load2fa = useCallback(() => get2fa().then(setTf).catch(e => setMsg({ kind: 'err', text: (e as Error).message })), [])
   const loadDevs = useCallback(() => getSessions().then(setDevs).catch(e => setMsg({ kind: 'err', text: (e as Error).message })), [])
   useEffect(() => { load2fa(); loadDevs() }, [load2fa, loadDevs])
-  const run = async (fn: () => Promise<string | void>) => {
+  const run = async (fn: () => Promise<string | undefined> | Promise<void>) => {
     setMsg(null)
     try { const r = await fn(); if (r) setMsg({ kind: 'ok', text: r }); else ok() } catch (e) { setMsg({ kind: 'err', text: (e as Error)?.message || t('Erreur') }) }
   }
@@ -79,7 +79,7 @@ export default function Security() {
   useEffect(() => { if (me) loadBio() }, [me?.id, bio]) // eslint-disable-line react-hooks/exhaustive-deps -- loadBio recréé à chaque rendu : relu quand le compte ou l'état de l'empreinte change
   const activateBio = () => run(async () => {
     if (!me) return
-    try { const r = await enablePasskey(me.id); setBio(true); if (r?.length) setCodes(r) } catch (e) { throw new Error(passkeyError(e)) }
+    try { const r = await enablePasskey(me.id); setBio(true); if (r?.length) setCodes(r) } catch (e) { throw new Error(passkeyError(e), { cause: e }) }
   })
   const removeBio = (k: BioKey) => showDialog(t('Retirer « {nom} » ?', { nom: k.name || t('Téléphone') }),
     k.id === hereId ? t('Ce téléphone ne pourra plus se connecter avec l’empreinte. Vous pourrez la réactiver ensuite.')

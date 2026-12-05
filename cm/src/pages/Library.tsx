@@ -2,7 +2,7 @@
 // Les monteurs déposent dans le Drive ; ici on retrouve chaque vidéo (miniature, durée, légende
 // du .txt du même nom) et on la programme sur les comptes, sans rien renvoyer.
 import { StorageCard } from '../components/Storage'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import {
   addIdentity, addSource, getAssetsPage, getFolders, getIdentities, getRobot, getSources, patchAsset, patchSource,

@@ -46,6 +46,7 @@ export const SECTIONS: { to: string; label: string; short: string; icon: IconNam
   { to: '/admin/vision', label: 'Notre vision : réseaux à venir', short: 'Vision', icon: 'trend', tone: 'var(--g-blue)' },
   { to: '/admin/rgpd', label: 'RGPD : effacer un compte', short: 'RGPD', icon: 'shield', tone: 'var(--g-red, var(--danger))' },
   { to: '/admin/proto-cut', label: 'Proto Cut', short: 'Proto Cut', icon: 'video', tone: 'var(--g-pink, var(--g-purple))' },
+  { to: '/admin/automates', label: 'Catalogue des automates', short: 'Automates', icon: 'bolt', tone: 'var(--g-amber)' },
 ]
 
 /** Onglets des rubriques, en haut de chaque page de l'administration (défilent sur téléphone). */

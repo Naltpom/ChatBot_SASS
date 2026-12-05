@@ -10,4 +10,4 @@ export async function saveToGallery(url: string): Promise<Saved> {
 
 export const canShare = async () => false
 
-export async function shareFile(_uri: string, _mimeType: string, _title: string) { /* rien sur le web */ }
+export async function shareFile() { /* rien sur le web */ }

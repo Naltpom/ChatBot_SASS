@@ -9,7 +9,7 @@ export const linkOk = (platform: string, s: string) => !s.trim() || (publishedLi
 
 /** Textes à copier : légende (ou titre + description pour YouTube). */
 export function manualTexts(t: Pick<Target, 'platform' | 'options'>, common: string): [string, string][] {
-  const o = (t.options || {}) as Record<string, any>
+  const o = (t.options || {}) as Record<string, unknown>
   const own = cmPlatform(t.platform)?.sheet.manualTexts
   if (own) return own(o, common)
   const tags = Array.isArray(o.hashtags) && o.hashtags.length ? o.hashtags.map((h: string) => `#${String(h).replace(/^#/, '')}`).join(' ') : ''

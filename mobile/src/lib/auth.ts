@@ -9,7 +9,7 @@ import * as Device from 'expo-device'
 import * as SecureStore from 'expo-secure-store'
 import * as WebBrowser from 'expo-web-browser'
 import { Platform } from 'react-native'
-import { API_URL, ApiError, callPublic, currentDevice, forgetDevice, saveDevice } from './http'
+import { API_URL, callPublic, currentDevice, forgetDevice, saveDevice } from './http'
 import { appReturnUrl, base64url, parseReturn } from './session-logic'
 import { JUST_SIGNED_IN } from './auth-flag'
 export { JUST_SIGNED_IN }

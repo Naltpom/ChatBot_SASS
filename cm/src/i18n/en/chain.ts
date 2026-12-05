@@ -171,5 +171,23 @@ const EN: Record<string, string> = {
   'Copié : {label}': 'Copied: {label}',
   'Copie impossible : sélectionnez le texte.': 'Can’t copy: select the text.',
   'Entre {min} et {max} caractères.': 'Between {min} and {max} characters.',
+  'Catalogue des automates': 'Automation catalog',
+  'Automates': 'Automations',
+  'Les modèles de Chain Maker par métier, et ce qui manque pour chacun à votre compte.':
+    'Chain Maker templates by profession, and what each one is missing for your account.',
+  'Les modèles de Chain Maker par métier, disponibles ou en attente d’une brique.':
+    'Chain Maker templates by profession, available or waiting for a block.',
+  'Chain Maker n’est pas ouvert pour votre compte': 'Chain Maker isn’t open for your account',
+  'Aucun modèle pour l’instant': 'No templates yet',
+  'Briques utilisées : {list}': 'Blocks used: {list}',
+  'Brique manquante : {key} ({reason})': 'Missing block: {key} ({reason})',
+  'coupée pour vous': 'turned off for you',
+  'prévue': 'planned',
+  'indisponible': 'unavailable',
+  'Créateur vidéo': 'Video creator',
+  'Streamer': 'Streamer',
+  'Podcasteur': 'Podcaster',
+  'Social media manager': 'Social media manager',
+  'Clipper': 'Clipper',
 }
 export default EN

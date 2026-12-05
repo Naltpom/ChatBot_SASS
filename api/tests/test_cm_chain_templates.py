@@ -1,0 +1,145 @@
+"""Modèles d'automatisation déclarés par les modules (services/bricks/*_templates.py) : contrôle, enregistrement tel
+quel, activation refusée seulement pour un champ à compléter, et catalogue d'un admin de CM sur une vraie base."""
+import pytest
+from fastapi import HTTPException
+
+from app_admins import make_admin
+
+from src.models.user import User
+from src.services import cm_bricks, cm_chain, cm_features, cm_tenant
+from src.services.cm_bricks_check import check_template
+from src.services.cm_chain_vars import is_to_fill
+
+cm_bricks.discover()
+
+KEYS = {"content.catch_up", "content.cross_post", "content.retry_then_notify", "content.views_alert",
+        "content.low_alert", "account.milestone", "account.reconnect_me", "account.reconnect_member",
+        "account.storage_full"}
+
+
+def _declared() -> list[cm_bricks.Template]:
+    return [t for t in cm_bricks.templates() if t.provider in ("content", "account")]
+
+
+def _usable() -> dict[str, cm_bricks.Brick]:
+    return {b.key: b for b in cm_bricks.catalog() if cm_bricks.usable(b)}
+
+
+def _sample(schema: dict) -> object:
+    many = schema.get("type") == "array"
+    one = schema.get("items", {}) if many else schema
+    if "enum" in one:
+        value = one["enum"][0]
+    elif (schema.get("x-source") or one.get("x-source")) == "accounts":
+        value = "tiktok:1"
+    elif one.get("type") == "string":
+        value = "youtube"
+    else:
+        value = 1
+    return [value] if many else value
+
+
+def _filled(node: object, bricks: dict[str, cm_bricks.Brick]) -> object:
+    """Définition où chaque champ à compléter reçoit une valeur valable pour le schéma de sa brique."""
+    if isinstance(node, list):
+        return [_filled(x, bricks) for x in node]
+    if not isinstance(node, dict):
+        return node
+    out = {k: _filled(v, bricks) for k, v in node.items() if k != "params"}
+    if "params" in node:
+        props = bricks[node["key"]].params.get("properties", {})
+        out["params"] = {k: _sample(props[k]) if is_to_fill(v) else v for k, v in node["params"].items()}
+    return out
+
+
+def _has_to_fill(node: object) -> bool:
+    if is_to_fill(node):
+        return True
+    if isinstance(node, dict):
+        return any(_has_to_fill(v) for v in node.values())
+    return isinstance(node, list) and any(_has_to_fill(v) for v in node)
+
+
+def test_the_nine_templates_are_declared_and_pass_check():
+    templates = _declared()
+    assert {t.key for t in templates} == KEYS and len(templates) == len(KEYS)
+    for t in templates:
+        assert check_template(t) == [], t.key
+        assert t.jobs and set(t.jobs) <= set(cm_bricks.JOBS), t.key
+
+
+def test_templates_only_use_declared_usable_bricks():
+    usable = _usable()
+    for t in _declared():
+        assert cm_bricks.template_missing(t, usable) == [], t.key
+        assert not set(cm_bricks.template_bricks(t)) & set(cm_bricks.announced()), t.key
+
+
+def test_templates_are_saved_as_they_are():
+    bricks = _usable()
+    for t in _declared():
+        cm_chain.check_definition(t.definition, bricks, activating=False)
+
+
+def test_activation_refuses_only_the_fields_to_fill():
+    bricks = _usable()
+    with_fill = [t for t in _declared() if _has_to_fill(t.definition)]
+    without = [t for t in _declared() if not _has_to_fill(t.definition)]
+    assert with_fill and without
+    for t in with_fill:
+        with pytest.raises(HTTPException) as e:
+            cm_chain.check_definition(t.definition, bricks, activating=True)
+        assert e.value.detail["code"] == "to_fill", t.key
+        cm_chain.check_definition(_filled(t.definition, bricks), bricks, activating=True)
+    for t in without:
+        cm_chain.check_definition(t.definition, bricks, activating=True)
+
+
+def test_catch_up_is_the_ca7_rule():
+    t = next(x for x in _declared() if x.key == "content.catch_up")
+    fill = cm_bricks.to_fill()
+    assert t.definition == {
+        "trigger": {"key": "content.video.age", "version": 1, "params": {
+            "hours": 48, "platforms": ["instagram"], "accounts": fill}},
+        "conditions": [
+            {"key": "content.video.metric", "version": 1, "params": {"metric": "likes", "value": 100}},
+            {"key": "content.post.on_platform", "version": 1, "params": {"platform": "tiktok", "present": False}},
+            {"key": "chain.runs.daily_max", "version": 1, "params": {"max": 2}},
+        ],
+        "steps": [{"key": "content.post.add_platforms", "version": 1, "params": {
+            "accounts": fill, "when": "next_slot"}}],
+    }
+
+
+async def _admin(db) -> tuple[User, object]:
+    u = User(email="admin@example.test", hashed_password="x", name="Test", is_active=True)
+    db.add(u)
+    await db.flush()
+    await make_admin(db, u, ("cm",))
+    return u, await cm_tenant.tenant(db, u, None)
+
+
+def _by_key(catalog: dict) -> dict[str, dict]:
+    return {t["key"]: t for t in catalog["templates"] if t["key"] in KEYS}
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_a_cm_admin_gets_the_nine_templates_available(pg_session):
+    u, tenant = await _admin(pg_session)
+    templates = _by_key(await cm_chain.catalog_for(pg_session, u, tenant, "en"))
+    assert set(templates) == KEYS and all(t["missing"] == [] for t in templates.values())
+    assert templates["content.catch_up"]["title"] == "Catch-up"
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_a_cut_brick_is_reported_as_cut(pg_session):
+    u, tenant = await _admin(pg_session)
+    await cm_features.set_default(pg_session, "brick.content.post.add_platforms", False, None)
+    templates = _by_key(await cm_chain.catalog_for(pg_session, u, tenant))
+    assert templates["content.catch_up"]["missing"] == [{"key": "content.post.add_platforms", "reason": "cut"}]
+    assert templates["content.retry_then_notify"]["missing"] == []
+    await cm_features.set_default(pg_session, "brick.content.post.add_platforms", None, None)
+    templates = _by_key(await cm_chain.catalog_for(pg_session, u, tenant))
+    assert templates["content.catch_up"]["missing"] == []

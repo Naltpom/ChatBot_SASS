@@ -7,7 +7,7 @@
 .lp h2 { font-size: clamp(28px, 6.6vw, 44px); }
 .lp :focus-visible { outline: 3px solid var(--primary); outline-offset: 2px; }
 
-.lp-skip { position: absolute; left: 8px; top: -60px; z-index: 50; background: var(--surface); color: var(--text); padding: 12px 16px; border-radius: 10px; }
+.lp-skip { position: absolute; inset-inline-start: 8px; top: -60px; z-index: 50; background: var(--surface); color: var(--text); padding: 12px 16px; border-radius: 10px; }
 .lp-skip:focus { top: 8px; }
 
 /* Bouton principal et liens */
@@ -20,11 +20,11 @@
 .lp-top-row { display: flex; align-items: center; gap: 10px; height: 60px; }
 .lp-brand { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; font-weight: 700; font-size: 17px; color: var(--text); text-decoration: none; }
 .lp-brand:hover { color: var(--text); text-decoration: none; }
-.lp-nav { display: none; margin-left: 24px; gap: 4px; }
+.lp-nav { display: none; margin-inline-start: 24px; gap: 4px; }
 .lp-nav a { display: inline-flex; align-items: center; min-height: 44px; color: var(--muted); text-decoration: none; font-size: 15px; padding: 0 12px; border-radius: 10px; }
 .lp-nav a:hover { color: var(--text); background: var(--surface); }
 @media (min-width: 900px) { .lp-nav { display: flex; } }
-.lp-login { margin-left: auto; display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; font-weight: 600; font-size: 15px; text-decoration: none; color: var(--text); border: 1px solid var(--border-strong); border-radius: 999px; }
+.lp-login { margin-inline-start: auto; display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; font-weight: 600; font-size: 15px; text-decoration: none; color: var(--text); border: 1px solid var(--border-strong); border-radius: 999px; }
 .lp-login:hover { color: var(--text); background: var(--surface); text-decoration: none; }
 
 /* Héros */
@@ -103,7 +103,7 @@
 
 /* v4.1 — page vivante : démo dans le héros, apparitions au défilement, bouton qui réagit. */
 .lp-hero-shot .lp-phone { box-shadow: 0 40px 90px -30px var(--accent-shadow); }
-.lp-hero-shot figcaption { max-width: 280px; margin-left: auto; margin-right: auto; }
+.lp-hero-shot figcaption { max-width: 280px; margin-inline-start: auto; margin-inline-end: auto; }
 .lp-cta { gap: 10px; transition: background .2s, transform .15s, box-shadow .2s; box-shadow: 0 12px 30px -12px var(--accent-shadow); }
 .lp-cta:hover { transform: translateY(-1px); box-shadow: 0 16px 34px -12px var(--accent-shadow); }
 .lp-cta:active { transform: scale(.98); }

@@ -6,9 +6,9 @@
 .fx-block { padding-top: 28px; }
 
 /* En-tête : un seul lien, visible aussi sur téléphone */
-.lp-nav.fx-nav { display: flex; margin-left: 12px; }
+.lp-nav.fx-nav { display: flex; margin-inline-start: 12px; }
 .fx-nav a[aria-current="page"] { color: var(--text); background: var(--surface-2); border-radius: 999px; font-weight: 600; }
-@media (max-width: 420px) { .lp-nav.fx-nav { margin-left: 4px; } .lp-nav.fx-nav a { padding: 0 10px; font-size: 14px; } }
+@media (max-width: 420px) { .lp-nav.fx-nav { margin-inline-start: 4px; } .lp-nav.fx-nav a { padding: 0 10px; font-size: 14px; } }
 
 /* Titre et bascule */
 .fx-hero-in { display: flex; flex-wrap: wrap; gap: 24px 32px; align-items: flex-end; justify-content: space-between; padding-top: 32px; padding-bottom: 8px; }
@@ -57,12 +57,12 @@
 .fx-gridbox { position: relative; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); overflow-x: auto; box-shadow: var(--shadow); -webkit-overflow-scrolling: touch; }
 .fx-gridbox:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 .fx-gridbox table { border-collapse: separate; border-spacing: 0; width: 100%; min-width: 880px; }
-.fx-gridbox th, .fx-gridbox td { border-top: 1px solid var(--border); padding: 12px; vertical-align: top; text-align: left; }
+.fx-gridbox th, .fx-gridbox td { border-top: 1px solid var(--border); padding: 12px; vertical-align: top; text-align: start; }
 .fx-gridbox thead th { border-top: 0; font-size: 14px; font-weight: 700; color: var(--text); }
 .fx-gridbox thead th.fx-col-f { font-size: 13px; color: var(--muted); font-weight: 600; width: 22%; }
 .fx-gridbox tbody th { font-weight: 600; font-size: 14.5px; color: var(--text); }
 /* Colonne des fonctions collée à gauche pendant le défilement (téléphone) */
-.fx-gridbox thead th.fx-col-f, .fx-gridbox tbody th { position: sticky; left: 0; z-index: 1; background: var(--surface); }
+.fx-gridbox thead th.fx-col-f, .fx-gridbox tbody th { position: sticky; inset-inline-start: 0; z-index: 1; background: var(--surface); }
 @media (max-width: 759px) { .fx-gridbox thead th.fx-col-f, .fx-gridbox tbody th { width: 132px; min-width: 132px; box-shadow: 1px 0 0 var(--border); } }
 .fx-gridbox td { font-size: 13px; line-height: 1.4; }
 .fx-hint { display: block; font-weight: 400; font-size: 12.5px; color: var(--faint); margin-top: 2px; }

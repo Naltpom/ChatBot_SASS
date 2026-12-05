@@ -29,7 +29,7 @@ export default function AssistantSettings() {
   useEffect(() => { getAiStatus().then(setSt).catch(e => ((e as { status?: number }).status === 404 ? setOff(true) : setErr((e as Error).message))) }, [])
   useEffect(() => { if (!done) return; const tm = setTimeout(() => setDone(''), 2500); return () => clearTimeout(tm) }, [done])
 
-  const run = async (fn: () => Promise<AiStatus | void>, msg = t('Enregistré')) => {
+  const run = async (fn: () => Promise<AiStatus | undefined> | Promise<void>, msg = t('Enregistré')) => {
     setBusy(true); setErr('')
     try { const r = await fn(); if (r) setSt(r); if (msg) setDone(msg) } catch (e) { setErr((e as Error).message) } finally { setBusy(false) }
   }

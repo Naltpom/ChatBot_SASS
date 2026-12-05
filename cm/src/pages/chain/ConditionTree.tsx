@@ -52,7 +52,7 @@ export default function ConditionTree({ ed, listPath }: { ed: EditorState; listP
   }
   return (
     <div className="col" style={{ gap: 10 }}>
-      {nodes.map((_, i) => <Node key={`${ed.gen}-${i}`} ed={ed} path={[...listPath, i]} />)}
+      {nodes.map((node, i) => <Node key={`${ed.gen}-${i}-${'key' in node ? node.key : 'groupe'}`} ed={ed} path={[...listPath, i]} />)}
       <div className="row" style={{ gap: 8 }}>
         <BlockPicker catalog={ed.catalog} kind="condition" label={t('Ajouter une condition…')} onPick={add} />
         <button type="button" className="btn btn-sm" onClick={() => ed.change(addNode(ed.def, listPath, { any: [] }))}>

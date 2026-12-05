@@ -222,7 +222,7 @@ async def test_step_output_is_redacted_in_the_journal(pg_session, registry):
     assert step.output == {"headers": {"Cookie": "***", "Accept": "json"}, "code": 200}
 
 
-def test_redact_hides_secret_keys():
+async def test_redact_hides_secret_keys():
     value = {"Set-Cookie": "a", "user": {"Bearer": "b", "Private_Key": "c", "passwd": "d", "credentials": ["e"]},
              "list": [{"api_key": "f", "name": "g"}]}
     assert cm_chain_runner.redact(value) == {
@@ -245,6 +245,6 @@ async def test_events_source_in_the_reader_language_and_open_bricks_only(pg_sess
         {"value": "test.thing.made", "label": "Chose faite"}]
 
 
-def test_clock_and_wait_dates_are_utc_with_z():
+async def test_clock_and_wait_dates_are_utc_with_z():
     data = chain_bricks.clock_data(3, datetime(2026, 7, 14, 20))
     assert data == {"rule_id": 3, "at": "2026-07-14T20:00:00Z"}

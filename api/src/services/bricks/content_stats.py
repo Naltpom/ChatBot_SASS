@@ -48,7 +48,6 @@ def _offset(minutes: int, en: bool) -> str:
     return f"{amount} {'avant' if minutes < 0 else 'après'}"
 
 
-
 async def _drawers(db, pairs: set[tuple[str, int]]) -> dict[tuple[str, int], tuple]:
     out: dict[tuple[str, int], tuple] = {}
     for name in {p for p, _ in pairs}:

@@ -16,7 +16,7 @@
 .dc-bubble p + p { margin-top: 6px; }
 .dc-bubble.wide { max-width: min(92%, 520px); width: 100%; }
 .dc-card { background: var(--surface); border: 1px solid var(--border); border-radius: 18px; padding: 14px;
-  display: flex; flex-direction: column; gap: 12px; margin-left: 38px; }
+  display: flex; flex-direction: column; gap: 12px; margin-inline-start: 38px; }
 .dc-actions { display: flex; flex-direction: column; gap: 10px; padding: 4px 0 8px 38px; }
 .dc-chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .dc-chip { min-height: 44px; padding: 8px 16px; border-radius: 999px; border: 1.5px solid var(--primary); background: var(--surface);
@@ -36,13 +36,13 @@
 .dc-limits li { display: flex; gap: 8px; align-items: center; }
 .dc-tour { display: grid; gap: 8px; }
 .dc-tour > div { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border-radius: 14px; background: var(--surface-2); }
-.dc-quote { margin: 6px 0 0; padding: 8px 12px; border-left: 3px solid var(--primary); background: var(--surface); border-radius: 8px; font-size: 14.5px; }
+.dc-quote { margin: 6px 0 0; padding: 8px 12px; border-inline-start: 3px solid var(--primary); background: var(--surface); border-radius: 8px; font-size: 14.5px; }
 .dc-switch { display: flex; gap: 12px; align-items: center; justify-content: space-between; cursor: pointer; }
 .dc-switch input { width: 22px; height: 22px; flex: none; accent-color: var(--primary); }
 .dc-foot { display: flex; justify-content: center; padding-top: 12px; }
 @media (max-width: 480px) {
-  .dc-card, .dc-actions { margin-left: 0; padding-left: 0; }
+  .dc-card, .dc-actions { margin-inline-start: 0; padding-inline-start: 0; }
   .dc-bubble { max-width: 88%; }
 }
 @media (prefers-reduced-motion: reduce) { .dc-typing span { animation: none; opacity: .6; } }
-.dc-actions .dc-card { margin-left: 0; }
+.dc-actions .dc-card { margin-inline-start: 0; }
