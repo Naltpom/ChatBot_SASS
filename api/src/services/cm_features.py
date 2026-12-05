@@ -11,13 +11,13 @@ Ajouter une fonctionnalité : une entrée dans REGISTRY, puis `await cm_features
 s'applique. La page de l'administration la montre aussitôt (GET /api/cm/admin/features).
 
 Fonctionnalités dynamiques : un module déclare par `source(fn)` une fonction relue à chaque appel qui rend ses
-fonctionnalités (briques de Chain : `brick.<clé>`, enregistrées par cm_bricks). Elles se décident comme les autres
-mais restent hors de REGISTRY : l'administration les liste à part.
+fonctionnalités par clé (briques de Chain : `brick.<clé>`, enregistrées par cm_bricks). Elles restent hors de
+REGISTRY : l'administration les liste à part, et elles ne se règlent que globalement (pas d'exception par personne).
 """
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Callable, Iterable, Optional
+from typing import Callable, Iterable, Mapping, Optional
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -97,28 +97,29 @@ REGISTRY: tuple[Feature, ...] = (
     ),
 )
 BY_KEY = {f.key: f for f in REGISTRY}
-_SOURCES: list[Callable[[], Iterable[Feature]]] = []
+BRICK_PREFIX = "brick."
+_SOURCES: list[Callable[[], Mapping[str, Feature]]] = []
 
 
 class UnknownFeature(Exception):
     pass
 
 
-def source(fn: Callable[[], Iterable[Feature]]) -> Callable[[], Iterable[Feature]]:
+def source(fn: Callable[[], Mapping[str, Feature]]) -> Callable[[], Mapping[str, Feature]]:
     _SOURCES.append(fn)
     return fn
 
 
 def dynamic() -> list[Feature]:
-    return [f for fn in _SOURCES for f in fn()]
+    return [f for fn in _SOURCES for f in fn().values()]
 
 
-def _known() -> set[str]:
-    return {*BY_KEY, *(f.key for f in dynamic())}
+def _kept(key: str) -> bool:
+    return key in BY_KEY or key.startswith(BRICK_PREFIX)
 
 
 def get(key: str) -> Feature:
-    f = BY_KEY.get(key) or next((f for f in dynamic() if f.key == key), None)
+    f = BY_KEY.get(key) or next((found[key] for found in (fn() for fn in _SOURCES) if key in found), None)
     if f is None:
         raise UnknownFeature(key)
     return f
@@ -126,8 +127,7 @@ def get(key: str) -> Feature:
 
 async def defaults(db: AsyncSession) -> dict[str, bool]:
     rows = (await db.execute(select(CmFeatureDefault.key, CmFeatureDefault.enabled))).all()
-    known = _known()
-    return {k: bool(v) for k, v in rows if k in known}
+    return {k: bool(v) for k, v in rows if _kept(k)}
 
 
 async def overrides(db: AsyncSession, user_ids: Iterable[int]) -> dict[int, dict[str, CmUserFeature]]:
@@ -135,9 +135,8 @@ async def overrides(db: AsyncSession, user_ids: Iterable[int]) -> dict[int, dict
     out: dict[int, dict[str, CmUserFeature]] = {i: {} for i in ids}
     if not ids:
         return out
-    known = _known()
     for r in (await db.execute(select(CmUserFeature).where(CmUserFeature.user_id.in_(ids)))).scalars():
-        if r.key in known:
+        if _kept(r.key):
             out.setdefault(r.user_id, {})[r.key] = r
     return out
 
@@ -222,8 +221,10 @@ _KEEP = object()
 
 async def set_user(db: AsyncSession, user_id: int, key: str, enabled: Optional[bool], note=_KEEP,
                    by_id: Optional[int] = None) -> None:
-    """Exception d'une personne ; `note` absente (_KEEP) : la note existante est gardée."""
-    get(key)
+    """Exception d'une personne, pour une clé de REGISTRY seulement ; `note` absente (_KEEP) : la note existante est
+    gardée."""
+    if key not in BY_KEY:
+        raise UnknownFeature(key)
     row = await db.get(CmUserFeature, (user_id, key))
     if note is _KEEP:
         note = row.note if row is not None else None

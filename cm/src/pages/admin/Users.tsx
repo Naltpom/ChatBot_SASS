@@ -21,8 +21,9 @@ import { useSession } from '../../session'
 import BetaAdmin from '../BetaAdmin'
 import { AdminHead, Pill, errorText, useAdmin } from './shared'
 import {
-  ROLE_LABEL, SOURCE_LABEL, STATUS_LABEL, STATUS_TONE, badgesOf, brickGroups, choiceOf, defaultLabel, enabledOf,
-  featureDescription, featureLabel, globalChoiceOf, memberActions, memberLine, overridesOf, roleOf, statusOf, withChoice,
+  ROLE_LABEL, SOURCE_LABEL, STATUS_LABEL, STATUS_TONE, badgesOf, brickGroupLabel, brickGroups, choiceOf, defaultLabel,
+  enabledOf, featureDescription, featureLabel, globalChoiceOf, memberActions, memberLine, overridesOf, roleOf, statusOf,
+  withChoice,
   type Choice, type GlobalChoice, type MemberAction,
 } from './users-logic'
 
@@ -149,8 +150,8 @@ function Features({ features, bricks, onChange, onReload }: {
         <>
           <h3 className="adm-cat-head">{t('Briques')}<span className="adm-count">{bricks.length}</span></h3>
           {brickGroups(bricks).map(g => (
-            <div key={g.group} role="group" aria-label={g.group}>
-              <h4 className="adm-sheet-h" style={{ padding: '0 16px' }}>{g.group}</h4>
+            <div key={g.group} role="group" aria-label={t(brickGroupLabel(g.group))}>
+              <h4 className="adm-sheet-h" style={{ padding: '0 16px' }}>{t(brickGroupLabel(g.group))}</h4>
               {g.items.map(f => <FeatureRow key={f.key} f={f} onPick={c => { if (!busy) pick(f, c) }} />)}
             </div>
           ))}
@@ -171,7 +172,7 @@ function FeatureRow({ f, onPick }: { f: AdminFeature; onPick: (c: GlobalChoice) 
         <details className="adm-feat-info">
           <summary className="tiny muted"><Icon name="info" size={14} />{t('Détails')}</summary>
           <span className="small">{featureDescription(f, getLang())}</span>
-          <span className="small muted">{t('Automatique : {rule}', { rule: f.auto })}</span>
+          <span className="small muted">{t('Automatique : {rule}', { rule: t(f.auto) })}</span>
         </details>
         {(f.users_on > 0 || f.users_off > 0) && (
           <span className="tiny muted">{t('Exceptions : {on} activées, {off} désactivées', { on: f.users_on, off: f.users_off })}</span>

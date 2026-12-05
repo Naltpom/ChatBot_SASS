@@ -8,7 +8,8 @@ Contrat pour brancher un module (Twitch, podcasts…) sur Chain Maker sans touch
 
 ### Déclarer
 
-Un fichier `api/src/services/bricks/<module>.py` déclare ses briques à l'import ; rien d'autre à modifier.
+Un fichier `api/src/services/bricks/<module>.py` déclare ses briques à l'import ; rien d'autre à modifier. Un fichier
+dont le nom commence par `_` n'est pas importé par la découverte : il porte le code partagé entre modules.
 
 ```python
 from src.services import cm_bricks as b
@@ -23,14 +24,12 @@ b.trigger("twitch.stream.online", version=1, provider="twitch",
     choices={"twitch.channels": twitch_service.channels_of})
 ```
 
-`b.condition(...)` et `b.action(...)` prennent les mêmes champs (`Brick`). La clé fait 34 caractères au plus :
-`brick.<clé>` doit tenir dans les 40 caractères de `cm_feature_defaults.key` (vérifié par `tests/test_cm_admin.py`,
-pas par `check`). Règles vérifiées par
+`b.condition(...)` et `b.action(...)` prennent les mêmes champs (`Brick`). Règles vérifiées par
 `cm_bricks_check.check(brick)` (une erreur par écart) et par `tests/test_cm_bricks.py` pour chaque brique découverte :
 
 | champ | règle |
 |---|---|
-| `key` | `<fournisseur>.<objet>.<verbe>`, minuscules, commence par `provider.`, unique dans le catalogue |
+| `key` | `<fournisseur>.<objet>.<verbe>`, minuscules, commence par `provider.`, unique dans le catalogue ; `brick.<clé>` tient dans la colonne `key` de `cm_feature_defaults` et `cm_user_features` (40 caractères : clé de 34 au plus, `cm_bricks_check.KEY_MAX`) |
 | `kind` | `trigger`, `condition` ou `action` |
 | `version` | entier ≥ 1 ; au-delà de 1, `migrate` obligatoire |
 | `label`, `label_en`, `summary`, `summary_en` | non vides ; chaque `{x}` d'un résumé est un paramètre |
@@ -62,11 +61,14 @@ démarre quand même.
 
 Pour des briques calculées (registre externe), `@b.producer` sur une fonction sans argument qui rend des `Brick` :
 rappelée à chaque `catalog()`. Elle doit rendre les mêmes objets tant que sa source ne change pas (`check` compare
-les briques par identité pour les doublons), par exemple avec `functools.lru_cache` sur l'état de la source.
+les briques par identité pour les doublons, et les fonctionnalités `brick.<clé>` ne sont refaites que si le catalogue
+change), par exemple avec `functools.lru_cache` sur l'état de la source. Un producteur qui lève est journalisé et
+`catalog()` continue sans ses briques.
 
 ### Briques des plateformes
 
-`services/bricks/platforms.py` produit, d'après `platforms.ALL` à chaque lecture (une plateforme ajoutée, même par
+`services/bricks/content.py` et `services/bricks/community.py` (code commun dans `services/bricks/_platform_made.py`)
+produisent, d'après `platforms.ALL` à chaque lecture (une plateforme ajoutée, même par
 `platforms.registered()` dans un test, apparaît seule ; une brique qu'aucune plateforme n'offre n'est pas produite) :
 
 | clé | plateformes | paramètres |
@@ -77,7 +79,8 @@ les briques par identité pour les doublons), par exemple avec `functools.lru_ca
 | `community.comment.private_reply` | `supports_private_reply` | `platform`, `text` |
 | `community.dm.send` | `supports_dm` | `platform`, `text` |
 
-Toutes en version 1, sans `run`, `available` faux : inutilisables tant que leur service n'est pas branché.
+Toutes en version 1, sans `run`, `available` faux : inutilisables tant que leur service n'est pas branché. Leurs
+paramètres sont un squelette, que le contrat d'exécution complétera avec les sources `x-source`.
 
 ### Versionnage
 
@@ -85,13 +88,17 @@ Une automatisation garde `key` et `version` de chaque bloc. Paramètre facultati
 Paramètre retiré, sortie retirée ou retypée : version + 1 et `migrate(params, ancienne_version) -> params`. Un bloc
 d'une version plus haute que celle de la brique est refusé.
 
+Une brique sans `run` (inutilisable) peut changer ses paramètres sans changer de version : aucune règle ne peut
+l'enregistrer. Quand le moteur des règles existera, il refusera d'enregistrer une brique inutilisable.
+
 ### Droit `brick.<clé>`
 
 Chaque brique du catalogue est une fonctionnalité dynamique `brick.<clé>` de `cm_features` : libellé, résumé, textes
-anglais, `group` = fournisseur, règle `auto` de la brique. Elle se décide comme les autres (exception de la personne,
-puis réglage global, puis `auto`) : `await cm_features.has(db, user, "brick.<clé>")`. Administration :
-`GET /api/cm/admin/features` et `GET /api/cm/admin/users` la rendent dans `bricks` (`features` ne contient que le
-registre fixe), `PUT /api/cm/admin/features/brick.<clé>` règle le défaut global.
+anglais, `group` = fournisseur, règle `auto` de la brique ; la description est le résumé, chaque `{x}` remplacé par
+« … ». Elle se règle globalement seulement (réglage global, puis `auto`) : `await cm_features.has(db, user,
+"brick.<clé>")`. Administration : `GET /api/cm/admin/features` et `GET /api/cm/admin/users` la rendent dans `bricks`
+(`features` ne contient que le registre fixe), `PUT /api/cm/admin/features/brick.<clé>` règle le défaut global ;
+`PUT /api/cm/admin/users/{id}/features/brick.<clé>` répond 404 (« Fonctionnalité inconnue. »), comme une clé inconnue.
 
 ## 2. Modèles et annonces
 

@@ -1,20 +1,22 @@
 """Registre des briques de Chain Maker : déclencheurs, conditions et actions déclarés par les modules.
 
 Un module déclare ses briques dans un fichier du paquet `services/bricks/`, à l'import, par `trigger(...)`,
-`condition(...)` ou `action(...)`. `discover()` importe chaque fichier du paquet ; `catalog()` rend les briques.
+`condition(...)` ou `action(...)`. `discover()` importe chaque fichier du paquet sauf ceux dont le nom commence par
+`_` (code partagé) ; `catalog()` rend les briques.
 Le contrôle des briques et des modèles est dans `cm_bricks_check`.
 
 Les mêmes modules déclarent leurs modèles d'automatisation par `template(...)`, et par `announce(...)` les briques
 prévues que ces modèles citent déjà.
 
-Chaque brique du catalogue est une fonctionnalité dynamique `brick.<clé>` de `cm_features` (réglage global et
-exceptions par personne), avec la règle `auto` de la brique.
+Chaque brique du catalogue est une fonctionnalité dynamique `brick.<clé>` de `cm_features` (réglage global
+seulement), avec la règle `auto` de la brique.
 """
 from __future__ import annotations
 
 import importlib
 import logging
 import pkgutil
+import re
 from dataclasses import dataclass, field
 from datetime import timedelta
 from typing import Callable, Iterable, Literal, Optional, Union, get_args
@@ -170,12 +172,12 @@ def action(key: str, **fields) -> Brick:
 
 
 def discover() -> None:
-    """Importe chaque module du paquet `services/bricks/`. Un module déjà importé ne déclare pas deux fois ; un module
-    qui lève ne garde aucune de ses déclarations et n'est plus réimporté."""
+    """Importe chaque module du paquet `services/bricks/`, sauf ceux en `_…`. Un module déjà importé ne déclare pas
+    deux fois ; un module qui lève ne garde aucune de ses déclarations et n'est plus réimporté."""
     global _discovered
     for info in pkgutil.iter_modules(bricks_pkg.__path__):
         name = f"{bricks_pkg.__name__}.{info.name}"
-        if name in _FAILED:
+        if info.name.startswith("_") or name in _FAILED:
             continue
         n_bricks, n_templates, n_producers, announced = len(_BRICKS), len(_TEMPLATES), len(_PRODUCERS), dict(_ANNOUNCED)
         try:
@@ -189,22 +191,46 @@ def discover() -> None:
     _discovered = True
 
 
+def _produced(produce: Callable[[], Iterable[Brick]]) -> list[Brick]:
+    try:
+        return list(produce())
+    except Exception:  # noqa: BLE001 - un producteur cassé ne retire que ses briques
+        logger.exception("Producteur de briques %s illisible", getattr(produce, "__qualname__", produce))
+        return []
+
+
 def catalog() -> list[Brick]:
     if not _discovered:
         discover()
-    return [b for produce in _PRODUCERS for b in produce()]
+    return [b for produce in _PRODUCERS for b in _produced(produce)]
 
 
-FEATURE_PREFIX = "brick."
+FEATURE_PREFIX = cm_features.BRICK_PREFIX
+_SUMMARY_VAR_RE = re.compile(r"\{\w+\}")
+_feature_index: tuple[tuple[Brick, ...], dict[str, cm_features.Feature]] = ((), {})
+
+
+def _description(summary: str) -> str:
+    text = _SUMMARY_VAR_RE.sub("…", summary)
+    return text[:1].upper() + text[1:]
 
 
 @cm_features.source
-def _features() -> list[cm_features.Feature]:
-    return [cm_features.Feature(
-        key=f"{FEATURE_PREFIX}{b.key}", label=b.label, description=b.summary, label_en=b.label_en,
-        description_en=b.summary_en, group=b.provider, auto=b.auto,
+def _features() -> dict[str, cm_features.Feature]:
+    """Fonctionnalités `brick.<clé>`, refaites seulement quand le catalogue change (comparé brique par brique, par
+    identité)."""
+    global _feature_index
+    bricks = tuple(catalog())
+    made, index = _feature_index
+    if len(made) == len(bricks) and all(a is b for a, b in zip(made, bricks)):
+        return index
+    index = {f"{FEATURE_PREFIX}{b.key}": cm_features.Feature(
+        key=f"{FEATURE_PREFIX}{b.key}", label=b.label, description=_description(b.summary), label_en=b.label_en,
+        description_en=_description(b.summary_en), group=b.provider, auto=b.auto,
         auto_text="Admins de CM" if b.auto is cm_admin else "Règle de la brique",
-    ) for b in catalog()]
+    ) for b in bricks}
+    _feature_index = (bricks, index)
+    return index
 
 
 def to_fill() -> dict:

@@ -25,6 +25,13 @@ export const featureLabel = (f: Pick<AdminFeature, 'key' | 'label' | 'label_en'>
 export const featureDescription = (f: Pick<AdminFeature, 'description' | 'description_en'>, lang: string): string =>
   (lang === 'en' && f.description_en) || f.description
 
+/** Nom d'un groupe de briques (fournisseur), à passer à t() ; un fournisseur sans libellé garde son identifiant. */
+export const BRICK_GROUP_LABEL: Record<string, string> = {
+  content: 'Content : publication',
+  community: 'Community : commentaires et messages',
+}
+export const brickGroupLabel = (group: string): string => BRICK_GROUP_LABEL[group] ?? group
+
 /** Briques groupées par fournisseur (`group`, sinon le fournisseur lu dans `brick.<fournisseur>.…`), dans l'ordre de
  *  l'API. */
 export function brickGroups(bricks: AdminFeature[]): { group: string; items: AdminFeature[] }[] {

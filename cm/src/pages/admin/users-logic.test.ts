@@ -2,8 +2,8 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import type { AdminFeature, AdminUser } from '../../api/admin'
 import {
-  badgesOf, brickGroups, choiceOf, defaultLabel, enabledOf, featureDescription, featureLabel, globalChoiceOf, memberActions,
-  memberLine, overridesOf, roleOf, statusOf, withChoice,
+  badgesOf, brickGroupLabel, brickGroups, choiceOf, defaultLabel, enabledOf, featureDescription, featureLabel,
+  globalChoiceOf, memberActions, memberLine, overridesOf, roleOf, statusOf, withChoice,
 } from './users-logic.ts'
 
 const feat = (o: Partial<AdminFeature> = {}): AdminFeature => ({
@@ -101,4 +101,10 @@ test('briques groupées par fournisseur dans l’ordre de l’API', () => {
     ['twitch', ['brick.twitch.stream.online']],
   ])
   assert.deepEqual(brickGroups([]), [])
+})
+
+test('nom d’un groupe de briques, repli sur l’identifiant du fournisseur', () => {
+  assert.equal(brickGroupLabel('content'), 'Content : publication')
+  assert.equal(brickGroupLabel('community'), 'Community : commentaires et messages')
+  assert.equal(brickGroupLabel('twitch'), 'twitch')
 })

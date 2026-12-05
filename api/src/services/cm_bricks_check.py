@@ -6,6 +6,7 @@ import re
 from datetime import timedelta
 from typing import Iterable
 
+from src.models.cm_admin import CmFeatureDefault, CmUserFeature
 from src.services import cm_bricks
 from src.services.cm_bricks import (
     COST_RESOURCES, EFFECTS, JOBS, KINDS, VAR_TYPES, X_SOURCES,
@@ -17,6 +18,7 @@ _TEMPLATE_KEY_RE = re.compile(r"^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$")
 _PARAM_RE = re.compile(r"^[a-z_][a-z0-9_]*$")
 _OUTPUT_RE = re.compile(r"^[a-z_][a-z0-9_]*(\.[a-z_][a-z0-9_]*)*$")
 _SUMMARY_VAR_RE = re.compile(r"\{(\w+)\}")
+KEY_MAX = min(CmFeatureDefault.key.type.length, CmUserFeature.key.type.length) - len(cm_bricks.FEATURE_PREFIX)
 _JSON_TYPES = ("object", "array", "string", "integer", "number", "boolean")
 _SCHEMA_WORDS = ("type", "enum", "minimum", "maximum", "maxLength", "items", "required", "properties", "default",
                  "x-source", "x-show-if", "x-kinds")
@@ -71,6 +73,15 @@ def _schema_errors(s: object, path: str, sources: set[str]) -> list[str]:
     return errors
 
 
+def _key_errors(key: object, provider: object) -> list[str]:
+    if not (isinstance(key, str) and _KEY_RE.match(key)) or not key.startswith(f"{provider}."):
+        return ["clé hors du format « <fournisseur>.<objet>.<verbe> »"]
+    if len(key) > KEY_MAX:
+        return [f"clé de {len(key)} caractères, {KEY_MAX} au plus ({cm_bricks.FEATURE_PREFIX}<clé> doit tenir dans "
+                f"la colonne key des fonctionnalités)"]
+    return []
+
+
 def _cost_errors(cost: object) -> list[str]:
     if not (isinstance(cost, Cost) and isinstance(cost.units, dict)):
         return ["cost : Cost attendu"]
@@ -82,9 +93,7 @@ def _cost_errors(cost: object) -> list[str]:
 
 def check(brick: Brick) -> list[str]:
     key = brick.key
-    errors: list[str] = []
-    if not (isinstance(key, str) and _KEY_RE.match(key)) or not key.startswith(f"{brick.provider}."):
-        errors.append("clé hors du format « <fournisseur>.<objet>.<verbe> »")
+    errors = _key_errors(key, brick.provider)
     if any(b.key == key and b is not brick for b in cm_bricks.catalog()):
         errors.append("clé en double")
     if brick.kind not in KINDS:
@@ -129,9 +138,7 @@ def check(brick: Brick) -> list[str]:
 
 
 def check_announcement(a: Announcement) -> list[str]:
-    errors: list[str] = []
-    if not (isinstance(a.key, str) and _KEY_RE.match(a.key)) or not a.key.startswith(f"{a.provider}."):
-        errors.append("clé hors du format « <fournisseur>.<objet>.<verbe> »")
+    errors = _key_errors(a.key, a.provider)
     if a.kind not in KINDS:
         errors.append(f"type {a.kind!r} inconnu")
     if not (isinstance(a.reason, str) and a.reason.strip()):

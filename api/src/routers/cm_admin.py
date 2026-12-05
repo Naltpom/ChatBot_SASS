@@ -32,7 +32,8 @@ re-vérification POST /api/auth/2fa/step-up puis réessaie).
   `PUT /api/cm/admin/features/{key} {default}` (vrai, faux, ou null = règle automatique ; `brick.<clé>` accepté) ;
   `GET /api/cm/admin/users[?q=&filter=all|superadmin|waitlist|beta|override&offset=]` (50 par page, état de chaque
   fonctionnalité de `features` et sa source ; `bricks` comme ci-dessus) ;
-  `PUT /api/cm/admin/users/{id}/features/{key} {enabled, note}` (exception de la personne ; null = retour au défaut).
+  `PUT /api/cm/admin/users/{id}/features/{key} {enabled, note}` (exception de la personne ; null = retour au défaut ;
+  clés de `features` seulement, `brick.<clé>` : 404).
   L'accès bêta reste `POST /api/cm/launch/admin/{id}/access`.
 """
 from typing import Literal, Optional
@@ -506,8 +507,10 @@ async def _users_counts(db: AsyncSession) -> dict:
     return {"total": int(total), "waitlist": int(waiting), "overrides": int(overrides)}
 
 
-def _feature_or_404(key: str):
+def _feature_or_404(key: str, per_user: bool = False):
     try:
+        if per_user and key not in cm_features.BY_KEY:
+            raise cm_features.UnknownFeature(key)
         return cm_features.get(key)
     except cm_features.UnknownFeature:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Fonctionnalité inconnue.")
@@ -624,7 +627,7 @@ class UserFeatureIn(BaseModel):
 @router.put("/users/{user_id}/features/{key}")
 async def set_user_feature(user_id: int, key: str, body: UserFeatureIn, db: AsyncSession = Depends(get_db),
                            user: User = Depends(require_cm_admin)):
-    _feature_or_404(key)
+    _feature_or_404(key, per_user=True)
     target = await db.get(User, user_id)
     if target is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Compte introuvable.")

@@ -7,8 +7,9 @@ from datetime import timedelta
 import pytest
 
 from src.services import bricks as bricks_pkg
-from src.services import cm_bricks, platforms
-from src.services.cm_bricks_check import check, check_announcement, check_template
+from src.models.cm_admin import CmFeatureDefault
+from src.services import cm_bricks, cm_features, platforms
+from src.services.cm_bricks_check import KEY_MAX, check, check_announcement, check_template
 from src.services.platforms import base
 
 TEST_MODULE = "chain_test_bricks"
@@ -40,6 +41,7 @@ def _reset(monkeypatch, discovered: bool) -> None:
     monkeypatch.setattr(cm_bricks, "_FAILED", set())
     monkeypatch.setattr(cm_bricks, "_PRODUCERS", [cm_bricks._declared])
     monkeypatch.setattr(cm_bricks, "_discovered", discovered)
+    monkeypatch.setattr(cm_bricks, "_feature_index", ((), {}))
 
 
 def _test_keys(items) -> list[str]:
@@ -131,6 +133,35 @@ def test_producer_adds_its_bricks_to_catalog(registry):
     assert _test_keys(cm_bricks.catalog()) == [BASE.key]
 
 
+def test_failing_producer_is_logged_and_skipped(registry, caplog):
+    def broken():
+        raise RuntimeError("registre externe injoignable")
+
+    cm_bricks.producer(broken)
+    cm_bricks.producer(lambda: [BASE])
+    assert _test_keys(cm_bricks.catalog()) == [BASE.key]
+    assert "broken" in caplog.text and "registre externe injoignable" in caplog.text
+
+
+def test_private_module_is_not_discovered(registry, monkeypatch, tmp_path):
+    name = "_chain_test_shared"
+    (tmp_path / f"{name}.py").write_text("raise RuntimeError('importé à tort')\n", encoding="utf-8")
+    monkeypatch.setattr(bricks_pkg, "__path__", [*bricks_pkg.__path__, str(tmp_path)])
+    cm_bricks.discover()
+    assert f"{bricks_pkg.__name__}.{name}" not in sys.modules
+    assert not cm_bricks._FAILED
+
+
+def test_brick_features_are_rebuilt_only_when_catalog_changes(registry):
+    cm_bricks.producer(lambda: [BASE])
+    first = cm_bricks._features()
+    assert cm_bricks._features() is first
+    assert cm_features.get(f"brick.{BASE.key}") is first[f"brick.{BASE.key}"]
+    assert first[f"brick.{BASE.key}"].description == "Quand … passe en live"
+    cm_bricks.producer(lambda: [dataclasses.replace(BASE, key="test.stream.offline")])
+    assert set(cm_bricks._features()) == {f"brick.{BASE.key}", "brick.test.stream.offline"}
+
+
 def test_catalog_discovers_lazily(monkeypatch, extra_module):
     _reset(monkeypatch, False)
     extra_module(
@@ -166,6 +197,17 @@ def test_check_ignores_available_and_usable_needs_run(registry):
     assert cm_bricks.usable(dataclasses.replace(action, run=lambda *a: None))
     assert not cm_bricks.usable(dataclasses.replace(action, run=lambda *a: None, available=lambda: False))
     assert cm_bricks.usable(BASE)
+
+
+def test_key_too_long_for_feature_column_is_reported(registry):
+    assert KEY_MAX == CmFeatureDefault.key.type.length - len(cm_bricks.FEATURE_PREFIX)
+    fits = "test.stream." + "a" * (KEY_MAX - len("test.stream."))
+    assert check(dataclasses.replace(BASE, key=fits)) == []
+    errors = check(dataclasses.replace(BASE, key=fits + "a"))
+    assert errors == [f"clé de {KEY_MAX + 1} caractères, {KEY_MAX} au plus (brick.<clé> doit tenir dans la colonne "
+                      "key des fonctionnalités)"]
+    a = cm_bricks.Announcement(key=fits + "a", kind="action", provider="test", reason="à venir")
+    assert errors[0] in check_announcement(a)
 
 
 def test_version_above_one_with_migrate_is_valid(registry):
