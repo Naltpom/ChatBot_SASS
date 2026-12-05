@@ -1,13 +1,15 @@
-"""« Se connecter avec Apple » : services/apple_oauth.py, champs Apple de /api/cm/public-config et
-POST /api/auth/apple.
+"""« Se connecter avec Apple » : services/apple_oauth.py, champs Apple de /api/cm/public-config, POST /api/auth/apple
+et mot de passe d'un compte Apple.
 
 Jetons signés par une clé RSA de test, clés publiques d'Apple simulées par httpx.MockTransport. Parcours de connexion
 sur une vraie base jetable (real_db)."""
 import base64
 import hashlib
+import logging
 import secrets
 import time
 from datetime import timedelta
+from urllib.parse import parse_qsl
 
 import httpx
 import pytest
@@ -29,8 +31,9 @@ from src.models.cm_journey import CmJourneyMilestone, CmProvisional
 from src.models.user import Invitation, Membership, Organization, User
 from src.routers import auth as auth_router
 from src.services import apple_oauth, cm_journeys, cm_provisional, login_alerts
+from src.services.crypto import decrypt_secret
 from src.services.auth_sessions import TRUSTED_COOKIE
-from src.services.rate_limit import auth_limiter
+from src.services.rate_limit import auth_limiter, password_reset_email_limiter
 
 BUNDLE = "fr.chapote.cm"
 WEB = "fr.chapote.cm.web"
@@ -51,7 +54,10 @@ _KEY = rsa.generate_private_key(public_exponent=65537, key_size=2048)
 _OTHER = rsa.generate_private_key(public_exponent=65537, key_size=2048)
 _PUB = _KEY.public_key().public_numbers()
 JWKS = {"keys": [{"kty": "RSA", "kid": KID, "use": "sig", "alg": "RS256", "n": _b64(_PUB.n), "e": _b64(_PUB.e)}]}
-TEAM_KEY = _pem(ec.generate_private_key(ec.SECP256R1())).decode()
+_TEAM = ec.generate_private_key(ec.SECP256R1())
+TEAM_KEY = _pem(_TEAM).decode()
+TEAM_PUB = _TEAM.public_key().public_bytes(serialization.Encoding.PEM,
+                                           serialization.PublicFormat.SubjectPublicKeyInfo).decode()
 
 
 def token(sub="000123.abc", email="ana@t.dev", email_verified=True, aud=BUNDLE, nonce=NONCE,
@@ -247,6 +253,102 @@ def test_digests():
     assert apple_oauth.token_digest("a.b.c") != apple_oauth.token_digest("a.b.d")
 
 
+class AppleEndpoints(FakeApple):
+    """JWKS, /auth/token et /auth/revoke simulés : chaque POST est noté (adresse, formulaire). `status` : réponse
+    d'Apple aux POST ; /auth/token donne « rt-<code> »."""
+
+    def __init__(self):
+        super().__init__()
+        self.posts: list[tuple[str, dict]] = []
+        self.status = 200
+
+    def handler(self, req: httpx.Request) -> httpx.Response:
+        if req.method == "GET":
+            return super().handler(req)
+        form = dict(parse_qsl(req.content.decode()))
+        self.posts.append((str(req.url), form))
+        if self.status != 200:
+            return httpx.Response(self.status, json={"error": "invalid_grant"})
+        if str(req.url) == apple_oauth.APPLE_TOKEN_URL:
+            return httpx.Response(200, json={"access_token": "a", "id_token": "x", "refresh_token": "rt-" + form["code"]})
+        return httpx.Response(200)
+
+
+@pytest.fixture
+def apple_api(monkeypatch, apple):
+    fake = AppleEndpoints()
+    monkeypatch.setattr(apple_oauth, "_transport", httpx.MockTransport(fake.handler))
+    return fake
+
+
+def _secret_claims(secret: str) -> dict:
+    return jwt.decode(secret, TEAM_PUB, algorithms=["ES256"], audience=apple_oauth.APPLE_ISS)
+
+
+def test_client_secret_signed_by_team_key(configured, monkeypatch):
+    for pasted in (TEAM_KEY, TEAM_KEY.replace("\n", "\\n")):
+        monkeypatch.setattr(settings, "APPLE_PRIVATE_KEY", pasted)
+        secret = apple_oauth.client_secret(WEB)
+        header = jwt.get_unverified_header(secret)
+        assert (header["alg"], header["kid"]) == ("ES256", "KEY1234567")
+        claims = _secret_claims(secret)
+        assert (claims["iss"], claims["sub"], claims["aud"]) == ("TEAM123456", WEB, "https://appleid.apple.com")
+        assert 0 < claims["exp"] - claims["iat"] <= 300 and abs(claims["iat"] - time.time()) < 5
+
+
+@pytest.mark.asyncio
+async def test_exchange_code_for_app_and_site(apple_api, monkeypatch):
+    monkeypatch.setattr(settings, "CM_URL", "https://cm.example.test/")
+    assert await apple_oauth.exchange_code("c-app", BUNDLE) == "rt-c-app"
+    assert await apple_oauth.exchange_code("c-web", WEB) == "rt-c-web"
+    (url, app_form), (_, web_form) = apple_api.posts
+    assert url == "https://appleid.apple.com/auth/token"
+    assert (app_form["client_id"], app_form["code"], app_form["grant_type"]) == (BUNDLE, "c-app", "authorization_code")
+    assert "redirect_uri" not in app_form and _secret_claims(app_form["client_secret"])["sub"] == BUNDLE
+    assert web_form["redirect_uri"] == "https://cm.example.test/connexion"
+    assert _secret_claims(web_form["client_secret"])["sub"] == WEB
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("status", [400, 503])
+async def test_exchange_code_failure_returns_none_without_secrets_in_logs(apple_api, caplog, status):
+    apple_api.status = status
+    with caplog.at_level(logging.WARNING, logger=apple_oauth.__name__):
+        assert await apple_oauth.exchange_code("c-secret", BUNDLE) is None
+    assert len(apple_api.posts) == 1 and "échange du code" in caplog.text
+    assert "c-secret" not in caplog.text and "BEGIN" not in caplog.text
+
+
+@pytest.mark.asyncio
+async def test_exchange_code_with_badly_pasted_key_or_unusable_answer(apple_api, monkeypatch):
+    monkeypatch.setattr(settings, "APPLE_PRIVATE_KEY", "pas une clé")
+    assert await apple_oauth.exchange_code("c", BUNDLE) is None
+    assert apple_api.posts == []
+    monkeypatch.setattr(settings, "APPLE_PRIVATE_KEY", TEAM_KEY)
+    monkeypatch.setattr(apple_oauth, "_transport", httpx.MockTransport(lambda req: httpx.Response(200, json={})))
+    assert await apple_oauth.exchange_code("c", BUNDLE) is None
+    monkeypatch.setattr(settings, "APPLE_KEY_ID", None)
+    assert await apple_oauth.exchange_code("c", BUNDLE) is None
+
+
+@pytest.mark.asyncio
+async def test_revoke_refresh_token(apple_api, monkeypatch):
+    assert await apple_oauth.revoke_refresh_token("rt-1", BUNDLE) is True
+    url, form = apple_api.posts[0]
+    assert url == "https://appleid.apple.com/auth/revoke"
+    assert (form["client_id"], form["token"], form["token_type_hint"]) == (BUNDLE, "rt-1", "refresh_token")
+    assert _secret_claims(form["client_secret"])["sub"] == BUNDLE
+
+    apple_api.status = 400
+    assert await apple_oauth.revoke_refresh_token("rt-2", BUNDLE) is False
+    apple_api.status = 503
+    assert await apple_oauth.revoke_refresh_token("rt-3", BUNDLE) is False
+    assert await apple_oauth.revoke_refresh_token("", BUNDLE) is False
+    monkeypatch.setattr(settings, "APPLE_PRIVATE_KEY", "pas une clé")
+    assert await apple_oauth.revoke_refresh_token("rt-4", BUNDLE) is False
+    assert len(apple_api.posts) == 3
+
+
 @pytest.fixture
 def db_app(pg_session, monkeypatch):
     """Routes branchées sur la base jetable, limiteur de connexion neutre, sans e-mail d'alerte."""
@@ -271,8 +373,10 @@ def _browser(**cookies) -> httpx.AsyncClient:
     return c
 
 
-async def _apple_login(tok: str, nonce: str = NONCE, name=None, **cookies) -> tuple[httpx.Response, str | None]:
-    body = {"id_token": tok, "nonce": nonce} | ({"name": name} if name is not None else {})
+async def _apple_login(tok: str, nonce: str = NONCE, name=None, code=None,
+                       **cookies) -> tuple[httpx.Response, str | None]:
+    body = ({"id_token": tok, "nonce": nonce} | ({"name": name} if name is not None else {})
+            | ({"authorization_code": code} if code is not None else {}))
     async with _browser(**cookies) as c:
         r = await c.post("/api/auth/apple", json=body)
         return r, c.cookies.get(AUTH_COOKIE_NAME)
@@ -551,3 +655,101 @@ async def test_simultaneous_first_logins_give_409(db_app, pg_engine, apple, monk
     r, cookie = await _apple_login(token(sub="s-course", email="course@t.dev"))
     assert r.status_code == 409 and r.json()["message"] == "Connexion déjà en cours : réessayez." and not cookie
     assert await _count(db_app, User) == 1 and await _count(db_app, AppleUsedToken) == 0
+
+
+async def _identity(db) -> AppleIdentity:
+    db.expire_all()
+    return (await db.execute(select(AppleIdentity))).scalar_one()
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_authorization_code_exchanged_and_kept_encrypted(db_app, apple_api):
+    r, cookie = await _apple_login(token(sub="s-c", email="c@t.dev"), code="c0de")
+    assert r.status_code == 200 and cookie
+    ident = await _identity(db_app)
+    assert ident.client_id == BUNDLE and "rt-c0de" not in ident.refresh_token
+    assert decrypt_secret(ident.refresh_token) == "rt-c0de"
+    (url, form), = apple_api.posts
+    assert url == apple_oauth.APPLE_TOKEN_URL and form["code"] == "c0de" and "redirect_uri" not in form
+
+    r, _ = await _apple_login(token(sub="s-c", aud=WEB), code="autre")
+    assert r.status_code == 200 and len(apple_api.posts) == 1
+    ident = await _identity(db_app)
+    assert (ident.client_id, decrypt_secret(ident.refresh_token)) == (BUNDLE, "rt-c0de")
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_site_code_sent_with_redirect_uri(db_app, apple_api, monkeypatch):
+    monkeypatch.setattr(settings, "CM_URL", "https://cm.example.test")
+    r, _ = await _apple_login(token(sub="s-w", email="w@t.dev", aud=WEB), code="c-web")
+    assert r.status_code == 200
+    (_, form), = apple_api.posts
+    assert form["client_id"] == WEB and form["redirect_uri"] == "https://cm.example.test/connexion"
+    ident = await _identity(db_app)
+    assert (ident.client_id, decrypt_secret(ident.refresh_token)) == (WEB, "rt-c-web")
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+@pytest.mark.parametrize("failure", ["apple-400", "apple-503", "cle-mal-collee"])
+async def test_failed_exchange_keeps_nothing_and_is_retried(db_app, apple_api, monkeypatch, failure):
+    if failure == "cle-mal-collee":
+        monkeypatch.setattr(settings, "APPLE_PRIVATE_KEY", "pas une clé")
+    else:
+        apple_api.status = int(failure.split("-")[1])
+    r, cookie = await _apple_login(token(sub="s-f", email="f@t.dev"), code="c-1")
+    assert r.status_code == 200 and cookie and r.json()["email"] == "f@t.dev"
+    ident = await _identity(db_app)
+    assert ident.refresh_token is None and ident.client_id is None
+
+    monkeypatch.setattr(settings, "APPLE_PRIVATE_KEY", TEAM_KEY)
+    apple_api.status = 200
+    r, cookie = await _apple_login(token(sub="s-f", email="f@t.dev"), code="c-2")
+    assert r.status_code == 200 and cookie
+    ident = await _identity(db_app)
+    assert (ident.client_id, decrypt_secret(ident.refresh_token)) == (BUNDLE, "rt-c-2")
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_login_without_code_calls_no_token_endpoint(db_app, apple_api):
+    r, cookie = await _apple_login(token(sub="s-0", email="zero@t.dev"))
+    assert r.status_code == 200 and cookie and apple_api.posts == []
+    assert (await _identity(db_app)).refresh_token is None
+
+
+async def _change_password(cookie: str) -> httpx.Response:
+    async with _browser(**{AUTH_COOKIE_NAME: cookie}) as c:
+        return await c.post("/api/auth/password", json={"current_password": "x", "new_password": "Nouveau-mdp-42"})
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_password_change_refused_for_apple_account_naming_apple(db_app, apple):
+    r, cookie = await _apple_login(token(sub="s-p", email="p@t.dev"))
+    assert r.status_code == 200 and cookie
+    r = await _change_password(cookie)
+    assert r.status_code == 403
+    assert r.json()["message"] == "Compte géré par Apple : la connexion passe par Apple, sans mot de passe local"
+    assert "Google" not in r.json()["message"]
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_no_reset_link_for_apple_account(db_app, monkeypatch):
+    sent = []
+
+    async def _allowed(_key):
+        return True
+
+    monkeypatch.setattr(password_reset_email_limiter, "check", _allowed)
+    monkeypatch.setattr(auth_router, "send_account_email", lambda to, *a, **kw: sent.append(to))
+    await _user(db_app, "apple@t.dev", auth_source="apple")
+    await _user(db_app, "local@t.dev")
+    async with _browser() as c:
+        for email in ("apple@t.dev", "local@t.dev"):
+            r = await c.post("/api/auth/password/forgot", json={"email": email})
+            assert r.status_code == 200
+    assert sent == [["local@t.dev"]]

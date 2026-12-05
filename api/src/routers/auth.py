@@ -57,7 +57,14 @@ from src.services.email_service import (
     send_org_member_email,
 )
 from src.i18n import LANG
-from src.services.apple_oauth import AppleAuthError, AppleNotConfigured, token_digest, verify_apple_id_token
+from src.services.apple_oauth import (
+    AppleAuthError,
+    AppleNotConfigured,
+    exchange_code,
+    token_digest,
+    verify_apple_id_token,
+)
+from src.services.crypto import encrypt_secret
 from src.services.google_oauth import GoogleAuthError, verify_google_id_token
 from src.services.org_service import consume_invitations
 from src.services.rate_limit import auth_limiter, password_reset_email_limiter
@@ -352,6 +359,9 @@ class AppleAuthPayload(BaseModel):
     nonce: str = Field(default="", max_length=200)
     # Apple ne donne le nom qu'au client, à la première autorisation seulement, jamais dans le jeton.
     name: Optional[str] = Field(default=None, max_length=200)
+    # Code d'autorisation à usage unique, échangé contre le jeton de rafraîchissement qui permet de révoquer l'accès
+    # chez Apple.
+    authorization_code: Optional[str] = Field(default=None, max_length=1024)
 
 
 # Comptes sans mot de passe utilisable : un compte trouvé par son adresse est relié sans changer de fournisseur.
@@ -408,14 +418,23 @@ async def _apple_account_by_email(db: AsyncSession, email: str, private: bool,
     return user, False, unproven
 
 
+async def _keep_apple_refresh_token(ident: AppleIdentity, code: str, client_id: str) -> None:
+    """Jeton de rafraîchissement gardé chiffré avec l'app ou le site qui l'a obtenu. Échange en échec : rien n'est
+    gardé et la connexion continue ; le code de la connexion suivante sera échangé à son tour."""
+    refresh = await exchange_code(code, client_id)
+    if refresh:
+        ident.refresh_token, ident.client_id = encrypt_secret(refresh), client_id
+
+
 @router.post("/apple", response_model=UserOut)
 async def apple_login(body: AppleAuthPayload, request: Request, response: Response,
                       db: AsyncSession = Depends(get_db)):
     """« Se connecter avec Apple » (app iOS et site), même suite que Google : session, 2FA, appareil de confiance,
     marqueur de parcours d'inscription. Le compte est retrouvé par le `sub` Apple (apple_identities), seule clé
     stable : l'adresse peut manquer, changer ou être un relais privé. `sub` inconnu : adresse vérifiée par Apple
-    obligatoire (sinon 422), rapprochée comme par Google. 503 si Apple n'est pas configuré, 401 pour un jeton refusé
-    ou déjà utilisé, 409 si une première connexion du même compte est en cours."""
+    obligatoire (sinon 422), rapprochée comme par Google. Le code d'autorisation est échangé tant que l'identité n'a
+    pas de jeton de rafraîchissement. 503 si Apple n'est pas configuré, 401 pour un jeton refusé ou déjà utilisé, 409
+    si une première connexion du même compte est en cours."""
     await _check_auth_rate(request)
     try:
         claims = await verify_apple_id_token(body.id_token, body.nonce)
@@ -443,6 +462,8 @@ async def apple_login(body: AppleAuthPayload, request: Request, response: Respon
             user, created, unproven = await _apple_account_by_email(db, proven, private, body.name)
             ident = AppleIdentity(user_id=user.id, sub=sub, email=proven, is_private_email=private)
             db.add(ident)
+        if body.authorization_code and not ident.refresh_token:
+            await _keep_apple_refresh_token(ident, body.authorization_code, claims["aud"])
         ident.last_login_at = user.last_login = utcnow()
         # Adoption et fermeture des sessions dans un même commit, puis seulement _login (voir google_login).
         if unproven:
@@ -529,12 +550,15 @@ async def change_password(body: PasswordChange, request: Request,
                           user: User = Depends(get_current_user),
                           db: AsyncSession = Depends(get_db)):
     """Changement de mot de passe des comptes LOCAUX uniquement : les comptes
-    SSO (Google) n'ont pas de mot de passe utilisable (secret aléatoire), il
+    SSO (Google, Apple) n'ont pas de mot de passe utilisable (secret aléatoire), il
     n'y a rien à changer ici.
 
     Déconnecte tous les AUTRES appareils (sessions, téléphones, appareils de confiance) ;
     celui-ci reste connecté."""
     await _check_auth_rate(request)  # anti-bruteforce du mot de passe actuel
+    if user.auth_source == "apple":
+        raise HTTPException(status.HTTP_403_FORBIDDEN,
+                            "Compte géré par Apple : la connexion passe par Apple, sans mot de passe local")
     if user.auth_source != "local":
         raise HTTPException(status.HTTP_403_FORBIDDEN,
                             "Compte géré par Google : la connexion passe par Google, sans mot de passe local")
@@ -618,7 +642,7 @@ async def forgot_password(body: ForgotPasswordBody, request: Request,
     await _check_auth_rate(request)
     email = body.email.lower().strip()
     user = (await db.execute(select(User).where(User.email == email))).scalar_one_or_none()
-    # Comptes SSO (Google) : le mot de passe local n'est pas la source de
+    # Comptes SSO (Google, Apple) : le mot de passe local n'est pas la source de
     # vérité (secret aléatoire inutilisé) -> on n'envoie pas de lien, mais la
     # réponse reste neutre (pas d'énumération du type de compte non plus).
     # Plafond PAR DESTINATAIRE (anti email-bombing : le limiteur par IP ne protège
