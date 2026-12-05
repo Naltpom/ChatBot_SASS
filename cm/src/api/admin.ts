@@ -182,10 +182,11 @@ export const rgpdEraseArchive = (id: number) =>
 
 // ---------- Utilisateurs et fonctionnalités (/admin/utilisateurs) ----------
 /** Une fonctionnalité du registre (api : services/cm_features.py). `default` : réglage global choisi dans la page
- *  (null = règle automatique `auto`). */
+ *  (null = règle automatique `auto`). Brique de Chain (`brick.<clé>`) : `group` = fournisseur, textes anglais. */
 export interface AdminFeature {
   key: string; label: string; description: string; auto: string; default: boolean | null
   users_on: number; users_off: number
+  group?: string; label_en?: string | null; description_en?: string | null
 }
 export type FeatureSource = 'user' | 'default' | 'auto'
 /** État d'une fonctionnalité pour une personne : `on` = ce qui s'applique ; `override` = son exception (null : aucune). */
@@ -206,6 +207,8 @@ export interface AdminUser {
 export type UsersFilter = 'all' | 'admin' | 'waitlist' | 'blocked' | 'beta' | 'override'
 export interface AdminUsers {
   total: number; offset: number; limit: number; items: AdminUser[]; features: AdminFeature[]
+  /** Briques de Chain réglables comme des fonctionnalités. Absent : API plus ancienne. */
+  bricks?: AdminFeature[]
   /** Membres, en liste d'attente, personnes avec exception. Absent : API plus ancienne. */
   counts?: { total: number; waitlist: number; overrides: number }
 }

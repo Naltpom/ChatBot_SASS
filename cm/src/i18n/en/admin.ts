@@ -374,6 +374,7 @@ const EN: Record<string, string> = {
   'Automatique : {rule}': 'Automatic: {rule}',
   'Exceptions : {on} activées, {off} désactivées': 'Exceptions: {on} on, {off} off',
   'Réglage de « {name} »': 'Setting for “{name}”',
+  'Briques': 'Bricks',
   'Nom ou e-mail': 'Name or email',
   'Rechercher une personne': 'Search for a person',
   'Afficher plus ({n} restants)': 'Show more ({n} left)',

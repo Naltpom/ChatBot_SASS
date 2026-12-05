@@ -16,13 +16,13 @@ import {
 import { confirmDialog } from '../../components/confirm'
 import { Icon, Msg, Seg, Sheet, Skeleton } from '../../components/ui'
 import { fmtDateTime } from '../../format'
-import { t } from '../../i18n'
+import { getLang, t } from '../../i18n'
 import { useSession } from '../../session'
 import BetaAdmin from '../BetaAdmin'
 import { AdminHead, Pill, errorText, useAdmin } from './shared'
 import {
-  ROLE_LABEL, SOURCE_LABEL, STATUS_LABEL, STATUS_TONE, badgesOf, choiceOf, defaultLabel, enabledOf, globalChoiceOf, memberActions,
-  memberLine, overridesOf, roleOf, statusOf, withChoice,
+  ROLE_LABEL, SOURCE_LABEL, STATUS_LABEL, STATUS_TONE, badgesOf, brickGroups, choiceOf, defaultLabel, enabledOf,
+  featureDescription, featureLabel, globalChoiceOf, memberActions, memberLine, overridesOf, roleOf, statusOf, withChoice,
   type Choice, type GlobalChoice, type MemberAction,
 } from './users-logic'
 
@@ -72,15 +72,18 @@ function People() {
   }
 
   const features = data?.features || []
+  const bricks = data?.bricks || []
   const putUser = (u: AdminUser) => setData(d => d && { ...d, items: d.items.map(x => x.id === u.id ? u : x) })
-  const putFeature = (f: AdminFeature) => setData(d => d && { ...d, features: d.features.map(x => x.key === f.key ? f : x) })
+  const putFeature = (f: AdminFeature) => setData(d => d && {
+    ...d, features: d.features.map(x => x.key === f.key ? f : x), bricks: d.bricks?.map(x => x.key === f.key ? f : x),
+  })
   const current = data?.items.find(u => u.id === open) || null
 
   return (
     <>
       {err && <Msg kind="err">{err}</Msg>}
       {!data && !err && <Skeleton h={180} n={2} />}
-      {data && features.length > 0 && <Features features={features} onChange={putFeature} onReload={load} />}
+      {data && features.length > 0 && <Features features={features} bricks={bricks} onChange={putFeature} onReload={load} />}
       {data && (
         <section className="card card-flush" aria-labelledby="users-head">
           <h2 id="users-head" className="adm-cat-head">{t('Personnes de CM')}<span className="adm-count">{data.total}</span></h2>
@@ -117,17 +120,20 @@ function People() {
   )
 }
 
-/** Réglage global de chaque fonctionnalité. */
-function Features({ features, onChange, onReload }: { features: AdminFeature[]; onChange: (f: AdminFeature) => void; onReload: () => void }) {
+/** Réglage global de chaque fonctionnalité, puis des briques de Chain groupées par fournisseur. */
+function Features({ features, bricks, onChange, onReload }: {
+  features: AdminFeature[]; bricks: AdminFeature[]; onChange: (f: AdminFeature) => void; onReload: () => void
+}) {
   const run = useAdmin()
   const [busy, setBusy] = useState<string | null>(null)
   const [err, setErr] = useState('')
   const pick = async (f: AdminFeature, c: GlobalChoice) => {
     if (c === globalChoiceOf(f)) return
+    const name = featureLabel(f, getLang())
     if (c !== 'auto' && !await confirmDialog({
       message: c === 'on'
-        ? t('Activer « {name} » pour tout le monde ? Les exceptions restent.', { name: f.label })
-        : t('Désactiver « {name} » pour tout le monde ? Les exceptions restent.', { name: f.label }),
+        ? t('Activer « {name} » pour tout le monde ? Les exceptions restent.', { name })
+        : t('Désactiver « {name} » pour tout le monde ? Les exceptions restent.', { name }),
       confirmLabel: c === 'on' ? t('Activer pour tous') : t('Désactiver pour tous'), cancelLabel: t('Annuler'), danger: c === 'off',
     })) return
     setBusy(f.key); setErr('')
@@ -138,29 +144,44 @@ function Features({ features, onChange, onReload }: { features: AdminFeature[]; 
     <section className="card card-flush" aria-labelledby="feat-head">
       <h2 id="feat-head" className="adm-cat-head">{t('Fonctionnalités')}<span className="adm-count">{features.length}</span></h2>
       {err && <div style={{ padding: '0 16px 8px' }}><Msg kind="err">{err}</Msg></div>}
-      {features.map(f => (
-        <div key={f.key} className={`adm-notif${f.default != null ? ' modified' : ''}`}>
-          <div className="adm-notif-text">
-            <span className="row" style={{ gap: 8 }}>
-              <span className="strong">{f.label}</span>
-            </span>
-            <details className="adm-feat-info">
-              <summary className="tiny muted"><Icon name="info" size={14} />{t('Détails')}</summary>
-              <span className="small">{f.description}</span>
-              <span className="small muted">{t('Automatique : {rule}', { rule: f.auto })}</span>
-            </details>
-            {(f.users_on > 0 || f.users_off > 0) && (
-              <span className="tiny muted">{t('Exceptions : {on} activées, {off} désactivées', { on: f.users_on, off: f.users_off })}</span>
-            )}
-          </div>
-          <div className="adm-notif-pick">
-            <Seg label={t('Réglage de « {name} »', { name: f.label })} value={globalChoiceOf(f)}
-                 onChange={c => { if (!busy) pick(f, c) }}
-                 options={[['auto', t('Auto')], ['on', t('Activé pour tous')], ['off', t('Désactivé pour tous')]]} />
-          </div>
-        </div>
-      ))}
+      {features.map(f => <FeatureRow key={f.key} f={f} onPick={c => { if (!busy) pick(f, c) }} />)}
+      {bricks.length > 0 && (
+        <>
+          <h3 className="adm-cat-head">{t('Briques')}<span className="adm-count">{bricks.length}</span></h3>
+          {brickGroups(bricks).map(g => (
+            <div key={g.group} role="group" aria-label={g.group}>
+              <h4 className="adm-sheet-h" style={{ padding: '0 16px' }}>{g.group}</h4>
+              {g.items.map(f => <FeatureRow key={f.key} f={f} onPick={c => { if (!busy) pick(f, c) }} />)}
+            </div>
+          ))}
+        </>
+      )}
     </section>
+  )
+}
+
+function FeatureRow({ f, onPick }: { f: AdminFeature; onPick: (c: GlobalChoice) => void }) {
+  const name = featureLabel(f, getLang())
+  return (
+    <div className={`adm-notif${f.default != null ? ' modified' : ''}`}>
+      <div className="adm-notif-text">
+        <span className="row" style={{ gap: 8 }}>
+          <span className="strong">{name}</span>
+        </span>
+        <details className="adm-feat-info">
+          <summary className="tiny muted"><Icon name="info" size={14} />{t('Détails')}</summary>
+          <span className="small">{featureDescription(f, getLang())}</span>
+          <span className="small muted">{t('Automatique : {rule}', { rule: f.auto })}</span>
+        </details>
+        {(f.users_on > 0 || f.users_off > 0) && (
+          <span className="tiny muted">{t('Exceptions : {on} activées, {off} désactivées', { on: f.users_on, off: f.users_off })}</span>
+        )}
+      </div>
+      <div className="adm-notif-pick">
+        <Seg label={t('Réglage de « {name} »', { name })} value={globalChoiceOf(f)} onChange={onPick}
+             options={[['auto', t('Auto')], ['on', t('Activé pour tous')], ['off', t('Désactivé pour tous')]]} />
+      </div>
+    </div>
   )
 }
 

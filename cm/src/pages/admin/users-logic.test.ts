@@ -2,7 +2,8 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import type { AdminFeature, AdminUser } from '../../api/admin'
 import {
-  badgesOf, choiceOf, defaultLabel, enabledOf, globalChoiceOf, memberActions, memberLine, overridesOf, roleOf, statusOf, withChoice,
+  badgesOf, brickGroups, choiceOf, defaultLabel, enabledOf, featureDescription, featureLabel, globalChoiceOf, memberActions,
+  memberLine, overridesOf, roleOf, statusOf, withChoice,
 } from './users-logic.ts'
 
 const feat = (o: Partial<AdminFeature> = {}): AdminFeature => ({
@@ -75,4 +76,29 @@ test('actions de la fiche', () => {
   // Soi-même : rien qui retire son accès ou son rôle d'admin.
   assert.deepEqual(memberActions(user({ id: 2, is_superadmin: true, role: 'admin', status: 'active' }), 2), [])
   assert.deepEqual(memberActions(user({ id: 2, role: 'service', status: 'waitlist' }), 2), ['give'])
+})
+
+test('libellé et description dans la langue, repli sur le français puis sur la clé', () => {
+  const brick = feat({ key: 'brick.content.post.publish', label: 'Publier', label_en: 'Publish', description: 'publier', description_en: 'publish' })
+  assert.equal(featureLabel(brick, 'en'), 'Publish')
+  assert.equal(featureLabel(brick, 'fr'), 'Publier')
+  assert.equal(featureDescription(brick, 'en'), 'publish')
+  assert.equal(featureLabel(feat({ label_en: null }), 'en'), 'Étiquettes')
+  assert.equal(featureDescription(feat({ description: 'trier' }), 'en'), 'trier')
+  assert.equal(featureLabel(feat({ key: 'brick.x.y.z', label: '' }), 'fr'), 'brick.x.y.z')
+})
+
+test('briques groupées par fournisseur dans l’ordre de l’API', () => {
+  const groups = brickGroups([
+    feat({ key: 'brick.content.post.publish', group: 'content' }),
+    feat({ key: 'brick.community.comment.reply', group: 'community' }),
+    feat({ key: 'brick.content.target.retry', group: 'content' }),
+    feat({ key: 'brick.twitch.stream.online' }),
+  ])
+  assert.deepEqual(groups.map(g => [g.group, g.items.map(f => f.key)]), [
+    ['content', ['brick.content.post.publish', 'brick.content.target.retry']],
+    ['community', ['brick.community.comment.reply']],
+    ['twitch', ['brick.twitch.stream.online']],
+  ])
+  assert.deepEqual(brickGroups([]), [])
 })
