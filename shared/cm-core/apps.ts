@@ -1,7 +1,8 @@
 // Apps de cm réunies par le lanceur (docs/ARCHITECTURE.md) : registre, préférences d'ouverture et règles du lanceur,
 // communes au site (cm/) et à l'app (mobile/).
-// Content et Community forment la maison : elle compte pour un seul espace. Sans `apps` dans /api/cm/config : la
-// maison seule, sans lanceur. Sans aucune app de la maison : la maison complète, jamais une barre vide.
+// Content et Community forment la maison ; chaque app disponible compte pour une : Content et Community en font deux.
+// Sans `apps` dans /api/cm/config : la maison seule, sans lanceur. Sans aucune app de la maison : la maison complète,
+// jamais une barre vide.
 
 export type AppId = 'content' | 'community' | 'clip' | 'chain'
 export type AppIcon = 'calendar' | 'comment' | 'video' | 'bolt'
@@ -30,7 +31,7 @@ export const APPS: Readonly<Record<AppId, AppDef>> = {
   },
   community: {
     id: 'community', name: 'Community Manager', color: '#1d4ed8', icon: 'comment', siteHome: '/commentaires',
-    appHome: { route: '/comments' }, featureKey: 'app_community', kind: 'app', maison: true, access: 'members',
+    appHome: { route: '/inbox' }, featureKey: 'app_community', kind: 'app', maison: true, access: 'members',
   },
   clip: {
     id: 'clip', name: 'Clip Maker', color: '#7e22ce', icon: 'video', siteHome: '/admin/proto-cut',
@@ -75,8 +76,8 @@ export function launcherPrefs(raw: unknown): AppsPrefs {
 
 export type HomeMode = 'both' | 'content' | 'community'
 
-/** Barres de la maison : une seule app si l'autre est retirée ; les deux retirées, la maison complète, jamais une
- *  barre vide. */
+/** Apps de la maison disponibles : une seule si l'autre est retirée ; les deux retirées, la maison complète, jamais
+ *  une maison vide. */
 export function homeMode(apps?: Partial<AppsConfig> | null): HomeMode {
   const content = apps?.content === true
   const community = apps?.community === true
@@ -99,23 +100,34 @@ export function launcherApps(apps?: Partial<AppsConfig> | null): AppId[] {
 export const launcherHas = (apps: Partial<AppsConfig> | null | undefined, id: AppId): boolean =>
   launcherApps(apps).includes(id)
 
-/** Nombre d'espaces du lanceur : la maison, plus chaque autre app disponible. */
+const declaresApps = (apps?: Partial<AppsConfig> | null): boolean =>
+  !!apps && APP_IDS.some(id => typeof apps[id] === 'boolean')
+
+/** Nombre d'apps du lanceur : chaque app disponible ; sans `apps` déclaré, 1 (la maison seule). */
 export const homeCount = (apps?: Partial<AppsConfig> | null): number =>
-  1 + launcherApps(apps).filter(id => !APPS[id].maison).length
+  declaresApps(apps) ? launcherApps(apps).length : 1
 
 export const showLauncher = (apps?: Partial<AppsConfig> | null): boolean => homeCount(apps) >= 2
 
 const PATHS: Record<Runtime, [string, AppId][]> = {
-  site: [['/commentaires', 'community'], ['/admin/proto-cut', 'clip'], ['/chain', 'chain'], ['/planning', 'content']],
+  site: [['/commentaires', 'community'], ['/admin/proto-cut', 'clip'], ['/chain', 'chain'], ['/planning', 'content'],
+    ['/brouillons', 'content'], ['/a-valider', 'content'], ['/stats', 'content'], ['/videos', 'content'],
+    ['/nouvelle', 'content'], ['/brouillon', 'content']],
   app: [['/comments', 'community'], ['/inbox', 'community'], ['/messages', 'community'], ['/keyword', 'community'],
-    ['/chain', 'chain'], ['/clip', 'clip']],
+    ['/chain', 'chain'], ['/clip', 'clip'], ['/', 'content'], ['/index', 'content'], ['/stats', 'content'],
+    ['/publish', 'content'], ['/drafts', 'content']],
 }
 
-/** App ouverte d'après l'adresse du site ou la route de l'app ; toute autre page appartient à la maison. */
-export function launcherCurrentApp(path: string, apps?: Partial<AppsConfig> | null, runtime: Runtime = 'site'): AppId {
+/** App ouverte d'après l'adresse du site ou la route de l'app. Une page partagée (Assistant, Bibliothèque, Réglages…)
+ *  ou d'une app indisponible garde `fallback`, l'app d'où l'on vient, s'il est disponible ; sinon l'app de la maison
+ *  ouverte par défaut. */
+export function launcherCurrentApp(
+  path: string, apps?: Partial<AppsConfig> | null, runtime: Runtime = 'site', fallback?: AppId | null,
+): AppId {
   const p = path.split(/[?#]/)[0].replace(/\/+$/, '') || '/'
-  const hit = PATHS[runtime].find(([prefix]) => p === prefix || p.startsWith(`${prefix}/`))
-  return hit && launcherHas(apps, hit[1]) ? hit[1] : homeApp(apps)
+  const hit = PATHS[runtime].find(([prefix]) => p === prefix || (prefix !== '/' && p.startsWith(`${prefix}/`)))
+  if (hit && launcherHas(apps, hit[1])) return hit[1]
+  return fallback && launcherHas(apps, fallback) ? fallback : homeApp(apps)
 }
 
 /** App à ouvrir au lancement : app épinglée, sinon dernière app choisie, sinon la maison. Une app indisponible, ou
@@ -135,7 +147,7 @@ export function launcherNewApps(prefs: AppsPrefs, apps?: Partial<AppsConfig> | n
   return launcherApps(apps).filter(id => !prefs.seen.includes(id))
 }
 
-/** Portail à l'ouverture : jamais avec un seul espace ; sinon la première fois, à chaque ouverture si demandé, ou
+/** Portail à l'ouverture : jamais avec une seule app ; sinon la première fois, à chaque ouverture si demandé, ou
  *  pour une app nouvelle si `portal_new`. */
 export function showPortal(prefs: AppsPrefs, apps?: Partial<AppsConfig> | null): boolean {
   if (!showLauncher(apps)) return false
@@ -160,7 +172,7 @@ export function launcherPrunedSeen(prefs: AppsPrefs, apps?: Partial<AppsConfig> 
 }
 
 /** Relecture unique de /profile/apps pour nettoyer `seen` : seulement si le lanceur était affiché à la session
- *  précédente (nombre d'espaces gardé sur l'appareil) et ne l'est plus ; jamais pour un membre. Avec le lanceur
- *  affiché, les préférences sont déjà lues et `launcherPrunedSeen` s'applique sans requête de plus. */
+ *  précédente (nombre d'apps gardé sur l'appareil) et ne l'est plus. Avec le lanceur affiché, les préférences sont
+ *  déjà lues et `launcherPrunedSeen` s'applique sans requête de plus. */
 export const launcherRecheckSeen = (previousCount: number | null | undefined, apps?: Partial<AppsConfig> | null)
   : boolean => hasAllApps(apps) && (previousCount ?? 0) >= 2 && !showLauncher(apps)

@@ -31,7 +31,7 @@ export default function Portal() {
   const choose = (id: AppId) => {
     const open: AppsOpen = !keepChoice ? 'portal' : !prefs || prefs.open === 'portal' ? 'last' : prefs.open
     save({ open, last: id, seen }).catch(() => {})
-    openApp(router, id, apps, true)
+    openApp(router, id, true)
   }
 
   return (

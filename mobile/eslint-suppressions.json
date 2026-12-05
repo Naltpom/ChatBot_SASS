@@ -13,6 +13,11 @@
       "count": 4
     }
   },
+  "src/app/(tabs)/drafts.tsx": {
+    "react-hooks/purity": {
+      "count": 2
+    }
+  },
   "src/app/(tabs)/index.tsx": {
     "@eslint-community/eslint-comments/require-description": {
       "count": 1
@@ -113,11 +118,6 @@
   "src/app/clip/[id].tsx": {
     "react-hooks/refs": {
       "count": 1
-    }
-  },
-  "src/app/drafts.tsx": {
-    "react-hooks/purity": {
-      "count": 2
     }
   },
   "src/app/join.tsx": {
