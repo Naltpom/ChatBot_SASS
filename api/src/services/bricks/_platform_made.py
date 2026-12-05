@@ -148,16 +148,18 @@ def _answer(value: Any) -> Any:
 
 def _kept(adapter: PlatformAdapter, props: dict, options: dict[str, dict], values: dict, refuse: bool) -> dict:
     """`values` (noms de l'adaptateur) sans les options que `unattended_options` rend impossibles ni celles que leurs
-    conditions masquent. Option restreinte montrée : absente, sa valeur permise par défaut ; hors de la restriction,
-    ValueError si `refuse`, sinon sa valeur permise par défaut."""
-    for name, allowed in adapter.unattended_options.items():
-        if name not in props or name not in options:
-            continue
-        values.setdefault(name, options[name]["default"])
-        if values[name] not in allowed and _shown(name, props, values):
-            if refuse:
-                raise ValueError(f"{adapter.name} : {name} = {values[name]!r} refusé pour une publication automatique")
+    conditions masquent. Option restreinte absente ou hors de la restriction : sa valeur permise par défaut, ou
+    ValueError si `refuse` et qu'elle était donnée hors de la restriction et reste montrée."""
+    restricted = {n: a for n, a in adapter.unattended_options.items() if n in props and n in options}
+    # Toutes les valeurs permises sont posées avant de juger ce qui est montré : une option restreinte peut en
+    # montrer une autre, et la décision ne doit pas dépendre de l'ordre de `unattended_options`.
+    forbidden = {n: values[n] for n, allowed in restricted.items() if n in values and values[n] not in allowed}
+    for name in restricted:
+        if name not in values or name in forbidden:
             values[name] = options[name]["default"]
+    for name, value in forbidden.items():
+        if refuse and _shown(name, props, values):
+            raise ValueError(f"{adapter.name} : {name} = {value!r} refusé pour une publication automatique")
     return {name: v for name, v in values.items() if name in options and _shown(name, props, values)}
 
 

@@ -131,9 +131,12 @@ async def test_mixed_batch_adds_what_it_can(pg_session):
     for out in (dry, run):
         assert out.status == "ok"
         assert [a["platform"] for a in out.output["added"]] == ["youtube"]
-        assert [(s["platform"], s["reason"]) for s in out.output["skipped"]] == [("tiktok", "options_refused")]
+        assert [(s["platform"], s["reason"], s["message"]) for s in out.output["skipped"]] == [
+            ("tiktok", "options_refused", tiktok_service.ERROR_MESSAGES["scope_not_authorized"])]
     assert dry.output["added"][0]["scheduled_at"].endswith("Z")
     assert run.produced == (("target", (await _added(db, post, "youtube")).id),)
+    targets = (await db.execute(select(CmTarget).where(CmTarget.post_id == post.id))).scalars().all()
+    assert "tiktok" not in [t.platform for t in targets]
 
 
 @pytest.mark.real_db

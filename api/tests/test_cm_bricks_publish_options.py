@@ -152,6 +152,7 @@ def _direct_only(name: str, kind: str) -> set[str]:
     allowed = adapter.unattended_options
     props = adapter.options_schema(kind)["properties"]
     gone: set[str] = set()
+
     def impossible(pilot: str, want) -> bool:
         return pilot in gone or (pilot in allowed and not set(want if isinstance(want, list) else [want]) & set(
             allowed[pilot]))

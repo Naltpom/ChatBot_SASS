@@ -141,7 +141,7 @@ textes, la miniature ni ce qui ne vaut que pour une publication :
 
 | plateforme | `reusable_options` |
 |---|---|
-| TikTok | `mode`, `privacy_level`, `allow_comment`, `allow_duet`, `allow_stitch`, `fallback_draft` |
+| TikTok | `mode` ; `privacy_level`, `allow_comment`, `allow_duet`, `allow_stitch`, `fallback_draft` repris seulement si `unattended_options` permet `mode` = `direct` (retirés tant qu'il le restreint à `draft`) |
 | YouTube | `privacy_status`, `made_for_kids`, `category_id`, `default_language`, `notify_subscribers` |
 | Instagram | `share_to_feed` |
 | Threads | `reply_control`, `crossreshare_to_ig` |
@@ -149,8 +149,9 @@ textes, la miniature ni ce qui ne vaut que pour une publication :
 
 L'action publie sans personne devant l'écran : `unattended_reused(platform, kind, options)` (`_platform_made.py`)
 ramène ces réglages à `unattended_options` avec la logique de la brique. Une option restreinte montrée, absente ou hors
-de la restriction, prend sa valeur permise par défaut ; les options que la restriction rend impossibles, ou que leurs
-conditions internes masquent, sont retirées. TikTok : la cible ajoutée est toujours un brouillon (`mode` = `draft`),
+de la restriction, prend sa valeur permise par défaut ; les options que la restriction rend impossibles, que leurs
+conditions internes masquent ou que la nature de la publication n'a pas sont retirées (Instagram : `share_to_feed`
+n'est pas repris pour une image ou une story, sans effet puisque `normalize_options` remet sa valeur). TikTok : la cible ajoutée est toujours un brouillon (`mode` = `draft`),
 sans `privacy_level`, `allow_*` ni `fallback_draft`, même après une cible en publication directe ; un compte sans
 `video.upload` est ignoré (`options_refused`). Nature de la publication hors des `kinds` de la plateforme : options de
 toutes ses natures, la cible étant refusée ensuite par `add_targets`.

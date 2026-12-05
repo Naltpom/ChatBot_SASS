@@ -12,7 +12,7 @@ from src.services import cm_bricks, platforms
 from src.services.bricks._platform_made import COMMON_PARAMS, options_from_params, platform_options, unattended_reused
 from src.services.cm_bricks_check import check
 from src.services.cm_chain import check_definition
-from src.services.cm_chain_vars import check_params
+from src.services.cm_chain_vars import check_params, render
 from src.services.platforms import base
 from src.services.platforms import options as opt
 
@@ -115,6 +115,21 @@ class _Pilot(_Fake):
             "confirm": opt.flag("Confirmer", "Confirm"),
             **opt.when({"confirm": True}, detail=opt.text("Détail", "Detail")),
         }, required=("confirm", "detail"))
+
+
+class _Linked(_Fake):
+    name = "linkedfake"
+    label = "Linkedfake"
+
+    def __init__(self, order: tuple[str, ...]):
+        allowed = {"a": ("x",), "b": ("on",)}
+        self.unattended_options = {k: allowed[k] for k in order}
+
+    def options_schema(self, kind):
+        return opt.assemble(kind, self.kinds, {
+            **opt.when({"b": "on"}, a=opt.choice("A", "A", (("x", "X", "X"), ("y", "Y", "Y")), "y")),
+            "b": opt.choice("B", "B", (("off", "Off", "Off"), ("on", "On", "On")), "off"),
+        })
 
 
 class _Hidden(_Fake):
@@ -301,8 +316,10 @@ def test_templated_restricted_field_saved_then_refused_once_rendered():
                       "platform": "tiktok", "kind": "video", "tiktok_mode": "{{trigger.post.title}}"}}]}
     saved = check_definition(definition, bricks, activating=False)
     assert saved["steps"][0]["params"]["tiktok_mode"] == "{{trigger.post.title}}"
+    rendered = render(saved["steps"][0]["params"], {"trigger.post.title": "direct"})
+    assert rendered["tiktok_mode"] == "direct"
     with pytest.raises(ValueError, match="mode"):
-        options_from_params("tiktok", {"platform": "tiktok", "kind": "video", "tiktok_mode": "direct"})
+        options_from_params("tiktok", rendered)
 
 
 def test_reused_tiktok_direct_settings_become_a_draft():
@@ -322,6 +339,27 @@ def test_reused_settings_follow_the_brick_logic():
         assert unattended_reused("hiddenfake", "video", {"confirm": False, "mode": "a"}) == {"confirm": False}
         assert unattended_reused("hiddenfake", "video", {"confirm": True, "mode": "a"}) == \
             {"confirm": True, "mode": "b"}
+
+
+@pytest.mark.parametrize("order", [("a", "b"), ("b", "a")])
+def test_dependent_restricted_options_replaced_whatever_the_order(order):
+    with platforms.registered(_Linked(order)):
+        assert unattended_reused("linkedfake", "video", {"a": "y", "b": "off"}) == {"a": "x", "b": "on"}
+        assert unattended_reused("linkedfake", "video", {"a": "y"}) == {"a": "x", "b": "on"}
+        assert unattended_reused("linkedfake", "video", {}) == {"a": "x", "b": "on"}
+
+
+@pytest.mark.parametrize("order", [("a", "b"), ("b", "a")])
+def test_dependent_restricted_options_refused_whatever_the_order(order):
+    base_params = {"platform": "linkedfake", "kind": "video"}
+    with platforms.registered(_Linked(order)):
+        with pytest.raises(ValueError, match="a = 'y'"):
+            options_from_params("linkedfake", {**base_params, "linkedfake_a": "y"})
+        with pytest.raises(ValueError, match="b = 'off'"):
+            options_from_params("linkedfake", {**base_params, "linkedfake_a": "x", "linkedfake_b": "off"})
+        assert options_from_params("linkedfake", base_params) == {"a": "x", "b": "on"}
+        assert options_from_params("linkedfake", {**base_params, "linkedfake_a": "x", "linkedfake_b": "on"}) == \
+            {"a": "x", "b": "on"}
 
 
 def test_unattended_without_any_allowed_value_raises():
