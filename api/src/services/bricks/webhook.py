@@ -95,14 +95,13 @@ async def _resolve(url: str) -> tuple[Optional[str], Optional[str]]:
     try:
         return await safe_fetch.resolve_public_ip(url), None
     except safe_fetch.FetchError as e:
-        return None, "unresolvable" if "introuvable" in str(e) else "private_ip"
+        return None, "unresolvable" if isinstance(e, safe_fetch.HostNotFound) else "private_ip"
 
 
 def _transient(e: safe_fetch.FetchError) -> Optional[str]:
-    text = str(e)
-    if "délai" in text:
+    if isinstance(e, safe_fetch.FetchTimeout):
         return "timeout"
-    if "injoignable" in text:
+    if isinstance(e, safe_fetch.Unreachable):
         return "unreachable"
     return None
 

@@ -14,9 +14,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.database import get_db
 from src.models.user import User
-from src.routers.cm import get_cm_user
-from src.routers.cm_chain import _person, _tenant
-from src.services import cm_chain, cm_chain_hooks as hooks, cm_chain_secrets as chain_secrets
+from src.routers.cm import _bearer, get_cm_user
+from src.services import cm_chain, cm_chain_hooks as hooks, cm_chain_secrets as chain_secrets, user_apps
 from src.services.cm_launch import gate as cm_launch_gate
 
 router = APIRouter(prefix="/api/cm", tags=["cm-chain"], dependencies=[Depends(cm_launch_gate)])
@@ -36,8 +35,8 @@ class SecretIn(BaseModel):
 
 
 async def _drawer(request: Request, org_id: Optional[int], db: AsyncSession, user: User):
-    _person(request)
-    return await _tenant(db, user, org_id, cm_chain.rule_not_found)
+    cm_chain.person_only(_bearer(request))
+    return await cm_chain.own_tenant(db, user, org_id, cm_chain.rule_not_found)
 
 
 @router.get("/chain/rules/{rule_id}/hook")
@@ -83,8 +82,8 @@ async def hook_calls(rule_id: int, request: Request, before: Optional[int] = Que
 
 
 async def _secrets_drawer(request: Request, org_id: Optional[int], db: AsyncSession, user: User):
-    _person(request)
-    return await _tenant(db, user, org_id)
+    cm_chain.person_only(_bearer(request))
+    return await cm_chain.own_tenant(db, user, org_id)
 
 
 @router.get("/chain/secrets")
@@ -110,4 +109,5 @@ async def delete_secret(name: str, request: Request, org_id: Optional[int] = Que
 
 @router.post("/hooks/{public_id}", status_code=202)
 async def receive(public_id: str, request: Request, db: AsyncSession = Depends(get_db)):
-    return await hooks.receive(db, public_id, request)
+    return await hooks.receive(db, public_id, headers=request.headers, token=request.query_params.get("token"),
+                               body=request.stream(), ip=user_apps.client_ip(request))

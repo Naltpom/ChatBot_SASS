@@ -202,17 +202,35 @@ async def test_refused_url_sends_nothing(ctx, monkeypatch, url, code):
 
 @pytest.mark.real_db
 @pytest.mark.asyncio
-@pytest.mark.parametrize("message, code", [("Adresse non publique (refusée)", "private_ip"),
-                                           ("Hôte introuvable", "unresolvable")])
-async def test_resolved_address_refused_sends_nothing(ctx, monkeypatch, message, code):
+@pytest.mark.parametrize("error, code", [(safe_fetch.NotPublic, "private_ip"), (safe_fetch.HostNotFound, "unresolvable"),
+                                         (safe_fetch.FetchError, "private_ip")])
+async def test_resolved_address_refused_sends_nothing(ctx, monkeypatch, error, code):
     rcpt = Recipient(monkeypatch)
 
     async def refuse(url):
-        raise safe_fetch.FetchError(message)
+        raise error("refus")
 
     monkeypatch.setattr(safe_fetch, "resolve_public_ip", refuse)
     out = await CALL.run(ctx, _params())
     assert (out.status, out.reason, rcpt.requests) == ("failed", f"url_refused:{code}", [])
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+@pytest.mark.parametrize("error, reason, sends", [(safe_fetch.FetchTimeout, "http_failed:timeout", 3),
+                                                 (safe_fetch.Unreachable, "http_failed:unreachable", 3),
+                                                 (safe_fetch.FetchError, "url_refused:invalid", 1)])
+async def test_send_errors_are_told_apart_by_their_class(ctx, monkeypatch, error, reason, sends):
+    Recipient(monkeypatch)
+    tries = []
+
+    async def fail(*a, **k):
+        tries.append(a[0])
+        raise error("délai dépassé, hôte injoignable")
+
+    monkeypatch.setattr(safe_fetch, "signed_post", fail)
+    out = await CALL.run(ctx, _params())
+    assert (out.status, out.reason, len(tries)) == ("failed", reason, sends)
 
 
 @pytest.mark.real_db

@@ -52,11 +52,11 @@ Sans session ; POST seulement. Corps : objet JSON des variables déclarées par 
 | code | quand |
 |---|---|
 | 202 `{run_id}` | accepté ; `run_id` null si l'événement ne déclenche rien tout de suite (déclencheur coupé pour la personne, qui n'a plus Chain Maker : le tick le relit comme les autres) |
-| 401 `bad_signature` | mode signé : signature, horodatage ou identifiant d'événement absent ou faux ; `X-Chapote-Event-Id` de plus de 100 caractères |
+| 401 `bad_signature` | mode signé : signature, horodatage ou identifiant d'événement absent ou faux ; dans les deux modes : `X-Chapote-Event-Id` vide ou de plus de 100 caractères |
 | 404 `hook_not_found` | webhook inconnu ou coupé, automatisation inactive ou dont le déclencheur n'est plus `chain.hook.received`, jeton absent ou faux : même corps |
 | 409 `replayed` | `X-Chapote-Event-Id` déjà reçu pour ce webhook : rien n'est exécuté |
 | 413 `body_too_large` | corps de plus de 64 Ko (`Content-Length`, puis taille lue) |
-| 422 | `hook_body` (pas un objet JSON), `unknown_variable` (clé non déclarée), `variable_type` (type faux ; `number` : nombre JSON), `too_long` (texte de plus de 500 caractères), `url_https` (`url` qui n'est pas en `https://`, 2 000 caractères au plus), `signed_required` (mode jeton avec `video_url` ou automatisation qui publie) ; `path` : la clé |
+| 422 | `hook_body` (pas un objet JSON), `unknown_variable` (clé non déclarée), `variable_type` (type faux ; `number` : nombre JSON fini, entier de 2^53 au plus en valeur absolue), `too_long` (texte de plus de 500 caractères), `url_https` (`url` qui n'est pas en `https://`, 2 000 caractères au plus), `signed_required` (mode jeton avec `video_url` ou automatisation qui publie) ; `path` : la clé |
 | 429 `rate_limited` | plafond du webhook atteint : mode jeton 10 par minute et 500 par jour, mode signé 60 par minute et 5 000 par jour (appels authentifiés) |
 
 Accepté : dans une seule transaction, émission de `chain.hook.received` (tiroir de l'automatisation, sujet
