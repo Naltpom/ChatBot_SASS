@@ -11,12 +11,16 @@ URL) ne fait plus de fetch laxiste et rejette http:// + IP internes via FetchErr
 
 Lancement : pytest tests/test_safe_fetch.py -q  (depuis api/).
 """
+import hashlib
+import hmac
+import json
 import socket
 
 import pytest
 
+from src.services import safe_fetch
 from src.services.safe_fetch import (
-    FetchError, _read_bounded, pin_url, resolve_public_ip,
+    FetchError, RedirectRefused, _read_bounded, pin_url, resolve_public_ip, signed_post,
 )
 from src.services.tree_generator import TreeGenerationError, fetch_page_text
 
@@ -238,3 +242,107 @@ def test_no_laxist_httpx_client_in_tree_generator():
     jobs_src = inspect.getsource(tree_jobs.build_source_text)
     assert "httpx" not in jobs_src
     assert "fetch_user_url" in jobs_src
+
+
+# --- signed_post : envoi signé épinglé, sans redirection ---------------------
+
+class _PostResp:
+    def __init__(self, status_code=200, text=""):
+        self.status_code = status_code
+        self.text = text
+
+    def json(self):
+        return json.loads(self.text)
+
+
+def _fake_post_client(captures, response):
+    class _Client:
+        def __init__(self, *a, **k):
+            captures.append(("init", k))
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *a):
+            return False
+
+        async def post(self, url, **kw):
+            captures.append(("post", url, kw))
+            return response
+
+    return _Client
+
+
+@pytest.mark.asyncio
+async def test_signed_post_timestamped_signs_ts_dot_body(monkeypatch):
+    captures = []
+    monkeypatch.setattr(safe_fetch.httpx, "AsyncClient",
+                        _fake_post_client(captures, _PostResp(200, '{"ok": true}')))
+    body = b'{"a":1}'
+    out = await signed_post("https://93.184.216.34/hook", body, "s3cret", delivery="dlv-1")
+    assert out.status == 200 and out.is_json and out.data == {"ok": True}
+    assert captures[0] == ("init", {"timeout": 10, "follow_redirects": False})
+    _, url, kw = captures[1]
+    assert url == "https://93.184.216.34/hook"
+    assert kw["content"] == body
+    headers = kw["headers"]
+    ts = headers["X-Chapote-Timestamp"]
+    assert ts.isdigit()
+    assert headers["X-Chapote-Delivery"] == "dlv-1"
+    expected = hmac.new(b"s3cret", ts.encode() + b"." + body, hashlib.sha256).hexdigest()
+    assert headers["X-Chapote-Signature"] == f"sha256={expected}"
+
+
+@pytest.mark.asyncio
+async def test_signed_post_body_only_sends_identical_bytes_and_headers(monkeypatch):
+    captures = []
+    monkeypatch.setattr(safe_fetch.httpx, "AsyncClient",
+                        _fake_post_client(captures, _PostResp(200, "OK")))
+    body = b'{"args":{},"ts":1}'
+    out = await signed_post("https://hooks.example.com/p", body, "k",
+                            timestamped=False, ip="93.184.216.34")
+    assert out.status == 200 and not out.is_json and out.text == "OK"
+    _, url, kw = captures[1]
+    assert url == "https://93.184.216.34/p"
+    assert kw["content"] == body
+    assert kw["headers"] == {
+        "Content-Type": "application/json",
+        "Host": "hooks.example.com",
+        "X-Chapote-Signature": "sha256=" + hmac.new(b"k", body, hashlib.sha256).hexdigest(),
+    }
+    assert kw["extensions"] == {"sni_hostname": "hooks.example.com"}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("url,ip", [
+    ("http://example.com/x", None),
+    ("http://example.com/x", "93.184.216.34"),
+    ("https://10.0.0.1/x", None),
+    ("https://169.254.169.254/x", None),
+    ("https://hooks.example.com/x", "127.0.0.1"),
+])
+async def test_signed_post_refuses_before_sending(monkeypatch, url, ip):
+    captures = []
+    monkeypatch.setattr(safe_fetch.httpx, "AsyncClient",
+                        _fake_post_client(captures, _PostResp(200)))
+    with pytest.raises(FetchError):
+        await signed_post(url, b"{}", "k", ip=ip)
+    assert captures == []
+
+
+@pytest.mark.asyncio
+async def test_signed_post_refuses_redirect(monkeypatch):
+    monkeypatch.setattr(safe_fetch.httpx, "AsyncClient",
+                        _fake_post_client([], _PostResp(302)))
+    with pytest.raises(RedirectRefused):
+        await signed_post("https://93.184.216.34/hook", b"{}", "k", delivery="d")
+
+
+@pytest.mark.asyncio
+async def test_signed_post_truncates_response(monkeypatch):
+    monkeypatch.setattr(safe_fetch.httpx, "AsyncClient",
+                        _fake_post_client([], _PostResp(200, "x" * 5000)))
+    out = await signed_post("https://93.184.216.34/hook", b"{}", None,
+                            delivery="d", max_chars=100)
+    assert out.text == "x" * 100
+    assert not out.is_json

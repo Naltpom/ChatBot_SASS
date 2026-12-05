@@ -7,10 +7,14 @@ TLS — verification du certificat comprise — restent le hostname d'origine),
 aucun redirect suivi, timeout 10 s, lecture bornee en stream.
 """
 import asyncio
+import hashlib
+import hmac
 import ipaddress
 import json
+import time
 from contextlib import asynccontextmanager
-from typing import AsyncIterator, Optional
+from dataclasses import dataclass
+from typing import Any, AsyncIterator, Optional
 from urllib.parse import urljoin, urlparse, urlunparse
 
 import httpx
@@ -18,6 +22,10 @@ import httpx
 
 class FetchError(Exception):
     """Erreur de fetch sortant — message FR montrable a l'utilisateur."""
+
+
+class RedirectRefused(FetchError):
+    """Reponse 3xx d'un envoi qui ne suit aucune redirection."""
 
 
 _NAT64_PREFIX = ipaddress.ip_network("64:ff9b::/96")
@@ -77,8 +85,7 @@ def pin_url(url: str, ip: str) -> tuple[str, str, str]:
     """(pinned_url, host_header, hostname) : l'hote de l'URL est remplace par
     l'IP validee, le Host HTTP et le SNI TLS restent le hostname d'origine.
 
-    Helper PARTAGE (anti DNS-rebinding) : utilise par les fetch de ce module
-    ET par action_executor._webhook (signature HMAC en plus). Toute requete
+    Helper PARTAGE (anti DNS-rebinding) des envois de ce module. Toute requete
     epinglee doit passer pinned_url + header Host=host_header +
     extensions={"sni_hostname": hostname} a httpx."""
     parsed = urlparse(url)
@@ -213,3 +220,57 @@ async def safe_post_json(url: str, payload: dict) -> None:
     JAMAIS lu en memoire, le contexte ferme la connexion sans le charger."""
     async with _pinned_stream("POST", url, json=payload):
         pass  # statut/corps ignores volontairement (notification)
+
+
+@dataclass(frozen=True)
+class SignedResponse:
+    status: int
+    text: str
+    is_json: bool = False
+    data: Any = None
+
+
+async def signed_post(url: str, body: bytes, secret: Optional[str], *,
+                      timestamped: bool = True, delivery: Optional[str] = None,
+                      ip: Optional[str] = None, headers: Optional[dict] = None,
+                      max_chars: int = 2000) -> SignedResponse:
+    """POST JSON signe vers une URL https publique, connexion epinglee sur `ip`
+    (resolue ici si absente), aucune redirection, 10 s.
+
+    Horodate : `X-Chapote-Timestamp: <ts>`, `X-Chapote-Delivery: <delivery>` et
+    `X-Chapote-Signature: sha256=HMAC(secret, "<ts>." + corps)`.
+    Corps seul (`timestamped=False`) : `X-Chapote-Signature: sha256=HMAC(secret, corps)`.
+    Sans secret, aucune signature. Le texte de la reponse est coupe a `max_chars`.
+    Leve FetchError (https, IP non publique, hote injoignable) ou RedirectRefused."""
+    if urlparse(url).scheme != "https":
+        raise FetchError("URL invalide (https:// requis)")
+    if ip is None:
+        ip = await resolve_public_ip(url)
+    elif not _is_public_ip(ipaddress.ip_address(ip)):
+        raise FetchError("Adresse non publique (refusée)")
+    pinned_url, host_header, hostname = pin_url(url, ip)
+
+    final_headers = {**(headers or {}), "Content-Type": "application/json", "Host": host_header}
+    signed = body
+    if timestamped:
+        ts = str(int(time.time()))
+        final_headers["X-Chapote-Timestamp"] = ts
+        if delivery:
+            final_headers["X-Chapote-Delivery"] = delivery
+        signed = ts.encode() + b"." + body
+    if secret:
+        digest = hmac.new(secret.encode(), signed, hashlib.sha256).hexdigest()
+        final_headers["X-Chapote-Signature"] = f"sha256={digest}"
+
+    try:
+        async with httpx.AsyncClient(timeout=10, follow_redirects=False) as client:
+            resp = await client.post(pinned_url, content=body, headers=final_headers,
+                                     extensions={"sni_hostname": hostname})
+    except httpx.HTTPError:
+        raise FetchError("hôte injoignable")
+    if 300 <= resp.status_code < 400:
+        raise RedirectRefused("Redirection refusée par sécurité")
+    try:
+        return SignedResponse(resp.status_code, resp.text[:max_chars], True, resp.json())
+    except ValueError:
+        return SignedResponse(resp.status_code, resp.text[:max_chars])
