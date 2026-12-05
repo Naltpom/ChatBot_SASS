@@ -327,6 +327,11 @@ const EN: Record<string, string> = {
   'Retirer': 'Remove',
   'Mes données': 'My data',
   'Supprimer mon compte': 'Delete my account',
+  'Votre compte sera fermé tout de suite et toutes vos données Chapote supprimées sous {jours} jours (comptes connectés, planning, bibliothèque, commentaires). C’est le même compte que sur chapote.fr et music : il y sera fermé aussi. C’est définitif.':
+    'Your account will be closed right away and all your Chapote data deleted within {jours} days (connected accounts, schedule, library, comments). It is the same account as on chapote.fr and music: it will be closed there too. This cannot be undone.',
+  'Si votre dernière connexion date de plus de {minutes} minutes, déconnectez-vous puis reconnectez-vous d’abord.': 'If you last signed in more than {minutes} minutes ago, sign out and sign back in first.',
+  'Votre compte est fermé. Vos données seront supprimées sous {jours} jours.': 'Your account is closed. Your data will be deleted within {jours} days.',
+  'Écrivez à {destinataire} depuis {email}.': 'Write to {destinataire} from {email}.',
 
   // Assistant IA
   'Vues, j’aime, partages, enregistrements, abonnés.': 'Views, likes, shares, saves, followers.',
