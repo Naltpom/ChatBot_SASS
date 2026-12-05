@@ -9,18 +9,14 @@ import { Card, Msg, Row, Sheet, Skeleton, Txt } from '../../ui/kit'
 import { space } from '../../ui/theme'
 import { Pill } from '../admin/ui'
 import type { Tone } from '../admin/logic'
-import { reasonLabel, runStatusLabel, type Catalog, type Run, type RunStatus, type Step } from '../../core/chain.ts'
+import { failureReason, runStatusLabel, type Catalog, type Run, type RunStatus, type Step } from '../../core/chain.ts'
 
-const TONE: Record<RunStatus, Tone> = {
-  running: 'info', waiting: 'warn', succeeded: 'ok', failed: 'danger', skipped: 'muted', cancelled: 'muted',
+const TONE: Record<RunStatus | Step['status'], Tone> = {
+  running: 'info', waiting: 'warn', succeeded: 'ok', ok: 'ok', failed: 'danger', skipped: 'muted', cancelled: 'muted',
 }
 export const runTone = (status: string): Tone => TONE[status as RunStatus] ?? 'muted'
 
 export const brickLabel = (catalog: Catalog, key: string) => catalog.bricks.find(b => b.key === key)?.label ?? key
-
-/** Raison d'un échec ou d'une attente ; celle d'une étape ignorée est déjà dans son statut. */
-const extraReason = (status: string, reason: string | null) =>
-  reason && status !== 'skipped' ? reasonLabel(reason, t) : null
 
 function Data({ label, value }: { label: string; value: unknown }) {
   if (value === null || value === undefined) return null
@@ -34,7 +30,7 @@ function Data({ label, value }: { label: string; value: unknown }) {
 }
 
 function StepCard({ step, n, catalog }: { step: Step; n: number; catalog: Catalog }) {
-  const reason = extraReason(step.status, step.reason_code)
+  const reason = failureReason(step.status, step.reason_code, catalog, t)
   return (
     <Card style={{ gap: space.xs }}>
       <Row gap={space.sm}>
@@ -65,7 +61,7 @@ export function RunSheet({ run, catalog, onClose }: { run: Run | null; catalog: 
     return () => { live = false }
   }, [run])
   const r = detail ?? run
-  const reason = r ? extraReason(r.status, r.reason_code) : null
+  const reason = r ? failureReason(r.status, r.error ?? r.reason_code, catalog, t) : null
   return (
     <Sheet visible={!!run} title={t('Exécution')} onClose={onClose}>
       {r ? (
@@ -80,7 +76,6 @@ export function RunSheet({ run, catalog, onClose }: { run: Run | null; catalog: 
             {r.finished_at ? <Txt size={12} muted>{t('Fin : {date}', { date: fmtDateTime(r.finished_at) })}</Txt> : null}
             {r.status === 'waiting' && r.resume_at ? <Txt size={12} muted>{t('Reprise prévue : {date}', { date: fmtDateTime(r.resume_at) })}</Txt> : null}
           </View>
-          {r.error ? <Msg kind="err">{r.error}</Msg> : null}
           {err ? <Msg kind="err">{err}</Msg> : null}
           {!detail && !err ? <Skeleton h={90} n={2} /> : null}
           {detail?.steps?.length ? detail.steps.map((s, i) => <StepCard key={`${s.idx}-${i}`} step={s} n={i + 1} catalog={catalog} />) : null}

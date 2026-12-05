@@ -22,7 +22,6 @@ const EN: Record<string, string> = {
   'À compléter': 'To fill in',
   'Brique indisponible ou coupée : retirez ce bloc.': 'Block unavailable or turned off: remove it.',
   'Aucune brique disponible.': 'No blocks available.',
-  '{label} (coupée)': '{label} (turned off)',
   'Inverser': 'Negate',
   'inversée': 'negated',
   'Ne plus inverser': 'Stop negating',

@@ -2,14 +2,14 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { getChainCatalog, getRules, reactivateRule, setRuleEnabled } from '../../api/chain'
-import type { Catalog, Rule, Template } from '../../core/chain.ts'
+import { sortRules, type Catalog, type Rule, type Template } from '../../core/chain.ts'
 import { APPS } from '../../core/apps.ts'
 import { AppMark } from '../../components/Launcher'
 import { Empty, Icon, Msg, Skeleton } from '../../components/ui'
 import { useLoad } from '../../session'
 import { t } from '../../i18n'
 import RuleCard from './RuleCard'
-import { offeredTemplates, replaceRule, sortRules, templateHref } from './rules-logic'
+import { offeredTemplates, replaceRule, templateHref } from './rules-logic'
 
 const loadAll = () => Promise.all([getRules(), getChainCatalog()]).then(([rules, catalog]) => ({ rules, catalog }))
 

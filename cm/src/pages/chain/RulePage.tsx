@@ -4,7 +4,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import {
   deleteRule, getChainCatalog, getRule, getRuleVersions, getRuns, reactivateRule, setRuleEnabled,
 } from '../../api/chain'
-import { ruleSentences, type Catalog, type Rule, type RuleVersion } from '../../core/chain.ts'
+import { RUNS_PAGE, ruleSentences, type Catalog, type Rule, type RuleVersion } from '../../core/chain.ts'
 import { confirmDialog } from '../../components/confirm'
 import { Icon, Msg, Skeleton } from '../../components/ui'
 import { fmtDayTime } from '../../format'
@@ -54,7 +54,7 @@ function RuleView({ id }: { id: number }) {
   const { data, error, setData } = useLoad(() => loadRule(id), [id])
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
-  const [more, setMore] = useState(true)
+  const [more, setMore] = useState<boolean | null>(null)
   const [loadingMore, setLoadingMore] = useState(false)
 
   const act = (run: () => Promise<Rule>) => {
@@ -70,7 +70,7 @@ function RuleView({ id }: { id: number }) {
     if (!data) return
     setLoadingMore(true)
     getRuns(id, nextBefore(data.runs))
-      .then(page => { setMore(page.length > 0); setData(d => (d ? { ...d, runs: appendRuns(d.runs, page) } : d)) })
+      .then(page => { setMore(page.length === RUNS_PAGE); setData(d => (d ? { ...d, runs: appendRuns(d.runs, page) } : d)) })
       .catch(e => setErr(e?.message || t('Erreur')))
       .finally(() => setLoadingMore(false))
   }
@@ -111,7 +111,7 @@ function RuleView({ id }: { id: number }) {
         <Definition rule={rule} catalog={catalog} />
         <section className="col" style={{ gap: 8 }} aria-labelledby="chain-runs">
           <h2 id="chain-runs" style={{ margin: 0 }}>{t('Exécutions')}</h2>
-          <RunList runs={runs} catalog={catalog} more={more && runs.length > 0} loadingMore={loadingMore} onMore={loadMore} />
+          <RunList runs={runs} catalog={catalog} more={more ?? runs.length === RUNS_PAGE} loadingMore={loadingMore} onMore={loadMore} />
         </section>
         <Versions versions={versions} rule={rule} catalog={catalog} />
       </div>

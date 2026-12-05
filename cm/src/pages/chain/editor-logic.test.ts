@@ -1,22 +1,14 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync, readdirSync } from 'node:fs'
-import { join } from 'node:path'
 import type { Brick, Catalog, Definition } from '../../core/chain.ts'
-import { fieldsOf } from '../../core/chain-form.ts'
+import { blockPaths, blockVariables, definitionToSend, fieldsOf, slotsOf } from '../../core/chain-form.ts'
 import type { Translate } from '../../core/planning-actions.ts'
 import {
-  addNode, apiPath, blankDraft, blockFor, blockPaths, definitionToSend, EDITOR_LOGIC_TEXTS, fieldErrors, fieldKey,
-  moveNode, nodeAt, parseScalar, pickerBricks, removeNode, sameDraft, serverError, setBlock, setParams, shownInline,
-  slotsOf, templateDraft, toggleGroup, toggleNot, trialExamples, varsFor, withVariable,
+  addNode, apiPath, blankDraft, blockFor, fieldErrors, fieldKey, moveNode, nodeAt, parseScalar, pickerBricks, removeNode,
+  sameDraft, serverError, setBlock, setParams, shownInline, templateDraft, toggleGroup, toggleNot, trialExamples,
+  withVariable,
 } from './editor-logic.ts'
 
-const dictDir = new URL('../../i18n/en/', import.meta.url).pathname
-const keys = new Set<string>()
-for (const f of readdirSync(dictDir)) {
-  const s = readFileSync(join(dictDir, f), 'utf8')
-  for (const m of s.matchAll(/^\s*(['"`])((?:\\.|(?!\1).)*)\1\s*:/gm)) keys.add(m[2].replace(/\\(['"`\\])/g, '$1'))
-}
 const t: Translate = (k, p = {}) => k.replace(/\{(\w+)\}/g, (_, n) => String(p[n] ?? `{${n}}`))
 
 const brick = (key: string, kind: Brick['kind'], params: Brick['params'] = { type: 'object', properties: {} },
@@ -40,9 +32,8 @@ const CATALOG: Catalog = {
     AGE, ADD,
     brick('content.video.metric', 'condition', { type: 'object', properties: { min: { type: 'integer' } } }),
     brick('chain.runs.daily_max', 'condition'),
-    brick('chain.flow.if', 'action'),
+    brick('chain.flow.if', 'action', undefined, { outputs: { result: 'bool' } }),
     brick('chain.notify.me', 'action', { type: 'object', properties: { text: { type: 'string' } } }),
-    brick('twitch.clip.make', 'action', undefined, { cut: true }),
   ],
   templates: [{
     key: 'content.catch_up', provider: 'content', jobs: [], title: 'Rattrapage', description: '', gain: '', missing: [],
@@ -55,10 +46,6 @@ const CATALOG: Catalog = {
 }
 
 const block = (key: string) => blockFor(CATALOG, key)!
-
-test('textes de l’éditeur : tous traduits en anglais', () => {
-  assert.deepEqual(EDITOR_LOGIC_TEXTS.filter(k => !keys.has(k)), [])
-})
 
 test('blocs imbriqués : ajout et retrait à tout niveau, sous-étapes des blocs de contrôle', () => {
   let def = blankDraft().definition
@@ -116,13 +103,10 @@ test('modèle : pré-rempli, champ x-fill à compléter seulement à l’activat
   assert.equal(templateDraft(CATALOG, null), null)
 })
 
-test('brique coupée : montrée à part, jamais ajoutée', () => {
-  const actions = pickerBricks(CATALOG, 'action')
-  assert.deepEqual(actions.open.map(b => b.key), ['chain.flow.if', 'chain.notify.me', 'content.post.add_platforms'])
-  assert.deepEqual(actions.cut.map(b => b.key), ['twitch.clip.make'])
+test('briques proposées : celles du catalogue, par nom ; une brique absente (coupée) n’est jamais ajoutée', () => {
+  assert.deepEqual(pickerBricks(CATALOG, 'action').map(b => b.key), ['chain.flow.if', 'chain.notify.me', 'content.post.add_platforms'])
   assert.equal(blockFor(CATALOG, 'twitch.clip.make'), null)
-  assert.equal(blockFor(CATALOG, 'absente'), null)
-  assert.deepEqual(pickerBricks(CATALOG, 'trigger').open.map(b => b.key), ['content.video.age'])
+  assert.deepEqual(pickerBricks(CATALOG, 'trigger').map(b => b.key), ['content.video.age'])
 })
 
 test('définition envoyée : seulement les paramètres du schéma et affichés, à tout niveau', () => {
@@ -154,10 +138,19 @@ test('erreurs : clés au format de l’API, variables offertes par position', ()
     'steps.2.params.text': 'Variable inconnue : steps.2.post.',
   })
   assert.equal(fieldKey(['steps', 0, 'else', 2], 'x'), 'steps.1.else.2.params.x')
-  assert.deepEqual(varsFor(def, CATALOG, ['steps', 1]).map(v => v.name), ['trigger.video', 'trigger.likes', 'steps.1.post'])
-  assert.deepEqual(varsFor(def, CATALOG, ['steps', 0, 'then', 0]).map(v => v.name), ['trigger.video', 'trigger.likes'])
-  assert.deepEqual(varsFor(def, CATALOG, ['conditions', 0]).map(v => v.name), ['trigger.video', 'trigger.likes'])
-  assert.deepEqual(varsFor(def, CATALOG, ['trigger']), [])
+  assert.deepEqual(blockVariables(def, CATALOG, ['steps', 1]).map(v => v.name), ['trigger.video', 'trigger.likes', 'steps.1.post'])
+  assert.deepEqual(blockVariables(def, CATALOG, ['conditions', 0]).map(v => v.name), ['trigger.video', 'trigger.likes'])
+  assert.deepEqual(blockVariables(def, CATALOG, ['trigger']), [])
+})
+
+test('sous-étape d’un « si » : la sortie du bloc parent est offerte et acceptée', () => {
+  let def = setBlock(blankDraft().definition, ['trigger'], block('content.video.age'))
+  def = addNode(def, ['steps'], block('chain.flow.if'))
+  def = addNode(def, ['steps', 0, 'then'], block('chain.notify.me'))
+  def = setParams(def, ['steps', 0, 'then', 0], { text: 'si {{steps.1.result}}' })
+  assert.deepEqual(blockVariables(def, CATALOG, ['steps', 0, 'then', 0]).map(v => v.name),
+    ['trigger.video', 'trigger.likes', 'steps.1.result'])
+  assert.deepEqual(fieldErrors(def, CATALOG, t, false), {})
 })
 
 test('erreur 422 : à son champ, à son bloc, ou en tête', () => {

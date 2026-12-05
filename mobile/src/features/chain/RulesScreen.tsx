@@ -9,7 +9,7 @@ import { useSession } from '../../lib/session'
 import { Button, Card, Empty, Msg, Screen, Skeleton, Txt } from '../../ui/kit'
 import { space } from '../../ui/theme'
 import { launcherHas } from '../../core/apps.ts'
-import type { Catalog, Rule, Template } from '../../core/chain.ts'
+import { sortRules, type Catalog, type Rule, type Template } from '../../core/chain.ts'
 import { RuleCard } from './RuleCard'
 import { usableTemplates, withRule } from './rules-logic.ts'
 
@@ -76,7 +76,7 @@ export function RulesScreen() {
           {templates.map(tpl => <TemplateCard key={tpl.key} tpl={tpl} onUse={() => create(tpl.key)} />)}
         </View>
       ) : null}
-      {catalog ? rules?.map(r => (
+      {catalog && rules ? sortRules(rules, catalog).map(r => (
         <RuleCard key={r.id} rule={r} catalog={catalog}
           onOpen={() => router.push({ pathname: '/chain/[id]', params: { id: String(r.id) } } as never)}
           onToggle={on => update(setChainRuleEnabled(r.id, on))}

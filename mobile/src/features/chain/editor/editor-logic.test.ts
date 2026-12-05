@@ -3,11 +3,13 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import type { Brick, Catalog, Definition, Rule } from '../../../core/chain.ts'
-import { CHAIN_FORM_TEXTS, fieldsOf, type Field } from '../../../core/chain-form.ts'
 import {
-  EDITOR_TEXTS, appendAt, blockEntries, blockFor, checkDraft, dateInput, dateText, definitionToSend, draftOk, getAt,
-  listInput, locateApiError, moveAt, numberInput, pathKey, pickable, removeAt, ruleDraft, ruleIdParam, slotsOf,
-  switchGroup, templateDraft, toggleChoice, toggleNot, varsAt, withVariable,
+  CHAIN_FORM_TEXTS, blockPaths, blockVariables, definitionToSend, fieldsOf, slotsOf, type Field,
+} from '../../../core/chain-form.ts'
+import {
+  EDITOR_TEXTS, appendAt, blockFor, checkDraft, dateInput, dateText, draftOk, getAt, listInput, locateApiError, moveAt,
+  numberInput, pathKey, pickable, removeAt, ruleDraft, ruleIdParam, switchGroup, templateDraft, toggleChoice, toggleNot,
+  withVariable,
 } from './editor-logic.ts'
 
 // Même lecture des clés que scripts/i18n-check.mjs.
@@ -32,9 +34,8 @@ const CATALOG: Catalog = {
       delay: { type: 'integer', format: 'duration', 'x-show-if': { slot: 'delay' } },
       extra: { type: 'tuple' },
     }, { 'target.id': 'target' }),
-    brick('chain.flow.if', 'action', { min: { type: 'integer' } }),
+    brick('chain.flow.if', 'action', { min: { type: 'integer' } }, { result: 'bool' }),
     brick('chain.notify.me', 'action', { text: { type: 'string' } }),
-    brick('content.post.cut', 'action', {}, {}, { cut: true }),
   ],
   templates: [{
     key: 'content.catch_up', provider: 'content', jobs: [], title: 'Rattrapage', description: '', gain: '', missing: [],
@@ -62,7 +63,7 @@ test('blocs imbriqués : ajout et retrait sous alors / sinon, chemins et déplac
   def = appendAt(def, ['steps', 1, 'then'], blockFor(byKey('chain.notify.me')))
   def = appendAt(def, ['steps', 1, 'else'], blockFor(byKey('content.post.add_platforms')))
   def = appendAt(def, ['steps', 1, 'else'], blockFor(byKey('chain.notify.me')))
-  assert.deepEqual(blockEntries(def).map(e => [pathKey(e.path), e.block.key]), [
+  assert.deepEqual(blockPaths(def).map(e => [pathKey(e.path), e.block.key]), [
     ['steps.0', 'chain.notify.me'], ['steps.1', 'chain.flow.if'], ['steps.1.then.0', 'chain.notify.me'],
     ['steps.1.else.0', 'content.post.add_platforms'], ['steps.1.else.1', 'chain.notify.me'],
   ])
@@ -86,7 +87,7 @@ test('conditions : groupe « au moins une », « non » posé puis retiré, retr
   assert.deepEqual(def.conditions[1], { all: [metric] })
   def = toggleNot(def, ['conditions', 0])
   assert.deepEqual(def.conditions[0], { not: metric })
-  assert.deepEqual(blockEntries(def).map(e => pathKey(e.path)), ['conditions.0.not', 'conditions.1.all.0'])
+  assert.deepEqual(blockPaths(def).map(e => pathKey(e.path)), ['conditions.0.not', 'conditions.1.all.0'])
   assert.deepEqual(toggleNot(def, ['conditions', 0]).conditions[0], metric)
   assert.deepEqual(removeAt(def, ['conditions', 0, 'not']).conditions, [{ all: [metric] }])
 })
@@ -106,7 +107,7 @@ test('modèle pré-rempli : champ à compléter (x-fill) permis tant que l’aut
   assert.deepEqual([empty.trigger, empty.steps], [true, true])
 })
 
-test('brique coupée ou absente : jamais proposée, signalée dans le brouillon', () => {
+test('brique absente du catalogue (coupée comprise) : jamais proposée, signalée dans le brouillon', () => {
   assert.deepEqual(pickable(CATALOG, 'action').map(b => b.key), ['content.post.add_platforms', 'chain.flow.if', 'chain.notify.me'])
   assert.deepEqual(pickable(CATALOG, 'trigger').map(b => b.key), ['content.video.age'])
   const def: Definition = { trigger: null, conditions: [], steps: [{ key: 'content.post.cut', version: 1, params: {} }] }
@@ -140,17 +141,19 @@ test('définition envoyée = schéma : paramètres inconnus et masqués retirés
   })
 })
 
-test('variables offertes : rien au déclencheur, celles d’avant l’étape, sous-étapes comprises', () => {
+test('variables offertes : rien au déclencheur, celles d’avant l’étape, et celles du bloc parent à une sous-étape', () => {
   const def: Definition = {
     trigger: blockFor(byKey('content.video.age')),
     conditions: [],
     steps: [blockFor(byKey('content.post.add_platforms')), { ...blockFor(byKey('chain.flow.if')), then: [blockFor(byKey('chain.notify.me'))] }],
   }
-  assert.deepEqual(varsAt(def, CATALOG, ['trigger']), [])
-  assert.deepEqual(varsAt(def, CATALOG, ['conditions', 0]).map(v => v.name), ['trigger.video.views', 'trigger.post.id'])
-  assert.deepEqual(varsAt(def, CATALOG, ['steps', 0]).map(v => v.name), ['trigger.video.views', 'trigger.post.id'])
-  assert.deepEqual(varsAt(def, CATALOG, ['steps', 1, 'then', 0]).map(v => v.name),
-    ['trigger.video.views', 'trigger.post.id', 'steps.1.target.id'])
+  assert.deepEqual(blockVariables(def, CATALOG, ['trigger']), [])
+  assert.deepEqual(blockVariables(def, CATALOG, ['conditions', 0]).map(v => v.name), ['trigger.video.views', 'trigger.post.id'])
+  assert.deepEqual(blockVariables(def, CATALOG, ['steps', 0]).map(v => v.name), ['trigger.video.views', 'trigger.post.id'])
+  assert.deepEqual(blockVariables(def, CATALOG, ['steps', 1, 'then', 0]).map(v => v.name),
+    ['trigger.video.views', 'trigger.post.id', 'steps.1.target.id', 'steps.2.result'])
+  const withResult = { ...def, steps: [def.steps[0], { ...def.steps[1], then: [{ ...blockFor(byKey('chain.notify.me')), params: { text: '{{steps.2.result}}' } }] }] }
+  assert.ok(draftOk(checkDraft({ title: 'x', definition: withResult }, CATALOG, false)))
 })
 
 test('erreur 422 : chemin de l’API → bloc et champ de l’éditeur', () => {

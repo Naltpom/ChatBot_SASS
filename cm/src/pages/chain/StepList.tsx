@@ -1,9 +1,10 @@
 // Étapes « Alors faire » et sous-étapes des blocs de contrôle (`then`, `else`, `steps`), à tout niveau.
 import type { Block } from '../../core/chain.ts'
+import { SLOT_LABEL, slotsOf, type Path } from '../../core/chain-form.ts'
 import { t } from '../../i18n'
 import BlockPicker from './BlockPicker'
 import SchemaForm from './SchemaForm'
-import { addNode, apiPath, blockFor, nodeAt, SLOT_LABEL, slotsOf, type EditorState, type Path } from './editor-logic'
+import { addNode, blockFor, nodeAt, type EditorState } from './editor-logic'
 
 export default function StepList({ ed, listPath }: { ed: EditorState; listPath: Path }) {
   const list = nodeAt(ed.def, listPath)
@@ -17,7 +18,7 @@ export default function StepList({ ed, listPath }: { ed: EditorState; listPath: 
       {steps.map((step, i) => {
         const path = [...listPath, i]
         return (
-          <SchemaForm key={`${apiPath(path)}:${step.key}`} ed={ed} path={path}>
+          <SchemaForm key={`${ed.gen}-${i}`} ed={ed} path={path}>
             {slotsOf(step).map(slot => (
               <div key={slot} className="col" style={{ gap: 8, paddingLeft: 12, borderLeft: '3px solid var(--border)' }}>
                 <span className="small strong">{t(SLOT_LABEL[slot])}</span>

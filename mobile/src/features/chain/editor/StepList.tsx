@@ -4,7 +4,7 @@ import { t } from '../../../lib/i18n'
 import { Button, Label } from '../../../ui/kit'
 import { space, useTheme } from '../../../ui/theme'
 import type { Block } from '../../../core/chain.ts'
-import { SLOT_LABEL, slotsOf, type Path } from './editor-logic.ts'
+import { SLOT_LABEL, slotsOf, type Path } from '../../../core/chain-form.ts'
 import { BlockCard, useEditor } from './SchemaFields'
 
 function StepItem({ path, block, index, count }: { path: Path; block: Block; index: number; count: number }) {

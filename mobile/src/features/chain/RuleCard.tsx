@@ -6,7 +6,7 @@ import { t } from '../../lib/i18n'
 import { Button, Card, Icon, Msg, Row, Txt } from '../../ui/kit'
 import { space, useTheme } from '../../ui/theme'
 import { Pill, SwitchRow } from '../admin/ui'
-import { cardState, ruleSummary, type Catalog, type Rule } from '../../core/chain.ts'
+import { ruleCard, type Catalog, type Rule } from '../../core/chain.ts'
 
 export function RuleCard({ rule, catalog, onOpen, onToggle, onReactivate }: {
   rule: Rule
@@ -16,8 +16,8 @@ export function RuleCard({ rule, catalog, onOpen, onToggle, onReactivate }: {
   onReactivate: () => Promise<void>
 }) {
   const { c } = useTheme()
-  const card = cardState(rule, catalog, t)
-  const summary = ruleSummary(rule.definition, catalog, t)
+  const card = ruleCard(rule, catalog, t)
+  const summary = card.summary
   const [asked, setAsked] = useState<boolean | null>(null)
   const [err, setErr] = useState('')
   const run = (p: Promise<void>) => p.then(() => setErr('')).catch((e: Error) => setErr(e?.message || t('Erreur')))
@@ -41,8 +41,9 @@ export function RuleCard({ rule, catalog, onOpen, onToggle, onReactivate }: {
         {card.trialStale ? <Txt size={12} color={c.warn}>{t('Essai fait sur une autre version')}</Txt> : null}
       </Pressable>
       <View style={{ gap: space.sm }}>
-        <SwitchRow label={t('Automatisation active')} value={asked ?? card.state === 'on'} disabled={!card.canToggle || asked !== null}
+        <SwitchRow label={t('Automatisation active')} value={asked ?? card.checked} disabled={card.toggleDisabled || asked !== null}
           onChange={toggle} />
+        {card.toggleHint ? <Txt size={12} muted>{card.toggleHint}</Txt> : null}
         {card.reactivable ? <Button small icon="refresh" title={t('Réactiver')} onPress={() => run(onReactivate())} style={{ alignSelf: 'flex-start' }} /> : null}
         {err ? <Msg kind="err">{err}</Msg> : null}
       </View>

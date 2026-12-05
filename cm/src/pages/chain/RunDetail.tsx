@@ -5,7 +5,7 @@ import { Msg, Skeleton } from '../../components/ui'
 import { fmtDayTime } from '../../format'
 import { useLoad } from '../../session'
 import { t } from '../../i18n'
-import { runView, sortSteps, stepView, TONE_COLOR, type StepView } from './journal-logic'
+import { runView, stepViews, TONE_COLOR, type StepView } from './journal-logic'
 
 const PRE: CSSProperties = {
   margin: '4px 0 0', padding: 8, borderRadius: 8, background: 'var(--surface-2)', fontFamily: 'var(--mono)',
@@ -22,12 +22,12 @@ function Data({ label, text }: { label: string; text: string | null }) {
   )
 }
 
-function StepRow({ s }: { s: StepView }) {
+function StepRow({ s, n }: { s: StepView; n: number }) {
   const color = TONE_COLOR[s.tone]
   return (
     <li className="col" style={{ gap: 4, paddingLeft: 10, borderLeft: `3px solid ${color}` }}>
       <span className="row-nw" style={{ gap: 8, flexWrap: 'wrap' }}>
-        <span className="strong small">{s.idx + 1}. {s.brick}</span>
+        <span className="strong small">{n}. {s.brick}</span>
         <span className="tiny muted">{s.version}</span>
         <span className="small" style={{ color }}>{s.status}</span>
       </span>
@@ -38,20 +38,19 @@ function StepRow({ s }: { s: StepView }) {
   )
 }
 
-/** Détail d'une exécution : son origine, son erreur et chacune de ses étapes. */
+/** Détail d'une exécution : son origine et chacune de ses étapes. */
 export default function RunDetail({ runId, catalog }: { runId: number; catalog: Catalog }) {
   const { data: run, error } = useLoad(() => getRun(runId), [runId])
   if (error) return <Msg kind="err">{error}</Msg>
   if (!run) return <Skeleton h={60} />
   const v = runView(run, catalog, t, fmtDayTime)
-  const steps = sortSteps(run.steps ?? []).map(s => stepView(s, catalog, t, fmtDayTime))
+  const steps = stepViews(run.steps ?? [], catalog, t, fmtDayTime)
   return (
     <div className="col" style={{ gap: 8 }}>
       {v.parent && <span className="tiny muted">{v.parent}</span>}
-      {v.error && <Msg kind="err">{v.error}</Msg>}
       {steps.length === 0
         ? <span className="small muted">{t('Aucune étape exécutée.')}</span>
-        : <ol className="list col" style={{ gap: 10 }}>{steps.map(s => <StepRow key={s.idx} s={s} />)}</ol>}
+        : <ol className="list col" style={{ gap: 10 }}>{steps.map(s => <StepRow key={s.n} s={s} n={s.n} />)}</ol>}
     </div>
   )
 }

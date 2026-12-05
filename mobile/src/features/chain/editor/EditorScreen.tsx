@@ -9,12 +9,12 @@ import { t } from '../../../lib/i18n'
 import { Button, Field, H2, Msg, Screen, Skeleton, Txt } from '../../../ui/kit'
 import { space } from '../../../ui/theme'
 import { missingBricks, type Block, type BrickKind, type Catalog, type Rule } from '../../../core/chain.ts'
-import type { Variable } from '../../../core/chain-form.ts'
+import { blockPaths, definitionToSend, type Path, type Variable } from '../../../core/chain-form.ts'
 import { BlockPickerSheet } from './BlockPickerSheet'
 import { ConditionTree } from './ConditionTree'
 import {
-  appendAt, blockEntries, blockFor, checkDraft, definitionToSend, draftOk, emptyDefinition, locateApiError, moveAt, pathKey, removeAt, ruleDraft,
-  setAt, switchGroup, templateDraft, toggleNot, type Draft, type Path,
+  appendAt, blockFor, checkDraft, draftOk, emptyDefinition, locateApiError, moveAt, pathKey, removeAt, ruleDraft, setAt,
+  switchGroup, templateDraft, toggleNot, type Draft,
 } from './editor-logic.ts'
 import { BlockCard, EditorContext, type EditorApi } from './SchemaFields'
 import { StepList } from './StepList'
@@ -118,7 +118,7 @@ export function EditorScreen({ id, modele }: { id: number | null; modele?: strin
 
   const def = draft.definition
   const missing = missingBricks(def, catalog)
-  const inBlock = !!apiErr && blockEntries(def).some(e => pathKey(e.path) === apiErr.block)
+  const inBlock = !!apiErr && blockPaths(def).some(e => pathKey(e.path) === apiErr.block)
   const titleErr = apiErr?.block === 'title' ? apiErr.message : null
   const topErr = apiErr && !inBlock && !titleErr ? apiErr.message : null
   const problems = checked ? [

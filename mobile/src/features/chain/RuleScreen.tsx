@@ -9,12 +9,13 @@ import { t } from '../../lib/i18n'
 import { Button, Card, Empty, H2, Msg, Row, Screen, Skeleton, Txt } from '../../ui/kit'
 import { space, useTheme } from '../../ui/theme'
 import { Pill, SwitchRow } from '../admin/ui'
-import { cardState, ruleSummary, runStatusLabel, type Catalog, type Rule, type Run } from '../../core/chain.ts'
+import { RUNS_PAGE, failureReason, ruleCard, runStatusLabel, type Catalog, type Rule, type Run } from '../../core/chain.ts'
 import { runTone, RunSheet } from './RunSheet'
 
-function RunRow({ run, onOpen }: { run: Run; onOpen: () => void }) {
+function RunRow({ run, catalog, onOpen }: { run: Run; catalog: Catalog; onOpen: () => void }) {
   const { c } = useTheme()
   const status = runStatusLabel(run.status, run.reason_code, t)
+  const reason = failureReason(run.status, run.error ?? run.reason_code, catalog, t)
   const date = fmtDateTime(run.started_at)
   return (
     <Card onPress={onOpen} accessibilityLabel={`${status}. ${date}`} style={{ gap: space.xs }}>
@@ -24,7 +25,7 @@ function RunRow({ run, onOpen }: { run: Run; onOpen: () => void }) {
         <Txt size={12} muted>{t('Version {v}', { v: run.rule_version })}</Txt>
       </Row>
       {run.status === 'waiting' && run.resume_at ? <Txt size={12} muted>{t('Reprise prévue : {date}', { date: fmtDateTime(run.resume_at) })}</Txt> : null}
-      {run.error ? <Txt size={12} color={c.danger} numberOfLines={2}>{run.error}</Txt> : null}
+      {reason ? <Txt size={12} color={c.danger} numberOfLines={2}>{reason}</Txt> : null}
     </Card>
   )
 }
@@ -50,13 +51,12 @@ export function RuleScreen({ id }: { id: number }) {
     const n = ++seq.current
     try {
       const [r, cat, list] = await Promise.all([getChainRule(id), getChainCatalog(), getChainRuleRuns(id)])
-      if (n === seq.current) { setRule(r); setCatalog(cat); setRuns(list); setMore(list.length > 0); setErr('') }
+      if (n === seq.current) { setRule(r); setCatalog(cat); setRuns(list); setMore(list.length === RUNS_PAGE); setErr('') }
     } catch (e) { if (n === seq.current) setErr((e as Error)?.message || t('Chargement impossible')) }
   }, [id, valid])
   useFocusEffect(useCallback(() => { load() }, [load]))
   const refresh = async () => { setRefreshing(true); try { await load() } finally { setRefreshing(false) } }
 
-  // Une page vide marque la fin du journal : l'API ne dit pas combien il en reste.
   const loadMore = async () => {
     const last = runs?.[runs.length - 1]
     if (!last) return
@@ -64,7 +64,7 @@ export function RuleScreen({ id }: { id: number }) {
     setLoadingMore(true)
     try {
       const page = await getChainRuleRuns(id, last.id)
-      if (n === seq.current) { setRuns(list => [...(list ?? []), ...page]); setMore(page.length > 0); setActionErr('') }
+      if (n === seq.current) { setRuns(list => [...(list ?? []), ...page]); setMore(page.length === RUNS_PAGE); setActionErr('') }
     } catch (e) { setActionErr((e as Error)?.message || t('Chargement impossible')) } finally { setLoadingMore(false) }
   }
 
@@ -76,7 +76,7 @@ export function RuleScreen({ id }: { id: number }) {
   }
 
   if (!valid) return <Screen><Msg kind="err">{t('Automatisation introuvable.')}</Msg></Screen>
-  const card = rule && catalog ? cardState(rule, catalog, t) : null
+  const card = rule && catalog ? ruleCard(rule, catalog, t) : null
 
   return (
     <Screen onRefresh={refresh} refreshing={refreshing}>
@@ -90,13 +90,14 @@ export function RuleScreen({ id }: { id: number }) {
               <Pill tone={card.tone} dot>{card.label}</Pill>
               <Txt size={12} muted>{t('Version {v}', { v: rule.version })}</Txt>
             </Row>
-            <Txt small muted>{ruleSummary(rule.definition, catalog, t)}</Txt>
+            <Txt small muted>{card.summary}</Txt>
             {card.reason ? <Txt small color={c.danger}>{card.reason}</Txt> : null}
             {card.muted ? <Txt size={12} muted>{card.muted}</Txt> : null}
             {card.trial ? <Txt size={12} muted>{card.trial}</Txt> : null}
             {card.trialStale ? <Txt size={12} color={c.warn}>{t('Essai fait sur une autre version')}</Txt> : null}
-            <SwitchRow label={t('Automatisation active')} value={asked ?? card.state === 'on'} disabled={!card.canToggle || asked !== null}
+            <SwitchRow label={t('Automatisation active')} value={asked ?? card.checked} disabled={card.toggleDisabled || asked !== null}
               onChange={toggle} />
+            {card.toggleHint ? <Txt size={12} muted>{card.toggleHint}</Txt> : null}
             <Row gap={space.sm} wrap>
               {card.reactivable ? <Button small icon="refresh" title={t('Réactiver')} onPress={() => act(reactivateChainRule(id))} /> : null}
               <Button small icon="edit" title={t('Modifier')}
@@ -109,7 +110,7 @@ export function RuleScreen({ id }: { id: number }) {
             <Empty title={t('Aucune exécution')} icon="bolt">{t('Le journal se remplit à chaque déclenchement.')}</Empty>
           ) : null}
           <View style={{ gap: space.sm }}>
-            {runs?.map(r => <RunRow key={r.id} run={r} onOpen={() => setOpened(r)} />)}
+            {runs?.map(r => <RunRow key={r.id} run={r} catalog={catalog} onOpen={() => setOpened(r)} />)}
           </View>
           {more ? <Button small icon="down" title={t('Plus anciennes')} loading={loadingMore} onPress={loadMore} style={{ alignSelf: 'center' }} /> : null}
           <RunSheet run={opened} catalog={catalog} onClose={() => setOpened(null)} />

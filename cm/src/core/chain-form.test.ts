@@ -1,10 +1,10 @@
 // FICHIER COPIÉ depuis shared/cm-core/chain-form.test.ts : ne le modifiez pas ici (node shared/sync.mjs).
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import type { Brick, Catalog, Definition, ParamSchema } from './chain.ts'
+import { hasToFill, type Brick, type Catalog, type Definition, type ParamSchema } from './chain.ts'
 import {
-  CHAIN_FORM_TEXTS, compatibleVars, fieldErrorText, fieldsOf, hasToFill, newBlock, paramsToSend, parseJson, ruleVariables,
-  splitDuration, validateParams, type Variable,
+  CHAIN_FORM_TEXTS, blockPaths, blockVariables, compatibleVars, fieldErrorText, fieldsOf, isVariable, newBlock, paramsToSend,
+  parseJson, ruleVariables, slotsOf, splitDuration, validateParams, varTypeLabel, type Variable,
 } from './chain-form.ts'
 import type { Translate } from './planning-actions.ts'
 
@@ -144,6 +144,48 @@ test('variables offertes : déclencheur puis étapes précédentes, numérotées
   const step = { key: 'd.e.f', version: 1, params: {} }
   const def: Definition = { trigger: { key: 'a.b.c', version: 1, params: {} }, conditions: [], steps: [step, step, step] }
   assert.deepEqual(ruleVariables(def, catalog, 2).map(v => v.name), ['trigger.video.views', 'steps.1.post_id', 'steps.2.post_id'])
+})
+
+test('variables d’un bloc : sous-étapes d’une boucle ou d’un « si » avec les sorties de leur bloc', () => {
+  const brick = (key: string, kind: Brick['kind'], outputs: Record<string, string>): Brick =>
+    ({ key, kind, version: 1, provider: 'x', label: '', summary: '', params: { type: 'object' }, outputs })
+  const catalog: Catalog = {
+    bricks: [
+      brick('a.b.c', 'trigger', { video: 'video' }), brick('d.e.f', 'action', { post: 'post' }),
+      brick('chain.flow.for_each', 'action', { item: 'json', index: 'integer' }), brick('chain.flow.if', 'action', { result: 'bool' }),
+    ],
+    templates: [],
+    choices: {},
+  }
+  const leaf = { key: 'd.e.f', version: 1, params: {} }
+  const def: Definition = {
+    trigger: { key: 'a.b.c', version: 1, params: {} },
+    conditions: [],
+    steps: [
+      leaf,
+      { key: 'chain.flow.for_each', version: 1, params: {}, steps: [{ ...leaf, then: [leaf] }] },
+      { key: 'chain.flow.if', version: 1, params: {}, then: [leaf], else: [] },
+    ],
+  }
+  const names = (path: (string | number)[]) => blockVariables(def, catalog, path).map(v => v.name)
+  assert.deepEqual(names(['trigger']), [])
+  assert.deepEqual(names(['conditions', 0, 'not']), ['trigger.video'])
+  assert.deepEqual(names(['steps', 1]), ['trigger.video', 'steps.1.post'])
+  assert.deepEqual(names(['steps', 1, 'steps', 0]), ['trigger.video', 'steps.1.post', 'steps.2.item', 'steps.2.index'])
+  assert.deepEqual(names(['steps', 1, 'steps', 0, 'then', 0]), names(['steps', 1, 'steps', 0]))
+  assert.deepEqual(names(['steps', 2, 'then', 0]), ['trigger.video', 'steps.1.post', 'steps.2.item', 'steps.2.index', 'steps.3.result'])
+  assert.deepEqual(blockPaths(def).map(p => p.path.join('.')), [
+    'trigger', 'steps.0', 'steps.1', 'steps.1.steps.0', 'steps.1.steps.0.then.0', 'steps.2', 'steps.2.then.0',
+  ])
+  assert.deepEqual(slotsOf(def.steps[2]), ['then', 'else'])
+  assert.deepEqual(slotsOf({ key: 'chain.flow.for_each', version: 1, params: {} }), ['steps'])
+  assert.deepEqual(slotsOf(leaf), [])
+})
+
+test('variable : valeur entière reconnue, type lisible', () => {
+  assert.deepEqual([isVariable('{{ trigger.video }}'), isVariable('vu {{trigger.video}}'), isVariable(3)], [true, false, false])
+  assert.equal(varTypeLabel({ name: 'steps.1.post', type: 'post' }, t), 'publication')
+  assert.equal(varTypeLabel({ name: 'x', type: 'inconnu' }, t), 'données')
 })
 
 test('durée découpée et textes à traduire', () => {

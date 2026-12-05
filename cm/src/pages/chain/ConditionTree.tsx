@@ -1,15 +1,16 @@
 // Conditions « Et si » : blocs, groupes « toutes » / « l'une » imbriqués et « non (…) ».
 import { isBlock, type ConditionNode } from '../../core/chain.ts'
+import type { Path } from '../../core/chain-form.ts'
 import { t } from '../../i18n'
 import BlockPicker from './BlockPicker'
 import SchemaForm from './SchemaForm'
-import { addNode, apiPath, blockFor, nodeAt, removeNode, toggleGroup, toggleNot, type EditorState, type Path } from './editor-logic'
+import { addNode, blockFor, nodeAt, removeNode, toggleGroup, toggleNot, type EditorState } from './editor-logic'
 
 const BTN = 'btn btn-ghost btn-sm'
 
 function NotButton({ ed, path, negated }: { ed: EditorState; path: Path; negated: boolean }) {
   return (
-    <button type="button" className={BTN} aria-pressed={negated} onClick={() => ed.change(toggleNot(ed.def, negated ? path.slice(0, -1) : path))}>
+    <button type="button" className={BTN} aria-pressed={negated} onClick={() => ed.change(toggleNot(ed.def, negated ? path.slice(0, -1) : path), true)}>
       {negated ? t('Ne plus inverser') : t('Inverser')}
     </button>
   )
@@ -31,11 +32,11 @@ function Node({ ed, path, negated = false }: { ed: EditorState; path: Path; nega
     <div className="col" style={{ gap: 8, padding: 12, border: '1px dashed var(--border-strong)', borderRadius: 14 }}>
       <div className="row" style={{ gap: 6 }}>
         {negated && <span className="chip-soft">{t('inversée')}</span>}
-        <button type="button" className="btn btn-sm" onClick={() => ed.change(toggleGroup(ed.def, path))}>
+        <button type="button" className="btn btn-sm" onClick={() => ed.change(toggleGroup(ed.def, path), true)}>
           {op === 'all' ? t('Toutes ces conditions') : t('L’une de ces conditions')}
         </button>
         <NotButton ed={ed} path={path} negated={negated} />
-        <button type="button" className={`${BTN} btn-danger`} onClick={() => ed.change(removeNode(ed.def, path))}>{t('Retirer le groupe')}</button>
+        <button type="button" className={`${BTN} btn-danger`} onClick={() => ed.change(removeNode(ed.def, path), true)}>{t('Retirer le groupe')}</button>
       </div>
       <ConditionTree ed={ed} listPath={[...path, op]} />
     </div>
@@ -51,7 +52,7 @@ export default function ConditionTree({ ed, listPath }: { ed: EditorState; listP
   }
   return (
     <div className="col" style={{ gap: 10 }}>
-      {nodes.map((_, i) => <Node key={apiPath([...listPath, i])} ed={ed} path={[...listPath, i]} />)}
+      {nodes.map((_, i) => <Node key={`${ed.gen}-${i}`} ed={ed} path={[...listPath, i]} />)}
       <div className="row" style={{ gap: 8 }}>
         <BlockPicker catalog={ed.catalog} kind="condition" label={t('Ajouter une condition…')} onPick={add} />
         <button type="button" className="btn btn-sm" onClick={() => ed.change(addNode(ed.def, listPath, { any: [] }))}>

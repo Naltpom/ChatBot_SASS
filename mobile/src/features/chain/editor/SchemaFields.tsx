@@ -8,11 +8,11 @@ import { space, useTheme } from '../../../ui/theme'
 import { Pill, SwitchRow } from '../../admin/ui'
 import { blockSentence, isToFill, type Block, type BrickKind, type Catalog, type Definition } from '../../../core/chain.ts'
 import {
-  DURATION_UNITS, compatibleVars, fieldErrorText, fieldsOf, jsonText, parseJson, splitDuration, type Field, type FieldError,
-  type Variable,
+  DURATION_UNITS, blockVariables, compatibleVars, fieldErrorText, fieldsOf, isVariable, jsonText, parseJson, splitDuration,
+  type Field, type FieldError, type Path, type Variable,
 } from '../../../core/chain-form.ts'
 import {
-  dateInput, dateText, isVariable, listInput, listText, numberInput, pathKey, toggleChoice, varsAt, withVariable, type Path,
+  dateInput, dateText, listInput, listText, numberInput, pathKey, toggleChoice, withVariable,
 } from './editor-logic.ts'
 
 export interface EditorApi {
@@ -92,7 +92,7 @@ function DurationBox({ label, value, onChange, error }: { label: string; value: 
 
 function FieldInput({ field, value, onChange, error }: { field: Field; value: unknown; onChange: (v: unknown) => void; error?: string | null }) {
   const { c } = useTheme()
-  const label = field.required ? `${field.label} *` : field.label
+  const label = field.required ? t('{label} (obligatoire)', { label: field.label }) : field.label
   const placeholder = field.toFill ? t('À compléter') : undefined
   if (isVariable(value) && field.kind !== 'text') {
     return (
@@ -159,7 +159,7 @@ export function SchemaFields({ path, block }: { path: Path; block: Block }) {
   if (!brick) return null
   const params = block.params ?? {}
   const key = pathKey(path)
-  const vars = varsAt(ed.definition, ed.catalog, path)
+  const vars = blockVariables(ed.definition, ed.catalog, path)
   const fields = fieldsOf(brick.params, params, ed.catalog.choices)
   if (!fields.length) return null
   return (

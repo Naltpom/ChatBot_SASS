@@ -6,7 +6,7 @@ import type { Brick, Catalog, Definition, Rule, Run, Step } from '../../core/cha
 import type { Translate } from '../../core/planning-actions.ts'
 import {
   appendRuns, dataText, JOURNAL_LOGIC_TEXTS, nextBefore, ruleEditHref, ruleIdOf, runView, sortSteps, statusText,
-  stepView, versionViews,
+  stepView, stepViews, versionViews,
 } from './journal-logic.ts'
 
 const dictDir = new URL('../../i18n/en/', import.meta.url).pathname
@@ -47,7 +47,7 @@ const run = (over: Partial<Run> = {}): Run => ({
   finished_at: '2026-12-03T10:00:02Z', ...over,
 })
 const step = (over: Partial<Step> = {}): Step => ({
-  idx: 0, brick_key: 'content.post.add_platforms', brick_version: 1, status: 'succeeded', reason_code: null,
+  idx: 1, brick_key: 'content.post.add_platforms', brick_version: 1, status: 'ok', reason_code: null,
   input: { platforms: ['tiktok'] }, output: { added: ['tiktok'] }, attempts: 1, started_at: '2026-12-03T10:00:00Z',
   finished_at: '2026-12-03T10:00:01Z', ...over,
 })
@@ -61,7 +61,7 @@ test('libellé de chaque reason_code sur une étape ignorée', () => {
     already_present: 'déjà présente', removed: 'retirée', access_removed: 'accès retiré', brick_cut: 'brique coupée',
     brick_missing: 'brique indisponible', brick_outdated: 'brique à mettre à jour', quota: 'quota atteint',
     timeout: 'délai', depth_max: 'profondeur max', hourly_cap: 'plafond atteint', plan_limit: 'plafond du plan',
-    condition_false: 'conditions non remplies',
+    condition_false: 'conditions non remplies', internal: 'erreur interne',
   }
   for (const [code, label] of Object.entries(labels)) {
     assert.equal(statusText('skipped', code, CATALOG, t), `ignorée : ${label}`)
@@ -87,12 +87,21 @@ test('exécution en attente : reprise prévue, raison du report', () => {
 
 test('ligne d’une exécution : version de l’automatisation qui a tourné, déclencheur, ton, origine', () => {
   const v = runView(run(), CATALOG, t, fmt)
-  assert.deepEqual([v.version, v.trigger, v.tone, v.at, v.parent, v.error],
-    ['version 1', 'Âge d’une vidéo', 'ok', '<2026-12-03T10:00:00Z>', null, null])
-  const child = runView(run({ status: 'failed', parent_run_id: 29, error: 'délai dépassé', trigger_key: 'x.y.z' }), CATALOG, t, fmt)
-  assert.deepEqual([child.tone, child.parent, child.error, child.trigger],
-    ['danger', 'lancée par l’exécution n° 29', 'délai dépassé', 'x.y.z'])
-  assert.equal(runView(run({ status: 'skipped', reason_code: 'condition_false' }), CATALOG, t, fmt).tone, 'muted')
+  assert.deepEqual([v.version, v.trigger, v.tone, v.at, v.parent],
+    ['version 1', 'Âge d’une vidéo', 'ok', '<2026-12-03T10:00:00Z>', null])
+  const child = runView(run({ status: 'failed', parent_run_id: 29, reason_code: 'internal', error: 'internal', trigger_key: 'x.y.z' }), CATALOG, t, fmt)
+  assert.deepEqual([child.tone, child.parent, child.status, child.trigger],
+    ['danger', 'lancée par l’exécution n° 29', 'en échec : erreur interne', 'x.y.z'])
+})
+
+test('raison d’une exécution : jamais le code brut de `error`, détail de la brique gardé', () => {
+  const skipped = runView(run({ status: 'skipped', reason_code: 'condition_false', error: 'condition_false' }), CATALOG, t, fmt)
+  assert.deepEqual([skipped.tone, skipped.status], ['muted', 'ignorée : conditions non remplies'])
+  const missing = runView(run({ status: 'skipped', reason_code: 'brick_missing', error: 'brick_missing:chain.notify.me' }), CATALOG, t, fmt)
+  assert.equal(missing.status, 'ignorée : brique indisponible (Me prévenir)')
+  assert.equal(runView(run({ status: 'waiting', reason_code: 'hourly_cap', error: 'hourly_cap' }), CATALOG, t, fmt).status,
+    'en attente : plafond atteint')
+  assert.ok(!Object.values(skipped).includes('condition_false'))
 })
 
 test('étape : version de la brique, tentatives, entrée et sortie', () => {
@@ -104,6 +113,11 @@ test('étape : version de la brique, tentatives, entrée et sortie', () => {
   assert.deepEqual([skipped.status, skipped.attempts, skipped.output, skipped.at],
     ['ignorée : déjà présente', null, null, '<2026-12-03T10:00:00Z>'])
   assert.deepEqual(sortSteps([step({ idx: 2 }), step({ idx: 0 }), step({ idx: 1 })]).map(s => s.idx), [0, 1, 2])
+})
+
+test('étapes numérotées par position : la première est « 1 » quel que soit son idx', () => {
+  const views = stepViews([step({ idx: 2, brick_key: 'chain.notify.me' }), step({ idx: 1 })], CATALOG, t, fmt)
+  assert.deepEqual(views.map(v => [v.n, v.brick]), [[1, 'Ajouter des plateformes'], [2, 'Me prévenir']])
 })
 
 test('entrée et sortie : rien pour une valeur vide', () => {

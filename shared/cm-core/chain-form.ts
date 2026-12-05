@@ -1,8 +1,11 @@
 // Formulaire d'une brique de Chain Maker généré par son schéma (docs/CM_CHAIN.md), commun au site (cm/) et à l'app
-// (mobile/) : champs, visibilité (x-show-if), champs à compléter (x-fill), validation et variables `{{…}}` compatibles.
-// Un type que ce module ne connaît pas devient un champ JSON. Les textes rendus sont des clés françaises passées au
-// `t` du projet ; CHAIN_FORM_TEXTS les liste.
-import { VAR_TYPES, isToFill, blocksOf, type Block, type Brick, type Catalog, type Choice, type Definition, type ParamSchema, type VarType } from './chain.ts'
+// (mobile/) : champs, visibilité (x-show-if), champs à compléter (x-fill), validation et variables `{{…}}` compatibles,
+// blocs adressés par leur chemin et définition envoyée. Un type que ce module ne connaît pas devient un champ JSON. Les
+// textes rendus sont des clés françaises passées au `t` du projet ; CHAIN_FORM_TEXTS les liste.
+import {
+  VAR_TYPES, isBlock, isToFill, type Block, type Brick, type Catalog, type Choice, type ConditionNode, type Definition,
+  type ParamSchema, type VarType,
+} from './chain.ts'
 import { isPlatform, platformDef } from './platforms.ts'
 import type { Translate } from './planning-actions.ts'
 
@@ -105,7 +108,18 @@ export function fieldsOf(schema: ParamSchema, params: Record<string, unknown>, c
 
 const VAR_RE = /\{\{\s*([\w.]+)\s*\}\}/g
 const WHOLE_VAR_RE = /^\{\{\s*([\w.]+)\s*\}\}$/
-const typeOfVar = (v: Variable): string => (VAR_TYPES as readonly string[]).includes(v.type) ? v.type : 'json'
+const typeOfVar = (v: Variable): VarType => (VAR_TYPES as readonly string[]).includes(v.type) ? v.type as VarType : 'json'
+
+/** La valeur entière est une variable `{{…}}`. */
+export const isVariable = (v: unknown): v is string => typeof v === 'string' && WHOLE_VAR_RE.test(v)
+
+const VAR_TYPE_LABEL: Record<VarType, string> = {
+  text: 'texte', number: 'nombre', integer: 'nombre entier', bool: 'oui ou non', datetime: 'date et heure',
+  duration: 'durée', url: 'adresse web', platform: 'plateforme', account: 'compte', group: 'groupe',
+  post: 'publication', target: 'cible de publication', video: 'vidéo', comment: 'commentaire', clip_job: 'découpe',
+  clip: 'extrait', file: 'fichier', json: 'données',
+}
+export const varTypeLabel = (v: Variable, t: Translate): string => t(VAR_TYPE_LABEL[typeOfVar(v)])
 
 export function compatibleVars(field: Field, vars: readonly Variable[]): Variable[] {
   return vars.filter(v => (field.varTypes as string[]).includes(typeOfVar(v)))
@@ -119,6 +133,47 @@ export function ruleVariables(def: Definition, catalog: Catalog, before = def.st
     ...outputs(def.trigger).map(([name, type]) => ({ name: `trigger.${name}`, type })),
     ...def.steps.slice(0, before).flatMap((s, i) => outputs(s).map(([name, type]) => ({ name: `steps.${i + 1}.${name}`, type }))),
   ]
+}
+
+/** Adresse d'un nœud dans la définition : ['steps', 0, 'then', 1], ['conditions', 2, 'all', 0], ['trigger']. */
+export type Path = (string | number)[]
+export type Slot = 'then' | 'else' | 'steps'
+export const SLOTS: readonly Slot[] = ['then', 'else', 'steps']
+// Le catalogue ne dit pas quelles sous-listes porte un bloc de contrôle : celles des blocs de contrôle de Chain, plus
+// celles déjà présentes dans le bloc (modèle, automatisation enregistrée).
+export const CONTROL_SLOTS: Record<string, Slot[]> = { 'chain.flow.if': ['then', 'else'], 'chain.flow.for_each': ['steps'] }
+export const SLOT_LABEL: Record<Slot, string> = { then: 'Si oui', else: 'Sinon', steps: 'Pour chaque élément' }
+
+export const slotsOf = (block: Block): Slot[] =>
+  SLOTS.filter(s => CONTROL_SLOTS[block.key]?.includes(s) || Array.isArray(block[s]))
+
+/** Variables offertes au bloc à `path` : rien au déclencheur, ses sorties aux conditions ; à une étape, celles du
+ *  déclencheur et des étapes qui la précèdent ; à une sous-étape, en plus celles de l'étape qui la contient (`item`
+ *  et `index` d'une boucle, `result` d'un « si »), comme l'API. */
+export function blockVariables(def: Definition, catalog: Catalog, path: Path): Variable[] {
+  if (path[0] === 'conditions') return ruleVariables(def, catalog, 0)
+  if (path[0] !== 'steps' || path.length < 2) return []
+  const i = Number(path[1])
+  return ruleVariables(def, catalog, path.length > 2 ? i + 1 : i)
+}
+
+/** Chaque bloc de la définition avec son chemin : déclencheur, conditions, étapes et sous-étapes. */
+export function blockPaths(def: Definition): { path: Path; block: Block }[] {
+  const out: { path: Path; block: Block }[] = []
+  const visitBlock = (block: Block, path: Path) => {
+    out.push({ path, block })
+    for (const s of SLOTS) (block[s] ?? []).forEach((child, i) => visitBlock(child, [...path, s, i]))
+  }
+  const visitNode = (node: ConditionNode, path: Path) => {
+    if (isBlock(node)) visitBlock(node, path)
+    else if ('all' in node) node.all.forEach((c, i) => visitNode(c, [...path, 'all', i]))
+    else if ('any' in node) node.any.forEach((c, i) => visitNode(c, [...path, 'any', i]))
+    else if ('not' in node) visitNode(node.not, [...path, 'not'])
+  }
+  if (def.trigger) visitBlock(def.trigger, ['trigger'])
+  def.conditions.forEach((c, i) => visitNode(c, ['conditions', i]))
+  def.steps.forEach((s, i) => visitBlock(s, ['steps', i]))
+  return out
 }
 
 export type FieldErrorCode =
@@ -206,8 +261,22 @@ export function newBlock(brick: Brick): Block {
   return { key: brick.key, version: brick.version, params }
 }
 
-/** Un paramètre de la définition est encore à compléter : l'automatisation ne peut pas être activée. */
-export const hasToFill = (def: Definition): boolean => blocksOf(def).some(b => Object.values(b.params ?? {}).some(isToFill))
+/** Définition envoyée : pour chaque bloc, seulement les paramètres de son schéma qui sont visibles. */
+export function definitionToSend(def: Definition, catalog: Catalog): Definition {
+  const block = (b: Block): Block => {
+    const brick = catalog.bricks.find(x => x.key === b.key)
+    const out: Block = { key: b.key, version: b.version, params: brick ? paramsToSend(brick.params, b.params ?? {}) : b.params ?? {} }
+    for (const s of SLOTS) if (Array.isArray(b[s])) out[s] = b[s]!.map(block)
+    return out
+  }
+  const node = (n: ConditionNode): ConditionNode => {
+    if (isBlock(n)) return block(n)
+    if ('all' in n) return { all: n.all.map(node) }
+    if ('any' in n) return { any: n.any.map(node) }
+    return { not: node(n.not) }
+  }
+  return { trigger: def.trigger ? block(def.trigger) : null, conditions: def.conditions.map(node), steps: def.steps.map(block) }
+}
 
 export const jsonText = (v: unknown): string => (v === undefined ? '' : JSON.stringify(v, null, 2))
 export function parseJson(text: string): { value: unknown } | { error: 'json' } {
@@ -238,4 +307,6 @@ const ERROR_TEXT: Record<FieldErrorCode, string> = {
 }
 export const fieldErrorText = (e: FieldError, t: Translate): string => t(ERROR_TEXT[e.code], e.params)
 
-export const CHAIN_FORM_TEXTS: readonly string[] = [...Object.values(ERROR_TEXT), ...DURATION_UNITS.map(u => u.label)]
+export const CHAIN_FORM_TEXTS: readonly string[] = [
+  ...Object.values(ERROR_TEXT), ...DURATION_UNITS.map(u => u.label), ...Object.values(SLOT_LABEL), ...Object.values(VAR_TYPE_LABEL),
+]

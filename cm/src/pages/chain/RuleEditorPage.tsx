@@ -5,6 +5,7 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { ApiError } from '../../api'
 import { createRule, getChainCatalog, getRule, updateRule } from '../../api/chain'
 import type { Catalog, Rule } from '../../core/chain.ts'
+import { definitionToSend } from '../../core/chain-form.ts'
 import { Msg, Skeleton } from '../../components/ui'
 import { useLoad } from '../../session'
 import { t } from '../../i18n'
@@ -14,9 +15,10 @@ import SchemaForm from './SchemaForm'
 import StepList from './StepList'
 import TrialPanel from './TrialPanel'
 import {
-  blankDraft, blockFor, definitionToSend, fieldErrors, ruleDraft, sameDraft, serverAt, serverError, setBlock, shownInline,
-  templateDraft, type Draft, type EditorState, type ServerError,
+  blankDraft, blockFor, fieldErrors, ruleDraft, sameDraft, serverAt, serverError, setBlock, shownInline, templateDraft,
+  type Draft, type EditorState, type ServerError,
 } from './editor-logic'
+import { ruleIdOf } from './journal-logic'
 import { ruleHref } from './rules-logic'
 
 function Section({ title, hint, error, children }: { title: string; hint: string; error: string | null; children: ReactNode }) {
@@ -43,12 +45,17 @@ function Editor({ catalog, rule: loaded, start, templateMissing }: {
   const [saving, setSaving] = useState(false)
   const [server, setServer] = useState<ServerError | null>(null)
   const [ok, setOk] = useState('')
+  const [gen, setGen] = useState(0)
 
   const def = draft.definition
   const errors = fieldErrors(def, catalog, t, rule?.enabled ?? false)
   const ed: EditorState = {
-    catalog, def, server, errors: tried ? errors : {},
-    change: next => { setDraft(d => ({ ...d, definition: next })); setOk('') },
+    catalog, def, server, gen, errors: tried ? errors : {},
+    change: (next, structural = false) => {
+      setDraft(d => ({ ...d, definition: next }))
+      setOk('')
+      if (structural) setGen(g => g + 1)
+    },
   }
   const dirty = !rule || !sameDraft(draft, saved)
 
@@ -114,7 +121,14 @@ function Editor({ catalog, rule: loaded, start, templateMissing }: {
 
 export default function RuleEditorPage() {
   const { id } = useParams()
-  const ruleId = id === undefined ? null : Number(id)
+  const ruleId = id === undefined ? null : ruleIdOf(id)
+  if (id !== undefined && ruleId === null) {
+    return <div className="col"><h1>{t('Page introuvable')}</h1><Link to="/chain">{t('Chain Maker')}</Link></div>
+  }
+  return <EditorPage ruleId={ruleId} />
+}
+
+function EditorPage({ ruleId }: { ruleId: number | null }) {
   const modele = useSearchParams()[0].get('modele')
   const { data, error, loading } = useLoad(
     () => Promise.all([getChainCatalog(), ruleId === null ? Promise.resolve(null) : getRule(ruleId)])

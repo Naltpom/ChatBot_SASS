@@ -25,6 +25,8 @@ const EN: Record<string, string> = {
   'plafond atteint': 'cap reached',
   'plafond du plan': 'plan limit',
   'conditions non remplies': 'conditions not met',
+  'erreur interne': 'internal error',
+  '{reason} ({detail})': '{reason} ({detail})',
   'réussie': 'succeeded',
   'ignorée': 'skipped',
   'Active': 'Active',

@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom'
-import type { CardTone, Catalog, Rule } from '../../core/chain.ts'
+import { ruleCard, type CardTone, type Catalog, type Rule } from '../../core/chain.ts'
 import { t } from '../../i18n'
-import { ruleCard, ruleHref } from './rules-logic'
+import { ruleHref } from './rules-logic'
 import '../settings/notifications.css'
 
 const TONE_COLOR: Record<CardTone, string> = { ok: 'var(--ok)', muted: 'var(--muted)', danger: 'var(--danger)' }

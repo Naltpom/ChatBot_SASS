@@ -50,8 +50,6 @@ export interface Brick {
   outputs: Record<string, string>
   effect?: BrickEffect
   needs?: string[]
-  /** Coupée pour la personne : affichée « coupée », jamais ajoutable. */
-  cut?: boolean
 }
 
 export type MissingReason = 'cut' | 'announced' | 'absent'
@@ -114,11 +112,12 @@ export interface Rule {
 export interface RuleVersion { version: number; definition: Definition; by_user_id: number | null; at: string }
 
 export type RunStatus = 'running' | 'waiting' | 'succeeded' | 'failed' | 'skipped' | 'cancelled'
+export type StepStatus = 'ok' | 'skipped' | 'failed' | 'waiting'
 export interface Step {
   idx: number
   brick_key: string
   brick_version: number
-  status: RunStatus
+  status: StepStatus
   reason_code: string | null
   input: unknown
   output: unknown
@@ -154,12 +153,15 @@ export const chainRuleVersionsPath = (id: number) => `${BASE}/rules/${id}/versio
 export const chainRuleRunsPath = (id: number, before?: number) =>
   `${BASE}/rules/${id}/runs${before === undefined ? '' : `?before=${before}`}`
 export const chainRunPath = (id: number) => `${BASE}/runs/${id}`
+/** Exécutions par page de l'API : une page moins pleine est la dernière. */
+export const RUNS_PAGE = 50
 
 export type ReasonCode =
   | 'already_present' | 'removed' | 'access_removed' | 'brick_cut' | 'brick_missing' | 'brick_outdated' | 'quota'
-  | 'timeout' | 'depth_max' | 'hourly_cap' | 'plan_limit' | 'condition_false'
+  | 'timeout' | 'depth_max' | 'hourly_cap' | 'plan_limit' | 'condition_false' | 'internal'
 const TEXT = {
   unknownReason: 'raison inconnue ({code})',
+  reasonDetail: '{reason} ({detail})',
   skipped: 'ignorée : {reason}',
   days: '{n} j',
   hours: '{n} h',
@@ -175,6 +177,7 @@ const TEXT = {
   then: 'alors {x}',
   muted: '{n} déclenchements ignorés : brique coupée',
   trial: 'Essai : {n} fois en 7 jours (version {v})',
+  toFill: 'À compléter avant d’activer.',
 }
 const CARD_LABEL = { on: 'Active', off: 'Inactive', blocked: 'Bloquée', stopped: 'Arrêtée' } as const
 
@@ -191,6 +194,7 @@ const REASON_TEXT: Record<ReasonCode, string> = {
   hourly_cap: 'plafond atteint',
   plan_limit: 'plafond du plan',
   condition_false: 'conditions non remplies',
+  internal: 'erreur interne',
 }
 /** « brick_missing:content.video.age » → { code: 'brick_missing', detail: 'content.video.age' }. */
 export function parseReason(reason: string | null | undefined): { code: string; detail: string | null } {
@@ -203,14 +207,24 @@ export function reasonLabel(reason: string | null | undefined, t: Translate): st
   const text = (REASON_TEXT as Record<string, string | undefined>)[code]
   return text ? t(text) : t(TEXT.unknownReason, { code })
 }
+/** Raison lisible ; le détail d'une raison de brique (brick_missing:<clé>) donne le nom de la brique. */
+export function reasonText(reason: string, catalog: Catalog, t: Translate): string {
+  const { detail } = parseReason(reason)
+  const label = reasonLabel(reason, t)
+  if (!detail) return label
+  return t(TEXT.reasonDetail, { reason: label, detail: catalog.bricks.find(b => b.key === detail)?.label ?? detail })
+}
+/** Raison lisible d'un échec ou d'une attente ; celle d'une exécution ou d'une étape ignorée est déjà dans son statut. */
+export const failureReason = (status: string, reason: string | null | undefined, catalog: Catalog, t: Translate): string | null =>
+  reason && (status === 'failed' || status === 'waiting') ? reasonText(reason, catalog, t) : null
 
 const RUN_STATUS_TEXT: Record<RunStatus, string> = {
   running: 'en cours', waiting: 'en attente', succeeded: 'réussie', failed: 'en échec', skipped: 'ignorée',
   cancelled: 'annulée',
 }
-/** Statut d'une exécution ou d'une étape, avec sa raison : « ignorée : déjà présente ». */
+/** Statut d'une exécution ou d'une étape (une étape réussie vaut « ok »), avec sa raison : « ignorée : déjà présente ». */
 export function runStatusLabel(status: string, reason: string | null | undefined, t: Translate): string {
-  const text = (RUN_STATUS_TEXT as Record<string, string | undefined>)[status]
+  const text = (RUN_STATUS_TEXT as Record<string, string | undefined>)[status === 'ok' ? 'succeeded' : status]
   const label = text ? t(text) : status
   return reason && status === 'skipped' ? t(TEXT.skipped, { reason: reasonLabel(reason, t) }) : label
 }
@@ -296,11 +310,14 @@ export function ruleSummary(def: Definition, catalog: Catalog, t: Translate): st
   return parts.join(' · ')
 }
 
-/** Clés des briques de la définition absentes du catalogue de la personne ou coupées pour elle. */
+/** Clés des briques de la définition absentes du catalogue de la personne, qui n'y montre pas les briques coupées. */
 export function missingBricks(def: Definition, catalog: Catalog): string[] {
-  const open = new Set(catalog.bricks.filter(b => !b.cut).map(b => b.key))
+  const open = new Set(catalog.bricks.map(b => b.key))
   return [...new Set(blocksOf(def).map(b => b.key))].filter(k => !open.has(k))
 }
+
+/** Un paramètre de la définition est encore à compléter : l'automatisation ne peut pas être activée. */
+export const hasToFill = (def: Definition): boolean => blocksOf(def).some(b => Object.values(b.params ?? {}).some(isToFill))
 
 export type CardTone = 'ok' | 'muted' | 'danger'
 export interface CardState {
@@ -329,9 +346,43 @@ export function cardState(rule: Rule, catalog: Catalog, t: Translate): CardState
     muted: rule.muted_count > 0 ? t(TEXT.muted, { n: rule.muted_count }) : null,
     trial: trial ? t(TEXT.trial, { n: trial.count, v: trial.version }) : null,
     trialStale: !!trial && trial.version !== rule.version,
-    reactivable: state === 'blocked' && missingBricks(rule.definition, catalog).length === 0,
-    canToggle: state !== 'blocked',
+    reactivable: (state === 'blocked' && missingBricks(rule.definition, catalog).length === 0) || state === 'stopped',
+    canToggle: state === 'on' || state === 'off',
   }
+}
+
+export interface RuleCardView extends CardState {
+  summary: string
+  /** Conditions et étapes absentes de la phrase de la carte, affichées « +N ». */
+  more: string[]
+  checked: boolean
+  /** Raison pour laquelle l'interrupteur est grisé, sinon null. */
+  toggleHint: string | null
+  toggleDisabled: boolean
+}
+
+export function ruleCard(rule: Rule, catalog: Catalog, t: Translate): RuleCardView {
+  const state = cardState(rule, catalog, t)
+  const s = ruleSentences(rule.definition, catalog, t)
+  const blockedByFill = state.state !== 'on' && hasToFill(rule.definition)
+  return {
+    ...state,
+    summary: ruleSummary(rule.definition, catalog, t),
+    more: [...s.conditions.slice(1), ...s.steps.slice(1)],
+    checked: state.state === 'on',
+    toggleHint: state.canToggle && blockedByFill ? t(TEXT.toFill) : null,
+    toggleDisabled: !state.canToggle || blockedByFill,
+  }
+}
+
+const STATE_ORDER: Record<CardState['state'], number> = { blocked: 0, stopped: 1, on: 2, off: 3 }
+const same: Translate = k => k
+
+/** Celles qui demandent une action d'abord (bloquées, arrêtées), puis actives, puis inactives ; les plus récemment
+ *  modifiées en tête dans chaque groupe. */
+export function sortRules(rules: readonly Rule[], catalog: Catalog): Rule[] {
+  const rank = (r: Rule) => STATE_ORDER[cardState(r, catalog, same).state]
+  return [...rules].sort((a, b) => rank(a) - rank(b) || b.updated_at.localeCompare(a.updated_at) || b.id - a.id)
 }
 
 /** Tous les textes rendus par ce module (clés françaises), `{list} et {last}` de planning-actions compris. */

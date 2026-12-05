@@ -1,22 +1,13 @@
 // Éditeur d'une automatisation (/chain/new, /chain/:id/edit) : brouillon, blocs ajoutés, déplacés et retirés à tout
-// niveau, modèles, erreurs par champ, variables offertes et définition envoyée. Champs et validation d'un bloc :
-// ../../core/chain-form.ts, communs avec l'app.
+// niveau, modèles, erreurs par champ et place d'une erreur de l'API. Champs, validation, chemins des blocs, variables
+// offertes et définition envoyée : ../../core/chain-form.ts, communs avec l'app.
 import {
   isBlock, type Block, type Brick, type BrickKind, type Catalog, type Choice, type ConditionNode, type Definition, type Rule,
 } from '../../core/chain.ts'
 import {
-  fieldErrorText, newBlock, paramsToSend, ruleVariables, validateParams, type Field, type Variable,
+  blockPaths, blockVariables, fieldErrorText, newBlock, validateParams, type Field, type Path,
 } from '../../core/chain-form.ts'
 import type { Translate } from '../../core/planning-actions.ts'
-
-/** Adresse d'un nœud dans la définition : ['steps', 0, 'then', 1], ['conditions', 2, 'all', 0], ['trigger']. */
-export type Path = (string | number)[]
-export type Slot = 'then' | 'else' | 'steps'
-const SLOTS: readonly Slot[] = ['then', 'else', 'steps']
-
-/** Sous-étapes des blocs de contrôle de Chain (docs/CM_CHAIN.md) ; un autre bloc ne montre que celles qu'il porte. */
-const CONTROL_SLOTS: Record<string, Slot[]> = { 'chain.flow.if': ['then', 'else'], 'chain.flow.for_each': ['steps'] }
-export const SLOT_LABEL: Record<Slot, string> = { then: 'Si oui', else: 'Sinon', steps: 'Pour chaque élément' }
 
 export interface Draft { title: string; definition: Definition }
 
@@ -100,56 +91,22 @@ export function toggleGroup(def: Definition, path: Path): Definition {
   return def
 }
 
-/** Briques d'un type pour le choix d'un bloc : ouvertes, puis coupées (affichées, jamais ajoutables). */
-export function pickerBricks(catalog: Catalog, kind: BrickKind): { open: Brick[]; cut: Brick[] } {
-  const ofKind = catalog.bricks.filter(b => b.kind === kind).sort((a, b) => a.label.localeCompare(b.label))
-  return { open: ofKind.filter(b => !b.cut), cut: ofKind.filter(b => b.cut) }
-}
+/** Briques d'un type pour le choix d'un bloc, par nom. */
+export const pickerBricks = (catalog: Catalog, kind: BrickKind): Brick[] =>
+  catalog.bricks.filter(b => b.kind === kind).sort((a, b) => a.label.localeCompare(b.label))
 
-/** Bloc neuf d'une brique ouverte ; null pour une brique coupée ou absente. */
+/** Bloc neuf d'une brique du catalogue ; null pour une brique absente. */
 export function blockFor(catalog: Catalog, key: string): Block | null {
   const brick = catalog.bricks.find(b => b.key === key)
-  return brick && !brick.cut ? newBlock(brick) : null
+  return brick ? newBlock(brick) : null
 }
 
 export const brickOf = (catalog: Catalog, key: string): Brick | undefined => catalog.bricks.find(b => b.key === key)
-
-export function slotsOf(block: Block): Slot[] {
-  const declared = CONTROL_SLOTS[block.key] ?? []
-  return SLOTS.filter(s => declared.includes(s) || Array.isArray(block[s]))
-}
-
-/** Variables offertes au bloc : celles du déclencheur pour les conditions, plus celles des étapes précédentes pour
- *  une étape et ses sous-étapes. */
-export function varsFor(def: Definition, catalog: Catalog, path: Path): Variable[] {
-  if (path[0] === 'steps') return ruleVariables(def, catalog, Number(path[1]))
-  if (path[0] === 'conditions') return ruleVariables(def, catalog, 0)
-  return []
-}
 
 /** Adresse au format des erreurs de l'API : étapes de tête comptées à partir de 1 (`steps.1.then.0`). */
 export const apiPath = (path: Path): string =>
   path.map((k, i) => (i === 1 && path[0] === 'steps' ? Number(k) + 1 : k)).join('.')
 export const fieldKey = (path: Path, name: string): string => `${apiPath(path)}.params.${name}`
-
-/** Chaque bloc de la définition avec son adresse. */
-export function blockPaths(def: Definition): { path: Path; block: Block }[] {
-  const out: { path: Path; block: Block }[] = []
-  const visitBlock = (b: Block, p: Path) => {
-    out.push({ path: p, block: b })
-    for (const s of SLOTS) b[s]?.forEach((c, i) => visitBlock(c, [...p, s, i]))
-  }
-  const visitCondition = (n: ConditionNode, p: Path) => {
-    if (isBlock(n)) visitBlock(n, p)
-    else if ('all' in n) n.all.forEach((c, i) => visitCondition(c, [...p, 'all', i]))
-    else if ('any' in n) n.any.forEach((c, i) => visitCondition(c, [...p, 'any', i]))
-    else visitCondition(n.not, [...p, 'not'])
-  }
-  if (def.trigger) visitBlock(def.trigger, ['trigger'])
-  def.conditions.forEach((c, i) => visitCondition(c, ['conditions', i]))
-  def.steps.forEach((s, i) => visitBlock(s, ['steps', i]))
-  return out
-}
 
 /** Erreurs de saisie par champ (`fieldKey`), contrôlées comme l'API le fera ; `activating` : l'automatisation est
  *  active, un champ à compléter est donc refusé. */
@@ -159,34 +116,11 @@ export function fieldErrors(def: Definition, catalog: Catalog, t: Translate, act
     const brick = brickOf(catalog, block.key)
     if (!brick) continue
     const errors = validateParams(brick.params, block.params ?? {}, {
-      choices: catalog.choices, vars: varsFor(def, catalog, path), activating,
+      choices: catalog.choices, vars: blockVariables(def, catalog, path), activating,
     })
     for (const e of errors) out[fieldKey(path, e.name)] = fieldErrorText(e, t)
   }
   return out
-}
-
-function sendBlock(block: Block, catalog: Catalog): Block {
-  const brick = brickOf(catalog, block.key)
-  const out: Block = { key: block.key, version: block.version, params: brick ? paramsToSend(brick.params, block.params ?? {}) : block.params }
-  for (const s of SLOTS) if (block[s]) out[s] = block[s]!.map(c => sendBlock(c, catalog))
-  return out
-}
-
-function sendCondition(n: ConditionNode, catalog: Catalog): ConditionNode {
-  if (isBlock(n)) return sendBlock(n, catalog)
-  if ('all' in n) return { all: n.all.map(c => sendCondition(c, catalog)) }
-  if ('any' in n) return { any: n.any.map(c => sendCondition(c, catalog)) }
-  return { not: sendCondition(n.not, catalog) }
-}
-
-/** Définition enregistrée : par bloc, seulement les paramètres de son schéma qui sont affichés. */
-export function definitionToSend(def: Definition, catalog: Catalog): Definition {
-  return {
-    trigger: def.trigger ? sendBlock(def.trigger, catalog) : null,
-    conditions: def.conditions.map(c => sendCondition(c, catalog)),
-    steps: def.steps.map(s => sendBlock(s, catalog)),
-  }
 }
 
 /** Erreur 422 de l'API : `path` désigne le titre, une section, un bloc ou un champ. */
@@ -209,12 +143,12 @@ export function shownInline(path: string | null, def: Definition): boolean {
 export interface EditorState {
   catalog: Catalog
   def: Definition
-  change: (def: Definition) => void
+  /** `structural` : bloc retiré, déplacé ou regroupé ; `gen` change et les blocs se redessinent avec leurs saisies. */
+  change: (def: Definition, structural?: boolean) => void
+  gen: number
   errors: Record<string, string>
   server: ServerError | null
 }
-
-export const isVariable = (v: unknown): v is string => typeof v === 'string' && /^\{\{\s*[\w.]+\s*\}\}$/.test(v)
 
 /** Valeur d'une option choisie dans une liste (le navigateur rend toujours un texte). */
 export const optionValue = (options: readonly Choice[], raw: string): string | number | undefined =>
@@ -247,5 +181,3 @@ const EXAMPLE_MAX = 10
 /** Exemples de l'essai : 10 au plus, chacun en une ligne. */
 export const trialExamples = (examples: readonly unknown[]): string[] =>
   examples.slice(0, EXAMPLE_MAX).map(x => (typeof x === 'string' ? x : JSON.stringify(x)))
-
-export const EDITOR_LOGIC_TEXTS: readonly string[] = Object.values(SLOT_LABEL)

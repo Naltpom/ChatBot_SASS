@@ -4,7 +4,7 @@ import { t } from '../../../lib/i18n'
 import { Button, Card, Chip, IconButton, Row, Seg } from '../../../ui/kit'
 import { space, useTheme } from '../../../ui/theme'
 import { isBlock, type ConditionNode } from '../../../core/chain.ts'
-import { type Path } from './editor-logic.ts'
+import type { Path } from '../../../core/chain-form.ts'
 import { BlockCard, useEditor } from './SchemaFields'
 
 type Op = 'all' | 'any'
