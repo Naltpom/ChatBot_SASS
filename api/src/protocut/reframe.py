@@ -23,7 +23,7 @@ def face_centers(video: Path, start: float, end: float, step: float = 0.5) -> li
         import cv2
     except ImportError:
         return []
-    faces = _Faces()
+    faces = Faces()
     cap = cv2.VideoCapture(str(video))
     if not cap.isOpened():
         return []
@@ -38,7 +38,7 @@ def face_centers(video: Path, start: float, end: float, step: float = 0.5) -> li
             h, w = frame.shape[:2]
             scale = WORK_H / h
             small = cv2.resize(frame, (int(w * scale), WORK_H), interpolation=cv2.INTER_AREA)
-            found = faces.detect(small)
+            found = faces.detect(small, min_size=28)
             if found:
                 f = max(found, key=lambda f: f[2] * f[3])
                 out.append((round(t - start, 2), f[5] / small.shape[1]))
@@ -70,6 +70,9 @@ LOST_S = 1.0          # élément introuvable plus longtemps que ça : suivi arr
 VIT_OK = 0.30         # score VitTrack au-dessous duquel l'élément est tenu pour perdu sur cette image
 FLOW_OK = 0.7         # idem pour le suivi sans réseau (corrélation avec la vignette)
 BACK_CHUNK_S = 4.0    # vers l'arrière : morceaux de 4 s décodés puis lus à l'envers (mémoire bornée)
+# Visage plus petit que cette part de la zone : la zone montre autre chose qu'une personne (jeu avec une petite facecam)
+# et n'est pas recentrée sur son nez.
+NOSE_MIN_SHARE = 0.04
 
 
 def _ppm_header(f) -> tuple[int, int] | None:
@@ -172,8 +175,10 @@ def _iter_back(video: Path, start: float, t0: float, fps: float):
         j += n
 
 
-class _Faces:
-    """Détecteur de visages : YuNet (réseau ONNX d'opencv_zoo) si possible, sinon Haar (livré avec OpenCV)."""
+class Faces:
+    """Détecteur de visages : YuNet (réseau ONNX d'opencv_zoo) si possible, sinon Haar (livré avec OpenCV).
+    `detect` rend la place du nez ; `__call__` et `near` rendent (x, y, w, h, score), `near(…, nose=True)` y ajoute le
+    nez."""
 
     # Haar ne donne pas de repères : place moyenne du bout du nez dans sa boîte d'un visage de face.
     HAAR_NOSE = (0.5, 0.58)
@@ -192,23 +197,26 @@ class _Faces:
             self.haar = cv2.CascadeClassifier(cv2.data.haarcascades + "haarcascade_frontalface_default.xml")
         self.method = "yunet" if self.yn is not None else "haar"
 
-    def near(self, img, box, k: float = 2.2) -> list[tuple[float, float, float, float, float]]:
-        """Visages dans la région autour de `box` (centre ± k × son côté) : bien plus rapide que l'image entière."""
+    def near(self, img, box, k: float = 2.2, nose: bool = False) -> list[tuple]:
+        """Visages dans la région autour de `box` (centre ± k × son côté) : bien plus rapide que l'image entière.
+        [(x, y, w, h, score)] en pixels de l'image, plus (x du nez, y du nez) si `nose`."""
         H, W = img.shape[:2]
-        x, y, w, h = box
+        x, y, w, h = box[:4]
         r = k * max(w, h, 24.0)
         x0, y0 = int(max(0, x + w / 2 - r)), int(max(0, y + h / 2 - r))
         x1, y1 = int(min(W, x + w / 2 + r)), int(min(H, y + h / 2 + r))
         if x1 - x0 < 24 or y1 - y0 < 24:
             return []
-        return [(f[0] + x0, f[1] + y0, f[2], f[3], f[4]) for f in self(img[y0:y1, x0:x1])]
+        return [(f[0] + x0, f[1] + y0, f[2], f[3], f[4]) + ((f[5] + x0, f[6] + y0) if nose else ())
+                for f in self.detect(img[y0:y1, x0:x1])]
 
     def __call__(self, img) -> list[tuple[float, float, float, float, float]]:
         """[(x, y, w, h, score)] en pixels de l'image."""
         return [f[:5] for f in self.detect(img)]
 
-    def detect(self, img) -> list[tuple[float, float, float, float, float, float, float]]:
-        """[(x, y, w, h, score, x du nez, y du nez)] en pixels de l'image (BGR)."""
+    def detect(self, img, min_size: int = 20) -> list[tuple[float, float, float, float, float, float, float]]:
+        """[(x, y, w, h, score, x du nez, y du nez)] en pixels de l'image (BGR). `min_size` : côté minimal (px) d'un
+        visage de Haar, plus grand pour moins de faux visages ; YuNet trie par son score."""
         h, w = img.shape[:2]
         if self.yn is not None:
             self.yn.setInputSize((w, h))
@@ -219,7 +227,7 @@ class _Faces:
             return [(float(f[0]), float(f[1]), float(f[2]), float(f[3]), float(f[14]), float(f[8]), float(f[9]))
                     for f in found if f[2] > 4 and f[3] > 4]
         gray = self.cv2.equalizeHist(self.cv2.cvtColor(img, self.cv2.COLOR_BGR2GRAY))
-        found = self.haar.detectMultiScale(gray, scaleFactor=1.1, minNeighbors=5, minSize=(20, 20))
+        found = self.haar.detectMultiScale(gray, scaleFactor=1.1, minNeighbors=5, minSize=(min_size, min_size))
         nx, ny = self.HAAR_NOSE
         return [(float(x), float(y), float(fw), float(fh), 0.8, float(x + fw * nx), float(y + fh * ny))
                 for x, y, fw, fh in found]
@@ -415,14 +423,16 @@ class _Tracker:
         return box, conf
 
 
-def _follow(frames, seed_img, seed_box, face_mode: bool, faces, fps: float) -> list:
+def _follow(frames, seed_img, seed_box, face_mode: bool, faces, fps: float, nose: bool = False) -> list:
     """Suit `seed_box` (pixels, x, y, w, h) sur les images de `frames` (qui s'éloignent de l'image de départ). En mode
     visage, la boîte est le visage : détecté à chaque image (le plus proche de la place prévue, taille voisine), le
     traqueur ne fait que boucher les trous. Rend [(t, boîte, confiance 0-1 ou None si perdu sur cette image)] jusqu'à
-    ce que l'élément soit perdu plus de LOST_S secondes (images perdues de la fin retirées)."""
+    ce que l'élément soit perdu plus de LOST_S secondes (images perdues de la fin retirées). Avec `nose`, la boîte d'un
+    visage détecté porte la place du nez en 5e et 6e valeur."""
+    seed_box = tuple(seed_box[:4])
     tracker = None if face_mode else _Tracker(seed_img, seed_box)
     last_img = seed_img
-    prev = tuple(seed_box)
+    prev = seed_box
     vel = (0.0, 0.0)
     out: list = []
     miss = 0
@@ -434,7 +444,7 @@ def _follow(frames, seed_img, seed_box, face_mode: bool, faces, fps: float) -> l
         if face_mode:
             best, best_cost = None, 9.0
             pred = (pcx - prev[2] / 2, pcy - prev[3] / 2, prev[2], prev[3])
-            for f in faces.near(img, pred):
+            for f in faces.near(img, pred, nose=nose):
                 dist = ((f[0] + f[2] / 2 - pcx) ** 2 + (f[1] + f[3] / 2 - pcy) ** 2) ** 0.5 / max(prev[2], prev[3])
                 sr = f[2] / max(prev[2], 1e-6)
                 if dist < 1.5 and 0.6 < sr < 1.65:
@@ -442,7 +452,7 @@ def _follow(frames, seed_img, seed_box, face_mode: bool, faces, fps: float) -> l
                     if cost < best_cost:
                         best, best_cost = f, cost
             if best is not None:
-                box, conf = best[:4], min(1.0, 0.5 + best[4] / 2)
+                box, conf = tuple(best[:4]) + tuple(best[5:7]), min(1.0, 0.5 + best[4] / 2)
                 tracker = None
             else:
                 # Pas de visage (profil, flou, main devant) : le traqueur générique part du dernier visage vu.
@@ -473,7 +483,7 @@ def _follow(frames, seed_img, seed_box, face_mode: bool, faces, fps: float) -> l
         miss = 0
         ncx, ncy = box[0] + box[2] / 2, box[1] + box[3] / 2
         vel = (0.6 * (ncx - (prev[0] + prev[2] / 2)) + 0.4 * vel[0], 0.6 * (ncy - (prev[1] + prev[3] / 2)) + 0.4 * vel[1])
-        prev = tuple(box)
+        prev = tuple(box[:4])
         last_img = img
         out.append((t, tuple(box), conf))
     while out and out[-1][1] is None:
@@ -504,14 +514,16 @@ def _smooth(ts: list[float], vals: list[float], sigma: float) -> list[float]:
     return out.tolist()
 
 
-def track_object(video: Path, start: float, end: float, t0: float, box, fps: float = 8.0) -> dict:
+def track_object(video: Path, start: float, end: float, t0: float, box, fps: float = 8.0, on_nose: bool = False) -> dict:
     """Suit l'élément de la zone `box` ({x, y, w, h} ou (x, y, w, h) : coin haut-gauche et taille en parts de l'image),
     juste à l'instant absolu `t0`, vers l'avant jusqu'à `end` et vers l'arrière jusqu'à `start`, sur des images de
     360 px de haut décodées par ffmpeg (`fps` par seconde).
 
     - La zone contient un visage (YuNet, sinon Haar) : le visage est détecté à chaque image et relié au précédent
       (place prévue, taille voisine) ; la boîte garde sa place et sa taille par rapport au visage. VitTrack bouche les
-      images sans détection (visage de profil, flou).
+      images sans détection (visage de profil, flou). Avec `on_nose`, un visage d'au moins NOSE_MIN_SHARE de la zone
+      et son nez dans la zone, le centre horizontal de la boîte est le nez à chaque image (hauteur et taille gardées
+      par rapport au visage) ; sans, la zone choisie garde son décalage par rapport au visage.
     - Sinon : VitTrack (réseau siamois d'opencv_zoo : position, taille et score), ou à défaut flot optique + corrélation.
     Perdu plus de LOST_S s : le suivi s'arrête de ce côté. Trajectoire lissée sans retard, trous bouchés, gardée dans
     l'image.
@@ -540,11 +552,12 @@ def track_object(video: Path, start: float, end: float, t0: float, box, fps: flo
         seed_img = seed[1]
         fh, fw = seed_img.shape[:2]
         sbox = (bx * fw, by * fh, bw * fw, bh * fh)
-        faces = _Faces()
+        faces = Faces()
         face_mode = False
         rel = None
+        nose_mode = False
         cands = []
-        for f in faces(seed_img):
+        for f in faces.detect(seed_img):
             fcx, fcy, area = f[0] + f[2] / 2, f[1] + f[3] / 2, f[2] * f[3]
             if (sbox[0] - 0.1 * sbox[2] <= fcx <= sbox[0] + 1.1 * sbox[2] and sbox[1] - 0.1 * sbox[3] <= fcy <= sbox[1] + 1.1 * sbox[3]
                     and 0.03 * sbox[2] * sbox[3] <= area <= 4 * sbox[2] * sbox[3]):
@@ -552,26 +565,43 @@ def track_object(video: Path, start: float, end: float, t0: float, box, fps: flo
         if cands:
             f = max(cands, key=lambda f: (_iou(f, sbox), f[2] * f[3]))
             face_mode = True
-            rel = ((sbox[0] + sbox[2] / 2 - (f[0] + f[2] / 2)) / f[2], (sbox[1] + sbox[3] / 2 - (f[1] + f[3] / 2)) / f[3],
-                   sbox[2] / f[2], sbox[3] / f[3])
-            tbox = tuple(f[:4])
+            nose_mode = (on_nose and f[2] * f[3] >= NOSE_MIN_SHARE * sbox[2] * sbox[3]
+                         and sbox[0] < f[5] < sbox[0] + sbox[2] and sbox[1] < f[6] < sbox[1] + sbox[3])
+            if nose_mode:
+                # Décalage vertical et taille rapportés au nez ; horizontalement, la boîte est centrée sur lui.
+                rel = (0.0, (sbox[1] + sbox[3] / 2 - f[6]) / f[3], sbox[2] / f[2], sbox[3] / f[3])
+                tbox = tuple(f[:4]) + (f[5], f[6])
+            else:
+                rel = ((sbox[0] + sbox[2] / 2 - (f[0] + f[2] / 2)) / f[2], (sbox[1] + sbox[3] / 2 - (f[1] + f[3] / 2)) / f[3],
+                       sbox[2] / f[2], sbox[3] / f[3])
+                tbox = tuple(f[:4])
         else:
             tbox = sbox
-        forward = _follow((fr for fr in fwd if fr[0] <= end + 1e-3), seed_img, tbox, face_mode, faces, fps)
+        forward = _follow((fr for fr in fwd if fr[0] <= end + 1e-3), seed_img, tbox, face_mode, faces, fps, nose_mode)
     finally:
         fwd.close()
-    backward = _follow(_iter_back(video, start, t0, fps), seed_img, tbox, face_mode, faces, fps) if t0 > start + 0.5 / fps else []
+    backward = (_follow(_iter_back(video, start, t0, fps), seed_img, tbox, face_mode, faces, fps, nose_mode)
+                if t0 > start + 0.5 / fps else [])
     seq = list(reversed(backward)) + [(seed[0], tbox, 1.0)] + forward
     method = "face" if face_mode else ("vit" if _has_vit() else "flow")
 
-    # Boîte suivie → boîte du calque (en mode visage : place et taille gardées par rapport au visage), en parts.
+    # Boîte suivie → boîte du calque (en mode visage : place et taille gardées par rapport au visage, ou au nez), en
+    # parts.
     rows = []
+    # Place du nez dans la boîte du visage (parts de la boîte), reprise de la dernière détection quand le traqueur
+    # bouche un trou et ne donne que la boîte.
+    nose_off = ((tbox[4] - tbox[0]) / tbox[2] - 0.5, (tbox[5] - tbox[1]) / tbox[3] - 0.5) if nose_mode else None
     for t, b, conf in seq:
         if b is None:
             rows.append((t, None, 0.0))
             continue
-        x, y, w, h = b
-        if rel:
+        x, y, w, h = b[:4]
+        if nose_mode:
+            if len(b) >= 6:
+                nose_off = ((b[4] - x) / w - 0.5, (b[5] - y) / h - 0.5)
+            cx, cy = x + w / 2 + nose_off[0] * w, y + h / 2 + nose_off[1] * h + rel[1] * h
+            w, h = rel[2] * w, rel[3] * h
+        elif rel:
             cx, cy = x + w / 2 + rel[0] * w, y + h / 2 + rel[1] * h
             w, h = rel[2] * w, rel[3] * h
         else:
@@ -801,7 +831,7 @@ def detect_candidates(video: Path, start: float, end: float, t: Optional[float] 
 
     items: list[dict] = []
     # Visages : une image sur deux au plus (24 au plus).
-    faces = _Faces(threshold=0.75)
+    faces = Faces(threshold=0.75)
     fstep = max(1, n // 24)
     per = [(k, [(frac(f[:4]), f[4]) for f in faces(frames[k][1])]) for k in range(0, n, fstep)]
     sampled = len(per)

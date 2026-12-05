@@ -1,7 +1,8 @@
 """Montage proposé par l'IA pour un moment : Claude regarde quelques images du moment (avec les visages repérés par OpenCV et
 la transcription) et rend une mise en page par calques (modèle, zones prises dans la vidéo, placement sur l'image verticale,
-ordre, éléments à suivre et quand les montrer, effets). Ses boîtes sont recalées ensuite : la zone d'une tête sur le
-visage détecté, un élément suivi par le traqueur (reframe.track_object).
+ordre, éléments à suivre et quand les montrer, effets). Ses boîtes sont recalées ensuite : la zone du calque qui
+montre une personne (visage d'au moins reframe.NOSE_MIN_SHARE de la zone, un seul calque par visage) centrée sur son
+nez, un élément suivi par le traqueur (reframe.track_object, calé sur le nez s'il suit cette personne).
 
 Le format rendu est celui de compose.py (champ `composition` d'un clip, `layout` = « compose »), plus l'auto-critique
 de Claude : `score` (0-100 ou None) et `advice` (conseils en français), lus par kpis.montage_score.
@@ -101,7 +102,7 @@ def faces(images: list[tuple[float, bytes]]) -> list[tuple[float, list[list[floa
         import numpy as np
     except ImportError:
         return []
-    detector = reframe._Faces()
+    detector = reframe.Faces()
     out = []
     for t, jpg in images:
         img = cv2.imdecode(np.frombuffer(jpg, np.uint8), cv2.IMREAD_COLOR)
@@ -109,7 +110,7 @@ def faces(images: list[tuple[float, bytes]]) -> list[tuple[float, list[list[floa
             continue
         h, w = img.shape[:2]
         out.append((t, [[round(x / w, 3), round(y / h, 3), round(fw / w, 3), round(fh / h, 3), round(nx / w, 3), round(ny / h, 3)]
-                        for x, y, fw, fh, _, nx, ny in detector.detect(img)]))
+                        for x, y, fw, fh, _, nx, ny in detector.detect(img, min_size=24)]))
     return out
 
 
@@ -119,21 +120,103 @@ def _clamp_box(b: dict) -> dict:
     return {"x": round(x, 4), "y": round(y, 4), "w": round(w, 4), "h": round(h, 4)}
 
 
-def snap_face(src: dict, dst: dict, face_boxes: list[list[float]], ratio: float) -> dict:
-    """Zone d'une tête recalée sur le visage détecté le plus proche : visage agrandi (marges), au rapport de la zone dst."""
-    if not face_boxes:
-        return src
-    cx, cy = src["x"] + src["w"] / 2, src["y"] + src["h"] / 2
-    fx, fy, fw, fh = min(face_boxes, key=lambda f: (f[0] + f[2] / 2 - cx) ** 2 + (f[1] + f[3] / 2 - cy) ** 2)[:4]
-    if not (src["x"] - 0.1 <= fx + fw / 2 <= src["x"] + src["w"] + 0.1 and src["y"] - 0.1 <= fy + fh / 2 <= src["y"] + src["h"] + 0.1):
-        return src   # aucun visage dans la zone proposée : on garde celle de Claude
-    target = (dst["w"] * 1080) / max(dst["h"] * 1920, 1)        # rapport largeur / hauteur en pixels de la zone dst
-    h = min(fh * 2.6, 1.0)                                        # visage + épaules
-    w = h * target / ratio                                        # même rapport en pixels dans la source
+HEAD_NAMES = ("tête", "tete", "visage", "face", "cam", "personne", "streamer")
+
+
+def _is_head(name: str) -> bool:
+    return any(k in name.lower() for k in HEAD_NAMES)
+
+
+def _taken(src: dict, dst: dict, ratio: float) -> dict:
+    """Zone src réduite au rapport de dst autour de son centre (compose.taken_area, en parts de la source)."""
+    aspect = (dst["w"] * 1080) / max(dst["h"] * 1920, 1) / ratio   # largeur / hauteur en parts de la source
+    w, h = src["w"], src["h"]
+    if w / h > aspect:
+        w = h * aspect
+    else:
+        h = w / aspect
+    return {"x": src["x"] + (src["w"] - w) / 2, "y": src["y"] + (src["h"] - h) / 2, "w": w, "h": h}
+
+
+def _boxes(face_boxes: list[list[float]]) -> list[tuple]:
+    """Visages (x, y, w, h, x du nez, y du nez) ; une boîte sans nez prend la place moyenne de celui de Haar."""
+    hx, hy = reframe.Faces.HAAR_NOSE
+    return [tuple(b[:6]) if len(b) >= 6 else (*b[:4], b[0] + b[2] * hx, b[1] + b[3] * hy) for b in face_boxes]
+
+
+def _person(src: dict, dst: dict, face_boxes: list[list[float]], ratio: float, head: bool
+            ) -> Optional[tuple[tuple[float, float, float, float, float, float], float]]:
+    """Visage de la personne que montre le calque et sa part de la zone prise : ((x, y, w, h, x du nez, y du nez) en
+    parts, médiane des images où on la voit, part). Visage d'au moins reframe.NOSE_MIN_SHARE de la zone prise et nez
+    dans cette zone ; pour un calque de tête seulement, à 0,1 près si aucun nez n'y est (zone de Claude approximative) :
+    un jeu ou un objet à côté d'une facecam ne la montre pas. Parmi ces visages, celui dont le nez est le plus proche
+    du centre de la zone, pour qu'en duo chacun garde sa personne. None sinon."""
+    boxes = _boxes(face_boxes)
+    zone = _taken(src, dst, ratio)
+    area = zone["w"] * zone["h"]
+    big = [b for b in boxes if b[2] * b[3] >= reframe.NOSE_MIN_SHARE * area]
+
+    def within(b: tuple, m: float) -> bool:
+        return zone["x"] - m < b[4] < zone["x"] + zone["w"] + m and zone["y"] - m < b[5] < zone["y"] + zone["h"] + m
+
+    inside = [b for b in big if within(b, 0.0)] or ([b for b in big if within(b, 0.1)] if head else [])
+    if not inside:
+        return None
+    cx, cy = zone["x"] + zone["w"] / 2, zone["y"] + zone["h"] / 2
+    main = min(inside, key=lambda b: (b[4] - cx) ** 2 + (b[5] - cy) ** 2)
+    same = [b for b in inside if _same_face(b, main)]
+    face = tuple(sorted(b[k] for b in same)[len(same) // 2] for k in range(6))
+    return face, face[2] * face[3] / area
+
+
+def _same_face(a: tuple, b: tuple) -> bool:
+    return abs(a[4] - b[4]) <= 0.6 * max(a[2], b[2]) and abs(a[5] - b[5]) <= 0.6 * max(a[3], b[3])
+
+
+def _seen_noses(face: tuple, face_list: list, t0: float) -> list[float]:
+    """x du nez de la personne de `face`, vue sur l'image la plus proche de l'instant t0, sur chaque image du moment où
+    on la retrouve : de proche en proche, le visage de taille voisine dont le nez est le plus près du précédent."""
+    seed_t = min(face_list, key=lambda e: abs(e[0] - t0))[0]
+    out = [face[4]]
+    for side in (sorted((e for e in face_list if e[0] > seed_t), key=lambda e: e[0]),
+                 sorted((e for e in face_list if e[0] < seed_t), key=lambda e: -e[0])):
+        prev = face
+        for _, bs in side:
+            near = [b for b in _boxes(bs) if 0.6 < b[3] / max(prev[3], 1e-6) < 1.65]
+            if near:
+                prev = min(near, key=lambda b: (b[4] - prev[4]) ** 2 + (b[5] - prev[5]) ** 2)
+                out.append(prev[4])
+    return out
+
+
+def _frame_on(face: tuple, src: dict, dst: dict, ratio: float, noses: Optional[list[float]] = None) -> dict:
+    """Zone src au rapport de dst, centrée horizontalement sur le nez, visage aux deux cinquièmes de la hauteur avec une
+    marge au-dessus de la tête. Taille de la zone prise (_taken), agrandie à la tête et aux épaules si elle ne tient pas
+    le visage ; tête en incrustation (place dst de moins de 0,6 de large) : 4 hauteurs de visage au plus, pour qu'il
+    reste lisible. Si le bord de la source décentrerait le nez de plus de 5 % de la zone (facecam dans un coin) : zone
+    réduite autour du nez jusqu'à le centrer, 1,8 hauteur de visage au moins. `noses` : x du nez sur les images où la
+    personne d'un calque suivi apparaît ; la réduction se mesure sur le plus éloigné du bord, pour qu'une personne qui
+    quitte le bord ne garde pas une zone réduite."""
+    fx, fy, fw, fh, nx, _ = face
+    aspect = (dst["w"] * 1080) / max(dst["h"] * 1920, 1) / ratio
+    zone = _taken(src, dst, ratio)
+    w, h = zone["w"], zone["h"]
+    if h < fh * 1.8:
+        h = min(fh * 2.6, 1.0)
+        w = h * aspect
+    if dst["w"] < 0.6 and h > 4 * fh:
+        h = 4 * fh
+        w = h * aspect
     if w > 1:
-        w, h = 1.0, ratio / target
-    x = min(max(fx + fw / 2 - w / 2, 0), 1 - w)
-    y = min(max(fy + fh * 0.45 - h * 0.4, 0), 1 - h)
+        w, h = 1.0, 1.0 / aspect
+    if h > 1:
+        w, h = aspect, 1.0
+    fit = max(2 * min(x, 1 - x) for x in (noses or [nx]))
+    if (w - fit) / 2 > 0.05 * w:
+        h = min(h, max(fit / aspect, 1.8 * fh))
+        w = h * aspect
+    x = min(max(nx - w / 2, 0.0), 1 - w)
+    y = min(max(min(fy + fh / 2 - 0.4 * h, fy - 0.3 * fh), 0.0), 1 - h)
     return _clamp_box({"x": x, "y": y, "w": w, "h": h})
 
 
@@ -184,15 +267,41 @@ def propose(api_key: str, model: str, effort: str, source: dict, clip: dict, tra
 
 
 def to_composition(raw: dict, clip: dict, face_list: list, ratio: float) -> dict:
-    """Montage de Claude → composition (format de compose.py) : bornes, visages recalés, suivis à calculer (`track.t`)."""
+    """Montage de Claude → composition (format de compose.py) : bornes, suivis à calculer (`track.t`), zone du calque
+    qui montre une personne recalée sur son nez (calque suivi : d'après l'image la plus proche de `track_t`). Un visage
+    n'est recalé que sur un calque : un calque de tête qui le montre, sinon celui où il tient la plus grande part de la
+    zone ; les autres gardent la zone de Claude. Un calque recalé est cadré comme une tête quel que soit son nom
+    (_frame_on). Le suivi d'un calque recalé est calé sur le nez (`track.nose`, lu par fill_tracks). Modèle « plein »
+    et une seule personne dans le moment : le calque recalé prend toute la largeur."""
     dur = clip["end"] - clip["start"]
-    all_faces = [b for _, boxes in face_list or [] for b in boxes]
-    layers = []
+    face_list = face_list or []
+    all_faces = [b for _, boxes in face_list for b in boxes]
+    solo = bool(all_faces) and max(len(boxes) for _, boxes in face_list) == 1
+    template = str(raw.get("template") or "custom")[:30]
+    items = []
     for i, l in enumerate((raw.get("layers") or [])[:5]):
         src, dst = _clamp_box(l["src"]), _clamp_box(l["dst"])
         name = (l.get("name") or f"Calque {i + 1}")[:40]
-        if not l.get("track") and any(k in name.lower() for k in ("tête", "tete", "visage", "face", "cam", "personne", "streamer")):
-            src = snap_face(src, dst, all_faces, ratio)
+        track_t = round(clip["start"] + min(max(float(l.get("track_t") or 0), 0), dur), 2) if l.get("track") else None
+        if track_t is not None and face_list:
+            boxes = min(face_list, key=lambda e: abs(e[0] - track_t))[1]
+        else:
+            boxes = all_faces
+        head = _is_head(name)
+        items.append((l, src, dst, name, track_t, head, _person(src, dst, boxes, ratio, head)))
+    shown = [(i, head, *person) for i, (*_, head, person) in enumerate(items) if person is not None]
+    snapped = set()
+    for i, _, face, _ in shown:
+        rivals = [s for s in shown if _same_face(s[2], face)]
+        if max(rivals, key=lambda s: (s[1], s[3]))[0] == i:
+            snapped.add(i)
+    layers = []
+    for i, (l, src, dst, name, track_t, _, person) in enumerate(items):
+        if i in snapped:
+            if template == "plein" and solo:
+                dst = {**dst, "x": 0.0, "w": 1.0}
+            noses = _seen_noses(person[0], face_list, track_t) if track_t is not None and face_list else None
+            src = _frame_on(person[0], src, dst, ratio, noses)
         start = None if l.get("start", -1) is None or float(l.get("start", -1)) < 0 else round(min(float(l["start"]), dur), 2)
         end = None if l.get("end", -1) is None or float(l.get("end", -1)) < 0 else round(min(float(l["end"]), dur), 2)
         if start is not None and end is not None and end - start < 0.4:
@@ -202,10 +311,10 @@ def to_composition(raw: dict, clip: dict, face_list: list, ratio: float) -> dict
                  "border_color": "#ffffff", "track": None, "start": start, "end": end,
                  "enter": l.get("enter") if l.get("enter") in EFFECTS else "cut",
                  "exit": l.get("exit") if l.get("exit") in EFFECTS else "cut"}
-        if l.get("track"):
-            layer["track"] = {"t": round(clip["start"] + min(max(float(l.get("track_t") or 0), 0), dur), 2), "points": []}
+        if track_t is not None:
+            layer["track"] = {"t": track_t, "points": [], "nose": i in snapped}
         layers.append(layer)
-    return {"template": str(raw.get("template") or "custom")[:30],
+    return {"template": template,
             "background": {"type": raw.get("background") if raw.get("background") in BACKGROUNDS else "blur", "color": "#000000"},
             "layers": layers, "reason": (raw.get("reason") or "")[:300], "by": "claude",
             "score": _score100(raw.get("score")),
@@ -221,15 +330,16 @@ def _score100(v) -> Optional[int]:
 
 
 def fill_tracks(composition: dict, video: Path, clip: dict, min_quality: float = 0.3) -> dict:
-    """Calcule le suivi des calques qui en demandent un (points vides : reframe.track_object, points [t, cx, cy, w, h])
-    et, sans fenêtre donnée, la règle sur le passage de l'élément. Suivi trop incertain (`quality` < min_quality) ou
-    sans fenêtre : le calque reste fixe (track = None)."""
+    """Calcule le suivi des calques qui en demandent un (points vides : reframe.track_object, calé sur le nez si
+    `track.nose`, retiré ensuite ; points [t, cx, cy, w, h]) et, sans fenêtre donnée, la règle sur le passage de
+    l'élément. Suivi trop incertain (`quality` < min_quality) ou sans fenêtre : le calque reste fixe (track = None)."""
     for l in composition.get("layers") or []:
         tr = l.get("track")
+        on_nose = bool(tr.pop("nose", False)) if tr else False
         if not tr or tr.get("points"):
             continue
         try:
-            res = reframe.track_object(video, clip["start"], clip["end"], tr["t"], l["src"])
+            res = reframe.track_object(video, clip["start"], clip["end"], tr["t"], l["src"], on_nose=on_nose)
         except Exception:
             l["track"] = None
             continue

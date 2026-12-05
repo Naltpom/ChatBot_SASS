@@ -1,8 +1,8 @@
 """Proto Cut, visages du montage et du cadrage « visage » : détection YuNet avec le repère du nez (repli Haar), sur une
 vidéo de synthèse où un portrait de 3/4 change de place par paliers sans jamais être au centre.
 
-Portrait : Mark Twain photographié par A. F. Bradley (1907), domaine public, Wikimedia Commons
-(File:Mark_Twain_by_AF_Bradley.jpg), réduit à 300 × 421 px en niveaux de gris : tests/fixtures/portrait_3_4.jpg."""
+Portrait : portrait de 3/4 du domaine public (Wikimedia Commons), réduit à 300 × 421 px en niveaux de gris :
+tests/fixtures/portrait_3_4.jpg."""
 import shutil
 import subprocess
 from pathlib import Path
@@ -90,7 +90,7 @@ def test_fixture_is_three_quarter():
     """Sur la photo, le nez est nettement à côté du milieu de la boîte du visage (visage tourné)."""
     cv2 = pytest.importorskip("cv2")
     from src.protocut import reframe
-    faces = reframe._Faces()
+    faces = reframe.Faces()
     assert faces.method == "yunet"
     found = faces.detect(cv2.imread(str(PORTRAIT)))
     assert len(found) == 1
@@ -100,7 +100,7 @@ def test_fixture_is_three_quarter():
 
 
 def test_montage_faces_gives_nose(video):
-    """CA1 : visage trouvé sur au moins 90 % des images, nez en parts à côté du vrai ; les 4 premières valeurs restent
+    """Visage trouvé sur au moins 90 % des images, nez en parts à côté du vrai ; les 4 premières valeurs restent
     la boîte."""
     from src.protocut import montage
     images = montage.frames(video, 0.0, DUR, 12)
@@ -131,7 +131,7 @@ def test_montage_faces_feed_template(video):
 
 
 def test_face_centers_gives_nose(video):
-    """CA1 : une mesure toutes les 0,5 s, visage trouvé sur au moins 90 % d'entre elles, x du nez."""
+    """Une mesure toutes les 0,5 s, visage trouvé sur au moins 90 % d'entre elles, x du nez."""
     from src.protocut import reframe
     samples = reframe.face_centers(video, 0.0, DUR)
     assert len(samples) == int(DUR / 0.5) + 1
@@ -145,7 +145,7 @@ def test_face_centers_gives_nose(video):
 def test_face_centers_takes_nose_of_biggest_face(video, monkeypatch):
     """Le cadre vise le nez du plus grand visage, pas le milieu de sa boîte (visage de profil : écart d'une demi-boîte)."""
     from src.protocut import reframe
-    monkeypatch.setattr(reframe._Faces, "detect", lambda self, img: [
+    monkeypatch.setattr(reframe.Faces, "detect", lambda self, img, **k: [
         (400.0, 40.0, 60.0, 70.0, 0.9, 430.0, 80.0),
         (100.0, 50.0, 100.0, 120.0, 0.9, 190.0, 110.0)])
     samples = reframe.face_centers(video, 0.0, 2.0)
@@ -154,11 +154,11 @@ def test_face_centers_takes_nose_of_biggest_face(video, monkeypatch):
 
 
 def test_haar_fallback(video, monkeypatch):
-    """CA1 : sans FaceDetectorYN (OpenCV sans le module dnn), Haar prend le relais, mêmes formats, sans erreur."""
+    """Sans FaceDetectorYN (OpenCV sans le module dnn), Haar prend le relais, mêmes formats, sans erreur."""
     import cv2
     from src.protocut import montage, reframe
     monkeypatch.delattr(cv2, "FaceDetectorYN_create")
-    assert reframe._Faces().method == "haar"
+    assert reframe.Faces().method == "haar"
     found = montage.faces(montage.frames(video, 0.0, DUR, 6))
     assert len(found) == 6
     for _, boxes in found:
@@ -170,7 +170,7 @@ def test_haar_fallback(video, monkeypatch):
 
 
 def test_plan_follows_nose(video):
-    """CA6 : cadrage « visage » sans calques. Un plan par palier (le cadreur ne bouge pas tant que le visage reste),
+    """Cadrage « visage » sans calques. Un plan par palier (le cadreur ne bouge pas tant que le visage reste),
     et chaque plan est centré sur le nez à ±5 % de la largeur du cadre (sauf cadre arrêté par le bord de la source)."""
     from src.protocut import reframe
     shots = reframe.plan(reframe.face_centers(video, 0.0, DUR), CROP_FRAC)
@@ -181,3 +181,95 @@ def test_plan_follows_nose(video):
         a, b, _ = max(STEPS, key=lambda s: min(t1, s[1]) - max(t0, s[0]))
         expected = min(max(_nose_x((a + b) / 2), half), 1 - half)
         assert abs(x - expected) <= 0.05 * CROP_FRAC, (t0, x, expected)
+
+
+def test_faces_contract_five_values():
+    """`Faces()(img)` et `near` (suivi, détection des candidats) rendent (x, y, w, h, score) en pixels de l'image ;
+    `near(…, nose=True)` y ajoute le nez, au même endroit que `detect`."""
+    cv2 = pytest.importorskip("cv2")
+    from src.protocut import reframe
+    faces = reframe.Faces()
+    img = cv2.copyMakeBorder(cv2.imread(str(PORTRAIT)), 60, 60, 200, 200, cv2.BORDER_REPLICATE)
+    full = faces.detect(img)
+    assert len(full) == 1 and len(full[0]) == 7
+    assert [tuple(f) for f in faces(img)] == [tuple(full[0][:5])]
+    near = faces.near(img, full[0][:4])
+    assert len(near) == 1 and len(near[0]) == 5
+    with_nose = faces.near(img, full[0][:4], nose=True)
+    assert len(with_nose) == 1 and len(with_nose[0]) == 7
+    for got, want in zip(with_nose[0][:4] + with_nose[0][5:], full[0][:4] + full[0][5:]):
+        assert abs(got - want) < 6, (with_nose[0], full[0])
+
+
+def test_haar_stricter_for_face_centers(video, monkeypatch):
+    """Sans YuNet, le cadrage « visage » demande des visages de Haar d'au moins 28 px (moins de faux visages)."""
+    import cv2
+    from src.protocut import reframe
+    monkeypatch.delattr(cv2, "FaceDetectorYN_create")
+    seen = []
+    detect = reframe.Faces.detect
+
+    def spy(self, img, min_size=20):
+        seen.append(min_size)
+        found = detect(self, img, min_size=min_size)
+        assert all(f[2] >= min_size and f[3] >= min_size for f in found)
+        return found
+    monkeypatch.setattr(reframe.Faces, "detect", spy)
+    reframe.face_centers(video, 0.0, 2.0)
+    assert seen and set(seen) == {28}
+
+
+def _zone(cx: float, cy: float, dst: dict, h: float) -> dict:
+    """Zone src (parts) de hauteur h, centrée sur (cx, cy), au rapport de la place dst."""
+    w = h * (dst["w"] * 1080) / (dst["h"] * 1920) / (W / H)
+    return {"x": cx - w / 2, "y": cy - h / 2, "w": w, "h": h}
+
+
+def test_track_object_keeps_offset_without_on_nose(video):
+    """Suivi demandé par l'éditeur (POST /track, sans on_nose), zone sur l'épaule : la zone garde son décalage par
+    rapport au visage, elle n'est pas recentrée sur le nez."""
+    from src.protocut import reframe
+    zone = _zone((_portrait_x(1.0) + 70) / W, 0.45, {"x": 0.0, "y": 0.0, "w": 1.0, "h": 0.5}, 0.7)
+    offset = zone["x"] + zone["w"] / 2 - _nose_x(1.0)
+    assert offset > 0.08
+    res = reframe.track_object(video, 0.0, DUR, 1.0, zone)
+    assert res["method"] == "face"
+    checked = 0
+    for t, cx, _, _, _ in res["points"]:
+        if _on_step(t) and cx < 0.999:
+            checked += 1
+            assert abs(cx - _nose_x(t) - offset) < 0.03, (t, cx, _nose_x(t))
+    assert checked >= 40
+
+
+def test_track_object_on_nose_needs_nose_in_zone(video):
+    """Avec on_nose, une zone qui contient le milieu du visage mais pas son nez garde son décalage ; la même zone qui
+    contient le nez est centrée dessus."""
+    from src.protocut import reframe
+    nose = _nose_x(1.0)
+    for x, centred in ((nose + 0.005, False), (nose - 0.01, True)):
+        res = reframe.track_object(video, 0.0, 2.5, 1.0, {"x": x, "y": 0.3, "w": 0.2, "h": 0.4}, on_nose=True)
+        cxs = [cx for t, cx, *_ in res["points"] if _on_step(t)]
+        assert cxs
+        mean = sum(cxs) / len(cxs)
+        if centred:
+            assert abs(mean - nose) < 0.01, mean
+        else:
+            assert abs(mean - (x + 0.1)) < 0.01, mean
+
+
+def test_montage_faces_haar_min_size(monkeypatch):
+    """montage.faces demande à Haar des visages d'au moins 24 px."""
+    cv2 = pytest.importorskip("cv2")
+    from src.protocut import montage, reframe
+    monkeypatch.delattr(cv2, "FaceDetectorYN_create")
+    seen = []
+    detect = reframe.Faces.detect
+
+    def spy(self, img, min_size=20):
+        seen.append(min_size)
+        return detect(self, img, min_size=min_size)
+    monkeypatch.setattr(reframe.Faces, "detect", spy)
+    img = cv2.copyMakeBorder(cv2.imread(str(PORTRAIT)), 60, 60, 200, 200, cv2.BORDER_REPLICATE)
+    found = montage.faces([(0.0, cv2.imencode(".jpg", img)[1].tobytes())] * 2)
+    assert seen == [24, 24] and len(found) == 2
