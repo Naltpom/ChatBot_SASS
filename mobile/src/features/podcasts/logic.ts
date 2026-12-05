@@ -2,8 +2,8 @@
 // l'émission, relecture des épisodes en préparation, adresse sur une plateforme, écoutes. Les règles partagées avec le
 // site sont dans core/podcast.ts ; les textes rendus sont des clés françaises, traduites par l'écran (t()).
 import {
-  CATEGORIES_MAX, CLIENT_LABEL, DIRECTORIES, EPISODE_PROBLEM_TEXT, IMAGE_MAX_BYTES, SHOW_PROBLEM_TEXT, audioFileKind,
-  episodeProblems, imageSideOk, listingUrlOk, showProblems,
+  CATEGORIES_MAX, CLIENT_LABEL, DIRECTORIES, EPISODE_PROBLEM_TEXT, IMAGE_MAX_BYTES, SHOW_PROBLEM_TEXT, SUBCATEGORY_FR,
+  audioFileKind, episodeProblems, imageSideOk, listingUrlOk, showProblems,
 } from '../../core/podcast.ts'
 import type {
   Category, Directory, DirectoryId, EpisodeType, PodcastEpisode, PodcastShow, PodcastStats, ShowType,
@@ -118,6 +118,43 @@ export function resumePlan(ep: Pick<PodcastEpisode, 'audio_state' | 'upload'>): 
   return { kind: 'send', upload: up, parts: partsToSend(up), share: up.size > 0 ? Math.min(1, up.received_bytes / up.size) : 1 }
 }
 
+// Envoi interrompu
+
+/** Codes posés dans `data.code` des erreurs d'envoi par api.ts : arrêt demandé, fichier illisible, morceaux que le
+ *  serveur attend encore (un 409 sur un épisode qui attend toujours son fichier : la reprise relit où il en est). */
+export const UPLOAD_CANCELLED = 'cancelled'
+export const UPLOAD_UNREADABLE = 'unreadable'
+export const UPLOAD_OUT_OF_SYNC = 'out_of_sync'
+
+export const UPLOAD_STOPPED = 'Envoi arrêté. « Reprendre l’envoi » repart où il s’est arrêté.'
+export const UPLOAD_CUT = 'Envoi coupé ({error}). « Reprendre l’envoi » repart où il s’est arrêté.'
+export const UPLOAD_RESELECT = 'Fichier illisible : choisissez-le à nouveau.'
+export const UPLOAD_OTHER_FILE = 'Ce n’est pas le fichier de l’épisode ({size} attendus) : choisissez le même.'
+
+/** Suite d'un envoi qui a échoué : `resume`, la reprise est proposée (arrêt, coupure réseau ou serveur) avec le texte
+ *  et ses variables ; `reselect`, le fichier n'est plus lisible et doit être choisi à nouveau ; `finished`, le serveur
+ *  n'attend plus de fichier (409) et il n'y a rien à reprendre ; `failed`, refus du serveur montré tel quel. */
+export type UploadFailure =
+  | { kind: 'resume'; text: string; vars?: Record<string, string> }
+  | { kind: 'reselect'; text: string }
+  | { kind: 'finished' }
+  | { kind: 'failed'; message: string }
+
+export function uploadFailure(e: unknown): UploadFailure {
+  const err = (e || {}) as { status?: unknown; message?: unknown; data?: { code?: unknown } }
+  const code = err.data?.code
+  const message = typeof err.message === 'string' ? err.message : ''
+  if (code === UPLOAD_CANCELLED) return { kind: 'resume', text: UPLOAD_STOPPED }
+  if (code === UPLOAD_UNREADABLE) return { kind: 'reselect', text: UPLOAD_RESELECT }
+  const status = typeof err.status === 'number' ? err.status : 0
+  if (status === 409 && code !== UPLOAD_OUT_OF_SYNC) return { kind: 'finished' }
+  if (status === 0 || status >= 500 || code === UPLOAD_OUT_OF_SYNC) return { kind: 'resume', text: UPLOAD_CUT, vars: { error: message } }
+  return { kind: 'failed', message }
+}
+
+/** Fichier choisi à nouveau pour reprendre un envoi : il doit avoir exactement la taille déclarée à la création. */
+export const reselectProblem = (size: number, expected: number): string | null => (size === expected ? null : UPLOAD_OTHER_FILE)
+
 // Image de l'émission
 
 export const IMAGE_MISSING = 'Ajoutez l’image de l’émission : Apple et Spotify la demandent.'
@@ -141,6 +178,11 @@ export function showImageProblem(img: PickedImage | null, required: boolean): Pr
   if (!imageSideOk(w, h)) return { text: IMAGE_SIDE, vars: { w, h } }
   return null
 }
+
+/** Image exigée avant l'enregistrement : seulement à la création, y compris une émission créée dont l'image n'a pas
+ *  pu être envoyée (`created`, modifiée ensuite au lieu d'être créée une 2e fois). */
+export const showImageRequired = (show: PodcastShow | null, created: Pick<PodcastShow, 'image_url'> | null) =>
+  !show && !created?.image_url
 
 /** Type envoyé avec l'image (le serveur n'accepte que JPEG et PNG ; contrôlée avant par showImageProblem). */
 export const imageUploadMime = (img: { uri: string; mimeType?: string | null }) =>
@@ -196,6 +238,9 @@ export function addCategory(list: Category[], c: Category): Category[] {
   const same = (x: Category) => x[0] === c[0] && (x[1] || null) === (c[1] || null)
   return list.length >= CATEGORIES_MAX || list.some(same) ? list : [...list, c]
 }
+
+/** Nom affiché d'une sous-catégorie d'Apple (français si connu, sinon le nom d'Apple). */
+export const subcategoryLabel = (sub: string, lang: 'fr' | 'en' = 'fr') => (lang === 'fr' ? SUBCATEGORY_FR[sub] || sub : sub)
 
 // Relecture
 

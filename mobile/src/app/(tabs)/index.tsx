@@ -7,7 +7,7 @@ import * as Haptics from 'expo-haptics'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Animated, Easing, FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, View, useWindowDimensions, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewInstance } from 'react-native'
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler'
-import { getCalendar, PLATFORM_LABEL, PLATFORMS, type CalendarExtra, type Platform } from '../../lib/api'
+import { getCalendar, PLATFORM_LABEL, PLATFORMS, type Platform } from '../../lib/api'
 import { short } from '../../lib/format'
 import { useLoad, useRole, useSession } from '../../lib/session'
 import { PlanningNudge } from '../../features/PlanningNudge'
@@ -17,8 +17,9 @@ import { useNoAccount } from '../../features/steps'
 import { Button, Chip, Delta, Empty, Msg, PlatformLogo, Row, SearchField, Skeleton, Txt } from '../../ui/kit'
 import { radius, space, useTheme } from '../../ui/theme'
 import {
-  byDay, dayKey, extrasByDay, filterByStatus, filterItems, fromKey, groupItems, groupOf, openTarget, periodSummary, searchRange, searchSections,
-  shiftKey, weekKeys, weekRange, parseStatusFilter, STATUS_CHOICES, STATUS_CHOICE_LABEL, type PlanGroup, type StatusFilter,
+  byDay, dayCount, dayKey, dayRows, extrasByDay, filterByStatus, filterItems, fromKey, groupItems, groupOf, openTarget, periodSummary,
+  searchRange, searchSections, shiftKey, shownExtras, weekKeys, weekRange, parseStatusFilter, STATUS_CHOICES, STATUS_CHOICE_LABEL,
+  type PlanGroup, type StatusFilter,
 } from '../../features/planning/calendar'
 import { PlanRow } from '../../features/planning/ui'
 import { PlanningExtra } from '../../features/planning/PlanningExtra'
@@ -34,7 +35,6 @@ import { useAppsOpening } from '../../features/apps/prefs'
 import { homeMode } from '../../core/apps.ts'
 
 const STATUS_KEY = 'planning-status'
-type ListRow = { type: 'head'; day: string } | { type: 'row'; g: PlanGroup } | { type: 'extra'; x: CalendarExtra }
 
 const longDay = (k: string) => fromKey(k).toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'long' })
 
@@ -106,9 +106,9 @@ function PlanningScreen() {
   const days = useMemo(() => byDay(shown), [shown])
   const stats = useMemo(() => new Map((cal.data?.days || []).map(d => [d.day, d])), [cal.data])
   const dayGroups = useMemo(() => groupItems(days.get(selected) || []), [days, selected])
-  // Publications hors réseaux : elles n'ont ni plateforme ni état de publication sociale, donc aucun filtre ne les garde.
-  const extras = useMemo(() => (platforms.length || status.length ? new Map<string, CalendarExtra[]>() : extrasByDay(cal.data?.extras)), [cal.data, platforms, status])
-  const dayExtras = extras.get(selected) || []
+  const extras = useMemo(() => extrasByDay(cal.data?.extras), [cal.data])
+  const filtered = platforms.length > 0 || status.length > 0
+  const dayExtras = shownExtras(extras.get(selected), filtered)
   const results = useMemo(() => (search && found.data ? searchSections(filterByStatus(filterItems(found.data.items, platforms, 'all'), status)) : []), [search, found.data, platforms, status])
   const summary = useMemo(() => periodSummary(items), [items])
   const weekFollowers = (cal.data?.days || []).reduce((s, d) => s + (d.followers_delta || 0), 0)
@@ -156,10 +156,7 @@ function PlanningScreen() {
   useEffect(() => { setPlatforms(ps => ps.filter(p => connected.includes(p))) }, [connected])
   const togglePlatform = (p: Platform) => setPlatforms(ps => (ps.includes(p) ? ps.filter(x => x !== p) : [...ps, p]))
 
-  const rows: ListRow[] = search
-    ? results.flatMap(s => [{ type: 'head' as const, day: s.day }, ...s.groups.map(g => ({ type: 'row' as const, g }))])
-    : [...dayGroups.map(g => ({ type: 'row' as const, g, at: g.at })), ...dayExtras.map(x => ({ type: 'extra' as const, x, at: x.at || '' }))]
-      .sort((a, b) => a.at.localeCompare(b.at))
+  const rows = dayRows({ groups: dayGroups, extras: extras.get(selected), filtered, search: search ? results : null })
   const isPast = selected < today
   const dayStats = stats.get(selected)
   const title = selected === today ? t('Aujourd’hui {date}', { date: fromKey(selected).toLocaleDateString(locale(), { day: 'numeric', month: 'short' }) })
@@ -188,8 +185,7 @@ function PlanningScreen() {
       ) : null}
       {!search ? (
         <>
-          <WeekStrip touchRef={onStrip} selected={selected} today={today} counts={k => groupItems(days.get(k) || []).length}
-            videos={k => allVideos(groupItems(days.get(k) || []))}
+          <WeekStrip touchRef={onStrip} selected={selected} today={today} count={k => dayCount(groupItems(days.get(k) || []), extras.get(k), filtered, allVideos)}
             onSelect={k => { Haptics.selectionAsync().catch(() => {}); setSelected(k) }} />
           <Row style={{ justifyContent: 'space-between' }}>
             <View style={{ flex: 1, gap: 2 }}>
@@ -288,10 +284,10 @@ function PlanEntry({ g, forecast, ...rest }: Parameters<typeof PlanRow>[0] & { f
 }
 
 /** Bande des jours : une page par semaine, qui glisse et se cale (comme un carrousel de photos). */
-function WeekStrip({ touchRef, selected, today, counts, videos, onSelect }: {
-  touchRef: { current: boolean }; selected: string; today: string; counts: (k: string) => number
-  /** Le jour n'a que des vidéos (« {n} vidéos ») ; sinon « {n} publications ». */
-  videos: (k: string) => boolean; onSelect: (k: string) => void
+function WeekStrip({ touchRef, selected, today, count, onSelect }: {
+  touchRef: { current: boolean }; selected: string; today: string
+  /** Cartes du jour ; `videos` : rien que des vidéos (« {n} vidéos »), sinon « {n} publications ». */
+  count: (k: string) => { n: number; videos: boolean }; onSelect: (k: string) => void
 }) {
   const { c } = useTheme()
   const { width: win } = useWindowDimensions()
@@ -315,10 +311,10 @@ function WeekStrip({ touchRef, selected, today, counts, videos, onSelect }: {
         {pages.map(p => (
           <View key={p} style={{ width: w, flexDirection: 'row', gap: 4 }}>
             {weekKeys(p).map(k => {
-              const d = fromKey(k), on = k === selected, n = counts(k)
+              const d = fromKey(k), on = k === selected, { n, videos } = count(k)
               return (
                 <Pressable key={k} onPress={() => onSelect(k)} accessibilityRole="button" accessibilityState={{ selected: on }}
-                  accessibilityLabel={`${longDay(k)}, ${n ? t(countKey(n, videos(k)), { n }) : t('rien')}${k === today ? `, ${t('aujourd’hui')}` : ''}`}
+                  accessibilityLabel={`${longDay(k)}, ${n ? t(countKey(n, videos), { n }) : t('rien')}${k === today ? `, ${t('aujourd’hui')}` : ''}`}
                   style={{ flex: 1, minHeight: 58, borderRadius: radius.sm, alignItems: 'center', justifyContent: 'center', gap: 1,
                     backgroundColor: on ? c.ink : 'transparent', borderWidth: k === today && !on ? 1.5 : 0, borderColor: c.primary }}>
                   <Txt size={12} color={on ? c.onInk : c.muted}>{d.toLocaleDateString(locale(), { weekday: 'short' })

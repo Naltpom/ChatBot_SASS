@@ -8,11 +8,10 @@ import { useRef, useState } from 'react'
 import { Pressable, Platform as RNPlatform, StyleSheet, View } from 'react-native'
 import { EPISODE_TYPE_LABEL, EPISODE_TYPES, type EpisodeType, type PodcastShow } from '../../core/podcast.ts'
 import { getAssetsPage, type Asset } from '../../lib/api'
-import { ApiError } from '../../lib/http'
-import { createEpisode, uploadEpisodeFile, UPLOAD_CANCELLED, type PodcastEpisode } from './api'
+import { createEpisode, uploadEpisodeFile, type PodcastEpisode } from './api'
 import {
-  AUDIO_PICKER_TYPES, chooseFile, episodeBody, episodeFormProblem, numberOrNull, suggestedEpisodeNumber, type EpisodeFields,
-  type PickedFile, type When,
+  AUDIO_PICKER_TYPES, chooseFile, episodeBody, episodeFormProblem, numberOrNull, reselectProblem, suggestedEpisodeNumber,
+  uploadFailure, type EpisodeFields, type PickedFile, type UploadFailure, type When,
 } from './logic.ts'
 import { fmtDateTime, fmtDuration, fmtSize } from '../../lib/format'
 import { locale, t } from '../../lib/i18n'
@@ -89,7 +88,7 @@ function FileSource({ file, onPick, disabled }: { file: Chosen | null; onPick: (
       let size = a.fileSize || 0
       if (!size) { try { size = new File(a.uri).size || 0 } catch { /* taille inconnue : refusée par chooseFile */ } }
       onPick({ uri: a.uri, name: a.fileName, size, type: a.mimeType || 'video/mp4' })
-    } catch (e) { setErr((e as Error).message || t('Galerie indisponible')) }
+    } catch { setErr(t('Galerie indisponible')) }
   }
   return (
     <View style={{ gap: space.sm }}>
@@ -144,12 +143,39 @@ function AssetSource({ value, onChange }: { value: number | null; onChange: (id:
   )
 }
 
-/** Envoi coupé ou arrêté : l'épisode existe, l'envoi reprend sur lui. */
-const interruptedText = (e: unknown) => {
-  if (e instanceof ApiError && (e.data as { code?: string } | undefined)?.code === UPLOAD_CANCELLED) {
-    return t('Envoi arrêté. « Reprendre l’envoi » repart où il s’est arrêté.')
-  }
-  return t('Envoi coupé ({error}). « Reprendre l’envoi » repart où il s’est arrêté.', { error: (e as Error).message })
+const added = () => t('Épisode ajouté : le son est en préparation, il entre dans le flux à son heure dès qu’il est prêt.')
+
+function EpisodeFooter({ progress, err, busy, stopping, onStop, onClose, action }: {
+  progress: number | null; err: string; busy: boolean; stopping: boolean; onStop: () => void; onClose: () => void
+  action: { title: string; icon?: 'refresh'; onPress: () => void } | null
+}) {
+  const sending = progress !== null
+  return (
+    <View style={{ gap: space.sm }}>
+      {sending ? <ProgressBar share={progress} /> : null}
+      {err ? <Msg kind="err">{err}</Msg> : null}
+      <Row gap={space.sm}>
+        {sending
+          ? <Button flex kind="ghost" title={stopping ? t('Arrêt après ce morceau…') : t('Arrêter l’envoi')} onPress={onStop} disabled={stopping} />
+          : <Button flex kind="ghost" title={t('Annuler')} onPress={onClose} disabled={busy} />}
+        {action ? <Button flex kind="primary" icon={action.icon} title={action.title} loading={busy} onPress={action.onPress} /> : null}
+      </Row>
+    </View>
+  )
+}
+
+/** Épisode créé dont le fichier n'est pas encore arrivé ; un fichier devenu illisible se choisit à nouveau ici. */
+function CreatedView({ episode, file, reselect, busy, onPick }: {
+  episode: PodcastEpisode; file: Chosen | null; reselect: boolean; busy: boolean; onPick: (p: PickedFile) => void
+}) {
+  return (
+    <>
+      <Txt bold numberOfLines={3}>{episode.title}</Txt>
+      {file ? <Txt small muted numberOfLines={1}>{`${file.name} · ${fmtSize(file.size)}`}</Txt> : null}
+      <Txt small muted>{t('L’épisode est créé ; il attend la fin de l’envoi du fichier pour entrer dans le flux.')}</Txt>
+      {reselect ? <FileSource file={null} onPick={onPick} disabled={busy} /> : null}
+    </>
+  )
 }
 
 export function EpisodeSheet({ show, onClose, onDone }:
@@ -165,7 +191,9 @@ export function EpisodeSheet({ show, onClose, onDone }:
   const [when, setWhen] = useState<When>('later')
   const [at, setAt] = useState(() => new Date(Date.now() + HOUR_MS))
   const [created, setCreated] = useState<PodcastEpisode | null>(null)
+  const [failure, setFailure] = useState<UploadFailure | null>(null)
   const [progress, setProgress] = useState<number | null>(null)
+  const [stopping, setStopping] = useState(false)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
   const cancelled = useRef(false)
@@ -177,15 +205,19 @@ export function EpisodeSheet({ show, onClose, onDone }:
     setFile({ uri: p.uri, name: r.source.file_name, size: r.source.size, kind: r.kind })
   }
 
+  /** Envoie le fichier ; au bout, la feuille se ferme, ou l'échec dit s'il faut reprendre ou choisir le fichier à nouveau. */
   const upload = async (ep: PodcastEpisode, f: Chosen) => {
     cancelled.current = false
+    setStopping(false); setFailure(null); setErr('')
     setProgress(0)
     try {
       await uploadEpisodeFile(ep, f.uri, setProgress, () => cancelled.current)
-      return true
+      onDone(added())
     } catch (e) {
-      setErr(interruptedText(e))
-      return false
+      const r = uploadFailure(e)
+      if (r.kind === 'finished') { onClose(true); return }
+      setFailure(r)
+      setErr(r.kind === 'failed' ? r.message : t(r.text, r.kind === 'resume' ? r.vars : undefined))
     } finally { setProgress(null) }
   }
 
@@ -200,43 +232,40 @@ export function EpisodeSheet({ show, onClose, onDone }:
       const ep = await createEpisode(show.id, body)
       if (source === 'file' && file) {
         setCreated(ep)
-        if (!await upload(ep, file)) return
-      }
-      onDone(t('Épisode ajouté : le son est en préparation, il entre dans le flux à son heure dès qu’il est prêt.'))
+        await upload(ep, file)
+      } else onDone(added())
     } catch (e) { setErr((e as Error).message) } finally { setBusy(false) }
   }
 
-  const resume = async () => {
+  const run = async (f: Chosen) => {
+    if (!created) return
+    setBusy(true)
+    try { await upload(created, f) } finally { setBusy(false) }
+  }
+
+  const retake = (p: PickedFile) => {
     if (!created || !file) return
-    setBusy(true); setErr('')
-    try {
-      if (await upload(created, file)) onDone(t('Épisode ajouté : le son est en préparation, il entre dans le flux à son heure dès qu’il est prêt.'))
-    } finally { setBusy(false) }
+    const r = chooseFile(p)
+    if (r.error !== undefined) { setErr(t(r.error)); return }
+    const expected = created.upload?.size ?? file.size
+    const problem = reselectProblem(r.source.size, expected)
+    if (problem) { setErr(t(problem, { size: fmtSize(expected) })); return }
+    const f: Chosen = { uri: p.uri, name: r.source.file_name, size: r.source.size, kind: r.kind }
+    setFile(f)
+    run(f)
   }
 
   const close = () => { cancelled.current = true; onClose(!!created) }
-  const sending = progress !== null
-  const footer = (
-    <View style={{ gap: space.sm }}>
-      {sending ? <ProgressBar share={progress} /> : null}
-      {err ? <Msg kind="err">{err}</Msg> : null}
-      <Row gap={space.sm}>
-        {sending
-          ? <Button flex kind="ghost" title={t('Arrêter l’envoi')} onPress={() => { cancelled.current = true }} />
-          : <Button flex kind="ghost" title={t('Annuler')} onPress={close} disabled={busy} />}
-        {created
-          ? <Button flex kind="primary" icon="refresh" title={t('Reprendre l’envoi')} loading={busy} onPress={resume} />
-          : <Button flex kind="primary" title={busy ? t('Enregistrement…') : t('Ajouter l’épisode')} loading={busy} onPress={save} />}
-      </Row>
-    </View>
-  )
+  const stop = () => { cancelled.current = true; setStopping(true) }
+  const action = !created ? { title: busy ? t('Enregistrement…') : t('Ajouter l’épisode'), onPress: save }
+    : failure?.kind === 'resume' && file ? { title: t('Reprendre l’envoi'), icon: 'refresh' as const, onPress: () => run(file) }
+    : null
+  const footer = <EpisodeFooter progress={progress} err={err} busy={busy} stopping={stopping} onStop={stop} onClose={close} action={action} />
 
   if (created) {
     return (
       <Sheet visible title={t('Nouvel épisode')} onClose={close} footer={footer}>
-        <Txt bold numberOfLines={3}>{created.title}</Txt>
-        {file ? <Txt small muted numberOfLines={1}>{`${file.name} · ${fmtSize(file.size)}`}</Txt> : null}
-        <Txt small muted>{t('L’épisode est créé ; il attend la fin de l’envoi du fichier pour entrer dans le flux.')}</Txt>
+        <CreatedView episode={created} file={file} reselect={failure?.kind === 'reselect' && progress === null} busy={busy} onPick={retake} />
       </Sheet>
     )
   }

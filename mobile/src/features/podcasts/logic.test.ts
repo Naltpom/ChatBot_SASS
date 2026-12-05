@@ -6,7 +6,9 @@ import {
   LISTING_URL_INVALID, REFRESH_IDLE, STALLED_REFRESHES_MAX, UNSUPPORTED_FILE, addCategory, barShares, chooseFile, clientRows,
   episodeBody, episodeFormProblem, episodeNumberLabel, imageUploadMime, isPreparing, listedDirectories, listingInput,
   nextRefresh, numberOrNull, partsToSend, pickedName, resumePlan, routeId, sentShare, showBody, showForm, showFormProblem,
-  showImageProblem, slugFrozen, suggestedEpisodeNumber, type RefreshWatch,
+  showImageProblem, showImageRequired, slugFrozen, subcategoryLabel, suggestedEpisodeNumber, reselectProblem, uploadFailure,
+  UPLOAD_CANCELLED, UPLOAD_CUT, UPLOAD_OTHER_FILE, UPLOAD_OUT_OF_SYNC, UPLOAD_RESELECT, UPLOAD_STOPPED, UPLOAD_UNREADABLE,
+  type RefreshWatch,
 } from './logic.ts'
 
 const MB = 1024 * 1024
@@ -240,4 +242,40 @@ test('écoutes : hauteur des barres et applis', () => {
     { key: 'other', label: 'Autres applis', n: 3 },
   ])
   assert.deepEqual(clientRows({}), [])
+})
+
+test('image obligatoire à la création seulement, y compris une création dont l’image a échoué', () => {
+  const show = { image_url: null } as PodcastShow
+  assert.equal(showImageRequired(null, null), true)
+  assert.equal(showImageRequired(null, { image_url: null }), true)
+  assert.equal(showImageRequired(null, { image_url: 'https://cm/x.jpg' }), false)
+  assert.equal(showImageRequired(show, null), false)
+  assert.equal(showImageRequired({ ...show, image_url: 'https://cm/x.jpg' }, null), false)
+})
+
+test('envoi en échec : reprise pour un arrêt ou une coupure seulement', () => {
+  const err = (status: number, message: string, code?: string) => Object.assign(new Error(message), { status, data: code ? { code } : undefined })
+  assert.deepEqual(uploadFailure(err(0, 'Envoi annulé.', UPLOAD_CANCELLED)), { kind: 'resume', text: UPLOAD_STOPPED })
+  assert.deepEqual(uploadFailure(err(0, 'Connexion impossible')), { kind: 'resume', text: UPLOAD_CUT, vars: { error: 'Connexion impossible' } })
+  assert.deepEqual(uploadFailure(err(503, 'Erreur 503')), { kind: 'resume', text: UPLOAD_CUT, vars: { error: 'Erreur 503' } })
+  assert.deepEqual(uploadFailure(new TypeError('Network request failed')),
+    { kind: 'resume', text: UPLOAD_CUT, vars: { error: 'Network request failed' } })
+  assert.deepEqual(uploadFailure(err(409, 'Morceaux reçus dans le désordre', UPLOAD_OUT_OF_SYNC)),
+    { kind: 'resume', text: UPLOAD_CUT, vars: { error: 'Morceaux reçus dans le désordre' } })
+  assert.deepEqual(uploadFailure(err(0, 'Fichier illisible', UPLOAD_UNREADABLE)), { kind: 'reselect', text: UPLOAD_RESELECT })
+  assert.deepEqual(uploadFailure(err(409, 'Cet épisode n’attend plus de fichier.')), { kind: 'finished' })
+  assert.deepEqual(uploadFailure(err(400, 'Morceau hors limites.')), { kind: 'failed', message: 'Morceau hors limites.' })
+  assert.deepEqual(uploadFailure(err(403, 'Accès refusé')), { kind: 'failed', message: 'Accès refusé' })
+})
+
+test('fichier choisi à nouveau : même taille que celle déclarée', () => {
+  assert.equal(reselectProblem(30 * MB, 30 * MB), null)
+  assert.equal(reselectProblem(30 * MB + 1, 30 * MB), UPLOAD_OTHER_FILE)
+  assert.equal(reselectProblem(0, 30 * MB), UPLOAD_OTHER_FILE)
+})
+
+test('libellé d’une sous-catégorie', () => {
+  assert.equal(subcategoryLabel('Books'), 'Livres')
+  assert.equal(subcategoryLabel('Books', 'en'), 'Books')
+  assert.equal(subcategoryLabel('Stand-Up', 'fr'), 'Stand-Up')
 })

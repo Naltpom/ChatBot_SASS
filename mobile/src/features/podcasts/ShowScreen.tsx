@@ -155,7 +155,7 @@ function ShowBody({ id, episodeId }: { id: number; episodeId: number | null }) {
             {canEdit ? <Button small icon="edit" title={t('Modifier')} onPress={() => setSheet('edit')} /> : null}
           </Row>
           {note ? <Msg kind="ok">{note}</Msg> : null}
-          {!show.image_url ? <Msg kind="info">{t('Ajoutez l’image de l’émission (Modifier) : Apple et Spotify la demandent.')}</Msg> : null}
+          {!show.image_url && show.can_edit ? <Msg kind="info">{t('Ajoutez l’image de l’émission (Modifier) : Apple et Spotify la demandent.')}</Msg> : null}
           <Row gap={space.sm}>
             <View style={{ flex: 1, minWidth: 0 }}><H2>{t('Épisodes ({n})', { n: episodes.length })}</H2></View>
             {canEdit ? <Button small kind="primary" icon="plus" title={t('Nouvel épisode')} onPress={() => setSheet('add')} /> : null}

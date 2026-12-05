@@ -5,11 +5,12 @@ import * as ImagePicker from 'expo-image-picker'
 import { useState, type ReactNode } from 'react'
 import { Pressable, Switch, View } from 'react-native'
 import {
-  APPLE_CATEGORIES, SHOW_TYPE_LABEL, SHOW_TYPES, categoryLabel, slugify, type Category, type PodcastShow, type ShowType,
+  APPLE_CATEGORIES, CATEGORIES_MAX, SHOW_TYPE_LABEL, SHOW_TYPES, categoryLabel, slugify, type Category, type PodcastShow, type ShowType,
 } from '../../core/podcast.ts'
 import { createShow, putShowImage, updateShow } from './api'
 import {
-  addCategory, imageUploadMime, showBody, showForm, showFormProblem, showImageProblem, slugFrozen, type ShowForm,
+  IMAGE_MISSING, addCategory, imageUploadMime, showBody, showForm, showFormProblem, showImageProblem, showImageRequired, slugFrozen,
+  subcategoryLabel, type ShowForm,
 } from './logic.ts'
 import { getLang, t } from '../../lib/i18n'
 import { useSession } from '../../lib/session'
@@ -91,7 +92,7 @@ function CategoryPicker({ value, onChange }: { value: Category[]; onChange: (v: 
           <Row gap={6} wrap>
             <Chip label={t('(sans sous-catégorie)')} onPress={() => add([main, null])} />
             {APPLE_CATEGORIES[main].map(s => (
-              <Chip key={s} label={categoryLabel([main, s], lang).split(' › ')[1]} onPress={() => add([main, s])} />
+              <Chip key={s} label={subcategoryLabel(s, lang)} onPress={() => add([main, s])} />
             ))}
           </Row>
         </View>
@@ -99,7 +100,7 @@ function CategoryPicker({ value, onChange }: { value: Category[]; onChange: (v: 
         <Row gap={6} wrap>
           {Object.keys(APPLE_CATEGORIES).map(m => <Chip key={m} label={categoryLabel([m, null], lang)} onPress={() => pickMain(m)} />)}
         </Row>
-      ) : value.length < 3 ? (
+      ) : value.length < CATEGORIES_MAX ? (
         <Button small kind="ghost" icon="plus" title={t('Ajouter une catégorie')} onPress={() => setAdding(true)} style={{ alignSelf: 'flex-start' }} />
       ) : null}
     </Section>
@@ -135,6 +136,46 @@ function SlugField({ value, frozen, onChange }: { value: string; frozen: boolean
   )
 }
 
+type SetField = <K extends keyof ShowForm>(k: K, v: ShowForm[K]) => void
+
+function ShowFormBody({ f, set, langs, frozen, image, currentImage, onPickImage, onSlug }: {
+  f: ShowForm; set: SetField; langs: [string, string][]; frozen: boolean; image: PickedShowImage | null
+  currentImage: string | null; onPickImage: () => void; onSlug: (v: string) => void
+}) {
+  return (
+    <>
+      <Field label={t('Titre')} value={f.title} maxLength={255} onChangeText={v => set('title', v)} />
+      <Field label={t('Sous-titre')} hint={t('Facultatif : une phrase sous le titre.')} value={f.subtitle} maxLength={255}
+        onChangeText={v => set('subtitle', v)} />
+      <Field label={t('Description')} multiline value={f.description} maxLength={4000} onChangeText={v => set('description', v)} />
+      <Field label={t('Auteur')} value={f.author} maxLength={255} onChangeText={v => set('author', v)} />
+      <Section label={t('Langue')}>
+        <Row gap={6} wrap>
+          {langs.map(([v, l]) => <Chip key={v} label={l} selected={f.language === v} onPress={() => set('language', v)} />)}
+        </Row>
+      </Section>
+      <Field label={t('E-mail du propriétaire')} placeholder="podcast@…" value={f.owner_email} keyboardType="email-address"
+        autoCapitalize="none" autoCorrect={false} onChangeText={v => set('owner_email', v)}
+        hint={t('Une adresse dédiée à l’émission (ex. podcast@votre-domaine.fr), jamais une adresse personnelle : elle est publique dans le flux et reçoit les codes de vérification.')} />
+      <Field label={t('Nom du propriétaire')} hint={t('Facultatif (sinon l’auteur).')} value={f.owner_name} maxLength={255}
+        onChangeText={v => set('owner_name', v)} />
+      <CategoryPicker value={f.categories} onChange={v => set('categories', v)} />
+      <Section label={t('Type d’émission')}>
+        <RadioList value={f.show_type} onChange={v => set('show_type', v)} options={SHOW_TYPES.map((s): [ShowType, string] => [s, t(SHOW_TYPE_LABEL[s])])} />
+      </Section>
+      <ImageField current={currentImage} picked={image} onPick={onPickImage} />
+      <SlugField value={f.slug} frozen={frozen} onChange={onSlug} />
+      <Field label={t('Site')} hint={t('Facultatif.')} placeholder="https://" value={f.website} keyboardType="url" autoCapitalize="none"
+        autoCorrect={false} onChangeText={v => set('website', v)} />
+      <Field label={t('Droits')} hint={t('Facultatif (ex. © 2026 Chapote).')} value={f.copyright} maxLength={255}
+        onChangeText={v => set('copyright', v)} />
+      <SwitchLine label={t('Contenu explicite (langage ou sujets pour adultes)')} value={f.explicit} onChange={v => set('explicit', v)} />
+      <SwitchLine label={t('Verrouiller le flux (podcast:locked) : personne d’autre ne peut l’importer chez un autre hébergeur.')}
+        value={f.locked} onChange={v => set('locked', v)} />
+    </>
+  )
+}
+
 export function ShowSheet({ show, onClose, onDone }: { show: PodcastShow | null; onClose: () => void; onDone: (s: PodcastShow) => void }) {
   const { org } = useSession()
   const [f, setF] = useState<ShowForm>(() => showForm(show))
@@ -161,15 +202,14 @@ export function ShowSheet({ show, onClose, onDone }: { show: PodcastShow | null;
       const problem = showImageProblem(a, false)
       if (problem) { setErr(t(problem.text, problem.vars)); return }
       setImage({ uri: a.uri, mimeType: a.mimeType })
-    } catch (e) { setErr((e as Error).message) }
+    } catch { setErr(t('Galerie indisponible')) }
   }
 
   const save = async () => {
     const problem = showFormProblem(f)
     if (problem) { setErr(t(problem)); return }
+    if (!image && showImageRequired(show, created)) { setErr(t(IMAGE_MISSING)); return }
     const target = show ?? created
-    const missing = target?.image_url ? null : showImageProblem(image, true)
-    if (missing) { setErr(t(missing.text, missing.vars)); return }
     setBusy(true); setErr('')
     try {
       const body = showBody(f, target)
@@ -181,46 +221,21 @@ export function ShowSheet({ show, onClose, onDone }: { show: PodcastShow | null;
     } catch (e) { setErr((e as Error).message) } finally { setBusy(false) }
   }
 
+  const editing = show || created
   const footer = (
     <View style={{ gap: space.sm }}>
       {err ? <Msg kind="err">{err}</Msg> : null}
       <Row gap={space.sm}>
         <Button flex kind="ghost" title={t('Annuler')} onPress={onClose} disabled={busy} />
         <Button flex kind="primary" loading={busy} onPress={save}
-          title={busy ? t('Enregistrement…') : show ? t('Enregistrer') : t('Créer l’émission')} />
+          title={busy ? t('Enregistrement…') : editing ? t('Enregistrer') : t('Créer l’émission')} />
       </Row>
     </View>
   )
   return (
-    <Sheet visible title={show ? t('Modifier l’émission') : t('Nouvelle émission')} onClose={onClose} footer={footer}>
-      <Field label={t('Titre')} value={f.title} maxLength={255} onChangeText={v => set('title', v)} />
-      <Field label={t('Sous-titre')} hint={t('Facultatif : une phrase sous le titre.')} value={f.subtitle} maxLength={255}
-        onChangeText={v => set('subtitle', v)} />
-      <Field label={t('Description')} multiline value={f.description} maxLength={4000} onChangeText={v => set('description', v)} />
-      <Field label={t('Auteur')} value={f.author} maxLength={255} onChangeText={v => set('author', v)} />
-      <Section label={t('Langue')}>
-        <Row gap={6} wrap>
-          {langs.map(([v, l]) => <Chip key={v} label={l} selected={f.language === v} onPress={() => set('language', v)} />)}
-        </Row>
-      </Section>
-      <Field label={t('E-mail du propriétaire')} placeholder="podcast@…" value={f.owner_email} keyboardType="email-address"
-        autoCapitalize="none" autoCorrect={false} onChangeText={v => set('owner_email', v)}
-        hint={t('Une adresse dédiée à l’émission (ex. podcast@votre-domaine.fr), jamais une adresse personnelle : elle est publique dans le flux et reçoit les codes de vérification.')} />
-      <Field label={t('Nom du propriétaire')} hint={t('Facultatif (sinon l’auteur).')} value={f.owner_name} maxLength={255}
-        onChangeText={v => set('owner_name', v)} />
-      <CategoryPicker value={f.categories} onChange={v => set('categories', v)} />
-      <Section label={t('Type d’émission')}>
-        <RadioList value={f.show_type} onChange={v => set('show_type', v)} options={SHOW_TYPES.map((s): [ShowType, string] => [s, t(SHOW_TYPE_LABEL[s])])} />
-      </Section>
-      <ImageField current={show?.image_url || created?.image_url || null} picked={image} onPick={pickImage} />
-      <SlugField value={f.slug} frozen={frozen} onChange={v => { setSlugTouched(true); set('slug', v) }} />
-      <Field label={t('Site')} hint={t('Facultatif.')} placeholder="https://" value={f.website} keyboardType="url" autoCapitalize="none"
-        autoCorrect={false} onChangeText={v => set('website', v)} />
-      <Field label={t('Droits')} hint={t('Facultatif (ex. © 2026 Chapote).')} value={f.copyright} maxLength={255}
-        onChangeText={v => set('copyright', v)} />
-      <SwitchLine label={t('Contenu explicite (langage ou sujets pour adultes)')} value={f.explicit} onChange={v => set('explicit', v)} />
-      <SwitchLine label={t('Verrouiller le flux (podcast:locked) : personne d’autre ne peut l’importer chez un autre hébergeur.')}
-        value={f.locked} onChange={v => set('locked', v)} />
+    <Sheet visible title={editing ? t('Modifier l’émission') : t('Nouvelle émission')} onClose={onClose} footer={footer}>
+      <ShowFormBody f={f} set={set} langs={langs} frozen={frozen} image={image} onPickImage={pickImage}
+        currentImage={show?.image_url || created?.image_url || null} onSlug={v => { setSlugTouched(true); set('slug', v) }} />
     </Sheet>
   )
 }

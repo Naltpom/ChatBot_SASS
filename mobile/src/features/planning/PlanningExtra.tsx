@@ -21,6 +21,7 @@ export function PlanningExtra({ x }: { x: CalendarExtra }) {
   const { c } = useTheme()
   const router = useRouter()
   const meta = `${x.at ? `${fmtTime(x.at)} · ` : ''}${t(x.kind_label)}${x.subtitle ? ` · ${x.subtitle}` : ''} · ${t(EXTRA_STATE_LABEL[x.state])}`
+  const detail = x.state === 'failed' && x.detail ? x.detail : null
   const tint = x.state === 'failed' ? c.danger : x.state === 'done' ? c.ok : c.text
   const open = () => {
     Haptics.selectionAsync().catch(() => {})
@@ -29,7 +30,7 @@ export function PlanningExtra({ x }: { x: CalendarExtra }) {
     else WebBrowser.openBrowserAsync(`${API_URL}${x.href}`).catch(() => {})
   }
   return (
-    <Pressable onPress={open} accessibilityRole="button" accessibilityLabel={`${x.title}, ${meta}`} accessibilityHint={t('Ouvre le détail')}
+    <Pressable onPress={open} accessibilityRole="button" accessibilityLabel={`${x.title}, ${meta}${detail ? `, ${detail}` : ''}`} accessibilityHint={t('Ouvre le détail')}
       style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 64, paddingVertical: space.md,
         paddingHorizontal: space.md, backgroundColor: pressed ? c.surface2 : c.surface, borderRadius: radius.md,
         borderWidth: StyleSheet.hairlineWidth * 2, borderColor: c.border })}>
@@ -39,6 +40,7 @@ export function PlanningExtra({ x }: { x: CalendarExtra }) {
       <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
         <Txt bold numberOfLines={1}>{x.title}</Txt>
         <Txt size={12} muted numberOfLines={2}>{meta}</Txt>
+        {detail ? <Txt size={12} color={c.danger} numberOfLines={3}>{detail}</Txt> : null}
       </View>
       <Icon name="right" size={16} color={c.faint} />
     </Pressable>

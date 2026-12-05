@@ -5,7 +5,9 @@ import { ApiError, call } from '../../lib/http'
 import { putBytes } from '../../lib/upload'
 import { t } from '../../lib/i18n'
 import type { DirectoryId, PodcastEpisode, PodcastShow, PodcastStats } from '../../core/podcast.ts'
-import { resumePlan, sentShare, type EpisodeInput, type ShowInput } from './logic.ts'
+import {
+  UPLOAD_CANCELLED, UPLOAD_OUT_OF_SYNC, UPLOAD_RESELECT, UPLOAD_UNREADABLE, resumePlan, sentShare, type EpisodeInput, type ShowInput,
+} from './logic.ts'
 
 export type { PodcastEpisode, PodcastShow, PodcastStats } from '../../core/podcast.ts'
 export type { EpisodeInput, ShowInput } from './logic.ts'
@@ -47,10 +49,7 @@ export const createEpisode = (showId: number, body: EpisodeInput) =>
 export const getEpisode = (id: number) => call<PodcastEpisode>(`/api/cm/podcasts/episodes/${id}`)
 export const completeEpisode = (id: number) => send<PodcastEpisode>('POST', `/api/cm/podcasts/episodes/${id}/complete`)
 
-/** Erreur d'un envoi arrêté par l'utilisateur (`data.code`), à ne pas présenter comme une coupure. */
-export const UPLOAD_CANCELLED = 'cancelled'
-
-const unreadable = () => new ApiError(0, t('Fichier illisible : choisissez-le à nouveau.'))
+const unreadable = () => new ApiError(0, t(UPLOAD_RESELECT), { code: UPLOAD_UNREADABLE })
 
 /** Ouvre le fichier choisi ; un fournisseur Android qui refuse l'accès direct est lu depuis une copie dans le cache
  *  (`temp`, à effacer après l'envoi). */
@@ -97,7 +96,8 @@ export async function uploadEpisodeFile(ep: PodcastEpisode, uri: string, onProgr
         } catch {
           throw unreadable()
         }
-        await putBytes(`/api/cm/podcasts/episodes/${ep.id}/parts/${p.index}`, bytes)
+        const ended = await putBytes(`/api/cm/podcasts/episodes/${ep.id}/parts/${p.index}`, bytes).then(() => null, e => outOfSync(ep.id, e))
+        if (ended) return ended
         onProgress?.(sentShare(p, up.size))
       }
     } finally {
@@ -105,13 +105,15 @@ export async function uploadEpisodeFile(ep: PodcastEpisode, uri: string, onProgr
       if (temp) removeQuietly(temp)
     }
   }
-  try {
-    return await completeEpisode(ep.id)
-  } catch (e) {
-    // Une réponse perdue après un /complete reçu laisse l'épisode en préparation : l'envoi a abouti.
-    if (!(e instanceof ApiError) || e.status !== 409) throw e
-    const after = await getEpisode(ep.id).catch(() => null)
-    if (after && after.audio_state !== 'receiving') return after
-    throw e
-  }
+  // Une réponse perdue après un /complete reçu laisse l'épisode en préparation : l'envoi a abouti.
+  return await completeEpisode(ep.id).catch(e => outOfSync(ep.id, e))
+}
+
+/** 409 d'un morceau ou de /complete : épisode relu ; il n'attend plus de fichier, il revient tel quel ; il en attend
+ *  encore (morceaux dans le désordre, fichier incomplet), l'erreur part avec UPLOAD_OUT_OF_SYNC pour être reprise. */
+async function outOfSync(id: number, e: unknown): Promise<PodcastEpisode> {
+  if (!(e instanceof ApiError) || e.status !== 409) throw e
+  const after = await getEpisode(id).catch(() => null)
+  if (after && after.audio_state !== 'receiving') return after
+  throw after ? new ApiError(409, e.message, { ...e.data, code: UPLOAD_OUT_OF_SYNC }) : e
 }

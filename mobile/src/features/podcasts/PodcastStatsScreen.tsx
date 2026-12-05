@@ -111,7 +111,7 @@ export function PodcastStatsScreen() {
   useEffect(() => { if (!st.loading) setPulling(false) }, [st.loading])
   const refresh = () => { setPulling(true); st.reload() }
   const shows = st.data?.shows || []
-  // Les chiffres de l'ancienne période restent affichés, estompés, jusqu'à l'arrivée des nouveaux.
+  // Les chiffres de la période précédente restent affichés, estompés, jusqu'à l'arrivée des nouveaux.
   const stale = !!st.data && st.data.days !== days
   const open = (id: number, episode?: number) => router.push({
     pathname: '/podcasts/[id]', params: episode ? { id: String(id), episode: String(episode) } : { id: String(id) },

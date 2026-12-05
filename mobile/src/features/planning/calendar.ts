@@ -116,6 +116,32 @@ export function extrasByDay(extras: CalendarExtra[] | undefined): Map<string, Ca
 }
 export const EXTRA_STATE_LABEL: Record<CalendarExtra['state'], string> = { planned: 'Programmé', done: 'Publié', failed: 'Erreur' }
 
+/** Extras affichés : aucun quand un filtre de plateforme ou d'état est actif, car ils n'ont ni plateforme ni état de
+ *  publication sociale. */
+export const shownExtras = (extras: CalendarExtra[] | undefined, filtered: boolean): CalendarExtra[] => (filtered ? [] : extras || [])
+
+/** Ligne de la liste du planning : en-tête de jour (recherche), publication, ou publication hors réseaux. */
+export type ListRow = { type: 'head'; day: string } | { type: 'row'; g: PlanGroup } | { type: 'extra'; x: CalendarExtra }
+
+/** Lignes de la liste : en recherche (`search`), les résultats par jour sans extras, que le serveur ne cherche pas ;
+ *  sinon les publications et les extras du jour choisi, mêlés par heure. */
+export function dayRows(o: {
+  groups: PlanGroup[]; extras: CalendarExtra[] | undefined; filtered: boolean; search: { day: string; groups: PlanGroup[] }[] | null
+}): ListRow[] {
+  if (o.search) return o.search.flatMap(s => [{ type: 'head' as const, day: s.day }, ...s.groups.map(g => ({ type: 'row' as const, g }))])
+  const timed: { at: string; row: ListRow }[] = [
+    ...o.groups.map(g => ({ at: g.at, row: { type: 'row' as const, g } })),
+    ...shownExtras(o.extras, o.filtered).map(x => ({ at: x.at || '', row: { type: 'extra' as const, x } })),
+  ]
+  return timed.sort((a, b) => a.at.localeCompare(b.at)).map(r => r.row)
+}
+
+/** Nombre de cartes d'un jour (publications et extras affichés) et s'il n'y a que des vidéos (« {n} vidéos »). */
+export function dayCount(groups: PlanGroup[], extras: CalendarExtra[] | undefined, filtered: boolean, onlyVideos: (gs: PlanGroup[]) => boolean) {
+  const x = shownExtras(extras, filtered).length
+  return { n: groups.length + x, videos: !x && onlyVideos(groups) }
+}
+
 /** Regroupe : même publication (ou même titre le même jour, 6 h d'écart au plus), jamais deux fois le même compte. */
 /** Version d'un Reel d'essai Instagram : les versions d'une même publication restent sur une seule ligne. */
 export const isTrial = (x: CalendarItem) => x.kind === 'target' && (x.variant_of != null || !!(x.options as { trial?: unknown } | undefined)?.trial)

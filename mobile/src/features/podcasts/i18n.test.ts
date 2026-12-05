@@ -8,7 +8,10 @@ import { join } from 'node:path'
 import {
   CLIENT_LABEL, DIRECTORIES, EPISODE_PROBLEM_TEXT, EPISODE_STATE_LABEL, EPISODE_TYPE_LABEL, SHOW_PROBLEM_TEXT, SHOW_TYPE_LABEL,
 } from '../../core/podcast.ts'
-import { EMPTY_FILE, IMAGE_HEAVY, IMAGE_MISSING, IMAGE_SIDE, IMAGE_TYPE, UNSUPPORTED_FILE } from './logic.ts'
+import {
+  EMPTY_FILE, IMAGE_HEAVY, IMAGE_MISSING, IMAGE_SIDE, IMAGE_TYPE, UNSUPPORTED_FILE, UPLOAD_CUT, UPLOAD_OTHER_FILE, UPLOAD_RESELECT,
+  UPLOAD_STOPPED,
+} from './logic.ts'
 
 // Même lecture des clés que scripts/i18n-check.mjs.
 const dir = new URL('../../i18n/en/', import.meta.url).pathname
@@ -27,7 +30,8 @@ test('chaque libellé de core/podcast.ts a sa traduction anglaise', () => {
 
 test('les refus de logic.ts et les textes de l’agenda sont traduits', () => {
   const textes = [
-    UNSUPPORTED_FILE, EMPTY_FILE, IMAGE_MISSING, IMAGE_TYPE, IMAGE_HEAVY, IMAGE_SIDE,
+    UNSUPPORTED_FILE, EMPTY_FILE, IMAGE_MISSING, IMAGE_TYPE, IMAGE_HEAVY, IMAGE_SIDE, UPLOAD_STOPPED, UPLOAD_CUT, UPLOAD_RESELECT,
+    UPLOAD_OTHER_FILE,
     'Podcast', 'Programmé', 'Publié', 'Erreur',
   ]
   assert.deepEqual(textes.filter(s => !keys.has(s)), [])

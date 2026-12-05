@@ -146,6 +146,8 @@ const EN: Record<string, string> = {
   'Aucune vidéo dans la bibliothèque de cet espace.': 'No video in this space’s library.',
   'Arrêter l’envoi': 'Stop upload',
   'Reprendre l’envoi': 'Resume upload',
+  'Arrêt après ce morceau…': 'Stopping after this part…',
+  'Ce n’est pas le fichier de l’épisode ({size} attendus) : choisissez le même.': 'This is not the episode’s file ({size} expected): choose the same one.',
   'Envoi arrêté. « Reprendre l’envoi » repart où il s’est arrêté.': 'Upload stopped. “Resume upload” picks up where it left off.',
   'Envoi coupé ({error}). « Reprendre l’envoi » repart où il s’est arrêté.': 'Upload interrupted ({error}). “Resume upload” picks up where it left off.',
   'L’épisode est créé ; il attend la fin de l’envoi du fichier pour entrer dans le flux.': 'The episode is created; it enters the feed once the file upload is complete.',
