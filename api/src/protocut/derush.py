@@ -88,8 +88,11 @@ def levels(src: Optional[Path], start: float, end: float) -> Optional[list[float
     """Niveau (dB) par tranche de LEVEL_STEP s depuis `start` ; None sans son lisible."""
     if not src:
         return None
-    r = subprocess.run(["ffmpeg", "-v", "error", "-nostdin", "-ss", f"{start:.3f}", "-t", f"{end - start:.3f}",
-                        "-i", str(src), "-vn", "-ac", "1", "-ar", "8000", "-f", "f32le", "-"], capture_output=True)
+    try:
+        r = subprocess.run(["ffmpeg", "-v", "error", "-nostdin", "-ss", f"{start:.3f}", "-t", f"{end - start:.3f}",
+                            "-i", str(src), "-vn", "-ac", "1", "-ar", "8000", "-f", "f32le", "-"], capture_output=True)
+    except OSError:
+        return None
     if r.returncode != 0 or not r.stdout:
         return None
     pcm = np.frombuffer(r.stdout, dtype=np.float32)
