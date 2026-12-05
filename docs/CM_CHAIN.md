@@ -204,10 +204,23 @@ b.template("content.trend_repost", provider="content", jobs=("video_creator",),
 - `check_template` : clé `<fournisseur>.<nom>` unique, métiers parmi `video_creator`, `streamer`, `podcaster`,
   `community_manager`, `social_media_manager`, `clipper`, `agency`, textes FR et EN non vides, chaque bloc d'une
   brique déclarée ou annoncée, version ≤ celle de la brique, paramètres connus de la brique.
-- Modèles déclarés : `content.catch_up` (« Rattrapage », métier `video_creator`) : `content.video.age` à 48 h sur
-  Instagram, comptes à compléter ; si `content.video.metric` `likes` ≥ 100, `content.post.on_platform` `tiktok`
-  absent et `chain.runs.daily_max` 2 ; alors `content.post.add_platforms` au prochain créneau libre, comptes TikTok et
-  YouTube à compléter.
+- Chaque module déclare ses modèles avec ses briques, dans `services/bricks/<module>_templates.py` ; un modèle ne
+  cite que des briques déclarées et utilisables, pour que `check_template` vérifie ses paramètres. Les textes des
+  notifications des modèles sont en français, modifiables dans l'éditeur. Champs à compléter entre crochets.
+- Modèles déclarés :
+
+  | clé | titre | métiers | définition |
+  |---|---|---|---|
+  | `content.catch_up` | Rattrapage | `video_creator` | `content.video.age` 48 h sur Instagram, [comptes] ; si `content.video.metric` `likes` ≥ 100, `content.post.on_platform` `tiktok` absent et `chain.runs.daily_max` 2 : `content.post.add_platforms` [comptes] au prochain créneau libre |
+  | `content.cross_post` | Cross-post | `video_creator`, `social_media_manager` | `content.target.published` [comptes] ; si `content.post.on_platform` [plateforme] absente : `content.post.add_platforms` [comptes] 120 min plus tard |
+  | `content.retry_then_notify` | Relancer puis prévenir | `video_creator`, `agency` | `content.target.failed` : `content.target.retry`, `chain.flow.wait` 30 min, `chain.flow.if` `{{trigger.target.status}}` = `failed` alors `chain.notify.me` |
+  | `content.views_alert` | Vidéo qui décolle | `video_creator` | `content.video.threshold` vues, [palier], 24 h : `chain.notify.me`, puis `content.post.add_platforms` [comptes] au prochain créneau libre |
+  | `content.low_alert` | Vidéo en dessous | `social_media_manager` | `content.video.age` 24 h ; si `chain.value.compare` `{{trigger.video.views}}` < [seuil] : `chain.notify.me` |
+  | `account.milestone` | Palier d'abonnés | `video_creator`, `agency` | `account.followers.threshold` [palier] : `chain.notify.me` |
+  | `account.reconnect_me` | Compte à reconnecter | `video_creator` | `account.reconnect.needed` : `chain.notify.me` |
+  | `account.reconnect_member` | Compte à reconnecter : prévenir le chargé de compte | `agency` | `account.reconnect.needed` : `chain.notify.member` [membre] |
+  | `account.storage_full` | Drive presque plein | `agency` | `storage.drive.almost_full` : `chain.notify.me` |
+
 - `announce(key, kind, provider, reason)` : brique prévue que les modèles peuvent citer ; `check_announcement` refuse
   une clé déjà déclarée.
 - `template_missing(t, keys_open)` : briques qui manquent à une personne, raison `cut` (utilisable mais pas ouverte

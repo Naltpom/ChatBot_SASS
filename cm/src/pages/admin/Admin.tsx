@@ -133,6 +133,9 @@ export function AdminHome() {
           <Tile to="/admin/proto-cut">
             <span className="small muted">{t('Prototype : une vidéo longue devient des clips verticaux sous-titrés (Whisper, Claude, rendu 9:16).')}</span>
           </Tile>
+          <Tile to="/admin/automates">
+            <span className="small muted">{t('Les modèles de Chain Maker par métier, disponibles ou en attente d’une brique.')}</span>
+          </Tile>
           <Tile to="/admin/fonctionnalites" metric={compteEtats().obtenu_fait} unit={t('cases 🟢')}>
             <span className="row" style={{ gap: 6 }}>
               {ACCES_META !== 'avance' && <Pill tone="warn" dot>{t('Meta : accès Standard')}</Pill>}

@@ -147,25 +147,3 @@ b.condition(
                    "x-labels_en": ["failed", "published", "cancelled", "pending"]}}},
     outputs={}, needs=("target",), evaluate=_target_status,
 )
-
-b.template(
-    "content.catch_up", provider="content", jobs=("video_creator",),
-    title="Rattrapage", title_en="Catch-up",
-    description="Quand une vidéo Instagram a 48 h et au moins 100 j'aime sans être sur TikTok, l'ajouter à TikTok "
-                "et YouTube au prochain créneau libre, deux fois par jour au plus.",
-    description_en="When an Instagram video is 48 h old with at least 100 likes and isn't on TikTok, add it to "
-                   "TikTok and YouTube at the next free slot, at most twice a day.",
-    gain="Vos vidéos Instagram qui marchent reprises sur TikTok et YouTube, sans y penser.",
-    gain_en="Your Instagram videos that do well reposted on TikTok and YouTube, without thinking about it.",
-    definition={
-        "trigger": {"key": "content.video.age", "version": 1, "params": {
-            "hours": 48, "platforms": ["instagram"], "accounts": b.to_fill()}},
-        "conditions": [
-            {"key": "content.video.metric", "version": 1, "params": {"metric": "likes", "value": 100}},
-            {"key": "content.post.on_platform", "version": 1, "params": {"platform": "tiktok", "present": False}},
-            {"key": "chain.runs.daily_max", "version": 1, "params": {"max": 2}},
-        ],
-        "steps": [{"key": "content.post.add_platforms", "version": 1, "params": {
-            "accounts": b.to_fill(), "when": "next_slot"}}],
-    },
-)

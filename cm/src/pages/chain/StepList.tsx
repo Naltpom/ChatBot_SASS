@@ -18,7 +18,7 @@ export default function StepList({ ed, listPath }: { ed: EditorState; listPath: 
       {steps.map((step, i) => {
         const path = [...listPath, i]
         return (
-          <SchemaForm key={`${ed.gen}-${i}`} ed={ed} path={path}>
+          <SchemaForm key={`${ed.gen}-${i}-${step.key}`} ed={ed} path={path}>
             {slotsOf(step).map(slot => (
               <div key={slot} className="col" style={{ gap: 8, paddingLeft: 12, borderLeft: '3px solid var(--border)' }}>
                 <span className="small strong">{t(SLOT_LABEL[slot])}</span>
