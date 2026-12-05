@@ -1,19 +1,36 @@
-"""« Se connecter avec Apple » : services/apple_oauth.py et champs Apple de /api/cm/public-config.
+"""« Se connecter avec Apple » : services/apple_oauth.py, champs Apple de /api/cm/public-config et
+POST /api/auth/apple.
 
-Jetons signés par une clé RSA de test, clés publiques d'Apple simulées par httpx.MockTransport."""
+Jetons signés par une clé RSA de test, clés publiques d'Apple simulées par httpx.MockTransport. Parcours de connexion
+sur une vraie base jetable (real_db)."""
 import base64
 import hashlib
+import secrets
 import time
+from datetime import timedelta
 
 import httpx
 import pytest
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ec, rsa
 from jose import jwt
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+from starlette.responses import Response
 
 from src.core.config import Settings, settings
+from src.core.database import get_db
+from src.core.security import AUTH_COOKIE_NAME, hash_password, verify_password
+from src.core.time import utcnow
 from src.main import app
-from src.services import apple_oauth
+from src.models.apple_identity import AppleIdentity, AppleUsedToken
+from src.models.auth_session import TrustedDevice
+from src.models.cm_journey import CmJourneyMilestone, CmProvisional
+from src.models.user import Invitation, Membership, Organization, User
+from src.routers import auth as auth_router
+from src.services import apple_oauth, cm_journeys, cm_provisional, login_alerts
+from src.services.auth_sessions import TRUSTED_COOKIE
+from src.services.rate_limit import auth_limiter
 
 BUNDLE = "fr.chapote.cm"
 WEB = "fr.chapote.cm.web"
@@ -40,7 +57,8 @@ TEAM_KEY = _pem(ec.generate_private_key(ec.SECP256R1())).decode()
 def token(sub="000123.abc", email="ana@t.dev", email_verified=True, aud=BUNDLE, nonce=NONCE,
           iss="https://appleid.apple.com", exp_in=600, kid=KID, key=_KEY, **extra) -> str:
     now = int(time.time())
-    claims = {"iss": iss, "aud": aud, "sub": sub, "iat": now, "exp": now + exp_in,
+    # jti : deux jetons émis dans la même seconde restent distincts (chaque jeton ne sert qu'une fois).
+    claims = {"iss": iss, "aud": aud, "sub": sub, "iat": now, "exp": now + exp_in, "jti": secrets.token_hex(8),
               "nonce": hashlib.sha256(nonce.encode()).hexdigest() if nonce is not None else None, **extra}
     if email is not None:
         claims.update(email=email, email_verified="true" if email_verified else "false")
@@ -227,3 +245,309 @@ def test_digests():
     assert apple_oauth.nonce_digest("abc") == hashlib.sha256(b"abc").hexdigest()
     assert apple_oauth.token_digest("a.b.c") == hashlib.sha256(b"a.b.c").hexdigest()
     assert apple_oauth.token_digest("a.b.c") != apple_oauth.token_digest("a.b.d")
+
+
+@pytest.fixture
+def db_app(pg_session, monkeypatch):
+    """Routes branchées sur la base jetable, limiteur de connexion neutre, sans e-mail d'alerte."""
+    async def _get_db():
+        yield pg_session
+
+    async def _allowed(_key):
+        return True
+
+    monkeypatch.setattr(auth_limiter, "check", _allowed)
+    monkeypatch.setattr(login_alerts, "send_account_email", lambda *a, **kw: None)
+    app.dependency_overrides[get_db] = _get_db
+    yield pg_session
+    app.dependency_overrides.pop(get_db, None)
+
+
+def _browser(**cookies) -> httpx.AsyncClient:
+    c = httpx.AsyncClient(transport=httpx.ASGITransport(app=app, client=("10.0.0.1", 1234)),
+                          base_url="http://test", headers={"X-Chapote-App": "cm"})
+    for name, value in cookies.items():
+        c.cookies.set(name, value)
+    return c
+
+
+async def _apple_login(tok: str, nonce: str = NONCE, name=None, **cookies) -> tuple[httpx.Response, str | None]:
+    body = {"id_token": tok, "nonce": nonce} | ({"name": name} if name is not None else {})
+    async with _browser(**cookies) as c:
+        r = await c.post("/api/auth/apple", json=body)
+        return r, c.cookies.get(AUTH_COOKIE_NAME)
+
+
+async def _count(db, model) -> int:
+    return (await db.execute(select(func.count()).select_from(model))).scalar_one()
+
+
+async def _nothing_written(db) -> bool:
+    return [await _count(db, m) for m in (User, AppleIdentity, AppleUsedToken)] == [0, 0, 0]
+
+
+async def _user(db, email: str, *, auth_source: str = "local", password: str = "motdepasse1",
+                email_verified: bool = True, sub: str | None = None) -> User:
+    """Compte, relié à l'identité Apple `sub` si elle est donnée."""
+    user = User(email=email, name=email.split("@")[0], hashed_password=hash_password(password), is_active=True,
+                auth_source=auth_source, email_verified=email_verified)
+    db.add(user)
+    await db.flush()
+    if sub:
+        db.add(AppleIdentity(user_id=user.id, sub=sub, email=email, is_private_email=False))
+    await db.commit()
+    return user
+
+
+def _signup_marker() -> str:
+    resp = Response()
+    cm_journeys.set_marker(resp, cm_journeys.CLASSIQUE, "visiteur-apple")
+    return resp.headers["set-cookie"].split(";")[0].split("=", 1)[1]
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+@pytest.mark.parametrize("missing", ["APPLE_TEAM_ID", "APPLE_KEY_ID", "APPLE_PRIVATE_KEY"])
+async def test_route_off_without_team_key(db_app, apple, monkeypatch, missing):
+    monkeypatch.setattr(settings, missing, None)
+    r, cookie = await _apple_login(token())
+    assert r.status_code == 503 and not cookie
+    assert r.json() | {"detail": None} == {"detail": None, "code": "service_unavailable",
+                                           "message": "Connexion avec Apple non configurée"}
+    assert apple.calls == 0 and await _nothing_written(db_app)
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_new_account_like_google(db_app, apple):
+    db = db_app
+    owner = await _user(db, "proprio@t.dev")
+    org = Organization(name="Équipe", owner_user_id=owner.id)
+    db.add(org)
+    await db.flush()
+    db.add(Invitation(organization_id=org.id, email="ana@t.dev", role="member"))
+    await db.commit()
+    org_id = org.id
+
+    tok = token(sub="s-new", email="Ana@T.dev")
+    r, cookie = await _apple_login(tok, name="  Ana Martin ", **{cm_journeys.MARKER_COOKIE: _signup_marker()})
+    assert r.status_code == 200, r.text
+    out = r.json()
+    assert cookie and out["email"] == "ana@t.dev" and out["auth_source"] == "apple" and out["email_verified"]
+
+    db.expire_all()
+    user = (await db.execute(select(User).where(User.email == "ana@t.dev"))).scalar_one()
+    assert user.name == "Ana Martin" and user.signup_app == "cm" and user.last_login is not None
+    assert not verify_password("", user.hashed_password)
+    ident = (await db.execute(select(AppleIdentity))).scalar_one()
+    assert (ident.user_id, ident.sub, ident.email, ident.is_private_email) == (user.id, "s-new", "ana@t.dev", False)
+    assert ident.last_login_at is not None
+    members = (await db.execute(select(Membership).where(Membership.user_id == user.id))).scalars().all()
+    assert [(m.organization_id, m.role) for m in members] == [(org_id, "member")]
+    steps = (await db.execute(select(CmJourneyMilestone.step).where(CmJourneyMilestone.user_id == user.id))).scalars()
+    assert cm_journeys.ACCOUNT_CREATED in list(steps)
+    used = (await db.execute(select(AppleUsedToken))).scalar_one()
+    assert used.digest == apple_oauth.token_digest(tok) and used.expires_at > utcnow()
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_new_account_name_without_given_name(db_app, apple):
+    r, _ = await _apple_login(token(sub="s-a", email="bruno.l@t.dev"))
+    assert r.status_code == 200 and r.json()["name"] == "bruno.l"
+    r, _ = await _apple_login(token(sub="s-b", email="qz81x@privaterelay.appleid.com"))
+    assert r.status_code == 200 and r.json()["name"] == "Nouveau compte"
+    ident = (await db_app.execute(select(AppleIdentity).where(AppleIdentity.sub == "s-b"))).scalar_one()
+    assert ident.is_private_email is True
+
+
+def _forged_kid_token() -> str:
+    claims = {"iss": apple_oauth.APPLE_ISS, "aud": BUNDLE, "sub": "s-x", "exp": int(time.time()) + 600,
+              "nonce": hashlib.sha256(NONCE.encode()).hexdigest(), "email": "x@t.dev", "email_verified": True}
+    return jwt.encode(claims, _pem(_KEY), algorithm="RS256", headers={"kid": ["a"]})
+
+
+_REJECTED = {
+    "autre-cle": (lambda: token(key=_OTHER), NONCE), "kid-inconnu": (lambda: token(kid="inconnu"), NONCE),
+    "iss": (lambda: token(iss="https://accounts.google.com"), NONCE),
+    "aud": (lambda: token(aud="com.autre.app"), NONCE), "expire": (lambda: token(exp_in=-120), NONCE),
+    "sans-nonce": (lambda: token(nonce=None), NONCE), "mauvais-nonce": (token, "un-autre-nonce-0123456789"),
+    "nonce-vide": (token, ""), "kid-non-texte": (_forged_kid_token, NONCE),
+    "illisible": (lambda: "pas-un-jeton", NONCE), "apple-injoignable": (token, NONCE),
+}
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+@pytest.mark.parametrize("case", list(_REJECTED))
+async def test_rejected_tokens_write_nothing(db_app, apple, case):
+    make, nonce = _REJECTED[case]
+    apple.down = case == "apple-injoignable"
+    r, cookie = await _apple_login(make(), nonce=nonce)
+    assert r.status_code == 401 and r.json()["code"] == "unauthorized" and not cookie
+    assert await _nothing_written(db_app)
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_same_token_twice_is_refused_and_old_digests_purged(db_app, apple):
+    db = db_app
+    db.add(AppleUsedToken(digest="0" * 64, expires_at=utcnow() - timedelta(seconds=1)))
+    db.add(AppleUsedToken(digest="1" * 64, expires_at=utcnow() + timedelta(minutes=5)))
+    await db.commit()
+    tok = token(sub="s-r", email="r@t.dev")
+    r, cookie = await _apple_login(tok)
+    assert r.status_code == 200 and cookie
+    r, cookie = await _apple_login(tok)
+    assert r.status_code == 401 and r.json()["message"] == "Jeton Apple déjà utilisé" and not cookie
+    db.expire_all()
+    digests = set((await db.execute(select(AppleUsedToken.digest))).scalars())
+    assert digests == {"1" * 64, apple_oauth.token_digest(tok)}
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_linked_sub_wins_over_the_address(db_app, apple):
+    db = db_app
+    a = await _user(db, "a@t.dev", sub="s-5")
+    await _user(db, "b@t.dev")
+
+    for tok in (token(sub="s-5", email="b@t.dev"), token(sub="s-5", email=None),
+                token(sub="s-5", email="faux@t.dev", email_verified=False)):
+        r, cookie = await _apple_login(tok)
+        assert r.status_code == 200 and cookie and r.json()["id"] == a.id
+    db.expire_all()
+    ident = (await db.execute(select(AppleIdentity))).scalar_one()
+    assert ident.email == "b@t.dev" and ident.last_login_at is not None
+
+    r, _ = await _apple_login(token(sub="s-5", email="x7@privaterelay.appleid.com"))
+    assert r.status_code == 200
+    db.expire_all()
+    ident = (await db.execute(select(AppleIdentity))).scalar_one()
+    assert (ident.email, ident.is_private_email) == ("x7@privaterelay.appleid.com", True)
+    users = (await db.execute(select(User).order_by(User.id))).scalars().all()
+    assert [(u.email, u.auth_source) for u in users] == [("a@t.dev", "local"), ("b@t.dev", "local")]
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_linked_account_disabled_or_provisional(db_app, apple):
+    db = db_app
+    a = await _user(db, "a@t.dev", sub="s-6")
+    a.is_active = False
+    await db.commit()
+    r, cookie = await _apple_login(token(sub="s-6"))
+    assert r.status_code == 403 and r.json()["message"] == "Compte désactivé" and not cookie
+
+    a.is_active = True
+    db.add(CmProvisional(user_id=a.id, journey="planifier", visitor="v-prov", expires_at=utcnow() + timedelta(hours=1)))
+    await db.commit()
+    r, cookie = await _apple_login(token(sub="s-6"))
+    assert r.status_code == 403 and r.json()["message"] == cm_provisional.LOGIN_REFUSED and not cookie
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_password_account_adopted_like_google(db_app, apple, monkeypatch):
+    db = db_app
+    calls = []
+    real_adopt, real_release = auth_router.adopt_sso_account, cm_provisional.release_unproven_claim
+
+    async def _adopt(db_, user, provider):
+        calls.append(("adopt", user.email, provider))
+        return await real_adopt(db_, user, provider)
+
+    async def _release(db_, email, *a, **kw):
+        calls.append(("release", email))
+        return await real_release(db_, email, *a, **kw)
+
+    monkeypatch.setattr(auth_router, "adopt_sso_account", _adopt)
+    monkeypatch.setattr(cm_provisional, "release_unproven_claim", _release)
+
+    # Un tiers crée le compte avec l'adresse de la victime, sans la prouver, s'y connecte puis y pose sa 2FA.
+    squat = await _user(db, "vic@t.dev", password="Sq4tt3r!42", email_verified=False)
+    squat_id = squat.id
+    async with _browser() as c:
+        r = await c.post("/api/auth/login", json={"email": "vic@t.dev", "password": "Sq4tt3r!42"})
+        assert r.status_code == 200, r.text
+        squatter_cookie = c.cookies.get(AUTH_COOKIE_NAME)
+    squat.totp_enabled, squat.totp_secret = True, "chiffre"
+    await db.commit()
+
+    r, cookie = await _apple_login(token(sub="s-v", email="vic@t.dev"))
+    assert r.status_code == 200, r.text
+    assert cookie and "challenge" not in r.json() and r.json()["id"] == squat_id
+    assert calls == [("release", "vic@t.dev"), ("adopt", "vic@t.dev", "apple")]
+
+    db.expire_all()
+    user = (await db.execute(select(User).where(User.id == squat_id))).scalar_one()
+    assert user.auth_source == "apple" and user.email_verified and not user.totp_enabled and user.totp_secret is None
+    assert not verify_password("Sq4tt3r!42", user.hashed_password)
+    assert (await db.execute(select(AppleIdentity.user_id))).scalar_one() == squat_id
+    async with _browser(**{AUTH_COOKIE_NAME: squatter_cookie}) as c:
+        assert (await c.get("/api/auth/me")).status_code == 401
+    async with _browser() as c:
+        r = await c.post("/api/auth/login", json={"email": "vic@t.dev", "password": "Sq4tt3r!42"})
+        assert r.status_code == 401
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_google_account_linked_without_changing_source(db_app, apple):
+    db = db_app
+    gil_id = (await _user(db, "gil@t.dev", auth_source="google", password="pas-change")).id
+    r, cookie = await _apple_login(token(sub="s-g", email="gil@t.dev"))
+    assert r.status_code == 200 and cookie and r.json()["id"] == gil_id
+    db.expire_all()
+    assert (await db.execute(select(User.auth_source).where(User.id == gil_id))).scalar_one() == "google"
+    assert (await db.execute(select(AppleIdentity.user_id))).scalar_one() == gil_id
+    hashed = (await db.execute(select(User.hashed_password).where(User.id == gil_id))).scalar_one()
+    assert verify_password("pas-change", hashed) and await _count(db, User) == 1
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+@pytest.mark.parametrize("email, verified", [(None, True), ("bob@t.dev", False)])
+async def test_unknown_sub_without_verified_address(db_app, apple, email, verified):
+    db = db_app
+    await _user(db, "bob@t.dev")
+    r, cookie = await _apple_login(token(sub="s-n", email=email, email_verified=verified))
+    assert r.status_code == 422 and not cookie
+    assert "connectez-vous avec votre e-mail" in r.json()["message"]
+    assert await _count(db, User) == 1
+    assert await _count(db, AppleIdentity) == 0 and await _count(db, AppleUsedToken) == 0
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_two_factor_challenge_then_trusted_device(db_app, apple):
+    db = db_app
+    a = await _user(db, "a@t.dev", sub="s-2fa")
+    a.totp_enabled, a.totp_secret = True, "chiffre"
+    await db.commit()
+    r, cookie = await _apple_login(token(sub="s-2fa"))
+    assert r.status_code == 200 and r.json()["twofa_required"] is True and r.json()["challenge"] and not cookie
+
+    trust = "jeton-de-confiance-de-ce-navigateur"
+    db.add(TrustedDevice(user_id=a.id, token_hash=hashlib.sha256(trust.encode()).hexdigest(),
+                         expires_at=utcnow() + timedelta(days=3)))
+    await db.commit()
+    r, cookie = await _apple_login(token(sub="s-2fa"), **{TRUSTED_COOKIE: trust})
+    assert r.status_code == 200 and "challenge" not in r.json() and r.json()["id"] == a.id and cookie
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_simultaneous_first_logins_give_409(db_app, pg_engine, apple, monkeypatch):
+    async def _other_request_wins(*_a):
+        async with AsyncSession(pg_engine) as other:
+            user = User(email="autre@t.dev", name="Autre", hashed_password="x", auth_source="apple")
+            other.add(user)
+            await other.flush()
+            other.add(AppleIdentity(user_id=user.id, sub="s-course", email="autre@t.dev", is_private_email=False))
+            await other.commit()
+
+    monkeypatch.setattr(auth_router, "consume_invitations", _other_request_wins)
+    r, cookie = await _apple_login(token(sub="s-course", email="course@t.dev"))
+    assert r.status_code == 409 and r.json()["message"] == "Connexion déjà en cours : réessayez." and not cookie
+    assert await _count(db_app, User) == 1 and await _count(db_app, AppleUsedToken) == 0
