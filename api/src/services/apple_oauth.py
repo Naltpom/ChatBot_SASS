@@ -8,9 +8,10 @@ ou Services ID du site), expiration, nonce, `sub`. L'adresse n'est pas exigée i
 donner un relais privé. Le nonce ne protège pas du rejeu d'une requête entière (jeton et nonce brut) : l'appelant
 rend chaque jeton à usage unique par `token_digest`.
 
-Le code d'autorisation est échangé contre un jeton de rafraîchissement (`exchange_code`), révocable à la suppression
-du compte (`revoke_refresh_token`), comme l'App Store l'exige. Les deux appels signent un client_secret avec la clé
-de l'équipe : sans APPLE_TEAM_ID, APPLE_KEY_ID et APPLE_PRIVATE_KEY, la connexion avec Apple est coupée.
+Le code d'autorisation est échangé contre un jeton de rafraîchissement (`exchange_code`, gardé par
+`keep_refresh_token`), révocable à la suppression du compte (`revoke_refresh_token`), comme l'App Store l'exige. Les
+deux appels signent un client_secret avec la clé de l'équipe : sans APPLE_TEAM_ID, APPLE_KEY_ID et
+APPLE_PRIVATE_KEY, la connexion avec Apple est coupée.
 """
 import asyncio
 import hashlib
@@ -21,8 +22,12 @@ from typing import Any, Optional
 
 import httpx
 from jose import JWTError, jwt
+from sqlalchemy import update
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.config import settings
+from src.models.apple_identity import AppleIdentity
+from src.services.crypto import encrypt_secret
 
 logger = logging.getLogger(__name__)
 
@@ -229,6 +234,26 @@ async def exchange_code(code: str, client_id: str) -> Optional[str]:
         logger.warning("Apple : échange du code d'autorisation en échec (%s)", type(e).__name__)
         return None
     return token if isinstance(token, str) and token else None
+
+
+async def keep_refresh_token(db: AsyncSession, identity_id: int, code: str, client_id: str) -> None:
+    """Échange le code et garde le jeton chiffré, avec l'app ou le site qui l'a obtenu, sur l'identité qui n'en a
+    pas encore. À appeler une fois la connexion commitée : l'appel à Apple (jusqu'à HTTP_TIMEOUT_S) ne tient alors ni
+    connexion du pool ni verrou, et le code n'est pas consommé pour une connexion qui finirait en conflit. Ne lève
+    jamais : un échec laisse l'identité sans jeton et le code de la connexion suivante sera échangé à son tour."""
+    refresh = await exchange_code(code, client_id)
+    if not refresh:
+        return
+    try:
+        # Deux connexions simultanées sans jeton : la première écriture gagne, la seconde ne la remplace pas.
+        await db.execute(update(AppleIdentity)
+                         .where(AppleIdentity.id == identity_id, AppleIdentity.refresh_token.is_(None))
+                         .values(refresh_token=encrypt_secret(refresh), client_id=client_id)
+                         .execution_options(synchronize_session="fetch"))
+        await db.commit()
+    except Exception as e:  # noqa: BLE001 — base indisponible ou clé de chiffrement absente
+        logger.warning("Apple : jeton de rafraîchissement non gardé (%s)", type(e).__name__)
+        await db.rollback()
 
 
 async def revoke_refresh_token(token: str, client_id: str) -> bool:

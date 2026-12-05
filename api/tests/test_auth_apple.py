@@ -16,7 +16,7 @@ import pytest
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ec, rsa
 from jose import jwt
-from sqlalchemy import func, select
+from sqlalchemy import Update, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.responses import Response
 
@@ -24,6 +24,7 @@ from src.core.config import Settings, settings
 from src.core.database import get_db
 from src.core.security import AUTH_COOKIE_NAME, hash_password, verify_password
 from src.core.time import utcnow
+from src.i18n import tr
 from src.main import app
 from src.models.apple_identity import AppleIdentity, AppleUsedToken
 from src.models.auth_session import TrustedDevice
@@ -31,7 +32,7 @@ from src.models.cm_journey import CmJourneyMilestone, CmProvisional
 from src.models.user import Invitation, Membership, Organization, User
 from src.routers import auth as auth_router
 from src.services import apple_oauth, cm_journeys, cm_provisional, login_alerts
-from src.services.crypto import decrypt_secret
+from src.services.crypto import decrypt_secret, encrypt_secret
 from src.services.auth_sessions import TRUSTED_COOKIE
 from src.services.rate_limit import auth_limiter, password_reset_email_limiter
 
@@ -720,9 +721,101 @@ async def test_login_without_code_calls_no_token_endpoint(db_app, apple_api):
     assert (await _identity(db_app)).refresh_token is None
 
 
-async def _change_password(cookie: str) -> httpx.Response:
+def _before_token_endpoint(monkeypatch, apple_api, before) -> None:
+    """`before(req)` tourne quand /auth/token est appelé, avant la réponse d'Apple."""
+    async def handler(req: httpx.Request) -> httpx.Response:
+        if req.method == "POST" and str(req.url) == apple_oauth.APPLE_TOKEN_URL:
+            await before(req)
+        return apple_api.handler(req)
+
+    monkeypatch.setattr(apple_oauth, "_transport", httpx.MockTransport(handler))
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_code_exchanged_after_the_login_is_committed(db_app, pg_engine, apple_api, monkeypatch):
+    seen = []
+
+    async def _read_from_another_session(_req):
+        async with AsyncSession(pg_engine) as other:
+            user = (await other.execute(select(User).where(User.email == "seq@t.dev"))).scalar_one_or_none()
+            ident = (await other.execute(select(AppleIdentity).where(AppleIdentity.sub == "s-seq"))
+                     ).scalar_one_or_none()
+            seen.append((user is not None, ident is not None and ident.last_login_at is not None,
+                         await _count(other, AppleUsedToken)))
+
+    _before_token_endpoint(monkeypatch, apple_api, _read_from_another_session)
+    r, cookie = await _apple_login(token(sub="s-seq", email="seq@t.dev"), code="c-seq")
+    assert r.status_code == 200 and cookie
+    assert seen == [(True, True, 1)]
+    assert decrypt_secret((await _identity(db_app)).refresh_token) == "rt-c-seq"
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_conflicting_first_login_never_exchanges_the_code(db_app, pg_engine, apple_api, monkeypatch):
+    async def _other_request_wins(*_a):
+        async with AsyncSession(pg_engine) as other:
+            user = User(email="autre@t.dev", name="Autre", hashed_password="x", auth_source="apple")
+            other.add(user)
+            await other.flush()
+            other.add(AppleIdentity(user_id=user.id, sub="s-course-c", email="autre@t.dev", is_private_email=False))
+            await other.commit()
+
+    monkeypatch.setattr(auth_router, "consume_invitations", _other_request_wins)
+    r, cookie = await _apple_login(token(sub="s-course-c", email="course@t.dev"), code="c-perdu")
+    assert r.status_code == 409 and not cookie
+    assert apple_api.posts == []
+    ident = await _identity(db_app)
+    assert ident.refresh_token is None and ident.client_id is None
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_failed_token_write_still_logs_in(db_app, apple_api, monkeypatch, caplog):
+    db = db_app
+    real_execute = db.execute
+
+    async def _write_then_fail(stmt, *a, **kw):
+        result = await real_execute(stmt, *a, **kw)
+        if isinstance(stmt, Update) and stmt.table.name == "apple_identities":
+            raise RuntimeError("base perdue")
+        return result
+
+    monkeypatch.setattr(db, "execute", _write_then_fail)
+    with caplog.at_level(logging.WARNING, logger=apple_oauth.__name__):
+        r, cookie = await _apple_login(token(sub="s-w2", email="w2@t.dev"), code="c-secret-w2")
+    monkeypatch.setattr(db, "execute", real_execute)
+    assert r.status_code == 200, r.text
+    assert cookie and r.json()["email"] == "w2@t.dev"
+    assert "jeton de rafraîchissement non gardé (RuntimeError)" in caplog.text
+    assert "c-secret-w2" not in caplog.text and "rt-c-secret-w2" not in caplog.text and "BEGIN" not in caplog.text
+    ident = await _identity(db)
+    assert ident.refresh_token is None and ident.client_id is None and ident.last_login_at is not None
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_concurrent_exchange_does_not_replace_a_kept_token(db_app, pg_engine, apple_api, monkeypatch):
+    await _user(db_app, "dup@t.dev", sub="s-dup")
+
+    async def _other_login_keeps_its_token_first(_req):
+        async with AsyncSession(pg_engine) as other:
+            ident = (await other.execute(select(AppleIdentity).where(AppleIdentity.sub == "s-dup"))).scalar_one()
+            ident.refresh_token, ident.client_id = encrypt_secret("rt-premier"), WEB
+            await other.commit()
+
+    _before_token_endpoint(monkeypatch, apple_api, _other_login_keeps_its_token_first)
+    r, cookie = await _apple_login(token(sub="s-dup", email="dup@t.dev"), code="second")
+    assert r.status_code == 200 and cookie and len(apple_api.posts) == 1
+    ident = await _identity(db_app)
+    assert (ident.client_id, decrypt_secret(ident.refresh_token)) == (WEB, "rt-premier")
+
+
+async def _change_password(cookie: str, lang: str | None = None) -> httpx.Response:
     async with _browser(**{AUTH_COOKIE_NAME: cookie}) as c:
-        return await c.post("/api/auth/password", json={"current_password": "x", "new_password": "Nouveau-mdp-42"})
+        return await c.post("/api/auth/password", json={"current_password": "x", "new_password": "Nouveau-mdp-42"},
+                            headers={"X-Chapote-Lang": lang} if lang else None)
 
 
 @pytest.mark.real_db
@@ -734,6 +827,33 @@ async def test_password_change_refused_for_apple_account_naming_apple(db_app, ap
     assert r.status_code == 403
     assert r.json()["message"] == "Compte géré par Apple : la connexion passe par Apple, sans mot de passe local"
     assert "Google" not in r.json()["message"]
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_apple_messages_in_english(db_app, apple):
+    r, cookie = await _apple_login(token(sub="s-en", email="en@t.dev"))
+    assert r.status_code == 200 and cookie
+    r = await _change_password(cookie, lang="en")
+    assert r.status_code == 403
+    assert r.json()["message"] == "Account managed by Apple: sign in with Apple, there's no local password"
+    async with _browser() as c:
+        r = await c.post("/api/auth/apple", json={"id_token": token(sub="s-en"), "nonce": "un-autre-nonce-0123"},
+                         headers={"X-Chapote-Lang": "en"})
+    assert r.status_code == 401 and r.json()["message"] == "Apple token: wrong nonce"
+
+
+@pytest.mark.parametrize("fr", [
+    "Compte géré par Apple : la connexion passe par Apple, sans mot de passe local",
+    "Connexion avec Apple non configurée", "Jeton Apple déjà utilisé", auth_router._APPLE_CONFLICT,
+    auth_router._APPLE_NO_EMAIL, apple_oauth._KEYS_UNREACHABLE, apple_oauth._KEY_UNKNOWN, "Nonce manquant",
+    "Jeton Apple illisible", "Jeton Apple sans identifiant de clé", "Jeton Apple invalide (Signature has expired.)",
+    "Émetteur du jeton inattendu", "Jeton Apple émis pour une autre application", "Jeton Apple sans date d'expiration",
+    "Jeton Apple : nonce incorrect", "Jeton Apple sans identifiant",
+])
+def test_apple_messages_translated(fr):
+    en = tr(fr, "en")
+    assert en != fr and "Jeton" not in en and "Connexion" not in en
 
 
 @pytest.mark.real_db

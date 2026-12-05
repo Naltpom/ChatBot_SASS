@@ -60,11 +60,10 @@ from src.i18n import LANG
 from src.services.apple_oauth import (
     AppleAuthError,
     AppleNotConfigured,
-    exchange_code,
+    keep_refresh_token,
     token_digest,
     verify_apple_id_token,
 )
-from src.services.crypto import encrypt_secret
 from src.services.google_oauth import GoogleAuthError, verify_google_id_token
 from src.services.org_service import consume_invitations
 from src.services.rate_limit import auth_limiter, password_reset_email_limiter
@@ -418,14 +417,6 @@ async def _apple_account_by_email(db: AsyncSession, email: str, private: bool,
     return user, False, unproven
 
 
-async def _keep_apple_refresh_token(ident: AppleIdentity, code: str, client_id: str) -> None:
-    """Jeton de rafraîchissement gardé chiffré avec l'app ou le site qui l'a obtenu. Échange en échec : rien n'est
-    gardé et la connexion continue ; le code de la connexion suivante sera échangé à son tour."""
-    refresh = await exchange_code(code, client_id)
-    if refresh:
-        ident.refresh_token, ident.client_id = encrypt_secret(refresh), client_id
-
-
 @router.post("/apple", response_model=UserOut)
 async def apple_login(body: AppleAuthPayload, request: Request, response: Response,
                       db: AsyncSession = Depends(get_db)):
@@ -462,8 +453,7 @@ async def apple_login(body: AppleAuthPayload, request: Request, response: Respon
             user, created, unproven = await _apple_account_by_email(db, proven, private, body.name)
             ident = AppleIdentity(user_id=user.id, sub=sub, email=proven, is_private_email=private)
             db.add(ident)
-        if body.authorization_code and not ident.refresh_token:
-            await _keep_apple_refresh_token(ident, body.authorization_code, claims["aud"])
+        exchange = bool(body.authorization_code) and not ident.refresh_token
         ident.last_login_at = user.last_login = utcnow()
         # Adoption et fermeture des sessions dans un même commit, puis seulement _login (voir google_login).
         if unproven:
@@ -474,6 +464,8 @@ async def apple_login(body: AppleAuthPayload, request: Request, response: Respon
         # users.email ou apple_identities.sub uniques : deux premières connexions simultanées du même compte.
         await db.rollback()
         raise HTTPException(status.HTTP_409_CONFLICT, _APPLE_CONFLICT)
+    if exchange:
+        await keep_refresh_token(db, ident.id, body.authorization_code, claims["aud"])
     await db.refresh(user)
     if created:
         await cm_journeys.apply_signup_marker(db, user, request, response)
