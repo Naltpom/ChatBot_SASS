@@ -6,7 +6,8 @@
 //   /reglages/notifications?compte=<clé>           → /settings/notifications?account=<clé>
 //   /commentaires?vue=keyword                      → /keyword ; autre vue ou sans vue → /comments
 //   /reglages/securite#appareils                   → /settings/security?bloc=appareils
-//   /admin/proto-cut?onglet=projets                → /clip?onglet=projets ; /admin/proto-cut/<id> → /clip/<id>
+//   /clip-maker?onglet=projets                     → /clip?onglet=projets ; /clip-maker/<id> → /clip/<id>
+//   de même pour /admin/proto-cut[/<id>] (lien des notifications de Proto Cut, favoris)
 //   /podcasts → /accounts ; /podcasts/<id> → /account-sheet/podcast:<id> (fiche de l'émission) ; /stats/podcasts → /stats
 //   /chain/<id>                                    → /chain/<id> (journal de l'automatisation)
 
@@ -19,13 +20,13 @@ const ROUTES: [RegExp, string][] = [
   [/^\/reglages\/assistant-ia\/?$/, '/assistant-settings'], [/^\/reglages\/compte\/?$/, '/account'], [/^\/reglages\/?$/, '/settings'],
   [/^\/reglages\/preferences\/?$/, '/settings/preferences'], [/^\/reglages\/notifications\/?$/, '/settings/notifications'],
   [/^\/reglages\/securite\/?$/, '/settings/security'], [/^\/reglages\/aide\/?$/, '/settings/help'], [/^\/reglages\/stockage\/?$/, '/storage'],
-  [/^\/quoi-de-neuf\/?$/, '/whats-new'], [/^\/admin\/proto-cut\/?$/, '/clip'],
+  [/^\/quoi-de-neuf\/?$/, '/whats-new'], [/^\/(clip-maker|admin\/proto-cut)\/?$/, '/clip'],
   [/^\/podcasts\/?$/, '/accounts'], [/^\/stats\/podcasts\/?$/, '/stats'], [/^\/chain\/?$/, '/chain'],
 ]
 
 /** Identifiant d'un projet Clip Maker (api/src/protocut/store.py : lettres, chiffres et tirets). */
 const CLIP_JOB = /^[A-Za-z0-9-]{1,64}$/
-/** Onglets de la page Proto Cut du site repris par l'écran Clip (« nouveau » est celui par défaut). */
+/** Onglets de la page Clip Maker du site repris par l'écran Clip (« nouveau » est celui par défaut). */
 const CLIP_TABS = new Set(['projets', 'reglages'])
 
 /** Clé de compte « tiktok:12 » (plateforme du registre partagé). */
@@ -68,7 +69,7 @@ export function appPathFor(path: string): string | null {
   const hash = m[3] || ''
   const v = /^\/videos\/(\d+)\/?$/.exec(p)
   if (v) return `/video/${v[1]}`
-  const job = /^\/admin\/proto-cut\/([^/]+)\/?$/.exec(p)
+  const job = /^\/(?:clip-maker|admin\/proto-cut)\/([^/]+)\/?$/.exec(p)
   if (job) return CLIP_JOB.test(job[1]) ? `/clip/${job[1]}` : null
   const rule = /^\/chain\/([^/]+)\/?$/.exec(p)
   if (rule) return /^[1-9]\d*$/.test(rule[1]) ? `/chain/${rule[1]}` : null
@@ -102,7 +103,7 @@ export function clipNotifPath(data: { job_id?: unknown; link?: unknown }): strin
   const id = data.job_id
   if (typeof id === 'number' && Number.isInteger(id) && id > 0) return `/clip/${id}`
   if (typeof id === 'string' && CLIP_JOB.test(id)) return `/clip/${id}`
-  const linked = typeof data.link === 'string' && /^\/admin\/proto-cut([/?#]|$)/.test(data.link) ? appPathFor(data.link) : null
+  const linked = typeof data.link === 'string' && /^\/(clip-maker|admin\/proto-cut)([/?#]|$)/.test(data.link) ? appPathFor(data.link) : null
   return linked || '/clip'
 }
 

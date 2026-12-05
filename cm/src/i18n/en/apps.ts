@@ -26,6 +26,7 @@ const EN: Record<string, string> = {
     'Clip Maker has no screen in the mobile app: the app then opens on its home screen.',
   'Mes apps': 'My apps',
   'Inclus': 'Included',
+  'Sur invitation': 'By invitation',
   'Admins de CM': 'CM admins',
   'Nouvelles apps': 'New apps',
   'Montrer le portail quand une nouvelle app arrive': 'Show the portal when a new app arrives',

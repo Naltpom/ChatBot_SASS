@@ -1,7 +1,7 @@
 // Menus de la coque selon l'app ouverte (sans React, testés : home-nav.test.ts).
 // Les libellés sont en français ; la coque les traduit avec t().
 import type { IconName } from './components/ui'
-import type { AppId } from './core/apps.ts'
+import { APPS, type AppId } from './core/apps.ts'
 
 /** Lien principal ; `on` reçoit le chemin et la requête (`?vue=`, `?onglet=`) ; pastille : `unread` (non lus) ou
  *  `drafts` (vidéos à valider). */
@@ -16,7 +16,7 @@ export const commentsView = (search: string) => {
   return v === 'messages' || v === 'keyword' ? v : 'todo'
 }
 
-/** Rubrique de Clip Maker (/admin/proto-cut) d'après `?onglet=` ; toute autre valeur est « Nouveau ». */
+/** Rubrique de Clip Maker (/clip-maker) d'après `?onglet=` ; toute autre valeur est « Nouveau ». */
 export const clipTab = (search: string) => {
   const v = new URLSearchParams(search).get('onglet')
   return v === 'projets' || v === 'reglages' ? v : 'nouveau'
@@ -37,8 +37,8 @@ export const INBOX: MainItem[] = [
 ]
 export const LABELS: MainItem = { to: '/commentaires/etiquettes', label: 'Étiquettes', icon: 'tag', on: at('/commentaires/etiquettes') }
 
-const CLIP_ROOT = '/admin/proto-cut'
-/** Un projet ouvert (/admin/proto-cut/<id>) allume « Projets ». */
+const CLIP_ROOT = APPS.clip.siteHome
+/** Un projet ouvert (/clip-maker/<id>) allume « Projets ». */
 export const CLIP: MainItem[] = [
   { to: CLIP_ROOT, label: 'Nouveau', icon: 'plus', on: (p, s) => p === CLIP_ROOT && clipTab(s) === 'nouveau' },
   { to: `${CLIP_ROOT}?onglet=projets`, label: 'Projets', icon: 'folder',

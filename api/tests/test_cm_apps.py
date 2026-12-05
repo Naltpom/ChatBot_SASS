@@ -19,7 +19,7 @@ pytestmark = [pytest.mark.real_db, pytest.mark.asyncio]
 APP_KEYS = {"app_content", "app_community", "app_clip", "app_chain"}
 APPS_DEFAULT = {"open": "last", "last": None, "seen": [], "portal_new": True}
 MEMBER_FEATURES = {"flags": False, "references": True, "agent_status": True, "dm_routine": True, "stats_v2": True,
-                   "copyright_check": True, "predictions": True, "ig_trials_unlimited": False}
+                   "copyright_check": True, "predictions": True, "ig_trials_unlimited": False, "clip_relay": False}
 
 
 @pytest.fixture
@@ -76,7 +76,7 @@ async def test_cm_admin_gets_every_app_and_same_features(db_app):
     await db_app.commit()
     got = await _config(boss)
     assert got["apps"] == {"content": True, "community": True, "clip": True, "chain": True}
-    assert got["features"] == {**MEMBER_FEATURES, "flags": True, "ig_trials_unlimited": True}
+    assert got["features"] == {**MEMBER_FEATURES, "flags": True, "ig_trials_unlimited": True, "clip_relay": True}
 
 
 async def test_admin_features_lists_the_four_app_keys(db_app):
@@ -87,7 +87,9 @@ async def test_admin_features_lists_the_four_app_keys(db_app):
         rows = (await c.get("/api/cm/admin/users", params={"q": "t.dev"})).json()
     assert APP_KEYS <= set(feats)
     assert {feats[k]["auto"] for k in ("app_content", "app_community")} == {"Tout le monde"}
-    assert {feats[k]["auto"] for k in ("app_clip", "app_chain")} == {"Admins de CM"}
+    assert {feats[k]["auto"] for k in ("app_clip", "app_chain", "clip_relay")} == {"Admins de CM"}
+    assert feats["clip_relay"]["label"] == "Clip Maker : recherche et liens"
+    assert "clip_relay" in rows["items"][0]["features"]
     assert APP_KEYS <= {f["key"] for f in rows["features"]}
     assert APP_KEYS <= set(rows["items"][0]["features"])
 
@@ -103,7 +105,7 @@ async def test_app_chain_turned_off_for_one_person(db_app):
     assert (await _config(boss))["apps"]["chain"] is True
 
 
-async def test_app_clip_given_to_a_member_stays_closed(db_app):
+async def test_app_clip_given_to_a_member_opens_clip_only(db_app):
     boss = await _cm_admin(db_app, "boss@t.dev")
     anna = await _user(db_app, "anna@t.dev")
     await db_app.commit()
@@ -111,7 +113,37 @@ async def test_app_clip_given_to_a_member_stays_closed(db_app):
         for key in ("app_clip", "app_chain"):
             r = await c.put(f"/api/cm/admin/users/{anna.id}/features/{key}", json={"enabled": True})
             assert r.status_code == 200 and r.json()["features"][key]["on"] is True
-    assert (await _config(anna))["apps"] == {"content": True, "community": True, "clip": False, "chain": False}
+    got = await _config(anna)
+    assert got["apps"] == {"content": True, "community": True, "clip": True, "chain": False}
+    assert got["features"]["clip_relay"] is False
+
+
+async def test_app_clip_turned_off_for_a_cm_admin(db_app):
+    boss = await _cm_admin(db_app, "boss@t.dev")
+    other = await _cm_admin(db_app, "other@t.dev")
+    await db_app.commit()
+    async with _client(boss) as c:
+        assert (await c.put(f"/api/cm/admin/users/{other.id}/features/app_clip", json={"enabled": False})).status_code == 200
+    got = await _config(other)
+    assert got["apps"]["clip"] is False and got["features"]["clip_relay"] is False
+
+
+async def test_clip_relay_needs_app_clip(db_app):
+    boss = await _cm_admin(db_app, "boss@t.dev")
+    anna = await _user(db_app, "anna@t.dev")
+    await db_app.commit()
+    async with _client(boss) as c:
+        r = await c.put(f"/api/cm/admin/users/{anna.id}/features/clip_relay", json={"enabled": True})
+        assert r.status_code == 200 and r.json()["features"]["clip_relay"] == {
+            "on": True, "source": "user", "override": True, "note": None}
+        got = await _config(anna)
+        assert got["apps"]["clip"] is False and got["features"]["clip_relay"] is False
+        assert (await c.put(f"/api/cm/admin/users/{anna.id}/features/app_clip", json={"enabled": True})).status_code == 200
+        got = await _config(anna)
+        assert got["apps"]["clip"] is True and got["features"]["clip_relay"] is True
+        assert (await c.put(f"/api/cm/admin/users/{anna.id}/features/clip_relay", json={"enabled": False})).status_code == 200
+    got = await _config(anna)
+    assert got["apps"]["clip"] is True and got["features"]["clip_relay"] is False
 
 
 async def test_app_chain_given_to_a_member_stays_closed(db_app):

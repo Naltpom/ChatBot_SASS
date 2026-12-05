@@ -355,7 +355,7 @@ export default function Layout({ fallback }: { fallback?: ReactNode }) {
       <div style={{ minWidth: 0 }}>
         <header className="appbar">
           {back
-            ? <Link to={back} className="btn btn-ghost icon-btn only-mobile" aria-label={back === '/reglages' ? t('Retour aux réglages') : back === '/admin' ? t('Retour à l’administration') : back.startsWith('/admin/') ? t('Retour à la liste') : t('Retour au planning')}><Icon name="left" /></Link>
+            ? <Link to={back} className="btn btn-ghost icon-btn only-mobile" aria-label={back === '/reglages' ? t('Retour aux réglages') : back === '/admin' ? t('Retour à l’administration') : back.startsWith('/admin/') || back.startsWith('/clip-maker') ? t('Retour à la liste') : t('Retour au planning')}><Icon name="left" /></Link>
             : <span className="only-mobile row-nw" style={{ flex: 'none' }}>{launcher ? <Launcher variant="header" current={app} unread={unread} /> : <Brand to={home} />}</span>}
           {title && <span className="appbar-title ellipsis">{title}</span>}
           <span className="grow" />

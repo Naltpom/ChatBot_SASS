@@ -8,9 +8,9 @@ const TITLES: [string, string][] = [
   ['/reglages', 'Réglages'], ['/planning', 'Planning'], ['/stats', 'Stats'], ['/videos', 'Stats'],
   ['/commentaires/etiquettes', 'Étiquettes'], ['/commentaires', 'Commentaires'], ['/brouillons', 'Brouillons'], ['/a-valider', 'Brouillons'], ['/comptes', 'Mes réseaux'], ['/partage', 'Partage'],
   ['/bibliotheque', 'Bibliothèque'], ['/brouillon', 'Programmation'], ['/quoi-de-neuf', 'Quoi de neuf'],
-  ['/apps', 'Tes apps'], ['/chain/new', 'Nouvelle automatisation'], ['/chain', 'Chain Maker'],
+  ['/apps', 'Tes apps'], ['/chain/new', 'Nouvelle automatisation'], ['/chain', 'Chain Maker'], ['/clip-maker', 'Clip Maker'],
   ['/admin/notifications', 'Niveaux des notifications'], ['/admin/legal', 'Textes légaux'], ['/admin/nouveautes', 'Nouveautés'],
-  ['/admin/utilisateurs', 'Utilisateurs'], ['/admin/user-stories', 'User stories'], ['/admin/proto-cut', 'Clip Maker'],
+  ['/admin/utilisateurs', 'Utilisateurs'], ['/admin/user-stories', 'User stories'],
   ['/admin/fonctionnalites', 'Fonctionnalités'], ['/admin/vision', 'Notre vision'],
   ['/admin', 'Administration'],
 ]
@@ -22,6 +22,9 @@ const isAdmin = (path: string) => under(path, '/admin')
 const CHAIN_ITEM = /^\/chain\/(?!new(\/|$))[^/]+/
 /** Éditeur d'une automatisation (/chain/12/edit). */
 const CHAIN_EDIT = /^(\/chain\/(?!new\/)[^/]+)\/edit\/?$/
+const CLIP_ROOT = '/clip-maker'
+/** Projet de Clip Maker (/clip-maker/<id>). */
+const CLIP_ITEM = /^\/clip-maker\/[^/]+/
 
 /** Titre de la page (en français), ou null pour une adresse inconnue. L'administration, pour qui n'est pas
  *  superadmin (`superadmin` faux), est une adresse inconnue : ni titre ni retour (la page dit « Page introuvable »). */
@@ -30,6 +33,11 @@ export function pageTitle(path: string, superadmin = true): string | null {
   if (CHAIN_EDIT.test(path)) return 'Modifier l’automatisation'
   if (CHAIN_ITEM.test(path)) return 'Automatisation'
   return TITLES.find(([p]) => under(path, p))?.[1] ?? null
+}
+
+/** Adresse /admin/proto-cut[/<id>] (notifications, favoris) : la même page de Clip Maker, requête et ancre gardées. */
+export function clipMakerPath(path: string, search = '', hash = ''): string {
+  return `${path.replace(/^\/admin\/proto-cut(?=\/|$)/, CLIP_ROOT)}${search}${hash}`
 }
 
 /** Adresse d'une émission de podcast reçue d'un lien (/podcasts/<id>) : sa fiche dans Mes réseaux ; id illisible :
@@ -46,11 +54,11 @@ export function backTo(path: string, superadmin = true): string | null {
   const edit = CHAIN_EDIT.exec(path)
   if (edit) return edit[1]
   if (path.startsWith('/chain/')) return '/chain'
+  // Clip Maker est une app : sa racine n'a pas de retour, un projet revient à la liste des projets.
+  if (CLIP_ITEM.test(path)) return `${CLIP_ROOT}?onglet=projets`
   if (path.startsWith('/admin/')) {
     if (!superadmin) return null
     const parts = path.replace(/\/+$/, '').split('/')
-    // Clip Maker est une app : sa racine n'a pas de retour, un projet revient à la liste des projets.
-    if (parts[2] === 'proto-cut') return parts.length > 3 ? '/admin/proto-cut?onglet=projets' : null
     // Éditeur d'un élément (/admin/user-stories/12) : retour à sa liste ; rubrique : retour au tableau de bord.
     return parts.length > 3 ? parts.slice(0, 3).join('/') : '/admin'
   }
