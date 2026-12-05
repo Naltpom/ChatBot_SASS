@@ -198,7 +198,7 @@ function HeaderActions({ waiting, content }: { waiting: Waiting; content: boolea
   }, [open, desktop])
   const superadmin = !!me?.is_superadmin
   const badge = desktop ? desktopAvatarBadge(waiting) : avatarBadge(waiting)
-  const what = badgeKeys(desktop).filter(k => waiting[k] > 0).map(k => waitLabel(k, waiting[k])).join(', ')
+  const what = badgeKeys().filter(k => waiting[k] > 0).map(k => waitLabel(k, waiting[k])).join(', ')
   // Se déconnecter : tout de suite, sans question (rien n'est perdu ; c'est l'usage). « De partout » est seulement dans
   // Réglages → Mon compte.
   const logout = () => { setOpen(false); signOut() }
@@ -296,7 +296,7 @@ export default function Layout({ fallback }: { fallback?: ReactNode }) {
   useEffect(() => { window.scrollTo(0, 0) }, [pathname])
   // Retour d'une connexion (compte, Drive) lancée depuis /bienvenue : on reprend l'étape où l'on était.
   const goTo = useNavigate()
-  useEffect(() => { if ((pathname === '/comptes' || pathname === '/bibliotheque') && takeWelcomeReturn()) goTo('/bienvenue', { replace: true }) }, [pathname]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if ((pathname === '/comptes' || pathname === '/bibliotheque') && takeWelcomeReturn()) goTo('/bienvenue', { replace: true }) }, [pathname]) // eslint-disable-line react-hooks/exhaustive-deps -- seul un changement de page décide du retour à /bienvenue ; goTo est lu à ce moment
   // Vidéos à valider (pastille) : relu à chaque changement de page. Le lien reste toujours visible (la page
   // explique ce qui y arrive quand elle est vide).
   const [drafts, setDrafts] = useState(0)

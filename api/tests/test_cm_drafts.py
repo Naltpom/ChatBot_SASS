@@ -1,7 +1,9 @@
 """cm.chapote.fr : page Brouillons. Une publication mise de côté (POST /posts {draft: true} ou
 POST /posts/{id}/hold) garde ses cibles DRAFT (rien ne part), sort du planning (/calendar, GET /posts) et se liste
-dans GET /drafts ; POST /posts/{id}/schedule la programme, DELETE /posts/{id} la supprime."""
+dans GET /drafts ; POST /posts/{id}/schedule la programme, DELETE /posts/{id} la supprime ; sa vidéo se lit
+(GET /posts/{id}/video) et se télécharge par lien signé (POST /posts/{id}/download-link)."""
 from datetime import timedelta
+from urllib.parse import urlparse
 
 import pytest
 from sqlalchemy import select
@@ -58,6 +60,33 @@ async def test_draft_created_then_scheduled(pg_session, cmenv, tiktok):
         assert [p["id"] for p in (await h.get("/api/cm/posts")).json()] == [pid]
         # Plus un brouillon : 409.
         assert (await h.post(f"/api/cm/posts/{pid}/schedule", json={})).status_code == 409
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_draft_video_readable_and_downloadable(pg_session, cmenv, tiktok):
+    u = await _user(pg_session, "a@t.dev")
+    ig = await _ig_routine(pg_session, owner=u)
+    await pg_session.commit()
+    data = mp4_bytes(42_000)
+    async with Client(pg_session) as c:
+        h = c.as_(u)
+        r = await h.post("/api/cm/posts", json={
+            "title": "Brouillon", "file_name": "a.mp4", "video_size": len(data), "draft": True,
+            "targets": [{"platform": "instagram", "account_id": ig.id, "scheduled_at": _at(), "options": {}}]})
+        assert r.status_code == 200, r.text
+        pid = r.json()["post_id"]
+        await _send(h, pid, data)
+        assert (await h.post(f"/api/cm/posts/{pid}/submit")).status_code == 200
+        assert await _statuses(pg_session, pid) == ["DRAFT"]
+        r = await h.get(f"/api/cm/posts/{pid}/video")
+        assert r.status_code == 200, r.text
+        assert r.content == data and f"cm-{pid}.mp4" in r.headers["content-disposition"]
+        r = await h.post(f"/api/cm/posts/{pid}/download-link?kind=video")
+        assert r.status_code == 200, r.text
+        c.http.cookies.clear()
+        r = await c.http.get(urlparse(r.json()["url"]).path)
+        assert r.status_code == 200 and r.content == data
 
 
 @pytest.mark.real_db

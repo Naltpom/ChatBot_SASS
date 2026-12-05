@@ -103,6 +103,6 @@ export function InstagramDmClosed({ with: who }: DmClosedProps) {
   )
 }
 
-export function FacebookDmClosed(_: DmClosedProps) {
+export function FacebookDmClosed() {
   return <p className="small muted" style={{ margin: 0 }}>{t('Messenger n’autorise une réponse que dans les 24 h qui suivent le dernier message de la personne. Répondez depuis la boîte de réception de la Page.')}</p>
 }
