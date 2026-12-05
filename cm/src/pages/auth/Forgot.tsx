@@ -3,10 +3,12 @@ import { useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { forgotPassword } from '../../api'
 import { Msg } from '../../components/ui'
+import { useSession } from '../../session'
 import AuthLayout from './AuthLayout'
 import { t } from '../../i18n'
 
 export default function Forgot() {
+  const { appleWebClientId } = useSession()
   const [email, setEmail] = useState('')
   const [sent, setSent] = useState(false)
   const [err, setErr] = useState('')
@@ -25,6 +27,7 @@ export default function Forgot() {
         <>
           <Msg kind="ok">{t('Si un compte existe pour {email}, un e-mail vient de partir. Pensez à regarder les indésirables.', { email })}</Msg>
           <p className="small muted">{t('Compte créé avec Google ? Pas de mot de passe à réinitialiser : utilisez « Continuer avec Google ».')}</p>
+          {appleWebClientId && <p className="small muted">{t('Compte créé avec Apple ? Pas de mot de passe à réinitialiser : utilisez « Continuer avec Apple ».')}</p>}
         </>
       ) : (
         <form className="col" style={{ gap: 16 }} onSubmit={submit}>

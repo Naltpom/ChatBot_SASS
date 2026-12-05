@@ -133,6 +133,7 @@ const EN: Record<string, string> = {
   'Indiquez l’e-mail de votre compte : nous vous envoyons un lien pour en choisir un nouveau.': 'Enter your account email: we’ll send you a link to choose a new one.',
   'Si un compte existe pour {email}, un e-mail vient de partir. Pensez à regarder les indésirables.': 'If an account exists for {email}, an email is on its way. Remember to check your spam folder.',
   'Compte créé avec Google ? Pas de mot de passe à réinitialiser : utilisez « Continuer avec Google ».': 'Account created with Google? There’s no password to reset: use “Continue with Google”.',
+  'Compte créé avec Apple ? Pas de mot de passe à réinitialiser : utilisez « Continuer avec Apple ».': 'Account created with Apple? There’s no password to reset: use “Continue with Apple”.',
   'E-mail': 'Email',
   'Envoyer le lien': 'Send the link',
   'Retour à la connexion': 'Back to sign in',
@@ -191,6 +192,11 @@ const EN: Record<string, string> = {
   'Masquer le mot de passe': 'Hide password',
   'Afficher le mot de passe': 'Show password',
   'Connexion Google indisponible pour le moment : utilisez votre e-mail.': 'Google sign-in is unavailable right now: use your email.',
+  'Continuer avec Apple': 'Continue with Apple',
+  'S’inscrire avec Apple': 'Sign up with Apple',
+  'Connexion avec Apple indisponible pour le moment : utilisez votre e-mail.': 'Sign in with Apple is unavailable right now: use your email.',
+  'Réponse d’Apple inattendue : réessayez.': 'Unexpected response from Apple: try again.',
+  'Connexion avec Apple impossible : réessayez ou utilisez votre e-mail.': 'Couldn’t sign in with Apple: try again or use your email.',
 
   // Donner mon avis (sans compte)
   'Adresse incomplète (ex. vous@exemple.fr).': 'Incomplete address (e.g. you@example.com).',
