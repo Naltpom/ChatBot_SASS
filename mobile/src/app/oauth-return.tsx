@@ -83,7 +83,7 @@ export default function OAuthReturn() {
       .catch(e => {
         failed()
         if (p !== 'drive') connexionEchec(p, e)
-        const ae = e as ApiError & { data?: any }
+        const ae = e as ApiError
         setErr(ae.message || t('Connexion impossible'))
         if (ae.data?.code === 'account_taken' && ae.data.claim_token) setClaim(ae.data.claim_token)
       })
