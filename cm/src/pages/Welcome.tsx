@@ -15,7 +15,7 @@ import { Invitations } from '../components/Invitations'
 import { markWelcomeLeave, takeNewAccount, takeWelcomeReturn, WELCOME_STEPS } from '../onboarding'
 import Demo from '../landing/Demo'
 import { useSession } from '../session'
-import { locale, t } from '../i18n'
+import { t } from '../i18n'
 import { platformDef } from '../core/platforms.ts'
 
 /** Type de compte attendu (clé i18n du registre commun). */

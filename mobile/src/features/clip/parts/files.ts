@@ -37,7 +37,7 @@ async function downloadTo(dir: Directory, jobId: string, clip: Clip, name: ClipF
     removeQuietly(dest.uri)
     await getStatus()
     try { return await get() }
-    catch (e) { removeQuietly(dest.uri); throw new Error(t('Téléchargement impossible : {error}', { error: (e as Error)?.message || t('Erreur') })) }
+    catch (e) { removeQuietly(dest.uri); throw new Error(t('Téléchargement impossible : {error}', { error: (e as Error)?.message || t('Erreur') }), { cause: e }) }
   }
 }
 

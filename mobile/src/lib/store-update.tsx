@@ -27,6 +27,7 @@ const FIRST_CHECK_DELAY_MS = 3000
 // Module natif absent (Expo Go, web, build antérieure) : tout est désactivé, sans erreur.
 const native: typeof InAppUpdates | null =
   !__DEV__ && Platform.OS !== 'web' && requireOptionalNativeModule('ExpoInAppUpdates')
+    // eslint-disable-next-line @typescript-eslint/no-require-imports -- chargé seulement quand le module natif est présent : un import statique planterait dans une build sans le module natif ExpoInAppUpdates
     ? (require('expo-in-app-updates') as typeof InAppUpdates)
     : null
 

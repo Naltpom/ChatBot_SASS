@@ -36,9 +36,11 @@ export function useRefsOn(): boolean {
 const MAX_WORDS = 80
 const KIND_LABEL: Record<RefKind, string> = { url: 'Lien', text: 'Texte' }
 
+type RefErrBody = { code?: string; key?: string; detail?: RefErrBody | string }
+
 /** Erreurs connues de l'API des références et des mots-clés, dans la langue de l'interface. */
 function refErrText(e: unknown): string {
-  const d = (e as ApiError)?.data as Record<string, any> | undefined
+  const d = (e as ApiError)?.data as RefErrBody | undefined
   const detail = d && typeof d.detail === 'object' && d.detail ? d.detail : d
   switch (detail?.code) {
     case 'key_taken': return t('La référence « {key} » existe déjà.', { key: detail.key })

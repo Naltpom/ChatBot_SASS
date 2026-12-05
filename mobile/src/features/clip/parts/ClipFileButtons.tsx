@@ -18,7 +18,7 @@ export function ClipFileButtons({ jobId, clip, disabled }: ClipFileButtonsProps)
   const [ok, setOk] = useState('')
   const off = disabled || clip.status !== 'done' || !!busy
 
-  const run = async (file: ClipFile, task: (progress: (part: number) => void) => Promise<string | void>) => {
+  const run = async (file: ClipFile, task: (progress: (part: number) => void) => Promise<string | undefined> | Promise<void>) => {
     setBusy({ file, part: null }); setErr(''); setOk('')
     try {
       const done = await task(part => setBusy({ file, part }))

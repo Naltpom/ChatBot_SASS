@@ -62,7 +62,7 @@ ESLint (configuration plate) : `cm/eslint.config.js` et `mobile/eslint.config.mj
 - Score d'une grille = (adoptés + 0,5 × partiels) / nombre de points, arrondi à l'entier.
 - Mesuré sur `cm/src` et `mobile/src` hors `core/` (copies générées de `shared/cm-core`).
 
-| grille | adoptés | partiels | absents | score sur b55e1d71 |
+| grille | adoptés | partiels | absents | score sur 2c3cb71d |
 |---|---|---|---|---|
 | site (31) | 19 | 4 | 8 | 68 % |
 | app (10) | 6 | 4 | 0 | 80 % |
@@ -241,12 +241,12 @@ Le React Compiler n'est pas activé ; ses règles préparent le code à l'être.
 
 Stock gelé restant : violations enregistrées par `eslint --suppress-all` dans `cm/eslint-suppressions.json` et
 `mobile/eslint-suppressions.json` (clé = chemin du fichier, puis règle, puis compteur) et pas encore corrigées. Chiffres
-du tableau sur b55e1d71 ; chiffres à jour : `node shared/bonnes-pratiques.mjs score`.
+du tableau sur 2c3cb71d ; chiffres à jour : `node shared/bonnes-pratiques.mjs score`.
 
 | | total | fichiers | principales règles |
 |---|---|---|---|
-| site | 476 | 115, dont 14 fichiers et 83 violations dans `src/core` | `no-non-null-assertion` 211, `set-state-in-effect` 74, `refs` 37, `require-description` 28, `no-unused-vars` 27, `css/use-baseline` 16, `prefer-string-replace-all` 14, `purity` 13, `no-explicit-any` 12 |
-| app | 372 | 119 | `no-non-null-assertion` 111, `set-state-in-effect` 84, `refs` 57, `no-explicit-any` 35, `require-description` 25, `no-unused-vars` 15 |
+| site | 459 | 108, dont 14 fichiers et 83 violations dans `src/core` | `no-non-null-assertion` 211, `set-state-in-effect` 74, `refs` 37, `require-description` 28, `no-unused-vars` 22, `css/use-baseline` 16, `prefer-string-replace-all` 14, `purity` 13, `no-explicit-any` 7 |
+| app | 339 | 107 | `no-non-null-assertion` 111, `set-state-in-effect` 84, `refs` 57, `no-explicit-any` 33, `require-description` 19, `use-memo` 7 |
 
 - `react-hooks/exhaustive-deps`, `incompatible-library` et `unsupported-syntax` sont sous le cliquet comme les autres
   règles : site 1, 0 et 0 violations gelées ; app 3, 0 et 0.
