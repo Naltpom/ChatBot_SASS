@@ -12,7 +12,7 @@ from sqlalchemy import select
 
 from src.core.config import settings
 from src.core.database import get_db
-from src.core.security import AUTH_COOKIE_NAME, hash_password
+from src.core.security import AUTH_COOKIE_NAME, hash_password, verify_password
 from src.core.time import utcnow
 from src.main import app
 from src.models.auth_session import TrustedDevice, UserSession
@@ -251,6 +251,7 @@ async def test_google_on_a_verified_account_keeps_factors_and_sessions(db_app):
     assert user.totp_enabled is True
     assert user.totp_secret == totp_secret and user.twofa_recovery == recovery
     assert user.auth_source == "google"
+    assert not verify_password(SQUATTER_PW, user.hashed_password)
     creds = (await db.execute(select(WebAuthnCredential).where(WebAuthnCredential.user_id == user_id))).scalars().all()
     assert len(creds) == 1
     key = (await db.execute(select(CmBiometricKey).where(CmBiometricKey.user_id == user_id))).scalar_one()
