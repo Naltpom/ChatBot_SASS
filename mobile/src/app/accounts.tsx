@@ -14,7 +14,7 @@ import { AppState, Pressable, View } from 'react-native'
 import {
   addRoutineAccount, getAccountRequests, getTransfers, openAuthorize, startOAuth, syncAccount, PLATFORM_LABEL, type Config, type Platform,
 } from '../lib/api'
-import { canReconnect, getAllAccounts, isSuperadmin, type ManagedAccount } from '../lib/api-comptes'
+import { getAllAccounts, isSuperadmin, type ManagedAccount } from '../lib/api-comptes'
 import type { ManagedGroup } from '../lib/api-partage'
 import { useLoad, useSession } from '../lib/session'
 import { Button, Card, Empty, Field, Icon, Label, Msg, PlatformLogo, Row, Screen, SearchField, Sheet, Skeleton, Txt } from '../ui/kit'
@@ -26,7 +26,7 @@ import { loadQueue, saveQueue } from '../features/accounts/reconnect-store'
 import { GiveAccessSheet } from '../features/people/components'
 import { patchNotifSettings } from '../lib/api-notifications'
 import {
-  BROWSER_HINT, CONNECT_HINT, akey, applyFilter, bulkTargets, connectChoices, listTools, parseAccountKey, sortAccounts, toggleKey, toggleSection,
+  BROWSER_HINT, CONNECT_HINT, akey, applyFilter, bulkTargets, canReconnectAccount, connectChoices, listTools, parseAccountKey, sortAccounts, toggleKey, toggleSection,
   isDisconnected, type Filter,
 } from '../features/accounts/logic'
 import { ShowSheet } from '../features/podcasts/ShowSheet'
@@ -36,6 +36,9 @@ import { t } from '../lib/i18n'
 import { APP_PLATFORMS, isOAuth } from '../lib/platforms'
 
 type Flash = { kind: 'err' | 'ok' | 'info'; text: string } | null
+/** La feuille « Connecter un compte » (Modal) doit avoir fini de descendre avant le formulaire de l'émission (autre
+ *  Modal) : sinon iOS ne l'affiche pas. */
+const afterSheet = () => new Promise<void>(r => setTimeout(r, 380))
 
 export default function Accounts() {
   const router = useRouter()
@@ -90,7 +93,7 @@ export default function Accounts() {
   }
   useEffect(() => { afterReturn() }, []) // eslint-disable-line react-hooks/exhaustive-deps
   const startReconnect = () => {
-    const plan = planReconnect(all, selected, canReconnect, Date.now())
+    const plan = planReconnect(all, selected, canReconnectAccount, Date.now())
     stopSelecting()
     const notes = [
       plan.notAllowed.length ? t('{n} compte(s) écarté(s) : seul leur propriétaire peut les reconnecter', { n: plan.notAllowed.length }) : null,
@@ -148,7 +151,12 @@ export default function Accounts() {
 
   // Un nouveau compte se connecte dans mon tiroir (null) ; dans le groupe d'une autre personne : depuis la fiche du groupe.
   const connect = async (p: Platform, where: number | null = null) => {
-    if (!isOAuth(p)) { setMsg(null); setAdding(false); setCreatingShow(true); return }
+    if (!isOAuth(p)) {
+      setMsg(null)
+      if (adding) { setAdding(false); await afterSheet() }
+      setCreatingShow(true)
+      return
+    }
     setBusy(p); setMsg(null); setBrowserHint(true); setAdding(false)
     try { await openAuthorize((await startOAuth(p, where)).authorize_url) }
     catch (e) { setMsg({ kind: 'err', text: (e as Error).message }) }

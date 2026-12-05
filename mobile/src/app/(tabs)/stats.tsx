@@ -23,10 +23,14 @@ import { ChipRow, Metrics, SectionHead, SortChips, Thumb } from '../../features/
 import { ViewsChart } from '../../features/insights/ViewsChart'
 import { t, locale } from '../../lib/i18n'
 import { GroupAvatar } from '../../ui/GroupAvatar'
+import { isOAuth, isPlatform } from '../../lib/platforms'
 import {
   BREAKDOWN_PAGE, breakdownMode, gainsByPlatform, insights, overviewDays, periodText, slotGrid, splitIdle, splitPeriods, sumGained,
   trend, trendText, type Insight, type Tr,
 } from '../../core/stats.ts'
+
+/** Compte né d'un formulaire de Chapote (émission de podcast) : ses chiffres ne viennent d'aucune API extérieure. */
+const byForm = (p: string) => isPlatform(p) && !isOAuth(p)
 
 const videosText = (n: number) => (n > 1 ? t('{n} vidéos', { n }) : t('{n} vidéo', { n }))
 /** Publications d'une plateforme (épisodes d'un podcast). */
@@ -365,8 +369,8 @@ export default function Stats() {
               <Row gap={6} style={{ alignItems: 'flex-start' }}>
                 <Icon name="chart" size={14} color={c.faint} />
                 <Txt small faint style={{ flex: 1 }}>
-                  {t('Chiffres relevés plusieurs fois par jour, via les API officielles :')} {(Object.entries(d.metrics) as [Platform, Metric[]][]).map(([p, ms]) => `${PLATFORM_LABEL[p]} (${ms.map(m => (m === 'views' ? t(viewsWord(p)) : t(METRIC_LABEL[m]).toLowerCase())).join(', ')})`).join(' · ')}.
-
+                  {t('Chiffres relevés plusieurs fois par jour, via les API officielles :')} {(Object.entries(d.metrics) as [Platform, Metric[]][]).filter(([p]) => !byForm(p)).map(([p, ms]) => `${PLATFORM_LABEL[p]} (${ms.map(m => (m === 'views' ? t(viewsWord(p)) : t(METRIC_LABEL[m]).toLowerCase())).join(', ')})`).join(' · ')}.
+                  {d.platforms.some(p => byForm(p.platform)) ? ` ${t('Écoutes des podcasts : comptées par Chapote sur le flux de l’émission, une par personne et par épisode sur 24 h, robots exclus.')}` : ''}
                 </Txt>
               </Row>
             ) : null}

@@ -56,10 +56,11 @@ test('menuItemsOf : libellés traduits, plateformes nommées (sauf Ouvrir), Supp
   ])
 })
 
-test('kindMarkOf : marque image / texte / carrousel, jamais pour une vidéo ni sans nature connue', () => {
+test('kindMarkOf : marque image / texte / carrousel / son, jamais pour une vidéo ni sans nature connue', () => {
   assert.deepEqual(kindMarkOf([{ kind: 'target', post_kind: 'image' }]), { kind: 'image', badge: 'Image', n: null })
   assert.deepEqual(kindMarkOf([{ kind: 'target', post_kind: 'carousel', item_count: 4 }]), { kind: 'carousel', badge: 'Carrousel · {n} éléments', n: 4 })
   assert.deepEqual(kindMarkOf([{ kind: 'target', post_kind: 'text' }]), { kind: 'text', badge: 'Texte', n: null })
+  assert.deepEqual(kindMarkOf([{ kind: 'target', post_kind: 'audio' }]), { kind: 'audio', badge: 'Son', n: null })
   assert.equal(kindMarkOf([{ kind: 'target', post_kind: 'video' }]), null)
   assert.equal(kindMarkOf([{ kind: 'target' }, { kind: 'video' }]), null)
 })

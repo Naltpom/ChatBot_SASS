@@ -5,9 +5,9 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { PLATFORM_LABEL, startOAuth, type Platform } from '../api'
-import { canReconnect, type ManagedAccount } from '../api/comptes'
+import type { ManagedAccount } from '../api/comptes'
 import { reconnectShow } from '../api/podcasts'
-import { connectsByForm } from '../pages/accounts-logic'
+import { canReconnectAccount, connectsByForm } from '../pages/accounts-logic'
 import { useSession } from '../session'
 import { t } from '../i18n'
 import { Avatar, Msg, Sheet } from './ui'
@@ -20,7 +20,7 @@ export function ReconnectDialog({ platform, accountId, onClose }: { platform: Pl
   const [err, setErr] = useState('')
   const expired = !!a?.needs_reconnect
   const upgrade = !expired && (a?.missing_scopes?.length ?? 0) > 0
-  const can = a ? canReconnect(a as ManagedAccount) : false
+  const can = a ? canReconnectAccount(a as ManagedAccount) : false
   const name = a?.name || PLATFORM_LABEL[platform]
   const go = async () => {
     setBusy(true); setErr('')

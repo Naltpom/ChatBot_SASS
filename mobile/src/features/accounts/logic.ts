@@ -16,6 +16,15 @@ export function accountKind(a: { platform: Platform; category?: string | null })
   return APP_PLATFORMS[a.platform]?.kindLabel ?? null
 }
 
+/** Droits d'un compte de la vue « Tous » (ManagedAccount), avec les replis d'un serveur qui ne les envoie pas. */
+interface ReconnectRights { platform: Platform; role?: string; mine?: boolean; can_manage?: boolean; can_reconnect?: boolean }
+/** Reconnecter : un réseau, par l'administrateur de l'espace du compte (`can_reconnect`) ; une émission de podcast,
+ *  par son propriétaire seulement (sa route de reconnexion le demande). */
+export function canReconnectAccount(a: ReconnectRights): boolean {
+  const manage = a.can_manage ?? ((a.role || 'admin') === 'admin' && a.mine !== false)
+  return isOAuth(a.platform) ? (a.can_reconnect ?? (manage || a.role === 'admin')) : manage
+}
+
 export const BROWSER_HINT = 'Si cm.chapote.fr vous demande de vous connecter, connectez-vous puis relancez la connexion.'
 
 export function connectEnabled(config: Pick<Config, ConfigFlag> | null, p: Platform): boolean {

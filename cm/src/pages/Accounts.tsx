@@ -12,7 +12,7 @@ import {
 } from '../api'
 import {
   acceptAccountRequest, cancelAccountRequest, declineAccountRequest, disputeAccountRequest, getAccountRequests,
-  type AccountRequest, type ManagedAccount, canReconnect, getAllAccounts,
+  type AccountRequest, type ManagedAccount, getAllAccounts,
 } from '../api/comptes'
 import { PlatformLogo } from '../components/PlatformLogo'
 import { Avatar, Empty, Icon, Msg, Sheet, Skeleton } from '../components/ui'
@@ -23,7 +23,7 @@ import { short } from '../format'
 import { useLoad, useSession } from '../session'
 import { t } from '../i18n'
 import {
-  accountKey, addChoices, applyFilter, bulkTargets, connectEnabled, connectsByForm, filterChips, initiallyOpen, isDisconnected, listTools, parseAccountKey, problemOf, sectionsOf, sectionState,
+  accountKey, addChoices, applyFilter, bulkTargets, canReconnectAccount, connectEnabled, connectsByForm, filterChips, initiallyOpen, isDisconnected, listTools, parseAccountKey, problemOf, sectionsOf, sectionState,
   sortAccounts, stateOf, toggleKey, toggleSection, SECTION_PAGE, type Filter, type Section,
 } from './accounts-logic'
 import { patchNotifSettings } from '../api/notifications'
@@ -85,7 +85,7 @@ export default function Accounts() {
     if (next !== queue) setQueue(next)
   }, [accounts.data, accounts.loading]) // eslint-disable-line react-hooks/exhaustive-deps
   const startReconnect = () => {
-    const plan = planReconnect(all, selected, canReconnect, Date.now())
+    const plan = planReconnect(all, selected, canReconnectAccount, Date.now())
     stopSelecting()
     const notes = [
       plan.notAllowed.length ? t('{n} compte(s) écarté(s) : seul leur propriétaire peut les reconnecter', { n: plan.notAllowed.length }) : null,
@@ -208,7 +208,7 @@ export default function Accounts() {
       {msg && <Msg kind={msg.kind}>{msg.text}</Msg>}
       {accounts.error && <Msg kind="err">{accounts.error}</Msg>}
 
-      {queue && <ReconnectPanel queue={queue} accounts={all} hint={p => (CM_PLATFORMS[p].reconnectHint ? CM_PLATFORMS[p].connectHint() : null)} onChange={setQueue} onStop={stopReconnect} />}
+      {queue && <ReconnectPanel queue={queue} accounts={all} hint={p => (CM_PLATFORMS[p].reconnectHint ? CM_PLATFORMS[p].connectHint() : null)} onChange={setQueue} onStop={stopReconnect} onReload={reloadAll} />}
 
       <TodoBlock accounts={all} transfers={transfers.data} requests={requests.data} busy={busy} highlight={Number(params.get('demande')) || null}
                  onOpen={openSheet} onReconnect={reconnect} onAct={act} queued={queue != null} />
@@ -455,7 +455,7 @@ function ProblemRow({ a, busy, compact, onOpen, onReconnect }: {
 }) {
   const p = problemOf(a)
   const name = a.name || a.username || PLATFORM_LABEL[a.platform]
-  const can = canReconnect(a)
+  const can = canReconnectAccount(a)
   return (
     <div className="todo-row">
       <Avatar src={a.avatar_url} name={name} platform={a.platform} size="sm" />

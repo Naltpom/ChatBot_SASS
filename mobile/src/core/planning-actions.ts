@@ -17,7 +17,7 @@
 // Les textes sont des clés FRANÇAISES passées à `t` (celui du projet) : leur anglais est dans cm/src/i18n/en/*.ts
 // et mobile/src/i18n/en/*.ts (PLANNING_TEXTS les liste toutes, pour les tests de traduction des projets).
 // Statuts : les mêmes ensembles que l'API (api/src/models/cm.py, routers/cm.py CANCELLABLE, cm_manual.py BY_HAND).
-import { PLATFORM_IDS, isPlatform, platformDef, type PostKind, type StatMetric } from './platforms.ts'
+import { PLATFORM_IDS, isOAuth, isPlatform, platformDef, type PostKind, type StatMetric } from './platforms.ts'
 
 /** Traduction du projet : t(clé française, paramètres). */
 export type Translate = (key: string, params?: Record<string, string | number>) => string
@@ -165,7 +165,8 @@ export function planningActions(s: PlanningSubject, rights: ActionRights, opts: 
   const mine = live(s).filter(editableBy(rights))
   const now = mine.filter(x => PUBLISHABLE_NOW.includes(x.status))
   if (now.length) out.push(make('publishNow', now))
-  const hand = mine.filter(x => BY_HAND.includes(x.status))
+  // Un épisode de podcast n'existe que dans le flux servi par Chapote : rien à publier soi-même ailleurs.
+  const hand = mine.filter(x => BY_HAND.includes(x.status) && !(isPlatform(x.platform) && !isOAuth(x.platform)))
   if (hand.length) out.push(make('markPublished', hand))
   const hold = mine.filter(x => HOLDABLE.includes(x.status))
   if (hold.length) out.push(make('hold', hold))
@@ -426,7 +427,8 @@ export function fetchedKind(v: { thumbnail_url?: string | null; duration_sec?: n
  *  - 'image' : l'image elle-même (/api/cm/posts/{id}/thumbnail rend l'image, ou la 1re d'un carrousel), sans
  *    bouton lecture ; `badge` « Image » / « Carrousel » ;
  *  - 'text' : pavé avec le début du texte (`excerpt`), jamais d'icône vidéo ;
- *  - 'logo' : rien à montrer (publication relevée sans image ni texte) : logo de la plateforme.
+ *  - 'logo' : rien à montrer (son seul, badge « Son » ; publication relevée sans image ni texte) : logo de la
+ *    plateforme.
  *  `kind` inconnu : plateforme vidéo seulement (registre `kinds`) → 'video' ; sinon (Threads, Facebook) image si
  *  `thumb` est une vraie image, sinon texte, sinon logo. Vidéo relevée hors Chapote : passer d'abord par fetchedKind
  *  (sa miniature est celle d'une vidéo, pas une image). */
@@ -439,6 +441,7 @@ export function mediaPreview(x: { kind?: string | null; platform?: string | null
   // Story (Instagram) : photo, ou image de la vidéo (/thumbnail) ; elle disparaît au bout de 24 h, rien à lire.
   if (k === 'story') return { look: 'image', badge: 'Story', excerpt: null, playable: false }
   if (k === 'text') return { look: 'text', badge: 'Texte', excerpt, playable: false }
+  if (k === 'audio') return { look: 'logo', badge: 'Son', excerpt, playable: false }
   if (k === 'video') return { look: 'video', badge: null, excerpt, playable: true }
   const videoOnly = x.platform && isPlatform(x.platform) ? platformDef(x.platform).kinds.every(v => v === 'video') : true
   if (videoOnly) return { look: 'video', badge: null, excerpt, playable: true }
@@ -469,7 +472,7 @@ export const PLANNING_TEXTS: readonly string[] = [
   'Retirée du planning (toujours en ligne sur {platforms}).',
   'Publication supprimée du planning.', 'Envoi lancé sur {platforms}.', 'C’est noté : publié sur {platforms}.',
   'Plus rien ne partira sur {platforms}.', 'Déjà parti ou en cours d’envoi sur {platforms} : rien n’a changé là.',
-  'Action interrompue : {message}', 'Image', 'Carrousel', 'Carrousel · {n} éléments', 'Texte', 'Story',
+  'Action interrompue : {message}', 'Image', 'Carrousel', 'Carrousel · {n} éléments', 'Texte', 'Story', 'Son',
   'Le reste de la publication, sur {platforms}, ne change pas.',
   'Elle vise aussi des comptes que vous ne gérez pas : rien n’y change.',
   'Plus rien ne part sur {platforms} : la publication attend dans Brouillons, à programmer plus tard ou à supprimer.',

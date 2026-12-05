@@ -109,10 +109,11 @@ export function AddToGroupSheet({ picked, onClose, onDone }: { picked: ManagedAc
 /** Secondes avant d'ouvrir tout seul le compte suivant (le temps de « Passer » ou « Arrêter »). */
 const AUTO_DELAY = 5
 
-/** Suivi de la reconnexion en lot, en haut de la page Comptes. `onChange` garde la file (null : terminée, arrêtée). */
-export function ReconnectPanel({ queue, accounts, hint, onChange, onStop }: {
+/** Suivi de la reconnexion en lot, en haut de la page Comptes. `onChange` garde la file (null : terminée, arrêtée).
+ *  `onReload` relit les comptes et la session après une reconnexion faite sans quitter la page (émission). */
+export function ReconnectPanel({ queue, accounts, hint, onChange, onStop, onReload }: {
   queue: ReconnectQueue; accounts: ManagedAccount[]; hint: (p: Platform) => string | null
-  onChange: (q: ReconnectQueue) => void; onStop: (q: ReconnectQueue) => void
+  onChange: (q: ReconnectQueue) => void; onStop: (q: ReconnectQueue) => void; onReload: () => void
 }) {
   const item = current(queue)
   const pr = progress(queue)
@@ -133,6 +134,7 @@ export function ReconnectPanel({ queue, accounts, hint, onChange, onStop }: {
       if (connectsByForm(it.platform)) {
         await reconnectShow(it.id, it.org_id)
         onChange(recordReturn(q, it.platform, it.id, Date.now()))
+        onReload()
         setBusy(false)
         return
       }

@@ -10,7 +10,7 @@ import { lazy, Suspense, useEffect, useRef, useState, type ComponentType, type F
 import { createPortal } from 'react-dom'
 import { Link, useNavigate } from 'react-router-dom'
 import { disconnect, PLATFORM_LABEL, syncAccount, transferAccount, type Group, type Platform } from '../api'
-import { canManage, canReconnect, type ManagedAccount } from '../api/comptes'
+import { canManage, type ManagedAccount } from '../api/comptes'
 import { accountAccess, type AccountAccessPerson } from '../api/partage'
 import { Avatar, Delta, Icon, Msg, Sheet, Skeleton } from '../components/ui'
 import { confirmDialog } from '../components/confirm'
@@ -18,7 +18,7 @@ import { metricWord } from '../core/planning-actions.ts'
 import { cap, fmtDateTime, short } from '../format'
 import { useSession } from '../session'
 import { t } from '../i18n'
-import { accountKey, isDisconnected, profileUrl, stateOf } from './accounts-logic'
+import { accountKey, canReconnectAccount, isDisconnected, profileUrl, stateOf } from './accounts-logic'
 import { EraseAccountSheet } from './EraseAccount'
 import { can, cmPlatform, upgradeOf } from '../platforms'
 import { GroupAvatar } from '../components/GroupAvatar'
@@ -53,7 +53,7 @@ export function AccountSheet({ a, groups, busy, onClose, onReconnect, onChanged 
   const st = stateOf(a)
   const manage = canManage(a)
   const reader = a.role === 'viewer'
-  const reconnectable = canReconnect(a)
+  const reconnectable = canReconnectAccount(a)
   const org = a.org_id ?? null
   const gone = isDisconnected(a)
   // Ce qui est propre à la plateforme (type de compte, nouvelles permissions, section Publication) : registre du site.
@@ -100,7 +100,7 @@ export function AccountSheet({ a, groups, busy, onClose, onReconnect, onChanged 
     { label: t('Abonnés'), value: stats.followers, delta: stats.delta_followers },
     { label: cap(t(metricWord(a.platform, 'views'))), value: stats.views, delta: stats.delta_views },
     { label: t('J’aime'), value: stats.likes, delta: null },
-    { label: t('Vidéos'), value: stats.videos, delta: null },
+    { label: a.platform === 'podcast' ? t('Épisodes') : t('Vidéos'), value: stats.videos, delta: null },
   ] : []).filter(k => k.value != null)
   return createPortal(
     <div className="acc-panel-back" role="presentation" onClick={onClose}>
@@ -155,7 +155,7 @@ export function AccountSheet({ a, groups, busy, onClose, onReconnect, onChanged 
           </section>
         )}
 
-        {Settings && (
+        {Settings && !gone && (
           <Suspense fallback={<Skeleton h={160} />}>
             <Settings id={a.id} onChanged={text => onChanged({ kind: 'ok', text })} />
           </Suspense>

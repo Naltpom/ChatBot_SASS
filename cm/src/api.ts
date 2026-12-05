@@ -6,7 +6,7 @@ import { webClient } from './version'
 // (compte partagé avec chapote.fr). Le cookie de session est posé par l'API (httpOnly).
 
 // Types communs au site et à l'app : module partagé (src/core, copie de shared/cm-core).
-import type { AccountStatus, CalendarExtra, GroupColor, Platform } from './core/types.ts'
+import type { AccountStatus, GroupColor, Platform } from './core/types.ts'
 import {
   oauthPath, platformDef, PLATFORM_IDS, PLATFORMS as PLATFORM_DEFS, PLATFORMS_HEADER, PLATFORMS_HEADER_VALUE, platformsWhere, type PlatformWith,
   type PostKind,
@@ -141,8 +141,7 @@ export type CalendarItem =
 /** KPI prédictif d'une publication (GET /calendar?predictions=1 → `forecast`) : types communs du site et de l'app. */
 export type { Forecast, ForecastKpi, ForecastMetric } from './core/forecast'
 export interface CalendarDay { day: string; followers: number | null; views: number | null; followers_delta: number | null; views_delta: number | null }
-export type { CalendarExtra } from './core/types.ts'
-export interface Calendar { start: string; end: string; items: CalendarItem[]; days: CalendarDay[]; extras?: CalendarExtra[] }
+export interface Calendar { start: string; end: string; items: CalendarItem[]; days: CalendarDay[] }
 
 export type Metric = 'followers' | 'views' | 'likes' | 'comments' | 'shares' | 'saves'
 export interface StatRow {

@@ -148,7 +148,7 @@ export function PlatformCard({ item, common, open, onToggle, onChanged, canEdit,
                   onPress={() => act(() => publishNow(item.id), publishNowAsk(item, kind))} />
               ) : null}
               {item.status === 'SCHEDULED' && !manual && handPublishable ? <Button small icon="copy" title={t('Publier moi-même')} disabled={busy} onPress={() => setManual(true)} /> : null}
-              {item.can_retry ? <Button small kind="primary" icon="refresh" title={t('Réessayer')} disabled={busy} onPress={() => act(() => retryTarget(item.id))} /> : null}
+              {item.can_retry ? <Button small kind="primary" icon="refresh" title={t('Relancer')} disabled={busy} onPress={() => act(() => retryTarget(item.id))} /> : null}
             </Row>
           ) : null}
           {item.kind === 'target' && canEdit && !editing && byHand && item.can_cancel ? (

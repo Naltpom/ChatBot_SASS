@@ -157,5 +157,6 @@ const EN: Record<string, string> = {
   'Vidéo ou son seulement': 'Video or audio only',
   'vidéo ou son seulement.': 'video or audio only.',
   '{account} : vidéo ou son seulement.': '{account}: video or audio only.',
+  'Écoutes des podcasts : comptées par Chapote sur le flux de l’émission, une par personne et par épisode sur 24 h, robots exclus.': 'Podcast listens: counted by Chapote on the show’s feed, one per person and per episode over 24 h, bots excluded.',
 }
 export default EN

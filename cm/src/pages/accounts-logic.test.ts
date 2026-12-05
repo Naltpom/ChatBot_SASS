@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import type { Account } from '../api'
 import {
-  addChoices, applyFilter, bulkTargets, chipPlatforms, connectChoices, connectEnabled, connectsByForm, filterChips, groupAddReport, groupChoices, newGroupOrg, splitForGroup, initiallyOpen, listTools, matches, parseAccountKey, problemOf, profileUrl, sectionsOf, sectionState,
+  addChoices, applyFilter, bulkTargets, canReconnectAccount, chipPlatforms, connectChoices, connectEnabled, connectsByForm, filterChips, groupAddReport, groupChoices, newGroupOrg, splitForGroup, initiallyOpen, listTools, matches, parseAccountKey, problemOf, profileUrl, sectionsOf, sectionState,
   sortAccounts, stateOf, toggleKey, toggleSection,
 } from './accounts-logic.ts'
 
@@ -158,4 +158,16 @@ test('ajouter à un groupe en lot : groupes proposés, propriétaire du nouveau 
   const b = bulkTargets(new Set(['tiktok:1', 'youtube:3']), [acc('tiktok', 1, 'A'), acc('youtube', 3, 'C', { needs_reconnect: true })])
   assert.deepEqual(b.group.map(a => a.id), [1, 3])
   assert.deepEqual(b.reconnect.map(a => a.id), [3])
+})
+
+test('reconnecter : une émission par son propriétaire seulement, un réseau par l’administrateur de son espace', () => {
+  // Administrateur du tiroir d'un autre : réseau oui (le serveur le dit), émission non.
+  assert.equal(canReconnectAccount({ platform: 'tiktok', role: 'admin', mine: false, can_manage: false, can_reconnect: true }), true)
+  assert.equal(canReconnectAccount({ platform: 'podcast', role: 'admin', mine: false, can_manage: false, can_reconnect: true }), false)
+  assert.equal(canReconnectAccount({ platform: 'podcast', role: 'admin', can_manage: true, can_reconnect: true }), true)
+  // Serveur sans ces champs : « admin et à moi » pour l'émission, admin suffit pour un réseau.
+  assert.equal(canReconnectAccount({ platform: 'podcast', role: 'admin', mine: false }), false)
+  assert.equal(canReconnectAccount({ platform: 'instagram', role: 'admin', mine: false }), true)
+  assert.equal(canReconnectAccount({ platform: 'podcast' }), true)
+  assert.equal(canReconnectAccount({ platform: 'podcast', role: 'editor' }), false)
 })

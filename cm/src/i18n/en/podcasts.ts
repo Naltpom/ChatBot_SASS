@@ -44,6 +44,8 @@ const EN: Record<string, string> = {
   'Portugais': 'Portuguese',
   'Épisode': 'Episode',
   'Épisodes ({n})': 'Episodes ({n})',
+  'Épisodes': 'Episodes',
+  'Son trop volumineux ({max} au plus).': 'Audio too large ({max} max).',
   'Modifier l’épisode': 'Edit episode',
   'N° d’épisode': 'Episode no.',
   'Saison': 'Season',

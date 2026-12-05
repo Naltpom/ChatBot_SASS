@@ -31,7 +31,7 @@ import { LiveCount, SearchBox, SortControl, SortTh, useListState, type ListState
 import { locale, t } from '../i18n'
 import { can, cmPlatform } from '../platforms'
 import { metricWord } from '../core/planning-actions.ts'
-import { isOAuth, isPlatform } from '../core/platforms.ts'
+import { isOAuth, isPlatform, platformDef } from '../core/platforms.ts'
 import {
   BREAKDOWN_PAGE, breakdownMode, DOW, gainsByPlatform, insights, overviewDays, periodText, SLOTS, slotGrid, slotText, splitIdle,
   splitPeriods, sumGained, trend, trendText, type Insight, type SlotGrid, type Tr,
@@ -39,6 +39,8 @@ import {
 
 /** Compte né d'un formulaire de Chapote (émission de podcast) : ses chiffres ne viennent d'aucune API extérieure. */
 const byForm = (p: string) => isPlatform(p) && !isOAuth(p)
+/** La plateforme fournit-elle ce chiffre ? Plateforme inconnue : oui (rien n'est caché faute de registre). */
+const provides = (p: string, m: Metric) => !isPlatform(p) || platformDef(p).metrics.includes(m)
 
 /** Lignes montrées avant « Voir plus » dans le tableau par groupe / par compte. */
 const PAGE = BREAKDOWN_PAGE.wide
@@ -93,8 +95,9 @@ type AccSort = 'views' | 'posts' | 'engagement_rate' | 'followers' | 'followers_
 const ACC_SORTS: [AccSort, string][] = [['views', 'Vues'], ['followers', 'Abonnés'], ['followers_delta', 'Abonnés gagnés'],
   ['engagement_rate', 'Engagement'], ['posts', 'Publications'], ['likes', 'J’aime'], ['name', 'Nom']]
 
-/** `views` : mot du chiffre des vues (écoutes d'une émission ; groupe sur plusieurs plateformes : vues). */
-type Row = { key: string; name: string; sub: ReactNode; avatar: ReactNode; r: AccountStats | GroupStats; posts: number; views: string; open: () => void }
+/** `views` : mot du chiffre des vues (écoutes d'une émission ; groupe sur plusieurs plateformes : vues). `followers`,
+ *  `likes` : chiffres que la plateforme fournit (une émission n'a ni abonnés ni j'aime, donc pas d'engagement). */
+type Row = { key: string; name: string; sub: ReactNode; avatar: ReactNode; r: AccountStats | GroupStats; posts: number; views: string; followers: boolean; likes: boolean; open: () => void }
 
 /** Tableau par groupe ou par compte : tableau sur ordinateur, liste sur téléphone ; 10 lignes puis « voir plus ». */
 function Breakdown({ rows, list, by, setBy, hasGroups, total }: {
@@ -139,12 +142,12 @@ function Breakdown({ rows, list, by, setBy, hasGroups, total }: {
                         {x.avatar}<span className="grow" style={{ minWidth: 0 }}><span className="ellipsis strong" style={{ display: 'block' }}>{x.name}</span><span className="tiny muted">{x.sub}</span></span>
                       </button>
                     </td>
-                    <td className="r strong">{short(x.r.followers)}</td>
-                    <td className="r">{x.r.followers_delta != null ? <Delta value={x.r.followers_delta} /> : <span className="muted">—</span>}</td>
+                    <td className="r strong">{x.followers && short(x.r.followers)}</td>
+                    <td className="r">{x.followers && (x.r.followers_delta != null ? <Delta value={x.r.followers_delta} /> : <span className="muted">—</span>)}</td>
                     <td className="r">{num(x.r.posts)}</td>
                     <td className="r">{short(x.r.views)}</td>
-                    <td className="r">{short(x.r.likes)}</td>
-                    <td className="r">{pct(x.r.engagement_rate)}</td>
+                    <td className="r">{x.likes && short(x.r.likes)}</td>
+                    <td className="r">{x.likes && pct(x.r.engagement_rate)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -157,12 +160,14 @@ function Breakdown({ rows, list, by, setBy, hasGroups, total }: {
                   {x.avatar}
                   <span className="grow" style={{ minWidth: 0 }}>
                     <span className="ellipsis strong" style={{ display: 'block' }}>{x.name}</span>
-                    <span className="metrics"><span><b>{short(x.r.views)}</b> {t(x.views)}</span><span><b>{num(x.r.posts)}</b> {t('publ.')}</span><span><b>{pct(x.r.engagement_rate)}</b></span></span>
+                    <span className="metrics"><span><b>{short(x.r.views)}</b> {t(x.views)}</span><span><b>{num(x.r.posts)}</b> {t('publ.')}</span>{x.likes && <span><b>{pct(x.r.engagement_rate)}</b></span>}</span>
                   </span>
-                  <span className="num" style={{ textAlign: 'right' }}>
-                    <span className="strong" style={{ display: 'block' }}>{short(x.r.followers)}</span>
-                    <span className="tiny">{x.r.followers_delta != null ? <Delta value={x.r.followers_delta} /> : <span className="muted">{t('abonnés')}</span>}</span>
-                  </span>
+                  {x.followers && (
+                    <span className="num" style={{ textAlign: 'right' }}>
+                      <span className="strong" style={{ display: 'block' }}>{short(x.r.followers)}</span>
+                      <span className="tiny">{x.r.followers_delta != null ? <Delta value={x.r.followers_delta} /> : <span className="muted">{t('abonnés')}</span>}</span>
+                    </span>
+                  )}
                 </button>
               </li>
             ))}
@@ -259,14 +264,16 @@ export default function Stats() {
   const rows: Row[] = !d ? [] : by === 'groups'
     ? statGroups.map(g => ({
         key: `g${g.id}`, name: g.name, r: g, posts: g.posts, views: g.platforms.length === 1 ? metricWord(g.platforms[0], 'views') : 'vues',
+        followers: true, likes: true,
         avatar: <GroupAvatar group={{ name: g.name, color: g.color, avatar_url: g.avatar_url, accounts: groups.find(x => x.id === g.id)?.accounts }} size={32} />,
         sub: <>{g.accounts > 1 ? t('{n} comptes', { n: g.accounts }) : t('{n} compte', { n: g.accounts })} · <span className="bd-logos">{g.platforms.map(p => <PlatformLogo key={p} platform={p} size={12} />)}</span></>,
         open: () => { setGroup(g.id); toTop() },
       }))
     : d.accounts.map(a => ({
         key: `${a.platform}-${a.id}`, name: a.name || PLATFORM_LABEL[a.platform], r: a, posts: a.posts, views: metricWord(a.platform, 'views'),
+        followers: provides(a.platform, 'followers'), likes: provides(a.platform, 'likes'),
         avatar: <Avatar src={a.avatar_url} name={a.name} platform={a.platform} />,
-        sub: <>{PLATFORM_LABEL[a.platform]}{a.stats_available ? '' : ` · ${t('abonnés non fournis')}`}</>,
+        sub: <>{PLATFORM_LABEL[a.platform]}{a.stats_available || !provides(a.platform, 'followers') ? '' : ` · ${t('abonnés non fournis')}`}</>,
         open: () => { setAccount(`${a.platform}:${a.id}`); toTop() },
       }))
   const notes = d ? insights(tr, short, num, { days, top: best.data?.[0], slots, gains, gainedTotal, accounts: d.accounts,

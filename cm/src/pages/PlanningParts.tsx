@@ -53,7 +53,7 @@ export function useGroupOf() {
 const isTrialItem = (i: CalendarItem) => i.kind === 'target' && can(i.platform, 'trials') && (i.variant_of != null || !!(i.options as { trial?: unknown } | undefined)?.trial)
 
 /** Nature non vidéo d'une carte : icône de la marque (jamais l'icône vidéo). */
-const KIND_ICON: Record<'image' | 'text' | 'carousel' | 'story', IconName> = { image: 'image', text: 'text', carousel: 'layers', story: 'clock' }
+const KIND_ICON: Record<'image' | 'text' | 'carousel' | 'story' | 'audio', IconName> = { image: 'image', text: 'text', carousel: 'layers', story: 'clock', audio: 'mic' }
 
 /** Carte du planning : un bouton (ouvre la fiche) et, si une action est possible, un bouton frère « ⋯ » (visible au
  *  survol et au focus, toujours visible sur écran tactile) ; clic droit, appui long Android et touche Menu / Maj+F10

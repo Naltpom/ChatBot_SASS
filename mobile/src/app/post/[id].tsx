@@ -74,9 +74,8 @@ export default function PublicationScreen() {
   const thumb = video?.thumbnail_url || (asset.data?.thumbnail ? apiUrl(asset.data.thumbnail, org) : null)
   // Aperçu par nature : vidéo (lecture), image ou carrousel (l'image, sans bouton lecture), texte (début du texte).
   const preview = mediaPreview({ kind: p.kind ?? 'video', platform: items[0]?.platform, thumb, text: p.caption || p.title, itemCount: p.item_count })
-  // Badge traduit (clé « Carrousel · {n} éléments » passée à t() avant d'y mettre le nombre) : kindLabel ; le module
-  // commun n'a pas de badge pour un son (épisode de podcast), nommé ici.
-  const badge = kindLabel(p, t) ?? (p.kind === 'audio' ? t('Son') : null)
+  // Badge traduit (clé « Carrousel · {n} éléments » passée à t() avant d'y mettre le nombre) : kindLabel.
+  const badge = kindLabel(p, t)
   // Téléchargement dans l'app : Galerie puis partage proposé (avant : lien signé ouvert dans Chrome) ; miniature
   // choisie par la plateforme (pas d'image chez Chapote) : celle de la plateforme, ouverte dans le navigateur.
   const download = async (kind: 'video' | 'thumbnail') => {

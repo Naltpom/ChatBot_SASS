@@ -15,7 +15,7 @@ import {
   REFRESH_IDLE, REFRESH_MS, episodeNumberLabel, episodePostId, episodeStateLabel, episodeStateTone, episodeTypeLabel, nextRefresh,
   showRights, type RefreshWatch, type Tone,
 } from './logic.ts'
-import { ShowListens } from './PodcastStatsScreen'
+import { ShowListens } from './ShowListens'
 import { ShowCover } from './ShowCover'
 import { ShowSheet } from './ShowSheet'
 import { fmtDateTime, fmtSize } from '../../lib/format'

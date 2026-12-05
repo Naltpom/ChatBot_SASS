@@ -553,13 +553,8 @@ export const APP_PLATFORMS: Record<Platform, AppPlatform> = {
         ...(typeof o.explicit === 'boolean' ? [['Contenu explicite', yes(o.explicit)] as Row] : []),
       ],
       edit: { label: 'Titre de l’épisode', max: TITLE_MAX, multiline: false },
-      manualTexts: (o, common) => {
-        const out: Row[] = []
-        if (o.title) out.push(['Titre de l’épisode', String(o.title)])
-        const d = String(o.description || common || '').trim()
-        if (d) out.push(['Description de l’épisode', d])
-        return out
-      },
+      // Un épisode ne paraît que dans le flux servi par cm : rien à copier pour publier soi-même.
+      manualTexts: () => [],
     },
     composer: {
       defaults: () => ({ title: '', description: '', episode: '', season: '', type: 'full', explicit: '' }),

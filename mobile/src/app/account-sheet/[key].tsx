@@ -11,7 +11,7 @@ import { Stack, useLocalSearchParams, useRouter } from 'expo-router'
 import { useEffect, useState } from 'react'
 import { AppState, Linking, Pressable, StyleSheet, View } from 'react-native'
 import { disconnect, openAuthorize, startOAuth, syncAccount, PLATFORM_LABEL, type Platform } from '../../lib/api'
-import { canManage, canReconnect, getAllAccounts, isSuperadmin } from '../../lib/api-comptes'
+import { canManage, getAllAccounts, isSuperadmin } from '../../lib/api-comptes'
 import { fmtDateTime, short } from '../../lib/format'
 import { useLoad, useSession } from '../../lib/session'
 import { Avatar, Button, Card, Delta, Empty, Icon, Label, Msg, Row, Screen, Skeleton, Stat, Txt } from '../../ui/kit'
@@ -19,7 +19,7 @@ import { space, useTheme } from '../../ui/theme'
 import { showDialog } from '../../ui/dialog'
 import { ChangeOwnerSheet } from '../../features/accounts/components'
 import { EraseSheet } from '../../features/accounts/erase'
-import { BROWSER_HINT, accountKind, akey, groupsOf, isDisconnected, parseAccountKey, profileUrl, stateOf } from '../../features/accounts/logic'
+import { BROWSER_HINT, accountKind, akey, canReconnectAccount, groupsOf, isDisconnected, parseAccountKey, profileUrl, stateOf } from '../../features/accounts/logic'
 import { accountAccess, type AccountAccessPerson } from '../../lib/api-partage'
 import { FEATURES } from '../../lib/features'
 import { t } from '../../lib/i18n'
@@ -151,7 +151,7 @@ export default function AccountSheet() {
           : upgrade ? <Txt small>{t(upgradeOf(a.platform).text)}</Txt> : null}
         {/* Une seule ligne d'état : l'erreur du relevé (« Compte à reconnecter. ») redirait le titre. */}
         {a.stats?.error && !gone && !a.needs_reconnect && !upgrade ? <Txt small color={c.warn}>{a.stats.error}</Txt> : null}
-        {gone || a.needs_reconnect || upgrade ? (canReconnect(a)
+        {gone || a.needs_reconnect || upgrade ? (canReconnectAccount(a)
           ? <Button kind="primary" title={gone || a.needs_reconnect ? t('Reconnecter') : t('Activer')} loading={busy === 'reconnect'} onPress={reconnect} />
           : <Txt small muted>{a.owner ? t('Demandez à {owner} de le reconnecter.', { owner: a.owner }) : t('Demandez au propriétaire de le reconnecter.')}</Txt>) : null}
         {browserHint ? <Txt small muted>{t(BROWSER_HINT)}</Txt> : null}

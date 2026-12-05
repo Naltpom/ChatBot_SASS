@@ -1,13 +1,11 @@
 // Podcast dans la Nouvelle publication : la cible devient un épisode de l'émission (titre, description, numéros,
-// type, contenu explicite). Sans titre ni description propres, l'API reprend le titre et la légende de la publication.
-import { DESCRIPTION_MAX, EPISODE_PROBLEM_TEXT, EPISODE_TYPE_LABEL, EPISODE_TYPES, episodeProblems, TITLE_MAX, type EpisodeType } from '../core/podcast.ts'
+// type, contenu explicite). Réglages et contrôles : podcast-options.ts.
+import { DESCRIPTION_MAX, EPISODE_TYPE_LABEL, EPISODE_TYPES, TITLE_MAX, type EpisodeType } from '../core/podcast.ts'
 import { t } from '../i18n'
-import { bool, num, OwnText, Section, str, yesNo, type ComposerDef, type PanelBase } from './parts'
+import { OwnText, Section, type ComposerDef, type PanelBase } from './parts'
+import { podcastDefaults, podcastFromApi, podcastProblems, podcastRecap, podcastToApi, type PodcastOpts } from './podcast-options'
 
-/** `explicit` vide : le réglage de l'émission. Numéros gardés en texte tels que saisis. */
-export interface PodcastOpts { title: string; description: string; episode: string; season: string; type: EpisodeType; explicit: '' | 'yes' | 'no' }
-
-const number = (s: string): number | null => (s.trim() ? Number(s.trim()) : null)
+export type { PodcastOpts } from './podcast-options'
 
 function PodcastPanel({ account, o, busy, set, common }: PanelBase<PodcastOpts>) {
   return (
@@ -40,32 +38,10 @@ function PodcastPanel({ account, o, busy, set, common }: PanelBase<PodcastOpts>)
 }
 
 export const podcastComposer: ComposerDef<PodcastOpts> = {
-  defaults: () => ({ title: '', description: '', episode: '', season: '', type: 'full', explicit: '' }),
-  fromApi: (v, b) => {
-    const type = str(v.episode_type)
-    const explicit = bool(v.explicit)
-    return { ...b, title: str(v.title) ?? b.title, description: str(v.description) ?? b.description,
-      episode: num(v.episode_number)?.toString() ?? b.episode, season: num(v.season_number)?.toString() ?? b.season,
-      type: type && EPISODE_TYPES.includes(type as EpisodeType) ? type as EpisodeType : b.type,
-      explicit: explicit === undefined ? b.explicit : explicit ? 'yes' : 'no' }
-  },
-  toApi: o => {
-    const episode = number(o.episode), season = number(o.season)
-    return {
-      ...(o.title.trim() ? { title: o.title.trim() } : {}), ...(o.description.trim() ? { description: o.description } : {}),
-      ...(episode != null ? { episode_number: episode } : {}), ...(season != null ? { season_number: season } : {}),
-      episode_type: o.type, ...(o.explicit ? { explicit: o.explicit === 'yes' } : {}) }
-  },
-  problems: (o, { title, caption }) => episodeProblems({
-    title: o.title || title, description: o.description || caption || title,
-    episode_number: number(o.episode), season_number: number(o.season), episode_type: o.type,
-  }).map(p => t(EPISODE_PROBLEM_TEXT[p])),
-  recap: (o, { title, caption }) => [
-    [t('Titre'), (o.title || title).trim() || '—'], [t('Description'), (o.description || caption || title).trim() || '—'],
-    ...(o.episode.trim() ? [[t('N° d’épisode'), o.episode.trim()] as [string, string]] : []),
-    ...(o.season.trim() ? [[t('Saison'), o.season.trim()] as [string, string]] : []),
-    [t('Type d’épisode'), t(EPISODE_TYPE_LABEL[o.type])],
-    [t('Contenu explicite'), o.explicit ? yesNo(o.explicit === 'yes') : t('Comme l’émission')],
-  ],
+  defaults: podcastDefaults,
+  fromApi: podcastFromApi,
+  toApi: podcastToApi,
+  problems: (o, { title, caption }) => podcastProblems(o, { title, caption }).map(k => t(k)),
+  recap: (o, { title, caption }) => podcastRecap(o, { title, caption }, t),
   Panel: PodcastPanel,
 }

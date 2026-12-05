@@ -301,7 +301,10 @@ export default function Composer() {
     for (const m of mediaProblems(kind, file, items, limits)) out.push(mediaText(m, limits))
     if (!title.trim()) out.push(t('Donnez un titre à la publication.'))
     const size = kind === 'carousel' ? items.reduce((n, f) => n + f.size, 0) : file?.size || 0
-    if (config && size > config.max_upload_bytes) out.push(t('Vidéo trop volumineuse ({max} au plus).', { max: fmtSize(config.max_upload_bytes) }))
+    if (config && size > config.max_upload_bytes) {
+      const max = fmtSize(config.max_upload_bytes)
+      out.push(kind === 'audio' ? t('Son trop volumineux ({max} au plus).', { max }) : t('Vidéo trop volumineuse ({max} au plus).', { max }))
+    }
     return out
   }, [file, asset, title, config, kind, items])
   const soon = (d: string) => new Date(d).getTime() < Date.now() + 14 * 60000

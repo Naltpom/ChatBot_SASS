@@ -35,6 +35,13 @@ test('menu : ordre fixe, actions selon l\'état des cibles', () => {
   assert.deepEqual(ids(subject([tg(1, 'tiktok', 'CANCELLED')])), ['open'])
 })
 
+test('menu : une cible podcast ne se marque jamais publiée à la main, le reste de la carte si', () => {
+  assert.deepEqual(ids(subject([tg(1, 'podcast', 'SCHEDULED')])), ['open', 'publishNow', 'hold', 'remove'])
+  assert.deepEqual(ids(subject([tg(1, 'podcast', 'FAILED')])), ['open', 'remove'])
+  const mixed = planningActions(subject([tg(1, 'podcast', 'SCHEDULED'), tg(2, 'tiktok', 'SCHEDULED')]), editor)
+  assert.deepEqual(mixed.find(a => a.id === 'markPublished')!.targets.map(x => x.platform), ['tiktok'])
+})
+
 test('droits : rôle « viewer » → seulement ouvrir ; compte en lecture seule → ses cibles exclues', () => {
   const s = subject([tg(1, 'tiktok', 'SCHEDULED'), tg(2, 'instagram', 'SCHEDULED')])
   assert.deepEqual(ids(s, { canEdit: false }), ['open'])
@@ -215,6 +222,8 @@ test('aperçu par nature : jamais d\'icône vidéo pour une image, un texte ou u
   assert.deepEqual(mediaPreview({ kind: 'text', text: 'Bonjour à tous\nsuite #promo #nouveau' }),
     { look: 'text', badge: 'Texte', excerpt: 'Bonjour à tous suite', playable: false })
   assert.equal(mediaPreview({ kind: 'video' }).look, 'video')
+  assert.deepEqual(mediaPreview({ kind: 'audio', platform: 'podcast', text: 'Épisode 3' }),
+    { look: 'logo', badge: 'Son', excerpt: 'Épisode 3', playable: false })
   // Relevée hors Chapote (nature inconnue) : TikTok ne publie que des vidéos ; Threads / Facebook : image, texte ou logo.
   assert.equal(mediaPreview({ platform: 'tiktok' }).look, 'video')
   assert.equal(mediaPreview({ platform: 'threads', thumb: 'https://cdn/x.jpg' }).look, 'image')

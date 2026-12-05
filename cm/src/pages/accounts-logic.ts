@@ -22,6 +22,14 @@ export function connectChoices(config: Parameters<typeof connectEnabled>[0]): Pl
 }
 /** Le compte de cette plateforme naît d'un formulaire de Chapote (émission de podcast), pas d'une connexion chez elle. */
 export const connectsByForm = (p: Platform): boolean => !isOAuth(p)
+/** Droits d'un compte de la vue « Tous » (ManagedAccount), avec les replis d'un serveur qui ne les envoie pas. */
+interface ReconnectRights { platform: Platform; role?: string; mine?: boolean; can_manage?: boolean; can_reconnect?: boolean }
+/** Reconnecter : un réseau, par l'administrateur de l'espace du compte (`can_reconnect`) ; une émission de podcast,
+ *  par son propriétaire seulement (sa route de reconnexion le demande). */
+export function canReconnectAccount(a: ReconnectRights): boolean {
+  const manage = a.can_manage ?? ((a.role || 'admin') === 'admin' && a.mine !== false)
+  return isOAuth(a.platform) ? (a.can_reconnect ?? (manage || a.role === 'admin')) : manage
+}
 /** Pastilles de filtre par plateforme (planning, vidéos) : TikTok, YouTube, Instagram toujours ; les optionnelles
  *  (Threads, Facebook) seulement avec un compte de cette plateforme. */
 export function chipPlatforms(accounts: { platform: Platform }[]): Platform[] {
