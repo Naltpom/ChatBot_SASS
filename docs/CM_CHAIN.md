@@ -33,7 +33,7 @@ b.trigger("twitch.stream.online", version=1, provider="twitch",
 | `kind` | `trigger`, `condition` ou `action` |
 | `version` | entier ≥ 1 ; au-delà de 1, `migrate` obligatoire |
 | `label`, `label_en`, `summary`, `summary_en` | non vides ; chaque `{x}` d'un résumé est un paramètre |
-| `params` | schéma `type: object` limité à `type`, `enum`, `minimum`, `maximum`, `maxLength`, `items`, `required`, `properties`, `default`, `x-source`, `x-show-if`, `x-kinds` ; noms de paramètres en `snake_case` ; `x-source` = source enregistrée par `b.source()` ou clé de `choices` ; `x-show-if` vise un paramètre voisin ; `x-kinds` = `{plateforme: [natures]}` |
+| `params` | schéma `type: object` limité à `type`, `enum`, `minimum`, `maximum`, `maxLength`, `items`, `required`, `properties`, `default`, `title` (libellé du champ), `format` (`date-time` : date ISO ; `duration` : entier en secondes), `x-source`, `x-show-if`, `x-kinds` ; noms de paramètres en `snake_case` ; `x-source` = source enregistrée par `b.source()` ou clé de `choices` ; `x-show-if` vise un paramètre voisin ; `x-kinds` = `{plateforme: [natures]}` |
 | `outputs` | `{nom.pointé: type}`, type parmi `text`, `number`, `integer`, `bool`, `datetime`, `duration`, `url`, `platform`, `account`, `group`, `post`, `target`, `video`, `comment`, `clip_job`, `clip`, `file`, `json` |
 | `cost` | `Cost({ressource: unités ≥ 0})`, ressources `youtube_upload`, `ig_publish`, `reply`, `dm`, `http_out`, `claude_eur`, `clip_job` |
 | `effect` | `none`, `notify`, `write`, `publish`, `external` |
