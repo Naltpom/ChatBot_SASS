@@ -1,6 +1,6 @@
 // Connexion et création de compte : Google ou e-mail, au même endroit. Double authentification ensuite si
 // elle est active. Les champs sont vérifiés quand on passe au suivant, et un bouton grisé dit ce qui manque.
-import { isChallenge } from '../lib/session-logic'
+import { errorInfo, isChallenge } from '../lib/session-logic'
 import * as WebBrowser from 'expo-web-browser'
 import { useEffect, useRef, useState } from 'react'
 import { AppState, KeyboardAvoidingView, Platform, Pressable, ScrollView, TextInput, View } from 'react-native'
@@ -71,7 +71,7 @@ export default function Login() {
   const compact = !!challenge || mode === 'email'
   const run = async (fn: () => Promise<void>) => {
     setError(null); setInfo(null)
-    try { await fn() } catch (e: any) { setError(e?.message || t('Connexion impossible')) }
+    try { await fn() } catch (e) { setError(errorInfo(e).message || t('Connexion impossible')) }
   }
   const viaBrowser = () => run(async () => { const me = await loginWithBrowser(); if (me) done(me, 'google') })
   // Google natif ; si Google refuse la configuration de l'app (DEVELOPER_ERROR, ex. signature pas encore
@@ -79,8 +79,9 @@ export default function Login() {
   const viaGoogle = nativeGoogleAvailable
     ? () => run(async () => {
         let r
-        try { r = await loginWithGoogle() } catch (e: any) {
-          if (String(e?.code ?? '').includes('DEVELOPER') || String(e?.message ?? '').includes('DEVELOPER_ERROR') || e?.code === 10 || e?.code === '10') {
+        try { r = await loginWithGoogle() } catch (e) {
+          const { code, message } = errorInfo(e)
+          if (String(code ?? '').includes('DEVELOPER') || String(message ?? '').includes('DEVELOPER_ERROR') || code === 10 || code === '10') {
             const me = await loginWithBrowser(); if (me) done(me, 'google'); return
           }
           throw e

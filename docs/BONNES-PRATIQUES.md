@@ -62,9 +62,9 @@ ESLint (configuration plate) : `cm/eslint.config.js` et `mobile/eslint.config.mj
 - Score d'une grille = (adoptés + 0,5 × partiels) / nombre de points, arrondi à l'entier.
 - Mesuré sur `cm/src` et `mobile/src` hors `core/` (copies générées de `shared/cm-core`).
 
-| grille | adoptés | partiels | absents | score sur 86220e0f |
+| grille | adoptés | partiels | absents | score sur 1a06585f |
 |---|---|---|---|---|
-| site (31) | 17 | 5 | 9 | 63 % |
+| site (31) | 18 | 4 | 9 | 65 % |
 | app (10) | 6 | 4 | 0 | 80 % |
 
 ## 4. Grille du site (cm/)
@@ -92,7 +92,7 @@ ESLint (configuration plate) : `cm/eslint.config.js` et `mobile/eslint.config.mj
 | S17 | Container queries | Faire : un composant se met en page selon son conteneur (`container-type`, `@container`) ; `@media` de largeur pour la mise en page de la page. Ne pas faire : `@media` de largeur dans le CSS d'un composant réutilisable. | [MDN](https://developer.mozilla.org/en-US/docs/Web/CSS/CSS_containment/Container_queries), guide `size-aware-styling` | mesure, relecture | partiel |
 | S18 | `:has()` | Faire : style d'un parent selon son contenu par `:has()` (`body:has(dialog[open])`). Ne pas faire : écrire `document.body.style` ou une classe de parent depuis JS pour ça. | [MDN](https://developer.mozilla.org/en-US/docs/Web/CSS/:has), guide `child-state-based-styling` | mesure | partiel |
 | S19 | Barre de défilement | Faire : `scrollbar-width` ; `scrollbar-gutter` et `scrollbar-color`, chacune dans un `@supports` qui la teste ; `::-webkit-scrollbar` seulement en repli dans `@supports not (scrollbar-color: auto)`. Ne pas faire : `::-webkit-scrollbar` seul. | [MDN](https://developer.mozilla.org/en-US/docs/Web/CSS/scrollbar-color), guide `customize-scrollbar-color-and-thickness` | `css/use-baseline`, mesure | partiel |
-| S20 | Dates | Faire : affichage par `Intl` (`DateTimeFormat`, `RelativeTimeFormat`), calcul par une fonction de `shared/cm-core` ; `Temporal` derrière un test de fonction. Ne pas faire : date assemblée à la main (`getMonth() + 1`, `padStart`). | [MDN Intl](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Intl), [MDN Temporal](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Temporal), guide `support-global-calendar-systems` | mesure | partiel |
+| S20 | Dates | Faire : affichage par `Intl` (`DateTimeFormat`, `RelativeTimeFormat`), calcul par une fonction de `shared/cm-core` ; `Temporal` derrière un test de fonction. Ne pas faire : date assemblée à la main (`getMonth() + 1`, `padStart`). Date au format machine (clé AAAA-MM-JJ, valeur d'un `datetime-local`, cases de saisie) : seulement par `dayKey`, `toLocalInput`, `partsOf` de `shared/cm-core/dates.ts`, seul endroit où elle s'assemble à la main (hors mesure : copie dans `cm/src/core`, §3). | [MDN Intl](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Intl), [MDN Temporal](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Temporal), guide `support-global-calendar-systems` | mesure | adopté |
 | S21 | Propriétés logiques | Faire : `margin-inline-start`, `inset-inline-end`, `text-align: start`… pour ce qui doit s'inverser en écriture de droite à gauche. Ne pas faire : `left`/`right` par habitude ; un `left`/`right` qui ne doit pas s'inverser reste physique. | [MDN](https://developer.mozilla.org/en-US/docs/Web/CSS/CSS_logical_properties_and_values), guide `css` | mesure, relecture | absent |
 | S22 | Nesting CSS | Faire : états et enfants d'un composant imbriqués dans sa règle (`&:hover`, `.x { .y {} }`). Ne pas faire : répéter le sélecteur parent sur dix règles. | [MDN](https://developer.mozilla.org/en-US/docs/Web/CSS/CSS_nesting), guide `css` | mesure | adopté |
 | S23 | `@layer` | Faire : ordre des couches déclaré une fois (`@layer reset, base, composants, utilitaires`). Ne pas faire : gagner la cascade par `!important` ou des sélecteurs alourdis. | [MDN](https://developer.mozilla.org/en-US/docs/Web/CSS/@layer), guide `css` | mesure, relecture | absent |
@@ -239,14 +239,14 @@ Le React Compiler n'est pas activé ; ses règles préparent le code à l'être.
 
 ## 7. Stock gelé
 
-Violations existantes au moment du gel, enregistrées par `eslint --suppress-all` dans `cm/eslint-suppressions.json` et
-`mobile/eslint-suppressions.json` (clé = chemin du fichier, puis règle, puis compteur). Chiffres à jour :
-`node shared/bonnes-pratiques.mjs score`.
+Stock gelé restant : violations enregistrées par `eslint --suppress-all` dans `cm/eslint-suppressions.json` et
+`mobile/eslint-suppressions.json` (clé = chemin du fichier, puis règle, puis compteur) et pas encore corrigées. Chiffres
+du tableau sur 1a06585f ; chiffres à jour : `node shared/bonnes-pratiques.mjs score`.
 
 | | total | fichiers | principales règles |
 |---|---|---|---|
-| site | 622 | 137, dont 18 fichiers et 98 violations dans `src/core` | `no-non-null-assertion` 211, `require-description` 78, `prefer-string-replace-all` 75, `set-state-in-effect` 74, `refs` 37, `no-unused-vars` 27, `prefer-at` 22, `css/use-baseline` 16 |
-| app | 543 | 152 | `no-non-null-assertion` 113, `require-description` 101, `set-state-in-effect` 84, `no-explicit-any` 77, `refs` 57, `prefer-string-replace-all` 38 |
+| site | 476 | 115, dont 14 fichiers et 83 violations dans `src/core` | `no-non-null-assertion` 211, `set-state-in-effect` 74, `refs` 37, `require-description` 28, `no-unused-vars` 27, `css/use-baseline` 16, `prefer-string-replace-all` 14, `purity` 13, `no-explicit-any` 12 |
+| app | 372 | 119 | `no-non-null-assertion` 111, `set-state-in-effect` 84, `refs` 57, `no-explicit-any` 35, `require-description` 25, `no-unused-vars` 15 |
 
 - `react-hooks/exhaustive-deps`, `incompatible-library` et `unsupported-syntax` sont sous le cliquet comme les autres
   règles : site 1, 0 et 0 violations gelées ; app 3, 0 et 0.

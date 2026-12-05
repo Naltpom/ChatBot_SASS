@@ -2,14 +2,11 @@
 // (même composant que l'app : mobile/src/features/planning/DateParts.tsx).
 import { useEffect, useState } from 'react'
 import { dateOrder, fromParts, LOCALE, longDate } from '../compose'
+import { partsOf, type DatePart } from '../core/dates.ts'
 import { t } from '../i18n'
 
-type Part = 'day' | 'month' | 'year' | 'hour' | 'minute'
+type Part = DatePart
 const LABEL: Record<Part, string> = { day: 'Jour', month: 'Mois', year: 'Année', hour: 'Heure', minute: 'Min' }
-const pad = (n: number) => String(n).padStart(2, '0')
-const partsOf = (d: Date): Record<Part, string> => ({
-  day: pad(d.getDate()), month: pad(d.getMonth() + 1), year: String(d.getFullYear()), hour: pad(d.getHours()), minute: pad(d.getMinutes()),
-})
 
 export function DateParts({ value, onChange, disabled, label, locale = LOCALE }: {
   value: Date; onChange: (d: Date) => void; disabled?: boolean; label?: string; locale?: string

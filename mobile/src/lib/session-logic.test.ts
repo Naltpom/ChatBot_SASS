@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
-import { appReturnUrl, base64url, errorMessage, isChallenge, isPreviewBuild, normalizeSel, parseReturn, PREVIEW_APP_ID, selectionDrawer, sessionIsFresh } from './session-logic.ts'
+import { appReturnUrl, base64url, errorInfo, errorMessage, isChallenge, isPreviewBuild, normalizeSel, parseReturn, PREVIEW_APP_ID, selectionDrawer, sessionIsFresh } from './session-logic.ts'
 
 test('base64url matches Node for every padding length', () => {
   for (let n = 0; n < 70; n++) {
@@ -30,6 +30,69 @@ test('error messages from the API', () => {
   assert.equal(errorMessage(422, { detail: [{ msg: 'trop long' }] }).message, 'Champ invalide : trop long')
   assert.equal(errorMessage(502, null).message, 'Le serveur ne répond pas : réessayez dans un moment.')
   assert.equal(errorMessage(429, 'x').message, 'Trop de tentatives : réessayez dans un moment.')
+})
+
+test('message d’erreur : corps sans détail exploitable', () => {
+  const cases: [number, unknown, string][] = [
+    [409, 'texte', 'Erreur 409'],
+    [400, [{ msg: 'a' }], 'Erreur 400'],
+    [404, null, 'Erreur 404'],
+    [409, { detail: { code: 'account_taken' } }, 'Erreur 409'],
+    [409, { detail: { message: '', code: 'x' } }, 'Erreur 409'],
+    [409, { message: 'Refusé' }, 'Refusé'],
+    [0, undefined, 'Connexion impossible : vérifiez votre réseau.'],
+  ]
+  for (const [status, body, message] of cases) assert.deepEqual(errorMessage(status, body), { message, data: undefined })
+  const detail = { message: 'Déjà connecté', code: 'account_taken', claim_token: 'c' }
+  assert.equal(errorMessage(409, { detail }).data, detail)
+})
+
+// Même forme que ApiError de lib/http.ts, qui ne se charge pas hors du téléphone (modules natifs).
+class ApiErrorLike extends Error {
+  status: number
+  constructor(status: number, message: string) { super(message); this.status = status }
+}
+
+test('errorInfo : mêmes valeurs que e?.message, e?.status et e?.code, sans instanceof', () => {
+  const cases: [unknown, string | undefined, number | undefined, unknown][] = [
+    [new Error('x'), 'x', undefined, undefined],
+    [new ApiErrorLike(409, 'm'), 'm', 409, undefined],
+    [Object.assign(new Error('DEVELOPER_ERROR'), { code: 10 }), 'DEVELOPER_ERROR', undefined, 10],
+    [{ code: '10' }, undefined, undefined, '10'],
+    [{ message: 'm', status: 401 }, 'm', 401, undefined],
+    [{ message: '' }, '', undefined, undefined],
+    [{}, undefined, undefined, undefined],
+    ['texte', undefined, undefined, undefined],
+    [42, undefined, undefined, undefined],
+    [null, undefined, undefined, undefined],
+    [undefined, undefined, undefined, undefined],
+  ]
+  for (const [e, message, status, code] of cases) {
+    const info = errorInfo(e)
+    assert.equal(info.message, message)
+    assert.equal(info.status, status)
+    assert.equal(info.code, code)
+  }
+  assert.equal(errorInfo(Object.assign(() => {}, { status: 403 })).status, 403)
+  // Un statut qui n'est pas un nombre n'égale aucun des statuts que comparent les écrans.
+  assert.equal(errorInfo({ status: '409' }).status !== 409, true)
+})
+
+test('errorInfo : tests des écrans (statut, repli du message, refus de Google)', () => {
+  const values: unknown[] = [new Error('x'), new ApiErrorLike(409, 'm'), new ApiErrorLike(401, 'a'), new ApiErrorLike(404, 'n'), { message: 'm', status: 401 },
+    { message: '' }, {}, 'texte', 42, null, undefined]
+  assert.deepEqual(values.map(e => errorInfo(e).status !== 409), [true, false, true, true, true, true, true, true, true, true, true])
+  assert.deepEqual(values.map(e => errorInfo(e).status === 401), [false, false, true, false, true, false, false, false, false, false, false])
+  assert.deepEqual(values.map(e => errorInfo(e).status !== 404), [true, true, true, false, true, true, true, true, true, true, true])
+  assert.deepEqual(values.map(e => errorInfo(e).message || 'repli'), ['x', 'm', 'a', 'n', 'm', 'repli', 'repli', 'repli', 'repli', 'repli', 'repli'])
+  const developer = (e: unknown) => {
+    const { code, message } = errorInfo(e)
+    return String(code ?? '').includes('DEVELOPER') || String(message ?? '').includes('DEVELOPER_ERROR') || code === 10 || code === '10'
+  }
+  for (const e of [Object.assign(new Error('DEVELOPER_ERROR'), { code: 10 }), { code: '10' }, { code: 'DEVELOPER_ERROR' }, new Error('DEVELOPER_ERROR: signature')]) {
+    assert.equal(developer(e), true)
+  }
+  for (const e of [new Error('x'), { code: 12 }, {}, 'DEVELOPER_ERROR', 42, null, undefined]) assert.equal(developer(e), false)
 })
 
 test('return link parsing', () => {
