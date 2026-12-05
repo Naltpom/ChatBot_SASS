@@ -56,7 +56,20 @@ function kindOf(s: ParamSchema): { kind: FieldKind; multiple: boolean; itemKind?
   return { kind: one.type === 'string' ? 'text' : one.type as FieldKind, multiple }
 }
 
-function varTypesOf(kind: FieldKind, itemKind: ItemKind | undefined, source: string | undefined, options: Choice[]): VarType[] {
+/** Pilotes d'une brique, comme l'API : `kind`, un champ porteur d'`x-kinds`, un champ nommé dans le `x-show-if` d'un
+ *  autre, ou une énumération à une seule valeur. Leur valeur décide des champs montrés ou des valeurs permises : ils
+ *  n'acceptent aucune variable. */
+function pilotNames(props: Record<string, ParamSchema>): Set<string> {
+  const named = new Set(Object.values(props).flatMap(s => Object.keys(s['x-show-if'] ?? {})))
+  return new Set(Object.entries(props).filter(([name, s]) =>
+    name === KINDS_PARAM || s['x-kinds'] || named.has(name) || s.enum?.length === 1).map(([name]) => name))
+}
+
+const isVarType = (v: unknown): v is VarType => (VAR_TYPES as readonly unknown[]).includes(v)
+
+function varTypesOf(kind: FieldKind, itemKind: ItemKind | undefined, source: string | undefined, options: Choice[],
+  xVar: unknown): VarType[] {
+  if (isVarType(xVar)) return [xVar]
   const k = kind === 'list' ? itemKind : kind
   switch (k) {
     case 'text': return TEXT_VARS
@@ -91,20 +104,31 @@ function enumOptions(name: string, one: ParamSchema, props: Record<string, Param
   return values.map(v => ({ value: v, label: enumLabel(one, v) }))
 }
 
+// Les choix d'un compte valent « <plateforme>:<id> » : `x-filter` nomme le voisin qui donne la plateforme. Tant qu'il
+// n'a pas de valeur, tous les choix restent proposés.
+function choiceOptions(s: ParamSchema, one: ParamSchema, all: Choice[], params: Record<string, unknown>): Choice[] {
+  const by = s['x-filter'] ?? one['x-filter']
+  const chosen = by ? params[by] : undefined
+  if (typeof chosen !== 'string' || !chosen || isVariable(chosen)) return all
+  return all.filter(o => String(o.value).startsWith(`${chosen}:`))
+}
+
 /** Champs visibles d'un schéma de paramètres, dans l'ordre de `properties`. */
 export function fieldsOf(schema: ParamSchema, params: Record<string, unknown>, choices: Catalog['choices']): Field[] {
   const props = schema.properties ?? {}
+  const pilots = pilotNames(props)
   return Object.entries(props).filter(([name]) => shown(name, props, params, new Set())).map(([name, s]) => {
     const { kind, multiple, itemKind } = kindOf(s)
     const one = (s.type === 'array' ? s.items : s) ?? {}
     const source = s['x-source'] ?? one['x-source']
-    const options = kind === 'choice' ? choices[source ?? ''] ?? [] : kind === 'enum' ? enumOptions(name, one, props, params) : []
+    const options = kind === 'choice' ? choiceOptions(s, one, choices[source ?? ''] ?? [], params)
+      : kind === 'enum' ? enumOptions(name, one, props, params) : []
     return {
       name, label: s.title || name, kind, multiple, itemKind, source, options,
       required: (schema.required ?? []).includes(name),
       toFill: isToFill(params[name]),
       min: one.minimum, max: one.maximum, maxLength: one.maxLength,
-      varTypes: varTypesOf(kind, itemKind, source, options),
+      varTypes: pilots.has(name) ? [] : varTypesOf(kind, itemKind, source, options, s['x-var']),
     }
   })
 }
@@ -335,6 +359,28 @@ export function validateParams(schema: ParamSchema, params: Record<string, unkno
 export function paramsToSend(schema: ParamSchema, params: Record<string, unknown>): Record<string, unknown> {
   const props = schema.properties ?? {}
   return Object.fromEntries(Object.entries(params).filter(([k]) => k in props && shown(k, props, params, new Set())))
+}
+
+/** Paramètres après la saisie de `value` dans `name` (`undefined` retire la valeur) : chaque champ qui redevient visible
+ *  sans valeur reprend son défaut, jusqu'aux champs que ce défaut fait apparaître à leur tour. */
+export function changeParam(schema: ParamSchema, params: Record<string, unknown>, name: string,
+  value: unknown): Record<string, unknown> {
+  const props = schema.properties ?? {}
+  const next = Object.fromEntries(Object.entries(params).filter(([k]) => k !== name))
+  if (value !== undefined) next[name] = value
+  const hidden = new Set(Object.keys(props).filter(k => !shown(k, props, params, new Set())))
+  for (let changed = true; changed;) {
+    changed = false
+    for (const [k, s] of Object.entries(props)) {
+      if (!hidden.has(k) || !shown(k, props, next, new Set())) continue
+      hidden.delete(k)
+      if (s.default !== undefined && isEmpty(next[k])) {
+        next[k] = s.default
+        changed = true
+      }
+    }
+  }
+  return next
 }
 
 /** Bloc neuf d'une brique, avec les valeurs par défaut de son schéma. */

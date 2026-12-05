@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { hasToFill, type Block, type Brick, type Catalog, type Definition, type ParamSchema } from './chain.ts'
 import {
-  CHAIN_FORM_TEXTS, HOOK_VARS_MAX, blockPaths, blockVariables, compatibleVars, fieldErrorText, fieldsOf, hookVariables, hookVarsError,
+  CHAIN_FORM_TEXTS, HOOK_VARS_MAX, blockPaths, blockVariables, changeParam, compatibleVars, fieldErrorText, fieldsOf, hookVariables, hookVarsError,
   isVariable, newBlock,
   paramsToSend, parseJson, ruleVariables, slotsOf, splitDuration, templatedOrigin, validateParams, varTypeLabel, type Variable,
 } from './chain-form.ts'
@@ -119,7 +119,7 @@ test('x-kinds : les natures suivent la plateforme choisie', () => {
   assert.deepEqual(kind('instagram'), ['video', 'story'])
   assert.deepEqual(kind(), ['video', 'text', 'story'])
   assert.deepEqual(fieldsOf(s, {}, {})[0].options.map(o => o.label), ['Instagram', 'Threads'])
-  assert.deepEqual(fieldsOf(s, {}, {})[0].varTypes, ['platform', 'text'])
+  assert.deepEqual(fieldsOf(s, {}, {})[0].varTypes, [])
 })
 
 test('x-labels : texte des choix d’une énumération, filtrée ou en liste, repli sur la valeur', () => {
@@ -329,4 +329,96 @@ test('durée découpée et textes à traduire', () => {
   assert.deepEqual(splitDuration(90 * 60), { n: 90, unit: 60 })
   assert.deepEqual(splitDuration(0), { n: 0, unit: 60 })
   assert.equal(new Set(CHAIN_FORM_TEXTS).size, CHAIN_FORM_TEXTS.length)
+})
+
+const PUBLISH: ParamSchema = {
+  type: 'object',
+  properties: {
+    platform: { type: 'string', enum: ['instagram', 'tiktok'], 'x-kinds': { instagram: ['video', 'story'], tiktok: ['video'] } },
+    kind: { type: 'string', enum: ['video', 'story'] },
+    account: { type: 'string', 'x-source': 'accounts', 'x-filter': 'platform' },
+    tiktok_mode: { type: 'string', enum: ['draft'], default: 'draft', 'x-show-if': { platform: 'tiktok' } },
+    tiktok_caption: { type: 'string', 'x-show-if': { tiktok_mode: 'draft' } },
+    instagram_share_to_feed: { type: 'boolean', default: true, 'x-show-if': { platform: 'instagram', kind: 'video' } },
+    post: { type: 'integer', 'x-var': 'post' },
+  },
+}
+const PUBLISH_CHOICES: Catalog['choices'] = {
+  accounts: [
+    { value: 'instagram:3', label: '@kiwi.signal' }, { value: 'tiktok:4', label: '@kiwi' }, { value: 'instagram:5', label: '@ghosthands.music' },
+  ],
+}
+const publishField = (name: string, params: Record<string, unknown> = {}) =>
+  fieldsOf(PUBLISH, params, PUBLISH_CHOICES).find(f => f.name === name) ?? assert.fail(name)
+const publishErrors = (params: Record<string, unknown>, vars: Variable[]) =>
+  validateParams(PUBLISH, params, { choices: PUBLISH_CHOICES, vars }).map(e => `${e.name}:${e.code}`)
+
+test('pilotes (kind, x-kinds, visés par x-show-if) : aucune variable proposée ni acceptée', () => {
+  const vars: Variable[] = [
+    { name: 'trigger.platform', type: 'platform' }, { name: 'trigger.title', type: 'text' }, { name: 'trigger.account', type: 'account' },
+  ]
+  const base = { platform: 'tiktok', kind: 'video', tiktok_mode: 'draft' }
+  for (const name of ['platform', 'kind', 'tiktok_mode']) {
+    assert.deepEqual(compatibleVars(publishField(name, base), vars), [], name)
+  }
+  assert.deepEqual(compatibleVars(publishField('instagram_share_to_feed', { platform: 'instagram', kind: 'video' }), vars), [])
+  assert.deepEqual(compatibleVars(publishField('account', base), vars).map(v => v.name), ['trigger.account'])
+  assert.deepEqual(publishErrors({ ...base, platform: '{{trigger.platform}}' }, vars), ['platform:variable_type'])
+  assert.deepEqual(publishErrors({ ...base, kind: '{{trigger.title}}' }, vars), ['kind:variable_type'])
+  assert.deepEqual(publishErrors({ ...base, tiktok_mode: '{{ trigger.title }}' }, vars), ['tiktok_mode:variable_type'])
+  assert.deepEqual(publishErrors({ ...base, kind: '{{inconnue}}' }, vars), ['kind:unknown_variable'])
+  assert.deepEqual(publishErrors({ ...base, tiktok_caption: '{{trigger.title}}' }, vars), [])
+  assert.deepEqual(publishErrors(base, vars), [])
+})
+
+test('x-filter : seuls les comptes de la plateforme choisie sont proposés et acceptés', () => {
+  const values = (params: Record<string, unknown>) => publishField('account', params).options.map(o => o.value)
+  assert.deepEqual(values({ platform: 'instagram' }), ['instagram:3', 'instagram:5'])
+  assert.deepEqual(values({ platform: 'tiktok' }), ['tiktok:4'])
+  assert.deepEqual(values({}), ['instagram:3', 'tiktok:4', 'instagram:5'])
+  assert.deepEqual(publishErrors({ platform: 'tiktok', account: 'instagram:3', tiktok_mode: 'draft' }, []), ['account:enum'])
+})
+
+test('pilote : une énumération à une seule valeur n’accepte aucune variable', () => {
+  const s: ParamSchema = { type: 'object', properties: { mode: { type: 'string', enum: ['draft'] }, note: { type: 'string' } } }
+  const vars: Variable[] = [{ name: 'trigger.title', type: 'text' }]
+  assert.deepEqual(fieldsOf(s, {}, {}).map(f => [f.name, compatibleVars(f, vars).length]), [['mode', 0], ['note', 1]])
+  assert.deepEqual(validateParams(s, { mode: '{{trigger.title}}' }, { choices: {}, vars }).map(e => e.code), ['variable_type'])
+})
+
+test('changeParam : Instagram → TikTok → Instagram remet le défaut des champs redevenus visibles', () => {
+  let p: Record<string, unknown> = { platform: 'instagram', kind: 'video', instagram_share_to_feed: true }
+  p = paramsToSend(PUBLISH, changeParam(PUBLISH, p, 'platform', 'tiktok'))
+  assert.deepEqual(p, { platform: 'tiktok', kind: 'video', tiktok_mode: 'draft' })
+  p = changeParam(PUBLISH, p, 'platform', 'instagram')
+  assert.equal(p.instagram_share_to_feed, true)
+  assert.deepEqual(changeParam(PUBLISH, { platform: 'tiktok', kind: 'video', tiktok_mode: 'draft', instagram_share_to_feed: false }, 'platform', 'instagram'),
+    { platform: 'instagram', kind: 'video', tiktok_mode: 'draft', instagram_share_to_feed: false })
+  assert.deepEqual(changeParam(PUBLISH, { platform: 'tiktok', kind: 'video', tiktok_mode: 'draft' }, 'kind', undefined),
+    { platform: 'tiktok', tiktok_mode: 'draft' })
+})
+
+test('changeParam : un défaut remis fait apparaître le champ suivant, qui reprend le sien', () => {
+  const s: ParamSchema = {
+    type: 'object',
+    properties: {
+      on: { type: 'boolean' },
+      mode: { type: 'string', enum: ['a', 'b'], default: 'a', 'x-show-if': { on: true } },
+      note: { type: 'string', default: 'n', 'x-show-if': { mode: 'a' } },
+    },
+  }
+  assert.deepEqual(changeParam(s, {}, 'on', true), { on: true, mode: 'a', note: 'n' })
+})
+
+test('x-var : un champ entier accepte une variable du type marqué ou un entier saisi', () => {
+  const vars: Variable[] = [
+    { name: 'steps.1.post.id', type: 'post' }, { name: 'steps.1.target.id', type: 'target' }, { name: 'trigger.n', type: 'integer' },
+  ]
+  const base = { platform: 'tiktok', kind: 'video', tiktok_mode: 'draft' }
+  assert.deepEqual(publishField('post', base).varTypes, ['post'])
+  assert.deepEqual(compatibleVars(publishField('post', base), vars).map(v => v.name), ['steps.1.post.id'])
+  assert.deepEqual(publishErrors({ ...base, post: '{{steps.1.post.id}}' }, vars), [])
+  assert.deepEqual(publishErrors({ ...base, post: 42 }, vars), [])
+  assert.deepEqual(publishErrors({ ...base, post: '{{steps.1.target.id}}' }, vars), ['post:variable_type'])
+  assert.deepEqual(publishErrors({ ...base, post: '{{trigger.n}}' }, vars), ['post:variable_type'])
 })

@@ -18,6 +18,7 @@ WHOLE_VAR_RE = re.compile(r"^\{\{\s*([\w.]+)\s*\}\}$")
 TEXT_VARS = ("text", "number", "integer", "bool", "datetime", "duration", "url", "platform")
 SOURCE_VARS = {"accounts": ("account",), "groups": ("group",), "platforms": ("platform",), "chain.secrets": ()}
 KINDS_PARAM = "kind"
+VAR_MARK = "x-var"
 _SCALARS = ("string", "number", "integer")
 
 TYPE_TEXT = {
@@ -89,7 +90,19 @@ def field_kind(schema: dict) -> tuple[str, bool, Optional[str]]:
     return {"string": "text", "boolean": "boolean"}.get(one["type"], one["type"]), False, None
 
 
+def pilots(props: dict) -> frozenset[str]:
+    """Champs pilotes d'une brique : `kind`, un champ porteur d'`x-kinds`, un champ nommé dans le `x-show-if` d'un
+    autre, ou un choix à une seule valeur. Leur valeur décide des champs montrés ou des valeurs permises : une variable
+    les rendrait inconnus jusqu'à l'exécution. Le choix à une seule valeur couvre une option restreinte par
+    `unattended_options` dont les options qu'elle commandait ont été retirées (`tiktok_mode`)."""
+    named = {k for s in props.values() if isinstance(s.get("x-show-if"), dict) for k in s["x-show-if"]}
+    return frozenset(name for name, s in props.items()
+                     if name == KINDS_PARAM or s.get("x-kinds") or name in named or len(s.get("enum") or []) == 1)
+
+
 def accepted_types(schema: dict) -> tuple[str, ...]:
+    if schema.get(VAR_MARK) in cm_bricks.VAR_TYPES:
+        return (schema[VAR_MARK],)
     kind, _, item = field_kind(schema)
     kind = item if kind == "list" else kind
     if kind == "choice":
@@ -211,11 +224,13 @@ def check_params(brick: cm_bricks.Brick, params: Any, known: dict[str, str], *, 
                  path: str) -> None:
     """Paramètres d'un bloc contre le schéma de sa brique et les variables `known` ; 422 au premier écart. Un champ à
     compléter (`x-fill`) n'est refusé qu'à l'activation ; un champ masqué par `x-show-if` n'est pas vérifié. Un champ
-    `object` est un objet JSON dont les textes peuvent citer toute variable connue, ou une variable seule."""
+    `object` est un objet JSON dont les textes peuvent citer toute variable connue, ou une variable seule. Un pilote
+    (`pilots`) n'accepte aucune variable ; un champ marqué `"x-var": "<type>"` n'accepte que les variables de ce type."""
     if not isinstance(params, dict):
         raise invalid("type", MESSAGES["type"].format(name="params"), path)
     props = brick.params.get("properties", {})
     required = brick.params.get("required", [])
+    fixed = pilots(props)
     for name in params:
         if name not in props:
             raise invalid("unknown_param", MESSAGES["unknown_param"].format(name=name), f"{path}.{name}")
@@ -226,7 +241,7 @@ def check_params(brick: cm_bricks.Brick, params: Any, known: dict[str, str], *, 
         kind, multiple, item = field_kind(schema)
         one = schema.get("items", {}) if multiple else schema
         enum = _enum_values(name, one, props, params) if kind == "enum" else []
-        accepted = accepted_types(schema)
+        accepted = () if name in fixed else accepted_types(schema)
         if is_to_fill(v):
             error = ("to_fill", {}) if activating else None
         elif v is None or v == "" or v == []:

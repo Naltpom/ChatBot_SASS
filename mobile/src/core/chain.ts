@@ -20,7 +20,9 @@ export type ShowIf = Record<string, unknown>
 
 /** Schéma d'un paramètre : sous-ensemble de JSON Schema de docs/CM_CHAIN.md. `format` : 'date-time' (texte ISO) ou
  *  'duration' (entier, en secondes). `title` : libellé dans la langue de la personne, sinon le nom du paramètre.
- *  `x-labels` : texte de chaque valeur de `enum`, dans le même ordre et la langue de la personne. */
+ *  `x-labels` : texte de chaque valeur de `enum`, dans le même ordre et la langue de la personne. `x-var` : type de
+ *  variable accepté par un champ entier, en plus d'un entier saisi. `x-filter` : nom du voisin dont la valeur préfixe
+ *  les choix proposés (`<plateforme>:<id>`). */
 export interface ParamSchema {
   type?: string
   enum?: unknown[]
@@ -37,6 +39,8 @@ export interface ParamSchema {
   'x-show-if'?: ShowIf
   'x-kinds'?: Record<string, string[]>
   'x-labels'?: string[]
+  'x-var'?: string
+  'x-filter'?: string
 }
 
 export interface Choice { value: string | number; label: string }
@@ -170,7 +174,8 @@ export const RUNS_PAGE = 50
 export type ReasonCode =
   | 'already_present' | 'removed' | 'access_removed' | 'brick_cut' | 'brick_missing' | 'brick_outdated' | 'quota'
   | 'timeout' | 'depth_max' | 'hourly_cap' | 'plan_limit' | 'condition_false' | 'internal' | 'url_refused' | 'http_failed'
-  | 'secret_missing'
+  | 'secret_missing' | 'storage_required' | 'options_refused' | 'options_missing' | 'cannot_publish' | 'target_refused'
+  | 'no_free_slot' | 'not_found' | 'no_post'
 const TEXT = {
   unknownReason: 'raison inconnue ({code})',
   reasonDetail: '{reason} ({detail})',
@@ -210,6 +215,14 @@ const REASON_TEXT: Record<ReasonCode, string> = {
   url_refused: 'adresse refusée',
   http_failed: 'appel en échec',
   secret_missing: 'secret introuvable',
+  storage_required: 'aucun Drive relié',
+  options_refused: 'options de publication refusées',
+  options_missing: 'options de publication à compléter',
+  cannot_publish: 'publication impossible sur ce compte',
+  target_refused: 'publication refusée par la plateforme',
+  no_free_slot: 'aucun créneau libre',
+  not_found: 'introuvable',
+  no_post: 'aucune publication',
 }
 /** Détail d'une raison d'échec de l'action « Appeler une URL » (`url_refused:<détail>`, `http_failed:<détail>`,
  *  `secret_missing:<détail>`) ; un `http_failed:<statut>` numérique donne STATUS_DETAIL. */
