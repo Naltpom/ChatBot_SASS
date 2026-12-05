@@ -66,9 +66,10 @@ Toutes les fonctions d'exécution sont des coroutines.
   nombre d'automatisations enchaînées avant celle-ci, `vars` les variables du déclencheur et des étapes déjà jouées,
   `dry` vrai pendant un essai, `deadline` l'échéance du budget du tick (`time.monotonic()` ; déjà passée pour un
   webhook reçu, None en essai), `again` l'état rendu par l'action rejouée (voir « Attente et reprise »).
-- `Outcome(status, reason=None, output={}, produced=(), again=None)` : `status` parmi `ok`, `skipped`, `failed`,
-  `waiting` (`ValueError` sinon) ; `output` porte les sorties déclarées ; `produced` les objets créés, `(type, id)` ;
-  `again`, avec `waiting`, l'état à rendre à l'action quand elle sera rejouée.
+- `Outcome(status, reason=None, output={}, produced=(), again=None, attempts=1)` : `status` parmi `ok`, `skipped`,
+  `failed`, `waiting` (`ValueError` sinon) ; `output` porte les sorties déclarées ; `produced` les objets créés,
+  `(type, id)` ; `again`, avec `waiting`, l'état à rendre à l'action quand elle sera rejouée ; `attempts` les essais
+  faits pendant cet appel (une action qui réessaie sur place), comptés au journal.
 - Raisons nommées (`cm_bricks.Reason`) : `already_present`, `removed`, `access_removed`, `not_found`, `no_post`,
   `no_target`, `not_draft`, `nothing_to_schedule`, `schedule_passed`, `not_failed`, `already_retried`,
   `no_free_slot`, `options_missing`, `options_refused`, `cannot_publish`, `target_refused`, `invalid`,
@@ -380,7 +381,8 @@ l'essai.
 
 - Une brique qui rend `Outcome("waiting", output={"until": <ISO>})` met l'exécution en `waiting`, `resume_at` = `until`.
 - Avec `again` (`Outcome("waiting", …, again={…})`), la reprise rejoue l'action au lieu de passer à la suivante :
-  `ctx.again` lui rend cet état, et sa ligne du journal est mise à jour (`attempts` + 1) au lieu d'une nouvelle.
+  `ctx.again` lui rend cet état, et sa ligne du journal est mise à jour (`attempts` augmenté des essais de l'appel,
+  `Outcome.attempts`) au lieu d'une nouvelle.
 - Pendant un tick, une action à effet `external` qui commencerait après l'échéance du budget n'est pas jouée :
   l'exécution passe `waiting`, `resume_at` = maintenant, et l'action est rejouée à la reprise (au tick suivant), avec
   son état `again` s'il y en avait un. Dans une boucle, les éléments restants partent à la reprise.
