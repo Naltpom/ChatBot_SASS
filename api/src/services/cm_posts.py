@@ -1,9 +1,11 @@
-"""Publications de cm : règles des cibles et « compléter un post ».
+"""Publications de cm : règles des cibles, « compléter un post », relance d'une cible, programmation d'un brouillon.
 
 - `_plan_targets` : règles communes des cibles de POST /posts et POST /posts/{id}/targets (compte, publication
   possible, options, droits, nature, fichier connu, heure), tout vérifié avant d'écrire.
 - `add_targets` : ajoute des plateformes à un post existant, jamais un 2ᵉ post ; une plateforme déjà présente
   (ou retirée par une personne, quand `skip_removed`) est ignorée et listée dans `skipped`.
+- `retry_target` : une cible en échec repart à l'heure donnée (tout de suite par défaut).
+- `schedule_draft` : les cibles DRAFT d'un brouillon passent SCHEDULED.
 - `_check_file` / `_check_carousel` / `_media_refused` : fichiers reçus vérifiés pour chaque compte.
 - `_check_daily_posts` / `_check_variant` : garde-fous de création d'un post.
 Les erreurs sont des HTTPException (messages en français), rendues telles quelles par les routes.
@@ -11,7 +13,7 @@ Les erreurs sont des HTTPException (messages en français), rendues telles quell
 from __future__ import annotations
 
 import os
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Optional
 
 from fastapi import HTTPException, status
@@ -30,6 +32,7 @@ from src.models.cm import (
     POST_READY,
     T_CANCELLED,
     T_DRAFT,
+    T_FAILED,
     T_SCHEDULED,
     CmAsset,
     CmPost,
@@ -334,3 +337,61 @@ async def add_targets(db: AsyncSession, tenant: Tenant, post: CmPost, targets: l
             if row.scheduled_at <= now:
                 cm_jobs.launch(row.id)
     return added, skipped, visible
+
+
+async def retry_target(db: AsyncSession, tenant: Tenant, t: CmTarget, post: CmPost,
+                       scheduled_at: Optional[datetime]) -> None:
+    """Relance une cible en échec, ligne verrouillée par l'appelant : elle repart à `scheduled_at` (vérifiée), sans
+    l'état laissé par l'essai raté. Commit fait ; lancée tout de suite si elle est due."""
+    cm_access.require(tenant, "edit")
+    cm_access.require_account(tenant, t.platform, t.account_id, "edit")
+    if t.status != T_FAILED:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Seule une publication en échec peut être relancée.")
+    if post.status != POST_READY or not (post.media_path or post.asset_id or (post.archive or {}).get("video_id")
+                                         or cm.item_paths(post)):
+        raise HTTPException(status.HTTP_409_CONFLICT, "La vidéo n'est plus disponible : recréez la publication.")
+    acc = await cm.get_account(db, tenant, t.platform, t.account_id)
+    if not cm.can_publish(t.platform, acc):
+        raise HTTPException(status.HTTP_409_CONFLICT, "Ce compte doit d'abord être reconnecté.")
+    if "children" in (t.options or {}):          # carrousel : éléments renvoyés au nouvel essai
+        t.options = {k: v for k, v in t.options.items() if k != "children"}
+    t.status = T_SCHEDULED
+    t.scheduled_at = cm.check_schedule(scheduled_at)
+    t.fail_reason = t.error_message = t.notice = None
+    t.tiktok_post_id = t.youtube_post_id = None
+    t.ig_container_id = None
+    t.attempts = 0
+    await db.commit()
+    if t.scheduled_at <= utcnow() + timedelta(seconds=5):
+        cm_jobs.launch(t.id)
+
+
+async def schedule_draft(db: AsyncSession, tenant: Tenant, post: CmPost, *, immediate: bool,
+                         scheduled_at: Optional[datetime]) -> list[CmTarget]:
+    """Programme un brouillon, ligne verrouillée par l'appelant : ses cibles DRAFT (que la personne peut modifier)
+    passent SCHEDULED, à `scheduled_at`, tout de suite (`immediate`), ou sinon chacune à son heure si elle est
+    encore à venir (400 sinon). Rend toutes les cibles du post. Commit fait ; les cibles dues sont lancées."""
+    cm_access.require(tenant, "edit")
+    if post.status != POST_READY or post.draft_at is None:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Cette publication n'est pas un brouillon.")
+    now = utcnow()
+    when = now if immediate else (cm.check_schedule(scheduled_at) if scheduled_at is not None else None)
+    targets = (await db.execute(select(CmTarget).where(CmTarget.post_id == post.id).with_for_update())).scalars().all()
+    mine = [t for t in targets if t.status == T_DRAFT and cm_access.can_edit_account(tenant, t.platform, t.account_id)]
+    if not mine:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Rien à programmer dans ce brouillon.")
+    if when is None and any(t.scheduled_at <= now for t in mine):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "L'heure prévue est passée : choisissez une nouvelle heure.")
+    due = []
+    for t in mine:
+        t.status = T_SCHEDULED
+        if when is not None:
+            t.scheduled_at = max(when, now)
+        if t.scheduled_at <= now:
+            due.append(t.id)
+    if not any(t.status == T_DRAFT for t in targets):
+        post.draft_at = None
+    await db.commit()
+    for target_id in due:
+        cm_jobs.launch(target_id)
+    return targets

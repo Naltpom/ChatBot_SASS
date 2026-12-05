@@ -3297,30 +3297,8 @@ async def schedule_draft(post_id: int, body: ScheduleIn, db: AsyncSession = Depe
     """Programme un brouillon : ses cibles DRAFT (que la personne peut modifier) passent SCHEDULED, à `scheduled_at`,
     tout de suite (`now`), ou sinon chacune à son heure si elle est encore à venir (400 sinon : choisir une heure)."""
     post, tenant = await _get_post(db, user, post_id, lock=True)
-    cm_access.require(tenant, "edit")
-    if post.status != POST_READY or post.draft_at is None:
-        raise HTTPException(status.HTTP_409_CONFLICT, "Cette publication n'est pas un brouillon.")
-    now = utcnow()
-    when = now if body.now else (cm.check_schedule(body.scheduled_at) if body.scheduled_at is not None else None)
-    targets = (await db.execute(select(CmTarget).where(CmTarget.post_id == post.id).with_for_update())).scalars().all()
-    mine = [t for t in targets if t.status == T_DRAFT and cm_access.can_edit_account(tenant, t.platform, t.account_id)]
-    if not mine:
-        raise HTTPException(status.HTTP_409_CONFLICT, "Rien à programmer dans ce brouillon.")
-    if when is None and any(t.scheduled_at <= now for t in mine):
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, "L'heure prévue est passée : choisissez une nouvelle heure.")
-    due = []
-    for t in mine:
-        t.status = T_SCHEDULED
-        if when is not None:
-            t.scheduled_at = max(when, now)
-        if t.scheduled_at <= now:
-            due.append(t.id)
-    if not any(t.status == T_DRAFT for t in targets):
-        post.draft_at = None
-    await db.commit()
+    targets = await cm_posts.schedule_draft(db, tenant, post, immediate=body.now, scheduled_at=body.scheduled_at)
     await cm_journeys.milestone(db, user, cm_journeys.POST_SCHEDULED)
-    for target_id in due:
-        cm_jobs.launch(target_id)
     _, names = await _tenant_index(db, tenant)
     visible = [t for t in targets if cm_access.account_allowed(tenant, t.platform, t.account_id)]
     return (await _with_refs(db, [_post_out(post, visible, names, user.id)]))[0]
@@ -3433,27 +3411,7 @@ class RetryIn(BaseModel):
 async def retry_target(target_id: int, body: RetryIn = RetryIn(), db: AsyncSession = Depends(get_db),
                        user: User = Depends(get_cm_user)):
     t, post, tenant = await _get_target(db, user, target_id)
-    cm_access.require(tenant, "edit")
-    cm_access.require_account(tenant, t.platform, t.account_id, "edit")
-    if t.status != T_FAILED:
-        raise HTTPException(status.HTTP_409_CONFLICT, "Seule une publication en échec peut être relancée.")
-    if post.status != POST_READY or not (post.media_path or post.asset_id or (post.archive or {}).get("video_id")
-                                         or cm.item_paths(post)):
-        raise HTTPException(status.HTTP_409_CONFLICT, "La vidéo n'est plus disponible : recréez la publication.")
-    acc = await cm.get_account(db, tenant, t.platform, t.account_id)
-    if not cm.can_publish(t.platform, acc):
-        raise HTTPException(status.HTTP_409_CONFLICT, "Ce compte doit d'abord être reconnecté.")
-    if "children" in (t.options or {}):          # carrousel : éléments renvoyés au nouvel essai
-        t.options = {k: v for k, v in t.options.items() if k != "children"}
-    t.status = T_SCHEDULED
-    t.scheduled_at = cm.check_schedule(body.scheduled_at)
-    t.fail_reason = t.error_message = t.notice = None
-    t.tiktok_post_id = t.youtube_post_id = None
-    t.ig_container_id = None
-    t.attempts = 0
-    await db.commit()
-    if t.scheduled_at <= utcnow() + timedelta(seconds=5):
-        cm_jobs.launch(t.id)
+    await cm_posts.retry_target(db, tenant, t, post, body.scheduled_at)
     _, names = await _tenant_index(db, tenant)
     return _target_out(t, names)
 
