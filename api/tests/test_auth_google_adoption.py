@@ -2,6 +2,7 @@
 services/auth_service.adopt_sso_account) : l'auteur du compte, peut-être un tiers, perd tous ses accès (mot de
 passe, double authentification, clés, sessions, appareils) et le titulaire entre sans défi. DB réelle : révocations
 et suppressions persistées."""
+import hashlib
 from datetime import timedelta
 
 import httpx
@@ -19,6 +20,7 @@ from src.models.auth_session import TrustedDevice, UserSession
 from src.models.cm_mobile import CmBiometricKey, CmMobileDevice
 from src.models.user import Invitation, Membership, Organization, User, WebAuthnCredential
 from src.services import login_alerts
+from src.services.auth_sessions import TRUSTED_COOKIE
 from src.services.crypto import encrypt_secret
 
 EMAIL = "victime@t.dev"
@@ -206,16 +208,7 @@ async def test_google_adoption_leaves_only_the_new_session(db_app):
 @pytest.mark.asyncio
 async def test_google_adoption_turns_pending_invitations_into_memberships(db_app):
     db = db_app
-    owner = User(email="proprio@t.dev", name="Proprio", hashed_password=hash_password("x"), is_active=True,
-                 email_verified=True)
-    db.add(owner)
-    await db.flush()
-    org = Organization(name="Équipe", owner_user_id=owner.id)
-    db.add(org)
-    await db.flush()
-    db.add(Invitation(organization_id=org.id, email=EMAIL, role="admin"))
-    await db.commit()
-    org_id = org.id
+    org_id = await _team_inviting(db)
     user = await _squatted_account(db)
     user_id = user.id
 
@@ -227,6 +220,76 @@ async def test_google_adoption_turns_pending_invitations_into_memberships(db_app
     memberships = (await db.execute(select(Membership).where(Membership.user_id == user_id))).scalars().all()
     assert [(m.organization_id, m.role) for m in memberships] == [(org_id, "admin")]
     assert (await db.execute(select(Invitation).where(Invitation.email == EMAIL))).scalars().all() == []
+
+
+async def _team_inviting(db) -> int:
+    """Équipe d'un autre compte avec une invitation en attente pour EMAIL ; renvoie son id."""
+    owner = User(email="proprio@t.dev", name="Proprio", hashed_password=hash_password("x"), is_active=True,
+                 email_verified=True)
+    db.add(owner)
+    await db.flush()
+    org = Organization(name="Équipe", owner_user_id=owner.id)
+    db.add(org)
+    await db.flush()
+    db.add(Invitation(organization_id=org.id, email=EMAIL, role="admin"))
+    await db.commit()
+    return org.id
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_google_adoption_with_invitation_and_membership_for_the_same_team(db_app):
+    db = db_app
+    user = await _squatted_account(db)
+    user_id = user.id
+    org_id = await _team_inviting(db)
+    db.add(Membership(user_id=user_id, organization_id=org_id, role="member", permissions={}))
+    await db.commit()
+
+    async with _browser("10.0.0.1") as victim:
+        r = await victim.post("/api/auth/google", json={"credential": "jeton"})
+        assert r.status_code == 200, r.text
+
+    db.expire_all()
+    memberships = (await db.execute(select(Membership).where(Membership.user_id == user_id))).scalars().all()
+    assert [(m.organization_id, m.role) for m in memberships] == [(org_id, "member")]
+    assert (await db.execute(select(Invitation).where(Invitation.email == EMAIL))).scalars().all() == []
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_google_adoption_from_the_squatter_browser_keeps_nothing_of_it(db_app):
+    db = db_app
+    user = await _squatted_account(db)
+    user_id = user.id
+    trust_token = "jeton-de-confiance-du-navigateur-du-tiers"
+    trust_hash = hashlib.sha256(trust_token.encode()).hexdigest()
+    db.add(TrustedDevice(user_id=user_id, token_hash=trust_hash, expires_at=utcnow() + timedelta(days=3)))
+    await db.commit()
+
+    async with _browser("10.0.0.66") as browser:
+        r = await browser.post("/api/auth/login", json={"email": EMAIL, "password": SQUATTER_PW})
+        assert r.status_code == 200, r.text
+        squatter_cookie = browser.cookies.get(AUTH_COOKIE_NAME)
+        assert squatter_cookie
+        browser.cookies.set(TRUSTED_COOKIE, trust_token)
+
+        r = await browser.post("/api/auth/google", json={"credential": "jeton"})
+        assert r.status_code == 200, r.text
+        new_cookie = browser.cookies.get(AUTH_COOKIE_NAME)
+        assert new_cookie and new_cookie != squatter_cookie
+
+    assert await _me_status(squatter_cookie) == 401
+    assert await _me_status(new_cookie) == 200
+
+    db.expire_all()
+    active = (await db.execute(select(UserSession).where(
+        UserSession.user_id == user_id, UserSession.revoked_at.is_(None)))).scalars().all()
+    new_sid = jwt.decode(new_cookie, settings.JWT_SECRET_KEY, algorithms=[settings.JWT_ALGORITHM])["sid"]
+    assert [s.sid for s in active] == [new_sid]
+    trusted = (await db.execute(select(TrustedDevice).where(
+        TrustedDevice.token_hash == trust_hash))).scalar_one()
+    assert trusted.revoked_at is not None
 
 
 @pytest.mark.real_db
