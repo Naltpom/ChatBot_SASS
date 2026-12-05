@@ -1,5 +1,5 @@
-// Règles de l'en-tête, sans React (testées : nav-logic.test.ts ; mêmes règles que cm/src/nav.ts).
-import { APPS, homeApp, homeMode, openingApp, showPortal, type AppId, type AppsConfig, type AppsPrefs, type HomeMode } from '../core/apps.ts'
+// Règles de l'en-tête et de la barre du bas, sans React (testées : nav-logic.test.ts ; mêmes règles que cm/src/nav.ts).
+import { APPS, homeApp, openingApp, showPortal, type AppId, type AppsConfig, type AppsPrefs, type HomeMode } from '../core/apps.ts'
 
 /** Ce qui attend, par ligne de la feuille « Moi » ; `news` : nouveautés de « Quoi de neuf » pas encore vues. */
 export interface Waiting { invitations: number; reconnect: number; drafts: number; news: number }
@@ -15,19 +15,56 @@ export function avatarBadge(w: Waiting): Badge {
 /** Ce que la pastille couvre (libellé accessible de l'avatar). */
 export const BADGE_KEYS: (keyof Waiting)[] = ['news']
 
-/** Écrans où le Drive compte (Planning, Bibliothèque, Nouvelle publication, À valider, Comptes) : seuls à ouvrir
+/** Écrans où le Drive compte (Planning, Bibliothèque, Nouvelle publication, Brouillons, Comptes) : seuls à ouvrir
  *  l'écran « Connecter votre Google Drive ». Ailleurs (Réglages, Aide, Partage…), rien. Même règle que le site
  *  (cm/src/nav.ts, `driveMatters`). `segments` : ceux d'expo-router. */
 export function drivePromptHere(segments: readonly string[]): boolean {
   const [a, b] = segments
-  if (a === '(tabs)') return b == null || b === 'index' || b === 'library'
-  return a === 'new' || a === 'drafts' || a === 'accounts'
+  if (a === '(tabs)') return b == null || b === 'index' || b === 'library' || b === 'drafts'
+  return a === 'new' || a === 'accounts'
 }
 
 /** Onglets où la puce « Afficher : … » apparaît sous le titre (les autres pages montrent tout). */
-export const SCOPED_TABS = ['index', 'stats', 'comments', 'inbox', 'messages', 'keyword'] as const
+export const SCOPED_TABS = ['index', 'stats', 'drafts', 'comments', 'inbox', 'messages', 'keyword'] as const
 
-export type TabName = 'index' | 'stats' | 'publish' | 'comments' | 'inbox' | 'messages' | 'keyword' | 'assistant' | 'library'
+export type TabName = 'index' | 'stats' | 'publish' | 'drafts' | 'comments' | 'inbox' | 'messages' | 'keyword' | 'assistant'
+  | 'library' | 'clip'
+
+/** Icônes de la barre, toutes présentes dans `IconName` (ui/icons.ts). */
+export type BarIcon = 'calendar' | 'chart' | 'plus' | 'clock' | 'star' | 'comment' | 'search' | 'users' | 'video' | 'grid'
+  | 'settings'
+
+/** Une entrée de la barre du bas : route du groupe (tabs), adresse ouverte, libellé français (clé de traduction),
+ *  icône et pastille (`drafts` : vidéos à valider, `unread` : commentaires non lus). */
+export interface BarEntry { name: TabName; href: string; label: string; icon: BarIcon; badge: 'drafts' | 'unread' | null }
+
+const ASSISTANT: BarEntry = { name: 'assistant', href: '/assistant', label: 'Assistant', icon: 'star', badge: null }
+
+const BARS: Record<'content' | 'community' | 'clip', BarEntry[]> = {
+  content: [
+    { name: 'index', href: '/', label: 'Planning', icon: 'calendar', badge: null },
+    { name: 'stats', href: '/stats', label: 'Stats', icon: 'chart', badge: null },
+    { name: 'publish', href: '/publish', label: 'Planifier', icon: 'plus', badge: null },
+    { name: 'drafts', href: '/drafts', label: 'Brouillons', icon: 'clock', badge: 'drafts' },
+  ],
+  community: [
+    { name: 'inbox', href: '/inbox', label: 'Boîte', icon: 'comment', badge: 'unread' },
+    { name: 'keyword', href: '/keyword', label: 'Mots‑clés', icon: 'search', badge: null },
+    { name: 'messages', href: '/messages', label: 'Messages', icon: 'users', badge: null },
+  ],
+  clip: [
+    { name: 'clip', href: '/clip', label: 'Nouveau', icon: 'video', badge: null },
+    { name: 'clip', href: '/clip?onglet=projets', label: 'Projets', icon: 'grid', badge: null },
+    { name: 'clip', href: '/clip?onglet=reglages', label: 'Réglages', icon: 'settings', badge: null },
+  ],
+}
+
+/** Barre du bas de l'app ouverte, Assistant en dernier s'il est disponible (jamais la Bibliothèque à sa place).
+ *  Community sans les commentaires dans l'app, et Chain, qui s'ouvre en écran poussé : la barre de Content. */
+export function appBar(app: AppId, opts: { assistant: boolean; comments: boolean }): BarEntry[] {
+  const bar = app === 'clip' ? BARS.clip : app === 'community' && opts.comments ? BARS.community : BARS.content
+  return opts.assistant ? [...bar, ASSISTANT] : [...bar]
+}
 
 /** Onglets de la barre du bas selon le mode de la maison. Community seul : Boîte, Messages et Mot-clé à la place
  *  des onglets de Content ; sans les commentaires dans l'app, c'est la barre de Content. `assistant` : l'assistant
@@ -36,7 +73,7 @@ export function visibleTabs(mode: HomeMode, opts: { comments: boolean; assistant
   const community = mode === 'community' && opts.comments
   const content = !community
   return {
-    index: content, stats: content, publish: content,
+    index: content, stats: content, publish: content, drafts: false, clip: false,
     comments: mode === 'both' && opts.comments,
     inbox: community, messages: community, keyword: community,
     assistant: content && opts.assistant, library: content && !opts.assistant,
@@ -46,13 +83,13 @@ export function visibleTabs(mode: HomeMode, opts: { comments: boolean; assistant
 /** Où s'ouvre une app de cm dans l'app mobile : un onglet de la maison, un écran, ou sa page du site. */
 export type AppTarget = { tab: string } | { screen: string } | { site: string }
 
-export function appTarget(id: AppId, apps?: Partial<AppsConfig> | null): AppTarget {
+/** Content, Community et Clip sont des onglets ; Community s'ouvre sur la Boîte. */
+export function appTarget(id: AppId, _apps?: Partial<AppsConfig> | null): AppTarget {
   const home = APPS[id].appHome
   if ('site' in home) return { site: home.site }
-  if (!APPS[id].maison) return { screen: home.route }
-  // Community seul : l'onglet Commentaires est masqué, la Boîte le remplace.
-  if (id === 'community' && homeMode(apps) === 'community') return { tab: '/inbox' }
-  return { tab: home.route }
+  if (id === 'community') return { tab: '/inbox' }
+  if (APPS[id].maison || id === 'clip') return { tab: home.route }
+  return { screen: home.route }
 }
 
 /** Ce que l'app ouvre au lancement : le portail, une autre app que la maison, ou rien (la maison reste). */
@@ -62,7 +99,8 @@ export function openingTarget(prefs: AppsPrefs, apps?: Partial<AppsConfig> | nul
   return id === homeApp(apps) ? null : appTarget(id, apps)
 }
 
-/** Route d'arrivée d'un lancement normal : l'onglet Planning, ou la Boîte en Community seul. */
+/** Route d'arrivée d'un lancement normal : l'onglet Planning, ou la Boîte en Community seul. `/comments` n'en est
+ *  pas une : on n'y arrive que par un lien. */
 export function launchHome(segments: readonly string[]): boolean {
   const [a, b] = segments
   return a === '(tabs)' && (b == null || b === 'index' || b === 'inbox')
