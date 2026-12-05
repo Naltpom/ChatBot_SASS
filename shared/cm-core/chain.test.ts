@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  CHAIN_TEXTS, blocksOf, cardState, chainRuleRunsPath, chainRulePath, failureReason, hasToFill, missingBricks, parseReason, reasonLabel,
+  CHAIN_TEXTS, REASON_DETAIL_TEXT, REASON_TEXT, blocksOf, cardState, chainRuleRunsPath, chainRulePath, failureReason, hasToFill, missingBricks, parseReason, reasonLabel,
   reasonText, ruleCard, ruleSummary, runStatusLabel, sortRules, type Brick, type Catalog, type Definition, type Rule,
 } from './chain.ts'
 import type { Translate } from './planning-actions.ts'
@@ -156,6 +156,34 @@ test('raisons des appels d’URL : adresse refusée, appel en échec, secret int
   assert.ok(['adresse refusée', 'appel en échec', 'secret introuvable', 'adresse privée', 'statut {n}'].every(k => CHAIN_TEXTS.includes(k)))
 })
 
+test('raisons du téléchargement d’un fichier par son adresse : adresse refusée, téléchargement en échec', () => {
+  const cases: [string, string][] = [
+    ['url_refused:scheme', 'adresse refusée (adresse non https)'],
+    ['url_refused:credentials', 'adresse refusée (identifiants dans l’adresse)'],
+    ['url_refused:url', 'adresse refusée (adresse invalide)'],
+    ['url_refused:not_public', 'adresse refusée (adresse privée)'],
+    ['url_refused:unresolvable', 'adresse refusée (nom de domaine introuvable)'],
+    ['url_refused:redirect', 'adresse refusée (redirection refusée)'],
+    ['url_refused:content_type', 'adresse refusée (type de fichier refusé)'],
+    ['url_refused:content_encoding', 'adresse refusée (réponse compressée refusée)'],
+    ['download_failed:too_large', 'téléchargement en échec (fichier trop gros)'],
+    ['download_failed:timeout', 'téléchargement en échec (délai dépassé)'],
+    ['download_failed:unreachable', 'téléchargement en échec (serveur injoignable)'],
+    ['download_failed:disk', 'téléchargement en échec (écriture du fichier impossible)'],
+    ['download_failed:http_503', 'téléchargement en échec (statut 503)'],
+    ['download_failed:nouveau', 'téléchargement en échec (nouveau)'],
+    ['download_failed:503', 'téléchargement en échec (503)'],
+    ['download_failed:http_5030', 'téléchargement en échec (http_5030)'],
+    ['http_failed:http_503', 'appel en échec (http_503)'],
+  ]
+  for (const [reason, text] of cases) assert.equal(reasonText(reason, CATALOG, t), text, reason)
+  assert.equal(reasonLabel('download_failed', t), 'téléchargement en échec')
+  assert.equal(failureReason('failed', 'download_failed:http_404', CATALOG, t), 'téléchargement en échec (statut 404)')
+  const texts = ['téléchargement en échec', 'identifiants dans l’adresse', 'type de fichier refusé', 'réponse compressée refusée',
+    'fichier trop gros', 'écriture du fichier impossible']
+  assert.ok(texts.every(k => CHAIN_TEXTS.includes(k)))
+})
+
 test('carte : phrase avec la première condition et la première étape, le reste en « +N »', () => {
   const c = ruleCard(rule(), CATALOG, t)
   assert.equal(c.summary, "Quand une vidéo a 48 h · si ≥ 100 j'aime · alors ajouter TikTok et YouTube")
@@ -192,5 +220,15 @@ test('tri : bloquées, arrêtées, actives, inactives ; les plus récemment modi
 test('chemins de l’API et textes à traduire', () => {
   assert.equal(chainRulePath(4), '/api/cm/chain/rules/4')
   assert.equal(chainRuleRunsPath(4, 90), '/api/cm/chain/rules/4/runs?before=90')
-  assert.equal(new Set(CHAIN_TEXTS).size, CHAIN_TEXTS.length)
+  const missing = [...Object.values(REASON_TEXT), ...Object.values(REASON_DETAIL_TEXT)].filter(k => !CHAIN_TEXTS.includes(k))
+  assert.deepEqual(missing, [])
+})
+
+test('code venu de l’API qui porte le nom d’une propriété d’objet : raison inconnue, sans erreur', () => {
+  assert.equal(reasonLabel('constructor', t), 'raison inconnue (constructor)')
+  assert.equal(reasonText('constructor:x', CATALOG, t), 'raison inconnue (constructor) (x)')
+  assert.equal(reasonLabel('toString', t), 'raison inconnue (toString)')
+  assert.equal(reasonText('hasOwnProperty', CATALOG, t), 'raison inconnue (hasOwnProperty)')
+  assert.equal(reasonText('__proto__:x', CATALOG, t), '__proto__:x')
+  assert.equal(runStatusLabel('constructor', null, t), 'constructor')
 })
