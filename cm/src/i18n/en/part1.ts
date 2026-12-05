@@ -39,6 +39,7 @@ const EN: Record<string, string> = {
   'Brouillon dans l’app TikTok': 'Draft in the TikTok app',
   'Brouillons préparés depuis vos dossiers Drive. Rien ne part sans vous.': 'Drafts prepared from your Drive folders. Nothing goes out without you.',
   'Catégorie': 'Category',
+  'Ce clip est déjà programmé dans le planning.': 'This clip is already scheduled in the planner.',
   'Ce qui est parti, avec ses chiffres, et ce qui va partir.': 'What went out, with its numbers, and what’s coming next.',
   'Changer l’heure ou le texte': 'Change time or text',
   'Changer l’image': 'Change image',

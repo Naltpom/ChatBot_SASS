@@ -33,7 +33,15 @@ async def consume_invitations(db: AsyncSession, user: User) -> None:
     invitations = (await db.execute(
         select(Invitation).where(Invitation.email == user.email)
     )).scalars().all()
+    if not invitations:
+        return
+    # Une invitation peut survivre à une adhésion déjà posée pour la même équipe (compte rejoint directement
+    # pendant que l'adresse n'était pas prouvée) : l'invitation est retirée sans doubler l'adhésion.
+    member_of = set((await db.execute(
+        select(Membership.organization_id).where(Membership.user_id == user.id)
+    )).scalars().all())
     for inv in invitations:
-        db.add(Membership(user_id=user.id, organization_id=inv.organization_id,
-                          role=inv.role, permissions={}))
+        if inv.organization_id not in member_of:
+            db.add(Membership(user_id=user.id, organization_id=inv.organization_id,
+                              role=inv.role, permissions={}))
         await db.delete(inv)

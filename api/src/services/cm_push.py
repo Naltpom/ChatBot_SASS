@@ -118,7 +118,7 @@ class _Audience:
     async def _tenant(self, user: User, org_id: Optional[int]):
         key = (user.id, org_id)
         if key not in self._tenants:
-            from src.routers.tiktok import _tenant
+            from src.services.cm_tenant import tenant as _tenant
             try:
                 self._tenants[key] = await _tenant(self.db, user, org_id)
             except Exception:
@@ -253,6 +253,8 @@ def _link(kind: str, data: dict) -> str:
         return "/reglages/securite#appareils"
     if kind == "beta_signup":
         return "/admin/beta"
+    if kind == "chain":
+        return "/chain"
     if data.get("video_id"):
         return f"/videos/{data['video_id']}"
     return "/planning"
@@ -262,7 +264,8 @@ def _email_link(key: str, platform: Optional[str], account_id: Optional[int]) ->
     """Page ouverte depuis l'e-mail d'une alerte importante."""
     if key in ("reconnect", "permissions") and platform and account_id is not None:
         return f"/comptes?compte={platform}:{int(account_id)}"
-    return {"failed": "/planning", "storage": "/reglages/stockage", "new_login": "/reglages/securite#appareils"}.get(key, "/comptes")
+    return {"failed": "/planning", "storage": "/reglages/stockage", "new_login": "/reglages/securite#appareils",
+            "chain": "/chain"}.get(key, "/comptes")
 
 
 def _comments_text(items: list, lang: Optional[str]) -> tuple[str, str]:

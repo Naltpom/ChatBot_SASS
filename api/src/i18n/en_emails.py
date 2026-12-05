@@ -101,6 +101,8 @@ EN = {
         "Someone just signed in to your Chapote CM account. If it wasn't you, change your password and sign that device out.",
     "Le message automatique d’une règle de mot-clé n’a pas pu partir. Regardez la raison ci-dessous et vérifiez les liens de la publication.":
         "A keyword rule's automatic message couldn't go out. See the reason below and check the post's links.",
+    "Une automatisation de Chain Maker demande votre attention : ouvrez son journal pour voir ce qui s’est passé.":
+        "A Chain Maker automation needs your attention. Open its log to see what happened.",
     "… et {} autres": "… and {} more",
     "Cet e-mail ne peut pas être coupé : sans reconnexion, les publications du compte restent en pause. Vos autres réglages : {}":
         "This email can't be turned off: until the account is reconnected, its posts stay on hold. Your other settings: {}",

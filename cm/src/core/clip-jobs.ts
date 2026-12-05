@@ -2,7 +2,11 @@
 // Clip Maker : règles des écrans de projets, communes au site et à l'app (recherche de vidéos, page d'un projet, clip
 // à la main, programmation d'une série, coûts et réglages). Sans interface ; libellés en français comme dans clip.ts.
 import { THEMES, busy, themeQuery, MODEL_LABEL } from './clip.ts'
-import type { Clip, CostSummary, Job, JobStatus, JobSummary, Lang, Options, SearchQuery, Segment, Settings, Source, Tone } from './clip.ts'
+import type {
+  Clip, ClipPublication, CostSummary, Job, JobStatus, JobSummary, Lang, Options, PublicationCounts, PublicationState, SearchQuery,
+  Segment, Settings, Source, Tone,
+} from './clip.ts'
+import { isPlatform, platformDef } from './platforms.ts'
 
 // --------------------------------------------------------------------------- recherche
 
@@ -206,6 +210,71 @@ export function seriesProblems(o: {
 
 /** Référence d'une publication de clip : une seconde programmation du même clip est refusée (409 duplicate_ref). */
 export const postRef = (jobId: string, clipId: string): string => `proto-cut/${jobId}/${clipId}`
+
+// --------------------------------------------------------------------------- état de publication
+
+/** Texte à `{variables}` : le site remplace les variables, l'app le passe à `t` avec `vars` (et la date formatée). */
+export interface Phrase { text: string; vars: Record<string, string | number>; tone: Tone }
+
+export const PUBLICATION_PILL: Record<PublicationState, { label: string; tone: Tone }> = {
+  published: { label: 'Publié', tone: 'ok' }, scheduled: { label: 'Planifié', tone: 'info' },
+  failed: { label: 'En échec', tone: 'danger' }, none: { label: 'Non programmé', tone: 'muted' },
+}
+/** Marque de l'état sur la puce d'un clip dans le studio. */
+export const PUBLICATION_MARK: Record<PublicationState, string> = { published: '✓', scheduled: '📅', failed: '⚠', none: '' }
+
+/** Un état de publication se montre quel que soit le statut du clip ; « Non programmé » seulement sur un clip créé. */
+export const publicationShown = (c: Pick<Clip, 'status' | 'publication'>): boolean =>
+  !!c.publication && (c.publication.state !== 'none' || c.status === 'done')
+
+/** En ligne sur une partie des plateformes seulement, le reste en attente ou en échec. */
+export const isPartial = (p: ClipPublication): boolean => p.state === 'published' && p.scheduled + p.failed > 0
+
+export function publicationPill(p: ClipPublication): Phrase {
+  if (isPartial(p)) return { text: 'Publié {n}/{total}', vars: { n: p.published, total: p.published + p.scheduled + p.failed }, tone: 'ok' }
+  const pill = PUBLICATION_PILL[p.state]
+  return { text: pill.label, vars: {}, tone: pill.tone }
+}
+
+const PARTS: { key: keyof PublicationCounts; one: string; many: string; tone: Tone }[] = [
+  { key: 'published', one: '{n} publié', many: '{n} publiés', tone: 'ok' },
+  { key: 'scheduled', one: '{n} planifié', many: '{n} planifiés', tone: 'info' },
+  { key: 'failed', one: '{n} en échec', many: '{n} en échec', tone: 'danger' },
+  { key: 'none', one: '{n} non programmé', many: '{n} non programmés', tone: 'muted' },
+]
+
+/** Résumé d'un projet dans la liste ; rien tant qu'aucun clip n'est passé par le planning. */
+export function publicationParts(c: PublicationCounts | null | undefined): Phrase[] {
+  if (!c || c.published + c.scheduled + c.failed === 0) return []
+  return PARTS.filter(x => c[x.key] > 0)
+    .map(x => ({ text: c[x.key] === 1 ? x.one : x.many, vars: { n: c[x.key] }, tone: x.tone }))
+}
+
+/** Ligne sous un clip ; `at` est la date à formater en `{date}`. */
+export function publicationLine(p: ClipPublication | null | undefined): (Phrase & { at: string | null }) | null {
+  if (!p || p.state === 'none') return null
+  if (p.state === 'scheduled') {
+    if (p.manual === p.scheduled) return { text: 'À terminer à la main dans le planning', vars: {}, tone: 'info', at: null }
+    if (!p.platforms.length) return { text: 'Programmé le {date}', vars: {}, tone: 'info', at: p.next_at }
+    const platforms = p.platforms.map(x => isPlatform(x) ? platformDef(x).label : x).join(', ')
+    return { text: 'Programmé le {date} · {platforms}', vars: { platforms }, tone: 'info', at: p.next_at }
+  }
+  if (p.state === 'published') return { text: 'Publié le {date}', vars: {}, tone: 'ok', at: p.published_at }
+  return { text: 'Échec de la publication : à revoir dans le planning', vars: {}, tone: 'danger', at: null }
+}
+
+/** Pourquoi un clip est déjà pris dans le planning (programmation d'une série) ; `at` est la date à formater en `{day}`. */
+export function scheduleHint(p: ClipPublication | null | undefined): { text: string; at: string | null } | null {
+  if (!p) return null
+  if (p.state === 'scheduled') {
+    return p.next_at ? { text: 'déjà programmé le {day}', at: p.next_at } : { text: 'à terminer à la main dans le planning', at: null }
+  }
+  if (p.state === 'published') return { text: 'déjà publié', at: null }
+  if (p.state === 'failed') return { text: 'en échec dans le planning', at: null }
+  if (p.draft > 0) return { text: 'en brouillon dans le planning', at: null }
+  if (p.removed > 0) return { text: 'retiré du planning', at: null }
+  return null
+}
 
 // --------------------------------------------------------------------------- coûts et réglages
 

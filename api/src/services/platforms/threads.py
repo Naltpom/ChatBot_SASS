@@ -11,7 +11,7 @@ Code repris tel quel (mêmes appels, mêmes messages, même ordre des contrôles
   partie Threads de `refresh_instagram_tokens` ;
 - cm_inbox : branches threads de `capabilities`, `comment_out` (profil), `_is_own`, `_th_item`, `_sync_video`,
   `_token`, `act` (code PENDING, réponse, masquage), `unhide` ;
-- routeurs : routers/cm._plan_targets (texte vide, taille d'image), routers/cm_meta (`_signed_user` : clé de
+- routeurs et services : services/cm_posts._plan_targets (texte vide, taille d'image), routers/cm_meta (`_signed_user` : clé de
   l'app Threads via th.parse_signed_request, `_revoke_meta_user` : profil effacé, `remove_threads` : avertissement).
 
 Client Meta (`threads_service`, sur meta_graph) appelé par attribut de module : les tests remplacent
@@ -180,7 +180,7 @@ class Adapter(PlatformAdapter):
         return th.MAX_IMAGE_SIZE
 
     def check_text_post(self, options: dict) -> Optional[str]:
-        # routers/cm._plan_targets (publication de nature « text ») : options déjà normalisées.
+        # services/cm_posts._plan_targets (publication de nature « text ») : options déjà normalisées.
         if not options.get("text"):
             return "Threads : écrivez le texte de la publication."
         return None

@@ -17,8 +17,8 @@ import * as api from './api'
 import type { Clip, Job } from './api'
 import { coverage, dayKey, planSeries, postText } from '../core/clip.ts'
 import {
-  SERIES_MIN_RANGE_MIN, SERIES_PROBLEM, clipFileName, localInput, notBefore, orderClips, parseSeriesPrefs, postRef, seriesProblems, toMin,
-  type SeriesPrefs,
+  SERIES_MIN_RANGE_MIN, SERIES_PROBLEM, clipFileName, localInput, notBefore, orderClips, parseSeriesPrefs, postRef, scheduleHint, seriesProblems,
+  toMin, type SeriesPrefs,
 } from '../core/clip-jobs.ts'
 
 const PREFS = 'pc.series'
@@ -27,6 +27,10 @@ const keyOf = (a: Account) => `${a.platform}:${a.id}`
 const nameOf = (a: Account) => a.name || (a.handle ? `@${a.handle}` : a.username ? `@${a.username}` : `${PLATFORM_LABEL[a.platform]} ${a.id}`)
 const fmtDay = (d: Date) => d.toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' })
 const fmtHour = (d: Date) => d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })
+const hintText = (clip: Clip) => {
+  const h = scheduleHint(clip.publication)
+  return h ? h.text.replace('{day}', h.at ? fmtDay(new Date(h.at)) : '') : ''
+}
 
 function readPrefs(): SeriesPrefs { try { return parseSeriesPrefs(localStorage.getItem(PREFS)) } catch { return parseSeriesPrefs(null) } }
 
@@ -241,7 +245,7 @@ export default function ScheduleSheet({ job, clips, onClose, onJob }: { job: Job
                 <li key={clip.id}>
                   <span className="col" style={{ minWidth: 0, flex: 1 }}>
                     <b className="small pc-ellipsis">{clip.title || 'Clip'}</b>
-                    <span className="tiny muted">{Math.round(clip.end - clip.start)} s{clip.score != null ? ` · note ${clip.score}` : ''}{clip.scheduled ? ` · déjà programmé le ${fmtDay(new Date(clip.scheduled.at))}` : ''}</span>
+                    <span className="tiny muted">{Math.round(clip.end - clip.start)} s{clip.score != null ? ` · note ${clip.score}` : ''}{hintText(clip) && ` · ${hintText(clip)}`}</span>
                   </span>
                   {at
                     ? <input className="input pc-plan-at" type="datetime-local" value={localInput(at)} disabled={!!sending}

@@ -437,7 +437,7 @@ Content Manager et Community Manager forment la **maison** ; Clip Maker (Proto C
 - **Droits** : `GET /api/cm/config` → `apps: {content, community, clip, chain}` (booléens, champ de premier niveau, hors
   de `features`). Fonctionnalités de `services/cm_features.py`, réglables par personne dans Administration →
   Utilisateurs : `app_content` et `app_community` (tout le monde), `app_clip` et `app_chain` (admins de CM). `clip`
-  n'est vrai que pour un admin de CM qui a `app_clip` : l'API de Proto Cut leur est réservée. Ces clés ne règlent que
+  et `chain` ne sont vrais que pour un admin de CM qui a `app_clip` / `app_chain` : ce sont des apps d'admins de CM. Ces clés ne règlent que
   l'interface, l'API ne les fait pas respecter. Sans champ `apps` : la maison seule.
 - **Espaces** : la maison compte pour un, Clip et Chain pour un chacune. Avec un seul espace (cas d'un membre), rien
   ne change à l'écran et aucune requête n'est ajoutée : ni lanceur, ni portail, ni rubrique Apps.
@@ -692,19 +692,22 @@ signé, 15 min, usage unique, donné à qui vient de s'authentifier chez la plat
 
 ## Notifications : réglages par personne
 
-- **Un catalogue** (`services/cm_notif_catalog.py`) : 15 types, chacun avec une catégorie, un niveau par défaut
+- **Un catalogue** (`services/cm_notif_catalog.py`) : 16 types, chacun avec une catégorie, un niveau par défaut
   (critique / important / info), les plateformes concernées et s'il peut partir par e-mail : *failed* (échec de
   publication), *reconnect* (compte à reconnecter : cloche + e-mail toujours actifs), *permissions*, *storage*,
   *published*, *tiktok_inbox* (« À terminer dans TikTok »), *manual_due* (« À publier à la main »), *drafts_ready*,
   *comments*, *messages*, *keyword_blocked*, *invitation* (catégorie Partage ; e-mail complet écrit par
-  `services/cm_share.py`), *new_login* (cloche + e-mail toujours actifs, comme *reconnect*), *beta_signup* et
-  *protocut*. TikTok n'a ni commentaires ni permissions à demander. Seuls les types que les comptes de la personne
-  peuvent produire s'affichent.
+  `services/cm_share.py`), *new_login* (cloche + e-mail toujours actifs, comme *reconnect*), *beta_signup*,
+  *protocut* et *chain*. TikTok n'a ni commentaires ni permissions à demander. Seuls les types que les comptes de la
+  personne peuvent produire s'affichent.
   - *keyword_blocked* (« Mot-clé : message non envoyé ») : catégorie Communauté, niveau important, e-mail possible,
     Instagram seulement et `instagram_api_only` (comptes Instagram connectés par l'API officielle ; rien pour un
     compte en mode routine), `kind` de la cloche `keyword_blocked`.
   - *beta_signup* (« Nouvel inscrit sur la bêta ») et *protocut* (« Proto Cut : projets ») : catégorie
     Administration, niveau info, sans compte, proposés aux seuls administrateurs de cm (`staff_only`).
+  - *chain* (« Automatisations (Chain Maker) ») : catégorie Administration, niveau important, e-mail possible, sans
+    compte, `staff_only` ; une exécution qui échoue, une automatisation arrêtée après plusieurs échecs de suite ou
+    une étape « Me prévenir ». `kind` de la cloche `chain`.
 - **Préférences par personne**, synchronisées partout (colonnes de `cm_profiles` : `notif_prefs`, `notif_accounts`,
   `locale`) : trois colonnes **Téléphone** (tous mes téléphones) / **Navigateur** (tous mes navigateurs) /
   **E-mail**, plus un interrupteur **« Recevoir ici »** par appareil (`enabled` sur `cm_mobile_devices` et
@@ -741,8 +744,8 @@ signé, 15 min, usage unique, donné à qui vient de s'authentifier chez la plat
   `data.link` reste prioritaire.
 - **E-mails** (`services/cm_notif_email.py`, thème `cm_alert`) groupés par personne + type + compte dans une
   fenêtre glissante (échec 3 h, reconnexion et permissions 24 h, stockage 6 h, nouvelle connexion 10 min, message
-  de mot-clé non envoyé 3 h). Langue : celle de la personne ; en « Automatique », celle que le client envoie
-  (`X-Chapote-Lang`).
+  de mot-clé non envoyé 3 h, automatisation de Chain Maker 3 h). Langue : celle de la personne ; en
+  « Automatique », celle que le client envoie (`X-Chapote-Lang`).
 - **Toucher une notification dans l'app** (Activité et push du téléphone) : l'écran de son type s'il en a un
   (compte à reconnecter, commentaires, stockage, invitation, nouvelle connexion, vidéos à valider, Proto Cut) ;
   sinon `notifTarget` (`mobile/src/lib/web-route.ts`) : rien pour un type de publication (publiée, échec,

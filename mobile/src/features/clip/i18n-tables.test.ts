@@ -7,11 +7,12 @@ import {
   DURATIONS, LAYOUT_LABEL, MODEL_LABEL, SAFE_ZONES, STEPS, STYLE_LABEL, THEMES, ago, licenseLabel, modelOption, originLabel,
 } from '../../core/clip.ts'
 import {
-  DEFAULT_FILTERS, REGION_LABEL, STATUS_PILL, TOOL_LABEL, WHISPER_LABEL, costRows, seriesProblems,
+  DEFAULT_FILTERS, PUBLICATION_PILL, REGION_LABEL, STATUS_PILL, TOOL_LABEL, WHISPER_LABEL, costRows, publicationLine, publicationParts,
+  publicationPill, scheduleHint, seriesProblems,
 } from '../../core/clip-jobs.ts'
 import { BGS, EFFECTS, SHAPES, TEMPLATES_FALLBACK, TRACK_NOTE, trackPatch } from '../../core/clip-compose.ts'
 import { CLIP_STATE, EDIT_LAYOUTS, IDEAS, PLATFORM, SUB, durationHint } from '../../core/clip-editor.ts'
-import type { Layer } from '../../core/clip.ts'
+import type { ClipPublication, Layer } from '../../core/clip.ts'
 
 const dir = new URL('../../i18n/en/', import.meta.url)
 const dicts = new Map<string, Record<string, string>>()
@@ -58,6 +59,40 @@ test('libellés des tables de clip-jobs.ts', () => {
     ...seriesProblems({ chosenOrgs: [1, 2], rows: [{ at: null }, { at: now }], from: 420, to: 1260, now }),
   ])
   assert.ok(DEFAULT_FILTERS.region in REGION_LABEL)
+})
+
+test('états de publication des clips : chaque modèle rendu a sa traduction', () => {
+  const pub = (o: Partial<ClipPublication>): ClipPublication => ({
+    state: 'none', published: 0, scheduled: 0, failed: 0, removed: 0, draft: 0, manual: 0, next_at: null, published_at: null,
+    platforms: [], ...o,
+  })
+  const at = '2026-01-10T12:00:00Z'
+  const text = (p: { text: string } | null) => { assert.ok(p, 'phrase attendue'); return p.text }
+  check('PUBLICATION_PILL', Object.values(PUBLICATION_PILL).map(p => p.label))
+  check('publicationParts', [1, 2].flatMap(n =>
+    publicationParts({ published: n, scheduled: n, failed: n, none: n }).map(p => p.text)))
+  assert.equal(publicationParts({ published: 1, scheduled: 2, failed: 1, none: 2 }).length, 4)
+  check('publicationPill', [
+    publicationPill(pub({ state: 'published', published: 1, scheduled: 1 })).text,
+    ...(['none', 'scheduled', 'published', 'failed'] as const).map(state => publicationPill(pub({ state })).text),
+  ])
+  check('publicationLine', [
+    text(publicationLine(pub({ state: 'scheduled', scheduled: 1, next_at: at, platforms: ['tiktok', 'youtube'] }))),
+    text(publicationLine(pub({ state: 'scheduled', scheduled: 1, next_at: at }))),
+    text(publicationLine(pub({ state: 'scheduled', scheduled: 2, manual: 2 }))),
+    text(publicationLine(pub({ state: 'published', published: 1, published_at: at }))),
+    text(publicationLine(pub({ state: 'failed', failed: 1 }))),
+  ])
+  check('scheduleHint', [
+    text(scheduleHint(pub({ state: 'scheduled', scheduled: 1, next_at: at }))),
+    text(scheduleHint(pub({ state: 'scheduled', scheduled: 1, manual: 1 }))),
+    text(scheduleHint(pub({ state: 'published', published: 1 }))),
+    text(scheduleHint(pub({ state: 'failed', failed: 1 }))),
+    text(scheduleHint(pub({ draft: 1 }))),
+    text(scheduleHint(pub({ removed: 1 }))),
+  ])
+  assert.equal(scheduleHint(pub({})), null)
+  assert.equal(scheduleHint(null), null)
 })
 
 test('libellés des tables de clip-compose.ts et clip-editor.ts', () => {

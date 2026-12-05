@@ -1,6 +1,6 @@
 """E-mails des alertes importantes de Chapote CM (échec, compte à reconnecter, permissions, stockage, nouvelle
-connexion, message de mot-clé non envoyé), pour les personnes qui les ont laissés activés (réglages :
-services/cm_notif_prefs.py).
+connexion, message de mot-clé non envoyé, automatisation de Chain Maker), pour les personnes qui les ont laissés
+activés (réglages : services/cm_notif_prefs.py).
 
 Jamais de rafale : un e-mail au plus par personne, type et compte (ou groupe donné par l'appelant) sur une
 fenêtre glissante (`WINDOW`, un jour pour un compte à reconnecter). Ce qui arrive dans la fenêtre reste dans la
@@ -27,7 +27,8 @@ from src.models.cm_mobile import CmPushEvent
 from src.services.email_service import EMAIL_SIGNATURE, send_account_email
 
 WINDOW = {"failed": timedelta(hours=3), "reconnect": timedelta(days=1), "permissions": timedelta(days=1),
-          "storage": timedelta(hours=6), "new_login": timedelta(minutes=10), "keyword_blocked": timedelta(hours=3)}
+          "storage": timedelta(hours=6), "new_login": timedelta(minutes=10), "keyword_blocked": timedelta(hours=3),
+          "chain": timedelta(hours=3)}
 MAX_LINES = 10
 INTRO = {
     "failed": "Une publication n’a pas pu partir. Ouvrez le planning pour la relancer.",
@@ -38,6 +39,8 @@ INTRO = {
                  "changez votre mot de passe et déconnectez cet appareil.",
     "keyword_blocked": "Le message automatique d’une règle de mot-clé n’a pas pu partir. Regardez la raison "
                        "ci-dessous et vérifiez les liens de la publication.",
+    "chain": "Une automatisation de Chain Maker demande votre attention : ouvrez son journal pour voir ce qui "
+             "s’est passé.",
 }
 INTRO_MANY = {"failed": "{} publications n’ont pas pu partir. Ouvrez le planning pour les relancer."}
 

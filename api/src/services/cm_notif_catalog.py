@@ -14,9 +14,10 @@ Niveaux (fixés par un admin de la plateforme, l'utilisateur garde le dernier mo
 - important : téléphone, navigateur et e-mail activés (si le type a un e-mail) ;
 - info      : téléphone et navigateur activés ; pas d'e-mail proposé.
 L'e-mail n'existe que pour les alertes qui demandent une action (échec, compte à reconnecter, permissions,
-stockage, nouvelle connexion, message de mot-clé non envoyé, invitation à un groupe — celui-ci écrit par services/cm_share.py, plus complet) : jamais pour les commentaires ni les messages privés (spam, et le texte d'un
-message privé n'a rien à faire dans une boîte mail). Exception par compte « L'important seulement » : les types
-de niveau critique ou important.
+stockage, nouvelle connexion, message de mot-clé non envoyé, automatisation de Chain Maker, invitation à un
+groupe — celui-ci écrit par services/cm_share.py, plus complet) : jamais pour les commentaires ni les messages
+privés (spam, et le texte d'un message privé n'a rien à faire dans une boîte mail). Exception par compte
+« L'important seulement » : les types de niveau critique ou important.
 
 « Un compte doit être reconnecté » : cloche et e-mail toujours actifs (sinon les publications du compte restent
 en pause sans que personne ne le sache) ; téléphone et navigateur réglables. « Nouvelle connexion » : de même
@@ -150,6 +151,11 @@ TYPES: dict[str, NotifType] = {t.key: t for t in (
               "Un projet de découpage est lancé, bloqué, repris après un redémarrage, ou ses clips sont prêts.",
               "A clipping project starts, gets stuck, resumes after a restart, or its clips are ready.",
               "admin", "info", account=False, quiet_when_on_site=False, staff_only=True, bell_kind="protocut"),
+    NotifType("chain", "Automatisations (Chain Maker)", "Automations (Chain Maker)",
+              "Une exécution échoue, une automatisation s’arrête après plusieurs échecs de suite, "
+              "ou une étape « Me prévenir ».",
+              "A run fails, an automation stops after several failures in a row, or a “Notify me” step.",
+              "admin", "important", email=True, account=False, staff_only=True, bell_kind="chain"),
 )}
 
 # Ancienne clé du réglage par appareil (app déjà installée, ancien site) → type du catalogue.
@@ -159,7 +165,7 @@ BELL_KINDS: dict[str, str] = {"published": "published", "failed": "failed", "dra
                               "comments": "comments", "messages": "messages", "storage": "storage",
                               "reconnect": "reconnect", "drafts_ready": "drafts_ready", "new_login": "new_login",
                               "invitation": "invitation", "beta_signup": "beta_signup", "protocut": "protocut",
-                              "keyword_blocked": "keyword_blocked"}
+                              "keyword_blocked": "keyword_blocked", "chain": "chain"}
 
 
 def email_offered(t: NotifType, level: str) -> bool:

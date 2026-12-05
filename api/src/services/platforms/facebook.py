@@ -14,7 +14,7 @@ Code repris tel quel (mêmes appels, mêmes messages, même ordre des contrôles
   PENDING, réponse, masquage, réponse privée), `unhide` ;
 - routers/cm_inbox : partie Facebook de `_dm_account` (permission Messenger), `_me`, `_live_ids`, `_dm_token`,
   `conversations`, `conversation`, `wait_messages` (abonnement de la Page), `_send_messenger` ;
-- routers/cm._plan_targets (texte vide, taille d'image) ; routers/cm_meta (`_signed_user` : clé de l'app Facebook,
+- services/cm_posts._plan_targets (texte vide, taille d'image) ; routers/cm_meta (`_signed_user` : clé de l'app Facebook,
   `_revoke_meta_user` : profil effacé, `remove_facebook` : avertissement, `facebook_webhook_verify` : jeton).
 
 Client Meta (`facebook_service`, sur meta_graph) appelé par attribut de module : les tests remplacent
@@ -192,7 +192,7 @@ class Adapter(PlatformAdapter):
         return None
 
     def check_text_post(self, options: dict) -> Optional[str]:
-        # routers/cm._plan_targets (publication de nature « text ») : options déjà normalisées.
+        # services/cm_posts._plan_targets (publication de nature « text ») : options déjà normalisées.
         if not (options.get("description") or options.get("link")):
             return "Facebook : écrivez un texte ou donnez un lien."
         return None

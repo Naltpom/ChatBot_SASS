@@ -31,6 +31,11 @@ def pc(tmp_path, monkeypatch):
     notices = []
     monkeypatch.setattr(notify, "send", lambda job, event, detail="", wait=False: notices.append((job.get("id"), event, job.get("owner_user_id"))))
     launched.notices = notices
+    from src.protocut import publications
+
+    async def no_publications(db, jobs):   # sans base : état de publication testé par test_protocut_publications.py
+        return None
+    monkeypatch.setattr(publications, "attach", no_publications)
     return launched
 
 
