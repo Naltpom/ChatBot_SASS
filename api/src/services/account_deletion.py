@@ -38,6 +38,7 @@ from src.services.crypto import decrypt_secret
 logger = logging.getLogger(__name__)
 
 DELETION_DAYS = 7
+PRIVACY_EMAIL = "rgpd@chapote.fr"
 REAUTH_MINUTES = 15
 PASSWORDLESS_SOURCES = ("google", "apple")
 LIVE_SUBSCRIPTION = ("active", "trialing", "past_due")
@@ -48,7 +49,7 @@ PENDING_MUSIC_HOURS = 24
 # Sessions ouvertes sans que la personne se connecte : leur heure d'ouverture ne prouve pas une connexion récente.
 _NOT_A_LOGIN = ("mobile_link", "provisional")
 
-ADMIN_REFUSED = "Compte administrateur : écrivez à rgpd@chapote.fr pour le supprimer."
+ADMIN_REFUSED = f"Compte administrateur : écrivez à {PRIVACY_EMAIL} pour le supprimer."
 SUBSCRIPTION_REFUSED = "Abonnement en cours : résiliez-le avant de supprimer votre compte."
 ORGANIZATION_REFUSED = ("Vous êtes propriétaire d'une équipe qui a d'autres membres : retirez-les avant de supprimer "
                         "votre compte.")

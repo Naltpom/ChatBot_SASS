@@ -26,6 +26,7 @@ from __future__ import annotations
 import contextlib
 import logging
 import time
+import traceback
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import AsyncIterator, Literal, Optional
@@ -50,13 +51,12 @@ from src.models.user import (
 from src.services import cm_account_data, cm_archive, cm_group_avatars, platforms
 from src.services import cm_service as cm
 from src.services import tiktok_service as tt
-from src.services.account_deletion import DELETION_DAYS, revoke_apple
+from src.services.account_deletion import DELETION_DAYS, PRIVACY_EMAIL, revoke_apple
 from src.services.crypto import decrypt_secret
 from src.services.email_service import send_email
 
 logger = logging.getLogger(__name__)
 
-PRIVACY_EMAIL = "rgpd@chapote.fr"
 # Assez de marge avant l'échéance de DELETION_DAYS jours pour que la purge forcée ait encore 24 essais.
 APPLE_FORCE_AFTER = timedelta(days=DELETION_DAYS - 1)
 FAILURE_ALERT_AFTER = timedelta(days=DELETION_DAYS - 2)
@@ -207,12 +207,14 @@ def _remove_file(path: Optional[Path], what: str) -> None:
 
 
 async def _bot_images_left(db: AsyncSession, urls: set[str]) -> set[str]:
-    """Images d'un bot supprimé qu'un autre bot montre encore (adresse recopiée dans son apparence)."""
+    """Images d'un bot supprimé encore montrées ailleurs : adresse recopiée dans l'apparence d'un autre bot ou
+    photo de profil d'un autre compte."""
     if not urls:
         return set()
-    used = await db.execute(select(Bot.design_json["avatarImage"].as_string()).where(
+    bots = await db.execute(select(Bot.design_json["avatarImage"].as_string()).where(
         Bot.design_json["avatarImage"].as_string().in_(urls)))
-    return set(used.scalars())
+    avatars = await db.execute(select(User.avatar_url).where(User.avatar_url.in_(urls)))
+    return set(bots.scalars()) | set(avatars.scalars())
 
 
 async def purge_user(db: AsyncSession, user_id: int, now: Optional[datetime] = None) -> Outcome:
@@ -270,6 +272,13 @@ async def _alert(user_id: int, requested: datetime, reason: str) -> bool:
     return await send_email([PRIVACY_EMAIL], f"Suppression du compte {user_id} : à vérifier", body)
 
 
+def _log_error(what: str, user_id: int, error: Exception) -> None:
+    """Classe et pile d'appels, sans le message : celui d'une erreur SQL cite ses paramètres, dont l'adresse e-mail
+    d'un compte supprimé."""
+    logger.error("Purge du compte %s : %s (%s)\n%s", user_id, what, type(error).__name__,
+                 "".join(traceback.format_tb(error.__traceback__)).rstrip())
+
+
 async def _on_failure(db: AsyncSession, user_id: int, reason: str, now: datetime) -> None:
     """E-mail de repli, au plus un par ALERT_EVERY : la date est prise par un UPDATE conditionnel avant l'envoi (un
     seul worker la prend), rendue si l'envoi échoue."""
@@ -297,15 +306,19 @@ async def _purge_one(db: AsyncSession, user_id: int) -> bool:
     now = utcnow()
     try:
         return await purge_user(db, user_id, now) == "purged"
+    except PurgeBlocked as e:
+        await db.rollback()
+        reason = str(e)
+        logger.warning("Purge du compte %s bloquée : %s", user_id, reason)
     except Exception as e:  # noqa: BLE001 — repris au ménage suivant, les autres comptes continuent
         await db.rollback()
-        reason = str(e) if isinstance(e, PurgeBlocked) else type(e).__name__
-        logger.exception("Purge du compte %s en échec", user_id)
+        reason = type(e).__name__
+        _log_error("purge en échec", user_id, e)
     try:
         await _on_failure(db, user_id, reason, now)
-    except Exception:  # noqa: BLE001 — les autres comptes continuent
+    except Exception as e:  # noqa: BLE001 — les autres comptes continuent
         await db.rollback()
-        logger.exception("Purge du compte %s : alerte de repli en échec", user_id)
+        _log_error("alerte de repli en échec", user_id, e)
     return False
 
 

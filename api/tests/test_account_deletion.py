@@ -30,8 +30,8 @@ from src.models.user import Membership, Organization, User, WebAuthnCredential
 from src.models.youtube import YouTubeAccount
 from src.routers import auth as auth_router
 from src.services import (
-    account_deletion, auth_sessions, cm_access, cm_inbox, cm_jobs, cm_keywords, instagram_service, tiktok_jobs,
-    youtube_jobs,
+    account_deletion, account_purge, auth_sessions, cm_access, cm_inbox, cm_jobs, cm_keywords, instagram_service,
+    tiktok_jobs, youtube_jobs,
 )
 from src.services import tiktok_service as tt
 from src.services import youtube_service as yt
@@ -738,5 +738,8 @@ def test_server_delays_match_the_shared_rules():
               for name in ("DELETION_DAYS", "REAUTH_MINUTES")}
     assert shared == {"DELETION_DAYS": account_deletion.DELETION_DAYS,
                       "REAUTH_MINUTES": account_deletion.REAUTH_MINUTES}
+    assert re.search(r"export const PRIVACY_EMAIL = '([^']+)'", src).group(1) == account_deletion.PRIVACY_EMAIL
+    assert account_purge.PRIVACY_EMAIL is account_deletion.PRIVACY_EMAIL
+    assert account_deletion.PRIVACY_EMAIL in account_deletion.ADMIN_REFUSED
     assert re.search(r"passwordSection\(authSource\) === 'form'", src)
     assert account_deletion.PASSWORDLESS_SOURCES == ("google", "apple")

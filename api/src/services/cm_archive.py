@@ -60,6 +60,7 @@ POST_TIMEOUT = timedelta(minutes=25)          # au-delà, la publication est rep
 KEEP_UNARCHIVED_MEDIA = timedelta(days=7)    # vidéo gardée au plus 7 j en attendant l'archivage
 PROBE_EVERY = 3600
 CONTES = "contes"
+REVOKED_MESSAGE = "Google Drive déconnecté : reconnectez-le."
 
 _user_tokens: dict[int, tuple[str, float]] = {}
 _probed: dict[int, float] = {}
@@ -127,9 +128,6 @@ async def user_token(link: CmDriveLink) -> str:
     body = await _token_post({"grant_type": "refresh_token", "refresh_token": decrypt_secret(link.refresh_token_enc)})
     _user_tokens[link.id] = (body["access_token"], time.time() + int(body.get("expires_in") or 3600))
     return body["access_token"]
-
-
-REVOKED_MESSAGE = "Google Drive déconnecté : reconnectez-le."
 
 
 def _tenant_cond(model, org_id: Optional[int], owner_id: Optional[int]):
