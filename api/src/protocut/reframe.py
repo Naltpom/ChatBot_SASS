@@ -1,7 +1,7 @@
 """Recadrage 9:16 qui suit la personne qui parle, et suivi d'un élément choisi.
 
 Cadrage « visage » : on regarde une image toutes les 0,5 s (réduite à 360 px de haut), on y cherche les visages
-(OpenCV, détecteur de Haar, rapide sur processeur), et on garde le centre du plus grand. La trajectoire est lissée puis
+(YuNet, sinon détecteur de Haar), et on garde la place du nez du plus grand. La trajectoire est lissée puis
 découpée en « plans fixes » : le cadre ne bouge que quand le visage s'éloigne nettement et durablement (comme un
 cadreur), ce qui évite l'effet de tremblement. Sans visage trouvé : cadre au centre. Sortie : liste
 [(t_début_relatif, x_centre 0-1), …] et une expression ffmpeg `crop` qui l'applique.
@@ -17,11 +17,13 @@ from typing import Optional
 
 
 def face_centers(video: Path, start: float, end: float, step: float = 0.5) -> list[tuple[float, float | None]]:
+    """[(t relatif au début, x du nez du plus grand visage en parts de la largeur, ou None sans visage)], une mesure
+    toutes les `step` secondes."""
     try:
         import cv2
     except ImportError:
         return []
-    cascade = cv2.CascadeClassifier(cv2.data.haarcascades + "haarcascade_frontalface_default.xml")
+    faces = _Faces()
     cap = cv2.VideoCapture(str(video))
     if not cap.isOpened():
         return []
@@ -34,13 +36,12 @@ def face_centers(video: Path, start: float, end: float, step: float = 0.5) -> li
             if not ok:
                 break
             h, w = frame.shape[:2]
-            scale = 360 / h
-            small = cv2.resize(frame, (int(w * scale), 360))
-            gray = cv2.equalizeHist(cv2.cvtColor(small, cv2.COLOR_BGR2GRAY))
-            faces = cascade.detectMultiScale(gray, scaleFactor=1.15, minNeighbors=5, minSize=(28, 28))
-            if len(faces):
-                x, y, fw, fh = max(faces, key=lambda f: f[2] * f[3])
-                out.append((round(t - start, 2), (x + fw / 2) / small.shape[1]))
+            scale = WORK_H / h
+            small = cv2.resize(frame, (int(w * scale), WORK_H), interpolation=cv2.INTER_AREA)
+            found = faces.detect(small)
+            if found:
+                f = max(found, key=lambda f: f[2] * f[3])
+                out.append((round(t - start, 2), f[5] / small.shape[1]))
             else:
                 out.append((round(t - start, 2), None))
             t += step
@@ -174,6 +175,9 @@ def _iter_back(video: Path, start: float, t0: float, fps: float):
 class _Faces:
     """Détecteur de visages : YuNet (réseau ONNX d'opencv_zoo) si possible, sinon Haar (livré avec OpenCV)."""
 
+    # Haar ne donne pas de repères : place moyenne du bout du nez dans sa boîte d'un visage de face.
+    HAAR_NOSE = (0.5, 0.58)
+
     def __init__(self, threshold: float = 0.7):
         import cv2
         self.cv2 = cv2
@@ -201,16 +205,24 @@ class _Faces:
 
     def __call__(self, img) -> list[tuple[float, float, float, float, float]]:
         """[(x, y, w, h, score)] en pixels de l'image."""
+        return [f[:5] for f in self.detect(img)]
+
+    def detect(self, img) -> list[tuple[float, float, float, float, float, float, float]]:
+        """[(x, y, w, h, score, x du nez, y du nez)] en pixels de l'image (BGR)."""
         h, w = img.shape[:2]
         if self.yn is not None:
             self.yn.setInputSize((w, h))
             _, found = self.yn.detect(img)
             if found is None:
                 return []
-            return [(float(f[0]), float(f[1]), float(f[2]), float(f[3]), float(f[14])) for f in found if f[2] > 4 and f[3] > 4]
+            # Ligne YuNet : boîte (0-3), yeux (4-7), nez (8-9), coins de la bouche (10-13), score (14).
+            return [(float(f[0]), float(f[1]), float(f[2]), float(f[3]), float(f[14]), float(f[8]), float(f[9]))
+                    for f in found if f[2] > 4 and f[3] > 4]
         gray = self.cv2.equalizeHist(self.cv2.cvtColor(img, self.cv2.COLOR_BGR2GRAY))
         found = self.haar.detectMultiScale(gray, scaleFactor=1.1, minNeighbors=5, minSize=(20, 20))
-        return [(float(x), float(y), float(fw), float(fh), 0.8) for x, y, fw, fh in found]
+        nx, ny = self.HAAR_NOSE
+        return [(float(x), float(y), float(fw), float(fh), 0.8, float(x + fw * nx), float(y + fh * ny))
+                for x, y, fw, fh in found]
 
 
 def _iou(a, b) -> float:

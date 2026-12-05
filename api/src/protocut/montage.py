@@ -14,6 +14,7 @@ import subprocess
 from pathlib import Path
 from typing import Optional
 
+from . import reframe
 from .analyze import AnalyzeError
 
 SHAPES = ["rect", "round", "circle"]
@@ -93,21 +94,22 @@ def frames(video: Path, start: float, end: float, n: int = 5) -> list[tuple[floa
 
 
 def faces(images: list[tuple[float, bytes]]) -> list[tuple[float, list[list[float]]]]:
-    """Visages de chaque image (boîtes en parts), détecteur de Haar d'OpenCV."""
+    """Visages de chaque image : [(instant, [[x, y, w, h, x du nez, y du nez], …])] en parts de l'image ; détecteur de
+    reframe (YuNet, sinon Haar)."""
     try:
         import cv2
         import numpy as np
     except ImportError:
         return []
-    cascade = cv2.CascadeClassifier(cv2.data.haarcascades + "haarcascade_frontalface_default.xml")
+    detector = reframe._Faces()
     out = []
     for t, jpg in images:
-        img = cv2.imdecode(np.frombuffer(jpg, np.uint8), cv2.IMREAD_GRAYSCALE)
+        img = cv2.imdecode(np.frombuffer(jpg, np.uint8), cv2.IMREAD_COLOR)
         if img is None:
             continue
         h, w = img.shape[:2]
-        found = cascade.detectMultiScale(cv2.equalizeHist(img), scaleFactor=1.12, minNeighbors=5, minSize=(24, 24))
-        out.append((t, [[round(x / w, 3), round(y / h, 3), round(fw / w, 3), round(fh / h, 3)] for x, y, fw, fh in found]))
+        out.append((t, [[round(x / w, 3), round(y / h, 3), round(fw / w, 3), round(fh / h, 3), round(nx / w, 3), round(ny / h, 3)]
+                        for x, y, fw, fh, _, nx, ny in detector.detect(img)]))
     return out
 
 
@@ -122,7 +124,7 @@ def snap_face(src: dict, dst: dict, face_boxes: list[list[float]], ratio: float)
     if not face_boxes:
         return src
     cx, cy = src["x"] + src["w"] / 2, src["y"] + src["h"] / 2
-    fx, fy, fw, fh = min(face_boxes, key=lambda f: (f[0] + f[2] / 2 - cx) ** 2 + (f[1] + f[3] / 2 - cy) ** 2)
+    fx, fy, fw, fh = min(face_boxes, key=lambda f: (f[0] + f[2] / 2 - cx) ** 2 + (f[1] + f[3] / 2 - cy) ** 2)[:4]
     if not (src["x"] - 0.1 <= fx + fw / 2 <= src["x"] + src["w"] + 0.1 and src["y"] - 0.1 <= fy + fh / 2 <= src["y"] + src["h"] + 0.1):
         return src   # aucun visage dans la zone proposée : on garde celle de Claude
     target = (dst["w"] * 1080) / max(dst["h"] * 1920, 1)        # rapport largeur / hauteur en pixels de la zone dst
@@ -144,8 +146,8 @@ def propose(api_key: str, model: str, effort: str, source: dict, clip: dict, tra
 
     content: list = []
     for (t, jpg), (_, fb) in zip(images, face_list or [(None, [])] * len(images)):
-        content.append({"type": "text", "text": f"Image à {t - clip['start']:.1f} s du début du moment. Visages détectés : "
-                                                + (json.dumps(fb) if fb else "aucun")})
+        content.append({"type": "text", "text": f"Image à {t - clip['start']:.1f} s du début du moment. Visages détectés "
+                                                "([x, y, w, h, x du nez, y du nez] en parts) : " + (json.dumps(fb) if fb else "aucun")})
         content.append({"type": "image", "source": {"type": "base64", "media_type": "image/jpeg",
                                                     "data": base64.b64encode(jpg).decode()}})
     content.append({"type": "text", "text": "\n".join([
@@ -222,7 +224,6 @@ def fill_tracks(composition: dict, video: Path, clip: dict, min_quality: float =
     """Calcule le suivi des calques qui en demandent un (points vides : reframe.track_object, points [t, cx, cy, w, h])
     et, sans fenêtre donnée, la règle sur le passage de l'élément. Suivi trop incertain (`quality` < min_quality) ou
     sans fenêtre : le calque reste fixe (track = None)."""
-    from . import reframe
     for l in composition.get("layers") or []:
         tr = l.get("track")
         if not tr or tr.get("points"):
