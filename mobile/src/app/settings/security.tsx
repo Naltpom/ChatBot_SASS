@@ -63,7 +63,8 @@ export default function Security() {
   const [bio, setBio] = useState(false)
   const [bioKeys, setBioKeys] = useState<BioKey[] | null>(null)
   const [hereId, setHereId] = useState<number | null>(null)
-  useEffect(() => { if (me) passkeyDone(me.id).then(setBio) }, [me?.id])
+  const meId = me?.id
+  useEffect(() => { if (meId !== undefined) passkeyDone(meId).then(setBio) }, [meId])
   // Liste du compte et clé de ce téléphone relues ENSEMBLE : comparer une liste ancienne à une clé toute neuve
   // faisait croire que la clé avait été retirée, et l'effaçait juste après l'activation.
   const loadBio = async () => {

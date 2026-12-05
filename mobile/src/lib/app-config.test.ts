@@ -28,12 +28,12 @@ const ENV_KEYS = ['APP_VARIANT', 'GOOGLE_SERVICES_JSON', 'GOOGLE_SERVICES_JSON_P
 /** Config résolue pour ces variables d'environnement seulement ; l'environnement du processus est rendu ensuite. */
 function resolve(env: Partial<Record<(typeof ENV_KEYS)[number], string>>): ResolvedConfig {
   const saved = ENV_KEYS.map(k => [k, process.env[k]] as const)
-  for (const k of ENV_KEYS) delete process.env[k]
+  for (const k of ENV_KEYS) Reflect.deleteProperty(process.env, k)
   Object.assign(process.env, env)
   try {
     return appConfig({ config: structuredClone(appJson.expo) })
   } finally {
-    for (const [k, v] of saved) if (v === undefined) delete process.env[k]; else process.env[k] = v
+    for (const [k, v] of saved) if (v === undefined) Reflect.deleteProperty(process.env, k); else process.env[k] = v
   }
 }
 

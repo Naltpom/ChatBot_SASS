@@ -172,12 +172,14 @@ export function DateTimeField({ label: text, value, onChange, disabled }:
   useEffect(() => { const t = setInterval(() => setNow(new Date()), 60e3); return () => clearInterval(t) }, [])
   const first = earliestSlot(now)
   // Heure devenue trop proche (l'écran est resté ouvert) : on ne la change pas en silence, l'écran prévient (voir TooSoon).
-  const slots = useMemo(() => daySlots(value, now), [value.toDateString(), first.getTime()]) // eslint-disable-line react-hooks/exhaustive-deps -- value comparée par jour et now par premier créneau : la liste ne se recalcule que si l'un d'eux change, pas à chaque Date neuve
+  const dayKey = value.toDateString()
+  const firstMs = first.getTime()
+  const slots = useMemo(() => daySlots(value, now), [dayKey, firstMs]) // eslint-disable-line react-hooks/exhaustive-deps -- value comparée par jour et now par premier créneau : la liste ne se recalcule que si l'un d'eux change, pas à chaque Date neuve
   const pickDay = (d: Date | undefined) => { if (d) onChange(toSlot(merge(value, d, 'date'), now)) }
   const ref = useRef<ScrollViewInstance>(null)
   const idx = slots.findIndex(x => x.getTime() === value.getTime())
   const CHIP = 64
-  useEffect(() => { if (idx >= 0) ref.current?.scrollTo({ x: Math.max(0, idx * (CHIP + 8) - CHIP), animated: false }) }, [idx, value.toDateString()])
+  useEffect(() => { if (idx >= 0) ref.current?.scrollTo({ x: Math.max(0, idx * (CHIP + 8) - CHIP), animated: false }) }, [idx, dayKey])
 
   const day = RNPlatform.OS === 'ios' ? (
     <DateTimePicker value={value} mode="date" display="compact" locale={locale()} minimumDate={first} disabled={disabled}
