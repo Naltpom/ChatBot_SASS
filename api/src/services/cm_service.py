@@ -469,7 +469,7 @@ def check_kind(platform: str, kind: str) -> Optional[str]:
     if a is not None and kind in a.kinds:      # natures acceptées (= models.cm.KIND_PLATFORMS, égalité testée)
         return None
     what = {"image": "une image", "text": "un texte seul", "carousel": "un carrousel",
-            "story": "une story"}.get(kind, kind)
+            "story": "une story", "audio": "un son seul"}.get(kind, kind)
     only = " (vidéo seulement)" if a is None or tuple(a.kinds) == ("video",) else ""
     return f"{a.label if a is not None else platform} : impossible de publier {what}{only}."
 

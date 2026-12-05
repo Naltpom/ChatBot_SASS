@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { avatarBadge, backTo, badgeKeys, desktopAvatarBadge, driveMatters, pageTitle } from './nav.ts'
+import { avatarBadge, backTo, badgeKeys, desktopAvatarBadge, driveMatters, pageTitle, podcastShowPath } from './nav.ts'
 import { legacyTarget, SECTIONS } from './pages/settings/sections.ts'
 
 test('titre de la page dans la barre du haut, rubriques des Réglages comprises', () => {
@@ -27,6 +27,17 @@ test('flèche de retour sur téléphone : composeur et rubriques des Réglages s
   assert.equal(backTo('/reglages/compte'), '/reglages')
   assert.equal(backTo('/reglages'), null)
   assert.equal(backTo('/planning'), null)
+})
+
+test('podcasts : plus de page à part, l’émission s’ouvre dans Mes réseaux', () => {
+  assert.equal(pageTitle('/podcasts'), null)
+  assert.equal(pageTitle('/podcasts/3'), null)
+  assert.equal(backTo('/podcasts/3'), null)
+  assert.equal(pageTitle('/stats/podcasts'), 'Stats')
+  assert.equal(podcastShowPath('3'), '/comptes?compte=podcast:3')
+  assert.equal(podcastShowPath('abc'), '/comptes')
+  assert.equal(podcastShowPath('12345678901'), '/comptes')
+  assert.equal(podcastShowPath(undefined), '/comptes')
 })
 
 test('pastille de l’avatar : seulement un point pour les nouveautés, jamais ce que la cloche montre déjà', () => {

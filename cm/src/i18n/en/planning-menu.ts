@@ -57,5 +57,6 @@ const EN: Record<string, string> = {
   'État : {label}': 'Status: {label}',
   'États affichés': 'Statuses shown',
   'À finir dans l’app': 'To finish in the app',
+  '{n} écoutes': '{n} listens',
 }
 export default EN

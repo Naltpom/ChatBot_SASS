@@ -2,8 +2,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  PLANNING_TEXTS, cardMetrics, confirmationOf, listNames, mediaPreview, namesOf, planningActions, refreshAction, resultMessage,
-  runSteps, stepsOf, subjectFromItems, textExcerpt, withPost, type ActionTarget, type PlanningSubject, type Step, type Translate,
+  PLANNING_TEXTS, cardMetrics, metricWord, confirmationOf, listNames, mediaPreview, namesOf, planningActions, refreshAction, resultMessage,
+  runSteps, shownMetrics, stepsOf, subjectFromItems, textExcerpt, withPost, type ActionTarget, type PlanningSubject, type Step, type Translate,
 } from './planning-actions.ts'
 
 // t de test : remplace {nom} comme le t des projets (le français est la langue source).
@@ -33,6 +33,13 @@ test('menu : ordre fixe, actions selon l\'état des cibles', () => {
   assert.deepEqual(planningActions(subject([tg(1, 'tiktok', 'SCHEDULED')]), editor, { openable: false }).map(a => a.id), ['publishNow', 'markPublished', 'hold', 'remove'])
   // Annulées ignorées.
   assert.deepEqual(ids(subject([tg(1, 'tiktok', 'CANCELLED')])), ['open'])
+})
+
+test('menu : une cible podcast ne se marque jamais publiée à la main, le reste de la carte si', () => {
+  assert.deepEqual(ids(subject([tg(1, 'podcast', 'SCHEDULED')])), ['open', 'publishNow', 'hold', 'remove'])
+  assert.deepEqual(ids(subject([tg(1, 'podcast', 'FAILED')])), ['open', 'remove'])
+  const mixed = planningActions(subject([tg(1, 'podcast', 'SCHEDULED'), tg(2, 'tiktok', 'SCHEDULED')]), editor)
+  assert.deepEqual(mixed.find(a => a.id === 'markPublished')?.targets.map(x => x.platform), ['tiktok'])
 })
 
 test('droits : rôle « viewer » → seulement ouvrir ; compte en lecture seule → ses cibles exclues', () => {
@@ -195,6 +202,19 @@ test('chiffres d\'une carte : ceux que l\'API déclare (Facebook : ni partages n
   assert.equal(cardMetrics('tiktok', v)[0].label, 'vues')
 })
 
+test('chiffres d\'une carte podcast : les vues s\'appellent « écoutes », les autres plateformes gardent « vues »', () => {
+  const v = { views: 42, likes: 3, comments: 1, shares: null, saves: null }
+  assert.deepEqual(cardMetrics('podcast', v), [{ metric: 'views', label: 'écoutes', value: 42 }])
+  assert.deepEqual(cardMetrics('podcast', v, ['views']), [{ metric: 'views', label: 'écoutes', value: 42 }])
+  assert.deepEqual(shownMetrics('podcast', { views: null }), [{ metric: 'views', label: 'écoutes', value: null }])
+  for (const p of ['tiktok', 'youtube', 'instagram', 'threads', 'facebook']) assert.equal(cardMetrics(p, v)[0].label, 'vues', p)
+  assert.equal(cardMetrics('bluesky', v)[0].label, 'vues')
+  assert.equal(metricWord('podcast', 'views'), 'écoutes')
+  assert.equal(metricWord('podcast', 'likes'), 'j’aime')
+  assert.equal(metricWord('youtube', 'views'), 'vues')
+  assert.equal(metricWord('bluesky', 'views'), 'vues')
+})
+
 test('aperçu par nature : jamais d\'icône vidéo pour une image, un texte ou un carrousel', () => {
   assert.deepEqual(mediaPreview({ kind: 'image', platform: 'facebook' }), { look: 'image', badge: 'Image', excerpt: null, playable: false })
   assert.deepEqual(mediaPreview({ kind: 'carousel', itemCount: 3 }), { look: 'image', badge: 'Carrousel · {n} éléments', excerpt: null, playable: false })
@@ -202,6 +222,8 @@ test('aperçu par nature : jamais d\'icône vidéo pour une image, un texte ou u
   assert.deepEqual(mediaPreview({ kind: 'text', text: 'Bonjour à tous\nsuite #promo #nouveau' }),
     { look: 'text', badge: 'Texte', excerpt: 'Bonjour à tous suite', playable: false })
   assert.equal(mediaPreview({ kind: 'video' }).look, 'video')
+  assert.deepEqual(mediaPreview({ kind: 'audio', platform: 'podcast', text: 'Épisode 3' }),
+    { look: 'logo', badge: 'Son', excerpt: 'Épisode 3', playable: false })
   // Relevée hors Chapote (nature inconnue) : TikTok ne publie que des vidéos ; Threads / Facebook : image, texte ou logo.
   assert.equal(mediaPreview({ platform: 'tiktok' }).look, 'video')
   assert.equal(mediaPreview({ platform: 'threads', thumb: 'https://cdn/x.jpg' }).look, 'image')

@@ -22,7 +22,7 @@ export type MeWait = keyof Waiting
 export const BADGE_KEYS: readonly MeWait[] = ['news']
 
 /** Icônes de la feuille « Moi », toutes présentes dans `IconName` (ui/icons.ts). */
-export type MeIcon = 'users' | 'share' | 'mic' | 'folder' | 'settings' | 'star' | 'info'
+export type MeIcon = 'users' | 'share' | 'folder' | 'settings' | 'star' | 'info'
 
 /** Une ligne de la feuille « Moi » : adresse, libellé français (clé de traduction), icône, ce qu'elle attend. */
 export interface MeItem { to: string; label: string; icon: MeIcon; wait?: MeWait; hint?: string }
@@ -32,7 +32,6 @@ export interface MeItem { to: string; label: string; icon: MeIcon; wait?: MeWait
 export const meItems = (content: boolean, whatsNew: boolean): MeItem[] => [
   { to: '/accounts', label: 'Mes réseaux', icon: 'users', wait: 'reconnect' },
   { to: '/people', label: 'Partage', icon: 'share', wait: 'invitations' },
-  { to: '/podcasts', label: 'Podcasts', icon: 'mic' },
   ...(content ? [{ to: '/library', label: 'Bibliothèque', icon: 'folder' as const }] : []),
   { to: '/settings', label: 'Réglages', icon: 'settings' },
   ...(whatsNew ? [{ to: '/whats-new', label: 'Quoi de neuf', icon: 'star' as const, wait: 'news' as const }] : []),

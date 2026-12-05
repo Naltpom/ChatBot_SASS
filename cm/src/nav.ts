@@ -7,7 +7,7 @@ const TITLES: [string, string][] = [
   ...SECTIONS.map(s => [`/reglages/${s.id}`, s.short ?? s.label] as [string, string]),
   ['/reglages', 'Réglages'], ['/planning', 'Planning'], ['/stats', 'Stats'], ['/videos', 'Stats'],
   ['/commentaires/etiquettes', 'Étiquettes'], ['/commentaires', 'Commentaires'], ['/brouillons', 'Brouillons'], ['/a-valider', 'Brouillons'], ['/comptes', 'Mes réseaux'], ['/partage', 'Partage'],
-  ['/bibliotheque', 'Bibliothèque'], ['/podcasts', 'Podcasts'], ['/brouillon', 'Programmation'], ['/quoi-de-neuf', 'Quoi de neuf'],
+  ['/bibliotheque', 'Bibliothèque'], ['/brouillon', 'Programmation'], ['/quoi-de-neuf', 'Quoi de neuf'],
   ['/apps', 'Tes apps'], ['/chain/new', 'Nouvelle automatisation'], ['/chain', 'Chain Maker'],
   ['/admin/notifications', 'Niveaux des notifications'], ['/admin/legal', 'Textes légaux'], ['/admin/nouveautes', 'Nouveautés'],
   ['/admin/utilisateurs', 'Utilisateurs'], ['/admin/user-stories', 'User stories'], ['/admin/proto-cut', 'Clip Maker'],
@@ -29,12 +29,17 @@ export function pageTitle(path: string, superadmin = true): string | null {
   return TITLES.find(([p]) => under(path, p))?.[1] ?? null
 }
 
+/** Adresse d'une émission de podcast reçue d'un lien (/podcasts/<id>) : sa fiche dans Mes réseaux ; id illisible :
+ *  la page Mes réseaux. */
+export function podcastShowPath(id: string | undefined): string {
+  return id && /^\d{1,10}$/.test(id) ? `/comptes?compte=podcast:${id}` : '/comptes'
+}
+
 /** Page « dans » une autre sur téléphone : la flèche de retour remplace le logo. */
 export function backTo(path: string, superadmin = true): string | null {
   if (path === '/nouvelle') return '/planning'
   if (path.startsWith('/reglages/')) return '/reglages'
   if (under(path, '/commentaires/etiquettes')) return '/commentaires'
-  if (path.startsWith('/podcasts/')) return '/podcasts'
   if (path.startsWith('/chain/')) return '/chain'
   if (path.startsWith('/admin/')) {
     if (!superadmin) return null

@@ -10,12 +10,11 @@ import { PlatformLogo } from '../components/PlatformLogo'
 import { PlanRow, PublicationSheet, useGroupOf, type Group_ } from './PlanningParts'
 import { usePlanningMenu } from './PlanningMenu'
 import { ForecastBlock } from './PlanningForecast'
-import { PlanningExtra, extrasByDay } from '../components/PlanningExtra'
 import { readShown, saveShown } from '../forecast-logic'
 import { Link, useLocation } from 'react-router-dom'
 import {
   cancelTarget, getCalendar, patchTarget, publishNow, retryTarget, PLATFORM_LABEL,
-  type CalendarDay, type CalendarExtra, type CalendarItem, type Platform,
+  type CalendarDay, type CalendarItem, type Platform,
 } from '../api'
 import { chipPlatforms } from './accounts-logic'
 import { Delta, Empty, Icon, Msg, PlatformTag, Seg, Sheet, Skeleton, StatusText } from '../components/ui'
@@ -173,10 +172,6 @@ export default function Planning() {
     return m
   }, [items])
   const stats = useMemo(() => new Map((cal.data?.days || []).map(d => [d.day, d])), [cal.data])
-  // Sources hors réseaux (épisodes de podcast…) : cartes génériques, cachées dès qu'un filtre de plateforme ou de nature
-  // est posé (elles n'en ont pas).
-  const extras = useMemo(() => (platforms.length || kind.length ? new Map<string, CalendarExtra[]>() : extrasByDay(cal.data?.extras, dayKey)),
-    [cal.data, platforms, kind]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const noAccount = useNoAccount()
   const { canEdit } = useRole()
@@ -232,7 +227,7 @@ export default function Planning() {
           <h2>{cap(date.toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'short' }))}</h2>
           <DayStats d={stats.get(k)} />
         </div>
-        {list.length === 0 && !extras.get(k)?.length
+        {list.length === 0
           ? <p className="tiny muted" style={{ padding: '2px 2px 4px' }}>{date < today && !sameDay(date, today) ? t('Aucune publication') : t('Rien de prévu')}</p>
           : groupItems(list).map(gx => (
             <Fragment key={gx.key}>
@@ -240,7 +235,6 @@ export default function Planning() {
               {fcOn && <ForecastBlock items={gx.items} />}
             </Fragment>
           ))}
-        {(extras.get(k) || []).map(x => <PlanningExtra key={x.group} x={x} />)}
       </section>
     )
   }
@@ -368,9 +362,8 @@ export default function Planning() {
                   <h2>{d.toLocaleDateString(locale(), { weekday: 'short', day: 'numeric' })}</h2>
                   <DayStats d={stats.get(k)} />
                 </div>
-                {list.length === 0 && !extras.get(k)?.length ? <p className="tiny faint">{past ? t('Aucune publication') : t('Rien de prévu')}</p>
+                {list.length === 0 ? <p className="tiny faint">{past ? t('Aucune publication') : t('Rien de prévu')}</p>
                   : groupItems(list).map(gx => <PlanRow key={gx.key} g={gx} group={groupOf(gx.items)} onOpen={setOpenGroup} menu={plan.menu} />)}
-                {(extras.get(k) || []).map(x => <PlanningExtra key={x.group} x={x} />)}
                 {!past && <Link to="/nouvelle" className="btn btn-sm btn-ghost" style={{ marginTop: 'auto', color: 'var(--muted)' }}><Icon name="plus" size={16} />{t('Programmer')}</Link>}
               </section>
             )
@@ -414,7 +407,7 @@ export default function Planning() {
           <button type="button" className="btn btn-sm" onClick={() => setKind([])}>{t('Tout afficher')}</button>
         </Empty>
       )}
-      {!search && cal.data && items.length === 0 && !extras.size && view !== 'month' && kind.length === 0 && (
+      {!search && cal.data && items.length === 0 && view !== 'month' && kind.length === 0 && (
         <Empty title={t('Rien sur cette période')} icon="calendar">
           <p style={{ marginBottom: 14 }}>{t('Les vidéos publiées sur vos comptes apparaissent ici après le relevé des chiffres ; programmez la suite depuis Chapote.')}</p>
           <Link className="btn btn-primary" to="/nouvelle"><Icon name="plus" size={16} />{t('Nouvelle publication')}</Link>

@@ -12,7 +12,7 @@ import {
 } from '../api'
 import {
   acceptAccountRequest, cancelAccountRequest, declineAccountRequest, disputeAccountRequest, getAccountRequests,
-  type AccountRequest, type ManagedAccount, canReconnect, getAllAccounts,
+  type AccountRequest, type ManagedAccount, getAllAccounts,
 } from '../api/comptes'
 import { PlatformLogo } from '../components/PlatformLogo'
 import { Avatar, Empty, Icon, Msg, Sheet, Skeleton } from '../components/ui'
@@ -23,7 +23,7 @@ import { short } from '../format'
 import { useLoad, useSession } from '../session'
 import { t } from '../i18n'
 import {
-  accountKey, applyFilter, bulkTargets, connectChoices, connectEnabled, filterChips, initiallyOpen, isDisconnected, listTools, parseAccountKey, problemOf, sectionsOf, sectionState,
+  accountKey, addChoices, applyFilter, bulkTargets, canReconnectAccount, connectEnabled, connectsByForm, filterChips, initiallyOpen, isDisconnected, listTools, parseAccountKey, problemOf, sectionsOf, sectionState,
   sortAccounts, stateOf, toggleKey, toggleSection, SECTION_PAGE, type Filter, type Section,
 } from './accounts-logic'
 import { patchNotifSettings } from '../api/notifications'
@@ -34,6 +34,8 @@ import { AddToGroupSheet, canAddToGroup, ReconnectPanel } from './AccountsBulk'
 import { needsReconnect, planReconnect, progress as queueProgress, syncQueue, type ReconnectQueue } from './reconnect-logic'
 import { loadQueue, saveQueue } from './reconnect-store'
 import { CM_PLATFORMS, upgradeOf } from '../platforms'
+import { reconnectShow, type PodcastShow } from '../api/podcasts'
+import { ShowForm } from './podcasts/ShowForm'
 import './accounts.css'
 import { GroupAvatar } from '../components/GroupAvatar'
 
@@ -83,7 +85,7 @@ export default function Accounts() {
     if (next !== queue) setQueue(next)
   }, [accounts.data, accounts.loading]) // eslint-disable-line react-hooks/exhaustive-deps
   const startReconnect = () => {
-    const plan = planReconnect(all, selected, canReconnect, Date.now())
+    const plan = planReconnect(all, selected, canReconnectAccount, Date.now())
     stopSelecting()
     const notes = [
       plan.notAllowed.length ? t('{n} compte(s) écarté(s) : seul leur propriétaire peut les reconnecter', { n: plan.notAllowed.length }) : null,
@@ -124,12 +126,30 @@ export default function Accounts() {
   }, [openKey, accounts.data, accounts.loading]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const enabled = (p: Platform) => connectEnabled(config, p)
-  const choices = connectChoices(config)
+  const choices = addChoices(config)
+  const [creating, setCreating] = useState(false)
   // Un nouveau compte se connecte dans mon tiroir (null) ; dans le groupe d'une autre personne : depuis la fiche du groupe.
+  // Une émission de podcast n'a pas de page de connexion : son formulaire la crée.
   const connect = async (p: Platform, where: number | null = null, opts: { commentsTest?: boolean } = {}) => {
-    setBusy(p); setMsg(null)
+    setMsg(null)
+    if (connectsByForm(p)) { setCreating(true); return }
+    setBusy(p)
     try { window.location.assign((await startOAuth(p, where, opts)).authorize_url) }
     catch (e) { setMsg({ kind: 'err', text: (e as Error).message }); setBusy(null) }
+  }
+  const reconnect = (a: ManagedAccount) => {
+    const name = a.name || PLATFORM_LABEL[a.platform]
+    if (connectsByForm(a.platform)) act(a.platform, () => reconnectShow(a.id, a.org_id ?? null), t('{account} est reconnecté.', { account: name }))
+    else connect(a.platform, a.org_id ?? null)
+  }
+  // Émission créée : la liste est relue avant d'ouvrir sa fiche (adresse du flux, inscription sur les plateformes).
+  const created = async (s: PodcastShow) => {
+    setCreating(false); setAdding(false)
+    const list = await getAllAccounts().catch(() => null)
+    if (list) accounts.setData(list)
+    reloadGroups()
+    setMsg({ kind: 'ok', text: t('Émission « {title} » connectée : inscrivez son flux sur les plateformes d’écoute.', { title: s.title }) })
+    setParams(p => { p.set('compte', `podcast:${s.id}`); return p })
   }
   const reloadAll = () => { accounts.reload(); transfers.reload(); requests.reload(); reloadGroups() }
   const act = async (id: string, fn: () => Promise<unknown>, ok: string) => {
@@ -188,10 +208,10 @@ export default function Accounts() {
       {msg && <Msg kind={msg.kind}>{msg.text}</Msg>}
       {accounts.error && <Msg kind="err">{accounts.error}</Msg>}
 
-      {queue && <ReconnectPanel queue={queue} accounts={all} hint={p => (CM_PLATFORMS[p].reconnectHint ? CM_PLATFORMS[p].connectHint() : null)} onChange={setQueue} onStop={stopReconnect} />}
+      {queue && <ReconnectPanel queue={queue} accounts={all} hint={p => (CM_PLATFORMS[p].reconnectHint ? CM_PLATFORMS[p].connectHint() : null)} onChange={setQueue} onStop={stopReconnect} onReload={reloadAll} />}
 
       <TodoBlock accounts={all} transfers={transfers.data} requests={requests.data} busy={busy} highlight={Number(params.get('demande')) || null}
-                 onOpen={openSheet} onReconnect={a => connect(a.platform, a.org_id ?? null)} onAct={act} queued={queue != null} />
+                 onOpen={openSheet} onReconnect={reconnect} onAct={act} queued={queue != null} />
 
       {!loaded && accounts.loading && <Skeleton h={64} n={4} />}
       {loaded && all.length === 0 && (
@@ -271,9 +291,10 @@ export default function Accounts() {
           <PlatformChoices platforms={choices} enabled={enabled} busy={busy} onPick={p => connect(p)} />
         </Sheet>
       )}
+      {creating && <ShowForm show={null} onClose={() => { setCreating(false); reloadAll() }} onDone={created} />}
       {open && (
         <AccountSheet a={open} groups={groups} busy={busy === open.platform} onClose={closeSheet}
-                      onReconnect={() => connect(open.platform, open.org_id ?? null)}
+                      onReconnect={() => reconnect(open)}
                       onChanged={(m, gone) => { setMsg(m); if (gone) closeSheet(); reloadAll() }} />
       )}
     </>
@@ -434,7 +455,7 @@ function ProblemRow({ a, busy, compact, onOpen, onReconnect }: {
 }) {
   const p = problemOf(a)
   const name = a.name || a.username || PLATFORM_LABEL[a.platform]
-  const can = canReconnect(a)
+  const can = canReconnectAccount(a)
   return (
     <div className="todo-row">
       <Avatar src={a.avatar_url} name={name} platform={a.platform} size="sm" />

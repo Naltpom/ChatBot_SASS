@@ -22,8 +22,9 @@ import type { ComponentType } from 'react'
 import type { Account, Config } from './api'
 import { t } from './i18n'
 import { isPlatform, platformDef, type Platform } from './core/platforms.ts'
+import { EPISODE_TYPE_LABEL, TITLE_MAX, type EpisodeType } from './core/podcast.ts'
 import {
-  facebookLogo, FacebookDmClosed, instagramLogo, InstagramDmClosed, threadsLogo, tiktokLogo, TikTokSheetPublication, youtubeLogo,
+  facebookLogo, FacebookDmClosed, instagramLogo, InstagramDmClosed, podcastLogo, threadsLogo, tiktokLogo, TikTokSheetPublication, youtubeLogo,
   YouTubeSheetPublication, type DmClosedProps, type DrawLogo, type SheetPublicationProps,
 } from './components/platform-parts'
 
@@ -215,6 +216,28 @@ export const CM_PLATFORMS: Record<Platform, CmPlatform> = {
       ownLabel: legende,
       diffs: o => [...linkRow(o), ...(o.format && o.format !== 'auto' ? [[t('Format'), o.format === 'reel' ? t('Reel') : t('Vidéo classique')] as [string, string]] : [])],
       edit: { label: legende },
+    },
+  },
+  podcast: {
+    color: 'var(--podcast)', logo: podcastLogo,
+    connectHint: () => t('Une émission dont cm sert le flux RSS, à inscrire une fois sur Spotify, Apple Podcasts, Deezer, Amazon Music et YouTube.'),
+    unavailable: moduleOff,
+    // Une émission n'a pas de permissions à accepter : textes génériques, jamais montrés.
+    upgrade: { ...genericUpgrade('podcast'), text: metaUpgradeText('podcast') },
+    kindLabel: () => t('Émission de podcast'),
+    pickerDetail: () => ` · ${t('Épisode')}`, limitName: 'Podcast',
+    sheet: {
+      ownLabel: () => t('Description de l’épisode'),
+      diffs: o => {
+        const out: [string, string][] = []
+        if (o.title) out.push([t('Titre de l’épisode'), String(o.title)])
+        if (o.episode_number) out.push([t('N° d’épisode'), String(o.episode_number)])
+        if (o.season_number) out.push([t('Saison'), String(o.season_number)])
+        if (o.episode_type && o.episode_type !== 'full') out.push([t('Type d’épisode'), t(EPISODE_TYPE_LABEL[o.episode_type as EpisodeType] ?? String(o.episode_type))])
+        if (typeof o.explicit === 'boolean') out.push([t('Contenu explicite'), o.explicit ? t('oui') : t('non')])
+        return out
+      },
+      edit: { label: () => t('Titre de l’épisode'), input: { maxLength: TITLE_MAX } },
     },
   },
 }

@@ -24,14 +24,14 @@ from src.core.database import get_db
 from src.core.time import utcnow
 from src.models.cm import CmGroup, CmGroupShare, CmProfile, CmTransfer
 from src.models.user import User
-from src.routers.cm import get_cm_user
+from src.routers.cm import capture_clients, get_cm_user
 from src.routers.tiktok import Tenant, _tenant
-from src.services import cm_access, cm_share, platforms
+from src.services import cm_access, cm_clients, cm_share, platforms
 from src.services import cm_service as cm
 from src.services.platforms import PlatformName
 from src.services.rate_limit import RateLimiter
 
-router = APIRouter(prefix="/api/cm", tags=["cm-team"], dependencies=[Depends(cm_launch_gate)])
+router = APIRouter(prefix="/api/cm", tags=["cm-team"], dependencies=[Depends(cm_launch_gate), Depends(capture_clients)])
 
 invite_limiter = RateLimiter("rl:cminvite:", 40, 3600)
 transfer_limiter = RateLimiter("rl:cmtransfer:", 20, 3600)
@@ -510,7 +510,7 @@ async def my_invitations(db: AsyncSession = Depends(get_db), user: User = Depend
     out = []
     for s, g in rows:
         by = await db.get(User, s.invited_by_user_id) if s.invited_by_user_id else None
-        n = len(await cm_access._group_accounts(db, g.id))
+        n = len(cm_clients.accounts(await cm_access._group_accounts(db, g.id)))
         out.append({**cm_share.share_out(s), "group_name": g.name, "group_color": g.color, "accounts": n,
                     "org_id": cm_access.space_of(g, user.id),
                     "owner": await cm_share.owner_name(db, g.owner_user_id),
@@ -555,12 +555,13 @@ async def decline_invitation(share_id: int, db: AsyncSession = Depends(get_db), 
 @router.get("/me/capabilities")
 async def capabilities(db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
     """Rôle effectif sur chaque compte visible, tous tiroirs confondus : où afficher « + », quoi proposer à la
-    publication. key = « plateforme:id » ; role = admin | editor | viewer ; owner = nom du propriétaire."""
+    publication (plateformes que le client sait afficher). key = « plateforme:id » ; role = admin | editor | viewer ;
+    owner = nom du propriétaire."""
     accounts = []
     for t in await cm_access._all_tenants(db, user):
         owner = await cm_share.owner_name(db, t.owner_user_id)
         mine = t.owner_user_id == user.id
-        for p, a in await cm.tenant_accounts(db, t):
+        for p, a in cm_clients.accounts(await cm.tenant_accounts(db, t)):
             accounts.append({"key": f"{p}:{a.id}", "platform": p, "id": a.id, "org_id": t.space_id,
                              "role": cm_access.role_for(t, p, a.id), "owner": owner, "mine": mine})
     return {"can_publish_any": any(a["role"] in ("admin", "editor") for a in accounts), "accounts": accounts}

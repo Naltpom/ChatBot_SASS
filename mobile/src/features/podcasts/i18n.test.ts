@@ -1,6 +1,6 @@
 // Traductions des textes des podcasts passés à t() par variable (`npm run i18n:check` ne les voit pas) : libellés,
-// problèmes et étapes d'inscription de core/podcast.ts, refus de logic.ts, libellé et états d'un épisode dans l'agenda
-// (GET /api/cm/calendar).
+// problèmes et étapes d'inscription de core/podcast.ts, refus de logic.ts, textes de la plateforme Podcast des
+// registres montrés dans Mes réseaux et la fiche du compte, refus de la nature « Son » de Nouvelle publication.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
@@ -9,9 +9,11 @@ import {
   CLIENT_LABEL, DIRECTORIES, EPISODE_PROBLEM_TEXT, EPISODE_STATE_LABEL, EPISODE_TYPE_LABEL, SHOW_PROBLEM_TEXT, SHOW_TYPE_LABEL,
 } from '../../core/podcast.ts'
 import {
-  ASSET_MISSING, EMPTY_FILE, FILE_MISSING, IMAGE_HEAVY, IMAGE_MISSING, IMAGE_SIDE, IMAGE_TYPE, LISTING_URL_INVALID, UNSUPPORTED_FILE,
-  UPLOAD_CUT, UPLOAD_OTHER_FILE, UPLOAD_RESELECT, UPLOAD_STOPPED, WHEN_PAST,
+  EMPTY_FILE, IMAGE_HEAVY, IMAGE_MISSING, IMAGE_SIDE, IMAGE_TYPE, LISTING_URL_INVALID, UNSUPPORTED_SOUND,
 } from './logic.ts'
+import { APP_PLATFORMS, platformDef } from '../../lib/platforms.ts'
+import { kindProblem, stepProblems, type ComposeState } from '../planning/compose.ts'
+import type { Account, Config } from '../../lib/api'
 
 // Même lecture des clés que scripts/i18n-check.mjs.
 const dir = new URL('../../i18n/en/', import.meta.url).pathname
@@ -28,11 +30,25 @@ test('chaque libellé de core/podcast.ts a sa traduction anglaise', () => {
   assert.deepEqual(textes.filter(s => !keys.has(s)), [])
 })
 
-test('les refus de logic.ts et les textes de l’agenda sont traduits', () => {
+test('les refus de logic.ts et les textes de la fiche du compte sont traduits', () => {
+  const P = APP_PLATFORMS.podcast
   const textes = [
-    UNSUPPORTED_FILE, EMPTY_FILE, IMAGE_MISSING, IMAGE_TYPE, IMAGE_HEAVY, IMAGE_SIDE, UPLOAD_STOPPED, UPLOAD_CUT, UPLOAD_RESELECT,
-    UPLOAD_OTHER_FILE, FILE_MISSING, ASSET_MISSING, WHEN_PAST, LISTING_URL_INVALID,
-    'Podcast', 'Programmé', 'Publié', 'Erreur',
+    UNSUPPORTED_SOUND, EMPTY_FILE, IMAGE_MISSING, IMAGE_TYPE, IMAGE_HEAVY, IMAGE_SIDE, LISTING_URL_INVALID,
+    P.connectHint, P.kindLabel ?? '', P.unavailable, platformDef('podcast').signupHint, platformDef('podcast').metricShort?.views ?? '',
   ]
   assert.deepEqual(textes.filter(s => !keys.has(s)), [])
+})
+
+test('les refus de la nature « Son » sont traduits, tels quels et en ligne de compte', () => {
+  const kinds: Config['post_kinds'] = { video: ['tiktok', 'podcast'], audio: ['podcast'] }
+  const pod = { platform: 'podcast', id: 7, name: 'Contes', can_publish: true, needs_reconnect: false, mode: 'api' } as Account
+  const tt = { ...pod, platform: 'tiktok', id: 1, name: 'tt' } as Account
+  const refus = [kindProblem({ post_kinds: kinds }, 'audio', 'tiktok') ?? '', kindProblem({ post_kinds: kinds }, 'image', 'podcast') ?? '']
+  const s: ComposeState = { kind: 'audio', hasVideo: false, size: null, duration: null, title: 'T', chosen: [tt], opts: {}, creators: {},
+    when: 'at', at: new Date('2030-01-01T10:00:00Z'), sameTime: true, times: {} }
+  const textes = [
+    ...refus, ...refus.map(r => `${r.charAt(0).toLowerCase()}${r.slice(1)}.`), ...refus.map(r => `{account} : ${r.charAt(0).toLowerCase()}${r.slice(1)}.`),
+    ...stepProblems(s, { max_upload_bytes: 1 } as Config).content, 'Son trop volumineux ({max} au plus).',
+  ]
+  assert.deepEqual(textes.filter(x => !keys.has(x)), [])
 })

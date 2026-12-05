@@ -9,7 +9,8 @@ import { useFocusEffect, useRouter } from 'expo-router'
 import * as WebBrowser from 'expo-web-browser'
 import { useCallback, useEffect, useState } from 'react'
 import { FlatList, Pressable, RefreshControl, View } from 'react-native'
-import { canReconnect, type ManagedAccount } from '../lib/api-comptes'
+import { type ManagedAccount } from '../lib/api-comptes'
+import { canReconnectAccount } from '../features/accounts/logic'
 import { storageHref } from '../features/storage'
 import { getNotifications, getPosts, PLATFORM_LABEL, readNotifications, type Notif, type Post, type Target } from '../lib/api'
 import { driveAlert, myDrawer } from '../core/spaces.ts'
@@ -137,7 +138,7 @@ export default function Activity() {
     title: st === 'missing' ? t('Google Drive à relier') : st === 'full' ? t('Stockage Drive plein') : t('Stockage Drive presque plein'),
     text: st === 'missing' ? t('obligatoire pour publier') : t('les nouvelles vidéos risquent d’être refusées'), cta: st === 'missing' ? t('Relier') : t('Voir'), go: () => router.push(storageHref()) })
   // Seulement les comptes que la personne peut reconnecter (un compte partagé se reconnecte chez son propriétaire).
-  const mineToFix = accounts.filter(x => canReconnect(x as ManagedAccount))
+  const mineToFix = accounts.filter(x => canReconnectAccount(x as ManagedAccount))
   for (const a of mineToFix.filter(x => x.needs_reconnect)) system.push({ key: `a${a.platform}${a.id}`, icon: 'refresh', tone: c.danger,
     title: t('{platform} à reconnecter', { platform: PLATFORM_LABEL[a.platform] }), text: `${a.name || a.handle || ''} · ${t('les publications sur ce compte sont en pause')}`, cta: t('Reconnecter'), go: () => router.push('/accounts') })
   // Nouvelles permissions : titre et texte court de la plateforme (registre lib/platforms.ts, upgrade).

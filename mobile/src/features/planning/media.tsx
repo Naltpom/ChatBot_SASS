@@ -1,11 +1,14 @@
 // Média 9:16 d'une publication : vignette, puis lecture de la vidéo (expo-video) avec la session de l'app ; image,
-// carrousel ou texte (Threads, Facebook) : l'image ou un aperçu du texte, jamais l'icône vidéo (mediaPreview).
+// carrousel ou texte (Threads, Facebook) : l'image ou un aperçu du texte, jamais l'icône vidéo (mediaPreview). Choix
+// d'un fichier son (publication « Son » d'un podcast).
+import { File } from 'expo-file-system'
 import { Image } from 'expo-image'
 import { useVideoPlayer, VideoView } from 'expo-video'
 import { useEffect, useState } from 'react'
 import { Linking, Modal, Pressable, StatusBar, View, type StyleProp, type ViewStyle } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import type { MediaPreview } from '../../core/planning-actions.ts'
+import { AUDIO_PICKER_TYPES, chooseSound, type PickedFile } from '../podcasts/logic.ts'
 import type { Platform } from '../../lib/api'
 import { API_URL, authHeaders } from '../../lib/http'
 import { t } from '../../lib/i18n'
@@ -31,6 +34,17 @@ export function useAuthHeaders(): Record<string, string> | null {
 /** Ouvre un lien externe (la publication sur la plateforme, le dossier Drive). */
 export async function openLink(url: string) {
   try { await Linking.openURL(url) } catch { showDialog(t('Lien impossible à ouvrir'), url) }
+}
+
+/** Son MP3 ou M4A choisi dans les fichiers du téléphone : le fichier accepté, null si rien n'est choisi, ou le refus
+ *  (clé i18n). */
+export async function pickSound(): Promise<{ file: PickedFile & { name: string }; error?: undefined } | { error: string } | null> {
+  const r = await File.pickFileAsync({ mimeTypes: AUDIO_PICKER_TYPES })
+  if (!r || r.canceled) return null
+  const picked: PickedFile = { uri: r.result.uri, name: r.result.name, size: r.result.size, type: r.result.type }
+  const ok = chooseSound(picked)
+  if (ok.error !== undefined) return { error: ok.error }
+  return { file: { ...picked, name: ok.name, size: ok.size } }
 }
 
 function Player({ uri, headers, style }: { uri: string; headers: Record<string, string>; style: StyleProp<ViewStyle> }) {
