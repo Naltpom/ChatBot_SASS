@@ -18,7 +18,7 @@ import { notificationsRead } from '../lib/notifBus'
 import { Button, Empty, Icon, Msg, PlatformLogo, Seg, Skeleton, Txt } from '../ui/kit'
 import { radius, space, useTheme } from '../ui/theme'
 import { t, locale } from '../lib/i18n'
-import { appPathFor, clipNotifPath } from '../lib/web-route'
+import { appPathFor, chainNotifPath, clipNotifPath } from '../lib/web-route'
 import { upgradeOf } from '../lib/platforms'
 
 type Kind = 'published' | 'failed' | 'draft' | 'manual'
@@ -29,9 +29,9 @@ const FILTERS: Filter[] = ['all', 'todo', 'failed', 'draft', 'published']   // Â
 const SERVER: Record<Filter, 'action' | 'failed' | 'inbox' | 'published' | undefined> = { all: undefined, todo: 'action', failed: 'failed', draft: 'inbox', published: 'published', manual: 'action' }
 const KEEP: Record<Filter, Kind[]> = { all: ['published', 'failed', 'draft', 'manual'], todo: ['failed', 'draft', 'manual'], failed: ['failed'], draft: ['draft'], published: ['published'], manual: ['manual'] }
 const FILTER_KEY = 'activity-filter'
-const NOTIF_ICON: Partial<Record<Notif['kind'], 'check' | 'close' | 'clock' | 'comment' | 'folder' | 'refresh' | 'video' | 'shield' | 'users'>> = {
+const NOTIF_ICON: Partial<Record<Notif['kind'], 'check' | 'close' | 'clock' | 'comment' | 'folder' | 'refresh' | 'video' | 'shield' | 'users' | 'bolt'>> = {
   published: 'check', failed: 'close', draft: 'clock', manual: 'clock', comments: 'comment', messages: 'comment', storage: 'folder', reconnect: 'refresh',
-  drafts_ready: 'video', new_login: 'shield', invitation: 'users', beta_signup: 'users', protocut: 'video' }
+  drafts_ready: 'video', new_login: 'shield', invitation: 'users', beta_signup: 'users', protocut: 'video', chain: 'bolt' }
 const ago = (iso: string) => {
   const m = Math.round((Date.now() - new Date(iso).getTime()) / 60000)
   if (m < 60) return t('il y a {n} min', { n: Math.max(m, 1) })
@@ -67,6 +67,7 @@ export default function Activity() {
     else if (n.kind === 'new_login') router.push('/settings/security?bloc=appareils')
     else if (n.kind === 'drafts_ready') router.push('/drafts')
     else if (n.kind === 'protocut') router.push(clipNotifPath(d))
+    else if (n.kind === 'chain') router.push(chainNotifPath(d))
     else if (d.video_id) router.push(`/video/${d.video_id}`)
     else if (d.post_id) router.push({ pathname: '/post/[id]', params: { id: String(d.post_id) } })
   }

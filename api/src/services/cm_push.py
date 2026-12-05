@@ -252,16 +252,19 @@ def _link(kind: str, data: dict) -> str:
     if kind == "beta_signup":
         return "/admin/beta"
     if kind == "chain":
-        return "/chain"
+        rule = str(data.get("rule_id") or "")
+        return f"/chain/{int(rule)}" if rule.isdigit() and int(rule) > 0 else "/chain"
     if data.get("video_id"):
         return f"/videos/{data['video_id']}"
     return "/planning"
 
 
-def _email_link(key: str, platform: Optional[str], account_id: Optional[int]) -> str:
-    """Page ouverte depuis l'e-mail d'une alerte importante."""
+def _email_link(key: str, platform: Optional[str], account_id: Optional[int], link: Optional[str] = None) -> str:
+    """Page ouverte depuis l'e-mail d'une alerte importante. `link` : celui de la cloche."""
     if key in ("reconnect", "permissions") and platform and account_id is not None:
         return f"/comptes?compte={platform}:{int(account_id)}"
+    if key == "chain" and link:
+        return link
     return {"failed": "/planning", "storage": "/reglages/stockage", "new_login": "/reglages/securite#appareils",
             "chain": "/chain"}.get(key, "/comptes")
 
@@ -397,7 +400,7 @@ class _Fanout:
                         self._web(s, *text(i, e, person.lang(s.locale)), data, e["tag"])
                 if t.email and e["email"] and prefs.wants(key, "email", *where):
                     alerts.append(cm_notif_email.Alert(uid, key, e["group"], title, body,
-                                                       _email_link(key, *where)))
+                                                       _email_link(key, *where, e["bell_data"]["link"])))
         for uid, items in self.phone_comments.items():
             person = people[uid]
             mine = [c for c in items if person.prefs.wants("comments", "phone", c.platform, c.account_id)]
@@ -617,12 +620,13 @@ async def _drafts_ready(db: AsyncSession, fan: _Fanout, audience: _Audience, sin
 
 async def notify_person(db: AsyncSession, user_id: int, key: str, *, title, body, data: Optional[dict] = None,
                         link: Optional[str] = None, ref: Optional[str] = None, ref_id: Optional[int] = None,
-                        email: bool = True) -> int:
+                        group: Optional[str] = None, email: bool = True) -> int:
     """Événement propre à une personne (« Nouvelle connexion »…), envoyé tout de suite selon ses réglages :
     cloche, téléphones, navigateurs et e-mail (si le type en a un). `title` / `body` : français (traduits par
-    src/i18n) ou fonctions de la langue. `ref` : identifiant de l'événement (jamais envoyé deux fois, et un
-    seul e-mail par `ref` dans la fenêtre du type). `ref_id` : identifiant entier unique de l'événement pour ce
-    type (id de la session pour `new_login`), réservé tel quel au lieu d'un CRC de `ref` : deux personnes ne se
+    src/i18n) ou fonctions de la langue. `ref` : identifiant de l'événement (jamais envoyé deux fois). `group` :
+    un seul e-mail par `group` (à défaut par `ref`) dans la fenêtre du type, « chain:<règle> » pour une
+    automatisation. `ref_id` : identifiant entier unique de l'événement pour ce type (id de la session pour
+    `new_login`), réservé tel quel au lieu d'un CRC de `ref` : deux personnes ne se
     volent jamais leur alerte par collision. `email=False` : pas d'e-mail d'alerte (l'appelant envoie le
     sien selon `wants(key, "email")`). Rend le nombre de téléphones servis. Ne lève jamais.
     Valide (commit) la session `db` : ce que l'appelant y a ajouté part avec ; en cas d'erreur, seul ce que cette
@@ -635,7 +639,7 @@ async def notify_person(db: AsyncSession, user_id: int, key: str, *, title, body
             phone, bell = (await fan.reserve(key, rid)) if rid is not None else (bool(fan.devices), True)
             payload = {"type": key, **(data or {})}
             fan.add([user_id], key=key, title=title, body=body, data=payload,
-                    bell_data={**payload, **({"link": link} if link else {})}, phone=phone, bell=bell, group=ref or "",
+                    bell_data={**payload, **({"link": link} if link else {})}, phone=phone, bell=bell, group=group or ref or "",
                     email=email)
             await fan.finish()
     except Exception:

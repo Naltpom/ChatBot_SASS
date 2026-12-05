@@ -69,6 +69,11 @@ def test_chain_type_for_cm_admins_with_email():
     assert cm_notif_email.INTRO["chain"] in fr and "A Chain Maker automation needs your attention." in en
     assert cm_notif_email.INTRO["chain"] not in en
     assert cm_push._email_link("chain", None, None) == "/chain"
+    assert cm_push._email_link("chain", None, None, "/chain/7") == "/chain/7"
+    assert cm_push._link("chain", {"rule_id": 7, "run_id": 31}) == "/chain/7"
+    assert cm_push._link("chain", {"rule_id": "7"}) == "/chain/7"
+    for bad in ({}, {"rule_id": 0}, {"rule_id": -3}, {"rule_id": "7/x"}, {"rule_id": True}):
+        assert cm_push._link("chain", bad) == "/chain", bad
     assert cm_push._link("chain", {}) == "/chain"
 
 
@@ -568,3 +573,27 @@ async def test_storage_emails_almost_full_then_full(pg_session, cmenv, mails):
     assert all("/reglages/stockage" in m["text"] for m in mails)
     rows = (await db.execute(select(CmNotification).order_by(CmNotification.id))).scalars().all()
     assert [r.data["link"] for r in rows] == ["/reglages/stockage", "/reglages/stockage"]
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_notify_person_chain_email_grouped_by_rule(pg_session, cmenv, mails):
+    """Automatisation : un e-mail par règle (`group`) dans la fenêtre, quel que soit l'événement (`ref`) ; la cloche
+    reçoit chaque alerte et ouvre le journal de sa règle."""
+    db = pg_session
+    a = await _user(db, "a@t.dev")
+    await db.commit()
+
+    async def alert(rule: int, run: int):
+        await cm_push.notify_person(db, a.id, "chain", title="Automatisation en échec", body=f"Exécution {run}",
+                                    data={"rule_id": rule, "run_id": run}, ref=f"chain:{rule}:run:{run}",
+                                    group=f"chain:{rule}")
+    await alert(7, 1)
+    await alert(7, 2)
+    assert len(mails) == 1 and "Exécution 1" in mails[0]["text"]
+    assert f"{settings.CM_URL.rstrip('/')}/chain/7" in mails[0]["text"]
+    await alert(8, 3)
+    assert len(mails) == 2 and "Exécution 3" in mails[1]["text"] and "/chain/8" in mails[1]["text"]
+    rows = (await db.execute(select(CmNotification).order_by(CmNotification.id))).scalars().all()
+    assert [(r.kind, r.data["link"], r.data["run_id"]) for r in rows] == [
+        ("chain", "/chain/7", 1), ("chain", "/chain/7", 2), ("chain", "/chain/8", 3)]

@@ -711,8 +711,14 @@ signé, 15 min, usage unique, donné à qui vient de s'authentifier chez la plat
   cloche avec `X-Chapote-App: cm` dans les 2 dernières minutes) ; la cloche et le navigateur la reçoivent. Sauf
   *new_login* (la personne « sur le site » pourrait être l'intrus).
 - **E-mails** (`services/cm_notif_email.py`, thème `cm_alert`) groupés par personne + type + compte dans une
-  fenêtre glissante (échec 3 h, reconnexion et permissions 24 h, stockage 6 h, nouvelle connexion 10 min). Langue :
-  celle de la personne ; en « Automatique », celle que le client envoie (`X-Chapote-Lang`).
+  fenêtre glissante (échec 3 h, reconnexion et permissions 24 h, stockage 6 h, nouvelle connexion 10 min,
+  automatisation 3 h). Langue : celle de la personne ; en « Automatique », celle que le client envoie
+  (`X-Chapote-Lang`).
+- **Automatisations** (*chain*, admins de CM) : `cm_push.notify_person(db, user_id, "chain", …,
+  data={"rule_id", "run_id"}, ref=<événement>, group="chain:<règle>")`. `ref` empêche un double envoi ; `group`
+  limite l'e-mail à un par règle dans la fenêtre, quels que soient ses événements. Cloche, navigateur et e-mail
+  ouvrent `/chain/<règle>` (`/chain` sans règle) ; l'app ouvre l'écran `/chain/<règle>` (`chainNotifPath`) depuis
+  le téléphone comme depuis son centre d'activité. Icône : éclair.
 - **API** : `GET|PATCH /api/cm/notifications/settings` (page Réglages → Notifications, web et app ; `?compte=` /
   `?account=` pour un compte), `GET /api/cm/notifications` (cloche : `unread` ne compte que ce que la personne veut
   voir), `PUT|DELETE /api/cm/web-push`, `GET|PUT /api/cm/mobile/push`. Les anciennes formes restent lues (apps
