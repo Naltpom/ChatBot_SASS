@@ -17,7 +17,7 @@ import { radius, space, useTheme } from '../../ui/theme'
 import { BROWSER_HINT } from '../accounts/logic'
 import { assetBadge, recipeSavedNote, sourceLine } from './logic'
 import { RecipeSheet } from './RecipeSheet'
-import { AuthImage, Badge, Fold, Select, ToggleRow } from './ui'
+import { AuthImage, Badge, Fold, Select } from './ui'
 import { showDialog } from '../../ui/dialog'
 import { GroupAvatar } from '../../ui/GroupAvatar'
 

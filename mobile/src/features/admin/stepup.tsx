@@ -31,7 +31,7 @@ function verify(): Promise<void> {
     let challenge: StepUpChallenge
     try { challenge = await stepUpChallenge() }
     catch (e) {
-      if (needsSetup(e)) throw new Error(t('L’administration demande la vérification en deux étapes : activez-la dans Réglages → Sécurité et connexion.'))
+      if (needsSetup(e)) throw new Error(t('L’administration demande la vérification en deux étapes : activez-la dans Réglages → Sécurité et connexion.'), { cause: e })
       throw e
     }
     await new Promise<void>((resolve, reject) => {

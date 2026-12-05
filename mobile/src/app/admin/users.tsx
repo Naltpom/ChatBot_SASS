@@ -11,7 +11,7 @@ import { locale, t } from '../../lib/i18n'
 import { useSession } from '../../lib/session'
 import { Avatar, Button, Card, Chip, Divider, Empty, Label, Msg, Row, Screen, SearchField, Seg, Sheet, Skeleton, Txt } from '../../ui/kit'
 import { showDialog } from '../../ui/dialog'
-import { space, useTheme } from '../../ui/theme'
+import { space } from '../../ui/theme'
 import {
   ROLE_LABEL, SOURCE_LABEL, STATUS_LABEL, badgesOf, choiceOf, defaultLabel, enabledOf, globalChoiceOf, memberActions, overridesOf,
   roleOf, statusOf, withChoice, type Choice, type GlobalChoice, type MemberAction,
@@ -101,7 +101,6 @@ export default function AdminUsersScreen() {
 }
 
 function PersonRow({ u, onPress }: { u: AdminUser; onPress: () => void }) {
-  const { c } = useTheme()
   const st = statusOf(u)
   const n = overridesOf(u)
   return (
