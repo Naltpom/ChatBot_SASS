@@ -83,7 +83,8 @@ REGISTRY: tuple[Feature, ...] = (
     Feature(
         key="app_chain",
         label="App Chain",
-        description="Automatisations « Quand / Et si / Alors faire ».",
+        description="Automatisations « Quand / Et si / Alors faire ». Réservée aux admins de CM : la donner à une "
+                    "autre personne ne l'ouvre pas.",
         auto_text="Admins de CM",
         auto=_cm_admin,
     ),

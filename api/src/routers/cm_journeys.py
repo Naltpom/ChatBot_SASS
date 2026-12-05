@@ -239,7 +239,7 @@ class ScheduleIn(BaseModel):
 
 @router.post("/schedule")
 async def schedule(body: ScheduleIn, db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
-    """Comptes choisis et heure : mêmes règles que toute publication (routers/cm._plan_targets, puis la vérification
+    """Comptes choisis et heure : mêmes règles que toute publication (services/cm_posts._plan_targets, puis la vérification
     du format de submit), plus l'heure minimale du parcours. Lance le temps laissé pour finaliser."""
     from src.routers import cm as cm_router
     from src.routers.tiktok import _tenant

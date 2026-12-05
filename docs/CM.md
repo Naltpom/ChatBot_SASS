@@ -437,7 +437,7 @@ Content Manager et Community Manager forment la **maison** ; Clip Maker (Proto C
 - **Droits** : `GET /api/cm/config` → `apps: {content, community, clip, chain}` (booléens, champ de premier niveau, hors
   de `features`). Fonctionnalités de `services/cm_features.py`, réglables par personne dans Administration →
   Utilisateurs : `app_content` et `app_community` (tout le monde), `app_clip` et `app_chain` (admins de CM). `clip`
-  n'est vrai que pour un admin de CM qui a `app_clip` : l'API de Proto Cut leur est réservée. Ces clés ne règlent que
+  et `chain` ne sont vrais que pour un admin de CM qui a `app_clip` / `app_chain` : ce sont des apps d'admins de CM. Ces clés ne règlent que
   l'interface, l'API ne les fait pas respecter. Sans champ `apps` : la maison seule.
 - **Espaces** : la maison compte pour un, Clip et Chain pour un chacune. Avec un seul espace (cas d'un membre), rien
   ne change à l'écran et aucune requête n'est ajoutée : ni lanceur, ni portail, ni rubrique Apps.
