@@ -16,7 +16,7 @@ export const DEFAULT_PLACEMENT = { sub_bottom: 0.71, sub_side: 0.14, hook_top: 0
 
 /** Champs que le serveur fait évoluer (rendu, notes) : repris de chaque réponse sans toucher aux réglages en cours. */
 export const SERVER_FIELDS = ['status', 'error', 'rendered_at', 'size', 'shots', 'validated_at', 'scheduled', 'scores', 'advice', 'kpis',
-  'montage_kpi', 'score', 'reason'] as const
+  'montage_kpi', 'score', 'reason', 'publication'] as const
 
 /** Champs d'un clip envoyés au serveur (brouillon, validation, finalisation). */
 export const payload = (c: Clip): DraftClip => ({
