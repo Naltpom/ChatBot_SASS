@@ -34,6 +34,7 @@ import { clearExpired, clockSkew, defaultPlannedAt, expiredJourney, markExpired,
 import { JourneyFrame, openPlanning, useNoIndex } from './shared'
 import { t } from '../../i18n'
 import { platformDef, PLATFORM_IDS } from '../../platforms'
+import { isOAuth } from '../../core/platforms.ts'
 
 const DEFAULT_LEAD = 20
 const DEFAULT_MAX = 1024 * 1024 * 1024
@@ -259,7 +260,8 @@ function AccountsStep({ st, onState }: { st: JourneyState; onState: (s: JourneyS
   }
   const common = { title: v.title, caption: v.caption || '' }
   const media = { src: null, duration: v.duration_sec }
-  const enabled = PLATFORMS.filter(p => st.platforms[p])
+  // Une émission de podcast naît d'un formulaire de Mes réseaux, pas d'une connexion pendant le parcours.
+  const enabled = PLATFORMS.filter(p => st.platforms[p] && isOAuth(p))
 
   return (
     <div className="col" style={{ gap: 16 }}>

@@ -96,5 +96,7 @@ const EN: Record<string, string> = {
   'Publicité': 'Advertising',
   'Redirection de direct': 'Live redirect',
   'Liens des Shorts': 'Shorts content links',
+  '{platform} · {word}': '{platform} · {word}',
+  'Écoutes des podcasts : comptées par Chapote sur le flux de l’émission, une par personne et par épisode sur 24 h, robots exclus.': 'Podcast listens: counted by Chapote on the show’s feed, one per person and per episode over 24 h, bots excluded.',
 }
 export default EN

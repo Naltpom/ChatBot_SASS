@@ -4,7 +4,8 @@
 // chaque compte (modifiable sur place, ou retiré). Mêmes règles que cm/src/pages/Composer.tsx.
 // Paramètres : `asset` (vidéo de la bibliothèque) et `proposal` (brouillon automatique « À valider »).
 // Nature (dès qu'un compte Threads ou une Page Facebook est connecté) : vidéo, image, texte ou carrousel (Threads) ;
-// les comptes d'un réseau qui ne l'accepte pas sont grisés.
+// son MP3 ou M4A dès qu'une émission de podcast est visible et que le serveur l'annonce ; les comptes d'un réseau qui
+// ne l'accepte pas sont grisés.
 import * as Haptics from 'expo-haptics'
 import { Image } from 'expo-image'
 import * as ImagePicker from 'expo-image-picker'
@@ -35,7 +36,7 @@ import {
 } from '../features/planning/compose'
 import { AccountSheet } from '../features/planning/AccountSheet'
 import { LibrarySheet } from '../features/planning/LibrarySheet'
-import { apiUrl, useAuthHeaders } from '../features/planning/media'
+import { apiUrl, pickSound, useAuthHeaders } from '../features/planning/media'
 import type { Common, Media } from '../features/planning/Panels'
 import { APP_PLATFORMS, PLATFORM_IDS, can } from '../lib/platforms'
 import { accountDetail, composerUi, PLATFORM_UI } from '../lib/platforms-ui'
@@ -83,9 +84,10 @@ export default function NewPost() {
 
   const [video, setVideo] = useState<PickedVideo | null>(null)
   const [asset, setAsset] = useState<Asset | null>(null)
-  // Nature de la publication ; image (Threads, Facebook) et éléments d'un carrousel (Threads).
+  // Nature de la publication ; image (Threads, Facebook), éléments d'un carrousel (Threads) et son (podcast).
   const [kind, setKind] = useState<PostKind>('video')
   const [image, setImage] = useState<PickedVideo | null>(null)
+  const [sound, setSound] = useState<PickedVideo | null>(null)
   const [items, setItems] = useState<PickedVideo[]>([])
   const [title, setTitle] = useState('')
   const [caption, setCaption] = useState('')
@@ -113,7 +115,7 @@ export default function NewPost() {
   useEffect(() => (navigation as any).addListener('beforeRemove', (e: any) => {
     // Retour (bouton du haut, geste, touche Android) : d'abord l'étape d'avant.
     if (!published.current && step > 1 && progress == null) { e.preventDefault(); setStep(x => (x - 1) as 1 | 2); return }
-    if (published.current || ask || (!video && !asset && !image && !items.length && !title.trim() && !caption.trim())) return
+    if (published.current || ask || (!video && !asset && !image && !sound && !items.length && !title.trim() && !caption.trim())) return
     e.preventDefault()
     const leave = () => navigation.dispatch(e.data.action)
     AsyncStorage.getItem('cm.feedback.asked').then(v => {
@@ -121,7 +123,7 @@ export default function NewPost() {
       AsyncStorage.setItem('cm.feedback.asked', String(Date.now())).catch(() => {})
       setAsk(() => leave)
     }).catch(leave)
-  }), [navigation, video, asset, image, items, title, caption, ask, step, progress])
+  }), [navigation, video, asset, image, sound, items, title, caption, ask, step, progress])
   const answer = (reason: AbandonReason | null) => {
     if (reason) sendFeedback(reason, reason === 'other' ? otherText.trim() : undefined).catch(() => {})
     const go = ask; setAsk(null); go?.()
@@ -154,22 +156,23 @@ export default function NewPost() {
   const restored = useRef(false)
   const [resumed, setResumed] = useState(false)
   type Draft = { title: string; caption: string; picked: string[]; when: 'now' | 'at'; at: string; sameTime: boolean; video: PickedVideo | null; rights: Rights | ''; rightsNote: string; savedAt: number; step?: 1 | 2 | 3; kids?: '' | 'yes' | 'no'; ai?: boolean
-    kind?: PostKind; image?: PickedVideo | null; items?: PickedVideo[] }
+    kind?: PostKind; image?: PickedVideo | null; items?: PickedVideo[]; sound?: PickedVideo | null }
   useEffect(() => {
     if (!fresh || restored.current || !accounts.data) return
     restored.current = true
     AsyncStorage.getItem(draftKey).then(raw => {
       if (!raw) return
       const d = JSON.parse(raw) as Draft
-      if (Date.now() - d.savedAt > 7 * 864e5 || (!d.title && !d.caption && !d.video && !d.image && !d.items?.length)) return
+      if (Date.now() - d.savedAt > 7 * 864e5 || (!d.title && !d.caption && !d.video && !d.image && !d.sound && !d.items?.length)) return
       setTitle(d.title); setCaption(d.caption); setWhen(d.when); setSameTime(d.sameTime); setRights(d.rights); setRightsNote(d.rightsNote)
       setKids(d.kids || ''); setAi(!!d.ai)
       if (new Date(d.at).getTime() > Date.now()) setAt(new Date(d.at))
       if (d.video) setVideo(d.video)
       if (d.kind) setKind(d.kind)
       if (d.image) setImage(d.image)
+      if (d.sound) setSound(d.sound)
       if (d.items?.length) setItems(d.items)
-      if (d.step && (d.video || d.image || d.items?.length || d.kind === 'text')) setStep(d.step === 3 ? 2 : d.step)
+      if (d.step && (d.video || d.image || d.sound || d.items?.length || d.kind === 'text')) setStep(d.step === 3 ? 2 : d.step)
       add((accounts.data || []).filter(a => d.picked.includes(accKey(a))))
       setResumed(true)
     }).catch(() => {})
@@ -177,15 +180,15 @@ export default function NewPost() {
   useEffect(() => {
     if (!fresh || !restored.current || asset) return
     const t = setTimeout(() => {
-      const d: Draft = { title, caption, picked, when, at: at.toISOString(), sameTime, video, rights, rightsNote, savedAt: Date.now(), step, kids, ai, kind, image, items }
+      const d: Draft = { title, caption, picked, when, at: at.toISOString(), sameTime, video, rights, rightsNote, savedAt: Date.now(), step, kids, ai, kind, image, items, sound }
       AsyncStorage.setItem(draftKey, JSON.stringify(d)).catch(() => {})
     }, 600)
     return () => clearTimeout(t)
-  }, [title, caption, picked, when, at, sameTime, video, rights, rightsNote, step, kids, ai, kind, image, items]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [title, caption, picked, when, at, sameTime, video, rights, rightsNote, step, kids, ai, kind, image, items, sound]) // eslint-disable-line react-hooks/exhaustive-deps
   const clearDraft = () => AsyncStorage.removeItem(draftKey).catch(() => {})
   const restart = () => {
     clearDraft(); setResumed(false); setTitle(''); setCaption(''); setVideo(null); setPicked([]); setRights(''); setRightsNote(''); setWhen('at'); setAt(earliestSlot()); setStep(1); setKids(''); setAi(false)
-    setKind('video'); setImage(null); setItems([])
+    setKind('video'); setImage(null); setItems([]); setSound(null)
   }
 
   const add = (list: Account[]) => {
@@ -313,6 +316,15 @@ export default function NewPost() {
       if (!title.trim()) setTitle(titleFromFile(name))
     } catch (e) { showDialog(t('Galerie indisponible'), (e as Error).message) }
   }
+  const chooseSoundFile = async () => {
+    try {
+      const r = await pickSound()
+      if (!r) return
+      if (r.error !== undefined) { showDialog(t(r.error)); return }
+      setSound({ uri: r.file.uri, name: r.file.name, size: r.file.size, duration: null, mime: r.file.type || null }); setErr('')
+      if (!title.trim()) setTitle(titleFromFile(r.file.name))
+    } catch { showDialog(t('Lecture du fichier impossible.')) }
+  }
   const pickItems = async () => {
     try {
       await ImagePicker.requestMediaLibraryPermissionsAsync().catch(() => null)
@@ -338,8 +350,8 @@ export default function NewPost() {
   const isVideo = kind === 'video'
   const state: ComposeState = {
     kind, items: items.length, caption,
-    hasVideo: isVideo ? !!video || !!asset : kind === 'image' ? !!image : kind === 'carousel' ? items.length > 0 : true,
-    size: isVideo ? (video ? video.size : null) : kind === 'image' && image ? image.size : null,
+    hasVideo: isVideo ? !!video || !!asset : kind === 'image' ? !!image : kind === 'audio' ? !!sound : kind === 'carousel' ? items.length > 0 : true,
+    size: isVideo ? (video ? video.size : null) : kind === 'image' && image ? image.size : kind === 'audio' && sound ? sound.size : null,
     duration: isVideo ? (video ? video.duration : asset ? asset.duration_sec : null) : null,
     title, chosen, opts, creators, when, at, sameTime, times, coverImage: isVideo && !!cover,
   }
@@ -408,7 +420,7 @@ export default function NewPost() {
     }
     setReview(false); setErr(''); setErrCode(null); setProgress(0)
     const s = { ...state, caption, rights: isVideo ? rights || undefined : undefined, rightsNote }
-    const file = isVideo ? video : kind === 'image' ? image : null
+    const file = isVideo ? video : kind === 'image' ? image : kind === 'audio' ? sound : null
     // Brouillon : la publication est envoyée mais rien ne part (cibles DRAFT), elle attend dans Brouillons.
     const createPost = (body: unknown) => createPostApi(asDraft ? { ...(body as object), draft: true } : body)
     try {
@@ -507,7 +519,8 @@ export default function NewPost() {
       {busy ? (
         <>
           <Txt small muted numberOfLines={2} accessibilityRole="text">
-            {kind === 'image' && image ? pct >= 100 ? t('Image envoyée · préparation de la publication…') : t('Envoi de l’image… {pct} %', { pct })
+            {kind === 'audio' && sound ? pct >= 100 ? t('Son envoyé · préparation de la publication…') : t('Envoi du son… {pct} %', { pct })
+              : kind === 'image' && image ? pct >= 100 ? t('Image envoyée · préparation de la publication…') : t('Envoi de l’image… {pct} %', { pct })
               : kind === 'carousel' ? pct >= 100 ? t('Fichiers envoyés · préparation de la publication…') : t('Envoi des fichiers… {pct} %', { pct })
               : isVideo && video && !asset ? pct >= 100 ? t('Vidéo envoyée · préparation de la publication…') : `${t('Envoi de la vidéo… {pct} %', { pct })}${video.size ? ` (${fmtSize(video.size * (progress || 0))} / ${fmtSize(video.size)})` : ''}` : t('Envoi…')}
           </Txt>
@@ -530,7 +543,7 @@ export default function NewPost() {
     </View>
   )
 
-  const labels = [kind === 'image' ? t('Votre image') : kind === 'text' ? t('Votre texte') : kind === 'carousel' ? t('Votre carrousel') : t('Votre vidéo'), t('Comptes et date'), t('Réglages')]
+  const labels = [kind === 'image' ? t('Votre image') : kind === 'audio' ? t('Votre son') : kind === 'text' ? t('Votre texte') : kind === 'carousel' ? t('Votre carrousel') : t('Votre vidéo'), t('Comptes et date'), t('Réglages')]
   const media: Media = { duration: state.duration,
     source: video ? video.uri : asset && headers ? { uri: apiUrl(asset.stream || `/api/cm/assets/${asset.id}/stream`, org), headers } : null }
   const common: Common = { title, caption }
@@ -552,7 +565,9 @@ export default function NewPost() {
     const o = opts[accKey(a)]
     return o ? recapOf(a, o, common, { privacyLabel: v => (TIKTOK_PRIVACY[v] ? t(TIKTOK_PRIVACY[v]) : v), coverImage: isVideo && !!cover, fmtMs: ms => fmtMs(ms / 1000), kind }) : []
   }
-  const pickers = kind === 'image' ? (
+  const pickers = kind === 'audio' ? (
+    <Button icon="mic" title={sound ? t('Autre son') : t('Choisir un son')} disabled={busy} onPress={chooseSoundFile} />
+  ) : kind === 'image' ? (
     <Button icon="upload" title={image ? t('Autre image') : t('Choisir une image')} disabled={busy} onPress={pickImage} />
   ) : kind === 'carousel' ? (
     items.length < maxItems ? <Button icon="plus" title={items.length ? t('Ajouter des fichiers') : t('Choisir les images ou vidéos')} disabled={busy} onPress={pickItems} /> : null
@@ -562,7 +577,8 @@ export default function NewPost() {
       <Button icon="upload" title={video ? t('Autre fichier') : t('Fichier')} disabled={busy} onPress={pickVideo} style={{ flex: 1 }} />
     </Row>
   )
-  const mediaHint = kind === 'image' ? t('JPEG ou PNG, 8 Mo au plus (10 Mo pour une Page Facebook). Threads et Pages Facebook.')
+  const mediaHint = kind === 'audio' ? t('MP3 ou M4A, gardé tel quel : un épisode de podcast, {max} au plus.', { max: config ? fmtSize(config.max_upload_bytes) : t('1 Go') })
+    : kind === 'image' ? t('JPEG ou PNG, 8 Mo au plus (10 Mo pour une Page Facebook). Threads et Pages Facebook.')
     : kind === 'carousel' ? t('De {min} à {max} images ou vidéos, dans l’ordre choisi. Threads seulement.', { min: minItems, max: maxItems })
     : kind === 'text' ? t('Publication texte, sans image ni vidéo : Threads et Pages Facebook. Écrivez-la ci-dessous.')
     : t('MP4 ou MOV, vertical, {max} au plus', { max: config ? fmtSize(config.max_upload_bytes) : t('1 Go') })
@@ -588,7 +604,17 @@ export default function NewPost() {
                 options={kinds.map(k => [k, t(KIND_LABEL[k])] as [PostKind, string])} />
             ) : null}
             <View style={{ backgroundColor: c.surface, borderRadius: radius.lg, padding: space.lg, gap: space.md, borderWidth: StyleSheet.hairlineWidth, borderColor: c.border }}>
-              {kind === 'image' ? (image ? (
+              {kind === 'audio' ? (sound ? (
+                <Row gap={space.md}>
+                  <View style={{ width: 56, height: 56, borderRadius: radius.sm, backgroundColor: c.surface2, alignItems: 'center', justifyContent: 'center' }}>
+                    <Icon name="mic" size={24} color={c.muted} />
+                  </View>
+                  <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
+                    <Txt bold numberOfLines={2}>{sound.name}</Txt>
+                    <Txt size={12} muted>{sound.size ? fmtSize(sound.size) : t('taille inconnue')}</Txt>
+                  </View>
+                </Row>
+              ) : null) : kind === 'image' ? (image ? (
                 <Row gap={space.md} style={{ alignItems: 'flex-start' }}>
                   <Image source={{ uri: image.uri }} style={{ width: 96, height: 128, borderRadius: radius.sm, backgroundColor: c.surface2 }} contentFit="cover" accessibilityLabel={t('Image choisie')} />
                   <View style={{ flex: 1, minWidth: 0, gap: 4 }}>

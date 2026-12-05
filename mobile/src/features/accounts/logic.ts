@@ -3,7 +3,7 @@
 // ici seulement ce qui est propre à l'app.
 import type { Account, Config, Group, Platform } from '../../lib/api'
 import { PLATFORM_ORDER } from '../../core/accounts.ts'
-import { APP_PLATFORMS, configEnabled, PLATFORM_IDS, platformDef, type ConfigFlag } from '../../lib/platforms.ts'
+import { APP_PLATFORMS, configEnabled, isOAuth, PLATFORM_IDS, platformDef, type ConfigFlag } from '../../lib/platforms.ts'
 
 export * from '../../core/accounts.ts'
 
@@ -22,10 +22,18 @@ export function connectEnabled(config: Pick<Config, ConfigFlag> | null, p: Platf
   return configEnabled(config, p)
 }
 
-/** Plateformes proposées à la connexion (inscription, fiche d'un groupe) : Threads et Pages Facebook seulement quand
- *  le serveur les ouvre ; les autres toujours (leur page dit si le module est indisponible). */
+/** Plateformes proposées à la connexion par leur page d'autorisation (inscription, fiche d'un groupe) : Threads et
+ *  Pages Facebook seulement quand le serveur les ouvre, les autres toujours (leur page dit si le module est
+ *  indisponible). Une plateforme sans OAuth (émission de podcast) n'y est jamais : elle naît d'un formulaire de Mes
+ *  réseaux, dans mon tiroir. */
 export const offeredPlatforms = (config: Parameters<typeof connectEnabled>[0]): Platform[] =>
-  PLATFORM_ORDER.filter(p => !platformDef(p).optIn || connectEnabled(config, p))
+  PLATFORM_ORDER.filter(p => isOAuth(p) && (!platformDef(p).optIn || connectEnabled(config, p)))
+
+/** Choix de « Connecter un compte » dans Mes réseaux, dans l'ordre du registre : page d'autorisation de la plateforme
+ *  (`oauth`) ou formulaire propre (`form` : émission de podcast) ; `enabled` faux si le serveur ne l'ouvre pas. */
+export interface ConnectChoice { platform: Platform; mode: 'oauth' | 'form'; enabled: boolean }
+export const connectChoices = (config: Parameters<typeof connectEnabled>[0]): ConnectChoice[] =>
+  PLATFORM_ORDER.map(p => ({ platform: p, mode: isOAuth(p) ? 'oauth' : 'form', enabled: connectEnabled(config, p) }))
 
 export const groupsOf = <G extends Group>(groups: G[], a: Pick<Account, 'platform' | 'id'>) =>
   groups.filter(g => g.accounts.some(x => x.platform === a.platform && x.id === a.id))

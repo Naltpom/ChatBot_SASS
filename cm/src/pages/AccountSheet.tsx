@@ -5,15 +5,17 @@
 // le propriétaire du compte seulement (la personne à qui il appartient ; le serveur le dit par `can_manage`),
 // « Changer de propriétaire » et « Déconnecter le compte ». Le serveur applique la même règle.
 // Compte déconnecté (gardé, statut « disconnected ») : « Reconnecter » et, pour le propriétaire, « Supprimer les données ».
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
+// Un compte né d'un formulaire de Chapote (émission de podcast) montre aussi ses réglages (ACCOUNT_SETTINGS).
+import { lazy, Suspense, useEffect, useRef, useState, type ComponentType, type FormEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { Link, useNavigate } from 'react-router-dom'
-import { disconnect, PLATFORM_LABEL, syncAccount, transferAccount, type Group } from '../api'
+import { disconnect, PLATFORM_LABEL, syncAccount, transferAccount, type Group, type Platform } from '../api'
 import { canManage, canReconnect, type ManagedAccount } from '../api/comptes'
 import { accountAccess, type AccountAccessPerson } from '../api/partage'
-import { Avatar, Delta, Icon, Msg, Sheet } from '../components/ui'
+import { Avatar, Delta, Icon, Msg, Sheet, Skeleton } from '../components/ui'
 import { confirmDialog } from '../components/confirm'
-import { fmtDateTime, short } from '../format'
+import { metricWord } from '../core/planning-actions.ts'
+import { cap, fmtDateTime, short } from '../format'
 import { useSession } from '../session'
 import { t } from '../i18n'
 import { accountKey, isDisconnected, profileUrl, stateOf } from './accounts-logic'
@@ -23,6 +25,13 @@ import { GroupAvatar } from '../components/GroupAvatar'
 import { GroupEditor } from '../components/groups'
 
 const ROLE_LABEL = { admin: 'Admin', editor: 'Peut publier', viewer: 'Lecture seule' } as const
+
+/** Réglages propres au compte, chargés avec la fiche : `owner` = la personne à qui il appartient (réglages réservés),
+ *  `onChanged` : message après un enregistrement (nom ou image du compte changés). */
+type SettingsProps = { id: number; onChanged: (text: string) => void }
+const ACCOUNT_SETTINGS: Partial<Record<Platform, ComponentType<SettingsProps>>> = {
+  podcast: lazy(() => import('./podcasts/PodcastSettings')),
+}
 
 export function AccountSheet({ a, groups, busy, onClose, onReconnect, onChanged }: {
   a: ManagedAccount; groups: Group[]; busy: boolean; onClose: () => void; onReconnect: () => void
@@ -52,6 +61,7 @@ export function AccountSheet({ a, groups, busy, onClose, onReconnect, onChanged 
   const cm = cmPlatform(a.platform)
   const statsNote = cm?.statsPending?.(config) ?? null
   const SheetPublication = cm?.SheetPublication
+  const Settings = ACCOUNT_SETTINGS[a.platform]
   // Déconnecté : ses groupes viennent de la liste des comptes (les groupes n'exposent que les comptes actifs).
   const mine = gone ? groups.filter(g => a.groups?.includes(g.id))
     : groups.filter(g => g.accounts.some(x => x.platform === a.platform && x.id === a.id))
@@ -88,7 +98,7 @@ export function AccountSheet({ a, groups, busy, onClose, onReconnect, onChanged 
   const stats = a.stats_available && a.stats ? a.stats : null
   const kpis = (stats ? [
     { label: t('Abonnés'), value: stats.followers, delta: stats.delta_followers },
-    { label: t('Vues'), value: stats.views, delta: stats.delta_views },
+    { label: cap(t(metricWord(a.platform, 'views'))), value: stats.views, delta: stats.delta_views },
     { label: t('J’aime'), value: stats.likes, delta: null },
     { label: t('Vidéos'), value: stats.videos, delta: null },
   ] : []).filter(k => k.value != null)
@@ -143,6 +153,12 @@ export function AccountSheet({ a, groups, busy, onClose, onReconnect, onChanged 
           <section className="acc-kpis" aria-label={t('Chiffres')}>
             {kpis.map(k => <Kpi key={k.label} label={k.label} value={short(k.value)} delta={k.delta} />)}
           </section>
+        )}
+
+        {Settings && (
+          <Suspense fallback={<Skeleton h={160} />}>
+            <Settings id={a.id} onChanged={text => onChanged({ kind: 'ok', text })} />
+          </Suspense>
         )}
 
         {!gone && <nav className="card set-card set-list" aria-label={t('Raccourcis')}>

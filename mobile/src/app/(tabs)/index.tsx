@@ -17,12 +17,11 @@ import { useNoAccount } from '../../features/steps'
 import { Button, Chip, Delta, Empty, Msg, PlatformLogo, Row, SearchField, Skeleton, Txt } from '../../ui/kit'
 import { radius, space, useTheme } from '../../ui/theme'
 import {
-  byDay, dayCount, dayKey, dayRows, extrasByDay, filterByStatus, filterItems, fromKey, groupItems, groupOf, openTarget, periodSummary,
-  searchRange, searchSections, shiftKey, shownExtras, weekKeys, weekRange, parseStatusFilter, STATUS_CHOICES, STATUS_CHOICE_LABEL,
+  byDay, dayCount, dayKey, dayRows, filterByStatus, filterItems, fromKey, groupItems, groupOf, openTarget, periodSummary,
+  searchRange, searchSections, shiftKey, weekKeys, weekRange, parseStatusFilter, STATUS_CHOICES, STATUS_CHOICE_LABEL,
   type PlanGroup, type StatusFilter,
 } from '../../features/planning/calendar'
 import { PlanRow } from '../../features/planning/ui'
-import { PlanningExtra } from '../../features/planning/PlanningExtra'
 import { ForecastBlock, useForecastShown } from '../../features/planning/Forecast'
 import { usePlanMenu, type Notice } from '../../features/planning/PlanMenu'
 import { allVideos, countKey } from '../../features/planning/menu'
@@ -106,9 +105,6 @@ function PlanningScreen() {
   const days = useMemo(() => byDay(shown), [shown])
   const stats = useMemo(() => new Map((cal.data?.days || []).map(d => [d.day, d])), [cal.data])
   const dayGroups = useMemo(() => groupItems(days.get(selected) || []), [days, selected])
-  const extras = useMemo(() => extrasByDay(cal.data?.extras), [cal.data])
-  const filtered = platforms.length > 0 || status.length > 0
-  const dayExtras = shownExtras(extras.get(selected), filtered)
   const results = useMemo(() => (search && found.data ? searchSections(filterByStatus(filterItems(found.data.items, platforms, 'all'), status)) : []), [search, found.data, platforms, status])
   const summary = useMemo(() => periodSummary(items), [items])
   const weekFollowers = (cal.data?.days || []).reduce((s, d) => s + (d.followers_delta || 0), 0)
@@ -156,7 +152,7 @@ function PlanningScreen() {
   useEffect(() => { setPlatforms(ps => ps.filter(p => connected.includes(p))) }, [connected])
   const togglePlatform = (p: Platform) => setPlatforms(ps => (ps.includes(p) ? ps.filter(x => x !== p) : [...ps, p]))
 
-  const rows = dayRows({ groups: dayGroups, extras: extras.get(selected), filtered, search: search ? results : null })
+  const rows = dayRows({ groups: dayGroups, search: search ? results : null })
   const isPast = selected < today
   const dayStats = stats.get(selected)
   const title = selected === today ? t('Aujourd’hui {date}', { date: fromKey(selected).toLocaleDateString(locale(), { day: 'numeric', month: 'short' }) })
@@ -185,13 +181,13 @@ function PlanningScreen() {
       ) : null}
       {!search ? (
         <>
-          <WeekStrip touchRef={onStrip} selected={selected} today={today} count={k => dayCount(groupItems(days.get(k) || []), extras.get(k), filtered, allVideos)}
+          <WeekStrip touchRef={onStrip} selected={selected} today={today} count={k => dayCount(groupItems(days.get(k) || []), allVideos)}
             onSelect={k => { Haptics.selectionAsync().catch(() => {}); setSelected(k) }} />
           <Row style={{ justifyContent: 'space-between' }}>
             <View style={{ flex: 1, gap: 2 }}>
               <Txt bold size={18} accessibilityRole="header">{title}</Txt>
               <Row gap={10} wrap>
-                {dayGroups.length || !dayExtras.length ? <Txt small muted>{dayGroups.length ? t(countKey(dayGroups.length, allVideos(dayGroups)), { n: dayGroups.length }) : isPast ? t('Aucune publication') : t('Rien de prévu')}</Txt> : null}
+                <Txt small muted>{dayGroups.length ? t(countKey(dayGroups.length, allVideos(dayGroups)), { n: dayGroups.length }) : isPast ? t('Aucune publication') : t('Rien de prévu')}</Txt>
                 {dayStats?.followers_delta ? <Row gap={4}><Delta value={dayStats.followers_delta} /><Txt small muted>{t('abonnés')}</Txt></Row> : null}
               </Row>
             </View>
@@ -250,9 +246,8 @@ function PlanningScreen() {
       <View style={{ flex: 1, backgroundColor: c.bg }}>
         <FlatList
           data={rows}
-          keyExtractor={r => (r.type === 'head' ? `h-${r.day}` : r.type === 'extra' ? `x-${r.x.group}` : r.g.key)}
-          renderItem={({ item: r }) => r.type === 'extra' ? <Animated.View style={face}><PlanningExtra x={r.x} /></Animated.View>
-            : r.type === 'head'
+          keyExtractor={r => (r.type === 'head' ? `h-${r.day}` : r.g.key)}
+          renderItem={({ item: r }) => r.type === 'head'
             ? <Txt bold size={15} style={{ marginTop: space.sm }} accessibilityRole="header">
                 {fromKey(r.day).toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'short', year: 'numeric' }).replace(/^./, x => x.toUpperCase())}
               </Txt>

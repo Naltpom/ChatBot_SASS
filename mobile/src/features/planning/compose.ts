@@ -17,23 +17,27 @@ const composerOf = (p: string): Composer<Opts> => (appPlatform(p) ?? APP_PLATFOR
 /** Plateforme d'une clé « tiktok:12 » (null si la clé ne commence pas par une plateforme connue) : registre partagé. */
 export { platformOfKey }
 
-// ——— Nature de la publication (vidéo, image, texte, carrousel) ———
+// ——— Nature de la publication (vidéo, image, texte, carrousel, son) ———
 
 /** Ce réseau accepte-t-il cette nature de publication ? Sans config.post_kinds (serveur plus ancien) : les natures
  *  du registre partagé (`kinds`). */
 export function kindAllows(config: Pick<Config, 'post_kinds'> | null | undefined, kind: PostKind, platform: Platform): boolean {
   return (config?.post_kinds?.[kind] ?? platformsWhere(d => d.kinds.includes(kind))).includes(platform)
 }
-/** Natures proposées : la vidéo toujours, les autres dès qu'un des comptes les accepte. */
+/** Natures proposées : la vidéo toujours, les autres dès qu'un des comptes les accepte. Le son seulement si le serveur
+ *  l'annonce (config.post_kinds.audio) : un serveur qui ne le connaît pas refuserait la publication. */
 export function offeredKinds(config: Pick<Config, 'post_kinds'> | null | undefined, accounts: Pick<Account, 'platform'>[]): PostKind[] {
-  return (['video', 'image', 'text', 'carousel'] as PostKind[]).filter(k => k === 'video' || accounts.some(a => kindAllows(config, k, a.platform)))
+  return (['video', 'image', 'text', 'carousel', 'audio'] as PostKind[]).filter(k => k === 'video'
+    || ((k !== 'audio' || !!config?.post_kinds?.audio) && accounts.some(a => kindAllows(config, k, a.platform))))
 }
-// Story (Instagram) et son (podcast) : connus pour l'affichage, absents des natures proposées (offeredKinds).
+// Story (Instagram) : connue pour l'affichage, absente des natures proposées (offeredKinds).
 export const KIND_LABEL: Record<PostKind, string> = { video: 'Vidéo', image: 'Image', text: 'Texte', carousel: 'Carrousel', story: 'Story', audio: 'Son' }
 /** Pourquoi ce compte ne peut pas recevoir cette nature de publication (ou null). */
 export function kindProblem(config: Pick<Config, 'post_kinds'> | null | undefined, kind: PostKind, platform: Platform): string | null {
   if (kindAllows(config, kind, platform)) return null
   if (kind === 'carousel') return 'Carrousel : Threads seulement'   // texte figé (clé i18n), seul Threads en accepte
+  if (kind === 'audio') return 'Son : podcast seulement'            // idem, seul le podcast en accepte
+  if (kind !== 'video' && kindAllows(config, 'audio', platform)) return 'Vidéo ou son seulement'
   return kind === 'video' ? 'Vidéo impossible' : 'Vidéo seulement'
 }
 /** Nombre d'éléments d'un carrousel : de 2 à threads_carousel_max (20). */
@@ -166,11 +170,15 @@ export function stepProblems(s: ComposeState, config: Config | null, now = Date.
   if (kind === 'carousel') {
     const [min, max] = carouselRange(config), n = s.items || 0
     if (n < min || n > max) content.push(`Choisissez de ${min} à ${max} images ou vidéos.`)
-  } else if (!s.hasVideo && kind !== 'text') content.push(kind === 'image' ? 'Choisissez une image.' : 'Choisissez une vidéo.')
+  } else if (!s.hasVideo && kind !== 'text') {
+    content.push(kind === 'image' ? 'Choisissez une image.' : kind === 'audio' ? 'Choisissez un son (MP3 ou M4A).' : 'Choisissez une vidéo.')
+  }
   if (!s.title.trim()) content.push('Donnez un titre à la publication.')
   if (!s.chosen.length) targets.push('Choisissez au moins un compte.')
   if (postOrg(s.chosen, null).mixed) targets.push('Choisissez des comptes d’un même propriétaire (une publication par propriétaire).')
-  if (kind === 'video' && s.size != null && config && s.size > config.max_upload_bytes) content.push(`Vidéo trop volumineuse (${fmtSize(config.max_upload_bytes)} au plus).`)
+  if ((kind === 'video' || kind === 'audio') && s.size != null && config && s.size > config.max_upload_bytes) {
+    content.push(`${kind === 'audio' ? 'Son trop volumineux' : 'Vidéo trop volumineuse'} (${fmtSize(config.max_upload_bytes)} au plus).`)
+  }
   const soon = (d: Date) => (d.getTime() < now - 60000 ? 'déjà passée' : d.getTime() < earliestSlot(new Date(now)).getTime() - 60000 ? 'trop proche (15 minutes d’avance au minimum)' : null)
   if (s.when === 'at' && s.sameTime && soon(s.at)) targets.push(soon(s.at) === 'déjà passée' ? "L'heure choisie est déjà passée." : `L'heure choisie est ${soon(s.at)}.`)
   for (const a of s.chosen) {
@@ -247,7 +255,7 @@ export function buildTarget(a: Account, o: Opts, s: Pick<ComposeState, 'when' | 
   return { platform: a.platform, account_id: a.id, scheduled_at, options: composerOf(a.platform).toApi(o, { kind, coverImage: s.coverImage }) }
 }
 
-/** Corps de POST /api/cm/posts : vidéo ou image du téléphone (file_name + video_size), vidéo de la bibliothèque
+/** Corps de POST /api/cm/posts : vidéo, image ou son du téléphone (file_name + video_size), vidéo de la bibliothèque
  *  (asset_id), texte seul (video_size 0), ou éléments d'un carrousel (items). `kind` envoyé hors vidéo. */
 export function buildBody(org: number | null, s: ComposeState & { caption: string; rights?: string; rightsNote?: string },
   media: { kind: 'file'; name: string; size: number } | { kind: 'asset'; id: number } | { kind: 'none' } | { kind: 'items'; items: { name: string; size: number }[] }) {

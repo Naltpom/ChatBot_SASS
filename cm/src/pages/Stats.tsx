@@ -30,10 +30,15 @@ import { useLoad, useSession } from '../session'
 import { LiveCount, SearchBox, SortControl, SortTh, useListState, type ListState } from '../components/list'
 import { locale, t } from '../i18n'
 import { can, cmPlatform } from '../platforms'
+import { metricWord } from '../core/planning-actions.ts'
+import { isOAuth, isPlatform } from '../core/platforms.ts'
 import {
   BREAKDOWN_PAGE, breakdownMode, DOW, gainsByPlatform, insights, overviewDays, periodText, SLOTS, slotGrid, slotText, splitIdle,
   splitPeriods, sumGained, trend, trendText, type Insight, type SlotGrid, type Tr,
 } from '../core/stats.ts'
+
+/** Compte né d'un formulaire de Chapote (émission de podcast) : ses chiffres ne viennent d'aucune API extérieure. */
+const byForm = (p: string) => isPlatform(p) && !isOAuth(p)
 
 /** Lignes montrées avant « Voir plus » dans le tableau par groupe / par compte. */
 const PAGE = BREAKDOWN_PAGE.wide
@@ -88,7 +93,8 @@ type AccSort = 'views' | 'posts' | 'engagement_rate' | 'followers' | 'followers_
 const ACC_SORTS: [AccSort, string][] = [['views', 'Vues'], ['followers', 'Abonnés'], ['followers_delta', 'Abonnés gagnés'],
   ['engagement_rate', 'Engagement'], ['posts', 'Publications'], ['likes', 'J’aime'], ['name', 'Nom']]
 
-type Row = { key: string; name: string; sub: ReactNode; avatar: ReactNode; r: AccountStats | GroupStats; posts: number; open: () => void }
+/** `views` : mot du chiffre des vues (écoutes d'une émission ; groupe sur plusieurs plateformes : vues). */
+type Row = { key: string; name: string; sub: ReactNode; avatar: ReactNode; r: AccountStats | GroupStats; posts: number; views: string; open: () => void }
 
 /** Tableau par groupe ou par compte : tableau sur ordinateur, liste sur téléphone ; 10 lignes puis « voir plus ». */
 function Breakdown({ rows, list, by, setBy, hasGroups, total }: {
@@ -151,7 +157,7 @@ function Breakdown({ rows, list, by, setBy, hasGroups, total }: {
                   {x.avatar}
                   <span className="grow" style={{ minWidth: 0 }}>
                     <span className="ellipsis strong" style={{ display: 'block' }}>{x.name}</span>
-                    <span className="metrics"><span><b>{short(x.r.views)}</b> {t('vues')}</span><span><b>{num(x.r.posts)}</b> {t('publ.')}</span><span><b>{pct(x.r.engagement_rate)}</b></span></span>
+                    <span className="metrics"><span><b>{short(x.r.views)}</b> {t(x.views)}</span><span><b>{num(x.r.posts)}</b> {t('publ.')}</span><span><b>{pct(x.r.engagement_rate)}</b></span></span>
                   </span>
                   <span className="num" style={{ textAlign: 'right' }}>
                     <span className="strong" style={{ display: 'block' }}>{short(x.r.followers)}</span>
@@ -195,7 +201,7 @@ function PlatformTable({ d, gains, gainedTotal }: { d: DetailedStats; gains: Par
             </div>
             <div className="ptable-nums">
               <span><b>{has(p, 'followers') ? short(p.followers) : '—'}</b>{p.followers_delta ? <> <Delta value={p.followers_delta} /></> : null}<i>{t('abonnés')}</i></span>
-              <span><b>{short(g?.views ?? p.views)}</b><i>{t('vues')}</i></span>
+              <span><b>{short(g?.views ?? p.views)}</b><i>{t(metricWord(p.platform, 'views'))}</i></span>
               <span><b>{pct(p.engagement_rate)}</b><i>{t('engagement')}</i></span>
             </div>
             {share != null && <div className="bar" title={t('{n} % des vues de la période', { n: Math.round(100 * share) })}><span style={{ width: `${Math.max(2, Math.round(100 * share))}%`, background: cmPlatform(p.platform)?.color }} /></div>}
@@ -252,13 +258,13 @@ export default function Stats() {
   const toTop = () => window.scrollTo({ top: 0, behavior: 'smooth' })
   const rows: Row[] = !d ? [] : by === 'groups'
     ? statGroups.map(g => ({
-        key: `g${g.id}`, name: g.name, r: g, posts: g.posts,
+        key: `g${g.id}`, name: g.name, r: g, posts: g.posts, views: g.platforms.length === 1 ? metricWord(g.platforms[0], 'views') : 'vues',
         avatar: <GroupAvatar group={{ name: g.name, color: g.color, avatar_url: g.avatar_url, accounts: groups.find(x => x.id === g.id)?.accounts }} size={32} />,
         sub: <>{g.accounts > 1 ? t('{n} comptes', { n: g.accounts }) : t('{n} compte', { n: g.accounts })} · <span className="bd-logos">{g.platforms.map(p => <PlatformLogo key={p} platform={p} size={12} />)}</span></>,
         open: () => { setGroup(g.id); toTop() },
       }))
     : d.accounts.map(a => ({
-        key: `${a.platform}-${a.id}`, name: a.name || PLATFORM_LABEL[a.platform], r: a, posts: a.posts,
+        key: `${a.platform}-${a.id}`, name: a.name || PLATFORM_LABEL[a.platform], r: a, posts: a.posts, views: metricWord(a.platform, 'views'),
         avatar: <Avatar src={a.avatar_url} name={a.name} platform={a.platform} />,
         sub: <>{PLATFORM_LABEL[a.platform]}{a.stats_available ? '' : ` · ${t('abonnés non fournis')}`}</>,
         open: () => { setAccount(`${a.platform}:${a.id}`); toTop() },
@@ -437,9 +443,11 @@ export default function Stats() {
           <details className="fold-plain">
             <summary className="tiny muted">{t('D’où viennent ces chiffres ?')}</summary>
             <p className="tiny muted">
-              {t('Chiffres fournis par les API officielles :')} {(Object.entries(d.metrics) as [Platform, Metric[]][]).map(([p, ms]) => `${PLATFORM_LABEL[p]} (${ms.map(m => t(METRIC_LABEL[m]).toLowerCase()).join(', ')})`).join(' · ')}.
+              {t('Chiffres fournis par les API officielles :')} {(Object.entries(d.metrics) as [Platform, Metric[]][]).filter(([p]) => !byForm(p)).map(([p, ms]) => `${PLATFORM_LABEL[p]} (${ms.map(m => t(METRIC_LABEL[m]).toLowerCase()).join(', ')})`).join(' · ')}.
               {' '}{t('Les duos et collages ne sont pas fournis par l’API TikTok, ni les partages par l’API YouTube Data.')}
               {' '}{t('Vues : vues faites chaque jour, toutes vidéos confondues ; engagement et publications : vidéos publiées sur la période.')}
+              {/* Une émission de podcast n'a pas d'API de statistiques : ses écoutes sont celles que compte son flux. */}
+              {d.platforms.some(p => byForm(p.platform)) && <>{' '}{t('Écoutes des podcasts : comptées par Chapote sur le flux de l’émission, une par personne et par épisode sur 24 h, robots exclus.')}</>}
             </p>
           </details>
         </>

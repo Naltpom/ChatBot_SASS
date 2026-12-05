@@ -67,15 +67,16 @@ export default function PublicationScreen() {
   const title = shortTitle(p.title) || t('Sans titre')
   const { body, tags } = splitCommon(common)
   const showBody = !!body && shortTitle(body) !== title
-  // Nature : vidéo (lecture, durée, téléchargements), ou image, texte, carrousel (Threads, Facebook).
+  // Nature : vidéo (lecture, durée, téléchargements), ou image, texte, carrousel (Threads, Facebook), son (podcast).
   const isVideo = isVideoPost(p)
   const duration = isVideo ? p.duration_sec ?? asset.data?.duration_sec ?? video?.duration_sec ?? null : null
   const at = items[0]?.at || p.targets[0]?.scheduled_at || p.created_at
   const thumb = video?.thumbnail_url || (asset.data?.thumbnail ? apiUrl(asset.data.thumbnail, org) : null)
   // Aperçu par nature : vidéo (lecture), image ou carrousel (l'image, sans bouton lecture), texte (début du texte).
   const preview = mediaPreview({ kind: p.kind ?? 'video', platform: items[0]?.platform, thumb, text: p.caption || p.title, itemCount: p.item_count })
-  // Badge traduit (clé « Carrousel · {n} éléments » passée à t() avant d'y mettre le nombre) : kindLabel.
-  const badge = kindLabel(p, t)
+  // Badge traduit (clé « Carrousel · {n} éléments » passée à t() avant d'y mettre le nombre) : kindLabel ; le module
+  // commun n'a pas de badge pour un son (épisode de podcast), nommé ici.
+  const badge = kindLabel(p, t) ?? (p.kind === 'audio' ? t('Son') : null)
   // Téléchargement dans l'app : Galerie puis partage proposé (avant : lien signé ouvert dans Chrome) ; miniature
   // choisie par la plateforme (pas d'image chez Chapote) : celle de la plateforme, ouverte dans le navigateur.
   const download = async (kind: 'video' | 'thumbnail') => {

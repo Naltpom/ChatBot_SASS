@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  PLANNING_TEXTS, cardMetrics, confirmationOf, listNames, mediaPreview, namesOf, planningActions, refreshAction, resultMessage,
+  PLANNING_TEXTS, cardMetrics, metricWord, confirmationOf, listNames, mediaPreview, namesOf, planningActions, refreshAction, resultMessage,
   runSteps, shownMetrics, stepsOf, subjectFromItems, textExcerpt, withPost, type ActionTarget, type PlanningSubject, type Step, type Translate,
 } from './planning-actions.ts'
 
@@ -202,6 +202,10 @@ test('chiffres d\'une carte podcast : les vues s\'appellent « écoutes », les 
   assert.deepEqual(shownMetrics('podcast', { views: null }), [{ metric: 'views', label: 'écoutes', value: null }])
   for (const p of ['tiktok', 'youtube', 'instagram', 'threads', 'facebook']) assert.equal(cardMetrics(p, v)[0].label, 'vues', p)
   assert.equal(cardMetrics('bluesky', v)[0].label, 'vues')
+  assert.equal(metricWord('podcast', 'views'), 'écoutes')
+  assert.equal(metricWord('podcast', 'likes'), 'j’aime')
+  assert.equal(metricWord('youtube', 'views'), 'vues')
+  assert.equal(metricWord('bluesky', 'views'), 'vues')
 })
 
 test('aperçu par nature : jamais d\'icône vidéo pour une image, un texte ou un carrousel', () => {

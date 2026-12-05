@@ -4,7 +4,7 @@ import type { Account, Group } from '../../lib/api'
 import {
   applyFilter, claimToken, connectEnabled, filterAccounts, filterChips, groupsOf, initiallyOpen, isEmail, listTools, matches,
   parseAccountKey, problemOf, sectionsOf, sortAccounts, stateOf,
-  profileUrl, accountKind, offeredPlatforms,
+  profileUrl, accountKind, offeredPlatforms, connectChoices,
   bulkTargets, sectionState, toggleKey, toggleSection, groupAddReport, groupChoices, newGroupOrg, splitForGroup,
 } from './logic.ts'
 
@@ -98,6 +98,18 @@ test('plateformes proposées : Threads et Facebook seulement quand le serveur le
   assert.deepEqual(offeredPlatforms(cfg), ['tiktok', 'youtube', 'instagram'])
   assert.deepEqual(offeredPlatforms({ ...cfg, threads: true, facebook: true }), ['tiktok', 'youtube', 'instagram', 'threads', 'facebook'])
   assert.deepEqual(offeredPlatforms(null), ['tiktok', 'youtube', 'instagram'])
+})
+
+test('podcast : proposé par formulaire dans Mes réseaux, jamais par une page d’autorisation', () => {
+  const cfg = { tiktok: true, youtube: true, instagram_api: true, threads: true, facebook: true, podcast: true }
+  assert.deepEqual(offeredPlatforms(cfg), ['tiktok', 'youtube', 'instagram', 'threads', 'facebook'])
+  const choices = connectChoices(cfg)
+  assert.deepEqual(choices.map(c => c.platform), ['tiktok', 'youtube', 'instagram', 'threads', 'facebook', 'podcast'])
+  assert.deepEqual(choices.filter(c => c.mode === 'form').map(c => c.platform), ['podcast'])
+  assert.equal(choices.find(c => c.platform === 'podcast')!.enabled, true)
+  // Serveur sans la plateforme podcast : choix grisé.
+  assert.equal(connectChoices({ ...cfg, podcast: false }).find(c => c.platform === 'podcast')!.enabled, false)
+  assert.equal(connectChoices(null).find(c => c.platform === 'podcast')!.enabled, false)
 })
 
 test('nature du compte : profil Threads, Page Facebook', () => {

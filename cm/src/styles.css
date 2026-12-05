@@ -564,11 +564,11 @@ table.data tbody tr:hover td { background: color-mix(in srgb, var(--surface-2) 5
 /* Courbes (ViewsChart) : couleurs propres au graphique, une par plateforme. Les couleurs de marque de YouTube (rouge)
    et d'Instagram (magenta) se confondaient sur une courbe ; ces teintes passent la vérification daltonisme
    (paires voisines) en clair et en sombre. Le sombre a ses propres teintes, pas une inversion. */
-:root { --chart-tiktok: #00b894; --chart-youtube: #ec4647; --chart-instagram: #6a4ce2; --chart-threads: #f2a600; --chart-facebook: #257de0; }
+:root { --chart-tiktok: #00b894; --chart-youtube: #ec4647; --chart-instagram: #6a4ce2; --chart-threads: #f2a600; --chart-facebook: #257de0; --chart-podcast: #64748b; }
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) { --chart-tiktok: #00a888; --chart-youtube: #eb6263; --chart-instagram: #9887ef; --chart-threads: #d28e05; --chart-facebook: #338ced; }
+  :root:not([data-theme="light"]) { --chart-tiktok: #00a888; --chart-youtube: #eb6263; --chart-instagram: #9887ef; --chart-threads: #d28e05; --chart-facebook: #338ced; --chart-podcast: #94a3b8; }
 }
-:root[data-theme="dark"] { --chart-tiktok: #00a888; --chart-youtube: #eb6263; --chart-instagram: #9887ef; --chart-threads: #d28e05; --chart-facebook: #338ced; }
+:root[data-theme="dark"] { --chart-tiktok: #00a888; --chart-youtube: #eb6263; --chart-instagram: #9887ef; --chart-threads: #d28e05; --chart-facebook: #338ced; --chart-podcast: #94a3b8; }
 .chart-grid { stroke: var(--border); stroke-width: 1; stroke-dasharray: 3 5; }
 .chart-zero { stroke: var(--border-strong); stroke-width: 1; }
 .chart-axis { font-size: 11px; fill: var(--muted); font-variant-numeric: tabular-nums; }
@@ -1413,10 +1413,3 @@ details.fold-plain > summary { cursor: pointer; width: fit-content; }
   .pv-range { grid-area: 3 / 2 / 4 / 4; }
   .pv-grid { grid-template-columns: 96px repeat(3, minmax(0, 1fr)); font-size: 12px; }
 }
-
-/* Planning : carte d'une publication hors réseaux (components/PlanningExtra.tsx, GET /calendar → extras). */
-.pl-extra { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 12px; background: var(--surface); color: var(--text); text-decoration: none; min-width: 0; }
-.pl-extra:hover { filter: brightness(.98); }
-.pl-extra .pl-extra-ico { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 9px; background: var(--surface-3); flex: none; }
-.pl-extra-failed .pl-extra-ico { color: var(--danger); }
-.pl-extra-done .pl-extra-ico { color: var(--ok); }

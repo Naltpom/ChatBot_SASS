@@ -388,6 +388,11 @@ export const POST_METRICS: readonly Exclude<StatMetric, 'followers'>[] = ['views
 export const METRIC_SHORT: Record<Exclude<StatMetric, 'followers'>, string> = {
   views: 'vues', likes: 'j’aime', comments: 'comm.', shares: 'partages', saves: 'enreg.',
 }
+/** Nom court d'un chiffre pour une plateforme (« écoutes » pour les vues d'un podcast ; plateforme inconnue : le nom
+ *  commun), clé i18n. */
+export function metricWord(platform: string, m: Exclude<StatMetric, 'followers'>): string {
+  return (isPlatform(platform) && platformDef(platform).metricShort?.[m]) || METRIC_SHORT[m]
+}
 /** Chiffres à montrer pour une plateforme : ceux que l'API déclare (`declared` : GET /stats → metrics[p], ou
  *  GET /config → stats_metrics[p] s'il existe), sinon ceux du registre. Un chiffre déclaré mais pas encore relevé
  *  reste (valeur null → « — ») ; un chiffre que la plateforme ne fournit pas n'apparaît jamais. Plateforme inconnue
@@ -397,7 +402,7 @@ export function cardMetrics(platform: string, values: Partial<Record<StatMetric,
   const list = declared && declared.length ? declared : isPlatform(platform) ? platformDef(platform).metrics : null
   return POST_METRICS
     .filter(m => (list ? list.includes(m) : values[m] != null))
-    .map(m => ({ metric: m, label: (isPlatform(platform) && platformDef(platform).metricShort?.[m]) || METRIC_SHORT[m], value: values[m] ?? null }))
+    .map(m => ({ metric: m, label: metricWord(platform, m), value: values[m] ?? null }))
 }
 
 /** Chiffres MONTRÉS sur une carte de plateforme : ceux de cardMetrics, mais un chiffre pas encore relevé (null) n'est

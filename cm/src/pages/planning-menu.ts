@@ -3,10 +3,13 @@
 //   - execWith : branche chaque étape (stepsOf) sur la fonction d'API du site ;
 //   - rightsOf : droits du menu (rôle + rôle du compte, comme le reste du site) ;
 //   - menuItemsOf : éléments du menu (libellé traduit, plateformes concernées, icône, rouge pour Retirer) ;
-//   - kindMarkOf : marque de nature d'une carte (image, texte, carrousel, story ; jamais pour une vidéo).
+//   - kindMarkOf : marque de nature d'une carte (image, texte, carrousel, story ; jamais pour une vidéo) ;
+//   - targetButtons : Relancer et publication à la main d'une cible dans la fiche ;
+//   - viewsTitleOf : mot des vues d'une carte (écoutes pour un podcast).
 import {
-  listNames, mediaPreview, namesOf, type ActionRights, type PlanningAction, type PlanningActionId, type Step, type Translate,
+  listNames, mediaPreview, metricWord, namesOf, type ActionRights, type PlanningAction, type PlanningActionId, type Step, type Translate,
 } from '../core/planning-actions.ts'
+import { isOAuth, isPlatform } from '../core/platforms.ts'
 
 export interface PlanningApi {
   cancelTarget: (id: number) => Promise<unknown>
@@ -65,9 +68,24 @@ export function kindMarkOf(items: readonly { kind: string; post_kind?: string | 
   return p.badge ? { kind: k, badge: p.badge, n: it?.item_count ?? null } : null
 }
 
+/** Boutons d'une cible dans la fiche. `retry` : cible en échec que le serveur relance (POST /targets/{id}/retry).
+ *  `byHand` : « Publier moi-même » ne vaut que pour un réseau où l'on publie dans son appli ; un épisode de podcast
+ *  n'existe que dans le flux que sert cm (compte né d'un formulaire). */
+export function targetButtons(x: { platform: string; can_retry?: boolean | null }): { retry: boolean; byHand: boolean } {
+  return { retry: !!x.can_retry, byHand: !isPlatform(x.platform) || isOAuth(x.platform) }
+}
+
+const VIEWS_TITLE: Record<string, string> = { vues: '{n} vues', écoutes: '{n} écoutes' }
+/** Titre du chiffre des vues d'une carte (clé à paramètre {n}) : le mot de la plateforme quand toutes ses vidéos
+ *  relevées y sont, sinon « vues ». */
+export function viewsTitleOf(items: readonly { kind: string; platform: string }[]): string {
+  const ps = [...new Set(items.filter(i => i.kind === 'video').map(i => i.platform))]
+  return VIEWS_TITLE[ps.length === 1 ? metricWord(ps[0], 'views') : 'vues'] ?? VIEWS_TITLE.vues
+}
+
 /** Textes propres au menu du site (t() littéraux dans PlanningParts / PlanningMenu) : vérifiés par le test. */
 export const PLANNING_MENU_UI_TEXTS: readonly string[] = [
   'Actions sur « {title} »', 'Plus d’actions', 'Un instant…', 'Cette action n’est plus possible : la publication a changé.',
   'Télécharger l’image', 'Copiez le texte, publiez vous-même dans {name}, puis revenez ici.', 'Lien de la publication {name}',
-  'Voir l’image en grand', 'Image', 'Fermer', 'Erreur',
+  'Voir l’image en grand', 'Image', 'Fermer', 'Erreur', 'Relancer', ...Object.values(VIEWS_TITLE),
 ]

@@ -1,18 +1,21 @@
 // Toutes les vidéos relevées sur les comptes du périmètre, avec leurs chiffres (cm/src/pages/Videos.tsx).
-// Recherche et tri (dans les deux sens) faits par l'API, pages au défilement.
+// Recherche et tri (dans les deux sens) faits par l'API, pages au défilement. Une plateforme choisie ne garde que les
+// tris de ses chiffres (Podcast : écoutes).
 import { useRouter } from 'expo-router'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { FlatList, RefreshControl, View } from 'react-native'
 import { getVideosPage, PLATFORMS, type Platform } from '../lib/api'
 import { Divider, Empty, Msg, SearchField, Skeleton, Txt } from '../ui/kit'
 import { space, useTheme } from '../ui/theme'
 import { useListState, usePages } from '../features/insights/hooks'
 import { PlatformChips, SortChips, VideoRow } from '../features/insights/parts'
+import { videoSorts } from '../features/insights/logic'
 import { t } from '../lib/i18n'
 
 type Sort = 'recent' | 'views' | 'likes' | 'comments' | 'shares' | 'engagement' | 'title'
 const SORTS: [Sort, string][] = [['recent', 'Date'], ['views', 'Vues'], ['engagement', 'Interactions'],
   ['likes', 'J’aime'], ['comments', 'Commentaires'], ['shares', 'Partages'], ['title', 'Titre']]
+const SORT_METRIC = { views: 'views', engagement: 'likes', likes: 'likes', comments: 'comments', shares: 'shares' } as const
 
 export default function Videos() {
   const { c } = useTheme()
@@ -22,6 +25,8 @@ export default function Videos() {
   const pages = usePages((s, cursor) => getVideosPage(s, { platform, sort: list.sort, order: list.order, q: list.q || undefined, limit: 30, cursor }),
     [platform, list.sort, list.order, list.q], 'videos-list')
   const items = pages.items
+  const sorts = videoSorts(SORTS, platform, SORT_METRIC)
+  useEffect(() => { if (!sorts.some(([s]) => s === list.sort)) list.pick('recent') }, [platform]) // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <FlatList
       style={{ flex: 1, backgroundColor: c.bg }}
@@ -39,7 +44,7 @@ export default function Videos() {
           <Txt small muted>{t('Relevées chez les plateformes, publiées ou non depuis Chapote.')}</Txt>
           <SearchField value={list.input} onChangeText={list.setInput} placeholder={t('Rechercher une vidéo (titre)')} />
           <PlatformChips value={platform} onChange={setPlatform} platforms={PLATFORMS} />
-          <SortChips list={list} options={SORTS} />
+          <SortChips list={list} options={sorts} />
           {items ? <Txt small muted>{items.length > 1 ? t('{n} vidéos', { n: items.length }) : t('{n} vidéo', { n: items.length })}{pages.next ? ` ${t('et plus')}` : ''}</Txt> : null}
           {pages.error ? <Msg kind="err">{pages.error}</Msg> : null}
         </View>

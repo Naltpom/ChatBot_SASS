@@ -1,5 +1,6 @@
 // Traductions anglaises (clé = texte français exact passé à t()) : écran Stats aligné sur le site (évolution sur la
-// période d'avant, « À retenir » et tableau par groupe, règles communes de core/stats.ts).
+// période d'avant, « À retenir » et tableau par groupe, règles communes de core/stats.ts), chiffres d'un podcast
+// (écoutes, épisodes).
 const EN: Record<string, string> = {
   '{p} vs période d’avant': '{p} vs previous period',
   'À retenir': 'Key takeaways',
@@ -17,5 +18,8 @@ const EN: Record<string, string> = {
   '{n} abonnés.': '{n} followers.',
   '{n} comptes n’ont rien publié en {d} jours.': '{n} accounts haven’t posted anything in {d} days.',
   '{n} compte n’a rien publié en {d} jours.': '{n} account hasn’t posted anything in {d} days.',
+  '{n} écoutes': '{n} listens',
+  '{n} épisodes': '{n} episodes',
+  '{n} épisode': '{n} episode',
 }
 export default EN
