@@ -182,6 +182,9 @@ def _block(node: Any, kind: str, bricks: Bricks, known: dict[str, str], activati
     bad = chain_bricks.bad_param(key, params)
     if bad:
         raise invalid("type", MESSAGES["type"].format(name=bad), f"{path}.params.{bad}")
+    refused = brick.validate(params) if brick.validate else None
+    if refused:
+        raise invalid("invalid", refused[1], f"{path}.params.{refused[0]}")
     out = {"key": key, "version": brick.version, "params": params}
     children = inner(brick) if inner else known
     for name in CHILD_LISTS:
