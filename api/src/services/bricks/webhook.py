@@ -11,6 +11,7 @@ import ipaddress
 import json
 import posixpath
 import re
+import time
 import uuid
 from datetime import timedelta
 from typing import Any, Optional
@@ -27,7 +28,7 @@ RESPONSE_MAX = 2048
 BODY_MAX = 64 * 1024
 ATTEMPTS = 3
 BACKOFF_S = (1, 2)
-# Un essai ne retient pas le tick plus de ATTEMPT_S : la résolution DNS et la réponse comprises.
+# Durée d'un essai, résolution DNS et réponse comprises : une étape ne dépasse l'échéance du tick que d'un essai.
 ATTEMPT_S = 8.0
 HOOKS_PATH = "/api/cm/hooks"
 URL_REFUSED, HTTP_FAILED, SECRET_MISSING = "url_refused", "http_failed", "secret_missing"
@@ -177,12 +178,18 @@ def _body(ctx: b.RunContext, delivery: str, data: Any) -> Optional[bytes]:
         return None
 
 
+def _room(ctx: b.RunContext, pause: float) -> bool:
+    """L'attente puis un essai entier tiennent avant l'échéance du tick ; sans échéance, ATTEMPTS borne les essais."""
+    return ctx.deadline is None or time.monotonic() + pause + ATTEMPT_S <= ctx.deadline
+
+
 async def _call(ctx: b.RunContext, params: dict) -> b.Outcome:
-    """Un essai par passage, ATTEMPT_S au plus de son début à la réponse ; un nouvel essai attend la reprise de
-    l'exécution, avec le même `delivery` (`ctx.again`)."""
-    deadline = asyncio.get_running_loop().time() + ATTEMPT_S
+    """Jusqu'à ATTEMPTS essais sur place, chacun ATTEMPT_S au plus de son début à la réponse, séparés par BACKOFF_S :
+    27 s au plus. Un nouvel essai qui ne tient pas avant `ctx.deadline` attend la reprise de l'exécution, avec le
+    même `delivery` et le compte des essais (`ctx.again`)."""
     again = ctx.again or {}
-    attempt = int(again.get("attempts") or 0) + 1
+    before = int(again.get("attempts") or 0)
+    attempt = before + 1
     delivery = str(again.get("delivery") or uuid.uuid4())
     url = _url(params)
     refusal = url_refusal(url)
@@ -198,15 +205,22 @@ async def _call(ctx: b.RunContext, params: dict) -> b.Outcome:
     headers = {"X-Chapote-Chain-Depth": str(ctx.depth + 1)}
     if secrets["auth_secret"]:
         headers["Authorization"] = f"Bearer {secrets['auth_secret']}"
-    resp, reason, transient = await _attempt(url, body, secrets, headers, delivery, deadline)
-    if resp is not None:
-        cut = len(resp.text) >= RESPONSE_MAX + _READ_MARGIN
-        output.update(status=resp.status, response=_masked(resp.text, _secret_forms(secrets), cut))
-    if transient and attempt < ATTEMPTS:
-        until = utcnow() + timedelta(seconds=BACKOFF_S[attempt - 1])
-        return b.Outcome("waiting", reason, {**output, "until": iso(until)},
-                         again={"delivery": delivery, "attempts": attempt})
-    return b.Outcome("failed" if reason else "ok", reason, output)
+    loop = asyncio.get_running_loop()
+    while True:
+        resp, reason, transient = await _attempt(url, body, secrets, headers, delivery, loop.time() + ATTEMPT_S)
+        output.update(status=None, response=None)
+        if resp is not None:
+            cut = len(resp.text) >= RESPONSE_MAX + _READ_MARGIN
+            output.update(status=resp.status, response=_masked(resp.text, _secret_forms(secrets), cut))
+        if not transient or attempt >= ATTEMPTS:
+            return b.Outcome("failed" if reason else "ok", reason, output, attempts=attempt - before)
+        pause = BACKOFF_S[attempt - 1]
+        if not _room(ctx, pause):
+            until = utcnow() + timedelta(seconds=pause)
+            return b.Outcome("waiting", reason, {**output, "until": iso(until)},
+                             again={"delivery": delivery, "attempts": attempt}, attempts=attempt - before)
+        await asyncio.sleep(pause)
+        attempt += 1
 
 
 async def _describe(ctx: b.RunContext, params: dict) -> b.Outcome:
