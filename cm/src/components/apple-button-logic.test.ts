@@ -2,8 +2,8 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import {
-  APPLE_REDIRECT_PATH, appleInitConfig, appleScriptUrl, prepareAppleRequest, readAppleResponse, startAppleSignIn,
-  type AppleInitConfig, type AppleRequest,
+  APPLE_REDIRECT_PATH, appleButtonBusy, appleInitConfig, appleScriptUrl, prepareAppleRequest, readAppleResponse,
+  startAppleSignIn, type AppleInitConfig, type AppleRequest,
 } from './apple-button-logic.ts'
 
 test('script d’Apple dans la langue du site', () => {
@@ -81,4 +81,12 @@ test('démarrage : une exception d’init ou de signIn devient une promesse reje
 
   const fromSignIn = startAppleSignIn({ init: () => {}, signIn: () => { throw boom } }, config)
   await assert.rejects(fromSignIn, e => e === boom)
+})
+
+test('aria-busy : vrai pendant un essai ou la préparation, faux une fois prêt ou si le script a échoué', () => {
+  assert.equal(appleButtonBusy(false, false, ''), true)
+  assert.equal(appleButtonBusy(true, false, ''), false)
+  assert.equal(appleButtonBusy(true, true, ''), true)
+  assert.equal(appleButtonBusy(false, true, ''), true)
+  assert.equal(appleButtonBusy(false, false, 'Connexion avec Apple indisponible pour le moment : utilisez votre e-mail.'), false)
 })

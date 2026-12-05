@@ -11,8 +11,8 @@ import { appleCancelled } from '../core/sso.ts'
 import { Msg } from './ui'
 import { getLang, t } from '../i18n'
 import {
-  appleInitConfig, appleScriptUrl, prepareAppleRequest, readAppleResponse, startAppleSignIn, type AppleIdAuth,
-  type AppleRequest,
+  appleButtonBusy, appleInitConfig, appleScriptUrl, prepareAppleRequest, readAppleResponse, startAppleSignIn,
+  type AppleIdAuth, type AppleRequest,
 } from './apple-button-logic.ts'
 import './apple-button.css'
 
@@ -90,10 +90,10 @@ export default function AppleButton({ clientId, onResult, signup = false }:
       })
   }
 
-  const waiting = !request || busy
   return (
     <div className="col" style={{ gap: 8 }}>
-      <button type="button" className="applebtn" onClick={onClick} disabled={waiting} aria-busy={waiting}>
+      <button type="button" className="applebtn" onClick={onClick} disabled={!request || busy}
+        aria-busy={appleButtonBusy(request !== null, busy, err)}>
         <AppleLogo />{signup ? t('S’inscrire avec Apple') : t('Continuer avec Apple')}
       </button>
       {err && <Msg kind="err">{err}</Msg>}

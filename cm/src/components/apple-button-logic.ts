@@ -86,3 +86,10 @@ export function readAppleResponse(response: unknown, expectedState: string): App
     code: text(field(auth, 'code')) || null,
   }
 }
+
+/** Bouton annoncé « en cours » (aria-busy) pendant un essai, ou tant que le script et la demande se préparent. Une
+ *  erreur sans essai en cours le laisse désactivé mais pas « en cours » : un lecteur d'écran n'annonce pas d'attente
+ *  sans fin quand le script d'Apple n'a pas chargé. */
+export function appleButtonBusy(ready: boolean, busy: boolean, err: string): boolean {
+  return busy || (!ready && !err)
+}

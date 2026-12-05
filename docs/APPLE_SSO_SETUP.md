@@ -212,8 +212,8 @@ Apple ouvre sa fenêtre, puis renvoie la réponse à la page par `postMessage`, 
 demande (nonce et `state`) est préparée avant le clic, pour que la fenêtre s'ouvre pendant le clic : Safari bloque une
 fenêtre ouverte plus tard. Deux contraintes à garder :
 
-- pas de mode redirection : Apple y poste la réponse (`form_post`) vers la Return URL, que nginx sert comme fichier
-  statique (`location /`, `try_files … /app.html` de `cm/nginx.conf`) : rien ne la traite ;
+- pas de mode redirection : Apple y poste la réponse (`form_post`) vers la Return URL, et nginx répond 405 à ce POST
+  (`location /`, `try_files … /app.html` de `cm/nginx.conf`) : rien ne la traite ;
 - pas d'en-tête `Cross-Origin-Opener-Policy: same-origin` sur le site : il couperait le lien entre la page et la
   fenêtre d'Apple, et la réponse n'arriverait plus.
 
