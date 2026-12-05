@@ -78,6 +78,19 @@ class Settings(BaseSettings):
     # front. Aucun client secret requis pour le flux ID token.
     GOOGLE_CLIENT_ID: str | None = None
 
+    # --- « Se connecter avec Apple » (flux jeton d'identité) ---
+    # Audiences acceptées des jetons Apple, séparées par des virgules ou des espaces : identifiants de bundle de
+    # l'app iOS. APPLE_WEB_SERVICE_ID : Services ID du site, accepté aussi comme audience ; vide => pas de
+    # connexion avec Apple sur le site. Valeurs publiques, servies par /api/cm/public-config.
+    APPLE_CLIENT_IDS: str = "fr.chapote.cm"
+    APPLE_WEB_SERVICE_ID: str | None = None
+    # Clé « Sign in with Apple » de l'équipe (.p8 en PEM, retours à la ligne en « \n » acceptés) : signe le
+    # client_secret qui échange le code d'autorisation et révoque les jetons à la suppression du compte, ce
+    # qu'Apple exige. Secret. Sans ces trois valeurs, la connexion avec Apple est coupée (503, bouton masqué).
+    APPLE_TEAM_ID: str | None = None
+    APPLE_KEY_ID: str | None = None
+    APPLE_PRIVATE_KEY: str | None = None
+
     # --- Auto-login admin en dev ---
     # Si actif (et ENV=dev uniquement), /api/auth/dev-login renvoie un token
     # superadmin sans credentials, et le frontend se connecte tout seul.

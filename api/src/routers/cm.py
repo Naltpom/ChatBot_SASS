@@ -85,6 +85,7 @@ from src.models.cm import (
 )
 from src.models.user import User
 from src.routers.tiktok import Tenant, _tenant, _tenant_of
+from src.services import apple_oauth
 from src.services import cm_access
 from src.services import cm_sources
 from src.services import cm_account_data
@@ -290,8 +291,9 @@ async def health():
 
 @router.get("/public-config")
 async def public_config():
-    """Avant connexion : bouton Google (Client ID public) et lien vers chapote.fr."""
-    return {"google_client_id": settings.GOOGLE_CLIENT_ID or None, "app_url": settings.APP_URL}
+    """Sans session : identifiants publics de Google et d'Apple pour les boutons de connexion, lien vers chapote.fr."""
+    return {"google_client_id": settings.GOOGLE_CLIENT_ID or None, "app_url": settings.APP_URL,
+            **apple_oauth.public_config()}
 
 
 @router.get("/config")
