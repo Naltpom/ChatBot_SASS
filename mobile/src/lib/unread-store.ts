@@ -1,5 +1,5 @@
-// Nombre relevé pour toute l'app : un seul relevé tourne tant qu'au moins un écran l'affiche ; au dernier parti
-// (déconnexion comprise), il s'arrête et repart de 0. Sans React ni réseau (testé : unread-store.test.ts).
+// Nombre relevé pour toute l'app : un seul relevé tourne tant qu'au moins un écran l'affiche ; au dernier parti, il
+// s'arrête et repart de 0. Sans React ni réseau (testé : unread-store.test.ts).
 
 /** `start` lance le relevé, qui donne chaque nouvelle valeur à `set`, et rend de quoi l'arrêter. */
 export type StartCount = (set: (n: number) => void) => () => void

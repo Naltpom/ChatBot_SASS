@@ -3,18 +3,17 @@ import assert from 'node:assert/strict'
 import { readdirSync } from 'node:fs'
 import {
   activeHref, appBar, appTarget, avatarBadge, BADGE_KEYS, barApp, drivePromptHere, hrefMove, isTabHref, launcherDot, launcherRowA11y,
-  launcherTileA11y, launchHome, launchNeutral, meItems, notifMove, openHref, openingTarget, opensInTab, reachableTabs, SCOPED_TABS, TAB_NAMES,
+  launcherTileA11y, launchHome, launchNeutral, meItems, notifMove, openedForUser, openHref, openingTarget, opensInTab, reachableTabs, SCOPED_TABS, TAB_NAMES,
   tabA11y, type Phrase,
 } from './nav-logic.ts'
 import { DEFAULT_APPS_PREFS, launcherApps, type AppsPrefs } from '../core/apps.ts'
 import APPS_EN from '../i18n/en/apps.ts'
 
 test('pastille de l’avatar : seulement un point pour les nouveautés, jamais ce que la cloche montre déjà', () => {
-  assert.deepEqual(avatarBadge({ invitations: 2, reconnect: 3, drafts: 7, news: 1 }), { kind: 'dot' })
-  assert.equal(avatarBadge({ invitations: 2, reconnect: 0, drafts: 0, news: 0 }), null)
-  assert.equal(avatarBadge({ invitations: 0, reconnect: 1, drafts: 0, news: 0 }), null)
-  assert.equal(avatarBadge({ invitations: 0, reconnect: 0, drafts: 4, news: 0 }), null)
-  assert.equal(avatarBadge({ invitations: 0, reconnect: 0, drafts: 0, news: 0 }), null)
+  assert.deepEqual(avatarBadge({ invitations: 2, reconnect: 3, news: 1 }), { kind: 'dot' })
+  assert.equal(avatarBadge({ invitations: 2, reconnect: 0, news: 0 }), null)
+  assert.equal(avatarBadge({ invitations: 0, reconnect: 1, news: 0 }), null)
+  assert.equal(avatarBadge({ invitations: 0, reconnect: 0, news: 0 }), null)
   assert.deepEqual(BADGE_KEYS, ['news'])
 })
 
@@ -27,7 +26,6 @@ test('feuille « Moi » : Bibliothèque dès que Content est disponible, jamais 
   assert.equal(meTo(meItems(true, false)).includes('/library'), true)
   assert.equal(meTo(meItems(false, true)).includes('/library'), false)
   assert.equal(meTo(meItems(false, true)).includes('/drafts'), false)
-  assert.equal(meItems.length, 2)
   assert.deepEqual(content.find(i => i.to === '/library'), { to: '/library', label: 'Bibliothèque', icon: 'folder' })
   assert.deepEqual(content.filter(i => i.wait).map(i => [i.to, i.wait]),
     [['/accounts', 'reconnect'], ['/people', 'invitations'], ['/whats-new', 'news']])
@@ -150,6 +148,14 @@ test('ouvrir une app : onglets de Content, Community (Boîte) et Clip, écran Ch
 test('app ouverte : seulement une app ouverte en onglet, jamais Chain', () => {
   for (const id of ['content', 'community', 'clip'] as const) assert.equal(opensInTab(id), true, id)
   assert.equal(opensInTab('chain'), false)
+})
+
+test('app ouverte au changement de personne : gardée pour la même, oubliée à la déconnexion et pour une autre', () => {
+  assert.equal(openedForUser('clip', 7, 7), 'clip')
+  assert.equal(openedForUser(null, null, null), null)
+  assert.equal(openedForUser('clip', 7, 8), null)
+  assert.equal(openedForUser('community', 7, null), null)
+  assert.equal(openedForUser('community', null, 8), null)
 })
 
 test('barre affichée : l’app de la route ou l’app ouverte, retenue seulement une fois /config lu', () => {

@@ -4,15 +4,16 @@ cm est une famille d'apps servie par une même API, un même site (cm.chapote.fr
 
 | id | nom | rôle | accès |
 |---|---|---|---|
-| `content` | Content Manager | planning, rédaction, publication, bibliothèque, statistiques | membres |
+| `content` | Content Manager | planning, rédaction, publication, brouillons, bibliothèque, statistiques | membres |
 | `community` | Community Manager | commentaires, messages, mots-clés, étiquettes, références | membres |
 | `clip` | Clip Maker | découpe de vidéos longues en clips | admins de CM (feature `app_clip`) |
 | `chain` | Chain Maker | automatisations « Quand / Et si / Alors » | admins de CM par défaut (feature `app_chain`) |
 
-Content et Community forment une seule **maison** : mêmes onglets, même espace de comptes. Clip et Chain ont chacune leur
-entrée dans le **lanceur**, qui n'apparaît qu'à partir de deux espaces (la maison compte pour un). Les features
-`app_content` et `app_community` (tout le monde) ne règlent que l'interface ; `app_clip` n'ouvre Clip qu'à un admin de
-CM, l'API de Proto Cut leur étant réservée.
+Content et Community forment une seule **maison** : même espace de comptes, même puce « Afficher », mais chacune sa
+barre (app) et son menu (site). Les quatre apps ont chacune leur entrée dans le **lanceur**, qui apparaît dès que la
+personne a au moins deux apps : Content et Community comptent pour deux. Les features `app_content` et `app_community`
+(tout le monde) ne règlent que l'interface ; `app_clip` n'ouvre Clip qu'à un admin de CM, l'API de Proto Cut leur
+étant réservée.
 
 Le site (`cm/`) et l'app (`mobile/`) sont deux interfaces distinctes. La logique pure, les types de l'API, les chemins
 d'API et les textes communs vivent dans `shared/cm-core/`, recopié dans chaque projet par `shared/sync.mjs`.
@@ -33,8 +34,8 @@ chemins de son app ; le socle commun est l'exception, annoncée comme telle.
 
 Noms de feature (anglais, kebab-case, identiques partout) :
 
-- `content/` : `planning`, `composer`, `drafts`, `library`, `storage`, `setup`
-- `community/` : `inbox`, `keywords`, `flags`, `references`, `messages`, `insights` (statistiques et vidéos)
+- `content/` : `planning`, `composer`, `drafts`, `library`, `storage`, `setup`, `insights` (statistiques et vidéos)
+- `community/` : `inbox`, `keywords`, `flags`, `references`, `messages`
 - `clip/` : `jobs`, `editor`
 - `chain/` : `rules`
 - `espace/` : `accounts`, `sharing`, `settings`, `notifications`, `news`, `assistant`
@@ -89,18 +90,18 @@ cm/src/
     index.ts                    export const APPS = [content, community, clip, chain, espace, admin, accueil]
     content/
       manifest.ts
-      api.ts                    appels de l'app (posts, brouillons, Drive, bibliothèque)
+      api.ts                    appels de l'app (posts, brouillons, Drive, bibliothèque, statistiques)
       planning/                 index.ts PlanningPage.tsx PlanningParts.tsx PlanningMenu.tsx planning-menu.ts (+ test) i18n.en.ts
       composer/                 index.ts ComposerPage.tsx compose.ts compose-kinds.ts (+ test) manual.ts handoff.ts parts.tsx i18n.en.ts
       drafts/                   index.ts DraftsPage.tsx DraftLink.tsx RecipeSheet.tsx ReviewSheet.tsx
       library/                  index.ts LibraryPage.tsx FramePicker.tsx drive-return.ts (+ test) StoragePage.tsx
+      insights/                 index.ts StatsPage.tsx VideosPage.tsx VideoSheet.tsx ViewsChart.tsx StatsTabs.tsx youtube-analytics.ts (+ test)
     community/
       manifest.ts
       api.ts                    inbox, messages, mots-clés, références, étiquettes
       inbox/                    index.ts CommentsPage.tsx CommentCard.tsx comment-merge.ts (+ test) InboxViews.tsx InboxSort.tsx i18n.en.ts
       keywords/                 index.ts KeywordRules.tsx keyword-text.ts
       flags/                    index.ts EtiquettesPage.tsx Flags.tsx i18n.en.ts
-      insights/                 index.ts StatsPage.tsx VideosPage.tsx VideoSheet.tsx ViewsChart.tsx StatsTabs.tsx youtube-analytics.ts (+ test)
     clip/
       manifest.ts api.ts
       jobs/                     index.ts ProtoCutPage.tsx i18n.en.ts
@@ -119,12 +120,13 @@ cm/src/
 mobile/src/
   app/                          expo-router : routes MINCES uniquement
     _layout.tsx                 Stack racine ; Stack.Screen générés depuis APPS[].screens
-    (tabs)/_layout.tsx index.tsx stats.tsx publish.tsx comments.tsx assistant.tsx library.tsx
-    (content)/new.tsx post/[id].tsx drafts.tsx asset/[id].tsx storage.tsx setup/drive.tsx setup/first-video.tsx
-    (community)/videos.tsx video/[id].tsx
+    (tabs)/_layout.tsx index.tsx stats.tsx publish.tsx drafts.tsx clip.tsx inbox.tsx comments.tsx keyword.tsx
+           messages.tsx assistant.tsx library.tsx
+    (content)/new.tsx post/[id].tsx asset/[id].tsx storage.tsx setup/drive.tsx setup/first-video.tsx videos.tsx
+              video/[id].tsx
     (espace)/accounts.tsx account-sheet/[key].tsx people.tsx settings/… activity.tsx whats-new.tsx
     (admin)/admin/…
-    (clip)/clip/index.tsx clip/[id].tsx
+    (clip)/clip/[id].tsx
     (chain)/chain/index.tsx
     login.tsx auth.tsx oauth-return.tsx +native-intent.tsx onboarding.tsx welcome.tsx join.tsx …
   core/                         COPIE GÉNÉRÉE de shared/cm-core
@@ -135,8 +137,8 @@ mobile/src/
   shell/                        Gate.tsx TabsLayout.tsx Launcher.tsx ScopeBar.tsx Attention.tsx
   apps/
     define.ts index.ts          export const APPS = [content, community, clip, chain, espace, admin]
-    content/                    manifest.ts api.ts planning/ composer/ drafts/ library/ storage/ setup/
-    community/                  manifest.ts api.ts inbox/ keywords/ references/ insights/
+    content/                    manifest.ts api.ts planning/ composer/ drafts/ library/ storage/ setup/ insights/
+    community/                  manifest.ts api.ts inbox/ keywords/ references/
     clip/                       manifest.ts api.ts jobs/ editor/
     chain/                      manifest.ts api.ts rules/
     espace/                     accounts/ sharing/ settings/ notifications/ news/ assistant/
@@ -149,8 +151,10 @@ Un fichier de route ne contient qu'un réexport et ses options de navigation :
 export { default } from '../../apps/content/composer/ComposerScreen'
 ```
 
-Les groupes `(content)`, `(community)`… rangent les routes sans changer les adresses : `+native-intent.tsx` et les
-`intentFilters` d'`app.json` restent valables. Les noms de `Stack.Screen` prennent le groupe (`(content)/new`).
+Les onglets de toutes les apps sont dans le seul groupe `(tabs)` : un seul navigateur d'onglets, dont la barre montre
+ceux de l'app ouverte, garde une seule conversation de l'Assistant et ne rouvre jamais l'app précédente au retour.
+Les groupes `(content)`, `(clip)`… rangent les écrans posés par-dessus sans changer les adresses : `+native-intent.tsx`
+et les `intentFilters` d'`app.json` restent valables. Les noms de `Stack.Screen` prennent le groupe (`(content)/new`).
 
 ### api/
 
@@ -276,8 +280,8 @@ export default defineApp({
 })
 ```
 
-Metro n'a pas de glob : écrans et dictionnaires passent par des imports explicites dans le manifeste. Les onglets
-restent ceux de la maison (Content + Community).
+Metro n'a pas de glob : écrans et dictionnaires passent par des imports explicites dans le manifeste. Les `tabs` d'une
+app sont des routes du groupe `(tabs)` et forment sa barre du bas ; une app sans `tabs` (Chain) s'ouvre en écran posé.
 
 ### API
 
@@ -471,26 +475,37 @@ mobile : `npm run typecheck`, `npm test`, `npm run i18n:check` ; API : `python -
   - site : `cm/src/api.ts`, `cm/src/components/Launcher.tsx`, `cm/src/components/Layout.tsx`, `cm/src/main.tsx`
     (accueil `/`, routes `/apps`, `/chain`, `/reglages/apps`), `cm/src/nav.ts`, `cm/src/pages/AppsPortalPage.tsx`,
     `cm/src/pages/ChainSoonPage.tsx`, `cm/src/pages/settings/AppsSettingsPage.tsx`, `cm/src/pages/settings/sections.ts`,
-    `cm/src/pages/Settings.tsx`, `cm/src/pages/Comments.tsx` (`?vue=`), `cm/src/i18n/en/apps.ts` ;
+    `cm/src/pages/Settings.tsx`, `cm/src/pages/Comments.tsx` (`?vue=`), `cm/src/i18n/en/apps.ts`, menus par app
+    `cm/src/home-nav.ts` (+ test) ;
   - app : `mobile/src/lib/api.ts`, `mobile/src/features/apps/{Launcher.tsx,prefs.ts}`, `mobile/src/app/_layout.tsx`,
-    `mobile/src/app/(tabs)/{_layout,index,comments,inbox,messages,keyword}.tsx`, `mobile/src/app/portal.tsx`,
-    `mobile/src/app/chain.tsx`, `mobile/src/app/settings/{index,apps}.tsx`, `mobile/src/lib/nav-logic.ts`,
-    `mobile/src/i18n/en/apps.ts`, `mobile/src/lib/i18n.ts`. Le lanceur est dans `features/apps/` et non dans `ui/` :
-    il lit la session.
-- Content + Community en une maison ; Clip visible des admins de CM qui ont `app_clip` ; Chain visible quand
-  `app_chain` est ouverte (admins de CM par défaut). Chain n'a qu'un écran « bientôt », sans API (moteur : étape 14).
-- Une seule app de la maison (une des clés `app_content`, `app_community` retirée) : barre de cette app seule.
-- Vérification : préproduction avec un compte non admin (maison seule : rien ne change) et un compte admin (portail,
-  lanceur, ouverture sur la dernière app) ; un lien profond n'est jamais détourné.
+    `mobile/src/app/(tabs)/{_layout,index,drafts,clip,comments,inbox,messages,keyword}.tsx`,
+    `mobile/src/app/portal.tsx`, `mobile/src/app/chain.tsx`, `mobile/src/app/settings/{index,apps}.tsx`,
+    `mobile/src/lib/nav-logic.ts` (+ test), `mobile/src/ui/AppTabBar.tsx`, `mobile/src/ui/ScopeBar.tsx`,
+    `mobile/src/lib/unread.ts`, `mobile/src/lib/unread-store.ts` (+ test), `mobile/src/i18n/en/apps.ts`,
+    `mobile/src/lib/i18n.ts`. Le lanceur est dans `features/apps/` et non dans `ui/` : il lit la session.
+- Chaque app disponible compte pour une, Content et Community en font deux : lanceur dès deux apps. Clip visible des
+  admins de CM qui ont `app_clip` ; Chain visible quand `app_chain` est ouverte (admins de CM par défaut). Chain n'a
+  qu'un écran « bientôt », sans API (moteur : étape 14).
+- Même cadre pour toutes les apps : en-tête tuile ▾ du lanceur, titre, puce « Afficher » là où elle sert, cloche,
+  avatar. Une barre du bas par app dans l'app (Chain : écran posé tant que sa barre n'existe pas), un menu par app sur
+  le site ; un seul groupe d'onglets `(tabs)` pour toutes les apps (groupes `(content)`, `(clip)`… des écrans posés :
+  étapes 7 et 10).
+- Une app de la maison retirée (`app_content` ou `app_community`) : ses écrans et sa ligne du lanceur disparaissent ;
+  les deux retirées : la maison complète.
+- Vérification : préproduction avec un membre (Content et Community : portail une fois, lanceur, une barre par app),
+  un admin (quatre apps, ouverture sur la dernière app) et un compte à une seule app (ni lanceur ni portail) ; un lien
+  profond n'est jamais détourné.
 
 ### Étape 9 — Web, une PR par feature
 
 - Statut : à faire
 - Ordre : pour chaque app, la PR qui crée son dossier et son manifeste passe d'abord (étape 6) ; ensuite une PR par
   feature, ou par petit groupe de features nommé dans le titre et justifié dans la description. Features : content
-  (`planning`, `composer`, `drafts`, `library`), community (`inbox`, `keywords`, `flags`, `insights`), clip (`jobs`,
+  (`planning`, `composer`, `drafts`, `library`, `insights`), community (`inbox`, `keywords`, `flags`), clip (`jobs`,
   `editor` : `cm/src/protocut/` → `cm/src/apps/clip/`, adresse `/clip-maker`, redirection de `/admin/proto-cut` et des
   liens de notification), espace, admin et accueil (une PR par sous-dossier de §2).
+- La fiche vidéo de `insights` affiche les commentaires de la vidéo avec le composant de community `inbox` : la PR de
+  `insights` règle ce besoin commun sans import entre les deux apps (§3).
 - Fichiers : ceux de la feature dans `cm/src/pages/**`, `cm/src/components/**`, `cm/src/protocut/**` ; ses appels tirés
   de `cm/src/api.ts` et `cm/src/api/*.ts` vers `cm/src/apps/<app>/api.ts` ; le manifeste de l'app pointe vers ses
   nouveaux fichiers dans la même PR.
@@ -503,10 +518,16 @@ mobile : `npm run typecheck`, `npm test`, `npm run i18n:check` ; API : `python -
 - Ordre : pour chaque app, la PR qui crée son dossier et son manifeste passe d'abord (étape 7) ; ensuite une PR par
   feature, ou par petit groupe de features nommé dans le titre et justifié dans la description. Features : content
   (`planning`, `library`, `storage`, `ExampleWeek`, `PlanningNudge`, `StartChecklist`, écran `new` découpé dans
-  `composer/`, `post/[id]`, `drafts`, `asset/[id]`, `setup/*`), community (`insights`, `ReferencesBox`, `videos`,
-  `video/[id]`), espace (comptes, partage, réglages, notifications, activité, nouveautés, assistant), admin.
-- Chaque PR déplace les fichiers de sa feature depuis `mobile/src/features/` et `mobile/src/app/`, laisse dans
-  `mobile/src/app/(<app>)/` des routes minces et met à jour le manifeste de l'app.
+  `composer/`, `post/[id]`, `drafts`, `asset/[id]`, `setup/*`, `insights` : onglet `stats`, `videos`, `video/[id]`),
+  community (`inbox` et `keywords` : onglets `inbox`, `comments`, `keyword`, `messages` ; `ReferencesBox`), clip
+  (onglet `clip`, `clip/[id]`, `features/clip/`), espace (comptes, partage, réglages, notifications, activité,
+  nouveautés, assistant), admin.
+- `mobile/src/features/insights/` sert aux deux apps : `CommentCard.tsx`, `keywords.tsx` et le regroupement des
+  commentaires vont à community ; courbes, carte des créneaux et calculs des statistiques à `insights` de content.
+  La fiche vidéo, qui affiche les commentaires, suit la règle du §3 (pas d'import entre deux apps).
+- Chaque PR déplace les fichiers de sa feature depuis `mobile/src/features/` et `mobile/src/app/`, laisse des routes
+  minces dans `mobile/src/app/(<app>)/` (écrans posés) ou `mobile/src/app/(tabs)/` (onglets) et met à jour le
+  manifeste de l'app.
 - Vérification : `nav-logic` testé sur les noms générés ; liens listés dans `+native-intent.tsx` essayés sur un build
   du profil `preview` (`fr.chapote.cm`, seul à avoir les liens vérifiés).
 - Fin : `mobile/src/features/` n'existe plus ; `mobile/src/app/**` ne contient que des réexports.

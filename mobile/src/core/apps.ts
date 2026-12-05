@@ -1,9 +1,9 @@
 // FICHIER COPIÉ depuis shared/cm-core/apps.ts : ne le modifiez pas ici (node shared/sync.mjs).
 // Apps de cm réunies par le lanceur (docs/ARCHITECTURE.md) : registre, préférences d'ouverture et règles du lanceur,
 // communes au site (cm/) et à l'app (mobile/).
-// Content et Community forment la maison ; chaque app disponible compte, Content et Community pour deux. Sans `apps`
-// dans /api/cm/config : la maison seule, sans lanceur. Sans aucune app de la maison : la maison complète, jamais une
-// barre vide.
+// Content et Community forment la maison ; chaque app disponible compte pour une : Content et Community en font deux.
+// Sans `apps` dans /api/cm/config : la maison seule, sans lanceur. Sans aucune app de la maison : la maison complète,
+// jamais une barre vide.
 
 export type AppId = 'content' | 'community' | 'clip' | 'chain'
 export type AppIcon = 'calendar' | 'comment' | 'video' | 'bolt'
@@ -32,7 +32,7 @@ export const APPS: Readonly<Record<AppId, AppDef>> = {
   },
   community: {
     id: 'community', name: 'Community Manager', color: '#1d4ed8', icon: 'comment', siteHome: '/commentaires',
-    appHome: { route: '/comments' }, featureKey: 'app_community', kind: 'app', maison: true, access: 'members',
+    appHome: { route: '/inbox' }, featureKey: 'app_community', kind: 'app', maison: true, access: 'members',
   },
   clip: {
     id: 'clip', name: 'Clip Maker', color: '#7e22ce', icon: 'video', siteHome: '/admin/proto-cut',
@@ -77,8 +77,8 @@ export function launcherPrefs(raw: unknown): AppsPrefs {
 
 export type HomeMode = 'both' | 'content' | 'community'
 
-/** Barres de la maison : une seule app si l'autre est retirée ; les deux retirées, la maison complète, jamais une
- *  barre vide. */
+/** Apps de la maison disponibles : une seule si l'autre est retirée ; les deux retirées, la maison complète, jamais
+ *  une maison vide. */
 export function homeMode(apps?: Partial<AppsConfig> | null): HomeMode {
   const content = apps?.content === true
   const community = apps?.community === true
@@ -173,7 +173,7 @@ export function launcherPrunedSeen(prefs: AppsPrefs, apps?: Partial<AppsConfig> 
 }
 
 /** Relecture unique de /profile/apps pour nettoyer `seen` : seulement si le lanceur était affiché à la session
- *  précédente (nombre d'apps gardé sur l'appareil) et ne l'est plus. Avec le lanceur
- *  affiché, les préférences sont déjà lues et `launcherPrunedSeen` s'applique sans requête de plus. */
+ *  précédente (nombre d'apps gardé sur l'appareil) et ne l'est plus. Avec le lanceur affiché, les préférences sont
+ *  déjà lues et `launcherPrunedSeen` s'applique sans requête de plus. */
 export const launcherRecheckSeen = (previousCount: number | null | undefined, apps?: Partial<AppsConfig> | null)
   : boolean => hasAllApps(apps) && (previousCount ?? 0) >= 2 && !showLauncher(apps)

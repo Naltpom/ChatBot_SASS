@@ -66,10 +66,10 @@ export function HeaderActions() {
   const [open, setOpen] = useState(false)
   const items = meItems(launcherHas(config?.apps, 'content'), FEATURES.whatsNew)
   const go = (to: string) => { setOpen(false); router.push(to as never) }
-  // Pastille de la cloche, vidéos à valider, nouveautés : un seul relevé pour toute l'app (lib/counters.tsx).
-  const { unread, drafts, news } = useCounters()
+  // Pastille de la cloche et nouveautés : un seul relevé pour toute l'app (lib/counters.tsx).
+  const { unread, news } = useCounters()
   // Comptes à reconnecter : seulement les miens (reconnecter est le geste du propriétaire).
-  const waiting: Waiting = { invitations: invitations.length, reconnect: accounts.filter(a => a.needs_reconnect && a.mine !== false).length, drafts, news }
+  const waiting: Waiting = { invitations: invitations.length, reconnect: accounts.filter(a => a.needs_reconnect && a.mine !== false).length, news }
   const badge = avatarBadge(waiting)
   const what = BADGE_KEYS.filter(k => waiting[k] > 0).map(k => waitLabel(k, waiting[k])).join(', ')
   return (

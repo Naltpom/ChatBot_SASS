@@ -7,7 +7,7 @@ import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
 import { getAppsPrefs, patchAppsPrefs } from '../../lib/api'
 import { useSession } from '../../lib/session'
 import { t } from '../../lib/i18n'
-import { launchHome, launchNeutral, openingTarget, opensInTab } from '../../lib/nav-logic'
+import { launchHome, launchNeutral, openedForUser, openingTarget, opensInTab } from '../../lib/nav-logic'
 import {
   APP_IDS, APPS, homeCount, launcherPrefs, launcherPrunedSeen, launcherRecheckSeen, showLauncher, type AppId, type AppsConfig,
   type AppsPrefs,
@@ -61,11 +61,9 @@ export function useAppsPrefs() {
   const state = useSyncExternalStore(subscribe, () => store)
   const key = user == null || !config ? null : `${user}:${APP_IDS.map(id => (apps?.[id] ? 1 : 0)).join('')}`
   useEffect(() => {
-    if (store.user !== user) {
-      emit({ user, prefs: null, fresh: false }); syncedFor = null
-      // L'app ouverte de la personne précédente ne sert pas de repli à la suivante.
-      if (opened) setOpened(null)
-    }
+    const keptOpened = openedForUser(opened, store.user, user)
+    if (keptOpened !== opened) setOpened(keptOpened)
+    if (store.user !== user) { emit({ user, prefs: null, fresh: false }); syncedFor = null }
     if (key == null || user == null || syncedFor === key) return
     syncedFor = key
     sync(user, apps)

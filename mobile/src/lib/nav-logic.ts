@@ -5,7 +5,7 @@ import {
 } from '../core/apps.ts'
 
 /** Ce qui attend, par ligne de la feuille « Moi » ; `news` : nouveautés de « Quoi de neuf » pas encore vues. */
-export interface Waiting { invitations: number; reconnect: number; drafts: number; news: number }
+export interface Waiting { invitations: number; reconnect: number; news: number }
 export type Badge = { kind: 'count'; n: number } | { kind: 'dot' } | null
 
 /** Pastille de l'avatar : un point quand une nouveauté de « Quoi de neuf » n'est pas lue. Invitations et comptes à
@@ -15,9 +15,8 @@ export function avatarBadge(w: Waiting): Badge {
   return (w.news ?? 0) > 0 ? { kind: 'dot' } : null
 }
 
-/** Lignes de la feuille « Moi » qui peuvent attendre quelque chose ; les brouillons ont leur onglet et leur pastille
- *  dans la barre de Content. */
-export type MeWait = Exclude<keyof Waiting, 'drafts'>
+/** Lignes de la feuille « Moi » qui peuvent attendre quelque chose. */
+export type MeWait = keyof Waiting
 
 /** Ce que la pastille couvre (libellé accessible de l'avatar). */
 export const BADGE_KEYS: readonly MeWait[] = ['news']
@@ -142,14 +141,13 @@ export function reachableTabs(apps: readonly AppId[], opts: { assistant: boolean
   return [...names]
 }
 
-/** Où s'ouvre une app de cm dans l'app mobile : un onglet de la maison, un écran, ou sa page du site. */
+/** Où s'ouvre une app de cm dans l'app mobile : un onglet du groupe (tabs), un écran, ou sa page du site. */
 export type AppTarget = { tab: string } | { screen: string } | { site: string }
 
-/** Content, Community et Clip sont des onglets ; Community s'ouvre sur la Boîte. */
+/** Content, Community et Clip sont des onglets. */
 export function appTarget(id: AppId): AppTarget {
   const home = APPS[id].appHome
   if ('site' in home) return { site: home.site }
-  if (id === 'community') return { tab: '/inbox' }
   if (APPS[id].maison || id === 'clip') return { tab: home.route }
   return { screen: home.route }
 }
@@ -171,6 +169,11 @@ export function barApp(route: string, config: { apps?: Partial<AppsConfig> | nul
   { app: AppId; remember: boolean } {
   return { app: launcherCurrentApp(`/${route}`, config?.apps, 'app', opened), remember: !!config }
 }
+
+/** App ouverte gardée quand la personne connectée change : celle de la personne précédente ne sert pas de repli à la
+ *  suivante. */
+export const openedForUser = (opened: AppId | null, previousUser: number | null, user: number | null): AppId | null =>
+  previousUser === user ? opened : null
 
 /** Point sur la tuile du lanceur : des non lus, et l'app ouverte n'est pas Community, où la pastille de la Boîte
  *  les montre déjà. */

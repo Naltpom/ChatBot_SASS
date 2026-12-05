@@ -15,6 +15,7 @@ const seenAll = prefs({ seen: ['content', 'community', 'clip', 'chain'] })
 test('registre : couleurs, accueils et clés de droit', () => {
   assert.deepEqual(Object.values(APPS).map(a => a.color), ['#c93f17', '#1d4ed8', '#7e22ce', '#047857'])
   assert.deepEqual(Object.values(APPS).map(a => a.siteHome), ['/planning', '/commentaires', '/admin/proto-cut', '/chain'])
+  assert.deepEqual(APPS.community.appHome, { route: '/inbox' })
   assert.deepEqual(APPS.clip.appHome, { route: '/clip' })
   assert.deepEqual(Object.values(APPS).map(a => a.featureKey), ['app_content', 'app_community', 'app_clip', 'app_chain'])
   assert.deepEqual(Object.values(APPS).filter(a => a.maison).map(a => a.id), ['content', 'community'])
@@ -73,7 +74,7 @@ test('app ouverte d\'après l\'adresse du site', () => {
 })
 
 test('pages de Content sur le site', () => {
-  for (const path of ['/brouillons', '/a-valider', '/stats', '/videos', '/videos/42', '/nouvelle', '/brouillon/7']) {
+  for (const path of ['/brouillons', '/a-valider', '/stats', '/stats/podcasts', '/videos', '/videos/42', '/nouvelle', '/brouillon/7']) {
     assert.equal(launcherCurrentApp(path, admin, 'site', 'community'), 'content', path)
   }
   assert.equal(launcherCurrentApp('/brouillonsx', admin, 'site', 'community'), 'community')
@@ -205,6 +206,12 @@ test('Content seul et Community seul', () => {
   assert.equal(showLauncher(contentAlone), false)
   assert.equal(homeCount({ ...contentAlone, clip: true }), 2)
   assert.equal(showLauncher({ ...contentAlone, clip: true }), true)
+})
+
+test('apps partiel sans Content ni Community déclarés : la maison compte pour deux', () => {
+  assert.deepEqual(launcherApps({ clip: false }), ['content', 'community'])
+  assert.equal(homeCount({ clip: false }), 2)
+  assert.equal(showLauncher({ clip: false }), true)
 })
 
 test('Content et Community retirés tous deux : maison complète, jamais une barre vide', () => {

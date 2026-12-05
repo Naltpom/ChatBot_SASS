@@ -25,8 +25,8 @@ export default function ClipProject() {
   // que la personne vient de fermer.
   const loadSettings = useCallback(() => getSettings().then(setSettings).catch(() => {}), [])
   const loadAll = useCallback(() => load().then(ok => { if (ok) loadSettings() }), [load, loadSettings])
-  // Au retour du planning, l'état de publication des clips a pu changer : chaque retour relit le projet, les réglages
-  // seulement à la première lecture. Après une erreur, seul « Réessayer » relance.
+  // Chaque retour sur la page (écran posé par-dessus fermé) relit le projet, dont l'état de publication des clips a pu
+  // changer ; les réglages seulement à la première lecture. Après une erreur, seul « Réessayer » relance.
   const loadedId = useRef('')
   const errRef = useRef(err)
   errRef.current = err
