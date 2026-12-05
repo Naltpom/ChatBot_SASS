@@ -29,6 +29,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.time import utcnow
 from src.models.cm import IG_MODE_API, CmComment, CmVideo, InstagramAccount
+from src.services import cm_events
 from src.services import cm_service as cm
 from src.services import platforms
 from src.services.rate_limit import SingleUseTokens
@@ -241,7 +242,8 @@ async def upsert(db: AsyncSession, acc, platform: str, item: dict, *, media_id: 
         return None
     row = (await db.execute(select(CmComment).where(CmComment.platform == platform, CmComment.account_id == acc.id,
                                                     CmComment.external_id == ext))).scalar_one_or_none()
-    if row is None:
+    created = row is None
+    if created:
         if _late_read.get():
             when = cm._parse_time(item.get("timestamp"))
             if when is not None and utcnow() - when > COMMENT_RETENTION:
@@ -262,6 +264,11 @@ async def upsert(db: AsyncSession, acc, platform: str, item: dict, *, media_id: 
     # Écrit par le compte lui-même (sa réponse, relue au relevé suivant) : rien à traiter.
     if row.status == "new" and _is_own(acc, platform, row):
         row.status = "ignored"
+    if created and row.status == "new" and not _late_read.get() \
+            and (row.published_at is None or utcnow() - row.published_at < timedelta(days=FRESH_DAYS)):
+        cm_events.emit_sync(row, "community.comment.received", kind="comment", dedup="comment:{id}:received",
+                            data={"platform": platform, "account_id": acc.id, "media_id": row.media_id,
+                                  "external_id": ext})
     return row
 
 

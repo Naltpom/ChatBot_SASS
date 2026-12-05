@@ -32,6 +32,7 @@ from src.core.time import utcnow
 from src.models.cm import CmComment, CmCommentFlag, CmFlag, CmFlagSettings, CmGroup, CmGroupAccount
 from src.models.user import User
 from src.services import cm_access
+from src.services import cm_events
 from src.services import cm_service as cm
 from src.services import platforms
 from src.services.cm_keywords import fold
@@ -678,6 +679,10 @@ async def set_flags(db: AsyncSession, c: CmComment, items: list[dict], *, source
             CmCommentFlag.comment_id == c.id, CmCommentFlag.removed_at.is_(None),
             CmCommentFlag.flag_id.not_in(keep or [-1])).values(removed_at=now, removed_by_user_id=user_id, removed_source="human")
             .execution_options(synchronize_session=False))
+    if items:
+        await cm_events.emit(db, "community.comment.flagged", drawer=c, subject=("comment", c.id),
+                             data={"platform": c.platform, "account_id": c.account_id, "source": source,
+                                   "flags": [it["key"] for it in items]})
     if items or none or (replace and human):
         await classify(db, c.id, source, client)
     if not human and (items or none):
