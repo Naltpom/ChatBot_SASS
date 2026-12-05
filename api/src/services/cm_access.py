@@ -507,7 +507,7 @@ class MultiTenant:
 
 async def _all_tenants(db: AsyncSession, user) -> list:
     """Tous les tiroirs que je vois : le mien, puis celui de chaque personne qui m'a partagé un groupe (accepté)."""
-    from src.routers.tiktok import Tenant
+    from src.services.cm_tenant import Tenant
     out = [await enrich(db, Tenant(None, user.id, None), user, None)]
     owners = (await db.execute(select(CmGroup.owner_user_id).join(CmGroupShare, CmGroupShare.group_id == CmGroup.id)
                                .where(CmGroup.organization_id.is_(None), CmGroup.owner_user_id != user.id, _my_shares(user))
@@ -655,8 +655,8 @@ async def attach_to_group(db: AsyncSession, group_id: Optional[int], platform: s
 
 
 async def _tenant_for_group(db: AsyncSession, user, g):
-    from src.routers.tiktok import _tenant_of
-    return await _tenant_of(db, user, g)
+    from src.services.cm_tenant import tenant_of
+    return await tenant_of(db, user, g)
 
 
 def role_for_group(tenant, group_id: int) -> str:

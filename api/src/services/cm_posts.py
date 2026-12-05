@@ -51,7 +51,7 @@ from src.services import platforms
 from src.services.video_probe import ProbeError, probe
 
 if TYPE_CHECKING:
-    from src.routers.tiktok import Tenant
+    from src.services.cm_tenant import Tenant
 
 MAX_TARGETS = 12
 CAROUSEL_MIN = 2
