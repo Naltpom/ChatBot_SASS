@@ -9,6 +9,7 @@ import { LAYOUT_LABEL, STYLE_LABEL, clipFilePath, fmtSize, fmtTime, postText, sc
 import {
   autoScheduleLine, hasCover, publicationLine, publicationPill, publicationShown, reviewBadge, reviewProblems,
 } from '../../../core/clip-jobs.ts'
+import { finalDuration } from '../../../core/clip-derush.ts'
 import { locale, t } from '../../../lib/i18n'
 import { openHref } from '../../../lib/nav-logic'
 import { Button, Card, Icon, Row, Txt } from '../../../ui/kit'
@@ -30,7 +31,7 @@ export function ClipCard({ job, clip, rank, locked, onEdit, onDelete, onSchedule
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
   useEffect(() => () => { if (timer.current) clearTimeout(timer.current) }, [])
   const done = clip.status === 'done'
-  const len = Math.round(clip.end - clip.start)
+  const len = Math.round(finalDuration(clip))
   const meta = [
     `${fmtTime(clip.start)} → ${fmtTime(clip.end)}`, t('{n} s', { n: len }), t(STYLE_LABEL[clip.style || 'karaoke']),
     t(LAYOUT_LABEL[clip.layout || 'auto']), clip.size ? fmtSize(clip.size) : '',

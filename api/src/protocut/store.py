@@ -36,6 +36,7 @@ DEFAULTS: dict[str, Any] = {
     "layout": "auto",
     "instructions": "",
     "review": True,      # « Je valide avant » : s'arrêter sur l'éditeur avant le rendu (sinon tout automatique)
+    "derush": "none",    # dérush des clips au lancement : none | light | normal | nervous (cuts.RHYTHMS)
     "sub_bottom": 0.71,  # bas des sous-titres, en part de la hauteur depuis le haut (au-dessus des boutons des applis)
     "sub_side": 0.14,    # marge gauche et droite des sous-titres, en part de la largeur (hors des boutons à droite)
     "hook_top": 0.13,    # haut de l'accroche, en part de la hauteur

@@ -13,7 +13,10 @@ import {
 } from '../../core/clip-jobs.ts'
 import { BGS, EFFECTS, SHAPES, TEMPLATES_FALLBACK, TRACK_NOTE, trackPatch } from '../../core/clip-compose.ts'
 import { CLIP_STATE, EDIT_LAYOUTS, IDEAS, PLATFORM, SUB, durationHint } from '../../core/clip-editor.ts'
-import type { ClipPublication, Layer } from '../../core/clip.ts'
+import {
+  AI_NOTE, CUT_KINDS, CUT_KIND_LABEL, DERUSH_CHOICES, DERUSH_HINT, RHYTHM_LABEL, SETTING_LABEL, TOO_SHORT, cutGroups,
+} from '../../core/clip-derush.ts'
+import type { ClipPublication, Cut, Layer } from '../../core/clip.ts'
 
 const dir = new URL('../../i18n/en/', import.meta.url)
 const dicts = new Map<string, Record<string, string>>()
@@ -56,7 +59,7 @@ test('libellés des tables de clip-jobs.ts', () => {
   check('TOOL_LABEL', Object.values(TOOL_LABEL))
   check('WHISPER_LABEL', Object.values(WHISPER_LABEL))
   check('REGION_LABEL', Object.values(REGION_LABEL))
-  const tools = ['selection', 'idees', 'montage', 'reglages', 'relecture', 'textes', 'miniature']
+  const tools = ['selection', 'idees', 'montage', 'reglages', 'relecture', 'textes', 'miniature', 'derush']
   const cost = { usd: 0, calls: 0, by_model: {}, by_tool: Object.fromEntries(tools.map(k => [k, { usd: 0, calls: 1 }])) }
   const rows = costRows(cost)
   assert.equal(rows.length, tools.length)
@@ -145,6 +148,20 @@ test('libellés des tables de clip-compose.ts et clip-editor.ts', () => {
   check('SUB', SUB.flatMap(s => [s[1], s[2]]))
   check('IDEAS', IDEAS)
   check('durationHint', [5, 30, 75, 120].map(s => durationHint(s).label))
+})
+
+test('libellés des tables de clip-derush.ts (rythmes, réglages, sortes de coupes, message de l’IA)', () => {
+  check('RHYTHM_LABEL', Object.values(RHYTHM_LABEL))
+  check('DERUSH_CHOICES', DERUSH_CHOICES.map(c => c[1]))
+  check('DERUSH_HINT', Object.values(DERUSH_HINT))
+  check('SETTING_LABEL', Object.values(SETTING_LABEL))
+  check('CUT_KIND_LABEL', Object.values(CUT_KIND_LABEL))
+  const cuts: Cut[] = CUT_KINDS.map((kind, i) => ({ start: i, end: i + 0.5, kind, reason: '', active: true }))
+  const groups = cutGroups(cuts)
+  assert.equal(groups.length, CUT_KINDS.length)
+  check('cutGroups', groups.map(g => g.label))
+  check('AI_NOTE', Object.values(AI_NOTE).flatMap(n => (n ? [n.text] : [])))
+  check('TOO_SHORT', [TOO_SHORT])
 })
 
 test('phrases à valeur de trackPatch : un modèle {nom} chacune', () => {

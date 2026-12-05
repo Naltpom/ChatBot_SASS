@@ -1,10 +1,11 @@
 // Aperçu simplifié, quand la WebView manque (web de démo, build sans react-native-webview) : la vidéo du projet agrandie et
-// décalée pour montrer le cadre 9:16 du clip, sans calques, flou ni forme. Même pilotage que l'aperçu complet ; Preview
-// affiche au-dessus que les calques n'y sont pas.
+// décalée pour montrer le cadre 9:16 du clip, sans calques, flou ni forme. Même pilotage que l'aperçu complet (coupes du
+// dérush sautées pendant la lecture d'un moment) ; Preview affiche au-dessus que les calques n'y sont pas.
 import { useVideoPlayer, VideoView } from 'expo-video'
 import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react'
 import { Platform, StyleSheet, View } from 'react-native'
 import { proxyPath, type Box } from '../../../core/clip.ts'
+import { activeSpans, skipTarget } from '../../../core/clip-derush.ts'
 import type { PreviewHandle, PreviewProps } from '../contracts'
 import { mediaSource, onMediaError, useMediaHeaders } from '../media'
 import { fallbackVideoRect, playbackGate } from './bridge-logic.ts'
@@ -36,6 +37,8 @@ export const Fallback = forwardRef<PreviewHandle, EngineProps>(function Fallback
   useEffect(() => {
     const subs = [
       player.addListener('timeUpdate', ({ currentTime }) => {
+        const skip = loopTo.current != null ? skipTarget(currentTime, activeSpans(latest.current.clip)) : null
+        if (skip != null) { player.currentTime = skip; latest.current.onPlayback(skip, gate.playing); return }
         if (loopTo.current != null && currentTime >= loopTo.current) { loopTo.current = null; gate.want(false); player.pause() }
         latest.current.onPlayback(currentTime, gate.playing)
       }),

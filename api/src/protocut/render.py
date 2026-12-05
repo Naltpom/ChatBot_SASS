@@ -4,6 +4,9 @@ Rendu : `clip.mp4` (sous-titres et accroche brûlés, à publier) et son affiche
 (`hyperframes.zip` : la même vidéo sans texte + la composition HTML) n'est fabriqué qu'à la première demande.
 Programmation automatique : miniature `cover.jpg` (image du clip + texte court, `cover_frame` puis `cover_image`) et
 fichier publié avec la miniature collée à la fin (`with_cover_end`, TikTok ne prend qu'une image de la vidéo).
+Clip dérushé (`cuts.py`) : cadrage et calques calculés sur le temps de la source, puis passages coupés retirés de
+l'image et du son ensemble ; sous-titres et accroche posés sur le temps du clip final (mots recalés). Sans coupe
+active, la commande ffmpeg ne change pas.
 """
 from __future__ import annotations
 
@@ -13,7 +16,7 @@ import uuid
 from pathlib import Path
 from typing import Callable, Optional
 
-from . import compose, config, hyperframes, reframe, subtitles
+from . import compose, config, cuts, hyperframes, reframe, subtitles
 from .transcribe import words_between
 
 
@@ -135,15 +138,26 @@ def render_clip(src: Path, out_dir: Path, clip: dict, words: list[dict], media: 
     start, end = float(clip["start"]), float(clip["end"])
     dur = end - start
     cw = words_between(words, start, end)
-    (out_dir / "sub.ass").write_text(subtitles.build_ass(cw, start, end, style, clip.get("hook") or "", placement(clip)), "utf-8")
+    timeline = cut_timeline(clip, src, media)
+    if timeline:
+        cw = cuts.remap_words(cw, timeline["kept"])
+        ass = subtitles.build_ass(cw, 0.0, timeline["duration"], style, clip.get("hook") or "", placement(clip))
+    else:
+        ass = subtitles.build_ass(cw, start, end, style, clip.get("hook") or "", placement(clip))
+    (out_dir / "sub.ass").write_text(ass, "utf-8")
     progress(0.05, "Cadrage")
     def attempt(c: dict) -> list:
         vf, shots, extra = frame_graph(layout, src, start, end, media, c, out_dir)
-        graph = f"{vf};[v0]subtitles=filename=sub.ass:fontsdir={config.FONTS_DIR}[vs]"
+        out_v, audio, final = "[v0]", _audio(media), dur
+        if timeline:
+            vf, outs = f"{vf};{timeline['graph']}", timeline["outs"]
+            out_v, final = outs[0], timeline["duration"]
+            audio = ["-map", outs[1], "-c:a", "aac", "-b:a", "160k"] if len(outs) > 1 else []
+        graph = f"{vf};{out_v}subtitles=filename=sub.ass:fontsdir={config.FONTS_DIR}[vs]"
         # -ss et -t avant -i : lecture rapide jusqu'au début, et seulement la durée du clip.
         args = ["-ss", f"{start:.3f}", "-t", f"{dur:.3f}", "-i", str(src), *extra, "-filter_complex", graph,
-                "-map", "[vs]", *_audio(media), *ENC, "-movflags", "+faststart", "clip.mp4"]
-        run_ffmpeg(args, dur, lambda p: progress(0.15 + 0.8 * p, "Rendu"), cwd=out_dir)
+                "-map", "[vs]", *audio, *ENC, "-movflags", "+faststart", "clip.mp4"]
+        run_ffmpeg(args, final, lambda p: progress(0.15 + 0.8 * p, "Rendu"), cwd=out_dir)
         return shots
 
     try:
@@ -156,10 +170,25 @@ def render_clip(src: Path, out_dir: Path, clip: dict, words: list[dict], media: 
         comp = {**clip["composition"], "layers": [{**l, "follow_size": False} for l in layers]}
         shots = attempt({**clip, "composition": comp})
     progress(0.96, "Affiche")
+    if timeline:
+        dur = timeline["duration"]
     subprocess.run(["ffmpeg", "-y", "-nostdin", "-v", "error", "-ss", f"{min(1.2, dur / 2):.2f}", "-i", "clip.mp4",
                     "-frames:v", "1", "-vf", "scale=540:-2", "-q:v", "4", "poster.jpg"], cwd=out_dir, check=False)
     size = (out_dir / "clip.mp4").stat().st_size
     return {"file": "clip.mp4", "size": size, "shots": len(shots) or None, "words": len(cw)}
+
+
+def cut_timeline(clip: dict, src: Path, media: dict) -> Optional[dict]:
+    """Coupes actives d'un clip : {kept (s de la source, bords calés sur les images), duration (clip final), graph
+    et outs (cuts.concat_graph depuis [v0])} ; None sans coupe active."""
+    if not cuts.active_spans(clip):
+        return None
+    start, end = float(clip["start"]), float(clip["end"])
+    fps = fps_of(src)
+    kept = cuts.kept_ranges(clip, fps)
+    graph, outs = cuts.concat_graph([(a - start, b - start) for a, b in kept], end - start, fps,
+                                    bool(media.get("has_audio")))
+    return {"kept": kept, "duration": sum(b - a for a, b in kept), "graph": graph, "outs": outs}
 
 
 def hyperframes_project(src: Path, out_dir: Path, clip: dict, words: list[dict], media: dict, source: dict) -> Path:
@@ -177,11 +206,19 @@ def hyperframes_project(src: Path, out_dir: Path, clip: dict, words: list[dict],
         extra = json.loads((out_dir / "frame_inputs.json").read_text("utf-8"))
     except (FileNotFoundError, json.JSONDecodeError):
         extra = []
+    graph, out_v, audio, final = vf_file.read_text("utf-8"), "[v0]", _audio(media), end - start
+    cw = words_between(words, start, end)
+    timeline = cut_timeline(clip, src, media)
+    if timeline:
+        graph, out_v, final = f"{graph};{timeline['graph']}", timeline["outs"][0], timeline["duration"]
+        audio = ["-map", timeline["outs"][1], "-c:a", "aac", "-b:a", "160k"] if len(timeline["outs"]) > 1 else []
+        cw = cuts.remap_words(cw, timeline["kept"])
     run_ffmpeg(["-ss", f"{start:.3f}", "-t", f"{end - start:.3f}", "-i", str(src), *extra,
-                "-filter_complex", vf_file.read_text("utf-8"),
-                "-map", "[v0]", *_audio(media), *ENC, "-movflags", "+faststart", base.name], end - start, cwd=out_dir)
+                "-filter_complex", graph,
+                "-map", out_v, *audio, *ENC, "-movflags", "+faststart", base.name], final, cwd=out_dir)
     tmp = out_dir / f"hyperframes-{tag}.zip.tmp"
-    hyperframes.export_zip(tmp, base, words_between(words, start, end), clip, clip.get("style") or "karaoke", source, placement(clip))
+    hyperframes.export_zip(tmp, base, cw, clip, clip.get("style") or "karaoke", source, placement(clip),
+                           timeline["kept"] if timeline else None)
     tmp.replace(zpath)
     base.unlink(missing_ok=True)
     return zpath
@@ -198,10 +235,13 @@ def cover_frame(clip_dir: Path, clip: dict, src: Optional[Path], t: float, dest:
             extra = json.loads((clip_dir / "frame_inputs.json").read_text("utf-8"))
         except (FileNotFoundError, json.JSONDecodeError):
             extra = []
+        at = t
+        if cuts.active_spans(clip):   # t est un instant du clip coupé : celui de la source pour le cadrage
+            at = cuts.to_source(t, cuts.kept_ranges(clip, fps_of(src))) - start
         # -ss après -map : les expressions du cadrage comptent le temps depuis le début du clip, comme au rendu.
         r = subprocess.run(["ffmpeg", "-y", "-nostdin", "-v", "error", "-ss", f"{start:.3f}", "-t", f"{end - start:.3f}",
                             "-i", str(src), *extra, "-filter_complex", graph.read_text("utf-8"), "-map", "[v0]",
-                            "-ss", f"{t:.3f}", "-frames:v", "1", str(dest)], cwd=clip_dir, capture_output=True)
+                            "-ss", f"{at:.3f}", "-frames:v", "1", str(dest)], cwd=clip_dir, capture_output=True)
         if r.returncode == 0 and dest.exists() and dest.stat().st_size:
             return
     r = subprocess.run(["ffmpeg", "-y", "-nostdin", "-v", "error", "-ss", f"{t:.3f}", "-i", "clip.mp4", "-frames:v", "1",
@@ -260,6 +300,11 @@ def _fps(path: Path) -> str:
     except (ValueError, ZeroDivisionError):
         pass
     return "30"
+
+
+def fps_of(path: Path) -> float:
+    num, _, den = _fps(path).partition("/")
+    return float(num) / float(den or 1)
 
 
 COVER_TAIL = 0.2   # s de miniature collées à la fin du fichier publié

@@ -399,7 +399,7 @@ function SettingsTab() {
 
       <section className="card col" aria-labelledby="pc-def">
         <h2 id="pc-def" className="pc-h2">Découpage par défaut</h2>
-        <OptionsForm value={optionsOf(s)} withInstructions={false} onChange={o => save({ review: o.review, clips: o.clips, min_sec: o.min_sec, max_sec: o.max_sec, style: o.style, layout: o.layout })} />
+        <OptionsForm value={optionsOf(s)} withInstructions={false} onChange={o => save({ review: o.review, clips: o.clips, min_sec: o.min_sec, max_sec: o.max_sec, style: o.style, layout: o.layout, derush: o.derush })} />
       </section>
 
       <section className="card col" aria-labelledby="pc-place">

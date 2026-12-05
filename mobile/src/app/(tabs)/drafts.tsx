@@ -6,13 +6,16 @@
 // En bas : la préparation automatique de chaque dossier (cm/src/components/RecipeSheet.tsx).
 import { useRouter } from 'expo-router'
 import { useState } from 'react'
-import { FlatList, RefreshControl, View } from 'react-native'
-import { archiveProposals, deletePost, dismissProposal, getDrafts, getProposalCount, getProposalsPage, getSources, scheduleDraft, type Post, type Proposal, type Source } from '../../lib/api'
+import { FlatList, Platform, RefreshControl, View } from 'react-native'
+import { archiveProposals, deletePost, dismissProposal, downloadLink, getDrafts, getProposalCount, getProposalsPage, getSources, scheduleDraft, type Post, type Proposal, type Source } from '../../lib/api'
 import { fmtDateTime, fmtDuration } from '../../lib/format'
 import { t } from '../../lib/i18n'
 import { useLoad, useRole, useSession } from '../../lib/session'
 import { Button, Card, Empty, Icon, Label, Msg, PlatformLogo, PlatformTag, Row, Sheet, Skeleton, Txt } from '../../ui/kit'
 import { DateParts } from '../../features/planning/DateParts'
+import { apiUrl, PostMedia } from '../../features/planning/media'
+import { canShare, saveToGallery, shareFile } from '../../features/planning/save'
+import { isVideoPost } from '../../features/planning/sheet'
 import { useCounters } from '../../lib/counters'
 import { space, useTheme } from '../../ui/theme'
 import { useAuthHeaders, usePaged } from '../../features/library/hooks'
@@ -34,7 +37,8 @@ function nextSlot(): Date {
   return d
 }
 
-/** Un brouillon à moi : miniature, titre, comptes en logos, heure prévue ; Programmer / Supprimer. */
+/** Un brouillon à moi : miniature, titre, comptes en logos, heure prévue ; vidéo : lecture plein écran depuis la
+ *  vignette et téléchargement ; Programmer / Supprimer. */
 function DraftCard({ p, canEdit, headers, onSchedule, onDelete }:
   { p: Post; canEdit: boolean; headers: Record<string, string> | null; onSchedule: () => void; onDelete: () => void }) {
   const { c } = useTheme()
@@ -43,10 +47,32 @@ function DraftCard({ p, canEdit, headers, onSchedule, onDelete }:
   const past = !!when && when.getTime() < Date.now()
   const title = p.title || t('Sans titre')
   const live = p.targets.filter(x => x.status === 'DRAFT')
+  const isVideo = isVideoPost(p)
+  const ready = p.status === 'READY'
+  const downloadVideo = async () => {
+    let url: string
+    try { url = (await downloadLink(p.id, 'video')).url } catch (e) { showDialog(t('Téléchargement impossible'), (e as Error).message); return }
+    try {
+      const saved = await saveToGallery(url)
+      if (Platform.OS === 'web') return
+      const share = (await canShare())
+        ? [{ text: t('Partager'), onPress: () => { shareFile(saved.uri, 'video/mp4', title).catch(() => {}) } }] : []
+      showDialog(
+        saved.gallery ? t('Vidéo enregistrée dans la Galerie') : t('Accès à la Galerie refusé'),
+        saved.gallery ? undefined : t('Autorisez l’accès dans les réglages du téléphone, ou partagez le fichier.'),
+        [...share, { text: t('OK') }])
+    } catch (e) {
+      showDialog(t('Téléchargement impossible'), (e as Error).message)
+    }
+  }
   return (
     <Card onPress={() => router.push({ pathname: '/post/[id]', params: { id: String(p.id) } })} accessibilityLabel={`${title}. ${t('Ouvrir')}`}>
       <Row gap={space.md} style={{ alignItems: 'flex-start' }}>
-        <AuthImage path={p.kind === 'text' ? null : `/api/cm/posts/${p.id}/thumbnail`} headers={headers} style={{ width: 56, height: 100, borderRadius: 10 }} />
+        {/* Pressable imbriqué dans la carte : toucher la vignette lit la vidéo sans ouvrir la fiche. */}
+        {isVideo
+          ? <PostMedia stream={ready ? apiUrl(`/api/cm/posts/${p.id}/video`, null) : null} thumb={null}
+              poster={apiUrl(`/api/cm/posts/${p.id}/thumbnail`, null)} width={56} fullscreen />
+          : <AuthImage path={p.kind === 'text' ? null : `/api/cm/posts/${p.id}/thumbnail`} headers={headers} style={{ width: 56, height: 100, borderRadius: 10 }} />}
         <View style={{ flex: 1, gap: 6, minWidth: 0 }}>
           <Txt bold size={16} numberOfLines={2}>{title}</Txt>
           <Row gap={6} wrap>
@@ -60,6 +86,9 @@ function DraftCard({ p, canEdit, headers, onSchedule, onDelete }:
           </Row>
         </View>
       </Row>
+      {isVideo ? (
+        <Button small icon="download" title={t('Télécharger la vidéo')} disabled={!ready} onPress={downloadVideo} style={{ alignSelf: 'flex-start' }} />
+      ) : null}
       {canEdit ? (
         <Row gap={space.sm}>
           <Button kind="primary" small icon="calendar" title={t('Programmer')} flex onPress={onSchedule} />
