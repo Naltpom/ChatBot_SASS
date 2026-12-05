@@ -32,6 +32,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from src.core.config import settings
 from src.core.time import utcnow
 from src.models.cm import CmAsset, CmGroup, CmGroupAccount, CmPost, CmProposal, CmSource
+from src.services import cm_events
 
 logger = logging.getLogger(__name__)
 
@@ -299,10 +300,14 @@ async def propose(db: AsyncSession, src: CmSource) -> int:
         # Date du nom déjà passée : la vidéo a déjà été publiée (ou son créneau est passé) -> pas de
         # brouillon ; notée « past » pour ne plus la reconsidérer.
         past = when is not None and when < now
-        db.add(CmProposal(organization_id=src.organization_id, owner_user_id=src.owner_user_id, source_id=src.id,
-                          asset_id=a.id, title=got["title"], caption=got["caption"], scheduled_at=None if past else when,
-                          when_from=None if past else got["when_from"], accounts=got["accounts"],
-                          status="past" if past else "open"))
+        proposal = CmProposal(organization_id=src.organization_id, owner_user_id=src.owner_user_id,
+                              source_id=src.id, asset_id=a.id, title=got["title"], caption=got["caption"],
+                              scheduled_at=None if past else when, when_from=None if past else got["when_from"],
+                              accounts=got["accounts"], status="past" if past else "open")
+        db.add(proposal)
+        if not past:
+            cm_events.emit_sync(proposal, "library.proposal.created", kind="proposal", dedup="proposal:{id}:created",
+                                data={"source_id": src.id, "asset_id": a.id})
         made += 0 if past else 1
     # Brouillons déjà proposés « heure à choisir » dont le nom porte une date passée : retirés.
     stale = (await db.execute(select(CmProposal, CmAsset).join(CmAsset, CmAsset.id == CmProposal.asset_id).where(

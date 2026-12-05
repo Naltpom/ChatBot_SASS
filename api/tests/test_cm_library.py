@@ -633,3 +633,28 @@ async def test_assets_sort_both_ways_and_pages(pg_session, cmenv, drive):
         assert len(r.json()) == 1 and len(r2.json()) == 1 and r.json()[0]["id"] != r2.json()[0]["id"]
         assert "X-Next-Cursor" not in r2.headers
         assert names(await h.get("/api/cm/assets?q=CLIP")) == ["clip-42.mp4"]
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_scan_emits_asset_added_once_per_new_video(pg_session, cmenv, drive):
+    from src.models.cm_events import CmEvent
+    u = await _user(pg_session, "a@t.dev")
+    await pg_session.commit()
+    async with Client(pg_session) as c:
+        assert (await c.as_(u).post("/api/cm/sources", json={"url": _link()})).status_code == 200
+
+    async def added():
+        rows = (await pg_session.execute(select(CmEvent).where(CmEvent.key == "library.asset.added")
+                                         .order_by(CmEvent.id))).scalars().all()
+        return [(e.data["file_id"], e.subject_id, e.owner_user_id) for e in rows]
+
+    assets = {a.file_id: a.id for a in (await pg_session.execute(select(CmAsset))).scalars()}
+    assert sorted(await added()) == sorted([("vid1", assets["vid1"], u.id), ("vid2", assets["vid2"], u.id)])
+    drive.files["vid3"] = {"name": "nouveau.mp4", "mimeType": "video/mp4", "parent": FOLDER, "content": drive.video,
+                           "durationMillis": "30000", "modifiedTime": "2026-11-23T10:00:00Z"}
+    src = (await pg_session.execute(select(CmSource))).scalar_one()
+    await lib.scan_source(pg_session, src)
+    await lib.scan_source(pg_session, src)
+    new = (await pg_session.execute(select(CmAsset).where(CmAsset.file_id == "vid3"))).scalar_one()
+    assert (await added())[2:] == [("vid3", new.id, u.id)]

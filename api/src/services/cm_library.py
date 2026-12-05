@@ -40,6 +40,7 @@ from src.models.cm import (
     CmTarget,
 )
 from src.models.user import User
+from src.services import cm_events
 from src.services import cm_service as cm
 from src.services import gdrive_service as gd
 from src.services.video_probe import ProbeError, probe
@@ -374,6 +375,8 @@ async def scan_source(db: AsyncSession, src: CmSource) -> dict:
             a = CmAsset(source_id=src.id, file_id=f["id"], name=f.get("name") or f["id"])
             db.add(a)
             added += 1
+            cm_events.emit_sync(a, "library.asset.added", kind="asset", drawer=src, dedup="asset:{id}:added",
+                                data={"source_id": src.id, "file_id": f["id"], "name": a.name})
         vm = f.get("videoMediaMetadata") or {}
         a.name = (f.get("name") or a.name)[:500]
         a.mime_type = f.get("mimeType")
