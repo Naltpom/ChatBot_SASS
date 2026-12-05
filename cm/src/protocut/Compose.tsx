@@ -154,7 +154,7 @@ export function ComposePanel({ jobId, clip, ratio, t, templates, layerSel, onLay
     setBusy(what); setErr(''); setNote('')
     try { await flush(); await fn() } catch (e) { setErr(errorText(e)) } finally { setBusy(null) }
   }
-  const useTemplate = (name: string) => call(name, async () => {
+  const applyTemplate = (name: string) => call(name, async () => {
     const r = await run(() => api.clipTemplate(jobId, clip.id, name))
     onChange(r.composition); onLayerSel(r.composition.layers.at(-1)?.id || null)
   })
@@ -196,7 +196,7 @@ export function ComposePanel({ jobId, clip, ratio, t, templates, layerSel, onLay
       <span className="pc-label">Modèles</span>
       <div className="pc-tpls" role="group" aria-label="Modèles">
         {templates.map(tp => (
-          <button key={tp.id} type="button" className="pc-tpl" aria-pressed={comp?.template === tp.id} disabled={!!busy || readOnly} onClick={() => useTemplate(tp.id)}>
+          <button key={tp.id} type="button" className="pc-tpl" aria-pressed={comp?.template === tp.id} disabled={!!busy || readOnly} onClick={() => applyTemplate(tp.id)}>
             <TemplateIcon id={tp.id} />
             <span>{busy === tp.id ? '…' : tp.label}</span>
           </button>

@@ -5,7 +5,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { PLANNING_TEXTS, confirmationOf, planningActions, runSteps, stepsOf, withPost } from '../../core/planning-actions.ts'
-import { allVideos, countKey, execWith, hasMore, MENU_ICON, MENU_UI_TEXTS, rightsOf, rowBadge, rowKind, rowMenu } from './menu.ts'
+import { allVideos, countKey, execWith, hasMore, MENU_ICON, MENU_UI_TEXTS, retryAll, retryTargets, rightsOf, rowBadge, rowKind, rowMenu } from './menu.ts'
 
 // Dictionnaire anglais lu comme scripts/i18n-check.mjs (clés des fichiers src/i18n/en/*.ts).
 const dictDir = new URL('../../i18n/en/', import.meta.url).pathname
@@ -101,4 +101,18 @@ test('nature d’une carte : marque image / texte / carrousel, rien pour une vid
   assert.equal(countKey(1, false), '{n} publication')
   assert.equal(countKey(3, false), '{n} publications')
   for (const k of [countKey(1, true), countKey(2, true), countKey(1, false), countKey(2, false)]) assert.ok(MENU_UI_TEXTS.includes(k))
+})
+
+test('cible podcast en échec : « Relancer » (can_retry du serveur, compte modifiable)', async () => {
+  const pod = target(21, 'podcast', 'FAILED', { can_retry: true, account_id: 4 })
+  const g = { key: 'p7', items: [target(20, 'tiktok', 'PUBLISHED'), pod, target(22, 'threads', 'FAILED', { can_retry: false })] }
+  assert.deepEqual(retryTargets(g, rightsOf(true, [])).map(x => x.id), [21])
+  assert.deepEqual(retryTargets(g, rightsOf(true, [{ platform: 'podcast', id: 4, role: 'viewer' }])), [])
+  assert.deepEqual(retryTargets(g, rightsOf(false, [])), [])
+  assert.deepEqual(retryTargets({ key: 'p7', items: [target(21, 'podcast', 'SCHEDULED', { can_retry: true })] }, rightsOf(true, [])), [])
+  const calls: number[] = []
+  assert.deepEqual(await retryAll(retryTargets(g, rightsOf(true, [])), async id => { calls.push(id) }), { done: ['podcast'], error: null })
+  assert.deepEqual(calls, [21])
+  const failed = await retryAll([{ id: 1, platform: 'podcast' }, { id: 2, platform: 'tiktok' }], async () => { throw new Error('Déjà relancée.') })
+  assert.deepEqual(failed, { done: [], error: 'Déjà relancée.' })
 })

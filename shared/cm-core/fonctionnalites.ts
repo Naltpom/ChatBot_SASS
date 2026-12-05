@@ -105,8 +105,10 @@ export type Fonction = typeof LIGNES[number]['id']
 export interface InfoFonction { id: Fonction; label: string; aide?: string; publique: boolean }
 export const FONCTIONS: readonly InfoFonction[] = LIGNES
 
-/** Plateformes, dans l'ordre du registre (platforms.ts). */
-export const PLATEFORMES: readonly Platform[] = ['tiktok', 'youtube', 'instagram', 'threads', 'facebook']
+/** Réseaux du tableau, dans l'ordre du registre (platforms.ts). */
+export const PLATEFORMES = ['tiktok', 'youtube', 'instagram', 'threads', 'facebook'] as const satisfies readonly Platform[]
+/** Réseau du tableau public. */
+export type Reseau = (typeof PLATEFORMES)[number]
 
 /** Ce que la plateforme permet et où elle en est, en une ligne (cartes du haut de la page publique). */
 export interface InfoPlateforme {
@@ -140,7 +142,7 @@ const TIKTOK_AUDIT = {
 }
 const OUI = { aujourdhui: v('oui'), finalisation: v('oui') }
 
-export const CASES: Record<Fonction, Record<Platform, Case>> = {
+export const CASES: Record<Fonction, Record<Reseau, Case>> = {
   video_verticale: {
     tiktok: { interne: [p('attente_fait')], note: '3 s → plafond du compte (souvent 3 min, 10 min au plus)',
       technique: 'Public bloqué par l’audit Direct Post', ...TIKTOK_AUDIT },
@@ -307,7 +309,7 @@ export const CASES: Record<Fonction, Record<Platform, Case>> = {
   },
 }
 
-export const INFO_PLATEFORMES: Record<Platform, InfoPlateforme> = {
+export const INFO_PLATEFORMES: Record<Reseau, InfoPlateforme> = {
   tiktok: {
     aujourdhui: { ...v('limite', ['tiktok']), etiquette: 'Brouillon ou privé', resume: 'Vos vidéos partent, mais en brouillon (à terminer dans l’app TikTok) ou en privé tant que l’audit de TikTok n’est pas passé. Réponse annoncée par TikTok entre le 15 et le 29 décembre 2026.' },
     finalisation: { ...v('oui', ['tiktok']), resume: 'Publication publique directe, à l’heure choisie, une fois l’audit de TikTok passé.' },
@@ -421,7 +423,7 @@ export const REVUES: readonly Revue[] = [
 // Seulement des faits prouvés par une page publique, avec le lien. « Inconnu » n'est jamais « non » : on ne dit que
 // ce qui est prouvé chez les autres. Le statut de cm dans chaque vue vient des cases ci-dessus (`cm`), jamais d'un
 // texte à part : un avantage sur Instagram, Threads ou Facebook n'apparaît qu'en vue « En cours de finalisation ».
-export type RefCase = { plateforme: Platform; fonction: Fonction } | { transverse: string }
+export type RefCase = { plateforme: Reseau; fonction: Fonction } | { transverse: string }
 export interface Source { nom: string; url: string }
 export interface Comparaison {
   id: string
@@ -517,7 +519,7 @@ export const COMPARATIF: readonly Comparaison[] = [
 
 // --- Lecture ------------------------------------------------------------------------------------------------------
 /** La case d'une plateforme pour une fonction. */
-export const caseDe = (f: Fonction, pl: Platform): Case => CASES[f][pl]
+export const caseDe = (f: Fonction, pl: Reseau): Case => CASES[f][pl]
 /** Une fonction de cm hors plateforme. */
 export const transverse = (id: string): Transverse | undefined => TRANSVERSES.find(x => x.id === id)
 

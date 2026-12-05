@@ -16,13 +16,12 @@ import { Button, Card, Chip, Divider, Empty, Icon, Msg, PlatformLogo, Row, Skele
 import { radius, space, useTheme } from '../../ui/theme'
 import { CommentCard } from '../../features/insights/CommentCard'
 import { openWeb, usePages } from '../../features/insights/hooks'
-import { absoluteUrl, applyChanges, isOwnUrl, sumField } from '../../features/insights/logic'
+import { absoluteUrl, applyChanges, isOwnUrl, sumField, videoFields } from '../../features/insights/logic'
 import { ChipRow, SectionHead, Thumb } from '../../features/insights/parts'
 import { openHref } from '../../lib/nav-logic'
 import { t } from '../../lib/i18n'
 import { appPlatform } from '../../lib/platforms'
 
-const FIELDS: ['views' | 'likes' | 'comments' | 'shares', string][] = [['views', 'Vues'], ['likes', 'J’aime'], ['comments', 'Commentaires'], ['shares', 'Partages']]
 
 /** Vidéo d'origine (Drive) lue par l'API : la session part dans les en-têtes de la requête. */
 function StreamPlayer({ url, ratio }: { url: string; ratio: number }) {
@@ -88,6 +87,8 @@ export default function VideoSheetScreen() {
   const [p, setP] = useState<'all' | Platform>('all')
   const d = sheet.data
   const shown = d ? d.videos.filter(v => p === 'all' || v.platform === p) : []
+  // Chiffres que donnent les plateformes affichées (un podcast n'a que des écoutes).
+  const fields = videoFields(shown.map(v => v.platform))
   const ids = shown.map(v => v.id).join(',')
   const pages = usePages((s, cursor) => (ids && FEATURES.comments ? getCommentsPage(org, { status: 'all', videos: ids, cursor }) : Promise.resolve({ items: [] as Comment[], next: null })),
     [ids, org], 'video-sheet-comments')
@@ -125,7 +126,7 @@ export default function VideoSheetScreen() {
           <View style={{ gap: space.sm }}>
             <Txt size={18} bold accessibilityRole="header">{t('Chiffres')} <Txt small muted>· {scopeLabel}</Txt></Txt>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
-              {FIELDS.map(([f, l]) => (
+              {fields.map(([f, l]) => (
                 <Card key={f} style={{ flexBasis: '47%', flexGrow: 1, padding: space.md, gap: 2 }}>
                   <Txt small muted>{t(l)}</Txt>
                   <Txt size={22} bold>{num(sumField(shown, v => v[f]))}</Txt>
@@ -137,11 +138,11 @@ export default function VideoSheetScreen() {
                 {d.videos.map((v, i) => (
                   <View key={v.id}>
                     {i ? <Divider /> : null}
-                    <View accessible accessibilityLabel={`${PLATFORM_LABEL[v.platform]}, ${v.account_name || ''} : ${FIELDS.map(([f, l]) => `${t(l)} ${num(v[f])}`).join(', ')}`}
+                    <View accessible accessibilityLabel={`${PLATFORM_LABEL[v.platform]}, ${v.account_name || ''} : ${videoFields([v.platform]).map(([f, l]) => `${t(l)} ${num(v[f])}`).join(', ')}`}
                       style={{ paddingVertical: space.sm, gap: 4 }}>
                       <Row gap={6}><PlatformLogo platform={v.platform} size={14} /><Txt small bold numberOfLines={1} style={{ flex: 1 }}>{v.account_name}</Txt></Row>
                       <Row gap={12} wrap>
-                        {FIELDS.map(([f, l]) => <Txt key={f} small muted>{t(l)} <Txt small bold>{num(v[f])}</Txt></Txt>)}
+                        {videoFields([v.platform]).map(([f, l]) => <Txt key={f} small muted>{t(l)} <Txt small bold>{num(v[f])}</Txt></Txt>)}
                       </Row>
                     </View>
                   </View>

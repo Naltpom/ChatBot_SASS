@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { PLANNING_TEXTS, planningActions, type ActionTarget, type Step, type Translate } from '../core/planning-actions.ts'
-import { execWith, hasMenu, kindMarkOf, menuItemsOf, PLANNING_MENU_UI_TEXTS, rightsOf } from './planning-menu.ts'
+import { execWith, hasMenu, kindMarkOf, menuItemsOf, PLANNING_MENU_UI_TEXTS, rightsOf, targetButtons, viewsTitleOf } from './planning-menu.ts'
 
 // Dictionnaire anglais du site, lu comme scripts/i18n-check.mjs.
 const dictDir = new URL('../i18n/en/', import.meta.url).pathname
@@ -56,10 +56,25 @@ test('menuItemsOf : libellés traduits, plateformes nommées (sauf Ouvrir), Supp
   ])
 })
 
-test('kindMarkOf : marque image / texte / carrousel, jamais pour une vidéo ni sans nature connue', () => {
+test('kindMarkOf : marque image / texte / carrousel / son, jamais pour une vidéo ni sans nature connue', () => {
   assert.deepEqual(kindMarkOf([{ kind: 'target', post_kind: 'image' }]), { kind: 'image', badge: 'Image', n: null })
   assert.deepEqual(kindMarkOf([{ kind: 'target', post_kind: 'carousel', item_count: 4 }]), { kind: 'carousel', badge: 'Carrousel · {n} éléments', n: 4 })
   assert.deepEqual(kindMarkOf([{ kind: 'target', post_kind: 'text' }]), { kind: 'text', badge: 'Texte', n: null })
+  assert.deepEqual(kindMarkOf([{ kind: 'target', post_kind: 'audio' }]), { kind: 'audio', badge: 'Son', n: null })
   assert.equal(kindMarkOf([{ kind: 'target', post_kind: 'video' }]), null)
   assert.equal(kindMarkOf([{ kind: 'target' }, { kind: 'video' }]), null)
+})
+
+test('targetButtons : cible podcast en échec → Relancer, jamais « Publier moi-même » ; un réseau garde les deux', () => {
+  assert.deepEqual(targetButtons({ platform: 'podcast', status: 'FAILED', can_retry: true }), { retry: true, byHand: false })
+  assert.deepEqual(targetButtons({ platform: 'podcast', status: 'SCHEDULED', can_retry: false }), { retry: false, byHand: false })
+  assert.deepEqual(targetButtons({ platform: 'tiktok', status: 'FAILED', can_retry: true }), { retry: true, byHand: true })
+  assert.deepEqual(targetButtons({ platform: 'youtube', status: 'PUBLISHED' }), { retry: false, byHand: true })
+})
+
+test('viewsTitleOf : écoutes quand les vidéos relevées sont toutes des épisodes, vues sinon', () => {
+  assert.equal(viewsTitleOf([{ kind: 'target', platform: 'podcast' }, { kind: 'video', platform: 'podcast' }]), '{n} écoutes')
+  assert.equal(viewsTitleOf([{ kind: 'video', platform: 'podcast' }, { kind: 'video', platform: 'youtube' }]), '{n} vues')
+  assert.equal(viewsTitleOf([{ kind: 'video', platform: 'tiktok' }]), '{n} vues')
+  assert.equal(viewsTitleOf([]), '{n} vues')
 })

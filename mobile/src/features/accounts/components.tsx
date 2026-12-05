@@ -8,7 +8,7 @@ import {
   transferAccount, PLATFORM_LABEL, type AccountRequest, type Group, type Platform, type Transfer,
 } from '../../lib/api'
 import { short } from '../../lib/format'
-import { canReconnect, type ManagedAccount } from '../../lib/api-comptes'
+import type { ManagedAccount } from '../../lib/api-comptes'
 import { Avatar, Button, Card, Chip, Field, Icon, Msg, PlatformLogo, Row, Sheet, Txt } from '../../ui/kit'
 import { space, useTheme } from '../../ui/theme'
 import { showDialog } from '../../ui/dialog'
@@ -16,7 +16,7 @@ import { t } from '../../lib/i18n'
 import { upgradeOf } from '../../lib/platforms'
 import { GroupAvatar } from '../../ui/GroupAvatar'
 import {
-  akey, filterChips, initiallyOpen, isEmail, problemOf, sectionsOf, sectionState, stateOf, SECTION_PAGE, type Filter, type Section,
+  akey, canReconnectAccount, filterChips, initiallyOpen, isEmail, problemOf, sectionsOf, sectionState, stateOf, SECTION_PAGE, type Filter, type Section,
 } from './logic'
 
 const accName = (a: ManagedAccount) => a.name || a.username || PLATFORM_LABEL[a.platform]
@@ -147,7 +147,7 @@ function ProblemRow({ a, busy, compact, onOpen, onReconnect }: {
 }) {
   const { c } = useTheme()
   const p = problemOf(a)
-  const can = canReconnect(a)
+  const can = canReconnectAccount(a)
   return (
     <View style={{ gap: space.sm, paddingTop: space.sm, borderTopWidth: StyleSheet.hairlineWidth, borderColor: c.border }}>
       <Row gap={space.md}>

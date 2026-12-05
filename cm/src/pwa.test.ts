@@ -122,7 +122,7 @@ function withGlobals<T>(globals: { window?: unknown; navigator?: unknown }, run:
     for (const name of ['window', 'navigator'] as const) {
       const descriptor = saved[name]
       if (descriptor) Object.defineProperty(globalThis, name, descriptor)
-      else delete (globalThis as Record<string, unknown>)[name]
+      else Reflect.deleteProperty(globalThis, name)
     }
   }
 }

@@ -72,8 +72,7 @@ function DraftCard({ p, canEdit, headers, onSchedule, onDelete }:
 
 /** Programmer un brouillon : date et heure (par défaut celle prévue si elle est à venir, sinon la prochaine heure). */
 function ScheduleSheet({ p, onClose, onDone }: { p: Post; onClose: () => void; onDone: (msg: string) => void }) {
-  const initial = (() => { const w = draftWhen(p); return w && w.getTime() > Date.now() + 60e3 ? w : nextSlot() })()
-  const [at, setAt] = useState<Date>(initial)
+  const [at, setAt] = useState<Date>(() => { const w = draftWhen(p); return w && w.getTime() > Date.now() + 60e3 ? w : nextSlot() })
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
   const go = async (now: boolean) => {

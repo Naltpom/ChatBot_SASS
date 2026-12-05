@@ -166,7 +166,7 @@ api/src/
                                 tenant.py (Tenant, tenant, tenant_of) access.py features.py launch.py identity.py
                                 push.py notif_catalog.py notif_prefs.py notif_email.py paging.py storage.py
                                 temp_storage.py oauth.py account_data.py
-    platforms/                  base.py instagram.py youtube.py tiktok.py threads.py facebook.py registre
+    platforms/                  base.py instagram.py youtube.py tiktok.py threads.py facebook.py podcast.py registre
     apps/
       define.py                 @dataclass CmApp(id, kind, routers, feature, model_modules, jobs, notif_kinds)
       registry.py               APPS = (content.APP, community.APP, clip.APP, chain.APP, espace.APP, admin.APP)

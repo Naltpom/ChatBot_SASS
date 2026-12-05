@@ -14,7 +14,8 @@ plateforme partent au ménage horaire (règles des API Meta, TikTok, Google), pa
 Supprimer les données (`preview` puis `erase`), propriétaire du compte seulement, compte déconnecté seulement :
   - `posts="future"` : publications pas encore parties (légende, réglages, couverture, vidéo sur le serveur) ;
     `posts="all"` : en plus tout l'historique de ce compte (publiées, échouées, annulées) ;
-  - toujours : chiffres, vidéos relevées, commentaires, réglages (mots-clés, assistant), le compte lui-même ;
+  - toujours : chiffres, vidéos relevées, commentaires, réglages (mots-clés, assistant), le compte lui-même et les
+    fichiers que cm sert pour lui (émission de podcast : flux, épisodes, sons, écoutes) ;
     il quitte ses groupes, et un groupe qui n'a plus aucun compte est supprimé avec ses partages ; les liens suivis
     de music.chapote.fr que ses mots-clés ont déclarés perdent le pseudo de la personne (code et groupe A/B gardés) ;
   - une publication commune à plusieurs comptes ne perd que la part de ce compte ;
@@ -87,7 +88,7 @@ account_status = cm.account_status
 async def disconnected_accounts(db: AsyncSession, tenant) -> list[tuple[str, object]]:
     """(plateforme, compte) déconnectés du tenant, encore gardés (pas de « Supprimer les données »)."""
     out = []
-    allowed = getattr(tenant, "allowed", None)
+    allowed = _allowed_disconnected(tenant)
     for a in platforms.ALL:
         platform, model = a.name, a.model
         rows = (await db.execute(select(model).where(tenant.where(model), model.revoked_at.is_not(None))
@@ -96,10 +97,18 @@ async def disconnected_accounts(db: AsyncSession, tenant) -> list[tuple[str, obj
     return out
 
 
+def _allowed_disconnected(tenant) -> Optional[set]:
+    """Comptes déconnectés permis (None = tous) : un périmètre combiné (?scope=) les liste à part, son `allowed` ne
+    contient que les comptes connectés."""
+    if getattr(tenant, "multi", False):
+        return tenant.allowed_disconnected
+    return getattr(tenant, "allowed", None)
+
+
 async def get_disconnected(db: AsyncSession, tenant, platform: str, account_id: int):
     adapter = platforms.find(platform)
     acc = await db.get(adapter.model, account_id) if adapter is not None else None
-    allowed = getattr(tenant, "allowed", None)
+    allowed = _allowed_disconnected(tenant)
     if acc is None or not tenant_has(tenant, acc) or (allowed is not None and (platform, acc.id) not in allowed):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Compte introuvable.")
     return acc
@@ -253,6 +262,7 @@ async def preview(db: AsyncSession, platform: str, acc, posts: str) -> dict:
         "groups": [{"id": g.id, "name": g.name, "deleted": empty} for g, empty in groups],
         "drive": drive,
         "drive_files": sum(len(d["files"]) for d in drive),
+        "hosted": await platforms.get(platform).hosted_counts(db, acc),
     }
 
 
@@ -410,8 +420,11 @@ async def erase(db: AsyncSession, platform: str, acc, posts: Literal["future", "
     await cm_assistant.erase_for_account(db, acc)
     await cm_events.erase_for_account(db, platform, acc.id)
     name = cm.account_name(platform, acc)
+    adapter, acc_id = platforms.get(platform), acc.id
+    hosted = await adapter.hosted_files(db, acc)
     await db.delete(acc)                      # historique TikTok / YouTube du module : supprimé avec (clé étrangère)
     await db.commit()
+    adapter.remove_hosted(acc_id, hosted)
     logger.info("cm : données du compte %s supprimées (%s cibles, %s publications, %s fichiers Drive, %s groupes)",
                 key, len(ids), len(whole), trashed, len(dropped))
     return {"ok": True, "account": name, "kept_days": settings.CM_ERASED_RETENTION_DAYS if keep else 0,

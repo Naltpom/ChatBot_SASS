@@ -46,7 +46,7 @@ from src.core.time import utcnow
 
 # Littéral gardé (contrat du registre, models/cm.py:45) : ce module n'importe jamais src.services.platforms
 # (cycle instagram_service -> models.cm). Égalité avec platforms.NAMES vérifiée par tests/test_platforms_registry.py.
-PLATFORMS = ("tiktok", "youtube", "instagram", "threads", "facebook")
+PLATFORMS = ("tiktok", "youtube", "instagram", "threads", "facebook", "podcast")
 
 IG_MODE_API = "api"
 IG_MODE_ROUTINE = "routine"
@@ -64,15 +64,18 @@ POST_KIND_CAROUSEL = "carousel"
 # Story (Instagram, Page Facebook) : une photo, ou une vidéo de 3 à 60 s ; visible 24 h, sans légende ni sticker par
 # l'API.
 POST_KIND_STORY = "story"
-POST_KINDS = (POST_KIND_VIDEO, POST_KIND_IMAGE, POST_KIND_TEXT, POST_KIND_CAROUSEL, POST_KIND_STORY)
+# Son seul (MP3 ou M4A) : un épisode de podcast, gardé tel quel.
+POST_KIND_AUDIO = "audio"
+POST_KINDS = (POST_KIND_VIDEO, POST_KIND_IMAGE, POST_KIND_TEXT, POST_KIND_CAROUSEL, POST_KIND_STORY, POST_KIND_AUDIO)
 # Plateformes qui acceptent chaque nature de publication (les autres : vidéo seulement).
 # Littéral gardé (même raison que PLATFORMS) ; égalité avec platforms.kind_platforms() vérifiée par les tests.
 KIND_PLATFORMS = {
-    POST_KIND_VIDEO: ("tiktok", "youtube", "instagram", "threads", "facebook"),
+    POST_KIND_VIDEO: ("tiktok", "youtube", "instagram", "threads", "facebook", "podcast"),
     POST_KIND_IMAGE: ("instagram", "threads", "facebook"),
     POST_KIND_TEXT: ("threads", "facebook"),
     POST_KIND_CAROUSEL: ("instagram", "threads", "facebook"),
     POST_KIND_STORY: ("instagram", "facebook"),
+    POST_KIND_AUDIO: ("podcast",),
 }
 
 # Cible : DRAFT (vidéo pas encore reçue), SCHEDULED (attend son heure),
@@ -245,7 +248,7 @@ class CmTarget(Base):
     post_id = Column(Integer, ForeignKey("cm_posts.id", ondelete="CASCADE"), nullable=False, index=True)
     platform = Column(String(20), nullable=False)
     account_id = Column(Integer, nullable=False)         # id dans tiktok_accounts / youtube_accounts / instagram_accounts
-    #                                                      / threads_accounts / facebook_pages
+    #                                                      / threads_accounts / facebook_pages / cm_podcast_shows
     scheduled_at = Column(DateTime, nullable=False)      # UTC ; = création pour « maintenant »
     options = Column(JSON, nullable=False, default=dict)
     status = Column(String, nullable=False, default=T_DRAFT, index=True)

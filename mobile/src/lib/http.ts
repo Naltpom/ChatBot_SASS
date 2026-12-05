@@ -7,6 +7,7 @@ import * as SecureStore from 'expo-secure-store'
 import { errorMessage, sessionIsFresh } from './session-logic'
 import { erreurApi } from './analytics'
 import { sessionStore } from './session-events'
+import { PLATFORMS_HEADER, PLATFORMS_HEADER_VALUE } from '../core/platforms.ts'
 
 export const API_URL: string = (Constants.expoConfig?.extra as { apiUrl?: string } | undefined)?.apiUrl || 'https://cm.chapote.fr'
 /** Même API, servie aussi par chapote.fr. Le serveur web de cm.chapote.fr ne laisse passer qu'une partie de
@@ -16,6 +17,8 @@ export { baseFor } from './route-logic'
 import { baseFor } from './route-logic'
 const url = (path: string) => baseFor(path, API_URL, MAIN_URL) + path
 const DEVICE_KEY = 'cm.device'
+/** Identité de l'app pour l'API, avec les plateformes que cette version sait afficher : l'API lui cache les autres. */
+const APP_HEADERS = { 'X-Chapote-App': 'cm-mobile', [PLATFORMS_HEADER]: PLATFORMS_HEADER_VALUE }
 
 export class ApiError extends Error {
   /** `data` : détail structuré renvoyé par l'API (ex. { code: 'account_taken', claim_token }). */
@@ -40,7 +43,7 @@ export const onAccessChange = (fn: (access: string) => void) => { accessListener
 export async function getPublic<T>(path: string): Promise<T> {
   let res: Response
   try {
-    res = await fetch(`${API_URL}${path}`, { credentials: 'omit', headers: { 'X-Chapote-App': 'cm-mobile', 'X-Chapote-Lang': getLang() } })
+    res = await fetch(`${API_URL}${path}`, { credentials: 'omit', headers: { ...APP_HEADERS, 'X-Chapote-Lang': getLang() } })
   } catch {
     erreurApi(path, 0)
     throw new ApiError(0, t('Connexion impossible : vérifiez votre réseau.'))
@@ -111,7 +114,7 @@ export async function sessionCookie(force = false): Promise<string> {
 
 /** En-têtes d'une requête authentifiée (aussi pour les envois de fichiers et le lecteur vidéo). */
 export async function authHeaders(force = false): Promise<Record<string, string>> {
-  return { Cookie: `chapote_session=${await sessionCookie(force)}`, 'X-Chapote-App': 'cm-mobile', 'X-Chapote-Lang': getLang() }
+  return { Cookie: `chapote_session=${await sessionCookie(force)}`, ...APP_HEADERS, 'X-Chapote-Lang': getLang() }
 }
 
 async function readError(res: Response): Promise<ApiError> {
@@ -165,7 +168,7 @@ export async function callPublic<T>(path: string, body: unknown, include = false
   try {
     res = await fetch(url(path), {
       method: 'POST', credentials: include ? 'include' : 'omit',
-      headers: { 'Content-Type': 'application/json', 'X-Chapote-App': 'cm-mobile', 'X-Chapote-Lang': getLang() },
+      headers: { 'Content-Type': 'application/json', ...APP_HEADERS, 'X-Chapote-Lang': getLang() },
       body: JSON.stringify(body),
     })
   } catch {

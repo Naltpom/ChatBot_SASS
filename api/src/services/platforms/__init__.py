@@ -2,17 +2,18 @@
 
     from src.services import platforms
     platforms.get("instagram").account_label     # « Compte Instagram »
-    for a in platforms.ALL: ...                   # ordre : tiktok, youtube, instagram, threads, facebook
-    platforms.NAMES                               # ("tiktok", "youtube", "instagram", "threads", "facebook")
-    platform: platforms.PlatformName              # Literal pour FastAPI / Pydantic (mêmes 422 qu'avant)
+    for a in platforms.ALL: ...                   # ordre : tiktok, youtube, instagram, threads, facebook, podcast
+    platforms.NAMES                               # ("tiktok", "youtube", "instagram", "threads", "facebook", "podcast")
+    platform: platforms.PlatformName              # Literal des noms du registre pour FastAPI / Pydantic
 
-L'ORDRE du registre est celui de l'ancien `cm_service.MODELS` et de `models.cm.PLATFORMS` : il fixe l'ordre de
-tenant_accounts(), des relevés du planificateur (cm_jobs.sync_due, lots de 10), des clés JSON (/health, /config,
-post_kinds…), des alias de l'assistant et des messages 422. Ne pas le changer.
+L'ORDRE du registre est celui de `models.cm.PLATFORMS` : il fixe l'ordre de tenant_accounts(), des relevés du
+planificateur (cm_jobs.sync_due, lots de 10), des clés JSON (/health, /config, post_kinds…), des alias de l'assistant
+et des messages 422. Une plateforme ajoutée va à la fin ; ne pas changer l'ordre des autres.
 
 Ajouter une plateforme : un module adaptateur ici (classe `Adapter`, sous-classe de `base.PlatformAdapter`),
 ajouté à `_MODULES` ci-dessous, + une entrée dans le site (cm/), une dans l'app (mobile/) et une migration (table
-du compte). Le test tests/test_platforms_registry.py vérifie que l'adaptateur est complet.
+du compte). Le test tests/test_platforms_registry.py vérifie que l'adaptateur est complet. Un compte peut se connecter
+sans OAuth (podcast : une émission créée par un formulaire, `oauth_state_scope` vide).
 
 Lire les attributs de ce module par `platforms.ALL` / `platforms.NAMES` (pas `from platforms import ALL`) :
 `register()` (tests) les remplace. `PlatformName` relit `NAMES` à chaque validation (routes déjà déclarées
@@ -32,6 +33,7 @@ from pydantic_core import PydanticKnownError
 from src.services.platforms import base
 from src.services.platforms import facebook as _facebook
 from src.services.platforms import instagram as _instagram
+from src.services.platforms import podcast as _podcast
 from src.services.platforms import threads as _threads
 from src.services.platforms import tiktok as _tiktok
 from src.services.platforms import youtube as _youtube
@@ -42,8 +44,8 @@ __all__ = [
     "get", "find", "by_model", "mapping", "labels", "kind_platforms", "register", "unregister", "registered",
 ]
 
-# Ordre du registre (= ancien cm_service.MODELS).
-_MODULES = (_tiktok, _youtube, _instagram, _threads, _facebook)
+# Ordre du registre (= models.cm.PLATFORMS).
+_MODULES = (_tiktok, _youtube, _instagram, _threads, _facebook, _podcast)
 
 
 class UnknownPlatform(KeyError, ValueError):

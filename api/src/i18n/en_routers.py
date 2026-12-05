@@ -57,6 +57,8 @@ EN = {
         "{} “{}”: can't post right now (account needs reconnecting or module unavailable).",
     "Cette vidéo n'est plus dans le dossier Drive.": "This video is no longer in the Drive folder.",
     "Choisissez une vidéo.": "Choose a video.",
+    "Choisissez un son (MP3 ou M4A).": "Choose an audio file (MP3 or M4A).",
+    "Son refusé : MP3 ou M4A attendu.": "Audio refused: MP3 or M4A expected.",
     "Vidéo trop volumineuse ({} Mo maximum).": "Video too large ({} MB max).",
     "Donnez un titre à la publication.": "Give the post a title.",
     "Des vidéos sont déjà en cours d'envoi : attendez qu'elles se terminent.":

@@ -126,7 +126,7 @@ produisent, d'après `platforms.ALL` à chaque lecture (une plateforme ajoutée,
 
 | clé | plateformes | paramètres |
 |---|---|---|
-| `content.post.publish` | toutes | `platform` (enum, `x-kinds` = natures de chaque plateforme), `kind` (natures offertes) |
+| `content.post.publish` | toutes | `platform` (enum, `x-kinds` = natures de chaque plateforme), `kind` (natures offertes), options de chaque plateforme à plat (`<plateforme>_<clé>`) |
 | `community.comment.reply` | `has_inbox` | `platform`, `text` |
 | `community.comment.hide`, `community.comment.unhide` | `has_inbox` | `platform` |
 | `community.comment.private_reply` | `supports_private_reply` | `platform`, `text` |
@@ -134,6 +134,7 @@ produisent, d'après `platforms.ALL` à chaque lecture (une plateforme ajoutée,
 
 Toutes en version 1, sans `run`, `available` faux : inutilisables tant que leur service n'est pas branché.
 `platform` est une énumération tirée du registre, pas une `x-source`.
+Options de publication (`options_schema`, mise à plat, `options_from_params`) : [CM_CHAIN_PLATFORMS.md](CM_CHAIN_PLATFORMS.md).
 
 Chaque adaptateur déclare aussi `reusable_options`, les clés de `normalize_options` que `content.post.add_platforms`
 reprend d'une cible à l'autre du même compte (vide par défaut : rien n'est repris). Ce sont des réglages, jamais les

@@ -67,7 +67,7 @@ export default function PublicationScreen() {
   const title = shortTitle(p.title) || t('Sans titre')
   const { body, tags } = splitCommon(common)
   const showBody = !!body && shortTitle(body) !== title
-  // Nature : vidéo (lecture, durée, téléchargements), ou image, texte, carrousel (Threads, Facebook).
+  // Nature : vidéo (lecture, durée, téléchargements), ou image, texte, carrousel (Threads, Facebook), son (podcast).
   const isVideo = isVideoPost(p)
   const duration = isVideo ? p.duration_sec ?? asset.data?.duration_sec ?? video?.duration_sec ?? null : null
   const at = items[0]?.at || p.targets[0]?.scheduled_at || p.created_at

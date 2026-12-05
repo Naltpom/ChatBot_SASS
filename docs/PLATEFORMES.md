@@ -27,37 +27,39 @@ ne sont pas passées.
 
 ## Tableau
 
-| règle | Instagram | TikTok | YouTube | Threads | Facebook |
-|---|---|---|---|---|---|
-| **Vidéo verticale** | 🟢 Reel 3 s → 15 min (après ~90 s, absent de l'onglet Reels) | 🟠 3 s → plafond du compte (souvent 3 min, 10 min max) ; public bloqué par l'audit | 🟢 Short ≤ 3 min | 🟢 > 0 s → 5 min | 🟢 Reel 3 → 90 s |
-| **Vidéo horizontale** | 🟢 publiée en Reel, bandes noires | 🟠 mêmes durées | 🟢 ≤ 15 min (12 h si chaîne vérifiée) | 🟢 > 0 s → 5 min | 🟢 vidéo classique (≤ 4 h\*) |
-| **Taille vidéo max** | 300 Mo | 4 Go | 256 Go | 1 Go | 1 Go\* |
-| **Image seule** | 🟢 JPEG 8 Mo, 4:5 → 1.91:1 (PNG/WebP convertis par cm) | 🟡 JPEG/WebP 20 Mo (en carrousel) | ❌ | 🟢 JPEG/PNG 8 Mo | 🟢 |
-| **Carrousel** | 🟢 2 à 10 éléments (= 1 publication) | 🟡 photos (2 à 35\*) | – | 🟢 2 à 20 | 🟢 plusieurs photos (2 à 10, sans vidéo) |
-| **Texte seul** | – | – | ❌ (posts Communauté sans API) | 🟢 500 car. | 🟢 |
-| **Texte long** | – | – | – | ⚪ 10 000 car. + 1 lien\* | 🟢 |
-| **Story** | 🟢 photo, vidéo 3-60 s, 100 Mo (`kind: story`) | ❌ | – | 🟢 partage du post en story Instagram (`threads_share_to_instagram`) | 🟢 photo, vidéo 3-60 s (`kind: story`) |
-| **Sticker de story (lien, sondage, lieu)** | ❌ | – | – | – | ❌ |
-| **Sondage** | ❌ | ❌ | ❌ | ⚪ 2 à 4 choix, post texte\* | ❌ |
-| **Fil de posts** | – | – | – | ⚪ | – |
-| **Lien cliquable** | ❌ bio seulement | ❌ bio seulement | ⚪ vidéos longues · ❌ Shorts | ⚪ aperçu, 5 liens max | ⚪ post avec lien |
-| **Légende** | 🟢 2 200 car., 30 hashtags | 🟠 2 200 car. (règle maison : 5 hashtags) | 🟢 titre 100, description 5 000 | 🟢 500 car., 1 sujet | 🟢 |
-| **Couverture** | 🟢 | 🟠 image de la vidéo seulement | ⚪ vidéos longues | ❌ | ⚪ |
-| **Collaborateurs** | 🟢 | ❌ | ❌ | ❌ | ❌ |
-| **Musique de la plateforme** | ❌ | ❌ | ❌ | ❌ | ❌ |
-| **Commentaires** | 🟢 | ❌ | 🟢 lecture · 🟠 réponse (`youtube.force-ssl` en revue) | 🟢 | 🟢 |
-| **Réponse privée à un commentaire** | 🟢 | ❌ | ❌ | ❌ | 🟢 |
-| **Messages privés** | 🟢 fenêtre de 24 h | ❌ | ❌ | ❌ | 🟢 |
-| **Réponse auto par mot-clé** | 🟢 | ❌ | 🟡 en public | ⚪ en public | ⚪ |
-| **Statistiques** | 🟢 | 🟠 en revue (relevé en échec, normal) | 🟢 publiques · 🔵 Analytics (`yt-analytics.readonly` jamais déclaré) | 🟢 | 🟢 |
-| **Veille (comptes similaires)** | 🔵 Business Discovery (`instagram_manage_insights` + `pages_read_engagement`, voie Facebook Login) | ❌ (Research API réservée) | ⚪ recherche publique, 100 req./jour | 🔵 `threads_keyword_search`, `threads_profile_discovery` | ❌ |
-| **Limite d'envois** | 100 / 24 h par compte | ≈ 15 / jour par compte ; sans audit : 5 comptes / 24 h, en privé | 100 envois / jour pour tout le projet (cm : `youtube_daily_posts`) | 250 / 24 h par profil | 30 Reels / 24 h par Page |
-| **Blocage actuel** | clients : accès Avancé | audit Direct Post en revue | aucun | clients : accès Avancé | clients : accès Avancé |
+| règle | Instagram | TikTok | YouTube | Threads | Facebook | Podcast |
+|---|---|---|---|---|---|---|
+| **Vidéo verticale** | 🟢 Reel 3 s → 15 min (après ~90 s, absent de l'onglet Reels) | 🟠 3 s → plafond du compte (souvent 3 min, 10 min max) ; public bloqué par l'audit | 🟢 Short ≤ 3 min | 🟢 > 0 s → 5 min | 🟢 Reel 3 → 90 s | 🟢 son extrait par cm (MP3 128 kb/s, −16 LUFS), l'image n'est pas gardée |
+| **Vidéo horizontale** | 🟢 publiée en Reel, bandes noires | 🟠 mêmes durées | 🟢 ≤ 15 min (12 h si chaîne vérifiée) | 🟢 > 0 s → 5 min | 🟢 vidéo classique (≤ 4 h\*) | 🟢 idem |
+| **Taille vidéo max** | 300 Mo | 4 Go | 256 Go | 1 Go | 1 Go\* | limite d'envoi de cm |
+| **Image seule** | 🟢 JPEG 8 Mo, 4:5 → 1.91:1 (PNG/WebP convertis par cm) | 🟡 JPEG/WebP 20 Mo (en carrousel) | ❌ | 🟢 JPEG/PNG 8 Mo | 🟢 | – |
+| **Carrousel** | 🟢 2 à 10 éléments (= 1 publication) | 🟡 photos (2 à 35\*) | – | 🟢 2 à 20 | 🟢 plusieurs photos (2 à 10, sans vidéo) | – |
+| **Texte seul** | – | – | ❌ (posts Communauté sans API) | 🟢 500 car. | 🟢 | – |
+| **Texte long** | – | – | – | ⚪ 10 000 car. + 1 lien\* | 🟢 | – |
+| **Story** | 🟢 photo, vidéo 3-60 s, 100 Mo (`kind: story`) | ❌ | – | 🟢 partage du post en story Instagram (`threads_share_to_instagram`) | 🟢 photo, vidéo 3-60 s (`kind: story`) | – |
+| **Son seul (MP3 / M4A)** | – | – | – | – | – | 🟢 gardé tel quel (`kind: audio`) |
+| **Sticker de story (lien, sondage, lieu)** | ❌ | – | – | – | ❌ | – |
+| **Sondage** | ❌ | ❌ | ❌ | ⚪ 2 à 4 choix, post texte\* | ❌ | – |
+| **Fil de posts** | – | – | – | ⚪ | – | – |
+| **Lien cliquable** | ❌ bio seulement | ❌ bio seulement | ⚪ vidéos longues · ❌ Shorts | ⚪ aperçu, 5 liens max | ⚪ post avec lien | 🟢 description HTML de l'épisode (réglages de l'émission) |
+| **Légende** | 🟢 2 200 car., 30 hashtags | 🟠 2 200 car. (règle maison : 5 hashtags) | 🟢 titre 100, description 5 000 | 🟢 500 car., 1 sujet | 🟢 | 🟢 titre 255, description 4 000 |
+| **Couverture** | 🟢 | 🟠 image de la vidéo seulement | ⚪ vidéos longues | ❌ | ⚪ | 🟢 image de l'émission ou de l'épisode, carré 1 400-3 000 px |
+| **Collaborateurs** | 🟢 | ❌ | ❌ | ❌ | ❌ | – |
+| **Musique de la plateforme** | ❌ | ❌ | ❌ | ❌ | ❌ | – |
+| **Commentaires** | 🟢 | ❌ | 🟢 lecture · 🟠 réponse (`youtube.force-ssl` en revue) | 🟢 | 🟢 | – |
+| **Réponse privée à un commentaire** | 🟢 | ❌ | ❌ | ❌ | 🟢 | – |
+| **Messages privés** | 🟢 fenêtre de 24 h | ❌ | ❌ | ❌ | 🟢 | – |
+| **Réponse auto par mot-clé** | 🟢 | ❌ | 🟡 en public | ⚪ en public | ⚪ | – |
+| **Statistiques** | 🟢 | 🟠 en revue (relevé en échec, normal) | 🟢 publiques · 🔵 Analytics (`yt-analytics.readonly` jamais déclaré) | 🟢 | 🟢 | 🟢 écoutes comptées par cm (`views`) |
+| **Veille (comptes similaires)** | 🔵 Business Discovery (`instagram_manage_insights` + `pages_read_engagement`, voie Facebook Login) | ❌ (Research API réservée) | ⚪ recherche publique, 100 req./jour | 🔵 `threads_keyword_search`, `threads_profile_discovery` | ❌ | – |
+| **Limite d'envois** | 100 / 24 h par compte | ≈ 15 / jour par compte ; sans audit : 5 comptes / 24 h, en privé | 100 envois / jour pour tout le projet (cm : `youtube_daily_posts`) | 250 / 24 h par profil | 30 Reels / 24 h par Page | aucune (flux RSS) |
+| **Blocage actuel** | clients : accès Avancé | audit Direct Post en revue | aucun | clients : accès Avancé | clients : accès Avancé | aucun |
 
-## Podcasts (flux RSS, hors réseaux ; user story 57)
+## Podcasts : où le flux de l'émission est relayé
 
-Pas un réseau connecté : cm sert **un flux RSS par émission** (`https://cm.chapote.fr/podcast/<slug>.xml`), inscrit une
-fois à la main sur chaque plateforme, qui relève ensuite seule chaque épisode (docs/CM_ROUTINES.md §13).
+La plateforme Podcast n'a ni API ni jeton : son compte est une **émission** dont cm sert le flux RSS
+(`https://cm.chapote.fr/podcast/<slug>.xml`), inscrit une fois à la main sur chaque plateforme d'écoute, qui relève
+ensuite seule chaque épisode publié par une cible podcast (docs/CM_ROUTINES.md §13).
 
 | règle | Spotify | Apple Podcasts | Deezer | Amazon Music | YouTube Music | Podcast Index |
 |---|---|---|---|---|---|---|

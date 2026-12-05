@@ -3,8 +3,9 @@ des notifications d'une personne (les mêmes sur tous ses appareils, services/cm
 
 - `GET /api/cm/notifications` : les 50 dernières notifications (`muted` : type coupé partout pour ce compte ;
   `state` : `open` | `resolved` | `expired`, `closed_at`) et le nombre de non lues ouvertes que la personne veut
-  voir (pastille). Relue par la cloche : note la langue du client et, depuis le site, l'activité récente (pas de
-  téléphone pendant qu'on est sur le site).
+  voir (pastille) ; sans celles d'une plateforme que le client ne sait pas afficher (services/cm_clients.py), ni dans
+  la liste ni dans la pastille. Relue par la cloche : note la langue du client et, depuis le site, l'activité récente
+  (pas de téléphone pendant qu'on est sur le site).
 - `POST /api/cm/notifications/read {ids?}` : marque lues celles-ci (ou toutes, sans `ids`).
 - `GET /api/cm/notifications/settings[?endpoint=]` : tout ce que la page Notifications affiche (voir `_settings`).
   `endpoint` (abonnement Web Push de ce navigateur) ou l'en-tête `X-Chapote-Device` (`device_id` rendu par
@@ -34,14 +35,15 @@ from src.models.cm import CmProfile
 from src.models.cm_mobile import CmMobileDevice
 from src.models.cm_notifications import CmNotification, CmWebPushSubscription
 from src.models.user import User
-from src.routers.cm import get_cm_user
+from src.routers.cm import capture_clients, get_cm_user
 from src.services import cm_notif_catalog as catalog
-from src.services import auth_sessions, cm_notif_prefs, platforms, web_push
+from src.services import auth_sessions, cm_clients, cm_notif_prefs, platforms, web_push
 from src.services.cm_notif_prefs import PersonPrefs, PrefsError
 from src.services.rate_limit import RateLimiter
 from src.services import cm_access, memberships
 
-router = APIRouter(prefix="/api/cm", tags=["cm-notifications"], dependencies=[Depends(cm_launch_gate)])
+router = APIRouter(prefix="/api/cm", tags=["cm-notifications"],
+                   dependencies=[Depends(cm_launch_gate), Depends(capture_clients)])
 
 LIMIT = 50
 # Pastille calculée sur les non lues (30 jours au plus) : au-delà de ce nombre, le compte reste approché.
@@ -69,6 +71,15 @@ def _wanted(prefs: PersonPrefs, kind: str, data: Optional[dict]) -> bool:
     return prefs.wanted(key, data.get("platform"), int(acc) if isinstance(acc, int) else None)
 
 
+def _shown() -> tuple:
+    """Conditions SQL : notifications d'une plateforme que le client sait afficher (sans plateforme : toujours)."""
+    hidden = cm_clients.hidden()
+    if not hidden:
+        return ()
+    platform = CmNotification.data["platform"].as_string()
+    return (platform.is_(None) | platform.not_in(hidden),)
+
+
 def _out(n: CmNotification, prefs: PersonPrefs) -> dict:
     return {"id": n.id, "kind": n.kind, "title": n.title, "body": n.body, "data": n.data or {},
             "read": n.read_at is not None, "created_at": _iso(n.created_at), "muted": not _wanted(prefs, n.kind, n.data),
@@ -79,7 +90,7 @@ def _out(n: CmNotification, prefs: PersonPrefs) -> dict:
 async def list_notifications(request: Request, db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
     await cm_notif_prefs.note_client(db, user.id, request.headers)
     prefs = await cm_notif_prefs.prefs_of(db, user.id)
-    rows = (await db.execute(select(CmNotification).where(CmNotification.user_id == user.id)
+    rows = (await db.execute(select(CmNotification).where(CmNotification.user_id == user.id, *_shown())
                              .order_by(CmNotification.created_at.desc(), CmNotification.id.desc()).limit(LIMIT))).scalars().all()
     return {"items": [_out(n, prefs) for n in rows], "unread": await _unread(db, user, prefs)}
 
@@ -105,7 +116,8 @@ async def read_notifications(body: Optional[ReadIn] = None, db: AsyncSession = D
 async def _unread(db: AsyncSession, user: User, prefs: PersonPrefs) -> int:
     """Non lues ouvertes que la personne veut voir : ce qu'elle a coupé partout et ce qui est fermé restent dans
     la liste, hors pastille."""
-    unread = (CmNotification.user_id == user.id, CmNotification.read_at.is_(None), CmNotification.closed_at.is_(None))
+    unread = (CmNotification.user_id == user.id, CmNotification.read_at.is_(None), CmNotification.closed_at.is_(None),
+              *_shown())
     if not prefs.mutes_anything():
         return (await db.execute(select(func.count()).select_from(CmNotification).where(*unread))).scalar_one()
     rows = (await db.execute(select(CmNotification.kind, CmNotification.data).where(*unread)
@@ -132,14 +144,15 @@ def browser_label(user_agent: Optional[str]) -> str:
 
 
 async def _accounts(db: AsyncSession, user: User) -> list:
-    """Comptes que la personne voit (tous ses espaces) : [(plateforme, compte)]."""
+    """Comptes que la personne voit (tous ses espaces), sur les plateformes que le client sait afficher :
+    [(plateforme, compte)]."""
     from src.services import cm_access, memberships
     scope = await cm_access.resolve_scope(db, user, "all")
     out = []
     for adapter in platforms.ALL:
         platform, model = adapter.name, adapter.model
         ids = [a for p, a in scope.allowed if p == platform]
-        if ids:
+        if ids and cm_clients.shows(platform):
             out += [(platform, a) for a in (await db.execute(select(model).where(
                 model.id.in_(ids), model.revoked_at.is_(None)).order_by(model.id))).scalars()]
     return out

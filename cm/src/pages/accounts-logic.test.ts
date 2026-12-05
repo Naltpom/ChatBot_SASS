@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import type { Account } from '../api'
 import {
-  applyFilter, bulkTargets, chipPlatforms, connectChoices, connectEnabled, filterChips, groupAddReport, groupChoices, newGroupOrg, splitForGroup, initiallyOpen, listTools, matches, parseAccountKey, problemOf, profileUrl, sectionsOf, sectionState,
+  addChoices, applyFilter, bulkTargets, canReconnectAccount, chipPlatforms, connectChoices, connectEnabled, connectsByForm, filterChips, groupAddReport, groupChoices, newGroupOrg, splitForGroup, initiallyOpen, listTools, matches, parseAccountKey, problemOf, profileUrl, sectionsOf, sectionState,
   sortAccounts, stateOf, toggleKey, toggleSection,
 } from './accounts-logic.ts'
 
@@ -44,9 +44,20 @@ test('connexion : Threads et Facebook seulement quand /config les ouvre', () => 
   assert.deepEqual(connectChoices(null), ['tiktok', 'youtube', 'instagram'])
 })
 
+test('podcast : proposé par formulaire dans Mes réseaux quand /config l’ouvre, jamais dans les listes OAuth', () => {
+  const base = { tiktok: true, youtube: true, instagram_api: true, threads: true, facebook: true }
+  assert.deepEqual(addChoices({ ...base, podcast: true }), ['tiktok', 'youtube', 'instagram', 'threads', 'facebook', 'podcast'])
+  assert.deepEqual(addChoices({ ...base, podcast: false }), ['tiktok', 'youtube', 'instagram', 'threads', 'facebook'])
+  assert.deepEqual(addChoices(base), ['tiktok', 'youtube', 'instagram', 'threads', 'facebook'])
+  assert.deepEqual(connectChoices({ ...base, podcast: true }), ['tiktok', 'youtube', 'instagram', 'threads', 'facebook'])
+  assert.equal(connectsByForm('podcast'), true)
+  assert.deepEqual((['tiktok', 'youtube', 'instagram', 'threads', 'facebook'] as const).filter(connectsByForm), [])
+})
+
 test('pastilles de plateforme : Threads et Facebook seulement avec un compte', () => {
   assert.deepEqual(chipPlatforms([]), ['tiktok', 'youtube', 'instagram'])
   assert.deepEqual(chipPlatforms([acc('facebook', 1, 'p')]), ['tiktok', 'youtube', 'instagram', 'facebook'])
+  assert.deepEqual(chipPlatforms([acc('podcast', 2, 'Émission')]), ['tiktok', 'youtube', 'instagram', 'podcast'])
 })
 
 test('outils de liste selon le nombre de comptes', () => {
@@ -98,6 +109,7 @@ test('adresse de la fiche compte', () => {
   assert.equal(parseAccountKey('youtube:'), null)
   assert.deepEqual(parseAccountKey('facebook:1'), { platform: 'facebook', id: 1 })
   assert.deepEqual(parseAccountKey('threads:7'), { platform: 'threads', id: 7 })
+  assert.deepEqual(parseAccountKey('podcast:3'), { platform: 'podcast', id: 3 })
   assert.equal(parseAccountKey('twitter:1'), null)
   assert.equal(parseAccountKey(null), null)
 })
@@ -146,4 +158,16 @@ test('ajouter à un groupe en lot : groupes proposés, propriétaire du nouveau 
   const b = bulkTargets(new Set(['tiktok:1', 'youtube:3']), [acc('tiktok', 1, 'A'), acc('youtube', 3, 'C', { needs_reconnect: true })])
   assert.deepEqual(b.group.map(a => a.id), [1, 3])
   assert.deepEqual(b.reconnect.map(a => a.id), [3])
+})
+
+test('reconnecter : une émission par son propriétaire seulement, un réseau par l’administrateur de son espace', () => {
+  // Administrateur du tiroir d'un autre : réseau oui (le serveur le dit), émission non.
+  assert.equal(canReconnectAccount({ platform: 'tiktok', role: 'admin', mine: false, can_manage: false, can_reconnect: true }), true)
+  assert.equal(canReconnectAccount({ platform: 'podcast', role: 'admin', mine: false, can_manage: false, can_reconnect: true }), false)
+  assert.equal(canReconnectAccount({ platform: 'podcast', role: 'admin', can_manage: true, can_reconnect: true }), true)
+  // Serveur sans ces champs : « admin et à moi » pour l'émission, admin suffit pour un réseau.
+  assert.equal(canReconnectAccount({ platform: 'podcast', role: 'admin', mine: false }), false)
+  assert.equal(canReconnectAccount({ platform: 'instagram', role: 'admin', mine: false }), true)
+  assert.equal(canReconnectAccount({ platform: 'podcast' }), true)
+  assert.equal(canReconnectAccount({ platform: 'podcast', role: 'editor' }), false)
 })

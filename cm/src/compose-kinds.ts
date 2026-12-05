@@ -1,11 +1,12 @@
-// Nature d'une publication (Nouvelle publication) : vidéo, image, texte seul, carrousel ou story. Logique pure, testée
-// par compose-kinds.test.ts. Les plateformes qui acceptent chaque nature viennent de /config (post_kinds) :
-// vidéo partout, image sur Instagram, Threads et Facebook, texte sur Threads et Facebook, carrousel sur Instagram et
-// Threads, story sur Instagram. Les problèmes sont rendus en codes, traduits par l'écran.
+// Nature d'une publication (Nouvelle publication) : vidéo, image, texte seul, carrousel, story ou son seul. Logique
+// pure, testée par compose-kinds.test.ts. Les plateformes qui acceptent chaque nature viennent de /config (post_kinds) :
+// vidéo partout (podcast compris : cm en extrait le son), image sur Instagram, Threads et Facebook, texte sur Threads et
+// Facebook, carrousel sur Instagram et Threads, story sur Instagram, son (MP3 ou M4A) sur le podcast seul. Les problèmes
+// sont rendus en codes, traduits par l'écran.
 import type { PostKind } from './api'
 
-export const KINDS: PostKind[] = ['video', 'image', 'text', 'carousel', 'story']
-export const KIND_LABEL: Record<PostKind, string> = { video: 'Vidéo', image: 'Image', text: 'Texte', carousel: 'Carrousel', story: 'Story' }
+export const KINDS: PostKind[] = ['video', 'image', 'text', 'carousel', 'story', 'audio']
+export const KIND_LABEL: Record<PostKind, string> = { video: 'Vidéo', image: 'Image', text: 'Texte', carousel: 'Carrousel', story: 'Story', audio: 'Son' }
 type PostKinds = Partial<Record<PostKind, string[]>> | null | undefined
 
 /** Cette plateforme accepte-t-elle cette nature ? Sans `post_kinds` (ancienne API) : la vidéo seulement. */
@@ -36,9 +37,14 @@ export const isImageFile = (f: { type?: string; name: string }) =>
 export const isWebpFile = (f: { type?: string; name: string }) => (f.type ? f.type === 'image/webp' : ext(f.name) === 'webp')
 export const isVideoFile = (f: { type?: string; name: string }) =>
   f.type ? f.type === 'video/mp4' || f.type === 'video/quicktime' : ['mp4', 'mov'].includes(ext(f.name))
+// Son seul : MP3, ou AAC dans un M4A (seuls formats gardés tels quels dans le flux d'un podcast).
+const AUDIO_TYPES = ['audio/mpeg', 'audio/mp3', 'audio/mp4', 'audio/x-m4a', 'audio/m4a']
+export const isAudioFile = (f: { type?: string; name: string }) => AUDIO_TYPES.includes(f.type || '') || ['mp3', 'm4a'].includes(ext(f.name))
+/** Tout fichier son, quel que soit son format. */
+const anyAudio = (f: { type?: string; name: string }) => /^audio\//.test(f.type || '') || isAudioFile(f)
 
 export type MediaProblem = 'need_image' | 'image_type' | 'image_size' | 'carousel_count' | 'carousel_type' | 'carousel_image_size'
-  | 'need_story' | 'story_type'
+  | 'need_story' | 'story_type' | 'need_audio' | 'audio_type' | 'audio_kind'
 export interface MediaLimits { imageMax: number; carouselMax: number; carouselImageMax: number }
 type FileLike = { type?: string; name: string; size: number }
 
@@ -60,6 +66,12 @@ export function mediaProblems(kind: PostKind, file: FileLike | null, items: File
     if (!file) out.push('need_story')
     else if (!isImageFile(file) && !isVideoFile(file)) out.push('story_type')
   }
+  if (kind === 'audio') {
+    if (!file) out.push('need_audio')
+    else if (!isAudioFile(file)) out.push('audio_type')
+  }
+  // Un son seul ne part qu'en nature « Son » (podcast) : une vidéo sans image serait refusée par les réseaux.
+  if (kind === 'video' && file && anyAudio(file)) out.push('audio_kind')
   return out
 }
 

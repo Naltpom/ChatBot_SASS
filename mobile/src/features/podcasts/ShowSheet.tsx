@@ -1,5 +1,6 @@
-// Créer ou modifier une émission : mêmes champs et contrôles que le site ; l'image est contrôlée (carré de 1 400 à
-// 3 000 px, JPEG ou PNG) dès qu'elle est choisie, avant tout appel.
+// Connecter une émission (Mes réseaux → Connecter → Podcast : l'émission naît dans mon tiroir) ou modifier ses
+// réglages (propriétaire) : mêmes champs et contrôles que le site ; l'image est contrôlée (carré de 1 400 à 3 000 px,
+// JPEG ou PNG) dès qu'elle est choisie, avant tout appel.
 import { Image } from 'expo-image'
 import * as ImagePicker from 'expo-image-picker'
 import { useState, type ReactNode } from 'react'
@@ -13,7 +14,6 @@ import {
   subcategoryLabel, type ShowForm,
 } from './logic.ts'
 import { getLang, t } from '../../lib/i18n'
-import { useSession } from '../../lib/session'
 import { Button, Chip, Field, Icon, Msg, Row, Sheet, Txt } from '../../ui/kit'
 import { radius, space, useTheme } from '../../ui/theme'
 
@@ -177,7 +177,6 @@ function ShowFormBody({ f, set, langs, frozen, image, currentImage, onPickImage,
 }
 
 export function ShowSheet({ show, onClose, onDone }: { show: PodcastShow | null; onClose: () => void; onDone: (s: PodcastShow) => void }) {
-  const { org } = useSession()
   const [f, setF] = useState<ShowForm>(() => showForm(show))
   const [slugTouched, setSlugTouched] = useState(!!show)
   const [image, setImage] = useState<PickedShowImage | null>(null)
@@ -216,7 +215,7 @@ export function ShowSheet({ show, onClose, onDone }: { show: PodcastShow | null;
     try {
       const body = showBody(f, target)
       // Une émission créée dont l'image a échoué est modifiée ensuite, jamais créée une 2e fois.
-      let saved = target ? await updateShow(target.id, body) : await createShow({ ...body, org_id: org })
+      let saved = target ? await updateShow(target.id, body) : await createShow(body)
       if (!target) setCreated(saved)
       if (image) saved = await putShowImage(saved.id, image.uri, imageUploadMime(image))
       onDone(saved)

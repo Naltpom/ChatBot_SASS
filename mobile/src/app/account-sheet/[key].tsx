@@ -3,13 +3,15 @@
 // puis, pour le propriétaire du compte seulement (la personne à qui il appartient ; le serveur le dit par
 // `can_manage`), « Changer de propriétaire » et « Déconnecter le compte ». Le serveur applique la même règle.
 // Compte déconnecté (gardé, statut « disconnected ») : « Reconnecter » et, pour le propriétaire, « Supprimer les données ».
+// Émission de podcast : ses réglages, épisodes et écoutes s'ajoutent à la fiche (ShowSettings) ; elle se reconnecte sur
+// place, sans page d'autorisation.
 // Chaque action vise le tiroir du compte (a.org_id : null = le mien, -N = celui de la personne N), jamais celui
 // de la sélection.
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router'
 import { useEffect, useState } from 'react'
 import { AppState, Linking, Pressable, StyleSheet, View } from 'react-native'
 import { disconnect, openAuthorize, startOAuth, syncAccount, PLATFORM_LABEL, type Platform } from '../../lib/api'
-import { canManage, canReconnect, getAllAccounts, isSuperadmin } from '../../lib/api-comptes'
+import { canManage, getAllAccounts, isSuperadmin } from '../../lib/api-comptes'
 import { fmtDateTime, short } from '../../lib/format'
 import { useLoad, useSession } from '../../lib/session'
 import { Avatar, Button, Card, Delta, Empty, Icon, Label, Msg, Row, Screen, Skeleton, Stat, Txt } from '../../ui/kit'
@@ -17,12 +19,15 @@ import { space, useTheme } from '../../ui/theme'
 import { showDialog } from '../../ui/dialog'
 import { ChangeOwnerSheet } from '../../features/accounts/components'
 import { EraseSheet } from '../../features/accounts/erase'
-import { BROWSER_HINT, accountKind, akey, groupsOf, isDisconnected, parseAccountKey, profileUrl, stateOf } from '../../features/accounts/logic'
+import { BROWSER_HINT, accountKind, akey, canReconnectAccount, groupsOf, isDisconnected, parseAccountKey, profileUrl, stateOf } from '../../features/accounts/logic'
 import { accountAccess, type AccountAccessPerson } from '../../lib/api-partage'
 import { FEATURES } from '../../lib/features'
 import { t } from '../../lib/i18n'
 import { openHref } from '../../lib/nav-logic'
-import { appPlatform, can, upgradeOf } from '../../lib/platforms'
+import { appPlatform, can, isOAuth, upgradeOf } from '../../lib/platforms'
+import { reconnectShow } from '../../features/podcasts/api'
+import { ShowSettings } from '../../features/podcasts/ShowScreen'
+import { viewsTitle } from '../../features/insights/logic'
 import { PLATFORM_UI } from '../../lib/platforms-ui'
 import { GroupAvatar } from '../../ui/GroupAvatar'
 import { GroupEditor } from '../../features/people/components'
@@ -73,12 +78,13 @@ export default function AccountSheet() {
   const gone = isDisconnected(a)
   const upgrade = !gone && !a.needs_reconnect && (a.missing_scopes?.length ?? 0) > 0
   const stats = a.stats_available && a.stats ? a.stats : null
+  const podcast = a.platform === 'podcast'
   // Seulement les chiffres connus : pas de tuiles « — » (même fiche pour toutes les plateformes, comme le site).
   const kpis = (stats ? [
     { label: t('Abonnés'), value: stats.followers, delta: stats.delta_followers },
-    { label: t('Vues'), value: stats.views, delta: stats.delta_views },
+    { label: t(viewsTitle(a.platform)), value: stats.views, delta: stats.delta_views },
     { label: t('J’aime'), value: stats.likes, delta: null },
-    { label: t('Vidéos'), value: stats.videos, delta: null },
+    { label: podcast ? t('Épisodes') : t('Vidéos'), value: stats.videos, delta: null },
   ] : []).filter(k => k.value != null)
   // Déconnecté : ses groupes viennent de la liste des comptes (les groupes n'exposent que les comptes actifs).
   const mine = gone ? groups.filter(g => a.groups?.includes(g.id)) : groupsOf(groups, a)
@@ -91,6 +97,10 @@ export default function AccountSheet() {
     } catch (e) { setMsg({ kind: 'err', text: (e as Error).message }) } finally { setBusy(null) }
   }
   const reconnect = async () => {
+    if (!isOAuth(a.platform)) {
+      run('reconnect', () => reconnectShow(org, a.id), t('{account} est reconnecté.', { account: name }))
+      return
+    }
     setBusy('reconnect'); setMsg(null); setBrowserHint(true)
     try { await openAuthorize((await startOAuth(a.platform, org)).authorize_url) }
     catch (e) { setMsg({ kind: 'err', text: (e as Error).message }) }
@@ -142,7 +152,7 @@ export default function AccountSheet() {
           : upgrade ? <Txt small>{t(upgradeOf(a.platform).text)}</Txt> : null}
         {/* Une seule ligne d'état : l'erreur du relevé (« Compte à reconnecter. ») redirait le titre. */}
         {a.stats?.error && !gone && !a.needs_reconnect && !upgrade ? <Txt small color={c.warn}>{a.stats.error}</Txt> : null}
-        {gone || a.needs_reconnect || upgrade ? (canReconnect(a)
+        {gone || a.needs_reconnect || upgrade ? (canReconnectAccount(a)
           ? <Button kind="primary" title={gone || a.needs_reconnect ? t('Reconnecter') : t('Activer')} loading={busy === 'reconnect'} onPress={reconnect} />
           : <Txt small muted>{a.owner ? t('Demandez à {owner} de le reconnecter.', { owner: a.owner }) : t('Demandez au propriétaire de le reconnecter.')}</Txt>) : null}
         {browserHint ? <Txt small muted>{t(BROWSER_HINT)}</Txt> : null}
@@ -163,6 +173,8 @@ export default function AccountSheet() {
           </Row>
         </Card>
       ) : null}
+
+      {podcast && !gone ? <ShowSettings id={a.id} manage={manage} onChanged={() => accounts.reload()} /> : null}
 
       {gone ? null : <Card style={{ paddingVertical: space.xs }}>
         {row('calendar', t('Planning de ce compte'), () => goTo('/'), true)}

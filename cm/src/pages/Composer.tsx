@@ -1,5 +1,5 @@
-// Nouvelle publication (même parcours que l'app) : 1. la vidéo (ou, pour Threads et Facebook, une image, un texte
-// seul ou un carrousel : compose-kinds.ts), puis titre et légende, public, droits, IA ;
+// Nouvelle publication (même parcours que l'app) : 1. la vidéo (ou une image, un texte seul, un carrousel, une story,
+// ou un son seul pour un podcast : compose-kinds.ts), puis titre et légende, public, droits, IA ;
 // 2. les comptes et le jour / l'heure ; puis « Planifier » directement, ou « Réglages » (un onglet par compte,
 // carrousel) quand un réseau en demande. Une fenêtre fait valider chaque compte avant l'envoi.
 // Ce qui dépend de la plateforme (réglages, panneau d'options, problèmes, récapitulatif, conditions à accepter :
@@ -68,6 +68,9 @@ function mediaText(m: MediaProblem, l: { imageMax: number; carouselMax: number; 
   if (m === 'image_type') return t('Image JPEG, PNG ou WebP seulement.')
   if (m === 'need_story') return t('Choisissez une photo ou une vidéo.')
   if (m === 'story_type') return t('Story : une photo (JPEG, PNG, WebP) ou une vidéo (MP4, MOV).')
+  if (m === 'need_audio') return t('Choisissez un son (MP3 ou M4A).')
+  if (m === 'audio_type') return t('Son MP3 ou M4A seulement.')
+  if (m === 'audio_kind') return t('Un son seul se publie en nature « Son » (podcast).')
   if (m === 'image_size') return t('Image trop lourde ({max} au plus).', { max: fmtSize(l.imageMax) })
   if (m === 'carousel_count') return t('Un carrousel compte de 2 à {max} images ou vidéos.', { max: l.carouselMax })
   if (m === 'carousel_type') return t('Carrousel : images JPEG, PNG ou WebP et vidéos MP4 ou MOV seulement.')
@@ -298,7 +301,10 @@ export default function Composer() {
     for (const m of mediaProblems(kind, file, items, limits)) out.push(mediaText(m, limits))
     if (!title.trim()) out.push(t('Donnez un titre à la publication.'))
     const size = kind === 'carousel' ? items.reduce((n, f) => n + f.size, 0) : file?.size || 0
-    if (config && size > config.max_upload_bytes) out.push(t('Vidéo trop volumineuse ({max} au plus).', { max: fmtSize(config.max_upload_bytes) }))
+    if (config && size > config.max_upload_bytes) {
+      const max = fmtSize(config.max_upload_bytes)
+      out.push(kind === 'audio' ? t('Son trop volumineux ({max} au plus).', { max }) : t('Vidéo trop volumineuse ({max} au plus).', { max }))
+    }
     return out
   }, [file, asset, title, config, kind, items])
   const soon = (d: string) => new Date(d).getTime() < Date.now() + 14 * 60000
@@ -526,6 +532,17 @@ export default function Composer() {
                   </label>
                 )}
                 <span className="tiny muted" style={{ textAlign: 'center' }}>{t('De 2 à {max} images (JPEG, PNG) ou vidéos (MP4, MOV), dans l’ordre d’affichage. Instagram : 10 éléments au plus ; Facebook : 10 photos, sans vidéo.', { max: mediaLimits(config).carouselMax })}</span>
+              </>
+            )}
+            {kind === 'audio' && (
+              <>
+                {file && <span className="small"><span className="strong">{file.name}</span> <span className="muted">· {fmtSize(file.size)}{duration ? ` · ${fmtDuration(duration)}` : ''}</span></span>}
+                {preview && <audio src={preview} controls preload="metadata" onLoadedMetadata={e => setDuration(e.currentTarget.duration)} style={{ width: '100%' }} />}
+                <label className="btn">
+                  <Icon name="upload" />{file ? t('Autre son') : t('Choisir un son')}
+                  <input type="file" accept="audio/mpeg,audio/mp4,audio/x-m4a,.mp3,.m4a" disabled={busy} className="sr-only" onChange={e => onFile(e.target.files?.[0] || null)} />
+                </label>
+                <span className="tiny muted" style={{ textAlign: 'center' }}>{t('Un épisode de podcast : MP3 ou M4A, gardé tel quel dans le flux de l’émission.')}</span>
               </>
             )}
             {kind === 'text' && <p className="small muted" style={{ margin: 0 }}>{t('Publication de texte seul, sans fichier : le texte est la légende ci-dessous (modifiable pour chaque compte, avec un lien si besoin).')}</p>}

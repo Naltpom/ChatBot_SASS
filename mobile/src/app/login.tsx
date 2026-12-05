@@ -130,11 +130,12 @@ export default function Login() {
   // Empreinte (clé d'accès) à la place du code : proposée d'office si le compte en a une et le téléphone le permet.
   // Empreinte : seulement si ce téléphone a une clé active pour ce compte.
   const [canPasskey, setCanPasskey] = useState(false)
+  const challengeToken = challenge?.challenge
   useEffect(() => {
-    const uid = challenge ? challengeUser(challenge.challenge) : null
-    if (!challenge || !uid || !passkeyAvailable) { setCanPasskey(false); return }
+    const uid = challengeToken ? challengeUser(challengeToken) : null
+    if (!challengeToken || !uid || !passkeyAvailable) { setCanPasskey(false); return }
     passkeyDone(uid).then(setCanPasskey)
-  }, [challenge?.challenge])
+  }, [challengeToken])
   const [useCode, setUseCode] = useState(false)
   // Sans application d'authentification (clé d'accès ajoutée sur le site) : le code demandé est un code de secours.
   useEffect(() => { if (challenge) setRecovery(recoveryFirst(challenge.methods)) }, [challenge?.challenge]) // eslint-disable-line react-hooks/exhaustive-deps -- suivi par le jeton du défi : le code de secours se choisit une fois par défi, la personne peut ensuite basculer

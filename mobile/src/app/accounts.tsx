@@ -5,15 +5,16 @@
 // (account-sheet/[key]) où se font ses actions ; les groupes et le partage se gèrent dans Partage.
 // La connexion d'un compte passe par la page web de cm.chapote.fr, ouverte dans le navigateur : la liste est
 // relue au retour dans l'app. Threads et Pages Facebook : la page web de retour termine la connexion (choix des
-// Pages Facebook à connecter compris). Chaque action sur un compte vise le tiroir du compte (a.org_id : null = le
-// mien, -N = celui de la personne N) ; un nouveau compte va toujours dans mon tiroir.
+// Pages Facebook à connecter compris). Podcast : pas de page d'autorisation, le formulaire de l'émission s'ouvre et
+// la fiche du compte créé suit. Chaque action sur un compte vise le tiroir du compte (a.org_id : null = le mien, -N =
+// celui de la personne N) ; un nouveau compte va toujours dans mon tiroir.
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AppState, Pressable, View } from 'react-native'
 import {
-  addRoutineAccount, getAccountRequests, getTransfers, openAuthorize, startOAuth, syncAccount, PLATFORM_LABEL, PLATFORMS, type Platform,
+  addRoutineAccount, getAccountRequests, getTransfers, openAuthorize, startOAuth, syncAccount, PLATFORM_LABEL, type Config, type Platform,
 } from '../lib/api'
-import { canReconnect, getAllAccounts, isSuperadmin, type ManagedAccount } from '../lib/api-comptes'
+import { getAllAccounts, isSuperadmin, type ManagedAccount } from '../lib/api-comptes'
 import type { ManagedGroup } from '../lib/api-partage'
 import { useLoad, useSession } from '../lib/session'
 import { Button, Card, Empty, Field, Icon, Label, Msg, PlatformLogo, Row, Screen, SearchField, Sheet, Skeleton, Txt } from '../ui/kit'
@@ -25,14 +26,19 @@ import { loadQueue, saveQueue } from '../features/accounts/reconnect-store'
 import { GiveAccessSheet } from '../features/people/components'
 import { patchNotifSettings } from '../lib/api-notifications'
 import {
-  BROWSER_HINT, CONNECT_HINT, akey, applyFilter, bulkTargets, connectEnabled, listTools, parseAccountKey, sortAccounts, toggleKey, toggleSection,
+  BROWSER_HINT, CONNECT_HINT, akey, applyFilter, bulkTargets, canReconnectAccount, connectChoices, listTools, parseAccountKey, sortAccounts, toggleKey, toggleSection,
   isDisconnected, type Filter,
 } from '../features/accounts/logic'
+import { ShowSheet } from '../features/podcasts/ShowSheet'
+import { reconnectShow } from '../features/podcasts/api'
 import { useDebounced } from '../features/library/hooks'
 import { t } from '../lib/i18n'
-import { APP_PLATFORMS } from '../lib/platforms'
+import { APP_PLATFORMS, isOAuth } from '../lib/platforms'
 
 type Flash = { kind: 'err' | 'ok' | 'info'; text: string } | null
+/** La feuille « Connecter un compte » (Modal) doit avoir fini de descendre avant le formulaire de l'émission (autre
+ *  Modal) : sinon iOS ne l'affiche pas. */
+const afterSheet = () => new Promise<void>(r => setTimeout(r, 380))
 
 export default function Accounts() {
   const router = useRouter()
@@ -45,6 +51,7 @@ export default function Accounts() {
   const [busy, setBusy] = useState<string | null>(null)
   const [browserHint, setBrowserHint] = useState(false)
   const [adding, setAdding] = useState(false)
+  const [creatingShow, setCreatingShow] = useState(false)
   const [filter, setFilter] = useState<Filter>('all')
   const [input, setInput] = useState('')
   const q = useDebounced(input.trim(), 200)
@@ -56,7 +63,7 @@ export default function Accounts() {
   const gone = useMemo(() => sortAccounts((accounts.data || []).filter(isDisconnected)), [accounts.data])
   const tools = listTools(all.length)
   const shown = useMemo(() => applyFilter(all, tools.chips ? filter : 'all', tools.search ? q : ''), [all, filter, q, tools.chips, tools.search])
-  const open = (a: ManagedAccount) => router.push({ pathname: '/account-sheet/[key]', params: { key: akey(a.platform, a.id) } })
+  const open = (a: Pick<ManagedAccount, 'platform' | 'id'>) => router.push({ pathname: '/account-sheet/[key]', params: { key: akey(a.platform, a.id) } })
   // Sélection en lot (≥ 50 comptes, spec §1.1), comme le site : actualiser, donner accès, ajouter à un groupe,
   // reconnecter à la suite, notifications.
   const [selecting, setSelecting] = useState(false)
@@ -86,7 +93,7 @@ export default function Accounts() {
   }
   useEffect(() => { afterReturn() }, []) // eslint-disable-line react-hooks/exhaustive-deps
   const startReconnect = () => {
-    const plan = planReconnect(all, selected, canReconnect, Date.now())
+    const plan = planReconnect(all, selected, canReconnectAccount, Date.now())
     stopSelecting()
     const notes = [
       plan.notAllowed.length ? t('{n} compte(s) écarté(s) : seul leur propriétaire peut les reconnecter', { n: plan.notAllowed.length }) : null,
@@ -144,8 +151,25 @@ export default function Accounts() {
 
   // Un nouveau compte se connecte dans mon tiroir (null) ; dans le groupe d'une autre personne : depuis la fiche du groupe.
   const connect = async (p: Platform, where: number | null = null) => {
+    if (!isOAuth(p)) {
+      setMsg(null)
+      if (adding) { setAdding(false); await afterSheet() }
+      setCreatingShow(true)
+      return
+    }
     setBusy(p); setMsg(null); setBrowserHint(true); setAdding(false)
     try { await openAuthorize((await startOAuth(p, where)).authorize_url) }
+    catch (e) { setMsg({ kind: 'err', text: (e as Error).message }) }
+    finally { setBusy(null); reloadAll() }
+  }
+  // Un compte existant : l'émission de podcast se reconnecte sur place, les autres par la page de leur plateforme.
+  const reconnectOne = async (a: ManagedAccount) => {
+    if (isOAuth(a.platform)) return connect(a.platform, a.org_id ?? null)
+    setBusy(a.platform); setMsg(null)
+    try {
+      await reconnectShow(a.org_id ?? null, a.id)
+      setMsg({ kind: 'ok', text: t('{account} est reconnecté.', { account: a.name || PLATFORM_LABEL[a.platform] }) })
+    }
     catch (e) { setMsg({ kind: 'err', text: (e as Error).message }) }
     finally { setBusy(null); reloadAll() }
   }
@@ -171,7 +195,7 @@ export default function Accounts() {
       {queue ? <ReconnectPanel queue={queue} accounts={all} hint={p => (APP_PLATFORMS[p]?.reconnectHint ? t(CONNECT_HINT[p]) : null)} onChange={setQueue} onStop={stopReconnect} focused={onTop} /> : null}
 
       <TodoBlock accounts={all} transfers={transfers.data} requests={requests.data} busy={busy}
-        onOpen={open} onReconnect={a => connect(a.platform, a.org_id ?? null)}
+        onOpen={open} onReconnect={reconnectOne}
         onChanged={(text, err) => { setMsg(err ? { kind: 'err', text: err } : { kind: 'ok', text: text || '' }); reloadAll() }} />
 
       {!loaded && accounts.loading ? <Skeleton h={64} n={4} /> : null}
@@ -226,6 +250,12 @@ export default function Accounts() {
       ) : null}
 
       <Sheet visible={adding} title={t('Connecter un compte')} onClose={() => setAdding(false)}>{choices}</Sheet>
+      {creatingShow ? <ShowSheet show={null} onClose={() => { setCreatingShow(false); reloadAll() }}
+        onDone={show => {
+          setCreatingShow(false); reloadAll()
+          setMsg({ kind: 'ok', text: t('Émission « {title} » connectée : inscrivez son flux sur les plateformes d’écoute.', { title: show.title }) })
+          open({ platform: 'podcast', id: show.id })
+        }} /> : null}
       {grouping ? <AddToGroupSheet picked={grouping} onClose={() => setGrouping(null)}
         onDone={m => { setGrouping(null); stopSelecting(); setMsg(m); reloadAll() }} /> : null}
       {sharing ? <GiveAccessSheet initialAccounts={sharing} onClose={() => setSharing(null)}
@@ -245,13 +275,14 @@ function Disconnected({ list, onOpen }: { list: ManagedAccount[]; onOpen: (a: Ma
   )
 }
 
-/** Choix de la plateforme : sa page de connexion s'ouvre (avec l'astuce utile pour chacune). */
-function PlatformChoices({ config, busy, onPick, first }: { config: Parameters<typeof connectEnabled>[0]; busy: string | null; onPick: (p: Platform) => void; first?: boolean }) {
+/** Choix de la plateforme : sa page de connexion s'ouvre, ou le formulaire de l'émission pour un podcast (avec
+ *  l'astuce utile pour chacune). */
+function PlatformChoices({ config, busy, onPick, first }: { config: Config | null; busy: string | null; onPick: (p: Platform) => void; first?: boolean }) {
   const { c } = useTheme()
   return (
     <View style={{ gap: space.sm }}>
-      {PLATFORMS.map(p => {
-        const on = connectEnabled(config, p), P = APP_PLATFORMS[p]
+      {connectChoices(config).map(({ platform: p, enabled: on }) => {
+        const P = APP_PLATFORMS[p]
         return (
           <Pressable key={p} disabled={!on || busy === p} onPress={() => onPick(p)} accessibilityRole="button"
             accessibilityLabel={t('Connecter un compte {plateforme}', { plateforme: PLATFORM_LABEL[p] })} accessibilityState={{ disabled: !on }}

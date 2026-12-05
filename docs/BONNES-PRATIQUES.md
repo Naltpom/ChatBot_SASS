@@ -62,7 +62,7 @@ ESLint (configuration plate) : `cm/eslint.config.js` et `mobile/eslint.config.mj
 - Score d'une grille = (adoptés + 0,5 × partiels) / nombre de points, arrondi à l'entier.
 - Mesuré sur `cm/src` et `mobile/src` hors `core/` (copies générées de `shared/cm-core`).
 
-| grille | adoptés | partiels | absents | score sur 92be9cb3 |
+| grille | adoptés | partiels | absents | score sur 842998e2 |
 |---|---|---|---|---|
 | site (31) | 19 | 4 | 8 | 68 % |
 | app (10) | 6 | 4 | 0 | 80 % |
@@ -241,16 +241,16 @@ Le React Compiler n'est pas activé ; ses règles préparent le code à l'être.
 
 Stock gelé restant : violations enregistrées par `eslint --suppress-all` dans `cm/eslint-suppressions.json` et
 `mobile/eslint-suppressions.json` (clé = chemin du fichier, puis règle, puis compteur) et pas encore corrigées. Chiffres
-du tableau sur 92be9cb3 ; chiffres à jour : `node shared/bonnes-pratiques.mjs score`.
+du tableau sur 842998e2 ; chiffres à jour : `node shared/bonnes-pratiques.mjs score`.
 
 | | total | fichiers | principales règles |
 |---|---|---|---|
-| site | 339 | 86, dont 8 fichiers et 44 violations dans `src/core` | `no-non-null-assertion` 91, `set-state-in-effect` 74, `refs` 37, `require-description` 28, `no-unused-vars` 22, `css/use-baseline` 16, `prefer-string-replace-all` 14, `purity` 13, `no-explicit-any` 7 |
-| app | 256 | 94 | `set-state-in-effect` 84, `refs` 57, `no-explicit-any` 33, `no-non-null-assertion` 28, `require-description` 19, `use-memo` 7 |
+| site | 299 | 74, dont 7 fichiers et 43 violations dans `src/core` | `no-non-null-assertion` 87, `set-state-in-effect` 74, `refs` 37, `require-description` 25, `no-unused-vars` 20, `prefer-string-replace-all` 14, `purity` 7, `prefer-at` 7, `no-explicit-any` 6, `css/use-baseline` 6, `immutability` 6 |
+| app | 231 | 86 | `set-state-in-effect` 81, `refs` 57, `no-explicit-any` 27, `no-non-null-assertion` 23, `require-description` 19, `no-restricted-imports` 5, `use-memo` 5 |
 
 - `react-hooks/exhaustive-deps`, `incompatible-library` et `unsupported-syntax` sont sous le cliquet comme les autres
-  règles : site 1, 0 et 0 violations gelées ; app 3, 0 et 0.
-- Directives `eslint-disable` devenues inutiles (aucune violation sur la ligne) : site 4, signalées en avertissement par
+  règles : site 0, 0 et 0 violations gelées ; app 0, 0 et 0.
+- Directives `eslint-disable` devenues inutiles (aucune violation sur la ligne) : site 3, signalées en avertissement par
   `npm run lint` sans bloquer, à retirer dans un lot (§8.9) ; app 0, une nouvelle fait échouer le lint (§6).
 - On ne gèle jamais une violation nouvelle : `--suppress-all` n'est permis que sur le chemin d'un fichier déplacé
   (§8.5), jamais sur tout l'arbre.
@@ -387,16 +387,17 @@ Une nouvelle exception s'ajoute à la configuration et à ce tableau dans la mê
 Le lot qui adopte `@starting-style` (S27) l'ajoute à `allowAtRules` : `css/use-baseline` le signale même dans un
 `@supports`, et sans lui l'élément apparaît seulement sans transition.
 
-Gelés exprès dans le stock (16), à traiter en lot :
+Gelés exprès dans le stock (6), tous dans `cm/src/styles.css`, à traiter en lot :
 
 | fonction | nombre | correction |
 |---|---|---|
-| `backdrop-filter` | 7 | dans `@supports (backdrop-filter: blur(1px))`, fond opaque en repli |
-| `clip` | 3 | `clip-path: inset(50%)` |
-| `background-clip: text` | 2 | dans `@supports (background-clip: text)`, couleur pleine en repli |
-| `:fullscreen` | 2 | dans `@supports selector(:fullscreen)` |
-| `field-sizing` | 1 | dans `@supports (field-sizing: content)`, hauteur fixe en repli |
-| `word-break: break-word` | 1 | `overflow-wrap: anywhere` |
+| `backdrop-filter` | 4 | déclaration non préfixée dans un `@supports (backdrop-filter: blur(1px))` placé juste après sa règle, préfixe `-webkit-` laissé dans la règle là où il y est |
+| `clip` | 2 | `clip-path: inset(50%)` |
+
+Ces corrections ne changent pas le rendu des navigateurs cibles et n'ajoutent aucun repli pour un navigateur sans la
+fonction. Même forme que `backdrop-filter` pour `background-clip: text` et `field-sizing` ; `:fullscreen` : règles
+enveloppées telles quelles dans `@supports selector(:fullscreen)` ; `word-break: break-word` →
+`overflow-wrap: anywhere`.
 
 Formes de `@supports` acceptées par la règle : une condition par fonction utilisée, par exemple
 `@supports (anchor-name: --a) and (position-anchor: --a) and (top: anchor(bottom))`, `@supports selector(:popover-open)`,
