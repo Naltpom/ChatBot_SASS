@@ -1,28 +1,33 @@
 // Fenêtre ouverte depuis une notification « compte à reconnecter » ou « nouvelles permissions » :
-// reconnecter tout de suite (connexion chez la plateforme), ou ouvrir la fiche du compte. Compte partagé que la
-// personne ne peut pas reconnecter : on dit à qui le demander (comme la fiche du compte), sans bouton qui échouerait.
+// reconnecter tout de suite (connexion chez la plateforme ; émission de podcast : sa route de reconnexion), ou ouvrir
+// la fiche du compte. Compte partagé que la personne ne peut pas reconnecter : on dit à qui le demander (comme la
+// fiche du compte), sans bouton qui échouerait.
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { PLATFORM_LABEL, startOAuth, type Platform } from '../api'
-import { canReconnect, type ManagedAccount } from '../api/comptes'
+import type { ManagedAccount } from '../api/comptes'
+import { reconnectShow } from '../api/podcasts'
+import { canReconnectAccount, connectsByForm } from '../pages/accounts-logic'
 import { useSession } from '../session'
 import { t } from '../i18n'
 import { Avatar, Msg, Sheet } from './ui'
 import { upgradeOf } from '../platforms'
 
 export function ReconnectDialog({ platform, accountId, onClose }: { platform: Platform; accountId: number; onClose: () => void }) {
-  const { accounts } = useSession()
+  const { accounts, reloadGroups } = useSession()
   const a = accounts.find(x => x.platform === platform && x.id === accountId)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
   const expired = !!a?.needs_reconnect
   const upgrade = !expired && (a?.missing_scopes?.length ?? 0) > 0
-  const can = a ? canReconnect(a as ManagedAccount) : false
+  const can = a ? canReconnectAccount(a as ManagedAccount) : false
   const name = a?.name || PLATFORM_LABEL[platform]
   const go = async () => {
     setBusy(true); setErr('')
-    try { window.location.assign((await startOAuth(platform, a?.org_id ?? null)).authorize_url) }
-    catch (e) { setErr((e as Error).message); setBusy(false) }
+    try {
+      if (connectsByForm(platform)) { await reconnectShow(accountId, a?.org_id ?? null); await reloadGroups(); onClose(); return }
+      window.location.assign((await startOAuth(platform, a?.org_id ?? null)).authorize_url)
+    } catch (e) { setErr((e as Error).message); setBusy(false) }
   }
   return (
     <Sheet title={expired ? t('Reconnecter {name}', { name }) : upgrade ? t('Activer les nouvelles permissions') : name} onClose={onClose} labelledBy="reco-title">

@@ -331,7 +331,7 @@
   },
   "src/pages/Planning.tsx": {
     "@eslint-community/eslint-comments/require-description": {
-      "count": 2
+      "count": 1
     },
     "@typescript-eslint/no-unused-vars": {
       "count": 12
@@ -459,23 +459,6 @@
   "src/pages/planning-menu.test.ts": {
     "unicorn/prefer-string-replace-all": {
       "count": 2
-    }
-  },
-  "src/pages/podcasts/Podcasts.tsx": {
-    "@eslint-community/eslint-comments/require-description": {
-      "count": 2
-    },
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 4
-    },
-    "react-hooks/purity": {
-      "count": 1
-    },
-    "unicorn/prefer-add-event-listener": {
-      "count": 2
-    },
-    "unicorn/prefer-query-selector": {
-      "count": 1
     }
   },
   "src/pages/settings/Notifications.tsx": {

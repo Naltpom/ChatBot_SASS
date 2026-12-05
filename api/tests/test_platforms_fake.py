@@ -239,7 +239,7 @@ def test_platform_name_follows_registry():
         assert M(platform=NAME).platform == NAME
         with pytest.raises(ValidationError) as during:
             M(platform="myspace")
-        assert during.value.errors()[0]["ctx"]["expected"].endswith("'facebook' or 'fakeplat'")
+        assert during.value.errors()[0]["ctx"]["expected"].endswith("'podcast' or 'fakeplat'")
     with pytest.raises(ValidationError) as after:
         M(platform=NAME)
     assert after.value.errors() == before.value.errors()

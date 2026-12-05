@@ -9,10 +9,13 @@ import { PlatformLogo } from '../components/PlatformLogo'
 import { getVideosPage, PLATFORM_LABEL, type Platform } from '../api'
 import { chipPlatforms } from './accounts-logic'
 import { Empty, Icon, Msg, PlatformTag, Skeleton } from '../components/ui'
-import { fmtDate, fmtDuration, num, pct, short } from '../format'
+import { cap, fmtDate, fmtDuration, num, pct, short } from '../format'
+import { METRIC_SHORT, metricWord } from '../core/planning-actions.ts'
 import { useLoad, useSession } from '../session'
 import { t } from '../i18n'
 
+/** Plateforme dont le chiffre des vues porte un autre nom (écoutes d'un épisode de podcast) : écrit à côté. */
+const ownViews = (p: string) => metricWord(p, 'views') !== METRIC_SHORT.views
 type Sort = 'recent' | 'views' | 'likes' | 'comments' | 'shares' | 'engagement' | 'title'
 const SORTS: [Sort, string][] = [['recent', 'Date de publication'], ['views', 'Vues'], ['engagement', 'Interactions'],
   ['likes', 'J’aime'], ['comments', 'Commentaires'], ['shares', 'Partages'], ['title', 'Titre']]
@@ -66,7 +69,7 @@ export default function Videos() {
                     : <span className="strong clamp2">{v.title || t('Sans titre')}</span>}
                   <span className="tiny muted row-nw" style={{ gap: 6 }}><span aria-hidden="true" className={`dot dot-${v.platform}`} /><span className="ellipsis">{v.account_name}</span>· {v.published_at ? fmtDate(v.published_at) : '—'}</span>
                   <span className="metrics">
-                    <span><Icon name="eye" size={13} /> <b>{short(v.views)}</b></span>
+                    <span title={cap(t(metricWord(v.platform, 'views')))}><Icon name="eye" size={13} /> <b>{short(v.views)}</b>{ownViews(v.platform) && <> {t(metricWord(v.platform, 'views'))}</>}</span>
                     <span><Icon name="heart" size={13} /> <b>{short(v.likes)}</b></span>
                     {v.comments != null && <span><Icon name="comment" size={13} /> <b>{short(v.comments)}</b></span>}
                     {v.shares != null && <span><Icon name="share" size={13} /> <b>{short(v.shares)}</b></span>}
@@ -100,7 +103,7 @@ export default function Videos() {
                       </td>
                       <td><PlatformTag platform={v.platform} label={v.account_name || PLATFORM_LABEL[v.platform]} /></td>
                       <td className="small muted" style={{ whiteSpace: 'nowrap' }}>{v.published_at ? fmtDate(v.published_at) : '—'}</td>
-                      <td className="r strong">{num(v.views)}</td><td className="r">{num(v.likes)}</td>
+                      <td className="r strong">{num(v.views)}{ownViews(v.platform) && <span className="tiny muted" style={{ fontWeight: 400 }}> {t(metricWord(v.platform, 'views'))}</span>}</td><td className="r">{num(v.likes)}</td>
                       <td className="r">{num(v.comments)}</td><td className="r">{num(v.shares)}</td><td className="r">{num(v.saves)}</td>
                       <td className="r" title={eng(v) != null ? t('Taux d’engagement {rate}', { rate: pct(eng(v)) }) : undefined}>{num((v.likes || 0) + (v.comments || 0) + (v.shares || 0) + (v.saves || 0))}</td>
                     </tr>

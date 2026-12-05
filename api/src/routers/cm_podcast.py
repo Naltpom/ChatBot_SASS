@@ -1,24 +1,29 @@
 """cm.chapote.fr — podcasts par flux RSS (services/cm_podcast.py, docs/CM_ROUTINES.md §13).
 
+Une émission est le compte de la plateforme « podcast » (services/platforms/podcast.py) : mêmes droits qu'un compte
+(tiroir, groupes partagés), épisodes créés par les cibles « podcast » des publications.
+
 Gestion (session du site, ou jeton de service des routines : `Authorization: Bearer <CM_SERVICE_TOKEN>`) :
   GET    /api/cm/podcasts                              mes émissions (dans le tiroir demandé)
-  POST   /api/cm/podcasts                              créer une émission
-  GET    /api/cm/podcasts/stats                        écoutes de toutes mes émissions (page Stats → Podcasts)
-  GET    /api/cm/podcasts/{id}                         une émission et ses épisodes
-  PATCH  /api/cm/podcasts/{id}                         modifier (dont `listings` : adresses sur les plateformes)
-  DELETE /api/cm/podcasts/{id}                         supprimer (flux, épisodes et fichiers)
-  PUT    /api/cm/podcasts/{id}/image                   image de l'émission (octets bruts, JPEG ou PNG carré)
+  POST   /api/cm/podcasts                              créer une émission (connexion du compte, dans mon tiroir)
+  DELETE /api/cm/podcast/accounts/{id}                 déconnecter (cibles à venir annulées, flux toujours servi)
+  POST   /api/cm/podcast/accounts/{id}/reconnect       reconnecter une émission déconnectée
+  GET    /api/cm/podcasts/stats                        écoutes de toutes mes émissions
+  GET    /api/cm/podcasts/{id}                         une émission et ses épisodes (`can_edit`, `can_manage`)
+  PATCH  /api/cm/podcasts/{id}                         modifier (dont `listings` : adresses sur les plateformes) ;
+                                                       propriétaire seulement
+  DELETE /api/cm/podcasts/{id}                         déconnecter puis supprimer les données (propriétaire)
+  PUT    /api/cm/podcasts/{id}/image                   image de l'émission (octets bruts, JPEG ou PNG carré) ;
+                                                       propriétaire seulement
   GET    /api/cm/podcasts/{id}/feed-preview            aperçu du flux tel qu'il est servi, et ce qui manque
   GET    /api/cm/podcasts/{id}/stats                   écoutes par jour, par épisode et par appli
   GET    /api/cm/podcasts/{id}/episodes                épisodes (`?ref=` : retrouver celui d'une routine)
-  POST   /api/cm/podcasts/{id}/episodes                ajouter un épisode (fichier, vidéo de la bibliothèque ou d'une
-                                                       publication) ; `publish_at` le programme comme un post
+  POST   /api/cm/podcasts/{id}/episodes                410 : un épisode se crée par une publication (POST /posts)
   GET    /api/cm/podcasts/episodes/{eid}               un épisode
   PATCH  /api/cm/podcasts/episodes/{eid}               modifier, programmer (`publish_at`), dépublier (`publish_at: null`)
   DELETE /api/cm/podcasts/episodes/{eid}               retirer du flux (le guid n'est jamais réutilisé)
-  PUT    /api/cm/podcasts/episodes/{eid}/parts/{n}     fichier envoyé par morceaux (comme les vidéos)
-  POST   /api/cm/podcasts/episodes/{eid}/complete      fin de l'envoi : préparation du son
-  POST   /api/cm/podcasts/episodes/{eid}/retry-audio   relancer une préparation en échec ou interrompue
+  POST   /api/cm/podcasts/episodes/{eid}/retry-audio   relancer une préparation en échec ou interrompue (épisode sans
+                                                       cible ; celui d'une cible se relance par POST /targets/{id}/retry)
   GET    /api/cm/podcasts/episodes/{eid}/audio         écouter avant publication (Range)
   PUT    /api/cm/podcasts/episodes/{eid}/image         image de l'épisode (facultative)
   PUT    /api/cm/podcasts/episodes/{eid}/transcript    transcription (?format=vtt|srt|txt|json)
@@ -37,7 +42,7 @@ import re
 import uuid
 from datetime import datetime, timedelta, timezone
 from email.utils import format_datetime, parsedate_to_datetime
-from typing import Literal, Optional
+from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from fastapi.responses import StreamingResponse
@@ -48,16 +53,18 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.database import get_db
 from src.core.time import utcnow
-from src.models.cm_podcast import (AUDIO_ERROR, AUDIO_PROCESSING, AUDIO_READY, AUDIO_RECEIVING, CmPodcastEpisode,
-                                   CmPodcastShow)
+from src.models.cm_podcast import AUDIO_ERROR, AUDIO_PROCESSING, AUDIO_READY, CmPodcastEpisode, CmPodcastShow
 from src.models.user import User
-from src.routers.cm import _capture_account_scope, _get_asset, _get_post, _visible_targets, get_cm_user
+from src.routers.cm import _capture_account_scope, get_cm_user
 from src.routers.tiktok import Tenant, _tenant, _tenant_of
 from src.services import cm_access
+from src.services import cm_account_data
+from src.services import cm_oauth
 from src.services import cm_podcast as pod
 from src.services import cm_podcast_feed as feed
 from src.services import cm_podcast_stats as stats
 from src.services import cm_service as cm
+from src.services import platforms
 from src.services.cm_launch import gate as cm_launch_gate
 from src.services.user_apps import client_ip
 
@@ -85,10 +92,10 @@ async def _show(db: AsyncSession, user: User, show_id: int, *, edit: bool = Fals
         stmt = stmt.with_for_update()
     show = (await db.execute(stmt)).scalar_one_or_none()
     tenant = await _tenant_of(db, user, show) if show is not None else None
-    if tenant is None or not pod.full_tenants(tenant):
+    if tenant is None or not cm_access.account_allowed(tenant, pod.PLATFORM, show.id):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Émission introuvable")
     if edit:
-        cm_access.require(tenant, "edit")
+        cm_access.require_account(tenant, pod.PLATFORM, show.id, "edit")
     return show, tenant
 
 
@@ -168,8 +175,7 @@ class ShowIn(BaseModel):
 async def list_shows(org_id: Optional[int] = Query(None), db: AsyncSession = Depends(get_db),
                      user: User = Depends(get_cm_user)):
     tenant = await _tenant(db, user, org_id)
-    shows = list((await db.execute(select(CmPodcastShow).where(pod.visible(tenant))
-                                   .order_by(CmPodcastShow.created_at))).scalars())
+    shows = await pod.visible_shows(db, tenant)
     counts = await _counts(db, [s.id for s in shows])
     return [pod.show_out(s, counts.get(s.id), cm_access.space_of(s, user.id)) for s in shows]
 
@@ -177,7 +183,7 @@ async def list_shows(org_id: Optional[int] = Query(None), db: AsyncSession = Dep
 @router.post("/podcasts", status_code=status.HTTP_201_CREATED)
 async def create_show(body: ShowIn, db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
     tenant = await _tenant(db, user, body.org_id)
-    if getattr(tenant, "multi", False) or not pod.full_tenants(tenant):
+    if getattr(tenant, "multi", False) or getattr(tenant, "allowed", None) is not None:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Créez l'émission dans votre propre espace.")
     cm_access.require(tenant, "edit")
     n = (await db.execute(select(func.count()).select_from(CmPodcastShow).where(tenant.where(CmPodcastShow)))).scalar()
@@ -206,10 +212,9 @@ async def create_show(body: ShowIn, db: AsyncSession = Depends(get_db), user: Us
 @router.get("/podcasts/stats")
 async def all_stats(org_id: Optional[int] = Query(None), days: int = Query(30, ge=7, le=365),
                     db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
-    """Écoutes de toutes les émissions visibles (page Stats → Podcasts)."""
+    """Écoutes de toutes les émissions visibles."""
     tenant = await _tenant(db, user, org_id)
-    shows = list((await db.execute(select(CmPodcastShow).where(pod.visible(tenant))
-                                   .order_by(CmPodcastShow.created_at))).scalars())
+    shows = await pod.visible_shows(db, tenant)
     out = []
     for s in shows:
         summ = await stats.summary(db, s.id, days)
@@ -233,16 +238,17 @@ async def get_show(show_id: int, db: AsyncSession = Depends(get_db), user: User 
     now = utcnow()
     counts = await _counts(db, [show.id])
     return {**pod.show_out(show, counts[show.id], cm_access.space_of(show, user.id)),
-            "episodes": [pod.episode_out(show, e, now) for e in eps], "can_edit": _can_edit(tenant)}
-
-
-def _can_edit(tenant) -> bool:
-    return cm_access.LEVEL.get(getattr(tenant, "cm_role", "admin"), 0) >= 1
+            "episodes": [pod.episode_out(show, e, now) for e in eps],
+            "can_edit": cm_access.can_edit_account(tenant, pod.PLATFORM, show.id),
+            "can_manage": cm_access.owns_account(tenant, pod.PLATFORM, show, user)}
 
 
 @router.patch("/podcasts/{show_id}")
 async def update_show(show_id: int, body: ShowIn, db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
+    """Réglages de l'émission : propriétaire seulement, comme les réglages d'un compte (adresse e-mail publique dans le
+    flux, adresse du flux, inscriptions). Les membres « Peut publier » publient et gèrent les épisodes."""
     show, tenant = await _show(db, user, show_id, edit=True, lock=True)
+    cm_access.require_owner(tenant, pod.PLATFORM, show, user)
     data = body.model_dump(exclude_unset=True, exclude={"org_id"})
     slug = data.pop("slug", None)
     try:
@@ -269,20 +275,42 @@ async def update_show(show_id: int, body: ShowIn, db: AsyncSession = Depends(get
 
 @router.delete("/podcasts/{show_id}")
 async def delete_show(show_id: int, db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
-    show, tenant = await _show(db, user, show_id, edit=True)
-    cm_access.require(tenant, "admin")
-    paths = [show.image_path]
-    for ep in (await db.execute(select(CmPodcastEpisode).where(CmPodcastEpisode.show_id == show.id))).scalars():
-        paths += [ep.audio_path, ep.upload_path, ep.image_path, ep.transcript_path]
-    await db.delete(show)
-    await db.commit()
-    for p in paths:
-        pod.unlink(p)
-    try:
-        os.rmdir(pod.show_dir(show_id))
-    except OSError:
-        pass
+    """Supprimer l'émission (applis installées) = la déconnecter (cibles à venir annulées) puis « Supprimer les
+    données » (services/cm_account_data.erase : émission, épisodes, fichiers, écoutes, chiffres, groupes).
+    Propriétaire seulement, sans code par e-mail : ces applis ne savent pas le demander."""
+    show, tenant = await _show(db, user, show_id, edit=True, lock=True)
+    cm_access.require_owner(tenant, pod.PLATFORM, show, user)
+    if show.revoked_at is None:
+        await cm_oauth.revoke_local(db, platforms.get(pod.PLATFORM), show)
+    await cm_account_data.erase(db, pod.PLATFORM, show, "future", False, by_user_id=user.id)
     return {"ok": True}
+
+
+# Connexion du compte : déconnexion et reconnexion (comme les autres plateformes, services/cm_oauth.py)
+
+@router.delete("/podcast/accounts/{account_id}")
+async def disconnect_show(account_id: int, org_id: Optional[int] = Query(None), db: AsyncSession = Depends(get_db),
+                          user: User = Depends(get_cm_user)):
+    """Émission déconnectée (propriétaire seulement) : cibles à venir annulées (reprises à la reconnexion) ; le flux,
+    ses épisodes publiés et leurs fichiers restent servis, comme une vidéo reste en ligne chez une plateforme."""
+    adapter = platforms.get(pod.PLATFORM)
+    acc = await cm_oauth.disconnect(db, adapter, account_id, org_id, user)
+    return {"ok": True, "warning": adapter.disconnect_warning(acc)}
+
+
+@router.post("/podcast/accounts/{account_id}/reconnect")
+async def reconnect_show(account_id: int, org_id: Optional[int] = Query(None), db: AsyncSession = Depends(get_db),
+                         user: User = Depends(get_cm_user)):
+    """Émission déconnectée reconnectée par son propriétaire : connectée, ses publications annulées par la déconnexion
+    et encore à venir reprennent. Déjà connectée : rien ne change."""
+    tenant = await _tenant(db, user, org_id)
+    show = await cm_account_data.get_disconnected(db, tenant, pod.PLATFORM, account_id)
+    cm_access.require_owner(tenant, pod.PLATFORM, show, user)
+    if show.revoked_at is not None:
+        await cm_oauth.finish_connect(db, platforms.get(pod.PLATFORM), show, None, restored=True)
+        await db.commit()
+        await db.refresh(show)
+    return cm.account_view(pod.PLATFORM, show)
 
 
 async def _read_body(request: Request, limit: int) -> bytes:
@@ -298,7 +326,8 @@ async def _read_body(request: Request, limit: int) -> bytes:
 @router.put("/podcasts/{show_id}/image")
 async def put_show_image(show_id: int, request: Request, db: AsyncSession = Depends(get_db),
                          user: User = Depends(get_cm_user)):
-    show, _t = await _show(db, user, show_id, edit=True, lock=True)
+    show, tenant = await _show(db, user, show_id, edit=True, lock=True)
+    cm_access.require_owner(tenant, pod.PLATFORM, show, user)
     data = await _read_body(request, pod.IMAGE_MAX_BYTES)
     try:
         path, mime, side = pod.save_image(data, pod.show_dir(show.id) / f"cover-{uuid.uuid4().hex[:8]}")
@@ -334,14 +363,6 @@ async def show_stats(show_id: int, days: int = Query(30, ge=7, le=365), db: Asyn
 
 # Épisodes
 
-class SourceIn(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    kind: Literal["upload", "asset", "post"]
-    file_name: Optional[str] = Field(None, max_length=300)
-    size: Optional[int] = Field(None, ge=1)
-    id: Optional[int] = None
-
-
 class EpisodeIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     title: Optional[str] = Field(None, max_length=1000)
@@ -354,11 +375,10 @@ class EpisodeIn(BaseModel):
     episode_type: Optional[str] = Field(None, max_length=20)
     explicit: Optional[bool] = None
     ref: Optional[str] = Field(None, max_length=300)
-    source: Optional[SourceIn] = None
 
 
 def _episode_data(body: EpisodeIn) -> dict:
-    data = body.model_dump(exclude_unset=True, exclude={"source", "publish_now"})
+    data = body.model_dump(exclude_unset=True, exclude={"publish_now"})
     if body.publish_now:
         data["publish_at"] = utcnow().replace(microsecond=0)
     elif "publish_at" in data:
@@ -387,59 +407,13 @@ async def list_episodes(show_id: int, ref: Optional[str] = Query(None, max_lengt
     return [pod.episode_out(show, e, now) for e in await _episodes_of(db, show.id, ref=ref)]
 
 
-@router.post("/podcasts/{show_id}/episodes", status_code=status.HTTP_201_CREATED)
-async def create_episode(show_id: int, body: EpisodeIn, db: AsyncSession = Depends(get_db),
-                         user: User = Depends(get_cm_user)):
-    show, tenant = await _show(db, user, show_id, edit=True)
-    if body.source is None:
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Choisissez le son : un fichier, ou une vidéo.")
-    data = _episode_data(body)
-    ep = CmPodcastEpisode(show_id=show.id, user_id=user.id, guid=str(uuid.uuid4()), received_bytes=0)
-    try:
-        pod.apply_episode(ep, data, creating=True)
-    except pod.PodcastError as e:
-        raise _err(e)
-    await _check_ref_free(db, show.id, ep.ref)
-    src = body.source
-    if src.kind == "upload":
-        name = (src.file_name or "").strip()
-        if not name or not src.size:
-            raise HTTPException(status.HTTP_400_BAD_REQUEST, "Fichier : nom et taille obligatoires.")
-        if src.size > cm.max_upload_bytes():
-            raise HTTPException(status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, "Fichier trop lourd.")
-        try:
-            pod.check_disk(src.size)
-        except pod.PodcastError as e:
-            raise _err(e)
-        path = pod.show_dir(show.id) / f".upload-{ep.guid}"
-        with open(path, "wb"):
-            pass
-        os.chmod(path, 0o600)
-        ep.source = {"kind": "upload", "file_name": name[:300]}
-        ep.upload_path, ep.upload_size, ep.audio_state = str(path), src.size, AUDIO_RECEIVING
-    elif src.kind == "asset":
-        if not src.id:
-            raise HTTPException(status.HTTP_400_BAD_REQUEST, "Vidéo de la bibliothèque : id obligatoire.")
-        asset = await _get_asset(db, tenant, src.id)
-        ep.source = {"kind": "asset", "id": asset.id, "file_name": asset.name}
-        ep.audio_state = AUDIO_PROCESSING
-    else:
-        if not src.id:
-            raise HTTPException(status.HTTP_400_BAD_REQUEST, "Publication : id obligatoire.")
-        post, ptenant = await _get_post(db, user, src.id)
-        await _visible_targets(db, ptenant, post)
-        if ptenant.key != tenant.key:
-            raise HTTPException(status.HTTP_404_NOT_FOUND, "Publication introuvable")
-        if post.kind not in ("video", "story") or post.status != "READY":
-            raise HTTPException(status.HTTP_400_BAD_REQUEST, "Cette publication n'a pas de vidéo.")
-        ep.source = {"kind": "post", "id": post.id, "file_name": post.title}
-        ep.audio_state = AUDIO_PROCESSING
-    db.add(ep)
-    await db.commit()
-    await db.refresh(ep)
-    if ep.audio_state == AUDIO_PROCESSING:
-        pod.start_processing(ep.id)
-    return pod.episode_out(show, ep)
+@router.post("/podcasts/{show_id}/episodes")
+async def create_episode(show_id: int, db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
+    """Applis installées qui créent encore un épisode ici : un épisode naît d'une publication dont l'émission est une
+    cible (POST /posts, nature video ou audio)."""
+    await _show(db, user, show_id, edit=True)
+    raise HTTPException(status.HTTP_410_GONE, {"code": "episode_from_post", "message":
+                        "Un épisode se crée depuis Nouvelle publication : choisissez l'émission parmi les comptes."})
 
 
 @router.get("/podcasts/episodes/{eid}")
@@ -452,8 +426,6 @@ async def get_episode(eid: int, db: AsyncSession = Depends(get_db), user: User =
 async def update_episode(eid: int, body: EpisodeIn, db: AsyncSession = Depends(get_db),
                          user: User = Depends(get_cm_user)):
     ep, show, _t = await _episode(db, user, eid, edit=True, lock=True)
-    if body.source is not None:
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Le son d'un épisode ne change pas : créez un autre épisode.")
     data = _episode_data(body)
     try:
         pod.apply_episode(ep, data, creating=False)
@@ -469,59 +441,19 @@ async def update_episode(eid: int, body: EpisodeIn, db: AsyncSession = Depends(g
 @router.delete("/podcasts/episodes/{eid}")
 async def delete_episode(eid: int, db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
     ep, show, _t = await _episode(db, user, eid, edit=True, lock=True)
-    paths = [ep.audio_path, ep.upload_path, ep.image_path, ep.transcript_path]
-    ep.deleted_at = ep.updated_at = utcnow()
-    ep.audio_path = ep.upload_path = ep.image_path = ep.transcript_path = None
-    show.updated_at = utcnow()                     # le flux change (lastBuildDate)
+    paths = await pod.withdraw_episode(db, show, ep, user.id)
     await db.commit()
     for p in paths:
         pod.unlink(p)
     return {"ok": True}
 
 
-@router.put("/podcasts/episodes/{eid}/parts/{index}")
-async def upload_part(eid: int, index: int, request: Request, db: AsyncSession = Depends(get_db),
-                      user: User = Depends(get_cm_user)):
-    ep, _s, _t = await _episode(db, user, eid, edit=True, lock=True)
-    if ep.audio_state != AUDIO_RECEIVING or not ep.upload_path or not ep.upload_size:
-        raise HTTPException(status.HTTP_409_CONFLICT, "Cet épisode n'attend plus de fichier.")
-    start = index * cm.PART_SIZE
-    if index < 0 or start >= ep.upload_size:
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Morceau hors limites.")
-    expected = min(cm.PART_SIZE, ep.upload_size - start)
-    content = await request.body()
-    if len(content) != expected:
-        raise HTTPException(status.HTTP_400_BAD_REQUEST,
-                            f"Taille du morceau {index} incorrecte ({len(content)} octets, {expected} attendus).")
-    if start + expected <= (ep.received_bytes or 0):
-        return {"ok": True, "received_bytes": ep.received_bytes}
-    if start != (ep.received_bytes or 0):
-        raise HTTPException(status.HTTP_409_CONFLICT, "Morceaux reçus dans le désordre : relancez l'envoi.")
-    with open(ep.upload_path, "r+b") as f:
-        f.seek(start)
-        f.write(content)
-    ep.received_bytes = start + expected
-    await db.commit()
-    return {"ok": True, "received_bytes": ep.received_bytes}
-
-
-@router.post("/podcasts/episodes/{eid}/complete")
-async def complete_upload(eid: int, db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
-    ep, show, _t = await _episode(db, user, eid, edit=True, lock=True)
-    if ep.audio_state != AUDIO_RECEIVING:
-        raise HTTPException(status.HTTP_409_CONFLICT, "Cet épisode n'attend plus de fichier.")
-    if (ep.received_bytes or 0) != ep.upload_size:
-        raise HTTPException(status.HTTP_409_CONFLICT,
-                            f"Fichier incomplet ({ep.received_bytes or 0} octets reçus sur {ep.upload_size}).")
-    ep.audio_state, ep.updated_at = AUDIO_PROCESSING, utcnow()
-    await db.commit()
-    pod.start_processing(ep.id)
-    return pod.episode_out(show, ep)
-
-
 @router.post("/podcasts/episodes/{eid}/retry-audio")
 async def retry_audio(eid: int, db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
     ep, show, _t = await _episode(db, user, eid, edit=True, lock=True)
+    if ep.target_id is not None:
+        raise HTTPException(status.HTTP_409_CONFLICT, {"code": "retry_target", "message":
+                            "Cet épisode vient d'une publication : relancez-la depuis le planning (Relancer)."})
     now = utcnow()
     if ep.audio_state != AUDIO_ERROR and not pod.stale(ep, now):
         raise HTTPException(status.HTTP_409_CONFLICT, "Rien à relancer : le son est prêt ou en préparation.")

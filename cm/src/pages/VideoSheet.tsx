@@ -9,7 +9,8 @@ import { useMorePages } from '../components/list'
 import { PlatformLogo } from '../components/PlatformLogo'
 import { YouTubeAnalytics } from '../components/YouTubeAnalytics'
 import { Empty, Icon, Msg, Skeleton } from '../components/ui'
-import { fmtDate, num } from '../format'
+import { cap, fmtDate, num } from '../format'
+import { METRIC_SHORT, metricWord } from '../core/planning-actions.ts'
 import { useLoad, useRole, useSession } from '../session'
 import { t } from '../i18n'
 
@@ -35,6 +36,9 @@ export default function VideoSheet() {
     const vals = shown.map(v => v[f]).filter((x): x is number => x != null)
     return vals.length ? vals.reduce((a, b) => a + b, 0) : null
   }
+  // Une seule plateforme affichée : son mot pour les vues (écoutes d'un épisode de podcast).
+  const plats = [...new Set(shown.map(v => v.platform))]
+  const label = (f: (typeof FIELDS)[number][0], l: string) => (f === 'views' && plats.length === 1 ? cap(t(metricWord(plats[0], 'views'))) : t(l))
   const scope = p === 'all' ? t('toutes plateformes') : PLATFORM_LABEL[p]
   // Vidéo YouTube de la fiche : analytics privés de la chaîne (rétention, durée moyenne regardée…).
   const ytVideo = shown.find(v => v.platform === 'youtube') || null
@@ -83,7 +87,7 @@ export default function VideoSheet() {
               <h2 id="t-chiffres" style={{ margin: 0 }}>{t('Chiffres')} <span className="small muted" style={{ fontWeight: 400 }}>· {scope}</span></h2>
               <div className="kpis2">
                 {FIELDS.map(([f, l]) => (
-                  <div key={f} className="card kpi"><div className="kpi-label">{t(l)}</div><div className="kpi-value">{num(total(f)) || '—'}</div></div>
+                  <div key={f} className="card kpi"><div className="kpi-label">{label(f, l)}</div><div className="kpi-value">{num(total(f)) || '—'}</div></div>
                 ))}
               </div>
               {d.videos.length > 1 && p === 'all' && (
@@ -94,7 +98,7 @@ export default function VideoSheet() {
                       {d.videos.map(v => (
                         <tr key={v.id}>
                           <td><span className="row-nw" style={{ gap: 6 }}><PlatformLogo platform={v.platform} size={14} />{v.account_name}</span></td>
-                          {FIELDS.map(([f]) => <td key={f} className="r">{num(v[f])}</td>)}
+                          {FIELDS.map(([f]) => <td key={f} className="r">{num(v[f])}{f === 'views' && metricWord(v.platform, f) !== METRIC_SHORT.views && <span className="tiny muted"> {t(metricWord(v.platform, f))}</span>}</td>)}
                         </tr>
                       ))}
                     </tbody>

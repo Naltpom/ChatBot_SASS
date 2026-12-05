@@ -65,7 +65,7 @@ export function DirectoriesSheet({ show, canEdit, onClose, onSaved }:
     onSaved(s)
   }
   return (
-    <Sheet visible title={t('Inscrire mon podcast')} onClose={onClose}>
+    <Sheet visible title={t('Inscrire sur les plateformes')} onClose={onClose}>
       <Txt small muted>
         {t('Une seule fois par plateforme : collez l’adresse du flux, elles relèvent ensuite chaque nouvel épisode toutes seules.')}
       </Txt>
