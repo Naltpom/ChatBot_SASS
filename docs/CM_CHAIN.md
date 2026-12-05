@@ -268,7 +268,7 @@ fenêtre glissante de `occurred_at` et s'appuie sur l'unicité (règle, événem
 
 ## 4. Appel sortant signé
 
-`await safe_fetch.signed_post(url, body, secret, *, timestamped=True, delivery=None, ip=None, max_chars=2000)` :
+`await safe_fetch.signed_post(url, body, secret, *, timestamped=True, delivery=None, ip=None, max_chars=2000, headers=None)` :
 
 - `https://` seulement, IP publique résolue puis épinglée (SNI conservé), ou `ip` fournie et vérifiée publique ;
 - aucune redirection (`RedirectRefused`), 10 s au total ; `FetchError` sinon ;
@@ -276,4 +276,7 @@ fenêtre glissante de `occurred_at` et s'appuie sur l'unicité (règle, événem
   essais), `X-Chapote-Signature: sha256=HMAC-SHA256(secret, "<ts>." + corps)` ;
 - corps seul (`timestamped=False`) : `X-Chapote-Signature: sha256=HMAC-SHA256(secret, corps)` ;
 - sans secret, aucune signature ;
+- `headers` : en-têtes ajoutés tels quels (ex. `X-Chapote-Chain-Depth`, `Authorization`) ; ceux nommés `Host`,
+  `Content-Type`, `Content-Length`, `Transfer-Encoding`, `X-Chapote-Timestamp`, `X-Chapote-Signature` ou `X-Chapote-Delivery` (casse indifférente) sont
+  ignorés, jamais remplacés ; sans `headers`, seuls les en-têtes ci-dessus partent ;
 - rend `SignedResponse(status, text coupé à max_chars, is_json, data)`.

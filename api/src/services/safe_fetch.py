@@ -223,6 +223,8 @@ async def safe_post_json(url: str, payload: dict) -> None:
 
 
 _SIGNED_POST_TOTAL_S = 10
+_SIGNED_POST_RESERVED = {"host", "content-type", "content-length", "transfer-encoding",
+                         "x-chapote-timestamp", "x-chapote-signature", "x-chapote-delivery"}
 
 
 @dataclass(frozen=True)
@@ -235,7 +237,8 @@ class SignedResponse:
 
 async def signed_post(url: str, body: bytes, secret: Optional[str], *,
                       timestamped: bool = True, delivery: Optional[str] = None,
-                      ip: Optional[str] = None, max_chars: int = 2000) -> SignedResponse:
+                      ip: Optional[str] = None, max_chars: int = 2000,
+                      headers: Optional[dict] = None) -> SignedResponse:
     """POST JSON signe vers une URL https publique, connexion epinglee sur `ip`
     (resolue ici si absente), aucune redirection, 10 s au total, lecture de la reponse comprise.
 
@@ -243,6 +246,8 @@ async def signed_post(url: str, body: bytes, secret: Optional[str], *,
     `X-Chapote-Signature: sha256=HMAC(secret, "<ts>." + corps)`.
     Corps seul (`timestamped=False`) : `X-Chapote-Signature: sha256=HMAC(secret, corps)`.
     Sans secret, aucune signature. Le texte de la reponse est coupe a `max_chars`.
+    `headers` s'ajoutent tels quels ; Host, Content-Type, Content-Length, Transfer-Encoding et les
+    X-Chapote-Timestamp, -Signature et -Delivery qu'ils contiendraient sont ignores, quelle que soit la casse.
     Leve FetchError (https, IP invalide ou non publique, hote injoignable, delai depasse) ou RedirectRefused."""
     if urlparse(url).scheme != "https":
         raise FetchError("URL invalide (https:// requis)")
@@ -268,6 +273,9 @@ async def signed_post(url: str, body: bytes, secret: Optional[str], *,
     if secret:
         digest = hmac.new(secret.encode(), signed, hashlib.sha256).hexdigest()
         final_headers["X-Chapote-Signature"] = f"sha256={digest}"
+    for name, value in (headers or {}).items():
+        if name.lower() not in _SIGNED_POST_RESERVED:
+            final_headers[name] = value
 
     try:
         async with asyncio.timeout(_SIGNED_POST_TOTAL_S):
