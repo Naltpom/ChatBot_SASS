@@ -135,19 +135,8 @@ produisent, d'après `platforms.ALL` à chaque lecture (une plateforme ajoutée,
 
 Toutes en version 1, sans `run`, `available` faux : inutilisables tant que leur service n'est pas branché.
 `platform` est une énumération tirée du registre, pas une `x-source`.
-Options de publication (`options_schema`, mise à plat, `options_from_params`) : [CM_CHAIN_PLATFORMS.md](CM_CHAIN_PLATFORMS.md).
-
-Chaque adaptateur déclare aussi `reusable_options`, les clés de `normalize_options` que `content.post.add_platforms`
-reprend d'une cible à l'autre du même compte (vide par défaut : rien n'est repris). Ce sont des réglages, jamais les
-textes, la miniature ni ce qui ne vaut que pour une publication :
-
-| plateforme | `reusable_options` |
-|---|---|
-| TikTok | `mode`, `privacy_level`, `allow_comment`, `allow_duet`, `allow_stitch`, `fallback_draft` |
-| YouTube | `privacy_status`, `made_for_kids`, `category_id`, `default_language`, `notify_subscribers` |
-| Instagram | `share_to_feed` |
-| Threads | `reply_control`, `crossreshare_to_ig` |
-| Facebook | `format` |
+Options de publication (`options_schema`, mise à plat, `options_from_params`, `unattended_options`) et réglages repris
+par `content.post.add_platforms` (`reusable_options`) : [CM_CHAIN_PLATFORMS.md](CM_CHAIN_PLATFORMS.md).
 
 ### Briques de Content, des comptes et du stockage
 
@@ -161,7 +150,7 @@ textes, la miniature ni ce qui ne vaut que pour une publication :
 | `account.reconnect.needed` | déclencheur | `Poll` 15 min | `<plateforme>_account` | compte à reconnecter, une fois par jour au plus |
 | `storage.drive.almost_full` | déclencheur | `Outbox` | `drive` | Drive presque plein ou plein |
 | `content.post.on_platform`, `content.target.status`, `content.video.metric` | condition | | | publication sur une plateforme, état d'une cible, chiffre d'une vidéo |
-| `content.post.add_platforms` | action `publish` | | `post` | ajoute des comptes ; réglages (`reusable_options` de la plateforme) repris de la dernière cible non annulée du compte ; compte refusé ignoré avec son message (`options_missing`, `options_refused`, `cannot_publish`, `target_refused` : refus de `cm_posts.target_refusal`, mêmes contrôles qu'`add_targets`, ou nombre de comptes de la publication atteint), à l'essai comme à l'exécution |
+| `content.post.add_platforms` | action `publish` | | `post` | ajoute des comptes ; réglages (`reusable_options` de la plateforme) repris de la dernière cible non annulée du compte, ramenés à `unattended_options` (TikTok : brouillon) ; compte refusé ignoré avec son message (`options_missing`, `options_refused`, `cannot_publish`, `target_refused` : refus de `cm_posts.target_refusal`, mêmes contrôles qu'`add_targets`, ou nombre de comptes de la publication atteint), à l'essai comme à l'exécution |
 | `content.post.schedule_draft`, `content.target.retry` | action `publish` | | `post`, `target` | programme un brouillon, relance une fois une cible en échec |
 | `content.post.set_reference`, `content.post.clear_reference` | action `write` | | `post` | pose ou efface une référence |
 

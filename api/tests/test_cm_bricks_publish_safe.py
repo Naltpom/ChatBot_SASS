@@ -1,7 +1,7 @@
 """Options de publication sûres dans `content.post.publish` (services/bricks/_platform_made.py) : booléens requis sans
-défaut en Non/Oui, filtre des options masquées dans `options_from_params`, unicité des noms à plat,
-`unattended_options` ; crochet `Brick.validate` à l'enregistrement d'une règle (cm_chain.check_definition). Aucune
-base."""
+défaut en Non/Oui (conditions comprises), filtre des options masquées dans `options_from_params`, unicité des noms à
+plat, `unattended_options` (brique, réglages repris par `content.post.add_platforms`) ; crochet `Brick.validate` à
+l'enregistrement d'une règle (cm_chain.check_definition). Aucune base."""
 from types import SimpleNamespace
 
 import pytest
@@ -9,9 +9,10 @@ from fastapi import HTTPException
 
 from src.models.cm import IG_MODE_API
 from src.services import cm_bricks, platforms
-from src.services.bricks._platform_made import COMMON_PARAMS, options_from_params, platform_options
+from src.services.bricks._platform_made import COMMON_PARAMS, options_from_params, platform_options, unattended_reused
 from src.services.cm_bricks_check import check
 from src.services.cm_chain import check_definition
+from src.services.cm_chain_vars import check_params
 from src.services.platforms import base
 from src.services.platforms import options as opt
 
@@ -105,6 +106,29 @@ class _Empty(_Fake):
         return opt.assemble(kind, self.kinds, {"mode": opt.choice("Mode", "Mode", (("a", "A", "A"),), "a")})
 
 
+class _Pilot(_Fake):
+    name = "pilotfake"
+    label = "Pilotfake"
+
+    def options_schema(self, kind):
+        return opt.assemble(kind, self.kinds, {
+            "confirm": opt.flag("Confirmer", "Confirm"),
+            **opt.when({"confirm": True}, detail=opt.text("Détail", "Detail")),
+        }, required=("confirm", "detail"))
+
+
+class _Hidden(_Fake):
+    name = "hiddenfake"
+    label = "Hiddenfake"
+    unattended_options = {"mode": ("b",)}
+
+    def options_schema(self, kind):
+        return opt.assemble(kind, self.kinds, {
+            "confirm": opt.flag("Confirmer", "Confirm", False),
+            **opt.when({"confirm": True}, mode=opt.choice("Mode", "Mode", (("a", "A", "A"), ("b", "B", "B")), "a")),
+        })
+
+
 def _publish() -> cm_bricks.Brick:
     return next(b for b in cm_bricks.catalog() if b.key == "content.post.publish")
 
@@ -155,6 +179,22 @@ def test_yes_no_round_trip_through_normalize_options():
         options = options_from_params("safefake", params)
         assert adapter.normalize_options(ACC, options, "Titre", "Légende") == {
             "confirm": True, "notify": True, "mode": "b"}
+
+
+def test_condition_on_a_yes_no_option_reads_yes_no():
+    with platforms.registered(_Pilot()):
+        publish = _publish()
+        props = publish.params["properties"]
+        assert check(publish) == []
+        assert props["pilotfake_detail"]["x-show-if"] == {"platform": "pilotfake", "pilotfake_confirm": "yes"}
+        params = {"platform": "pilotfake", "kind": "video", "pilotfake_confirm": "yes"}
+        with pytest.raises(HTTPException) as e:
+            check_params(publish, params, {}, activating=False, path="p")
+        assert (e.value.detail["code"], e.value.detail["path"]) == ("required", "p.pilotfake_detail")
+        check_params(publish, {**params, "pilotfake_confirm": "no"}, {}, activating=False, path="p")
+        assert options_from_params("pilotfake", {**params, "pilotfake_detail": "x"}) == {"confirm": True, "detail": "x"}
+        assert options_from_params("pilotfake", {**params, "pilotfake_confirm": "no", "pilotfake_detail": "x"}) == \
+            {"confirm": False}
 
 
 # --------------------------------------------------------------------------
@@ -243,6 +283,47 @@ def test_unattended_prunes_impossible_options():
         assert options_from_params("safefake", params) == {"mode": "c"}
 
 
+def test_restriction_checked_only_when_the_option_is_shown():
+    with platforms.registered(_Hidden()):
+        params = {"platform": "hiddenfake", "kind": "video", "hiddenfake_confirm": False, "hiddenfake_mode": "a"}
+        assert options_from_params("hiddenfake", params) == {"confirm": False}
+        with pytest.raises(ValueError, match="mode"):
+            options_from_params("hiddenfake", {**params, "hiddenfake_confirm": True})
+        del params["hiddenfake_mode"]
+        assert options_from_params("hiddenfake", {**params, "hiddenfake_confirm": True}) == \
+            {"confirm": True, "mode": "b"}
+
+
+def test_templated_restricted_field_saved_then_refused_once_rendered():
+    bricks = {b.key: b for b in cm_bricks.catalog()}
+    definition = {"trigger": {"key": "content.target.published", "version": 1, "params": {}},
+                  "steps": [{"key": "content.post.publish", "version": 1, "params": {
+                      "platform": "tiktok", "kind": "video", "tiktok_mode": "{{trigger.post.title}}"}}]}
+    saved = check_definition(definition, bricks, activating=False)
+    assert saved["steps"][0]["params"]["tiktok_mode"] == "{{trigger.post.title}}"
+    with pytest.raises(ValueError, match="mode"):
+        options_from_params("tiktok", {"platform": "tiktok", "kind": "video", "tiktok_mode": "direct"})
+
+
+def test_reused_tiktok_direct_settings_become_a_draft():
+    last = {"mode": "direct", "privacy_level": "PUBLIC_TO_EVERYONE", "allow_comment": True, "allow_duet": True,
+            "allow_stitch": True, "fallback_draft": True}
+    assert unattended_reused("tiktok", "video", last) == {"mode": "draft"}
+    assert unattended_reused("tiktok", "video", {}) == {"mode": "draft"}
+    assert last["mode"] == "direct"
+
+
+def test_reused_settings_follow_the_brick_logic():
+    youtube = {"made_for_kids": False, "privacy_status": "unlisted"}
+    assert unattended_reused("youtube", "video", youtube) == youtube
+    assert unattended_reused("facebook", "video", {"format": "reel", "title": "Titre"}) == {"format": "reel"}
+    assert unattended_reused("tiktok", "image", {"mode": "direct", "privacy_level": "SELF_ONLY"}) == {"mode": "draft"}
+    with platforms.registered(_Hidden()):
+        assert unattended_reused("hiddenfake", "video", {"confirm": False, "mode": "a"}) == {"confirm": False}
+        assert unattended_reused("hiddenfake", "video", {"confirm": True, "mode": "a"}) == \
+            {"confirm": True, "mode": "b"}
+
+
 def test_unattended_without_any_allowed_value_raises():
     with pytest.raises(ValueError, match="emptyfake"):
         platform_options((_Empty(),))
@@ -302,3 +383,28 @@ def test_brick_without_validate_unchanged():
     assert check(brick) == []
     saved = check_definition(_definition({"low": 5, "high": 1}), {brick.key: brick}, activating=False)
     assert saved["steps"][0]["params"] == {"low": 5, "high": 1}
+
+
+def test_validate_reads_the_migrated_params():
+    calls = []
+    brick = cm_bricks.Brick(
+        key="safefake.thing.do", kind="action", version=2, provider="safefake", label="Faire", label_en="Do",
+        summary="faire", summary_en="do", outputs={}, validate=lambda params: calls.append(params),
+        migrate=lambda params, version: {"low": params.pop("lo")},
+        params={"type": "object", "required": ["low"], "properties": {
+            "low": {"type": "integer", "title": "Bas", "title_en": "Low"}}})
+    definition = {"steps": [{"key": brick.key, "version": 1, "params": {"lo": 3}}]}
+    saved = check_definition(definition, {brick.key: brick}, activating=False)
+    assert calls == [{"low": 3}] and saved["steps"][0] == {"key": brick.key, "version": 2, "params": {"low": 3}}
+
+
+def test_validate_not_called_when_bad_param_refuses():
+    calls = []
+    brick = cm_bricks.Brick(
+        key="chain.clock.daily", kind="action", version=1, provider="chain", label="Heure", label_en="Time",
+        summary="heure", summary_en="time", outputs={}, validate=lambda params: calls.append(params),
+        params={"type": "object", "properties": {"time": {"type": "string", "title": "Heure", "title_en": "Time"}}})
+    with pytest.raises(HTTPException) as e:
+        check_definition({"steps": [{"key": brick.key, "version": 1, "params": {"time": "25:99"}}]},
+                         {brick.key: brick}, activating=False)
+    assert (e.value.detail["code"], e.value.detail["path"]) == ("type", "steps.1.params.time") and calls == []

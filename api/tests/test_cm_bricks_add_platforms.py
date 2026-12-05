@@ -1,6 +1,6 @@
 """Ajout de plateformes par une automatisation (content.post.add_platforms) : réglages repris de la dernière cible
-du compte (`reusable_options`), plateforme refusée ignorée sans bloquer les autres, essai d'accord avec l'exécution,
-coût déclaré des actions."""
+du compte (`reusable_options`) et ramenés à `unattended_options`, plateforme refusée ignorée sans bloquer les autres,
+essai d'accord avec l'exécution, coût déclaré des actions."""
 from datetime import timedelta
 
 import pytest
@@ -78,25 +78,24 @@ async def _added(db, post: CmPost, platform: str) -> CmTarget:
 
 @pytest.mark.real_db
 @pytest.mark.asyncio
-async def test_tiktok_direct_takes_the_privacy_of_the_last_target(pg_session):
+async def test_tiktok_is_added_as_a_draft_even_after_a_direct_target(pg_session):
     db = pg_session
     u, ig, tt, _ = await _accounts(db)
-    post = await _post(db, u, "Nouveau", {"platform": "instagram", "account_id": ig.id})
-
-    dry, run = await _add(db, u, post, f"tiktok:{tt.id}")
-    for out in (dry, run):
-        assert (out.status, out.reason) == ("skipped", "options_missing")
-        assert out.output["skipped"] == [{"platform": "tiktok", "reason": "options_missing",
-                                          "message": "TikTok : choisissez qui peut voir cette vidéo."}]
+    first = await _post(db, u, "Premier", {"platform": "instagram", "account_id": ig.id})
+    dry, run = await _add(db, u, first, f"tiktok:{tt.id}")
+    assert dry.status == run.status == "ok"
+    assert (await _added(db, first, "tiktok")).options["mode"] == "draft"
 
     await _post(db, u, "Ancien", {"platform": "tiktok", "account_id": tt.id, "options": {
-        "mode": "direct", "privacy_level": "PUBLIC_TO_EVERYONE", "allow_duet": True, "title": "Ancien #vieux",
-        "cover_timestamp_ms": 1200}})
+        "mode": "direct", "privacy_level": "PUBLIC_TO_EVERYONE", "allow_comment": True, "allow_duet": True,
+        "allow_stitch": True, "fallback_draft": True, "title": "Ancien #vieux", "cover_timestamp_ms": 1200}})
+    post = await _post(db, u, "Nouveau", {"platform": "instagram", "account_id": ig.id})
     dry, run = await _add(db, u, post, f"tiktok:{tt.id}")
     assert dry.status == run.status == "ok"
     added = await _added(db, post, "tiktok")
     assert added.status == T_SCHEDULED
-    assert (added.options["privacy_level"], added.options["allow_duet"]) == ("PUBLIC_TO_EVERYONE", True)
+    assert (added.options["mode"], added.options["privacy_level"]) == ("draft", None)
+    assert not any(added.options[k] for k in ("allow_comment", "allow_duet", "allow_stitch", "fallback_draft"))
     assert (added.options["title"], added.options["cover_timestamp_ms"]) == ("Nouveau", None)
 
 
@@ -124,6 +123,7 @@ async def test_youtube_takes_made_for_kids_but_not_the_texts(pg_session):
 async def test_mixed_batch_adds_what_it_can(pg_session):
     db = pg_session
     u, ig, tt, yt = await _accounts(db)
+    tt.scopes = "video.publish"
     await _post(db, u, "Ancien", {"platform": "youtube", "account_id": yt.id, "options": {"made_for_kids": False}})
     post = await _post(db, u, "Nouveau", {"platform": "instagram", "account_id": ig.id, "status": T_SCHEDULED})
 
@@ -131,7 +131,7 @@ async def test_mixed_batch_adds_what_it_can(pg_session):
     for out in (dry, run):
         assert out.status == "ok"
         assert [a["platform"] for a in out.output["added"]] == ["youtube"]
-        assert [(s["platform"], s["reason"]) for s in out.output["skipped"]] == [("tiktok", "options_missing")]
+        assert [(s["platform"], s["reason"]) for s in out.output["skipped"]] == [("tiktok", "options_refused")]
     assert dry.output["added"][0]["scheduled_at"].endswith("Z")
     assert run.produced == (("target", (await _added(db, post, "youtube")).id),)
 

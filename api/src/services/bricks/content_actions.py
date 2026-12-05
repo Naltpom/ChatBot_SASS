@@ -11,11 +11,12 @@ from fastapi import HTTPException
 from sqlalchemy import func, select
 
 from src.core.time import utcnow
-from src.models.cm import POST_READY, T_CANCELLED, T_DRAFT, T_FAILED, CmPost, CmTarget
+from src.models.cm import POST_KIND_VIDEO, POST_READY, T_CANCELLED, T_DRAFT, T_FAILED, CmPost, CmTarget
 from src.models.cm_events import CmEvent
 from src.services import cm_access, cm_posts, cm_references, platforms
 from src.services import cm_bricks as b
 from src.services import cm_service as cm
+from src.services.bricks._platform_made import unattended_reused
 from src.services.bricks.content import subject
 from src.services.bricks.content_sources import account_value, parse_account
 
@@ -69,14 +70,15 @@ async def _slot(ctx: b.RunContext, params: dict, platform: str, account_id: int)
 
 
 async def _options(ctx: b.RunContext, post: CmPost, platform: str, acc) -> tuple[dict, Optional[dict]]:
-    """Réglages repris (`reusable_options`) de la dernière cible non annulée du compte dans le tiroir, et la
-    plateforme ignorée si le compte ne peut pas publier, si ces options sont refusées ou si `add_targets` refuserait
-    la cible."""
+    """Réglages repris (`reusable_options`) de la dernière cible non annulée du compte dans le tiroir, ramenés à ce
+    qu'une exécution automatique peut publier (`unattended_reused`), et la plateforme ignorée si le compte ne peut pas
+    publier, si ces options sont refusées ou si `add_targets` refuserait la cible."""
     last = await ctx.db.scalar(select(CmTarget.options).join(CmPost, CmPost.id == CmTarget.post_id).where(
         CmTarget.platform == platform, CmTarget.account_id == acc.id, CmTarget.status != T_CANCELLED,
         ctx.tenant.where(CmPost)).order_by(CmTarget.id.desc()).limit(1))
     reusable = platforms.get(platform).reusable_options
-    options = {k: v for k, v in (last or {}).items() if k in reusable}
+    options = unattended_reused(platform, post.kind or POST_KIND_VIDEO,
+                                {k: v for k, v in (last or {}).items() if k in reusable})
     if not cm.can_publish(platform, acc):
         return options, {"platform": platform, "reason": str(R.CANNOT_PUBLISH),
                          "message": "Compte à reconnecter ou module indisponible."}

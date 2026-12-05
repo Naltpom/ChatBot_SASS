@@ -21,8 +21,10 @@ from src.services.cm_chain_vars import _shown
 from src.services.platforms.base import PlatformAdapter
 
 Adapters = tuple[PlatformAdapter, ...]
+# Noms réservés aux paramètres communs de la brique : aucune option à plat ne doit se lire comme l'un d'eux.
 COMMON_PARAMS = ("platform", "kind", "account", "source", "asset", "post", "media_url", "title", "caption", "when")
 YES_NO = {"no": False, "yes": True}
+WORDS = {False: "no", True: "yes"}
 
 
 def unavailable() -> bool:
@@ -90,6 +92,12 @@ def _as_yes_no(sub: dict) -> dict:
     return {**sub, "type": "string", "enum": list(YES_NO), "x-labels": ["Non", "Oui"], "x-labels_en": ["No", "Yes"]}
 
 
+def _word(value: Any) -> Any:
+    if isinstance(value, list):
+        return [_word(v) for v in value]
+    return WORDS[value] if isinstance(value, bool) else value
+
+
 def _flat(adapter: PlatformAdapter) -> tuple[dict, list[str]]:
     p = adapter.name
     found, kinds_of, required = _union(adapter)
@@ -102,7 +110,8 @@ def _flat(adapter: PlatformAdapter) -> tuple[dict, list[str]]:
         cond: dict[str, Any] = {"platform": p}
         if len(kinds_of[name]) < len(adapter.kinds):
             cond["kind"] = kinds_of[name]
-        cond.update(_prefixed(p, sub.get("x-show-if", {})))
+        inner = sub.get("x-show-if", {})
+        cond.update(_prefixed(p, {k: _word(v) if k in yes_no else v for k, v in inner.items()}))
         props[f"{p}_{name}"] = {**(_as_yes_no(sub) if name in yes_no else sub), "x-show-if": cond}
         # Un pilote absent masquerait les options qu'il commande (`x-show-if` ne lit pas les défauts) ; une option
         # restreinte absente prendrait le défaut de l'adaptateur, hors de la restriction.
@@ -117,9 +126,9 @@ def _squeezed(name: str) -> str:
 
 def platform_options(adapters: Adapters) -> tuple[dict, list[str]]:
     """Options de publication de chaque plateforme à plat, `<plateforme>_<clé>` : propriétés et noms requis. Deux
-    noms identiques une fois les `_` retirés (entre plateformes, ou avec un paramètre commun `COMMON_PARAMS`) lèvent
+    noms identiques une fois les `_` retirés (entre plateformes, ou avec un nom réservé de `COMMON_PARAMS`) lèvent
     ValueError : `you` + `tube_title` se lirait comme `youtube` + `title`."""
-    owners = {_squeezed(n): f"le paramètre commun {n!r}" for n in COMMON_PARAMS}
+    owners = {_squeezed(n): f"le nom réservé au paramètre commun {n!r}" for n in COMMON_PARAMS}
     props: dict[str, dict] = {}
     required: list[str] = []
     for adapter in adapters:
@@ -137,23 +146,47 @@ def _answer(value: Any) -> Any:
     return value if isinstance(value, bool) else YES_NO.get(value)
 
 
+def _kept(adapter: PlatformAdapter, props: dict, options: dict[str, dict], values: dict, refuse: bool) -> dict:
+    """`values` (noms de l'adaptateur) sans les options que `unattended_options` rend impossibles ni celles que leurs
+    conditions masquent. Option restreinte montrée : absente, sa valeur permise par défaut ; hors de la restriction,
+    ValueError si `refuse`, sinon sa valeur permise par défaut."""
+    for name, allowed in adapter.unattended_options.items():
+        if name not in props or name not in options:
+            continue
+        values.setdefault(name, options[name]["default"])
+        if values[name] not in allowed and _shown(name, props, values):
+            if refuse:
+                raise ValueError(f"{adapter.name} : {name} = {values[name]!r} refusé pour une publication automatique")
+            values[name] = options[name]["default"]
+    return {name: v for name, v in values.items() if name in options and _shown(name, props, values)}
+
+
 def options_from_params(platform: str, params: dict) -> dict:
-    """Options d'une cible tirées des paramètres à plat : les `<platform>_<clé>` offerts à une exécution automatique
-    pour la nature `params["kind"]`, sans le préfixe, seulement ceux que leurs conditions internes montrent ; Non/Oui
-    rendus en booléen (autre valeur : None, refusée par `normalize_options`). Une option restreinte par
-    `unattended_options` absente prend sa valeur permise par défaut. Plateforme inconnue, nature hors de ses `kinds`
-    ou valeur hors de la restriction : ValueError."""
+    """Options d'une cible tirées des paramètres à plat : les `<platform>_<clé>` offerts à une exécution
+    automatique pour la nature `params["kind"]`, sans le préfixe, Non/Oui rendus en booléen (autre valeur : None,
+    refusée par `normalize_options`), seulement ceux que leurs conditions internes montrent. Une option restreinte
+    par `unattended_options` absente prend sa valeur permise par défaut. Plateforme inconnue, nature hors de ses
+    `kinds` ou valeur montrée hors de la restriction : ValueError."""
     adapter = platforms.get(platform)
     props = adapter.options_schema(params.get("kind"))["properties"]
     found, _, required = _union(adapter)
     options = _unattended(adapter, found)
     yes_no = _yes_no(found, required)
     prefix = f"{platform}_"
-    values = {name: params[prefix + name] for name in props if name in options and prefix + name in params}
-    for name, allowed in adapter.unattended_options.items():
-        if name in props and name in options and values.setdefault(name, options[name]["default"]) not in allowed:
-            raise ValueError(f"{platform} : {name} = {values[name]!r} refusé pour une publication automatique")
-    return {name: _answer(v) if name in yes_no else v for name, v in values.items() if _shown(name, props, values)}
+    values = {name: _answer(params[prefix + name]) if name in yes_no else params[prefix + name]
+              for name in props if name in options and prefix + name in params}
+    return _kept(adapter, props, options, values, refuse=True)
+
+
+def unattended_reused(platform: str, kind: str, reused: dict) -> dict:
+    """Réglages repris d'une cible précédente ramenés à ce qu'une exécution automatique peut publier : valeur
+    absente ou hors de `unattended_options` remplacée par la valeur permise par défaut, options que la restriction
+    rend impossibles ou que leurs conditions masquent retirées. Nature hors des `kinds` : options de toutes les
+    natures (la cible sera refusée par `add_targets`)."""
+    adapter = platforms.get(platform)
+    found, _, _ = _union(adapter)
+    props = adapter.options_schema(kind)["properties"] if kind in adapter.kinds else found
+    return _kept(adapter, props, _unattended(adapter, found), dict(reused), refuse=False)
 
 
 def producer(make: Callable[[Adapters], Iterable[Optional[b.Brick]]]) -> Callable[[Adapters], tuple[b.Brick, ...]]:

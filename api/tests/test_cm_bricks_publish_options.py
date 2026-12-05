@@ -146,8 +146,20 @@ def test_publish_brick_carries_flat_options():
 
 
 def _direct_only(name: str, kind: str) -> set[str]:
-    return {key for key, schema in platforms.get(name).options_schema(kind)["properties"].items()
-            if name == "tiktok" and schema.get("x-show-if") == {"mode": "direct"}}
+    """Options qu'une exécution automatique ne peut pas montrer : une condition vise une valeur que
+    `unattended_options` interdit, ou une option déjà retirée."""
+    adapter = platforms.get(name)
+    allowed = adapter.unattended_options
+    props = adapter.options_schema(kind)["properties"]
+    gone: set[str] = set()
+    def impossible(pilot: str, want) -> bool:
+        return pilot in gone or (pilot in allowed and not set(want if isinstance(want, list) else [want]) & set(
+            allowed[pilot]))
+
+    while more := {key for key, schema in props.items() if key not in gone and any(
+            impossible(pilot, want) for pilot, want in schema.get("x-show-if", {}).items())}:
+        gone |= more
+    return gone
 
 
 def test_every_option_of_every_adapter_is_flat():
