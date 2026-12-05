@@ -12,3 +12,5 @@ Chaque projet se construit seul (l'image Docker du site ne voit que `cm/`) : on 
 `node shared/sync.mjs` recopie les fichiers dans `cm/src/core/` et `mobile/src/core/` (copies marquées « ne pas
 modifier »). La CI (`cm-web`, `mobile`) lance `node shared/sync.mjs --check` et refuse une copie pas à jour ; les
 tests `*.test.ts` du module tournent dans les deux projets.
+
+`bonnes-pratiques.mjs cliquet --base <ref>` refuse toute suppression ESLint nouvelle ou en hausse dans `cm/` et `mobile/eslint-suppressions.json` par rapport à `<ref>` (renommage à total constant accepté ; tests : `node --test shared/bonnes-pratiques.test.mjs`, règles : `docs/BONNES-PRATIQUES.md`).
