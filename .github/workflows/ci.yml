@@ -102,7 +102,7 @@ jobs:
           }
           part api     '^api/'
           part chapote '^(app|widget|demo|e2e)/|^docker-compose\.yml$'
-          part cm      '^(cm|shared)/'
+          part cm      '^(cm|shared)/|^docs/BONNES-PRATIQUES\.md$'
           part mobile  '^(mobile|shared)/'
           part music   '^music/'
           part emails  '^emails/'
@@ -505,7 +505,8 @@ jobs:
         run: docker compose down -v
 
   # ---------------------------------------------------------------------------
-  # JOB — site cm.chapote.fr : tests, traductions, typage + build (pré-rendu compris).
+  # JOB — site cm.chapote.fr : lint et cliquet des suppressions ESLint, tests, traductions,
+  # typage + build (pré-rendu compris).
   # ---------------------------------------------------------------------------
   cm-web:
     needs: changes
@@ -531,6 +532,80 @@ jobs:
         working-directory: cm
         run: npm ci --no-audit --no-fund
 
+      - name: Base du cliquet
+        id: base
+        env:
+          EVENT: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          base=""
+          if [ "$EVENT" = pull_request ]; then
+            base="$PR_BASE"
+          elif [ "$EVENT" = push ] && [ "$REF" = refs/heads/master ]; then
+            base="$BEFORE"
+          fi
+          if ! [[ "$base" =~ ^[0-9a-f]{40,64}$ ]] || [ -z "${base//0/}" ]; then
+            base=""
+          fi
+          # Le checkout ne garde que le dernier commit : la base est récupérée seule, sans son historique.
+          if [ -n "$base" ] && ! git fetch --no-tags --depth=1 origin "$base"; then
+            echo "::warning::Base $base introuvable sur origin : comparaison avec master."
+            base=""
+          fi
+          if [ -z "$base" ]; then
+            git fetch --no-tags --depth=1 origin +refs/heads/master:refs/remotes/origin/master
+            base=origin/master
+          fi
+          echo "Base du cliquet : $base"
+          echo "base=$base" >> "$GITHUB_OUTPUT"
+
+      - name: Lint
+        working-directory: cm
+        run: npm run lint
+
+      - name: Cliquet (aucune violation gelée en plus, cm et mobile)
+        env:
+          BASE: ${{ steps.base.outputs.base }}
+        run: node shared/bonnes-pratiques.mjs cliquet --base "$BASE"
+
+      - name: Suppressions à jour
+        working-directory: cm
+        continue-on-error: true
+        run: |
+          cp eslint-suppressions.json "$RUNNER_TEMP/eslint-suppressions.json"
+          status=0
+          npm run lint:prune || status=$?
+          if [ "$status" -ne 0 ]; then
+            echo "- \`cm/eslint-suppressions.json\` : \`npm run lint:prune\` en échec (code $status)" >> "$GITHUB_STEP_SUMMARY"
+          else
+            git diff --exit-code eslint-suppressions.json || status=$?
+            if [ "$status" -eq 0 ]; then
+              echo "- \`cm/eslint-suppressions.json\` : à jour" >> "$GITHUB_STEP_SUMMARY"
+            else
+              echo "- \`cm/eslint-suppressions.json\` : écart, lancer \`npm run lint:prune\` et commiter le fichier" >> "$GITHUB_STEP_SUMMARY"
+            fi
+          fi
+          # Le score lit le fichier commité, pas la version élaguée.
+          cp "$RUNNER_TEMP/eslint-suppressions.json" eslint-suppressions.json
+          exit "$status"
+
+      - name: Test du script des bonnes pratiques
+        run: node --test shared/bonnes-pratiques.test.mjs shared/bonnes-pratiques-grilles.test.mjs
+
+      - name: Score des bonnes pratiques
+        continue-on-error: true
+        run: |
+          status=0
+          {
+            echo "### Bonnes pratiques"
+            echo '```text'
+            node shared/bonnes-pratiques.mjs score || status=$?
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit "$status"
+
       - name: Tests
         working-directory: cm
         run: npm test
@@ -544,8 +619,8 @@ jobs:
         run: npm run build
 
   # ---------------------------------------------------------------------------
-  # JOB — app mobile Chapote CM (Expo) : typage, tests, traductions. Pas de build
-  # natif ici (EAS, à la main).
+  # JOB — app mobile Chapote CM (Expo) : lint et cliquet des suppressions ESLint, typage,
+  # tests, traductions. Pas de build natif ici (EAS, à la main).
   # ---------------------------------------------------------------------------
   mobile:
     needs: changes
@@ -570,6 +645,77 @@ jobs:
       - name: Dépendances
         working-directory: mobile
         run: npm ci --no-audit --no-fund
+
+      - name: Base du cliquet
+        id: base
+        env:
+          EVENT: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          base=""
+          if [ "$EVENT" = pull_request ]; then
+            base="$PR_BASE"
+          elif [ "$EVENT" = push ] && [ "$REF" = refs/heads/master ]; then
+            base="$BEFORE"
+          fi
+          if ! [[ "$base" =~ ^[0-9a-f]{40,64}$ ]] || [ -z "${base//0/}" ]; then
+            base=""
+          fi
+          # Le checkout ne garde que le dernier commit : la base est récupérée seule, sans son historique.
+          if [ -n "$base" ] && ! git fetch --no-tags --depth=1 origin "$base"; then
+            echo "::warning::Base $base introuvable sur origin : comparaison avec master."
+            base=""
+          fi
+          if [ -z "$base" ]; then
+            git fetch --no-tags --depth=1 origin +refs/heads/master:refs/remotes/origin/master
+            base=origin/master
+          fi
+          echo "Base du cliquet : $base"
+          echo "base=$base" >> "$GITHUB_OUTPUT"
+
+      - name: Lint
+        working-directory: mobile
+        run: npm run lint
+
+      - name: Cliquet (aucune violation gelée en plus, cm et mobile)
+        env:
+          BASE: ${{ steps.base.outputs.base }}
+        run: node shared/bonnes-pratiques.mjs cliquet --base "$BASE"
+
+      - name: Suppressions à jour
+        working-directory: mobile
+        continue-on-error: true
+        run: |
+          cp eslint-suppressions.json "$RUNNER_TEMP/eslint-suppressions.json"
+          status=0
+          npm run lint:prune || status=$?
+          if [ "$status" -ne 0 ]; then
+            echo "- \`mobile/eslint-suppressions.json\` : \`npm run lint:prune\` en échec (code $status)" >> "$GITHUB_STEP_SUMMARY"
+          else
+            git diff --exit-code eslint-suppressions.json || status=$?
+            if [ "$status" -eq 0 ]; then
+              echo "- \`mobile/eslint-suppressions.json\` : à jour" >> "$GITHUB_STEP_SUMMARY"
+            else
+              echo "- \`mobile/eslint-suppressions.json\` : écart, lancer \`npm run lint:prune\` et commiter le fichier" >> "$GITHUB_STEP_SUMMARY"
+            fi
+          fi
+          # Le score lit le fichier commité, pas la version élaguée.
+          cp "$RUNNER_TEMP/eslint-suppressions.json" eslint-suppressions.json
+          exit "$status"
+
+      - name: Score des bonnes pratiques
+        continue-on-error: true
+        run: |
+          status=0
+          {
+            echo "### Bonnes pratiques"
+            echo '```text'
+            node shared/bonnes-pratiques.mjs score || status=$?
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit "$status"
 
       - name: Typage
         working-directory: mobile
