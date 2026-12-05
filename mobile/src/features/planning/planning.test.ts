@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  byDay, dayCount, dayKey, dayRows, extrasByDay, filterByStatus, parseStatusFilter, filterItems, groupItems, matchesStatus, groupOf, openTarget, periodSummary, pillOf, postIdOf, rowNote, rowSide,
+  byDay, dayCount, dayKey, dayRows, extraStateLabel, extrasByDay, filterByStatus, parseStatusFilter, filterItems, groupItems, matchesStatus, groupOf, openTarget, periodSummary, pillOf, postIdOf, rowNote, rowSide,
   searchSections, shiftKey, shortTitle, startOfWeek, stateOf, weekKeys, weekRange,
 } from './calendar.ts'
 import { diffsOf, editableText, initialOpen, postItems, postWindow, splitCommon, tiktokLinkOk, linkOk, manualTexts, postReferences } from './sheet.ts'
@@ -353,4 +353,12 @@ test('dayCount : les extras comptent (point de la bande des jours), sauf sous un
   assert.deepEqual(dayCount([], [ep], true, onlyVideos), { n: 0, videos: true })
   assert.deepEqual(dayCount(g, [ep], false, onlyVideos), { n: 2, videos: false })
   assert.deepEqual(dayCount(g, undefined, false, onlyVideos), { n: 1, videos: true })
+})
+
+test('extraStateLabel : libellé des états connus, rien pour un état inconnu', () => {
+  assert.equal(extraStateLabel('planned'), 'Programmé')
+  assert.equal(extraStateLabel('done'), 'Publié')
+  assert.equal(extraStateLabel('failed'), 'Erreur')
+  assert.equal(extraStateLabel('archived'), null)
+  assert.equal(extraStateLabel('constructor'), null)
 })

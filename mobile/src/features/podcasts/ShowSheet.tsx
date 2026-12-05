@@ -196,7 +196,9 @@ export function ShowSheet({ show, onClose, onDone }: { show: PodcastShow | null;
     setErr('')
     try {
       await ImagePicker.requestMediaLibraryPermissionsAsync().catch(() => null)
-      const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsEditing: false, quality: 1 })
+      // Sur iOS, « Compatible » rend une photo HEIC en JPEG : le serveur n'accepte que JPEG et PNG.
+      const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsEditing: false, quality: 1,
+        preferredAssetRepresentationMode: ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Compatible })
       if (r.canceled || !r.assets?.length) return
       const a = r.assets[0]
       const problem = showImageProblem(a, false)

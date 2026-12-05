@@ -8,7 +8,7 @@ import { ShowScreen } from '../../features/podcasts/ShowScreen'
 export default function PodcastShow() {
   const router = useRouter()
   const { id, episode } = useLocalSearchParams<{ id: string; episode?: string }>()
-  // Ouverte par le planning ou un lien, la fiche n'a pas d'écran précédent : la flèche mène aux émissions.
+  // Ouverte par un lien (notification, lien profond), la fiche n'a pas d'écran précédent : la flèche mène aux émissions.
   const headerLeft = router.canGoBack()
     ? undefined
     : () => <IconButton icon="left" label={t('Podcasts')} onPress={() => router.replace('/podcasts')} />

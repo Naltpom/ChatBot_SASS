@@ -5,14 +5,15 @@
 import { useRouter } from 'expo-router'
 import { useEffect, useRef, useState } from 'react'
 import { AppState, Pressable, View, type ScrollViewInstance } from 'react-native'
-import {
-  EPISODE_STATE_LABEL, EPISODE_TYPE_LABEL, categoryLabel, formatDuration, type EpisodeState,
-} from '../../core/podcast.ts'
+import { categoryLabel, formatDuration } from '../../core/podcast.ts'
 import { getShow, type PodcastEpisode, type ShowWithEpisodes } from './api'
 import { CopyFeed } from './CopyFeed'
 import { DirectoriesSheet } from './DirectoriesSheet'
 import { EpisodeSheet } from './EpisodeSheet'
-import { REFRESH_IDLE, REFRESH_MS, episodeNumberLabel, nextRefresh, type RefreshWatch } from './logic.ts'
+import {
+  REFRESH_IDLE, REFRESH_MS, episodeNumberLabel, episodeStateLabel, episodeStateTone, episodeTypeLabel, nextRefresh, type RefreshWatch,
+  type Tone,
+} from './logic.ts'
 import { ShowCover } from './ShowCover'
 import { ShowSheet } from './ShowSheet'
 import { fmtDateTime, fmtSize } from '../../lib/format'
@@ -21,10 +22,6 @@ import { useLoad } from '../../lib/session'
 import { Button, Card, Empty, H2, Icon, Msg, Row, Screen, Skeleton, Txt } from '../../ui/kit'
 import { space, useTheme, type Colors } from '../../ui/theme'
 
-type Tone = 'ok' | 'info' | 'muted' | 'err'
-const STATE_TONE: Record<EpisodeState, Tone> = {
-  published: 'ok', scheduled: 'info', draft: 'muted', receiving: 'info', processing: 'info', error: 'err', deleted: 'muted',
-}
 const toneColors = (c: Colors, tone: Tone) => ({
   ok: { fg: c.ok, bg: c.okBg }, info: { fg: c.text, bg: c.infoBg }, muted: { fg: c.muted, bg: c.surface2 }, err: { fg: c.danger, bg: c.dangerBg },
 }[tone])
@@ -53,12 +50,12 @@ function useRefreshWhile(active: boolean, reload: () => void) {
   }, [active])
 }
 
-function StateChip({ state }: { state: EpisodeState }) {
+function StateChip({ state }: { state: string }) {
   const { c } = useTheme()
-  const { fg, bg } = toneColors(c, STATE_TONE[state])
+  const { fg, bg } = toneColors(c, episodeStateTone(state))
   return (
     <View style={{ paddingHorizontal: 8, paddingVertical: 2, borderRadius: 999, backgroundColor: bg }}>
-      <Txt size={12} bold color={fg} numberOfLines={1}>{t(EPISODE_STATE_LABEL[state])}</Txt>
+      <Txt size={12} bold color={fg} numberOfLines={1}>{t(episodeStateLabel(state))}</Txt>
     </View>
   )
 }
@@ -80,7 +77,7 @@ function ShowHeader({ show }: { show: ShowWithEpisodes }) {
 function EpisodeRow({ ep, open, onToggle }: { ep: PodcastEpisode; open: boolean; onToggle: () => void }) {
   const { c } = useTheme()
   const number = episodeNumberLabel(ep)
-  const state = t(EPISODE_STATE_LABEL[ep.state])
+  const state = t(episodeStateLabel(ep.state))
   return (
     <Card>
       <Pressable onPress={onToggle} accessibilityRole="button" accessibilityState={{ expanded: open }}
@@ -98,7 +95,7 @@ function EpisodeRow({ ep, open, onToggle }: { ep: PodcastEpisode; open: boolean;
           ) : null}
           {ep.duration_sec ? <Txt small muted>{formatDuration(ep.duration_sec)}</Txt> : null}
           {ep.audio_size ? <Txt small muted>{fmtSize(ep.audio_size)}</Txt> : null}
-          {ep.episode_type !== 'full' ? <Txt small muted>{t(EPISODE_TYPE_LABEL[ep.episode_type])}</Txt> : null}
+          {ep.episode_type !== 'full' ? <Txt small muted>{t(episodeTypeLabel(ep.episode_type))}</Txt> : null}
         </Row>
       </Pressable>
       {ep.state === 'error' && ep.audio_error ? <Msg kind="err">{ep.audio_error}</Msg> : null}

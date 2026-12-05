@@ -6,7 +6,7 @@ import { putBytes } from '../../lib/upload'
 import { t } from '../../lib/i18n'
 import type { DirectoryId, PodcastEpisode, PodcastShow, PodcastStats } from '../../core/podcast.ts'
 import {
-  UPLOAD_CANCELLED, UPLOAD_OUT_OF_SYNC, UPLOAD_RESELECT, UPLOAD_UNREADABLE, resumePlan, sentShare, type EpisodeInput, type ShowInput,
+  UPLOAD_CANCELLED, UPLOAD_OUT_OF_SYNC, UPLOAD_RESELECT, UPLOAD_UNREADABLE, conflictOutcome, resumePlan, sentShare, type EpisodeInput, type ShowInput,
 } from './logic.ts'
 
 export type { PodcastEpisode, PodcastShow, PodcastStats } from '../../core/podcast.ts'
@@ -109,11 +109,10 @@ export async function uploadEpisodeFile(ep: PodcastEpisode, uri: string, onProgr
   return await completeEpisode(ep.id).catch(e => outOfSync(ep.id, e))
 }
 
-/** 409 d'un morceau ou de /complete : épisode relu ; il n'attend plus de fichier, il revient tel quel ; il en attend
- *  encore (morceaux dans le désordre, fichier incomplet), l'erreur part avec UPLOAD_OUT_OF_SYNC pour être reprise. */
+/** 409 d'un morceau ou de /complete : épisode relu, suite décidée par conflictOutcome. */
 async function outOfSync(id: number, e: unknown): Promise<PodcastEpisode> {
   if (!(e instanceof ApiError) || e.status !== 409) throw e
-  const after = await getEpisode(id).catch(() => null)
-  if (after && after.audio_state !== 'receiving') return after
-  throw after ? new ApiError(409, e.message, { ...e.data, code: UPLOAD_OUT_OF_SYNC }) : e
+  const r = conflictOutcome(await getEpisode(id).catch(() => null))
+  if (r.kind === 'done') return r.episode
+  throw new ApiError(409, e.message, { ...e.data, code: UPLOAD_OUT_OF_SYNC })
 }

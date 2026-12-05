@@ -2,11 +2,11 @@
 // l'émission, relecture des épisodes en préparation, adresse sur une plateforme, écoutes. Les règles partagées avec le
 // site sont dans core/podcast.ts ; les textes rendus sont des clés françaises, traduites par l'écran (t()).
 import {
-  CATEGORIES_MAX, CLIENT_LABEL, DIRECTORIES, EPISODE_PROBLEM_TEXT, IMAGE_MAX_BYTES, SHOW_PROBLEM_TEXT, SUBCATEGORY_FR,
-  audioFileKind, episodeProblems, imageSideOk, listingUrlOk, showProblems,
+  CATEGORIES_MAX, CLIENT_LABEL, DIRECTORIES, EPISODE_PROBLEM_TEXT, EPISODE_STATE_LABEL, EPISODE_TYPE_LABEL, IMAGE_MAX_BYTES,
+  SHOW_PROBLEM_TEXT, SUBCATEGORY_FR, audioFileKind, episodeProblems, imageSideOk, listingUrlOk, showProblems,
 } from '../../core/podcast.ts'
 import type {
-  Category, Directory, DirectoryId, EpisodeType, PodcastEpisode, PodcastShow, PodcastStats, ShowType,
+  Category, Directory, DirectoryId, EpisodeState, EpisodeType, PodcastEpisode, PodcastShow, PodcastStats, ShowType,
 } from '../../core/podcast.ts'
 import { partPlan, type Part } from '../../lib/upload-logic.ts'
 
@@ -49,13 +49,19 @@ export function suggestedEpisodeNumber(show: Pick<PodcastShow, 'show_type' | 'ep
 
 export const FILE_MISSING = 'Choisissez le fichier son (MP3 ou M4A) ou une vidéo.'
 export const ASSET_MISSING = 'Choisissez une vidéo de la bibliothèque.'
+export const WHEN_PAST = 'Choisissez une heure de sortie à venir.'
+
+/** Sortie choisie dans le formulaire : `at` ne compte que pour `later`. */
+export interface Release { when: When; at: Date }
 
 /** Premier refus d'un nouvel épisode avant tout appel (clé française), ou null. */
-export function episodeFormProblem(f: EpisodeFields, source: 'file' | 'asset', hasFile: boolean, assetId: number | null): string | null {
+export function episodeFormProblem(f: EpisodeFields, source: 'file' | 'asset', hasFile: boolean, assetId: number | null,
+  release: Release, now: Date = new Date()): string | null {
   const problems = episodeProblems(f)
   if (problems.length) return EPISODE_PROBLEM_TEXT[problems[0]]
   if (source === 'file' && !hasFile) return FILE_MISSING
   if (source === 'asset' && !assetId) return ASSET_MISSING
+  if (release.when === 'later' && !(release.at.getTime() > now.getTime())) return WHEN_PAST
   return null
 }
 
@@ -150,6 +156,14 @@ export function uploadFailure(e: unknown): UploadFailure {
   if (status === 409 && code !== UPLOAD_OUT_OF_SYNC) return { kind: 'finished' }
   if (status === 0 || status >= 500 || code === UPLOAD_OUT_OF_SYNC) return { kind: 'resume', text: UPLOAD_CUT, vars: { error: message } }
   return { kind: 'failed', message }
+}
+
+/** Suite d'un 409 sur un morceau ou sur /complete, d'après l'épisode relu (`after`, null si la relecture a échoué) :
+ *  `done`, il n'attend plus de fichier et revient tel quel ; `resume`, il en attend encore, ou on ne sait pas où il en
+ *  est : l'erreur part avec UPLOAD_OUT_OF_SYNC pour que la reprise relise l'épisode. */
+export function conflictOutcome<E extends Pick<PodcastEpisode, 'audio_state'>>(after: E | null):
+  { kind: 'done'; episode: E } | { kind: 'resume' } {
+  return after && after.audio_state !== 'receiving' ? { kind: 'done', episode: after } : { kind: 'resume' }
 }
 
 /** Fichier choisi à nouveau pour reprendre un envoi : il doit avoir exactement la taille déclarée à la création. */
@@ -271,6 +285,24 @@ export function nextRefresh(prev: RefreshWatch, episodes: Pick<PodcastEpisode, '
 
 // Affichage
 
+/** Valeur d'une table de libellés pour une clé venue de l'API ; undefined pour une clé inconnue (jamais une propriété
+ *  héritée comme « constructor »). */
+const own = <T>(table: Record<string, T>, key: string): T | undefined => (Object.hasOwn(table, key) ? table[key] : undefined)
+
+export type Tone = 'ok' | 'info' | 'muted' | 'err'
+const STATE_TONE: Record<EpisodeState, Tone> = {
+  published: 'ok', scheduled: 'info', draft: 'muted', receiving: 'info', processing: 'info', error: 'err', deleted: 'muted',
+}
+
+/** Couleur de la pastille d'état d'un épisode ; neutre pour un état que l'app ne connaît pas. */
+export const episodeStateTone = (state: string): Tone => own(STATE_TONE, state) ?? 'muted'
+
+/** Libellé (clé française) de l'état d'un épisode ; un état inconnu s'affiche tel que l'API le donne. */
+export const episodeStateLabel = (state: string): string => own(EPISODE_STATE_LABEL, state) ?? state
+
+/** Libellé (clé française) du type d'un épisode ; un type inconnu s'affiche tel que l'API le donne. */
+export const episodeTypeLabel = (type: string): string => own(EPISODE_TYPE_LABEL, type) ?? type
+
 /** Identifiant tiré d'un paramètre de route (« 12 ») ; null s'il n'est pas un entier positif. */
 export function routeId(v: string | string[] | undefined): number | null {
   const s = Array.isArray(v) ? v[0] : v
@@ -311,7 +343,7 @@ export function barShares(days: Pick<PodcastStats['by_day'][number], 'downloads'
 export function clientRows(clients: Record<string, number>): { key: string; label: string; n: number }[] {
   const rows = new Map<string, number>()
   for (const [k, n] of Object.entries(clients)) {
-    const key = k in CLIENT_LABEL ? k : 'other'
+    const key = own(CLIENT_LABEL, k) !== undefined ? k : 'other'
     rows.set(key, (rows.get(key) || 0) + n)
   }
   return [...rows].map(([key, n]) => ({ key, label: CLIENT_LABEL[key], n })).sort((a, b) => b.n - a.n)

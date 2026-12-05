@@ -13,14 +13,15 @@ import { appPathFor } from '../../lib/web-route'
 import { Icon, Txt, type IconName } from '../../ui/kit'
 import { PATHS } from '../../ui/icons'
 import { radius, space, useTheme } from '../../ui/theme'
-import { EXTRA_STATE_LABEL } from './calendar'
+import { extraStateLabel } from './calendar'
 
-const iconOf = (name: string): IconName => (name in PATHS ? (name as IconName) : 'calendar')
+const iconOf = (name: string): IconName => (Object.hasOwn(PATHS, name) ? (name as IconName) : 'calendar')
 
 export function PlanningExtra({ x }: { x: CalendarExtra }) {
   const { c } = useTheme()
   const router = useRouter()
-  const meta = `${x.at ? `${fmtTime(x.at)} · ` : ''}${t(x.kind_label)}${x.subtitle ? ` · ${x.subtitle}` : ''} · ${t(EXTRA_STATE_LABEL[x.state])}`
+  const state = extraStateLabel(x.state)
+  const meta = `${x.at ? `${fmtTime(x.at)} · ` : ''}${t(x.kind_label)}${x.subtitle ? ` · ${x.subtitle}` : ''}${state ? ` · ${t(state)}` : ''}`
   const detail = x.state === 'failed' && x.detail ? x.detail : null
   const tint = x.state === 'failed' ? c.danger : x.state === 'done' ? c.ok : c.text
   const open = () => {

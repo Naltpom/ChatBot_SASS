@@ -4,11 +4,11 @@ import { EPISODE_PROBLEM_TEXT, SHOW_PROBLEM_TEXT, type PodcastEpisode, type Podc
 import {
   ASSET_MISSING, AUDIO_PICKER_TYPES, EMPTY_FILE, FILE_MISSING, IMAGE_HEAVY, IMAGE_MISSING, IMAGE_SIDE, IMAGE_TYPE,
   LISTING_URL_INVALID, REFRESH_IDLE, STALLED_REFRESHES_MAX, UNSUPPORTED_FILE, addCategory, barShares, chooseFile, clientRows,
-  episodeBody, episodeFormProblem, episodeNumberLabel, imageUploadMime, isPreparing, listedDirectories, listingInput,
+  conflictOutcome, episodeBody, episodeFormProblem, episodeNumberLabel, episodeStateLabel, episodeStateTone, episodeTypeLabel, imageUploadMime, isPreparing, listedDirectories, listingInput,
   nextRefresh, numberOrNull, partsToSend, pickedName, resumePlan, routeId, sentShare, showBody, showForm, showFormProblem,
   showImageProblem, showImageRequired, slugFrozen, subcategoryLabel, suggestedEpisodeNumber, reselectProblem, uploadFailure,
   UPLOAD_CANCELLED, UPLOAD_CUT, UPLOAD_OTHER_FILE, UPLOAD_OUT_OF_SYNC, UPLOAD_RESELECT, UPLOAD_STOPPED, UPLOAD_UNREADABLE,
-  type RefreshWatch,
+  WHEN_PAST, type RefreshWatch,
 } from './logic.ts'
 
 const MB = 1024 * 1024
@@ -163,13 +163,36 @@ test('numéro proposé pour un nouvel épisode', () => {
 })
 
 test('refus d’un nouvel épisode avant tout appel', () => {
-  assert.equal(episodeFormProblem({ ...fields, title: ' ' }, 'file', true, null), EPISODE_PROBLEM_TEXT.title)
-  assert.equal(episodeFormProblem({ ...fields, season_number: 0 }, 'file', true, null), EPISODE_PROBLEM_TEXT.number)
-  assert.equal(episodeFormProblem({ ...fields, episode_number: Number('abc') }, 'file', true, null), EPISODE_PROBLEM_TEXT.number)
-  assert.equal(episodeFormProblem(fields, 'file', false, 7), FILE_MISSING)
-  assert.equal(episodeFormProblem(fields, 'asset', true, null), ASSET_MISSING)
-  assert.equal(episodeFormProblem(fields, 'file', true, null), null)
-  assert.equal(episodeFormProblem(fields, 'asset', false, 7), null)
+  const now = new Date(at.getTime() - 3600_000)
+  const later = { when: 'later' as const, at }
+  assert.equal(episodeFormProblem({ ...fields, title: ' ' }, 'file', true, null, later, now), EPISODE_PROBLEM_TEXT.title)
+  assert.equal(episodeFormProblem({ ...fields, season_number: 0 }, 'file', true, null, later, now), EPISODE_PROBLEM_TEXT.number)
+  assert.equal(episodeFormProblem({ ...fields, episode_number: Number('abc') }, 'file', true, null, later, now), EPISODE_PROBLEM_TEXT.number)
+  assert.equal(episodeFormProblem(fields, 'file', false, 7, later, now), FILE_MISSING)
+  assert.equal(episodeFormProblem(fields, 'asset', true, null, later, now), ASSET_MISSING)
+  assert.equal(episodeFormProblem(fields, 'file', true, null, later, now), null)
+  assert.equal(episodeFormProblem(fields, 'asset', false, 7, later, now), null)
+})
+
+test('heure de sortie programmée : dans le futur seulement', () => {
+  assert.equal(episodeFormProblem(fields, 'file', true, null, { when: 'later', at }, new Date(at.getTime() - 60_000)), null)
+  assert.equal(episodeFormProblem(fields, 'file', true, null, { when: 'later', at }, at), WHEN_PAST)
+  assert.equal(episodeFormProblem(fields, 'file', true, null, { when: 'later', at }, new Date(at.getTime() + 60_000)), WHEN_PAST)
+  assert.equal(episodeFormProblem(fields, 'file', true, null, { when: 'now', at }, new Date(at.getTime() + 60_000)), null)
+  assert.equal(episodeFormProblem(fields, 'file', true, null, { when: 'draft', at }, new Date(at.getTime() + 60_000)), null)
+})
+
+test('état et type d’un épisode : libellé et couleur, repli pour une valeur inconnue de l’API', () => {
+  assert.equal(episodeStateLabel('published'), 'Publié')
+  assert.equal(episodeStateTone('published'), 'ok')
+  assert.equal(episodeStateTone('error'), 'err')
+  assert.equal(episodeStateTone('scheduled'), 'info')
+  assert.equal(episodeStateLabel('archived'), 'archived')
+  assert.equal(episodeStateTone('archived'), 'muted')
+  assert.equal(episodeStateLabel('constructor'), 'constructor')
+  assert.equal(episodeStateTone('toString'), 'muted')
+  assert.equal(episodeTypeLabel('trailer'), 'Bande-annonce')
+  assert.equal(episodeTypeLabel('teaser'), 'teaser')
 })
 
 test('type de l’image envoyée', () => {
@@ -242,6 +265,7 @@ test('écoutes : hauteur des barres et applis', () => {
     { key: 'other', label: 'Autres applis', n: 3 },
   ])
   assert.deepEqual(clientRows({}), [])
+  assert.deepEqual(clientRows({ constructor: 2 }), [{ key: 'other', label: 'Autres applis', n: 2 }])
 })
 
 test('image obligatoire à la création seulement, y compris une création dont l’image a échoué', () => {
@@ -266,6 +290,16 @@ test('envoi en échec : reprise pour un arrêt ou une coupure seulement', () => 
   assert.deepEqual(uploadFailure(err(409, 'Cet épisode n’attend plus de fichier.')), { kind: 'finished' })
   assert.deepEqual(uploadFailure(err(400, 'Morceau hors limites.')), { kind: 'failed', message: 'Morceau hors limites.' })
   assert.deepEqual(uploadFailure(err(403, 'Accès refusé')), { kind: 'failed', message: 'Accès refusé' })
+})
+
+test('409 d’un envoi : rendu si l’épisode n’attend plus de fichier, reprise sinon ou si la relecture échoue', () => {
+  const ready = { audio_state: 'processing' as const }
+  assert.deepEqual(conflictOutcome(ready), { kind: 'done', episode: ready })
+  assert.deepEqual(conflictOutcome({ audio_state: 'ready' as const }), { kind: 'done', episode: { audio_state: 'ready' } })
+  assert.deepEqual(conflictOutcome({ audio_state: 'receiving' as const }), { kind: 'resume' })
+  assert.deepEqual(conflictOutcome(null), { kind: 'resume' })
+  const failure = uploadFailure({ status: 409, message: 'Morceaux reçus dans le désordre', data: { code: UPLOAD_OUT_OF_SYNC } })
+  assert.equal(failure.kind, 'resume')
 })
 
 test('fichier choisi à nouveau : même taille que celle déclarée', () => {

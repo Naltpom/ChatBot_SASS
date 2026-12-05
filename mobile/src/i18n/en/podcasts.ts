@@ -1,8 +1,7 @@
 // Traductions anglaises (clé = texte français exact passé à t()).
 // Podcasts (features/podcasts/) : textes des écrans, et ceux passés à t() par variable, contrôlés par
 // features/podcasts/i18n.test.ts : libellés, problèmes et étapes d'inscription de core/podcast.ts, refus de
-// features/podcasts/logic.ts, libellé et états d'un épisode dans l'agenda (GET /api/cm/calendar), messages « ce qui
-// manque » du serveur (api/src/services/cm_podcast_feed.py).
+// features/podcasts/logic.ts, libellé et états d'un épisode dans l'agenda (GET /api/cm/calendar).
 const EN: Record<string, string> = {
   'Podcast': 'Podcast',
   'Émission introuvable.': 'Show not found.',
@@ -26,8 +25,6 @@ const EN: Record<string, string> = {
   'Nom du propriétaire': 'Owner name',
   'Facultatif (sinon l’auteur).': 'Optional (otherwise the author).',
   'Catégories Apple Podcasts (1 à 3)': 'Apple Podcasts categories (1 to 3)',
-  'Catégorie {n}': 'Category {n}',
-  'Sous-catégorie {n}': 'Subcategory {n}',
   '(sans sous-catégorie)': '(no subcategory)',
   'Ajouter une catégorie': 'Add a category',
   'Type d’émission': 'Show type',
@@ -51,19 +48,17 @@ const EN: Record<string, string> = {
   'Nouvel épisode': 'New episode',
   'Ajouter l’épisode': 'Add episode',
   'Son de l’épisode': 'Episode audio',
-  'Source du son': 'Audio source',
   'MP3 ou M4A gardés tels quels ; d’une vidéo (MP4, MOV), cm extrait le son en MP3 128 kb/s, volume harmonisé (−16 LUFS).': 'MP3 or M4A kept as is; from a video (MP4, MOV), cm extracts the sound as a 128 kb/s MP3 with normalized loudness (−16 LUFS).',
   'cm extrait le son de la vidéo (MP3 128 kb/s, −16 LUFS).': 'cm extracts the sound from the video (128 kb/s MP3, −16 LUFS).',
-  'Choisir une vidéo…': 'Choose a video…',
   'Choisissez le fichier son (MP3 ou M4A) ou une vidéo.': 'Choose the audio file (MP3 or M4A) or a video.',
   'Choisissez une vidéo de la bibliothèque.': 'Choose a library video.',
+  'Choisissez une heure de sortie à venir.': 'Choose a release time in the future.',
   'Fichier non pris en charge : MP3, M4A, MP4 ou MOV.': 'Unsupported file: MP3, M4A, MP4 or MOV.',
   'N° d’épisode': 'Episode no.',
   'Saison': 'Season',
   'L’épisode entre dans le flux à cette heure ; les plateformes le relèvent ensuite (de quelques minutes à quelques heures).': 'The episode enters the feed at this time; platforms pick it up afterwards (a few minutes to a few hours).',
   'Envoi… {n} %': 'Uploading… {n}%',
   'Épisode ajouté : le son est en préparation, il entre dans le flux à son heure dès qu’il est prêt.': 'Episode added: the audio is being prepared; it enters the feed on time as soon as it is ready.',
-  'Sur :': 'On:',
   'Fichier illisible : choisissez-le à nouveau.': 'Unreadable file: choose it again.',
   'Inscrire mon podcast': 'Submit my podcast',
   'Une seule fois par plateforme : collez l’adresse du flux, elles relèvent ensuite chaque nouvel épisode toutes seules.': 'Once per platform: paste the feed URL, then they pick up every new episode on their own.',
@@ -73,8 +68,6 @@ const EN: Record<string, string> = {
   'Adresse de l’émission sur {name}': 'Show URL on {name}',
   'Adresse de l’émission : https:// obligatoire.': 'Show URL: https:// required.',
   'Enregistrée': 'Saved',
-  'Image de l\'émission : carré de 1 400 à 3 000 px, JPEG ou PNG (Apple et Spotify la demandent).': 'Show artwork: square, 1,400 to 3,000 px, JPEG or PNG (Apple and Spotify require it).',
-  'Aucun épisode publié : les plateformes refusent un flux vide. Publiez au moins un épisode.': 'No published episode: platforms reject an empty feed. Publish at least one episode.',
   'Écoutes': 'Listens',
   'Écoutes par jour': 'Listens per day',
   'Écoutes des podcasts, comptées par cm : une par personne et par épisode sur 24 h, robots exclus.': 'Podcast listens, counted by cm: one per person and per episode over 24 h, bots excluded.',
@@ -147,6 +140,8 @@ const EN: Record<string, string> = {
   'Arrêter l’envoi': 'Stop upload',
   'Reprendre l’envoi': 'Resume upload',
   'Arrêt après ce morceau…': 'Stopping after this part…',
+  'L’envoi s’arrête ; l’épisode attendra son fichier.': 'The upload stops; the episode will wait for its file.',
+  'Continuer l’envoi': 'Continue upload',
   'Ce n’est pas le fichier de l’épisode ({size} attendus) : choisissez le même.': 'This is not the episode’s file ({size} expected): choose the same one.',
   'Envoi arrêté. « Reprendre l’envoi » repart où il s’est arrêté.': 'Upload stopped. “Resume upload” picks up where it left off.',
   'Envoi coupé ({error}). « Reprendre l’envoi » repart où il s’est arrêté.': 'Upload interrupted ({error}). “Resume upload” picks up where it left off.',

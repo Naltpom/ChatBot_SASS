@@ -114,7 +114,11 @@ export function extrasByDay(extras: CalendarExtra[] | undefined): Map<string, Ca
   }
   return m
 }
-export const EXTRA_STATE_LABEL: Record<CalendarExtra['state'], string> = { planned: 'Programmé', done: 'Publié', failed: 'Erreur' }
+const EXTRA_STATE_LABEL: Record<CalendarExtra['state'], string> = { planned: 'Programmé', done: 'Publié', failed: 'Erreur' }
+
+/** Libellé (clé française) de l'état d'un extra ; null pour un état que l'app ne connaît pas : la carte n'en montre pas. */
+export const extraStateLabel = (state: string): string | null =>
+  Object.hasOwn(EXTRA_STATE_LABEL, state) ? EXTRA_STATE_LABEL[state as CalendarExtra['state']] : null
 
 /** Extras affichés : aucun quand un filtre de plateforme ou d'état est actif, car ils n'ont ni plateforme ni état de
  *  publication sociale. */

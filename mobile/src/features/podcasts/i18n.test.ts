@@ -1,6 +1,6 @@
 // Traductions des textes des podcasts passés à t() par variable (`npm run i18n:check` ne les voit pas) : libellés,
 // problèmes et étapes d'inscription de core/podcast.ts, refus de logic.ts, libellé et états d'un épisode dans l'agenda
-// (GET /api/cm/calendar), messages « ce qui manque » du serveur (api/src/services/cm_podcast_feed.py → missing()).
+// (GET /api/cm/calendar).
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
@@ -9,8 +9,8 @@ import {
   CLIENT_LABEL, DIRECTORIES, EPISODE_PROBLEM_TEXT, EPISODE_STATE_LABEL, EPISODE_TYPE_LABEL, SHOW_PROBLEM_TEXT, SHOW_TYPE_LABEL,
 } from '../../core/podcast.ts'
 import {
-  EMPTY_FILE, IMAGE_HEAVY, IMAGE_MISSING, IMAGE_SIDE, IMAGE_TYPE, UNSUPPORTED_FILE, UPLOAD_CUT, UPLOAD_OTHER_FILE, UPLOAD_RESELECT,
-  UPLOAD_STOPPED,
+  ASSET_MISSING, EMPTY_FILE, FILE_MISSING, IMAGE_HEAVY, IMAGE_MISSING, IMAGE_SIDE, IMAGE_TYPE, LISTING_URL_INVALID, UNSUPPORTED_FILE,
+  UPLOAD_CUT, UPLOAD_OTHER_FILE, UPLOAD_RESELECT, UPLOAD_STOPPED, WHEN_PAST,
 } from './logic.ts'
 
 // Même lecture des clés que scripts/i18n-check.mjs.
@@ -31,15 +31,8 @@ test('chaque libellé de core/podcast.ts a sa traduction anglaise', () => {
 test('les refus de logic.ts et les textes de l’agenda sont traduits', () => {
   const textes = [
     UNSUPPORTED_FILE, EMPTY_FILE, IMAGE_MISSING, IMAGE_TYPE, IMAGE_HEAVY, IMAGE_SIDE, UPLOAD_STOPPED, UPLOAD_CUT, UPLOAD_RESELECT,
-    UPLOAD_OTHER_FILE,
+    UPLOAD_OTHER_FILE, FILE_MISSING, ASSET_MISSING, WHEN_PAST, LISTING_URL_INVALID,
     'Podcast', 'Programmé', 'Publié', 'Erreur',
   ]
   assert.deepEqual(textes.filter(s => !keys.has(s)), [])
-})
-
-test('les messages « ce qui manque » du serveur sont traduits', () => {
-  const src = readFileSync(new URL('../../../../api/src/services/cm_podcast_feed.py', import.meta.url), 'utf8')
-  const msgs = [...src.matchAll(/out\.append\("([^"]+)"\)/g)].map(m => m[1])
-  assert.ok(msgs.length >= 2)
-  assert.deepEqual(msgs.filter(s => !keys.has(s)), [])
 })
