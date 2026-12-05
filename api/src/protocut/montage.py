@@ -15,7 +15,7 @@ import subprocess
 from pathlib import Path
 from typing import Optional
 
-from . import reframe
+from . import kpis, reframe
 from .analyze import AnalyzeError
 
 SHAPES = ["rect", "round", "circle"]
@@ -69,7 +69,8 @@ Règles :
   écran, objet montré), un élément qui traverse l'image s'il est important (le suivre : track = true, avec l'instant où sa
   zone src est juste, et le montrer seulement pendant son passage avec un effet d'entrée et de sortie).
 - Une zone src a le même rapport largeur / hauteur (en pixels) que sa zone dst : rien n'est déformé ni rogné par surprise.
-- Le bas de l'image verticale (au-dessous de 70 % de la hauteur) reçoit les sous-titres : n'y mets rien d'important.
+- Les sous-titres occupent la bande {sub_band} de la hauteur de l'image verticale : n'y mets rien d'important, surtout pas
+  un visage.
 - 1 à 4 calques. Une personne seule face caméra sans rien d'autre : le modèle « plein » (une zone 9:16 sur elle) suffit.
 - Utilise de préférence un modèle donné ; « custom » seulement si aucun ne convient.
 - Zones des applis : à droite (au-delà de 87 % de la largeur, entre 35 % et 90 % de la hauteur) les boutons de TikTok,
@@ -79,6 +80,15 @@ Règles :
 Auto-critique : `score` (0-100, honnête : 50 = correct, 80 = soigné) juge ton montage (l'essentiel visible dès la
 1re seconde, visage lisible, rien d'important sous les sous-titres ni sous les boutons, pas de calque inutile) ;
 `advice` : 1 à 3 conseils concrets en français pour le rendre meilleur (liste vide si rien à reprendre)."""
+
+
+def _pct(v: float) -> str:
+    return f"{round(v * 100)} %"
+
+
+def system_prompt(sub_bottom: float) -> str:
+    """Consigne de Claude avec la bande des sous-titres du moment (sub_bottom − kpis.SUB_BAND à sub_bottom)."""
+    return SYSTEM.replace("{sub_band}", f"entre {_pct(sub_bottom - kpis.SUB_BAND)} et {_pct(sub_bottom)}")
 
 
 def frames(video: Path, start: float, end: float, n: int = 5) -> list[tuple[float, bytes]]:
@@ -222,7 +232,7 @@ def _frame_on(face: tuple, src: dict, dst: dict, ratio: float, noses: Optional[l
 
 def propose(api_key: str, model: str, effort: str, source: dict, clip: dict, transcript: str,
             images: list[tuple[float, bytes]], face_list: list, ratio: float, templates: list[dict],
-            instructions: str = "") -> tuple[dict, dict]:
+            instructions: str = "", sub_bottom: float = kpis.DEFAULT_PLACE["sub_bottom"]) -> tuple[dict, dict]:
     """Appelle Claude ; rend (montage brut validé, usage). `instructions` : souhait de l'utilisateur, prioritaire."""
     import anthropic
     from .costs import usage_of
@@ -242,7 +252,7 @@ def propose(api_key: str, model: str, effort: str, source: dict, clip: dict, tra
           if instructions and instructions.strip() else []),
         "Compose le montage vertical de ce moment."])})
     client = anthropic.Anthropic(api_key=api_key, max_retries=2, timeout=300)
-    kwargs: dict = dict(model=model, max_tokens=8000, system=SYSTEM, messages=[{"role": "user", "content": content}],
+    kwargs: dict = dict(model=model, max_tokens=8000, system=system_prompt(sub_bottom), messages=[{"role": "user", "content": content}],
                         output_config={"effort": effort, "format": {"type": "json_schema", "schema": SCHEMA}})
     if model != "claude-haiku-5-5":
         kwargs.update(betas=["server-side-fallback-2026-07-01"], fallbacks="default")
@@ -295,13 +305,14 @@ def to_composition(raw: dict, clip: dict, face_list: list, ratio: float) -> dict
         rivals = [s for s in shown if _same_face(s[2], face)]
         if max(rivals, key=lambda s: (s[1], s[3]))[0] == i:
             snapped.add(i)
-    layers = []
+    layers, seen = [], {}
     for i, (l, src, dst, name, track_t, _, person) in enumerate(items):
         if i in snapped:
             if template == "plein" and solo:
                 dst = {**dst, "x": 0.0, "w": 1.0}
             noses = _seen_noses(person[0], face_list, track_t) if track_t is not None and face_list else None
             src = _frame_on(person[0], src, dst, ratio, noses)
+            seen[f"l{i + 1}"] = list(person[0][:4])
         start = None if l.get("start", -1) is None or float(l.get("start", -1)) < 0 else round(min(float(l["start"]), dur), 2)
         end = None if l.get("end", -1) is None or float(l.get("end", -1)) < 0 else round(min(float(l["end"]), dur), 2)
         if start is not None and end is not None and end - start < 0.4:
@@ -316,7 +327,7 @@ def to_composition(raw: dict, clip: dict, face_list: list, ratio: float) -> dict
         layers.append(layer)
     return {"template": template,
             "background": {"type": raw.get("background") if raw.get("background") in BACKGROUNDS else "blur", "color": "#000000"},
-            "layers": layers, "reason": (raw.get("reason") or "")[:300], "by": "claude",
+            "layers": layers, "reason": (raw.get("reason") or "")[:300], "by": "claude", "_faces": seen,
             "score": _score100(raw.get("score")),
             "advice": [str(a)[:240] for a in (raw.get("advice") or []) if str(a).strip()][:3]}
 
@@ -355,18 +366,76 @@ def fill_tracks(composition: dict, video: Path, clip: dict, min_quality: float =
     return composition
 
 
+def _face_span(layer: dict, face: list[float], ratio: float) -> tuple[float, float]:
+    """Haut et bas du visage sur l'image verticale (parts de la hauteur), d'après la zone prise (compose.taken_area)."""
+    from .compose import taken_area
+    dst = layer["dst"]
+    _, zy, _, zh = taken_area(layer, ratio * 1000, 1000, (dst["w"] * 1080) / max(dst["h"] * 1920, 1e-6))
+
+    def at(y: float) -> float:
+        return dst["y"] + min(max((y * 1000 - zy) / max(zh, 1e-6), 0.0), 1.0) * dst["h"]
+    return at(face[1]), at(face[1] + face[3])
+
+
+def _off_band(span: tuple[float, float], sub_bottom: float) -> bool:
+    return span[1] <= sub_bottom - kpis.SUB_BAND or span[0] >= sub_bottom
+
+
+def _clear(span: tuple[float, float], sub_bottom: float) -> bool:
+    return span[1] <= kpis.CAPTION_Y and _off_band(span, sub_bottom)
+
+
+def _overlap(a: dict, b: dict) -> bool:
+    return min(a["x"] + a["w"], b["x"] + b["w"]) - max(a["x"], b["x"]) > 1e-3 and \
+        min(a["y"] + a["h"], b["y"] + b["h"]) - max(a["y"], b["y"]) > 1e-3
+
+
+def clear_faces(composition: dict, ratio: float, sub_bottom: float) -> Optional[float]:
+    """Sort les visages des calques recalés (`_faces`, retiré) de la bande des sous-titres et de la légende des applis
+    (sous kpis.CAPTION_Y) en remontant la place dst, même taille, si elle ne recouvre alors aucun autre calque. Sinon,
+    rend un sub_bottom dont la bande ne touche aucun visage (le plus proche de l'actuel), None si rien ne convient ou
+    s'il n'en faut pas."""
+    faces = composition.pop("_faces", None) or {}
+    spans = []
+    layers = composition.get("layers") or []
+    for layer in layers:
+        if layer["id"] not in faces:
+            continue
+        span = _face_span(layer, faces[layer["id"]], ratio)
+        if not _clear(span, sub_bottom):
+            lift = span[1] - (sub_bottom - kpis.SUB_BAND)
+            dst = {**layer["dst"], "y": round(max(layer["dst"]["y"] - lift - 0.005, 0.0), 4)}
+            if 0 < lift <= layer["dst"]["y"] + 1e-6 and not any(_overlap(dst, o["dst"]) for o in layers if o is not layer):
+                layer["dst"] = dst
+                span = _face_span(layer, faces[layer["id"]], ratio)
+        spans.append(span)
+    if all(_clear(s, sub_bottom) for s in spans):
+        return None
+    options = [s[1] + kpis.SUB_BAND + 0.005 for s in spans] + [s[0] - 0.005 for s in spans]
+    fits = [round(o, 3) for o in options if kpis.TOP_UI_Y + kpis.SUB_BAND <= o <= kpis.CAPTION_Y
+            and all(_off_band(s, o) for s in spans)]
+    return min(fits, key=lambda o: abs(o - sub_bottom)) if fits else None
+
+
 def for_clip(api_key: str, model: str, effort: str, job: dict, clip: dict, video: Path, words: list[dict],
              templates: list[dict], instructions: str = "") -> tuple[dict, dict]:
-    """Montage complet d'un moment : images, visages, Claude, recalage, suivis. Rend (composition, usage)."""
+    """Montage complet d'un moment : images, visages, Claude, recalage, suivis, visages sortis des sous-titres. Rend
+    (composition, usage) ; `composition["sub_bottom"]` : bas des sous-titres à donner au moment quand aucun calque ne
+    peut monter assez pour dégager son visage."""
     ratio = (job.get("media") or {}).get("width", 16) / max((job.get("media") or {}).get("height", 9), 1)
     images = frames(video, clip["start"], clip["end"])
     if not images:
         raise AnalyzeError("Images du moment illisibles.")
     face_list = faces(images)
     text = " ".join(w["w"] for w in words if clip["start"] <= w["s"] <= clip["end"])
-    raw, usage = propose(api_key, model, effort, job["source"], clip, text, images, face_list, ratio, templates, instructions)
-    comp = to_composition(raw, clip, face_list, ratio)
-    return fill_tracks(comp, video, clip), usage
+    sub_bottom = kpis._placement(clip, job)["sub_bottom"]
+    raw, usage = propose(api_key, model, effort, job["source"], clip, text, images, face_list, ratio, templates,
+                         instructions, sub_bottom)
+    comp = fill_tracks(to_composition(raw, clip, face_list, ratio), video, clip)
+    moved = clear_faces(comp, ratio, sub_bottom)
+    if moved is not None:
+        comp["sub_bottom"] = moved
+    return comp, usage
 
 
 def template_list() -> list[dict]:

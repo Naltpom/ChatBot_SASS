@@ -405,3 +405,66 @@ def test_tracked_layer_reduced_only_if_person_stays_at_edge():
     (tete,) = _compose([layer], staying)
     assert tete["src"]["h"] < 0.5, tete["src"]
     assert abs(tete["src"]["x"] + tete["src"]["w"] / 2 - edge[4]) <= 0.05 * tete["src"]["w"], tete["src"]
+
+
+def _faces_comp(layers: list, face_list: list, template: str = "custom") -> dict:
+    from src.protocut import montage
+    raw = {"template": template, "background": "blur", "layers": layers}
+    return montage.to_composition(raw, {"start": 10.0, "end": 12.0}, face_list, W / H)
+
+
+FACE = [0.40, 0.20, 0.12, 0.25, 0.46, 0.34]
+
+
+def test_prompt_cites_subtitle_band():
+    from src.protocut import montage
+    text = montage.system_prompt(0.71)
+    assert "entre 59 % et 71 %" in text and "au-delà de 80 %" in text and "70 %" not in text
+
+
+def test_head_at_bottom_lifted_out_of_subtitles():
+    """Tête posée en bas (dst y 0,6 → 1,0) sous un jeu court : la place monte, même taille, jusqu'à sortir le visage de
+    la bande, sans recouvrir le jeu."""
+    from src.protocut import montage
+    game = _layer("Jeu", {"x": 0.0, "y": 0.0, "w": 1.0, "h": 1.0}, {"x": 0.0, "y": 0.0, "w": 1.0, "h": 0.3})
+    head = _layer("Tête", {"x": 0.3, "y": 0.1, "w": 0.4, "h": 0.4}, {"x": 0.0, "y": 0.6, "w": 1.0, "h": 0.4})
+    comp = _faces_comp([game, head], [(10.0, [FACE])])
+    assert montage.clear_faces(comp, W / H, 0.71) is None
+    moved = comp["layers"][1]
+    assert moved["dst"]["h"] == 0.4 and moved["dst"]["y"] < 0.6 and "_faces" not in comp
+    top, bottom = montage._face_span(moved, FACE, W / H)
+    assert bottom <= 0.59 + 1e-6
+    assert comp["layers"][0]["dst"]["y"] == 0.0
+
+
+def test_head_under_game_not_lifted_over_it():
+    """Jeu en haut (0 → 0,6), tête en bas : remonter la tête couvrirait le jeu, les sous-titres passent au-dessus du
+    visage, entre les deux calques."""
+    from src.protocut import montage
+    game = _layer("Jeu", {"x": 0.0, "y": 0.0, "w": 1.0, "h": 1.0}, {"x": 0.0, "y": 0.0, "w": 1.0, "h": 0.6})
+    head = _layer("Tête", {"x": 0.3, "y": 0.1, "w": 0.4, "h": 0.4}, {"x": 0.0, "y": 0.6, "w": 1.0, "h": 0.4})
+    comp = _faces_comp([game, head], [(10.0, [FACE])])
+    sb = montage.clear_faces(comp, W / H, 0.71)
+    top, _ = montage._face_span(comp["layers"][1], FACE, W / H)
+    assert comp["layers"][1]["dst"]["y"] == 0.6
+    assert sb is not None and 0.6 <= sb <= top
+
+
+def test_full_frame_face_proposes_sub_bottom():
+    """Plein cadre : la place ne peut pas monter, un bas des sous-titres qui dégage le visage est proposé."""
+    from src.protocut import montage
+    full = _layer("Personne", {"x": 0.3, "y": 0.0, "w": 0.4, "h": 1.0}, {"x": 0.0, "y": 0.0, "w": 1.0, "h": 1.0})
+    comp = _faces_comp([full], [(10.0, [[0.40, 0.35, 0.15, 0.30, 0.47, 0.50]])], "plein")
+    sb = montage.clear_faces(comp, W / H, 0.71)
+    top, bottom = montage._face_span(comp["layers"][0], [0.40, 0.35, 0.15, 0.30], W / H)
+    assert sb is not None and comp["layers"][0]["dst"]["y"] == 0.0
+    assert bottom <= sb - 0.12 or top >= sb
+
+
+def test_no_face_keeps_composition():
+    from src.protocut import montage
+    head = _layer("Tête", {"x": 0.3, "y": 0.1, "w": 0.4, "h": 0.4}, {"x": 0.0, "y": 0.6, "w": 1.0, "h": 0.4})
+    comp = _faces_comp([head], [(10.0, [])])
+    before = [dict(l["dst"]) for l in comp["layers"]]
+    assert montage.clear_faces(comp, W / H, 0.71) is None
+    assert [l["dst"] for l in comp["layers"]] == before

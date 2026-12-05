@@ -462,10 +462,14 @@ def step_montage(job: Job) -> None:
             continue
         costs.record("montage", usage, job.id)
 
-        def put(jj: dict, cid: str = clip["id"], comp: dict = comp) -> None:
+        sub_bottom = comp.pop("sub_bottom", None)
+
+        def put(jj: dict, cid: str = clip["id"], comp: dict = comp, sub_bottom=sub_bottom) -> None:
             for c in jj["clips"]:
                 if c["id"] == cid:
                     c["composition"] = comp
                     c["layout"] = "compose"
+                    if sub_bottom is not None:
+                        c["sub_bottom"] = sub_bottom
         job.update(put)
     job.step("analyze", "done", 1.0, f"{len(j['clips'])} moments montés")
