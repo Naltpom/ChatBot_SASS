@@ -26,13 +26,14 @@ import apps from '../i18n/en/apps'
 import predictions from '../i18n/en/predictions'
 import clip from '../i18n/en/clip'
 import podcasts from '../i18n/en/podcasts'
+import chain from '../i18n/en/chain'
 
 export type Lang = 'fr' | 'en'
 export type LangPref = 'system' | Lang
 
 // Clip Maker en premier : un texte déjà traduit ailleurs dans l'app garde cette traduction.
 const EN: Record<string, string> = { ...clip, ...common, ...part1, ...part2, ...part3, ...part4, ...part5,
-  ...securite, ...notifications, ...partage, ...comptes, ...navigation, ...admin, ...adminApp, ...launch, ...meta, ...planningMenu, ...apps, ...predictions, ...podcasts }
+  ...securite, ...notifications, ...partage, ...comptes, ...navigation, ...admin, ...adminApp, ...launch, ...meta, ...planningMenu, ...apps, ...predictions, ...podcasts, ...chain }
 
 // Langue du téléphone : donnée par ui/theme.tsx (expo-localization) au démarrage. Ce fichier n'importe rien de
 // natif pour rester utilisable dans les tests (node --test), où tout est en français.
