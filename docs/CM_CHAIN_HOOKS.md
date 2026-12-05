@@ -97,14 +97,23 @@ et normalisé) est sous `/api/cm/hooks/`, quel que soit l'hôte, si elle porte u
 IP n'est pas publique (`localhost`, IP privée, de lien local comme `169.254.169.254`…). À chaque essai, le nom d'hôte
 est résolu une fois et l'essai part sur l'IP validée (connexion épinglée, anti-rebinding).
 
-Essais : un seul par passage, 8 s au plus du début de l'étape à la réponse, résolution DNS comprise : une étape ne
-retient pas le tick plus longtemps. Sur réponse 5xx, délai dépassé ou hôte injoignable, l'étape passe `waiting` et
-l'exécution reprend au plus tôt 1 s puis 2 s après (en pratique au tick suivant) en rejouant l'étape, 3 essais au plus
-en tout ; le journal garde une seule ligne pour l'étape, `attempts` compte les essais. `X-Chapote-Delivery` (uuid4) est
-tiré au premier essai et gardé dans l'état de l'exécution : le même sur les trois essais, pour que le destinataire
-écarte un doublon. Une redirection (3xx) n'est jamais suivie ni réessayée ; une réponse 4xx n'est pas réessayée.
-Comme toute action à effet `external`, une étape qui commencerait après l'échéance du budget du tick attend le tick
-suivant (CM_CHAIN.md, « Attente et reprise ») ; dans une boucle, les éléments restants partent à la reprise.
+Essais : 3 au plus en tout, chacun 8 s au plus de son début à la réponse, résolution DNS comprise. Sur réponse 5xx,
+délai dépassé ou hôte injoignable, l'étape refait l'essai sur place après 1 s, puis 2 s, soit 27 s au plus pour les
+trois essais (8 + 1 + 8 + 2 + 8). Un nouvel essai ne part sur place que si l'attente et un essai entier de 8 s tiennent
+avant l'échéance du budget du tick : un tick ne dépasse ainsi son budget que d'un essai. Sinon l'étape passe `waiting`
+et l'exécution reprend au plus tôt 1 s ou 2 s après (en pratique au tick suivant) en rejouant l'étape, qui continue ses
+essais sur place si le budget le permet. Sans échéance (appel direct de la brique, hors tick), les trois essais se
+font sur place. Pendant les essais sur place et leurs attentes, la transaction de l'exécution reste ouverte, 27 s au
+plus.
+
+Le journal garde une seule ligne pour l'étape ; `attempts` additionne les essais de chaque passage, faits sur place ou
+à la reprise. Un passage compte au moins un essai : une reprise qui échoue avant tout envoi (adresse refusée, secret
+retiré du tiroir) en ajoute un, et une brique qui lève une exception est journalisée avec un seul essai pour ce
+passage, même après des essais sur place. `X-Chapote-Delivery` (uuid4) est tiré au premier essai et gardé dans l'état
+de l'exécution : le même sur les trois essais, pour que le destinataire écarte un doublon. Une redirection (3xx) n'est
+jamais suivie ni réessayée ; une réponse 4xx n'est pas réessayée. Comme toute action à effet `external`, une étape qui
+commencerait après l'échéance du budget du tick attend le tick suivant (CM_CHAIN.md, « Attente et reprise ») ; dans
+une boucle, les éléments restants partent à la reprise.
 
 Sorties : `status` (entier, null sans réponse), `response` (début de la réponse lu en flux, borné ; les valeurs des
 secrets envoyés, brutes ou échappées en JSON, remplacées par `***`, puis le texte coupé à 2 048 caractères),

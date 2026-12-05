@@ -156,12 +156,14 @@ class RunContext:
 @dataclass(frozen=True)
 class Outcome:
     """Résultat d'une action : `output` porte ses sorties déclarées, `produced` les objets créés `(type, id)`. Un
-    `waiting` avec `again` rejoue l'action à la reprise, `again` passé dans `ctx.again`."""
+    `waiting` avec `again` rejoue l'action à la reprise, `again` passé dans `ctx.again`. `attempts` : essais faits
+    pendant cet appel, comptés au journal de l'étape."""
     status: Status
     reason: Optional[str] = None
     output: dict = field(default_factory=dict)
     produced: tuple[tuple[str, int], ...] = ()
     again: Optional[dict] = None
+    attempts: int = 1
 
     def __post_init__(self) -> None:
         if self.status not in STATUSES:
