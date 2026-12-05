@@ -83,7 +83,7 @@ export default function Accounts() {
     const next = syncQueue(queue, accounts.data, returned.current, Date.now())
     returned.current = false
     if (next !== queue) setQueue(next)
-  }, [accounts.data, accounts.loading]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [accounts.data, accounts.loading]) // eslint-disable-line react-hooks/exhaustive-deps -- queue lu à ce moment : la file avance à chaque relecture des comptes, pas quand l'effet vient de la mettre à jour
   const startReconnect = () => {
     const plan = planReconnect(all, selected, canReconnectAccount, Date.now())
     stopSelecting()
@@ -112,7 +112,7 @@ export default function Accounts() {
   useEffect(() => {
     const legacy = params.get('reconnect')
     if (legacy && parseAccountKey(legacy)) setParams(p => { p.delete('reconnect'); p.set('compte', legacy); return p }, { replace: true })
-  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps -- une seule fois à l'arrivée : un lien ?reconnect= devient ?compte= ; params et setParams sont lus à ce moment
   const openKey = params.get('compte')
   const open = openKey ? [...all, ...gone].find(a => accountKey(a) === openKey) : undefined
   const openSheet = (a: ManagedAccount) => setParams(p => { p.set('compte', accountKey(a)); return p })
@@ -123,7 +123,7 @@ export default function Accounts() {
       setMsg({ kind: 'info', text: t('Ce compte a été déconnecté, ou il n’est plus partagé avec vous.') })
       closeSheet()
     }
-  }, [openKey, accounts.data, accounts.loading]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [openKey, accounts.data, accounts.loading]) // eslint-disable-line react-hooks/exhaustive-deps -- open dérive de l'adresse et des comptes ; closeSheet, recréée à chaque rendu, est lue à ce moment : le message ne se décide que si la fiche demandée ou les comptes changent
 
   const enabled = (p: Platform) => connectEnabled(config, p)
   const choices = addChoices(config)
@@ -339,7 +339,7 @@ function PlatformChoices({ platforms, enabled, busy, onPick, first }: {
 function FilterBar({ list, value, onChange }: { list: ManagedAccount[]; value: Filter; onChange: (f: Filter) => void }) {
   const chips = filterChips(list)
   // Le filtre choisi n'existe plus (plus rien à traiter) : retour à « Tous ».
-  useEffect(() => { if (!chips.some(c => c.value === value)) onChange('all') }, [chips.map(c => c.value).join(), value]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (!chips.some(c => c.value === value)) onChange('all') }, [chips.map(c => c.value).join(), value]) // eslint-disable-line react-hooks/exhaustive-deps -- chips comparé par ses valeurs jointes (tableau neuf à chaque rendu) ; onChange est lu à ce moment
   const label = (f: Filter) => (f === 'all' ? t('Tous') : f === 'todo' ? t('À traiter') : PLATFORM_LABEL[f])
   return (
     <div className="chips chips-wrap" role="group" aria-label={t('Filtrer les comptes')}>
@@ -391,7 +391,7 @@ function Sections({ list, groups, openKey, onOpen, forceOpen, selection }: {
   const sections = useMemo(() => sectionsOf(list, groups), [list, groups])
   const [open, setOpen] = useState<Set<string>>(() => initiallyOpen(sections))
   const [limit, setLimit] = useState<Record<string, number>>({})
-  const toggle = (k: string) => setOpen(s => { const n = new Set(s); n.has(k) ? n.delete(k) : n.add(k); return n })
+  const toggle = (k: string) => setOpen(s => { const n = new Set(s); if (n.has(k)) n.delete(k); else n.add(k); return n })
   return (
     <div className="col" style={{ gap: 10 }}>
       {sections.map(s => {
@@ -489,7 +489,7 @@ function TodoBlock({ accounts, transfers, requests, busy, highlight, onOpen, onR
   const [dispute, setDispute] = useState<AccountRequest | null>(null)
   const [batch, setBatch] = useState<'reconnect' | 'permissions' | null>(null)
   useEffect(() => {
-    if (highlight && requests) document.getElementById(`req-${highlight}`)?.scrollIntoView({ block: 'center' })
+    if (highlight && requests) document.querySelector(`#${CSS.escape(`req-${highlight}`)}`)?.scrollIntoView({ block: 'center' })
   }, [highlight, requests])
   const problems = accounts.filter(a => problemOf(a))
   const inT = transfers?.incoming || []
