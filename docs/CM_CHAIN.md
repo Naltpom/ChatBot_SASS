@@ -288,7 +288,7 @@ fenêtre glissante de `occurred_at` et s'appuie sur l'unicité (règle, événem
 ## 5. Moteur
 
 Code : `cm_chain_engine.py` (tick, appelé chaque minute par `cm_jobs.tick`), `cm_chain_runner.py` (exécution),
-`services/bricks/chain.py` (horloge, conditions générales, blocs de contrôle, notifications).
+`services/bricks/chain.py` (horloge, webhook reçu, conditions générales, blocs de contrôle, notifications).
 
 ### Tick
 
@@ -349,6 +349,14 @@ cours. Une sous-étape (`then`, `else`, `steps`) peut citer les sorties de son b
 `{"truncated": true}`). Une variable `datetime` rendue par une brique `chain` est en ISO UTC avec « Z »
 (`2026-07-14T20:00:00Z`).
 
+Webhook reçu (déclencheur `chain.hook.received`) : ses paramètres `text_vars`, `number_vars` et `url_vars`
+déclarent les variables `hook.<nom>` (types `text`, `number`, `url`), citées comme les autres (`{{hook.titre}}`) dans
+les conditions et les étapes. À l'enregistrement, une variable `hook.<nom>` non déclarée est refusée (422
+`unknown_variable`), comme une variable d'un type que le paramètre n'accepte pas (422 `variable_type`). À
+l'exécution, leurs valeurs viennent de `data.vars` de l'événement, déclarées seulement, et sont gardées dans
+`ctx.vars["hook"]` ; relues de l'événement à la reprise (de `run.vars` si ses données ont été coupées) et pendant
+l'essai.
+
 ### Attente et reprise
 
 - Une brique qui rend `Outcome("waiting", output={"until": <ISO>})` met l'exécution en `waiting`, `resume_at` = `until`.
@@ -376,6 +384,7 @@ l'exécution).
 | `chain.clock.at` | déclencheur `Clock` | `at` (`AAAA-MM-JJTHH:MM`) | une fois ; sortie `at` |
 | `chain.clock.daily` | déclencheur `Clock` | `time` | chaque jour |
 | `chain.clock.weekly` | déclencheur `Clock` | `days` (`mon` … `sun`), `time` | jours choisis |
+| `chain.hook.received` | déclencheur `Hook` | `text_vars`, `number_vars`, `url_vars` : noms des variables `hook.<nom>` (`^[a-z][a-z0-9_]{0,39}$`, 20 par liste au plus, chacun déclaré une fois ; sinon 422 `type`) | événement `chain.hook.received` dont `data.rule_id` est la règle (`data` : `rule_id`, `hook_id`, `vars`, et `at`, l'instant de réception en ISO) ; sorties `hook.id`, `received_at` (`data.at`, sinon l'instant de l'exécution) |
 | `chain.time.window` | condition | `start`, `end`, `days` | maintenant dans la plage (elle peut passer minuit) |
 | `chain.runs.daily_max` | condition | `max` | moins de `max` exécutions jouées aujourd'hui (`running`, `waiting`, `succeeded`, `failed`) |
 | `chain.value.compare` | condition | `value`, `op` (`=`, `!=`, `>`, `>=`, `<`, `<=`), `than` | seuil d'un chiffre |

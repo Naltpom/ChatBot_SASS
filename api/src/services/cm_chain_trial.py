@@ -2,8 +2,9 @@
 
 Événements rejoués : lignes de cm_events du tiroir de la règle (déclencheur `Outbox`, `Hook`, ou `Poll` sans
 `history`), `history` d'un déclencheur `Poll`, occurrences d'un déclencheur `Clock`. Pour chacun : filtre et variables
-du déclencheur, puis conditions. Un passage est un événement dont les conditions sont remplies ; les étapes des
-EXAMPLES derniers passages sont jouées par `dry_run`. Seule écriture : `rule.last_trial`. Contrat : docs/CM_CHAIN.md."""
+du déclencheur (avec les variables `hook.<nom>` d'un webhook reçu), puis conditions. Un passage est un événement dont
+les conditions sont remplies ; les étapes des EXAMPLES derniers passages sont jouées par `dry_run`. Seule écriture :
+`rule.last_trial`. Contrat : docs/CM_CHAIN.md."""
 from __future__ import annotations
 
 import logging
@@ -143,6 +144,7 @@ async def trial(db, user, tenant, rule_id: int) -> dict:
             tvars = dict(await trigger.run(ctx, tparams, event)) if trigger.run else dict(event.data)
             ctx.vars["trigger"] = tvars
             values = {f"trigger.{k}": v for k, v in tvars.items()}
+            values.update({f"hook.{k}": v for k, v in chain_bricks.hook_values(trigger.key, tparams, event).items()})
             if not await _check(definition["conditions"], ctx, bricks, values, at, per_day):
                 continue
         except Exception:  # noqa: BLE001 - un événement illisible ne compte pas, l'essai continue
