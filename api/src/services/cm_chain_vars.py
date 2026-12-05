@@ -6,12 +6,12 @@ Mêmes règles que `shared/cm-core/chain-form.ts` (genre d'un champ, types de va
 from __future__ import annotations
 
 import re
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Any, Optional
 
 from fastapi import HTTPException
 
-from src.services import cm_bricks
+from src.services import cm_bricks, platforms
 
 VAR_RE = re.compile(r"\{\{\s*([\w.]+)\s*\}\}")
 WHOLE_VAR_RE = re.compile(r"^\{\{\s*([\w.]+)\s*\}\}$")
@@ -38,6 +38,21 @@ MESSAGES = {
     "unknown_variable": "Variable inconnue dans {name} : {{{{{var}}}}}.",
     "variable_type": "La variable {{{{{var}}}}} ({type}) ne convient pas au champ {name}.",
 }
+
+
+def iso(at: Optional[datetime]) -> Optional[str]:
+    """Instant UTC en ISO avec « Z », forme des dates rendues par Chain Maker (réponses, variables `datetime`)."""
+    if at is None:
+        return None
+    if at.tzinfo is not None:
+        at = at.astimezone(timezone.utc).replace(tzinfo=None)
+    return at.isoformat() + "Z"
+
+
+def parse_iso(text: str) -> datetime:
+    """Instant ISO (avec ou sans fuseau) en datetime UTC naïf, comme les colonnes."""
+    at = datetime.fromisoformat(text.replace("Z", "+00:00"))
+    return at.astimezone(timezone.utc).replace(tzinfo=None) if at.tzinfo else at
 
 
 def invalid(code: str, message: str, path: Optional[str] = None) -> HTTPException:
@@ -87,7 +102,6 @@ def accepted_types(schema: dict) -> tuple[str, ...]:
 
 
 def _is_platform(value: Any) -> bool:
-    from src.services import platforms
     return isinstance(value, str) and platforms.find(value) is not None
 
 

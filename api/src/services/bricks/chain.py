@@ -11,12 +11,13 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import func, select
 
 from src.core.time import utcnow
-from src.i18n import trf
+from src.i18n import LANG, trf
 from src.models.cm import CmGroup, CmGroupShare
 from src.models.cm_chain import CmChainRule, CmChainRun
 from src.models.user import Membership, User
 from src.services import cm_bricks as b
-from src.services import cm_push
+from src.services import cm_features, cm_push
+from src.services.cm_chain_vars import VAR_RE, iso
 
 PARIS = ZoneInfo("Europe/Paris")
 DAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
@@ -43,13 +44,36 @@ def _hm(text: Any) -> Optional[time]:
         return None
 
 
+def _date(text: Any) -> Optional[datetime]:
+    try:
+        return datetime.fromisoformat(str(text)).replace(tzinfo=None)
+    except ValueError:
+        return None
+
+
+TIMES = {"chain.clock.daily": ("time",), "chain.clock.weekly": ("time",), "chain.time.window": ("start", "end")}
+
+
+def bad_param(key: str, params: dict) -> Optional[str]:
+    """Nom du premier paramètre d'heure (`HH:MM`) ou de date mal formé d'une brique d'horloge ou de plage horaire,
+    sinon None ; une variable `{{…}}` ou un champ à compléter n'est pas vérifié ici."""
+    checks = [(name, _hm) for name in TIMES.get(key, ())]
+    if key == "chain.clock.at":
+        checks.append(("at", _date))
+    for name, parse in checks:
+        value = params.get(name)
+        if isinstance(value, str) and value and not VAR_RE.search(value) and parse(value) is None:
+            return name
+    return None
+
+
 def occurrences(key: str, params: dict, since: datetime, until: datetime) -> list[datetime]:
     """Instants (UTC) d'un déclencheur d'horloge dans ]since, until]."""
     if key == "chain.clock.at":
-        try:
-            at = utc(datetime.fromisoformat(str(params.get("at"))).replace(tzinfo=None))
-        except ValueError:
+        at = _date(params.get("at"))
+        if at is None:
             return []
+        at = utc(at)
         return [at] if since < at <= until else []
     at = _hm(params.get("time"))
     if at is None or key not in ("chain.clock.daily", "chain.clock.weekly"):
@@ -73,6 +97,11 @@ async def _clock_vars(ctx: b.RunContext, params: dict, event: b.Emitted) -> dict
     return {"at": event.data.get("at")}
 
 
+def clock_data(rule_id: int, at: datetime) -> dict:
+    """`data` d'une occurrence d'horloge : la règle qui la prend et son instant."""
+    return {"rule_id": rule_id, "at": iso(at)}
+
+
 _TIME = {"type": "string", "maxLength": 5}
 _WEEK = {"type": "array", "items": {"type": "string", "enum": DAYS}}
 
@@ -90,15 +119,20 @@ b.trigger("chain.clock.weekly", version=1, provider="chain", label="Jours choisi
           outputs={"at": "datetime"}, source=b.Clock(), evaluate=_own_clock, run=_clock_vars)
 
 
-async def _in_window(ctx: b.RunContext, params: dict) -> bool:
-    now = local(utcnow())
+def in_window(params: dict, at: datetime) -> bool:
+    """L'instant UTC `at` est dans la plage `chain.time.window` (heure de Paris ; elle peut passer minuit)."""
+    now = local(at)
     start, end = _hm(params.get("start")), _hm(params.get("end"))
     if start is None or end is None:
         return False
     if params.get("days") and DAYS[now.weekday()] not in params["days"]:
         return False
-    at = now.time().replace(second=0, microsecond=0)
-    return start <= at < end if start <= end else at >= start or at < end
+    moment = now.time().replace(second=0, microsecond=0)
+    return start <= moment < end if start <= end else moment >= start or moment < end
+
+
+async def _in_window(ctx: b.RunContext, params: dict) -> bool:
+    return in_window(params, utcnow())
 
 
 def _number(v: Any) -> Optional[float]:
@@ -160,17 +194,17 @@ b.condition("chain.value.compare", version=1, provider="chain", label="Seuil d'u
 b.condition("chain.value.in", version=1, provider="chain", label="Valeur dans une liste",
             label_en="Value in a list", summary="si {value} est parmi {values}", summary_en="if {value} is in {values}",
             params={"type": "object", "required": ["value", "values"], "properties": {
-                "value": {"type": "string"}, "values": {"type": "array", "items": {"type": "string"}}}},
+                "value": {"type": "object"}, "values": {"type": "array", "items": {"type": "string"}}}},
             outputs={}, evaluate=_one_of)
 
 
 async def _wait(ctx: b.RunContext, params: dict) -> b.Outcome:
     until = utcnow() + timedelta(minutes=int(params["minutes"]))
-    return b.Outcome("waiting", output={"until": until.isoformat()})
+    return b.Outcome("waiting", output={"until": iso(until)})
 
 
 async def _wait_dry(ctx: b.RunContext, params: dict) -> b.Outcome:
-    return b.Outcome("ok", output={"until": (utcnow() + timedelta(minutes=int(params["minutes"]))).isoformat()})
+    return b.Outcome("ok", output={"until": iso(utcnow() + timedelta(minutes=int(params["minutes"])))})
 
 
 async def _if(ctx: b.RunContext, params: dict) -> b.Outcome:
@@ -187,9 +221,21 @@ async def _each(ctx: b.RunContext, params: dict) -> b.Outcome:
     return b.Outcome("ok", output={"count": len(items[:LOOP_MAX]), "items": items[:LOOP_MAX]})
 
 
+async def _opened(db, user, brick: b.Brick, cache: dict) -> bool:
+    keys = [f"{b.FEATURE_PREFIX}{brick.key}", *([brick.feature] if brick.feature else [])]
+    try:
+        return all([await cm_features.has(db, user, key, cache) for key in keys])
+    except cm_features.UnknownFeature:
+        return False
+
+
 async def _events(db, tenant) -> list[dict]:
-    return [{"value": x.key, "label": x.label} for x in b.catalog()
-            if x.kind == "trigger" and isinstance(x.source, (b.Outbox, b.Poll)) and b.usable(x)]
+    """Événements que la personne du tiroir peut attendre : déclencheurs `Outbox` ou `Poll` ouverts pour elle."""
+    user = await db.get(User, tenant.user_id) if tenant.user_id else None
+    en, cache = LANG.get() == "en", {}
+    return [{"value": x.key, "label": x.label_en if en else x.label} for x in b.catalog()
+            if x.kind == "trigger" and isinstance(x.source, (b.Outbox, b.Poll)) and b.usable(x)
+            and await _opened(db, user, x, cache)]
 
 
 b.source("chain.events", _events)

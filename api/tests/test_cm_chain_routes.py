@@ -6,6 +6,7 @@ from datetime import timedelta
 
 import httpx
 import pytest
+from sqlalchemy import select
 
 from app_admins import make_admin
 from src.core.config import settings
@@ -13,6 +14,7 @@ from src.core.database import get_db
 from src.core.security import AUTH_COOKIE_NAME, create_dashboard_token
 from src.core.time import utcnow
 from src.main import app
+from src.models.cm import CmGroup, CmGroupShare
 from src.models.cm_chain import CmChainRun, CmChainStep
 from src.models.user import User, UserApp
 from src.services import bricks as bricks_pkg
@@ -258,3 +260,68 @@ async def test_routine_sees_the_same_data_and_creates_inactive_rules(env):
         assert (await c.get(f"/api/cm/chain/rules/{made['id']}")).json() == one
         assert runs == [] == (await c.get(f"/api/cm/chain/rules/{made['id']}/runs")).json()
         assert (await c.get("/api/cm/chain/catalog")).json() == catalog
+
+
+async def test_shared_drawer_shows_no_automation(env):
+    owner = await _user(env)
+    reader = await _user(env, "reader@example.test")
+    group = CmGroup(owner_user_id=owner.id, name="Partagé")
+    env.add(group)
+    await env.flush()
+    env.add(CmGroupShare(group_id=group.id, email=reader.email, user_id=reader.id, role="admin", status="accepted"))
+    await env.commit()
+    async with _client(owner) as c:
+        rule = await _create(c)
+    env.add(CmChainRun(rule_id=rule["id"], rule_version=1, owner_user_id=owner.id, trigger_key="test.video.age",
+                       source_key="event:1", status="succeeded", started_at=utcnow()))
+    await env.commit()
+    run_id = (await env.execute(select(CmChainRun.id).where(CmChainRun.rule_id == rule["id"]))).scalar_one()
+    space = f"?org_id=-{owner.id}"
+    async with _client(reader) as c:
+        for method, path in (("GET", "/chain/rules"), ("GET", "/chain/catalog"), ("POST", "/chain/rules")):
+            kw = {"json": {"title": "x", "definition": DEFINITION}} if method == "POST" else {}
+            r = await c.request(method, f"/api/cm{path}{space}", **kw)
+            assert r.status_code == 403 and r.json()["detail"]["code"] == "chain_forbidden", (path, r.text)
+        for method, path in (("GET", ""), ("PATCH", ""), ("DELETE", ""), ("GET", "/runs"), ("GET", "/versions"),
+                             ("POST", "/enabled"), ("POST", "/reactivate"), ("POST", "/trial")):
+            kw = {"json": {"enabled": True, "title": "x"}} if method in ("PATCH", "POST") else {}
+            r = await c.request(method, f"/api/cm/chain/rules/{rule['id']}{path}{space}", **kw)
+            assert r.status_code == 404 and r.json()["detail"]["code"] == "rule_not_found", (path, r.text)
+        r = await c.get(f"/api/cm/chain/runs/{run_id}{space}")
+        assert r.status_code == 404 and r.json()["detail"]["code"] == "run_not_found"
+
+
+async def test_service_token_never_enables_deletes_or_tries(env):
+    u = await _user(env)
+    async with _client(token=SERVICE) as c:
+        made = (await c.post("/api/cm/routine/automations", json={"title": "r", "definition": DEFINITION})).json()
+        base = f"/api/cm/chain/rules/{made['id']}"
+        for method, path, body in (("POST", "/enabled", {"enabled": True}), ("POST", "/reactivate", None),
+                                   ("POST", "/trial", None), ("DELETE", "", None)):
+            r = await c.request(method, f"{base}{path}", json=body)
+            assert r.status_code == 403 and r.json()["detail"]["code"] == "chain_forbidden", (path, r.text)
+    async with _client(u) as c:
+        rule = (await c.get(base)).json()
+    assert rule["enabled"] is False and rule["last_trial"] is None
+
+
+async def test_routine_change_turns_an_active_rule_off(env):
+    u = await _user(env)
+    async with _client(u) as c:
+        rule = await _create(c, enabled=True)
+    changed = {**DEFINITION, "steps": [{"key": "test.post.add", "version": 1, "params": {"account": 7}}]}
+    async with _client(token=SERVICE) as c:
+        r = await c.patch(f"/api/cm/routine/automations/{rule['id']}", json={"title": "renommée"})
+        assert r.json()["enabled"] is True
+        r = await c.patch(f"/api/cm/routine/automations/{rule['id']}", json={"definition": changed})
+        assert r.status_code == 200 and (r.json()["enabled"], r.json()["version"]) == (False, 2)
+
+
+async def test_dates_are_utc_with_z(env):
+    u = await _user(env)
+    async with _client(u) as c:
+        rule = await _create(c)
+        trial = (await c.post(f"/api/cm/chain/rules/{rule['id']}/trial")).json()
+        versions = (await c.get(f"/api/cm/chain/rules/{rule['id']}/versions")).json()
+    assert rule["created_at"].endswith("Z") and rule["updated_at"].endswith("Z")
+    assert trial["at"].endswith("Z") and versions[0]["at"].endswith("Z")

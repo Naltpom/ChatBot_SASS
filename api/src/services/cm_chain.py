@@ -13,8 +13,9 @@ from sqlalchemy import select
 
 from src.core.time import utcnow
 from src.models.cm_chain import CmChainRule, CmChainRuleVersion, CmChainRun, CmChainStep
-from src.services import cm_bricks, cm_features
-from src.services.cm_chain_vars import check_params, invalid, variables
+from src.services import cm_bricks, cm_features, memberships
+from src.services.bricks import chain as chain_bricks
+from src.services.cm_chain_vars import MESSAGES, check_params, invalid, iso, variables
 
 logger = logging.getLogger(__name__)
 
@@ -31,10 +32,34 @@ RUNS_PAGE = 50
 Bricks = dict[str, cm_bricks.Brick]
 
 
+def forbidden() -> HTTPException:
+    return HTTPException(status.HTTP_403_FORBIDDEN, {"code": "chain_forbidden", "message": FORBIDDEN})
+
+
+def rule_not_found() -> HTTPException:
+    return HTTPException(status.HTTP_404_NOT_FOUND, {"code": "rule_not_found", "message": NOT_FOUND})
+
+
+def run_not_found() -> HTTPException:
+    return HTTPException(status.HTTP_404_NOT_FOUND, {"code": "run_not_found", "message": RUN_NOT_FOUND})
+
+
+async def allowed(db, user) -> bool:
+    """Chain Maker ouvert à la personne : admin de CM et droit `app_chain`."""
+    await memberships.load(db, user)
+    return cm_bricks.cm_admin(user) and await cm_features.has(db, user, "app_chain")
+
+
 async def require_access(db, user) -> None:
-    """Chain Maker : admin de CM et droit `app_chain` ; sinon 403."""
-    if not await cm_features.has(db, user, "app_chain") or not cm_bricks.cm_admin(user):
-        raise HTTPException(status.HTTP_403_FORBIDDEN, {"code": "chain_forbidden", "message": FORBIDDEN})
+    if not await allowed(db, user):
+        raise forbidden()
+
+
+def own_drawer(tenant, user) -> bool:
+    """Le tiroir entier de la personne. Un tiroir partagé n'ouvre que certains groupes, alors qu'une automatisation et
+    son journal couvrent tout le tiroir : Chain Maker n'y lit ni n'écrit rien."""
+    return (getattr(tenant, "org_id", None) is None and getattr(tenant, "owner_user_id", None) == user.id
+            and getattr(tenant, "allowed", None) is None)
 
 
 async def _has(db, user, key: str, cache: dict) -> bool:
@@ -123,6 +148,9 @@ def _block(node: Any, kind: str, bricks: Bricks, known: dict[str, str], activati
             raise invalid("brick_outdated", f"La brique {key} a changé : refaites ce bloc.", path)
         params = brick.migrate(dict(params), version)
     check_params(brick, params, known, activating=activating, path=f"{path}.params")
+    bad = chain_bricks.bad_param(key, params)
+    if bad:
+        raise invalid("type", MESSAGES["type"].format(name=bad), f"{path}.params.{bad}")
     out = {"key": key, "version": brick.version, "params": params}
     children = inner(brick) if inner else known
     for name in CHILD_LISTS:
@@ -182,9 +210,9 @@ def _title(title: Any) -> str:
     return text
 
 
-def _writable(tenant) -> None:
+def writable(tenant) -> None:
     if getattr(tenant, "cm_role", "admin") != "admin":
-        raise HTTPException(status.HTTP_403_FORBIDDEN, {"code": "chain_forbidden", "message": FORBIDDEN})
+        raise forbidden()
 
 
 async def list_rules(db, tenant) -> list[CmChainRule]:
@@ -196,7 +224,7 @@ async def get_rule(db, tenant, rule_id: int) -> CmChainRule:
     rule = (await db.execute(
         select(CmChainRule).where(CmChainRule.id == rule_id, tenant.where(CmChainRule)))).scalar_one_or_none()
     if rule is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, {"code": "rule_not_found", "message": NOT_FOUND})
+        raise rule_not_found()
     return rule
 
 
@@ -208,7 +236,7 @@ def _add_version(db, rule: CmChainRule, user) -> None:
 async def create_rule(db, user, tenant, *, title: Any, definition: Any, enabled: bool = False,
                       via: str = "site") -> CmChainRule:
     """Règle neuve en version 1 ; créée par la routine, elle reste inactive."""
-    _writable(tenant)
+    writable(tenant)
     if via not in VIAS:
         raise invalid("created_via", "Origine inconnue.", "created_via")
     enabled = bool(enabled) and via != "routine"
@@ -224,30 +252,34 @@ async def create_rule(db, user, tenant, *, title: Any, definition: Any, enabled:
     return rule
 
 
-async def update_rule(db, user, tenant, rule_id: int, *, title: Any = None, definition: Any = None) -> CmChainRule:
-    """Titre ou définition ; une définition changée passe la règle à la version suivante."""
-    _writable(tenant)
+async def update_rule(db, user, tenant, rule_id: int, *, title: Any = None, definition: Any = None,
+                      via: str = "site") -> CmChainRule:
+    """Titre ou définition ; une définition changée passe la règle à la version suivante. Changée par la routine,
+    la règle repasse inactive : une personne doit la revoir avant qu'elle joue."""
+    writable(tenant)
     rule = await get_rule(db, tenant, rule_id)
     if title is not None:
         rule.title = _title(title)
     if definition is not None:
-        checked = check_definition(definition, await open_bricks(db, user), activating=rule.enabled)
+        by_routine = via == "routine"
+        checked = check_definition(definition, await open_bricks(db, user), activating=rule.enabled and not by_routine)
         if checked != rule.definition:
             rule.definition, rule.version = checked, rule.version + 1
+            rule.enabled = rule.enabled and not by_routine
             _add_version(db, rule, user)
     await db.commit()
     return rule
 
 
 async def delete_rule(db, tenant, rule_id: int) -> None:
-    _writable(tenant)
+    writable(tenant)
     await db.delete(await get_rule(db, tenant, rule_id))
     await db.commit()
 
 
 async def set_enabled(db, user, tenant, rule_id: int, enabled: bool) -> CmChainRule:
     """Activer vérifie la définition (briques ouvertes, champs complétés) ; désactiver ne vérifie rien."""
-    _writable(tenant)
+    writable(tenant)
     rule = await get_rule(db, tenant, rule_id)
     if enabled:
         check_definition(rule.definition, await open_bricks(db, user), activating=True)
@@ -258,7 +290,7 @@ async def set_enabled(db, user, tenant, rule_id: int, enabled: bool) -> CmChainR
 
 async def reactivate(db, user, tenant, rule_id: int) -> CmChainRule:
     """Règle bloquée ou arrêtée remise en marche, seulement si toutes ses briques sont de nouveau ouvertes."""
-    _writable(tenant)
+    writable(tenant)
     rule = await get_rule(db, tenant, rule_id)
     if rule.status in ("blocked", "stopped"):
         check_definition(rule.definition, await open_bricks(db, user), activating=rule.enabled)
@@ -287,23 +319,19 @@ async def runs(db, tenant, rule_id: int, before: Optional[int] = None) -> list[C
 async def get_run(db, tenant, run_id: int) -> tuple[CmChainRun, list[CmChainStep]]:
     run = await db.get(CmChainRun, run_id)
     if run is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, {"code": "run_not_found", "message": RUN_NOT_FOUND})
+        raise run_not_found()
     await get_rule(db, tenant, run.rule_id)
     steps = (await db.execute(select(CmChainStep).where(CmChainStep.run_id == run_id)
                               .order_by(CmChainStep.idx, CmChainStep.id))).scalars()
     return run, list(steps)
 
 
-def _iso(d) -> Optional[str]:
-    return d.isoformat() if d else None
-
-
 def run_out(run: CmChainRun, steps: Optional[list[CmChainStep]] = None) -> dict:
-    """Exécution ; `reason_code` est le code de `error` (« brick_missing:content.video.age » → « brick_missing »)."""
+    """Exécution ; `reason_code` est le code de `error` (« brick_missing:chain.clock.daily » → « brick_missing »)."""
     out = {"id": run.id, "rule_id": run.rule_id, "rule_version": run.rule_version, "trigger_key": run.trigger_key,
            "parent_run_id": run.parent_run_id, "depth": run.depth, "status": run.status,
-           "reason_code": run.error.split(":")[0] if run.error else None, "resume_at": _iso(run.resume_at),
-           "error": run.error, "started_at": _iso(run.started_at), "finished_at": _iso(run.finished_at)}
+           "reason_code": run.error.split(":")[0] if run.error else None, "resume_at": iso(run.resume_at),
+           "error": run.error, "started_at": iso(run.started_at), "finished_at": iso(run.finished_at)}
     if steps is not None:
         out["steps"] = [step_out(s) for s in steps]
     return out
@@ -312,16 +340,16 @@ def run_out(run: CmChainRun, steps: Optional[list[CmChainStep]] = None) -> dict:
 def step_out(step: CmChainStep) -> dict:
     return {"idx": step.idx, "brick_key": step.brick_key, "brick_version": step.brick_version, "status": step.status,
             "reason_code": step.reason_code, "input": step.input, "output": step.output, "attempts": step.attempts,
-            "started_at": _iso(step.started_at), "finished_at": _iso(step.finished_at)}
+            "started_at": iso(step.started_at), "finished_at": iso(step.finished_at)}
 
 
 def rule_out(rule: CmChainRule) -> dict:
     return {"id": rule.id, "title": rule.title, "enabled": rule.enabled, "status": rule.status,
             "blocked_reason": rule.blocked_reason, "definition": rule.definition, "version": rule.version,
-            "failures_in_row": rule.failures_in_row, "muted_count": rule.muted_count, "muted_at": _iso(rule.muted_at),
-            "last_trial": rule.last_trial, "created_via": rule.created_via, "created_at": _iso(rule.created_at),
-            "updated_at": _iso(rule.updated_at)}
+            "failures_in_row": rule.failures_in_row, "muted_count": rule.muted_count, "muted_at": iso(rule.muted_at),
+            "last_trial": rule.last_trial, "created_via": rule.created_via, "created_at": iso(rule.created_at),
+            "updated_at": iso(rule.updated_at)}
 
 
 def version_out(v: CmChainRuleVersion) -> dict:
-    return {"version": v.version, "definition": v.definition, "by_user_id": v.by_user_id, "at": _iso(v.at)}
+    return {"version": v.version, "definition": v.definition, "by_user_id": v.by_user_id, "at": iso(v.at)}

@@ -72,7 +72,10 @@ Toutes les fonctions d'exécution sont des coroutines.
   un échec peut porter le code d'erreur de la plateforme.
 - `event` : `Emitted(key, drawer, subject=None, data={}, dedup=None)`, mêmes champs que `cm_events.emit` ;
   `Emitted.from_row(row)` le tire d'une ligne `cm_events`.
-- `Poll.fn(db, since, until)` et `history(db, since, until)` rendent la liste des `Emitted` de la fenêtre ; `history`
+- `Poll.fn(db, since, until)` et `history(db, since, until)` rendent la liste des `Emitted` de la fenêtre. Le moteur
+  relit chaque fenêtre de `Poll.fn` à partir de `POLL_MARGIN` (10 min) avant le passage précédent : chaque `Emitted`
+  de `Poll.fn` porte un `dedup` stable (le même pour le même fait à chaque relecture), sinon il serait joué deux fois ;
+  `history`
   sert à l'essai.
 
 ### Sources de choix
@@ -240,21 +243,26 @@ Code : `cm_chain_engine.py` (tick, appelé chaque minute par `cm_jobs.tick`), `c
 
 ### Tick
 
-1. Sources `Poll` des déclencheurs utilisés, chacune toutes les `every` (curseur `poll:<clé>`) : leurs événements
-   sont émis dans `cm_events`.
-2. Horloge : chaque occurrence d'un déclencheur `Clock` d'une règle active depuis le tick précédent (curseur `clock`),
-   jamais avant la dernière modification de la règle, est émise dans `cm_events` (dedup `clock:<règle>:<instant>`,
-   `data.rule_id` : seule cette règle la prend).
-3. Événements : fenêtre glissante d'`occurred_at`, relue à partir de `LAG` (10 min) avant la borne du tick précédent
-   (curseur `events`), car un événement peut être validé après un plus récent. Lots de `BATCH` (500), budget `BUDGET`
-   (40 s) ; le reste attend le tick suivant.
-4. Reprise des exécutions en attente : événement attendu trouvé dans les lots, ou `resume_at` passé.
+1. Exécutions `running` depuis plus de `STALE` (1 h ; pour une reprise, depuis son début) : `failed`, `internal`
+   (processus arrêté en route).
+2. Sources `Poll` des déclencheurs utilisés, chacune toutes les `every` (curseur `poll:<clé>`), fenêtre ouverte
+   `POLL_MARGIN` avant le passage précédent : leurs événements sont émis dans `cm_events`.
+3. Horloge : la dernière occurrence d'un déclencheur `Clock` d'une règle active depuis le tick précédent (curseur
+   `clock`), jamais avant la dernière modification de la règle, est émise dans `cm_events` (dedup
+   `clock:<règle>:<instant>`, `data.rule_id` : seule cette règle la prend, `data.at` : l'instant). Après une panne,
+   une seule exécution rattrape les occurrences manquées.
+4. Événements : fenêtre glissante d'`occurred_at`, relue à partir de `LAG` (10 min) avant la borne du tick précédent
+   (curseur `events`), car un événement peut être validé après un plus récent ; seules les clés d'un déclencheur
+   actif ou d'une attente sont lues. Lots de `BATCH` (500), budget `BUDGET` (40 s) ; budget atteint, le tick suivant
+   reprend juste après le dernier événement lu (curseur `events:after`).
+5. Reprise des exécutions en attente : événement attendu trouvé dans les lots, ou `resume_at` passé.
 
 ### Exécution unique et garde-fous
 
 - Une exécution par (règle, `event:<id>`) : réservée par `INSERT … ON CONFLICT DO NOTHING`. Une reprise est réservée
   par `UPDATE … WHERE status = 'waiting'`. Deux ticks ou deux workers ne jouent jamais deux fois la même chose.
-- `HOURLY_CAP` (60) exécutions par heure et par règle ; au-delà : `skipped`, `hourly_cap`.
+- `HOURLY_CAP` (60) exécutions jouées (`running`, `waiting`, `succeeded`, `failed`) par heure et par règle ; les
+  exécutions `skipped` (conditions non remplies…) ne comptent pas ; au-delà : `skipped`, `hourly_cap`.
 - Anti-boucle : un événement sur un objet produit par une règle (`cm_chain_produced`) ne la redéclenche pas ;
   profondeur = celle de l'exécution qui a produit l'objet + 1, refusée à `MAX_DEPTH` (3) : `depth_max`.
 - `MAX_FAILURES` (5) échecs de suite : règle `stopped`, une notification ; une réussite remet le compte à zéro.
@@ -262,7 +270,10 @@ Code : `cm_chain_engine.py` (tick, appelé chaque minute par `cm_jobs.tick`), `c
   par blocage ; « Réactiver » seulement quand toutes ses briques sont revenues.
 - Déclencheur coupé pour la personne : rien ne part, `muted_count` compte les événements. Action coupée : étape
   `skipped`, `brick_cut`, la suite n'est pas jouée.
-- Droits relus à chaque exécution et à chaque reprise (`cm_tenant`) ; tiroir perdu : `access_removed`.
+- `MAX_FAILURES` compte aussi les exécutions interrompues (`internal`).
+- Droits relus à chaque exécution et à chaque reprise : tiroir (`cm_tenant`), admin de CM et droit `app_chain` de la
+  personne de la règle. Tiroir perdu : `access_removed`. Personne qui n'a plus Chain Maker : aucun déclenchement, et
+  une exécution en attente reprend en `skipped`, `access_removed`.
 
 ### Statuts et raisons
 
@@ -273,9 +284,10 @@ Code : `cm_chain_engine.py` (tick, appelé chaque minute par `cm_jobs.tick`), `c
 | étape | `ok`, `skipped`, `failed`, `waiting` |
 
 La raison d'une exécution est dans `error`, celle d'une étape dans `reason_code` : un code de `Reason`, plus
-`condition_false` (conditions non remplies), `internal` (exécution interrompue), le nom de l'exception d'une brique
+`condition_false` (conditions non remplies), `internal` (exécution interrompue), `state_lost` (état d'attente coupé,
+voir « Attente et reprise »), le nom de l'exception d'une brique
 qui lève, ou le texte rendu par la brique. Pour une brique en cause, l'exécution porte `<code>:<clé>`
-(`brick_missing:content.video.age`).
+(`brick_missing:chain.clock.daily`).
 
 ### Variables
 
@@ -284,23 +296,31 @@ qui lève, ou le texte rendu par la brique. Pour une brique en cause, l'exécuti
 un bloc de contrôle y met ses propres sorties. Gabarits : `{{trigger.post.id}}`, `{{steps.1.result}}`. Pendant une
 boucle, `steps.<n>.item` et `steps.<n>.index` (n : étape de premier niveau qui la contient) portent l'élément en
 cours. Une sous-étape (`then`, `else`, `steps`) peut citer les sorties de son bloc de premier niveau, `item` et
-`index` compris. `run.vars` garde `ctx.vars` borné à 20 000 caractères.
+`index` compris. `run.vars` garde `ctx.vars` borné à 20 000 caractères (textes et listes coupés, sinon
+`{"truncated": true}`). Une variable `datetime` rendue par une brique `chain` est en ISO UTC avec « Z »
+(`2026-07-14T20:00:00Z`).
 
 ### Attente et reprise
 
 - Une brique qui rend `Outcome("waiting", output={"until": <ISO>})` met l'exécution en `waiting`, `resume_at` = `until`.
 - `resume_on` garde le chemin du bloc qui attend (`[2]`, `[1, "then", 0]`, `[0, "steps", <élément>, 1]`), le numéro
   de la dernière étape du journal, les listes des boucles, l'événement déclencheur et, pour `chain.flow.wait_event`,
-  l'attente : `{"key", "since", "subjects"}`.
+  l'attente : `{"key", "since", "subjects"}`. Seules les listes des boucles et les données de l'événement sont
+  bornées à 20 000 caractères ; le chemin, le numéro et l'attente jamais.
 - Reprise : définition de la version qui a commencé (`rule_version`), variables du déclencheur relues par son `run`
-  (une cible « toujours en échec » se lit après l'attente), puis le bloc qui suit celui qui attendait.
+  (une cible « toujours en échec » se lit après l'attente ; données de l'événement coupées : celles gardées dans
+  `run.vars`), puis le bloc qui suit celui qui attendait.
+- État inutilisable (chemin absent, `run.vars` coupé, ou liste coupée de la boucle où l'on attend) : exécution
+  `failed`, `state_lost`, sans rien rejouer.
 - `chain.flow.wait_event` reprend au premier événement de la clé attendue, du même tiroir, postérieur au début de
   l'attente et dont le sujet est accepté ; sa sortie porte `subject.id` et `data`. Délai passé : exécution `skipped`,
   `timeout`.
 
 ### Blocs et briques `chain`
 
-Heures et jours à l'heure de Paris, `HH:MM`.
+Heures et jours à l'heure de Paris, `HH:MM`. Une heure (`time`, `start`, `end`) ou une date (`at`) mal formée est
+refusée à l'enregistrement : 422 `type`, `path` sur le paramètre (une variable `{{…}}` n'est vérifiée qu'à
+l'exécution).
 
 | clé | type | paramètres | effet |
 |---|---|---|---|
@@ -310,9 +330,9 @@ Heures et jours à l'heure de Paris, `HH:MM`.
 | `chain.time.window` | condition | `start`, `end`, `days` | maintenant dans la plage (elle peut passer minuit) |
 | `chain.runs.daily_max` | condition | `max` | moins de `max` exécutions jouées aujourd'hui (`running`, `waiting`, `succeeded`, `failed`) |
 | `chain.value.compare` | condition | `value`, `op` (`=`, `!=`, `>`, `>=`, `<`, `<=`), `than` | seuil d'un chiffre |
-| `chain.value.in` | condition | `value`, `values` | valeur (texte) parmi la liste |
+| `chain.value.in` | condition | `value` (toute variable : compte, groupe, plateforme, texte…), `values` | valeur, comparée comme texte, parmi la liste |
 | `chain.flow.wait` | contrôle | `minutes` | attendre |
-| `chain.flow.wait_event` | contrôle | `event` (source `chain.events`), `same` (`subject` : même sujet que le déclencheur, `produced` : un objet produit par l'exécution, `none`), `minutes` (délai maximal) | attendre un événement |
+| `chain.flow.wait_event` | contrôle | `event` (source `chain.events` : déclencheurs `Outbox` ou `Poll` ouverts à la personne, libellés dans sa langue), `same` (`subject` : même sujet que le déclencheur, `produced` : un objet produit par l'exécution, `none`), `minutes` (délai maximal) | attendre un événement |
 | `chain.flow.if` | contrôle | `value`, `op`, `than` | sous-étapes `then` si vrai, `else` sinon ; sortie `result` |
 | `chain.flow.stop` | contrôle | aucun | fin de l'exécution, `succeeded` |
 | `chain.flow.for_each` | contrôle | `items` (liste, 50 éléments au plus) | sous-étapes `steps` pour chaque élément ; sorties `count`, `items` |
@@ -323,6 +343,13 @@ Comparaison : deux nombres se comparent comme nombres ; sinon comme textes, `=` 
 notifications passent par `cm_push.notify_person(…, "chain", data={"rule_id", "run_id"}, group="chain:<règle>")` :
 cloche, téléphone, navigateur selon les réglages de la personne, et un e-mail par règle dans la fenêtre du type
 si elle l'a gardé. Chaque brique a son `dry_run` ; pendant un essai, une attente ne suspend rien.
+
+### Journal
+
+Chaque étape jouée est notée dans `cm_chain_steps` avec son entrée (paramètres rendus) et sa sortie, bornées à 20 000
+caractères et expurgées : la valeur de toute clé dont le nom contient `token`, `secret`, `password`, `passwd`,
+`authorization`, `bearer`, `api_key`, `signature`, `cookie`, `credential` ou `private_key` (sans tenir compte de la
+casse, à toute profondeur) devient `"***"`.
 
 ### Essai sur 7 jours
 
@@ -337,7 +364,8 @@ Code : `cm_chain_trial.py`. L'essai rejoue la version enregistrée de la règle 
 - un passage est un événement dont les conditions sont remplies ; les étapes des 10 derniers passages sont jouées par
   `dry_run` (`ctx.dry` vrai ; une action d'effet `none` sans `dry_run` par son `run`) ;
 - seule écriture : `rule.last_trial = {version, count, examples, at}` (`updated_at` inchangé). Un exemple :
-  `{at, trigger: {variables}, steps: [{key, status, reason, input, output}]}`, du plus récent au plus ancien.
+  `{at, trigger: {variables}, steps: [{key, status, reason, input, output}]}`, du plus récent au plus ancien ;
+  variables du déclencheur, entrées et sorties expurgées comme le journal (« Journal »).
 - La définition doit pouvoir être activée (briques ouvertes, aucun champ à compléter) : sinon 422, comme à
   l'activation.
 
@@ -345,7 +373,12 @@ Code : `cm_chain_trial.py`. L'essai rejoue la version enregistrée de la règle 
 
 Routeur `api/src/routers/cm_chain.py`, préfixe `/api/cm`. Toutes les routes passent par `cm_launch.gate`, puis
 `cm_chain.require_access` : admin de CM et droit `app_chain`, sinon 403 `{code: "chain_forbidden"}`. Le tiroir est
-celui de `org_id` (paramètre de requête facultatif, comme les autres routes de cm). Types des réponses :
+celui de `org_id` (paramètre de requête facultatif, comme les autres routes de cm), et seulement le tiroir entier de
+la personne : un tiroir partagé avec elle (`org_id=-N`, restreint à des groupes) n'ouvre aucune automatisation,
+puisqu'une automatisation et son journal couvrent tout le tiroir. Un autre tiroir rend 403 `chain_forbidden` au
+catalogue, à la liste et à la création, et 404 `rule_not_found` (ou `run_not_found`) aux routes d'une
+automatisation ou d'une exécution. Les dates des réponses (`created_at`, `started_at`, `at`…) sont en ISO UTC avec
+« Z ». Types des réponses :
 `shared/cm-core/chain.ts` (`Catalog`, `Rule`, `RuleVersion`, `Trial`, `Run`, `Step`).
 
 | méthode et chemin | corps | réponse |
@@ -365,7 +398,10 @@ celui de `org_id` (paramètre de requête facultatif, comme les autres routes de
 
 - `Rule` : `{id, title, enabled, status, blocked_reason, definition, version, failures_in_row, muted_count, muted_at,
   last_trial, created_via, created_at, updated_at}`. `created_via` : `routine` avec le jeton de service, `app` avec
-  `X-Chapote-App: cm-mobile`, sinon `site`. Créée par la routine, une règle est toujours inactive.
+  `X-Chapote-App: cm-mobile`, sinon `site`. Créée par la routine, une règle est toujours inactive ; une définition
+  changée par la routine (`PATCH` avec le jeton de service) la repasse inactive.
+- Activer ou désactiver, réactiver, essayer et supprimer restent aux personnes : avec le jeton de service, 403
+  `chain_forbidden`.
 - `Run` : `{id, rule_id, rule_version, trigger_key, parent_run_id, depth, status, reason_code, resume_at, error,
   started_at, finished_at}` ; `reason_code` est le code de `error`, avant « : ». `Step` : `{idx, brick_key,
   brick_version, status, reason_code, input, output, attempts, started_at, finished_at}`.

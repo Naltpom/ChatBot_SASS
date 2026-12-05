@@ -7,7 +7,7 @@ EXAMPLES derniers passages sont jouées par `dry_run`. Seule écriture : `rule.l
 from __future__ import annotations
 
 import logging
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta
 from typing import Any, Optional
 
 from sqlalchemy import select, update
@@ -19,7 +19,7 @@ from src.services import cm_bricks, cm_chain
 from src.services import cm_chain_runner as runner
 from src.services.bricks import chain as chain_bricks
 from src.services.cm_bricks import Emitted, Outcome, RunContext
-from src.services.cm_chain_vars import render
+from src.services.cm_chain_vars import iso, parse_iso, render
 
 logger = logging.getLogger(__name__)
 
@@ -41,10 +41,9 @@ def _mine(rule: CmChainRule, drawer: tuple) -> bool:
 def _at(event: Emitted) -> Optional[datetime]:
     """Instant d'un événement de `history` : `data.at` (ISO), sinon inconnu."""
     try:
-        at = datetime.fromisoformat(str(event.data.get("at")))
+        return parse_iso(str(event.data.get("at")))
     except ValueError:
         return None
-    return at.astimezone(timezone.utc).replace(tzinfo=None) if at.tzinfo else at
 
 
 async def _events(db, rule: CmChainRule, brick: cm_bricks.Brick, params: dict, since: datetime, until: datetime
@@ -52,7 +51,7 @@ async def _events(db, rule: CmChainRule, brick: cm_bricks.Brick, params: dict, s
     """Événements de la fenêtre, du plus ancien au plus récent, avec leur instant quand il est connu."""
     drawer = (rule.organization_id, rule.owner_user_id)
     if isinstance(brick.source, cm_bricks.Clock):
-        return [(at, Emitted(brick.key, drawer, data={"rule_id": rule.id, "at": at.isoformat()}))
+        return [(at, Emitted(brick.key, drawer, data=chain_bricks.clock_data(rule.id, at)))
                 for at in chain_bricks.occurrences(brick.key, params, since, until)][:MAX_EVENTS]
     if isinstance(brick.source, cm_bricks.Poll) and brick.history is not None:
         found = [(_at(e), e) for e in await brick.history(db, since, until) if _mine(rule, e.drawer)]
@@ -64,18 +63,6 @@ async def _events(db, rule: CmChainRule, brick: cm_bricks.Brick, params: dict, s
         query = query.where(CmEvent.organization_id.is_(None), CmEvent.owner_user_id == rule.owner_user_id)
     rows = (await db.execute(query.order_by(CmEvent.occurred_at, CmEvent.id).limit(MAX_EVENTS))).scalars()
     return [(row.occurred_at, Emitted.from_row(row)) for row in rows]
-
-
-def _in_window(params: dict, at: datetime) -> bool:
-    """`chain.time.window` à l'instant de l'événement rejoué, et non à l'heure de l'essai."""
-    now = chain_bricks.local(at)
-    start, end = chain_bricks._hm(params.get("start")), chain_bricks._hm(params.get("end"))
-    if start is None or end is None:
-        return False
-    if params.get("days") and chain_bricks.DAYS[now.weekday()] not in params["days"]:
-        return False
-    moment = now.time().replace(second=0, microsecond=0)
-    return start <= moment < end if start <= end else moment >= start or moment < end
 
 
 async def _check(node: Any, ctx: RunContext, bricks: Bricks, values: dict, at: Optional[datetime],
@@ -94,7 +81,7 @@ async def _check(node: Any, ctx: RunContext, bricks: Bricks, values: dict, at: O
     if at is not None and brick.key == DAILY_MAX:
         return per_day.get(chain_bricks.local(at).date(), 0) < int(params.get("max") or 0)
     if at is not None and brick.key == WINDOW:
-        return _in_window(params, at)
+        return chain_bricks.in_window(params, at)
     return bool(await brick.evaluate(ctx, params))
 
 
@@ -117,7 +104,7 @@ async def _steps(nodes: list, ctx: RunContext, bricks: Bricks, values: dict, out
         params = render(node.get("params") or {}, values)
         outcome = await _dry(brick, ctx, params)
         out.append({"key": brick.key, "status": outcome.status, "reason": outcome.reason,
-                    "input": runner.redact(params), "output": outcome.output})
+                    "input": runner.redact(params), "output": runner.redact(outcome.output)})
         if top is None:
             ctx.vars["steps"].append(dict(outcome.output))
             values.update({f"steps.{n}.{k}": v for k, v in outcome.output.items()})
@@ -138,7 +125,7 @@ async def _steps(nodes: list, ctx: RunContext, bricks: Bricks, values: dict, out
 async def trial(db, user, tenant, rule_id: int) -> dict:
     """Rejoue la règle sur DAYS jours ; rend et garde dans `last_trial` `{version, count, examples, at}`. 422 si la
     règle ne pourrait pas être activée (brique indisponible, champ à compléter)."""
-    cm_chain._writable(tenant)
+    cm_chain.writable(tenant)
     rule = await cm_chain.get_rule(db, tenant, rule_id)
     bricks = await cm_chain.open_bricks(db, user)
     definition = cm_chain.check_definition(rule.definition, bricks, activating=True)
@@ -171,8 +158,8 @@ async def trial(db, user, tenant, rule_id: int) -> dict:
                          vars={"trigger": tvars, "steps": []})
         steps: list = []
         await _steps(definition["steps"], ctx, bricks, dict(values), steps)
-        examples.append(runner.bounded({"at": at.isoformat() if at else None, "trigger": tvars, "steps": steps}))
-    result = {"version": rule.version, "count": len(passages), "examples": examples, "at": until.isoformat()}
+        examples.append(runner.bounded({"at": iso(at), "trigger": runner.redact(tvars), "steps": steps}))
+    result = {"version": rule.version, "count": len(passages), "examples": examples, "at": iso(until)}
     await db.execute(update(CmChainRule).where(CmChainRule.id == rule.id)
                      .values(last_trial=result, updated_at=CmChainRule.updated_at))
     await db.commit()

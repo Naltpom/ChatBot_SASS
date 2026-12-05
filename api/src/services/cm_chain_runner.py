@@ -5,13 +5,13 @@ garde-fous de la règle et notifications.
 `ctx.vars` : `{"trigger": {sortie: valeur}, "steps": [sorties de l'étape 1, …, de l'étape N]}` (étapes de premier
 niveau) ; les gabarits sont rendus sur les noms complets à plat (`trigger.video.id`, `steps.1.post.id`). Une
 exécution en attente garde dans `resume_on` le chemin du bloc qui attend (`[2, "then", 0]`, `[1, "steps", 3, 0]`
-pour le 4ᵉ élément d'une boucle), l'événement déclencheur et les listes des boucles. Contrat : docs/CM_CHAIN.md."""
+pour le 4ᵉ élément d'une boucle), l'événement déclencheur et les listes des boucles ; seules ces listes et les données
+de l'événement sont bornées, le chemin jamais. Contrat : docs/CM_CHAIN.md."""
 from __future__ import annotations
 
 import json
 import logging
 from dataclasses import dataclass, field
-from datetime import datetime
 from typing import Any, Awaitable, Callable, Iterable, Optional, Union
 
 from sqlalchemy import select, update
@@ -20,9 +20,9 @@ from src.core.time import utcnow
 from src.i18n import tr, trf
 from src.models.cm_chain import CmChainProduced, CmChainRule, CmChainRuleVersion, CmChainRun, CmChainStep
 from src.models.user import User
-from src.services import cm_bricks, cm_push, cm_tenant
+from src.services import cm_bricks, cm_chain, cm_push, cm_tenant, memberships
 from src.services.cm_bricks import Emitted, Outcome, Reason, RunContext
-from src.services.cm_chain_vars import render
+from src.services.cm_chain_vars import parse_iso, render
 
 logger = logging.getLogger(__name__)
 
@@ -30,8 +30,11 @@ MAX_FAILURES = 5
 VARS_MAX = 20_000
 TEXT_MAX = 500
 LIST_MAX = 50
-SECRET_WORDS = ("token", "secret", "password", "authorization", "api_key", "signature")
+SECRET_WORDS = ("token", "secret", "password", "passwd", "authorization", "bearer", "api_key", "signature", "cookie",
+                "credential", "private_key")
+TRUNCATED = {"truncated": True}
 CONDITION_FALSE = "condition_false"
+STATE_LOST = "state_lost"
 FLOW_IF = "chain.flow.if"
 FLOW_EACH = "chain.flow.for_each"
 FLOW_STOP = "chain.flow.stop"
@@ -103,15 +106,16 @@ def _clip(value: Any) -> Any:
 
 
 def bounded(value: Any) -> Any:
-    """Valeur JSON de VARS_MAX caractères au plus : textes et listes coupés, sinon `{"truncated": true}`."""
+    """Valeur JSON de VARS_MAX caractères au plus : textes et listes coupés, sinon TRUNCATED."""
     data = json.loads(json.dumps(value, default=str))
     if len(json.dumps(data)) <= VARS_MAX:
         return data
     data = _clip(data)
-    return data if len(json.dumps(data)) <= VARS_MAX else {"truncated": True}
+    return data if len(json.dumps(data)) <= VARS_MAX else dict(TRUNCATED)
 
 
 def redact(value: Any) -> Any:
+    """Valeur à montrer dans un journal ou un essai : toute clé qui nomme un secret (SECRET_WORDS) masquée."""
     if isinstance(value, dict):
         return {k: "***" if any(w in str(k).lower() for w in SECRET_WORDS) else redact(v) for k, v in value.items()}
     if isinstance(value, list):
@@ -119,11 +123,18 @@ def redact(value: Any) -> Any:
     return value
 
 
+async def may_run(db, owner: User) -> bool:
+    """Chain Maker toujours ouvert à la personne (admin de CM, `app_chain`), adhésions relues en base."""
+    await memberships.load(db, owner, refresh=True)
+    return await cm_chain.allowed(db, owner)
+
+
 async def who(db, rule: CmChainRule) -> tuple[Optional[User], Optional[cm_tenant.Tenant]]:
-    """Personne de l'automatisation et son tiroir relu par cm_tenant ; tiroir None si elle n'y a plus accès."""
+    """Personne de l'automatisation et son tiroir relu par cm_tenant ; tiroir None si elle n'y a plus accès ou n'a
+    plus Chain Maker."""
     user_id = rule.user_id or rule.owner_user_id
     owner = await db.get(User, user_id, populate_existing=True) if user_id else None
-    if owner is None or not owner.is_active:
+    if owner is None or not owner.is_active or not await may_run(db, owner):
         return owner, None
     return owner, await cm_tenant.tenant_of(db, owner, rule)
 
@@ -155,14 +166,14 @@ def _step(run: CmChainRun, idx: int, block: dict, brick: Optional[cm_bricks.Bric
     return CmChainStep(run_id=run.id, idx=idx, brick_key=str(block.get("key"))[:80],
                        brick_version=brick.version if brick else int(block.get("version") or 0), status=status,
                        reason_code=reason[:80] if reason else None, input=bounded(redact(params or {})),
-                       output=bounded(output or {}), attempts=1 if status != "skipped" else 0,
+                       output=bounded(redact(output or {})), attempts=1 if status != "skipped" else 0,
                        started_at=now, finished_at=None if status == "waiting" else now)
 
 
 async def _finish(db, run: CmChainRun, status: str, error: Optional[str]) -> None:
     run.status, run.error = status, error
     if status != "waiting":
-        run.finished_at = utcnow()
+        run.finished_at, run.resume_at = utcnow(), None
     await db.commit()
 
 
@@ -189,7 +200,7 @@ async def block(db, rule: CmChainRule, reason: str, run_id: int) -> None:
         await notify(db, rule_id, user_id, title, run_id, "blocked")
 
 
-async def _count(db, rule: CmChainRule, status: str, run_id: int) -> None:
+async def count_run(db, rule: CmChainRule, status: str, run_id: int) -> None:
     """N échecs de suite arrêtent la règle (une notification) ; une réussite remet le compte à zéro."""
     rule_id, user_id, title = rule.id, rule.user_id or rule.owner_user_id, rule.title
     keep = {"updated_at": CmChainRule.updated_at}
@@ -208,6 +219,15 @@ async def _count(db, rule: CmChainRule, status: str, run_id: int) -> None:
                 await notify(db, rule_id, user_id, title, run_id, "stopped")
             return
     await db.commit()
+
+
+def _lost(state: dict, saved_vars: Any) -> bool:
+    """L'état d'une attente ne permet plus de reprendre au bon endroit : chemin absent, variables coupées, ou liste
+    d'une boucle coupée alors que l'attente est dans cette boucle."""
+    at = state.get("at")
+    if not isinstance(at, list) or not at or saved_vars == TRUNCATED:
+        return True
+    return "steps" in at and state.get("loops") == TRUNCATED
 
 
 def _event_json(event: Emitted) -> dict:
@@ -311,12 +331,13 @@ class _Play:
             return Outcome("failed", reason=type(e).__name__)
 
     async def wait(self, path: list, brick: cm_bricks.Brick, params: dict, outcome: Outcome) -> tuple:
-        state = {"at": path, "idx": self.idx, "loops": self.loops, "event": _event_json(self.event)}
+        event = {**_event_json(self.event), "data": bounded(self.event.data)}
+        state = {"at": path, "idx": self.idx, "loops": bounded(self.loops), "event": event}
         if brick.key == FLOW_WAIT_EVENT:
             state["wait"] = {"key": params.get("event"), "since": utcnow().isoformat(),
                              "subjects": await self.subjects(params.get("same") or "subject")}
-        self.run.resume_at = datetime.fromisoformat(outcome.output["until"])
-        self.run.resume_on = bounded(state)
+        self.run.resume_at = parse_iso(outcome.output["until"])
+        self.run.resume_on = state
         return "waiting", None
 
     async def subjects(self, same: str) -> Optional[list]:
@@ -369,7 +390,7 @@ async def _prepare(db, run: CmChainRun, catalog: Bricks, opened_of: OpenedOf, fr
 async def _close(db, rule: CmChainRule, run: CmChainRun, ctx: RunContext, status: str, reason: Optional[str]) -> str:
     run.vars = bounded(ctx.vars)
     await _finish(db, run, status, reason)
-    await _count(db, rule, status, run.id)
+    await count_run(db, rule, status, run.id)
     return status
 
 
@@ -395,7 +416,9 @@ async def execute(db, run: CmChainRun, event: Emitted, catalog: Bricks, opened_o
 
 async def resume(db, run: CmChainRun, catalog: Bricks, opened_of: OpenedOf, woke: Optional[Emitted]) -> str:
     """Reprend l'exécution en attente `run`, que le moteur vient de passer à « running » : délai écoulé, ou `woke`,
-    l'événement attendu. Les variables du déclencheur sont relues avant de continuer."""
+    l'événement attendu. Les variables du déclencheur sont relues avant de continuer (celles de l'exécution si les
+    données de l'événement ont été coupées) ; un état d'attente inutilisable clôt l'exécution en `state_lost`, sans
+    rien rejouer."""
     state, run.resume_on = dict(run.resume_on or {}), None
     waiting = (await db.execute(select(CmChainStep).where(CmChainStep.run_id == run.id, CmChainStep.status == "waiting")
                                 .order_by(CmChainStep.idx.desc()))).scalars().first()
@@ -412,14 +435,21 @@ async def resume(db, run: CmChainRun, catalog: Bricks, opened_of: OpenedOf, woke
         if waiting is not None:
             waiting.reason_code = Reason.TIMEOUT
         return await _close(db, rule, run, ctx, "skipped", Reason.TIMEOUT)
-    path = state.get("at") or []
-    play = _Play(db, run, ctx, catalog, opened, _event_of(state.get("event") or {}),
+    if _lost(state, run.vars):
+        if waiting is not None:
+            waiting.reason_code = STATE_LOST
+        return await _close(db, rule, run, ctx, "failed", STATE_LOST)
+    path, event = state["at"], state.get("event") or {}
+    play = _Play(db, run, ctx, catalog, opened, _event_of(event),
                  loops=dict(state.get("loops") or {}), idx=int(state.get("idx") or 0))
     output = {"subject.id": woke.subject[1] if woke.subject else None, "data": woke.data} if woke else {}
     if waiting is not None:
-        waiting.status, waiting.output = "ok", bounded({**(waiting.output or {}), **output})
+        waiting.status, waiting.output = "ok", bounded(redact({**(waiting.output or {}), **output}))
     try:
-        await play.trigger_vars(definition)
+        if event.get("data") == TRUNCATED:
+            play.values.update({f"trigger.{k}": v for k, v in ctx.vars["trigger"].items()})
+        else:
+            await play.trigger_vars(definition)
         for n, out in enumerate(ctx.vars["steps"]):
             play.values.update({f"steps.{n + 1}.{k}": v for k, v in (out or {}).items()})
         if output and len(path) == 1:

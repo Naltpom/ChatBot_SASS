@@ -64,6 +64,18 @@ AGED = _brick("test.thing.aged", "trigger", params={"type": "object", "propertie
               source=cm_bricks.Poll(every=timedelta(minutes=5), fn=_poll), run=_vars, history=_history)
 LEVEL_IS = _brick("test.level.is", "condition", params={"type": "object", "required": ["level"], "properties": LEVEL},
                   outputs={}, evaluate=_level_is)
+async def _secret_vars(ctx, params, event):
+    return {"thing.id": event.subject[1], "auth.token": "jeton-secret"}
+
+
+async def _leaky(ctx, params):
+    return cm_bricks.Outcome("ok", output={"headers": {"Cookie": "session=abc"}, "thing.id": 1})
+
+
+SECRET = _brick("test.thing.secret", "trigger", params={"type": "object", "properties": {}},
+                outputs={"thing.id": "integer", "auth.token": "text"}, source=cm_bricks.Outbox(), run=_secret_vars)
+LEAKY = _brick("test.thing.leaky", "action", params={"type": "object", "properties": {}},
+               outputs={"thing.id": "integer"}, run=_leaky, dry_run=_leaky)
 PUBLISH = _brick("test.thing.publish", "action", params={"type": "object", "properties": {
     "thing": {"type": "integer"}}}, outputs={"thing.id": "integer"}, effect="publish", run=_run, dry_run=_dry)
 
@@ -78,7 +90,7 @@ def registry(monkeypatch):
     monkeypatch.setattr(cm_bricks, "_discovered", True)
     monkeypatch.setattr(cm_bricks, "_feature_index", ((), {}))
     monkeypatch.setattr(cm_chain_engine, "_index", (None, {}))
-    bricks = [*CHAIN, MADE, AGED, LEVEL_IS, PUBLISH]
+    bricks = [*CHAIN, MADE, AGED, LEVEL_IS, PUBLISH, SECRET, LEAKY]
     cm_bricks.producer(lambda: list(bricks))
     RUNS.clear()
     POLLED.clear()
@@ -204,3 +216,14 @@ async def test_daily_max_counts_per_day_of_the_event(pg_session, registry):
     rule, tenant = await _rule(pg_session, u, _block("test.thing.made"), [_block("test.thing.publish", thing=1)],
                                [_block("chain.runs.daily_max", max=2)])
     assert (await cm_chain_trial.trial(pg_session, u, tenant, rule.id))["count"] == 3
+
+
+async def test_examples_are_redacted_and_dated_in_utc(pg_session, registry):
+    u = await _user(pg_session)
+    await _emit(pg_session, u.id, [1], key="test.thing.secret")
+    rule, tenant = await _rule(pg_session, u, _block("test.thing.secret"), [_block("test.thing.leaky")])
+    result = await cm_chain_trial.trial(pg_session, u, tenant, rule.id)
+    (example,) = result["examples"]
+    assert example["trigger"] == {"thing.id": 1000, "auth.token": "***"}
+    assert example["steps"][0]["output"] == {"headers": {"Cookie": "***"}, "thing.id": 1}
+    assert result["at"].endswith("Z") and example["at"].endswith("Z")

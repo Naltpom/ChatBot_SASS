@@ -1,9 +1,14 @@
-"""Chain Maker : paramètres d'un bloc et variables `{{…}}` (services/cm_chain_vars.py). Aucune base."""
+"""Chain Maker : paramètres d'un bloc et variables `{{…}}` (services/cm_chain_vars.py), heures et dates des briques
+`chain` vérifiées à l'enregistrement. Aucune base."""
+import asyncio
+import dataclasses
+from datetime import datetime, timezone
+
 import pytest
 from fastapi import HTTPException
 
-from src.services import cm_bricks
-from src.services.cm_chain_vars import check_params, render, variables
+from src.services import cm_bricks, cm_chain
+from src.services.cm_chain_vars import check_params, iso, parse_iso, render, variables
 
 TRIGGER = cm_bricks.Brick(
     key="test.video.age", kind="trigger", version=1, provider="test", label="Vidéo", label_en="Video",
@@ -92,3 +97,56 @@ def test_render_without_evaluation():
     assert render("{{ trigger.video.title }} !", values) == "{{steps.1.post.id}} __import__('os') !"
     assert render(["{{1+1}}", "{{trigger.video.views.__class__}}", {"a": "{{absent}}x"}], values) == \
         ["{{1+1}}", None, {"a": "x"}]
+
+
+CHAIN = {b.key: b for b in cm_bricks.catalog() if b.provider == "chain"}
+GROUPED = dataclasses.replace(TRIGGER, outputs={**TRIGGER.outputs, "video.group": "group"})
+BRICKS = {**CHAIN, GROUPED.key: GROUPED, ACTION.key: ACTION}
+
+
+def _definition(trigger, conditions=()):
+    return {"trigger": trigger, "conditions": list(conditions),
+            "steps": [{"key": "chain.flow.stop", "version": 1, "params": {}}]}
+
+
+def _chain_block(key, **params):
+    return {"key": key, "version": 1, "params": params}
+
+
+def test_value_in_accepts_account_and_group_variables():
+    conditions = [_chain_block("chain.value.in", value="{{trigger.video.account}}", values=["7", "8"]),
+                  _chain_block("chain.value.in", value="{{trigger.video.group}}", values=["3"])]
+    cm_chain.check_definition(_definition(_chain_block("test.video.age"), conditions), BRICKS, activating=True)
+    evaluate = CHAIN["chain.value.in"].evaluate
+    assert asyncio.run(evaluate(None, {"value": 7, "values": ["7", "8"]}))
+    assert not asyncio.run(evaluate(None, {"value": 3, "values": ["7"]}))
+
+
+@pytest.mark.parametrize("block, path", [
+    (_chain_block("chain.clock.daily", time="25:00"), "trigger.params.time"),
+    (_chain_block("chain.clock.weekly", days=["mon"], time="7h30"), "trigger.params.time"),
+    (_chain_block("chain.clock.at", at="2026-13-01T10:00"), "trigger.params.at"),
+])
+def test_malformed_clock_is_refused(block, path):
+    with pytest.raises(HTTPException) as e:
+        cm_chain.check_definition(_definition(block), BRICKS, activating=False)
+    assert e.value.status_code == 422 and e.value.detail["code"] == "type" and e.value.detail["path"] == path
+
+
+def test_malformed_window_is_refused_and_good_times_pass():
+    window = _chain_block("chain.time.window", start="22:00", end="24:30")
+    with pytest.raises(HTTPException) as e:
+        cm_chain.check_definition(_definition(_chain_block("test.video.age"), [window]), BRICKS, activating=False)
+    assert e.value.detail["path"] == "conditions.0.params.end"
+    good = _chain_block("chain.time.window", start="22:00", end="06:30")
+    cm_chain.check_definition(_definition(_chain_block("chain.clock.daily", time="07:30"), [good]), BRICKS,
+                              activating=True)
+    cm_chain.check_definition(_definition(_chain_block("chain.clock.at", at="2026-07-14T22:00")), BRICKS,
+                              activating=True)
+
+
+def test_dates_are_utc_iso_with_z():
+    assert iso(datetime(2026, 7, 14, 20, 0, 5)) == "2026-07-14T20:00:05Z"
+    assert iso(datetime(2026, 7, 14, 22, tzinfo=timezone.utc)) == "2026-07-14T22:00:00Z"
+    assert iso(None) is None
+    assert parse_iso("2026-07-14T20:00:05Z") == datetime(2026, 7, 14, 20, 0, 5)
