@@ -11,6 +11,7 @@ import { StickyFooter } from '../features/steps'
 import { Button, Card, H1, Msg, Row, Screen, Skeleton, Txt } from '../ui/kit'
 import { space } from '../ui/theme'
 import { t } from '../lib/i18n'
+import { errorInfo } from '../lib/session-logic'
 import { GroupAvatarOf } from '../ui/GroupAvatar'
 
 export const PENDING_JOIN = 'cm.pending-join'
@@ -34,7 +35,7 @@ export default function Join() {
       await acceptInviteLink(token)
       await refresh(); await reloadGroups()
       router.replace({ pathname: '/people', params: { view: 'avec-moi' } })
-    } catch (e: any) { setErr(e?.message || t('Impossible de rejoindre')) }
+    } catch (e) { setErr(errorInfo(e).message || t('Impossible de rejoindre')) }
   }
   return (
     <Screen footer={info && !info.already_member ? (

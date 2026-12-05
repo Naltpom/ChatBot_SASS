@@ -16,6 +16,7 @@ import { space, useTheme } from '../ui/theme'
 import { showDialog } from '../ui/dialog'
 import { offeredPlatforms } from '../features/accounts/logic'
 import { t } from '../lib/i18n'
+import { errorInfo } from '../lib/session-logic'
 import { platformDef } from '../lib/platforms'
 
 
@@ -29,7 +30,7 @@ export default function Welcome() {
   const connect = async (p: Platform) => {     // un nouveau compte va toujours dans mon tiroir (null)
     setErr(null)
     try { const { authorize_url } = await startOAuth(p, null); await openAuthorize(authorize_url); await refresh() }
-    catch (e: any) { setErr(e?.message || t('Connexion impossible')) }
+    catch (e) { setErr(errorInfo(e).message || t('Connexion impossible')) }
   }
   const done = (p: Platform) => own.filter(a => a.platform === p)
 

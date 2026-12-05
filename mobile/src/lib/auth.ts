@@ -1,7 +1,7 @@
 // Connexion de l'app : par le navigateur intégré (même compte que le site : Google, double
 // authentification…) ou par le formulaire e-mail / mot de passe. Les deux finissent par un jeton
 // d'appareil gardé dans le coffre du téléphone (voir api/src/routers/cm_mobile.py).
-import { isChallenge } from './session-logic'
+import { errorInfo, isChallenge } from './session-logic'
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import * as Application from 'expo-application'
 import * as Crypto from 'expo-crypto'
@@ -63,8 +63,8 @@ async function pickUp(verifier: string, tries: number): Promise<Me | null> {
       const out = await callPublic<DeviceOut>('/api/cm/mobile/token/pending', { verifier, ...deviceInfo() })
       await SecureStore.deleteItemAsync(PENDING_KEY).catch(() => {})
       return store(out)
-    } catch (e: any) {
-      if (e?.status !== 404) throw e
+    } catch (e) {
+      if (errorInfo(e).status !== 404) throw e
     }
     if (i < tries - 1) await new Promise(r => setTimeout(r, 1000))
   }

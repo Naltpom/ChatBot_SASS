@@ -6,6 +6,7 @@ import { callPublic } from '../lib/http'
 import { Button, Field, H1, Msg, Screen, Txt } from '../ui/kit'
 import { space } from '../ui/theme'
 import { t } from '../lib/i18n'
+import { errorInfo } from '../lib/session-logic'
 
 export default function ResetPassword() {
   const { token } = useLocalSearchParams<{ token?: string }>()
@@ -19,7 +20,7 @@ export default function ResetPassword() {
     try {
       await callPublic('/api/auth/password/reset', { token, new_password: pw })
       setMsg({ kind: 'ok', text: t('Mot de passe enregistré.') })
-    } catch (e: any) { setMsg({ kind: 'err', text: e?.message || t('Lien invalide ou expiré : redemandez-en un.') }) }
+    } catch (e) { setMsg({ kind: 'err', text: errorInfo(e).message || t('Lien invalide ou expiré : redemandez-en un.') }) }
   }
   return (
     <Screen>

@@ -12,7 +12,7 @@ import { loadDevice, onAccessChange, onSignedOut } from './http'
 import { logout as authLogout } from './auth'
 import { t } from './i18n'
 import { ownerName } from '../core/spaces.ts'
-import { normalizeSel, selectionDrawer } from './session-logic'
+import { errorInfo, normalizeSel, selectionDrawer } from './session-logic'
 
 interface SessionCtx {
   me: Me | null
@@ -101,8 +101,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       setSpaces(s)
       getCapabilities().then(setCaps).catch(() => setCaps(null))
       getInvitations().then(setInvitations).catch(() => setInvitations([]))
-    } catch (e: any) {
-      if (e?.status === 401) setMe(null)
+    } catch (e) {
+      if (errorInfo(e).status === 401) setMe(null)
     } finally {
       setReady(true)
     }
