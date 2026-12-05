@@ -6,7 +6,7 @@
 - `CmWebPushSubscription` : un navigateur qui accepte les notifications (même onglet fermé), avec « Recevoir
   ici » (`enabled`) ; les réglages par type sont ceux de la personne (services/cm_notif_prefs.py).
 """
-from sqlalchemy import JSON, Boolean, Column, DateTime, ForeignKey, Index, Integer, String, Text, true
+from sqlalchemy import JSON, Boolean, Column, DateTime, ForeignKey, Index, Integer, String, Text, text, true
 
 from src.core.database import Base
 from src.core.time import utcnow
@@ -16,6 +16,7 @@ class CmNotification(Base):
     __tablename__ = "cm_notifications"
     __table_args__ = (
         Index("ix_cm_notifications_user_created", "user_id", "created_at"),
+        Index("ix_cm_notifications_group_open", "group_key", postgresql_where=text("closed_at IS NULL")),
     )
 
     id = Column(Integer, primary_key=True)
@@ -26,6 +27,10 @@ class CmNotification(Base):
     data = Column(JSON, nullable=True)             # liens : post_id, comment_id, account_id, platform, type, link
     read_at = Column(DateTime, nullable=True)
     created_at = Column(DateTime, default=utcnow, nullable=False)
+    # Une clé par vidéo et par cause : la fermeture vaut pour toutes les personnes qui ont reçu le groupe.
+    group_key = Column(String(120), nullable=True)
+    closed_at = Column(DateTime, nullable=True)
+    closed_state = Column(String(10), nullable=True)   # resolved | expired
 
 
 class CmWebPushSubscription(Base):
