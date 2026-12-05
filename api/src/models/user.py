@@ -20,6 +20,7 @@ from sqlalchemy import (
     Date,
     DateTime,
     ForeignKey,
+    Index,
     Integer,
     String,
     UniqueConstraint,
@@ -90,6 +91,15 @@ class User(Base):
     # Challenge WebAuthn transitoire (base64url) + horodatage pour expiration.
     webauthn_challenge = Column(String, nullable=True)
     webauthn_challenge_at = Column(DateTime, nullable=True)
+    # Suppression demandée par la personne : compte fermé, purgé au ménage horaire.
+    deletion_requested_at = Column(DateTime, nullable=True)
+    # Dernier e-mail de repli à rgpd@chapote.fr pour ce compte : un par 24 h au plus.
+    deletion_alerted_at = Column(DateTime, nullable=True)
+
+    __table_args__ = (
+        Index("ix_users_deletion_requested_at", "deletion_requested_at",
+              postgresql_where=text("deletion_requested_at IS NOT NULL")),
+    )
 
 
 class Organization(Base):
