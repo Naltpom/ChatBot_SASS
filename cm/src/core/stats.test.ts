@@ -24,7 +24,8 @@ test('périodes : séparation, veille ignorée, période d\'avant absente si la 
   assert.equal(current.length, 8)
   assert.equal(previous?.length, 6)
   assert.equal(sumGained(current, 'views_gained', true), 140)
-  assert.equal(sumGained(previous!, 'views_gained'), 60)
+  assert.ok(previous)
+  assert.equal(sumGained(previous, 'views_gained'), 60)
   assert.equal(splitPeriods(series.slice(-8), 7).previous, null)
   assert.equal(sumGained([day(0, null)], 'views_gained'), null)
 })
@@ -59,7 +60,8 @@ test('créneaux : moyenne par case, meilleur créneau avec au moins 2 vidéos d�
   assert.equal(g.count, 11)
   assert.deepEqual(g.best, { d: 0, s: 3, avg: 100 })          // la vidéo seule du mardi ne gagne pas
   assert.equal(g.grid[1][7].level, 1)
-  assert.equal(slotText(t, g.best!), 'lundi entre 9 h et 12 h')
+  assert.ok(g.best)
+  assert.equal(slotText(t, g.best), 'lundi entre 9 h et 12 h')
   const few = slotGrid(posts.slice(0, 3))
   assert.deepEqual(few.best, { d: 1, s: 7, avg: 1000 })          // moins de 10 vidéos : le meilleur tout court
   assert.ok(slotGrid([]).empty)
