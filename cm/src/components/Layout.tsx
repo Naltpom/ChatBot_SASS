@@ -19,7 +19,7 @@ import { AccountPicker, accKey, usePins, type PinKey } from './AccountPicker'
 import { NotificationBell } from './NotificationBell'
 import { Avatar, Brand, Icon, Sheet, type IconName } from './ui'
 import { ADMIN_ENABLED, WHATS_NEW_ENABLED } from '../features'
-import { avatarBadge, backTo, badgeKeys, desktopAvatarBadge, driveMatters, pageTitle, type Waiting } from '../nav'
+import { avatarBadge, backTo, badgeKeys, desktopAvatarBadge, driveMatters, pageTitle, scopeBarShown, type Waiting } from '../nav'
 import { TooYoungScreen } from './TooYoung'
 import LegalBanner from './LegalBanner'
 import { useNewsUnseen } from '../news'
@@ -53,8 +53,6 @@ const ME_SHEET = (superadmin: boolean, content: boolean): NavItem[] => [
   { to: '/reglages', label: 'Réglages', icon: 'settings' }, ...WHATS_NEW,
   { to: '/reglages/aide', label: 'Aide et avis', icon: 'info' }, ...(superadmin ? ADMIN : []),
 ]
-const FILTERED = (path: string) => !path.startsWith('/stats/podcasts')
-  && ['/planning', '/brouillons', '/stats', '/videos', '/commentaires'].some(p => path.startsWith(p))
 /** Ce qui attend, en clair (sous-titres de la feuille « Moi » et lecteurs d'écran). */
 const waitLabel = (k: keyof Waiting, n: number) => k === 'invitations' ? (n > 1 ? t('{n} invitations', { n }) : t('{n} invitation', { n }))
   : k === 'reconnect' ? (n > 1 ? t('{n} comptes à reconnecter', { n }) : t('{n} compte à reconnecter', { n }))
@@ -288,7 +286,7 @@ export default function Layout({ fallback }: { fallback?: ReactNode }) {
   const nav = mainNav(app, useFlagsOn())
   useLauncherUpkeep()
   const composing = pathname === '/nouvelle'
-  const filtered = FILTERED(pathname)
+  const filtered = scopeBarShown(pathname)
   // Sans être superadmin, l'administration se présente comme une adresse inconnue (ni titre ni retour).
   const superadmin = !!me?.is_superadmin
   const rawTitle = pageTitle(pathname, superadmin)

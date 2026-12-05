@@ -78,3 +78,11 @@ const DRIVE_PAGES = ['/planning', '/nouvelle', '/brouillon', '/brouillons', '/a-
 export function driveMatters(path: string): boolean {
   return path === '/' || DRIVE_PAGES.some(p => under(path, p))
 }
+
+/** Pages de suivi par compte : la barre de filtres (groupes, comptes) au-dessus. Une page sans compte de réseau
+ *  rangée sous l'une d'elles se déclare dans UNSCOPED_PAGES : la coque n'a pas à connaître son module. */
+const SCOPED_PAGES = ['/planning', '/brouillons', '/stats', '/videos', '/commentaires']
+const UNSCOPED_PAGES = ['/stats/podcasts']
+export function scopeBarShown(path: string): boolean {
+  return SCOPED_PAGES.some(p => under(path, p)) && !UNSCOPED_PAGES.some(p => under(path, p))
+}

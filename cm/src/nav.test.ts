@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { avatarBadge, backTo, badgeKeys, desktopAvatarBadge, driveMatters, pageTitle } from './nav.ts'
+import { avatarBadge, backTo, badgeKeys, desktopAvatarBadge, driveMatters, pageTitle, scopeBarShown } from './nav.ts'
 import { legacyTarget, SECTIONS } from './pages/settings/sections.ts'
 
 test('titre de la page dans la barre du haut, rubriques des Réglages comprises', () => {
@@ -41,6 +41,11 @@ test('pastille de l’avatar : seulement un point pour les nouveautés, jamais c
 test('bandeau et fenêtre Google Drive : seulement sur les pages où le Drive compte', () => {
   for (const p of ['/', '/planning', '/nouvelle', '/brouillon/3', '/a-valider', '/bibliotheque', '/comptes']) assert.equal(driveMatters(p), true, p)
   for (const p of ['/reglages', '/reglages/aide', '/reglages/preferences', '/partage', '/admin', '/admin/utilisateurs', '/quoi-de-neuf', '/stats', '/commentaires', '/planningx']) assert.equal(driveMatters(p), false, p)
+})
+
+test('barre de filtres : pages de suivi par compte, sauf les pages sans compte rangées sous elles', () => {
+  for (const p of ['/planning', '/brouillons', '/stats', '/videos', '/videos/42', '/commentaires', '/commentaires/etiquettes']) assert.equal(scopeBarShown(p), true, p)
+  for (const p of ['/', '/stats/podcasts', '/podcasts', '/podcasts/3', '/brouillon/7', '/reglages', '/bibliotheque', '/admin']) assert.equal(scopeBarShown(p), false, p)
 })
 
 test('étiquettes des commentaires : titre propre, retour à la page Commentaires', () => {
