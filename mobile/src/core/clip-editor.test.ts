@@ -34,6 +34,16 @@ test('mergeServerClips : nouveaux clips ajoutés sauf supprimés ici, tri par d�
   assert.deepEqual(mergeServerClips([clip('c9')], [], new Set()).map(c => c.id), ['c9'])
 })
 
+test('mergeServerClips : état de publication repris de chaque réponse', () => {
+  const scheduled = { state: 'scheduled' as const, published: 0, scheduled: 1, failed: 0, removed: 0, draft: 0, manual: 0,
+    next_at: '2026-12-05T09:00:00Z', published_at: null, platforms: ['tiktok'] }
+  const none = { ...scheduled, state: 'none' as const, scheduled: 0, removed: 1, next_at: null, platforms: [] }
+  const [a] = mergeServerClips([clip('c1', { title: 'local' })], [clip('c1', { status: 'done', publication: scheduled })], new Set())
+  assert.deepEqual(a.publication, scheduled); assert.equal(a.title, 'local')
+  const [b] = mergeServerClips([a], [clip('c1', { status: 'done', publication: none })], new Set())
+  assert.deepEqual(b.publication, none)
+})
+
 test('payload : champs envoyés, nuls explicites', () => {
   const p = payload(clip('c1', { status: 'done', kpis: {}, composition: undefined, crop_x: 0.4 }))
   assert.deepEqual(Object.keys(p).sort(), ['caption', 'composition', 'crop_x', 'end', 'hashtags', 'hook', 'hook_top', 'id', 'layout',

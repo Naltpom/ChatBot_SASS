@@ -356,6 +356,7 @@ video.pc-vertical:fullscreen, video.pc-vertical:-webkit-full-screen { object-fit
 .pc-st-series { margin-left: 8px; flex: none; }
 .pc-st-sched { display: inline-flex; align-items: center; gap: 6px; align-self: center; padding: 6px 10px; border-radius: 10px;
   background: color-mix(in srgb, var(--ok) 12%, var(--surface)); color: var(--text); text-decoration: none; }
+.pc-st-sched.danger { background: color-mix(in srgb, var(--danger) 12%, var(--surface)); }
 .pc-series .sheet, .pc-series { max-width: 640px; }
 .pc-accs { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 6px; }
 .pc-acc { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface);

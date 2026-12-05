@@ -1,6 +1,7 @@
 // Traductions anglaises (clé = texte français exact passé à t()).
 // Apps de cm : lanceur (components/Launcher.tsx), portail (pages/AppsPortalPage.tsx), Chain Maker
-// (pages/ChainSoonPage.tsx), Réglages → Apps (pages/settings/AppsSettingsPage.tsx), barres d'une seule app (Layout).
+// (pages/ChainSoonPage.tsx, titres de /chain/new et /chain/:id dans nav.ts), Réglages → Apps
+// (pages/settings/AppsSettingsPage.tsx), barres d'une seule app (Layout).
 const EN: Record<string, string> = {
   'Tes apps': 'Your apps',
   '(ouverte)': '(open)',
@@ -25,6 +26,8 @@ const EN: Record<string, string> = {
   'Chain Maker est en préparation : vos automatisations s’afficheront ici dès qu’elles seront prêtes.':
     'Chain Maker is on its way: your automations will show up here as soon as they are ready.',
   'Chain Maker': 'Chain Maker',
+  'Nouvelle automatisation': 'New automation',
+  'Automatisation': 'Automation',
   'Apps': 'Apps',
   'Les mêmes réglages sur le site et dans l’app.': 'The same settings on the website and in the app.',
   'Réglages des apps illisibles pour le moment. Réessayez plus tard.': 'App settings can’t be read right now. Try again later.',

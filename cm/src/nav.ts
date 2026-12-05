@@ -8,7 +8,7 @@ const TITLES: [string, string][] = [
   ['/reglages', 'Réglages'], ['/planning', 'Planning'], ['/stats', 'Stats'], ['/videos', 'Stats'],
   ['/commentaires/etiquettes', 'Étiquettes'], ['/commentaires', 'Commentaires'], ['/brouillons', 'Brouillons'], ['/a-valider', 'Brouillons'], ['/comptes', 'Mes réseaux'], ['/partage', 'Partage'],
   ['/bibliotheque', 'Bibliothèque'], ['/podcasts', 'Podcasts'], ['/brouillon', 'Programmation'], ['/quoi-de-neuf', 'Quoi de neuf'],
-  ['/apps', 'Tes apps'], ['/chain', 'Chain Maker'],
+  ['/apps', 'Tes apps'], ['/chain/new', 'Nouvelle automatisation'], ['/chain', 'Chain Maker'],
   ['/admin/notifications', 'Niveaux des notifications'], ['/admin/legal', 'Textes légaux'], ['/admin/nouveautes', 'Nouveautés'],
   ['/admin/utilisateurs', 'Utilisateurs'], ['/admin/user-stories', 'User stories'], ['/admin/proto-cut', 'Proto Cut'],
   ['/admin/fonctionnalites', 'Fonctionnalités'], ['/admin/vision', 'Notre vision'],
@@ -18,10 +18,14 @@ const under = (path: string, p: string) => path === p || path.startsWith(`${p}/`
 
 const isAdmin = (path: string) => under(path, '/admin')
 
+/** Adresse d'une automatisation (/chain/12) : identifiant variable, hors de la table des préfixes. */
+const CHAIN_ITEM = /^\/chain\/(?!new(\/|$))[^/]+/
+
 /** Titre de la page (en français), ou null pour une adresse inconnue. L'administration, pour qui n'est pas
  *  superadmin (`superadmin` faux), est une adresse inconnue : ni titre ni retour (la page dit « Page introuvable »). */
 export function pageTitle(path: string, superadmin = true): string | null {
   if (!superadmin && isAdmin(path)) return null
+  if (CHAIN_ITEM.test(path)) return 'Automatisation'
   return TITLES.find(([p]) => under(path, p))?.[1] ?? null
 }
 
@@ -31,6 +35,7 @@ export function backTo(path: string, superadmin = true): string | null {
   if (path.startsWith('/reglages/')) return '/reglages'
   if (under(path, '/commentaires/etiquettes')) return '/commentaires'
   if (path.startsWith('/podcasts/')) return '/podcasts'
+  if (path.startsWith('/chain/')) return '/chain'
   if (path.startsWith('/admin/')) {
     if (!superadmin) return null
     // Éditeur d'un élément (/admin/user-stories/12) : retour à sa liste ; rubrique : retour au tableau de bord.

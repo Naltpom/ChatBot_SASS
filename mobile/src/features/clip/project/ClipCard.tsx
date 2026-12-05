@@ -1,10 +1,12 @@
-// Carte d'un clip hors studio : lecture du rendu, note, accroche, raison, légende à copier, fichiers, programmation,
-// retouche et suppression.
+// Carte d'un clip hors studio : lecture du rendu, note, état de publication, accroche, raison, légende à copier,
+// fichiers, programmation, retouche et suppression.
 import * as Clipboard from 'expo-clipboard'
+import { router } from 'expo-router'
 import { useEffect, useRef, useState } from 'react'
 import { ActivityIndicator, Pressable, View } from 'react-native'
 import { LAYOUT_LABEL, STYLE_LABEL, fmtSize, fmtTime, postText, scoreTone, type Clip, type Job } from '../../../core/clip.ts'
-import { t } from '../../../lib/i18n'
+import { publicationLine, publicationPill, publicationShown } from '../../../core/clip-jobs.ts'
+import { locale, t } from '../../../lib/i18n'
 import { Button, Card, Icon, Row, Txt } from '../../../ui/kit'
 import { radius, space, useTheme } from '../../../ui/theme'
 import { Pill } from '../../admin/ui'
@@ -28,6 +30,9 @@ export function ClipCard({ job, clip, rank, locked, onEdit, onDelete, onSchedule
     t(LAYOUT_LABEL[clip.layout || 'auto']), clip.size ? fmtSize(clip.size) : '',
   ].filter(Boolean).join(' · ')
   const hasCaption = !!clip.caption || clip.hashtags.length > 0
+  const shown = publicationShown(clip)
+  const pill = shown && clip.publication ? publicationPill(clip.publication) : null
+  const line = shown ? publicationLine(clip.publication) : null
 
   const copy = async () => {
     try {
@@ -68,6 +73,24 @@ export function ClipCard({ job, clip, rank, locked, onEdit, onDelete, onSchedule
         {clip.score != null ? <Pill tone={scoreTone(clip.score)}>{`${clip.score}/100`}</Pill> : null}
       </Row>
       <Txt size={12} muted>{meta}</Txt>
+      {pill ? (
+        <View style={{ gap: 4 }}>
+          <Pill tone={pill.tone} dot>{t(pill.text, pill.vars)}</Pill>
+          {line ? (
+            <Txt size={12} color={line.tone === 'danger' ? c.danger : c.muted}>
+              {t(line.text, line.at ? { ...line.vars, date: fmtDate(line.at) } : line.vars)}
+            </Txt>
+          ) : null}
+          {clip.publication?.state !== 'none' ? (
+            <Pressable onPress={() => router.push('/')} accessibilityRole="link" hitSlop={8} style={{ alignSelf: 'flex-start' }}>
+              <Row gap={4}>
+                <Icon name="calendar" size={13} color={c.primary} />
+                <Txt size={12} color={c.primary}>{t('Planning')}</Txt>
+              </Row>
+            </Pressable>
+          ) : null}
+        </View>
+      ) : null}
       {clip.hook ? <Txt small>{`« ${clip.hook} »`}</Txt> : null}
       {clip.reason ? <Txt small muted>{clip.reason}</Txt> : null}
 
@@ -93,3 +116,6 @@ export function ClipCard({ job, clip, rank, locked, onEdit, onDelete, onSchedule
     </Card>
   )
 }
+
+const fmtDate = (at: string): string =>
+  new Date(at).toLocaleString(locale(), { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })

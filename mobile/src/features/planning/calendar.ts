@@ -1,6 +1,6 @@
 // Planning : logique pure (testée avec node --test), même règles que cm/src/pages/Planning.tsx et PlanningParts.tsx.
 // Aucun import à l'exécution (seulement des types) : le fichier se lit tel quel par Node.
-import type { CalendarItem, Group, Platform } from '../../lib/api'
+import type { CalendarExtra, CalendarItem, Group, Platform } from '../../lib/api'
 
 export type State = 'done' | 'planned' | 'failed'
 /** Style de la pastille d'une plateforme : plein, pointillé, rouge, ou orange pointillé (brouillon TikTok). */
@@ -103,6 +103,47 @@ export function byDay(list: CalendarItem[]): Map<string, CalendarItem[]> {
   const m = new Map<string, CalendarItem[]>()
   for (const i of list) { const k = dayKey(new Date(i.at)); const l = m.get(k); if (l) l.push(i); else m.set(k, [i]) }
   return m
+}
+
+/** Publications hors réseaux (GET /calendar → extras) rangées par jour local ; sans heure, elles n'ont pas de jour. */
+export function extrasByDay(extras: CalendarExtra[] | undefined): Map<string, CalendarExtra[]> {
+  const m = new Map<string, CalendarExtra[]>()
+  for (const x of extras || []) {
+    if (!x.at) continue
+    const k = dayKey(new Date(x.at)); const l = m.get(k); if (l) l.push(x); else m.set(k, [x])
+  }
+  return m
+}
+const EXTRA_STATE_LABEL: Record<CalendarExtra['state'], string> = { planned: 'Programmé', done: 'Publié', failed: 'Erreur' }
+
+/** Libellé (clé française) de l'état d'un extra ; null pour un état que l'app ne connaît pas : la carte n'en montre pas. */
+export const extraStateLabel = (state: string): string | null =>
+  Object.hasOwn(EXTRA_STATE_LABEL, state) ? EXTRA_STATE_LABEL[state as CalendarExtra['state']] : null
+
+/** Extras affichés : aucun quand un filtre de plateforme ou d'état est actif, car ils n'ont ni plateforme ni état de
+ *  publication sociale. */
+export const shownExtras = (extras: CalendarExtra[] | undefined, filtered: boolean): CalendarExtra[] => (filtered ? [] : extras || [])
+
+/** Ligne de la liste du planning : en-tête de jour (recherche), publication, ou publication hors réseaux. */
+export type ListRow = { type: 'head'; day: string } | { type: 'row'; g: PlanGroup } | { type: 'extra'; x: CalendarExtra }
+
+/** Lignes de la liste : en recherche (`search`), les résultats par jour sans extras, que le serveur ne cherche pas ;
+ *  sinon les publications et les extras du jour choisi, mêlés par heure. */
+export function dayRows(o: {
+  groups: PlanGroup[]; extras: CalendarExtra[] | undefined; filtered: boolean; search: { day: string; groups: PlanGroup[] }[] | null
+}): ListRow[] {
+  if (o.search) return o.search.flatMap(s => [{ type: 'head' as const, day: s.day }, ...s.groups.map(g => ({ type: 'row' as const, g }))])
+  const timed: { at: string; row: ListRow }[] = [
+    ...o.groups.map(g => ({ at: g.at, row: { type: 'row' as const, g } })),
+    ...shownExtras(o.extras, o.filtered).map(x => ({ at: x.at || '', row: { type: 'extra' as const, x } })),
+  ]
+  return timed.sort((a, b) => a.at.localeCompare(b.at)).map(r => r.row)
+}
+
+/** Nombre de cartes d'un jour (publications et extras affichés) et s'il n'y a que des vidéos (« {n} vidéos »). */
+export function dayCount(groups: PlanGroup[], extras: CalendarExtra[] | undefined, filtered: boolean, onlyVideos: (gs: PlanGroup[]) => boolean) {
+  const x = shownExtras(extras, filtered).length
+  return { n: groups.length + x, videos: !x && onlyVideos(groups) }
 }
 
 /** Regroupe : même publication (ou même titre le même jour, 6 h d'écart au plus), jamais deux fois le même compte. */

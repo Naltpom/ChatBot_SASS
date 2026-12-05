@@ -22,6 +22,7 @@ import {
   captionGroupSize, clampBounds, durationHint, mergeServerClips, montageChecks, montageScore, newMoment, nextClipId, nextDraft,
   parseHashtags, payload, platformsByFit, sameSubStyleForAll, scoreToneStrict,
 } from '../core/clip-editor.ts'
+import { PUBLICATION_MARK, publicationLine, publicationPill, publicationShown } from '../core/clip-jobs.ts'
 import { Detail, Timeline } from './Moments'
 import { ScheduleButton } from './parts'
 import ScheduleSheet from './Schedule'
@@ -30,6 +31,8 @@ type Draft = Clip
 type Tab = 'montage' | 'moment' | 'texte' | 'analyse'
 const SAFE_KEY = 'pc.safe'
 const clipState = (c: Clip): { label: string; tone: Tone } => CLIP_STATE[c.status] ?? { label: c.status, tone: 'muted' }
+const fill = (text: string, vars: Record<string, string | number>) => text.replace(/\{(\w+)\}/g, (m, k) => k in vars ? String(vars[k]) : m)
+const fmtWhen = (iso: string) => new Date(iso).toLocaleString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
 
 export default function Editor({ job, onJob, defaults }: {
   job: Job; onJob: (j: Job) => void; defaults: { sub_bottom: number; sub_side: number; hook_top: number }
@@ -253,6 +256,8 @@ export default function Editor({ job, onJob, defaults }: {
   }
   const st = clipState(clip)
   const v = clip.rendered_at
+  const line = publicationLine(clip.publication)
+  const pubPill = publicationShown(clip) && clip.publication ? publicationPill(clip.publication) : null
 
   return (
     <section className="pc-studio" aria-label="Studio des clips">
@@ -279,7 +284,7 @@ export default function Editor({ job, onJob, defaults }: {
                   <span className={`pc-st-dot ${tone}`} title={l} />
                   <span className="pc-st-chip-n">#{i + 1}</span>
                   <span className="pc-st-chip-t">{c.title || 'Moment'}</span>
-                  <span className="pc-st-chip-m tiny muted">{Math.round(c.end - c.start)} s{c.score != null ? ` · ${c.score}` : ''}{c.scheduled ? ' · 📅' : ''}</span>
+                  <span className="pc-st-chip-m tiny muted">{Math.round(c.end - c.start)} s{c.score != null ? ` · ${c.score}` : ''}{c.publication && PUBLICATION_MARK[c.publication.state] ? ` · ${PUBLICATION_MARK[c.publication.state]}` : ''}</span>
                 </button>
               </li>
             )
@@ -296,6 +301,7 @@ export default function Editor({ job, onJob, defaults }: {
         <div className="pc-st-stage">
           <div className="pc-st-title">
             <Pill tone={st.tone} dot>{st.label}</Pill>
+            {pubPill && <Pill tone={pubPill.tone} dot>{fill(pubPill.text, pubPill.vars)}</Pill>}
             <span className="strong pc-clamp2">{clip.title || 'Moment'}</span>
           </div>
           <div className="pc-st-screen" onPointerDown={onSwipeStart} onPointerUp={onSwipeEnd} onPointerCancel={() => { swipe.current = null }}>
@@ -357,8 +363,8 @@ export default function Editor({ job, onJob, defaults }: {
             ) : null}
           </div>
           {clip.status === 'error' && clip.error && <span className="tiny field-err">{clip.error}</span>}
-          {clip.scheduled && (
-            <a className="pc-st-sched small" href="/planning"><Icon name="calendar" size={15} />Programmé le {new Date(clip.scheduled.at).toLocaleString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}{clip.scheduled.accounts.length ? ` · ${clip.scheduled.accounts.join(', ')}` : ''}</a>
+          {line && (
+            <a className={`pc-st-sched small ${line.tone}`} href="/planning"><Icon name="calendar" size={15} />{fill(line.text, { ...line.vars, date: line.at ? fmtWhen(line.at) : '' })}</a>
           )}
           {!readOnly && drafts.length > 1 && (
             <button type="button" className="linkbtn tiny pc-st-all" disabled={!!busy} onClick={validateAll}>{busy === 'all' ? 'Envoi…' : `Tout valider tel quel (${drafts.length} clips)`}</button>
