@@ -191,6 +191,11 @@ const EN: Record<string, string> = {
   'Masquer le mot de passe': 'Hide password',
   'Afficher le mot de passe': 'Show password',
   'Connexion Google indisponible pour le moment : utilisez votre e-mail.': 'Google sign-in is unavailable right now: use your email.',
+  'Continuer avec Apple': 'Continue with Apple',
+  'S’inscrire avec Apple': 'Sign up with Apple',
+  'Connexion avec Apple indisponible pour le moment : utilisez votre e-mail.': 'Sign in with Apple is unavailable right now: use your email.',
+  'Réponse d’Apple inattendue : réessayez.': 'Unexpected response from Apple: try again.',
+  'Connexion avec Apple impossible : réessayez ou utilisez votre e-mail.': 'Couldn’t sign in with Apple: try again or use your email.',
 
   // Donner mon avis (sans compte)
   'Adresse incomplète (ex. vous@exemple.fr).': 'Incomplete address (e.g. you@example.com).',
