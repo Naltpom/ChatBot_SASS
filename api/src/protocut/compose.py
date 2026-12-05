@@ -105,14 +105,14 @@ def _layer(lid: str, name: str, src: dict, dst: dict, shape: str = "rect", borde
 
 def apply_template(name: str, ratio: float, faces: Optional[list] = None) -> dict:
     """Composition d'un modèle pour une source de rapport `ratio` (largeur/hauteur). `faces` : boîtes de visages
-    [(x, y, w, h) en parts], la plus grande sert à placer la tête."""
+    [(x, y, w, h, …) en parts, valeurs suivantes ignorées], la plus grande sert à placer la tête."""
     ratio = ratio or 16 / 9
     face = max(faces, key=lambda f: f[2] * f[3]) if faces else None
     full = {"x": 0.0, "y": 0.0, "w": 1.0, "h": 1.0}
 
     def head(dst: dict, default: tuple[float, float, float, float] = (0.72, 0.04, 0.26, 0.32)) -> dict:
         if face:
-            return _around(tuple(face), _aspect(dst), ratio)
+            return _around(tuple(face[:4]), _aspect(dst), ratio)
         x, y, w, h = default
         return _around((x, y, w / 1.6, h / 1.6), _aspect(dst), ratio)   # même zone que la boîte par défaut
 
