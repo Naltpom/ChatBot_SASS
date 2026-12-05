@@ -1,6 +1,7 @@
 // Cloche de l'en-tête : les notifications du site (vidéo publiée, échec, à terminer dans TikTok, commentaires,
-// messages privés, stockage, compte à reconnecter, vidéos à valider, invitation, nouvelle connexion), les mêmes que
-// sur le téléphone. Pastille : non lues que la personne veut voir (ce qu'elle a coupé reste dans l'historique).
+// messages privés, stockage, compte à reconnecter, vidéos à valider, invitation, nouvelle connexion, message d'une
+// règle de mot-clé non envoyé), les mêmes que sur le téléphone. Pastille : non lues encore ouvertes que la personne
+// veut voir (ce qu'elle a coupé reste dans l'historique ; une ligne résolue ou expirée y reste grisée).
 // Relue toutes les 60 s, au retour sur l'onglet et quand une notification du navigateur arrive. Clic : ouvre la
 // page et marque lue. En bas : « Régler les notifications » (Réglages → Notifications).
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
@@ -10,6 +11,7 @@ import { ALL, getPosts, PLATFORM_LABEL, PLATFORMS, type Platform } from '../api'
 import { CM_PLATFORMS, platformsWhere, upgradeOf } from '../platforms'
 import { getNotifications, readNotifications, type Notif, type NotifKind } from '../api/notifications'
 import { canReconnect, type ManagedAccount } from '../api/comptes'
+import { notifLinks } from '../core/notifications'
 import { useSession } from '../session'
 import { ReconnectDialog } from './ReconnectDialog'
 import { fmtAgo } from '../format'
@@ -22,12 +24,13 @@ const REFRESH_MS = 60_000
 const KIND_ICON: Record<NotifKind, IconName> = {
   published: 'check', failed: 'info', draft: 'edit', manual: 'clock', comments: 'comment', messages: 'comment', storage: 'folder', reconnect: 'link',
   drafts_ready: 'video', new_login: 'shield', invitation: 'users', beta_signup: 'users', protocut: 'video', chain: 'bolt',
+  keyword_blocked: 'info',
 }
 const FALLBACK: Record<NotifKind, string> = {
   published: '/planning', failed: '/planning', draft: '/planning', manual: '/planning', comments: '/commentaires',
   messages: '/commentaires?vue=messages', storage: '/reglages/stockage', reconnect: '/comptes',
   drafts_ready: '/brouillons', new_login: '/reglages/securite#appareils', invitation: '/partage', beta_signup: '/admin/utilisateurs/attente', protocut: '/admin/proto-cut',
-  chain: '/chain',
+  chain: '/chain', keyword_blocked: '/commentaires?vue=keyword',
 }
 const linkOf = (n: Notif) => (n.data?.link && n.data.link.startsWith('/') && !n.data.link.startsWith('//') ? n.data.link : FALLBACK[n.kind] || '/planning')
 
@@ -96,7 +99,8 @@ export function NotificationBell() {
 
   const markRead = (ids?: number[]) => {
     setItems(list => (list || []).map(n => (!ids || ids.includes(n.id) ? { ...n, read: true } : n)))
-    setUnread(u => (ids ? Math.max(0, u - (items || []).filter(n => ids.includes(n.id) && !n.read).length) : 0))
+    // Une ligne résolue ou expirée n'est jamais comptée par le serveur (`closed_at IS NULL`) : elle ne décompte rien.
+    setUnread(u => (ids ? Math.max(0, u - (items || []).filter(n => ids.includes(n.id) && !n.read && (n.state ?? 'open') === 'open').length) : 0))
     readNotifications(ids).then(r => setUnread(r.unread)).catch(() => {})
   }
   // Compte à reconnecter / nouvelles permissions : une fenêtre (reconnecter tout de suite ou aller aux Comptes).
@@ -107,6 +111,10 @@ export function NotificationBell() {
     const p = n.data?.platform as Platform | undefined, id = Number(n.data?.account_id)
     if (n.kind === 'reconnect' && p && PLATFORMS.includes(p) && id) { setReco({ platform: p, accountId: id }); return }
     nav(linkOf(n))
+  }
+  const followLink = (n: Notif, external: boolean) => {
+    if (!n.read) markRead([n.id])
+    if (!external) setOpen(false)
   }
 
   // « À faire » : ce qui attend une action maintenant, même arrivé avant la cloche (vidéos à terminer dans
@@ -182,19 +190,36 @@ export function NotificationBell() {
               <ul className="notif-list">
                 {items.map(n => {
                   const platform = PLATFORMS.find(p => p === n.data?.platform)
+                  const closed = n.state === 'resolved' ? t('Résolue') : n.state === 'expired' ? t('Expirée') : null
+                  const links = notifLinks(n.data)
+                  // Ligne fermée : jamais marquée non lue, « Tout marquer comme lu » (désactivé sans non-lue) ne pourrait pas l'effacer.
+                  const unreadMark = !n.read && !closed
                   return (
-                    <li key={n.id}>
-                      <button type="button" className={`notif-item${n.read ? '' : ' unread'}`} onClick={() => openOne(n)}>
+                    <li key={n.id} className={closed ? 'notif-closed' : undefined}>
+                      <button type="button" className={`notif-item${unreadMark ? ' unread' : ''}`} onClick={() => openOne(n)}>
                         <span className="notif-ico" aria-hidden="true">
                           {platform ? <PlatformLogo platform={platform} size={20} /> : <Icon name={KIND_ICON[n.kind] || 'bell'} size={18} />}
                         </span>
                         <span className="notif-txt">
-                          <span className="strong">{n.title}{!n.read && <span className="sr-only"> {t('(non lue)')}</span>}</span>
+                          <span className="strong">{n.title}{unreadMark && <span className="sr-only"> {t('(non lue)')}</span>}</span>
                           {n.body && <span className="small muted clamp2">{n.body}</span>}
-                          <span className="tiny muted">{fmtAgo(n.created_at)}</span>
+                          <span className="tiny muted">
+                            {fmtAgo(n.created_at)}
+                            {closed && <span className="notif-state">{closed}</span>}
+                          </span>
                         </span>
-                        {!n.read && <span className="notif-dot" aria-hidden="true" />}
+                        {unreadMark && <span className="notif-dot" aria-hidden="true" />}
                       </button>
+                      {/* Liens hors du bouton de la ligne : un lien dans un bouton est invalide, et leur clic n'ouvre pas la ligne. */}
+                      {links.length > 0 && (
+                        <div className="notif-links">
+                          {links.map((l, i) => l.external
+                            ? <a key={i} href={l.url} target="_blank" rel="noopener noreferrer" className="btn btn-sm btn-ghost" onClick={() => followLink(n, true)}>
+                                {l.label}<Icon name="external" size={14} />
+                              </a>
+                            : <Link key={i} to={l.url} className="btn btn-sm btn-ghost" onClick={() => followLink(n, false)}>{l.label}</Link>)}
+                        </div>
+                      )}
                     </li>
                   )
                 })}
