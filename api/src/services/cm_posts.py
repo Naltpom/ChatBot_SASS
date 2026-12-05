@@ -45,6 +45,7 @@ from src.models.cm import (
     CmVideo,
 )
 from src.services import cm_access
+from src.services import cm_events
 from src.services import cm_jobs
 from src.services import cm_service as cm
 from src.services import platforms
@@ -343,6 +344,8 @@ async def add_targets(db: AsyncSession, tenant: Tenant, post: CmPost, targets: l
                        status=T_SCHEDULED if ready else T_DRAFT)
         db.add(row)
         added.append(row)
+        if ready:
+            cm_events.emit_target(row, "scheduled", attempt=0)
     await db.commit()
     if ready:
         for row in added:
@@ -397,6 +400,7 @@ async def schedule_draft(db: AsyncSession, tenant: Tenant, post: CmPost, *, imme
     due = []
     for t in mine:
         t.status = T_SCHEDULED
+        cm_events.emit_target(t, "scheduled", attempt=t.attempts or 0)
         if when is not None:
             t.scheduled_at = max(when, now)
         if t.scheduled_at <= now:

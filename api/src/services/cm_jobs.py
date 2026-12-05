@@ -120,6 +120,7 @@ def fail_target(t: CmTarget, code: str, message: str) -> None:
     t.status = T_FAILED
     t.fail_reason = code
     t.error_message = message
+    cm_events.emit_target(t, "failed", attempt=t.attempts or 0, fail_reason=code)
 
 
 # --------------------------------------------------------------------------
@@ -248,6 +249,7 @@ async def dispatch_due(db: AsyncSession) -> None:
 async def _record_published(db: AsyncSession, t: CmTarget, post: Optional[CmPost]) -> None:
     t.status = T_PUBLISHED
     t.published_at = t.published_at or utcnow()
+    cm_events.emit_target(t, "published", url=t.url, external_id=t.external_id)
     if post is not None and post.user_id:      # parcours d'inscription : « première publication partie »
         await cm_journeys.milestone(db, post.user_id, cm_journeys.FIRST_PUBLISHED, commit=False)
     # Story (24 h, sans chiffres relevés ni commentaires) : pas de carte de vidéo, la cible publiée suffit au planning.

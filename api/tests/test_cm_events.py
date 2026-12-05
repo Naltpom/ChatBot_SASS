@@ -125,3 +125,81 @@ async def test_purge_keeps_eight_days(pg_session):
     await cm_events.purge(db, now)
     await db.commit()
     assert [e.key for e in (await db.execute(select(CmEvent))).scalars()] == ["recent"]
+
+
+async def _events(db, key=None) -> list[CmEvent]:
+    q = select(CmEvent).order_by(CmEvent.id)
+    if key:
+        q = q.where(CmEvent.key == key)
+    return list((await db.execute(q)).scalars())
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_fail_target_emits_failed_once_per_attempt(pg_session):
+    from src.services import cm_jobs
+    db = pg_session
+    p = await _post(db)
+    t = await _target(db, p)
+    t.attempts = 1
+    cm_jobs.fail_target(t, "upload_failed", "Envoi refusé")
+    await db.commit()
+    cm_jobs.fail_target(t, "upload_failed", "Envoi refusé")      # même essai relu : pas de 2e événement
+    await db.commit()
+    t.status, t.attempts = T_SCHEDULED, 2                          # relancée puis de nouveau en échec
+    cm_jobs.fail_target(t, "upload_failed", "Envoi refusé")
+    await db.commit()
+    events = await _events(db, "content.target.failed")
+    assert [e.dedup for e in events] == [f"target:{t.id}:failed:1", f"target:{t.id}:failed:2"]
+    assert events[0].data == {"platform": "tiktok", "account_id": 7, "post_id": p.id, "ref": "kiwi/1",
+                              "fail_reason": "upload_failed"}
+    assert (events[0].owner_user_id, events[0].subject_kind, events[0].subject_id) == (p.owner_user_id, "target", t.id)
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_record_published_twice_gives_one_event(pg_session):
+    from src.services import cm_jobs
+    db = pg_session
+    p = await _post(db)
+    t = await _target(db, p)
+    t.url, t.external_id = "https://www.tiktok.com/@kiwi/video/1", "1"
+    for _ in range(2):
+        await cm_jobs._record_published(db, t, p)
+        await db.commit()
+    events = await _events(db)
+    assert [e.key for e in events] == ["content.target.published"]
+    assert events[0].data["url"] == "https://www.tiktok.com/@kiwi/video/1" and events[0].data["external_id"] == "1"
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_remove_online_emits_removed(pg_session):
+    from src.services import cm_remove
+    db = pg_session
+    p = await _post(db)
+    t = await _target(db, p)
+    t.external_id = "9"
+    await db.commit()
+    await cm_remove.remove_online(db, p.owner_user_id, "tiktok", 7, "9", target=t)
+    await db.commit()
+    assert [(e.key, e.subject_id, e.dedup) for e in await _events(db)] == \
+        [("content.target.removed", t.id, f"target:{t.id}:removed")]
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_schedule_draft_emits_scheduled(pg_session):
+    from src.models.cm import T_DRAFT
+    from src.services import cm_posts
+    from src.services.cm_tenant import Tenant
+    db = pg_session
+    p = await _post(db)
+    p.draft_at = utcnow()
+    t = CmTarget(post_id=p.id, platform="tiktok", account_id=7, status=T_DRAFT,
+                 scheduled_at=utcnow() + timedelta(hours=3))
+    db.add(t)
+    await db.commit()
+    await cm_posts.schedule_draft(db, Tenant(None, p.owner_user_id, None), p, immediate=False, scheduled_at=None)
+    assert [(e.key, e.subject_id, e.dedup) for e in await _events(db)] == \
+        [("content.target.scheduled", t.id, f"target:{t.id}:scheduled:0")]
