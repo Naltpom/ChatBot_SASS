@@ -116,7 +116,7 @@ const DEFS = [
     kinds: ['video', 'image', 'text'], metrics: ['followers', 'views', 'likes', 'comments'], textKey: 'description', editKey: 'description',
     comments: true, privateReply: true, dm: true, keywordReplies: false, trials: false, hasCategory: true, countsPosts: true,
     inboxDrafts: false,
-    profileUrl: a => (a.username || a.page_id ? `https://www.facebook.com/${encodeURIComponent((a.username || a.page_id)!)}` : null),
+    profileUrl: a => { const id = a.username || a.page_id; return id ? `https://www.facebook.com/${encodeURIComponent(id)}` : null },
     // publishedLink : variante propre à chaque projet (site : /^https:\/\/((www|m|web)\.)?(facebook\.com|fb\.watch)\//i ;
     // app : /^https:\/\/((www\.|m\.|web\.)?facebook\.com|fb\.watch)\/\S+/i) → cm/src/platforms.ts, mobile/src/lib/platforms.ts.
   },
@@ -153,7 +153,11 @@ export const PLATFORMS_HEADER_VALUE = PLATFORM_IDS.join(',')
 const BY_ID = new Map<string, PlatformDef>(PLATFORMS.map(d => [d.id, d]))
 export const isPlatform = (x: unknown): x is Platform => typeof x === 'string' && BY_ID.has(x)
 /** Entrée d'une plateforme (l'identifiant doit être connu : vérifier avec isPlatform s'il vient de l'extérieur). */
-export const platformDef = (id: Platform): PlatformDef => BY_ID.get(id)!
+export const platformDef = (id: Platform): PlatformDef => {
+  const def = BY_ID.get(id)
+  if (!def) throw new TypeError(`platformDef: ${id}`)
+  return def
+}
 /** Plateformes qui ont une capacité, dans l'ordre du registre. */
 export const platformsWhere = (pred: (d: PlatformDef) => boolean): Platform[] => PLATFORMS.filter(pred).map(d => d.id)
 

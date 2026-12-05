@@ -130,12 +130,13 @@ async def _conditions(node: Any, ctx: RunContext, catalog: Bricks, opened: Brick
 
 
 def _step(run: CmChainRun, idx: int, block: dict, brick: Optional[cm_bricks.Brick], status: str,
-          reason: Optional[str], params: Optional[dict] = None, output: Optional[dict] = None) -> CmChainStep:
+          reason: Optional[str], params: Optional[dict] = None, output: Optional[dict] = None,
+          attempts: int = 1) -> CmChainStep:
     now = utcnow()
     return CmChainStep(run_id=run.id, idx=idx, brick_key=str(block.get("key"))[:80],
                        brick_version=brick.version if brick else int(block.get("version") or 0), status=status,
                        reason_code=reason[:80] if reason else None, input=bounded(redact(params or {})),
-                       output=bounded(redact(output or {})), attempts=1 if status != "skipped" else 0,
+                       output=bounded(redact(output or {})), attempts=attempts if status != "skipped" else 0,
                        started_at=now, finished_at=None if status == "waiting" else now)
 
 
@@ -241,9 +242,9 @@ class _Play:
         self.values.update({f"steps.{n + 1}.{k}": v for k, v in output.items()})
 
     def journal(self, node: dict, brick: cm_bricks.Brick, status: str, reason: Optional[str],
-                params: Optional[dict] = None, output: Optional[dict] = None) -> None:
+                params: Optional[dict] = None, output: Optional[dict] = None, attempts: int = 1) -> None:
         """Une ligne par étape ; une action rejouée met à jour la sienne et compte ses essais."""
-        step = _step(self.run, self.idx + 1, node, brick, status, reason, params, output)
+        step = _step(self.run, self.idx + 1, node, brick, status, reason, params, output, attempts)
         if self.retry_step is None:
             self.idx += 1
             self.db.add(step)
@@ -277,7 +278,7 @@ class _Play:
                     and time.monotonic() >= self.ctx.deadline:
                 return self.defer(path, again or {})
             outcome = await self.call(brick, params, again)
-            self.journal(node, brick, outcome.status, outcome.reason, params, outcome.output)
+            self.journal(node, brick, outcome.status, outcome.reason, params, outcome.output, outcome.attempts)
             for kind, object_id in outcome.produced:
                 self.db.add(CmChainProduced(object_kind=str(kind)[:20], object_id=int(object_id), run_id=self.run.id,
                                             rule_id=self.run.rule_id))

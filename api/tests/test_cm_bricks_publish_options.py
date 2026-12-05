@@ -21,8 +21,9 @@ IDS = [f"{name}-{kind}" for name, kind in CASES]
 PATH = "steps.0.params"
 
 # Options obligatoires sans défaut : fournies pour que normalize_options accepte la cible.
-WITHOUT_DEFAULT = {"tiktok": {"tiktok_privacy_level": "PUBLIC_TO_EVERYONE"},
-                   "youtube": {"youtube_made_for_kids": False}}
+WITHOUT_DEFAULT = {"youtube": {"youtube_made_for_kids": "no"}}
+# Mises à plat autrement que dans le schéma de l'adaptateur : Non/Oui, valeurs d'une exécution automatique.
+RESHAPED = {"youtube_made_for_kids", "tiktok_mode"}
 
 
 class _PublishFakeAdapter(base.PlatformAdapter):
@@ -131,32 +132,55 @@ def test_publish_brick_carries_flat_options():
     props = publish.params["properties"]
     assert check(publish) == []
     assert publish.version == 1 and publish.run is None
-    assert props["tiktok_privacy_level"]["x-show-if"] == {"platform": "tiktok", "tiktok_mode": "direct"}
-    assert props["tiktok_privacy_level"]["enum"] == [
-        "PUBLIC_TO_EVERYONE", "MUTUAL_FOLLOW_FRIENDS", "FOLLOWER_OF_CREATOR", "SELF_ONLY"]
-    assert "default" not in props["tiktok_privacy_level"]
+    assert "tiktok_privacy_level" not in props
     assert props["tiktok_mode"]["x-show-if"] == {"platform": "tiktok"}
+    assert (props["tiktok_mode"]["enum"], props["tiktok_mode"]["default"]) == (["draft"], "draft")
     assert props["youtube_made_for_kids"]["x-show-if"] == {"platform": "youtube"}
     assert props["instagram_share_to_feed"]["x-show-if"] == {"platform": "instagram", "kind": ["video"]}
     assert props["instagram_caption"]["x-show-if"] == {"platform": "instagram", "kind": ["video", "image", "carousel"]}
     assert props["facebook_title"]["x-show-if"] == {"platform": "facebook", "kind": ["video"],
                                                     "facebook_format": ["auto", "video"]}
     assert props["youtube_category_id"]["default"] == "22"
-    assert set(publish.params["required"]) == {"platform", "kind", "tiktok_mode", "tiktok_privacy_level",
-                                               "youtube_made_for_kids", "facebook_format"}
+    assert set(publish.params["required"]) == {"platform", "kind", "tiktok_mode", "youtube_made_for_kids",
+                                               "facebook_format"}
+
+
+def _direct_only(name: str, kind: str) -> set[str]:
+    """Options qu'une exécution automatique ne peut pas montrer : une condition vise une valeur que
+    `unattended_options` interdit, ou une option déjà retirée."""
+    adapter = platforms.get(name)
+    allowed = adapter.unattended_options
+    props = adapter.options_schema(kind)["properties"]
+    gone: set[str] = set()
+
+    def impossible(pilot: str, want) -> bool:
+        return pilot in gone or (pilot in allowed and not set(want if isinstance(want, list) else [want]) & set(
+            allowed[pilot]))
+
+    while more := {key for key, schema in props.items() if key not in gone and any(
+            impossible(pilot, want) for pilot, want in schema.get("x-show-if", {}).items())}:
+        gone |= more
+    return gone
 
 
 def test_every_option_of_every_adapter_is_flat():
     props = _publish().params["properties"]
     for name, kind in CASES:
         for key, schema in platforms.get(name).options_schema(kind)["properties"].items():
+            if key in _direct_only(name, kind):
+                assert f"{name}_{key}" not in props
+                continue
             flat = props[f"{name}_{key}"]
+            if f"{name}_{key}" in RESHAPED:
+                assert flat["title"] == schema["title"] and flat["x-show-if"] == {"platform": name}
+                continue
             assert {k: v for k, v in flat.items() if k != "x-show-if"} == \
                 {k: v for k, v in schema.items() if k != "x-show-if"}, (name, key)
             assert flat["x-show-if"]["platform"] == name
             assert kind in flat["x-show-if"].get("kind", [kind]), (name, key)
     assert {k for k in props if k not in ("platform", "kind")} == {
-        f"{name}_{key}" for name, kind in CASES for key in platforms.get(name).options_schema(kind)["properties"]}
+        f"{name}_{key}" for name, kind in CASES for key in platforms.get(name).options_schema(kind)["properties"]
+        if key not in _direct_only(name, kind)}
 
 
 def test_publish_brick_not_usable():
@@ -170,9 +194,9 @@ def test_publish_brick_not_usable():
 # --------------------------------------------------------------------------
 
 def test_options_from_params_keeps_own_platform_only():
-    params = {"platform": "tiktok", "kind": "video", "tiktok_mode": "direct", "tiktok_privacy_level": "SELF_ONLY",
+    params = {"platform": "tiktok", "kind": "video", "tiktok_mode": "draft", "tiktok_title": "Bonjour",
               "youtube_title": "x"}
-    assert options_from_params("tiktok", params) == {"mode": "direct", "privacy_level": "SELF_ONLY"}
+    assert options_from_params("tiktok", params) == {"mode": "draft", "title": "Bonjour"}
 
 
 def test_options_from_params_drops_options_of_other_kinds():
@@ -204,9 +228,9 @@ def test_defaults_round_trip_through_normalize_options(name, kind):
 # Contrôle des paramètres d'un bloc
 # --------------------------------------------------------------------------
 
-def test_direct_tiktok_without_privacy_is_refused():
+def test_direct_tiktok_is_refused():
     detail = _refused({"platform": "tiktok", "kind": "video", "tiktok_mode": "direct"})
-    assert detail["code"] == "required" and detail["path"] == f"{PATH}.tiktok_privacy_level"
+    assert detail["code"] == "enum" and detail["path"] == f"{PATH}.tiktok_mode"
 
 
 def test_draft_tiktok_needs_no_privacy():
@@ -214,7 +238,7 @@ def test_draft_tiktok_needs_no_privacy():
 
 
 def test_tiktok_without_mode_is_refused():
-    detail = _refused({"platform": "tiktok", "kind": "video", "tiktok_privacy_level": "SELF_ONLY"})
+    detail = _refused({"platform": "tiktok", "kind": "video", "tiktok_title": "Bonjour"})
     assert detail["code"] == "required" and detail["path"] == f"{PATH}.tiktok_mode"
 
 
@@ -235,5 +259,5 @@ def test_instagram_caption_accepts_a_variable():
 
 
 def test_options_of_another_platform_are_not_checked():
-    _check({"platform": "tiktok", "kind": "video", "tiktok_mode": "direct", "tiktok_privacy_level": "SELF_ONLY",
+    _check({"platform": "tiktok", "kind": "video", "tiktok_mode": "draft", "tiktok_title": "Bonjour",
             "youtube_privacy_status": "secret", "youtube_title": 42})

@@ -21,7 +21,7 @@ retour de connexion ; choix modifiable sur `/privacy#cookies`. Un retrait d'acco
 - `$pageview` (site, chaque page), `$screen` (app, chaque écran, ids remplacés par `:id`), `$web_vitals` (site : LCP, INP, CLS, FCP réels).
 - `liste_attente_intro` {action : auto, toucher, clavier, lien} (site), `liste_attente_question` {ecran : role, accounts, networks,
   price, tests, message}, `liste_attente_ticket` ; app : `liste_attente_action` {action : modifier, effacer, deconnexion, contact}.
-- `inscription_terminee` {methode : email, google}, `connexion` {methode : email, google, cle}.
+- `inscription_terminee` {methode : email, google, apple}, `connexion` {methode : email, google, apple, cle}.
 - `compte_connexion_debut` {plateforme, groupe?}, `compte_connecte` {plateforme}, `compte_connexion_echec` {plateforme, statut/code (site) ou raison (app)}.
 - `video_programmee` {type/nature, nb, plateformes, maintenant}, `brouillon_cree`, `commentaire_repondu` {prive}, `commentaire_action` {action} (site).
 - `partage_recu`, `notification_ouverte` (app), `consentement` {choix : oui, non} (site), `erreur_api` {chemin, statut : 5xx ou 0 = réseau}.

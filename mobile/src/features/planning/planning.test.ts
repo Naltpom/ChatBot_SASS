@@ -126,7 +126,8 @@ test('fiche : éléments du post', () => {
   const cal = [target(), video({ group: 'p10', account_id: 2, at: '2026-11-24T18:02:00Z' }), target({ id: 77, group: 'p11' })]
   const items = postItems(post, cal)
   assert.deepEqual(items.map(i => `${i.kind}-${i.id}`), ['target-1', 'video-5'])
-  const w = postWindow(post)!
+  const w = postWindow(post)
+  assert.ok(w)
   assert.ok(w[0] < new Date('2026-11-24T18:00:00Z') && w[1] > new Date('2026-11-24T18:01:00Z'))
   assert.equal(initialOpen([target({ status: 'FAILED', id: 4 }), video()]), 'target-4')
   assert.equal(initialOpen([video()]), 'video-5')

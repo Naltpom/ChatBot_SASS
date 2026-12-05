@@ -73,6 +73,7 @@ const EN: Record<string, string> = {
     '“This is my device” was checked at sign-in: on these browsers, two-step verification is only asked every 2 weeks.',
   'Jusqu’au {date}': 'Until {date}',
   'Compte créé avec Google : pas de mot de passe. Vous pouvez en créer un.': 'Account created with Google: no password. You can create one.',
+  'Compte créé avec Apple : la connexion passe par Apple, sans mot de passe.': 'Account created with Apple: you sign in with Apple, without a password.',
   'Le changer déconnecte vos autres appareils.': 'Changing it signs out your other devices.',
   'Changer': 'Change',
   'Désactiver l’application d’authentification': 'Turn off the authenticator app',

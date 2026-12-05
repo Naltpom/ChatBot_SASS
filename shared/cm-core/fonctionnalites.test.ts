@@ -101,7 +101,8 @@ test('comparatif : un avantage Meta ne compte qu’en vue « En cours de finalis
   for (const c of comparatif('aujourdhui').filter(c => c.sens === 'avance'))
     for (const r of c.cm) if ('plateforme' in r && ACCES_META !== 'avance') assert.ok(!META.includes(r.plateforme), c.id)
   // Ligne à plusieurs cases : la moins favorable, avec toutes les attentes.
-  const photo = COMPARATIF.find(c => c.id === 'instagram_photo')!
+  const photo = COMPARATIF.find(c => c.id === 'instagram_photo')
+  assert.ok(photo)
   assert.deepEqual(statutCm(photo, 'aujourdhui'), { acces: 'bientot', attente: ['meta'] })
   // Un retard reste listé tant que cm ne l'a pas : Meta aujourd'hui seulement ; en développement, dans les deux vues.
   assert.ok(comparatif('aujourdhui').some(c => c.id === 'meta_clients'))

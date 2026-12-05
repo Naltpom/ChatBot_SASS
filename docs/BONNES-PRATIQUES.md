@@ -62,7 +62,7 @@ ESLint (configuration plate) : `cm/eslint.config.js` et `mobile/eslint.config.mj
 - Score d'une grille = (adoptés + 0,5 × partiels) / nombre de points, arrondi à l'entier.
 - Mesuré sur `cm/src` et `mobile/src` hors `core/` (copies générées de `shared/cm-core`).
 
-| grille | adoptés | partiels | absents | score sur 842998e2 |
+| grille | adoptés | partiels | absents | score sur 031b4429 |
 |---|---|---|---|---|
 | site (31) | 19 | 4 | 8 | 68 % |
 | app (10) | 6 | 4 | 0 | 80 % |
@@ -241,17 +241,17 @@ Le React Compiler n'est pas activé ; ses règles préparent le code à l'être.
 
 Stock gelé restant : violations enregistrées par `eslint --suppress-all` dans `cm/eslint-suppressions.json` et
 `mobile/eslint-suppressions.json` (clé = chemin du fichier, puis règle, puis compteur) et pas encore corrigées. Chiffres
-du tableau sur 842998e2 ; chiffres à jour : `node shared/bonnes-pratiques.mjs score`.
+du tableau sur 031b4429 ; chiffres à jour : `node shared/bonnes-pratiques.mjs score`.
 
 | | total | fichiers | principales règles |
 |---|---|---|---|
-| site | 299 | 74, dont 7 fichiers et 43 violations dans `src/core` | `no-non-null-assertion` 87, `set-state-in-effect` 74, `refs` 37, `require-description` 25, `no-unused-vars` 20, `prefer-string-replace-all` 14, `purity` 7, `prefer-at` 7, `no-explicit-any` 6, `css/use-baseline` 6, `immutability` 6 |
-| app | 231 | 86 | `set-state-in-effect` 81, `refs` 57, `no-explicit-any` 27, `no-non-null-assertion` 23, `require-description` 19, `no-restricted-imports` 5, `use-memo` 5 |
+| site | 208 | 69, dont 3 fichiers et 8 violations dans `src/core` | `set-state-in-effect` 74, `refs` 37, `require-description` 22, `no-unused-vars` 20, `prefer-string-replace-all` 14, `purity` 7, `prefer-at` 7, `no-explicit-any` 6, `css/use-baseline` 6, `immutability` 6 |
+| app | 209 | 82 | `set-state-in-effect` 81, `refs` 57, `no-explicit-any` 27, `require-description` 19, `no-restricted-imports` 5, `use-memo` 5 |
 
 - `react-hooks/exhaustive-deps`, `incompatible-library` et `unsupported-syntax` sont sous le cliquet comme les autres
   règles : site 0, 0 et 0 violations gelées ; app 0, 0 et 0.
-- Directives `eslint-disable` devenues inutiles (aucune violation sur la ligne) : site 3, signalées en avertissement par
-  `npm run lint` sans bloquer, à retirer dans un lot (§8.9) ; app 0, une nouvelle fait échouer le lint (§6).
+- Directives `eslint-disable` devenues inutiles (aucune violation sur la ligne) : site 0, une nouvelle est signalée en
+  avertissement par `npm run lint` sans le faire échouer ; app 0, une nouvelle fait échouer le lint (§6).
 - On ne gèle jamais une violation nouvelle : `--suppress-all` n'est permis que sur le chemin d'un fichier déplacé
   (§8.5), jamais sur tout l'arbre.
 - On n'édite jamais un fichier de suppressions à la main.
