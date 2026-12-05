@@ -11,7 +11,7 @@ import {
   fmtCount, fmtTime, heatmapPath, isFreeLicense, licenseLabel, postText,
   type Clip, type CostSummary, type Layout, type Options, type Source, type Style, type SuggestCost,
 } from '../core/clip.ts'
-import { clipFileName, costRows } from '../core/clip-jobs.ts'
+import { clipFileName, costRows, postRef } from '../core/clip-jobs.ts'
 
 /** Rappelle `fn` toutes les `ms` tant que `active` (et l'onglet visible). */
 export function usePoll(fn: () => void, active: boolean, ms = 2000) {
@@ -266,7 +266,7 @@ export function ScheduleButton({ job, clip, disabled }: { job: { id: string }; c
       if (!r.ok) throw new Error(`Clip indisponible (${r.status})`)
       const name = `${clipFileName(clip.title)}.mp4`
       giveToComposer({ file: new File([await r.blob()], name, { type: 'video/mp4' }), title: clip.title || 'Clip',
-                       caption: postText(clip.caption || '', clip.hashtags || []) })
+                       caption: postText(clip.caption || '', clip.hashtags || []), ref: postRef(job.id, clip.id) })
       nav('/nouvelle?depuis=proto-cut')
     } catch (e) { setErr((e as Error).message); setBusy(false) }
   }

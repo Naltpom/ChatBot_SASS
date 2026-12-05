@@ -99,6 +99,8 @@ EN = {
     "Votre stockage Google Drive arrive au bout.": "Your Google Drive storage is running out.",
     "Une nouvelle connexion à votre compte Chapote CM vient d’avoir lieu. Si ce n’est pas vous, changez votre mot de passe et déconnectez cet appareil.":
         "Someone just signed in to your Chapote CM account. If it wasn't you, change your password and sign that device out.",
+    "Une automatisation de Chain Maker demande votre attention : ouvrez son journal pour voir ce qui s’est passé.":
+        "A Chain Maker automation needs your attention. Open its log to see what happened.",
     "… et {} autres": "… and {} more",
     "Cet e-mail ne peut pas être coupé : sans reconnexion, les publications du compte restent en pause. Vos autres réglages : {}":
         "This email can't be turned off: until the account is reconnected, its posts stay on hold. Your other settings: {}",

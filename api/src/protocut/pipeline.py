@@ -389,9 +389,11 @@ def step_analyze(job: Job) -> None:
     clips = analyze.finalize(raw, tr["segments"], opts, duration)
     if not clips:
         raise analyze.AnalyzeError("Aucun clip retenu : essayez d'autres durées ou une autre consigne.")
+    created = store.now()
     for c in clips:
         c["style"] = opts.get("style") or "karaoke"
         c["layout"] = opts.get("layout") or "auto"
+        c["created_at"] = created
     job.update(lambda jj: jj.update(clips=clips, usage=usage,
                                     analysis={"by": by, "summary": raw.get("summary"), "model": (usage or {}).get("model"),
                                               "auto": opts["auto"], "max_clips": opts["clips"]}))

@@ -35,7 +35,7 @@ from src.core.database import get_db
 from src.services import memberships
 from src.models.user import User
 
-from . import config, store
+from . import config, publications, store
 
 router = APIRouter(prefix="/api/cm/admin/proto-cut", tags=["proto-cut"])
 
@@ -396,7 +396,7 @@ async def create_job(body: JobIn, user: User = Admin, db=Depends(get_db)):
     pipeline.launch(job["id"])
     from . import notify
     notify.send(store.raw_job(job["id"]) or {}, "started")
-    return store.read_job(job["id"])
+    return await _job_out(db, store.read_job(job["id"]))
 
 
 def _summary(j: dict) -> dict:
@@ -406,7 +406,13 @@ def _summary(j: dict) -> dict:
             "url": s.get("url"), "video_id": s.get("id"),   # pour relier les résultats de recherche à leur projet
             "thumbnail": s.get("thumbnail"), "has_thumb": (store.job_dir(j["id"]) / "thumb.jpg").exists(),
             "clips": len(j.get("clips") or []), "done": sum(1 for c in j.get("clips") or [] if c.get("status") == "done"),
-            "progress": _progress(j)}
+            "progress": _progress(j), "publications": publications.summary_counts(j)}
+
+
+async def _job_out(db, job: dict) -> dict:
+    """Projet rendu par l'API : état de publication de chaque clip ajouté à la réponse, jamais au fichier."""
+    await publications.attach(db, [job])
+    return job
 
 
 def _progress(j: dict) -> float:
@@ -416,8 +422,10 @@ def _progress(j: dict) -> float:
 
 
 @router.get("/jobs")
-async def list_jobs(user: User = Admin):
-    return {"items": [_summary(j) for j in store.list_jobs()]}
+async def list_jobs(user: User = Admin, db=Depends(get_db)):
+    jobs = store.list_jobs()
+    await publications.attach(db, jobs)
+    return {"items": [_summary(j) for j in jobs]}
 
 
 @router.get("/jobs/{job_id}")
@@ -435,7 +443,7 @@ async def get_job(job_id: str, user: User = Admin, db=Depends(get_db)):
     j["has_thumb"] = (store.job_dir(job_id) / "thumb.jpg").exists()
     from . import costs
     j["costs"] = costs.of_job(job_id)
-    return j
+    return await _job_out(db, j)
 
 
 @router.get("/jobs/{job_id}/transcript")
@@ -457,17 +465,17 @@ async def delete_job(job_id: str, user: User = Admin):
 
 
 @router.post("/jobs/{job_id}/retry")
-async def retry(job_id: str, user: User = Admin):
+async def retry(job_id: str, user: User = Admin, db=Depends(get_db)):
     from . import pipeline
     j = _job_or_404(job_id)
     if _busy(j):
         raise _err(409, "Projet déjà en cours.")
     pipeline.launch(job_id, "full")
-    return store.read_job(job_id)
+    return await _job_out(db, store.read_job(job_id))
 
 
 @router.post("/jobs/{job_id}/analyze")
-async def reanalyze(job_id: str, body: Options, user: User = Admin):
+async def reanalyze(job_id: str, body: Options, user: User = Admin, db=Depends(get_db)):
     from . import pipeline
     j = _job_or_404(job_id)
     if _busy(j):
@@ -479,7 +487,7 @@ async def reanalyze(job_id: str, body: Options, user: User = Admin):
         raise _err(422, "La durée minimale doit être plus petite que la durée maximale.")
     store.patch_job(job_id, options=opts)
     pipeline.launch(job_id, "analyze")
-    return store.read_job(job_id)
+    return await _job_out(db, store.read_job(job_id))
 
 
 class Target(BaseModel):
@@ -515,7 +523,7 @@ def _check_bounds(j: dict, start: float, end: float) -> None:
 
 
 @router.post("/jobs/{job_id}/clips")
-async def add_clip(job_id: str, body: ClipIn, user: User = Admin):
+async def add_clip(job_id: str, body: ClipIn, user: User = Admin, db=Depends(get_db)):
     from . import pipeline
     j = _job_or_404(job_id)
     if _busy(j):
@@ -530,14 +538,15 @@ async def add_clip(job_id: str, body: ClipIn, user: User = Admin):
     clip = {"id": cid, "start": round(body.start, 2), "end": round(body.end, 2), "title": body.title or "Clip à la main",
             "hook": body.hook or "", "reason": "Choisi à la main", "score": None, "caption": body.caption or "",
             "hashtags": [], "status": "todo", "manual": True,
-            "style": body.style or j["options"].get("style") or "karaoke", "layout": body.layout or j["options"].get("layout") or "auto"}
+            "style": body.style or j["options"].get("style") or "karaoke", "layout": body.layout or j["options"].get("layout") or "auto",
+            "created_at": store.now()}
     store.update_job(job_id, lambda jj: jj["clips"].append(clip))
     pipeline.launch(job_id, f"render:{cid}")
-    return store.read_job(job_id)
+    return await _job_out(db, store.read_job(job_id))
 
 
 @router.patch("/jobs/{job_id}/clips/{cid}")
-async def edit_clip(job_id: str, cid: str, body: ClipIn, user: User = Admin):
+async def edit_clip(job_id: str, cid: str, body: ClipIn, user: User = Admin, db=Depends(get_db)):
     from . import pipeline
     j = _job_or_404(job_id)
     if _busy(j):
@@ -562,17 +571,17 @@ async def edit_clip(job_id: str, cid: str, body: ClipIn, user: User = Admin):
     store.update_job(job_id, fn)
     if visual:
         pipeline.launch(job_id, f"render:{cid}")
-    return store.read_job(job_id)
+    return await _job_out(db, store.read_job(job_id))
 
 
 @router.delete("/jobs/{job_id}/clips/{cid}")
-async def delete_clip(job_id: str, cid: str, user: User = Admin):
+async def delete_clip(job_id: str, cid: str, user: User = Admin, db=Depends(get_db)):
     j = _job_or_404(job_id)
     if _busy(j):
         raise _err(409, "Projet en cours.")
     store.update_job(job_id, lambda jj: jj.update(clips=[c for c in jj["clips"] if c["id"] != cid]))
     shutil.rmtree(store.job_dir(job_id) / "clips" / cid, ignore_errors=True)
-    return store.read_job(job_id)
+    return await _job_out(db, store.read_job(job_id))
 
 
 # --------------------------------------------------------------------------- éditeur (mode « Je valide avant »)
@@ -636,6 +645,8 @@ def _save_draft(job_id: str, j: dict, clips: list[DraftClip], strict: bool = Fal
                 continue
             go = validate is True or bool(validate and c.id in validate)
             clip = _merge_clip(jj, old.get(cid), c, cid, strict or go)
+            if cid not in old:
+                clip["created_at"] = store.now()
             if go and clip["status"] != "done":
                 clip.update(status="todo", error=None, validated_at=store.now())
             out.append(clip)
@@ -653,16 +664,16 @@ def _save_draft(job_id: str, j: dict, clips: list[DraftClip], strict: bool = Fal
 
 
 @router.put("/jobs/{job_id}/draft")
-async def save_draft(job_id: str, body: DraftIn, user: User = Admin):
+async def save_draft(job_id: str, body: DraftIn, user: User = Admin, db=Depends(get_db)):
     """Enregistre les moments ajustés dans l'éditeur, sans rien rendre."""
     j = _job_or_404(job_id)
     if j["status"] != "review":
         raise _err(409, "Ce projet n'attend pas de validation.")
-    return _save_draft(job_id, j, body.clips)
+    return await _job_out(db, _save_draft(job_id, j, body.clips))
 
 
 @router.post("/jobs/{job_id}/finalize")
-async def finalize(job_id: str, body: DraftIn, user: User = Admin):
+async def finalize(job_id: str, body: DraftIn, user: User = Admin, db=Depends(get_db)):
     """Valide tous les moments restants de l'éditeur : chacun est créé à son tour (le projet reste ouvert dans l'éditeur
     jusqu'au dernier clip)."""
     j = _job_or_404(job_id)
@@ -671,7 +682,7 @@ async def finalize(job_id: str, body: DraftIn, user: User = Admin):
     if not body.clips:
         raise _err(422, "Gardez au moins un moment.")
     _save_draft(job_id, j, body.clips, strict=True, validate=True)
-    return _start_review_render(job_id)
+    return await _job_out(db, _start_review_render(job_id))
 
 
 class ValidateIn(BaseModel):
@@ -680,7 +691,7 @@ class ValidateIn(BaseModel):
 
 
 @router.post("/jobs/{job_id}/clips/{cid}/validate")
-async def validate_clip(job_id: str, cid: str, body: ValidateIn, user: User = Admin):
+async def validate_clip(job_id: str, cid: str, body: ValidateIn, user: User = Admin, db=Depends(get_db)):
     """Valide UN clip de l'éditeur : enregistré, vérifié, puis créé tout de suite (rendu en arrière-plan, l'éditeur reste
     ouvert ; les clips validés passent les uns après les autres)."""
     j = _job_or_404(job_id)
@@ -691,7 +702,7 @@ async def validate_clip(job_id: str, cid: str, body: ValidateIn, user: User = Ad
     if not body.clips:
         clips = [DraftClip(**{k: v for k, v in c.items() if k in DraftClip.model_fields}) for c in j["clips"] if c["id"] != cid] + [clip]
     _save_draft(job_id, j, clips, validate={cid})
-    return _start_review_render(job_id)
+    return await _job_out(db, _start_review_render(job_id))
 
 
 def _start_review_render(job_id: str) -> dict:
@@ -711,7 +722,7 @@ def _start_review_render(job_id: str) -> dict:
 
 
 @router.post("/jobs/{job_id}/review")
-async def reopen_review(job_id: str, user: User = Admin):
+async def reopen_review(job_id: str, user: User = Admin, db=Depends(get_db)):
     """Rouvre l'éditeur sur un projet fini (ajouter, retirer, ajuster des moments) : seuls les clips changés seront rendus."""
     j = _job_or_404(job_id)
     if _busy(j):
@@ -719,7 +730,7 @@ async def reopen_review(job_id: str, user: User = Admin):
     if j["steps"]["transcribe"]["status"] != "done":
         raise _err(409, "La transcription n'est pas finie.")
     store.update_job(job_id, lambda jj: jj.update(status="review", message="Moments à valider"))
-    return store.read_job(job_id)
+    return await _job_out(db, store.read_job(job_id))
 
 
 def _num(v, lo=0.0, hi=1.0) -> float:
@@ -820,13 +831,13 @@ async def detect(job_id: str, body: DetectIn, user: User = Admin):
 
 
 class ScheduledIn(BaseModel):
-    post_id: int
+    post_id: int = Field(..., ge=1, le=publications.PG_INT_MAX)
     at: str = Field(..., max_length=40)                       # heure ISO de la publication
     accounts: list[str] = Field(default_factory=list, max_length=20)
 
 
 @router.post("/jobs/{job_id}/clips/{cid}/scheduled")
-async def clip_scheduled(job_id: str, cid: str, body: ScheduledIn, user: User = Admin):
+async def clip_scheduled(job_id: str, cid: str, body: ScheduledIn, user: User = Admin, db=Depends(get_db)):
     """Retient que le clip est programmé dans le planning de cm (publication `post_id`), pour l'afficher dans le studio."""
     _job_or_404(job_id)
     found = {}
@@ -840,7 +851,7 @@ async def clip_scheduled(job_id: str, cid: str, body: ScheduledIn, user: User = 
     store.update_job(job_id, fn)
     if not found:
         raise _err(404, "Clip introuvable.")
-    return store.read_job(job_id)
+    return await _job_out(db, store.read_job(job_id))
 
 
 @router.get("/templates")

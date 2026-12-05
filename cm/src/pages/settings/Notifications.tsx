@@ -1,6 +1,7 @@
 // Réglages → Notifications : une seule page, la même que dans l'app (settings/notifications.tsx).
 // 1. Où vous prévenir : « Recevoir ici » pour ce navigateur (permission du navigateur, messages clairs quand elle
-//    est bloquée ou impossible), puis vos autres appareils (téléphones, navigateurs), un interrupteur chacun.
+//    est bloquée ou impossible ; sur iPhone/iPad en onglet : comment l'ajouter à l'écran d'accueil), puis vos autres
+//    appareils (téléphones, navigateurs), un interrupteur chacun.
 // 2. Ce qui vous prévient : les types que vos comptes peuvent produire, par rubrique, avec une pastille par canal
 //    (Téléphone = tous vos téléphones, Navigateur = tous vos navigateurs, E-mail). Réglages de la PERSONNE : les
 //    mêmes partout, réglables avant même d'autoriser un appareil. Pastille absente : canal non proposé ;
@@ -21,6 +22,7 @@ import { fmtAgo } from '../../format'
 import { t } from '../../i18n'
 import { useSession } from '../../session'
 import { disablePush, enablePush, pushPermission, pushSupported, serverKey, syncPush } from '../../webpush'
+import { iosPushHelpHere } from '../../pwa'
 import { byCategory, filterAccounts, importantOf, listTools, offCount, parseAccountKey, sectionsByGroup, toggleOff } from './notif-logic'
 import { SetHead, useSaved } from './shared'
 import './notifications.css'
@@ -154,8 +156,9 @@ function Where({ data, serverOn, busy, onHere, onDevice, onRetry }: {
   const perm = pushPermission()
   const blocked = supported && serverOn && perm === 'denied'
   const on = !!cur?.enabled && perm === 'granted'
-  const ios = /iPhone|iPad|iPod/.test(navigator.userAgent)
-  const state = !supported ? t('Pas disponible sur ce navigateur') : !serverOn ? t('Pas encore disponible sur Chapote')
+  const help = iosPushHelpHere(supported)
+  const tab = help === 'install' || help === 'open-in-safari'
+  const state = tab ? t('À ajouter d’abord à l’écran d’accueil') : !supported ? t('Pas disponible sur ce navigateur') : !serverOn ? t('Pas encore disponible sur Chapote')
     : blocked ? t('Bloquées dans les réglages du navigateur') : on ? t('Activées, même onglet fermé') : t('Désactivées')
   const others = [
     ...data.devices.phones.map(p => ({ kind: 'phone' as const, id: p.id, name: p.name || t('Téléphone'), on: p.enabled, can: p.push, last: p.last_used_at })),
@@ -169,12 +172,16 @@ function Where({ data, serverOn, busy, onHere, onDevice, onRetry }: {
           <span className="strong">{t('Recevoir ici')}</span>
           <span className="small muted">{cur ? t('Ce navigateur · {name}', { name: cur.label }) : t('Ce navigateur')} · {state}</span>
         </span>
-        <input type="checkbox" role="switch" className="nt-switch" aria-label={t('Recevoir ici')} checked={on}
-               disabled={busy || !supported || !serverOn || blocked} onChange={e => onHere(e.target.checked)} />
+        {!tab && <input type="checkbox" role="switch" className="nt-switch" aria-label={t('Recevoir ici')} checked={on}
+               disabled={busy || !supported || !serverOn || blocked} onChange={e => onHere(e.target.checked)} />}
       </div>
-      {!supported && <Msg>{ios
-        ? t('Sur iPhone et iPad, ce navigateur ne reçoit pas les notifications de Chapote. La cloche garde tout, et les alertes importantes peuvent arriver par e-mail (ci-dessous).')
-        : t('Ce navigateur ne peut pas recevoir de notifications. La cloche garde tout, et les alertes importantes peuvent arriver par e-mail (ci-dessous).')}</Msg>}
+      {!supported && <Msg>{help === 'install'
+        ? t('Ajoutez Chapote CM à l’écran d’accueil : touchez Partager, puis « Sur l’écran d’accueil ». Ouvrez ensuite Chapote CM depuis son icône pour recevoir les notifications.')
+        : help === 'open-in-safari'
+          ? t('Ouvrez cm.chapote.fr dans Safari, puis ajoutez Chapote CM à l’écran d’accueil (Partager → « Sur l’écran d’accueil ») pour recevoir les notifications.')
+          : help === 'update'
+            ? t('Mettez votre iPhone ou iPad à jour (iOS 16.4 ou plus) pour recevoir les notifications de Chapote CM. La cloche garde tout, et les alertes importantes peuvent arriver par e-mail (ci-dessous).')
+            : t('Ce navigateur ne peut pas recevoir de notifications. La cloche garde tout, et les alertes importantes peuvent arriver par e-mail (ci-dessous).')}</Msg>}
       {supported && !serverOn && <Msg>{t('Les notifications du navigateur ne sont pas encore activées sur Chapote. La cloche en haut de l’écran les montre quand même.')}</Msg>}
       {blocked && (
         <Msg>

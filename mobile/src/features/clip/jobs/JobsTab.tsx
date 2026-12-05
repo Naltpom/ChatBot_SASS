@@ -7,7 +7,7 @@ import { t } from '../../../lib/i18n'
 import { Button, Card, Empty, Icon, Msg, Row, Screen, Skeleton, Txt } from '../../../ui/kit'
 import { radius, space, useTheme } from '../../../ui/theme'
 import { STEPS, busy, fmtTime, thumbPath, type JobSummary } from '../../../core/clip.ts'
-import { STATUS_PILL, listPollActive } from '../../../core/clip-jobs.ts'
+import { STATUS_PILL, listPollActive, publicationParts } from '../../../core/clip-jobs.ts'
 import { Pill } from '../../admin/ui'
 import type { TabProps } from '../contracts'
 import { clipError, listJobs } from '../api'
@@ -75,6 +75,9 @@ function JobRow({ job, headers, onPress }: { job: JobSummary; headers: Record<st
             <Pill tone={pill.tone} dot>{t(pill.label)}</Pill>
             {working && step ? <Txt size={12} muted>{t(step)}</Txt> : null}
             {job.clips > 0 ? <Txt size={12} muted>{t('{done}/{total} clips', { done: job.done, total: job.clips })}</Txt> : null}
+            {publicationParts(job.publications).map(x => (
+              <Txt key={x.text} size={12} color={x.tone === 'danger' ? c.danger : c.muted}>{t(x.text, x.vars)}</Txt>
+            ))}
             {job.duration != null ? <Txt size={12} muted>{fmtTime(job.duration)}</Txt> : null}
           </Row>
           {working ? (

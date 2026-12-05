@@ -6,6 +6,7 @@ const EN: Record<string, string> = {
   'Moi': 'Me',
   'Moi ({what})': 'Me ({what})',
   'Partage': 'Sharing',
+  'Podcasts': 'Podcasts',
   'À valider': 'To review',
   'Préférences': 'Preferences',
   'Aide et avis': 'Help and feedback',

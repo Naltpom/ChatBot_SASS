@@ -7,7 +7,7 @@ import { useRouter } from 'expo-router'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Platform as RNPlatform, Pressable, StyleSheet, View } from 'react-native'
 import {
-  DEFAULT_SERIES_PREFS, notBefore, parseSeriesPrefs, seriesProblems, toMin, type SeriesPrefs,
+  DEFAULT_SERIES_PREFS, notBefore, parseSeriesPrefs, scheduleHint, seriesProblems, toMin, type SeriesPrefs,
 } from '../../../core/clip-jobs.ts'
 import { coverage, dayKey, type Clip } from '../../../core/clip.ts'
 import { creatorInfo, getAccounts, getPosts, PLATFORM_LABEL, type Account } from '../../../lib/api'
@@ -28,6 +28,10 @@ import { scheduleClip } from './send'
 
 const ALL = { org: null, group: null, sel: ['all'] }
 const fmtDay = (d: Date) => d.toLocaleDateString(locale(), { weekday: 'short', day: 'numeric', month: 'short' })
+const hintText = (clip: Clip): string => {
+  const h = scheduleHint(clip.publication)
+  return h ? t(h.text, h.at ? { day: fmtDay(new Date(h.at)) } : {}) : ''
+}
 const fmtHour = (d: Date) => d.toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' })
 const pad = (n: number) => String(n).padStart(2, '0')
 const hhmm = (d: Date) => `${pad(d.getHours())}:${pad(d.getMinutes())}`
@@ -298,7 +302,7 @@ export function ScheduleSheet({ visible, job, clips, onClose, onJob }: ScheduleS
                 <Txt small bold numberOfLines={1}>{clip.title || t('Clip')}</Txt>
                 <Txt size={12} muted numberOfLines={2}>
                   {[`${Math.round(clip.end - clip.start)} s`, clip.score != null ? t('note {n}', { n: clip.score }) : '',
-                    clip.scheduled ? t('déjà programmé le {day}', { day: fmtDay(new Date(clip.scheduled.at)) }) : ''].filter(Boolean).join(' · ')}
+                    hintText(clip)].filter(Boolean).join(' · ')}
                 </Txt>
               </View>
               {at ? (
