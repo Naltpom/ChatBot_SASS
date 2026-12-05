@@ -65,6 +65,7 @@ from src.models.cm import (
     IgDeletionRequest,
 )
 from src.services import cm_archive
+from src.services import cm_chain_engine
 from src.services import cm_diffusion
 from src.services import cm_events
 from src.services import cm_inbox
@@ -458,7 +459,7 @@ async def tick(db: AsyncSession) -> None:
     for step in (dispatch_due, follow_pending, refresh_instagram_tokens, sync_due, cleanup,
                  cm_library.detect_shared, cm_library.scan_due, cm_library.organize_published, cm_inbox.sync_due, cm_keywords.auto_due,
                  cm_archive.launch_due, cm_legal.send_due, cm_provisional.purge_expired, waitlist_reminders,
-                 housekeeping):
+                 cm_chain_engine.tick, housekeeping):
         try:
             await step(db)
         except Exception:

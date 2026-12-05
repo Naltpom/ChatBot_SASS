@@ -9,7 +9,7 @@ from sqlalchemy.orm import aliased
 from src.models.cm import CmAccountStat, CmDriveLink
 from src.services import platforms
 from src.services import cm_bricks as b
-from src.services.bricks.content_sources import FILTERS, account_value, matches
+from src.services.bricks.content_sources import FILTERS, account_value, count_param, matches
 
 STEPS = (100, 250, 500, 1000, 2500, 5000, 10000, 25000, 50000, 100000, 250000, 500000, 1000000)
 
@@ -107,7 +107,7 @@ b.trigger(
     label="Palier d'abonnés", label_en="Follower milestone",
     summary="quand un compte dépasse {value} abonnés", summary_en="when an account passes {value} followers",
     params={"type": "object", "required": ["value"], "properties": {
-        "value": {"type": "integer", "enum": list(STEPS)}, **FILTERS}},
+        "value": count_param(STEPS, "Palier d'abonnés", "Follower milestone"), **FILTERS}},
     outputs={**ACCOUNT_OUTPUTS, "account.followers": "integer"},
     source=b.Poll(every=timedelta(hours=1), fn=followers_events),
     evaluate=_followers_matches, run=_account_vars, history=followers_events,

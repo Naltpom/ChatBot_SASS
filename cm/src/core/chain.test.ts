@@ -1,0 +1,168 @@
+// FICHIER COPIÉ depuis shared/cm-core/chain.test.ts : ne le modifiez pas ici (node shared/sync.mjs).
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import {
+  CHAIN_TEXTS, blocksOf, cardState, chainRuleRunsPath, chainRulePath, failureReason, hasToFill, missingBricks, parseReason, reasonLabel,
+  reasonText, ruleCard, ruleSummary, runStatusLabel, sortRules, type Brick, type Catalog, type Definition, type Rule,
+} from './chain.ts'
+import type { Translate } from './planning-actions.ts'
+
+const t: Translate = (k, p = {}) => k.replaceAll(/\{(\w+)\}/g, (_, n) => String(p[n] ?? `{${n}}`))
+
+const brick = (key: string, kind: Brick['kind'], summary: string, properties: Brick['params']['properties'],
+  outputs: Record<string, string> = {}): Brick =>
+  ({ key, kind, version: 1, provider: key.split('.')[0], label: key, summary, params: { type: 'object', properties }, outputs })
+
+const CATALOG: Catalog = {
+  bricks: [
+    brick('content.video.age', 'trigger', 'une vidéo a {hours} h', {
+      hours: { type: 'integer', minimum: 1 },
+      accounts: { type: 'array', items: { type: 'integer' }, 'x-source': 'accounts' },
+    }, { 'video.views': 'number', 'post.id': 'post' }),
+    brick('content.video.metric', 'condition', '≥ {min} {metric}', {
+      metric: { type: 'string', 'x-source': 'metrics' }, min: { type: 'integer' },
+    }),
+    brick('content.post.on_platform', 'condition', 'pas encore sur {platform}', { platform: { type: 'string', 'x-source': 'platforms' } }),
+    brick('chain.runs.daily_max', 'condition', 'au plus {max} par jour', { max: { type: 'integer' } }),
+    brick('content.post.add_platforms', 'action', 'ajouter {platforms}', {
+      platforms: { type: 'array', items: { type: 'string' }, 'x-source': 'platforms' },
+      slot: { type: 'string', enum: ['next_free', 'delay'] },
+    }),
+  ],
+  templates: [],
+  choices: {
+    metrics: [{ value: 'likes', label: "j'aime" }, { value: 'views', label: 'vues' }],
+    platforms: [{ value: 'tiktok', label: 'TikTok' }, { value: 'youtube', label: 'YouTube' }],
+  },
+}
+
+const CATCH_UP: Definition = {
+  trigger: { key: 'content.video.age', version: 1, params: { hours: 48, platform: 'instagram', accounts: { 'x-fill': true } } },
+  conditions: [
+    { key: 'content.video.metric', version: 1, params: { metric: 'likes', min: 100 } },
+    { not: { key: 'content.post.on_platform', version: 1, params: { platform: 'tiktok' } } },
+    { key: 'chain.runs.daily_max', version: 1, params: { max: 2 } },
+  ],
+  steps: [{ key: 'content.post.add_platforms', version: 1, params: { platforms: ['tiktok', 'youtube'], slot: 'next_free' } }],
+}
+
+const rule = (over: Partial<Rule> = {}): Rule => ({
+  id: 1, title: 'Rattrapage', enabled: false, status: 'active', blocked_reason: null, definition: CATCH_UP, version: 3,
+  failures_in_row: 0, muted_count: 0, muted_at: null, last_trial: null, created_via: 'site',
+  created_at: '2026-12-01T00:00:00Z', updated_at: '2026-12-01T00:00:00Z', ...over,
+})
+
+test('modèle rattrapage : phrase de la carte tirée des résumés du catalogue', () => {
+  assert.equal(ruleSummary(CATCH_UP, CATALOG, t), "Quand une vidéo a 48 h · si ≥ 100 j'aime · alors ajouter TikTok et YouTube")
+})
+
+test('phrase : valeur d’une énumération lue dans x-labels, liste comprise', () => {
+  const cat: Catalog = {
+    ...CATALOG,
+    bricks: [brick('chain.clock.weekly', 'trigger', 'le {days} à {time}', {
+      days: { type: 'array', items: { type: 'string', enum: ['mon', 'tue'], 'x-labels': ['lundi', 'mardi'] } },
+      time: { type: 'string' },
+    })],
+  }
+  const def: Definition = { trigger: { key: 'chain.clock.weekly', version: 1, params: { days: ['mon', 'tue'], time: '09:00' } }, conditions: [], steps: [] }
+  assert.match(ruleSummary(def, cat, t), /lundi et mardi à 09:00/)
+})
+
+test('phrase : mot d’ouverture déjà dans le résumé, sans condition, brique absente, valeur à compléter', () => {
+  const cat: Catalog = { ...CATALOG, bricks: [brick('twitch.stream.online', 'trigger', 'quand {channels} passe en live', { channels: { type: 'array' } })] }
+  const def: Definition = {
+    trigger: { key: 'twitch.stream.online', version: 1, params: { channels: { 'x-fill': true } } },
+    conditions: [],
+    steps: [{ key: 'webhook.call.send', version: 1, params: {} }],
+  }
+  assert.equal(ruleSummary(def, cat, t), 'Quand … passe en live · alors brique indisponible (webhook.call.send)')
+})
+
+test('blocs de la définition, sous-étapes comprises, jamais sous params', () => {
+  const def: Definition = {
+    ...CATCH_UP,
+    steps: [{ key: 'chain.flow.if', version: 1, params: { x: { key: 'pas.un.bloc', version: 1 } },
+      then: [{ key: 'a.b.c', version: 1, params: {} }], else: [{ key: 'd.e.f', version: 1, params: {} }] }],
+  }
+  assert.deepEqual(blocksOf(def).map(b => b.key), [
+    'content.video.age', 'content.video.metric', 'content.post.on_platform', 'chain.runs.daily_max', 'chain.flow.if', 'a.b.c', 'd.e.f',
+  ])
+  assert.deepEqual(missingBricks(def, CATALOG), ['chain.flow.if', 'a.b.c', 'd.e.f'])
+})
+
+test('carte : inactive, active, bloquée réactivable ou non, arrêtée, compteur muet, essai', () => {
+  assert.equal(cardState(rule(), CATALOG, t).label, 'Inactive')
+  assert.equal(cardState(rule({ enabled: true }), CATALOG, t).state, 'on')
+  const blocked = cardState(rule({ status: 'blocked', blocked_reason: 'brick_missing:content.video.age' }), CATALOG, t)
+  assert.deepEqual([blocked.label, blocked.reason, blocked.reactivable, blocked.canToggle], ['Bloquée', 'brique indisponible', true, false])
+  const cut: Catalog = { ...CATALOG, bricks: CATALOG.bricks.filter(b => b.key !== 'content.video.age') }
+  assert.equal(cardState(rule({ status: 'blocked' }), cut, t).reactivable, false)
+  const stopped = cardState(rule({ enabled: true, status: 'stopped', blocked_reason: 'quota' }), CATALOG, t)
+  assert.deepEqual([stopped.tone, stopped.reason, stopped.reactivable, stopped.canToggle], ['danger', 'quota atteint', true, false])
+  assert.equal(cardState(rule({ enabled: true, status: 'stopped' }), cut, t).reactivable, true)
+  assert.deepEqual([cardState(rule(), CATALOG, t).canToggle, cardState(rule({ enabled: true }), CATALOG, t).canToggle], [true, true])
+  assert.equal(cardState(rule(), CATALOG, t).reactivable, false)
+  const s = cardState(rule({ muted_count: 4, last_trial: { version: 2, count: 7, examples: [], at: '2026-12-01T00:00:00Z' } }), CATALOG, t)
+  assert.equal(s.muted, '4 déclenchements ignorés : brique coupée')
+  assert.equal(s.trial, 'Essai : 7 fois en 7 jours (version 2)')
+  assert.equal(s.trialStale, true)
+})
+
+test('raisons et statuts : libellés, détail, code inconnu', () => {
+  assert.deepEqual(parseReason('brick_missing:content.video.age'), { code: 'brick_missing', detail: 'content.video.age' })
+  assert.equal(runStatusLabel('skipped', 'already_present', t), 'ignorée : déjà présente')
+  assert.equal(runStatusLabel('skipped', 'brick_cut', t), 'ignorée : brique coupée')
+  assert.equal(runStatusLabel('waiting', null, t), 'en attente')
+  assert.equal(runStatusLabel('ok', null, t), 'réussie')
+  assert.equal(reasonLabel('nouveau', t), 'raison inconnue (nouveau)')
+  assert.equal(reasonLabel('internal', t), 'erreur interne')
+  assert.equal(reasonText('brick_missing:content.video.age', CATALOG, t), 'brique indisponible (content.video.age)')
+  const named: Catalog = { ...CATALOG, bricks: CATALOG.bricks.map(b => ({ ...b, label: `« ${b.key} »` })) }
+  assert.equal(reasonText('brick_missing:content.video.age', named, t), 'brique indisponible (« content.video.age »)')
+  assert.equal(reasonText('brick_cut:twitch.stream.online', named, t), 'brique coupée (twitch.stream.online)')
+  assert.equal(reasonText('condition_false', CATALOG, t), 'conditions non remplies')
+  assert.equal(failureReason('skipped', 'condition_false', CATALOG, t), null)
+  assert.equal(failureReason('failed', 'internal', CATALOG, t), 'erreur interne')
+  assert.equal(failureReason('waiting', 'hourly_cap', CATALOG, t), 'plafond atteint')
+  assert.equal(failureReason('failed', 'brick_missing:content.video.age', named, t), 'brique indisponible (« content.video.age »)')
+  assert.equal(failureReason('failed', null, CATALOG, t), null)
+})
+
+test('carte : phrase avec la première condition et la première étape, le reste en « +N »', () => {
+  const c = ruleCard(rule(), CATALOG, t)
+  assert.equal(c.summary, "Quand une vidéo a 48 h · si ≥ 100 j'aime · alors ajouter TikTok et YouTube")
+  assert.deepEqual(c.more, ['non (pas encore sur TikTok)', 'au plus 2 par jour'])
+  assert.deepEqual([c.checked, ruleCard(rule({ enabled: true }), CATALOG, t).checked], [false, true])
+})
+
+test('interrupteur : grisé tant qu’un paramètre est à compléter, sauf pour couper une automatisation active', () => {
+  assert.equal(hasToFill(CATCH_UP), true)
+  const off = ruleCard(rule(), CATALOG, t)
+  assert.deepEqual([off.toggleDisabled, off.toggleHint], [true, 'À compléter avant d’activer.'])
+  const on = ruleCard(rule({ enabled: true }), CATALOG, t)
+  assert.deepEqual([on.toggleDisabled, on.toggleHint], [false, null])
+  const filled: Definition = { ...CATCH_UP, trigger: { key: 'content.video.age', version: 1, params: { hours: 48 } } }
+  assert.equal(hasToFill(filled), false)
+  assert.deepEqual([ruleCard(rule({ definition: filled }), CATALOG, t).toggleDisabled, ruleCard(rule({ definition: filled }), CATALOG, t).toggleHint], [false, null])
+  const stopped = ruleCard(rule({ definition: filled, enabled: true, status: 'stopped' }), CATALOG, t)
+  assert.deepEqual([stopped.toggleDisabled, stopped.toggleHint, stopped.reactivable], [true, null, true])
+})
+
+test('tri : bloquées, arrêtées, actives, inactives ; les plus récemment modifiées en tête', () => {
+  const rules = [
+    rule({ id: 1, updated_at: '2026-12-03T00:00:00Z' }),
+    rule({ id: 2, enabled: true, updated_at: '2026-12-01T00:00:00Z' }),
+    rule({ id: 3, enabled: true, updated_at: '2026-12-04T00:00:00Z' }),
+    rule({ id: 4, status: 'stopped' }),
+    rule({ id: 5, status: 'blocked' }),
+    rule({ id: 6, updated_at: '2026-12-03T00:00:00Z' }),
+  ]
+  assert.deepEqual(sortRules(rules, CATALOG).map(r => r.id), [5, 4, 3, 2, 6, 1])
+  assert.deepEqual(rules.map(r => r.id), [1, 2, 3, 4, 5, 6])
+})
+
+test('chemins de l’API et textes à traduire', () => {
+  assert.equal(chainRulePath(4), '/api/cm/chain/rules/4')
+  assert.equal(chainRuleRunsPath(4, 90), '/api/cm/chain/rules/4/runs?before=90')
+  assert.equal(new Set(CHAIN_TEXTS).size, CHAIN_TEXTS.length)
+})

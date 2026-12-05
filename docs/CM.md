@@ -484,9 +484,29 @@ Maker (Proto Cut) et Chain Maker s'y ajoutent (structure : docs/ARCHITECTURE.md)
   tuile quand l'app ouverte n'est pas Community (la pastille de la Boîte suffit là), et leur nombre sur la ligne
   Community Manager. Destinations : Content → `/planning` (app : Planning), Community → `/commentaires` (app : Boîte,
   `/inbox`), Clip → `/admin/proto-cut` (app : onglet `/clip`), Chain → `/chain` (app : écran `chain`). Dans l'app,
-  changer d'app remplace l'app affichée sans rien empiler. Chain présente « Quand / Et si / Alors faire » avec un
-  message « bientôt », sans API ; ouvert sans `apps.chain` : « Page introuvable » sur le site, retour en arrière dans
-  l'app.
+  changer d'app remplace l'app affichée sans rien empiler. Ouvert sans `apps.chain` : « Page introuvable »
+  sur le site, retour en arrière dans l'app.
+- **Chain Maker** (contrat : docs/CM_CHAIN.md ; types, phrase et état de carte communs : `shared/cm-core/chain.ts`) :
+  sur le site, `/chain` liste les automatisations (`cm/src/pages/chain/`) : bloquées, arrêtées, actives puis
+  inactives, les plus récemment modifiées en tête. Chaque carte donne la phrase « Quand … · si … · alors … » (première
+  condition et première étape, les autres en « +N »), l'état (Active, Inactive, Bloquée, Arrêtée) et sa raison, le
+  nombre de déclenchements ignorés parce qu'une brique est coupée, le dernier essai sur 7 jours et sa version,
+  l'interrupteur (grisé pour une automatisation bloquée, ou inactive avec un paramètre à compléter) et « Réactiver »
+  pour une automatisation bloquée dont les briques sont revenues. Liste vide : les modèles utilisables (aucune brique
+  manquante), « Pré-remplir » ouvre `/chain/new?modele=<clé>`. Dans l'app, `/chain` donne la même liste
+  (`mobile/src/features/chain/`).
+  `/chain/<id>` (ouvert par les notifications « chain ») reprend la carte et son interrupteur, la définition complète,
+  « Modifier » (`/chain/<id>/edit`) et « Supprimer » ; puis le journal, de la plus récente exécution à la plus
+  ancienne (« Plus anciennes » : page suivante, `?before=<dernier id>`) : statut et raison (« ignorée : déjà
+  présente », « en attente : plafond atteint », nom de la brique pour une raison de brique), reprise prévue d'une
+  exécution en attente, déclencheur et version de l'automatisation qui a tourné. Une exécution ouverte montre chaque
+  étape : brique et version de la brique, statut, tentatives, entrée et sortie. En bas, les versions enregistrées et
+  leur phrase.
+  L'éditeur (`/chain/new`, `?modele=<clé>` pré-rempli, `/chain/<id>/edit`) dessine « Quand », « Et si » (groupes
+  « toutes » / « l'une », « non ») et « Alors faire » (sous-étapes des blocs de contrôle) avec un champ par paramètre
+  du schéma de chaque brique (`shared/cm-core/chain-form.ts`, type inconnu : champ JSON), variables compatibles au
+  choix, brique coupée visible mais jamais ajoutable, erreur 422 affichée à son champ ; « Tester sur 7 jours » essaie
+  la version enregistrée.
 - **Adresses** : elles ne dépendent pas des barres. `/comments` ouvre la Boîte, comme `/inbox` ; `/keyword`,
   `/messages`, `/drafts`, `/library`, `/clip`, `/clip?onglet=…` et `/clip/<id>` restent valables (notifications,
   liens de l'assistant). Un lien vers un onglet ouvert depuis un écran posé (notification, activité) revient au groupe
@@ -788,11 +808,18 @@ signé, 15 min, usage unique, donné à qui vient de s'authentifier chez la plat
   fenêtre glissante (échec 3 h, reconnexion et permissions 24 h, stockage 6 h, nouvelle connexion 10 min, message
   de mot-clé non envoyé 3 h, automatisation de Chain Maker 3 h). Langue : celle de la personne ; en
   « Automatique », celle que le client envoie (`X-Chapote-Lang`).
+- **Automatisations** (*chain*, admins de CM) : `cm_push.notify_person(db, user_id, "chain", …,
+  data={"rule_id", "run_id"}, link="/chain/<règle>", ref=<événement>, group="chain:<règle>")`. `ref` empêche un
+  double envoi ; `group` limite l'e-mail à un par règle dans la fenêtre, quels que soient ses événements ; sans
+  `group_key`, chaque événement a sa ligne dans la cloche. Cloche, navigateur et e-mail ouvrent `/chain/<règle>`
+  (`/chain` sans règle) ; l'app ouvre l'écran `/chain/<règle>` (`chainNotifPath`) depuis le téléphone comme depuis
+  son centre d'activité. Icône : éclair.
 - **Toucher une notification dans l'app** (Activité et push du téléphone) : l'écran de son type s'il en a un
-  (compte à reconnecter, commentaires, stockage, invitation, nouvelle connexion, vidéos à valider, Proto Cut) ;
-  sinon `notifTarget` (`mobile/src/lib/web-route.ts`) : rien pour un type de publication (publiée, échec,
-  À terminer dans TikTok, À publier à la main), qui garde sa publication ; puis la page de `data.link` si l'app a
-  son écran ; puis l'écran Mot-clé pour *keyword_blocked* ; sinon sa vidéo ou sa publication.
+  (compte à reconnecter, commentaires, stockage, invitation, nouvelle connexion, vidéos à valider, Proto Cut,
+  automatisation de Chain Maker) ; sinon `notifTarget` (`mobile/src/lib/web-route.ts`) : rien pour un type de
+  publication (publiée, échec, À terminer dans TikTok, À publier à la main), qui garde sa publication ; puis la page
+  de `data.link` si l'app a son écran ; puis l'écran Mot-clé pour *keyword_blocked* ; sinon sa vidéo ou sa
+  publication.
 - **API** : `GET|PATCH /api/cm/notifications/settings` (page Réglages → Notifications, web et app ; `?compte=` /
   `?account=` pour un compte), `GET /api/cm/notifications` (cloche, 50 dernières lignes, chacune avec `state` =
   `open` | `resolved` | `expired` et `closed_at` ; `unread` ne compte que les lignes ouvertes non lues que la

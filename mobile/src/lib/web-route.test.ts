@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { appPathFor, appRoute, clipNotifPath, notifLinkPath, notifTarget } from './web-route.ts'
+import { appPathFor, appRoute, chainNotifPath, clipNotifPath, notifLinkPath, notifTarget } from './web-route.ts'
 
 test('pages du site vers les écrans de l’app, paramètres compris', () => {
   assert.equal(appRoute('https://cm.chapote.fr/partage'), '/people')
@@ -65,6 +65,33 @@ test('notification Clip Maker : projet, lien, sinon la liste', () => {
   assert.equal(clipNotifPath({ link: '/partage' }), '/clip')
   assert.equal(clipNotifPath({ link: 42 }), '/clip')
   assert.equal(clipNotifPath({}), '/clip')
+})
+
+test('pages Chain Maker du site vers les écrans Chain de l’app', () => {
+  assert.equal(appPathFor('/chain'), '/chain')
+  assert.equal(appPathFor('/chain/'), '/chain')
+  assert.equal(appPathFor('/chain/12'), '/chain/12')
+  assert.equal(appPathFor('/chain/12/'), '/chain/12')
+  assert.equal(appPathFor('/chain/0'), null)
+  assert.equal(appPathFor('/chain/abc'), null)
+  assert.equal(appPathFor('/chain/12/edit'), null)
+  assert.equal(appRoute('https://cm.chapote.fr/chain/12'), '/chain/12')
+})
+
+test('notification Chain Maker : journal de la règle, lien, sinon la liste', () => {
+  const push = { type: 'chain', rule_id: 7, run_id: 31 }
+  assert.equal(chainNotifPath(push), '/chain/7')
+  assert.equal(chainNotifPath({ rule_id: '7' }), '/chain/7')
+  assert.equal(chainNotifPath({ rule_id: 0 }), '/chain')
+  assert.equal(chainNotifPath({ rule_id: 1.5 }), '/chain')
+  assert.equal(chainNotifPath({ rule_id: '../x' }), '/chain')
+  assert.equal(chainNotifPath({ rule_id: '07' }), '/chain')
+  assert.equal(chainNotifPath({ link: '/chain/9' }), '/chain/9')
+  assert.equal(chainNotifPath({ rule_id: 'x', link: '/chain/9' }), '/chain/9')
+  assert.equal(chainNotifPath({ link: '/chain/9/edit' }), '/chain')
+  assert.equal(chainNotifPath({ link: '/partage' }), '/chain')
+  assert.equal(chainNotifPath({ link: 42 }), '/chain')
+  assert.equal(chainNotifPath({}), '/chain')
 })
 
 test('commentaires : la vue Mot-clé ouvre l’écran Mot-clé, toute autre vue la liste', () => {
