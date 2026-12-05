@@ -164,8 +164,9 @@
 .adm-editor-main, .adm-editor-side { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
 .adm-paper { display: flex; flex-direction: column; gap: 18px; }
 @media (min-width: 1024px) { .card.adm-paper { padding: 28px 32px; } }
-.adm-title-input { width: 100%; border: 0; padding: 0; margin: 0; background: transparent; resize: none; overflow: hidden; field-sizing: content; min-height: 1.25em;
+.adm-title-input { width: 100%; border: 0; padding: 0; margin: 0; background: transparent; resize: none; overflow: hidden; min-height: 1.25em;
   font-family: var(--display); font-size: 26px; font-weight: 800; letter-spacing: -0.025em; line-height: 1.2; color: var(--text); }
+@supports (field-sizing: content) { .adm-title-input { field-sizing: content; } }
 .adm-title-input::placeholder { color: var(--faint); }
 .adm-title-input:focus { outline: none; }
 .adm-title-input:focus-visible { box-shadow: 0 2px 0 var(--accent); border-radius: 0; }
