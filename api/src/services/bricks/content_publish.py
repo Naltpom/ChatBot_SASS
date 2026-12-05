@@ -6,15 +6,15 @@ depuis une vidéo de la bibliothèque (`source=asset`) ou un texte (`source=text
 - Options de la cible : `options_from_params`, restreintes par `unattended_options` (TikTok : brouillon seulement).
 - `when` : `draft` (brouillon à valider, page Brouillons, à l'heure du prochain créneau libre), `next_slot`, `delay`
   (`delay_minutes`), `at` (`scheduled_at`). Une cible ajoutée suit l'état de sa publication : en brouillon si elle
-  l'est, sinon programmée, ce que `draft` refuse (`not_draft`).
+  l'est, sinon programmée ou à programmer à sa réception, ce que `draft` refuse (`not_draft`).
 - Référence `chain/<règle>/<exécution>/<chemin de l'étape>` : une étape rejouée retrouve sa publication (409
   `duplicate_ref` du service) au lieu d'en créer une 2ᵉ ; sans cible non annulée sur la plateforme : `no_target` ;
   créée par une autre personne ou sur un compte qu'elle ne peut plus modifier : `access_removed`.
-- `source=post` : la publication garde sa référence ; une étape rejouée retrouve la cible de la plateforme et du compte
-  du bloc ajoutée pendant l'exécution (notée dans ses objets produits ou créée depuis son début). Publication
-  introuvable, d'un autre tiroir ou sans cible que la personne voit : `not_found`, comme la route ; plateforme déjà
-  présente (`already_present`) ou retirée du planning par une personne (`removed`) : skipped ; format différent de
-  celui de la publication : `invalid`.
+- `source=post` : la publication garde sa référence ; la cible ajoutée est notée dans les objets produits de
+  l'exécution dans la transaction de l'ajout, et une étape rejouée ne retrouve que celle-là. Publication introuvable,
+  d'un autre tiroir ou sans cible que la personne voit : `not_found`, comme la route ; annulée : le message de la
+  route ; plateforme déjà présente (`already_present`) ou retirée du planning par une personne (`removed`) : skipped ;
+  format différent de celui de la publication : `invalid`.
 - Refus : compte d'une autre plateforme, texte dans un autre format (`validate`, à l'enregistrement),
   `access_removed` et `no_free_slot` (skipped), `options_refused`, `storage_required`, limite de publications par
   24 h (`quota`, skipped), sinon le message du service ou de l'adaptateur, gardé entier dans la sortie `message`.
@@ -23,14 +23,14 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from typing import Any, Optional
+from typing import Any, Callable, Optional
 
 from fastapi import HTTPException
 from sqlalchemy import select
 
 from src.core.time import utcnow
-from src.models.cm import POST_KIND_TEXT, POST_KIND_VIDEO, POST_READY, T_CANCELLED, CmPost, CmTarget
-from src.models.cm_chain import CmChainProduced, CmChainRun
+from src.models.cm import POST_CANCELLED, POST_KIND_TEXT, POST_KIND_VIDEO, T_CANCELLED, CmPost, CmTarget
+from src.models.cm_chain import CmChainProduced, CmChainStep
 from src.services import cm_access, cm_post_ready, cm_posts, platforms
 from src.services import cm_bricks as b
 from src.services import cm_service as cm
@@ -40,6 +40,7 @@ from src.services.cm_chain_vars import VAR_RE, is_to_fill, parse_iso
 from src.services.cm_post_create import CAPTION_MAX, TITLE_MAX, TargetSpec
 
 R = b.Reason
+KEY = "content.post.publish"
 CONTENT_SOURCES = ("asset", "text")
 SOURCES = (*CONTENT_SOURCES, "post")
 WHENS = ("draft", "next_slot", "delay", "at")
@@ -72,7 +73,8 @@ PARAMS = {
 REQUIRED = ["account", "source", "asset", "post", "title", "when", "scheduled_at"]
 TEXT_ONLY = "Un texte se publie au format texte."
 SAME_KIND = "Choisissez le format de la publication à compléter."
-ALREADY_SCHEDULED = "Cette publication est déjà programmée : choisissez quand publier sur cette plateforme."
+NOT_A_DRAFT = "Cette publication n'est pas un brouillon : choisissez quand publier sur cette plateforme."
+CANCELLED = "Cette publication est annulée : recréez-la."
 OUTPUTS = {"post.id": "post", "post.ref": "text", "target.id": "target", "target.platform": "platform",
            "target.account": "account", "target.scheduled_at": "datetime", "target.options": "json"}
 
@@ -304,28 +306,28 @@ async def run(ctx: b.RunContext, params: dict) -> b.Outcome:
 
 @dataclass
 class _Adding:
-    """Cible à ajouter à une publication existante (`spec`), ou déjà ajoutée par cette exécution (`done`, `noted` si
-    elle est déjà dans ses objets produits)."""
+    """Cible à ajouter à une publication existante (`spec`), ou déjà ajoutée par cette étape (`done`)."""
     post: CmPost
     spec: Optional[TargetSpec] = None
     done: Optional[CmTarget] = None
-    noted: bool = False
 
 
 def _post_output(platform: Any, post: CmPost, **extra: Any) -> dict:
     return {"target.platform": platform, "post.id": post.id, "post.ref": post.ref, **extra}
 
 
-async def _post_to_complete(ctx: b.RunContext, platform: Any, post_id: int,
-                            lock: bool) -> tuple[Optional[CmPost], list[CmTarget], Optional[b.Outcome]]:
+async def _post_targets(ctx: b.RunContext, post: CmPost) -> list[CmTarget]:
+    return list((await ctx.db.execute(select(CmTarget).where(CmTarget.post_id == post.id).order_by(CmTarget.id)
+                                      .execution_options(populate_existing=True))).scalars())
+
+
+async def _post_to_complete(ctx: b.RunContext, platform: Any,
+                            post_id: int) -> tuple[Optional[CmPost], list[CmTarget], Optional[b.Outcome]]:
     """Publication du tiroir et toutes ses cibles. Sans cible que la personne voit, elle est introuvable comme pour
     la route : rien ne dit qu'elle existe ailleurs."""
-    stmt = select(CmPost).where(CmPost.id == post_id, ctx.tenant.where(CmPost))
-    if lock:
-        stmt = stmt.with_for_update()
-    post = (await ctx.db.execute(stmt)).scalar_one_or_none()
-    targets = [] if post is None else list((await ctx.db.execute(
-        select(CmTarget).where(CmTarget.post_id == post.id).order_by(CmTarget.id))).scalars())
+    post = (await ctx.db.execute(select(CmPost).where(CmPost.id == post_id, ctx.tenant.where(CmPost)))
+            ).scalar_one_or_none()
+    targets = [] if post is None else await _post_targets(ctx, post)
     visible = [t for t in targets if cm_access.account_allowed(ctx.tenant, t.platform, t.account_id)]
     if not visible:
         return None, [], b.Outcome("failed", R.NOT_FOUND, {"target.platform": platform})
@@ -334,25 +336,45 @@ async def _post_to_complete(ctx: b.RunContext, platform: Any, post_id: int,
     return post, targets, None
 
 
+def _noting(ctx: b.RunContext) -> bool:
+    return ctx.run_id is not None and ctx.rule_id is not None
+
+
+def _note(ctx: b.RunContext) -> Optional[Callable[[list[CmTarget]], None]]:
+    """Trace des cibles ajoutées, écrite par `add_targets` dans la transaction de l'ajout : la reprise ne prend que
+    ce que l'étape a ajouté, et l'anti-boucle le voit même si l'exécution s'arrête avant son journal."""
+    if not _noting(ctx):
+        return None
+
+    def note(added: list[CmTarget]) -> None:
+        ctx.db.add_all([CmChainProduced(object_kind="target", object_id=t.id, run_id=ctx.run_id, rule_id=ctx.rule_id)
+                        for t in added])
+    return note
+
+
 async def _added_here(ctx: b.RunContext, targets: list[CmTarget], platform: str,
-                      account_id: int) -> tuple[Optional[CmTarget], bool]:
-    """Cible de la plateforme et du compte du bloc ajoutée pendant cette exécution, et si elle est déjà notée dans
-    ses objets produits : une étape interrompue avant de la noter la retrouve par son heure de création."""
+                      account_id: int) -> Optional[CmTarget]:
+    """Cible de la plateforme et du compte du bloc que cette étape a déjà ajoutée : notée dans les objets produits de
+    l'exécution et rendue par aucune autre étape de son journal (une étape journalisée n'est pas rejouée). Une cible
+    ajoutée par une personne n'y est jamais, même pendant une longue attente de l'exécution."""
     mine = [t for t in targets if t.platform == platform and t.account_id == account_id]
-    if ctx.run_id is None or not mine:
-        return None, False
+    if not _noting(ctx) or not mine:
+        return None
     noted = set((await ctx.db.execute(select(CmChainProduced.object_id).where(
         CmChainProduced.run_id == ctx.run_id, CmChainProduced.object_kind == "target",
         CmChainProduced.object_id.in_([t.id for t in mine])))).scalars())
-    started = await ctx.db.scalar(select(CmChainRun.started_at).where(CmChainRun.id == ctx.run_id))
-    found = next((t for t in reversed(mine)
-                  if t.id in noted or (started is not None and t.created_at >= started)), None)
-    return found, found is not None and found.id in noted
+    if not noted:
+        return None
+    claimed = {out.get("target.id") for out in (await ctx.db.execute(select(CmChainStep.output).where(
+        CmChainStep.run_id == ctx.run_id, CmChainStep.brick_key == KEY))).scalars() if isinstance(out, dict)}
+    return next((t for t in reversed(mine) if t.id in noted and t.id not in claimed), None)
 
 
 def _closed_to(post: CmPost, targets: list[CmTarget], params: dict) -> Optional[b.Outcome]:
     """Refus d'`add_targets` lisibles sur la publication seule, et ceux propres au bloc (format, brouillon)."""
     platform = params.get("platform")
+    if post.status == POST_CANCELLED:
+        return b.Outcome("failed", CANCELLED, _post_output(platform, post, message=CANCELLED))
     present = next((t for t in targets if t.platform == platform and t.status != T_CANCELLED), None)
     if present is not None:
         return b.Outcome("skipped", R.ALREADY_PRESENT, _post_output(platform, post, **{"target.id": present.id}))
@@ -360,8 +382,8 @@ def _closed_to(post: CmPost, targets: list[CmTarget], params: dict) -> Optional[
         return b.Outcome("skipped", R.REMOVED, _post_output(platform, post))
     if params.get("kind") != (post.kind or POST_KIND_VIDEO):
         return b.Outcome("failed", R.INVALID, _post_output(platform, post, message=SAME_KIND))
-    if (params.get("when") or "draft") == "draft" and post.status == POST_READY and post.draft_at is None:
-        return b.Outcome("failed", R.NOT_DRAFT, _post_output(platform, post, message=ALREADY_SCHEDULED))
+    if (params.get("when") or "draft") == "draft" and post.draft_at is None:
+        return b.Outcome("failed", R.NOT_DRAFT, _post_output(platform, post, message=NOT_A_DRAFT))
     if sum(t.status != T_CANCELLED for t in targets) >= cm_posts.MAX_TARGETS:
         message = f"{cm_posts.MAX_TARGETS} comptes au plus par publication."
         return b.Outcome("failed", message, _post_output(platform, post, message=message))
@@ -386,20 +408,19 @@ async def _spec(ctx: b.RunContext, params: dict, post: CmPost,
     return spec, None
 
 
-async def _post_plan(ctx: b.RunContext, params: dict, post_id: int,
-                     lock: bool) -> tuple[Optional[_Adding], Optional[b.Outcome]]:
+async def _post_plan(ctx: b.RunContext, params: dict, post_id: int) -> tuple[Optional[_Adding], Optional[b.Outcome]]:
     platform = params.get("platform")
-    post, targets, refused = await _post_to_complete(ctx, platform, post_id, lock)
+    post, targets, refused = await _post_to_complete(ctx, platform, post_id)
     if refused:
         return None, refused
     account_id, refused = await _account(ctx, platform, params.get("account"))
     if refused:
         return None, refused
-    done, noted = await _added_here(ctx, targets, platform, account_id)
+    done = await _added_here(ctx, targets, platform, account_id)
     if done is not None and done.status == T_CANCELLED:
         return None, b.Outcome("failed", R.NO_TARGET, _post_output(platform, post))
     if done is not None:
-        return _Adding(post, done=done, noted=noted), None
+        return _Adding(post, done=done), None
     refused = _closed_to(post, targets, params)
     if refused:
         return None, refused
@@ -418,7 +439,7 @@ async def _dry_on_post(ctx: b.RunContext, params: dict) -> b.Outcome:
             return refused
         return b.Outcome("ok", None, _output(None, None, None, spec.platform, account_id, spec.scheduled_at,
                                              spec.options))
-    adding, refused = await _post_plan(ctx, params, post_id, lock=False)
+    adding, refused = await _post_plan(ctx, params, post_id)
     if refused:
         return refused
     if adding.done is not None:
@@ -435,16 +456,22 @@ async def _run_on_post(ctx: b.RunContext, params: dict) -> b.Outcome:
     post_id = _integer(params.get("post"))
     if post_id is None:
         return b.Outcome("skipped", R.NO_POST, {"target.platform": platform})
-    adding, refused = await _post_plan(ctx, params, post_id, lock=True)
+    adding, refused = await _post_plan(ctx, params, post_id)
     if refused:
         return refused
     post = adding.post
     if adding.done is not None:
         t = adding.done
-        return b.Outcome("ok", None, _output(post, post.ref, t, t.platform, t.account_id, t.scheduled_at, t.options),
-                         produced=() if adding.noted else (("target", t.id),))
+        return b.Outcome("ok", None, _output(post, post.ref, t, t.platform, t.account_id, t.scheduled_at, t.options))
+    # Verrou pris seulement pour l'ajout : la publication relue a pu changer depuis les contrôles.
+    post = (await ctx.db.execute(select(CmPost).where(CmPost.id == post.id).with_for_update()
+                                 .execution_options(populate_existing=True))).scalar_one()
+    refused = _closed_to(post, await _post_targets(ctx, post), params)
+    if refused:
+        return refused
     try:
-        rows, ignored, _ = await cm_posts.add_targets(ctx.db, ctx.tenant, post, [adding.spec], skip_removed=True)
+        rows, ignored, _ = await cm_posts.add_targets(ctx.db, ctx.tenant, post, [adding.spec], skip_removed=True,
+                                                      on_added=_note(ctx))
     except HTTPException as e:
         return _refused(e, platform)
     if not rows:
@@ -452,4 +479,4 @@ async def _run_on_post(ctx: b.RunContext, params: dict) -> b.Outcome:
         return b.Outcome("skipped", reason, _post_output(platform, post))
     t = rows[0]
     return b.Outcome("ok", None, _output(post, post.ref, t, t.platform, t.account_id, t.scheduled_at, t.options),
-                     produced=(("target", t.id),))
+                     produced=() if _noting(ctx) else (("target", t.id),))

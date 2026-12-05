@@ -3,7 +3,8 @@
 garde-fous de la règle et notifications. Valeurs du journal bornées et masquées par cm_chain_journal.
 
 `ctx.vars` : `{"trigger": {sortie: valeur}, "steps": [sorties de l'étape 1, …, de l'étape N]}` (étapes de premier
-niveau), plus `"hook": {nom: valeur}` pour un webhook reçu ; les gabarits sont rendus sur les noms complets à plat
+niveau), plus `"hook": {nom: valeur}` pour un webhook reçu et `"last_post"`, le `post.id` de la dernière action qui en
+rend un, à tout niveau ; les gabarits sont rendus sur les noms complets à plat
 (`trigger.video.id`, `steps.1.post.id`, `hook.titre`). Une
 exécution en attente garde dans `resume_on` le chemin du bloc qui attend (`[2, "then", 0]`, `[1, "steps", 3, 0]`
 pour le 4ᵉ élément d'une boucle), l'événement déclencheur et les listes des boucles ; seules ces listes et les données
@@ -288,6 +289,8 @@ class _Play:
                 await self.db.commit()
             if len(path) == 1:
                 self.output(path[0], outcome.output)
+            if "post.id" in outcome.output:
+                self.ctx.vars["last_post"] = outcome.output["post.id"]
             if outcome.status == "waiting":
                 return await self.wait(path, brick, params, outcome)
             if outcome.status != "ok":
@@ -446,6 +449,8 @@ async def resume(db, run: CmChainRun, catalog: Bricks, opened_of: OpenedOf, woke
                 "steps": list((run.vars or {}).get("steps") or [])}
     if (run.vars or {}).get("hook"):
         ctx.vars["hook"] = dict(run.vars["hook"])
+    if "last_post" in (run.vars or {}):
+        ctx.vars["last_post"] = run.vars["last_post"]
     if state.get("wait") and woke is None:
         if waiting is not None:
             waiting.reason_code = Reason.TIMEOUT

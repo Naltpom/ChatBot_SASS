@@ -115,6 +115,8 @@ test('raisons et statuts : libellés, détail, code inconnu', () => {
   assert.equal(runStatusLabel('waiting', null, t), 'en attente')
   assert.equal(runStatusLabel('ok', null, t), 'réussie')
   assert.equal(reasonLabel('nouveau', t), 'raison inconnue (nouveau)')
+  assert.equal(reasonLabel('KeyError', t), 'raison inconnue (KeyError)')
+  assert.equal(runStatusLabel('skipped', 'KeyError', t), 'ignorée : raison inconnue (KeyError)')
   const message = 'Threads : texte trop long (600 caractères, 500 au plus).'
   assert.deepEqual(parseReason(message), { code: message, detail: null })
   assert.equal(reasonLabel(message, t), message)

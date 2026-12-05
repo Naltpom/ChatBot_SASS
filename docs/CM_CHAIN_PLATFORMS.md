@@ -71,16 +71,15 @@ Formulaire commun (`shared/cm-core/chain-form.ts`, site et app) :
 - `changeParam(schema, params, name, value)` à chaque saisie : la valeur saisie dans le voisin d'un `x-filter` retire
   le compte qui n'est pas de cette plateforme (dans une liste, ces comptes seuls), celle d'un champ porteur d'`x-kinds`
   retire `kind` s'il n'y figure pas (une variable ou un champ à compléter reste) ; puis chaque champ qui redevient
-  visible sans valeur reprend son défaut, jusqu'aux champs que ce défaut montre à son tour. Repasser d'Instagram à TikTok puis à Instagram recoche
-  `instagram_share_to_feed`.
+  visible sans valeur reprend son défaut, jusqu'aux champs que ce défaut montre à son tour. Repasser d'Instagram à
+  TikTok puis à Instagram recoche `instagram_share_to_feed`.
 
 ### Unicité des noms
 
 `platform_options` lève `ValueError` quand deux noms à plat sont identiques une fois les `_` retirés, entre deux
 plateformes ou avec un nom réservé aux paramètres communs de la brique (`COMMON_PARAMS` : `platform`, `kind`,
 `account`, `source`, `asset`, `post`, `media_url`, `title`, `caption`, `when`, `delay_minutes`, `scheduled_at`) : une
-plateforme `you` avec l'option
-`tube_title` se lirait comme `youtube_title`. Une collision retire `content.post.publish` du catalogue ; l'erreur est
+plateforme `you` avec l'option `tube_title` se lirait comme `youtube_title`. Une collision retire `content.post.publish` du catalogue ; l'erreur est
 journalisée à chaque lecture du catalogue (`cm_bricks.catalog`), et le test du registre réel
 (`test_real_registry_names_are_unique`) la bloque en CI.
 
@@ -217,7 +216,8 @@ Un refus porte aussi `message`, le texte entier du service ou de l'adaptateur (j
 
 L'heure passe ensuite par `check_schedule`, comme pour `POST /posts` : passée de plus d'une minute ou à plus de 6 mois,
 `failed` avec son message. Une cible ajoutée (`source` = `post`) suit l'état de sa publication : en brouillon si elle
-l'est, programmée sinon ; `draft` sur une publication déjà programmée : `failed`, `not_draft`.
+l'est, programmée sinon (à la fin de sa réception pour une publication en réception) ; `draft` sur une publication
+qui n'est pas un brouillon (`draft_at` vide, quel que soit son statut, réception comprise) : `failed`, `not_draft`.
 
 ### Référence, reprise et anti-boucle
 
@@ -228,11 +228,15 @@ l'est, programmée sinon ; `draft` sur une publication déjà programmée : `fai
   annulée sur la plateforme du bloc, sur un compte qu'elle peut encore modifier : `ok`, mêmes sorties. Sans cible
   active sur la plateforme : `failed`, `no_target` ; autre personne ou compte en lecture seule : `skipped`,
   `access_removed`.
-- `source` = `post` : la publication garde sa référence ; une étape rejouée retrouve la cible de sa plateforme et de
-  son compte ajoutée pendant l'exécution (notée dans ses objets produits, ou créée après son début) ; annulée entre
-  temps : `failed`, `no_target`.
-- Les objets produits (`post`, `target`) sont rendus tant qu'ils ne sont pas notés pour l'exécution, puis commités
-  aussitôt par le moteur : une cible publiée par la règle R ne redéclenche pas R.
+- `source` = `post` : la publication garde sa référence ; la cible ajoutée est notée dans les objets produits de
+  l'exécution par `add_targets` (`on_added`), dans la transaction de l'ajout. Une étape rejouée ne reprend que la
+  cible de sa plateforme et de son compte notée pour l'exécution et rendue par aucune autre étape de son journal ;
+  annulée entre temps : `failed`, `no_target`. Une cible ajoutée par une personne pendant l'exécution (attente de
+  plusieurs jours) n'est jamais reprise : `skipped`, `already_present`, rien n'est noté.
+- La publication est verrouillée juste avant `add_targets` et relue : ce qui a changé depuis les contrôles est refusé
+  comme dans « Raisons ».
+- Les objets produits d'une publication créée (`post`, `target`) sont rendus tant qu'ils ne sont pas notés pour
+  l'exécution, puis commités aussitôt par le moteur : une cible publiée par la règle R ne redéclenche pas R.
 
 ### Raisons
 
@@ -251,7 +255,8 @@ l'est, programmée sinon ; `draft` sur une publication déjà programmée : `fai
 | `source` = `post` : aucune cible sur un compte que la personne peut modifier | `skipped` | `access_removed` |
 | `source` = `post` : plateforme déjà présente / retirée du planning par une personne | `skipped` | `already_present` (`target.id` de la cible présente) / `removed` |
 | `source` = `post` : nature autre que celle de la publication | `failed` | `invalid` (« Choisissez le format de la publication à compléter. ») |
-| `source` = `post` : `draft` sur une publication déjà programmée | `failed` | `not_draft` |
+| `source` = `post` : `draft` sur une publication qui n'est pas un brouillon (programmée, ou en réception sans brouillon) | `failed` | `not_draft` (« Cette publication n'est pas un brouillon : choisissez quand publier sur cette plateforme. ») |
+| `source` = `post` : publication annulée, à l'essai comme à l'exécution | `failed` | « Cette publication est annulée : recréez-la. » |
 | autre refus du service ou de l'adaptateur : vidéo hors d'atteinte, nature refusée (« Une vidéo de la bibliothèque se publie en vidéo. », story d'un compte en mode routine), `normalize_options`, heure refusée, nombre de comptes atteint, `target_refusal` (TikTok sans `video.upload`) | `failed` | le message entier ; la publication d'une étape précédente reste |
 
 La limite Instagram de 100 publications par 24 h et par compte est contrôlée à l'envoi de la cible par l'adaptateur,

@@ -1,6 +1,6 @@
 """Déclencheur `library.asset.added` (services/bricks/library.py) et modèle `content.library_autopost` : vidéo nouvelle
 trouvée par la relecture d'un dossier, vidéo déjà connue, dossier d'un autre espace ou non choisi, vidéo déjà gérée
-par l'outil, règle « vidéo ajoutée → publication » de bout en bout, source de choix `library_sources`, dossier sans
+par l'outil, dossier d'archives d'un Drive, règle « vidéo ajoutée → publication » de bout en bout, source de choix `library_sources`, dossier sans
 variable. Google Drive simulé ; vraie base jetable ; catalogue réel."""
 from datetime import timedelta
 
@@ -11,7 +11,7 @@ from sqlalchemy import func, select
 from chain_helpers import block, make_rule, make_user, runs_of
 from src.core.config import settings
 from src.core.time import utcnow
-from src.models.cm import CmAsset, CmGroup, CmPost, CmSource, CmTarget, InstagramAccount
+from src.models.cm import CmAsset, CmDriveLink, CmGroup, CmPost, CmSource, CmTarget, InstagramAccount
 from src.models.cm_events import CmEvent
 from src.services import cm_bricks, cm_chain, cm_chain_engine, cm_jobs, cm_tenant
 from src.services import cm_library as lib
@@ -153,6 +153,21 @@ async def test_a_video_already_handled_by_the_tool_starts_nothing(env):
     assert (await _scan_and_tick(db, src))["added"] == 1
     assert (await _asset(db, "vid-e")).kind == "published"
     assert await runs_of(db, rule.id) == []
+
+
+async def test_the_archive_folder_of_a_drive_is_never_a_source(env):
+    db, drive = env
+    user = await make_user(db, "lib-j@example.test")
+    archives = await _source(db, user, "fold-j")
+    mine = await _source(db, user, "fold-j2")
+    db.add(CmDriveLink(owner_user_id=user.id, refresh_token_enc="x", root_folder_id="fold-j", source_id=archives.id))
+    await db.commit()
+    rule = await make_rule(db, user, block(KEY), [NOTIFY])
+    drive.video("fold-j", "vid-archived", "publiee.mp4")
+    assert (await _scan_and_tick(db, archives))["added"] == 1
+    assert (await _asset(db, "vid-archived")).kind is None and await runs_of(db, rule.id) == []
+    tenant = await cm_tenant.tenant(db, user, None)
+    assert [x["value"] for x in await cm_bricks.choices_for("library_sources", db, tenant)] == [mine.id]
 
 
 async def test_new_video_then_publish_creates_a_draft_end_to_end(env):

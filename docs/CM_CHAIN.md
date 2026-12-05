@@ -150,15 +150,16 @@ une énumération du registre. Options et réglages repris : [CM_CHAIN_PLATFORMS
 | `account.followers.threshold` | déclencheur | `Poll` 1 h | `<plateforme>_account` | palier d'abonnés au-dessus du plus haut des jours précédents |
 | `account.reconnect.needed` | déclencheur | `Poll` 15 min | `<plateforme>_account` | compte à reconnecter, une fois par jour au plus |
 | `storage.drive.almost_full` | déclencheur | `Outbox` | `drive` | Drive presque plein ou plein |
-| `library.asset.added` | déclencheur | `Outbox` | `asset` | nouvelle vidéo ordinaire d'un dossier relié (`CmAsset.kind` vide : pas une vidéo qu'`infos.json` dit déjà publiée, programmée par l'outil, en réserve ou en attente), encore visible par la personne ; `source` : un dossier (source `library_sources` : dossiers reliés du tiroir, non révoqués, d'un groupe visible par la personne ; sans variable), absent : tous ; sorties `asset.id` (`file`), `asset.name`, `source.id` |
+| `library.asset.added` | déclencheur | `Outbox` | `asset` | nouvelle vidéo ordinaire d'un dossier relié, hors dossier d'archives d'un Drive (`CmDriveLink.source_id` : il reçoit la vidéo avant son `infos.json`) (`CmAsset.kind` vide : pas une vidéo qu'`infos.json` dit déjà publiée, programmée par l'outil, en réserve ou en attente), encore visible par la personne ; `source` : un dossier (source `library_sources` : dossiers reliés du tiroir, non révoqués, hors archives, d'un groupe visible par la personne ; sans variable), absent : tous ; sorties `asset.id` (`file`), `asset.name`, `source.id` |
 | `content.post.on_platform`, `content.target.status`, `content.video.metric` | condition | | | publication sur une plateforme, état d'une cible, chiffre d'une vidéo |
 | `content.post.add_platforms` | action `publish` | | `post` | ajoute des comptes ; réglages (`reusable_options` de la plateforme) repris de la dernière cible non annulée du compte, ramenés à `unattended_options` (TikTok : brouillon) ; compte refusé ignoré avec son message (`options_missing`, `options_refused`, `cannot_publish`, `target_refused` : refus de `cm_posts.target_refusal`, mêmes contrôles qu'`add_targets`, ou nombre de comptes de la publication atteint), à l'essai comme à l'exécution |
 | `content.post.schedule_draft`, `content.target.retry` | action `publish` | | `post`, `target` | programme un brouillon, relance une fois une cible en échec |
 | `content.post.set_reference`, `content.post.clear_reference` | action `write` | | `post` | pose ou efface une référence |
 
 Les actions `publish` déclarent le majorant `Cost({"ig_publish": 1, "youtube_upload": 1})`. Sujet `post` : `post.id`
-de la dernière étape jouée qui en rend un (même vide pendant un essai), sinon du déclencheur. Compte :
-`<plateforme>:<id>` (sorties `account`). Filtres communs des déclencheurs : `platforms`, `accounts`, `groups`.
+de la dernière action qui en rend un, même vide, à tout niveau (`last_post` ; essai sur 7 jours : premier niveau
+seulement), sinon du déclencheur. Compte : `<plateforme>:<id>` (sorties `account`). Filtres communs des
+déclencheurs : `platforms`, `accounts`, `groups`.
 
 Sources enregistrées (`services/bricks/content_sources.py`) : `platforms`, `accounts` (comptes du tiroir), `groups`
 (groupes visibles par la personne), `ref_keys` (clés de référence du tiroir) ; `library_sources` dans `library.py`.
@@ -354,13 +355,12 @@ qui lève, ou le texte rendu par la brique. Pour une brique en cause, l'exécuti
 ### Variables
 
 `ctx.vars = {"trigger": {sortie: valeur}, "steps": [sorties de l'étape 1, …, de l'étape N]}`, à plat
-(`{"trigger": {"post.id": 3}, "steps": [{"result": true}]}`). `steps` ne compte que les étapes de premier niveau ;
-un bloc de contrôle y met ses propres sorties. Gabarits : `{{trigger.post.id}}`, `{{steps.1.result}}`. Pendant une
-boucle, `steps.<n>.item` et `steps.<n>.index` (n : étape de premier niveau qui la contient) portent l'élément en
-cours. Une sous-étape (`then`, `else`, `steps`) peut citer les sorties de son bloc de premier niveau, `item` et
-`index` compris. `run.vars` garde `ctx.vars` borné à 20 000 caractères (textes et listes coupés, sinon
-`{"truncated": true}`). Une variable `datetime` rendue par une brique `chain` est en ISO UTC avec « Z »
-(`2026-07-14T20:00:00Z`).
+(`{"trigger": {"post.id": 3}, "steps": [{"result": true}]}`), et `last_post`, `post.id` de la dernière action qui en
+rend un, à tout niveau. `steps` : étapes de premier niveau, un bloc de contrôle y met ses sorties. Gabarits :
+`{{trigger.post.id}}`, `{{steps.1.result}}`. Une sous-étape (`then`, `else`, `steps`) cite les sorties de son bloc de
+premier niveau, et dans une boucle `steps.<n>.item` et `steps.<n>.index` (élément en cours). `run.vars` garde
+`ctx.vars` borné à 20 000 caractères (textes et listes coupés, sinon `{"truncated": true}`). Une variable `datetime`
+rendue par une brique `chain` est en ISO UTC avec « Z » (`2026-07-14T20:00:00Z`).
 
 Webhook reçu (déclencheur `chain.hook.received`) : ses paramètres `text_vars`, `number_vars` et `url_vars`
 déclarent les variables `hook.<nom>` (types `text`, `number`, `url`), citées comme les autres (`{{hook.titre}}`) dans

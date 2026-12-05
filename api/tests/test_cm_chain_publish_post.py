@@ -1,21 +1,32 @@
 """Publication par une automatisation, `source=post` de `content.post.publish` : une cible ajoutée à une publication
-existante par `cm_posts.add_targets` (blocs chaînés dans une vraie exécution, TikTok en brouillon, refus de
-l'adaptateur sans toucher à la publication, étape rejouée, publication hors d'atteinte, plateforme déjà présente,
-essai à blanc), et le sujet `post.id` repris de la dernière étape jouée. Vraie base jetable ; catalogue réel."""
+existante par `cm_posts.add_targets` (blocs chaînés dans une vraie exécution, Reel puis TikTok en brouillon et YouTube,
+refus de l'adaptateur sans toucher à la publication, étape rejouée, cible ajoutée par une personne pendant
+l'exécution, publication hors d'atteinte, annulée ou pas en brouillon, plateforme déjà présente, essai à blanc,
+anti-boucle), et le sujet `post.id` repris de la dernière action jouée, même dans un `if` et après une attente. Vraie
+base jetable ; catalogue réel."""
+from datetime import timedelta
+
 import pytest
 from sqlalchemy import func, select
 
 from chain_helpers import block, make_user, runs_of, steps_of
 from src.core.config import settings
-from src.models.cm import CmAsset, CmPost, CmSource, CmTarget, FacebookPage, InstagramAccount, ThreadsAccount
-from src.models.cm_chain import CmChainProduced, CmChainRun
+from src.core.time import utcnow
+from src.models.cm import (
+    POST_CANCELLED, POST_RECEIVING, CmAsset, CmPost, CmSource, CmTarget, FacebookPage, InstagramAccount, ThreadsAccount,
+)
+from src.models.cm_chain import CmChainProduced, CmChainRun, CmChainStep
+from src.models.cm_events import CmEvent
 from src.models.tiktok import TikTokAccount
+from src.models.youtube import YouTubeAccount
 from src.services import (
-    cm_bricks, cm_chain, cm_chain_engine, cm_events, cm_jobs, cm_tenant, facebook_service, threads_service,
-    tiktok_service,
+    cm_bricks, cm_chain, cm_chain_engine, cm_events, cm_jobs, cm_posts, cm_tenant, facebook_service, threads_service,
+    tiktok_service, youtube_service,
 )
 from src.services.bricks import content, content_publish
+from src.services.bricks._platform_made import options_from_params
 from src.services.cm_bricks import RunContext
+from src.services.cm_post_create import TargetSpec
 
 pytestmark = [pytest.mark.real_db, pytest.mark.asyncio]
 
@@ -30,6 +41,7 @@ def env(pg_session, monkeypatch, tmp_path):
     monkeypatch.setattr(cm_jobs, "launch", lambda target_id: None)
     monkeypatch.setattr(cm_chain_engine, "_index", (None, {}))
     monkeypatch.setattr(tiktok_service, "is_enabled", lambda: True)
+    monkeypatch.setattr(youtube_service, "is_enabled", lambda: True)
     for service in (threads_service, facebook_service):
         monkeypatch.setattr(service, "is_enabled", lambda: True)
         monkeypatch.setattr(service, "can_publish", lambda acc: True)
@@ -37,7 +49,7 @@ def env(pg_session, monkeypatch, tmp_path):
 
 
 class _Space:
-    """Personne admin de CM, son tiroir, ses comptes Threads, Facebook, Instagram et TikTok, une vidéo de sa
+    """Personne admin de CM, son tiroir, ses comptes Threads, Facebook, Instagram, TikTok et YouTube, une vidéo de sa
     bibliothèque."""
 
     async def make(self, db, email=ADMIN):
@@ -50,8 +62,10 @@ class _Space:
         self.ig = InstagramAccount(owner_user_id=u, mode="routine", username="ig.a")
         self.tt = TikTokAccount(owner_user_id=u, open_id=f"oid-{u}", display_name="tt.a",
                                 scopes="video.publish,video.upload")
+        self.yt = YouTubeAccount(owner_user_id=u, channel_id=f"UC{u}", title="Ghost",
+                                 scopes=youtube_service.SCOPE_UPLOAD)
         source = CmSource(owner_user_id=u, folder_id=f"f-{u}", provider="gdrive")
-        db.add_all([self.thr, self.fb, self.ig, self.tt, source])
+        db.add_all([self.thr, self.fb, self.ig, self.tt, self.yt, source])
         await db.flush()
         self.asset = CmAsset(source_id=source.id, file_id=f"v-{u}", name="clip.mp4", size=10, mime_type="video/mp4",
                              duration_sec=10)
@@ -60,8 +74,8 @@ class _Space:
         self.tenant = await cm_tenant.tenant(db, self.user, None)
         return self
 
-    def ctx(self, dry=False, run_id=None, path=(0,)):
-        return RunContext(db=self.db, tenant=self.tenant, owner=self.user, rule_id=None, run_id=run_id,
+    def ctx(self, dry=False, rule_id=None, run_id=None, path=(0,)):
+        return RunContext(db=self.db, tenant=self.tenant, owner=self.user, rule_id=rule_id, run_id=run_id,
                           vars={"trigger": {}, "steps": []}, dry=dry, path=path)
 
     def text(self, **kw):
@@ -81,6 +95,10 @@ class _Space:
     def tiktok(self, post, **kw):
         return {"platform": "tiktok", "kind": "video", "account": f"tiktok:{self.tt.id}", "source": "post",
                 "post": post, "when": "next_slot", "tiktok_mode": "draft", **kw}
+
+    def youtube(self, post, **kw):
+        return {"platform": "youtube", "kind": "video", "account": f"youtube:{self.yt.id}", "source": "post",
+                "post": post, "when": "next_slot", "youtube_made_for_kids": "no", **kw}
 
 
 def _brick(key=KEY) -> cm_bricks.Brick:
@@ -169,22 +187,55 @@ async def test_tiktok_without_upload_fails_and_the_first_post_stays(env):
     assert (first.status, failed.status, failed.output["message"]) == ("ok", "failed", message)
 
 
+async def _noted(db, run_id) -> set:
+    return set((await db.execute(select(CmChainProduced.object_kind, CmChainProduced.object_id)
+                                 .where(CmChainProduced.run_id == run_id))).all())
+
+
 async def test_replayed_step_adds_no_second_target(env):
     space = await _Space().make(env)
     post_id = (await _run(space, space.text())).output["post.id"]
     run = await _run_row(space)
-    first = await _run(space, space.facebook(post_id), run_id=run.id, path=(1,))
-    interrupted = await _run(space, space.facebook(post_id), run_id=run.id, path=(1,))
-    env.add(CmChainProduced(object_kind="target", object_id=first.output["target.id"], run_id=run.id,
-                            rule_id=run.rule_id))
-    await env.commit()
-    noted = await _run(space, space.facebook(post_id), run_id=run.id, path=(1,))
-    assert first.status == interrupted.status == noted.status == "ok"
-    assert first.output["target.id"] == interrupted.output["target.id"] == noted.output["target.id"]
-    assert interrupted.produced == (("target", first.output["target.id"]),) and noted.produced == ()
+    ids = {"rule_id": run.rule_id, "run_id": run.id}
+    first = await _run(space, space.facebook(post_id), path=(1,), **ids)
+    await env.rollback()
+    assert await _noted(env, run.id) == {("target", first.output["target.id"])}
+    replayed = await _run(space, space.facebook(post_id), path=(1,), **ids)
+    assert first.status == replayed.status == "ok" and first.produced == replayed.produced == ()
+    assert first.output["target.id"] == replayed.output["target.id"]
     assert [t.platform for t in await _targets(env, post_id)] == ["threads", "facebook"]
     other_run = await _run(space, space.facebook(post_id), run_id=run.id + 1000, path=(1,))
     assert (other_run.status, other_run.reason) == ("skipped", "already_present")
+
+
+async def test_target_added_by_a_person_during_a_waiting_run_is_not_taken(env):
+    space = await _Space().make(env)
+    run = await _run_row(space)
+    run.status, run.started_at = "waiting", utcnow() - timedelta(days=2)
+    await env.commit()
+    ids = {"rule_id": run.rule_id, "run_id": run.id}
+    reel = await _run(space, space.video(), **ids)
+    post = await env.get(CmPost, reel.output["post.id"])
+    by_hand = TargetSpec(platform="tiktok", account_id=space.tt.id, scheduled_at=utcnow() + timedelta(hours=2),
+                         options=options_from_params("tiktok", space.tiktok(post.id)))
+    (manual,), _, _ = await cm_posts.add_targets(env, space.tenant, post, [by_hand], skip_removed=True)
+    out = await _run(space, space.tiktok(post.id), path=(1,), **ids)
+    assert (out.status, out.reason, out.output["target.id"]) == ("skipped", "already_present", manual.id)
+    assert await _noted(env, run.id) == set()
+
+
+async def test_two_steps_of_one_run_on_the_same_platform(env):
+    space = await _Space().make(env)
+    post_id = (await _run(space, space.text())).output["post.id"]
+    run = await _run_row(space)
+    ids = {"rule_id": run.rule_id, "run_id": run.id}
+    first = await _run(space, space.facebook(post_id), path=(1,), **ids)
+    env.add(CmChainStep(run_id=run.id, idx=2, brick_key=KEY, brick_version=1, status="ok",
+                                 output=dict(first.output), attempts=1, started_at=utcnow()))
+    await env.commit()
+    second = await _run(space, space.facebook(post_id), path=(2,), **ids)
+    assert (second.status, second.reason, second.output["target.id"]) == \
+        ("skipped", "already_present", first.output["target.id"])
 
 
 async def test_post_of_another_person_unknown_or_out_of_reach(env):
@@ -215,8 +266,31 @@ async def test_platform_already_there_format_or_draft_refused(env):
         ("failed", "invalid", content_publish.SAME_KIND)
     scheduled = await _run(space, space.tiktok(video, when="draft"))
     assert (scheduled.status, scheduled.reason, scheduled.output["message"]) == \
-        ("failed", "not_draft", content_publish.ALREADY_SCHEDULED)
+        ("failed", "not_draft", content_publish.NOT_A_DRAFT)
     assert await _count(env, CmTarget) == 2
+
+
+async def test_draft_refused_on_a_post_still_receiving_without_draft(env):
+    space = await _Space().make(env)
+    post_id = (await _run(space, space.text(when="next_slot"))).output["post.id"]
+    post = await env.get(CmPost, post_id)
+    post.status, post.draft_at = POST_RECEIVING, None
+    await env.commit()
+    for out in (await _run(space, space.facebook(post_id)), await _dry(space, space.facebook(post_id))):
+        assert (out.status, out.reason, out.output["message"]) == \
+            ("failed", "not_draft", content_publish.NOT_A_DRAFT)
+    assert [t.platform for t in await _targets(env, post_id)] == ["threads"]
+
+
+async def test_cancelled_post_refused_at_trial_and_at_run(env):
+    space = await _Space().make(env)
+    post_id = (await _run(space, space.text())).output["post.id"]
+    (await env.get(CmPost, post_id)).status = POST_CANCELLED
+    await env.commit()
+    for out in (await _run(space, space.facebook(post_id)), await _dry(space, space.facebook(post_id))):
+        assert (out.status, out.reason, out.output["message"]) == \
+            ("failed", content_publish.CANCELLED, content_publish.CANCELLED)
+    assert [t.platform for t in await _targets(env, post_id)] == ["threads"]
 
 
 async def test_dry_run_checks_without_writing(env):
@@ -249,6 +323,53 @@ def test_subject_post_comes_from_the_last_step_played():
     assert content.subject(ctx([{"post.id": 5}, {"post.id": 7}]), "post.id") == 7
     assert content.subject(ctx([{"post.id": None}]), "post.id") is None
     assert content.subject(ctx([{"post.id": 5, "target.id": 9}]), "target.id") == 2
+    nested = ctx([{"post.id": 5}])
+    nested.vars["last_post"] = 8
+    assert content.subject(nested, "post.id") == 8 and content.subject(nested, "target.id") == 2
+
+
+async def test_schedule_draft_in_a_then_after_a_wait_aims_at_the_post_made_there(env):
+    space = await _Space().make(env)
+    run = await _tick(space, [{**block("chain.flow.if", value="3", op=">=", than="2"), "then": [
+        block(KEY, **space.text()), block("chain.flow.wait", minutes=5), block("content.post.schedule_draft")]}])
+    assert run.status == "waiting", run.error
+    (post,) = (await env.execute(select(CmPost))).scalars()
+    assert run.vars["last_post"] == post.id and post.draft_at is not None
+    run.resume_at = utcnow() - timedelta(minutes=1)
+    await env.commit()
+    await cm_chain_engine.tick(env)
+    await env.refresh(run)
+    await env.refresh(post)
+    assert run.status == "succeeded", run.error
+    assert post.draft_at is None and [t.status for t in await _targets(env, post.id)] == ["SCHEDULED"]
+
+
+async def test_ca4_reel_then_tiktok_and_youtube_at_the_next_slot_make_one_post(env):
+    space = await _Space().make(env)
+    run = await _tick(space, [block(KEY, **space.video()), block(KEY, **space.tiktok("{{steps.1.post.id}}")),
+                              block(KEY, **space.youtube("{{steps.1.post.id}}"))])
+    assert run.status == "succeeded", run.error
+    (post,) = (await env.execute(select(CmPost).execution_options(populate_existing=True))).scalars()
+    targets = await _targets(env, post.id)
+    assert [(t.platform, t.status) for t in targets] == \
+        [("instagram", "SCHEDULED"), ("tiktok", "SCHEDULED"), ("youtube", "SCHEDULED")]
+    assert targets[1].options["mode"] == "draft" and post.ref == f"chain/{run.rule_id}/{run.id}/0"
+
+
+async def test_ca15_scheduled_event_of_an_added_target_does_not_start_the_rule_again(env):
+    space = await _Space().make(env)
+    run = await _tick(space, [block(KEY, **space.text(when="next_slot")),
+                              block(KEY, **space.facebook("{{steps.1.post.id}}", when="next_slot"))])
+    assert run.status == "succeeded", run.error
+    (post,) = (await env.execute(select(CmPost))).scalars()
+    threads, facebook = await _targets(env, post.id)
+    scheduled = set((await env.execute(select(CmEvent.subject_id).where(
+        CmEvent.key == "content.target.scheduled", CmEvent.subject_id.in_([threads.id, facebook.id])))).scalars())
+    assert scheduled == {threads.id, facebook.id}
+    assert await _noted(env, run.id) == {("post", post.id), ("target", threads.id), ("target", facebook.id)}
+    for _ in range(2):
+        await cm_chain_engine.tick(env)
+    assert [r.id for r in await runs_of(env, run.rule_id)] == [run.id]
 
 
 async def test_catalog_offers_the_existing_post_source(env):

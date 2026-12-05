@@ -2,8 +2,9 @@
 `content_publish`, options de chaque plateforme à plat dans `_platform_made`), déclencheurs `content.target.<quoi>`
 lus dans `cm_events` et conditions sur une publication ou une cible.
 
-Une condition ou une action lit son sujet par `subject` : `post.id` de la dernière étape jouée qui en rend un (une
-publication créée ou complétée plus tôt dans l'exécution), sinon celui du déclencheur ; `target.id` du déclencheur.
+Une condition ou une action lit son sujet par `subject` : `post.id` de la dernière action jouée qui en rend un, à
+tout niveau (`last_post` de l'exécution : une publication créée ou complétée plus tôt, même dans un `if` ou une
+boucle), sinon celui du déclencheur ; `target.id` du déclencheur.
 """
 from __future__ import annotations
 
@@ -30,7 +31,7 @@ def _publish(adapters: Adapters) -> Optional[b.Brick]:
     kinds = [k for k in KNOWN_KINDS if any(k in a.kinds for a in adapters)]
     options, required = platform_options(adapters)
     return b.Brick(
-        key="content.post.publish", kind="action", version=1, provider="content",
+        key=publish.KEY, kind="action", version=1, provider="content",
         label="Publier", label_en="Publish",
         summary="publier sur {platform}", summary_en="publish on {platform}",
         params={"type": "object", "required": ["platform", "kind", *publish.REQUIRED, *required], "properties": {
@@ -51,7 +52,10 @@ def _made(adapters: Adapters) -> tuple[Optional[b.Brick], ...]:
 
 def subject(ctx: b.RunContext, name: str) -> Optional[int]:
     """Une étape qui rend `post.id` sans valeur (essai d'une publication qui n'est pas créée) le garde vide : il ne
-    revient pas à la publication du déclencheur."""
+    revient pas à la publication du déclencheur. Sans `last_post` (essai sur 7 jours), les étapes de premier
+    niveau."""
+    if name == "post.id" and "last_post" in ctx.vars:
+        return ctx.vars["last_post"]
     if name == "post.id":
         played = [out for out in ctx.vars.get("steps") or [] if isinstance(out, dict) and "post.id" in out]
         if played:
