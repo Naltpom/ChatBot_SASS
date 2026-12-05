@@ -1,7 +1,7 @@
 """Auth dashboard : inscription perso/entreprise (+ invitations), login local,
 SSO Google et Apple, auto-login admin en dev, profil (nom, mdp), vérification souple de
 l'email + réinitialisation de mot de passe, appareils connectés (sessions révocables,
-services/auth_sessions.py)."""
+services/auth_sessions.py), suppression du compte (services/account_deletion.py)."""
 import secrets
 from datetime import datetime, timezone
 from typing import Literal, Optional
@@ -24,6 +24,7 @@ from src.core.security import (
     decode_token,
     get_current_user,
     hash_password,
+    require_verified_session,
     user_has_2fa,
     verify_password,
 )
@@ -42,7 +43,7 @@ from src.core.time import utcnow
 from src.models.apple_identity import AppleIdentity, AppleUsedToken
 from src.models.auth_session import TrustedDevice, UserSession
 from src.models.cm_mobile import CmMobileDevice
-from src.services import auth_sessions, cm_journeys, cm_provisional, memberships
+from src.services import account_deletion, auth_sessions, cm_journeys, cm_provisional, memberships
 from src.services.auth_service import AuthenticationError, adopt_sso_account, authenticate
 from src.services.avatar import fetch_and_store_avatar
 from src.services.email_service import (
@@ -510,6 +511,29 @@ async def logout_all(request: Request, response: Response, db: AsyncSession = De
 @router.get("/me", response_model=UserOut)
 async def me(request: Request, user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
     return await _user_out(db, user, request)
+
+
+class DeleteAccountBody(BaseModel):
+    password: Optional[str] = Field(default=None, max_length=200)
+
+
+@router.delete("/me")
+async def delete_me(request: Request, response: Response, body: Optional[DeleteAccountBody] = None,
+                    user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    """« Supprimer mon compte » (site et app cm) : fermeture tout de suite, purge des données sous 7 jours.
+    `{password}` pour un compte à mot de passe ; Google ou Apple : connexion de moins de 15 minutes, sans corps.
+    Refus, dans cet ordre : 429, 403 `twofa_session_required` (appareil de confiance sans second facteur), 403
+    `reauth_failed`, 403 `reauth_required`, puis 403 `account_admin`, 409 `subscription_active`, 409
+    `organization_has_members`. Contrat : services/account_deletion.py."""
+    await _check_auth_rate(request)
+    await require_verified_session(request, db, user)
+    # Revérification avant les refus : qui n'a que le cookie n'apprend rien du compte (admin, abonnement, équipe).
+    await account_deletion.check_reauth(db, request, user, body.password if body else None)
+    await account_deletion.refuse_if_blocked(db, user)
+    await account_deletion.close_account(db, user)
+    clear_auth_cookie(response)
+    await account_deletion.revoke_apple(db, user.id)
+    return {"deleted": True, "purge_within_days": account_deletion.DELETION_DAYS}
 
 
 # ---------- Profil ----------
