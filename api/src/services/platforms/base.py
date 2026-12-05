@@ -246,6 +246,8 @@ class PlatformAdapter(ABC):
     # Clés de `normalize_options` reprises par Chain d'une cible à la suivante du même compte : des réglages, jamais
     # les textes, la miniature ni ce qui ne vaut que pour une publication (lien, collaborateurs, marque, IA).
     reusable_options: ClassVar[tuple[str, ...]] = ()
+    # Valeurs permises à une option `options_schema` quand une automatisation publie sans personne devant l'écran.
+    unattended_options: ClassVar[dict[str, tuple[str, ...]]] = {}
 
     # ---- Accès dérivés -----------------------------------------------------------------------------------
     @property
