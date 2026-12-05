@@ -138,5 +138,17 @@ const EN: Record<string, string> = {
   'Programmé': 'Scheduled',
   'Fichier vide ou illisible.': 'Empty or unreadable file.',
   'Image trop lourde (8 Mo au plus).': 'Image too large (8 MB max).',
+  'Catégories': 'Categories',
+  'Type': 'Type',
+  'Fichier son': 'Audio file',
+  'Vidéo de la galerie': 'Gallery video',
+  'Aucune vidéo dans la bibliothèque de cet espace.': 'No video in this space’s library.',
+  'Arrêter l’envoi': 'Stop upload',
+  'Reprendre l’envoi': 'Resume upload',
+  'Envoi arrêté. « Reprendre l’envoi » repart où il s’est arrêté.': 'Upload stopped. “Resume upload” picks up where it left off.',
+  'Envoi coupé ({error}). « Reprendre l’envoi » repart où il s’est arrêté.': 'Upload interrupted ({error}). “Resume upload” picks up where it left off.',
+  'L’épisode est créé ; il attend la fin de l’envoi du fichier pour entrer dans le flux.': 'The episode is created; it enters the feed once the file upload is complete.',
+  'Le brouillon reste hors du flux.': 'A draft stays out of the feed.',
+  'L’épisode entre dans le flux dès que le son est prêt ; les plateformes le relèvent ensuite (de quelques minutes à quelques heures).': 'The episode enters the feed as soon as the audio is ready; platforms pick it up afterwards (a few minutes to a few hours).',
 }
 export default EN

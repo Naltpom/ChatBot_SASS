@@ -1,5 +1,6 @@
 // Fiche d'une émission : en-tête, adresse du flux à copier, épisodes (numéro, état, date, durée, taille, erreur).
 // Relue toutes les 5 s tant qu'un son est en préparation ; `episodeId` déroule cet épisode et le fait venir à l'écran.
+// « Modifier » et « Nouvel épisode » seulement si l'émission est modifiable (`can_edit`).
 import { useEffect, useRef, useState } from 'react'
 import { AppState, View, type ScrollViewInstance } from 'react-native'
 import {
@@ -7,12 +8,14 @@ import {
 } from '../../core/podcast.ts'
 import { getShow, type PodcastEpisode, type ShowWithEpisodes } from './api'
 import { CopyFeed } from './CopyFeed'
+import { EpisodeSheet } from './EpisodeSheet'
 import { REFRESH_MS, episodeNumberLabel, isPreparing } from './logic.ts'
 import { ShowCover } from './ShowsScreen'
+import { ShowSheet } from './ShowSheet'
 import { fmtDateTime, fmtSize } from '../../lib/format'
 import { getLang, t } from '../../lib/i18n'
 import { useLoad } from '../../lib/session'
-import { Card, Empty, H2, Icon, Msg, Row, Screen, Skeleton, Txt } from '../../ui/kit'
+import { Button, Card, Empty, H2, Icon, Msg, Row, Screen, Skeleton, Txt } from '../../ui/kit'
 import { space, useTheme, type Colors } from '../../ui/theme'
 
 type Tone = 'ok' | 'info' | 'muted' | 'err'
@@ -108,8 +111,12 @@ function ShowBody({ id, episodeId }: { id: number; episodeId: number | null }) {
   const data = useLoad(() => getShow(id), [id], 'podcasts.show')
   const [openId, setOpenId] = useState<number | null>(episodeId)
   const [pulling, setPulling] = useState(false)
+  const [sheet, setSheet] = useState<null | 'edit' | 'add'>(null)
+  const [note, setNote] = useState('')
   useEffect(() => { if (!data.loading) setPulling(false) }, [data.loading])
   const show = data.data
+  const canEdit = !!show?.can_edit
+  const done = (msg: string) => { setSheet(null); setNote(msg); data.reload() }
   const episodes = show?.episodes || []
   useRefreshWhile(episodes.some(isPreparing), data.reload)
   const scroll = useScrollToEpisode(episodeId)
@@ -122,8 +129,17 @@ function ShowBody({ id, episodeId }: { id: number; episodeId: number | null }) {
         <>
           <ShowHeader show={show} />
           <CopyFeed show={show} />
+          {canEdit ? (
+            <Row gap={space.sm} wrap>
+              <Button small icon="edit" title={t('Modifier')} onPress={() => setSheet('edit')} />
+            </Row>
+          ) : null}
+          {note ? <Msg kind="ok">{note}</Msg> : null}
           {!show.image_url ? <Msg kind="info">{t('Ajoutez l’image de l’émission (Modifier) : Apple et Spotify la demandent.')}</Msg> : null}
-          <H2>{t('Épisodes ({n})', { n: episodes.length })}</H2>
+          <Row gap={space.sm}>
+            <View style={{ flex: 1, minWidth: 0 }}><H2>{t('Épisodes ({n})', { n: episodes.length })}</H2></View>
+            {canEdit ? <Button small kind="primary" icon="plus" title={t('Nouvel épisode')} onPress={() => setSheet('add')} /> : null}
+          </Row>
           {episodes.length === 0 ? (
             <Empty title={t('Aucun épisode')} icon="mic">
               {t('Ajoutez un fichier son, ou le son d’une vidéo de la bibliothèque, et choisissez son heure de sortie.')}
@@ -137,6 +153,10 @@ function ShowBody({ id, episodeId }: { id: number; episodeId: number | null }) {
               ))}
             </View>
           )}
+          {sheet === 'edit' ? <ShowSheet show={show} onClose={() => setSheet(null)} onDone={() => done(t('Émission enregistrée.'))} /> : null}
+          {sheet === 'add' ? (
+            <EpisodeSheet show={show} onDone={done} onClose={changed => { setSheet(null); if (changed) data.reload() }} />
+          ) : null}
         </>
       ) : null}
     </Screen>

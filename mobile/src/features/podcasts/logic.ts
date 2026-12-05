@@ -1,8 +1,11 @@
 // Podcasts dans l'app : corps d'un épisode selon sa sortie, fichier son accepté, morceaux encore à envoyer, image de
 // l'émission, épisodes en préparation. Les règles partagées avec le site sont dans core/podcast.ts ; les textes
 // rendus sont des clés françaises, traduites par l'écran (t()).
-import { DIRECTORIES, IMAGE_MAX_BYTES, audioFileKind, imageSideOk } from '../../core/podcast.ts'
-import type { Directory, DirectoryId, EpisodeType, PodcastEpisode, PodcastShow } from '../../core/podcast.ts'
+import {
+  CATEGORIES_MAX, DIRECTORIES, EPISODE_PROBLEM_TEXT, IMAGE_MAX_BYTES, SHOW_PROBLEM_TEXT, audioFileKind, episodeProblems,
+  imageSideOk, showProblems,
+} from '../../core/podcast.ts'
+import type { Category, Directory, DirectoryId, EpisodeType, PodcastEpisode, PodcastShow, ShowType } from '../../core/podcast.ts'
 import { partPlan, type Part } from '../../lib/upload-logic.ts'
 
 /** Corps de POST et PATCH /api/cm/podcasts : champs de l'émission, tous facultatifs en modification. */
@@ -35,6 +38,24 @@ export function episodeBody(f: EpisodeFields, when: When, at: Date): EpisodeInpu
 
 /** Champ numérique saisi : vide → null ; un texte qui n'est pas un entier est refusé ensuite par episodeProblems. */
 export const numberOrNull = (s: string): number | null => (s.trim() ? Number(s.trim()) : null)
+
+/** Valeurs proposées pour un nouvel épisode : numéro suivant pour une émission en série, rien sinon. */
+export function suggestedEpisodeNumber(show: Pick<PodcastShow, 'show_type' | 'episodes'>): string {
+  if (show.show_type !== 'serial') return ''
+  return String((show.episodes || []).reduce((m, e) => Math.max(m, e.episode_number || 0), 0) + 1)
+}
+
+export const FILE_MISSING = 'Choisissez le fichier son (MP3 ou M4A) ou une vidéo.'
+export const ASSET_MISSING = 'Choisissez une vidéo de la bibliothèque.'
+
+/** Premier refus d'un nouvel épisode avant tout appel (clé française), ou null. */
+export function episodeFormProblem(f: EpisodeFields, source: 'file' | 'asset', hasFile: boolean, assetId: number | null): string | null {
+  const problems = episodeProblems(f)
+  if (problems.length) return EPISODE_PROBLEM_TEXT[problems[0]]
+  if (source === 'file' && !hasFile) return FILE_MISSING
+  if (source === 'asset' && !assetId) return ASSET_MISSING
+  return null
+}
 
 // Fichier son
 
@@ -116,6 +137,61 @@ export function showImageProblem(img: PickedImage | null, required: boolean): Pr
   const h = img.height || 0
   if (!imageSideOk(w, h)) return { text: IMAGE_SIDE, vars: { w, h } }
   return null
+}
+
+/** Type envoyé avec l'image (le serveur n'accepte que JPEG et PNG ; contrôlée avant par showImageProblem). */
+export const imageUploadMime = (img: { uri: string; mimeType?: string | null }) =>
+  /png$/i.test(img.mimeType || '') || (!img.mimeType && /\.png$/i.test(img.uri.split(/[?#]/)[0])) ? 'image/png' : 'image/jpeg'
+
+// Formulaire de l'émission
+
+export interface ShowForm {
+  title: string
+  subtitle: string
+  description: string
+  author: string
+  owner_name: string
+  owner_email: string
+  language: string
+  categories: Category[]
+  explicit: boolean
+  show_type: ShowType
+  website: string
+  copyright: string
+  locked: boolean
+  slug: string
+}
+
+/** Formulaire rempli depuis l'émission, ou valeurs d'une nouvelle émission (français, épisodique, flux verrouillé). */
+export function showForm(show: PodcastShow | null): ShowForm {
+  return {
+    title: show?.title || '', subtitle: show?.subtitle || '', description: show?.description || '', author: show?.author || '',
+    owner_name: show?.owner_name || '', owner_email: show?.owner_email || '', language: show?.language || 'fr',
+    categories: show?.categories || [], explicit: show?.explicit || false, show_type: show?.show_type || 'episodic',
+    website: show?.website || '', copyright: show?.copyright || '', locked: show ? show.locked : true, slug: show?.slug || '',
+  }
+}
+
+/** Adresse du flux figée dès qu'un épisode est sorti : les plateformes suivent cette adresse. */
+export const slugFrozen = (show: Pick<PodcastShow, 'published'> | null) => !!show && (show.published || 0) > 0
+
+/** Premier refus du formulaire (clé française), ou null. */
+export function showFormProblem(f: ShowForm): string | null {
+  const problems = showProblems(f)
+  return problems.length ? SHOW_PROBLEM_TEXT[problems[0]] : null
+}
+
+/** Corps de POST ou PATCH : l'adresse du flux n'est envoyée que si elle change et peut encore changer. */
+export function showBody(f: ShowForm, show: Pick<PodcastShow, 'slug' | 'published'> | null): ShowInput {
+  const body: ShowInput = { ...f }
+  if (show && (slugFrozen(show) || f.slug === show.slug)) delete body.slug
+  return body
+}
+
+/** Catégorie ajoutée, sauf doublon ou liste pleine (3 au plus). */
+export function addCategory(list: Category[], c: Category): Category[] {
+  const same = (x: Category) => x[0] === c[0] && (x[1] || null) === (c[1] || null)
+  return list.length >= CATEGORIES_MAX || list.some(same) ? list : [...list, c]
 }
 
 // Relecture

@@ -1,9 +1,11 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import type { PodcastEpisode } from '../../core/podcast.ts'
+import { EPISODE_PROBLEM_TEXT, SHOW_PROBLEM_TEXT, type PodcastEpisode, type PodcastShow } from '../../core/podcast.ts'
 import {
-  AUDIO_PICKER_TYPES, EMPTY_FILE, IMAGE_HEAVY, IMAGE_MISSING, IMAGE_SIDE, IMAGE_TYPE, UNSUPPORTED_FILE, chooseFile, episodeBody, episodeNumberLabel,
-  isPreparing, listedDirectories, numberOrNull, partsToSend, pickedName, resumePlan, routeId, sentShare, showImageProblem,
+  ASSET_MISSING, AUDIO_PICKER_TYPES, EMPTY_FILE, FILE_MISSING, IMAGE_HEAVY, IMAGE_MISSING, IMAGE_SIDE, IMAGE_TYPE, UNSUPPORTED_FILE,
+  addCategory, chooseFile, episodeBody, episodeFormProblem, episodeNumberLabel, imageUploadMime, isPreparing, listedDirectories,
+  numberOrNull, partsToSend, pickedName, resumePlan, routeId, sentShare, showBody, showForm, showFormProblem, showImageProblem,
+  slugFrozen, suggestedEpisodeNumber,
 } from './logic.ts'
 
 const MB = 1024 * 1024
@@ -120,4 +122,72 @@ test('plateformes inscrites, dans l’ordre des plateformes', () => {
   assert.deepEqual(ids({ deezer: 'https://www.deezer.com/fr/show/1', spotify: 'https://open.spotify.com/show/a' }), ['spotify', 'deezer'])
   assert.deepEqual(ids({ apple: '' }), [])
   assert.deepEqual(ids({}), [])
+})
+
+test('numéro proposé pour un nouvel épisode', () => {
+  const eps = [{ episode_number: 2 }, { episode_number: null }, { episode_number: 5 }] as PodcastEpisode[]
+  assert.equal(suggestedEpisodeNumber({ show_type: 'serial', episodes: eps }), '6')
+  assert.equal(suggestedEpisodeNumber({ show_type: 'serial', episodes: [] }), '1')
+  assert.equal(suggestedEpisodeNumber({ show_type: 'episodic', episodes: eps }), '')
+})
+
+test('refus d’un nouvel épisode avant tout appel', () => {
+  assert.equal(episodeFormProblem({ ...fields, title: ' ' }, 'file', true, null), EPISODE_PROBLEM_TEXT.title)
+  assert.equal(episodeFormProblem({ ...fields, season_number: 0 }, 'file', true, null), EPISODE_PROBLEM_TEXT.number)
+  assert.equal(episodeFormProblem({ ...fields, episode_number: Number('abc') }, 'file', true, null), EPISODE_PROBLEM_TEXT.number)
+  assert.equal(episodeFormProblem(fields, 'file', false, 7), FILE_MISSING)
+  assert.equal(episodeFormProblem(fields, 'asset', true, null), ASSET_MISSING)
+  assert.equal(episodeFormProblem(fields, 'file', true, null), null)
+  assert.equal(episodeFormProblem(fields, 'asset', false, 7), null)
+})
+
+test('type de l’image envoyée', () => {
+  assert.equal(imageUploadMime({ uri: 'file:///a.jpg', mimeType: 'image/png' }), 'image/png')
+  assert.equal(imageUploadMime({ uri: 'file:///a.png' }), 'image/png')
+  assert.equal(imageUploadMime({ uri: 'file:///a.png', mimeType: 'image/jpeg' }), 'image/jpeg')
+  assert.equal(imageUploadMime({ uri: 'file:///a', mimeType: null }), 'image/jpeg')
+})
+
+const SHOW = {
+  id: 4, slug: 'mon-podcast', title: 'Mon podcast', subtitle: null, description: 'D', author: 'A', owner_name: null,
+  owner_email: 'podcast@exemple.fr', language: 'en', categories: [['Arts', null]], explicit: true, show_type: 'serial',
+  website: null, copyright: null, locked: false, published: 0,
+} as unknown as PodcastShow
+
+test('formulaire d’une émission nouvelle ou existante', () => {
+  const blank = showForm(null)
+  assert.equal(blank.language, 'fr')
+  assert.equal(blank.locked, true)
+  assert.equal(blank.show_type, 'episodic')
+  assert.deepEqual(blank.categories, [])
+  const f = showForm(SHOW)
+  assert.equal(f.subtitle, '')
+  assert.equal(f.locked, false)
+  assert.equal(f.slug, 'mon-podcast')
+  assert.equal(showFormProblem(f), null)
+  assert.equal(showFormProblem({ ...f, categories: [] }), SHOW_PROBLEM_TEXT.categories_empty)
+  assert.equal(showFormProblem({ ...f, owner_email: 'moi' }), SHOW_PROBLEM_TEXT.owner_email)
+  assert.equal(showFormProblem({ ...f, slug: 'A' }), SHOW_PROBLEM_TEXT.slug)
+})
+
+test('adresse du flux envoyée seulement si elle change et n’est pas figée', () => {
+  const f = showForm(SHOW)
+  assert.equal(slugFrozen(null), false)
+  assert.equal(slugFrozen(SHOW), false)
+  assert.equal(slugFrozen({ published: 1 }), true)
+  assert.equal(showBody({ ...f, slug: 'nouvelle' }, null).slug, 'nouvelle')
+  assert.equal(showBody({ ...f, slug: 'nouvelle' }, SHOW).slug, 'nouvelle')
+  assert.equal('slug' in showBody(f, SHOW), false)
+  assert.equal('slug' in showBody({ ...f, slug: 'nouvelle' }, { ...SHOW, published: 2 }), false)
+  assert.equal(showBody(f, SHOW).title, 'Mon podcast')
+})
+
+test('catégories : 3 au plus, sans doublon', () => {
+  const one = addCategory([], ['Arts', 'Books'])
+  assert.deepEqual(one, [['Arts', 'Books']])
+  assert.equal(addCategory(one, ['Arts', 'Books']), one)
+  const two = addCategory(one, ['Arts', null])
+  assert.equal(two.length, 2)
+  const three = addCategory(two, ['History', null])
+  assert.equal(addCategory(three, ['Technology', null]), three)
 })
