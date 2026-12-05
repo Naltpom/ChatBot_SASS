@@ -1,25 +1,28 @@
-// Fiche d'une émission : en-tête, adresse du flux à copier, inscription sur les plateformes, écoutes, épisodes (numéro,
-// état, date, durée, taille, erreur). Relue toutes les 5 s tant qu'un son est en préparation et qu'un envoi avance ;
-// `episodeId` déroule cet épisode et le fait venir à l'écran. « Modifier » et « Nouvel épisode » seulement si l'émission
-// est modifiable (`can_edit`).
+// Réglages d'une émission, dans la fiche de son compte (Mes réseaux) : en-tête, adresse du flux à copier, inscription
+// sur les plateformes, aperçu du flux, écoutes, épisodes (numéro, état, date, durée, taille, erreur). Les réglages de
+// l'émission sont au propriétaire du compte (`manage`) ; les épisodes se modifient et se retirent dès que l'émission
+// est modifiable (`can_edit`). Un épisode naît d'une publication : pas de création ici. Relue toutes les 5 s tant
+// qu'un son est en préparation et qu'il avance.
 import { useRouter } from 'expo-router'
 import { useEffect, useRef, useState } from 'react'
-import { AppState, Pressable, View, type ScrollViewInstance } from 'react-native'
+import { AppState, Pressable, View } from 'react-native'
 import { categoryLabel, formatDuration } from '../../core/podcast.ts'
 import { getShow, type PodcastEpisode, type ShowWithEpisodes } from './api'
 import { CopyFeed } from './CopyFeed'
 import { DirectoriesSheet } from './DirectoriesSheet'
 import { EpisodeSheet } from './EpisodeSheet'
+import { FeedSheet } from './FeedSheet'
 import {
-  REFRESH_IDLE, REFRESH_MS, episodeNumberLabel, episodeStateLabel, episodeStateTone, episodeTypeLabel, nextRefresh, type RefreshWatch,
-  type Tone,
+  REFRESH_IDLE, REFRESH_MS, episodeNumberLabel, episodePostId, episodeStateLabel, episodeStateTone, episodeTypeLabel, nextRefresh,
+  showRights, type RefreshWatch, type Tone,
 } from './logic.ts'
+import { ShowListens } from './ShowListens'
 import { ShowCover } from './ShowCover'
 import { ShowSheet } from './ShowSheet'
 import { fmtDateTime, fmtSize } from '../../lib/format'
 import { getLang, t } from '../../lib/i18n'
 import { useLoad } from '../../lib/session'
-import { Button, Card, Empty, H2, Icon, Msg, Row, Screen, Skeleton, Txt } from '../../ui/kit'
+import { Button, Card, Empty, H2, Icon, Msg, Row, Skeleton, Txt } from '../../ui/kit'
 import { space, useTheme, type Colors } from '../../ui/theme'
 
 const toneColors = (c: Colors, tone: Tone) => ({
@@ -66,7 +69,7 @@ function ShowHeader({ show }: { show: ShowWithEpisodes }) {
     <Row gap={space.md} style={{ alignItems: 'flex-start' }}>
       <ShowCover url={show.image_url} size={80} />
       <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-        <Txt bold size={20} numberOfLines={3} accessibilityRole="header">{show.title}</Txt>
+        <Txt bold size={18} numberOfLines={3}>{show.title}</Txt>
         <Txt small muted numberOfLines={2}>{show.author}</Txt>
         {categories ? <Txt small muted numberOfLines={2}>{categories}</Txt> : null}
       </View>
@@ -74,10 +77,14 @@ function ShowHeader({ show }: { show: ShowWithEpisodes }) {
   )
 }
 
-function EpisodeRow({ ep, open, onToggle }: { ep: PodcastEpisode; open: boolean; onToggle: () => void }) {
+function EpisodeRow({ ep, open, canEdit, onToggle, onEdit }: {
+  ep: PodcastEpisode; open: boolean; canEdit: boolean; onToggle: () => void; onEdit: () => void
+}) {
   const { c } = useTheme()
+  const router = useRouter()
   const number = episodeNumberLabel(ep)
   const state = t(episodeStateLabel(ep.state))
+  const post = episodePostId(ep)
   return (
     <Card>
       <Pressable onPress={onToggle} accessibilityRole="button" accessibilityState={{ expanded: open }}
@@ -100,90 +107,72 @@ function EpisodeRow({ ep, open, onToggle }: { ep: PodcastEpisode; open: boolean;
       </Pressable>
       {ep.state === 'error' && ep.audio_error ? <Msg kind="err">{ep.audio_error}</Msg> : null}
       {open && ep.description ? <Txt small selectable>{ep.description}</Txt> : null}
+      {open && (canEdit || post != null) ? (
+        <Row gap={space.sm} wrap>
+          {canEdit ? <Button small icon="edit" title={t('Modifier')} onPress={onEdit} /> : null}
+          {post != null ? <Button small kind="ghost" title={t('Voir la publication')}
+            onPress={() => router.push({ pathname: '/post/[id]', params: { id: String(post) } })} /> : null}
+        </Row>
+      ) : null}
     </Card>
   )
 }
 
-/** Fait défiler l'écran jusqu'à l'épisode `target` une fois sa place connue (une seule fois). */
-function useScrollToEpisode(target: number | null) {
-  const scrollRef = useRef<ScrollViewInstance>(null)
-  const listY = useRef<number | null>(null)
-  const rows = useRef(new Map<number, number>())
-  const done = useRef(false)
-  const attempt = () => {
-    const y = target == null ? undefined : rows.current.get(target)
-    if (done.current || listY.current == null || y == null) return
-    done.current = true
-    scrollRef.current?.scrollTo({ y: Math.max(0, listY.current + y - space.xl), animated: true })
-  }
-  return {
-    scrollRef,
-    onListLayout: (y: number) => { listY.current = y; attempt() },
-    onRowLayout: (id: number, y: number) => { rows.current.set(id, y); if (id === target) attempt() },
-  }
-}
-
-function ShowBody({ id, episodeId }: { id: number; episodeId: number | null }) {
+/** Réglages de l'émission `id` ; `manage` : la personne est propriétaire du compte. `onChanged` relit la fiche
+ *  (nom et image du compte suivent ceux de l'émission). */
+export function ShowSettings({ id, manage, onChanged }: { id: number; manage: boolean; onChanged: () => void }) {
   const router = useRouter()
   const data = useLoad(() => getShow(id), [id], 'podcasts.show')
-  const [openId, setOpenId] = useState<number | null>(episodeId)
-  const [pulling, setPulling] = useState(false)
-  const [sheet, setSheet] = useState<null | 'edit' | 'add' | 'directories'>(null)
+  const [openId, setOpenId] = useState<number | null>(null)
+  const [sheet, setSheet] = useState<null | 'edit' | 'directories' | 'feed'>(null)
+  const [editing, setEditing] = useState<PodcastEpisode | null>(null)
   const [note, setNote] = useState('')
-  useEffect(() => { if (!data.loading) setPulling(false) }, [data.loading])
   const show = data.data
-  const canEdit = !!show?.can_edit
-  const done = (msg: string) => { setSheet(null); setNote(msg); data.reload() }
+  const rights = showRights(manage, show ?? null)
   const episodes = show?.episodes || []
   useRefreshWhile(useRefreshDecision(show?.episodes ?? null), data.reload)
-  const scroll = useScrollToEpisode(episodeId)
-  const refresh = () => { setPulling(true); data.reload() }
-  return (
-    <Screen onRefresh={refresh} refreshing={pulling} scrollRef={scroll.scrollRef}>
-      {data.error ? <Msg kind="err">{data.error}</Msg> : null}
-      {!show && !data.error ? <Skeleton h={120} n={2} /> : null}
-      {show ? (
-        <>
-          <ShowHeader show={show} />
-          <CopyFeed show={show} />
-          <Row gap={space.sm} wrap>
-            <Button small icon="link" title={t('Inscrire mon podcast')} onPress={() => setSheet('directories')} />
-            <Button small icon="chart" title={t('Écoutes')} onPress={() => router.push('/podcasts/stats')} />
-            {canEdit ? <Button small icon="edit" title={t('Modifier')} onPress={() => setSheet('edit')} /> : null}
-          </Row>
-          {note ? <Msg kind="ok">{note}</Msg> : null}
-          {!show.image_url && show.can_edit ? <Msg kind="info">{t('Ajoutez l’image de l’émission (Modifier) : Apple et Spotify la demandent.')}</Msg> : null}
-          <Row gap={space.sm}>
-            <View style={{ flex: 1, minWidth: 0 }}><H2>{t('Épisodes ({n})', { n: episodes.length })}</H2></View>
-            {canEdit ? <Button small kind="primary" icon="plus" title={t('Nouvel épisode')} onPress={() => setSheet('add')} /> : null}
-          </Row>
-          {episodes.length === 0 ? (
-            <Empty title={t('Aucun épisode')} icon="mic">
-              {t('Ajoutez un fichier son, ou le son d’une vidéo de la bibliothèque, et choisissez son heure de sortie.')}
-            </Empty>
-          ) : (
-            <View style={{ gap: space.md }} onLayout={e => scroll.onListLayout(e.nativeEvent.layout.y)}>
-              {episodes.map(ep => (
-                <View key={ep.id} onLayout={e => scroll.onRowLayout(ep.id, e.nativeEvent.layout.y)}>
-                  <EpisodeRow ep={ep} open={openId === ep.id} onToggle={() => setOpenId(o => (o === ep.id ? null : ep.id))} />
-                </View>
-              ))}
-            </View>
-          )}
-          {sheet === 'directories' ? (
-            <DirectoriesSheet show={show} canEdit={canEdit} onClose={() => setSheet(null)} onSaved={() => data.reload()} />
-          ) : null}
-          {sheet === 'edit' ? <ShowSheet show={show} onClose={() => setSheet(null)} onDone={() => done(t('Émission enregistrée.'))} /> : null}
-          {sheet === 'add' ? (
-            <EpisodeSheet show={show} onDone={done} onClose={changed => { setSheet(null); if (changed) data.reload() }} />
-          ) : null}
-        </>
-      ) : null}
-    </Screen>
-  )
-}
+  const done = (msg: string) => { setSheet(null); setEditing(null); setNote(msg); data.reload() }
 
-export function ShowScreen({ id, episodeId }: { id: number | null; episodeId: number | null }) {
-  if (id == null) return <Screen><Msg kind="err">{t('Émission introuvable.')}</Msg></Screen>
-  return <ShowBody id={id} episodeId={episodeId} />
+  if (data.error && !show) return <Msg kind="err">{data.error}</Msg>
+  if (!show) return <Skeleton h={120} n={2} />
+  return (
+    <>
+      <Card>
+        <ShowHeader show={show} />
+        <CopyFeed show={show} />
+        <Row gap={space.sm} wrap>
+          <Button small icon="link" title={t('Inscrire sur les plateformes')} onPress={() => setSheet('directories')} />
+          <Button small icon="eye" title={t('Aperçu du flux')} onPress={() => setSheet('feed')} />
+          {rights.settings ? <Button small icon="edit" title={t('Modifier l’émission')} onPress={() => setSheet('edit')} /> : null}
+        </Row>
+        {!rights.settings ? <Txt small muted>{t('Seul le propriétaire du compte modifie les réglages de l’émission.')}</Txt> : null}
+        {!show.image_url && rights.settings ? <Msg kind="info">{t('Ajoutez l’image de l’émission (Modifier l’émission) : Apple et Spotify la demandent.')}</Msg> : null}
+      </Card>
+      {note ? <Msg kind="ok">{note}</Msg> : null}
+
+      <ShowListens id={show.id} />
+
+      <H2>{t('Épisodes ({n})', { n: episodes.length })}</H2>
+      {episodes.length === 0 ? (
+        <Empty title={t('Aucun épisode')} icon="mic"
+          action={rights.episodes ? <Button small kind="primary" icon="plus" title={t('Nouvelle publication')} onPress={() => router.push('/new')} /> : undefined}>
+          {t('Un épisode naît d’une publication : cochez l’émission dans Nouvelle publication, avec une vidéo ou un son.')}
+        </Empty>
+      ) : (
+        <View style={{ gap: space.md }}>
+          {episodes.map(ep => (
+            <EpisodeRow key={ep.id} ep={ep} open={openId === ep.id} canEdit={rights.episodes}
+              onToggle={() => setOpenId(o => (o === ep.id ? null : ep.id))} onEdit={() => setEditing(ep)} />
+          ))}
+        </View>
+      )}
+
+      {sheet === 'directories' ? (
+        <DirectoriesSheet show={show} canEdit={rights.settings} onClose={() => setSheet(null)} onSaved={() => data.reload()} />
+      ) : null}
+      {sheet === 'feed' ? <FeedSheet id={show.id} slug={show.slug} onClose={() => setSheet(null)} /> : null}
+      {sheet === 'edit' ? <ShowSheet show={show} onClose={() => setSheet(null)} onDone={() => { done(t('Émission enregistrée.')); onChanged() }} /> : null}
+      {editing ? <EpisodeSheet episode={editing} onClose={() => setEditing(null)} onDone={done} /> : null}
+    </>
+  )
 }

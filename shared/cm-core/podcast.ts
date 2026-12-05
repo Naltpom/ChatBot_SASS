@@ -40,7 +40,10 @@ export interface PodcastShow {
   episodes?: PodcastEpisode[]
   published?: number
   scheduled?: number
+  /** Modifier ou retirer les épisodes (propriétaire et membres « Peut publier »). */
   can_edit?: boolean
+  /** Régler l'émission (réglages, image, inscriptions) : son propriétaire seul. */
+  can_manage?: boolean
 }
 
 export interface PodcastEpisode {

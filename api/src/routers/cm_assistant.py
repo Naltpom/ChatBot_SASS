@@ -24,11 +24,14 @@ from src.core.security import get_current_user
 from src.models.cm_assistant import CmAccountAiPermission
 from src.models.conversation import Conversation
 from src.models.user import User
+from src.routers.cm import capture_clients
 from src.services import cm_assistant as ca
+from src.services import cm_clients
 from src.services import platforms
 from src.services.platforms import PlatformName
 
-router = APIRouter(prefix="/api/cm/assistant", tags=["cm-assistant"], dependencies=[Depends(cm_launch_gate)])
+router = APIRouter(prefix="/api/cm/assistant", tags=["cm-assistant"],
+                   dependencies=[Depends(cm_launch_gate), Depends(capture_clients)])
 
 
 def _feature() -> None:
@@ -49,11 +52,16 @@ async def _old_enough(db: AsyncSession, user: User) -> bool:
     return age >= settings.CM_MIN_AGE
 
 
+async def _refs(db: AsyncSession, user: User) -> list:
+    """Comptes de l'utilisateur que le client sait afficher (services/cm_clients.py)."""
+    return [r for r in await ca.account_scope(db, user) if cm_clients.shows(r.platform)]
+
+
 async def _status(db: AsyncSession, user: User) -> dict:
     c = await db.get(ca.CmAiConsent, user.id)
     current = await ca.provider(db)
     view = ca.consent_view(c)
-    refs = await ca.account_scope(db, user)
+    refs = await _refs(db, user)
     return {
         "provider": current,
         "policy_version": settings.CM_AI_POLICY_VERSION,
@@ -62,7 +70,7 @@ async def _status(db: AsyncSession, user: User) -> dict:
         # Accord donné pour une autre version de la politique ou un autre prestataire : à revoir.
         "needs_review": bool(c and c.enabled and not ca.consent_active(c, current)),
         "old_enough": await _old_enough(db, user),
-        "platforms": sorted(ca.platforms()),
+        "platforms": sorted(p for p in ca.platforms() if cm_clients.shows(p)),
         "accounts": [{
             "key": r.key, "platform": r.platform, "alias": r.alias, "name": r.name, "owner": r.owner,
             "role": r.role, "groups": r.groups,
@@ -123,7 +131,7 @@ async def put_permissions(platform: PlatformName, account_id: int, body: Permiss
     """Tableau de permissions d'un compte : SEUL son possesseur (administrateur de l'espace qui le
     contient) le modifie. Les invités le voient (GET /status) sans pouvoir le changer."""
     _feature()
-    ref = next((r for r in await ca.account_scope(db, user) if r.platform == platform and r.id == account_id), None)
+    ref = next((r for r in await _refs(db, user) if r.platform == platform and r.id == account_id), None)
     if ref is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Compte introuvable")
     if not ref.owner:
@@ -152,7 +160,7 @@ async def get_token(response: Response, db: AsyncSession = Depends(get_db), user
         return None
     token, exp = ca.issue_token(user.id, c.rev)
     response.headers["Cache-Control"] = "no-store"
-    refs = await ca.account_scope(db, user)
+    refs = await _refs(db, user)
     # « Naltpom (TikTok) » : deux comptes du même nom restent distincts à l'affichage.
     aliases = {r.alias: f"{r.name} ({platforms.get(r.platform).label})" for r in refs if r.name}
     for r in refs:   # groupes aussi : « Groupe 1 » s'affiche sous son vrai nom

@@ -22,7 +22,7 @@ from src.models.cm import KIND_PLATFORMS, PLATFORMS, POST_KINDS
 from src.services import platforms
 from src.services.platforms import base
 
-OLD_LITERAL = Literal["tiktok", "youtube", "instagram", "threads", "facebook"]
+OLD_LITERAL = Literal["tiktok", "youtube", "instagram", "threads", "facebook", "podcast"]
 
 ADAPTERS = list(platforms.ALL)
 IDS = [a.name for a in ADAPTERS]
@@ -33,7 +33,7 @@ IDS = [a.name for a in ADAPTERS]
 # --------------------------------------------------------------------------
 
 def test_order_is_historic():
-    assert platforms.NAMES == ("tiktok", "youtube", "instagram", "threads", "facebook")
+    assert platforms.NAMES == ("tiktok", "youtube", "instagram", "threads", "facebook", "podcast")
     assert platforms.NAMES == PLATFORMS
     assert tuple(a.name for a in platforms.ALL) == platforms.NAMES
 
@@ -51,36 +51,38 @@ def test_kind_platforms_match_models():
 
 def test_compat_mappings():
     from src.models.cm import FacebookPage, InstagramAccount, ThreadsAccount
+    from src.models.cm_podcast import CmPodcastShow
     from src.models.tiktok import TikTokAccount
     from src.models.youtube import YouTubeAccount
-    from src.services import facebook_service, instagram_service, threads_service, tiktok_service, youtube_service
+    from src.services import (cm_podcast, facebook_service, instagram_service, threads_service, tiktok_service,
+                              youtube_service)
 
     assert platforms.mapping("model") == {"tiktok": TikTokAccount, "youtube": YouTubeAccount,
                                           "instagram": InstagramAccount, "threads": ThreadsAccount,
-                                          "facebook": FacebookPage}
+                                          "facebook": FacebookPage, "podcast": CmPodcastShow}
     assert platforms.mapping("service") == {"tiktok": tiktok_service, "youtube": youtube_service,
                                             "instagram": instagram_service, "threads": threads_service,
-                                            "facebook": facebook_service}
+                                            "facebook": facebook_service, "podcast": cm_podcast}
     assert platforms.labels() == {"tiktok": "TikTok", "youtube": "YouTube", "instagram": "Instagram",
-                                  "threads": "Threads", "facebook": "Facebook"}
+                                  "threads": "Threads", "facebook": "Facebook", "podcast": "Podcast"}
     assert platforms.mapping("account_label") == {"tiktok": "Compte TikTok", "youtube": "Chaîne YouTube",
                                                   "instagram": "Compte Instagram", "threads": "Profil Threads",
-                                                  "facebook": "Page Facebook"}
+                                                  "facebook": "Page Facebook", "podcast": "Émission"}
     assert platforms.mapping("access_label") == {"tiktok": "Ce compte TikTok", "youtube": "Cette chaîne YouTube",
                                                  "instagram": "Ce compte Instagram", "threads": "Ce profil Threads",
-                                                 "facebook": "Cette Page Facebook"}
+                                                 "facebook": "Cette Page Facebook", "podcast": "Cette émission"}
     assert platforms.mapping("ext_key") == {"tiktok": "open_id", "youtube": "channel_id", "instagram": "ig_user_id",
-                                            "threads": "threads_user_id", "facebook": "page_id"}
+                                            "threads": "threads_user_id", "facebook": "page_id", "podcast": "slug"}
     assert platforms.mapping("name_cols") == {
         "tiktok": ("display_name", "username", "open_id"), "youtube": ("title", "handle", "channel_id"),
         "instagram": ("username", "name", "ig_user_id"), "threads": ("username", "name", "threads_user_id"),
-        "facebook": ("name", "username", "page_id")}
+        "facebook": ("name", "username", "page_id"), "podcast": ("title", "slug")}
     assert {a.name: a.inbox_sync_every for a in platforms.INBOX} == {
         "instagram": timedelta(minutes=15), "youtube": timedelta(minutes=5), "threads": timedelta(minutes=10),
         "facebook": timedelta(minutes=15)}
     assert {a.name: (a.health_key or a.name) for a in platforms.ALL} == {
         "tiktok": "tiktok", "youtube": "youtube", "instagram": "instagram_api", "threads": "threads",
-        "facebook": "facebook"}
+        "facebook": "facebook", "podcast": "podcast"}
     assert [a.name for a in platforms.ALL if a.pulls_media] == ["instagram", "threads", "facebook"]
     assert [a.name for a in platforms.ALL if a.connect_explicit_only] == ["tiktok", "youtube"]
     assert [a.name for a in platforms.ALL if a.clears_token_on_invalid] == ["instagram", "threads", "facebook"]
@@ -89,7 +91,10 @@ def test_compat_mappings():
         "youtube": ("followers", "views", "likes", "comments"),
         "instagram": ("followers", "views", "likes", "comments", "shares", "saves"),
         "threads": ("followers", "views", "likes", "comments", "shares"),
-        "facebook": ("followers", "views", "likes", "comments")}
+        "facebook": ("followers", "views", "likes", "comments"),
+        "podcast": ("views",)}
+    assert [a.name for a in platforms.ALL if not a.oauth_state_scope] == ["podcast"]
+    assert [a.name for a in platforms.ALL if not a.manual_switch] == ["podcast"]
 
 
 def test_get_find():
@@ -161,11 +166,13 @@ def test_adapter_complete(adapter):
 @pytest.mark.parametrize("adapter", ADAPTERS, ids=IDS)
 def test_adapter_identity(adapter):
     assert isinstance(adapter, base.PlatformAdapter)
-    for attr in ("name", "label", "account_label", "access_label", "ext_key", "error_name", "oauth_state_scope"):
+    for attr in ("name", "label", "account_label", "access_label", "ext_key", "error_name"):
         value = getattr(adapter, attr)
         assert isinstance(value, str) and value.strip(), f"{adapter.name}.{attr} vide"
+    assert isinstance(adapter.oauth_state_scope, str)
     assert adapter.name == adapter.name.lower() and adapter.name.isidentifier()
-    assert adapter.label in adapter.account_label and adapter.label in adapter.access_label
+    if adapter.oauth_state_scope:          # comptes OAuth : « Compte TikTok », « Ce compte TikTok »…
+        assert adapter.label in adapter.account_label and adapter.label in adapter.access_label
     assert adapter.name_cols and all(isinstance(c, str) for c in adapter.name_cols)
     assert adapter.kinds and "video" in adapter.kinds
     assert set(adapter.kinds) <= set(base.KNOWN_KINDS)
@@ -178,9 +185,11 @@ def test_adapter_model_is_mapped(adapter):
     cols = set(mapper.columns.keys())
     assert adapter.ext_key in cols
     assert set(adapter.name_cols) <= cols
-    # Colonnes lues par le code générique pour toute plateforme.
-    assert {"id", "organization_id", "owner_user_id", "connected_by_user_id", "revoked_at", "needs_reconnect",
-            "created_at", "scopes"} <= cols
+    # Colonnes lues par le code générique pour toute plateforme ; permissions accordées : comptes OAuth seulement.
+    assert {"id", "organization_id", "owner_user_id", "revoked_at", "needs_reconnect", "created_at"} <= cols
+    assert "connected_by_user_id" in mapper.all_orm_descriptors.keys()
+    if adapter.oauth_state_scope:
+        assert "scopes" in cols
     if adapter.meta_user_attr:
         assert adapter.meta_user_attr in cols
 
@@ -218,7 +227,8 @@ def test_capabilities_have_methods(adapter):
 def test_unique_names_and_models():
     assert len(set(platforms.NAMES)) == len(platforms.NAMES)
     assert len({a.model for a in platforms.ALL}) == len(platforms.ALL)
-    assert len({a.oauth_state_scope for a in platforms.ALL}) == len(platforms.ALL)
+    scopes = [a.oauth_state_scope for a in platforms.ALL if a.oauth_state_scope]
+    assert len(set(scopes)) == len(scopes)
 
 
 # --------------------------------------------------------------------------

@@ -8,7 +8,7 @@ import { fmtDate, short } from '../../lib/format'
 import { Chip, Icon, PlatformLogo, Row, Sheet, Txt, type IconName } from '../../ui/kit'
 import { radius, space, useTheme } from '../../ui/theme'
 import type { ListState } from './hooks'
-import { sortLabel } from './logic'
+import { providesMetric, sortLabel, viewsCount, viewsWord } from './logic'
 import { t } from '../../lib/i18n'
 
 /** Rangée de puces qui défile à l'horizontale (filtres, tris). */
@@ -73,10 +73,12 @@ export function Thumb({ uri, w, h }: { uri: string | null | undefined; w: number
     : <View style={{ width: w, height: h, borderRadius: 10, backgroundColor: c.surface2 }} />
 }
 
-/** Chiffres d'une vidéo en ligne : vues, j'aime, commentaires, partages, enregistrements. */
-export function Metrics({ v }: { v: Pick<Video, 'views' | 'likes' | 'comments' | 'shares' | 'saves'> }) {
+/** Chiffres d'une vidéo en ligne : vues (« écoutes » d'un podcast), j'aime, commentaires, partages, enregistrements ;
+ *  les j'aime seulement si la plateforme en donne. */
+export function Metrics({ v }: { v: Pick<Video, 'platform' | 'views' | 'likes' | 'comments' | 'shares' | 'saves'> }) {
   const { c } = useTheme()
-  const parts: [IconName, number | null, string][] = [['eye', v.views, t('vues')], ['heart', v.likes, t('j’aime')]]
+  const parts: [IconName, number | null, string][] = [['eye', v.views, t(viewsWord(v.platform))]]
+  if (providesMetric(v.platform, 'likes')) parts.push(['heart', v.likes, t('j’aime')])
   if (v.comments != null) parts.push(['comment', v.comments, t('commentaires')])
   if (v.shares != null) parts.push(['share', v.shares, t('partages')])
   if (v.saves != null) parts.push(['bookmark', v.saves, t('enregistrements')])
@@ -118,7 +120,7 @@ export function VideoRow({ v, onPress, rank }: { v: Video; onPress?: () => void;
   const style = { flexDirection: 'row' as const, alignItems: 'flex-start' as const, gap: space.md, paddingVertical: space.md }
   if (!onPress) return <View style={style}>{body}</View>
   return (
-    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={`${v.title || t('Sans titre')}, ${v.account_name || ''}, ${t('{n} vues', { n: short(v.views) })}`}
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={`${v.title || t('Sans titre')}, ${v.account_name || ''}, ${t(viewsCount(v.platform), { n: short(v.views) })}`}
 
       style={({ pressed }) => [style, { opacity: pressed ? 0.6 : 1 }]}>
       {body}

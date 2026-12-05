@@ -1,6 +1,6 @@
 import { lazy, StrictMode, Suspense, useEffect, useState, type ComponentType } from 'react'
 import { createRoot } from 'react-dom/client'
-import { BrowserRouter, Link, Navigate, Route, Routes, useLocation } from 'react-router-dom'
+import { BrowserRouter, Link, Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom'
 import Layout from './components/Layout'
 import ChapoteAssistant from './components/ChapoteAssistant'
 import { ConfirmHost } from './components/confirm'
@@ -12,7 +12,8 @@ import { t } from './i18n'
 import { SECTIONS } from './pages/settings/sections'
 import { isNewAccount } from './onboarding'
 import { JOURNEY_PATHS, journeyOfPath, type Journey } from './parcours'
-import { PLATFORM_IDS } from './core/platforms.ts'
+import { podcastShowPath } from './nav'
+import { isOAuth, PLATFORM_IDS } from './core/platforms.ts'
 import { APPS, homeApp, openingApp, showLauncher, showPortal } from './core/apps.ts'
 import { useAppsPrefs } from './components/Launcher'
 import { initAnalytics, setUser } from './analytics'
@@ -61,8 +62,6 @@ const Accounts = lazyPage(() => import('./pages/Accounts'))
 const Library = lazyPage(() => import('./pages/Library'))
 const People = lazyPage(() => import('./pages/People'))
 const Drafts = lazyPage(() => import('./pages/Drafts'))
-const Podcasts = lazyPage(() => import('./pages/podcasts/Podcasts'))
-const PodcastStats = lazyPage(() => import('./pages/podcasts/PodcastStats'))
 const Comments = lazyPage(() => import('./pages/Comments'))
 const Etiquettes = lazyPage(() => import('./pages/Etiquettes'))
 const VideoSheet = lazyPage(() => import('./pages/VideoSheet'))
@@ -129,7 +128,6 @@ function PageLoading() {
 
 const TITLES: Record<string, string> = {
   '/': 'Planning', '/reglages': 'Réglages', '/planning': 'Planning', '/stats': 'Statistiques', '/videos': 'Vidéos', '/comptes': 'Mes réseaux', '/bibliotheque': 'Bibliothèque', '/partage': 'Partage', '/a-valider': 'Brouillons', '/brouillons': 'Brouillons', '/commentaires': 'Commentaires', '/commentaires/etiquettes': 'Étiquettes',
-  '/podcasts': 'Podcasts', '/stats/podcasts': 'Écoutes des podcasts',
   ...Object.fromEntries(SECTIONS.map(s => [`/reglages/${s.id}`, s.label])), '/politique-ia': 'Politique IA',
   '/nouvelle': 'Nouvelle publication', '/connexion': 'Connexion', '/inscription': 'Créer un compte', '/bienvenue': 'Bienvenue',
   '/mot-de-passe-oublie': 'Mot de passe oublié', '/avis': 'Donner mon avis', '/admin/utilisateurs': 'Utilisateurs', '/admin/utilisateurs/attente': 'Liste d’attente',
@@ -141,6 +139,11 @@ const TITLES: Record<string, string> = {
 function ToLogin() {
   const { pathname, search } = useLocation()
   return <Navigate to={`/connexion?suite=${encodeURIComponent(pathname + search)}`} replace />
+}
+
+/** Lien vers une émission (/podcasts/<id>) : sa fiche dans Mes réseaux. */
+function PodcastShowRedirect() {
+  return <Navigate to={podcastShowPath(useParams().id)} replace />
 }
 
 /** Déjà connecté sur /connexion ou /inscription : vers la page demandée (?suite=), sinon l'accueil. */
@@ -263,7 +266,7 @@ function JourneyRoutes({ journey }: { journey: Journey }) {
         <Route path="/cgv" element={<Legal doc="sales" />} />
         <Route path="/fonctionnalites" element={<Fonctionnalites />} />
         <Route path="/vision" element={<Vision />} />
-        {PLATFORM_IDS.map(p => <Route key={p} path={`/${p}/callback`} element={<JourneyCallback platform={p} journey={journey} />} />)}
+        {PLATFORM_IDS.filter(isOAuth).map(p => <Route key={p} path={`/${p}/callback`} element={<JourneyCallback platform={p} journey={journey} />} />)}
         <Route path="/drive/callback" element={<JourneyCallback platform="drive" journey={journey} />} />
         <Route path="*" element={<Navigate to={JOURNEY_PATHS[journey]} replace />} />
       </Routes>
@@ -362,9 +365,9 @@ function Pages({ me, ready }: { me: boolean; ready: boolean }) {
         <Route path="/invitations" element={<Navigate to="/partage" replace />} />
         <Route path="/personnes" element={<Navigate to="/partage" replace />} />
         <Route path="/brouillons" element={<Drafts />} />
-        <Route path="/podcasts" element={<Podcasts />} />
-        <Route path="/podcasts/:id" element={<Podcasts />} />
-        <Route path="/stats/podcasts" element={<PodcastStats />} />
+        <Route path="/podcasts" element={<Navigate to="/comptes" replace />} />
+        <Route path="/podcasts/:id" element={<PodcastShowRedirect />} />
+        <Route path="/stats/podcasts" element={<Navigate to="/stats" replace />} />
         <Route path="/a-valider" element={<Navigate to="/brouillons" replace />} />
         <Route path="/commentaires" element={<Comments />} />
         <Route path="/commentaires/etiquettes" element={<Etiquettes />} />
@@ -396,7 +399,7 @@ function Pages({ me, ready }: { me: boolean; ready: boolean }) {
         <Route path="/app" element={<Navigate to="/partage" replace />} />
         <Route path="/register" element={<Navigate to="/partage" replace />} />
         <Route path="/avis" element={<Navigate to="/reglages/aide?avis=1" replace />} />
-        {PLATFORM_IDS.map(p => <Route key={p} path={`/${p}/callback`} element={<Callback platform={p} />} />)}
+        {PLATFORM_IDS.filter(isOAuth).map(p => <Route key={p} path={`/${p}/callback`} element={<Callback platform={p} />} />)}
         <Route path="/drive/callback" element={<DriveCallback />} />
         <Route path="*" element={<NotFound />} />
       </Route>

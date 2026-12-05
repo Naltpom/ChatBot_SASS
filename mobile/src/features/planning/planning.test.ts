@@ -1,14 +1,16 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  byDay, dayCount, dayKey, dayRows, extraStateLabel, extrasByDay, filterByStatus, parseStatusFilter, filterItems, groupItems, matchesStatus, groupOf, openTarget, periodSummary, pillOf, postIdOf, rowNote, rowSide,
+  byDay, dayCount, dayKey, dayRows, filterByStatus, parseStatusFilter, filterItems, groupItems, matchesStatus, groupOf, openTarget, periodSummary, pillOf, postIdOf, rowNote, rowSide,
   searchSections, shiftKey, shortTitle, startOfWeek, stateOf, weekKeys, weekRange,
 } from './calendar.ts'
 import { diffsOf, editableText, initialOpen, postItems, postWindow, splitCommon, tiktokLinkOk, linkOk, manualTexts, postReferences } from './sheet.ts'
 import {
-  buildBody, buildTarget, recapOf, dateOrder, fromParts, postOrg, earliestSlot, daySlots, toSlot, stepProblems, needsOptions, nearbyPosts, tooClose, unavailable, captionCount, defaults, fileNameOf, landingDay, nextHour, parseCollaborators, problems,
+  buildBody, buildTarget, kindProblem, offeredKinds, recapOf, dateOrder, fromParts, postOrg, earliestSlot, daySlots, toSlot, stepProblems, needsOptions, nearbyPosts, tooClose, unavailable, captionCount, defaults, fileNameOf, landingDay, nextHour, parseCollaborators, problems,
   type ComposeState, type TikTokOpts, type YouTubeOpts,
 } from './compose.ts'
+import type { Config } from '../../lib/api'
+import type { PodcastOpts } from '../../lib/platforms.ts'
 
 const target = (o: Record<string, any> = {}): any => ({
   kind: 'target', id: 1, post_id: 10, platform: 'tiktok', account_id: 1, account_name: 'a', scheduled_at: '2026-11-24T18:00:00Z',
@@ -311,54 +313,66 @@ test('postReferences : valeurs non vides triées, rien sans références', () =>
     [['a', 'x'], ['url_music', 'https://music.chapote.fr/s/a?c=1']])
 })
 
-test('extrasByDay : rangés par jour local, sans heure ignorés, rien sans extras', () => {
-  const extra = (o: Record<string, any> = {}): any => ({
-    source: 'podcast', id: 1, at: '2026-11-24T18:00:00Z', title: 'Épisode', subtitle: 'Émission', state: 'planned',
-    kind_label: 'Podcast', icon: 'mic', href: '/podcasts/3?episode=1', detail: null, group: 'podcast-1', ...o,
-  })
-  const late = new Date(2026, 10, 24, 23, 30), early = new Date(2026, 10, 25, 0, 30)
-  const m = extrasByDay([extra({ id: 1, at: late.toISOString() }), extra({ id: 2, at: early.toISOString() }), extra({ id: 3, at: null }), extra({ id: 4, at: late.toISOString() })])
-  assert.deepEqual([...m.keys()], ['2026-11-24', '2026-11-25'])
-  assert.deepEqual(m.get('2026-11-24')!.map(x => x.id), [1, 4])
-  assert.deepEqual(m.get('2026-11-25')!.map(x => x.id), [2])
-  assert.equal(extrasByDay(undefined).size, 0)
-  assert.equal(extrasByDay([]).size, 0)
-})
-
-test('dayRows : publications et extras mêlés par heure, extras masqués par un filtre, recherche sans extras', () => {
-  const extra = (o: Record<string, any> = {}): any => ({
-    source: 'podcast', id: 1, at: '2026-11-24T12:00:00Z', title: 'Épisode', subtitle: null, state: 'planned',
-    kind_label: 'Podcast', icon: 'mic', href: '/podcasts/3?episode=1', detail: null, group: 'podcast-1', ...o,
-  })
+test('dayRows : les publications du jour, ou les résultats de la recherche par jour', () => {
   const morning = groupItems([target({ at: '2026-11-24T08:00:00Z', group: 'p1', post_id: 1 })])[0]
   const evening = groupItems([target({ at: '2026-11-24T18:00:00Z', group: 'p2', post_id: 2 })])[0]
-  const noon = extra({ id: 7 })
-  const kinds = (rows: any[]) => rows.map(r => (r.type === 'extra' ? `x${r.x.id}` : r.type === 'head' ? `h${r.day}` : r.g.key))
-
-  assert.deepEqual(kinds(dayRows({ groups: [morning, evening], extras: [noon], filtered: false, search: null })), ['p1', 'x7', 'p2'])
-  assert.deepEqual(kinds(dayRows({ groups: [morning, evening], extras: [noon], filtered: true, search: null })), ['p1', 'p2'])
-  assert.deepEqual(kinds(dayRows({ groups: [], extras: [noon], filtered: false, search: null })), ['x7'])
-  assert.deepEqual(kinds(dayRows({ groups: [], extras: undefined, filtered: false, search: null })), [])
-  assert.deepEqual(kinds(dayRows({ groups: [morning], extras: [noon], filtered: false,
-    search: [{ day: '2026-11-24', groups: [morning, evening] }] })), ['h2026-11-24', 'p1', 'p2'])
-  assert.deepEqual(kinds(dayRows({ groups: [morning], extras: [noon], filtered: false, search: [] })), [])
+  const kinds = (rows: ReturnType<typeof dayRows>) => rows.map(r => (r.type === 'head' ? `h${r.day}` : r.g.key))
+  assert.deepEqual(kinds(dayRows({ groups: [morning, evening], search: null })), ['p1', 'p2'])
+  assert.deepEqual(kinds(dayRows({ groups: [], search: null })), [])
+  assert.deepEqual(kinds(dayRows({ groups: [morning], search: [{ day: '2026-11-24', groups: [morning, evening] }] })), ['h2026-11-24', 'p1', 'p2'])
+  assert.deepEqual(kinds(dayRows({ groups: [morning], search: [] })), [])
 })
 
-test('dayCount : les extras comptent (point de la bande des jours), sauf sous un filtre', () => {
-  const ep: any = { source: 'podcast', id: 1, at: '2026-11-24T12:00:00Z', title: 'Épisode', subtitle: null, state: 'planned',
-    kind_label: 'Podcast', icon: 'mic', href: '/podcasts/3', detail: null, group: 'podcast-1' }
+test('dayCount : une carte par publication', () => {
   const g = groupItems([target()])
-  const onlyVideos = () => true
-  assert.deepEqual(dayCount([], [ep], false, onlyVideos), { n: 1, videos: false })
-  assert.deepEqual(dayCount([], [ep], true, onlyVideos), { n: 0, videos: true })
-  assert.deepEqual(dayCount(g, [ep], false, onlyVideos), { n: 2, videos: false })
-  assert.deepEqual(dayCount(g, undefined, false, onlyVideos), { n: 1, videos: true })
+  assert.deepEqual(dayCount([], () => true), { n: 0, videos: true })
+  assert.deepEqual(dayCount(g, () => true), { n: 1, videos: true })
+  assert.deepEqual(dayCount(g, () => false), { n: 1, videos: false })
 })
 
-test('extraStateLabel : libellé des états connus, rien pour un état inconnu', () => {
-  assert.equal(extraStateLabel('planned'), 'Programmé')
-  assert.equal(extraStateLabel('done'), 'Publié')
-  assert.equal(extraStateLabel('failed'), 'Erreur')
-  assert.equal(extraStateLabel('archived'), null)
-  assert.equal(extraStateLabel('constructor'), null)
+test('cible podcast : carte ordinaire du planning, avec son état, sur la ligne de sa publication', () => {
+  const pod = target({ id: 2, platform: 'podcast', account_id: 7, account_name: 'Contes', status: 'FAILED', can_retry: true })
+  const [g] = groupItems([target(), pod])
+  assert.deepEqual(g.items.map(i => i.platform), ['tiktok', 'podcast'])
+  assert.equal(stateOf(pod), 'failed')
+  assert.equal(stateOf(target({ platform: 'podcast', status: 'PUBLISHED' })), 'done')
+})
+
+test('nature son : proposée avec une émission si le serveur l’annonce, acceptée par les émissions seules', () => {
+  const pod = acc({ platform: 'podcast', id: 7, name: 'Contes' }), tt = acc({})
+  const kinds: Config['post_kinds'] = { video: ['tiktok', 'podcast'], image: [], text: [], carousel: [], audio: ['podcast'] }
+  assert.ok(offeredKinds({ post_kinds: kinds }, [tt, pod]).includes('audio'))
+  assert.ok(!offeredKinds({ post_kinds: kinds }, [tt]).includes('audio'))
+  // Serveur qui n'annonce pas la nature son : jamais proposée (il refuserait la publication).
+  assert.ok(!offeredKinds({ post_kinds: { video: ['tiktok', 'podcast'] } }, [pod]).includes('audio'))
+  assert.ok(!offeredKinds(null, [pod]).includes('audio'))
+  assert.equal(kindProblem({ post_kinds: kinds }, 'audio', 'podcast'), null)
+  assert.equal(kindProblem({ post_kinds: kinds }, 'audio', 'tiktok'), 'Son : podcast seulement')
+  assert.equal(kindProblem({ post_kinds: kinds }, 'image', 'podcast'), 'Vidéo ou son seulement')
+  const cfg = { ...config, post_kinds: kinds }
+  const s = state({ kind: 'audio', hasVideo: false, chosen: [tt, pod], opts: { 'tiktok:1': defaults(tt), 'podcast:7': defaults(pod) } })
+  const sp = stepProblems(s, cfg, now)
+  assert.deepEqual(sp.content, ['Choisissez un son (MP3 ou M4A).'])
+  assert.deepEqual(sp.targets, ['tt : son : podcast seulement.'])
+  assert.ok(stepProblems(state({ kind: 'audio', size: 5000, chosen: [pod], opts: { 'podcast:7': defaults(pod) } }), cfg, now)
+    .content.includes('Son trop volumineux (1000 o au plus).'))
+  const ok = state({ kind: 'audio', size: 10, duration: null, chosen: [pod], opts: { 'podcast:7': defaults(pod) } })
+  assert.deepEqual(stepProblems(ok, cfg, now), { content: [], targets: [], options: [] })
+  const body = buildBody(null, { ...ok, caption: 'Légende' }, { kind: 'file', name: 'conte.mp3', size: 10 })
+  assert.equal(body.kind, 'audio')
+  assert.equal('file_name' in body ? body.file_name : null, 'conte.mp3')
+  assert.deepEqual(body.targets.map(x => x.platform), ['podcast'])
+})
+
+test('vidéo : l’émission se coche à côté des réseaux et ses options partent avec sa cible', () => {
+  const pod = acc({ platform: 'podcast', id: 7, name: 'Contes' }), tt = acc({})
+  const kinds: Config['post_kinds'] = { video: ['tiktok', 'podcast'], audio: ['podcast'] }
+  assert.equal(kindProblem({ post_kinds: kinds }, 'video', 'podcast'), null)
+  const o: PodcastOpts = { ...(defaults(pod) as PodcastOpts), title: 'Épisode du lundi', episode: '4', season: '1', type: 'bonus', explicit: 'no' }
+  const s = state({ chosen: [tt, pod], opts: { 'tiktok:1': defaults(tt), 'podcast:7': o } })
+  const body = buildBody(null, { ...s, caption: 'Légende' }, { kind: 'file', name: 'v.mp4', size: 100 })
+  assert.equal(body.kind, undefined)
+  const target = body.targets.find(x => x.platform === 'podcast')
+  assert.equal(target?.account_id, 7)
+  assert.deepEqual(target?.options, { title: 'Épisode du lundi', episode_number: 4, season_number: 1, episode_type: 'bonus', explicit: false })
 })

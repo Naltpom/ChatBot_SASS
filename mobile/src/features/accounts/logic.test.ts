@@ -2,9 +2,9 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import type { Account, Group } from '../../lib/api'
 import {
-  applyFilter, claimToken, connectEnabled, filterAccounts, filterChips, groupsOf, initiallyOpen, isEmail, listTools, matches,
+  applyFilter, canReconnectAccount, claimToken, connectEnabled, filterAccounts, filterChips, groupsOf, initiallyOpen, isEmail, listTools, matches,
   parseAccountKey, problemOf, sectionsOf, sortAccounts, stateOf,
-  profileUrl, accountKind, offeredPlatforms,
+  profileUrl, accountKind, offeredPlatforms, connectChoices,
   bulkTargets, sectionState, toggleKey, toggleSection, groupAddReport, groupChoices, newGroupOrg, splitForGroup,
 } from './logic.ts'
 
@@ -100,6 +100,18 @@ test('plateformes proposées : Threads et Facebook seulement quand le serveur le
   assert.deepEqual(offeredPlatforms(null), ['tiktok', 'youtube', 'instagram'])
 })
 
+test('podcast : proposé par formulaire dans Mes réseaux, jamais par une page d’autorisation', () => {
+  const cfg = { tiktok: true, youtube: true, instagram_api: true, threads: true, facebook: true, podcast: true }
+  assert.deepEqual(offeredPlatforms(cfg), ['tiktok', 'youtube', 'instagram', 'threads', 'facebook'])
+  const choices = connectChoices(cfg)
+  assert.deepEqual(choices.map(c => c.platform), ['tiktok', 'youtube', 'instagram', 'threads', 'facebook', 'podcast'])
+  assert.deepEqual(choices.filter(c => c.mode === 'form').map(c => c.platform), ['podcast'])
+  assert.equal(choices.find(c => c.platform === 'podcast')?.enabled, true)
+  // Serveur sans la plateforme podcast : choix grisé.
+  assert.equal(connectChoices({ ...cfg, podcast: false }).find(c => c.platform === 'podcast')?.enabled, false)
+  assert.equal(connectChoices(null).find(c => c.platform === 'podcast')?.enabled, false)
+})
+
 test('nature du compte : profil Threads, Page Facebook', () => {
   assert.equal(accountKind({ platform: 'threads' }), 'Profil Threads')
   assert.equal(accountKind({ platform: 'facebook', category: 'Musicien' }), 'Page Facebook')
@@ -161,4 +173,16 @@ test('ajouter à un groupe en lot : groupes proposés, propriétaire du nouveau 
   const b = bulkTargets(new Set(['tiktok:1', 'youtube:3']), [{ platform: 'tiktok' as const, id: 1 }, { platform: 'youtube' as const, id: 3, missing_scopes: ['x'] }])
   assert.deepEqual(b.group.map(a => a.id), [1, 3])
   assert.deepEqual(b.reconnect.map(a => a.id), [3])
+})
+
+test('reconnecter : une émission par son propriétaire seulement, un réseau par l’administrateur de son espace', () => {
+  // Administrateur du tiroir d'un autre : réseau oui (le serveur le dit), émission non.
+  assert.equal(canReconnectAccount({ platform: 'tiktok', role: 'admin', mine: false, can_manage: false, can_reconnect: true }), true)
+  assert.equal(canReconnectAccount({ platform: 'podcast', role: 'admin', mine: false, can_manage: false, can_reconnect: true }), false)
+  assert.equal(canReconnectAccount({ platform: 'podcast', role: 'admin', can_manage: true, can_reconnect: true }), true)
+  // Serveur sans ces champs : « admin et à moi » pour l'émission, admin suffit pour un réseau.
+  assert.equal(canReconnectAccount({ platform: 'podcast', role: 'admin', mine: false }), false)
+  assert.equal(canReconnectAccount({ platform: 'instagram', role: 'admin', mine: false }), true)
+  assert.equal(canReconnectAccount({ platform: 'podcast' }), true)
+  assert.equal(canReconnectAccount({ platform: 'podcast', role: 'editor' }), false)
 })

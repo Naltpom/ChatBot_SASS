@@ -41,7 +41,8 @@ def test_every_platform_declares_stats_metrics():
     for a in platforms.ALL:
         assert a.stats_metrics, a.name
         assert set(a.stats_metrics) <= KNOWN_METRICS, a.name
-        assert a.stats_metrics[:2] == ("followers", "views"), a.name
+        assert "views" in a.stats_metrics, a.name
+        assert "followers" not in a.stats_metrics or a.stats_metrics[0] == "followers", a.name
 
 
 @pytest.mark.real_db
@@ -72,7 +73,7 @@ async def test_stats_with_threads_and_facebook_accounts(pg_session, cmenv, metae
         assert by["facebook"]["metrics"] == ["followers", "views", "likes", "comments"]
         assert "saves" not in by["threads"]["metrics"] and "saves" not in by["facebook"]["metrics"]
         assert "shares" not in by["facebook"]["metrics"]
-        assert set(st["metrics"]) == {"tiktok", "youtube", "instagram", "threads", "facebook"}
+        assert set(st["metrics"]) == {"tiktok", "youtube", "instagram", "threads", "facebook", "podcast"}
         assert by["threads"]["views"] == 50 and by["facebook"]["views"] == 70
         assert st["totals"]["views"] == 220 and st["totals"]["followers"] == 1500
         fb_row = next(r for r in st["accounts"] if r["platform"] == "facebook")

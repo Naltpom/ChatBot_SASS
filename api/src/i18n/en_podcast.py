@@ -1,10 +1,14 @@
-"""Messages des podcasts (routers/cm_podcast.py, services/cm_podcast.py, services/cm_podcast_feed.py), en anglais.
+"""Messages des podcasts (routers/cm_podcast.py, services/cm_podcast.py, services/cm_podcast_feed.py,
+services/platforms/podcast.py), en anglais.
 
 Clé = texte français exact produit par le code ; ``{}`` = une valeur (f-string), dans l'ordre du français.
 """
 EN = {
     # Accès et routes
     "Émission introuvable": "Show not found",
+    # Notifications (services/cm_push.py)
+    "Épisode publié": "Episode published",
+    "dans le flux du podcast": "in the podcast feed",
     "Épisode introuvable": "Episode not found",
     "Podcast introuvable": "Podcast not found",
     "Image introuvable": "Image not found",
@@ -17,21 +21,14 @@ EN = {
         "The feed URL can no longer change after the first release: platforms follow it.",
     "Date de publication : un an à l'avance au plus.": "Release date: one year ahead at most.",
     "Fichier trop lourd.": "File too large.",
-    "Choisissez le son : un fichier, ou une vidéo.": "Choose the audio: a file, or a video.",
-    "Fichier : nom et taille obligatoires.": "File: name and size required.",
-    "Vidéo de la bibliothèque : id obligatoire.": "Library video: id required.",
-    "Publication : id obligatoire.": "Post: id required.",
-    "Cette publication n'a pas de vidéo.": "This post has no video.",
     "Un épisode porte déjà la référence « {} ».": "An episode already has the reference “{}”.",
-    "Le son d'un épisode ne change pas : créez un autre épisode.": "An episode’s audio doesn’t change: create another episode.",
-    "Cet épisode n'attend plus de fichier.": "This episode is no longer waiting for a file.",
-    "Morceau hors limites.": "Part out of range.",
-    "Taille du morceau {} incorrecte ({} octets, {} attendus).": "Wrong size for part {} ({} bytes, {} expected).",
-    "Morceaux reçus dans le désordre : relancez l'envoi.": "Parts received out of order: restart the upload.",
-    "Fichier incomplet ({} octets reçus sur {}).": "Incomplete file ({} of {} bytes received).",
     "Rien à relancer : le son est prêt ou en préparation.": "Nothing to retry: the audio is ready or being prepared.",
     "Le fichier envoyé n'est plus sur le serveur : créez un autre épisode.":
         "The uploaded file is no longer on the server: create another episode.",
+    "Un épisode se crée depuis Nouvelle publication : choisissez l'émission parmi les comptes.":
+        "An episode is created from New post: choose the show among the accounts.",
+    "Cet épisode vient d'une publication : relancez-la depuis le planning (Relancer).":
+        "This episode comes from a post: retry it from the planning (Retry).",
 
     # Règles d'une émission et d'un épisode
     "{} : texte attendu.": "{}: text expected.",
@@ -83,6 +80,30 @@ EN = {
     "Vidéo du Drive illisible ({}).": "Unreadable Drive video ({}).",
     "Source de l'audio inconnue.": "Unknown audio source.",
     "Préparation du son impossible. Relancez-la.": "Audio preparation failed. Retry it.",
-    "Audio en préparation : l'épisode entre dans le flux dès qu'il est prêt.":
-        "Audio being prepared: the episode enters the feed as soon as it is ready.",
+
+    # Plateforme « podcast » : l'émission est un compte, une cible de publication devient un épisode
+    "Émission": "Show",
+    "Cette émission": "This show",
+    "Cette émission a été déconnectée.": "This show was disconnected.",
+    "Épisode introuvable.": "Episode not found.",
+    "L'épisode a été retiré du flux.": "The episode was removed from the feed.",
+    "Préparation du son interrompue : relancez la publication.": "Audio preparation interrupted: retry the post.",
+    "Podcast : type d'épisode inconnu (full, trailer ou bonus).": "Podcast: unknown episode type (full, trailer or bonus).",
+    "Podcast : titre de l'épisode trop long ({} caractères au plus).": "Podcast: episode title too long ({} characters max).",
+    "Podcast : description de l'épisode trop longue ({} caractères au plus).":
+        "Podcast: episode description too long ({} characters max).",
+    "Podcast : le numéro d'épisode est un nombre entier de 1 à 100 000.":
+        "Podcast: the episode number is a whole number from 1 to 100,000.",
+    "Podcast : le numéro de saison est un nombre entier de 1 à 100 000.":
+        "Podcast: the season number is a whole number from 1 to 100,000.",
+    "Podcast : le titre de l'épisode est un texte.": "Podcast: the episode title must be text.",
+    "Podcast : la description de l'épisode est un texte.": "Podcast: the episode description must be text.",
+    "Podcast : « explicit » vaut true, false ou null.": "Podcast: “explicit” must be true, false or null.",
+    "Podcast : format non pris en charge (MP4, MOV ou WebM).": "Podcast: unsupported format (MP4, MOV or WebM).",
+    "Podcast : vidéo trop courte pour un épisode.": "Podcast: video too short for an episode.",
+    "Podcast : son trop court pour un épisode.": "Podcast: audio too short for an episode.",
+    "Podcast : l'épisode est publié par cm, il ne se marque pas à la main.":
+        "Podcast: the episode is published by cm, it cannot be marked by hand.",
+    "Un podcast n'a pas de commentaires : rien à lire ni à répondre dans Chapote.":
+        "A podcast has no comments: nothing to read or answer in Chapote.",
 }

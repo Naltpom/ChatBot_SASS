@@ -1,8 +1,8 @@
 // Actions en lot de la page Comptes (à partir de 50 comptes) qui ont besoin d'une fenêtre ou d'un suivi :
 // - « Ajouter à un groupe » : un groupe dont je suis admin, ou un nouveau groupe ; un seul appel au serveur
 //   (POST /api/cm/groups/add-accounts), qui dit compte par compte ce qui n'a pas pu entrer (rien d'ignoré en silence) ;
-// - suivi de la reconnexion en lot : « Compte 3 sur 12 », la page de la plateforme pour chaque compte, « Passer »,
-//   « Arrêter ». Règles de la file : reconnect-logic.ts ; elle est gardée dans sessionStorage (reconnect-store.ts).
+// - suivi de la reconnexion en lot : « Compte 3 sur 12 », la page de la plateforme pour chaque compte (une émission
+//   de podcast se reconnecte sans quitter la page), « Passer », « Arrêter ». Règles de la file : reconnect-logic.ts ; elle est gardée dans sessionStorage (reconnect-store.ts).
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { addAccountsToGroup, PLATFORM_LABEL, startOAuth, type Platform } from '../api'
 import type { ManagedAccount } from '../api/comptes'
@@ -11,9 +11,10 @@ import { SearchBox } from '../components/list'
 import { Avatar, Icon, Msg, Seg, Sheet } from '../components/ui'
 import { useSession } from '../session'
 import { t } from '../i18n'
-import { accountKey, groupAddReport, groupChoices, newGroupOrg, splitForGroup } from './accounts-logic'
+import { reconnectShow } from '../api/podcasts'
+import { accountKey, connectsByForm, groupAddReport, groupChoices, newGroupOrg, splitForGroup } from './accounts-logic'
 import { defaultGroupName } from '../core/groups.ts'
-import { current, finished, itemKey, launch, progress, recordFailure, shouldAutoOpen, skip, type ReconnectQueue } from './reconnect-logic'
+import { current, finished, itemKey, launch, progress, recordFailure, recordReturn, shouldAutoOpen, skip, type ReconnectQueue } from './reconnect-logic'
 import { GroupAvatar } from '../components/GroupAvatar'
 
 type Flash = { kind: 'ok' | 'info' | 'err'; text: string }
@@ -108,10 +109,11 @@ export function AddToGroupSheet({ picked, onClose, onDone }: { picked: ManagedAc
 /** Secondes avant d'ouvrir tout seul le compte suivant (le temps de « Passer » ou « Arrêter »). */
 const AUTO_DELAY = 5
 
-/** Suivi de la reconnexion en lot, en haut de la page Comptes. `onChange` garde la file (null : terminée, arrêtée). */
-export function ReconnectPanel({ queue, accounts, hint, onChange, onStop }: {
+/** Suivi de la reconnexion en lot, en haut de la page Comptes. `onChange` garde la file (null : terminée, arrêtée).
+ *  `onReload` relit les comptes et la session après une reconnexion faite sans quitter la page (émission). */
+export function ReconnectPanel({ queue, accounts, hint, onChange, onStop, onReload }: {
   queue: ReconnectQueue; accounts: ManagedAccount[]; hint: (p: Platform) => string | null
-  onChange: (q: ReconnectQueue) => void; onStop: (q: ReconnectQueue) => void
+  onChange: (q: ReconnectQueue) => void; onStop: (q: ReconnectQueue) => void; onReload: () => void
 }) {
   const item = current(queue)
   const pr = progress(queue)
@@ -129,6 +131,13 @@ export function ReconnectPanel({ queue, accounts, hint, onChange, onStop }: {
     if (!it) return
     setBusy(true); setErr(''); setSecs(null)
     try {
+      if (connectsByForm(it.platform)) {
+        await reconnectShow(it.id, it.org_id)
+        onChange(recordReturn(q, it.platform, it.id, Date.now()))
+        onReload()
+        setBusy(false)
+        return
+      }
       const r = await startOAuth(it.platform, it.org_id)
       onChange(launch(q, Date.now()))
       window.location.assign(r.authorize_url)

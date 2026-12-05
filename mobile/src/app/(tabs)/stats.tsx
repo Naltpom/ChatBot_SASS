@@ -18,17 +18,25 @@ import {
 import { radius, space, useTheme } from '../../ui/theme'
 import { Heatmap } from '../../features/insights/Heatmap'
 import { useListState } from '../../features/insights/hooks'
-import { accountState, share } from '../../features/insights/logic'
+import { accountState, postsKey, providesMetric, share, viewsCount, viewsWord } from '../../features/insights/logic'
 import { ChipRow, Metrics, SectionHead, SortChips, Thumb } from '../../features/insights/parts'
 import { ViewsChart } from '../../features/insights/ViewsChart'
 import { t, locale } from '../../lib/i18n'
 import { GroupAvatar } from '../../ui/GroupAvatar'
+import { isOAuth, isPlatform } from '../../lib/platforms'
 import {
   BREAKDOWN_PAGE, breakdownMode, gainsByPlatform, insights, overviewDays, periodText, slotGrid, splitIdle, splitPeriods, sumGained,
   trend, trendText, type Insight, type Tr,
 } from '../../core/stats.ts'
 
+/** Compte né d'un formulaire de Chapote (émission de podcast) : ses chiffres ne viennent d'aucune API extérieure. */
+const byForm = (p: string) => isPlatform(p) && !isOAuth(p)
+
 const videosText = (n: number) => (n > 1 ? t('{n} vidéos', { n }) : t('{n} vidéo', { n }))
+/** Publications d'une plateforme (épisodes d'un podcast). */
+const postsText = (p: string, n: number) => t(postsKey(p, n), { n })
+/** Engagement seulement là où la plateforme donne des interactions (pas d'un podcast, qui n'a que des écoutes). */
+const hasEngagement = (p: string) => providesMetric(p, 'likes')
 
 const tr: Tr = (k, v) => t(k, v)
 const INSIGHT_ICON: Record<Insight['kind'], IconName> = { best_video: 'star', best_slot: 'clock', platform_share: 'trend', grower: 'trend', idle: 'info' }
@@ -51,17 +59,17 @@ function Figure({ label, value, sub }: { label: string; value: string; sub?: Rea
   )
 }
 
-/** Une ligne par réseau : part des vues (barre), abonnés gagnés, engagement. */
+/** Une ligne par réseau : part des vues (barre, « écoutes » d'un podcast), abonnés gagnés, engagement. */
 function PlatformLine({ p, totalViews }: { p: PlatformStats; totalViews: number | null }) {
   const { c } = useTheme()
   const part = share(p.views, totalViews)
   return (
     <View style={{ gap: 6, paddingVertical: space.sm }} accessible
-      accessibilityLabel={`${PLATFORM_LABEL[p.platform]} : ${t('{n} vues', { n: short(p.views) })}${totalViews ? `, ${t('{n} % du total', { n: part })}` : ''}, ${videosText(p.posts)}, ${t('engagement {rate}', { rate: pct(p.engagement_rate) })}`}>
+      accessibilityLabel={`${PLATFORM_LABEL[p.platform]} : ${t(viewsCount(p.platform), { n: short(p.views) })}${totalViews ? `, ${t('{n} % du total', { n: part })}` : ''}, ${postsText(p.platform, p.posts)}${hasEngagement(p.platform) ? `, ${t('engagement {rate}', { rate: pct(p.engagement_rate) })}` : ''}`}>
       <Row gap={space.sm}>
         <PlatformLogo platform={p.platform} size={22} />
         <Txt bold style={{ flex: 1 }} numberOfLines={1}>{PLATFORM_LABEL[p.platform]}</Txt>
-        <Txt bold>{short(p.views)}</Txt><Txt small muted>{t('vues')}</Txt>
+        <Txt bold>{short(p.views)}</Txt><Txt small muted>{t(viewsWord(p.platform))}</Txt>
       </Row>
       {totalViews ? (
         <View style={{ height: 6, borderRadius: 3, backgroundColor: c.surface2, overflow: 'hidden' }}>
@@ -69,7 +77,7 @@ function PlatformLine({ p, totalViews }: { p: PlatformStats; totalViews: number 
         </View>
       ) : null}
       <Txt small muted numberOfLines={1}>
-        {videosText(p.posts)} · {t('{rate} d’engagement', { rate: pct(p.engagement_rate) })}{p.followers_delta != null ? ` · ${t('{n} abonnés', { n: signed(p.followers_delta) })}` : ''}
+        {postsText(p.platform, p.posts)}{hasEngagement(p.platform) ? ` · ${t('{rate} d’engagement', { rate: pct(p.engagement_rate) })}` : ''}{p.followers_delta != null ? ` · ${t('{n} abonnés', { n: signed(p.followers_delta) })}` : ''}
       </Txt>
     </View>
   )
@@ -79,19 +87,23 @@ function AccountRow({ a, state }: { a: AccountStats; state?: Account }) {
   const { c } = useTheme()
   const st = state ? accountState(state) : null
   const tone = st ? { ok: c.ok, warn: c.warn, danger: c.danger, muted: c.muted }[st.tone] : c.muted
+  // Une émission de podcast n'a pas d'abonnés : pas de colonne.
+  const followers = providesMetric(a.platform, 'followers')
   return (
-    <View accessible accessibilityLabel={`${a.name || PLATFORM_LABEL[a.platform]}${st ? `, ${t(st.label)}` : ''}. ${t('{n} vues', { n: short(a.views) })}, ${videosText(a.posts)}, ${t('engagement {rate}', { rate: pct(a.engagement_rate) })}. ${a.stats_available ? t('{n} abonnés', { n: short(a.followers) }) : t('abonnés non fournis')}${a.followers_delta != null ? `, ${signed(a.followers_delta)}` : ''}.`}
+    <View accessible accessibilityLabel={`${a.name || PLATFORM_LABEL[a.platform]}${st ? `, ${t(st.label)}` : ''}. ${t(viewsCount(a.platform), { n: short(a.views) })}, ${postsText(a.platform, a.posts)}${hasEngagement(a.platform) ? `, ${t('engagement {rate}', { rate: pct(a.engagement_rate) })}` : ''}.${followers ? ` ${a.stats_available ? t('{n} abonnés', { n: short(a.followers) }) : t('abonnés non fournis')}${a.followers_delta != null ? `, ${signed(a.followers_delta)}` : ''}.` : ''}`}
       style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, paddingVertical: space.md }}>
       <Avatar src={a.avatar_url} name={a.name} platform={a.platform} />
       <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
         <Txt bold numberOfLines={1}>{a.name || PLATFORM_LABEL[a.platform]}</Txt>
         {st && st.tone !== 'ok' ? <Txt small color={tone}>{t(st.label)}</Txt> : null}
-        <Txt small muted numberOfLines={1}>{t('{n} vues', { n: short(a.views) })} · {videosText(a.posts)} · {pct(a.engagement_rate)}</Txt>
+        <Txt small muted numberOfLines={1}>{t(viewsCount(a.platform), { n: short(a.views) })} · {postsText(a.platform, a.posts)}{hasEngagement(a.platform) ? ` · ${pct(a.engagement_rate)}` : ''}</Txt>
       </View>
-      <View style={{ alignItems: 'flex-end' }}>
-        <Txt bold>{a.stats_available ? short(a.followers) : '—'}</Txt>
-        {a.followers_delta != null ? <Delta value={a.followers_delta} /> : <Txt small muted>{t('abonnés')}</Txt>}
-      </View>
+      {followers ? (
+        <View style={{ alignItems: 'flex-end' }}>
+          <Txt bold>{a.stats_available ? short(a.followers) : '—'}</Txt>
+          {a.followers_delta != null ? <Delta value={a.followers_delta} /> : <Txt small muted>{t('abonnés')}</Txt>}
+        </View>
+      ) : null}
     </View>
   )
 }
@@ -271,7 +283,7 @@ export default function Stats() {
                 <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.md, paddingVertical: 2 }}>
                   {top.data.map((v, i) => (
                     <Pressable key={v.id} onPress={() => router.push(`/video/${v.id}`)} accessibilityRole="button"
-                      accessibilityLabel={`${t('Numéro {n}', { n: i + 1 })} : ${v.title || t('Sans titre')}, ${v.account_name || ''}, ${t('{n} vues', { n: short(v.views) })}`}
+                      accessibilityLabel={`${t('Numéro {n}', { n: i + 1 })} : ${v.title || t('Sans titre')}, ${v.account_name || ''}, ${t(viewsCount(v.platform), { n: short(v.views) })}`}
                       style={({ pressed }) => ({ width: 140, gap: 6, opacity: pressed ? 0.6 : 1 })}>
                       <View>
                         <Thumb uri={v.thumbnail_url} w={140} h={186} />
@@ -357,8 +369,8 @@ export default function Stats() {
               <Row gap={6} style={{ alignItems: 'flex-start' }}>
                 <Icon name="chart" size={14} color={c.faint} />
                 <Txt small faint style={{ flex: 1 }}>
-                  {t('Chiffres relevés plusieurs fois par jour, via les API officielles :')} {(Object.entries(d.metrics) as [Platform, Metric[]][]).map(([p, ms]) => `${PLATFORM_LABEL[p]} (${ms.map(m => t(METRIC_LABEL[m]).toLowerCase()).join(', ')})`).join(' · ')}.
-
+                  {t('Chiffres relevés plusieurs fois par jour, via les API officielles :')} {(Object.entries(d.metrics) as [Platform, Metric[]][]).filter(([p]) => !byForm(p)).map(([p, ms]) => `${PLATFORM_LABEL[p]} (${ms.map(m => (m === 'views' ? t(viewsWord(p)) : t(METRIC_LABEL[m]).toLowerCase())).join(', ')})`).join(' · ')}.
+                  {d.platforms.some(p => byForm(p.platform)) ? ` ${t('Écoutes des podcasts : comptées par Chapote sur le flux de l’émission, une par personne et par épisode sur 24 h, robots exclus.')}` : ''}
                 </Txt>
               </Row>
             ) : null}

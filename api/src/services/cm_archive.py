@@ -456,6 +456,14 @@ async def _destination(db: AsyncSession, post: CmPost) -> Optional[_Dest]:
 STAGING = "envoi en cours (cm)"
 
 
+MEDIA_EXT = {"video/quicktime": "mov", "audio/mpeg": "mp3", "audio/x-m4a": "m4a"}
+
+
+def media_ext(mime: Optional[str]) -> str:
+    """Extension du fichier de la publication rangé dans le Drive, d'après son type (MP4 par défaut)."""
+    return MEDIA_EXT.get(mime or "", "mp4")
+
+
 def _sha(b: bytes) -> str:
     return hashlib.sha256(b).hexdigest()[:16]
 
@@ -528,7 +536,7 @@ async def sync_post(db: AsyncSession, post: CmPost, now=None) -> None:
         if not a.get("folder_id"):
             a["folder_id"] = await gd.ensure_path(dest.folders, base, dest.prefix + names)
         folder = a["folder_id"]
-        ext = "mov" if post.mime_type == "video/quicktime" else "mp4"
+        ext = media_ext(post.mime_type)
         purged = bool(a.get("purged_at"))   # fichiers déjà supprimés (conservation) : seul infos.json est tenu à jour
         if not a.get("video_id") and not purged:   # déjà rangée là (par le PC, ou un essai précédent) : pas de doublon
             a["video_id"] = await gd.find_child(dest.folders, folder, f"{stem}.{ext}", False)

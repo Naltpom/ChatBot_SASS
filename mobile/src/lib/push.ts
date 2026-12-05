@@ -10,6 +10,7 @@ import { useRouter, useSegments } from 'expo-router'
 import { useEffect, useRef } from 'react'
 import { Platform } from 'react-native'
 import { API_URL, ApiError, currentDevice } from './http'
+import { PLATFORMS_HEADER, PLATFORMS_HEADER_VALUE } from '../core/platforms.ts'
 import { FEATURES } from './features'
 import { getLang, t } from './i18n'
 import { notificationOuverte } from './analytics'
@@ -41,7 +42,8 @@ async function api<T>(method: 'GET' | 'PUT', body?: Record<string, unknown>): Pr
   if (!token) throw new ApiError(401, t('Connectez-vous.'))
   const url = `${API_URL}/api/cm/mobile/push` + (method === 'GET' ? `?refresh_token=${encodeURIComponent(token)}` : '')
   const res = await fetch(url, {
-    method, credentials: 'omit', headers: { 'Content-Type': 'application/json', 'X-Chapote-Lang': getLang() },
+    // Plateformes annoncées à chaque enregistrement : le téléphone ne reçoit que les notifications qu'il sait ouvrir.
+    method, credentials: 'omit', headers: { 'Content-Type': 'application/json', 'X-Chapote-Lang': getLang(), [PLATFORMS_HEADER]: PLATFORMS_HEADER_VALUE },
     body: method === 'PUT' ? JSON.stringify({ refresh_token: token, locale: getLang(), ...body }) : undefined,
   })
   if (!res.ok) throw new ApiError(res.status, t('Réglage des notifications impossible'))

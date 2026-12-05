@@ -13,7 +13,8 @@ personne (docs/CM_FUSION.md).
   POST   /api/cm/sharing/leave                      quitter {org_id, group_id?}
   POST   /api/cm/sharing/give                       « Donner accès » : comptes cochés + e-mail + niveau, en un appel
 Invitations reçues : GET /api/cm/invitations, POST /api/cm/invitations/{id}/accept|decline (cm_team) ; liens
-d'invitation : cm_invite_links ; nom affiché : GET / PATCH /api/cm/profile (display_name).
+d'invitation : cm_invite_links ; nom affiché : GET / PATCH /api/cm/profile (display_name). Comptes comptés et listés :
+ceux des plateformes que le client sait afficher (services/cm_clients.py).
 """
 from typing import Literal, Optional
 
@@ -27,13 +28,14 @@ from src.core.database import get_db
 from src.models.cm import CmGroup, CmGroupShare
 from src.models.user import User
 from src.routers import cm_team
-from src.routers.cm import get_cm_user
+from src.routers.cm import capture_clients, get_cm_user
 from src.routers.tiktok import _tenant_of
-from src.services import cm_access, cm_share, platforms
+from src.services import cm_access, cm_clients, cm_share, platforms
 from src.services import cm_service as cm
 from src.services.platforms import PlatformName
 
-router = APIRouter(prefix="/api/cm/sharing", tags=["cm-sharing"], dependencies=[Depends(cm_launch_gate)])
+router = APIRouter(prefix="/api/cm/sharing", tags=["cm-sharing"],
+                   dependencies=[Depends(cm_launch_gate), Depends(capture_clients)])
 
 Role = Literal["admin", "editor", "viewer"]
 LEVEL = cm_access.LEVEL
@@ -65,7 +67,7 @@ async def _contexts(db: AsyncSession, user: User) -> list[dict]:
         if not groups:
             continue                                      # rien de partagé ici que je gère
         out.append({"tenant": t, "space": t.space_id, "key": t.key, "groups": groups,
-                    "active": {(p, a.id) for p, a in await cm.tenant_accounts(db, t)}})
+                    "active": {(p, a.id) for p, a in cm_clients.accounts(await cm.tenant_accounts(db, t))}})
     return out
 
 
@@ -221,7 +223,7 @@ async def shared_with_me(db: AsyncSession = Depends(get_db), user: User = Depend
             .order_by(CmGroup.name))).all()
         owner = await cm_share.owner_name(db, t.owner_user_id)
         keys_of = await _group_keys(db, [g.id for _, g in rows])
-        active = {(p, a.id) for p, a in await cm.tenant_accounts(db, t)}
+        active = {(p, a.id) for p, a in cm_clients.accounts(await cm.tenant_accounts(db, t))}
         groups = [{"share_id": s.id, "group_id": g.id, "group_name": g.name, "group_color": g.color,
                    "group_avatar_url": g.avatar_url, "group_description": g.description, "role": s.role,
                    "role_label": _label(s.role), "accounts": len(keys_of[g.id] & active)} for s, g in rows]
@@ -321,6 +323,6 @@ async def give_access(body: GiveIn, db: AsyncSession = Depends(get_db), user: Us
     keys = await cm_access._group_accounts(db, g.id)
     return {"org_id": cm_access.space_of(g, user.id), "invited": await cm_share.user_by_email(db, email) is None,
             "group": {"id": g.id, "name": g.name, "color": g.color, "avatar_url": g.avatar_url,
-                      "accounts": [{"platform": p, "id": a} for p, a in sorted(keys)]},
+                      "accounts": [{"platform": p, "id": a} for p, a in sorted(keys) if cm_clients.shows(p)]},
             "share": cm_share.share_out(s)}
 

@@ -1,8 +1,8 @@
 // Actions en lot de l'écran Comptes (à partir de 50 comptes), comme le site (cm/src/pages/AccountsBulk.tsx) :
 // - « Ajouter à un groupe » : un groupe dont je suis admin, ou un nouveau groupe ; un seul appel au serveur
 //   (POST /api/cm/groups/add-accounts), qui dit compte par compte ce qui n'a pas pu entrer (rien d'ignoré en silence) ;
-// - suivi de la reconnexion en lot : « Compte 3 sur 12 », la page de la plateforme (navigateur) pour chaque compte,
-//   « Passer », « Arrêter ». Règles de la file : reconnect-logic.ts ; elle est gardée dans AsyncStorage.
+// - suivi de la reconnexion en lot : « Compte 3 sur 12 », la page de la plateforme (navigateur) pour chaque compte
+//   (une émission de podcast se reconnecte sur place), « Passer », « Arrêter ». Règles de la file : reconnect-logic.ts ; elle est gardée dans AsyncStorage.
 import { useEffect, useRef, useState } from 'react'
 import { View } from 'react-native'
 import { addAccountsToGroup, openAuthorize, PLATFORM_LABEL, startOAuth, type Platform } from '../../lib/api'
@@ -15,7 +15,9 @@ import { space, useTheme } from '../../ui/theme'
 import { Choice } from '../library/ui'
 import { akey, groupAddReport, groupChoices, newGroupOrg, splitForGroup } from './logic'
 import { defaultGroupName } from '../../core/groups.ts'
-import { current, finished, itemKey, launch, progress, recordFailure, shouldAutoOpen, skip, type ReconnectQueue } from './reconnect-logic'
+import { current, finished, itemKey, launch, progress, recordFailure, recordReturn, shouldAutoOpen, skip, type ReconnectQueue } from './reconnect-logic'
+import { reconnectShow } from '../podcasts/api'
+import { isOAuth } from '../../lib/platforms'
 import { GroupAvatar } from '../../ui/GroupAvatar'
 
 type Flash = { kind: 'ok' | 'info' | 'err'; text: string }
@@ -120,6 +122,12 @@ export function ReconnectPanel({ queue, accounts, hint, onChange, onStop, focuse
     if (!it) return
     setBusy(true); setErr(''); setSecs(null)
     try {
+      // Émission de podcast : reconnectée sur place, sans page d'autorisation.
+      if (!isOAuth(it.platform)) {
+        await reconnectShow(it.org_id, it.id)
+        onChange(recordReturn(launch(q, Date.now()), it.platform, it.id, Date.now()))
+        return
+      }
       const r = await startOAuth(it.platform, it.org_id)
       onChange(launch(q, Date.now()))
       await openAuthorize(r.authorize_url)

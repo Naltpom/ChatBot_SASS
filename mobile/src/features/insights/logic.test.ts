@@ -4,8 +4,10 @@ import type { Comment, SeriesPoint } from '../../lib/api'
 import {
   absoluteUrl, accountState, applyChanges, byVideo, chartModel, chartSummary, commentActions, engagement, heatmap,
   isOwnUrl, nearestIndex, niceStep, personalize, share, sortLabel, sumField, dmName, CHART_PLATFORMS,
-  agentBadge, ruleName, ruleWebOnly,
+  agentBadge, ruleName, ruleWebOnly, postsKey, providesMetric, videoFields, videoSorts, viewsCount, viewsTitle, viewsWord, VIEWS_KEYS,
 } from './logic.ts'
+import { readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
 
 const cm = (o: Partial<Comment>): Comment => ({
   id: 1, platform: 'instagram', account_id: 1, account_name: 'a', media_id: 'm1', video_title: 'V1', video_url: null,
@@ -54,7 +56,7 @@ test('commentaires Threads et Facebook : répondre ; réponse privée sur Facebo
   const fb = commentActions(cm({ platform: 'facebook' }), false)
   assert.ok(fb.more.some(a => a.id === 'private'))
   assert.ok(!commentActions(cm({ platform: 'facebook', can_private_reply: false }), false).more.some(a => a.id === 'private'))
-  assert.deepEqual(CHART_PLATFORMS.slice(-2), ['threads', 'facebook'])
+  assert.deepEqual(CHART_PLATFORMS.slice(-3), ['threads', 'facebook', 'podcast'])
 })
 
 test('dmName : @pseudo sur Instagram, nom affiché sur Messenger', () => {
@@ -186,4 +188,39 @@ test('commentActions : une référence sans valeur bloque réponse privée et co
   // message absent (serveur plus ancien) : repli sur le modèle, rien n'est bloqué.
   assert.equal(commentActions(cm({ can_private_reply: true }), true).more.some(a => a.id === 'copy'), true)
   assert.equal(commentActions(cm({ can_private_reply: true, message: 'Bonjour' }), true).main?.id, 'private')
+})
+
+test('podcast dans Stats et Vidéos : sa ligne et sa colonne, ses écoutes, ni abonnés ni j’aime', () => {
+  assert.ok(CHART_PLATFORMS.includes('podcast'))
+  assert.equal(viewsWord('podcast'), 'écoutes')
+  assert.equal(viewsCount('podcast'), '{n} écoutes')
+  assert.equal(viewsTitle('podcast'), 'Écoutes')
+  assert.equal(viewsWord('tiktok'), 'vues')
+  assert.equal(viewsCount('youtube'), '{n} vues')
+  assert.equal(viewsWord('inconnue'), 'vues')
+  assert.equal(postsKey('podcast', 3), '{n} épisodes')
+  assert.equal(postsKey('podcast', 1), '{n} épisode')
+  assert.equal(postsKey('instagram', 2), '{n} vidéos')
+  assert.ok(!providesMetric('podcast', 'followers'))
+  assert.ok(!providesMetric('podcast', 'likes'))
+  assert.ok(providesMetric('instagram', 'followers'))
+  assert.ok(providesMetric('inconnue', 'likes'))
+  // Fiche d'une vidéo : un podcast seul → « Écoutes » ; avec une vidéo TikTok → « Vues » et les autres chiffres.
+  assert.deepEqual(videoFields(['podcast']), [['views', 'Écoutes']])
+  assert.deepEqual(videoFields(['tiktok', 'podcast']).map(([f, l]) => `${f}:${l}`), ['views:Vues', 'likes:J’aime', 'comments:Commentaires', 'shares:Partages'])
+  assert.deepEqual(videoFields(['threads']).map(([f]) => f), ['views', 'likes', 'comments', 'shares'])
+  // Vidéos filtrées sur Podcast : tri par date, écoutes et titre seulement.
+  const sorts: ['recent' | 'views' | 'likes' | 'engagement' | 'title', string][] =
+    [['recent', 'Date'], ['views', 'Vues'], ['engagement', 'Interactions'], ['likes', 'J’aime'], ['title', 'Titre']]
+  const metric = { views: 'views', engagement: 'likes', likes: 'likes' } as const
+  assert.deepEqual(videoSorts(sorts, 'podcast', metric), [['recent', 'Date'], ['views', 'Écoutes'], ['title', 'Titre']])
+  assert.deepEqual(videoSorts(sorts, '', metric), sorts)
+  assert.deepEqual(videoSorts(sorts, 'tiktok', metric), sorts)
+})
+
+test('noms des chiffres passés à t() par variable : traduits', () => {
+  const dir = new URL('../../i18n/en/', import.meta.url).pathname
+  const keys = new Set<string>()
+  for (const f of readdirSync(dir)) for (const m of readFileSync(join(dir, f), 'utf8').matchAll(/^\s*(['"`])((?:\\.|(?!\1).)*)\1\s*:/gm)) keys.add(m[2])
+  assert.deepEqual([...VIEWS_KEYS, 'J’aime', 'Commentaires', 'Partages'].filter(k => !keys.has(k)), [])
 })

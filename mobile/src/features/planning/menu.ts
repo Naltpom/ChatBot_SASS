@@ -45,6 +45,26 @@ export function rowMenu(g: RowLike, rights: ActionRights, openable = true): { su
   const subject = subjectFromItems(g.items, g.key)
   return { subject, actions: planningActions(subject, rights, { openable }) }
 }
+/** Cible d'une carte du planning (élément « target » de GET /calendar). */
+type TargetLike = Extract<CalendarItem, { kind: 'target' }>
+/** « Relancer » est propre à l'app (le module commun ne le propose pas) : cibles en échec de la carte qu'on peut
+ *  relancer (POST /targets/{id}/retry), dans l'ordre de la carte. */
+export function retryTargets(g: RowLike, rights: ActionRights): TargetLike[] {
+  return g.items.filter((i): i is TargetLike => i.kind === 'target' && i.status === 'FAILED' && !!i.can_retry
+    && rights.canEdit && (rights.canEditAccount ? rights.canEditAccount(i.platform, i.account_id) : true))
+}
+export const RETRY_LABEL = 'Relancer'
+/** Relance chaque cible ; la première erreur arrête la suite (le message du serveur est rendu tel quel). */
+export async function retryAll(targets: readonly Pick<TargetLike, 'id' | 'platform'>[], retry: (id: number) => Promise<unknown>):
+  Promise<{ done: string[]; error: string | null }> {
+  const done: string[] = []
+  for (const x of targets) {
+    try { await retry(x.id) } catch (e) { return { done, error: (e as Error).message } }
+    if (!done.includes(x.platform)) done.push(x.platform)
+  }
+  return { done, error: null }
+}
+
 /** Le menu a-t-il autre chose que « Ouvrir » ? Sinon l'appui long ouvre la fiche, sans feuille à une ligne. */
 export const hasMore = (actions: readonly PlanningAction[]) => actions.some(a => a.id !== 'open')
 
@@ -74,5 +94,5 @@ export function countKey(n: number, videos: boolean): string {
 
 /** Textes de l'interface du menu et de l'affichage par nature, passés à t() hors littéral (vérifiés par menu.test.ts). */
 export const MENU_UI_TEXTS: readonly string[] = [
-  '{n} vidéos', '{n} vidéo', '{n} publications', '{n} publication',
+  '{n} vidéos', '{n} vidéo', '{n} publications', '{n} publication', RETRY_LABEL, 'Relance lancée : {platforms}.',
 ]

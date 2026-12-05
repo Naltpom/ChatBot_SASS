@@ -15,6 +15,7 @@ const EN: Record<string, string> = {
   'Voir': 'View',
   'Meilleure vidéo :': 'Best video:',
   '({account}), {n} vues.': '({account}), {n} views.',
+  '({account}), {n} écoutes.': '({account}), {n} listens.',
   'Publiées le': 'Posted on',
   'vos vidéos font {x} fois plus de vues que la moyenne.': 'your videos get {x} times more views than average.',
   'fait {p} de vos vues sur la période.': 'brings {p} of your views over the period.',
@@ -96,5 +97,7 @@ const EN: Record<string, string> = {
   'Publicité': 'Advertising',
   'Redirection de direct': 'Live redirect',
   'Liens des Shorts': 'Shorts content links',
+  '{platform} · {word}': '{platform} · {word}',
+  'Écoutes des podcasts : comptées par Chapote sur le flux de l’émission, une par personne et par épisode sur 24 h, robots exclus.': 'Podcast listens: counted by Chapote on the show’s feed, one per person and per episode over 24 h, bots excluded.',
 }
 export default EN

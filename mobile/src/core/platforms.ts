@@ -8,15 +8,16 @@
 // puis une entrée dans chacun des deux registres de projet.
 
 /** Nature d'une publication : vidéo, image, texte, carrousel, story (Instagram : une photo ou une vidéo de 3 à
- *  60 s). Une nature inconnue de ce front (serveur plus récent) est ignorée : jamais proposée. */
-export type PostKind = 'video' | 'image' | 'text' | 'carousel' | 'story'
+ *  60 s), son seul (MP3 ou M4A, podcast seulement). Une nature inconnue de ce front (serveur plus récent) est
+ *  ignorée : jamais proposée. */
+export type PostKind = 'video' | 'image' | 'text' | 'carousel' | 'story' | 'audio'
 /** Option d'une cible qui porte son texte propre (légende, titre, texte, description). */
 export type TextKey = 'caption' | 'title' | 'text' | 'description'
 /** Chiffre relevé par les API officielles (GET /api/cm/stats → metrics ; `followers` : du compte, les autres : par
  *  publication). */
 export type StatMetric = 'followers' | 'views' | 'likes' | 'comments' | 'shares' | 'saves'
 /** Drapeau de GET /config qui ouvre la connexion d'une plateforme. */
-export type ConfigFlag = 'tiktok' | 'youtube' | 'instagram_api' | 'threads' | 'facebook'
+export type ConfigFlag = 'tiktok' | 'youtube' | 'instagram_api' | 'threads' | 'facebook' | 'podcast'
 /** Ce que le lien de profil lit d'un compte. */
 export interface ProfileRef { username?: string | null; handle?: string | null; page_id?: string | null }
 
@@ -31,8 +32,9 @@ interface Def<P extends string = string> {
   /** Plateforme optionnelle : proposée à la connexion seulement si /config l'ouvre, pastille de filtre seulement
    *  avec un compte (les autres : toujours listées, grisées si le module est éteint). */
   optIn: boolean
-  /** Famille OAuth : 'meta' → /api/cm/{p}/oauth/… {org_id} ; 'own' → /api/{p}/oauth/… {org_id, app:'cm'}. */
-  oauth: 'meta' | 'own'
+  /** Connexion : OAuth 'meta' → /api/cm/{p}/oauth/… {org_id} ; OAuth 'own' → /api/{p}/oauth/… {org_id, app:'cm'} ;
+   *  'form' : pas d'OAuth, le compte naît d'un formulaire propre à la plateforme (émission de podcast). */
+  oauth: 'meta' | 'own' | 'form'
   /** Connexion par choix de Pages : l'échange OAuth ne connecte rien, il rend des Pages à choisir (Facebook). */
   pagePicker: boolean
   /** Déconnexion : DELETE path(id), suivi de la requête ?org si withOrg. */
@@ -42,6 +44,8 @@ interface Def<P extends string = string> {
   /** Chiffres relevés pour cette plateforme (repli : miroir de `stats_metrics` des adaptateurs de l'API, que
    *  GET /api/cm/stats renvoie dans `metrics` ; la valeur de l'API passe avant quand elle est connue). */
   metrics: readonly StatMetric[]
+  /** Nom court d'un chiffre quand celui de tous ne convient pas (podcast : les vues sont des écoutes). Clé i18n. */
+  metricShort?: Partial<Record<StatMetric, string>>
   /** Texte propre d'une cible (lignes « diffère du texte commun », publication manuelle). */
   textKey: TextKey
   /** Texte modifiable d'une cible déjà planifiée (≠ textKey pour YouTube : on modifie le titre). */
@@ -116,9 +120,21 @@ const DEFS = [
     // publishedLink : variante propre à chaque projet (site : /^https:\/\/((www|m|web)\.)?(facebook\.com|fb\.watch)\//i ;
     // app : /^https:\/\/((www\.|m\.|web\.)?facebook\.com|fb\.watch)\/\S+/i) → cm/src/platforms.ts, mobile/src/lib/platforms.ts.
   },
+  {
+    // Le compte est une émission dont cm sert le flux RSS : ni jeton, ni boîte de réception, ni profil chez un tiers.
+    id: 'podcast', label: 'Podcast', signupHint: 'Émission de podcast', configFlag: 'podcast', optIn: true,
+    oauth: 'form', pagePicker: false, disconnect: { path: id => `/api/cm/podcast/accounts/${id}`, withOrg: true },
+    kinds: ['video', 'audio'], metrics: ['views'], metricShort: { views: 'écoutes' }, textKey: 'description', editKey: 'title',
+    comments: false, privateReply: false, dm: false, keywordReplies: false, trials: false, hasCategory: false, countsPosts: false,
+    inboxDrafts: false,
+    profileUrl: () => null,
+    // Un épisode a une adresse par appli d'écoute : toute adresse https convient.
+    publishedLink: { pattern: /^https:\/\/\S+\.\S+/i, example: 'https://open.spotify.com/episode/…' },
+  },
 ] as const satisfies readonly Def[]
 
-/** Identifiant d'une plateforme ('tiktok' | 'youtube' | 'instagram' | 'threads' | 'facebook'), dérivé du registre. */
+/** Identifiant d'une plateforme ('tiktok' | 'youtube' | 'instagram' | 'threads' | 'facebook' | 'podcast'), dérivé du
+ *  registre. */
 export type Platform = (typeof DEFS)[number]['id']
 /** Entrée du registre. */
 export type PlatformDef = Def<Platform>
@@ -127,6 +143,12 @@ export type PlatformDef = Def<Platform>
 export const PLATFORMS: readonly PlatformDef[] = DEFS
 /** Les identifiants, dans le même ordre. */
 export const PLATFORM_IDS: readonly Platform[] = DEFS.map(d => d.id)
+
+/** En-tête par lequel le site et l'app annoncent à l'API les plateformes qu'ils savent afficher : une app installée
+ *  qui ne l'envoie pas ne reçoit rien d'une plateforme ajoutée après elle (docs/CM_ROUTINES.md §13). */
+export const PLATFORMS_HEADER = 'X-Chapote-Platforms'
+/** Valeur de cet en-tête : les plateformes de ce registre, séparées par des virgules. */
+export const PLATFORMS_HEADER_VALUE = PLATFORM_IDS.join(',')
 
 const BY_ID = new Map<string, PlatformDef>(PLATFORMS.map(d => [d.id, d]))
 export const isPlatform = (x: unknown): x is Platform => typeof x === 'string' && BY_ID.has(x)
@@ -159,10 +181,15 @@ export const ACCOUNT_KEY_RE = new RegExp(`^(${PLATFORM_IDS.join('|')}):(\\d{1,10
 export function configEnabled(config: Partial<Record<ConfigFlag, boolean | null | undefined>> | null | undefined, p: Platform): boolean {
   return config?.[platformDef(p).configFlag] ?? false
 }
+/** Plateformes connectées par OAuth (les autres naissent d'un formulaire : oauth 'form'). */
+export const isOAuth = (p: Platform): boolean => platformDef(p).oauth !== 'form'
 /** Route OAuth : /api/cm/{p}/oauth/{step} (Meta) ou /api/{p}/oauth/{step}. Le corps reste celui de chaque projet
- *  ('own' ajoute app:'cm'). */
-export const oauthPath = (p: Platform, step: 'start' | 'exchange'): string =>
-  platformDef(p).oauth === 'meta' ? `/api/cm/${p}/oauth/${step}` : `/api/${p}/oauth/${step}`
+ *  ('own' ajoute app:'cm'). Une plateforme sans OAuth n'a pas de route : l'appeler est une erreur du front. */
+export function oauthPath(p: Platform, step: 'start' | 'exchange'): string {
+  const { oauth } = platformDef(p)
+  if (oauth === 'form') throw new Error(`${p} : pas de connexion OAuth`)
+  return oauth === 'meta' ? `/api/cm/${p}/oauth/${step}` : `/api/${p}/oauth/${step}`
+}
 
 /** Lien d'un commentaire chez sa plateforme (ouvre l'app si elle est installée : liens universels). YouTube : la
  *  vidéo avec le commentaire en tête (`lc=`) ; ailleurs (Instagram, Threads, Facebook, TikTok), pas de lien public

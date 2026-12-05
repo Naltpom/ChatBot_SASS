@@ -1,4 +1,5 @@
-"""Interface commune des plateformes branchées sur Chapote CM (TikTok, YouTube, Instagram, Threads, Pages Facebook).
+"""Interface commune des plateformes branchées sur Chapote CM (TikTok, YouTube, Instagram, Threads, Pages Facebook,
+Podcast).
 
 Chaque plateforme fournit UN adaptateur (sous-classe de `PlatformAdapter`, un module par plateforme dans ce paquet).
 Le code générique (cm_service, cm_jobs, cm_inbox, routeurs…) ne teste plus `platform == "…"` : il demande à
@@ -166,7 +167,7 @@ def meta_fail(platform: str, acc_id: int, e) -> Exception:
 # --------------------------------------------------------------------------
 
 # Natures de publication connues (= models.cm.POST_KINDS, répété ici pour ne pas importer les modèles).
-KNOWN_KINDS = ("video", "image", "text", "carousel", "story")
+KNOWN_KINDS = ("video", "image", "text", "carousel", "story", "audio")
 
 INBOX_SYNC_EVERY = timedelta(minutes=15)   # = cm_inbox.SYNC_EVERY
 
@@ -199,7 +200,8 @@ class PlatformAdapter(ABC):
 
     # ---- Drapeaux et textes (valeurs par défaut = cas le plus courant) ------------------------------------
     health_key: ClassVar[Optional[str]] = None      # clé de GET /health et /config (None : `name`) ; Instagram : "instagram_api"
-    oauth_state_scope: ClassVar[str] = ""           # "tiktok_oauth", "instagram_oauth"… (scope du state signé)
+    # "tiktok_oauth", "instagram_oauth"… (scope du state signé) ; vide : connexion sans OAuth (podcast : formulaire).
+    oauth_state_scope: ClassVar[str] = ""
     connect_explicit_only: ClassVar[bool] = False   # cm_access.connect_group(explicit_only=True) : TikTok, YouTube
     pulls_media: ClassVar[bool] = False             # télécharge la vidéo par lien signé (routers/cm.PULL_PLATFORMS)
     serves_cover: ClassVar[bool] = False            # route /cover (Instagram seulement)
@@ -237,6 +239,10 @@ class PlatformAdapter(ABC):
     # La plateforme a une politique de droits (`rights_refused` redéfini : YouTube). routers/cm.update_post ne relit
     # le compte d'une cible que pour ces plateformes (comme avant : seules les cibles YouTube étaient relues).
     has_rights_policy: ClassVar[bool] = False
+    # Administration → Diffusion peut couper la publication programmée (cible « à publier à la main », MANUAL :
+    # services/cm_diffusion.py). Faux : toujours programmée (podcast : cm publie lui-même dans son flux).
+    manual_switch: ClassVar[bool] = True
+
     # Clés de `normalize_options` reprises par Chain d'une cible à la suivante du même compte : des réglages, jamais
     # les textes, la miniature ni ce qui ne vaut que pour une publication (lien, collaborateurs, marque, IA).
     reusable_options: ClassVar[tuple[str, ...]] = ()
@@ -501,6 +507,20 @@ class PlatformAdapter(ABC):
     def disconnect_warning(self, acc) -> Optional[str]:
         """Avertissement renvoyé par la déconnexion quand l'accès reste ouvert côté plateforme. Défaut : aucun."""
         return None
+
+    async def hosted_files(self, db, acc) -> list[str]:
+        """Fichiers que cm sert lui-même pour ce compte (podcast : image, sons, transcriptions), relevés avant que
+        « Supprimer les données » efface le compte (cm_account_data.erase). Défaut : aucun."""
+        return []
+
+    def remove_hosted(self, acc_id: int, paths: list[str]) -> None:
+        """Efface ces fichiers, après le commit de l'effacement du compte. Défaut : rien."""
+        return None
+
+    async def hosted_counts(self, db, acc) -> dict[str, int]:
+        """Ce que « Supprimer les données » effacerait en plus chez cm (aperçu, cm_account_data.preview) ; podcast :
+        {episodes, files}. Défaut : rien."""
+        return {}
 
     # ---- Divers (assistant, parcours, saisie manuelle) ----------------------------------------------------
     def discussion_limits(self, upload_max: int) -> Optional[dict]:

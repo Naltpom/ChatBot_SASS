@@ -7,7 +7,7 @@ créneaux libres.
   (ou retirée par une personne, quand `skip_removed`) est ignorée et listée dans `skipped`.
 - `retry_target` : une cible en échec repart à l'heure donnée (tout de suite par défaut).
 - `schedule_draft` : les cibles DRAFT d'un brouillon passent SCHEDULED.
-- `_check_file` / `_check_carousel` / `_media_refused` : fichiers reçus vérifiés pour chaque compte.
+- `_media_refused` (de `cm_post_files`) : fichiers déjà reçus vérifiés pour des cibles ajoutées.
 - `_check_daily_posts` / `_check_variant` : garde-fous de création d'un post.
 - `free_slots` / `next_free_slot` : créneaux à une heure au moins des autres publications du compte, 15 minutes
   d'avance, meilleures heures du compte d'abord.
@@ -15,7 +15,6 @@ Les erreurs sont des HTTPException (messages en français), rendues telles quell
 """
 from __future__ import annotations
 
-import os
 from collections import Counter
 from datetime import date, datetime, timedelta
 from types import SimpleNamespace
@@ -32,7 +31,6 @@ from src.models.cm import (
     POST_CANCELLED,
     POST_KIND_CAROUSEL,
     POST_KIND_IMAGE,
-    POST_KIND_STORY,
     POST_KIND_TEXT,
     POST_KIND_VIDEO,
     POST_READY,
@@ -46,11 +44,12 @@ from src.models.cm import (
     CmVideo,
 )
 from src.services import cm_access
+from src.services import cm_clients
 from src.services import cm_events
 from src.services import cm_jobs
+from src.services.cm_post_files import _media_refused
 from src.services import cm_service as cm
 from src.services import platforms
-from src.services.video_probe import ProbeError, probe
 
 if TYPE_CHECKING:
     from src.services.cm_tenant import Tenant
@@ -173,114 +172,6 @@ async def _plan_targets(db: AsyncSession, tenant: Tenant, targets: list, title: 
     return planned
 
 
-async def _reject(db: AsyncSession, post: CmPost, message: str, http: int = 400):
-    post.status = POST_CANCELLED
-    cm.remove_media(post)
-    for t in (await db.execute(select(CmTarget).where(CmTarget.post_id == post.id))).scalars().all():
-        cm_jobs.fail_target(t, "invalid_video", message)
-    await db.commit()
-    raise HTTPException(http, message)
-
-
-def _final_path(path: str, mime: Optional[str]) -> str:
-    ext = {"image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp"}.get(mime or "", ".mp4")
-    return path[:-5] + ext if path.endswith(".part") else path
-
-
-async def _check_file(db: AsyncSession, post: CmPost, path: str, size: int, kind: str, targets, tenant) -> tuple:
-    """(type MIME, durée) d'un fichier reçu, vérifié pour chaque compte ; sinon la publication est refusée.
-    Story : une photo ou une vidéo (reconnue à ses premiers octets), vérifiée par les règles de story."""
-    if kind == POST_KIND_STORY:
-        with open(path, "rb") as f:
-            k = cm.media_image_kind(f.read(16))
-        if k is not None:
-            mime, duration = f"image/{k}", None
-        else:
-            try:
-                video = probe(path)
-            except ProbeError as e:
-                await _reject(db, post, f"Fichier refusé : {e}.")
-            mime, duration = video.mime_type, video.duration_sec
-        for t in targets:
-            acc = await cm.get_account(db, tenant, t.platform, t.account_id)
-            err = cm.check_story_for(t.platform, acc, mime, duration, size)
-            if err:
-                await _reject(db, post, err)
-        return mime, duration
-    if kind == POST_KIND_IMAGE:
-        with open(path, "rb") as f:
-            k = cm.media_image_kind(f.read(16))
-        if k is None:
-            await _reject(db, post, "Image refusée : JPEG, PNG ou WebP seulement.")
-        mime = f"image/{k}"
-        for t in targets:
-            err = cm.check_image_for(t.platform, mime, size)
-            if err:
-                await _reject(db, post, err)
-        return mime, None
-    try:
-        video = probe(path)
-    except ProbeError as e:
-        await _reject(db, post, f"Vidéo refusée : {e}.")
-    for t in targets:
-        acc = await cm.get_account(db, tenant, t.platform, t.account_id)
-        err = cm.check_video_for(t.platform, acc, video.mime_type, video.duration_sec, size)
-        if err:
-            await _reject(db, post, err)
-    return video.mime_type, video.duration_sec
-
-
-async def _check_carousel(db: AsyncSession, tenant, post: CmPost, targets) -> None:
-    """Carrousel : chaque élément reçu en entier, image (JPEG, PNG) ou vidéo valable pour chaque compte."""
-    items = [dict(it) for it in (post.items or [])]
-    if any(int(it.get("received") or 0) != int(it.get("size") or 0) or not it.get("path") for it in items):
-        raise HTTPException(status.HTTP_409_CONFLICT, "Les fichiers du carrousel n'ont pas tous été reçus.")
-    for it in items:
-        if os.path.getsize(it["path"]) != it["size"]:
-            await _reject(db, post, "Taille d'un fichier reçu incorrecte : relancez la publication.")
-        with open(it["path"], "rb") as f:
-            is_image = cm.media_image_kind(f.read(16)) is not None
-        if not is_image:
-            # Plusieurs photos (Facebook) : pas de vidéo parmi les éléments.
-            for t in targets:
-                a = platforms.find(t.platform)
-                if a is not None and not a.carousel_videos:
-                    await _reject(db, post, f"{a.label} : photos seulement dans un carrousel (pas de vidéo).")
-        mime, duration = await _check_file(db, post, it["path"], it["size"],
-                                           POST_KIND_IMAGE if is_image else POST_KIND_VIDEO, targets, tenant)
-        final = _final_path(it["path"], mime)
-        os.replace(it["path"], final)
-        it.update(path=final, mime=mime, duration=round(duration, 2) if duration is not None else None)
-    post.items = items
-
-
-async def _media_refused(db: AsyncSession, tenant, post: CmPost, targets) -> Optional[str]:
-    """Fichiers déjà reçus (post READY) d'une photo, d'une story ou d'un carrousel, vérifiés pour des cibles ajoutées
-    ensuite (POST /posts/{id}/targets) : message d'erreur, sinon None. La vidéo garde ses contrôles (_plan_targets)."""
-    for t in targets:
-        if post.kind == POST_KIND_IMAGE and post.mime_type:
-            err = cm.check_image_for(t.platform, post.mime_type, post.video_size or 0)
-        elif post.kind == POST_KIND_STORY and post.mime_type:
-            acc = await cm.get_account(db, tenant, t.platform, t.account_id)
-            err = cm.check_story_for(t.platform, acc, post.mime_type, post.duration_sec, post.video_size or 0)
-        elif post.kind == POST_KIND_CAROUSEL:
-            a = platforms.find(t.platform)
-            err = None
-            for it in post.items or []:
-                mime = it.get("mime") or ""
-                if not mime.startswith("image/") and a is not None and not a.carousel_videos:
-                    err = f"{a.label} : photos seulement dans un carrousel (pas de vidéo)."
-                elif mime.startswith("image/"):
-                    err = cm.check_image_for(t.platform, mime, int(it.get("size") or 0))
-                if err:
-                    break
-        else:
-            err = None
-        if err:
-            return err
-    return None
-
-
 def _split_wanted(tenant: Tenant, existing: list[CmTarget], targets: list,
                   skip_removed: bool) -> tuple[dict, list, list[dict]]:
     """(cibles actives par plateforme, cibles à ajouter, cibles ignorées) d'une demande d'ajout."""
@@ -340,7 +231,7 @@ async def add_targets(db: AsyncSession, tenant: Tenant, post: CmPost, targets: l
         raise HTTPException(status.HTTP_409_CONFLICT, "La vidéo n'est plus disponible : recréez la publication.")
     existing = (await db.execute(select(CmTarget).where(CmTarget.post_id == post.id))).scalars().all()
     visible = [t for t in existing if cm_access.account_allowed(tenant, t.platform, t.account_id)]
-    if not visible:                    # publication d'un groupe auquel ce membre n'a pas accès
+    if not cm_clients.targets(visible):    # groupe sans accès, ou plateformes que le client ne connaît pas
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Publication introuvable")
     # Compléter une publication : il faut pouvoir publier sur au moins un de ses comptes (pas seulement la voir).
     if not any(cm_access.can_edit_account(tenant, t.platform, t.account_id) for t in visible):

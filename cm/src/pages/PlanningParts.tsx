@@ -25,7 +25,7 @@ import { GroupAvatar } from '../components/GroupAvatar'
 import {
   confirmationOf, fetchedKind, mediaPreview, planningActions, shownMetrics, type PlanningSubject,
 } from '../core/planning-actions.ts'
-import { cardKey, hasMenu, kindMarkOf } from './planning-menu.ts'
+import { cardKey, hasMenu, kindMarkOf, targetButtons, viewsTitleOf } from './planning-menu.ts'
 import type { PlanMenu } from './PlanningMenu'
 
 export interface Group_ { key: string; items: CalendarItem[]; at: string; title: string | null }
@@ -53,7 +53,7 @@ export function useGroupOf() {
 const isTrialItem = (i: CalendarItem) => i.kind === 'target' && can(i.platform, 'trials') && (i.variant_of != null || !!(i.options as { trial?: unknown } | undefined)?.trial)
 
 /** Nature non vidéo d'une carte : icône de la marque (jamais l'icône vidéo). */
-const KIND_ICON: Record<'image' | 'text' | 'carousel' | 'story', IconName> = { image: 'image', text: 'text', carousel: 'layers', story: 'clock' }
+const KIND_ICON: Record<'image' | 'text' | 'carousel' | 'story' | 'audio', IconName> = { image: 'image', text: 'text', carousel: 'layers', story: 'clock', audio: 'mic' }
 
 /** Carte du planning : un bouton (ouvre la fiche) et, si une action est possible, un bouton frère « ⋯ » (visible au
  *  survol et au focus, toujours visible sur écran tactile) ; clic droit, appui long Android et touche Menu / Maj+F10
@@ -100,7 +100,7 @@ export function PlanRow({ g, group, onOpen, menu }: { g: Group_; group: Group | 
             {mark && <span className="chip chip-sm prow-kind"><Icon name={KIND_ICON[mark.kind]} size={12} />{markText}</span>}
             {/* Vues : sur la ligne des plateformes, à droite (plus dans le coin de la carte, où « 20,4 k » débordait). */}
             {!failed && !planned && views > 0 && (
-              <span className="prow-views" title={t('{n} vues', { n: short(views) })}>
+              <span className="prow-views" title={t(viewsTitleOf(g.items), { n: short(views) })}>
                 <Icon name="eye" size={13} /><span>{short(views)}</span>
               </span>
             )}
@@ -144,6 +144,7 @@ function PlatformCard({ item, common, open, onToggle, onChanged, targets = [], t
   const inbox = item.kind === 'target' && item.status === 'INBOX'
   // À publier à la main (publication programmée coupée pour la plateforme) : la fiche s'ouvre sur « Publier moi-même ».
   const byHand = item.kind === 'target' && item.status === 'MANUAL'
+  const buttons = item.kind === 'target' ? targetButtons(item) : { retry: false, byHand: false }
   // Cible publiée derrière la carte (vidéo relevée : retrouvée dans la publication) : son lien se corrige.
   const published = item.kind === 'target' ? (item.status === 'PUBLISHED' ? item : null)
     : targets.find(x => x.status === 'PUBLISHED' && x.platform === item.platform && x.account_id === item.account_id && x.external_id === item.external_id) || null
@@ -205,7 +206,7 @@ function PlatformCard({ item, common, open, onToggle, onChanged, targets = [], t
           )}
           {err && <Msg kind="err">{err}</Msg>}
           {item.kind === 'target' && editing && <EditInline item={item} onDone={() => { setEditing(false); onChanged() }} onCancel={() => setEditing(false)} />}
-          {item.kind === 'target' && !editing && (inbox || byHand || item.status === 'FAILED' || (item.status === 'SCHEDULED' && manual)) && (
+          {item.kind === 'target' && !editing && buttons.byHand && (inbox || byHand || item.status === 'FAILED' || (item.status === 'SCHEDULED' && manual)) && (
             <ManualBox item={item} common={common} busy={busy} act={act} kind={kind} onClose={item.status === 'SCHEDULED' ? () => setManual(false) : undefined} />
           )}
           {published && (linkEdit
@@ -215,10 +216,10 @@ function PlatformCard({ item, common, open, onToggle, onChanged, targets = [], t
               </button>)}
           {item.kind === 'target' && !editing && !inbox && (
             <div className="row" style={{ gap: 8 }}>
-              {item.status === 'SCHEDULED' && !manual && <button type="button" className="btn btn-sm" disabled={busy} onClick={() => setManual(true)}>{t('Publier moi-même')}</button>}
+              {buttons.byHand && item.status === 'SCHEDULED' && !manual && <button type="button" className="btn btn-sm" disabled={busy} onClick={() => setManual(true)}>{t('Publier moi-même')}</button>}
               {item.status === 'SCHEDULED' && <button type="button" className="btn btn-sm" disabled={busy} onClick={() => setEditing(true)}>{t('Changer l’heure ou le texte')}</button>}
               {item.status === 'SCHEDULED' && <button type="button" className="btn btn-sm" disabled={busy} onClick={() => act(() => publishNow(item.id), publishNowAsk(item, kind))}>{t('Publier maintenant')}</button>}
-              {item.can_retry && <button type="button" className="btn btn-sm btn-primary" disabled={busy} onClick={() => act(() => retryTarget(item.id))}>{t('Réessayer')}</button>}
+              {buttons.retry && <button type="button" className="btn btn-sm btn-primary" disabled={busy} onClick={() => act(() => retryTarget(item.id))}>{t('Relancer')}</button>}
               {item.can_edit && <button type="button" className="btn btn-sm btn-ghost btn-danger" disabled={busy} onClick={() => act(() => cancelTarget(item.id), { message: t('Annuler la publication sur {platform} ?', { platform: PLATFORM_LABEL[item.platform] }), confirmLabel: t('Annuler la publication'), cancelLabel: t('Garder'), danger: true })}>{t('Annuler')}</button>}
               {!item.can_edit && item.can_cancel && <button type="button" className="btn btn-sm btn-ghost btn-danger" disabled={busy} onClick={() => act(() => cancelTarget(item.id), { message: byHand ? t('Retirer cette publication à faire à la main sur {platform} du planning ?', { platform: PLATFORM_LABEL[item.platform] }) : t('Retirer cette publication en échec sur {platform} du planning ? Vous pourrez rajouter la plateforme ensuite.', { platform: PLATFORM_LABEL[item.platform] }), confirmLabel: t('Retirer'), danger: true })}>{t('Retirer')}</button>}
             </div>
