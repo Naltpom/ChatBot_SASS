@@ -27,7 +27,7 @@ function Example({ x }: { x: RecipeExample }) {
     <View style={{ borderRadius: radius.md, backgroundColor: c.surface, borderWidth: 1, borderColor: c.border, padding: space.md, gap: space.sm }}>
       <Row gap={6} style={{ alignItems: 'flex-start' }}>
         <Icon name="folder" size={16} color={c.muted} />
-        <Txt small muted style={{ flex: 1 }}>{x.path.split('/').join(' / ')}</Txt>
+        <Txt small muted style={{ flex: 1 }}>{x.path.replaceAll('/', ' / ')}</Txt>
       </Row>
       <Txt small faint>{t('devient')}</Txt>
       {rows.map(([k, v]) => (

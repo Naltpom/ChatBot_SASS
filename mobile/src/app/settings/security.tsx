@@ -113,7 +113,7 @@ export default function Security() {
   const submitRegen = async () => {
     setRegenErr('')
     try {
-      const r = await regenerateCodes(regenCode.replace(/\s/g, ''))
+      const r = await regenerateCodes(regenCode.replaceAll(/\s/g, ''))
       setRegen(false); setRegenCode(''); setCodes(r.recovery_codes); await load2fa()
     } catch (e) { setRegenErr((e as Error)?.message || t('Erreur')) }
   }
@@ -313,7 +313,7 @@ export default function Security() {
         <Field label={t('Code de l’application d’authentification')} value={regenCode} onChangeText={setRegenCode}
           keyboardType="number-pad" textContentType="oneTimeCode" autoComplete="one-time-code" onSubmitEditing={submitRegen} />
         {regenErr ? <Msg kind="err">{regenErr}</Msg> : null}
-        <Button kind="primary" title={t('Créer de nouveaux codes')} onPress={submitRegen} disabled={regenCode.replace(/\s/g, '').length < 6} />
+        <Button kind="primary" title={t('Créer de nouveaux codes')} onPress={submitRegen} disabled={regenCode.replaceAll(/\s/g, '').length < 6} />
       </Sheet>
       <Sheet visible={!!codes} title={t('Vos codes de secours')} onClose={() => setCodes(null)}>
         <Txt muted>{t('Si vous n’avez plus votre clé d’accès ni votre téléphone, un de ces codes vous laisse entrer, une seule fois chacun. Gardez-les en lieu sûr (gestionnaire de mots de passe, papier) : ils ne seront plus affichés.')}</Txt>

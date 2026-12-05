@@ -17,7 +17,7 @@ from src.services import cm_podcast as pod
 
 API_DIR = Path(__file__).resolve().parents[1]
 MIG_DB = os.getenv("TEST_MIGRATION_DB_NAME", "chatbot_saas_mig_podcast")
-BEFORE, AFTER = "c1a0de5e5542", "c1a0de5e5544"
+BEFORE, AFTER = "a4f9d2e6b813", "c1a0de5e5544"
 NEW_COLUMNS = {("cm_podcast_shows", "revoked_at"), ("cm_podcast_shows", "needs_reconnect"),
                ("cm_podcast_episodes", "target_id"), ("cm_mobile_devices", "platforms")}
 

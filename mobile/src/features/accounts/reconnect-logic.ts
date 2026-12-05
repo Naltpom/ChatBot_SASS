@@ -46,7 +46,7 @@ export interface ReconnectQueue {
 
 export const itemKey = (a: { platform: Platform; id: number }) => `${a.platform}:${a.id}`
 const label = (a: QueueAccount) => a.name || a.username || a.handle || ''
-const fold = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/^@/, '')
+const fold = (s: string) => s.normalize('NFD').replaceAll(/[̀-ͯ]/g, '').toLowerCase().replace(/^@/, '')
 /** À reconnecter : connexion expirée, ou nouvelles permissions à donner. */
 export const needsReconnect = (a: QueueAccount) => !!a.needs_reconnect || (a.missing_scopes?.length ?? 0) > 0
 

@@ -60,6 +60,7 @@ from src.models.cm import (
     CmVideo,
 )
 from src.services import cm_access
+from src.services import cm_events
 from src.services import cm_service as cm
 from src.services import platforms
 from src.services.rate_limit import RateLimiter, SingleUseTokens
@@ -148,7 +149,7 @@ async def disconnected_elsewhere(db: AsyncSession, platform: str, ext_id: Option
     `account_disconnected_elsewhere` si elle n'en a pas le droit ; None si rien (nouvelle ligne, comme avant).
     Avant, une deuxième ligne était créée ici et l'ancienne restait seule dans ses groupes (groupes « fantômes »)."""
     from sqlalchemy import or_
-    from src.routers.tiktok import _tenant_of
+    from src.services.cm_tenant import tenant_of as _tenant_of
     adapter = platforms.get(platform)   # KeyError (UnknownPlatform) si inconnue, comme cm.MODELS[platform]
     model = adapter.model
     conds = []
@@ -417,6 +418,7 @@ async def erase(db: AsyncSession, platform: str, acc, posts: Literal["future", "
             await _drop_group(db, g)
     from src.services import cm_assistant
     await cm_assistant.erase_for_account(db, acc)
+    await cm_events.erase_for_account(db, platform, acc.id)
     name = cm.account_name(platform, acc)
     adapter, acc_id = platforms.get(platform), acc.id
     hosted = await adapter.hosted_files(db, acc)

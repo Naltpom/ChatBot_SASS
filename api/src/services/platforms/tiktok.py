@@ -73,6 +73,7 @@ class Adapter(PlatformAdapter):
     model = TikTokAccount
     service = tt
     kinds = ("video",)
+    reusable_options = ("mode", "privacy_level", "allow_comment", "allow_duet", "allow_stitch", "fallback_draft")
     error_name = "TikTokError"
 
     oauth_state_scope = "tiktok_oauth"

@@ -13,12 +13,13 @@ import {
 } from './logic.ts'
 import { APP_PLATFORMS, platformDef } from '../../lib/platforms.ts'
 import { kindProblem, stepProblems, type ComposeState } from '../planning/compose.ts'
+import type { Account, Config } from '../../lib/api'
 
 // Même lecture des clés que scripts/i18n-check.mjs.
 const dir = new URL('../../i18n/en/', import.meta.url).pathname
 const entry = /^\s*(['"`])((?:\\.|(?!\1).)*)\1\s*:/gm
 const keys = new Set<string>()
-for (const f of readdirSync(dir)) for (const m of readFileSync(join(dir, f), 'utf8').matchAll(entry)) keys.add(m[2].replace(/\\(['"`\\])/g, '$1'))
+for (const f of readdirSync(dir)) for (const m of readFileSync(join(dir, f), 'utf8').matchAll(entry)) keys.add(m[2].replaceAll(/\\(['"`\\])/g, '$1'))
 
 test('chaque libellé de core/podcast.ts a sa traduction anglaise', () => {
   const textes = [
@@ -33,21 +34,21 @@ test('les refus de logic.ts et les textes de la fiche du compte sont traduits', 
   const P = APP_PLATFORMS.podcast
   const textes = [
     UNSUPPORTED_SOUND, EMPTY_FILE, IMAGE_MISSING, IMAGE_TYPE, IMAGE_HEAVY, IMAGE_SIDE, LISTING_URL_INVALID,
-    P.connectHint, P.kindLabel!, P.unavailable, platformDef('podcast').signupHint, platformDef('podcast').metricShort!.views!,
+    P.connectHint, P.kindLabel ?? '', P.unavailable, platformDef('podcast').signupHint, platformDef('podcast').metricShort?.views ?? '',
   ]
   assert.deepEqual(textes.filter(s => !keys.has(s)), [])
 })
 
 test('les refus de la nature « Son » sont traduits, tels quels et en ligne de compte', () => {
-  const kinds = { video: ['tiktok', 'podcast'], audio: ['podcast'] } as any
-  const pod: any = { platform: 'podcast', id: 7, name: 'Contes', can_publish: true, needs_reconnect: false, mode: 'api' }
-  const tt: any = { ...pod, platform: 'tiktok', id: 1, name: 'tt' }
-  const refus = [kindProblem({ post_kinds: kinds }, 'audio', 'tiktok')!, kindProblem({ post_kinds: kinds }, 'image', 'podcast')!]
+  const kinds: Config['post_kinds'] = { video: ['tiktok', 'podcast'], audio: ['podcast'] }
+  const pod = { platform: 'podcast', id: 7, name: 'Contes', can_publish: true, needs_reconnect: false, mode: 'api' } as Account
+  const tt = { ...pod, platform: 'tiktok', id: 1, name: 'tt' } as Account
+  const refus = [kindProblem({ post_kinds: kinds }, 'audio', 'tiktok') ?? '', kindProblem({ post_kinds: kinds }, 'image', 'podcast') ?? '']
   const s: ComposeState = { kind: 'audio', hasVideo: false, size: null, duration: null, title: 'T', chosen: [tt], opts: {}, creators: {},
     when: 'at', at: new Date('2030-01-01T10:00:00Z'), sameTime: true, times: {} }
   const textes = [
     ...refus, ...refus.map(r => `${r.charAt(0).toLowerCase()}${r.slice(1)}.`), ...refus.map(r => `{account} : ${r.charAt(0).toLowerCase()}${r.slice(1)}.`),
-    ...stepProblems(s, { max_upload_bytes: 1 } as any).content, 'Son trop volumineux ({max} au plus).',
+    ...stepProblems(s, { max_upload_bytes: 1 } as Config).content, 'Son trop volumineux ({max} au plus).',
   ]
   assert.deepEqual(textes.filter(x => !keys.has(x)), [])
 })

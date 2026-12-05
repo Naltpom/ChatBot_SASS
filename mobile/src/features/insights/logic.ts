@@ -42,7 +42,7 @@ export function applyChanges(items: Comment[], changed: Record<number, Comment |
 export const STATUS_DONE: Partial<Record<CommentStatus, string>> = { replied: 'Répondu', contacted: 'Contacté', hidden: 'Masqué', ignored: 'Traité' }
 
 /** Message du mode mot-clé, avec {pseudo} remplacé par @auteur. */
-export const personalize = (template: string, author: string | null) => template.replace(/\{pseudo\}/g, author ? `@${author}` : '')
+export const personalize = (template: string, author: string | null) => template.replaceAll('{pseudo}', author ? `@${author}` : '')
 
 export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n > 1 ? many : one}`
 

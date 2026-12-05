@@ -9,6 +9,8 @@ import {
   buildBody, buildTarget, kindProblem, offeredKinds, recapOf, dateOrder, fromParts, postOrg, earliestSlot, daySlots, toSlot, stepProblems, needsOptions, nearbyPosts, tooClose, unavailable, captionCount, defaults, fileNameOf, landingDay, nextHour, parseCollaborators, problems,
   type ComposeState, type TikTokOpts, type YouTubeOpts,
 } from './compose.ts'
+import type { Config } from '../../lib/api'
+import type { PodcastOpts } from '../../lib/platforms.ts'
 
 const target = (o: Record<string, any> = {}): any => ({
   kind: 'target', id: 1, post_id: 10, platform: 'tiktok', account_id: 1, account_name: 'a', scheduled_at: '2026-11-24T18:00:00Z',
@@ -314,7 +316,7 @@ test('postReferences : valeurs non vides triées, rien sans références', () =>
 test('dayRows : les publications du jour, ou les résultats de la recherche par jour', () => {
   const morning = groupItems([target({ at: '2026-11-24T08:00:00Z', group: 'p1', post_id: 1 })])[0]
   const evening = groupItems([target({ at: '2026-11-24T18:00:00Z', group: 'p2', post_id: 2 })])[0]
-  const kinds = (rows: any[]) => rows.map(r => (r.type === 'head' ? `h${r.day}` : r.g.key))
+  const kinds = (rows: ReturnType<typeof dayRows>) => rows.map(r => (r.type === 'head' ? `h${r.day}` : r.g.key))
   assert.deepEqual(kinds(dayRows({ groups: [morning, evening], search: null })), ['p1', 'p2'])
   assert.deepEqual(kinds(dayRows({ groups: [], search: null })), [])
   assert.deepEqual(kinds(dayRows({ groups: [morning], search: [{ day: '2026-11-24', groups: [morning, evening] }] })), ['h2026-11-24', 'p1', 'p2'])
@@ -331,18 +333,18 @@ test('dayCount : une carte par publication', () => {
 test('cible podcast : carte ordinaire du planning, avec son état, sur la ligne de sa publication', () => {
   const pod = target({ id: 2, platform: 'podcast', account_id: 7, account_name: 'Contes', status: 'FAILED', can_retry: true })
   const [g] = groupItems([target(), pod])
-  assert.deepEqual(g.items.map((i: any) => i.platform), ['tiktok', 'podcast'])
+  assert.deepEqual(g.items.map(i => i.platform), ['tiktok', 'podcast'])
   assert.equal(stateOf(pod), 'failed')
   assert.equal(stateOf(target({ platform: 'podcast', status: 'PUBLISHED' })), 'done')
 })
 
 test('nature son : proposée avec une émission si le serveur l’annonce, acceptée par les émissions seules', () => {
   const pod = acc({ platform: 'podcast', id: 7, name: 'Contes' }), tt = acc({})
-  const kinds = { video: ['tiktok', 'podcast'], image: [], text: [], carousel: [], audio: ['podcast'] } as any
+  const kinds: Config['post_kinds'] = { video: ['tiktok', 'podcast'], image: [], text: [], carousel: [], audio: ['podcast'] }
   assert.ok(offeredKinds({ post_kinds: kinds }, [tt, pod]).includes('audio'))
   assert.ok(!offeredKinds({ post_kinds: kinds }, [tt]).includes('audio'))
   // Serveur qui n'annonce pas la nature son : jamais proposée (il refuserait la publication).
-  assert.ok(!offeredKinds({ post_kinds: { video: ['tiktok', 'podcast'] } as any }, [pod]).includes('audio'))
+  assert.ok(!offeredKinds({ post_kinds: { video: ['tiktok', 'podcast'] } }, [pod]).includes('audio'))
   assert.ok(!offeredKinds(null, [pod]).includes('audio'))
   assert.equal(kindProblem({ post_kinds: kinds }, 'audio', 'podcast'), null)
   assert.equal(kindProblem({ post_kinds: kinds }, 'audio', 'tiktok'), 'Son : podcast seulement')
@@ -356,21 +358,21 @@ test('nature son : proposée avec une émission si le serveur l’annonce, accep
     .content.includes('Son trop volumineux (1000 o au plus).'))
   const ok = state({ kind: 'audio', size: 10, duration: null, chosen: [pod], opts: { 'podcast:7': defaults(pod) } })
   assert.deepEqual(stepProblems(ok, cfg, now), { content: [], targets: [], options: [] })
-  const body = buildBody(null, { ...ok, caption: 'Légende' }, { kind: 'file', name: 'conte.mp3', size: 10 }) as any
+  const body = buildBody(null, { ...ok, caption: 'Légende' }, { kind: 'file', name: 'conte.mp3', size: 10 })
   assert.equal(body.kind, 'audio')
-  assert.equal(body.file_name, 'conte.mp3')
-  assert.deepEqual(body.targets.map((x: any) => x.platform), ['podcast'])
+  assert.equal('file_name' in body ? body.file_name : null, 'conte.mp3')
+  assert.deepEqual(body.targets.map(x => x.platform), ['podcast'])
 })
 
 test('vidéo : l’émission se coche à côté des réseaux et ses options partent avec sa cible', () => {
   const pod = acc({ platform: 'podcast', id: 7, name: 'Contes' }), tt = acc({})
-  const kinds = { video: ['tiktok', 'podcast'], audio: ['podcast'] } as any
+  const kinds: Config['post_kinds'] = { video: ['tiktok', 'podcast'], audio: ['podcast'] }
   assert.equal(kindProblem({ post_kinds: kinds }, 'video', 'podcast'), null)
-  const o = { ...defaults(pod), title: 'Épisode du lundi', episode: '4', season: '1', type: 'bonus', explicit: 'no' } as any
+  const o: PodcastOpts = { ...(defaults(pod) as PodcastOpts), title: 'Épisode du lundi', episode: '4', season: '1', type: 'bonus', explicit: 'no' }
   const s = state({ chosen: [tt, pod], opts: { 'tiktok:1': defaults(tt), 'podcast:7': o } })
-  const body = buildBody(null, { ...s, caption: 'Légende' }, { kind: 'file', name: 'v.mp4', size: 100 }) as any
+  const body = buildBody(null, { ...s, caption: 'Légende' }, { kind: 'file', name: 'v.mp4', size: 100 })
   assert.equal(body.kind, undefined)
-  const target = body.targets.find((x: any) => x.platform === 'podcast')
-  assert.equal(target.account_id, 7)
-  assert.deepEqual(target.options, { title: 'Épisode du lundi', episode_number: 4, season_number: 1, episode_type: 'bonus', explicit: false })
+  const target = body.targets.find(x => x.platform === 'podcast')
+  assert.equal(target?.account_id, 7)
+  assert.deepEqual(target?.options, { title: 'Épisode du lundi', episode_number: 4, season_number: 1, episode_type: 'bonus', explicit: false })
 })

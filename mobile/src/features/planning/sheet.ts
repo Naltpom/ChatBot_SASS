@@ -12,7 +12,7 @@ const HASHTAG = /#[^\s#.,;!?]+/g
 /** Légende commune : texte sans hashtags, et hashtags à part (sans doublon). */
 export function splitCommon(common: string): { body: string; tags: string[] } {
   const tags = [...new Set(common.match(HASHTAG) || [])]
-  const body = common.replace(HASHTAG, '').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim()
+  const body = common.replaceAll(HASHTAG, '').replaceAll(/[ \t]+\n/g, '\n').replaceAll(/\n{3,}/g, '\n\n').trim()
   return { body, tags }
 }
 
@@ -30,7 +30,7 @@ export function diffsOf(item: CalendarItem, common: string): [string, string][] 
 }
 
 /** Remplit {n} sans traduire (français, la langue source). */
-const fillFr = (k: string, v: Record<string, string | number> = {}) => k.replace(/\{(\w+)\}/g, (m, n) => (n in v ? String(v[n]) : m))
+const fillFr = (k: string, v: Record<string, string | number> = {}) => k.replaceAll(/\{(\w+)\}/g, (m, n) => (n in v ? String(v[n]) : m))
 
 /** Nature d'une publication à afficher (rien pour une vidéo, la nature habituelle) : « Texte », « Image »,
  *  « Carrousel · 3 éléments ». Absent (serveur plus ancien) : vidéo. Libellé de mediaPreview, traduit par `tr` (t()

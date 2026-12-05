@@ -5,6 +5,8 @@ const EN: Record<string, string> = {
   '1 vidéo à terminer dans TikTok': '1 video to finish in TikTok',
   '{n} vidéos à terminer dans TikTok': '{n} videos to finish in TikTok',
   'Elles attendent dans votre boîte TikTok : ouvrez TikTok pour les publier.': 'They are waiting in your TikTok inbox: open TikTok to post them.',
+  'Résolue': 'Resolved',
+  'Expirée': 'Expired',
   // Notifications du navigateur
   'Notifications bloquées : autorisez-les pour ce site dans les réglages du navigateur.': 'Notifications blocked: allow them for this site in your browser settings.',
   'Le navigateur n’a pas eu votre accord : réessayez et choisissez « Autoriser ».': 'The browser did not get your permission: try again and choose “Allow”.',
@@ -22,8 +24,13 @@ const EN: Record<string, string> = {
   'Bloquées dans les réglages du navigateur': 'Blocked in the browser settings',
   'Activées, même onglet fermé': 'On, even with the tab closed',
   'Désactivées': 'Off',
-  'Sur iPhone et iPad, ce navigateur ne reçoit pas les notifications de Chapote. La cloche garde tout, et les alertes importantes peuvent arriver par e-mail (ci-dessous).':
-    'On iPhone and iPad, this browser does not receive Chapote notifications. The bell keeps everything, and important alerts can reach you by email (below).',
+  'À ajouter d’abord à l’écran d’accueil': 'Add it to your Home Screen first',
+  'Ajoutez Chapote CM à l’écran d’accueil : touchez Partager, puis « Sur l’écran d’accueil ». Ouvrez ensuite Chapote CM depuis son icône pour recevoir les notifications.':
+    'Add Chapote CM to your Home Screen: tap Share, then “Add to Home Screen”. Then open Chapote CM from its icon to receive notifications.',
+  'Ouvrez cm.chapote.fr dans Safari, puis ajoutez Chapote CM à l’écran d’accueil (Partager → « Sur l’écran d’accueil ») pour recevoir les notifications.':
+    'Open cm.chapote.fr in Safari, then add Chapote CM to your Home Screen (Share → “Add to Home Screen”) to receive notifications.',
+  'Mettez votre iPhone ou iPad à jour (iOS 16.4 ou plus) pour recevoir les notifications de Chapote CM. La cloche garde tout, et les alertes importantes peuvent arriver par e-mail (ci-dessous).':
+    'Update your iPhone or iPad (iOS 16.4 or later) to receive Chapote CM notifications. The bell keeps everything, and important alerts can reach you by email (below).',
   'Ce navigateur ne peut pas recevoir de notifications. La cloche garde tout, et les alertes importantes peuvent arriver par e-mail (ci-dessous).':
     'This browser cannot receive notifications. The bell keeps everything, and important alerts can reach you by email (below).',
   'Vous avez bloqué les notifications pour ce site. Pour les autoriser : cliquez sur l’icône à gauche de l’adresse (cadenas ou réglages), passez « Notifications » sur « Autoriser », puis revenez ici.':

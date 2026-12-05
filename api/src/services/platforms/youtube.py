@@ -8,7 +8,7 @@ Code repris tel quel (mêmes appels, mêmes messages, même ordre des contrôles
 - cm_inbox : branches youtube de `capabilities`, `_is_own`, `_yt_item`, `_sync_video` (ancien défaut),
   `_token` (ancien défaut), `sync_account` (filtre par nombre de commentaires), `act`, `unhide` ;
 - routeurs et autres services : `revoke_remote` (routers/youtube.disconnect_account, cm_provisional._revoke_accounts),
-  `_embed` (routers/cm), `rights_refused` (routers/cm._plan_targets / update_post), `own_ids` et
+  `_embed` (routers/cm), `rights_refused` (services/cm_posts._plan_targets / routers/cm.update_post), `own_ids` et
   `discussion_limits` (cm_discussion), `assistant_draft_options` (cm_assistant_drafts._clean_options),
   `manual_link_re` / `video_id_from_url` (routers/cm_manual).
 
@@ -58,6 +58,8 @@ class Adapter(PlatformAdapter):
     model = YouTubeAccount
     service = yt
     kinds = ("video",)
+    reusable_options = ("privacy_status", "made_for_kids", "category_id", "default_language",
+                        "notify_subscribers")
     error_name = "YouTubeError"
 
     oauth_state_scope = "youtube_oauth"

@@ -1,8 +1,9 @@
-"""Authentification locale (email + mot de passe verifies en base).
+"""Authentification locale (email + mot de passe verifies en base) et adoption d'un compte par un fournisseur SSO.
 
 Le SSO Google (flux ID token) vit dans routers/auth.py + services/google_oauth.py.
 """
 import logging
+import secrets
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -10,7 +11,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from src.core.config import settings
 from src.core.security import hash_password, verify_password
 from src.core.time import utcnow
-from src.models.user import User
+from src.models.cm_mobile import CmBiometricKey
+from src.models.user import User, WebAuthnCredential
+from src.services.org_service import consume_invitations
 
 logger = logging.getLogger(__name__)
 
@@ -32,6 +35,32 @@ async def authenticate(db: AsyncSession, email: str, password: str) -> User:
         return user
 
     raise AuthenticationError("Email ou mot de passe incorrect")
+
+
+async def adopt_sso_account(db: AsyncSession, user: User, provider: str) -> bool:
+    """Passe au fournisseur SSO un compte à mot de passe dont le fournisseur vient de prouver l'adresse.
+
+    Un tiers a pu créer ce compte avec l'adresse avant son titulaire, avec son propre mot de passe : celui-ci est
+    remplacé par un secret aléatoire. Si l'adresse n'avait jamais été prouvée, tout ce que l'auteur du compte y a posé
+    est retiré aussi (double authentification, clés d'accès, clés biométriques de l'app), sinon il garderait la main
+    et le titulaire buterait sur son code, et les invitations d'équipe en attente pour l'adresse, retenues tant
+    qu'elle n'était pas prouvée, deviennent des adhésions. Renvoie True dans ce cas : l'appelant ferme toutes les
+    sessions déjà ouvertes dans le même commit, avant d'en ouvrir une. Ne commite pas."""
+    user.auth_source = provider
+    user.hashed_password = hash_password(secrets.token_urlsafe(32))
+    if user.email_verified:
+        return False
+    user.totp_enabled, user.totp_secret, user.twofa_recovery = False, None, None
+    for cred in (await db.execute(select(WebAuthnCredential).where(
+            WebAuthnCredential.user_id == user.id))).scalars().all():
+        await db.delete(cred)
+    now = utcnow()
+    for key in (await db.execute(select(CmBiometricKey).where(
+            CmBiometricKey.user_id == user.id, CmBiometricKey.revoked_at.is_(None)))).scalars().all():
+        key.revoked_at = now
+    user.email_verified = True
+    await consume_invitations(db, user)
+    return True
 
 
 async def ensure_dev_admin(db: AsyncSession) -> None:

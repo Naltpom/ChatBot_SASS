@@ -1,10 +1,11 @@
 """cm.chapote.fr : cloche du site (centre de notifications), notifications du navigateur (Web Push) et réglages
 des notifications d'une personne (les mêmes sur tous ses appareils, services/cm_notif_prefs.py).
 
-- `GET /api/cm/notifications` : les 50 dernières notifications (`muted` : type coupé partout pour ce compte) et
-  le nombre de non lues que la personne veut voir (pastille) ; sans celles d'une plateforme que le client ne sait pas
-  afficher (services/cm_clients.py), ni dans la liste ni dans la pastille. Relue par la cloche : note la langue du client et,
-  depuis le site, l'activité récente (pas de téléphone pendant qu'on est sur le site).
+- `GET /api/cm/notifications` : les 50 dernières notifications (`muted` : type coupé partout pour ce compte ;
+  `state` : `open` | `resolved` | `expired`, `closed_at`) et le nombre de non lues ouvertes que la personne veut
+  voir (pastille) ; sans celles d'une plateforme que le client ne sait pas afficher (services/cm_clients.py), ni dans
+  la liste ni dans la pastille. Relue par la cloche : note la langue du client et, depuis le site, l'activité récente
+  (pas de téléphone pendant qu'on est sur le site).
 - `POST /api/cm/notifications/read {ids?}` : marque lues celles-ci (ou toutes, sans `ids`).
 - `GET /api/cm/notifications/settings[?endpoint=]` : tout ce que la page Notifications affiche (voir `_settings`).
   `endpoint` (abonnement Web Push de ce navigateur) ou l'en-tête `X-Chapote-Device` (`device_id` rendu par
@@ -81,7 +82,8 @@ def _shown() -> tuple:
 
 def _out(n: CmNotification, prefs: PersonPrefs) -> dict:
     return {"id": n.id, "kind": n.kind, "title": n.title, "body": n.body, "data": n.data or {},
-            "read": n.read_at is not None, "created_at": _iso(n.created_at), "muted": not _wanted(prefs, n.kind, n.data)}
+            "read": n.read_at is not None, "created_at": _iso(n.created_at), "muted": not _wanted(prefs, n.kind, n.data),
+            "state": n.closed_state if n.closed_at is not None else "open", "closed_at": _iso(n.closed_at)}
 
 
 @router.get("/notifications")
@@ -112,8 +114,10 @@ async def read_notifications(body: Optional[ReadIn] = None, db: AsyncSession = D
 
 
 async def _unread(db: AsyncSession, user: User, prefs: PersonPrefs) -> int:
-    """Non lues que la personne veut voir : ce qu'elle a coupé partout reste dans la liste, hors pastille."""
-    unread = (CmNotification.user_id == user.id, CmNotification.read_at.is_(None), *_shown())
+    """Non lues ouvertes que la personne veut voir : ce qu'elle a coupé partout et ce qui est fermé restent dans
+    la liste, hors pastille."""
+    unread = (CmNotification.user_id == user.id, CmNotification.read_at.is_(None), CmNotification.closed_at.is_(None),
+              *_shown())
     if not prefs.mutes_anything():
         return (await db.execute(select(func.count()).select_from(CmNotification).where(*unread))).scalar_one()
     rows = (await db.execute(select(CmNotification.kind, CmNotification.data).where(*unread)

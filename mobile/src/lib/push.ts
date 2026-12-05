@@ -14,7 +14,7 @@ import { PLATFORMS_HEADER, PLATFORMS_HEADER_VALUE } from '../core/platforms.ts'
 import { FEATURES } from './features'
 import { getLang, t } from './i18n'
 import { notificationOuverte } from './analytics'
-import { clipNotifPath } from './web-route'
+import { clipNotifPath, notifTarget } from './web-route'
 
 export type PushPrefs = { published: boolean; failed: boolean; draft: boolean; comments: boolean; storage?: boolean; messages?: boolean
   /** Par compte : « instagram:9:messages » = false (coupé sur ce téléphone). */
@@ -92,7 +92,7 @@ export async function autoEnablePush(): Promise<void> {
   } catch { /* sans réseau : ce sera au prochain essai */ }
 }
 
-/** Toucher une notification ouvre la publication ou les commentaires. */
+/** Toucher une notification ouvre l'écran de son type, sinon celui de `notifTarget`, sinon sa publication. */
 export function usePushRouting() {
   const router = useRouter()
   const last = Notifications.useLastNotificationResponse()
@@ -102,6 +102,7 @@ export function usePushRouting() {
     // Mesure d'audience : type de la notification touchée (une fois par notification), jamais son texte.
     notificationOuverte(`${last?.notification.request.identifier}:${last?.actionIdentifier}`,
       typeof data.type === 'string' ? data.type : data.post_id ? 'post' : 'autre')
+    const linked = notifTarget(data.type, data)
     if (data.type === 'comment' || data.type === 'dm') { if (FEATURES.comments) router.push('/comments') }
     else if (data.type === 'storage') router.push('/storage')
     else if (data.type === 'invitation') router.push(data.share_id ? `/people?invitation=${Number(data.share_id)}` : '/people')
@@ -113,6 +114,7 @@ export function usePushRouting() {
       if (data.platform && data.account_id) router.push({ pathname: '/accounts', params: { reconnect: `${data.platform}:${data.account_id}` } })
       else router.push('/accounts')
     }
+    else if (linked) router.push(linked)
     else if (data.post_id) router.push({ pathname: '/post/[id]', params: { id: String(data.post_id) } })
   }, [last, router])
 }

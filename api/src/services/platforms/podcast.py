@@ -52,6 +52,20 @@ def _text(value, fallback: str, maximum: int, too_long: str, not_text: str) -> s
     return text
 
 
+async def check_audio_file(path: str) -> tuple[Optional[str], Optional[float], Optional[str]]:
+    """(type MIME gardé, durée, None) d'un son reçu, sinon (None, None, message du refus)."""
+    try:
+        info = await pod.probe_audio(path)
+    except pod.PodcastError as e:
+        return None, None, e.message
+    mime = pod.kept_mime(info)
+    if mime is None:
+        return None, None, "Son refusé : MP3 ou M4A attendu."
+    if info["duration"] < MIN_DURATION_SEC:
+        return None, None, "Podcast : son trop court pour un épisode."
+    return mime, info["duration"], None
+
+
 class Adapter(PlatformAdapter):
     name = "podcast"
     label = "Podcast"

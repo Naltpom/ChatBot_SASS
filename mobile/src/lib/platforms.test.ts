@@ -87,7 +87,7 @@ test('clés i18n du registre : toutes traduites (i18n-check ne voit que les t(\'
   const dir = new URL('../i18n/en/', import.meta.url), keys = new Set<string>()
   for (const f of readdirSync(dir)) {
     const src = readFileSync(new URL(f, dir), 'utf8')
-    for (const m of src.matchAll(/^\s*(['"`])((?:\\.|(?!\1).)*)\1\s*:/gm)) keys.add(m[2].replace(/\\(['"`\\])/g, '$1'))
+    for (const m of src.matchAll(/^\s*(['"`])((?:\\.|(?!\1).)*)\1\s*:/gm)) keys.add(m[2].replaceAll(/\\(['"`\\])/g, '$1'))
   }
   for (const p of PLATFORM_IDS) {
     const e = APP_PLATFORMS[p]

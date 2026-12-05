@@ -18,7 +18,7 @@ const TITLE_FROM: Record<Recipe['title']['from'], string> = { folder: 'le nom du
 function Example({ x }: { x: RecipeExample }) {
   return (
     <div className="rx-ex">
-      <div className="rx-path"><Icon name="layers" size={14} /><span>{x.path.split('/').join(' / ')}</span></div>
+      <div className="rx-path"><Icon name="layers" size={14} /><span>{x.path.replaceAll('/', ' / ')}</span></div>
       <div className="rx-to"><span className="tiny muted">{t('devient')}</span>
         <dl className="rx-dl">
           <dt>{t('Titre')}</dt><dd className="strong">{x.title}</dd>

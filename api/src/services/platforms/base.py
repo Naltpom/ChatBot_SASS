@@ -243,6 +243,10 @@ class PlatformAdapter(ABC):
     # services/cm_diffusion.py). Faux : toujours programmée (podcast : cm publie lui-même dans son flux).
     manual_switch: ClassVar[bool] = True
 
+    # Clés de `normalize_options` reprises par Chain d'une cible à la suivante du même compte : des réglages, jamais
+    # les textes, la miniature ni ce qui ne vaut que pour une publication (lien, collaborateurs, marque, IA).
+    reusable_options: ClassVar[tuple[str, ...]] = ()
+
     # ---- Accès dérivés -----------------------------------------------------------------------------------
     @property
     def error_class(self) -> type:
@@ -334,9 +338,9 @@ class PlatformAdapter(ABC):
         return f"{self.label} : publication d'images non prise en charge (vidéo seulement)."
 
     def image_max_bytes(self) -> Optional[int]:
-        """Taille maximale d'une image (routers/cm._plan_targets). Défaut : None (pas d'image ; ce contrôle
+        """Taille maximale d'une image (services/cm_posts._plan_targets). Défaut : None (pas d'image ; ce contrôle
         n'est jamais atteint car check_kind refuse l'image avant). Le garde `kind == POST_KIND_IMAGE and size`
-        reste dans le routeur ; au-delà, le message est celui de `check_image("image/jpeg", size)`."""
+        est dans _plan_targets ; au-delà, le message est celui de `check_image("image/jpeg", size)`."""
         return None
 
     def check_story(self, acc, mime: Optional[str], duration: Optional[float], size: int) -> Optional[str]:
@@ -346,17 +350,17 @@ class PlatformAdapter(ABC):
 
     def kind_refused(self, acc, kind: str, options: dict) -> Optional[str]:
         """Message d'erreur quand ce compte ne peut pas publier cette nature avec ces options (déjà normalisées),
-        sinon None (routers/cm._plan_targets, après check_kind). Défaut : rien de plus que `kinds`."""
+        sinon None (services/cm_posts._plan_targets, après check_kind). Défaut : rien de plus que `kinds`."""
         return None
 
     def check_text_post(self, options: dict) -> Optional[str]:
-        """Message d'erreur pour une publication texte vide (routers/cm._plan_targets), `options` déjà
-        normalisées. Appelée seulement pour `kind == POST_KIND_TEXT` (garde resté dans le routeur). Défaut : None."""
+        """Message d'erreur pour une publication texte vide (services/cm_posts._plan_targets), `options` déjà
+        normalisées. Appelée seulement pour `kind == POST_KIND_TEXT` (garde dans _plan_targets). Défaut : None."""
         return None
 
     def rights_refused(self, acc, rights: Optional[str]) -> bool:
         """Droits de la publication incompatibles avec le compte (YouTube « domaine public seulement »).
-        Défaut : jamais. Le message 422 reste dans le routeur (routers/cm._rights_refused)."""
+        Défaut : jamais. Le message 422 est dans services/cm_posts._rights_refused."""
         return False
 
     @abstractmethod

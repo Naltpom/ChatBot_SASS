@@ -26,7 +26,7 @@ export default function Videos() {
     [platform, list.sort, list.order, list.q], 'videos-list')
   const items = pages.items
   const sorts = videoSorts(SORTS, platform, SORT_METRIC)
-  useEffect(() => { if (!sorts.some(([s]) => s === list.sort)) list.pick('recent') }, [platform]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (!sorts.some(([s]) => s === list.sort)) list.pick('recent') }, [platform]) // eslint-disable-line react-hooks/exhaustive-deps -- le tri ne se corrige qu'au changement de plateforme
   return (
     <FlatList
       style={{ flex: 1, backgroundColor: c.bg }}

@@ -73,7 +73,7 @@ async def start(adapter, db, user, body, *, limiter, limiter_key: str, ttl: int 
     """State signé d'un départ de connexion (`body` : org_id, group_id). Ordre des contrôles : tiroir d'accueil
     (`home_org` : le mien, ou celui du propriétaire du groupe visé), tiroir, groupe visé, limite de tentatives (429),
     `check` (contrôle propre à la plateforme), puis state. `teams` : Espace client chapote.fr (TikTok / YouTube hors
-    cm), qui garde ses équipes (routers/tiktok._tenant). Le state porte le tiroir tel que l'API l'émet pour la
+    cm), qui garde ses équipes (services/cm_tenant.tenant). Le state porte le tiroir tel que l'API l'émet pour la
     personne (`space_id` : null, -N ou une équipe). `extra_claims` (ex. « app » de TikTok / YouTube) se placent entre
     jti et grp, comme avant."""
     from src.routers import tiktok as tenants

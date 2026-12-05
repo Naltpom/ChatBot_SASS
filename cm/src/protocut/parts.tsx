@@ -27,7 +27,7 @@ export function usePoll(fn: () => void, active: boolean, ms = 2000) {
 /** Courbe « moments les plus revus » de YouTube, avec les clips choisis en bandes de couleur. */
 export function Heatmap({ source, clips = [], onPick }: { source: Source; clips?: Clip[]; onPick?: (c: Clip) => void }) {
   const hm = source.heatmap || []
-  const dur = source.duration || (hm.length ? hm[hm.length - 1][1] : 0)
+  const dur = source.duration || (hm.at(-1)?.[1] ?? 0)
   if (!dur || (!hm.length && !clips.length)) return null
   const W = 600, H = 70
   return (

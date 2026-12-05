@@ -39,7 +39,7 @@ test('menu : une cible podcast ne se marque jamais publiée à la main, le reste
   assert.deepEqual(ids(subject([tg(1, 'podcast', 'SCHEDULED')])), ['open', 'publishNow', 'hold', 'remove'])
   assert.deepEqual(ids(subject([tg(1, 'podcast', 'FAILED')])), ['open', 'remove'])
   const mixed = planningActions(subject([tg(1, 'podcast', 'SCHEDULED'), tg(2, 'tiktok', 'SCHEDULED')]), editor)
-  assert.deepEqual(mixed.find(a => a.id === 'markPublished')!.targets.map(x => x.platform), ['tiktok'])
+  assert.deepEqual(mixed.find(a => a.id === 'markPublished')?.targets.map(x => x.platform), ['tiktok'])
 })
 
 test('droits : rôle « viewer » → seulement ouvrir ; compte en lecture seule → ses cibles exclues', () => {

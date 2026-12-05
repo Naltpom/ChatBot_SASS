@@ -255,6 +255,7 @@ class Adapter(PlatformAdapter):
     model = InstagramAccount
     service = ig
     kinds = ("video", "image", "carousel", "story")
+    reusable_options = ("share_to_feed",)
     carousel_max = ig.CAROUSEL_MAX
     error_name = "InstagramError"
 

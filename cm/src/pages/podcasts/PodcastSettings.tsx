@@ -152,7 +152,7 @@ export default function PodcastSettings({ id, onChanged }: { id: number; onChang
     if (!preparing) return
     const h = window.setInterval(() => data.reload(), 5000)
     return () => window.clearInterval(h)
-  }, [preparing]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [preparing]) // eslint-disable-line react-hooks/exhaustive-deps -- data change à chaque rendu : l'intervalle ne suit que preparing
   if (data.error) return <Msg kind="err">{data.error}</Msg>
   if (!show) return <Skeleton h={160} n={2} />
   const owner = !!(show.can_manage ?? show.can_edit)

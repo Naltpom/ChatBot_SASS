@@ -16,8 +16,8 @@ export function imageSide(file: File): Promise<{ w: number; h: number }> {
   return new Promise((resolve, reject) => {
     const url = URL.createObjectURL(file)
     const img = new Image()
-    img.onload = () => { resolve({ w: img.naturalWidth, h: img.naturalHeight }); URL.revokeObjectURL(url) }
-    img.onerror = () => { reject(new Error(t('Image illisible : JPEG ou PNG.'))); URL.revokeObjectURL(url) }
+    img.addEventListener('load', () => { resolve({ w: img.naturalWidth, h: img.naturalHeight }); URL.revokeObjectURL(url) })
+    img.addEventListener('error', () => { reject(new Error(t('Image illisible : JPEG ou PNG.'))); URL.revokeObjectURL(url) })
     img.src = url
   })
 }

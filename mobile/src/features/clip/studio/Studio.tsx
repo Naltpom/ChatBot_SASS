@@ -80,7 +80,7 @@ export function Studio({ job, settings, onJob, footer }: StudioProps) {
   useEffect(() => {
     setModeRaw('clip'); setTool('none'); setCandidates([]); setShowRender(true)
     const ls = clip?.composition?.layers || []
-    setLayer(ls[ls.length - 1]?.id || null)
+    setLayer(ls.at(-1)?.id || null)
   }, [sel]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const seek = useCallback((at: number) => {

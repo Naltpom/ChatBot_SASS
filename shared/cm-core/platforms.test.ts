@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {
   ACCOUNT_KEY_RE, PLATFORMS, PLATFORMS_HEADER, PLATFORMS_HEADER_VALUE, PLATFORM_IDS, can, configEnabled, isOAuth, isPlatform, isPlatformWith, oauthPath, platformDef, platformOfKey,
   platformsWhere, type PlatformWith,
-  commentUrl,
+  commentUrl, threadsLength,
 } from './platforms.ts'
 import { PLATFORM_ORDER, parseAccountKey, profileUrl } from './accounts.ts'
 
@@ -78,7 +78,7 @@ test('capacités et routes communes', () => {
 
 test('podcast : connexion par formulaire, sans OAuth ni boîte, chiffre des vues seulement', () => {
   const d = platformDef('podcast')
-  assert.equal(PLATFORM_IDS[PLATFORM_IDS.length - 1], 'podcast')
+  assert.equal(PLATFORM_IDS.at(-1), 'podcast')
   assert.equal(d.oauth, 'form')
   assert.equal(d.configFlag, 'podcast')
   assert.deepEqual(platformsWhere(x => isOAuth(x.id)), ['tiktok', 'youtube', 'instagram', 'threads', 'facebook'])
@@ -89,7 +89,7 @@ test('podcast : connexion par formulaire, sans OAuth ni boîte, chiffre des vues
   assert.deepEqual(platformsWhere(x => x.kinds.includes('audio')), ['podcast'])
   assert.equal(d.comments || d.privateReply || d.dm || d.keywordReplies || d.trials || d.inboxDrafts || d.pagePicker, false)
   assert.equal(d.profileUrl({ username: 'contes' }), null)
-  assert.ok(d.publishedLink!.pattern.test('https://podcasts.apple.com/fr/podcast/x/id1') && !d.publishedLink!.pattern.test('http://a.b'))
+  assert.ok(d.publishedLink?.pattern.test('https://podcasts.apple.com/fr/podcast/x/id1') && !d.publishedLink.pattern.test('http://a.b'))
 })
 
 test('en-tête des plateformes connues : les ids du registre, podcast compris', () => {
@@ -132,4 +132,15 @@ test('commentUrl : YouTube avec lc=, sinon le lien de la publication', () => {
   assert.equal(commentUrl({ platform: 'youtube', media_id: 'abc', external_id: 'Ug1', video_url: 'https://youtu.be/abc' }), 'https://www.youtube.com/watch?v=abc&lc=Ug1')
   assert.equal(commentUrl({ platform: 'instagram', media_id: '1', external_id: '2', video_url: 'https://www.instagram.com/reel/x/' }), 'https://www.instagram.com/reel/x/')
   assert.equal(commentUrl({ platform: 'tiktok' }), null)
+})
+
+test('threadsLength : même compte que threads_len de l\'API', () => {
+  assert.equal(threadsLength('Bonjour é'), 9)
+  assert.equal(threadsLength('🎹'), 4)
+  assert.equal(threadsLength('☀'), 3)
+  assert.equal(threadsLength('✓'), 3)
+  assert.equal(threadsLength('€'), 1)
+  assert.equal(threadsLength('❤️'), 4)
+  assert.equal(threadsLength('👨‍👩‍👧'), 14)
+  assert.equal(threadsLength(''), 0)
 })

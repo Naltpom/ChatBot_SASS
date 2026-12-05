@@ -30,7 +30,7 @@ export function retentionPath(points: RetentionPoint[], w: number, h: number): {
   const x = (r: number) => +(r * w).toFixed(1)
   const y = (v: number) => +(h - (v / top) * (h - 2)).toFixed(1)
   const line = points.map(([r, v]) => `L${x(r)},${y(v)}`).join(' ')
-  return { d: `M${x(points[0][0])},${h} ${line} L${x(points[points.length - 1][0])},${h} Z`, top }
+  return { d: `M${x(points[0][0])},${h} ${line} L${x(points.at(-1)?.[0] ?? 0)},${h} Z`, top }
 }
 
 /** Plus forte chute de spectateurs entre deux points (hors 5 % du début, où tout le monde zappe un peu) :

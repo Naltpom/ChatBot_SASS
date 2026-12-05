@@ -106,10 +106,10 @@ test('podcast : proposé par formulaire dans Mes réseaux, jamais par une page d
   const choices = connectChoices(cfg)
   assert.deepEqual(choices.map(c => c.platform), ['tiktok', 'youtube', 'instagram', 'threads', 'facebook', 'podcast'])
   assert.deepEqual(choices.filter(c => c.mode === 'form').map(c => c.platform), ['podcast'])
-  assert.equal(choices.find(c => c.platform === 'podcast')!.enabled, true)
+  assert.equal(choices.find(c => c.platform === 'podcast')?.enabled, true)
   // Serveur sans la plateforme podcast : choix grisé.
-  assert.equal(connectChoices({ ...cfg, podcast: false }).find(c => c.platform === 'podcast')!.enabled, false)
-  assert.equal(connectChoices(null).find(c => c.platform === 'podcast')!.enabled, false)
+  assert.equal(connectChoices({ ...cfg, podcast: false }).find(c => c.platform === 'podcast')?.enabled, false)
+  assert.equal(connectChoices(null).find(c => c.platform === 'podcast')?.enabled, false)
 })
 
 test('nature du compte : profil Threads, Page Facebook', () => {

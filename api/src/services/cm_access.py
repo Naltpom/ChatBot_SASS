@@ -7,7 +7,7 @@ personne O, vu par moi, est restreint aux groupes que O m'a partagés (partages 
 « Peut publier »). Dans l'API, `org_id` désigne un tiroir : null = le mien, -N = celui de la personne N ; un
 `org_id` > 0 (équipe : anciens clients, cm.json des routines) est traduit pour toujours en son propriétaire
 (org_drawer_owner). Les équipes ne servent plus qu'à l'Espace client chapote.fr (modules TikTok / YouTube,
-`teams=True` dans routers/tiktok._tenant) : un administrateur de l'équipe y est admin, un autre membre « Peut publier ».
+`teams=True` dans services/cm_tenant.tenant) : un administrateur de l'équipe y est admin, un autre membre « Peut publier ».
 
 Rôles (mon tiroir : toujours « admin ») :
 - admin  : connecte / retire les comptes et dossiers, gère groupes et partages.
@@ -509,7 +509,7 @@ class MultiTenant:
 
 async def _all_tenants(db: AsyncSession, user) -> list:
     """Tous les tiroirs que je vois : le mien, puis celui de chaque personne qui m'a partagé un groupe (accepté)."""
-    from src.routers.tiktok import Tenant
+    from src.services.cm_tenant import Tenant
     out = [await enrich(db, Tenant(None, user.id, None), user, None)]
     owners = (await db.execute(select(CmGroup.owner_user_id).join(CmGroupShare, CmGroupShare.group_id == CmGroup.id)
                                .where(CmGroup.organization_id.is_(None), CmGroup.owner_user_id != user.id, _my_shares(user))
@@ -666,8 +666,8 @@ async def attach_to_group(db: AsyncSession, group_id: Optional[int], platform: s
 
 
 async def _tenant_for_group(db: AsyncSession, user, g):
-    from src.routers.tiktok import _tenant_of
-    return await _tenant_of(db, user, g)
+    from src.services.cm_tenant import tenant_of
+    return await tenant_of(db, user, g)
 
 
 def role_for_group(tenant, group_id: int) -> str:

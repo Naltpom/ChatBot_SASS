@@ -43,16 +43,6 @@ export const isAudioFile = (f: { type?: string; name: string }) => AUDIO_TYPES.i
 /** Tout fichier son, quel que soit son format. */
 const anyAudio = (f: { type?: string; name: string }) => /^audio\//.test(f.type || '') || isAudioFile(f)
 
-/** Longueur comptée par Threads : un emoji compte pour sa longueur en UTF-8 (même règle que l'API). */
-export function threadsLength(text: string): number {
-  let n = 0
-  for (const ch of text || '') {
-    const c = ch.codePointAt(0) || 0
-    n += c > 0xffff || (c >= 0x2600 && c <= 0x27bf) ? new TextEncoder().encode(ch).length : 1
-  }
-  return n
-}
-
 export type MediaProblem = 'need_image' | 'image_type' | 'image_size' | 'carousel_count' | 'carousel_type' | 'carousel_image_size'
   | 'need_story' | 'story_type' | 'need_audio' | 'audio_type' | 'audio_kind'
 export interface MediaLimits { imageMax: number; carouselMax: number; carouselImageMax: number }

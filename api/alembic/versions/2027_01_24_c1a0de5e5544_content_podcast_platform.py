@@ -1,7 +1,7 @@
 """cm : l'émission de podcast est un compte de la plateforme « podcast », l'épisode se lie à sa cible
 
 Revision ID: c1a0de5e5544
-Revises: c1a0de5e5542
+Revises: a4f9d2e6b813
 Create Date: 2027-01-24 10:00:00.000000
 
 - cm_podcast_shows.revoked_at, needs_reconnect : colonnes lues par le code commun des comptes (déconnexion, état).
@@ -18,7 +18,7 @@ from alembic import op
 
 
 revision: str = 'c1a0de5e5544'
-down_revision: Union[str, None] = 'c1a0de5e5542'
+down_revision: Union[str, None] = 'a4f9d2e6b813'
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 

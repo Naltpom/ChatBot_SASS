@@ -7,7 +7,7 @@ import {
 } from './stats.ts'
 
 // Traduction factice : remplace les {valeurs}, comme les deux projets.
-const t: Tr = (k, v = {}) => k.replace(/\{(\w+)\}/g, (_, n) => String(v[n] ?? ''))
+const t: Tr = (k, v = {}) => k.replaceAll(/\{(\w+)\}/g, (_, n) => String(v[n] ?? ''))
 const fmt = (n: number | null | undefined) => (n == null ? '—' : String(n))
 const day = (i: number, views: number | null, followers: number | null = null, by: PointLike['by_platform'] = {}): PointLike =>
   ({ day: `2026-11-${String(i + 1).padStart(2, '0')}`, views_gained: views, followers_gained: followers, by_platform: by })

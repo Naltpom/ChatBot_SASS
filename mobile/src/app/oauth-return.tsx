@@ -1,12 +1,12 @@
 // Retour d'une connexion TikTok / YouTube / Instagram / Drive ouvert directement dans l'app (lien
-// Android sur cm.chapote.fr/<plateforme>/callback) : l'échange du code se fait avec la session de
+// Android /<plateforme>/callback sur cm.chapote.fr ou chapote.fr) : l'échange du code se fait avec la session de
 // l'app, puis on revient à l'écran d'où la connexion a été lancée.
 // Reconnexion en lot en cours (features/accounts/reconnect-logic.ts) : le résultat est noté dans la file ; l'écran
 // Comptes enchaîne avec le compte suivant au retour.
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import * as WebBrowser from 'expo-web-browser'
 import { useEffect, useRef, useState } from 'react'
-import { ActivityIndicator, View } from 'react-native'
+import { ActivityIndicator, Platform as RN, View } from 'react-native'
 import { ApiError, requestAccount, exchangeDriveOAuth, exchangeOAuth, PLATFORM_LABEL, type Platform } from '../lib/api'
 import { useSession } from '../lib/session'
 import { Button, H1, Msg, Screen, Txt } from '../ui/kit'
@@ -15,6 +15,7 @@ import { t } from '../lib/i18n'
 import { current, finished, recordFailure, recordReturn } from '../features/accounts/reconnect-logic'
 import { loadQueue, saveQueue } from '../features/accounts/reconnect-store'
 import { compteConnecte, connexionEchec } from '../lib/analytics'
+import { callbackPage } from '../lib/oauth-return-logic'
 
 type P = Platform | 'drive'
 const LABEL = (p: P) => (p === 'drive' ? 'Google Drive' : PLATFORM_LABEL[p])
@@ -22,7 +23,7 @@ const LABEL = (p: P) => (p === 'drive' ? 'Google Drive' : PLATFORM_LABEL[p])
 /** Contenu du state (JWT signé par le serveur : lu ici seulement pour savoir à qui il appartient). */
 function stateClaims(state: string): { sub?: string; app?: string } {
   try {
-    const b64 = state.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')
+    const b64 = state.split('.')[1].replaceAll('-', '+').replaceAll('_', '/')
     return JSON.parse(globalThis.atob(b64 + '==='.slice((b64.length + 3) % 4)))
   } catch { return {} }
 }
@@ -42,7 +43,9 @@ export default function OAuthReturn() {
   const openOnWeb = async () => {
     const qs = new URLSearchParams(q as Record<string, string>)
     qs.delete('platform'); qs.delete('url')
-    await WebBrowser.openBrowserAsync(`${q.url || `https://cm.chapote.fr/${p}/callback`}?${qs.toString()}`).catch(() => {})
+    // q.url n'est jamais ouverte telle quelle : n'importe qui peut fabriquer ce lien et envoyer le code ailleurs.
+    const page = callbackPage(p, q.url, RN.OS === 'web')
+    if (page) await WebBrowser.openBrowserAsync(`${page}?${qs.toString()}`).catch(() => {})
     back()
   }
 

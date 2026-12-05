@@ -37,7 +37,7 @@ export interface GroupLike { id: number; name: string; color?: string | null; av
 
 export const accKey = (a: { platform: string; id: number }) => `${a.platform}:${a.id}`
 export const fromKey = (k: string) => { const [platform, id] = k.split(':'); return { platform: platform as Platform, account_id: Number(id) } }
-const norm = (s: string | null | undefined) => (s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/^@/, '')
+const norm = (s: string | null | undefined) => (s || '').toLowerCase().normalize('NFD').replaceAll(/[̀-ͯ]/g, '').replace(/^@/, '')
 
 /** Comptes que je peux mettre dans un nouveau groupe (et donc partager) : les miens. */
 export const shareableAccounts = <A extends AccountLike>(accounts: A[]): A[] => myAccounts(accounts)

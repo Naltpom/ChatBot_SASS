@@ -1,5 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { avatarBadge, backTo, badgeKeys, desktopAvatarBadge, driveMatters, pageTitle, podcastShowPath } from './nav.ts'
 import { legacyTarget, SECTIONS } from './pages/settings/sections.ts'
 
@@ -97,6 +100,32 @@ test('apps : portail, Chain Maker et Réglages › Apps', () => {
   assert.equal(backTo('/reglages/apps'), '/reglages')
   assert.equal(backTo('/apps'), null)
   assert.equal(backTo('/chain'), null)
+})
+
+test('éditeur de Chain Maker : titre de /chain/new et /chain/:id, retour à la liste', () => {
+  assert.equal(pageTitle('/chain/new'), 'Nouvelle automatisation')
+  assert.equal(pageTitle('/chain/new/'), 'Nouvelle automatisation')
+  assert.equal(pageTitle('/chain/12'), 'Automatisation')
+  assert.equal(pageTitle('/chain/12/'), 'Automatisation')
+  assert.equal(pageTitle('/chain/newsletter'), 'Automatisation')
+  assert.equal(pageTitle('/chain/'), 'Chain Maker')
+  assert.equal(backTo('/chain/new'), '/chain')
+  assert.equal(backTo('/chain/12'), '/chain')
+  assert.equal(backTo('/chain'), null)
+  assert.equal(backTo('/chainx/12'), null)
+  assert.equal(driveMatters('/chain/new'), false)
+})
+
+test('titres de Chain Maker traduits (passés à t() par variable : `npm run i18n:check` ne les voit pas)', () => {
+  // Même lecture des clés que scripts/i18n-check.mjs.
+  const dir = fileURLToPath(new URL('./i18n/en/', import.meta.url))
+  const entry = /^\s*(['"`])((?:\\.|(?!\1).)*)\1\s*:/gm
+  const keys = new Set<string>()
+  for (const f of readdirSync(dir)) for (const m of readFileSync(join(dir, f), 'utf8').matchAll(entry)) keys.add(m[2].replace(/\\(['"`\\])/g, '$1'))
+  for (const p of ['/chain', '/chain/new', '/chain/12']) {
+    const title = pageTitle(p)
+    assert.ok(title && keys.has(title), `${p} : ${title}`)
+  }
 })
 
 test('anciennes adresses de /reglages : vers la bonne rubrique', () => {

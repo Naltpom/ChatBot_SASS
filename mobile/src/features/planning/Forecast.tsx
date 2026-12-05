@@ -78,7 +78,7 @@ function ViewLine({ k, max, at }: { k: ForecastKpi; max: number; at: string }) {
 function SmallLine({ metric, cells }: { metric: ForecastKpi['metric']; cells: (ForecastKpi | null)[] }) {
   const { tones } = usePv()
   const known = cells.filter((k): k is ForecastKpi => !!k?.actual)
-  const k = known[known.length - 1] || cells.find(Boolean)
+  const k = known.at(-1) || cells.find(Boolean)
   if (!k) return null
   const tn = tone(k)
   return (

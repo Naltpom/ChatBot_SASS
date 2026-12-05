@@ -30,7 +30,7 @@ test('fiche du compte podcast : formulaire, réglages et épisodes entièrement 
   const files = ['ShowForm.tsx', 'PodcastSettings.tsx', 'PodcastEpisodes.tsx']
     .map(f => readFileSync(new URL(`./pages/podcasts/${f}`, import.meta.url), 'utf8'))
   const literal = /\bt\(\s*(['"`])((?:\\.|(?!\1).)*)\1/g
-  const textes = files.flatMap(src => [...src.matchAll(literal)].map(m => m[2].replace(/\\(['"`\\])/g, '$1')))
+  const textes = files.flatMap(src => [...src.matchAll(literal)].map(m => m[2].replaceAll(/\\(['"`\\])/g, '$1')))
   const langs = [...files[0].matchAll(/\['[a-z]{2}', '([^']+)'\]/g)].map(m => m[1])
   assert.ok(textes.length > 60 && langs.length >= 6)
   assert.deepEqual([...textes, ...langs].filter(s => !keys.has(s)), [])

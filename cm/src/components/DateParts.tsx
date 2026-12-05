@@ -19,7 +19,7 @@ export function DateParts({ value, onChange, disabled, label, locale = LOCALE }:
   useEffect(() => { setTxt(partsOf(value)); setBad(false) }, [value.getTime()]) // eslint-disable-line react-hooks/exhaustive-deps
   const order: Part[] = [...dateOrder(locale), 'hour', 'minute']
   const edit = (p: Part, v: string) => {
-    const next = { ...txt, [p]: v.replace(/\D/g, '').slice(0, p === 'year' ? 4 : 2) }
+    const next = { ...txt, [p]: v.replaceAll(/\D/g, '').slice(0, p === 'year' ? 4 : 2) }
     setTxt(next)
     const d = fromParts({ day: +next.day, month: +next.month, year: +next.year, hour: +next.hour, minute: +next.minute })
     setBad(!d)

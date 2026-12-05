@@ -47,7 +47,7 @@ export default function Register() {
   const submit = async (e: FormEvent) => {
     e.preventDefault(); setErr('')
     const pb = emailProblem(email)
-    if (pb) { setEmailErr(pb); document.getElementById('email')?.focus(); return }
+    if (pb) { setEmailErr(pb); document.querySelector<HTMLElement>('#email')?.focus(); return }
     if (password.length < 8) { setErr(t('Mot de passe trop court : 8 caractères minimum.')); return }
     setBusy(true)
     try {

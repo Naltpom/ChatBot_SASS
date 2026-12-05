@@ -17,7 +17,7 @@ export function useNoIndex() {
   useEffect(() => {
     const m = document.createElement('meta')
     m.name = 'robots'; m.content = 'noindex,nofollow'
-    document.head.appendChild(m)
+    document.head.append(m)
     return () => { m.remove() }
   }, [])
 }

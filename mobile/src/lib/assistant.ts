@@ -3,7 +3,7 @@
 import { Platform, TurboModuleRegistry } from 'react-native'
 import { t } from './i18n'
 
-const escapeAttr = (s: string) => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;')
+const escapeAttr = (s: string) => s.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;')
 
 export const assistantAvailable = (() => {
   if (Platform.OS === 'web') return false
