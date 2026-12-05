@@ -356,15 +356,18 @@ class Adapter(PlatformAdapter):
         return out
 
     def options_schema(self, kind: str) -> dict:
+        feed = (POST_KIND_VIDEO, POST_KIND_IMAGE, POST_KIND_CAROUSEL)
         return opt.assemble(kind, self.kinds, {
             "caption": opt.text("Légende Instagram", "Instagram caption", ig.CAPTION_MAX),
             "share_to_feed": opt.flag("Afficher aussi le Reel dans le fil", "Also show the Reel in the feed", True),
             "thumb_offset_ms": opt.integer("Couverture (ms dans la vidéo)", "Cover (ms into the video)"),
             "collaborators": opt.texts("Collaborateurs (3 au plus)", "Collaborators (3 at most)"),
-            "trial": opt.choice("Reel d'essai", "Trial Reel", (
-                ("auto", "Partagé aux abonnés s'il marche", "Shared with followers if it performs well"),
-                ("manual", "Partage décidé dans l'app Instagram", "Shared from the Instagram app"))),
-        }, only={"collaborators": (POST_KIND_VIDEO, POST_KIND_IMAGE, POST_KIND_CAROUSEL), "trial": (POST_KIND_VIDEO,)})
+            "trial": opt.choice("Reel d’essai", "Trial Reel", (
+                ("auto", "Instagram le partage à mes abonnés s’il marche",
+                 "Instagram shares it with my followers if it performs well"),
+                ("manual", "Je décide moi-même dans l’app Instagram", "I decide myself in the Instagram app"))),
+        }, only={"caption": feed, "collaborators": feed, "share_to_feed": (POST_KIND_VIDEO,),
+                 "thumb_offset_ms": (POST_KIND_VIDEO,), "trial": (POST_KIND_VIDEO,)})
 
     def check_video(self, acc, mime: str, duration: float, size: int) -> Optional[str]:
         if mime not in ig.ALLOWED_MIME:

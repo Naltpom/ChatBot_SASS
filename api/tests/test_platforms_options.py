@@ -65,6 +65,27 @@ EXCEPTIONS = {
     ("threads", "alt_text"): "tronqué à 1000 caractères, jamais refusé",
     ("tiktok", "cover_timestamp_ms"): "négatif ramené à 0",
     ("instagram", "thumb_offset_ms"): "négatif ramené à 0",
+    ("threads", "topic_tag"): "50 caractères comptés après le retrait du « # » de tête",
+}
+
+EXPECTED_KEYS = {
+    ("tiktok", "video"): {"mode", "title", "privacy_level", "allow_comment", "allow_duet", "allow_stitch",
+                          "brand_organic", "brand_content", "fallback_draft", "is_aigc", "cover_timestamp_ms"},
+    ("youtube", "video"): {"title", "description", "tags", "privacy_status", "made_for_kids", "category_id",
+                           "default_language", "synthetic_media", "notify_subscribers"},
+    ("instagram", "video"): {"caption", "share_to_feed", "thumb_offset_ms", "collaborators", "trial"},
+    ("instagram", "image"): {"caption", "collaborators"},
+    ("instagram", "carousel"): {"caption", "collaborators"},
+    ("instagram", "story"): set(),
+    ("threads", "video"): {"text", "reply_control", "topic_tag", "crossreshare_to_ig", "alt_text"},
+    ("threads", "image"): {"text", "reply_control", "topic_tag", "crossreshare_to_ig", "alt_text"},
+    ("threads", "text"): {"text", "reply_control", "topic_tag", "crossreshare_to_ig", "link"},
+    ("threads", "carousel"): {"text", "reply_control", "topic_tag", "crossreshare_to_ig"},
+    ("facebook", "video"): {"description", "format", "title"},
+    ("facebook", "image"): {"description"},
+    ("facebook", "text"): {"description", "link"},
+    ("facebook", "carousel"): {"description"},
+    ("facebook", "story"): set(),
 }
 
 
@@ -94,7 +115,12 @@ def _options(name: str) -> list[tuple[str, dict]]:
 
 def _with(name: str, s: dict, **extra) -> dict:
     """Options de base, plus ce qu'il faut pour que l'option soit montrée (`x-show-if`), plus `extra`."""
-    return {**BASE_OPTIONS[name], **s.get("x-show-if", {}), **extra}
+    shown = {k: v[0] if isinstance(v, list) else v for k, v in s.get("x-show-if", {}).items()}
+    return {**BASE_OPTIONS[name], **shown, **extra}
+
+
+def _absent_kind(adapter) -> str:
+    return next(k for k in (*base.KNOWN_KINDS, "audio", "inconnue") if k not in adapter.kinds)
 
 
 def _sample(name: str, key: str, s: dict):
@@ -135,9 +161,16 @@ def test_schema_passes_brick_check(name, kind):
 
 def test_fallback_is_empty():
     for adapter in platforms.ALL:
-        assert base.PlatformAdapter.options_schema(adapter, adapter.kinds[0]) == {"type": "object", "properties": {}}
+        assert base.PlatformAdapter.options_schema(adapter, adapter.kinds[0]) == \
+            {"type": "object", "properties": {}, "required": []}
         with pytest.raises(ValueError):
-            base.PlatformAdapter.options_schema(adapter, "audio")
+            base.PlatformAdapter.options_schema(adapter, _absent_kind(adapter))
+
+
+def test_keys_by_platform_and_kind():
+    assert set(EXPECTED_KEYS) == set(CASES)
+    for name, kind in CASES:
+        assert set(_props(name, kind)) == EXPECTED_KEYS[(name, kind)], (name, kind)
 
 
 # --------------------------------------------------------------------------
@@ -152,7 +185,7 @@ def test_tiktok_audio_refused():
 @pytest.mark.parametrize("name", NAMES)
 def test_kind_outside_kinds_refused(name):
     adapter = platforms.get(name)
-    others = [k for k in (*base.KNOWN_KINDS, "audio") if k not in adapter.kinds]
+    others = [k for k in (*base.KNOWN_KINDS, "audio", "inconnue") if k not in adapter.kinds]
     assert others
     for kind in others:
         with pytest.raises(ValueError):
@@ -266,6 +299,12 @@ def test_exception_threads_alt_text_truncated():
     assert _normalize("threads", {"alt_text": "a" * (max_len + 1)})["alt_text"] == "a" * max_len
 
 
+def test_exception_threads_topic_hash_not_counted():
+    max_len = _schema_of("threads", "topic_tag")["maxLength"]
+    assert _normalize("threads", {"topic_tag": "#" + "a" * (max_len - 1)})["topic_tag"] == "a" * (max_len - 1)
+    assert _refused("threads", {"topic_tag": "a" * max_len}) == TOO_LONG[("threads", "topic_tag")]
+
+
 def test_exception_negative_cover_is_zero():
     assert _normalize("tiktok", {**BASE_OPTIONS["tiktok"], "cover_timestamp_ms": -5})["cover_timestamp_ms"] == 0
     assert _normalize("instagram", {"thumb_offset_ms": -5})["thumb_offset_ms"] == 0
@@ -281,6 +320,27 @@ def test_tiktok_privacy_level():
     assert s["enum"] == ["PUBLIC_TO_EVERYONE", "MUTUAL_FOLLOW_FRIENDS", "FOLLOWER_OF_CREATOR", "SELF_ONLY"]
     assert "default" not in s and "privacy_level" in schema["required"]
     assert s["x-show-if"] == {"mode": "direct"}
+
+
+def test_tiktok_no_precheck_and_direct_only():
+    props = _props("tiktok", "video")
+    assert not [k for k, s in props.items() if s["type"] == "boolean" and s.get("default") is True]
+    for key in ("privacy_level", "brand_organic", "brand_content", "is_aigc", "fallback_draft", "cover_timestamp_ms",
+                "allow_comment", "allow_duet", "allow_stitch"):
+        assert props[key]["x-show-if"] == {"mode": "direct"}, key
+
+
+def test_facebook_title_shown_for_classic_video():
+    props = _props("facebook", "video")
+    assert props["title"]["x-show-if"] == {"format": ["auto", "video"]}
+    assert set(props["title"]["x-show-if"]["format"]) <= set(props["format"]["enum"])
+
+
+def test_threads_reply_control_composer_order():
+    s = _props("threads", "text")["reply_control"]
+    assert s["enum"] == ["everyone", "followers_only", "accounts_you_follow", "mentioned_only",
+                         "parent_post_author_only"]
+    assert set(s["enum"]) == set(th.REPLY_CONTROL)
 
 
 def test_youtube_made_for_kids_required():

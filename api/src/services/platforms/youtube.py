@@ -140,7 +140,7 @@ class Adapter(PlatformAdapter):
     def options_schema(self, kind: str) -> dict:
         return opt.assemble(kind, self.kinds, {
             "title": opt.text("Titre YouTube", "YouTube title", yt.TITLE_MAX),
-            "description": opt.text("Description", "Description", yt.DESCRIPTION_MAX_BYTES),
+            "description": opt.text("Description YouTube", "YouTube description", yt.DESCRIPTION_MAX_BYTES),
             "tags": opt.texts("Mots-clés", "Tags", yt.TAGS_MAX),
             "privacy_status": opt.choice("Visibilité", "Visibility", (
                 ("public", "Publique", "Public"), ("unlisted", "Non répertoriée", "Unlisted"),
@@ -151,8 +151,9 @@ class Adapter(PlatformAdapter):
                 ("24", "Divertissement", "Entertainment"), ("27", "Éducation", "Education"),
                 ("26", "Vie pratique et style", "Howto & Style")), yt.DEFAULT_CATEGORY),
             "default_language": opt.text("Langue de la vidéo", "Video language"),
-            "synthetic_media": opt.flag("Contenu modifié ou synthétique", "Altered or synthetic content", False),
-            "notify_subscribers": opt.flag("Prévenir les abonnés", "Notify subscribers", True),
+            "synthetic_media": opt.flag("Contenu modifié ou synthétique réaliste",
+                                        "Altered or realistic synthetic content", False),
+            "notify_subscribers": opt.flag("Prévenir les abonnés", "Notify followers", True),
         }, required=("made_for_kids",))
 
     def check_video(self, acc, mime: str, duration: float, size: int) -> Optional[str]:

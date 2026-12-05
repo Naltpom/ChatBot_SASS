@@ -326,7 +326,7 @@ class PlatformAdapter(ABC):
     def options_schema(self, kind: str) -> dict:
         if kind not in self.kinds:
             raise ValueError(f"{self.name} : nature {kind!r} hors de {self.kinds}")
-        return {"type": "object", "properties": {}}
+        return {"type": "object", "properties": {}, "required": []}
 
     @abstractmethod
     def check_video(self, acc, mime: str, duration: float, size: int) -> Optional[str]:

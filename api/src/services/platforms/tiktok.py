@@ -160,10 +160,10 @@ class Adapter(PlatformAdapter):
             **opt.when(direct, privacy_level=opt.choice("Qui peut voir cette vidéo", "Who can view this video", (
                 ("PUBLIC_TO_EVERYONE", "Tout le monde", "Everyone"), ("MUTUAL_FOLLOW_FRIENDS", "Amis", "Friends"),
                 ("FOLLOWER_OF_CREATOR", "Abonnés", "Followers"), ("SELF_ONLY", "Moi uniquement", "Only me")))),
-            "allow_comment": opt.flag("Autoriser les commentaires", "Allow comments", False),
-            "allow_duet": opt.flag("Autoriser les duos", "Allow duets", False),
-            "allow_stitch": opt.flag("Autoriser les collages", "Allow stitches", False),
             **opt.when(direct,
+                       allow_comment=opt.flag("Autoriser les commentaires", "Allow comments", False),
+                       allow_duet=opt.flag("Autoriser les duos", "Allow duets", False),
+                       allow_stitch=opt.flag("Autoriser les collages", "Allow stitches", False),
                        brand_organic=opt.flag("Votre marque", "Your brand", False),
                        brand_content=opt.flag("Contenu de marque", "Branded content", False),
                        fallback_draft=opt.flag("Brouillon si la publication directe est refusée",
