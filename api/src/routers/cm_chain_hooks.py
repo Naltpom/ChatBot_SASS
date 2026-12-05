@@ -1,9 +1,10 @@
-"""Chain Maker, webhooks entrants : gestion du webhook d'une automatisation (mêmes gardes que routers/cm_chain.py,
-jamais avec le jeton de service : 403 `chain_forbidden`) et réception, sans session. Contrat : docs/CM_CHAIN.md,
-« Webhooks entrants ».
+"""Chain Maker, webhooks entrants et secrets du tiroir : gestion du webhook d'une automatisation et des secrets (mêmes
+gardes que routers/cm_chain.py, jamais avec le jeton de service : 403 `chain_forbidden`) et réception, sans session.
+Contrat : docs/CM_CHAIN_HOOKS.md.
 
   GET|POST {mode}|PATCH {enabled?, mode?}|DELETE /api/cm/chain/rules/{id}/hook
   POST /api/cm/chain/rules/{id}/hook/rotate ; GET /api/cm/chain/rules/{id}/hook/calls?before=
+  GET /api/cm/chain/secrets ; PUT {value}|DELETE /api/cm/chain/secrets/{name}   noms seulement, jamais la valeur
   POST /api/cm/hooks/{public_id}                      réception (jeton ou signature)"""
 from typing import Any, Optional
 
@@ -15,7 +16,7 @@ from src.core.database import get_db
 from src.models.user import User
 from src.routers.cm import get_cm_user
 from src.routers.cm_chain import _person, _tenant
-from src.services import cm_chain, cm_chain_hooks as hooks
+from src.services import cm_chain, cm_chain_hooks as hooks, cm_chain_secrets as chain_secrets
 from src.services.cm_launch import gate as cm_launch_gate
 
 router = APIRouter(prefix="/api/cm", tags=["cm-chain"], dependencies=[Depends(cm_launch_gate)])
@@ -28,6 +29,10 @@ class HookIn(BaseModel):
 class HookPatch(BaseModel):
     enabled: Optional[bool] = None
     mode: Any = None
+
+
+class SecretIn(BaseModel):
+    value: Any = None
 
 
 async def _drawer(request: Request, org_id: Optional[int], db: AsyncSession, user: User):
@@ -75,6 +80,32 @@ async def hook_calls(rule_id: int, request: Request, before: Optional[int] = Que
                      user: User = Depends(get_cm_user)):
     tenant = await _drawer(request, org_id, db, user)
     return [hooks.call_out(c) for c in await hooks.calls(db, tenant, rule_id, before)]
+
+
+async def _secrets_drawer(request: Request, org_id: Optional[int], db: AsyncSession, user: User):
+    _person(request)
+    return await _tenant(db, user, org_id)
+
+
+@router.get("/chain/secrets")
+async def list_secrets(request: Request, org_id: Optional[int] = Query(None), db: AsyncSession = Depends(get_db),
+                       user: User = Depends(get_cm_user)):
+    tenant = await _secrets_drawer(request, org_id, db, user)
+    return [chain_secrets.secret_out(s) for s in await chain_secrets.list_names(db, tenant)]
+
+
+@router.put("/chain/secrets/{name}")
+async def put_secret(name: str, body: SecretIn, request: Request, org_id: Optional[int] = Query(None),
+                     db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
+    tenant = await _secrets_drawer(request, org_id, db, user)
+    return chain_secrets.secret_out(await chain_secrets.put(db, tenant, name, body.value))
+
+
+@router.delete("/chain/secrets/{name}")
+async def delete_secret(name: str, request: Request, org_id: Optional[int] = Query(None),
+                        db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
+    await chain_secrets.delete(db, await _secrets_drawer(request, org_id, db, user), name)
+    return {"ok": True}
 
 
 @router.post("/hooks/{public_id}", status_code=202)

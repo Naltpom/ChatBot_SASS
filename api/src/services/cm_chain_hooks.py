@@ -1,5 +1,5 @@
 """Chain Maker, webhooks entrants : un webhook par automatisation (déclencheur `chain.hook.received`), sa gestion et la
-réception `POST /api/cm/hooks/{public_id}`. Contrat : docs/CM_CHAIN.md, « Webhooks entrants ».
+réception `POST /api/cm/hooks/{public_id}`. Contrat : docs/CM_CHAIN_HOOKS.md, « Webhooks entrants ».
 
 Le jeton n'est gardé que haché (sha256) et le secret de signature chiffré ; tous deux ne sont rendus qu'à la création
 et à la régénération. Chaque appel d'un webhook connu est noté dans cm_chain_hook_calls (statut, taille, nonce,
@@ -379,7 +379,7 @@ async def _play(run_id: int, event: Emitted) -> None:
 
 async def receive(db, public_id: str, request: Request) -> dict:
     """Appel d'un webhook : 202 `{run_id}` (None si l'événement ne déclenche rien tout de suite) ; webhook inconnu,
-    coupé, automatisation inactive ou mauvais jeton : même 404 ; 401, 409, 413, 422, 429 (docs/CM_CHAIN.md)."""
+    coupé, automatisation inactive ou mauvais jeton : même 404 ; 401, 409, 413, 422, 429 (docs/CM_CHAIN_HOOKS.md)."""
     hook = None
     if len(public_id) <= PUBLIC_ID_MAX:
         hook = (await db.execute(select(CmChainHook).where(CmChainHook.public_id == public_id))).scalar_one_or_none()
