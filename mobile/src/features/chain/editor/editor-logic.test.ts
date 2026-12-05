@@ -107,6 +107,21 @@ test('modèle pré-rempli : champ à compléter (x-fill) permis tant que l’aut
   assert.deepEqual([empty.trigger, empty.steps], [true, true])
 })
 
+test('déclencheur « webhook reçu » : nom de variable invalide ou doublon signalé au champ de sa liste', () => {
+  const names = { type: 'array', items: { type: 'string', maxLength: 40 } } as const
+  const hook = brick('chain.hook.received', 'trigger', { text_vars: names, number_vars: names, url_vars: names })
+  const catalog: Catalog = { ...CATALOG, bricks: [...CATALOG.bricks, hook] }
+  const draft = (params: Record<string, unknown>) => ({
+    title: 'x',
+    definition: { trigger: { key: 'chain.hook.received', version: 1, params }, conditions: [], steps: [] } as Definition,
+  })
+  assert.deepEqual(checkDraft(draft({ text_vars: ['Titre'] }), catalog, false).fields,
+    { trigger: [{ name: 'text_vars', code: 'hook_var_name' }] })
+  assert.deepEqual(checkDraft(draft({ text_vars: ['vues'], number_vars: ['vues'] }), catalog, false).fields,
+    { trigger: [{ name: 'number_vars', code: 'hook_var_duplicate', params: { name: 'vues' } }] })
+  assert.ok(draftOk(checkDraft(draft({ text_vars: ['titre'], url_vars: ['lien'] }), catalog, false)))
+})
+
 test('brique absente du catalogue (coupée comprise) : jamais proposée, signalée dans le brouillon', () => {
   assert.deepEqual(pickable(CATALOG, 'action').map(b => b.key), ['content.post.add_platforms', 'chain.flow.if', 'chain.notify.me'])
   assert.deepEqual(pickable(CATALOG, 'trigger').map(b => b.key), ['content.video.age'])

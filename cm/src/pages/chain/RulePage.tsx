@@ -1,4 +1,4 @@
-// Chain Maker (/chain/:id) : une automatisation, son interrupteur, ses exécutions et ses versions.
+// Chain Maker (/chain/:id) : une automatisation, son interrupteur, son webhook, ses exécutions et ses versions.
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import {
@@ -10,6 +10,8 @@ import { Icon, Msg, Skeleton } from '../../components/ui'
 import { fmtDayTime } from '../../format'
 import { useLoad } from '../../session'
 import { t } from '../../i18n'
+import HookPanel from './HookPanel'
+import { hasHookTrigger } from './hooks-logic'
 import RuleCard from './RuleCard'
 import RunList from './RunList'
 import { appendRuns, nextBefore, ruleEditHref, ruleIdOf, versionViews } from './journal-logic'
@@ -109,6 +111,7 @@ function RuleView({ id }: { id: number }) {
                   onToggle={enabled => act(() => setRuleEnabled(id, enabled))}
                   onReactivate={() => act(() => reactivateRule(id))} />
         <Definition rule={rule} catalog={catalog} />
+        {hasHookTrigger(rule.definition) && <HookPanel rule={rule} catalog={catalog} />}
         <section className="col" style={{ gap: 8 }} aria-labelledby="chain-runs">
           <h2 id="chain-runs" style={{ margin: 0 }}>{t('Exécutions')}</h2>
           <RunList runs={runs} catalog={catalog} more={more ?? runs.length === RUNS_PAGE} loadingMore={loadingMore} onMore={loadMore} />

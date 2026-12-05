@@ -1,9 +1,10 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { hasToFill, type Brick, type Catalog, type Definition, type ParamSchema } from './chain.ts'
+import { hasToFill, type Block, type Brick, type Catalog, type Definition, type ParamSchema } from './chain.ts'
 import {
-  CHAIN_FORM_TEXTS, blockPaths, blockVariables, compatibleVars, fieldErrorText, fieldsOf, isVariable, newBlock, paramsToSend,
-  parseJson, ruleVariables, slotsOf, splitDuration, validateParams, varTypeLabel, type Variable,
+  CHAIN_FORM_TEXTS, HOOK_VARS_MAX, blockPaths, blockVariables, compatibleVars, fieldErrorText, fieldsOf, hookVariables, hookVarsError,
+  isVariable, newBlock,
+  paramsToSend, parseJson, ruleVariables, slotsOf, splitDuration, templatedOrigin, validateParams, varTypeLabel, type Variable,
 } from './chain-form.ts'
 import type { Translate } from './planning-actions.ts'
 
@@ -196,6 +197,125 @@ test('variables d’un bloc : sous-étapes d’une boucle ou d’un « si » ave
   assert.deepEqual(slotsOf(def.steps[2]), ['then', 'else'])
   assert.deepEqual(slotsOf({ key: 'chain.flow.for_each', version: 1, params: {} }), ['steps'])
   assert.deepEqual(slotsOf(leaf), [])
+})
+
+test('variables du webhook : déclarées par le déclencheur « webhook reçu », offertes aux conditions et aux étapes', () => {
+  const catalog: Catalog = {
+    bricks: [
+      { key: 'chain.hook.received', kind: 'trigger', version: 1, provider: 'chain', label: '', summary: '', params: { type: 'object' }, outputs: { 'hook.id': 'integer' } },
+      { key: 'd.e.f', kind: 'action', version: 1, provider: 'd', label: '', summary: '', params: { type: 'object' }, outputs: { post: 'post' } },
+    ],
+    templates: [],
+    choices: {},
+  }
+  const trigger = {
+    key: 'chain.hook.received', version: 1,
+    params: { text_vars: ['titre', 'vues', 3], number_vars: ['vues'], url_vars: ['lien'] },
+  }
+  const def: Definition = { trigger, conditions: [], steps: [{ key: 'd.e.f', version: 1, params: {} }, { key: 'd.e.f', version: 1, params: {} }] }
+  assert.deepEqual(hookVariables(trigger), [
+    { name: 'hook.titre', type: 'text' }, { name: 'hook.vues', type: 'text' }, { name: 'hook.lien', type: 'url' },
+  ])
+  assert.deepEqual(hookVariables({ key: 'a.b.c', version: 1, params: { text_vars: ['titre'] } }), [])
+  assert.deepEqual(hookVariables({ ...trigger, params: { text_vars: { 'x-fill': true } } }), [])
+  assert.deepEqual(hookVariables(null), [])
+  const names = (path: (string | number)[]) => blockVariables(def, catalog, path).map(v => v.name)
+  assert.deepEqual(names(['trigger']), [])
+  assert.deepEqual(names(['conditions', 0]), ['trigger.hook.id', 'hook.titre', 'hook.vues', 'hook.lien'])
+  assert.deepEqual(names(['steps', 1]), ['trigger.hook.id', 'hook.titre', 'hook.vues', 'hook.lien', 'steps.1.post'])
+
+  const vars = blockVariables({ ...def, trigger: { ...trigger, params: { text_vars: ['titre'], number_vars: ['vues'], url_vars: ['lien'] } } }, catalog, ['steps', 0])
+  const check = (params: Record<string, unknown>) => validateParams(SCHEMA, { title: 'a', count: 1, ...params }, { choices: CHOICES, vars })
+    .map(e => `${e.name}:${e.code}${e.params?.name ? `:${e.params.name}` : ''}`)
+  assert.deepEqual(check({ tags: ['{{hook.titre}} : {{hook.lien}}', '{{ hook.vues }}'], ratio: '{{hook.vues}}' }), [])
+  assert.deepEqual(check({ tags: ['{{hook.autre}}'] }), ['tags:unknown_variable:hook.autre'])
+  assert.deepEqual(check({ account: '{{hook.vues}}' }), ['account:variable_type:hook.vues'])
+  assert.deepEqual(check({ count: '{{hook.titre}}' }), ['count:variable_type:hook.titre'])
+  assert.deepEqual(check({ title: '{{hook.lien}}', tags: ['voir {{hook.lien}}'] }), [])
+  assert.deepEqual(check({ ratio: '{{hook.lien}}' }), ['ratio:variable_type:hook.lien'])
+  assert.deepEqual(check({ count: '{{hook.lien}}' }), ['count:variable_type:hook.lien'])
+  assert.deepEqual(hookVariables({ key: 'chain.hook.received', version: 1 } as Block), [])
+  assert.deepEqual(hookVariables({ key: 'chain.hook.received', version: 1, params: {} }), [])
+})
+
+test('variables du webhook : noms, doublons et nombre contrôlés comme l’API, erreur sur la liste fautive', () => {
+  assert.equal(hookVarsError({}), null)
+  assert.equal(hookVarsError({ text_vars: ['titre', 'nb_2'], number_vars: ['vues'], url_vars: { 'x-fill': true } }), null)
+  assert.deepEqual(hookVarsError({ text_vars: ['Titre'] }), { name: 'text_vars', code: 'hook_var_name' })
+  assert.deepEqual(hookVarsError({ number_vars: ['2vues'] }), { name: 'number_vars', code: 'hook_var_name' })
+  assert.deepEqual(hookVarsError({ url_vars: [3] }), { name: 'url_vars', code: 'hook_var_name' })
+  assert.deepEqual(hookVarsError({ text_vars: ['a'.repeat(41)] }), { name: 'text_vars', code: 'hook_var_name' })
+  assert.deepEqual(hookVarsError({ text_vars: ['vues'], number_vars: ['vues'] }),
+    { name: 'number_vars', code: 'hook_var_duplicate', params: { name: 'vues' } })
+  assert.deepEqual(hookVarsError({ url_vars: ['lien', 'lien'] }), { name: 'url_vars', code: 'hook_var_duplicate', params: { name: 'lien' } })
+  const names = (n: number, p: string) => Array.from({ length: n }, (_, i) => `${p}${i}`)
+  assert.equal(hookVarsError({ text_vars: names(15, 't'), url_vars: names(5, 'u') }), null)
+  assert.deepEqual(hookVarsError({ text_vars: names(15, 't'), url_vars: names(6, 'u') }),
+    { name: 'url_vars', code: 'hook_vars_max', params: { max: HOOK_VARS_MAX } })
+
+  const schema: ParamSchema = {
+    type: 'object',
+    properties: { text_vars: { type: 'array', items: { type: 'string', maxLength: 40 } }, number_vars: { type: 'array', items: { type: 'string', maxLength: 40 } } },
+  }
+  const validate = (params: Record<string, unknown>, key = 'chain.hook.received') =>
+    validateParams(schema, params, { choices: {}, vars: [], key }).map(e => `${e.name}:${e.code}`)
+  assert.deepEqual(validate({ text_vars: ['vues'], number_vars: ['vues'] }), ['number_vars:hook_var_duplicate'])
+  assert.deepEqual(validate({ text_vars: ['vues'], number_vars: ['vues'] }, 'a.b.c'), [])
+  assert.deepEqual(validate({ text_vars: ['a'.repeat(41)] }), ['text_vars:max_length'])
+  assert.equal(fieldErrorText({ name: 'number_vars', code: 'hook_var_duplicate', params: { name: 'vues' } }, t), 'Variable déjà déclarée : vues.')
+})
+
+test('secret du tiroir : aucune variable proposée ni acceptée, comme l’API', () => {
+  const schema: ParamSchema = { type: 'object', properties: { sign_secret: { type: 'string', 'x-source': 'chain.secrets' } } }
+  const [field] = fieldsOf(schema, {}, { 'chain.secrets': [{ value: 'cle', label: 'cle' }] })
+  const vars: Variable[] = [{ name: 'hook.titre', type: 'text' }, { name: 'trigger.n', type: 'integer' }]
+  assert.deepEqual([field.kind, field.varTypes, compatibleVars(field, vars)], ['choice', [], []])
+  const check = (v: unknown) => validateParams(schema, { sign_secret: v }, { choices: {}, vars }).map(e => `${e.name}:${e.code}`)
+  assert.deepEqual(check('{{hook.titre}}'), ['sign_secret:variable_type'])
+  assert.deepEqual(check('cle'), [])
+})
+
+test('adresse de « appeler une URL » : hôte, schéma ou port en variable refusés comme l’API', () => {
+  for (const url of ['{{hook.url}}', 'https://{{hook.host}}/x', 'https://a.example{{hook.p}}/x', 'https://a.example:{{hook.p}}/x',
+    'http://a.example/{{hook.id}}', ' {{hook.url}}/x', 'https://u@{{hook.host}}']) {
+    assert.equal(templatedOrigin(url), true, url)
+  }
+  for (const url of ['https://a.example/{{hook.id}}', 'HTTPS://a.example?q={{hook.id}}', '  https://a.example#{{hook.id}}',
+    'https://a.example:443/{{hook.id}}', 'http://a.example/x', 'https://{{ pas une variable', 3, undefined]) {
+    assert.equal(templatedOrigin(url), false, String(url))
+  }
+
+  const schema: ParamSchema = { type: 'object', required: ['url'], properties: { url: { type: 'string', maxLength: 2000 } } }
+  const vars: Variable[] = [{ name: 'hook.url', type: 'url' }, { name: 'hook.id', type: 'text' }]
+  const check = (url: unknown, key = 'webhook.url.call') =>
+    validateParams(schema, { url }, { choices: {}, vars, key }).map(e => `${e.name}:${e.code}`)
+  assert.deepEqual(check('{{hook.url}}'), ['url:type'])
+  assert.deepEqual(check('https://{{hook.url}}'), ['url:type'])
+  assert.deepEqual(check('https://a.example/{{hook.id}}'), [])
+  assert.deepEqual(check('{{hook.url}}', 'a.b.c'), [])
+  assert.deepEqual(check('https://a.example/{{nope}}'), ['url:unknown_variable'])
+
+  const [field] = fieldsOf(schema, {}, {})
+  const offered = (value: unknown, key = 'webhook.url.call') => compatibleVars(field, vars, { key, value }).map(v => v.name)
+  assert.deepEqual(offered(undefined), [])
+  assert.deepEqual(offered(''), [])
+  assert.deepEqual(offered('https://a.example'), [])
+  assert.deepEqual(offered('https://a.example/'), ['hook.url', 'hook.id'])
+  assert.deepEqual(offered('', 'a.b.c'), ['hook.url', 'hook.id'])
+  assert.deepEqual(compatibleVars(field, vars).map(v => v.name), ['hook.url', 'hook.id'])
+})
+
+test('champ objet : textes contrôlés à toute profondeur, variables connues de tout type, comme l’API', () => {
+  const vars: Variable[] = [{ name: 'trigger.video', type: 'video' }, { name: 'steps.1.n', type: 'integer' }]
+  const base = { title: 'a', count: 1 }
+  assert.deepEqual(errors({ ...base, extra: { a: 'vu {{trigger.video}}', b: [{ c: '{{steps.1.n}}' }, 2, null] } }, vars), [])
+  assert.deepEqual(errors({ ...base, extra: { a: 'ok', b: [{ c: 'x {{ inconnue }}' }] } }, vars), ['extra:unknown_variable'])
+  assert.deepEqual(validateParams(SCHEMA, { ...base, extra: { a: '{{z}}' } }, { choices: CHOICES, vars })[0],
+    { name: 'extra', code: 'unknown_variable', params: { name: 'z' } })
+  assert.deepEqual(errors({ ...base, extra: 'texte' }, vars), ['extra:type'])
+  assert.deepEqual(errors({ ...base, extra: [1] }, vars), ['extra:type'])
+  assert.deepEqual(errors({ ...base, extra: '{{trigger.video}}' }, vars), [])
+  assert.deepEqual(errors({ ...base, extra: 'a {{trigger.video}}' }, vars), ['extra:type'])
 })
 
 test('variable : valeur entière reconnue, type lisible', () => {

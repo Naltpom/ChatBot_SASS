@@ -2,8 +2,9 @@
 
 Événements rejoués : lignes de cm_events du tiroir de la règle (déclencheur `Outbox`, `Hook`, ou `Poll` sans
 `history`), `history` d'un déclencheur `Poll`, occurrences d'un déclencheur `Clock`. Pour chacun : filtre et variables
-du déclencheur, puis conditions. Un passage est un événement dont les conditions sont remplies ; les étapes des
-EXAMPLES derniers passages sont jouées par `dry_run`. Seule écriture : `rule.last_trial`. Contrat : docs/CM_CHAIN.md."""
+du déclencheur (avec les variables `hook.<nom>` d'un webhook reçu), puis conditions. Un passage est un événement dont
+les conditions sont remplies ; les étapes des EXAMPLES derniers passages sont jouées par `dry_run`. Seule écriture :
+`rule.last_trial`. Contrat : docs/CM_CHAIN.md."""
 from __future__ import annotations
 
 import logging
@@ -132,7 +133,7 @@ async def trial(db, user, tenant, rule_id: int) -> dict:
     trigger = bricks[definition["trigger"]["key"]]
     tparams = definition["trigger"]["params"]
     until = utcnow()
-    passages: list[tuple[Optional[datetime], dict, dict]] = []
+    passages: list[tuple[Optional[datetime], dict, dict, dict]] = []
     per_day: dict = {}
     for at, event in await _events(db, rule, trigger, tparams, until - timedelta(days=DAYS), until):
         ctx = RunContext(db=db, tenant=tenant, owner=user, rule_id=rule.id, run_id=None, dry=True,
@@ -143,6 +144,10 @@ async def trial(db, user, tenant, rule_id: int) -> dict:
             tvars = dict(await trigger.run(ctx, tparams, event)) if trigger.run else dict(event.data)
             ctx.vars["trigger"] = tvars
             values = {f"trigger.{k}": v for k, v in tvars.items()}
+            hook = chain_bricks.hook_values(trigger.key, tparams, event)
+            if hook:
+                ctx.vars["hook"] = hook
+            values.update({f"hook.{k}": v for k, v in hook.items()})
             if not await _check(definition["conditions"], ctx, bricks, values, at, per_day):
                 continue
         except Exception:  # noqa: BLE001 - un événement illisible ne compte pas, l'essai continue
@@ -151,11 +156,11 @@ async def trial(db, user, tenant, rule_id: int) -> dict:
         if at is not None:
             day = chain_bricks.local(at).date()
             per_day[day] = per_day.get(day, 0) + 1
-        passages.append((at, tvars, values))
+        passages.append((at, tvars, hook, values))
     examples = []
-    for at, tvars, values in reversed(passages[-EXAMPLES:]):
+    for at, tvars, hook, values in reversed(passages[-EXAMPLES:]):
         ctx = RunContext(db=db, tenant=tenant, owner=user, rule_id=rule.id, run_id=None, dry=True,
-                         vars={"trigger": tvars, "steps": []})
+                         vars={"trigger": tvars, "steps": [], **({"hook": hook} if hook else {})})
         steps: list = []
         await _steps(definition["steps"], ctx, bricks, dict(values), steps)
         examples.append(runner.bounded({"at": iso(at), "trigger": runner.redact(tvars), "steps": steps}))

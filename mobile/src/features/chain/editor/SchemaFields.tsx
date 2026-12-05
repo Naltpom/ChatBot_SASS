@@ -168,7 +168,7 @@ export function SchemaFields({ path, block }: { path: Path; block: Block }) {
         const err = ed.errors[key]?.find(e => e.name === field.name)
         const api = ed.apiError?.block === key && ed.apiError.field === field.name ? ed.apiError.message : null
         const set = (v: unknown) => ed.change([...path, 'params', field.name], v)
-        const usable = compatibleVars(field, vars)
+        const usable = compatibleVars(field, vars, { key: block.key, value: params[field.name] })
         return (
           <View key={field.name} style={{ gap: 4 }}>
             <FieldInput field={field} value={params[field.name]} onChange={set} error={api ?? (err ? fieldErrorText(err, t) : null)} />

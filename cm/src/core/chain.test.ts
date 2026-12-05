@@ -128,6 +128,21 @@ test('raisons et statuts : libellés, détail, code inconnu', () => {
   assert.equal(failureReason('failed', null, CATALOG, t), null)
 })
 
+test('raisons des appels d’URL : adresse refusée, appel en échec, secret introuvable, avec leur détail', () => {
+  assert.equal(reasonLabel('url_refused:private_ip', t), 'adresse refusée')
+  assert.equal(reasonText('url_refused:private_ip', CATALOG, t), 'adresse refusée (adresse privée)')
+  assert.equal(reasonText('url_refused:hooks_path', CATALOG, t), 'adresse refusée (adresse d’un webhook cm)')
+  assert.equal(reasonText('http_failed:too_large', CATALOG, t), 'appel en échec (données envoyées trop grosses)')
+  assert.equal(reasonText('http_failed:503', CATALOG, t), 'appel en échec (statut 503)')
+  assert.equal(reasonText('secret_missing:auth_secret', CATALOG, t), 'secret introuvable (secret d’autorisation)')
+  assert.equal(reasonText('url_refused:nouveau', CATALOG, t), 'adresse refusée (nouveau)')
+  assert.equal(reasonText('http_failed:5030', CATALOG, t), 'appel en échec (5030)')
+  assert.equal(reasonText('internal:timeout', CATALOG, t), 'erreur interne (timeout)')
+  assert.equal(reasonLabel('secret_missing', t), 'secret introuvable')
+  assert.equal(failureReason('failed', 'secret_missing', CATALOG, t), 'secret introuvable')
+  assert.ok(['adresse refusée', 'appel en échec', 'secret introuvable', 'adresse privée', 'statut {n}'].every(k => CHAIN_TEXTS.includes(k)))
+})
+
 test('carte : phrase avec la première condition et la première étape, le reste en « +N »', () => {
   const c = ruleCard(rule(), CATALOG, t)
   assert.equal(c.summary, "Quand une vidéo a 48 h · si ≥ 100 j'aime · alors ajouter TikTok et YouTube")

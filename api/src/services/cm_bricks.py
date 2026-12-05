@@ -139,7 +139,8 @@ def in_drawer(tenant: Tenant, event: Emitted) -> bool:
 class RunContext:
     """Exécution d'une automatisation : `owner` est la personne à qui elle appartient, `depth` le nombre d'automatisations
     enchaînées avant elle, `vars` les variables du déclencheur et des étapes déjà jouées, `dry` vrai pendant un
-    essai."""
+    essai, `deadline` l'échéance du tick (`time.monotonic()`, None hors du tick), `again` l'état qu'une action
+    rejouée avait rendu dans `Outcome.again`."""
     db: Any
     tenant: Tenant
     owner: User
@@ -148,15 +149,19 @@ class RunContext:
     depth: int = 0
     vars: dict = field(default_factory=dict)
     dry: bool = False
+    deadline: Optional[float] = None
+    again: Optional[dict] = None
 
 
 @dataclass(frozen=True)
 class Outcome:
-    """Résultat d'une action : `output` porte ses sorties déclarées, `produced` les objets créés `(type, id)`."""
+    """Résultat d'une action : `output` porte ses sorties déclarées, `produced` les objets créés `(type, id)`. Un
+    `waiting` avec `again` rejoue l'action à la reprise, `again` passé dans `ctx.again`."""
     status: Status
     reason: Optional[str] = None
     output: dict = field(default_factory=dict)
     produced: tuple[tuple[str, int], ...] = ()
+    again: Optional[dict] = None
 
     def __post_init__(self) -> None:
         if self.status not in STATUSES:
