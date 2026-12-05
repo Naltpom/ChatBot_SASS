@@ -58,7 +58,7 @@ export function RuleScreen({ id }: { id: number }) {
   const refresh = async () => { setRefreshing(true); try { await load() } finally { setRefreshing(false) } }
 
   const loadMore = async () => {
-    const last = runs?.[runs.length - 1]
+    const last = runs?.at(-1)
     if (!last) return
     const n = seq.current
     setLoadingMore(true)

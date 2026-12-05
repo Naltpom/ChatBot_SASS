@@ -1,19 +1,22 @@
 // Essai de la version enregistrée sur les 7 derniers jours : nombre de passages et exemples, sans aucun effet.
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { trialChainRule } from '../../../lib/chain-api'
 import { locale, t } from '../../../lib/i18n'
 import { Button, Card, Msg, Sheet, Txt } from '../../../ui/kit'
 import { jsonText } from '../../../core/chain-form.ts'
 import type { Rule, Trial } from '../../../core/chain.ts'
 
+const currentTrial = (rule: Rule | null) => (rule?.last_trial?.version === rule?.version ? rule?.last_trial ?? null : null)
+
 export function TrialSheet({ rule, onClose, onTried }: {
   rule: Rule | null
   onClose: () => void
   onTried: (trial: Trial) => void
 }) {
-  const [trial, setTrial] = useState<Trial | null>(null)
+  const [trial, setTrial] = useState(() => currentTrial(rule))
   const [err, setErr] = useState('')
-  useEffect(() => { setTrial(rule?.last_trial?.version === rule?.version ? rule?.last_trial ?? null : null); setErr('') }, [rule])
+  const [shown, setShown] = useState(rule)
+  if (shown !== rule) { setShown(rule); setTrial(currentTrial(rule)); setErr('') }
   const run = async () => {
     if (!rule) return
     try {

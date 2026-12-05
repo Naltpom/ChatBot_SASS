@@ -8,7 +8,7 @@ import {
 } from './chain-form.ts'
 import type { Translate } from './planning-actions.ts'
 
-const t: Translate = (k, p = {}) => k.replace(/\{(\w+)\}/g, (_, n) => String(p[n] ?? `{${n}}`))
+const t: Translate = (k, p = {}) => k.replaceAll(/\{(\w+)\}/g, (_, n) => String(p[n] ?? `{${n}}`))
 const CHOICES: Catalog['choices'] = { accounts: [{ value: 12, label: '@ghosthands.music' }, { value: 13, label: '@kiwi' }] }
 
 const SCHEMA: ParamSchema = {
@@ -82,9 +82,9 @@ test('variables : number refusé dans un champ account, inconnue refusée, texte
   assert.deepEqual(errors({ ...base, title: 'Vu {{trigger.video.views}} fois' }, vars), [])
   assert.deepEqual(errors({ ...base, title: '{{trigger.post.id}} !' }, vars), ['title:variable_type'])
   assert.deepEqual(errors({ ...base, count: '{{trigger.video.views}}0' }, vars), ['count:type'])
-  const account = fields().find(f => f.name === 'account')!
+  const account = fields().find(f => f.name === 'account') ?? assert.fail('account')
   assert.deepEqual(compatibleVars(account, vars).map(v => v.name), ['trigger.target.account'])
-  const count = fields().find(f => f.name === 'count')!
+  const count = fields().find(f => f.name === 'count') ?? assert.fail('count')
   assert.deepEqual(compatibleVars(count, [...vars, { name: 'x', type: 'integer' }]).map(v => v.name), ['x'])
 })
 
@@ -141,7 +141,7 @@ test('x-labels : texte des choix d’une énumération, filtrée ou en liste, re
 
 test('x-fill : permis à l’enregistrement, obligatoire avant activation', () => {
   const params = { title: 'a', count: 1, accounts: { 'x-fill': true } }
-  assert.equal(fields(params).find(f => f.name === 'accounts')!.toFill, true)
+  assert.equal(fields(params).find(f => f.name === 'accounts')?.toFill, true)
   assert.deepEqual(errors(params), [])
   assert.deepEqual(errors(params, [], true), ['accounts:to_fill'])
   const def: Definition = { trigger: { key: 'a.b.c', version: 1, params: {} }, conditions: [], steps: [{ key: 'd.e.f', version: 1, params: params }] }

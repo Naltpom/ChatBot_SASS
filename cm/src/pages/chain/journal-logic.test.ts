@@ -13,9 +13,9 @@ const dictDir = new URL('../../i18n/en/', import.meta.url).pathname
 const keys = new Set<string>()
 for (const f of readdirSync(dictDir)) {
   const s = readFileSync(join(dictDir, f), 'utf8')
-  for (const m of s.matchAll(/^\s*(['"`])((?:\\.|(?!\1).)*)\1\s*:/gm)) keys.add(m[2].replace(/\\(['"`\\])/g, '$1'))
+  for (const m of s.matchAll(/^\s*(['"`])((?:\\.|(?!\1).)*)\1\s*:/gm)) keys.add(m[2].replaceAll(/\\(['"`\\])/g, '$1'))
 }
-const t: Translate = (k, p = {}) => k.replace(/\{(\w+)\}/g, (_, n) => String(p[n] ?? `{${n}}`))
+const t: Translate = (k, p = {}) => k.replaceAll(/\{(\w+)\}/g, (_, n) => String(p[n] ?? `{${n}}`))
 const fmt = (iso: string) => `<${iso}>`
 
 const brick = (key: string, kind: Brick['kind'], label: string, summary: string): Brick =>

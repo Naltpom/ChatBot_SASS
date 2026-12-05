@@ -49,19 +49,20 @@ export function EditorScreen({ id, modele }: { id: number | null; modele?: strin
   const [trialOpen, setTrialOpen] = useState(false)
   const seq = useRef(0)
 
-  const load = useCallback(async () => {
+  const load = useCallback(() => {
     const n = ++seq.current
-    setLoadErr('')
-    try {
-      const [cat, rule] = await Promise.all([getChainCatalog(), id ? getChainRule(id) : Promise.resolve(null)])
-      if (n !== seq.current) return
-      const d = rule ? ruleDraft(rule) : modele ? templateDraft(cat, modele) : { title: '', definition: emptyDefinition() }
-      setCatalog(cat)
-      setSaved(rule)
-      setNotFound(!d)
-      setDraft(d ?? { title: '', definition: emptyDefinition() })
-      setBase(rule && d ? JSON.stringify(d) : '')
-    } catch (e) { if (n === seq.current) setLoadErr((e as Error)?.message || t('Chargement impossible')) }
+    return Promise.all([getChainCatalog(), id ? getChainRule(id) : Promise.resolve(null)])
+      .then(([cat, rule]) => {
+        if (n !== seq.current) return
+        const d = rule ? ruleDraft(rule) : modele ? templateDraft(cat, modele) : { title: '', definition: emptyDefinition() }
+        setCatalog(cat)
+        setSaved(rule)
+        setNotFound(!d)
+        setDraft(d ?? { title: '', definition: emptyDefinition() })
+        setBase(rule && d ? JSON.stringify(d) : '')
+        setLoadErr('')
+      })
+      .catch((e: Error) => { if (n === seq.current) setLoadErr(e?.message || t('Chargement impossible')) })
   }, [id, modele])
   useEffect(() => { load() }, [load])
 
@@ -113,7 +114,7 @@ export function EditorScreen({ id, modele }: { id: number | null; modele?: strin
     }
   }
 
-  if (loadErr) return <Screen><Msg kind="err">{loadErr}</Msg><Button title={t('Réessayer')} icon="refresh" onPress={load} /></Screen>
+  if (loadErr) return <Screen><Msg kind="err">{loadErr}</Msg><Button title={t('Réessayer')} icon="refresh" onPress={() => { setLoadErr(''); load() }} /></Screen>
   if (!api || !draft || !catalog || !check) return <Screen><Skeleton h={120} n={3} /></Screen>
 
   const def = draft.definition

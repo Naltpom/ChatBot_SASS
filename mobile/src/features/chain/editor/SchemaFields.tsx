@@ -57,7 +57,7 @@ function TextBox({ label, value, format, parse, onChange, error, hint, multiline
   const last = useRef(value)
   useEffect(() => {
     if (value !== last.current) { last.current = value; setRaw(format(value)); setLocal(null) }
-  }, [value]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [value]) // eslint-disable-line react-hooks/exhaustive-deps -- format recréé à chaque rendu : le texte saisi ne se réécrit que quand la valeur reçue change
   const edit = (s: string) => {
     setRaw(s)
     const r = parse(s)

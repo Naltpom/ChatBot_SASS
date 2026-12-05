@@ -22,7 +22,7 @@ export function useChainAccess(): boolean {
     if (!ready || open) return
     if (router.canGoBack()) router.back()
     else router.replace('/')
-  }, [ready, open]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [ready, open]) // eslint-disable-line react-hooks/exhaustive-deps -- router omis : on ne quitte l'écran que quand ready ou l'ouverture de l'app change
   return open
 }
 

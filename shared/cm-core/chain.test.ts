@@ -6,7 +6,7 @@ import {
 } from './chain.ts'
 import type { Translate } from './planning-actions.ts'
 
-const t: Translate = (k, p = {}) => k.replace(/\{(\w+)\}/g, (_, n) => String(p[n] ?? `{${n}}`))
+const t: Translate = (k, p = {}) => k.replaceAll(/\{(\w+)\}/g, (_, n) => String(p[n] ?? `{${n}}`))
 
 const brick = (key: string, kind: Brick['kind'], summary: string, properties: Brick['params']['properties'],
   outputs: Record<string, string> = {}): Brick =>

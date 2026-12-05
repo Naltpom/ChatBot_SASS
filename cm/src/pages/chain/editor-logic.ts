@@ -35,7 +35,9 @@ export const nodeAt = (def: Definition, path: Path): unknown => at(def, path)
 function replaceAt(def: Definition, path: Path, value: unknown): Definition {
   const next = clone(def)
   const parent = at(next, path.slice(0, -1)) as Container
-  parent[path[path.length - 1]] = value
+  const key = path.at(-1)
+  if (key === undefined) return def
+  parent[key] = value
   return next
 }
 
@@ -50,7 +52,8 @@ export function setParams(def: Definition, path: Path, params: Record<string, un
 export function addNode(def: Definition, listPath: Path, node: ConditionNode): Definition {
   const next = clone(def)
   const parent = at(next, listPath.slice(0, -1)) as Container
-  const key = listPath[listPath.length - 1]
+  const key = listPath.at(-1)
+  if (key === undefined) return def
   const list = parent[key]
   parent[key] = Array.isArray(list) ? [...list, node] : [node]
   return next
@@ -59,16 +62,16 @@ export function addNode(def: Definition, listPath: Path, node: ConditionNode): D
 /** Retire le nœud ; le déclencheur repasse à vide ; retirer ce qu'un « non » contient retire le « non ». */
 export function removeNode(def: Definition, path: Path): Definition {
   if (path.length === 1 && path[0] === 'trigger') return { ...clone(def), trigger: null }
-  if (path[path.length - 1] === 'not') return removeNode(def, path.slice(0, -1))
+  if (path.at(-1) === 'not') return removeNode(def, path.slice(0, -1))
   const next = clone(def)
   const list = at(next, path.slice(0, -1))
-  if (Array.isArray(list)) list.splice(Number(path[path.length - 1]), 1)
+  if (Array.isArray(list)) list.splice(Number(path.at(-1)), 1)
   return next
 }
 
 /** Déplace le nœud d'un cran dans sa liste ; sans effet au bord. */
 export function moveNode(def: Definition, path: Path, delta: -1 | 1): Definition {
-  const i = Number(path[path.length - 1])
+  const i = Number(path.at(-1))
   const list = at(def, path.slice(0, -1))
   if (!Array.isArray(list) || i + delta < 0 || i + delta >= list.length) return def
   const next = clone(def)

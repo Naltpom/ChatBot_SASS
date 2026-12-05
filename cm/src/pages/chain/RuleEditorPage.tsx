@@ -1,6 +1,6 @@
 // Éditeur d'une automatisation (/chain/new, /chain/new?modele=<clé>, /chain/:id/edit) : « Quand », « Et si »,
 // « Alors faire », chaque bloc dessiné par le schéma de sa brique venu du catalogue.
-import { useEffect, useState, type ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { ApiError } from '../../api'
 import { createRule, getChainCatalog, getRule, updateRule } from '../../api/chain'
@@ -135,10 +135,9 @@ function EditorPage({ ruleId }: { ruleId: number | null }) {
       .then(([catalog, rule]) => ({ catalog, rule })),
     [ruleId])
   const [ready, setReady] = useState<{ start: Draft; rule: Rule | null } | null>(null)
-  useEffect(() => {
-    if (!data || loading || ready) return
+  if (data && !loading && !ready) {
     setReady({ rule: data.rule, start: data.rule ? ruleDraft(data.rule) : templateDraft(data.catalog, modele) ?? blankDraft() })
-  }, [data, loading, ready, modele])
+  }
 
   const tpl = !ruleId && modele ? data?.catalog.templates.find(x => x.key === modele) : undefined
   return (
