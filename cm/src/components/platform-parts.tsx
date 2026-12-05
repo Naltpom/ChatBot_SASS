@@ -1,7 +1,7 @@
 // Morceaux d'interface propres à une plateforme, référencés par le registre du site (src/platforms.ts) : logos,
 // section « Publication » de la fiche d'un compte, note des messages privés hors délai. Légers (pas de Composer ici :
 // ses panneaux sont dans src/composer/, chargés seulement avec les pages qui publient).
-// Logos : versions simplifiées (Threads : son « @ », Facebook : le « f » dans un rond), dessinées en SVG, lisibles
+// Logos : versions simplifiées (Threads : son « @ », Facebook : le « f » dans un rond, Podcast : un micro), dessinées en SVG, lisibles
 // de 12 à 32 px ; PlatformLogo.tsx pose la taille, la classe et l'accessibilité (`svg`), et l'identifiant du dégradé
 // d'Instagram (`gid`, un par logo).
 import type { SVGProps } from 'react'
@@ -55,6 +55,14 @@ export const facebookLogo: DrawLogo = svg => (
   <svg {...svg}>
     <circle cx="12" cy="12" r="10.5" fill="#1877F2" />
     <path d="M13.3 22.4v-7.2h2.4l.4-2.8h-2.8v-1.8c0-.8.3-1.4 1.4-1.4h1.5V6.7c-.3 0-1.2-.1-2.2-.1-2.2 0-3.6 1.3-3.6 3.7v2.1H8v2.8h2.4v7.1z" fill="#fff" />
+  </svg>
+)
+
+export const podcastLogo: DrawLogo = svg => (
+  <svg {...svg}>
+    <rect x="1.5" y="1.5" width="21" height="21" rx="6" fill="#8940FA" />
+    <rect x="9.6" y="5" width="4.8" height="8.6" rx="2.4" fill="#fff" />
+    <path d="M7.2 11.4a4.8 4.8 0 0 0 9.6 0M12 16.2V19" fill="none" stroke="#fff" strokeWidth="1.6" strokeLinecap="round" />
   </svg>
 )
 

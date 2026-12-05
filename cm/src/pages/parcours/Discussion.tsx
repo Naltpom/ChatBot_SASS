@@ -29,6 +29,7 @@ import { COMPOSER } from '../../composer/platforms'
 import { fmtDuration, fmtSize } from '../../format'
 import { locale, t } from '../../i18n'
 import { CM_PLATFORMS } from '../../platforms'
+import { isOAuth } from '../../core/platforms.ts'
 import { PALETTES, THEMES, setAppearance } from '../../palette'
 import { JOURNEY_PATHS } from '../../parcours'
 import {
@@ -689,7 +690,8 @@ function CaptionEditor({ st, a, answer, reload, setErr }: ActionProps) {
 }
 
 function Connect({ st, a, answer, setErr }: ActionProps) {
-  const enabled = PLATFORMS.filter(p => st?.platforms[p])
+  // Une émission de podcast naît d'un formulaire de Mes réseaux, pas d'une connexion pendant le parcours.
+  const enabled = PLATFORMS.filter(p => st?.platforms[p] && isOAuth(p))
   const order = [...(a.platforms || []).filter(p => enabled.includes(p)), ...enabled.filter(p => !(a.platforms || []).includes(p))]
   const [busy, setBusy] = useState(false)
   const go = async (p: Platform) => {

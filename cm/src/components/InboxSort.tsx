@@ -127,8 +127,7 @@ export function InboxSort({ canEdit }: { canEdit: boolean }) {
     if (p.id !== cur?.id) { setSel(posed); setValueFor(null); setHint(''); setReply({ id: 0, n: 0 }) }
     else {
       setSel(s => {
-        const n = { ...s }
-        for (const k of Object.keys(p.posed)) if (!(k in posed)) delete n[k]
+        const n = Object.fromEntries(Object.entries(s).filter(([k]) => !(k in p.posed) || k in posed))
         for (const [k, v] of Object.entries(posed)) if (!(k in p.posed) || (k in n && n[k] === p.posed[k])) n[k] = v
         return n
       })
@@ -161,7 +160,7 @@ export function InboxSort({ canEdit }: { canEdit: boolean }) {
     setFate(f => ({ ...f, [c.id]: 'sorted' })); next()
     saveCommentFlags(o, c, choice, known)
       .then(n => { setQueue(q => q.map(x => (x.id === n.id ? keepListFields(x, n) : x))); refreshUnread() })
-      .catch(e => { setErr(errText(e)); setFate(f => { const { [c.id]: _, ...rest } = f; return rest }) })
+      .catch(e => { setErr(errText(e)); setFate(f => Object.fromEntries(Object.entries(f).filter(([k]) => k !== String(c.id)))) })
   }
 
   // Clavier (jamais pendant la saisie, ni quand une fenêtre est ouverte par-dessus).

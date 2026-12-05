@@ -22,7 +22,7 @@ export type SettingsPatch = Parameters<typeof saveSettings>[0]
 export type SaveSettings = (patch: SettingsPatch, ok?: string) => Promise<boolean>
 
 type Area = 'key' | 'defaults' | 'place' | 'whisper' | 'relay' | 'youtube'
-const SECRETS = ['anthropic_key', 'cookies', 'proxy', 'pc_token'] as const
+const SECRETS: readonly string[] = ['anthropic_key', 'cookies', 'proxy', 'pc_token']
 const MAX_MIN = 240
 
 const languages = (): [string, string][] => [
@@ -32,8 +32,7 @@ const languages = (): [string, string][] => [
 
 /** Ce que le changement montre tout de suite à l'écran, sans attendre le serveur (jamais un secret). */
 function shown(patch: SettingsPatch): Partial<Settings> {
-  const out: Record<string, unknown> = { ...patch }
-  for (const k of SECRETS) delete out[k]
+  const out: Record<string, unknown> = Object.fromEntries(Object.entries(patch).filter(([k]) => !SECRETS.includes(k)))
   return out as Partial<Settings>
 }
 

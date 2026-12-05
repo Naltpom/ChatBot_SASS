@@ -16,7 +16,8 @@
 .lp-link { display: inline-flex; align-items: center; min-height: 44px; padding: 0 8px; color: var(--primary); font-weight: 600; }
 
 /* En-tête */
-.lp-top { position: sticky; top: 0; z-index: 40; background: color-mix(in srgb, var(--bg) 85%, transparent); backdrop-filter: saturate(180%) blur(16px); -webkit-backdrop-filter: saturate(180%) blur(16px); border-bottom: 1px solid var(--border); padding-top: env(safe-area-inset-top); }
+.lp-top { position: sticky; top: 0; z-index: 40; background: color-mix(in srgb, var(--bg) 85%, transparent); -webkit-backdrop-filter: saturate(180%) blur(16px); border-bottom: 1px solid var(--border); padding-top: env(safe-area-inset-top); }
+@supports (backdrop-filter: blur(1px)) { .lp-top { backdrop-filter: saturate(180%) blur(16px); } }
 .lp-top-row { display: flex; align-items: center; gap: 10px; height: 60px; }
 .lp-brand { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; font-weight: 700; font-size: 17px; color: var(--text); text-decoration: none; }
 .lp-brand:hover { color: var(--text); text-decoration: none; }

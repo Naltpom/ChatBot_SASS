@@ -9,6 +9,7 @@
 // meilleurs moments, par groupe / par compte. Le site sur ordinateur ajoute un vrai tableau et la mise en page en
 // colonnes ; l'app, tirer pour actualiser.
 import type { Platform } from './types'
+import { metricWord } from './planning-actions.ts'
 
 /** La fonction de traduction de chaque projet (clé française, valeurs {nom}). */
 export type Tr = (key: string, vars?: Record<string, string | number>) => string
@@ -111,13 +112,25 @@ export const slotText = (t: Tr, b: Slot) => t('{day} entre {from} h et {to} h', 
 
 // ——— Phrase de résumé ———
 
-/** « Ces 30 derniers jours : 12 vidéos publiées sur 3 réseaux, 45 k vues, +230 abonnés. » */
-export function periodText(t: Tr, fmt: Fmt, days: number, tot: { posts: number; views: number | null; followers_delta: number | null }, networks: number): string {
+const VIEWS_N: Record<string, string> = { vues: '{n} vues', écoutes: '{n} écoutes' }
+const BEST_VIEWS: Record<string, string> = { vues: '({account}), {n} vues.', écoutes: '({account}), {n} écoutes.' }
+
+/** Mot du chiffre des vues de ces plateformes (clé i18n) : le leur quand il est commun (« écoutes » : rien que des
+ *  émissions de podcast), sinon « vues ». */
+export function viewsWord(platforms: readonly string[]): string {
+  const words = new Set(platforms.map(p => metricWord(p, 'views')))
+  return words.size === 1 ? [...words][0] : 'vues'
+}
+
+/** « Ces 30 derniers jours : 12 vidéos publiées sur 3 réseaux, 45 k vues, +230 abonnés. » `word` : mot du chiffre
+ *  des vues du périmètre (viewsWord). */
+export function periodText(t: Tr, fmt: Fmt, days: number, tot: { posts: number; views: number | null; followers_delta: number | null },
+  networks: number, word = 'vues'): string {
   const head = days === 365 ? t('Cette année') : t('Ces {n} derniers jours', { n: days })
   if (!tot.posts) return t('{head} : aucune vidéo publiée pour l’instant.', { head })
   const first = tot.posts > 1 ? t('{n} vidéos publiées', { n: tot.posts }) : t('{n} vidéo publiée', { n: tot.posts })
   const parts = [networks > 1 ? `${first} ${t('sur {n} réseaux', { n: networks })}` : first]
-  if (tot.views != null) parts.push(t('{n} vues', { n: fmt(tot.views) }))
+  if (tot.views != null) parts.push(t(VIEWS_N[word] ?? VIEWS_N.vues, { n: fmt(tot.views) }))
   if (tot.followers_delta) parts.push(t('{n} abonnés', { n: `${tot.followers_delta > 0 ? '+' : '−'}${fmt(Math.abs(tot.followers_delta))}` }))
   return t('{head} : {parts}.', { head, parts: parts.join(', ') })
 }
@@ -146,7 +159,8 @@ export function insights(t: Tr, fmt: Fmt, num: Fmt, x: InsightInput, locale?: st
   const v = x.top
   if (v && v.views) out.push({ kind: 'best_video', to: `video:${v.id}`, parts: [
     { text: `${t('Meilleure vidéo :')} ` }, { text: `« ${v.title || t('Sans titre')} »`, strong: true },
-    { text: ` ${t('({account}), {n} vues.', { account: v.account_name || x.platformLabel(v.platform), n: fmt(v.views) })}` }] })
+    { text: ` ${t(BEST_VIEWS[metricWord(v.platform, 'views')] ?? BEST_VIEWS.vues,
+      { account: v.account_name || x.platformLabel(v.platform), n: fmt(v.views) })}` }] })
   const b = x.slots.best
   if (b && x.slots.mean > 0 && x.slots.count >= 6) {
     const ratio = b.avg / x.slots.mean

@@ -1,6 +1,8 @@
 // Carte d'une plateforme dans la fiche de publication : état, ce qui diffère du commun, lien, chiffres,
 // actions (changer l'heure ou le texte, publier maintenant, annuler, réessayer) et « publier soi-même » (textes à
-// copier + « Publié » avec le lien) : brouillon TikTok, publication ratée, ou prévue.
+// copier + « Publié » avec le lien) : brouillon TikTok, publication ratée, ou prévue. Une émission de podcast ne se
+// publie pas à la main (cm sert lui-même son flux) : ni « publier soi-même », ni textes à copier ; une cible ratée se
+// relance.
 import * as Clipboard from 'expo-clipboard'
 import * as Haptics from 'expo-haptics'
 import { useState } from 'react'
@@ -19,6 +21,7 @@ import { apiUrl, openLink, useAuthHeaders } from './media'
 import { Image } from 'expo-image'
 import { diffsOf, editableText, editMultiline, linkOk, LINK_EXAMPLE, manualTexts } from './sheet'
 import { DateTimeField } from './ui'
+import { isOAuth } from '../../lib/platforms'
 import { showDialog } from '../../ui/dialog'
 
 /** Demande une confirmation (bouton `ok` / « Non », ou `cancel` s'il est donné, déjà traduit). */
@@ -54,6 +57,7 @@ export function PlatformCard({ item, common, open, onToggle, onChanged, canEdit,
   // À publier à la main (publication programmée coupée pour la plateforme, Administration → Diffusion) : la fiche
   // s'ouvre sur « Publier moi-même » (textes à copier, « Publié dans l'app »), comme un brouillon TikTok.
   const byHand = item.kind === 'target' && item.status === 'MANUAL'
+  const handPublishable = isOAuth(item.platform)
   const [editing, setEditing] = useState(false)
   const [manual, setManual] = useState(false)
   const [linkEdit, setLinkEdit] = useState(false)
@@ -133,7 +137,7 @@ export function PlatformCard({ item, common, open, onToggle, onChanged, canEdit,
           ) : null}
           {err ? <Msg kind="err">{err}</Msg> : null}
           {item.kind === 'target' && editing ? <EditInline item={item} onDone={() => { setEditing(false); onChanged() }} onCancel={() => setEditing(false)} /> : null}
-          {item.kind === 'target' && !editing && (inbox || byHand || item.status === 'FAILED' || (item.status === 'SCHEDULED' && manual))
+          {item.kind === 'target' && !editing && handPublishable && (inbox || byHand || item.status === 'FAILED' || (item.status === 'SCHEDULED' && manual))
             ? <ManualBox item={item as TargetItem} common={common} busy={busy} act={act} canEdit={canEdit} video={!kind || kind === 'video'}
                 onClose={item.status === 'SCHEDULED' ? () => setManual(false) : undefined} /> : null}
           {item.kind === 'target' && canEdit && !editing && !inbox ? (
@@ -143,8 +147,8 @@ export function PlatformCard({ item, common, open, onToggle, onChanged, canEdit,
                 <Button small icon="bolt" title={t('Publier maintenant')} disabled={busy}
                   onPress={() => act(() => publishNow(item.id), publishNowAsk(item, kind))} />
               ) : null}
-              {item.status === 'SCHEDULED' && !manual ? <Button small icon="copy" title={t('Publier moi-même')} disabled={busy} onPress={() => setManual(true)} /> : null}
-              {item.can_retry ? <Button small kind="primary" icon="refresh" title={t('Réessayer')} disabled={busy} onPress={() => act(() => retryTarget(item.id))} /> : null}
+              {item.status === 'SCHEDULED' && !manual && handPublishable ? <Button small icon="copy" title={t('Publier moi-même')} disabled={busy} onPress={() => setManual(true)} /> : null}
+              {item.can_retry ? <Button small kind="primary" icon="refresh" title={t('Relancer')} disabled={busy} onPress={() => act(() => retryTarget(item.id))} /> : null}
             </Row>
           ) : null}
           {item.kind === 'target' && canEdit && !editing && byHand && item.can_cancel ? (

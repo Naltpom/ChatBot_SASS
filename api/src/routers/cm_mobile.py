@@ -56,7 +56,7 @@ from src.core.time import utcnow
 from src.models.cm_mobile import CmAppOpen, CmFeedback, CmMobileDevice, CmUserIdentity
 from src.models.user import User
 from src.i18n import browser_lang, tr
-from src.services import auth_sessions, cm_identity, cm_notif_prefs, memberships
+from src.services import auth_sessions, cm_clients, cm_identity, cm_notif_prefs, memberships
 from src.services.captcha import verify_turnstile_token
 from src.services.email_service import send_account_email
 from src.services.user_apps import client_ip
@@ -535,6 +535,8 @@ async def put_push(body: PushIn, request: Request, db: AsyncSession = Depends(ge
     locale = cm_notif_prefs.locale_of(body.locale) or cm_notif_prefs.client_locale(request.headers)
     if locale:
         dev.locale = locale
+    # Plateformes que cette version de l'app sait afficher : relues à chaque enregistrement (mise à jour de l'app).
+    dev.platforms = cm_clients.announced(request.headers)
     if body.receive is not None:
         dev.enabled = body.receive
     elif body.push_token:

@@ -10,6 +10,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { PLATFORM_LABEL, PLATFORMS, type Platform, type SeriesPoint, type SeriesValues } from '../api'
 import { num, short, signed } from '../format'
+import { METRIC_SHORT, metricWord } from '../core/planning-actions.ts'
 import { locale, t } from '../i18n'
 
 const color = (p: Platform) => `var(--chart-${p})`
@@ -158,6 +159,9 @@ export default function ViewsChart({ series: all, metric = 'views', mode = 'dail
     setHover(Math.min(series.length - 1, Math.max(0, i)))
   }
   const label = chartTitle(metric, mode)
+  // Vues d'une plateforme qui les nomme autrement (podcast : écoutes) : le mot suit son nom partout.
+  const name = (p: Platform) => (metric === 'views' && metricWord(p, 'views') !== METRIC_SHORT.views
+    ? t('{platform} · {word}', { platform: PLATFORM_LABEL[p], word: t(metricWord(p, 'views')) }) : PLATFORM_LABEL[p])
   const ticks = Array.from({ length: Math.round((top - bottom) / step) + 1 }, (_, i) => bottom + i * step)
   const fmtDay = (d: string) => new Date(d + 'T12:00:00').toLocaleDateString(locale(), { day: 'numeric', month: 'short' })
   const fmtLong = (d: string) => new Date(d + 'T12:00:00').toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'long' })
@@ -180,7 +184,7 @@ export default function ViewsChart({ series: all, metric = 'views', mode = 'dail
             <button key={p} type="button" className="chart-chip" aria-pressed={!hidden.has(p)}
                     onClick={() => toggle(p)} onMouseEnter={() => setFocus(p)} onMouseLeave={() => setFocus(null)}
                     onFocus={() => setFocus(p)} onBlur={() => setFocus(null)}>
-              <span className="chart-dot" style={{ background: color(p) }} />{PLATFORM_LABEL[p]}
+              <span className="chart-dot" style={{ background: color(p) }} />{name(p)}
             </button>
           ))}
         </div>
@@ -189,7 +193,7 @@ export default function ViewsChart({ series: all, metric = 'views', mode = 'dail
       {asTable ? (
         <div className="table-wrap" style={{ maxHeight: 300, overflowY: 'auto' }}>
           <table className="data">
-            <thead><tr><th scope="col">{t('Jour')}</th>{shown.map(p => <th key={p} scope="col" className="r">{PLATFORM_LABEL[p]}</th>)}<th scope="col" className="r">{t('Total')}</th></tr></thead>
+            <thead><tr><th scope="col">{t('Jour')}</th>{shown.map(p => <th key={p} scope="col" className="r">{name(p)}</th>)}<th scope="col" className="r">{t('Total')}</th></tr></thead>
             <tbody>
               {series.slice().reverse().map((pt, k) => (
                 <tr key={pt.day}><td>{fmtDay(pt.day)}</td>{shown.map(p => <td key={p} className="r">{fmt(get(pt, p))}</td>)}<td className="r">{fmt(totals[series.length - 1 - k])}</td></tr>
@@ -258,7 +262,7 @@ export default function ViewsChart({ series: all, metric = 'views', mode = 'dail
               <div className="chart-tip-day">{fmtLong(series[hover].day)}{hover === partial ? ` · ${t('en cours')}` : ''}</div>
               {tipRows.map(({ p, v }) => (
                 <div key={p} className="chart-tip-row">
-                  <span className="row" style={{ gap: 8 }}><span className="chart-dot" style={{ background: color(p) }} />{PLATFORM_LABEL[p]}</span>
+                  <span className="row" style={{ gap: 8 }}><span className="chart-dot" style={{ background: color(p) }} />{name(p)}</span>
                   <span className={v == null ? 'muted' : 'num'}>{v == null ? t('pas de relevé') : fmt(v)}</span>
                 </div>
               ))}

@@ -9,7 +9,7 @@
   },
   "src/app/(tabs)/drafts.tsx": {
     "react-hooks/purity": {
-      "count": 2
+      "count": 1
     }
   },
   "src/app/(tabs)/index.tsx": {
@@ -86,9 +86,6 @@
     }
   },
   "src/app/login.tsx": {
-    "react-hooks/exhaustive-deps": {
-      "count": 1
-    },
     "react-hooks/set-state-in-effect": {
       "count": 3
     }
@@ -155,9 +152,6 @@
     }
   },
   "src/app/settings/security.tsx": {
-    "react-hooks/exhaustive-deps": {
-      "count": 1
-    },
     "react-hooks/set-state-in-effect": {
       "count": 1
     }
@@ -340,9 +334,6 @@
     }
   },
   "src/features/clip/settings/SettingsTab.tsx": {
-    "@typescript-eslint/no-dynamic-delete": {
-      "count": 1
-    },
     "react-hooks/set-state-in-effect": {
       "count": 2
     }
@@ -398,15 +389,7 @@
       "count": 1
     }
   },
-  "src/features/library/logic.ts": {
-    "@typescript-eslint/no-dynamic-delete": {
-      "count": 1
-    }
-  },
   "src/features/people/components.tsx": {
-    "react-hooks/purity": {
-      "count": 1
-    },
     "react-hooks/set-state-in-effect": {
       "count": 1
     }
@@ -451,53 +434,15 @@
   },
   "src/features/planning/planning.test.ts": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 25
+      "count": 19
     },
     "@typescript-eslint/no-non-null-assertion": {
-      "count": 3
-    }
-  },
-  "src/features/planning/ui.tsx": {
-    "react-hooks/exhaustive-deps": {
       "count": 1
-    },
-    "react-hooks/use-memo": {
-      "count": 2
-    }
-  },
-  "src/features/podcasts/EpisodeSheet.tsx": {
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 1
-    }
-  },
-  "src/features/podcasts/PodcastStatsScreen.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "src/features/podcasts/ShowScreen.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "src/features/podcasts/ShowsScreen.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "src/features/podcasts/logic.test.ts": {
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 2
     }
   },
   "src/lib/api.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 1
-    }
-  },
-  "src/lib/app-config.test.ts": {
-    "@typescript-eslint/no-dynamic-delete": {
-      "count": 2
     }
   },
   "src/lib/appearance-sync.tsx": {

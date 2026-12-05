@@ -1,83 +1,69 @@
-// Podcasts dans l'app : corps d'un épisode selon sa sortie, fichier son accepté, morceaux encore à envoyer, image de
-// l'émission, relecture des épisodes en préparation, adresse sur une plateforme, écoutes. Les règles partagées avec le
-// site sont dans core/podcast.ts ; les textes rendus sont des clés françaises, traduites par l'écran (t()).
+// Émission de podcast dans l'app (compte de la plateforme podcast, fiche dans Mes réseaux) : modification d'un épisode,
+// fichier son d'une publication « Son », image et formulaire de l'émission, droits, relecture des épisodes en
+// préparation, adresse sur une plateforme, écoutes. Les règles partagées avec le site sont dans core/podcast.ts ; les
+// textes rendus sont des clés françaises, traduites par l'écran (t()).
 import {
-  CATEGORIES_MAX, CLIENT_LABEL, DIRECTORIES, EPISODE_PROBLEM_TEXT, EPISODE_STATE_LABEL, EPISODE_TYPE_LABEL, IMAGE_MAX_BYTES,
-  SHOW_PROBLEM_TEXT, SUBCATEGORY_FR, audioFileKind, episodeProblems, imageSideOk, listingUrlOk, showProblems,
+  AUDIO_EXTENSIONS, CATEGORIES_MAX, CLIENT_LABEL, DIRECTORIES, EPISODE_PROBLEM_TEXT, EPISODE_STATE_LABEL, EPISODE_TYPE_LABEL,
+  IMAGE_MAX_BYTES, SHOW_PROBLEM_TEXT, SUBCATEGORY_FR, episodeProblems, imageSideOk, listingUrlOk, showProblems,
 } from '../../core/podcast.ts'
 import type {
   Category, Directory, DirectoryId, EpisodeState, EpisodeType, PodcastEpisode, PodcastShow, PodcastStats, ShowType,
 } from '../../core/podcast.ts'
-import { partPlan, type Part } from '../../lib/upload-logic.ts'
 
 /** Corps de POST et PATCH /api/cm/podcasts : champs de l'émission, tous facultatifs en modification. */
 export type ShowInput = Partial<Pick<PodcastShow, 'org_id' | 'slug' | 'title' | 'subtitle' | 'description' | 'author'
   | 'owner_name' | 'owner_email' | 'language' | 'categories' | 'explicit' | 'show_type' | 'website' | 'copyright' | 'locked'>>
   & { listings?: Partial<Record<DirectoryId, string | null>> }
 
-/** Son d'un épisode : fichier envoyé ensuite par morceaux, ou vidéo de la bibliothèque de l'espace. */
-export type EpisodeSource = { kind: 'upload'; file_name: string; size: number } | { kind: 'asset'; id: number }
+/** Corps de PATCH /api/cm/podcasts/episodes/{id} : textes, numéros et type (le son ne change pas). */
+export type EpisodeInput = Partial<Pick<PodcastEpisode, 'title' | 'description' | 'episode_number' | 'season_number' | 'episode_type'>>
 
-/** Corps de POST /api/cm/podcasts/{id}/episodes. */
-export type EpisodeInput = Partial<Pick<PodcastEpisode, 'title' | 'description' | 'publish_at' | 'episode_number'
-  | 'season_number' | 'episode_type'>> & { publish_now?: boolean; source?: EpisodeSource }
+/** Clé de la fiche du compte d'une émission (« podcast:12 », route /account-sheet/[key]). */
+export const showAccountKey = (id: number) => `podcast:${id}`
 
-export interface EpisodeFields {
-  title: string
-  description: string
-  episode_number: number | null
-  season_number: number | null
-  episode_type: EpisodeType
-}
+/** Ce que la personne peut faire dans la fiche : les réglages de l'émission sont au propriétaire seul (`can_manage` de
+ *  l'émission ; absent d'une API qui ne le donne pas : `manage`, can_manage du compte) ; ses épisodes se modifient et
+ *  se retirent dès qu'elle peut publier dessus (`can_edit`). */
+export const showRights = (manage: boolean, show: Pick<PodcastShow, 'can_edit' | 'can_manage'> | null) =>
+  ({ settings: show?.can_manage ?? manage, episodes: !!show?.can_edit })
 
-/** Sortie de l'épisode : à une date, dès qu'il est prêt, ou hors du flux. */
-export type When = 'later' | 'now' | 'draft'
+// Modification d'un épisode
 
-export function episodeBody(f: EpisodeFields, when: When, at: Date): EpisodeInput {
-  if (when === 'now') return { ...f, publish_now: true }
-  return { ...f, publish_at: when === 'later' ? at.toISOString() : null }
-}
+/** Valeurs saisies ; `number` et `season` restent du texte jusqu'à l'enregistrement. */
+export interface EpisodeEdit { title: string; description: string; number: string; season: string; type: EpisodeType }
+
+export const episodeEdit = (ep: Pick<PodcastEpisode, 'title' | 'description' | 'episode_number' | 'season_number' | 'episode_type'>): EpisodeEdit => ({
+  title: ep.title, description: ep.description, number: ep.episode_number?.toString() ?? '',
+  season: ep.season_number?.toString() ?? '', type: ep.episode_type,
+})
 
 /** Champ numérique saisi : vide → null ; un texte qui n'est pas un entier est refusé ensuite par episodeProblems. */
 export const numberOrNull = (s: string): number | null => (s.trim() ? Number(s.trim()) : null)
 
-/** Valeurs proposées pour un nouvel épisode : numéro suivant pour une émission en série, rien sinon. */
-export function suggestedEpisodeNumber(show: Pick<PodcastShow, 'show_type' | 'episodes'>): string {
-  if (show.show_type !== 'serial') return ''
-  return String((show.episodes || []).reduce((m, e) => Math.max(m, e.episode_number || 0), 0) + 1)
+/** Corps de la modification, ou le premier refus (clé française) avant tout appel. */
+export function episodeEditBody(d: EpisodeEdit): { body: EpisodeInput; error?: undefined } | { error: string } {
+  const body = { title: d.title.trim(), description: d.description, episode_number: numberOrNull(d.number),
+    season_number: numberOrNull(d.season), episode_type: d.type }
+  const problems = episodeProblems(body)
+  return problems.length ? { error: EPISODE_PROBLEM_TEXT[problems[0]] } : { body }
 }
 
-export const FILE_MISSING = 'Choisissez le fichier son (MP3 ou M4A) ou une vidéo.'
-export const ASSET_MISSING = 'Choisissez une vidéo de la bibliothèque.'
-export const WHEN_PAST = 'Choisissez une heure de sortie à venir.'
+/** Publication d'où vient l'épisode (fiche de publication), ou null. */
+export const episodePostId = (ep: Pick<PodcastEpisode, 'source'>): number | null =>
+  ep.source?.kind === 'post' && typeof ep.source.id === 'number' ? ep.source.id : null
 
-/** Sortie choisie dans le formulaire : `at` ne compte que pour `later`. */
-export interface Release { when: When; at: Date }
+// Fichier son d'une publication « Son »
 
-/** Premier refus d'un nouvel épisode avant tout appel (clé française), ou null. */
-export function episodeFormProblem(f: EpisodeFields, source: 'file' | 'asset', hasFile: boolean, assetId: number | null,
-  release: Release, now: Date = new Date()): string | null {
-  const problems = episodeProblems(f)
-  if (problems.length) return EPISODE_PROBLEM_TEXT[problems[0]]
-  if (source === 'file' && !hasFile) return FILE_MISSING
-  if (source === 'asset' && !assetId) return ASSET_MISSING
-  if (release.when === 'later' && !(release.at.getTime() > now.getTime())) return WHEN_PAST
-  return null
-}
-
-// Fichier son
-
-export const UNSUPPORTED_FILE = 'Fichier non pris en charge : MP3, M4A, MP4 ou MOV.'
+export const UNSUPPORTED_SOUND = 'Son non pris en charge : MP3 ou M4A.'
 export const EMPTY_FILE = 'Fichier vide ou illisible.'
 
-/** Types proposés par le sélecteur de fichiers du téléphone (son MP3 ou M4A, vidéo MP4 ou MOV) ; un M4A est déclaré
- *  sous l'un des quatre types audio/mp4, audio/x-m4a, audio/m4a ou audio/mp4a-latm selon le téléphone. */
-export const AUDIO_PICKER_TYPES = ['audio/mpeg', 'audio/mp4', 'audio/x-m4a', 'audio/m4a', 'audio/mp4a-latm', 'audio/aac',
-  'video/mp4', 'video/quicktime']
+/** Types proposés par le sélecteur de fichiers du téléphone pour un son MP3 ou M4A ; un M4A est déclaré sous l'un
+ *  des types audio/mp4, audio/x-m4a, audio/m4a ou audio/mp4a-latm selon le téléphone. */
+export const AUDIO_PICKER_TYPES = ['audio/mpeg', 'audio/mp4', 'audio/x-m4a', 'audio/m4a', 'audio/mp4a-latm']
 
 export interface PickedFile { uri: string; name?: string | null; size: number; type?: string | null }
 
-/** Nom déclaré au serveur : celui du sélecteur, sinon la fin de l'uri (une vidéo de la galerie peut ne pas en avoir). */
+/** Nom déclaré au serveur : celui du sélecteur, sinon la fin de l'uri. */
 export function pickedName(f: Pick<PickedFile, 'uri' | 'name'>): string {
   const given = (f.name || '').trim()
   if (given) return given
@@ -85,97 +71,16 @@ export function pickedName(f: Pick<PickedFile, 'uri' | 'name'>): string {
   try { return decodeURIComponent(last) || 'episode' } catch { return last || 'episode' }
 }
 
-export type FileChoice =
-  | { kind: 'audio' | 'video'; source: Extract<EpisodeSource, { kind: 'upload' }>; error?: undefined }
-  | { error: string }
-
-/** Fichier choisi : son ou vidéo accepté avec la source à déclarer, sinon le message du refus. */
-export function chooseFile(f: PickedFile): FileChoice {
+/** Son choisi : nom et taille à déclarer, sinon le message du refus. Sans extension (fichier d'un fournisseur
+ *  Android), le type déclaré par le téléphone décide. */
+export function chooseSound(f: PickedFile): { name: string; size: number; error?: undefined } | { error: string } {
   const name = pickedName(f)
-  const kind = audioFileKind({ name, type: f.type || undefined })
-  if (!kind) return { error: UNSUPPORTED_FILE }
+  const ext = (/\.([a-z0-9]+)$/i.exec(name)?.[1] || '').toLowerCase()
+  const audio = ext ? AUDIO_EXTENSIONS.includes(ext) : AUDIO_PICKER_TYPES.includes((f.type || '').toLowerCase())
+  if (!audio) return { error: UNSUPPORTED_SOUND }
   if (!(f.size > 0)) return { error: EMPTY_FILE }
-  return { kind, source: { kind: 'upload', file_name: name, size: f.size } }
+  return { name, size: f.size }
 }
-
-// Envoi par morceaux
-
-export type UploadState = NonNullable<PodcastEpisode['upload']>
-
-/** Morceaux que le serveur n'a pas reçus en entier (reprise d'un envoi coupé ; aucun si le fichier est complet). */
-export const partsToSend = (up: UploadState): Part[] =>
-  partPlan(up.size, up.part_size).filter(p => p.start + p.length > up.received_bytes)
-
-/** Part du fichier envoyée une fois le morceau `p` reçu (0 à 1). */
-export const sentShare = (p: Part, size: number) => (size > 0 ? Math.min(1, (p.start + p.length) / size) : 1)
-
-/** Suite d'un envoi d'après l'épisode relu au serveur : `nothing`, il n'attend plus de fichier ; `refused`, il en attend
- *  un sans taille (le serveur ne donne `upload` que pour un fichier déclaré non vide) ; `send`, les morceaux manquants
- *  (aucun : seulement /complete) et la part déjà reçue. */
-export type ResumePlan =
-  | { kind: 'nothing' }
-  | { kind: 'refused'; error: string }
-  | { kind: 'send'; upload: UploadState; parts: Part[]; share: number }
-
-export function resumePlan(ep: Pick<PodcastEpisode, 'audio_state' | 'upload'>): ResumePlan {
-  if (ep.audio_state !== 'receiving') return { kind: 'nothing' }
-  const up = ep.upload
-  if (!up) return { kind: 'refused', error: EMPTY_FILE }
-  return { kind: 'send', upload: up, parts: partsToSend(up), share: up.size > 0 ? Math.min(1, up.received_bytes / up.size) : 1 }
-}
-
-// Envoi interrompu
-
-/** Codes posés dans `data.code` des erreurs d'envoi par api.ts : arrêt demandé, fichier illisible, morceaux que le
- *  serveur attend encore (un 409 sur un épisode qui attend toujours son fichier : la reprise relit où il en est). */
-export const UPLOAD_CANCELLED = 'cancelled'
-export const UPLOAD_UNREADABLE = 'unreadable'
-export const UPLOAD_OUT_OF_SYNC = 'out_of_sync'
-
-export const UPLOAD_STOPPED = 'Envoi arrêté. « Reprendre l’envoi » repart où il s’est arrêté.'
-export const UPLOAD_CUT = 'Envoi coupé ({error}). « Reprendre l’envoi » repart où il s’est arrêté.'
-export const UPLOAD_RESELECT = 'Fichier illisible : choisissez-le à nouveau.'
-export const UPLOAD_OTHER_FILE = 'Ce n’est pas le fichier de l’épisode ({size} attendus) : choisissez le même.'
-
-/** Suite d'un envoi qui a échoué : `resume`, la reprise est proposée (arrêt, coupure réseau ou serveur) avec le texte
- *  et ses variables ; `reselect`, le fichier n'est plus lisible et doit être choisi à nouveau ; `finished`, le serveur
- *  n'attend plus de fichier (409) et il n'y a rien à reprendre ; `failed`, refus du serveur montré tel quel. */
-export type UploadFailure =
-  | { kind: 'resume'; text: string; vars?: Record<string, string> }
-  | { kind: 'reselect'; text: string }
-  | { kind: 'finished' }
-  | { kind: 'failed'; message: string }
-
-export function uploadFailure(e: unknown): UploadFailure {
-  const err = (e || {}) as { status?: unknown; message?: unknown; data?: { code?: unknown } }
-  const code = err.data?.code
-  const message = typeof err.message === 'string' ? err.message : ''
-  if (code === UPLOAD_CANCELLED) return { kind: 'resume', text: UPLOAD_STOPPED }
-  if (code === UPLOAD_UNREADABLE) return { kind: 'reselect', text: UPLOAD_RESELECT }
-  const status = typeof err.status === 'number' ? err.status : 0
-  if (status === 409 && code !== UPLOAD_OUT_OF_SYNC) return { kind: 'finished' }
-  if (status === 0 || status >= 500 || code === UPLOAD_OUT_OF_SYNC) return { kind: 'resume', text: UPLOAD_CUT, vars: { error: message } }
-  return { kind: 'failed', message }
-}
-
-/** Suite d'un 409 sur un morceau ou sur /complete, d'après l'épisode relu (`after`, null si la relecture a échoué) :
- *  `done`, il n'attend plus de fichier et revient tel quel ; `resume`, il en attend encore, ou on ne sait pas où il en
- *  est : l'erreur part avec UPLOAD_OUT_OF_SYNC pour que la reprise relise l'épisode. */
-export function conflictOutcome<E extends Pick<PodcastEpisode, 'audio_state'>>(after: E | null):
-  { kind: 'done'; episode: E } | { kind: 'resume' } {
-  return after && after.audio_state !== 'receiving' ? { kind: 'done', episode: after } : { kind: 'resume' }
-}
-
-/** Suite de la création d'un épisode : `upload`, son fichier part ; `added`, il n'y a rien à envoyer (vidéo de la
- *  bibliothèque) ; `reload`, la feuille a été fermée pendant la création : rien ne part, la fiche se relit et
- *  l'épisode attend son fichier. */
-export function afterCreate(withFile: boolean, closed: boolean): 'upload' | 'added' | 'reload' {
-  if (!withFile) return 'added'
-  return closed ? 'reload' : 'upload'
-}
-
-/** Fichier choisi à nouveau pour reprendre un envoi : il doit avoir exactement la taille déclarée à la création. */
-export const reselectProblem = (size: number, expected: number): string | null => (size === expected ? null : UPLOAD_OTHER_FILE)
 
 // Image de l'émission
 

@@ -10,7 +10,8 @@ import { Link, useNavigate } from 'react-router-dom'
 import { ALL, getPosts, PLATFORM_LABEL, PLATFORMS, type Platform } from '../api'
 import { CM_PLATFORMS, platformsWhere, upgradeOf } from '../platforms'
 import { getNotifications, readNotifications, type Notif, type NotifKind } from '../api/notifications'
-import { canReconnect, type ManagedAccount } from '../api/comptes'
+import { type ManagedAccount } from '../api/comptes'
+import { canReconnectAccount } from '../pages/accounts-logic'
 import { notifLinks } from '../core/notifications'
 import { useSession } from '../session'
 import { ReconnectDialog } from './ReconnectDialog'
@@ -142,7 +143,7 @@ export function NotificationBell() {
   // Seulement les comptes que la personne peut reconnecter (même règle que la connexion côté serveur) : un compte
   // partagé avec elle se reconnecte chez son propriétaire, rien à faire ici.
   for (const a of accounts) {
-    if (!canReconnect(a as ManagedAccount)) continue
+    if (!canReconnectAccount(a as ManagedAccount)) continue
     if (a.needs_reconnect) todo.push({ key: `r${a.platform}${a.id}`, icon: 'link', platform: a.platform, title: t('{platform} à reconnecter', { platform: PLATFORM_LABEL[a.platform] }),
       text: `${a.name || ''} · ${t('les publications sur ce compte sont en pause')}`, go: () => { setOpen(false); setReco({ platform: a.platform, accountId: a.id }) } })
     else if ((a.missing_scopes?.length ?? 0) > 0) todo.push({ key: `u${a.platform}${a.id}`, icon: 'link', platform: a.platform,

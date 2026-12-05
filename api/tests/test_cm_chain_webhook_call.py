@@ -6,6 +6,7 @@ import hashlib
 import hmac
 import json
 import logging
+import time
 
 import httpx
 import pytest
@@ -57,8 +58,9 @@ def test_public_https_url_is_accepted(url):
     assert webhook.url_refusal(url) is None
 
 
-def test_one_attempt_per_pass_and_brick_passes_registry():
+def test_three_attempts_under_30_s_and_brick_passes_registry():
     assert webhook.ATTEMPTS == 3 and webhook.BACKOFF_S == (1, 2) and webhook.ATTEMPT_S <= 8
+    assert webhook.ATTEMPTS * webhook.ATTEMPT_S + sum(webhook.BACKOFF_S) < 30
     assert check(CALL) == [] and CALL.effect == "external" and CALL.cost.units == {"http_out": 1}
 
 
@@ -114,7 +116,9 @@ def _params(**extra):
 
 
 async def _passes(ctx, params) -> list:
-    """Passages de l'étape jusqu'à son issue, chaque reprise avec l'état `again` du précédent, comme le moteur."""
+    """Passages de l'étape jusqu'à son issue, chaque reprise avec l'état `again` du précédent, comme le moteur ;
+    échéance du tick passée : aucun nouvel essai sur place."""
+    ctx.deadline = time.monotonic()
     outs = []
     while len(outs) < webhook.ATTEMPTS + 1:
         outs.append(await CALL.run(ctx, params))
@@ -203,6 +207,7 @@ async def test_slow_resolution_counts_in_the_attempt_deadline(ctx, monkeypatch):
 
     monkeypatch.setattr(safe_fetch, "resolve_public_ip", slow_resolve)
     monkeypatch.setattr(webhook, "ATTEMPT_S", 0.3)
+    ctx.deadline = time.monotonic()
     loop = asyncio.get_running_loop()
     started = loop.time()
     out = await CALL.run(ctx, _params())

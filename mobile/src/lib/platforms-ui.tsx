@@ -13,8 +13,9 @@ import { Row, Txt } from '../ui/kit'
 import { useTheme } from '../ui/theme'
 import { accKey, FB_FORMAT_LABEL, KIND_LABEL, THREADS_REPLY_LABEL, YT_PRIVACY } from '../features/planning/compose'
 import { openLink } from '../features/planning/media'
-import { FacebookPanel, InstaPanel, ThreadsPanel, TikTokPanel, YouTubePanel, type Common, type Media } from '../features/planning/Panels'
-import type { CreatorState, FacebookOpts, InstaOpts, Opts, Platform, ThreadsOpts, TikTokOpts, YouTubeOpts } from './platforms'
+import { FacebookPanel, InstaPanel, PodcastPanel, ThreadsPanel, TikTokPanel, YouTubePanel, type Common, type Media } from '../features/planning/Panels'
+import { EPISODE_TYPE_LABEL } from '../core/podcast.ts'
+import type { CreatorState, FacebookOpts, InstaOpts, Opts, Platform, PodcastOpts, ThreadsOpts, TikTokOpts, YouTubeOpts } from './platforms'
 
 /** Ce que le Composer donne au panneau d'options d'un compte. */
 export interface PanelProps {
@@ -82,6 +83,14 @@ export const PLATFORM_UI: Record<Platform, PlatformUi> = {
     detail: () => ` · ${t('Page')}`,
     summary: (o, kind) => (kind === 'video' ? t(FB_FORMAT_LABEL[(o as FacebookOpts).format]) : `${t('Page Facebook')} · ${t(KIND_LABEL[kind]).toLowerCase()}`),
     panel: p => <FacebookPanel o={p.o as FacebookOpts} busy={p.busy} set={p.set} common={p.common} kind={p.kind} max={p.config?.facebook_description_max || 5000} />,
+  },
+  podcast: {
+    detail: () => ` · ${t('Épisode')}`,
+    summary: o => {
+      const pd = o as PodcastOpts
+      return [pd.episode.trim() ? t('Épisode {n}', { n: pd.episode.trim() }) : '', t(EPISODE_TYPE_LABEL[pd.type]).toLowerCase()].filter(Boolean).join(' · ')
+    },
+    panel: p => <PodcastPanel o={p.o as PodcastOpts} busy={p.busy} set={p.set} common={p.common} />,
   },
 }
 
