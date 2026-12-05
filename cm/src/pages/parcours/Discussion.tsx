@@ -724,7 +724,7 @@ function Schedule(props: ActionProps) {
     setCi(c => ({ ...c, [keyOf(acc)]: 'loading' }))
     creatorInfo(acc.id).then(x => setCi(c => ({ ...c, [keyOf(acc)]: x }))).catch(e => setCi(c => ({ ...c, [keyOf(acc)]: { error: (e as Error).message } })))
   }, [key]) // eslint-disable-line react-hooks/exhaustive-deps -- relu quand le compte choisi change ; acc en dérive et ci est lu à ce moment (un compte déjà lu ne se relit pas)
-  const problem = useMemo(() => {
+  const problem = (() => {
     if (!acc || !o) return t('connectez un compte qui peut publier')
     // Problème du compte dans le parcours (TikTok : options du créateur, visibilité ; YouTube : public enfant).
     const p = COMPOSER[acc.platform].journey?.problem(o, ci[keyOf(acc)])
@@ -733,7 +733,7 @@ function Schedule(props: ActionProps) {
     if (p === 'privacy') return t('choisissez qui peut voir la vidéo')
     if (p === 'kids') return t('indiquez si la vidéo est conçue pour les enfants')
     return ''
-  }, [acc, o, ci])
+  })()
   const go = async () => {
     if (!acc || !o || problem) return
     setBusy(true); setErr('')
