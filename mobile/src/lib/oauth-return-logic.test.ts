@@ -13,7 +13,7 @@ test('natif : adresse de chapote.fr gardée', () => {
   assert.equal(callbackPage('tiktok', 'https://cm.chapote.fr/tiktok/callback', false), 'https://cm.chapote.fr/tiktok/callback')
 })
 
-test('natif : toute autre adresse remplacée par le retour de cm.chapote.fr', () => {
+test('natif : toute autre adresse donne le retour de cm.chapote.fr', () => {
   const bad = ['https://evil.example/x', 'https://chapote.fr.evil.example/', 'javascript:alert(1)', 'http://chapote.fr/x',
     'https://cm.chapote.fr/x?u=1', 'https://chapote.fr/tiktok/callback#https://evil.example', '', undefined]
   for (const url of bad)
