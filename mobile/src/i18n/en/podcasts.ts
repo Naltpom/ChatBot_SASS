@@ -1,5 +1,6 @@
 // Traductions anglaises (clé = texte français exact passé à t()).
-// Podcasts (features/podcasts/) : textes des écrans, et ceux passés à t() par variable, contrôlés par
+// Podcasts (features/podcasts/, plateforme Podcast des registres lib/platforms.ts et lib/platforms-ui.tsx) : textes
+// des écrans, et ceux passés à t() par variable, contrôlés par
 // features/podcasts/i18n.test.ts : libellés, problèmes et étapes d'inscription de core/podcast.ts, refus de
 // features/podcasts/logic.ts, libellé et états d'un épisode dans l'agenda (GET /api/cm/calendar).
 const EN: Record<string, string> = {
@@ -148,5 +149,15 @@ const EN: Record<string, string> = {
   'L’épisode est créé ; il attend la fin de l’envoi du fichier pour entrer dans le flux.': 'The episode is created; it enters the feed once the file upload is complete.',
   'Le brouillon reste hors du flux.': 'A draft stays out of the feed.',
   'L’épisode entre dans le flux dès que le son est prêt ; les plateformes le relèvent ensuite (de quelques minutes à quelques heures).': 'The episode enters the feed as soon as the audio is ready; platforms pick it up afterwards (a few minutes to a few hours).',
+  'Une émission dont cm sert le flux RSS, à inscrire une fois sur Spotify, Apple Podcasts, Deezer, Amazon Music et YouTube.': 'A show whose RSS feed cm serves, to submit once to Spotify, Apple Podcasts, Deezer, Amazon Music and YouTube.',
+  'Émission de podcast': 'Podcast show',
+  'Titre de l’épisode': 'Episode title',
+  'Description de l’épisode': 'Episode description',
+  'Type d’épisode': 'Episode type',
+  'Contenu explicite': 'Explicit content',
+  'Comme l’émission': 'Same as the show',
+  'Épisode {n}': 'Episode {n}',
+  'Son': 'Audio',
+  'écoutes': 'listens',
 }
 export default EN

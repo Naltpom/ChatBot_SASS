@@ -383,7 +383,8 @@ export function resultMessage(a: PlanningAction, r: StepsResult, t: Translate): 
 // --- affichage par nature et chiffres ---
 /** Chiffres d'une publication sur une carte de plateforme (sans `followers`, chiffre du compte), dans cet ordre. */
 export const POST_METRICS: readonly Exclude<StatMetric, 'followers'>[] = ['views', 'likes', 'comments', 'shares', 'saves']
-/** Libellés courts déjà traduits par les projets (cartes de la fiche de publication). */
+/** Libellés courts déjà traduits par les projets (cartes de la fiche de publication) ; une plateforme peut nommer
+ *  autrement un chiffre (registre : metricShort). */
 export const METRIC_SHORT: Record<Exclude<StatMetric, 'followers'>, string> = {
   views: 'vues', likes: 'j’aime', comments: 'comm.', shares: 'partages', saves: 'enreg.',
 }
@@ -396,7 +397,7 @@ export function cardMetrics(platform: string, values: Partial<Record<StatMetric,
   const list = declared && declared.length ? declared : isPlatform(platform) ? platformDef(platform).metrics : null
   return POST_METRICS
     .filter(m => (list ? list.includes(m) : values[m] != null))
-    .map(m => ({ metric: m, label: METRIC_SHORT[m], value: values[m] ?? null }))
+    .map(m => ({ metric: m, label: (isPlatform(platform) && platformDef(platform).metricShort?.[m]) || METRIC_SHORT[m], value: values[m] ?? null }))
 }
 
 /** Chiffres MONTRÉS sur une carte de plateforme : ceux de cardMetrics, mais un chiffre pas encore relevé (null) n'est

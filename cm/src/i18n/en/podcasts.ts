@@ -1,5 +1,6 @@
 // Traductions anglaises (clé = texte français exact passé à t()).
-// Podcasts : écran pages/podcasts/, Stats → Podcasts, carte du planning (components/PlanningExtra.tsx),
+// Podcasts : écran pages/podcasts/, Stats → Podcasts, carte du planning (components/PlanningExtra.tsx), plateforme
+// Podcast des registres (platforms.ts, composer/podcast.tsx),
 // et textes de core/podcast.ts passés à t() par variable (libellés, problèmes, étapes d'inscription, contrôlés par
 // podcast-i18n.test.ts) ; messages « ce qui manque » du serveur (api/src/services/cm_podcast_feed.py).
 const EN: Record<string, string> = {
@@ -162,5 +163,15 @@ const EN: Record<string, string> = {
   'Collez l’adresse du flux et envoyez.': 'Paste the feed URL and submit.',
   'Les applis libres (Podverse, Fountain, Castamatic…) trouvent l’émission dans la foulée.': 'Open apps (Podverse, Fountain, Castamatic…) find the show right away.',
   'Immédiat.': 'Immediate.',
+  'Une émission dont cm sert le flux RSS, à inscrire une fois sur Spotify, Apple Podcasts, Deezer, Amazon Music et YouTube.': 'A show whose RSS feed cm serves, to submit once to Spotify, Apple Podcasts, Deezer, Amazon Music and YouTube.',
+  'Émission de podcast': 'Podcast show',
+  'Titre de l’épisode': 'Episode title',
+  'Description de l’épisode': 'Episode description',
+  'Type d’épisode': 'Episode type',
+  'Contenu explicite': 'Explicit content',
+  'Comme l’émission': 'Same as the show',
+  'Épisode de {name}': 'Episode of {name}',
+  'Son': 'Audio',
+  'écoutes': 'listens',
 }
 export default EN

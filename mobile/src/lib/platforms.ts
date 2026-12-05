@@ -19,6 +19,7 @@
 // pas de React Native ni de traduction ici. Les textes sont des clés françaises, traduites par l'écran (t()).
 import type { Account, Config, CreatorInfo } from './api'
 import { PLATFORM_IDS, isPlatform, platformDef, platformsWhere, type Platform, type PostKind } from '../core/platforms.ts'
+import { EPISODE_PROBLEM_TEXT, EPISODE_TYPE_LABEL, EPISODE_TYPES, TITLE_MAX, episodeProblems, type EpisodeType } from '../core/podcast.ts'
 
 export * from '../core/platforms.ts'
 
@@ -45,7 +46,10 @@ export const TRIAL_MAX = 3
 export interface ThreadsOpts { text: string; replyControl: string; topicTag: string; link: string; igStory?: boolean }
 /** Page Facebook : description, titre (vidéo), format (auto = Reel de 3 à 90 s, sinon vidéo), lien (publication texte). */
 export interface FacebookOpts { description: string; title: string; format: 'auto' | 'reel' | 'video'; link: string }
-export type Opts = TikTokOpts | YouTubeOpts | InstaOpts | ThreadsOpts | FacebookOpts
+/** Podcast : épisode de l'émission. Numéros gardés en texte tels que saisis ; `explicit` vide : le réglage de
+ *  l'émission. */
+export interface PodcastOpts { title: string; description: string; episode: string; season: string; type: EpisodeType; explicit: '' | 'yes' | 'no' }
+export type Opts = TikTokOpts | YouTubeOpts | InstaOpts | ThreadsOpts | FacebookOpts | PodcastOpts
 export type CreatorState = CreatorInfo | 'loading' | { error: string }
 
 export const THREADS_REPLY_CONTROLS = ['everyone', 'accounts_you_follow', 'mentioned_only', 'parent_post_author_only', 'followers_only'] as const
@@ -68,6 +72,13 @@ export const threadsLength = (s: string) => s.length
 /** Texte qui partira sur Threads : le sien, sinon la légende commune, sinon le titre. */
 export const threadsText = (o: Pick<ThreadsOpts, 'text'>, caption: string, title: string) => (o.text || caption || title).trim()
 const httpsOk = (v: string) => !v.trim() || /^https:\/\/\S+\.\S+$/i.test(v.trim())
+/** Numéro d'épisode ou de saison saisi : null s'il est vide (NaN s'il n'est pas un nombre : refusé par episodeProblems). */
+export const episodeNumber = (s: string): number | null => (s.trim() ? Number(s.trim()) : null)
+/** Options d'épisode telles que l'API les reprend (titre et description : sinon ceux de la publication). */
+const podcastDraft = (o: PodcastOpts, title: string, caption: string) => ({
+  title: o.title || title, description: o.description || caption || title,
+  episode_number: episodeNumber(o.episode), season_number: episodeNumber(o.season), episode_type: o.type,
+})
 
 // ——— Forme d'une entrée ———
 
@@ -515,6 +526,70 @@ export const APP_PLATFORMS: Record<Platform, AppPlatform> = {
         ...(extra.kind === 'video' ? [['Format', FB_FORMAT_LABEL[f.format]] as Row] : []),
         ...(extra.kind === 'text' && f.link.trim() ? [['Lien', f.link.trim()] as Row] : []),
       ],
+    },
+  },
+
+  podcast: {
+    color: { light: '#8940fa', dark: '#a97bff' },
+    logo: {
+      parts: [
+        ['rect', { x: '1.5', y: '1.5', width: '21', height: '21', rx: '6', fill: '#8940FA' }],
+        ['rect', { x: '9.6', y: '5', width: '4.8', height: '8.6', rx: '2.4', fill: '#fff' }],
+        ['path', { d: 'M7.2 11.4a4.8 4.8 0 0 0 9.6 0M12 16.2V19', fill: 'none', stroke: '#fff', strokeWidth: '1.6', strokeLinecap: 'round' }],
+      ],
+    },
+    connectHint: 'Une émission dont cm sert le flux RSS, à inscrire une fois sur Spotify, Apple Podcasts, Deezer, Amazon Music et YouTube.',
+    // Pas d'OAuth : l'émission se crée par un formulaire, sans retour d'une plateforme.
+    hideHintWhenFirst: false, reconnectHint: false, unavailable: MODULE_UNAVAILABLE, appCallback: false, kindLabel: 'Émission de podcast',
+    // Une émission n'a pas de permissions à accepter : textes génériques, jamais montrés.
+    upgrade: { ...UPGRADE, text: THREADS_UPGRADE_TEXT },
+    sheet: {
+      ownLabel: 'Description de l’épisode',
+      diffs: o => [
+        ...(o.title ? [['Titre de l’épisode', String(o.title)] as Row] : []),
+        ...(o.episode_number ? [['N° d’épisode', String(o.episode_number)] as Row] : []),
+        ...(o.season_number ? [['Saison', String(o.season_number)] as Row] : []),
+        ...(o.episode_type && o.episode_type !== 'full' ? [['Type d’épisode', EPISODE_TYPE_LABEL[o.episode_type as EpisodeType] ?? String(o.episode_type)] as Row] : []),
+        ...(typeof o.explicit === 'boolean' ? [['Contenu explicite', yes(o.explicit)] as Row] : []),
+      ],
+      edit: { label: 'Titre de l’épisode', max: TITLE_MAX, multiline: false },
+      manualTexts: (o, common) => {
+        const out: Row[] = []
+        if (o.title) out.push(['Titre de l’épisode', String(o.title)])
+        const d = String(o.description || common || '').trim()
+        if (d) out.push(['Description de l’épisode', d])
+        return out
+      },
+    },
+    composer: {
+      defaults: () => ({ title: '', description: '', episode: '', season: '', type: 'full', explicit: '' }),
+      fromApi: (v, b: PodcastOpts): PodcastOpts => {
+        const type = str(v.episode_type), explicit = bool(v.explicit)
+        return { ...b, title: str(v.title) ?? b.title, description: str(v.description) ?? b.description,
+          episode: num(v.episode_number)?.toString() ?? b.episode, season: num(v.season_number)?.toString() ?? b.season,
+          type: type && (EPISODE_TYPES as string[]).includes(type) ? type as EpisodeType : b.type,
+          explicit: explicit === undefined ? b.explicit : explicit ? 'yes' : 'no' }
+      },
+      toApi: (o: PodcastOpts) => {
+        const episode = episodeNumber(o.episode), season = episodeNumber(o.season)
+        return {
+          ...(o.title.trim() ? { title: o.title.trim() } : {}), ...(o.description.trim() ? { description: o.description } : {}),
+          ...(episode != null ? { episode_number: episode } : {}), ...(season != null ? { season_number: season } : {}),
+          episode_type: o.type, ...(o.explicit ? { explicit: o.explicit === 'yes' } : {}) }
+      },
+      problems: (o: PodcastOpts, s) => episodeProblems(podcastDraft(o, s.title, s.caption)).map(p => EPISODE_PROBLEM_TEXT[p]),
+      needsOptions: () => false,
+      recap: (o: PodcastOpts, common) => {
+        const d = podcastDraft(o, common.title, common.caption)
+        return [
+          ['Titre', d.title.trim() || '—'],
+          ['Description', d.description.trim() || '—'],
+          ...(o.episode.trim() ? [['N° d’épisode', o.episode.trim()] as Row] : []),
+          ...(o.season.trim() ? [['Saison', o.season.trim()] as Row] : []),
+          ['Type d’épisode', EPISODE_TYPE_LABEL[o.type]],
+          ['Contenu explicite', o.explicit ? yes(o.explicit === 'yes') : 'Comme l’émission'],
+        ]
+      },
     },
   },
 }

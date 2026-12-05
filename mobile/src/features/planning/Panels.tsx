@@ -17,6 +17,8 @@ import {
 } from './compose'
 import { Check, Choice } from './ui'
 import { useSession } from '../../lib/session'
+import { DESCRIPTION_MAX, EPISODE_TYPE_LABEL, EPISODE_TYPES, TITLE_MAX } from '../../core/podcast.ts'
+import type { PodcastOpts } from '../../lib/platforms'
 import { FramePicker } from './FramePicker'
 
 /** Vidéo de la publication, pour choisir la miniature dans ses images. */
@@ -247,6 +249,31 @@ export function FacebookPanel({ o, busy, set, common, kind, max = 5000 }: { o: F
         <Field label={t('Lien (facultatif)')} value={o.link} editable={!busy} onChangeText={v => set({ link: v })} placeholder="https://…"
           autoCapitalize="none" autoCorrect={false} keyboardType="url" hint={t('Une publication texte demande un texte ou un lien.')} />
       ) : null}
+    </View>
+  )
+}
+
+/** Podcast : l'épisode de l'émission (titre et description : sinon ceux de la publication), numéros, type, contenu
+ *  explicite (vide : le réglage de l'émission). */
+export function PodcastPanel({ o, busy, set, common }: { o: PodcastOpts; busy: boolean; set: (p: Partial<PodcastOpts>) => void; common: Common }) {
+  return (
+    <View style={{ gap: space.sm }}>
+      <Field label={t('Titre de l’épisode')} value={o.title || common.title.slice(0, TITLE_MAX)} editable={!busy} maxLength={TITLE_MAX}
+        onChangeText={v => set({ title: v === common.title ? '' : v })} />
+      <OwnText label={t('Description de l’épisode')} value={o.description} common={common.caption || common.title} onChange={v => set({ description: v })}
+        busy={busy} max={DESCRIPTION_MAX} placeholder={t('Le texte de la publication')} />
+      <Row gap={space.sm}>
+        <View style={{ flex: 1 }}>
+          <Field label={t('N° d’épisode')} value={o.episode} editable={!busy} keyboardType="number-pad" onChangeText={v => set({ episode: v })} placeholder={t('Facultatif.')} />
+        </View>
+        <View style={{ flex: 1 }}>
+          <Field label={t('Saison')} value={o.season} editable={!busy} keyboardType="number-pad" onChangeText={v => set({ season: v })} placeholder={t('Facultatif.')} />
+        </View>
+      </Row>
+      <Choice label={t('Type d’épisode')} value={o.type} disabled={busy} onChange={v => set({ type: v })}
+        options={EPISODE_TYPES.map(v => [v, t(EPISODE_TYPE_LABEL[v])] as [PodcastOpts['type'], string])} />
+      <Choice label={t('Contenu explicite')} value={o.explicit} disabled={busy} onChange={v => set({ explicit: v })}
+        options={[['', t('Comme l’émission')], ['yes', t('Oui')], ['no', t('Non')]]} />
     </View>
   )
 }

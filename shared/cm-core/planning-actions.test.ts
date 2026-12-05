@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   PLANNING_TEXTS, cardMetrics, confirmationOf, listNames, mediaPreview, namesOf, planningActions, refreshAction, resultMessage,
-  runSteps, stepsOf, subjectFromItems, textExcerpt, withPost, type ActionTarget, type PlanningSubject, type Step, type Translate,
+  runSteps, shownMetrics, stepsOf, subjectFromItems, textExcerpt, withPost, type ActionTarget, type PlanningSubject, type Step, type Translate,
 } from './planning-actions.ts'
 
 // t de test : remplace {nom} comme le t des projets (le français est la langue source).
@@ -192,6 +192,15 @@ test('chiffres d\'une carte : ceux que l\'API déclare (Facebook : ni partages n
   // Plateforme inconnue de ce front : seulement les chiffres présents.
   assert.deepEqual(cardMetrics('bluesky', { views: 3, likes: null }).map(m => m.metric), ['views'])
   assert.equal(cardMetrics('tiktok', v)[0].label, 'vues')
+})
+
+test('chiffres d\'une carte podcast : les vues s\'appellent « écoutes », les autres plateformes gardent « vues »', () => {
+  const v = { views: 42, likes: 3, comments: 1, shares: null, saves: null }
+  assert.deepEqual(cardMetrics('podcast', v), [{ metric: 'views', label: 'écoutes', value: 42 }])
+  assert.deepEqual(cardMetrics('podcast', v, ['views']), [{ metric: 'views', label: 'écoutes', value: 42 }])
+  assert.deepEqual(shownMetrics('podcast', { views: null }), [{ metric: 'views', label: 'écoutes', value: null }])
+  for (const p of ['tiktok', 'youtube', 'instagram', 'threads', 'facebook']) assert.equal(cardMetrics(p, v)[0].label, 'vues', p)
+  assert.equal(cardMetrics('bluesky', v)[0].label, 'vues')
 })
 
 test('aperçu par nature : jamais d\'icône vidéo pour une image, un texte ou un carrousel', () => {

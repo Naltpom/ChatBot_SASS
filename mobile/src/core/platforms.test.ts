@@ -2,26 +2,28 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  ACCOUNT_KEY_RE, PLATFORMS, PLATFORM_IDS, can, configEnabled, isPlatform, isPlatformWith, oauthPath, platformDef, platformOfKey,
+  ACCOUNT_KEY_RE, PLATFORMS, PLATFORMS_HEADER, PLATFORMS_HEADER_VALUE, PLATFORM_IDS, can, configEnabled, isOAuth, isPlatform, isPlatformWith, oauthPath, platformDef, platformOfKey,
   platformsWhere, type PlatformWith,
   commentUrl,
 } from './platforms.ts'
 import { PLATFORM_ORDER, parseAccountKey, profileUrl } from './accounts.ts'
 
 test('ordre et noms du registre', () => {
-  assert.deepEqual(PLATFORM_IDS, ['tiktok', 'youtube', 'instagram', 'threads', 'facebook'])
-  assert.deepEqual(PLATFORM_ORDER, ['tiktok', 'youtube', 'instagram', 'threads', 'facebook'])
-  assert.deepEqual(PLATFORMS.map(d => d.label), ['TikTok', 'YouTube', 'Instagram', 'Threads', 'Facebook'])
+  assert.deepEqual(PLATFORM_IDS, ['tiktok', 'youtube', 'instagram', 'threads', 'facebook', 'podcast'])
+  assert.deepEqual(PLATFORM_ORDER, ['tiktok', 'youtube', 'instagram', 'threads', 'facebook', 'podcast'])
+  assert.deepEqual(PLATFORMS.map(d => d.label), ['TikTok', 'YouTube', 'Instagram', 'Threads', 'Facebook', 'Podcast'])
   assert.deepEqual(PLATFORMS.map(d => d.signupHint),
-    ['Compte TikTok', 'Chaîne YouTube (Shorts)', 'Compte pro ou créateur', 'Profil Threads', 'Page Facebook'])
+    ['Compte TikTok', 'Chaîne YouTube (Shorts)', 'Compte pro ou créateur', 'Profil Threads', 'Page Facebook', 'Émission de podcast'])
   assert.ok(isPlatform('threads') && !isPlatform('drive') && !isPlatform(undefined) && !isPlatform('toString'))
   assert.equal(platformDef('facebook').id, 'facebook')
 })
 
-test('clé de compte : même motif que /^(tiktok|youtube|instagram|threads|facebook):(\\d{1,10})$/', () => {
-  assert.equal(ACCOUNT_KEY_RE.source, /^(tiktok|youtube|instagram|threads|facebook):(\d{1,10})$/.source)
+test('clé de compte : même motif que /^(tiktok|youtube|instagram|threads|facebook|podcast):(\\d{1,10})$/', () => {
+  assert.equal(ACCOUNT_KEY_RE.source, /^(tiktok|youtube|instagram|threads|facebook|podcast):(\d{1,10})$/.source)
   assert.equal(ACCOUNT_KEY_RE.flags, '')
   assert.deepEqual(parseAccountKey('threads:12'), { platform: 'threads', id: 12 })
+  assert.ok(ACCOUNT_KEY_RE.test('podcast:3'))
+  assert.deepEqual(parseAccountKey('podcast:3'), { platform: 'podcast', id: 3 })
   assert.deepEqual(parseAccountKey('facebook:0001'), { platform: 'facebook', id: 1 })
   for (const bad of ['drive:1', 'tiktok:', 'tiktok:12345678901', ' tiktok:1', 'TIKTOK:1', null, undefined, ''])
     assert.equal(parseAccountKey(bad), null)
@@ -43,34 +45,58 @@ test('lien de profil : valeurs d\'avant le registre', () => {
   assert.equal(profileUrl({ platform: 'youtube', handle: 'a/b' }), 'https://www.youtube.com/@a%2Fb')
   assert.equal(profileUrl({ platform: 'youtube', username: 'x' }), null)
   assert.equal(profileUrl({ platform: 'drive', username: 'x' }), null)
+  assert.equal(profileUrl({ platform: 'podcast', username: 'contes' }), null)
 })
 
 test('capacités et routes communes', () => {
   assert.deepEqual(platformsWhere(d => d.oauth === 'meta'), ['instagram', 'threads', 'facebook'])
-  assert.deepEqual(platformsWhere(d => d.optIn), ['threads', 'facebook'])
+  assert.deepEqual(platformsWhere(d => d.optIn), ['threads', 'facebook', 'podcast'])
   assert.deepEqual(platformsWhere(d => d.dm), ['instagram', 'facebook'])
   assert.deepEqual(platformsWhere(d => d.privateReply), ['instagram', 'facebook'])
-  assert.deepEqual(platformsWhere(d => !d.comments), ['tiktok'])
+  assert.deepEqual(platformsWhere(d => !d.comments), ['tiktok', 'podcast'])
   assert.deepEqual(platformsWhere(d => d.keywordReplies), ['instagram'])
   assert.deepEqual(platformsWhere(d => d.trials), ['instagram'])
   assert.deepEqual(platformsWhere(d => d.pagePicker), ['facebook'])
   assert.deepEqual(platformsWhere(d => d.hasCategory), ['facebook'])
   assert.deepEqual(platformsWhere(d => d.countsPosts), ['threads', 'facebook'])
   // Repli des natures de l'app (config.post_kinds absent).
-  assert.deepEqual(platformsWhere(d => d.kinds.includes('video')), ['tiktok', 'youtube', 'instagram', 'threads', 'facebook'])
+  assert.deepEqual(platformsWhere(d => d.kinds.includes('video')), ['tiktok', 'youtube', 'instagram', 'threads', 'facebook', 'podcast'])
   assert.deepEqual(platformsWhere(d => d.kinds.includes('image')), ['threads', 'facebook'])
   assert.deepEqual(platformsWhere(d => d.kinds.includes('text')), ['threads', 'facebook'])
   assert.deepEqual(platformsWhere(d => d.kinds.includes('carousel')), ['threads'])
   assert.deepEqual(PLATFORMS.map(d => [d.textKey, d.editKey]),
-    [['title', 'title'], ['description', 'title'], ['caption', 'caption'], ['text', 'text'], ['description', 'description']])
+    [['title', 'title'], ['description', 'title'], ['caption', 'caption'], ['text', 'text'], ['description', 'description'],
+      ['description', 'title']])
   assert.deepEqual(PLATFORMS.map(d => [d.disconnect.path(7), d.disconnect.withOrg]), [
     ['/api/tiktok/accounts/7', false], ['/api/youtube/accounts/7', false], ['/api/cm/instagram/accounts/7', true],
-    ['/api/cm/threads/accounts/7', true], ['/api/cm/facebook/pages/7', true]])
+    ['/api/cm/threads/accounts/7', true], ['/api/cm/facebook/pages/7', true], ['/api/cm/podcast/accounts/7', true]])
   assert.equal(oauthPath('tiktok', 'start'), '/api/tiktok/oauth/start')
   assert.equal(oauthPath('threads', 'exchange'), '/api/cm/threads/oauth/exchange')
-  const config = { tiktok: true, youtube: false, instagram_api: true, threads: undefined, facebook: true }
-  assert.deepEqual(PLATFORM_IDS.map(p => configEnabled(config, p)), [true, false, true, false, true])
+  const config = { tiktok: true, youtube: false, instagram_api: true, threads: undefined, facebook: true, podcast: true }
+  assert.deepEqual(PLATFORM_IDS.map(p => configEnabled(config, p)), [true, false, true, false, true, true])
   assert.equal(configEnabled(null, 'tiktok'), false)
+})
+
+test('podcast : connexion par formulaire, sans OAuth ni boîte, chiffre des vues seulement', () => {
+  const d = platformDef('podcast')
+  assert.equal(PLATFORM_IDS[PLATFORM_IDS.length - 1], 'podcast')
+  assert.equal(d.oauth, 'form')
+  assert.equal(d.configFlag, 'podcast')
+  assert.deepEqual(platformsWhere(x => isOAuth(x.id)), ['tiktok', 'youtube', 'instagram', 'threads', 'facebook'])
+  assert.equal(isOAuth('podcast'), false)
+  assert.throws(() => oauthPath('podcast', 'start'))
+  assert.deepEqual(d.metrics, ['views'])
+  assert.deepEqual(d.kinds, ['video', 'audio'])
+  assert.deepEqual(platformsWhere(x => x.kinds.includes('audio')), ['podcast'])
+  assert.equal(d.comments || d.privateReply || d.dm || d.keywordReplies || d.trials || d.inboxDrafts || d.pagePicker, false)
+  assert.equal(d.profileUrl({ username: 'contes' }), null)
+  assert.ok(d.publishedLink!.pattern.test('https://podcasts.apple.com/fr/podcast/x/id1') && !d.publishedLink!.pattern.test('http://a.b'))
+})
+
+test('en-tête des plateformes connues : les ids du registre, podcast compris', () => {
+  assert.equal(PLATFORMS_HEADER, 'X-Chapote-Platforms')
+  assert.equal(PLATFORMS_HEADER_VALUE, 'tiktok,youtube,instagram,threads,facebook,podcast')
+  assert.deepEqual(PLATFORMS_HEADER_VALUE.split(','), [...PLATFORM_IDS])
 })
 
 test('liens publiés communs (Facebook : variante de chaque projet)', () => {
@@ -82,7 +108,7 @@ test('liens publiés communs (Facebook : variante de chaque projet)', () => {
   assert.equal(platformDef('facebook').publishedLink, undefined)
   assert.deepEqual(PLATFORMS.filter(d => d.publishedLink).map(d => d.publishedLink!.example), [
     'https://www.tiktok.com/@compte/video/…', 'https://youtube.com/shorts/…', 'https://www.instagram.com/reel/…',
-    'https://www.threads.com/@compte/post/…'])
+    'https://www.threads.com/@compte/post/…', 'https://open.spotify.com/episode/…'])
 })
 
 test('capacités : lecture tolérante, types dérivés, plateforme d\'une clé', () => {

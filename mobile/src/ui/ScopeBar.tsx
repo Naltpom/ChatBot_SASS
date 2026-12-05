@@ -1,6 +1,6 @@
 // En-tête des pages (même rangement que le site) : le titre de la page, avec sous lui la puce « Afficher : … »
 // (Tous, un ou plusieurs groupes, un seul compte) seulement sur Planning, Stats, Commentaires et À valider ; à
-// droite la cloche (Activité) et l'avatar, qui ouvre la feuille « Moi » (Mes réseaux, Partage, Podcasts, Brouillons,
+// droite la cloche (Activité) et l'avatar, qui ouvre la feuille « Moi » (Mes réseaux, Partage, Brouillons,
 // Réglages, Aide et avis ; Bibliothèque seulement si elle n'est pas dans la barre du bas).
 import { useRouter } from 'expo-router'
 import { useEffect, useState } from 'react'
@@ -60,7 +60,6 @@ export function PageTitle({ title, scoped }: { title: string; scoped?: boolean }
 const ME: { to: string; label: string; icon: IconName; wait?: keyof Waiting; hint?: string }[] = [
   { to: '/accounts', label: 'Mes réseaux', icon: 'users', wait: 'reconnect' },
   { to: '/people', label: 'Partage', icon: 'share', wait: 'invitations' },
-  { to: '/podcasts', label: 'Podcasts', icon: 'mic' },
   ...(assistantAvailable ? [{ to: '/library', label: 'Bibliothèque', icon: 'folder' as IconName }] : []),
   { to: '/drafts', label: 'Brouillons', icon: 'clock', wait: 'drafts' },
   { to: '/settings', label: 'Réglages', icon: 'settings' },

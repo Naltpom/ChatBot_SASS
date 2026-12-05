@@ -3,7 +3,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
-import { APP_PLATFORMS, PLATFORM_IDS, appCallbackPlatforms, appPlatform, can, draftsLabel, platformColors, publishedLinkOf, upgradeOf } from './platforms.ts'
+import { APP_PLATFORMS, PLATFORM_IDS, appCallbackPlatforms, appPlatform, can, draftsLabel, platformColors, publishedLinkOf, upgradeOf, type PodcastOpts } from './platforms.ts'
 import { kindAllows } from '../features/planning/compose.ts'
 import { LINK_EXAMPLE } from '../features/planning/sheet.ts'
 
@@ -19,8 +19,8 @@ test('une entrée par plateforme du registre partagé, avec lien publié et logo
 })
 
 test('couleurs du thème inchangées', () => {
-  assert.deepEqual(platformColors('light'), { tiktok: '#1d1d1f', youtube: '#ff0033', instagram: '#c13584', threads: '#000000', facebook: '#0866ff' })
-  assert.deepEqual(platformColors('dark'), { tiktok: '#f5f5f7', youtube: '#ff4d6a', instagram: '#e1306c', threads: '#e5e5ea', facebook: '#4599ff' })
+  assert.deepEqual(platformColors('light'), { tiktok: '#1d1d1f', youtube: '#ff0033', instagram: '#c13584', threads: '#000000', facebook: '#0866ff', podcast: '#8940fa' })
+  assert.deepEqual(platformColors('dark'), { tiktok: '#f5f5f7', youtube: '#ff4d6a', instagram: '#e1306c', threads: '#e5e5ea', facebook: '#4599ff', podcast: '#a97bff' })
 })
 
 test('retour OAuth dans l’app : TikTok, YouTube, Instagram (comme les intent filters de app.json)', () => {
@@ -28,15 +28,46 @@ test('retour OAuth dans l’app : TikTok, YouTube, Instagram (comme les intent f
 })
 
 test('natures acceptées sans /config.post_kinds : mêmes que l’ancien repli', () => {
-  const old: Record<string, string[]> = { video: ['tiktok', 'youtube', 'instagram', 'threads', 'facebook'], image: ['threads', 'facebook'], text: ['threads', 'facebook'], carousel: ['threads'] }
+  const old: Record<string, string[]> = { video: ['tiktok', 'youtube', 'instagram', 'threads', 'facebook', 'podcast'], image: ['threads', 'facebook'], text: ['threads', 'facebook'], carousel: ['threads'] }
   for (const [kind, list] of Object.entries(old))
     assert.deepEqual(PLATFORM_IDS.filter(p => kindAllows(null, kind as 'video', p)), list, kind)
+})
+
+test('podcast : entrée complète, sans retour OAuth dans l’app', () => {
+  const e = APP_PLATFORMS.podcast
+  assert.equal(e.appCallback, false)
+  assert.equal(e.kindLabel, 'Émission de podcast')
+  assert.ok(e.logo.parts.length > 0)
+  assert.equal(e.sheet.edit.max, 255)
+  assert.deepEqual(e.sheet.diffs({ title: 'Le loup', episode_number: 4, episode_type: 'bonus', explicit: false }, {}),
+    [['Titre de l’épisode', 'Le loup'], ['N° d’épisode', '4'], ['Type d’épisode', 'Bonus'], ['Contenu explicite', 'non']])
+  assert.deepEqual(e.sheet.diffs({ episode_type: 'full', explicit: null }, {}), [])
+})
+
+test('podcast : options écrites puis relues, repli sur le titre et la légende de la publication', () => {
+  const c = APP_PLATFORMS.podcast.composer
+  const base: PodcastOpts = c.defaults({ platform: 'podcast' })
+  assert.deepEqual(base, { title: '', description: '', episode: '', season: '', type: 'full', explicit: '' })
+  assert.deepEqual(c.toApi(base, { kind: 'video' }), { episode_type: 'full' })
+  const o: PodcastOpts = { title: ' Le loup ', description: 'Un conte.', episode: '12', season: '2', type: 'trailer', explicit: 'no' }
+  const api = c.toApi(o, { kind: 'video' })
+  assert.deepEqual(api, { title: 'Le loup', description: 'Un conte.', episode_number: 12, season_number: 2, episode_type: 'trailer', explicit: false })
+  assert.deepEqual(c.fromApi(api, base), { ...o, title: 'Le loup' })
+  assert.deepEqual(c.fromApi({ episode_type: 'inconnu', explicit: 'oui' }, base), base)
+  const ctx = { kind: 'video' as const, size: null, duration: 60, creator: undefined, config: null, fmtDuration: String, fmtSize: String }
+  assert.deepEqual(c.problems(base, { ...ctx, title: 'Titre commun', caption: 'Légende commune' }), [])
+  assert.deepEqual(c.problems(base, { ...ctx, title: '', caption: '' }), ['Le titre est obligatoire.', 'La description est obligatoire.'])
+  assert.deepEqual(c.problems({ ...base, episode: 'deux' }, { ...ctx, title: 'T', caption: '' }),
+    ['Numéros d’épisode et de saison : nombres entiers de 1 à 100 000.'])
+  const recap = c.recap(base, { title: 'Titre commun', caption: 'Légende commune' }, { kind: 'video' })
+  assert.deepEqual(recap.slice(0, 2), [['Titre', 'Titre commun'], ['Description', 'Légende commune']])
+  assert.deepEqual(recap.at(-1), ['Contenu explicite', 'Comme l’émission'])
 })
 
 test('liens publiés et exemples : variante Facebook de l’app', () => {
   assert.deepEqual(LINK_EXAMPLE, {
     tiktok: 'https://www.tiktok.com/@compte/video/…', instagram: 'https://www.instagram.com/reel/…', youtube: 'https://youtube.com/shorts/…',
-    threads: 'https://www.threads.com/@compte/post/…', facebook: 'https://www.facebook.com/reel/…',
+    threads: 'https://www.threads.com/@compte/post/…', facebook: 'https://www.facebook.com/reel/…', podcast: 'https://open.spotify.com/episode/…',
   })
   assert.equal(publishedLinkOf('facebook')!.pattern.source, String.raw`^https:\/\/((www\.|m\.|web\.)?facebook\.com|fb\.watch)\/\S+`)
 })

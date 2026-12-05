@@ -54,7 +54,7 @@ test('commentaires Threads et Facebook : répondre ; réponse privée sur Facebo
   const fb = commentActions(cm({ platform: 'facebook' }), false)
   assert.ok(fb.more.some(a => a.id === 'private'))
   assert.ok(!commentActions(cm({ platform: 'facebook', can_private_reply: false }), false).more.some(a => a.id === 'private'))
-  assert.deepEqual(CHART_PLATFORMS.slice(-2), ['threads', 'facebook'])
+  assert.deepEqual(CHART_PLATFORMS.slice(-3), ['threads', 'facebook', 'podcast'])
 })
 
 test('dmName : @pseudo sur Instagram, nom affiché sur Messenger', () => {

@@ -1,11 +1,11 @@
-// Nature d'une publication (Nouvelle publication) : vidéo, image, texte seul, carrousel ou story. Logique pure, testée
-// par compose-kinds.test.ts. Les plateformes qui acceptent chaque nature viennent de /config (post_kinds) :
+// Nature d'une publication (Nouvelle publication) : vidéo, image, texte seul, carrousel, story ou son seul. Logique
+// pure, testée par compose-kinds.test.ts. Les plateformes qui acceptent chaque nature viennent de /config (post_kinds) :
 // vidéo partout, image sur Instagram, Threads et Facebook, texte sur Threads et Facebook, carrousel sur Instagram et
-// Threads, story sur Instagram. Les problèmes sont rendus en codes, traduits par l'écran.
+// Threads, story sur Instagram, son sur le podcast. Les problèmes sont rendus en codes, traduits par l'écran.
 import type { PostKind } from './api'
 
-export const KINDS: PostKind[] = ['video', 'image', 'text', 'carousel', 'story']
-export const KIND_LABEL: Record<PostKind, string> = { video: 'Vidéo', image: 'Image', text: 'Texte', carousel: 'Carrousel', story: 'Story' }
+export const KINDS: PostKind[] = ['video', 'image', 'text', 'carousel', 'story', 'audio']
+export const KIND_LABEL: Record<PostKind, string> = { video: 'Vidéo', image: 'Image', text: 'Texte', carousel: 'Carrousel', story: 'Story', audio: 'Son' }
 type PostKinds = Partial<Record<PostKind, string[]>> | null | undefined
 
 /** Cette plateforme accepte-t-elle cette nature ? Sans `post_kinds` (ancienne API) : la vidéo seulement. */

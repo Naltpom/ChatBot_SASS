@@ -46,6 +46,7 @@
   --instagram: #c13584;
   --threads: #6e6e73;
   --facebook: #1877f2;
+  --podcast: #8940fa;
   --g-blue: #0071e3; --g-orange: #e8590c; --g-green: #1d8a3a; --g-purple: #7c5cd6;
   --g-pink: #d63384; --g-teal: #138a9a; --g-amber: #b58100; --g-slate: #6e6e73;
   --g-red: #d92d20; --g-indigo: #4f46e5; --g-cyan: #0891b2; --g-lime: #65a30d;
@@ -95,6 +96,7 @@
     --instagram: #e1306c;
     --threads: #98989d;
     --facebook: #2d88ff;
+    --podcast: #a97bff;
     --g-blue: #0a84ff; --g-orange: #ff9f0a; --g-green: #30d158; --g-purple: #bf5af2;
     --g-pink: #ff375f; --g-teal: #40c8e0; --g-amber: #ffd60a; --g-slate: #8e8e93;
     --g-red: #ff453a; --g-indigo: #818cf8; --g-cyan: #22d3ee; --g-lime: #a3e635;
@@ -136,6 +138,7 @@
     --instagram: #e1306c;
     --threads: #98989d;
     --facebook: #2d88ff;
+    --podcast: #a97bff;
     --g-blue: #0a84ff; --g-orange: #ff9f0a; --g-green: #30d158; --g-purple: #bf5af2;
     --g-pink: #ff375f; --g-teal: #40c8e0; --g-amber: #ffd60a; --g-slate: #8e8e93;
     --g-red: #ff453a; --g-indigo: #818cf8; --g-cyan: #22d3ee; --g-lime: #a3e635;
@@ -366,6 +369,7 @@ legend { font-weight: 600; font-size: 13.5px; margin-bottom: 6px; padding: 0; }
 .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; flex: none; }
 .dot-tiktok { background: var(--tiktok); } .dot-youtube { background: var(--youtube); } .dot-instagram { background: var(--instagram); }
 .dot-threads { background: var(--threads); } .dot-facebook { background: var(--facebook); }
+.dot-podcast { background: var(--podcast); }
 .gdot { width: 10px; height: 10px; border-radius: 3px; display: inline-block; flex: none; background: var(--g-slate); }
 .gav { display: inline-flex; flex: none; align-items: center; justify-content: center; object-fit: cover; background: var(--surface-2); overflow: hidden; vertical-align: middle; }
 .gav-txt { color: #fff; font-weight: 700; line-height: 1; letter-spacing: .02em; }

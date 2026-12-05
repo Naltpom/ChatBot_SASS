@@ -21,6 +21,16 @@ test('natures proposées : celles de mes plateformes, la vidéo toujours', () =>
   assert.deepEqual(availableKinds(KINDS, []), ['video'])
 })
 
+test('son : proposé seulement quand /config.post_kinds.audio le dit, pour ses plateformes', () => {
+  const withAudio = { ...KINDS, video: [...KINDS.video, 'podcast'], audio: ['podcast'] }
+  assert.deepEqual(availableKinds(withAudio, ['tiktok', 'podcast']), ['video', 'audio'])
+  assert.deepEqual(availableKinds(withAudio, ['tiktok', 'facebook']), ['video', 'image', 'text'])
+  assert.deepEqual(availableKinds(KINDS, ['podcast']), ['video'])
+  assert.deepEqual(availableKinds(undefined, ['podcast']), ['video'])
+  assert.equal(kindAccepts(withAudio, 'audio', 'instagram'), false)
+  assert.equal(kindAccepts(withAudio, 'video', 'podcast'), true)
+})
+
 test('image : une seule, JPEG ou PNG, taille limitée', () => {
   assert.deepEqual(mediaProblems('image', null, [], LIMITS), ['need_image'])
   assert.deepEqual(mediaProblems('image', f('a.gif', 10, 'image/gif'), [], LIMITS), ['image_type'])

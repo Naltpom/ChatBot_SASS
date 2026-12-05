@@ -159,6 +159,8 @@ export interface Config {
   threads?: boolean; facebook?: boolean; threads_text_max?: number; threads_max_duration_sec?: number
   threads_image_max_bytes?: number; threads_carousel_max?: number; facebook_description_max?: number
   facebook_reel_max_sec?: number; facebook_image_max_bytes?: number
+  /** Émissions de podcast (absent : serveur sans la plateforme podcast, connexion indisponible). */
+  podcast?: boolean
   /** Nature de publication → plateformes qui l'acceptent. */
   post_kinds?: Partial<Record<PostKind, Platform[]>>
   /** Chiffres que l'API relève pour chaque plateforme (comme GET /stats → metrics) ; absent : ceux du registre. */

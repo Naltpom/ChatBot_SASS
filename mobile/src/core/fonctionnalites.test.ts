@@ -10,7 +10,7 @@ import { PLATFORM_IDS } from './platforms.ts'
 const toutes = () => FONCTIONS.flatMap(f => PLATEFORMES.map(pl => ({ f: f.id, pl, c: CASES[f.id][pl] as Case })))
 
 test('chaque plateforme a chaque fonction, et rien d’autre', () => {
-  assert.deepEqual([...PLATEFORMES].sort(), [...PLATFORM_IDS].sort())
+  assert.deepEqual([...PLATEFORMES], PLATFORM_IDS.filter(p => p !== 'podcast'))
   assert.deepEqual(Object.keys(CASES).sort(), FONCTIONS.map(f => f.id).sort())
   for (const f of FONCTIONS) assert.deepEqual(Object.keys(CASES[f.id]).sort(), [...PLATEFORMES].sort(), f.id)
   assert.deepEqual(Object.keys(INFO_PLATEFORMES).sort(), [...PLATEFORMES].sort())
