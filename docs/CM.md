@@ -713,14 +713,22 @@ signé, 15 min, usage unique, donné à qui vient de s'authentifier chez la plat
 
 ## Notifications : réglages par personne
 
-- **Un catalogue** (`services/cm_notif_catalog.py`) : 11 types, chacun avec une catégorie, un niveau par défaut
+- **Un catalogue** (`services/cm_notif_catalog.py`) : 16 types, chacun avec une catégorie, un niveau par défaut
   (critique / important / info), les plateformes concernées et s'il peut partir par e-mail : *failed* (échec de
   publication), *reconnect* (compte à reconnecter : cloche + e-mail toujours actifs), *permissions*, *storage*,
-  *published*, *tiktok_inbox* (« À terminer dans TikTok »), *drafts_ready*, *comments*, *messages*, *invitation*
-  (catégorie Partage ; e-mail complet écrit par `services/cm_share.py`), *new_login* (cloche + e-mail toujours
-  actifs, comme *reconnect*).
-  TikTok n'a ni commentaires ni permissions à demander. Seuls les types que les comptes de la personne peuvent
-  produire s'affichent.
+  *published*, *tiktok_inbox* (« À terminer dans TikTok »), *manual_due* (« À publier à la main »), *drafts_ready*,
+  *comments*, *messages*, *keyword_blocked*, *invitation* (catégorie Partage ; e-mail complet écrit par
+  `services/cm_share.py`), *new_login* (cloche + e-mail toujours actifs, comme *reconnect*), *beta_signup*,
+  *protocut* et *chain*. TikTok n'a ni commentaires ni permissions à demander. Seuls les types que les comptes de la
+  personne peuvent produire s'affichent.
+  - *keyword_blocked* (« Mot-clé : message non envoyé ») : catégorie Communauté, niveau important, e-mail possible,
+    Instagram seulement et `instagram_api_only` (comptes Instagram connectés par l'API officielle ; rien pour un
+    compte en mode routine), `kind` de la cloche `keyword_blocked`.
+  - *beta_signup* (« Nouvel inscrit sur la bêta ») et *protocut* (« Proto Cut : projets ») : catégorie
+    Administration, niveau info, sans compte, proposés aux seuls administrateurs de cm (`staff_only`).
+  - *chain* (« Automatisations (Chain Maker) ») : catégorie Administration, niveau important, e-mail possible, sans
+    compte, `staff_only` ; une exécution qui échoue, une automatisation arrêtée après plusieurs échecs de suite ou
+    une étape « Me prévenir ». `kind` de la cloche `chain`.
 - **Préférences par personne**, synchronisées partout (colonnes de `cm_profiles` : `notif_prefs`, `notif_accounts`,
   `locale`) : trois colonnes **Téléphone** (tous mes téléphones) / **Navigateur** (tous mes navigateurs) /
   **E-mail**, plus un interrupteur **« Recevoir ici »** par appareil (`enabled` sur `cm_mobile_devices` et
@@ -730,20 +738,54 @@ signé, 15 min, usage unique, donné à qui vient de s'authentifier chez la plat
   Jamais d'e-mail pour commentaires et messages.
 - **Anti-doublon** : pas de notification sur le téléphone quand la personne est active sur le site (appel de la
   cloche avec `X-Chapote-App: cm` dans les 2 dernières minutes) ; la cloche et le navigateur la reçoivent. Sauf
-  *new_login* (la personne « sur le site » pourrait être l'intrus).
+  les types marqués `quiet_when_on_site=False` : *new_login* (la personne « sur le site » pourrait être l'intrus),
+  *manual_due*, *beta_signup* et *protocut*.
+- **Groupes et fermeture** (`services/cm_push.py`) : un envoi peut porter une clé de groupe `group_key` (une par
+  vidéo et par cause, 120 caractères au plus). Une personne n'a qu'une ligne ouverte par clé : tant qu'elle est
+  ouverte, un nouvel envoi de la même clé ne lui envoie rien (ni cloche, ni téléphone, ni navigateur, ni e-mail).
+  Deux envois simultanés de la même clé ne créent qu'une ligne : verrou Postgres par clé
+  (`pg_advisory_xact_lock`) pendant l'envoi. `close_group(db, group_key, state)`, `state` = `resolved` ou
+  `expired`, ferme les lignes ouvertes de la clé pour toutes les personnes (colonnes `closed_at` et
+  `closed_state` de `cm_notifications`) ; une ligne déjà fermée garde sa date ; la session n'est pas validée
+  (à l'appelant). Après la fermeture, un nouvel envoi de la clé crée une nouvelle ligne.
+- **Liens d'action** (`data.links`) : liste de `{label, url}`, filtrée par `notifLinks` de
+  `shared/cm-core/notifications.ts` : libellé non vide, `url` en `https://…` (lien externe) ou `/chemin` (page du
+  site ; `//…`, `/\…` et les espaces sont refusés), les 2 premiers liens valides gardés. Cloche du site : boutons
+  sous la ligne, lien externe dans un nouvel onglet. Activité de l'app : un chemin qui a son écran l'ouvre, le
+  reste part dans le navigateur. Une ligne fermée est grisée, avec la pastille « Résolue » ou « Expirée », sans
+  point non lu.
+- **Envoi pour un compte** : `cm_push.notify_account(db, platform, account, key, *, title, body, data, link,
+  group_key)` envoie tout de suite aux personnes actives qui voient le compte (propriétaire du tiroir et personnes
+  qui ont accepté le partage d'un de ses groupes, ou membres de l'espace d'équipe), dans la limite de leur
+  périmètre cm, puis selon les réglages de chacune (type, canal, exception du compte). Rien si le type ne vient
+  pas de ce compte (plateforme hors de sa liste, compte Instagram hors API pour un type `instagram_api_only`).
+  Sans `group_key`, chaque appel donne une ligne par personne. `link`, chemin du site (`/…`) : page ouverte par
+  la cloche, le navigateur et l'e-mail (l'e-mail le colle derrière l'adresse de cm), prioritaire sur `data.link` ;
+  sans l'un ni l'autre, page par défaut du type. Il part aussi dans les données du push du téléphone, où un
+  `data.link` reste prioritaire.
 - **E-mails** (`services/cm_notif_email.py`, thème `cm_alert`) groupés par personne + type + compte dans une
-  fenêtre glissante (échec 3 h, reconnexion et permissions 24 h, stockage 6 h, nouvelle connexion 10 min,
-  automatisation 3 h). Langue : celle de la personne ; en « Automatique », celle que le client envoie
-  (`X-Chapote-Lang`).
+  fenêtre glissante (échec 3 h, reconnexion et permissions 24 h, stockage 6 h, nouvelle connexion 10 min, message
+  de mot-clé non envoyé 3 h, automatisation de Chain Maker 3 h). Langue : celle de la personne ; en
+  « Automatique », celle que le client envoie (`X-Chapote-Lang`).
 - **Automatisations** (*chain*, admins de CM) : `cm_push.notify_person(db, user_id, "chain", …,
-  data={"rule_id", "run_id"}, ref=<événement>, group="chain:<règle>")`. `ref` empêche un double envoi ; `group`
-  limite l'e-mail à un par règle dans la fenêtre, quels que soient ses événements. Cloche, navigateur et e-mail
-  ouvrent `/chain/<règle>` (`/chain` sans règle) ; l'app ouvre l'écran `/chain/<règle>` (`chainNotifPath`) depuis
-  le téléphone comme depuis son centre d'activité. Icône : éclair.
+  data={"rule_id", "run_id"}, link="/chain/<règle>", ref=<événement>, group="chain:<règle>")`. `ref` empêche un
+  double envoi ; `group` limite l'e-mail à un par règle dans la fenêtre, quels que soient ses événements ; sans
+  `group_key`, chaque événement a sa ligne dans la cloche. Cloche, navigateur et e-mail ouvrent `/chain/<règle>`
+  (`/chain` sans règle) ; l'app ouvre l'écran `/chain/<règle>` (`chainNotifPath`) depuis le téléphone comme depuis
+  son centre d'activité. Icône : éclair.
+- **Toucher une notification dans l'app** (Activité et push du téléphone) : l'écran de son type s'il en a un
+  (compte à reconnecter, commentaires, stockage, invitation, nouvelle connexion, vidéos à valider, Proto Cut,
+  automatisation de Chain Maker) ; sinon `notifTarget` (`mobile/src/lib/web-route.ts`) : rien pour un type de
+  publication (publiée, échec, À terminer dans TikTok, À publier à la main), qui garde sa publication ; puis la page
+  de `data.link` si l'app a son écran ; puis l'écran Mot-clé pour *keyword_blocked* ; sinon sa vidéo ou sa
+  publication.
 - **API** : `GET|PATCH /api/cm/notifications/settings` (page Réglages → Notifications, web et app ; `?compte=` /
-  `?account=` pour un compte), `GET /api/cm/notifications` (cloche : `unread` ne compte que ce que la personne veut
-  voir), `PUT|DELETE /api/cm/web-push`, `GET|PUT /api/cm/mobile/push`. Les anciennes formes restent lues (apps
-  déjà installées). Envoi direct : `cm_push.notify_person(db, user_id, "new_login", …)`.
+  `?account=` pour un compte), `GET /api/cm/notifications` (cloche, 50 dernières lignes, chacune avec `state` =
+  `open` | `resolved` | `expired` et `closed_at` ; `unread` ne compte que les lignes ouvertes non lues que la
+  personne veut voir), `PUT|DELETE /api/cm/web-push`, `GET|PUT /api/cm/mobile/push`. Le réglage par appareil
+  (`prefs` de `PUT /api/cm/web-push` et `PUT /api/cm/mobile/push`, clés `legacy` du catalogue) reste lu et
+  traduit en réglages de la personne, pour les apps déjà installées. Envoi direct :
+  `cm_push.notify_person(db, user_id, "new_login", …)`.
 - **Niveaux administrables** : `cm_notif_catalog.set_level_loader(fn)` permet à l'administration de la plateforme
   de changer le niveau d'un type ; la personne garde le dernier mot, sauf pour la cloche et l'e-mail de
   *reconnect* et de *new_login*.

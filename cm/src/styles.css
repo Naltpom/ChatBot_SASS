@@ -1098,6 +1098,11 @@ div.pub-media.pub-logo { cursor: default; }
 .notif-dot { flex: none; width: 8px; height: 8px; margin-top: 6px; border-radius: 50%; background: var(--primary); }
 .notif-empty { margin: 0; padding: 24px 16px; text-align: center; }
 .notif-foot { flex: none; display: block; background: var(--surface); padding: 12px 16px; border-top: 1px solid var(--border); text-align: center; }
+.notif-closed .notif-item { color: var(--muted); }
+.notif-closed .notif-ico { opacity: .6; }
+.notif-state { margin-left: 6px; padding: 1px 6px; border-radius: 999px; background: var(--surface-2); color: var(--muted); font-weight: 600; }
+.notif-links { display: flex; flex-wrap: wrap; gap: 4px; padding: 0 12px 6px 42px; }
+.notif-links .btn { gap: 4px; }
 
 /* Cloche : bloc « À faire » au-dessus de l'historique */
 .notif-todo { display: flex; flex-direction: column; border-bottom: 1px solid var(--border); padding-bottom: 4px; }
