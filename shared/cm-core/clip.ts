@@ -202,7 +202,7 @@ export function heatmapPath(heatmap: [number, number, number][], duration: numbe
   const x = (t: number) => +(t / duration * w).toFixed(1)
   const y = (v: number) => +(h - v * (h - 2)).toFixed(1)
   const pts = heatmap.map(([s, e, v]) => `L${x((s + e) / 2)},${y(v)}`)
-  return `M0,${h} L0,${y(heatmap[0][2])} ${pts.join(' ')} L${w},${y(heatmap[heatmap.length - 1][2])} L${w},${h} Z`
+  return `M0,${h} L0,${y(heatmap[0][2])} ${pts.join(' ')} L${w},${y(heatmap.at(-1)?.[2] ?? 0)} L${w},${h} Z`
 }
 
 /** Score d'un clip en ton de pastille. */

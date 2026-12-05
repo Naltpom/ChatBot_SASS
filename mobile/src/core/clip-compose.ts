@@ -32,7 +32,7 @@ export function trackAt(points: number[][], t: number): number[] | null {
       return a.map((v, j) => j === 0 ? t : v + ((b[j] ?? v) - v) * k)
     }
   }
-  return points[points.length - 1]
+  return points.at(-1) ?? null
 }
 
 /** Centre suivi à l'instant absolu t. */
@@ -134,7 +134,7 @@ export const TRACK_NOTE = {
   whole: 'Élément suivi sur tout le moment.',
   wholeQuality: 'Élément suivi sur tout le moment (fiabilité {quality} %).',
 } as const
-const fillNote = (s: string, vars: Record<string, string | number>) => s.replace(/\{(\w+)\}/g, (m, k) => k in vars ? String(vars[k]) : m)
+const fillNote = (s: string, vars: Record<string, string | number>) => s.replaceAll(/\{(\w+)\}/g, (m, k) => k in vars ? String(vars[k]) : m)
 
 /** Résultat d'un suivi appliqué à un calque : zone suivie, et si l'élément ne passe qu'un moment, calque montré
  *  seulement là (rebond à l'entrée, fondu à la sortie). Rend la modification et la phrase pour l'utilisateur. */
