@@ -1,4 +1,4 @@
-# Chain : registre des briques et bus d'événements
+# Chain : registre des briques, contrat d'exécution et bus d'événements
 
 Contrat pour brancher un module (Twitch, podcasts…) sur Chain Maker sans toucher Chain. Code :
 `api/src/services/cm_bricks.py` (registre), `cm_bricks_check.py` (contrôle), `services/bricks/` (déclarations),
@@ -33,29 +33,70 @@ b.trigger("twitch.stream.online", version=1, provider="twitch",
 | `kind` | `trigger`, `condition` ou `action` |
 | `version` | entier ≥ 1 ; au-delà de 1, `migrate` obligatoire |
 | `label`, `label_en`, `summary`, `summary_en` | non vides ; chaque `{x}` d'un résumé est un paramètre |
-| `params` | schéma `type: object` limité à `type`, `enum`, `minimum`, `maximum`, `maxLength`, `items`, `required`, `properties`, `default`, `x-source`, `x-show-if`, `x-kinds` ; noms de paramètres en `snake_case` ; `x-source` parmi `platforms`, `accounts`, `groups`, `flags`, `ref_keys` ou une clé de `choices` ; `x-show-if` vise un paramètre voisin ; `x-kinds` = `{plateforme: [natures]}` |
+| `params` | schéma `type: object` limité à `type`, `enum`, `minimum`, `maximum`, `maxLength`, `items`, `required`, `properties`, `default`, `x-source`, `x-show-if`, `x-kinds` ; noms de paramètres en `snake_case` ; `x-source` = source enregistrée par `b.source()` ou clé de `choices` ; `x-show-if` vise un paramètre voisin ; `x-kinds` = `{plateforme: [natures]}` |
 | `outputs` | `{nom.pointé: type}`, type parmi `text`, `number`, `integer`, `bool`, `datetime`, `duration`, `url`, `platform`, `account`, `group`, `post`, `target`, `video`, `comment`, `clip_job`, `clip`, `file`, `json` |
 | `cost` | `Cost({ressource: unités ≥ 0})`, ressources `youtube_upload`, `ig_publish`, `reply`, `dm`, `http_out`, `claude_eur`, `clip_job` |
 | `effect` | `none`, `notify`, `write`, `publish`, `external` |
 | `source` | déclencheur seulement, obligatoire : `Outbox()` (lignes de `cm_events` de même clé), `Poll(every, fn)` (`every` > 0), `Clock()`, `Hook()` |
 | `evaluate` | obligatoire pour une condition |
 | `run` | non exigé par `check` ; une action sans `run` n'est pas utilisable |
+| `dry_run` | obligatoire pour une action qui a un `run` et dont `effect` n'est pas `none` |
+| `choices` | `{source: résolveur}` ; aucune clé déjà enregistrée par `b.source()` |
 
 Champs facultatifs : `needs` (sujets requis), `feature` (droit en plus d'`app_chain`), `auto` (règle automatique du
-droit `brick.<clé>`, défaut : admins de CM), `dry_run`, `available` (défaut : toujours), `choices`, `subscribe`,
-`unsubscribe`, `history`.
+droit `brick.<clé>`, défaut : admins de CM), `available` (défaut : toujours), `subscribe`, `unsubscribe`, `history`.
 
 ### Utilisable
 
 `cm_bricks.usable(b)` : `available()` vrai et, pour une action, `run` présent. Une brique déclarée mais inutilisable
 reste au catalogue (administration, modèles) ; `check` n'appelle jamais `available()`.
 
+### Exécution
+
+Toutes les fonctions d'exécution sont des coroutines.
+
+| type | fonctions |
+|---|---|
+| déclencheur | `evaluate(ctx, params, event) -> bool` (facultatif) filtre l'événement ; `run(ctx, params, event) -> dict` rend ses variables (`outputs`) |
+| condition | `evaluate(ctx, params) -> bool` |
+| action | `run(ctx, params) -> Outcome` ; `dry_run(ctx, params) -> Outcome` décrit ce que `run` ferait, sans rien écrire ni envoyer |
+
+- `ctx` : `RunContext(db, tenant, owner, rule_id, run_id, depth=0, vars={}, dry=False)`. `tenant` est le tiroir
+  (`cm_tenant.Tenant`), `owner` la personne à qui l'automatisation appartient, `depth` le nombre d'automatisations
+  enchaînées avant celle-ci, `vars` les variables du déclencheur et des étapes déjà jouées, `dry` vrai pendant un
+  essai.
+- `Outcome(status, reason=None, output={}, produced=())` : `status` parmi `ok`, `skipped`, `failed`, `waiting`
+  (`ValueError` sinon) ; `output` porte les sorties déclarées ; `produced` les objets créés, `(type, id)`.
+- Raisons nommées (`cm_bricks.Reason`) : `already_present`, `removed`, `access_removed`, `brick_cut`,
+  `brick_missing`, `brick_outdated`, `quota`, `timeout`, `depth_max`, `hourly_cap`. `reason` reste un texte libre :
+  un échec peut porter le code d'erreur de la plateforme.
+- `event` : `Emitted(key, drawer, subject=None, data={}, dedup=None)`, mêmes champs que `cm_events.emit` ;
+  `Emitted.from_row(row)` le tire d'une ligne `cm_events`.
+- `Poll.fn(db, since, until)` et `history(db, since, until)` rendent la liste des `Emitted` de la fenêtre ; `history`
+  sert à l'essai.
+
+### Sources de choix
+
+Un paramètre `x-source` est une liste de choix calculée pour la personne. Une source servie à plusieurs briques est
+enregistrée à l'import par le module qui possède la donnée (la brique de l'exemple ci-dessus perd alors ses
+`choices`) :
+
+```python
+b.source("twitch.channels", twitch_service.channels_of)   # fn(db, tenant), fonction ou coroutine
+```
+
+- Le résolveur rend `[{"value": …, "label": …}]` pour le tiroir `tenant`.
+- Un nom enregistré deux fois lève `ValueError` (le module est alors rejeté par la découverte).
+- `choices` d'une brique déclare une source propre à cette brique.
+- `await cm_bricks.choices_for(name, db, tenant)` : résolveur enregistré, sinon `choices` de la première brique qui
+  déclare ce nom ; `KeyError` pour un nom inconnu. `cm_bricks.sources()` rend les résolveurs enregistrés.
+
 ### Découverte
 
 `cm_bricks.discover()` importe chaque module de `services/bricks/` (au démarrage de l'API, et au premier `catalog()`,
-`templates()` ou `announced()`). Un module n'est importé qu'une fois. **Tout ou rien** : un module qui lève à l'import
-est journalisé, ne garde aucune de ses briques, modèles, annonces ni producteurs, et n'est plus réimporté ; l'API
-démarre quand même.
+`templates()`, `announced()` ou `sources()`). Un module n'est importé qu'une fois. **Tout ou rien** : un module qui
+lève à l'import est journalisé, ne garde aucune de ses briques, modèles, annonces, sources ni producteurs, et n'est
+plus réimporté ; l'API démarre quand même.
 
 ### Producteur
 
@@ -79,8 +120,8 @@ produisent, d'après `platforms.ALL` à chaque lecture (une plateforme ajoutée,
 | `community.comment.private_reply` | `supports_private_reply` | `platform`, `text` |
 | `community.dm.send` | `supports_dm` | `platform`, `text` |
 
-Toutes en version 1, sans `run`, `available` faux : inutilisables tant que leur service n'est pas branché. Leurs
-paramètres sont un squelette, que le contrat d'exécution complétera avec les sources `x-source`.
+Toutes en version 1, sans `run`, `available` faux : inutilisables tant que leur service n'est pas branché.
+`platform` est une énumération tirée du registre, pas une `x-source`.
 
 ### Versionnage
 
