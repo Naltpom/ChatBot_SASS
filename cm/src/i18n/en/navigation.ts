@@ -21,6 +21,7 @@ const EN: Record<string, string> = {
   'Activées sur ce navigateur': 'On in this browser',
   'Désactivées sur ce navigateur': 'Off in this browser',
   'Non disponibles sur ce navigateur': 'Not available in this browser',
+  'À ajouter à l’écran d’accueil pour les recevoir': 'Add to your Home Screen to receive them',
   'Vérification en deux étapes activée': 'Two-step verification on',
   'Vérification en deux étapes désactivée': 'Two-step verification off',
   'Donner mon avis, conditions': 'Feedback, terms',

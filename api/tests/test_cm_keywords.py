@@ -960,3 +960,35 @@ async def test_multilingual_exact_rule_api_and_preview(pg_session, cmenv):
                                                                        "m8", "m9"]
         r = await h.patch(f"/api/cm/inbox/keyword-rules/{rid}", json={"words": words + ["mot_de_trop"]})
         assert r.status_code == 422
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_send_one_emits_keyword_sent_only_on_success(pg_session, cmenv, monkeypatch):
+    from src.models.cm_events import CmEvent
+    u = await _user(pg_session, "a@t.dev")
+    acc = await _ig_api(pg_session, u)
+    acc.scopes = ",".join([ig.SCOPES, ig.SCOPE_COMMENTS, ig.SCOPE_MESSAGES])
+    rule = CmKeywordRule(owner_user_id=u.id, words=["BETA"], messages=["Salut {pseudo} !"], accounts=[f"instagram:{acc.id}"],
+                         created_by_user_id=u.id)
+    ok, ko = _c(u, acc, "ok", "BETA", "lea"), _c(u, acc, "ko", "BETA", "tom")
+    pg_session.add_all([rule, ok, ko])
+    await pg_session.commit()
+
+    async def private(token, uid, cid, text):
+        if cid == "ko":
+            raise ig.InstagramError("boom", code="x")
+        return "dm"
+
+    async def conv_with(token, ig_user_id, user_id):
+        return []
+    monkeypatch.setattr(ig, "private_reply", private)
+    monkeypatch.setattr(ig, "conversation_with", conv_with)
+    ok_id = ok.id
+    assert await kw.send_one(pg_session, rule, ok, acc) is None
+    assert await kw.send_one(pg_session, rule, ko, acc) is not None
+    send = (await pg_session.execute(select(CmKeywordSend).where(CmKeywordSend.comment_id == ok_id))).scalar_one()
+    events = (await pg_session.execute(select(CmEvent))).scalars().all()
+    assert [(e.key, e.subject_kind, e.subject_id, e.owner_user_id, e.dedup) for e in events] == \
+        [("community.keyword.sent", "comment", ok_id, u.id, f"keyword:{send.id}:sent")]
+    assert events[0].data == {"rule_id": rule.id, "platform": "instagram", "account_id": acc.id}

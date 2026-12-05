@@ -18,7 +18,7 @@
 // Fichier PUR (testé avec Node, importé par features/*/logic.ts, planning/compose.ts et planning/sheet.ts) :
 // pas de React Native ni de traduction ici. Les textes sont des clés françaises, traduites par l'écran (t()).
 import type { Account, Config, CreatorInfo } from './api'
-import { PLATFORM_IDS, isPlatform, platformDef, platformsWhere, type Platform, type PostKind } from '../core/platforms.ts'
+import { PLATFORM_IDS, isPlatform, platformDef, platformsWhere, threadsLength, type Platform, type PostKind } from '../core/platforms.ts'
 
 export * from '../core/platforms.ts'
 
@@ -63,8 +63,6 @@ const YT_PRIVACY_SHEET: Record<string, string> = { public: 'Publique', unlisted:
 
 /** Pseudos des collaborateurs Instagram (séparés par virgules ou espaces, sans @). */
 export const parseCollaborators = (s: string) => [...new Set(s.split(/[\s,;]+/).map(x => x.trim().replace(/^@/, '')).filter(Boolean))]
-/** Longueur comptée par Threads : un emoji compte pour plusieurs caractères (ici : ses unités UTF-16). */
-export const threadsLength = (s: string) => s.length
 /** Texte qui partira sur Threads : le sien, sinon la légende commune, sinon le titre. */
 export const threadsText = (o: Pick<ThreadsOpts, 'text'>, caption: string, title: string) => (o.text || caption || title).trim()
 const httpsOk = (v: string) => !v.trim() || /^https:\/\/\S+\.\S+$/i.test(v.trim())

@@ -17,8 +17,6 @@ le Host HTTP et le SNI TLS — verification du certificat comprise — restent l
 hostname d'origine), aucun redirect suivi, timeout 10 s, reponse tronquee a
 2000 chars avant retour au modele.
 """
-import hashlib
-import hmac
 import json
 import logging
 import re
@@ -33,7 +31,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.models.bot import Bot
 from src.services.background import spawn_background
-from src.services.safe_fetch import FetchError, pin_url, resolve_public_ip
+from src.services.safe_fetch import (
+    FetchError, RedirectRefused, resolve_public_ip, signed_post,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -332,12 +332,6 @@ async def _webhook(action: dict, args: dict, bot: Bot,
     url = action.get("url") or ""
     ip = await _resolve_public_ip(url)
 
-    # Connexion EPINGLEE sur l'IP validee (anti DNS-rebinding) : helper PARTAGE
-    # safe_fetch.pin_url — l'hote de l'URL est remplace par l'IP, le Host HTTP
-    # et le SNI TLS (qui porte la verification du certificat) restent le
-    # hostname d'origine.
-    pinned_url, host_header, hostname = pin_url(url, ip)
-
     # Corps canonique (cles triees, separateurs compacts) : c'est CE corps
     # exact que le destinataire doit verifier avec son secret HMAC.
     payload = json.dumps(
@@ -352,7 +346,6 @@ async def _webhook(action: dict, args: dict, bot: Bot,
         separators=(",", ":"),
     ).encode()
 
-    headers = {"Content-Type": "application/json", "Host": host_header}
     secret_encrypted = action.get("secret_encrypted")
     secret = decrypt_secret(secret_encrypted)
     if secret_encrypted and not secret:
@@ -360,33 +353,22 @@ async def _webhook(action: dict, args: dict, bot: Bot,
         # refuser explicitement plutot que d'envoyer NON signe en silence
         logger.error("Webhook %s : secret indéchiffrable, envoi refusé", action.get("name"))
         raise ActionError("Secret du webhook indéchiffrable — reconfigurez-le dans le dashboard")
-    if secret:
-        signature = hmac.new(secret.encode(), payload, hashlib.sha256).hexdigest()
-        headers["X-Chapote-Signature"] = f"sha256={signature}"
 
     try:
-        async with httpx.AsyncClient(timeout=10, follow_redirects=False) as client:
-            resp = await client.post(pinned_url, content=payload, headers=headers,
-                                     extensions={"sni_hostname": hostname})
-    except httpx.HTTPError as exc:
+        resp = await signed_post(url, payload, secret, timestamped=False, ip=ip,
+                                 max_chars=_MAX_RESULT_CHARS)
+    except RedirectRefused:
+        raise ActionError("Redirection refusée par sécurité")
+    except FetchError as exc:
         logger.error("Webhook %s injoignable : %s", action.get("name"), exc)
         raise ActionError("Webhook injoignable")
 
-    if 300 <= resp.status_code < 400:
-        raise ActionError("Redirection refusée par sécurité")
-    try:
-        resp.raise_for_status()
-    except httpx.HTTPStatusError:
+    if resp.status >= 400:
         logger.error("Webhook %s erreur %s : %s",
-                     action.get("name"), resp.status_code, resp.text[:200])
-        raise ActionError(f"Le webhook a renvoyé une erreur {resp.status_code}")
+                     action.get("name"), resp.status, resp.text[:200])
+        raise ActionError(f"Le webhook a renvoyé une erreur {resp.status}")
 
-    # JSON parse si possible, sinon corps brut — toujours tronque avant retour
-    # au modele (la reponse du webhook est une donnee non fiable).
-    try:
-        result = resp.json()
-        if len(json.dumps(result, ensure_ascii=False)) <= _MAX_RESULT_CHARS:
-            return result
-    except ValueError:
-        pass
-    return {"status": resp.status_code, "body": resp.text[:_MAX_RESULT_CHARS]}
+    # La reponse du webhook est une donnee non fiable : bornee avant retour au modele.
+    if resp.is_json and len(json.dumps(resp.data, ensure_ascii=False)) <= _MAX_RESULT_CHARS:
+        return resp.data
+    return {"status": resp.status, "body": resp.text}

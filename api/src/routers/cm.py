@@ -92,6 +92,7 @@ from src.services import cm_features
 from src.services import memberships
 from src.services import cm_debug
 from src.services import cm_diffusion
+from src.services import cm_events
 from src.services import cm_archive
 from src.services import cm_storage
 from src.services import cm_paging as paging
@@ -101,6 +102,20 @@ from src.services import cm_library
 from src.services import cm_user_stories
 from src.services import cm_remove
 from src.services import cm_oauth
+from src.services import cm_posts
+from src.services.cm_posts import (
+    CAROUSEL_MIN,
+    MAX_TARGETS,
+    _account_by_slug,  # noqa: F401  importé d'ici par routers/cm_references et routers/cm_predictions
+    _check_carousel,
+    _check_daily_posts,
+    _check_file,
+    _check_variant,
+    _final_path,
+    _plan_targets,
+    _reject,
+    _rights_refused,
+)
 from src.services import gdrive_service as gd
 from src.services import cm_service as cm
 from src.services import platforms
@@ -150,9 +165,7 @@ router = APIRouter(prefix="/api/cm", tags=["cm"], dependencies=[Depends(cm_launc
 _IG = platforms.get("instagram")
 STATE_SCOPE = _IG.oauth_state_scope      # "instagram_oauth"
 STATE_TTL_SECONDS = 600
-MAX_TARGETS = 12
 MAX_RECEIVING = 3
-CAROUSEL_MIN = 2
 
 
 def carousel_max() -> int:
@@ -339,12 +352,13 @@ async def config(db: AsyncSession = Depends(get_db), user: User = Depends(get_cm
                      "ig_trials_unlimited": app_states["ig_trials_unlimited"]["on"],
                      # Drapeaux des sources hors réseaux (podcasts : docs/CM_ROUTINES.md §13).
                      **cm_sources.features()},
-        # Apps du lanceur (services/cm_features.py, clés app_*). clip exige aussi d'être admin de CM : l'API de
-        # Proto Cut est réservée aux admins de CM, la fonctionnalité donnée à quelqu'un d'autre n'ouvrirait rien.
+        # Apps du lanceur (services/cm_features.py, clés app_*). clip et chain exigent aussi d'être admin de CM : ce
+        # sont des apps d'admins de CM (l'API de Proto Cut leur est réservée), la fonctionnalité donnée à quelqu'un
+        # d'autre n'ouvre rien.
         "apps": {"content": app_states["app_content"]["on"],
                  "community": app_states["app_community"]["on"],
                  "clip": is_cm_admin and app_states["app_clip"]["on"],
-                 "chain": app_states["app_chain"]["on"]},
+                 "chain": is_cm_admin and app_states["app_chain"]["on"]},
         # Plateformes sans publication programmée (Administration → Diffusion) : à l'heure prévue, la cible passe
         # « à publier à la main » (MANUAL). Lu par le site, l'app et les routines (pas de miniature collée pour TikTok).
         "manual_platforms": sorted(await cm_diffusion.manual_platforms(db)),
@@ -2204,13 +2218,6 @@ RIGHTS_WARNING = ("⚠️ Œuvre protégée : risque de réclamation de droits d
                   "vidéo bloquée).")
 
 
-def _rights_refused(acc) -> HTTPException:
-    # Seule plateforme concernée : YouTube (chaîne « domaine public seulement »), d'où le texte.
-    return HTTPException(422, {"code": "rights_protected", "message":
-                               f"La chaîne YouTube « {cm.account_name('youtube', acc)} » n'accepte que des œuvres du "
-                               "domaine public : cette publication est protégée ou ses droits sont inconnus."})
-
-
 class ArchiveIn(BaseModel):
     """Conte (compte « contes ») : dossier contes/<dossier>/ et partie (« 1 », « 2 »…, « longue »)."""
     dossier: Optional[str] = Field(None, max_length=150)      # ex. « KHM-040 — Le Voleur »
@@ -2345,42 +2352,6 @@ async def _get_asset(db: AsyncSession, tenant: Tenant, asset_id: int) -> CmAsset
     return row[0]
 
 
-async def _check_daily_posts(db: AsyncSession, tenant: Tenant) -> None:
-    """Garde-fou contre un emballement : publications réellement créées par l'espace sur 24 h glissantes (en base ;
-    une tentative refusée ou en échec ne compte pas). Les plateformes gardent leurs propres limites à l'envoi."""
-    since = utcnow() - timedelta(hours=24)
-    n = (await db.execute(select(func.count()).select_from(CmPost).where(
-        tenant.where(CmPost), CmPost.created_at >= since))).scalar() or 0
-    if n >= settings.CM_DAILY_POSTS:
-        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS,
-                            f"Limite de {settings.CM_DAILY_POSTS} publications créées par 24 h atteinte pour vos comptes. Réessayez plus tard.")
-
-
-async def _check_variant(db: AsyncSession, tenant: Tenant, main_id: int, planned: list, illimite: bool = False) -> None:
-    """Version d'essai : une seule cible, Instagram en Reel d'essai, sur un compte où la publication principale
-    (même espace, pas annulée) part aussi en essai ; CM_IG_TRIAL_MAX versions au plus, la principale comprise.
-    `illimite` (superadmin) : pas de plafond de versions ; reste la limite d'Instagram (50 publications par compte
-    sur 24 h glissantes, content_publishing_limit), vérifiée à la publication."""
-    main = await db.get(CmPost, main_id)
-    if main is None or not _same(main, tenant) or main.variant_of is not None or main.status == POST_CANCELLED:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Publication principale introuvable.")
-    # Reel d'essai : fonction d'Instagram seule (option `trial` de ses cibles), littéral gardé.
-    if len(planned) != 1 or planned[0][0].platform != "instagram" or not planned[0][1].get("trial"):
-        raise HTTPException(status.HTTP_400_BAD_REQUEST,
-                            "Une version d'essai part sur un seul compte Instagram, en Reel d'essai.")
-    acc_id = planned[0][0].account_id
-    mains = (await db.execute(select(CmTarget).where(CmTarget.post_id == main.id, CmTarget.platform == "instagram",
-                                                     CmTarget.account_id == acc_id))).scalars().all()
-    if not any((t.options or {}).get("trial") for t in mains):
-        raise HTTPException(status.HTTP_400_BAD_REQUEST,
-                            "La publication principale ne part pas en Reel d'essai sur ce compte Instagram.")
-    n = (await db.execute(select(func.count()).select_from(CmPost).where(
-        CmPost.variant_of == main.id, CmPost.status != POST_CANCELLED))).scalar() or 0
-    if not illimite and n + 1 >= settings.CM_IG_TRIAL_MAX:
-        raise HTTPException(status.HTTP_400_BAD_REQUEST,
-                            f"{settings.CM_IG_TRIAL_MAX} versions d'essai au plus (la principale comprise).")
-
-
 async def _create_from_asset(db: AsyncSession, tenant: Tenant, user: User, asset: CmAsset, title: str,
                              caption: str, planned: list, ref: Optional[str] = None, rights: Optional[dict] = None,
                              variant_of: Optional[int] = None, draft: bool = False) -> dict:
@@ -2402,6 +2373,8 @@ async def _create_from_asset(db: AsyncSession, tenant: Tenant, user: User, asset
                        options=options, status=T_DRAFT if draft else T_SCHEDULED)
         db.add(row)
         targets.append(row)
+        if not draft:
+            cm_events.emit_target(row, "scheduled")
     # Brouillon automatique de cette vidéo : utilisé.
     from sqlalchemy import update as sa_update
     from src.models.cm import CmProposal
@@ -2427,70 +2400,6 @@ async def _asset_by_ref(db: AsyncSession, tenant: Tenant, ref: Optional[str]) ->
     return (await db.execute(select(CmAsset.id).join(CmSource, CmSource.id == CmAsset.source_id).where(
         CmAsset.origin_ref == ref, CmAsset.removed_at.is_(None), CmSource.revoked_at.is_(None),
         tenant.where(CmSource)).limit(1))).scalar_one_or_none()
-
-
-async def _account_by_slug(db: AsyncSession, tenant: Tenant, platform: str, slug: Optional[str]) -> int:
-    if not slug:
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Cible sans compte : donnez « account » (ex. tiktok:@pseudo) ou « account_id ».")
-    if not slug.lower().startswith(f"{platform}:"):
-        slug = f"{platform}:{slug}"
-    found = [a.id for p, a in await cm.tenant_accounts(db, tenant) if p == platform and cm.same_slug(slug, p, a)]
-    if len(found) > 1:
-        # Deux comptes de même pseudo visibles (le mien et celui d'une personne qui me l'a partagé) : jamais au hasard.
-        raise HTTPException(status.HTTP_409_CONFLICT, f"Plusieurs comptes « {slug} » parmi vos comptes : donnez « account_id ».")
-    if found:
-        return found[0]
-    raise HTTPException(status.HTTP_404_NOT_FOUND, f"Compte « {slug} » introuvable parmi vos comptes (voir GET /api/cm/accounts → slug).")
-
-
-async def _plan_targets(db: AsyncSession, tenant: Tenant, targets: list, title: str, caption: str,
-                        mime: Optional[str], duration: Optional[float], size: int, rights: Optional[str] = None,
-                        kind: str = POST_KIND_VIDEO, item_count: Optional[int] = None) -> list:
-    """Règles communes des cibles (POST /posts et POST /posts/{id}/targets) : compte (slug ou id), publication
-    possible, options normalisées, vidéo compatible si connue, heure. Tout est vérifié avant d'écrire."""
-    seen = set()
-    planned = []
-    for t in targets:
-        if t.account_id is None:
-            t.account_id = await _account_by_slug(db, tenant, t.platform, t.account)
-        key = (t.platform, t.account_id)
-        if key in seen:
-            raise HTTPException(status.HTTP_400_BAD_REQUEST, "Un même compte est choisi deux fois.")
-        err = cm.check_kind(t.platform, kind)
-        if err:
-            raise HTTPException(status.HTTP_400_BAD_REQUEST, err)
-        seen.add(key)
-        adapter = platforms.get(t.platform)
-        acc = await cm.get_account(db, tenant, t.platform, t.account_id)
-        cm_access.require_account(tenant, t.platform, acc.id, "edit")     # rôle par groupe partagé
-        if not cm.can_publish(t.platform, acc):
-            raise HTTPException(status.HTTP_409_CONFLICT,
-                                f"{adapter.account_label} « {cm.account_name(t.platform, acc)} » : publication "
-                                "impossible pour le moment (compte à reconnecter ou module indisponible).")
-        if adapter.rights_refused(acc, rights):          # chaîne YouTube « domaine public seulement »
-            raise _rights_refused(acc)
-        options = cm.normalize_options(t.platform, acc, t.options, title, caption or "")
-        err = adapter.kind_refused(acc, kind, options)   # Instagram : routine, Reel d'essai, story
-        if err:
-            raise HTTPException(status.HTTP_400_BAD_REQUEST, err)
-        if kind == POST_KIND_CAROUSEL and item_count is not None and adapter.carousel_max \
-                and not (CAROUSEL_MIN <= item_count <= adapter.carousel_max):
-            raise HTTPException(status.HTTP_400_BAD_REQUEST, f"{adapter.label} : un carrousel compte de {CAROUSEL_MIN} "
-                                                             f"à {adapter.carousel_max} images ou vidéos.")
-        if kind == POST_KIND_TEXT:                       # texte vide (Threads, Facebook)
-            err = adapter.check_text_post(options)
-            if err:
-                raise HTTPException(status.HTTP_400_BAD_REQUEST, err)
-        if kind == POST_KIND_IMAGE and size:             # check_kind a déjà refusé les plateformes sans image
-            limit = adapter.image_max_bytes()
-            if limit is not None and size > limit:
-                raise HTTPException(status.HTTP_400_BAD_REQUEST, cm.check_image_for(t.platform, "image/jpeg", size))
-        if kind == POST_KIND_VIDEO and duration and mime:
-            err = cm.check_video_for(t.platform, acc, mime, duration, size)
-            if err:
-                raise HTTPException(status.HTTP_400_BAD_REQUEST, err)
-        planned.append((t, options, cm.check_schedule(t.scheduled_at)))
-    return planned
 
 
 @router.post("/posts")
@@ -2620,6 +2529,8 @@ async def _create_text(db: AsyncSession, tenant: Tenant, user: User, title: str,
                        options=options, status=T_DRAFT if draft else T_SCHEDULED)
         db.add(row)
         targets.append(row)
+        if not draft:
+            cm_events.emit_target(row, "scheduled")
     await db.commit()
     if not draft:
         await cm_journeys.milestone(db, user, cm_journeys.POST_SCHEDULED)
@@ -2931,87 +2842,6 @@ async def upload_cover(post_id: int, request: Request, db: AsyncSession = Depend
     return {"ok": True, "size": len(data)}
 
 
-async def _reject(db: AsyncSession, post: CmPost, message: str, http: int = 400):
-    post.status = POST_CANCELLED
-    cm.remove_media(post)
-    for t in (await db.execute(select(CmTarget).where(CmTarget.post_id == post.id))).scalars().all():
-        cm_jobs.fail_target(t, "invalid_video", message)
-    await db.commit()
-    raise HTTPException(http, message)
-
-
-def _final_path(path: str, mime: Optional[str]) -> str:
-    ext = {"image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp"}.get(mime or "", ".mp4")
-    return path[:-5] + ext if path.endswith(".part") else path
-
-
-async def _check_file(db: AsyncSession, post: CmPost, path: str, size: int, kind: str, targets, tenant) -> tuple:
-    """(type MIME, durée) d'un fichier reçu, vérifié pour chaque compte ; sinon la publication est refusée.
-    Story : une photo ou une vidéo (reconnue à ses premiers octets), vérifiée par les règles de story."""
-    if kind == POST_KIND_STORY:
-        with open(path, "rb") as f:
-            k = cm.media_image_kind(f.read(16))
-        if k is not None:
-            mime, duration = f"image/{k}", None
-        else:
-            try:
-                video = probe(path)
-            except ProbeError as e:
-                await _reject(db, post, f"Fichier refusé : {e}.")
-            mime, duration = video.mime_type, video.duration_sec
-        for t in targets:
-            acc = await cm.get_account(db, tenant, t.platform, t.account_id)
-            err = cm.check_story_for(t.platform, acc, mime, duration, size)
-            if err:
-                await _reject(db, post, err)
-        return mime, duration
-    if kind == POST_KIND_IMAGE:
-        with open(path, "rb") as f:
-            k = cm.media_image_kind(f.read(16))
-        if k is None:
-            await _reject(db, post, "Image refusée : JPEG, PNG ou WebP seulement.")
-        mime = f"image/{k}"
-        for t in targets:
-            err = cm.check_image_for(t.platform, mime, size)
-            if err:
-                await _reject(db, post, err)
-        return mime, None
-    try:
-        video = probe(path)
-    except ProbeError as e:
-        await _reject(db, post, f"Vidéo refusée : {e}.")
-    for t in targets:
-        acc = await cm.get_account(db, tenant, t.platform, t.account_id)
-        err = cm.check_video_for(t.platform, acc, video.mime_type, video.duration_sec, size)
-        if err:
-            await _reject(db, post, err)
-    return video.mime_type, video.duration_sec
-
-
-async def _check_carousel(db: AsyncSession, tenant, post: CmPost, targets) -> None:
-    """Carrousel : chaque élément reçu en entier, image (JPEG, PNG) ou vidéo valable pour chaque compte."""
-    items = [dict(it) for it in (post.items or [])]
-    if any(int(it.get("received") or 0) != int(it.get("size") or 0) or not it.get("path") for it in items):
-        raise HTTPException(status.HTTP_409_CONFLICT, "Les fichiers du carrousel n'ont pas tous été reçus.")
-    for it in items:
-        if os.path.getsize(it["path"]) != it["size"]:
-            await _reject(db, post, "Taille d'un fichier reçu incorrecte : relancez la publication.")
-        with open(it["path"], "rb") as f:
-            is_image = cm.media_image_kind(f.read(16)) is not None
-        if not is_image:
-            # Plusieurs photos (Facebook) : pas de vidéo parmi les éléments.
-            for t in targets:
-                a = platforms.find(t.platform)
-                if a is not None and not a.carousel_videos:
-                    await _reject(db, post, f"{a.label} : photos seulement dans un carrousel (pas de vidéo).")
-        mime, duration = await _check_file(db, post, it["path"], it["size"],
-                                           POST_KIND_IMAGE if is_image else POST_KIND_VIDEO, targets, tenant)
-        final = _final_path(it["path"], mime)
-        os.replace(it["path"], final)
-        it.update(path=final, mime=mime, duration=round(duration, 2) if duration is not None else None)
-    post.items = items
-
-
 @router.post("/posts/{post_id}/submit")
 async def submit_post(post_id: int, db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
     """Vidéo reçue : format et durée vérifiés pour chaque compte, puis programmation."""
@@ -3039,6 +2869,7 @@ async def submit_post(post_id: int, db: AsyncSession = Depends(get_db), user: Us
         if post.draft_at is not None:         # brouillon : rien ne part (page Brouillons)
             continue
         t.status = T_SCHEDULED
+        cm_events.emit_target(t, "scheduled")
         if t.scheduled_at <= now:
             t.scheduled_at = now
             due.append(t.id)
@@ -3049,33 +2880,6 @@ async def submit_post(post_id: int, db: AsyncSession = Depends(get_db), user: Us
         cm_jobs.launch(target_id)
     _, names = await _tenant_index(db, tenant)
     return _post_out(post, targets, names, user.id)
-
-
-async def _media_refused(db: AsyncSession, tenant, post: CmPost, targets) -> Optional[str]:
-    """Fichiers déjà reçus (post READY) d'une photo, d'une story ou d'un carrousel, vérifiés pour des cibles ajoutées
-    ensuite (POST /posts/{id}/targets) : message d'erreur, sinon None. La vidéo garde ses contrôles (_plan_targets)."""
-    for t in targets:
-        if post.kind == POST_KIND_IMAGE and post.mime_type:
-            err = cm.check_image_for(t.platform, post.mime_type, post.video_size or 0)
-        elif post.kind == POST_KIND_STORY and post.mime_type:
-            acc = await cm.get_account(db, tenant, t.platform, t.account_id)
-            err = cm.check_story_for(t.platform, acc, post.mime_type, post.duration_sec, post.video_size or 0)
-        elif post.kind == POST_KIND_CAROUSEL:
-            a = platforms.find(t.platform)
-            err = None
-            for it in post.items or []:
-                mime = it.get("mime") or ""
-                if not mime.startswith("image/") and a is not None and not a.carousel_videos:
-                    err = f"{a.label} : photos seulement dans un carrousel (pas de vidéo)."
-                elif mime.startswith("image/"):
-                    err = cm.check_image_for(t.platform, mime, int(it.get("size") or 0))
-                if err:
-                    break
-        else:
-            err = None
-        if err:
-            return err
-    return None
 
 
 class TargetsAddIn(BaseModel):
@@ -3090,63 +2894,8 @@ async def add_targets(post_id: int, body: TargetsAddIn, request: Request, db: As
     Jeton de service (routine) : une plateforme qu'une personne a retirée du planning (`removed_at`) est aussi
     ignorée (`status: "REMOVED"`) : ce qu'une personne supprime ne revient pas."""
     post, tenant = await _get_post(db, user, post_id, lock=True)
-    cm_access.require(tenant, "edit")
-    if post.status == POST_CANCELLED:
-        raise HTTPException(status.HTTP_409_CONFLICT, "Cette publication est annulée : recréez-la.")
-    if post.status == POST_READY and post.kind != POST_KIND_TEXT and not (
-            post.media_path or post.asset_id or (post.archive or {}).get("video_id") or cm.item_paths(post)):
-        raise HTTPException(status.HTTP_409_CONFLICT, "La vidéo n'est plus disponible : recréez la publication.")
-    existing = (await db.execute(select(CmTarget).where(CmTarget.post_id == post.id))).scalars().all()
-    visible = [t for t in existing if cm_access.account_allowed(tenant, t.platform, t.account_id)]
-    if not visible:                    # publication d'un groupe auquel ce membre n'a pas accès
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Publication introuvable")
-    # Compléter une publication : il faut pouvoir publier sur au moins un de ses comptes (pas seulement la voir).
-    if not any(cm_access.can_edit_account(tenant, t.platform, t.account_id) for t in visible):
-        cm_access.require_account(tenant, visible[0].platform, visible[0].account_id, "edit")
-    active = {t.platform: t for t in existing if t.status != T_CANCELLED}
-    removed = {t.platform: t for t in existing if t.removed_at is not None} if _bearer(request) is not None else {}
-    wanted, skipped = [], []
-    for t in body.targets:
-        if t.platform not in active and t.platform in removed:
-            had = removed[t.platform]
-            seen = cm_access.account_allowed(tenant, had.platform, had.account_id)
-            skipped.append({"platform": t.platform, "target_id": had.id if seen else None, "status": "REMOVED"})
-        elif t.platform in active:
-            had = active[t.platform]
-            # Une cible d'un compte que je ne vois pas : ni son id ni son état.
-            seen = cm_access.account_allowed(tenant, had.platform, had.account_id)
-            skipped.append({"platform": t.platform, "target_id": had.id if seen else None,
-                            "status": had.status if seen else "PRESENT"})
-        elif any(w.platform == t.platform for w in wanted):
-            skipped.append({"platform": t.platform, "target_id": None, "status": "DUPLICATE"})
-        else:
-            wanted.append(t)
-    if len(active) + len(wanted) > MAX_TARGETS:
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, f"{MAX_TARGETS} comptes au plus par publication.")
-    asset = await db.get(CmAsset, post.asset_id) if post.asset_id and not post.mime_type else None
-    planned = await _plan_targets(db, tenant, wanted, post.title, post.caption or "",
-                                  post.mime_type or (asset.mime_type if asset else None),
-                                  post.duration_sec or (asset.duration_sec if asset else None), post.video_size or 0,
-                                  post.rights, post.kind or POST_KIND_VIDEO,
-                                  len(post.items or []) if post.kind == POST_KIND_CAROUSEL else None)
-    if post.status == POST_READY:
-        err = await _media_refused(db, tenant, post, [t for t, _, _ in planned])
-        if err:
-            raise HTTPException(status.HTTP_400_BAD_REQUEST, err)
-    now = utcnow()
-    ready = post.status == POST_READY and post.draft_at is None      # brouillon : la cible ajoutée attend aussi
-    added = []
-    for t, options, when in planned:
-        row = CmTarget(post_id=post.id, platform=t.platform, account_id=t.account_id,
-                       scheduled_at=max(when, now) if post.status == POST_READY else when, options=options,
-                       status=T_SCHEDULED if ready else T_DRAFT)
-        db.add(row)
-        added.append(row)
-    await db.commit()
-    if ready:
-        for row in added:
-            if row.scheduled_at <= now:
-                cm_jobs.launch(row.id)
+    added, skipped, visible = await cm_posts.add_targets(db, tenant, post, body.targets,
+                                                         skip_removed=_bearer(request) is not None)
     _, names = await _tenant_index(db, tenant)
     return {"added": [_target_out(r, names) for r in added], "skipped": skipped,
             "post": _post_out(post, visible + added, names, user.id)}
@@ -3466,6 +3215,7 @@ async def delete_post(post_id: int, request: Request, only_targets: Optional[str
         if t.status in T_EDITABLE and cm_access.can_edit_account(tenant, t.platform, t.account_id) \
                 and (only is None or t.id in only):
             t.status = T_CANCELLED
+            cm_events.emit_target(t, "cancelled")
             if person:
                 t.removed_at = t.removed_at or utcnow()
     deleted = all(t.status in T_FINAL for t in targets)
@@ -3563,30 +3313,8 @@ async def schedule_draft(post_id: int, body: ScheduleIn, db: AsyncSession = Depe
     """Programme un brouillon : ses cibles DRAFT (que la personne peut modifier) passent SCHEDULED, à `scheduled_at`,
     tout de suite (`now`), ou sinon chacune à son heure si elle est encore à venir (400 sinon : choisir une heure)."""
     post, tenant = await _get_post(db, user, post_id, lock=True)
-    cm_access.require(tenant, "edit")
-    if post.status != POST_READY or post.draft_at is None:
-        raise HTTPException(status.HTTP_409_CONFLICT, "Cette publication n'est pas un brouillon.")
-    now = utcnow()
-    when = now if body.now else (cm.check_schedule(body.scheduled_at) if body.scheduled_at is not None else None)
-    targets = (await db.execute(select(CmTarget).where(CmTarget.post_id == post.id).with_for_update())).scalars().all()
-    mine = [t for t in targets if t.status == T_DRAFT and cm_access.can_edit_account(tenant, t.platform, t.account_id)]
-    if not mine:
-        raise HTTPException(status.HTTP_409_CONFLICT, "Rien à programmer dans ce brouillon.")
-    if when is None and any(t.scheduled_at <= now for t in mine):
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, "L'heure prévue est passée : choisissez une nouvelle heure.")
-    due = []
-    for t in mine:
-        t.status = T_SCHEDULED
-        if when is not None:
-            t.scheduled_at = max(when, now)
-        if t.scheduled_at <= now:
-            due.append(t.id)
-    if not any(t.status == T_DRAFT for t in targets):
-        post.draft_at = None
-    await db.commit()
+    targets = await cm_posts.schedule_draft(db, tenant, post, immediate=body.now, scheduled_at=body.scheduled_at)
     await cm_journeys.milestone(db, user, cm_journeys.POST_SCHEDULED)
-    for target_id in due:
-        cm_jobs.launch(target_id)
     _, names = await _tenant_index(db, tenant)
     visible = [t for t in targets if cm_access.account_allowed(tenant, t.platform, t.account_id)]
     return (await _with_refs(db, [_post_out(post, visible, names, user.id)]))[0]
@@ -3647,6 +3375,7 @@ async def cancel_target(target_id: int, request: Request, db: AsyncSession = Dep
     if t.status not in CANCELLABLE:
         raise HTTPException(status.HTTP_409_CONFLICT, "Cette publication est déjà partie : elle ne peut plus être annulée.")
     t.status = T_CANCELLED
+    cm_events.emit_target(t, "cancelled")
     if _bearer(request) is None:
         t.removed_at = t.removed_at or utcnow()
     await db.commit()
@@ -3699,27 +3428,7 @@ class RetryIn(BaseModel):
 async def retry_target(target_id: int, body: RetryIn = RetryIn(), db: AsyncSession = Depends(get_db),
                        user: User = Depends(get_cm_user)):
     t, post, tenant = await _get_target(db, user, target_id)
-    cm_access.require(tenant, "edit")
-    cm_access.require_account(tenant, t.platform, t.account_id, "edit")
-    if t.status != T_FAILED:
-        raise HTTPException(status.HTTP_409_CONFLICT, "Seule une publication en échec peut être relancée.")
-    if post.status != POST_READY or not (post.media_path or post.asset_id or (post.archive or {}).get("video_id")
-                                         or cm.item_paths(post)):
-        raise HTTPException(status.HTTP_409_CONFLICT, "La vidéo n'est plus disponible : recréez la publication.")
-    acc = await cm.get_account(db, tenant, t.platform, t.account_id)
-    if not cm.can_publish(t.platform, acc):
-        raise HTTPException(status.HTTP_409_CONFLICT, "Ce compte doit d'abord être reconnecté.")
-    if "children" in (t.options or {}):          # carrousel : éléments renvoyés au nouvel essai
-        t.options = {k: v for k, v in t.options.items() if k != "children"}
-    t.status = T_SCHEDULED
-    t.scheduled_at = cm.check_schedule(body.scheduled_at)
-    t.fail_reason = t.error_message = t.notice = None
-    t.tiktok_post_id = t.youtube_post_id = None
-    t.ig_container_id = None
-    t.attempts = 0
-    await db.commit()
-    if t.scheduled_at <= utcnow() + timedelta(seconds=5):
-        cm_jobs.launch(t.id)
+    await cm_posts.retry_target(db, tenant, t, post, body.scheduled_at)
     _, names = await _tenant_index(db, tenant)
     return _target_out(t, names)
 
@@ -3790,6 +3499,7 @@ async def resend_draft(target_id: int, db: AsyncSession = Depends(get_db), user:
     t.status, t.scheduled_at = T_SCHEDULED, utcnow()
     t.fail_reason = t.error_message = t.notice = None
     t.tiktok_post_id, t.attempts = None, 0
+    cm_events.emit_target(t, "scheduled")
     await db.commit()
     cm_jobs.launch(t.id)
     _, names = await _tenant_index(db, tenant)
@@ -4112,6 +3822,7 @@ async def routine_done(target_id: int, body: RoutineDoneIn, db: AsyncSession = D
     t.external_id = body.external_id or (body.url.rstrip("/").rsplit("/", 1)[-1] if body.url else None)
     t.published_at = cm.to_utc_naive(body.published_at) or utcnow()
     t.status = T_PUBLISHED
+    cm_events.emit_target(t, "published", url=t.url, external_id=t.external_id)
     if t.external_id:
         await cm.upsert_video(db, "instagram", acc.id, t.external_id, target_id=t.id, url=t.url,
                               title=(t.options or {}).get("caption") or post.title, published_at=t.published_at,

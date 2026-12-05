@@ -362,3 +362,34 @@ async def test_inbox_videos_grouped_latest_first(pg_session, cmenv):
         assert sorted(x["external_id"] for x in got) == ["x1", "x2"]
         # Média d'un compte hors du périmètre : rien.
         assert (await h.get(f"/api/cm/inbox/comments?media=instagram:999999:m1")).json() == []
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_upsert_emits_received_for_new_recent_comments_only(pg_session):
+    from src.models.cm_events import CmEvent
+    u = await _user(pg_session, "a@t.dev")
+    acc = await _ig_routine(pg_session, owner=u)
+    await pg_session.commit()
+
+    async def put(ext, minutes_ago, username="lea.piano"):
+        await inbox.upsert(pg_session, acc, "instagram", {"id": ext, "username": username, "text": "Bravo",
+                                                          "timestamp": _ts(minutes_ago)},
+                           media_id="m1", title=None, url=None)
+        await pg_session.commit()
+
+    await put("new", 5)
+    await put("new", 5)                                        # relu : déjà là
+    await put("old", 60 * 24 * (inbox.FRESH_DAYS + 1))
+    await put("own", 5, username="ghosthands.music")
+    token = inbox._late_read.set(True)                         # rattrapage (vidéos en retard, relecture complète)
+    try:
+        await put("late", 5)
+    finally:
+        inbox._late_read.reset(token)
+
+    new = (await pg_session.execute(select(CmComment).where(CmComment.external_id == "new"))).scalar_one()
+    events = (await pg_session.execute(select(CmEvent))).scalars().all()
+    assert [(e.key, e.subject_kind, e.subject_id, e.owner_user_id, e.dedup) for e in events] == \
+        [("community.comment.received", "comment", new.id, u.id, f"comment:{new.id}:received")]
+    assert events[0].data == {"platform": "instagram", "account_id": acc.id, "media_id": "m1", "external_id": "new"}
