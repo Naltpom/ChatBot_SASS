@@ -1,0 +1,293 @@
+"""Briques de Chain Maker : horloge, conditions générales, blocs de contrôle et notifications.
+
+Heures et jours lus à l'heure de Paris. Les blocs `chain.flow.*` rendent leur résultat (`result`, `items`, `until`) ;
+cm_chain_runner en tire la suite : branche, boucle, attente ou arrêt. Contrat : docs/CM_CHAIN.md, « Moteur »."""
+from __future__ import annotations
+
+from datetime import date, datetime, time, timedelta
+from typing import Any, Optional
+from zoneinfo import ZoneInfo
+
+from sqlalchemy import func, select
+
+from src.core.time import utcnow
+from src.i18n import trf
+from src.models.cm import CmGroup, CmGroupShare
+from src.models.cm_chain import CmChainRule, CmChainRun
+from src.models.user import Membership, User
+from src.services import cm_bricks as b
+from src.services import cm_push
+
+PARIS = ZoneInfo("Europe/Paris")
+DAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
+OPS = ["=", "!=", ">", ">=", "<", "<="]
+WAIT_MAX_MIN = 30 * 24 * 60
+LOOP_MAX = 50
+COUNTED = ("running", "waiting", "succeeded", "failed")
+NOTIFY_TITLE = "Automatisation « {} »"
+
+
+def local(at: datetime) -> datetime:
+    return at.replace(tzinfo=ZoneInfo("UTC")).astimezone(PARIS)
+
+
+def utc(at: datetime) -> datetime:
+    return at.replace(tzinfo=PARIS).astimezone(ZoneInfo("UTC")).replace(tzinfo=None)
+
+
+def _hm(text: Any) -> Optional[time]:
+    try:
+        hours, minutes = str(text).split(":")
+        return time(int(hours), int(minutes))
+    except (TypeError, ValueError):
+        return None
+
+
+def occurrences(key: str, params: dict, since: datetime, until: datetime) -> list[datetime]:
+    """Instants (UTC) d'un déclencheur d'horloge dans ]since, until]."""
+    if key == "chain.clock.at":
+        try:
+            at = utc(datetime.fromisoformat(str(params.get("at"))).replace(tzinfo=None))
+        except ValueError:
+            return []
+        return [at] if since < at <= until else []
+    at = _hm(params.get("time"))
+    if at is None or key not in ("chain.clock.daily", "chain.clock.weekly"):
+        return []
+    days = set(params.get("days") or []) if key == "chain.clock.weekly" else set(DAYS)
+    out = []
+    day: date = local(since).date()
+    while day <= local(until).date():
+        moment = utc(datetime.combine(day, at))
+        if DAYS[day.weekday()] in days and since < moment <= until:
+            out.append(moment)
+        day += timedelta(days=1)
+    return out
+
+
+async def _own_clock(ctx: b.RunContext, params: dict, event: b.Emitted) -> bool:
+    return event.data.get("rule_id") == ctx.rule_id
+
+
+async def _clock_vars(ctx: b.RunContext, params: dict, event: b.Emitted) -> dict:
+    return {"at": event.data.get("at")}
+
+
+_TIME = {"type": "string", "maxLength": 5}
+_WEEK = {"type": "array", "items": {"type": "string", "enum": DAYS}}
+
+b.trigger("chain.clock.at", version=1, provider="chain", label="À une date", label_en="On a date",
+          summary="le {at}", summary_en="on {at}",
+          params={"type": "object", "required": ["at"], "properties": {"at": {"type": "string", "maxLength": 16}}},
+          outputs={"at": "datetime"}, source=b.Clock(), evaluate=_own_clock, run=_clock_vars)
+b.trigger("chain.clock.daily", version=1, provider="chain", label="Chaque jour", label_en="Every day",
+          summary="chaque jour à {time}", summary_en="every day at {time}",
+          params={"type": "object", "required": ["time"], "properties": {"time": _TIME}},
+          outputs={"at": "datetime"}, source=b.Clock(), evaluate=_own_clock, run=_clock_vars)
+b.trigger("chain.clock.weekly", version=1, provider="chain", label="Jours choisis", label_en="Chosen days",
+          summary="le {days} à {time}", summary_en="on {days} at {time}",
+          params={"type": "object", "required": ["days", "time"], "properties": {"days": _WEEK, "time": _TIME}},
+          outputs={"at": "datetime"}, source=b.Clock(), evaluate=_own_clock, run=_clock_vars)
+
+
+async def _in_window(ctx: b.RunContext, params: dict) -> bool:
+    now = local(utcnow())
+    start, end = _hm(params.get("start")), _hm(params.get("end"))
+    if start is None or end is None:
+        return False
+    if params.get("days") and DAYS[now.weekday()] not in params["days"]:
+        return False
+    at = now.time().replace(second=0, microsecond=0)
+    return start <= at < end if start <= end else at >= start or at < end
+
+
+def _number(v: Any) -> Optional[float]:
+    if isinstance(v, bool) or v is None:
+        return None
+    try:
+        return float(v)
+    except (TypeError, ValueError):
+        return None
+
+
+def compare(value: Any, op: str, than: Any) -> bool:
+    """Nombres comparés comme nombres ; sinon textes, égalité seulement."""
+    a, z = _number(value), _number(than)
+    if a is not None and z is not None:
+        return {"=": a == z, "!=": a != z, ">": a > z, ">=": a >= z, "<": a < z, "<=": a <= z}.get(op, False)
+    left, right = "" if value is None else str(value), "" if than is None else str(than)
+    return {"=": left == right, "!=": left != right}.get(op, False)
+
+
+async def _compare(ctx: b.RunContext, params: dict) -> bool:
+    return compare(params.get("value"), params.get("op", ">="), params.get("than"))
+
+
+async def _one_of(ctx: b.RunContext, params: dict) -> bool:
+    value = params.get("value")
+    return value is not None and str(value) in {str(v) for v in params.get("values") or []}
+
+
+def _day_start() -> datetime:
+    return utc(datetime.combine(local(utcnow()).date(), time()))
+
+
+async def _under_daily_max(ctx: b.RunContext, params: dict) -> bool:
+    query = select(func.count()).select_from(CmChainRun).where(
+        CmChainRun.rule_id == ctx.rule_id, CmChainRun.started_at >= _day_start(), CmChainRun.status.in_(COUNTED))
+    if ctx.run_id is not None:
+        query = query.where(CmChainRun.id != ctx.run_id)
+    return (await ctx.db.execute(query)).scalar_one() < int(params.get("max") or 0)
+
+
+_OP = {"type": "string", "enum": OPS, "default": ">="}
+
+b.condition("chain.time.window", version=1, provider="chain", label="Plage horaire", label_en="Time window",
+            summary="entre {start} et {end}", summary_en="between {start} and {end}",
+            params={"type": "object", "required": ["start", "end"],
+                    "properties": {"start": _TIME, "end": _TIME, "days": _WEEK}},
+            outputs={}, evaluate=_in_window)
+b.condition("chain.runs.daily_max", version=1, provider="chain", label="Au plus N fois par jour",
+            label_en="At most N times a day", summary="au plus {max} par jour", summary_en="at most {max} a day",
+            params={"type": "object", "required": ["max"],
+                    "properties": {"max": {"type": "integer", "minimum": 1, "maximum": 1000}}},
+            outputs={}, evaluate=_under_daily_max)
+b.condition("chain.value.compare", version=1, provider="chain", label="Seuil d'un chiffre",
+            label_en="Number threshold", summary="si {value} {op} {than}", summary_en="if {value} {op} {than}",
+            params={"type": "object", "required": ["value", "op", "than"],
+                    "properties": {"value": {"type": "number"}, "op": _OP, "than": {"type": "number"}}},
+            outputs={}, evaluate=_compare)
+b.condition("chain.value.in", version=1, provider="chain", label="Valeur dans une liste",
+            label_en="Value in a list", summary="si {value} est parmi {values}", summary_en="if {value} is in {values}",
+            params={"type": "object", "required": ["value", "values"], "properties": {
+                "value": {"type": "string"}, "values": {"type": "array", "items": {"type": "string"}}}},
+            outputs={}, evaluate=_one_of)
+
+
+async def _wait(ctx: b.RunContext, params: dict) -> b.Outcome:
+    until = utcnow() + timedelta(minutes=int(params["minutes"]))
+    return b.Outcome("waiting", output={"until": until.isoformat()})
+
+
+async def _wait_dry(ctx: b.RunContext, params: dict) -> b.Outcome:
+    return b.Outcome("ok", output={"until": (utcnow() + timedelta(minutes=int(params["minutes"]))).isoformat()})
+
+
+async def _if(ctx: b.RunContext, params: dict) -> b.Outcome:
+    return b.Outcome("ok", output={"result": compare(params.get("value"), params.get("op", "="), params.get("than"))})
+
+
+async def _stop(ctx: b.RunContext, params: dict) -> b.Outcome:
+    return b.Outcome("ok")
+
+
+async def _each(ctx: b.RunContext, params: dict) -> b.Outcome:
+    items = params.get("items")
+    items = [] if items is None else items if isinstance(items, list) else [items]
+    return b.Outcome("ok", output={"count": len(items[:LOOP_MAX]), "items": items[:LOOP_MAX]})
+
+
+async def _events(db, tenant) -> list[dict]:
+    return [{"value": x.key, "label": x.label} for x in b.catalog()
+            if x.kind == "trigger" and isinstance(x.source, (b.Outbox, b.Poll)) and b.usable(x)]
+
+
+b.source("chain.events", _events)
+_MINUTES = {"type": "integer", "minimum": 1, "maximum": WAIT_MAX_MIN}
+
+b.action("chain.flow.wait", version=1, provider="chain", label="Attendre", label_en="Wait",
+         summary="attendre {minutes} min", summary_en="wait {minutes} min",
+         params={"type": "object", "required": ["minutes"], "properties": {"minutes": _MINUTES}},
+         outputs={"until": "datetime"}, run=_wait, dry_run=_wait_dry)
+b.action("chain.flow.wait_event", version=1, provider="chain", label="Attendre un événement",
+         label_en="Wait for an event", summary="attendre {event} ({minutes} min au plus)",
+         summary_en="wait for {event} (at most {minutes} min)",
+         params={"type": "object", "required": ["event", "minutes"], "properties": {
+             "event": {"type": "string", "x-source": "chain.events"},
+             "same": {"type": "string", "enum": ["subject", "produced", "none"], "default": "subject"},
+             "minutes": _MINUTES}},
+         outputs={"until": "datetime", "subject.id": "integer", "data": "json"}, run=_wait, dry_run=_wait_dry)
+b.action("chain.flow.if", version=1, provider="chain", label="Si / sinon", label_en="If / else",
+         summary="si {value} {op} {than}", summary_en="if {value} {op} {than}",
+         params={"type": "object", "required": ["value", "op"],
+                 "properties": {"value": {"type": "string"}, "op": _OP, "than": {"type": "string"}}},
+         outputs={"result": "bool"}, run=_if, dry_run=_if)
+b.action("chain.flow.stop", version=1, provider="chain", label="Arrêter", label_en="Stop",
+         summary="arrêter", summary_en="stop", params={"type": "object", "properties": {}},
+         outputs={}, run=_stop, dry_run=_stop)
+b.action("chain.flow.for_each", version=1, provider="chain", label="Pour chaque élément", label_en="For each item",
+         summary="pour chaque élément de {items}", summary_en="for each item of {items}",
+         params={"type": "object", "required": ["items"],
+                 "properties": {"items": {"type": "array", "items": {"type": "object"}}}},
+         outputs={"count": "integer", "items": "json", "item": "json", "index": "integer"}, run=_each, dry_run=_each)
+
+
+async def members(db, tenant) -> list[dict]:
+    """Personnes du tiroir : membres de l'organisation, ou la personne et celles à qui elle a partagé un groupe."""
+    ids = set((await db.execute(
+        select(CmGroupShare.user_id).join(CmGroup, CmGroup.id == CmGroupShare.group_id)
+        .where(tenant.where(CmGroup), CmGroupShare.status == "accepted", CmGroupShare.user_id.is_not(None))
+    )).scalars())
+    if tenant.org_id:
+        ids |= set((await db.execute(
+            select(Membership.user_id).where(Membership.organization_id == tenant.org_id))).scalars())
+    elif tenant.owner_user_id:
+        ids.add(tenant.owner_user_id)
+    users = (await db.execute(select(User).where(User.id.in_(ids), User.is_active.is_(True))
+                              .order_by(User.id))).scalars()
+    return [{"value": u.id, "label": u.name or u.email} for u in users]
+
+
+b.source("members", members)
+
+
+async def _send(ctx: b.RunContext, user_id: int, params: dict) -> b.Outcome:
+    rule = await ctx.db.get(CmChainRule, ctx.rule_id) if ctx.rule_id else None
+    name, text = rule.title if rule else "", str(params.get("text") or "")
+    title = str(params.get("title") or "")
+    await cm_push.notify_person(
+        ctx.db, user_id, "chain", title=lambda lg: title or trf(NOTIFY_TITLE, lg, name), body=lambda lg: text,
+        data={"rule_id": ctx.rule_id, "run_id": ctx.run_id}, link=f"/chain/{ctx.rule_id}",
+        group=f"chain:{ctx.rule_id}")
+    return b.Outcome("ok", output={"user.id": user_id})
+
+
+async def _member_id(ctx: b.RunContext, params: dict) -> Optional[int]:
+    wanted = params.get("member")
+    ids = {m["value"] for m in await members(ctx.db, ctx.tenant)}
+    return wanted if wanted in ids else None
+
+
+async def _notify_me(ctx: b.RunContext, params: dict) -> b.Outcome:
+    return await _send(ctx, ctx.owner.id, params)
+
+
+async def _notify_me_dry(ctx: b.RunContext, params: dict) -> b.Outcome:
+    return b.Outcome("ok", output={"user.id": ctx.owner.id})
+
+
+async def _notify_member(ctx: b.RunContext, params: dict) -> b.Outcome:
+    user_id = await _member_id(ctx, params)
+    if user_id is None:
+        return b.Outcome("skipped", reason=b.Reason.ACCESS_REMOVED)
+    return await _send(ctx, user_id, params)
+
+
+async def _notify_member_dry(ctx: b.RunContext, params: dict) -> b.Outcome:
+    user_id = await _member_id(ctx, params)
+    if user_id is None:
+        return b.Outcome("skipped", reason=b.Reason.ACCESS_REMOVED)
+    return b.Outcome("ok", output={"user.id": user_id})
+
+
+_MESSAGE = {"title": {"type": "string", "maxLength": 120}, "text": {"type": "string", "maxLength": 500}}
+
+b.action("chain.notify.me", version=1, provider="chain", label="Me prévenir", label_en="Notify me",
+         summary="me prévenir : « {text} »", summary_en="notify me: “{text}”",
+         params={"type": "object", "required": ["text"], "properties": dict(_MESSAGE)},
+         outputs={"user.id": "integer"}, effect="notify", run=_notify_me, dry_run=_notify_me_dry)
+b.action("chain.notify.member", version=1, provider="chain", label="Prévenir un membre", label_en="Notify a member",
+         summary="prévenir {member} : « {text} »", summary_en="notify {member}: “{text}”",
+         params={"type": "object", "required": ["member", "text"], "properties": {
+             "member": {"type": "integer", "x-source": "members"}, **_MESSAGE}},
+         outputs={"user.id": "integer"}, effect="notify", run=_notify_member, dry_run=_notify_member_dry)

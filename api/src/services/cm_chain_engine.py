@@ -8,7 +8,11 @@ les automatisations actives qu'ils déclenchent et les fait jouer par cm_chain_r
 - Anti-boucle : un événement sur un objet produit par une règle (cm_chain_produced) ne la redéclenche pas ; la
   profondeur d'une exécution est celle de l'exécution qui a produit l'objet + 1, refusée à partir de MAX_DEPTH.
 - Plafond de HOURLY_CAP exécutions par heure et par règle.
-- Déclencheur coupé pour la personne : aucun déclenchement, `muted_count` compte les événements."""
+- Déclencheur coupé pour la personne : aucun déclenchement, `muted_count` compte les événements.
+- Horloge : chaque occurrence d'un déclencheur `Clock` d'une règle active est émise dans cm_events (dedup
+  `clock:<règle>:<instant>`), puis jouée comme les autres événements.
+- Attente : une exécution « waiting » reprend à son `resume_at`, ou plus tôt à l'événement attendu de son tiroir ;
+  la reprise est réservée par UPDATE … WHERE status = 'waiting'."""
 from __future__ import annotations
 
 import logging
@@ -25,6 +29,7 @@ from src.models.cm_chain import CmChainCursor, CmChainProduced, CmChainRule, CmC
 from src.models.cm_events import CmEvent
 from src.models.user import User
 from src.services import cm_bricks, cm_chain, cm_chain_runner as runner, cm_events
+from src.services.bricks import chain as chain_bricks
 from src.services.cm_bricks import Emitted, Reason, RunContext
 
 logger = logging.getLogger(__name__)
@@ -36,6 +41,7 @@ MAX_DEPTH = 3
 HOURLY_CAP = 60
 EVENTS_CURSOR = "events"
 POLL_CURSOR = "poll:{}"
+CLOCK_CURSOR = "clock"
 
 
 @dataclass(frozen=True)
@@ -47,6 +53,7 @@ class RuleRef:
     user_id: Optional[int]
     title: str
     trigger: dict
+    updated_at: Optional[datetime] = None
 
 
 @dataclass(frozen=True)
@@ -82,7 +89,7 @@ async def load_index(db) -> Index:
         if not isinstance(trigger, dict) or not trigger.get("key"):
             continue
         ref = RuleRef(rule.id, rule.version, rule.organization_id, rule.owner_user_id, rule.user_id, rule.title,
-                      trigger)
+                      trigger, rule.updated_at)
         index.setdefault(_drawer_key(trigger["key"], rule.organization_id, rule.owner_user_id), []).append(ref)
     _index = (signature, index)
     return index
@@ -148,6 +155,24 @@ async def poll(db, index: Index, now: datetime) -> None:
         except Exception:  # noqa: BLE001 - une source en panne ne bloque pas les autres
             logger.exception("Chain : source %s illisible", brick.key)
             await db.rollback()
+
+
+async def clock(db, index: Index, catalog: runner.Bricks, now: datetime) -> None:
+    """Occurrences des déclencheurs `Clock` depuis le passage précédent, jamais avant la dernière modification de la
+    règle."""
+    last = await _cursor(db, CLOCK_CURSOR) or now - LAG
+    for (key, _, _), refs in index.items():
+        brick = catalog.get(key)
+        if brick is None or not isinstance(brick.source, cm_bricks.Clock):
+            continue
+        for ref in refs:
+            since = max(last, ref.updated_at or last)
+            for at in chain_bricks.occurrences(key, ref.trigger.get("params") or {}, since, now):
+                await cm_events.emit(db, key, drawer=(ref.organization_id, ref.owner_user_id),
+                                     data={"rule_id": ref.id, "at": at.isoformat()},
+                                     dedup=f"clock:{ref.id}:{at.isoformat()}")
+    await _set_cursor(db, CLOCK_CURSOR, now)
+    await db.commit()
 
 
 async def _makers(db, rows: list) -> dict[tuple, list[Maker]]:
@@ -221,18 +246,65 @@ async def _fire(db, st: _Tick, ref: RuleRef, row, makers: list[Maker]) -> None:
     if run_id is None or error:
         return
     st.hour[ref.id] += 1
-    run = await db.get(CmChainRun, run_id)
+    await _play(db, st, run_id, lambda run, opened_of: runner.execute(db, run, event, st.catalog, opened_of))
+
+
+async def _play(db, st: _Tick, run_id: int, play) -> None:
+    run = await db.get(CmChainRun, run_id, populate_existing=True)
+    rule_id = run.rule_id
     try:
-        await runner.execute(db, run, event, st.catalog, lambda owner: st.opened_of(db, owner))
+        await play(run, lambda owner: st.opened_of(db, owner))
     except Exception:  # noqa: BLE001 - une exécution cassée n'arrête pas le tick
         logger.exception("Chain : exécution %s interrompue", run_id)
         await db.rollback()
         await db.execute(update(CmChainRun).where(CmChainRun.id == run_id, CmChainRun.status == "running")
                          .values(status="failed", error="internal", finished_at=utcnow()))
         await db.commit()
-    rule = await db.get(CmChainRule, ref.id, populate_existing=True)
+    rule = await db.get(CmChainRule, rule_id, populate_existing=True)
     if rule is None or rule.status != "active" or not rule.enabled:
-        st.halted.add(ref.id)
+        st.halted.add(rule_id)
+
+
+async def _wake(db, st: _Tick, run_id: int, woke: Optional[Emitted]) -> bool:
+    """Reprend l'exécution en attente `run_id` si ce tick la réserve."""
+    claimed = (await db.execute(update(CmChainRun).where(CmChainRun.id == run_id, CmChainRun.status == "waiting")
+                                .values(status="running", resume_at=None).returning(CmChainRun.id))).scalar()
+    await db.commit()
+    if claimed:
+        await _play(db, st, run_id, lambda run, opened_of: runner.resume(db, run, st.catalog, opened_of, woke))
+    return bool(claimed)
+
+
+async def _waits(db) -> dict[str, list]:
+    """Exécutions qui attendent un événement, par clé attendue."""
+    out: dict[str, list] = {}
+    for row in (await db.execute(select(CmChainRun.id, CmChainRun.organization_id, CmChainRun.owner_user_id,
+                                        CmChainRun.resume_on).where(CmChainRun.status == "waiting"))).all():
+        wait = (row.resume_on or {}).get("wait")
+        if wait and wait.get("key"):
+            out.setdefault(wait["key"], []).append((row, wait))
+    return out
+
+
+async def _wake_on(db, st: _Tick, waits: dict, rows: list) -> None:
+    for event in rows:
+        for item in list(waits.get(event.key, ())):
+            run, wait = item
+            same_drawer = (_drawer_key(event.key, event.organization_id, event.owner_user_id)
+                           == _drawer_key(event.key, run.organization_id, run.owner_user_id))
+            subjects = wait.get("subjects")
+            if (not same_drawer or event.occurred_at <= datetime.fromisoformat(wait["since"])
+                    or (subjects is not None and [event.subject_kind, event.subject_id] not in subjects)):
+                continue
+            waits[event.key].remove(item)
+            await _wake(db, st, run.id, Emitted.from_row(event))
+
+
+async def _resume_due(db, st: _Tick, now: datetime) -> None:
+    due = (await db.execute(select(CmChainRun.id).where(CmChainRun.status == "waiting", CmChainRun.resume_at <= now)
+                            .order_by(CmChainRun.resume_at).limit(BATCH))).scalars().all()
+    for run_id in due:
+        await _wake(db, st, run_id, None)
 
 
 async def _batch(db, st: _Tick, index: Index, rows: list) -> None:
@@ -261,12 +333,15 @@ async def _flush_muted(db, st: _Tick) -> None:
 async def tick(db) -> None:
     started = time.monotonic()
     index = await load_index(db)
+    catalog = {b.key: b for b in cm_bricks.catalog()}
     if index:
         await poll(db, index, utcnow())
+        await clock(db, index, catalog, utcnow())
     last_cursor = await _cursor(db, EVENTS_CURSOR)
     until = utcnow()
     since = (last_cursor or until) - LAG
-    st = _Tick(catalog={b.key: b for b in cm_bricks.catalog()}, last_cursor=last_cursor)
+    st = _Tick(catalog=catalog, last_cursor=last_cursor)
+    waits = await _waits(db)
     events = CmEvent.__table__
     reached, last = until, None
     while index:
@@ -277,12 +352,14 @@ async def tick(db) -> None:
         if not rows:
             break
         await _batch(db, st, index, rows)
+        await _wake_on(db, st, waits, rows)
         last = (rows[-1].occurred_at, rows[-1].id)
         if len(rows) < BATCH:
             break
         if time.monotonic() - started > BUDGET.total_seconds():
             reached = max(last_cursor or last[0], last[0])
             break
+    await _resume_due(db, st, utcnow())
     await _flush_muted(db, st)
     await _set_cursor(db, EVENTS_CURSOR, reached)
     await db.commit()

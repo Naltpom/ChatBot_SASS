@@ -1,19 +1,24 @@
 """Exécution d'une automatisation déjà réservée par le moteur (cm_chain_engine) : briques vérifiées, conditions,
-étapes dans l'ordre, journal (`cm_chain_steps`), objets produits, garde-fous de la règle et notifications.
+étapes dans l'ordre avec les blocs de contrôle, attente et reprise, journal (`cm_chain_steps`), objets produits,
+garde-fous de la règle et notifications.
 
-`ctx.vars` : `{"trigger": {sortie: valeur}, "steps": [sorties de l'étape 1, …, de l'étape N]}` ; les gabarits sont
-rendus sur les noms complets à plat (`trigger.video.id`, `steps.1.post.id`). Contrat : docs/CM_CHAIN.md."""
+`ctx.vars` : `{"trigger": {sortie: valeur}, "steps": [sorties de l'étape 1, …, de l'étape N]}` (étapes de premier
+niveau) ; les gabarits sont rendus sur les noms complets à plat (`trigger.video.id`, `steps.1.post.id`). Une
+exécution en attente garde dans `resume_on` le chemin du bloc qui attend (`[2, "then", 0]`, `[1, "steps", 3, 0]`
+pour le 4ᵉ élément d'une boucle), l'événement déclencheur et les listes des boucles. Contrat : docs/CM_CHAIN.md."""
 from __future__ import annotations
 
 import json
 import logging
+from dataclasses import dataclass, field
+from datetime import datetime
 from typing import Any, Awaitable, Callable, Iterable, Optional, Union
 
-from sqlalchemy import update
+from sqlalchemy import select, update
 
 from src.core.time import utcnow
 from src.i18n import tr, trf
-from src.models.cm_chain import CmChainProduced, CmChainRule, CmChainRun, CmChainStep
+from src.models.cm_chain import CmChainProduced, CmChainRule, CmChainRuleVersion, CmChainRun, CmChainStep
 from src.models.user import User
 from src.services import cm_bricks, cm_push, cm_tenant
 from src.services.cm_bricks import Emitted, Outcome, Reason, RunContext
@@ -27,6 +32,11 @@ TEXT_MAX = 500
 LIST_MAX = 50
 SECRET_WORDS = ("token", "secret", "password", "authorization", "api_key", "signature")
 CONDITION_FALSE = "condition_false"
+FLOW_IF = "chain.flow.if"
+FLOW_EACH = "chain.flow.for_each"
+FLOW_STOP = "chain.flow.stop"
+FLOW_WAIT_EVENT = "chain.flow.wait_event"
+SLOTS = ("then", "else", "steps")
 NOTICE = {
     "blocked": ("Automatisation bloquée : « {} »",
                 "Une brique de cette automatisation n'est plus disponible. Ouvrez-la pour la réactiver."),
@@ -61,12 +71,20 @@ def _condition_blocks(node: Any) -> Iterable[dict]:
         yield node
 
 
+def _step_blocks(nodes: list, top: Optional[int] = None) -> Iterable[tuple[int, dict]]:
+    for i, node in enumerate(nodes, start=1):
+        if isinstance(node, dict):
+            yield top or i, node
+            for slot in SLOTS:
+                yield from _step_blocks(node.get(slot) or [], top or i)
+
+
 def problem(definition: dict, catalog: Bricks) -> Optional[tuple[int, dict, str]]:
-    """Premier bloc dont la brique manque ou a changé sans `migrate` : (n° de l'étape, 0 hors des étapes, bloc,
-    raison)."""
+    """Premier bloc dont la brique manque ou a changé sans `migrate` : (n° de l'étape de premier niveau, 0 hors des
+    étapes, bloc, raison)."""
     blocks = [(0, definition.get("trigger") or {})]
     blocks += [(0, b) for c in definition.get("conditions") or [] for b in _condition_blocks(c)]
-    blocks += list(enumerate(definition.get("steps") or [], start=1))
+    blocks += list(_step_blocks(definition.get("steps") or []))
     for idx, block in blocks:
         reason = resolve(block, catalog)[2]
         if reason:
@@ -138,7 +156,7 @@ def _step(run: CmChainRun, idx: int, block: dict, brick: Optional[cm_bricks.Bric
                        brick_version=brick.version if brick else int(block.get("version") or 0), status=status,
                        reason_code=reason[:80] if reason else None, input=bounded(redact(params or {})),
                        output=bounded(output or {}), attempts=1 if status != "skipped" else 0,
-                       started_at=now, finished_at=now)
+                       started_at=now, finished_at=None if status == "waiting" else now)
 
 
 async def _finish(db, run: CmChainRun, status: str, error: Optional[str]) -> None:
@@ -192,46 +210,145 @@ async def _count(db, rule: CmChainRule, status: str, run_id: int) -> None:
     await db.commit()
 
 
-async def _play(db, run: CmChainRun, ctx: RunContext, definition: dict, catalog: Bricks, opened: Bricks,
-                event: Emitted) -> tuple[str, Optional[str]]:
-    trigger, tparams, _ = resolve(definition["trigger"], catalog)
-    tvars = dict(await trigger.run(ctx, tparams, event)) if trigger.run else dict(event.data)
-    ctx.vars["trigger"] = tvars
-    values = {f"trigger.{k}": v for k, v in tvars.items()}
-    checked = await _conditions(definition.get("conditions") or [], ctx, catalog, opened, values)
-    if checked is not True:
-        return "skipped", checked or CONDITION_FALSE
-    for idx, node in enumerate(definition.get("steps") or [], start=1):
-        brick, params, _ = resolve(node, catalog)
-        if brick.key not in opened:
-            reason = f"{Reason.BRICK_CUT}:{brick.key}"
-            db.add(_step(run, idx, node, brick, "skipped", Reason.BRICK_CUT, params))
-            return "skipped", reason
-        params = render(params, values)
+def _event_json(event: Emitted) -> dict:
+    return {"key": event.key, "drawer": list(event.drawer), "subject": list(event.subject) if event.subject else None,
+            "data": event.data, "dedup": event.dedup}
+
+
+def _event_of(data: dict) -> Emitted:
+    subject = data.get("subject")
+    return Emitted(key=data.get("key", ""), drawer=tuple(data.get("drawer") or (None, None)),
+                   subject=tuple(subject) if subject else None, data=dict(data.get("data") or {}),
+                   dedup=data.get("dedup"))
+
+
+@dataclass
+class _Play:
+    """Étapes d'une exécution ; une étape rend None pour continuer, sinon (statut, raison) qui finit l'exécution."""
+    db: Any
+    run: CmChainRun
+    ctx: RunContext
+    catalog: Bricks
+    opened: Bricks
+    event: Emitted
+    values: dict = field(default_factory=dict)
+    loops: dict = field(default_factory=dict)
+    idx: int = 0
+
+    async def trigger_vars(self, definition: dict) -> None:
+        trigger, params, _ = resolve(definition["trigger"], self.catalog)
+        tvars = dict(await trigger.run(self.ctx, params, self.event)) if trigger.run else dict(self.event.data)
+        self.ctx.vars["trigger"] = tvars
+        self.values.update({f"trigger.{k}": v for k, v in tvars.items()})
+
+    def output(self, n: int, output: dict) -> None:
+        self.ctx.vars["steps"][n:n + 1] = [dict(output)]
+        self.values.update({f"steps.{n + 1}.{k}": v for k, v in output.items()})
+
+    def journal(self, node: dict, brick: cm_bricks.Brick, status: str, reason: Optional[str],
+                params: Optional[dict] = None, output: Optional[dict] = None) -> None:
+        self.idx += 1
+        self.db.add(_step(self.run, self.idx, node, brick, status, reason, params, output))
+
+    async def seq(self, nodes: list, path: list, resume: Optional[list] = None) -> Optional[tuple]:
+        start = resume[0] if resume else 0
+        for i in range(start, len(nodes)):
+            end = await self.block(nodes[i], [*path, i], resume[1:] if resume and i == start else None)
+            if end:
+                return end
+        return None
+
+    async def block(self, node: dict, path: list, resume: Optional[list]) -> Optional[tuple]:
+        """`resume` : None pour jouer le bloc ; [] pour le bloc qui attendait ; sinon le chemin dans ses sous-étapes."""
+        brick, params, _ = resolve(node, self.catalog)
+        outcome = None
+        if resume is None:
+            if brick.key not in self.opened:
+                self.journal(node, brick, "skipped", Reason.BRICK_CUT, params)
+                return "skipped", f"{Reason.BRICK_CUT}:{brick.key}"
+            params = render(params, self.values)
+            outcome = await self.call(brick, params)
+            self.journal(node, brick, outcome.status, outcome.reason, params, outcome.output)
+            for kind, object_id in outcome.produced:
+                self.db.add(CmChainProduced(object_kind=str(kind)[:20], object_id=int(object_id), run_id=self.run.id,
+                                            rule_id=self.run.rule_id))
+            if len(path) == 1:
+                self.output(path[0], outcome.output)
+            if outcome.status == "waiting":
+                return await self.wait(path, brick, params, outcome)
+            if outcome.status != "ok":
+                return outcome.status, outcome.reason
+            if brick.key == FLOW_STOP:
+                return "succeeded", None
+        elif not resume:
+            return None
+        if brick.key == FLOW_IF:
+            slot = resume[0] if resume else "then" if outcome.output.get("result") else "else"
+            return await self.seq(node.get(slot) or [], [*path, slot], resume[1:] if resume else None)
+        if brick.key == FLOW_EACH:
+            return await self.each(node, path, outcome.output.get("items") if outcome else None, resume)
+        return None
+
+    async def each(self, node: dict, path: list, items: Optional[list], resume: Optional[list]) -> Optional[tuple]:
+        name = ".".join(map(str, path))
+        if items is not None:
+            self.loops[name] = items
+        items = self.loops.get(name) or []
+        first = resume[1] if resume else 0
+        for k in range(first, len(items)):
+            self.values.update({f"steps.{path[0] + 1}.item": items[k], f"steps.{path[0] + 1}.index": k})
+            end = await self.seq(node.get("steps") or [], [*path, "steps", k],
+                                 resume[2:] if resume and k == first else None)
+            if end:
+                return end
+        return None
+
+    async def call(self, brick: cm_bricks.Brick, params: dict) -> Outcome:
         try:
-            outcome = await (brick.dry_run if ctx.dry else brick.run)(ctx, params)
+            return await (brick.dry_run if self.ctx.dry else brick.run)(self.ctx, params)
         except Exception as e:  # noqa: BLE001 - une brique qui lève échoue seule, le moteur continue
-            logger.exception("Chain : brique %s en échec (règle %s)", brick.key, run.rule_id)
-            outcome = Outcome("failed", reason=type(e).__name__)
-        db.add(_step(run, idx, node, brick, outcome.status, outcome.reason, params, outcome.output))
-        for kind, object_id in outcome.produced:
-            db.add(CmChainProduced(object_kind=str(kind)[:20], object_id=int(object_id), run_id=run.id,
-                                   rule_id=run.rule_id))
-        ctx.vars["steps"].append(dict(outcome.output))
-        values.update({f"steps.{idx}.{k}": v for k, v in outcome.output.items()})
-        if outcome.status != "ok":
-            return {"failed": "failed", "skipped": "skipped", "waiting": "waiting"}[outcome.status], outcome.reason
-    return "succeeded", None
+            logger.exception("Chain : brique %s en échec (règle %s)", brick.key, self.run.rule_id)
+            return Outcome("failed", reason=type(e).__name__)
+
+    async def wait(self, path: list, brick: cm_bricks.Brick, params: dict, outcome: Outcome) -> tuple:
+        state = {"at": path, "idx": self.idx, "loops": self.loops, "event": _event_json(self.event)}
+        if brick.key == FLOW_WAIT_EVENT:
+            state["wait"] = {"key": params.get("event"), "since": utcnow().isoformat(),
+                             "subjects": await self.subjects(params.get("same") or "subject")}
+        self.run.resume_at = datetime.fromisoformat(outcome.output["until"])
+        self.run.resume_on = bounded(state)
+        return "waiting", None
+
+    async def subjects(self, same: str) -> Optional[list]:
+        """Sujets acceptés pour l'événement attendu ; None : tout événement de cette clé dans le tiroir."""
+        if same == "subject":
+            return [list(self.event.subject)] if self.event.subject else []
+        if same == "produced":
+            await self.db.flush()
+            return [list(r) for r in (await self.db.execute(
+                select(CmChainProduced.object_kind, CmChainProduced.object_id)
+                .where(CmChainProduced.run_id == self.run.id))).all()]
+        return None
 
 
-async def execute(db, run: CmChainRun, event: Emitted, catalog: Bricks, opened_of: OpenedOf) -> str:
-    """Joue l'exécution `run` (statut « running ») de sa règle ; rend son statut final."""
+async def _definition(db, rule: CmChainRule, version: int) -> dict:
+    if version == rule.version:
+        return rule.definition or {}
+    row = (await db.execute(select(CmChainRuleVersion.definition).where(
+        CmChainRuleVersion.rule_id == rule.id, CmChainRuleVersion.version == version))).scalar_one_or_none()
+    return row or {}
+
+
+async def _prepare(db, run: CmChainRun, catalog: Bricks, opened_of: OpenedOf, fresh: bool):
+    """(règle, définition, contexte, briques ouvertes) ; None si l'exécution vient d'être close (règle arrêtée,
+    brique manquante, accès retiré)."""
     rule = await db.get(CmChainRule, run.rule_id, populate_existing=True)
     if rule is None or not rule.enabled or rule.status != "active":
         await _finish(db, run, "cancelled", None)
-        return run.status
-    definition = rule.definition or {}
-    run.rule_version = rule.version
+        return None
+    if fresh:
+        run.rule_version = rule.version
+    definition = await _definition(db, rule, run.rule_version)
     found = problem(definition, catalog)
     if found:
         idx, node, reason = found
@@ -239,20 +356,77 @@ async def execute(db, run: CmChainRun, event: Emitted, catalog: Bricks, opened_o
             db.add(_step(run, idx, node, None, "skipped", reason.split(":")[0]))
         await _finish(db, run, "skipped", reason)
         await block(db, rule, reason, run.id)
-        return run.status
+        return None
     owner, tenant = await who(db, rule)
     if tenant is None:
         await _finish(db, run, "skipped", Reason.ACCESS_REMOVED)
-        return run.status
-    opened = await opened_of(owner)
+        return None
     ctx = RunContext(db=db, tenant=tenant, owner=owner, rule_id=rule.id, run_id=run.id, depth=run.depth,
                      vars={"trigger": {}, "steps": []})
-    try:
-        status, reason = await _play(db, run, ctx, definition, catalog, opened, event)
-    except Exception as e:  # noqa: BLE001 - déclencheur ou condition qui lève : l'exécution échoue
-        logger.exception("Chain : exécution %s en échec", run.id)
-        status, reason = "failed", type(e).__name__
+    return rule, definition, ctx, await opened_of(owner)
+
+
+async def _close(db, rule: CmChainRule, run: CmChainRun, ctx: RunContext, status: str, reason: Optional[str]) -> str:
     run.vars = bounded(ctx.vars)
     await _finish(db, run, status, reason)
     await _count(db, rule, status, run.id)
     return status
+
+
+async def execute(db, run: CmChainRun, event: Emitted, catalog: Bricks, opened_of: OpenedOf) -> str:
+    """Joue l'exécution `run` (statut « running ») de sa règle ; rend son statut, « waiting » si elle attend."""
+    ready = await _prepare(db, run, catalog, opened_of, fresh=True)
+    if ready is None:
+        return run.status
+    rule, definition, ctx, opened = ready
+    play = _Play(db, run, ctx, catalog, opened, event)
+    try:
+        await play.trigger_vars(definition)
+        checked = await _conditions(definition.get("conditions") or [], ctx, catalog, opened, play.values)
+        if checked is not True:
+            status, reason = "skipped", checked or CONDITION_FALSE
+        else:
+            status, reason = await play.seq(definition.get("steps") or [], []) or ("succeeded", None)
+    except Exception as e:  # noqa: BLE001 - déclencheur ou condition qui lève : l'exécution échoue
+        logger.exception("Chain : exécution %s en échec", run.id)
+        status, reason = "failed", type(e).__name__
+    return await _close(db, rule, run, ctx, status, reason)
+
+
+async def resume(db, run: CmChainRun, catalog: Bricks, opened_of: OpenedOf, woke: Optional[Emitted]) -> str:
+    """Reprend l'exécution en attente `run`, que le moteur vient de passer à « running » : délai écoulé, ou `woke`,
+    l'événement attendu. Les variables du déclencheur sont relues avant de continuer."""
+    state, run.resume_on = dict(run.resume_on or {}), None
+    waiting = (await db.execute(select(CmChainStep).where(CmChainStep.run_id == run.id, CmChainStep.status == "waiting")
+                                .order_by(CmChainStep.idx.desc()))).scalars().first()
+    if waiting is not None:
+        waiting.finished_at = utcnow()
+        waiting.status = "skipped"
+    ready = await _prepare(db, run, catalog, opened_of, fresh=False)
+    if ready is None:
+        return run.status
+    rule, definition, ctx, opened = ready
+    ctx.vars = {"trigger": dict((run.vars or {}).get("trigger") or {}),
+                "steps": list((run.vars or {}).get("steps") or [])}
+    if state.get("wait") and woke is None:
+        if waiting is not None:
+            waiting.reason_code = Reason.TIMEOUT
+        return await _close(db, rule, run, ctx, "skipped", Reason.TIMEOUT)
+    path = state.get("at") or []
+    play = _Play(db, run, ctx, catalog, opened, _event_of(state.get("event") or {}),
+                 loops=dict(state.get("loops") or {}), idx=int(state.get("idx") or 0))
+    output = {"subject.id": woke.subject[1] if woke.subject else None, "data": woke.data} if woke else {}
+    if waiting is not None:
+        waiting.status, waiting.output = "ok", bounded({**(waiting.output or {}), **output})
+    try:
+        await play.trigger_vars(definition)
+        for n, out in enumerate(ctx.vars["steps"]):
+            play.values.update({f"steps.{n + 1}.{k}": v for k, v in (out or {}).items()})
+        if output and len(path) == 1:
+            before = ctx.vars["steps"][path[0]] if path[0] < len(ctx.vars["steps"]) else {}
+            play.output(path[0], {**before, **output})
+        status, reason = await play.seq(definition.get("steps") or [], [], path) or ("succeeded", None)
+    except Exception as e:  # noqa: BLE001 - déclencheur relu ou brique qui lève : l'exécution échoue
+        logger.exception("Chain : reprise de l'exécution %s en échec", run.id)
+        status, reason = "failed", type(e).__name__
+    return await _close(db, rule, run, ctx, status, reason)

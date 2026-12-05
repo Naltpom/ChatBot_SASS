@@ -232,3 +232,93 @@ fenêtre glissante de `occurred_at` et s'appuie sur l'unicité (règle, événem
 - corps seul (`timestamped=False`) : `X-Chapote-Signature: sha256=HMAC-SHA256(secret, corps)` ;
 - sans secret, aucune signature ;
 - rend `SignedResponse(status, text coupé à max_chars, is_json, data)`.
+
+## 5. Moteur
+
+Code : `cm_chain_engine.py` (tick, appelé chaque minute par `cm_jobs.tick`), `cm_chain_runner.py` (exécution),
+`services/bricks/chain.py` (horloge, conditions générales, blocs de contrôle, notifications).
+
+### Tick
+
+1. Sources `Poll` des déclencheurs utilisés, chacune toutes les `every` (curseur `poll:<clé>`) : leurs événements
+   sont émis dans `cm_events`.
+2. Horloge : chaque occurrence d'un déclencheur `Clock` d'une règle active depuis le tick précédent (curseur `clock`),
+   jamais avant la dernière modification de la règle, est émise dans `cm_events` (dedup `clock:<règle>:<instant>`,
+   `data.rule_id` : seule cette règle la prend).
+3. Événements : fenêtre glissante d'`occurred_at`, relue à partir de `LAG` (10 min) avant la borne du tick précédent
+   (curseur `events`), car un événement peut être validé après un plus récent. Lots de `BATCH` (500), budget `BUDGET`
+   (40 s) ; le reste attend le tick suivant.
+4. Reprise des exécutions en attente : événement attendu trouvé dans les lots, ou `resume_at` passé.
+
+### Exécution unique et garde-fous
+
+- Une exécution par (règle, `event:<id>`) : réservée par `INSERT … ON CONFLICT DO NOTHING`. Une reprise est réservée
+  par `UPDATE … WHERE status = 'waiting'`. Deux ticks ou deux workers ne jouent jamais deux fois la même chose.
+- `HOURLY_CAP` (60) exécutions par heure et par règle ; au-delà : `skipped`, `hourly_cap`.
+- Anti-boucle : un événement sur un objet produit par une règle (`cm_chain_produced`) ne la redéclenche pas ;
+  profondeur = celle de l'exécution qui a produit l'objet + 1, refusée à `MAX_DEPTH` (3) : `depth_max`.
+- `MAX_FAILURES` (5) échecs de suite : règle `stopped`, une notification ; une réussite remet le compte à zéro.
+- Brique manquante ou changée sans `migrate` (y compris dans les sous-étapes) : règle `blocked`, une notification
+  par blocage ; « Réactiver » seulement quand toutes ses briques sont revenues.
+- Déclencheur coupé pour la personne : rien ne part, `muted_count` compte les événements. Action coupée : étape
+  `skipped`, `brick_cut`, la suite n'est pas jouée.
+- Droits relus à chaque exécution et à chaque reprise (`cm_tenant`) ; tiroir perdu : `access_removed`.
+
+### Statuts et raisons
+
+| | statuts |
+|---|---|
+| règle | `active`, `paused`, `blocked`, `stopped` |
+| exécution | `running`, `waiting`, `succeeded`, `failed`, `skipped`, `cancelled` (règle désactivée ou arrêtée avant de jouer ou de reprendre) |
+| étape | `ok`, `skipped`, `failed`, `waiting` |
+
+La raison d'une exécution est dans `error`, celle d'une étape dans `reason_code` : un code de `Reason`, plus
+`condition_false` (conditions non remplies), `internal` (exécution interrompue), le nom de l'exception d'une brique
+qui lève, ou le texte rendu par la brique. Pour une brique en cause, l'exécution porte `<code>:<clé>`
+(`brick_missing:content.video.age`).
+
+### Variables
+
+`ctx.vars = {"trigger": {sortie: valeur}, "steps": [sorties de l'étape 1, …, de l'étape N]}`, à plat
+(`{"trigger": {"post.id": 3}, "steps": [{"result": true}]}`). `steps` ne compte que les étapes de premier niveau ;
+un bloc de contrôle y met ses propres sorties. Gabarits : `{{trigger.post.id}}`, `{{steps.1.result}}`. Pendant une
+boucle, `steps.<n>.item` et `steps.<n>.index` (n : étape de premier niveau qui la contient) portent l'élément en
+cours. `run.vars` garde `ctx.vars` borné à 20 000 caractères.
+
+### Attente et reprise
+
+- Une brique qui rend `Outcome("waiting", output={"until": <ISO>})` met l'exécution en `waiting`, `resume_at` = `until`.
+- `resume_on` garde le chemin du bloc qui attend (`[2]`, `[1, "then", 0]`, `[0, "steps", <élément>, 1]`), le numéro
+  de la dernière étape du journal, les listes des boucles, l'événement déclencheur et, pour `chain.flow.wait_event`,
+  l'attente : `{"key", "since", "subjects"}`.
+- Reprise : définition de la version qui a commencé (`rule_version`), variables du déclencheur relues par son `run`
+  (une cible « toujours en échec » se lit après l'attente), puis le bloc qui suit celui qui attendait.
+- `chain.flow.wait_event` reprend au premier événement de la clé attendue, du même tiroir, postérieur au début de
+  l'attente et dont le sujet est accepté ; sa sortie porte `subject.id` et `data`. Délai passé : exécution `skipped`,
+  `timeout`.
+
+### Blocs et briques `chain`
+
+Heures et jours à l'heure de Paris, `HH:MM`.
+
+| clé | type | paramètres | effet |
+|---|---|---|---|
+| `chain.clock.at` | déclencheur `Clock` | `at` (`AAAA-MM-JJTHH:MM`) | une fois ; sortie `at` |
+| `chain.clock.daily` | déclencheur `Clock` | `time` | chaque jour |
+| `chain.clock.weekly` | déclencheur `Clock` | `days` (`mon` … `sun`), `time` | jours choisis |
+| `chain.time.window` | condition | `start`, `end`, `days` | maintenant dans la plage (elle peut passer minuit) |
+| `chain.runs.daily_max` | condition | `max` | moins de `max` exécutions jouées aujourd'hui (`running`, `waiting`, `succeeded`, `failed`) |
+| `chain.value.compare` | condition | `value`, `op` (`=`, `!=`, `>`, `>=`, `<`, `<=`), `than` | seuil d'un chiffre |
+| `chain.value.in` | condition | `value`, `values` | valeur (texte) parmi la liste |
+| `chain.flow.wait` | contrôle | `minutes` | attendre |
+| `chain.flow.wait_event` | contrôle | `event` (source `chain.events`), `same` (`subject` : même sujet que le déclencheur, `produced` : un objet produit par l'exécution, `none`), `minutes` (délai maximal) | attendre un événement |
+| `chain.flow.if` | contrôle | `value`, `op`, `than` | sous-étapes `then` si vrai, `else` sinon ; sortie `result` |
+| `chain.flow.stop` | contrôle | aucun | fin de l'exécution, `succeeded` |
+| `chain.flow.for_each` | contrôle | `items` (liste, 50 éléments au plus) | sous-étapes `steps` pour chaque élément ; sorties `count`, `items` |
+| `chain.notify.me` | action | `text`, `title` | prévient la personne de la règle |
+| `chain.notify.member` | action | `member` (source `members`), `text`, `title` | prévient une personne du tiroir ; sinon `skipped`, `access_removed` |
+
+Comparaison : deux nombres se comparent comme nombres ; sinon comme textes, `=` et `!=` seulement. Les
+notifications passent par `cm_push.notify_person(…, "chain", data={"rule_id", "run_id"}, group="chain:<règle>")` :
+cloche, téléphone, navigateur selon les réglages de la personne, et un e-mail par règle dans la fenêtre du type
+si elle l'a gardé. Chaque brique a son `dry_run` ; pendant un essai, une attente ne suspend rien.
