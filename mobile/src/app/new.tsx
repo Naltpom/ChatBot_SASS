@@ -134,7 +134,7 @@ export default function NewPost() {
   const sentItems = useRef<{ sig: string; postId: number; partSize: number; next: number } | null>(null)
 
   const all = accounts.data || []
-  useEffect(() => { if (accounts.data) setKnown(k => ({ ...k, ...Object.fromEntries(accounts.data!.map(a => [accKey(a), a])) })) }, [accounts.data])
+  useEffect(() => { const data = accounts.data; if (data) setKnown(k => ({ ...k, ...Object.fromEntries(data.map(a => [accKey(a), a])) })) }, [accounts.data])
   const chosen = picked.map(k => known[k]).filter(Boolean) as Account[]
   const [rights, setRights] = useState<Rights | ''>('')   // droits d'auteur (vide = non précisés)
   const [rightsNote, setRightsNote] = useState('')
@@ -259,7 +259,7 @@ export default function NewPost() {
   useEffect(() => {
     if (preset.current || !accounts.data || params.proposal || (!currentGroup && !currentAccount)) return
     preset.current = true
-    add(currentAccount ? accounts.data.filter(a => accKey(a) === currentAccount) : groupList(currentGroup!.id))
+    add(currentAccount ? accounts.data.filter(a => accKey(a) === currentAccount) : currentGroup ? groupList(currentGroup.id) : [])
   }, [accounts.data, currentGroup, currentAccount]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const set = <T extends Opts>(k: string, patch: Partial<T>) => setOpts(o => ({ ...o, [k]: { ...(o[k] as T), ...patch } }))

@@ -96,6 +96,8 @@ export default function VideoSheetScreen() {
   const comments = applyChanges(pages.items || [], changed, 'all')
   const scopeLabel = p === 'all' ? t('toutes plateformes') : PLATFORM_LABEL[p]
   const stream = d?.asset?.stream ? absoluteUrl(API_URL, d.asset.stream) : null
+  const asset = d?.asset
+  const folderUrl = asset?.folder_url
   const ratio = d?.asset?.width && d.asset.height ? d.asset.width / d.asset.height : 9 / 16
 
   const header = (
@@ -116,11 +118,11 @@ export default function VideoSheetScreen() {
           ) : null}
           {stream ? <StreamPlayer url={stream} ratio={ratio} /> : shown[0] ? <OpenOnPlatform v={shown.find(v => v.url) || shown[0]} /> : null}
           <Row wrap style={{ justifyContent: 'center' }}>
-            {shown.filter(v => v.url).map(v => (
-              <Button key={v.id} small title={t('Voir sur {platform}', { platform: PLATFORM_LABEL[v.platform] })} icon="external" onPress={() => openWeb(v.url!)} />
-            ))}
-            {d.asset?.folder_url ? <Button small title={t('Dossier Drive')} icon="layers" onPress={() => openWeb(d.asset!.folder_url!)} /> : null}
-            {d.asset ? <Button small title={t('Bibliothèque')} icon="folder" onPress={() => router.push(`/asset/${d.asset!.id}`)} /> : null}
+            {shown.map(({ id, platform, url }) => (url ? (
+              <Button key={id} small title={t('Voir sur {platform}', { platform: PLATFORM_LABEL[platform] })} icon="external" onPress={() => openWeb(url)} />
+            ) : null))}
+            {folderUrl ? <Button small title={t('Dossier Drive')} icon="layers" onPress={() => openWeb(folderUrl)} /> : null}
+            {asset ? <Button small title={t('Bibliothèque')} icon="folder" onPress={() => router.push(`/asset/${asset.id}`)} /> : null}
           </Row>
 
           <View style={{ gap: space.sm }}>

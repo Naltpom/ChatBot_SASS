@@ -68,16 +68,16 @@ export default function VideoSheet() {
               // La vidéo d'origine, lue depuis le Drive ; les plateformes ont leurs liens en dessous.
               <video className="player" src={d.asset.stream} poster={d.asset.thumbnail || undefined} controls preload="metadata" playsInline
                      onError={() => setStreamFailed(true)} />
-            ) : player ? (
-              <iframe className="player" src={player.embed!} title={t('Lecteur {platform}', { platform: PLATFORM_LABEL[player.platform] })}
+            ) : player?.embed ? (
+              <iframe className="player" src={player.embed} title={t('Lecteur {platform}', { platform: PLATFORM_LABEL[player.platform] })}
                       allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowFullScreen loading="lazy" />
             ) : (
               <div className="player player-empty">{t('Lecteur indisponible pour cette plateforme')}</div>
             )}
             <div className="row" style={{ gap: 8, justifyContent: 'center' }}>
-              {shown.filter(v => v.url).map(v => (
-                <a key={v.id} className="btn btn-sm" href={v.url!} target="_blank" rel="noreferrer"><PlatformLogo platform={v.platform} size={14} />{t('Voir sur {platform}', { platform: PLATFORM_LABEL[v.platform] })}</a>
-              ))}
+              {shown.map(v => v.url ? (
+                <a key={v.id} className="btn btn-sm" href={v.url} target="_blank" rel="noreferrer"><PlatformLogo platform={v.platform} size={14} />{t('Voir sur {platform}', { platform: PLATFORM_LABEL[v.platform] })}</a>
+              ) : null)}
               {d.asset?.folder_url && <a className="btn btn-sm" href={d.asset.folder_url} target="_blank" rel="noreferrer"><Icon name="layers" size={14} />{t('Dossier Drive')}</a>}
             </div>
           </div>

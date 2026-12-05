@@ -100,13 +100,13 @@ test('en-tête des plateformes connues : les ids du registre, podcast compris', 
 })
 
 test('liens publiés communs (Facebook : variante de chaque projet)', () => {
-  const ok = (p: 'tiktok' | 'youtube' | 'instagram' | 'threads', s: string) => platformDef(p).publishedLink!.pattern.test(s)
+  const ok = (p: 'tiktok' | 'youtube' | 'instagram' | 'threads', s: string) => { const link = platformDef(p).publishedLink; assert.ok(link); return link.pattern.test(s) }
   assert.ok(ok('tiktok', 'https://vt.tiktok.com/abc'))
   assert.ok(ok('youtube', 'https://youtu.be/abcdef') && !ok('youtube', 'https://youtu.be/abc'))
   assert.ok(ok('instagram', 'https://www.instagram.com/reel/Cx1'))
   assert.ok(ok('threads', 'https://www.threads.net/@a.b/post/X1') && !ok('threads', 'https://www.threads.com/a/post/X'))
   assert.equal(platformDef('facebook').publishedLink, undefined)
-  assert.deepEqual(PLATFORMS.filter(d => d.publishedLink).map(d => d.publishedLink!.example), [
+  assert.deepEqual(PLATFORMS.flatMap(d => (d.publishedLink ? [d.publishedLink.example] : [])), [
     'https://www.tiktok.com/@compte/video/…', 'https://youtube.com/shorts/…', 'https://www.instagram.com/reel/…',
     'https://www.threads.com/@compte/post/…', 'https://open.spotify.com/episode/…'])
 })

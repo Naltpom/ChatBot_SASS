@@ -77,9 +77,6 @@
     "@eslint-community/eslint-comments/require-description": {
       "count": 1
     },
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 2
-    },
     "react-hooks/set-state-in-effect": {
       "count": 1
     }
@@ -95,9 +92,6 @@
     }
   },
   "src/components/ViewsChart.tsx": {
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 4
-    },
     "unicorn/prefer-at": {
       "count": 6
     }
@@ -127,23 +121,12 @@
       "count": 1
     }
   },
-  "src/core/fonctionnalites.test.ts": {
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 1
-    }
-  },
   "src/core/planning-actions.test.ts": {
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 26
-    },
     "unicorn/prefer-string-replace-all": {
       "count": 1
     }
   },
   "src/core/planning-actions.ts": {
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 2
-    },
     "@typescript-eslint/no-unused-vars": {
       "count": 1
     },
@@ -154,24 +137,9 @@
       "count": 1
     }
   },
-  "src/core/platforms.test.ts": {
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 2
-    }
-  },
-  "src/core/platforms.ts": {
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 2
-    }
-  },
   "src/core/podcast.ts": {
     "unicorn/prefer-string-replace-all": {
       "count": 4
-    }
-  },
-  "src/core/stats.test.ts": {
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 2
     }
   },
   "src/landing/Demo.tsx": {
@@ -186,13 +154,7 @@
     "@typescript-eslint/no-explicit-any": {
       "count": 1
     },
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 1
-    },
     "@typescript-eslint/no-unused-expressions": {
-      "count": 1
-    },
-    "unicorn/prefer-query-selector": {
       "count": 1
     }
   },
@@ -207,9 +169,6 @@
     }
   },
   "src/pages/AccountSheet.tsx": {
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 1
-    },
     "react-hooks/refs": {
       "count": 1
     }
@@ -233,9 +192,6 @@
   },
   "src/pages/AccountsBulk.tsx": {
     "@eslint-community/eslint-comments/require-description": {
-      "count": 1
-    },
-    "@typescript-eslint/no-non-null-assertion": {
       "count": 1
     },
     "react-hooks/refs": {
@@ -265,10 +221,7 @@
   },
   "src/pages/Composer.tsx": {
     "@eslint-community/eslint-comments/require-description": {
-      "count": 7
-    },
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 2
+      "count": 6
     },
     "@typescript-eslint/no-unused-vars": {
       "count": 3
@@ -341,12 +294,6 @@
     }
   },
   "src/pages/PlanningParts.tsx": {
-    "@eslint-community/eslint-comments/require-description": {
-      "count": 1
-    },
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 2
-    },
     "react-hooks/set-state-in-effect": {
       "count": 1
     },
@@ -364,15 +311,7 @@
       "count": 1
     }
   },
-  "src/pages/Stats.tsx": {
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 3
-    }
-  },
   "src/pages/VideoSheet.tsx": {
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 2
-    },
     "@typescript-eslint/no-unused-vars": {
       "count": 1
     },
@@ -410,10 +349,7 @@
   },
   "src/pages/parcours/Discussion.tsx": {
     "@eslint-community/eslint-comments/require-description": {
-      "count": 6
-    },
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 30
+      "count": 5
     },
     "react-hooks/preserve-manual-memoization": {
       "count": 2
@@ -437,9 +373,6 @@
   "src/pages/parcours/Planifier.tsx": {
     "@eslint-community/eslint-comments/require-description": {
       "count": 3
-    },
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 4
     },
     "react-hooks/purity": {
       "count": 2
