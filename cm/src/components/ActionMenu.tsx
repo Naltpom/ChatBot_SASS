@@ -44,7 +44,7 @@ export function ActionMenu({ id, labelledBy, label, items, place, initial = 'fir
   const [active, setActive] = useState(initial === 'last' ? Math.max(0, items.length - 1) : 0)
   const [pos, setPos] = useState<{ left: number; top: number } | null>(null)
   const close = useRef(onClose)
-  close.current = onClose
+  useLayoutEffect(() => { close.current = onClose })
 
   useLayoutEffect(() => {
     const el = box.current

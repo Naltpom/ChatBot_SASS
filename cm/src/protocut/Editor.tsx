@@ -7,7 +7,7 @@
 //   choisis par l'IA) ; relecture, miniature et programmation automatique sous l'aperçu.
 // Tout s'enregistre seul (PUT /draft) ; un clip validé est rendu en arrière-plan (POST /clips/{id}/validate) pendant qu'on
 // passe aux suivants. Le serveur décide des statuts : un clip validé ne bouge plus tant qu'il est en création.
-import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent, type ReactNode } from 'react'
 import { confirmDialog } from '../components/confirm'
 import { Icon, Msg, Seg, Sheet } from '../components/ui'
 import { Pill, errorText, useAdmin } from '../pages/admin/shared'
@@ -83,7 +83,7 @@ export default function Editor({ job, onJob, defaults }: {
   // ---- enregistrement automatique (seulement après une modification de l'utilisateur)
   const [rev, setRev] = useState(0)
   const clipsRef = useRef(clips)
-  clipsRef.current = clips
+  useLayoutEffect(() => { clipsRef.current = clips })
   useEffect(() => {
     if (!rev || readOnly) return
     setSaved('dirty')

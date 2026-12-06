@@ -7,7 +7,7 @@
 // l'appareil : commentaires déjà « Traités MCP » (montrés par défaut) et comptes dont les étiquettes ne sont pas
 // ouvertes (masqués par défaut : flags_open=1 ; on ne peut pas les classer). Pas de glissement : boutons et clavier
 // seulement. En lecture seule, la vue se consulte sans boutons.
-import { useCallback, useEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { ApiError, getCommentsPage, getInboxAccounts, PLATFORM_LABEL, refreshUnread, type Comment } from '../api'
 import { getFlagSummary, type Flag } from '../api/etiquettes'
@@ -165,7 +165,7 @@ export function InboxSort({ canEdit }: { canEdit: boolean }) {
 
   // Clavier (jamais pendant la saisie, ni quand une fenêtre est ouverte par-dessus).
   const keys = useRef<(e: KeyboardEvent) => void>(() => {})
-  keys.current = e => {
+  const handleKey = (e: KeyboardEvent) => {
     const el = e.target as HTMLElement | null
     if (e.altKey || e.ctrlKey || e.metaKey || (el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)))) return
     if (document.querySelector('.sheet-back')) return
@@ -182,6 +182,7 @@ export function InboxSort({ canEdit }: { canEdit: boolean }) {
     else if (k === 'r') { if (editable && cur) { e.preventDefault(); const id = cur.id; setReply(r => ({ id, n: r.n + 1 })) } }
     else if (e.key === 'ArrowLeft') { e.preventDefault(); back() }
   }
+  useLayoutEffect(() => { keys.current = handleKey })
   useEffect(() => {
     // Le bouton « Trier » qui ouvre la vue garde le focus : Entrée le reprendrait au lieu de « Classer ».
     const active = document.activeElement as HTMLElement | null

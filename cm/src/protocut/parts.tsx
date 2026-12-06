@@ -1,6 +1,6 @@
 // Proto Cut : pièces partagées par l'accueil et la page d'un projet (courbe d'audience, réglages d'un découpage et
 // programmation automatique, fiche d'une vidéo, relecture et textes de l'IA, rafraîchissement).
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { ALL, PLATFORM_LABEL, creatorInfo, getAccounts, type Account, type CreatorInfo } from '../api'
 import { giveToComposer } from '../composer/handoff'
@@ -28,7 +28,7 @@ const fmtWhen = (iso: string) => new Date(iso).toLocaleString('fr-FR', { weekday
 /** Rappelle `fn` toutes les `ms` tant que `active` (et l'onglet visible). */
 export function usePoll(fn: () => void, active: boolean, ms = 2000) {
   const f = useRef(fn)
-  f.current = fn
+  useLayoutEffect(() => { f.current = fn })
   useEffect(() => {
     if (!active) return
     const id = setInterval(() => { if (document.visibilityState === 'visible') f.current() }, ms)
