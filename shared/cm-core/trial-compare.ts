@@ -14,6 +14,11 @@ export interface TrialStats {
   comments: number | null
 }
 
+/** Statut de la cible Instagram de la version (celui du planning) ; une version annulée n'est pas rendue. */
+export type TrialTargetStatus =
+  | 'DRAFT' | 'SCHEDULED' | 'DISPATCHING' | 'PUBLISHING' | 'AWAITING_ROUTINE' | 'ROUTINE_CLAIMED' | 'MANUAL'
+  | 'PUBLISHED' | 'FAILED'
+
 /** Une colonne : V1 est la publication principale, puis les versions par id de publication. */
 export interface TrialVersion {
   n: number
@@ -22,7 +27,7 @@ export interface TrialVersion {
   is_main: boolean
   account_id: number
   account_name: string | null
-  status: string
+  status: TrialTargetStatus
   scheduled_at: string | null
   published_at: string | null
   url: string | null

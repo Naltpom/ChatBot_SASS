@@ -878,6 +878,54 @@ ou `?media_id=<id du média>` (une vidéo du compte, quel que soit son âge) →
   `field_present` est faux), `correspondances` ← `matches_found`, `titres` ← `titles`, `actions`, `sourdine` ← `muted`,
   `bloquee` ← `blocked`, `publie_le` ← `published_at`.
 
+**E. Versions d'essai d'un Reel côte à côte** : `GET /posts/{id}/variants/stats`, `id` étant la publication
+principale ou l'une de ses versions d'essai (`variant_of`) : même réponse dans les deux cas. Pas d'autre paramètre
+(l'espace est celui de la publication, `org_id` inutile). Code : `routers/cm.py` (`post_variants_stats`),
+`services/cm_trials.py` ; type de la réponse et règle de la meilleure valeur : `shared/cm-core/trial-compare.ts` ;
+tests `api/tests/test_cm_trials.py`. La fiche de publication du site et de l'app lit la même route.
+```json
+{"main_id": 812, "versions": [
+  {"n": 1, "post_id": 812, "target_id": 1530, "is_main": true, "account_id": 3, "account_name": "@ghosthands.music",
+   "status": "PUBLISHED", "scheduled_at": "2026-12-04T17:00:00Z", "published_at": "2026-12-04T17:00:41Z",
+   "url": "https://www.instagram.com/reel/…/", "external_id": "1801…", "video_id": 4402,
+   "thumbnail_url": "https://scontent…", "stats_updated_at": "2026-12-06T09:02:10Z",
+   "stats": {"views": 1840, "reach": 1502, "avg_watch_ms": 4300, "likes": 61, "shares": 4, "saves": 9, "comments": 3}},
+  {"n": 2, "post_id": 815, "target_id": 1533, "is_main": false, "status": "SCHEDULED", "published_at": null,
+   "video_id": null, "stats_updated_at": null, "stats": null, "…": "…"}]}
+```
+- Colonnes : une par cible Instagram en Reel d'essai (option `trial`) : V1 = la principale, puis les versions par id
+  de publication. Les autres cibles de la principale (TikTok, YouTube, Instagram sans essai) ne sont pas listées.
+  Publication sans Reel d'essai : `versions` vide ; principale seule : une version (rien à comparer, l'encart ne
+  s'affiche qu'à partir de deux).
+- `status` : statut de la cible Instagram de la version, celui du planning : `DRAFT`, `SCHEDULED`, `DISPATCHING`,
+  `PUBLISHING`, `AWAITING_ROUTINE`, `ROUTINE_CLAIMED`, `MANUAL`, `PUBLISHED`, `FAILED`. Une version annulée
+  (publication ou cible `CANCELLED`) n'est pas rendue.
+- `stats` : derniers chiffres de la carte `cm_videos` de la version (trouvée par `target_id`, sinon par compte et
+  `external_id`), les mêmes qu'en A. `stats: null` : version pas encore partie, ou publiée sans chiffres relevés.
+  Dans `stats`, `null` = Instagram n'a pas donné ce chiffre (pas encore relevé, ou jeu vide d'Instagram), à ne pas
+  lire comme 0 ; un 0 est un vrai 0. `video_id` renvoie à `GET /videos/{id}/sheet`.
+- Délai : Instagram prévient que les chiffres d'un média peuvent être retardés jusqu'à 48 h
+  ([insights d'un média](https://developers.facebook.com/docs/instagram-platform/reference/instagram-media/insights)) ;
+  la portée est estimée par Instagram.
+- Pas de « vues jusqu'au bout » : Meta ne donne aucune métrique de complétion pour un Reel ; `avg_watch_ms` (temps
+  moyen regardé) en tient lieu.
+- Pas d'abonnés gagnés : `follows` n'existe que pour le fil et les stories, pas pour un Reel, et la variation
+  d'abonnés du compte ne se répartit pas entre des versions publiées à la même heure.
+- Fraîcheur : `stats_updated_at` est remis à jour à chaque relevé horaire (j'aime et commentaires de tous les Reels),
+  alors que vues, portée et temps regardé ne sont relus qu'à leur tour (60 Reels par relevé, voir A) : sur un compte
+  de plusieurs centaines de Reels, ils peuvent dater de quelques heures de plus. Comparer des versions publiées à la
+  même heure, au même moment.
+- Droits : publication d'un autre tiroir ou inconnue : `404`. Tiroir partagé : seules les versions sur des comptes que
+  la personne voit sont rendues ; publication demandée dont aucun compte ne lui est visible : `404`. Lecture seule :
+  le rôle « Lecture seule » suffit. Rien n'est demandé à Instagram.
+
+Bilan d'un test (curl) :
+```
+curl -s -H "Authorization: Bearer $CM_SERVICE_TOKEN" https://cm.chapote.fr/api/cm/posts/812/variants/stats \
+  | jq -r '.versions[] | [("V" + (.n|tostring)), .status, .stats.views, .stats.reach, .stats.avg_watch_ms,
+           .stats.likes, .stats.shares, .stats.saves, .stats.comments, .stats_updated_at] | @tsv'
+```
+
 ## 12. KPI prédictifs des publications (04/12/2026, user story 55)
 Sonde : `GET /config` → `features.predictions`. Code : `services/cm_predictions.py`, `routers/cm_predictions.py` ;
 tests `api/tests/test_cm_predictions.py`. Une **prévision** = une mesure (`views`, `likes`, `comments`, `shares`,
