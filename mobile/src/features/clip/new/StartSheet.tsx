@@ -1,5 +1,6 @@
-// Feuille « Nouveau projet » de Clip Maker : fiche de la vidéo (lien) ou du fichier du téléphone, options du découpage
-// et programmation automatique, limites d'un invité, import du fichier par morceaux, puis création du projet.
+// Feuille « Nouveau projet » de Clip Maker : fiche de la vidéo (lien), du fichier du téléphone, des clips Twitch ou du
+// passage d'un stream, options du découpage et programmation automatique, limites d'un invité, import du fichier par
+// morceaux, puis création du projet (un par clip Twitch).
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Linking, Pressable, View } from 'react-native'
 import * as ImagePicker from 'expo-image-picker'
@@ -10,13 +11,14 @@ import { showDialog } from '../../../ui/dialog'
 import { Button, Chip, Icon, Msg, Row, Sheet, Skeleton, Txt } from '../../../ui/kit'
 import { radius, useTheme } from '../../../ui/theme'
 import {
-  fmtSize, modelOption, originLabel, type Job, type LaunchSettings, type Options, type SearchItem, type Source, type SuggestCost,
+  fmtSize, fmtTime, modelOption, originLabel, type Job, type LaunchSettings, type Options, type SearchItem, type Source, type SuggestCost,
 } from '../../../core/clip.ts'
 import { launchMode, launchOptions, optionsOf } from '../../../core/clip-jobs.ts'
+import { clipTwitchErrorLabel, launchTitle, refusedLine, type TwitchClipJobs, type TwitchLaunch } from '../../../core/clip-twitch.ts'
 import {
   CLIP_ERROR, canLaunch, claudeReady, clipErrorCode, isAdminSettings, quotaLines, sourceTooLong,
 } from '../../../core/clip-access.ts'
-import { clipError, createJob, getSettings, probe } from '../api'
+import { clipError, createJob, createTwitchClipJobs, createTwitchVodJob, getSettings, probe } from '../api'
 import { uploadVideo } from '../import'
 import { Heatmap } from '../parts/Heatmap'
 import { OptionsForm, useAutoSchedule } from '../parts/OptionsForm'
@@ -24,13 +26,15 @@ import { QuotaNote } from '../parts/QuotaNote'
 import { SourceCard } from '../parts/SourceCard'
 
 export interface PhoneVideo { uri: string; size: number; name: string; duration: number | null }
-export type StartPick = { url: string; item?: SearchItem } | { file: PhoneVideo }
+export type StartPick = { url: string; item?: SearchItem } | { file: PhoneVideo } | { twitch: TwitchLaunch }
 
 export interface StartSheetProps {
   visible: boolean
   pick: StartPick | null
   onClose(): void
   onCreated(job: Job): void
+  /** Plusieurs projets créés d'un coup (clips Twitch) : la liste des projets. */
+  onProjects(): void
 }
 
 /** Vidéo choisie dans la galerie ; null si la personne annule. */
@@ -54,11 +58,16 @@ export async function pickPhoneVideo(): Promise<PhoneVideo | null> {
   }
 }
 
-const pickKey = (p: StartPick) => ('url' in p ? `u:${p.url}` : `f:${p.file.uri}`)
+function pickKey(p: StartPick): string {
+  if ('url' in p) return `u:${p.url}`
+  if ('file' in p) return `f:${p.file.uri}`
+  const l = p.twitch
+  return l.kind === 'vod' ? `v:${l.video.id}:${l.start}:${l.end}` : `c:${l.clips.map(c => c.id).join(',')}`
+}
 
-export function StartSheet({ visible, pick, onClose, onCreated }: StartSheetProps) {
+export function StartSheet({ visible, pick, onClose, onCreated, onProjects }: StartSheetProps) {
   if (!visible || !pick) return null
-  return <StartBody key={pickKey(pick)} pick={pick} onClose={onClose} onCreated={onCreated} />
+  return <StartBody key={pickKey(pick)} pick={pick} onClose={onClose} onCreated={onCreated} onProjects={onProjects} />
 }
 
 const fromItem = (item: SearchItem): Source => ({
@@ -69,9 +78,12 @@ const fromFile = (f: PhoneVideo): Source => ({
   kind: 'upload', title: f.name.replace(/\.[^.]+$/, ''), file_name: f.name, duration: f.duration, license: t('Fichier importé'),
 })
 
-function StartBody({ pick, onClose, onCreated }: { pick: StartPick; onClose(): void; onCreated(job: Job): void }) {
+function StartBody({ pick, onClose, onCreated, onProjects }: Omit<StartSheetProps, 'visible' | 'pick'> & { pick: StartPick }) {
   const { c } = useTheme()
   const url = 'url' in pick ? pick.url : null
+  const twitch = 'twitch' in pick ? pick.twitch : null
+  const passage = twitch?.kind === 'vod' ? twitch.end - twitch.start : null
+  const [refused, setRefused] = useState<TwitchClipJobs['refused']>(null)
   const [settings, setSettings] = useState<LaunchSettings | null>(null)
   const [source, setSource] = useState<Source | null>('file' in pick ? fromFile(pick.file) : null)
   const [opts, setOpts] = useState<Options | null>(null)
@@ -98,7 +110,7 @@ function StartBody({ pick, onClose, onCreated }: { pick: StartPick; onClose(): v
       .catch(e => { if (!cancelled.current) setProbeErr(clipError(e)) })
   }, [url])
 
-  const long = sourceTooLong(source, settings)
+  const long = sourceTooLong(passage != null ? { duration: passage } : source, settings)
   const blocked = quotaLines(settings?.quota).filter(l => l.tone !== 'muted')
   const admin = settings && isAdminSettings(settings) ? settings : null
   const hasKey = claudeReady(settings)
@@ -119,15 +131,28 @@ function StartBody({ pick, onClose, onCreated }: { pick: StartPick; onClose(): v
         })
       } else setSending(1)
       if (cancelled.current) return
+      if (twitch) { await startTwitch(twitch, sent); return }
       const job = url == null
         ? await createJob({ ...sent, upload_id: uploadId })
         : await createJob({ ...sent, url: source?.url || url, source: source || undefined, cost_ids: costIds, upload_id: uploadId })
       if (!cancelled.current) onCreated(job)
     } catch (e) {
       if (cancelled.current) return
-      setErr(clipError(e)); setSending(null); setWaiting(false)
+      const twitchLabel = clipTwitchErrorLabel(e)
+      setErr(twitchLabel ? t(twitchLabel) : clipError(e)); setSending(null); setWaiting(false)
       if (e instanceof ApiError && clipErrorCode(e.data) === CLIP_ERROR.quota) loadSettings()
     }
+  }
+
+  const startTwitch = async (l: TwitchLaunch, sent: Options) => {
+    if (l.kind === 'vod') {
+      const job = await createTwitchVodJob(l.video.id, { ...sent, account_id: l.account_id, start: l.start, end: l.end })
+      if (!cancelled.current) onCreated(job)
+      return
+    }
+    const r = await createTwitchClipJobs({ ...sent, account_id: l.account_id, clip_ids: l.clips.map(x => x.id) })
+    if (cancelled.current) return
+    if (r.refused) { setRefused(r.refused); setSending(null) } else if (r.items.length === 1) onCreated(r.items[0]); else onProjects()
   }
 
   const item = 'url' in pick ? pick.item : undefined
@@ -142,14 +167,19 @@ function StartBody({ pick, onClose, onCreated }: { pick: StartPick; onClose(): v
   ) : null
   const pct = sending == null ? 0 : Math.round(sending * 100)
   const locked = sending != null
-  const footer = (
+  const refusedText = refusedLine(refused)
+  const footer = refusedText ? <Button kind="primary" icon="layers" title={t('Voir les projets')} onPress={onProjects} /> : (
     <Button kind="primary" icon="bolt" title={locked ? t('Envoi…') : t('Lancer le découpage')} onPress={start}
       disabled={!opts || locked || !!long || !canLaunch(settings?.quota) || auto.blocked || (url != null && !source)} />
   )
+  const twitchTitle = twitch ? launchTitle(twitch) : null
 
   return (
     <Sheet visible title={t('Nouveau projet')} onClose={onClose} footer={footer}>
-      {card ? <SourceCard source={card} fileName={'file' in pick ? pick.file.name : null} status={origin} /> : !probeErr ? <Skeleton h={90} /> : null}
+      {twitch && twitchTitle ? <TwitchSummary launch={twitch} title={t(twitchTitle.text, twitchTitle.vars)} /> : null}
+      {refusedText ? <Msg>{t(refusedText.text, refusedText.vars)}</Msg> : null}
+      {card ? <SourceCard source={card} fileName={'file' in pick ? pick.file.name : null} status={origin} />
+        : !probeErr && !twitch ? <Skeleton h={90} /> : null}
       {url && !source && !probeErr ? <Txt small muted>{t('Lecture de la fiche (vues, licence, moments les plus revus)…')}</Txt> : null}
       {source ? <Heatmap source={source} duration={source.duration || 0} /> : null}
       {source && url && !source.heatmap?.length
@@ -162,8 +192,8 @@ function StartBody({ pick, onClose, onCreated }: { pick: StartPick; onClose(): v
       {admin && !admin.has_key
         ? <Msg>{t('Sans clé Anthropic (onglet Réglages), les clips sont choisis aux pics d’audience, sans IA.')}</Msg>
         : null}
-      {opts ? (
-        <OptionsForm value={opts} onChange={setOpts} settings={settings} duration={source?.duration ?? null} auto={auto}
+      {opts && !refusedText ? (
+        <OptionsForm value={opts} onChange={setOpts} settings={settings} duration={passage ?? source?.duration ?? null} auto={auto}
           source={url ? source : null} disabled={locked}
           onCost={(cost: SuggestCost) => setCostIds(ids => [...ids, cost.id])} />
       ) : !err ? <Skeleton h={160} /> : null}
@@ -209,5 +239,16 @@ function StartBody({ pick, onClose, onCreated }: { pick: StartPick; onClose(): v
         </View>
       ) : null}
     </Sheet>
+  )
+}
+
+function TwitchSummary({ launch, title }: { launch: TwitchLaunch; title: string }) {
+  return (
+    <View style={{ gap: 4 }}>
+      <Txt bold>{title}</Txt>
+      {launch.kind === 'clips'
+        ? launch.clips.map(x => <Txt key={x.id} small muted numberOfLines={1}>{`${x.title || t('Clip sans titre')} · ${fmtTime(x.duration)}`}</Txt>)
+        : <Txt small muted numberOfLines={2}>{launch.video.title || t('Stream sans titre')}</Txt>}
+    </View>
   )
 }

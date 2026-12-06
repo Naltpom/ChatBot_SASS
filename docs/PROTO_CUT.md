@@ -335,6 +335,79 @@ jamais coupée : transcription, courbe d'audience, chapitres et copie légère g
   Miniature : l'instant choisi dans le clip est ramené à celui de la source pour le cadrage. Sans coupe active (pas de
   `derush`, rythme `none`, coupes vides ou toutes inactives) : commande ffmpeg et sous-titres inchangés.
 
+## Twitch : clips de la chaîne et streams récupérés
+
+Code : `api/src/protocut/twitch.py` (listes, sources des projets), `twitch_copies.py` (copies des streams,
+récupération en arrière-plan, plafond, conservation), `twitch_router.py` (routes
+`/twitch/*`, incluses par `router.py`). Connexion de la chaîne : socle (`docs/CM.md`, `services/twitch_service.py`,
+`/api/cm/twitch/*`). Aucune URL de fichier n'est rendue : le lien temporaire d'un clip (Get Clips Download) est
+demandé à l'étape « téléchargement » du projet, avec le jeton de la chaîne, et n'est gardé ni dans `job.json`, ni dans
+un message, ni dans `log.txt`.
+
+**Accès** : celui de l'import d'un fichier (`clip_person`, 403 `clip_off` sans Clip) ; les projets suivent les
+limites des invités comme un fichier importé (429 `clip_quota`). Seulement les chaînes de la personne : celle d'une
+autre répond 404 `twitch_not_found`, comme un id inexistant.
+
+**Routes** (préfixe `/api/cm/admin/proto-cut`, erreurs `{code, message}` dans `detail`) :
+
+- `GET /twitch/clips?account_id=&period=7d|30d|all&after=` (30d par défaut) → `{items: [{id, title, creator_name,
+  views, duration, created_at, thumbnail_url, url, has_job, job_id}], cursor}` : clips faits par tout le monde, du
+  plus vu au moins vu, 20 par page ; `cursor` (ou `null`) se renvoie en `after`. Pages gardées 2 min en mémoire.
+- `GET /twitch/videos?account_id=&type=all|archive|highlight|upload&after=` → `{items: [{id, type, title, url,
+  thumbnail_url, duration, created_at, view_count, expires_at, live, gone, has_job, copy: {state, bytes, keep_until,
+  progress, note}}], cursor}`. `expires_at` : archive + 7 jours (+ 60 pour une chaîne `partner` ; Turbo et Prime non
+  vus par l'API), `null` pour les temps forts et vidéos importées. `live` : archive du stream en cours (Get Streams),
+  jamais copiée. `gone` : archive effacée par Twitch dont le serveur garde l'état (première page seulement).
+  `copy.state` : `none`, `queued`, `downloading` (`progress` 0-1), `ready` (`bytes`, `keep_until`), `expired`
+  (effacée par Twitch, pas de copie : bouton désactivé), `skipped_disk` ; `note` : raison d'un échec ou d'un
+  effacement (plafond, conservation, place libre).
+- `POST /twitch/clips/jobs {account_id, clip_ids: [1 à 10], …options de POST /jobs}` → `{items: [projet],
+  refused}` : un projet par clip, source `twitch_clip`. 11 clips : 422 `twitch_too_many_clips` ; id invalide : 422
+  `twitch_bad_clip` ; clip d'une autre chaîne : 404 `twitch_clip_not_found`. Une limite d'invité atteinte en route
+  garde les projets créés : `refused: {count, code: "clip_quota", message, limit}` ; aucun créé : 429.
+- `POST /twitch/videos/{video_id}/jobs {account_id, start, end, …options}` → projet d'un passage (secondes),
+  source `twitch_vod`, titre « Stream du <jj/mm/aaaa> : <titre> (<début>–<fin>) ». Fin avant le début, passage
+  plus long que `max_source_min` (la limite est dans le message) ou après la fin du stream : 422
+  `twitch_bad_passage` ; stream effacé par Twitch sans copie : 409 `twitch_vod_expired`.
+- `GET /twitch/storage` → `{max_bytes, keep_days, used_bytes, accounts: [{account_id, fetch, fetch_auto, copies,
+  used_bytes}]}` (plafond et conservation : tout le serveur ; place : chaînes de la personne ; `fetch_auto` faux pour
+  qui n'est pas admin de CM : l'interrupteur se règle mais ses streams ne sont pas copiés).
+- `PUT /twitch/storage/{account_id} {fetch: bool}` → l'entrée de la chaîne. Éteindre garde les copies déjà faites.
+- Autres erreurs : 409 `twitch_reconnect`, 429 `twitch_rate_limited`, 502 `twitch_unavailable`, 503
+  `twitch_disabled`.
+
+**Projet depuis un clip** : fichier paysage téléchargé (`safe_fetch.download` : https, adresses publiques, sans
+redirection). Lien refusé (403, 404 : expiré) : un nouveau lien, une seule fois ; second refus : « Lien de
+téléchargement Twitch expiré : relancez le projet. », que « Relancer » reprend. Projet en erreur avec `error_code` :
+`twitch_forbidden` (la personne n'est ni la chaîne ni éditrice), `twitch_link_expired`, `twitch_reconnect`,
+`twitch_not_found` (chaîne déconnectée), `twitch_no_file`, `twitch_file_error`, `twitch_rate_limited`,
+`twitch_unavailable`, `twitch_disabled`. Un clip plus court que la durée minimale arrive à l'éditeur avec un seul
+moment, le clip entier, sans sélection.
+
+**Projet depuis un passage** : coupé dans la copie du serveur (ffmpeg, sans réencodage : début calé sur l'image clé
+précédente) ; sans copie, ou si la coupe rate, yt-dlp du serveur ne télécharge que le passage (jamais par le relais
+du PC).
+
+**Copies des streams** (`twitch_copies.py`) : toutes les 15 min (après 2 min), chaque worker de l'API lance un
+tour dans un processus détaché de priorité basse (`nice -n 10 python -m src.protocut.twitch_copies`, sortie dans
+`twitch/fetch.log`), sauf si un tour tient déjà le verrou `twitch/.fetch.lock` : un seul tour à la fois, tous
+processus confondus, un téléchargement à la fois. Pour chaque chaîne connectée (pas à reconnecter) d'un **admin de
+CM** (compte ouvert) dont l'interrupteur est allumé (par défaut), les 20 dernières archives terminées et pas encore
+effacées par Twitch sont copiées par yt-dlp en 1080p au plus dans `twitch/<id de la chaîne dans cm>/<id de la
+vidéo>.mp4`, de la plus ancienne à la plus récente ; état dans `twitch/<chaîne>/copies.json`. Les chaînes d'un invité
+ne sont pas copiées (`fetch_auto: false` dans `GET /twitch/storage`) : il garde les clips et les passages. Un essai
+est compté dès le départ du téléchargement (une coupure compte) ; trois essais : plus de nouvel essai. Durée du stream
+inconnue : pas de copie (`skipped`, affiché `none` avec sa note). Un stream dont la taille estimée (3 Go par heure)
+dépasse le plafond n'est pas copié. Taille du fichier bornée (`max_filesize` de yt-dlp) par la place sous le plafond
+que laissent les copies lues par un projet, et par la place libre au-dessus du seuil. Place libre sous
+`PROTO_CUT_TWITCH_MIN_FREE_GB` : `skipped_disk`, nouvel essai au tour suivant. Après chaque copie : copies plus
+vieilles que `PROTO_CUT_TWITCH_KEEP_DAYS` effacées, puis les plus anciennes tant que `PROTO_CUT_TWITCH_MAX_GB` est
+dépassé ; jamais une copie qu'un projet en file, en cours ou interrompu doit encore couper. Une copie effacée n'est
+pas refaite. `copy.note` est un message fixe ; l'erreur de yt-dlp ne va que dans le journal. Stream refusé par Twitch
+(réservé aux abonnés ?) : message propre à Twitch. Déconnexion d'une chaîne : ses copies et son interrupteur effacés
+aussitôt (crochet `twitch_service.on_disconnect`), ses projets gardés ; chaîne supprimée autrement (purge du compte) :
+dossier effacé au tour suivant. `PROTO_CUT_TWITCH_FETCH=0` arrête les tours.
+
 ## Reprise après un redémarrage
 
 Un déploiement redémarre l'API et tue le processus d'un projet en cours. Chaque worker de l'API regarde toutes les minutes les
@@ -394,9 +467,12 @@ l'app dans `shared/cm-core/clip*.ts`.
 
 Volume `proto_cut` monté sur `PROTO_CUT_DIR=/app/proto_cut` : `settings.json`, `jobs/<id>/` (source, transcript.json,
 analysis.json, clips/<cid>/clip.mp4, poster.jpg, cover.jpg, hyperframes.zip, log.txt), `uploads/<id>/` (data, meta,
-owner), `costs.jsonl`, `usage.jsonl` (limites des invités), `models/` (Whisper). Chaque admin garde ses 40 projets les plus
+owner), `costs.jsonl`, `usage.jsonl` (limites des invités), `models/` (Whisper), `twitch/<chaîne>/` (copies des
+streams Twitch et `copies.json`). Chaque admin garde ses 40 projets les plus
 récents (`PROTO_CUT_KEEP_JOBS`), chaque invité `guest_keep`. Autres variables : `PROTO_CUT_MAX_MIN` (90),
-`PROTO_CUT_MAX_UPLOAD_MB` (2048).
+`PROTO_CUT_MAX_UPLOAD_MB` (2048), `PROTO_CUT_TWITCH_MAX_GB` (20), `PROTO_CUT_TWITCH_KEEP_DAYS` (7),
+`PROTO_CUT_TWITCH_MIN_FREE_GB` (10), `PROTO_CUT_TWITCH_FETCH` (1). Interrupteurs de récupération des streams
+éteints : `twitch_fetch_off` dans `settings.json`.
 
 ## YouTube depuis le serveur : relais par le PC
 
@@ -421,8 +497,9 @@ règle sans base, routes sur une vraie base), `api/tests/test_protocut_ai_settin
 (réglages choisis par l'IA et relecture, Claude simulé), `api/tests/test_protocut_autoschedule.py` (programmation
 automatique : placement, contrôle de l'option, publications sur une vraie base, vraie vidéo, Claude simulé),
 `api/tests/test_protocut_derush.py` (dérush : détection, route, brouillon, rendu ffmpeg, Claude simulé),
-`api/tests/test_protocut_speaker.py` (cadrage « Qui parle » : plan de coupe, activité de la bouche, repli, rendu ffmpeg)
-et `cm/src/protocut/logic.test.ts`.
+`api/tests/test_protocut_speaker.py` (cadrage « Qui parle » : plan de coupe, activité de la bouche, repli, rendu ffmpeg),
+`api/tests/test_protocut_twitch.py` (Twitch : listes, projets, lien temporaire, copies, accès ; Twitch, yt-dlp et
+ffmpeg simulés, une coupe par le vrai ffmpeg sautée sans lui) et `cm/src/protocut/logic.test.ts`.
 
 ## Mise en page par calques (cadrage « compose », 02/12/2026)
 
