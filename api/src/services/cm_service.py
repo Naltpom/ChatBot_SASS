@@ -470,7 +470,7 @@ def check_kind(platform: str, kind: str) -> Optional[str]:
         return None
     what = {"image": "une image", "text": "un texte seul", "carousel": "un carrousel",
             "story": "une story", "audio": "un son seul", "poll": "un sondage",
-            "long_text": "un texte long"}.get(kind, kind)
+            "long_text": "un texte long", "thread": "un fil"}.get(kind, kind)
     only = " (vidéo seulement)" if a is None or tuple(a.kinds) == ("video",) else ""
     return f"{a.label if a is not None else platform} : impossible de publier {what}{only}."
 
