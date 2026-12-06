@@ -62,10 +62,10 @@ ESLint (configuration plate) : `cm/eslint.config.js` et `mobile/eslint.config.mj
 - Score d'une grille = (adoptés + 0,5 × partiels) / nombre de points, arrondi à l'entier.
 - Mesuré sur `cm/src` et `mobile/src` hors `core/` (copies générées de `shared/cm-core`).
 
-| grille | adoptés | partiels | absents | score sur 550c3540 |
+| grille | adoptés | partiels | absents | score sur 4693c389 |
 |---|---|---|---|---|
 | site (31) | 19 | 4 | 8 | 68 % |
-| app (10) | 6 | 4 | 0 | 80 % |
+| app (10) | 7 | 3 | 0 | 85 % |
 
 ## 4. Grille du site (cm/)
 
@@ -172,7 +172,7 @@ balise, repli présent, usage justifié).
 | A06 | Animations | Faire : `react-native-reanimated` (animations sur le fil UI). Ne pas faire : `Animated` de `react-native`. | [Reanimated](https://docs.swmansion.com/react-native-reanimated/), [Callstack](https://github.com/callstackincubator/agent-skills) | `no-restricted-imports`, mesure | partiel |
 | A07 | Listes longues | Faire : liste recyclée (FlashList ou LegendList ; l'ajout de la dépendance se décide avec Nathan dans le lot qui l'introduit). Ne pas faire : `ScrollView` + `map` sur une liste longue ; `FlatList` pour une liste longue. | [FlashList](https://shopify.github.io/flash-list/), [LegendList](https://legendapp.com/open-source/list/), [Callstack](https://github.com/callstackincubator/agent-skills) | mesure, relecture | partiel |
 | A08 | Pas de `any` | Faire : type précis, `unknown` réduit par un garde de type (`catch (e)` sans annotation). Ne pas faire : `any`, `as any`, `catch (e: any)`. | [typescript-eslint](https://typescript-eslint.io/rules/no-explicit-any/), [CONVENTIONS](CONVENTIONS.md#typescript-et-react-site-et-app) | `@typescript-eslint/no-explicit-any`, mesure | partiel |
-| A09 | Pas de `forwardRef` | Faire : React 19, `ref` passée comme une prop. Ne pas faire : `forwardRef` / `React.forwardRef`. | [React 19 : ref comme prop](https://react.dev/blog/2024/12/05/react-19#ref-as-a-prop), [react.dev](https://react.dev/reference/react/forwardRef) | `no-restricted-syntax`, mesure | partiel |
+| A09 | Pas de `forwardRef` | Faire : React 19, `ref` passée comme une prop. Ne pas faire : `forwardRef` / `React.forwardRef`. | [React 19 : ref comme prop](https://react.dev/blog/2024/12/05/react-19#ref-as-a-prop), [react.dev](https://react.dev/reference/react/forwardRef) | `no-restricted-syntax`, mesure | adopté |
 | A10 | Scripts de WebView modernes | Faire : `const`/`let`, fonctions fléchées dans les scripts injectés dans une WebView (WebView système à jour). Ne pas faire : `var`, style ES5. | [MDN let](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Statements/let), [react-native-webview](https://github.com/react-native-webview/react-native-webview/blob/master/docs/Guide.md) | mesure (le lint ne voit pas l'intérieur des chaînes) | adopté |
 
 Sources générales de la grille : [Callstack, react-native-best-practices](https://github.com/callstackincubator/agent-skills),
@@ -241,12 +241,12 @@ Le React Compiler n'est pas activé ; ses règles préparent le code à l'être.
 
 Stock gelé restant : violations enregistrées par `eslint --suppress-all` dans `cm/eslint-suppressions.json` et
 `mobile/eslint-suppressions.json` (clé = chemin du fichier, puis règle, puis compteur) et pas encore corrigées. Chiffres
-du tableau sur 550c3540 ; chiffres à jour : `node shared/bonnes-pratiques.mjs score`.
+du tableau sur 4693c389 ; chiffres à jour : `node shared/bonnes-pratiques.mjs score`.
 
 | | total | fichiers | principales règles |
 |---|---|---|---|
 | site | 84 | 46 | `set-state-in-effect` 72, `purity` 7, `refs` 2, `immutability` 1, `no-explicit-any` 1, `no-unused-vars` 1 |
-| app | 94 | 53 | `set-state-in-effect` 74, `no-restricted-imports` 5, `refs` 4, `purity` 3, `no-explicit-any` 2, `no-restricted-syntax` 2, `immutability` 2 |
+| app | 92 | 52 | `set-state-in-effect` 74, `no-restricted-imports` 5, `refs` 4, `purity` 3, `no-explicit-any` 2, `immutability` 2 |
 
 - `react-hooks/exhaustive-deps`, `incompatible-library` et `unsupported-syntax` sont sous le cliquet comme les autres
   règles : site 0, 0 et 0 violations gelées ; app 0, 0 et 0.
