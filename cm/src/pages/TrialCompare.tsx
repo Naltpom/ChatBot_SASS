@@ -42,7 +42,7 @@ export function TrialCompare({ group }: { group: { key: string; items: CalendarI
           <thead>
             <tr>
               <td />
-              {versions.map(v => <th key={v.post_id} scope="col"><VersionHead v={v} account={accounts} /></th>)}
+              {versions.map(v => <th key={v.target_id} scope="col"><VersionHead v={v} account={accounts} /></th>)}
             </tr>
           </thead>
           <tbody>
@@ -50,7 +50,7 @@ export function TrialCompare({ group }: { group: { key: string; items: CalendarI
               <tr key={row.key}>
                 <th scope="row">{t(row.label)}</th>
                 {row.cells.map((c, i) => (
-                  <td key={versions[i].post_id} className={c.best ? 'trial-best' : undefined}>
+                  <td key={versions[i].target_id} className={c.best ? 'trial-best' : undefined}>
                     {c.best ? <><strong>{c.text}</strong><span aria-hidden="true"> ★</span><span className="sr-only"> ({t(BEST_LABEL)})</span></> : c.text}
                   </td>
                 ))}
@@ -61,7 +61,7 @@ export function TrialCompare({ group }: { group: { key: string; items: CalendarI
             <tr>
               <th scope="row">{t('Relevé')}</th>
               {versions.map(v => (
-                <td key={v.post_id}>{v.stats_updated_at ? fmtDayTime(v.stats_updated_at) : t('Pas encore de chiffres')}</td>
+                <td key={v.target_id}>{v.stats_updated_at ? fmtDayTime(v.stats_updated_at) : t('Pas encore de chiffres')}</td>
               ))}
             </tr>
           </tfoot>
