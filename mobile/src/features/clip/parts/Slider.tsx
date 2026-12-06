@@ -1,6 +1,6 @@
 // Curseur sans module natif : piste touchée ou glissée (gesture-handler), réglable aussi par les gestes d'accessibilité.
 // `onChange` suit le doigt ; `onRelease` reçoit la valeur au relâché (enregistrement).
-import { useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { View, type AccessibilityActionEvent } from 'react-native'
 import { GestureDetector, useCompetingGestures, usePanGesture, useTapGesture } from 'react-native-gesture-handler'
 import { useTheme } from '../../../ui/theme'
@@ -15,7 +15,7 @@ export function Slider({ value, min, max, step, onChange, onRelease, disabled, l
   const { c } = useTheme()
   const [width, setWidth] = useState(0)
   const last = useRef(value)
-  last.current = value
+  useLayoutEffect(() => { last.current = value })
   const at = (x: number) => {
     const v = sliderValue(x - THUMB / 2, width - THUMB, min, max, step)
     if (v !== last.current) { last.current = v; onChange(v) }

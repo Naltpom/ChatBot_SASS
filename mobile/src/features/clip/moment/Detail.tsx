@@ -1,7 +1,7 @@
 // Détail du clip choisi : ±20 s autour, mots du transcript, zone gardée et ses deux poignées, coupes du dérush (appliquées
 // en plein, les autres en clair), boutons à la seconde.
 // Pendant un glissé, la fenêtre reste celle du toucher : sinon elle suivrait les bornes et la poignée fuirait le doigt.
-import { useMemo, useRef, useState } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { View } from 'react-native'
 import { GestureDetector, useCompetingGestures, usePanGesture, useTapGesture } from 'react-native-gesture-handler'
 import { DETAIL_PAD, clampBounds, dragBounds, pxToTime, visibleWords } from '../../../core/clip-editor.ts'
@@ -35,7 +35,7 @@ export function Detail(p: DetailProps) {
   const to = frozen ? frozen[1] : p.duration ? Math.min(p.duration, p.clip.end + DETAIL_PAD) : p.clip.end + DETAIL_PAD
   const span = to - from || 1
   const latest = useRef({ p, width, from, span })
-  latest.current = { p, width, from, span }
+  useLayoutEffect(() => { latest.current = { p, width, from, span } })
   const drag = useRef<{ kind: Edge; s0: number; e0: number; span: number; last: [number, number]; moved: boolean } | null>(null)
 
   const toX = (v: number) => (v - from) / span * width
