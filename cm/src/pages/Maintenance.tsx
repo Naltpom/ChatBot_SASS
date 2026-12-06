@@ -6,6 +6,7 @@ import { Link } from 'react-router-dom'
 import { getLaunchStatus } from '../api'
 import { Brand } from '../components/ui'
 import { useSession } from '../session'
+import { useChanged } from '../hooks'
 import { getLang, t } from '../i18n'
 import '../launch.css'
 
@@ -32,7 +33,8 @@ export default function Maintenance() {
   const [checking, setChecking] = useState(false)
 
   useEffect(() => { document.title = `${t('Maintenance')} · Chapote CM` }, [])
-  useEffect(() => { setEnd(launchStatus?.maintenance_end ?? null) }, [launchStatus?.maintenance_end])
+  const endChanged = useChanged(launchStatus?.maintenance_end)
+  if (endChanged) setEnd(launchStatus?.maintenance_end ?? null)
 
   const check = async () => {
     setChecking(true)

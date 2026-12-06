@@ -21,6 +21,7 @@ import { MoreMenu } from '../components/CommentCard'
 import { SearchBox } from '../components/list'
 import { short } from '../format'
 import { useLoad, useSession } from '../session'
+import { useChangedOrMount } from '../hooks'
 import { t } from '../i18n'
 import {
   accountKey, addChoices, applyFilter, bulkTargets, canReconnectAccount, connectEnabled, connectsByForm, filterChips, initiallyOpen, isDisconnected, listTools, parseAccountKey, problemOf, sectionsOf, sectionState,
@@ -118,12 +119,11 @@ export default function Accounts() {
   const openSheet = (a: ManagedAccount) => setParams(p => { p.set('compte', accountKey(a)); return p })
   const closeSheet = () => setParams(p => { p.delete('compte'); return p }, { replace: true })
   // Lien vers un compte qui n'est plus là (déconnecté, plus partagé) : on le dit au lieu de ne rien ouvrir.
+  const openChanged = useChangedOrMount(openKey, accounts.data, accounts.loading)
+  if (openChanged && openKey && accounts.data && !accounts.loading && !open) setMsg({ kind: 'info', text: t('Ce compte a été déconnecté, ou il n’est plus partagé avec vous.') })
   useEffect(() => {
-    if (openKey && accounts.data && !accounts.loading && !open) {
-      setMsg({ kind: 'info', text: t('Ce compte a été déconnecté, ou il n’est plus partagé avec vous.') })
-      closeSheet()
-    }
-  }, [openKey, accounts.data, accounts.loading]) // eslint-disable-line react-hooks/exhaustive-deps -- open dérive de l'adresse et des comptes ; closeSheet, recréée à chaque rendu, est lue à ce moment : le message ne se décide que si la fiche demandée ou les comptes changent
+    if (openKey && accounts.data && !accounts.loading && !open) closeSheet()
+  }, [openKey, accounts.data, accounts.loading]) // eslint-disable-line react-hooks/exhaustive-deps -- open dérive de l'adresse et des comptes ; closeSheet, recréée à chaque rendu, est lue à ce moment : la fiche ne se ferme que si la fiche demandée ou les comptes changent
 
   const enabled = (p: Platform) => connectEnabled(config, p)
   const choices = addChoices(config)

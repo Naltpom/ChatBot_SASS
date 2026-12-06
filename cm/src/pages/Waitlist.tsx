@@ -14,6 +14,7 @@ import { Brand, Msg } from '../components/ui'
 import { confirmDialog } from '../components/confirm'
 import Demo from '../landing/Demo'
 import { useSession } from '../session'
+import { useChanged } from '../hooks'
 import { getLang, t } from '../i18n'
 import { needsEmailConfirmation, otherChapoteApps, waitlistFirstName, waitlistPosition } from '../waitlist-logic'
 import WaitlistEmailCard from './WaitlistEmailCard'
@@ -121,8 +122,10 @@ function PhoneMark({ size = 22 }: { size?: number }) {
 /* — Compteur qui défile jusqu'au numéro (intro) — */
 function useCountUp(to: number, run: boolean, ms = 1300, delay = 650, fromRatio = 0.92) {
   const [n, setN] = useState(() => (run && !reducedMotion() ? Math.max(0, Math.round(to * fromRatio)) : to))
+  const countChanged = useChanged(to, run, ms, delay, fromRatio)
+  if (countChanged && (!run || reducedMotion())) setN(to)
   useEffect(() => {
-    if (!run || reducedMotion()) { setN(to); return }
+    if (!run || reducedMotion()) return
     const from = Math.max(0, Math.round(to * fromRatio))
     let raf = 0
     const start = performance.now() + delay
@@ -322,7 +325,7 @@ export default function Waitlist() {
   const timeRef = useRef<HTMLDialogElement>(null)
   const [timeOpen, setTimeOpen] = useState(false)
   const [adding, setAdding] = useState(false)
-  const [focusRow, setFocusRow] = useState<number | null>(null)
+  const [focusRow, setFocusRow] = useState<{ row: number } | null>(null)
   const recapRef = useRef<HTMLDialogElement>(null)
   const queue = useRef<Promise<unknown>>(Promise.resolve())
   const lock = useRef(false)
@@ -342,7 +345,8 @@ export default function Waitlist() {
     setView(entry.filled_at ? 'ticket' : resumeScreen(entry.step))
     setFurthest(entry.filled_at ? STEP_DONE : entry.step || 0)
   }, [entry])
-  useEffect(() => { if (!name && googleName) setName(googleName) }, [googleName]) // eslint-disable-line react-hooks/exhaustive-deps -- prénom Google repris à son arrivée sans écraser un prénom saisi : name n'est lu qu'à ce moment
+  const googleChanged = useChanged(googleName)
+  if (googleChanged && !name && googleName) setName(googleName)
 
   useEffect(() => { document.title = `${t('Liste d’attente')} · Chapote CM` }, [])
   useEffect(() => {
@@ -542,13 +546,12 @@ export default function Waitlist() {
   const addRow = (p: BetaNetwork) => {
     const r = row(p)
     play('pop')
-    setD(x => ({ ...x, nets: [...x.nets, r] })); setAdding(false); setFocusRow(r.id)
+    setD(x => ({ ...x, nets: [...x.nets, r] })); setAdding(false); setFocusRow({ row: r.id })
   }
   // Nouvelle ligne : le curseur y va dès qu'elle est affichée.
   useEffect(() => {
     if (focusRow == null) return
-    document.querySelector<HTMLElement>(`#wz-net-${focusRow}`)?.focus()
-    setFocusRow(null)
+    document.querySelector<HTMLElement>(`#wz-net-${focusRow.row}`)?.focus()
   }, [focusRow])
   const checkNets = () => {
     const bad: Record<number, string> = {}

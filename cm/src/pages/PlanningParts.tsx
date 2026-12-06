@@ -20,6 +20,7 @@ import { fromKeyboard, opensMenu } from '../components/action-menu-logic.ts'
 import { confirmDialog, type ConfirmOptions } from '../components/confirm'
 import { fmtDateTime, fmtDuration, fmtTime, num, short, toLocalInput } from '../format'
 import { useSession } from '../session'
+import { useChanged } from '../hooks'
 import { t } from '../i18n'
 import { can, cmPlatform, isPlatform, platformDef } from '../platforms'
 import { GroupAvatar } from '../components/GroupAvatar'
@@ -379,8 +380,9 @@ function ReferencesBox({ post, onSaved }: { post: Post; onSaved: (p: Post) => vo
   const org = post.org_id ?? null
   useEffect(() => { if (on) getReferences(org).then(setKeys).catch(() => setKeys([])) }, [on, org])
   const [parentRefs, setParentRefs] = useState<Record<string, string>>({})
+  const parentChanged = useChanged(on, post.variant_of)
+  if (parentChanged) setParentRefs({})
   useEffect(() => {
-    setParentRefs({})
     if (on && post.variant_of) getPost(post.variant_of).then(p => setParentRefs(p.references || {})).catch(() => {})
   }, [on, post.variant_of])
   if (!on || !keys?.length) return null

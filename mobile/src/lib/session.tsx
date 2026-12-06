@@ -13,6 +13,7 @@ import { logout as authLogout } from './auth'
 import { t } from './i18n'
 import { ownerName } from '../core/spaces.ts'
 import { errorInfo, normalizeSel, selectionDrawer } from './session-logic'
+import { useChanged } from './hooks'
 
 interface SessionCtx {
   me: Me | null
@@ -76,14 +77,15 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const loaded = useRef(false)
   const selFor = useRef<number | null>(null)
 
-  const refresh = useCallback(async () => {
-    try {
-      if (!loaded.current) {
-        loaded.current = true
-        AsyncStorage.removeItem('cm.sel').catch(() => {})       // ancien choix commun à tous les comptes
-        if (!(await loadDevice())) { setMe(null); return }
-      }
-      const m = await getMe()
+  const refresh = useCallback(() => {
+    let device: Promise<string | null> | null = null
+    if (!loaded.current) {
+      loaded.current = true
+      AsyncStorage.removeItem('cm.sel').catch(() => {})       // choix commun aux comptes, jamais relu
+      device = loadDevice()
+    }
+    return (device ? device.then(ok => (ok ? getMe() : null)) : getMe()).then(async m => {
+      if (!m) { setMe(null); return }
       if (selFor.current !== m.id) {
         // Autre personne (ou premier chargement) : son propre choix, sinon « Tous ».
         selFor.current = m.id
@@ -102,11 +104,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       setSpaces(s)
       getCapabilities().then(setCaps).catch(() => setCaps(null))
       getInvitations().then(setInvitations).catch(() => setInvitations([]))
-    } catch (e) {
+    }).catch(e => {
       if (errorInfo(e).status === 401) setMe(null)
-    } finally {
+    }).finally(() => {
       setReady(true)
-    }
+    })
   }, [])
 
   const reloadInvitations = useCallback(async () => {
@@ -132,28 +134,30 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   useEffect(() => { getLaunchStatus().then(st => setLaunchStatus(cur => cur ?? st)).catch(() => {}) }, [])
 
   const blocked = launch?.access === 'waitlist' || launch?.access === 'maintenance'
+  const readGroups = useCallback(() => Promise.all([
+    getAllGroups().catch(() => Promise.all(spaces.map(sp => getGroups(sp.org_id).then(gs => gs.map(g => ({ ...g, org_id: g.org_id ?? sp.org_id }))).catch(() => []))).then(l => l.flat())),
+    getAccounts({ org: null, group: null, sel: ['all'] }).catch(() => [] as Account[]),
+  ]).then(([lists, a]) => {
+    const all = lists
+    // Espaces pas encore relus (démarrage) : on ne juge pas la sélection, elle sera revue avec la liste.
+    setGroups(all)
+    setAccounts(a)
+    // Sélection qui ne correspond plus à rien (groupe supprimé, partage retiré) : retour à « Tous ».
+    setSelState(cur => {
+      const ok = cur.every(t => t === 'all'
+        || all.some(g => groupToken(g) === t) || (t.startsWith('acc:') && a.some(x => `acc:${x.platform}:${x.id}` === t)))
+      return ok ? cur : ['all']
+    })
+  }).catch(() => { setGroups([]) }), [spaces])
   const reloadGroups = useCallback(async () => {
     if (!me || blocked) { setGroups([]); setAccounts([]); return }
-    try {
-      const [lists, a] = await Promise.all([
-        getAllGroups().catch(() => Promise.all(spaces.map(sp => getGroups(sp.org_id).then(gs => gs.map(g => ({ ...g, org_id: g.org_id ?? sp.org_id }))).catch(() => []))).then(l => l.flat())),
-        getAccounts({ org: null, group: null, sel: ['all'] }).catch(() => [] as Account[]),
-      ])
-      const all = lists
-      // Espaces pas encore relus (démarrage) : on ne juge pas la sélection, elle sera revue avec la liste.
-      setGroups(all)
-      setAccounts(a)
-      // Sélection qui ne correspond plus à rien (groupe supprimé, partage retiré) : retour à « Tous ».
-      setSelState(cur => {
-        const ok = cur.every(t => t === 'all'
-          || all.some(g => groupToken(g) === t) || (t.startsWith('acc:') && a.some(x => `acc:${x.platform}:${x.id}` === t)))
-        return ok ? cur : ['all']
-      })
-    } catch { setGroups([]) }
-  }, [me, spaces, blocked])
+    await readGroups()
+  }, [me, blocked, readGroups])
 
   useEffect(() => { refresh() }, [refresh])
-  useEffect(() => { reloadGroups() }, [reloadGroups])
+  const groupsInputsChanged = useChanged(me, spaces, blocked)
+  if (groupsInputsChanged && (!me || blocked)) { setGroups([]); setAccounts([]) }
+  useEffect(() => { if (me && !blocked) readGroups() }, [me, blocked, readGroups])
   // Déconnexion : rien du compte précédent ne doit rester (choix, espaces, groupes, comptes, lectures en mémoire).
   const forget = useCallback(() => {
     clearCache(); selFor.current = null
@@ -227,11 +231,14 @@ export function useLoad<T>(fn: (scope: Scope) => Promise<T>, deps: unknown[] = [
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [tick, setTick] = useState(0)
+  const keyChanged = useChanged(k, tick, me)
+  if (keyChanged && me) {
+    setLoading(true)
+    if (cache.has(k)) setData(cache.get(k) as T)
+  }
   useEffect(() => {
     if (!me) return
     let alive = true
-    setLoading(true)
-    if (cache.has(k)) setData(cache.get(k) as T)
     fn(scope).then(d => { cache.set(k, d); if (alive) { setData(d); setError(null) } })
       .catch(e => { if (alive) setError(e?.message || t('Erreur')) })
       .finally(() => { if (alive) setLoading(false) })

@@ -52,15 +52,13 @@ export function RecipeSheet({ s, onClose, onSaved }: { s: Source; onClose: () =>
   const [more, setMore] = useState(false)
   const [open, setOpen] = useState<'acc' | 'when' | 'text' | null>(null)
   const [backlog, setBacklog] = useState(false)
-  const [busy, setBusy] = useState(false)
+  const [busy, setBusy] = useState(true)
   const [err, setErr] = useState('')
   const first = useRef(true)
 
-  const analyze = async () => {
-    setBusy(true); setErr('')
-    try { const a = await analyzeSource(org, s.id); setAn(a); setRecipe(s.recipe || a.recipe); setExamples(a.examples); first.current = !s.recipe }
-    catch (e) { setErr((e as Error).message) } finally { setBusy(false) }
-  }
+  const analyze = () => analyzeSource(org, s.id)
+    .then(a => { setAn(a); setRecipe(s.recipe || a.recipe); setExamples(a.examples); first.current = !s.recipe })
+    .catch(e => { setErr((e as Error).message) }).finally(() => { setBusy(false) })
   useEffect(() => { analyze() }, []) // eslint-disable-line react-hooks/exhaustive-deps -- une seule analyse à l'ouverture de la fiche ; analyze est recréée à chaque rendu
   useEffect(() => {
     if (!recipe || !an) return

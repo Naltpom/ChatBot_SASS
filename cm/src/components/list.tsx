@@ -6,6 +6,7 @@ import { useSearchParams } from 'react-router-dom'
 import type { Order, Page } from '../api'
 import { Icon } from './ui'
 import { t } from '../i18n'
+import { useChanged, useChangedOrMount } from '../hooks'
 
 export interface ListState<S extends string> {
   q: string            // recherche envoyée à l'API (après la pause de frappe)
@@ -35,7 +36,8 @@ export function useListState<S extends string>(defaultSort: S, natural: (s: S) =
       return p
     }, { replace: true })
   }, [setParams])
-  useEffect(() => { setInputState(q) }, [q])   // retour arrière
+  const qChanged = useChanged(q)
+  if (qChanged) setInputState(q)   // retour arrière
   const setInput = (v: string) => {
     setInputState(v)
     window.clearTimeout(timer.current)
@@ -100,7 +102,8 @@ export function useMorePages<T>(first: Page<T> | null, load: (cursor: string) =>
   const [next, setNext] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const sentinel = useRef<HTMLDivElement>(null)
-  useEffect(() => { setMore([]); setNext(first?.next ?? null) }, [first])
+  const firstChanged = useChangedOrMount(first)
+  if (firstChanged) { setMore([]); setNext(first?.next ?? null) }
   useEffect(() => {
     const el = sentinel.current
     if (!el || !next || !('IntersectionObserver' in window)) return

@@ -26,6 +26,7 @@ import { errText, openApp, useListState, usePages } from '../../features/insight
 import { applyChanges, byVideo, dmName, ruleName, type CommentGroup } from '../../features/insights/logic'
 import { ChipRow, SortChips, Thumb } from '../../features/insights/parts'
 import { t } from '../../lib/i18n'
+import { useChanged } from '../../lib/hooks'
 import { APP_PLATFORMS, can } from '../../lib/platforms'
 import { RuleCard, RuleSheet, useAddRule } from '../../features/insights/keywords'
 import { drawerChoices } from '../../core/accounts.ts'
@@ -176,7 +177,8 @@ function Keyword({ top, canEdit, onRefresh }: { top: ReactElement; canEdit: bool
   // partage un groupe) ; choix s'il y en a plusieurs, les miens d'abord. « À moi » se lit sur le compte (`mine`), pas sur l'identifiant.
   const spaces = drawerChoices(ig)
   const [org, setOrg] = useState<number | null>(spaces[0]?.org ?? null)
-  useEffect(() => { if (spaces.length && !spaces.some(d => d.org === org)) setOrg(spaces[0].org) }, [spaces.map(d => d.org).join(',')]) // eslint-disable-line react-hooks/exhaustive-deps -- spaces, recalculé à chaque rendu, comparé par sa liste d'org ; org omis : le choix n'est corrigé que si cette liste change
+  const spacesChanged = useChanged(spaces.map(d => d.org).join(','))
+  if (spacesChanged && spaces.length && !spaces.some(d => d.org === org)) setOrg(spaces[0].org)
   const igHere = ig.filter(a => (a.org_id ?? null) === org)
   const groupsHere = allGroups.filter(g => (g.org_id ?? null) === org && g.accounts.some(a => can(a.platform, 'keywordReplies')))
   const [rules, setRules] = useState<KeywordRule[] | null>(null)
@@ -184,8 +186,9 @@ function Keyword({ top, canEdit, onRefresh }: { top: ReactElement; canEdit: bool
   const [err, setErr] = useState('')
   const [sel, setSel] = useState<number | null>(null)
   const [tick, setTick] = useState(0)
+  const rulesChanged = useChanged(org, tick)
+  if (rulesChanged) setErr('')
   useEffect(() => {
-    setErr('')
     getKeywordRules(org).then(r => { setRules(r); setSel(x => (r.some(y => y.id === x) ? x : r[0]?.id ?? null)) }).catch(e => setErr(errText(e)))
     getKeywordTargets(org).then(setTargets).catch(() => setTargets({ accounts: [], groups: [] }))
   }, [org, tick])
@@ -196,7 +199,9 @@ function Keyword({ top, canEdit, onRefresh }: { top: ReactElement; canEdit: bool
   const rule = rules?.find(r => r.id === sel) || null
   const [people, setPeople] = useState<Comment[] | null>(null)
   const [done, setDone] = useState<number[]>([])
-  useEffect(() => { setPeople(null); if (rule) getRulePeople(org, rule.id).then(setPeople).catch(() => setPeople([])) }, [org, rule?.id, rule?.sent, tick]) // eslint-disable-line react-hooks/exhaustive-deps -- rule suivie par id et sent : modifier un autre champ de la règle ne relit pas les personnes
+  const peopleChanged = useChanged(org, rule?.id, rule?.sent, tick)
+  if (peopleChanged) setPeople(null)
+  useEffect(() => { if (rule) getRulePeople(org, rule.id).then(setPeople).catch(() => setPeople([])) }, [org, rule?.id, rule?.sent, tick]) // eslint-disable-line react-hooks/exhaustive-deps -- rule suivie par id et sent : modifier un autre champ de la règle ne relit pas les personnes
   const rows = (people || []).filter(p => !done.includes(p.id))
   const groups = rule ? byVideo(rows) : []
   const change = (id: number, r: KeywordRule | null) => { setRules(rs => (r ? (rs || []).map(x => (x.id === id ? r : x)) : (rs || []).filter(x => x.id !== id))); if (!r && sel === id) setSel(null) }
@@ -280,8 +285,10 @@ function Thread({ acc, conv, onBack }: { acc: InboxAccount & { platform: DmPlatf
   const [err, setErr] = useState('')
   const [sending, setSending] = useState(false)
   const load = () => getConversation(org, acc.id, conv.id, platform).then(setThread).catch(e => setErr(errText(e)))
+  const convChanged = useChanged(conv.id)
+  if (convChanged) setThread(null)
   useEffect(() => {
-    setThread(null); load()
+    load()
     // Filet de sécurité si le direct (webhook) ne répond pas : relue toutes les 10 s.
     const timer = setInterval(() => { if (AppState.currentState === 'active') load() }, 10000)
     return () => clearInterval(timer)

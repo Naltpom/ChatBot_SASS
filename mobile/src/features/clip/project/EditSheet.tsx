@@ -1,9 +1,10 @@
 // Retouche d'un clip créé : bornes, accroche, titre, légende, style des sous-titres et cadrage, puis nouveau rendu.
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { View } from 'react-native'
 import { LAYOUT_LABEL, STYLE_LABEL, fmtTime, type Clip, type Job, type Layout, type Style } from '../../../core/clip.ts'
 import { CLIP_MAX_SEC, CLIP_MIN_SEC, editLimit, stepperClamp } from '../../../core/clip-jobs.ts'
 import { t } from '../../../lib/i18n'
+import { useChanged } from '../../../lib/hooks'
 import { Button, Chip, Field, Msg, Row, Seg, Sheet, Txt } from '../../../ui/kit'
 import { space, useTheme } from '../../../ui/theme'
 import { clipError, editClip } from '../api'
@@ -43,7 +44,8 @@ export function EditSheet({ visible, job, clip, onClose, onJob }: {
   const [d, setD] = useState<Draft>(() => draftOf(clip))
   const [sending, setSending] = useState(false)
   const [err, setErr] = useState('')
-  useEffect(() => { if (visible) { setD(draftOf(clip)); setErr('') } }, [visible, clip.id]) // eslint-disable-line react-hooks/exhaustive-deps -- clip suivi par id : une relecture du même clip n'efface pas la saisie en cours
+  const openedChanged = useChanged(visible, clip.id)
+  if (openedChanged && visible) { setD(draftOf(clip)); setErr('') }
   const set = (p: Partial<Draft>) => setD(prev => ({ ...prev, ...p }))
   const limit = editLimit(job, clip)
   const len = d.end - d.start

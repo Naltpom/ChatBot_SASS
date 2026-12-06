@@ -2,10 +2,11 @@
 // d'un compte YouTube dédié (fichier cookies.txt choisi dans les fichiers du téléphone) et proxy. Les secrets ne
 // reviennent jamais du serveur : seules leurs pastilles disent s'ils sont enregistrés.
 import { File } from 'expo-file-system'
-import { useEffect, useState, type ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { cookieLines } from '../../../core/clip-jobs.ts'
 import type { Settings } from '../../../core/clip.ts'
 import { t } from '../../../lib/i18n'
+import { useChanged } from '../../../lib/hooks'
 import { Button, Card, Field, H2, Msg, Row, Txt } from '../../../ui/kit'
 import { space } from '../../../ui/theme'
 import { Pill, SwitchRow } from '../../admin/ui'
@@ -30,7 +31,8 @@ function PcRelay({ s, save, notice }: { s: Settings; save: SaveSettings; notice:
   const [url, setUrl] = useState(s.pc_url || '')
   const [token, setToken] = useState('')
   const [test, setTest] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null)
-  useEffect(() => { setUrl(s.pc_url || '') }, [s.pc_url])
+  const urlChanged = useChanged(s.pc_url)
+  if (urlChanged) setUrl(s.pc_url || '')
   const ready = !!s.pc_url && s.has_pc_token
 
   const submit = async () => {

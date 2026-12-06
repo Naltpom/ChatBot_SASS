@@ -6,7 +6,7 @@
 // (useLegalBannerInset) : les listes des onglets ajoutent autant d'espace en bas pour que rien ne reste caché dessous.
 import { useSegments } from 'expo-router'
 import * as WebBrowser from 'expo-web-browser'
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useSyncExternalStore } from 'react'
 import { AppState, Pressable, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { acceptLegal, getLegalPending, type PendingLegal } from '../lib/api-admin'
@@ -14,6 +14,7 @@ import { API_URL } from '../lib/http'
 import { locale, t } from '../lib/i18n'
 import { useIdentity } from '../lib/identity'
 import { useSession } from '../lib/session'
+import { useChanged } from '../lib/hooks'
 import { Button, Icon, Txt } from '../ui/kit'
 import { radius, space, useTheme } from '../ui/theme'
 
@@ -21,12 +22,12 @@ import { radius, space, useTheme } from '../ui/theme'
 let inset = 0
 const insetSubs = new Set<(n: number) => void>()
 const setInset = (n: number) => { if (n !== inset) { inset = n; insetSubs.forEach(fn => fn(n)) } }
+const subscribeInset = (fn: () => void) => { insetSubs.add(fn); return () => { insetSubs.delete(fn) } }
+const insetNow = () => inset
 
 /** Espace à ajouter en bas d'une liste d'onglet tant que le bandeau est affiché. */
 export function useLegalBannerInset(): number {
-  const [n, setN] = useState(inset)
-  useEffect(() => { insetSubs.add(setN); setN(inset); return () => { insetSubs.delete(setN) } }, [])
-  return n
+  return useSyncExternalStore(subscribeInset, insetNow)
 }
 
 const day = (iso: string) => new Date(iso).toLocaleDateString(locale(), { day: 'numeric', month: 'long', year: 'numeric' })
@@ -45,8 +46,10 @@ export function LegalBanner() {
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
   const ready = !!me && !!identity?.done
+  const readyChanged = useChanged(ready, me?.id)
+  if (readyChanged && !ready) setPending([])
   useEffect(() => {
-    if (!ready) { setPending([]); return }
+    if (!ready) return
     const load = () => { getLegalPending().then(r => setPending(r.pending)).catch(() => {}) }
     load()
     const app = AppState.addEventListener('change', s => { if (s === 'active') load() })

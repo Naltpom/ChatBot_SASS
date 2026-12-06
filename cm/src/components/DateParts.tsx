@@ -1,9 +1,10 @@
 // Jour et heure en 5 cases sur une ligne, dans l'ordre de la langue, avec la date en toutes lettres au-dessus
 // (même composant que l'app : mobile/src/features/planning/DateParts.tsx).
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { dateOrder, fromParts, LOCALE, longDate } from '../compose'
 import { partsOf, type DatePart } from '../core/dates.ts'
 import { t } from '../i18n'
+import { useChanged } from '../hooks'
 
 type Part = DatePart
 const LABEL: Record<Part, string> = { day: 'Jour', month: 'Mois', year: 'Année', hour: 'Heure', minute: 'Min' }
@@ -13,7 +14,8 @@ export function DateParts({ value, onChange, disabled, label, locale = LOCALE }:
 }) {
   const [txt, setTxt] = useState(() => partsOf(value))
   const [bad, setBad] = useState(false)
-  useEffect(() => { setTxt(partsOf(value)); setBad(false) }, [value.getTime()]) // eslint-disable-line react-hooks/exhaustive-deps -- value comparé par getTime() : un Date neuf au même instant n'efface pas la saisie en cours
+  const timeChanged = useChanged(value.getTime())
+  if (timeChanged) { setTxt(partsOf(value)); setBad(false) }
   const order: Part[] = [...dateOrder(locale), 'hour', 'minute']
   const edit = (p: Part, v: string) => {
     const next = { ...txt, [p]: v.replaceAll(/\D/g, '').slice(0, p === 'year' ? 4 : 2) }
