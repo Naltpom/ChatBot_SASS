@@ -181,6 +181,22 @@ export interface Clip {
   style?: Style; layout?: Layout; size?: number; shots?: number | null; manual?: boolean; rendered_at?: number
   ai_settings?: AiSettings; ai_review?: AiReview; texts?: ClipTexts; cover?: ClipCover; auto_schedule?: ClipAutoSchedule
   derush?: Derush; cuts?: Cut[]
+  /** Cadrage du dernier rendu réussi, absent sans rendu ou pendant un nouveau rendu. */
+  frame_plan?: FramePlan | null
+}
+/** Réglages de cadrage d'un clip au moment de son rendu, absents à null. */
+export interface FrameSettings {
+  start: number; end: number; layout: Layout | null; crop_x: number | null; target: NonNullable<Clip['target']> | null
+  composition: Composition | null; derush: Derush | null; cuts: Cut[] | null
+}
+/** Plan de cadrage réellement rendu (docs/PROTO_CUT.md, « Plan de cadrage gardé sur le clip ») : « crop » = recadrage
+ *  9:16 en escalier, `shots` [t en s depuis `settings.start`, centre x en part de la largeur] ; « whole » = vidéo
+ *  entière sur fond flou ; « compose » = calques, `fixed_size` si rendus à taille fixe. `kept` : passages gardés du
+ *  dérush en s de la source, absent sans coupe. `source` en pixels. */
+export interface FramePlan {
+  source: { w: number; h: number }; kind: 'crop' | 'whole' | 'compose'
+  shots?: [number, number][]; fixed_size?: boolean; kept?: [number, number][]
+  settings: FrameSettings
 }
 export type ClipStatus = Clip['status']
 /** Champs d'un clip envoyés par le studio (brouillon, validation, finalisation). */
