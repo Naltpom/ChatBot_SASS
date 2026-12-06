@@ -197,24 +197,68 @@ Absente ou fausse : comportement inchangé (réglages envoyés respectés, aucun
   3 images de la source prises dans chaque clip (`proxy.mp4`) ; Claude regarde ce qui est affiché (texte incrusté,
   sous-titres d'origine, score, chat, logos, jeu, visages) et décide par clip. Échec de l'appel : réglages par défaut,
   le projet continue. Ce qu'il a vu d'affiché est gardé dans `analysis.screen` et passé au montage avec le suivi décidé.
-- **`clip.ai_settings`** : `{duration, style, sub_bottom, hook_top, framing, tracking}`, chacun `{value, reason}` (raison
-  courte en français) ; un réglage illisible est absent (valeur par défaut). `style` ∈ `karaoke` | `pop` | `sobre` ;
-  `sub_bottom` ∈ [0,19 ; 0,80] et `hook_top` ∈ [0,07 ; 0,30] (parts de la hauteur depuis le haut) ; `framing` ∈
-  `compose` (montage par calques) | `auto` | `center` | `left` | `right` | `blur` ; `tracking` booléen ; `duration` en
-  secondes. Posés sur le clip : `style`, `sub_bottom`, `hook_top`, `layout` (= `framing`, sauf `compose` : `auto`
-  jusqu'à ce que le montage réussisse). Seuls les clips `compose` passent au montage par calques.
+- **`clip.ai_settings`** : `{duration, style, sub_bottom, hook_top, framing, tracking, facecam}`, chacun `{value,
+  reason}` (raison courte en français) ; un réglage illisible est absent (valeur par défaut). `style` ∈ `karaoke` |
+  `pop` | `sobre` ; `sub_bottom` ∈ [0,19 ; 0,80] et `hook_top` ∈ [0,07 ; 0,30] (parts de la hauteur depuis le haut) ;
+  `framing` ∈ `compose` (montage par calques) | `auto` | `center` | `left` | `right` | `blur` ; `tracking` booléen ;
+  `duration` en secondes ; `facecam` = `{value, reason, boxes?}` (voir plus bas). Posés sur le clip : `style`,
+  `sub_bottom`, `hook_top`, `layout` (= `framing`, sauf `compose` : `blur`, la vidéo entière sur fond flou, jusqu'à ce
+  que le montage réussisse ; rien de l'image n'est coupé tant que les calques ne sont pas placés). Seuls les clips
+  `compose` passent au montage par calques.
+- **Facecam sur un écran** (`api/src/protocut/framing.py`) : un recadrage garde une bande verticale de la source ;
+  `auto` suit le plus grand visage, donc la facecam d'un jeu ou d'un logiciel filmé, et ce dont on parle à l'écran
+  sort du cadre. Le signal est vrai si la détection voit une facecam **ou** si Claude le dit (champ `facecam` des
+  réglages, booléen ; réponse sans ce champ lue sans erreur : détection seule ; détection des visages en échec :
+  signal de Claude seul).
+  - **Détection**, sans IA, sur les visages des 3 images déjà prises pour les réglages (`montage.faces`) : petit
+    visage (boîte de `FACECAM_MAX_AREA` = 6 % de l'image au plus) dans un coin (centre à `CORNER_X` = 22 % au plus du
+    bord gauche ou droit, et à `CORNER_Y` = 30 % au plus du bord haut ou bas), au même endroit (`SAME_PLACE` : centres
+    à 5 % au plus en x et en y) sur au moins 2 images sur 3 ; aucun visage plus grand que 6 % sur aucune image. Refus
+    si un autre visage stable (vu au même endroit sur autant d'images) est centré à plus de `OTHER_FACE_GAP` = 20 % de
+    lui en x ou en y : les personnages d'un jeu bougent, les personnes d'un plan large non. Un visage stable plus près
+    est dans la facecam (deux personnes, poster derrière la personne) : `boxes` ne garde que le visage repéré.
+  - **`ai_settings.facecam`** : `{value, reason, boxes?}` ; `boxes` = boîtes `[x, y, w, h]` (parts de l'image) du
+    visage repéré, seulement quand la détection l'a vu ; signal de Claude seul : `{value: true, reason}` ; sans
+    facecam : `{value: false, reason}`.
+  - **Limites** : un personnage de jeu immobile loin de la facecam (plus de `OTHER_FACE_GAP`) compte comme un visage
+    stable et fait refuser la détection ; reste alors le signal de Claude seul. Une personne seule (ou un groupe
+    serré, visages à moins de `OTHER_FACE_GAP` l'un de l'autre) à petit visage près d'un coin dans un plan large peut
+    passer pour une facecam (faux positif) : le clip est monté par calques au lieu d'être recadré (un appel `montage`
+    de plus). Un plan large avec plusieurs personnes éloignées est refusé.
+  - **Garde-fou** : clip facecam avec un cadrage décidé `auto`, `center`, `left` ou `right` → `framing` =
+    `{value: "compose", asked: <valeur de Claude>, reason: <raison du changement>}` ; `blur` et `compose` restent.
+    Sans facecam, la décision de Claude est gardée.
+  - **Montage raté** d'un clip décidé `compose` (et d'un clip sans décision d'un projet `auto_settings`) : cadrage sûr
+    au lieu de garder le cadrage provisoire, jamais `auto`. Facecam : `layout` `compose` avec le modèle `facecam_haut`
+    (tête en haut, jeu en bas ; tête placée sur `boxes`, ou à l'endroit par défaut du modèle, en haut à droite, sans
+    boîtes ; deux personnes dans une même facecam : la tête suit la boîte repérée) ; sinon `blur`. Trace
+    `clip.montage_fallback` = `{layout, template, error}` (`template` null pour `blur`, `error` coupé à 300 caractères) :
+    elle dit ce qu'a fait le dernier passage automatique ; un montage réussi la retire, une modification dans l'éditeur
+    non.
 - **Relecture** (outil de coût `relecture`, modèle `model_review`) : après le rendu de chaque clip (projet complet, clips
-  validés dans l'éditeur ; pas après une retouche à la main), 4 images du `clip.mp4` (sous-titres et accroche compris)
-  et ses réglages : visage coupé, sous-titre sur un visage ou sur du texte affiché, élément important dans les zones des
-  applis, bande ou zone vide, sujet perdu. Un calque dont le suivi est perdu (qualité < 0,3, `layer.track_lost`) est
-  toujours un problème. Problème → une correction au plus (réglages changés : style, `sub_bottom`, `hook_top`, cadrage,
-  calques retirés ; calque au suivi perdu retiré, ou recadrage `auto` s'il était seul), nouveau rendu de ce clip, seconde
-  relecture ; jamais un deuxième nouveau rendu, même après une coupure (`ai_review.pending` pendant la correction).
+  validés dans l'éditeur ; pas après une retouche à la main), 4 images du `clip.mp4` (sous-titres et accroche compris),
+  ses réglages, ce qui y est dit (mots de la transcription gardés par les coupes, recalés sur le temps du clip, une
+  ligne par tranche de 5 s, 4 000 caractères au plus), ce qui est affiché dans la source (`analysis.screen`) et le
+  signal facecam : visage coupé, sous-titre sur un visage ou sur du texte affiché, élément important dans les zones des
+  applis, bande ou zone vide, sujet perdu, sujet hors de l'image (ce dont on parle n'est sur aucune image alors que la
+  source le montre). Un calque dont le suivi est perdu (qualité < 0,3, `layer.track_lost`) est toujours un problème.
+  Problème → une correction au plus (réglages changés : style, `sub_bottom`, `hook_top`, cadrage, calques retirés ;
+  calque au suivi perdu retiré, ou recadrage `auto` s'il était seul (cadrage sûr pour un clip facecam)), nouveau rendu
+  de ce clip, seconde relecture ; jamais un deuxième nouveau rendu, même après une coupure (`ai_review.pending`
+  pendant la correction).
+  - **`topic_offscreen` sur un clip qui reste en recadrage** (`auto`, `center`, `left`, `right`) après la correction
+    de Claude : la correction passe sur les calques du clip s'il en a (`layout` `compose`), sinon sur le cadrage sûr du
+    montage raté ; sans appel de montage en plus.
+    `changes.layout` note le nouveau cadrage, `changes.template` le modèle posé quand ses calques ne sont pas ceux du
+    clip.
+  - **Clip facecam** : un cadrage `auto`, `center`, `left` ou `right` proposé par Claude est ignoré ; le dernier calque
+    retiré (suivi perdu, ou demandé par Claude dans `remove_layers`) donne le cadrage sûr au lieu de `auto`.
 - **`clip.ai_review`** : `{ok, problems: [{kind, detail}], fixed, reviews, changes}` ; `kind` ∈ `face_cut` |
-  `sub_on_face` | `sub_on_text` | `app_zone` | `empty_band` | `subject_lost` | `other` ; `fixed` = une correction a été
-  rendue ; `reviews` = 1 ou 2 ; `changes` = réglages changés (`removed_layers` pour les calques retirés) ; `error` si la
-  relecture n'a pas pu se faire. **« À revoir »** = `ok` faux (encore mauvais après la correction, aucune correction
-  possible, ou relecture impossible). Un nouveau rendu du clip retire `ai_review`.
+  `sub_on_face` | `sub_on_text` | `app_zone` | `empty_band` | `subject_lost` | `topic_offscreen` | `other` ; `fixed` =
+  une correction a été rendue ; `reviews` = 1 ou 2 ; `changes` = réglages changés (`removed_layers` pour les calques
+  retirés, `template` pour un modèle posé) ; `error` si la relecture n'a pas pu se faire. **« À revoir »** = `ok` faux
+  (encore mauvais après la correction, aucune correction possible, ou relecture impossible). Un nouveau rendu du clip
+  retire `ai_review`.
 
 ## Programmation automatique
 
@@ -418,8 +462,10 @@ Le téléchargement de vidéos de tiers ne sert qu'aux démos privées : licence
 `api/tests/test_protocut.py` (sans base ni réseau), `api/tests/test_protocut_access.py` (accès par personne, projets
 séparés, limites, coûts par personne : vraie base, vraie session), `api/tests/test_protocut_publications.py` (état de publication :
 règle sans base, routes sur une vraie base), `api/tests/test_protocut_ai_settings.py` et `api/tests/test_protocut_review.py`
-(réglages choisis par l'IA et relecture, Claude simulé), `api/tests/test_protocut_autoschedule.py` (programmation
-automatique : placement, contrôle de l'option, publications sur une vraie base, vraie vidéo, Claude simulé),
+(réglages choisis par l'IA et relecture, Claude simulé), `api/tests/test_protocut_framing.py` (facecam sur un écran :
+détection, garde-fou, cadrage sûr, correction de `topic_offscreen`, sans base ni réseau),
+`api/tests/test_protocut_autoschedule.py` (programmation automatique : placement, contrôle de l'option, publications
+sur une vraie base, vraie vidéo, Claude simulé),
 `api/tests/test_protocut_derush.py` (dérush : détection, route, brouillon, rendu ffmpeg, Claude simulé),
 `api/tests/test_protocut_speaker.py` (cadrage « Qui parle » : plan de coupe, activité de la bouche, repli, rendu ffmpeg)
 et `cm/src/protocut/logic.test.ts`.
