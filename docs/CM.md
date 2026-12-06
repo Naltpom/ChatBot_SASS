@@ -248,6 +248,7 @@ Un compte « routine » connecté ensuite officiellement garde sa ligne (histori
 | `INSTAGRAM_CLIENT_ID`, `INSTAGRAM_CLIENT_SECRET`, `INSTAGRAM_REDIRECT_URI` | app Meta (vides = comptes « routine » seulement) |
 | `THREADS_APP_ID`, `THREADS_APP_SECRET`, `THREADS_REDIRECT_URI`, `THREADS_APP_REVIEWED` | app **Threads** (ID et clé propres, différents de l'app Meta). Clé vide = Threads désactivé |
 | `META_APP_ID`, `META_APP_SECRET`, `FB_LOGIN_CONFIG_ID`, `FACEBOOK_REDIRECT_URI`, `FACEBOOK_APP_REVIEWED`, `FACEBOOK_WEBHOOK_VERIFY_TOKEN` | Pages Facebook (Facebook Login for Business). Un des trois premiers vide = Facebook désactivé |
+| `TWITCH_CLIENT_ID`, `TWITCH_CLIENT_SECRET`, `TWITCH_REDIRECT_URI` | app **Twitch** « Confidential » de Clip Maker (voir « Twitch »). ID ou clé vide = Twitch désactivé |
 | `CM_APP_AVAILABLE`, `CM_APP_OPEN_AT`, `CM_WAITLIST_START`, `CM_WAITLIST_SHOW_MIN`, `CM_APP_MAINTENANCE`, `CM_APP_MAINTENANCE_FIN`, `CM_ACCESS_EMAILS`, `CM_PLAY_TEST_URL` | lancement : bêta privée et maintenance (voir « Lancement ») |
 
 **Retours OAuth TikTok et YouTube.** Par défaut, une connexion lancée depuis cm revient par l'URI déjà déclarée
@@ -306,6 +307,41 @@ unique, un compte dans UN espace, ligne déconnectée réactivée à la reconnex
   `FACEBOOK_APP_REVIEWED` changent seulement le message d'erreur affiché.
 - **Mentions légales** : `https://cm.chapote.fr/mentions-legales` (pré-rendue : le nom de l'éditeur est dans le HTML,
   sans JavaScript ; lien dans le pied des pages publiques).
+
+## Twitch (connexion d'une chaîne pour Clip Maker)
+
+`routers/cm_twitch.py`, `services/twitch_service.py`, modèle `TwitchAccount` (`twitch_accounts`, migration
+`0a69895d379b`), tests `api/tests/test_twitch.py`. Twitch n'est pas une plateforme de publication : hors du registre
+`services/platforms/`, absent des Comptes, du planning, des groupes et des statistiques. La connexion se fait dans
+Clip Maker → Réglages (`/clip-maker?onglet=reglages`), où la page de retour ramène.
+
+- **App Twitch** : type « Confidential » sur dev.twitch.tv, URL de redirection déclarée telle quelle :
+  `https://cm.chapote.fr/twitch/callback` (`TWITCH_REDIRECT_URI`, jamais lue dans une requête). Portée demandée :
+  `channel:manage:clips` (lecture et téléchargement des clips de la chaîne).
+- **Accès** : celui de Clip Maker (app Clip ou admin de CM, sinon 403 `clip_off`). Une chaîne appartient à la personne
+  qui l'a connectée ; chacun ne voit et ne déconnecte que les siennes (celle d'un autre : 404).
+- **Connexion** : `POST /api/cm/twitch/oauth/start` → `{authorize_url}` sur `https://id.twitch.tv/oauth2/authorize`
+  (`client_id`, `redirect_uri`, `response_type=code`, `scope`, `force_verify=true`, state signé : portée
+  `twitch_oauth`, 10 min, personne qui l'a lancé, usage unique ; 20 départs par heure et par personne) → page
+  `https://cm.chapote.fr/twitch/callback` → `POST /api/cm/twitch/oauth/exchange {code, state}` →
+  `{account, created}`. Sans `channel:manage:clips` dans les portées accordées, le jeton est révoqué aussitôt et rien
+  n'est gardé. Reconnecter la même chaîne réutilise sa ligne. App : « Connecter Twitch » ouvre le navigateur par
+  `POST /api/cm/mobile/web-link` (`id.twitch.tv` est dans ses hôtes acceptés), la connexion se termine sur la page web.
+- **Chaînes** : `GET /api/cm/twitch/accounts` → `{enabled, accounts}` ; chaque chaîne : `id`, `twitch_user_id`,
+  `login`, `display_name`, `profile_image_url`, `broadcaster_type` (`""`, `affiliate`, `partner`), `scopes`,
+  `status` (`ok` ou `reconnect`), `connected_at`, `checked_at`. Jamais de jeton.
+- **Déconnexion** : `DELETE /api/cm/twitch/accounts/{id}` → jeton révoqué chez Twitch (`/oauth2/revoke`), puis la
+  ligne est supprimée ; un échec de Twitch est journalisé et n'empêche pas la suppression.
+- **Jetons** : chiffrés au repos (`services/crypto`), jamais journalisés ni renvoyés. Le jeton d'accès est rafraîchi à
+  l'usage (expiré, ou 401 de Helix, puis l'appel est refait une fois) ; rafraîchissement refusé : chaîne « à
+  reconnecter » (jetons effacés, 409 `twitch_reconnect`).
+- **Validation horaire** (exigée par Twitch) : le tick de `cm_jobs` appelle `GET /oauth2/validate` pour chaque chaîne
+  active dont la dernière validation tentée (`checked_at`) date d'une heure ou plus, 50 par tick ; 401 : jeton
+  rafraîchi, sinon « à reconnecter » ; Twitch injoignable : nouvel essai une heure plus tard.
+- **Hôtes appelés** : `id.twitch.tv` et `api.twitch.tv` seulement (adresses fixes, tout autre hôte refusé).
+- **Erreurs** (`detail` = `{code, message}`) : 503 `twitch_disabled`, 429 `twitch_too_many` (départs), 400
+  `twitch_bad_state`, `twitch_code_invalid`, `twitch_scope_missing`, 404 `twitch_not_found`, 409 `twitch_reconnect`,
+  429 `twitch_rate_limited` (Twitch), 502 `twitch_unavailable` (5xx, réseau, réponse illisible).
 
 ## Lancement : bêta privée, liste d'attente, maintenance
 

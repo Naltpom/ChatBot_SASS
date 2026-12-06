@@ -1,5 +1,6 @@
 // Clip Maker, onglet « Réglages » (admins de CM) : clé Anthropic et modèles, découpage par défaut, emplacement des
-// sous-titres, Whisper, dépenses IA (par personne comprises), limites des invités, relais du PC, accès à YouTube.
+// sous-titres, Whisper, dépenses IA (par personne comprises), limites des invités, relais du PC, accès à YouTube,
+// chaînes Twitch.
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Msg, Seg, Skeleton } from '../components/ui'
@@ -11,6 +12,7 @@ import { fmtUsd, modelOption } from '../core/clip.ts'
 import { TOOL_LABEL, WHISPER_LABEL, cookieLines, costRows, optionsOf } from '../core/clip-jobs.ts'
 import { GUEST_LIMITS, costUserLabel, guestLimitValue, isAdminSettings } from '../core/clip-access.ts'
 import { CostCard, OptionsForm, PlacementFrame } from './parts'
+import TwitchSection from './TwitchSection'
 
 const fill = (text: string, vars: Record<string, string | number>) => text.replaceAll(/\{(\w+)\}/g, (m, k) => k in vars ? String(vars[k]) : m)
 type Save = (patch: Parameters<typeof api.saveSettings>[0], ok?: string) => Promise<boolean>
@@ -153,6 +155,8 @@ export default function SettingsTab() {
           {s.has_proxy && <button className="btn btn-sm btn-ghost btn-danger" type="button" onClick={() => save({ proxy: '' }, 'Proxy retiré.')}>Retirer</button>}
         </div>
       </section>
+
+      <TwitchSection />
 
       {status && (
         <section className="card col" aria-labelledby="pc-tools">

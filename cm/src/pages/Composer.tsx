@@ -1,5 +1,6 @@
 // Nouvelle publication (même parcours que l'app) : 1. la vidéo (ou une image, un texte seul, un carrousel, une story,
-// ou un son seul pour un podcast : compose-kinds.ts), puis titre et légende, public, droits, IA ;
+// un son seul pour un podcast : compose-kinds.ts ; ou un sondage, un texte long, un fil Threads : ThreadsKindFields),
+// puis titre et légende, public, droits, IA ;
 // 2. les comptes et le jour / l'heure ; puis « Planifier » directement, ou « Réglages » (un onglet par compte,
 // carrousel) quand un réseau en demande. Une fenêtre fait valider chaque compte avant l'envoi.
 // Ce qui dépend de la plateforme (réglages, panneau d'options, problèmes, récapitulatif, conditions à accepter :
@@ -21,11 +22,14 @@ import { Avatar, Icon, Loading, Msg, Seg, Sheet } from '../components/ui'
 import { confirmDialog } from '../components/confirm'
 import { AssetGrid } from './Library'
 import { NoAccount } from '../components/NoAccount'
-import { fmtDuration, fmtSize, toLocalInput } from '../format'
+import { fmtDuration, fmtSize, num, toLocalInput } from '../format'
 import { peekHandoff, takeFromHandoff } from '../composer/handoff'
 import { useLoad, useRole, useSession } from '../session'
 import { useChanged } from '../hooks'
 import { parseDrawer } from '../core/spaces.ts'
+import { isThreadsTextKind, threadsKindLimits, THREADS_TEXT_KINDS } from '../core/threads-kinds'
+import { emptyThreadsKind, threadsKindMessages, threadsKindRecap, threadsKindTargetOptions, type ThreadsKindValue } from './threads-kind-logic'
+import { ThreadsKindFields } from './ThreadsKindFields'
 import { DateParts } from '../components/DateParts'
 import { AccountPager } from '../components/AccountPager'
 import { ReviewSheet } from '../components/ReviewSheet'
@@ -93,6 +97,8 @@ export default function Composer() {
   // Nature de la publication (compose-kinds.ts) et éléments d'un carrousel (Threads).
   const [kind, setKind] = useState<PostKind>('video')
   const [items, setItems] = useState<File[]>([])
+  // Choix du sondage, texte long ou suites du fil : une saisie pour tous les comptes Threads, la légende en tête.
+  const [threadsKind, setThreadsKind] = useState<ThreadsKindValue>(() => emptyThreadsKind(threadsKindLimits(config)))
   const [preview, setPreview] = useState<string | null>(() => handedOver()?.preview ?? null)
   const [duration, setDuration] = useState<number | null>(null)
   const [title, setTitle] = useState(() => handedOver()?.title.slice(0, 200) ?? '')
@@ -269,7 +275,7 @@ export default function Composer() {
   const set = <T extends Opts>(k: string, patch: Partial<T>) => setOpts(o => ({ ...o, [k]: { ...(o[k] as T), ...patch } }))
 
   // Natures proposées : celles qu'acceptent les plateformes de mes comptes (Threads, Facebook : image, texte…).
-  const kinds = availableKinds(config?.post_kinds, all.filter(a => a.can_publish && a.role !== 'viewer'))
+  const kinds = availableKinds(config?.post_kinds, all.filter(a => a.can_publish && a.role !== 'viewer'), THREADS_TEXT_KINDS)
   // Autre nature : le contenu choisi ne vaut plus, et les comptes qui ne l'acceptent pas sont retirés.
   const changeKind = (k: PostKind) => {
     if (busy || k === kind) return
@@ -289,9 +295,9 @@ export default function Composer() {
     setKids(c.kids); setAi(c.ai)
     setOpts(o => withCommon(o, c))
   }
-  // Contenu choisi (vidéo, image, éléments du carrousel ; texte seul : rien à choisir) : la carte du titre et de la
-  // légende apparaît, la page descend jusqu'à elle.
-  const hasVideo = kind === 'text' || (kind === 'carousel' ? items.length > 0 : !!file || !!asset)   // story : le fichier
+  // Contenu choisi (vidéo, image, éléments du carrousel ; texte seul, sondage, texte long, fil : rien à choisir) : la
+  // carte du titre et de la légende apparaît, la page descend jusqu'à elle.
+  const hasVideo = kind === 'text' || isThreadsTextKind(kind) || (kind === 'carousel' ? items.length > 0 : !!file || !!asset)   // story : le fichier
   useEffect(() => { if (hasVideo) setTimeout(() => textCard.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 150) }, [hasVideo])
 
   // Problèmes bloquants : contenu (étape 1), comptes et heure (étape 2), puis réglages de chaque compte.
@@ -305,6 +311,7 @@ export default function Composer() {
     if (kind === 'video' && !file && !asset) out.push(t('Choisissez une vidéo.'))
     const limits = mediaLimits(config)
     for (const m of mediaProblems(kind, file, items, limits)) out.push(mediaText(m, limits))
+    out.push(...threadsKindMessages(kind, caption, threadsKind, threadsKindLimits(config), t))
     if (!title.trim()) out.push(t('Donnez un titre à la publication.'))
     const size = kind === 'carousel' ? items.reduce((n, f) => n + f.size, 0) : file?.size || 0
     if (config && size > config.max_upload_bytes) {
@@ -312,7 +319,7 @@ export default function Composer() {
       out.push(kind === 'audio' ? t('Son trop volumineux ({max} au plus).', { max }) : t('Vidéo trop volumineuse ({max} au plus).', { max }))
     }
     return out
-  }, [file, asset, title, config, kind, items])
+  }, [file, asset, title, config, kind, items, caption, threadsKind])
   const soon = (d: string) => new Date(d).getTime() < Date.now() + 14 * 60000
   const targetProblems = useMemo(() => {
     const out: string[] = []
@@ -330,7 +337,7 @@ export default function Composer() {
   const buildTarget = (a: Account) => {
     const k = key(a)
     const scheduled_at = when === 'now' ? null : new Date(sameTime ? at : (times[k] || at)).toISOString()
-    return { platform: a.platform, account_id: a.id, scheduled_at, options: apiOptions(a, opts[k], !!cover, kind) }
+    return { platform: a.platform, account_id: a.id, scheduled_at, options: { ...apiOptions(a, opts[k], !!cover, kind), ...threadsKindTargetOptions(a.platform, kind, caption, threadsKind) } }
   }
 
   // Versions d'essai (Reels d'essai Instagram : capacité `trials`) : une publication chacune, reliée à la principale
@@ -363,7 +370,7 @@ export default function Composer() {
 
   // draft : « Enregistrer en brouillon » : rien ne part, la publication attend dans Brouillons (sans versions d'essai).
   const publish = async (draft = false) => {
-    if ((!file && !asset) || problems.length) return
+    if (problems.length) return
     if ((rights === 'protected' || rights === 'unknown') && chosen.length
         && !await confirmDialog({
           title: t('Publier quand même sur {platforms} ?', { platforms: [...new Set(chosen.map(a => PLATFORM_LABEL[a.platform]))].join(', ') }),
@@ -379,8 +386,8 @@ export default function Composer() {
     // sinon elle garderait la référence pendant toute sa réception et bloquerait un nouvel envoi du clip.
     let unsubmittedRef: number | null = null
     try {
-      if (kind === 'text') {
-        // Texte seul (Threads, Facebook) : rien à envoyer, la publication est prête tout de suite.
+      if (kind === 'text' || isThreadsTextKind(kind)) {
+        // Texte seul, sondage, texte long, fil : rien à envoyer, la publication est prête tout de suite.
         await createPost({ org_id: org, kind, title: title.trim(), caption, video_size: 0, ...rightsBody, targets: chosen.map(buildTarget) })
         done(when === 'now' ? t('Publication lancée.') : t('Publication programmée.'))
         return
@@ -455,7 +462,8 @@ export default function Composer() {
   const recap = (a: Account): [string, string][] => {
     const o = opts[key(a)]
     if (!o) return []
-    return COMPOSER[a.platform].recap(o, { kind, duration, config, title, caption, hasCover: !!cover })
+    const rows = COMPOSER[a.platform].recap(o, { kind, duration, config, title, caption, hasCover: !!cover })
+    return a.platform === 'threads' ? [...rows, ...threadsKindRecap(kind, threadsKind, threadsKindLimits(config), t, num)] : rows
   }
   const canPlan = canEdit && !busy && !contentProblems.length && !targetProblems.length
   const planBtn = (
@@ -597,7 +605,10 @@ export default function Composer() {
                 <input id="cm-post-title" className="input" value={title} maxLength={200} disabled={busy} onChange={e => setTitle(e.target.value)} placeholder={t('Ex. : Tuto coiffure en 30 secondes')}
                        aria-describedby={titleHelp ? 'cm-post-title-help' : undefined} />
               </div>
-              <label className="field">
+              {isThreadsTextKind(kind) ? (
+                <ThreadsKindFields kind={kind} text={caption} onText={setCaption} value={threadsKind} onChange={setThreadsKind}
+                                   limits={threadsKindLimits(config)} busy={busy} hint={t('Même saisie pour tous les comptes Threads choisis.')} />
+              ) : <label className="field">
                 <span className="row between">{t('Légende')}
                   {caption.length > 120 && <button type="button" className="linkbtn small" onClick={() => setCaptionOpen(o => !o)} aria-expanded={captionOpen}>{captionOpen ? t('Réduire') : t('Tout afficher')}</button>}
                 </span>
@@ -605,7 +616,7 @@ export default function Composer() {
                           rows={captionOpen ? Math.min(30, caption.split('\n').length + Math.ceil(caption.length / 60)) : 4}
                           placeholder={kind === 'text' ? t('Le texte de la publication, avec vos #hashtags') : t('Le texte sous la vidéo, avec vos #hashtags')} />
                 <span className="field-hint">{t('{count} / 2 200 · {n} hashtag(s)', { count: caption.length.toLocaleString(LOCALE), n: (caption.match(/#/g) || []).length })}</span>
-              </label>
+              </label>}
             </section>
           )}
 

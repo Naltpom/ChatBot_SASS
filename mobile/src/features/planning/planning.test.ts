@@ -10,7 +10,7 @@ import {
   type ComposeState, type TikTokOpts, type YouTubeOpts,
 } from './compose.ts'
 import type { Account, CalendarItem, Config, CreatorInfo, Group, Post } from '../../lib/api'
-import type { PodcastOpts } from '../../lib/platforms.ts'
+import type { PodcastOpts, ThreadsOpts } from '../../lib/platforms.ts'
 
 type TargetItem = Extract<CalendarItem, { kind: 'target' }>
 type VideoItem = Extract<CalendarItem, { kind: 'video' }>
@@ -384,4 +384,61 @@ test('vidéo : l’émission se coche à côté des réseaux et ses options part
   const target = body.targets.find(x => x.platform === 'podcast')
   assert.equal(target?.account_id, 7)
   assert.deepEqual(target?.options, { title: 'Épisode du lundi', episode_number: 4, season_number: 1, episode_type: 'bonus', explicit: false })
+})
+
+test('sondage, texte long, fil : proposés si le serveur les annonce pour un compte Threads', () => {
+  const th = acc({ platform: 'threads', id: 4, name: 'th' }), fb = acc({ platform: 'facebook', id: 5, name: 'fb' })
+  const kinds: Config['post_kinds'] = { video: ['tiktok', 'threads', 'facebook'], image: ['threads', 'facebook'], text: ['threads', 'facebook'],
+    carousel: ['threads'], poll: ['threads'], long_text: ['threads'], thread: ['threads'] }
+  assert.deepEqual(offeredKinds({ post_kinds: kinds }, [th]), ['video', 'image', 'text', 'carousel', 'poll', 'long_text', 'thread'])
+  assert.deepEqual(offeredKinds({ post_kinds: kinds }, [fb, acc({})]), ['video', 'image', 'text'])
+  // Serveur qui ne les annonce pas : jamais proposées.
+  assert.ok(!offeredKinds({ post_kinds: { ...kinds, poll: undefined } }, [th]).includes('poll'))
+  assert.ok(!offeredKinds(null, [th]).includes('poll'))
+  assert.equal(kindProblem({ post_kinds: kinds }, 'poll', 'threads'), null)
+  assert.equal(kindProblem({ post_kinds: kinds }, 'poll', 'facebook'), 'Sondage : Threads seulement')
+  assert.equal(kindProblem({ post_kinds: kinds }, 'long_text', 'facebook'), 'Texte long : Threads seulement')
+  assert.equal(kindProblem({ post_kinds: kinds }, 'thread', 'tiktok'), 'Fil de posts : Threads seulement')
+})
+
+test('sondage, texte long, fil : problèmes, corps du POST, récapitulatif', () => {
+  const th = acc({ platform: 'threads', id: 4, name: 'th' }), th2 = acc({ platform: 'threads', id: 6, name: 'th2' }), fb = acc({ platform: 'facebook', id: 5, name: 'fb' })
+  const cfg: Config = { ...config, post_kinds: { video: ['threads', 'facebook'], text: ['threads', 'facebook'], poll: ['threads'], long_text: ['threads'], thread: ['threads'] } }
+  // Texte propre et lien saisis plus tôt dans le panneau : ni l'un ni l'autre ne partent sur ces natures.
+  const own = { ...(defaults(th) as ThreadsOpts), text: 'propre', link: 'https://e.fr', replyControl: 'mentioned_only' }
+  const threads = { choices: [' Clair de lune ', 'Nocturne'], longText: ' Le texte long ', suites: [' Un ', 'Deux'] }
+  const base = state({ kind: 'poll', hasVideo: true, size: null, duration: null, caption: 'Quel morceau ?', chosen: [th, th2],
+    opts: { 'threads:4': own, 'threads:6': defaults(th2) }, threads })
+  assert.deepEqual(stepProblems(base, cfg, now), { content: [], targets: [], options: [] })
+
+  const poll = buildBody(null, { ...base, caption: 'Quel morceau ?' }, { kind: 'none' })
+  assert.equal(poll.kind, 'poll')
+  assert.equal('video_size' in poll ? poll.video_size : null, 0)
+  assert.ok(!('file_name' in poll))
+  assert.deepEqual(poll.targets.map(x => x.options), [
+    { reply_control: 'mentioned_only', poll_choices: ['Clair de lune', 'Nocturne'] }, { poll_choices: ['Clair de lune', 'Nocturne'] },
+  ])
+  const long = buildBody(null, { ...base, kind: 'long_text', caption: 'Chronique' }, { kind: 'none' })
+  assert.equal(long.kind, 'long_text')
+  assert.deepEqual(long.targets[1].options, { long_text: 'Le texte long' })
+  const thread = buildBody(null, { ...base, kind: 'thread', caption: 'Premier' }, { kind: 'none' })
+  assert.deepEqual(thread.targets[1].options, { thread: ['Un', 'Deux'] })
+  for (const b of [poll, long, thread]) for (const x of b.targets) { assert.ok(!('link' in x.options)); assert.ok(!('alt_text' in x.options)); assert.ok(!('text' in x.options)) }
+
+  // Retour à la vidéo après un sondage : aucune option de sondage, de texte long ni de fil.
+  const vid = buildBody(null, { ...base, kind: 'video', caption: 'Légende' }, { kind: 'file', name: 'v.mp4', size: 100 })
+  for (const x of vid.targets) for (const k of ['poll_choices', 'long_text', 'thread']) assert.ok(!(k in x.options))
+  assert.equal(buildTarget(th, own, { ...base, kind: 'text' }).options.text, 'propre')
+
+  // Saisie incomplète : messages bloquants à l'étape du contenu ; compte Facebook refusé avec sa raison.
+  const bad = stepProblems({ ...base, caption: '', threads: { ...threads, choices: ['a'] }, chosen: [th, fb], opts: { ...base.opts, 'facebook:5': defaults(fb) } }, cfg, now)
+  assert.deepEqual(bad.content, ['Un sondage compte de 2 à 4 choix.', 'Écrivez la question du sondage.'])
+  assert.deepEqual(bad.targets, ['fb : sondage : Threads seulement.'])
+
+  const rows = recapOf(th, own, { title: 'T', caption: 'Quel morceau ?' }, { kind: 'poll', threads, config: cfg })
+  assert.deepEqual(rows[0], ['Nature', 'Sondage'])
+  assert.deepEqual(rows[1], ['Question', 'Quel morceau ?'])
+  assert.deepEqual(rows.at(-1), ['Choix du sondage', '1. Clair de lune · 2. Nocturne'])
+  assert.ok(!rows.some(([k]) => k === 'Lien'))
+  assert.deepEqual(recapOf(fb, defaults(fb), { title: 'T', caption: 'x' }, { kind: 'text', threads }).some(([k]) => k === 'Nature'), false)
 })

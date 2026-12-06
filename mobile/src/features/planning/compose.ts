@@ -4,6 +4,10 @@
 // son entrée du registre (lib/platforms.ts, composer) ; ici les règles communes et l'aiguillage.
 import type { Account, Config, Group, Platform, PostKind } from '../../lib/api'
 import { APP_PLATFORMS, appPlatform, platformOfKey, platformsWhere, type CommonChoices, type Composer, type CreatorState, type Opts } from '../../lib/platforms.ts'
+import {
+  THREADS_TEXT_KINDS, isThreadsTextKind, threadsKindLimits, threadsKindProblemTexts, threadsKindRecap, threadsKindTargetOptions, withoutOwnText,
+  type ThreadsKindState,
+} from './threads-kind.ts'
 
 export {
   FB_FORMAT_LABEL, THREADS_REPLY_CONTROLS, THREADS_REPLY_LABEL, TRIAL_MAX, YT_CATEGORIES, YT_PRIVACY,
@@ -24,14 +28,15 @@ export { platformOfKey }
 export function kindAllows(config: Pick<Config, 'post_kinds'> | null | undefined, kind: PostKind, platform: Platform): boolean {
   return (config?.post_kinds?.[kind] ?? platformsWhere(d => d.kinds.includes(kind))).includes(platform)
 }
-/** Natures proposées : la vidéo toujours, les autres dès qu'un des comptes les accepte. Le son seulement si le serveur
- *  l'annonce (config.post_kinds.audio) : un serveur qui ne le connaît pas refuserait la publication. */
+/** Natures proposées : la vidéo toujours, les autres dès qu'un des comptes les accepte. Le son, le sondage, le texte
+ *  long et le fil seulement si le serveur les annonce (config.post_kinds) : un serveur qui ne les connaît pas
+ *  refuserait la publication. */
 export function offeredKinds(config: Pick<Config, 'post_kinds'> | null | undefined, accounts: Pick<Account, 'platform'>[]): PostKind[] {
-  return (['video', 'image', 'text', 'carousel', 'audio'] as PostKind[]).filter(k => k === 'video'
-    || ((k !== 'audio' || !!config?.post_kinds?.audio) && accounts.some(a => kindAllows(config, k, a.platform))))
+  const announced = (k: PostKind) => !!config?.post_kinds?.[k]
+  return (['video', 'image', 'text', 'carousel', 'audio', ...THREADS_TEXT_KINDS] as PostKind[]).filter(k => k === 'video'
+    || (((k !== 'audio' && !isThreadsTextKind(k)) || announced(k)) && accounts.some(a => kindAllows(config, k, a.platform))))
 }
-// Story (Instagram), sondage, texte long et fil de posts (Threads) : connus pour l'affichage, absents des natures
-// proposées (offeredKinds).
+// Story (Instagram) : connue pour l'affichage, absente des natures proposées (offeredKinds).
 export const KIND_LABEL: Record<PostKind, string> = { video: 'Vidéo', image: 'Image', text: 'Texte', carousel: 'Carrousel', story: 'Story', audio: 'Son',
   poll: 'Sondage', long_text: 'Texte long', thread: 'Fil de posts' }
 /** Pourquoi ce compte ne peut pas recevoir cette nature de publication (ou null). */
@@ -39,6 +44,9 @@ export function kindProblem(config: Pick<Config, 'post_kinds'> | null | undefine
   if (kindAllows(config, kind, platform)) return null
   if (kind === 'carousel') return 'Carrousel : Threads seulement'   // texte figé (clé i18n), seul Threads en accepte
   if (kind === 'audio') return 'Son : podcast seulement'            // idem, seul le podcast en accepte
+  if (kind === 'poll') return 'Sondage : Threads seulement'
+  if (kind === 'long_text') return 'Texte long : Threads seulement'
+  if (kind === 'thread') return 'Fil de posts : Threads seulement'
   if (kind !== 'video' && kindAllows(config, 'audio', platform)) return 'Vidéo ou son seulement'
   return kind === 'video' ? 'Vidéo impossible' : 'Vidéo seulement'
 }
@@ -141,6 +149,8 @@ export interface ComposeState {
   times: Record<string, Date | undefined>
   /** Une image Instagram est envoyée à part (prioritaire sur l'instant choisi pour Instagram). */
   coverImage?: boolean
+  /** Sondage, texte long ou fil : choix, texte long et suites, communs aux comptes Threads. */
+  threads?: ThreadsKindState
 }
 
 type Fmt = (n: number) => string
@@ -160,7 +170,7 @@ export function accountProblems(a: Account, s: Pick<ComposeState, 'opts' | 'crea
   const kind = s.kind || 'video'
   const kp = kindProblem(config, kind, a.platform)
   if (kp) return [`${kp.charAt(0).toLowerCase()}${kp.slice(1)}.`]
-  return composerOf(a.platform).problems(o, { kind, caption: s.caption || '', title: s.title || '', size: s.size, duration: s.duration,
+  return composerOf(a.platform).problems(withoutOwnText(a.platform, o, kind), { kind, caption: s.caption || '', title: s.title || '', size: s.size, duration: s.duration,
     creator: s.creators[k], config, fmtDuration, fmtSize })
 }
 
@@ -172,6 +182,8 @@ export function stepProblems(s: ComposeState, config: Config | null, now = Date.
   if (kind === 'carousel') {
     const [min, max] = carouselRange(config), n = s.items || 0
     if (n < min || n > max) content.push(`Choisissez de ${min} à ${max} images ou vidéos.`)
+  } else if (isThreadsTextKind(kind)) {
+    if (s.threads) content.push(...threadsKindProblemTexts(kind, s.caption || '', s.threads, threadsKindLimits(config)))
   } else if (!s.hasVideo && kind !== 'text') {
     content.push(kind === 'image' ? 'Choisissez une image.' : kind === 'audio' ? 'Choisissez un son (MP3 ou M4A).' : 'Choisissez une vidéo.')
   }
@@ -251,14 +263,16 @@ export function nearbyPosts(items: { kind: string; platform: string; account_id:
 export const tooClose = (near: Record<string, Nearby[]>) => Object.keys(near).filter(k => near[k].some(x => x.minutes < 60))
 
 /** Une cible de POST /posts. */
-export function buildTarget(a: Account, o: Opts, s: Pick<ComposeState, 'when' | 'at' | 'sameTime' | 'times' | 'coverImage' | 'kind'>) {
+export function buildTarget(a: Account, o: Opts, s: Pick<ComposeState, 'when' | 'at' | 'sameTime' | 'times' | 'coverImage' | 'kind' | 'threads'>) {
   const k = accKey(a), kind = s.kind || 'video'
   const scheduled_at = s.when === 'now' ? null : (s.sameTime ? s.at : (s.times[k] || s.at)).toISOString()
-  return { platform: a.platform, account_id: a.id, scheduled_at, options: composerOf(a.platform).toApi(o, { kind, coverImage: s.coverImage }) }
+  const options = { ...composerOf(a.platform).toApi(withoutOwnText(a.platform, o, kind), { kind, coverImage: s.coverImage }),
+    ...threadsKindTargetOptions(a.platform, kind, s.threads) }
+  return { platform: a.platform, account_id: a.id, scheduled_at, options }
 }
 
 /** Corps de POST /api/cm/posts : vidéo, image ou son du téléphone (file_name + video_size), vidéo de la bibliothèque
- *  (asset_id), texte seul (video_size 0), ou éléments d'un carrousel (items). `kind` envoyé hors vidéo. */
+ *  (asset_id), texte seul, sondage, texte long ou fil (video_size 0), ou éléments d'un carrousel (items). `kind` envoyé hors vidéo. */
 export function buildBody(org: number | null, s: ComposeState & { caption: string; rights?: string; rightsNote?: string },
   media: { kind: 'file'; name: string; size: number } | { kind: 'asset'; id: number } | { kind: 'none' } | { kind: 'items'; items: { name: string; size: number }[] }) {
   const targets = s.chosen.map(a => buildTarget(a, s.opts[accKey(a)] || defaults(a), s))
@@ -301,6 +315,10 @@ export const titleFromFile = (name: string) => name.replace(/\.[^.]+$/, '').slic
 
 /** Ce qui partira sur un compte, ligne par ligne (fenêtre de validation avant de planifier). */
 export function recapOf(a: Pick<Account, 'platform'>, o: Opts, common: { title: string; caption: string },
-  extra: { privacyLabel?: (v: string) => string; coverImage?: boolean; fmtMs?: (ms: number) => string; kind?: PostKind } = {}): [string, string][] {
-  return composerOf(a.platform).recap(o, common, { ...extra, kind: extra.kind || 'video' })
+  extra: { privacyLabel?: (v: string) => string; coverImage?: boolean; fmtMs?: (ms: number) => string; kind?: PostKind
+    threads?: ThreadsKindState; config?: Config | null } = {}): [string, string][] {
+  const kind = extra.kind || 'video'
+  const rows = composerOf(a.platform).recap(withoutOwnText(a.platform, o, kind), common, { ...extra, kind })
+  return a.platform === 'threads' && isThreadsTextKind(kind) && extra.threads
+    ? threadsKindRecap(kind, rows, extra.threads, threadsKindLimits(extra.config)) : rows
 }

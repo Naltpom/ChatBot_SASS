@@ -20,3 +20,4 @@ from src.models.cm_events import CmEvent  # noqa: F401
 from src.models.cm_chain import CmChainCursor, CmChainProduced, CmChainRule, CmChainRuleVersion, CmChainRun, CmChainStep  # noqa: F401
 from src.models.apple_identity import AppleIdentity, AppleUsedToken  # noqa: F401
 from src.models.cm_post_download import CmPostDownload  # noqa: F401
+from src.models.twitch import TwitchAccount  # noqa: F401
