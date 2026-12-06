@@ -77,8 +77,9 @@ Toutes les fonctions d'exécution sont des coroutines.
   `no_target`, `not_draft`, `nothing_to_schedule`, `schedule_passed`, `not_failed`, `already_retried`,
   `no_free_slot`, `storage_required`, `options_missing`, `options_refused`, `cannot_publish`, `target_refused`,
   `invalid`, `unknown_reference`, `brick_cut`, `brick_missing`, `brick_outdated`, `quota`, `timeout`, `depth_max`,
-  `hourly_cap`, chacune avec son texte dans `REASON_TEXT` (`shared/cm-core/chain.ts`). `reason` reste un texte libre
-  (code d'erreur de la plateforme, message de l'adaptateur, que `reasonLabel` affiche en entier).
+  `hourly_cap`, et celles de Community ([CM_CHAIN_COMMUNITY.md](CM_CHAIN_COMMUNITY.md) §3), chacune avec son texte dans
+  `REASON_TEXT` (`shared/cm-core/chain.ts`). `reason` reste un texte libre (code d'erreur de la plateforme, message de
+  l'adaptateur, que `reasonLabel` affiche en entier).
 - `event` : `Emitted(key, drawer, subject=None, data={}, dedup=None)`, mêmes champs que `cm_events.emit` ;
   `Emitted.from_row(row)` le tire d'une ligne `cm_events`.
 - **Tiroir** : chaque `evaluate` de déclencheur commence par `cm_bricks.in_drawer(ctx.tenant, event)` (même
@@ -132,13 +133,11 @@ produisent, d'après `platforms.ALL` à chaque lecture (une plateforme ajoutée,
 | clé | plateformes | paramètres |
 |---|---|---|
 | `content.post.publish` | toutes | `platform` (enum, `x-kinds` = natures de chaque plateforme), `kind` (natures offertes), compte, contenu, heure, options de chaque plateforme à plat (`<plateforme>_<clé>`) : [CM_CHAIN_PLATFORMS.md](CM_CHAIN_PLATFORMS.md) §7 |
-| `community.comment.reply` | `has_inbox` | `platform`, `text` |
-| `community.comment.hide`, `community.comment.unhide` | `has_inbox` | `platform` |
-| `community.comment.private_reply` | `supports_private_reply` | `platform`, `text` |
-| `community.dm.send` | `supports_dm` | `platform`, `text` |
+| `community.comment.*`, `community.dm.send` | `has_inbox`, `supports_private_reply`, `supports_dm` | [CM_CHAIN_COMMUNITY.md](CM_CHAIN_COMMUNITY.md) §1 |
 
-Toutes en version 1 ; celles de `community`, sans `run` et `available` faux, attendent leur service. `platform` est
-une énumération du registre. Options et réglages repris : [CM_CHAIN_PLATFORMS.md](CM_CHAIN_PLATFORMS.md).
+Toutes en version 1 ; celles de `community`, sans `run` et `available` faux, attendent leur service. `platform`
+(`content.post.publish`, `community.dm.send`) est une énumération du registre. Options et réglages repris :
+[CM_CHAIN_PLATFORMS.md](CM_CHAIN_PLATFORMS.md).
 
 ### Briques de Content, des comptes et du stockage
 
@@ -262,6 +261,7 @@ Données communes aux cibles : `platform`, `account_id`, `post_id`, `ref`.
 | `community.comment.received` | commentaire créé, publié depuis moins de `FRESH_DAYS`, ni du compte ni d'un rattrapage | `comment` | `platform`, `account_id`, `media_id`, `external_id` | `comment:<id>:received` |
 | `community.comment.flagged` | étiquettes nouvellement posées | `comment` | `platform`, `account_id`, `source`, `flags` (clés posées) | aucun |
 | `community.keyword.sent` | réponse d'une règle de mot-clé envoyée | `comment` | `rule_id`, `platform`, `account_id` | `keyword:<envoi>:sent` |
+| `community.dm.received` | message privé Instagram reçu par un compte en mode API (webhook signé), une ligne par tiroir : [CM_CHAIN_COMMUNITY.md](CM_CHAIN_COMMUNITY.md) §2 | `instagram_account` | `platform`, `account_id`, `sender_id`, `mid` (jamais le texte) | `dm:<compte>:<empreinte du mid>:received` |
 | `library.asset.added` | fichier nouveau d'une source déjà scannée (rien au premier scan) | `asset` | `source_id`, `file_id`, `name` | `asset:<id>:added` |
 | `library.proposal.created` | brouillon proposé pour une date à venir | `proposal` | `source_id`, `asset_id` | `proposal:<id>:created` |
 | `storage.drive.almost_full` | Drive qui passe à 90 % (`almost_full`) ou plein (`full`) | `drive` | `state` | `drive:<lien>:<storage_alert_seq>` |
