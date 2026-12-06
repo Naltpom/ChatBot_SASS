@@ -2,8 +2,8 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { scoreTone, type Clip, type Word } from './clip.ts'
 import {
-  CLIP_STATE, DEFAULT_PLACEMENT, LOCKED, adviceOf, applyPatch, bestPlatform, captionGroupSize, clampBounds, dragBounds,
-  durationHint, mergeServerClips, montageChecks, montageScore, newMoment, nextClipId, nextDraft, parseHashtags, payload,
+  CLIP_STATE, DEFAULT_PLACEMENT, EDIT_LAYOUTS, LOCKED, adviceOf, applyPatch, bestPlatform, captionGroupSize, clampBounds, dragBounds,
+  durationHint, editLayout, mergeServerClips, montageChecks, montageScore, newMoment, nextClipId, nextDraft, parseHashtags, payload,
   pxToTime, sameSubStyleForAll, scoreToneStrict, visibleWords,
 } from './clip-editor.ts'
 
@@ -179,4 +179,12 @@ test('visibleWords : 44 px au moins entre deux mots, hors fenêtre exclus', () =
   assert.deepEqual(visibleWords(words, 5, 45, 400).map(w => w[0]), ['b'])
   assert.deepEqual(visibleWords(words, 5, 45, 4000).map(w => w[0]), ['b', 'c', 'd'])
   assert.deepEqual(visibleWords(words, 5, 45, 400, 10).map(w => w[0]), ['b', 'd'])
+})
+
+test('editLayout : Qui parle proposé et gardé, cadrage hors studio montré en Visage', () => {
+  assert.ok(EDIT_LAYOUTS.some(([k, label]) => k === 'speaker' && label === 'Qui parle'))
+  assert.equal(editLayout('speaker'), 'speaker')
+  assert.equal(editLayout('compose'), 'compose')
+  assert.equal(editLayout('left'), 'auto')
+  assert.equal(editLayout(undefined), 'auto')
 })
