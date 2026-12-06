@@ -2,7 +2,7 @@
 
 *This is a translation; the French version prevails.*
 
-Last updated: December 2, 2026.
+Last updated: December 6, 2026.
 
 Chapote CM ([cm.chapote.fr](https://cm.chapote.fr)) is Chapote's social media management tool: scheduling and publishing your videos (and, on Threads and Facebook Pages, your images and text posts) on TikTok, YouTube, Instagram, Threads and Facebook, tracking their statistics and comments, and archiving your content in your own Google Drive. It shares the account and infrastructure of [chapote.fr](https://chapote.fr). This policy describes the data processed by Chapote CM, in accordance with the **GDPR** (Regulation (EU) 2016/679) and the French Data Protection Act (loi Informatique et Libertés).
 
@@ -19,13 +19,13 @@ Chapote CM ([cm.chapote.fr](https://cm.chapote.fr)) is Chapote's social media ma
 - **Google Drive connection** (required to publish): email address of the connected Google account, OAuth refresh **token**, identifiers of the folders and files created by Chapote CM.
 - **Published content**: videos, covers, titles, captions, hashtags, publishing settings, scheduled dates, links and identifiers of posts returned by the platforms, history.
 - **Statistics and comments** on the posts of the connected accounts, where the platform allows it.
-- **Technical data**: connection and error logs (without any token or password).
+- **Technical data**: connection and error logs (without any token or password); when signing up by email on the website, bot verification data (section 5).
 
 ## 3. Purposes and legal basis
 
 This data is used **solely** to provide the service requested by the user: signing in, linking their accounts, scheduling and publishing their content, displaying its tracking (status, statistics, comments) and archiving their content in their Drive.
 
-Legal basis: **performance of the contract** (Article 6(1)(b) GDPR) entered into with the user, and the authorization the user gives each platform (TikTok, Google, Meta) themselves when connecting. Technical logs are based on **legitimate interest** (security of the service, Article 6(1)(f)).
+Legal basis: **performance of the contract** (Article 6(1)(b) GDPR) entered into with the user, and the authorization the user gives each platform (TikTok, Google, Meta) themselves when connecting. Technical logs and bot verification (section 5) are based on **legitimate interest** (security of the service, Article 6(1)(f)).
 
 ## 4. Google Drive
 
@@ -42,6 +42,8 @@ cm.chapote.fr's use and transfer to any other app of information received from G
 ## 5. Recipients
 
 Data is transmitted only to the platforms required for what the user requests: **TikTok**, **Google / YouTube** and **Meta (Instagram, Threads, Facebook)** for posts, and **Google Drive** for archiving. No data is sold or rented.
+
+**Bot verification**: email sign-up on the cm.chapote.fr website and the "Give feedback" form without an account are protected by **Cloudflare Turnstile**, a service of **Cloudflare, Inc.** (United States). Your browser sends Cloudflare your **IP address** and **technical characteristics of your browser and device** (headers, connection fingerprint); our servers send it the verification token with your IP address to obtain the result. Purpose: preventing automated sign-ups and submissions; legal basis: **legitimate interest** (security of the service, Article 6(1)(f)). No advertising cookies, no profiling. Cloudflare acts as a processor for this verification, and as a controller to improve its bot detection ([Turnstile Privacy Addendum](https://www.cloudflare.com/turnstile-privacy-policy/)). The transfer to the United States is covered by Cloudflare's certification under the **EU-U.S. Data Privacy Framework** and, failing that, by the European Commission's standard contractual clauses. The mobile app does not use this verification.
 
 ## 6. Hosting and data protection
 
@@ -67,6 +69,7 @@ Data obtained through Google APIs is **never sold**, nor used for advertising or
 - **Post history**: 12 months.
 - **Collected comments**: no more than 12 months; deleted as soon as the account concerned is disconnected.
 - **Account**: until it is deleted; the associated data is then deleted **within 7 days**, except accounting records (music.chapote.fr orders and subscriptions, kept for 10 years under article L123-22 of the French Commercial Code) and what belongs to another person's team (posts created in their team, accounts connected in their space).
+- **Account created by email from Chapote CM and never confirmed** (waiting list, while Chapote CM is in private beta): if the email address is not confirmed **within 7 days** of signing up and the account has no other activity (team, connected account, post, Drive, purchase or subscription, other sign-in method…), the account and its place on the waiting list are **deleted automatically**, as with "Delete my account". If you have started the waiting list questionnaire, a reminder email with the confirmation link is sent to you **2 days before**.
 
 ## 8. Revoking access and deleting your data
 
