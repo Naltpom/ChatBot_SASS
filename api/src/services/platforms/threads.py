@@ -162,6 +162,7 @@ class Adapter(PlatformAdapter):
     inbox_rank = 2
     inbox_sync_every = timedelta(minutes=10)
     inbox_reconnect_conflict = True
+    reply_max = th.TEXT_MAX
     oauth_unavailable_message = "La connexion Threads n'est pas encore disponible (configuration Meta en cours)."
     oauth_too_many_message = "Trop de tentatives de connexion Threads. Réessayez dans une heure."
     oauth_bad_state_message = "Lien de connexion Threads invalide ou expiré : relancez « Connecter Threads »."
@@ -630,6 +631,9 @@ class Adapter(PlatformAdapter):
                     row.status = "hidden"
                 n += 1
         return n
+
+    def reply_len(self, text: str) -> int:
+        return threads_len(text)
 
     async def reply_comment(self, db, acc, c, text: str) -> None:
         token = await th.valid_token(db, acc)

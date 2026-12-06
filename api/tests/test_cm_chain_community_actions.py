@@ -277,7 +277,7 @@ async def test_youtube_writes_are_capped_at_40_a_day(pg_session, platform):
         await _step(db, run.id, mine.id, key=(REPLY, HIDE, UNHIDE)[i % 3])
     await _step(db, run.id, mine.id, "failed", "platform_refused:forbidden")
     for status, reason, c_id, age in (("skipped", "already_replied", mine.id, timedelta(minutes=5)),
-                                      ("failed", "platform_refused:permission_pending", mine.id, timedelta(0)),
+                                      ("skipped", "platform_refused:permission_pending", mine.id, timedelta(0)),
                                       ("failed", "platform_refused:reconnect_required", mine.id, timedelta(0)),
                                       ("failed", "invalid", mine.id, timedelta(0)),
                                       ("ok", None, mine.id, timedelta(hours=25)),
@@ -357,12 +357,12 @@ async def test_dry_run_refuses_like_run(pg_session, platform):
     c = await space.read()
     space.yt.scopes = ""
     await db.commit()
-    for key, target, text_, reason in ((PRIVATE, old, "Le lien", "private_reply_expired"),
-                                       (REPLY, c, "Merci", "platform_refused:permission_pending")):
+    for key, target, text_, want in ((PRIVATE, old, "Le lien", ("failed", "private_reply_expired")),
+                                     (REPLY, c, "Merci", ("skipped", "platform_refused:permission_pending"))):
         dry = await space.run(key, target, dry=True, text=text_)
         got = await space.run(key, target, text=text_)
         assert (dry.status, dry.reason, dry.output) == (got.status, got.reason, got.output), key
-        assert (dry.status, dry.reason) == ("failed", reason) and dry.output["message"], key
+        assert (dry.status, dry.reason) == want and dry.output["message"], key
     assert platform.calls == []
 
 

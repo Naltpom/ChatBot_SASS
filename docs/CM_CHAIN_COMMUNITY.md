@@ -47,7 +47,9 @@ Elles visent le commentaire du déclencheur : `needs = ("comment",)`, aucun para
   réponse privée pour `private_reply`), libellés de l'adaptateur dans `x-labels` et `x-labels_en`. Vide ou absent :
   toutes ces plateformes.
 - `text` : chaîne de `cm_inbox_actions.MAX_TEXT` = 2200 caractères au plus (plafond des réponses écrites depuis la
-  boîte de réception). Les variables (`{{trigger.comment.author}}`…) sont rendues avant le contrôle.
+  boîte de réception). Les variables (`{{trigger.comment.author}}`…) sont rendues avant le contrôle. Une plateforme
+  peut avoir une limite plus courte (`reply_max` de l'adaptateur, mesurée par `reply_len`) : Threads, 500 (`TEXT_MAX`
+  de `threads_service`, un emoji compte pour sa longueur en UTF-8) ; contrôlée à l'envoi (§6).
 - `flags` : liste de clés d'étiquettes, choix tirés de la source `community.flags` (`x-source`).
 - `value` : chaîne de `cm_flags.MAX_VALUE` = 200 caractères au plus (valeur de l'étiquette posée).
 - `status` : `ignored` (« Lu », « Read ») ou `contacted` (« Contacté », « Contacted »).
@@ -110,12 +112,12 @@ n'est rendu par aucune action (`community.dm.send` n'a pas de `run`).
 | `already_replied` | commentaire déjà répondu | le commentaire a déjà une réponse |
 | `reply_blocked_by_flag` | réponse bloquée par une étiquette | une étiquette du commentaire a le `reply_mode` `never` ([CM_FLAGS.md](CM_FLAGS.md)) |
 | `keyword_rule` | réponse laissée à une règle de mot-clé | une règle de mot-clé répond à ce commentaire |
-| `not_supported` | action indisponible sur cette plateforme | action impossible pour ce commentaire : plateforme qui ne l'offre pas, plateforme hors du filtre `platforms`, étiquette réservée à d'autres comptes, compte en mode routine (réafficher) |
+| `not_supported` | action indisponible sur cette plateforme | action impossible pour ce commentaire : plateforme qui ne l'offre pas, plateforme hors du filtre `platforms`, étiquette réservée à d'autres comptes, compte en mode routine (réafficher), réponse plus longue que la limite de la plateforme (Threads : 500) |
 | `flag_locked` | étiquette posée à la main ou par l’IA | étiquette que l'action ne peut pas retirer (même code que le refus de `cm_flags.remove_flag`) |
 | `flags_off` | étiquettes non activées sur ce compte | fonctionnalité `flags` fermée pour le tiroir du commentaire |
 | `dm_window_closed` | fenêtre de 24 h du message privé fermée | plus de 24 h depuis le dernier message de la personne |
 | `private_reply_expired` | commentaire trop ancien pour une réponse privée | commentaire publié il y a plus de `cm_inbox.PRIVATE_REPLY_DAYS` = 7 jours |
-| `platform_refused:<code>` | action refusée par la plateforme | refus de la plateforme, `<code>` = son code d'erreur brut (`platform_refused:10` → « action refusée par la plateforme (10) ») |
+| `platform_refused:<code>` | action refusée par la plateforme | refus de la plateforme, `<code>` = son code d'erreur brut (`platform_refused:10` → « action refusée par la plateforme (10) ») ; `platform_refused:permission_pending` : permission de la plateforme pas accordée, étape sautée sans appel (§6) |
 | `send_uncertain` | envoi non confirmé, il a pu partir | envoi parti sans réponse de la plateforme : il a pu aboutir |
 
 Les actions rendent aussi des raisons communes ([CM_CHAIN.md](CM_CHAIN.md) §1) : `not_found`, `access_removed`,
@@ -238,9 +240,13 @@ Contrôles dans cet ordre ; le premier qui refuse donne le résultat de l'étape
 4. Plafond YouTube (« Plafonds ») : `skipped`, `quota`. Il vient après les gardes : un commentaire déjà traité n'est
    pas compté en `quota`.
 5. Droits relus, puis le commentaire est verrouillé (`FOR UPDATE`) ; gardes et contrôles suivants relus sous le verrou :
-   compte absent : `skipped`, `access_removed` ; permission de la plateforme pas accordée : `failed`,
-   `platform_refused:permission_pending` (rien n'est appelé) ; réponse privée à un commentaire publié il y a plus de
-   7 jours : `failed`, `private_reply_expired` (rien n'est appelé) ; `reply_limiter` plein : `skipped`, `quota`.
+   compte absent : `skipped`, `access_removed` ; texte plus long que la limite de la plateforme (Threads : 500) :
+   `skipped`, `not_supported`, `message` « Réponse trop longue pour Threads : 500 caractères au plus. » ; permission
+   de la plateforme pas accordée : `skipped`, `platform_refused:permission_pending`, `message` de reconnexion
+   (`cm_inbox.PENDING`). Ces deux refus sont connus avant l'appel : rien n'est appelé et l'étape ne compte pas dans
+   `MAX_FAILURES`, la règle reste active pour les autres plateformes. Réponse privée à un commentaire publié il y a
+   plus de 7 jours : `failed`, `private_reply_expired` (rien n'est appelé) ; `reply_limiter` plein : `skipped`,
+   `quota`.
 
 **Instagram dont l'action revient à la routine** (compte en mode routine, ou permission commentaires pas accordée par
 Meta : `cm_inbox.effective_caps`) : l'action est mise en file (`pending_action`, `via = "chain:<règle>"`) et notée
@@ -267,8 +273,8 @@ aux exécutions suivantes.
 `hidden` à leur nom). Rien à réafficher : `skipped`, `already_present`. Masqué par une personne, action plus récente
 notée, ou masquage d'une automatisation réservé et pas conclu : `skipped`, `already_present`, avec `message`. Puis le
 plafond YouTube, et sous verrou : compte absent, `access_removed` ; compte en mode routine (`cm_inbox.capabilities`),
-`skipped`, `not_supported` (la file ne connaît pas cette action) ; permission de masquer pas accordée, `failed`,
-`platform_refused:permission_pending`. Une seule tentative, sans réservation (réafficher deux fois ne change rien) :
+`skipped`, `not_supported` (la file ne connaît pas cette action) ; permission de masquer pas accordée, `skipped`,
+`platform_refused:permission_pending` (rien n'est appelé). Une seule tentative, sans réservation (réafficher deux fois ne change rien) :
 refus et issue incertaine comme ci-dessus.
 
 ### Étiqueter, retirer
@@ -310,7 +316,7 @@ Fermée pour la personne avant le tick, la brique est coupée : le moteur rend `
 - `CHAIN_YOUTUBE_WRITES_PER_DAY` = 40 écritures YouTube d'automatisation par tiroir sur 24 h glissantes (réponse,
   masquage, réaffichage : 50 unités du quota Google partagé par tout cm chacune). Comptées sur le
   journal des étapes : faites, ou en échec après l'appel (`send_uncertain`, `platform_refused:<code>` sauf
-  `permission_pending` et `reconnect_required`). Au-delà : `skipped`, `quota`. Plafond souple : le compte est lu
+  `reconnect_required`). Au-delà : `skipped`, `quota`. Plafond souple : le compte est lu
   sans verrou, des exécutions simultanées peuvent le dépasser de peu.
 - Ceux du moteur : `HOURLY_CAP`, `MAX_FAILURES` ([CM_CHAIN.md](CM_CHAIN.md) §5). Une étape qui n'est pas `ok`
   arrête l'exécution, qui finit avec son statut : `skipped` ne compte pas dans `MAX_FAILURES`, `failed` compte (un
@@ -325,8 +331,8 @@ pose, par exemple). Une autre règle le prend avec la profondeur + 1, refusée �
 
 ### Essai
 
-`dry_run` rend les mêmes refus, droits lus en premier (puis gardes, plafond YouTube, permission, délai de la réponse
-privée), sans rien verrouiller, écrire ni appeler ; `reply_limiter` n'est pas consommé. Pour un compte dont l'action
+`dry_run` rend les mêmes refus, droits lus en premier (puis gardes, plafond YouTube, limite de la plateforme,
+permission, délai de la réponse privée), sans rien verrouiller, écrire ni appeler ; `reply_limiter` n'est pas consommé. Pour un compte dont l'action
 revient à la routine, `queued` est vrai.
 
 ## 7. Modèles

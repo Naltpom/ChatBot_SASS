@@ -1,5 +1,5 @@
 """cm.chapote.fr : actions d'une automatisation sur un commentaire (services/cm_inbox_actions.auto_perform) :
-refus avant l'appel, erreurs des plateformes (une seule tentative), permissions, aucune transaction laissée
+refus avant l'appel (limite de longueur de Threads comprise), erreurs des plateformes (une seule tentative), permissions, aucune transaction laissée
 ouverte. Vraie base jetable ; plateforme simulée."""
 import uuid
 from datetime import timedelta
@@ -225,7 +225,7 @@ async def test_refusal_keeps_a_note_written_meanwhile_by_another_agent(pg_engine
 
 @pytest.mark.real_db
 @pytest.mark.asyncio
-async def test_not_supported_and_missing_permission_fail_without_call(pg_session, limiter, platform, monkeypatch):
+async def test_not_supported_and_missing_permission_skip_without_call(pg_session, limiter, platform, monkeypatch):
     u, acc, t = await _platform_drawer(pg_session, "youtube", monkeypatch)
     x, y, z = await _add(pg_session, _c(u, acc, "c1", platform="youtube"), _c(u, acc, "c2", platform="mastodon"),
                          _c(u, acc, "c3", platform="tiktok"))
@@ -239,9 +239,29 @@ async def test_not_supported_and_missing_permission_fail_without_call(pg_session
         (c,) = await _add(pg_session, _c(u, acc, "p1", platform=name))
         for kind in ("reply", "hide"):
             got = await actions.auto_perform(pg_session, t, c, acc, kind, "Merci", rule_id=RULE)
-            assert got == actions.AutoResult("failed", "platform_refused:permission_pending", inbox.PENDING[pending])
+            assert got == actions.AutoResult("skipped", "platform_refused:permission_pending", inbox.PENDING[pending])
         assert c.agent_action is None
     assert platform.calls == []
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_reply_longer_than_the_threads_limit_is_skipped_without_call(pg_session, limiter, platform, monkeypatch):
+    u, acc, t = await _platform_drawer(pg_session, "threads", monkeypatch)
+    too_long = actions.AutoResult("skipped", "not_supported", "Réponse trop longue pour Threads : 500 caractères au plus.")
+    rows = await _add(pg_session, *(_c(u, acc, f"p{i}", platform="threads") for i in range(4)))
+    assert await actions.auto_perform(pg_session, t, rows[0], acc, "reply", "a" * 501, rule_id=RULE) == too_long
+    # Un emoji compte pour sa longueur en UTF-8 : 126 × 4 = 504.
+    assert await actions.auto_perform(pg_session, t, rows[1], acc, "reply", "🎹" * 126, rule_id=RULE) == too_long
+    got = await actions.auto_perform(pg_session, t, rows[2], acc, "reply", "a" * (actions.MAX_TEXT + 1), rule_id=RULE)
+    assert (got.status, got.reason) == ("failed", "invalid")
+    assert rows[0].agent_action is None and rows[1].agent_action is None and platform.calls == []
+    assert await actions.auto_perform(pg_session, t, rows[3], acc, "reply", f" {'a' * 500} ", rule_id=RULE) == \
+        actions.AutoResult("ok", called=True)
+    (ig_u, ig_acc, ig_t) = await _drawer(pg_session, "api")
+    (x,) = await _add(pg_session, _c(ig_u, ig_acc, "i1"))
+    assert (await actions.auto_perform(pg_session, ig_t, x, ig_acc, "reply", "a" * 501, rule_id=RULE)).status == "ok"
+    assert platform.calls == [("p3", "reply", "a" * 500), ("i1", "reply", "a" * 501)]
 
 
 @pytest.mark.real_db

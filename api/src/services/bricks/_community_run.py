@@ -8,6 +8,8 @@
 - écritures YouTube de Chain plafonnées à `CHAIN_YOUTUBE_WRITES_PER_DAY` par tiroir sur 24 h glissantes, comptées sur le
   journal des étapes (chaque écriture coûte 50 unités du quota Google partagé par tout cm) : `quota` ;
 - répondre, répondre en privé, masquer : `cm_inbox_actions.auto_perform` (gardes, une seule tentative, envoi réservé) ;
+  texte plus long que la limite de la plateforme (`reply_max` de l'adaptateur) : `not_supported` ; permission pas
+  accordée (réafficher compris) : `skipped`, rien n'est appelé ;
 - réafficher : une seule tentative par l'API de la plateforme, sans réservation (réafficher deux fois ne change rien),
   seulement un commentaire masqué par une automatisation ou le jeton de service (masqué par une personne :
   `already_present`) ; un compte dont les actions reviennent à la routine ne la propose pas (la file ne connaît pas
@@ -45,7 +47,7 @@ KEYS = {"reply": "community.comment.reply", "private_reply": "community.comment.
 WITH_TEXT = ("reply", "private_reply")
 PERMISSION_PENDING = f"{R.PLATFORM_REFUSED}:permission_pending"
 # Refus sans appel à la plateforme : hors du plafond YouTube.
-NOT_CALLED = (PERMISSION_PENDING, f"{R.PLATFORM_REFUSED}:reconnect_required")
+NOT_CALLED = (f"{R.PLATFORM_REFUSED}:reconnect_required",)
 HIDDEN_ELSEWHERE = ("Masqué hors d'une automatisation, ou action plus récente notée : réaffichez-le depuis la boîte "
                     "de réception.")
 HIDING = ("Masquage d'une automatisation en cours ou à l'issue incertaine : réaffichez-le depuis la boîte de "
@@ -183,7 +185,7 @@ def _unhide_refusal(c: CmComment, acc) -> Optional[b.Outcome]:
         return _skipped(c.id, R.NOT_SUPPORTED, ROUTINE_UNHIDE)
     if not caps["hide"]:
         code = platforms.get(c.platform).inbox_pending_code("hide")
-        return _failed(c.id, PERMISSION_PENDING, inbox.PENDING[code])
+        return _skipped(c.id, PERMISSION_PENDING, inbox.PENDING[code])
     return None
 
 

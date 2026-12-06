@@ -197,7 +197,8 @@ async def auto_guard(db: AsyncSession, c: CmComment, kind: AutoKind) -> Optional
 
 def send_refusal(c: CmComment, acc, kind: AutoKind, text: Optional[str]) -> Optional[AutoResult]:
     """Refus lus sur le commentaire et son compte, sans requête ni écriture (sert aussi à l'essai) : plateforme qui
-    n'offre pas l'action, compte absent, texte vide ou trop long, permission en attente, réponse privée hors délai."""
+    n'offre pas l'action, compte absent, texte vide ou trop long (pour cm ou pour la plateforme, `reply_max`),
+    permission en attente, réponse privée hors délai."""
     known = platforms.find(c.platform)
     if known is None or not known.has_inbox or (kind == "private_reply" and not known.supports_private_reply):
         return AutoResult("skipped", R.NOT_SUPPORTED)
@@ -207,9 +208,13 @@ def send_refusal(c: CmComment, acc, kind: AutoKind, text: Optional[str]) -> Opti
         return AutoResult("failed", R.INVALID, "Écrivez la réponse.")
     if kind != "hide" and len(text.strip()) > MAX_TEXT:
         return AutoResult("failed", R.INVALID, f"Réponse trop longue : {MAX_TEXT} caractères au plus.")
+    if kind != "hide" and known.reply_max is not None and known.reply_len(text.strip()) > known.reply_max:
+        return AutoResult("skipped", R.NOT_SUPPORTED,
+                          f"Réponse trop longue pour {known.label} : {known.reply_max} caractères au plus.")
     if not inbox.effective_caps(c.platform, acc, kind)[kind]:
+        # Rien n'est tenté : l'étape est sautée et ne compte pas dans les échecs de suite de la règle.
         code = known.inbox_pending_code(kind)
-        return AutoResult("failed", f"{R.PLATFORM_REFUSED}:permission_pending", inbox.PENDING[code])
+        return AutoResult("skipped", f"{R.PLATFORM_REFUSED}:permission_pending", inbox.PENDING[code])
     if kind == "private_reply" and c.published_at \
             and utcnow() - c.published_at > timedelta(days=inbox.PRIVATE_REPLY_DAYS):
         where = known.label
