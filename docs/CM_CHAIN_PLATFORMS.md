@@ -173,10 +173,24 @@ toutes ses natures, la cible étant refusée ensuite par `add_targets`.
 ## 7. La brique `content.post.publish`
 
 Une cible par bloc, sur un compte de la plateforme du bloc : dans une nouvelle publication créée par `cm_post_ready`
-avec les règles de `POST /posts` (`source` = `asset` ou `text`), ou ajoutée à une publication existante par
+avec les règles de `POST /posts` (`source` = `asset` ou `text`), depuis l'adresse d'un fichier téléchargé en tâche de
+fond (`source` = `url`, « Source `url` »), ou ajoutée à une publication existante par
 `cm_posts.add_targets` avec celles de `POST /posts/{id}/targets` (`source` = `post`). Plusieurs plateformes : un bloc
 par plateforme, le premier crée la publication, les suivants la complètent (`source` = `post`,
 `post` = `{{steps.1.post.id}}`). Brique `publish`, version 1, coût `Cost({"ig_publish": 1, "youtube_upload": 1})`.
+
+Exemple, le modèle `webhook.publish_from_url` (« Vidéo reçue par webhook → Instagram, TikTok, YouTube »,
+`api/src/services/bricks/webhook.py`) : déclencheur `chain.hook.received` (`url_vars` `["video_url"]`, `text_vars`
+`["title", "caption"]`), puis trois blocs, tous en `when` = `draft`, comptes à compléter :
+
+| bloc | `platform`, `kind` | `source` | autres paramètres |
+|---|---|---|---|
+| 1 | `instagram`, `video` (Reel) | `url` | `media_url` `{{hook.video_url}}`, `title` `{{hook.title}}`, `caption` `{{hook.caption}}` |
+| 2 | `tiktok`, `video` | `post` (`{{steps.1.post.id}}`) | `tiktok_mode` `draft` |
+| 3 | `youtube`, `video` | `post` (`{{steps.1.post.id}}`) | `youtube_made_for_kids` à compléter |
+
+La règle publie : son webhook n'accepte que le mode signé (docs/CM_CHAIN_HOOKS.md ; 422 `signed_required` en mode
+jeton, à la création comme au changement de mode).
 
 ### Paramètres
 
@@ -186,11 +200,12 @@ Requis en **gras** (vérifiés seulement quand ils sont montrés).
 |---|---|---|
 | **`platform`**, **`kind`** | plateforme du registre, nature qu'elle offre (`x-kinds`) | toujours |
 | **`account`** | `<plateforme>:<id>` de la plateforme du bloc (source `accounts`, `"x-filter": "platform"`) ou variable `account` | toujours |
-| **`source`** | `asset` (vidéo de la bibliothèque, défaut), `text`, `post` (publication existante) | toujours |
+| **`source`** | `asset` (vidéo de la bibliothèque, défaut), `text`, `post` (publication existante), `url` (adresse d'un fichier) | toujours |
 | **`asset`** | id d'une vidéo de la bibliothèque ou variable `file` (`"x-var": "file"`, `{{trigger.asset.id}}`) | `source` = `asset` |
 | **`post`** | id d'une publication ou variable `post` (`"x-var": "post"`, `{{steps.1.post.id}}`, `{{trigger.post.id}}`) | `source` = `post` |
-| **`title`** | 200 caractères au plus | `source` = `asset` ou `text` |
-| `caption` | 5 000 caractères au plus | `source` = `asset` ou `text` |
+| **`media_url`** | adresse `https://` du fichier, 2 000 caractères au plus, ou variable (`{{hook.video_url}}`) | `source` = `url` |
+| **`title`** | 200 caractères au plus | `source` = `asset`, `text` ou `url` |
+| `caption` | 5 000 caractères au plus | `source` = `asset`, `text` ou `url` |
 | **`when`** | `draft` (défaut), `next_slot`, `delay`, `at` | toujours |
 | `delay_minutes` | 0 à 43 200 (30 jours), défaut 0 | `when` = `delay` |
 | **`scheduled_at`** | date ISO (`format: date-time`) | `when` = `at` |
@@ -198,7 +213,8 @@ Requis en **gras** (vérifiés seulement quand ils sont montrés).
 
 `validate` (§ 5) refuse à l'enregistrement, 422 `invalid` : un compte d'une autre plateforme que `platform` ou une
 valeur qui n'est pas un compte (`path` `….params.account`), `source` = `text` avec `kind` autre que `text`
-(`….params.kind`). Une variable ou un champ à compléter n'y est pas contrôlé. Avec le jeton de service
+(`….params.kind`), `source` = `url` avec `kind` `text` ou `carousel` (`….params.kind`, « Une adresse de fichier se
+publie en vidéo, en image ou en story. »). Une variable ou un champ à compléter n'y est pas contrôlé. Avec le jeton de service
 (docs/CM_ROUTINES.md, « Automatisations (routine) »), mêmes refus ; `tiktok_mode` = `direct` : 422 `enum`.
 
 Sorties : `post.id` (`post`), `post.ref` (`text`), `target.id` (`target`), `target.platform` (`platform`),
@@ -239,6 +255,56 @@ qui n'est pas un brouillon (`draft_at` vide, quel que soit son statut, réceptio
 - Les objets produits d'une publication créée (`post`, `target`) sont rendus tant qu'ils ne sont pas notés pour
   l'exécution, puis commités aussitôt par le moteur : une cible publiée par la règle R ne redéclenche pas R.
 
+### Source `url`
+
+Code : `api/src/services/bricks/content_publish_url.py`, aiguillé par `content.py` ; téléchargement :
+`cm_post_download` (docs/CM_CHAIN_HOOKS.md §2, `safe_fetch.download`), publication en réception : `cm_post_receive`.
+
+- Natures : vidéo (types `video/*`), image (`image/*`), story (les deux) ; `application/octet-stream` et
+  `binary/octet-stream` acceptés pour chacune. Pas de texte ni de carrousel. Une page HTML (lien YouTube, page de
+  partage) est refusée : `url_refused:content_type`.
+- Premier passage, avant toute création : adresse jugée sans réseau (`safe_fetch.check_download_url`), puis la
+  publication de l'étape retrouvée par sa référence (en réception : suivie ; déjà programmée : reprise comme une étape
+  rejouée), puis compte, cible, heure et `cm_post_ready.plan` de la nature du bloc : Drive absent
+  (`storage_required`) ou nature refusée par l'adaptateur (story d'un compte en mode routine) arrêtent l'étape avant
+  tout téléchargement.
+- Puis publication en réception (`RECEIVING`, cibles en brouillon, `archive_state` `pending` pour une vidéo), ligne
+  `cm_post_downloads` et départ du téléchargement en tâche de fond ; l'étape rend `waiting` (`until` dans 60 s,
+  `post.id`, `post.ref`) avec `again` = `{post_id, started_at}`. Envois en cours au plafond de l'espace
+  (`MAX_RECEIVING`, partagé avec le Composer) : `waiting`, nouvel essai au tick suivant, puis `skipped`, `quota`
+  après `DOWNLOAD_MAX_MIN` (15 min) ; limite par 24 h : `skipped`, `quota` ; dossier des médias plein : le message.
+- Reprise, toutes les 60 s : fichier reçu, `cm_post_receive.finish` vérifie le fichier pour le compte et programme
+  la cible (brouillon si `when` = `draft`) ; publication et cibles sont notées dans les objets produits dans la même
+  transaction (anti-boucle), sorties habituelles. Fichier refusé par l'adaptateur : publication annulée comme par le
+  Composer, `failed` avec le message. Plus aucune cible en brouillon (cible annulée pendant le téléchargement) :
+  publication supprimée avec son fichier, `failed`, `removed`.
+- Transfert en échec : publication supprimée avec ses cibles et son fichier, `failed` avec la raison de la ligne.
+  Signe de vie (`heartbeat_at`) figé depuis 2 min : un seul nouveau départ (réservé par un `UPDATE` conditionnel :
+  deux reprises simultanées ne relancent qu'une fois), seulement si le premier départ date de moins de
+  `DOWNLOAD_MAX_MIN` - 2 min ; sinon, figé de nouveau, ou plus de `DOWNLOAD_MAX_MIN` + 2 min depuis le premier
+  départ : publication supprimée, `failed`, `download_failed:timeout`.
+- Publication annulée pendant l'attente (`DELETE /posts/{id}`, ménage des envois : les deux effacent son
+  fichier) : `failed`, `removed`, sans attendre la fin du transfert ; l'étape ne la supprime pas, elle reste
+  annulée. Publication supprimée : `failed`, `removed`.
+- Exécution close pendant l'attente sans rappeler l'étape (règle désactivée ou arrêtée, accès retiré, exécution
+  passée `failed`…) : en fin de tick Chain, après les reprises dues, toute publication en réception dont la ligne
+  `cm_post_downloads` n'a plus d'exécution, ou une exécution ni `waiting` ni `running`, ou une exécution `waiting`
+  sans reprise due (`resume_at` vide ou à venir) avec un signe de vie de plus de `DOWNLOAD_MAX_MIN` + 2 min, est
+  supprimée avec ses cibles et son fichier (`cm_post_receive.drop_orphans`) : elle libère sa place de `MAX_RECEIVING`.
+  Une reprise due ou en cours (`running`) garde sa publication quel que soit le signe de vie : après un arrêt du
+  tick, l'étape prend encore le fichier reçu ou note sa vraie raison d'échec, sans verrou sur la publication
+  jusqu'à la fin ; une exécution restée `running` passe `failed` au bout de l'heure du moteur, puis sa publication
+  est prise par son statut. Si le transfert tourne encore quand sa publication est supprimée, il n'est pas arrêté :
+  il va au bout de son budget puis efface son fichier. Une publication annulée n'est jamais supprimée par l'étape ni
+  par ce ménage.
+- Le second départ ne télécharge que pendant le temps que l'étape attend encore (`DOWNLOAD_MAX_MIN` + 2 min depuis le
+  premier départ).
+- Création, fin, suppression et nouveau départ passent par une session à part : leur commit ou leur annulation ne
+  touche pas à la transaction du moteur.
+- L'adresse est relue dans les paramètres rendus de l'étape à chaque reprise (`hook.*` relu de l'événement) : elle
+  n'est gardée ni dans `again`, ni dans les sorties, ni dans `cm_post_downloads`, ni dans les journaux du serveur ;
+  comme tout paramètre rendu, elle figure dans l'entrée de l'étape (CM_CHAIN.md, « Journal »).
+
 ### Raisons
 
 | cas | statut | raison |
@@ -252,6 +318,11 @@ qui n'est pas un brouillon (`draft_at` vide, quel que soit son statut, réceptio
 | `source` inconnue, compte illisible, date illisible, texte trop long, texte publié dans un autre format | `failed` | `invalid` (« Un texte se publie au format texte. » dans `message`) |
 | `asset` vide | `failed` | `not_found` |
 | `source` = `post` : `post` vide | `skipped` | `no_post` |
+| `source` = `url` : adresse refusée avant ou pendant le téléchargement (`scheme`, `credentials`, `url`, `not_public`, `unresolvable`, `redirect`, `content_type`, `content_encoding`) : aucune publication laissée | `failed` | `url_refused:<raison>` |
+| `source` = `url` : transfert en échec (`too_large` au-delà de `CM_MAX_UPLOAD_MB`, `timeout`, `unreachable`, `disk`, `http_<statut>`) : publication et fichier supprimés | `failed` | `download_failed:<raison>` |
+| `source` = `url` : publication annulée (laissée annulée, pas supprimée) ou supprimée pendant le téléchargement | `failed` | `removed` |
+| `source` = `url` : plus aucune cible en brouillon à la fin du téléchargement : publication et fichier supprimés | `failed` | `removed` |
+| `source` = `url` : envois en cours au plafond pendant 15 min | `skipped` | `quota` |
 | `source` = `post` : publication inconnue, d'un autre tiroir ou sans cible que la personne voit | `failed` | `not_found` |
 | `source` = `post` : aucune cible sur un compte que la personne peut modifier | `skipped` | `access_removed` |
 | `source` = `post` : plateforme déjà présente / retirée du planning par une personne | `skipped` | `already_present` (`target.id` de la cible présente) / `removed` |
@@ -266,6 +337,7 @@ pas par l'étape : l'étape réussit, la cible passe en échec avec le message d
 ### Essai sur 7 jours
 
 `dry_run` fait les mêmes contrôles sans rien écrire (`cm_post_ready.verify` avec la nature du bloc, refus
-d'`add_targets` pour `source` = `post`) : aucune publication ni cible. Ses sorties n'ont ni `post.id` ni `target.id`
+d'`add_targets` pour `source` = `post`, adresse jugée sans résolution DNS ni téléchargement pour `source` = `url`) :
+aucune publication ni cible. Ses sorties n'ont ni `post.id` ni `target.id`
 pour une publication à créer, mais plateforme, compte, heure prévue et options normalisées, ou le refus. `source` =
 `post` sans publication (créée par une étape précédente, que l'essai ne crée pas) : compte, options et heure seulement.

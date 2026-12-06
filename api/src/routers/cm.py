@@ -83,6 +83,7 @@ from src.models.cm import (
     IgDeletionRequest,
     InstagramAccount,
 )
+from src.models.cm_post_download import CmPostDownload
 from src.models.user import User
 from src.routers.tiktok import Tenant, _tenant, _tenant_of
 from src.services import apple_oauth
@@ -107,6 +108,7 @@ from src.services import cm_oauth
 from src.services import cm_podcast as pod
 from src.services import cm_post_create
 from src.services import cm_post_ready
+from src.services.cm_post_receive import MAX_RECEIVING, RECEIVING_BUSY, receiving_count
 from src.services import cm_posts
 from src.services.cm_post_files import _check_carousel, _check_file, _final_path, _reject
 from src.services.cm_posts import (
@@ -173,7 +175,6 @@ router = APIRouter(prefix="/api/cm", tags=["cm"], dependencies=[Depends(cm_launc
 _IG = platforms.get("instagram")
 STATE_SCOPE = _IG.oauth_state_scope      # "instagram_oauth"
 STATE_TTL_SECONDS = 600
-MAX_RECEIVING = 3
 
 
 def carousel_max() -> int:
@@ -2426,11 +2427,8 @@ async def create_post(body: PostIn, request: Request = None, db: AsyncSession = 
     if body.kind == POST_KIND_TEXT:
         return await _refs_on(await _create_text(db, tenant, user, title, body.caption, planned, ref, rights,
                                                  draft=body.draft))
-    receiving = (await db.execute(select(func.count()).select_from(CmPost).where(
-        tenant.where(CmPost), CmPost.status == POST_RECEIVING))).scalar() or 0
-    if receiving >= MAX_RECEIVING:
-        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS,
-                            "Des vidéos sont déjà en cours d'envoi : attendez qu'elles se terminent.")
+    if await receiving_count(db, tenant) >= MAX_RECEIVING:
+        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, RECEIVING_BUSY)
     try:
         await cm_post_create.check_capacity(db, tenant, body.video_size)
     except cm_post_create.PostCreateError as e:
@@ -2758,6 +2756,8 @@ async def submit_post(post_id: int, db: AsyncSession = Depends(get_db), user: Us
     targets = await _editable_post(db, tenant, post)
     if post.status != POST_RECEIVING:
         raise HTTPException(status.HTTP_409_CONFLICT, "Cette publication a déjà été validée.")
+    if await db.get(CmPostDownload, post.id) is not None:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Cette publication reçoit son fichier depuis une adresse.")
     if post.kind == POST_KIND_CAROUSEL:
         await _check_carousel(db, tenant, post, targets)
     else:

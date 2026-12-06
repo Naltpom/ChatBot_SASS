@@ -130,10 +130,10 @@ async def test_ca2_catalog_offers_the_brick_to_cm_admins_only(env):
     publish = next(b for b in r.json()["bricks"] if b["key"] == KEY)
     props = publish["params"]["properties"]
     assert publish["version"] == 1
-    assert {"account", "source", "asset", "post", "title", "caption", "when", "delay_minutes", "scheduled_at"} <= \
-        set(props)
+    assert {"account", "source", "asset", "post", "media_url", "title", "caption", "when", "delay_minutes",
+            "scheduled_at"} <= set(props)
     assert props["account"]["x-filter"] == "platform" and props["asset"]["x-var"] == "file"
-    assert props["post"]["x-var"] == "post" and props["source"]["enum"] == ["asset", "text", "post"]
+    assert props["post"]["x-var"] == "post" and props["source"]["enum"] == ["asset", "text", "post", "url"]
     assert props["when"]["enum"] == ["draft", "next_slot", "delay", "at"] and props["when"]["default"] == "draft"
     assert (props["title"]["maxLength"], props["caption"]["maxLength"]) == (200, 5000)
     member = User(email="member@example.test", hashed_password="x", name="m", is_active=True)
