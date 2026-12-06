@@ -4,6 +4,7 @@ depuis un webhook reçu. Destinataire simulé à la place de `safe_fetch.signed_
 attentes entre essais enregistrées sans être faites. Vraie base jetable."""
 import asyncio
 import json
+import socket
 import time
 from datetime import timedelta
 
@@ -405,3 +406,43 @@ async def test_budget_used_by_a_first_run_defers_the_retry_of_the_second(pg_sess
         assert run.status == "waiting" and run.resume_on["again"] == {"delivery": delivery, "attempts": attempts}
         (step,) = await steps_of(pg_session, run.id)
         assert (step.status, step.reason_code, step.attempts) == ("waiting", "http_failed:503", attempts)
+
+
+async def test_temporary_dns_failure_is_unresolvable_without_retry_or_request(monkeypatch):
+    lookups, posts = [], []
+
+    async def getaddrinfo(host, port, *a, **k):
+        lookups.append(host)
+        raise socket.gaierror(socket.EAI_AGAIN, "réessayer")
+
+    async def post(*a, **k):
+        posts.append(a)
+        return safe_fetch.SignedResponse(200, "ok")
+
+    monkeypatch.setattr(asyncio.get_running_loop(), "getaddrinfo", getaddrinfo)
+    monkeypatch.setattr(safe_fetch, "signed_post", post)
+    attempt = await webhook._attempt(url=URL, body=b"{}", secrets={"sign_secret": None}, headers={}, delivery="d",
+                                     deadline=time.monotonic() + 5)
+    assert attempt == (None, "url_refused:unresolvable", False)
+    assert lookups == ["partner.example.test"] and posts == []
+
+
+async def test_name_rejected_by_the_resolver_is_refused_without_retry_or_request(monkeypatch):
+    """Le getaddrinfo du système encode le nom en IDNA : `a..b` y lève UnicodeError, rendue en refus d'adresse."""
+    posts = []
+
+    async def getaddrinfo(host, port, *a, **k):
+        host.encode("idna")
+        raise socket.gaierror(socket.EAI_NONAME, "aucune résolution DNS attendue")
+
+    async def post(*a, **k):
+        posts.append(a)
+        return safe_fetch.SignedResponse(200, "ok")
+
+    monkeypatch.setattr(asyncio.get_running_loop(), "getaddrinfo", getaddrinfo)
+    monkeypatch.setattr(safe_fetch, "signed_post", post)
+    assert webhook.url_refusal("https://a..b/inbox") is None
+    resp, reason, transient = await webhook._attempt(url="https://a..b/inbox", body=b"{}",
+                                                     secrets={"sign_secret": None}, headers={}, delivery="d",
+                                                     deadline=time.monotonic() + 5)
+    assert resp is None and reason.startswith("url_refused:") and transient is False and posts == []

@@ -1,17 +1,16 @@
 """services/safe_fetch : download, fichier distant écrit en flux sur le disque. Résolution DNS et serveur simulés
 (getaddrinfo et httpx.MockTransport), aucun réseau réel."""
 import asyncio
+import contextlib
 import errno
 import gzip
 import os
 import socket
-import time
 
 import httpx
 import pytest
 
 from src.services import safe_fetch
-from src.services.bricks import webhook
 
 PUBLIC_IP = "93.184.216.34"
 URL = "https://media.example.test/clip.mp4"
@@ -163,7 +162,11 @@ async def test_credentials_in_url_are_refused_before_any_connection(monkeypatch,
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("url", ["https:///clip.mp4", "https://media.example.test:99999/clip.mp4",
-                                 "https://media.example.test:0/clip.mp4"])
+                                 "https://media.example.test:0/clip.mp4", "https://a..b/clip.mp4",
+                                 "https://.a/clip.mp4", f"https://{'a' * 64}.test/clip.mp4",
+                                 f"https://{'a.' * 126}test/clip.mp4", "https://media.example.test/\x01",
+                                 "https://media.example.test/\x7f",
+                                 pytest.param(f"https://media.example.test/{'a' * 65536}", id="trop-longue")])
 async def test_malformed_url_is_refused(monkeypatch, tmp_path, url):
     server = Server(monkeypatch)
     await _refused(tmp_path, url, safe_fetch.UrlRefused, "url")
@@ -372,8 +375,15 @@ async def test_accept_given_as_a_string_is_a_type_error(monkeypatch, tmp_path):
 async def test_external_cancel_propagates_and_removes_the_partial_file(monkeypatch, tmp_path):
     server = Server(monkeypatch, chunks=[b"x" * 10] * 50, delay=0.02)
     task = asyncio.create_task(safe_fetch.download(URL, tmp_path / "clip.mp4", 1000, ACCEPT))
-    while server.served < 3:
-        await asyncio.sleep(0.01)
+    try:
+        async with asyncio.timeout(5):
+            while server.served < 3:
+                await asyncio.sleep(0.01)
+    except TimeoutError:
+        task.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await task
+        pytest.fail(f"{server.served} morceaux servis en 5 s, 3 attendus avant l'annulation")
     task.cancel()
     with pytest.raises(asyncio.CancelledError):
         await task
@@ -390,14 +400,6 @@ async def test_resolution_failure_is_host_not_found(monkeypatch, tmp_path, dns_e
     server = Server(monkeypatch, dns_error=dns_error)
     error = await _refused(tmp_path, URL, safe_fetch.HostNotFound, "unresolvable")
     assert error.retryable is retryable and server.requests == []
-
-
-@pytest.mark.asyncio
-async def test_webhook_keeps_temporary_dns_failure_as_unresolvable_without_retry(monkeypatch):
-    server = Server(monkeypatch, dns_error=socket.gaierror(socket.EAI_AGAIN, "réessayer"))
-    resp, reason, retry = await webhook._attempt("https://partner.example.test/x", b"{}", {"sign_secret": None}, {},
-                                                 "d", time.monotonic() + 5)
-    assert (resp, reason, retry) == (None, "url_refused:unresolvable", False) and server.requests == []
 
 
 @pytest.mark.asyncio

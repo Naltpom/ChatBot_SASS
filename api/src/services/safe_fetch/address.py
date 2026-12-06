@@ -4,6 +4,8 @@ import ipaddress
 import socket
 from urllib.parse import urlparse, urlunparse
 
+import httpx
+
 from .errors import FetchError, HostNotFound, NotPublic, UrlRefused
 
 
@@ -40,6 +42,8 @@ async def resolve_public_ip(url: str) -> str:
         raise FetchError("URL invalide (https:// requis)")
     try:
         infos = await asyncio.get_running_loop().getaddrinfo(parsed.hostname, None)
+    except UnicodeError:
+        raise UrlRefused("URL invalide", reason="url")
     except OSError as exc:
         temporary = isinstance(exc, socket.gaierror) and exc.errno == socket.EAI_AGAIN
         raise HostNotFound("Hôte introuvable", retryable=temporary)
@@ -78,6 +82,19 @@ def pin_url(url: str, ip: str) -> tuple[str, str, str]:
     return urlunparse(parsed._replace(netloc=netloc)), host_header, hostname
 
 
+def check_download_url(url: object) -> str | None:
+    """Raison du refus de `download` pour cette URL avant toute connexion (`scheme`, `credentials`, `url`,
+    `not_public`), ou None ; aucune resolution DNS : d'un nom d'hote autre que localhost, seule la forme est jugee
+    ici, l'adresse l'est a la resolution."""
+    if not isinstance(url, str):
+        return "url"
+    try:
+        _check_download_url(url)
+    except UrlRefused as exc:
+        return exc.reason
+    return None
+
+
 def _check_download_url(url: str) -> None:
     try:
         parsed = urlparse(url)
@@ -92,6 +109,14 @@ def _check_download_url(url: str) -> None:
         raise UrlRefused("Identifiants refusés dans l'URL", reason="credentials")
     host = (parsed.hostname or "").rstrip(".")
     if not host:
+        raise UrlRefused("URL invalide", reason="url")
+    try:
+        # le nom tel que getaddrinfo le recoit, point final compris : `a..` y leve UnicodeError
+        encoded = parsed.hostname.encode("idna")
+        httpx.URL(url)
+    except (ValueError, httpx.InvalidURL):
+        raise UrlRefused("URL invalide", reason="url")
+    if len(encoded.rstrip(b".")) > 253:
         raise UrlRefused("URL invalide", reason="url")
     if host == "localhost" or host.endswith(".localhost"):
         raise NotPublic("Adresse non publique (refusée)")

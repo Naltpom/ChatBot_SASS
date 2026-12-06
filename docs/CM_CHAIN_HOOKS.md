@@ -143,11 +143,12 @@ Modèle `webhook.notify_on_publish` (« Prévenir une autre application ») : qu
 `await safe_fetch.download(url, dest, max_bytes, accept, *, timeout=300, connect_timeout=10, read_timeout=30)` :
 
 - refus avant toute connexion (`UrlRefused`) : schéma autre que `https://` (`scheme`), identifiant dans l'URL
-  (`credentials`), URL sans hôte, port invalide ou port 0 (`url`), `localhost`, IP littérale non publique, lien local,
-  `169.254.169.254` et IPv4 non publique embarquée dans une IPv6 (`not_public`, classe `NotPublic`) ; tout autre port
-  est permis, comme pour `signed_post` ; un nom dont une adresse résolue n'est pas publique est refusé de même, avant
-  la connexion, qui se fait ensuite sur l'IP validée (SNI et `Host` conservés) ; nom sans adresse : `HostNotFound`
-  (`unresolvable`) ;
+  (`credentials`), URL sans hôte, port invalide ou port 0, nom d'hôte mal formé (étiquette vide ou de plus de 63
+  caractères, nom de plus de 253), caractère de contrôle ou URL que httpx refuse (plus de 65 536 caractères) (`url`),
+  `localhost`, IP littérale non publique, lien local, `169.254.169.254` et IPv4 non publique embarquée dans une IPv6
+  (`not_public`, classe `NotPublic`) ; tout autre port est permis, comme pour `signed_post` ; un nom dont une adresse
+  résolue n'est pas publique est refusé de même, avant la connexion, qui se fait ensuite sur l'IP validée (SNI et
+  `Host` conservés) ; nom sans adresse : `HostNotFound` (`unresolvable`) ;
 - `accept` : suite de types admis (une chaîne seule : `TypeError`), un élément qui finit par `/` est un préfixe
   (`"video/"`), sinon un type exact (`"application/pdf"`), comparé au `Content-Type` sans ses paramètres, casse
   indifférente ; type absent ou hors liste : `ResponseRefused` (`content_type`), avant toute écriture ;
@@ -168,6 +169,12 @@ Modèle `webhook.notify_on_publish` (« Prévenir une autre application ») : qu
 Toute `FetchError` porte `reason`, code court et stable (ci-dessus, `error` par défaut), et `retryable` : vrai pour
 `timeout`, `unreachable`, `http_5xx`, `http_408`, `http_429`, `unresolvable` sur un échec DNS temporaire
 (`EAI_AGAIN`) et `disk` sur un disque plein (`ENOSPC`), faux sinon.
+
+`safe_fetch.check_download_url(url) -> str | None` : les refus d'avant connexion de `download` (`scheme`,
+`credentials`, `url`, `not_public`) rendus comme raison, ou `None` ; une valeur qui n'est pas une chaîne rend `url`.
+Aucune résolution DNS : un nom d'hôte accepté ici peut encore être refusé par `download` (adresse résolue non
+publique : `not_public` ; nom sans adresse : `unresolvable`). Sert à juger une adresse au premier passage d'une étape
+ou à l'essai sans réseau. Code des deux : `api/src/services/safe_fetch/`.
 
 ## 3. Secrets du tiroir
 

@@ -9,7 +9,9 @@ timeout 10 s par defaut (remplacable par l'appelant), lecture bornee en stream.
 Les sous-modules s'importent entre eux : remplacer un nom du paquet ne touche que les appelants qui passent par
 son attribut (`safe_fetch.signed_post`) ; un test vise le sous-module qui utilise le nom.
 """
-from .address import _NAT64_PREFIX, _check_download_url, _is_public_ip, pin_url, resolve_public_ip
+from .address import (
+    _NAT64_PREFIX, _check_download_url, _is_public_ip, check_download_url, pin_url, resolve_public_ip,
+)
 from .body import _decoded, _read_bounded
 from .errors import (
     FetchError, FetchTimeout, HostNotFound, HttpError, NotPublic, RedirectRefused, ResponseRefused, Unreachable,
