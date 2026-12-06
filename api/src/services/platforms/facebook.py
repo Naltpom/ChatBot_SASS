@@ -207,7 +207,7 @@ class Adapter(PlatformAdapter):
         return None
 
     def check_text_post(self, options: dict) -> Optional[str]:
-        # services/cm_posts._plan_targets (publication de nature « text ») : options déjà normalisées.
+        # Publication sans fichier (natures de TEXT_POST_KINDS) : options déjà normalisées.
         if not (options.get("description") or options.get("link")):
             return "Facebook : écrivez un texte ou donnez un lien."
         return None
