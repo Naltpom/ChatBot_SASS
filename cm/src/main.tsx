@@ -133,13 +133,15 @@ function PageLoading() {
   return <div className="col" aria-busy="true"><Skeleton h={40} style={{ maxWidth: 260 }} /><div className="kpis"><Skeleton h={104} n={4} /></div><Skeleton h={220} /></div>
 }
 
+const CLIP_ROOT = APPS.clip.siteHome
+
 const TITLES: Record<string, string> = {
   '/': 'Planning', '/reglages': 'Réglages', '/planning': 'Planning', '/stats': 'Statistiques', '/videos': 'Vidéos', '/comptes': 'Mes réseaux', '/bibliotheque': 'Bibliothèque', '/partage': 'Partage', '/a-valider': 'Brouillons', '/brouillons': 'Brouillons', '/commentaires': 'Commentaires', '/commentaires/etiquettes': 'Étiquettes',
   ...Object.fromEntries(SECTIONS.map(s => [`/reglages/${s.id}`, s.label])), '/politique-ia': 'Politique IA',
   '/nouvelle': 'Nouvelle publication', '/connexion': 'Connexion', '/inscription': 'Créer un compte', '/bienvenue': 'Bienvenue',
   '/mot-de-passe-oublie': 'Mot de passe oublié', '/confirmer-email': 'Confirmer mon adresse e-mail', '/avis': 'Donner mon avis', '/admin/utilisateurs': 'Utilisateurs', '/admin/utilisateurs/attente': 'Liste d’attente',
   '/admin/fonctionnalites': 'Fonctionnalités par plateforme', '/admin/vision': 'Notre vision', '/admin/automates': 'Catalogue des automates',
-  '/apps': 'Tes apps', '/chain': 'Chain Maker', '/chain/new': 'Nouvelle automatisation', '/clip-maker': 'Clip Maker',
+  '/apps': 'Tes apps', '/chain': 'Chain Maker', '/chain/new': 'Nouvelle automatisation', [CLIP_ROOT]: 'Clip Maker',
 }
 
 /** Page protégée sans session : vers la connexion, en gardant la page demandée (et ses paramètres OAuth). */
@@ -401,8 +403,8 @@ function Pages({ me, ready }: { me: boolean; ready: boolean }) {
         <Route path="/chain/:id" element={<ChainRoute page={ChainRule} />} />
         <Route path="/chain/new" element={<ChainRoute page={ChainEditor} />} />
         <Route path="/chain/:id/edit" element={<ChainRoute page={ChainEditor} />} />
-        <Route path="/clip-maker" element={<ClipRoute page={ClipMaker} />} />
-        <Route path="/clip-maker/:id" element={<ClipRoute page={ClipMakerJob} />} />
+        <Route path={CLIP_ROOT} element={<ClipRoute page={ClipMaker} />} />
+        <Route path={`${CLIP_ROOT}/:id`} element={<ClipRoute page={ClipMakerJob} />} />
         <Route path="/admin/proto-cut" element={<ClipMakerRedirect />} />
         <Route path="/admin/proto-cut/:id" element={<ClipMakerRedirect />} />
         <Route path="/admin" element={<Admin />}>

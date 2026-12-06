@@ -111,7 +111,7 @@ export const homeCount = (apps?: Partial<AppsConfig> | null): number =>
 export const showLauncher = (apps?: Partial<AppsConfig> | null): boolean => homeCount(apps) >= 2
 
 const PATHS: Record<Runtime, [string, AppId][]> = {
-  site: [['/commentaires', 'community'], ['/clip-maker', 'clip'], ['/chain', 'chain'], ['/planning', 'content'],
+  site: [['/commentaires', 'community'], [APPS.clip.siteHome, 'clip'], ['/chain', 'chain'], ['/planning', 'content'],
     ['/brouillons', 'content'], ['/a-valider', 'content'], ['/stats', 'content'], ['/videos', 'content'],
     ['/nouvelle', 'content'], ['/brouillon', 'content']],
   app: [['/comments', 'community'], ['/inbox', 'community'], ['/messages', 'community'], ['/keyword', 'community'],
