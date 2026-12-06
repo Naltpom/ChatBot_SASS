@@ -2,6 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { CLIP, clipTab, commentsView, INBOX, LABELS, mainNav, manageNav, type MainItem } from './home-nav.ts'
 import EN from './i18n/en/apps.ts'
+import { clipRights } from './core/clip-access.ts'
 
 const labels = (items: MainItem[]) => items.map(i => i.label)
 /** Barre du bas lue de gauche à droite, « + » compris. */
@@ -90,6 +91,15 @@ test('une seule rubrique de Clip active ; un projet ouvert allume Projets', () =
   assert.deepEqual(active('/clip-maker', '?onglet=reglages'), ['Réglages'])
   assert.deepEqual(active('/clip-maker/42', ''), ['Projets'])
   assert.deepEqual(active('/admin/utilisateurs', ''), [])
+})
+
+test('Clip : la rubrique ouverte par la page est celle qui s’allume, Réglages non permis compris', () => {
+  const active = (admin: boolean, search: string) =>
+    mainNav('clip', false, admin).side.filter(i => i.on('/clip-maker', search)).map(i => i.label)
+  assert.deepEqual(active(false, '?onglet=reglages'), ['Nouveau'])
+  assert.deepEqual(active(false, '?onglet=projets'), ['Projets'])
+  assert.deepEqual(active(true, '?onglet=reglages'), ['Réglages'])
+  assert.equal(clipTab('?onglet=reglages', clipRights({ appsClip: true, admin: false })), 'nouveau')
 })
 
 test('Brouillons actif sur la liste et sur un brouillon ouvert', () => {

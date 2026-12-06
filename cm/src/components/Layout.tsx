@@ -312,14 +312,17 @@ export default function Layout({ fallback }: { fallback?: ReactNode }) {
   const unread = useUnread(pathname)
   const unreadLabel = unread > 1 ? t('{n} commentaires ou messages non lus', { n: unread }) : t('{n} commentaire ou message non lu', { n: unread })
 
-  const tab = (n: MainItem) => (
-    <NavLink key={n.to} to={n.to} className={() => (n.on(pathname, search) ? 'active' : '')}>
-      {n.unread ? <span className="tab-ic"><Icon name={n.icon} size={22} /><Count n={unread} label={unreadLabel} /></span>
-        : n.drafts ? <span className="tab-ic"><Icon name={n.icon} size={22} /><Count n={drafts} label={waitLabel('drafts', drafts)} /></span>
-        : <Icon name={n.icon} size={22} />}
-      {t(n.label)}
-    </NavLink>
-  )
+  const tab = (n: MainItem) => {
+    const on = n.on(pathname, search)
+    return (
+      <Link key={n.to} to={n.to} className={on ? 'active' : ''} aria-current={on ? 'page' : undefined}>
+        {n.unread ? <span className="tab-ic"><Icon name={n.icon} size={22} /><Count n={unread} label={unreadLabel} /></span>
+          : n.drafts ? <span className="tab-ic"><Icon name={n.icon} size={22} /><Count n={drafts} label={waitLabel('drafts', drafts)} /></span>
+          : <Icon name={n.icon} size={22} />}
+        {t(n.label)}
+      </Link>
+    )
+  }
 
   // Étape d'identité (même règle que l'app) : sous l'âge minimum, le site reste fermé jusqu'à l'anniversaire ;
   // étape pas faite (nom, date de naissance, conditions), retour à /bienvenue. /compte reste ouvert.
@@ -333,12 +336,15 @@ export default function Layout({ fallback }: { fallback?: ReactNode }) {
         {launcher ? <Launcher variant="side" current={app} unread={unread} /> : <Brand to={home} />}
         {nav.fab && <Link to="/nouvelle" className="btn btn-primary btn-block" style={{ margin: '8px 0 10px' }}><Icon name="plus" />{t('Nouvelle publication')}</Link>}
         <nav className="side-nav" aria-label={t('Navigation principale')}>
-          {nav.side.map(n => (
-            <NavLink key={n.to} to={n.to} className={() => (n.on(pathname, search) ? 'active' : '')}><Icon name={n.icon} />{t(n.label)}
-              {n.unread && unread > 0 && <span className="nav-badge" aria-label={unreadLabel}>{badgeText(unread)}</span>}
-              {n.drafts && drafts > 0 && <span className="nav-badge" aria-label={waitLabel('drafts', drafts)}>{badgeText(drafts)}</span>}
-            </NavLink>
-          ))}
+          {nav.side.map(n => {
+            const on = n.on(pathname, search)
+            return (
+              <Link key={n.to} to={n.to} className={on ? 'active' : ''} aria-current={on ? 'page' : undefined}><Icon name={n.icon} />{t(n.label)}
+                {n.unread && unread > 0 && <span className="nav-badge" aria-label={unreadLabel}>{badgeText(unread)}</span>}
+                {n.drafts && drafts > 0 && <span className="nav-badge" aria-label={waitLabel('drafts', drafts)}>{badgeText(drafts)}</span>}
+              </Link>
+            )
+          })}
           <div className="side-label">{t('Gérer')}</div>
           {manageNav(MANAGE, content).map(n => {
             const w = n.wait ? waiting[n.wait] : 0

@@ -75,13 +75,13 @@ export function drivePromptHere(segments: readonly string[]): boolean {
 export const SCOPED_TABS = ['index', 'stats', 'drafts', 'comments', 'inbox', 'messages', 'keyword'] as const
 
 /** Routes du groupe (tabs) : un fichier chacune dans app/(tabs)/. */
-export const TAB_NAMES = ['index', 'stats', 'publish', 'drafts', 'clip', 'inbox', 'comments', 'keyword', 'messages', 'assistant',
-  'library'] as const
+export const TAB_NAMES = ['index', 'stats', 'publish', 'drafts', 'clip', 'chain', 'inbox', 'comments', 'keyword', 'messages',
+  'assistant', 'library'] as const
 export type TabName = typeof TAB_NAMES[number]
 
 /** Icônes de la barre, toutes présentes dans `IconName` (ui/icons.ts). */
 export type BarIcon = 'calendar' | 'chart' | 'plus' | 'clock' | 'star' | 'comment' | 'search' | 'users' | 'video' | 'grid'
-  | 'settings'
+  | 'settings' | 'bolt'
 
 /** Une entrée de la barre du bas : route du groupe (tabs), adresse ouverte, libellé français (clé de traduction),
  *  icône et pastille (`drafts` : vidéos à valider, `unread` : commentaires non lus). */
@@ -89,7 +89,7 @@ export interface BarEntry { name: TabName; href: string; label: string; icon: Ba
 
 const ASSISTANT: BarEntry = { name: 'assistant', href: '/assistant', label: 'Assistant', icon: 'star', badge: null }
 
-const BARS: Record<'content' | 'community' | 'clip', BarEntry[]> = {
+const BARS: Record<AppId, BarEntry[]> = {
   content: [
     { name: 'index', href: '/', label: 'Planning', icon: 'calendar', badge: null },
     { name: 'stats', href: '/stats', label: 'Stats', icon: 'chart', badge: null },
@@ -106,14 +106,17 @@ const BARS: Record<'content' | 'community' | 'clip', BarEntry[]> = {
     { name: 'clip', href: '/clip?onglet=projets', label: 'Projets', icon: 'grid', badge: null },
     { name: 'clip', href: '/clip?onglet=reglages', label: 'Réglages', icon: 'settings', badge: null },
   ],
+  chain: [
+    { name: 'chain', href: '/chain', label: 'Automatisations', icon: 'bolt', badge: null },
+  ],
 }
 
 /** Barre du bas de l'app ouverte, Assistant en dernier s'il est disponible (jamais la Bibliothèque à sa place).
- *  Community sans les commentaires dans l'app, et Chain, qui s'ouvre en écran poussé : la barre de Content. Clip :
- *  Réglages pour un admin de CM seulement (`clipAdmin`). */
+ *  Community sans les commentaires dans l'app : la barre de Content. Clip : Réglages pour un admin de CM seulement
+ *  (`clipAdmin`). */
 export function appBar(app: AppId, opts: { assistant: boolean; comments: boolean; clipAdmin?: boolean }): BarEntry[] {
   const clip = opts.clipAdmin ? BARS.clip : BARS.clip.filter(e => ongletOf(e.href) !== 'reglages')
-  const bar = app === 'clip' ? clip : app === 'community' && opts.comments ? BARS.community : BARS.content
+  const bar = app === 'clip' ? clip : app === 'community' && !opts.comments ? BARS.content : BARS[app]
   return (opts.assistant ? [...bar, ASSISTANT] : bar).map(e => ({ ...e }))
 }
 
@@ -137,30 +140,28 @@ export function activeHref(bar: readonly BarEntry[], name: string, params?: obje
  *  sienne. */
 export function reachableTabs(apps: readonly AppId[], opts: { assistant: boolean; comments: boolean }): TabName[] {
   const names = new Set<TabName>(['index', 'library'])
-  for (const id of apps) if (id !== 'chain') for (const e of appBar(id, opts)) names.add(e.name)
+  for (const id of apps) for (const e of appBar(id, opts)) names.add(e.name)
   if (names.has('inbox')) names.add('comments')
   return [...names]
 }
 
-/** Où s'ouvre une app de cm dans l'app mobile : un onglet du groupe (tabs), un écran, ou sa page du site. */
-export type AppTarget = { tab: string } | { screen: string } | { site: string }
+/** Où s'ouvre une app de cm dans l'app mobile : un onglet du groupe (tabs), ou sa page du site. */
+export type AppTarget = { tab: string } | { site: string }
 
-/** Content, Community et Clip sont des onglets. */
 export function appTarget(id: AppId): AppTarget {
   const home = APPS[id].appHome
-  if ('site' in home) return { site: home.site }
-  if (APPS[id].maison || id === 'clip') return { tab: home.route }
-  return { screen: home.route }
+  return 'site' in home ? { site: home.site } : { tab: home.route }
 }
 
-/** Ce que l'app ouvre au lancement : le portail, une autre app que la maison, ou rien (la maison reste). */
-export function openingTarget(prefs: AppsPrefs, apps?: Partial<AppsConfig> | null): AppTarget | null {
+/** Ce que l'app ouvre au lancement : le portail (écran posé), une autre app que la maison, ou rien (la maison reste). */
+export function openingTarget(prefs: AppsPrefs, apps?: Partial<AppsConfig> | null): AppTarget | { screen: string } | null {
   if (showPortal(prefs, apps)) return { screen: '/portal' }
   const id = openingApp(prefs, apps, 'app')
   return id === homeApp(apps) ? null : appTarget(id)
 }
 
-/** Apps ouvertes en onglet, seules à devenir l'app ouverte : Chain, écran poussé, n'en est jamais une. */
+/** Apps ouvertes en onglet, seules à devenir l'app ouverte : une app dont l'accueil est une page du site n'en est
+ *  jamais une. */
 export const opensInTab = (id: AppId): boolean => 'tab' in appTarget(id)
 
 /** App dont la barre s'affiche sur la route `route` du groupe (tabs), et si elle devient l'app ouverte. Tant que
@@ -220,3 +221,32 @@ export function launchHome(segments: readonly string[]): boolean {
 /** Routes traversées au lancement sans suivre de lien : route pas encore connue, connexion. */
 export const launchNeutral = (segments: readonly string[]): boolean =>
   segments.length === 0 || segments[0] === 'login' || segments[0] === 'auth'
+
+/** Ce que `tabUnder` et `hasScreenBelow` lisent de l'état d'une pile d'expo-router (`useNavigationState`). */
+export interface NavStack {
+  index: number
+  routes: { key?: string; name: string; state?: { index?: number; routes: { name: string; params?: object }[] } }[]
+}
+
+/** Écran juste sous l'écran de clé `key`. L'écran affiché n'est pas toujours celui du haut (un éditeur posé sur la
+ *  fiche), d'où la recherche par clé ; une clé absente de la pile compte comme un écran posé sur celui du haut. */
+function routeBelow(stack: NavStack | undefined, key: string): NavStack['routes'][number] | undefined {
+  if (!stack) return undefined
+  const pos = stack.routes.findIndex(r => r.key === key)
+  return stack.routes[pos < 0 ? stack.index : pos - 1]
+}
+
+/** Vrai quand un écran est sous celui de clé `key` : la flèche native y revient. Faux pour un écran seul dans la pile
+ *  (lien ouvert à froid), où seul un `replace` vers l'onglet ne crée pas de deuxième groupe d'onglets. Lu dans l'état
+ *  de la pile plutôt que par `router.canGoBack()`, qui ne refait pas le rendu quand la pile change. */
+export const hasScreenBelow = (stack: NavStack | undefined, key: string): boolean => routeBelow(stack, key) != null
+
+/** Onglet du groupe (tabs) juste sous l'écran de clé `key` (nom et paramètres ; nom absent tant que le groupe n'a pas
+ *  d'état) ; undefined quand l'écran dessous n'est pas le groupe d'onglets ou qu'il n'y a pas d'écran dessous. Sert au
+ *  libellé de la flèche d'un écran posé, qui porterait sinon le nom de route du groupe, « (tabs) ». */
+export function tabUnder(stack: NavStack | undefined, key: string): { name?: string; params?: object } | undefined {
+  const below = routeBelow(stack, key)
+  if (below?.name !== '(tabs)') return undefined
+  const tab = below.state?.routes[below.state.index ?? 0]
+  return { name: tab?.name, params: tab?.params }
+}

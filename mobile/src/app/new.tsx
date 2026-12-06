@@ -10,7 +10,7 @@ import * as Haptics from 'expo-haptics'
 import { Image } from 'expo-image'
 import * as ImagePicker from 'expo-image-picker'
 import { File } from 'expo-file-system'
-import { Stack, useLocalSearchParams, useNavigation, useRouter } from 'expo-router'
+import { Stack, useLocalSearchParams, usePreventRemove, useRouter } from 'expo-router'
 import { useSharedVideo } from '../lib/share'
 import { StorageBanner } from '../features/storage'
 import { useVideoPlayer, VideoView } from 'expo-video'
@@ -35,6 +35,7 @@ import {
   titleFromFile, withCommon, type ComposeState, type CreatorState, type InstaOpts, type Opts,
 } from '../features/planning/compose'
 import { AccountSheet } from '../features/planning/AccountSheet'
+import { backChoice, composeHasContent, FEEDBACK_ASKED_KEY, feedbackDue } from '../features/planning/compose-back-logic'
 import { LibrarySheet } from '../features/planning/LibrarySheet'
 import { apiUrl, pickSound, useAuthHeaders } from '../features/planning/media'
 import type { Common, Media } from '../features/planning/Panels'
@@ -109,21 +110,24 @@ export default function NewPost() {
   const [errCode, setErrCode] = useState<string | null>(null)
   const published = useRef(false)
   // Quitter sans publier : une seule question facultative (une fois par semaine au plus).
-  const navigation = useNavigation()
   const [ask, setAsk] = useState<null | (() => void)>(null)
   const [otherText, setOtherText] = useState('')
-  useEffect(() => (navigation as any).addListener('beforeRemove', (e: any) => {
-    // Retour (bouton du haut, geste, touche Android) : d'abord l'étape d'avant.
-    if (!published.current && step > 1 && progress == null) { e.preventDefault(); setStep(x => (x - 1) as 1 | 2); return }
-    if (published.current || ask || (!video && !asset && !image && !sound && !items.length && !title.trim() && !caption.trim())) return
-    e.preventDefault()
-    const leave = () => navigation.dispatch(e.data.action)
-    AsyncStorage.getItem('cm.feedback.asked').then(v => {
-      if (v && Date.now() - Number(v) < 7 * 864e5) { leave(); return }
-      AsyncStorage.setItem('cm.feedback.asked', String(Date.now())).catch(() => {})
+  const [leaving, setLeaving] = useState(false)
+  const back = { step, sending: busy, hasContent: composeHasContent({ video, asset, image, sound, items, title, caption }), asking: !!ask }
+  // `published` et l'action bloquée sont lus dans le rappel : la navigation qui suit la publication part avant le rendu
+  // suivant, et la condition du hook ne connaît pas l'action (une redirection imposée n'est pas un retour).
+  usePreventRemove(!leaving && backChoice({ ...back, done: false, forced: false }) !== 'leave', ({ data, repeat }) => {
+    const leave = () => { setLeaving(true); repeat() }
+    const forced = data.action.type === 'REPLACE' || data.action.type === 'RESET'
+    const choice = backChoice({ ...back, done: published.current, forced })
+    if (choice === 'previous') { setStep(x => (x - 1) as 1 | 2); return }
+    if (choice === 'leave') { leave(); return }
+    AsyncStorage.getItem(FEEDBACK_ASKED_KEY).then(v => {
+      if (!feedbackDue(v, Date.now())) { leave(); return }
+      AsyncStorage.setItem(FEEDBACK_ASKED_KEY, String(Date.now())).catch(() => {})
       setAsk(() => leave)
     }).catch(leave)
-  }), [navigation, video, asset, image, sound, items, title, caption, ask, step, progress])
+  })
   const answer = (reason: AbandonReason | null) => {
     if (reason) sendFeedback(reason, reason === 'other' ? otherText.trim() : undefined).catch(() => {})
     const go = ask; setAsk(null); go?.()

@@ -1,13 +1,14 @@
 // Clip Maker (/clip-maker, app Clip) : une vidéo longue → des clips verticaux sous-titrés.
-// Onglets selon les droits (core/clip-access.ts) : « Nouveau » (fichier importé ; avec « recherche et liens », recherche
-// YouTube triée par vues, Creative Commons par défaut, tendances et lien collé ; pour un invité, ce qui reste
-// aujourd'hui), « Projets » (ceux de la personne), « Réglages » pour les admins de CM (Settings.tsx). La page d'un projet
-// est ProtoCutJob.tsx. Prototype pour des démos : textes en français seulement.
+// Rubriques selon les droits (core/clip-access.ts), choisies par le menu de Clip de la coque (`?onglet=`) : « Nouveau »
+// (fichier importé ; avec « recherche et liens », recherche YouTube triée par vues, Creative Commons par défaut,
+// tendances et lien collé), « Projets » (ceux de la personne), « Réglages » pour les admins de CM (Settings.tsx). La page
+// d'un projet est ProtoCutJob.tsx. Prototype pour des démos : textes en français seulement.
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { ApiError } from '../api'
-import { Icon, Msg, Seg, Sheet, Skeleton } from '../components/ui'
+import { Icon, Msg, Sheet, Skeleton } from '../components/ui'
 import { Pill, Progress, errorText, useAdmin } from '../pages/admin/shared'
+import { APPS } from '../core/apps.ts'
 import { useSession } from '../session'
 import { useChangedOrMount } from '../hooks'
 import * as api from './api'
@@ -18,14 +19,15 @@ import {
   parseFilters, publicationParts, searchPlan, videoKey, type Current, type Region,
 } from '../core/clip-jobs.ts'
 import {
-  CLIP_ERROR, CLIP_TAB_LABEL, canLaunch, canUseSource, claudeReady, clipErrorCode, clipRights, clipTabOf, clipTabs, isAdminSettings, quotaLines,
-  sourceTooLong, type ClipRights, type ClipTab, type QuotaLine,
+  CLIP_ERROR, canLaunch, canUseSource, claudeReady, clipErrorCode, clipRights, clipTabOf, isAdminSettings, quotaLines,
+  sourceTooLong, type ClipRights, type QuotaLine,
 } from '../core/clip-access.ts'
 import { Heatmap, OptionsForm, SourceCard, useAutoSchedule, usePoll } from './parts'
 import SettingsTab from './Settings'
 import './protocut.css'
 import '../pages/settings/notifications.css'   // interrupteur .nt-switch
 
+const CLIP_ROOT = APPS.clip.siteHome
 const fill = (text: string, vars: Record<string, string | number>) => text.replaceAll(/\{(\w+)\}/g, (m, k) => k in vars ? String(vars[k]) : m)
 
 /** Réglages du lancement, droits et limites (GET /settings), relus à chaque ouverture et par `reload`. */
@@ -44,19 +46,15 @@ function QuotaNote({ line }: { line: QuotaLine }) {
 }
 
 export default function ProtoCut() {
-  const [params, setParams] = useSearchParams()
+  const [params] = useSearchParams()
   const { me } = useSession()
   const [settings] = useLaunchSettings()
   const rights = clipRights({ appsClip: true, admin: me?.is_superadmin, access: settings?.access })
   const tab = clipTabOf(params.get('onglet'), rights)
-  const setTab = (t: ClipTab) => setParams(t === 'nouveau' ? {} : { onglet: t }, { replace: true })
   return (
     <div className="pc">
       <div className="page-head">
         <div className="adm-head-text"><h1>Clip Maker</h1><p>Une vidéo longue → des clips verticaux sous-titrés : Whisper transcrit, Claude choisit les meilleurs moments, rendu 9:16.</p></div>
-      </div>
-      <div className="pc-tabs">
-        <Seg<ClipTab> label="Rubriques de Clip Maker" value={tab} onChange={setTab} options={clipTabs(rights).map(x => [x, CLIP_TAB_LABEL[x]])} />
       </div>
       {tab === 'nouveau' && <NewTab settings={settings} rights={rights} />}
       {tab === 'projets' && <JobsTab />}
@@ -206,7 +204,7 @@ function Search({ onPick, upload }: { onPick: (p: Pick) => void; upload: ReactNo
                 <span className="pc-result-links">
                   <a className="pc-origin tiny" href={it.url} target="_blank" rel="noreferrer">{originLabel(it.url)}<Icon name="external" size={13} /></a>
                   {job && (
-                    <Link className="pc-has-job tiny" to={`/clip-maker/${job.id}`}>
+                    <Link className="pc-has-job tiny" to={`${CLIP_ROOT}/${job.id}`}>
                       <Icon name="layers" size={13} />Déjà un projet · {STATUS_PILL[job.status]?.label ?? job.status}{job.done ? ` · ${job.done} clip${job.done > 1 ? 's' : ''}` : ''} · ouvrir
                     </Link>
                   )}
@@ -264,7 +262,7 @@ function StartSheet({ pick, onClose }: { pick: Pick; onClose: () => void }) {
       const job = pick.kind === 'file'
         ? await run(() => api.createJob({ ...sent, upload_id: uploadId }))
         : await run(() => api.createJob({ ...sent, url: source?.url || pick.url, source: source || undefined, cost_ids: costIds, upload_id: uploadId }))
-      nav(`/clip-maker/${job.id}`)
+      nav(`${CLIP_ROOT}/${job.id}`)
     } catch (e) {
       setErr(errorText(e)); setSending(null)
       if (e instanceof ApiError && clipErrorCode(e.data) === CLIP_ERROR.quota) reloadSettings()
@@ -285,7 +283,7 @@ function StartSheet({ pick, onClose }: { pick: Pick; onClose: () => void }) {
         {err && <Msg kind="err">{err}</Msg>}
         {tooLong && <QuotaNote line={tooLong} />}
         {!err && blocked.map(l => <QuotaNote key={l.text} line={l} />)}
-        {admin && !admin.has_key && <Msg>Sans clé Anthropic (onglet Réglages), les clips sont choisis aux pics d'audience, sans IA.</Msg>}
+        {admin && !admin.has_key && <Msg>Sans clé Anthropic (rubrique {sending == null ? <Link to={`${CLIP_ROOT}?onglet=reglages`}>Réglages</Link> : 'Réglages'}), les clips sont choisis aux pics d'audience, sans IA.</Msg>}
         {opts && <OptionsForm value={opts} onChange={setOpts} hasKey={hasKey} auto={auto} duration={source?.duration}
                               source={pick.kind === 'url' ? source : null} onCost={c => setCostIds(ids => [...ids, c.id])} />}
         {opts && admin?.has_key && (
@@ -335,7 +333,7 @@ function JobsTab() {
   usePoll(load, listPollActive(jobs), 3000)
   if (err) return <Msg kind="err">{err}</Msg>
   if (!jobs) return <Skeleton h={88} n={4} />
-  if (!jobs.length) return <Msg>Aucun projet pour l'instant : lancez-en un depuis l'onglet « Nouveau ».</Msg>
+  if (!jobs.length) return <Msg>Aucun projet pour l'instant : lancez-en un depuis la rubrique <Link to={CLIP_ROOT}>Nouveau</Link>.</Msg>
   return (
     <ul className="pc-jobs">
       {jobs.map(j => {
@@ -343,7 +341,7 @@ function JobsTab() {
         const step = STEPS.find(([k]) => k === j.step)?.[1]
         return (
           <li key={j.id}>
-            <Link to={`/clip-maker/${j.id}`} className="pc-job">
+            <Link to={`${CLIP_ROOT}/${j.id}`} className="pc-job">
               <span className="pc-job-img">{(j.has_thumb || j.thumbnail) ? <img src={j.has_thumb ? api.thumbUrl(j.id) : j.thumbnail ?? undefined} alt="" loading="lazy" /> : <Icon name="video" />}</span>
               <span className="col" style={{ gap: 6, minWidth: 0, flex: 1 }}>
                 <span className="strong pc-clamp2">{j.title || 'Sans titre'}</span>
