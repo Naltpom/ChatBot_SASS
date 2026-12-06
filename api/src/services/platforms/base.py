@@ -361,8 +361,8 @@ class PlatformAdapter(ABC):
         return None
 
     def check_text_post(self, options: dict) -> Optional[str]:
-        """Message d'erreur pour une publication texte vide (services/cm_posts._plan_targets), `options` déjà
-        normalisées. Appelée seulement pour `kind == POST_KIND_TEXT` (garde dans _plan_targets). Défaut : None."""
+        """Message d'erreur quand une publication sans fichier (natures de `TEXT_POST_KINDS`) n'a pas le texte
+        qu'exige la plateforme, sinon None ; `options` déjà normalisées. Défaut : None."""
         return None
 
     def rights_refused(self, acc, rights: Optional[str]) -> bool:
