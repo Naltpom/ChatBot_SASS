@@ -33,6 +33,11 @@ migration `api/alembic/versions/2027_01_19_c1a0de5e5538_app_memberships.py`.
 Accès à cm (`cm_launch.access_for`) : équipe, cm ouvert, adhésion cm `active`, ou invitation. Un admin de cm qui
 donne l'accès écrit l'adhésion (`cm_launch.grant`) et le libellé `users.cm_access` (« beta »).
 
+Pendant la bêta privée, un compte inscrit sur cm par e-mail dont la seule adhésion est la liste d'attente de cm, qui
+n'a jamais confirmé son adresse et dont l'échéance de confirmation est passée, est supprimé au ménage horaire, s'il
+n'a rien d'autre (`services/cm_waitlist_purge.py` ; règles complètes : docs/ACCOUNT_DELETION.md, « Comptes jamais
+confirmés de la liste d'attente de cm »).
+
 ## Droits d'administration
 
 Chaque routeur fixe son app, jamais l'en-tête de la requête :

@@ -116,8 +116,9 @@ async def _public_config() -> dict:
 async def test_public_config_lists_audiences_when_configured(configured, monkeypatch):
     monkeypatch.setattr(settings, "GOOGLE_CLIENT_ID", "google-id")
     monkeypatch.setattr(settings, "APPLE_CLIENT_IDS", f"{BUNDLE}, autre.bundle  troisieme.bundle")
+    monkeypatch.setattr(settings, "TURNSTILE_SITE_KEY", None)
     assert await _public_config() == {
-        "google_client_id": "google-id", "app_url": settings.APP_URL,
+        "google_client_id": "google-id", "app_url": settings.APP_URL, "turnstile_site_key": None,
         "apple_client_ids": [BUNDLE, "autre.bundle", "troisieme.bundle", WEB], "apple_web_client_id": WEB}
 
     monkeypatch.setattr(settings, "APPLE_CLIENT_IDS", Settings.model_fields["APPLE_CLIENT_IDS"].default)

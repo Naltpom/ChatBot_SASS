@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import {
   APPLE_LOGIN_PATH, APPLE_NAME_MAX, appleAppEnabled, appleCancelled, appleFullName, appleLoginBody, appleWebClientId,
-  passwordSection, toHex,
+  passwordSection, toHex, turnstileSiteKey,
 } from './sso.ts'
 import type { PublicConfig } from './sso.ts'
 
@@ -21,7 +21,7 @@ test('bouton du site : seulement avec un Services ID', () => {
 
 test('bouton de l’app : seulement si son identifiant est une audience du serveur', () => {
   const cfg: PublicConfig = {
-    google_client_id: null, app_url: 'https://cm.chapote.fr',
+    google_client_id: null, app_url: 'https://cm.chapote.fr', turnstile_site_key: null,
     apple_client_ids: ['fr.chapote.cm', 'fr.chapote.cm.web'], apple_web_client_id: 'fr.chapote.cm.web',
   }
   assert.equal(appleAppEnabled(cfg, 'fr.chapote.cm'), true)
@@ -34,6 +34,14 @@ test('bouton de l’app : seulement si son identifiant est une audience du serve
   assert.equal(appleAppEnabled({}, 'fr.chapote.cm'), false)
   assert.equal(appleAppEnabled(null, 'fr.chapote.cm'), false)
   assert.equal(appleAppEnabled(undefined, 'fr.chapote.cm'), false)
+})
+
+test('Turnstile de l’inscription : seulement avec une clé publique', () => {
+  assert.equal(turnstileSiteKey({ turnstile_site_key: ' 0x4AAA ' }), '0x4AAA')
+  assert.equal(turnstileSiteKey({ turnstile_site_key: '  ' }), null)
+  assert.equal(turnstileSiteKey({ turnstile_site_key: null }), null)
+  assert.equal(turnstileSiteKey(null), null)
+  assert.equal(turnstileSiteKey(undefined), null)
 })
 
 test('nonce : hexadécimal minuscule, empreinte identique à celle du serveur', () => {
