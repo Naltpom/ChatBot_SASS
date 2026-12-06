@@ -15,6 +15,7 @@ from __future__ import annotations
 import functools
 from typing import Any, Callable, Iterable, Optional
 
+from src.models.cm import POST_KIND_LONG_TEXT, POST_KIND_POLL, POST_KIND_THREAD
 from src.services import cm_bricks as b
 from src.services import platforms
 from src.services.cm_chain_vars import _shown
@@ -27,7 +28,7 @@ COMMON_PARAMS = ("platform", "kind", "account", "source", "asset", "post", "medi
 YES_NO = {"no": False, "yes": True}
 # Natures hors de la brique « Publier » : les choix d'un sondage, le texte long et les suites d'un fil n'ont pas de
 # paramètre de brique.
-UNPUBLISHED_KINDS = ("poll", "long_text", "thread")
+UNPUBLISHED_KINDS = (POST_KIND_POLL, POST_KIND_LONG_TEXT, POST_KIND_THREAD)
 WORDS = {False: "no", True: "yes"}
 
 
