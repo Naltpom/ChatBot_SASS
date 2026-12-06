@@ -26,13 +26,10 @@ export default function StorageScreen() {
   const [days, setDays] = useState('30')
   const [msg, setMsg] = useState<{ kind: 'ok' | 'err' | 'info'; text: string } | null>(null)
 
-  const load = async () => {
-    try {
-      const x = await getStorage(null)
-      setS(x); setQuota(x.quota_gb != null ? String(x.quota_gb) : ''); setRetention(x.retention || 'keep')
-      setDays(String(x.delete_after_days || 30))
-    } catch (e) { const { status, message } = errorInfo(e); if (status !== 409) setMsg({ kind: 'err', text: message || t('Erreur') }) }
-  }
+  const load = () => getStorage(null).then(x => {
+    setS(x); setQuota(x.quota_gb != null ? String(x.quota_gb) : ''); setRetention(x.retention || 'keep')
+    setDays(String(x.delete_after_days || 30))
+  }).catch(e => { const { status, message } = errorInfo(e); if (status !== 409) setMsg({ kind: 'err', text: message || t('Erreur') }) })
   useEffect(() => { load() }, [])
 
   const connect = async () => {

@@ -68,15 +68,14 @@ export default function Security() {
   useEffect(() => { if (meId !== undefined) passkeyDone(meId).then(setBio) }, [meId])
   // Liste du compte et clé de ce téléphone relues ENSEMBLE : comparer une liste ancienne à une clé toute neuve
   // faisait croire que la clé avait été retirée, et l'effaçait juste après l'activation.
-  const loadBio = async () => {
-    if (!me || !passkeyAvailable) return
+  const loadBio = () => {
+    if (!me || !passkeyAvailable) return Promise.resolve()
     const id = me.id
-    try {
-      const [list, here] = await Promise.all([getBioKeys(), passkeyIdHere(id)])
+    return Promise.all([getBioKeys(), passkeyIdHere(id)]).then(([list, here]) => {
       setBioKeys(list); setHereId(here)
       // La clé de ce téléphone n'est plus sur le compte (retirée ailleurs) : on peut la refaire.
-      if (here && !list.some(k => k.id === here)) { await forgetPasskey(id); setBio(false); setHereId(null) }
-    } catch { setBioKeys(null) }
+      if (here && !list.some(k => k.id === here)) return forgetPasskey(id).then(() => { setBio(false); setHereId(null) })
+    }).catch(() => { setBioKeys(null) })
   }
   useEffect(() => { if (me) loadBio() }, [me?.id, bio]) // eslint-disable-line react-hooks/exhaustive-deps -- loadBio recréé à chaque rendu : relu quand le compte ou l'état de l'empreinte change
   const activateBio = () => run(async () => {
