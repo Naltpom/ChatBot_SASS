@@ -1,6 +1,7 @@
 """Réafficher un commentaire par une automatisation (services/bricks/_community_run.py) : masquer puis réafficher, une
-seule tentative, compte de la routine, commentaire masqué par une personne jamais réaffiché, statut changé par une
-personne pendant l'appel gardé. Vraie base jetable ; catalogue réel ; plateforme simulée."""
+seule tentative, compte de la routine, commentaire masqué par une personne jamais réaffiché, masquage réservé jamais
+réaffiché, statut et « Remettre à traiter » d'une personne pendant l'appel gardés, copie périmée de la session relue.
+Vraie base jetable ; catalogue réel ; plateforme simulée."""
 import uuid
 
 import pytest
@@ -150,7 +151,8 @@ async def test_comment_hidden_by_a_person_is_never_unhidden(pg_session, platform
     for dry in (False, True):
         got = await _run(db, user, tenant, UNHIDE, c, dry=dry)
         assert (got.status, got.reason, got.produced) == ("skipped", "already_present", ()), dry
-        assert got.output["message"] == community_run.HIDDEN_BY_PERSON
+        assert got.output["message"] == community_run.HIDDEN_ELSEWHERE
+        assert "par une personne" not in got.output["message"]
     assert platform.calls == [] and (await _reload(db, c)).status == "hidden"
 
 
@@ -179,3 +181,62 @@ async def test_status_changed_by_a_person_during_the_call_is_kept(pg_session, pl
     assert got.status == "ok" and len(platform.calls) == 1
     c = await _reload(db, c)
     assert (c.status, c.agent_action, c.agent_processed_by) == ("ignored", "skipped", "chain:4")
+
+
+async def test_hiding_reserved_by_an_automation_is_never_unhidden(pg_session, platform):
+    db = pg_session
+    user, tenant = await _space(db)
+    c = await _comment(db, user, agent_action="hidden", agent_processed_by="chain:9", agent_processed_at=utcnow(),
+                       agent_note=actions.RESERVED)
+    for dry in (False, True):
+        got = await _run(db, user, tenant, UNHIDE, c, dry=dry)
+        assert (got.status, got.reason, got.produced) == ("skipped", "already_present", ()), dry
+        assert got.output["message"] == community_run.HIDING
+    c = await _reload(db, c)
+    assert platform.calls == [] and (c.agent_action, c.agent_note) == ("hidden", actions.RESERVED)
+
+
+async def test_reopen_by_a_person_during_the_call_is_kept(pg_session, platform):
+    db = pg_session
+    user, tenant = await _space(db)
+    c = await _comment(db, user, **_by_chain())
+
+    async def person_reopens_it(db_, c_):
+        await db_.execute(update(CmComment).where(CmComment.id == c_.id).values(
+            status="new", agent_action="skipped", agent_processed_by="human", agent_note="unhidden")
+            .execution_options(synchronize_session=False))
+        await db_.commit()
+    platform.during = person_reopens_it
+    got = await _run(db, user, tenant, UNHIDE, c, rule_id=4)
+    assert got.status == "ok" and len(platform.calls) == 1
+    c = await _reload(db, c)
+    assert (c.status, c.agent_action, c.agent_processed_by, c.agent_note) == ("new", "skipped", "human", "unhidden")
+
+
+async def _changed_behind_the_session(db, c, **fields):
+    """Ligne changée en base sans toucher la copie de la session (une autre requête du même moteur)."""
+    await db.execute(update(CmComment).where(CmComment.id == c.id).values(**fields)
+                     .execution_options(synchronize_session=False))
+
+
+async def test_guard_reads_the_reopened_comment_not_the_session_copy(pg_session, platform):
+    db = pg_session
+    user, tenant = await _space(db)
+    c = await _comment(db, user, **_by_chain())
+    await _changed_behind_the_session(db, c, status="new", agent_action="skipped", agent_processed_by="human",
+                                      agent_note="unhidden")
+    assert c.status == "hidden"
+    for dry in (True, False):
+        got = await _run(db, user, tenant, UNHIDE, c, dry=dry)
+        assert (got.status, got.reason) == ("skipped", "already_present"), dry
+    assert platform.calls == []
+
+
+async def test_guard_reads_the_hidden_comment_not_the_session_copy(pg_session, platform):
+    db = pg_session
+    user, tenant = await _space(db)
+    c = await _comment(db, user)
+    await _changed_behind_the_session(db, c, **_by_chain())
+    assert c.status == "new"
+    got = await _run(db, user, tenant, UNHIDE, c, rule_id=4)
+    assert got.status == "ok" and platform.calls == [("youtube-1", "unhide")]

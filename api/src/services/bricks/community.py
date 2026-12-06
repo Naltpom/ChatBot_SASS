@@ -1,7 +1,7 @@
 """Briques de Community tirées du registre des plateformes (voir `_platform_made`) et source de choix
 `community.flags`. Les actions sur un commentaire visent le commentaire du déclencheur (`needs`) ; `platforms`
-restreint aux plateformes qui offrent l'action (vide : toutes). Répondre, répondre en privé, masquer et réafficher
-s'exécutent par `_community_run`."""
+restreint aux plateformes qui offrent l'action (vide : toutes). Les actions sur un commentaire s'exécutent par
+`_community_run`."""
 from __future__ import annotations
 
 from typing import Callable, Optional
@@ -42,9 +42,9 @@ def _on_comment(adapters: Adapters, offers: Callable[[PlatformAdapter], bool], k
     )
 
 
-def _comment_write(key: str, params: dict, **fields) -> b.Brick:
-    return b.Brick(key=key, kind="action", version=1, provider="community", params=params, needs=("comment",),
-                   outputs=TOUCHED, effect="write", available=unavailable, **fields)
+def _comment_write(kind: str, params: dict, **fields) -> b.Brick:
+    return b.Brick(key=f"community.comment.{kind}", kind="action", version=1, provider="community", params=params,
+                   needs=("comment",), outputs=TOUCHED, effect="write", **run.functions(kind), **fields)
 
 
 def _flags(adapters: Adapters) -> tuple[Optional[b.Brick], ...]:
@@ -54,18 +54,16 @@ def _flags(adapters: Adapters) -> tuple[Optional[b.Brick], ...]:
     status = {"type": "string", "enum": list(MARK_STATUSES), "title": "Statut", "title_en": "Status",
               "x-labels": [fr for fr, _ in labels], "x-labels_en": [en for _, en in labels]}
     return (
-        _comment_write("community.comment.flag", {"type": "object", "required": ["flags"], "properties": {
+        _comment_write("flag", {"type": "object", "required": ["flags"], "properties": {
                            "flags": FLAGS,
                            "value": {"type": "string", "maxLength": cm_flags.MAX_VALUE, "title": "Valeur",
                                      "title_en": "Value"}}},
                        feature="flags", label="Étiqueter le commentaire", label_en="Label the comment",
                        summary="étiqueter {flags}", summary_en="label {flags}"),
-        _comment_write("community.comment.unflag", {"type": "object", "required": ["flags"],
-                                                    "properties": {"flags": FLAGS}},
+        _comment_write("unflag", {"type": "object", "required": ["flags"], "properties": {"flags": FLAGS}},
                        feature="flags", label="Retirer l'étiquette", label_en="Remove the label",
                        summary="retirer {flags}", summary_en="remove {flags}"),
-        _comment_write("community.comment.mark", {"type": "object", "required": ["status"],
-                                                  "properties": {"status": status}},
+        _comment_write("mark", {"type": "object", "required": ["status"], "properties": {"status": status}},
                        label="Changer le statut du commentaire", label_en="Set the comment status",
                        summary="marquer {status}", summary_en="mark as {status}"),
     )

@@ -1,6 +1,5 @@
 """Briques de Community tirées du registre des plateformes (services/bricks/community.py) : paramètres des actions
-sur un commentaire (répondre, répondre en privé, masquer, réafficher exécutables ; étiqueter, retirer, marquer sans
-`run`) et source de choix `community.flags`."""
+sur un commentaire, toutes exécutables, message privé encore sans `run`, et source de choix `community.flags`."""
 from types import SimpleNamespace
 
 import pytest
@@ -35,12 +34,13 @@ def test_comment_actions_are_registered_and_valid():
         assert "platform" not in brick.params["properties"], key
 
 
-def test_sending_actions_run_writing_actions_stay_unusable():
+def test_comment_actions_run_dm_send_stays_unusable():
     bricks = _bricks()
-    for key in SENDING:
-        assert bricks[key].run is not None and cm_bricks.usable(bricks[key]), key
-    for key in WRITING:
-        assert bricks[key].run is None and not cm_bricks.usable(bricks[key]), key
+    for key in COMMENT_KEYS:
+        assert bricks[key].run is not None and bricks[key].dry_run is not None, key
+        assert cm_bricks.usable(bricks[key]), key
+    dm = next(b for b in cm_bricks.catalog() if b.key == "community.dm.send")
+    assert dm.run is None and not cm_bricks.usable(dm)
 
 
 def test_only_on_lists_platforms_offering_the_action():
@@ -88,11 +88,11 @@ def test_dm_send_keeps_its_platform():
 
 @pytest.mark.real_db
 @pytest.mark.asyncio
-async def test_rule_with_mark_is_refused_as_unavailable(pg_session):
+async def test_rule_with_dm_send_is_refused_as_unavailable(pg_session):
     u = await make_user(pg_session, "community@example.test")
     tenant = await cm_tenant.tenant(pg_session, u, None)
     definition = {"trigger": block("content.target.published"),
-                  "steps": [block("community.comment.mark", status="ignored")]}
+                  "steps": [block("community.dm.send", platform="instagram", text="Merci")]}
     with pytest.raises(HTTPException) as e:
         await cm_chain.create_rule(pg_session, u, tenant, title="r", definition=definition)
     assert e.value.status_code == 422
