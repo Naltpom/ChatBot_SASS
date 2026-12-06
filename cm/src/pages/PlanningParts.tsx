@@ -12,6 +12,7 @@ import {
   type Asset, type CalendarItem, type Group, type Post, type RefKey, type Target,
 } from '../api'
 import { refChanges, refValueError } from '../core/references.ts'
+import { isThreadsTextKind } from '../core/threads-kinds'
 import { linkOk, LINK_EXAMPLE, manualTexts } from '../manual'
 import { PlatformLogo } from '../components/PlatformLogo'
 import { Icon, Msg, Sheet, type IconName } from '../components/ui'
@@ -29,6 +30,7 @@ import {
 import { cardKey, hasMenu, kindMarkOf, targetButtons, viewsTitleOf } from './planning-menu.ts'
 import type { PlanMenu } from './PlanningMenu'
 import { TrialCompare } from './TrialCompare'
+import { ThreadsKindEdit } from './ThreadsKindEdit'
 
 export interface Group_ { key: string; items: CalendarItem[]; at: string; title: string | null }
 type State = 'done' | 'planned' | 'failed'
@@ -207,7 +209,9 @@ function PlatformCard({ item, common, open, onToggle, onChanged, targets = [], t
             </div>
           )}
           {err && <Msg kind="err">{err}</Msg>}
-          {item.kind === 'target' && editing && <EditInline item={item} onDone={() => { setEditing(false); onChanged() }} onCancel={() => setEditing(false)} />}
+          {item.kind === 'target' && editing && (item.platform === 'threads' && item.post_kind && isThreadsTextKind(item.post_kind)
+            ? <ThreadsKindEdit item={item} kind={item.post_kind} onDone={() => { setEditing(false); onChanged() }} onCancel={() => setEditing(false)} />
+            : <EditInline item={item} onDone={() => { setEditing(false); onChanged() }} onCancel={() => setEditing(false)} />)}
           {item.kind === 'target' && !editing && buttons.byHand && (inbox || byHand || item.status === 'FAILED' || (item.status === 'SCHEDULED' && manual)) && (
             <ManualBox item={item} common={common} busy={busy} act={act} kind={kind} onClose={item.status === 'SCHEDULED' ? () => setManual(false) : undefined} />
           )}

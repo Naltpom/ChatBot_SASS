@@ -25,6 +25,12 @@ const EN: Record<string, string> = {
   'Sondage : Threads seulement': 'Poll: Threads only',
   'Texte long : Threads seulement': 'Long text: Threads only',
   'Fil de posts : Threads seulement': 'Thread: Threads only',
+  'sondage : Threads seulement.': 'poll: Threads only.',
+  'texte long : Threads seulement.': 'long text: Threads only.',
+  'fil de posts : Threads seulement.': 'thread: Threads only.',
+  '{account} : sondage : Threads seulement.': '{account}: poll: Threads only.',
+  '{account} : texte long : Threads seulement.': '{account}: long text: Threads only.',
+  '{account} : fil de posts : Threads seulement.': '{account}: thread: Threads only.',
   'Écrivez la question du sondage.': 'Write the poll question.',
   'Question trop longue ({max} caractères au plus, un emoji compte pour plusieurs).': 'Question too long ({max} characters at most, an emoji counts as several).',
   'Un sondage compte de {min} à {max} choix.': 'A poll has {min} to {max} choices.',
@@ -48,5 +54,6 @@ const EN: Record<string, string> = {
   'Longueur du texte long': 'Long text length',
   'Suites du fil': 'Thread replies',
   'Question': 'Question',
+  'Sans image ni vidéo, Threads seulement : saisie ci-dessous.': 'No image or video, Threads only: fill it in below.',
 }
 export default EN
