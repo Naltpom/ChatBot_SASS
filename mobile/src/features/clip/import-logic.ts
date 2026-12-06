@@ -16,7 +16,7 @@ export interface ImportState {
 export type ImportEvent =
   /** Morceau accepté ; `received` : octets reçus selon la réponse du serveur. */
   | { kind: 'sent'; received: number }
-  /** Octets reçus relus (GET /uploads/{uid}), aussi après une re-vérification. */
+  /** Octets reçus relus (GET /uploads/{uid}). */
   | { kind: 'state'; received: number }
   /** Envoi ou relecture en échec ; `status` 0 = réseau. */
   | { kind: 'failed'; status: number }

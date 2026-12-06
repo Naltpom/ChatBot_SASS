@@ -1,7 +1,7 @@
 // Frise de toute la vidéo : courbe d'audience, clips en bandes, tête de lecture. Un seul détecteur de gestes : ce qui est
 // sous le doigt (poignée ou milieu du clip choisi, autre clip, fond) décide de l'action, pour qu'un toucher sur une bande
 // ne déclenche pas aussi celui du fond.
-import { useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { View } from 'react-native'
 import { GestureDetector, useCompetingGestures, usePanGesture, useTapGesture } from 'react-native-gesture-handler'
 import Svg, { Path } from 'react-native-svg'
@@ -43,7 +43,7 @@ export function Timeline(p: TimelineProps) {
   const { c } = useTheme()
   const [width, setWidth] = useState(0)
   const latest = useRef({ p, width })
-  latest.current = { p, width }
+  useLayoutEffect(() => { latest.current = { p, width } })
   const drag = useRef<{ kind: DragKind; s0: number; e0: number; last: [number, number]; moved: boolean } | null>(null)
 
   const hitAt = (x: number): Hit => {

@@ -152,7 +152,7 @@ function RuleForm({ org, rule, igAccounts, groups, refKeys, refsReady, flagCatal
   const fields: Record<Field, [string[], (v: string[]) => void]> = {
     messages: [messages, setMessages], publics: [publics, setPublics], publicsNew: [publicsNew, setPublicsNew],
   }
-  const focusOn = (field: Field) => (index: number, el: HTMLTextAreaElement) => { last.current = { field, index, el } }
+  const focusOn = (field: Field, index: number, el: HTMLTextAreaElement) => { last.current = { field, index, el } }
   const insert = (key: string) => {
     const { field, index } = last.current
     const el = last.current.el?.isConnected ? last.current.el : null
@@ -224,12 +224,12 @@ function RuleForm({ org, rule, igAccounts, groups, refKeys, refsReady, flagCatal
                 hint={refsOn
                   ? t('{pseudo} = la personne ; {url_music}… = valeur de la publication (Références) : sans valeur, rien n’est envoyé. Plusieurs variantes : une est tirée au hasard pour chaque personne.')
                   : t('{pseudo} = la personne. Plusieurs variantes : une est tirée au hasard pour chaque personne.')}
-                items={messages} onChange={setMessages} max={1000} rows={3} onFocusArea={focusOn('messages')} />
+                items={messages} onChange={setMessages} max={1000} rows={3} onFocusArea={(index, el) => focusOn('messages', index, el)} />
       <Variants label={t('Réponse publique sous le commentaire')} hint={t('Par exemple « @{pseudo} regarde tes messages ! ». Envoyée après le message privé, à une personne qui vous a déjà écrit.')}
-                items={publics} onChange={setPublics} max={300} rows={2} optional onFocusArea={focusOn('publics')} />
+                items={publics} onChange={setPublics} max={300} rows={2} optional onFocusArea={(index, el) => focusOn('publics', index, el)} />
       <Variants label={t('Réponse publique pour un premier contact')}
                 hint={t('La personne ne vous a jamais écrit : Instagram range votre message dans ses « demandes de messages ». Dites-lui d’y regarder. Vide : la réponse ci-dessus.')}
-                items={publicsNew} onChange={setPublicsNew} max={300} rows={2} optional onFocusArea={focusOn('publicsNew')} />
+                items={publicsNew} onChange={setPublicsNew} max={300} rows={2} optional onFocusArea={(index, el) => focusOn('publicsNew', index, el)} />
       <fieldset className="col" style={{ gap: 2 }}>
         <legend>{t('Où ce mot-clé s’applique')}</legend>
         <p className="tiny muted" style={{ margin: '0 0 4px' }}>{t('Seulement sur ces comptes : un « beta » écrit sous une vidéo d’un autre compte ne déclenche rien. Un groupe suit ses comptes, y compris ceux ajoutés plus tard.')}</p>

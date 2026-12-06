@@ -284,7 +284,7 @@ export default function Layout({ fallback }: { fallback?: ReactNode }) {
   const [opened, setOpened] = useState<AppId | null>(null)
   const app = launcherCurrentApp(pathname, apps, 'site', opened ?? prefs?.last)
   if ((prefs || failed || !launcher) && opened !== app) setOpened(app)
-  const nav = mainNav(app, useFlagsOn())
+  const nav = mainNav(app, useFlagsOn(), !!me?.is_superadmin)
   useLauncherUpkeep()
   const composing = pathname === '/nouvelle'
   const filtered = FILTERED(pathname)

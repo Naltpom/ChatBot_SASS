@@ -102,7 +102,9 @@ export function StepUpHost() {
     // eslint-disable-next-line @typescript-eslint/no-require-imports -- même cas que l'effet plus haut : lib/passkey est déjà chargé au démarrage par app/_layout
     const { challengeUser, readPasskey, passkeyError } = require('../../lib/passkey') as typeof import('../../lib/passkey')
     try {
-      const key = await readPasskey(challengeUser(p.challenge.challenge)!)
+      const uid = challengeUser(p.challenge.challenge)
+      if (!uid) throw new Error('NoKey')
+      const key = await readPasskey(uid)
       finish(await stepUpVerify({ challenge: p.challenge.challenge, method: 'biometric', key_id: key.id, secret: key.secret }))
     } catch (e) { setErr(passkeyError(e)) }
   }

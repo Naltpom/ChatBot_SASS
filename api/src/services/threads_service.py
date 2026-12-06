@@ -22,6 +22,9 @@ Contrats Meta (https://developers.facebook.com/docs/threads/) :
   {"plaintext"} en JSON sur un conteneur TEXT seulement ; 10 000 caractères ; incompatible avec poll_attachment.
   Chapote n'y joint jamais de link_attachment : le lien est refusé sur un texte long (choix de produit), et les URL
   du texte et du texte long comptent ensemble dans la limite de 5 liens.
+- Fil : chaque suite est un conteneur TEXT avec reply_to_id = id publié du post précédent (répondre à son propre post
+  est permis), publié comme les autres ; 1 000 réponses par 24 h et par profil. Chapote borne un fil à THREAD_MAX
+  suites de 500 caractères, la limite de 5 liens s'appliquant à chaque post.
 - Partage en story Instagram : crossreshare_to_ig=true sur le conteneur (permission threads_share_to_instagram, profil
   Threads relié à un compte Instagram). La réponse de threads_publish porte crossreshare_to_ig_status
   (SUCCESS | FAILED) ; un échec du partage ne bloque pas la publication Threads.
@@ -76,6 +79,7 @@ LINKS_MAX = 5
 POLL_CHOICES_MIN, POLL_CHOICES_MAX = 2, 4
 POLL_CHOICE_MAX = 25
 LONG_TEXT_MAX = 10_000
+THREAD_MAX = 10
 REPLY_CONTROL = ("everyone", "accounts_you_follow", "mentioned_only", "parent_post_author_only", "followers_only")
 
 LONG_TOKEN_TTL = timedelta(days=60)

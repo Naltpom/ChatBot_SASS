@@ -514,3 +514,33 @@ async def test_auto_schedule_options_are_checked(pg_session, admin_api, tiktok, 
         store.update_job(jid, lambda j: j.update(status="done"))
         r = await c.post(f"{BASE}/jobs/{jid}/analyze", json={"auto_settings": True})
         assert r.status_code == 200 and "auto_schedule" not in r.json()["options"]
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_guest_schedules_only_where_cm_lets_them_publish(pg_session, admin_api, tiktok, monkeypatch):
+    """Personne invitée dans Clip Maker (pas admin de CM) : la programmation automatique suit les droits de cm comme
+    POST /posts ; le compte d'une autre personne est refusé, aucun projet créé ; le sien est accepté."""
+    from src.protocut import store
+    from src.services import cm_features, safe_fetch
+
+    async def public(url):
+        return "203.0.113.7"
+    monkeypatch.setattr(safe_fetch, "resolve_public_ip", public)
+    guest = await _user(pg_session, "guest@t.dev")
+    other = await _user(pg_session, "other@t.dev")
+    mine = await _tt_account(pg_session, owner=guest)
+    theirs = await _tt_account(pg_session, owner=other, open_id="oid-2")
+    await pg_session.commit()
+    for key in ("app_clip", "clip_relay"):
+        await cm_features.set_user(pg_session, guest.id, key, True)
+    admin_api.holder["user"] = guest
+    async with admin_api as c:
+        r = await c.post(f"{BASE}/jobs", json={"url": "https://x.test/v", "auto_settings": True,
+                                               "auto_schedule": _schedule([{"platform": "tiktok", "account_id": theirs.id}])})
+        assert r.status_code == 422 and "même espace" in r.json()["detail"]
+        assert store.list_jobs() == []
+        r = await c.post(f"{BASE}/jobs", json={"url": "https://x.test/v", "auto_settings": True,
+                                               "auto_schedule": _schedule([{"platform": "tiktok", "account_id": mine.id}])})
+        assert r.status_code == 200, r.text
+    assert r.json()["owner_user_id"] == guest.id and r.json()["options"]["auto_schedule"]["accounts"][0]["account_id"] == mine.id

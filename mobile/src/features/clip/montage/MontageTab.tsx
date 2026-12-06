@@ -1,8 +1,8 @@
-// Onglet Montage du studio : cadrage 9:16 du clip (Visage, Fixe, Cible, Flou, Calques). Fixe, Cible et les zones prises
-// des calques se règlent sur la source, que l'aperçu montre à la demande ; les calques ont leur panneau.
+// Onglet Montage du studio : cadrage 9:16 du clip (Visage, Qui parle, Fixe, Cible, Flou, Calques). Fixe, Cible et les
+// zones prises des calques se règlent sur la source, que l'aperçu montre à la demande ; les calques ont leur panneau.
 import { View } from 'react-native'
 import type { Layout } from '../../../core/clip.ts'
-import { EDIT_LAYOUTS } from '../../../core/clip-editor.ts'
+import { EDIT_LAYOUTS, editLayout } from '../../../core/clip-editor.ts'
 import { t } from '../../../lib/i18n'
 import { Button, Card, Icon, Seg, Txt } from '../../../ui/kit'
 import { space, useTheme } from '../../../ui/theme'
@@ -15,6 +15,7 @@ function help(layout: Layout): string {
     case 'track': return t('Touchez la cible sur la source : elle est suivie sur tout le moment.')
     case 'blur': return t('Vidéo entière sur un fond flou.')
     case 'compose': return t('Zones de la vidéo empilées : modèles, IA, zones tracées, suivi, effets.')
+    case 'speaker': return t('Le cadre montre la personne qui parle, et parfois l’autre, au rendu.')
     default: return t('Le cadre suit le visage, au rendu.')
   }
 }
@@ -23,7 +24,7 @@ const ON_SOURCE = new Set<Layout>(['fixed', 'track', 'compose'])
 
 export function MontageTab(p: MontageProps) {
   const off = p.readOnly || p.locked
-  const layout: Layout = EDIT_LAYOUTS.some(([k]) => k === p.clip.layout) ? p.clip.layout as Layout : 'auto'
+  const layout = editLayout(p.clip.layout)
   const choose = (next: Layout) => {
     if (next === layout) return
     p.update({ layout: next, ...(next === 'fixed' && p.clip.crop_x == null ? { crop_x: 0.5 } : {}) })

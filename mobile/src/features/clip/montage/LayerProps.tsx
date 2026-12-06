@@ -1,5 +1,5 @@
 // Réglages du calque choisi : nom, forme, zoom, bordure, suivi de l'élément, fenêtre d'affichage, effets.
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Pressable, StyleSheet, TextInput, View } from 'react-native'
 import { EFFECTS, SHAPES, clamp, srcAt, trackPatch, windowOf } from '../../../core/clip-compose.ts'
 import type { Effect, Layer, Shape } from '../../../core/clip.ts'
@@ -83,7 +83,7 @@ export function Swatches({ label, value, disabled, onChange }: { label: string; 
 function Tracking({ p, layer, disabled, onPatch, onError }: LayerPropsProps) {
   const [busy, setBusy] = useState(false)
   const latest = useRef(p)
-  latest.current = p
+  useLayoutEffect(() => { latest.current = p })
   const track = async () => {
     const { clip } = p
     const at = clamp(p.t, clip.start, clip.end)

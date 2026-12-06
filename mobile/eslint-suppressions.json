@@ -1,8 +1,5 @@
 {
   "src/app/(tabs)/comments.tsx": {
-    "react-hooks/refs": {
-      "count": 1
-    },
     "react-hooks/set-state-in-effect": {
       "count": 4
     }
@@ -15,9 +12,6 @@
   "src/app/(tabs)/index.tsx": {
     "no-restricted-imports": {
       "count": 1
-    },
-    "react-hooks/refs": {
-      "count": 6
     },
     "react-hooks/set-state-in-effect": {
       "count": 3
@@ -40,11 +34,6 @@
   },
   "src/app/admin/story/[id].tsx": {
     "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "src/app/clip/[id].tsx": {
-    "react-hooks/refs": {
       "count": 1
     }
   },
@@ -95,11 +84,6 @@
       "count": 7
     }
   },
-  "src/app/portal.tsx": {
-    "react-hooks/refs": {
-      "count": 3
-    }
-  },
   "src/app/settings/notifications.tsx": {
     "react-hooks/set-state-in-effect": {
       "count": 2
@@ -108,9 +92,6 @@
   "src/app/setup/done.tsx": {
     "no-restricted-imports": {
       "count": 1
-    },
-    "react-hooks/refs": {
-      "count": 4
     }
   },
   "src/app/video/[id].tsx": {
@@ -139,9 +120,6 @@
     }
   },
   "src/features/accounts/bulk.tsx": {
-    "react-hooks/refs": {
-      "count": 1
-    },
     "react-hooks/set-state-in-effect": {
       "count": 2
     }
@@ -157,20 +135,7 @@
     }
   },
   "src/features/admin/stepup.tsx": {
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 1
-    },
     "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "src/features/clip/moment/Detail.tsx": {
-    "react-hooks/refs": {
-      "count": 1
-    }
-  },
-  "src/features/clip/moment/Timeline.tsx": {
-    "react-hooks/refs": {
       "count": 1
     }
   },
@@ -179,41 +144,8 @@
       "count": 1
     }
   },
-  "src/features/clip/montage/BoxHandles.tsx": {
-    "react-hooks/refs": {
-      "count": 1
-    }
-  },
-  "src/features/clip/montage/ComposePanel.tsx": {
-    "react-hooks/refs": {
-      "count": 1
-    }
-  },
   "src/features/clip/montage/LayerProps.tsx": {
-    "react-hooks/refs": {
-      "count": 1
-    },
     "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "src/features/clip/montage/MontageOverlay.tsx": {
-    "react-hooks/refs": {
-      "count": 5
-    }
-  },
-  "src/features/clip/new/NewTab.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "src/features/clip/parts/Slider.tsx": {
-    "react-hooks/refs": {
-      "count": 1
-    }
-  },
-  "src/features/clip/preview/Fallback.tsx": {
-    "no-restricted-syntax": {
       "count": 1
     }
   },
@@ -262,11 +194,6 @@
       "count": 1
     }
   },
-  "src/features/clip/studio/useDrafts.ts": {
-    "react-hooks/refs": {
-      "count": 2
-    }
-  },
   "src/features/insights/hooks.ts": {
     "react-hooks/set-state-in-effect": {
       "count": 2
@@ -282,15 +209,7 @@
       "count": 1
     }
   },
-  "src/features/library/components.tsx": {
-    "react-hooks/refs": {
-      "count": 1
-    }
-  },
   "src/features/library/hooks.ts": {
-    "react-hooks/refs": {
-      "count": 1
-    },
     "react-hooks/set-state-in-effect": {
       "count": 1
     }
@@ -328,15 +247,7 @@
       "count": 2
     }
   },
-  "src/lib/appearance-sync.tsx": {
-    "react-hooks/refs": {
-      "count": 1
-    }
-  },
   "src/lib/counters.tsx": {
-    "react-hooks/refs": {
-      "count": 1
-    },
     "react-hooks/set-state-in-effect": {
       "count": 1
     }
@@ -354,9 +265,6 @@
   "src/ui/LaunchCover.tsx": {
     "no-restricted-imports": {
       "count": 1
-    },
-    "react-hooks/refs": {
-      "count": 8
     }
   },
   "src/ui/ScopeBar.tsx": {
@@ -368,9 +276,6 @@
     "no-restricted-imports": {
       "count": 1
     },
-    "react-hooks/refs": {
-      "count": 6
-    },
     "react-hooks/set-state-in-effect": {
       "count": 1
     }
@@ -378,9 +283,6 @@
   "src/ui/kit.tsx": {
     "no-restricted-imports": {
       "count": 1
-    },
-    "react-hooks/refs": {
-      "count": 6
     }
   }
 }

@@ -1,5 +1,7 @@
-"""Purge des comptes fermés par « Supprimer mon compte » (services/account_deletion.py), au ménage horaire
-(cm_jobs.housekeeping) qui suit la demande, retentée chaque heure jusqu'à DELETION_DAYS jours au plus.
+"""Purge des comptes fermés par « Supprimer mon compte » (services/account_deletion.py), ou par la suppression des
+comptes non confirmés de la liste d'attente de cm (services/cm_waitlist_purge.py, qui les purge aussitôt et laisse
+ici ceux dont la purge a échoué), au ménage horaire (cm_jobs.housekeeping) qui suit la fermeture, retentée chaque
+heure jusqu'à DELETION_DAYS jours au plus.
 
 Ordre, pour un compte (`purge_user`), sous un verrou par compte (chaque worker fait le ménage) :
 1. Révocations chez les plateformes, jetons déchiffrés en mémoire seulement : Apple (`account_deletion.revoke_apple`),
@@ -266,7 +268,8 @@ async def _purge_locked(db: AsyncSession, user_id: int, now: datetime) -> Outcom
 
 
 async def _alert(user_id: int, requested: datetime, reason: str) -> bool:
-    body = (f"Suppression de compte demandée dans cm.\n\nCompte : {user_id}\n"
+    body = (f"Compte fermé : suppression demandée par la personne ou compte jamais confirmé de la liste d'attente "
+            f"de cm.\n\nCompte : {user_id}\n"
             f"Demande : {requested.isoformat(timespec='minutes')} UTC\nMotif : {reason}\n\n"
             f"La suppression doit être faite sous {DELETION_DAYS} jours après la demande.")
     return await send_email([PRIVACY_EMAIL], f"Suppression du compte {user_id} : à vérifier", body)

@@ -20,7 +20,6 @@ from src.core.security import (
     clear_auth_cookie,
     create_password_reset_token,
     create_twofa_challenge_token,
-    create_verify_email_token,
     decode_token,
     get_current_user,
     hash_password,
@@ -43,7 +42,7 @@ from src.core.time import utcnow
 from src.models.apple_identity import AppleIdentity, AppleUsedToken
 from src.models.auth_session import TrustedDevice, UserSession
 from src.models.cm_mobile import CmMobileDevice
-from src.services import account_deletion, auth_sessions, cm_journeys, cm_provisional, memberships
+from src.services import account_deletion, auth_sessions, cm_journeys, cm_provisional, memberships, signup_guard
 from src.services.auth_service import AuthenticationError, adopt_sso_account, authenticate
 from src.services.avatar import fetch_and_store_avatar
 from src.services.email_service import (
@@ -56,6 +55,7 @@ from src.services.email_service import (
     email_languages,
     send_account_email,
     send_org_member_email,
+    verify_email_link,
 )
 from src.i18n import LANG
 from src.services.apple_oauth import (
@@ -83,11 +83,10 @@ def _request_lang() -> str:
     return LANG.get()
 
 
-def _send_verify_email(user: User) -> None:
-    """Construit le lien de confirmation et envoie le mail brandé
-    (fire-and-forget)."""
-    token = create_verify_email_token(user.id, user.email)
-    link = f"{settings.APP_URL}/verify-email?token={token}"
+def _send_verify_email(user: User, request: Optional[Request] = None) -> None:
+    """Envoie le mail brandé de confirmation (fire-and-forget), avec le lien vers le site de l'app de la requête
+    (sans requête, comme la finalisation d'un compte provisoire : l'app d'inscription du compte)."""
+    link = verify_email_link(user, app_from_request(request) if request is not None else user.signup_app)
     lang = _request_lang()
     subject, body = build_verify_email(user, link, lang)
     send_account_email([user.email], subject, body, kind="verify", lang=lang,
@@ -109,6 +108,17 @@ async def _check_auth_rate(request: Request) -> None:
     if not await auth_limiter.check(ip):
         raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS,
                             "Trop de tentatives, réessayez dans quelques minutes")
+
+
+_BOT_CHECK_FAILED = "Vérification anti-robot échouée. Réessayez."
+
+
+async def _check_cm_signup(body: UserRegister, request: Request) -> None:
+    """400 `signup_rejected` ou `captcha_failed` quand l'anti-robot de l'inscription depuis le site cm refuse
+    (services/signup_guard.py)."""
+    code = await signup_guard.refusal(body, request.headers.get("x-chapote-app"), client_ip(request))
+    if code:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, {"code": code, "message": _BOT_CHECK_FAILED})
 
 
 async def _user_out(db: AsyncSession, user: User, request: Optional[Request] = None) -> UserOut:
@@ -202,6 +212,7 @@ async def _issue_session(db: AsyncSession, user: User, response: Response,
 async def register(body: UserRegister, request: Request, response: Response,
                    db: AsyncSession = Depends(get_db)):
     await _check_auth_rate(request)
+    await _check_cm_signup(body, request)
     # Email normalise (lower) : evite doublons et invitations non consommees
     email = body.email.lower().strip()
     existing = await db.execute(select(User).where(User.email == email))
@@ -256,7 +267,7 @@ async def register(body: UserRegister, request: Request, response: Response,
     # Vérification souple : le compte est déjà actif. On envoie le mail de
     # confirmation en fire-and-forget — l'inscription ne bloque pas et n'échoue
     # jamais si l'envoi (ou le SMTP) échoue.
-    _send_verify_email(user)
+    _send_verify_email(user, request)
     # Notifie les personnes invitées/ajoutées à la nouvelle équipe (fire-and-forget).
     # Langue : compte existant -> sa préférence Chapote CM ; sinon celle de la requête.
     prefs = await email_languages(db, [m[0] for m in org_member_mails if m[3]])
@@ -615,7 +626,7 @@ async def request_email_verification(request: Request,
     le limiteur d'auth (par IP)."""
     await _check_auth_rate(request)
     if not user.email_verified:
-        _send_verify_email(user)
+        _send_verify_email(user, request)
     return {"sent": True}
 
 
@@ -623,16 +634,20 @@ async def request_email_verification(request: Request,
 async def confirm_email_verification(body: TokenBody, db: AsyncSession = Depends(get_db)):
     """Valide le token de confirmation et passe email_verified=True. Idempotent
     (déjà vérifié -> 200). Le token est lié à l'email courant : rejeté (401) s'il
-    a changé depuis l'émission."""
+    a changé depuis l'émission, et sur un compte fermé (suppression en cours). Mail de
+    bienvenue de chapote.fr, sauf pour un compte inscrit depuis cm (signup_app « cm »)."""
     payload = decode_token(body.token, expected_scope="verify_email")
     user = await db.get(User, int(payload["sub"]))
-    if user is None or payload.get("fp") != account_fingerprint(user.email):
+    if (user is None or user.deletion_requested_at is not None
+            or payload.get("fp") != account_fingerprint(user.email)):
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Lien de confirmation invalide ou expiré")
     if not user.email_verified:
         user.email_verified = True
         # Adresse prouvée : les invitations d'équipe en attente pour elle deviennent des appartenances.
         await consume_invitations(db, user)
         await db.commit()
+        if user.signup_app == "cm":
+            return {"verified": True}
         # Bienvenue : envoyé UNE SEULE fois, à la transition False->True (jamais à
         # l'inscription ni sur un confirm idempotent déjà vérifié).
         # Langue : celle de la requête, sinon la préférence Chapote CM (le lien de

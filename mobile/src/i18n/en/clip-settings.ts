@@ -113,5 +113,11 @@ const en: Record<string, string> = {
 
   'Disque : {free} Go libres sur {total} Go.': 'Disk: {free} GB free out of {total} GB.',
   'Outils manquants : reconstruisez l’image de l’API (requirements.txt).': 'Missing tools: rebuild the API image (requirements.txt).',
+  'Réglages réservés aux admins de CM.': 'Settings are for CM admins only.',
+  'Par personne': 'Per person',
+  'Limites des invités': 'Guest limits',
+  'Pour chaque personne à qui l’app Clip est ouverte sans être admin de CM (Administration → Utilisateurs). Les admins n’ont aucune limite.':
+    'For each person the Clip app is open to without being a CM admin (Administration → Users). Admins have no limits.',
+  'Un nombre entier de {min} à {max}.': 'A whole number from {min} to {max}.',
 }
 export default en

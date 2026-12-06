@@ -167,7 +167,7 @@ def meta_fail(platform: str, acc_id: int, e) -> Exception:
 # --------------------------------------------------------------------------
 
 # Natures de publication connues (= models.cm.POST_KINDS, répété ici pour ne pas importer les modèles).
-KNOWN_KINDS = ("video", "image", "text", "carousel", "story", "audio", "poll", "long_text")
+KNOWN_KINDS = ("video", "image", "text", "carousel", "story", "audio", "poll", "long_text", "thread")
 
 INBOX_SYNC_EVERY = timedelta(minutes=15)   # = cm_inbox.SYNC_EVERY
 
@@ -377,8 +377,8 @@ class PlatformAdapter(ABC):
 
     @abstractmethod
     async def follow(self, db, t, post, now: datetime) -> None:
-        """Suivi d'une cible en cours de publication (ancienne branche de cm_jobs.follow_target). Ne commite pas :
-        follow_target commite toujours après."""
+        """Suivi d'une cible en cours de publication. Peut commiter quand un effet chez la plateforme doit être gardé
+        avant l'appel suivant ; follow_target commite après."""
 
     # ---- Statistiques ------------------------------------------------------------------------------------
     @abstractmethod

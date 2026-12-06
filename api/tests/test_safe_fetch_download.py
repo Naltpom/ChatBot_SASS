@@ -1,17 +1,16 @@
-"""services/safe_fetch.py : download, fichier distant écrit en flux sur le disque. Résolution DNS et serveur simulés
+"""services/safe_fetch : download, fichier distant écrit en flux sur le disque. Résolution DNS et serveur simulés
 (getaddrinfo et httpx.MockTransport), aucun réseau réel."""
 import asyncio
+import contextlib
 import errno
 import gzip
 import os
 import socket
-import time
 
 import httpx
 import pytest
 
 from src.services import safe_fetch
-from src.services.bricks import webhook
 
 PUBLIC_IP = "93.184.216.34"
 URL = "https://media.example.test/clip.mp4"
@@ -27,7 +26,7 @@ class Server:
         self.status, self.chunks, self.ips, self.delay, self.dns_error = status, chunks, ips, delay, dns_error
         self.headers = {"content-type": "video/mp4"} if headers is None else headers
         self.lookups, self.requests, self.served = [], [], 0
-        monkeypatch.setattr(safe_fetch.httpx, "AsyncClient",
+        monkeypatch.setattr(safe_fetch.fetch.httpx, "AsyncClient",
                             lambda *a, **k: _REAL_ASYNC_CLIENT(*a, transport=httpx.MockTransport(self.handle), **k))
         monkeypatch.setattr(asyncio.get_running_loop(), "getaddrinfo", self.getaddrinfo)
 
@@ -71,7 +70,7 @@ async def test_success_writes_whole_file_atomically_and_returns_size_and_type(mo
         renames.append((os.path.dirname(src), os.path.basename(src), str(dst), os.path.getsize(src)))
         return real_replace(src, dst)
 
-    monkeypatch.setattr(safe_fetch.os, "replace", spy_replace)
+    monkeypatch.setattr(safe_fetch.files.os, "replace", spy_replace)
     out = await safe_fetch.download(URL, tmp_path / "clip.mp4", 1000, ACCEPT)
     assert out == safe_fetch.Downloaded(size=1000, content_type="video/mp4")
     assert (tmp_path / "clip.mp4").read_bytes() == b"a" * 400 + b"b" * 600
@@ -163,7 +162,11 @@ async def test_credentials_in_url_are_refused_before_any_connection(monkeypatch,
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("url", ["https:///clip.mp4", "https://media.example.test:99999/clip.mp4",
-                                 "https://media.example.test:0/clip.mp4"])
+                                 "https://media.example.test:0/clip.mp4", "https://a..b/clip.mp4",
+                                 "https://.a/clip.mp4", f"https://{'a' * 64}.test/clip.mp4",
+                                 f"https://{'a.' * 126}test/clip.mp4", "https://media.example.test/\x01",
+                                 "https://media.example.test/\x7f",
+                                 pytest.param(f"https://media.example.test/{'a' * 65536}", id="trop-longue")])
 async def test_malformed_url_is_refused(monkeypatch, tmp_path, url):
     server = Server(monkeypatch)
     await _refused(tmp_path, url, safe_fetch.UrlRefused, "url")
@@ -202,7 +205,7 @@ async def test_stream_over_the_limit_stops_and_removes_the_partial_file(monkeypa
         seen.append(os.path.getsize(path))
         return real_unlink(path)
 
-    monkeypatch.setattr(safe_fetch.os, "unlink", spy_unlink)
+    monkeypatch.setattr(safe_fetch.files.os, "unlink", spy_unlink)
     server = Server(monkeypatch, chunks=[b"x" * 400] * 10)
     await _refused(tmp_path, URL, safe_fetch.ResponseRefused, "too_large")
     assert server.served == 3
@@ -213,13 +216,13 @@ async def test_stream_over_the_limit_stops_and_removes_the_partial_file(monkeypa
 @pytest.mark.parametrize("content_type", ["text/html; charset=utf-8", "application/octet-stream", ""])
 async def test_refused_content_type_writes_nothing(monkeypatch, tmp_path, content_type):
     created = []
-    real_mkstemp = safe_fetch.tempfile.mkstemp
+    real_mkstemp = safe_fetch.files.tempfile.mkstemp
 
     def spy_mkstemp(*a, **k):
         created.append(k)
         return real_mkstemp(*a, **k)
 
-    monkeypatch.setattr(safe_fetch.tempfile, "mkstemp", spy_mkstemp)
+    monkeypatch.setattr(safe_fetch.files.tempfile, "mkstemp", spy_mkstemp)
     server = Server(monkeypatch, headers={"content-type": content_type} if content_type else {})
     await _refused(tmp_path, URL, safe_fetch.ResponseRefused, "content_type")
     assert created == [] and server.served == 0
@@ -238,7 +241,7 @@ def _failing_client(monkeypatch, error):
     async def handler(request):
         raise error
 
-    monkeypatch.setattr(safe_fetch.httpx, "AsyncClient",
+    monkeypatch.setattr(safe_fetch.fetch.httpx, "AsyncClient",
                         lambda *a, **k: _REAL_ASYNC_CLIENT(*a, transport=httpx.MockTransport(handler), **k))
 
 
@@ -274,13 +277,13 @@ def test_existing_errors_keep_their_classes_and_messages():
 
 def _spy_mkstemp(monkeypatch):
     created = []
-    real_mkstemp = safe_fetch.tempfile.mkstemp
+    real_mkstemp = safe_fetch.files.tempfile.mkstemp
 
     def spy(*a, **k):
         created.append(k)
         return real_mkstemp(*a, **k)
 
-    monkeypatch.setattr(safe_fetch.tempfile, "mkstemp", spy)
+    monkeypatch.setattr(safe_fetch.files.tempfile, "mkstemp", spy)
     return created
 
 
@@ -320,8 +323,8 @@ async def test_final_file_is_private_and_synced_before_rename(monkeypatch, tmp_p
     Server(monkeypatch)
     calls = []
     real_fsync, real_replace = os.fsync, os.replace
-    monkeypatch.setattr(safe_fetch.os, "fsync", lambda fd: (calls.append("fsync"), real_fsync(fd))[1])
-    monkeypatch.setattr(safe_fetch.os, "replace", lambda a, b: (calls.append("replace"), real_replace(a, b))[1])
+    monkeypatch.setattr(safe_fetch.files.os, "fsync", lambda fd: (calls.append("fsync"), real_fsync(fd))[1])
+    monkeypatch.setattr(safe_fetch.files.os, "replace", lambda a, b: (calls.append("replace"), real_replace(a, b))[1])
     await safe_fetch.download(URL, tmp_path / "clip.mp4", 1000, ACCEPT)
     assert calls == ["fsync", "replace"]
     assert os.stat(tmp_path / "clip.mp4").st_mode & 0o777 == 0o600
@@ -343,7 +346,7 @@ async def test_full_disk_is_a_retryable_disk_error_and_removes_the_partial_file(
     def full(fd):
         raise OSError(errno.ENOSPC, "plus de place")
 
-    monkeypatch.setattr(safe_fetch.os, "fsync", full)
+    monkeypatch.setattr(safe_fetch.files.os, "fsync", full)
     error = await _refused(tmp_path, URL, safe_fetch.FetchError, "disk")
     assert error.retryable
 
@@ -355,7 +358,7 @@ async def test_failed_rename_is_a_disk_error_and_removes_the_partial_file(monkey
     def refuse(src, dst):
         raise PermissionError(errno.EACCES, "refusé")
 
-    monkeypatch.setattr(safe_fetch.os, "replace", refuse)
+    monkeypatch.setattr(safe_fetch.files.os, "replace", refuse)
     error = await _refused(tmp_path, URL, safe_fetch.FetchError, "disk")
     assert not error.retryable
 
@@ -372,8 +375,15 @@ async def test_accept_given_as_a_string_is_a_type_error(monkeypatch, tmp_path):
 async def test_external_cancel_propagates_and_removes_the_partial_file(monkeypatch, tmp_path):
     server = Server(monkeypatch, chunks=[b"x" * 10] * 50, delay=0.02)
     task = asyncio.create_task(safe_fetch.download(URL, tmp_path / "clip.mp4", 1000, ACCEPT))
-    while server.served < 3:
-        await asyncio.sleep(0.01)
+    try:
+        async with asyncio.timeout(5):
+            while server.served < 3:
+                await asyncio.sleep(0.01)
+    except TimeoutError:
+        task.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await task
+        pytest.fail(f"{server.served} morceaux servis en 5 s, 3 attendus avant l'annulation")
     task.cancel()
     with pytest.raises(asyncio.CancelledError):
         await task
@@ -390,14 +400,6 @@ async def test_resolution_failure_is_host_not_found(monkeypatch, tmp_path, dns_e
     server = Server(monkeypatch, dns_error=dns_error)
     error = await _refused(tmp_path, URL, safe_fetch.HostNotFound, "unresolvable")
     assert error.retryable is retryable and server.requests == []
-
-
-@pytest.mark.asyncio
-async def test_webhook_keeps_temporary_dns_failure_as_unresolvable_without_retry(monkeypatch):
-    server = Server(monkeypatch, dns_error=socket.gaierror(socket.EAI_AGAIN, "réessayer"))
-    resp, reason, retry = await webhook._attempt("https://partner.example.test/x", b"{}", {"sign_secret": None}, {},
-                                                 "d", time.monotonic() + 5)
-    assert (resp, reason, retry) == (None, "url_refused:unresolvable", False) and server.requests == []
 
 
 @pytest.mark.asyncio

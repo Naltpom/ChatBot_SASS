@@ -182,7 +182,7 @@ export default function Drafts() {
   const [hidden, setHidden] = useState<number[]>([])
   const [err, setErr] = useState('')
   const first = useLoad(s => getProposalsPage(s))
-  const pages = useMorePages(first.data, c => getProposalsPage(scope, c), [scope])
+  const { sentinel, ...pages } = useMorePages(first.data, c => getProposalsPage(scope, c), [scope])
   const items = (pages.items || []).filter(p => !hidden.includes(p.id))
   const count = useLoad(s => getProposalCount(s))
   const mine = useLoad(s => getDrafts(s))
@@ -252,7 +252,7 @@ export default function Drafts() {
           {items.map(p => <Card key={p.id} p={p} canEdit={canEdit} onDismiss={() => dismiss(p)} />)}
         </section>
       )}
-      <div ref={pages.sentinel} />
+      <div ref={sentinel} />
       {pages.busy && <Skeleton h={80} />}
       {scheduling && <ScheduleSheet p={scheduling} onClose={() => setScheduling(null)}
                                     onDone={m => { setScheduling(null); setNote(m); mine.reload() }} />}

@@ -1,6 +1,6 @@
 import { createPortal } from 'react-dom'
 import { PlatformLogo } from './PlatformLogo'
-import { useEffect, useRef, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from 'react'
+import { useEffect, useLayoutEffect, useRef, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from 'react'
 import { Link } from 'react-router-dom'
 import { PLATFORM_LABEL, type GroupColor, type Platform, type TargetStatus } from '../api'
 import { STATUS, signed } from '../format'
@@ -102,7 +102,7 @@ export function Sheet({ title, onClose, children, labelledBy = 'sheet-title', de
 }) {
   const box = useRef<HTMLDivElement>(null)
   const close = useRef(onClose)
-  close.current = onClose
+  useLayoutEffect(() => { close.current = onClose })
   // Une seule fois à l'ouverture (onClose change à chaque rendu du parent : ne pas reprendre le focus).
   useEffect(() => {
     const prev = document.activeElement as HTMLElement | null

@@ -37,7 +37,8 @@ qu'on écrit dans `compte.json` (`diffusion.comptes_cm`), jamais l'`id`. Tiroirs
    - `org_id` : à omettre (mon tiroir) ; un ancien `3` est encore traduit (section 0).
    - `ref` (recommandé) : « compte/id » de la vidéo (le même que `infos.json` → `compte` + `id`). Relie la publication à
      sa vidéo du Drive (bibliothèque : « Programmée », fiche vidéo : lien Drive) et **refuse un doublon** : tant qu'une
-     publication non annulée porte cette référence, `409 {"code": "duplicate_ref", "post_id": …}` (réutiliser ce post).
+     publication non annulée porte cette référence, `409 {"detail": {"code": "duplicate_ref", "post_id": …, "message": "…"}}`
+     (réutiliser ce post ; corps d'erreur : section 2 bis, « Erreurs »).
      Une publication retirée par une personne garde sa référence (section 3, `POST /posts/{id}/targets`), sauf une
      référence `proto-cut/…` (clip de Clip Maker) : retirée ou annulée, elle la libère et le clip peut être reprogrammé.
    - `archive` (contes seulement) : `{dossier: "KHM-040 — Le Voleur", partie: "2"|"longue", id: "khm-040", titre: "Le Voleur"}`
@@ -91,19 +92,20 @@ qu'on écrit dans `compte.json` (`diffusion.comptes_cm`), jamais l'`id`. Tiroirs
 3. `PUT /posts/{id}/cover` (facultatif ; JPEG/PNG ≤ 8 Mo) → couverture Instagram (`cover_url`) ; gardée sur le serveur jusqu'à la publication (`GET /posts/{id}` → `has_cover`), renvoyable tant que la cible Instagram n'est pas partie
 4. `POST /posts/{id}/submit` → vérifie la vidéo pour chaque compte, puis programme.
 
-## 2 bis. Photo, carrousel, story (Instagram, Page Facebook) ou son (podcast) (`kind`, user story 48, 04/12/2026)
-`POST /posts` prend `kind` : `"video"` (défaut, tout ce qui précède), `"image"`, `"carousel"`, `"story"` (et `"text"`
-pour Threads et Facebook). **Lire d'abord `GET /config` → `post_kinds`** (`{nature: [plateformes]}`) : une plateforme
-absente de la liste d'une nature la refuse (400 « Instagram : impossible de publier … »). Aujourd'hui :
+## 2 bis. Photo, carrousel, story (Instagram, Page Facebook) ou son (podcast) (`kind`)
+`POST /posts` prend `kind` : `"video"` (défaut, tout ce qui précède), `"image"`, `"carousel"`, `"story"`, `"audio"` (et
+`"text"` pour Threads et Facebook). **Lire `GET /config` → `post_kinds`** (`{nature: [plateformes]}`) : une plateforme
+absente de la liste d'une nature la refuse (400 « Instagram : impossible de publier … »). Relire `post_kinds` avant
+de choisir une nature : il dit quelles natures sont publiables sur quelle plateforme (exemple de réponse :
 `image: [instagram, threads, facebook]`, `carousel: [instagram, threads, facebook]`, `story: [instagram, facebook]`,
-`audio: [podcast]`.
-Une ancienne app qui ne connaît pas une nature (`story`) l'ignore. Limites Instagram dans `GET /config` :
-`instagram_image_max_bytes` (8 Mo), `instagram_carousel_max` (10), `instagram_story_max_sec` (60).
+`audio: [podcast]`). Une app qui ne connaît pas une nature l'ignore. Limites Instagram dans `GET /config` :
+`instagram_image_max_bytes` (8 Mo), `instagram_carousel_max` (10), `instagram_story_max_sec` (60) ; Facebook :
+`facebook_image_max_bytes` (10 Mo) ; découpage : `part_size` (8 Mio).
 
 | nature | envoi | règles Instagram |
 |---|---|---|
 | `image` (photo du fil) | comme une vidéo : `file_name`, `video_size` (taille de l'image), `PUT /posts/{id}/parts/{n}`, `submit` | JPEG, PNG ou WebP, 8 Mo au plus (PNG et WebP convertis en JPEG par cm avant l'envoi ; transparence → fond blanc). Proportions 4:5 à 1.91:1 (sinon Instagram refuse : cible `FAILED`). Options : `caption`, `hashtags`, `collaborators` (`share_to_feed`, `thumb_offset_ms`, `PUT /cover` ignorés). |
-| `carousel` | `items: [{file_name, size}, …]` (pas de `video_size`) → réponse `{post_id, part_size, items: [{index, part_count}]}` ; chaque élément par `PUT /posts/{id}/items/{index}/parts/{n}` ; puis `submit` | 2 à **10** éléments pour Instagram (Threads : 20), photos et vidéos mélangées, dans l'ordre d'affichage ; photos comme ci-dessus ; vidéos MP4/MOV de 3 s à 15 min, 300 Mo. Une seule publication pour la limite de 100 par 24 h. Instagram recadre toutes les images comme la première. Options : `caption`, `hashtags`, `collaborators`. |
+| `carousel` | `items: [{file_name, size}, …]` (pas de `video_size`) → réponse `{post_id, part_size, part_count: 0, items: [{index, part_count}]}` ; chaque élément par `PUT /posts/{id}/items/{index}/parts/{n}` ; puis `submit` | 2 à **10** éléments pour Instagram (Threads : 20), photos et vidéos mélangées, dans l'ordre d'affichage ; photos comme ci-dessus ; vidéos MP4/MOV de 3 s à 15 min, 300 Mo. Une seule publication pour la limite de 100 par 24 h. Instagram recadre toutes les images comme la première. Options : `caption`, `hashtags`, `collaborators`. |
 | `story` | comme `image` : un seul fichier, photo **ou** vidéo (reconnue à ses premiers octets) | photo : 8 Mo ; vidéo MP4/MOV de **3 à 60 s**, 100 Mo. **Pas de légende ni de sticker** (lien, sondage, lieu, mention) : l'API ne le permet pas, `caption` est ignorée. Pas de `collaborators` (400). Visible 24 h. |
 | `audio` (podcast seulement) | comme `image` : un seul fichier son, `file_name`, `video_size` (taille du son), `PUT /posts/{id}/parts/{n}`, `submit` | ne s'applique pas : seule une cible `podcast` l'accepte (les autres plateformes : 400 « Instagram : impossible de publier un son seul. »). MP3, ou AAC dans un M4A, **gardé tel quel** dans le flux (tags ID3 posés sur le MP3) ; autre format ou fichier sans son → 400 au `submit` (« Son refusé : MP3 ou M4A attendu. », « Ce fichier n'a pas de son. »), post annulé. Sans fichier : 400 « Choisissez un son (MP3 ou M4A). ». |
 
@@ -115,20 +117,146 @@ Une ancienne app qui ne connaît pas une nature (`story`) l'ignore. Limites Inst
   tout de suite, la vidéo est suivie comme un Reel (`options.published_as: "story"`). WebP refusé par Facebook (et
   Threads).
 - Comptes Instagram en mode « routine » (sans connexion officielle) : photo, carrousel et story refusés (400 « …
-  demandent un compte connecté officiellement (pas la routine) ») ; le Reel part comme avant.
+  demandent un compte connecté officiellement (pas la routine) ») ; seul le Reel part par la routine.
 - Reel d'essai (`trial`) : vidéo seulement (400 « Instagram : seul un Reel peut être un Reel d'essai. »).
-- Erreurs : `kind` inconnu → 422 ; sans fichier → 400 « Choisissez une image. » / « Choisissez une photo ou une vidéo. » ;
-  nombre d'éléments hors limites → 400 « Instagram : un carrousel compte de 2 à 10 images ou vidéos. » ; photo trop
-  lourde (connue dès `POST /posts` pour `image`) → 400 « Instagram : image trop lourde (8 Mo maximum). » ; fichier
-  refusé au `submit` (format, durée de story, poids) → 400 avec le message, et le post est annulé (cibles `FAILED`,
-  `fail_reason: invalid_video`) : le recréer. Élément ou photo refusé par Instagram après l'envoi → cible `FAILED`,
-  « Instagram n'a pas pu traiter le fichier (format, durée, dimensions ou proportions refusés). ».
-- Suivi comme un Reel (`GET /posts/{id}`, section 3). Carrousel : la cible reste `PUBLISHING` tant que chaque élément
-  n'est pas prêt chez Instagram (`options.children` = conteneurs des éléments), puis cm crée le carrousel et le publie.
 - Après publication : la photo et le carrousel ont leur carte dans le planning (`GET /videos`, chiffres de la carte non
-  relevés pour l'instant : seuls les Reels ont des statistiques) ; la story n'en a pas (24 h, absente de la liste des
-  publications d'Instagram) : sa cible reste `PUBLISHED` avec son `url`. Ni archivage Drive ni `infos.json` pour ces
-  natures (vidéo seulement).
+  relevés : seuls les Reels ont des statistiques) ; la story n'en a pas (24 h, absente de la liste des publications
+  d'Instagram) : sa cible reste `PUBLISHED` avec son `url`. Ni archivage Drive ni `infos.json` pour ces natures (vidéo
+  seulement).
+
+### Désigner le compte d'une cible
+`account` = le `slug` de `GET /accounts` (section 1), jamais l'identifiant de la plateforme :
+- Instagram : `instagram:@<pseudo>` (ex. `instagram:@ghosthands.music`) ;
+- Page Facebook : `facebook:@<nom d'utilisateur de la Page>` (celui de `facebook.com/<nom>`) ; une Page sans nom
+  d'utilisateur prend son nom simplifié (minuscules, sans accents, tout caractère autre que lettre, chiffre, `.`, `_`
+  ou `-` remplacé par `-` : « Ghost Hands
+  Music » → `facebook:@ghost-hands-music`). L'identifiant de Page Meta (`page_id`) n'est **pas** accepté ici ;
+- le préfixe `<plateforme>:` et le `@` sont facultatifs (`"@ghost-hands-music"` sur une cible `facebook` suffit), la
+  casse est ignorée ;
+- ou `account_id` = l'`id` cm du compte dans `GET /accounts` (pas le `page_id`).
+Slug inconnu → 404 « Compte « facebook:@… » introuvable parmi vos comptes (voir GET /api/cm/accounts → slug). » ; deux
+comptes visibles de même slug → 409 (section 0).
+
+### Créer : `POST /posts`
+Champs : `kind`, `title` (obligatoire, 200 car. ; repris comme titre de la carte), `caption` (texte commun, 5 000 car.),
+`ref` (recommandé, refus des doublons comme en section 2), `targets` : `[{platform, account, scheduled_at, options}]`
+(`scheduled_at` UTC, `null` = dès le `submit`), et selon la nature :
+- `image`, `story` : `file_name` + `video_size` (taille du fichier en octets) ;
+- `carousel` : `items: [{file_name, size}, …]` dans l'ordre d'affichage (pas de `video_size`) ;
+- `text` : aucun fichier.
+
+Instagram, photo du fil, `POST /api/cm/posts` :
+```json
+{"kind": "image", "title": "Clair de lune — partition", "caption": "La partition est en ligne",
+ "file_name": "clair-de-lune.jpg", "video_size": 734512, "ref": "ghost-hands/cdl-photo",
+ "targets": [{"platform": "instagram", "account": "instagram:@ghosthands.music",
+              "scheduled_at": "2026-12-24T17:30:00Z",
+              "options": {"caption": "La partition est en ligne", "hashtags": ["piano"],
+                          "collaborators": ["pseudo"]}}]}
+```
+Réponse :
+```json
+{"post_id": 512, "part_size": 8388608, "part_count": 1}
+```
+Instagram, carrousel (et la même publication sur une Page Facebook, photos seulement), `POST /api/cm/posts` :
+```json
+{"kind": "carousel", "title": "Clair de lune — 3 pages", "caption": "Les trois pages",
+ "items": [{"file_name": "p1.jpg", "size": 734512}, {"file_name": "p2.png", "size": 912004},
+           {"file_name": "p3.jpg", "size": 655360}],
+ "ref": "ghost-hands/cdl-pages",
+ "targets": [{"platform": "instagram", "account": "instagram:@ghosthands.music", "scheduled_at": null,
+              "options": {"caption": "Les trois pages", "hashtags": ["piano"]}},
+             {"platform": "facebook", "account": "facebook:@ghost-hands-music", "scheduled_at": null,
+              "options": {"description": "Les trois pages"}}]}
+```
+Réponse :
+```json
+{"post_id": 513, "part_size": 8388608, "part_count": 0,
+ "items": [{"index": 0, "part_count": 1}, {"index": 1, "part_count": 1}, {"index": 2, "part_count": 1}]}
+```
+Story (Instagram ou Page Facebook ; aucun texte n'est envoyé, `caption` peut rester vide), `POST /api/cm/posts` :
+```json
+{"kind": "story", "title": "Story — Clair de lune", "file_name": "story.mp4", "video_size": 18874368,
+ "ref": "ghost-hands/cdl-story",
+ "targets": [{"platform": "instagram", "account": "instagram:@ghosthands.music",
+              "scheduled_at": "2026-12-24T17:30:00Z", "options": {}},
+             {"platform": "facebook", "account": "facebook:@ghost-hands-music",
+              "scheduled_at": "2026-12-24T17:30:00Z", "options": {}}]}
+```
+Réponse :
+```json
+{"post_id": 514, "part_size": 8388608, "part_count": 3}
+```
+Texte seul (Threads, Facebook) : `{"kind": "text", "title": …, "caption": "…", "targets": […]}`, sans fichier ; texte
+de la cible dans `options.text` (Threads) ou `options.description` et `options.link` (Facebook), sinon la `caption`
+commune. Réponse `{post_id, ready: true, post}` : programmé tout de suite, ni morceaux ni `submit`.
+
+Options par plateforme : Instagram `caption`, `hashtags`, `collaborators` (photo et carrousel ; story : aucune) ; Page
+Facebook `description`, `hashtags` (photo et carrousel ; story : aucune). Une option qui ne s'applique pas à la nature
+est ignorée, sauf `collaborators` sur une story Instagram et `trial` hors vidéo (400).
+
+### Envoyer les fichiers puis valider
+1. Morceaux de `part_size` octets, bruts, dans l'ordre (le dernier plus court) ; renvoyer un morceau déjà reçu est sans
+   effet, un morceau hors ordre → 409 « Morceaux reçus dans le désordre : relancez la publication. » :
+   - `image`, `story` : `PUT /posts/{id}/parts/{n}` (n = 0 … `part_count` − 1) ;
+   - `carousel` : `PUT /posts/{id}/items/{index}/parts/{n}` pour chaque élément (n = 0 … `items[index].part_count` − 1) ;
+   - réponse des deux routes : `{ok: true, received_bytes}` ; erreurs d'envoi : tableau « Erreurs » ci-dessous.
+2. `POST /posts/{id}/submit` : vérifie chaque fichier pour chaque compte (format, poids, durée), puis programme →
+   la publication `{id, ref, kind, item_count, status: "READY", …, targets: [{id, platform, account_id, account_name,
+   scheduled_at, options, status: "SCHEDULED", …}]}` (`item_count` : nombre d'éléments d'un carrousel, `null` sinon).
+   Garder `targets[].id` pour le suivi. Fichier incomplet → 409 « Le fichier n'a pas été entièrement reçu. » (carrousel :
+   « Les fichiers du carrousel n'ont pas tous été reçus. »), à compléter puis resoumettre.
+
+### Suivre
+`GET /posts/{id}` (section 3) → `targets[]` :
+- Instagram : `SCHEDULED` → `DISPATCHING` (prise en charge à l'heure) → `PUBLISHING` (conteneur envoyé à Instagram ; carrousel : `options.children` = conteneurs
+  des éléments, la cible y reste tant que chacun n'est pas prêt chez Instagram, puis cm crée le carrousel et le publie)
+  → `PUBLISHED` avec `external_id` et `url`.
+- Page Facebook : photo, plusieurs photos et story photo sont publiées en un seul passage à l'heure (`DISPATCHING` et
+  `PUBLISHING` ne durent qu'un instant) → `PUBLISHED` (`external_id`, `url`) ; story vidéo : `DISPATCHING` →
+  `PUBLISHING` (`options.published_as: "story"`, suivie comme un Reel) → `PUBLISHED`.
+- Échec : `FAILED` avec `fail_reason` et `error_message` (texte à montrer). Relancer : `POST /targets/{id}/retry`
+  (`{scheduled_at?}`, cible `FAILED` seulement, sinon 409) ; un carrousel renvoie ses éléments. Les fichiers d'une
+  photo, d'un carrousel ou d'une story ne sont pas archivés dans le Drive : une fois effacés du serveur (48 h après
+  l'échec), `retry` répond 409 « La vidéo n'est plus disponible : recréez la publication. ».
+
+### Limites
+Sources Meta : [Content Publishing](https://developers.facebook.com/docs/instagram-platform/content-publishing/) (CP),
+[IG User Media](https://developers.facebook.com/docs/instagram-platform/instagram-graph-api/reference/ig-user/media)
+(MEDIA), [Pages API, posts](https://developers.facebook.com/docs/pages-api/posts) (PP),
+[Page Stories API](https://developers.facebook.com/docs/page-stories-api) (PS). Constantes de cm :
+`api/src/services/instagram_service.py`, `api/src/services/facebook_service.py`, `api/src/services/cm_posts.py`
+(`CAROUSEL_MIN`).
+
+| plateforme | nature | limite appliquée par cm | source |
+|---|---|---|---|
+| Instagram | `image` | JPEG envoyé (PNG et WebP reçus, convertis en JPEG par cm) ; 8 Mo (`MAX_IMAGE_SIZE`) ; proportions 4:5 à 1.91:1 non vérifiées par cm (refus d'Instagram → `FAILED`) | MEDIA |
+| Instagram | `carousel` | 2 à 10 éléments (`CAROUSEL_MIN`, `CAROUSEL_MAX`) ; Meta en autorise 20, cm garde 10 ; photos et vidéos mélangées (vidéo : MP4/MOV, 3 s à 15 min, 300 Mo) ; compte pour **une** publication ; légende et collaborateurs sur le carrousel, pas sur les éléments | CP, MEDIA |
+| Instagram | `story` | une photo (JPEG, PNG ou WebP, convertie en JPEG par cm ; 8 Mo) ou une vidéo MP4/MOV de 3 à 60 s (`STORY_MIN_SEC`, `STORY_MAX_SEC`), 100 Mo (`STORY_MAX_VIDEO_SIZE`) ; aucune légende envoyée ; ni collaborateurs ni stickers (lien, sondage) | MEDIA, CP |
+| Instagram | toutes | 100 publications par compte sur 24 h glissantes, lues chez Instagram (`content_publishing_limit`) avant chaque envoi ; quota atteint → `FAILED`, « Ce compte a atteint la limite de 100 publications par 24 h. ». La section Carousel de la même page Meta dit 50 : contradiction de la documentation, le quota lu chez Instagram fait foi | CP |
+| Facebook | `carousel` | photos seulement (JPEG ou PNG, 10 Mo chacune), 2 à 10 (`CAROUSEL_MAX`, limite de cm : la documentation de `attached_media` n'en donne pas) | PP |
+| Facebook | `story` | une photo (JPEG ou PNG, 10 Mo) ou une vidéo MP4/MOV de 3 à 60 s (`STORY_MIN_SEC`, `STORY_MAX_SEC` ; le tableau de Meta dit 3 à 90 s, la durée effective est 60 s), 1 Go (`MAX_VIDEO_SIZE`, « Facebook : vidéo trop volumineuse (1 Go maximum). ») ; aucun texte | PS |
+
+### Erreurs
+Toute erreur a pour corps `{detail, code, message}` : le texte est dans `detail` (chaîne) et repris dans `message` ;
+`code` vient du statut HTTP (`bad_request`, `conflict`, `not_found`, `validation_error`, `rate_limited`…). Pour
+`duplicate_ref`, `detail` est un objet (`message` est alors un libellé générique) ; pour une 422, `detail` est la liste
+des erreurs de validation.
+
+| quand | réponse |
+|---|---|
+| `POST /posts`, `ref` déjà portée par une publication active | 409 `{"detail": {"code": "duplicate_ref", "post_id": …, "message": "Une publication active porte déjà la référence « … »."}}` (réutiliser ce post, ou lui ajouter une cible par `POST /posts/{id}/targets`) |
+| `POST /posts`, trop d'envois en cours dans le tiroir | 429 « Des vidéos sont déjà en cours d'envoi : attendez qu'elles se terminent. » |
+| `POST /posts`, `kind` inconnu | 422 (validation du corps) |
+| `POST /posts`, sans fichier | 400 « Choisissez une image. » (`image`) ; « Choisissez une photo ou une vidéo. » (`story`) |
+| `POST /posts`, nombre d'éléments hors limites de la plateforme | 400 « Instagram : un carrousel compte de 2 à 10 images ou vidéos. » ; « Facebook : un carrousel compte de 2 à 10 images ou vidéos. » (moins de 2 éléments : 400 « Un carrousel compte de 2 à 20 images ou vidéos. » ; plus de 20 : 422) |
+| `POST /posts`, photo du fil trop lourde (taille connue dès la création) | 400 « Instagram : image trop lourde (8 Mo maximum). » ; « Facebook : image trop lourde (10 Mo maximum). » |
+| `POST /posts`, collaborateurs sur une story Instagram | 400 « Instagram : pas de collaborateurs sur une story. » |
+| `submit`, fichier refusé (format, poids, durée de story, vidéo dans un carrousel Facebook) | 400 avec le message, par ex. « Instagram : image trop lourde (8 Mo maximum). », « Instagram : une story vidéo dure de 3 à 60 s. », « Facebook : une story vidéo dure de 3 à 60 s. », « Facebook : photos seulement dans un carrousel (pas de vidéo). » ; le post passe `CANCELLED` et ses cibles `FAILED` (`fail_reason: "invalid_video"`) : le recréer (sa `ref` est libérée) |
+| envoi d'un morceau (`PUT …/parts/{n}`) | 400 « Morceau hors limites. » (n au-delà du fichier) ; 400 « Taille du morceau {n} incorrecte ({x} octets, {y} attendus). » ; 409 « Morceaux reçus dans le désordre : relancez la publication. » |
+| `submit` d'une publication déjà validée | 409 « Cette publication a déjà été validée. » |
+| `POST /targets/{id}/retry` sur une cible qui n'est pas `FAILED` | 409 « Seule une publication en échec peut être relancée. » |
+| après l'envoi, élément ou photo refusé par Instagram | cible `FAILED`, « Instagram n'a pas pu traiter le fichier (format, durée, dimensions ou proportions refusés). » |
 
 ## 3. Suivre
 `GET /posts/{id}` → `targets[]` : `status` (`SCHEDULED`, `DISPATCHING`, `PUBLISHING`, `AWAITING_ROUTINE`,
@@ -176,7 +304,7 @@ envoyé** : la cible passe `MANUAL` (`notice` explique), la personne reçoit « 
 ### Poser une référence sur un post déjà créé : `PATCH /posts/{id}`
 `{ref: "<compte>/<id>", archive?: {dossier, partie, id, titre}}` : pour un post créé sans `ref` (ou pour poser le bloc
 `archive` d'un conte), **quel que soit son statut**, même déjà publié.
-- `ref` déjà portée par une autre publication active → `409 {"code": "duplicate_ref", "post_id": …}` ; format sans `/` → 400.
+- `ref` déjà portée par une autre publication active → `409 {"detail": {"code": "duplicate_ref", "post_id": …, "message": "…"}}` ; format sans `/` → 400.
 - Le post est ensuite rangé dans le Drive comme les autres (section 8), `infos.json` compris (statut et liens actuels).
 - Si sa vidéo n'est plus sur le serveur, l'archivage s'arrête en erreur (`archive.error` le dit) : renvoyer la vidéo.
 - Depuis le 03/12/2026, une vidéo publiée **sans** `ref` est archivée elle aussi (si l'espace a un Drive d'archivage) :
@@ -877,6 +1005,54 @@ ou `?media_id=<id du média>` (une vidéo du compte, quel que soit son âge) →
 - Correspondance avec `instagram.py droits` : `controle` ← `check_status` (`"inconnu (champ absent)"` si
   `field_present` est faux), `correspondances` ← `matches_found`, `titres` ← `titles`, `actions`, `sourdine` ← `muted`,
   `bloquee` ← `blocked`, `publie_le` ← `published_at`.
+
+**E. Versions d'essai d'un Reel côte à côte** : `GET /posts/{id}/variants/stats`, `id` étant la publication
+principale ou l'une de ses versions d'essai (`variant_of`) : même réponse dans les deux cas. Pas d'autre paramètre
+(l'espace est celui de la publication, `org_id` inutile). Code : `routers/cm.py` (`post_variants_stats`),
+`services/cm_trials.py` ; type de la réponse et règle de la meilleure valeur : `shared/cm-core/trial-compare.ts` ;
+tests `api/tests/test_cm_trials.py`. La fiche de publication du site et de l'app lit la même route.
+```json
+{"main_id": 812, "versions": [
+  {"n": 1, "post_id": 812, "target_id": 1530, "is_main": true, "account_id": 3, "account_name": "@ghosthands.music",
+   "status": "PUBLISHED", "scheduled_at": "2026-12-04T17:00:00Z", "published_at": "2026-12-04T17:00:41Z",
+   "url": "https://www.instagram.com/reel/…/", "external_id": "1801…", "video_id": 4402,
+   "thumbnail_url": "https://scontent…", "stats_updated_at": "2026-12-06T09:02:10Z",
+   "stats": {"views": 1840, "reach": 1502, "avg_watch_ms": 4300, "likes": 61, "shares": 4, "saves": 9, "comments": 3}},
+  {"n": 2, "post_id": 815, "target_id": 1533, "is_main": false, "status": "SCHEDULED", "published_at": null,
+   "video_id": null, "stats_updated_at": null, "stats": null, "…": "…"}]}
+```
+- Colonnes : une par cible Instagram en Reel d'essai (option `trial`) : V1 = la principale, puis les versions par id
+  de publication. Les autres cibles de la principale (TikTok, YouTube, Instagram sans essai) ne sont pas listées.
+  Publication sans Reel d'essai : `versions` vide ; principale seule : une version (rien à comparer, l'encart ne
+  s'affiche qu'à partir de deux).
+- `status` : statut de la cible Instagram de la version, celui du planning : `DRAFT`, `SCHEDULED`, `DISPATCHING`,
+  `PUBLISHING`, `AWAITING_ROUTINE`, `ROUTINE_CLAIMED`, `MANUAL`, `PUBLISHED`, `FAILED`. Une version annulée
+  (publication ou cible `CANCELLED`) n'est pas rendue.
+- `stats` : derniers chiffres de la carte `cm_videos` de la version (trouvée par `target_id`, sinon par compte et
+  `external_id`), les mêmes qu'en A. `stats: null` : version pas encore partie, ou publiée sans chiffres relevés.
+  Dans `stats`, `null` = Instagram n'a pas donné ce chiffre (pas encore relevé, ou jeu vide d'Instagram), à ne pas
+  lire comme 0 ; un 0 est un vrai 0. `video_id` renvoie à `GET /videos/{id}/sheet`.
+- Délai : Instagram prévient que les chiffres d'un média peuvent être retardés jusqu'à 48 h
+  ([insights d'un média](https://developers.facebook.com/docs/instagram-platform/reference/instagram-media/insights)) ;
+  la portée est estimée par Instagram.
+- Pas de « vues jusqu'au bout » : Meta ne donne aucune métrique de complétion pour un Reel ; `avg_watch_ms` (temps
+  moyen regardé) en tient lieu.
+- Pas d'abonnés gagnés : `follows` n'existe que pour le fil et les stories, pas pour un Reel, et la variation
+  d'abonnés du compte ne se répartit pas entre des versions publiées à la même heure.
+- Fraîcheur : `stats_updated_at` est remis à jour à chaque relevé horaire (j'aime et commentaires de tous les Reels),
+  alors que vues, portée et temps regardé ne sont relus qu'à leur tour (60 Reels par relevé, voir A) : sur un compte
+  de plusieurs centaines de Reels, ils peuvent dater de quelques heures de plus. Comparer des versions publiées à la
+  même heure, au même moment.
+- Droits : publication d'un autre tiroir ou inconnue : `404`. Tiroir partagé : seules les versions sur des comptes que
+  la personne voit sont rendues ; publication demandée dont aucun compte ne lui est visible : `404`. Lecture seule :
+  le rôle « Lecture seule » suffit. Rien n'est demandé à Instagram.
+
+Bilan d'un test (curl) :
+```
+curl -s -H "Authorization: Bearer $CM_SERVICE_TOKEN" https://cm.chapote.fr/api/cm/posts/812/variants/stats \
+  | jq -r '.versions[] | [("V" + (.n|tostring)), .status, .stats.views, .stats.reach, .stats.avg_watch_ms,
+           .stats.likes, .stats.shares, .stats.saves, .stats.comments, .stats_updated_at] | @tsv'
+```
 
 ## 12. KPI prédictifs des publications (04/12/2026, user story 55)
 Sonde : `GET /config` → `features.predictions`. Code : `services/cm_predictions.py`, `routers/cm_predictions.py` ;
