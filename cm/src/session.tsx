@@ -6,7 +6,7 @@
 import { ownerName } from './core/spaces.ts'
 import { appleWebClientId as readAppleWebClientId } from './core/sso.ts'
 import { sessionExpired } from './securite-logic'
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
   ALL, getAccounts, getCapabilities, getConfig, getGroups, getInvitations, getLaunchMe, getLaunchStatus, getMe, getSpaces,
   logout as apiLogout, logoutAll as apiLogoutAll, onSessionLost, publicConfig,
@@ -16,6 +16,8 @@ import { getIdentity, type Identity } from './api/parcours'
 import { t } from './i18n'
 import { disablePush } from './webpush'
 import { forgetGoogleAuto } from './components/GoogleButton'
+
+const useClientLayoutEffect = typeof document === 'undefined' ? useEffect : useLayoutEffect
 
 /** Session perdue en cours d'usage : la page de connexion l'explique (une fois). */
 export const EXPIRED_KEY = 'cm.session-expired'
@@ -197,7 +199,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   // Session perdue (401 sur un appel, voir api.ts) : une seule fois, on oublie la session ; les routes renvoient
   // alors vers /connexion?suite=<la page>, qui y ramène après la connexion.
   const meRef = useRef(me)
-  meRef.current = me
+  useClientLayoutEffect(() => { meRef.current = me })
   useEffect(() => {
     onSessionLost(() => {
       if (!sessionExpired(!!meRef.current, leaving.current)) return

@@ -6,7 +6,7 @@
 // reconnecte tout seul quelqu'un qui s'est déjà connecté avec Google sur ce navigateur. Même ID token, même route
 // (/api/auth/google). Encart refermé : Google attend de lui-même avant de le reproposer (rien à gérer ici).
 // Après « Se déconnecter », plus de reconnexion automatique sur ce navigateur jusqu'à la prochaine connexion.
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { googleLogin } from '../api'
 import { Msg } from './ui'
 import { getLang, t } from '../i18n'
@@ -70,9 +70,9 @@ export default function GoogleButton({ clientId, onResult, onCredential, text = 
   const [ready, setReady] = useState(false)
   const [err, setErr] = useState('')
   const cb = useRef(onResult)
-  cb.current = onResult
+  useLayoutEffect(() => { cb.current = onResult })
   const credCb = useRef(onCredential)
-  credCb.current = onCredential
+  useLayoutEffect(() => { credCb.current = onCredential })
 
   useEffect(() => {
     let alive = true
