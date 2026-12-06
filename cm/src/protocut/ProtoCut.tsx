@@ -1,6 +1,6 @@
 // Clip Maker (/clip-maker, app Clip) : une vidéo longue → des clips verticaux sous-titrés.
 // Rubriques selon les droits (core/clip-access.ts), choisies par le menu de Clip de la coque (`?onglet=`) : « Nouveau »
-// (fichier importé ; avec « recherche et liens », recherche YouTube triée par vues, Creative Commons par défaut,
+// (fichier importé, chaîne Twitch ; avec « recherche et liens », recherche YouTube triée par vues, Creative Commons par défaut,
 // tendances et lien collé), « Projets » (ceux de la personne), « Réglages » pour les admins de CM (Settings.tsx). La page
 // d'un projet est ProtoCutJob.tsx. Prototype pour des démos : textes en français seulement.
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
@@ -24,6 +24,7 @@ import {
 } from '../core/clip-access.ts'
 import { Heatmap, OptionsForm, SourceCard, useAutoSchedule, usePoll } from './parts'
 import SettingsTab from './Settings'
+import Twitch from './Twitch'
 import './protocut.css'
 import '../pages/settings/notifications.css'   // interrupteur .nt-switch
 
@@ -89,6 +90,7 @@ function NewTab({ settings, rights }: { settings: LaunchSettings | null; rights:
     <div className="col" style={{ gap: 14 }}>
       {quotaLines(settings?.quota).map(l => <QuotaNote key={l.text} line={l} />)}
       {!settings && <Skeleton h={44} />}
+      {settings && <Twitch settings={settings} admin={rights.admin} />}
       {settings && (canUseSource(rights, 'search')
         ? <Search onPick={setPick} upload={upload} />
         : <>{upload}<span className="small muted">Une vidéo de ton téléphone ou de ton ordinateur : Clip Maker en tire les meilleurs moments, en clips verticaux sous-titrés.</span></>)}
