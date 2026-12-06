@@ -128,7 +128,7 @@ une copie légère de la vidéo (`proxy.mp4`, 640 px, faite au téléchargement)
 moments en bandes : étirer, déplacer, « Ajouter ici »), une frise de détail (±20 s, mots de la transcription, bornes calées sur
 les mots), et un aperçu 9:16 dessiné en direct avec l'accroche, les sous-titres mot à mot et les zones des applis.
 Cadrage par moment : visage (au rendu), cadre fixe (glisser le cadre), cible (toucher la personne : suivie au rendu par
-`reframe.track_object`, voir « Suivi » plus bas), fond flou. Enregistré tout seul (`PUT /jobs/{id}/draft`) ; « Créer les clips » (`POST /finalize`)
+`reframe.track_object`, voir « Suivi » plus bas), qui parle (au rendu, voir « Cadrage Qui parle »), fond flou. Enregistré tout seul (`PUT /jobs/{id}/draft`) ; « Créer les clips » (`POST /finalize`)
 lance le rendu. Sur un projet fini, « Ajuster les moments » (`POST /review`) rouvre l'éditeur : seuls les moments changés
 sont rendus à nouveau. « Programmer » sur un clip ouvre « Nouvelle publication » avec la vidéo, le titre et la légende.
 
@@ -420,8 +420,9 @@ séparés, limites, coûts par personne : vraie base, vraie session), `api/tests
 règle sans base, routes sur une vraie base), `api/tests/test_protocut_ai_settings.py` et `api/tests/test_protocut_review.py`
 (réglages choisis par l'IA et relecture, Claude simulé), `api/tests/test_protocut_autoschedule.py` (programmation
 automatique : placement, contrôle de l'option, publications sur une vraie base, vraie vidéo, Claude simulé),
-`api/tests/test_protocut_derush.py` (dérush : détection, route, brouillon, rendu ffmpeg, Claude simulé) et
-`cm/src/protocut/logic.test.ts`.
+`api/tests/test_protocut_derush.py` (dérush : détection, route, brouillon, rendu ffmpeg, Claude simulé),
+`api/tests/test_protocut_speaker.py` (cadrage « Qui parle » : plan de coupe, activité de la bouche, repli, rendu ffmpeg)
+et `cm/src/protocut/logic.test.ts`.
 
 ## Mise en page par calques (cadrage « compose », 02/12/2026)
 
@@ -484,3 +485,45 @@ et formes libres (ci-dessous). Sous-titres et accroche toujours au-dessus.
 - **Éditeur** (`cm/src/protocut/Compose.tsx`) : zone prise réglée sur l'image source, place réglée sur l'aperçu 9:16
   (dessiné en direct comme le rendu), « Ajouter une zone » se trace sur l'image ; calques réordonnés par ↑/↓.
 - Le brouillon s'enregistre même incomplet ; « Créer les clips » refuse un cadrage « cible » sans cible ou « calques » sans calque.
+
+## Cadrage Qui parle (`layout: "speaker"`)
+
+Quand plusieurs personnes sont à l'image, le cadre 9:16 montre celle qui parle, et parfois une autre pour ses
+réactions, en plans fixes coupés comme au montage. Calculé au rendu par `api/src/protocut/speaker.py`.
+
+- **Valeur** : `speaker` est accepté partout où `layout` l'est (`POST /jobs`, `PUT /settings`, `POST /jobs/{id}/clips`,
+  `PATCH /jobs/{id}/clips/{cid}`, `PUT /jobs/{id}/draft`, `POST /finalize`, `POST /clips/{cid}/validate`) ; une valeur
+  inconnue reste refusée (422). Les réglages choisis par l'IA et le montage par calques ne le proposent pas.
+- **Personnes** : visages YuNet (avec le nez et les coins de la bouche, `reframe.Faces.landmarks`) sur des images de
+  360 px de haut, 6 par seconde, reliés d'une image à l'autre ; deux pistes jamais vues ensemble au même endroit sont la
+  même personne ; une personne vue sur moins de 30 % des images est écartée. Numérotées de gauche à droite (0 = la plus
+  à gauche).
+- **Qui parle** : activité de la bouche = différence d'une image à l'autre de la zone sous le nez entre les coins de la
+  bouche, moins celle du haut du visage (mouvement de la tête, lumière), moyennée sur chaque phrase (mots d'un même
+  segment Whisper, coupés aux silences de 0,5 s ou plus). La phrase va à la personne la plus active si elle dépasse la
+  suivante de × 1,3 ; sinon la personne d'avant garde la parole.
+- **Plan de coupe** (fonction pure, sans hasard : même entrée, même plan), durées comptées sur le temps du clip final
+  (passages coupés par le dérush retirés), coupes placées sur le temps de la source :
+  - R1 chaque plan dure au moins 2 s (le dernier aussi : pas de coupe à moins de 2 s de la fin) ;
+  - R2 une coupe tombe au début d'un mot gardé, jamais au milieu d'un mot ni dans un passage coupé ;
+  - R3 quand la parole change, coupe vers la nouvelle personne au début de sa phrase, repoussée au premier début de mot
+    où le plan en cours a 2 s ;
+  - R4 après 8 s de suite sur la même personne qui parle, plan de réaction de 2 à 3 s (au plus près de 2,5 s) sur une
+    autre personne (la dernière qui a parlé, sinon la plus à gauche), puis retour sur celle qui parle ; seulement si la
+    parole ne change pas pendant la réaction ni dans les 2 s qui suivent ; jamais en premier ni en dernier plan.
+- **Rendu** : les plans deviennent la liste `[(t, x du nez)]` de `reframe.crop_filter` (x = médiane du nez de la
+  personne sur le plan), comme les plans fixes du cadrage visage ; `frame.txt` les garde pour HyperFrames et la
+  miniature.
+- **Repli** : moins de deux personnes, aucune phrase mesurable ou vidéo illisible → mêmes plans que le cadrage `auto`.
+  Source verticale ou presque : fond flou, comme pour les autres cadrages.
+- **Plan gardé sur le clip** (rendu par `GET /jobs/{id}`) :
+  `clip.speaker_plan = {"persons": int, "shots": [{"start", "end", "person", "role": "speaker"|"reaction"}]}`,
+  secondes de la source, plans bout à bout du début à la fin du clip ; `shots` vide en repli (`persons` < 2, ou 0 pour
+  une source verticale). Présent seulement après un rendu en `speaker`, retiré au début de tout nouveau rendu du clip.
+  Le site et l'app n'ont rien à en afficher : c'est une trace pour la relecture et la QA.
+- **Écran** : simple choix « Qui parle » dans le cadrage du lancement et de chaque moment ; l'aperçu de l'éditeur reste
+  centré comme pour `auto`, avec le texte d'aide « Le cadre montre la personne qui parle, et parfois l'autre, au
+  rendu. ».
+- **Note du cadrage** (indicateurs) : comme `auto` (15/15, « Cadrage qui montre la personne qui parle au rendu. »).
+- **Temps** : une ligne `[qui parle] <n> personne(s), <n> plan(s), <s> s` par clip dans `log.txt` du projet. Mesure
+  locale : 4,2 s pour un moment de 60 s en 1280×720 avec deux visages.

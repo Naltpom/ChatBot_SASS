@@ -149,7 +149,9 @@ export function adviceOf(clip: Clip): string[] {
 
 export const IDEAS = ['Mets la personne qui parle en haut et l’action en bas', 'Incruste le visage en rond dans un coin',
   'Suis l’objet qui bouge et montre-le seulement quand il passe', 'Fond flou, vidéo entière au centre']
-export const EDIT_LAYOUTS: [Layout, string][] = [['auto', 'Visage'], ['fixed', 'Fixe'], ['track', 'Cible'], ['blur', 'Flou'], ['compose', 'Calques']]
+export const EDIT_LAYOUTS: [Layout, string][] = [['auto', 'Visage'], ['speaker', 'Qui parle'], ['fixed', 'Fixe'], ['track', 'Cible'], ['blur', 'Flou'], ['compose', 'Calques']]
+/** Cadrage montré par le studio : un cadrage qu'il ne propose pas (Gauche, Centre, Droite) s'y affiche en Visage. */
+export const editLayout = (layout: Layout | null | undefined): Layout => EDIT_LAYOUTS.find(([k]) => k === layout)?.[0] ?? 'auto'
 export const PLATFORM: Record<PlatformId, string> = { tiktok: 'TikTok', reels: 'Reels', shorts: 'Shorts' }
 /** L'accroche reste à l'écran les premières secondes du clip. */
 export const HOOK_SECONDS = 3.2
