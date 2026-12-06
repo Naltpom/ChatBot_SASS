@@ -20,6 +20,7 @@
 import type { Account, Config, CreatorInfo } from './api'
 import { PLATFORM_IDS, isPlatform, platformDef, platformsWhere, threadsLength, type Platform, type PostKind } from '../core/platforms.ts'
 import { EPISODE_PROBLEM_TEXT, EPISODE_TYPE_LABEL, EPISODE_TYPES, TITLE_MAX, episodeProblems, type EpisodeType } from '../core/podcast.ts'
+import { threadsKindDetails } from '../core/threads-kinds.ts'
 
 export * from '../core/platforms.ts'
 
@@ -78,6 +79,22 @@ const podcastDraft = (o: PodcastOpts, title: string, caption: string) => ({
   title: o.title || title, description: o.description || caption || title,
   episode_number: episodeNumber(o.episode), season_number: episodeNumber(o.season), episode_type: o.type,
 })
+
+// Valeur brute de la fiche, sans traduction : groupée à la française, comme le reste des textes de ce fichier.
+const frNumber = new Intl.NumberFormat('fr-FR')
+
+/** Sondage, texte long ou fil de posts Threads : choix, extrait et longueur, nombre de suites. */
+function threadsKindRows(o: Record<string, unknown>): [string, string][] {
+  const d = threadsKindDetails(o)
+  const out: [string, string][] = []
+  if (d.choices) out.push(['Choix du sondage', d.choices.map((c, i) => `${i + 1}. ${c}`).join(' · ')])
+  if (d.longText) {
+    if (d.longText.excerpt) out.push(['Texte long', d.longText.excerpt])
+    out.push(['Longueur du texte long', `${frNumber.format(d.longText.length)} / ${frNumber.format(d.longText.max)}`])
+  }
+  if (d.suites !== undefined) out.push(['Suites du fil', String(d.suites)])
+  return out
+}
 
 // ——— Forme d'une entrée ———
 
@@ -427,6 +444,7 @@ export const APP_PLATFORMS: { [P in Platform]: AppPlatform<OptsOf[P]> } = {
     sheet: {
       ownLabel: 'Texte',
       diffs: o => [
+        ...threadsKindRows(o),
         ...(o.reply_control && o.reply_control !== 'everyone' ? [['Qui peut répondre', THREADS_REPLY_LABEL[String(o.reply_control)] || String(o.reply_control)] as Row] : []),
         ...(o.topic_tag ? [['Sujet', String(o.topic_tag)] as Row] : []),
         ...(o.crossreshare_to_ig ? [['Story Instagram', o.crossreshare_to_ig_status === 'FAILED' ? 'Échec' : 'Oui'] as Row] : []),

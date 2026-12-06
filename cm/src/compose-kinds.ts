@@ -2,8 +2,8 @@
 // pure, testée par compose-kinds.test.ts. Les plateformes qui acceptent chaque nature viennent de /config (post_kinds) :
 // vidéo partout (podcast compris : cm en extrait le son), image sur Instagram, Threads et Facebook, texte sur Threads et
 // Facebook, carrousel sur Instagram et Threads, story sur Instagram, son (MP3 ou M4A) sur le podcast seul. Les problèmes
-// sont rendus en codes, traduits par l'écran. Sondage, texte long et fil de posts (Threads) : libellés pour l'affichage,
-// absents de KINDS.
+// sont rendus en codes, traduits par l'écran. Sondage, texte long et fil de posts (Threads) : absents de KINDS, proposés
+// seulement quand l'écran les passe à availableKinds.
 import type { PostKind } from './api'
 
 export const KINDS: PostKind[] = ['video', 'image', 'text', 'carousel', 'story', 'audio']
@@ -26,10 +26,13 @@ export function accountAccepts(postKinds: PostKinds, kind: PostKind, a: { platfo
 }
 
 /** Natures proposées : celles qu'au moins un de mes comptes accepte (la vidéo toujours). Une liste de plateformes
- *  (sans mode) suffit aussi. */
-export function availableKinds(postKinds: PostKinds, accounts: (string | { platform: string; mode?: string | null })[]): PostKind[] {
+ *  (sans mode) suffit aussi. `extra` : natures hors KINDS, ajoutées après elles aux mêmes conditions. */
+export function availableKinds(
+  postKinds: PostKinds, accounts: (string | { platform: string; mode?: string | null })[], extra: readonly PostKind[] = [],
+): PostKind[] {
   const list = accounts.map(a => (typeof a === 'string' ? { platform: a } : a))
-  return KINDS.filter(k => k === 'video' || list.some(a => accountAccepts(postKinds, k, a)))
+  return [...KINDS, ...extra.filter(k => !KINDS.includes(k))]
+    .filter(k => k === 'video' || list.some(a => accountAccepts(postKinds, k, a)))
 }
 
 const ext = (name: string) => (/\.([a-z0-9]+)$/i.exec(name)?.[1] || '').toLowerCase()

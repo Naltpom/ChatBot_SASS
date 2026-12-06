@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { accountAccepts, availableKinds, facebookFormat, isAudioFile, isImageFile, isWebpFile, kindAccepts, linkOk, mediaProblems, storyDurationOk, topicOk } from './compose-kinds.ts'
+import { isThreadsTextKind, THREADS_TEXT_KINDS } from './core/threads-kinds.ts'
 
 const KINDS = { video: ['tiktok', 'youtube', 'instagram', 'threads', 'facebook'], image: ['threads', 'facebook'], text: ['threads', 'facebook'], carousel: ['threads'] }
 const LIMITS = { imageMax: 10 * 2 ** 20, carouselMax: 20, carouselImageMax: 8 * 2 ** 20 }
@@ -114,4 +115,23 @@ test('story : une photo ou une vidéo ; WebP reconnu (Instagram seulement)', () 
   assert.equal(storyDurationOk(2), false)
   assert.equal(storyDurationOk(60), true)
   assert.equal(storyDurationOk(61), false)
+})
+
+const KINDS_TEXT = { ...KINDS_IG, video: [...KINDS.video, 'podcast'], audio: ['podcast'], poll: ['threads'], long_text: ['threads'], thread: ['threads'] }
+
+test('natures texte de Threads : jamais proposées sans être demandées, même annoncées par /config', () => {
+  assert.deepEqual(availableKinds(KINDS_TEXT, ['threads']), ['video', 'image', 'text', 'carousel'])
+  assert.deepEqual(availableKinds(KINDS_TEXT, ['instagram', 'threads', 'podcast']), ['video', 'image', 'text', 'carousel', 'story', 'audio'])
+})
+
+test('natures texte de Threads demandées : ajoutées après les autres pour un compte Threads seulement', () => {
+  assert.deepEqual(availableKinds(KINDS_TEXT, ['threads'], THREADS_TEXT_KINDS), ['video', 'image', 'text', 'carousel', 'poll', 'long_text', 'thread'])
+  assert.deepEqual(availableKinds(KINDS_TEXT, [{ platform: 'threads' }, { platform: 'facebook' }], THREADS_TEXT_KINDS),
+    ['video', 'image', 'text', 'carousel', 'poll', 'long_text', 'thread'])
+  for (const p of ['facebook', 'tiktok', 'youtube', 'instagram']) {
+    assert.deepEqual(availableKinds(KINDS_TEXT, [p], THREADS_TEXT_KINDS).filter(isThreadsTextKind), [], p)
+  }
+  assert.deepEqual(availableKinds(KINDS_TEXT, [], THREADS_TEXT_KINDS), ['video'])
+  assert.deepEqual(availableKinds(KINDS, ['threads'], THREADS_TEXT_KINDS), ['video', 'image', 'text', 'carousel'])
+  assert.deepEqual(availableKinds(undefined, ['threads'], THREADS_TEXT_KINDS), ['video'])
 })

@@ -1,8 +1,10 @@
 // Threads dans la Nouvelle publication : texte (500 caractères, un emoji compte pour plusieurs), qui peut répondre,
 // sujet, lien (texte seul), texte alternatif (image, carrousel), partage en story Instagram (crossreshare_to_ig).
+// Pas de texte propre au compte pour le sondage, le texte long et le fil.
 import { fmtDuration, fmtSize } from '../format'
 import { isWebpFile, KIND_LABEL, linkOk, topicOk } from '../compose-kinds'
 import { threadsLength } from '../core/platforms'
+import { isThreadsTextKind } from '../core/threads-kinds'
 import { t } from '../i18n'
 import { bool, Check, MB, OwnText, Section, str, type ComposerDef, type PanelBase, type PanelExtras } from './parts'
 
@@ -19,10 +21,12 @@ function ThreadsPanel({ account, o, busy, set, common, kind, config }: PanelBase
   const shareScope = !(account.missing_scopes || []).includes('threads_share_to_instagram')
   return (
     <Section title="Threads" aside={t('{kind} sur {name}', { kind: t(KIND_LABEL[kind]), name: account.name })}>
-      <OwnText label={t('Texte Threads')} value={o.text} common={common.caption || common.title} onChange={v => set({ text: v })} busy={busy} max={2200} />
-      <span className="field-hint" style={{ marginTop: -8, color: used > max ? 'var(--danger)' : undefined }}>
-        {t('{n} / {max} pour Threads (un emoji compte pour plusieurs caractères, 5 liens au plus).', { n: used, max })}
-      </span>
+      {!isThreadsTextKind(kind) && <>
+        <OwnText label={t('Texte Threads')} value={o.text} common={common.caption || common.title} onChange={v => set({ text: v })} busy={busy} max={2200} />
+        <span className="field-hint" style={{ marginTop: -8, color: used > max ? 'var(--danger)' : undefined }}>
+          {t('{n} / {max} pour Threads (un emoji compte pour plusieurs caractères, 5 liens au plus).', { n: used, max })}
+        </span>
+      </>}
       <label className="field">{t('Qui peut répondre')}
         <select className="select" value={o.reply} disabled={busy} onChange={e => set({ reply: e.target.value as ReplyControl })}>
           {REPLY_CONTROLS.map(([v, l]) => <option key={v} value={v}>{t(l)}</option>)}
@@ -59,14 +63,14 @@ export const threadsComposer: ComposerDef<ThreadsOpts> = {
       alt: str(v.alt_text) ?? b.alt, reply: rc && REPLY_CONTROLS.some(([x]) => x === rc) ? rc as ReplyControl : b.reply,
       igStory: bool(v.crossreshare_to_ig) ?? b.igStory }
   },
-  toApi: (th, _, kind) => ({ reply_control: th.reply, ...(th.text.trim() ? { text: th.text } : {}),
+  toApi: (th, _, kind) => ({ reply_control: th.reply, ...(th.text.trim() && !isThreadsTextKind(kind) ? { text: th.text } : {}),
     ...(th.topic.trim() ? { topic_tag: th.topic.trim().replace(/^#/, '') } : {}),
     ...(kind === 'text' && th.link.trim() ? { link: th.link.trim() } : {}),
     ...((kind === 'image' || kind === 'carousel') && th.alt.trim() ? { alt_text: th.alt.trim() } : {}),
     ...(th.igStory ? { crossreshare_to_ig: true } : {}) }),
   problems: (th, { kind, file, duration, config, caption, title, items }) => {
     const out: string[] = [], max = config?.threads_text_max || 500
-    if (threadsLength(th.text || caption || title) > max) out.push(t('texte trop long ({max} caractères au plus, un emoji compte pour plusieurs).', { max }))
+    if (!isThreadsTextKind(kind) && threadsLength(th.text || caption || title) > max) out.push(t('texte trop long ({max} caractères au plus, un emoji compte pour plusieurs).', { max }))
     if (!topicOk(th.topic)) out.push(t('sujet invalide (50 caractères au plus, sans point ni « & »).'))
     if (kind === 'text' && !linkOk(th.link)) out.push(t('lien invalide (adresse complète, commençant par https://).'))
     const maxSec = config?.threads_max_duration_sec || 300
@@ -76,7 +80,7 @@ export const threadsComposer: ComposerDef<ThreadsOpts> = {
     if ((kind === 'image' && file && isWebpFile(file)) || (kind === 'carousel' && items?.some(isWebpFile))) out.push(t('images JPEG ou PNG seulement sur Threads (pas de WebP).'))
     return out
   },
-  recap: (th, { kind, caption, title }) => [[t('Nature'), t(KIND_LABEL[kind])], [t('Texte'), (th.text || caption || title).trim() || '—'],
+  recap: (th, { kind, caption, title }) => [[t('Nature'), t(KIND_LABEL[kind])], [t('Texte'), ((isThreadsTextKind(kind) ? '' : th.text) || caption || title).trim() || '—'],
     [t('Qui peut répondre'), t(REPLY_CONTROLS.find(([v]) => v === th.reply)?.[1] || 'Tout le monde')],
     ...(th.topic.trim() ? [[t('Sujet'), th.topic.trim().replace(/^#/, '')] as [string, string]] : []),
     ...(kind === 'text' && th.link.trim() ? [[t('Lien'), th.link.trim()] as [string, string]] : []),
