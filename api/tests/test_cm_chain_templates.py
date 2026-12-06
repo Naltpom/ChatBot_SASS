@@ -1,12 +1,13 @@
-"""Modèles d'automatisation déclarés par les modules (services/bricks/*_templates.py) : contrôle, enregistrement tel
-quel, activation refusée seulement pour un champ à compléter, et catalogue d'un admin de CM sur une vraie base."""
+"""Modèles d'automatisation déclarés par les modules (services/bricks/*_templates.py, webhook.py) : contrôle,
+enregistrement tel quel, activation refusée seulement pour un champ à compléter, et catalogue d'un admin de CM sur une
+vraie base."""
 import pytest
 from fastapi import HTTPException
 
 from app_admins import make_admin
 
 from src.models.user import User
-from src.services import cm_bricks, cm_chain, cm_features, cm_tenant
+from src.services import cm_bricks, cm_chain, cm_chain_hooks, cm_features, cm_tenant
 from src.services.cm_bricks_check import check_template
 from src.services.cm_chain_vars import is_to_fill
 
@@ -14,11 +15,13 @@ cm_bricks.discover()
 
 KEYS = {"content.catch_up", "content.cross_post", "content.retry_then_notify", "content.views_alert",
         "content.low_alert", "account.milestone", "account.reconnect_me", "account.reconnect_member",
-        "account.storage_full", "content.library_autopost"}
+        "account.storage_full", "content.library_autopost", "webhook.notify_on_publish",
+        "webhook.publish_from_url"}
+PROVIDERS = ("content", "account", "webhook")
 
 
 def _declared() -> list[cm_bricks.Template]:
-    return [t for t in cm_bricks.templates() if t.provider in ("content", "account")]
+    return [t for t in cm_bricks.templates() if t.provider in PROVIDERS]
 
 
 def _usable() -> dict[str, cm_bricks.Brick]:
@@ -48,7 +51,12 @@ def _filled(node: object, bricks: dict[str, cm_bricks.Brick]) -> object:
     out = {k: _filled(v, bricks) for k, v in node.items() if k != "params"}
     if "params" in node:
         props = bricks[node["key"]].params.get("properties", {})
-        out["params"] = {k: _sample(props[k]) if is_to_fill(v) else v for k, v in node["params"].items()}
+        params = {k: _sample(props[k]) if is_to_fill(v) else v for k, v in node["params"].items()}
+        platform = params.get("platform")
+        # Un compte seul est contrôlé contre la plateforme du bloc.
+        out["params"] = {k: f"{platform}:1" if is_to_fill(node["params"][k]) and isinstance(platform, str)
+                         and props[k].get("type") == "string" and props[k].get("x-source") == "accounts" else v
+                         for k, v in params.items()}
     return out
 
 
@@ -60,7 +68,7 @@ def _has_to_fill(node: object) -> bool:
     return isinstance(node, list) and any(_has_to_fill(v) for v in node)
 
 
-def test_the_ten_templates_are_declared_and_pass_check():
+def test_the_templates_are_declared_and_pass_check():
     templates = _declared()
     assert {t.key for t in templates} == KEYS and len(templates) == len(KEYS)
     for t in templates:
@@ -111,6 +119,24 @@ def test_catch_up_is_the_ca7_rule():
     }
 
 
+def test_publish_from_url_drafts_the_hooked_video_on_three_platforms():
+    t = next(x for x in _declared() if x.key == "webhook.publish_from_url")
+    fill = cm_bricks.to_fill()
+    assert t.title == "Vidéo reçue par webhook → Instagram, TikTok, YouTube"
+    assert t.definition["trigger"] == {"key": "chain.hook.received", "version": 1, "params": {
+        "url_vars": ["video_url"], "text_vars": ["title", "caption"]}}
+    first, tiktok, youtube = (s["params"] for s in t.definition["steps"])
+    assert all(s["key"] == "content.post.publish" for s in t.definition["steps"])
+    assert first == {"platform": "instagram", "kind": "video", "account": fill, "source": "url",
+                     "media_url": "{{hook.video_url}}", "title": "{{hook.title}}", "caption": "{{hook.caption}}",
+                     "when": "draft"}
+    assert (tiktok["platform"], tiktok["source"], tiktok["post"], tiktok["tiktok_mode"], tiktok["account"]) == (
+        "tiktok", "post", "{{steps.1.post.id}}", "draft", fill)
+    assert (youtube["platform"], youtube["source"], youtube["post"], youtube["youtube_made_for_kids"]) == (
+        "youtube", "post", "{{steps.1.post.id}}", fill)
+    assert tiktok["when"] == youtube["when"] == "draft"
+
+
 async def _admin(db) -> tuple[User, object]:
     u = User(email="admin@example.test", hashed_password="x", name="Test", is_active=True)
     db.add(u)
@@ -125,11 +151,28 @@ def _by_key(catalog: dict) -> dict[str, dict]:
 
 @pytest.mark.real_db
 @pytest.mark.asyncio
-async def test_a_cm_admin_gets_the_ten_templates_available(pg_session):
+async def test_a_cm_admin_gets_the_templates_available(pg_session):
     u, tenant = await _admin(pg_session)
     templates = _by_key(await cm_chain.catalog_for(pg_session, u, tenant, "en"))
     assert set(templates) == KEYS and all(t["missing"] == [] for t in templates.values())
     assert templates["content.catch_up"]["title"] == "Catch-up"
+    assert templates["webhook.publish_from_url"]["title"] == "Video received by webhook → Instagram, TikTok, YouTube"
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_a_rule_from_publish_from_url_only_takes_a_signed_webhook(pg_session):
+    u, tenant = await _admin(pg_session)
+    t = next(x for x in _declared() if x.key == "webhook.publish_from_url")
+    rule = await cm_chain.create_rule(pg_session, u, tenant, title=t.title, definition=t.definition)
+    with pytest.raises(HTTPException) as e:
+        await cm_chain_hooks.create(pg_session, tenant, rule.id, "token")
+    assert (e.value.status_code, e.value.detail["code"]) == (422, "signed_required")
+    hook, shown = await cm_chain_hooks.create(pg_session, tenant, rule.id, "signed")
+    assert hook.mode == "signed" and shown["secret"]
+    with pytest.raises(HTTPException) as e:
+        await cm_chain_hooks.update(pg_session, tenant, rule.id, mode="token")
+    assert (e.value.status_code, e.value.detail["code"]) == (422, "signed_required")
 
 
 @pytest.mark.real_db

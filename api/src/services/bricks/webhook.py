@@ -1,5 +1,5 @@
 """Brique « appeler une URL » (`webhook.url.call`) : POST JSON signé vers une autre application, avec les secrets du
-tiroir (cm_chain_secrets), et son modèle. Contrat : docs/CM_CHAIN_HOOKS.md, « Appels sortants ».
+tiroir (cm_chain_secrets), et ses modèles. Contrat : docs/CM_CHAIN_HOOKS.md, « Appels sortants ».
 
 Raisons d'un échec, en codes courts : `url_refused:<not_https|port|private_ip|hooks_path|redirect|unresolvable|
 invalid>`, `http_failed:<statut|timeout|unreachable|too_large|invalid_body>`, `secret_missing:<sign_secret|
@@ -265,5 +265,35 @@ b.template(
         "steps": [{"key": KEY, "version": 1, "params": {"url": b.to_fill(), "fields": {
             "title": "{{trigger.post.title}}", "platform": "{{trigger.target.platform}}",
             "account": "{{trigger.target.account}}", "url": "{{trigger.target.url}}"}}}],
+    },
+)
+
+b.template(
+    "webhook.publish_from_url", provider="webhook", jobs=("video_creator", "social_media_manager", "agency"),
+    title="Vidéo reçue par webhook → Instagram, TikTok, YouTube",
+    title_en="Video received by webhook → Instagram, TikTok, YouTube",
+    description="Quand une autre application appelle le webhook signé avec l'adresse d'une vidéo, son titre et sa "
+                "légende, télécharger la vidéo et préparer un Reel Instagram, un brouillon TikTok et un Short "
+                "YouTube, en brouillon à valider au prochain créneau libre.",
+    description_en="When another app calls the signed webhook with a video's address, title and caption, download "
+                   "the video and prepare an Instagram Reel, a TikTok draft and a YouTube Short, as a draft to "
+                   "approve at the next free slot.",
+    gain="Une vidéo produite ailleurs arrive prête à valider sur trois réseaux.",
+    gain_en="A video made elsewhere arrives ready to approve on three networks.",
+    definition={
+        "trigger": {"key": "chain.hook.received", "version": 1, "params": {
+            "url_vars": ["video_url"], "text_vars": ["title", "caption"]}},
+        "steps": [
+            {"key": "content.post.publish", "version": 1, "params": {
+                "platform": "instagram", "kind": "video", "account": b.to_fill(), "source": "url",
+                "media_url": "{{hook.video_url}}", "title": "{{hook.title}}", "caption": "{{hook.caption}}",
+                "when": "draft"}},
+            {"key": "content.post.publish", "version": 1, "params": {
+                "platform": "tiktok", "kind": "video", "account": b.to_fill(), "source": "post",
+                "post": "{{steps.1.post.id}}", "when": "draft", "tiktok_mode": "draft"}},
+            {"key": "content.post.publish", "version": 1, "params": {
+                "platform": "youtube", "kind": "video", "account": b.to_fill(), "source": "post",
+                "post": "{{steps.1.post.id}}", "when": "draft", "youtube_made_for_kids": b.to_fill()}},
+        ],
     },
 )

@@ -179,6 +179,19 @@ fond (`source` = `url`, « Source `url` »), ou ajoutée à une publication exis
 par plateforme, le premier crée la publication, les suivants la complètent (`source` = `post`,
 `post` = `{{steps.1.post.id}}`). Brique `publish`, version 1, coût `Cost({"ig_publish": 1, "youtube_upload": 1})`.
 
+Exemple, le modèle `webhook.publish_from_url` (« Vidéo reçue par webhook → Instagram, TikTok, YouTube »,
+`api/src/services/bricks/webhook.py`) : déclencheur `chain.hook.received` (`url_vars` `["video_url"]`, `text_vars`
+`["title", "caption"]`), puis trois blocs, tous en `when` = `draft`, comptes à compléter :
+
+| bloc | `platform`, `kind` | `source` | autres paramètres |
+|---|---|---|---|
+| 1 | `instagram`, `video` (Reel) | `url` | `media_url` `{{hook.video_url}}`, `title` `{{hook.title}}`, `caption` `{{hook.caption}}` |
+| 2 | `tiktok`, `video` | `post` (`{{steps.1.post.id}}`) | `tiktok_mode` `draft` |
+| 3 | `youtube`, `video` | `post` (`{{steps.1.post.id}}`) | `youtube_made_for_kids` à compléter |
+
+La règle publie : son webhook n'accepte que le mode signé (docs/CM_CHAIN_HOOKS.md ; 422 `signed_required` en mode
+jeton, à la création comme au changement de mode).
+
 ### Paramètres
 
 Requis en **gras** (vérifiés seulement quand ils sont montrés).
