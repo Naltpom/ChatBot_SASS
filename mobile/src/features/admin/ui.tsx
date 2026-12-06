@@ -20,7 +20,7 @@ export const SECTIONS: { key: string; to: string; label: string; icon: IconName;
   { key: 'notifications', to: '/admin/notifications', label: 'Niveaux des notifications', icon: 'bell', color: GROUP_HEX.orange },
   { key: 'legal', to: '/admin/legal', label: 'Textes légaux', icon: 'shield', color: GROUP_HEX.indigo },
   { key: 'rgpd', to: '/admin/rgpd', label: 'RGPD : effacer un compte', icon: 'trash', color: GROUP_HEX.red },
-  { key: 'proto-cut', to: '/clip', label: 'Proto Cut', icon: 'video', color: GROUP_HEX.pink },
+  { key: 'proto-cut', to: '/clip', label: 'Clip Maker', icon: 'video', color: GROUP_HEX.pink },
 ]
 
 export function useToneColor() {

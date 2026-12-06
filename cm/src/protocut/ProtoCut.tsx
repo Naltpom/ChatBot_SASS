@@ -49,8 +49,9 @@ export default function ProtoCut() {
   const [params] = useSearchParams()
   const { me } = useSession()
   const [settings] = useLaunchSettings()
+  // Onglet choisi par la règle du menu de Clip (home-nav.ts) : `access` ne sert qu'aux sources de « Nouveau ».
+  const tab = clipTabOf(params.get('onglet'), clipRights({ appsClip: true, admin: me?.is_superadmin }))
   const rights = clipRights({ appsClip: true, admin: me?.is_superadmin, access: settings?.access })
-  const tab = clipTabOf(params.get('onglet'), rights)
   return (
     <div className="pc">
       <div className="page-head">
