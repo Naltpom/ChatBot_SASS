@@ -95,7 +95,7 @@ Ordre de grandeur : **~18 200 LOC Python** (backend) · **~19 600 LOC TS/React**
 ### 4.3 Connaissances / RAG
 | Feature | Statut | Preuve |
 |---|---|---|
-| Indexation pages web (fetch httpx anti-SSRF + parse) | ✅ | `kb_service.py:225`, `safe_fetch.py:113` |
+| Indexation pages web (fetch httpx anti-SSRF + parse) | ✅ | `kb_service.py:225`, `services/safe_fetch/fetch.py` |
 | Sitemap (gère l'index WordPress/Yoast, cap 30 pages) | ✅ | `kb_service.py:96-211` |
 | Ingestion PDF (pypdf, magic-byte, cap 10 Mo/100 p.) | ✅ | `kb_service.py:142-156`, `routers/kb.py:98-128` |
 | FAQ / saisie manuelle | 🟡 | `routers/kb.py:81` — implémenté comme **« texte libre »** chunké, pas un éditeur Q/R structuré |

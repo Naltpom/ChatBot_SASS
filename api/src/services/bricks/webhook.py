@@ -152,7 +152,8 @@ async def _attempt(url: str, body: bytes, secrets: dict, headers: dict, delivery
             try:
                 ip = await safe_fetch.resolve_public_ip(url)
             except safe_fetch.FetchError as e:
-                refused = "unresolvable" if isinstance(e, safe_fetch.HostNotFound) else "private_ip"
+                refused = ("unresolvable" if isinstance(e, safe_fetch.HostNotFound)
+                           else "private_ip" if isinstance(e, safe_fetch.NotPublic) else "invalid")
                 return None, f"{URL_REFUSED}:{refused}", False
             resp = await safe_fetch.signed_post(url, body, secrets["sign_secret"], delivery=delivery, ip=ip,
                                                 max_chars=RESPONSE_MAX + _READ_MARGIN, headers=headers,
