@@ -97,6 +97,35 @@ Code : `api/src/protocut/router.py` (dépendances `clip_person`, `relay_person`,
   `instructions`, `sub_bottom`, `sub_side`, `hook_top`, `max_source_min`) : ni clé ni indice, ni modèles de Claude,
   ni relais du PC, ni limites `guest_*`. Le modèle de Claude d'un invité est toujours celui des réglages.
 - `GET /status` : `{tools, ready}` pour un invité ; `disk` et `dir` en plus pour un admin.
+- **Plan de cadrage gardé sur le clip** (`clip.frame_plan`, rendu par `GET /jobs/{id}` avec le clip) : le cadrage
+  réellement rendu, pour montrer sur la vidéo d'origine ce que le clip garde.
+  ```
+  frame_plan = {
+    "source": {"w": int, "h": int},           # taille de la source (rotation appliquée)
+    "kind": "crop" | "whole" | "compose",
+    "shots": [[t, x], ...],                   # "crop" seulement
+    "fixed_size": true,                       # "compose" seulement, si le repli taille fixe a servi
+    "kept": [[a, b], ...],                    # seulement avec des coupes actives
+    "settings": {"start", "end", "layout", "crop_x", "target", "composition", "derush", "cuts"}
+  }
+  ```
+  - `kind` : « crop » = recadrage 9:16 (Visage, Qui parle et son repli sur Visage, Cible, Fixe, Gauche, Centre,
+    Droite) ; « whole » = vidéo entière sur fond flou (Flou, ou source verticale ou presque, largeur / hauteur < 0,75,
+    quel que soit le cadrage hors calques) ; « compose » = calques (`clip.composition` : zones et suivi sont dans le
+    clip).
+  - `shots` : la liste passée telle quelle à `reframe.crop_filter`, plans en escalier : `t` en secondes depuis
+    `start`, temps de la source (le plan `i` vaut de `t[i]` jusqu'au `t` suivant, le dernier jusqu'à la fin), `x` =
+    centre du cadre en part de la largeur de la source ; cadre de la hauteur entière de la source, au rapport 9:16.
+  - `fixed_size` : ffmpeg a refusé le zoompan d'un calque à taille suivie, le clip a été rendu avec `follow_size`
+    faux sur tous les calques.
+  - `kept` : passages gardés du dérush, ceux du rendu (`cut_timeline`, bords calés sur les images), secondes absolues
+    de la source ; absent sans coupe active.
+  - Ordre du rendu : recadrage sur la source, puis passages coupés retirés. Instant `t` du clip.mp4 → instant de la
+    source : `cuts.to_source(t, kept)` avec `kept`, sinon `start + t`.
+  - `settings` : les huit réglages de cadrage du clip au moment du rendu (avant le repli taille fixe), absents à
+    `null`. Le plan ne vaut pour le clip en cours que si ces huit valeurs sont égales aux siennes.
+  - Retiré au début de tout nouveau rendu du clip (comme `speaker_plan`) : un rendu en erreur n'en a pas. Un clip
+    rendu sans ce champ n'a pas de plan : l'éditeur retombe sur le cadre calculé d'après le clip.
 - Erreurs à afficher telles quelles (`detail.message`) et à reconnaître par `detail.code` : `clip_off` (403),
   `clip_relay_off` (403), `admin_only` (403, réglages, essais et dépenses), `clip_quota` (429). Un autre 403 sur ces
   routes réservées = 2FA de l'administration.
@@ -421,8 +450,8 @@ règle sans base, routes sur une vraie base), `api/tests/test_protocut_ai_settin
 (réglages choisis par l'IA et relecture, Claude simulé), `api/tests/test_protocut_autoschedule.py` (programmation
 automatique : placement, contrôle de l'option, publications sur une vraie base, vraie vidéo, Claude simulé),
 `api/tests/test_protocut_derush.py` (dérush : détection, route, brouillon, rendu ffmpeg, Claude simulé),
-`api/tests/test_protocut_speaker.py` (cadrage « Qui parle » : plan de coupe, activité de la bouche, repli, rendu ffmpeg)
-et `cm/src/protocut/logic.test.ts`.
+`api/tests/test_protocut_speaker.py` (cadrage « Qui parle » : plan de coupe, activité de la bouche, repli, rendu ffmpeg),
+`api/tests/test_protocut_render_plan.py` (plan de cadrage gardé sur le clip, ffmpeg simulé) et `cm/src/protocut/logic.test.ts`.
 
 ## Mise en page par calques (cadrage « compose », 02/12/2026)
 
