@@ -1,8 +1,8 @@
 """content : état des téléchargements des publications créées depuis l'URL d'un fichier
 
 Revision ID: 83b8fb7e9109
-Revises: bb7c986cbf4c
-Create Date: 2027-01-31 10:00:00.000000
+Revises: 5f3a9c2e7d14
+Create Date: 2027-02-02 10:00:00.000000
 """
 from typing import Sequence, Union
 
@@ -11,7 +11,7 @@ from alembic import op
 
 
 revision: str = '83b8fb7e9109'
-down_revision: Union[str, None] = 'bb7c986cbf4c'
+down_revision: Union[str, None] = '5f3a9c2e7d14'
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
