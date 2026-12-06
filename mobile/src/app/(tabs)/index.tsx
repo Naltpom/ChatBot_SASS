@@ -116,7 +116,7 @@ function PlanningScreen() {
   // Changement de jour en glissant : les publications du jour tournent comme la face d'un octogone
   // (elles suivent le doigt, la face part de côté, la suivante arrive en tournant).
   const { width } = useWindowDimensions()
-  const turn = useRef(new Animated.Value(0)).current           // -1 … 1 : une face (45°)
+  const [turn] = useState(() => new Animated.Value(0))         // -1 … 1 : une face (45°)
   const radiusX = (Math.min(width, 820) / 2) / Math.tan(Math.PI / 8) // distance du centre de l'octogone
   const face = useMemo(() => ({
     opacity: turn.interpolate({ inputRange: [-1, 0, 1], outputRange: [0.35, 1, 0.35] }),
