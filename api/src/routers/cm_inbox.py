@@ -50,6 +50,7 @@ from src.services import cm_access
 from src.services import cm_service as cm
 from src.services import cm_flags
 from src.services import cm_inbox as inbox
+from src.services import cm_inbox_actions as actions
 from src.services import cm_keywords as kw
 from src.services import cm_paging as paging
 from src.services import platforms
@@ -57,7 +58,6 @@ from src.services.rate_limit import RateLimiter
 
 logger = logging.getLogger("cm.inbox")
 router = APIRouter(prefix="/api/cm", tags=["cm-inbox"], dependencies=[Depends(cm_launch_gate), Depends(_capture_account_scope)])
-reply_limiter = RateLimiter("rl:cmreply:", 300, 3600)
 sync_limiter = RateLimiter("rl:cminboxsync:", 12, 3600)
 # Relecture complète (POST /inbox/sync?full=1) : rappelée tant qu'il reste des vidéos, d'où une limite à part.
 full_sync_limiter = RateLimiter("rl:cminboxfull:", 30, 3600)
@@ -383,7 +383,7 @@ async def comment_thread(comment_id: int, org_id: Optional[int] = Query(None),
 
 
 class TextIn(BaseModel):
-    text: str = Field(min_length=1, max_length=2200)
+    text: str = Field(min_length=1, max_length=actions.MAX_TEXT)
 
 
 @router.post("/comments/{comment_id}/{action}")
@@ -391,45 +391,9 @@ async def comment_action(comment_id: int, action: Literal["reply", "hide", "priv
                          request: Request, body: Optional[TextIn] = None, org_id: Optional[int] = Query(None),
                          db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
     c, tenant, acc = await _comment(db, user, comment_id, org_id)
-    cm_access.require(tenant, "edit")
-    cm_access.require_account(tenant, c.platform, c.account_id, "edit")      # rôle par groupe partagé
-    service = _bearer(request) is not None
-    if action in ("reply", "private-reply") and service \
-            and await cm_flags.drawer_open(db, cm_flags.row_drawer(c)) \
-            and await cm_flags.reply_mode_of(db, c.id) == "never":
-        # Une routine ne répond jamais à un commentaire dont une étiquette dit « personne ne répond » ; un humain peut.
-        # Tiroir fermé (porte) : la routine ne voit ni ne retire les étiquettes, la garde ne s'applique pas.
-        raise cm_flags.http_error(cm_flags.FlagError("reply_blocked_by_flag"), status.HTTP_409_CONFLICT)
+    c = await actions.perform(db, tenant, c, acc, action.replace("-", "_"), body.text if body else None, actor=user.id,
+                              via="service" if _bearer(request) is not None else None)
     names = (await _tenant_index(db, tenant))[1]
-    if action == "ignore" and service:
-        # Jeton de service : rien n'est envoyé, le statut ne change pas ; « Traité MCP » (passé).
-        inbox.mark_agent(c, "skipped")
-        await db.commit()
-        return (await _with_flags(db, [inbox.comment_out(c, names)]))[0]
-    if action in ("ignore", "contacted", "reopen"):
-        if action == "reopen":
-            await inbox.unhide(db, c, acc)      # masqué : de nouveau visible sur la plateforme
-            if c.agent_action == "hidden":
-                # Masqué par un agent (jeton de service) puis remis à traiter par une personne : plus « masqué » ; noté
-                # « passé » par une personne pour que l'agent ne le masque pas de nouveau.
-                inbox.mark_agent(c, "skipped", "human", note="unhidden", force=True)
-        c.status = {"ignore": "ignored", "contacted": "contacted", "reopen": "new"}[action]
-        if action == "contacted" and (c.author_id or c.author):
-            # La personne est contactée : ses autres commentaires sur ce compte aussi.
-            from sqlalchemy import update
-            who = CmComment.author_id == c.author_id if c.author_id else CmComment.author == c.author
-            await db.execute(update(CmComment).where(CmComment.platform == c.platform, CmComment.account_id == c.account_id,
-                                                     who, CmComment.status == "new").values(status="contacted"))
-        await db.commit()
-        return (await _with_flags(db, [inbox.comment_out(c, names)]))[0]
-    if action in ("reply", "private-reply") and not (body and body.text.strip()):
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Écrivez la réponse.")
-    if acc is None:
-        raise inbox.pending("tiktok")
-    if not await reply_limiter.check(tenant.key):
-        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Beaucoup de réponses d'un coup : réessayez dans un moment.")
-    kind = {"reply": "reply", "hide": "hide", "private-reply": "private_reply"}[action]
-    c = await inbox.act(db, c, acc, kind, body.text.strip() if body else None, user.id, via="service" if service else None)
     return (await _with_flags(db, [inbox.comment_out(c, names)]))[0]
 
 
@@ -1075,7 +1039,7 @@ async def _send(db: AsyncSession, tenant: Tenant, platform: str, acc, conversati
     if body.attachment is not None and platform != "instagram":
         raise HTTPException(status.HTTP_400_BAD_REQUEST, {"code": "attachment_unsupported",
                                                           "message": "Pièce jointe : Instagram seulement."})
-    if not await reply_limiter.check(tenant.key):
+    if not await actions.reply_limiter.check(tenant.key):
         raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Beaucoup de messages d'un coup : réessayez dans un moment.")
     extra = {"attachment": body.attachment.model_dump()} if body.attachment is not None else {}
     mid = await platforms.get(platform).dm_send(db, acc, conversation_id, body.recipient_id, body.text or "", **extra)
@@ -1137,7 +1101,7 @@ async def dm_send_to(body: SendToIn, account_id: int, platform: str = Query("ins
     cm_access.require(tenant, "edit")
     acc = await _ig_account(db, tenant, account_id)
     cm_access.require_account(tenant, "instagram", acc.id, "edit")
-    if not await reply_limiter.check(tenant.key):
+    if not await actions.reply_limiter.check(tenant.key):
         raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Beaucoup de messages d'un coup : réessayez dans un moment.")
     mid = await platforms.get("instagram").dm_send_to(
         db, acc, body.recipient_id, body.text, body.attachment.model_dump() if body.attachment else None)
@@ -1171,7 +1135,7 @@ async def media_comment(body: MediaCommentIn, account_id: int, platform: str = Q
         raise inbox.pending("routine_api")
     if not caps["reply"]:
         raise inbox.pending("reconnect_ig" if caps.get("reconnect") else "comments_ig")
-    if not await reply_limiter.check(tenant.key):
+    if not await actions.reply_limiter.check(tenant.key):
         raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Beaucoup de réponses d'un coup : réessayez dans un moment.")
     return await platforms.get("instagram").comment_own_media(db, acc, body.media_id, body.text.strip(), body.pin)
 

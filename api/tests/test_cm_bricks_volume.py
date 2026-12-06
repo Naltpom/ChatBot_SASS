@@ -6,7 +6,7 @@ import pytest
 from sqlalchemy import text
 
 from src.core.time import utcnow
-from src.models.cm import POST_READY, T_SCHEDULED, CmAccountStat, CmPost, CmTarget, InstagramAccount
+from src.models.cm import POST_READY, T_SCHEDULED, CmAccountStat, CmComment, CmPost, CmTarget, InstagramAccount
 from src.models.user import User
 from src.services import cm_bricks
 from src.services.bricks import content_stats
@@ -74,6 +74,8 @@ async def test_every_poll_event_has_a_dedup(pg_session):
     db.add(CmTarget(post_id=post.id, platform="instagram", account_id=acc.id, status=T_SCHEDULED,
                     scheduled_at=now + timedelta(minutes=10)))
     acc.needs_reconnect = True
+    db.add(CmComment(owner_user_id=u.id, platform="instagram", account_id=acc.id, external_id="w1", author_id="a1",
+                     status="new", published_at=now - timedelta(hours=3), created_at=now - timedelta(hours=3)))
     await db.commit()
 
     polled = [b for b in cm_bricks.catalog() if isinstance(b.source, cm_bricks.Poll)]

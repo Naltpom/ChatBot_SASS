@@ -133,9 +133,9 @@ produisent, d'après `platforms.ALL` à chaque lecture (une plateforme ajoutée,
 | clé | plateformes | paramètres |
 |---|---|---|
 | `content.post.publish` | toutes | `platform` (enum, `x-kinds` = natures de chaque plateforme), `kind` (natures offertes), compte, contenu, heure, options de chaque plateforme à plat (`<plateforme>_<clé>`) : [CM_CHAIN_PLATFORMS.md](CM_CHAIN_PLATFORMS.md) §7 |
-| `community.comment.*`, `community.dm.send` | `has_inbox`, `supports_private_reply`, `supports_dm` | [CM_CHAIN_COMMUNITY.md](CM_CHAIN_COMMUNITY.md) §1 |
+| `community.comment.*`, `community.dm.send` | `has_inbox`, `supports_private_reply`, `supports_dm` | [CM_CHAIN_COMMUNITY.md](CM_CHAIN_COMMUNITY.md) §1 (actions), §4 (déclencheurs), §5 (conditions) |
 
-Toutes en version 1 ; celles de `community`, sans `run` et `available` faux, attendent leur service. `platform`
+Toutes en version 1 ; seule `community.dm.send`, sans `run` et `available` faux, attend son service. `platform`
 (`content.post.publish`, `community.dm.send`) est une énumération du registre. Options et réglages repris :
 [CM_CHAIN_PLATFORMS.md](CM_CHAIN_PLATFORMS.md).
 
