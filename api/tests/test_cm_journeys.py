@@ -472,7 +472,7 @@ async def test_purge_survives_failed_revocations(pg_session, parcours, tiktok, w
 
     async def _boom(*a, **k):
         raise ValueError("clé de chiffrement changée")
-    monkeypatch.setattr(cm_archive, "_revoke", _boom)
+    monkeypatch.setattr(cm_archive, "revoke", _boom)
     from src.services import tiktok_service as tt
     monkeypatch.setattr(tt, "revoke", _boom)
     prov = await pg_session.get(CmProvisional, u.id)
