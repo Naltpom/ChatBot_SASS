@@ -51,6 +51,8 @@ function lazyPage<T extends ComponentType<any>>(load: () => Promise<{ default: T
 }
 
 const Landing = lazyPage(() => import('./pages/Landing'))
+// Accueil en essai, comparé à la landing : noindex, et aucun lien n'y mène.
+const TestAccueil = lazyPage(() => import('./pages/TestAccueil'))
 const Login = lazyPage(() => import('./pages/auth/Login'))
 const Welcome = lazyPage(() => import('./pages/Welcome'))
 const Register = lazyPage(() => import('./pages/auth/Register'))
@@ -121,7 +123,7 @@ const JourneyPlanifier = lazyPage(() => import('./pages/parcours/Planifier'))
 const JourneyDiscussion = lazyPage(() => import('./pages/parcours/Discussion'))
 const JourneyCallback = lazyPage(() => import('./pages/parcours/shared').then(m => ({ default: m.JourneyCallback })))
 
-const PUBLIC = ['/', '/connexion', '/inscription', '/mot-de-passe-oublie', '/privacy', '/terms', '/cgv', '/avis', '/politique-ia', '/mentions-legales', '/fonctionnalites', '/vision',
+const PUBLIC = ['/', '/connexion', '/inscription', '/mot-de-passe-oublie', '/privacy', '/terms', '/cgv', '/avis', '/politique-ia', '/mentions-legales', '/fonctionnalites', '/vision', '/test-accueil',
   ...Object.values(JOURNEY_PATHS)]
 const HINT = 'cm.session'
 const hadSession = () => { try { return localStorage.getItem(HINT) === '1' } catch { return false } }
@@ -220,7 +222,7 @@ function Shell() {
     : (launchStatus?.maintenance ? 'maintenance' : 'app')
   useEffect(() => {
     if (mode !== 'app') return                    // pages de la liste d'attente et de maintenance : leur propre titre
-    if ((pathname === '/' && !me) || pathname === '/privacy' || pathname === '/terms' || pathname === '/cgv' || pathname === '/mentions-legales' || pathname === '/fonctionnalites' || pathname === '/vision' || pathname.startsWith("/promo")) return   // la landing, les pages légales, /fonctionnalites, /vision et /promo posent leur titre
+    if ((pathname === '/' && !me) || pathname === '/privacy' || pathname === '/terms' || pathname === '/cgv' || pathname === '/mentions-legales' || pathname === '/fonctionnalites' || pathname === '/vision' || pathname === '/test-accueil' || pathname.startsWith("/promo")) return   // la landing, les pages légales, /fonctionnalites, /vision, /test-accueil et /promo posent leur titre
     document.title = `${TITLES[pathname] ? t(TITLES[pathname]) + ' · ' : ''}Chapote CM`
   }, [pathname, me, mode])
 
@@ -286,6 +288,7 @@ function JourneyRoutes({ journey }: { journey: Journey }) {
         <Route path="/mentions-legales" element={<MentionsLegales />} />
         <Route path="/cgv" element={<Legal doc="sales" />} />
         <Route path="/fonctionnalites" element={<Fonctionnalites />} />
+        <Route path="/test-accueil" element={<TestAccueil />} />
         <Route path="/vision" element={<Vision />} />
         <Route path="/confirmer-email" element={<ConfirmEmail />} />
         {PLATFORM_IDS.filter(isOAuth).map(p => <Route key={p} path={`/${p}/callback`} element={<JourneyCallback platform={p} journey={journey} />} />)}
@@ -308,6 +311,7 @@ function Closed({ mode, me }: { mode: Exclude<Mode, 'app'>; me: boolean }) {
         <Route path="/politique-ia" element={<AiPolicy />} />
         {/* Page publique sans appel à l'API : lisible pendant la liste d'attente et la maintenance (référencement). */}
         <Route path="/fonctionnalites" element={<Fonctionnalites />} />
+        <Route path="/test-accueil" element={<TestAccueil />} />
         {/* Lit l'API publique, avec son contenu de repli si elle ne répond pas. */}
         <Route path="/vision" element={<Vision />} />
         {mode === 'waitlist' && <Route path="/avis" element={<Contact />} />}
@@ -326,6 +330,7 @@ function Pages({ me, ready }: { me: boolean; ready: boolean }) {
       <Suspense fallback={<Splash />}>
       <Routes>
         <Route path="/" element={<Landing />} />
+        <Route path="/test-accueil" element={<TestAccueil />} />
         <Route path="/connexion" element={<Login />} />
         <Route path="/inscription" element={<Register />} />
         {/* Liens des e-mails d'équipe communs à chapote.fr (email_service : /register, /app). */}
@@ -360,6 +365,7 @@ function Pages({ me, ready }: { me: boolean; ready: boolean }) {
       <Route path="/vision" element={<Suspense fallback={<Splash />}><Vision /></Suspense>} />
       {/* Plan de lancement (réservé au superadmin, contrôlé dans la page ; noindex). */}
       <Route path="/promo/*" element={<Suspense fallback={<Splash />}><Promo /></Suspense>} />
+      <Route path="/test-accueil" element={<Suspense fallback={<Splash />}><TestAccueil /></Suspense>} />
       <Route path="/bienvenue" element={<Suspense fallback={<Splash />}><Welcome /></Suspense>} />
       <Route path="/apps" element={<Suspense fallback={<Splash />}><AppsPortal /></Suspense>} />
       <Route element={<Layout fallback={<PageLoading />} />}>
