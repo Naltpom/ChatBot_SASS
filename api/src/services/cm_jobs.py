@@ -19,7 +19,8 @@
   parcours d'inscription arrivés au bout de leur temps (services/cm_provisional.purge_expired, chaque minute),
   relance de la liste d'attente une semaine après l'inscription (routers/cm_launch.remind_due, chaque heure),
   ticket envoyé après la confirmation de l'adresse et rappel de confirmation deux jours avant l'échéance (chaque
-  minute).
+  minute), validation des jetons Twitch exigée par Twitch une fois par heure et par chaîne
+  (services/twitch_service.validate_due).
 
 L'envoi et le suivi propres à chaque plateforme sont dans son adaptateur (services/platforms : `dispatch`,
 `follow`) ; ce module garde la prise en charge, les essais, les échecs et le planificateur.
@@ -82,6 +83,7 @@ from src.services import cm_service as cm
 from src.services import cm_temp_storage
 from src.services import cm_waitlist_purge
 from src.services import platforms
+from src.services import twitch_service
 from src.services.platforms import base as _platform_base
 # Repli TikTok (option fallback_draft) : constantes de l'adaptateur TikTok, ré-exportées (mêmes objets).
 from src.services.platforms.tiktok import DRAFT_FALLBACK_NOTICE, DRAFT_FALLBACK_REASONS  # noqa: F401
@@ -483,7 +485,7 @@ async def tick(db: AsyncSession) -> None:
     for step in (dispatch_due, follow_pending, refresh_instagram_tokens, sync_due, cleanup,
                  cm_library.detect_shared, cm_library.scan_due, cm_library.organize_published, cm_inbox.sync_due, cm_keywords.auto_due,
                  cm_archive.launch_due, cm_legal.send_due, cm_provisional.purge_expired, waitlist_reminders,
-                 cm_chain_engine.tick, housekeeping):
+                 cm_chain_engine.tick, twitch_service.validate_due, housekeeping):
         try:
             await step(db)
         except Exception:

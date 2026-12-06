@@ -566,7 +566,7 @@ WEB_SESSION_TTL = timedelta(days=1)       # session ouverte dans le navigateur d
 # Liste blanche de sécurité gardée littérale (contrat du registre, cm_mobile:500) : hôtes d'autorisation exacts
 # (accounts.google.com sert YouTube ET Google Drive) ; une plateforme ajoutée ne s'y ajoute jamais d'elle-même.
 WEB_HOSTS = ("accounts.google.com", "www.tiktok.com", "www.instagram.com", "threads.com", "www.threads.com",
-             "www.facebook.com")
+             "www.facebook.com", "id.twitch.tv")
 web_store = SingleUseTokens("rl:cmmobweb:", int(WEB_TTL.total_seconds()) + 30)
 web_limiter = RateLimiter("rl:cmmobweblink:", 60, 3600)
 

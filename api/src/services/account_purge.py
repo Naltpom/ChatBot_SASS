@@ -6,8 +6,9 @@ heure jusqu'à DELETION_DAYS jours au plus.
 Ordre, pour un compte (`purge_user`), sous un verrou par compte (chaque worker fait le ménage) :
 1. Révocations chez les plateformes, jetons déchiffrés en mémoire seulement : Apple (`account_deletion.revoke_apple`),
    TikTok, YouTube (`revoke_remote`), Google Drive : ses liens et ceux qu'elle a reliés dans le tiroir d'un autre,
-   ces derniers marqués déconnectés pour que le tiroir reconnecte son Drive. Une révocation TikTok, YouTube ou Drive
-   en échec est journalisée et n'arrête rien (comme pour les comptes provisoires) ; Apple, exigé par l'App Store,
+   ces derniers marqués déconnectés pour que le tiroir reconnecte son Drive ; ses chaînes Twitch de Clip Maker
+   (`twitch_service.revoke_remote`, lignes supprimées avec le compte). Une révocation TikTok, YouTube, Drive ou
+   Twitch en échec est journalisée et n'arrête rien (comme pour les comptes provisoires) ; Apple, exigé par l'App Store,
    repousse la purge à l'heure suivante jusqu'à APPLE_FORCE_AFTER, puis la purge se fait quand même et l'adresse
    RGPD est prévenue.
 2. Comptes réseau de la personne et de ses équipes : tout ce que cm garde sur eux, effacé par
@@ -43,6 +44,7 @@ from src.models.bot import Bot
 from src.models.cm import CmDriveLink, CmErasedData, CmGroup, CmGroupShare, CmPost, CmTransfer
 from src.models.cm_events import CmEvent
 from src.models.tiktok import TikTokAccount
+from src.models.twitch import TwitchAccount
 from src.models.user import (
     Invitation,
     Membership,
@@ -53,6 +55,7 @@ from src.models.user import (
 from src.services import cm_account_data, cm_archive, cm_group_avatars, platforms
 from src.services import cm_service as cm
 from src.services import tiktok_service as tt
+from src.services import twitch_service as tw
 from src.services.account_deletion import DELETION_DAYS, PRIVACY_EMAIL, revoke_apple
 from src.services.crypto import decrypt_secret
 from src.services.email_service import send_email
@@ -140,6 +143,12 @@ async def _revoke_drive(db: AsyncSession, user_id: int, org_ids: list[int], now:
     for link in (await db.execute(select(CmDriveLink).where(CmDriveLink.refresh_token_enc.in_(elsewhere)))).scalars():
         if not _in_tenant(link, user_id, org_ids):
             link.revoked_at, link.refresh_token_enc, link.error = now, "", cm_archive.REVOKED_MESSAGE
+
+
+async def _revoke_twitch(db: AsyncSession, user_id: int) -> None:
+    for acc in (await db.execute(select(TwitchAccount).where(TwitchAccount.owner_user_id == user_id)
+                                 .order_by(TwitchAccount.id))).scalars().all():
+        await _quietly("Twitch", user_id, tw.revoke_remote(acc))
 
 
 async def _revoke_tiktok(acc: TikTokAccount, now: datetime) -> None:
@@ -240,6 +249,7 @@ async def _purge_locked(db: AsyncSession, user_id: int, now: datetime) -> Outcom
         return "postponed"
     org_ids = await _owned_orgs(db, user_id)
     await _revoke_drive(db, user_id, org_ids, now)
+    await _revoke_twitch(db, user_id)
     await _erase_network_accounts(db, user_id, org_ids, now)
     user = (await db.execute(select(User).where(User.id == user_id, User.deletion_requested_at.is_not(None))
                              .with_for_update().execution_options(populate_existing=True))).scalar_one_or_none()
