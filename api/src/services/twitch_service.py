@@ -22,7 +22,7 @@ from __future__ import annotations
 
 import logging
 from datetime import datetime, timedelta, timezone
-from typing import Any, Optional
+from typing import Any, Callable, Optional
 from urllib.parse import urlencode, urlsplit
 
 import httpx
@@ -56,6 +56,9 @@ REFRESH_REFUSED_MESSAGE = "invalid refresh token"
 
 # Les tests y posent un httpx.MockTransport.
 _transport: Optional[httpx.AsyncBaseTransport] = None
+# Appelés avec l'id d'une chaîne qui vient d'être déconnectée : une feature qui garde des fichiers de la chaîne les
+# efface ici, sans que ce module ne l'importe.
+_disconnect_hooks: list[Callable[[int], None]] = []
 
 
 class TwitchError(Exception):
@@ -414,13 +417,24 @@ async def get_account(db: AsyncSession, user_id: int, account_id: int) -> Option
     return acc if acc is not None and acc.owner_user_id == user_id else None
 
 
+def on_disconnect(hook: Callable[[int], None]) -> None:
+    if hook not in _disconnect_hooks:
+        _disconnect_hooks.append(hook)
+
+
 async def disconnect(db: AsyncSession, acc: TwitchAccount) -> None:
-    """Jeton révoqué chez Twitch (un échec est journalisé et n'empêche rien), puis la chaîne est supprimée."""
+    """Jeton révoqué chez Twitch (un échec est journalisé et n'empêche rien), puis la chaîne est supprimée et les
+    fonctions de `on_disconnect` appelées (un échec est journalisé)."""
     await revoke_remote(acc)
     account_id, user_id = acc.id, acc.owner_user_id
     await db.delete(acc)
     await db.commit()
     logger.info("twitch : chaîne %s déconnectée par la personne %s", account_id, user_id)
+    for hook in _disconnect_hooks:
+        try:
+            hook(account_id)
+        except Exception:
+            logger.exception("twitch : nettoyage après la déconnexion de la chaîne %s", account_id)
 
 
 async def _validate_one(db: AsyncSession, acc: TwitchAccount) -> None:
