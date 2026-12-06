@@ -34,7 +34,7 @@ The processing of your data is described in the [Privacy Policy](/privacy).
 
 ## 6. Termination
 
-- You may stop at any time: disconnect your accounts and your Drive, and request the deletion of your account at [rgpd@chapote.fr](mailto:rgpd@chapote.fr).
+- You may stop at any time: disconnect your accounts and your Drive, or delete your account from Settings → My account → "Delete my account" (account closed immediately, data deleted within 7 days); you may also request the deletion at [rgpd@chapote.fr](mailto:rgpd@chapote.fr).
 - The publisher may suspend or close an account in the event of abuse or breach of these terms, after notifying you except in an emergency.
 - Files already archived in your Google Drive belong to you and remain there.
 

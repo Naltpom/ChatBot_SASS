@@ -419,7 +419,7 @@ async def delete_user(db: AsyncSession, user_id: int, *, expired: bool = True) -
     await db.flush()
     await _revoke_accounts(db, user_id)
     for link in await cm_archive.links_of(db, None, user_id):
-        await _quietly("Google Drive", user_id, cm_archive._revoke(link))
+        await _quietly("Google Drive", user_id, cm_archive.revoke(link))
     for post in (await db.execute(select(CmPost).where(CmPost.owner_user_id == user_id))).scalars().all():
         temp.discard(post)
     await db.execute(delete(User).where(User.id == user_id))

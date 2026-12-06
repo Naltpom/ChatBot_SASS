@@ -66,13 +66,13 @@ Data obtained through Google APIs is **never sold**, nor used for advertising or
 - **Videos and covers** on our servers: until all their posts are complete (48 more hours in case of failure, to allow a retry), and no more than 7 days while awaiting archiving in your Drive. Files archived in your Drive belong to you and remain there: you manage them yourself.
 - **Post history**: 12 months.
 - **Collected comments**: no more than 12 months; deleted as soon as the account concerned is disconnected.
-- **Account**: until it is deleted; all associated data is then deleted.
+- **Account**: until it is deleted; the associated data is then deleted **within 7 days**, except accounting records (music.chapote.fr orders and subscriptions, kept for 10 years under article L123-22 of the French Commercial Code) and what belongs to another person's team (posts created in their team, accounts connected in their space).
 
 ## 8. Revoking access and deleting your data
 
 - **Google Drive**: in Chapote CM, Library → "Storage" → **"Remove"**: the token is deleted, and the authorization is revoked with Google as soon as no other storage in your space uses that Google account. You can also remove access from your Google account: [myaccount.google.com/permissions](https://myaccount.google.com/permissions). Files already archived remain in your Drive.
 - **Social media**: Accounts page → "Disconnect", or from the platform's settings.
-- **Deletion of all your data**: write to [rgpd@chapote.fr](mailto:rgpd@chapote.fr). Deletion is carried out **within 7 days**.
+- **Deletion of all your data**: Settings → My account → **"Delete my account"**, in the app or on the website: the account is closed immediately and your data is deleted **within 7 days** ([details](https://chapote.fr/suppression-compte.html), in French). You can also write to [rgpd@chapote.fr](mailto:rgpd@chapote.fr); deletion is then carried out **within 7 days**.
 
 ### Instagram
 

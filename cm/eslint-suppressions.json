@@ -14,11 +14,6 @@
       "count": 1
     }
   },
-  "src/components/ChapoteAssistant.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
   "src/components/CommentCard.tsx": {
     "react-hooks/set-state-in-effect": {
       "count": 1
@@ -271,11 +266,6 @@
     }
   },
   "src/pages/parcours/shared.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "src/pages/settings/Notifications.tsx": {
     "react-hooks/set-state-in-effect": {
       "count": 1
     }
