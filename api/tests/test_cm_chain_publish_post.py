@@ -444,6 +444,6 @@ async def test_ca15_scheduled_event_of_an_added_target_does_not_start_the_rule_a
 
 async def test_catalog_offers_the_existing_post_source(env):
     params = _brick().params["properties"]
-    assert params["source"]["enum"] == ["asset", "text", "post"]
+    assert params["source"]["enum"] == ["asset", "text", "post", "url"]
     assert params["post"]["x-show-if"] == {"source": "post"} and params["post"]["x-var"] == "post"
-    assert params["title"]["x-show-if"] == {"source": ["asset", "text"]}
+    assert params["title"]["x-show-if"] == {"source": ["asset", "text", "url"]}

@@ -293,14 +293,37 @@ async def test_unexpected_error_fails_without_file_and_logs_only_the_post(monkey
     async def broken(url, dest, **kw):
         with open(dest, "wb") as f:
             f.write(DATA)
-        raise RuntimeError("bogue")
+        raise RuntimeError(url)
     monkeypatch.setattr(dl, "download", broken)
     with caplog.at_level(logging.ERROR, logger=dl.logger.name):
         await _run(factory, post_id, Clock())
     row = await _state(factory, post_id)
     assert row.state == "failed" and row.reason_code == "download_failed:unreachable" and os.listdir(media) == []
-    messages = [r.getMessage() for r in caplog.records if r.name == dl.logger.name]
-    assert len(messages) == 1 and str(post_id) in messages[0] and HOST not in messages[0]
+    records = [r for r in caplog.records if r.name == dl.logger.name]
+    assert len(records) == 1 and str(post_id) in records[0].getMessage() and "RuntimeError" in records[0].getMessage()
+    assert records[0].exc_info is None and HOST not in caplog.text
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_heartbeat_of_a_previous_attempt_does_not_move_the_next_one(monkeypatch, media, factory):
+    monkeypatch.setattr(dl, "HEARTBEAT_S", 0.01)
+    post_id, _ = await _post(factory, media)
+    before = await _state(factory, post_id)
+    async with factory() as db:
+        await db.execute(update(CmPostDownload).where(CmPostDownload.post_id == post_id).values(attempts=2))
+        await db.commit()
+
+    async def beat_for(attempt: int) -> None:
+        beat = asyncio.create_task(dl._heartbeat(post_id, attempt, factory))
+        await asyncio.sleep(0.2)
+        beat.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await beat
+    await beat_for(1)
+    assert (await _state(factory, post_id)).heartbeat_at == before.heartbeat_at
+    await beat_for(2)
+    assert (await _state(factory, post_id)).heartbeat_at > before.heartbeat_at
 
 
 @pytest.mark.real_db

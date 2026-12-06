@@ -377,6 +377,10 @@ async def test_submit_refuses_a_post_fed_from_an_address(pg_session, env):
     assert r.status_code == 409 and r.json()["detail"] == "Cette publication reçoit son fichier depuis une adresse."
     kept = await pg_session.get(CmPost, post.id, populate_existing=True)
     assert kept.status == "RECEIVING" and kept.media_path.endswith(".part") and env == []
+    await receive.finish(pg_session, tenant, u, kept)
+    async with _client(pg_session, u) as h:
+        r = await h.post(f"/api/cm/posts/{post.id}/submit")
+    assert r.status_code == 409 and r.json()["detail"] == "Cette publication a déjà été validée."
 
 
 @pytest.mark.real_db

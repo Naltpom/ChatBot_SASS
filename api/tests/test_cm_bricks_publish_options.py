@@ -144,9 +144,9 @@ def test_publish_brick_carries_flat_options():
     assert props["facebook_title"]["x-show-if"] == {"platform": "facebook", "kind": ["video"],
                                                     "facebook_format": ["auto", "video"]}
     assert props["youtube_category_id"]["default"] == "22"
-    assert set(publish.params["required"]) == {"platform", "kind", "account", "source", "asset", "post", "title",
-                                               "when", "scheduled_at", "tiktok_mode", "youtube_made_for_kids",
-                                               "facebook_format"}
+    assert set(publish.params["required"]) == {"platform", "kind", "account", "source", "asset", "post", "media_url",
+                                               "title", "when", "scheduled_at", "tiktok_mode",
+                                               "youtube_made_for_kids", "facebook_format"}
 
 
 def _direct_only(name: str, kind: str) -> set[str]:

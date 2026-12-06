@@ -1,6 +1,7 @@
 """Briques de Content : publication tirée du registre des plateformes (paramètres communs et exécution dans
-`content_publish`, options de chaque plateforme à plat dans `_platform_made`), déclencheurs `content.target.<quoi>`
-lus dans `cm_events` et conditions sur une publication ou une cible.
+`content_publish`, ceux de `source=url` dans `content_publish_url`, aiguillés ici pour que `content_publish_url`
+importe `content_publish` sans boucle ; options de chaque plateforme à plat dans `_platform_made`), déclencheurs
+`content.target.<quoi>` lus dans `cm_events` et conditions sur une publication ou une cible.
 
 Une condition ou une action lit son sujet par `subject` : `post.id` de la dernière action jouée qui en rend un, à
 tout niveau (`last_post` de l'exécution : une publication créée ou complétée plus tôt, même dans un `if` ou une
@@ -16,6 +17,7 @@ from src.models.cm import T_CANCELLED, T_FAILED, T_FINAL, T_PUBLISHED, CmPost, C
 from src.services import cm_bricks as b
 from src.services import cm_service as cm
 from src.services.bricks import content_publish as publish
+from src.services.bricks import content_publish_url as by_url
 from src.services.bricks._platform_made import Adapters, platform_options, platform_param, producer
 from src.services.bricks.content_sources import FILTERS, account_value, groups_of, matches
 from src.services.platforms.base import KNOWN_KINDS
@@ -30,19 +32,36 @@ def _publish(adapters: Adapters) -> Optional[b.Brick]:
         return None
     kinds = [k for k in KNOWN_KINDS if any(k in a.kinds for a in adapters)]
     options, required = platform_options(adapters)
+    common = ["platform", "kind", *publish.REQUIRED, *by_url.REQUIRED]
     return b.Brick(
         key=publish.KEY, kind="action", version=1, provider="content",
         label="Publier", label_en="Publish",
         summary="publier sur {platform}", summary_en="publish on {platform}",
-        params={"type": "object", "required": ["platform", "kind", *publish.REQUIRED, *required], "properties": {
+        params={"type": "object", "required": [*common, *required], "properties": {
             "platform": {**platform_param(adapters), "x-kinds": {a.name: list(a.kinds) for a in adapters}},
             "kind": {"type": "string", "enum": kinds, "title": "Format", "title_en": "Format",
                      "x-labels": [KIND_LABELS.get(k, (k, k))[0] for k in kinds],
                      "x-labels_en": [KIND_LABELS.get(k, (k, k))[1] for k in kinds]},
-            **publish.PARAMS, **options}},
+            **publish.PARAMS, **by_url.PARAMS, **options}},
         outputs=dict(publish.OUTPUTS), effect="publish", cost=publish.PUBLISH_COST,
-        run=publish.run, dry_run=publish.dry_run, validate=publish.validate,
+        run=_run, dry_run=_dry_run, validate=_validate,
     )
+
+
+def _by_url(params: dict) -> bool:
+    return params.get("source") == by_url.SOURCE
+
+
+async def _run(ctx: b.RunContext, params: dict) -> b.Outcome:
+    return await (by_url.run if _by_url(params) else publish.run)(ctx, params)
+
+
+async def _dry_run(ctx: b.RunContext, params: dict) -> b.Outcome:
+    return await (by_url.dry_run if _by_url(params) else publish.dry_run)(ctx, params)
+
+
+def _validate(params: dict) -> Optional[tuple[str, str]]:
+    return (by_url.validate if _by_url(params) else publish.validate)(params)
 
 
 @producer

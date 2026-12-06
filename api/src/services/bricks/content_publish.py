@@ -1,7 +1,7 @@
-"""Paramètres et exécution de `content.post.publish` (brique produite dans `content`) : une cible par bloc, sur un
-compte de la plateforme du bloc, dans une nouvelle publication créée par `cm_post_ready` avec les règles de POST /posts
-depuis une vidéo de la bibliothèque (`source=asset`) ou un texte (`source=text`), ou ajoutée par `cm_posts.add_targets`
-à une publication existante (`source=post`, mêmes règles que POST /posts/{id}/targets).
+"""Paramètres et exécution de `content.post.publish`, produite dans `content` : une cible par bloc, sur un compte de
+la plateforme du bloc, dans une nouvelle publication créée par `cm_post_ready` avec les règles de POST /posts depuis
+une vidéo de la bibliothèque (`source=asset`) ou un texte (`source=text`), ou ajoutée par `cm_posts.add_targets` à une
+publication existante (`source=post`, règles de POST /posts/{id}/targets) ; `source=url` : `content_publish_url`.
 
 - Options de la cible : `options_from_params`, restreintes par `unattended_options` (TikTok : brouillon seulement).
 - `when` : `draft` (brouillon à valider, page Brouillons, à l'heure du prochain créneau libre), `next_slot`, `delay`
@@ -43,7 +43,7 @@ from src.services.cm_post_create import CAPTION_MAX, TITLE_MAX, TargetSpec
 R = b.Reason
 KEY = "content.post.publish"
 CONTENT_SOURCES = ("asset", "text")
-SOURCES = (*CONTENT_SOURCES, "post")
+SOURCES = (*CONTENT_SOURCES, "post", "url")
 WHENS = ("draft", "next_slot", "delay", "at")
 MAX_DELAY_MINUTES = 30 * 24 * 60
 # Une cible au plus par plateforme et par exécution : une unité au plus de la ressource de chacune.
@@ -53,16 +53,16 @@ PARAMS = {
     "account": {"type": "string", "x-source": "accounts", "x-filter": "platform", "title": "Compte",
                 "title_en": "Account"},
     "source": {"type": "string", "enum": list(SOURCES), "default": "asset", "title": "Contenu", "title_en": "Content",
-               "x-labels": ["vidéo de la bibliothèque", "texte", "publication existante"],
-               "x-labels_en": ["library video", "text", "existing post"]},
+               "x-labels": ["vidéo de la bibliothèque", "texte", "publication existante", "adresse d'un fichier"],
+               "x-labels_en": ["library video", "text", "existing post", "file URL"]},
     "asset": {"type": "integer", "x-var": "file", "title": "Vidéo de la bibliothèque", "title_en": "Library video",
               "x-show-if": {"source": "asset"}},
     "post": {"type": "integer", "x-var": "post", "title": "Publication", "title_en": "Post",
              "x-show-if": {"source": "post"}},
     "title": {"type": "string", "maxLength": TITLE_MAX, "title": "Titre", "title_en": "Title",
-              "x-show-if": {"source": list(CONTENT_SOURCES)}},
+              "x-show-if": {"source": [*CONTENT_SOURCES, "url"]}},
     "caption": {"type": "string", "maxLength": CAPTION_MAX, "title": "Légende", "title_en": "Caption",
-                "x-show-if": {"source": list(CONTENT_SOURCES)}},
+                "x-show-if": {"source": [*CONTENT_SOURCES, "url"]}},
     "when": {"type": "string", "enum": list(WHENS), "default": "draft", "title": "Quand", "title_en": "When",
              "x-labels": ["en brouillon à valider", "au prochain créneau libre", "après un délai", "à une date"],
              "x-labels_en": ["as a draft to approve", "at the next free slot", "after a delay", "at a date"]},
@@ -113,7 +113,7 @@ def validate(params: dict) -> Optional[tuple[str, str]]:
     return None
 
 
-def _ref(ctx: b.RunContext) -> Optional[str]:
+def step_ref(ctx: b.RunContext) -> Optional[str]:
     if ctx.rule_id is None or ctx.run_id is None or not ctx.path:
         return None
     return f"chain/{ctx.rule_id}/{ctx.run_id}/{'.'.join(map(str, ctx.path))}"
@@ -123,7 +123,7 @@ def _message(e: HTTPException) -> str:
     return str(e.detail.get("message") or e.detail) if isinstance(e.detail, dict) else str(e.detail)
 
 
-def _refused(e: HTTPException, platform: str) -> b.Outcome:
+def refusal(e: HTTPException, platform: str) -> b.Outcome:
     output = {"target.platform": platform, "message": _message(e)}
     if isinstance(e.detail, dict) and e.detail.get("code") == R.STORAGE_REQUIRED:
         return b.Outcome("failed", R.STORAGE_REQUIRED, output)
@@ -132,8 +132,8 @@ def _refused(e: HTTPException, platform: str) -> b.Outcome:
     return b.Outcome("failed", output["message"], output)
 
 
-def _output(post: Optional[CmPost], ref: Optional[str], t: Optional[CmTarget], platform: str, account_id: int,
-            at: Optional[datetime], options: Any) -> dict:
+def output_of(post: Optional[CmPost], ref: Optional[str], t: Optional[CmTarget], platform: str, account_id: int,
+              at: Optional[datetime], options: Any) -> dict:
     return {"post.id": post.id if post else None, "post.ref": ref, "target.id": t.id if t else None,
             "target.platform": platform, "target.account": account_value(platform, account_id),
             "target.scheduled_at": cm.iso(at), "target.options": options}
@@ -146,7 +146,7 @@ def _integer(value: Any) -> Optional[int]:
         return None
 
 
-async def _account(ctx: b.RunContext, platform: str, value: Any) -> tuple[Optional[int], Optional[b.Outcome]]:
+async def editable_account(ctx: b.RunContext, platform: str, value: Any) -> tuple[Optional[int], Optional[b.Outcome]]:
     """Id du compte, s'il est encore du tiroir et modifiable par la personne."""
     found = parse_account(value)
     if found is None or found[0] != platform:
@@ -176,8 +176,8 @@ async def _when(ctx: b.RunContext, params: dict, platform: str,
     return slot, None
 
 
-async def _target_spec(ctx: b.RunContext, params: dict,
-                       account_id: int) -> tuple[Optional[TargetSpec], Optional[b.Outcome]]:
+async def target_spec(ctx: b.RunContext, params: dict,
+                      account_id: int) -> tuple[Optional[TargetSpec], Optional[b.Outcome]]:
     """Cible du bloc sur ce compte : options à plat mises en forme, heure selon `when`."""
     platform = params["platform"]
     try:
@@ -196,10 +196,10 @@ async def _check(ctx: b.RunContext, params: dict) -> tuple[Optional[_Checked], O
     invalid = b.Outcome("failed", R.INVALID, {"target.platform": platform})
     if source not in CONTENT_SOURCES:
         return None, invalid
-    account_id, refused = await _account(ctx, platform, params.get("account"))
+    account_id, refused = await editable_account(ctx, platform, params.get("account"))
     if refused:
         return None, refused
-    spec, refused = await _target_spec(ctx, params, account_id)
+    spec, refused = await target_spec(ctx, params, account_id)
     if refused:
         return None, refused
     title, caption = str(params.get("title") or ""), str(params.get("caption") or "")
@@ -231,15 +231,15 @@ async def dry_run(ctx: b.RunContext, params: dict) -> b.Outcome:
         plan = await cm_post_ready.verify(ctx.db, ctx.tenant, ctx.owner, title=checked.title, caption=checked.caption,
                                           targets=[checked.spec], asset_id=checked.asset_id, kind=params.get("kind"))
     except HTTPException as e:
-        return _refused(e, params["platform"])
+        return refusal(e, params["platform"])
     wrong = _text_only(params)
     if wrong:
         return wrong
     t, options, at = plan.planned[0]
-    return b.Outcome("ok", None, _output(None, None, None, t.platform, t.account_id, at, options))
+    return b.Outcome("ok", None, output_of(None, None, None, t.platform, t.account_id, at, options))
 
 
-async def _reused(ctx: b.RunContext, ref: str, platform: str) -> Optional[b.Outcome]:
+async def reused_post(ctx: b.RunContext, ref: str, platform: str) -> Optional[b.Outcome]:
     """Publication déjà créée par cette étape (même référence), si elle est encore de la personne de l'automatisation,
     avec sa cible non annulée sur la plateforme du bloc et un compte qu'elle peut encore modifier. Les objets produits
     sont rendus tant qu'ils ne sont pas notés pour l'exécution : une étape interrompue avant de les noter les
@@ -263,7 +263,7 @@ async def _reused(ctx: b.RunContext, ref: str, platform: str) -> Optional[b.Outc
         CmChainProduced.run_id == ctx.run_id, CmChainProduced.object_kind == "post",
         CmChainProduced.object_id == post.id).limit(1))).first()
     produced = () if noted else (("post", post.id), ("target", t.id))
-    return b.Outcome("ok", None, _output(post, ref, t, t.platform, t.account_id, t.scheduled_at, t.options),
+    return b.Outcome("ok", None, output_of(post, ref, t, t.platform, t.account_id, t.scheduled_at, t.options),
                      produced=produced)
 
 
@@ -271,9 +271,9 @@ async def run(ctx: b.RunContext, params: dict) -> b.Outcome:
     if params.get("source") == "post":
         return await _run_on_post(ctx, params)
     platform = params.get("platform")
-    ref = _ref(ctx)
+    ref = step_ref(ctx)
     if ref:
-        reused = await _reused(ctx, ref, platform)
+        reused = await reused_post(ctx, ref, platform)
         if reused:
             return reused
     checked, refused = await _check(ctx, params)
@@ -285,7 +285,7 @@ async def run(ctx: b.RunContext, params: dict) -> b.Outcome:
         plan = await cm_post_ready.plan(ctx.db, ctx.tenant, ctx.owner, title=checked.title, caption=checked.caption,
                                         targets=[checked.spec], kind=params.get("kind"), asset=asset, ref=ref)
     except HTTPException as e:
-        return _refused(e, platform)
+        return refusal(e, platform)
     wrong = _text_only(params)
     if wrong:
         return wrong
@@ -299,9 +299,9 @@ async def run(ctx: b.RunContext, params: dict) -> b.Outcome:
                                                             checked.caption, plan.planned, ref=plan.ref,
                                                             draft=checked.draft)
     except HTTPException as e:
-        return _refused(e, platform)
+        return refusal(e, platform)
     t = targets[0]
-    return b.Outcome("ok", None, _output(post, post.ref, t, t.platform, t.account_id, t.scheduled_at, t.options),
+    return b.Outcome("ok", None, output_of(post, post.ref, t, t.platform, t.account_id, t.scheduled_at, t.options),
                      produced=(("post", post.id), ("target", t.id)))
 
 
@@ -337,14 +337,14 @@ async def _post_to_complete(ctx: b.RunContext, platform: Any,
     return post, targets, None
 
 
-def _noting(ctx: b.RunContext) -> bool:
+def noting(ctx: b.RunContext) -> bool:
     return ctx.run_id is not None and ctx.rule_id is not None
 
 
 def _note(ctx: b.RunContext) -> Optional[Callable[[list[CmTarget]], None]]:
     """Trace des cibles ajoutées, écrite par `add_targets` dans la transaction de l'ajout : la reprise ne prend que
     ce que l'étape a ajouté, et l'anti-boucle le voit même si l'exécution s'arrête avant son journal."""
-    if not _noting(ctx):
+    if not noting(ctx):
         return None
 
     def note(added: list[CmTarget]) -> None:
@@ -366,7 +366,7 @@ async def _added_here(ctx: b.RunContext, targets: list[CmTarget], platform: str,
     de `content.post.add_platforms` ; une étape journalisée n'est pas rejouée). Une cible ajoutée par une personne n'y
     est jamais, même pendant une longue attente de l'exécution."""
     mine = [t for t in targets if t.platform == platform and t.account_id == account_id]
-    if not _noting(ctx) or not mine:
+    if not noting(ctx) or not mine:
         return None
     noted = set((await ctx.db.execute(select(CmChainProduced.object_id).where(
         CmChainProduced.run_id == ctx.run_id, CmChainProduced.object_kind == "target",
@@ -401,7 +401,7 @@ def _closed_to(post: CmPost, targets: list[CmTarget], params: dict) -> Optional[
 async def _spec(ctx: b.RunContext, params: dict, post: CmPost,
                 account_id: int) -> tuple[Optional[TargetSpec], Optional[b.Outcome]]:
     """Cible du bloc, puis ce que l'heure et `cm_posts.target_refusal` refuseraient ; rien n'est écrit."""
-    spec, refused = await _target_spec(ctx, params, account_id)
+    spec, refused = await target_spec(ctx, params, account_id)
     if refused:
         return None, refused
     try:
@@ -421,7 +421,7 @@ async def _post_plan(ctx: b.RunContext, params: dict, post_id: int) -> tuple[Opt
     post, targets, refused = await _post_to_complete(ctx, platform, post_id)
     if refused:
         return None, refused
-    account_id, refused = await _account(ctx, platform, params.get("account"))
+    account_id, refused = await editable_account(ctx, platform, params.get("account"))
     if refused:
         return None, refused
     done = await _added_here(ctx, targets, platform, account_id)
@@ -441,21 +441,21 @@ async def _dry_on_post(ctx: b.RunContext, params: dict) -> b.Outcome:
     seulement."""
     post_id = _integer(params.get("post"))
     if post_id is None:
-        account_id, refused = await _account(ctx, params.get("platform"), params.get("account"))
-        spec, refused = (None, refused) if refused else await _target_spec(ctx, params, account_id)
+        account_id, refused = await editable_account(ctx, params.get("platform"), params.get("account"))
+        spec, refused = (None, refused) if refused else await target_spec(ctx, params, account_id)
         if refused:
             return refused
-        return b.Outcome("ok", None, _output(None, None, None, spec.platform, account_id, spec.scheduled_at,
+        return b.Outcome("ok", None, output_of(None, None, None, spec.platform, account_id, spec.scheduled_at,
                                              spec.options))
     adding, refused = await _post_plan(ctx, params, post_id)
     if refused:
         return refused
     if adding.done is not None:
         t = adding.done
-        return b.Outcome("ok", None, _output(adding.post, adding.post.ref, t, t.platform, t.account_id,
+        return b.Outcome("ok", None, output_of(adding.post, adding.post.ref, t, t.platform, t.account_id,
                                              t.scheduled_at, t.options))
     spec = adding.spec
-    return b.Outcome("ok", None, _output(adding.post, adding.post.ref, None, spec.platform, spec.account_id,
+    return b.Outcome("ok", None, output_of(adding.post, adding.post.ref, None, spec.platform, spec.account_id,
                                          spec.scheduled_at, spec.options))
 
 
@@ -470,7 +470,7 @@ async def _run_on_post(ctx: b.RunContext, params: dict) -> b.Outcome:
     post = adding.post
     if adding.done is not None:
         t = adding.done
-        return b.Outcome("ok", None, _output(post, post.ref, t, t.platform, t.account_id, t.scheduled_at, t.options))
+        return b.Outcome("ok", None, output_of(post, post.ref, t, t.platform, t.account_id, t.scheduled_at, t.options))
     # Verrou pris seulement pour l'ajout : la publication relue a pu changer depuis les contrôles.
     post = (await ctx.db.execute(select(CmPost).where(CmPost.id == post.id).with_for_update()
                                  .execution_options(populate_existing=True))).scalar_one()
@@ -481,10 +481,10 @@ async def _run_on_post(ctx: b.RunContext, params: dict) -> b.Outcome:
         rows, ignored, _ = await cm_posts.add_targets(ctx.db, ctx.tenant, post, [adding.spec], skip_removed=True,
                                                       on_added=_note(ctx))
     except HTTPException as e:
-        return _refused(e, platform)
+        return refusal(e, platform)
     if not rows:
         reason = R.REMOVED if ignored and ignored[0]["status"] == "REMOVED" else R.ALREADY_PRESENT
         return b.Outcome("skipped", reason, _post_output(platform, post))
     t = rows[0]
-    return b.Outcome("ok", None, _output(post, post.ref, t, t.platform, t.account_id, t.scheduled_at, t.options),
-                     produced=() if _noting(ctx) else (("target", t.id),))
+    return b.Outcome("ok", None, output_of(post, post.ref, t, t.platform, t.account_id, t.scheduled_at, t.options),
+                     produced=() if noting(ctx) else (("target", t.id),))

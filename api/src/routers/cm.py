@@ -2745,11 +2745,11 @@ async def upload_cover(post_id: int, request: Request, db: AsyncSession = Depend
 async def submit_post(post_id: int, db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
     """Vidéo reçue : format et durée vérifiés pour chaque compte, puis programmation."""
     post, tenant = await _get_post(db, user, post_id, lock=True)
-    if await db.get(CmPostDownload, post.id) is not None:
-        raise HTTPException(status.HTTP_409_CONFLICT, "Cette publication reçoit son fichier depuis une adresse.")
     targets = await _editable_post(db, tenant, post)
     if post.status != POST_RECEIVING:
         raise HTTPException(status.HTTP_409_CONFLICT, "Cette publication a déjà été validée.")
+    if await db.get(CmPostDownload, post.id) is not None:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Cette publication reçoit son fichier depuis une adresse.")
     if post.kind == POST_KIND_CAROUSEL:
         await _check_carousel(db, tenant, post, targets)
     else:

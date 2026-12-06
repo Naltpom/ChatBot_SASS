@@ -5,10 +5,10 @@ Le démarrage tente 3 essais sur une erreur que `safe_fetch` dit réessayable, e
 le premier départ : un essai n'est lancé que si son délai de connexion (`CONNECT_TIMEOUT_S`) tient dans ces 30 s.
 Le dernier essai peut dépasser 30 s : une fois connecté, seuls le délai de chaque lecture et `DOWNLOAD_MAX_MIN`, pour
 tout le transfert, le bornent.
-`heartbeat_at` avance pendant le transfert. À la fin, la ligne `CmPostDownload` de la même tentative (`attempts`)
-passe à `done`, ou à `failed` avec `reason_code` (`url_refused:<raison>`, `download_failed:<raison>`) et sans fichier
-laissé ; une erreur inattendue compte comme `download_failed:unreachable`. L'appelant termine ensuite la publication
-(`cm_post_receive.finish` ou `drop`).
+`heartbeat_at` de la tentative en cours (`attempts`) avance pendant le transfert. À la fin, la ligne `CmPostDownload`
+de la même tentative passe à `done`, ou à `failed` avec `reason_code` (`url_refused:<raison>`,
+`download_failed:<raison>`) et sans fichier laissé ; une erreur inattendue compte comme `download_failed:unreachable`.
+L'appelant termine ensuite la publication (`cm_post_receive.finish` ou `drop`).
 """
 from __future__ import annotations
 
@@ -98,13 +98,14 @@ async def _fetch(url: str, dest: str, accept: Sequence[str], sleep: Callable[[fl
     return error
 
 
-async def _heartbeat(post_id: int, session_factory: Callable) -> None:
+async def _heartbeat(post_id: int, attempt: int, session_factory: Callable) -> None:
     while True:
         await asyncio.sleep(HEARTBEAT_S)
         try:
             async with session_factory() as db:
                 await db.execute(update(CmPostDownload).where(
-                    CmPostDownload.post_id == post_id, CmPostDownload.state == "running").values(heartbeat_at=utcnow()))
+                    CmPostDownload.post_id == post_id, CmPostDownload.state == "running",
+                    CmPostDownload.attempts == attempt).values(heartbeat_at=utcnow()))
                 await db.commit()
         except Exception:
             logger.warning("cm : signe de vie du téléchargement de la publication %s non écrit", post_id,
@@ -145,11 +146,12 @@ async def run(post_id: int, url: str, accept: Sequence[str], attempt: int, *,
         dest = post.media_path if post is not None and post.status == POST_RECEIVING else None
     if not dest:
         return
-    beat = asyncio.create_task(_heartbeat(post_id, session_factory))
+    beat = asyncio.create_task(_heartbeat(post_id, attempt, session_factory))
     try:
         error = await _fetch(url, dest, accept, sleep, clock)
-    except Exception:
-        logger.exception("cm : téléchargement de la publication %s en erreur inattendue", post_id)
+    except Exception as e:
+        # Le message d'une exception imprévue peut citer l'URL, qui n'est jamais écrite.
+        logger.error("cm : téléchargement de la publication %s en erreur inattendue (%s)", post_id, type(e).__name__)
         error = FetchError("erreur inattendue")
     finally:
         beat.cancel()
