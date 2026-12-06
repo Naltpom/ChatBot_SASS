@@ -185,6 +185,21 @@ test('raisons du téléchargement d’un fichier par son adresse : adresse refus
   assert.ok(texts.every(k => CHAIN_TEXTS.includes(k)))
 })
 
+test('raisons des actions de Community : un libellé par code, refus de la plateforme suivi de son code brut', () => {
+  const codes = ['own_comment', 'already_replied', 'reply_blocked_by_flag', 'keyword_rule', 'not_supported', 'flag_locked',
+    'flags_off', 'dm_window_closed', 'private_reply_expired', 'platform_refused', 'send_uncertain']
+  const labels = codes.map(c => reasonLabel(c, t))
+  assert.ok(labels.every(l => !l.startsWith('raison inconnue')), labels.join(' | '))
+  assert.equal(new Set(labels).size, codes.length)
+  assert.ok(labels.every(l => CHAIN_TEXTS.includes(l)))
+  assert.equal(reasonLabel('platform_refused:10', t), 'action refusée par la plateforme')
+  assert.equal(reasonText('platform_refused:10', CATALOG, t), 'action refusée par la plateforme (10)')
+  assert.equal(failureReason('failed', 'platform_refused:OAuthException', CATALOG, t),
+    'action refusée par la plateforme (OAuthException)')
+  assert.equal(failureReason('failed', 'dm_window_closed', CATALOG, t), 'fenêtre de 24 h du message privé fermée')
+  assert.equal(reasonText('send_uncertain', CATALOG, t), 'envoi non confirmé, il a pu partir')
+})
+
 test('carte : phrase avec la première condition et la première étape, le reste en « +N »', () => {
   const c = ruleCard(rule(), CATALOG, t)
   assert.equal(c.summary, "Quand une vidéo a 48 h · si ≥ 100 j'aime · alors ajouter TikTok et YouTube")
