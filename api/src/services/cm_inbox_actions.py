@@ -166,7 +166,7 @@ async def auto_guard(db: AsyncSession, c: CmComment, kind: AutoKind) -> Optional
     - envoi réservé par une automatisation et pas conclu : already_replied si la réponse est là (réponse notée ou
       dans le fil) ; sinon, réservation de moins de RESERVATION_FRESH (envoi en cours ailleurs) : already_replied,
       ou already_present pour masquer ; plus ancienne (processus arrêté pendant l'appel) : send_uncertain ;
-    - masquer un commentaire déjà masqué : already_present ;
+    - masquer un commentaire déjà masqué, ou réaffiché par une personne (« Remettre à traiter ») : already_present ;
     - répondre à un commentaire déjà répondu (`answered`), réponse privée déjà envoyée, notée par un agent ou action
       en file : already_replied ;
     - étiquette au mode de réponse « never », tiroir ouvert : reply_blocked_by_flag ;
@@ -183,7 +183,8 @@ async def auto_guard(db: AsyncSession, c: CmComment, kind: AutoKind) -> Optional
             return R.ALREADY_PRESENT if kind == "hide" else R.ALREADY_REPLIED
         return R.SEND_UNCERTAIN
     if kind == "hide":
-        return R.ALREADY_PRESENT if c.status == "hidden" or c.agent_action == "hidden" else None
+        unhidden = c.agent_processed_by == "human" and c.agent_note == "unhidden"
+        return R.ALREADY_PRESENT if c.status == "hidden" or c.agent_action == "hidden" or unhidden else None
     if kind == "reply" and await answered(db, c, idents):
         return R.ALREADY_REPLIED
     if kind == "private_reply" and (c.private_replied_at or c.agent_action == "private_replied" or c.pending_action):
@@ -194,12 +195,9 @@ async def auto_guard(db: AsyncSession, c: CmComment, kind: AutoKind) -> Optional
     return R.KEYWORD_RULE if state.partition(":")[0] in KEYWORD_SENDS else None
 
 
-async def _refusal(db: AsyncSession, tenant: Tenant, c: CmComment, acc, kind: AutoKind,
-                   text: Optional[str]) -> Optional[AutoResult]:
-    """Tout ce qui empêche l'action avant l'appel à la plateforme ou la mise en file ; n'écrit rien."""
-    reason = await auto_guard(db, c, kind)
-    if reason is not None:
-        return AutoResult("skipped", reason)
+def send_refusal(c: CmComment, acc, kind: AutoKind, text: Optional[str]) -> Optional[AutoResult]:
+    """Refus lus sur le commentaire et son compte, sans requête ni écriture (sert aussi à l'essai) : plateforme qui
+    n'offre pas l'action, compte absent, texte vide ou trop long, permission en attente, réponse privée hors délai."""
     known = platforms.find(c.platform)
     if known is None or not known.has_inbox or (kind == "private_reply" and not known.supports_private_reply):
         return AutoResult("skipped", R.NOT_SUPPORTED)
@@ -218,12 +216,24 @@ async def _refusal(db: AsyncSession, tenant: Tenant, c: CmComment, acc, kind: Au
         return AutoResult("failed", R.PRIVATE_REPLY_EXPIRED,
                           f"{where} n'autorise la réponse privée que {inbox.PRIVATE_REPLY_DAYS} jours après le "
                           f"commentaire : écrivez-lui depuis {where}.")
+    return None
+
+
+async def _refusal(db: AsyncSession, tenant: Tenant, c: CmComment, acc, kind: AutoKind,
+                   text: Optional[str]) -> Optional[AutoResult]:
+    """Tout ce qui empêche l'action avant l'appel à la plateforme ou la mise en file ; n'écrit rien."""
+    reason = await auto_guard(db, c, kind)
+    if reason is not None:
+        return AutoResult("skipped", reason)
+    refused = send_refusal(c, acc, kind, text)
+    if refused is not None:
+        return refused
     if not await reply_limiter.check(tenant.key):
         return AutoResult("skipped", R.QUOTA)
     return None
 
 
-def _platform_error(e: Exception) -> tuple[bool, str, str]:
+def platform_error(e: Exception) -> tuple[bool, str, str]:
     """(issue incertaine, code, message) d'une erreur levée pendant l'appel à la plateforme. Incertaine (l'action a pu
     être faite) : HTTP 5xx, coupure réseau, délai, réponse illisible d'un appel réussi (2xx, ou sans statut : levée
     après la réponse), erreur inattendue. Refus : limite de requêtes, permission, compte à reconnecter, autre 4xx."""
@@ -251,9 +261,10 @@ async def auto_perform(db: AsyncSession, tenant: Tenant, c: CmComment, acc, kind
     Le commentaire est verrouillé (FOR UPDATE) pendant les gardes. Compte dont l'action revient à la routine : action
     mise en file (queued). Sinon l'envoi est réservé et validé avant l'appel (« Traité MCP » fort à son nom, note
     RESERVED), puis une seule tentative : faite → ok ; refusée par la plateforme → failed
-    « platform_refused:<code> », réservation rendue ; issue incertaine (`_platform_error`) → failed send_uncertain,
+    « platform_refused:<code> », réservation rendue ; issue incertaine (`platform_error`) → failed send_uncertain,
     réservation gardée : aucune automatisation ne la refera. Chaque sortie après la lecture du commentaire valide :
-    aucune transaction ne reste ouverte."""
+    aucune transaction ne reste ouverte. Si la validation qui suit un envoi incertain échoue, la session est annulée :
+    ses objets sont expirés (l'appelant n'en relit rien), la réservation validée avant l'appel reste."""
     via = f"chain:{rule_id}"
     try:
         cm_access.require(tenant, "edit")
@@ -287,9 +298,13 @@ async def auto_perform(db: AsyncSession, tenant: Tenant, c: CmComment, acc, kind
     try:
         await inbox.call_platform(db, c, acc, kind, text)
     except Exception as e:
-        uncertain, code, message = _platform_error(e)
+        uncertain, code, message = platform_error(e)
         if uncertain:
-            await db.commit()
+            try:
+                await db.commit()
+            except Exception:  # noqa: BLE001 - la réservation validée avant l'appel reste : jamais de nouvel essai
+                logger.exception("auto_perform : validation impossible après un envoi incertain")
+                await db.rollback()
             return AutoResult("failed", R.SEND_UNCERTAIN, message, called=True)
         # Rien n'est parti : la réservation est rendue, sauf si un autre agent a noté le commentaire entre-temps.
         await db.execute(update(CmComment).where(CmComment.id == c.id, CmComment.agent_processed_by == via[:48],

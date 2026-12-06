@@ -387,3 +387,17 @@ async def test_vanished_comment_is_not_found(pg_session, limiter, platform):
     assert await actions.auto_perform(pg_session, t, x, acc, "reply", "Merci", rule_id=RULE) == \
         actions.AutoResult("skipped", "not_found")
     assert platform.calls == []
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_hide_respects_an_unhide_by_a_person(pg_session, limiter, platform):
+    u, acc, t = await _drawer(pg_session)
+    (x,) = await _add(pg_session, _c(u, acc, "c1", status="hidden", agent_action="hidden",
+                                     agent_processed_by="claude-cloud", agent_processed_at=utcnow()))
+    await actions.perform(pg_session, t, x, acc, "reopen", None, actor=u.id)
+    assert (x.status, x.agent_processed_by, x.agent_note) == ("new", "human", "unhidden")
+    assert await actions.auto_guard(pg_session, x, "hide") == "already_present"
+    got = await actions.auto_perform(pg_session, t, x, acc, "hide", None, rule_id=RULE)
+    assert got == actions.AutoResult("skipped", "already_present")
+    assert x.pending_action is None and platform.calls == []

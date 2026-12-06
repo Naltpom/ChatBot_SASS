@@ -297,3 +297,25 @@ async def test_no_transaction_left_open_after_any_exit(pg_engine, pg_session, pl
         assert (got.status, got.reason) == want, c.external_id
         await _closed(pg_engine, pg_session)
     assert platform.calls == ["ok", "refused", "uncertain"]
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_uncertain_send_stays_failed_when_its_commit_fails(pg_engine, pg_session, limiter, platform,
+                                                                 monkeypatch):
+    u, acc, t = await _drawer(pg_session, "api")
+    (x,) = await _add(pg_session, _c(u, acc, "c1"))
+    platform.error = ig.InstagramError("http_502", "Bad gateway", 502, transient=True)
+    commit = pg_session.commit
+
+    async def commit_fails_after_the_call():
+        if platform.calls:
+            monkeypatch.setattr(pg_session, "commit", commit)
+            raise RuntimeError("base injoignable")
+        await commit()
+    monkeypatch.setattr(pg_session, "commit", commit_fails_after_the_call)
+    got = await actions.auto_perform(pg_session, t, x, acc, "reply", "Merci", rule_id=RULE)
+    assert (got.status, got.reason, got.called) == ("failed", "send_uncertain", True)
+    await _closed(pg_engine, pg_session)
+    x = await pg_session.get(CmComment, x.id, populate_existing=True)
+    assert (x.agent_processed_by, x.agent_note) == (CHAIN, actions.RESERVED) and len(platform.calls) == 1
