@@ -25,15 +25,24 @@ def _body(email: str = "nina@test.dev", **extra) -> dict:
     return {"name": "Nina", "email": email, "password": "motdepasse-solide", **extra}
 
 
+UNCONFIGURED_WARNING = "Turnstile non configuré : inscription cm acceptée sans vérification anti-robot"
+
+
 class FakeSiteverify:
-    """siteverify de Cloudflare : accepte GOOD_TOKEN seulement, note chaque appel (formulaire reçu)."""
+    """siteverify de Cloudflare : accepte GOOD_TOKEN seulement, note chaque appel (formulaire reçu). `outage` :
+    "unreachable" (connexion impossible) ou "error" (réponse 500)."""
 
     def __init__(self):
         self.calls: list[dict] = []
+        self.outage: str | None = None
 
     def handler(self, request: httpx.Request) -> httpx.Response:
         form = {k: v[0] for k, v in parse_qs(request.content.decode()).items()}
         self.calls.append(form)
+        if self.outage == "unreachable":
+            raise httpx.ConnectError("connexion refusée", request=request)
+        if self.outage == "error":
+            return httpx.Response(500, text="erreur interne")
         ok = form.get("secret") == SECRET_KEY and form.get("response") == GOOD_TOKEN
         return httpx.Response(200, json={"success": ok})
 
@@ -111,6 +120,34 @@ async def test_cm_signup_without_accepted_token_is_refused(overrides, db, keys, 
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("outage", ["unreachable", "error"])
+async def test_cm_signup_refused_when_turnstile_is_down(overrides, db, keys, siteverify, mails, outage):
+    siteverify.outage = outage
+    async with _client("cm") as c:
+        r = await c.post("/api/auth/register", json=_body(turnstile_token=GOOD_TOKEN, **HUMAN))
+    _refused(r, "captcha_failed")
+    assert db.rows(User) == [] and mails == [] and len(siteverify.calls) == 1
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("app_header", ["CM", "  cm  ", "Cm"])
+async def test_cm_header_variants_get_the_guard(overrides, db, keys, siteverify, mails, app_header):
+    async with _client(app_header) as c:
+        r = await c.post("/api/auth/register", json=_body())
+    _refused(r, "signup_rejected")
+    assert db.rows(User) == [] and mails == [] and siteverify.calls == []
+
+
+@pytest.mark.asyncio
+async def test_cm_signup_trap_field_is_bounded(overrides, db, keys, siteverify, mails):
+    async with _client("cm") as c:
+        r = await c.post("/api/auth/register", json=_body(turnstile_token=GOOD_TOKEN, website="x" * 201,
+                                                          elapsed_ms=5000))
+    assert r.status_code == 422, r.text
+    assert db.rows(User) == [] and mails == [] and siteverify.calls == []
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize("configured", [True, False])
 @pytest.mark.parametrize("extra", [
     {"website": "https://spam.example", "elapsed_ms": 5000},
@@ -149,9 +186,11 @@ async def test_other_apps_sign_up_without_guard_fields(real_app, keys, siteverif
 
 @pytest.mark.real_db
 @pytest.mark.asyncio
-async def test_cm_signup_with_accepted_token(real_app, keys, siteverify, mails):
+@pytest.mark.parametrize("elapsed_ms", [5000, 5000.5])
+async def test_cm_signup_with_accepted_token(real_app, keys, siteverify, mails, elapsed_ms):
     async with _client("cm") as c:
-        r = await c.post("/api/auth/register", json=_body(turnstile_token=GOOD_TOKEN, **HUMAN))
+        r = await c.post("/api/auth/register", json=_body(turnstile_token=GOOD_TOKEN, website="",
+                                                          elapsed_ms=elapsed_ms))
     assert r.status_code == 200, r.text
     user = await _created(real_app, "nina@test.dev")
     assert user.signup_app == "cm"
@@ -172,7 +211,7 @@ async def test_cm_signup_without_both_keys_needs_no_token(real_app, siteverify, 
     assert r.status_code == 200, r.text
     await _created(real_app, "nina@test.dev")
     assert siteverify.calls == [] and [m["kind"] for m in mails] == ["verify"]
-    assert any("Turnstile non configuré" in rec.getMessage() for rec in caplog.records)
+    assert [r.getMessage() for r in caplog.records if r.name == "src.services.signup_guard"] == [UNCONFIGURED_WARNING]
 
 
 # ------------------------------------------------------------- GET /api/cm/public-config ---

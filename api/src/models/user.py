@@ -174,8 +174,8 @@ class UserRegister(BaseModel):
     invites: list[InvitePayload] = Field(default_factory=list)  # entreprise uniquement
     # Anti-robot de l'inscription depuis le site cm : jeton Turnstile, champ piège invisible, durée de saisie.
     turnstile_token: str | None = Field(None, max_length=4000)
-    website: str | None = None
-    elapsed_ms: int | None = None
+    website: str | None = Field(None, max_length=200)
+    elapsed_ms: float | None = None
 
 
 class UserLogin(BaseModel):

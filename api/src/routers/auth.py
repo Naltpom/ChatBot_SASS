@@ -2,7 +2,6 @@
 SSO Google et Apple, auto-login admin en dev, profil (nom, mdp), vérification souple de
 l'email + réinitialisation de mot de passe, appareils connectés (sessions révocables,
 services/auth_sessions.py), suppression du compte (services/account_deletion.py)."""
-import logging
 import secrets
 from datetime import datetime, timezone
 from typing import Literal, Optional
@@ -43,10 +42,9 @@ from src.core.time import utcnow
 from src.models.apple_identity import AppleIdentity, AppleUsedToken
 from src.models.auth_session import TrustedDevice, UserSession
 from src.models.cm_mobile import CmMobileDevice
-from src.services import account_deletion, auth_sessions, cm_journeys, cm_provisional, memberships
+from src.services import account_deletion, auth_sessions, cm_journeys, cm_provisional, memberships, signup_guard
 from src.services.auth_service import AuthenticationError, adopt_sso_account, authenticate
 from src.services.avatar import fetch_and_store_avatar
-from src.services.captcha import verify_turnstile_token
 from src.services.email_service import (
     HELLO_EMAIL,
     HELLO_FROM,
@@ -74,7 +72,6 @@ from src.services.stripe_service import billing_enabled
 from src.services.user_apps import app_from_request, client_ip, record_app
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
-logger = logging.getLogger(__name__)
 
 # Longueur minimale du mot de passe — partagée par /register, /password/reset et
 # le changement de mot de passe (même règle de robustesse partout).
@@ -88,8 +85,8 @@ def _request_lang() -> str:
 
 def _send_verify_email(user: User, request: Optional[Request] = None) -> None:
     """Envoie le mail brandé de confirmation (fire-and-forget), avec le lien vers le site de l'app de la requête
-    (sans requête : chapote.fr)."""
-    link = verify_email_link(user, app_from_request(request))
+    (sans requête, comme la finalisation d'un compte provisoire : l'app d'inscription du compte)."""
+    link = verify_email_link(user, app_from_request(request) if request is not None else user.signup_app)
     lang = _request_lang()
     subject, body = build_verify_email(user, link, lang)
     send_account_email([user.email], subject, body, kind="verify", lang=lang,
@@ -113,28 +110,15 @@ async def _check_auth_rate(request: Request) -> None:
                             "Trop de tentatives, réessayez dans quelques minutes")
 
 
-SIGNUP_MIN_MS = 3000
 _BOT_CHECK_FAILED = "Vérification anti-robot échouée. Réessayez."
 
 
-def _signup_refused(code: str) -> HTTPException:
-    return HTTPException(status.HTTP_400_BAD_REQUEST, {"code": code, "message": _BOT_CHECK_FAILED})
-
-
 async def _check_cm_signup(body: UserRegister, request: Request) -> None:
-    """Inscription par e-mail depuis le site cm, reconnue à l'en-tête X-Chapote-App brut « cm » (l'app mobile envoie
-    « cm-mobile » et n'a ni champ piège ni Turnstile). 400 `signup_rejected` : champ piège `website` rempli, ou
-    `elapsed_ms` absent ou sous SIGNUP_MIN_MS. 400 `captcha_failed` : jeton Turnstile absent ou refusé, vérifié
-    seulement si les deux clés Turnstile sont posées."""
-    if (request.headers.get("x-chapote-app") or "").strip().lower() != "cm":
-        return
-    if (body.website or "").strip() or body.elapsed_ms is None or body.elapsed_ms < SIGNUP_MIN_MS:
-        raise _signup_refused("signup_rejected")
-    if not (settings.TURNSTILE_SITE_KEY and settings.TURNSTILE_SECRET_KEY):
-        logger.warning("Turnstile non configuré : inscription cm acceptée sans vérification anti-robot")
-        return
-    if not await verify_turnstile_token(body.turnstile_token, client_ip(request)):
-        raise _signup_refused("captcha_failed")
+    """400 `signup_rejected` ou `captcha_failed` quand l'anti-robot de l'inscription depuis le site cm refuse
+    (services/signup_guard.py)."""
+    code = await signup_guard.refusal(body, request.headers.get("x-chapote-app"), client_ip(request))
+    if code:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, {"code": code, "message": _BOT_CHECK_FAILED})
 
 
 async def _user_out(db: AsyncSession, user: User, request: Optional[Request] = None) -> UserOut:

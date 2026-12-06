@@ -24,6 +24,7 @@ from src.core.security import (
 )
 from src.main import app as app_module
 from src.models.user import User
+from src.routers.auth import _send_verify_email
 from src.services.email_service import verify_email_link
 
 
@@ -287,6 +288,14 @@ async def test_register_link_points_to_the_signup_app(pg_session, account_mails,
         assert r.status_code == 200, r.text
     (mail,) = [m for m in account_mails if m["kind"] == "verify"]
     assert _verify_link(app) in mail["text"]
+
+
+@pytest.mark.parametrize("signup_app", ["cm", "chapote", "music", None])
+def test_link_without_request_follows_the_signup_app(account_mails, signup_app):
+    """Sans requête (finalisation d'un compte provisoire du parcours cm par services/cm_provisional.py)."""
+    _send_verify_email(_user(id=7, email="ann@test.dev", signup_app=signup_app))
+    (mail,) = account_mails
+    assert mail["kind"] == "verify" and _verify_link(signup_app) in mail["text"]
 
 
 @pytest.mark.asyncio

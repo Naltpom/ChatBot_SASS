@@ -1,6 +1,6 @@
 // Comptes Google et Apple, règles communes au site (cm/) et à l'app (mobile/) : contrat de POST /api/auth/apple,
-// section « Mot de passe » selon le fournisseur du compte, anti-robot de l'inscription par e-mail. Le corps de POST /api/auth/apple porte le nonce brut ; le
-// serveur le compare à l'empreinte SHA-256 qu'Apple a mise dans le jeton.
+// section « Mot de passe » selon le fournisseur du compte, anti-robot de l'inscription par e-mail. Le corps de
+// POST /api/auth/apple porte le nonce brut ; le serveur le compare à l'empreinte SHA-256 qu'Apple a mise dans le jeton.
 
 export const APPLE_LOGIN_PATH = '/api/auth/apple'
 
@@ -20,8 +20,9 @@ export interface PublicConfig extends AppleConfig {
 }
 
 /** Anti-robot de POST /api/auth/register depuis le site (en-tête X-Chapote-App « cm ») : jeton Turnstile (null sans
- *  clé publique), champ piège resté vide, temps passé sur le formulaire en millisecondes. Champ piège rempli, ou moins
- *  de 3 s : 400 `signup_rejected` ; jeton absent ou refusé quand Turnstile est configuré : 400 `captcha_failed`. */
+ *  clé publique), champ piège resté vide (200 caractères au plus), `elapsed_ms` = temps passé sur le formulaire en
+ *  millisecondes, nombre éventuellement décimal. Champ piège rempli, ou moins de 3 s : 400 `signup_rejected` ; jeton
+ *  absent ou refusé quand Turnstile est configuré : 400 `captcha_failed`. */
 export interface SignupGuard {
   turnstile_token: string | null
   website: string
