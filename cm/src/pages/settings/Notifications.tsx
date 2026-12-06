@@ -54,18 +54,20 @@ export default function Notifications() {
   const [params, setParams] = useSearchParams()
 
   // Ce navigateur d'abord (abonnement rafraîchi : clés, langue), puis les réglages qui le marquent « current ».
-  const load = useCallback(async () => {
-    setLoadErr('')
-    let ep: string | null = null
-    if (pushSupported()) {
-      const k = await serverKey()
-      setKey(k)
-      if (k && pushPermission() === 'granted') ep = (await syncPush().catch(() => null))?.endpoint ?? null
-    }
-    setEndpoint(ep)
-    try { setData(await getNotifSettings(ep)) } catch (e) { setLoadErr((e as Error).message) }
+  const fetchAll = useCallback(() => {
+    const here = pushSupported()
+      ? serverKey().then(async k => {
+        setKey(k)
+        return k && pushPermission() === 'granted' ? (await syncPush().catch(() => null))?.endpoint ?? null : null
+      })
+      : Promise.resolve(null)
+    return here.then(async ep => {
+      setEndpoint(ep)
+      try { setData(await getNotifSettings(ep)) } catch (e) { setLoadErr((e as Error).message) }
+    })
   }, [])
-  useEffect(() => { load() }, [load])
+  const load = useCallback(() => { setLoadErr(''); return fetchAll() }, [fetchAll])
+  useEffect(() => { fetchAll() }, [fetchAll])
 
   /** Enregistre un changement ; `optimistic` : état affiché tout de suite (remis comme avant en cas d'erreur). */
   const save = async (body: NotifSettingsPatch, optimistic?: NotifSettings) => {
