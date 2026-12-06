@@ -3,7 +3,7 @@
 // pour toute la série : la visibilité TikTok se choisit à la main), rythme (plage horaire, vidéos par jour, jour de
 // départ, ordre) et ce qui est déjà prévu sur ces comptes (à la suite, ou compléter chaque jour). Aperçu modifiable,
 // puis une publication par clip (envoi du MP4 par morceaux, comme le Composer), retenue dans le projet.
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
   ALL, ApiError, PLATFORM_LABEL, createPost, creatorInfo, getAccounts, getPosts, putPart, submitPost, type Account,
@@ -12,6 +12,7 @@ import { Avatar, Icon, Msg, Seg, Sheet } from '../components/ui'
 import { COMPOSER, type Opts } from '../composer/platforms'
 import type { CreatorState } from '../composer/parts'
 import { useSession } from '../session'
+import { useChanged } from '../hooks'
 import { errorText, useAdmin } from '../pages/admin/shared'
 import * as api from './api'
 import type { Clip, Job } from './api'
@@ -65,19 +66,24 @@ export default function ScheduleSheet({ job, clips, onClose, onJob }: { job: Job
     set({ picked: [...prefs.picked, k] })
   }
   // Réglages par compte (défauts du Composer) et options du créateur TikTok.
+  const unset = chosen.filter(a => !opts[keyOf(a)])
+  if (unset.length) setOpts(o => { const n = { ...o }; for (const a of unset) n[keyOf(a)] = COMPOSER[a.platform].defaults(a); return n })
+  const unread = chosen.filter(a => COMPOSER[a.platform].needsCreatorInfo && !creators[keyOf(a)])
+  if (unread.length) setCreators(c => { const n = { ...c }; for (const a of unread) n[keyOf(a)] = 'loading'; return n })
+  const asked = useRef(new Set<string>())
   useEffect(() => {
-    for (const a of chosen) {
+    for (const a of accounts || []) {
       const k = keyOf(a)
-      if (!opts[k]) setOpts(o => ({ ...o, [k]: COMPOSER[a.platform].defaults(a) }))
-      if (COMPOSER[a.platform].needsCreatorInfo && !creators[k]) {
-        setCreators(c => ({ ...c, [k]: 'loading' }))
-        creatorInfo(a.id).then(ci => setCreators(c => ({ ...c, [k]: ci }))).catch(e => setCreators(c => ({ ...c, [k]: { error: errorText(e) } })))
-      }
+      if (creators[k] !== 'loading' || asked.current.has(k)) continue
+      asked.current.add(k)
+      creatorInfo(a.id).then(ci => setCreators(c => ({ ...c, [k]: ci }))).catch(e => setCreators(c => ({ ...c, [k]: { error: errorText(e) } })))
     }
-  }, [prefs.picked.join(','), accounts]) // eslint-disable-line react-hooks/exhaustive-deps -- chosen suit prefs.picked (comparé par valeur) et accounts ; opts et creators ne servent qu'à sauter les comptes déjà réglés
+  }, [creators, accounts])
   // Ce qui est déjà prévu sur ces comptes (90 jours).
+  const pickedChanged = useChanged(prefs.picked.join(','), accounts)
+  if (pickedChanged && !chosen.length) setExisting({})
   useEffect(() => {
-    if (!chosen.length) { setExisting({}); return }
+    if (!chosen.length) return
     const from = new Date(); from.setHours(0, 0, 0, 0)
     const to = new Date(from); to.setDate(to.getDate() + 90)
     run(() => getPosts(ALL, from, to, { status: 'upcoming', limit: 500 })).then(posts => {
