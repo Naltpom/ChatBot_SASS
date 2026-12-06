@@ -15,7 +15,7 @@ import type { CommentFlag, ReplyMode } from './core/flags.ts'
 import type { CommentAgent, RefKind } from './core/references.ts'
 import { launcherPrefs, type AppsConfig, type AppsPrefs } from './core/apps.ts'
 import { profileAppsPath } from './core/api-paths.ts'
-import { APPLE_LOGIN_PATH, appleLoginBody, type PublicConfig } from './core/sso.ts'
+import { APPLE_LOGIN_PATH, appleLoginBody, type PublicConfig, type SignupGuard } from './core/sso.ts'
 import type { AccountDeleted } from './core/account-deletion.ts'
 import { cleanPath, track } from './analytics'
 export type { AccountStatus, GroupColor, Platform, PostKind }
@@ -370,8 +370,9 @@ export const sendContact = (body: { name: string; email: string; message: string
 export const getApiVersion = () => call<{ version: string }>('/api/version').then(r => r.version, () => null)
 
 export const login = (email: string, password: string) => send<Me | TwoFAChallenge>('POST', '/api/auth/login', { email, password })
-export const register = (name: string, email: string, password: string) =>
-  send<Me>('POST', '/api/auth/register', { name, email, password, account_type: 'perso', invites: [] })
+/** `guard` : anti-robot exigé par l'API pour une inscription depuis le site (core/sso.ts). */
+export const register = (name: string, email: string, password: string, guard?: SignupGuard) =>
+  send<Me>('POST', '/api/auth/register', { name, email, password, account_type: 'perso', invites: [], ...guard })
 export const googleLogin = (credential: string) => send<Me | TwoFAChallenge>('POST', '/api/auth/google', { credential })
 /** « Continuer avec Apple » : jeton d'Apple, nonce brut, nom donné à la première autorisation, code d'autorisation
  *  (révocation chez Apple à la suppression du compte) : core/sso.ts. */
@@ -848,6 +849,8 @@ export interface Invitation {
   needs_verification?: boolean
 }
 export const requestEmailVerification = () => send<{ ok?: boolean }>('POST', '/api/auth/verify-email/request')
+/** Lien du mail de confirmation (page /confirmer-email) : 401 si le jeton est invalide, expiré ou d'une autre adresse. */
+export const confirmEmail = (token: string) => send<{ verified: boolean }>('POST', '/api/auth/verify-email/confirm', { token })
 export const getInvitations = () => call<Invitation[]>('/api/cm/invitations')
 export const acceptInvitation = (id: number) => send<{ org_id?: number | null }>('POST', `/api/cm/invitations/${id}/accept`)
 export const declineInvitation = (id: number) => send<{ status: string }>('POST', `/api/cm/invitations/${id}/decline`)

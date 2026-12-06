@@ -1,5 +1,5 @@
-// Comptes Google et Apple, règles communes au site (cm/) et à l'app (mobile/) : contrat de POST /api/auth/apple et
-// section « Mot de passe » selon le fournisseur du compte. Le corps de POST /api/auth/apple porte le nonce brut ; le
+// Comptes Google et Apple, règles communes au site (cm/) et à l'app (mobile/) : contrat de POST /api/auth/apple,
+// section « Mot de passe » selon le fournisseur du compte, anti-robot de l'inscription par e-mail. Le corps de POST /api/auth/apple porte le nonce brut ; le
 // serveur le compare à l'empreinte SHA-256 qu'Apple a mise dans le jeton.
 
 export const APPLE_LOGIN_PATH = '/api/auth/apple'
@@ -11,10 +11,27 @@ export interface AppleConfig {
   apple_web_client_id?: string | null
 }
 
-/** Réponse de GET /api/cm/public-config. */
+/** Réponse de GET /api/cm/public-config. `turnstile_site_key` : clé publique Turnstile de l'inscription par e-mail du
+ *  site, ou null quand le serveur n'exige pas de jeton. */
 export interface PublicConfig extends AppleConfig {
   google_client_id: string | null
   app_url: string
+  turnstile_site_key: string | null
+}
+
+/** Anti-robot de POST /api/auth/register depuis le site (en-tête X-Chapote-App « cm ») : jeton Turnstile (null sans
+ *  clé publique), champ piège resté vide, temps passé sur le formulaire en millisecondes. Champ piège rempli, ou moins
+ *  de 3 s : 400 `signup_rejected` ; jeton absent ou refusé quand Turnstile est configuré : 400 `captcha_failed`. */
+export interface SignupGuard {
+  turnstile_token: string | null
+  website: string
+  elapsed_ms: number
+}
+
+/** Clé publique Turnstile à afficher sur le formulaire d'inscription par e-mail, ou null : sans elle, le site n'affiche
+ *  pas Turnstile et le serveur n'exige pas de jeton. */
+export function turnstileSiteKey(cfg: Pick<PublicConfig, 'turnstile_site_key'> | null | undefined): string | null {
+  return (cfg?.turnstile_site_key ?? '').trim() || null
 }
 
 /** Services ID du site, ou null : sans lui, le site ne montre pas le bouton Apple. */

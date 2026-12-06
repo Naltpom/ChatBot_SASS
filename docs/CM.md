@@ -338,6 +338,20 @@ liens signés, webhooks Meta). Refus : 403 (liste d'attente) ou 503 (maintenance
 `/profile` (apparence, langue), `/public-config`, `/health`, `/mobile/…` (connexion de l'app, identité,
 avis), les liens d'invitation et la partie publique de l'assistant.
 
+**Configuration publique.** `GET /api/cm/public-config`, sans session : `google_client_id`, `app_url`,
+`apple_client_ids`, `apple_web_client_id`, et `turnstile_site_key` (clé publique Turnstile de l'inscription par
+e-mail ; `null` tant que `TURNSTILE_SITE_KEY` et `TURNSTILE_SECRET_KEY` ne sont pas posées toutes les deux).
+
+**Inscription par e-mail depuis le site.** `POST /api/auth/register` avec l'en-tête brut `X-Chapote-App: cm` porte
+aussi `website` (champ piège, vide), `elapsed_ms` (temps passé sur le formulaire) et `turnstile_token`. Refus, sans
+compte créé ni e-mail envoyé : 400 `signup_rejected` si `website` est rempli ou `elapsed_ms` absent ou sous 3 000 ;
+400 `captcha_failed` si les deux clés Turnstile sont posées et que le jeton manque ou est refusé (le code est dans
+`detail.code`). Sans les deux clés, aucun jeton n'est exigé (avertissement dans le journal), le piège et le délai
+restent vérifiés. L'app (`cm-mobile`), music.chapote.fr et chapote.fr s'inscrivent sans ces champs. Le mail de
+confirmation d'une inscription ou d'un renvoi (`POST /api/auth/verify-email/request`) fait depuis cm (site ou app)
+pointe vers `{CM_URL}/confirmer-email?token=…`, qui appelle `POST /api/auth/verify-email/confirm` (route relayée
+par le nginx de cm.chapote.fr) ; un compte inscrit depuis cm ne reçoit pas le mail de bienvenue de chapote.fr.
+
 **Liste d'attente.** À sa première visite, la personne a sa place (numéro, à partir de `CM_WAITLIST_START`), sans
 e-mail et sans ticket affiché : le site la fait passer par un questionnaire (tutoiement). Intro animée (« Salut
 Camille, tu es la 1 244ᵉ personne à rejoindre la bêta » ; prénom repris de Google, sinon demandé), puis une question

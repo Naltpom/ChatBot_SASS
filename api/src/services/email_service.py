@@ -38,6 +38,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.config import settings
+from src.core.security import create_verify_email_token
 from src.core.time import utcnow
 from src.i18n import tr, trf
 from src.services.background import spawn_background
@@ -272,6 +273,15 @@ def build_handoff_email(bot: "Bot", conversation: "Conversation") -> tuple[str, 
     lines.append("")
     lines.append(f"Répondre depuis le dashboard : {settings.APP_URL}/app/bots/{bot.id}")
     return (f"Un visiteur demande un conseiller — {bot.name}", "\n".join(lines))
+
+
+def verify_email_link(user: "User", app: Optional[str]) -> str:
+    """Lien de confirmation d'adresse (jeton de 48 h) : page /confirmer-email de cm.chapote.fr pour l'app « cm » (site
+    et app mobile), page /verify-email de chapote.fr pour toute autre app."""
+    token = create_verify_email_token(user.id, user.email)
+    if app == "cm":
+        return f"{settings.CM_URL}/confirmer-email?token={token}"
+    return f"{settings.APP_URL}/verify-email?token={token}"
 
 
 def build_verify_email(user: "User", link: str, lang: Optional[str] = None) -> tuple[str, str]:

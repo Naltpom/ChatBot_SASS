@@ -297,9 +297,11 @@ async def health():
 
 @router.get("/public-config")
 async def public_config():
-    """Sans session : identifiants publics de Google et d'Apple pour les boutons de connexion, lien vers chapote.fr."""
+    """Sans session : identifiants publics de Google et d'Apple pour les boutons de connexion, lien vers chapote.fr,
+    clé publique Turnstile de l'inscription par e-mail (null tant que les deux clés Turnstile ne sont pas posées)."""
+    turnstile = settings.TURNSTILE_SITE_KEY if settings.TURNSTILE_SITE_KEY and settings.TURNSTILE_SECRET_KEY else None
     return {"google_client_id": settings.GOOGLE_CLIENT_ID or None, "app_url": settings.APP_URL,
-            **apple_oauth.public_config()}
+            "turnstile_site_key": turnstile, **apple_oauth.public_config()}
 
 
 @router.get("/config")

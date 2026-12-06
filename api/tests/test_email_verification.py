@@ -11,14 +11,20 @@ billing (FakeSession en mémoire, dépendances surchargées) :
 Aucun SMTP : send_email part en fire-and-forget et log « SMTP non configuré »
 (SMTP_HOST absent en test) -> aucun envoi réel, aucune exception.
 """
+import httpx
 import pytest
 
+from src.core.config import settings
+from src.core.database import get_db
 from src.core.security import (
     account_fingerprint,
     create_password_reset_token,
     create_verify_email_token,
+    decode_token,
 )
+from src.main import app as app_module
 from src.models.user import User
+from src.services.email_service import verify_email_link
 
 
 def _user(**kw) -> User:
@@ -223,3 +229,74 @@ async def test_register_email_in_request_language(pg_session, monkeypatch, heade
     (to, subj, text, kw), = [m for m in sent if m[3].get("kind") == "verify"]
     assert to == ["new@t.dev"] and subj == subject and phrase in text and kw.get("lang") == lang
     assert text.startswith("Hi Ann," if lang == "en" else "Bonjour Ann,")
+
+
+# --------------------------- lien selon l'app, bienvenue ---------------------------
+
+@pytest.fixture
+def account_mails(monkeypatch):
+    sent: list[dict] = []
+    monkeypatch.setattr("src.routers.auth.send_account_email",
+                        lambda to, subject, text, **kw: sent.append({"to": to, "text": text, **kw}))
+    return sent
+
+
+def _verify_link(app: str | None) -> str:
+    return f"{settings.CM_URL}/confirmer-email?token=" if app in ("cm", "cm-mobile") else \
+        f"{settings.APP_URL}/verify-email?token="
+
+
+@pytest.mark.parametrize("app, base", [
+    ("cm", "CM_URL"), ("chapote", "APP_URL"), ("music", "APP_URL"), (None, "APP_URL"),
+])
+def test_verify_email_link_by_app(app, base):
+    user = _user(id=7, email="ann@test.dev")
+    link = verify_email_link(user, app)
+    page = "/confirmer-email" if base == "CM_URL" else "/verify-email"
+    prefix = f"{getattr(settings, base)}{page}?token="
+    assert link.startswith(prefix)
+    payload = decode_token(link[len(prefix):], expected_scope="verify_email")
+    assert payload["sub"] == "7" and payload["fp"] == account_fingerprint("ann@test.dev")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("app", ["cm", "cm-mobile", "music", None])
+async def test_request_link_points_to_the_requesting_app(client, overrides, current_user, account_mails, app):
+    current_user.email_verified = False
+    headers = {"X-Chapote-App": app} if app else {}
+    async with client as c:
+        resp = await c.post("/api/auth/verify-email/request", headers=headers)
+    assert resp.status_code == 200
+    (mail,) = account_mails
+    assert mail["kind"] == "verify" and _verify_link(app) in mail["text"]
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+@pytest.mark.parametrize("app", ["cm", "cm-mobile", "music", None])
+async def test_register_link_points_to_the_signup_app(pg_session, account_mails, monkeypatch, app):
+    async def _get_db():
+        yield pg_session
+    monkeypatch.setitem(app_module.dependency_overrides, get_db, _get_db)
+    monkeypatch.setattr(settings, "TURNSTILE_SECRET_KEY", None)
+    headers = {"X-Chapote-App": app} if app else {}
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app_module), base_url="http://test") as c:
+        r = await c.post("/api/auth/register", headers=headers,
+                         json={"email": "new@t.dev", "password": "motdepasse-solide", "name": "Ann",
+                               "website": "", "elapsed_ms": 5000})
+        assert r.status_code == 200, r.text
+    (mail,) = [m for m in account_mails if m["kind"] == "verify"]
+    assert _verify_link(app) in mail["text"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("signup_app, welcomed", [("cm", False), ("chapote", True), ("music", True), (None, True)])
+async def test_welcome_only_outside_cm(client, overrides, db, account_mails, signup_app, welcomed):
+    user = _user(email_verified=False, signup_app=signup_app)
+    db.seed(user)
+    token = create_verify_email_token(user.id, user.email)
+    async with client as c:
+        resp = await c.post("/api/auth/verify-email/confirm", json={"token": token})
+    assert resp.status_code == 200 and resp.json() == {"verified": True}
+    assert user.email_verified is True
+    assert [m["kind"] for m in account_mails] == (["welcome"] if welcomed else [])
