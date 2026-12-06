@@ -56,12 +56,9 @@ export default function AssetScreen() {
   const [busy, setBusy] = useState(false)
   const [refreshing, setRefreshing] = useState(false)
 
-  const load = async () => {
-    try {
-      const r = await getAsset(org, Number(id))
-      setA(r); setTitle(r.title); setCaption(r.caption || ''); setLoadErr('')
-    } catch (e) { setLoadErr((e as Error).message) }
-  }
+  const load = () => getAsset(org, Number(id)).then(r => {
+    setA(r); setTitle(r.title); setCaption(r.caption || ''); setLoadErr('')
+  }).catch(e => { setLoadErr((e as Error).message) })
   useEffect(() => { load() }, [id, org]) // eslint-disable-line react-hooks/exhaustive-deps -- load recréé à chaque rendu : relu quand l'id ou l'espace change
 
   if (!a) {

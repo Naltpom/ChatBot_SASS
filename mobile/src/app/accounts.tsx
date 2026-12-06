@@ -79,18 +79,17 @@ export default function Accounts() {
   // finie dans le navigateur (le compte n'est plus à reconnecter).
   const [queue, setQueueState] = useState<ReconnectQueue | null>(null)
   const setQueue = (q: ReconnectQueue | null) => { setQueueState(q); saveQueue(q) }
-  const afterReturn = async () => {
-    const q = await loadQueue()
+  const afterReturn = () => loadQueue().then(q => {
     if (!q) { setQueueState(null); return }
-    try {
-      const fresh = await getAllAccounts()
+    return getAllAccounts().then(fresh => {
       accounts.setData(fresh)
       // Relue après le chargement : l'écran oauth-return a pu noter le retour entre-temps.
-      const latest = await loadQueue()
-      if (latest) setQueue(syncQueue(latest, fresh, true, Date.now()))
-      else setQueueState(null)
-    } catch { setQueueState(q) }
-  }
+      return loadQueue().then(latest => {
+        if (latest) setQueue(syncQueue(latest, fresh, true, Date.now()))
+        else setQueueState(null)
+      })
+    }).catch(() => { setQueueState(q) })
+  })
   useEffect(() => { afterReturn() }, []) // eslint-disable-line react-hooks/exhaustive-deps -- une seule fois au montage : afterReturn, recréée à chaque rendu, ne lit que le stockage et l'API et n'écrit que le stockage et des setState stables
   const startReconnect = () => {
     const plan = planReconnect(all, selected, canReconnectAccount, Date.now())

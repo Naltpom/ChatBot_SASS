@@ -67,14 +67,12 @@ export default function WhatsNew() {
   const [items, setItems] = useState<NewsItem[] | null>(null)
   const [err, setErr] = useState('')
   const [refreshing, setRefreshing] = useState(false)
-  const load = useCallback(async () => {
-    try {
-      setItems(await getNews())
-      setErr('')
-      // Vues maintenant : le point disparaît (les « Nouveau » de cette visite restent affichés).
-      markNewsSeen().then(clearNewsUnseen).catch(() => {})
-    } catch (e) { setErr((e as Error).message) }
-  }, [])
+  const load = useCallback(() => getNews().then(list => {
+    setItems(list)
+    setErr('')
+    // Vues maintenant : le point disparaît (les « Nouveau » de cette visite restent affichés).
+    markNewsSeen().then(clearNewsUnseen).catch(() => {})
+  }).catch(e => { setErr((e as Error).message) }), [])
   useEffect(() => { load() }, [load])
   const refresh = async () => { setRefreshing(true); await load(); setRefreshing(false) }
   return (
