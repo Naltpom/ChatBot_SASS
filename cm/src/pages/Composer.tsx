@@ -25,7 +25,7 @@ import { NoAccount } from '../components/NoAccount'
 import { fmtDuration, fmtSize, num, toLocalInput } from '../format'
 import { peekHandoff, takeFromHandoff } from '../composer/handoff'
 import { useLoad, useRole, useSession } from '../session'
-import { useChanged } from '../hooks'
+import { useChanged, useNow } from '../hooks'
 import { parseDrawer } from '../core/spaces.ts'
 import { isThreadsTextKind, threadsKindLimits, THREADS_TEXT_KINDS } from '../core/threads-kinds'
 import { emptyThreadsKind, threadsKindMessages, threadsKindRecap, threadsKindTargetOptions, type ThreadsKindValue } from './threads-kind-logic'
@@ -320,15 +320,16 @@ export default function Composer() {
     }
     return out
   }, [file, asset, title, config, kind, items, caption, threadsKind])
-  const soon = (d: string) => new Date(d).getTime() < Date.now() + 14 * 60000
+  const now = useNow(30_000)
   const targetProblems = useMemo(() => {
+    const soon = (d: string) => new Date(d).getTime() < now + 14 * 60000
     const out: string[] = []
     if (!chosen.length) out.push(t('Choisissez au moins un compte.'))
     if (when === 'at' && sameTime && soon(at)) out.push(t('Choisissez une heure au moins 15 minutes plus tard.'))
     if (when === 'at' && !sameTime) for (const a of chosen) if (times[key(a)] && soon(times[key(a)])) out.push(t('{account} : choisissez une heure au moins 15 minutes plus tard.', { account: a.name }))
     if (chosen.some(a => COMPOSER[a.platform].requiresKids) && !kids) out.push(t('Indiquez la limite d’âge à l’étape 1 (YouTube le demande).'))
     return out
-  }, [chosen, when, at, sameTime, times, kids])
+  }, [chosen, when, at, sameTime, times, kids, now])
   const problems = [...contentProblems, ...targetProblems, ...chosen.flatMap(a => accProblems(a).map(p => t('{account} : {problem}', { account: a.name || PLATFORM_LABEL[a.platform], problem: p })))]
   // Réglages compte par compte seulement si un réseau en demande (TikTok direct : visibilité à choisir à la main).
   const needSettings = chosen.some(a => COMPOSER[a.platform].needsSettings?.(opts[key(a)]))

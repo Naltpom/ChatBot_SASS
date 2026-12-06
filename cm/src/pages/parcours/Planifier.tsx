@@ -133,7 +133,8 @@ function VideoStep({ st, provisional, refresh, onDone }: { st: JourneyState | nu
     if (f && !title.trim()) setTitle(f.name.replace(/\.[^.]+$/, '').replaceAll(/[_-]+/g, ' ').slice(0, 200))
   }
   const missing = [!file && t('la vidéo'), !title.trim() && t('le titre')].filter(Boolean) as string[]
-  const soon = tooSoon(at, Date.now(), lead)
+  const now = useNow(30_000)
+  const soon = tooSoon(at, now, lead)
   const busy = progress != null
 
   const submit = async (e: FormEvent) => {
@@ -208,6 +209,7 @@ function VideoStep({ st, provisional, refresh, onDone }: { st: JourneyState | nu
 
 function AccountsStep({ st, video: v, onState }: { st: JourneyState; video: JourneyVideo; onState: (s: JourneyState) => void }) {
   const lead = st.limits.min_lead_minutes
+  const now = useNow(30_000)
   const [picked, setPicked] = useState<string[]>(() => st.accounts.filter(a => a.can_publish).map(keyOf))
   const [opts, setOpts] = useState<Record<string, Opts>>({})
   const [creators, setCreators] = useState<Record<string, CreatorInfo | 'loading' | { error: string }>>({})
@@ -244,9 +246,9 @@ function AccountsStep({ st, video: v, onState }: { st: JourneyState; video: Jour
       else if (p === 'privacy') out.push(t('{account} : choisissez qui peut voir la vidéo', { account: name }))
       else if (p === 'kids') out.push(t('{account} : indiquez si la vidéo est conçue pour les enfants', { account: name }))
     }
-    if (tooSoon(at, Date.now(), lead)) out.push(t('une heure au moins {n} minutes après maintenant', { n: lead }))
+    if (tooSoon(at, now, lead)) out.push(t('une heure au moins {n} minutes après maintenant', { n: lead }))
     return out
-  }, [chosen, opts, creators, at, lead]) // eslint-disable-line react-hooks/exhaustive-deps -- optOf, recréée à chaque rendu, ne lit que opts, déjà au tableau
+  }, [chosen, opts, creators, at, lead, now]) // eslint-disable-line react-hooks/exhaustive-deps -- optOf, recréée à chaque rendu, ne lit que opts, déjà au tableau
 
   const connect = async (p: Platform) => {
     setErr('')
