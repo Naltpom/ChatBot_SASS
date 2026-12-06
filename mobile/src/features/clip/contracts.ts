@@ -1,7 +1,8 @@
 // Props des composants de Clip Maker partagés entre écrans (types seulement).
 import type { ReactNode } from 'react'
 import type {
-  AutoSchedule, Candidate, Clip, CostSummary, Job, LaunchSettings, Options, Platform9x16, Source, Style, SuggestCost, Word,
+  AutoSchedule, Candidate, Clip, CostSummary, FramePlan, Job, LaunchSettings, Options, Platform9x16, Source, Style, SuggestCost,
+  Word,
 } from '../../core/clip.ts'
 import type { AutoPrefs } from '../../core/clip-jobs.ts'
 import type { Account } from '../../lib/api'
@@ -65,6 +66,11 @@ export interface PreviewProps {
   onFps?(fps: number): void
   /** Couche native posée sur l'aperçu (cadres, poignées, tracés). */
   overlay?(frame: PreviewFrame): ReactNode
+  /** Plan de cadrage rendu que l'image 9:16 suit ; null : image d'après les réglages ; absent : le plan du clip s'il
+   *  vaut encore (`validPlan`). */
+  plan?: FramePlan | null
+  /** Vidéo de l'aperçu sans son, quand un autre lecteur porte le son. */
+  muted?: boolean
 }
 
 // Onglets du studio
