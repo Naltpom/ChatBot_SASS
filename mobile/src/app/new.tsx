@@ -49,6 +49,7 @@ import { fmtTime as fmtMs } from '../features/planning/FramePicker'
 import { showDialog } from '../ui/dialog'
 import { parseDrawer } from '../core/spaces.ts'
 import { track } from '../lib/analytics'
+import { useChanged, useChangedOrMount } from '../lib/hooks'
 
 const TIPS = [
   'vous pouvez fermer l’app : l’envoi reprend où il s’est arrêté.',
@@ -138,16 +139,16 @@ export default function NewPost() {
   const sentItems = useRef<{ sig: string; postId: number; partSize: number; next: number } | null>(null)
 
   const all = accounts.data || []
-  useEffect(() => { const data = accounts.data; if (data) setKnown(k => ({ ...k, ...Object.fromEntries(data.map(a => [accKey(a), a])) })) }, [accounts.data])
+  const accountsChanged = useChangedOrMount(accounts.data)
+  if (accountsChanged && accounts.data) { const data = accounts.data; setKnown(k => ({ ...k, ...Object.fromEntries(data.map(a => [accKey(a), a])) })) }
   const chosen = picked.map(k => known[k]).filter(Boolean) as Account[]
   const [rights, setRights] = useState<Rights | ''>('')   // droits d'auteur (vide = non précisés)
   const [rightsNote, setRightsNote] = useState('')
   // Communs à tous les comptes (étape 1), recopiés dans les réglages de chaque réseau qui les connaît.
   const [kids, setKids] = useState<'' | 'yes' | 'no'>('')   // YouTube : conçue pour les enfants (à dire explicitement)
   const [ai, setAi] = useState(false)                        // YouTube « synthétique », TikTok « généré par IA »
-  useEffect(() => {
-    setOpts(o => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, withCommon(platformOfKey(k) ?? '', v, { kids, ai })])))
-  }, [kids, ai])
+  const commonChanged = useChanged(kids, ai)
+  if (commonChanged) setOpts(o => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, withCommon(platformOfKey(k) ?? '', v, { kids, ai })])))
   const [review, setReview] = useState(false)
   const [captionOpen, setCaptionOpen] = useState(false)
   const scroll = useRef<ScrollViewInstance>(null)
@@ -269,16 +270,18 @@ export default function NewPost() {
   const set = <T extends Opts>(k: string, patch: Partial<T>) => setOpts(o => ({ ...o, [k]: { ...(o[k] as T), ...patch } }))
 
   // Vidéo reçue par « Partager → Chapote CM ».
-  useEffect(() => {
+  const sharedChanged = useChangedOrMount(sharedVideo.file)
+  if (sharedChanged && sharedVideo.file) {
     const f = sharedVideo.file
-    if (!f) return
     const name = fileNameOf(f.path, f.fileName || null, f.mimeType || null)
     let size = f.size || 0
     if (!size) { try { size = new File(f.path).size || 0 } catch { /* taille inconnue */ } }
     setVideo({ uri: f.path, name, size, duration: f.duration != null ? f.duration / 1000 : null, mime: f.mimeType || null })
     setAsset(null); setErr(''); setKind('video')
     setTitle(t => t.trim() ? t : titleFromFile(name))
-    sharedVideo.reset()
+  }
+  useEffect(() => {
+    if (sharedVideo.file) sharedVideo.reset()
   }, [sharedVideo.file]) // eslint-disable-line react-hooks/exhaustive-deps -- sharedVideo, objet neuf à chaque rendu du fournisseur, suivi par son fichier ; reset est lu à ce moment
 
   const pickVideo = async () => {
@@ -348,9 +351,8 @@ export default function NewPost() {
   }
 
   // Autre vidéo : les miniatures choisies (instants de l'ancienne vidéo) sont oubliées.
-  useEffect(() => {
-    setOpts(o => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, 'coverMs' in v ? { ...v, coverMs: null } : v])))
-  }, [video?.uri, asset?.id])
+  const mediaChanged = useChanged(video?.uri, asset?.id)
+  if (mediaChanged) setOpts(o => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, 'coverMs' in v ? { ...v, coverMs: null } : v])))
   const isVideo = kind === 'video'
   const state: ComposeState = {
     kind, items: items.length, caption,
@@ -361,7 +363,7 @@ export default function NewPost() {
   }
   const kinds = offeredKinds(config, all)
   // Nature plus proposée (brouillon repris, comptes Threads ou Facebook partis) : retour à la vidéo.
-  useEffect(() => { if (accounts.data && !kinds.includes(kind)) setKind('video') }, [accounts.data, kinds.join(), kind]) // eslint-disable-line react-hooks/exhaustive-deps -- kinds comparé par ses valeurs jointes (tableau neuf à chaque rendu)
+  if (accounts.data && !kinds.includes(kind) && kind !== 'video') setKind('video')
   const now = useNow()
   const sp = useMemo(() => stepProblems(state, config, now.getTime(), fmtSize, fmtDuration),
     [video, asset, kind, image, items, caption, title, chosen.map(accKey).join(), opts, creators, when, at, sameTime, times, config, now]) // eslint-disable-line react-hooks/exhaustive-deps
