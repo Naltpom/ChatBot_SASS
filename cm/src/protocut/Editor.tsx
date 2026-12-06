@@ -14,10 +14,9 @@ import { Pill, errorText, useAdmin } from '../pages/admin/shared'
 import * as api from './api'
 import type { Candidate, Clip, Composition, Job, Layout, Style, Tone } from './api'
 import { BoxEditor, ComposePanel, drawFrame, type Drawing } from './Compose'
-import { SAFE_ZONES, STYLE_LABEL, captionAt, captionHits, costUsd, cropFrac, fmtCount, fmtTime, fmtUsd, type Platform9x16, type Word } from '../core/clip.ts'
-import {
-  TEMPLATES_FALLBACK, cropBox, fitSrc, lassoLayer, newLayer, screenFrame, srcAspect, srcAt, trackPatch,
-} from '../core/clip-compose.ts'
+import { SAFE_ZONES, STYLE_LABEL, captionAt, captionHits, costUsd, fmtCount, fmtTime, fmtUsd, type Platform9x16, type Word } from '../core/clip.ts'
+import { TEMPLATES_FALLBACK, fitSrc, newLayer, trackPatch } from '../core/clip-compose.ts'
+import { clipFrame } from '../core/clip-frame-plan.ts'
 import {
   CLIP_STATE, EDIT_LAYOUTS, HASHTAGS_TIKTOK, HOOK_SECONDS, IDEAS, LOCKED, PLATFORM, SUB, adviceOf, applyPatch, bestPlatform,
   captionGroupSize, clampBounds, durationHint, editLayout, mergeServerClips, montageChecks, montageScore, newMoment, nextClipId,
@@ -26,6 +25,7 @@ import {
 import { PUBLICATION_MARK, publicationLine, publicationPill, publicationShown } from '../core/clip-jobs.ts'
 import { activeSpans, finalDuration, skipTarget } from '../core/clip-derush.ts'
 import { DerushPanel } from './Derush'
+import SourceFrame from './SourceFrame'
 import { Detail, Timeline } from './Moments'
 import { AiClipStatus, AiSettingsList, PlatformTexts, ScheduleButton } from './parts'
 import ScheduleSheet from './Schedule'
@@ -160,7 +160,6 @@ export default function Editor({ job, onJob, defaults }: {
   }, []) // eslint-disable-line react-hooks/exhaustive-deps -- src fixe (Editor remonté par job.id) : écouteurs posés au montage sans relance, si la vidéo est rendue ; onMeta ne sert qu'à son premier chargement, avec le clip choisi à l'ouverture
 
   // ---- aperçu 9:16 (canvas), même image que le rendu
-  const frac = cropFrac(ratio)
   const rendered = !!clip && clip.status === 'done' && showRender
   useEffect(() => {
     let raf = 0
@@ -174,7 +173,7 @@ export default function Editor({ job, onJob, defaults }: {
         const ctx = cv.getContext('2d')
         if (ctx) {
           ctx.fillStyle = '#000'; ctx.fillRect(0, 0, cv.width, cv.height)
-          drawFrame(ctx, v, screenFrame(clip, v.currentTime, v.videoWidth, v.videoHeight, cv.width, cv.height))
+          drawFrame(ctx, v, clipFrame(clip, v.currentTime, v.videoWidth, v.videoHeight, cv.width, cv.height))
         }
       }
       raf = requestAnimationFrame(draw)
@@ -188,18 +187,6 @@ export default function Editor({ job, onJob, defaults }: {
   const subBottom = clip?.sub_bottom ?? defaults.sub_bottom
   const hookTop = clip?.hook_top ?? defaults.hook_top
   const hits = safe.filter(p => captionHits(subBottom, defaults.sub_side, p))
-
-  // ---- cadrage sur l'image source : glisser le cadre (fixe) ou toucher la cible
-  const frame = useRef<HTMLDivElement>(null)
-  const onFramePointer = (e: RPointerEvent, kind: 'down' | 'move') => {
-    if (!clip || !editable || composing || (kind === 'move' && e.buttons === 0)) return
-    const el = frame.current
-    if (!el) return
-    const r = el.getBoundingClientRect()
-    const p = { x: Math.min(Math.max((e.clientX - r.left) / r.width, 0), 1), y: Math.min(Math.max((e.clientY - r.top) / r.height, 0), 1) }
-    if (clip.layout === 'fixed') { if (kind === 'down') (e.target as HTMLElement).setPointerCapture?.(e.pointerId); update(clip.id, { crop_x: Math.round(p.x * 1000) / 1000 }) }
-    else if (clip.layout === 'track' && kind === 'down') update(clip.id, { target: { t: Math.round(t * 100) / 100, x: p.x, y: p.y, w: 0.18, h: 0.3 } })
-  }
 
   // ---- ajouter / retirer / valider
   const add = () => {
@@ -400,54 +387,9 @@ export default function Editor({ job, onJob, defaults }: {
           {readOnly && <Msg kind="info">Projet terminé : « Modifier » rouvre le studio pour retoucher un clip.</Msg>}
 
           {/* La source reste montée (l'aperçu la dessine) ; visible dans l'onglet Montage. */}
-          <div className={`pc-st-src${tab === 'montage' ? '' : ' pc-hidden'}`}>
-            <div className="pc-ed-frame" ref={frame} onPointerDown={e => onFramePointer(e, 'down')} onPointerMove={e => onFramePointer(e, 'move')}>
-              <video ref={video} src={api.proxyUrl(job.id)} playsInline preload="auto" muted={false} />
-              {!composing && clip.layout !== 'blur' && ratio >= 0.75 && (
-                <span className={`pc-ed-crop${clip.layout === 'fixed' ? ' drag' : ''}`}
-                      style={{ left: `${cropBox(clip, ratio).x * 100}%`, width: `${frac * 100}%` }} />
-              )}
-              {clip.layout === 'track' && clip.target && (
-                <span className="pc-ed-target" style={{ left: `${clip.target.x * 100}%`, top: `${clip.target.y * 100}%` }} title={`Cible à ${fmtTime(clip.target.t)}`} />
-              )}
-              {editable && clip.layout === 'track' && !clip.target && <span className="pc-ed-hint">Touchez la personne ou l’objet à suivre</span>}
-              {editable && clip.layout === 'fixed' && <span className="pc-ed-hint">Faites glisser le cadre</span>}
-              {composing && clip.composition && editable && (
-                <BoxEditor tone="src" selected={layerSel} onSelect={setLayerSel}
-                           boxes={clip.composition.layers.map(l => ({ id: l.id, box: srcAt(l, t), label: l.name, shape: l.shape, aspect: srcAspect(l.dst, ratio) }))}
-                           onChange={(id, box) => { const comp = clip.composition; if (comp) setComposition({ ...comp, layers: comp.layers.map(l => {
-                             if (l.id !== id) return l
-                             if (!l.track) return { ...l, src: box }
-                             const cur = srcAt(l, t)
-                             const dx = box.x + box.w / 2 - (cur.x + cur.w / 2), dy = box.y + box.h / 2 - (cur.y + cur.h / 2)
-                             return { ...l, src: { ...box }, track: { ...l.track, points: l.track.points.map(p => [p[0], p[1] + dx, p[2] + dy, ...p.slice(3)] as typeof p) } }
-                           }) }) }}
-                           onLasso={drawing === 'lasso' ? pts => {
-                             const comp = clip.composition
-                             if (!comp) return
-                             const l = lassoLayer(pts, ratio, comp.layers.length + 1)
-                             setDrawing(false)
-                             if (!l) { setErr('Détourage trop petit : entourez l’élément d’un trait continu.'); return }
-                             setComposition({ ...comp, layers: [...comp.layers, l] }); setLayerSel(l.id)
-                           } : undefined}
-                           extra={candidates?.map((c, i) => (
-                             <button key={`cand${i}`} type="button" className={`pc-cand-box pc-cand-${c.kind}`} title={c.label}
-                                     style={{ left: `${c.box.x * 100}%`, top: `${c.box.y * 100}%`, width: `${c.box.w * 100}%`, height: `${c.box.h * 100}%` }}
-                                     onPointerDown={e => e.stopPropagation()} onClick={() => pickCandidate(c)}>
-                               <b>{c.label}</b>
-                             </button>
-                           ))}
-                           onDraw={drawing === 'rect' ? box => {
-                             const comp = clip.composition
-                             if (!comp) return
-                             const l = newLayer(box, ratio, comp.layers.length + 1)
-                             setComposition({ ...comp, layers: [...comp.layers, l] }); setLayerSel(l.id); setDrawing(false)
-                           } : undefined} />
-              )}
-              {composing && drawing && <span className="pc-ed-hint">{drawing === 'lasso' ? 'Entourez l’élément d’un trait continu' : 'Tracez la zone à prendre'}</span>}
-            </div>
-            <span className="tiny muted">Vidéo d’origine : {composing ? 'réglez ici la zone prise par chaque calque, et sa place sur l’aperçu.' : 'le cadre montre ce qui sera gardé.'}</span>
-          </div>
+          <SourceFrame video={video} src={api.proxyUrl(job.id)} clip={clip} ratio={ratio} t={t} editable={editable} hidden={tab !== 'montage'}
+                       onPatch={p => update(clip.id, p)} layerSel={layerSel} onLayerSel={setLayerSel} drawing={drawing} onDrawing={setDrawing}
+                       candidates={candidates} onPick={pickCandidate} onError={setErr} />
 
           {tab === 'montage' && (
             <div className="col" style={{ gap: 14 }}>
