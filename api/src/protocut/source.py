@@ -144,8 +144,13 @@ def _license(info: dict) -> Optional[str]:
     return None
 
 
-def _probe_local(url: str) -> dict:
-    with _ydl({"skip_download": True, "noplaylist": True}) as ydl:
+# Lien d'une personne limitée : sans l'extracteur générique, qui lirait n'importe quelle page et suivrait ses
+# redirections (vers le réseau du serveur ou les métadonnées du cloud) ; seuls les sites connus de yt-dlp restent.
+LIMITED_EXTRACTORS = {"allowed_extractors": ["default", "-generic"]}
+
+
+def _probe_local(url: str, limited: bool = False) -> dict:
+    with _ydl({"skip_download": True, "noplaylist": True, **(LIMITED_EXTRACTORS if limited else {})}) as ydl:
         info = ydl.extract_info(url, download=False)
     if not info:
         raise SourceError("Vidéo introuvable.")
@@ -173,8 +178,22 @@ def normalize(info: dict, url: str) -> dict:
     }
 
 
-def _download_local(url: str, dest: Path, progress: Callable[[float, str], None]) -> Path:
+def _too_long(seconds: float, max_seconds: float) -> str:
+    return f"Vidéo trop longue ({seconds / 60:.0f} min) : {max_seconds / 60:.0f} min au plus."
+
+
+def _download_local(url: str, dest: Path, progress: Callable[[float, str], None],
+                    max_seconds: Optional[float] = None, limited: bool = False) -> Path:
     dest.parent.mkdir(parents=True, exist_ok=True)
+    refused: list[str] = []
+
+    def match_filter(info: dict, *, incomplete: bool = False) -> Optional[str]:
+        """Durée lue par yt-dlp avant tout octet de vidéo : au-delà de `max_seconds`, rien n'est téléchargé."""
+        d = info.get("duration")
+        if max_seconds is not None and isinstance(d, (int, float)) and d > max_seconds:
+            refused.append(_too_long(d, max_seconds))
+            return refused[-1]
+        return None
 
     def hook(d: dict) -> None:
         if d.get("status") == "downloading":
@@ -189,10 +208,13 @@ def _download_local(url: str, dest: Path, progress: Callable[[float, str], None]
         "outtmpl": str(dest.with_suffix(".%(ext)s")),
         "format": "bv*[height<=1080][ext=mp4]+ba[ext=m4a]/bv*[height<=1080]+ba/b[height<=1080]/b",
         "merge_output_format": "mp4", "noplaylist": True, "progress_hooks": [hook],
-        "concurrent_fragment_downloads": 4, "retries": 3,
+        "concurrent_fragment_downloads": 4, "retries": 3, "match_filter": match_filter,
+        **(LIMITED_EXTRACTORS if limited else {}),
     }
     with _ydl(opts) as ydl:
         ydl.extract_info(url, download=True)
+    if refused:
+        raise SourceError(refused[0])
     if dest.exists():
         return dest
     for p in dest.parent.glob(dest.stem + ".*"):   # autre conteneur que mp4 (webm/mkv)
@@ -278,27 +300,31 @@ def _blocked(e: SourceError) -> bool:
     return str(e) == BLOCKED_HINT
 
 
-def probe(url: str) -> dict:
-    """Fiche d'une vidéo, sans la télécharger : depuis le serveur, sinon par le PC quand YouTube refuse le serveur."""
+def probe(url: str, limited: bool = False) -> dict:
+    """Fiche d'une vidéo, sans la télécharger : depuis le serveur, sinon par le PC quand YouTube refuse le serveur.
+    `limited` : lien d'une personne qui n'est pas admin de CM (LIMITED_EXTRACTORS)."""
     if not url.startswith(("http://", "https://")):
         raise SourceError("Collez une adresse qui commence par https://")
     if pc_config() and store.raw_settings().get("pc_always"):
         return _probe_pc(url)
     try:
-        return _probe_local(url)
+        return _probe_local(url, limited)
     except SourceError as e:
         if _blocked(e) and pc_config():
             return _probe_pc(url)
         raise
 
 
-def download(url: str, dest: Path, progress: Callable[[float, str], None]) -> Path:
+def download(url: str, dest: Path, progress: Callable[[float, str], None], max_seconds: Optional[float] = None,
+             limited: bool = False) -> Path:
     """Télécharge la vidéo (1080p au plus, mp4) en `dest` ; progress(0-1, texte). Par le PC si c'est réglé ainsi, ou si
-    YouTube refuse le serveur et que le relais est configuré."""
+    YouTube refuse le serveur et que le relais est configuré. `max_seconds` : vidéo plus longue refusée avant le
+    téléchargement par yt-dlp du serveur ; le relais du PC ne la connaît pas (durée revérifiée sur le fichier).
+    `limited` : comme `probe`."""
     if pc_config() and store.raw_settings().get("pc_always"):
         return _download_pc(url, dest, progress)
     try:
-        return _download_local(url, dest, progress)
+        return _download_local(url, dest, progress, max_seconds, limited)
     except SourceError as e:
         if _blocked(e) and pc_config():
             for p in dest.parent.glob(dest.stem + ".*"):   # restes du premier essai

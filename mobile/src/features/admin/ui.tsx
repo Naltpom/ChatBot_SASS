@@ -94,13 +94,13 @@ export function useAdminData<T>(load: () => Promise<T>, deps: unknown[] = []) {
   const [err, setErr] = useState('')
   const [refreshing, setRefreshing] = useState(false)
   const seq = useRef(0)
-  const reload = useCallback(async () => {
+  const depsKey = JSON.stringify(deps)
+  const reload = useCallback(() => {
     const n = ++seq.current
-    try {
-      const d = await adminCall(load)
+    return adminCall(load).then(d => {
       if (n === seq.current) { setData(d); setErr('') }
-    } catch (e) { if (n === seq.current) setErr(adminError(e) || t('Vérification annulée : touchez « Réessayer ».')) }
-  }, deps) // eslint-disable-line react-hooks/exhaustive-deps -- hook générique : load, recréée par l'appelant à chaque rendu, est représentée par les deps qu'il fournit
+    }).catch(e => { if (n === seq.current) setErr(adminError(e) || t('Vérification annulée : touchez « Réessayer ».')) })
+  }, [depsKey]) // eslint-disable-line react-hooks/exhaustive-deps -- hook générique : load, recréée par l'appelant à chaque rendu, est représentée par les deps qu'il fournit
   useEffect(() => { reload() }, [reload])
   const refresh = useCallback(async () => { setRefreshing(true); try { await reload() } finally { setRefreshing(false) } }, [reload])
   return { data, setData, err, setErr, reload, refresh, refreshing }

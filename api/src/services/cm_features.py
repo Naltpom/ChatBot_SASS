@@ -64,8 +64,8 @@ REGISTRY: tuple[Feature, ...] = (
         auto_text="Admins de CM",
         auto=lambda u: _cm_admin(u),
     ),
-    # Apps du lanceur (GET /api/cm/config → apps) et clip_relay (→ features.clip_relay). Ils ne règlent que
-    # l'interface : l'API ne les fait pas respecter.
+    # Apps du lanceur (GET /api/cm/config → apps) et clip_relay (→ features.clip_relay). app_clip et clip_relay sont
+    # aussi exigés par l'API de Proto Cut (src/protocut/router.py).
     Feature(
         key="app_content",
         label="App Content",

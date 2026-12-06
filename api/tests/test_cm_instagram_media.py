@@ -1,8 +1,10 @@
-"""cm.chapote.fr — Instagram : photo, carrousel et story (user story 48).
+"""cm.chapote.fr — Instagram : photo, carrousel et story.
 
 Meta est simulé (httpx.MockTransport sur instagram_service) : AUCUN appel réel. Vraie base jetable (`real_db`).
 
-Couvre : GET /config → post_kinds ; photo PNG convertie en JPEG avant l'envoi (image_url, légende,
+Couvre : GET /config → post_kinds (session et jeton de service) ; séquence du jeton de service programmée à une
+heure puis partie par dispatch_due (carrousel avec ref et refus 409 duplicate_ref, image PNG 4:5, story vidéo de
+20 s, story vidéo de 70 s refusée et publication annulée) ; photo PNG convertie en JPEG avant l'envoi (image_url, légende,
 collaborateurs) jusqu'à « publié » ; carrousel (éléments is_carousel_item, image et vidéo, attente de chaque
 élément, conteneur CAROUSEL avec children et légende) et sa limite de 10 éléments (Threads garde 20) ; story photo
 et vidéo (STORIES, sans légende), story vidéo trop longue refusée, story jamais annulée par le relevé et sans carte
@@ -10,6 +12,7 @@ de vidéo ; refus d'un compte géré par la routine, d'un Reel d'essai en photo 
 WebP accepté par Instagram et refusé par Threads.
 """
 import io
+from datetime import timedelta
 from urllib.parse import parse_qs, urlparse
 
 import httpx
@@ -18,6 +21,7 @@ from PIL import Image
 from sqlalchemy import select
 
 from src.core.config import settings
+from src.core.time import utcnow
 from src.models.cm import CmPost, CmTarget, CmVideo
 from src.services import cm_jobs
 from src.services import cm_service as cm
@@ -119,12 +123,149 @@ async def test_config_announces_instagram_kinds(pg_session, cmenv):
     await pg_session.commit()
     async with Client(pg_session) as c:
         cfg = (await c.as_(u).get("/api/cm/config")).json()
+        assert (await _service(c.http).get("/api/cm/config")).json()["post_kinds"] == cfg["post_kinds"]
     kinds = cfg["post_kinds"]
     assert list(kinds) == ["video", "image", "text", "carousel", "story", "audio"] and kinds["audio"] == ["podcast"]
-    assert "instagram" in kinds["image"] and "instagram" in kinds["carousel"] and kinds["story"] == ["instagram", "facebook"]
+    for kind in ("image", "carousel"):
+        assert {"instagram", "facebook", "threads"} <= set(kinds[kind]), kinds[kind]
+    assert kinds["story"] == ["instagram", "facebook"]
     assert "instagram" not in kinds["text"]
     assert cfg["instagram_carousel_max"] == 10 and cfg["instagram_image_max_bytes"] == 8 * 1024 * 1024
     assert cfg["instagram_story_max_sec"] == 60
+
+
+def _at() -> tuple:
+    """Heure de programmation T (demain, à la seconde) et sa forme envoyée à POST /posts."""
+    when = (utcnow() + timedelta(days=1)).replace(microsecond=0)
+    return when, when.isoformat() + "Z"
+
+
+async def _reload(db, tid: int) -> CmTarget:
+    t = await db.get(CmTarget, tid)
+    await db.refresh(t)
+    return t
+
+
+async def _dispatch_at_due_time(db, tid: int) -> None:
+    """dispatch_due ne part qu'à T : rien avant, puis la cible ramenée à l'heure part au passage suivant."""
+    await cm_jobs.dispatch_due(db)
+    t = await _reload(db, tid)
+    assert t.status == "SCHEDULED"
+    t.scheduled_at = utcnow() - timedelta(seconds=1)
+    await db.commit()
+    await cm_jobs.dispatch_due(db)
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_service_token_schedules_instagram_carousel_then_publishes_at_time(pg_session, cmenv, igenv):
+    u = await _user(pg_session, "a@t.dev")
+    await _ig_api(pg_session, u)
+    await pg_session.commit()
+    when, at = _at()
+    files = [JPEG, JPEG, mp4_bytes(10_000)]
+    body = {"title": "Coulisses", "caption": "Les coulisses du concert", "kind": "carousel", "ref": "kiwi/carrousel-1",
+            "targets": [{"platform": "instagram", "account": "@ghosthands.music", "scheduled_at": at}]}
+    async with Client(pg_session) as c:
+        h = _service(c.http)
+        r = await h.post("/api/cm/posts", json={**body, "items": [{"file_name": f"e{i}", "size": len(d)}
+                                                                 for i, d in enumerate(files)]})
+        assert r.status_code == 200, r.text
+        created = r.json()
+        assert {"post_id", "part_size", "items"} <= set(created) and len(created["items"]) == 3
+        pid = created["post_id"]
+        for idx, data in enumerate(files):
+            for i in range(0, len(data), created["part_size"]):
+                rr = await h.put(f"/api/cm/posts/{pid}/items/{idx}/parts/{i // created['part_size']}",
+                                 content=data[i:i + created["part_size"]])
+                assert rr.status_code == 200, rr.text
+        r = await h.post(f"/api/cm/posts/{pid}/submit")
+        assert r.status_code == 200, r.text
+        assert r.json()["item_count"] == 3
+        tid = r.json()["targets"][0]["id"]
+        t = await _reload(pg_session, tid)
+        assert t.status == "SCHEDULED" and t.scheduled_at == when
+
+        r = await h.post("/api/cm/posts", json={**body, "items": [{"file_name": "e0", "size": 10},
+                                                                 {"file_name": "e1", "size": 10}]})
+        assert r.status_code == 409, r.text
+        assert r.json()["detail"]["code"] == "duplicate_ref" and r.json()["detail"]["post_id"] == pid
+        assert r.json()["detail"]["message"] == "Une publication active porte déjà la référence « kiwi/carrousel-1 »."
+
+    await _dispatch_at_due_time(pg_session, tid)
+    t = await _reload(pg_session, tid)
+    assert t.status == "PUBLISHING" and t.options["children"] == ["c1", "c2", "c3"] and t.ig_container_id is None
+    assert all(igenv.containers[c]["is_carousel_item"] == "true" for c in ("c1", "c2", "c3"))
+    assert igenv.containers["c3"]["media_type"] == "VIDEO" and "/i2/" in igenv.containers["c3"]["video_url"]
+    t = await _follow_until_done(pg_session, tid)
+    assert igenv.containers["c4"] == {"media_type": "CAROUSEL", "children": "c1,c2,c3",
+                                      "caption": "Les coulisses du concert"}
+    assert t.status == "PUBLISHED" and igenv.published == ["c4"]
+    assert t.external_id == "m-c4" and t.url == "https://www.instagram.com/p/X/"
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_service_token_schedules_instagram_png_image_published_as_jpeg(pg_session, cmenv, igenv):
+    u = await _user(pg_session, "a@t.dev")
+    await _ig_api(pg_session, u)
+    await pg_session.commit()
+    when, at = _at()
+    portrait = _image("PNG", size=(1080, 1350))
+    async with Client(pg_session) as c:
+        h = _service(c.http)
+        pid, r = await _upload(h, {"title": "Pochette", "caption": "La pochette", "kind": "image", "ref": "kiwi/image-1",
+                                   "targets": [{"platform": "instagram", "account": "@ghosthands.music",
+                                                "scheduled_at": at}]}, portrait)
+        assert r.status_code == 200, r.text
+        tid = r.json()["targets"][0]["id"]
+    t = await _reload(pg_session, tid)
+    assert t.status == "SCHEDULED" and t.scheduled_at == when
+    await _dispatch_at_due_time(pg_session, tid)
+    sent = igenv.containers["c1"]
+    assert "media_type" not in sent and sent["caption"] == "La pochette" and sent["image_url"].endswith(".jpg")
+    post = await pg_session.get(CmPost, pid)
+    await pg_session.refresh(post)
+    assert post.mime_type == "image/jpeg"
+    with Image.open(post.media_path) as img:
+        assert img.format == "JPEG" and img.size == (1080, 1350)
+    t = await _follow_until_done(pg_session, tid)
+    assert t.status == "PUBLISHED" and t.external_id == "m-c1" and t.url == "https://www.instagram.com/p/X/"
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_service_token_schedules_instagram_video_story_and_refuses_70_s(pg_session, cmenv, igenv):
+    u = await _user(pg_session, "a@t.dev")
+    await _ig_api(pg_session, u)
+    await pg_session.commit()
+    when, at = _at()
+    target = {"platform": "instagram", "account": "@ghosthands.music", "scheduled_at": at}
+    async with Client(pg_session) as c:
+        h = _service(c.http)
+        pid, r = await _upload(h, {"title": "Backstage", "caption": "ignorée", "kind": "story", "ref": "kiwi/story-20",
+                                   "targets": [target]}, mp4_bytes(20_000))
+        assert r.status_code == 200, r.text
+        tid = r.json()["targets"][0]["id"]
+        assert (await _reload(pg_session, tid)).scheduled_at == when
+
+        pid_long, r = await _upload(h, {"title": "Trop long", "kind": "story", "ref": "kiwi/story-70",
+                                        "targets": [target]}, mp4_bytes(70_000))
+        assert r.status_code == 400 and r.json()["detail"] == "Instagram : une story vidéo dure de 3 à 60 s."
+    post = await pg_session.get(CmPost, pid_long)
+    await pg_session.refresh(post)
+    assert post.status == "CANCELLED"
+    refused = (await pg_session.execute(select(CmTarget).where(CmTarget.post_id == pid_long))).scalars().all()
+    assert [(x.status, x.fail_reason, x.error_message) for x in refused] == [
+        ("FAILED", "invalid_video", "Instagram : une story vidéo dure de 3 à 60 s.")]
+
+    await _dispatch_at_due_time(pg_session, tid)
+    assert list(igenv.containers) == ["c1"]
+    sent = igenv.containers["c1"]
+    assert sent["media_type"] == "STORIES" and "/api/cm/media/" in sent["video_url"]
+    assert "caption" not in sent and "image_url" not in sent
+    t = await _follow_until_done(pg_session, tid)
+    assert t.status == "PUBLISHED" and t.external_id == "m-c1" and t.url == "https://www.instagram.com/p/X/"
 
 
 @pytest.mark.real_db
