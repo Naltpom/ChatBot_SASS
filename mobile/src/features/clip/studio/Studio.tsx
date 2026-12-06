@@ -6,7 +6,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Pressable, ScrollView, View } from 'react-native'
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler'
-import { fmtTime, fmtUsd, type Candidate, type Clip, type Job, type Platform9x16, type Word } from '../../../core/clip.ts'
+import { costUsd, fmtTime, fmtUsd, type Candidate, type Clip, type Job, type Platform9x16, type Word } from '../../../core/clip.ts'
 import { CLIP_STATE, DEFAULT_PLACEMENT, LOCKED, clampBounds, newMoment, nextClipId, nextDraft, payload } from '../../../core/clip-editor.ts'
 import { t } from '../../../lib/i18n'
 import { Button, Empty, Msg, Row, Seg, Txt } from '../../../ui/kit'
@@ -131,7 +131,9 @@ export function Studio({ job, settings, onJob, footer }: StudioProps) {
     const r = await clipMontage(job.id, id, instructions)
     drafts.update(id, { composition: r.composition, layout: 'compose' })
     setLayer(r.composition.layers[0]?.id || null); setTab('montage'); setModeRaw('clip'); setShowRender(false)
-    setNote(`${r.composition.reason || t('Montage proposé.')} · ${fmtUsd(r.cost.usd)}`)
+    const reason = r.composition.reason || t('Montage proposé.')
+    const usd = costUsd(r.cost)
+    setNote(usd == null ? reason : `${reason} · ${fmtUsd(usd)}`)
   }
   const submitAi = async (instructions: string) => {
     setAi({ busy: true, note: null })

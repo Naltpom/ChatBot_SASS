@@ -1,7 +1,8 @@
-// Dépenses de Claude : total par modèle et par outil, 30 derniers jours, et les projets qui ont coûté.
+// Dépenses de Claude : total par modèle et par outil, 30 derniers jours, par personne, et les projets qui ont coûté.
 import { useEffect, useState } from 'react'
 import { Pressable, View } from 'react-native'
-import { MODEL_LABEL, fmtUsd, type Costs } from '../../../core/clip.ts'
+import { MODEL_LABEL, fmtUsd, type CostUser, type Costs } from '../../../core/clip.ts'
+import { costUserLabel } from '../../../core/clip-access.ts'
 import { t } from '../../../lib/i18n'
 import { Card, H2, Icon, Msg, Row, Skeleton, Txt } from '../../../ui/kit'
 import { radius, space, useTheme } from '../../../ui/theme'
@@ -40,6 +41,7 @@ export function CostsSection({ onOpenJob, reload }: { onOpenJob(id: string): voi
               ))}
             </View>
           ) : null}
+          {costs.users.length > 0 ? <UsersList users={costs.users} /> : null}
           {costs.jobs.length > 0 ? (
             <View accessibilityRole="list" style={{ gap: 2 }}>
               {costs.jobs.map(j => (
@@ -63,5 +65,32 @@ export function CostsSection({ onOpenJob, reload }: { onOpenJob(id: string): voi
         </>
       ) : null}
     </Card>
+  )
+}
+
+function UsersList({ users }: { users: CostUser[] }) {
+  return (
+    <View style={{ gap: 2 }}>
+      <Txt small bold>{t('Par personne')}</Txt>
+      <View accessibilityRole="list" style={{ gap: 2 }}>
+        {users.map(u => {
+          const l = costUserLabel(u)
+          const name = 'name' in l ? l.name : t(l.text, l.vars)
+          const calls = u.calls > 1 ? t('{n} appels', { n: u.calls }) : t('{n} appel', { n: u.calls })
+          return (
+            <View key={u.user_id ?? 'aucune'} accessible accessibilityLabel={`${name}, ${calls}, ${fmtUsd(u.usd)}`}
+              style={{ minHeight: 44, justifyContent: 'center', paddingHorizontal: 4 }}>
+              <Row gap={space.sm}>
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <Txt small numberOfLines={1}>{name}</Txt>
+                  <Txt size={12} muted numberOfLines={1}>{calls}</Txt>
+                </View>
+                <Txt small bold style={{ fontVariant: ['tabular-nums'] }}>{fmtUsd(u.usd)}</Txt>
+              </Row>
+            </View>
+          )
+        })}
+      </View>
+    </View>
   )
 }

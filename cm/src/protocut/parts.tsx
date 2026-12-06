@@ -12,8 +12,8 @@ import { Pill, errorText, useAdmin } from '../pages/admin/shared'
 import { suggest } from './api'
 import { DerushChoiceField } from './Derush'
 import {
-  DURATIONS, LAYOUT_LABEL, SAFE_ZONES, STYLE_LABEL, autoClips, captionHits, clipFilePath, fmtUsd, type Platform9x16, durationIndex,
-  fmtCount, fmtTime, heatmapPath, isFreeLicense, licenseLabel, postText,
+  DURATIONS, LAUNCH_LAYOUTS, LAYOUT_LABEL, SAFE_ZONES, STYLE_LABEL, autoClips, captionHits, clipFilePath, costUsd, fmtUsd, type Platform9x16,
+  durationIndex, fmtCount, fmtTime, heatmapPath, isFreeLicense, licenseLabel, postText,
   type Clip, type ClipTexts, type CostSummary, type Layout, type Options, type Source, type Style, type SuggestCost, type TikTokPrivacy,
 } from '../core/clip.ts'
 import {
@@ -154,7 +154,7 @@ export function OptionsForm({ value, onChange, withInstructions = true, hasKey =
         <StylePreview style={value.style} />
       </div>
       <div className="field">Cadrage 9:16
-        <Seg<Layout> label="Cadrage" value={value.layout} options={(['auto', 'center', 'blur'] as Layout[]).map(l => [l, LAYOUT_LABEL[l]])} onChange={layout => set({ layout })} />
+        <Seg<Layout> label="Cadrage" value={value.layout} options={LAUNCH_LAYOUTS.map(l => [l, LAYOUT_LABEL[l]])} onChange={layout => set({ layout })} />
       </div>
       </>}
       {withInstructions && hasKey && (
@@ -324,7 +324,7 @@ function Ideas({ source, onPick, jobId, onCost }: { source: Source; onPick: (ins
     setBusy(true); setErr('')
     try {
       const r = await run(() => suggest(source, jobId))
-      setItems(r.items); setCost(c => c + r.cost.usd); onCost?.(r.cost)
+      setItems(r.items); setCost(c => c + (costUsd(r.cost) ?? 0)); onCost?.(r.cost)
     } catch (e) { setErr(errorText(e)) } finally { setBusy(false) }
   }
   return (

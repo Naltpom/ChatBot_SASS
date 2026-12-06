@@ -40,7 +40,6 @@ const en: Record<string, string> = {
   'Lecture de la fiche (vues, licence, moments les plus revus)…': 'Reading the video details (views, licence, most replayed moments)…',
   'Pas de courbe d’audience pour cette vidéo (trop peu vue, ou hors YouTube) : Claude s’appuiera sur le texte seul.':
     'No audience curve for this video (too few views, or not on YouTube): Claude will rely on the text alone.',
-  'Vidéo plus longue que la limite ({n} min, onglet Réglages).': 'Video longer than the limit ({n} min, Settings tab).',
   'Sans clé Anthropic (onglet Réglages), les clips sont choisis aux pics d’audience, sans IA.':
     'Without an Anthropic key (Settings tab), clips are picked at the audience peaks, without AI.',
   'Modèle pour la sélection des moments': 'Model for picking the moments',
@@ -55,5 +54,7 @@ const en: Record<string, string> = {
   'Import : {pct} % de {size}. Gardez l’app ouverte.': 'Import: {pct}% of {size}. Keep the app open.',
   'Serveur momentanément injoignable (mise à jour ?) : l’import reprend tout seul dès son retour.':
     'Server briefly unreachable (update?): the import resumes on its own as soon as it is back.',
+  'Une vidéo du téléphone : Clip Maker en tire les meilleurs moments, en clips verticaux sous-titrés.':
+    'A video from the phone: Clip Maker picks its best moments and turns them into captioned vertical clips.',
 }
 export default en

@@ -14,14 +14,14 @@ import { Pill, errorText, useAdmin } from '../pages/admin/shared'
 import * as api from './api'
 import type { Candidate, Clip, Composition, Job, Layout, Style, Tone } from './api'
 import { BoxEditor, ComposePanel, drawFrame, type Drawing } from './Compose'
-import { SAFE_ZONES, STYLE_LABEL, captionAt, captionHits, cropFrac, fmtCount, fmtTime, fmtUsd, type Platform9x16, type Word } from '../core/clip.ts'
+import { SAFE_ZONES, STYLE_LABEL, captionAt, captionHits, costUsd, cropFrac, fmtCount, fmtTime, fmtUsd, type Platform9x16, type Word } from '../core/clip.ts'
 import {
   TEMPLATES_FALLBACK, cropBox, fitSrc, lassoLayer, newLayer, screenFrame, srcAspect, srcAt, trackPatch,
 } from '../core/clip-compose.ts'
 import {
   CLIP_STATE, EDIT_LAYOUTS, HASHTAGS_TIKTOK, HOOK_SECONDS, IDEAS, LOCKED, PLATFORM, SUB, adviceOf, applyPatch, bestPlatform,
-  captionGroupSize, clampBounds, durationHint, mergeServerClips, montageChecks, montageScore, newMoment, nextClipId, nextDraft,
-  parseHashtags, payload, platformsByFit, sameSubStyleForAll, scoreToneStrict,
+  captionGroupSize, clampBounds, durationHint, editLayout, mergeServerClips, montageChecks, montageScore, newMoment, nextClipId,
+  nextDraft, parseHashtags, payload, platformsByFit, sameSubStyleForAll, scoreToneStrict,
 } from '../core/clip-editor.ts'
 import { PUBLICATION_MARK, publicationLine, publicationPill, publicationShown } from '../core/clip-jobs.ts'
 import { activeSpans, finalDuration, skipTarget } from '../core/clip-derush.ts'
@@ -252,7 +252,9 @@ export default function Editor({ job, onJob, defaults }: {
     await flush()
     const r = await run(() => api.clipMontage(job.id, clip.id, instructions))
     setComposition(r.composition); setLayerSel(r.composition.layers[0]?.id || null); setTab('montage'); setShowRender(false)
-    setNote(`${r.composition.reason || 'Montage proposé.'} · ${fmtUsd(r.cost.usd)}`)
+    const reason = r.composition.reason || 'Montage proposé.'
+    const usd = costUsd(r.cost)
+    setNote(usd == null ? reason : `${reason} · ${fmtUsd(usd)}`)
   }
 
   const done = clips.filter(c => c.status === 'done').length
@@ -447,11 +449,12 @@ export default function Editor({ job, onJob, defaults }: {
           {tab === 'montage' && (
             <div className="col" style={{ gap: 14 }}>
               <div className="field">Cadrage 9:16
-                <Seg<Layout> label="Cadrage" value={(['auto', 'fixed', 'track', 'blur', 'compose'].includes(clip.layout || '') ? clip.layout : 'auto') as Layout}
+                <Seg<Layout> label="Cadrage" value={editLayout(clip.layout)}
                              options={EDIT_LAYOUTS} onChange={layout => editable && update(clip.id, { layout, ...(layout === 'fixed' && clip.crop_x == null ? { crop_x: 0.5 } : {}) })} />
                 <span className="field-hint">{clip.layout === 'track' ? 'Touchez la cible sur l’image : elle est suivie sur tout le moment.'
                   : clip.layout === 'fixed' ? 'Faites glisser le cadre sur l’image.' : clip.layout === 'blur' ? 'Vidéo entière sur un fond flou.'
-                  : clip.layout === 'compose' ? 'Zones de la vidéo empilées : modèles, IA, zones tracées, suivi, effets.' : 'Le cadre suit le visage, au rendu.'}</span>
+                  : clip.layout === 'compose' ? 'Zones de la vidéo empilées : modèles, IA, zones tracées, suivi, effets.'
+                  : clip.layout === 'speaker' ? 'Le cadre montre la personne qui parle, et parfois l’autre, au rendu.' : 'Le cadre suit le visage, au rendu.'}</span>
               </div>
               {composing
                 ? <ComposePanel jobId={job.id} clip={clip} ratio={ratio} t={t} templates={templates} layerSel={layerSel} onLayerSel={setLayerSel}

@@ -281,9 +281,10 @@ def montage_score(clip: dict, composition: Optional[dict], job: Optional[dict]) 
             pts, note = 5, "Aucun calque « Tête / visage » : la personne qui parle n'est peut-être pas visible."
         add("face", _check(pts >= 11, pts, 15, note),
             "Donne au visage au moins un quart de la largeur (incrustation ou moitié haute) : les expressions font rester.")
-    elif layout in ("auto", "track"):
-        ok = layout == "auto" or bool(clip.get("target"))
+    elif layout in ("auto", "speaker", "track"):
+        ok = layout != "track" or bool(clip.get("target"))
         add("face", _check(ok, 15 if ok else 8, 15, "Cadrage qui suit le visage au rendu." if layout == "auto" else
+                           "Cadrage qui montre la personne qui parle au rendu." if layout == "speaker" else
                            ("Cible suivie au rendu." if ok else "Cadrage « cible » sans cible choisie.")),
             "Choisis la personne à suivre (touche-la dans l'aperçu).")
     elif layout == "blur":

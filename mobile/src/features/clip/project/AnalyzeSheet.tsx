@@ -2,8 +2,9 @@
 // gardée, la sélection et le rendu recommencent.
 import { useEffect, useState } from 'react'
 import { View } from 'react-native'
-import type { Options, Settings } from '../../../core/clip.ts'
+import type { LaunchSettings, Options } from '../../../core/clip.ts'
 import { launchMode, launchOptions } from '../../../core/clip-jobs.ts'
+import { claudeReady } from '../../../core/clip-access.ts'
 import { t } from '../../../lib/i18n'
 import { Button, Msg, Sheet, Txt } from '../../../ui/kit'
 import { space } from '../../../ui/theme'
@@ -12,9 +13,9 @@ import type { ProjectSheetProps } from '../contracts'
 import { OptionsForm, useAutoSchedule } from '../parts/OptionsForm'
 
 /** `settings` null (pas encore lus) : clé Anthropic supposée présente. */
-export function AnalyzeSheet({ visible, job, settings, onClose, onJob }: ProjectSheetProps & { settings: Settings | null }) {
+export function AnalyzeSheet({ visible, job, settings, onClose, onJob }: ProjectSheetProps & { settings: LaunchSettings | null }) {
   const [o, setO] = useState<Options>({ ...job.options, instructions: '' })
-  const hasKey = settings ? settings.has_key : true
+  const hasKey = !settings || claudeReady(settings)
   const auto = useAutoSchedule(visible && launchMode(o, hasKey) === 'ai')
   const [sending, setSending] = useState(false)
   const [err, setErr] = useState('')

@@ -3,7 +3,7 @@
 import { LAYOUT_LABEL, STYLE_LABEL, THEMES, busy, themeQuery, MODEL_LABEL } from './clip.ts'
 import type {
   AiReview, AiSettings, AutoPlatform, AutoSchedule, Clip, ClipAutoSchedule, ClipPublication, ClipTexts, CostSummary, Job, JobStatus,
-  JobSummary, Lang, Options, PublicationCounts, PublicationState, ReviewProblemKind, SearchQuery, Segment, Settings, Source, TikTokPrivacy, Tone,
+  JobSummary, Lang, LaunchSettings, Options, PublicationCounts, PublicationState, ReviewProblemKind, SearchQuery, Segment, Source, TikTokPrivacy, Tone,
 } from './clip.ts'
 import { isPlatform, platformDef } from './platforms.ts'
 
@@ -67,13 +67,13 @@ export const videoKey = (url?: string | null, id?: string | null): string =>
 
 // --------------------------------------------------------------------------- projet
 
-export const optionsOf = (s: Settings): Options => ({
+export const optionsOf = (s: LaunchSettings & { model?: string }): Options => ({
   montage: s.montage_auto ? 'ai' : 'simple', review: s.review, clips: s.clips, min_sec: s.min_sec, max_sec: s.max_sec,
   style: s.style, layout: s.layout, instructions: s.instructions, model: s.model, ...(s.derush ? { derush: s.derush } : {}),
 })
 
 /** Vidéo plus longue que la limite des réglages. */
-export const tooLong = (source: Source | null | undefined, settings: Settings | null | undefined): boolean =>
+export const tooLong = (source: Source | null | undefined, settings: Pick<LaunchSettings, 'max_source_min'> | null | undefined): boolean =>
   !!(settings && source?.duration && source.duration > settings.max_source_min * 60)
 
 export const STATUS_PILL: Record<JobStatus, { label: string; tone: Tone }> = {

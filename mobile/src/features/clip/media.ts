@@ -40,8 +40,8 @@ const RECHECK_MS = 15000
 let recheck: Promise<void> | null = null
 let lastRecheck = 0
 
-/** Média refusé (session expirée ou sans second facteur) : re-vérifie la session puis recharge les médias. Une seule
- *  vérification à la fois et au plus une toutes les 15 s, pour qu'une liste de vignettes en erreur ne la répète pas. */
+/** Média refusé (session expirée) : un appel à l'API renouvelle la session, puis les médias sont rechargés. Un seul
+ *  appel à la fois et au plus un toutes les 15 s, pour qu'une liste de vignettes en erreur ne le répète pas. */
 export function onMediaError(e?: unknown): Promise<void> {
   const text = typeof e === 'string' ? e : (e as { message?: string; error?: string } | null)?.message ?? (e as { error?: string } | null)?.error ?? ''
   const status = /\b(4\d\d|5\d\d)\b/.exec(String(text))?.[1]

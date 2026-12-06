@@ -6,13 +6,14 @@ import { getCalendars } from 'expo-localization'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { ActivityIndicator, Platform as RNPlatform, Pressable, StyleSheet, View } from 'react-native'
 import {
-  DURATIONS, LAYOUT_LABEL, STYLE_LABEL, autoClips, fmtTime, fmtUsd, isFreeLicense, licenseLabel, type Layout, type Options, type Source,
-  type Style, type SuggestCost, type TikTokPrivacy,
+  DURATIONS, LAUNCH_LAYOUTS, LAYOUT_LABEL, STYLE_LABEL, autoClips, costUsd, fmtTime, fmtUsd, isFreeLicense, licenseLabel, type Layout, type Options,
+  type Source, type Style, type SuggestCost, type TikTokPrivacy,
 } from '../../../core/clip.ts'
 import {
   AI_PICKED, AI_PICKED_FIELDS, NO_KEY, SERIES_PROBLEM, accountKey, autoSchedulePayload, autoScheduleProblems, deviceTimeZone, launchMode,
   parseAutoPrefs, storedAutoPrefs, tiktokChoices, toMin, type AutoPrefs,
 } from '../../../core/clip-jobs.ts'
+import { claudeReady } from '../../../core/clip-access.ts'
 import { creatorInfo, getAccounts, PLATFORM_LABEL, type Account } from '../../../lib/api'
 import { TIKTOK_PRIVACY } from '../../../lib/format'
 import { ApiError } from '../../../lib/http'
@@ -32,7 +33,6 @@ import { DerushChoice } from './DerushChoice'
 import { StylePreview } from './StylePreview'
 
 const COUNTS = [3, 5, 8, 12]
-const FRAMINGS: Layout[] = ['auto', 'center', 'blur']
 const MONTAGE_MAX = 800
 const INSTRUCTIONS_MAX = 1000
 const ALL_ACCOUNTS = { org: null, group: null, sel: ['all'] }
@@ -78,7 +78,7 @@ function autoHint(duration: number | null, minSec: number): string {
 
 export function OptionsForm({ value, onChange, settings, duration, withInstructions = true, source, jobId, onCost, disabled, auto }: OptionsFormProps) {
   const set = (p: Partial<Options>) => onChange({ ...value, ...p })
-  const hasKey = settings ? settings.has_key : true
+  const hasKey = !settings || claudeReady(settings)
   const mode = launchMode(value, hasKey)
   const byAi = withInstructions && mode === 'ai'
   const review = value.review ?? true
@@ -121,7 +121,7 @@ export function OptionsForm({ value, onChange, settings, duration, withInstructi
             <StylePreview style={value.style} />
           </Section>
           <Section label={t('Cadrage 9:16')}>
-            <Seg<Layout> label={t('Cadrage')} value={value.layout} options={FRAMINGS.map(l => [l, t(LAYOUT_LABEL[l])])} onChange={layout => set({ layout })} />
+            <Seg<Layout> label={t('Cadrage')} value={value.layout} options={LAUNCH_LAYOUTS.map(l => [l, t(LAYOUT_LABEL[l])])} onChange={layout => set({ layout })} />
           </Section>
         </>
       )}
@@ -353,7 +353,7 @@ function Ideas({ source, jobId, onCost, onPick }: {
     setBusy(true); setErr('')
     try {
       const r = await suggest(source, jobId)
-      setItems(r.items); setCost(n => n + r.cost.usd); onCost?.(r.cost)
+      setItems(r.items); setCost(n => n + (costUsd(r.cost) ?? 0)); onCost?.(r.cost)
     } catch (e) {
       setErr(e instanceof ApiError && e.status === 409 ? noKeyText() : clipError(e))
     } finally { setBusy(false) }
