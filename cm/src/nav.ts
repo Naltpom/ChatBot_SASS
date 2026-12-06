@@ -68,6 +68,21 @@ export function backTo(path: string, superadmin = true): string | null {
   return null
 }
 
+const BACK_LABELS: [string, string][] = [
+  ['/planning', 'Retour au planning'], ['/reglages', 'Retour aux réglages'], ['/commentaires', 'Retour aux commentaires'],
+  ['/chain', 'Retour aux automatisations'], [`${CLIP_ROOT}?onglet=projets`, 'Retour aux projets'],
+  ['/admin', 'Retour à l’administration'], ['/admin/user-stories', 'Retour aux user stories'],
+  ['/admin/nouveautes', 'Retour aux nouveautés'], ['/admin/legal', 'Retour aux textes légaux'],
+  ['/admin/utilisateurs', 'Retour aux utilisateurs'],
+]
+
+/** Libellé accessible de la flèche de retour (en français) : il nomme la page où elle mène, ou dit seulement
+ *  « Retour » pour une destination sans nom connu. */
+export function backLabel(back: string): string {
+  if (/^\/chain\/(?!new$)[^/]+$/.test(back)) return 'Retour à l’automatisation'
+  return BACK_LABELS.find(([to]) => to === back)?.[1] ?? 'Retour'
+}
+
 /** Ce qui attend, par ligne du menu « Moi » ; `news` : nouveautés de « Quoi de neuf » pas encore vues. */
 export interface Waiting { invitations: number; reconnect: number; drafts: number; news: number }
 export type Badge = { kind: 'count'; n: number } | { kind: 'dot' } | null

@@ -118,15 +118,21 @@ const PATHS: Record<Runtime, [string, AppId][]> = {
     ['/publish', 'content'], ['/drafts', 'content']],
 }
 
+/** App à qui appartient une adresse du site ou une route de l'app (préfixe par segment entier, requête et ancre
+ *  ignorées), sans regarder si elle est disponible ; null pour une page partagée (Bibliothèque, Réglages…). */
+export function pathApp(path: string, runtime: Runtime = 'site'): AppId | null {
+  const p = path.split(/[?#]/)[0].replace(/\/+$/, '') || '/'
+  return PATHS[runtime].find(([prefix]) => p === prefix || (prefix !== '/' && p.startsWith(`${prefix}/`)))?.[1] ?? null
+}
+
 /** App ouverte d'après l'adresse du site ou la route de l'app. Une page partagée (Assistant, Bibliothèque, Réglages…)
  *  ou d'une app indisponible garde `fallback`, l'app d'où l'on vient, s'il est disponible ; sinon l'app de la maison
  *  ouverte par défaut. */
 export function launcherCurrentApp(
   path: string, apps?: Partial<AppsConfig> | null, runtime: Runtime = 'site', fallback?: AppId | null,
 ): AppId {
-  const p = path.split(/[?#]/)[0].replace(/\/+$/, '') || '/'
-  const hit = PATHS[runtime].find(([prefix]) => p === prefix || (prefix !== '/' && p.startsWith(`${prefix}/`)))
-  if (hit && launcherHas(apps, hit[1])) return hit[1]
+  const hit = pathApp(path, runtime)
+  if (hit && launcherHas(apps, hit)) return hit
   return fallback && launcherHas(apps, fallback) ? fallback : homeApp(apps)
 }
 
