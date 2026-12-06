@@ -12,6 +12,7 @@ import {
   getDisplayName, getSharedWithMe, getSharingPeople, leaveShare, saveDisplayName, type ManagedGroup, type SharePerson, type SharedWithMe,
 } from '../lib/api-partage'
 import { useLoad, useSession } from '../lib/session'
+import { useChanged, useChangedOrMount } from '../lib/hooks'
 import { t } from '../lib/i18n'
 import { GiveAccessSheet, GroupEditor, GroupSheet, nComptes, PersonSheet } from '../features/people/components'
 import { JoinByLink } from '../features/people/JoinByLink'
@@ -221,12 +222,17 @@ export default function People() {
   // Invitations relues à l'ouverture et à chaque nouveau lien (notification touchée app ouverte : pas de retour au
   // premier plan, donc pas de relecture par la session) ; « n'attend plus » seulement une fois relues.
   const [invRead, setInvRead] = useState(false)
-  useEffect(() => { setInvRead(false); reloadInvitations().finally(() => setInvRead(true)) }, [params.invitation]) // eslint-disable-line react-hooks/exhaustive-deps -- reloadInvitations vient de la session : relu à l'ouverture et à chaque nouveau lien d'invitation
+  const invitationChanged = useChanged(params.invitation)
+  if (invitationChanged) setInvRead(false)
+  useEffect(() => { reloadInvitations().finally(() => setInvRead(true)) }, [params.invitation]) // eslint-disable-line react-hooks/exhaustive-deps -- reloadInvitations vient de la session : relu à l'ouverture et à chaque nouveau lien d'invitation
   // Écran déjà ouvert et nouveau lien (cloche, join) : les paramètres reprennent la main.
-  useEffect(() => { if (params.view) setView(params.view as Vue) }, [params.view])
-  useEffect(() => { if (params.group) setGroupId(Number(params.group) || null) }, [params.group])
-  useEffect(() => { if (params.person) setPerson(String(params.person).toLowerCase()) }, [params.person])
-  useEffect(() => { if (params.invitation) setHighlight(Number(params.invitation) || null) }, [params.invitation])
+  const viewChanged = useChanged(params.view)
+  if (viewChanged && params.view) setView(params.view as Vue)
+  const groupChanged = useChanged(params.group)
+  if (groupChanged && params.group) setGroupId(Number(params.group) || null)
+  const personChanged = useChanged(params.person)
+  if (personChanged && params.person) setPerson(String(params.person).toLowerCase())
+  if (invitationChanged && params.invitation) setHighlight(Number(params.invitation) || null)
 
   const mine = (groups as ManagedGroup[]).filter(g => g.can_share)
   const shareable = shareableAccounts(accounts)
@@ -241,16 +247,16 @@ export default function People() {
   const openPerson = person ? peopleList.find(p => p.email === person) || null : null
   const reload = () => { people.reload(); withMe.reload() }
   const done = (text?: string) => { reload(); if (text) setNote({ kind: 'ok', text }) }
-  useEffect(() => {
-    if (groupId == null || openGroup || (!groups.length && !groupsRead) || !withMe.data) return
+  const groupCheck = useChangedOrMount(groupId, openGroup, groups.length, groupsRead, withMe.data)
+  if (groupCheck && groupId != null && !openGroup && (groups.length || groupsRead) && withMe.data) {
     if (withMe.data.some(s => s.groups.some(g => g.group_id === groupId))) setView('avec-moi')
     else setNote({ kind: 'info', text: t('Ce groupe n’existe plus, ou vous ne le gérez pas.') })
     setGroupId(null)
-  }, [groupId, openGroup, groups.length, groupsRead, withMe.data])
-  useEffect(() => {
-    if (!person || openPerson || !people.data) return
+  }
+  const personCheck = useChangedOrMount(person, openPerson, people.data)
+  if (personCheck && person && !openPerson && people.data) {
     setNote({ kind: 'info', text: t('{email} n’a accès à rien de ce que vous gérez.', { email: person }) }); setPerson(null)
-  }, [person, openPerson, people.data])
+  }
 
   return (
     <Screen refreshing={refreshing} onRefresh={async () => { setRefreshing(true); reload(); await Promise.all([reloadGroups(), reloadInvitations()]); setRefreshing(false) }}>

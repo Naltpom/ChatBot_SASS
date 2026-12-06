@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { AppState, View } from 'react-native'
 import { getLaunchStatus } from '../lib/api'
 import { useSession } from '../lib/session'
+import { useChanged } from '../lib/hooks'
 import { Button, Card, H1, Icon, Row, Screen, Txt } from '../ui/kit'
 import { Logo } from '../ui/Logo'
 import { radius, space, useTheme } from '../ui/theme'
@@ -44,7 +45,8 @@ export default function Maintenance() {
     const sub = AppState.addEventListener('change', st => { if (st === 'active') check() })
     return () => { clearInterval(tick); clearInterval(poll); sub.remove() }
   }, []) // eslint-disable-line react-hooks/exhaustive-deps -- une seule fois au montage : minuteries et écoute posées pour la vie de l'écran, check est recréé à chaque rendu
-  useEffect(() => { setEnd(launchStatus?.maintenance_end ?? null) }, [launchStatus?.maintenance_end])
+  const endChanged = useChanged(launchStatus?.maintenance_end)
+  if (endChanged) setEnd(launchStatus?.maintenance_end ?? null)
 
   const e = endText(end, now)
   return (

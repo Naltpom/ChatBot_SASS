@@ -1,13 +1,14 @@
 // Administration → fiche d'une user story (comme le ticket du site) : état et priorité en un geste, récit et détails,
 // commentaires (ajout), fichiers joints (liste), historique (personnes et Claude). `new` : création.
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { ScrollView, View } from 'react-native'
 import {
   addStoryComment, createUserStory, deleteUserStory, getUserStory, updateUserStory,
   type StoryFields, type StoryPriority, type StoryStatus, type UserStoryDetail,
 } from '../../../lib/api-admin'
 import { locale, t } from '../../../lib/i18n'
+import { useChangedOrMount } from '../../../lib/hooks'
 import { Button, Card, Chip, Divider, Field, Label, Msg, Row, Screen, Skeleton, Txt } from '../../../ui/kit'
 import { showDialog } from '../../../ui/dialog'
 import { space, useTheme } from '../../../ui/theme'
@@ -83,7 +84,8 @@ function StoryTicket({ id }: { id: number }) {
   const [f, setF] = useState<Form>(formOf())
   const [comment, setComment] = useState('')
   const [ok, toast] = useSaved()
-  useEffect(() => { if (s && !editing) setF(formOf(s)) }, [s, editing])
+  const storyChanged = useChangedOrMount(s, editing)
+  if (storyChanged && s && !editing) setF(formOf(s))
 
   const patch = async (fields: StoryFields) => {
     if (!s) return

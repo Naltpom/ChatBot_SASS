@@ -2,10 +2,11 @@
 import DateTimePicker, { DateTimePickerAndroid } from '@react-native-community/datetimepicker'
 import { useRouter } from 'expo-router'
 import * as WebBrowser from 'expo-web-browser'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { Platform as RNPlatform, Pressable, View } from 'react-native'
 import { putIdentity } from '../lib/api'
 import { useIdentity } from '../lib/identity'
+import { useChangedOrMount } from '../lib/hooks'
 import { STEPS } from '../lib/onboarding'
 import { StepHeader, useOwnAccounts } from '../features/steps'
 import { Missing, StepProgress } from '../ui/Progress'
@@ -45,12 +46,12 @@ export default function Onboarding() {
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
   const fixedBirth = !!identity?.birth_date
-  useEffect(() => {
-    if (!identity) return
+  const identityChanged = useChangedOrMount(identity)
+  if (identityChanged && identity) {
     setFirst(f => f || identity.first_name || '')
     setLast(l => l || identity.last_name || '')
     if (identity.birth_date) setBorn(new Date(`${identity.birth_date}T12:00:00`))
-  }, [identity])
+  }
 
   const legal = identity?.legal || { cgu: 'https://chapote.fr/legal/cgu', cgv: 'https://chapote.fr/legal/cgv', privacy: 'https://chapote.fr/legal/confidentialite' }
   const open = (u: string) => WebBrowser.openBrowserAsync(u).catch(() => {})

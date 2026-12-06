@@ -3,9 +3,10 @@
 // connexion ; l'ancien lien /account?section=2fa y mène.
 import * as WebBrowser from 'expo-web-browser'
 import { Redirect, useLocalSearchParams, useRouter } from 'expo-router'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { API_URL, call } from '../lib/http'
 import { useSession } from '../lib/session'
+import { useChanged } from '../lib/hooks'
 import { Button, Card, Divider, Field, Label, Msg, Screen, Txt } from '../ui/kit'
 import { NavRow } from '../features/settings'
 import { DeleteAccountSheet } from '../features/DeleteAccountSheet'
@@ -22,7 +23,8 @@ export default function Account() {
   // Ancien lien « Sécuriser votre compte » : la vérification en deux étapes est dans Sécurité et connexion.
   const only2fa = useLocalSearchParams<{ section?: string }>().section === '2fa'
   const [name, setName] = useState(me?.name || '')
-  useEffect(() => { if (me?.name) setName(n => n || me.name) }, [me?.name])
+  const nameChanged = useChanged(me?.name)
+  if (nameChanged && me?.name) setName(n => n || me.name)
   const [msg, setMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null)
   const [pw, setPw] = useState({ current: '', next: '' })
   const run = async (fn: () => Promise<string | undefined> | Promise<void>) => {

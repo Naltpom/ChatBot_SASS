@@ -7,6 +7,7 @@ import { useEffect, useState } from 'react'
 import { View } from 'react-native'
 import { acceptInviteLink, previewInviteLink, type LinkPreview } from '../lib/api-partage'
 import { useSession } from '../lib/session'
+import { useChangedOrMount } from '../lib/hooks'
 import { StickyFooter } from '../features/steps'
 import { Button, Card, H1, Msg, Row, Screen, Skeleton, Txt } from '../ui/kit'
 import { space } from '../ui/theme'
@@ -22,8 +23,10 @@ export default function Join() {
   const { me, refresh, reloadGroups } = useSession()
   const [info, setInfo] = useState<LinkPreview | null>(null)
   const [err, setErr] = useState<string | null>(null)
+  const linkChanged = useChangedOrMount(token, me)
+  if (linkChanged && !token) setErr(t('Lien incomplet.'))
   useEffect(() => {
-    if (!token) { setErr(t('Lien incomplet.')); return }
+    if (!token) return
     if (!me) { AsyncStorage.setItem(PENDING_JOIN, token).catch(() => {}); return }
     AsyncStorage.removeItem(PENDING_JOIN).catch(() => {})
     previewInviteLink(token).then(setInfo).catch((e: Error) => setErr(e?.message || t('Lien invalide')))
