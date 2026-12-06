@@ -109,9 +109,11 @@ const BARS: Record<'content' | 'community' | 'clip', BarEntry[]> = {
 }
 
 /** Barre du bas de l'app ouverte, Assistant en dernier s'il est disponible (jamais la Bibliothèque à sa place).
- *  Community sans les commentaires dans l'app, et Chain, qui s'ouvre en écran poussé : la barre de Content. */
-export function appBar(app: AppId, opts: { assistant: boolean; comments: boolean }): BarEntry[] {
-  const bar = app === 'clip' ? BARS.clip : app === 'community' && opts.comments ? BARS.community : BARS.content
+ *  Community sans les commentaires dans l'app, et Chain, qui s'ouvre en écran poussé : la barre de Content. Clip :
+ *  Réglages pour un admin de CM seulement (`clipAdmin`). */
+export function appBar(app: AppId, opts: { assistant: boolean; comments: boolean; clipAdmin?: boolean }): BarEntry[] {
+  const clip = opts.clipAdmin ? BARS.clip : BARS.clip.filter(e => ongletOf(e.href) !== 'reglages')
+  const bar = app === 'clip' ? clip : app === 'community' && opts.comments ? BARS.community : BARS.content
   return (opts.assistant ? [...bar, ASSISTANT] : bar).map(e => ({ ...e }))
 }
 

@@ -1,4 +1,5 @@
-"""Coût des appels à Claude dans Proto Cut : un relevé par appel (PROTO_CUT_DIR/costs.jsonl), rattaché à son projet.
+"""Coût des appels à Claude dans Proto Cut : un relevé par appel (PROTO_CUT_DIR/costs.jsonl), rattaché à son projet et à
+sa personne (`user_id` : celle de la requête, sinon le propriétaire du projet).
 
 Prix publics de l'API Anthropic en dollars par million de jetons (entrée, sortie) ; lecture du cache = 5 % du prix
 d'entrée, écriture dans le cache (5 min) = 125 %. Claude Haiku 5.5 coûte plus cher au-delà de 100 000 jetons d'entrée.
@@ -53,9 +54,12 @@ def usage_of(resp) -> dict:
     return d
 
 
-def record(tool: str, usage: dict, job_id: Optional[str] = None) -> dict:
+def record(tool: str, usage: dict, job_id: Optional[str] = None, user_id: Optional[int] = None) -> dict:
     config.ensure_dirs()
-    entry = {"id": secrets.token_hex(6), "at": round(time.time(), 1), "tool": tool, "job_id": job_id, **usage}
+    if user_id is None and job_id:
+        user_id = (store.raw_job(job_id) or {}).get("owner_user_id")
+    entry = {"id": secrets.token_hex(6), "at": round(time.time(), 1), "tool": tool, "job_id": job_id,
+             "user_id": user_id, **usage}
     with store.locked(_file()):
         with open(_file(), "a", encoding="utf-8") as fh:
             fh.write(json.dumps(entry, ensure_ascii=False) + "\n")
@@ -76,15 +80,16 @@ def entries() -> list[dict]:
     return out
 
 
-def attach(ids: list[str], job_id: str) -> None:
-    """Rattache à un projet des appels faits avant sa création (idées de consignes de la fiche de lancement)."""
+def attach(ids: list[str], job_id: str, user_id: Optional[int] = None) -> None:
+    """Rattache à un projet des appels faits avant sa création (idées de consignes de la fiche de lancement), seulement
+    ceux de la même personne : un id de coût d'une autre ne change rien."""
     ids = set(i for i in ids if i)
     if not ids:
         return
     with store.locked(_file()):
         rows = entries()
         for r in rows:
-            if r.get("id") in ids and not r.get("job_id"):
+            if r.get("id") in ids and not r.get("job_id") and r.get("user_id") == user_id:
                 r["job_id"] = job_id
         tmp = _file().with_suffix(".tmp")
         tmp.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows), "utf-8")
@@ -110,6 +115,18 @@ def summarize(rows: list[dict]) -> dict:
         for v in group.values():
             v["usd"] = round(v["usd"], 6)
     return s
+
+
+def by_user(rows: list[dict]) -> list[dict]:
+    """[{user_id, usd, calls}] du plus cher au moins cher ; `user_id` None : appels sans personne connue."""
+    out: dict = {}
+    for r in rows:
+        u = out.setdefault(r.get("user_id"), {"user_id": r.get("user_id"), "usd": 0.0, "calls": 0})
+        u["usd"] += r.get("usd") or 0
+        u["calls"] += 1
+    for u in out.values():
+        u["usd"] = round(u["usd"], 6)
+    return sorted(out.values(), key=lambda u: u["usd"], reverse=True)
 
 
 def of_job(job_id: str) -> dict:

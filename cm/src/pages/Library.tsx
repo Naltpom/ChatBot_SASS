@@ -293,7 +293,7 @@ export function AssetGrid({ sourceId, folder, state, q, sort = 'recent', order, 
   const { org } = useSession()
   const opts = { source_id: sourceId, folder, state, q: q || undefined, sort, order, limit: 40 }
   const first = useLoad(() => getAssetsPage(org, opts), [sourceId, folder, state, q, sort, order, org, refreshKey])
-  const pages = useMorePages(first.data, cursor => getAssetsPage(org, { ...opts, cursor }), [org, sourceId, folder, state, q, sort, order])
+  const { sentinel, ...pages } = useMorePages(first.data, cursor => getAssetsPage(org, { ...opts, cursor }), [org, sourceId, folder, state, q, sort, order])
   const items = pages.items
   if (first.error) return <Msg kind="err">{first.error}</Msg>
   if (!items) return <div className="vgrid"><Skeleton h={240} n={6} /></div>
@@ -302,7 +302,7 @@ export function AssetGrid({ sourceId, folder, state, q, sort = 'recent', order, 
     <>
       <LiveCount n={items.length} more={!!pages.next} what={t('vidéos')} />
       <div className="vgrid">{items.map(a => <AssetCard key={a.id} a={a} onOpen={onOpen} />)}</div>
-      <div ref={pages.sentinel} />
+      <div ref={sentinel} />
       {pages.busy && <Skeleton h={60} />}
     </>
   )

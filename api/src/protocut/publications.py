@@ -1,8 +1,10 @@
 """État de publication des clips, lu dans le planning de cm (`cm_posts`, `cm_targets`).
 
 Calculé à chaque réponse, jamais écrit dans `job.json`. Un clip est relié à ses publications par sa référence
-`proto-cut/<projet>/<clip>`, et par `scheduled.post_id` pour une publication faite sans référence. Proto Cut est commun
-aux admins de cm : les publications sont lues dans tous les espaces.
+`proto-cut/<projet>/<clip>`, et par `scheduled.post_id` pour une publication faite sans référence. Seules comptent les
+publications créées par le propriétaire du projet (`owner_user_id`), lues dans tous ses espaces : la référence d'un
+clip se recopie, elle ne donne pas le droit de changer l'état du clip d'un autre. Projet sans propriétaire (admins de CM
+seulement) : toutes.
 
 `clip_slots` lit les heures déjà prises par des clips sur des comptes (placement de la programmation automatique).
 """
@@ -144,14 +146,15 @@ async def attach(db, jobs: list[dict]) -> None:
         if ref is not None:
             by_ref.setdefault(ref, set()).add(pid)
     for j in jobs:
+        owner = j.get("owner_user_id")
         for c in j.get("clips") or []:
             ref = clip_ref(j["id"], c["id"])
-            found = set(by_ref.get(ref, ()))
+            found = {pid for pid in by_ref.get(ref, ()) if owner is None or by_post[pid][0]["user_id"] == owner}
             sched = c.get("scheduled") or {}
             pid, by = sched.get("post_id"), sched.get("by")
             # `post_id` vient du front sans contrôle : il ne compte que pour une publication de la même personne, sans
             # référence ou avec celle du clip.
-            if _valid_post_id(pid) and pid in by_post and by is not None:
+            if _valid_post_id(pid) and pid in by_post and by is not None and (owner is None or by == owner):
                 head = by_post[pid][0]
                 if head["user_id"] == by and head["ref"] in (None, ref):
                     found.add(pid)

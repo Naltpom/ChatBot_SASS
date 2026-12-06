@@ -1,7 +1,7 @@
 // FICHIER COPIÉ depuis shared/cm-core/clip.ts : ne le modifiez pas ici (node shared/sync.mjs).
-// Clip Maker (Proto Cut, /api/cm/admin/proto-cut, superadmins ; contrat dans api/src/protocut/router.py) : types de
-// l'API, chemins des fichiers et règles d'affichage sans interface, communs au site et à l'app. Les libellés des tables
-// sont en français : le site les affiche tels quels, l'app les passe à sa fonction `t`.
+// Clip Maker (Proto Cut, API /api/cm/admin/proto-cut pour qui a l'app Clip ; contrat dans docs/PROTO_CUT.md) : types
+// de l'API, chemins des fichiers et règles d'affichage sans interface, communs au site et à l'app. Les libellés des
+// tables sont en français : le site les affiche tels quels, l'app les passe à sa fonction `t`.
 
 export type Style = 'karaoke' | 'pop' | 'sobre'
 export type Layout = 'auto' | 'center' | 'left' | 'right' | 'blur' | 'fixed' | 'track' | 'compose'
@@ -32,17 +32,42 @@ export interface Composition {
 export type StepName = 'source' | 'download' | 'transcribe' | 'analyze' | 'render'
 export type JobStatus = 'queued' | 'running' | 'done' | 'error' | 'interrupted' | 'review'
 
-export interface Settings {
-  model: string; model_suggest: string; model_montage: string; model_review: string; montage_auto: boolean; effort: string; whisper_model: string; language: string; max_source_min: number
+/** Droits sur Clip Maker (GET /settings) : `admin` = onglet Réglages, dépenses et limites des invités ; `relay` =
+ *  recherche, filtres, tendances et lien d'une vidéo. */
+export interface ClipAccess { admin: boolean; relay: boolean }
+export type QuotaLimitKey = 'projects_day' | 'active' | 'minutes_day' | 'minutes_video' | 'claude_day' | 'keep'
+/** Limites d'un invité et ce qu'il en a pris aujourd'hui (jour de Paris), minutes en minutes ; `resets_at` = minuit
+ *  suivant à Paris, ISO avec fuseau. */
+export interface ClipQuota {
+  limits: Record<QuotaLimitKey, number>
+  used: { projects: number; minutes: number; claude: number; active: number }
+  left: { projects: number; minutes: number; claude: number; active: number }
+  resets_at: string
+}
+/** Corps `detail` d'un refus de limite (HTTP 429, code « clip_quota ») : `retry_at` null quand la limite se libère à
+ *  la fin d'un projet. */
+export interface ClipQuotaError { code: 'clip_quota'; message: string; limit: QuotaLimitKey | 'uploads'; retry_at: string | null }
+/** Réglages rendus à toute personne qui a Clip : valeurs par défaut du lancement, droits, limites qui restent (`quota`
+ *  null pour un admin de CM). */
+export interface LaunchSettings {
   clips: number; min_sec: number; max_sec: number; style: Style; layout: Layout; instructions: string
+  language: string; whisper_model: string; whisper_models: string[]; max_source_min: number; montage_auto: boolean
   review: boolean; sub_bottom: number; sub_side: number; hook_top: number
   /** Dérush appliqué par défaut à chaque moment trouvé au lancement. */
   derush?: DerushChoice
+  access: ClipAccess; quota: ClipQuota | null
+}
+/** Limites des invités, réglées par un admin (Réglages → « Limites des invités »). */
+export type GuestLimitKey = 'guest_projects_day' | 'guest_active' | 'guest_minutes_day' | 'guest_minutes_video' | 'guest_claude_day' | 'guest_keep'
+/** Réglages complets, rendus aux seuls admins de CM (`access.admin`). */
+export interface Settings extends LaunchSettings, Record<GuestLimitKey, number> {
+  model: string; model_suggest: string; model_montage: string; model_review: string; effort: string
   has_key: boolean; key_hint: string | null; has_cookies: boolean; has_proxy: boolean
   pc_url: string; pc_always: boolean; has_pc_token: boolean
-  models: string[]; whisper_models: string[]
+  models: string[]
 }
-export interface Status { tools: Record<string, boolean>; ready: boolean; disk: { free_gb: number; total_gb: number } | null; dir: string }
+/** `disk` et `dir` : admins seulement. */
+export interface Status { tools: Record<string, boolean>; ready: boolean; disk?: { free_gb: number; total_gb: number } | null; dir?: string }
 export interface SearchItem { id: string; url: string; title: string | null; channel: string | null; duration: number | null; views: number | null; thumbnail: string; license: string | null; published_at?: string | null }
 export interface Peak { t: number; value: number }
 export interface Source {
@@ -191,8 +216,14 @@ export interface CostSummary {
   by_model: Record<string, { usd: number; calls: number; input: number; output: number }>
   by_tool: Record<string, { usd: number; calls: number }>
 }
-export interface Costs { total: CostSummary; tools: Record<string, string>; days: Record<string, number>; jobs: (CostSummary & { id: string; title: string | null })[] }
-export interface SuggestCost { id: string; usd: number; model: string }
+/** Dépenses d'une personne, de la plus chère à la moins chère ; `user_id` null : appels sans personne connue. */
+export interface CostUser { user_id: number | null; name: string | null; email: string | null; usd: number; calls: number }
+export interface Costs {
+  total: CostSummary; tools: Record<string, string>; days: Record<string, number>; jobs: (CostSummary & { id: string; title: string | null })[]
+  users: CostUser[]
+}
+/** Appel à Claude relevé. Un invité ne reçoit que `id` : montant lu par `costUsd`. */
+export interface SuggestCost { id: string; usd?: number; model: string }
 export interface SearchQuery { q: string; sort: 'views' | 'relevance' | 'date'; cc: boolean; duration: 'any' | 'short' | 'medium' | 'long'; upload: 'any' | 'today' | 'week' | 'month' | 'year' }
 
 /** Ton d'une pastille (statut d'un projet, d'un clip, note). */
@@ -334,6 +365,9 @@ export function ago(iso: string | null | undefined, now = Date.now()): string {
   const h = Math.max(0, (now - new Date(iso).getTime()) / 3.6e6)
   return h < 1 ? 'il y a moins d’1 h' : h < 48 ? `il y a ${Math.round(h)} h` : `il y a ${Math.round(h / 24)} j`
 }
+
+/** Montant d'un coût relevé, null quand l'API ne le donne pas (invité). */
+export const costUsd = (c: { usd?: number } | null | undefined): number | null => typeof c?.usd === 'number' ? c.usd : null
 
 /** Prix en dollars lisible : « 0,24 $ », « 0,003 $ », « < 0,001 $ ». */
 export function fmtUsd(v: number | null | undefined): string {

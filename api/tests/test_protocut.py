@@ -143,9 +143,17 @@ def test_parse_range():
 # --------------------------------------------------------------------------- API
 
 @pytest.mark.asyncio
-async def test_not_superadmin_gets_403(pc):
+async def test_person_with_clip_not_admin_cannot_change_settings(pc):
+    """Clip sans être admin de CM (accès complet testé sur une vraie base : test_protocut_access.py) : réglages
+    refusés, et ceux qui restent visibles sans aucun secret."""
+    from src.protocut.router import Person, clip_person
     async with _client(superadmin=False) as c:
-        assert (await c.get(f"{BASE}/settings")).status_code == 403
+        c._transport.app.dependency_overrides[clip_person] = lambda: Person(_User(False), admin=False, relay=False)
+        assert (await c.put(f"{BASE}/settings", json={"clips": 3})).status_code == 403
+        assert (await c.get(f"{BASE}/costs")).status_code == 403
+        body = (await c.get(f"{BASE}/settings")).json()
+        assert body["access"] == {"admin": False, "relay": False} and body["quota"]["left"]["projects"] == 3
+        assert not {"has_key", "key_hint", "pc_url", "model", "effort", "guest_keep"} & set(body)
 
 
 @pytest.mark.asyncio
@@ -272,12 +280,64 @@ async def test_trending_needs_a_connected_channel(pc):
         assert (await c.get(f"{BASE}/trending?region=france")).status_code == 422
 
 
+def test_download_refuses_a_video_longer_than_the_cap(pc, monkeypatch, tmp_path):
+    """yt-dlp reçoit un filtre de durée : vidéo plus longue que `max_seconds` → rien de téléchargé, erreur lisible ;
+    plus courte, ou sans plafond : acceptée."""
+    from contextlib import contextmanager
+    from src.protocut import source
+    seen = []
+
+    @contextmanager
+    def ydl(opts=None):
+        class Y:
+            def extract_info(self, url, download):
+                for d in (4000, 3000):
+                    seen.append(opts["match_filter"]({"duration": d}, incomplete=False))
+                if seen[0] is None:
+                    (tmp_path / "source.mp4").write_bytes(b"v")
+        yield Y()
+    monkeypatch.setattr(source, "_ydl", ydl)
+    with pytest.raises(source.SourceError, match=r"^Vidéo trop longue \(67 min\) : 60 min au plus\.$"):
+        source.download("https://youtu.be/x", tmp_path / "source.mp4", lambda *a: None, 3600)
+    assert seen[1] is None and not (tmp_path / "source.mp4").exists()
+    seen.clear()
+    assert source.download("https://youtu.be/x", tmp_path / "source.mp4", lambda *a: None) == tmp_path / "source.mp4"
+    assert seen == [None, None]
+
+
+def test_limited_links_skip_the_generic_extractor(pc, monkeypatch, tmp_path):
+    """Lien d'une personne limitée : yt-dlp sans l'extracteur générique (qui suivrait une redirection vers le réseau
+    du serveur), pour la fiche et le téléchargement ; option reconnue par la version installée."""
+    from contextlib import contextmanager
+    import yt_dlp
+    from src.protocut import source
+    seen = []
+
+    @contextmanager
+    def ydl(opts=None):
+        seen.append((opts or {}).get("allowed_extractors"))
+
+        class Y:
+            def extract_info(self, url, download):
+                (tmp_path / "source.mp4").write_bytes(b"v")
+                return {"id": "x", "title": "T"}
+        yield Y()
+    monkeypatch.setattr(source, "_ydl", ydl)
+    source.probe("https://youtu.be/x", limited=True)
+    source.download("https://youtu.be/x", tmp_path / "source.mp4", lambda *a: None, limited=True)
+    source.probe("https://youtu.be/x")
+    source.download("https://youtu.be/x", tmp_path / "source.mp4", lambda *a: None)
+    assert seen == [["default", "-generic"]] * 2 + [None] * 2
+    with yt_dlp.YoutubeDL({**source.LIMITED_EXTRACTORS, "quiet": True}) as y:
+        assert "Generic" not in y._ies and "Youtube" in y._ies
+
+
 def test_download_falls_back_to_pc_when_youtube_blocks(pc, monkeypatch, tmp_path):
     """YouTube refuse le serveur → le PC télécharge, cm rapatrie le fichier puis le fait effacer ; sans relais : l'erreur."""
     from src.protocut import source, store
     calls = []
 
-    def blocked(url, dest, progress):
+    def blocked(url, dest, progress, max_seconds=None, limited=False):
         raise source.SourceError(source.BLOCKED_HINT)
     monkeypatch.setattr(source, "_download_local", blocked)
     with pytest.raises(source.SourceError):
@@ -342,7 +402,8 @@ async def test_suggestions_need_a_key_then_use_title_and_thumbnail(pc, monkeypat
         r = await c.post(f"{BASE}/suggestions", json={"source": src})
         assert r.status_code == 200 and r.json()["items"] == [{"label": "Les conseils", "instruction": "Garde les conseils concrets."}]
         assert r.json()["cost"]["model"] == "claude-haiku-5-5" and r.json()["cost"]["usd"] == round((2000 * 0.1 + 300 * 0.5) / 1e6, 6)
-        assert (await c.get(f"{BASE}/costs")).json()["total"]["by_tool"]["idees"]["calls"] == 1
+    from src.protocut import costs
+    assert [(e["tool"], e["user_id"]) for e in costs.entries()] == [("idees", 1)]   # relevé avec la personne
     content = seen["messages"][0]["content"]
     assert content[0] == {"type": "image", "source": {"type": "url", "url": "https://i.ytimg.com/vi/x/hq.jpg"}}
     assert "Podcast business" in content[1]["text"] and "On parle d'argent" in content[1]["text"] and "evil" not in content[1]["text"]
