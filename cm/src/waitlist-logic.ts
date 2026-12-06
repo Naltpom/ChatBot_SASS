@@ -40,3 +40,25 @@ export function otherChapoteApps(me: { memberships?: { app: string; status: stri
   return out
 }
 
+
+// Adresse e-mail pas encore confirmée : le questionnaire reste possible, mais pas de ticket ni de numéro. L'API rend
+// `position: null` dans ce cas ; le numéro est quand même masqué ici, au cas où elle en rendrait un.
+type LaunchConfirmation = { email_confirmed?: boolean; position?: number | null }
+
+/** Carte « Confirme ton e-mail » à afficher. */
+export const needsEmailConfirmation = (launch: LaunchConfirmation | null | undefined) => launch?.email_confirmed === false
+
+/** Numéro sur la liste d'attente à afficher, ou null (adresse à confirmer, ou pas de numéro). */
+export function waitlistPosition(launch: LaunchConfirmation | null | undefined): number | null {
+  if (!launch || needsEmailConfirmation(launch)) return null
+  return launch.position ?? null
+}
+
+/** Échec de la relecture « J'ai confirmé » : réseau ou serveur indisponible (réessayer plus tard), sinon refus de
+ *  l'API (son message). */
+export type ConfirmCheckFailure = 'offline' | 'failed'
+
+export function confirmCheckFailure(e: unknown): ConfirmCheckFailure {
+  const status = (e as { status?: number } | null)?.status
+  return status === undefined || status === 0 || status >= 500 ? 'offline' : 'failed'
+}
