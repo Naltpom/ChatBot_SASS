@@ -458,7 +458,8 @@ async def test_new_login_alert_only_for_unknown_devices(db_app, mails, monkeypat
     monkeypatch.setattr(auth_router, "send_account_email", lambda *a, **k: None)   # e-mail de confirmation
     a = _browser(CHROME_WIN, "10.0.4.1")
     r = await a.post("/api/auth/register", json={"name": "Nina", "email": "nina@test.dev", "password": _PW,
-                                                  "account_type": "perso", "invites": []})
+                                                  "account_type": "perso", "invites": [],
+                                                  "website": "", "elapsed_ms": 5000})
     assert r.status_code == 200
     assert a.cookies.get(auth_sessions.DEVICE_COOKIE)
     user = (await db.execute(select(User).where(User.email == "nina@test.dev"))).scalar_one()
@@ -686,9 +687,10 @@ def test_cm_nginx_exposes_the_auth_routes_of_the_cm_front():
                  "/api/auth/2fa/login/webauthn/begin", "/api/auth/2fa/login/webauthn/complete",
                  "/api/auth/password/reset", "/api/auth/login", "/api/auth/2fa/login/totp",
                  "/api/auth/2fa/recovery/regenerate/passkey/begin", "/api/auth/2fa/recovery/regenerate/passkey/complete",
-                 "/api/auth/google", "/api/auth/apple"):
+                 "/api/auth/google", "/api/auth/apple", "/api/auth/register", "/api/auth/verify-email/request",
+                 "/api/auth/verify-email/confirm"):
         assert rx.match(path), path
-    for closed in ("/api/auth/dev-login", "/api/auth/sessions/web/x", "/api/auth/verify-email/confirm",
+    for closed in ("/api/auth/dev-login", "/api/auth/sessions/web/x", "/api/auth/verify-email/confirm/x",
                    "/api/auth/apple/x"):
         assert not rx.match(closed), closed
 

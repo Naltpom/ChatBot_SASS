@@ -17,7 +17,9 @@
   statistiques (toutes les CM_STATS_EVERY_HOURS), nettoyage des vidéos terminées,
   e-mails des nouvelles versions des textes légaux (services/cm_legal.py, par lots), comptes provisoires des
   parcours d'inscription arrivés au bout de leur temps (services/cm_provisional.purge_expired, chaque minute),
-  relance de la liste d'attente une semaine après l'inscription (routers/cm_launch.remind_due, chaque heure).
+  relance de la liste d'attente une semaine après l'inscription (routers/cm_launch.remind_due, chaque heure),
+  ticket envoyé après la confirmation de l'adresse et rappel de confirmation deux jours avant l'échéance (chaque
+  minute).
 
 L'envoi et le suivi propres à chaque plateforme sont dans son adaptateur (services/platforms : `dispatch`,
 `follow`) ; ce module garde la prise en charge, les essais, les échecs et le planificateur.
@@ -71,12 +73,14 @@ from src.services import cm_diffusion
 from src.services import cm_events
 from src.services import cm_inbox
 from src.services import cm_keywords
+from src.services import cm_launch as launch_service
 from src.services import cm_legal
 from src.services import cm_library
 from src.services import cm_journeys
 from src.services import cm_provisional
 from src.services import cm_service as cm
 from src.services import cm_temp_storage
+from src.services import cm_waitlist_purge
 from src.services import platforms
 from src.services.platforms import base as _platform_base
 # Repli TikTok (option fallback_draft) : constantes de l'adaptateur TikTok, ré-exportées (mêmes objets).
@@ -431,7 +435,8 @@ _housekeeping_at = 0.0
 async def housekeeping(db: AsyncSession) -> None:
     """Une fois par heure : sessions et appareils de confiance terminés (navigateur et empreinte de l'adresse
     gardés le temps de l'alerte de nouvelle connexion), cloche de plus de 30 jours, réservations d'envoi
-    dépassées, puis comptes fermés par « Supprimer mon compte » (chacun dans sa transaction)."""
+    dépassées, comptes e-mail jamais confirmés de la liste d'attente (services/cm_waitlist_purge.py), puis comptes
+    fermés par « Supprimer mon compte » (chacun dans sa transaction)."""
     global _housekeeping_at
     if time.time() - _housekeeping_at < HOUSEKEEPING_EVERY:
         return
@@ -447,14 +452,31 @@ async def housekeeping(db: AsyncSession) -> None:
     await cm_predictions.purge(db)
     await cm_events.purge(db)
     await db.commit()
-    await account_purge.purge_due(db)
+    # Un seul budget pour les deux purges. Liste d'attente d'abord : account_purge reprend dans le même passage un
+    # compte qu'elle a fermé sans pouvoir le purger.
+    deadline = time.monotonic() + account_purge.PASS_BUDGET_SECONDS
+    try:
+        await cm_waitlist_purge.purge_due(
+            db, budget=min(cm_waitlist_purge.PASS_BUDGET_SECONDS, max(0.0, deadline - time.monotonic())))
+    except Exception as e:  # noqa: BLE001 — la purge des comptes fermés passe quand même ; message SQL non loggé
+        logger.error("cm : purge de la liste d'attente en échec (%s)", type(e).__name__)
+        await db.rollback()
+    await account_purge.purge_due(db, budget=max(0.0, deadline - time.monotonic()))
 
 
 async def waitlist_reminders(db: AsyncSession) -> None:
-    """Relance des inscrits de la liste d'attente qui n'ont pas finalisé le questionnaire (routers/cm_launch.py)."""
+    """E-mails de la liste d'attente : relance du questionnaire pas finalisé (routers/cm_launch.py), ticket des
+    comptes qui viennent de confirmer leur adresse (services/cm_launch.py), rappel de confirmation
+    (services/cm_waitlist_purge.py), annonce aux superadmins (« X a rejoint la bêta… », 5 min après). Chacun à part :
+    un échec n'empêche pas les suivants."""
     from src.routers import cm_launch as launch_router
-    await launch_router.remind_due(db)
-    await launch_router.notify_admins_due(db)      # « X a rejoint la bêta… » aux superadmins, 5 min après
+    for step in (launch_router.remind_due, launch_service.send_tickets_due, cm_waitlist_purge.confirm_reminders_due,
+                 launch_router.notify_admins_due):
+        try:
+            await step(db)
+        except Exception:
+            logger.exception("cm : liste d'attente, %s en échec", step.__name__)
+            await db.rollback()
 
 
 async def tick(db: AsyncSession) -> None:

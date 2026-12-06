@@ -21,7 +21,8 @@ interface SessionCtx {
   launchStatus: LaunchStatus | null
   /** Mon accès pendant la bêta privée ; `access` ≠ 'ok' : l'app est fermée (liste d'attente ou maintenance). */
   launch: LaunchMe | null
-  reloadLaunch: () => Promise<void>
+  /** Relit mon accès : l'état relu, ou null si la lecture a échoué (état connu gardé). */
+  reloadLaunch: () => Promise<LaunchMe | null>
   config: Config | null
   /** Mon tiroir (`org_id: null`, avec mon Drive) puis un par personne qui me partage des groupes (`org_id: -N`). */
   spaces: Space[]
@@ -113,13 +114,14 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     try { setInvitations(await getInvitations()) } catch { /* liste précédente gardée */ }
   }, [me])
 
-  const reloadLaunch = useCallback(async () => {
+  const reloadLaunch = useCallback(async (): Promise<LaunchMe | null> => {
     try {
       const l = await getLaunchMe()
       setLaunchStatus({ available: l.available, maintenance: l.maintenance, maintenance_end: l.maintenance_end })
-      if (l.access === 'ok' && (launch?.access === 'waitlist' || launch?.access === 'maintenance')) { setLaunch(l); await refresh(); return }   // accès ouvert : l'app se charge
+      if (l.access === 'ok' && (launch?.access === 'waitlist' || launch?.access === 'maintenance')) { setLaunch(l); await refresh(); return l }   // accès ouvert : l'app se charge
       setLaunch(l)
-    } catch { /* garde l'état connu */ }
+      return l
+    } catch { return null /* garde l'état connu */ }
   }, [launch, refresh])
   // Une route a répondu « liste d'attente » ou « maintenance » : on relit l'état (une fois par rafale).
   useEffect(() => {
