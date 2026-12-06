@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { confirmFailure, confirmNext, needsWidgetReset, readyToSend, signupGuard, signupRefusal } from './register-logic.ts'
+import { needsConfigReload, needsWidgetReset, readyToSend, signupGuard, signupRefusal } from './register-logic.ts'
 
 test('inscription : rien n’est envoyé sans jeton quand une clé Turnstile est publiée', () => {
   assert.equal(readyToSend('0x4AAA', null), false)
@@ -39,17 +39,10 @@ test('inscription : nouveau défi Turnstile après un envoi raté qui portait un
   assert.equal(needsWidgetReset(undefined, 'jeton'), false)
 })
 
-test('confirmation de l’adresse : lien refusé ou serveur injoignable', () => {
-  assert.equal(confirmFailure({ status: 401 }), 'invalid')
-  assert.equal(confirmFailure({ status: 422 }), 'invalid')
-  assert.equal(confirmFailure({ status: 0 }), 'unavailable')
-  assert.equal(confirmFailure({ status: 503 }), 'unavailable')
-  assert.equal(confirmFailure(new Error('x')), 'unavailable')
-})
-
-test('confirmation de l’adresse : page proposée ensuite', () => {
-  assert.equal(confirmNext(false, null), 'login')
-  assert.equal(confirmNext(true, 'waitlist'), 'waitlist')
-  assert.equal(confirmNext(true, 'ok'), 'planning')
-  assert.equal(confirmNext(true, undefined), 'planning')
+test('inscription : config publique relue quand le serveur exige un jeton qu’aucune clé lue ne permettait', () => {
+  assert.equal(needsConfigReload(null, 'captcha_failed'), true)
+  assert.equal(needsConfigReload('0x4AAA', 'captcha_failed'), false)
+  assert.equal(needsConfigReload(undefined, 'captcha_failed'), false)
+  assert.equal(needsConfigReload(null, 'signup_rejected'), false)
+  assert.equal(needsConfigReload(null, null), false)
 })

@@ -18,9 +18,12 @@ import { APPS, homeApp, openingApp, showLauncher, showPortal } from './core/apps
 import { useAppsPrefs } from './components/Launcher'
 import { initAnalytics, setUser } from './analytics'
 import ConsentBanner from './components/ConsentBanner'
+import { captureConfirmToken } from './pages/auth/confirm-email-logic'
 
 // Apparence (couleur, clair / sombre) : copie locale avant le premier affichage ; celle du compte ensuite.
 applyAppearance(getAppearance())
+// Jeton du lien de confirmation d'e-mail retiré de l'adresse avant la mesure d'audience, qui lit l'adresse à son chargement.
+captureConfirmToken()
 // Mesure d'audience (docs/ANALYTICS.md) : chargée après l'affichage, sans cookie tant que la personne n'a pas accepté.
 initAnalytics()
 
@@ -271,8 +274,8 @@ function JourneyPage({ journey }: { journey: Journey }) {
   )
 }
 
-/** Compte provisoire d'un parcours : seulement son parcours, les retours de connexion et les pages légales ;
- *  toute autre adresse ramène au parcours (l'API refuse le reste de toute façon). */
+/** Compte provisoire d'un parcours : seulement son parcours, les retours de connexion, la confirmation d'e-mail et les
+ *  pages légales ; toute autre adresse ramène au parcours (l'API refuse le reste de toute façon). */
 function JourneyRoutes({ journey }: { journey: Journey }) {
   return (
     <Suspense fallback={<Splash />}>
@@ -283,6 +286,7 @@ function JourneyRoutes({ journey }: { journey: Journey }) {
         <Route path="/cgv" element={<Legal doc="sales" />} />
         <Route path="/fonctionnalites" element={<Fonctionnalites />} />
         <Route path="/vision" element={<Vision />} />
+        <Route path="/confirmer-email" element={<ConfirmEmail />} />
         {PLATFORM_IDS.filter(isOAuth).map(p => <Route key={p} path={`/${p}/callback`} element={<JourneyCallback platform={p} journey={journey} />} />)}
         <Route path="/drive/callback" element={<JourneyCallback platform="drive" journey={journey} />} />
         <Route path="*" element={<Navigate to={JOURNEY_PATHS[journey]} replace />} />

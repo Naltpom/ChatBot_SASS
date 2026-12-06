@@ -69,7 +69,7 @@ Data obtained through Google APIs is **never sold**, nor used for advertising or
 - **Post history**: 12 months.
 - **Collected comments**: no more than 12 months; deleted as soon as the account concerned is disconnected.
 - **Account**: until it is deleted; the associated data is then deleted **within 7 days**, except accounting records (music.chapote.fr orders and subscriptions, kept for 10 years under article L123-22 of the French Commercial Code) and what belongs to another person's team (posts created in their team, accounts connected in their space).
-- **Account created by email from Chapote CM and never confirmed** (waiting list, while Chapote CM is in private beta): if the email address is not confirmed **within 7 days** of signing up and the account has no other activity (team, connected account, post, Drive, purchase or subscription, other sign-in method…), the account and its place on the waiting list are **deleted automatically**, as with "Delete my account". If you have started the waiting list questionnaire, a reminder email with the confirmation link is sent to you **2 days before**.
+- **Account created by email from Chapote CM and never confirmed** (waiting list, while Chapote CM is in private beta): if the email address is not confirmed **within 7 days** of signing up and the account has no other activity (team, connected account, post, Drive, purchase or subscription, other sign-in method…), the account and its place on the waiting list are **deleted automatically**, as with "Delete my account". If you have started the waiting list questionnaire, a reminder email with the confirmation link is sent to you **at least 2 days before**.
 
 ## 8. Revoking access and deleting your data
 

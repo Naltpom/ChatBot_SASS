@@ -1,22 +1,25 @@
 // Lien du mail de confirmation d'une inscription faite depuis cm : /confirmer-email?token=…, ouvert connecté ou non,
 // et pendant la liste d'attente.
 import { useEffect, useState } from 'react'
-import { Link, useLocation } from 'react-router-dom'
+import { Link } from 'react-router-dom'
 import { confirmEmail, requestEmailVerification } from '../../api'
 import { Msg } from '../../components/ui'
 import { useSession } from '../../session'
 import AuthLayout from './AuthLayout'
 import { t } from '../../i18n'
-import { confirmFailure, confirmNext, type ConfirmFailure } from './register-logic'
+import { confirmFailure, confirmNext, initialConfirmToken, stripConfirmToken, type ConfirmFailure } from './confirm-email-logic'
 
 type State = 'missing' | 'pending' | 'done' | ConfirmFailure
 
 export default function ConfirmEmail() {
-  const token = new URLSearchParams(useLocation().search).get('token')?.trim() || ''
+  const [token] = useState(initialConfirmToken)
   const { me, launch, refresh } = useSession()
   const signedIn = !!me
   const [state, setState] = useState<State>(token ? 'pending' : 'missing')
   const [attempt, setAttempt] = useState(0)
+
+  // Page atteinte sans rechargement avec le jeton dans l'adresse : retiré ici (à l'ouverture du site, main.tsx l'a fait).
+  useEffect(() => { stripConfirmToken(window.location, window.history) }, [])
 
   useEffect(() => {
     if (!token) return

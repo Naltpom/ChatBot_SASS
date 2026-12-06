@@ -1,6 +1,6 @@
 // Carte de la liste d'attente pour une adresse e-mail pas encore confirmée : renvoi du lien du mail et relecture de
 // l'état après confirmation dans un autre onglet.
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ApiError, getLaunchMe, requestEmailVerification } from '../api'
 import { Msg } from '../components/ui'
 import { t } from '../i18n'
@@ -8,10 +8,20 @@ import { confirmCheckFailure } from '../waitlist-logic'
 
 type Note = { kind: 'ok' | 'err' | 'info'; text: string } | null
 
+/** Focus sur le titre de la page, pour qu'un lecteur d'écran ne reste pas sur le bouton disparu avec la carte. */
+function focusPageTitle() {
+  const h = document.querySelector<HTMLElement>('#lw-title') ?? document.querySelector<HTMLElement>('h1')
+  if (!h) return
+  if (!h.hasAttribute('tabindex')) h.setAttribute('tabindex', '-1')
+  h.focus()
+}
+
 export default function WaitlistEmailCard({ email, onConfirmed }: { email: string; onConfirmed: () => Promise<void> }) {
   const [busy, setBusy] = useState<'resend' | 'check' | null>(null)
   const [sent, setSent] = useState(false)
   const [note, setNote] = useState<Note>(null)
+  const confirmed = useRef(false)
+  useEffect(() => () => { if (confirmed.current) requestAnimationFrame(focusPageTitle) }, [])
 
   const resend = async () => {
     setBusy('resend'); setNote(null)
@@ -30,7 +40,14 @@ export default function WaitlistEmailCard({ email, onConfirmed }: { email: strin
     setBusy('check'); setNote(null)
     try {
       const l = await getLaunchMe()
-      if (l.email_confirmed) { await onConfirmed(); return }
+      if (l.email_confirmed) {
+        confirmed.current = true
+        await onConfirmed()
+        // État relu : la page retire la carte dans le même rendu que cette note, qui ne s'affiche donc que si la
+        // relecture a échoué (la session garde alors l'état connu, sans erreur).
+        setNote({ kind: 'err', text: t('Le serveur ne répond pas. Réessaie dans un instant.') })
+        return
+      }
       setNote({ kind: 'info', text: t('Ton adresse n’est pas encore confirmée. Ouvre le lien du mail, puis réessaie.') })
     } catch (e) {
       setNote({ kind: 'err', text: confirmCheckFailure(e) === 'offline' ? t('Le serveur ne répond pas. Réessaie dans un instant.') : (e as ApiError).message })

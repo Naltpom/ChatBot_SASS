@@ -2,6 +2,7 @@
 // L'inscription par e-mail pose le début de l'adresse comme nom du compte (« attente-m ») : ce n'est pas un prénom,
 // on ne le propose ni ne l'affiche. Un vrai prénom : celui de l'étape « Vos informations », sinon le nom du compte
 // (Google, ou saisi ici) quand il ne vient pas de l'adresse.
+import { isUnreachable } from './pages/auth/confirm-email-logic.ts'
 
 /** Nom du compte tiré de l'adresse e-mail (début de l'adresse, en minuscules, ou l'adresse entière). */
 export function nameFromEmail(name: string, email?: string | null): boolean {
@@ -58,7 +59,4 @@ export function waitlistPosition(launch: LaunchConfirmation | null | undefined):
  *  l'API (son message). */
 export type ConfirmCheckFailure = 'offline' | 'failed'
 
-export function confirmCheckFailure(e: unknown): ConfirmCheckFailure {
-  const status = (e as { status?: number } | null)?.status
-  return status === undefined || status === 0 || status >= 500 ? 'offline' : 'failed'
-}
+export const confirmCheckFailure = (e: unknown): ConfirmCheckFailure => isUnreachable(e) ? 'offline' : 'failed'

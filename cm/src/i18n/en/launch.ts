@@ -45,7 +45,6 @@ const EN: Record<string, string> = {
   'dans {h} h {m}': 'in {h} h {m}',
   'Vos publications programmées partent quand même à l’heure.': 'Your scheduled posts still go out on time.',
   'Rien n’est perdu : vos comptes, vos vidéos et vos réglages vous attendent.': 'Nothing is lost: your accounts, videos and settings are waiting for you.',
-  'Vérification…': 'Checking…',
 
   // Accueil et inscription en bêta privée
   'Rejoindre la bêta privée': 'Join the private beta',

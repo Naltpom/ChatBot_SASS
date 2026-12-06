@@ -4,7 +4,7 @@
 // Chapote (espace perso) valable aussi sur chapote.fr et music.chapote.fr.
 // Anti-robot de l'inscription par e-mail : Turnstile si la config publique donne une clé, champ piège, temps passé sur
 // le formulaire ; Google et Apple n'en ont pas besoin.
-import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { ApiError, getAiPublic, publicConfig, putAiConsent, register, type AiPublic } from '../../api'
 import AppleButton from '../../components/AppleButton'
@@ -21,7 +21,7 @@ import { t } from '../../i18n'
 import '../../launch.css'
 import { track } from '../../analytics'
 import { turnstileSiteKey } from '../../core/sso.ts'
-import { needsWidgetReset, readyToSend, signupGuard, signupRefusal } from './register-logic'
+import { needsConfigReload, needsWidgetReset, readyToSend, signupGuard, signupRefusal } from './register-logic'
 import { useTurnstile } from './turnstile'
 
 const EMAIL_OK = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/
@@ -43,7 +43,9 @@ export default function Register() {
   const [startedAt] = useState(() => Date.now())
   // undefined tant que la config publique n'est pas lue ; null si elle ne donne pas de clé (ou ne répond pas).
   const [siteKey, setSiteKey] = useState<string | null | undefined>(undefined)
-  useEffect(() => { publicConfig().then(c => setSiteKey(turnstileSiteKey(c))).catch(() => setSiteKey(null)) }, [])
+  const loadSiteKey = useCallback(() => { publicConfig().then(c => setSiteKey(turnstileSiteKey(c))).catch(() => setSiteKey(null)) }, [])
+  useEffect(loadSiteKey, [loadSiteKey])
+  const [waiting, setWaiting] = useState(false)
   const { box: captchaBox, token: captchaToken, failed: captchaFailed, reset: resetCaptcha } = useTurnstile(siteKey, 'cm-signup')
   // Accord IA : case SÉPARÉE, facultative, non cochée (docs/CM_MCP.md §3). Seulement si la fonction est proposée,
   // et jamais pendant la bêta privée : sur la liste d'attente, l'assistant n'est pas utilisable (demandé plus tard,
@@ -61,11 +63,11 @@ export default function Register() {
   const googleSignup = googleClientId && <GoogleButton clientId={googleClientId} onResult={ssoSignedUp('google')} text="signup_with" />
 
   const submit = async (e: FormEvent) => {
-    e.preventDefault(); setErr('')
+    e.preventDefault(); setErr(''); setWaiting(false)
     const pb = emailProblem(email)
     if (pb) { setEmailErr(pb); document.querySelector<HTMLElement>('#email')?.focus(); return }
     if (password.length < 8) { setErr(t('Mot de passe trop court : 8 caractères minimum.')); return }
-    if (!readyToSend(siteKey, captchaToken)) { setErr(t('Vérification en cours…')); return }
+    if (!readyToSend(siteKey, captchaToken)) { setWaiting(true); return }
     const sentToken = captchaToken
     setBusy(true)
     try {
@@ -79,6 +81,8 @@ export default function Register() {
       const ae = e as ApiError
       if (needsWidgetReset(siteKey, sentToken)) resetCaptcha()
       const refusal = signupRefusal(ae)
+      if (refusal === 'signup_rejected') setWebsite('')
+      if (needsConfigReload(siteKey, refusal)) { setSiteKey(undefined); loadSiteKey() }
       // Adresse déjà prise : le message de l'API (« Un compte Chapote existe déjà avec cette adresse… ») ; un compte
       // chapote.fr ou music est le même compte Chapote : on propose de se connecter avec lui.
       setErr(ae.status === 409 ? <>
@@ -86,7 +90,7 @@ export default function Register() {
         {t('Ton compte Chapote (chapote.fr, music) marche aussi ici.')}{' '}
         <Link to={`/connexion${suite}`} style={{ fontWeight: 600 }}>{t('Se connecter avec mon compte Chapote')}</Link>
       </> : refusal === 'captcha_failed' ? t('La vérification anti-robot a échoué. Réessaie.')
-        : refusal === 'signup_rejected' ? t('Inscription bloquée par la protection anti-robot. Attends quelques secondes et réessaie.')
+        : refusal === 'signup_rejected' ? t('Inscription refusée par la protection anti-robot. Vérifie qu’aucune extension ni remplissage automatique n’a rempli le formulaire à ta place, puis réessaie dans quelques secondes.')
         : ae.message)
     } finally { setBusy(false) }
   }
@@ -136,13 +140,16 @@ export default function Register() {
               <p className={`reg-crit${password.length >= 8 ? ' ok' : ''}`}><span aria-hidden="true">{password.length >= 8 ? '✓' : '○'}</span>{password.length >= 8 ? t('Au moins 8 caractères : c’est bon') : t('Au moins 8 caractères ({n}/8)', { n: password.length })}</p>
               <PasswordStrength value={password} />
             </div>
-            {/* Piège à robots : hors écran et hors du parcours clavier, nom que les navigateurs ne remplissent pas. */}
+            {/* Piège à robots : hors écran, hors du parcours clavier, sans libellé ni nom qu'un remplissage automatique
+                reconnaisse, et signalé aux gestionnaires de mots de passe (1Password, LastPass, Bitwarden, Dashlane). */}
             <div className="hp" aria-hidden="true">
-              <label htmlFor="reg-hp">{t('Site web')}</label>
-              <input id="reg-hp" name="cm-hp-site" tabIndex={-1} autoComplete="off" value={website} onChange={e => setWebsite(e.target.value)} />
+              <label htmlFor="reg-hp">{t('Ne pas remplir')}</label>
+              <input id="reg-hp" name="cm_hp_x" tabIndex={-1} autoComplete="off" data-1p-ignore="true" data-lpignore="true"
+                     data-bwignore="true" data-form-type="other" value={website} onChange={e => setWebsite(e.target.value)} />
             </div>
             {siteKey && <div ref={captchaBox} />}
             {captchaFailed && <Msg kind="err">{t('La vérification anti-robot ne s’est pas chargée. Recharge la page.')}</Msg>}
+            {waiting && !readyToSend(siteKey, captchaToken) && <Msg kind="info">{t('Vérification en cours…')}</Msg>}
             {err && <Msg kind="err">{err}</Msg>}
             {askAi && ai && (
               <label className="check small">

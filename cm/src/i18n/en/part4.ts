@@ -201,7 +201,8 @@ const EN: Record<string, string> = {
   // Anti-robot de l'inscription par e-mail
   'Vérification en cours…': 'Verification in progress…',
   'La vérification anti-robot a échoué. Réessaie.': 'The anti-bot check failed. Try again.',
-  'Inscription bloquée par la protection anti-robot. Attends quelques secondes et réessaie.': 'Sign-up blocked by the anti-bot protection. Wait a few seconds and try again.',
+  'Inscription refusée par la protection anti-robot. Vérifie qu’aucune extension ni remplissage automatique n’a rempli le formulaire à ta place, puis réessaie dans quelques secondes.': 'Sign-up refused by the anti-bot protection. Check that no extension or autofill filled in the form for you, then try again in a few seconds.',
+  'Ne pas remplir': 'Leave blank',
   'La vérification anti-robot ne s’est pas chargée. Recharge la page.': 'The anti-bot check didn’t load. Reload the page.',
   // Confirmation de l'adresse e-mail (/confirmer-email)
   'Confirmation en cours…': 'Confirming…',

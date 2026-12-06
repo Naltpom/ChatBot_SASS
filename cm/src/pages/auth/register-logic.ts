@@ -1,4 +1,4 @@
-// Règles de l'inscription par e-mail et de la confirmation de l'adresse, sans React (testées dans register-logic.test.ts).
+// Règles de l'inscription par e-mail, sans React (testées dans register-logic.test.ts).
 import type { SignupGuard } from '../../core/sso.ts'
 
 /** Refus de l'anti-robot de POST /api/auth/register (400, `detail.code`). */
@@ -27,20 +27,7 @@ export function signupRefusal(e: unknown): SignupRefusal | null {
 /** Un jeton Turnstile ne se vérifie qu'une fois : après un envoi raté qui en portait un, il faut un nouveau défi. */
 export const needsWidgetReset = (siteKey: string | null | undefined, sentToken: string | null) => !!siteKey && !!sentToken
 
-/** Échec de POST /api/auth/verify-email/confirm : lien refusé (invalide, expiré, adresse changée) ou serveur
- *  injoignable (réseau, 5xx), où réessayer le même lien a un sens. */
-export type ConfirmFailure = 'invalid' | 'unavailable'
-
-export function confirmFailure(e: unknown): ConfirmFailure {
-  const status = (e as { status?: number } | null)?.status
-  return status === undefined || status === 0 || status >= 500 ? 'unavailable' : 'invalid'
-}
-
-/** Page proposée après une confirmation réussie : la connexion sans session, la liste d'attente sans accès à l'app,
- *  sinon le planning. */
-export type ConfirmNext = 'login' | 'waitlist' | 'planning'
-
-export function confirmNext(signedIn: boolean, access: string | null | undefined): ConfirmNext {
-  if (!signedIn) return 'login'
-  return access === 'waitlist' ? 'waitlist' : 'planning'
-}
+/** Config publique à relire avant le prochain essai : le serveur exige un jeton Turnstile alors qu'aucune clé n'a été
+ *  lue (config injoignable au chargement, ou clé ajoutée depuis). */
+export const needsConfigReload = (siteKey: string | null | undefined, refusal: SignupRefusal | null) =>
+  refusal === 'captcha_failed' && siteKey === null
