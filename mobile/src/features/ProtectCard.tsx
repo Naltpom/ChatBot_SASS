@@ -7,6 +7,7 @@ import { View } from 'react-native'
 import { get2fa } from '../lib/api-securite'
 import { t } from '../lib/i18n'
 import { useSession } from '../lib/session'
+import { useChangedOrMount } from '../lib/hooks'
 import { Button, Card, Icon, Row, Txt } from '../ui/kit'
 import { space, useTheme } from '../ui/theme'
 
@@ -18,9 +19,10 @@ export function useProtect(enabled = true) {
   const own = accounts.some(a => a.mine !== false)
   const key = `cm.protect.snoozed.${me?.id}`
   const [show, setShow] = useState<boolean | null>(null)
+  const inputsChanged = useChangedOrMount(enabled, own, me?.id)
+  if (inputsChanged && enabled && (!own || !me)) setShow(false)
   useEffect(() => {
-    if (!enabled) return
-    if (!own || !me) { setShow(false); return }
+    if (!enabled || !own || !me) return
     let alive = true
     AsyncStorage.getItem(key).catch(() => null).then(async at => {
       if (at && Date.now() - Number(at) < SNOOZE) { if (alive) setShow(false); return }

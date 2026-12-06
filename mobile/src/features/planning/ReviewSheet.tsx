@@ -2,10 +2,11 @@
 // champs sur place (puis « Enregistrer ») ; « Retirer » l'enlève de la programmation. Un compte avec un réglage
 // manquant ne se valide pas tant qu'il n'est pas corrigé. Le dernier validé lance la planification.
 import * as Haptics from 'expo-haptics'
-import { useEffect, useState, type ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { StyleSheet, View } from 'react-native'
 import { PLATFORM_LABEL, type Account } from '../../lib/api'
 import { locale, t } from '../../lib/i18n'
+import { useChanged } from '../../lib/hooks'
 import { Avatar, Button, Msg, Row, Sheet, Txt } from '../../ui/kit'
 import { space, useTheme } from '../../ui/theme'
 import { longDate } from './compose'
@@ -29,9 +30,11 @@ export function ReviewSheet({ visible, onClose, accounts, when, recap, problems,
   const { c } = useTheme()
   const [i, setI] = useState(0)
   const [editing, setEditing] = useState(false)
-  useEffect(() => { if (visible) { setI(0); setEditing(false) } }, [visible])
+  const visibleChanged = useChanged(visible)
+  if (visibleChanged && visible) { setI(0); setEditing(false) }
   // Compte retiré pendant la validation : on reste sur une position qui existe.
-  useEffect(() => { if (i > accounts.length - 1) setI(Math.max(accounts.length - 1, 0)) }, [accounts.length, i])
+  const maxI = Math.max(accounts.length - 1, 0)
+  if (i > maxI) setI(maxI)
   const a = accounts[i]
   if (!a) return null
   const errs = problems(a)

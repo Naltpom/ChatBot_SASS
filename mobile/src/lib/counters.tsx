@@ -9,6 +9,7 @@ import { loadNews, useNewsUnseen } from './news'
 import { onNotificationsRead } from './notifBus'
 import { onNotification } from './push'
 import { useSession } from './session'
+import { useChanged } from './hooks'
 
 type Counters = { unread: number; drafts: number; news: number; refresh: () => void }
 const Ctx = createContext<Counters>({ unread: 0, drafts: 0, news: 0, refresh: () => {} })
@@ -33,8 +34,10 @@ export function CountersProvider({ children }: { children: ReactNode }) {
     live.current.reloadInvitations().catch(() => {})
     loadNews()
   }, [me])
+  const meChanged = useChanged(me, load)
+  if (meChanged && !me) { setUnread(0); setDrafts(0) }
   useEffect(() => {
-    if (!me) { setUnread(0); setDrafts(0); return }
+    if (!me) return
     load()
     const timer = setInterval(load, 60000)
     const app = AppState.addEventListener('change', s => { if (s === 'active') load() })

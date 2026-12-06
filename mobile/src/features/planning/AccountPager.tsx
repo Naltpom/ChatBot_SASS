@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Pressable, ScrollView, StyleSheet, View, type ScrollViewInstance } from 'react-native'
 import { PLATFORM_LABEL, type Account } from '../../lib/api'
 import { t } from '../../lib/i18n'
+import { useChanged } from '../../lib/hooks'
 import { Avatar, Button, Txt } from '../../ui/kit'
 import { radius, space, useTheme } from '../../ui/theme'
 import { accKey } from './compose'
@@ -25,7 +26,10 @@ export function AccountPager({ accounts, render, problems, onRemove, disabled }:
   const tabX = useRef<Record<number, number>>({})
   const last = Math.max(accounts.length - 1, 0)
   // Compte retiré : on reste sur une page qui existe.
-  useEffect(() => { if (index > last) go(last, false) }, [last]) // eslint-disable-line react-hooks/exhaustive-deps -- go recréé à chaque rendu : la page se recale seulement quand le nombre de comptes change
+  const [snap, setSnap] = useState<{ i: number; width: number } | null>(null)
+  const lastChanged = useChanged(last)
+  if (lastChanged && index > last) { setIndex(last); setSnap({ i: last, width }) }
+  useEffect(() => { if (snap?.width) pager.current?.scrollTo({ x: snap.i * snap.width, animated: false }) }, [snap])
   useEffect(() => { tabs.current?.scrollTo({ x: Math.max(0, (tabX.current[index] || 0) - 40), animated: true }) }, [index])
   const go = (i: number, animated = true) => {
     setIndex(i)

@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Text, View, type TextStyle } from 'react-native'
 import { SAFE_ZONES, captionHits, type Platform9x16 } from '../../../core/clip.ts'
 import { t } from '../../../lib/i18n'
+import { useChanged } from '../../../lib/hooks'
 import { Chip, Row, Txt } from '../../../ui/kit'
 import { radius, space } from '../../../ui/theme'
 import { Pill } from '../../admin/ui'
@@ -20,7 +21,9 @@ export function PlacementFrame({ value, onChange, disabled }: { value: Placement
   const [safe, setSafe] = useState<Platform9x16[]>(PLATFORMS)
   const [v, setV] = useState(value)
   const cur = useRef(value)
-  useEffect(() => { cur.current = value; setV(value) }, [value.sub_bottom, value.sub_side, value.hook_top]) // eslint-disable-line react-hooks/exhaustive-deps -- value comparé champ par champ : un objet neuf aux mêmes valeurs n'écrase pas le réglage en cours de glissement
+  const valueChanged = useChanged(value.sub_bottom, value.sub_side, value.hook_top)
+  if (valueChanged) setV(value)
+  useEffect(() => { cur.current = value }, [value.sub_bottom, value.sub_side, value.hook_top]) // eslint-disable-line react-hooks/exhaustive-deps -- value comparé champ par champ : un objet neuf aux mêmes valeurs n'écrase pas le réglage en cours de glissement
   const move = (p: Partial<Placement>) => { cur.current = { ...cur.current, ...p }; setV(cur.current) }
   const commit = (p: Partial<Placement>) => { move(p); onChange(cur.current) }
   const hits = safe.filter(p => captionHits(v.sub_bottom, v.sub_side, p))
