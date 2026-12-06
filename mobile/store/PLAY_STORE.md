@@ -52,7 +52,8 @@ Play Console → Créer une application
 - **Applications d'actualités** : Non.
 - **Applications de santé / financières / gouvernementales** : Non.
 - **Sécurité des données** :
-  - Données collectées : **Oui**. Chiffrées en transit : **Oui**. Suppression possible : **Oui** (dans l'app : Mon compte → Supprimer mon compte ; ou par e-mail à rgpd@chapote.fr).
+  - Données collectées : **Oui**. Chiffrées en transit : **Oui**. Suppression possible : **Oui**, dans l'app et sur le site : Réglages → Mon compte → Supprimer mon compte (compte fermé tout de suite, données supprimées sous 7 jours, sauf les commandes et abonnements music gardés comme pièces comptables ; abonnements chapote.fr effacés avec le compte, factures chez Stripe : `docs/ACCOUNT_DELETION.md`). L'e-mail à rgpd@chapote.fr ne sert qu'en repli, quand le serveur ne répond pas.
+  - **Lien de suppression du compte** (demandé par la Play Console) : une page web publique, lisible sans connexion, qui nomme l'app (« Chapote CM »), décrit les étapes (Réglages → Mon compte → Supprimer mon compte, dans l'app ou sur le site ; e-mail à rgpd@chapote.fr en repli), les données supprimées et celles gardées, et les délais (fermeture tout de suite, suppression sous 7 jours). Réglages → Mon compte du site est derrière la connexion : il ne convient pas. Lien à donner : https://chapote.fr/suppression-compte.html (`app/public/suppression-compte.html`, à garder conforme à `docs/ACCOUNT_DELETION.md` §2 à §7).
   - Informations personnelles : **Nom**, **Adresse e-mail**, **Autres informations** (date de naissance). Rôle : fonctionnement de l'application, gestion du compte. Obligatoire.
   - Photos et vidéos : **Vidéos**. Rôle : fonctionnement de l'application (publication). Obligatoire pour publier.
   - Activité dans l'application : **Autre contenu généré par l'utilisateur** (légendes, réponses aux commentaires). Rôle : fonctionnement de l'application.

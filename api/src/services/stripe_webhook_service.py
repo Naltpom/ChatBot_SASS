@@ -97,6 +97,13 @@ async def process_webhook_event(db: AsyncSession, event: dict) -> dict:
                     stripe_sub_id, event_id)
                 return {"received": True, "stale": True}
 
+        if await _payer_account_deleted(db, sub_obj):
+            # Compte purgé (services/account_purge.py) dont l'abonnement vit encore chez Stripe jusqu'à la fin de sa
+            # période : le miroir recréerait une ligne vers un compte disparu, et la projection répondrait 409 à
+            # chaque nouvel essai de Stripe.
+            logger.info("billing: sub %s d'un compte supprimé — event %s ignoré", stripe_sub_id, event_id)
+            return {"received": True, "ignored": "account_deleted"}
+
         await _sync_subscription_mirror(db, event)
         await apply_subscription_event(db, event)
         # Mémorise le `created` Stripe sur l'event tout juste enregistré par
@@ -146,6 +153,16 @@ async def _last_event_created_for_sub(db: AsyncSession, stripe_sub_id: str) -> i
         .order_by(created_int.desc())
         .limit(1)
     )
+
+
+async def _payer_account_deleted(db: AsyncSession, sub_obj: dict) -> bool:
+    """Abonnement absent du miroir dont le `metadata[user_id]` désigne un compte qui n'existe plus."""
+    raw_uid = (sub_obj.get("metadata") or {}).get("user_id")
+    if not sub_obj.get("id") or not (raw_uid and str(raw_uid).isdigit()):
+        return False
+    mirrored = await db.scalar(select(BillingSubscription.id).where(
+        BillingSubscription.stripe_subscription_id == sub_obj["id"]))
+    return mirrored is None and await db.get(User, int(raw_uid)) is None
 
 
 async def _sync_subscription_mirror(db: AsyncSession, event: dict) -> None:
