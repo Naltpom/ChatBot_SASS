@@ -475,6 +475,7 @@ async def test_long_video_blocks_before_transcription(pg_session, pc, monkeypatc
     monkeypatch.setattr(pipeline, "step_transcribe", lambda job: transcribed.append(job.id))
     monkeypatch.setattr(render, "probe_media", lambda path: {"duration": 70 * 60, "width": 1920, "height": 1080})
     monkeypatch.setattr(render, "make_proxy", lambda *a, **k: None)
+    monkeypatch.setattr(pipeline, "subprocess", SimpleNamespace(run=lambda *a, **k: None))   # miniature : pas de ffmpeg en CI
     monkeypatch.setattr(pipeline, "step_analyze", lambda job: None)
     monkeypatch.setattr(pipeline, "step_montage", lambda job: None)
     monkeypatch.setattr(pipeline, "step_derush", lambda job: None)
