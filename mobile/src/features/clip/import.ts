@@ -4,7 +4,6 @@ import { File } from 'expo-file-system'
 import { ApiError, call } from '../../lib/http'
 import { t } from '../../lib/i18n'
 import { putBytes } from '../../lib/upload'
-import { adminCall } from '../admin/stepup'
 import { CLIP_BASE, type UploadStart, type UploadState } from '../../core/clip.ts'
 import { nextStep, startImport, type ImportEvent } from './import-logic.ts'
 
@@ -20,9 +19,9 @@ const sleep = (ms: number) => new Promise<void>(r => setTimeout(r, ms))
 
 /** Envoie le fichier et rend l'identifiant de l'import (pour POST /jobs { upload_id }). */
 export async function uploadVideo(o: UploadVideo): Promise<string> {
-  const start = await adminCall(() => call<UploadStart>(`${CLIP_BASE}/uploads`, {
+  const start = await call<UploadStart>(`${CLIP_BASE}/uploads`, {
     method: 'POST', body: JSON.stringify({ name: o.name, size: o.size }),
-  }))
+  })
   const uid = start.upload_id
   const base = `${CLIP_BASE}/uploads/${encodeURIComponent(uid)}`
   const readState = () => call<UploadState>(base)
@@ -46,24 +45,19 @@ export async function uploadVideo(o: UploadVideo): Promise<string> {
           const bytes = await handle.readBytes(action.length)
           if (bytes.length === 0) { action = { kind: 'abort', reason: 'short' }; continue }
           const at = action.offset
-          // Une re-vérification au milieu : l'appel relancé par adminCall relit l'octet reçu au lieu de renvoyer le morceau.
-          let attempt = 0
-          event = await adminCall(async (): Promise<ImportEvent> => {
-            if (attempt++ > 0) return { kind: 'state', received: (await readState()).received }
-            const res = await putBytes<{ received?: number }>(`${base}?offset=${at}`, bytes, 'application/octet-stream', { retries: 0 })
-            return { kind: 'sent', received: typeof res?.received === 'number' ? res.received : at + bytes.length }
-          })
+          const res = await putBytes<{ received?: number }>(`${base}?offset=${at}`, bytes, 'application/octet-stream', { retries: 0 })
+          event = { kind: 'sent', received: typeof res?.received === 'number' ? res.received : at + bytes.length }
         } else {
           if (action.kind === 'wait') {
             if (!waiting) { waiting = true; o.onWait(true) }
             await sleep(action.ms)
             if (o.isCancelled()) throw new ApiError(0, t('Import annulé.'))
           }
-          event = { kind: 'state', received: (await adminCall(readState)).received }
+          event = { kind: 'state', received: (await readState()).received }
         }
       } catch (e) {
         if (o.isCancelled()) throw new ApiError(0, t('Import annulé.'))
-        // Vérification annulée, fichier illisible : rien à attendre du serveur.
+        // Fichier illisible : rien à attendre du serveur.
         if (!(e instanceof ApiError)) throw e
         lastError = e
         event = { kind: 'failed', status: e.status }

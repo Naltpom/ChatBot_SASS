@@ -52,7 +52,7 @@ from src.routers import cm_podcast as cm_podcast_router
 from src.routers import cm_launch as cm_launch_router
 from src.routers import cm_chain as cm_chain_router
 from src.routers import cm_chain_hooks as cm_chain_hooks_router
-# Proto Cut (cm.chapote.fr/admin/proto-cut) : prototype isolé, superadmins seulement (src/protocut/).
+# Proto Cut (Clip Maker, cm.chapote.fr/clip-maker) : prototype isolé, pour qui a l'app Clip (src/protocut/).
 from src.protocut.router import router as protocut_router
 from src.services import cm_push
 from src.services import cm_mcp, emails_mcp

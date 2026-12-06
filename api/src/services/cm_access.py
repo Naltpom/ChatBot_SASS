@@ -53,6 +53,7 @@ from src.models.cm import (
     CmPost,
     CmTarget,
 )
+from src.models.user import User
 from src.services import platforms
 from src.services.crypto import decrypt_secret, encrypt_secret
 from src.services.rate_limit import SingleUseTokens
@@ -105,11 +106,14 @@ def _my_shares(user):
 async def _shared_drawer(db: AsyncSession, tenant, user) -> None:
     """Tiroir de la personne `tenant.owner_user_id` vu par `user` : seulement les comptes des groupes qu'elle lui a
     partagés (acceptés), avec le rôle de chaque groupe ; jamais administrateur de tout le tiroir (rôle plafonné à
-    « Peut publier », comme un membre limité à des groupes). Aucun partage : `no_access`."""
-    rows = (await db.execute(select(CmGroupShare.group_id, CmGroupShare.role, CmGroupShare.keywords)
-                             .join(CmGroup, CmGroup.id == CmGroupShare.group_id)
-                             .where(CmGroup.owner_user_id == tenant.owner_user_id, CmGroup.organization_id.is_(None),
-                                    _my_shares(user)))).all()
+    « Peut publier », comme un membre limité à des groupes). Aucun partage, ou compte de la personne désactivé (fermé
+    et en attente de purge : services/account_deletion.py) : `no_access`, comme un tiroir qui n'existe pas."""
+    owner_active = (await db.execute(select(User.is_active).where(User.id == tenant.owner_user_id))).scalar()
+    rows = [] if not owner_active else (await db.execute(
+        select(CmGroupShare.group_id, CmGroupShare.role, CmGroupShare.keywords)
+        .join(CmGroup, CmGroup.id == CmGroupShare.group_id)
+        .where(CmGroup.owner_user_id == tenant.owner_user_id, CmGroup.organization_id.is_(None),
+               _my_shares(user)))).all()
     group_roles: dict = {}
     for gid, role, _ in rows:
         group_roles[gid] = _top(group_roles.get(gid), role if role in LEVEL else "viewer")

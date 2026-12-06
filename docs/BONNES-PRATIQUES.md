@@ -62,7 +62,7 @@ ESLint (configuration plate) : `cm/eslint.config.js` et `mobile/eslint.config.mj
 - Score d'une grille = (adoptés + 0,5 × partiels) / nombre de points, arrondi à l'entier.
 - Mesuré sur `cm/src` et `mobile/src` hors `core/` (copies générées de `shared/cm-core`).
 
-| grille | adoptés | partiels | absents | score sur ecd3536b |
+| grille | adoptés | partiels | absents | score sur 8f0d430f |
 |---|---|---|---|---|
 | site (31) | 19 | 4 | 8 | 68 % |
 | app (10) | 6 | 4 | 0 | 80 % |
@@ -241,12 +241,12 @@ Le React Compiler n'est pas activé ; ses règles préparent le code à l'être.
 
 Stock gelé restant : violations enregistrées par `eslint --suppress-all` dans `cm/eslint-suppressions.json` et
 `mobile/eslint-suppressions.json` (clé = chemin du fichier, puis règle, puis compteur) et pas encore corrigées. Chiffres
-du tableau sur ecd3536b ; chiffres à jour : `node shared/bonnes-pratiques.mjs score`.
+du tableau sur 8f0d430f ; chiffres à jour : `node shared/bonnes-pratiques.mjs score`.
 
 | | total | fichiers | principales règles |
 |---|---|---|---|
-| site | 121 | 56 | `set-state-in-effect` 74, `refs` 37, `purity` 7, `no-explicit-any` 1, `no-unused-vars` 1 |
-| app | 157 | 73 | `set-state-in-effect` 81, `refs` 57, `no-restricted-imports` 5, `no-restricted-syntax` 3, `purity` 3 |
+| site | 84 | 46 | `set-state-in-effect` 72, `purity` 7, `refs` 2, `immutability` 1, `no-explicit-any` 1, `no-unused-vars` 1 |
+| app | 150 | 66 | `set-state-in-effect` 75, `refs` 57, `no-restricted-imports` 5, `no-restricted-syntax` 3, `purity` 3 |
 
 - `react-hooks/exhaustive-deps`, `incompatible-library` et `unsupported-syntax` sont sous le cliquet comme les autres
   règles : site 0, 0 et 0 violations gelées ; app 0, 0 et 0.

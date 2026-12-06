@@ -8,7 +8,7 @@
 // (frise des changements, commentaires, fichiers joints : StoryTicket.tsx).
 // Suivi en direct (02/12/2026) : l'historique est relu toutes les 5 s tant que l'onglet est visible ; un changement,
 // d'une personne ou de Claude par le jeton de service (routine), recharge le tableau et la story ouverte.
-import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type FormEvent } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type FormEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { createUserStory, deleteUserStory, getUserStories, updateUserStory, type StoryEvent, type StoryFields, type StoryPriority, type StoryStatus, type UserStory } from '../../api/admin'
 import { changedFields, followForm, touchedStories } from '../../stories-live'
@@ -43,7 +43,7 @@ function Editor({ item, areas, onSaved, bump }: { item: UserStory | null; areas:
   }), [item])
   const [f, setF] = useState(initial)
   const fRef = useRef(f)
-  fRef.current = f
+  useLayoutEffect(() => { fRef.current = f })
   // Story changée ailleurs (Claude, un autre onglet) pendant qu'on la regarde : chaque champ non touché suit la
   // nouvelle version ; un champ modifié ici reste le sien (signalé s'il a aussi changé ailleurs). L'enregistrement
   // n'envoie que les champs modifiés : il ne défait pas l'état ou la priorité que Claude vient de changer.

@@ -37,11 +37,10 @@ export default function AppsSettings() {
 
   const choices: { value: AppsOpen; label: string; hint?: string }[] = [
     { value: 'last', label: t('Dernière app utilisée'), hint: t('Par défaut') },
-    ...launcherApps(apps).map(id => ({
-      value: id, label: APPS[id].name,
-      // Clip Maker n'a pas d'écran dans l'app : épinglé, il s'ouvre sur le site seulement.
-      hint: 'site' in APPS[id].appHome ? t('Sur le site ; l’app s’ouvre sur la maison') : t(APP_HINT[id]),
-    })),
+    ...launcherApps(apps).map(id => {
+      const usage = 'site' in APPS[id].appHome ? t('Sur le site ; l’app s’ouvre sur la maison') : t(APP_HINT[id])
+      return { value: id, label: APPS[id].name, hint: APPS[id].access === 'invited' ? t('{usage} · Sur invitation', { usage }) : usage }
+    }),
     { value: 'portal', label: t('Choisir à chaque ouverture') },
   ]
 

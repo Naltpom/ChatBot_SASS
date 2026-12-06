@@ -16,6 +16,7 @@ import type { CommentAgent, RefKind } from './core/references.ts'
 import { launcherPrefs, type AppsConfig, type AppsPrefs } from './core/apps.ts'
 import { profileAppsPath } from './core/api-paths.ts'
 import { APPLE_LOGIN_PATH, appleLoginBody, type PublicConfig } from './core/sso.ts'
+import type { AccountDeleted } from './core/account-deletion.ts'
 import { cleanPath, track } from './analytics'
 export type { AccountStatus, GroupColor, Platform, PostKind }
 /** Les plateformes, dans l'ordre du registre commun (core/platforms.ts). */
@@ -860,6 +861,10 @@ export interface TwoFAStatus { totp_enabled: boolean; passkeys: Passkey[]; recov
 export const saveName = (name: string) => send<Me>('PATCH', '/api/auth/me', { name })
 export const changePassword = (current_password: string, new_password: string) => send<unknown>('POST', '/api/auth/password', { current_password, new_password })
 export const forgotPasswordFor = (email: string) => send<unknown>('POST', '/api/auth/password/forgot', { email })
+/** « Supprimer mon compte » : mot de passe d'un compte à mot de passe, rien pour Google ou Apple. Erreur : ApiError, à
+ *  lire par `deletionErrorOutcome` de core/account-deletion.ts. */
+export const deleteAccount = (password?: string) =>
+  send<AccountDeleted>('DELETE', '/api/auth/me', password ? { password } : undefined)
 export const get2fa = () => call<TwoFAStatus>('/api/auth/2fa/status')
 
 // Cloche, notifications du navigateur et réglages des notifications : ./api/notifications.ts

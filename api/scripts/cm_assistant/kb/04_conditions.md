@@ -34,7 +34,7 @@ Le traitement de vos données est décrit dans la [Politique de confidentialité
 
 ## 6. Résiliation
 
-- Vous pouvez arrêter à tout moment : déconnectez vos comptes et votre Drive, et demandez la suppression de votre compte à l'adresse de contact indiquée dans les conditions (https://cm.chapote.fr/terms).
+- Vous pouvez arrêter à tout moment : déconnectez vos comptes et votre Drive, ou supprimez votre compte depuis Réglages → Mon compte → « Supprimer mon compte » (compte fermé tout de suite, données supprimées sous 7 jours) ; vous pouvez aussi demander la suppression à l'adresse de contact indiquée dans les conditions (https://cm.chapote.fr/terms).
 - L'éditeur peut suspendre ou fermer un compte en cas d'abus ou de non-respect des présentes conditions, après vous avoir prévenu sauf urgence.
 - Les fichiers déjà archivés dans votre Google Drive vous appartiennent et y restent.
 

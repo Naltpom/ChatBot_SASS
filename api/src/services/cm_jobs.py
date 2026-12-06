@@ -64,6 +64,7 @@ from src.models.cm import (
     CmVideo,
     IgDeletionRequest,
 )
+from src.services import account_purge
 from src.services import cm_archive
 from src.services import cm_chain_engine
 from src.services import cm_diffusion
@@ -429,8 +430,8 @@ _housekeeping_at = 0.0
 
 async def housekeeping(db: AsyncSession) -> None:
     """Une fois par heure : sessions et appareils de confiance terminés (navigateur et empreinte de l'adresse
-    gardés le temps de l'alerte de nouvelle connexion), cloche de plus de 30 jours et réservations d'envoi
-    dépassées."""
+    gardés le temps de l'alerte de nouvelle connexion), cloche de plus de 30 jours, réservations d'envoi
+    dépassées, puis comptes fermés par « Supprimer mon compte » (chacun dans sa transaction)."""
     global _housekeeping_at
     if time.time() - _housekeeping_at < HOUSEKEEPING_EVERY:
         return
@@ -446,6 +447,7 @@ async def housekeeping(db: AsyncSession) -> None:
     await cm_predictions.purge(db)
     await cm_events.purge(db)
     await db.commit()
+    await account_purge.purge_due(db)
 
 
 async def waitlist_reminders(db: AsyncSession) -> None:

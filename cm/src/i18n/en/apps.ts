@@ -22,8 +22,6 @@ const EN: Record<string, string> = {
   'À l’ouverture': 'On launch',
   'Dernière app utilisée': 'Last app used',
   'Choisir à chaque ouverture': 'Choose on every launch',
-  'Clip Maker n’a pas d’écran dans l’app mobile : elle s’ouvre alors sur son accueil.':
-    'Clip Maker has no screen in the mobile app: the app then opens on its home screen.',
   'Mes apps': 'My apps',
   'Inclus': 'Included',
   'Sur invitation': 'By invitation',

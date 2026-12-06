@@ -11,7 +11,7 @@
 // (parcours-discussion.ts) : la conversation survit à la connexion chez la plateforme et au rechargement.
 // Accessibilité : journal `role="log"` (nouvelles bulles annoncées), puces = vrais boutons, focus posé sur la
 // réponse attendue, défilement automatique, utilisable à 390 px.
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Navigate } from 'react-router-dom'
 import {
   ApiError, creatorInfo, PLATFORM_LABEL, PLATFORMS, putPart, startOAuth, type CreatorInfo, type Platform,
@@ -87,7 +87,7 @@ export default function Discussion() {
   const [expired, setExpired] = useState(() => expiredJourney() === 'discussion')
   const [err, setErr] = useState('')
   const answersRef = useRef(answers)
-  answersRef.current = answers
+  useLayoutEffect(() => { answersRef.current = answers })
 
   const load = useCallback(async () => {
     try {
@@ -187,20 +187,17 @@ function Chat({ st, answers: a, step, skew, busy, answer, reload, setSt, err, se
   const items = useScript(st, a, step, skew, comments)
   // Révélation des bulles du robot une à une, avec « en train d'écrire » ; tout ce qui existait au chargement est
   // affiché d'un coup.
-  const seen = useRef<Set<string> | null>(null)
-  if (seen.current === null) seen.current = new Set(items.map(i => i.id))
-  const [, tick] = useState(0)
+  const [seen, setSeen] = useState(() => new Set(items.map(i => i.id)))
   let shown = 0
   for (const it of items) {
-    if (it.from === 'me') seen.current.add(it.id)
-    if (!seen.current.has(it.id)) break
+    if (it.from !== 'me' && !seen.has(it.id)) break
     shown++
   }
   const typing = shown < items.length
   const pendingId = typing ? items[shown].id : null
   useEffect(() => {
     if (!pendingId) return
-    const h = window.setTimeout(() => { seen.current?.add(pendingId); tick(n => n + 1) }, reducedMotion() ? 120 : 650)
+    const h = window.setTimeout(() => setSeen(cur => new Set(cur).add(pendingId)), reducedMotion() ? 120 : 650)
     return () => window.clearTimeout(h)
   }, [pendingId])
 

@@ -19,7 +19,7 @@ import { composerUi } from '../../../lib/platforms-ui'
 import { useSession } from '../../../lib/session'
 import { Avatar, Button, Card, Icon, Msg, Row, Seg, Sheet, Txt } from '../../../ui/kit'
 import { radius, space, useTheme } from '../../../ui/theme'
-import { clipError, getStatus } from '../api'
+import { clipError } from '../api'
 import type { ScheduleSheetProps } from '../contracts'
 import { loadPref, savePref } from '../prefs'
 import {
@@ -132,7 +132,6 @@ export function ScheduleSheet({ visible, job, clips, onClose, onJob }: ScheduleS
   const send = async () => {
     setErr(''); setResult(null)
     const todo = rows.filter((r): r is { clip: Clip; at: Date } => !!r.at)
-    try { await getStatus() } catch (e) { setErr(clipError(e)); return }
     const res: Result = { ok: 0, dup: 0, fail: [] }
     setSending({ done: 0, total: todo.length, part: 0 })
     for (const [n, { clip, at }] of todo.entries()) {

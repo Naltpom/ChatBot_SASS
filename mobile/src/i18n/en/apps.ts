@@ -28,5 +28,6 @@ const EN: Record<string, string> = {
   '{app}. {usage}. 1 non lu': '{app}. {usage}. 1 unread',
   '{app}. {usage}. {n} non lus': '{app}. {usage}. {n} unread',
   '{app}. {usage}': '{app}. {usage}',
+  '{usage} · Sur invitation': '{usage} · By invitation',
 }
 export default EN

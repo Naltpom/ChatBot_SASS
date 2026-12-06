@@ -16,7 +16,8 @@ import { CLIP_STATE, EDIT_LAYOUTS, IDEAS, PLATFORM, SUB, durationHint } from '..
 import {
   AI_NOTE, CUT_KINDS, CUT_KIND_LABEL, DERUSH_CHOICES, DERUSH_HINT, RHYTHM_LABEL, SETTING_LABEL, TOO_SHORT, cutGroups,
 } from '../../core/clip-derush.ts'
-import type { ClipPublication, Cut, Layer } from '../../core/clip.ts'
+import { CLIP_TAB_LABEL, GUEST_LIMITS, costUserLabel, quotaLines, sourceTooLong } from '../../core/clip-access.ts'
+import type { ClipPublication, ClipQuota, Cut, Layer } from '../../core/clip.ts'
 
 const dir = new URL('../../i18n/en/', import.meta.url)
 const dicts = new Map<string, Record<string, string>>()
@@ -179,6 +180,32 @@ test('phrases à valeur de trackPatch : un modèle {nom} chacune', () => {
     if (/\{\w+\}/.test(k)) assert.ok(k.replaceAll(/\{\w+\}/g, '').trim().length >= 12, k)
     assert.ok(k in EN, k)
   }
+})
+
+test('libellés de clip-access.ts : onglets, limites des invités, ce qui reste, vidéo trop longue, dépenses par personne', () => {
+  check('CLIP_TAB_LABEL', Object.values(CLIP_TAB_LABEL))
+  check('GUEST_LIMITS', GUEST_LIMITS.flatMap(l => [l.label, l.hint]))
+  const limits: ClipQuota['limits'] = { projects_day: 3, active: 1, minutes_day: 120, minutes_video: 60, claude_day: 20, keep: 10 }
+  const quota = (left: Partial<ClipQuota['left']>, more: Partial<ClipQuota['limits']> = {}): ClipQuota => ({
+    limits: { ...limits, ...more }, used: { projects: 0, minutes: 0, claude: 0, active: 0 },
+    left: { projects: 2, minutes: 75, claude: 20, active: 1, ...left }, resets_at: '2026-01-11T00:00:00+01:00',
+  })
+  const lines = [
+    quota({}), quota({ projects: 1 }), quota({ projects: 0 }), quota({ projects: 0 }, { projects_day: 1 }), quota({ minutes: 0 }),
+    quota({ active: 0 }), quota({ active: 0 }, { active: 2 }),
+  ].flatMap(q => quotaLines(q))
+  assert.equal(new Set(lines.map(l => l.text)).size, 8)
+  check('quotaLines', lines.map(l => l.text))
+  check('sourceTooLong', [
+    sourceTooLong({ duration: 241 * 60 }, { max_source_min: 240, quota: null }),
+    sourceTooLong({ duration: 61 * 60 }, { max_source_min: 240, quota: quota({}) }),
+    sourceTooLong({ duration: 50 * 60 }, { max_source_min: 240, quota: quota({ minutes: 40 }) }),
+  ].map(l => defined(l).text))
+  const user = { user_id: null, name: null, email: null }
+  check('costUserLabel', [costUserLabel(user), costUserLabel({ ...user, user_id: 4 })].map(l => {
+    assert.ok('text' in l)
+    return l.text
+  }))
 })
 
 test('dictionnaire de Clip Maker : 11 parties, chargé dans l’app, sans traduction contraire à une autre', () => {

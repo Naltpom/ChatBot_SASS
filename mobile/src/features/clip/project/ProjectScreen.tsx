@@ -3,7 +3,7 @@
 import { useRouter } from 'expo-router'
 import { useRef, useState, type ReactNode } from 'react'
 import { Linking, View, type ScrollViewInstance } from 'react-native'
-import { MODEL_LABEL, busy, originLabel, thumbPath, type Clip, type Job, type Settings } from '../../../core/clip.ts'
+import { MODEL_LABEL, busy, originLabel, thumbPath, type Clip, type Job, type LaunchSettings } from '../../../core/clip.ts'
 import { STATUS_PILL, canEdit, isStudio } from '../../../core/clip-jobs.ts'
 import { locale, t } from '../../../lib/i18n'
 import { Button, Card, Icon, Msg, Row, Screen, Skeleton, Txt } from '../../../ui/kit'
@@ -26,7 +26,7 @@ import { StepsCard } from './StepsCard'
 type SheetName = 'analyze' | 'manual' | null
 
 export interface ProjectScreenProps {
-  job: Job | null; settings: Settings | null; onJob(j: Job): void; reload(): Promise<void>; error: string
+  job: Job | null; settings: LaunchSettings | null; onJob(j: Job): void; reload(): Promise<void>; error: string
 }
 
 export function ProjectScreen({ job, settings, onJob, reload, error }: ProjectScreenProps) {

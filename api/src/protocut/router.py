@@ -1,4 +1,12 @@
-"""API de Proto Cut : /api/cm/admin/proto-cut/… (superadmins seulement, comme toute l'administration de cm).
+"""API de Proto Cut (Clip Maker) : /api/cm/admin/proto-cut/…
+
+Accès (docs/PROTO_CUT.md « Accès et limites ») : toute route demande l'app Clip (`app_clip`, session cm normale, sans la
+re-vérification de l'administration ; 403 `clip_off`). La recherche, les tendances, la fiche d'un lien et tout
+téléchargement d'internet demandent aussi « recherche et liens » (`clip_relay`, 403 `clip_relay_off`). Les réglages,
+leurs essais et les dépenses sont réservés aux admins de CM (403 `admin_only`, 2FA de l'administration comprise).
+Chacun ne voit que ses projets et ses imports (ceux d'un autre : 404 comme un id inexistant) ; les projets sans
+propriétaire, aux seuls admins. Les personnes qui ne sont pas admins de CM ont des limites (429 `clip_quota`,
+store.QuotaError) et ne donnent que des liens publics en https (422 sinon).
 
 - `GET  /status`                        : outils présents (ffmpeg, yt-dlp, Whisper, OpenCV, SDK Anthropic).
 - `GET  /settings` · `PUT /settings`    : réglages ; la clé Anthropic, les cookies et le proxy ne ressortent jamais.
@@ -8,7 +16,7 @@
 - `GET  /trending?region=FR&category=0&long_only=` : vidéos populaires du moment (API YouTube, chaîne connectée dans cm).
 - `POST /probe {url}`                   : fiche d'une vidéo (vues, licence, moments les plus revus) sans la télécharger.
 - `POST /suggestions {source, job_id?}` : idées de consignes pour Claude (titre, description, chapitres, miniature).
-- `GET  /costs`                         : dépenses de Claude (total, par modèle, par outil, par jour, par projet).
+- `GET  /costs`                         : dépenses de Claude (total, par modèle, outil, jour, projet et personne).
 - `POST /uploads {name,size}` → `PUT /uploads/{id}?offset=` (morceaux de 9 Mo au plus) : import d'un fichier.
 - `POST /jobs {url | upload_id, …options}` : nouveau projet, lancé tout de suite.
 - `GET  /jobs` · `GET /jobs/{id}` · `GET /jobs/{id}/transcript` · `DELETE /jobs/{id}`.
@@ -22,24 +30,31 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
+import copy
 import importlib.util
 import os
 import secrets
 import shutil
+import time
+from datetime import datetime
 from pathlib import Path
 from typing import Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import Response, StreamingResponse
 from pydantic import BaseModel, Field
+from sqlalchemy import select
 
 from src.core.database import get_db
-from src.services import memberships
+from src.core.security import get_current_user
+from src.models.cm_mobile import CmUserIdentity
 from src.models.user import User
+from src.services import cm_features, cm_identity, cm_launch, memberships, safe_fetch
 
-from . import config, cuts, publications, store
+from . import config, cuts, publications, render, store
 
-router = APIRouter(prefix="/api/cm/admin/proto-cut", tags=["proto-cut"])
+router = APIRouter(prefix="/api/cm/admin/proto-cut", tags=["proto-cut"], dependencies=[Depends(cm_launch.gate)])
 
 
 def _start_resumer() -> None:
@@ -48,7 +63,65 @@ def _start_resumer() -> None:
 
 
 _start_resumer()
-Admin = Depends(memberships.require_admin("cm"))
+
+
+class Person:
+    """Personne qui a Clip. `admin` : admin de CM (réglages, aucune limite, projets sans propriétaire) ; `relay` :
+    « recherche et liens »."""
+
+    def __init__(self, user: User, admin: bool, relay: bool):
+        self.user, self.admin, self.relay = user, admin, relay
+
+    @property
+    def id(self) -> int:
+        return self.user.id
+
+    def limits(self) -> Optional[dict]:
+        return None if self.admin else store.limits()
+
+    def owns(self, owner_user_id: Optional[int]) -> bool:
+        return owner_user_id == self.user.id or (self.admin and owner_user_id is None)
+
+
+def _refused(status: int, code: str, message: str, **extra) -> HTTPException:
+    return HTTPException(status, {"code": code, "message": message, **extra})
+
+
+async def clip_person(user: User = Depends(get_current_user), db=Depends(get_db)) -> Person:
+    """Un admin de CM a toujours Clip : l'app éteinte pour lui ne règle que son lanceur."""
+    if await memberships.is_admin_db(db, user, "cm"):
+        return Person(user, admin=True, relay=True)
+    if cm_identity.blocked_until(await db.get(CmUserIdentity, user.id)) is not None:
+        raise HTTPException(403, "age_blocked")
+    cache: dict = {}
+    if not await cm_features.has(db, user, "app_clip", cache):
+        raise _refused(403, "clip_off", "Clip Maker n'est pas ouvert pour votre compte.")
+    return Person(user, admin=False, relay=await cm_features.has(db, user, "clip_relay", cache))
+
+
+def _relay_off() -> HTTPException:
+    return _refused(403, "clip_relay_off", "La recherche et les liens ne sont pas ouverts pour votre compte : "
+                                           "importez un fichier vidéo.")
+
+
+async def relay_person(p: Person = Depends(clip_person)) -> Person:
+    if not p.relay:
+        raise _relay_off()
+    return p
+
+
+async def admin_person(request: Request, p: Person = Depends(clip_person), db=Depends(get_db)) -> Person:
+    """Clip vérifié d'abord : une personne sans Clip reçoit `clip_off` partout, réglages compris. Puis admin de CM
+    (403 `admin_only`) et 2FA de l'administration, comme `memberships.require_admin`."""
+    if not p.admin:
+        raise _refused(403, "admin_only", "Réservé aux admins de CM.")
+    await memberships.enforce_admin_2fa(request, db, p.user)
+    return p
+
+
+Who = Depends(clip_person)
+Relay = Depends(relay_person)
+Admin = Depends(admin_person)
 
 Style = Literal["karaoke", "pop", "sobre"]
 Layout = Literal["auto", "center", "left", "right", "blur", "fixed", "track", "compose"]
@@ -59,14 +132,29 @@ def _err(status: int, msg: str) -> HTTPException:
     return HTTPException(status, msg)
 
 
-def _job_or_404(job_id: str) -> dict:
+def _job_or_404(job_id: str, p: Person) -> dict:
+    """Projet d'une autre personne : même réponse qu'un id inexistant."""
     try:
         job = store.read_job(job_id)
     except KeyError:
         job = None
-    if not job:
+    if not job or not p.owns(job.get("owner_user_id")):
         raise _err(404, "Projet introuvable.")
     return job
+
+
+def _own_job_id(job_id: Optional[str], p: Person) -> Optional[str]:
+    """Projet de la personne, sinon None (inexistant ou d'une autre : le coût n'est rattaché à rien)."""
+    try:
+        job = store.read_job(job_id) if job_id else None
+    except KeyError:
+        job = None
+    return job["id"] if job and p.owns(job.get("owner_user_id")) else None
+
+
+def _quota(e: store.QuotaError) -> HTTPException:
+    at = datetime.fromtimestamp(e.retry_at, store.PARIS).isoformat() if e.retry_at else None
+    return _refused(429, "clip_quota", e.message, limit=e.limit, retry_at=at)
 
 
 def _busy(job: dict) -> bool:
@@ -76,11 +164,15 @@ def _busy(job: dict) -> bool:
 # --------------------------------------------------------------------------- état et réglages
 
 @router.get("/status")
-async def status(user: User = Admin):
+async def status(p: Person = Who):
+    """Outils présents ; place sur le disque et dossier pour les admins seulement."""
     def has(mod: str) -> bool:
         return importlib.util.find_spec(mod) is not None
     tools = {"ffmpeg": shutil.which("ffmpeg") is not None, "yt_dlp": has("yt_dlp"), "deno": shutil.which("deno") is not None,
              "whisper": has("faster_whisper"), "opencv": has("cv2"), "anthropic": has("anthropic")}
+    ready = all(v for k, v in tools.items() if k != "deno")
+    if not p.admin:
+        return {"tools": tools, "ready": ready}
     disk = None
     try:
         config.ensure_dirs()
@@ -88,7 +180,7 @@ async def status(user: User = Admin):
         disk = {"free_gb": round(du.free / 1e9, 1), "total_gb": round(du.total / 1e9, 1)}
     except OSError:
         pass
-    return {"tools": tools, "ready": all(v for k, v in tools.items() if k != "deno"), "disk": disk, "dir": str(config.ROOT)}
+    return {"tools": tools, "ready": ready, "disk": disk, "dir": str(config.ROOT)}
 
 
 class SettingsIn(BaseModel):
@@ -117,15 +209,39 @@ class SettingsIn(BaseModel):
     pc_url: Optional[str] = Field(None, max_length=300)
     pc_token: Optional[str] = Field(None, max_length=200)
     pc_always: Optional[bool] = None
+    guest_projects_day: Optional[int] = Field(None, ge=1, le=50)
+    guest_active: Optional[int] = Field(None, ge=1, le=5)
+    guest_minutes_day: Optional[int] = Field(None, ge=1, le=1440)
+    guest_minutes_video: Optional[int] = Field(None, ge=1, le=240)
+    guest_claude_day: Optional[int] = Field(None, ge=0, le=500)
+    guest_keep: Optional[int] = Field(None, ge=1, le=40)
+
+
+# Réglages rendus à une personne qui n'est pas admin de CM : valeurs par défaut du lancement, rien sur les clés, les
+# modèles, le relais du PC ni les limites (elles sont dans `quota`).
+GUEST_SETTINGS = ("clips", "min_sec", "max_sec", "style", "layout", "language", "whisper_model", "review", "derush",
+                  "montage_auto", "instructions", "sub_bottom", "sub_side", "hook_top", "max_source_min")
+
+
+def _settings_out(p: Person) -> dict:
+    if p.admin:
+        out = store.public_settings()
+    else:
+        s = store.raw_settings()
+        out = {k: s[k] for k in GUEST_SETTINGS}
+        out["whisper_models"] = config.MODELS_WHISPER
+    out["access"] = {"admin": p.admin, "relay": p.relay}
+    out["quota"] = None if p.admin else store.quota(p.id)
+    return out
 
 
 @router.get("/settings")
-async def get_settings(user: User = Admin):
-    return store.public_settings()
+async def get_settings(p: Person = Who):
+    return _settings_out(p)
 
 
 @router.put("/settings")
-async def put_settings(body: SettingsIn, user: User = Admin):
+async def put_settings(body: SettingsIn, p: Person = Admin):
     patch = body.model_dump(exclude_none=True)
     for k in ("model", "model_suggest", "model_montage", "model_review"):
         if k in patch and patch[k] not in config.MODELS_CLAUDE:
@@ -139,11 +255,12 @@ async def put_settings(body: SettingsIn, user: User = Admin):
     key = (patch.get("anthropic_key") or "").strip()
     if key and not key.startswith("sk-ant-"):
         raise _err(422, "Une clé Anthropic commence par « sk-ant- ».")
-    return store.save_settings(patch)
+    store.save_settings(patch)
+    return _settings_out(p)
 
 
 @router.post("/settings/test-key")
-async def test_key(user: User = Admin):
+async def test_key(p: Person = Admin):
     key = store.secret("anthropic_key")
     if not key:
         return {"ok": False, "error": "Aucune clé enregistrée."}
@@ -152,7 +269,7 @@ async def test_key(user: User = Admin):
 
 
 @router.post("/settings/test-pc")
-async def test_pc(user: User = Admin):
+async def test_pc(p: Person = Admin):
     """Le PC répond-il, avec yt-dlp, ffmpeg et Deno ?"""
     from . import source
     try:
@@ -170,7 +287,7 @@ async def search(q: str = Query(..., min_length=1, max_length=200),
                  sort: Literal["views", "relevance", "date"] = "views", cc: bool = True,
                  duration: Literal["any", "short", "medium", "long"] = "any",
                  upload: Literal["any", "today", "week", "month", "year"] = "any",
-                 user: User = Admin):
+                 p: Person = Relay):
     from . import source
     try:
         return {"items": await asyncio.to_thread(source.search, q, sort, cc, duration, upload)}
@@ -183,7 +300,7 @@ _TRENDING_CACHE: dict[tuple, tuple[float, list]] = {}
 
 @router.get("/trending")
 async def trending(region: str = Query("FR", pattern="^[A-Z]{2}$"), category: str = Query("0", pattern="^[0-9]{1,3}$"),
-                   long_only: bool = True, user: User = Admin, db=Depends(get_db)):
+                   long_only: bool = True, p: Person = Relay, db=Depends(get_db)):
     """Vidéos populaires du moment sur YouTube (classement « mostPopular » de l'API YouTube Data, 1 unité de quota),
     lues avec la connexion d'une chaîne YouTube de la personne dans cm. Gardées 30 min."""
     import time as _time
@@ -195,7 +312,7 @@ async def trending(region: str = Query("FR", pattern="^[A-Z]{2}$"), category: st
     if hit and _time.time() - hit[0] < 1800:
         return {"items": hit[1]}
     accs = (await db.execute(select(YouTubeAccount).where(
-        YouTubeAccount.owner_user_id == user.id, YouTubeAccount.revoked_at.is_(None),
+        YouTubeAccount.owner_user_id == p.id, YouTubeAccount.revoked_at.is_(None),
         YouTubeAccount.needs_reconnect.is_(False)))).scalars().all()
     if not accs:
         raise _err(409, "Connectez une chaîne YouTube dans cm (Comptes) pour voir les tendances.")
@@ -217,12 +334,24 @@ class ProbeIn(BaseModel):
 
 
 @router.post("/probe")
-async def probe(body: ProbeIn, user: User = Admin):
+async def probe(body: ProbeIn, p: Person = Relay):
     from . import source
+    await _public_url(body.url.strip(), p)
     try:
-        return await asyncio.to_thread(source.probe, body.url.strip())
+        return await asyncio.to_thread(source.probe, body.url.strip(), not p.admin)
     except source.SourceError as e:
         raise _err(422, str(e))
+
+
+async def _public_url(url: str, p: Person) -> None:
+    """Lien donné par une personne qui n'est pas admin de CM : refusé (422) avant tout appel à yt-dlp ou au relais du
+    PC s'il n'est pas en https ou ne mène pas qu'à des adresses publiques (réseau du serveur, métadonnées du cloud)."""
+    if p.admin:
+        return
+    try:
+        await safe_fetch.resolve_public_ip(url)
+    except safe_fetch.FetchError:
+        raise _err(422, "Lien refusé : collez l'adresse publique d'une vidéo, en https://.")
 
 
 class SuggestIn(BaseModel):
@@ -231,27 +360,54 @@ class SuggestIn(BaseModel):
 
 
 @router.post("/suggestions")
-async def suggestions(body: SuggestIn, user: User = Admin):
+async def suggestions(body: SuggestIn, p: Person = Who):
     """Idées de consignes pour Claude, d'après le titre, la description, les chapitres et la miniature de la vidéo."""
     from . import analyze
     key = store.secret("anthropic_key")
     if not key:
         raise _err(409, "Ajoutez une clé Anthropic dans les réglages pour avoir des idées de consignes.")
+    job_id = _own_job_id(body.job_id, p)
     src = {k: body.source.get(k) for k in ("title", "channel", "duration", "views", "tags", "chapters", "description", "thumbnail")}
     from . import costs
     model = store.raw_settings().get("model_suggest") or "claude-haiku-5-5"
+    async with _claude_call(p):
+        try:
+            items, usage = await asyncio.to_thread(analyze.suggest_instructions, key, model, src)
+        except analyze.AnalyzeError as e:
+            raise _err(502, str(e))
+    entry = costs.record("idees", usage, job_id, p.id)
+    return {"items": items, "cost": _cost_out(entry, p)}
+
+
+def _cost_out(entry: dict, p: Person) -> dict:
+    """L'id sert à rattacher le coût au projet lancé ensuite (`cost_ids`) ; le montant n'est montré qu'aux admins."""
+    if not p.admin:
+        return {"id": entry["id"]}
+    return {"id": entry["id"], "usd": entry["usd"], "model": entry["model"]}
+
+
+@contextlib.asynccontextmanager
+async def _claude_call(p: Person):
+    """Appel de Claude à la demande d'une personne limitée : relevé avant l'appel (429 au-delà de la limite du jour,
+    Claude jamais appelé), rendu s'il échoue."""
+    lim = p.limits()
+    if lim is None:
+        yield
+        return
     try:
-        items, usage = await asyncio.to_thread(analyze.suggest_instructions, key, model, src)
-    except analyze.AnalyzeError as e:
-        raise _err(502, str(e))
-    job_id = body.job_id if body.job_id and store.read_job(body.job_id) else None
-    entry = costs.record("idees", usage, job_id)
-    return {"items": items, "cost": {"id": entry["id"], "usd": entry["usd"], "model": entry["model"]}}
+        store.take_claude(p.id, lim)
+    except store.QuotaError as e:
+        raise _quota(e)
+    try:
+        yield
+    except Exception:
+        store.give_back_claude(p.id)
+        raise
 
 
 @router.get("/costs")
-async def get_costs(user: User = Admin):
-    """Dépenses de Claude : total, par modèle, par outil, par jour (30 derniers jours) et par projet."""
+async def get_costs(p: Person = Admin, db=Depends(get_db)):
+    """Dépenses de Claude : total, par modèle, par outil, par jour (30 derniers jours), par projet et par personne."""
     import time as _time
     from . import costs
     rows = costs.entries()
@@ -265,9 +421,18 @@ async def get_costs(user: User = Admin):
         if r.get("at", 0) > _time.time() - 30 * 86400:
             d = _time.strftime("%Y-%m-%d", _time.localtime(r["at"]))
             days[d] = round(days.get(d, 0) + (r.get("usd") or 0), 6)
+    users = costs.by_user(rows)
+    ids = [u["user_id"] for u in users if u["user_id"] is not None]
+    names = {}
+    if ids:
+        names = {i: (n, e) for i, n, e in (await db.execute(select(User.id, User.name, User.email)
+                                                            .where(User.id.in_(ids)))).all()}
+    for u in users:
+        u["name"], u["email"] = names.get(u["user_id"], (None, None))
     return {"total": costs.summarize(rows), "tools": costs.TOOLS, "days": days,
             "jobs": sorted(({"id": k, "title": titles.get(k), **costs.summarize(v)} for k, v in by_job.items()),
-                           key=lambda x: x["id"], reverse=True)[:50]}
+                           key=lambda x: x["id"], reverse=True)[:50],
+            "users": users}
 
 
 # --------------------------------------------------------------------------- import de fichier
@@ -277,36 +442,78 @@ class UploadIn(BaseModel):
     size: int = Field(..., gt=0)
 
 
+def _upload_dir(uid: str, p: Person) -> Path:
+    """Import d'une autre personne : même réponse qu'un id inexistant. Import sans propriétaire : admins seulement."""
+    d = config.UPLOADS / uid
+    if not uid.isalnum() or not (d / "meta").exists():
+        raise _err(404, "Import introuvable.")
+    owner = (d / "owner").read_text("utf-8").strip() if (d / "owner").exists() else ""
+    if not p.owns(int(owner) if owner.isdigit() else None):
+        raise _err(404, "Import introuvable.")
+    return d
+
+
+OPEN_UPLOADS = 2     # imports pas finis à la fois, pour une personne qui n'est pas admin de CM
+UPLOAD_TTL = 86400   # s sans morceau reçu : import (fini ou non) qu'aucun projet n'utilise, effacé
+
+
+def _prune_uploads() -> None:
+    """Sous le verrou des imports. Un import lancé reste là jusqu'au téléchargement de son projet (qui le déplace)."""
+    used = {j["source"].get("upload_id") for j in store.list_jobs()}
+    for d in config.UPLOADS.iterdir():
+        try:
+            idle = time.time() - (d / "data").stat().st_mtime
+        except OSError:
+            continue
+        if idle > UPLOAD_TTL and d.name not in used:
+            shutil.rmtree(d, ignore_errors=True)
+
+
+def _open_uploads(user_id: int) -> int:
+    n = 0
+    for d in config.UPLOADS.iterdir():
+        try:
+            if (d / "owner").read_text("utf-8").strip() != str(user_id):
+                continue
+            size = int((d / "meta").read_text("utf-8").split("\n")[0])
+            done = (d / "data").stat().st_size >= size
+        except (OSError, ValueError):
+            continue
+        n += not done
+    return n
+
+
 @router.post("/uploads")
-async def new_upload(body: UploadIn, user: User = Admin):
+async def new_upload(body: UploadIn, p: Person = Who):
     if body.size > config.MAX_UPLOAD_MB * 1024 * 1024:
         raise _err(413, f"Fichier trop lourd ({config.MAX_UPLOAD_MB} Mo au plus).")
     config.ensure_dirs()
-    uid = secrets.token_hex(8)
-    d = config.UPLOADS / uid
-    d.mkdir()
-    (d / "data").touch()
-    (d / "meta").write_text(f"{body.size}\n{os.path.basename(body.name)}", "utf-8")
+    with store.locked(config.UPLOADS / ".new"):
+        _prune_uploads()
+        if not p.admin and _open_uploads(p.id) >= OPEN_UPLOADS:
+            raise _refused(429, "clip_quota", f"Limite atteinte : {OPEN_UPLOADS} imports en cours à la fois. Finissez-en un "
+                                              "(un import sans envoi depuis un jour est effacé) avant d'en commencer un autre.",
+                           limit="uploads", retry_at=None)
+        uid = secrets.token_hex(8)
+        d = config.UPLOADS / uid
+        d.mkdir()
+        (d / "data").touch()
+        (d / "meta").write_text(f"{body.size}\n{os.path.basename(body.name)}", "utf-8")
+        (d / "owner").write_text(str(p.id), "utf-8")
     return {"upload_id": uid, "chunk": config.CHUNK_MAX_BYTES}
 
 
 @router.get("/uploads/{uid}")
-async def upload_state(uid: str, user: User = Admin):
+async def upload_state(uid: str, p: Person = Who):
     """Octets déjà reçus : le téléphone reprend l'import là, après une coupure (redémarrage du serveur)."""
-    d = config.UPLOADS / uid
-    if not uid.isalnum() or not (d / "meta").exists():
-        raise _err(404, "Import introuvable.")
+    d = _upload_dir(uid, p)
     size = int((d / "meta").read_text("utf-8").split("\n")[0])
     return {"received": (d / "data").stat().st_size, "size": size}
 
 
 @router.put("/uploads/{uid}")
-async def put_chunk(uid: str, request: Request, offset: int = Query(..., ge=0), user: User = Admin):
-    if not uid.isalnum():
-        raise _err(404, "Import introuvable.")
-    d = config.UPLOADS / uid
-    if not (d / "meta").exists():
-        raise _err(404, "Import introuvable.")
+async def put_chunk(uid: str, request: Request, offset: int = Query(..., ge=0), p: Person = Who):
+    d = _upload_dir(uid, p)
     size = int((d / "meta").read_text("utf-8").split("\n")[0])
     body = await request.body()
     if len(body) > config.CHUNK_MAX_BYTES:
@@ -315,13 +522,13 @@ async def put_chunk(uid: str, request: Request, offset: int = Query(..., ge=0), 
     cur = path.stat().st_size
     if offset > cur:
         raise _err(409, f"Morceau manquant (reçu {cur} octets).")
+    received = offset + len(body)
+    if received > size:
+        raise _err(413, "Plus d'octets que prévu.")
     with open(path, "r+b") as fh:   # renvoi d'un morceau déjà reçu : on réécrit à partir de son début
         fh.truncate(offset)
         fh.seek(offset)
         fh.write(body)
-    received = offset + len(body)
-    if received > size:
-        raise _err(413, "Plus d'octets que prévu.")
     return {"received": received, "complete": received == size}
 
 
@@ -352,13 +559,15 @@ class JobIn(Options):
     source: Optional[dict] = None   # fiche déjà lue par /probe (évite une seconde lecture)
 
 
-def _options(o: Options) -> dict:
+def _options(o: Options, p: Person) -> dict:
     s = store.raw_settings()
     out = {k: s.get(k) for k in ("clips", "min_sec", "max_sec", "style", "layout", "language", "whisper_model", "instructions", "review",
                                  "derush")}
     out["model"] = s.get("model")
     out["montage"] = "ai" if s.get("montage_auto") else "simple"
     out.update(o.model_dump(exclude_none=True, exclude={"url", "upload_id", "source", "cost_ids", "auto_schedule"}))
+    if not p.admin:
+        out["model"] = s.get("model")   # le modèle de Claude (son coût) reste celui des réglages
     _auto_settings(out, o.montage)
     if out["min_sec"] >= out["max_sec"]:
         raise _err(422, "La durée minimale doit être plus petite que la durée maximale.")
@@ -370,7 +579,8 @@ def _options(o: Options) -> dict:
 
 
 async def _auto_schedule(db, user: User, opts: dict, raw: Optional[dict]) -> None:
-    """Programmation automatique vérifiée (422 avec le message), seulement avec les réglages choisis par l'IA."""
+    """Programmation automatique vérifiée (422 avec le message), seulement avec les réglages choisis par l'IA. Comptes
+    et espace contrôlés pour `user` comme POST /posts : Clip Maker n'ajoute aucun droit de publier."""
     from . import autoschedule
     if raw is None:
         return
@@ -400,41 +610,61 @@ SOURCE_KEYS = ("url", "id", "extractor", "title", "channel", "duration", "views"
                "license", "language", "thumbnail", "heatmap", "peaks", "chapters", "description", "tags")
 
 
+def _upload_duration(path: Path) -> Optional[float]:
+    """Durée d'un fichier importé (ffprobe), None si illisible : le téléchargement la vérifiera."""
+    try:
+        return render.probe_media(path)["duration"] or None
+    except (render.RenderError, OSError, ValueError):
+        return None
+
+
 @router.post("/jobs")
-async def create_job(body: JobIn, user: User = Admin, db=Depends(get_db)):
+async def create_job(body: JobIn, p: Person = Who, db=Depends(get_db)):
     from . import pipeline
-    opts = _options(body)
-    await _auto_schedule(db, user, opts, body.auto_schedule)
+    if body.url and not p.relay:
+        raise _relay_off()
+    if body.url:
+        await _public_url(body.url.strip(), p)
+    opts = _options(body, p)
+    await _auto_schedule(db, p.user, opts, body.auto_schedule)
     upload = None
+    duration = None
     if body.upload_id:
-        d = config.UPLOADS / body.upload_id
-        if not body.upload_id.isalnum() or not (d / "meta").exists():
-            raise _err(404, "Import introuvable.")
+        d = _upload_dir(body.upload_id, p)
         size, name = (d / "meta").read_text("utf-8").split("\n", 1)
         if (d / "data").stat().st_size != int(size):
             raise _err(409, "Import incomplet.")
         upload = {"upload_id": body.upload_id, "file_name": name}
+        if not p.admin:
+            duration = await asyncio.to_thread(_upload_duration, d / "data")
     if body.url:
         # Lien (fiche YouTube : vues, courbe d'audience…) ; avec un fichier importé, c'est lui qui sert de vidéo.
         source = {"kind": "url", "url": body.url.strip(), **(upload or {})}
         if body.source and body.source.get("url") == body.url.strip():
-            source.update({k: body.source.get(k) for k in SOURCE_KEYS if k in body.source}, probed=True)
+            sheet = {k: body.source.get(k) for k in SOURCE_KEYS if k in body.source}
+            if not p.admin:
+                # Durée d'une personne limitée lue par le serveur seulement : fiche relue à l'étape « source »
+                # (yt-dlp ou relais), ou fichier importé (ffprobe ci-dessus).
+                sheet.pop("duration", None)
+            source.update(sheet, probed=p.admin or bool(upload))
     elif upload:
         source = {"kind": "upload", **upload, "title": os.path.splitext(upload["file_name"])[0], "license": "Fichier importé"}
     else:
         raise _err(422, "Donnez un lien ou un fichier.")
-    job = store.new_job(source, opts)
-    store.patch_job(job["id"], owner_user_id=user.id)   # notifications « protocut » de ce projet
+    try:
+        job = store.new_job(source, opts, owner_user_id=p.id, limits=p.limits(), duration=duration)
+    except store.QuotaError as e:
+        raise _quota(e)
     # Repères de vues (médianes des comptes connectés à cm) : pour les vues estimées de chaque clip (kpis.py).
     from . import kpis
-    store.patch_job(job["id"], baselines=await kpis.baselines(db, user_id=user.id))
+    store.patch_job(job["id"], baselines=await kpis.baselines(db, user_id=p.id))
     if body.cost_ids:
         from . import costs
-        costs.attach(body.cost_ids, job["id"])
+        costs.attach(body.cost_ids, job["id"], p.id)
     pipeline.launch(job["id"])
     from . import notify
     notify.send(store.raw_job(job["id"]) or {}, "started")
-    return await _job_out(db, store.read_job(job["id"]))
+    return await _job_out(db, store.read_job(job["id"]), p)
 
 
 def _summary(j: dict) -> dict:
@@ -447,9 +677,13 @@ def _summary(j: dict) -> dict:
             "progress": _progress(j), "publications": publications.summary_counts(j)}
 
 
-async def _job_out(db, job: dict) -> dict:
-    """Projet rendu par l'API : état de publication de chaque clip ajouté à la réponse, jamais au fichier."""
+async def _job_out(db, job: dict, p: Person) -> dict:
+    """Projet rendu par l'API : état de publication de chaque clip ajouté à la réponse, jamais au fichier. Les coûts
+    (en $, jetons) ne sont rendus qu'aux admins."""
     await publications.attach(db, [job])
+    if not p.admin:
+        job.pop("usage", None)
+        job.pop("costs", None)
     return job
 
 
@@ -460,19 +694,19 @@ def _progress(j: dict) -> float:
 
 
 @router.get("/jobs")
-async def list_jobs(user: User = Admin, db=Depends(get_db)):
-    jobs = store.list_jobs()
+async def list_jobs(p: Person = Who, db=Depends(get_db)):
+    jobs = store.list_jobs(p.id, with_ownerless=p.admin)
     await publications.attach(db, jobs)
     return {"items": [_summary(j) for j in jobs]}
 
 
 @router.get("/jobs/{job_id}")
-async def get_job(job_id: str, user: User = Admin, db=Depends(get_db)):
+async def get_job(job_id: str, p: Person = Who, db=Depends(get_db)):
     from . import kpis
-    j = _job_or_404(job_id)
+    j = _job_or_404(job_id, p)
     if "baselines" not in j and j.get("clips"):
         # Projet d'avant les vues estimées : repères lus une fois, gardés dans le projet.
-        b = await kpis.baselines(db, user_id=j.get("owner_user_id") or user.id)
+        b = await kpis.baselines(db, user_id=j.get("owner_user_id") or p.id)
         store.patch_job(job_id, baselines=b)
         j["baselines"] = b
     if any("kpis" not in c or "montage_kpi" not in c for c in j.get("clips") or []):
@@ -481,12 +715,12 @@ async def get_job(job_id: str, user: User = Admin, db=Depends(get_db)):
     j["has_thumb"] = (store.job_dir(job_id) / "thumb.jpg").exists()
     from . import costs
     j["costs"] = costs.of_job(job_id)
-    return await _job_out(db, j)
+    return await _job_out(db, j, p)
 
 
 @router.get("/jobs/{job_id}/transcript")
-async def get_transcript(job_id: str, user: User = Admin):
-    _job_or_404(job_id)
+async def get_transcript(job_id: str, p: Person = Who):
+    _job_or_404(job_id, p)
     tr = store.read_json(job_id, "transcript.json", None)
     if not tr:
         raise _err(404, "Pas encore de transcription.")
@@ -494,33 +728,54 @@ async def get_transcript(job_id: str, user: User = Admin):
 
 
 @router.delete("/jobs/{job_id}")
-async def delete_job(job_id: str, user: User = Admin):
-    j = _job_or_404(job_id)
+async def delete_job(job_id: str, p: Person = Who):
+    j = _job_or_404(job_id, p)
     if _busy(j):
         raise _err(409, "Projet en cours : attendez la fin ou qu'il soit interrompu.")
     store.delete_job(job_id)
     return {"ok": True}
 
 
+def _start(p: Person, job_id: str, start, claude: int = 0) -> None:
+    """Relance ou rendu d'un projet : pour une personne limitée, refus si un autre de ses projets est en file ou en
+    cours, ou si les `claude` appels de Claude qu'il fera dépassent la limite du jour."""
+    lim = p.limits()
+    if lim is None:
+        start()
+        return
+    try:
+        store.start_limited(p.id, lim, job_id, start, claude=claude)
+    except store.QuotaError as e:
+        raise _quota(e)
+
+
 @router.post("/jobs/{job_id}/retry")
-async def retry(job_id: str, user: User = Admin, db=Depends(get_db)):
+async def retry(job_id: str, p: Person = Who, db=Depends(get_db)):
+    """Le téléchargement d'un lien pas encore fini passe par internet : « recherche et liens » demandée."""
     from . import pipeline
-    j = _job_or_404(job_id)
+    j = _job_or_404(job_id, p)
     if _busy(j):
         raise _err(409, "Projet déjà en cours.")
-    pipeline.launch(job_id, "full")
-    return await _job_out(db, store.read_job(job_id))
+    if j["source"].get("kind") == "url" and j["steps"]["download"]["status"] != "done":
+        if not p.relay:
+            raise _relay_off()
+        await _public_url(j["source"]["url"], p)
+    _start(p, job_id, lambda: pipeline.launch(job_id, "full"))
+    return await _job_out(db, store.read_job(job_id), p)
 
 
 @router.post("/jobs/{job_id}/analyze")
-async def reanalyze(job_id: str, body: Options, user: User = Admin, db=Depends(get_db)):
+async def reanalyze(job_id: str, body: Options, p: Person = Who, db=Depends(get_db)):
+    """Nouvelle sélection : compte comme un appel de Claude à la demande pour une personne limitée."""
     from . import pipeline
-    j = _job_or_404(job_id)
+    j = _job_or_404(job_id, p)
     if _busy(j):
         raise _err(409, "Projet déjà en cours.")
     if j["steps"]["transcribe"]["status"] != "done":
         raise _err(409, "La transcription n'est pas finie.")
     opts = {**j["options"], **body.model_dump(exclude_none=True, exclude={"auto_schedule"})}
+    if not p.admin:
+        opts["model"] = j["options"].get("model")
     _auto_settings(opts, body.montage or (None if body.auto_settings else opts.get("montage")))
     if opts["min_sec"] >= opts["max_sec"]:
         raise _err(422, "La durée minimale doit être plus petite que la durée maximale.")
@@ -528,12 +783,15 @@ async def reanalyze(job_id: str, body: Options, user: User = Admin, db=Depends(g
     # auto_settings, la programmation du projet est gardée.
     if body.auto_settings is not None:
         opts.pop("auto_schedule", None)
-    await _auto_schedule(db, user, opts, body.auto_schedule)
+    await _auto_schedule(db, p.user, opts, body.auto_schedule)
     if not opts.get("auto_settings"):
         opts.pop("auto_schedule", None)
-    store.patch_job(job_id, options=opts)
-    pipeline.launch(job_id, "analyze")
-    return await _job_out(db, store.read_job(job_id))
+
+    def start() -> None:
+        store.patch_job(job_id, options=opts)
+        pipeline.launch(job_id, "analyze")
+    _start(p, job_id, start, claude=1 if store.secret("anthropic_key") else 0)
+    return await _job_out(db, store.read_job(job_id), p)
 
 
 class Target(BaseModel):
@@ -596,9 +854,9 @@ def _check_cuts(clip: dict) -> None:
 
 
 @router.post("/jobs/{job_id}/clips")
-async def add_clip(job_id: str, body: ClipIn, user: User = Admin, db=Depends(get_db)):
+async def add_clip(job_id: str, body: ClipIn, p: Person = Who, db=Depends(get_db)):
     from . import pipeline
-    j = _job_or_404(job_id)
+    j = _job_or_404(job_id, p)
     if _busy(j):
         raise _err(409, "Projet déjà en cours.")
     if body.start is None or body.end is None:
@@ -613,15 +871,18 @@ async def add_clip(job_id: str, body: ClipIn, user: User = Admin, db=Depends(get
             "hashtags": [], "status": "todo", "manual": True,
             "style": body.style or j["options"].get("style") or "karaoke", "layout": body.layout or j["options"].get("layout") or "auto",
             "created_at": store.now()}
-    store.update_job(job_id, lambda jj: jj["clips"].append(clip))
-    pipeline.launch(job_id, f"render:{cid}")
-    return await _job_out(db, store.read_job(job_id))
+
+    def start() -> None:
+        store.update_job(job_id, lambda jj: jj["clips"].append(clip))
+        pipeline.launch(job_id, f"render:{cid}")
+    _start(p, job_id, start)
+    return await _job_out(db, store.read_job(job_id), p)
 
 
 @router.patch("/jobs/{job_id}/clips/{cid}")
-async def edit_clip(job_id: str, cid: str, body: ClipIn, user: User = Admin, db=Depends(get_db)):
+async def edit_clip(job_id: str, cid: str, body: ClipIn, p: Person = Who, db=Depends(get_db)):
     from . import pipeline
-    j = _job_or_404(job_id)
+    j = _job_or_404(job_id, p)
     if _busy(j):
         raise _err(409, "Projet déjà en cours.")
     clip = next((c for c in j.get("clips") or [] if c["id"] == cid), None)
@@ -643,20 +904,26 @@ async def edit_clip(job_id: str, cid: str, body: ClipIn, user: User = Admin, db=
                 c.update(patch)
                 if visual:
                     c["status"] = "todo"
-    store.update_job(job_id, fn)
+
+    def apply() -> None:
+        store.update_job(job_id, fn)
+        if visual:
+            pipeline.launch(job_id, f"render:{cid}")
     if visual:
-        pipeline.launch(job_id, f"render:{cid}")
-    return await _job_out(db, store.read_job(job_id))
+        _start(p, job_id, apply)
+    else:
+        apply()
+    return await _job_out(db, store.read_job(job_id), p)
 
 
 @router.delete("/jobs/{job_id}/clips/{cid}")
-async def delete_clip(job_id: str, cid: str, user: User = Admin, db=Depends(get_db)):
-    j = _job_or_404(job_id)
+async def delete_clip(job_id: str, cid: str, p: Person = Who, db=Depends(get_db)):
+    j = _job_or_404(job_id, p)
     if _busy(j):
         raise _err(409, "Projet en cours.")
     store.update_job(job_id, lambda jj: jj.update(clips=[c for c in jj["clips"] if c["id"] != cid]))
     shutil.rmtree(store.job_dir(job_id) / "clips" / cid, ignore_errors=True)
-    return await _job_out(db, store.read_job(job_id))
+    return await _job_out(db, store.read_job(job_id), p)
 
 
 # --------------------------------------------------------------------------- éditeur (mode « Je valide avant »)
@@ -704,61 +971,79 @@ def _save_draft(job_id: str, j: dict, clips: list[DraftClip], strict: bool = Fal
     """Remplace les moments du projet par ceux de l'éditeur (bornes vérifiées) ; ids gardés, nouveaux numérotés.
     Fait sous le verrou du projet : le rendu clip par clip écrit les statuts en même temps. Un clip validé (en file ou
     en rendu) n'est jamais modifié ni retiré par l'éditeur. `validate` : ids (de l'éditeur) à passer « à rendre »."""
-    def fn(jj: dict) -> None:
-        old = {c["id"]: c for c in jj.get("clips") or []}
-        used = {int(k[1:]) for k in old if k[1:].isdigit()}
-        out, seen = [], set()
-        for c in clips:
-            cid = c.id if c.id in old else None
-            if cid is None:
-                want = c.id if c.id and c.id[:1] == "c" and c.id[1:].isdigit() and int(c.id[1:]) not in used else None
-                n = int(want[1:]) if want else max(used, default=0) + 1
-                used.add(n)
-                cid = f"c{n}"
-            seen.add(cid)
-            if cid in old and old[cid].get("status") in LOCKED:
-                out.append(old[cid])
-                continue
-            go = validate is True or bool(validate and c.id in validate)
-            clip = _merge_clip(jj, old.get(cid), c, cid, strict or go)
-            if cid not in old:
-                clip["created_at"] = store.now()
-            if go and clip["status"] != "done":
-                clip.update(status="todo", error=None, validated_at=store.now())
-            out.append(clip)
-        out += [c for k, c in old.items() if k not in seen and c.get("status") in LOCKED]
-        out.sort(key=lambda c: c["start"])
-        removed.extend(k for k in old if k not in {c["id"] for c in out})
-        jj["clips"] = out
-        from . import kpis
-        kpis.attach(jj, jj.get("baselines"))   # notes du montage et vues estimées à jour après chaque retouche
     removed: list[str] = []
-    store.update_job(job_id, fn)
+    store.update_job(job_id, lambda jj: _apply_draft(jj, clips, strict, validate, removed))
     for cid in removed:
         shutil.rmtree(store.job_dir(job_id) / "clips" / cid, ignore_errors=True)
     return store.read_job(job_id)
 
 
+def _apply_draft(jj: dict, clips: list[DraftClip], strict: bool, validate: Optional[set] | bool, removed: list[str]) -> None:
+    old = {c["id"]: c for c in jj.get("clips") or []}
+    used = {int(k[1:]) for k in old if k[1:].isdigit()}
+    out, seen = [], set()
+    for c in clips:
+        cid = c.id if c.id in old else None
+        if cid is None:
+            want = c.id if c.id and c.id[:1] == "c" and c.id[1:].isdigit() and int(c.id[1:]) not in used else None
+            n = int(want[1:]) if want else max(used, default=0) + 1
+            used.add(n)
+            cid = f"c{n}"
+        seen.add(cid)
+        if cid in old and old[cid].get("status") in LOCKED:
+            out.append(old[cid])
+            continue
+        go = validate is True or bool(validate and c.id in validate)
+        clip = _merge_clip(jj, old.get(cid), c, cid, strict or go)
+        if cid not in old:
+            clip["created_at"] = store.now()
+        if go and clip["status"] != "done":
+            clip.update(status="todo", error=None, validated_at=store.now())
+        out.append(clip)
+    out += [c for k, c in old.items() if k not in seen and c.get("status") in LOCKED]
+    out.sort(key=lambda c: c["start"])
+    removed.extend(k for k in old if k not in {c["id"] for c in out})
+    jj["clips"] = out
+    from . import kpis
+    kpis.attach(jj, jj.get("baselines"))   # notes du montage et vues estimées à jour après chaque retouche
+
+
+def _reviews(j: dict, clips: list[DraftClip], strict: bool, validate: Optional[set] | bool) -> int:
+    """Appels de Claude que la validation fera faire (réglages choisis par l'IA, avec une clé) : deux par clip qui passe
+    « à rendre » (relecture, puis seconde relecture après une correction), comptés sur une copie du projet avant toute
+    écriture."""
+    if not (j["options"].get("auto_settings") and store.secret("anthropic_key")):
+        return 0
+    preview = copy.deepcopy(j)
+    _apply_draft(preview, clips, strict, validate, [])
+    todo = sum(1 for c in preview["clips"] if c.get("status") == "todo")
+    return 2 * max(0, todo - sum(1 for c in j.get("clips") or [] if c.get("status") == "todo"))
+
+
 @router.put("/jobs/{job_id}/draft")
-async def save_draft(job_id: str, body: DraftIn, user: User = Admin, db=Depends(get_db)):
+async def save_draft(job_id: str, body: DraftIn, p: Person = Who, db=Depends(get_db)):
     """Enregistre les moments ajustés dans l'éditeur, sans rien rendre."""
-    j = _job_or_404(job_id)
+    j = _job_or_404(job_id, p)
     if j["status"] != "review":
         raise _err(409, "Ce projet n'attend pas de validation.")
-    return await _job_out(db, _save_draft(job_id, j, body.clips))
+    return await _job_out(db, _save_draft(job_id, j, body.clips), p)
 
 
 @router.post("/jobs/{job_id}/finalize")
-async def finalize(job_id: str, body: DraftIn, user: User = Admin, db=Depends(get_db)):
+async def finalize(job_id: str, body: DraftIn, p: Person = Who, db=Depends(get_db)):
     """Valide tous les moments restants de l'éditeur : chacun est créé à son tour (le projet reste ouvert dans l'éditeur
     jusqu'au dernier clip)."""
-    j = _job_or_404(job_id)
+    j = _job_or_404(job_id, p)
     if j["status"] != "review":
         raise _err(409, "Ce projet n'attend pas de validation.")
     if not body.clips:
         raise _err(422, "Gardez au moins un moment.")
-    _save_draft(job_id, j, body.clips, strict=True, validate=True)
-    return await _job_out(db, _start_review_render(job_id))
+
+    def start() -> None:
+        _save_draft(job_id, j, body.clips, strict=True, validate=True)
+        _start_review_render(job_id)
+    _start(p, job_id, start, claude=_reviews(j, body.clips, True, True) if p.limits() else 0)
+    return await _job_out(db, store.read_job(job_id), p)
 
 
 class ValidateIn(BaseModel):
@@ -767,21 +1052,25 @@ class ValidateIn(BaseModel):
 
 
 @router.post("/jobs/{job_id}/clips/{cid}/validate")
-async def validate_clip(job_id: str, cid: str, body: ValidateIn, user: User = Admin, db=Depends(get_db)):
+async def validate_clip(job_id: str, cid: str, body: ValidateIn, p: Person = Who, db=Depends(get_db)):
     """Valide UN clip de l'éditeur : enregistré, vérifié, puis créé tout de suite (rendu en arrière-plan, l'éditeur reste
     ouvert ; les clips validés passent les uns après les autres)."""
-    j = _job_or_404(job_id)
+    j = _job_or_404(job_id, p)
     if j["status"] != "review":
         raise _err(409, "Ce projet n'attend pas de validation.")
     clip = body.clip.model_copy(update={"id": cid})
     clips = [c for c in (body.clips or []) if c.id != cid] + [clip]
     if not body.clips:
         clips = [DraftClip(**{k: v for k, v in c.items() if k in DraftClip.model_fields}) for c in j["clips"] if c["id"] != cid] + [clip]
-    _save_draft(job_id, j, clips, validate={cid})
-    return await _job_out(db, _start_review_render(job_id))
+
+    def start() -> None:
+        _save_draft(job_id, j, clips, validate={cid})
+        _start_review_render(job_id)
+    _start(p, job_id, start, claude=_reviews(j, clips, False, {cid}) if p.limits() else 0)
+    return await _job_out(db, store.read_job(job_id), p)
 
 
-def _start_review_render(job_id: str) -> dict:
+def _start_review_render(job_id: str) -> None:
     """Lance le rendu des clips validés, sauf si un rendu de ce projet tourne déjà (il prendra les nouveaux)."""
     from . import pipeline
     go = {}
@@ -794,19 +1083,18 @@ def _start_review_render(job_id: str) -> dict:
     store.update_job(job_id, fn)
     if go:
         pipeline.launch_review(job_id)
-    return store.read_job(job_id)
 
 
 @router.post("/jobs/{job_id}/review")
-async def reopen_review(job_id: str, user: User = Admin, db=Depends(get_db)):
+async def reopen_review(job_id: str, p: Person = Who, db=Depends(get_db)):
     """Rouvre l'éditeur sur un projet fini (ajouter, retirer, ajuster des moments) : seuls les clips changés seront rendus."""
-    j = _job_or_404(job_id)
+    j = _job_or_404(job_id, p)
     if _busy(j):
         raise _err(409, "Projet en cours.")
     if j["steps"]["transcribe"]["status"] != "done":
         raise _err(409, "La transcription n'est pas finie.")
     store.update_job(job_id, lambda jj: jj.update(status="review", message="Moments à valider"))
-    return await _job_out(db, store.read_job(job_id))
+    return await _job_out(db, store.read_job(job_id), p)
 
 
 def _num(v, lo=0.0, hi=1.0) -> float:
@@ -869,11 +1157,11 @@ class TrackIn(BaseModel):
 
 
 @router.post("/jobs/{job_id}/track")
-async def track(job_id: str, body: TrackIn, user: User = Admin):
+async def track(job_id: str, body: TrackIn, p: Person = Who):
     """Suit l'élément de la zone `box` (à l'instant `t`) entre `start` et `end` : centres et fenêtre de présence, pour
     l'aperçu de l'éditeur et le rendu (sur la copie légère de la vidéo : mêmes parts d'image, bien plus rapide)."""
     from . import pipeline, reframe
-    _job_or_404(job_id)
+    _job_or_404(job_id, p)
     if body.end - body.start > 180:
         raise _err(422, "Suivi : 3 minutes au plus.")
     d = store.job_dir(job_id)
@@ -891,11 +1179,11 @@ class DetectIn(BaseModel):
 
 
 @router.post("/jobs/{job_id}/detect")
-async def detect(job_id: str, body: DetectIn, user: User = Admin):
+async def detect(job_id: str, body: DetectIn, p: Person = Who):
     """Ce qui bouge vraiment dans le moment : visages, personnes, objets en mouvement (boîtes à l'instant où ils se
     voient le mieux), pour en faire des calques suivis en un geste."""
     from . import pipeline, reframe
-    _job_or_404(job_id)
+    _job_or_404(job_id, p)
     if body.end - body.start > 180:
         raise _err(422, "Repérage : 3 minutes au plus.")
     d = store.job_dir(job_id)
@@ -916,11 +1204,11 @@ class DerushRunIn(BaseModel):
 
 
 @router.post("/jobs/{job_id}/derush")
-async def derush_range(job_id: str, body: DerushRunIn, user: User = Admin):
+async def derush_range(job_id: str, body: DerushRunIn, p: Person = Who):
     """Coupes du dérush d'une plage (le clip n'a pas besoin d'exister) : {derush, cuts, duration, ai, notice, cost}.
     Rien n'est enregistré sur le clip : l'éditeur applique le résultat et l'enregistre avec le brouillon."""
     from . import costs, derush, pipeline
-    j = _job_or_404(job_id)
+    j = _job_or_404(job_id, p)
     if j["steps"]["transcribe"]["status"] != "done":
         raise _err(409, "La transcription n'est pas finie.")
     _check_bounds(j, body.start, body.end)
@@ -928,14 +1216,20 @@ async def derush_range(job_id: str, body: DerushRunIn, user: User = Admin):
     src = pipeline.source_file(d) or (d / "proxy.mp4" if (d / "proxy.mp4").exists() else None)
     words = (store.read_json(job_id, "transcript.json", {}) or {}).get("words") or []
     current = [c.model_dump() for c in body.cuts or []]
-    res = await asyncio.to_thread(derush.compute, job_id, j, words, src, body.start, body.end,
-                                  body.derush.model_dump(exclude_none=True), current,
-                                  {"title": body.title, "hook": body.hook})
+    raw = body.derush.model_dump(exclude_none=True)
+    s = cuts.settings(raw)
+    ask = (bool(store.secret("anthropic_key")) and s["rhythm"] != "none" and (s.get("false_starts") or s.get("off_topic"))
+           and derush.cached_spans(job_id, body.start, body.end) is None)
+    async with _claude_call(p) if ask else contextlib.nullcontext():
+        res = await asyncio.to_thread(derush.compute, job_id, j, words, src, body.start, body.end, raw, current,
+                                      {"title": body.title, "hook": body.hook})
+    if ask and res["ai"] != "claude" and p.limits() is not None:
+        store.give_back_claude(p.id)   # Claude n'a pas répondu (repli local) : l'appel ne compte pas
     usage = res.pop("usage")
     res["cost"] = None
     if usage:
-        entry = costs.record("derush", usage, job_id)
-        res["cost"] = {"id": entry["id"], "usd": entry["usd"], "model": entry["model"]}
+        entry = costs.record("derush", usage, job_id, p.id)
+        res["cost"] = _cost_out(entry, p)
     if res["derush"]["rhythm"] != "none" and res["duration"] < cuts.MIN_FINAL:
         raise _err(422, "Après les coupes, le clip durerait moins de 3 secondes : choisissez un rythme plus léger ou "
                         "élargissez le moment.")
@@ -949,25 +1243,25 @@ class ScheduledIn(BaseModel):
 
 
 @router.post("/jobs/{job_id}/clips/{cid}/scheduled")
-async def clip_scheduled(job_id: str, cid: str, body: ScheduledIn, user: User = Admin, db=Depends(get_db)):
+async def clip_scheduled(job_id: str, cid: str, body: ScheduledIn, p: Person = Who, db=Depends(get_db)):
     """Retient que le clip est programmé dans le planning de cm (publication `post_id`), pour l'afficher dans le studio."""
-    _job_or_404(job_id)
+    _job_or_404(job_id, p)
     found = {}
 
     def fn(jj: dict) -> None:
         for c in jj.get("clips") or []:
             if c["id"] == cid:
                 c["scheduled"] = {"post_id": body.post_id, "at": body.at, "accounts": [a[:80] for a in body.accounts],
-                                  "by": user.id, "saved_at": store.now()}
+                                  "by": p.id, "saved_at": store.now()}
                 found["yes"] = True
     store.update_job(job_id, fn)
     if not found:
         raise _err(404, "Clip introuvable.")
-    return await _job_out(db, store.read_job(job_id))
+    return await _job_out(db, store.read_job(job_id), p)
 
 
 @router.get("/templates")
-async def templates(user: User = Admin):
+async def templates(p: Person = Who):
     from . import montage
     return {"items": montage.template_list()}
 
@@ -977,10 +1271,10 @@ class TemplateIn(BaseModel):
 
 
 @router.post("/jobs/{job_id}/clips/{cid}/template")
-async def clip_template(job_id: str, cid: str, body: TemplateIn, user: User = Admin):
+async def clip_template(job_id: str, cid: str, body: TemplateIn, p: Person = Who):
     """Composition d'un modèle pour ce moment, la tête placée sur le visage le plus grand vu dans le moment."""
     from . import compose, montage, pipeline
-    j = _job_or_404(job_id)
+    j = _job_or_404(job_id, p)
     clip = next((c for c in j.get("clips") or [] if c["id"] == cid), None)
     if not clip:
         raise _err(404, "Moment introuvable.")
@@ -1000,11 +1294,11 @@ class MontageIn(BaseModel):
 
 
 @router.post("/jobs/{job_id}/clips/{cid}/montage")
-async def clip_montage(job_id: str, cid: str, body: Optional[MontageIn] = None, user: User = Admin):
+async def clip_montage(job_id: str, cid: str, body: Optional[MontageIn] = None, p: Person = Who):
     """Montage par calques proposé par Claude pour ce moment (images, visages, transcription) ; rendu dans la réponse,
     pas enregistré : l'éditeur l'applique et l'enregistre avec le reste."""
     from . import costs, montage, pipeline
-    j = _job_or_404(job_id)
+    j = _job_or_404(job_id, p)
     clip = next((c for c in j.get("clips") or [] if c["id"] == cid), None)
     if not clip:
         raise _err(404, "Moment introuvable.")
@@ -1017,20 +1311,21 @@ async def clip_montage(job_id: str, cid: str, body: Optional[MontageIn] = None, 
         raise _err(404, "Vidéo absente.")
     words = (store.read_json(job_id, "transcript.json", {}) or {}).get("words") or []
     s = store.raw_settings()
-    try:
-        comp, usage = await asyncio.to_thread(montage.for_clip, key, s.get("model_montage") or "claude-sonnet-5-5",
-                                              "medium", j, clip, video, words, montage.template_list(),
-                                              (body.instructions if body else "") or "")
-    except Exception as e:
-        raise _err(502, str(e)[:300])
-    entry = costs.record("montage", usage, job_id)
-    return {"composition": comp, "cost": {"id": entry["id"], "usd": entry["usd"], "model": entry["model"]}}
+    async with _claude_call(p):
+        try:
+            comp, usage = await asyncio.to_thread(montage.for_clip, key, s.get("model_montage") or "claude-sonnet-5-5",
+                                                  "medium", j, clip, video, words, montage.template_list(),
+                                                  (body.instructions if body else "") or "")
+        except Exception as e:
+            raise _err(502, str(e)[:300])
+    entry = costs.record("montage", usage, job_id, p.id)
+    return {"composition": comp, "cost": _cost_out(entry, p)}
 
 
 @router.get("/jobs/{job_id}/words")
-async def get_words(job_id: str, user: User = Admin):
+async def get_words(job_id: str, p: Person = Who):
     """Mots horodatés de la transcription [[mot, début, fin], …] (aperçu des sous-titres dans l'éditeur)."""
-    _job_or_404(job_id)
+    _job_or_404(job_id, p)
     tr = store.read_json(job_id, "transcript.json", None)
     if not tr:
         raise _err(404, "Pas encore de transcription.")
@@ -1038,9 +1333,9 @@ async def get_words(job_id: str, user: User = Admin):
 
 
 @router.get("/jobs/{job_id}/proxy.mp4")
-async def proxy_video(job_id: str, request: Request, user: User = Admin):
+async def proxy_video(job_id: str, request: Request, p: Person = Who):
     """Copie légère de la vidéo (éditeur)."""
-    _job_or_404(job_id)
+    _job_or_404(job_id, p)
     return serve(store.job_dir(job_id) / "proxy.mp4", request, "video/mp4")
 
 
@@ -1102,14 +1397,14 @@ def _slug(text: str) -> str:
 
 
 @router.get("/jobs/{job_id}/thumb.jpg")
-async def thumb(job_id: str, request: Request, user: User = Admin):
-    _job_or_404(job_id)
+async def thumb(job_id: str, request: Request, p: Person = Who):
+    _job_or_404(job_id, p)
     return serve(store.job_dir(job_id) / "thumb.jpg", request, "image/jpeg")
 
 
 @router.get("/jobs/{job_id}/clips/{cid}/{name}")
-async def clip_file(job_id: str, cid: str, name: str, request: Request, dl: bool = False, user: User = Admin):
-    j = _job_or_404(job_id)
+async def clip_file(job_id: str, cid: str, name: str, request: Request, dl: bool = False, p: Person = Who):
+    j = _job_or_404(job_id, p)
     clip = next((c for c in j.get("clips") or [] if c["id"] == cid), None)
     if not clip or name not in FILES:
         raise _err(404, "Fichier introuvable.")

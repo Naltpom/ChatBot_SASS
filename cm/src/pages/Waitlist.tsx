@@ -7,7 +7,7 @@
 // avec le récap modifiable. Sans finalisation, l'API relance par e-mail une semaine après l'inscription.
 // « Une minute chrono* » : compte à rebours pendant les questions (waitlist-chrono.ts), mis en pause quand l'onglet est
 // caché et repris là où l'API l'avait gardé ; à la fin, des petites phrases selon la façon de répondre.
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { ApiError, leaveWaitlist, saveBetaForm, sendTiming, type BetaAccounts, type BetaEntry, type BetaNetwork, type BetaPrice, type BetaRole, type BetaSave } from '../api'
 import { PlatformLogo } from '../components/PlatformLogo'
@@ -172,7 +172,7 @@ function Intro({ name, hold, onGo, from }: { name: string; hold: boolean; onGo: 
   const press = useRef<{ at: number; timer: number } | null>(null)
   const first = greetName(name)
   const goRef = useRef(onGo)
-  goRef.current = onGo
+  useLayoutEffect(() => { goRef.current = onGo })
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.isComposing || e.metaKey || e.ctrlKey || e.altKey || !['Enter', ' ', 'ArrowRight'].includes(e.key)) return
@@ -189,7 +189,7 @@ function Intro({ name, hold, onGo, from }: { name: string; hold: boolean; onGo: 
   // Bande-son de l'intro, calée sur les animations : souffle sous les lettres, coup sourd au prénom. Rien si l'appareil
   // demande moins d'animations. (Le numéro dans la bêta n'est plus ici mais sur le ticket, une fois la demande finie.)
   const skipRef = useRef(false)
-  skipRef.current = skip
+  useLayoutEffect(() => { skipRef.current = skip })
   useEffect(() => {
     if (reducedMotion()) return
     const at = (ms: number, fn: () => void) => window.setTimeout(() => { if (!skipRef.current) fn() }, ms)

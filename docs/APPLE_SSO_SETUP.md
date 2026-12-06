@@ -18,9 +18,10 @@ et à poser leurs valeurs dans le `.env` du serveur.
 3. Relais privé d'e-mail : déclarer chez Apple les domaines et adresses d'envoi de Chapote.
 4. `GET https://cm.chapote.fr/api/cm/public-config` affiche les identifiants Apple ; essai sur le site (bouton
    « Continuer avec Apple » de `/connexion`, console sans violation CSP) et dans l'app iOS (section 4).
-5. Build EAS iOS (et Android, même `version`) ; soumission App Store seulement une fois les variables posées et la
-   suppression de compte branchée sur la révocation du jeton chez Apple (section 7). Le site n'a pas de build à
-   refaire : le bouton suit la configuration publique au chargement de la page.
+5. Build EAS iOS (et Android, même `version`) ; soumission App Store seulement une fois les variables posées, la
+   suppression de compte (`DELETE /api/auth/me`) déployée et la révocation du jeton chez Apple vérifiée sur un compte
+   d'essai (section 7). Le site n'a pas de build à refaire : le bouton suit la configuration publique au chargement de
+   la page.
 
 ## 1. Ce qui est inerte sans configuration
 
@@ -188,7 +189,10 @@ ne joint pas les adresses relais.
      (https://developer.apple.com/app-store/review/guidelines/#login-services) demande qu'une app qui propose une
      connexion tierce comme Google offre aussi une option équivalente qui protège la vie privée ; Apple la remplit, à
      condition que le bouton soit visible pendant la revue ;
-  2. la suppression de compte qui révoque le jeton chez Apple (section 7).
+  2. la suppression de compte dans l'app (Réglages → Mon compte → Supprimer mon compte, `DELETE /api/auth/me`)
+     déployée sur l'API et dans l'app, et la révocation du jeton chez Apple vérifiée (section 7). Pour la revue, un
+     compte de démonstration non administrateur, sans abonnement ni équipe qui a d'autres membres : sinon la
+     suppression est refusée (403 ou 409, `docs/ACCOUNT_DELETION.md`).
 
 ## 6. Site
 
@@ -226,8 +230,32 @@ oublié ? » ; une phrase dit que la connexion passe par Apple (`passwordSection
 À chaque connexion, tant que l'identité Apple n'en a pas, l'API échange le code d'autorisation contre un jeton de
 rafraîchissement et le garde chiffré avec l'audience du jeton (identifiant de bundle ou Services ID) qui l'a obtenu
 (`apple_identities`).
-`revoke_refresh_token` (`api/src/services/apple_oauth.py`) révoque ce jeton chez Apple : la suppression d'un compte
-qui a une identité Apple doit l'appeler. Aucune route de suppression de compte ne l'appelle.
+`revoke_refresh_token` (`api/src/services/apple_oauth.py`) révoque ce jeton chez Apple, avec un `client_secret` signé
+pour l'audience gardée avec lui.
+
+« Supprimer mon compte » (`DELETE /api/auth/me`, contrat complet : `docs/ACCOUNT_DELETION.md`) l'appelle à deux
+moments :
+
+- à la fermeture du compte, juste après le commit (`revoke_apple`, `api/src/services/account_deletion.py`) : jeton
+  accepté par Apple, il est effacé ; refusé ou Apple injoignable, la suppression réussit quand même et le jeton est
+  gardé ;
+- à la purge, au ménage horaire (`api/src/services/account_purge.py`) : chaque jeton gardé est retenté ; tant qu'il
+  reste, la purge du compte est repoussée d'heure en heure jusqu'à 6 jours après la demande, puis elle se fait quand
+  même et un e-mail part à rgpd@chapote.fr pour finir la révocation à la main.
+
+Pour que la révocation marche : `APPLE_TEAM_ID`, `APPLE_KEY_ID` et `APPLE_PRIVATE_KEY` posées (sans elles,
+`revoke_refresh_token` rend toujours un échec), la clé valide, et l'audience du jeton (identifiant de bundle ou
+Services ID) toujours déclarée chez Apple sous la même équipe. Une identité Apple dont aucune connexion n'a pu
+échanger le code (clé mal collée, Return URL différente pour le site) n'a pas de jeton : rien à révoquer, la purge
+n'attend pas. Journal en cas d'échec, jamais le jeton :
+
+- « Apple : révocation en échec (<classe de l'erreur>) » (`apple_oauth.revoke_refresh_token`) ;
+- « Apple : accès du compte <id> non révoqué, jeton gardé » (`account_deletion.revoke_apple`, à la fermeture comme à
+  la purge) ;
+- « Apple : révocation du compte <id> interrompue (<classe de l'erreur>), jeton gardé » (base de données ou
+  déchiffrement en échec) ;
+- à la purge forcée, si l'e-mail à rgpd@chapote.fr n'a pas pu partir : « Purge du compte <id> faite sans révocation
+  Apple et e-mail à l'adresse RGPD pas envoyé : à prévenir à la main ».
 
 ## 8. Retour arrière
 

@@ -22,6 +22,8 @@ retour de connexion ; choix modifiable sur `/privacy#cookies`. Un retrait d'acco
 - `liste_attente_intro` {action : auto, toucher, clavier, lien} (site), `liste_attente_question` {ecran : role, accounts, networks,
   price, tests, message}, `liste_attente_ticket` ; app : `liste_attente_action` {action : modifier, effacer, deconnexion, contact}.
 - `inscription_terminee` {methode : email, google, apple}, `connexion` {methode : email, google, apple, cle}.
+- `compte_supprime` {methode : email, google, apple} : site et app, une seule fois, après la réponse 200 de `DELETE /api/auth/me` et avant
+  la déconnexion ; `methode` vient de `auth_source` (autre que google ou apple = email). Ni e-mail, ni nom, ni motif.
 - `compte_connexion_debut` {plateforme, groupe?}, `compte_connecte` {plateforme}, `compte_connexion_echec` {plateforme, statut/code (site) ou raison (app)}.
 - `video_programmee` {type/nature, nb, plateformes, maintenant}, `brouillon_cree`, `commentaire_repondu` {prive}, `commentaire_action` {action} (site).
 - `partage_recu`, `notification_ouverte` (app), `consentement` {choix : oui, non} (site), `erreur_api` {chemin, statut : 5xx ou 0 = réseau}.

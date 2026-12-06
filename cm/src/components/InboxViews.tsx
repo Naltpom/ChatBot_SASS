@@ -10,7 +10,7 @@
 // components/InboxSort.tsx.
 // « Masquer les traités MCP » (fonction `agent_status`, case de l'onglet : pages/Comments.tsx) : `agent = 'todo'` passé
 // aux trois vues (commentaires pas encore traités par un agent) et suivi par « Tout marquer comme lu ».
-import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import {
   ApiError, commentAction, getCommentsPage, getInboxVideos, markCommentsRead, PLATFORM_LABEL, refreshUnread,
@@ -61,7 +61,7 @@ export function InboxFeed({ canEdit, total, video, onBack, onRead, agent }:
   const opts = { status: st, q: list.q || undefined, sort: list.sort, order: list.order, media: video?.media, agent, ...fq }
   const fkey = JSON.stringify(fq) + (agent || '')
   const first = useLoad(s => getCommentsPage(s, opts), [st, list.q, list.sort, list.order, video?.media, fkey])
-  const pages = useMorePages(first.data, cursor => getCommentsPage(scope, { ...opts, cursor }), [scope, st, list.q, list.sort, list.order, video?.media, fkey])
+  const { sentinel, ...pages } = useMorePages(first.data, cursor => getCommentsPage(scope, { ...opts, cursor }), [scope, st, list.q, list.sort, list.order, video?.media, fkey])
   const [changed, setChanged] = useState<Record<number, Comment | null>>({})
   // Heure du chargement de la liste : « Tout marquer comme lu » ne touche pas ce qui est arrivé depuis.
   const loadedAt = useRef(new Date().toISOString())
@@ -144,7 +144,7 @@ export function InboxFeed({ canEdit, total, video, onBack, onRead, agent }:
           {shown.map(c => <CommentCard key={c.id} c={c} feed={!video} canEdit={canEdit} onChanged={n => setChanged(m => ({ ...m, [c.id]: n }))} />)}
         </div>
       )}
-      <div ref={pages.sentinel} />
+      <div ref={sentinel} />
       {pages.busy && <Skeleton h={70} />}
     </>
   )
@@ -266,7 +266,7 @@ export function InboxOneByOne({ canEdit, onRead, agent }: { canEdit: boolean; on
 
   // Raccourcis : L ou → = lu, S = passer, R = répondre, ← = précédent (jamais pendant la saisie).
   const keys = useRef<(e: KeyboardEvent) => void>(() => {})
-  keys.current = e => {
+  const handleKey = (e: KeyboardEvent) => {
     const el = e.target as HTMLElement | null
     if (e.altKey || e.ctrlKey || e.metaKey || (el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)))) return
     if (document.querySelector('.sheet-back')) return      // fenêtre ouverte par-dessus (« Étiquettes… », confirmation)
@@ -276,6 +276,7 @@ export function InboxOneByOne({ canEdit, onRead, agent }: { canEdit: boolean; on
     else if (k === 'r') { if (cur) { e.preventDefault(); const id = cur.id; setReply(r => ({ id, n: r.n + 1 })) } }
     else if (e.key === 'ArrowLeft') { e.preventDefault(); back() }
   }
+  useLayoutEffect(() => { keys.current = handleKey })
   useEffect(() => {
     const on = (e: KeyboardEvent) => keys.current(e)
     window.addEventListener('keydown', on)

@@ -1,9 +1,9 @@
-// Proto Cut (/admin/proto-cut) : appels à /api/cm/admin/proto-cut/… (superadmins ; contrat dans
-// api/src/protocut/router.py). Prototype à part : rien d'autre dans cm n'utilise ces appels.
+// Clip Maker (/clip-maker) : appels à /api/cm/admin/proto-cut/… pour qui a l'app Clip, réglages et dépenses réservés
+// aux admins de CM (contrat : docs/PROTO_CUT.md). Prototype à part : rien d'autre dans cm n'utilise ces appels.
 import { call } from '../api'
 import { CLIP_BASE, IMPORT_MAX_FAILS, clipFilePath, derushPath, importRetryDelay, proxyPath, thumbPath } from '../core/clip.ts'
 import type {
-  Box, Candidate, Clip, Composition, Costs, DerushResult, Job, JobSummary, Options, SearchItem, SearchQuery, Settings, Source, Status,
+  Box, Candidate, Clip, Composition, Costs, DerushResult, Job, JobSummary, LaunchSettings, Options, SearchItem, SearchQuery, Settings, Source, Status,
   SuggestCost, Template, Transcript, TrackResult, UploadStart, UploadState,
 } from '../core/clip.ts'
 import type { derushBody } from '../core/clip-derush.ts'
@@ -15,7 +15,8 @@ const send = <T>(method: string, path: string, body?: unknown) =>
   call<T>(`${BASE}${path}`, { method, body: body === undefined ? undefined : JSON.stringify(body) })
 
 export const getStatus = () => call<Status>(`${BASE}/status`)
-export const getSettings = () => call<Settings>(`${BASE}/settings`)
+/** Réglages complets pour un admin de CM (`isAdminSettings`), valeurs du lancement, droits et limites pour tous. */
+export const getSettings = () => call<LaunchSettings>(`${BASE}/settings`)
 export const saveSettings = (patch: Partial<Settings> & { anthropic_key?: string; cookies?: string; proxy?: string; pc_token?: string }) =>
   send<Settings>('PUT', '/settings', patch)
 export const testPc = () => send<{ ok: boolean; error?: string; yt_dlp?: string; missing?: string[] }>('POST', '/settings/test-pc')

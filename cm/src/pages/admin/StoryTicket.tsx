@@ -3,7 +3,7 @@
 // commentaire et le dépôt de fichiers (images, SVG, PDF, source Mermaid). Les changements viennent d'une personne
 // (session superadmin) ou de Claude par le jeton de service (routine, docs/CM_ROUTINES.md → « User stories (routine) »).
 // Contrats : api/src/routers/cm_admin.py et api/src/services/cm_user_stories.py ; règles sans React : stories-live.ts.
-import { useCallback, useEffect, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import {
   addStoryComment, deleteStoryMedia, fetchStoryMedia, getStoryHistory, getUserStory, uploadStoryMedia,
@@ -50,7 +50,7 @@ export function useLiveHistory(onNew: (events: StoryEvent[]) => void): LiveHisto
   const oldest = useRef<number | null>(null)
   const seen = useRef(new Set<number>())
   const notify = useRef(onNew)
-  notify.current = onNew
+  useLayoutEffect(() => { notify.current = onNew })
   useEffect(() => {
     let stopped = false
     let busy = false
@@ -316,7 +316,7 @@ function Composer({ storyId, onSent }: { storyId: number; onSent: () => void }) 
   const [err, setErr] = useState('')
   const input = useRef<HTMLInputElement>(null)
   const filesRef = useRef(files)
-  filesRef.current = files
+  useLayoutEffect(() => { filesRef.current = files })
   // Commentaire déjà publié dont les fichiers ne sont pas tous partis (envoi refusé) : un nouvel essai les joint
   // encore à CE commentaire. Oublié quand il ne reste plus de fichier en attente.
   const pending = useRef<number | null>(null)

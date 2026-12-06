@@ -6,13 +6,13 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { Link, Navigate, useLocation } from 'react-router-dom'
 import { changePassword, forgotPasswordFor, saveName } from '../../api'
 import { Icon, Msg } from '../../components/ui'
-import { confirmDialog } from '../../components/confirm'
 import { passwordSection } from '../../core/sso.ts'
+import { DELETION_DAYS } from '../../core/account-deletion.ts'
 import { useSession } from '../../session'
 import { t } from '../../i18n'
 import { SetHead } from './shared'
+import DeleteAccountDialog from './DeleteAccountDialog'
 
-const PRIVACY_EMAIL = 'rgpd@chapote.fr'
 type Note = { kind: 'ok' | 'err'; text: string } | null
 
 export default function Account() {
@@ -23,6 +23,7 @@ export default function Account() {
   const [pw, setPw] = useState({ current: '', next: '' })
   const [pwSent, setPwSent] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [deleting, setDeleting] = useState(false)
 
   useEffect(() => {
     const id = hash.slice(1)
@@ -41,12 +42,6 @@ export default function Account() {
     run(async () => { await changePassword(pw.current, pw.next); setPw({ current: '', next: '' }); return t('Mot de passe changé.') })
   }
   const sendLink = () => run(async () => { if (!me) return; await forgotPasswordFor(me.email); setPwSent(true); return t('Un e-mail a été envoyé à {email} : ouvrez le lien pour choisir votre mot de passe.', { email: me.email }) })
-  const askDelete = async () => {
-    if (!await confirmDialog({ message: t('Toutes vos données Chapote seront supprimées sous 7 jours (comptes connectés, planning, bibliothèque, commentaires). Un e-mail de demande va s’ouvrir. Continuer ?'), confirmLabel: t('Continuer'), danger: true })) return
-    const subject = encodeURIComponent('Suppression de mon compte Chapote')
-    const body = encodeURIComponent(`Bonjour,\n\nJe demande la suppression de mon compte Chapote et de toutes mes données.\nCompte : ${me?.email}\n\nMerci.`)
-    window.location.href = `mailto:${PRIVACY_EMAIL}?subject=${subject}&body=${body}`
-  }
   const pwSection = passwordSection(me?.auth_source)
   const google = pwSection === 'google'
   if (hash === '#2fa') return <Navigate to="/reglages/securite" replace />
@@ -102,9 +97,10 @@ export default function Account() {
           <Link to="/privacy" className="btn btn-sm"><Icon name="shield" size={16} />{t('Politique de confidentialité')}</Link>
           <Link to="/terms" className="btn btn-sm"><Icon name="external" size={16} />{t('Conditions d’utilisation')}</Link>
         </div>
-        <p className="small muted" style={{ margin: '8px 0 0' }}>{t('Toutes vos données sont supprimées sous 7 jours. Pour un réseau seulement : Comptes → Déconnecter.')}</p>
-        <button type="button" className="btn btn-ghost btn-danger" style={{ alignSelf: 'flex-start' }} onClick={askDelete}><Icon name="trash" />{t('Supprimer mon compte')}</button>
+        <p className="small muted" style={{ margin: '8px 0 0' }}>{t('Toutes vos données sont supprimées sous {jours} jours. Pour un réseau seulement : Comptes → Déconnecter.', { jours: DELETION_DAYS })}</p>
+        <button type="button" className="btn btn-ghost btn-danger" style={{ alignSelf: 'flex-start' }} onClick={() => setDeleting(true)}><Icon name="trash" />{t('Supprimer mon compte')}</button>
       </section>
+      {deleting && <DeleteAccountDialog onClose={() => setDeleting(false)} />}
     </>
   )
 }

@@ -17,6 +17,7 @@ import { profileAppsPath } from '../core/api-paths.ts'
 import type { AppsConfig, AppsPrefs } from '../core/apps.ts'
 import type { NotifLink, NotifState } from '../core/notifications.ts'
 import type { PublicConfig } from '../core/sso.ts'
+import type { AccountDeleted } from '../core/account-deletion.ts'
 export type { AccountStatus, GroupColor, Platform }
 // Plateformes : registre partagé (src/core/platforms.ts) ; ces exports restent pour les écrans qui les importent d'ici.
 /** Les plateformes, dans l'ordre du registre. */
@@ -234,6 +235,10 @@ export const totpLogin = (challenge: string, code: string, recovery = false) =>
   send<Me>('POST', recovery ? '/api/auth/2fa/login/recovery' : '/api/auth/2fa/login/totp', { challenge, code })
 export const forgotPassword = (email: string) => send<unknown>('POST', '/api/auth/password/forgot', { email })
 export const logout = () => send<{ ok: boolean }>('POST', '/api/auth/logout', {})
+/** « Supprimer mon compte » : mot de passe d'un compte à mot de passe, rien pour Google ou Apple. Erreur : ApiError, à
+ *  lire par `deletionErrorOutcome` de core/account-deletion.ts. */
+export const deleteAccount = (password?: string) =>
+  send<AccountDeleted>('DELETE', '/api/auth/me', password ? { password } : undefined)
 export const publicConfig = () => getPublic<PublicConfig>('/api/cm/public-config')
 
 // cm
