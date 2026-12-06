@@ -65,13 +65,13 @@ Les données obtenues via les API Google ne sont **jamais vendues**, ni utilisé
 - **Jetons OAuth** (réseaux sociaux et Google Drive) : tant que le compte ou le Drive est connecté ; supprimés **immédiatement** à la déconnexion depuis Chapote CM, et dès que l'accès retiré depuis la plateforme est constaté.
 - **Vidéos et couvertures** sur nos serveurs : jusqu'à la fin de toutes leurs publications (48 heures de plus en cas d'échec, pour pouvoir réessayer), et 7 jours au plus en attendant leur archivage dans votre Drive. Les fichiers archivés dans votre Drive vous appartiennent et y restent : vous les gérez vous-même.
 - **Historique des publications** : 12 mois.
-- **Compte** : jusqu'à sa suppression ; l'ensemble des données associées est alors supprimé.
+- **Compte** : jusqu'à sa suppression ; les données associées sont alors supprimées **sous 7 jours**, sauf les pièces comptables (commandes et abonnements music.chapote.fr, gardés 10 ans, article L123-22 du Code de commerce) et ce qui appartient à l'équipe d'une autre personne (publications créées dans son équipe, comptes connectés dans son espace).
 
 ## 8. Révoquer l'accès et supprimer ses données
 
 - **Google Drive** : dans Chapote CM, Bibliothèque → « Stockage » → **« Retirer »** : le jeton est supprimé, et l'autorisation est révoquée auprès de Google dès qu'aucun autre stockage de votre espace n'utilise ce compte Google. Vous pouvez aussi retirer l'accès depuis votre compte Google : [myaccount.google.com/permissions](https://myaccount.google.com/permissions). Les fichiers déjà archivés restent dans votre Drive.
 - **Réseaux sociaux** : page Comptes → « Déconnecter », ou depuis les réglages de la plateforme.
-- **Suppression de toutes vos données** : écrivez à l'adresse de contact indiquée dans la politique de confidentialité (https://cm.chapote.fr/privacy). La suppression est faite **sous 7 jours**.
+- **Suppression de toutes vos données** : Réglages → Mon compte → **« Supprimer mon compte »**, dans l'application ou sur le site : le compte est fermé tout de suite et vos données sont supprimées **sous 7 jours** (détail : https://chapote.fr/suppression-compte.html). Vous pouvez aussi écrire à l'adresse de contact indiquée dans la politique de confidentialité (https://cm.chapote.fr/privacy) ; la suppression est alors faite **sous 7 jours**.
 
 ## 9. Vos droits
 

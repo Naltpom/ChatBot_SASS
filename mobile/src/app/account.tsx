@@ -4,17 +4,16 @@
 import * as WebBrowser from 'expo-web-browser'
 import { Redirect, useLocalSearchParams, useRouter } from 'expo-router'
 import { useEffect, useState } from 'react'
-import { Linking } from 'react-native'
 import { API_URL, call } from '../lib/http'
 import { useSession } from '../lib/session'
 import { Button, Card, Divider, Field, Label, Msg, Screen, Txt } from '../ui/kit'
 import { NavRow } from '../features/settings'
-import { showDialog } from '../ui/dialog'
+import { DeleteAccountSheet } from '../features/DeleteAccountSheet'
 import { t } from '../lib/i18n'
 import { errorInfo } from '../lib/session-logic'
 import { passwordSection } from '../core/sso.ts'
+import { DELETION_DAYS } from '../core/account-deletion.ts'
 
-const PRIVACY_EMAIL = 'nathan.provost78990@gmail.com'
 const send = <T,>(method: string, path: string, body?: unknown) => call<T>(path, { method, body: body === undefined ? undefined : JSON.stringify(body) })
 
 export default function Account() {
@@ -43,15 +42,7 @@ export default function Account() {
     await forgotCall()
     return t('Un lien pour choisir un mot de passe a été envoyé à {email}.', { email: me?.email ?? '' })
   })
-  const askDelete = () => showDialog(t('Supprimer mon compte'),
-    t('Toutes vos données Chapote seront supprimées sous 7 jours (comptes connectés, planning, bibliothèque, commentaires). Un e-mail de demande va s’ouvrir.'), [
-      { text: t('Annuler'), style: 'cancel' },
-      { text: t('Continuer'), style: 'destructive', onPress: () => {
-        const subject = encodeURIComponent(t('Suppression de mon compte Chapote'))
-        const body = encodeURIComponent(t('Bonjour,\n\nJe demande la suppression de mon compte Chapote et de toutes mes données.\nCompte : {email}\n\nMerci.', { email: me?.email ?? '' }))
-        Linking.openURL(`mailto:${PRIVACY_EMAIL}?subject=${subject}&body=${body}`).catch(() => setMsg({ kind: 'err', text: t('Écrivez à {destinataire} depuis {email}.', { destinataire: PRIVACY_EMAIL, email: me?.email ?? '' }) }))
-      } },
-    ])
+  const [deleting, setDeleting] = useState(false)
 
   const pwSection = passwordSection(me?.auth_source)
 
@@ -98,9 +89,10 @@ export default function Account() {
         <Button title={t('Conditions d’utilisation')} icon="external" onPress={() => WebBrowser.openBrowserAsync(`${API_URL}/terms`)} />
         <Divider />
         <Txt bold>{t('Supprimer mon compte')}</Txt>
-        <Txt small muted>{t('Toutes vos données sont supprimées sous 7 jours. Pour un réseau seulement : Comptes → Déconnecter.')}</Txt>
-        <Button kind="danger" icon="trash" title={t('Supprimer mon compte')} onPress={askDelete} />
+        <Txt small muted>{t('Toutes vos données sont supprimées sous {jours} jours. Pour un réseau seulement : Comptes → Déconnecter.', { jours: DELETION_DAYS })}</Txt>
+        <Button kind="danger" icon="trash" title={t('Supprimer mon compte')} onPress={() => setDeleting(true)} />
       </Card>
+      <DeleteAccountSheet visible={deleting} me={me} onClose={() => setDeleting(false)} />
     </Screen>
   )
 }

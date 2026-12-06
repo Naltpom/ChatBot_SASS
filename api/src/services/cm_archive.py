@@ -60,6 +60,7 @@ POST_TIMEOUT = timedelta(minutes=25)          # au-delà, la publication est rep
 KEEP_UNARCHIVED_MEDIA = timedelta(days=7)    # vidéo gardée au plus 7 j en attendant l'archivage
 PROBE_EVERY = 3600
 CONTES = "contes"
+REVOKED_MESSAGE = "Google Drive déconnecté : reconnectez-le."
 
 _user_tokens: dict[int, tuple[str, float]] = {}
 _probed: dict[int, float] = {}
@@ -123,7 +124,7 @@ async def user_token(link: CmDriveLink) -> str:
     if cached and cached[1] - 120 > time.time():
         return cached[0]
     if not link.refresh_token_enc:
-        raise ArchiveError("revoked", "Google Drive déconnecté : reconnectez-le.")
+        raise ArchiveError("revoked", REVOKED_MESSAGE)
     body = await _token_post({"grant_type": "refresh_token", "refresh_token": decrypt_secret(link.refresh_token_enc)})
     _user_tokens[link.id] = (body["access_token"], time.time() + int(body.get("expires_in") or 3600))
     return body["access_token"]
@@ -229,7 +230,9 @@ async def _ensure_source(db: AsyncSession, link: CmDriveLink, user=None) -> None
 REVOKE_URL = "https://oauth2.googleapis.com/revoke"
 
 
-async def _revoke(link: CmDriveLink) -> None:
+async def revoke(link: CmDriveLink) -> None:
+    """Retire chez Google l'accès donné par ce lien, donc celui de chaque lien qui porte le même jeton. Google
+    injoignable : journalisé, sans erreur."""
     if link.refresh_token_enc:
         try:
             async with gd._client() as c:
@@ -265,7 +268,7 @@ async def disconnect(db: AsyncSession, link: CmDriveLink) -> None:
     others = [x for x in await links_of(db, link.organization_id, link.owner_user_id)
               if x.id != link.id and x.email and x.email == link.email]
     if not others:
-        await _revoke(link)
+        await revoke(link)
     _user_tokens.pop(link.id, None)
     await db.delete(link)
     await db.commit()

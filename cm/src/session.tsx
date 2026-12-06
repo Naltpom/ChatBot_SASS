@@ -5,6 +5,7 @@
 // sinon le mien. Chaque action sur un élément utilise le tiroir de son compte (`orgOf`). Règles : ./core/spaces.ts.
 import { ownerName } from './core/spaces.ts'
 import { appleWebClientId as readAppleWebClientId } from './core/sso.ts'
+import { sessionExpired } from './securite-logic'
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
   ALL, getAccounts, getCapabilities, getConfig, getGroups, getInvitations, getLaunchMe, getLaunchStatus, getMe, getSpaces,
@@ -74,6 +75,9 @@ interface SessionCtx {
   signOut: () => Promise<void>
   /** « Se déconnecter de partout » : ce site et les autres apps Chapote ouvertes dans ce navigateur, puis comme signOut. */
   signOutAll: () => Promise<void>
+  /** Départ annoncé avant signOut (compte supprimé) : les 401 reçus d'ici là ne sont pas une « session expirée ».
+   *  `false` le retire (suppression refusée). */
+  expectSignOut: (on?: boolean) => void
 }
 
 const Ctx = createContext<SessionCtx | null>(null)
@@ -118,10 +122,12 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const setSel = (v: Sel) => { setSelState(v); writeSel(v) }
 
   const [identity, setIdentity] = useState<Identity | null>(null)
+  const leaving = useRef(false)
 
   const refresh = useCallback(async () => {
     try {
       const m = await getMe()
+      leaving.current = false
       const l = await getLaunchMe().catch(() => null)
       setLaunch(l)
       if (l) setLaunchStatus({ available: l.available, maintenance: l.maintenance, maintenance_end: l.maintenance_end })
@@ -194,7 +200,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   meRef.current = me
   useEffect(() => {
     onSessionLost(() => {
-      if (!meRef.current) return
+      if (!sessionExpired(!!meRef.current, leaving.current)) return
       meRef.current = null
       try { sessionStorage.setItem(EXPIRED_KEY, '1') } catch { /* stockage indisponible */ }
       cache.clear()
@@ -243,20 +249,21 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   // Ce navigateur cesse de recevoir les notifications (abonnement retiré avant de couper la session). Google ne
   // reconnecte plus tout seul ce navigateur (connexion automatique) : sinon « Se déconnecter » ne tiendrait pas.
   const signOut = async () => {
-    // Départ voulu : un 401 pendant la déconnexion (session déjà retirée) n'est pas une « session expirée ».
-    meRef.current = null
+    leaving.current = true
     forgetGoogleAuto()
     try { await disablePush().catch(() => {}); await apiLogout() } finally { cache.clear(); setMe(null); setLaunch(null) }
   }
   // Partout : API plus ancienne ou erreur → au moins ce site (déconnexion simple), puis comme signOut.
   const signOutAll = async () => {
-    meRef.current = null
+    leaving.current = true
     forgetGoogleAuto()
     try {
       await disablePush().catch(() => {})
       await apiLogoutAll().catch(() => apiLogout())
     } finally { cache.clear(); setMe(null); setLaunch(null) }
   }
+
+  const expectSignOut = useCallback((on = true) => { leaving.current = on }, [])
 
   const pickedKey = pickedGroups.map(g => g.id).join(',')
   const scope = useMemo<Scope>(() => {
@@ -273,7 +280,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     <Ctx.Provider value={{ me, ready, launch, launchStatus, reloadLaunch, googleClientId, appleWebClientId, appUrl, config, spaces, org, groups,
       picked: pickedGroups.map(g => g.id), group, setGroup, toggleGroup,
       account, setAccount, accounts, accountsReady, caps, orgOf, roleOf, ownerOf, invitations, invitationList,
-      identity, setIdentity, reloadGroups, scope, refresh, signOut, signOutAll }}>
+      identity, setIdentity, reloadGroups, scope, refresh, signOut, signOutAll, expectSignOut }}>
       {children}
     </Ctx.Provider>
   )

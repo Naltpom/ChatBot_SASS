@@ -7,6 +7,10 @@ const AUTH_FLOW = /^\/api\/auth\/(?:(?:login|register|google|apple|logout|logout
 
 export const isAuthFlow = (path: string) => AUTH_FLOW.test(path)
 
+/** Un 401 en cours d'usage annonce « session expirée » seulement à une personne connectée qui ne part pas d'elle-même :
+ *  pendant une déconnexion ou après la suppression du compte, les appels de fond reçoivent 401 eux aussi. */
+export const sessionExpired = (signedIn: boolean, leaving: boolean) => signedIn && !leaving
+
 /** L'API refuse tant que la session n'a pas franchi le second facteur (session ouverte par un appareil de confiance :
  *  administration, ajout d'une méthode de vérification). La re-vérification (StepUp) la débloque. */
 export function needsStepUp(e: unknown): boolean {
