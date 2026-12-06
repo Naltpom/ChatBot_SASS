@@ -15,6 +15,7 @@ import { fmtAgo } from '../../lib/format'
 import { t } from '../../lib/i18n'
 import { enablePush, getPush, pushOn, pushPermission, pushUnsupported, setReceive, type PushState } from '../../lib/push'
 import { useSession } from '../../lib/session'
+import { useChanged } from '../../lib/hooks'
 import { byCategory, filterAccounts, importantOf, listTools, offCount, parseAccountKey, sectionsByGroup, toggleOff } from '../../features/notifications/logic'
 import { useSaved } from '../../features/settings'
 import { Avatar, Button, Card, Chip, Divider, Icon, Label, Msg, PlatformLogo, Screen, SearchField, Sheet, Skeleton, Txt } from '../../ui/kit'
@@ -47,14 +48,13 @@ export default function NotificationSettings() {
   const [busy, setBusy] = useState(false)
 
   // Ce téléphone d'abord (son `device_id` le marque « current »), puis les réglages de la personne.
-  const load = useCallback(async () => {
-    setLoadErr(null)
-    const p = await getPush().catch(() => null)
+  const fetchAll = useCallback(() => getPush().catch(() => null).then(async p => {
     setPush(p)
     setPerm(await pushPermission())
     try { setData(await getNotifSettings(p?.device_id)) } catch (e) { setLoadErr((e as Error).message) }
-  }, [])
-  useEffect(() => { load() }, [load])
+  }), [])
+  const load = useCallback(() => { setLoadErr(null); return fetchAll() }, [fetchAll])
+  useEffect(() => { fetchAll() }, [fetchAll])
   // Retour des réglages du téléphone (permission accordée ou retirée là-bas) : état relu.
   useEffect(() => {
     const sub = AppState.addEventListener('change', s => { if (s === 'active') pushPermission().then(setPerm).catch(() => {}) })
@@ -316,7 +316,8 @@ function AccountSheet({ a, types, onClose, onChange }: {
   // « Personnalisé » sans rien de coupé revient à « Comme d'habitude » côté serveur : le choix affiché reste
   // tant que la feuille est ouverte, pour qu'on puisse décocher.
   const [mode, setMode] = useState<AccountMode>(a?.mode ?? 'default')
-  useEffect(() => { if (a) setMode(a.mode) }, [a?.key]) // eslint-disable-line react-hooks/exhaustive-deps -- a suivi par sa clé : le choix affiché reste tant que la feuille montre le même compte, même si le serveur le ramène à « Comme d'habitude »
+  const keyChanged = useChanged(a?.key)
+  if (keyChanged && a) setMode(a.mode)
   if (!a) return <Sheet visible={false} title="" onClose={onClose}><View /></Sheet>
   const mine = types.filter(x => a.types.includes(x.key))
   const important = importantOf(a, types).map(x => x.label)

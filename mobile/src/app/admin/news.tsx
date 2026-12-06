@@ -2,9 +2,10 @@
 // pastilles par état ; rédaction dans une feuille (titre, texte, où, anglais facultatif), « Enregistrer le brouillon » ou
 // « Publier ». La date d'une nouveauté publiée se change sur le site (programmation).
 import { useLocalSearchParams } from 'expo-router'
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { ScrollView, View } from 'react-native'
 import { createAdminNews, deleteAdminNews, getAdminNews, updateAdminNews, type AdminNews } from '../../lib/api-admin'
+import { useChangedOrMount } from '../../lib/hooks'
 import { locale, t } from '../../lib/i18n'
 import { Button, Card, Chip, Empty, Field, Msg, Row, Screen, Seg, Sheet, Skeleton, Txt } from '../../ui/kit'
 import { showDialog } from '../../ui/dialog'
@@ -68,12 +69,12 @@ function NewsSheet({ item, onClose, onSaved, onDeleted }: { item: AdminNews | 'n
   const [f, setF] = useState<Form>({ title: '', body: '', title_en: '', body_en: '', platform: 'all' })
   const [en, setEn] = useState(false)
   const [err, setErr] = useState('')
-  useEffect(() => {
-    if (!item) return
+  const itemChanged = useChangedOrMount(item)
+  if (itemChanged && item) {
     setErr('')
     setF({ title: cur?.title || '', body: cur?.body || '', title_en: cur?.title_en || '', body_en: cur?.body_en || '', platform: cur?.platform || 'all' })
     setEn(!!(cur?.title_en || cur?.body_en))
-  }, [item]) // eslint-disable-line react-hooks/exhaustive-deps -- cur dérivé de item : le formulaire se remplit seulement quand la fiche ouverte change
+  }
 
   const save = async (published: boolean) => {
     setErr('')

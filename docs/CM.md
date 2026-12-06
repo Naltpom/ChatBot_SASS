@@ -511,22 +511,27 @@ sur un détail (publication, projet de clip, fiche vidéo…).
     Drive) · Assistant ;
   - Community : Boîte (pastille : non lus) · Mots-clés · Messages · Assistant ;
   - Clip : Nouveau · Projets · Réglages · Assistant (`/clip`, `/clip?onglet=projets|reglages`) ; un projet
-    (`/clip/<id>`) s'ouvre par-dessus, sans barre, avec une flèche vers la liste ;
-  - Chain : écran posé avec flèche retour, tant que sa barre n'existe pas.
+    (`/clip/<id>`) s'ouvre par-dessus, sans barre, avec une flèche vers l'écran d'où il a été ouvert ;
+  - Chain : Automatisations · Assistant (`/chain`) ; une automatisation (`/chain/<id>`) et l'éditeur s'ouvrent
+    par-dessus, sans barre, avec une flèche vers l'écran d'où ils ont été ouverts.
+
+  Un projet de Clip ou une automatisation ouverts sans écran précédent (lien ouvert à froid) ont une flèche vers leur
+  liste ; depuis une notification touchée, la flèche revient à l'écran ouvert dessous, et app fermée à l'onglet
+  d'arrivée (Planning, ou la Boîte en Community seul).
 
   Un seul groupe d'onglets expo-router, `(tabs)`, pour toutes les apps : la barre montre les onglets de l'app ouverte,
   l'Assistant garde la même conversation d'une app à l'autre, et le retour d'Android ne rouvre jamais l'app
   précédente. Feuille « Moi » : Mes réseaux · Partage · Podcasts · Bibliothèque (si Content) · Réglages · Quoi de
   neuf · Aide et avis ; jamais Brouillons. La Bibliothèque n'est dans aucune barre (onglet caché `/library`).
 - **Assistant** : sur le site, pas dans la navigation ; une bulle en bas à droite avec une info-bulle
-  (`ChapoteAssistant`, voir `docs/WIDGET_CM.md`). Dans l'app, dernier onglet des barres de Content, Community et
-  Clip ; sans module WebView (web, ancienne version native), pas d'onglet, et rien ne prend sa place.
+  (`ChapoteAssistant`, voir `docs/WIDGET_CM.md`). Dans l'app, dernier onglet des barres des quatre apps ; sans module
+  WebView (web, ancienne version native), pas d'onglet, et rien ne prend sa place.
 - **Pastilles** (site et app) : celle de l'avatar n'est qu'un point, pour une nouveauté de « Quoi de neuf » pas lue ;
   invitations et comptes à reconnecter sont dans la cloche et sur leur ligne de la feuille « Moi » (ou de « Gérer »),
   les vidéos à valider sur Brouillons, les commentaires non lus sur la Boîte et sur le lanceur (voir « Apps et
   lanceur »).
 - **Puce « Afficher : … »** sous le titre : Planning, Stats, Brouillons, Boîte, Mots-clés et Messages ; jamais sur
-  l'Assistant ni sur Clip. Site : barre de filtres sur ordinateur, puce sur téléphone, sur ces pages plus Vidéos et
+  l'Assistant, Clip ni Chain. Site : barre de filtres sur ordinateur, puce sur téléphone, sur ces pages plus Vidéos et
   Étiquettes. « Quoi de neuf » et « Administration » n'apparaissent qu'une fois leur page livrée
   (`cm/src/features.ts`, `FEATURES.whatsNew` dans l'app).
 - **Confirmations** (site) : jamais de fenêtre du navigateur ; `confirmDialog()` (`cm/src/components/confirm.tsx`)
@@ -564,7 +569,7 @@ Maker (Proto Cut) et Chain Maker s'y ajoutent (structure : docs/ARCHITECTURE.md)
   (`cm/src/components/Launcher.tsx`, `mobile/src/features/apps/Launcher.tsx`). Commentaires non lus : un point sur la
   tuile quand l'app ouverte n'est pas Community (la pastille de la Boîte suffit là), et leur nombre sur la ligne
   Community Manager. Destinations : Content → `/planning` (app : Planning), Community → `/commentaires` (app : Boîte,
-  `/inbox`), Clip → `/clip-maker` (app : onglet `/clip`), Chain → `/chain` (app : écran `chain`). Dans l'app,
+  `/inbox`), Clip → `/clip-maker` (app : onglet `/clip`), Chain → `/chain` (app : onglet `/chain`). Dans l'app,
   changer d'app remplace l'app affichée sans rien empiler. Ouvert sans `apps.chain` : « Page introuvable »
   sur le site, retour en arrière dans l'app ; sans `apps.clip`, `/clip-maker` mène à l'accueil du site.
   `/admin/proto-cut[/<id>]` (avec `?onglet=`) redirige vers `/clip-maker[/<id>]` ; l'app ouvre `/clip-maker[/<id>]`

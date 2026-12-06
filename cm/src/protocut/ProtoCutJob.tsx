@@ -16,10 +16,13 @@ import {
 } from '../core/clip-jobs.ts'
 import { DEFAULT_PLACEMENT } from '../core/clip-editor.ts'
 import { claudeReady } from '../core/clip-access.ts'
+import { APPS } from '../core/apps.ts'
 import { AiClipStatus, CostCard, Heatmap, OptionsForm, ScheduleButton, SourceCard, StylePreview, useAutoSchedule, usePoll } from './parts'
 import Editor from './Editor'
 import './protocut.css'
 
+const CLIP_ROOT = APPS.clip.siteHome
+const PROJECTS = `${CLIP_ROOT}?onglet=projets`
 const fill = (text: string, vars: Record<string, string | number>) => text.replaceAll(/\{(\w+)\}/g, (m, k) => k in vars ? String(vars[k]) : m)
 const fmtWhen = (iso: string) => new Date(iso).toLocaleString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
 
@@ -27,7 +30,7 @@ const fmtWhen = (iso: string) => new Date(iso).toLocaleString('fr-FR', { weekday
 function Crumbs() {
   return (
     <nav className="adm-crumbs only-desktop" aria-label="Fil d’Ariane">
-      <Link to="/clip-maker">Clip Maker</Link><Icon name="right" size={14} /><Link to="/clip-maker?onglet=projets">Projets</Link>
+      <Link to={CLIP_ROOT}>Clip Maker</Link><Icon name="right" size={14} /><Link to={PROJECTS}>Projets</Link>
     </nav>
   )
 }
@@ -55,7 +58,7 @@ export default function ProtoCutJob() {
   }
   const remove = async () => {
     if (!await confirmDialog({ message: 'Supprimer ce projet, sa vidéo et ses clips ?', confirmLabel: 'Supprimer', cancelLabel: 'Garder', danger: true })) return
-    try { await run(() => api.deleteJob(id)); nav('/clip-maker?onglet=projets') } catch (e) { setActionErr(errorText(e)) }
+    try { await run(() => api.deleteJob(id)); nav(PROJECTS) } catch (e) { setActionErr(errorText(e)) }
   }
 
   if (err && !job) return <div className="pc col"><Crumbs /><Msg kind="err">{err}</Msg></div>

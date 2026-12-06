@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Msg, Seg, Skeleton } from '../components/ui'
 import { Pill, errorText, useAdmin } from '../pages/admin/shared'
+import { APPS } from '../core/apps.ts'
 import * as api from './api'
 import type { Costs, GuestLimitKey, Settings, Status } from './api'
 import { fmtUsd, modelOption } from '../core/clip.ts'
@@ -255,7 +256,7 @@ function CostsSection() {
           {c.jobs.length > 0 && (
             <ul className="pc-cost-jobs" aria-label="Par projet">
               {c.jobs.map(j => (
-                <li key={j.id}><Link to={`/clip-maker/${j.id}`} className="ellipsis">{j.title || j.id}</Link>
+                <li key={j.id}><Link to={`${APPS.clip.siteHome}/${j.id}`} className="ellipsis">{j.title || j.id}</Link>
                   <span className="tiny muted">{costRows(j).filter(r => r.kind === 'model').map(r => r.label).join(', ')}</span><b className="small">{fmtUsd(j.usd)}</b></li>
               ))}
             </ul>

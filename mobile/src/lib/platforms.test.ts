@@ -96,3 +96,17 @@ test('clés i18n du registre : toutes traduites (i18n-check ne voit que les t(\'
     for (const k of texts) if (k) assert.ok(keys.has(k), `${p} : ${k}`)
   }
 })
+
+test('fiche Threads : choix du sondage, extrait et longueur du texte long, nombre de suites', () => {
+  const diffs = APP_PLATFORMS.threads.sheet.diffs
+  assert.deepEqual(diffs({ poll_choices: ['Oui', 'Non'] }, {}), [['Choix du sondage', '1. Oui · 2. Non']])
+  const long = diffs({ long_text: 'Il était une fois. '.repeat(65).trim() }, {})
+  assert.deepEqual(long.map(r => r[0]), ['Texte long', 'Longueur du texte long'])
+  assert.ok(long[0][1].endsWith('…') && long[0][1].length === 140)
+  assert.match(long[1][1], /^1\s234 \/ 10\s000$/)
+  assert.deepEqual(diffs({ thread: ['a', 'b', 'c'], topic_tag: 'cuisine' }, {}), [['Suites du fil', '3'], ['Sujet', 'cuisine']])
+  assert.deepEqual(diffs({ topic_tag: 'cuisine', link: 'https://chapote.fr' }, {}), [['Sujet', 'cuisine'], ['Lien', 'https://chapote.fr']])
+  assert.deepEqual(diffs({}, {}), [])
+  const labels = diffs({ poll_choices: ['a', 'b'], long_text: 'x', thread: ['y'] }, {}).map(r => r[0])
+  assert.equal(new Set(labels).size, labels.length)
+})

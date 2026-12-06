@@ -2,7 +2,7 @@
 // Les libellés sont en français ; la coque les traduit avec t().
 import type { IconName } from './components/ui'
 import { APPS, type AppId } from './core/apps.ts'
-import { clipRights, clipTabs, type ClipTab } from './core/clip-access.ts'
+import { clipRights, clipTabOf, clipTabs, type ClipRights, type ClipTab } from './core/clip-access.ts'
 
 /** Lien principal ; `on` reçoit le chemin et la requête (`?vue=`, `?onglet=`) ; pastille : `unread` (non lus) ou
  *  `drafts` (vidéos à valider). */
@@ -17,11 +17,11 @@ export const commentsView = (search: string) => {
   return v === 'messages' || v === 'keyword' ? v : 'todo'
 }
 
-/** Rubrique de Clip Maker (/clip-maker) d'après `?onglet=` ; toute autre valeur est « Nouveau ». */
-export const clipTab = (search: string) => {
-  const v = new URLSearchParams(search).get('onglet')
-  return v === 'projets' || v === 'reglages' ? v : 'nouveau'
-}
+const ALL_CLIP = clipRights({ appsClip: true, admin: true })
+/** Rubrique de Clip Maker (/clip-maker) d'après `?onglet=`, comme la page l'ouvre : inconnue ou non permise par
+ *  `rights`, c'est « Nouveau ». */
+export const clipTab = (search: string, rights: ClipRights = ALL_CLIP) =>
+  clipTabOf(new URLSearchParams(search).get('onglet'), rights)
 
 export const PLANNING: MainItem = { to: '/planning', label: 'Planning', icon: 'calendar', on: at('/planning') }
 export const STATS: MainItem = { to: '/stats', label: 'Stats', icon: 'chart', on: at('/stats', '/videos') }
@@ -40,13 +40,13 @@ export const LABELS: MainItem = { to: '/commentaires/etiquettes', label: 'Étiqu
 
 const CLIP_ROOT = APPS.clip.siteHome
 /** Un projet ouvert (/clip-maker/<id>) allume « Projets ». */
-const CLIP_ITEMS: Record<ClipTab, MainItem> = {
-  nouveau: { to: CLIP_ROOT, label: 'Nouveau', icon: 'plus', on: (p, s) => p === CLIP_ROOT && clipTab(s) === 'nouveau' },
+const clipItems = (r: ClipRights): Record<ClipTab, MainItem> => ({
+  nouveau: { to: CLIP_ROOT, label: 'Nouveau', icon: 'plus', on: (p, s) => p === CLIP_ROOT && clipTab(s, r) === 'nouveau' },
   projets: { to: `${CLIP_ROOT}?onglet=projets`, label: 'Projets', icon: 'folder',
-    on: (p, s) => (p === CLIP_ROOT && clipTab(s) === 'projets') || p.startsWith(`${CLIP_ROOT}/`) },
-  reglages: { to: `${CLIP_ROOT}?onglet=reglages`, label: 'Réglages', icon: 'settings', on: (p, s) => p === CLIP_ROOT && clipTab(s) === 'reglages' },
-}
-export const CLIP: MainItem[] = Object.values(CLIP_ITEMS)
+    on: (p, s) => (p === CLIP_ROOT && clipTab(s, r) === 'projets') || p.startsWith(`${CLIP_ROOT}/`) },
+  reglages: { to: `${CLIP_ROOT}?onglet=reglages`, label: 'Réglages', icon: 'settings', on: (p, s) => p === CLIP_ROOT && clipTab(s, r) === 'reglages' },
+})
+export const CLIP: MainItem[] = Object.values(clipItems(ALL_CLIP))
 export const CHAIN: MainItem = { to: '/chain', label: 'Automatisations', icon: 'bolt', on: at('/chain') }
 
 type Nav = { side: MainItem[]; left: MainItem[]; fab: boolean; right: MainItem[] }
@@ -56,7 +56,11 @@ const only = (items: MainItem[]): Nav => ({ side: items, left: items, fab: false
  *  ouvertes ; `cmAdmin` : admin de CM (Réglages de Clip Maker). */
 export function mainNav(app: AppId, flags: boolean, cmAdmin: boolean): Nav {
   if (app === 'community') return only([...INBOX, ...(flags ? [LABELS] : [])])
-  if (app === 'clip') return only(clipTabs(clipRights({ appsClip: true, admin: cmAdmin })).map(x => CLIP_ITEMS[x]))
+  if (app === 'clip') {
+    const r = clipRights({ appsClip: true, admin: cmAdmin })
+    const items = clipItems(r)
+    return only(clipTabs(r).map(x => items[x]))
+  }
   if (app === 'chain') return only([CHAIN])
   return { side: [PLANNING, STATS, DRAFTS], left: [PLANNING, STATS], fab: true, right: [DRAFTS] }
 }

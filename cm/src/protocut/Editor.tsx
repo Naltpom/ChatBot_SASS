@@ -29,6 +29,7 @@ import { DerushPanel } from './Derush'
 import { Detail, Timeline } from './Moments'
 import { AiClipStatus, AiSettingsList, PlatformTexts, ScheduleButton } from './parts'
 import ScheduleSheet from './Schedule'
+import { useChanged, useChangedOrMount } from '../hooks'
 
 type Draft = Clip
 type Tab = 'montage' | 'moment' | 'texte' | 'analyse'
@@ -84,9 +85,10 @@ export default function Editor({ job, onJob, defaults }: {
   const [rev, setRev] = useState(0)
   const clipsRef = useRef(clips)
   useLayoutEffect(() => { clipsRef.current = clips })
+  const revChanged = useChanged(rev)
+  if (revChanged && rev && !readOnly) setSaved('dirty')
   useEffect(() => {
     if (!rev || readOnly) return
-    setSaved('dirty')
     const id = setTimeout(() => {
       setSaved('saving')
       // La réponse porte les notes recalculées (montage, vues estimées) : reprises sans toucher aux réglages en cours.
@@ -113,7 +115,8 @@ export default function Editor({ job, onJob, defaults }: {
     if (v) { v.pause(); v.currentTime = c.start }
     setT(c.start); loopTo.current = null
   }, [])
-  useEffect(() => { setDrawing(false); setCandidates(null); setShowRender(true); const ls = clip?.composition?.layers || []; setLayerSel(ls.at(-1)?.id || null) }, [sel]) // eslint-disable-line react-hooks/exhaustive-deps -- relancé au changement de clip : modifier ses calques ne change pas le calque choisi
+  const selChanged = useChangedOrMount(sel)
+  if (selChanged) { setDrawing(false); setCandidates(null); setShowRender(true); const ls = clip?.composition?.layers || []; setLayerSel(ls.at(-1)?.id || null) }
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement

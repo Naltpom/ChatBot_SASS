@@ -26,7 +26,7 @@ type AppRouter = ReturnType<typeof useRouter>
 
 /** Ouvre une app sans empiler les apps : son onglet remplace l'app affichée. `fromScreen` : appelé depuis un écran
  *  posé sur les onglets, qui se ferme ; `dismissTo` revient alors au groupe d'onglets existant (`navigate` en
- *  empilerait un deuxième). Chain, écran poussé, s'empile sur les onglets ou remplace l'écran d'où l'on vient. */
+ *  empilerait un deuxième). */
 export function openApp(router: AppRouter, id: AppId, fromScreen = false) {
   const target = appTarget(id)
   if ('site' in target) {
@@ -35,10 +35,7 @@ export function openApp(router: AppRouter, id: AppId, fromScreen = false) {
     return
   }
   rememberOpenedApp(id)
-  if ('screen' in target) {
-    if (fromScreen) router.replace(target.screen as never)
-    else router.push(target.screen as never)
-  } else if (fromScreen) router.dismissTo(target.tab as never)
+  if (fromScreen) router.dismissTo(target.tab as never)
   else router.navigate(target.tab as never)
 }
 
