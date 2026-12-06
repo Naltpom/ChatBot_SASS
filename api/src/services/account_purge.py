@@ -268,7 +268,8 @@ async def _purge_locked(db: AsyncSession, user_id: int, now: datetime) -> Outcom
 
 
 async def _alert(user_id: int, requested: datetime, reason: str) -> bool:
-    body = (f"Suppression de compte demandée dans cm.\n\nCompte : {user_id}\n"
+    body = (f"Compte fermé : suppression demandée par la personne ou compte jamais confirmé de la liste d'attente "
+            f"de cm.\n\nCompte : {user_id}\n"
             f"Demande : {requested.isoformat(timespec='minutes')} UTC\nMotif : {reason}\n\n"
             f"La suppression doit être faite sous {DELETION_DAYS} jours après la demande.")
     return await send_email([PRIVACY_EMAIL], f"Suppression du compte {user_id} : à vérifier", body)

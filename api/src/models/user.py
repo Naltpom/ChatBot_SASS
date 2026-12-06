@@ -91,7 +91,8 @@ class User(Base):
     # Challenge WebAuthn transitoire (base64url) + horodatage pour expiration.
     webauthn_challenge = Column(String, nullable=True)
     webauthn_challenge_at = Column(DateTime, nullable=True)
-    # Suppression demandée par la personne : compte fermé, purgé au ménage horaire.
+    # Compte fermé, purgé au ménage horaire : suppression demandée par la personne, ou compte jamais confirmé de la
+    # liste d'attente de cm (services/cm_waitlist_purge.py).
     deletion_requested_at = Column(DateTime, nullable=True)
     # Dernier e-mail de repli à l'adresse RGPD pour ce compte (purge en échec) : un par 24 h au plus.
     deletion_alerted_at = Column(DateTime, nullable=True)

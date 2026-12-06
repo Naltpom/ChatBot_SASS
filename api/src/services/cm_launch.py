@@ -27,8 +27,9 @@ Liste d'attente : seuls les comptes confirmés (`email_confirmed`) ont un numér
 total, classement, chiffres de l'administration), reçoivent le ticket, les relances, l'e-mail d'ouverture, et sont
 annoncés aux superadmins. Numéro : rang parmi les comptes confirmés, dans l'ordre d'inscription (`created_at` de la
 ligne) ; il n'est pas figé, un compte inscrit plus tôt qui confirme plus tard décale de 1 les numéros d'après. Un compte
-non confirmé garde sa ligne (visible dans l'administration) ; s'il sera supprimé par services/cm_waitlist_purge.py, il
-reçoit un rappel deux jours avant son échéance de confirmation (`confirm_reminders_due`).
+non confirmé garde sa ligne (visible dans l'administration) ; s'il sera supprimé par services/cm_waitlist_purge.py et
+a commencé le questionnaire, il reçoit un rappel deux jours avant son échéance de confirmation
+(`confirm_reminders_due`), et la suppression attend deux jours au moins après ce rappel.
 """
 from __future__ import annotations
 
@@ -171,8 +172,11 @@ def _waiting_sql() -> ColumnElement[bool]:
 
 
 def confirm_deadline_sql() -> ColumnElement[datetime]:
-    """Échéance de confirmation : `confirm_deadline`, sinon création du compte + 7 jours (requête jointe à users)."""
-    return func.coalesce(CmWaitlist.confirm_deadline, User.created_at + CONFIRM_DELAY)
+    """Échéance de confirmation : `confirm_deadline`, sinon CONFIRM_DELAY après la plus récente des deux créations, du
+    compte et de sa ligne : un compte créé bien plus tôt qui rejoint la liste a lui aussi ce délai (requête jointe à
+    users et cm_waitlist)."""
+    return func.coalesce(CmWaitlist.confirm_deadline,
+                         func.greatest(User.created_at, CmWaitlist.created_at) + CONFIRM_DELAY)
 
 
 async def tickets_due(db: AsyncSession, now: Optional[datetime] = None) -> list[tuple[CmWaitlist, User]]:
@@ -192,22 +196,22 @@ async def tickets_due(db: AsyncSession, now: Optional[datetime] = None) -> list[
 
 async def confirm_reminders_due(db: AsyncSession, now: Optional[datetime] = None) -> int:
     """Rappel unique « ton compte et ta place seront supprimés », à partir de deux jours avant l'échéance de
-    confirmation, aux comptes actifs qui ont commencé le questionnaire (`step` ≥ 1) et que la purge de la liste
-    d'attente supprimera à l'échéance : mêmes règles (cm_waitlist_purge, SQL puis Python) évaluées deux jours plus
-    tard, échéance pas encore passée. Lien de confirmation vers cm, dans la langue de la ligne. Rend le nombre
-    d'envois."""
+    confirmation, aux comptes qui ont commencé le questionnaire (`step` ≥ 1) et que la purge de la liste d'attente
+    supprimera : mêmes règles (cm_waitlist_purge, SQL puis Python) évaluées deux jours plus tard. Une échéance passée
+    sans rappel en reçoit un aussi : la purge attend CONFIRM_REMIND_BEFORE après lui. Lien de confirmation vers cm,
+    dans la langue de la ligne. Rend le nombre d'envois."""
     from src.services import cm_waitlist_purge as purge
     if available() or settings.CM_APP_MAINTENANCE:
         return 0
     now = now or utcnow()
     rows = (await db.execute(
         select(CmWaitlist, User).join(User, User.id == CmWaitlist.user_id)
-        .where(CmWaitlist.step >= 1, CmWaitlist.confirm_reminded_at.is_(None), User.is_active.is_(True),
-               purge._eligible_sql(now + CONFIRM_REMIND_BEFORE), confirm_deadline_sql() > now)
+        .where(CmWaitlist.step >= 1, CmWaitlist.confirm_reminded_at.is_(None),
+               purge.rules_sql(now + CONFIRM_REMIND_BEFORE))
         .order_by(CmWaitlist.created_at.asc()).limit(CONFIRM_BATCH))).all()
     sent = 0
     for e, u in rows:
-        if not await purge._still_waiting(db, u):
+        if not await purge.still_waiting(db, u):
             continue
         # Réservé d'abord : deux tâches en même temps n'envoient qu'un rappel.
         res = await db.execute(sa_update(CmWaitlist)

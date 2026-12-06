@@ -228,15 +228,16 @@ async def test_confirmation_reminder_two_days_before_deadline_once(pg_session, b
     await signup("zero@t.dev", age_days=5.5, step=0)                                     # questionnaire pas commencé
     early = await signup("early@t.dev", age_days=4)                                      # échéance dans 3 jours
     await signup("far@t.dev", age_days=6, deadline=now + timedelta(days=5))              # échéance repoussée
-    await signup("over@t.dev", age_days=8)                                               # échéance passée
+    over = await signup("over@t.dev", age_days=8)                                        # échéance passée sans rappel
     await signup("ok@t.dev", age_days=5.5, verified=True)
     await signup("google@t.dev", age_days=5.5, source="google")
     await pg_session.commit()
 
-    assert await launch_service.confirm_reminders_due(pg_session, now=now) == 2
+    assert await launch_service.confirm_reminders_due(pg_session, now=now) == 3
     assert await launch_service.confirm_reminders_due(pg_session, now=now) == 0           # une seule fois
     mails = {m["to"][0]: m for m in beta if m["error_label"] == "cm waitlist confirm reminder"}
-    assert set(mails) == {"due@t.dev", "en@t.dev"}
+    assert set(mails) == {"due@t.dev", "en@t.dev", "over@t.dev"}
+    assert (await pg_session.get(CmWaitlist, over.id)).confirm_reminded_at is not None
     fr, english = mails["due@t.dev"], mails["en@t.dev"]
     assert fr["subject"].startswith("Confirme ton e-mail") and fr["text"].startswith("Salut,") and fr["lang"] == "fr"
     assert english["subject"].startswith("Confirm your email") and english["text"].startswith("Hi,")
@@ -292,12 +293,12 @@ async def test_confirmation_reminder_only_for_accounts_the_purge_will_delete(pg_
     assert await launch_service.confirm_reminders_due(pg_session, now=now) == 0
     assert _reminders(beta) == ["due@t.dev"]
     assert (await pg_session.get(CmWaitlist, due.id)).confirm_reminded_at is not None
-    # À l'échéance, les règles de la purge (SQL puis Python) retiennent le compte prévenu, et le compte désactivé,
-    # supprimé lui aussi mais jamais écrit.
+    # Deux jours après le rappel, les règles de la purge (SQL puis Python) retiennent le compte prévenu, et lui seul :
+    # le compte désactivé n'est ni prévenu ni supprimé.
     from src.services import cm_waitlist_purge as purge
     ids = await purge._candidates(pg_session, now + timedelta(days=2), 0)
-    kept = [i for i in ids if await purge._still_waiting(pg_session, await pg_session.get(User, i))]
-    assert kept == [due.id, inactive.id]
+    kept = [i for i in ids if await purge.still_waiting(pg_session, await pg_session.get(User, i))]
+    assert kept == [due.id] and inactive.id not in ids
 
 
 @pytest.mark.real_db

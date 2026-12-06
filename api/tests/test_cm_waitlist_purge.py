@@ -1,11 +1,12 @@
 """Purge des comptes e-mail jamais confirmés de la liste d'attente de cm (services/cm_waitlist_purge.py), au ménage
-horaire de cm_jobs : compte échu supprimé sans e-mail, chaque exclusion garde le compte, purge en échec reprise par
-account_purge, lots par passage. Vraie base jetable."""
+horaire de cm_jobs : compte échu et prévenu supprimé sans e-mail, chaque exclusion garde le compte, revérifications
+avant la fermeture et avant la purge, purge en échec reprise par account_purge, lots et budget par passage. Vraie base
+jetable."""
 import logging
 from datetime import timedelta
 
 import pytest
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 
 from purge_helpers import BUNDLE, exists, make_user, rows_citing
 from purge_helpers import files, fresh_pass, remote, sent  # noqa: F401 — fixtures pytest
@@ -22,14 +23,19 @@ from src.models.cm import (
     CmGroup,
     CmGroupShare,
     CmPost,
+    CmTransfer,
     InstagramAccount,
 )
+from src.models.cm_admin import CmUserFeature
 from src.models.cm_journey import CmProvisional
 from src.models.cm_launch import CmWaitlist
-from src.models.cm_mobile import CmFeedback
+from src.models.cm_mobile import CmBiometricKey, CmFeedback
+from src.models.emails import McpOAuthClient, McpOAuthToken
 from src.models.music import MusicOrder, MusicSubscription
-from src.models.user import Membership, Organization, User, UserApp, WebAuthnCredential
-from src.services import account_purge, cm_jobs, cm_waitlist_purge, email_service
+from src.models.oauth import OAuthRedirectDomain, OAuthToken
+from src.models.user import Invitation, Membership, Organization, User, UserApp, WebAuthnCredential
+from src.services import account_deletion, account_purge, cm_jobs, cm_waitlist_purge, email_service
+from src.services import cm_launch as launch
 from src.services.crypto import encrypt_secret
 
 EMAIL = "attente@test.dev"
@@ -66,17 +72,23 @@ def mails(monkeypatch, sent):
 
 
 async def waiting_user(db, email: str = EMAIL, *, days_ago: float = 8, deadline=None, row: bool = True,
-                       **kw) -> User:
-    """Compte inscrit depuis cm par e-mail, jamais confirmé, en liste d'attente, sans rien d'autre."""
+                       step: int = 1, reminded_days_ago=3, row_days_ago=None, **kw) -> User:
+    """Compte inscrit depuis cm par e-mail il y a `days_ago` jours, jamais confirmé, en liste d'attente, sans rien
+    d'autre ; ligne cm_waitlist créée en même temps (sinon il y a `row_days_ago` jours), questionnaire commencé et
+    rappel de confirmation envoyé il y a `reminded_days_ago` jours (None : pas de rappel)."""
+    now = utcnow()
     fields = dict(email=email, name=email.split("@")[0], hashed_password="x", is_active=True, email_verified=False,
-                  auth_source="local", signup_app="cm", created_at=utcnow() - timedelta(days=days_ago))
+                  auth_source="local", signup_app="cm", created_at=now - timedelta(days=days_ago))
     fields.update(kw)
     u = User(**fields)
     db.add(u)
     await db.flush()
     db.add(UserApp(user_id=u.id, app="cm", status="waitlist", role="member"))
     if row:
-        db.add(CmWaitlist(user_id=u.id, step=1, confirm_deadline=deadline))
+        reminded = None if reminded_days_ago is None else now - timedelta(days=reminded_days_ago)
+        created = u.created_at if row_days_ago is None else now - timedelta(days=row_days_ago)
+        db.add(CmWaitlist(user_id=u.id, step=step, confirm_deadline=deadline, confirm_reminded_at=reminded,
+                          created_at=created))
     await db.commit()
     return u
 
@@ -194,6 +206,29 @@ async def _invited(db, user):
     await _add(db, CmGroupShare(group_id=group.id, email=EMAIL.upper(), status="pending"))
 
 
+async def _invitation(db, user):
+    _, team, _ = await _other_team(db)
+    await _add(db, Invitation(organization_id=team.id, email=EMAIL.upper()))
+
+
+async def _shared_to_account(db, user):
+    _, _, group = await _other_team(db)
+    await _add(db, CmGroupShare(group_id=group.id, email="autre@test.dev", user_id=user.id, status="accepted"))
+
+
+def _transfer(status: str = "pending") -> CmTransfer:
+    return CmTransfer(platform="instagram", account_id=1, to_email=EMAIL.upper(), status=status,
+                      expires_at=utcnow() + timedelta(days=14))
+
+
+async def _mcp_client(db, user):
+    client = McpOAuthClient(client_id="client-1", redirect_uris=[])
+    db.add(client)
+    await db.flush()
+    await _add(db, McpOAuthToken(client_pk=client.id, user_id=user.id, family_id="f-1", access_hash="a" * 64,
+                                 access_expires_at=utcnow() + timedelta(hours=1)))
+
+
 async def _instagram(db, user, *, owner: bool):
     other = None if owner else await make_user(db, "omar@test.dev")
     await _add(db, InstagramAccount(owner_user_id=user.id if owner else other.id, connected_by_user_id=user.id,
@@ -251,6 +286,17 @@ EXCLUSIONS = {
                                                                       is_private_email=False, client_id=BUNDLE)),
     "identite_google_reliee": lambda db, u, mp: _add(db, CmGoogleIdentity(user_id=u.id, email="a@gmail.test")),
     "avis_envoye": lambda db, u, mp: _add(db, CmFeedback(user_id=u.id, context="new_post_abandon")),
+    "compte_desactive": lambda db, u, mp: _set(db, u, is_active=False),
+    "partage_par_compte": lambda db, u, mp: _shared_to_account(db, u),
+    "invitation_dans_une_equipe": lambda db, u, mp: _invitation(db, u),
+    "transfert_en_attente": lambda db, u, mp: _add(db, _transfer()),
+    "exception_de_fonctionnalite": lambda db, u, mp: _add(db, CmUserFeature(user_id=u.id, key="assistant",
+                                                                            enabled=True)),
+    "extension_wordpress_jeton": lambda db, u, mp: _add(db, OAuthToken(
+        user_id=u.id, client_id="chapote_wp", refresh_token_hash="h-1", expires_at=utcnow() + timedelta(days=30))),
+    "extension_wordpress_domaine": lambda db, u, mp: _add(db, OAuthRedirectDomain(user_id=u.id, domain="site.test")),
+    "client_mcp": lambda db, u, mp: _mcp_client(db, u),
+    "empreinte_de_l_app": lambda db, u, mp: _add(db, CmBiometricKey(user_id=u.id, secret_hash="0" * 64)),
 }
 
 
@@ -291,3 +337,229 @@ async def test_account_kept_before_its_deadline_or_without_waitlist_row(pg_sessi
     assert await cm_waitlist_purge.purge_due(db) == 0
     assert await exists(db, user_id)
     assert await count(db, User, User.id == user_id, User.deletion_requested_at.is_(None)) == 1
+
+
+async def _closed_at(db, user_id: int):
+    return (await db.execute(select(User.deletion_requested_at, User.is_active).where(User.id == user_id)
+                             .execution_options(populate_existing=True))).one()
+
+
+def _at(monkeypatch, moment):
+    monkeypatch.setattr(cm_waitlist_purge, "utcnow", lambda: moment)
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_old_account_whose_waitlist_row_is_new_has_its_own_seven_days(pg_session, remote, mails, files,
+                                                                            monkeypatch):
+    db = pg_session
+    now = utcnow()
+    u = await waiting_user(db, days_ago=30, row_days_ago=0, step=0, reminded_days_ago=None)
+    user_id = u.id
+
+    _at(monkeypatch, now + timedelta(days=6, hours=23))
+    assert await cm_waitlist_purge.purge_due(db) == 0
+    assert await exists(db, user_id)
+    _at(monkeypatch, now + timedelta(days=7, minutes=1))
+    assert await cm_waitlist_purge.purge_due(db) == 1
+    assert not await exists(db, user_id)
+
+
+# ---------------------------------------------------- prévenu avant la purge ---
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+@pytest.mark.parametrize("case,step,reminded_days_ago,purged", [
+    ("questionnaire_commence_sans_rappel", 1, None, False),
+    ("rappel_il_y_a_moins_de_48_h", 3, 1.9, False),
+    ("rappel_il_y_a_48_h", 1, 2, True),
+    ("questionnaire_pas_commence_sans_rappel", 0, None, True),
+])
+async def test_purge_waits_for_the_reminder_unless_the_questionnaire_was_never_started(
+        pg_session, remote, mails, files, case, step, reminded_days_ago, purged):
+    db = pg_session
+    out, sent = mails
+    u = await waiting_user(db, days_ago=10, step=step, reminded_days_ago=reminded_days_ago)
+    user_id = u.id
+
+    assert await cm_waitlist_purge.purge_due(db) == int(purged)
+    assert await exists(db, user_id) is not purged
+    assert out == [] and sent == []
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+@pytest.mark.parametrize("days_ago", [5.5, 10], ids=["rappel_a_j_moins_2", "echeance_passee_sans_rappel"])
+async def test_reminded_account_becomes_purgeable_two_days_after_its_reminder(pg_session, remote, files, monkeypatch,
+                                                                              days_ago):
+    """Le rappel (cm_launch.confirm_reminders_due) vise les comptes que la purge supprimera deux jours plus tard."""
+    db = pg_session
+    monkeypatch.setattr(launch, "send_account_email", lambda *a, **kw: None)
+    now = utcnow()
+    u = await waiting_user(db, days_ago=days_ago, reminded_days_ago=None)
+    user_id = u.id
+
+    _at(monkeypatch, now)
+    assert await cm_waitlist_purge.purge_due(db) == 0
+    assert await launch.confirm_reminders_due(db, now=now) == 1
+    _at(monkeypatch, now + timedelta(days=1, hours=23))
+    assert await cm_waitlist_purge.purge_due(db) == 0
+    assert await exists(db, user_id)
+    _at(monkeypatch, now + timedelta(days=2, minutes=1))
+    assert await cm_waitlist_purge.purge_due(db) == 1
+    assert not await exists(db, user_id)
+
+
+# ------------------------------------------------------ partages et transferts ---
+
+
+async def _declined_share(db, user):
+    _, _, group = await _other_team(db)
+    await _add(db, CmGroupShare(group_id=group.id, email=EMAIL.upper(), user_id=user.id, status="declined"))
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+@pytest.mark.parametrize("case", ["partage_refuse", "transfert_refuse", "transfert_accepte_ailleurs"])
+async def test_declined_share_or_settled_transfer_does_not_keep_the_account(pg_session, remote, mails, files, case):
+    db = pg_session
+    u = await waiting_user(db)
+    user_id = u.id
+    if case == "partage_refuse":
+        await _declined_share(db, u)
+    else:
+        await _add(db, _transfer("declined" if case == "transfert_refuse" else "accepted"))
+
+    assert await cm_waitlist_purge.purge_due(db) == 1
+    assert not await exists(db, user_id)
+
+
+# ---------------------------------------------------------- revérifications ---
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+@pytest.mark.parametrize("change", [{"email_verified": True}, {"cm_access": "beta"}], ids=["confirme", "acces_donne"])
+async def test_change_between_selection_and_lock_keeps_the_account(pg_session, remote, mails, files, monkeypatch,
+                                                                   change):
+    db = pg_session
+    u = await waiting_user(db)
+    user_id = u.id
+    real = cm_waitlist_purge._candidates
+
+    async def then_changed(session, now, after):
+        ids = await real(session, now, after)
+        await session.execute(update(User).where(User.id == user_id).values(**change))
+        await session.commit()
+        return ids
+
+    monkeypatch.setattr(cm_waitlist_purge, "_candidates", then_changed)
+    assert await cm_waitlist_purge.purge_due(db) == 0
+    assert await _closed_at(db, user_id) == (None, True)
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+@pytest.mark.parametrize("change", [{"email_verified": True}, {"cm_access": "beta"}], ids=["confirme", "acces_donne"])
+async def test_change_during_closing_reopens_the_account(pg_session, remote, mails, files, monkeypatch, caplog,
+                                                         change):
+    db = pg_session
+    out, sent = mails
+    u = await waiting_user(db)
+    user_id = u.id
+    real = account_deletion.close_account
+
+    async def closed_then_changed(session, user):
+        await real(session, user)
+        await session.execute(update(User).where(User.id == user_id).values(**change))
+        await session.commit()
+
+    monkeypatch.setattr(account_deletion, "close_account", closed_then_changed)
+    with caplog.at_level(logging.INFO, logger=cm_waitlist_purge.__name__):
+        assert await cm_waitlist_purge.purge_due(db) == 0
+    assert await _closed_at(db, user_id) == (None, True)
+    assert await count(db, CmWaitlist, CmWaitlist.user_id == user_id) == 1
+    assert "rouvert" in caplog.text and EMAIL not in caplog.text
+    assert await account_purge.purge_due(db) == 0
+    assert await exists(db, user_id)
+    assert out == [] and sent == []
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_candidate_rejected_in_python_does_not_hide_a_later_eligible_one(pg_session, remote, mails, files,
+                                                                               monkeypatch):
+    db = pg_session
+    monkeypatch.setattr(cm_waitlist_purge, "BATCH", 1)
+    team = await waiting_user(db, "equipe@test.dev")
+    team_id = team.id
+    u = await waiting_user(db)
+    user_id = u.id
+    assert team_id < user_id
+    monkeypatch.setattr(settings, "CM_ACCESS_EMAILS", "equipe@test.dev")
+
+    assert await cm_waitlist_purge.purge_due(db) == 1
+    assert await _closed_at(db, team_id) == (None, True)
+    assert not await exists(db, user_id)
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_failed_closing_changes_nothing_and_the_next_accounts_go_on(pg_session, remote, mails, files,
+                                                                          monkeypatch):
+    db = pg_session
+    first = await waiting_user(db, "premier@test.dev")
+    first_id = first.id
+    second = await waiting_user(db)
+    second_id = second.id
+    real = account_deletion.close_account
+
+    async def flaky(session, user):
+        if user.id == first_id:
+            user.is_active = False
+            user.deletion_requested_at = utcnow()
+            await session.flush()
+            raise RuntimeError("panne simulée")
+        await real(session, user)
+
+    monkeypatch.setattr(account_deletion, "close_account", flaky)
+    assert await cm_waitlist_purge.purge_due(db) == 1
+    assert await _closed_at(db, first_id) == (None, True)
+    assert await count(db, CmWaitlist, CmWaitlist.user_id == first_id) == 1
+    assert not await exists(db, second_id)
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_no_time_left_in_the_pass_leaves_the_account_untouched(pg_session, remote, mails, files):
+    db = pg_session
+    u = await waiting_user(db)
+    user_id = u.id
+
+    assert await cm_waitlist_purge.purge_due(db, budget=0) == 0
+    assert await _closed_at(db, user_id) == (None, True)
+    assert await cm_waitlist_purge.purge_due(db) == 1
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_housekeeping_runs_the_closed_accounts_purge_even_if_the_waitlist_purge_fails(pg_session, monkeypatch,
+                                                                                         caplog):
+    db = pg_session
+    calls = []
+
+    async def boom(session):
+        raise RuntimeError("panne simulée avec attente@test.dev")
+
+    async def record(session, *a, **kw):
+        calls.append("account_purge")
+        return 0
+
+    monkeypatch.setattr(cm_waitlist_purge, "purge_due", boom)
+    monkeypatch.setattr(account_purge, "purge_due", record)
+    monkeypatch.setattr(cm_jobs, "_housekeeping_at", 0.0)
+    with caplog.at_level(logging.ERROR, logger=cm_jobs.__name__):
+        await cm_jobs.housekeeping(db)
+    assert calls == ["account_purge"]
+    assert "purge de la liste d'attente en échec (RuntimeError)" in caplog.text and EMAIL not in caplog.text

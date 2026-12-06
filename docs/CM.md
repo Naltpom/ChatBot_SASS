@@ -385,12 +385,15 @@ d'après. `GET /api/cm/launch/me` rend `email_confirmed` ; pour un compte non co
 `null`, et il n'entre ni dans `total`, ni dans `waitlist_count` de `GET /api/cm/launch/status`, ni dans le classement
 « plus rapide que ». Sa ligne reste (visible dans l'administration) et le questionnaire reste possible ; le ticket, la
 relance, l'e-mail d'ouverture et l'annonce aux superadmins attendent la confirmation. Un compte e-mail jamais confirmé
-est supprimé à son échéance de confirmation (`cm_waitlist.confirm_deadline`, sinon création du compte + 7 jours) s'il
-remplit les conditions de [docs/ACCOUNT_DELETION.md](ACCOUNT_DELETION.md) (« Comptes jamais confirmés de la liste
-d'attente de cm »). Deux jours avant, s'il a commencé le questionnaire (`step` ≥ 1), il reçoit un rappel « ton compte
-et ta place seront supprimés », une fois (`confirm_reminded_at`), en français ou en anglais selon `cm_waitlist.lang`,
-avec le lien de confirmation de cm : seulement s'il remplit ces mêmes conditions (rien pour un compte inscrit hors de
-cm, Google, de l'équipe, avec un bot, un achat…, ni quand cm est ouvert à tous ou en maintenance). Dans l'app, l'écran
+est supprimé après son échéance de confirmation (`cm_waitlist.confirm_deadline`, sinon 7 jours après la plus récente
+des deux créations, du compte et de sa ligne) s'il remplit les conditions de
+[docs/ACCOUNT_DELETION.md](ACCOUNT_DELETION.md) (« Comptes jamais confirmés de la liste d'attente de cm »). S'il a
+commencé le questionnaire (`step` ≥ 1), il reçoit deux jours avant l'échéance (ou dès que possible si elle est passée
+sans rappel) un rappel « ton compte et ta place seront supprimés », une fois (`confirm_reminded_at`), en français ou en
+anglais selon `cm_waitlist.lang`, avec le lien de confirmation de cm : seulement s'il remplit ces mêmes conditions deux
+jours plus tard (rien pour un compte inscrit hors de cm, Google, de l'équipe, désactivé, avec un bot, un achat…, ni
+quand cm est ouvert à tous ou en maintenance). Il n'est supprimé que deux jours au moins après ce rappel, jamais sans
+lui. Un compte qui n'a répondu à aucune question (`step` 0) ne reçoit pas de rappel : il est supprimé à l'échéance. Dans l'app, l'écran
 de la liste d'attente montre une carte « Confirmez votre e-mail » (adresse, « Renvoyer le lien », « J'ai confirmé »
 qui relit l'état, message d'erreur réseau si la relecture échoue) à la place du ticket.
 
