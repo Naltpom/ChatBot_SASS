@@ -177,11 +177,13 @@ def _iter_back(video: Path, start: float, t0: float, fps: float):
 
 class Faces:
     """Détecteur de visages : YuNet (réseau ONNX d'opencv_zoo) si possible, sinon Haar (livré avec OpenCV).
-    `detect` rend la place du nez ; `__call__` et `near` rendent (x, y, w, h, score), `near(…, nose=True)` y ajoute le
-    nez."""
+    `detect` rend la place du nez, `landmarks` aussi les coins de la bouche ; `__call__` et `near` rendent
+    (x, y, w, h, score), `near(…, nose=True)` y ajoute le nez."""
 
-    # Haar ne donne pas de repères : place moyenne du bout du nez dans sa boîte d'un visage de face.
+    # Haar ne donne pas de repères : place moyenne du bout du nez et du coin gauche de la bouche dans la boîte d'un
+    # visage de face.
     HAAR_NOSE = (0.5, 0.58)
+    HAAR_MOUTH = (0.35, 0.78)
 
     def __init__(self, threshold: float = 0.7):
         import cv2
@@ -217,6 +219,11 @@ class Faces:
     def detect(self, img, min_size: int = 20) -> list[tuple[float, float, float, float, float, float, float]]:
         """[(x, y, w, h, score, x du nez, y du nez)] en pixels de l'image (BGR). `min_size` : côté minimal (px) d'un
         visage de Haar, plus grand pour moins de faux visages ; YuNet trie par son score."""
+        return [f[:7] for f in self.landmarks(img, min_size)]
+
+    def landmarks(self, img, min_size: int = 20) -> list[tuple[float, ...]]:
+        """Comme `detect`, plus les deux coins de la bouche : [(x, y, w, h, score, x du nez, y du nez, x et y d'un coin,
+        x et y de l'autre)]."""
         h, w = img.shape[:2]
         if self.yn is not None:
             self.yn.setInputSize((w, h))
@@ -224,12 +231,13 @@ class Faces:
             if found is None:
                 return []
             # Ligne YuNet : boîte (0-3), yeux (4-7), nez (8-9), coins de la bouche (10-13), score (14).
-            return [(float(f[0]), float(f[1]), float(f[2]), float(f[3]), float(f[14]), float(f[8]), float(f[9]))
-                    for f in found if f[2] > 4 and f[3] > 4]
+            return [tuple(float(v) for v in (*f[0:4], f[14], *f[8:14])) for f in found if f[2] > 4 and f[3] > 4]
         gray = self.cv2.equalizeHist(self.cv2.cvtColor(img, self.cv2.COLOR_BGR2GRAY))
         found = self.haar.detectMultiScale(gray, scaleFactor=1.1, minNeighbors=5, minSize=(min_size, min_size))
         nx, ny = self.HAAR_NOSE
-        return [(float(x), float(y), float(fw), float(fh), 0.8, float(x + fw * nx), float(y + fh * ny))
+        (lx, my), rx = self.HAAR_MOUTH, 1 - self.HAAR_MOUTH[0]
+        return [(float(x), float(y), float(fw), float(fh), 0.8, float(x + fw * nx), float(y + fh * ny),
+                 float(x + fw * lx), float(y + fh * my), float(x + fw * rx), float(y + fh * my))
                 for x, y, fw, fh in found]
 
 

@@ -523,6 +523,7 @@ def step_render(job: Job, only: str | None = None) -> None:
                             c.pop("ai_review", None)   # nouveau rendu : la relecture du précédent ne vaut plus
                         if status == "running":
                             c.pop("cover", None)       # miniature tirée de l'image du rendu précédent
+                            c.pop("speaker_plan", None)
                         c.update(extra or {})
             job.update(fn)
         mark("running")
