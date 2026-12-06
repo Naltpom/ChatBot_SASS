@@ -167,7 +167,7 @@ def meta_fail(platform: str, acc_id: int, e) -> Exception:
 # --------------------------------------------------------------------------
 
 # Natures de publication connues (= models.cm.POST_KINDS, répété ici pour ne pas importer les modèles).
-KNOWN_KINDS = ("video", "image", "text", "carousel", "story", "audio")
+KNOWN_KINDS = ("video", "image", "text", "carousel", "story", "audio", "poll")
 
 INBOX_SYNC_EVERY = timedelta(minutes=15)   # = cm_inbox.SYNC_EVERY
 

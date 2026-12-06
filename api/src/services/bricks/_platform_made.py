@@ -25,11 +25,18 @@ Adapters = tuple[PlatformAdapter, ...]
 COMMON_PARAMS = ("platform", "kind", "account", "source", "asset", "post", "media_url", "title", "caption", "when",
                  "delay_minutes", "scheduled_at")
 YES_NO = {"no": False, "yes": True}
+# Natures hors de la brique « Publier » : les choix d'un sondage n'ont pas de paramètre de brique.
+UNPUBLISHED_KINDS = ("poll",)
 WORDS = {False: "no", True: "yes"}
 
 
 def unavailable() -> bool:
     return False
+
+
+def publish_kinds(adapter: PlatformAdapter) -> tuple[str, ...]:
+    """Natures de l'adaptateur offertes par la brique « Publier »."""
+    return tuple(k for k in adapter.kinds if k not in UNPUBLISHED_KINDS)
 
 
 def platform_param(adapters: Adapters) -> dict:
@@ -43,9 +50,9 @@ def _prefixed(platform: str, cond: dict) -> dict:
 
 
 def _union(adapter: PlatformAdapter) -> tuple[dict[str, dict], dict[str, list[str]], set[str]]:
-    """Options de toutes les natures d'une plateforme : schéma, natures où chacune existe, noms requis pour chacune
-    de ces natures."""
-    schemas = {k: adapter.options_schema(k) for k in adapter.kinds}
+    """Options de toutes les natures de la brique pour une plateforme : schéma, natures où chacune existe, noms requis
+    pour chacune de ces natures."""
+    schemas = {k: adapter.options_schema(k) for k in publish_kinds(adapter)}
     found: dict[str, dict] = {}
     kinds_of: dict[str, list[str]] = {}
     for kind, schema in schemas.items():
@@ -109,7 +116,7 @@ def _flat(adapter: PlatformAdapter) -> tuple[dict, list[str]]:
     needed: list[str] = []
     for name, sub in options.items():
         cond: dict[str, Any] = {"platform": p}
-        if len(kinds_of[name]) < len(adapter.kinds):
+        if len(kinds_of[name]) < len(publish_kinds(adapter)):
             cond["kind"] = kinds_of[name]
         inner = sub.get("x-show-if", {})
         cond.update(_prefixed(p, {k: _word(v) if k in yes_no else v for k, v in inner.items()}))
@@ -168,9 +175,11 @@ def options_from_params(platform: str, params: dict) -> dict:
     """Options d'une cible tirées des paramètres à plat : les `<platform>_<clé>` offerts à une exécution
     automatique pour la nature `params["kind"]`, sans le préfixe, Non/Oui rendus en booléen (autre valeur : None,
     refusée par `normalize_options`), seulement ceux que leurs conditions internes montrent. Une option restreinte
-    par `unattended_options` absente prend sa valeur permise par défaut. Plateforme inconnue, nature hors de ses
-    `kinds` ou valeur montrée hors de la restriction : ValueError."""
+    par `unattended_options` absente prend sa valeur permise par défaut. Plateforme inconnue, nature hors de
+    `publish_kinds` ou valeur montrée hors de la restriction : ValueError."""
     adapter = platforms.get(platform)
+    if params.get("kind") not in publish_kinds(adapter):
+        raise ValueError(f"{platform} : nature {params.get('kind')!r} hors de {publish_kinds(adapter)}")
     props = adapter.options_schema(params.get("kind"))["properties"]
     found, _, required = _union(adapter)
     options = _unattended(adapter, found)
@@ -184,11 +193,11 @@ def options_from_params(platform: str, params: dict) -> dict:
 def unattended_reused(platform: str, kind: str, reused: dict) -> dict:
     """Réglages repris d'une cible précédente ramenés à ce qu'une exécution automatique peut publier : valeur
     absente ou hors de `unattended_options` remplacée par la valeur permise par défaut, options que la restriction
-    rend impossibles ou que leurs conditions masquent retirées. Nature hors des `kinds` : options de toutes les
-    natures (la cible sera refusée par `add_targets`)."""
+    rend impossibles ou que leurs conditions masquent retirées. Nature hors de `publish_kinds` : options de toutes les
+    natures de la brique (la cible sera refusée par `add_targets` ou par le contrôle de la brique)."""
     adapter = platforms.get(platform)
     found, _, _ = _union(adapter)
-    props = adapter.options_schema(kind)["properties"] if kind in adapter.kinds else found
+    props = adapter.options_schema(kind)["properties"] if kind in publish_kinds(adapter) else found
     return _kept(adapter, props, _unattended(adapter, found), dict(reused), refuse=False)
 
 

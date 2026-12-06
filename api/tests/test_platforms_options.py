@@ -63,6 +63,7 @@ EXCEPTIONS = {
     ("instagram", "collaborators"): "3 au plus",
     ("threads", "text"): "longueur comptée par threads_len (un emoji compte pour plusieurs)",
     ("threads", "alt_text"): "tronqué à 1000 caractères, jamais refusé",
+    ("threads", "poll_choices"): "longueur comptée par threads_len, refusée par kind_refused",
     ("tiktok", "cover_timestamp_ms"): "négatif ramené à 0",
     ("instagram", "thumb_offset_ms"): "négatif ramené à 0",
     ("threads", "topic_tag"): "50 caractères comptés après le retrait du « # » de tête",
@@ -81,6 +82,7 @@ EXPECTED_KEYS = {
     ("threads", "image"): {"text", "reply_control", "topic_tag", "crossreshare_to_ig", "alt_text"},
     ("threads", "text"): {"text", "reply_control", "topic_tag", "crossreshare_to_ig", "link"},
     ("threads", "carousel"): {"text", "reply_control", "topic_tag", "crossreshare_to_ig"},
+    ("threads", "poll"): {"text", "reply_control", "topic_tag", "crossreshare_to_ig", "poll_choices"},
     ("facebook", "video"): {"description", "format", "title"},
     ("facebook", "image"): {"description"},
     ("facebook", "text"): {"description", "link"},
@@ -226,7 +228,7 @@ def test_constraints_refused_with_current_message(name, key):
     if "maxLength" in s and (name, key) != ("threads", "alt_text"):
         assert _refused(name, _with(name, s, **{key: "a" * (s["maxLength"] + 1)})) == TOO_LONG[(name, key)]
     item_max = s.get("items", {}).get("maxLength")
-    if item_max is not None:
+    if item_max is not None and (name, key) != ("threads", "poll_choices"):
         assert _refused(name, _with(name, s, **{key: ["a" * (item_max + 1)]})) == TOO_LONG[(name, key)]
     if "enum" in s and (name, key) != ("tiktok", "privacy_level"):
         assert _refused(name, _with(name, s, **{key: "hors_liste"})) == OUT_OF_ENUM[(name, key)]
@@ -238,7 +240,7 @@ def test_constraints_refused_with_current_message(name, key):
 def test_constraint_tables_cover_schema():
     too_long = {(n, k) for n, k in OPTION_CASES
                 if "maxLength" in (s := _schema_of(n, k)) or "maxLength" in s.get("items", {})}
-    assert too_long - {("threads", "alt_text")} == set(TOO_LONG)
+    assert too_long - {("threads", "alt_text"), ("threads", "poll_choices")} == set(TOO_LONG)
     assert {(n, k) for n, k in OPTION_CASES if "enum" in _schema_of(n, k)} - {("tiktok", "privacy_level")} \
         == set(OUT_OF_ENUM)
     assert set(EXCEPTIONS) <= set(OPTION_CASES)
@@ -297,6 +299,13 @@ def test_exception_threads_text_emoji_length():
 def test_exception_threads_alt_text_truncated():
     max_len = _schema_of("threads", "alt_text")["maxLength"]
     assert _normalize("threads", {"alt_text": "a" * (max_len + 1)})["alt_text"] == "a" * max_len
+
+
+def test_exception_threads_poll_choices_refused_by_kind_refused():
+    item_max = _schema_of("threads", "poll_choices")["items"]["maxLength"]
+    options = _normalize("threads", {"text": "Question ?", "poll_choices": ["a" * (item_max + 1), "b"]})
+    assert platforms.get("threads").kind_refused(ACC, "poll", options) == \
+        f"Threads : choix du sondage trop long ({th.POLL_CHOICE_MAX} caractères maximum)."
 
 
 def test_exception_threads_topic_hash_not_counted():

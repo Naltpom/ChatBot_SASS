@@ -1,24 +1,13 @@
 """Adaptateur Threads : ce qui distingue Threads des autres plateformes de Chapote CM.
 
-Textes, images, vidéos et carrousels (2 à 20 éléments) ; réponses sous les publications (lire, répondre,
-masquer) ; rappels Meta (désautorisation, suppression des données) vérifiés avec la clé de l'app Threads.
-
-Code repris tel quel (mêmes appels, mêmes messages, même ordre des contrôles et des effets) depuis :
-- cm_service : branches threads de account_name (ancienne branche « sinon »), account_slug, account_avatar
-  (« sinon »), stats_available, can_publish, account_view, account_status, normalize_options, check_video_for,
-  check_image_for ; `threads_len` (ré-exporté là-bas) ; `_sync_threads` ;
-- cm_jobs : `_dispatch_threads`, `_threads_carousel`, `_share_to_ig`, `_share_to_ig_notice`, `_follow_threads`,
-  partie Threads de `refresh_instagram_tokens` ;
-- cm_inbox : branches threads de `capabilities`, `comment_out` (profil), `_is_own`, `_th_item`, `_sync_video`,
-  `_token`, `act` (code PENDING, réponse, masquage), `unhide` ;
-- routeurs et services : services/cm_posts._plan_targets (texte vide, taille d'image), routers/cm_meta (`_signed_user` : clé de
-  l'app Threads via th.parse_signed_request, `_revoke_meta_user` : profil effacé, `remove_threads` : avertissement).
+Textes, images, vidéos, carrousels (2 à 20 éléments) et sondages (texte et 2 à 4 choix) ; réponses sous les
+publications (lire, répondre, masquer) ; rappels Meta (désautorisation, suppression des données) vérifiés avec la
+clé de l'app Threads.
 
 Client Meta (`threads_service`, sur meta_graph) appelé par attribut de module : les tests remplacent
 meta_graph._transport (et peuvent remplacer n'importe quel `th.*`). cm_service, cm_jobs et cm_inbox sont importés
 dans les fonctions (cycles d'import) et leurs valeurs (CONTAINER_TIMEOUT, DISPATCHING_TIMEOUT, fail_target…) relues
-au moment de l'appel. Journalisation : mêmes messages, même logger (`src.services.cm_jobs`) ; jamais de jeton
-(seulement `e.log_ref()`).
+au moment de l'appel. Journalisation : logger `src.services.cm_jobs` ; jamais de jeton (seulement `e.log_ref()`).
 """
 import logging
 import re
@@ -27,7 +16,8 @@ from typing import Any, Optional
 
 from sqlalchemy import select
 
-from src.models.cm import POST_KIND_CAROUSEL, POST_KIND_IMAGE, POST_KIND_TEXT, POST_KIND_VIDEO, T_PUBLISHING, ThreadsAccount
+from src.models.cm import (POST_KIND_CAROUSEL, POST_KIND_IMAGE, POST_KIND_POLL, POST_KIND_TEXT, POST_KIND_VIDEO,
+                           T_PUBLISHING, ThreadsAccount)
 from src.services import threads_service as th
 from src.services.platforms import options as opt
 from src.services.platforms.base import Fail, PlatformAdapter, _bool, _link, _slugify, _with_hashtags, bad, meta_fail
@@ -94,7 +84,7 @@ class Adapter(PlatformAdapter):
     name_cols = ("username", "name", "threads_user_id")
     model = ThreadsAccount
     service = th
-    kinds = ("video", "image", "text", "carousel")
+    kinds = ("video", "image", "text", "carousel", "poll")
     reusable_options = ("reply_control", "crossreshare_to_ig")
     carousel_max = th.CAROUSEL_MAX
     error_name = "ThreadsError"
@@ -159,8 +149,36 @@ class Adapter(PlatformAdapter):
         if len(set(re.findall(r"https?://\S+", text)) | ({link} if link else set())) > th.LINKS_MAX:
             raise bad(f"Threads : {th.LINKS_MAX} liens au plus par publication.")
         alt = str(o.get("alt_text") or "").strip()[:1000] or None
+        choices = o.get("poll_choices")
+        if choices is not None:
+            if not isinstance(choices, list) or not all(isinstance(c, str) for c in choices):
+                raise bad("Threads : les choix du sondage sont une liste de textes.")
+            choices = [c.strip() for c in choices]
         return {"text": text, "reply_control": reply_control, "topic_tag": topic or None, "link": link, "alt_text": alt,
-                "crossreshare_to_ig": _bool(o.get("crossreshare_to_ig"))}
+                "crossreshare_to_ig": _bool(o.get("crossreshare_to_ig")),
+                **({"poll_choices": choices} if choices is not None else {})}
+
+    def kind_refused(self, acc, kind: str, options: dict) -> Optional[str]:
+        """Sondage : 2 à 4 choix de 1 à 25 caractères et un texte, sans lien ni texte alternatif ; choix de sondage
+        refusés sur les autres natures."""
+        o = options or {}
+        choices = o.get("poll_choices")
+        if kind != POST_KIND_POLL:
+            return "Threads : les choix de sondage ne vont que sur un sondage." if choices is not None else None
+        choices = choices or []
+        if not th.POLL_CHOICES_MIN <= len(choices) <= th.POLL_CHOICES_MAX:
+            return f"Threads : un sondage compte de {th.POLL_CHOICES_MIN} à {th.POLL_CHOICES_MAX} choix."
+        if any(not c for c in choices):
+            return "Threads : un choix du sondage est vide."
+        if any(threads_len(c) > th.POLL_CHOICE_MAX for c in choices):
+            return f"Threads : choix du sondage trop long ({th.POLL_CHOICE_MAX} caractères maximum)."
+        if not o.get("text"):
+            return "Threads : écrivez la question du sondage."
+        if o.get("link"):
+            return "Threads : pas de lien joint à un sondage."
+        if o.get("alt_text"):
+            return "Threads : pas de texte alternatif sur un sondage."
+        return None
 
     def options_schema(self, kind: str) -> dict:
         return opt.assemble(kind, self.kinds, {
@@ -176,7 +194,9 @@ class Adapter(PlatformAdapter):
             "alt_text": opt.text("Texte alternatif", "Alt text", 1000),
             "crossreshare_to_ig": opt.flag("Partager aussi en story Instagram", "Also share as an Instagram story",
                                            False),
-        }, only={"link": (POST_KIND_TEXT,), "alt_text": (POST_KIND_IMAGE, POST_KIND_VIDEO)})
+            "poll_choices": opt.texts("Choix du sondage", "Poll choices", th.POLL_CHOICE_MAX),
+        }, required=("poll_choices",), only={"link": (POST_KIND_TEXT,), "alt_text": (POST_KIND_IMAGE, POST_KIND_VIDEO),
+                                             "poll_choices": (POST_KIND_POLL,)})
 
     def check_video(self, acc, mime: str, duration: float, size: int) -> Optional[str]:
         if mime not in th.ALLOWED_MIME:
@@ -204,8 +224,9 @@ class Adapter(PlatformAdapter):
         return None
 
     async def dispatch(self, db, t, post) -> None:
-        """Ancien cm_jobs._dispatch_threads : conteneur TEXT / IMAGE / VIDEO avec le lien signé (publié par le
-        suivi quand il est prêt) ; carrousel : conteneurs des éléments d'abord (CAROUSEL créé par le suivi)."""
+        """Conteneur TEXT / IMAGE / VIDEO avec le lien signé (publié par le suivi quand il est prêt) ; sondage :
+        conteneur TEXT avec poll_attachment ; carrousel : conteneurs des éléments d'abord (CAROUSEL créé par le
+        suivi)."""
         from src.services import cm_service as cm
         acc = await db.get(ThreadsAccount, t.account_id)
         if acc is None or acc.revoked_at is not None:
@@ -215,6 +236,8 @@ class Adapter(PlatformAdapter):
         if not th.can_publish(acc):
             raise Fail("scope_missing", th.ERROR_MESSAGES["scope_missing"])
         o = t.options or {}
+        if post.kind == POST_KIND_POLL and (err := self.kind_refused(acc, post.kind, o)):
+            raise Fail("poll_invalid", err)
         try:
             token = await th.valid_token(db, acc)
             try:
@@ -232,6 +255,9 @@ class Adapter(PlatformAdapter):
             if post.kind == POST_KIND_TEXT:
                 container = await th.create_container(token, acc.threads_user_id, media_type="TEXT",
                                                       link_attachment=o.get("link"), **common)
+            elif post.kind == POST_KIND_POLL:
+                container = await th.create_container(token, acc.threads_user_id, media_type="TEXT",
+                                                      poll_attachment=o.get("poll_choices"), **common)
             elif post.kind == POST_KIND_IMAGE:
                 container = await th.create_container(token, acc.threads_user_id, media_type="IMAGE",
                                                       image_url=cm.media_url(t, post.mime_type),
