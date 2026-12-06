@@ -481,3 +481,19 @@ def test_failed_montage_without_facecam_is_blur_until_a_montage_succeeds(pc, mon
     c1, montages, layouts = _facecam_run(monkeypatch, "compose", fails=1, passes=2)
     assert montages == ["c1", "c1"] and layouts == ["compose"]
     assert c1["composition"]["template"] == "facecam_bas" and "montage_fallback" not in c1
+
+
+def test_failed_montage_of_a_whole_twitch_clip_is_blur(pc, monkeypatch):
+    """Clip Twitch entier (aucun réglage par clip) dont le montage rate : fond flou et trace, jamais « auto »."""
+    from src.protocut import analyze, montage, pipeline, store
+    jid = _auto_job()
+    store.update_job(jid, lambda j: j.update(source={"kind": "twitch_clip", "duration": 12}, media={"duration": 12}))
+
+    def fail(*args, **kwargs):
+        raise analyze.AnalyzeError(FALLBACK_ERROR)
+    monkeypatch.setattr(montage, "for_clip", fail)
+    pipeline.step_analyze(pipeline.Job(jid))
+    pipeline.step_montage(pipeline.Job(jid))
+    c1 = store.raw_job(jid)["clips"][0]
+    assert "Twitch entier" in c1["reason"] and "ai_settings" not in c1 and c1["layout"] == "blur"
+    assert c1["montage_fallback"] == {"layout": "blur", "template": None, "error": FALLBACK_ERROR}

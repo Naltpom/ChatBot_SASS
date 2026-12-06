@@ -177,8 +177,36 @@ def test_topic_offscreen_on_a_crop_uses_the_clip_layers_first():
     assert framing.topic_fix(clip, {}, TOPIC, SAFE) == {"layout": "compose"}
 
 
+LOST = [{"kind": "subject_lost", "detail": "Suivi perdu.", "layer": lid} for lid in ("l1", "l2")]
+
+
+@pytest.mark.parametrize("framing_asked, problems", [("auto", TOPIC), ("keep", TOPIC + LOST)],
+                         ids=["claude-auto", "suivi-perdu"])
+def test_topic_offscreen_on_a_clip_leaving_its_layers_takes_the_safe_framing(framing_asked, problems):
+    """Clip sans facecam déjà en calques que la correction ramène en recadrage (demandé par Claude, ou suivi perdu de
+    tous ses calques) : cadrage sûr, jamais `{"layout": "compose"}` qui le remettrait au même rendu."""
+    from src.protocut import review
+    clip = {"layout": "compose", "composition": {"layers": [{"id": "l1"}, {"id": "l2"}]}}
+    fix = {"style": "keep", "sub_bottom": -1, "hook_top": -1, "framing": framing_asked, "remove_layers": []}
+    blur = framing.safe_framing(None, 16 / 9)
+    fixed = review.fix_patch(clip, fix, problems, blur)
+    assert fixed == {"layout": "auto"}
+    assert framing.topic_fix(clip, fixed, problems, blur) == {"layout": "blur"}
+
+
+def test_topic_fix_leaves_out_the_framing_the_clip_already_has():
+    """Clip sans facecam déjà en « blur » que Claude veut remettre en « auto » : le cadrage sûr est celui qu'il a, le
+    patch est vide et aucun nouveau rendu identique n'est lancé."""
+    blur = framing.safe_framing(None, 16 / 9)
+    assert framing.topic_fix({"layout": "blur"}, {"layout": "auto"}, TOPIC, blur) == {}
+    assert framing.topic_fix({"layout": "blur"}, {"layout": "auto", "style": "sobre"}, TOPIC, blur) == {"style": "sobre"}
+    assert framing.topic_fix(SAFE, {"layout": "auto"}, TOPIC, SAFE) == {}
+    on_template = {"layout": "compose", "composition": {"template": "facecam_haut", "layers": [{"id": "l1"}]}}
+    assert framing.topic_fix(on_template, {"layout": "auto"}, TOPIC, SAFE) == {"composition": SAFE["composition"]}
+
+
 @pytest.mark.parametrize("clip, patch, problems", [
-    ({"layout": "blur"}, {}, TOPIC),                                   # vidéo entière déjà
+    ({"layout": "blur"}, {}, TOPIC),                                 # vidéo entière déjà
     ({"layout": "compose", "composition": {"layers": [{"id": "l1"}]}}, {}, TOPIC),
     ({"layout": "auto"}, {"layout": "blur"}, TOPIC),                   # la correction de Claude quitte le recadrage
     ({"layout": "auto"}, {}, [{"kind": "face_cut", "detail": "Visage coupé."}]),

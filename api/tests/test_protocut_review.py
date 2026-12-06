@@ -190,7 +190,7 @@ def test_fix_patch_bounds_and_layers():
 
 def test_fix_patch_on_a_facecam_clip():
     """Clip facecam : un recadrage demandé par Claude est ignoré ; dernier calque retiré → cadrage sûr donné (« blur »
-    sans lui), jamais « auto »."""
+    sans lui), jamais « auto », et aucun changement si le clip est déjà sur ce cadrage sûr."""
     from src.protocut import framing, review
     comp = {"template": "incrustation", "layers": [{"id": "l1", "track": True}, {"id": "l2"}]}
     clip = {"layout": "compose", "composition": comp, "sub_bottom": 0.7, "ai_settings": {"facecam": FACECAM}}
@@ -204,6 +204,9 @@ def test_fix_patch_on_a_facecam_clip():
     assert review.changes(clip, patch) == {"template": "facecam_haut"}
     assert review.fix_patch(clip, {**KEEP, "remove_layers": ["l1", "l2"]}, []) == {"layout": "blur"}
     assert review.fix_patch(clip, {**KEEP, "framing": "auto", "remove_layers": ["l1", "l2"]}, []) == {"layout": "blur"}
+    on_safe = {**clip, "composition": safe["composition"]}
+    ids = [lay["id"] for lay in safe["composition"]["layers"]]
+    assert review.fix_patch(on_safe, {**KEEP, "remove_layers": ids}, [], safe) == {}
 
 
 def test_review_request_has_clip_text_screen_and_facecam(pc, monkeypatch, media):

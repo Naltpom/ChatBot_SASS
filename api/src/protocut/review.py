@@ -203,8 +203,9 @@ def fix_patch(clip: dict, fix: dict, problems: list[dict], safe: Optional[dict] 
                 patch["composition"] = {**comp, "layers": keep}
             elif facecam:
                 patch.update(safe or {"layout": "blur"})
-                if patch["layout"] == (clip.get("layout") or "auto"):
-                    del patch["layout"]
+                for key, now in (("layout", clip.get("layout") or "auto"), ("composition", comp)):
+                    if patch.get(key) == now:
+                        del patch[key]
             else:
                 patch["layout"] = "auto"
     return patch

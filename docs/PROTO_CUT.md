@@ -247,12 +247,14 @@ Absente ou fausse : comportement inchangé (réglages envoyés respectés, aucun
   de ce clip, seconde relecture ; jamais un deuxième nouveau rendu, même après une coupure (`ai_review.pending`
   pendant la correction).
   - **`topic_offscreen` sur un clip qui reste en recadrage** (`auto`, `center`, `left`, `right`) après la correction
-    de Claude : la correction passe sur les calques du clip s'il en a (`layout` `compose`), sinon sur le cadrage sûr du
-    montage raté ; sans appel de montage en plus.
+    de Claude : la correction passe sur les calques du clip s'il en a et n'y est pas déjà (`layout` `compose`), sinon
+    sur le cadrage sûr du montage raté ; sans appel de montage en plus. Un `layout` ou une `composition` que le clip a
+    déjà est retiré de la correction : vide, elle ne lance aucun nouveau rendu (`fixed` faux).
     `changes.layout` note le nouveau cadrage, `changes.template` le modèle posé quand ses calques ne sont pas ceux du
     clip.
   - **Clip facecam** : un cadrage `auto`, `center`, `left` ou `right` proposé par Claude est ignoré ; le dernier calque
-    retiré (suivi perdu, ou demandé par Claude dans `remove_layers`) donne le cadrage sûr au lieu de `auto`.
+    retiré (suivi perdu, ou demandé par Claude dans `remove_layers`) donne le cadrage sûr au lieu de `auto` (aucune
+    correction s'il est déjà celui du clip).
 - **`clip.ai_review`** : `{ok, problems: [{kind, detail}], fixed, reviews, changes}` ; `kind` ∈ `face_cut` |
   `sub_on_face` | `sub_on_text` | `app_zone` | `empty_band` | `subject_lost` | `topic_offscreen` | `other` ; `fixed` =
   une correction a été rendue ; `reviews` = 1 ou 2 ; `changes` = réglages changés (`removed_layers` pour les calques

@@ -5,7 +5,7 @@ Un recadrage (auto, center, left, right) garde une bande verticale de la source 
 donc la facecam, et ce dont on parle à l'écran sort du cadre. Un clip facecam passe donc en montage par calques.
 
 La relecture qui signale `topic_offscreen` (ce dont on parle n'est sur aucune image) sur un recadrage le corrige sans
-autre appel à Claude : montage par calques du clip s'il en a un, sinon cadrage sûr.
+autre appel à Claude : montage par calques du clip s'il en a un et n'y est pas déjà, sinon cadrage sûr.
 
 Signal facecam d'un clip (`clip.ai_settings.facecam`) : {"value": bool, "reason": str, "boxes": [[x, y, w, h], …]}
 (boîtes du visage repéré, en parts de l'image, seulement quand le repérage l'a vu).
@@ -128,12 +128,19 @@ def fallback(clip: dict, ratio: float, error: str) -> dict:
 
 def topic_fix(clip: dict, patch: dict, problems: list[dict], safe: dict) -> dict:
     """Correction de la relecture (`patch`, review.fix_patch) complétée pour un problème `topic_offscreen` : si le clip
-    reste en recadrage (GUARDED_FRAMINGS) après `patch`, il passe sur ses calques s'il en a, sinon sur `safe` (champs de
-    safe_framing). Rend le patch complété, `patch` lui-même si rien ne change."""
+    reste en recadrage (GUARDED_FRAMINGS) après `patch`, il passe sur ses calques s'il en a et n'y est pas déjà, sinon
+    sur `safe` (champs de safe_framing) : un clip déjà en calques qui les quitte n'y serait que remis, au même rendu.
+    Rend le patch complété sans les `layout` et `composition` que le clip a déjà : vide s'il ne change rien, pour ne
+    pas lancer un nouveau rendu identique."""
     if not any(p.get("kind") == "topic_offscreen" for p in problems):
-        return patch
+        return _changed(clip, patch)
     if patch.get("layout", clip.get("layout") or "auto") not in GUARDED_FRAMINGS:
-        return patch
-    if (clip.get("composition") or {}).get("layers"):
-        return {**patch, "layout": "compose"}
-    return {**patch, **safe}
+        return _changed(clip, patch)
+    if clip.get("layout") != "compose" and (clip.get("composition") or {}).get("layers"):
+        return _changed(clip, {**patch, "layout": "compose"})
+    return _changed(clip, {**patch, **safe})
+
+
+def _changed(clip: dict, patch: dict) -> dict:
+    current = {"layout": clip.get("layout") or "auto", "composition": clip.get("composition")}
+    return {k: v for k, v in patch.items() if k not in current or v != current[k]}
