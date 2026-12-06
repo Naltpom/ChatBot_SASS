@@ -1,4 +1,4 @@
-// Proto Cut : page d'un projet (/clip-maker/:id). Avancement étape par étape (rafraîchi toutes les 2 s),
+// Clip Maker : page d'un projet (/clip-maker/:id). Avancement étape par étape (rafraîchi toutes les 2 s),
 // fiche et courbe d'audience de la vidéo, résumé de Claude, clips (lecture, téléchargement MP4, projet HyperFrames,
 // légende à copier, retouche des bornes / accroche / style / cadrage puis nouveau rendu), clip choisi à la main dans
 // la transcription, nouvelle sélection avec une autre consigne ; relecture, miniature et programmation automatique.
@@ -6,7 +6,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { confirmDialog } from '../components/confirm'
 import { Icon, Msg, Seg, Sheet, Skeleton } from '../components/ui'
-import { BackTo, Pill, Progress, errorText, useAdmin } from '../pages/admin/shared'
+import { Pill, Progress, errorText, useAdmin } from '../pages/admin/shared'
 import * as api from './api'
 import type { Clip, Job, Layout, Options, Segment, Style } from './api'
 import { LAYOUT_LABEL, STEPS, STYLE_LABEL, busy, fmtSize, fmtTime, originLabel, postText, scoreTone } from '../core/clip.ts'
@@ -15,12 +15,22 @@ import {
   publicationLine, publicationPill, publicationShown, rangePick, segInClip, segmentSpan, stepperClamp,
 } from '../core/clip-jobs.ts'
 import { DEFAULT_PLACEMENT } from '../core/clip-editor.ts'
+import { claudeReady } from '../core/clip-access.ts'
 import { AiClipStatus, CostCard, Heatmap, OptionsForm, ScheduleButton, SourceCard, StylePreview, useAutoSchedule, usePoll } from './parts'
 import Editor from './Editor'
 import './protocut.css'
 
 const fill = (text: string, vars: Record<string, string | number>) => text.replaceAll(/\{(\w+)\}/g, (m, k) => k in vars ? String(vars[k]) : m)
 const fmtWhen = (iso: string) => new Date(iso).toLocaleString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
+
+/** Fil d'Ariane vers la liste des projets ; sur téléphone, la flèche de la barre du haut fait de même. */
+function Crumbs() {
+  return (
+    <nav className="adm-crumbs only-desktop" aria-label="Fil d’Ariane">
+      <Link to="/clip-maker">Clip Maker</Link><Icon name="right" size={14} /><Link to="/clip-maker?onglet=projets">Projets</Link>
+    </nav>
+  )
+}
 
 export default function ProtoCutJob() {
   const { id = '' } = useParams()
@@ -33,7 +43,7 @@ export default function ProtoCutJob() {
   const [place, setPlace] = useState<{ sub_bottom: number; sub_side: number; hook_top: number }>(DEFAULT_PLACEMENT)
   const [hasKey, setHasKey] = useState(true)
   useEffect(() => {
-    run(api.getSettings).then(s => { setPlace({ sub_bottom: s.sub_bottom, sub_side: s.sub_side, hook_top: s.hook_top }); setHasKey(s.has_key) }).catch(() => {})
+    run(api.getSettings).then(s => { setPlace({ sub_bottom: s.sub_bottom, sub_side: s.sub_side, hook_top: s.hook_top }); setHasKey(claudeReady(s)) }).catch(() => {})
   }, [run])
   const load = useCallback(() => run(() => api.getJob(id)).then(j => { setJob(j); setErr('') }).catch(e => setErr(errorText(e))), [run, id])
   useEffect(() => { load() }, [load])
@@ -48,7 +58,7 @@ export default function ProtoCutJob() {
     try { await run(() => api.deleteJob(id)); nav('/clip-maker?onglet=projets') } catch (e) { setActionErr(errorText(e)) }
   }
 
-  if (err && !job) return <div className="pc col"><BackTo to="/clip-maker?onglet=projets" label="Proto Cut" /><Msg kind="err">{err}</Msg></div>
+  if (err && !job) return <div className="pc col"><Crumbs /><Msg kind="err">{err}</Msg></div>
   if (!job) return <div className="pc col"><Skeleton h={120} /><Skeleton h={300} /></div>
   const { label, tone } = STATUS_PILL[job.status] ?? { label: job.status, tone: 'muted' }
   const working = busy(job.status)
@@ -56,7 +66,7 @@ export default function ProtoCutJob() {
   const studio = isStudio(job)
   return (
     <div className="pc col" style={{ gap: 16 }}>
-      <BackTo to="/clip-maker?onglet=projets" label="Proto Cut" />
+      <Crumbs />
       <SourceCard source={job.source} thumb={job.has_thumb ? api.thumbUrl(job.id) : null}>
         <span className="row" style={{ gap: 8 }}>
           <Pill tone={tone} dot>{label}</Pill>

@@ -1,6 +1,7 @@
-"""Proto Cut : prototype « une longue vidéo → plusieurs clips verticaux sous-titrés » (cm.chapote.fr/admin/proto-cut).
+"""Proto Cut : prototype « une longue vidéo → plusieurs clips verticaux sous-titrés » (cm.chapote.fr/clip-maker).
 
-Domaine à part, réservé aux superadmins (démos auprès de créateurs avant un vrai produit). Rien ici n'est utilisé par
+Domaine à part, ouvert sur invitation à qui a l'app Clip, réglages aux admins de CM (démos auprès de créateurs avant
+un vrai produit ; accès et limites : docs/PROTO_CUT.md). Rien ici n'est utilisé par
 le reste de cm, et rien du reste de cm n'en dépend : pas de table en base (fichiers JSON dans PROTO_CUT_DIR), pas de
 réglage dans core/config.py (variables lues ici), un routeur (`router.py`) branché sur /api/cm/admin/proto-cut.
 

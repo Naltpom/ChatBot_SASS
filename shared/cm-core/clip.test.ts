@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { CLIP_BASE, IMPORT_MAX_FAILS, THEMES, ago, clipFilePath, importRetryDelay, proxyPath, thumbPath, captionAt, captionHits, cropFrac, snapTime, fmtUsd, modelOption, themeQuery, autoClips, durationIndex, fmtCount, fmtTime, heatmapPath, isFreeLicense, licenseLabel, looksLikeUrl, originLabel, postText, scoreTone } from './clip.ts'
+import { CLIP_BASE, IMPORT_MAX_FAILS, THEMES, ago, clipFilePath, importRetryDelay, proxyPath, thumbPath, captionAt, captionHits, cropFrac, snapTime, costUsd, fmtUsd, modelOption, themeQuery, autoClips, durationIndex, fmtCount, fmtTime, heatmapPath, isFreeLicense, licenseLabel, looksLikeUrl, originLabel, postText, scoreTone } from './clip.ts'
 
 test('fmtTime', () => {
   assert.equal(fmtTime(75), '1:15')
@@ -58,6 +58,13 @@ test('thèmes et ancienneté', () => {
   assert.equal(ago('2026-12-02T09:00:00Z', now), 'il y a 3 h')
   assert.equal(ago('2026-11-28T12:00:00Z', now), 'il y a 4 j')
   assert.equal(ago(null, now), '')
+})
+
+test('costUsd : montant d’un coût, absent pour un invité', () => {
+  assert.equal(costUsd({ id: 'c1', usd: 0.24, model: 'claude-haiku-5-5' }), 0.24)
+  assert.equal(costUsd({ id: 'c1', usd: 0, model: 'claude-haiku-5-5' }), 0)
+  assert.equal(costUsd({ id: 'c1' } as { usd?: number }), null)
+  assert.equal(costUsd(null), null)
 })
 
 test('fmtUsd et modèles', () => {

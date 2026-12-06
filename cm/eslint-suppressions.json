@@ -9,11 +9,6 @@
       "count": 2
     }
   },
-  "src/components/ActionMenu.tsx": {
-    "react-hooks/refs": {
-      "count": 1
-    }
-  },
   "src/components/CommentCard.tsx": {
     "react-hooks/set-state-in-effect": {
       "count": 1
@@ -29,31 +24,17 @@
       "count": 1
     }
   },
-  "src/components/GoogleButton.tsx": {
-    "react-hooks/refs": {
-      "count": 2
-    }
-  },
   "src/components/InboxSort.tsx": {
-    "react-hooks/refs": {
-      "count": 1
-    },
     "react-hooks/set-state-in-effect": {
       "count": 3
     }
   },
   "src/components/InboxViews.tsx": {
-    "react-hooks/refs": {
-      "count": 3
-    },
     "react-hooks/set-state-in-effect": {
       "count": 3
     }
   },
   "src/components/KeywordRules.tsx": {
-    "react-hooks/refs": {
-      "count": 3
-    },
     "react-hooks/set-state-in-effect": {
       "count": 7
     }
@@ -88,11 +69,6 @@
       "count": 2
     }
   },
-  "src/components/ui.tsx": {
-    "react-hooks/refs": {
-      "count": 1
-    }
-  },
   "src/landing/Demo.tsx": {
     "react-hooks/set-state-in-effect": {
       "count": 1
@@ -100,11 +76,6 @@
   },
   "src/main.tsx": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 1
-    }
-  },
-  "src/pages/AccountSheet.tsx": {
-    "react-hooks/refs": {
       "count": 1
     }
   },
@@ -117,9 +88,6 @@
     }
   },
   "src/pages/AccountsBulk.tsx": {
-    "react-hooks/refs": {
-      "count": 1
-    },
     "react-hooks/set-state-in-effect": {
       "count": 2
     }
@@ -135,9 +103,6 @@
     }
   },
   "src/pages/Comments.tsx": {
-    "react-hooks/refs": {
-      "count": 1
-    },
     "react-hooks/set-state-in-effect": {
       "count": 2
     }
@@ -153,9 +118,6 @@
   "src/pages/Drafts.tsx": {
     "react-hooks/purity": {
       "count": 1
-    },
-    "react-hooks/refs": {
-      "count": 2
     }
   },
   "src/pages/DriveCallback.tsx": {
@@ -176,11 +138,6 @@
   "src/pages/Fonctionnalites.tsx": {
     "react-hooks/set-state-in-effect": {
       "count": 1
-    }
-  },
-  "src/pages/Library.tsx": {
-    "react-hooks/refs": {
-      "count": 2
     }
   },
   "src/pages/Maintenance.tsx": {
@@ -213,14 +170,9 @@
       "count": 1
     }
   },
-  "src/pages/VideoSheet.tsx": {
-    "react-hooks/refs": {
-      "count": 4
-    }
-  },
   "src/pages/Waitlist.tsx": {
     "react-hooks/refs": {
-      "count": 4
+      "count": 2
     },
     "react-hooks/set-state-in-effect": {
       "count": 3
@@ -236,22 +188,9 @@
       "count": 1
     }
   },
-  "src/pages/admin/Stories.tsx": {
-    "react-hooks/refs": {
-      "count": 1
-    }
-  },
-  "src/pages/admin/StoryTicket.tsx": {
-    "react-hooks/refs": {
-      "count": 2
-    }
-  },
   "src/pages/parcours/Discussion.tsx": {
     "react-hooks/purity": {
       "count": 1
-    },
-    "react-hooks/refs": {
-      "count": 5
     },
     "react-hooks/set-state-in-effect": {
       "count": 2
@@ -281,9 +220,6 @@
     }
   },
   "src/protocut/Editor.tsx": {
-    "react-hooks/refs": {
-      "count": 1
-    },
     "react-hooks/set-state-in-effect": {
       "count": 2
     }
@@ -299,17 +235,11 @@
     }
   },
   "src/protocut/parts.tsx": {
-    "react-hooks/refs": {
-      "count": 1
-    },
     "react-hooks/set-state-in-effect": {
       "count": 1
     }
   },
   "src/session.tsx": {
-    "react-hooks/refs": {
-      "count": 1
-    },
     "react-hooks/set-state-in-effect": {
       "count": 3
     }

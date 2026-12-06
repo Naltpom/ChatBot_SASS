@@ -1,32 +1,37 @@
-// Clip Maker (Proto Cut) : appels à /api/cm/admin/proto-cut/… (contrat : api/src/protocut/router.py). Routes
-// d'administration : chaque appel passe par la re-vérification (adminCall), un écran ne l'appelle jamais lui-même.
+// Clip Maker (Proto Cut) : appels à /api/cm/admin/proto-cut/… pour qui a l'app Clip (contrat : docs/PROTO_CUT.md,
+// « Accès et limites »). Les projets passent par la session normale ; seuls les réglages globaux, leurs essais et les
+// dépenses, réservés aux admins de CM, passent par la re-vérification (adminCall). Un écran ne l'appelle jamais lui-même.
 import { call } from '../../lib/http'
 import { t } from '../../lib/i18n'
 import { adminCall, adminError } from '../admin/stepup'
 import { CLIP_BASE, derushPath } from '../../core/clip.ts'
 import type { derushBody } from '../../core/clip-derush.ts'
 import type {
-  Box, Candidate, Clip, Composition, Costs, DerushResult, Job, JobSummary, Options, SearchItem, SearchQuery, Settings, Source, Status,
-  SuggestCost, Template, Transcript, TrackResult, Word,
+  Box, Candidate, Clip, Composition, Costs, DerushResult, Job, JobSummary, LaunchSettings, Options, SearchItem, SearchQuery, Settings, Source,
+  Status, SuggestCost, Template, Transcript, TrackResult, Word,
 } from '../../core/clip.ts'
 
 export type * from '../../core/clip.ts'
 
 const seg = (s: string) => encodeURIComponent(s)
-const get = <T>(path: string) => adminCall(() => call<T>(`${CLIP_BASE}${path}`))
+const get = <T>(path: string) => call<T>(`${CLIP_BASE}${path}`)
 const send = <T>(method: string, path: string, body?: unknown) =>
-  adminCall(() => call<T>(`${CLIP_BASE}${path}`, { method, body: body === undefined ? undefined : JSON.stringify(body) }))
+  call<T>(`${CLIP_BASE}${path}`, { method, body: body === undefined ? undefined : JSON.stringify(body) })
+const adminGet = <T>(path: string) => adminCall(() => get<T>(path))
+const adminSend = <T>(method: string, path: string, body?: unknown) => adminCall(() => send<T>(method, path, body))
 const qs = (o: Record<string, string>) => Object.entries(o).map(([k, v]) => `${seg(k)}=${seg(v)}`).join('&')
 
-/** Message d'une erreur d'un appel ; la personne a fermé la fenêtre de vérification : invitation à réessayer. */
+/** Message d'une erreur d'un appel, tel que l'API l'écrit (limites, droits) ; la personne a fermé la fenêtre de
+ *  vérification des réglages : invitation à réessayer. */
 export const clipError = (e: unknown): string => adminError(e) || t('Vérification annulée : touchez « Réessayer ».')
 
 export const getStatus = () => get<Status>('/status')
-export const getSettings = () => get<Settings>('/settings')
+/** Réglages complets pour un admin de CM (`isAdminSettings`), valeurs du lancement, droits et limites pour tous. */
+export const getSettings = () => get<LaunchSettings>('/settings')
 export const saveSettings = (patch: Partial<Settings> & { anthropic_key?: string; cookies?: string; proxy?: string; pc_token?: string }) =>
-  send<Settings>('PUT', '/settings', patch)
-export const testPc = () => send<{ ok: boolean; error?: string; yt_dlp?: string; missing?: string[] }>('POST', '/settings/test-pc')
-export const testKey = () => send<{ ok: boolean; error?: string; model?: string; name?: string }>('POST', '/settings/test-key')
+  adminSend<Settings>('PUT', '/settings', patch)
+export const testPc = () => adminSend<{ ok: boolean; error?: string; yt_dlp?: string; missing?: string[] }>('POST', '/settings/test-pc')
+export const testKey = () => adminSend<{ ok: boolean; error?: string; model?: string; name?: string }>('POST', '/settings/test-key')
 
 export const search = (s: SearchQuery) =>
   get<{ items: SearchItem[] }>(`/search?${qs({ q: s.q, sort: s.sort, cc: String(s.cc), duration: s.duration, upload: s.upload })}`)
@@ -36,7 +41,7 @@ export const trending = (region: string, category = '0', longOnly = true) =>
 /** Idées de consignes pour Claude d'après la fiche de la vidéo. */
 export const suggest = (source: Source, jobId?: string) =>
   send<{ items: { label: string; instruction: string }[]; cost: SuggestCost }>('POST', '/suggestions', { source, job_id: jobId })
-export const getCosts = () => get<Costs>('/costs')
+export const getCosts = () => adminGet<Costs>('/costs')
 export const probe = (url: string) => send<Source>('POST', '/probe', { url })
 
 export const listJobs = () => get<{ items: JobSummary[] }>('/jobs')
@@ -69,6 +74,6 @@ export const detect = (id: string, body: { t?: number | null; start: number; end
   send<{ items: Candidate[] }>('POST', `/jobs/${seg(id)}/detect`, body)
 /** Coupes du dérush d'une plage, sans rien enregistrer : le studio les envoie ensuite avec le brouillon. */
 export const derush = (id: string, body: ReturnType<typeof derushBody>) =>
-  adminCall(() => call<DerushResult>(derushPath(id), { method: 'POST', body: JSON.stringify(body) }))
+  call<DerushResult>(derushPath(id), { method: 'POST', body: JSON.stringify(body) })
 export const clipScheduled = (id: string, cid: string, body: { post_id: number; at: string; accounts: string[] }) =>
   send<Job>('POST', `/jobs/${seg(id)}/clips/${seg(cid)}/scheduled`, body)
