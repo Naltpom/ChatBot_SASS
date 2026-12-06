@@ -4,24 +4,28 @@
 - `create_receiving` : publication en réception, cibles en brouillon et état du téléchargement, en une transaction.
 - `finish` : fichier vérifié pour chaque compte, renommé à son extension, puis programmation.
 - `drop` : publication supprimée avec ses cibles et son état de téléchargement, fichier effacé.
+- `drop_orphans` : publications en réception dont plus personne n'attend le fichier, supprimées par `drop`.
 """
 from __future__ import annotations
 
 import os
 import uuid
 from contextlib import suppress
+from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Awaitable, Callable, Optional
 
 from fastapi import HTTPException, status
-from sqlalchemy import delete, func, select
+from sqlalchemy import and_, delete, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.time import utcnow
 from src.models.cm import POST_CANCELLED, POST_KIND_VIDEO, POST_RECEIVING, T_DRAFT, CmPost, CmTarget
+from src.models.cm_chain import CmChainRun
 from src.models.cm_post_download import CmPostDownload
 from src.models.user import User
 from src.services import cm_post_create
 from src.services import cm_service as cm
+from src.services.cm_post_download import DOWNLOAD_MAX_MIN, STALE
 from src.services.cm_post_files import _check_file, _final_path, _reject
 
 if TYPE_CHECKING:
@@ -32,6 +36,10 @@ if TYPE_CHECKING:
 MAX_RECEIVING = 3
 RECEIVING_BUSY = "Des vidéos sont déjà en cours d'envoi : attendez qu'elles se terminent."
 NOT_RECEIVED = "Le fichier n'a pas été entièrement reçu."
+# L'étape attend le fichier au plus `DOWNLOAD_MAX_MIN` + `STALE` depuis le départ : un signe de vie plus vieux
+# vient d'un transfert arrêté ou fini que seule une reprise due ou en cours peut encore prendre.
+ORPHAN_AFTER = timedelta(minutes=DOWNLOAD_MAX_MIN) + STALE
+ORPHANS_BATCH = 50
 
 
 class ReceivingBusy(cm_post_create.PostCreateError):
@@ -60,10 +68,11 @@ async def receiving_count(db: AsyncSession, tenant: Tenant) -> int:
 
 
 async def create_receiving(db: AsyncSession, tenant: Tenant, user: User, plan: Plan, kind: str, caption: str, *,
-                           draft: bool = False, ref: Optional[str] = None, run_id: Optional[int] = None,
+                           run_id: Optional[int], draft: bool = False, ref: Optional[str] = None,
                            rights: Optional[dict] = None, file_name: Optional[str] = None) -> CmPost:
     """Publication RECEIVING de nature `kind` (vidéo, image ou story), déjà vérifiée par `cm_post_ready.plan` ;
-    `ref` : celle du plan si absente ; `rights` : `{"rights", "rights_note"}`. Commit fait. Lève ReceivingBusy,
+    `run_id` : exécution qui attend le fichier (`drop_orphans` supprime la publication sans elle) ; `ref` : celle du
+    plan si absente ; `rights` : `{"rights", "rights_note"}`. Commit fait. Lève ReceivingBusy,
     DailyLimit ou StorageFull sans rien avoir écrit ; la taille étant inconnue, la place réservée est celle du plus
     gros fichier accepté."""
     if await receiving_count(db, tenant) >= MAX_RECEIVING:
@@ -162,11 +171,34 @@ async def finish(db: AsyncSession, tenant: Tenant, user: User, post: CmPost, *,
 
 async def drop(db: AsyncSession, post: CmPost) -> None:
     """Publication supprimée (cibles et état du téléchargement par cascade) et fichier effacé, qu'il soit encore en
-    réception ou déjà renommé ; rien si elle est déjà supprimée. La session ne doit avoir aucune écriture en
-    attente : la publication est relue sous verrou et ses fichiers sont ceux de la ligne relue. Commit à faire par
-    l'appelant."""
+    réception ou déjà renommé ; rien si elle est déjà supprimée, ou annulée (elle le reste). La session ne doit avoir
+    aucune écriture en attente : la publication est relue sous verrou et ses fichiers sont ceux de la ligne relue.
+    Commit à faire par l'appelant."""
     post = await _locked(db, post.id)
-    if post is None:
+    if post is None or post.status == POST_CANCELLED:
         return
     cm.remove_media(post)
     await db.execute(delete(CmPost).where(CmPost.id == post.id))
+
+
+async def drop_orphans(db: AsyncSession, now: datetime) -> int:
+    """Publications en réception avec une ligne de téléchargement dont l'exécution est absente ou close (ni
+    `waiting` ni `running`), ou `waiting` sans reprise due (`resume_at` vide ou à venir) avec un signe de vie de plus
+    de `ORPHAN_AFTER` : supprimées par `drop`, qui libère leur place de `MAX_RECEIVING`. Une exécution `running`
+    n'est jamais prise par son signe de vie : elle peut être en train de finir l'étape sans verrou sur la
+    publication ; restée `running`, elle passe `failed` par le ménage du moteur, puis sa publication est prise par
+    son statut. La recherche verrouille les publications : celle que l'étape termine en ce moment est sautée. Commit
+    fait ; rend le nombre supprimé."""
+    not_due = or_(CmChainRun.resume_at.is_(None), CmChainRun.resume_at > now)
+    posts = (await db.execute(
+        select(CmPost).join(CmPostDownload, CmPostDownload.post_id == CmPost.id)
+        .outerjoin(CmChainRun, CmChainRun.id == CmPostDownload.run_id)
+        .where(CmPost.status == POST_RECEIVING,
+               or_(CmChainRun.id.is_(None), CmChainRun.status.not_in(("waiting", "running")),
+                   and_(CmChainRun.status == "waiting", not_due,
+                        CmPostDownload.heartbeat_at < now - ORPHAN_AFTER)))
+        .order_by(CmPost.id).limit(ORPHANS_BATCH).with_for_update(of=CmPost, skip_locked=True))).scalars().all()
+    for post in posts:
+        await drop(db, post)
+    await db.commit()
+    return len(posts)

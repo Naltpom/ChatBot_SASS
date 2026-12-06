@@ -225,6 +225,8 @@ async def test_cat_restart_only_with_enough_time_left(env, starts, age, restarte
     run = await _due(env, run)
     if restarted:
         assert run.status == "waiting" and [c[3] for c in starts.calls] == [1, 2]
+        left = (by_url.MAX_WAIT + by_url.STALE - age).total_seconds()
+        assert len(starts.calls[0]) == 4 and left - 5 < starts.calls[1][4] <= left
         return
     (step,) = await steps_of(env, run.id)
     assert (run.status, step.reason_code) == ("failed", "download_failed:timeout") and len(starts.calls) == 1
@@ -371,6 +373,32 @@ async def test_post_deleted_during_the_download_fails_as_removed(env, starts):
     run = await _due(env, run)
     (step,) = await steps_of(env, run.id)
     assert (run.status, step.reason_code) == ("failed", "removed") and await _count(env) == 0
+
+
+async def test_composer_upload_with_the_step_ref_is_neither_followed_nor_removed(env, starts):
+    space = await _Space().make(env)
+    run = await space.run_row()
+    ctx = {"rule_id": run.rule_id, "run_id": run.id}
+    os.makedirs(settings.CM_MEDIA_DIR, exist_ok=True)
+    part = os.path.join(settings.CM_MEDIA_DIR, "composer.part")
+    open(part, "wb").close()
+    post = CmPost(owner_user_id=space.user.id, user_id=space.user.id, title="Composer", kind="video", video_size=10,
+                  received_bytes=0, media_path=part, status="RECEIVING", ref=f"chain/{run.rule_id}/{run.id}/0")
+    env.add(post)
+    await env.flush()
+    env.add(CmTarget(post_id=post.id, platform="instagram", account_id=space.ig.id, status="DRAFT", options={},
+                     scheduled_at=utcnow() + timedelta(hours=1)))
+    await env.commit()
+    first = await _brick().run(space.ctx(**ctx), space.url())
+    gone = await _brick().run(space.ctx(**ctx, again={"post_id": post.id, "started_at": iso(utcnow())}), space.url())
+    kept = await env.get(CmPost, post.id, populate_existing=True)
+    (target,) = (await env.execute(select(CmTarget).where(CmTarget.post_id == post.id))).scalars()
+    assert (first.status, first.reason, first.again) == ("ok", None, None)
+    assert (first.output["post.id"], first.output["target.id"], first.produced) == (
+        post.id, target.id, (("post", post.id), ("target", target.id)))
+    assert (gone.status, gone.reason) == ("failed", "removed")
+    assert kept.status == "RECEIVING" and _media() == ["composer.part"] and await _count(env, CmTarget) == 1
+    assert starts.calls == []
 
 
 async def test_file_refused_by_the_adapter_gives_its_message(env, starts):

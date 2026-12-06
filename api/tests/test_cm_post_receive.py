@@ -82,10 +82,10 @@ def _tiktok(acc_id, when=None) -> TargetSpec:
                       options={"mode": "direct", "privacy_level": "PUBLIC_TO_EVERYONE", "allow_comment": True})
 
 
-async def _receiving(db, u, tenant, targets, kind="video", **kw) -> CmPost:
+async def _receiving(db, u, tenant, targets, kind="video", run_id=None, **kw) -> CmPost:
     plan = await ready.plan(db, tenant, u, title="Clair de lune", caption="Debussy", targets=targets, kind=kind,
                             ref=kw.pop("ref", None))
-    return await receive.create_receiving(db, tenant, u, plan, kind, "Debussy", **kw)
+    return await receive.create_receiving(db, tenant, u, plan, kind, "Debussy", run_id=run_id, **kw)
 
 
 async def _downloaded(db, post, data=None) -> None:
@@ -146,7 +146,8 @@ async def test_create_receiving_refuses_daily_limit_and_space_without_writing(pg
     monkeypatch.setattr(settings, "CM_DAILY_POSTS", 150)
     monkeypatch.setattr(settings, "CM_MAX_UPLOAD_MB", settings.CM_MEDIA_MAX_GB * 1024 + 1)
     with pytest.raises(StorageFull):
-        await receive.create_receiving(pg_session, tenant, u, ready.Plan("Clair de lune", None, []), "video", "")
+        await receive.create_receiving(pg_session, tenant, u, ready.Plan("Clair de lune", None, []), "video", "",
+                                       run_id=None)
     assert (await pg_session.execute(select(func.count()).select_from(CmPost))).scalar() == 0
 
 
@@ -364,6 +365,21 @@ async def test_drop_rereads_the_post_and_ignores_one_already_gone(pg_session, en
     await receive.drop(pg_session, stale)
     await pg_session.commit()
     assert (await pg_session.execute(select(func.count()).select_from(CmPost))).scalar() == 0
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_drop_leaves_a_post_cancelled_meanwhile_cancelled(pg_session, env):
+    u, tenant, _, iacc = await _owner(pg_session)
+    post = await _receiving(pg_session, u, tenant, [_instagram(iacc.id)])
+    post_id = post.id
+    async with _client(pg_session, u) as h:
+        assert (await h.delete(f"/api/cm/posts/{post_id}")).json() == {"ok": True, "deleted": True}
+    await receive.drop(pg_session, CmPost(id=post_id))
+    await pg_session.commit()
+    kept = await pg_session.get(CmPost, post_id, populate_existing=True)
+    assert kept is not None and kept.status == "CANCELLED"
+    assert [t.status for t in await _targets(pg_session, post_id)] == ["CANCELLED"]
 
 
 @pytest.mark.real_db

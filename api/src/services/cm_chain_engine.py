@@ -18,6 +18,9 @@ les automatisations actives qu'ils déclenchent et les fait jouer par cm_chain_r
   cm_events (dedup `clock:<règle>:<instant>`), puis jouée comme les autres événements ; après une panne, les
   occurrences plus anciennes ne sont pas rattrapées.
 - Exécution « running » depuis plus de STALE (processus arrêté en route) : `failed`, `internal`.
+- En fin de tick, après les reprises dues : publications en réception d'un téléchargement que plus aucune exécution
+  n'attend, supprimées (cm_post_receive.drop_orphans) ; un échec de ce ménage est journalisé, sans toucher à ce que
+  le tick a commité.
 - Attente : une exécution « waiting » reprend à son `resume_at`, ou plus tôt à l'événement attendu de son tiroir ;
   la reprise est réservée par UPDATE … WHERE status = 'waiting'.
 - Événement reçu hors du tick (webhook) : `admit` le filtre et le réserve comme le tick, `play` le joue ; le tick
@@ -37,7 +40,7 @@ from src.core.time import utcnow
 from src.models.cm_chain import CmChainCursor, CmChainHookCall, CmChainProduced, CmChainRule, CmChainRun
 from src.models.cm_events import CmEvent
 from src.models.user import User
-from src.services import cm_bricks, cm_chain, cm_chain_runner as runner, cm_events
+from src.services import cm_bricks, cm_chain, cm_chain_runner as runner, cm_events, cm_post_receive
 from src.services.bricks import chain as chain_bricks
 from src.services.cm_bricks import Emitted, Reason, RunContext
 
@@ -387,6 +390,14 @@ async def _sweep(db, now: datetime) -> None:
     await db.commit()
 
 
+async def _drop_orphans(db) -> None:
+    try:
+        await cm_post_receive.drop_orphans(db, utcnow())
+    except Exception:
+        logger.exception("Chain : ménage des téléchargements orphelins en échec")
+        await db.rollback()
+
+
 async def admit(db, rule: CmChainRule, row, depth: int) -> tuple[Optional[int], Optional[str]]:
     """Événement `row` de la règle `rule` reçu hors du tick : filtre du déclencheur comme au tick, puis `reserve`.
     (None, None) s'il ne déclenche rien ; le tick le relira (déclencheur coupé compté dans `muted_count`). Ne
@@ -475,3 +486,4 @@ async def tick(db) -> None:
     await _set_cursor(db, EVENTS_CURSOR, reached)
     await _write(db, AFTER_CURSOR, f"{cut[0].isoformat()}|{cut[1]}" if cut else None)
     await db.commit()
+    await _drop_orphans(db)

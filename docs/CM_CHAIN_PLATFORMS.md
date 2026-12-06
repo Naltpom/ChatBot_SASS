@@ -286,6 +286,19 @@ Code : `api/src/services/bricks/content_publish_url.py`, aiguillé par `content.
 - Publication annulée pendant l'attente (`DELETE /posts/{id}`, ménage des envois : les deux effacent son
   fichier) : `failed`, `removed`, sans attendre la fin du transfert ; l'étape ne la supprime pas, elle reste
   annulée. Publication supprimée : `failed`, `removed`.
+- Exécution close pendant l'attente sans rappeler l'étape (règle désactivée ou arrêtée, accès retiré, exécution
+  passée `failed`…) : en fin de tick Chain, après les reprises dues, toute publication en réception dont la ligne
+  `cm_post_downloads` n'a plus d'exécution, ou une exécution ni `waiting` ni `running`, ou une exécution `waiting`
+  sans reprise due (`resume_at` vide ou à venir) avec un signe de vie de plus de `DOWNLOAD_MAX_MIN` + 2 min, est
+  supprimée avec ses cibles et son fichier (`cm_post_receive.drop_orphans`) : elle libère sa place de `MAX_RECEIVING`.
+  Une reprise due ou en cours (`running`) garde sa publication quel que soit le signe de vie : après un arrêt du
+  tick, l'étape prend encore le fichier reçu ou note sa vraie raison d'échec, sans verrou sur la publication
+  jusqu'à la fin ; une exécution restée `running` passe `failed` au bout de l'heure du moteur, puis sa publication
+  est prise par son statut. Si le transfert tourne encore quand sa publication est supprimée, il n'est pas arrêté :
+  il va au bout de son budget puis efface son fichier. Une publication annulée n'est jamais supprimée par l'étape ni
+  par ce ménage.
+- Le second départ ne télécharge que pendant le temps que l'étape attend encore (`DOWNLOAD_MAX_MIN` + 2 min depuis le
+  premier départ).
 - Création, fin, suppression et nouveau départ passent par une session à part : leur commit ou leur annulation ne
   touche pas à la transaction du moteur.
 - L'adresse est relue dans les paramètres rendus de l'étape à chaque reprise (`hook.*` relu de l'événement) : elle

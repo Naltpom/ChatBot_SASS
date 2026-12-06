@@ -179,6 +179,21 @@ async def test_transfer_is_bounded_by_the_remaining_budget_and_late_errors_are_n
 
 @pytest.mark.real_db
 @pytest.mark.asyncio
+async def test_second_start_is_bounded_by_the_budget_it_is_given(monkeypatch, media, factory):
+    post_id, _ = await _post(factory, media)
+    clock = Clock()
+    timeouts = []
+
+    async def slow_download(url, dest, *, max_bytes, accept, timeout, connect_timeout):
+        timeouts.append(timeout)
+        raise FetchTimeout("délai dépassé")
+    monkeypatch.setattr(dl, "download", slow_download)
+    await dl.run(post_id, URL, ACCEPT, 1, budget_s=270, session_factory=factory, sleep=clock.sleep, clock=clock)
+    assert timeouts == [270, 269, 267] and (await _state(factory, post_id)).reason_code == "download_failed:timeout"
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
 async def test_retries_stop_when_the_30_s_budget_is_spent(monkeypatch, media, factory):
     post_id, _ = await _post(factory, media)
     clock = Clock()

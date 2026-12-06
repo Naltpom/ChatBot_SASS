@@ -37,7 +37,7 @@ from src.services import cm_post_ready, cm_post_receive
 from src.services.bricks import content_publish as publish
 from src.services.cm_chain_vars import iso, parse_iso
 from src.services.cm_post_create import CAPTION_MAX, TITLE_MAX, PostCreateError, TargetSpec
-from src.services.cm_post_download import DOWNLOAD_MAX_MIN, accept_for, start
+from src.services.cm_post_download import DOWNLOAD_MAX_MIN, STALE, accept_for, start
 from src.services.safe_fetch import check_download_url
 
 R = b.Reason
@@ -45,7 +45,6 @@ SOURCE = "url"
 URL_MAX = 2000
 KINDS = (POST_KIND_VIDEO, POST_KIND_IMAGE, POST_KIND_STORY)
 POLL = timedelta(seconds=60)
-STALE = timedelta(minutes=2)
 MAX_WAIT = timedelta(minutes=DOWNLOAD_MAX_MIN)
 TIMEOUT = "download_failed:timeout"
 UNKNOWN_FAILURE = "download_failed:unreachable"
@@ -132,7 +131,10 @@ def _busy(params: dict, since: Optional[str]) -> b.Outcome:
 
 
 async def _receiving(ctx: b.RunContext, ref: str) -> Optional[tuple[int, datetime]]:
-    row = (await ctx.db.execute(select(CmPost.id, CmPost.created_at).where(
+    """Publication de l'étape en réception avec un téléchargement : un envoi du Composer portant la même référence
+    n'est pas suivi."""
+    row = (await ctx.db.execute(select(CmPost.id, CmPost.created_at)
+        .join(CmPostDownload, CmPostDownload.post_id == CmPost.id).where(
         ctx.tenant.where(CmPost), CmPost.ref == ref, CmPost.status == POST_RECEIVING)
         .order_by(CmPost.id.desc()).limit(1))).first()
     return (row.id, row.created_at) if row else None
@@ -194,12 +196,14 @@ async def _failed(ctx: b.RunContext, params: dict, post_id: int, reason: str) ->
 async def _gone(ctx: b.RunContext, params: dict, post_id: int) -> b.Outcome:
     """Publication qui n'est plus en réception : programmée par un passage de l'étape interrompu avant son journal,
     elle est reprise comme une étape rejouée ; supprimée, ou annulée par une personne, le Composer ou le ménage des
-    envois (qui effacent son fichier), `removed` sans y toucher ; encore en réception sans téléchargement à suivre,
-    supprimée, `removed`."""
+    envois (qui effacent son fichier), `removed` sans y toucher ; encore en réception avec sa ligne de
+    téléchargement, supprimée, `removed` ; en réception sans elle (envoi du Composer), `removed` sans y toucher."""
     post = await ctx.db.get(CmPost, post_id, populate_existing=True)
     if post is None or post.status == POST_CANCELLED:
         return b.Outcome("failed", R.REMOVED, _platform(params), attempts=0)
     if post.status == POST_RECEIVING:
+        if await ctx.db.get(CmPostDownload, post_id, populate_existing=True) is None:
+            return b.Outcome("failed", R.REMOVED, _platform(params), attempts=0)
         return await _failed(ctx, params, post_id, R.REMOVED)
     ref = publish.step_ref(ctx)
     reused = await publish.reused_post(ctx, ref, params.get("platform")) if ref and ref == post.ref else None
@@ -244,7 +248,7 @@ async def _follow(ctx: b.RunContext, params: dict, post_id: int, first: datetime
         return await _failed(ctx, params, post_id, TIMEOUT)
     kind, ref = post.kind, post.ref
     if await _restarted(post_id, now):
-        start(post_id, params.get("media_url"), accept_for(kind), 2)
+        start(post_id, params.get("media_url"), accept_for(kind), 2, (MAX_WAIT + STALE - (now - first)).total_seconds())
         return _waiting(params, post_id, ref, first, attempts=1)
     return _waiting(params, post_id, ref, first, attempts=0)
 
