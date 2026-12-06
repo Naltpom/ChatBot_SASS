@@ -14,15 +14,15 @@ Lancement : pytest tests/test_safe_fetch.py -q  (depuis api/).
 import asyncio
 import hashlib
 import hmac
-import json
 import socket
+from contextlib import asynccontextmanager
 
 import httpx
 import pytest
 
 from src.services import safe_fetch
 from src.services.safe_fetch import (
-    FetchError, RedirectRefused, _read_bounded, pin_url, resolve_public_ip, signed_post,
+    FetchError, RedirectRefused, pin_url, resolve_public_ip, signed_post,
 )
 from src.services.tree_generator import TreeGenerationError, fetch_page_text
 
@@ -123,25 +123,6 @@ def test_pin_url_ipv6_bracketed_and_keeps_port():
     assert host_header == "example.com:8443"
 
 
-# --- _read_bounded : lecture coupée à la borne --------------------------------
-
-class _FakeResp:
-    def __init__(self, chunks):
-        self._chunks = chunks
-
-    async def aiter_bytes(self):
-        for c in self._chunks:
-            yield c
-
-
-@pytest.mark.asyncio
-async def test_read_bounded_truncates_to_max():
-    resp = _FakeResp([b"a" * 100, b"b" * 100, b"c" * 100])
-    out = await _read_bounded(resp, 150)
-    assert len(out) == 150
-    assert out == b"a" * 100 + b"b" * 50
-
-
 # --- safe_get_follow : redirections re-validées + troncature bout-en-bout -----
 # On simule la couche réseau (httpx.AsyncClient) SANS toucher resolve_public_ip :
 # l'URL de départ est une IP littérale PUBLIQUE (résolue localement, sans DNS),
@@ -149,7 +130,7 @@ async def test_read_bounded_truncates_to_max():
 
 def _fake_httpx_client(responses):
     """Fabrique une classe httpx.AsyncClient bidon : chaque appel .stream() rend
-    la réponse suivante de `responses` (objets avec status_code/headers/aiter_bytes)."""
+    la réponse suivante de `responses` (objets avec status_code/headers/aiter_raw)."""
     seq = iter(responses)
 
     class _Ctx:
@@ -181,7 +162,7 @@ class _Resp:
         self.headers = headers or {}
         self._body = body
 
-    async def aiter_bytes(self):
+    async def aiter_raw(self):
         if self._body:
             yield self._body
 
@@ -249,12 +230,15 @@ def test_no_laxist_httpx_client_in_tree_generator():
 # --- signed_post : envoi signé épinglé, sans redirection ---------------------
 
 class _PostResp:
+    headers = {}
+    charset_encoding = None
+
     def __init__(self, status_code=200, text=""):
         self.status_code = status_code
         self.text = text
 
-    def json(self):
-        return json.loads(self.text)
+    async def aiter_raw(self):
+        yield self.text.encode()
 
 
 def _fake_post_client(captures, response):
@@ -268,9 +252,10 @@ def _fake_post_client(captures, response):
         async def __aexit__(self, *a):
             return False
 
-        async def post(self, url, **kw):
-            captures.append(("post", url, kw))
-            return response
+        @asynccontextmanager
+        async def stream(self, method, url, **kw):
+            captures.append((method.lower(), url, kw))
+            yield response
 
     return _Client
 
@@ -283,7 +268,7 @@ async def test_signed_post_timestamped_signs_ts_dot_body(monkeypatch):
     body = b'{"a":1}'
     out = await signed_post("https://93.184.216.34/hook", body, "s3cret", delivery="dlv-1")
     assert out.status == 200 and out.is_json and out.data == {"ok": True}
-    assert captures[0] == ("init", {"timeout": 10, "follow_redirects": False})
+    assert captures[0] == ("init", {"timeout": 10, "follow_redirects": False, "trust_env": False})
     _, url, kw = captures[1]
     assert url == "https://93.184.216.34/hook"
     assert kw["content"] == body
@@ -310,6 +295,7 @@ async def test_signed_post_body_only_sends_identical_bytes_and_headers(monkeypat
     assert kw["headers"] == {
         "Content-Type": "application/json",
         "Host": "hooks.example.com",
+        "Accept-Encoding": "gzip, deflate",
         "X-Chapote-Signature": "sha256=" + hmac.new(b"k", body, hashlib.sha256).hexdigest(),
     }
     assert kw["extensions"] == {"sni_hostname": "hooks.example.com"}
@@ -383,8 +369,9 @@ def _failing_post_client(post):
         async def __aexit__(self, *a):
             return False
 
-        async def post(self, url, **kw):
-            return await post()
+        @asynccontextmanager
+        async def stream(self, method, url, **kw):
+            yield await post()
 
     return _Client
 
@@ -424,6 +411,7 @@ async def test_signed_post_extra_headers_are_sent(monkeypatch):
     assert kw["headers"] == {
         "Content-Type": "application/json",
         "Host": "hooks.example.com",
+        "Accept-Encoding": "gzip, deflate",
         "X-Chapote-Signature": "sha256=" + hmac.new(b"k", body, hashlib.sha256).hexdigest(),
         "X-Chapote-Chain-Depth": "2",
         "Authorization": "Bearer abc",
@@ -451,6 +439,7 @@ async def test_signed_post_extra_headers_cannot_replace_reserved_ones(monkeypatc
     assert headers == {
         "Content-Type": "application/json",
         "Host": "hooks.example.com",
+        "Accept-Encoding": "gzip, deflate",
         "X-Chapote-Timestamp": ts,
         "X-Chapote-Delivery": "dlv-1",
         "X-Chapote-Signature": f"sha256={expected}",
@@ -473,6 +462,7 @@ async def test_signed_post_reserved_extra_headers_ignored_even_when_not_set(monk
     assert captures[1][2]["headers"] == {
         "Content-Type": "application/json",
         "Host": "hooks.example.com",
+        "Accept-Encoding": "gzip, deflate",
     }
 
 

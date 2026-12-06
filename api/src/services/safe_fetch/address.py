@@ -71,9 +71,13 @@ def pin_url(url: str, ip: str) -> tuple[str, str, str]:
 
     Helper PARTAGE (anti DNS-rebinding) des envois de safe_fetch. Toute requete
     epinglee doit passer pinned_url + header Host=host_header +
-    extensions={"sni_hostname": hostname} a httpx."""
+    extensions={"sni_hostname": hostname} a httpx. Un nom internationalise est
+    rendu en IDNA (`xn--…`), comme le resolveur l'a recu ; un nom que l'IDNA
+    refuse leve UnicodeError."""
     parsed = urlparse(url)
     hostname = parsed.hostname
+    if ":" not in hostname:
+        hostname = hostname.encode("idna").decode("ascii")
     host = f"[{hostname}]" if ":" in hostname else hostname
     host_header = host if parsed.port in (None, 443) else f"{host}:{parsed.port}"
     netloc = f"[{ip}]" if ":" in ip else ip

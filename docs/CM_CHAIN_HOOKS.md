@@ -117,12 +117,15 @@ une boucle, les éléments restants partent à la reprise.
 
 Sorties : `status` (entier, null sans réponse), `response` (début de la réponse lu en flux, borné ; les valeurs des
 secrets envoyés, brutes ou échappées en JSON, remplacées par `***`, puis le texte coupé à 2 048 caractères),
-`delivery`. Une réponse 2xx rend l'étape `ok`, sinon `failed` avec la raison :
+`delivery`. Une réponse dont le corps est illisible (`Content-Encoding` autre que `gzip`, `x-gzip`, `deflate`,
+`identity` ou `none`, plusieurs codages enchaînés, flux compressé corrompu) garde son statut, son corps est ignoré
+(`response` vide) : elle se juge comme les autres (2xx `ok`, 5xx réessayée). Une réponse 2xx rend l'étape `ok`, sinon
+`failed` avec la raison :
 
 | raison | quand |
 |---|---|
 | `url_refused:not_https`, `:port`, `:hooks_path`, `:invalid` | adresse refusée avant la résolution (`invalid` : illisible, hors ASCII, plus de 2 000 caractères, avec identifiant) |
-| `url_refused:private_ip`, `:unresolvable` | IP non publique, nom d'hôte introuvable |
+| `url_refused:private_ip`, `:unresolvable`, `:invalid` | à la résolution : IP non publique, nom d'hôte introuvable, nom refusé (étiquette vide ou de plus de 63 caractères) |
 | `url_refused:redirect` | réponse 3xx (un seul envoi) |
 | `http_failed:<statut>` | réponse 4xx, ou 5xx au dernier essai |
 | `http_failed:timeout`, `:unreachable` | délai dépassé ou hôte injoignable au dernier essai |

@@ -7,8 +7,11 @@ from urllib.parse import urljoin
 import httpx
 
 from .address import pin_url, resolve_public_ip
-from .body import _read_bounded
-from .errors import FetchError, FetchTimeout, Unreachable
+from .body import ACCEPT_ENCODING, _read_bounded
+from .errors import FetchError, FetchTimeout, Unreachable, UrlRefused
+
+
+_READ_HEADERS = {"User-Agent": "Chapote-KB/1.0", "Accept-Encoding": ACCEPT_ENCODING}
 
 
 @asynccontextmanager
@@ -16,20 +19,21 @@ async def _pinned_stream(method: str, url: str, *, headers: Optional[dict] = Non
                          **stream_kwargs) -> AsyncIterator[httpx.Response]:
     """Ouvre un stream httpx EPINGLE (anti DNS-rebinding), helper PARTAGE des
     fetch sortants : resolution DNS unique avec rejet des IP non publiques,
-    connexion sur l'IP validee mais Host HTTP + SNI TLS = hostname d'origine,
-    aucun redirect, timeout 10 s sauf `timeout` passe dans `stream_kwargs`. Le
-    `Host` est toujours impose (ecrase tout Host fourni dans `headers`),
-    `extensions={"sni_hostname": ...}` ajoute.
+    connexion sur l'IP validee mais Host HTTP + SNI TLS = hostname d'origine
+    (encode en IDNA), aucun redirect, timeout 10 s sauf `timeout` passe dans
+    `stream_kwargs`, aucun proxy ni magasin de certificats lu dans
+    l'environnement. Le `Host` est toujours impose (ecrase tout Host fourni
+    dans `headers`), `extensions={"sni_hostname": ...}` ajoute.
 
     L'appelant lit le corps (borne) DANS le `async with` ; un delai httpx depasse
-    devient FetchTimeout, toute autre httpx.HTTPError Unreachable. NE filtre PAS
-    le code de statut (chaque appelant a ses propres regles : 3xx/non-200/non-2xx)."""
+    devient FetchTimeout, toute autre httpx.HTTPError Unreachable, une URL que
+    httpx ou l'encodage IDNA refuse UrlRefused `url`. NE filtre PAS le code de
+    statut (chaque appelant a ses propres regles : 3xx/non-200/non-2xx)."""
     ip = await resolve_public_ip(url)
-    pinned_url, host_header, hostname = pin_url(url, ip)
     final_headers = dict(headers or {})
-    final_headers["Host"] = host_header
     try:
-        async with httpx.AsyncClient(timeout=10, follow_redirects=False) as client:
+        pinned_url, final_headers["Host"], hostname = pin_url(url, ip)
+        async with httpx.AsyncClient(timeout=10, follow_redirects=False, trust_env=False) as client:
             async with client.stream(
                 method, pinned_url,
                 headers=final_headers,
@@ -37,6 +41,8 @@ async def _pinned_stream(method: str, url: str, *, headers: Optional[dict] = Non
                 **stream_kwargs,
             ) as resp:
                 yield resp
+    except (httpx.InvalidURL, UnicodeError):
+        raise UrlRefused("URL invalide", reason="url")
     except httpx.TimeoutException:
         raise FetchTimeout("délai dépassé")
     except httpx.HTTPError:
@@ -44,10 +50,10 @@ async def _pinned_stream(method: str, url: str, *, headers: Optional[dict] = Non
 
 
 async def safe_get(url: str, max_bytes: int) -> str:
-    """GET borne : 3xx refusees, lecture en stream coupee a max_bytes,
-    decodage texte tolerant (le HTML/XML sera de toute facon re-nettoye)."""
+    """GET borne : 3xx refusees, lecture en stream coupee a max_bytes octets decodes (gzip et deflate
+    seulement, voir `_read_bounded`), decodage texte tolerant (le HTML/XML sera de toute facon re-nettoye)."""
     async with _pinned_stream(
-        "GET", url, headers={"User-Agent": "Chapote-KB/1.0"},
+        "GET", url, headers=_READ_HEADERS,
     ) as resp:
         if 300 <= resp.status_code < 400:
             raise FetchError("Redirection refusée par sécurité")
@@ -70,7 +76,7 @@ async def safe_get_follow(url: str, max_bytes: int, max_redirects: int = 4) -> t
     current = url
     for _ in range(max_redirects + 1):
         async with _pinned_stream(
-            "GET", current, headers={"User-Agent": "Chapote-KB/1.0"},
+            "GET", current, headers=_READ_HEADERS,
         ) as resp:
             if 300 <= resp.status_code < 400:
                 location = resp.headers.get("location")
@@ -102,8 +108,10 @@ async def safe_post_json_read(url: str, payload: dict, headers: Optional[dict] =
     """POST JSON dont la REPONSE est lue (client MCP) : meme pinning que
     safe_get, lecture bornee en stream, retour (corps texte, headers de
     reponse) — les headers servent a Mcp-Session-Id. 3xx refusees, statut
-    hors 200-299 refuse (202 tolere : notifications MCP)."""
-    post_headers = {"Content-Type": "application/json", **(headers or {})}
+    hors 200-299 refuse (202 tolere : notifications MCP). Un Accept-Encoding de `headers` est remplace."""
+    post_headers = {"Content-Type": "application/json",
+                    **{k: v for k, v in (headers or {}).items() if k.lower() != "accept-encoding"},
+                    "Accept-Encoding": ACCEPT_ENCODING}
     async with _pinned_stream(
         "POST", url, headers=post_headers,
         content=json.dumps(payload).encode(),

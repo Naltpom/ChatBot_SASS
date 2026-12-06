@@ -40,6 +40,7 @@ import hashlib
 import hmac
 import json
 import time
+from contextlib import asynccontextmanager
 from types import SimpleNamespace
 
 import httpx
@@ -65,6 +66,8 @@ def _bot(**kw):
 
 
 class _FakeResp:
+    charset_encoding = None
+
     def __init__(self, status_code=200, *, json_data=_UNSET, text="", headers=None):
         self.status_code = status_code
         self._json = json_data
@@ -76,6 +79,9 @@ class _FakeResp:
             raise ValueError("réponse non JSON")
         return self._json
 
+    async def aiter_raw(self):
+        yield (self.text if self._json is _UNSET else json.dumps(self._json)).encode()
+
     def raise_for_status(self):
         if self.status_code >= 400:
             req = httpx.Request("POST", "https://captured.invalid/")
@@ -86,7 +92,7 @@ class _FakeResp:
 
 
 def _fake_client(captures, *, response=None, raise_exc=None):
-    """Fabrique une classe httpx.AsyncClient bidon : chaque .post()/.get() pousse
+    """Fabrique une classe httpx.AsyncClient bidon : chaque .stream()/.get() pousse
     (méthode, url, kwargs) dans `captures` puis rend `response` (ou lève `raise_exc`)."""
 
     class _Client:
@@ -99,11 +105,12 @@ def _fake_client(captures, *, response=None, raise_exc=None):
         async def __aexit__(self, *a):
             return False
 
-        async def post(self, url, **kw):
-            captures.append(("post", url, kw))
+        @asynccontextmanager
+        async def stream(self, method, url, **kw):
+            captures.append((method.lower(), url, kw))
             if raise_exc is not None:
                 raise raise_exc
-            return response
+            yield response
 
         async def get(self, url, **kw):
             captures.append(("get", url, kw))

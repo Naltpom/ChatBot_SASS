@@ -1,17 +1,39 @@
 """services/safe_fetch : réponse de signed_post lue en flux et bornée (`max_bytes`), en-tête Host d'une adresse
-IPv6 épinglée. Destinataire simulé par httpx.MockTransport, aucun réseau réel."""
+IPv6 épinglée ou d'un nom internationalisé, URL refusée par httpx ou l'IDNA, réponse compressée d'un webhook d'action.
+Destinataire simulé par httpx.MockTransport, résolution DNS remplacée, aucun réseau réel."""
+import gzip
+from types import SimpleNamespace
+
 import httpx
 import pytest
 
 from src.services import safe_fetch
+from src.services.action_executor import ActionError, execute_action
 
 PUBLIC_IP = "93.184.216.34"
 
 
+async def _once(data: bytes):
+    yield data
+
+
+def _streamed(resp: httpx.Response) -> httpx.Response:
+    """Réponse servie en flux comme sur le réseau : `aiter_raw` refuse un corps donné en mémoire, déjà lu. Ce corps
+    est déjà décodé : ni son codage ni sa longueur ne le suivent."""
+    if not resp.is_stream_consumed:
+        return resp
+    headers = [(k, v) for k, v in resp.headers.raw if k.lower() not in (b"content-encoding", b"content-length")]
+    return httpx.Response(resp.status_code, headers=headers, content=_once(resp.content))
+
+
 def _recipient(monkeypatch, handler):
     real_client = httpx.AsyncClient
+
+    async def streamed(request):
+        return _streamed(await handler(request))
+
     monkeypatch.setattr(safe_fetch.signed.httpx, "AsyncClient",
-                        lambda *a, **k: real_client(*a, transport=httpx.MockTransport(handler), **k))
+                        lambda *a, **k: real_client(*a, transport=httpx.MockTransport(streamed), **k))
 
 
 @pytest.mark.asyncio
@@ -70,3 +92,76 @@ async def test_bounded_read_refuses_redirect(monkeypatch):
 def test_pinned_host_header_keeps_ipv6_brackets(url, host):
     pinned, host_header, hostname = safe_fetch.pin_url(url, "2606:2800:220:1::1")
     assert host_header == host and pinned.startswith("https://[2606:2800:220:1::1]")
+
+
+async def _resolve(url):
+    return PUBLIC_IP
+
+
+@pytest.mark.asyncio
+async def test_idn_host_goes_out_in_idna_in_host_and_sni(monkeypatch):
+    seen = []
+
+    async def handler(request):
+        seen.append(request)
+        return httpx.Response(200, text="ok")
+
+    _recipient(monkeypatch, handler)
+    monkeypatch.setattr(safe_fetch.fetch, "resolve_public_ip", _resolve)
+    assert await safe_fetch.safe_get("https://exémple.fr/x", 100) == "ok"
+    out = await safe_fetch.signed_post("https://exémple.fr:8443/x", b"{}", None, ip=PUBLIC_IP)
+    assert out.status == 200 and out.text == "ok"
+    assert [(r.headers["host"], r.extensions["sni_hostname"], r.url.host) for r in seen] == [
+        ("xn--exmple-cva.fr", "xn--exmple-cva.fr", PUBLIC_IP),
+        ("xn--exmple-cva.fr:8443", "xn--exmple-cva.fr", PUBLIC_IP),
+    ]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("url", ["https://a.example:8443/\x7f", "https://" + "a" * 70 + ".example.test/x"])
+async def test_url_refused_by_httpx_or_idna_is_url_refused_before_sending(monkeypatch, url):
+    seen = []
+
+    async def handler(request):
+        seen.append(request)
+        return httpx.Response(200)
+
+    _recipient(monkeypatch, handler)
+    monkeypatch.setattr(safe_fetch.fetch, "resolve_public_ip", _resolve)
+    calls = [safe_fetch.safe_get(url, 100), safe_fetch.safe_get_follow(url, 100), safe_fetch.safe_probe(url),
+             safe_fetch.safe_post_json_read(url, {}), safe_fetch.safe_post_json(url, {}),
+             safe_fetch.signed_post(url, b"{}", None, ip=PUBLIC_IP)]
+    for call in calls:
+        with pytest.raises(safe_fetch.UrlRefused) as e:
+            await call
+        assert e.value.reason == "url"
+    assert seen == []
+
+
+def _gzip_answers(*answers):
+    async def handler(request):
+        status, body = answers[min(len(seen), len(answers) - 1)]
+        seen.append(request)
+        return httpx.Response(status, headers={"content-type": "application/json", "content-encoding": "gzip"},
+                              content=_once(body))
+    seen = []
+    return handler
+
+
+ACTION = {"type": "webhook", "name": "h", "url": f"https://{PUBLIC_IP}/hook"}
+BOT = SimpleNamespace(id=1, name="Bot test")
+
+
+@pytest.mark.asyncio
+async def test_action_webhook_gzip_json_answer_comes_back_as_json(monkeypatch):
+    _recipient(monkeypatch, _gzip_answers((200, gzip.compress(b'{"ok": true, "n": 2}'))))
+    assert await execute_action(ACTION, {}, BOT) == {"ok": True, "n": 2}
+
+
+@pytest.mark.asyncio
+async def test_action_webhook_keeps_the_status_of_an_unreadable_answer(monkeypatch):
+    _recipient(monkeypatch, _gzip_answers((503, b"ceci n'est pas du gzip"), (200, b"ceci n'est pas du gzip")))
+    with pytest.raises(ActionError) as e:
+        await execute_action(ACTION, {}, BOT)
+    assert "erreur 503" in str(e.value)
+    assert await execute_action(ACTION, {}, BOT) == {"status": 200, "body": ""}

@@ -7,6 +7,7 @@ import hmac
 import json
 import logging
 import time
+from datetime import timedelta
 
 import httpx
 import pytest
@@ -28,6 +29,19 @@ AUTH = "jeton-partenaire-abcdef"
 CHAIN = [b for b in cm_bricks.catalog() if b.provider == "chain"]
 CALL = next(b for b in cm_bricks.catalog() if b.key == webhook.KEY)
 TRIGGER = block("chain.hook.received", text_vars=["titre"])
+
+
+async def _once(data: bytes):
+    yield data
+
+
+def _streamed(resp: httpx.Response) -> httpx.Response:
+    """Réponse servie en flux comme sur le réseau : `aiter_raw` refuse un corps donné en mémoire, déjà lu. Ce corps
+    est déjà décodé : ni son codage ni sa longueur ne le suivent."""
+    if not resp.is_stream_consumed:
+        return resp
+    headers = [(k, v) for k, v in resp.headers.raw if k.lower() not in (b"content-encoding", b"content-length")]
+    return httpx.Response(resp.status_code, headers=headers, content=_once(resp.content))
 
 
 @pytest.mark.parametrize("url, code", [
@@ -87,8 +101,8 @@ class Recipient:
             self.requests.append(request)
             answer = self.responses[min(len(self.requests), len(self.responses)) - 1]
             if callable(answer):
-                return await answer(request, real_sleep)
-            return answer
+                return _streamed(await answer(request, real_sleep))
+            return _streamed(answer)
 
         async def resolve(url):
             self.resolved.append(url)
@@ -132,11 +146,13 @@ async def _passes(ctx, params) -> list:
 @pytest.mark.asyncio
 async def test_signed_call_retried_on_5xx_with_the_same_delivery(ctx, monkeypatch):
     rcpt = Recipient(monkeypatch, httpx.Response(503), httpx.Response(503), httpx.Response(200, json={"ok": True}))
+    t0 = utcnow()
+    monkeypatch.setattr(webhook, "utcnow", lambda: t0)
     first, second, out = await _passes(ctx, _params())
     assert (first.status, first.reason, first.output["status"]) == ("waiting", "http_failed:503", 503)
     assert first.again == {"delivery": first.output["delivery"], "attempts": 1} and second.again["attempts"] == 2
-    waits = [cm_chain_vars.parse_iso(o.output["until"]) - utcnow() for o in (first, second)]
-    assert 0 < waits[0].total_seconds() <= 1 < waits[1].total_seconds() <= 2
+    until = [cm_chain_vars.parse_iso(o.output["until"]) for o in (first, second)]
+    assert until == [t0 + timedelta(seconds=1), t0 + timedelta(seconds=2)]
     assert out.status == "ok" and out.reason is None and out.output["status"] == 200 and out.again is None
     assert len(rcpt.requests) == 3 and rcpt.resolved == [URL] * 3
     deliveries = {r.headers["x-chapote-delivery"] for r in rcpt.requests}
@@ -165,6 +181,21 @@ async def test_final_failure_reasons(ctx, monkeypatch, answer, reason, sends):
     out = outs[-1]
     assert (out.status, out.reason, len(rcpt.requests), len(outs)) == ("failed", reason, sends, sends)
     assert out.output["delivery"]
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+@pytest.mark.parametrize("coding, body", [("gzip", b"ceci n'est pas du gzip"), ("br", b"\x0b\x02\x80ok\x03")])
+@pytest.mark.parametrize("status, outcome, reason, sends", [(503, "failed", "http_failed:503", 3),
+                                                            (200, "ok", None, 1)])
+async def test_unreadable_answer_body_keeps_its_status(ctx, monkeypatch, coding, body, status, outcome, reason, sends):
+    async def answer(request, sleep):
+        return httpx.Response(status, headers={"content-encoding": coding}, content=_once(body))
+
+    rcpt = Recipient(monkeypatch, answer)
+    out = (await _passes(ctx, _params()))[-1]
+    assert (out.status, out.reason, out.output["status"], out.output["response"]) == (outcome, reason, status, "")
+    assert len(rcpt.requests) == sends
 
 
 @pytest.mark.real_db
@@ -236,7 +267,7 @@ async def test_refused_url_sends_nothing(ctx, monkeypatch, url, code):
 @pytest.mark.real_db
 @pytest.mark.asyncio
 @pytest.mark.parametrize("error, code", [(safe_fetch.NotPublic, "private_ip"), (safe_fetch.HostNotFound, "unresolvable"),
-                                         (safe_fetch.FetchError, "private_ip")])
+                                         (safe_fetch.UrlRefused, "invalid"), (safe_fetch.FetchError, "invalid")])
 async def test_resolved_address_refused_sends_nothing(ctx, monkeypatch, error, code):
     rcpt = Recipient(monkeypatch)
 

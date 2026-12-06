@@ -427,8 +427,10 @@ async def test_temporary_dns_failure_is_unresolvable_without_retry_or_request(mo
     assert lookups == ["partner.example.test"] and posts == []
 
 
-async def test_name_rejected_by_the_resolver_is_refused_without_retry_or_request(monkeypatch):
-    """Le getaddrinfo du système encode le nom en IDNA : `a..b` y lève UnicodeError, rendue en refus d'adresse."""
+@pytest.mark.parametrize("url", ["https://a..b/inbox", "https://" + "a" * 70 + ".example.test/x"])
+async def test_name_rejected_by_the_resolver_is_refused_without_retry_or_request(monkeypatch, url):
+    """Le getaddrinfo du système encode le nom en IDNA : une étiquette vide ou de plus de 63 caractères y lève
+    UnicodeError, rendue en adresse invalide."""
     posts = []
 
     async def getaddrinfo(host, port, *a, **k):
@@ -441,8 +443,7 @@ async def test_name_rejected_by_the_resolver_is_refused_without_retry_or_request
 
     monkeypatch.setattr(asyncio.get_running_loop(), "getaddrinfo", getaddrinfo)
     monkeypatch.setattr(safe_fetch, "signed_post", post)
-    assert webhook.url_refusal("https://a..b/inbox") is None
-    resp, reason, transient = await webhook._attempt(url="https://a..b/inbox", body=b"{}",
-                                                     secrets={"sign_secret": None}, headers={}, delivery="d",
-                                                     deadline=time.monotonic() + 5)
-    assert resp is None and reason.startswith("url_refused:") and transient is False and posts == []
+    assert webhook.url_refusal(url) is None
+    attempt = await webhook._attempt(url=url, body=b"{}", secrets={"sign_secret": None}, headers={}, delivery="d",
+                                     deadline=time.monotonic() + 5)
+    assert attempt == (None, "url_refused:invalid", False) and posts == []
