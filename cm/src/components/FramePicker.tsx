@@ -2,6 +2,7 @@
 // (TikTok : video_cover_timestamp_ms ; Instagram : thumb_offset, sauf image envoyée à part).
 import { useEffect, useRef, useState } from 'react'
 import { t } from '../i18n'
+import { useChanged } from '../hooks'
 
 const FRAME = 1 / 30   // une image à 30 i/s
 
@@ -16,7 +17,8 @@ export function FramePicker({ src, duration, value, onChange, disabled }: {
   const video = useRef<HTMLVideoElement>(null)
   const [len, setLen] = useState(duration || 0)
   const [pos, setPos] = useState(value != null ? value / 1000 : 0)
-  useEffect(() => { if (duration) setLen(duration) }, [duration])
+  const durationChanged = useChanged(duration)
+  if (durationChanged && duration) setLen(duration)
   useEffect(() => {
     const v = video.current
     if (v && Math.abs(v.currentTime - pos) > 0.001) v.currentTime = pos

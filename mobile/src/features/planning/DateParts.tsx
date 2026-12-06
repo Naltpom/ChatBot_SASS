@@ -1,9 +1,10 @@
 // Jour et heure en 5 cases sur une ligne (jour, mois, année, heure, minutes), dans l'ordre de la langue
 // (fr : 30 / 11 / 2026, en-US : 11 / 30 / 2026), et au-dessus la date en toutes lettres : « lundi 30 novembre 2026 à 19:10 ».
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { TextInput, View } from 'react-native'
 import { locale as appLocale } from '../../lib/locale'
 import { t } from '../../lib/i18n'
+import { useChanged } from '../../lib/hooks'
 import { Row, Txt } from '../../ui/kit'
 import { radius, useTheme } from '../../ui/theme'
 import { dateOrder, fromParts, longDate } from './compose'
@@ -22,7 +23,8 @@ export function DateParts({ value, onChange, disabled, label, locale = appLocale
   const [txt, setTxt] = useState(() => partsOf(value))
   const [bad, setBad] = useState(false)
   // Valeur changée de l'extérieur (brouillon repris, autre compte) : les cases suivent.
-  useEffect(() => { setTxt(partsOf(value)); setBad(false) }, [value.getTime()]) // eslint-disable-line react-hooks/exhaustive-deps -- value comparée par getTime() : une Date neuve à la même heure n'efface pas la saisie en cours
+  const timeChanged = useChanged(value.getTime())
+  if (timeChanged) { setTxt(partsOf(value)); setBad(false) }
   const order: Part[] = [...dateOrder(locale), 'hour', 'minute']
   const edit = (p: Part, v: string) => {
     const next = { ...txt, [p]: v.replaceAll(/\D/g, '').slice(0, p === 'year' ? 4 : 2) }

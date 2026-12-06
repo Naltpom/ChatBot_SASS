@@ -10,6 +10,7 @@ import { BarresEmpilees, BarresGroupees } from './charts'
 import { ANTI_SLOP, DIFFUSIONS, ENTREES, LABO, PREVISIONNEL, STATUTS, dateDu, fmt, noteActuelle, noteV1, parId, scoreSlop, versionActuelle, type Entree, type Statut, type Version } from './suivi'
 import { Badge, Contenu, DOCS, GRILLES, NOMS, ORDRE, Pastille, couleur } from './ui'
 import { Icone } from './icones'
+import { useChanged } from '../hooks'
 
 const Markdown = lazy(() => import('react-markdown'))
 const gfm = () => import('remark-gfm').then(m => m.default)
@@ -304,7 +305,8 @@ export function Fiche() {
   const e = parId(id)
   const [ga, setGa] = useState<number | null>(null)
   const [dr, setDr] = useState<number | null>(null)
-  useEffect(() => { setGa(null); setDr(null) }, [id])
+  const idChanged = useChanged(id)
+  if (idChanged) { setGa(null); setDr(null) }
   if (!e) return <><Titre visible t="Publication introuvable" /><Link to="/promo/publications" className="pr-lien">← Publications</Link></>
   const vs = e.versions
   const faites = vs.filter(v => !v.aFaire)

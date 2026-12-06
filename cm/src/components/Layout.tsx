@@ -14,7 +14,7 @@ import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react
 import { useSession } from '../session'
 import { getDraftCount, getProposalCount, getUnread, PLATFORM_LABEL, UNREAD_EVENT, type Account, type Group } from '../api'
 import { PlatformLogo } from './PlatformLogo'
-import { useDesktop } from '../hooks'
+import { useChanged, useDesktop } from '../hooks'
 import { AccountPicker, accKey, usePins, type PinKey } from './AccountPicker'
 import { NotificationBell } from './NotificationBell'
 import { Avatar, Brand, Icon, Sheet, type IconName } from './ui'
@@ -188,7 +188,8 @@ function HeaderActions({ waiting, content }: { waiting: Waiting; content: boolea
   const [open, setOpen] = useState(false)
   const box = useRef<HTMLSpanElement>(null)
   const { pathname } = useLocation()
-  useEffect(() => { setOpen(false) }, [pathname])
+  const pageChanged = useChanged(pathname)
+  if (pageChanged) setOpen(false)
   useEffect(() => {
     if (!open || !desktop) return
     const close = (e: MouseEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false) }

@@ -45,12 +45,8 @@ function useStatus(): Partial<Record<SectionId, string>> & { ai: boolean | null;
   }, [])
   // Relu en changeant de rubrique : un réglage fait dans une rubrique se voit dans le sommaire.
   useEffect(() => {
-    if (!pushSupported()) {
-      const h = iosPushHelpHere(false)
-      setPush(h === 'install' || h === 'open-in-safari' ? 'install' : 'none')
-    }
     // Abonné ici ET « Recevoir ici » laissé ouvert côté serveur (il peut être coupé depuis un autre appareil).
-    else currentSubscription().then(async s => {
+    if (pushSupported()) currentSubscription().then(async s => {
       if (!s || pushPermission() !== 'granted') { setPush('off'); return }
       try {
         const d = await getNotifSettings(s.endpoint)
@@ -60,6 +56,9 @@ function useStatus(): Partial<Record<SectionId, string>> & { ai: boolean | null;
     })
     get2fa().then(s => setTwofa(s.enabled)).catch(() => setTwofa(null))
   }, [pathname])
+  const supported = pushSupported()
+  const help = supported ? null : iosPushHelpHere(false)
+  const pushShown = supported ? push : help === 'install' || help === 'open-in-safari' ? 'install' : 'none'
 
   // Mon Drive (même que la page Stockage) : une personne n'en a qu'un ensemble.
   const perso = myDrawer(spaces)
@@ -73,8 +72,8 @@ function useStatus(): Partial<Record<SectionId, string>> & { ai: boolean | null;
     compte: me?.email,
     preferences: `${t(LANG_LABEL[look.language])} · ${t(theme)} · ${t(palette)}`,
     apps: appsPrefs ? openLabel(appsPrefs.open) : undefined,
-    notifications: push === 'on' ? t('Activées sur ce navigateur') : push === 'off' ? t('Désactivées sur ce navigateur') : push === 'none' ? t('Non disponibles sur ce navigateur')
-      : push === 'install' ? t('À ajouter à l’écran d’accueil pour les recevoir') : undefined,
+    notifications: pushShown === 'on' ? t('Activées sur ce navigateur') : pushShown === 'off' ? t('Désactivées sur ce navigateur') : pushShown === 'none' ? t('Non disponibles sur ce navigateur')
+      : pushShown === 'install' ? t('À ajouter à l’écran d’accueil pour les recevoir') : undefined,
     securite: twofa == null ? undefined : twofa ? t('Vérification en deux étapes activée') : t('Vérification en deux étapes désactivée'),
     stockage: storage,
     aide: t('Donner mon avis, conditions'),

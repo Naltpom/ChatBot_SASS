@@ -20,6 +20,7 @@ import {
 import { Empty, Icon, Msg, Seg, Skeleton } from '../components/ui'
 import { NoAccount } from '../components/NoAccount'
 import { useLoad, useRole, useSession } from '../session'
+import { useChanged } from '../hooks'
 import { t } from '../i18n'
 import { can, CM_PLATFORMS, isPlatformWith, PLATFORM_IDS } from '../platforms'
 
@@ -99,8 +100,9 @@ function Messages({ accounts }: { accounts: InboxAccount[] }) {
   const [text, setText] = useState('')
   const [err, setErr] = useState('')
   const [sending, setSending] = useState(false)
+  const openChanged = useChanged(open?.id)
+  if (openChanged) setThread(null)
   useEffect(() => {
-    setThread(null)
     if (!open || !current) return
     const load = () => getConversation(org, current.id, open.id, dm).then(setThread).catch(e => setErr(errText(e)))
     load()
@@ -206,8 +208,10 @@ export default function Comments() {
   // met l'adresse à jour, pour que la barre montre la bonne entrée.
   const [params, setParams] = useSearchParams()
   const vue = params.get('vue')
-  const [tab, setTab] = useState<Tab>(vue === 'messages' || vue === 'keyword' ? vue : 'todo')
-  useEffect(() => { setTab(vue === 'messages' || vue === 'keyword' ? vue : 'todo') }, [vue])
+  const vueTab = vue === 'messages' || vue === 'keyword' ? vue : 'todo'
+  const [tab, setTab] = useState<Tab>(vueTab)
+  const vueChanged = useChanged(vue)
+  if (vueChanged) setTab(vueTab)
   const pickTab = (v: Tab) => {
     setTab(v)
     setParams(prev => { const p = new URLSearchParams(prev); if (v === 'todo') p.delete('vue'); else p.set('vue', v); return p }, { replace: true })

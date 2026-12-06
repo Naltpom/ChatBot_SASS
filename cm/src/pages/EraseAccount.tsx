@@ -8,6 +8,7 @@ import { PLATFORM_LABEL } from '../api'
 import { eraseAccount, eraseCode, erasePreview, type ErasePosts, type ErasePreview, type ManagedAccount } from '../api/comptes'
 import { Msg, Sheet, Skeleton } from '../components/ui'
 import { confirmDialog } from '../components/confirm'
+import { useChanged } from '../hooks'
 import { t } from '../i18n'
 
 export function EraseAccountSheet({ a, onClose, onDone }: { a: ManagedAccount; onClose: () => void; onDone: (text: string) => void }) {
@@ -20,13 +21,15 @@ export function EraseAccountSheet({ a, onClose, onDone }: { a: ManagedAccount; o
   const [err, setErr] = useState('')
   const name = a.name || a.username || PLATFORM_LABEL[a.platform]
 
+  const previewChanged = useChanged(posts, a.platform, a.id, a.org_id)
+  if (previewChanged) { setPreview(null); setErr('') }
   useEffect(() => {
     let alive = true
-    setPreview(null); setErr('')
     erasePreview(a, posts).then(p => { if (alive) setPreview(p) }).catch(e => { if (alive) setErr((e as Error).message) })
     return () => { alive = false }
   }, [posts, a.platform, a.id, a.org_id]) // eslint-disable-line react-hooks/exhaustive-deps -- a comparé par ses champs : un objet neuf du même compte ne relit pas l'aperçu
-  useEffect(() => { setTicket(null); setCode('') }, [drive, posts])
+  const choiceChanged = useChanged(drive, posts)
+  if (choiceChanged) { setTicket(null); setCode('') }
 
   const sendCode = async () => {
     setBusy('code'); setErr('')

@@ -1,6 +1,6 @@
 // Avant de planifier (même parcours que l'app) : chaque compte l'un après l'autre. « Valider » passe au suivant ;
 // « Modifier » ouvre ses champs sur place (puis « Enregistrer ») ; « Retirer » l'enlève. Le dernier lance l'envoi.
-import { useEffect, useState, type ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { PLATFORM_LABEL, type Account } from '../api'
 import { longDate } from '../compose'
 import { Avatar, Icon, Msg, Sheet } from './ui'
@@ -15,7 +15,8 @@ export function ReviewSheet({ onClose, accounts, when, recap, problems, renderEd
 }) {
   const [i, setI] = useState(0)
   const [editing, setEditing] = useState(false)
-  useEffect(() => { if (i > accounts.length - 1) setI(Math.max(accounts.length - 1, 0)) }, [accounts.length, i])
+  const maxI = Math.max(accounts.length - 1, 0)
+  if (i > maxI) setI(maxI)
   const a = accounts[i]
   if (!a) return null
   const errs = problems(a)
