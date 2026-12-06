@@ -9,7 +9,7 @@
 //    le planning normal s'ouvre. Temps écoulé : tout est effacé côté serveur, l'écran le dit clairement.
 // La publication ne part jamais tant que l'inscription n'est pas finalisée (règle du serveur).
 import { confirmDialog } from '../../components/confirm'
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { Navigate, useNavigate } from 'react-router-dom'
 import {
   ApiError, creatorInfo, PLATFORM_LABEL, PLATFORMS, putPart, startDriveOAuth, startOAuth,
@@ -29,6 +29,7 @@ import { apiOptions, defaults, type Opts } from '../Composer'
 import { COMPOSER } from '../../composer/platforms'
 import { cap, fmtDateTime, fmtDuration, fmtSize, relDay } from '../../format'
 import { useSession } from '../../session'
+import { useChangedOrMount } from '../../hooks'
 import { JOURNEY_PATHS } from '../../parcours'
 import { clearExpired, clockSkew, defaultPlannedAt, expiredJourney, markExpired, minutesLeft, remaining, tooSoon, urgency } from '../../parcours-logic'
 import { JourneyFrame, openPlanning, useNoIndex } from './shared'
@@ -67,25 +68,24 @@ export default function Planifier() {
   const [err, setErr] = useState('')
   const provisional = launch?.access === 'provisional'
 
-  const load = useCallback(async () => {
-    try {
-      const s = await getJourney()
-      // Plus rien ne manque (Drive connecté avant la fin d'une autre étape) : on finalise tout de suite.
-      if (s.provisional && !s.missing.length && (await finaliseJourney()).finalised) { openPlanning(); return }
+  const load = useCallback(() => getJourney()
+    // Plus rien ne manque (Drive connecté avant la fin d'une autre étape) : on finalise tout de suite.
+    .then(s => (s.provisional && !s.missing.length ? finaliseJourney().then(f => ({ s, finalised: f.finalised })) : { s, finalised: false }))
+    .then(({ s, finalised }) => {
+      if (finalised) { openPlanning(); return }
       if (s.provisional) { setSt(s); setSkew(clockSkew(s.now, Date.now())) } else setSt(null)
       setErr('')
-    } catch (e) {
+    })
+    .catch(e => {
       const ae = e as ApiError
       if (ae.status === 410) { markExpired('planifier'); setExpired(true) }
       else if (ae.status === 401) { setSt(cur => { if (cur?.window_started_at) { markExpired('planifier'); setExpired(true) } return null }) }
       else setErr(ae.message)
-    } finally { setLoading(false) }
-  }, [])
-  useEffect(() => {
-    if (!ready) return
-    if (provisional && !expired) load()
-    else setLoading(false)
-  }, [ready, provisional, expired, load])
+    })
+    .finally(() => setLoading(false)), [])
+  const loadAsked = useChangedOrMount(ready, provisional, expired, load)
+  if (loadAsked && ready && !(provisional && !expired)) setLoading(false)
+  useEffect(() => { if (ready && provisional && !expired) load() }, [ready, provisional, expired, load])
 
   if (ready && me && launch && !provisional) return <Navigate to="/planning" replace />
   if (provisional && launch?.journey && launch.journey !== 'planifier') return <Navigate to={JOURNEY_PATHS[launch.journey]} replace />
@@ -219,14 +219,18 @@ function AccountsStep({ st, video: v, onState }: { st: JourneyState; video: Jour
   const set = <T extends Opts>(a: Account, p: Partial<T>) => setOpts(o => ({ ...o, [keyOf(a)]: { ...optOf(a), ...p } as Opts }))
 
   // TikTok : options du créateur relues à chaque choix du compte (règles de partage de TikTok).
+  const unread = chosen.filter(a => COMPOSER[a.platform].needsCreatorInfo && !creators[keyOf(a)])
+  if (unread.length) setCreators(c => { const n = { ...c }; for (const a of unread) n[keyOf(a)] = 'loading'; return n })
+  const asked = useRef(new Set<string>())
   useEffect(() => {
-    for (const a of chosen) {
-      if (!COMPOSER[a.platform].needsCreatorInfo || creators[keyOf(a)]) continue
-      setCreators(c => ({ ...c, [keyOf(a)]: 'loading' }))
-      creatorInfo(a.id).then(ci => setCreators(c => ({ ...c, [keyOf(a)]: ci })))
-        .catch(e => setCreators(c => ({ ...c, [keyOf(a)]: { error: (e as Error).message } })))
+    for (const a of st.accounts) {
+      const k = keyOf(a)
+      if (creators[k] !== 'loading' || asked.current.has(k)) continue
+      asked.current.add(k)
+      creatorInfo(a.id).then(ci => setCreators(c => ({ ...c, [k]: ci })))
+        .catch(e => setCreators(c => ({ ...c, [k]: { error: (e as Error).message } })))
     }
-  }, [picked.join(',')]) // eslint-disable-line react-hooks/exhaustive-deps -- picked comparé par ses clés jointes ; chosen, tableau neuf à chaque rendu, en dérive et creators est lu à ce moment (un compte déjà lu ne se relit pas)
+  }, [creators, st.accounts])
 
   const problems = useMemo(() => {
     const out: string[] = []

@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 're
 import { useNavigate } from 'react-router-dom'
 import { ALL, PLATFORM_LABEL, creatorInfo, getAccounts, type Account, type CreatorInfo } from '../api'
 import { giveToComposer } from '../composer/handoff'
+import { useChanged } from '../hooks'
 import { Check } from '../composer/parts'
 import { TikTokLegal } from '../composer/tiktok'
 import { Avatar, Icon, Seg } from '../components/ui'
@@ -372,7 +373,8 @@ export function PlacementFrame({ value, onChange }: {
 }) {
   const [safe, setSafe] = useState<Platform9x16[]>(['tiktok', 'reels', 'shorts'])
   const [v, setV] = useState(value)
-  useEffect(() => setV(value), [value.sub_bottom, value.sub_side, value.hook_top]) // eslint-disable-line react-hooks/exhaustive-deps -- value comparé champ par champ : un objet neuf aux mêmes valeurs n'écrase pas la saisie en cours
+  const valueChanged = useChanged(value.sub_bottom, value.sub_side, value.hook_top)
+  if (valueChanged) setV(value)
   const hits = safe.filter(p => captionHits(v.sub_bottom, v.sub_side, p))
   const commit = (next: typeof v) => { setV(next); onChange(next) }
   return (
@@ -423,7 +425,8 @@ export function ScheduleButton({ job, clip, disabled }: { job: { id: string }; c
       const r = await fetch(clipFilePath(job.id, clip.id, 'clip.mp4', clip.rendered_at), { credentials: 'same-origin' })
       if (!r.ok) throw new Error(`Clip indisponible (${r.status})`)
       const name = `${clipFileName(clip.title)}.mp4`
-      giveToComposer({ file: new File([await r.blob()], name, { type: 'video/mp4' }), title: clip.title || 'Clip',
+      const file = new File([await r.blob()], name, { type: 'video/mp4' })
+      giveToComposer({ file, preview: URL.createObjectURL(file), title: clip.title || 'Clip',
                        caption: postText(clip.caption || '', clip.hashtags || []), ref: postRef(job.id, clip.id) })
       nav('/nouvelle?depuis=proto-cut')
     } catch (e) { setErr((e as Error).message); setBusy(false) }
