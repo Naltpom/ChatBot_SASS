@@ -94,7 +94,7 @@ class Recipient:
             self.resolved.append(url)
             return PUBLIC_IP
 
-        monkeypatch.setattr(safe_fetch.httpx, "AsyncClient",
+        monkeypatch.setattr(safe_fetch.signed.httpx, "AsyncClient",
                             lambda *a, **k: real_client(*a, transport=httpx.MockTransport(handler), **k))
         monkeypatch.setattr(safe_fetch, "resolve_public_ip", resolve)
 

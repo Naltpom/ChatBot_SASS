@@ -1,4 +1,4 @@
-"""services/safe_fetch.py : réponse de signed_post lue en flux et bornée (`max_bytes`), en-tête Host d'une adresse
+"""services/safe_fetch : réponse de signed_post lue en flux et bornée (`max_bytes`), en-tête Host d'une adresse
 IPv6 épinglée. Destinataire simulé par httpx.MockTransport, aucun réseau réel."""
 import httpx
 import pytest
@@ -10,7 +10,7 @@ PUBLIC_IP = "93.184.216.34"
 
 def _recipient(monkeypatch, handler):
     real_client = httpx.AsyncClient
-    monkeypatch.setattr(safe_fetch.httpx, "AsyncClient",
+    monkeypatch.setattr(safe_fetch.signed.httpx, "AsyncClient",
                         lambda *a, **k: real_client(*a, transport=httpx.MockTransport(handler), **k))
 
 

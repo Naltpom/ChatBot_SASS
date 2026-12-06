@@ -1,0 +1,103 @@
+"""Adresses du fetch sortant : IP publique, resolution DNS unique, epinglage et controle d'URL sans DNS."""
+import asyncio
+import ipaddress
+import socket
+from urllib.parse import urlparse, urlunparse
+
+from .errors import FetchError, HostNotFound, NotPublic, UrlRefused
+
+
+_NAT64_PREFIX = ipaddress.ip_network("64:ff9b::/96")
+
+
+def _is_public_ip(ip: "ipaddress._BaseAddress") -> bool:
+    """is_global, mais re-valide aussi l'IPv4 EMBARQUEE des adresses IPv6 de
+    transition (6to4 2002::/16, IPv4-mapped ::ffff:0:0/96, NAT64 64:ff9b::/96).
+
+    `is_global` ne re-teste pas systematiquement l'IPv4 encapsulee : NAT64 vers
+    169.254.169.254 passe is_global=True sur CPython 3.11. On extrait l'IPv4 et
+    on exige qu'elle soit elle-meme publique (defense en profondeur, ne repose
+    pas seul sur is_global — cf. CVE-2024-4032)."""
+    if not ip.is_global:
+        return False
+    if ip.version == 6:
+        embedded = ip.sixtofour or ip.ipv4_mapped
+        if embedded is None and ip in _NAT64_PREFIX:
+            embedded = ipaddress.ip_address(int(ip) & 0xFFFFFFFF)
+        if embedded is not None and not embedded.is_global:
+            return False
+    return True
+
+
+async def resolve_public_ip(url: str) -> str:
+    """https:// + resolution DNS UNIQUE : TOUTES les IP resolues doivent etre
+    publiques (is_global exclut prive/loopback/link-local/reserve/multicast/
+    unspecified, + re-validation de l'IPv4 embarquee des adresses de transition),
+    et la connexion se fera ensuite sur l'IP retournee — jamais de seconde
+    resolution (anti DNS-rebinding TOCTOU)."""
+    parsed = urlparse(url)
+    if parsed.scheme != "https" or not parsed.hostname:
+        raise FetchError("URL invalide (https:// requis)")
+    try:
+        infos = await asyncio.get_running_loop().getaddrinfo(parsed.hostname, None)
+    except OSError as exc:
+        temporary = isinstance(exc, socket.gaierror) and exc.errno == socket.EAI_AGAIN
+        raise HostNotFound("Hôte introuvable", retryable=temporary)
+    ips: list = []
+    for info in infos:
+        try:
+            ip = ipaddress.ip_address(info[4][0])
+        except ValueError:
+            raise NotPublic("Adresse non publique (refusée)")
+        if not _is_public_ip(ip):
+            raise NotPublic("Adresse non publique (refusée)")
+        ips.append(ip)
+    if not ips:
+        raise HostNotFound("Hôte introuvable")
+    # IPv4 d'abord (chemin le plus repandu), sinon la premiere IPv6 validee
+    for ip in ips:
+        if ip.version == 4:
+            return str(ip)
+    return str(ips[0])
+
+
+def pin_url(url: str, ip: str) -> tuple[str, str, str]:
+    """(pinned_url, host_header, hostname) : l'hote de l'URL est remplace par
+    l'IP validee, le Host HTTP et le SNI TLS restent le hostname d'origine.
+
+    Helper PARTAGE (anti DNS-rebinding) des envois de safe_fetch. Toute requete
+    epinglee doit passer pinned_url + header Host=host_header +
+    extensions={"sni_hostname": hostname} a httpx."""
+    parsed = urlparse(url)
+    hostname = parsed.hostname
+    host = f"[{hostname}]" if ":" in hostname else hostname
+    host_header = host if parsed.port in (None, 443) else f"{host}:{parsed.port}"
+    netloc = f"[{ip}]" if ":" in ip else ip
+    if parsed.port:
+        netloc += f":{parsed.port}"
+    return urlunparse(parsed._replace(netloc=netloc)), host_header, hostname
+
+
+def _check_download_url(url: str) -> None:
+    try:
+        parsed = urlparse(url)
+        parsed.port  # leve ValueError sur un port invalide
+    except ValueError:
+        raise UrlRefused("URL invalide", reason="url")
+    if parsed.port == 0:
+        raise UrlRefused("URL invalide", reason="url")
+    if parsed.scheme != "https":
+        raise UrlRefused("URL invalide (https:// requis)", reason="scheme")
+    if "@" in parsed.netloc:
+        raise UrlRefused("Identifiants refusés dans l'URL", reason="credentials")
+    host = (parsed.hostname or "").rstrip(".")
+    if not host:
+        raise UrlRefused("URL invalide", reason="url")
+    if host == "localhost" or host.endswith(".localhost"):
+        raise NotPublic("Adresse non publique (refusée)")
+    try:
+        ip = ipaddress.ip_address(host)
+    except ValueError:
+        return
+    if not _is_public_ip(ip):
+        raise NotPublic("Adresse non publique (refusée)")
