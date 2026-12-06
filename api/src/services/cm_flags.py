@@ -644,7 +644,8 @@ async def set_flags(db: AsyncSession, c: CmComment, items: list[dict], *, source
                     user_id: Optional[int], none: bool = False, replace: bool = False,
                     cat: Optional[dict] = None, idents: Optional[dict] = None) -> None:
     """Pose des étiquettes sur un commentaire (règles en tête du module). `none` : « rien à signaler » (classé sans
-    étiquette). `replace` (personne seulement) : retire les étiquettes actives absentes de la liste. Vérifie tout
+    étiquette). `replace` (personne seulement) : retire les étiquettes actives absentes de la liste. Source « rule »
+    (automatisation, client « chain:<règle> ») : comme une IA, sans classer ni noter « Traité MCP ». Vérifie tout
     avant d'écrire (FlagError : own_comment, unknown_flag). Ne valide pas (le routeur valide)."""
     if idents is None:
         idents = await own_identities(db, row_drawer(c))
@@ -676,7 +677,7 @@ async def set_flags(db: AsyncSession, c: CmComment, items: list[dict], *, source
             stmt = ins.on_conflict_do_update(index_elements=["comment_id", "flag_id"], set_={
                 "confidence": x.confidence, "client": x.client,
                 "value": func.coalesce(x.value, cur.value), "value_norm": func.coalesce(x.value_norm, cur.value_norm)},
-                where=and_(cur.source == "ai", cur.confirmed_at.is_(None), cur.removed_at.is_(None)))
+                where=and_(cur.source == source, cur.confirmed_at.is_(None), cur.removed_at.is_(None)))
         got = (await db.execute(stmt.returning(inserted, was_removed))).first()
         if got is not None and (got[0] or got[1]):
             posted.append(it["key"])
@@ -690,9 +691,9 @@ async def set_flags(db: AsyncSession, c: CmComment, items: list[dict], *, source
         await cm_events.emit(db, "community.comment.flagged", drawer=c, subject=("comment", c.id),
                              data={"platform": c.platform, "account_id": c.account_id, "source": source,
                                    "flags": posted})
-    if items or none or (replace and human):
+    if source != "rule" and (items or none or (replace and human)):
         await classify(db, c.id, source, client)
-    if not human and (items or none):
+    if source == "ai" and (items or none):
         # « Traité MCP » (étiquetée) seulement si aucune action plus forte n'est déjà notée (réponse, masquage…).
         await db.execute(update(CmComment).where(
             CmComment.id == c.id, or_(CmComment.agent_action.is_(None), CmComment.agent_action == "flagged"))
@@ -704,17 +705,18 @@ async def set_flags(db: AsyncSession, c: CmComment, items: list[dict], *, source
 
 
 def service_reply(c: CmComment) -> bool:
-    """Réponse (publique ou privée) en file pour la routine, demandée avec le jeton de service ou par une règle de
-    mot-clé (via « rule:<id> »)."""
+    """Réponse (publique ou privée) en file pour la routine, demandée avec le jeton de service, par une règle de
+    mot-clé (via « rule:<id> ») ou par une automatisation (via « chain:<règle> »)."""
     act = c.pending_action or {}
     via = str(act.get("via") or "")
-    return (via == "service" or via.startswith("rule:")) and act.get("type") in ("reply", "private_reply")
+    return (via == "service" or via.startswith(("rule:", "chain:"))) and act.get("type") in ("reply", "private_reply")
 
 
 def block_service_reply(c: CmComment) -> None:
-    """Commentaire passé en « never » : la réponse demandée par le jeton de service ou par une règle de mot-clé n'est
-    jamais livrée (GET /routine/actions ne la rend plus ; erreur visible sur le commentaire). Celles d'une personne ne
-    sont pas touchées. Le « Traité MCP » posé à la demande de l'agent est retiré (rien n'est parti). Ne valide pas."""
+    """Commentaire passé en « never » : la réponse demandée par le jeton de service, une règle de mot-clé ou une
+    automatisation n'est jamais livrée (GET /routine/actions ne la rend plus ; erreur visible sur le commentaire).
+    Celles d'une personne ne sont pas touchées. Le « Traité MCP » posé à la demande de l'agent est retiré (rien n'est
+    parti). Ne valide pas."""
     from src.services import cm_inbox
     cm_inbox.unmark_queued_agent(c)
     c.pending_action = None
@@ -729,8 +731,9 @@ async def block_queued_reply(db: AsyncSession, c: CmComment) -> None:
 
 
 async def remove_flag(db: AsyncSession, c: CmComment, key: str, *, source: str, user_id: Optional[int]) -> None:
-    """Retrait. Personne : pierre tombale (la ligne reste, une IA ne la repose jamais). IA : seulement sa propre pose
-    non confirmée (ligne supprimée) ; une pose humaine ou confirmée : FlagError("flag_locked"). Absente : rien."""
+    """Retrait. Personne : pierre tombale (la ligne reste, une IA ou une automatisation ne la repose jamais). IA ou
+    automatisation (« rule ») : seulement une pose non confirmée de sa source (ligne supprimée) ; sinon
+    FlagError("flag_locked"). Absente : rien."""
     f = (await comment_catalog(db, c)).get(str(key or "").strip().lower())
     if f is None:          # étiquette archivée ou hors du compte depuis la pose : on peut toujours la retirer
         f = {x.key: x for x in await drawer_flags(db, row_drawer(c), STATUSES)}.get(str(key or "").strip().lower())
@@ -746,7 +749,7 @@ async def remove_flag(db: AsyncSession, c: CmComment, key: str, *, source: str, 
                          .execution_options(synchronize_session=False))
         return
     res = await db.execute(delete(CmCommentFlag).where(
-        CmCommentFlag.id == row.id, CmCommentFlag.source == "ai", CmCommentFlag.confirmed_at.is_(None),
+        CmCommentFlag.id == row.id, CmCommentFlag.source == source, CmCommentFlag.confirmed_at.is_(None),
         CmCommentFlag.removed_at.is_(None)).execution_options(synchronize_session=False))
     if not res.rowcount:
         raise FlagError("flag_locked", f.key)

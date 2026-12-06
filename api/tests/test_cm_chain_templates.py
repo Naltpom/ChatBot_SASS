@@ -1,6 +1,6 @@
 """Modèles d'automatisation déclarés par les modules (services/bricks/*_templates.py, webhook.py) : contrôle,
 enregistrement tel quel, activation refusée seulement pour un champ à compléter, et catalogue d'un admin de CM sur une
-vraie base."""
+vraie base (étiquettes des commentaires ouvertes, sauf mention)."""
 import pytest
 from fastapi import HTTPException
 
@@ -16,8 +16,10 @@ cm_bricks.discover()
 KEYS = {"content.catch_up", "content.cross_post", "content.retry_then_notify", "content.views_alert",
         "content.low_alert", "account.milestone", "account.reconnect_me", "account.reconnect_member",
         "account.storage_full", "content.library_autopost", "webhook.notify_on_publish",
-        "webhook.publish_from_url"}
-PROVIDERS = ("content", "account", "webhook")
+        "webhook.publish_from_url", "community.unanswered_question", "community.keyword_reply",
+        "community.spam_hide"}
+PROVIDERS = ("content", "account", "webhook", "community")
+COMMUNITY = {"community.unanswered_question", "community.keyword_reply", "community.spam_hide"}
 
 
 def _declared() -> list[cm_bricks.Template]:
@@ -40,6 +42,10 @@ def _sample(schema: dict) -> object:
     else:
         value = 1
     return [value] if many else value
+
+
+def _template(key: str) -> cm_bricks.Template:
+    return next(t for t in _declared() if t.key == key)
 
 
 def _filled(node: object, bricks: dict[str, cm_bricks.Brick]) -> object:
@@ -137,7 +143,40 @@ def test_publish_from_url_drafts_the_hooked_video_on_three_platforms():
     assert tiktok["when"] == youtube["when"] == "draft"
 
 
-async def _admin(db) -> tuple[User, object]:
+def test_community_templates_are_for_community_managers():
+    for key in COMMUNITY:
+        assert _template(key).jobs == ("community_manager",), key
+    question = _template("community.unanswered_question").definition
+    assert question["trigger"]["params"] == {"hours": 2}
+    assert question["conditions"][0]["params"] == {"flags": ["question"]}
+    keyword = _template("community.keyword_reply").definition
+    assert keyword["conditions"][0]["params"]["words"] == cm_bricks.to_fill()
+    assert keyword["steps"][0]["params"]["text"] == cm_bricks.to_fill()
+    spam = _template("community.spam_hide").definition
+    assert spam["trigger"]["params"] == {"flags": ["spam"]}
+    assert [s["key"] for s in spam["steps"]] == ["community.comment.hide", "chain.notify.me"]
+    assert spam["steps"][1]["params"]["text"].endswith(
+        "Réaffichez-le depuis la boîte de réception si c'est une erreur.")
+    assert "par vous ou par l'IA" in _template("community.spam_hide").description
+
+
+def test_keyword_reply_activates_only_with_its_words_and_text():
+    bricks = _usable()
+    definition = _template("community.keyword_reply").definition
+    words_only = {**definition, "conditions": [{**definition["conditions"][0], "params": {
+        "words": ["prix"], "match": "word"}}]}
+    text_only = {**definition, "steps": [{**definition["steps"][0], "params": {
+        "text": "Nos prix sont en description."}}]}
+    for incomplete, field in ((definition, ".words"), (words_only, ".text"), (text_only, ".words")):
+        with pytest.raises(HTTPException) as e:
+            cm_chain.check_definition(incomplete, bricks, activating=True)
+        assert e.value.detail["code"] == "to_fill" and e.value.detail["path"].endswith(field)
+    both = {**words_only, "steps": text_only["steps"]}
+    cm_chain.check_definition(both, bricks, activating=True)
+
+
+async def _admin(db, flags: bool = True) -> tuple[User, object]:
+    await cm_features.set_default(db, "flags", flags, None)
     u = User(email="admin@example.test", hashed_password="x", name="Test", is_active=True)
     db.add(u)
     await db.flush()
@@ -157,6 +196,18 @@ async def test_a_cm_admin_gets_the_templates_available(pg_session):
     assert set(templates) == KEYS and all(t["missing"] == [] for t in templates.values())
     assert templates["content.catch_up"]["title"] == "Catch-up"
     assert templates["webhook.publish_from_url"]["title"] == "Video received by webhook → Instagram, TikTok, YouTube"
+    assert templates["community.spam_hide"]["title"] == "Hide spam"
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_without_flags_the_label_templates_report_their_cut_bricks(pg_session):
+    u, tenant = await _admin(pg_session, flags=False)
+    templates = _by_key(await cm_chain.catalog_for(pg_session, u, tenant))
+    assert templates["community.unanswered_question"]["missing"] == [
+        {"key": "community.comment.has_flag", "reason": "cut"}]
+    assert templates["community.spam_hide"]["missing"] == [{"key": "community.comment.flagged", "reason": "cut"}]
+    assert templates["community.keyword_reply"]["missing"] == []
 
 
 @pytest.mark.real_db
