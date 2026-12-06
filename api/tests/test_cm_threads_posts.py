@@ -6,8 +6,9 @@ Couvre : GET /config → post_kinds (Threads seulement) ; refus d'Instagram et d
 puis publié à son heure avec poll_attachment, bornes des choix, PATCH qui casserait le sondage refusé ; texte long
 publié avec text_attachment et sa limite ; fil publié suite après suite en réponse au post précédent et ses bornes ;
 référence en double, cible ajoutée à un sondage, brouillon, relance d'un sondage ou d'un texte en échec, relance
-d'une vidéo sans fichier refusée ; PATCH d'une cible Instagram revérifié (Reel d'essai en photo, collaborateurs sur
-une story) sauf quand seule l'heure change.
+d'une vidéo sans fichier refusée ; PATCH qui vide le texte d'une publication sans fichier refusé (Threads, Facebook
+sans lien) et accepté sur une image, une vidéo ou un carrousel ; PATCH d'une cible Instagram revérifié (Reel d'essai
+en photo, collaborateurs sur une story) sauf quand seule l'heure change.
 """
 import json
 from datetime import timedelta
@@ -58,10 +59,6 @@ def _french_refusal(r, *words: str) -> None:
     assert isinstance(detail, str) and all(w in detail for w in words), detail
 
 
-# --------------------------------------------------------------------------
-# Annonce et plateformes
-# --------------------------------------------------------------------------
-
 @pytest.mark.real_db
 @pytest.mark.asyncio
 async def test_service_config_announces_threads_natures(pg_session, cmenv):
@@ -90,10 +87,6 @@ async def test_other_platforms_refused_in_french(pg_session, cmenv, metaenv, pla
             "targets": [{"platform": platform, "account_id": acc.id, "options": options}]})
     assert r.status_code == 400 and r.json()["detail"] == f"{label} : impossible de publier {what}."
 
-
-# --------------------------------------------------------------------------
-# Sondage
-# --------------------------------------------------------------------------
 
 @pytest.mark.real_db
 @pytest.mark.asyncio
@@ -152,10 +145,6 @@ async def test_patch_breaking_the_poll_refused_and_target_unchanged(pg_session, 
     assert t.options["poll_choices"] == ["Oui", "Non"]
 
 
-# --------------------------------------------------------------------------
-# Texte long
-# --------------------------------------------------------------------------
-
 @pytest.mark.real_db
 @pytest.mark.asyncio
 async def test_long_text_published_with_text_attachment(pg_session, cmenv, metaenv):
@@ -188,10 +177,6 @@ async def test_long_text_over_the_limit_refused(pg_session, cmenv, metaenv):
     _french_refusal(r, "Threads : ", "10000")
     assert not metaenv.calls
 
-
-# --------------------------------------------------------------------------
-# Fil
-# --------------------------------------------------------------------------
 
 def _thread(acc_id: int, suites: list[str]) -> dict:
     return {"title": "Fil", "caption": "1/4 Comment ce morceau est né", "kind": "thread",
@@ -247,10 +232,6 @@ async def test_thread_suite_count_refused(pg_session, cmenv, metaenv, count):
     _french_refusal(r, "Threads : ", "de 1 à 10 suites")
     assert not metaenv.calls
 
-
-# --------------------------------------------------------------------------
-# Communs aux natures sans fichier
-# --------------------------------------------------------------------------
 
 @pytest.mark.real_db
 @pytest.mark.asyncio
@@ -352,9 +333,75 @@ async def test_failed_video_without_file_cannot_be_retried(pg_session, cmenv, me
     assert (await pg_session.get(CmTarget, tid)).status == "FAILED"
 
 
-# --------------------------------------------------------------------------
-# PATCH d'une cible Instagram : règles de la nature revérifiées
-# --------------------------------------------------------------------------
+async def _text_target(h, platform: str, acc_id: int, options: dict) -> int:
+    r = await h.post("/api/cm/posts", json={"title": "Annonce", "kind": "text",
+                                            "targets": [{"platform": platform, "account_id": acc_id,
+                                                         "options": options}]})
+    assert r.status_code == 200, r.text
+    return r.json()["post"]["targets"][0]["id"]
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_patch_emptying_a_threads_text_refused(pg_session, cmenv, metaenv):
+    _, acc = await _setup(pg_session)
+    async with Client(pg_session) as c:
+        h = _service(c.http)
+        tid = await _text_target(h, "threads", acc.id, {"text": "Concert samedi"})
+        r = await h.patch(f"/api/cm/targets/{tid}", json={"options": {"text": ""}})
+        assert r.status_code == 400 and r.json()["detail"] == "Threads : écrivez le texte de la publication."
+        pg_session.expire_all()
+        assert (await pg_session.get(CmTarget, tid)).options["text"] == "Concert samedi"
+        ok = await h.patch(f"/api/cm/targets/{tid}", json={"options": {"text": "Concert dimanche"}})
+        assert ok.status_code == 200, ok.text
+    pg_session.expire_all()
+    assert (await pg_session.get(CmTarget, tid)).options["text"] == "Concert dimanche"
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_patch_emptying_a_facebook_text_refused_unless_a_link(pg_session, cmenv, metaenv):
+    u = await _user(pg_session, "a@t.dev")
+    page = await _page(pg_session, u)
+    await pg_session.commit()
+    async with Client(pg_session) as c:
+        h = _service(c.http)
+        tid = await _text_target(h, "facebook", page.id, {"description": "Concert samedi"})
+        r = await h.patch(f"/api/cm/targets/{tid}", json={"options": {"description": "", "link": None}})
+        assert r.status_code == 400 and r.json()["detail"] == "Facebook : écrivez un texte ou donnez un lien."
+        pg_session.expire_all()
+        assert (await pg_session.get(CmTarget, tid)).options["description"] == "Concert samedi"
+        ok = await h.patch(f"/api/cm/targets/{tid}",
+                           json={"options": {"description": "", "link": "https://chapote.fr"}})
+        assert ok.status_code == 200, ok.text
+    pg_session.expire_all()
+    options = (await pg_session.get(CmTarget, tid)).options
+    assert options["description"] == "" and options["link"] == "https://chapote.fr"
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+@pytest.mark.parametrize("platform, options, emptied", [
+    ("threads", {"text": "Légende"}, {"text": ""}),
+    ("facebook", {"description": "Légende"}, {"description": "", "link": None}),
+])
+@pytest.mark.parametrize("kind", ["image", "video", "carousel"])
+async def test_patch_emptying_the_text_of_a_post_with_a_file_accepted(pg_session, cmenv, metaenv, platform, options,
+                                                                     emptied, kind):
+    u, acc = await _setup(pg_session)
+    acc_id = acc.id
+    if platform == "facebook":
+        acc_id = (await _page(pg_session, u)).id
+        await pg_session.commit()
+    async with Client(pg_session) as c:
+        h = _service(c.http)
+        tid = await _text_target(h, platform, acc_id, options)
+        pid = (await pg_session.get(CmTarget, tid)).post_id
+        await pg_session.execute(update(CmPost).where(CmPost.id == pid).values(kind=kind))
+        await pg_session.commit()
+        r = await h.patch(f"/api/cm/targets/{tid}", json={"options": emptied})
+    assert r.status_code == 200, r.text
+
 
 async def _ig_target(h, acc_id: int, kind: str) -> int:
     _, r = await _upload(h, {"title": "Photo", "kind": kind, "targets": [{**_ig(acc_id), "scheduled_at": _at()[1]}]},
