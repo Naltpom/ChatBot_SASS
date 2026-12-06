@@ -1,5 +1,6 @@
 """services/safe_fetch : réponse de signed_post lue en flux et bornée (`max_bytes`), en-tête Host d'une adresse
-IPv6 épinglée ou d'un nom internationalisé, URL refusée par httpx ou l'IDNA, réponse compressée d'un webhook d'action.
+IPv6 épinglée ou d'un nom internationalisé, URL refusée par httpx ou l'IDNA, en-tête invalide, erreur levée par
+l'appelant dans le flux, réponse compressée d'un webhook d'action.
 Destinataire simulé par httpx.MockTransport, résolution DNS remplacée, aucun réseau réel."""
 import gzip
 from types import SimpleNamespace
@@ -136,6 +137,40 @@ async def test_url_refused_by_httpx_or_idna_is_url_refused_before_sending(monkey
             await call
         assert e.value.reason == "url"
     assert seen == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("headers", [{"Authorization": "Bearer é"}, {"X-Note": "a\nb"}, {"X Note": "1"}])
+async def test_invalid_header_of_the_mcp_client_is_a_header_error_not_a_refused_url(monkeypatch, headers):
+    seen = []
+
+    async def handler(request):
+        seen.append(request)
+        return httpx.Response(200)
+
+    _recipient(monkeypatch, handler)
+    monkeypatch.setattr(safe_fetch.fetch, "resolve_public_ip", _resolve)
+    url = f"https://{PUBLIC_IP}/mcp"
+    for call in (safe_fetch.safe_post_json_read(url, {}, headers=headers),
+                 safe_fetch.signed_post(url, b"{}", None, ip=PUBLIC_IP, headers=headers)):
+        with pytest.raises(safe_fetch.FetchError) as e:
+            await call
+        assert not isinstance(e.value, safe_fetch.UrlRefused) and str(e.value) == "En-tête invalide"
+    assert seen == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("error", [UnicodeDecodeError("utf-8", b"\xff", 0, 1, "octet invalide"), httpx.InvalidURL("x")])
+async def test_error_raised_by_the_caller_inside_the_stream_comes_back_unchanged(monkeypatch, error):
+    async def handler(request):
+        return httpx.Response(200, text="ok")
+
+    _recipient(monkeypatch, handler)
+    monkeypatch.setattr(safe_fetch.fetch, "resolve_public_ip", _resolve)
+    with pytest.raises(type(error)) as e:
+        async with safe_fetch.fetch._pinned_stream("GET", f"https://{PUBLIC_IP}/x"):
+            raise error
+    assert e.value is error
 
 
 def _gzip_answers(*answers):

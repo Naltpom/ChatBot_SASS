@@ -9,6 +9,7 @@ import httpx
 from .address import pin_url, resolve_public_ip
 from .body import ACCEPT_ENCODING, _read_bounded
 from .errors import FetchError, FetchTimeout, Unreachable, UrlRefused
+from .signed import _valid_header
 
 
 _READ_HEADERS = {"User-Agent": "Chapote-KB/1.0", "Accept-Encoding": ACCEPT_ENCODING}
@@ -33,6 +34,12 @@ async def _pinned_stream(method: str, url: str, *, headers: Optional[dict] = Non
     final_headers = dict(headers or {})
     try:
         pinned_url, final_headers["Host"], hostname = pin_url(url, ip)
+        # construite a part pour que seules les erreurs de l'URL et des en-tetes deviennent UrlRefused, pas celles
+        # levees par l'appelant dans son bloc
+        httpx.Request(method, pinned_url, headers=final_headers)
+    except (httpx.InvalidURL, UnicodeError):
+        raise UrlRefused("URL invalide", reason="url")
+    try:
         async with httpx.AsyncClient(timeout=10, follow_redirects=False, trust_env=False) as client:
             async with client.stream(
                 method, pinned_url,
@@ -41,8 +48,6 @@ async def _pinned_stream(method: str, url: str, *, headers: Optional[dict] = Non
                 **stream_kwargs,
             ) as resp:
                 yield resp
-    except (httpx.InvalidURL, UnicodeError):
-        raise UrlRefused("URL invalide", reason="url")
     except httpx.TimeoutException:
         raise FetchTimeout("délai dépassé")
     except httpx.HTTPError:
@@ -108,7 +113,12 @@ async def safe_post_json_read(url: str, payload: dict, headers: Optional[dict] =
     """POST JSON dont la REPONSE est lue (client MCP) : meme pinning que
     safe_get, lecture bornee en stream, retour (corps texte, headers de
     reponse) — les headers servent a Mcp-Session-Id. 3xx refusees, statut
-    hors 200-299 refuse (202 tolere : notifications MCP). Un Accept-Encoding de `headers` est remplace."""
+    hors 200-299 refuse (202 tolere : notifications MCP). Un Accept-Encoding de `headers` est remplace.
+    Un en-tete dont le nom n'est pas un jeton HTTP ou la valeur pas de l'ASCII imprimable leve
+    FetchError("En-tête invalide"), avant toute resolution DNS."""
+    for name, value in (headers or {}).items():
+        if not _valid_header(name, value):
+            raise FetchError("En-tête invalide")
     post_headers = {"Content-Type": "application/json",
                     **{k: v for k, v in (headers or {}).items() if k.lower() != "accept-encoding"},
                     "Accept-Encoding": ACCEPT_ENCODING}

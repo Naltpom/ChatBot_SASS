@@ -37,6 +37,17 @@ def lookups(monkeypatch):
     ("https://169.254.169.254/", "not_public"),
     ("https://[::ffff:10.0.0.1]/", "not_public"),
     ("https://[64:ff9b::a9fe:a9fe]/", "not_public"),
+    ("https://2130706433/", "not_public"),
+    ("https://0x7f000001/", "not_public"),
+    ("https://127.1/", "not_public"),
+    ("https://127.1./", "not_public"),
+    ("https://0177.1/", "not_public"),
+    ("https://0177.0.0.1/", "url"),
+    ("https://0/", "not_public"),
+    ("https://1.2.3/", "url"),
+    ("https://16909060/", "url"),
+    ("https://010.0.0.1/", "url"),
+    ("https://123.fr/", None),
     ("https://exemple.fr./v.mp4", None),
     ("https://xn--exmple-cva.fr/v.mp4", None),
     ("https://a..b/", "url"),
@@ -54,7 +65,6 @@ def lookups(monkeypatch):
 def test_reason_matches_download_without_any_dns_lookup(lookups, url, reason):
     assert safe_fetch.check_download_url(url) == reason
     assert lookups == []
-
 
 
 @pytest.mark.asyncio

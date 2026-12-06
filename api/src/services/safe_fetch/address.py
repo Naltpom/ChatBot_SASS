@@ -89,7 +89,8 @@ def pin_url(url: str, ip: str) -> tuple[str, str, str]:
 def check_download_url(url: object) -> str | None:
     """Raison du refus de `download` pour cette URL avant toute connexion (`scheme`, `credentials`, `url`,
     `not_public`), ou None ; aucune resolution DNS : d'un nom d'hote autre que localhost, seule la forme est jugee
-    ici, l'adresse l'est a la resolution."""
+    ici, l'adresse l'est a la resolution. Une IPv4 ecrite autrement qu'en quatre nombres decimaux (`127.1`,
+    `2130706433`, `0x7f000001`) est refusee : `not_public` si l'adresse lue n'est pas publique, `url` sinon."""
     if not isinstance(url, str):
         return "url"
     try:
@@ -127,6 +128,15 @@ def _check_download_url(url: str) -> None:
     try:
         ip = ipaddress.ip_address(host)
     except ValueError:
-        return
+        ip = None
+    if ip is None:
+        try:
+            # forme abregee, decimale, octale ou hexadecimale (`127.1`, `2130706433`) que getaddrinfo lit comme une IPv4
+            packed = socket.inet_aton(host)
+        except (OSError, ValueError):
+            return
+        if _is_public_ip(ipaddress.IPv4Address(packed)):
+            raise UrlRefused("URL invalide", reason="url")
+        raise NotPublic("Adresse non publique (refusée)")
     if not _is_public_ip(ip):
         raise NotPublic("Adresse non publique (refusée)")

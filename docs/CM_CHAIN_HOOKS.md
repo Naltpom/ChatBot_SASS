@@ -149,7 +149,8 @@ Modèle `webhook.notify_on_publish` (« Prévenir une autre application ») : qu
   (`credentials`), URL sans hôte, port invalide ou port 0, nom d'hôte mal formé (étiquette vide ou de plus de 63
   caractères, nom de plus de 253), caractère de contrôle ou URL que httpx refuse (plus de 65 536 caractères) (`url`),
   `localhost`, IP littérale non publique, lien local, `169.254.169.254` et IPv4 non publique embarquée dans une IPv6
-  (`not_public`, classe `NotPublic`) ; tout autre port est permis, comme pour `signed_post` ; un nom dont une adresse
+  (`not_public`, classe `NotPublic`) ; IPv4 écrite autrement qu'en quatre nombres décimaux (`127.1`, `2130706433`,
+  `0x7f000001`) : `not_public` si l'adresse lue n'est pas publique, `url` sinon ; tout autre port est permis, comme pour `signed_post` ; un nom dont une adresse
   résolue n'est pas publique est refusé de même, avant la connexion, qui se fait ensuite sur l'IP validée (SNI et
   `Host` conservés) ; nom sans adresse : `HostNotFound` (`unresolvable`) ;
 - `accept` : suite de types admis (une chaîne seule : `TypeError`), un élément qui finit par `/` est un préfixe
