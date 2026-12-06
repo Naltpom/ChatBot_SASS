@@ -158,6 +158,10 @@ services:
       - FACEBOOK_REDIRECT_URI=${FACEBOOK_REDIRECT_URI:-https://cm.chapote.fr/facebook/callback}
       - FACEBOOK_APP_REVIEWED=${FACEBOOK_APP_REVIEWED:-false}
       - FACEBOOK_WEBHOOK_VERIFY_TOKEN=${FACEBOOK_WEBHOOK_VERIFY_TOKEN:-}
+      # Twitch (app « Confidential », lecture des clips et des streams pour Clip Maker). Vides = désactivé.
+      - TWITCH_CLIENT_ID=${TWITCH_CLIENT_ID:-}
+      - TWITCH_CLIENT_SECRET=${TWITCH_CLIENT_SECRET:-}
+      - TWITCH_REDIRECT_URI=${TWITCH_REDIRECT_URI:-https://cm.chapote.fr/twitch/callback}
       # Notifications du navigateur (Web Push) sur cm.chapote.fr. Vides = désactivé (la cloche marche quand même).
       - WEB_PUSH_VAPID_PUBLIC_KEY=${WEB_PUSH_VAPID_PUBLIC_KEY:-}
       - WEB_PUSH_VAPID_PRIVATE_KEY=${WEB_PUSH_VAPID_PRIVATE_KEY:-}
