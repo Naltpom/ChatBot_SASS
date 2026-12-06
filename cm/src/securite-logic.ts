@@ -2,8 +2,9 @@
 // veulent dire « session perdue », quand l'API demande une re-vérification, où affichée une connexion.
 
 /** Étapes de connexion : un 401 y veut dire « mauvais identifiants / code », pas « session perdue ».
- *  /api/auth/me : relu au chargement de la page (personne n'est encore connecté, rien à interrompre). */
-const AUTH_FLOW = /^\/api\/auth\/(?:(?:login|register|google|apple|logout|logout-all|me|dev-login|password\/forgot|password\/reset)(?:\?|$)|2fa\/(?:login|passkey)\/)/
+ *  /api/auth/me : relu au chargement de la page (personne n'est encore connecté, rien à interrompre).
+ *  verify-email/confirm : 401 = lien de confirmation invalide ou expiré, la session reste valable. */
+const AUTH_FLOW = /^\/api\/auth\/(?:(?:login|register|google|apple|logout|logout-all|me|dev-login|password\/forgot|password\/reset|verify-email\/confirm)(?:\?|$)|2fa\/(?:login|passkey)\/)/
 
 export const isAuthFlow = (path: string) => AUTH_FLOW.test(path)
 

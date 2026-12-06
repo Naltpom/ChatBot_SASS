@@ -7,6 +7,7 @@ import { ApiError, getBetaAdmin, notifyOpening, setBetaAccess, type BetaAdmin as
 import { PlatformLogo } from '../components/PlatformLogo'
 import { waitlistFirstName } from '../waitlist-logic'
 import JourneyFunnel from './JourneyFunnel'
+import { authMethodBadge, confirmationBadge } from './beta-admin-logic'
 import { Empty, Msg, Seg, Skeleton } from '../components/ui'
 import { confirmDialog } from '../components/confirm'
 import { useSession } from '../session'
@@ -30,6 +31,21 @@ const stepPct = (n: number) => Math.round((Math.min(LAST, Math.max(0, n)) / LAST
 // ou lien complet), d'où ce lien à part plutôt que profileUrl du registre (qui encode un compte connecté).
 const netUrl = (p: string, h: string) => p === 'instagram' ? `https://www.instagram.com/${h}/` : p === 'tiktok' ? `https://www.tiktok.com/@${h}`
   : h.startsWith('@') ? `https://www.youtube.com/${h}` : h.startsWith('http') ? h : `https://${h}`
+
+const METHOD_CLASS = { method: 'chip chip-sm strong', neutral: 'chip chip-sm muted' } as const
+const CONFIRM_CLASS = { ok: 'chip chip-sm status-ok', warn: 'chip chip-sm status-warn' } as const
+
+function RowBadges({ r }: { r: BetaRow }) {
+  const method = authMethodBadge(r.auth_source)
+  const confirmed = confirmationBadge(r.email_confirmed)
+  if (!method && !confirmed) return null
+  return (
+    <span className="row" style={{ gap: 6 }}>
+      {method && <span className={METHOD_CLASS[method.tone]} title={t('Méthode d’inscription')}>{t(method.label)}</span>}
+      {confirmed && <span className={CONFIRM_CLASS[confirmed.tone]} title={t('Adresse e-mail')}>{t(confirmed.label)}</span>}
+    </span>
+  )
+}
 
 const day = (iso: string | null) => {
   if (!iso) return ''
@@ -115,6 +131,8 @@ export default function BetaAdmin({ embedded = false }: { embedded?: boolean } =
           {s.ios != null && <div className="kpi"><div className="kpi-label">{t('Volontaires pour l’app iPhone')}</div><div className="kpi-value">{s.ios}</div></div>}
           <div className="kpi"><div className="kpi-label">{t('Accès bêta donnés')}</div><div className="kpi-value">{s.beta}</div></div>
           <div className="kpi"><div className="kpi-label">{t('À prévenir à l’ouverture')}</div><div className="kpi-value">{s.to_notify}</div></div>
+          {s.unconfirmed != null && <div className="kpi"><div className="kpi-label">{t('Adresses e-mail non confirmées')}</div><div className="kpi-value">{s.unconfirmed}</div>
+            <div className="kpi-sub">{t('Comptées à part : les autres chiffres ne comptent que les adresses confirmées.')}</div></div>}
         </> : <Skeleton h={104} n={4} />}
       </div>
 
@@ -231,6 +249,7 @@ export default function BetaAdmin({ embedded = false }: { embedded?: boolean } =
                   <div className="col" style={{ gap: 2, flex: 1, minWidth: 0 }}>
                     <strong className="ellipsis">{waitlistFirstName(r, null) || <span className="muted">{t('Sans prénom')}</span>}</strong>
                     <span className="small muted ellipsis">{r.email}</span>
+                    <RowBadges r={r} />
                     <span className="muted small">
                       {[r.role && t(ROLE[r.role] || r.role), r.accounts && t(ACCOUNTS[r.accounts] || r.accounts), t('inscrit le {d}', { d: day(r.created_at) })].filter(Boolean).join(' · ')}
                     </span>

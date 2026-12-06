@@ -2,6 +2,7 @@
 // L'inscription par e-mail pose le début de l'adresse comme nom du compte (« attente-m ») : ce n'est pas un prénom,
 // on ne le propose ni ne l'affiche. Un vrai prénom : celui de l'étape « Vos informations », sinon le nom du compte
 // (Google, ou saisi ici) quand il ne vient pas de l'adresse.
+import { isUnreachable } from './pages/auth/confirm-email-logic.ts'
 
 /** Nom du compte tiré de l'adresse e-mail (début de l'adresse, en minuscules, ou l'adresse entière). */
 export function nameFromEmail(name: string, email?: string | null): boolean {
@@ -40,3 +41,22 @@ export function otherChapoteApps(me: { memberships?: { app: string; status: stri
   return out
 }
 
+
+// Adresse e-mail pas encore confirmée : le questionnaire reste possible, mais pas de ticket ni de numéro. L'API rend
+// `position: null` dans ce cas ; le numéro est quand même masqué ici, au cas où elle en rendrait un.
+type LaunchConfirmation = { email_confirmed?: boolean; position?: number | null }
+
+/** Carte « Confirme ton e-mail » à afficher. */
+export const needsEmailConfirmation = (launch: LaunchConfirmation | null | undefined) => launch?.email_confirmed === false
+
+/** Numéro sur la liste d'attente à afficher, ou null (adresse à confirmer, ou pas de numéro). */
+export function waitlistPosition(launch: LaunchConfirmation | null | undefined): number | null {
+  if (!launch || needsEmailConfirmation(launch)) return null
+  return launch.position ?? null
+}
+
+/** Échec de la relecture « J'ai confirmé » : réseau ou serveur indisponible (réessayer plus tard), sinon refus de
+ *  l'API (son message). */
+export type ConfirmCheckFailure = 'offline' | 'failed'
+
+export const confirmCheckFailure = (e: unknown): ConfirmCheckFailure => isUnreachable(e) ? 'offline' : 'failed'
