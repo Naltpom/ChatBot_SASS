@@ -518,8 +518,13 @@ l'heure : la routine la publie elle-même (`GET /routine/due`, `GET /routine/tar
 - Actions demandées dans cm (répondre, masquer, réponse privée) : `GET /routine/actions?org_id=` (même sens) →
   `[{id, account: "instagram:@…", username, comment_id, media_id, author, type: reply|hide|private_reply, text, via}]`,
   puis `POST /routine/actions/{id}/done?org_id=` `{ok: true}` ou `{ok: false, error}`. `via` : `null` (une personne
-  dans cm), `"service"` (le jeton de service : statut inchangé une fois faite, « Traité MCP ») ou `"rule:<id>"` (une
-  règle de mot-clé : faite, le commentaire passe « contacté » comme pour une personne).
+  dans cm), `"service"` (le jeton de service : statut inchangé une fois faite, « Traité MCP »), `"rule:<id>"` (une
+  règle de mot-clé : faite, le commentaire passe « contacté » pour la réponse privée à un commentaire à traiter,
+  « répondu » pour la réponse publique) ou `"chain:<règle>"` (une automatisation de Chain Maker,
+  docs/CM_CHAIN_COMMUNITY.md §6 : faite, statut changé comme pour une personne (répondu, masqué, contacté), et
+  « Traité MCP » à son nom ; `ok: false` retire ce « Traité MCP », le commentaire revient dans `agent=todo`). Une
+  réponse en file passée en « never » avant d'être livrée est annulée (`reply_blocked_by_flag`), quel que soit `via`
+  sauf `null`, si la fonction étiquettes est ouverte pour le tiroir du commentaire.
 - Tant que la permission « commentaires » n'est pas accordée à cm par Meta, les actions sur les commentaires
   remontés par la routine lui reviennent, même pour un compte connecté officiellement (mode api).
 
@@ -658,14 +663,20 @@ sont jamais arrivés dans la boîte : cm ne relisait que les 15 vidéos des 30 d
   (déjà envoyé à cette personne, pour cette publication si la règle est par publication) | `manual` (règle sans Auto).
 
 **Deux statuts (02/12/2026)** : `status` = « Traité interface », changé SEULEMENT par une personne (site, app) ou par
-cm lui-même (règle de mot-clé → `contacted`) ; `agent` = « Traité MCP » (`{processed_at, by, action: flagged | replied |
-private_replied | hidden | skipped, note} | null`), posé par toute action faite avec le jeton de service ou par un client
-MCP. Sonde : `GET /config` → `features.agent_status`. Une routine choisit ses commentaires par **`agent=todo`**
+cm lui-même (règle de mot-clé → `contacted`, puis `replied` si elle répond aussi en public ; automatisation de
+Chain Maker → comme une personne, docs/CM_CHAIN_COMMUNITY.md §6) ; `agent` = « Traité MCP »
+(`{processed_at, by, action: flagged | replied | private_replied | hidden | skipped, note} | null`), posé par toute
+action faite avec le jeton de service ou par un client MCP. Une automatisation de Chain Maker le pose aussi
+(`by: "chain:<règle>"`) quand elle répond, répond en privé ou masque (dès la mise en file pour la routine), et
+`skipped` (note `unhidden`) quand elle réaffiche ; elle ne le pose pas quand elle marque « Lu » ou « Contacté » (seul
+`status` change) ni quand elle étiquette (docs/CM_CHAIN_COMMUNITY.md §6). Sonde : `GET /config` →
+`features.agent_status`. Une routine choisit ses commentaires par **`agent=todo`**
 (`GET /inbox/comments?status=all&agent=todo`, pas encore traités par un agent ; `agent=done` : déjà traités ; aussi sur
 `GET /inbox/videos` et dans le corps de `POST /inbox/comments/read`), plus par `status`. Les commentaires traités
 avant le changement (statut autre que « new ») ont été notés « Traité MCP » par la migration (`by: "migration"`).
-Une action du jeton mise en file pour la routine puis jamais faite (`POST /routine/actions/{id}/done` avec `ok=false`,
-étiquette « never », compte déplacé) retire le « Traité MCP » : le commentaire revient dans `agent=todo`.
+Une action du jeton ou d'une automatisation mise en file pour la routine puis jamais faite
+(`POST /routine/actions/{id}/done` avec `ok=false`, étiquette « never », compte déplacé) retire le « Traité MCP » : le
+commentaire revient dans `agent=todo`.
 
 **Agir** : `POST /comments/{id}/reply` `{text}` (≤ 2 200 caractères), `/private-reply` `{text}`, `/hide`, `/ignore`
 (« Lu ») ; aussi `/contacted`, `/reopen` → le commentaire. **Avec le jeton de service, `reply`, `private-reply`, `hide`

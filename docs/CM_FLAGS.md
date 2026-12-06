@@ -13,7 +13,8 @@ le jeton de service des routines (docs/CM_ROUTINES.md) et, pour le lot 3, l'assi
 - Trois portées : **système** (fournies par Chapote, pour tous), **tiroir** (créées par l'utilisateur, tous ses comptes),
   **comptes / groupes** (ex. `demande_morceau` pour les comptes ghost-hands Instagram + YouTube, comme les règles de mots-clés).
 - Qui pose une étiquette : **un humain** (cartes de la page Commentaires, vue « Trier » au clavier), **une routine** par le
-  jeton de service (claude-cloud), plus tard **l'IA intégrée** de cm (option) et **une IA externe par le MCP** (lot 3).
+  jeton de service (claude-cloud), **une automatisation** de Chain Maker (source `rule`, §2), plus tard **l'IA intégrée**
+  de cm (option) et **une IA externe par le MCP** (lot 3).
 - Deux sens de « proposé », à ne pas confondre :
   1. une IA **invente une nouvelle étiquette** → la définition est `proposed` jusqu'à validation humaine (valider ou refuser) ;
   2. une IA **pose une étiquette existante** → la pose est active tout de suite (tri, filtres, compteurs), affichée en
@@ -148,8 +149,18 @@ plusieurs workers et des routines qui rejouent leurs appels) :
   pose IA non confirmée et non retirée. Une ligne retirée (`removed_at` non NULL) reste retirée ;
 - retrait humain : `removed_at = now`, `removed_source = human` (pierre tombale) ; retrait IA : seulement ses propres poses
   non confirmées, et sans pierre tombale (la ligne est supprimée).
-- toute pose (ou « rien à signaler ») met `cm_comments.classified_at` (si NULL) et `classified_by` (`human` · `ai:<client>`).
-  Un humain qui classe un commentaire déjà classé par une IA écrase `classified_by`.
+- pose d'une automatisation (brique `community.comment.flag`, docs/CM_CHAIN_COMMUNITY.md §6) : `source = rule`,
+  `client = chain:<règle>`, non confirmée. Comme une pose IA : crée la ligne ; sur une ligne existante, met à jour
+  `client` / `confidence` / `value` **seulement si** elle est encore une pose `rule` non confirmée et non retirée (le
+  `ON CONFLICT` ne touche que la même source) ; jamais une pose humaine, IA ou confirmée, jamais une pierre tombale.
+  La brique n'envoie que les clés sans ligne sur le commentaire : une pose d'une autre règle garde son client.
+  Retrait d'une automatisation (`community.comment.unflag`) : seulement les poses `rule` non confirmées (ligne
+  supprimée) ; sinon `flag_locked`. Une personne qui pose ou confirme la même étiquette en fait une pose humaine ou
+  confirmée, qu'une automatisation ne retire plus.
+- toute pose humaine ou IA (ou « rien à signaler ») met `cm_comments.classified_at` (si NULL) et `classified_by` (`human` ·
+  `ai:<client>`). Un humain qui classe un commentaire déjà classé par une IA écrase `classified_by`. Une pose `rule` ne
+  classe pas et ne note pas « Traité MCP » (seule une pose `ai` note `flagged`). Elle n'est pas « à confirmer » : le filtre
+  `unconfirmed` et les pointillés du front ne concernent que `ai`.
 
 ### `cm_comments` (colonnes ajoutées)
 
@@ -242,10 +253,11 @@ le reste de cm. Cookie de session **ou** jeton de service (Bearer).
 - **Garde** : `POST /comments/{id}/reply|private-reply` avec un Bearer sur un commentaire dont le `reply_mode` est `never`
   → `409` `reply_blocked_by_flag`, seulement si le tiroir du commentaire a la fonction ouverte (§6 ; fermée, la routine ne
   voit ni ne retire les étiquettes). Un humain peut toujours répondre.
-- Réponse **mise en file** pour la routine avec un Bearer (`pending_action.via = "service"`) : si le commentaire passe en
-  `never` (pose unique ou en lot, ou étiquette passée en `never`), elle est annulée (`pending_action` vidé, erreur
-  `reply_blocked_by_flag` dans `error` du commentaire) et `GET /routine/actions` ne la rend plus. Une réponse demandée par
-  une personne n'est pas touchée.
+- Réponse **mise en file** pour la routine avec un Bearer, par une règle de mot-clé ou par une automatisation
+  (`pending_action.via` = `"service"`, `"rule:<id>"` ou `"chain:<règle>"`) : si le commentaire passe en `never` (pose
+  unique ou en lot, pose d'une automatisation, ou étiquette passée en `never`), elle est annulée (`pending_action` vidé,
+  erreur `reply_blocked_by_flag` dans `error` du commentaire) et `GET /routine/actions` ne la rend plus. Une réponse
+  demandée par une personne n'est pas touchée.
 - `GET /api/cm/config` gagne `features.flags` (bool, pour l'utilisateur connecté).
 
 ## 4. Front cm (lot 1)
