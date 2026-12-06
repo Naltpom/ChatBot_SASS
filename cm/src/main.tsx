@@ -32,7 +32,7 @@ initAnalytics()
 // Après une mise en ligne, les anciens morceaux de l'appli n'existent plus : une page ouverte avant
 // ne peut plus charger un écran (écran blanc). On recharge alors la page, une fois, sur la nouvelle version.
 const RELOAD_KEY = 'cm.reloaded-for-update'
-function lazyPage<T extends ComponentType<any>>(load: () => Promise<{ default: T }>) {
+function lazyPage<P extends object>(load: () => Promise<{ default: ComponentType<P> }>) {
   return lazy(async () => {
     try {
       const mod = await load()
@@ -43,7 +43,7 @@ function lazyPage<T extends ComponentType<any>>(load: () => Promise<{ default: T
       try { already = sessionStorage.getItem(RELOAD_KEY) === '1'; sessionStorage.setItem(RELOAD_KEY, '1') } catch { /* idem */ }
       if (!already) {
         window.location.reload()
-        return new Promise<{ default: T }>(() => {})   // la page se recharge
+        return new Promise<{ default: ComponentType<P> }>(() => {})   // la page se recharge
       }
       throw e
     }
@@ -58,8 +58,8 @@ const Forgot = lazyPage(() => import('./pages/auth/Forgot'))
 const ConfirmEmail = lazyPage(() => import('./pages/auth/ConfirmEmail'))
 const Planning = lazyPage(() => import('./pages/Planning'))
 const Composer = lazyPage(() => import('./pages/Composer'))
-const OpenDraft = lazyPage(() => import('./pages/DraftLink').then(m => ({ default: m.OpenDraft })))
-const LaunchDraft = lazyPage(() => import('./pages/DraftLink').then(m => ({ default: m.LaunchDraft })))
+const OpenDraft = lazyPage(async () => ({ default: (await import('./pages/DraftLink')).OpenDraft }))
+const LaunchDraft = lazyPage(async () => ({ default: (await import('./pages/DraftLink')).LaunchDraft }))
 const Stats = lazyPage(() => import('./pages/Stats'))
 const Videos = lazyPage(() => import('./pages/Videos'))
 const Accounts = lazyPage(() => import('./pages/Accounts'))
@@ -80,7 +80,7 @@ const Fonctionnalites = lazyPage(() => import('./pages/Fonctionnalites'))
 // Page publique « Notre vision » (pré-rendue, données de l'API) et son édition dans l'administration (user story 62).
 const Vision = lazyPage(() => import('./pages/Vision'))
 const Settings = lazyPage(() => import('./pages/Settings'))
-const SettingsHome = lazyPage(() => import('./pages/Settings').then(m => ({ default: m.SettingsHome })))
+const SettingsHome = lazyPage(async () => ({ default: (await import('./pages/Settings')).SettingsHome }))
 const Account = lazyPage(() => import('./pages/settings/Account'))
 const Preferences = lazyPage(() => import('./pages/settings/Preferences'))
 const NotificationSettings = lazyPage(() => import('./pages/settings/Notifications'))
@@ -97,7 +97,7 @@ const AiPolicy = lazyPage(() => import('./pages/AiPolicy'))
 const Promo = lazyPage(() => import('./pages/Promo'))
 const WhatsNew = lazyPage(() => import('./pages/WhatsNew'))
 const Admin = lazyPage(() => import('./pages/admin/Admin'))
-const AdminHome = lazyPage(() => import('./pages/admin/Admin').then(m => ({ default: m.AdminHome })))
+const AdminHome = lazyPage(async () => ({ default: (await import('./pages/admin/Admin')).AdminHome }))
 const AdminNotifications = lazyPage(() => import('./pages/admin/Notifications'))
 const AdminDiffusion = lazyPage(() => import('./pages/admin/Diffusion'))
 const AdminLegal = lazyPage(() => import('./pages/admin/Legal'))
@@ -114,12 +114,12 @@ const AdminVision = lazyPage(() => import('./pages/admin/Vision'))
 const ClipMaker = lazyPage(() => import('./protocut/ProtoCut'))
 const ClipMakerJob = lazyPage(() => import('./protocut/ProtoCutJob'))
 // Re-vérification par le second facteur quand l'API de Proto Cut la demande, comme dans l'administration.
-const ClipGate = lazyPage(() => import('./pages/admin/shared').then(m => ({ default: m.AdminGate })))
+const ClipGate = lazyPage(async () => ({ default: (await import('./pages/admin/shared')).AdminGate }))
 const ChainTemplatesCatalog = lazyPage(() => import('./pages/chain/TemplatesCatalogPage'))
 const JourneyClassique = lazyPage(() => import('./pages/parcours/Classique'))
 const JourneyPlanifier = lazyPage(() => import('./pages/parcours/Planifier'))
 const JourneyDiscussion = lazyPage(() => import('./pages/parcours/Discussion'))
-const JourneyCallback = lazyPage(() => import('./pages/parcours/shared').then(m => ({ default: m.JourneyCallback })))
+const JourneyCallback = lazyPage(async () => ({ default: (await import('./pages/parcours/shared')).JourneyCallback }))
 
 const PUBLIC = ['/', '/connexion', '/inscription', '/mot-de-passe-oublie', '/privacy', '/terms', '/cgv', '/avis', '/politique-ia', '/mentions-legales', '/fonctionnalites', '/vision',
   ...Object.values(JOURNEY_PATHS)]
