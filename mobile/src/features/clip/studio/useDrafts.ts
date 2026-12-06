@@ -1,6 +1,6 @@
 // Brouillons du studio : clips modifiés sur le téléphone, fusionnés avec chaque réponse du serveur (rendu, notes) et
 // enregistrés seuls une seconde après la dernière modification.
-import { useCallback, useEffect, useReducer, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react'
 import { AppState } from 'react-native'
 import type { Clip, Job } from '../../../core/clip.ts'
 import { applyPatch, mergeServerClips, payload } from '../../../core/clip-editor.ts'
@@ -30,13 +30,13 @@ export function useDrafts(job: Job, onJob: (j: Job) => void): Drafts {
   const deleted = useRef(new Set<string>())
   const [save, dispatch] = useReducer(autosave, AUTOSAVE_START)
   const saveRef = useRef(save)
-  saveRef.current = save
+  useLayoutEffect(() => { saveRef.current = save })
   const revRef = useRef(0)
   const savedRef = useRef(0)
   const inflight = useRef<Promise<void> | null>(null)
   const [error, setError] = useState('')
   const live = useRef({ job, onJob, readOnly })
-  live.current = { job, onJob, readOnly }
+  useLayoutEffect(() => { live.current = { job, onJob, readOnly } })
 
   const set = (next: Clip[]) => { ref.current = next; setClips(next) }
 

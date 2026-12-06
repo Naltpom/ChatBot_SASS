@@ -2,7 +2,7 @@
 // archivage Drive, adresses Google reliées, carte vidéo.
 import * as Clipboard from 'expo-clipboard'
 import * as WebBrowser from 'expo-web-browser'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Linking, Pressable, View } from 'react-native'
 import { openAuthorize,
   addSource, disconnectDriveArchive, getDriveArchive, getIdentities, getSources, patchSource, removeIdentity, removeSource,
@@ -90,7 +90,7 @@ export function AddFolderSheet({ visible, robot, known, onClose, onAdded }:
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
   const knownRef = useRef(known)
-  knownRef.current = known
+  useLayoutEffect(() => { knownRef.current = known })
   // Le robot relève les nouveaux partages toutes les minutes : on guette l'arrivée du dossier.
   useEffect(() => {
     if (!visible) return

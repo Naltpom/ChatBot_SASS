@@ -451,7 +451,8 @@ async def test_after_purge_the_same_address_creates_a_new_account(client_db, rem
     monkeypatch.setattr(auth_router, "verify_google_id_token", google_claims)
     monkeypatch.setattr(auth_router, "verify_apple_id_token", apple_claims)
     monkeypatch.setattr(auth_router, "fetch_and_store_avatar", no_avatar)
-    requests = {"register": ("/api/auth/register", {"email": email, "password": PASSWORD, "name": "Nouveau"}),
+    requests = {"register": ("/api/auth/register", {"email": email, "password": PASSWORD, "name": "Nouveau",
+                                                 "website": "", "elapsed_ms": 5000}),
                 "google": ("/api/auth/google", {"credential": email}),
                 "apple": ("/api/auth/apple", {"id_token": "jeton-apple-neuf", "nonce": "n"})}
     path, body = requests[method]

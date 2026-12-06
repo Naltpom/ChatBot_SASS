@@ -363,5 +363,17 @@ const EN: Record<string, string> = {
   'En quelques mots': 'In a few words',
   'Envoyer': 'Send',
   'Passer': 'Skip',
+  'Versions d’essai': 'Trial versions',
+  'principale': 'main',
+  'Relevé': 'Fetched',
+  'Pas encore de chiffres': 'No stats yet',
+  'Chiffres Instagram, avec jusqu’à 48 h de retard. Portée estimée par Instagram. Instagram ne donne pas les abonnés gagnés par un Reel.': 'Instagram stats, up to 48 h late. Reach estimated by Instagram. Instagram does not report followers gained per Reel.',
+  'Portée': 'Reach',
+  'Temps moyen regardé': 'Average watch time',
+  'Vues': 'Views',
+  'J’aime': 'Likes',
+  'Partages': 'Shares',
+  'Enregistrements': 'Saves',
+  'meilleure': 'best',
 }
 export default EN

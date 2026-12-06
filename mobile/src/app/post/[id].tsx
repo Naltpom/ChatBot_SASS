@@ -16,6 +16,7 @@ import { initialOpen, isVideoPost, kindLabel, postItems, postWindow, splitCommon
 import { mediaPreview } from '../../core/planning-actions.ts'
 import { RightsBox } from '../../features/planning/RightsBox'
 import { ReferencesBox } from '../../features/planning/ReferencesBox'
+import { TrialCompare } from '../../features/planning/TrialCompare'
 import { canShare, saveToGallery, shareFile } from '../../features/planning/save'
 import { t } from '../../lib/i18n'
 import { can } from '../../lib/platforms'
@@ -134,6 +135,7 @@ export default function PublicationScreen() {
 
       {post.data ? <RightsBox post={post.data} canEdit={canEdit} onSaved={p => post.setData(p)} /> : null}
       {post.data ? <ReferencesBox post={post.data} /> : null}
+      <TrialCompare postId={id} refreshKey={post.data} />
 
       {showBody || tags.length ? (
         <View style={{ gap: 6 }}>

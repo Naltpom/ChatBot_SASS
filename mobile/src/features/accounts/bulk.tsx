@@ -3,7 +3,7 @@
 //   (POST /api/cm/groups/add-accounts), qui dit compte par compte ce qui n'a pas pu entrer (rien d'ignoré en silence) ;
 // - suivi de la reconnexion en lot : « Compte 3 sur 12 », la page de la plateforme (navigateur) pour chaque compte
 //   (une émission de podcast se reconnecte sur place), « Passer », « Arrêter ». Règles de la file : reconnect-logic.ts ; elle est gardée dans AsyncStorage.
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { View } from 'react-native'
 import { addAccountsToGroup, openAuthorize, PLATFORM_LABEL, startOAuth, type Platform } from '../../lib/api'
 import type { ManagedAccount } from '../../lib/api-comptes'
@@ -114,7 +114,7 @@ export function ReconnectPanel({ queue, accounts, hint, onChange, onStop, focuse
   const [err, setErr] = useState('')
   const [secs, setSecs] = useState<number | null>(null)
   const latest = useRef(queue)
-  latest.current = queue
+  useLayoutEffect(() => { latest.current = queue })
   const auto = focused && shouldAutoOpen(queue) && pr.done + pr.skipped > 0 && !busy && !err
   const a = item ? accounts.find(x => akey(x.platform, x.id) === itemKey(item)) : undefined
   const name = item ? item.name || PLATFORM_LABEL[item.platform] : ''

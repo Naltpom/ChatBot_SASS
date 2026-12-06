@@ -1,7 +1,7 @@
 // Composants communs de l'app (équivalents de cm/src/components/ui.tsx), clair et sombre.
 import { Image } from 'expo-image'
 import * as Haptics from 'expo-haptics'
-import { useEffect, useRef, useState, type ReactNode, type Ref } from 'react'
+import { useEffect, useState, type ReactNode, type Ref } from 'react'
 import { GestureDetector, GestureHandlerRootView, usePanGesture } from 'react-native-gesture-handler'
 import {
   ActivityIndicator, Animated, KeyboardAvoidingView, Modal, Platform as RNPlatform, Pressable, RefreshControl, ScrollView,
@@ -256,7 +256,7 @@ export function Sheet({ visible, title, onClose, children, scroll = true, footer
   { visible: boolean; title: string; onClose: () => void; children: ReactNode; scroll?: boolean; footer?: ReactNode }) {
   const { c } = useTheme()
   const insets = useSafeAreaInsets()
-  const drag = useRef(new Animated.Value(0)).current
+  const [drag] = useState(() => new Animated.Value(0))
   useEffect(() => { if (visible) drag.setValue(0) }, [visible, drag])
   const pan = usePanGesture({
     activeOffsetY: 8, failOffsetX: [-24, 24], runOnJS: true,

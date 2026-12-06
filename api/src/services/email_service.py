@@ -38,6 +38,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.config import settings
+from src.core.security import create_verify_email_token
 from src.core.time import utcnow
 from src.i18n import tr, trf
 from src.services.background import spawn_background
@@ -274,6 +275,15 @@ def build_handoff_email(bot: "Bot", conversation: "Conversation") -> tuple[str, 
     return (f"Un visiteur demande un conseiller — {bot.name}", "\n".join(lines))
 
 
+def verify_email_link(user: "User", app: Optional[str]) -> str:
+    """Lien de confirmation d'adresse (jeton de 48 h) : page /confirmer-email de cm.chapote.fr pour l'app « cm » (site
+    et app mobile), page /verify-email de chapote.fr pour toute autre app."""
+    token = create_verify_email_token(user.id, user.email)
+    if app == "cm":
+        return f"{settings.CM_URL.rstrip('/')}/confirmer-email?token={token}"
+    return f"{settings.APP_URL.rstrip('/')}/verify-email?token={token}"
+
+
 def build_verify_email(user: "User", link: str, lang: Optional[str] = None) -> tuple[str, str]:
     """(sujet, corps texte brut) du mail de confirmation d'adresse email."""
     lines = [
@@ -290,6 +300,20 @@ def build_verify_email(user: "User", link: str, lang: Optional[str] = None) -> t
         _t(EMAIL_SIGNATURE, lang),
     ]
     return (_t("Confirmez votre adresse email", lang), "\n".join(lines))
+
+
+def build_waitlist_confirm_reminder_email(link: str, lang: Optional[str] = None) -> tuple[str, str]:
+    """(sujet, corps) du rappel de confirmation de la liste d'attente de Chapote CM, deux jours avant l'échéance.
+    Tutoiement et signature des e-mails de la liste d'attente ; sans prénom (le nom d'un compte e-mail vient souvent
+    de l'adresse)."""
+    lines = [_t("Salut,", lang), "",
+             _t("Ta place sur la liste d'attente de la bêta de Chapote CM attend encore la confirmation de ton adresse "
+                "e-mail.", lang), "",
+             link, "",
+             _t("Ce lien est valable 48 heures. Sans confirmation d'ici deux jours, ton compte et ta place seront "
+                "supprimés.", lang), "",
+             _t("Nathan, créateur de Chapote", lang)]
+    return _t("Confirme ton e-mail pour garder ta place · Chapote CM", lang), "\n".join(lines)
 
 
 def build_reset_email(user: "User", link: str, lang: Optional[str] = None) -> tuple[str, str]:

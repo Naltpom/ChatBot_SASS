@@ -7,7 +7,7 @@
 // - Messages : conversations Instagram et Messenger des Pages Facebook (réponse possible 24 h après le dernier
 //   message reçu).
 import { useRouter } from 'expo-router'
-import { useEffect, useRef, useState, type ReactElement } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactElement } from 'react'
 import { AppState, FlatList, KeyboardAvoidingView, Platform as RNPlatform, Pressable, RefreshControl, ScrollView, View } from 'react-native'
 import {
   getCommentsPage, getConversation, getConversations, getInboxAccounts, getKeywordRules, getKeywordTargets, getRulePeople, markMessagesSeen, seenId, sendDm, syncInbox, waitDm,
@@ -247,7 +247,7 @@ function Keyword({ top, canEdit, onRefresh }: { top: ReactElement; canEdit: bool
 /** En direct : Meta prévient l'API (webhook) dès qu'un message arrive ; attente longue tant que l'app est au premier plan. */
 function useLiveDm(org: number | null, accountId: number | null, onChange: () => void, platform: DmPlatform = DM_DEFAULT) {
   const cb = useRef(onChange)
-  cb.current = onChange
+  useLayoutEffect(() => { cb.current = onChange })
   useEffect(() => {
     if (accountId == null) return
     let alive = true, since = 0

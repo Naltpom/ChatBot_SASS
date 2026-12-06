@@ -55,7 +55,8 @@ async def test_new_accounts_get_alerts_without_learning_period(db_app, mails, mo
     monkeypatch.setattr(auth_router, "send_account_email", lambda *a, **k: None)
     async with _browser(CHROME_WIN, "10.2.0.1") as a:
         r = await a.post("/api/auth/register", json={"name": "Neo", "email": "neo@test.dev", "password": _PW,
-                                                      "account_type": "perso", "invites": []})
+                                                      "account_type": "perso", "invites": [],
+                                                      "website": "", "elapsed_ms": 5000})
         assert r.status_code == 200
     async with _browser(SAFARI_IPHONE, "10.2.0.2") as b:
         await _login(b, "neo@test.dev")                  # première connexion après l'inscription : rien

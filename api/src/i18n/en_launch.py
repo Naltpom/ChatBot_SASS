@@ -49,6 +49,12 @@ EN = {
         "Chapote CM is open: you can schedule your videos on TikTok, YouTube and Instagram right now.",
     "Tu reçois cet e-mail parce que tu as demandé à être prévenu à l'ouverture.":
         "You are receiving this email because you asked to be told when it opens.",
+    "Ta place sur la liste d'attente de la bêta de Chapote CM attend encore la confirmation de ton adresse e-mail.":
+        "Your spot on the Chapote CM beta waitlist is still waiting for you to confirm your email address.",
+    "Ce lien est valable 48 heures. Sans confirmation d'ici deux jours, ton compte et ta place seront supprimés.":
+        "This link is valid for 48 hours. Without confirmation within two days, your account and your spot will be "
+        "deleted.",
+    "Confirme ton e-mail pour garder ta place · Chapote CM": "Confirm your email to keep your spot · Chapote CM",
     "Voir mon ticket": "See my ticket",
     "Nouvel inscrit sur la bêta": "New beta sign-up",
     "Finaliser ma demande": "Finish my request",

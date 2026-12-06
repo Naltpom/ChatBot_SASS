@@ -338,9 +338,28 @@ liens signés, webhooks Meta). Refus : 403 (liste d'attente) ou 503 (maintenance
 `/profile` (apparence, langue), `/public-config`, `/health`, `/mobile/…` (connexion de l'app, identité,
 avis), les liens d'invitation et la partie publique de l'assistant.
 
-**Liste d'attente.** À sa première visite, la personne a sa place (numéro, à partir de `CM_WAITLIST_START`), sans
-e-mail et sans ticket affiché : le site la fait passer par un questionnaire (tutoiement). Intro animée (« Salut
-Camille, tu es la 1 244ᵉ personne à rejoindre la bêta » ; prénom repris de Google, sinon demandé), puis une question
+**Configuration publique.** `GET /api/cm/public-config`, sans session : `google_client_id`, `app_url`,
+`apple_client_ids`, `apple_web_client_id`, et `turnstile_site_key` (clé publique Turnstile de l'inscription par
+e-mail ; `null` tant que `TURNSTILE_SITE_KEY` et `TURNSTILE_SECRET_KEY` ne sont pas posées toutes les deux).
+
+**Inscription par e-mail depuis le site.** `POST /api/auth/register` avec l'en-tête brut `X-Chapote-App: cm` porte
+aussi `website` (champ piège, vide), `elapsed_ms` (temps passé sur le formulaire) et `turnstile_token`. Refus, sans
+compte créé ni e-mail envoyé : 400 `signup_rejected` si `website` est rempli ou `elapsed_ms` absent, non fini (NaN,
+infini) ou sous 3 000 (négatif : 422) ; 400 `captcha_failed` si les deux clés Turnstile sont posées et que le jeton
+manque ou est refusé (le code est dans `detail.code`). Sans les deux clés, aucun jeton n'est exigé (avertissement dans le journal), le piège et le délai
+restent vérifiés. L'app (`cm-mobile`), music.chapote.fr et chapote.fr s'inscrivent sans ces champs. Le mail de
+confirmation d'une inscription ou d'un renvoi (`POST /api/auth/verify-email/request`) fait depuis cm (site ou app)
+pointe vers `{CM_URL}/confirmer-email?token=…`, qui appelle `POST /api/auth/verify-email/confirm` (route relayée
+par le nginx de cm.chapote.fr ; 401 sur un compte fermé) ; un compte inscrit depuis cm ne reçoit pas le mail de
+bienvenue de chapote.fr.
+
+**Prérequis de déploiement.** Déployer l'API et le site cm ensemble ; l'API seule refuse les inscriptions e-mail du
+site et envoie des liens vers /confirmer-email.
+
+**Liste d'attente.** À sa première visite, la personne a sa ligne sur la liste, sans e-mail et sans ticket affiché
+(son numéro vient une fois son adresse confirmée, voir plus bas) : le site la fait passer par un questionnaire
+(tutoiement). Intro animée (« Salut Camille, tu es la 1 244ᵉ personne à rejoindre la bêta » ; prénom repris de
+Google, sinon demandé), puis une question
 par écran, la barre de progression partant de 40 % : rôle, nombre de comptes (passage automatique au clic), comptes
 gérés (plusieurs par réseau, compteur gris / orange / vert selon la tranche choisie), budget par mois (seulement
 gratuit, moins de 5 €, 5-10, 10-20, 20-50, plus de 50 €, ne sait pas), tests des apps Android et iPhone (de simples
@@ -348,7 +367,9 @@ cases : on relance les volontaires quand l'app est prête), message et « prévi
 est enregistrée en brouillon (`PUT /me` avec `final: false`, `cm_waitlist.step` de 0 à 7) : la personne reprend où
 elle en était, l'administration voit où chacun s'arrête. « Finaliser ma demande » (`final: true`, défaut de l'app
 mobile) pose `filled_at`, affiche le ticket doré avec le récap modifiable, et envoie une fois l'e-mail « Ton ticket
-n° … » (`welcomed_at`). Chrono « une minute chrono* » : compte à rebours pendant les questions (temps actif, onglet visible), en pause quand
+n° … » (`welcomed_at`) : tout de suite pour un compte confirmé, sinon dans la minute qui suit la confirmation (tâche
+planifiée de `services/cm_jobs.py`, pour une demande finalisée depuis moins de 7 jours, seulement en bêta privée).
+Chrono « une minute chrono* » : compte à rebours pendant les questions (temps actif, onglet visible), en pause quand
 l'onglet se cache (envoi `POST /me/timing` en keepalive) et repris au retour là où l'API l'a gardé ; l'API borne chaque
 envoi au temps réellement écoulé et le fige à la finalisation (`cm_waitlist.timing`, `active_ms`). Le ticket affiche le
 temps, deux petites phrases selon la façon de répondre (hésitation, comptes, retours en arrière, pause) et « plus rapide
@@ -360,6 +381,26 @@ Site : `cm/src/pages/Waitlist.tsx`, `Maintenance.tsx` ; app : `mobile/src/app/wa
 (démo web : `?demo=waitlist`, `waitlist-saved`, `maintenance`). En bêta privée, l'accueil et l'inscription
 disent « Rejoindre la bêta privée ».
 
+**Numéro et confirmation de l'adresse.** Seul un compte confirmé est numéroté et compté : adresse vérifiée
+(`email_verified`) ou compte Google ou Apple (`services/cm_launch.email_confirmed`). Le numéro (à partir de
+`CM_WAITLIST_START`) est le rang parmi les comptes confirmés, dans l'ordre d'inscription (`cm_waitlist.created_at`) :
+il n'est pas figé, un compte inscrit plus tôt qui confirme plus tard prend sa place et décale de 1 les numéros
+d'après. `GET /api/cm/launch/me` rend `email_confirmed` ; pour un compte non confirmé, `position` et `speed` valent
+`null`, et il n'entre ni dans `total`, ni dans `waitlist_count` de `GET /api/cm/launch/status`, ni dans le classement
+« plus rapide que ». Sa ligne reste (visible dans l'administration) et le questionnaire reste possible ; le ticket, la
+relance, l'e-mail d'ouverture et l'annonce aux superadmins attendent la confirmation. Un compte e-mail jamais confirmé
+est supprimé après son échéance de confirmation (`cm_waitlist.confirm_deadline`, sinon 7 jours après la plus récente
+des deux créations, du compte et de sa ligne) s'il remplit les conditions de
+[docs/ACCOUNT_DELETION.md](ACCOUNT_DELETION.md) (« Comptes jamais confirmés de la liste d'attente de cm »). S'il a
+commencé le questionnaire (`step` ≥ 1), il reçoit deux jours avant l'échéance (ou dès que possible si elle est passée
+sans rappel) un rappel « ton compte et ta place seront supprimés », une fois (`confirm_reminded_at`), en français ou en
+anglais selon `cm_waitlist.lang`, avec le lien de confirmation de cm : seulement s'il remplit ces mêmes conditions deux
+jours plus tard (rien pour un compte inscrit hors de cm, Google, de l'équipe, désactivé, avec un bot, un achat…, ni
+quand cm est ouvert à tous ou en maintenance). Il n'est supprimé que deux jours au moins après ce rappel, jamais sans
+lui. Un compte qui n'a répondu à aucune question (`step` 0) ne reçoit pas de rappel : il est supprimé à l'échéance. Dans l'app, l'écran
+de la liste d'attente montre une carte « Confirmez votre e-mail » (adresse, « Renvoyer le lien », « J'ai confirmé »
+qui relit l'état, message d'erreur réseau si la relecture échoue) à la place du ticket.
+
 Les superadmins sont prévenus de chaque inscrit (type `beta_signup` du catalogue, catégorie Administration,
 invisible pour les autres ; cloche, téléphones et navigateurs selon leurs réglages, pas d'e-mail ; lien
 `/admin/beta`) : pas à l'arrivée, mais 5 minutes après sa dernière action sur le questionnaire, avec ce qu'il a fait
@@ -367,7 +408,9 @@ invisible pour les autres ; cloche, téléphones et navigateurs selon leurs rég
 hourra ! » avec rôle, comptes, budget et temps). Puis une seconde, une seule, si la personne revient finir
 (« Manon est de retour : questionnaire terminé à 100 %, chouette ! ») ; `cm_waitlist.admin_notice`.
 
-**Administration** (superadmin, Réglages → « Bêta et lancement », `/admin/beta`) : la liste et ses chiffres,
+**Administration** (superadmin, Réglages → « Bêta et lancement », `/admin/beta`) : la liste et ses chiffres
+(`GET /api/cm/launch/admin` : chaque ligne porte `auth_source` et `email_confirmed` ; les chiffres de `stats` ne
+comptent que les comptes confirmés, `stats.unconfirmed` compte les autres lignes),
 la progression de chacun dans le questionnaire (pourcentage et étape, de 0 « compte créé » à 7 « finalisé »,
 et la répartition par étape), « Donner l'accès bêta » (e-mail de bienvenue, avec le lien du test Android pour les
 testeurs), export CSV (avec l'iPhone, tous les comptes et l'étape),

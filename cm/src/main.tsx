@@ -18,9 +18,12 @@ import { APPS, homeApp, openingApp, showLauncher, showPortal } from './core/apps
 import { useAppsPrefs } from './components/Launcher'
 import { initAnalytics, setUser } from './analytics'
 import ConsentBanner from './components/ConsentBanner'
+import { captureConfirmToken } from './pages/auth/confirm-email-logic'
 
 // Apparence (couleur, clair / sombre) : copie locale avant le premier affichage ; celle du compte ensuite.
 applyAppearance(getAppearance())
+// Jeton du lien de confirmation d'e-mail retiré de l'adresse avant la mesure d'audience, qui lit l'adresse à son chargement.
+captureConfirmToken()
 // Mesure d'audience (docs/ANALYTICS.md) : chargée après l'affichage, sans cookie tant que la personne n'a pas accepté.
 initAnalytics()
 
@@ -52,6 +55,7 @@ const Login = lazyPage(() => import('./pages/auth/Login'))
 const Welcome = lazyPage(() => import('./pages/Welcome'))
 const Register = lazyPage(() => import('./pages/auth/Register'))
 const Forgot = lazyPage(() => import('./pages/auth/Forgot'))
+const ConfirmEmail = lazyPage(() => import('./pages/auth/ConfirmEmail'))
 const Planning = lazyPage(() => import('./pages/Planning'))
 const Composer = lazyPage(() => import('./pages/Composer'))
 const OpenDraft = lazyPage(() => import('./pages/DraftLink').then(m => ({ default: m.OpenDraft })))
@@ -132,7 +136,7 @@ const TITLES: Record<string, string> = {
   '/': 'Planning', '/reglages': 'Réglages', '/planning': 'Planning', '/stats': 'Statistiques', '/videos': 'Vidéos', '/comptes': 'Mes réseaux', '/bibliotheque': 'Bibliothèque', '/partage': 'Partage', '/a-valider': 'Brouillons', '/brouillons': 'Brouillons', '/commentaires': 'Commentaires', '/commentaires/etiquettes': 'Étiquettes',
   ...Object.fromEntries(SECTIONS.map(s => [`/reglages/${s.id}`, s.label])), '/politique-ia': 'Politique IA',
   '/nouvelle': 'Nouvelle publication', '/connexion': 'Connexion', '/inscription': 'Créer un compte', '/bienvenue': 'Bienvenue',
-  '/mot-de-passe-oublie': 'Mot de passe oublié', '/avis': 'Donner mon avis', '/admin/utilisateurs': 'Utilisateurs', '/admin/utilisateurs/attente': 'Liste d’attente',
+  '/mot-de-passe-oublie': 'Mot de passe oublié', '/confirmer-email': 'Confirmer mon adresse e-mail', '/avis': 'Donner mon avis', '/admin/utilisateurs': 'Utilisateurs', '/admin/utilisateurs/attente': 'Liste d’attente',
   '/admin/fonctionnalites': 'Fonctionnalités par plateforme', '/admin/vision': 'Notre vision', '/admin/automates': 'Catalogue des automates',
   '/apps': 'Tes apps', '/chain': 'Chain Maker', '/chain/new': 'Nouvelle automatisation', '/clip-maker': 'Clip Maker',
 }
@@ -270,8 +274,8 @@ function JourneyPage({ journey }: { journey: Journey }) {
   )
 }
 
-/** Compte provisoire d'un parcours : seulement son parcours, les retours de connexion et les pages légales ;
- *  toute autre adresse ramène au parcours (l'API refuse le reste de toute façon). */
+/** Compte provisoire d'un parcours : seulement son parcours, les retours de connexion, la confirmation d'e-mail et les
+ *  pages légales ; toute autre adresse ramène au parcours (l'API refuse le reste de toute façon). */
 function JourneyRoutes({ journey }: { journey: Journey }) {
   return (
     <Suspense fallback={<Splash />}>
@@ -282,6 +286,7 @@ function JourneyRoutes({ journey }: { journey: Journey }) {
         <Route path="/cgv" element={<Legal doc="sales" />} />
         <Route path="/fonctionnalites" element={<Fonctionnalites />} />
         <Route path="/vision" element={<Vision />} />
+        <Route path="/confirmer-email" element={<ConfirmEmail />} />
         {PLATFORM_IDS.filter(isOAuth).map(p => <Route key={p} path={`/${p}/callback`} element={<JourneyCallback platform={p} journey={journey} />} />)}
         <Route path="/drive/callback" element={<JourneyCallback platform="drive" journey={journey} />} />
         <Route path="*" element={<Navigate to={JOURNEY_PATHS[journey]} replace />} />
@@ -305,6 +310,7 @@ function Closed({ mode, me }: { mode: Exclude<Mode, 'app'>; me: boolean }) {
         {/* Lit l'API publique, avec son contenu de repli si elle ne répond pas. */}
         <Route path="/vision" element={<Vision />} />
         {mode === 'waitlist' && <Route path="/avis" element={<Contact />} />}
+        <Route path="/confirmer-email" element={<ConfirmEmail />} />
         {mode === 'maintenance' && !me && <Route path="/connexion" element={<Login />} />}
         {mode === 'maintenance' && !me && <Route path="/mot-de-passe-oublie" element={<Forgot />} />}
         <Route path="*" element={mode === 'waitlist' ? <Waitlist /> : <Maintenance />} />
@@ -324,6 +330,7 @@ function Pages({ me, ready }: { me: boolean; ready: boolean }) {
         {/* Liens des e-mails d'équipe communs à chapote.fr (email_service : /register, /app). */}
         <Route path="/register" element={<Navigate to="/inscription" replace />} />
         <Route path="/mot-de-passe-oublie" element={<Forgot />} />
+        <Route path="/confirmer-email" element={<ConfirmEmail />} />
         <Route path="/privacy" element={<Legal doc="privacy" />} />
         <Route path="/terms" element={<Legal doc="terms" />} />
         <Route path="/mentions-legales" element={<MentionsLegales />} />
@@ -342,6 +349,7 @@ function Pages({ me, ready }: { me: boolean; ready: boolean }) {
       <Route path="/connexion" element={<AfterLogin />} />
       <Route path="/inscription" element={<AfterLogin />} />
       <Route path="/mot-de-passe-oublie" element={<Navigate to="/" replace />} />
+      <Route path="/confirmer-email" element={<Suspense fallback={<Splash />}><ConfirmEmail /></Suspense>} />
       <Route path="/privacy" element={<Suspense fallback={<Splash />}><Legal doc="privacy" /></Suspense>} />
       <Route path="/terms" element={<Suspense fallback={<Splash />}><Legal doc="terms" /></Suspense>} />
       <Route path="/mentions-legales" element={<Suspense fallback={<Splash />}><MentionsLegales /></Suspense>} />

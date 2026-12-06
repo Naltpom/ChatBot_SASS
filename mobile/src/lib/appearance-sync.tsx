@@ -4,7 +4,7 @@
 // on propose l'icône assortie. Chaque choix fait dans l'app part au compte. Le thème clair / sombre, lui, est propre
 // à ce téléphone (règles : appearance-logic.ts).
 import AsyncStorage from '@react-native-async-storage/async-storage'
-import { useEffect, useRef } from 'react'
+import { useEffect, useLayoutEffect, useRef } from 'react'
 import { AppState } from 'react-native'
 import { getProfile, patchAppearance, type Profile } from './api'
 import { getIconFollow, offerIcon } from './app-icon'
@@ -19,7 +19,7 @@ export function AppearanceSync() {
   const { me } = useSession()
   const { palette, setPalette, loaded, langPref, setLangPref } = useTheme()
   const cur = useRef<Shared>({ palette, langPref })
-  cur.current = { palette, langPref }
+  useLayoutEffect(() => { cur.current = { palette, langPref } })
   // Valeurs connues du compte : tout écart vient d'un choix fait dans l'app et part au compte.
   const synced = useRef<Shared | null>(null)
   const busy = useRef(false)

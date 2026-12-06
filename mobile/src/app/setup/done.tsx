@@ -1,7 +1,7 @@
 // Fin de la première visite : une réussite claire, et la demande de notifications au moment où elle a du sens.
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router'
 import * as Haptics from 'expo-haptics'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Animated, Platform as RNPlatform, View } from 'react-native'
 import { t } from '../../lib/i18n'
 import { enablePush } from '../../lib/push'
@@ -15,7 +15,7 @@ export default function Done() {
   const { when, accounts } = useLocalSearchParams<{ when?: string; accounts?: string }>()
   const [err, setErr] = useState<string | null>(null)
   // Célébration : la 1re vidéo programmée est le moment fort de l'inscription.
-  const pop = useRef(new Animated.Value(0.4)).current
+  const [pop] = useState(() => new Animated.Value(0.4))
   useEffect(() => {
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {})
     Animated.spring(pop, { toValue: 1, friction: 4, tension: 120, useNativeDriver: true }).start()

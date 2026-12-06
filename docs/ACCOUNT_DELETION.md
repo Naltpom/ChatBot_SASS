@@ -107,6 +107,46 @@ Purge en échec 5 jours ou plus après la demande : un e-mail à rgpd@chapote.fr
 (`users.deletion_alerted_at`). Une équipe dont la personne est propriétaire et qu'un autre membre a rejointe après la
 fermeture bloque la purge : c'est un échec comme un autre.
 
+### Comptes jamais confirmés de la liste d'attente de cm
+
+Sans demande de la personne : au même ménage horaire, juste avant la purge des comptes fermés,
+`api/src/services/cm_waitlist_purge.py` supprime les comptes inscrits sur cm par e-mail qui n'ont jamais confirmé leur
+adresse et dont l'échéance de confirmation est passée (`cm_waitlist.confirm_deadline`, sinon 7 jours après la plus
+récente des deux créations, du compte et de sa ligne `cm_waitlist`). Aucun e-mail de la purge, ni à la personne ni à
+rgpd@chapote.fr, dans le cas normal ; le journal donne le nombre de comptes, jamais d'adresse. 50 comptes au plus et
+30 secondes au plus par passage, les suivants au passage d'après. Les deux purges partagent le budget de temps du
+ménage (60 secondes au plus pour les deux) : celle-ci passe d'abord, la purge des comptes fermés a le reste.
+
+Seulement si tout est vrai :
+
+- cm en bêta privée (`CM_APP_AVAILABLE` faux et `CM_APP_OPEN_AT` pas atteint) et pas en maintenance ;
+- inscrit depuis cm (`signup_app`), par e-mail et mot de passe (`auth_source` « local »), adresse jamais confirmée
+  (`email_verified` faux), compte actif (`is_active`), ni fermé ni accès donné (`cm_access` vide), ni accès bêta
+  donné un jour par un admin, même retiré depuis (`cm_waitlist.invited_at` vide) : un tel compte n'est ni prévenu ni
+  supprimé ;
+- une seule adhésion (`user_apps`) : cm, en liste d'attente, rôle « member » ; ni équipe de cm (admins,
+  `CM_ACCESS_EMAILS`, compte de la routine), ni admin d'une app, ni superadmin, ni propriétaire de la plateforme ;
+  `cm_launch.access_for` rend la liste d'attente (une personne invitée par un partage de groupe est gardée) ;
+- une ligne `cm_waitlist` : un compte sans ligne n'est jamais supprimé ;
+- prévenu : un compte qui a commencé le questionnaire (`cm_waitlist.step` ≥ 1) n'est supprimé que deux jours au moins
+  après le rappel « ton compte et ta place seront supprimés » (`confirm_reminded_at`, voir docs/CM.md) ; sans rappel,
+  jamais. Un compte qui n'a répondu à aucune question (`step` 0, le profil des robots) est supprimé à l'échéance sans
+  rappel : il a reçu l'e-mail de confirmation à l'inscription ;
+- aucune donnée qui montre un usage réel ou une attente : équipe possédée ou rejointe, invitation dans une équipe (à
+  son adresse), bot, commande ou abonnement music (lié au compte ou à son adresse), abonnement chapote.fr, client
+  Stripe (`stripe_customer_id`), compte réseau cm possédé ou connecté, transfert de compte réseau en attente vers son
+  adresse, partage de groupe pas refusé (à son compte ou à son adresse), publication cm, groupe, Google Drive relié,
+  compte provisoire d'un parcours d'inscription, clé d'accès (passkey), empreinte de l'app, double authentification,
+  identité Apple ou Google reliée, avis envoyé depuis l'app, exception de fonctionnalité posée par un admin, extension
+  WordPress reliée (jeton ou domaine), client MCP relié.
+
+Chaque compte retenu est fermé comme par la route (`close_account`, §4), sans e-mail, relu (accès donné ou adresse
+confirmée pendant la fermeture : le compte est rouvert, sessions fermées), puis purgé aussitôt comme ci-dessus
+(`account_purge.purge_user` : même verrou, mêmes cascades). Une purge en échec laisse le compte fermé : la purge des
+comptes fermés, qui suit dans le même ménage, le reprend, puis chaque heure, avec la même alerte de repli à
+rgpd@chapote.fr au bout de 5 jours ; l'alerte dit que le compte a été fermé à la demande de la personne ou comme compte
+jamais confirmé de la liste d'attente.
+
 ## 6. Gardé, et pourquoi
 
 | quoi | pourquoi |

@@ -1,6 +1,7 @@
 // Clip Maker : onglet Montage du studio (cadrage, calques, suivi, montage par l'IA).
 const en: Record<string, string> = {
   'Le cadre suit le visage, au rendu.': 'The frame follows the face when rendered.',
+  'Le cadre montre la personne qui parle, et parfois l’autre, au rendu.': 'The frame shows the person speaking, and sometimes the other one, when rendered.',
   'Faites glisser le cadre sur la source.': 'Drag the frame on the source.',
   'Touchez la cible sur la source : elle est suivie sur tout le moment.': 'Tap the target on the source: it is tracked over the whole moment.',
   'Vidéo entière sur un fond flou.': 'Whole video on a blurred background.',

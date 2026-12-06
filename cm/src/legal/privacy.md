@@ -1,6 +1,6 @@
 # Politique de confidentialité – Chapote CM (cm.chapote.fr)
 
-Dernière mise à jour : 2 décembre 2026.
+Dernière mise à jour : 6 décembre 2026.
 
 Chapote CM ([cm.chapote.fr](https://cm.chapote.fr)) est l'outil de gestion des réseaux sociaux de Chapote : programmer et publier ses vidéos (et, sur Threads et les Pages Facebook, ses images et textes) sur TikTok, YouTube, Instagram, Threads et Facebook, suivre leurs statistiques et leurs commentaires, et archiver ses contenus dans son propre Google Drive. Il partage le compte et l'infrastructure de [chapote.fr](https://chapote.fr). Cette politique décrit les données traitées par Chapote CM, conformément au **RGPD** (Règlement (UE) 2016/679) et à la loi Informatique et Libertés.
 
@@ -17,13 +17,13 @@ Chapote CM ([cm.chapote.fr](https://cm.chapote.fr)) est l'outil de gestion des r
 - **Connexion Google Drive** (nécessaire pour publier) : adresse e-mail du compte Google connecté, **jeton OAuth** d'actualisation, identifiants des dossiers et fichiers créés par Chapote CM.
 - **Contenus publiés** : vidéos, couvertures, titres, légendes, hashtags, réglages de publication, dates prévues, liens et identifiants des publications renvoyés par les plateformes, historique.
 - **Statistiques et commentaires** des publications des comptes connectés, lorsque la plateforme le permet.
-- **Données techniques** : journaux de connexion et d'erreurs (sans jeton ni mot de passe).
+- **Données techniques** : journaux de connexion et d'erreurs (sans jeton ni mot de passe) ; à l'inscription par e-mail sur le site, données de la vérification anti-robot (section 5).
 
 ## 3. Finalités et base légale
 
 Ces données servent **uniquement** à fournir le service demandé par l'utilisateur : se connecter, relier ses comptes, programmer et publier ses contenus, afficher leur suivi (statut, statistiques, commentaires) et archiver ses contenus dans son Drive.
 
-Base légale : **exécution du contrat** (article 6.1.b du RGPD) conclu avec l'utilisateur, et l'autorisation qu'il donne lui-même à chaque plateforme (TikTok, Google, Meta) lors de la connexion. Les journaux techniques reposent sur l'**intérêt légitime** (sécurité du service, article 6.1.f).
+Base légale : **exécution du contrat** (article 6.1.b du RGPD) conclu avec l'utilisateur, et l'autorisation qu'il donne lui-même à chaque plateforme (TikTok, Google, Meta) lors de la connexion. Les journaux techniques et la vérification anti-robot (section 5) reposent sur l'**intérêt légitime** (sécurité du service, article 6.1.f).
 
 ## 4. Google Drive
 
@@ -40,6 +40,8 @@ L'utilisation et le transfert vers toute autre application des informations reç
 ## 5. Destinataires
 
 Les données ne sont transmises qu'aux plateformes nécessaires à ce que l'utilisateur demande : **TikTok**, **Google / YouTube** et **Meta (Instagram, Threads, Facebook)** pour les publications, et **Google Drive** pour l'archivage. Aucune donnée n'est vendue ni louée.
+
+**Vérification anti-robot** : l'inscription par e-mail sur le site cm.chapote.fr et le formulaire « Donner mon avis » sans compte sont protégés par **Cloudflare Turnstile**, service de **Cloudflare, Inc.** (États-Unis). Votre navigateur transmet à Cloudflare votre **adresse IP** et des **caractéristiques techniques de votre navigateur et de votre appareil** (en-têtes, empreinte de connexion) ; nos serveurs lui envoient le jeton de vérification avec votre adresse IP pour en obtenir le résultat. Finalité : empêcher les inscriptions et les envois automatisés ; base légale : **intérêt légitime** (sécurité du service, article 6.1.f). Aucun cookie publicitaire, aucun profilage. Cloudflare agit en sous-traitant pour cette vérification, et en responsable de traitement pour améliorer sa détection des robots ([Turnstile Privacy Addendum](https://www.cloudflare.com/turnstile-privacy-policy/)). Le transfert vers les États-Unis est encadré par l'adhésion de Cloudflare au **cadre de protection des données UE–États-Unis** (Data Privacy Framework) et, à défaut, par les clauses contractuelles types de la Commission européenne. L'application mobile n'utilise pas cette vérification.
 
 ## 6. Hébergement et protection des données
 
@@ -65,6 +67,7 @@ Les données obtenues via les API Google ne sont **jamais vendues**, ni utilisé
 - **Historique des publications** : 12 mois.
 - **Commentaires relevés** : 12 mois au plus ; supprimés dès la déconnexion du compte concerné.
 - **Compte** : jusqu'à sa suppression ; les données associées sont alors supprimées **sous 7 jours**, sauf les pièces comptables (commandes et abonnements music.chapote.fr, gardés 10 ans, article L123-22 du Code de commerce) et ce qui appartient à l'équipe d'une autre personne (publications créées dans son équipe, comptes connectés dans son espace).
+- **Compte créé par e-mail depuis Chapote CM et jamais confirmé** (liste d'attente, tant que Chapote CM est en bêta privée) : si l'adresse n'est pas confirmée **dans les 7 jours** qui suivent l'inscription et que le compte n'a aucune autre activité (équipe, compte connecté, publication, Drive, achat ou abonnement, autre moyen de connexion…), le compte et sa place sur la liste d'attente sont **supprimés automatiquement**, comme par « Supprimer mon compte ». Si vous avez commencé le questionnaire de la liste d'attente, un e-mail de rappel avec le lien de confirmation vous est envoyé **au moins 2 jours avant**.
 
 ## 8. Révoquer l'accès et supprimer ses données
 
