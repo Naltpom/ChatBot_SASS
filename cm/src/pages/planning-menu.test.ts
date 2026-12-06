@@ -56,13 +56,21 @@ test('menuItemsOf : libellés traduits, plateformes nommées (sauf Ouvrir), Supp
   ])
 })
 
-test('kindMarkOf : marque image / texte / carrousel / son, jamais pour une vidéo ni sans nature connue', () => {
+test('kindMarkOf : marque image / texte / carrousel / story / son, jamais pour une vidéo ni sans nature connue', () => {
+  assert.deepEqual(kindMarkOf([{ kind: 'target', post_kind: 'story' }]), { kind: 'story', badge: 'Story', n: null })
   assert.deepEqual(kindMarkOf([{ kind: 'target', post_kind: 'image' }]), { kind: 'image', badge: 'Image', n: null })
   assert.deepEqual(kindMarkOf([{ kind: 'target', post_kind: 'carousel', item_count: 4 }]), { kind: 'carousel', badge: 'Carrousel · {n} éléments', n: 4 })
   assert.deepEqual(kindMarkOf([{ kind: 'target', post_kind: 'text' }]), { kind: 'text', badge: 'Texte', n: null })
   assert.deepEqual(kindMarkOf([{ kind: 'target', post_kind: 'audio' }]), { kind: 'audio', badge: 'Son', n: null })
   assert.equal(kindMarkOf([{ kind: 'target', post_kind: 'video' }]), null)
   assert.equal(kindMarkOf([{ kind: 'target' }, { kind: 'video' }]), null)
+})
+
+test('kindMarkOf : sondage, texte long et fil de posts Threads → leur badge, icône du texte, sans nombre', () => {
+  assert.deepEqual(kindMarkOf([{ kind: 'target', post_kind: 'poll' }]), { kind: 'text', badge: 'Sondage', n: null })
+  assert.deepEqual(kindMarkOf([{ kind: 'target', post_kind: 'long_text' }]), { kind: 'text', badge: 'Texte long', n: null })
+  assert.deepEqual(kindMarkOf([{ kind: 'target', post_kind: 'thread', item_count: 3 }]), { kind: 'text', badge: 'Fil de posts', n: null })
+  assert.deepEqual(kindMarkOf([{ kind: 'video' }, { kind: 'target', post_kind: 'poll' }]), { kind: 'text', badge: 'Sondage', n: null })
 })
 
 test('targetButtons : cible podcast en échec → Relancer, jamais « Publier moi-même » ; un réseau garde les deux', () => {
