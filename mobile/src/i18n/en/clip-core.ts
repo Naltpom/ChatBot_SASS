@@ -179,5 +179,34 @@ const en: Record<string, string> = {
   'Analyse de l’IA réutilisée : aucun nouvel appel.': 'AI analysis reused: no new call.',
   'Après les coupes, le clip durerait moins de 3 secondes : désactivez des coupes ou élargissez le moment.':
     'After the cuts, the clip would last less than 3 seconds: turn off some cuts or widen the moment.',
+  // Limites des invités, ce qui reste aujourd'hui, dépenses par personne (clip-access.ts)
+  'Limite du jour atteinte : {n} projet par jour. De nouveau possible demain.': 'Daily limit reached: {n} project per day. Possible again tomorrow.',
+  'Limite du jour atteinte : {n} projets par jour. De nouveau possible demain.': 'Daily limit reached: {n} projects per day. Possible again tomorrow.',
+  'Limite du jour atteinte : {n} min de vidéo par jour. De nouveau possible demain.':
+    'Daily limit reached: {n} min of video per day. Possible again tomorrow.',
+  'Reste aujourd’hui : {projects} projet, {minutes} min': 'Left today: {projects} project, {minutes} min',
+  'Reste aujourd’hui : {projects} projets, {minutes} min': 'Left today: {projects} projects, {minutes} min',
+  '{n} min au plus par vidéo.': '{n} min at most per video.',
+  'Un projet en file ou en cours : le suivant pourra partir à sa fin.': 'One project queued or running: the next one can start when it ends.',
+  '{n} projets en file ou en cours : le suivant pourra partir à la fin de l’un d’eux.':
+    '{n} projects queued or running: the next one can start when one of them ends.',
+  'Vidéo plus longue que la limite ({n} min).': 'Video longer than the limit ({n} min).',
+  'Vidéo trop longue : {n} min au plus par vidéo.': 'Video too long: {n} min at most per video.',
+  'Vidéo plus longue que ce qui reste aujourd’hui ({n} min).': 'Video longer than what is left today ({n} min).',
+  'Projets lancés par jour': 'Projects started per day',
+  'Jour de Paris.': 'Paris day.',
+  'Projets en file ou en cours à la fois': 'Projects queued or running at once',
+  'Rendu des clips validés compris.': 'Rendering of approved clips included.',
+  'Minutes de vidéo par jour': 'Minutes of video per day',
+  'Durée des vidéos lancées.': 'Length of the videos started.',
+  'Minutes au plus par vidéo': 'Minutes at most per video',
+  'Une vidéo plus longue est refusée.': 'A longer video is refused.',
+  'Appels de Claude à la demande par jour': 'On-demand Claude calls per day',
+  'Nouvelle sélection, idées de consignes, montage proposé, dérush, relecture des clips. 0 : aucun.':
+    'New selection, instruction ideas, suggested edit, rough cut, clip review. 0: none.',
+  'Projets gardés par personne': 'Projects kept per person',
+  'Au-delà, ses projets les plus anciens sont effacés.': 'Beyond that, their oldest projects are deleted.',
+  'Sans personne connue': 'No known person',
+  'Personne n° {id}': 'Person #{id}',
 }
 export default en

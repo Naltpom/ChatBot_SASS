@@ -357,14 +357,25 @@ YouTube (vues, courbe d'audience, idées) est gardée.
 
 ## App mobile
 
-Clip Maker dans l'app « Chapote CM » : écran `/clip` (onglets Nouveau, Projets, Réglages, choisis par `?onglet=`), page
-d'un projet `/clip/<id>` et studio, mêmes actions que le site. Les notifications et les liens `/clip-maker[/<id>]` ou
+Clip Maker dans l'app « Chapote CM » : écran `/clip` (onglets Nouveau, Projets et, pour un admin de CM, Réglages,
+choisis par `?onglet=`), page d'un projet `/clip/<id>` et studio, mêmes actions que le site, mêmes droits et limites
+(`shared/cm-core/clip-access.ts`). Les notifications et les liens `/clip-maker[/<id>]` ou
 `/admin/proto-cut[/<id>]` ouvrent ces écrans. Code : `mobile/src/app/clip/`, `mobile/src/features/clip/` ; logique et types communs au site et à
 l'app dans `shared/cm-core/clip*.ts`.
 
 - **Accès** : `apps.clip` de `GET /api/cm/config` (fonctionnalité `app_clip`) ; sinon l'écran revient en
-  arrière. Chaque appel passe par la re-vérification de l'administration (`adminCall` : code ou biométrie, session
-  vérifiée d'1 h) ; vérification annulée : message et « Réessayer ».
+  arrière. Projets, import, médias et aperçu passent par la session normale de l'app, sans demande de code ni
+  d'empreinte. Seules les routes réservées aux admins de CM (`PUT /settings`, `POST /settings/test-key`,
+  `POST /settings/test-pc`, `GET /costs`) passent par la re-vérification de l'administration (`adminCall` : code ou
+  biométrie, session vérifiée d'1 h) ; vérification annulée : message et « Réessayer ».
+- **Écran Nouveau** : droits lus dans `access` de `GET /settings` (relu à chaque retour sur l'onglet). Import d'une
+  vidéo du téléphone pour tous ; recherche, thèmes, tendances, filtres et lien avec « recherche et liens ». Pour un
+  invité : ce qui reste aujourd'hui (`quotaLines`), « Lancer le découpage » désactivé quand une limite bloque
+  (`canLaunch`, `sourceTooLong`), réglages relus après un refus `clip_quota` ; les refus `clip_quota` et
+  `clip_relay_off` s'affichent tels que l'API les écrit. Montants en $ montrés seulement quand l'API les donne
+  (`costUsd`).
+- **Réglages** (admins de CM) : en plus de ceux du site, Dépenses IA par personne et « Limites des invités ». Pour une
+  autre personne : « Réglages réservés aux admins de CM. ».
 - **Rafraîchissement** : liste toutes les 3 s tant qu'un projet est en attente ou en cours, projet toutes les 2 s tant
   qu'il travaille ; seulement quand l'app est au premier plan.
 - **Médias** (vignettes, posters, clips) : en-têtes de session (`authHeaders()`), jamais de jeton dans l'adresse ;
@@ -372,12 +383,12 @@ l'app dans `shared/cm-core/clip*.ts`.
 - **Aperçu 9:16 du studio** : WebView réduite à une page embarquée (`<video>` caché qui lit `proxy.mp4`, `<canvas>`
   dessiné comme l'éditeur du site), sans script distant ni navigation. Le cookie `chapote_session` y est posé avec
   `Path=/api/cm/admin/proto-cut/jobs/<id>/; Secure; SameSite=Strict` et une durée au plus égale au reste de la session
-  vérifiée, reposé après une re-vérification, effacé à la sortie du studio. Sous-titres, accroche, zones des applis et
-  poignées : couche native posée au-dessus. Sans le module WebView (web de démo) : aperçu simplifié
-  et « Aperçu des calques indisponible sur cette version de l'app ».
+  en cours, reposé à chaque nouvelle session (renouvelée, ou re-vérifiée chez un admin), effacé à la sortie du studio.
+  Vidéo refusée (cookie expiré) : un appel à l'API renouvelle la session, le cookie est reposé et la vidéo rechargée.
+  Sous-titres, accroche, zones des applis et poignées : couche native posée au-dessus. Sans le module WebView (web de
+  démo) : aperçu simplifié et « Aperçu des calques indisponible sur cette version de l'app ».
 - **Import d'une vidéo du téléphone** : même protocole par morceaux que le site, lus un à un dans le fichier (jamais la
-  vidéo entière en mémoire) ; chaque morceau passe par la re-vérification ; après une coupure ou une re-vérification,
-  l'import reprend à l'octet reçu par le serveur.
+  vidéo entière en mémoire) ; après une coupure, l'import reprend à l'octet reçu par le serveur.
 
 ## Données
 

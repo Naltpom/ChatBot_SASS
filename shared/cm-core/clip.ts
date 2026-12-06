@@ -222,7 +222,7 @@ export interface Costs {
   users: CostUser[]
 }
 /** Appel à Claude relevé. Un invité ne reçoit que `id` : montant lu par `costUsd`. */
-export interface SuggestCost { id: string; usd: number; model: string }
+export interface SuggestCost { id: string; usd?: number; model: string }
 export interface SearchQuery { q: string; sort: 'views' | 'relevance' | 'date'; cc: boolean; duration: 'any' | 'short' | 'medium' | 'long'; upload: 'any' | 'today' | 'week' | 'month' | 'year' }
 
 /** Ton d'une pastille (statut d'un projet, d'un clip, note). */
