@@ -7,7 +7,7 @@
 //   en privé puis une réponse publique ; sinon la liste des personnes à contacter, une ligne par personne.
 // - Messages : conversations Instagram et Messenger des Pages Facebook (fenêtre de 24 h imposée par Meta).
 // Sans la permission de la plateforme, l'écran le dit au lieu d'échouer en silence.
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { InboxByVideo, InboxFeed, InboxOneByOne } from '../components/InboxViews'
 import { InboxSort } from '../components/InboxSort'
@@ -118,11 +118,12 @@ function Messages({ accounts }: { accounts: InboxAccount[] }) {
   useEffect(() => { if (current?.messages) markMessagesSeen(current.id).catch(() => {}) }, [current?.id, current?.messages, lastMessageId])
   // En direct : Meta prévient l'API (webhook) dès qu'un message arrive ; la page relit aussitôt.
   const live = useRef<() => void>(() => {})
-  live.current = () => {
+  const refreshLive = () => {
     if (open && current) getConversation(org, current.id, open.id, dm).then(setThread).catch(() => {})
     // La liste d'Instagram se met à jour quelques secondes après le message : relue tout de suite, puis 4 s après.
     convs.reload(); window.setTimeout(() => convs.reload(), 4000)
   }
+  useLayoutEffect(() => { live.current = refreshLive })
   useEffect(() => {
     if (!current?.messages) return
     let alive = true, since = 0
