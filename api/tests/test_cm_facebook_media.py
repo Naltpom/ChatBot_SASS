@@ -1,9 +1,10 @@
-"""cm.chapote.fr — Page Facebook : post à plusieurs photos et story (photo ou vidéo), user story 48.
+"""cm.chapote.fr — Page Facebook : post à plusieurs photos et story (photo ou vidéo).
 
 Meta est simulé (httpx.MockTransport sur services/meta_graph, faux Meta de test_cm_meta complété) : AUCUN appel
 réel. Vraie base jetable (`real_db`).
 
-Couvre : plusieurs photos (envoyées published=false puis un post /feed avec attached_media) ; vidéo refusée dans un
+Couvre : plusieurs photos (envoyées published=false puis un post /feed avec attached_media), aussi programmées
+par le jeton de service puis parties par dispatch_due ; vidéo refusée dans un
 post à plusieurs photos ; story photo (photo non publiée puis /photo_stories) ; story vidéo (video_stories start →
 rupload → finish, suivie jusqu'à « publié ») ; story vidéo de plus de 60 s refusée ; Page ajoutée après coup
 (POST /posts/{id}/targets) à un carrousel avec une vidéo ou à une photo WebP : refusée.
@@ -22,7 +23,7 @@ from src.services import cm_jobs
 from src.services import meta_graph
 from sqlalchemy import select
 
-from test_cm import _ig_api, cmenv  # noqa: F401  (fixture)
+from test_cm import _ig_api, _service, cmenv  # noqa: F401  (fixture)
 from test_cm_instagram_media import JPEG, PNG, WEBP, _upload, _upload_items, igenv  # noqa: F401  (fixture)
 from test_cm_meta import PAGE_A, FakeMeta, _follow_until_done, _page
 from test_tiktok import Client, _user, mp4_bytes
@@ -101,6 +102,38 @@ async def test_facebook_several_photos(pg_session, cmenv, fbenv):
 
 @pytest.mark.real_db
 @pytest.mark.asyncio
+async def test_service_token_schedules_facebook_photos_then_publishes_at_time(pg_session, cmenv, fbenv):
+    u = await _user(pg_session, "a@t.dev")
+    page = await _page(pg_session, u)
+    await pg_session.commit()
+    when = (utcnow() + timedelta(days=1)).replace(microsecond=0)
+    target = {"platform": "facebook", "account_id": page.id, "scheduled_at": when.isoformat() + "Z"}
+    async with Client(pg_session) as c:
+        h = _service(c.http)
+        pid, r = await _upload_items(h, {"title": "Album", "caption": "Le concert en photos", "kind": "carousel",
+                                         "ref": "kiwi/album-1", "targets": [target]}, [JPEG, PNG, JPEG])
+        assert r.status_code == 200, r.text
+        tid = r.json()["targets"][0]["id"]
+    t = await pg_session.get(CmTarget, tid)
+    await pg_session.refresh(t)
+    assert t.status == "SCHEDULED" and t.scheduled_at == when
+    await cm_jobs.dispatch_due(pg_session)
+    await pg_session.refresh(t)
+    assert t.status == "SCHEDULED" and fbenv.photos == []
+    t.scheduled_at = utcnow() - timedelta(seconds=1)
+    await pg_session.commit()
+    await cm_jobs.dispatch_due(pg_session)
+    await pg_session.refresh(t)
+    assert t.status == "PUBLISHED" and t.external_id == f"{PAGE_A}_555" and t.url, t.error_message
+    assert [p["published"] for p in fbenv.photos] == ["false"] * 3
+    feed = fbenv.fb_posts[-1]
+    assert feed["kind"] == "feed" and feed["message"] == "Le concert en photos"
+    assert [json.loads(feed[f"attached_media[{i}]"]) for i in range(3)] == [
+        {"media_fbid": "ph1"}, {"media_fbid": "ph2"}, {"media_fbid": "ph3"}]
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
 async def test_facebook_story_photo_and_video(pg_session, cmenv, fbenv):
     u = await _user(pg_session, "a@t.dev")
     page = await _page(pg_session, u)
@@ -118,7 +151,7 @@ async def test_facebook_story_photo_and_video(pg_session, cmenv, fbenv):
         assert fbenv.photos[0]["published"] == "false" and fbenv.stories[0] == {"kind": "photo", "photo_id": "ph1"}
         assert (await pg_session.execute(select(CmVideo).where(CmVideo.target_id == tid))).first() is None
 
-        pid, r = await _upload(h, {"title": "Backstage", "kind": "story", "targets": [target]}, mp4_bytes(20_000))
+        pid, r = await _upload(h, {"title": "Backstage", "kind": "story", "targets": [target]}, mp4_bytes(30_000))
         assert r.status_code == 200, r.text
         tid = r.json()["targets"][0]["id"]
         await cm_jobs.dispatch_target(pg_session, tid)
