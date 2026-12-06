@@ -63,6 +63,7 @@ export default function TabsLayout() {
       <Tabs.Screen name="publish" options={{ title: t('Planifier'), href: href('publish') }} />
       <Tabs.Screen name="drafts" options={{ title: t('Brouillons'), href: href('drafts') }} />
       <Tabs.Screen name="clip" options={{ title: APPS.clip.name, href: href('clip') }} />
+      <Tabs.Screen name="chain" options={{ title: APPS.chain.name, href: href('chain') }} />
       <Tabs.Screen name="inbox" options={{ title: t('Boîte'), href: href('inbox') }} />
       <Tabs.Screen name="comments" options={{ title: t('Boîte'), href: href('comments') }} />
       <Tabs.Screen name="keyword" options={{ title: t('Mots‑clés'), href: href('keyword') }} />
