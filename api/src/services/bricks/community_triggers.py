@@ -1,0 +1,169 @@
+"""Déclencheurs de Community lus dans `cm_events` (`Outbox`) : commentaire reçu, étiquette posée, réponse d'une règle
+de mot-clé envoyée. Ils sont tirés du registre des plateformes (`_platform_made.producer`) : le filtre `platforms`
+n'offre que les plateformes qui ont une boîte de réception. Source de choix `community.keyword_rules`.
+
+Les variables du commentaire sont relues sur le commentaire au moment de l'exécution, pas copiées dans l'événement :
+l'événement ne porte ni le texte ni l'auteur (données des personnes qui commentent)."""
+from __future__ import annotations
+
+from typing import Optional
+
+from sqlalchemy import select
+
+from src.models.cm import CmComment, CmKeywordRule
+from src.services import cm_bricks as b
+from src.services import cm_flags, platforms
+from src.services import cm_service as cm
+from src.services.bricks._platform_made import Adapters, producer
+from src.services.bricks.community import FLAGS
+from src.services.bricks.content_sources import FILTERS, account_value, matches
+
+COMMENT_OUTPUTS = {
+    "comment.id": "comment", "comment.text": "text", "comment.author": "text", "comment.author_id": "text",
+    "comment.platform": "platform", "comment.account": "account", "comment.published_at": "datetime",
+    "comment.is_reply": "bool", "video.title": "text", "video.url": "url",
+}
+SOURCE_LABELS = {"human": ("une personne", "a person"), "ai": ("l'IA", "AI"),
+                 "rule": ("une automatisation", "an automation")}
+# Libellé d'une règle de mot-clé : ses premiers mots (une règle multilingue peut en avoir des dizaines).
+RULE_LABEL_WORDS = 5
+
+
+def filters(adapters: Adapters) -> dict:
+    """Filtres communs des déclencheurs de commentaires : plateformes à boîte de réception, comptes (`x-filter` sur
+    `platforms`), groupes."""
+    labels = [a.label for a in adapters]
+    return {
+        "platforms": {"type": "array", "title": "Plateformes", "title_en": "Platforms",
+                      "items": {"type": "string", "enum": [a.name for a in adapters], "x-labels": labels,
+                                "x-labels_en": labels}},
+        "accounts": {"type": "array", "title": "Comptes", "title_en": "Accounts",
+                     "items": {"type": "string", "x-source": "accounts", "x-filter": "platforms"}},
+        "groups": FILTERS["groups"],
+    }
+
+
+def _has_inbox(platform: object) -> bool:
+    adapter = platforms.find(str(platform or ""))
+    return adapter is not None and adapter.has_inbox
+
+
+async def comment_matches(ctx: b.RunContext, params: dict, event: b.Emitted) -> bool:
+    """Événement d'un commentaire du tiroir, sur une plateforme à boîte et un compte visible, retenu par `filters`."""
+    return _has_inbox(event.data.get("platform")) and await matches(ctx, params, event)
+
+
+async def comment_of(ctx: b.RunContext, comment_id: Optional[int]) -> Optional[CmComment]:
+    """Commentaire du tiroir de l'exécution, None s'il n'existe plus ou n'est pas du tiroir."""
+    if comment_id is None:
+        return None
+    return (await ctx.db.execute(select(CmComment).where(CmComment.id == comment_id, ctx.tenant.where(CmComment)))
+            ).scalar_one_or_none()
+
+
+async def comment_vars(ctx: b.RunContext, comment_id: Optional[int], event: b.Emitted) -> dict:
+    """Variables `COMMENT_OUTPUTS` relues sur le commentaire ; commentaire disparu : plateforme et compte de
+    l'événement, le reste vide."""
+    c = await comment_of(ctx, comment_id)
+    platform = c.platform if c else event.data.get("platform")
+    account_id = c.account_id if c else event.data.get("account_id")
+    return {
+        "comment.id": comment_id, "comment.text": c.text if c else None, "comment.author": c.author if c else None,
+        "comment.author_id": c.author_id if c else None, "comment.platform": platform,
+        "comment.account": account_value(platform, account_id) if platform and account_id is not None else None,
+        "comment.published_at": cm.iso(c.published_at) if c else None,
+        "comment.is_reply": bool(c.parent_external_id) if c else None,
+        "video.title": c.video_title if c else None, "video.url": c.video_url if c else None,
+    }
+
+
+def _subject_id(event: b.Emitted) -> Optional[int]:
+    return event.subject[1] if event.subject and event.subject[0] == "comment" else None
+
+
+async def _received_vars(ctx: b.RunContext, params: dict, event: b.Emitted) -> dict:
+    return await comment_vars(ctx, _subject_id(event), event)
+
+
+def _posted(params: dict, event: b.Emitted) -> list[str]:
+    posted = [str(k) for k in event.data.get("flags") or []]
+    return [k for k in posted if k in params["flags"]] if params.get("flags") else posted
+
+
+async def _flagged_matches(ctx: b.RunContext, params: dict, event: b.Emitted) -> bool:
+    if params.get("sources") and event.data.get("source") not in params["sources"]:
+        return False
+    return bool(_posted(params, event)) and await comment_matches(ctx, params, event)
+
+
+async def _flagged_vars(ctx: b.RunContext, params: dict, event: b.Emitted) -> dict:
+    return {**await comment_vars(ctx, _subject_id(event), event), "flags": _posted(params, event),
+            "flag.source": event.data.get("source")}
+
+
+async def _keyword_matches(ctx: b.RunContext, params: dict, event: b.Emitted) -> bool:
+    if params.get("keyword_rule") is not None and event.data.get("rule_id") != params["keyword_rule"]:
+        return False
+    return await comment_matches(ctx, params, event)
+
+
+async def _keyword_vars(ctx: b.RunContext, params: dict, event: b.Emitted) -> dict:
+    return {**await comment_vars(ctx, _subject_id(event), event), "keyword.rule_id": event.data.get("rule_id")}
+
+
+def _sources_param() -> dict:
+    return {"type": "array", "title": "Posée par", "title_en": "Set by",
+            "items": {"type": "string", "enum": list(cm_flags.SOURCES),
+                      "x-labels": [SOURCE_LABELS[s][0] for s in cm_flags.SOURCES],
+                      "x-labels_en": [SOURCE_LABELS[s][1] for s in cm_flags.SOURCES]}}
+
+
+def _trigger(key: str, **fields) -> b.Brick:
+    return b.Brick(key=key, kind="trigger", version=1, provider="community", needs=("comment",), source=b.Outbox(),
+                   **fields)
+
+
+@producer
+def _made(adapters: Adapters) -> tuple[Optional[b.Brick], ...]:
+    adapters = tuple(a for a in adapters if a.has_inbox)
+    if not adapters:
+        return ()
+    common = filters(adapters)
+    return (
+        _trigger("community.comment.received",
+                 label="Nouveau commentaire", label_en="New comment",
+                 summary="quand un commentaire arrive", summary_en="when a comment arrives",
+                 params={"type": "object", "properties": common}, outputs=dict(COMMENT_OUTPUTS),
+                 evaluate=comment_matches, run=_received_vars),
+        _trigger("community.comment.flagged", feature="flags",
+                 label="Commentaire étiqueté", label_en="Comment labelled",
+                 summary="quand un commentaire est étiqueté", summary_en="when a comment is labelled",
+                 params={"type": "object", "properties": {
+                     "flags": FLAGS, "sources": _sources_param(), **common}},
+                 outputs={**COMMENT_OUTPUTS, "flags": "json", "flag.source": "text"},
+                 evaluate=_flagged_matches, run=_flagged_vars),
+        _trigger("community.keyword.sent",
+                 label="Réponse de mot-clé envoyée", label_en="Keyword reply sent",
+                 summary="quand une règle de mot-clé répond", summary_en="when a keyword rule replies",
+                 params={"type": "object", "properties": {
+                     "keyword_rule": {"type": "integer", "x-source": "community.keyword_rules",
+                                      "title": "Règle de mot-clé", "title_en": "Keyword rule"},
+                     **common}},
+                 outputs={**COMMENT_OUTPUTS, "keyword.rule_id": "integer"},
+                 evaluate=_keyword_matches, run=_keyword_vars),
+    )
+
+
+def _rule_label(r: CmKeywordRule) -> str:
+    words = [str(w) for w in r.words or []]
+    more = "…" if len(words) > RULE_LABEL_WORDS else ""
+    return ", ".join(words[:RULE_LABEL_WORDS]) + more or f"#{r.id}"
+
+
+async def _keyword_rules(db, tenant) -> list[dict]:
+    rows = (await db.execute(select(CmKeywordRule).where(tenant.where(CmKeywordRule)).order_by(CmKeywordRule.id))
+            ).scalars()
+    return [{"value": r.id, "label": _rule_label(r)} for r in rows]
+
+
+b.source("community.keyword_rules", _keyword_rules)
