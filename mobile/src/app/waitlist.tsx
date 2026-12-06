@@ -4,7 +4,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'expo-router'
 import { Linking, Pressable, Switch, View } from 'react-native'
-import { ApiError, leaveWaitlist, saveBetaForm, type BetaAccounts, type BetaForm, type BetaPrice, type BetaRole } from '../lib/api'
+import { ApiError, leaveWaitlist, requestEmailVerification, saveBetaForm, type BetaAccounts, type BetaForm, type BetaPrice, type BetaRole, type LaunchMe } from '../lib/api'
 import { useSession } from '../lib/session'
 import { showDialog } from '../ui/dialog'
 import { Button, Card, Chip, Field, H1, H2, Icon, Msg, PlatformLogo, Row, Screen, Txt } from '../ui/kit'
@@ -12,7 +12,7 @@ import { Logo } from '../ui/Logo'
 import { radius, space, useTheme } from '../ui/theme'
 import { locale, t } from '../lib/i18n'
 import { useIdentity } from '../lib/identity'
-import { waitlistFirstName } from '../lib/waitlist-logic'
+import { confirmCheckOutcome, needsEmailConfirmation, waitlistFirstName } from '../lib/waitlist-logic'
 import { track } from '../lib/analytics'
 
 // Mesure d'audience (mêmes événements que le site) : questions du profil bêta, regroupées comme les écrans du
@@ -51,12 +51,51 @@ function Step({ n, title, sub, state }: { n: number; title: string; sub: string;
   )
 }
 
+// Adresse pas encore confirmée : pas de numéro sur la liste tant que le lien de confirmation n'est pas ouvert.
+function ConfirmEmail({ email, onCheck }: { email: string; onCheck: () => Promise<LaunchMe | null> }) {
+  const [sending, setSending] = useState(false)
+  const [sent, setSent] = useState(false)
+  const [checking, setChecking] = useState(false)
+  const [checked, setChecked] = useState<'' | 'network' | 'pending'>('')
+  const [err, setErr] = useState('')
+  const resend = async () => {
+    setErr(''); setSending(true)
+    try { await requestEmailVerification(); setSent(true) } catch (e) { setErr((e as ApiError).message || t('L’envoi n’a pas marché. Réessayez dans un instant.')) } finally { setSending(false) }
+  }
+  const check = async () => {
+    setChecking(true); setChecked('')
+    try {
+      const outcome = confirmCheckOutcome(await onCheck())
+      if (outcome !== 'confirmed') setChecked(outcome)
+    } finally { setChecking(false) }
+  }
+  return (
+    <Card style={{ gap: space.md }}>
+      <Row gap={space.md}>
+        <Txt size={26}>✉️</Txt>
+        <View style={{ flex: 1, gap: 2 }}>
+          <H2>{t('Confirmez votre e-mail')}</H2>
+          <Txt small muted>{t('Votre numéro sur la liste arrive dès que votre adresse est confirmée.')}</Txt>
+        </View>
+      </Row>
+      <Txt>{t('Ouvrez le lien de confirmation envoyé à {email}.', { email })}</Txt>
+      {sent ? <Msg kind="ok">{t('Nouveau lien envoyé à {email}.', { email })}</Msg> : null}
+      {checked === 'pending' ? <Msg kind="info">{t('Adresse pas encore confirmée : ouvrez le lien de l’e-mail, puis réessayez.')}</Msg> : null}
+      {checked === 'network' ? <Msg kind="err">{t('Connexion impossible : vérifiez votre réseau.')}</Msg> : null}
+      {err ? <Msg kind="err">{err}</Msg> : null}
+      <Button kind="primary" title={t('J’ai confirmé')} loading={checking} onPress={check} />
+      <Button title={t('Renvoyer le lien')} loading={sending} disabled={sent} onPress={resend} />
+    </Card>
+  )
+}
+
 export default function Waitlist() {
   const { me, launch, reloadLaunch, refresh, signOut } = useSession()
   const { c } = useTheme()
   const router = useRouter()
   const entry = launch?.entry ?? null
   const filled = !!entry?.filled_at                  // la place est réservée dès l'arrivée ; le profil, ensuite
+  const confirming = needsEmailConfirmation(launch)
   const [form, setForm] = useState<BetaForm>(EMPTY)
   // Jamais le début de l'adresse e-mail (nom posé par défaut à l'inscription) : champ vide, ticket neutre.
   const { identity } = useIdentity()
@@ -128,21 +167,23 @@ export default function Waitlist() {
           : t('Chapote CM s’ouvre par petits groupes. Dites-nous en un peu plus sur vous : c’est ce qui nous aide à choisir les premiers bêta-testeurs.')}</Txt>
       </View>
 
-      {/* Ticket : la place dans la liste */}
-      <View style={{ backgroundColor: c.ink, borderRadius: radius.lg, padding: space.lg, gap: 4, overflow: 'hidden' }}>
-        <View style={{ position: 'absolute', top: -60, left: -60, width: 200, height: 200, borderRadius: 100, backgroundColor: c.primary, opacity: 0.35 }} />
-        <Txt small bold color={c.onInk} style={{ opacity: 0.75, letterSpacing: 1 }}>{t('Chapote CM · Bêta').toUpperCase()}</Txt>
-        <Txt size={52} bold color={c.onInk} style={{ letterSpacing: -1, opacity: launch?.position ? 1 : 0.35 }}>{`N° ${launch?.position ?? '?'}`}</Txt>
-        <Txt small color={c.onInk} style={{ opacity: 0.8 }}>
-          {launch?.position ? t('Place réservée') : t('Votre numéro arrive avec votre profil')}
-        </Txt>
-        <View style={{ borderTopWidth: 1, borderStyle: 'dashed', borderColor: c.onInk, opacity: 0.3, marginVertical: space.sm }} />
-        <Row style={{ justifyContent: 'space-between' }}>
-          <Txt small bold color={c.onInk} numberOfLines={1} style={{ flex: 1, opacity: name.trim() ? 1 : 0.6 }}>{name.trim() || t('Votre prénom')}</Txt>
-          {since ? <Txt small color={c.onInk} style={{ opacity: 0.75 }}>{t('Inscrit le {d}', { d: since })}</Txt> : null}
-        </Row>
-        {filled && entry?.android ? <Txt small bold color={c.onInk}>🤖 {t('Testeur Android')}</Txt> : null}
-      </View>
+      {/* Ticket (la place dans la liste), ou confirmation de l'adresse tant qu'elle n'a pas de numéro */}
+      {confirming ? <ConfirmEmail email={me?.email || ''} onCheck={reloadLaunch} /> : (
+        <View style={{ backgroundColor: c.ink, borderRadius: radius.lg, padding: space.lg, gap: 4, overflow: 'hidden' }}>
+          <View style={{ position: 'absolute', top: -60, left: -60, width: 200, height: 200, borderRadius: 100, backgroundColor: c.primary, opacity: 0.35 }} />
+          <Txt small bold color={c.onInk} style={{ opacity: 0.75, letterSpacing: 1 }}>{t('Chapote CM · Bêta').toUpperCase()}</Txt>
+          <Txt size={52} bold color={c.onInk} style={{ letterSpacing: -1, opacity: launch?.position ? 1 : 0.35 }}>{`N° ${launch?.position ?? '?'}`}</Txt>
+          <Txt small color={c.onInk} style={{ opacity: 0.8 }}>
+            {launch?.position ? t('Place réservée') : t('Votre numéro arrive avec votre profil')}
+          </Txt>
+          <View style={{ borderTopWidth: 1, borderStyle: 'dashed', borderColor: c.onInk, opacity: 0.3, marginVertical: space.sm }} />
+          <Row style={{ justifyContent: 'space-between' }}>
+            <Txt small bold color={c.onInk} numberOfLines={1} style={{ flex: 1, opacity: name.trim() ? 1 : 0.6 }}>{name.trim() || t('Votre prénom')}</Txt>
+            {since ? <Txt small color={c.onInk} style={{ opacity: 0.75 }}>{t('Inscrit le {d}', { d: since })}</Txt> : null}
+          </Row>
+          {filled && entry?.android ? <Txt small bold color={c.onInk}>🤖 {t('Testeur Android')}</Txt> : null}
+        </View>
+      )}
 
       <Card style={{ gap: space.md }}>
         <Step n={1} title={t('Compte créé')} sub={t('Le même que sur chapote.fr')} state="done" />

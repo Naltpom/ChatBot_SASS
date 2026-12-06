@@ -1,11 +1,105 @@
-# Proto Cut — une vidéo longue → des clips verticaux (prototype, admin)
+# Proto Cut — une vidéo longue → des clips verticaux (prototype, sur invitation)
 
 `cm.chapote.fr/clip-maker` (app Clip Maker), pour qui a l'app Clip (`app_clip`, sur invitation) ; l'API
-(`/api/cm/admin/proto-cut`) est réservée aux superadmins (2FA comme toute l'administration). `/admin/proto-cut[/<id>]`
-redirige vers `/clip-maker[/<id>]`, `?onglet=` gardé. Sert à faire des démos à
+(`/api/cm/admin/proto-cut`) suit les mêmes droits, réglages réservés aux admins de CM (voir « Accès et limites »).
+`/admin/proto-cut[/<id>]` redirige vers `/clip-maker[/<id>]`, `?onglet=` gardé. Sert à faire des démos à
 des créateurs avant de décider d'un vrai produit. Domaine isolé : `api/src/protocut/` (API + traitement),
 `cm/src/protocut/` (pages), aucune table à lui en base (il lit le planning de cm pour l'état de publication des clips),
 aucun réglage dans `core/config.py`.
+
+## Accès et limites
+
+Code : `api/src/protocut/router.py` (dépendances `clip_person`, `relay_person`, `admin_person`), `store.py` (propriétaires,
+élagage, limites). L'adresse de l'API reste `/api/cm/admin/proto-cut/…`.
+
+- **Trois niveaux, vérifiés par route** :
+  - **Clip** (fonctionnalité `app_clip`, Administration → Utilisateurs) : toutes les routes, avec la session cm
+    normale (garde de lancement `cm_launch.gate`, cookie), sans la re-vérification de l'administration. Sans Clip :
+    403 `clip_off` sur chaque route, réglages compris, rien n'est écrit.
+  - **Recherche et liens** (`clip_relay`, seulement avec Clip) : `GET /search`, `GET /trending`, `POST /probe`,
+    `POST /jobs` avec `url` (avec ou sans `upload_id`), `POST /jobs/{id}/retry` d'un projet à lien dont le
+    téléchargement n'est pas fini. Sans : 403 `clip_relay_off`, sans appel à yt-dlp, au relais du PC ni à l'API YouTube.
+    L'import d'un fichier (`POST /uploads`, `PUT /uploads/{id}`, `POST /jobs {upload_id}`) n'en a pas besoin.
+    Pour une personne qui n'est pas admin de CM, le lien de ces routes doit être en `https://` et son nom ne mener qu'à
+    des adresses publiques (`services/safe_fetch.resolve_public_ip` : ni réseau local, ni bouclage, ni métadonnées du
+    cloud) : sinon 422 « Lien refusé… », avant tout appel à yt-dlp ou au relais du PC. yt-dlp du serveur lit alors
+    ses liens sans l'extracteur générique (`allowed_extractors: ["default", "-generic"]`, `source.LIMITED_EXTRACTORS`) :
+    seuls les sites connus de yt-dlp, jamais une page quelconque ni le fichier vidéo direct d'un site inconnu, ce qui
+    écarte une redirection 302 vers les métadonnées du cloud ou le réseau Docker. Risque restant : yt-dlp résout le
+    nom à nouveau (changement de DNS entre le contrôle et la lecture) et un extracteur connu suit les redirections
+    des pages de son site ; le relais du PC lit le lien avec son propre yt-dlp, sur le réseau du PC, sans ces
+    garde-fous. Une reprise automatique d'un tel projet dont la fiche ou le téléchargement ne sont pas finis, alors
+    que la personne n'a plus « recherche et liens », s'arrête en erreur avec la raison (avis « bloqué » à la personne)
+    au lieu de relancer.
+  - **Admin de CM** (`memberships.is_admin_db`, puis 2FA de l'administration) : `PUT /settings`,
+    `POST /settings/test-key`, `POST /settings/test-pc`, `GET /costs` ; sinon 403 `admin_only`. Un admin de CM a
+    toujours Clip et la recherche (l'app éteinte pour lui ne règle que son lanceur) et n'a aucune limite.
+- **Projets et imports par personne** : chaque projet porte `owner_user_id` (posé à sa création), chaque import un
+  fichier `owner`. Le projet ou l'import d'une autre personne répond 404 (« Projet introuvable. », « Import
+  introuvable. ») exactement comme un id inexistant, sur toutes les routes `/jobs/{id}…` (fichiers, `proxy.mp4`,
+  `thumb.jpg` compris) et `/uploads/{id}`. `GET /jobs` ne liste que les projets de la personne ; un admin y voit aussi
+  les projets sans propriétaire, que personne d'autre ne voit. Un coût (`cost_ids`, `POST /suggestions {job_id}`) ne se
+  rattache qu'à un projet et à des relevés de la même personne (un `job_id` inexistant ou d'une autre personne : coût
+  relevé sans projet, sans erreur). Chacun garde ses projets les plus récents (10 pour un
+  invité, `PROTO_CUT_KEEP_JOBS` pour un admin) : l'élagage ne touche jamais ceux d'une autre personne ni un projet en
+  file ou en cours.
+- **Planification** : la programmation automatique (`auto_schedule`) contrôle espace et comptes pour la personne de la
+  requête comme `POST /posts`, et les publications sont créées en son nom ; Clip Maker n'ajoute aucun droit de publier.
+  « Programmer » depuis l'écran passe par `POST /posts`.
+- **Limites des invités** (personnes qui ne sont pas admins de CM), une seule série de valeurs réglée par un admin dans
+  Réglages → « Limites des invités » (`PUT /settings`, appliquées dès la requête suivante) :
+
+  | réglage | défaut | contrôlé par |
+  |---|---|---|
+  | `guest_projects_day` | 3 projets lancés par jour de Paris | `POST /jobs` |
+  | `guest_active` | 1 projet en file ou en cours (rendu des clips validés dans l'éditeur compris, s'il a donné signe de vie depuis moins de 2 min) | `POST /jobs`, `POST /jobs/{id}/retry`, `POST /jobs/{id}/analyze`, `POST /jobs/{id}/clips`, `PATCH /jobs/{id}/clips/{cid}` qui refait le rendu, `POST /jobs/{id}/finalize`, `POST /jobs/{id}/clips/{cid}/validate` |
+  | `guest_minutes_day` | 120 min de vidéo source par jour | `POST /jobs` pour un fichier importé (durée lue par ffprobe) ; sinon fiche relue par le serveur, puis téléchargement |
+  | `guest_minutes_video` | 60 min au plus par vidéo | idem |
+  | `guest_claude_day` | 20 appels de Claude à la demande par jour | `POST /suggestions`, `POST /jobs/{id}/clips/{cid}/montage`, `POST /jobs/{id}/analyze`, `POST /jobs/{id}/derush` quand il demande Claude (faux départs ou hors sujet, réponse pas encore gardée), et deux appels par clip passé « à rendre » par `finalize` ou `validate` d'un projet aux réglages choisis par l'IA (relecture, puis seconde relecture possible après une correction) ; avec une clé |
+  | `guest_keep` | 10 projets gardés | création d'un projet |
+
+  Refus : HTTP 429, `detail = {code: "clip_quota", message, limit, retry_at}` ; `message` dit la limite et quand elle
+  se libère (« Limite du jour atteinte : 3 projets par jour. De nouveau possible demain. ») ; `limit` est la clé
+  (`projects_day`, `active`, `minutes_day`, `minutes_video`, `claude_day`, `uploads`) ; `retry_at` = minuit suivant à Paris en
+  ISO avec fuseau, `null` quand la libération dépend de la fin d'un projet. Rien n'est appelé ni créé quand c'est
+  refusé. La durée envoyée par le client dans `source` n'est jamais reprise pour un invité : la fiche est relue par
+  le serveur (yt-dlp ou relais du PC) à l'étape « source », et yt-dlp du serveur refuse avant tout octet une vidéo
+  plus longue que ce qui reste à la personne (minutes par vidéo, minutes du jour) ou que `max_source_min` (aussi
+  pour les admins). Une vidéo qui dépasse à la fiche ou au téléchargement : projet « bloqué » avec la même raison,
+  avant la transcription ; ses minutes ne comptent pas. Les minutes sont comptées sur le jour du contrôle (un projet
+  relancé un autre jour compte ce jour-là). Un appel de Claude raté ne compte pas, ni un dérush qui reprend une
+  réponse gardée.
+  **Imports** : un invité a au plus 2 imports pas finis à la fois (`POST /uploads` → 429 `clip_quota`,
+  `limit: "uploads"`, `retry_at: null`) ; un import fini ne compte plus. À chaque `POST /uploads` (sous le même
+  verrou), tout import, fini ou non, sans morceau reçu depuis plus d'un jour est effacé, sauf s'il sert à un projet
+  qui ne l'a pas encore pris. `PUT /uploads/{id}` refuse un morceau qui dépasserait la taille annoncée (413, rien
+  n'est écrit).
+  Relevé : `PROTO_CUT_DIR/usage.jsonl` (projets lancés, minutes, appels, par personne et par jour), gardé deux jours,
+  indépendant des projets : effacer un projet ne rend rien. Contrôle et écriture du relevé sous un seul verrou de
+  fichier, sans attente réseau au milieu : deux lancements simultanés (deux workers ou deux requêtes d'un même worker)
+  ne passent pas tous les deux.
+- **Coûts** : chaque appel de Claude est relevé avec sa personne (`user_id` : celle de la requête, sinon le
+  propriétaire du projet). Le montant n'est rendu qu'aux admins : pour un invité, `cost` des réponses ne contient que
+  `id`, et `GET /jobs/{id}` n'a ni `costs` ni `usage`.
+
+### Contrat pour le site et l'app
+
+- `GET /api/cm/config` : `apps.clip` (Clip ouvert) et `features.clip_relay` (recherche et liens).
+- `GET /settings` (toute personne qui a Clip) ajoute :
+  - `access: {admin, relay}` : `admin` = onglet Réglages et Dépenses IA ; `relay` = recherche, filtres, tendances et
+    champ de lien ;
+  - `quota` : `null` pour un admin ; sinon `{limits: {projects_day, active, minutes_day, minutes_video, claude_day,
+    keep}, used: {projects, minutes, claude, active}, left: {projects, minutes, claude, active}, resets_at}` (minutes
+    en minutes, `resets_at` = minuit suivant à Paris, ISO avec fuseau). L'écran Nouveau affiche ce qui reste
+    (« 2 projets, 75 min ») et se relit après chaque lancement.
+  Pour un invité, les réglages ne contiennent que les valeurs par défaut du lancement (`clips`, `min_sec`, `max_sec`,
+  `style`, `layout`, `language`, `whisper_model`, `whisper_models`, `review`, `derush`, `montage_auto`,
+  `instructions`, `sub_bottom`, `sub_side`, `hook_top`, `max_source_min`) : ni clé ni indice, ni modèles de Claude,
+  ni relais du PC, ni limites `guest_*`. Le modèle de Claude d'un invité est toujours celui des réglages.
+- `GET /status` : `{tools, ready}` pour un invité ; `disk` et `dir` en plus pour un admin.
+- Erreurs à afficher telles quelles (`detail.message`) et à reconnaître par `detail.code` : `clip_off` (403),
+  `clip_relay_off` (403), `admin_only` (403, réglages, essais et dépenses), `clip_quota` (429). Un autre 403 sur ces
+  routes réservées = 2FA de l'administration.
 
 ## Chaîne
 
@@ -34,7 +128,7 @@ une copie légère de la vidéo (`proxy.mp4`, 640 px, faite au téléchargement)
 moments en bandes : étirer, déplacer, « Ajouter ici »), une frise de détail (±20 s, mots de la transcription, bornes calées sur
 les mots), et un aperçu 9:16 dessiné en direct avec l'accroche, les sous-titres mot à mot et les zones des applis.
 Cadrage par moment : visage (au rendu), cadre fixe (glisser le cadre), cible (toucher la personne : suivie au rendu par
-`reframe.track_object`, voir « Suivi » plus bas), fond flou. Enregistré tout seul (`PUT /jobs/{id}/draft`) ; « Créer les clips » (`POST /finalize`)
+`reframe.track_object`, voir « Suivi » plus bas), qui parle (au rendu, voir « Cadrage Qui parle »), fond flou. Enregistré tout seul (`PUT /jobs/{id}/draft`) ; « Créer les clips » (`POST /finalize`)
 lance le rendu. Sur un projet fini, « Ajuster les moments » (`POST /review`) rouvre l'éditeur : seuls les moments changés
 sont rendus à nouveau. « Programmer » sur un clip ouvre « Nouvelle publication » avec la vidéo, le titre et la légende.
 
@@ -42,8 +136,8 @@ sont rendus à nouveau. « Programmer » sur un clip ouvre « Nouvelle publicati
 
 Chaque clip montre où il en est dans le planning de cm (`api/src/protocut/publications.py`), calculé à chaque lecture
 et jamais stocké dans `job.json` : une seule requête SQL pour tous les clips de tous les projets rendus
-(`cm_posts` joint à `cm_targets`), aucune quand il n'y a aucun clip, publications de tous les espaces (Proto Cut est
-commun aux admins de cm).
+(`cm_posts` joint à `cm_targets`), aucune quand il n'y a aucun clip, publications de tous les espaces du propriétaire
+du projet.
 
 - **Champs** : toute route qui rend un projet (création, lecture, relance, nouvelle sélection, ajout, retouche,
   suppression d'un clip, brouillon, `finalize`, `validate`, `review`, `scheduled`) ajoute à chaque clip
@@ -55,6 +149,8 @@ commun aux admins de cm).
   chaque état, quel que soit leur statut, sauf `none` qui ne compte que les clips créés (`status == "done"`).
 - **Publications d'un clip** : celles de référence `proto-cut/<projet>/<clip>`, plus celle de `scheduled.post_id` si
   elle a été créée par la personne qui l'a notée (`scheduled.by`) et n'a pas de référence ou porte celle du clip.
+  Seules comptent les publications créées par le propriétaire du projet (`owner_user_id`) : une autre personne qui
+  recopie la référence ne change pas l'état du clip. Projet sans propriétaire : toutes.
   Écartées : publication qui n'est pas prête (`RECEIVING`, `CANCELLED`), version d'essai (`variant_of`), publication
   créée avant le clip (`created_at` du clip, voir plus bas).
 - **Cibles** : `PUBLISHED`, ou `CANCELLED` avec `published_at` (retirée du planning mais toujours en ligne) → en ligne
@@ -83,7 +179,9 @@ plateforme** passent par le modèle des idées (`model_suggest`) ; le **dérush*
 du montage (`model_montage`) ; le modèle de la sélection se change aussi au lancement d'un projet. Outils des coûts
 (`costs.TOOLS`) : `selection`, `idees`, `montage`, `reglages`, `relecture`, `textes`, `miniature`, `derush` (« Dérush »).
 Chaque appel est relevé (`costs.jsonl` : modèle, jetons d'entrée / sortie / cache, coût en $ aux prix publics) et rattaché à
-son projet : coût par projet (page du projet) et total par modèle, par outil et par jour (Réglages → Dépenses IA).
+son projet et à sa personne : coût par projet (page du projet, admins) et total par modèle, par outil, par jour, par
+projet et par personne (Réglages → Dépenses IA, `GET /costs` → `users: [{user_id, name, email, usd, calls}]`, du plus
+cher au moins cher).
 
 ## IA de A à Z : réglages choisis par l'IA et relecture
 
@@ -241,7 +339,8 @@ jamais coupée : transcription, courbe d'audience, chapitres et copie légère g
 
 Un déploiement redémarre l'API et tue le processus d'un projet en cours. Chaque worker de l'API regarde toutes les minutes les
 projets « en cours » sans signe de vie depuis 2 min et les relance à leur étape (étapes finies gardées ; une nouvelle
-sélection déjà remise à zéro continue sans rappeler Claude) ; 3 reprises au plus, puis erreur. L'import depuis le téléphone
+sélection déjà remise à zéro continue sans rappeler Claude) ; 3 reprises au plus, puis erreur. Projet d'un invité qui doit
+encore lire son lien sur internet alors que la personne n'a plus « recherche et liens » : erreur avec la raison. L'import depuis le téléphone
 patiente pendant la coupure (jusqu'à ~5 min) et reprend à l'octet reçu (`GET /uploads/{id}`).
 
 ## Notifications
@@ -249,7 +348,7 @@ patiente pendant la coupure (jusqu'à ~5 min) et reprend à l'octet reçu (`GET 
 Type « Clip Maker : projets » du catalogue (qui a l'app Clip, Réglages → Notifications) : projet lancé, bloqué (avec la raison),
 repris après un redémarrage, clips prêts, clips programmés automatiquement (nombre, premier et dernier créneau),
 programmation ratée (clips à revoir ou refusés, avec la raison) ; cloche, téléphone et navigateur de la personne qui a lancé le projet
-(`api/src/protocut/notify.py`). Lien direct vers la page du projet.
+(`api/src/protocut/notify.py`) ; jamais à une autre personne. Lien `/clip-maker/<id>` (l'app l'ouvre sur `/clip/<id>`).
 
 ## Lien + fichier
 
@@ -258,14 +357,25 @@ YouTube (vues, courbe d'audience, idées) est gardée.
 
 ## App mobile
 
-Clip Maker dans l'app « Chapote CM » : écran `/clip` (onglets Nouveau, Projets, Réglages, choisis par `?onglet=`), page
-d'un projet `/clip/<id>` et studio, mêmes actions que le site. Les notifications et les liens `/clip-maker[/<id>]` ou
+Clip Maker dans l'app « Chapote CM » : écran `/clip` (onglets Nouveau, Projets et, pour un admin de CM, Réglages,
+choisis par `?onglet=`), page d'un projet `/clip/<id>` et studio, mêmes actions que le site, mêmes droits et limites
+(`shared/cm-core/clip-access.ts`). Les notifications et les liens `/clip-maker[/<id>]` ou
 `/admin/proto-cut[/<id>]` ouvrent ces écrans. Code : `mobile/src/app/clip/`, `mobile/src/features/clip/` ; logique et types communs au site et à
 l'app dans `shared/cm-core/clip*.ts`.
 
 - **Accès** : `apps.clip` de `GET /api/cm/config` (fonctionnalité `app_clip`) ; sinon l'écran revient en
-  arrière. Chaque appel passe par la re-vérification de l'administration (`adminCall` : code ou biométrie, session
-  vérifiée d'1 h) ; vérification annulée : message et « Réessayer ».
+  arrière. Projets, import, médias et aperçu passent par la session normale de l'app, sans demande de code ni
+  d'empreinte. Seules les routes réservées aux admins de CM (`PUT /settings`, `POST /settings/test-key`,
+  `POST /settings/test-pc`, `GET /costs`) passent par la re-vérification de l'administration (`adminCall` : code ou
+  biométrie, session vérifiée d'1 h) ; vérification annulée : message et « Réessayer ».
+- **Écran Nouveau** : droits lus dans `access` de `GET /settings` (relu à chaque retour sur l'onglet). Import d'une
+  vidéo du téléphone pour tous ; recherche, thèmes, tendances, filtres et lien avec « recherche et liens ». Pour un
+  invité : ce qui reste aujourd'hui (`quotaLines`), « Lancer le découpage » désactivé quand une limite bloque
+  (`canLaunch`, `sourceTooLong`), réglages relus après un refus `clip_quota` ; les refus `clip_quota` et
+  `clip_relay_off` s'affichent tels que l'API les écrit. Montants en $ montrés seulement quand l'API les donne
+  (`costUsd`).
+- **Réglages** (admins de CM) : en plus de ceux du site, Dépenses IA par personne et « Limites des invités ». Pour une
+  autre personne : « Réglages réservés aux admins de CM. ».
 - **Rafraîchissement** : liste toutes les 3 s tant qu'un projet est en attente ou en cours, projet toutes les 2 s tant
   qu'il travaille ; seulement quand l'app est au premier plan.
 - **Médias** (vignettes, posters, clips) : en-têtes de session (`authHeaders()`), jamais de jeton dans l'adresse ;
@@ -273,18 +383,20 @@ l'app dans `shared/cm-core/clip*.ts`.
 - **Aperçu 9:16 du studio** : WebView réduite à une page embarquée (`<video>` caché qui lit `proxy.mp4`, `<canvas>`
   dessiné comme l'éditeur du site), sans script distant ni navigation. Le cookie `chapote_session` y est posé avec
   `Path=/api/cm/admin/proto-cut/jobs/<id>/; Secure; SameSite=Strict` et une durée au plus égale au reste de la session
-  vérifiée, reposé après une re-vérification, effacé à la sortie du studio. Sous-titres, accroche, zones des applis et
-  poignées : couche native posée au-dessus. Sans le module WebView (web de démo) : aperçu simplifié
-  et « Aperçu des calques indisponible sur cette version de l'app ».
+  en cours, reposé à chaque nouvelle session (renouvelée, ou re-vérifiée chez un admin), effacé à la sortie du studio.
+  Vidéo refusée (cookie expiré) : un appel à l'API renouvelle la session, le cookie est reposé et la vidéo rechargée.
+  Sous-titres, accroche, zones des applis et poignées : couche native posée au-dessus. Sans le module WebView (web de
+  démo) : aperçu simplifié et « Aperçu des calques indisponible sur cette version de l'app ».
 - **Import d'une vidéo du téléphone** : même protocole par morceaux que le site, lus un à un dans le fichier (jamais la
-  vidéo entière en mémoire) ; chaque morceau passe par la re-vérification ; après une coupure ou une re-vérification,
-  l'import reprend à l'octet reçu par le serveur.
+  vidéo entière en mémoire) ; après une coupure, l'import reprend à l'octet reçu par le serveur.
 
 ## Données
 
 Volume `proto_cut` monté sur `PROTO_CUT_DIR=/app/proto_cut` : `settings.json`, `jobs/<id>/` (source, transcript.json,
-analysis.json, clips/<cid>/clip.mp4, poster.jpg, cover.jpg, hyperframes.zip, log.txt), `models/` (Whisper). Les 40 projets les
-plus récents sont gardés (`PROTO_CUT_KEEP_JOBS`). Autres variables : `PROTO_CUT_MAX_MIN` (90), `PROTO_CUT_MAX_UPLOAD_MB` (2048).
+analysis.json, clips/<cid>/clip.mp4, poster.jpg, cover.jpg, hyperframes.zip, log.txt), `uploads/<id>/` (data, meta,
+owner), `costs.jsonl`, `usage.jsonl` (limites des invités), `models/` (Whisper). Chaque admin garde ses 40 projets les plus
+récents (`PROTO_CUT_KEEP_JOBS`), chaque invité `guest_keep`. Autres variables : `PROTO_CUT_MAX_MIN` (90),
+`PROTO_CUT_MAX_UPLOAD_MB` (2048).
 
 ## YouTube depuis le serveur : relais par le PC
 
@@ -303,12 +415,14 @@ Le téléchargement de vidéos de tiers ne sert qu'aux démos privées : licence
 
 ## Tests
 
-`api/tests/test_protocut.py` (sans base ni réseau), `api/tests/test_protocut_publications.py` (état de publication :
+`api/tests/test_protocut.py` (sans base ni réseau), `api/tests/test_protocut_access.py` (accès par personne, projets
+séparés, limites, coûts par personne : vraie base, vraie session), `api/tests/test_protocut_publications.py` (état de publication :
 règle sans base, routes sur une vraie base), `api/tests/test_protocut_ai_settings.py` et `api/tests/test_protocut_review.py`
 (réglages choisis par l'IA et relecture, Claude simulé), `api/tests/test_protocut_autoschedule.py` (programmation
 automatique : placement, contrôle de l'option, publications sur une vraie base, vraie vidéo, Claude simulé),
-`api/tests/test_protocut_derush.py` (dérush : détection, route, brouillon, rendu ffmpeg, Claude simulé) et
-`cm/src/protocut/logic.test.ts`.
+`api/tests/test_protocut_derush.py` (dérush : détection, route, brouillon, rendu ffmpeg, Claude simulé),
+`api/tests/test_protocut_speaker.py` (cadrage « Qui parle » : plan de coupe, activité de la bouche, repli, rendu ffmpeg)
+et `cm/src/protocut/logic.test.ts`.
 
 ## Mise en page par calques (cadrage « compose », 02/12/2026)
 
@@ -371,3 +485,45 @@ et formes libres (ci-dessous). Sous-titres et accroche toujours au-dessus.
 - **Éditeur** (`cm/src/protocut/Compose.tsx`) : zone prise réglée sur l'image source, place réglée sur l'aperçu 9:16
   (dessiné en direct comme le rendu), « Ajouter une zone » se trace sur l'image ; calques réordonnés par ↑/↓.
 - Le brouillon s'enregistre même incomplet ; « Créer les clips » refuse un cadrage « cible » sans cible ou « calques » sans calque.
+
+## Cadrage Qui parle (`layout: "speaker"`)
+
+Quand plusieurs personnes sont à l'image, le cadre 9:16 montre celle qui parle, et parfois une autre pour ses
+réactions, en plans fixes coupés comme au montage. Calculé au rendu par `api/src/protocut/speaker.py`.
+
+- **Valeur** : `speaker` est accepté partout où `layout` l'est (`POST /jobs`, `PUT /settings`, `POST /jobs/{id}/clips`,
+  `PATCH /jobs/{id}/clips/{cid}`, `PUT /jobs/{id}/draft`, `POST /finalize`, `POST /clips/{cid}/validate`) ; une valeur
+  inconnue reste refusée (422). Les réglages choisis par l'IA et le montage par calques ne le proposent pas.
+- **Personnes** : visages YuNet (avec le nez et les coins de la bouche, `reframe.Faces.landmarks`) sur des images de
+  360 px de haut, 6 par seconde, reliés d'une image à l'autre ; deux pistes jamais vues ensemble au même endroit sont la
+  même personne ; une personne vue sur moins de 30 % des images est écartée. Numérotées de gauche à droite (0 = la plus
+  à gauche).
+- **Qui parle** : activité de la bouche = différence d'une image à l'autre de la zone sous le nez entre les coins de la
+  bouche, moins celle du haut du visage (mouvement de la tête, lumière), moyennée sur chaque phrase (mots d'un même
+  segment Whisper, coupés aux silences de 0,5 s ou plus). La phrase va à la personne la plus active si elle dépasse la
+  suivante de × 1,3 ; sinon la personne d'avant garde la parole.
+- **Plan de coupe** (fonction pure, sans hasard : même entrée, même plan), durées comptées sur le temps du clip final
+  (passages coupés par le dérush retirés), coupes placées sur le temps de la source :
+  - R1 chaque plan dure au moins 2 s (le dernier aussi : pas de coupe à moins de 2 s de la fin) ;
+  - R2 une coupe tombe au début d'un mot gardé, jamais au milieu d'un mot ni dans un passage coupé ;
+  - R3 quand la parole change, coupe vers la nouvelle personne au début de sa phrase, repoussée au premier début de mot
+    où le plan en cours a 2 s ;
+  - R4 après 8 s de suite sur la même personne qui parle, plan de réaction de 2 à 3 s (au plus près de 2,5 s) sur une
+    autre personne (la dernière qui a parlé, sinon la plus à gauche), puis retour sur celle qui parle ; seulement si la
+    parole ne change pas pendant la réaction ni dans les 2 s qui suivent ; jamais en premier ni en dernier plan.
+- **Rendu** : les plans deviennent la liste `[(t, x du nez)]` de `reframe.crop_filter` (x = médiane du nez de la
+  personne sur le plan), comme les plans fixes du cadrage visage ; `frame.txt` les garde pour HyperFrames et la
+  miniature.
+- **Repli** : moins de deux personnes, aucune phrase mesurable ou vidéo illisible → mêmes plans que le cadrage `auto`.
+  Source verticale ou presque : fond flou, comme pour les autres cadrages.
+- **Plan gardé sur le clip** (rendu par `GET /jobs/{id}`) :
+  `clip.speaker_plan = {"persons": int, "shots": [{"start", "end", "person", "role": "speaker"|"reaction"}]}`,
+  secondes de la source, plans bout à bout du début à la fin du clip ; `shots` vide en repli (`persons` < 2, ou 0 pour
+  une source verticale). Présent seulement après un rendu en `speaker`, retiré au début de tout nouveau rendu du clip.
+  Le site et l'app n'ont rien à en afficher : c'est une trace pour la relecture et la QA.
+- **Écran** : simple choix « Qui parle » dans le cadrage du lancement et de chaque moment ; l'aperçu de l'éditeur reste
+  centré comme pour `auto`, avec le texte d'aide « Le cadre montre la personne qui parle, et parfois l'autre, au
+  rendu. ».
+- **Note du cadrage** (indicateurs) : comme `auto` (15/15, « Cadrage qui montre la personne qui parle au rendu. »).
+- **Temps** : une ligne `[qui parle] <n> personne(s), <n> plan(s), <s> s` par clip dans `log.txt` du projet. Mesure
+  locale : 4,2 s pour un moment de 60 s en 1280×720 avec deux visages.

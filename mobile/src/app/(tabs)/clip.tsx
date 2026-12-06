@@ -1,24 +1,24 @@
-// Clip Maker : rubriques Nouveau, Projets et Réglages. La rubrique vit dans le paramètre `onglet` : un lien ou le retour
-// d'un projet rouvre la bonne.
+// Clip Maker : rubriques Nouveau, Projets et, pour un admin de CM, Réglages (core/clip-access.ts). La rubrique vit dans
+// le paramètre `onglet` : un lien ou le retour d'un projet rouvre la bonne ; une rubrique non permise ouvre Nouveau.
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import { View } from 'react-native'
 import { useTheme } from '../../ui/theme'
+import { isSuperadmin } from '../../lib/api-comptes'
+import { useSession } from '../../lib/session'
+import { clipRights, clipTabOf } from '../../core/clip-access.ts'
 import { useClipAccess } from '../../features/clip/guard'
 import { NewTab } from '../../features/clip/new/NewTab'
 import { JobsTab } from '../../features/clip/jobs/JobsTab'
 import { SettingsTab } from '../../features/clip/settings/SettingsTab'
 
-type Tab = 'nouveau' | 'projets' | 'reglages'
-const TABS: readonly Tab[] = ['nouveau', 'projets', 'reglages']
-const tabOf = (v: string | string[] | undefined): Tab => TABS.find(x => x === v) ?? 'nouveau'
-
 export default function Clip() {
   const router = useRouter()
   const { c } = useTheme()
+  const { me } = useSession()
   const open = useClipAccess()
   const { onglet } = useLocalSearchParams<{ onglet?: string }>()
   if (!open) return null
-  const tab = tabOf(onglet)
+  const tab = clipTabOf(onglet, clipRights({ appsClip: true, admin: isSuperadmin(me) }))
   const onOpenJob = (id: string) => router.push(`/clip/${encodeURIComponent(id)}`)
   return (
     <View style={{ flex: 1, backgroundColor: c.bg }}>

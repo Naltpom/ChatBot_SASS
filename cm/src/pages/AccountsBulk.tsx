@@ -3,7 +3,7 @@
 //   (POST /api/cm/groups/add-accounts), qui dit compte par compte ce qui n'a pas pu entrer (rien d'ignoré en silence) ;
 // - suivi de la reconnexion en lot : « Compte 3 sur 12 », la page de la plateforme pour chaque compte (une émission
 //   de podcast se reconnecte sans quitter la page), « Passer », « Arrêter ». Règles de la file : reconnect-logic.ts ; elle est gardée dans sessionStorage (reconnect-store.ts).
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
 import { addAccountsToGroup, PLATFORM_LABEL, startOAuth, type Platform } from '../api'
 import type { ManagedAccount } from '../api/comptes'
 import type { ManagedGroup } from '../api/partage'
@@ -123,7 +123,7 @@ export function ReconnectPanel({ queue, accounts, hint, onChange, onStop, onRelo
   const [err, setErr] = useState('')
   const [secs, setSecs] = useState<number | null>(null)
   const latest = useRef(queue)
-  latest.current = queue
+  useLayoutEffect(() => { latest.current = queue })
   const auto = shouldAutoOpen(queue) && pr.done + pr.skipped > 0 && !busy && !err
   const a = item ? accounts.find(x => accountKey(x) === itemKey(item)) : undefined
   const name = item ? item.name || PLATFORM_LABEL[item.platform] : ''

@@ -26,8 +26,8 @@ export function JobsTab({ onOpenJob }: TabProps) {
       .catch(e => setErr(clipError(e))), [])
   // Un projet supprimé ou lancé depuis une autre page : la liste suit au retour sur l'écran.
   useFocusEffect(useCallback(() => { load() }, [load]))
-  // Après une erreur (vérification annulée comprise), plus d'appel automatique : seul « Réessayer » relance, sinon la
-  // demande de vérification reviendrait toutes les 3 s.
+  // Après une erreur, plus d'appel automatique : seul « Réessayer » relance, sinon le même refus reviendrait toutes les
+  // 3 s.
   usePoll(load, !err && listPollActive(items), 3000)
 
   const refresh = () => { setRefreshing(true); load().finally(() => setRefreshing(false)) }

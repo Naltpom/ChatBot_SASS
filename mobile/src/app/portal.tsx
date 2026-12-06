@@ -15,8 +15,8 @@ export default function Portal() {
   const { c } = useTheme()
   const { apps, prefs, save } = useAppsPrefs()
   // « Nouveau » d'après les apps vues à l'arrivée sur le portail, avant que `seen` ne soit mis à jour.
-  const fresh = useRef<AppId[] | null>(null)
-  if (prefs && !fresh.current) fresh.current = launcherNewApps(prefs, apps)
+  const [fresh, setFresh] = useState<AppId[] | null>(null)
+  if (prefs && !fresh) setFresh(launcherNewApps(prefs, apps))
   const [remember, setRemember] = useState<boolean | null>(null)
   const keepChoice = remember ?? prefs?.open !== 'portal'
 
@@ -43,14 +43,14 @@ export default function Portal() {
       <View style={{ gap: space.sm }}>
         {launcherApps(apps).map(id => (
           <Pressable key={id} onPress={() => choose(id)} accessibilityRole="button"
-            accessibilityLabel={fresh.current?.includes(id) ? t('{app}, nouveau. {usage}', { app: APPS[id].name, usage: t(APP_HINT[id]) }) : `${APPS[id].name}. ${t(APP_HINT[id])}`}
+            accessibilityLabel={fresh?.includes(id) ? t('{app}, nouveau. {usage}', { app: APPS[id].name, usage: t(APP_HINT[id]) }) : `${APPS[id].name}. ${t(APP_HINT[id])}`}
             style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: space.md, padding: space.md, borderRadius: radius.lg,
               backgroundColor: c.surface, borderWidth: 1, borderColor: c.border, borderLeftWidth: 4, borderLeftColor: APPS[id].color, opacity: pressed ? 0.7 : 1 })}>
             <AppTile id={id} size={44} />
             <View style={{ flex: 1, minWidth: 0 }}>
               <Row gap={6}>
                 <Txt bold numberOfLines={1} style={{ flexShrink: 1 }}>{APPS[id].name}</Txt>
-                {fresh.current?.includes(id) ? (
+                {fresh?.includes(id) ? (
                   <View style={{ paddingHorizontal: 8, paddingVertical: 2, borderRadius: 10, backgroundColor: APPS[id].color }}>
                     <Txt size={11} bold color="#fff">{t('Nouveau')}</Txt>
                   </View>

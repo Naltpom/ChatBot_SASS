@@ -1,6 +1,6 @@
 // Cadre posé sur l'image de l'aperçu : un toucher le choisit ; choisi, il se déplace par le milieu et s'agrandit par son
 // coin bas droit. Valeurs en parts de l'image (`area`).
-import { useRef } from 'react'
+import { useLayoutEffect, useRef } from 'react'
 import { View } from 'react-native'
 import { GestureDetector, useCompetingGestures, usePanGesture, useTapGesture } from 'react-native-gesture-handler'
 import Svg, { Ellipse, Rect } from 'react-native-svg'
@@ -25,7 +25,7 @@ export interface BoxHandlesProps {
 export function BoxHandles(p: BoxHandlesProps) {
   const { c } = useTheme()
   const latest = useRef(p)
-  latest.current = p
+  useLayoutEffect(() => { latest.current = p })
   const start = useRef(p.box)
   const live = !p.disabled && p.selected
   const color = p.tone === 'src' ? c.primary : '#ffffff'

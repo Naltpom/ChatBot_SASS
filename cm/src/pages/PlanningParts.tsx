@@ -27,6 +27,7 @@ import {
 } from '../core/planning-actions.ts'
 import { cardKey, hasMenu, kindMarkOf, targetButtons, viewsTitleOf } from './planning-menu.ts'
 import type { PlanMenu } from './PlanningMenu'
+import { TrialCompare } from './TrialCompare'
 
 export interface Group_ { key: string; items: CalendarItem[]; at: string; title: string | null }
 type State = 'done' | 'planned' | 'failed'
@@ -598,6 +599,7 @@ export function PublicationSheet({ g, group, onClose, onChanged }: { g: Group_; 
           </div>
         ) : null}
 
+        <TrialCompare group={g} />
         {post && <RightsBox post={post} onSaved={p => { setPost(p); onChanged() }} />}
         {post && <ReferencesBox post={post} onSaved={p => { setPost(p); onChanged() }} />}
 

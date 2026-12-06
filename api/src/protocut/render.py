@@ -16,7 +16,7 @@ import uuid
 from pathlib import Path
 from typing import Callable, Optional
 
-from . import compose, config, cuts, hyperframes, reframe, subtitles
+from . import compose, config, cuts, hyperframes, reframe, speaker, subtitles
 from .transcribe import words_between
 
 
@@ -73,10 +73,14 @@ def make_proxy(src: Path, dest: Path, media: dict) -> None:
         tmp.replace(dest)
 
 
-def video_filter(layout: str, src: Path, start: float, end: float, w: int, h: int, clip: Optional[dict] = None) -> tuple[str, list]:
+def video_filter(layout: str, src: Path, start: float, end: float, w: int, h: int, clip: Optional[dict] = None,
+                 words: Optional[list[dict]] = None, kept: Optional[list[tuple[float, float]]] = None,
+                 plan_out: Optional[dict] = None) -> tuple[str, list]:
     """Graphe ffmpeg de [0:v] vers [v0] (1080×1920) ; rend aussi les plans de cadrage retenus.
     Cadrages : auto (suit le visage), center/left/right, fixed (`crop_x` 0-1 choisi dans l'éditeur), track (suit la cible
-    `target` {t, x, y, w, h} touchée dans l'éditeur), blur (vidéo entière sur fond flou)."""
+    `target` {t, x, y, w, h} touchée dans l'éditeur), speaker (montre la personne qui parle : `words` du clip en temps
+    de la source, `kept` passages gardés, sinon ceux du clip ; plan écrit dans `plan_out["speaker_plan"]`), blur (vidéo
+    entière sur fond flou)."""
     W, H = config.OUT_W, config.OUT_H
     clip = clip or {}
     if layout == "blur" or w / h < 0.75:   # source déjà verticale ou presque : fond flou
@@ -84,7 +88,14 @@ def video_filter(layout: str, src: Path, start: float, end: float, w: int, h: in
                 f"boxblur=28:2,eq=brightness=-0.07[bgb];[fg]scale={W}:-2:flags=lanczos[fgs];"
                 f"[bgb][fgs]overlay=(W-w)/2:(H-h)/2,setsar=1[v0]"), []
     crop_frac = min(1.0, (h * W / H) / w)
-    if layout == "auto":
+    if layout == "speaker":
+        kept = kept or cuts.kept_ranges({**clip, "start": start, "end": end})
+        shots, sp = speaker.layout(src, start, end, words or [], kept, crop_frac)
+        if plan_out is not None:
+            plan_out["speaker_plan"] = sp
+        if not shots:   # moins de deux personnes ou aucune phrase : comme « auto »
+            shots = reframe.plan(reframe.face_centers(src, start, end), crop_frac)
+    elif layout == "auto":
         shots = reframe.plan(reframe.face_centers(src, start, end), crop_frac)
     elif layout == "track" and clip.get("target"):
         shots = reframe.plan(reframe.track_centers(src, start, end, clip["target"]), crop_frac, hold=0.8)
@@ -111,16 +122,17 @@ def _audio(media: dict) -> list[str]:
     return ["-map", "0:a:0", "-c:a", "aac", "-b:a", "160k"] if media.get("has_audio") else []
 
 
-def frame_graph(layout: str, src: Path, start: float, end: float, media: dict, clip: dict,
-                out_dir: Path) -> tuple[str, list, list[str]]:
+def frame_graph(layout: str, src: Path, start: float, end: float, media: dict, clip: dict, out_dir: Path,
+                words: Optional[list[dict]] = None, kept: Optional[list[tuple[float, float]]] = None,
+                plan_out: Optional[dict] = None) -> tuple[str, list, list[str]]:
     """(graphe [0:v] → [v0], plans, entrées ffmpeg en plus) ; gardés dans frame.txt et frame_inputs.json pour refaire
     la même image sans texte (HyperFrames). Mise en page par calques (`layout` « compose » + `clip.composition`) :
-    compose.build, les masques et bords PNG sont écrits dans out_dir."""
+    compose.build, les masques et bords PNG sont écrits dans out_dir. `words`, `kept` et `plan_out` : video_filter."""
     if layout == "compose" and clip.get("composition"):
         extra, vf = compose.build(clip["composition"], media["width"], media["height"], start, end - start, out_dir)
         shots: list = []
     else:
-        vf, shots = video_filter(layout, src, start, end, media["width"], media["height"], clip)
+        vf, shots = video_filter(layout, src, start, end, media["width"], media["height"], clip, words, kept, plan_out)
         extra = []
     (out_dir / "frame.txt").write_text(vf, "utf-8")
     (out_dir / "frame_inputs.json").write_text(json.dumps(extra), "utf-8")
@@ -130,7 +142,8 @@ def frame_graph(layout: str, src: Path, start: float, end: float, media: dict, c
 def render_clip(src: Path, out_dir: Path, clip: dict, words: list[dict], media: dict, source: dict,
                 style: str, layout: str, progress: Optional[Callable[[float, str], None]] = None) -> dict:
     """clip.mp4 (sous-titres et accroche brûlés) + poster.jpg. Le cadrage choisi est gardé (frame.txt) pour refaire
-    à l'identique la version sans texte du projet HyperFrames, fabriquée seulement si on la demande."""
+    à l'identique la version sans texte du projet HyperFrames, fabriquée seulement si on la demande. Cadrage
+    « speaker » : le plan de coupe est rendu dans `speaker_plan` (speaker.layout)."""
     progress = progress or (lambda *_: None)
     out_dir.mkdir(parents=True, exist_ok=True)
     (out_dir / "hyperframes.zip").unlink(missing_ok=True)
@@ -138,6 +151,7 @@ def render_clip(src: Path, out_dir: Path, clip: dict, words: list[dict], media: 
     start, end = float(clip["start"]), float(clip["end"])
     dur = end - start
     cw = words_between(words, start, end)
+    source_words = cw
     timeline = cut_timeline(clip, src, media)
     if timeline:
         cw = cuts.remap_words(cw, timeline["kept"])
@@ -146,8 +160,11 @@ def render_clip(src: Path, out_dir: Path, clip: dict, words: list[dict], media: 
         ass = subtitles.build_ass(cw, start, end, style, clip.get("hook") or "", placement(clip))
     (out_dir / "sub.ass").write_text(ass, "utf-8")
     progress(0.05, "Cadrage")
+    plan: dict = {}
+
     def attempt(c: dict) -> list:
-        vf, shots, extra = frame_graph(layout, src, start, end, media, c, out_dir)
+        vf, shots, extra = frame_graph(layout, src, start, end, media, c, out_dir, source_words,
+                                       timeline["kept"] if timeline else None, plan)
         out_v, audio, final = "[v0]", _audio(media), dur
         if timeline:
             vf, outs = f"{vf};{timeline['graph']}", timeline["outs"]
@@ -175,7 +192,10 @@ def render_clip(src: Path, out_dir: Path, clip: dict, words: list[dict], media: 
     subprocess.run(["ffmpeg", "-y", "-nostdin", "-v", "error", "-ss", f"{min(1.2, dur / 2):.2f}", "-i", "clip.mp4",
                     "-frames:v", "1", "-vf", "scale=540:-2", "-q:v", "4", "poster.jpg"], cwd=out_dir, check=False)
     size = (out_dir / "clip.mp4").stat().st_size
-    return {"file": "clip.mp4", "size": size, "shots": len(shots) or None, "words": len(cw)}
+    res = {"file": "clip.mp4", "size": size, "shots": len(shots) or None, "words": len(cw)}
+    if layout == "speaker":
+        res["speaker_plan"] = plan.get("speaker_plan") or {"persons": 0, "shots": []}
+    return res
 
 
 def cut_timeline(clip: dict, src: Path, media: dict) -> Optional[dict]:

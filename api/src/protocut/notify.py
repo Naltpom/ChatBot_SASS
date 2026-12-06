@@ -1,6 +1,7 @@
 """Notifications de Proto Cut (cloche, téléphone, navigateur de la personne qui a lancé le projet) : projet lancé, bloqué,
-repris après un redémarrage, terminé, clips programmés automatiquement, programmation ratée. Type « protocut » du
-catalogue (services/cm_notif_catalog.py), réservé aux superadmins, réglable dans Réglages → Notifications.
+repris après un redémarrage, terminé, clips programmés automatiquement, programmation ratée. Seulement au propriétaire
+du projet (`owner_user_id`). Type « protocut » du catalogue (services/cm_notif_catalog.py), proposé à qui a l'app Clip,
+réglable dans Réglages → Notifications ; lien `/clip-maker/<id>` (l'app l'ouvre sur `/clip/<id>`).
 
 Appelé depuis l'API (requête, fil de reprise) et depuis le processus de travail : chaque envoi ouvre sa propre connexion
 à la base (moteur jetable), dans sa propre boucle asyncio. Ne lève jamais : une notification ratée ne bloque pas un projet.
@@ -62,7 +63,7 @@ async def _send(user_id: int, job: dict, event: str, detail: str) -> None:
         async with async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)() as db:
             await cm_push.notify_person(
                 db, user_id, "protocut", title=EVENTS[event], body=_body(job, event, detail),
-                data={"job_id": job["id"], "event": event}, link=f"/admin/proto-cut/{job['id']}",
+                data={"job_id": job["id"], "event": event}, link=f"/clip-maker/{job['id']}",
                 ref=_ref(job, event, detail), email=False)
     finally:
         await engine.dispose()

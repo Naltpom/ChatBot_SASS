@@ -174,7 +174,9 @@ const clipWords = 'Il était une fois un loup qui frappait à la porte de la pet
 const clipSettings = { model: 'claude-opus-5-5', model_suggest: 'claude-haiku-5-5', model_montage: 'claude-sonnet-5-5', montage_auto: true, effort: 'medium',
   whisper_model: 'base', language: 'auto', max_source_min: 120, clips: 0, min_sec: 20, max_sec: 60, style: 'karaoke', layout: 'auto', instructions: '', review: true,
   sub_bottom: 0.71, sub_side: 0.14, hook_top: 0.13, pc_url: '', pc_always: false, has_key: true, key_hint: 'sk-ant-…demo', has_cookies: false, has_proxy: false,
-  has_pc_token: false, models: ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5'], whisper_models: ['base', 'small', 'medium', 'large-v3-turbo'] }
+  has_pc_token: false, models: ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5'], whisper_models: ['base', 'small', 'medium', 'large-v3-turbo'],
+  access: { admin: true, relay: true }, quota: null, guest_projects_day: 3, guest_active: 1, guest_minutes_day: 120, guest_minutes_video: 60,
+  guest_claude_day: 20, guest_keep: 10 }
 const clipTemplates = [{ id: 'plein', label: 'Plein cadre' }, { id: 'facecam_haut', label: 'Tête en haut, jeu en bas' }, { id: 'duo', label: 'Deux personnes haut / bas' }]
 const adminRoutes: [RegExp, (m: RegExpMatchArray, method: string) => unknown][] = state !== 'admin' ? [] : [
   [/\/api\/cm\/admin$/, () => ({ notifications: { types: levelTypes.length, overridden: 2 },

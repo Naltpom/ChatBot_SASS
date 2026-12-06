@@ -6,7 +6,7 @@
 // « Changer de propriétaire » et « Déconnecter le compte ». Le serveur applique la même règle.
 // Compte déconnecté (gardé, statut « disconnected ») : « Reconnecter » et, pour le propriétaire, « Supprimer les données ».
 // Un compte né d'un formulaire de Chapote (émission de podcast) montre aussi ses réglages (ACCOUNT_SETTINGS).
-import { lazy, Suspense, useEffect, useRef, useState, type ComponentType, type FormEvent, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type ComponentType, type FormEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { Link, useNavigate } from 'react-router-dom'
 import { disconnect, PLATFORM_LABEL, syncAccount, transferAccount, type Group, type Platform } from '../api'
@@ -42,7 +42,7 @@ export function AccountSheet({ a, groups, busy, onClose, onReconnect, onChanged 
   const nav = useNavigate()
   const box = useRef<HTMLDivElement>(null)
   const close = useRef(onClose)
-  close.current = onClose
+  useLayoutEffect(() => { close.current = onClose })
   const [err, setErr] = useState('')
   const [working, setWorking] = useState<string | null>(null)
   const [owner, setOwner] = useState(false)

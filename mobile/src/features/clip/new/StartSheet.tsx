@@ -1,19 +1,26 @@
 // Feuille « Nouveau projet » de Clip Maker : fiche de la vidéo (lien) ou du fichier du téléphone, options du découpage
-// et programmation automatique, import du fichier par morceaux, puis création du projet.
-import { useEffect, useRef, useState } from 'react'
+// et programmation automatique, limites d'un invité, import du fichier par morceaux, puis création du projet.
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Linking, Pressable, View } from 'react-native'
 import * as ImagePicker from 'expo-image-picker'
 import { File } from 'expo-file-system'
+import { ApiError } from '../../../lib/http'
 import { t } from '../../../lib/i18n'
 import { showDialog } from '../../../ui/dialog'
 import { Button, Chip, Icon, Msg, Row, Sheet, Skeleton, Txt } from '../../../ui/kit'
 import { radius, useTheme } from '../../../ui/theme'
-import { fmtSize, modelOption, originLabel, type Job, type Options, type SearchItem, type Settings, type Source, type SuggestCost } from '../../../core/clip.ts'
-import { launchMode, launchOptions, optionsOf, tooLong } from '../../../core/clip-jobs.ts'
-import { clipError, createJob, getSettings, getStatus, probe } from '../api'
+import {
+  fmtSize, modelOption, originLabel, type Job, type LaunchSettings, type Options, type SearchItem, type Source, type SuggestCost,
+} from '../../../core/clip.ts'
+import { launchMode, launchOptions, optionsOf } from '../../../core/clip-jobs.ts'
+import {
+  CLIP_ERROR, canLaunch, claudeReady, clipErrorCode, isAdminSettings, quotaLines, sourceTooLong,
+} from '../../../core/clip-access.ts'
+import { clipError, createJob, getSettings, probe } from '../api'
 import { uploadVideo } from '../import'
 import { Heatmap } from '../parts/Heatmap'
 import { OptionsForm, useAutoSchedule } from '../parts/OptionsForm'
+import { QuotaNote } from '../parts/QuotaNote'
 import { SourceCard } from '../parts/SourceCard'
 
 export interface PhoneVideo { uri: string; size: number; name: string; duration: number | null }
@@ -65,7 +72,7 @@ const fromFile = (f: PhoneVideo): Source => ({
 function StartBody({ pick, onClose, onCreated }: { pick: StartPick; onClose(): void; onCreated(job: Job): void }) {
   const { c } = useTheme()
   const url = 'url' in pick ? pick.url : null
-  const [settings, setSettings] = useState<Settings | null>(null)
+  const [settings, setSettings] = useState<LaunchSettings | null>(null)
   const [source, setSource] = useState<Source | null>('file' in pick ? fromFile(pick.file) : null)
   const [opts, setOpts] = useState<Options | null>(null)
   const [err, setErr] = useState('')
@@ -78,11 +85,12 @@ function StartBody({ pick, onClose, onCreated }: { pick: StartPick; onClose(): v
   const file = 'file' in pick ? pick.file : ownFile
 
   useEffect(() => () => { cancelled.current = true }, [])
-  useEffect(() => {
+  const loadSettings = useCallback(() => {
     getSettings()
       .then(s => { if (!cancelled.current) { setSettings(s); setOpts(o => o ?? optionsOf(s)) } })
       .catch(e => { if (!cancelled.current) setErr(clipError(e)) })
   }, [])
+  useEffect(loadSettings, [loadSettings])
   useEffect(() => {
     if (!url) return
     probe(url)
@@ -90,8 +98,10 @@ function StartBody({ pick, onClose, onCreated }: { pick: StartPick; onClose(): v
       .catch(e => { if (!cancelled.current) setProbeErr(clipError(e)) })
   }, [url])
 
-  const long = tooLong(source, settings)
-  const hasKey = !!settings?.has_key
+  const long = sourceTooLong(source, settings)
+  const blocked = quotaLines(settings?.quota).filter(l => l.tone !== 'muted')
+  const admin = settings && isAdminSettings(settings) ? settings : null
+  const hasKey = claudeReady(settings)
   const auto = useAutoSchedule(!!opts && launchMode(opts, hasKey) === 'ai')
   const start = async () => {
     if (!opts || auto.blocked) return
@@ -100,8 +110,6 @@ function StartBody({ pick, onClose, onCreated }: { pick: StartPick; onClose(): v
     try {
       let uploadId: string | undefined
       if (file) {
-        // Session vérifiée avant l'import : la fenêtre de vérification ne s'ouvre pas au milieu d'un long envoi.
-        await getStatus()
         setSending(0)
         uploadId = await uploadVideo({
           uri: file.uri, size: file.size, name: file.name,
@@ -118,6 +126,7 @@ function StartBody({ pick, onClose, onCreated }: { pick: StartPick; onClose(): v
     } catch (e) {
       if (cancelled.current) return
       setErr(clipError(e)); setSending(null); setWaiting(false)
+      if (e instanceof ApiError && clipErrorCode(e.data) === CLIP_ERROR.quota) loadSettings()
     }
   }
 
@@ -135,7 +144,7 @@ function StartBody({ pick, onClose, onCreated }: { pick: StartPick; onClose(): v
   const locked = sending != null
   const footer = (
     <Button kind="primary" icon="bolt" title={locked ? t('Envoi…') : t('Lancer le découpage')} onPress={start}
-      disabled={!opts || locked || long || auto.blocked || (url != null && !source)} />
+      disabled={!opts || locked || !!long || !canLaunch(settings?.quota) || auto.blocked || (url != null && !source)} />
   )
 
   return (
@@ -148,8 +157,9 @@ function StartBody({ pick, onClose, onCreated }: { pick: StartPick; onClose(): v
         : null}
       {probeErr ? <Msg kind="err">{probeErr}</Msg> : null}
       {err ? <Msg kind="err">{err}</Msg> : null}
-      {long && settings ? <Msg kind="err">{t('Vidéo plus longue que la limite ({n} min, onglet Réglages).', { n: settings.max_source_min })}</Msg> : null}
-      {settings && !settings.has_key
+      {long ? <QuotaNote line={long} /> : null}
+      {!err ? blocked.map(l => <QuotaNote key={l.text} line={l} />) : null}
+      {admin && !admin.has_key
         ? <Msg>{t('Sans clé Anthropic (onglet Réglages), les clips sont choisis aux pics d’audience, sans IA.')}</Msg>
         : null}
       {opts ? (
@@ -157,12 +167,12 @@ function StartBody({ pick, onClose, onCreated }: { pick: StartPick; onClose(): v
           source={url ? source : null} disabled={locked}
           onCost={(cost: SuggestCost) => setCostIds(ids => [...ids, cost.id])} />
       ) : !err ? <Skeleton h={160} /> : null}
-      {opts && settings?.has_key ? (
+      {opts && admin?.has_key ? (
         <View style={{ gap: 6 }}>
           <Txt small bold>{t('Modèle pour la sélection des moments')}</Txt>
           <Row gap={6} wrap>
-            {settings.models.map(m => (
-              <Chip key={m} label={t(modelOption(m))} selected={(opts.model || settings.model) === m}
+            {admin.models.map(m => (
+              <Chip key={m} label={t(modelOption(m))} selected={(opts.model || admin.model) === m}
                 onPress={locked ? undefined : () => setOpts({ ...opts, model: m })} />
             ))}
           </Row>

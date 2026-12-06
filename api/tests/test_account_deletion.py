@@ -184,7 +184,8 @@ async def test_every_way_back_in_is_refused_after_closing(db_app, mails, google,
         r = await c.post("/api/auth/google", json={"credential": "max@test.dev"})
         assert r.status_code == 403 and r.json()["detail"] == "Compte désactivé"
         r = await c.post("/api/auth/register", json={"email": "max@test.dev", "password": "Autre-mdp-42",
-                                                     "name": "Max", "account_type": "perso"})
+                                                     "name": "Max", "account_type": "perso", "website": "",
+                                                     "elapsed_ms": 5000})
         assert r.status_code == 409
         r = await c.post("/api/auth/2fa/login/totp", json={"challenge": create_twofa_challenge_token(user.id),
                                                             "code": pyotp.TOTP(secret).now()})

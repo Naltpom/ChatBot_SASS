@@ -1,6 +1,6 @@
 // Panneau du cadrage « Calques » : montage par l'IA, modèles, fond, éléments repérés, pile des calques et tracés,
 // réglages du calque choisi. Chaque changement passe par `update` (enregistré seul, visible dans l'aperçu).
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { Pressable, StyleSheet, View } from 'react-native'
 import Svg, { Circle, Rect } from 'react-native-svg'
 import { BGS, TEMPLATES_FALLBACK, windowOf } from '../../../core/clip-compose.ts'
@@ -18,7 +18,7 @@ type Busy = string | null
 
 export function ComposePanel(p: MontageProps) {
   const latest = useRef(p)
-  latest.current = p
+  useLayoutEffect(() => { latest.current = p })
   const [busy, setBusy] = useState<Busy>(null)
   const [err, setErr] = useState('')
   const pick = usePickCandidate(p, setErr)

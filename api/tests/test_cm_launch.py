@@ -6,6 +6,7 @@ from src.core.config import settings
 from src.models.cm import CmGroup, CmGroupShare
 from src.models.user import Membership, Organization
 from src.routers import cm_launch as launch_router
+from src.services import cm_launch as launch_service
 
 from test_tiktok import Client, _user
 
@@ -22,8 +23,9 @@ def beta(monkeypatch):
     monkeypatch.setattr(settings, "CM_ACCESS_EMAILS", "")
     monkeypatch.setattr(settings, "CM_PLAY_TEST_URL", "https://play.google.com/apps/testing/fr.chapote.cm")
     sent = []
-    monkeypatch.setattr(launch_router, "send_account_email",
-                        lambda to, subject, text, **kw: sent.append({"to": to, "subject": subject, "text": text, **kw}))
+    capture = lambda to, subject, text, **kw: sent.append({"to": to, "subject": subject, "text": text, **kw})  # noqa: E731
+    monkeypatch.setattr(launch_router, "send_account_email", capture)
+    monkeypatch.setattr(launch_service, "send_account_email", capture)
     return sent
 
 
@@ -201,8 +203,8 @@ async def test_admin_grant_export_and_notify(pg_session, beta, monkeypatch):
         assert data["stats"]["prices"] == {"gratuit": 1, "0-5": 0, "5-10": 1, "10-20": 0, "20-50": 0, "50+": 0, "nsp": 0}
         del data["stats"]["prices"]
         assert data["stats"].pop("steps") == [1, 0, 0, 0, 0, 0, 0, 2] and data["stats"].pop("timing")["finished"] == 0
-        assert data["stats"] == {"total": 3, "android": 1, "ios": 0, "finished": 2, "android_beta": 0, "notify": 3, "beta": 0,
-                                 "to_notify": 3}
+        assert data["stats"] == {"total": 3, "unconfirmed": 0, "android": 1, "ios": 0, "finished": 2, "android_beta": 0,
+                                 "notify": 3, "beta": 0, "to_notify": 3}
         assert [r["email"] for r in data["rows"]] == ["a@t.dev", "b@t.dev", "lurker@t.dev"]
         assert data["rows"][2]["filled_at"] is None
         assert [r["email"] for r in (await h.get("/api/cm/launch/admin?only=android")).json()["rows"]] == ["a@t.dev"]

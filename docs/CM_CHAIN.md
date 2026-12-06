@@ -2,7 +2,7 @@
 
 Contrat pour brancher un module (Twitch, podcasts…) sur Chain Maker sans toucher Chain. Code :
 `api/src/services/cm_bricks.py` (registre), `cm_bricks_check.py` (contrôle), `services/bricks/` (déclarations),
-`cm_events.py` (bus), `safe_fetch.signed_post` (appel sortant signé), `safe_fetch.download` (fichier distant,
+`cm_events.py` (bus), `services/safe_fetch/` (`signed_post`, appel sortant signé ; `download`, fichier distant,
 [CM_CHAIN_HOOKS.md](CM_CHAIN_HOOKS.md) §2).
 
 ## 1. Briques
@@ -289,13 +289,13 @@ max_bytes=None)` :
 - aucune redirection (`RedirectRefused`), 10 s au total ; `FetchError` sinon ;
 - horodaté : `X-Chapote-Timestamp: <ts>`, `X-Chapote-Delivery: <delivery>` (fourni par l'appelant, stable entre les
   essais), `X-Chapote-Signature: sha256=HMAC-SHA256(secret, "<ts>." + corps)` ;
-- corps seul (`timestamped=False`) : `X-Chapote-Signature: sha256=HMAC-SHA256(secret, corps)` ;
-- sans secret, aucune signature ;
-- `headers` : en-têtes ajoutés tels quels (ex. `X-Chapote-Chain-Depth`, `Authorization`) ; ceux nommés `Host`,
-  `Content-Type`, `Content-Length`, `Transfer-Encoding`, `X-Chapote-Timestamp`, `X-Chapote-Signature` ou `X-Chapote-Delivery` (casse indifférente) sont
-  ignorés, jamais remplacés ; sans `headers`, seuls les en-têtes ci-dessus partent ;
-- `max_bytes` : réponse lue en flux, arrêtée à `max_bytes` octets ; texte et JSON ne portent que sur ce début ;
-- rend `SignedResponse(status, text coupé à max_chars, is_json, data)`.
+- corps seul (`timestamped=False`) : `X-Chapote-Signature: sha256=HMAC-SHA256(secret, corps)` ; sans secret, aucune ;
+- `headers` : en-têtes ajoutés tels quels (ex. `X-Chapote-Chain-Depth`) ; `Host`, `Content-Type`, `Content-Length`,
+  `Transfer-Encoding`, les trois `X-Chapote-…` ci-dessus et `Accept-Encoding` (casse indifférente) sont ignorés ;
+- `Accept-Encoding` toujours à `gzip, deflate` ; réponse lue en flux, décodée avec une limite de mémoire, arrêtée à
+  `max_bytes` octets (1 Mio sans `max_bytes`) ; texte et JSON ne portent que sur ce début ;
+- rend `SignedResponse(status, text coupé à max_chars, is_json, data)` ; corps illisible (codage non décodé, flux
+  compressé illisible) : statut rendu, texte vide, `is_json` faux.
 
 ## 5. Moteur
 

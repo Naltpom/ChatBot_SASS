@@ -1,6 +1,6 @@
 // Fichiers d'un clip créé (MP4, projet HyperFrames) : téléchargés dans le cache de l'app avec la session, puis partagés
-// ou enregistrés dans la galerie. Ces fichiers sont réservés à l'administration vérifiée : un téléchargement refusé
-// (session expirée ou sans second facteur) re-vérifie la session puis recommence une fois.
+// ou enregistrés dans la galerie. Un téléchargement refusé (session expirée) renouvelle la session par un appel à l'API
+// puis recommence une fois.
 // Un fichier partagé reste dans le cache jusqu'au partage suivant : sur Android, la feuille de partage rend la main
 // quand le sélecteur se ferme, avant que l'appli choisie ait lu le fichier.
 import { Directory, File, Paths } from 'expo-file-system'

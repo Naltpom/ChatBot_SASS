@@ -9,10 +9,11 @@ appearance, context, security, inbox). Les superadmins (staff) voient tout.
 Invitation : membre invite par email sans compte existant -> rejoint
 automatiquement l'organisation a la creation de son compte.
 """
+import math
 from datetime import date, datetime
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 from sqlalchemy import (
     JSON,
     Boolean,
@@ -91,7 +92,8 @@ class User(Base):
     # Challenge WebAuthn transitoire (base64url) + horodatage pour expiration.
     webauthn_challenge = Column(String, nullable=True)
     webauthn_challenge_at = Column(DateTime, nullable=True)
-    # Suppression demandée par la personne : compte fermé, purgé au ménage horaire.
+    # Compte fermé, purgé au ménage horaire : suppression demandée par la personne, ou compte jamais confirmé de la
+    # liste d'attente de cm (services/cm_waitlist_purge.py).
     deletion_requested_at = Column(DateTime, nullable=True)
     # Dernier e-mail de repli à l'adresse RGPD pour ce compte (purge en échec) : un par 24 h au plus.
     deletion_alerted_at = Column(DateTime, nullable=True)
@@ -172,6 +174,17 @@ class UserRegister(BaseModel):
     account_type: str = Field("perso", pattern="^(perso|entreprise)$")
     organization_name: str | None = None                       # requis si entreprise
     invites: list[InvitePayload] = Field(default_factory=list)  # entreprise uniquement
+    # Anti-robot de l'inscription depuis le site cm : jeton Turnstile, champ piège invisible, durée de saisie.
+    turnstile_token: str | None = Field(None, max_length=4000)
+    website: str | None = Field(None, max_length=200)
+    elapsed_ms: float | None = Field(None, ge=0, allow_inf_nan=False)
+
+    @field_validator("elapsed_ms", mode="before")
+    @classmethod
+    def _non_finite_elapsed_is_absent(cls, v: Any) -> Any:
+        # NaN ou infini reçu en nombre JSON : traité comme absent (refus `signup_rejected`), car une erreur de
+        # validation recopie la valeur dans la réponse 422, que JSON ne sait pas écrire.
+        return None if isinstance(v, float) and not math.isfinite(v) else v
 
 
 class UserLogin(BaseModel):

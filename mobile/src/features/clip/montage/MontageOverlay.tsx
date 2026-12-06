@@ -1,6 +1,6 @@
 // Couche posée sur l'aperçu dans l'onglet Montage. Sur la source : cadre fixe à glisser, cible à toucher, zones prises
 // des calques, tracés (rectangle, main levée) et éléments repérés. Sur le rendu : place du calque choisi.
-import { useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { Pressable, View } from 'react-native'
 import { GestureDetector, useCompetingGestures, usePanGesture, useTapGesture } from 'react-native-gesture-handler'
 import Svg, { Polyline, Rect } from 'react-native-svg'
@@ -25,7 +25,7 @@ const DIM = 'rgba(0,0,0,0.45)'
 /** Élément repéré → calque suivi, montré seulement quand il est là. Le suivi s'applique au clip encore ouvert. */
 export function usePickCandidate(p: MontageProps, onError: (msg: string) => void) {
   const latest = useRef(p)
-  latest.current = p
+  useLayoutEffect(() => { latest.current = p })
   return async (c: Candidate) => {
     const s = latest.current
     const clip = s.clip
@@ -78,7 +78,7 @@ function Hint({ text }: { text: string }) {
 function SourceFrame({ p, area }: { p: MontageOverlayProps; area: Area }) {
   const { c } = useTheme()
   const latest = useRef(p)
-  latest.current = p
+  useLayoutEffect(() => { latest.current = p })
   const editable = editableOf(p)
   const fixed = p.clip.layout === 'fixed', track = p.clip.layout === 'track'
   const setCrop = (x: number, y: number) => latest.current.update({ crop_x: cropXAt(toFrac(x, y, area)[0]) })
@@ -127,7 +127,7 @@ function SourceFrame({ p, area }: { p: MontageOverlayProps; area: Area }) {
 function SourceLayers({ p, area }: { p: MontageOverlayProps; area: Area }) {
   const editable = editableOf(p)
   const latest = useRef(p)
-  latest.current = p
+  useLayoutEffect(() => { latest.current = p })
   const pick = usePickCandidate(p, msg => latest.current.setNote(msg))
   const comp = p.clip.composition
   const setComp = (next: Composition) => latest.current.update({ composition: next, layout: 'compose' })
@@ -166,7 +166,7 @@ function CandidateBox({ c, area, disabled, onPick }: { c: Candidate; area: Area;
 function DrawSurface({ p, area, onLayer }: { p: MontageOverlayProps; area: Area; onLayer(c: Composition): void }) {
   const { c } = useTheme()
   const latest = useRef(p)
-  latest.current = p
+  useLayoutEffect(() => { latest.current = p })
   const origin = useRef<[number, number]>([0, 0])
   const points = useRef<[number, number][]>([])
   const [draft, setDraft] = useState<Box | null>(null)
@@ -225,7 +225,7 @@ const rectProps = (b: Box, area: Area) => {
 /** Sur le rendu 9:16 : place du calque choisi, déplaçable et agrandissable. */
 function PlaceBox({ p, area }: { p: MontageOverlayProps; area: Area }) {
   const latest = useRef(p)
-  latest.current = p
+  useLayoutEffect(() => { latest.current = p })
   const layer = p.clip.composition?.layers.find(l => l.id === p.layer)
   if (!layer || !editableOf(p)) return null
   const change = (box: Box) => {

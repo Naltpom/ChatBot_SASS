@@ -41,13 +41,15 @@ où atterrissent les réponses humaines (cf. §4).
 | **Demande de conseiller (handoff)** | Visiteur demande un humain | `email_service.build_handoff_email()` ; `routers/widget.py` | `support@` |
 | **Nouveau ticket** | Action IA `create_ticket` | `email_service.build_ticket_email()` ; `action_executor.py` | e‑mail du visiteur (sinon aucun) |
 | **Prospection** | Envoi manuel superadmin | `routers/admin_prospecting.py` | `hello@` (boîte commerciale) |
-| **Confirmation de compte** | Inscription | `email_service.build_verify_email()` ; `routers/auth.py` | `support@` |
+| **Confirmation de compte** | Inscription, renvoi (`verify-email/request`) | `email_service.build_verify_email()`, lien par `email_service.verify_email_link()` : `{CM_URL}/confirmer-email?token=…` depuis cm (site ou app), sinon `{APP_URL}/verify-email?token=…` ; `routers/auth.py` | `support@` |
 | **Mot de passe oublié / réinitialisation** | Demande de reset | `email_service.build_reset_email()` ; `routers/auth.py` | `support@` |
-| **Bienvenue** | Transition `email_verified` False→True (confirmation) | `email_service.build_welcome_email()` ; `routers/auth.py` (`confirm_email_verification`) | `support@` |
+| **Bienvenue** | Transition `email_verified` False→True (confirmation), sauf compte inscrit depuis cm (`signup_app` = `cm`) | `email_service.build_welcome_email()` ; `routers/auth.py` (`confirm_email_verification`) | `support@` |
 | **Invitation équipe** | Register entreprise / invite‑member (compte inexistant) | `email_service.build_invite_email()` ; `routers/auth.py`, `routers/orgs.py` | `support@` |
 | **Ajout à une équipe** | Compte existant ajouté direct comme membre | `email_service.build_added_to_org_email()` ; `routers/auth.py`, `routers/orgs.py` | `support@` |
 | **Sécurité — mot de passe modifié** | `change_password` / `reset_password` | `email_service.build_password_changed_email()` ; `routers/auth.py` | `support@` |
 | **Bot suspendu** | Blocage admin (`status='suspended'`) | `email_service.build_bot_suspended_email()` ; `routers/admin_billing.py` | `support@` |
+| **Ticket de la liste d'attente (Chapote CM)** | Questionnaire finalisé par un compte confirmé, sinon tâche planifiée dans la minute qui suit la confirmation de l'adresse ; une fois (`cm_waitlist.welcomed_at`) | `services/cm_launch.py` (`send_welcome`, `send_tickets_due`), appelé par `routers/cm_launch.py` (`PUT /me`) ; `services/cm_jobs.waitlist_reminders` | `hello@` |
+| **Rappel de confirmation (Chapote CM)** | Compte e-mail non confirmé sur la liste d'attente que la purge des non confirmés supprimera à l'échéance (mêmes conditions : `services/cm_waitlist_purge.py`, docs/ACCOUNT_DELETION.md), questionnaire commencé (`step` ≥ 1), deux jours avant l'échéance (`confirm_deadline`, sinon plus récente des deux créations, du compte et de sa ligne de la liste d'attente, + 7 jours) ; une fois (`confirm_reminded_at`), en français ou en anglais selon `cm_waitlist.lang` | `email_service.build_waitlist_confirm_reminder_email()`, lien par `email_service.verify_email_link(user, "cm")` ; `services/cm_waitlist_purge.confirm_reminders_due` | `hello@` |
 | **Plafond IA atteint** | Bot atteint son `overage_cap` du mois (1 mail/mois/bot) | `email_service.build_overage_cap_email()` ; `routers/widget.py` | `support@` |
 
 > **Délégué à Stripe — aucun code applicatif** : les e‑mails d'**échec de paiement**,

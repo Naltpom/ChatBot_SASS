@@ -1,7 +1,7 @@
 // Props des composants de Clip Maker partagés entre écrans (types seulement).
 import type { ReactNode } from 'react'
 import type {
-  AutoSchedule, Candidate, Clip, CostSummary, Job, Options, Platform9x16, Settings, Source, Style, SuggestCost, Word,
+  AutoSchedule, Candidate, Clip, CostSummary, Job, LaunchSettings, Options, Platform9x16, Source, Style, SuggestCost, Word,
 } from '../../core/clip.ts'
 import type { AutoPrefs } from '../../core/clip-jobs.ts'
 import type { Account } from '../../lib/api'
@@ -17,7 +17,7 @@ export interface StylePreviewProps { style: Style }
 export interface CostCardProps { costs: CostSummary | null | undefined; title?: string }
 /** `settings` null (pas encore lus) : clé Anthropic supposée présente. */
 export interface OptionsFormProps {
-  value: Options; onChange(o: Options): void; settings: Settings | null; duration: number | null
+  value: Options; onChange(o: Options): void; settings: LaunchSettings | null; duration: number | null
   withInstructions?: boolean; source?: Source | null; jobId?: string; onCost?(c: SuggestCost): void; disabled?: boolean
   /** Case « Programmer automatiquement » (« Clips + montage » seulement). */
   auto?: AutoScheduleState
@@ -46,7 +46,7 @@ export interface SliderProps {
 export interface TabProps { onOpenJob(id: string): void }
 
 export interface StudioProps {
-  job: Job; settings: Settings | null; onJob(j: Job): void
+  job: Job; settings: LaunchSettings | null; onJob(j: Job): void
   /** Rendu sous le studio, dans le même défilement (fiche, sélection, coût, actions du projet). */
   footer?: ReactNode
 }
@@ -70,7 +70,7 @@ export interface PreviewProps {
 // Onglets du studio
 export interface StudioTabProps {
   job: Job; clip: Clip; clips: Clip[]; duration: number; ratio: number; words: Word[]; t: number
-  readOnly: boolean; locked: boolean; settings: Settings | null
+  readOnly: boolean; locked: boolean; settings: LaunchSettings | null
   update(patch: Partial<Clip>): void; setBounds(start: number, end: number): void; seek(t: number): void; select(id: string): void
   flush(): Promise<void>; onJob(j: Job): void; askAi(instructions: string): Promise<void>
   /** Geste en cours (glisser une poignée, tracer) : le studio coupe alors son défilement et le balayage entre clips. */

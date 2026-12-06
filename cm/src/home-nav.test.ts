@@ -11,7 +11,7 @@ const KEYWORDS = 'Mots‑clés'
 
 test('Content : Planning, Stats, Brouillons avec « + », sans Commentaires ni Bibliothèque', () => {
   for (const flags of [false, true]) {
-    const n = mainNav('content', flags)
+    const n = mainNav('content', flags, false)
     assert.deepEqual(labels(n.side), ['Planning', 'Stats', 'Brouillons'])
     assert.deepEqual(bottom(n), ['Planning', 'Stats', '+', 'Brouillons'])
     assert.ok(!all(n).some(i => i.to.startsWith('/commentaires') || i.to === '/bibliotheque'))
@@ -21,20 +21,20 @@ test('Content : Planning, Stats, Brouillons avec « + », sans Commentaires ni B
 })
 
 test('Community : Boîte, Mots-clés, Messages, et Étiquettes avec les étiquettes ; ni Planning ni Stats', () => {
-  const plain = mainNav('community', false)
+  const plain = mainNav('community', false, false)
   assert.equal(plain.fab, false)
   assert.deepEqual(labels(plain.side), ['Boîte', KEYWORDS, 'Messages'])
   assert.deepEqual(bottom(plain), ['Boîte', KEYWORDS, 'Messages'])
-  const flagged = mainNav('community', true)
+  const flagged = mainNav('community', true, false)
   assert.deepEqual(labels(flagged.side), ['Boîte', KEYWORDS, 'Messages', 'Étiquettes'])
   assert.deepEqual(bottom(flagged), ['Boîte', KEYWORDS, 'Messages', 'Étiquettes'])
   assert.deepEqual(flagged.side.filter(i => i.unread).map(i => i.label), ['Boîte'])
   assert.ok(!all(flagged).some(i => i.to === '/planning' || i.to === '/stats' || i.drafts))
 })
 
-test('Clip : Nouveau, Projets, Réglages sur /clip-maker, sans « + »', () => {
+test('Clip : Nouveau, Projets, Réglages sur /clip-maker pour un admin de CM, sans « + »', () => {
   for (const flags of [false, true]) {
-    const n = mainNav('clip', flags)
+    const n = mainNav('clip', flags, true)
     assert.equal(n.fab, false)
     assert.deepEqual(labels(n.side), ['Nouveau', 'Projets', 'Réglages'])
     assert.deepEqual(bottom(n), ['Nouveau', 'Projets', 'Réglages'])
@@ -43,8 +43,14 @@ test('Clip : Nouveau, Projets, Réglages sur /clip-maker, sans « + »', () => {
   }
 })
 
+test('Clip : un invité n’a pas Réglages', () => {
+  const n = mainNav('clip', false, false)
+  assert.deepEqual(labels(n.side), ['Nouveau', 'Projets'])
+  assert.deepEqual(bottom(n), ['Nouveau', 'Projets'])
+})
+
 test('Chain : Automatisations seulement', () => {
-  const n = mainNav('chain', false)
+  const n = mainNav('chain', false, true)
   assert.equal(n.fab, false)
   assert.deepEqual(n.side.map(i => [i.label, i.to]), [['Automatisations', '/chain']])
   assert.ok(n.side[0].on('/chain/12', ''))
@@ -87,7 +93,7 @@ test('une seule rubrique de Clip active ; un projet ouvert allume Projets', () =
 })
 
 test('Brouillons actif sur la liste et sur un brouillon ouvert', () => {
-  const drafts = mainNav('content', false).side.find(i => i.drafts)
+  const drafts = mainNav('content', false, false).side.find(i => i.drafts)
   assert.ok(drafts)
   assert.ok(drafts.on('/brouillons', ''))
   assert.ok(drafts.on('/brouillon/7', ''))

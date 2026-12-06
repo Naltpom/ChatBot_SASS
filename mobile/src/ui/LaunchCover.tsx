@@ -2,7 +2,7 @@
 // d'Android (figé dans la version installée) laisse la place à celle-ci dès que la couleur est connue ; elle
 // reste jusqu'à ce que l'app soit prête, puis disparaît en fondu.
 import * as SplashScreen from 'expo-splash-screen'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Animated, Easing, StyleSheet } from 'react-native'
 import { Logo } from './Logo'
 import { useTheme } from './theme'
@@ -21,8 +21,8 @@ export function launchDone() {
 export function LaunchCover() {
   const { c, loaded } = useTheme()
   const [gone, setGone] = useState(done)
-  const fade = useRef(new Animated.Value(1)).current
-  const pulse = useRef(new Animated.Value(0)).current
+  const [fade] = useState(() => new Animated.Value(1))
+  const [pulse] = useState(() => new Animated.Value(0))
   // Couleur connue : l'écran natif part, on prend le relais.
   useEffect(() => { if (loaded) SplashScreen.hideAsync().catch(() => {}) }, [loaded])
   useEffect(() => {

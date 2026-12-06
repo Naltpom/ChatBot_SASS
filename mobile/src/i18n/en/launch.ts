@@ -93,5 +93,12 @@ const EN: Record<string, string> = {
   'Prix : ne sait pas': 'Price: doesn’t know',
   '/ mois': '/ month',
   'Prix prêt à payer par mois': 'Willingness to pay per month',
+  'Confirmez votre e-mail': 'Confirm your email',
+  'Votre numéro sur la liste arrive dès que votre adresse est confirmée.': 'Your number on the list comes as soon as your address is confirmed.',
+  'Ouvrez le lien de confirmation envoyé à {email}.': 'Open the confirmation link sent to {email}.',
+  'Nouveau lien envoyé à {email}.': 'New link sent to {email}.',
+  'Adresse pas encore confirmée : ouvrez le lien de l’e-mail, puis réessayez.': 'Address not confirmed yet: open the link in the email, then try again.',
+  'J’ai confirmé': 'I’ve confirmed',
+  'Renvoyer le lien': 'Resend the link',
 }
 export default EN

@@ -29,7 +29,7 @@ export default function VideoSheet() {
   const player = shown.find(v => v.embed) || null
   const ids = shown.map(v => v.id).join(',')
   const first = useLoad(() => (ids ? getCommentsPage(ALL, { status: 'all', videos: ids }) : Promise.resolve(null)), [ids])
-  const pages = useMorePages(first.data, cursor => getCommentsPage(ALL, { status: 'all', videos: ids, cursor }), [ids])
+  const { sentinel, ...pages } = useMorePages(first.data, cursor => getCommentsPage(ALL, { status: 'all', videos: ids, cursor }), [ids])
   const [changed, setChanged] = useState<Record<number, Comment | null>>({})
   const comments = (pages.items || []).map(c => (c.id in changed ? changed[c.id] : c)).filter(Boolean) as Comment[]
   const total = (f: 'views' | 'likes' | 'comments' | 'shares') => {
@@ -130,7 +130,7 @@ export default function VideoSheet() {
               {comments.length > 0 && (
                 <CommentThreads items={comments} canEdit={canEdit} onChanged={(id, n) => setChanged(m => ({ ...m, [id]: n }))} />
               )}
-              <div ref={pages.sentinel} />
+              <div ref={sentinel} />
               <Link to="/commentaires" className="small">{t('Tous les commentaires')}</Link>
             </section>
           </div>

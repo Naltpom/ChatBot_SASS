@@ -2,7 +2,7 @@
 // décalée pour montrer le cadre 9:16 du clip, sans calques, flou ni forme. Même pilotage que l'aperçu complet (coupes du
 // dérush sautées pendant la lecture d'un moment) ; Preview affiche au-dessus que les calques n'y sont pas.
 import { useVideoPlayer, VideoView } from 'expo-video'
-import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react'
+import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type Ref } from 'react'
 import { Platform, StyleSheet, View } from 'react-native'
 import { proxyPath, type Box } from '../../../core/clip.ts'
 import { activeSpans, skipTarget } from '../../../core/clip-derush.ts'
@@ -23,16 +23,16 @@ export interface EngineProps extends PreviewProps {
 
 const TIME_STEP_S = 0.1
 
-export const Fallback = forwardRef<PreviewHandle, EngineProps>(function Fallback(p, ref) {
+export function Fallback({ ref, ...p }: EngineProps & { ref?: Ref<PreviewHandle> }) {
   const headers = useMediaHeaders()
   const player = useVideoPlayer(null, pl => { pl.timeUpdateEventInterval = TIME_STEP_S })
   const latest = useRef(p)
-  latest.current = p
+  useLayoutEffect(() => { latest.current = p })
   const loopTo = useRef<number | null>(null)
   const loaded = useRef(false)
   // Sur le web, player.playing passe à vrai au changement de source, même quand le navigateur refuse la lecture
   // automatique sans émettre d'événement : seuls les événements du lecteur et la lecture demandée font foi.
-  const gate = useRef(playbackGate()).current
+  const [gate] = useState(playbackGate)
 
   useEffect(() => {
     const subs = [
@@ -115,4 +115,4 @@ export const Fallback = forwardRef<PreviewHandle, EngineProps>(function Fallback
         style={{ position: 'absolute', left: box.x, top: box.y, width: box.w, height: box.h }} />
     </View>
   )
-})
+}

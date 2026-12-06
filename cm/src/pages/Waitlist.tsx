@@ -1,13 +1,12 @@
 // Liste d'attente de la bêta privée (CM_APP_AVAILABLE=false, services/cm_launch.py) : ce que voit une personne
-// connectée qui n'a pas encore l'accès. La place est réservée dès l'arrivée (numéro côté API), mais le ticket ne
-// s'affiche qu'une fois le questionnaire finalisé : intro animée en mode story (« Salut Camille. Tu as une minute ? », passe
-// seule à la suite), puis
-// une question par écran (logique : waitlist-wizard.ts), passage automatique sur les choix uniques, brouillon
+// connectée qui n'a pas encore l'accès. La place est réservée dès l'arrivée (numéro côté API, donné une fois l'adresse
+// e-mail confirmée), mais le ticket ne s'affiche qu'une fois le questionnaire finalisé : intro animée en mode story
+// (« Salut Camille. Tu as une minute ? », passe seule à la suite), puis une question par écran (logique : waitlist-wizard.ts), passage automatique sur les choix uniques, brouillon
 // enregistré à chaque étape (reprise au même endroit, progression visible dans /admin/beta), et enfin le ticket doré
 // avec le récap modifiable. Sans finalisation, l'API relance par e-mail une semaine après l'inscription.
 // « Une minute chrono* » : compte à rebours pendant les questions (waitlist-chrono.ts), mis en pause quand l'onglet est
 // caché et repris là où l'API l'avait gardé ; à la fin, des petites phrases selon la façon de répondre.
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { ApiError, leaveWaitlist, saveBetaForm, sendTiming, type BetaAccounts, type BetaEntry, type BetaNetwork, type BetaPrice, type BetaRole, type BetaSave } from '../api'
 import { PlatformLogo } from '../components/PlatformLogo'
@@ -16,7 +15,8 @@ import { confirmDialog } from '../components/confirm'
 import Demo from '../landing/Demo'
 import { useSession } from '../session'
 import { getLang, t } from '../i18n'
-import { otherChapoteApps, waitlistFirstName } from '../waitlist-logic'
+import { needsEmailConfirmation, otherChapoteApps, waitlistFirstName, waitlistPosition } from '../waitlist-logic'
+import WaitlistEmailCard from './WaitlistEmailCard'
 import { countTone, FLOW, greetName, networkTarget, progress, resumeScreen, STEP_DONE, validHandle, type Screen } from './waitlist-wizard'
 import { Chrono, clock, countdown, remarks } from './waitlist-chrono'
 import { play, primeAudio, setSoundOn, soundOn } from './waitlist-sfx'
@@ -172,7 +172,7 @@ function Intro({ name, hold, onGo, from }: { name: string; hold: boolean; onGo: 
   const press = useRef<{ at: number; timer: number } | null>(null)
   const first = greetName(name)
   const goRef = useRef(onGo)
-  goRef.current = onGo
+  useLayoutEffect(() => { goRef.current = onGo })
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.isComposing || e.metaKey || e.ctrlKey || e.altKey || !['Enter', ' ', 'ArrowRight'].includes(e.key)) return
@@ -189,7 +189,7 @@ function Intro({ name, hold, onGo, from }: { name: string; hold: boolean; onGo: 
   // Bande-son de l'intro, calée sur les animations : souffle sous les lettres, coup sourd au prénom. Rien si l'appareil
   // demande moins d'animations. (Le numéro dans la bêta n'est plus ici mais sur le ticket, une fois la demande finie.)
   const skipRef = useRef(false)
-  skipRef.current = skip
+  useLayoutEffect(() => { skipRef.current = skip })
   useEffect(() => {
     if (reducedMotion()) return
     const at = (ms: number, fn: () => void) => window.setTimeout(() => { if (!skipRef.current) fn() }, ms)
@@ -300,7 +300,8 @@ export default function Waitlist() {
   const [menu, setMenu] = useState(false)                     // fenêtre « Se déconnecter »
   const [sound, setSound] = useState(soundOn)                 // sons du questionnaire (réglage de cet appareil)
   const entry = launch?.entry ?? null
-  const position = launch?.position ?? null
+  const position = waitlistPosition(launch)
+  const unconfirmed = needsEmailConfirmation(launch)
   const filled = !!entry?.filled_at
 
   const googleName = waitlistFirstName(me, identity?.first_name)
@@ -609,6 +610,7 @@ export default function Waitlist() {
       <Link to="/mentions-legales">{t('Mentions légales')}</Link>
     </footer>
   )
+  const emailCard = unconfirmed && <WaitlistEmailCard email={me?.email || ''} onConfirmed={reloadLaunch} />
 
   if (view === 'intro') {
     return (
@@ -774,18 +776,22 @@ export default function Waitlist() {
             <section className="lw-hero" aria-labelledby="lw-title">
               <p className="lw-eyebrow"><i aria-hidden="true" />{t('Bêta privée')}</p>
               <h1 id="lw-title"><Words text={first ? t('C’est validé, {name} !', { name: first }) : t('C’est validé !')} /></h1>
-              {position ? (
+              {emailCard || (position ? (
                 <p className="wz-rank">
                   {t('Tu es la')} <b>{numFmt(celebrate ? ticketN : position)}<sup>{getLang() === 'en' ? ordinal(celebrate ? ticketN : position) : position === 1 ? 're' : 'e'}</sup></b> {t('personne à rejoindre la bêta.')}
                 </p>
-              ) : null}
+              ) : null)}
               <p className="lw-lead">{t('J’ouvre la bêta par petits groupes, pour écouter chaque retour. Tu reçois un e-mail dès que ton accès est prêt.')}</p>
 
               <div className={`wz-ticket${celebrate ? ' wz-drop' : ''}`} aria-label={t('Ton ticket')}>
                 <div className="wz-ticket-main">
                   <span className="wz-ticket-k">{t('Golden ticket · Bêta Chapote CM')}</span>
-                  <span className="wz-ticket-n">N°&nbsp;{position ? (celebrate ? ticketN : position) : '—'}</span>
-                  <span className="wz-ticket-s">{t('Place réservée')}</span>
+                  {unconfirmed
+                    ? <span className="wz-ticket-s">{t('Ton numéro arrive dès que ton e-mail est confirmé')}</span>
+                    : <>
+                        <span className="wz-ticket-n">N°&nbsp;{position ? (celebrate ? ticketN : position) : '—'}</span>
+                        <span className="wz-ticket-s">{t('Place réservée')}</span>
+                      </>}
                 </div>
                 <div className="wz-ticket-side">
                   {name.trim() ? <span className="wz-ticket-name">{name.trim()}</span> : <span className="wz-ticket-name muted">{t('Ton prénom')}</span>}
@@ -881,6 +887,7 @@ export default function Waitlist() {
             {body}
             {err && <Msg kind="err">{err}</Msg>}
           </section>
+          {emailCard}
           {Foot}
         </div>
         <aside className="wz-aside" aria-label={t('Ton récap')}>

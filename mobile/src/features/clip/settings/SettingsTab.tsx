@@ -1,9 +1,10 @@
-// Onglet « Réglages » de Clip Maker : Claude, découpage par défaut, emplacement des sous-titres, transcription,
-// dépenses, relais par le PC, accès à YouTube et état du serveur. Chaque changement part tout de suite au serveur :
-// ce sont les réglages du site.
+// Onglet « Réglages » de Clip Maker (admins de CM) : Claude, découpage par défaut, emplacement des sous-titres,
+// transcription, dépenses (par personne comprises), limites des invités, relais par le PC, accès à YouTube et état du
+// serveur. Chaque changement part tout de suite au serveur : ce sont les réglages du site.
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { AccessibilityInfo, View } from 'react-native'
 import { TOOL_LABEL, WHISPER_LABEL, optionsOf } from '../../../core/clip-jobs.ts'
+import { isAdminSettings } from '../../../core/clip-access.ts'
 import type { Settings, Status } from '../../../core/clip.ts'
 import { t } from '../../../lib/i18n'
 import { Button, Card, Chip, Field, H2, Msg, Row, Screen, Skeleton, Txt } from '../../../ui/kit'
@@ -14,6 +15,7 @@ import type { TabProps } from '../contracts'
 import { OptionsForm } from '../parts/OptionsForm'
 import { AccessSection } from './AccessSection'
 import { CostsSection } from './CostsSection'
+import { GuestLimitsSection } from './GuestLimitsSection'
 import { KeySection } from './KeySection'
 import { PlacementFrame } from './PlacementFrame'
 
@@ -21,7 +23,7 @@ export type SettingsPatch = Parameters<typeof saveSettings>[0]
 /** Enregistre un changement ; vrai si le serveur l'a pris. `ok` : message affiché en cas de succès. */
 export type SaveSettings = (patch: SettingsPatch, ok?: string) => Promise<boolean>
 
-type Area = 'key' | 'defaults' | 'place' | 'whisper' | 'relay' | 'youtube'
+type Area = 'key' | 'defaults' | 'place' | 'whisper' | 'limits' | 'relay' | 'youtube'
 const SECRETS: readonly string[] = ['anthropic_key', 'cookies', 'proxy', 'pc_token']
 const MAX_MIN = 240
 
@@ -48,6 +50,7 @@ export function SettingsTab({ onOpenJob }: TabProps) {
   const load = useCallback(async () => {
     try {
       const next = await getSettings()
+      if (!isAdminSettings(next)) { setErr(t('Réglages réservés aux admins de CM.')); return }
       setS(next); setErr(''); setCostsKey(n => n + 1)
       getStatus().then(setStatus).catch(() => setStatus(null))
     } catch (e) { setErr(clipError(e)) }
@@ -142,6 +145,8 @@ export function SettingsTab({ onOpenJob }: TabProps) {
       </Card>
 
       <CostsSection onOpenJob={onOpenJob} reload={costsKey} />
+
+      <GuestLimitsSection s={s} save={saveIn('limits')} notice={notice('limits')} />
 
       <AccessSection s={s} saveRelay={saveIn('relay')} saveYoutube={saveIn('youtube')}
         relayNotice={notice('relay')} youtubeNotice={notice('youtube')} />
