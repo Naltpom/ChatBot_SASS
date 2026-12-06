@@ -8,8 +8,8 @@
 // puis une entrée dans chacun des deux registres de projet.
 
 /** Nature d'une publication : vidéo, image, texte, carrousel, story (Instagram : une photo ou une vidéo de 3 à
- *  60 s), son seul (MP3 ou M4A, podcast seulement). Une nature inconnue de ce front (serveur plus récent) est
- *  ignorée : jamais proposée. */
+ *  60 s), son seul (MP3 ou M4A, podcast seulement), sondage, texte long et fil de posts (Threads seulement). Une
+ *  nature inconnue de ce front (serveur plus récent) est ignorée : jamais proposée. */
 export type PostKind = 'video' | 'image' | 'text' | 'carousel' | 'story' | 'audio' | 'poll' | 'long_text' | 'thread'
 /** Option d'une cible qui porte son texte propre (légende, titre, texte, description). */
 export type TextKey = 'caption' | 'title' | 'text' | 'description'

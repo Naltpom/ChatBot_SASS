@@ -12,6 +12,7 @@ import { loadAppleSignIn, type AppleModule } from '../lib/apple'
 import { loginWithApple, loginWithBrowser, loginWithCode, loginWithGoogle, loginWithPasskey, loginWithPassword, resumeBrowserLogin, sendPasswordLink, signUpWithPassword } from '../lib/auth'
 import { nativeGoogleAvailable } from '../lib/google'
 import { useSession } from '../lib/session'
+import { useChanged, useChangedOrMount } from '../lib/hooks'
 import { Logo } from '../ui/Logo'
 import { challengeUser, passkeyAvailable, passkeyDone, passkeyError } from '../lib/passkey'
 import { recoveryFirst } from '../lib/securite-logic'
@@ -47,7 +48,8 @@ export default function Login() {
   const [mode, setMode] = useState<'choose' | 'email'>('choose')
   // Formulaire (e-mail, code, empreinte) : seulement l'essentiel en haut, pour que le clavier ne cache rien.
   const [tab, setTab] = useState<'in' | 'up'>('in')
-  useEffect(() => { if (launchStatus?.maintenance) setTab('in') }, [launchStatus?.maintenance])
+  const maintenanceChanged = useChanged(launchStatus?.maintenance)
+  if (maintenanceChanged && launchStatus?.maintenance) setTab('in')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [touched, setTouched] = useState({ email: false, password: false })
@@ -131,14 +133,17 @@ export default function Login() {
   // Empreinte : seulement si ce téléphone a une clé active pour ce compte.
   const [canPasskey, setCanPasskey] = useState(false)
   const challengeToken = challenge?.challenge
+  const tokenChanged = useChanged(challengeToken)
+  if (tokenChanged && (!challengeToken || !challengeUser(challengeToken) || !passkeyAvailable)) setCanPasskey(false)
   useEffect(() => {
     const uid = challengeToken ? challengeUser(challengeToken) : null
-    if (!challengeToken || !uid || !passkeyAvailable) { setCanPasskey(false); return }
+    if (!challengeToken || !uid || !passkeyAvailable) return
     passkeyDone(uid).then(setCanPasskey)
   }, [challengeToken])
   const [useCode, setUseCode] = useState(false)
   // Sans application d'authentification (clé d'accès ajoutée sur le site) : le code demandé est un code de secours.
-  useEffect(() => { if (challenge) setRecovery(recoveryFirst(challenge.methods)) }, [challenge?.challenge]) // eslint-disable-line react-hooks/exhaustive-deps -- suivi par le jeton du défi : le code de secours se choisit une fois par défi, la personne peut ensuite basculer
+  const challengeChanged = useChangedOrMount(challenge?.challenge)
+  if (challengeChanged && challenge) setRecovery(recoveryFirst(challenge.methods))
   const keyOnly = !!challenge && challenge.methods.passkey && !challenge.methods.totp
   const viaPasskey = () => run(async () => {
     if (!challenge) return

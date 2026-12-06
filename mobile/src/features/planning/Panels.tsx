@@ -20,6 +20,7 @@ import { useSession } from '../../lib/session'
 import { DESCRIPTION_MAX, EPISODE_TYPE_LABEL, EPISODE_TYPES, TITLE_MAX } from '../../core/podcast.ts'
 import type { PodcastOpts } from '../../lib/platforms'
 import { FramePicker } from './FramePicker'
+import { isThreadsTextKind } from './threads-kind'
 
 /** Vidéo de la publication, pour choisir la miniature dans ses images. */
 export interface Media { source: string | { uri: string; headers?: Record<string, string> } | null; duration: number | null }
@@ -210,11 +211,15 @@ export function ThreadsPanel({ o, busy, set, common, kind, max = 500, shareScope
   common: Common; kind: PostKind; max?: number; shareScope?: boolean }) {
   const { c } = useTheme()
   const sent = threadsText(o, common.caption, common.title)
+  // Sondage, texte long, fil : la légende commune est la question, le texte affiché ou le premier post de chaque compte.
+  const own = !isThreadsTextKind(kind)
   return (
     <View style={{ gap: space.sm }}>
-      <OwnText label={t('Texte Threads')} value={o.text} common={common.caption || common.title} onChange={v => set({ text: v })} busy={busy}
-        max={Math.max(max, 2200)} count={threadsLength} placeholder={t('Le texte de la publication')} />
-      {threadsLength(sent) > max ? <Txt small color={c.danger}>{t('Threads accepte {max} caractères au plus (un emoji en compte plusieurs).', { max })}</Txt> : null}
+      {own ? (
+        <OwnText label={t('Texte Threads')} value={o.text} common={common.caption || common.title} onChange={v => set({ text: v })} busy={busy}
+          max={Math.max(max, 2200)} count={threadsLength} placeholder={t('Le texte de la publication')} />
+      ) : null}
+      {own && threadsLength(sent) > max ? <Txt small color={c.danger}>{t('Threads accepte {max} caractères au plus (un emoji en compte plusieurs).', { max })}</Txt> : null}
       <Choice label={t('Qui peut répondre')} value={o.replyControl} disabled={busy} onChange={v => set({ replyControl: v })}
         options={THREADS_REPLY_CONTROLS.map(v => [v, t(THREADS_REPLY_LABEL[v])] as [string, string])} />
       <Field label={t('Sujet (facultatif)')} value={o.topicTag} editable={!busy} onChangeText={v => set({ topicTag: v.replace(/^#/, '') })} maxLength={50}

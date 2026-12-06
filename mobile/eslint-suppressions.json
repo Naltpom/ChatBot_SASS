@@ -1,9 +1,4 @@
 {
-  "src/app/(tabs)/comments.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 4
-    }
-  },
   "src/app/(tabs)/drafts.tsx": {
     "react-hooks/purity": {
       "count": 1
@@ -12,52 +7,11 @@
   "src/app/(tabs)/index.tsx": {
     "no-restricted-imports": {
       "count": 1
-    },
-    "react-hooks/set-state-in-effect": {
-      "count": 3
-    }
-  },
-  "src/app/account.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "src/app/admin/legal.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "src/app/admin/news.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "src/app/admin/story/[id].tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "src/app/join.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "src/app/login.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 3
-    }
-  },
-  "src/app/maintenance.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
     }
   },
   "src/app/new.tsx": {
     "@eslint-community/eslint-comments/require-description": {
       "count": 1
-    },
-    "@typescript-eslint/no-explicit-any": {
-      "count": 2
     },
     "react-hooks/purity": {
       "count": 1
@@ -74,48 +28,8 @@
       "count": 1
     }
   },
-  "src/app/onboarding.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "src/app/people.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 7
-    }
-  },
-  "src/app/settings/notifications.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 2
-    }
-  },
   "src/app/setup/done.tsx": {
     "no-restricted-imports": {
-      "count": 1
-    }
-  },
-  "src/app/video/[id].tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "src/app/waitlist.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 2
-    }
-  },
-  "src/features/LegalBanner.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 2
-    }
-  },
-  "src/features/ProtectCard.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "src/features/TwoFASheet.tsx": {
-    "react-hooks/set-state-in-effect": {
       "count": 1
     }
   },
@@ -129,104 +43,14 @@
       "count": 1
     }
   },
-  "src/features/accounts/erase.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 3
-    }
-  },
-  "src/features/admin/stepup.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "src/features/clip/montage/AiSheet.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "src/features/clip/montage/LayerProps.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "src/features/clip/preview/Preview.tsx": {
-    "no-restricted-syntax": {
-      "count": 2
-    }
-  },
-  "src/features/clip/project/AnalyzeSheet.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "src/features/clip/project/EditSheet.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "src/features/clip/project/ManualSheet.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
   "src/features/clip/schedule/ScheduleSheet.tsx": {
     "react-hooks/set-state-in-effect": {
       "count": 2
     }
   },
-  "src/features/clip/settings/AccessSection.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "src/features/clip/settings/PlacementFrame.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "src/features/clip/settings/SettingsTab.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 2
-    }
-  },
-  "src/features/clip/studio/Studio.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
   "src/features/insights/hooks.ts": {
     "react-hooks/set-state-in-effect": {
       "count": 2
-    }
-  },
-  "src/features/insights/keywords.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "src/features/library/RecipeSheet.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "src/features/library/hooks.ts": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "src/features/people/components.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "src/features/planning/AccountPager.tsx": {
-    "react-hooks/immutability": {
-      "count": 1
-    }
-  },
-  "src/features/planning/DateParts.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
     }
   },
   "src/features/planning/FramePicker.tsx": {
@@ -237,38 +61,8 @@
       "count": 4
     }
   },
-  "src/features/planning/LibrarySheet.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "src/features/planning/ReviewSheet.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 2
-    }
-  },
-  "src/lib/counters.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "src/lib/identity.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "src/lib/session.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 3
-    }
-  },
   "src/ui/LaunchCover.tsx": {
     "no-restricted-imports": {
-      "count": 1
-    }
-  },
-  "src/ui/ScopeBar.tsx": {
-    "react-hooks/set-state-in-effect": {
       "count": 1
     }
   },

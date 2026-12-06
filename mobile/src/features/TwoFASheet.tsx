@@ -9,6 +9,7 @@ import { Button, Field, Msg, Row, Sheet, Txt } from '../ui/kit'
 import { space, useTheme } from '../ui/theme'
 import { t } from '../lib/i18n'
 import { errorInfo } from '../lib/session-logic'
+import { useChangedOrMount } from '../lib/hooks'
 
 const send = <T,>(path: string, body?: unknown) => call<T>(path, { method: 'POST', body: body === undefined ? undefined : JSON.stringify(body) })
 
@@ -20,12 +21,15 @@ export function TwoFASheet({ visible, enabled, onClose, onChanged }: { visible: 
   const [codes, setCodes] = useState<string[] | null>(null)
   // Mode figé à l'ouverture : après « Activer », la fenêtre reste sur les codes de secours.
   const [wasEnabled, setWasEnabled] = useState(enabled)
-  useEffect(() => {
-    if (!visible) return
+  const visibleChanged = useChangedOrMount(visible)
+  if (visibleChanged && visible) {
     setWasEnabled(enabled)
     setCode(''); setErr(''); setCodes(null); setSetup(null)
+  }
+  useEffect(() => {
+    if (!visible) return
     if (!enabled) send<{ secret: string; otpauth_uri: string }>('/api/auth/2fa/totp/setup').then(setSetup).catch(e => setErr(e?.message || t('Erreur')))
-  }, [visible]) // eslint-disable-line react-hooks/exhaustive-deps -- enabled lu à l'ouverture seulement : son passage à vrai après « Activer » ne réinitialise pas la fenêtre
+  }, [visible]) // eslint-disable-line react-hooks/exhaustive-deps -- enabled lu à l'ouverture seulement : son passage à vrai après « Activer » ne relance pas la configuration
 
   const confirm = async () => {
     setErr('')

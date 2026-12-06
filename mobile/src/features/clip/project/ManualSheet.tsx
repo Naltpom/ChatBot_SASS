@@ -4,6 +4,7 @@ import { FlatList, Pressable, View } from 'react-native'
 import { fmtTime, type Segment } from '../../../core/clip.ts'
 import { CLIP_MAX_SEC, CLIP_MIN_SEC, manualClip, rangePick, segInClip, segmentSpan } from '../../../core/clip-jobs.ts'
 import { t } from '../../../lib/i18n'
+import { useChangedOrMount } from '../../../lib/hooks'
 import { Button, Field, Msg, Sheet, Skeleton, Txt } from '../../../ui/kit'
 import { GROUP_HEX, radius, space, useTheme } from '../../../ui/theme'
 import { addClip, clipError, getTranscript } from '../api'
@@ -32,15 +33,19 @@ export function ManualSheet({ visible, job, onClose, onJob }: ProjectSheetProps)
   const [sending, setSending] = useState(false)
   const [err, setErr] = useState('')
 
+  const read = () => { getTranscript(job.id).then(tr => setSegs(tr.segments)).catch(e => setLoadErr(clipError(e))) }
   const load = () => {
     setLoadErr('')
-    getTranscript(job.id).then(tr => setSegs(tr.segments)).catch(e => setLoadErr(clipError(e)))
+    read()
+  }
+  const visibleChanged = useChangedOrMount(visible)
+  if (visibleChanged && visible) {
+    setPick([null, null]); setTitle(''); setErr('')
+    if (!segs) setLoadErr('')
   }
   useEffect(() => {
-    if (!visible) return
-    setPick([null, null]); setTitle(''); setErr('')
-    if (!segs) load()
-  }, [visible]) // eslint-disable-line react-hooks/exhaustive-deps -- load et segs lus à l'ouverture : choix remis à zéro à chaque ouverture, transcription chargée une fois
+    if (visible && !segs) read()
+  }, [visible]) // eslint-disable-line react-hooks/exhaustive-deps -- read et segs lus à l'ouverture : transcription chargée une fois
 
   const hi = b ?? a
   const span = segs ? segmentSpan(segs, a, hi) : null

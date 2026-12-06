@@ -13,6 +13,7 @@ import { fmtDate, num } from '../../lib/format'
 import { API_URL, authHeaders } from '../../lib/http'
 import { errorInfo } from '../../lib/session-logic'
 import { useLoad, useRole, useSession } from '../../lib/session'
+import { useChanged } from '../../lib/hooks'
 import { Button, Card, Chip, Divider, Empty, Msg, PlatformLogo, Row, Skeleton, Txt } from '../../ui/kit'
 import { radius, space, useTheme } from '../../ui/theme'
 import { CommentCard } from '../../features/insights/CommentCard'
@@ -30,9 +31,10 @@ function StreamPlayer({ url, ratio }: { url: string; ratio: number }) {
   const player = useVideoPlayer(null)
   const { status } = useEvent(player, 'statusChange', { status: player.status })
   const [err, setErr] = useState(false)
+  const sourceChanged = useChanged(url, player)
+  if (sourceChanged) setErr(false)
   useEffect(() => {
     let alive = true
-    setErr(false)
     ;(async () => {
       const headers = isOwnUrl(API_URL, url) ? await authHeaders() : undefined
       if (alive) await player.replaceAsync({ uri: url, headers })

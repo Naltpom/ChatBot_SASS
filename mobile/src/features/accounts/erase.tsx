@@ -11,6 +11,7 @@ import { t } from '../../lib/i18n'
 import { Button, Field, Icon, Label, Msg, Sheet, Skeleton, Txt } from '../../ui/kit'
 import { radius, space, useTheme } from '../../ui/theme'
 import { showDialog } from '../../ui/dialog'
+import { useChanged } from '../../lib/hooks'
 
 function Choice({ on, title, text, onPress, round }: { on: boolean; title: string; text?: string; onPress: () => void; round?: boolean }) {
   const { c } = useTheme()
@@ -41,15 +42,18 @@ export function EraseSheet({ a, visible, onClose, onDone }: { a: ManagedAccount;
   const [err, setErr] = useState<string | null>(null)
   const name = a.name || a.username || PLATFORM_LABEL[a.platform]
 
+  const previewChanged = useChanged(visible, posts, a.platform, a.id, a.org_id)
+  if (previewChanged && visible) { setPreview(null); setErr(null) }
   useEffect(() => {
     if (!visible) return
     let alive = true
-    setPreview(null); setErr(null)
     erasePreview(a, posts).then(p => { if (alive) setPreview(p) }).catch(e => { if (alive) setErr((e as Error).message) })
     return () => { alive = false }
   }, [visible, posts, a.platform, a.id, a.org_id]) // eslint-disable-line react-hooks/exhaustive-deps -- a suivi par plateforme, id et espace : un objet neuf pour le même compte ne relance pas l'aperçu
-  useEffect(() => { if (!visible) { setPosts('future'); setDrive(false); setTicket(null); setCode('') } }, [visible])
-  useEffect(() => { setTicket(null); setCode('') }, [drive, posts])
+  const visibleChanged = useChanged(visible)
+  if (visibleChanged && !visible) { setPosts('future'); setDrive(false); setTicket(null); setCode('') }
+  const choiceChanged = useChanged(drive, posts)
+  if (choiceChanged) { setTicket(null); setCode('') }
 
   const sendCode = async () => {
     setBusy('code'); setErr(null)

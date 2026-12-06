@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { authHeaders, type Page } from '../../lib/http'
 import { t } from '../../lib/i18n'
+import { useChanged } from '../../lib/hooks'
 import { mergeById } from './logic'
 
 export function useDebounced<T>(value: T, ms = 300): T {
@@ -25,21 +26,25 @@ export function usePaged<T extends { id: number }>(fetchPage: (cursor: string | 
   const fetchRef = useRef(fetchPage)
   useLayoutEffect(() => { fetchRef.current = fetchPage })
 
-  const load = useCallback(async (pull: boolean) => {
+  const first = useCallback(() => {
     const g = ++gen.current
-    if (pull) setRefreshing(true)
-    try {
-      const p = await fetchRef.current(null)
+    return fetchRef.current(null).then(p => {
       if (g !== gen.current) return
       setItems(p.items); setNext(p.next); setError(null)
-    } catch (e) {
+    }).catch(e => {
       if (g === gen.current) setError((e as Error).message || t('Erreur'))
-    } finally {
+    }).finally(() => {
       if (g === gen.current) setRefreshing(false)
-    }
+    })
   }, [])
+  const load = (pull: boolean) => {
+    if (pull) setRefreshing(true)
+    return first()
+  }
 
-  useEffect(() => { setItems(null); setNext(null); load(false) }, deps) // eslint-disable-line react-hooks/exhaustive-deps -- hook générique : deps fournies par l'appelant ; fetchPage est lu par fetchRef et load est stable
+  const depsChanged = useChanged(...deps)
+  if (depsChanged) { setItems(null); setNext(null) }
+  useEffect(() => { first() }, deps) // eslint-disable-line react-hooks/exhaustive-deps -- hook générique : deps fournies par l'appelant ; fetchPage est lu par fetchRef et first est stable
 
   const more = useCallback(async () => {
     if (!next || loadingMore) return

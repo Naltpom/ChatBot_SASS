@@ -1,12 +1,13 @@
 // Onglet « Réglages » de Clip Maker (admins de CM) : Claude, découpage par défaut, emplacement des sous-titres,
-// transcription, dépenses (par personne comprises), limites des invités, relais par le PC, accès à YouTube et état du
-// serveur. Chaque changement part tout de suite au serveur : ce sont les réglages du site.
+// transcription, dépenses (par personne comprises), limites des invités, relais par le PC, accès à YouTube, chaînes
+// Twitch et état du serveur. Chaque changement part tout de suite au serveur : ce sont les réglages du site.
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { AccessibilityInfo, View } from 'react-native'
 import { TOOL_LABEL, WHISPER_LABEL, optionsOf } from '../../../core/clip-jobs.ts'
 import { isAdminSettings } from '../../../core/clip-access.ts'
 import type { Settings, Status } from '../../../core/clip.ts'
 import { t } from '../../../lib/i18n'
+import { useChanged } from '../../../lib/hooks'
 import { Button, Card, Chip, Field, H2, Msg, Row, Screen, Skeleton, Txt } from '../../../ui/kit'
 import { space } from '../../../ui/theme'
 import { Pill } from '../../admin/ui'
@@ -18,6 +19,7 @@ import { CostsSection } from './CostsSection'
 import { GuestLimitsSection } from './GuestLimitsSection'
 import { KeySection } from './KeySection'
 import { PlacementFrame } from './PlacementFrame'
+import { TwitchSection } from './TwitchSection'
 
 export type SettingsPatch = Parameters<typeof saveSettings>[0]
 /** Enregistre un changement ; vrai si le serveur l'a pris. `ok` : message affiché en cas de succès. */
@@ -47,16 +49,16 @@ export function SettingsTab({ onOpenJob }: TabProps) {
   const [costsKey, setCostsKey] = useState(0)
   const [maxText, setMaxText] = useState('')
 
-  const load = useCallback(async () => {
-    try {
-      const next = await getSettings()
+  const load = useCallback(() => getSettings()
+    .then(next => {
       if (!isAdminSettings(next)) { setErr(t('Réglages réservés aux admins de CM.')); return }
       setS(next); setErr(''); setCostsKey(n => n + 1)
       getStatus().then(setStatus).catch(() => setStatus(null))
-    } catch (e) { setErr(clipError(e)) }
-  }, [])
+    })
+    .catch(e => { setErr(clipError(e)) }), [])
   useEffect(() => { load() }, [load])
-  useEffect(() => { if (s) setMaxText(String(s.max_source_min)) }, [s?.max_source_min]) // eslint-disable-line react-hooks/exhaustive-deps -- s suivi par max_source_min : le champ n'est réécrit que si cette valeur change, pas à chaque relecture des réglages
+  const maxChanged = useChanged(s?.max_source_min)
+  if (maxChanged && s) setMaxText(String(s.max_source_min))
 
   const refresh = () => { setRefreshing(true); setMsg(null); load().finally(() => setRefreshing(false)) }
 
@@ -150,6 +152,8 @@ export function SettingsTab({ onOpenJob }: TabProps) {
 
       <AccessSection s={s} saveRelay={saveIn('relay')} saveYoutube={saveIn('youtube')}
         relayNotice={notice('relay')} youtubeNotice={notice('youtube')} />
+
+      <TwitchSection reload={costsKey} />
 
       {status ? (
         <Card style={{ gap: space.md }}>

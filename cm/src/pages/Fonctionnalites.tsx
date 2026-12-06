@@ -36,12 +36,11 @@ function noteDe(c: Case, x: VueClient): string | undefined {
 export default function Fonctionnalites() {
   const { launchStatus } = useSession()
   const beta = launchStatus ? !launchStatus.available : false
-  const [vue, setVue] = useState<Vue>('aujourdhui')
+  const [vue, setVue] = useState<Vue>(() => (typeof window !== 'undefined' && window.location.hash === '#finalisation' ? 'finalisation' : 'aujourdhui'))
   useEffect(() => {
     // Même titre que le pré-rendu (scripts/prerender.mjs → META).
     document.title = t('Fonctionnalités de Chapote CM : TikTok, YouTube, Instagram, Threads et Facebook')
     window.scrollTo(0, 0)
-    if (window.location.hash === '#finalisation') setVue('finalisation')
   }, [])
   const choisir = (v: Vue) => {
     setVue(v)

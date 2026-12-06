@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, NavLink, Route, Routes, useLocation } from 'react-router-dom'
 import { BrandMark } from '../components/ui'
 import { useSession } from '../session'
+import { useChanged } from '../hooks'
 import { Article, Bilan, Blog, Calendrier, Ecrans, Fiche, Labo, Publications, Regles, TITRES, Tableau } from '../promo/pages'
 import { Icone } from '../promo/icones'
 import { COMPTES } from '../promo/plan'
@@ -71,7 +72,9 @@ export default function Promo() {
     document.head.append(m)
     return () => { m.remove() }
   }, [])
-  useEffect(() => { setMenu(false); document.querySelector('.pr-main')?.scrollTo(0, 0); window.scrollTo(0, 0) }, [pathname])
+  const pathChanged = useChanged(pathname)
+  if (pathChanged) setMenu(false)
+  useEffect(() => { document.querySelector('.pr-main')?.scrollTo(0, 0); window.scrollTo(0, 0) }, [pathname])
   if (!me?.is_superadmin) {
     return <div className="col" style={{ padding: 24 }}><h1>Page introuvable</h1><Link to="/">Retour à l'accueil</Link></div>
   }

@@ -1,11 +1,12 @@
 // Liste d'attente de la bêta privée (même rôle que cm/src/pages/Waitlist.tsx) : connecté, mais pas encore
 // d'accès (CM_APP_AVAILABLE=false côté API). Place dans la liste, étapes, profil bêta (rôle, comptes, pseudos,
 // test Android avec l'adresse Google du téléphone). L'accès est relu au retour dans l'app.
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { useRouter } from 'expo-router'
 import { Linking, Pressable, Switch, View } from 'react-native'
 import { ApiError, leaveWaitlist, requestEmailVerification, saveBetaForm, type BetaAccounts, type BetaForm, type BetaPrice, type BetaRole, type LaunchMe } from '../lib/api'
 import { useSession } from '../lib/session'
+import { useChanged, useChangedOrMount } from '../lib/hooks'
 import { showDialog } from '../ui/dialog'
 import { Button, Card, Chip, Field, H1, H2, Icon, Msg, PlatformLogo, Row, Screen, Txt } from '../ui/kit'
 import { Logo } from '../ui/Logo'
@@ -100,7 +101,8 @@ export default function Waitlist() {
   // Jamais le début de l'adresse e-mail (nom posé par défaut à l'inscription) : champ vide, ticket neutre.
   const { identity } = useIdentity()
   const [name, setName] = useState(() => waitlistFirstName(me, identity?.first_name))
-  useEffect(() => { const f = identity?.first_name?.trim(); if (f) setName(n => n || f) }, [identity?.first_name])
+  const firstNameChanged = useChanged(identity?.first_name)
+  if (firstNameChanged) { const f = identity?.first_name?.trim(); if (f) setName(n => n || f) }
   const [editing, setEditing] = useState(!filled)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
@@ -108,12 +110,12 @@ export default function Waitlist() {
   const [saved, setSaved] = useState(false)
   const [refreshing, setRefreshing] = useState(false)
 
-  useEffect(() => {
-    if (!entry) return
+  const entryChanged = useChangedOrMount(entry?.created_at, entry?.filled_at)
+  if (entryChanged && entry) {
     setForm({ role: entry.role, accounts: entry.accounts, price: entry.price, instagram: entry.instagram || '', tiktok: entry.tiktok || '', youtube: entry.youtube || '',
       android: entry.android, play_email: entry.play_email || '', notify: entry.notify, message: entry.message || '' })
     setEditing(!entry.filled_at)
-  }, [entry?.created_at, entry?.filled_at]) // eslint-disable-line react-hooks/exhaustive-deps -- entry suivie par created_at et filled_at : le formulaire se recharge à la création ou à l'envoi de l'inscription, pas à chaque relecture
+  }
 
   // Une fois par question et par passage sur l'écran.
   const answered = useRef(new Set<Question>())

@@ -9,6 +9,7 @@ import {
   deleteLegalDraft, getAdminLegal, publishLegal, saveLegalDraft, type AdminLegal, type DraftFields,
 } from '../../lib/api-admin'
 import { call } from '../../lib/http'
+import { useChangedOrMount } from '../../lib/hooks'
 import { locale, t } from '../../lib/i18n'
 import { Button, Card, Divider, Field, Msg, Row, Screen, Sheet, Skeleton, Txt } from '../../ui/kit'
 import { showDialog } from '../../ui/dialog'
@@ -81,13 +82,15 @@ type Form = { content: string; summary: string; effective_at: string; requires_a
 function DraftSheet({ item, onClose, onDone, onError }: { item: AdminLegal | null; onClose: () => void; onDone: (l: AdminLegal[], msg?: string) => void; onError: (e: string) => void }) {
   const [f, setF] = useState<Form | null>(null)
   const [err, setErr] = useState('')
+  const itemChanged = useChangedOrMount(item)
+  if (itemChanged) {
+    if (item) setErr('')
+    const d = item?.draft
+    setF(d ? { content: d.content, summary: d.summary || '', effective_at: (d.effective_at || '').slice(0, 10), requires_acceptance: d.requires_acceptance, notify: d.notify } : null)
+  }
   useEffect(() => {
-    if (!item) { setF(null); return }
-    setErr('')
-    const d = item.draft
-    if (d) { setF({ content: d.content, summary: d.summary || '', effective_at: (d.effective_at || '').slice(0, 10), requires_acceptance: d.requires_acceptance, notify: d.notify }); return }
+    if (!item || item.draft) return
     // Nouveau brouillon : le texte en vigueur (lecture publique), sinon un titre.
-    setF(null)
     call<{ content: string }>(`/api/cm/legal/${item.kind}`)
       .then(doc => setF({ content: doc.content, summary: '', effective_at: '', requires_acceptance: false, notify: true }))
       .catch(() => setF({ content: `# ${item.title}\n\n`, summary: '', effective_at: '', requires_acceptance: false, notify: true }))

@@ -41,6 +41,7 @@ import {
 } from '../../parcours-estimate'
 import { clearExpired, clockSkew, expiredJourney, markExpired, minutesLeft, remaining, urgency } from '../../parcours-logic'
 import { useSession } from '../../session'
+import { useChangedOrMount } from '../../hooks'
 import { Finalise } from './Planifier'
 import { discussionWelcome, JourneyFrame, openPlanning, useNoIndex } from './shared'
 import '../../discussion.css'
@@ -89,26 +90,30 @@ export default function Discussion() {
   const answersRef = useRef(answers)
   useLayoutEffect(() => { answersRef.current = answers })
 
-  const load = useCallback(async () => {
-    try {
-      const s = await getDiscussion()
+  const load = useCallback(() => getDiscussion()
+    .then(async s => {
       if (!s.missing.length && (await finaliseJourney()).finalised) { clearLocal(); openPlanning(discussionWelcome()); return }
       setSt(s); setSkew(clockSkew(s.now, Date.now()))
       setAnswers(cur => { const next = mergeAnswers(s.chat?.answers, cur); saveLocal(next); return next })
       setErr('')
-    } catch (e) {
+    })
+    .catch(e => {
       const ae = e as ApiError
       // Temps écoulé : 410 tant que le ménage n'est pas passé, puis 401 (compte effacé, session avec lui).
       if (ae.status === 410) { markExpired('discussion'); setExpired(true) }
       else if (ae.status === 401) setSt(cur => { if (cur?.window_started_at) { markExpired('discussion'); setExpired(true) } return null })
       else setErr(ae.message)
-    } finally { setLoading(false) }
-  }, [])
+    })
+    .finally(() => { setLoading(false) }), [])
+  const fetches = provisional && !expired
+  const wipes = !provisional && !starting
+  const entryChanged = useChangedOrMount(ready, provisional, expired, load)
+  if (entryChanged && ready && !fetches) { if (wipes) setAnswers({}); setLoading(false) }
   useEffect(() => {
     if (!ready) return
-    if (provisional && !expired) load()
-    else { if (!provisional && !starting) { clearLocal(); setAnswers({}) } setLoading(false) }
-  }, [ready, provisional, expired, load]) // eslint-disable-line react-hooks/exhaustive-deps -- starting lu à ce moment : le départ du parcours, ou son échec, ne relance pas l'effacement des réponses
+    if (fetches) load()
+    else if (wipes) clearLocal()
+  }, [ready, provisional, expired, load]) // eslint-disable-line react-hooks/exhaustive-deps -- wipes lu à ce moment : le départ du parcours, ou son échec, ne relance pas l'effacement des réponses
 
   const v = st?.video
   const view = {
@@ -716,9 +721,12 @@ function Schedule(props: ActionProps) {
   const [busy, setBusy] = useState(false)
   const o = acc ? opts[keyOf(acc)] ?? defaults(acc) : null
   const set = <T extends Opts>(p: Partial<T>) => acc && setOpts(cur => ({ ...cur, [keyOf(acc)]: { ...(cur[keyOf(acc)] ?? defaults(acc)), ...p } as Opts }))
+  const keyChanged = useChangedOrMount(key)
+  if (keyChanged && acc && COMPOSER[acc.platform].needsCreatorInfo && !ci[keyOf(acc)]) setCi(c => ({ ...c, [keyOf(acc)]: 'loading' }))
+  const asked = useRef(new Set<string>())
   useEffect(() => {
-    if (!acc || !COMPOSER[acc.platform].needsCreatorInfo || ci[keyOf(acc)]) return
-    setCi(c => ({ ...c, [keyOf(acc)]: 'loading' }))
+    if (!acc || ci[keyOf(acc)] !== 'loading' || asked.current.has(keyOf(acc))) return
+    asked.current.add(keyOf(acc))
     creatorInfo(acc.id).then(x => setCi(c => ({ ...c, [keyOf(acc)]: x }))).catch(e => setCi(c => ({ ...c, [keyOf(acc)]: { error: (e as Error).message } })))
   }, [key]) // eslint-disable-line react-hooks/exhaustive-deps -- relu quand le compte choisi change ; acc en dérive et ci est lu à ce moment (un compte déjà lu ne se relit pas)
   const problem = (() => {

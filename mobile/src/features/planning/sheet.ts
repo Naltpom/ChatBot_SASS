@@ -3,6 +3,7 @@
 import type { CalendarItem, Post, Target } from '../../lib/api'
 import { appPlatform, platformDef, PLATFORM_IDS, publishedLinkOf, type TextKey } from '../../lib/platforms.ts'
 import { mediaPreview } from '../../core/planning-actions.ts'
+import { isThreadsTextKind, type ThreadsTextKind } from '../../core/threads-kinds.ts'
 import type { TargetItem } from './calendar'
 
 export { FACEBOOK_FORMAT } from '../../lib/platforms.ts'
@@ -82,6 +83,11 @@ export function editableText(t: Pick<Target, 'platform' | 'options'>): { key: Te
   const e = P.sheet.edit
   if (e.locked?.(t.options || {})) return null
   return { key: platformDef(t.platform).editKey, label: e.label, max: e.max }
+}
+/** Cible Threads d'un sondage, d'un texte long ou d'un fil encore programmée : sa nature (choix, texte long ou suites
+ *  modifiables avec le texte), sinon null. */
+export function threadsKindEditOf(item: { platform: string; status?: string }, kind: string | null | undefined): ThreadsTextKind | null {
+  return item.platform === 'threads' && item.status === 'SCHEDULED' && kind && isThreadsTextKind(kind) ? kind : null
 }
 /** Le texte modifiable s'écrit-il sur plusieurs lignes ? (non pour un titre YouTube) */
 export const editMultiline = (platform: string) => appPlatform(platform)?.sheet.edit.multiline ?? true

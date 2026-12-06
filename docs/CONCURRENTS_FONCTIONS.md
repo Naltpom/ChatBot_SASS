@@ -17,7 +17,7 @@ datée).
 |---|---|---|
 | Archivage automatique de chaque vidéo publiée dans Google Drive | 🟢 | Repurpose.io seulement (Drive/Dropbox en destination) ; chez les autres, Drive sert à importer |
 | Partage d'un post Threads en story Instagram | 🟢 | Publer seulement |
-| Sondage Threads | ⚪ (droits OK, à coder) | **aucun** : premier à le faire |
+| Sondage Threads | 🟢 | **aucun** : premier à le faire |
 | Réponse par mot-clé (commentaire → message privé) avec lien suivi par personne | 🟢 Instagram | Metricool (option Flows payante, sans suivi par personne), Vista Social (80 $/mois), Hootsuite (199 €/mois, mot-clé non précisé) |
 | Commentaires Threads dans la boîte de réception | 🟢 | Buffer ; payant chez Hootsuite, Planable, Agorapulse, Swello, Iconosquare ; absent chez Metricool et Later |
 | Statistiques Threads | 🟢 | Buffer ; payant chez Later, Hootsuite, Swello, Publer, Vista Social ; absent chez Agorapulse |
@@ -30,7 +30,7 @@ datée).
 | Photo, carrousel et story Instagram | ⚪ droits OK, pas codé | 8 à 9 outils sur 11 | 48 |
 | Carrousel photo TikTok | 🟡 audit TikTok | Metricool (≤ 35), Buffer, Iconosquare, Publer, Repurpose.io ; payant chez Later, Vista Social | 48 |
 | Story Facebook | ⚪ | Metricool, Buffer, Publer, Repurpose.io ; payant chez Hootsuite, Agorapulse | 48 |
-| Fil Threads | ⚪ | Metricool (≤ 80 posts, gratuit), Buffer (≤ 25), Publer (payant) | 49 |
+| Fil Threads | 🟢 | Metricool (≤ 80 posts, gratuit), Buffer (≤ 25), Publer (payant) | 49 |
 | Premier commentaire programmé | absent (la routine sait commenter, pas l'interface) | quasiment tous (souvent payant) | 56 |
 | Lien en bio | absent | gratuit chez Buffer, Publer, Repurpose.io ; payant ailleurs | 52 |
 | Assistant IA / MCP | codé, désactivé (`CM_MCP_ENABLED`) | gratuit chez Metricool et Buffer ; payant chez Hootsuite, Planable, Iconosquare, Publer, Vista Social | — |
@@ -44,7 +44,7 @@ présenter comme un avantage.
 ## Ce que personne ne prouve
 
 Sondage Threads, collaborateurs TikTok / YouTube / Threads, story TikTok, photo et carrousel YouTube, miniature Threads.
-Seul le **sondage Threads** est possible par l'API (les autres n'existent pas par API) : c'est l'avance à prendre.
+Seul le **sondage Threads** est possible par l'API (les autres n'existent pas par API) : cm le fait.
 
 ## Prix d'entrée relevés (4/12/2026)
 

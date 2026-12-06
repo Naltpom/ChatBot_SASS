@@ -16,6 +16,7 @@ import { getIdentity, type Identity } from './api/parcours'
 import { t } from './i18n'
 import { disablePush } from './webpush'
 import { forgetGoogleAuto } from './components/GoogleButton'
+import { useChanged } from './hooks'
 
 const useClientLayoutEffect = typeof document === 'undefined' ? useEffect : useLayoutEffect
 
@@ -126,9 +127,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [identity, setIdentity] = useState<Identity | null>(null)
   const leaving = useRef(false)
 
-  const refresh = useCallback(async () => {
-    try {
-      const m = await getMe()
+  const refresh = useCallback(() => getMe()
+    .then(async m => {
       leaving.current = false
       const l = await getLaunchMe().catch(() => null)
       setLaunch(l)
@@ -144,13 +144,14 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       const [c, s] = await Promise.all([getConfig(), getSpaces()])
       setConfig(c)
       setSpaces(s)
-    } catch {
+    })
+    .catch(() => {
       setMe(null)
       setLaunch(null)
-    } finally {
+    })
+    .finally(() => {
       setReady(true)
-    }
-  }, [])
+    }), [])
 
   const reloadLaunch = useCallback(async () => {
     try {
@@ -171,30 +172,30 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, [refresh])
 
   const blocked = launch?.access === 'waitlist' || launch?.access === 'maintenance' || launch?.access === 'provisional'
+  const readGroups = useCallback(() => Promise.all([
+    getGroups(ALL), getAccounts(ALL).catch(() => null), getCapabilities().catch(() => null),
+    getInvitations().catch(() => []),
+  ]).then(([g, got, cp, inv]) => {
+    setGroups(g)
+    // Liste illisible (réseau) : on ne conclut pas « aucun compte » (les pages afficheraient « Connecter un compte »).
+    const a = got ?? [] as Account[]
+    setAccounts(a)
+    setAccountsReady(got != null)
+    setCaps(cp)
+    setInvitationList(inv)
+    setSelState(cur => {
+      const next = {
+        groups: cur.groups.filter(id => g.some(x => x.id === id)),
+        account: cur.account && a.some(x => `${x.platform}:${x.id}` === cur.account) ? cur.account : null,
+      }
+      if (next.groups.length !== cur.groups.length || next.account !== cur.account) writeSel(next)
+      return next
+    })
+  }).catch(() => { setGroups([]) }), [])
   const reloadGroups = useCallback(async () => {
     if (!me || blocked || identity?.blocked_until) { setGroups([]); setAccountsReady(false); return }
-    try {
-      const [g, got, cp, inv] = await Promise.all([
-        getGroups(ALL), getAccounts(ALL).catch(() => null), getCapabilities().catch(() => null),
-        getInvitations().catch(() => []),
-      ])
-      setGroups(g)
-      // Liste illisible (réseau) : on ne conclut pas « aucun compte » (les pages afficheraient « Connecter un compte »).
-      const a = got ?? [] as Account[]
-      setAccounts(a)
-      setAccountsReady(got != null)
-      setCaps(cp)
-      setInvitationList(inv)
-      setSelState(cur => {
-        const next = {
-          groups: cur.groups.filter(id => g.some(x => x.id === id)),
-          account: cur.account && a.some(x => `${x.platform}:${x.id}` === cur.account) ? cur.account : null,
-        }
-        if (next.groups.length !== cur.groups.length || next.account !== cur.account) writeSel(next)
-        return next
-      })
-    } catch { setGroups([]) }
-  }, [me, blocked, identity?.blocked_until])
+    await readGroups()
+  }, [me, blocked, identity?.blocked_until, readGroups])
 
   // Session perdue (401 sur un appel, voir api.ts) : une seule fois, on oublie la session ; les routes renvoient
   // alors vers /connexion?suite=<la page>, qui y ramène après la connexion.
@@ -221,7 +222,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       setAppUrl(c.app_url)
     }).catch(() => {})
   }, [refresh])
-  useEffect(() => { reloadGroups() }, [reloadGroups, spaces])
+  const groupsInputsChanged = useChanged(me, blocked, identity?.blocked_until, spaces)
+  if (groupsInputsChanged && (!me || blocked || identity?.blocked_until)) { setGroups([]); setAccountsReady(false) }
+  useEffect(() => { if (me && !blocked && !identity?.blocked_until) readGroups() }, [me, blocked, identity?.blocked_until, readGroups, spaces])
 
   const byKey = useMemo(() => new Map(accounts.map(a => [`${a.platform}:${a.id}`, a])), [accounts])
   const orgOf = useCallback((platform: string, id: number) => byKey.get(`${platform}:${id}`)?.org_id ?? null, [byKey])
@@ -306,10 +309,13 @@ export function useLoad<T>(fn: (scope: Scope) => Promise<T>, deps: unknown[] = [
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [tick, setTick] = useState(0)
-  useEffect(() => {
-    let alive = true
+  const keyChanged = useChanged(key, tick)
+  if (keyChanged) {
     setLoading(true)
     if (cache.has(key)) setData(cache.get(key) as T)
+  }
+  useEffect(() => {
+    let alive = true
     fn(scope).then(d => { cache.set(key, d); if (alive) { setData(d); setError(null) } })
       .catch(e => { if (alive) setError(e?.message || t('Erreur')) })
       .finally(() => { if (alive) setLoading(false) })

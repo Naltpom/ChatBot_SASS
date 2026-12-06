@@ -126,7 +126,7 @@ const EN: Record<string, string> = {
   // Natures Threads (badges du planning)
   'Sondage': 'Poll',
   'Texte long': 'Long text',
-  'Fil de posts': 'Thread',
+  'Fil de posts': 'Thread of posts',
 }
 
 export default EN

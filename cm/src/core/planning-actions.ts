@@ -421,8 +421,9 @@ export function fetchedKind(v: { thumbnail_url?: string | null; duration_sec?: n
   return v && (v.thumbnail_url || v.duration_sec) ? 'video' : null
 }
 
+const TEXT_KIND_BADGE = { poll: 'Sondage', long_text: 'Texte long', thread: 'Fil de posts' } as const
 /** Aperçu du média d'une publication (fiche, cartes) :
- *  - 'video' : miniature + bouton lecture (comme aujourd'hui) ;
+ *  - 'video' : miniature + bouton lecture ;
  *  - 'image' : l'image elle-même (/api/cm/posts/{id}/thumbnail rend l'image, ou la 1re d'un carrousel), sans
  *    bouton lecture ; `badge` « Image » / « Carrousel » ;
  *  - 'text' : pavé avec le début du texte (`excerpt`), jamais d'icône vidéo ; badge « Texte », « Sondage »,
@@ -432,7 +433,6 @@ export function fetchedKind(v: { thumbnail_url?: string | null; duration_sec?: n
  *  `kind` inconnu : plateforme vidéo seulement (registre `kinds`) → 'video' ; sinon (Threads, Facebook) image si
  *  `thumb` est une vraie image, sinon texte, sinon logo. Vidéo relevée hors Chapote : passer d'abord par fetchedKind
  *  (sa miniature est celle d'une vidéo, pas une image). */
-const TEXT_KIND_BADGE = { poll: 'Sondage', long_text: 'Texte long', thread: 'Fil de posts' } as const
 export interface MediaPreview { look: 'video' | 'image' | 'text' | 'logo'; badge: string | null; excerpt: string | null; playable: boolean }
 export function mediaPreview(x: { kind?: string | null; platform?: string | null; thumb?: string | null; text?: string | null; itemCount?: number | null }): MediaPreview {
   const excerpt = textExcerpt(x.text)

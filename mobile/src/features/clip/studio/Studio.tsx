@@ -9,6 +9,7 @@ import { GestureDetector, usePanGesture } from 'react-native-gesture-handler'
 import { costUsd, fmtTime, fmtUsd, type Candidate, type Clip, type Job, type Platform9x16, type Word } from '../../../core/clip.ts'
 import { CLIP_STATE, DEFAULT_PLACEMENT, LOCKED, clampBounds, newMoment, nextClipId, nextDraft, payload } from '../../../core/clip-editor.ts'
 import { t } from '../../../lib/i18n'
+import { useChangedOrMount } from '../../../lib/hooks'
 import { Button, Empty, Msg, Row, Seg, Txt } from '../../../ui/kit'
 import { space, useTheme } from '../../../ui/theme'
 import { Pill } from '../../admin/ui'
@@ -81,11 +82,12 @@ export function Studio({ job, settings, onJob, footer }: StudioProps) {
   const locked = !!clip && LOCKED.has(clip.status)
   const editable = !readOnly && !!clip && !locked
 
-  useEffect(() => {
+  const selChanged = useChangedOrMount(sel)
+  if (selChanged) {
     setModeRaw('clip'); setTool('none'); setCandidates([]); setShowRender(true)
     const ls = clip?.composition?.layers || []
     setLayer(ls.at(-1)?.id || null)
-  }, [sel]) // eslint-disable-line react-hooks/exhaustive-deps -- clip lu au changement de sel seulement : une relecture du clip ne réinitialise ni l'outil ni le calque choisis
+  }
 
   const seek = useCallback((at: number) => {
     const v = Math.max(0, Math.min(at, duration || at))

@@ -6,6 +6,7 @@ import { Link } from 'react-router-dom'
 import { getVideoAnalytics } from '../api'
 import { num } from '../format'
 import { t } from '../i18n'
+import { useChangedOrMount } from '../hooks'
 import { TRAFFIC_LABEL, biggestDrop, fmtSeconds, relativeLevel, retentionPath, type VideoAnalytics } from '../youtube-analytics'
 import { Icon, Skeleton } from './ui'
 
@@ -15,11 +16,16 @@ export function YouTubeAnalytics({ videoId, duration }: { videoId: number; durat
   const [a, setA] = useState<VideoAnalytics | null>(null)
   const [err, setErr] = useState('')
   const [loading, setLoading] = useState(false)
-  const load = (refresh = false) => {
-    setLoading(true); setErr('')
+  const request = (refresh: boolean) => {
     getVideoAnalytics(videoId, refresh).then(setA).catch(e => setErr((e as Error).message)).finally(() => setLoading(false))
   }
-  useEffect(() => { setA(null); load() }, [videoId]) // eslint-disable-line react-hooks/exhaustive-deps -- load, recréée à chaque rendu, lit videoId, déjà dans le tableau
+  const load = (refresh = false) => {
+    setLoading(true); setErr('')
+    request(refresh)
+  }
+  const videoChanged = useChangedOrMount(videoId)
+  if (videoChanged) { setA(null); setLoading(true); setErr('') }
+  useEffect(() => { request(false) }, [videoId]) // eslint-disable-line react-hooks/exhaustive-deps -- request, recréée à chaque rendu, lit videoId, déjà dans le tableau
 
   return (
     <section className="col" style={{ gap: 10 }} aria-labelledby="t-yta">

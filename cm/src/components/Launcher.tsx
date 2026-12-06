@@ -13,6 +13,7 @@ import {
   type AppId, type AppsPrefs,
 } from '../core/apps.ts'
 import { useSession } from '../session'
+import { useChanged } from '../hooks'
 import { t } from '../i18n'
 import { Icon, Sheet } from './ui'
 
@@ -153,7 +154,8 @@ export function Launcher({ variant, current, unread }: { variant: 'side' | 'head
   const { save } = useAppsPrefs()
   const [open, setOpen] = useState(false)
   const box = useRef<HTMLDivElement>(null)
-  useEffect(() => { setOpen(false) }, [pathname])
+  const pageChanged = useChanged(pathname)
+  if (pageChanged) setOpen(false)
   useEffect(() => {
     if (!open || variant !== 'side') return
     const close = (e: MouseEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false) }

@@ -40,12 +40,12 @@ export function demoChoiceText(c: { nets: Platform[]; when: When }) {
 const reduced = () => typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
 
 export default function Demo({ autoOnly = false }: { autoOnly?: boolean }) {
-  const [nets, setNets] = useState<Platform[]>([])
-  const [when, setWhen] = useState<When | null>(null)
-  const [screen, setScreen] = useState<'compose' | 'planning'>('compose')
-  const [status, setStatus] = useState<Record<string, Status>>({})
-  const [clock, setClock] = useState('')
-  const [done, setDone] = useState(false)
+  const [nets, setNets] = useState<Platform[]>(() => (reduced() ? ['tiktok', 'youtube', 'instagram'] : []))
+  const [when, setWhen] = useState<When | null>(() => (reduced() ? 'soir' : null))
+  const [screen, setScreen] = useState<'compose' | 'planning'>(() => (reduced() ? 'planning' : 'compose'))
+  const [status, setStatus] = useState((): Record<string, Status> => (reduced() ? { tiktok: 'ok', youtube: 'ok', instagram: 'ok' } : {}))
+  const [clock, setClock] = useState(() => (reduced() ? '18:30' : ''))
+  const [done, setDone] = useState(() => Boolean(reduced()))
   const [tap, setTap] = useState('')            // élément « touché » par la lecture automatique (effet d'onde)
   const [user, setUser] = useState(false)       // le visiteur a pris la main
   const timers = useRef<number[]>([])
@@ -84,11 +84,7 @@ export default function Demo({ autoOnly = false }: { autoOnly?: boolean }) {
   }, [reset, run])
 
   useEffect(() => {
-    if (reduced()) {   // état final, sans mouvement
-      setNets(['tiktok', 'youtube', 'instagram']); setWhen('soir'); setScreen('planning'); setClock('18:30')
-      setStatus({ tiktok: 'ok', youtube: 'ok', instagram: 'ok' }); setDone(true)
-      return
-    }
+    if (reduced()) return   // état final, sans mouvement
     const el = root.current
     if (!el || !('IntersectionObserver' in window)) { visible.current = true; autoplay(); return clear }
     const io = new IntersectionObserver(([e]) => {

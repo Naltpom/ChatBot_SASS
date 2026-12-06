@@ -120,14 +120,14 @@ cm/src/
 mobile/src/
   app/                          expo-router : routes MINCES uniquement
     _layout.tsx                 Stack racine ; Stack.Screen générés depuis APPS[].screens
-    (tabs)/_layout.tsx index.tsx stats.tsx publish.tsx drafts.tsx clip.tsx inbox.tsx comments.tsx keyword.tsx
-           messages.tsx assistant.tsx library.tsx
+    (tabs)/_layout.tsx index.tsx stats.tsx publish.tsx drafts.tsx clip.tsx chain.tsx inbox.tsx comments.tsx
+           keyword.tsx messages.tsx assistant.tsx library.tsx
     (content)/new.tsx post/[id].tsx asset/[id].tsx storage.tsx setup/drive.tsx setup/first-video.tsx videos.tsx
               video/[id].tsx
     (espace)/accounts.tsx account-sheet/[key].tsx people.tsx settings/… activity.tsx whats-new.tsx
     (admin)/admin/…
     (clip)/clip/[id].tsx
-    (chain)/chain/index.tsx
+    (chain)/chain/[id].tsx chain/edit.tsx
     login.tsx auth.tsx oauth-return.tsx +native-intent.tsx onboarding.tsx welcome.tsx join.tsx …
   core/                         COPIE GÉNÉRÉE de shared/cm-core
   lib/                          socle technique : http.ts session.tsx auth.ts route-logic.ts push.ts upload.ts
@@ -275,13 +275,16 @@ table de titres) ; `Layout.tsx` et `Launcher.tsx` lisent `nav` par zone (`main`,
 // mobile/src/apps/chain/manifest.ts
 export default defineApp({
   ...CHAIN, icon: 'bolt', home: '/chain',
-  screens: [{ name: '(chain)/chain/index', options: { title: 'Chaînes' } }],
-  tabs: [], notifKinds: { chain_failed: { icon: 'bolt' } }, i18n: [rulesEn],
+  screens: [{ name: '(chain)/chain/[id]', options: { title: 'Automatisation' } },
+    { name: '(chain)/chain/edit', options: { title: 'Automatisation' } }],
+  tabs: [{ name: 'chain', href: '/chain', label: 'Automatisations', icon: 'bolt' }],
+  notifKinds: { chain_failed: { icon: 'bolt' } }, i18n: [rulesEn],
 })
 ```
 
 Metro n'a pas de glob : écrans et dictionnaires passent par des imports explicites dans le manifeste. Les `tabs` d'une
-app sont des routes du groupe `(tabs)` et forment sa barre du bas ; une app sans `tabs` (Chain) s'ouvre en écran posé.
+app sont des routes du groupe `(tabs)` et forment sa barre du bas (l'Assistant en dernier) ; ses `screens` s'ouvrent
+par-dessus, sans barre, avec une flèche retour.
 
 ### API
 
@@ -491,10 +494,10 @@ mobile : `npm run typecheck`, `npm test`, `npm run i18n:check` ; cm et mobile : 
     `mobile/src/lib/unread.ts`, `mobile/src/lib/unread-store.ts` (+ test), `mobile/src/i18n/en/apps.ts`,
     `mobile/src/lib/i18n.ts`. Le lanceur est dans `features/apps/` et non dans `ui/` : il lit la session.
 - Chaque app disponible compte pour une, Content et Community en font deux : lanceur dès deux apps. Clip visible de
-  qui a `app_clip` ; Chain visible quand `app_chain` est ouverte (admins de CM par défaut). Chain n'a qu'un écran
-  « bientôt », sans API (moteur : étape 14).
+  qui a `app_clip` ; Chain visible quand `app_chain` est ouverte (admins de CM par défaut). Chain a sa liste
+  d'automatisations, leur fiche et l'éditeur, sur l'API `/api/cm/chain/…` (moteur : étape 14).
 - Même cadre pour toutes les apps : en-tête tuile ▾ du lanceur, titre, puce « Afficher » là où elle sert, cloche,
-  avatar. Une barre du bas par app dans l'app (Chain : écran posé tant que sa barre n'existe pas), un menu par app sur
+  avatar. Une barre du bas par app dans l'app (Chain : Automatisations · Assistant), un menu par app sur
   le site ; un seul groupe d'onglets `(tabs)` pour toutes les apps (groupes `(content)`, `(clip)`… des écrans posés :
   étapes 7 et 10).
 - Une app de la maison retirée (`app_content` ou `app_community`) : ses écrans et sa ligne du lanceur disparaissent ;

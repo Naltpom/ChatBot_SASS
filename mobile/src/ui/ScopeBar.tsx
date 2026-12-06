@@ -3,7 +3,7 @@
 // (Activité) et l'avatar, qui ouvre la feuille « Moi » (réseaux, partage, réglages, aide, et Bibliothèque quand
 // Content est disponible).
 import { useRouter } from 'expo-router'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { Pressable, View } from 'react-native'
 import { acceptInvitation, declineInvitation, PLATFORM_LABEL, type Invitation } from '../lib/api'
 import { listTools, SECTION_PAGE } from '../features/accounts/logic'
@@ -16,6 +16,7 @@ import { Avatar, Button, Card, Chip, Icon, IconButton, Label, Row, SearchField, 
 import { space, useTheme } from './theme'
 import { showDialog } from './dialog'
 import { t } from '../lib/i18n'
+import { useChanged } from '../lib/hooks'
 import { GroupAvatar, GroupAvatarOf } from './GroupAvatar'
 import { launcherHas } from '../core/apps.ts'
 
@@ -150,7 +151,8 @@ export function ScopeSheet({ visible, onClose }: { visible: boolean; onClose: ()
   // Même règle que Comptes : recherche dès 15 comptes ; au-delà de 50, rendu par tranches de 50 (« Afficher plus »).
   const tools = listTools(accounts.length)
   const [limit, setLimit] = useState(SECTION_PAGE)
-  useEffect(() => { setLimit(SECTION_PAGE) }, [needle, visible])
+  const searchChanged = useChanged(needle, visible)
+  if (searchChanged) setLimit(SECTION_PAGE)
   const shown = matching.slice(0, limit)
   const isAll = !sel.length || sel[0] === 'all'
   const groupSel = sel.filter(t => t.includes('group:'))

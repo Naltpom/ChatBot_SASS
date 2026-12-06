@@ -21,6 +21,7 @@ import {
 } from '../../lib/api-partage'
 import { useSession } from '../../lib/session'
 import { t } from '../../lib/i18n'
+import { useChangedOrMount } from '../../lib/hooks'
 import { showDialog } from '../../ui/dialog'
 import { Avatar, Button, Chip, Field, GroupDot, Label, Msg, PlatformLogo, Row, SearchField, Sheet, Seg, Skeleton, Txt } from '../../ui/kit'
 import { space, useTheme } from '../../ui/theme'
@@ -118,7 +119,8 @@ export function AccountChecklist({ accounts, picked, onChange }: { accounts: Acc
   // Rendu par tranches de 50 (liste filtrée, ou section ouverte), comme Comptes ; « Tout cocher » et la case d'une
   // section valent toujours pour toute la liste, pas seulement ce qui est affiché.
   const [limit, setLimit] = useState<Record<string, number>>({})
-  useEffect(() => { setLimit(l => ({ ...l, flat: SECTION_PAGE })) }, [q, platform])
+  const filterChanged = useChangedOrMount(q, platform)
+  if (filterChanged) setLimit(l => ({ ...l, flat: SECTION_PAGE }))
   const paged = (key: string, list: Account[], sk = '') => {
     const max = limit[key] ?? SECTION_PAGE
     return (

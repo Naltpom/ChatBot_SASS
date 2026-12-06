@@ -1,11 +1,18 @@
 // Chain Maker : éditeur d'une automatisation (?id= pour la modifier, ?modele= pour partir d'un modèle).
-import { useLocalSearchParams } from 'expo-router'
+import { Stack, useLocalSearchParams } from 'expo-router'
 import { EditorScreen } from '../../features/chain/editor/EditorScreen'
 import { ruleIdParam } from '../../features/chain/editor/editor-logic.ts'
-import { useChainAccess } from '../../features/chain/RulesScreen'
+import { useChainAccess, useChainBackTitle } from '../../features/chain/RulesScreen'
 
 export default function ChainEdit() {
   const open = useChainAccess()
+  const backTitle = useChainBackTitle()
   const { id, modele } = useLocalSearchParams<{ id?: string; modele?: string }>()
-  return open ? <EditorScreen id={ruleIdParam(id)} modele={modele || undefined} /> : null
+  if (!open) return null
+  return (
+    <>
+      <Stack.Screen options={{ headerBackTitle: backTitle }} />
+      <EditorScreen id={ruleIdParam(id)} modele={modele || undefined} />
+    </>
+  )
 }

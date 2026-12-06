@@ -473,6 +473,21 @@ async def test_web_link_logs_browser_into_app_account(pg_session, cmenv):
 
 @pytest.mark.real_db
 @pytest.mark.asyncio
+async def test_web_link_accepts_twitch_authorize_host_only(pg_session, cmenv):
+    a = await _user(pg_session, "a@t.dev")
+    await pg_session.commit()
+    async with Client(pg_session) as c:
+        h = c.as_(a)
+        r = await h.post("/api/cm/mobile/web-link",
+                         json={"next": "https://id.twitch.tv/oauth2/authorize?client_id=x&state=abc"})
+        assert r.status_code == 200, r.text
+        for bad in ("https://www.twitch.tv/login", "https://id.twitch.tv.evil.test/oauth2/authorize",
+                    "http://id.twitch.tv/oauth2/authorize", "https://id.twitch.tv:8443/oauth2/authorize"):
+            assert (await h.post("/api/cm/mobile/web-link", json={"next": bad})).status_code == 400, bad
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
 async def test_identity_terms_and_min_age(pg_session, cmenv):
     from datetime import date
     a = await _user(pg_session, "a@t.dev")
