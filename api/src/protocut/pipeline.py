@@ -694,14 +694,18 @@ def _review_clip(job: Job, cid: str, key: str, model: str) -> None:
     from . import review
     j = job.get()
     clip = next(c for c in j["clips"] if c["id"] == cid)
+    words = (store.read_json(job.id, "transcript.json", {}) or {}).get("words") or []
     prev = clip.get("ai_review") or {}
     if not prev.get("pending"):
-        first, usage = review.ask(key, model, clip, j, _clip_images(job, clip))
+        first, usage = review.ask(key, model, clip, j, _clip_images(job, clip), words)
         costs.record("relecture", usage, job.id)
         if first["ok"]:
             _put_review(job, cid, {"ok": True, "problems": [], "fixed": False, "reviews": 1, "changes": {}})
             return
-        patch = review.fix_patch(clip, first["fix"], first["problems"])
+        ratio = (j.get("media") or {}).get("width", 16) / max((j.get("media") or {}).get("height", 9), 1)
+        safe = framing.safe_framing((clip.get("ai_settings") or {}).get("facecam"), ratio)
+        patch = framing.topic_fix(clip, review.fix_patch(clip, first["fix"], first["problems"], safe),
+                                  first["problems"], safe)
         if not patch:
             _put_review(job, cid, {"ok": False, "problems": first["problems"], "fixed": False, "reviews": 1, "changes": {}})
             return
@@ -716,7 +720,7 @@ def _review_clip(job: Job, cid: str, key: str, model: str) -> None:
     if clip.get("status") != "done":
         _put_review(job, cid, {**done, "error": clip.get("error") or "Nouveau rendu raté."})
         return
-    second, usage = review.ask(key, model, clip, j, _clip_images(job, clip))
+    second, usage = review.ask(key, model, clip, j, _clip_images(job, clip), words)
     costs.record("relecture", usage, job.id)
     _put_review(job, cid, {**done, "ok": second["ok"], "problems": second["problems"], "reviews": 2})
 

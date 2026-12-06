@@ -4,6 +4,9 @@ des réglages choisis par l'IA et cadrage sûr quand le montage par calques n'a 
 Un recadrage (auto, center, left, right) garde une bande verticale de la source : « auto » suit le plus grand visage,
 donc la facecam, et ce dont on parle à l'écran sort du cadre. Un clip facecam passe donc en montage par calques.
 
+La relecture qui signale `topic_offscreen` (ce dont on parle n'est sur aucune image) sur un recadrage le corrige sans
+autre appel à Claude : montage par calques du clip s'il en a un, sinon cadrage sûr.
+
 Signal facecam d'un clip (`clip.ai_settings.facecam`) : {"value": bool, "reason": str, "boxes": [[x, y, w, h], …]}
 (boîtes du visage repéré, en parts de l'image, seulement quand le repérage l'a vu).
 """
@@ -121,3 +124,16 @@ def fallback(clip: dict, ratio: float, error: str) -> dict:
     patch = safe_framing((clip.get("ai_settings") or {}).get("facecam"), ratio)
     template = (patch.get("composition") or {}).get("template")
     return {**patch, "montage_fallback": {"layout": patch["layout"], "template": template, "error": error[:300]}}
+
+
+def topic_fix(clip: dict, patch: dict, problems: list[dict], safe: dict) -> dict:
+    """Correction de la relecture (`patch`, review.fix_patch) complétée pour un problème `topic_offscreen` : si le clip
+    reste en recadrage (GUARDED_FRAMINGS) après `patch`, il passe sur ses calques s'il en a, sinon sur `safe` (champs de
+    safe_framing). Rend le patch complété, `patch` lui-même si rien ne change."""
+    if not any(p.get("kind") == "topic_offscreen" for p in problems):
+        return patch
+    if patch.get("layout", clip.get("layout") or "auto") not in GUARDED_FRAMINGS:
+        return patch
+    if (clip.get("composition") or {}).get("layers"):
+        return {**patch, "layout": "compose"}
+    return {**patch, **safe}

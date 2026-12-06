@@ -157,3 +157,31 @@ def test_fallback_notes_layout_template_and_error():
     assert patch["montage_fallback"] == {"layout": "compose", "template": "facecam_haut", "error": "x" * 300}
     assert framing.fallback({"id": "c2"}, 16 / 9, "raté")["montage_fallback"] == \
         {"layout": "blur", "template": None, "error": "raté"}
+
+
+# --------------------------------------------------------------------------- correction de topic_offscreen (CA7)
+
+TOPIC = [{"kind": "topic_offscreen", "detail": "On parle du jeu, seule la facecam est à l'image."}]
+SAFE = {"layout": "compose", "composition": {"template": "facecam_haut", "layers": [{"id": "l1"}, {"id": "l2"}]}}
+
+
+@pytest.mark.parametrize("layout", ["auto", "center", "left", "right"])
+def test_topic_offscreen_on_a_crop_takes_the_safe_framing(layout):
+    assert framing.topic_fix({"layout": layout}, {}, TOPIC, SAFE) == SAFE
+    assert framing.topic_fix({"layout": layout}, {"sub_bottom": 0.6}, TOPIC, {"layout": "blur"}) == \
+        {"sub_bottom": 0.6, "layout": "blur"}
+
+
+def test_topic_offscreen_on_a_crop_uses_the_clip_layers_first():
+    clip = {"layout": "auto", "composition": {"layers": [{"id": "l1"}]}}
+    assert framing.topic_fix(clip, {}, TOPIC, SAFE) == {"layout": "compose"}
+
+
+@pytest.mark.parametrize("clip, patch, problems", [
+    ({"layout": "blur"}, {}, TOPIC),                                   # vidéo entière déjà
+    ({"layout": "compose", "composition": {"layers": [{"id": "l1"}]}}, {}, TOPIC),
+    ({"layout": "auto"}, {"layout": "blur"}, TOPIC),                   # la correction de Claude quitte le recadrage
+    ({"layout": "auto"}, {}, [{"kind": "face_cut", "detail": "Visage coupé."}]),
+], ids=["blur", "calques", "fix-blur", "autre-probleme"])
+def test_topic_fix_leaves_other_cases_alone(clip, patch, problems):
+    assert framing.topic_fix(clip, patch, problems, SAFE) == patch
