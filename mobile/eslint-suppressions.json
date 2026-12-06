@@ -1,41 +1,12 @@
 {
-  "src/app/(tabs)/drafts.tsx": {
-    "react-hooks/purity": {
-      "count": 1
-    }
-  },
   "src/app/(tabs)/index.tsx": {
     "no-restricted-imports": {
-      "count": 1
-    }
-  },
-  "src/app/new.tsx": {
-    "@eslint-community/eslint-comments/require-description": {
-      "count": 1
-    },
-    "react-hooks/purity": {
-      "count": 1
-    },
-    "react-hooks/use-memo": {
       "count": 1
     }
   },
   "src/app/setup/done.tsx": {
     "no-restricted-imports": {
       "count": 1
-    }
-  },
-  "src/features/accounts/components.tsx": {
-    "react-hooks/purity": {
-      "count": 1
-    }
-  },
-  "src/features/planning/FramePicker.tsx": {
-    "react-hooks/immutability": {
-      "count": 1
-    },
-    "react-hooks/refs": {
-      "count": 4
     }
   },
   "src/ui/LaunchCover.tsx": {
@@ -45,9 +16,6 @@
   },
   "src/ui/dialog.tsx": {
     "no-restricted-imports": {
-      "count": 1
-    },
-    "react-hooks/set-state-in-effect": {
       "count": 1
     }
   },
