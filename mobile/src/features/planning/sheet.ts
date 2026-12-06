@@ -84,10 +84,21 @@ export function editableText(t: Pick<Target, 'platform' | 'options'>): { key: Te
   if (e.locked?.(t.options || {})) return null
   return { key: platformDef(t.platform).editKey, label: e.label, max: e.max }
 }
-/** Cible Threads d'un sondage, d'un texte long ou d'un fil encore programmée : sa nature (choix, texte long ou suites
+/** Modification d'une cible pas encore partie, comme PATCH /targets/{id} l'accepte : programmée (heure et texte) ou
+ *  brouillon (texte seul : son heure se choisit en programmant le brouillon), sinon null. `can_edit` ne suffit pas :
+ *  il vaut aussi pour une cible confiée à la routine, que l'API refuse de modifier. */
+export function targetEditMode(item: { status?: string }): 'scheduled' | 'draft' | null {
+  return item.status === 'SCHEDULED' ? 'scheduled' : item.status === 'DRAFT' ? 'draft' : null
+}
+/** Corps de PATCH /targets/{id} hors sondage, texte long et fil : heure (aucune pour un brouillon) et texte modifiable. */
+export function targetTextPatch(when: Date | null, edit: { key: string } | null, text: string):
+  { scheduled_at?: string; options?: Record<string, unknown> } {
+  return { ...(when ? { scheduled_at: when.toISOString() } : {}), ...(edit ? { options: { [edit.key]: text } } : {}) }
+}
+/** Cible Threads d'un sondage, d'un texte long ou d'un fil encore modifiable : sa nature (choix, texte long ou suites
  *  modifiables avec le texte), sinon null. */
 export function threadsKindEditOf(item: { platform: string; status?: string }, kind: string | null | undefined): ThreadsTextKind | null {
-  return item.platform === 'threads' && item.status === 'SCHEDULED' && kind && isThreadsTextKind(kind) ? kind : null
+  return item.platform === 'threads' && targetEditMode(item) && kind && isThreadsTextKind(kind) ? kind : null
 }
 /** Le texte modifiable s'écrit-il sur plusieurs lignes ? (non pour un titre YouTube) */
 export const editMultiline = (platform: string) => appPlatform(platform)?.sheet.edit.multiline ?? true

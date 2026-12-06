@@ -157,8 +157,8 @@ type Fmt = (n: number) => string
 
 /** Problèmes bloquants, en général puis par compte. */
 export function problems(s: ComposeState, config: Config | null, now = Date.now(), fmtSize: Fmt = b => `${b} o`,
-  fmtDuration: Fmt = sec => `${sec} s`): string[] {
-  const p = stepProblems(s, config, now, fmtSize, fmtDuration)
+  fmtDuration: Fmt = sec => `${sec} s`, fmtNumber: Fmt = String): string[] {
+  const p = stepProblems(s, config, now, fmtSize, fmtDuration, fmtNumber)
   return [...p.content.slice(0, 2), ...p.targets.slice(0, 2), ...p.content.slice(2), ...p.targets.slice(2), ...p.options]
 }
 
@@ -176,14 +176,14 @@ export function accountProblems(a: Account, s: Pick<ComposeState, 'opts' | 'crea
 
 /** Problèmes rangés par étape du parcours : 1 contenu, 2 comptes et heure, 3 réglages par réseau. */
 export function stepProblems(s: ComposeState, config: Config | null, now = Date.now(), fmtSize: Fmt = b => `${b} o`,
-  fmtDuration: Fmt = sec => `${sec} s`): { content: string[]; targets: string[]; options: string[] } {
+  fmtDuration: Fmt = sec => `${sec} s`, fmtNumber: Fmt = String): { content: string[]; targets: string[]; options: string[] } {
   const content: string[] = [], targets: string[] = [], out: string[] = []
   const kind = s.kind || 'video'
   if (kind === 'carousel') {
     const [min, max] = carouselRange(config), n = s.items || 0
     if (n < min || n > max) content.push(`Choisissez de ${min} à ${max} images ou vidéos.`)
   } else if (isThreadsTextKind(kind)) {
-    if (s.threads) content.push(...threadsKindProblemTexts(kind, s.caption || '', s.threads, threadsKindLimits(config)))
+    if (s.threads) content.push(...threadsKindProblemTexts(kind, s.caption || '', s.threads, threadsKindLimits(config), fmtNumber))
   } else if (!s.hasVideo && kind !== 'text') {
     content.push(kind === 'image' ? 'Choisissez une image.' : kind === 'audio' ? 'Choisissez un son (MP3 ou M4A).' : 'Choisissez une vidéo.')
   }
@@ -316,9 +316,9 @@ export const titleFromFile = (name: string) => name.replace(/\.[^.]+$/, '').slic
 /** Ce qui partira sur un compte, ligne par ligne (fenêtre de validation avant de planifier). */
 export function recapOf(a: Pick<Account, 'platform'>, o: Opts, common: { title: string; caption: string },
   extra: { privacyLabel?: (v: string) => string; coverImage?: boolean; fmtMs?: (ms: number) => string; kind?: PostKind
-    threads?: ThreadsKindState; config?: Config | null } = {}): [string, string][] {
+    threads?: ThreadsKindState; config?: Config | null; fmtNumber?: (n: number) => string } = {}): [string, string][] {
   const kind = extra.kind || 'video'
   const rows = composerOf(a.platform).recap(withoutOwnText(a.platform, o, kind), common, { ...extra, kind })
   return a.platform === 'threads' && isThreadsTextKind(kind) && extra.threads
-    ? threadsKindRecap(kind, rows, extra.threads, threadsKindLimits(extra.config)) : rows
+    ? threadsKindRecap(kind, rows, extra.threads, threadsKindLimits(extra.config), extra.fmtNumber) : rows
 }
