@@ -2,14 +2,15 @@
 
 - `await emit(db, key, drawer=…, subject=(kind, id ou objet), data=…, dedup=…)` ;
 - `emit_sync(obj, key, kind=…, data=…, dedup=…)` pour le code synchrone qui n'a que l'objet ORM ;
-- `emit_target(t, what, **data)` : `content.target.<what>` d'une cible, tiroir et `ref` lus sur sa publication.
+- `emit_target(t, what, **data)` : `content.target.<what>` d'une cible, tiroir et `ref` lus sur sa publication ;
+- `await withdraw(db, dedup)` : retire une réservation par sa clé d'unicité.
 
 Un événement est mis en file dans `session.info` et écrit au flush suivant de la session (au plus tard au commit), en
 un seul INSERT … ON CONFLICT DO NOTHING. Le service ne commite jamais : un rollback efface l'événement avec le
 changement, un savepoint annulé efface ceux émis pendant le savepoint. `dedup` unique : un même événement émis deux
 fois ne donne qu'une ligne. Sujet neuf (id encore nul) : id lu au flush, `{id}` de `dedup` remplacé par cet id.
 Tiroir : `drawer` = (organization_id, owner_user_id) ou objet qui les porte ; absent, celui du sujet.
-Lignes gardées RETENTION (`purge`).
+Lignes immuables, sauf le retrait d'une réservation (`withdraw`) ; gardées RETENTION (`purge`).
 
 Consommateurs : relire une fenêtre glissante de `occurred_at` (un id plus petit peut être validé après un plus grand)
 et compter sur l'unicité (règle, événement) de ses exécutions pour ne rien traiter deux fois.
@@ -147,6 +148,21 @@ def emit_target(t: CmTarget, what: str, **data: Any) -> None:
 
 async def purge(db: AsyncSession, now: Optional[datetime] = None) -> None:
     await db.execute(delete(CmEvent).where(CmEvent.occurred_at < (now or utcnow()) - RETENTION))
+
+
+def _write_queued(session: Session) -> None:
+    session.flush()
+    _write(session)
+
+
+async def withdraw(db: AsyncSession, dedup: str) -> None:
+    """Supprime la ligne de clé d'unicité `dedup`, seule modification permise d'une ligne : une réservation dont
+    l'action a été refusée à coup sûr. Dans la transaction de l'appelant, sans commit ; un événement de cette clé
+    encore en file est écrit d'abord, pour être retiré lui aussi."""
+    if not isinstance(dedup, str) or not dedup:     # None deviendrait `dedup IS NULL` : toutes les lignes sans clé
+        raise ValueError(f"cm_events.withdraw : clé d'unicité attendue, reçu {dedup!r}")
+    await db.run_sync(_write_queued)
+    await db.execute(delete(CmEvent).where(CmEvent.dedup == dedup).execution_options(synchronize_session=False))
 
 
 async def erase_for_account(db: AsyncSession, platform: str, account_id: int) -> None:
