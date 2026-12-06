@@ -80,6 +80,7 @@ from src.services import cm_journeys
 from src.services import cm_provisional
 from src.services import cm_service as cm
 from src.services import cm_temp_storage
+from src.services import cm_waitlist_purge
 from src.services import platforms
 from src.services.platforms import base as _platform_base
 # Repli TikTok (option fallback_draft) : constantes de l'adaptateur TikTok, ré-exportées (mêmes objets).
@@ -434,7 +435,8 @@ _housekeeping_at = 0.0
 async def housekeeping(db: AsyncSession) -> None:
     """Une fois par heure : sessions et appareils de confiance terminés (navigateur et empreinte de l'adresse
     gardés le temps de l'alerte de nouvelle connexion), cloche de plus de 30 jours, réservations d'envoi
-    dépassées, puis comptes fermés par « Supprimer mon compte » (chacun dans sa transaction)."""
+    dépassées, comptes e-mail jamais confirmés de la liste d'attente (services/cm_waitlist_purge.py), puis comptes
+    fermés par « Supprimer mon compte » (chacun dans sa transaction)."""
     global _housekeeping_at
     if time.time() - _housekeeping_at < HOUSEKEEPING_EVERY:
         return
@@ -450,6 +452,12 @@ async def housekeeping(db: AsyncSession) -> None:
     await cm_predictions.purge(db)
     await cm_events.purge(db)
     await db.commit()
+    # Avant account_purge : il reprend dans le même passage un compte de la liste d'attente fermé mais pas purgé.
+    try:
+        await cm_waitlist_purge.purge_due(db)
+    except Exception as e:  # noqa: BLE001 — la purge des comptes fermés passe quand même ; message SQL non loggé
+        logger.error("cm : purge de la liste d'attente en échec (%s)", type(e).__name__)
+        await db.rollback()
     await account_purge.purge_due(db)
 
 

@@ -107,6 +107,34 @@ Purge en échec 5 jours ou plus après la demande : un e-mail à rgpd@chapote.fr
 (`users.deletion_alerted_at`). Une équipe dont la personne est propriétaire et qu'un autre membre a rejointe après la
 fermeture bloque la purge : c'est un échec comme un autre.
 
+### Comptes jamais confirmés de la liste d'attente de cm
+
+Sans demande de la personne : au même ménage horaire, juste avant la purge des comptes fermés,
+`api/src/services/cm_waitlist_purge.py` supprime les comptes inscrits sur cm par e-mail qui n'ont jamais confirmé leur
+adresse et dont l'échéance de confirmation est passée (`cm_waitlist.confirm_deadline`, sinon création du compte + 7
+jours ; rappel deux jours avant, voir docs/CM.md). Aucun e-mail, ni à la personne ni à rgpd@chapote.fr, dans le cas
+normal ; le journal donne le nombre de comptes, jamais d'adresse. 50 comptes au plus par passage, les suivants au
+passage d'après.
+
+Seulement si tout est vrai :
+
+- cm en bêta privée (`CM_APP_AVAILABLE` faux et `CM_APP_OPEN_AT` pas atteint) et pas en maintenance ;
+- inscrit depuis cm (`signup_app`), par e-mail et mot de passe (`auth_source` « local »), adresse jamais confirmée
+  (`email_verified` faux), compte ni fermé ni accès donné (`cm_access` vide) ;
+- une seule adhésion (`user_apps`) : cm, en liste d'attente, rôle « member » ; ni équipe de cm (admins,
+  `CM_ACCESS_EMAILS`, compte de la routine), ni admin d'une app, ni superadmin, ni propriétaire de la plateforme ;
+  `cm_launch.access_for` rend la liste d'attente (une personne invitée par un partage de groupe est gardée) ;
+- une ligne `cm_waitlist` : un compte sans ligne n'est jamais supprimé ;
+- aucune donnée qui montre un usage réel : équipe possédée ou rejointe, bot, commande ou abonnement music (lié au
+  compte ou à son adresse), abonnement chapote.fr, client Stripe (`stripe_customer_id`), compte réseau cm possédé ou
+  connecté, publication cm, groupe, Google Drive relié, compte provisoire d'un parcours d'inscription, clé d'accès
+  (passkey), double authentification, identité Apple ou Google reliée, avis envoyé depuis l'app.
+
+Chaque compte retenu est fermé comme par la route (`close_account`, §4), sans e-mail, puis purgé aussitôt comme
+ci-dessus (`account_purge.purge_user` : même verrou, mêmes cascades). Une purge en échec laisse le compte fermé : la
+purge des comptes fermés, qui suit dans le même ménage, le reprend, puis chaque heure, avec la même alerte de repli à
+rgpd@chapote.fr au bout de 5 jours ; cette alerte parle alors d'une « suppression de compte demandée ».
+
 ## 6. Gardé, et pourquoi
 
 | quoi | pourquoi |
