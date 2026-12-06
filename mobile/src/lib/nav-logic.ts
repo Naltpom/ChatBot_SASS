@@ -79,6 +79,18 @@ export const TAB_NAMES = ['index', 'stats', 'publish', 'drafts', 'clip', 'chain'
   'assistant', 'library'] as const
 export type TabName = typeof TAB_NAMES[number]
 
+/** Titre de chaque onglet, le même que dans app/(tabs)/_layout.tsx : clé française, nom propre pour Clip et Chain. */
+export const TAB_TITLES: Record<TabName, string> = {
+  index: 'Planning', stats: 'Stats', publish: 'Planifier', drafts: 'Brouillons', clip: APPS.clip.name, chain: APPS.chain.name,
+  inbox: 'Boîte', comments: 'Boîte', keyword: 'Mots‑clés', messages: 'Messages', assistant: 'Assistant', library: 'Bibliothèque',
+}
+
+/** Libellé de la flèche d'un écran posé sur les onglets : le titre de l'onglet affiché dessous. Sans lui, la flèche
+ *  porterait le nom de route du groupe, « (tabs) ». « Retour » tant que le groupe n'a pas d'onglet affiché. */
+export function tabBackTitle(name: string | undefined): string {
+  return name && (TAB_NAMES as readonly string[]).includes(name) ? TAB_TITLES[name as TabName] : 'Retour'
+}
+
 /** Icônes de la barre, toutes présentes dans `IconName` (ui/icons.ts). */
 export type BarIcon = 'calendar' | 'chart' | 'plus' | 'clock' | 'star' | 'comment' | 'search' | 'users' | 'video' | 'grid'
   | 'settings' | 'bolt'

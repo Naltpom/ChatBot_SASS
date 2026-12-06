@@ -521,6 +521,12 @@ sur un détail (publication, projet de clip, fiche vidéo…).
   liste ; depuis une notification touchée, la flèche revient à l'écran ouvert dessous, et app fermée à l'onglet
   d'arrivée (Planning, ou la Boîte en Community seul).
 
+  La flèche d'un écran posé sur les onglets (Nouvelle publication, Activité, fiche vidéo, Réglages, Administration…)
+  a pour libellé, lu par les lecteurs d'écran et affiché dans le menu de l'appui long d'iOS, le titre de l'onglet
+  affiché dessous (Planning, Stats, Boîte, Bibliothèque…). Elle dit « Retour » si aucun onglet n'est connu, et jamais
+  le nom de groupe « (tabs) ». Un projet de Clip et une automatisation gardent leur propre libellé (« Projets de Clip
+  Maker »…).
+
   Un seul groupe d'onglets expo-router, `(tabs)`, pour toutes les apps : la barre montre les onglets de l'app ouverte,
   l'Assistant garde la même conversation d'une app à l'autre, et le retour d'Android ne rouvre jamais l'app
   précédente. Feuille « Moi » : Mes réseaux · Partage · Podcasts · Bibliothèque (si Content) · Réglages · Quoi de
