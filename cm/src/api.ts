@@ -17,6 +17,7 @@ import { launcherPrefs, type AppsConfig, type AppsPrefs } from './core/apps.ts'
 import { profileAppsPath } from './core/api-paths.ts'
 import { APPLE_LOGIN_PATH, appleLoginBody, type PublicConfig } from './core/sso.ts'
 import type { AccountDeleted } from './core/account-deletion.ts'
+import { trialStatsPath, type TrialComparison } from './core/trial-compare.ts'
 import { cleanPath, track } from './analytics'
 export type { AccountStatus, GroupColor, Platform, PostKind }
 /** Les plateformes, dans l'ordre du registre commun (core/platforms.ts). */
@@ -466,6 +467,7 @@ export interface RemovedOnline { platform: string }
 export const removePublished = (targetId: number) => send<RemovedOnline>('DELETE', `/api/cm/targets/${targetId}/published`)
 export const removeVideo = (videoId: number) => send<RemovedOnline>('DELETE', `/api/cm/videos/${videoId}`)
 export const getPost = (id: number) => call<Post>(`/api/cm/posts/${id}`)
+export const getTrialStats = (postId: number) => call<TrialComparison>(trialStatsPath(postId))
 // Brouillons (page Brouillons) : publication prête, rien ne part (cibles DRAFT) jusqu'à « Programmer ».
 export const getDrafts = (s: ScopeArg) => call<{ items: Post[] }>(`/api/cm/drafts${q(s)}`)
 export const getDraftCount = (s: ScopeArg) => call<{ n: number }>(`/api/cm/drafts/count${q(s)}`)

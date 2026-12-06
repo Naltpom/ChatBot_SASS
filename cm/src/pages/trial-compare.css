@@ -1,0 +1,46 @@
+/* Encart « Versions d'essai » de la fiche de publication (pages/TrialCompare.tsx). */
+
+/* Le tableau défile seul : la fiche ne déborde pas, même à 360 px avec quatre versions. */
+.trial { min-width: 0; }
+.trial-scroll {
+  max-width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  &:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+}
+
+.trial-table {
+  border-collapse: separate;
+  border-spacing: 0;
+  min-width: 100%;
+  font-size: 14px;
+  th, td { padding: 8px 10px; border-top: 1px solid var(--border); text-align: end; vertical-align: top; }
+  thead th, thead td { border-top: 0; text-align: start; min-width: 92px; }
+  tfoot td { font-size: 12px; color: var(--muted); white-space: nowrap; }
+  td { white-space: nowrap; font-variant-numeric: tabular-nums; }
+  /* Libellés toujours visibles pendant le défilement. */
+  th[scope="row"], thead td:first-child {
+    position: sticky;
+    inset-inline-start: 0;
+    z-index: 1;
+    background: var(--surface);
+    text-align: start;
+    font-weight: 500;
+    min-width: 7.5rem;
+    max-width: 9rem;
+    border-inline-end: 1px solid var(--border);
+  }
+}
+
+/* Meilleure valeur : gras (lisible sans la couleur) sur un fond teinté. */
+.trial-best { background: color-mix(in srgb, var(--primary) 10%, transparent); }
+
+.trial-head { display: flex; flex-direction: column; gap: 3px; font-weight: 400; }
+.trial-n {
+  display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px; font-weight: 600;
+  a { color: inherit; }
+}
+.trial-main { font-size: 11px; font-weight: 500; color: var(--muted); }
+.trial-account { white-space: normal; overflow-wrap: anywhere; }
+.trial-thumb { display: block; width: 45px; aspect-ratio: 9 / 16; height: auto; object-fit: cover; border-radius: 6px; background: var(--surface-2); }
