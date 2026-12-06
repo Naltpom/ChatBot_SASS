@@ -280,8 +280,8 @@ def verify_email_link(user: "User", app: Optional[str]) -> str:
     et app mobile), page /verify-email de chapote.fr pour toute autre app."""
     token = create_verify_email_token(user.id, user.email)
     if app == "cm":
-        return f"{settings.CM_URL}/confirmer-email?token={token}"
-    return f"{settings.APP_URL}/verify-email?token={token}"
+        return f"{settings.CM_URL.rstrip('/')}/confirmer-email?token={token}"
+    return f"{settings.APP_URL.rstrip('/')}/verify-email?token={token}"
 
 
 def build_verify_email(user: "User", link: str, lang: Optional[str] = None) -> tuple[str, str]:

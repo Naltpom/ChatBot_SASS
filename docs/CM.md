@@ -344,13 +344,17 @@ e-mail ; `null` tant que `TURNSTILE_SITE_KEY` et `TURNSTILE_SECRET_KEY` ne sont 
 
 **Inscription par e-mail depuis le site.** `POST /api/auth/register` avec l'en-tête brut `X-Chapote-App: cm` porte
 aussi `website` (champ piège, vide), `elapsed_ms` (temps passé sur le formulaire) et `turnstile_token`. Refus, sans
-compte créé ni e-mail envoyé : 400 `signup_rejected` si `website` est rempli ou `elapsed_ms` absent ou sous 3 000 ;
-400 `captcha_failed` si les deux clés Turnstile sont posées et que le jeton manque ou est refusé (le code est dans
-`detail.code`). Sans les deux clés, aucun jeton n'est exigé (avertissement dans le journal), le piège et le délai
+compte créé ni e-mail envoyé : 400 `signup_rejected` si `website` est rempli ou `elapsed_ms` absent, non fini (NaN,
+infini) ou sous 3 000 (négatif : 422) ; 400 `captcha_failed` si les deux clés Turnstile sont posées et que le jeton
+manque ou est refusé (le code est dans `detail.code`). Sans les deux clés, aucun jeton n'est exigé (avertissement dans le journal), le piège et le délai
 restent vérifiés. L'app (`cm-mobile`), music.chapote.fr et chapote.fr s'inscrivent sans ces champs. Le mail de
 confirmation d'une inscription ou d'un renvoi (`POST /api/auth/verify-email/request`) fait depuis cm (site ou app)
 pointe vers `{CM_URL}/confirmer-email?token=…`, qui appelle `POST /api/auth/verify-email/confirm` (route relayée
-par le nginx de cm.chapote.fr) ; un compte inscrit depuis cm ne reçoit pas le mail de bienvenue de chapote.fr.
+par le nginx de cm.chapote.fr ; 401 sur un compte fermé) ; un compte inscrit depuis cm ne reçoit pas le mail de
+bienvenue de chapote.fr.
+
+**Prérequis de déploiement.** Déployer l'API et le site cm ensemble ; l'API seule refuse les inscriptions e-mail du
+site et envoie des liens vers /confirmer-email.
 
 **Liste d'attente.** À sa première visite, la personne a sa ligne sur la liste, sans e-mail et sans ticket affiché
 (son numéro vient une fois son adresse confirmée, voir plus bas) : le site la fait passer par un questionnaire

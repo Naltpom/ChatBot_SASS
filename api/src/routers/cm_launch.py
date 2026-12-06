@@ -6,9 +6,9 @@
   numéro (`position`) n'est donné qu'à un compte confirmé (services/cm_launch.email_confirmed), sinon null.
 - `PUT  /api/cm/launch/me` : enregistrer le questionnaire. `final` faux = brouillon d'une étape (reprise au même
   endroit, progression visible dans l'administration) ; `final` vrai (défaut, app mobile) = demande finalisée :
-  `filled_at`, et l'e-mail « ton ticket » une fois, tout de suite si le compte est confirmé, sinon par la tâche
-  planifiée dans la minute qui suit la confirmation (`send_tickets_due`). Sans finalisation, une relance part une
-  semaine après l'inscription (`remind_due`).
+  `filled_at`, et l'e-mail « ton ticket » une fois (services/cm_launch.send_welcome), tout de suite si le compte est
+  confirmé, sinon par la tâche planifiée dans la minute qui suit la confirmation (services/cm_launch.send_tickets_due).
+  Sans finalisation, une relance part une semaine après l'inscription (`remind_due`).
 - `POST /api/cm/launch/me/timing` : le chrono du questionnaire, envoyé aussi quand l'onglet se ferme (fetch keepalive).
   L'API tient la référence : chaque envoi est borné par le temps écoulé depuis le précédent (`_merge_timing`), et
   `GET /me` le rend pour reprendre le chrono où il était. `speed` : « plus rapide que X % des inscrits ».
@@ -42,7 +42,7 @@ from src.services import memberships
 
 require_cm_admin = memberships.require_admin("cm")
 from src.core.time import utcnow
-from src.i18n import tr, trf
+from src.i18n import tr
 from src.models.cm_launch import ACCOUNTS, MAX_NETWORKS, NETWORKS, PRICES, ROLES, SCREENS, STEP_DONE, CmWaitlist
 from src.models.user import User
 from src.services import cm_launch as launch
@@ -233,17 +233,6 @@ def _entry_out(e: Optional[CmWaitlist]) -> Optional[dict]:
     }
 
 
-async def _position(db: AsyncSession, e: Optional[CmWaitlist]) -> Optional[int]:
-    """Mon numéro parmi les comptes confirmés : CM_WAITLIST_START pour la plus ancienne inscription, puis +1."""
-    if e is None:
-        return None
-    n = (await db.execute(select(func.count()).select_from(CmWaitlist).where(
-        launch.counted_sql(),
-        or_(CmWaitlist.created_at < e.created_at,
-            (CmWaitlist.created_at == e.created_at) & (CmWaitlist.user_id < e.user_id))))).scalar()
-    return int(n or 0) + max(0, settings.CM_WAITLIST_START)
-
-
 async def _me_out(db: AsyncSession, user: User, request: Optional[Request] = None) -> dict:
     from src.services import cm_provisional
     prov = await cm_provisional.of(db, user.id)
@@ -274,7 +263,7 @@ async def _me_out(db: AsyncSession, user: User, request: Optional[Request] = Non
         "beta": beta,
         "email_confirmed": confirmed,
         "entry": _entry_out(e),
-        "position": await _position(db, e) if confirmed else None,
+        "position": await launch.waitlist_position(db, e) if confirmed else None,
         "speed": await _speed(db, e) if confirmed else None,
         "total": await _count(db),
         "play_test_url": (settings.CM_PLAY_TEST_URL or None) if (beta and e is not None and e.android) else None,
@@ -300,7 +289,7 @@ PRICE_LABEL = {"gratuit": ("gratuit seulement", "free only"), "0-5": ("moins de 
 
 def _signup_label(user: User) -> str:
     """Comment l'administration reconnaît la personne : son prénom, sinon l'adresse (nom tiré de l'adresse)."""
-    return _first_name(user) or (user.email or "")
+    return launch.first_name(user) or (user.email or "")
 
 
 def _pct(step: int) -> int:
@@ -438,7 +427,7 @@ async def put_form(body: FormIn, request: Request, db: AsyncSession = Depends(ge
     await db.commit()
     if (body.final and e.welcomed_at is None and launch.email_confirmed(user)
             and await launch.access_for(db, user) == launch.WAITLIST):
-        await _send_welcome(db, user, e, await _position(db, e))
+        await launch.send_welcome(db, user, e, await launch.waitlist_position(db, e))
     return await _me_out(db, user)
 
 
@@ -566,25 +555,10 @@ class AccessIn(BaseModel):
     email: bool = True
 
 
-def _first_name(user: User) -> str:
-    """Prénom pour « Salut … » : le premier mot du nom du compte, sauf s'il vient de l'adresse e-mail (nom posé
-    par défaut à l'inscription par e-mail, même règle que cm/src/waitlist-logic.ts)."""
-    name = " ".join((user.name or "").split())
-    local = (user.email or "").split("@")[0].lower()
-    if not name or "@" in name or name.lower() in (local, local[:60], "nouveau compte"):
-        return ""
-    return name.split(" ")[0]
-
-
-def _hi(user: User, lang: Optional[str]) -> str:
-    first = _first_name(user)
-    return trf("Salut {},", lang, first) if first else tr("Salut,", lang)
-
-
 def _beta_email(user: User, e: Optional[CmWaitlist]) -> tuple[str, str]:
     lang = e.lang if e else None
     url = settings.CM_URL.rstrip("/")
-    lines = [_hi(user, lang), "",
+    lines = [launch.greeting(user, lang), "",
              tr("Bonne nouvelle : tu fais partie de la bêta de Chapote CM. Ton accès est ouvert.", lang), "",
              f"{url}/planning", ""]
     if e is not None and e.android:
@@ -598,93 +572,17 @@ def _beta_email(user: User, e: Optional[CmWaitlist]) -> tuple[str, str]:
     return tr("Ton accès à la bêta de Chapote CM", lang), "\n".join(lines)
 
 
-def _welcome_email(user: User, e: CmWaitlist, position: Optional[int]) -> tuple[str, str]:
-    """Demande finalisée : le ticket et son numéro."""
-    lang = e.lang
-    url = settings.CM_URL.rstrip("/")
-    n = str(position or "")
-    lines = [_hi(user, lang), "",
-             tr("C'est validé : ton ticket pour la bêta de Chapote CM porte le n° {}.", lang)
-             .replace("{}", n).replace("n° ", "n°\u00a0"), "",
-             tr("J'ouvre la bêta par petits groupes, pour écouter chaque retour. Tu reçois un e-mail dès que ton accès est prêt.", lang), "",
-             f"{url}/", "",
-             tr("Une question, une idée ? Réponds simplement à cet e-mail.", lang), "",
-             tr("Nathan, créateur de Chapote", lang)]
-    return tr("Ton ticket n° {} · Chapote CM", lang).replace("{}", n).replace("n° ", "n°\u00a0"), "\n".join(lines)
-
-
-_MONTHS_FR = ("janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre",
-              "décembre")
-_MONTHS_EN = ("January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November",
-              "December")
-
-
-def _ticket_html(user: User, e: CmWaitlist, position: Optional[int]) -> str:
-    """Le ticket doré de la page, pour l'e-mail : tables et styles en ligne (Gmail, Outlook). Outlook ignore le
-    dégradé et les coins arrondis : il garde l'or uni (bgcolor) et les mêmes textes."""
-    from html import escape
-    lang = e.lang
-    font = "-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif"
-    ink, soft = "#3B2A00", "#6B5414"
-    name = escape(" ".join((user.name or "").split()) if _first_name(user) else "")
-    when = ""
-    if e.created_at:
-        d = e.created_at
-        when = trf("Inscrit le {}", lang, f"{d.day} {(_MONTHS_EN if lang == 'en' else _MONTHS_FR)[d.month - 1]}")
-    tags = "".join(
-        f'<span style="display:inline-block;margin:8px 6px 0 0;padding:3px 10px;border-radius:999px;background:#FFF4CC;'
-        f'color:{ink};font-size:12px;font-weight:700;font-family:{font};">{escape(tr(label, lang))}</span>'
-        for on, label in ((getattr(e, "android", False), "Testeur Android"), (getattr(e, "ios", False), "Testeur iPhone")) if on)
-    n = f"N°&nbsp;{position}" if position else "N°"
-    side = (f'<div style="font-size:16px;font-weight:800;color:{ink};font-family:{font};">{name}</div>' if name else "") + (
-        f'<div style="font-size:12px;font-weight:600;color:{soft};margin-top:2px;font-family:{font};">{escape(when)}</div>'
-        if when else "") + tags
-    return (
-        '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" '
-        'style="max-width:420px;margin:0 auto 22px auto;border-collapse:separate;">'
-        '<tr><td bgcolor="#F2C230" style="background-color:#F2C230;'
-        'background-image:linear-gradient(135deg,#FFF3C4 0%,#F6C945 28%,#DBA521 55%,#F8DC7A 76%,#C58B0E 100%);'
-        'border-radius:18px;text-align:left;box-shadow:0 18px 40px -20px rgba(197,139,14,.8);">'
-        '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">'
-        f'<tr><td style="padding:18px 22px 14px 22px;">'
-        f'<div style="font-size:11px;font-weight:800;letter-spacing:1px;text-transform:uppercase;color:{soft};font-family:{font};">'
-        f'{escape(tr("GOLDEN TICKET · BÊTA CHAPOTE CM", lang))}</div>'
-        f'<div style="font-size:44px;line-height:1.1;font-weight:800;letter-spacing:-1px;color:{ink};margin-top:6px;font-family:{font};">{n}</div>'
-        f'<div style="font-size:13px;font-weight:600;color:{soft};font-family:{font};">{escape(tr("Place réservée", lang))}</div>'
-        '</td></tr>'
-        '<tr><td style="padding:0 22px;"><div style="border-top:2px dashed #A8842A;font-size:0;line-height:0;">&nbsp;</div></td></tr>'
-        f'<tr><td style="padding:12px 22px 18px 22px;">{side}</td></tr>'
-        '</table></td></tr></table>'
-    )
-
-
 def _reminder_email(user: User, e: CmWaitlist) -> tuple[str, str]:
     """Une semaine après l'inscription, questionnaire pas finalisé."""
     lang = e.lang
     url = settings.CM_URL.rstrip("/")
-    lines = [_hi(user, lang), "",
+    lines = [launch.greeting(user, lang), "",
              tr("Ton inscription à la bêta de Chapote CM n'est pas encore finalisée : il me reste deux ou trois questions à te poser pour la valider.", lang), "",
              tr("Ça prend une minute, et c'est ce qui m'aide à choisir les premiers bêta-testeurs.", lang), "",
              f"{url}/", "",
              tr("Une question, une idée ? Réponds simplement à cet e-mail.", lang), "",
              tr("Nathan, créateur de Chapote", lang)]
     return tr("Il te reste deux ou trois réponses · Chapote CM", lang), "\n".join(lines)
-
-
-async def _send_welcome(db: AsyncSession, user: User, e: CmWaitlist, position: Optional[int]) -> bool:
-    """E-mail « ton ticket », une seule fois par personne, à la finalisation du questionnaire ou à la confirmation
-    de l'adresse (réservation atomique : deux envois en même temps n'envoient qu'un e-mail). Rend True si envoyé."""
-    now = utcnow()
-    res = await db.execute(sa_update(CmWaitlist).where(CmWaitlist.user_id == e.user_id, CmWaitlist.welcomed_at.is_(None))
-                           .values(welcomed_at=now).execution_options(synchronize_session=False))
-    await db.commit()
-    if not res.rowcount:
-        return False
-    e.welcomed_at = now
-    subject, text = _welcome_email(user, e, position)
-    send_account_email([user.email], subject, text, error_label="cm waitlist welcome", kind="cm_waitlist",
-                       from_addr=HELLO_FROM, reply_to=HELLO_EMAIL, lang=e.lang, hero_html=_ticket_html(user, e, position))
-    return True
 
 
 REMIND_AFTER = timedelta(days=7)
@@ -729,24 +627,10 @@ async def remind_due(db: AsyncSession) -> None:
     await remind_unfinished(db)
 
 
-async def send_tickets_due(db: AsyncSession) -> int:
-    """Tâche planifiée (chaque minute) : le ticket des demandes finalisées avant la confirmation de l'adresse
-    (services/cm_launch.tickets_due), toujours sur la liste d'attente. Rien quand cm est ouvert à tous. Rend le nombre
-    d'envois."""
-    if launch.available():
-        return 0
-    sent = 0
-    for e, u in await launch.tickets_due(db):
-        if await launch.access_for(db, u) != launch.WAITLIST:
-            continue
-        sent += await _send_welcome(db, u, e, await _position(db, e))
-    return sent
-
-
 def _open_email(user: User, e: CmWaitlist) -> tuple[str, str]:
     lang = e.lang
     url = settings.CM_URL.rstrip("/")
-    lines = [_hi(user, lang), "",
+    lines = [launch.greeting(user, lang), "",
              tr("Chapote CM est ouvert : tu peux planifier tes vidéos sur TikTok, YouTube et Instagram dès maintenant.", lang), "",
              f"{url}/planning", "",
              tr("Tu reçois cet e-mail parce que tu as demandé à être prévenu à l'ouverture.", lang), "",

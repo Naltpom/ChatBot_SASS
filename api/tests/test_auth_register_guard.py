@@ -166,6 +166,34 @@ async def test_cm_signup_trap_or_too_fast_is_rejected(overrides, db, siteverify,
     assert db.rows(User) == [] and mails == [] and siteverify.calls == []
 
 
+def _raw_body(elapsed_ms: str) -> str:
+    return ('{"name": "Nina", "email": "nina@test.dev", "password": "motdepasse-solide", "website": "", '
+            f'"turnstile_token": "{GOOD_TOKEN}", "elapsed_ms": {elapsed_ms}}}')
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("elapsed_ms", ["NaN", "Infinity", "-Infinity"])
+async def test_cm_signup_non_finite_duration_is_rejected(overrides, db, keys, siteverify, mails, elapsed_ms):
+    """Nombre JSON non fini : compté comme absent, donc 400 `signup_rejected` (jamais une 500 à l'écriture du 422)."""
+    async with _client("cm") as c:
+        r = await c.post("/api/auth/register", content=_raw_body(elapsed_ms),
+                         headers={"Content-Type": "application/json"})
+    _refused(r, "signup_rejected")
+    assert db.rows(User) == [] and mails == [] and siteverify.calls == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("elapsed_ms", ["-1", "-0.5", '"NaN"', '"inf"'])
+async def test_cm_signup_negative_or_non_finite_text_duration_is_invalid(overrides, db, keys, siteverify, mails,
+                                                                         elapsed_ms):
+    async with _client("cm") as c:
+        r = await c.post("/api/auth/register", content=_raw_body(elapsed_ms),
+                         headers={"Content-Type": "application/json"})
+    assert r.status_code == 422, r.text
+    assert r.json()["detail"][0]["loc"] == ["body", "elapsed_ms"]
+    assert db.rows(User) == [] and mails == [] and siteverify.calls == []
+
+
 # ------------------------------------------------------------- inscriptions acceptées ---
 
 async def _created(db, email: str) -> User:

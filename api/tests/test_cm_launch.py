@@ -6,6 +6,7 @@ from src.core.config import settings
 from src.models.cm import CmGroup, CmGroupShare
 from src.models.user import Membership, Organization
 from src.routers import cm_launch as launch_router
+from src.services import cm_launch as launch_service
 
 from test_tiktok import Client, _user
 
@@ -22,8 +23,9 @@ def beta(monkeypatch):
     monkeypatch.setattr(settings, "CM_ACCESS_EMAILS", "")
     monkeypatch.setattr(settings, "CM_PLAY_TEST_URL", "https://play.google.com/apps/testing/fr.chapote.cm")
     sent = []
-    monkeypatch.setattr(launch_router, "send_account_email",
-                        lambda to, subject, text, **kw: sent.append({"to": to, "subject": subject, "text": text, **kw}))
+    capture = lambda to, subject, text, **kw: sent.append({"to": to, "subject": subject, "text": text, **kw})  # noqa: E731
+    monkeypatch.setattr(launch_router, "send_account_email", capture)
+    monkeypatch.setattr(launch_service, "send_account_email", capture)
     return sent
 
 

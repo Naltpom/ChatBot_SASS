@@ -452,21 +452,25 @@ async def housekeeping(db: AsyncSession) -> None:
     await cm_predictions.purge(db)
     await cm_events.purge(db)
     await db.commit()
-    # Avant account_purge : il reprend dans le même passage un compte de la liste d'attente fermé mais pas purgé.
+    # Un seul budget pour les deux purges. Liste d'attente d'abord : account_purge reprend dans le même passage un
+    # compte qu'elle a fermé sans pouvoir le purger.
+    deadline = time.monotonic() + account_purge.PASS_BUDGET_SECONDS
     try:
-        await cm_waitlist_purge.purge_due(db)
+        await cm_waitlist_purge.purge_due(
+            db, budget=min(cm_waitlist_purge.PASS_BUDGET_SECONDS, max(0.0, deadline - time.monotonic())))
     except Exception as e:  # noqa: BLE001 — la purge des comptes fermés passe quand même ; message SQL non loggé
         logger.error("cm : purge de la liste d'attente en échec (%s)", type(e).__name__)
         await db.rollback()
-    await account_purge.purge_due(db)
+    await account_purge.purge_due(db, budget=max(0.0, deadline - time.monotonic()))
 
 
 async def waitlist_reminders(db: AsyncSession) -> None:
-    """E-mails de la liste d'attente (routers/cm_launch.py, services/cm_launch.py) : relance du questionnaire pas
-    finalisé, ticket des comptes qui viennent de confirmer leur adresse, rappel de confirmation, annonce aux
-    superadmins (« X a rejoint la bêta… », 5 min après). Chacun à part : un échec n'empêche pas les suivants."""
+    """E-mails de la liste d'attente : relance du questionnaire pas finalisé (routers/cm_launch.py), ticket des
+    comptes qui viennent de confirmer leur adresse (services/cm_launch.py), rappel de confirmation
+    (services/cm_waitlist_purge.py), annonce aux superadmins (« X a rejoint la bêta… », 5 min après). Chacun à part :
+    un échec n'empêche pas les suivants."""
     from src.routers import cm_launch as launch_router
-    for step in (launch_router.remind_due, launch_router.send_tickets_due, launch_service.confirm_reminders_due,
+    for step in (launch_router.remind_due, launch_service.send_tickets_due, cm_waitlist_purge.confirm_reminders_due,
                  launch_router.notify_admins_due):
         try:
             await step(db)

@@ -62,6 +62,7 @@ class CmWaitlist(Base):
     admin_notice = Column(String(10), nullable=True)
     invited_at = Column(DateTime, nullable=True)             # accès bêta donné (e-mail envoyé)
     notified_at = Column(DateTime, nullable=True)            # e-mail d'ouverture envoyé
-    # Compte e-mail non confirmé : purgé passé cette date. NULL : created_at du compte + 7 jours.
+    # Compte e-mail non confirmé : purgé passé cette date. NULL : 7 jours après la plus récente des deux créations, du
+    # compte et de cette ligne.
     confirm_deadline = Column(DateTime, nullable=True)
     confirm_reminded_at = Column(DateTime, nullable=True)    # rappel avant purge envoyé (une fois)

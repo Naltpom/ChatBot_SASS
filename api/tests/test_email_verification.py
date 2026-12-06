@@ -22,6 +22,7 @@ from src.core.security import (
     create_verify_email_token,
     decode_token,
 )
+from src.core.time import utcnow
 from src.main import app as app_module
 from src.models.user import User
 from src.routers.auth import _send_verify_email
@@ -87,6 +88,20 @@ async def test_confirm_rejected_when_email_changed(client, overrides, db):
         resp = await c.post("/api/auth/verify-email/confirm", json={"token": token})
     assert resp.status_code == 401
     assert user.email_verified is False
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("verified", [False, True])
+async def test_confirm_rejected_on_a_closed_account(client, overrides, db, verified):
+    # Compte fermé (suppression demandée, ou purge de la liste d'attente de cm) : même 401 qu'un lien invalide.
+    user = _user(email_verified=verified, deletion_requested_at=utcnow(), is_active=False)
+    db.seed(user)
+    token = create_verify_email_token(user.id, user.email)
+    async with client as c:
+        resp = await c.post("/api/auth/verify-email/confirm", json={"token": token})
+    assert resp.status_code == 401
+    assert resp.json()["message"] == "Lien de confirmation invalide ou expiré"
+    assert user.email_verified is verified
 
 
 # --------------------------- verify-email/request ---------------------------
@@ -258,6 +273,12 @@ def test_verify_email_link_by_app(app, base):
     assert link.startswith(prefix)
     payload = decode_token(link[len(prefix):], expected_scope="verify_email")
     assert payload["sub"] == "7" and payload["fp"] == account_fingerprint("ann@test.dev")
+
+
+@pytest.mark.parametrize("app, base, page", [("cm", "CM_URL", "/confirmer-email"), (None, "APP_URL", "/verify-email")])
+def test_verify_email_link_without_double_slash(monkeypatch, app, base, page):
+    monkeypatch.setattr(settings, base, "https://site.test/")
+    assert verify_email_link(_user(id=7, email="ann@test.dev"), app).startswith(f"https://site.test{page}?token=")
 
 
 @pytest.mark.asyncio

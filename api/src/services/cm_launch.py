@@ -29,12 +29,16 @@ annoncés aux superadmins. Numéro : rang parmi les comptes confirmés, dans l'o
 ligne) ; il n'est pas figé, un compte inscrit plus tôt qui confirme plus tard décale de 1 les numéros d'après. Un compte
 non confirmé garde sa ligne (visible dans l'administration) ; s'il sera supprimé par services/cm_waitlist_purge.py et
 a commencé le questionnaire, il reçoit un rappel deux jours avant son échéance de confirmation
-(`confirm_reminders_due`), et la suppression attend deux jours au moins après ce rappel.
+(`cm_waitlist_purge.confirm_reminders_due`), et la suppression attend deux jours au moins après ce rappel.
+
+Ticket (`send_welcome`) : e-mail « ton ticket » avec le numéro (`waitlist_position`), à la finalisation du
+questionnaire par un compte confirmé (routers/cm_launch.py), sinon par `send_tickets_due` (services/cm_jobs.py).
 """
 from __future__ import annotations
 
 import logging
 from datetime import datetime, timedelta, timezone
+from html import escape
 from typing import Optional
 from zoneinfo import ZoneInfo
 
@@ -46,15 +50,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from src.core.config import settings
 from src.core.database import get_db
 from src.core.time import utcnow
+from src.i18n import tr, trf
 from src.models.cm_launch import CmWaitlist
 from src.models.user import User, UserApp
-from src.services.email_service import (
-    HELLO_EMAIL,
-    HELLO_FROM,
-    build_waitlist_confirm_reminder_email,
-    send_account_email,
-    verify_email_link,
-)
+from src.services import memberships
+from src.services.email_service import HELLO_EMAIL, HELLO_FROM, send_account_email
 
 logger = logging.getLogger(__name__)
 
@@ -141,14 +141,12 @@ def is_team(user) -> bool:
 def is_staff(user) -> bool:
     """Équipe de cm : admins de cm (propriétaire compris), rôle « service », équipe du .env. Adhésions chargées par
     get_current_user (services/memberships.load)."""
-    from src.services import memberships
     return memberships.is_admin(user, "cm") or memberships.is_service(user, "cm") or is_team(user)
 
 
 # Une adresse Google ou Apple est vérifiée par le fournisseur, même si `email_verified` est resté faux en base.
 CONFIRMED_SOURCES = ("google", "apple")
 CONFIRM_DELAY = timedelta(days=7)
-CONFIRM_REMIND_BEFORE = timedelta(days=2)
 CONFIRM_BATCH = 50
 
 
@@ -184,7 +182,6 @@ async def tickets_due(db: AsyncSession, now: Optional[datetime] = None) -> list[
     toujours en attente (ni accès donné, ni membre actif de cm). Seulement les demandes finalisées depuis moins de
     CONFIRM_DELAY : une demande plus ancienne sans ticket n'attend pas de confirmation, elle ne reçoit pas de ticket
     tardif."""
-    from src.services import memberships
     now = now or utcnow()
     member = exists().where(UserApp.user_id == User.id, UserApp.app == "cm", UserApp.status == memberships.ACTIVE)
     return list((await db.execute(
@@ -194,36 +191,117 @@ async def tickets_due(db: AsyncSession, now: Optional[datetime] = None) -> list[
         .order_by(CmWaitlist.filled_at.asc()).limit(CONFIRM_BATCH))).all())
 
 
-async def confirm_reminders_due(db: AsyncSession, now: Optional[datetime] = None) -> int:
-    """Rappel unique « ton compte et ta place seront supprimés », à partir de deux jours avant l'échéance de
-    confirmation, aux comptes qui ont commencé le questionnaire (`step` ≥ 1) et que la purge de la liste d'attente
-    supprimera : mêmes règles (cm_waitlist_purge, SQL puis Python) évaluées deux jours plus tard. Une échéance passée
-    sans rappel en reçoit un aussi : la purge attend CONFIRM_REMIND_BEFORE après lui. Lien de confirmation vers cm,
-    dans la langue de la ligne. Rend le nombre d'envois."""
-    from src.services import cm_waitlist_purge as purge
-    if available() or settings.CM_APP_MAINTENANCE:
+async def waitlist_position(db: AsyncSession, e: Optional[CmWaitlist]) -> Optional[int]:
+    """Mon numéro parmi les comptes confirmés : CM_WAITLIST_START pour la plus ancienne inscription, puis +1."""
+    if e is None:
+        return None
+    n = (await db.execute(select(func.count()).select_from(CmWaitlist).where(
+        counted_sql(),
+        or_(CmWaitlist.created_at < e.created_at,
+            (CmWaitlist.created_at == e.created_at) & (CmWaitlist.user_id < e.user_id))))).scalar()
+    return int(n or 0) + max(0, settings.CM_WAITLIST_START)
+
+
+def first_name(user) -> str:
+    """Prénom pour « Salut … » : le premier mot du nom du compte, sauf s'il vient de l'adresse e-mail (nom posé
+    par défaut à l'inscription par e-mail, même règle que cm/src/waitlist-logic.ts)."""
+    name = " ".join((user.name or "").split())
+    local = (user.email or "").split("@")[0].lower()
+    if not name or "@" in name or name.lower() in (local, local[:60], "nouveau compte"):
+        return ""
+    return name.split(" ")[0]
+
+
+def greeting(user, lang: Optional[str]) -> str:
+    first = first_name(user)
+    return trf("Salut {},", lang, first) if first else tr("Salut,", lang)
+
+
+def _welcome_email(user: User, e: CmWaitlist, position: Optional[int]) -> tuple[str, str]:
+    """Demande finalisée : le ticket et son numéro."""
+    lang = e.lang
+    url = settings.CM_URL.rstrip("/")
+    n = str(position or "")
+    lines = [greeting(user, lang), "",
+             tr("C'est validé : ton ticket pour la bêta de Chapote CM porte le n° {}.", lang)
+             .replace("{}", n).replace("n° ", "n° "), "",
+             tr("J'ouvre la bêta par petits groupes, pour écouter chaque retour. Tu reçois un e-mail dès que ton accès est prêt.", lang), "",
+             f"{url}/", "",
+             tr("Une question, une idée ? Réponds simplement à cet e-mail.", lang), "",
+             tr("Nathan, créateur de Chapote", lang)]
+    return tr("Ton ticket n° {} · Chapote CM", lang).replace("{}", n).replace("n° ", "n° "), "\n".join(lines)
+
+
+_MONTHS_FR = ("janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre",
+              "décembre")
+_MONTHS_EN = ("January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November",
+              "December")
+
+
+def _ticket_html(user: User, e: CmWaitlist, position: Optional[int]) -> str:
+    """Le ticket doré de la page, pour l'e-mail : tables et styles en ligne (Gmail, Outlook). Outlook ignore le
+    dégradé et les coins arrondis : il garde l'or uni (bgcolor) et les mêmes textes."""
+    lang = e.lang
+    font = "-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif"
+    ink, soft = "#3B2A00", "#6B5414"
+    name = escape(" ".join((user.name or "").split()) if first_name(user) else "")
+    when = ""
+    if e.created_at:
+        d = e.created_at
+        when = trf("Inscrit le {}", lang, f"{d.day} {(_MONTHS_EN if lang == 'en' else _MONTHS_FR)[d.month - 1]}")
+    tags = "".join(
+        f'<span style="display:inline-block;margin:8px 6px 0 0;padding:3px 10px;border-radius:999px;background:#FFF4CC;'
+        f'color:{ink};font-size:12px;font-weight:700;font-family:{font};">{escape(tr(label, lang))}</span>'
+        for on, label in ((getattr(e, "android", False), "Testeur Android"), (getattr(e, "ios", False), "Testeur iPhone")) if on)
+    n = f"N°&nbsp;{position}" if position else "N°"
+    side = (f'<div style="font-size:16px;font-weight:800;color:{ink};font-family:{font};">{name}</div>' if name else "") + (
+        f'<div style="font-size:12px;font-weight:600;color:{soft};margin-top:2px;font-family:{font};">{escape(when)}</div>'
+        if when else "") + tags
+    return (
+        '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" '
+        'style="max-width:420px;margin:0 auto 22px auto;border-collapse:separate;">'
+        '<tr><td bgcolor="#F2C230" style="background-color:#F2C230;'
+        'background-image:linear-gradient(135deg,#FFF3C4 0%,#F6C945 28%,#DBA521 55%,#F8DC7A 76%,#C58B0E 100%);'
+        'border-radius:18px;text-align:left;box-shadow:0 18px 40px -20px rgba(197,139,14,.8);">'
+        '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">'
+        f'<tr><td style="padding:18px 22px 14px 22px;">'
+        f'<div style="font-size:11px;font-weight:800;letter-spacing:1px;text-transform:uppercase;color:{soft};font-family:{font};">'
+        f'{escape(tr("GOLDEN TICKET · BÊTA CHAPOTE CM", lang))}</div>'
+        f'<div style="font-size:44px;line-height:1.1;font-weight:800;letter-spacing:-1px;color:{ink};margin-top:6px;font-family:{font};">{n}</div>'
+        f'<div style="font-size:13px;font-weight:600;color:{soft};font-family:{font};">{escape(tr("Place réservée", lang))}</div>'
+        '</td></tr>'
+        '<tr><td style="padding:0 22px;"><div style="border-top:2px dashed #A8842A;font-size:0;line-height:0;">&nbsp;</div></td></tr>'
+        f'<tr><td style="padding:12px 22px 18px 22px;">{side}</td></tr>'
+        '</table></td></tr></table>'
+    )
+
+
+async def send_welcome(db: AsyncSession, user: User, e: CmWaitlist, position: Optional[int]) -> bool:
+    """E-mail « ton ticket », une seule fois par personne, à la finalisation du questionnaire ou à la confirmation
+    de l'adresse (réservation atomique : deux envois en même temps n'envoient qu'un e-mail). Rend True si envoyé."""
+    now = utcnow()
+    res = await db.execute(sa_update(CmWaitlist).where(CmWaitlist.user_id == e.user_id, CmWaitlist.welcomed_at.is_(None))
+                           .values(welcomed_at=now).execution_options(synchronize_session=False))
+    await db.commit()
+    if not res.rowcount:
+        return False
+    e.welcomed_at = now
+    subject, text = _welcome_email(user, e, position)
+    send_account_email([user.email], subject, text, error_label="cm waitlist welcome", kind="cm_waitlist",
+                       from_addr=HELLO_FROM, reply_to=HELLO_EMAIL, lang=e.lang, hero_html=_ticket_html(user, e, position))
+    return True
+
+
+async def send_tickets_due(db: AsyncSession) -> int:
+    """Tâche planifiée (chaque minute) : le ticket des demandes finalisées avant la confirmation de l'adresse
+    (`tickets_due`), toujours sur la liste d'attente. Rien quand cm est ouvert à tous. Rend le nombre d'envois."""
+    if available():
         return 0
-    now = now or utcnow()
-    rows = (await db.execute(
-        select(CmWaitlist, User).join(User, User.id == CmWaitlist.user_id)
-        .where(CmWaitlist.step >= 1, CmWaitlist.confirm_reminded_at.is_(None),
-               purge.rules_sql(now + CONFIRM_REMIND_BEFORE))
-        .order_by(CmWaitlist.created_at.asc()).limit(CONFIRM_BATCH))).all()
     sent = 0
-    for e, u in rows:
-        if not await purge.still_waiting(db, u):
+    for e, u in await tickets_due(db):
+        if await access_for(db, u) != WAITLIST:
             continue
-        # Réservé d'abord : deux tâches en même temps n'envoient qu'un rappel.
-        res = await db.execute(sa_update(CmWaitlist)
-                               .where(CmWaitlist.user_id == e.user_id, CmWaitlist.confirm_reminded_at.is_(None))
-                               .values(confirm_reminded_at=now).execution_options(synchronize_session=False))
-        await db.commit()
-        if not res.rowcount:
-            continue
-        subject, text = build_waitlist_confirm_reminder_email(verify_email_link(u, "cm"), e.lang)
-        send_account_email([u.email], subject, text, error_label="cm waitlist confirm reminder", kind="verify",
-                           from_addr=HELLO_FROM, reply_to=HELLO_EMAIL, lang=e.lang)
-        sent += 1
+        sent += await send_welcome(db, u, e, await waitlist_position(db, e))
     return sent
 
 
@@ -240,7 +318,6 @@ async def invited(db: AsyncSession, user) -> bool:
 
 async def access_for(db: AsyncSession, user) -> str:
     """OK, WAITLIST ou MAINTENANCE pour cette personne, d'après le .env et son adhésion à cm."""
-    from src.services import memberships
     await memberships.load(db, user)
     if is_staff(user):
         return OK
@@ -255,7 +332,6 @@ async def access_for(db: AsyncSession, user) -> str:
 async def grant(db: AsyncSession, user, value: Optional[str]) -> None:
     """Accès à cm donné ou retiré par un admin (« beta », « actif », ou None) : adhésion cm (active ou liste
     d'attente) et libellé `users.cm_access`, écrits ensemble. Pas de commit."""
-    from src.services import memberships
     user.cm_access = value
     await memberships.set_membership(db, user, "cm", status=memberships.ACTIVE if value in GRANTED else memberships.WAITLIST)
 

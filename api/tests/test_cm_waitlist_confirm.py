@@ -1,6 +1,7 @@
 """Liste d'attente de cm : seuls les comptes confirmés sont numérotés, comptés et prévenus ; ticket après la
 confirmation, rappel de confirmation deux jours avant l'échéance aux seuls comptes que la purge supprimera
-(services/cm_launch.py, routers/cm_launch.py, services/cm_jobs.waitlist_reminders). Vraie base jetable."""
+(services/cm_launch.py, routers/cm_launch.py, services/cm_waitlist_purge.py, services/cm_jobs.waitlist_reminders).
+Vraie base jetable."""
 from datetime import timedelta
 from urllib.parse import parse_qs, urlparse
 
@@ -19,7 +20,7 @@ from src.models.cm_launch import CmWaitlist
 from src.models.cm_notifications import CmNotification
 from src.models.user import User, UserApp
 from src.routers import cm_launch as launch_router
-from src.services import cm_jobs
+from src.services import cm_jobs, cm_waitlist_purge
 from src.services import cm_launch as launch_service
 
 
@@ -75,7 +76,7 @@ async def _confirm(c: _Client, u: User) -> None:
 
 @pytest.fixture
 def beta(monkeypatch):
-    """Bêta privée, compteur public dès 1 inscrit ; e-mails capturés (routeur et service)."""
+    """Bêta privée, compteur public dès 1 inscrit ; e-mails capturés (routeur et services)."""
     monkeypatch.setattr(settings, "CM_APP_AVAILABLE", False)
     monkeypatch.setattr(settings, "CM_APP_MAINTENANCE", False)
     monkeypatch.setattr(settings, "CM_APP_OPEN_AT", "")
@@ -86,6 +87,7 @@ def beta(monkeypatch):
     capture = lambda to, subject, text, **kw: sent.append({"to": to, "subject": subject, "text": text, **kw})  # noqa: E731
     monkeypatch.setattr(launch_router, "send_account_email", capture)
     monkeypatch.setattr(launch_service, "send_account_email", capture)
+    monkeypatch.setattr(cm_waitlist_purge, "send_account_email", capture)
     return sent
 
 
@@ -159,7 +161,7 @@ async def test_confirmation_gives_number_and_ticket_once_from_scheduled_task(pg_
     tickets = _tickets(beta)
     assert len(tickets) == 1 and tickets[0]["to"] == ["late@t.dev"] and "n° 479" in tickets[0]["subject"]
     assert (await pg_session.get(CmWaitlist, late.id)).welcomed_at is not None
-    assert await launch_router.send_tickets_due(pg_session) == 0
+    assert await launch_service.send_tickets_due(pg_session) == 0
 
 
 @pytest.mark.real_db
@@ -174,7 +176,7 @@ async def test_ticket_task_skips_old_requests_and_granted_people(pg_session, bet
                               filled_at=now - timedelta(days=8), step=7))
     pg_session.add(CmWaitlist(user_id=granted.id, created_at=now, updated_at=now, filled_at=now, step=7))
     await pg_session.commit()
-    assert await launch_router.send_tickets_due(pg_session) == 0
+    assert await launch_service.send_tickets_due(pg_session) == 0
     assert _tickets(beta) == []
 
 
@@ -233,8 +235,8 @@ async def test_confirmation_reminder_two_days_before_deadline_once(pg_session, b
     await signup("google@t.dev", age_days=5.5, source="google")
     await pg_session.commit()
 
-    assert await launch_service.confirm_reminders_due(pg_session, now=now) == 3
-    assert await launch_service.confirm_reminders_due(pg_session, now=now) == 0           # une seule fois
+    assert await cm_waitlist_purge.confirm_reminders_due(pg_session, now=now) == 3
+    assert await cm_waitlist_purge.confirm_reminders_due(pg_session, now=now) == 0           # une seule fois
     mails = {m["to"][0]: m for m in beta if m["error_label"] == "cm waitlist confirm reminder"}
     assert set(mails) == {"due@t.dev", "en@t.dev", "over@t.dev"}
     assert (await pg_session.get(CmWaitlist, over.id)).confirm_reminded_at is not None
@@ -253,7 +255,7 @@ async def test_confirmation_reminder_two_days_before_deadline_once(pg_session, b
     await pg_session.refresh(due)
     assert due.email_verified is True
     # J-2 atteint plus tard pour « early » : son rappel part à ce moment-là.
-    assert await launch_service.confirm_reminders_due(pg_session, now=now + timedelta(days=1, hours=1)) == 1
+    assert await cm_waitlist_purge.confirm_reminders_due(pg_session, now=now + timedelta(days=1, hours=1)) == 1
     assert (await pg_session.get(CmWaitlist, early.id)).confirm_reminded_at is not None
 
 
@@ -274,30 +276,31 @@ async def test_confirmation_reminder_only_for_accounts_the_purge_will_delete(pg_
     await _waiting(pg_session, "beta@t.dev", now=now, age_days=5.5, cm_access="beta")
     await _waiting(pg_session, "actif@t.dev", now=now, age_days=5.5, cm_access="actif")
     await _waiting(pg_session, "team@t.dev", now=now, age_days=5.5)
+    withdrawn = await _waiting(pg_session, "retire@t.dev", now=now, age_days=5.5)
     member = await _user(pg_session, "member@t.dev")
     member.created_at = now - timedelta(days=5.5)
     pg_session.add(UserApp(user_id=member.id, app="cm", status="active", role="member"))
     pg_session.add(CmWaitlist(user_id=member.id, created_at=member.created_at, updated_at=now, step=1))
     await pg_session.flush()
+    (await pg_session.get(CmWaitlist, withdrawn.id)).invited_at = now - timedelta(days=1)   # accès donné puis retiré
     pg_session.add(Bot(owner_user_id=with_bot.id, name="Bot"))
     await pg_session.commit()
     monkeypatch.setattr(settings, "CM_ACCESS_EMAILS", "team@t.dev")
 
     for setting, value in (("CM_APP_AVAILABLE", True), ("CM_APP_MAINTENANCE", True)):
         monkeypatch.setattr(settings, setting, value)
-        assert await launch_service.confirm_reminders_due(pg_session, now=now) == 0
+        assert await cm_waitlist_purge.confirm_reminders_due(pg_session, now=now) == 0
         monkeypatch.setattr(settings, setting, False)
     assert _reminders(beta) == []
 
-    assert await launch_service.confirm_reminders_due(pg_session, now=now) == 1
-    assert await launch_service.confirm_reminders_due(pg_session, now=now) == 0
+    assert await cm_waitlist_purge.confirm_reminders_due(pg_session, now=now) == 1
+    assert await cm_waitlist_purge.confirm_reminders_due(pg_session, now=now) == 0
     assert _reminders(beta) == ["due@t.dev"]
     assert (await pg_session.get(CmWaitlist, due.id)).confirm_reminded_at is not None
     # Deux jours après le rappel, les règles de la purge (SQL puis Python) retiennent le compte prévenu, et lui seul :
     # le compte désactivé n'est ni prévenu ni supprimé.
-    from src.services import cm_waitlist_purge as purge
-    ids = await purge._candidates(pg_session, now + timedelta(days=2), 0)
-    kept = [i for i in ids if await purge.still_waiting(pg_session, await pg_session.get(User, i))]
+    ids = await cm_waitlist_purge._candidates(pg_session, now + timedelta(days=2), 0)
+    kept = [i for i in ids if await cm_waitlist_purge.still_waiting(pg_session, await pg_session.get(User, i))]
     assert kept == [due.id] and inactive.id not in ids
 
 
@@ -350,10 +353,10 @@ async def test_ticket_task_does_nothing_when_cm_is_open_and_skips_active_members
     # Membre actif de cm : hors de la sélection SQL, il n'occupe pas la limite du lot.
     assert [u.email for _, u in await launch_service.tickets_due(pg_session)] == ["waiting@t.dev"]
     monkeypatch.setattr(settings, "CM_APP_AVAILABLE", True)
-    assert await launch_router.send_tickets_due(pg_session) == 0
+    assert await launch_service.send_tickets_due(pg_session) == 0
     assert _tickets(beta) == []
     monkeypatch.setattr(settings, "CM_APP_AVAILABLE", False)
-    assert await launch_router.send_tickets_due(pg_session) == 1
+    assert await launch_service.send_tickets_due(pg_session) == 1
     assert [m["to"] for m in _tickets(beta)] == [["waiting@t.dev"]]
 
 
@@ -368,10 +371,10 @@ async def test_request_finished_during_maintenance_gets_its_ticket_after_mainten
     async with _Client(pg_session) as c:
         r = await c.as_(u).put("/api/cm/launch/me", json={"role": "cm"})
         assert r.status_code == 200 and r.json()["entry"]["filled_at"] is not None
-    assert await launch_router.send_tickets_due(pg_session) == 0
+    assert await launch_service.send_tickets_due(pg_session) == 0
     assert _tickets(beta) == []
     monkeypatch.setattr(settings, "CM_APP_MAINTENANCE", False)
-    assert await launch_router.send_tickets_due(pg_session) == 1
+    assert await launch_service.send_tickets_due(pg_session) == 1
     assert [m["to"] for m in _tickets(beta)] == [["pendant@t.dev"]]
 
 
@@ -387,8 +390,8 @@ async def test_a_failing_waitlist_step_does_not_stop_the_next_ones(pg_session, b
         calls.append("ok")
         return 0
     monkeypatch.setattr(launch_router, "remind_due", boom)
-    monkeypatch.setattr(launch_router, "send_tickets_due", boom)
-    monkeypatch.setattr(launch_service, "confirm_reminders_due", record)
+    monkeypatch.setattr(launch_service, "send_tickets_due", boom)
+    monkeypatch.setattr(cm_waitlist_purge, "confirm_reminders_due", record)
     monkeypatch.setattr(launch_router, "notify_admins_due", record)
     await cm_jobs.waitlist_reminders(pg_session)
     assert calls == ["ok", "ok"]

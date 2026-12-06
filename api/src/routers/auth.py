@@ -634,11 +634,12 @@ async def request_email_verification(request: Request,
 async def confirm_email_verification(body: TokenBody, db: AsyncSession = Depends(get_db)):
     """Valide le token de confirmation et passe email_verified=True. Idempotent
     (déjà vérifié -> 200). Le token est lié à l'email courant : rejeté (401) s'il
-    a changé depuis l'émission. Mail de bienvenue de chapote.fr, sauf pour un compte
-    inscrit depuis cm (signup_app « cm »)."""
+    a changé depuis l'émission, et sur un compte fermé (suppression en cours). Mail de
+    bienvenue de chapote.fr, sauf pour un compte inscrit depuis cm (signup_app « cm »)."""
     payload = decode_token(body.token, expected_scope="verify_email")
     user = await db.get(User, int(payload["sub"]))
-    if user is None or payload.get("fp") != account_fingerprint(user.email):
+    if (user is None or user.deletion_requested_at is not None
+            or payload.get("fp") != account_fingerprint(user.email)):
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Lien de confirmation invalide ou expiré")
     if not user.email_verified:
         user.email_verified = True

@@ -2,6 +2,7 @@
 horaire de cm_jobs : compte échu et prévenu supprimé sans e-mail, chaque exclusion garde le compte, revérifications
 avant la fermeture et avant la purge, purge en échec reprise par account_purge, lots et budget par passage. Vraie base
 jetable."""
+import asyncio
 import logging
 from datetime import timedelta
 
@@ -35,7 +36,6 @@ from src.models.music import MusicOrder, MusicSubscription
 from src.models.oauth import OAuthRedirectDomain, OAuthToken
 from src.models.user import Invitation, Membership, Organization, User, UserApp, WebAuthnCredential
 from src.services import account_deletion, account_purge, cm_jobs, cm_waitlist_purge, email_service
-from src.services import cm_launch as launch
 from src.services.crypto import encrypt_secret
 
 EMAIL = "attente@test.dev"
@@ -182,6 +182,13 @@ async def _membership(db, user, **values):
     await db.commit()
 
 
+async def _entry(db, user, **values):
+    row = await db.get(CmWaitlist, user.id)
+    for k, v in values.items():
+        setattr(row, k, v)
+    await db.commit()
+
+
 async def _add(db, *rows):
     db.add_all(rows)
     await db.commit()
@@ -252,6 +259,7 @@ EXCLUSIONS = {
     "adresse_confirmee": lambda db, u, mp: _set(db, u, email_verified=True),
     "suppression_deja_demandee": lambda db, u, mp: _set(db, u, deletion_requested_at=utcnow()),
     "acces_beta_donne": lambda db, u, mp: _set(db, u, cm_access="beta"),
+    "acces_donne_puis_retire": lambda db, u, mp: _entry(db, u, invited_at=utcnow() - timedelta(days=1)),
     "equipe_du_env": lambda db, u, mp: mp.setattr(settings, "CM_ACCESS_EMAILS", f"x@test.dev, {EMAIL.upper()}"),
     "compte_de_la_routine": lambda db, u, mp: mp.setattr(settings, "CM_SERVICE_USER_EMAIL", EMAIL),
     "superadmin": lambda db, u, mp: _set(db, u, is_superadmin=True),
@@ -393,16 +401,17 @@ async def test_purge_waits_for_the_reminder_unless_the_questionnaire_was_never_s
 @pytest.mark.parametrize("days_ago", [5.5, 10], ids=["rappel_a_j_moins_2", "echeance_passee_sans_rappel"])
 async def test_reminded_account_becomes_purgeable_two_days_after_its_reminder(pg_session, remote, files, monkeypatch,
                                                                               days_ago):
-    """Le rappel (cm_launch.confirm_reminders_due) vise les comptes que la purge supprimera deux jours plus tard."""
+    """Le rappel (cm_waitlist_purge.confirm_reminders_due) vise les comptes que la purge supprimera deux jours plus
+    tard."""
     db = pg_session
-    monkeypatch.setattr(launch, "send_account_email", lambda *a, **kw: None)
+    monkeypatch.setattr(cm_waitlist_purge, "send_account_email", lambda *a, **kw: None)
     now = utcnow()
     u = await waiting_user(db, days_ago=days_ago, reminded_days_ago=None)
     user_id = u.id
 
     _at(monkeypatch, now)
     assert await cm_waitlist_purge.purge_due(db) == 0
-    assert await launch.confirm_reminders_due(db, now=now) == 1
+    assert await cm_waitlist_purge.confirm_reminders_due(db, now=now) == 1
     _at(monkeypatch, now + timedelta(days=1, hours=23))
     assert await cm_waitlist_purge.purge_due(db) == 0
     assert await exists(db, user_id)
@@ -546,20 +555,63 @@ async def test_no_time_left_in_the_pass_leaves_the_account_untouched(pg_session,
 @pytest.mark.asyncio
 async def test_housekeeping_runs_the_closed_accounts_purge_even_if_the_waitlist_purge_fails(pg_session, monkeypatch,
                                                                                          caplog):
+    """Les deux purges partagent le budget du ménage (account_purge.PASS_BUDGET_SECONDS) : le temps pris par celle de
+    la liste d'attente, même en échec, est retiré à celle des comptes fermés."""
     db = pg_session
-    calls = []
+    budgets = {}
 
-    async def boom(session):
+    async def boom(session, budget):
+        budgets["liste_d_attente"] = budget
+        await asyncio.sleep(0.3)
         raise RuntimeError("panne simulée avec attente@test.dev")
 
-    async def record(session, *a, **kw):
-        calls.append("account_purge")
+    async def record(session, budget):
+        budgets["comptes_fermes"] = budget
         return 0
 
+    monkeypatch.setattr(account_purge, "PASS_BUDGET_SECONDS", 1.0)
+    monkeypatch.setattr(cm_waitlist_purge, "PASS_BUDGET_SECONDS", 30.0)
     monkeypatch.setattr(cm_waitlist_purge, "purge_due", boom)
     monkeypatch.setattr(account_purge, "purge_due", record)
     monkeypatch.setattr(cm_jobs, "_housekeeping_at", 0.0)
     with caplog.at_level(logging.ERROR, logger=cm_jobs.__name__):
         await cm_jobs.housekeeping(db)
-    assert calls == ["account_purge"]
+    assert 0.9 < budgets["liste_d_attente"] <= 1.0
+    assert 0 < budgets["comptes_fermes"] <= 0.7
     assert "purge de la liste d'attente en échec (RuntimeError)" in caplog.text and EMAIL not in caplog.text
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_waitlist_purge_keeps_its_share_of_the_housekeeping_budget(pg_session, monkeypatch):
+    db = pg_session
+    budgets = {}
+
+    def record(name):
+        async def purge(session, budget):
+            budgets[name] = budget
+            return 0
+        return purge
+
+    monkeypatch.setattr(cm_waitlist_purge, "purge_due", record("liste_d_attente"))
+    monkeypatch.setattr(account_purge, "purge_due", record("comptes_fermes"))
+    monkeypatch.setattr(cm_jobs, "_housekeeping_at", 0.0)
+    await cm_jobs.housekeeping(db)
+    assert budgets["liste_d_attente"] == cm_waitlist_purge.PASS_BUDGET_SECONDS
+    assert account_purge.PASS_BUDGET_SECONDS - 5 < budgets["comptes_fermes"] <= account_purge.PASS_BUDGET_SECONDS
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_beta_access_given_then_withdrawn_gets_no_reminder(pg_session, remote, files, monkeypatch):
+    db = pg_session
+    out = []
+    monkeypatch.setattr(cm_waitlist_purge, "send_account_email", lambda to, *a, **kw: out.append(to))
+    now = utcnow()
+    kept = await waiting_user(db, days_ago=5.5, reminded_days_ago=None)
+    await _entry(db, kept, invited_at=now - timedelta(days=1))
+    due = await waiting_user(db, "due@test.dev", days_ago=5.5, reminded_days_ago=None)
+    due_email = due.email
+
+    assert await cm_waitlist_purge.confirm_reminders_due(db, now=now) == 1
+    assert out == [[due_email]]
