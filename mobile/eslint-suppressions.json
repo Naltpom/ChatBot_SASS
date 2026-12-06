@@ -28,11 +28,6 @@
       "count": 1
     }
   },
-  "src/app/accounts.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
   "src/app/admin/legal.tsx": {
     "react-hooks/set-state-in-effect": {
       "count": 1
@@ -44,11 +39,6 @@
     }
   },
   "src/app/admin/story/[id].tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "src/app/asset/[id].tsx": {
     "react-hooks/set-state-in-effect": {
       "count": 1
     }
@@ -115,22 +105,12 @@
       "count": 2
     }
   },
-  "src/app/settings/security.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
   "src/app/setup/done.tsx": {
     "no-restricted-imports": {
       "count": 1
     },
     "react-hooks/refs": {
       "count": 4
-    }
-  },
-  "src/app/storage.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
     }
   },
   "src/app/video/[id].tsx": {
@@ -141,11 +121,6 @@
   "src/app/waitlist.tsx": {
     "react-hooks/set-state-in-effect": {
       "count": 2
-    }
-  },
-  "src/app/whats-new.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
     }
   },
   "src/features/LegalBanner.tsx": {
@@ -186,11 +161,6 @@
       "count": 1
     },
     "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "src/features/admin/ui.tsx": {
-    "react-hooks/use-memo": {
       "count": 1
     }
   },
@@ -372,11 +342,6 @@
     }
   },
   "src/lib/identity.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "src/lib/news.ts": {
     "react-hooks/set-state-in-effect": {
       "count": 1
     }
