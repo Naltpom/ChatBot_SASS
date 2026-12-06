@@ -1,11 +1,13 @@
 """Déclencheurs de Community lus dans `cm_events` (`Outbox`) : commentaire reçu, étiquette posée, réponse d'une règle
-de mot-clé envoyée. Ils sont tirés du registre des plateformes (`_platform_made.producer`) : le filtre `platforms`
-n'offre que les plateformes qui ont une boîte de réception. Source de choix `community.keyword_rules`.
+de mot-clé envoyée ; scruté (`Poll`) : commentaire sans réponse depuis X h. Ils sont tirés du registre des plateformes
+(`_platform_made.producer`) : le filtre `platforms` n'offre que les plateformes qui ont une boîte de réception. Source
+de choix `community.keyword_rules`.
 
 Les variables du commentaire sont relues sur le commentaire au moment de l'exécution, pas copiées dans l'événement :
 l'événement ne porte ni le texte ni l'auteur (données des personnes qui commentent)."""
 from __future__ import annotations
 
+from datetime import timedelta
 from typing import Optional
 
 from sqlalchemy import select
@@ -13,6 +15,7 @@ from sqlalchemy import select
 from src.models.cm import CmComment, CmKeywordRule
 from src.services import cm_bricks as b
 from src.services import cm_flags, platforms
+from src.services import cm_inbox_waiting as waiting
 from src.services import cm_service as cm
 from src.services.bricks._platform_made import Adapters, producer
 from src.services.bricks.community import FLAGS
@@ -111,6 +114,20 @@ async def _keyword_vars(ctx: b.RunContext, params: dict, event: b.Emitted) -> di
     return {**await comment_vars(ctx, _subject_id(event), event), "keyword.rule_id": event.data.get("rule_id")}
 
 
+async def _unanswered_matches(ctx: b.RunContext, params: dict, event: b.Emitted) -> bool:
+    return event.data.get("hours") == params["hours"] and await comment_matches(ctx, params, event)
+
+
+async def _unanswered_vars(ctx: b.RunContext, params: dict, event: b.Emitted) -> dict:
+    return {**await comment_vars(ctx, _subject_id(event), event), "comment.waiting_hours": event.data.get("hours")}
+
+
+def _hours_param() -> dict:
+    labels = [f"{h} h" for h in waiting.UNANSWERED_HOURS]
+    return {"type": "integer", "enum": list(waiting.UNANSWERED_HOURS), "title": "Sans réponse depuis",
+            "title_en": "Unanswered for", "x-labels": labels, "x-labels_en": labels}
+
+
 def _sources_param() -> dict:
     return {"type": "array", "title": "Posée par", "title_en": "Set by",
             "items": {"type": "string", "enum": list(cm_flags.SOURCES),
@@ -118,9 +135,9 @@ def _sources_param() -> dict:
                       "x-labels_en": [SOURCE_LABELS[s][1] for s in cm_flags.SOURCES]}}
 
 
-def _trigger(key: str, **fields) -> b.Brick:
-    return b.Brick(key=key, kind="trigger", version=1, provider="community", needs=("comment",), source=b.Outbox(),
-                   **fields)
+def _trigger(key: str, source: Optional[b.Source] = None, **fields) -> b.Brick:
+    return b.Brick(key=key, kind="trigger", version=1, provider="community", needs=("comment",),
+                   source=source or b.Outbox(), **fields)
 
 
 @producer
@@ -151,6 +168,13 @@ def _made(adapters: Adapters) -> tuple[Optional[b.Brick], ...]:
                      **common}},
                  outputs={**COMMENT_OUTPUTS, "keyword.rule_id": "integer"},
                  evaluate=_keyword_matches, run=_keyword_vars),
+        _trigger(waiting.KEY, source=b.Poll(every=timedelta(minutes=5), fn=waiting.unanswered_events),
+                 label="Commentaire sans réponse", label_en="Unanswered comment",
+                 summary="quand un commentaire attend une réponse depuis {hours} h",
+                 summary_en="when a comment has been waiting {hours} h for a reply",
+                 params={"type": "object", "required": ["hours"], "properties": {"hours": _hours_param(), **common}},
+                 outputs={**COMMENT_OUTPUTS, "comment.waiting_hours": "number"},
+                 evaluate=_unanswered_matches, run=_unanswered_vars, history=waiting.unanswered_events),
     )
 
 
