@@ -30,7 +30,7 @@ import secrets
 import re
 import uuid
 from datetime import date, datetime, timedelta
-from typing import Any, Literal, Optional
+from typing import Any, Literal, Optional, get_args
 
 import httpx
 from fastapi import (APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, Query, Request, Response, UploadFile,
@@ -334,13 +334,17 @@ async def config(db: AsyncSession = Depends(get_db), user: User = Depends(get_cm
         "threads_max_duration_sec": th.MAX_DURATION_SEC,
         "threads_image_max_bytes": th.MAX_IMAGE_SIZE,
         "threads_carousel_max": th.CAROUSEL_MAX,
+        "threads_poll_choices_max": th.POLL_CHOICES_MAX,
+        "threads_long_text_max": th.LONG_TEXT_MAX,
+        "threads_thread_max": th.THREAD_MAX,
         "facebook_description_max": fb.DESCRIPTION_MAX,
         "facebook_reel_max_sec": fb.REEL_MAX_SEC,
         "facebook_image_max_bytes": fb.MAX_IMAGE_SIZE,
         # Émissions de podcast (plateforme « podcast » : cm sert lui-même les flux, docs/CM_ROUTINES.md §13).
         **({"podcast": pod.is_enabled()} if cm_clients.shows("podcast") else {}),
-        # Nature de publication -> plateformes qui l'acceptent (video, image, text, carousel, story, audio). Une app
-        # qui ne connaît pas une nature (story, audio) l'ignore : elle ne la propose pas.
+        # Nature de publication -> plateformes qui l'acceptent, parmi les natures que POST /posts accepte : une
+        # nature annoncée doit pouvoir être créée. Une app qui ne connaît pas une nature l'ignore : elle ne la propose
+        # pas.
         "post_kinds": _post_kinds(),
         # Chiffres relevés par plateforme (les mêmes que GET /stats → metrics) : cartes du planning du site et de l'app.
         "stats_metrics": _metrics(),
@@ -377,9 +381,10 @@ async def config(db: AsyncSession = Depends(get_db), user: User = Depends(get_cm
 
 
 def _post_kinds() -> dict[str, list[str]]:
-    """Natures et plateformes qui les acceptent, parmi celles que le client sait afficher (une nature sans plateforme
-    n'est pas annoncée)."""
-    out = {k: [p for p in v if cm_clients.shows(p)] for k, v in platforms.kind_platforms().items()}
+    """Natures que PostIn.kind accepte et plateformes qui les acceptent, parmi celles que le client sait afficher
+    (une nature sans plateforme n'est pas annoncée)."""
+    accepted = get_args(PostIn.model_fields["kind"].annotation)
+    out = {k: [p for p in v if cm_clients.shows(p)] for k, v in platforms.kind_platforms().items() if k in accepted}
     return {k: v for k, v in out.items() if v}
 
 

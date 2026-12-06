@@ -66,7 +66,16 @@ POST_KIND_CAROUSEL = "carousel"
 POST_KIND_STORY = "story"
 # Son seul (MP3 ou M4A) : un épisode de podcast, gardé tel quel.
 POST_KIND_AUDIO = "audio"
-POST_KINDS = (POST_KIND_VIDEO, POST_KIND_IMAGE, POST_KIND_TEXT, POST_KIND_CAROUSEL, POST_KIND_STORY, POST_KIND_AUDIO)
+# Sondage (Threads) : un texte et options.poll_choices, 2 à 4 choix.
+POST_KIND_POLL = "poll"
+# Texte long (Threads) : un texte et options.long_text, jusqu'à 10 000 caractères joints au post.
+POST_KIND_LONG_TEXT = "long_text"
+# Fil (Threads) : un premier post (le texte) et options.thread, 1 à 10 suites publiées en réponse l'une à l'autre.
+POST_KIND_THREAD = "thread"
+POST_KINDS = (POST_KIND_VIDEO, POST_KIND_IMAGE, POST_KIND_TEXT, POST_KIND_CAROUSEL, POST_KIND_STORY, POST_KIND_AUDIO,
+              POST_KIND_POLL, POST_KIND_LONG_TEXT, POST_KIND_THREAD)
+# Natures publiées sans fichier.
+TEXT_POST_KINDS = (POST_KIND_TEXT, POST_KIND_POLL, POST_KIND_LONG_TEXT, POST_KIND_THREAD)
 # Plateformes qui acceptent chaque nature de publication (les autres : vidéo seulement).
 # Littéral gardé (même raison que PLATFORMS) ; égalité avec platforms.kind_platforms() vérifiée par les tests.
 KIND_PLATFORMS = {
@@ -76,6 +85,9 @@ KIND_PLATFORMS = {
     POST_KIND_CAROUSEL: ("instagram", "threads", "facebook"),
     POST_KIND_STORY: ("instagram", "facebook"),
     POST_KIND_AUDIO: ("podcast",),
+    POST_KIND_POLL: ("threads",),
+    POST_KIND_LONG_TEXT: ("threads",),
+    POST_KIND_THREAD: ("threads",),
 }
 
 # Cible : DRAFT (vidéo pas encore reçue), SCHEDULED (attend son heure),

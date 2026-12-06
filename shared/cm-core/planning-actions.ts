@@ -424,12 +424,14 @@ export function fetchedKind(v: { thumbnail_url?: string | null; duration_sec?: n
  *  - 'video' : miniature + bouton lecture (comme aujourd'hui) ;
  *  - 'image' : l'image elle-même (/api/cm/posts/{id}/thumbnail rend l'image, ou la 1re d'un carrousel), sans
  *    bouton lecture ; `badge` « Image » / « Carrousel » ;
- *  - 'text' : pavé avec le début du texte (`excerpt`), jamais d'icône vidéo ;
+ *  - 'text' : pavé avec le début du texte (`excerpt`), jamais d'icône vidéo ; badge « Texte », « Sondage »,
+ *    « Texte long » ou « Fil de posts » ;
  *  - 'logo' : rien à montrer (son seul, badge « Son » ; publication relevée sans image ni texte) : logo de la
  *    plateforme.
  *  `kind` inconnu : plateforme vidéo seulement (registre `kinds`) → 'video' ; sinon (Threads, Facebook) image si
  *  `thumb` est une vraie image, sinon texte, sinon logo. Vidéo relevée hors Chapote : passer d'abord par fetchedKind
  *  (sa miniature est celle d'une vidéo, pas une image). */
+const TEXT_KIND_BADGE = { poll: 'Sondage', long_text: 'Texte long', thread: 'Fil de posts' } as const
 export interface MediaPreview { look: 'video' | 'image' | 'text' | 'logo'; badge: string | null; excerpt: string | null; playable: boolean }
 export function mediaPreview(x: { kind?: string | null; platform?: string | null; thumb?: string | null; text?: string | null; itemCount?: number | null }): MediaPreview {
   const excerpt = textExcerpt(x.text)
@@ -440,6 +442,7 @@ export function mediaPreview(x: { kind?: string | null; platform?: string | null
   if (k === 'story') return { look: 'image', badge: 'Story', excerpt: null, playable: false }
   if (k === 'text') return { look: 'text', badge: 'Texte', excerpt, playable: false }
   if (k === 'audio') return { look: 'logo', badge: 'Son', excerpt, playable: false }
+  if (k === 'poll' || k === 'long_text' || k === 'thread') return { look: 'text', badge: TEXT_KIND_BADGE[k], excerpt, playable: false }
   if (k === 'video') return { look: 'video', badge: null, excerpt, playable: true }
   const videoOnly = x.platform && isPlatform(x.platform) ? platformDef(x.platform).kinds.every(v => v === 'video') : true
   if (videoOnly) return { look: 'video', badge: null, excerpt, playable: true }
@@ -471,6 +474,7 @@ export const PLANNING_TEXTS: readonly string[] = [
   'Publication supprimée du planning.', 'Envoi lancé sur {platforms}.', 'C’est noté : publié sur {platforms}.',
   'Plus rien ne partira sur {platforms}.', 'Déjà parti ou en cours d’envoi sur {platforms} : rien n’a changé là.',
   'Action interrompue : {message}', 'Image', 'Carrousel', 'Carrousel · {n} éléments', 'Texte', 'Story', 'Son',
+  ...Object.values(TEXT_KIND_BADGE),
   'Le reste de la publication, sur {platforms}, ne change pas.',
   'Elle vise aussi des comptes que vous ne gérez pas : rien n’y change.',
   'Plus rien ne part sur {platforms} : la publication attend dans Brouillons, à programmer plus tard ou à supprimer.',

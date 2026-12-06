@@ -44,7 +44,7 @@ from src.core.time import utcnow
 from src.models.cm import (
     POST_KIND_CAROUSEL,
     POST_KIND_STORY,
-    POST_KIND_TEXT,
+    TEXT_POST_KINDS,
     CmComment,
     POST_CANCELLED,
     POST_READY,
@@ -171,7 +171,7 @@ async def dispatch_target(db: AsyncSession, target_id: int) -> None:
         refusal = await cm_provisional.publish_refusal(db, (post.user_id, post.owner_user_id), post.id)
         if refusal:
             raise _Fail("signup_unfinished", refusal)
-        if post.kind == POST_KIND_TEXT:
+        if post.kind in TEXT_POST_KINDS:
             pass                                   # rien à télécharger
         elif post.kind == POST_KIND_CAROUSEL:
             if not cm.item_paths(post) or not all(os.path.exists(p) for p in cm.item_paths(post)):

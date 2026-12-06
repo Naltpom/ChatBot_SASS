@@ -1,33 +1,26 @@
 """Adaptateur Threads : ce qui distingue Threads des autres plateformes de Chapote CM.
 
-Textes, images, vidéos et carrousels (2 à 20 éléments) ; réponses sous les publications (lire, répondre,
-masquer) ; rappels Meta (désautorisation, suppression des données) vérifiés avec la clé de l'app Threads.
-
-Code repris tel quel (mêmes appels, mêmes messages, même ordre des contrôles et des effets) depuis :
-- cm_service : branches threads de account_name (ancienne branche « sinon »), account_slug, account_avatar
-  (« sinon »), stats_available, can_publish, account_view, account_status, normalize_options, check_video_for,
-  check_image_for ; `threads_len` (ré-exporté là-bas) ; `_sync_threads` ;
-- cm_jobs : `_dispatch_threads`, `_threads_carousel`, `_share_to_ig`, `_share_to_ig_notice`, `_follow_threads`,
-  partie Threads de `refresh_instagram_tokens` ;
-- cm_inbox : branches threads de `capabilities`, `comment_out` (profil), `_is_own`, `_th_item`, `_sync_video`,
-  `_token`, `act` (code PENDING, réponse, masquage), `unhide` ;
-- routeurs et services : services/cm_posts._plan_targets (texte vide, taille d'image), routers/cm_meta (`_signed_user` : clé de
-  l'app Threads via th.parse_signed_request, `_revoke_meta_user` : profil effacé, `remove_threads` : avertissement).
+Textes, images, vidéos, carrousels (2 à 20 éléments), sondages (texte et 2 à 4 choix), textes longs (texte et
+jusqu'à 10 000 caractères joints) et fils (premier post et 1 à 10 suites publiées en réponse) ; réponses sous les
+publications (lire, répondre, masquer) ; rappels Meta (désautorisation, suppression des données) vérifiés avec la clé
+de l'app Threads.
 
 Client Meta (`threads_service`, sur meta_graph) appelé par attribut de module : les tests remplacent
 meta_graph._transport (et peuvent remplacer n'importe quel `th.*`). cm_service, cm_jobs et cm_inbox sont importés
 dans les fonctions (cycles d'import) et leurs valeurs (CONTAINER_TIMEOUT, DISPATCHING_TIMEOUT, fail_target…) relues
-au moment de l'appel. Journalisation : mêmes messages, même logger (`src.services.cm_jobs`) ; jamais de jeton
-(seulement `e.log_ref()`).
+au moment de l'appel. Journalisation : logger `src.services.cm_jobs` ; jamais de jeton (seulement `e.log_ref()`).
 """
 import logging
 import re
 from datetime import timedelta
 from typing import Any, Optional
 
-from sqlalchemy import select
+from sqlalchemy import select, update
+from sqlalchemy.orm.attributes import set_committed_value
 
-from src.models.cm import POST_KIND_CAROUSEL, POST_KIND_IMAGE, POST_KIND_TEXT, POST_KIND_VIDEO, T_PUBLISHING, ThreadsAccount
+from src.core.time import utcnow
+from src.models.cm import (POST_KIND_CAROUSEL, POST_KIND_IMAGE, POST_KIND_LONG_TEXT, POST_KIND_POLL, POST_KIND_TEXT,
+                           POST_KIND_THREAD, POST_KIND_VIDEO, T_PUBLISHING, CmTarget, ThreadsAccount)
 from src.services import threads_service as th
 from src.services.platforms import options as opt
 from src.services.platforms.base import Fail, PlatformAdapter, _bool, _link, _slugify, _with_hashtags, bad, meta_fail
@@ -39,6 +32,10 @@ _jobs_logger = logging.getLogger("src.services.cm_jobs")
 def threads_len(text: str) -> int:
     """Longueur comptée par Threads : un emoji compte pour sa longueur en UTF-8."""
     return sum(len(c.encode("utf-8")) if ord(c) > 0xFFFF or 0x2600 <= ord(c) <= 0x27BF else 1 for c in text or "")
+
+
+def _too_many_links(text: str) -> bool:
+    return len(set(re.findall(r"https?://\S+", text))) > th.LINKS_MAX
 
 
 def _th_item(c: dict) -> dict:
@@ -85,6 +82,62 @@ async def _threads_carousel(db, t, acc: ThreadsAccount, now) -> None:
         reply_control=o.get("reply_control"), topic_tag=o.get("topic_tag"), crossreshare_to_ig=_share_to_ig(acc, o))
 
 
+async def _claim_container(db, t, container: str) -> bool:
+    """Prend la publication du conteneur `container` en avançant updated_at (commité aussitôt), seulement si la
+    cible est encore celle lue : de deux suivis concurrents du même fil, un seul publie chaque post ; l'autre, à
+    l'état périmé, n'y touche pas. Le conteneur reste en base jusqu'à l'enregistrement du post publié : après une
+    coupure, Meta le dit PUBLISHED et le fil s'arrête là sans republier. updated_at est l'instant du dernier
+    changement du fil (prise d'un conteneur, post publié) : CONTAINER_TIMEOUT mesure l'attente depuis ce
+    changement."""
+    now = utcnow()
+    res = await db.execute(update(CmTarget).where(CmTarget.id == t.id, CmTarget.ig_container_id == container,
+                                                  CmTarget.status == T_PUBLISHING,
+                                                  CmTarget.updated_at == t.updated_at)
+                           .values(updated_at=now)
+                           .execution_options(synchronize_session=False))
+    if res.rowcount != 1:
+        return False
+    set_committed_value(t, "updated_at", now)
+    await db.commit()
+    return True
+
+
+async def _attach_container(db, t, container: str) -> None:
+    """Rattache la suite créée seulement si la cible n'a toujours pas de conteneur et n'a pas changé depuis sa
+    lecture : un suivi périmé n'attache pas une suite en double. updated_at reste tel quel : il mesure l'attente de
+    la suite en cours (CONTAINER_TIMEOUT)."""
+    res = await db.execute(update(CmTarget).where(CmTarget.id == t.id, CmTarget.ig_container_id.is_(None),
+                                                  CmTarget.status == T_PUBLISHING,
+                                                  CmTarget.updated_at == t.updated_at)
+                           .values(ig_container_id=container, updated_at=CmTarget.updated_at)
+                           .execution_options(synchronize_session=False))
+    if res.rowcount == 1:
+        set_committed_value(t, "ig_container_id", container)
+        await db.commit()
+
+
+async def _thread_next(db, t, acc: ThreadsAccount, token: str) -> None:
+    """Conteneur de la suite suivante du fil, en réponse au dernier post publié (publié par un prochain suivi)."""
+    o = t.options or {}
+    done = o["thread_published"]
+    container = await th.create_container(token, acc.threads_user_id, media_type="TEXT",
+                                          text=o["thread"][len(done) - 1], reply_to_id=done[-1],
+                                          reply_control=o.get("reply_control"))
+    await _attach_container(db, t, container)
+
+
+async def _thread_incomplete(db, t, post, published: int, reason: str) -> None:
+    """Fil arrêté après au moins un post en ligne : publié avec une remarque, sans nouvel essai qui republierait le
+    début."""
+    from src.services import cm_jobs
+    total = 1 + len((t.options or {}).get("thread") or [])
+    message = (f"Threads : fil incomplet ({published} sur {total}) : les suites restantes n'ont pas été publiées. "
+               f"{reason}")
+    t.notice = f"{t.notice} {message}" if t.notice else message
+    t.ig_container_id = None
+    await cm_jobs._record_published(db, t, post)
+
+
 class Adapter(PlatformAdapter):
     name = "threads"
     label = "Threads"
@@ -94,7 +147,7 @@ class Adapter(PlatformAdapter):
     name_cols = ("username", "name", "threads_user_id")
     model = ThreadsAccount
     service = th
-    kinds = ("video", "image", "text", "carousel")
+    kinds = ("video", "image", "text", "carousel", "poll", "long_text", "thread")
     reusable_options = ("reply_control", "crossreshare_to_ig")
     carousel_max = th.CAROUSEL_MAX
     error_name = "ThreadsError"
@@ -156,11 +209,103 @@ class Adapter(PlatformAdapter):
         if topic and (len(topic) > 50 or any(c in topic for c in ".&")):
             raise bad("Threads : sujet invalide (50 caractères au plus, sans point ni « & »).")
         link = _link(o.get("link"), "Threads")
-        if len(set(re.findall(r"https?://\S+", text)) | ({link} if link else set())) > th.LINKS_MAX:
-            raise bad(f"Threads : {th.LINKS_MAX} liens au plus par publication.")
         alt = str(o.get("alt_text") or "").strip()[:1000] or None
+        choices = o.get("poll_choices")
+        if choices is not None:
+            if not isinstance(choices, list) or not all(isinstance(c, str) for c in choices):
+                raise bad("Threads : les choix du sondage sont une liste de textes.")
+            choices = [c.strip() for c in choices]
+        long_text = o.get("long_text")
+        if long_text is not None:
+            if not isinstance(long_text, str):
+                raise bad("Threads : le texte long doit être un texte.")
+            long_text = long_text.strip()
+        suites = o.get("thread")
+        if suites is not None:
+            if not isinstance(suites, list) or not all(isinstance(s, str) for s in suites):
+                raise bad("Threads : les suites du fil sont une liste de textes.")
+            suites = [s.strip() for s in suites]
+            # Chaque suite est un post distinct : la limite de liens s'applique à chacune, pas au fil entier.
+            if any(_too_many_links(s) for s in suites):
+                raise bad(f"Threads : {th.LINKS_MAX} liens au plus dans chaque suite du fil.")
+        # Limite Meta lue comme commune au texte et au texte long : on compte leurs liens ensemble, par prudence.
+        urls = set(re.findall(r"https?://\S+", text + "\n" + (long_text or "")))
+        if len(urls | ({link} if link else set())) > th.LINKS_MAX:
+            raise bad(f"Threads : {th.LINKS_MAX} liens au plus par publication.")
         return {"text": text, "reply_control": reply_control, "topic_tag": topic or None, "link": link, "alt_text": alt,
-                "crossreshare_to_ig": _bool(o.get("crossreshare_to_ig"))}
+                "crossreshare_to_ig": _bool(o.get("crossreshare_to_ig")),
+                **({"poll_choices": choices} if choices is not None else {}),
+                **({"long_text": long_text} if long_text is not None else {}),
+                **({"thread": suites} if suites is not None else {})}
+
+    def kind_refused(self, acc, kind: str, options: dict) -> Optional[str]:
+        """Sondage : 2 à 4 choix de 1 à 25 caractères et un texte ; texte long : 1 à 10 000 caractères joints et un
+        texte ; fil : un premier post et 1 à 10 suites de 500 caractères ; ni lien ni texte alternatif sur l'un ou
+        l'autre. Choix de sondage, texte long et suites refusés sur les autres natures."""
+        o = options or {}
+        if kind != POST_KIND_POLL and o.get("poll_choices") is not None:
+            return "Threads : les choix de sondage ne vont que sur un sondage."
+        if kind != POST_KIND_LONG_TEXT and o.get("long_text") is not None:
+            return "Threads : le texte long ne va que sur une publication « texte long »."
+        if kind != POST_KIND_THREAD and o.get("thread") is not None:
+            return "Threads : les suites ne vont que sur un fil."
+        if kind == POST_KIND_POLL:
+            return self._poll_refused(o)
+        if kind == POST_KIND_LONG_TEXT:
+            return self._long_text_refused(o)
+        if kind == POST_KIND_THREAD:
+            return self._thread_refused(o)
+        return None
+
+    def _poll_refused(self, o: dict) -> Optional[str]:
+        choices = o.get("poll_choices") or []
+        if not th.POLL_CHOICES_MIN <= len(choices) <= th.POLL_CHOICES_MAX:
+            return f"Threads : un sondage compte de {th.POLL_CHOICES_MIN} à {th.POLL_CHOICES_MAX} choix."
+        if any(not c for c in choices):
+            return "Threads : un choix du sondage est vide."
+        if any(threads_len(c) > th.POLL_CHOICE_MAX for c in choices):
+            return f"Threads : choix du sondage trop long ({th.POLL_CHOICE_MAX} caractères maximum)."
+        if not o.get("text"):
+            return "Threads : écrivez la question du sondage."
+        if o.get("link"):
+            return "Threads : pas de lien joint à un sondage."
+        if o.get("alt_text"):
+            return "Threads : pas de texte alternatif sur un sondage."
+        return None
+
+    def _long_text_refused(self, o: dict) -> Optional[str]:
+        long_text = o.get("long_text") or ""
+        if not long_text:
+            return "Threads : écrivez le texte long."
+        if threads_len(long_text) > th.LONG_TEXT_MAX:
+            return (f"Threads : texte long trop long ({th.LONG_TEXT_MAX} caractères maximum, un emoji compte pour "
+                    "plusieurs).")
+        if not o.get("text"):
+            return "Threads : écrivez le texte affiché au-dessus du texte long."
+        if o.get("link"):
+            return "Threads : pas de lien joint à un texte long."
+        if o.get("alt_text"):
+            return "Threads : pas de texte alternatif sur un texte long."
+        return None
+
+    def _thread_refused(self, o: dict) -> Optional[str]:
+        suites = o.get("thread") or []
+        if not 1 <= len(suites) <= th.THREAD_MAX:
+            return f"Threads : un fil compte de 1 à {th.THREAD_MAX} suites."
+        if any(not s for s in suites):
+            return "Threads : une suite du fil est vide."
+        if any(threads_len(s) > th.TEXT_MAX for s in suites):
+            return (f"Threads : suite du fil trop longue ({th.TEXT_MAX} caractères maximum, un emoji compte pour "
+                    "plusieurs).")
+        if any(_too_many_links(s) for s in suites):
+            return f"Threads : {th.LINKS_MAX} liens au plus dans chaque suite du fil."
+        if not o.get("text"):
+            return "Threads : écrivez le premier post du fil."
+        if o.get("link"):
+            return "Threads : pas de lien joint à un fil."
+        if o.get("alt_text"):
+            return "Threads : pas de texte alternatif sur un fil."
+        return None
 
     def options_schema(self, kind: str) -> dict:
         return opt.assemble(kind, self.kinds, {
@@ -176,7 +321,12 @@ class Adapter(PlatformAdapter):
             "alt_text": opt.text("Texte alternatif", "Alt text", 1000),
             "crossreshare_to_ig": opt.flag("Partager aussi en story Instagram", "Also share as an Instagram story",
                                            False),
-        }, only={"link": (POST_KIND_TEXT,), "alt_text": (POST_KIND_IMAGE, POST_KIND_VIDEO)})
+            "poll_choices": opt.texts("Choix du sondage", "Poll choices", th.POLL_CHOICE_MAX),
+            "long_text": opt.text("Texte long", "Long text", th.LONG_TEXT_MAX),
+            "thread": opt.texts("Suites du fil", "Thread replies", th.TEXT_MAX),
+        }, required=("poll_choices", "long_text", "thread"), only={
+            "link": (POST_KIND_TEXT,), "alt_text": (POST_KIND_IMAGE, POST_KIND_VIDEO),
+            "poll_choices": (POST_KIND_POLL,), "long_text": (POST_KIND_LONG_TEXT,), "thread": (POST_KIND_THREAD,)})
 
     def check_video(self, acc, mime: str, duration: float, size: int) -> Optional[str]:
         if mime not in th.ALLOWED_MIME:
@@ -204,8 +354,10 @@ class Adapter(PlatformAdapter):
         return None
 
     async def dispatch(self, db, t, post) -> None:
-        """Ancien cm_jobs._dispatch_threads : conteneur TEXT / IMAGE / VIDEO avec le lien signé (publié par le
-        suivi quand il est prêt) ; carrousel : conteneurs des éléments d'abord (CAROUSEL créé par le suivi)."""
+        """Conteneur TEXT / IMAGE / VIDEO avec le lien signé (publié par le suivi quand il est prêt) ; sondage :
+        conteneur TEXT avec poll_attachment ; texte long : conteneur TEXT avec text_attachment ; fil : conteneur TEXT
+        du premier post (les suites sont créées par le suivi) ; carrousel : conteneurs des éléments d'abord (CAROUSEL
+        créé par le suivi)."""
         from src.services import cm_service as cm
         acc = await db.get(ThreadsAccount, t.account_id)
         if acc is None or acc.revoked_at is not None:
@@ -215,6 +367,9 @@ class Adapter(PlatformAdapter):
         if not th.can_publish(acc):
             raise Fail("scope_missing", th.ERROR_MESSAGES["scope_missing"])
         o = t.options or {}
+        if post.kind in (POST_KIND_POLL, POST_KIND_LONG_TEXT, POST_KIND_THREAD) and \
+                (err := self.kind_refused(acc, post.kind, o)):
+            raise Fail(f"{post.kind}_invalid", err)
         try:
             token = await th.valid_token(db, acc)
             try:
@@ -232,6 +387,15 @@ class Adapter(PlatformAdapter):
             if post.kind == POST_KIND_TEXT:
                 container = await th.create_container(token, acc.threads_user_id, media_type="TEXT",
                                                       link_attachment=o.get("link"), **common)
+            elif post.kind == POST_KIND_POLL:
+                container = await th.create_container(token, acc.threads_user_id, media_type="TEXT",
+                                                      poll_attachment=o.get("poll_choices"), **common)
+            elif post.kind == POST_KIND_LONG_TEXT:
+                container = await th.create_container(token, acc.threads_user_id, media_type="TEXT",
+                                                      text_attachment=o.get("long_text"), **common)
+            elif post.kind == POST_KIND_THREAD:
+                t.options = {k: v for k, v in o.items() if k != "thread_published"}
+                container = await th.create_container(token, acc.threads_user_id, media_type="TEXT", **common)
             elif post.kind == POST_KIND_IMAGE:
                 container = await th.create_container(token, acc.threads_user_id, media_type="IMAGE",
                                                       image_url=cm.media_url(t, post.mime_type),
@@ -265,9 +429,12 @@ class Adapter(PlatformAdapter):
         await db.commit()
 
     async def follow(self, db, t, post, now) -> None:
-        """Ancien cm_jobs._follow_threads (follow_target commite après)."""
+        """Statut du conteneur puis publication (follow_target commite après). Fil : chaque post publié est commité
+        aussitôt, la suivante part en réponse et la cible reste PUBLISHING jusqu'à la dernière ; un échec après le
+        premier post publie la cible avec une remarque, jamais d'échec qui ferait republier le début du fil."""
         from src.services import cm_jobs
-        if not t.ig_container_id and (t.options or {}).get("children"):
+        o = t.options or {}
+        if not t.ig_container_id and o.get("children"):
             acc = await db.get(ThreadsAccount, t.account_id)
             if acc is None or acc.revoked_at is not None:
                 cm_jobs.fail_target(t, "account_removed", "Ce profil Threads a été déconnecté.")
@@ -283,45 +450,84 @@ class Adapter(PlatformAdapter):
                 elif not e.transient:
                     cm_jobs.fail_target(t, e.code, e.describe())
             return
-        if not t.ig_container_id:
+        thread = post is not None and post.kind == POST_KIND_THREAD
+        done = list(o.get("thread_published") or []) if thread else []
+
+        async def stop(code: str, message: str, reason: Optional[str] = None) -> None:
+            if done:
+                await _thread_incomplete(db, t, post, len(done), reason or message)
+            else:
+                cm_jobs.fail_target(t, code, message)
+
+        if not t.ig_container_id and not done:
             if now - t.updated_at > cm_jobs.DISPATCHING_TIMEOUT:
                 cm_jobs.fail_target(t, "container_missing", "L'envoi à Threads a été interrompu. Réessayez.")
             return
         acc = await db.get(ThreadsAccount, t.account_id)
         if acc is None or acc.revoked_at is not None:
-            cm_jobs.fail_target(t, "account_removed", "Ce profil Threads a été déconnecté.")
+            await stop("account_removed", "Ce profil Threads a été déconnecté.")
             return
         try:
             token = await th.valid_token(db, acc)
+            if not t.ig_container_id:
+                if len(done) > len(o.get("thread") or []):
+                    await cm_jobs._record_published(db, t, post)
+                elif now - t.updated_at > cm_jobs.CONTAINER_TIMEOUT:
+                    await stop("container_timeout", th.ERROR_MESSAGES["container_timeout"],
+                               "Threads n'a pas accepté la suite suivante dans l'heure.")
+                else:
+                    await _thread_next(db, t, acc, token)
+                return
             st = await th.container_status(token, t.ig_container_id)
             code = st.get("status")
+            container = t.ig_container_id
+            if thread and code in ("FINISHED", "PUBLISHED") and not await _claim_container(db, t, container):
+                return
             if code == "FINISHED":
-                res = await th.publish(token, acc.threads_user_id, t.ig_container_id)
+                res = await th.publish(token, acc.threads_user_id, container)
                 media_id = res["id"]
-                t.external_id = media_id
-                _share_to_ig_notice(t, acc, res.get("crossreshare_to_ig_status"))
-                try:
-                    t.url = (await th.media_info(token, media_id)).get("permalink")
-                except th.ThreadsError:
-                    pass
+                if not done:
+                    t.external_id = media_id
+                    _share_to_ig_notice(t, acc, res.get("crossreshare_to_ig_status"))
+                    try:
+                        t.url = (await th.media_info(token, media_id)).get("permalink")
+                    except th.ThreadsError:
+                        pass
+                if thread:
+                    done.append(media_id)
+                    t.options = {**(t.options or {}), "thread_published": list(done)}
+                    t.ig_container_id = None
+                    # Le post est en ligne : on le garde avant tout autre appel, pour ne jamais le republier.
+                    await db.commit()
+                    if len(done) <= len(o.get("thread") or []):
+                        await _thread_next(db, t, acc, token)
+                        return
                 await cm_jobs._record_published(db, t, post)
             elif code == "PUBLISHED":
-                await cm_jobs._record_published(db, t, post)
+                # Post publié sans identifiant connu : impossible d'y répondre, le fil s'arrête là.
+                if thread and len(done) < len(o.get("thread") or []):
+                    await _thread_incomplete(db, t, post, len(done) + 1,
+                                             "Threads n'a pas rendu l'identifiant du dernier post publié.")
+                else:
+                    await cm_jobs._record_published(db, t, post)
             elif code == "ERROR":
-                cm_jobs.fail_target(t, "container_error", th.ERROR_MESSAGES["container_error"]
-                                    + (f" ({st.get('error_message')})" if st.get("error_message") else ""))
+                detail = f" ({st.get('error_message')})" if st.get("error_message") else ""
+                await stop("container_error", th.ERROR_MESSAGES["container_error"] + detail,
+                           f"Threads a refusé la suite suivante{detail}.")
             elif code == "EXPIRED":
-                cm_jobs.fail_target(t, "container_expired", th.ERROR_MESSAGES["container_expired"])
+                await stop("container_expired", th.ERROR_MESSAGES["container_expired"],
+                           "Threads a abandonné la suite suivante.")
             elif now - t.updated_at > cm_jobs.CONTAINER_TIMEOUT:
-                cm_jobs.fail_target(t, "container_timeout", th.ERROR_MESSAGES["container_timeout"])
+                await stop("container_timeout", th.ERROR_MESSAGES["container_timeout"],
+                           "Threads n'a pas traité la suite suivante dans l'heure.")
         except th.ReconnectRequired:
-            cm_jobs.fail_target(t, "reconnect_required", th.ERROR_MESSAGES["invalid_token"])
+            await stop("reconnect_required", th.ERROR_MESSAGES["invalid_token"])
         except th.ThreadsError as e:
             if e.code == "invalid_token":
                 acc.needs_reconnect = True
-                cm_jobs.fail_target(t, e.code, e.describe())
+                await stop(e.code, e.describe())
             elif not e.transient and e.code != "network":
-                cm_jobs.fail_target(t, e.code, e.describe())
+                await stop(e.code, e.describe())
             else:
                 _jobs_logger.info("cm : suivi Threads de la cible %s en attente (%s)", t.id, e.log_ref())
 

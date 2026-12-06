@@ -123,6 +123,10 @@ const EN: Record<string, string> = {
   '{account} : un Reel Facebook dure de 3 s à {max}.': '{account}: a Facebook Reel lasts 3 s to {max}.',
   'image trop lourde pour Facebook ({max} au plus).': 'image too large for Facebook ({max} max).',
   '{account} : image trop lourde pour Facebook ({max} au plus).': '{account}: image too large for Facebook ({max} max).',
+  // Natures Threads (badges du planning)
+  'Sondage': 'Poll',
+  'Texte long': 'Long text',
+  'Fil de posts': 'Thread',
 }
 
 export default EN
