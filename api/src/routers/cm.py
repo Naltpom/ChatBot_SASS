@@ -2067,7 +2067,8 @@ async def instagram_webhook_verify(request: Request):
 
 @router.post("/instagram/webhook")
 async def instagram_webhook(request: Request, background: BackgroundTasks):
-    """Webhook Meta (messages privés) : signature vérifiée, puis simple signal « du nouveau » par compte."""
+    """Webhook Meta : signature vérifiée, signal « du nouveau » par compte ; en tâches de fond :
+    `community.dm.received`, relecture des commentaires, notification des messages."""
     from src.services import ig_live
     raw = await request.body()
     if not ig_live.signature_ok(raw, request.headers.get("x-hub-signature-256")):
@@ -2077,6 +2078,7 @@ async def instagram_webhook(request: Request, background: BackgroundTasks):
         payload = _json.loads(raw or b"{}")
     except ValueError:
         return {"ok": True}
+    background.add_task(ig_live.record_dm_received, ig_live.dm_events(payload))
     background.add_task(ig_live.sync_comments, ig_live.comment_ids(payload))
     from src.services import cm_push
     background.add_task(cm_push.direct_messages, ig_live.dm_events(payload))

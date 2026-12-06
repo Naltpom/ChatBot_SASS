@@ -1,18 +1,25 @@
 """Messages privés Instagram en direct : Meta prévient (webhook « messages »), cm.chapote.fr relit.
 
-Rien n'est stocké du message lui-même : le webhook ne fait que noter « le compte X a du nouveau à
-l'instant T » (Redis, partagé entre les workers ; repli mémoire si Redis manque). Les pages ouvertes
-attendent ce signal (GET /api/cm/inbox/wait, attente longue) puis relisent la conversation par l'API,
-comme avant.
+Le webhook note « le compte X a du nouveau à l'instant T » (Redis, partagé entre les workers ; repli
+mémoire si Redis manque) et enregistre `community.dm.received` : expéditeur et mid, jamais le texte.
+Les pages ouvertes attendent ce signal (GET /api/cm/inbox/wait, attente longue) puis relisent la
+conversation par l'API.
 """
 import asyncio
+import contextlib
 import hashlib
 import hmac
 import logging
 import time
 from typing import Iterable, Optional
 
+from sqlalchemy import or_, select
+
 from src.core.config import settings
+from src.core.database import AsyncSessionLocal
+from src.models.cm import IG_MODE_API, InstagramAccount
+from src.services import cm_events, cm_keywords
+from src.services import cm_inbox as inbox
 from src.services.rate_limit import _get_redis, _redis_failed
 
 logger = logging.getLogger("cm.ig_live")
@@ -72,7 +79,7 @@ async def mark(ids: Iterable[str]) -> None:
 
 
 def dm_events(payload: dict) -> list[dict]:
-    """Messages reçus (pas ceux envoyés par le compte lui-même : is_echo) : {ig_id, mid, text}."""
+    """Messages reçus (pas ceux envoyés par le compte lui-même : is_echo) : {ig_id, mid, text, sender_id}."""
     out = []
     if not isinstance(payload, dict) or payload.get("object") != "instagram":
         return out
@@ -84,8 +91,45 @@ def dm_events(payload: dict) -> list[dict]:
             me = ((ev.get("recipient") or {}).get("id")) or entry.get("id")
             if me:
                 text = msg.get("text") or ("📎" if msg.get("attachments") else "")
-                out.append({"ig_id": str(me), "mid": str(msg["mid"]), "text": text})
+                sender = (ev.get("sender") or {}).get("id")
+                out.append({"ig_id": str(me), "mid": str(msg["mid"]), "text": text,
+                            "sender_id": str(sender) if sender else None})
     return out
+
+
+def _mid_digest(mid: str) -> str:
+    return hashlib.sha256(mid.encode()).hexdigest()[:40]
+
+
+async def record_dm_received(events: list[dict]) -> None:
+    """`community.dm.received` par message reçu et compte Instagram connecté en mode API qui le reçoit (un même
+    compte connecté dans deux tiroirs : une ligne par tiroir) : expéditeur et mid, jamais le texte (tâche de fond
+    après la réponse à Meta). Le mid Instagram, trop long pour la colonne dedup, y est réduit à son empreinte."""
+    if not events:
+        return
+    ig_ids = {ev["ig_id"] for ev in events}
+    acc_ids: list[int] = []
+    async with AsyncSessionLocal() as db:
+        try:
+            accs = (await db.execute(select(InstagramAccount).where(
+                InstagramAccount.revoked_at.is_(None), InstagramAccount.mode == IG_MODE_API,
+                or_(InstagramAccount.ig_user_id.in_(ig_ids), InstagramAccount.ig_app_user_id.in_(ig_ids)))
+                .order_by(InstagramAccount.id))).scalars().all()
+            acc_ids = [a.id for a in accs]
+            for ev in events:
+                for acc in accs:
+                    if ev["ig_id"] not in (acc.ig_user_id, acc.ig_app_user_id):
+                        continue
+                    await cm_events.emit(db, "community.dm.received", drawer=acc, subject=("instagram_account", acc.id),
+                                         data={"platform": "instagram", "account_id": acc.id,
+                                               "sender_id": ev.get("sender_id"), "mid": ev["mid"]},
+                                         dedup=f"dm:{acc.id}:{_mid_digest(ev['mid'])}:received")
+            await db.commit()
+        except Exception as exc:  # noqa: BLE001
+            with contextlib.suppress(Exception):     # tâche de fond en tête : une exception arrêterait les suivantes
+                await db.rollback()
+            logger.warning("Instagram : événements de message reçu non enregistrés (%d messages, comptes %s) : %s",
+                           len(events), acc_ids, type(exc).__name__)
 
 
 def comment_ids(payload: dict) -> set[str]:
@@ -100,10 +144,6 @@ async def sync_comments(ig_ids: set[str]) -> None:
     """Relit tout de suite les commentaires des comptes concernés (tâche de fond après la réponse à Meta)."""
     if not ig_ids:
         return
-    from sqlalchemy import or_, select
-    from src.core.database import AsyncSessionLocal
-    from src.models.cm import IG_MODE_API, InstagramAccount
-    from src.services import cm_inbox as inbox
     async with AsyncSessionLocal() as db:
         accs = (await db.execute(select(InstagramAccount).where(
             InstagramAccount.revoked_at.is_(None), InstagramAccount.mode == IG_MODE_API,
@@ -120,7 +160,6 @@ async def sync_comments(ig_ids: set[str]) -> None:
                 logger.info("Instagram : relecture des commentaires impossible (compte %s) : %s", acc_id, type(exc).__name__)
         # Réponses automatiques par mot-clé : parties dès l'arrivée du commentaire (sans attendre la tâche planifiée).
         if acc_ids:
-            from src.services import cm_keywords
             try:
                 await cm_keywords.auto_due(db, account_ids=set(acc_ids))
             except Exception as exc:  # noqa: BLE001

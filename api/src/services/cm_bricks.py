@@ -109,6 +109,17 @@ class Reason(StrEnum):
     TIMEOUT = "timeout"
     DEPTH_MAX = "depth_max"
     HOURLY_CAP = "hourly_cap"
+    OWN_COMMENT = "own_comment"
+    ALREADY_REPLIED = "already_replied"
+    REPLY_BLOCKED_BY_FLAG = "reply_blocked_by_flag"
+    KEYWORD_RULE = "keyword_rule"
+    NOT_SUPPORTED = "not_supported"
+    FLAG_LOCKED = "flag_locked"
+    FLAGS_OFF = "flags_off"
+    DM_WINDOW_CLOSED = "dm_window_closed"
+    PRIVATE_REPLY_EXPIRED = "private_reply_expired"
+    PLATFORM_REFUSED = "platform_refused"
+    SEND_UNCERTAIN = "send_uncertain"
 
 
 @dataclass(frozen=True)
