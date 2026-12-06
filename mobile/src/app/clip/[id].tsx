@@ -1,6 +1,6 @@
 // Page d'un projet de Clip Maker, rafraîchie toutes les 2 s tant qu'un traitement ou un rendu tourne.
 import { Stack, useFocusEffect, useLocalSearchParams, useNavigation, useRouter } from 'expo-router'
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { t } from '../../lib/i18n'
 import { IconButton } from '../../ui/kit'
 import { jobPollActive } from '../../core/clip-jobs.ts'
@@ -28,7 +28,7 @@ export default function ClipProject() {
   // changer ; les réglages seulement à la première lecture. Après une erreur, seul « Réessayer » relance.
   const loadedId = useRef('')
   const errRef = useRef(err)
-  errRef.current = err
+  useLayoutEffect(() => { errRef.current = err })
   useFocusEffect(useCallback(() => {
     if (!open || !id || errRef.current) return
     if (loadedId.current === id) { load(); return }

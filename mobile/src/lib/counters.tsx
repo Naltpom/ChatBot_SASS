@@ -2,7 +2,7 @@
 // relevé pour toute l'app, monté une fois sous la session. Avant, chaque onglet visité gardait son propre en-tête
 // et sa propre minuterie (deux appels par minute et par onglet, plus une rafale à chaque retour dans l'app).
 // Relu toutes les 60 s quand l'app est au premier plan, au retour dedans, à chaque notification reçue ou lue.
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { AppState } from 'react-native'
 import { getNotifications, getDraftCount, getProposalCount } from './api'
 import { loadNews, useNewsUnseen } from './news'
@@ -25,7 +25,7 @@ export function CountersProvider({ children }: { children: ReactNode }) {
   const [drafts, setDrafts] = useState(0)
   const news = useNewsUnseen()
   const live = useRef({ scope, reloadInvitations })
-  live.current = { scope, reloadInvitations }
+  useLayoutEffect(() => { live.current = { scope, reloadInvitations } })
   const load = useCallback(() => {
     if (!me || AppState.currentState !== 'active') return
     getNotifications().then(r => setUnread(r.unread)).catch(() => {})

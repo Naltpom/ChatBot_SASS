@@ -2,7 +2,7 @@
 // showDialog(titre, message?, boutons?, options?). Bouton « cancel » : discret ; « destructive » : rouge ;
 // les autres : bouton principal. Toucher le fond ou le bouton retour annule (si un bouton « cancel » existe).
 import * as Haptics from 'expo-haptics'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Animated, Easing, Modal, Pressable, View, type AlertButton } from 'react-native'
 import { Button, Txt } from './kit'
 import { radius, space, useTheme } from './theme'
@@ -22,7 +22,7 @@ export function showDialog(title: string, message?: string, buttons?: AlertButto
 export function DialogHost() {
   const { c } = useTheme()
   const [queue, setQueue] = useState<Dialog[]>([])
-  const fade = useRef(new Animated.Value(0)).current
+  const [fade] = useState(() => new Animated.Value(0))
   useEffect(() => {
     push = d => setQueue(q => [...q, d])
     if (waiting.length) setQueue(q => [...q, ...waiting.splice(0)])
