@@ -3,7 +3,7 @@
 // aux fichiers du projet ; il est reposé à chaque changement de session (la vidéo est alors rechargée au même instant)
 // et effacé quand on quitte l'écran ou que l'aperçu disparaît. Sans le module WebView : aperçu simplifié (Fallback).
 import { useFocusEffect } from 'expo-router'
-import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type Ref } from 'react'
 import { Platform, TurboModuleRegistry, View, type LayoutChangeEvent } from 'react-native'
 import { proxyPath, type Box } from '../../../core/clip.ts'
 import { API_URL } from '../../../lib/http'
@@ -14,7 +14,7 @@ import type { PreviewHandle, PreviewProps } from '../contracts'
 import { clearWebSessionCookie, onMediaError, useMediaHeaders, webSessionCookie } from '../media'
 import {
   MESSAGE_MIN_MS, cookieScript, injectScript, loadMessage, parsePageMessage, previewAspect, previewEngine, previewFrame,
-  stateMessage, throttle, type Timer,
+  stateMessage, throttle, type Throttle, type Timer,
 } from './bridge-logic.ts'
 import { Fallback, type EngineProps } from './Fallback'
 import { Overlay } from './Overlay'
@@ -30,21 +30,27 @@ const TIMER: Timer = { now: () => Date.now(), set: (fn, ms) => setTimeout(fn, ms
 
 type WebHandle = { injectJavaScript(js: string): void }
 
-const WebStage = forwardRef<PreviewHandle, EngineProps>(function WebStage(p, ref) {
+function WebStage({ ref, ...p }: EngineProps & { ref?: Ref<PreviewHandle> }) {
   const headers = useMediaHeaders()
   const web = useRef<WebHandle | null>(null)
   const loaded = useRef(false)
   const cookie = useRef<string | null>(null)
   const [initialCookie, setInitialCookie] = useState<string | null>(null)
   const latest = useRef(p)
-  latest.current = p
+  useLayoutEffect(() => { latest.current = p })
   const lastError = useRef<string | null>(null)
   const readyFor = useRef(0)
 
   const inject = useCallback((js: string) => { web.current?.injectJavaScript(js) }, [])
-  const states = useMemo(() => throttle<string>(inject, MESSAGE_MIN_MS, TIMER), [inject])
-  const seeks = useMemo(() => throttle<string>(inject, MESSAGE_MIN_MS, TIMER), [inject])
-  useEffect(() => () => { states.cancel(); seeks.cancel() }, [states, seeks])
+  const states = useRef<Throttle<string> | null>(null)
+  const seeks = useRef<Throttle<string> | null>(null)
+  useLayoutEffect(() => {
+    const s = throttle<string>(inject, MESSAGE_MIN_MS, TIMER)
+    const k = throttle<string>(inject, MESSAGE_MIN_MS, TIMER)
+    states.current = s
+    seeks.current = k
+    return () => { s.cancel(); k.cancel() }
+  }, [inject])
 
   const { jobId, retry } = p
   const setWeb = useCallback((r: WebHandle | null) => { web.current = r }, [])
@@ -78,14 +84,14 @@ const WebStage = forwardRef<PreviewHandle, EngineProps>(function WebStage(p, ref
     const js = injectScript(stateMessage(p.clip, p.mode))
     if (js === lastState.current) return
     lastState.current = js
-    states.push(js)
-  }, [p.clip, p.mode, states])
+    states.current?.push(js)
+  }, [p.clip, p.mode])
 
   useImperativeHandle(ref, () => ({
-    play() { states.flush(); seeks.flush(); inject(injectScript({ type: 'play' })) },
+    play() { states.current?.flush(); seeks.current?.flush(); inject(injectScript({ type: 'play' })) },
     pause() { inject(injectScript({ type: 'pause' })) },
-    seek(time: number) { seeks.push(injectScript({ type: 'seek', t: time })) },
-  }), [inject, states, seeks])
+    seek(time: number) { seeks.current?.push(injectScript({ type: 'seek', t: time })) },
+  }), [inject])
 
   const onLoadEnd = () => {
     if (loaded.current) return
@@ -141,15 +147,15 @@ const WebStage = forwardRef<PreviewHandle, EngineProps>(function WebStage(p, ref
       />
     </View>
   )
-})
+}
 
-export const Preview = forwardRef<PreviewHandle, PreviewProps>(function Preview(p, ref) {
+export function Preview(p: PreviewProps & { ref?: Ref<PreviewHandle> }) {
   const [size, setSize] = useState({ width: 0, height: 0 })
   const [time, setTime] = useState(p.clip.start)
   const [image, setImage] = useState<Box | null>(null)
   const [failed, setFailed] = useState(false)
   const [retry, setRetry] = useState(0)
-  const { onTime } = p
+  const { onTime, ref } = p
 
   const onLayout = (e: LayoutChangeEvent) => {
     const { width, height } = e.nativeEvent.layout
@@ -194,4 +200,4 @@ export const Preview = forwardRef<PreviewHandle, PreviewProps>(function Preview(
       ) : null}
     </View>
   )
-})
+}
