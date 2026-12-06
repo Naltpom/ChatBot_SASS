@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { t } from '../i18n'
 import Probleme from '../landing/test-accueil/Probleme'
+import Promesse from '../landing/test-accueil/Promesse'
 import '../landing/test-accueil/test-accueil.css'
 
 export default function TestAccueil() {
@@ -16,6 +17,7 @@ export default function TestAccueil() {
     <div className="ta">
       <main>
         <Probleme />
+        <Promesse />
       </main>
     </div>
   )

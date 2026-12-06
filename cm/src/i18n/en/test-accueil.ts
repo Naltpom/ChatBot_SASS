@@ -11,5 +11,8 @@ const EN: Record<string, string> = {
   'Légende à recopier': 'Caption to copy again',
   'Texte à recoller': 'Text to paste again',
   'Reel à republier': 'Reel to post again',
+
+  // Promesse
+  'Publier partout': 'Post everywhere',
 }
 export default EN
