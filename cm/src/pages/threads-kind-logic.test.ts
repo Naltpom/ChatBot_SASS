@@ -94,6 +94,20 @@ test('messages bloquants traduits', () => {
   assert.deepEqual(threadsKindMessages('video', '', value({}), limits, tr), [])
 })
 
+test('messages bloquants : nombres écrits dans la langue de l’interface', () => {
+  const fr = new Intl.NumberFormat('fr-FR'), en = new Intl.NumberFormat('en-US')
+  const long = value({ longText: 'x'.repeat(10_001) })
+  assert.deepEqual(threadsKindMessages('long_text', 'T', long, limits, tr, n => fr.format(n)),
+    [`Texte long trop long (${fr.format(10_000)} caractères au plus, un emoji compte pour plusieurs).`])
+  assert.match(fr.format(10_000), /^10\s000$/u)
+  const enTr: Tr = (key, vars) => tr(key === 'Texte long trop long ({max} caractères au plus, un emoji compte pour plusieurs).'
+    ? 'Long text too long ({max} characters max, an emoji counts as several).' : key, vars)
+  assert.deepEqual(threadsKindMessages('long_text', 'T', long, limits, enTr, n => en.format(n)),
+    ['Long text too long (10,000 characters max, an emoji counts as several).'])
+  assert.deepEqual(threadsKindMessages('poll', 'Q', value({ choices: ['Oui'] }), limits, tr, n => `«${n}»`),
+    ['Un sondage compte de «2» à «4» choix.'])
+})
+
 test('modification : saisie relue depuis les options des trois natures', () => {
   assert.deepEqual(threadsKindFromOptions({ text: 'Q', poll_choices: ['Oui', 'Non', 'Bof'] }, limits).choices, ['Oui', 'Non', 'Bof'])
   assert.equal(threadsKindFromOptions({ long_text: 'Long' }, limits).longText, 'Long')

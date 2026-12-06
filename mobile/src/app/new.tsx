@@ -22,7 +22,7 @@ import {
   creatorInfo, createPost as createPostApi, getCalendar, sendFeedback, type AbandonReason, isRisky, RIGHTS_LABEL, RIGHTS_WARNING, type Rights, deletePost, getAccounts, getAsset, getProposal, getRobot, submitPost, PLATFORM_LABEL,
   type Account, type Asset, type PostKind,
 } from '../lib/api'
-import { fmtDuration, fmtSize, TIKTOK_PRIVACY } from '../lib/format'
+import { fmtDuration, fmtSize, num, TIKTOK_PRIVACY } from '../lib/format'
 import { useLoad, useRole, useSession } from '../lib/session'
 import { uploadCover, uploadItemParts, uploadParts } from '../lib/upload'
 import { Avatar, Button, Chip, Empty, Field, Icon, Loading, Msg, Row, Screen, Seg, Sheet, Txt } from '../ui/kit'
@@ -373,7 +373,7 @@ export default function NewPost() {
   // Nature plus proposée (brouillon repris, comptes Threads ou Facebook partis) : retour à la vidéo.
   if (accounts.data && !kinds.includes(kind) && kind !== 'video') setKind('video')
   const now = useNow()
-  const sp = useMemo(() => stepProblems(state, config, now.getTime(), fmtSize, fmtDuration),
+  const sp = useMemo(() => stepProblems(state, config, now.getTime(), fmtSize, fmtDuration, num),
     [video, asset, kind, image, items, caption, title, chosen.map(accKey).join(), opts, creators, when, at, sameTime, times, config, now, threads]) // eslint-disable-line react-hooks/exhaustive-deps
   const problems = [...sp.content, ...sp.targets, ...sp.options]
   const count = captionCount(caption)
@@ -581,7 +581,7 @@ export default function NewPost() {
   }
   const recap = (a: Account) => {
     const o = opts[accKey(a)]
-    return o ? recapOf(a, o, common, { privacyLabel: v => (TIKTOK_PRIVACY[v] ? t(TIKTOK_PRIVACY[v]) : v), coverImage: isVideo && !!cover, fmtMs: ms => fmtMs(ms / 1000), kind, threads, config }) : []
+    return o ? recapOf(a, o, common, { privacyLabel: v => (TIKTOK_PRIVACY[v] ? t(TIKTOK_PRIVACY[v]) : v), coverImage: isVideo && !!cover, fmtMs: ms => fmtMs(ms / 1000), kind, threads, config, fmtNumber: num }) : []
   }
   const pickers = kind === 'audio' ? (
     <Button icon="mic" title={sound ? t('Autre son') : t('Choisir un son')} disabled={busy} onPress={chooseSoundFile} />

@@ -51,10 +51,14 @@ export function threadsKindInput(text: string, v: ThreadsKindValue): ThreadsKind
   return { text, choices: v.choices, longText: v.longText, suites: v.suites }
 }
 
-/** Messages bloquants, traduits ; aucun pour une autre nature. */
-export function threadsKindMessages(kind: PostKind, text: string, v: ThreadsKindValue, limits: ThreadsKindLimits, tr: Tr): string[] {
-  return threadsKindProblems(kind, threadsKindInput(text, v), limits)
-    .map(p => tr(THREADS_KIND_PROBLEM_TEXT[p.code], threadsKindProblemParams(p, limits)))
+/** Messages bloquants, traduits, nombres écrits par `num` ; aucun pour une autre nature. */
+export function threadsKindMessages(
+  kind: PostKind, text: string, v: ThreadsKindValue, limits: ThreadsKindLimits, tr: Tr, num: (n: number) => string = String,
+): string[] {
+  return threadsKindProblems(kind, threadsKindInput(text, v), limits).map(p => {
+    const params = threadsKindProblemParams(p, limits)
+    return tr(THREADS_KIND_PROBLEM_TEXT[p.code], Object.fromEntries(Object.entries(params).map(([k, n]) => [k, num(n)])))
+  })
 }
 
 /** Options de nature d'une cible : seulement sur Threads, seulement pour le sondage, le texte long ou le fil. */

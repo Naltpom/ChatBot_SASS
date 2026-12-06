@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { patchTarget, type CalendarItem } from '../api'
 import { threadsKindLimits, type ThreadsTextKind } from '../core/threads-kinds'
 import { Msg } from '../components/ui'
-import { toLocalInput } from '../format'
+import { num, toLocalInput } from '../format'
 import { t } from '../i18n'
 import { useSession } from '../session'
 import { threadsKindFromOptions, threadsKindMessages, threadsKindPatch } from './threads-kind-logic'
@@ -25,7 +25,7 @@ export function ThreadsKindEdit({ item, kind, onDone, onCancel }: Props) {
   const [value, setValue] = useState(() => threadsKindFromOptions(item.options, limits))
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
-  const problems = threadsKindMessages(kind, text, value, limits, t)
+  const problems = threadsKindMessages(kind, text, value, limits, t, num)
   const save = async () => {
     setBusy(true); setErr('')
     try { await patchTarget(item.id, threadsKindPatch(kind, new Date(when).toISOString(), text, value)); onDone() }
