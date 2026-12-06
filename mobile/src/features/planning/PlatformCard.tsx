@@ -19,7 +19,10 @@ import { radius, space, useTheme } from '../../ui/theme'
 import { STATE_LABEL, stateOf, type TargetItem } from './calendar'
 import { apiUrl, openLink, useAuthHeaders } from './media'
 import { Image } from 'expo-image'
-import { diffsOf, editableText, editMultiline, linkOk, LINK_EXAMPLE, manualTexts } from './sheet'
+import { diffsOf, editableText, editMultiline, linkOk, LINK_EXAMPLE, manualTexts, threadsKindEditOf } from './sheet'
+import { threadsLength } from './compose'
+import { ThreadsKindFields } from './ThreadsKindFields'
+import { THREADS_CAPTION, threadsKindFromOptions, threadsKindLimits, threadsKindPatch, threadsKindProblemTexts } from './threads-kind'
 import { DateTimeField } from './ui'
 import { isOAuth } from '../../lib/platforms'
 import { showDialog } from '../../ui/dialog'
@@ -137,7 +140,7 @@ export function PlatformCard({ item, common, open, onToggle, onChanged, canEdit,
             </Row>
           ) : null}
           {err ? <Msg kind="err">{err}</Msg> : null}
-          {item.kind === 'target' && editing ? <EditInline item={item} onDone={() => { setEditing(false); onChanged() }} onCancel={() => setEditing(false)} /> : null}
+          {item.kind === 'target' && editing ? <EditInline item={item} kind={kind} onDone={() => { setEditing(false); onChanged() }} onCancel={() => setEditing(false)} /> : null}
           {item.kind === 'target' && !editing && handPublishable && (inbox || byHand || item.status === 'FAILED' || (item.status === 'SCHEDULED' && manual))
             ? <ManualBox item={item as TargetItem} common={common} busy={busy} act={act} canEdit={canEdit} video={!kind || kind === 'video'}
                 onClose={item.status === 'SCHEDULED' ? () => setManual(false) : undefined} /> : null}
@@ -253,29 +256,43 @@ function LinkEdit({ target, busy, act, onDone, video = true }: { target: Target;
   )
 }
 
-function EditInline({ item, onDone, onCancel }: { item: TargetItem; onDone: () => void; onCancel: () => void }) {
+// Hors du composant : react-hooks/purity refuse Date.now() dans son corps.
+const isPast = (d: Date) => d.getTime() < Date.now() - 60000
+
+function EditInline({ item, kind, onDone, onCancel }: { item: TargetItem; kind?: string | null; onDone: () => void; onCancel: () => void }) {
+  const { config } = useSession()
   const [when, setWhen] = useState(() => new Date(item.scheduled_at))
   const edit = editableText(item)
   const [text, setText] = useState<string>(edit ? String(item.options?.[edit.key] ?? '') : '')
+  // Sondage, texte long ou fil Threads : choix, texte long ou suites modifiables avec le texte, mêmes limites qu'à la création.
+  const tkind = threadsKindEditOf(item, kind)
+  const limits = threadsKindLimits(config)
+  const [threads, setThreads] = useState(() => threadsKindFromOptions(item.options, limits))
+  const problems = tkind ? threadsKindProblemTexts(tkind, text, threads, limits) : []
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
   const save = async () => {
-    if (when.getTime() < Date.now() - 60000) { setErr(t("L'heure choisie est déjà passée.")); return }
+    if (isPast(when)) { setErr(t("L'heure choisie est déjà passée.")); return }
+    if (problems.length) return
+    const body = tkind ? threadsKindPatch(tkind, when, text, threads) : { scheduled_at: when.toISOString(), ...(edit ? { options: { [edit.key]: text } } : {}) }
     setBusy(true); setErr('')
-    try { await patchTarget(item.id, { scheduled_at: when.toISOString(), ...(edit ? { options: { [edit.key]: text } } : {}) }); onDone() }
+    try { await patchTarget(item.id, body); onDone() }
     catch (e) { setErr((e as Error).message) } finally { setBusy(false) }
   }
   return (
     <View style={{ gap: space.md }}>
       <DateTimeField label={t('Nouvelle heure')} value={when} onChange={setWhen} minimumDate={new Date()} />
       {edit ? (
-        <Field label={t(edit.label)} value={text} onChangeText={setText} maxLength={edit.max} multiline={editMultiline(item.platform)}
-          hint={`${text.length.toLocaleString(locale())} / ${edit.max.toLocaleString(locale())}`} />
+        <Field label={t(tkind ? THREADS_CAPTION[tkind].label : edit.label)} value={text} onChangeText={setText} maxLength={edit.max} multiline={editMultiline(item.platform)}
+          hint={tkind ? t('{n} / {max} caractères.', { n: threadsLength(text).toLocaleString(locale()), max: limits.text.toLocaleString(locale()) })
+            : `${text.length.toLocaleString(locale())} / ${edit.max.toLocaleString(locale())}`} />
       ) : null}
+      {tkind ? <ThreadsKindFields kind={tkind} value={threads} onChange={setThreads} limits={limits} busy={busy} shared={false} /> : null}
+      {problems.length ? <Msg kind="err">{problems.map(p => t(p)).join(' ')}</Msg> : null}
       {err ? <Msg kind="err">{err}</Msg> : null}
       <Row gap={8}>
         <Button small title={t('Annuler')} onPress={onCancel} />
-        <Button small kind="primary" title={t('Enregistrer')} loading={busy} onPress={save} />
+        <Button small kind="primary" title={t('Enregistrer')} loading={busy} disabled={problems.length > 0} onPress={save} />
       </Row>
     </View>
   )

@@ -5,6 +5,7 @@ import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { THREADS_KIND_PROBLEM_TEXT, THREADS_KIND_TEXTS } from '../core/threads-kinds.ts'
+import { kindProblem } from '../features/planning/compose.ts'
 
 // Même lecture des clés que scripts/i18n-check.mjs.
 const dir = new URL('../i18n/en/', import.meta.url).pathname
@@ -29,4 +30,10 @@ test('chaque problème de core/threads-kinds.ts a sa traduction anglaise', () =>
 
 test('saisie, récapitulatif et fiche : textes traduits', () => {
   assert.deepEqual([...SAISIE, ...FICHE].filter(s => !keys.has(s)), [])
+})
+
+test('refus des natures Threads sur un autre réseau : traduits tels quels et en ligne de compte', () => {
+  const refus = (['poll', 'long_text', 'thread'] as const).map(k => kindProblem({ post_kinds: { [k]: ['threads'] } }, k, 'facebook') ?? '')
+  const lower = refus.map(r => `${r.charAt(0).toLowerCase()}${r.slice(1)}.`)
+  assert.deepEqual([...refus, ...lower, ...lower.map(r => `{account} : ${r}`)].filter(s => !keys.has(s)), [])
 })
