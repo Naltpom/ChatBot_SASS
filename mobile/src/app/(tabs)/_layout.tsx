@@ -7,6 +7,7 @@ import { AppTabBar } from '../../ui/AppTabBar'
 import { activeHref, appBar, barApp, reachableTabs, SCOPED_TABS, type TabName } from '../../lib/nav-logic'
 import { useTheme } from '../../ui/theme'
 import { useRole, useSession } from '../../lib/session'
+import { isSuperadmin } from '../../lib/api-comptes'
 import { t } from '../../lib/i18n'
 import { assistantAvailable } from '../../lib/assistant'
 import { useCounters } from '../../lib/counters'
@@ -21,14 +22,14 @@ const BAR_OPTS = { comments: FEATURES.comments, assistant: assistantAvailable }
 function Bar({ state, insets }: BottomTabBarProps) {
   const router = useRouter()
   const { canEdit } = useRole()
-  const { config } = useSession()
+  const { config, me } = useSession()
   const { drafts } = useCounters()
   const unread = useUnread()
   const opened = useOpenedApp()
   const route = state.routes[state.index]
   const { app, remember } = barApp(route.name, config, opened)
   useEffect(() => { if (remember && app !== opened) rememberOpenedApp(app) }, [app, opened, remember])
-  const entries = appBar(app, BAR_OPTS)
+  const entries = appBar(app, { ...BAR_OPTS, clipAdmin: isSuperadmin(me) })
   return (
     <AppTabBar entries={entries} active={activeHref(entries, route.name, route.params)} counts={{ drafts, unread }} canEdit={canEdit}
       bottomInset={insets.bottom}

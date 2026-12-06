@@ -14,6 +14,7 @@ Un verrou de fichier fait passer les projets un par un (Whisper et ffmpeg prenne
 """
 from __future__ import annotations
 
+import asyncio
 import fcntl
 import logging
 import os
@@ -24,6 +25,13 @@ import threading
 import time
 import traceback
 from pathlib import Path
+
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+from sqlalchemy.pool import NullPool
+
+from src.core.config import settings
+from src.models.user import User
+from src.services import cm_features, memberships
 
 from . import analyze, config, costs, cuts, derush, notify, render, source as src_mod, store, transcribe
 
@@ -139,6 +147,7 @@ def resume_stale() -> list[str]:
         if not raw or raw.get("status") not in ("running", "queued") or store.now() - raw.get("heartbeat", 0) <= store.STALE_AFTER:
             continue
         decision = {}
+        relay_lost = _needs_internet(raw) and not owner_has_relay(raw["owner_user_id"])
 
         def claim(j: dict) -> None:
             if j.get("status") not in ("running", "queued") or store.now() - j.get("heartbeat", 0) <= store.STALE_AFTER:
@@ -147,6 +156,10 @@ def resume_stale() -> list[str]:
                 j.update(status="error", error="Le projet s'est arrêté plusieurs fois de suite : relancez-le à la main.",
                          message="Arrêté plusieurs fois de suite.")
                 return
+            if relay_lost:
+                j.update(status="error", error=RELAY_LOST, message=RELAY_LOST)
+                decision["blocked"] = True
+                return
             j["resumes"] = j.get("resumes", 0) + 1
             j["heartbeat"] = store.now()
             for c in j.get("clips") or []:
@@ -154,12 +167,48 @@ def resume_stale() -> list[str]:
                     c["status"] = "todo"
             decision["mode"] = j.get("mode") or "full"
         store.update_job(d.name, claim)
-        if decision:
+        if decision.get("blocked"):
+            notify.send(store.raw_job(d.name) or {}, "blocked", RELAY_LOST)
+        elif decision:
             launch(d.name, decision["mode"], "Reprise automatique après un redémarrage du serveur")
             notify.send(store.raw_job(d.name) or {}, "resumed")
             resumed.append(d.name)
             log.info("Proto Cut : projet %s repris (%s)", d.name, decision["mode"])
     return resumed
+
+
+RELAY_LOST = ("La recherche et les liens ne sont plus ouverts pour votre compte : le téléchargement du lien ne peut "
+              "pas reprendre. Importez le fichier vidéo.")
+
+
+def _needs_internet(raw: dict) -> bool:
+    """Projet limité dont la reprise lirait encore le lien sur internet (fiche ou téléchargement pas finis)."""
+    s, steps = raw.get("source") or {}, raw.get("steps") or {}
+    if not (raw.get("limited") and raw.get("owner_user_id") and s.get("kind") == "url"):
+        return False
+    probe = (steps.get("source") or {}).get("status") != "done" and not s.get("probed")
+    fetch = (steps.get("download") or {}).get("status") != "done" and not s.get("upload_id")
+    return probe or fetch
+
+
+def owner_has_relay(user_id: int) -> bool:
+    """La personne a-t-elle encore « recherche et liens » (ou est-elle admin de CM) ? Lu en base depuis le fil de
+    reprise, avec sa propre connexion comme notify.py. Base injoignable : oui (la reprise se fait comme avant)."""
+    async def read() -> bool:
+        engine = create_async_engine(settings.DATABASE_URL, poolclass=NullPool)
+        try:
+            async with async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)() as db:
+                user = await db.get(User, user_id)
+                if user is None:
+                    return False
+                return await memberships.is_admin_db(db, user, "cm") or await cm_features.has(db, user, "clip_relay")
+        finally:
+            await engine.dispose()
+    try:
+        return asyncio.run(read())
+    except Exception:
+        log.exception("Proto Cut : droits de la personne %s", user_id)
+        return True
 
 
 _resumer_started = False
@@ -309,14 +358,25 @@ def step_source(job: Job) -> None:
     s = j["source"]
     max_min = int(store.raw_settings().get("max_source_min") or config.MAX_SOURCE_MIN_DEFAULT)
     if s.get("kind") == "url" and not s.get("probed"):
-        info = src_mod.probe(s["url"])
+        info = src_mod.probe(s["url"], limited=bool(j.get("limited")))
         info["probed"] = True
         job.update(lambda jj: jj["source"].update(info))
         s = {**s, **info}
     if s.get("duration") and s["duration"] > max_min * 60:
         raise src_mod.SourceError(f"Vidéo trop longue ({s['duration'] // 60:.0f} min) : la limite est {max_min} min "
                                   "(réglages de Proto Cut).")
+    if s.get("duration"):
+        _check_guest_minutes(job, s["duration"])
     job.step("source", "done", 1.0, s.get("title") or "Vidéo")
+
+
+def _check_guest_minutes(job: Job, seconds: float) -> None:
+    """Limites de minutes d'une personne qui n'est pas admin de CM (store.check_minutes) : projet bloqué avec la raison,
+    avant toute transcription."""
+    try:
+        store.check_minutes(job.id, seconds)
+    except store.QuotaError as e:
+        raise src_mod.SourceError(e.message) from None
 
 
 def source_file(d: Path) -> Path | None:
@@ -341,8 +401,12 @@ def step_download(job: Job) -> None:
         shutil.move(str(data), dest)
         shutil.rmtree(up, ignore_errors=True)
     else:
-        dest = src_mod.download(s["url"], job.dir / "source.mp4", job.progress("download"))
+        cap = int(store.raw_settings().get("max_source_min") or config.MAX_SOURCE_MIN_DEFAULT) * 60
+        guest = store.download_cap(job.id)
+        dest = src_mod.download(s["url"], job.dir / "source.mp4", job.progress("download"),
+                                cap if guest is None else min(cap, guest), limited=bool(j.get("limited")))
     media = render.probe_media(dest)
+    _check_guest_minutes(job, media["duration"])   # durée réelle du fichier, quelle que soit celle de la fiche
     job.step("download", "running", 0.99, "Préparation de l'aperçu")
     render.make_proxy(dest, job.dir / "proxy.mp4", media)
     subprocess.run(["ffmpeg", "-y", "-nostdin", "-v", "error", "-ss", f"{media['duration'] * 0.1:.1f}", "-i", str(dest),

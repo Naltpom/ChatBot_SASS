@@ -4,7 +4,7 @@ import { useCallback, useRef, useState } from 'react'
 import { t } from '../../lib/i18n'
 import { IconButton } from '../../ui/kit'
 import { jobPollActive } from '../../core/clip-jobs.ts'
-import { clipError, getJob, getSettings, type Job, type Settings } from '../../features/clip/api'
+import { clipError, getJob, getSettings, type Job, type LaunchSettings } from '../../features/clip/api'
 import { useClipAccess } from '../../features/clip/guard'
 import { usePoll } from '../../features/clip/poll'
 import { ProjectScreen } from '../../features/clip/project/ProjectScreen'
@@ -15,15 +15,13 @@ export default function ClipProject() {
   const open = useClipAccess()
   const { id = '' } = useLocalSearchParams<{ id: string }>()
   const [job, setJob] = useState<Job | null>(null)
-  const [settings, setSettings] = useState<Settings | null>(null)
+  const [settings, setSettings] = useState<LaunchSettings | null>(null)
   const [err, setErr] = useState('')
 
   const load = useCallback(() =>
     getJob(id)
       .then(j => { setJob(j); setErr(''); return true })
       .catch(e => { setErr(clipError(e)); return false }), [id])
-  // Les réglages passent eux aussi par la vérification : demandés après un échec du projet, ils rouvriraient la fenêtre
-  // que la personne vient de fermer.
   const loadSettings = useCallback(() => getSettings().then(setSettings).catch(() => {}), [])
   const loadAll = useCallback(() => load().then(ok => { if (ok) loadSettings() }), [load, loadSettings])
   // Chaque retour sur la page (écran posé par-dessus fermé) relit le projet, dont l'état de publication des clips a pu
@@ -37,8 +35,7 @@ export default function ClipProject() {
     loadedId.current = id
     loadAll()
   }, [open, id, load, loadAll]))
-  // Après une erreur (vérification annulée comprise), seul « Réessayer » relance : sinon la demande de vérification
-  // reviendrait toutes les 2 s.
+  // Après une erreur, seul « Réessayer » relance : sinon le même refus reviendrait toutes les 2 s.
   usePoll(() => load().then(() => {}), open && !err && jobPollActive(job), 2000)
 
   if (!open) return null

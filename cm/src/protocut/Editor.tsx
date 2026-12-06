@@ -14,7 +14,7 @@ import { Pill, errorText, useAdmin } from '../pages/admin/shared'
 import * as api from './api'
 import type { Candidate, Clip, Composition, Job, Layout, Style, Tone } from './api'
 import { BoxEditor, ComposePanel, drawFrame, type Drawing } from './Compose'
-import { SAFE_ZONES, STYLE_LABEL, captionAt, captionHits, cropFrac, fmtCount, fmtTime, fmtUsd, type Platform9x16, type Word } from '../core/clip.ts'
+import { SAFE_ZONES, STYLE_LABEL, captionAt, captionHits, costUsd, cropFrac, fmtCount, fmtTime, fmtUsd, type Platform9x16, type Word } from '../core/clip.ts'
 import {
   TEMPLATES_FALLBACK, cropBox, fitSrc, lassoLayer, newLayer, screenFrame, srcAspect, srcAt, trackPatch,
 } from '../core/clip-compose.ts'
@@ -252,7 +252,9 @@ export default function Editor({ job, onJob, defaults }: {
     await flush()
     const r = await run(() => api.clipMontage(job.id, clip.id, instructions))
     setComposition(r.composition); setLayerSel(r.composition.layers[0]?.id || null); setTab('montage'); setShowRender(false)
-    setNote(`${r.composition.reason || 'Montage proposé.'} · ${fmtUsd(r.cost.usd)}`)
+    const reason = r.composition.reason || 'Montage proposé.'
+    const usd = costUsd(r.cost)
+    setNote(usd == null ? reason : `${reason} · ${fmtUsd(usd)}`)
   }
 
   const done = clips.filter(c => c.status === 'done').length

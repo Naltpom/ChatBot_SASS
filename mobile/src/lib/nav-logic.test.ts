@@ -73,13 +73,19 @@ test('Community sans les commentaires dans l’app : la barre de Content', () =>
   assert.deepEqual(appBar('community', { assistant: false, comments: false }), appBar('content', noWebView))
 })
 
-test('barre de Clip : Nouveau · Projets · Réglages · Assistant, rubriques dans `?onglet=`', () => {
-  const bar = appBar('clip', on)
+test('barre de Clip d’un admin de CM : Nouveau · Projets · Réglages · Assistant, rubriques dans `?onglet=`', () => {
+  const bar = appBar('clip', { ...on, clipAdmin: true })
   assert.deepEqual(labels(bar), ['Nouveau', 'Projets', 'Réglages', 'Assistant'])
   assert.deepEqual(bar.map(e => e.href), ['/clip', '/clip?onglet=projets', '/clip?onglet=reglages', '/assistant'])
   assert.deepEqual(bar.map(e => e.name), ['clip', 'clip', 'clip', 'assistant'])
-  assert.deepEqual(labels(appBar('clip', noWebView)), ['Nouveau', 'Projets', 'Réglages'])
+  assert.deepEqual(labels(appBar('clip', { ...noWebView, clipAdmin: true })), ['Nouveau', 'Projets', 'Réglages'])
   assert.equal(appBar('clip', noWebView).some(e => e.name === 'library'), false)
+})
+
+test('barre de Clip d’un invité : pas de Réglages', () => {
+  assert.deepEqual(labels(appBar('clip', on)), ['Nouveau', 'Projets', 'Assistant'])
+  assert.deepEqual(labels(appBar('clip', { ...noWebView, clipAdmin: false })), ['Nouveau', 'Projets'])
+  assert.equal(appBar('clip', on).some(e => e.href.includes('reglages')), false)
 })
 
 test('Chain, écran poussé : la barre de Content', () => {
@@ -107,7 +113,7 @@ test('entrée active : la route affichée, les rubriques de Clip par `?onglet=`,
   assert.equal(activeHref(content, 'assistant'), '/assistant')
   assert.equal(activeHref(content, 'library'), null)
   assert.equal(activeHref(content, 'inbox'), null)
-  const clip = appBar('clip', on)
+  const clip = appBar('clip', { ...on, clipAdmin: true })
   assert.equal(activeHref(clip, 'clip'), '/clip')
   assert.equal(activeHref(clip, 'clip', { onglet: 'nouveau' }), '/clip')
   assert.equal(activeHref(clip, 'clip', { onglet: 'projets' }), '/clip?onglet=projets')
