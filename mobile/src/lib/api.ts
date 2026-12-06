@@ -222,6 +222,9 @@ export interface BetaEntry extends BetaForm { created_at: string | null; invited
 export interface LaunchMe extends LaunchStatus {
   access: LaunchAccess; staff: boolean; beta: boolean; entry: BetaEntry | null
   position: number | null; total: number; play_test_url: string | null
+  /** Faux : adresse pas confirmée, pas de numéro (`position` null). Absent si l'API ne l'envoie pas ; à rendre
+   *  obligatoire quand la version minimale de l'API l'envoie. */
+  email_confirmed?: boolean
 }
 export const getLaunchStatus = () => fetchLaunchStatus<LaunchStatus>()
 export const getLaunchMe = () => call<LaunchMe>('/api/cm/launch/me')

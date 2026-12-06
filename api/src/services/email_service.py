@@ -302,6 +302,28 @@ def build_verify_email(user: "User", link: str, lang: Optional[str] = None) -> t
     return (_t("Confirmez votre adresse email", lang), "\n".join(lines))
 
 
+def build_waitlist_confirm_reminder_email(link: str, lang: Optional[str] = None) -> tuple[str, str]:
+    """(sujet, corps) du rappel de confirmation de la liste d'attente de Chapote CM, deux jours avant l'échéance.
+    Tutoiement et signature des e-mails de la liste d'attente ; sans prénom (le nom d'un compte e-mail vient souvent
+    de l'adresse)."""
+    if lang == "en":
+        lines = ["Hi,", "",
+                 "Your spot on the Chapote CM beta waitlist is still waiting for you to confirm your email address.", "",
+                 link, "",
+                 "This link is valid for 48 hours. Without confirmation within two days, your account and your spot "
+                 "will be deleted.", "",
+                 "Nathan, creator of Chapote"]
+        return "Confirm your email to keep your spot · Chapote CM", "\n".join(lines)
+    lines = ["Salut,", "",
+             "Ta place sur la liste d'attente de la bêta de Chapote CM attend encore la confirmation de ton adresse "
+             "e-mail.", "",
+             link, "",
+             "Ce lien est valable 48 heures. Sans confirmation d'ici deux jours, ton compte et ta place seront "
+             "supprimés.", "",
+             "Nathan, créateur de Chapote"]
+    return "Confirme ton e-mail pour garder ta place · Chapote CM", "\n".join(lines)
+
+
 def build_reset_email(user: "User", link: str, lang: Optional[str] = None) -> tuple[str, str]:
     """(sujet, corps texte brut) du mail de réinitialisation de mot de passe."""
     lines = [

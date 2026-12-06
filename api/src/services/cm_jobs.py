@@ -17,7 +17,9 @@
   statistiques (toutes les CM_STATS_EVERY_HOURS), nettoyage des vidéos terminées,
   e-mails des nouvelles versions des textes légaux (services/cm_legal.py, par lots), comptes provisoires des
   parcours d'inscription arrivés au bout de leur temps (services/cm_provisional.purge_expired, chaque minute),
-  relance de la liste d'attente une semaine après l'inscription (routers/cm_launch.remind_due, chaque heure).
+  relance de la liste d'attente une semaine après l'inscription (routers/cm_launch.remind_due, chaque heure),
+  ticket envoyé après la confirmation de l'adresse et rappel de confirmation deux jours avant l'échéance (chaque
+  minute).
 
 L'envoi et le suivi propres à chaque plateforme sont dans son adaptateur (services/platforms : `dispatch`,
 `follow`) ; ce module garde la prise en charge, les essais, les échecs et le planificateur.
@@ -70,6 +72,7 @@ from src.services import cm_chain_engine
 from src.services import cm_diffusion
 from src.services import cm_events
 from src.services import cm_inbox
+from src.services import cm_launch as launch_service
 from src.services import cm_keywords
 from src.services import cm_legal
 from src.services import cm_library
@@ -451,9 +454,12 @@ async def housekeeping(db: AsyncSession) -> None:
 
 
 async def waitlist_reminders(db: AsyncSession) -> None:
-    """Relance des inscrits de la liste d'attente qui n'ont pas finalisé le questionnaire (routers/cm_launch.py)."""
+    """E-mails de la liste d'attente (routers/cm_launch.py, services/cm_launch.py) : relance du questionnaire pas
+    finalisé, ticket des comptes qui viennent de confirmer leur adresse, rappel de confirmation."""
     from src.routers import cm_launch as launch_router
     await launch_router.remind_due(db)
+    await launch_router.send_tickets_due(db)
+    await launch_service.confirm_reminders_due(db)
     await launch_router.notify_admins_due(db)      # « X a rejoint la bêta… » aux superadmins, 5 min après
 
 

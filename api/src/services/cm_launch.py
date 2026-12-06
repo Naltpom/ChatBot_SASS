@@ -22,20 +22,36 @@ vidéos, webhooks Meta). Un jeton Bearer (routine, plugin) n'est jamais bloqué.
 d'attente) ou 503 (maintenance), avec l'en-tête `X-Cm-Access` que le site et l'app lisent pour
 afficher la bonne page. Session d'un compte provisoire (parcours d'inscription, jeton `prov`) : seulement les
 routes du parcours (services/cm_provisional.path_allowed), sinon 403 `X-Cm-Access: provisional`.
+
+Liste d'attente : seuls les comptes confirmés (`email_confirmed`) ont un numéro et sont comptés (compteur public,
+total, classement, chiffres de l'administration), reçoivent le ticket, les relances, l'e-mail d'ouverture, et sont
+annoncés aux superadmins. Un compte non confirmé garde sa ligne (visible dans l'administration) et reçoit un rappel
+deux jours avant son échéance de confirmation (`confirm_reminders_due`).
 """
 from __future__ import annotations
 
 import logging
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Optional
 from zoneinfo import ZoneInfo
 
 from fastapi import Depends, HTTPException, Request, status
-from sqlalchemy import exists, func, or_, select
+from sqlalchemy import ColumnElement, exists, func, or_, select
+from sqlalchemy import update as sa_update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.config import settings
 from src.core.database import get_db
+from src.core.time import utcnow
+from src.models.cm_launch import CmWaitlist
+from src.models.user import User
+from src.services.email_service import (
+    HELLO_EMAIL,
+    HELLO_FROM,
+    build_waitlist_confirm_reminder_email,
+    send_account_email,
+    verify_email_link,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -124,6 +140,76 @@ def is_staff(user) -> bool:
     get_current_user (services/memberships.load)."""
     from src.services import memberships
     return memberships.is_admin(user, "cm") or memberships.is_service(user, "cm") or is_team(user)
+
+
+# Une adresse Google ou Apple est vérifiée par le fournisseur, même si `email_verified` est resté faux en base.
+CONFIRMED_SOURCES = ("google", "apple")
+CONFIRM_DELAY = timedelta(days=7)
+CONFIRM_REMIND_BEFORE = timedelta(days=2)
+CONFIRM_BATCH = 50
+
+
+def email_confirmed(user) -> bool:
+    """Adresse confirmée : vérifiée par le lien de confirmation, ou compte Google ou Apple."""
+    return bool(user.email_verified) or (user.auth_source or "local") in CONFIRMED_SOURCES
+
+
+def confirmed_sql() -> ColumnElement[bool]:
+    """`email_confirmed` en SQL, sur la table users (requête jointe à users)."""
+    return or_(User.email_verified.is_(True), User.auth_source.in_(CONFIRMED_SOURCES))
+
+
+def counted_sql() -> ColumnElement[bool]:
+    """Lignes de cm_waitlist comptées et numérotées (compte confirmé), sans jointure à users."""
+    return CmWaitlist.user_id.in_(select(User.id).where(confirmed_sql()))
+
+
+def _waiting_sql() -> ColumnElement[bool]:
+    return or_(User.cm_access.is_(None), User.cm_access.notin_(GRANTED))
+
+
+def confirm_deadline_sql() -> ColumnElement[datetime]:
+    """Échéance de confirmation : `confirm_deadline`, sinon création du compte + 7 jours (requête jointe à users)."""
+    return func.coalesce(CmWaitlist.confirm_deadline, User.created_at + CONFIRM_DELAY)
+
+
+async def tickets_due(db: AsyncSession, now: Optional[datetime] = None) -> list[tuple[CmWaitlist, User]]:
+    """Demandes finalisées dont le ticket attend la confirmation de l'adresse : compte confirmé, ticket pas envoyé,
+    accès pas encore donné. Seulement les demandes finalisées depuis moins de CONFIRM_DELAY : une demande plus
+    ancienne sans ticket n'attend pas de confirmation, elle ne reçoit pas de ticket tardif."""
+    now = now or utcnow()
+    return list((await db.execute(
+        select(CmWaitlist, User).join(User, User.id == CmWaitlist.user_id)
+        .where(CmWaitlist.filled_at.isnot(None), CmWaitlist.filled_at >= now - CONFIRM_DELAY,
+               CmWaitlist.welcomed_at.is_(None), confirmed_sql(), User.is_active.is_(True), _waiting_sql())
+        .order_by(CmWaitlist.filled_at.asc()).limit(CONFIRM_BATCH))).all())
+
+
+async def confirm_reminders_due(db: AsyncSession, now: Optional[datetime] = None) -> int:
+    """Rappel unique, à partir de deux jours avant l'échéance de confirmation, aux inscrits sur la liste d'attente
+    qui ont commencé le questionnaire (`step` ≥ 1) sans confirmer leur adresse : lien de confirmation vers cm, dans
+    la langue de la ligne. Rend le nombre d'envois."""
+    now = now or utcnow()
+    deadline = confirm_deadline_sql()
+    rows = (await db.execute(
+        select(CmWaitlist, User).join(User, User.id == CmWaitlist.user_id)
+        .where(CmWaitlist.step >= 1, CmWaitlist.confirm_reminded_at.is_(None), ~confirmed_sql(),
+               User.is_active.is_(True), _waiting_sql(), deadline - CONFIRM_REMIND_BEFORE <= now, deadline > now)
+        .order_by(CmWaitlist.created_at.asc()).limit(CONFIRM_BATCH))).all()
+    sent = 0
+    for e, u in rows:
+        # Réservé d'abord : deux tâches en même temps n'envoient qu'un rappel.
+        res = await db.execute(sa_update(CmWaitlist)
+                               .where(CmWaitlist.user_id == e.user_id, CmWaitlist.confirm_reminded_at.is_(None))
+                               .values(confirm_reminded_at=now).execution_options(synchronize_session=False))
+        await db.commit()
+        if not res.rowcount:
+            continue
+        subject, text = build_waitlist_confirm_reminder_email(verify_email_link(u, "cm"), e.lang)
+        send_account_email([u.email], subject, text, error_label="cm waitlist confirm reminder", kind="verify",
+                           from_addr=HELLO_FROM, reply_to=HELLO_EMAIL, lang=e.lang)
+        sent += 1
+    return sent
 
 
 async def invited(db: AsyncSession, user) -> bool:

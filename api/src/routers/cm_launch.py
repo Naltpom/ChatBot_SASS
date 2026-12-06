@@ -1,12 +1,14 @@
 """Lancement de cm.chapote.fr : état public, liste d'attente (formulaire bêta) et administration.
 
 - `GET  /api/cm/launch/status` (public) : bêta privée ou ouvert, maintenance et sa fin prévue.
-- `GET  /api/cm/launch/me` : mon accès (ok | waitlist | maintenance), mon questionnaire, ma place. Première visite
-  sur la liste d'attente : la place est réservée tout de suite (ligne créée, numéro donné), sans e-mail.
+- `GET  /api/cm/launch/me` : mon accès (ok | waitlist | maintenance), mon questionnaire, ma place,
+  `email_confirmed`. Première visite sur la liste d'attente : la ligne est créée tout de suite, sans e-mail ; le
+  numéro (`position`) n'est donné qu'à un compte confirmé (services/cm_launch.email_confirmed), sinon null.
 - `PUT  /api/cm/launch/me` : enregistrer le questionnaire. `final` faux = brouillon d'une étape (reprise au même
   endroit, progression visible dans l'administration) ; `final` vrai (défaut, app mobile) = demande finalisée :
-  `filled_at`, et l'e-mail « ton ticket » une fois. Sans finalisation, une relance part une semaine après
-  l'inscription (services/cm_launch.remind_due).
+  `filled_at`, et l'e-mail « ton ticket » une fois, tout de suite si le compte est confirmé, sinon par la tâche
+  planifiée dans la minute qui suit la confirmation (`send_tickets_due`). Sans finalisation, une relance part une
+  semaine après l'inscription (`remind_due`).
 - `POST /api/cm/launch/me/timing` : le chrono du questionnaire, envoyé aussi quand l'onglet se ferme (fetch keepalive).
   L'API tient la référence : chaque envoi est borné par le temps écoulé depuis le précédent (`_merge_timing`), et
   `GET /me` le rend pour reprendre le chrono où il était. `speed` : « plus rapide que X % des inscrits ».
@@ -63,12 +65,12 @@ PAGE = 500
 # --------------------------------------------------------------------------
 
 async def _count(db: AsyncSession) -> int:
-    return int((await db.execute(select(func.count()).select_from(CmWaitlist))).scalar() or 0)
+    return int((await db.execute(select(func.count()).select_from(CmWaitlist).where(launch.counted_sql()))).scalar() or 0)
 
 
 @router.get("/status")
 async def launch_status(response: Response, db: AsyncSession = Depends(get_db)):
-    """État public. `waitlist_count` : vrai nombre d'inscrits sur la liste, seulement à partir de
+    """État public. `waitlist_count` : vrai nombre d'inscrits confirmés sur la liste, seulement à partir de
     CM_WAITLIST_SHOW_MIN (sinon null : rien d'affiché)."""
     response.headers["Cache-Control"] = "no-store"
     st = launch.public_state()
@@ -177,15 +179,16 @@ def _timing_out(e: CmWaitlist) -> Optional[dict]:
 
 
 async def _speed(db: AsyncSession, e: Optional[CmWaitlist]) -> Optional[dict]:
-    """« Plus rapide que X % des inscrits » : parmi les demandes finalisées avec un chrono, à partir de 5."""
+    """« Plus rapide que X % des inscrits » : parmi les demandes finalisées avec un chrono des comptes confirmés,
+    à partir de 5."""
     if e is None or e.active_ms is None:
         return None
     total = int((await db.execute(select(func.count()).select_from(CmWaitlist)
-                                  .where(CmWaitlist.active_ms.isnot(None)))).scalar() or 0)
+                                  .where(CmWaitlist.active_ms.isnot(None), launch.counted_sql()))).scalar() or 0)
     if total < 5:
         return None
     slower = int((await db.execute(select(func.count()).select_from(CmWaitlist)
-                                   .where(CmWaitlist.active_ms > e.active_ms))).scalar() or 0)
+                                   .where(CmWaitlist.active_ms > e.active_ms, launch.counted_sql()))).scalar() or 0)
     return {"faster_than": round(slower * 100 / (total - 1)), "count": total}
 
 
@@ -231,10 +234,11 @@ def _entry_out(e: Optional[CmWaitlist]) -> Optional[dict]:
 
 
 async def _position(db: AsyncSession, e: Optional[CmWaitlist]) -> Optional[int]:
-    """Mon numéro dans la liste : CM_WAITLIST_START pour la plus ancienne inscription, puis +1."""
+    """Mon numéro parmi les comptes confirmés : CM_WAITLIST_START pour la plus ancienne inscription, puis +1."""
     if e is None:
         return None
     n = (await db.execute(select(func.count()).select_from(CmWaitlist).where(
+        launch.counted_sql(),
         or_(CmWaitlist.created_at < e.created_at,
             (CmWaitlist.created_at == e.created_at) & (CmWaitlist.user_id < e.user_id))))).scalar()
     return int(n or 0) + max(0, settings.CM_WAITLIST_START)
@@ -246,7 +250,8 @@ async def _me_out(db: AsyncSession, user: User, request: Optional[Request] = Non
     if prov is not None:
         # Compte provisoire (parcours d'inscription) : ni liste d'attente ni e-mail ; le site reste sur le parcours.
         return {**launch.public_state(), "access": "provisional", "journey": prov.journey, "staff": False,
-                "beta": False, "entry": None, "position": None, "total": await _count(db), "play_test_url": None}
+                "beta": False, "entry": None, "position": None, "total": await _count(db), "play_test_url": None,
+                "email_confirmed": launch.email_confirmed(user)}
     e = await db.get(CmWaitlist, user.id)
     await memberships.ensure(db, user, "cm")         # adhésion à cm : membre, ou liste d'attente (« Rejoindre la bêta »)
     access = await launch.access_for(db, user)
@@ -261,15 +266,16 @@ async def _me_out(db: AsyncSession, user: User, request: Optional[Request] = Non
             await db.rollback()
             e = await db.get(CmWaitlist, user.id)
     beta = user.cm_access == "beta"
-    position = await _position(db, e)
+    confirmed = launch.email_confirmed(user)
     return {
         **launch.public_state(),
         "access": access,
         "staff": launch.is_staff(user),
         "beta": beta,
+        "email_confirmed": confirmed,
         "entry": _entry_out(e),
-        "position": position,
-        "speed": await _speed(db, e),
+        "position": await _position(db, e) if confirmed else None,
+        "speed": await _speed(db, e) if confirmed else None,
         "total": await _count(db),
         "play_test_url": (settings.CM_PLAY_TEST_URL or None) if (beta and e is not None and e.android) else None,
     }
@@ -350,13 +356,13 @@ def admin_notice(e: CmWaitlist, user: User) -> Optional[tuple[str, object, objec
 
 
 async def notify_admins_due(db: AsyncSession, now: Optional[datetime] = None) -> int:
-    """Tâche planifiée (chaque minute) : les personnes calmes depuis 5 minutes dont l'administration n'a pas encore
-    eu la nouvelle. Rend le nombre de notifications envoyées (une par personne et par superadmin)."""
+    """Tâche planifiée (chaque minute) : les personnes confirmées, calmes depuis 5 minutes, dont l'administration n'a
+    pas encore eu la nouvelle. Rend le nombre de notifications envoyées (une par personne et par superadmin)."""
     from src.services import cm_push
     now = now or utcnow()
     rows = (await db.execute(
         select(CmWaitlist, User).join(User, User.id == CmWaitlist.user_id)
-        .where(CmWaitlist.updated_at <= now - QUIET,
+        .where(CmWaitlist.updated_at <= now - QUIET, launch.confirmed_sql(),
                or_(CmWaitlist.admin_notice.is_(None), (CmWaitlist.admin_notice == "first") & CmWaitlist.filled_at.isnot(None)))
         .order_by(CmWaitlist.updated_at.asc()).limit(50))).all()
     if not rows:
@@ -435,7 +441,8 @@ async def put_form(body: FormIn, request: Request, db: AsyncSession = Depends(ge
     if body.final:
         e.filled_at = e.updated_at
     await db.commit()
-    if body.final and e.welcomed_at is None and await launch.access_for(db, user) == launch.WAITLIST:
+    if (body.final and e.welcomed_at is None and launch.email_confirmed(user)
+            and await launch.access_for(db, user) == launch.WAITLIST):
         await _send_welcome(db, user, e, await _position(db, e))
     return await _me_out(db, user)
 
@@ -477,7 +484,8 @@ def _net_text(e: CmWaitlist) -> str:
 
 
 def _row(e: CmWaitlist, u: User) -> dict:
-    return {"user_id": u.id, "email": u.email, "name": u.name, "cm_access": u.cm_access,
+    return {"user_id": u.id, "email": u.email, "name": u.name, "cm_access": u.cm_access, "auth_source": u.auth_source,
+            "email_confirmed": launch.email_confirmed(u),
             "signup_at": u.created_at.isoformat() + "Z" if u.created_at else None, **(_entry_out(e) or {}),
             "lang": e.lang, "notified_at": e.notified_at.isoformat() + "Z" if e.notified_at else None,
             "active_ms": e.active_ms}
@@ -503,11 +511,14 @@ async def admin_list(q: Optional[str] = Query(None, max_length=100),
         stmt = stmt.where(User.cm_access == "beta")
     rows = (await db.execute(stmt.order_by(CmWaitlist.created_at.asc()).limit(PAGE))).all()
 
-    async def count(*where) -> int:
+    # Chiffres : comptes confirmés seulement ; `unconfirmed` compte les autres lignes, visibles dans la liste.
+    async def count(*where, confirmed: bool = True) -> int:
         s = select(func.count()).select_from(CmWaitlist).join(User, User.id == CmWaitlist.user_id)
-        return int((await db.execute(s.where(*where) if where else s)).scalar() or 0)
+        return int((await db.execute(s.where(launch.confirmed_sql() if confirmed else ~launch.confirmed_sql(), *where)))
+                   .scalar() or 0)
     stats = {
         "total": await count(),
+        "unconfirmed": await count(confirmed=False),
         "android": await count(CmWaitlist.android.is_(True)),
         "ios": await count(CmWaitlist.ios.is_(True)),
         "finished": await count(CmWaitlist.filled_at.isnot(None)),
@@ -517,13 +528,17 @@ async def admin_list(q: Optional[str] = Query(None, max_length=100),
         "beta": await count(User.cm_access == "beta"),
         "to_notify": await count(CmWaitlist.notify.is_(True), CmWaitlist.notified_at.is_(None)),
     }
-    prices = dict((await db.execute(select(CmWaitlist.price, func.count()).where(CmWaitlist.price.isnot(None))
+    prices = dict((await db.execute(select(CmWaitlist.price, func.count())
+                                    .where(CmWaitlist.price.isnot(None), launch.counted_sql())
                                     .group_by(CmWaitlist.price))).all())
     stats["prices"] = {p: int(prices.get(p, 0)) for p in PRICES}
     # Où en sont les inscrits dans le questionnaire : nombre de personnes arrêtées à chaque étape (0 à 7).
-    steps = dict((await db.execute(select(CmWaitlist.step, func.count()).group_by(CmWaitlist.step))).all())
+    steps = dict((await db.execute(select(CmWaitlist.step, func.count()).where(launch.counted_sql())
+                                   .group_by(CmWaitlist.step))).all())
     stats["steps"] = [int(steps.get(i, 0)) for i in range(STEP_DONE + 1)]
-    stats["timing"] = _timing_stats((await db.execute(select(CmWaitlist.timing).where(CmWaitlist.timing.isnot(None)))).scalars().all())
+    stats["timing"] = _timing_stats((await db.execute(select(CmWaitlist.timing)
+                                                      .where(CmWaitlist.timing.isnot(None), launch.counted_sql())))
+                                    .scalars().all())
     return {**launch.public_state(), "stats": stats, "rows": [_row(e, u) for e, u in rows],
             "play_test_url": settings.CM_PLAY_TEST_URL or None}
 
@@ -661,19 +676,20 @@ def _reminder_email(user: User, e: CmWaitlist) -> tuple[str, str]:
     return tr("Il te reste deux ou trois réponses · Chapote CM", lang), "\n".join(lines)
 
 
-async def _send_welcome(db: AsyncSession, user: User, e: CmWaitlist, position: Optional[int]) -> None:
-    """E-mail « ton ticket », une seule fois par personne, à la finalisation du questionnaire (réservation
-    atomique : deux envois en même temps n'envoient qu'un e-mail)."""
+async def _send_welcome(db: AsyncSession, user: User, e: CmWaitlist, position: Optional[int]) -> bool:
+    """E-mail « ton ticket », une seule fois par personne, à la finalisation du questionnaire ou à la confirmation
+    de l'adresse (réservation atomique : deux envois en même temps n'envoient qu'un e-mail). Rend True si envoyé."""
     now = utcnow()
     res = await db.execute(sa_update(CmWaitlist).where(CmWaitlist.user_id == e.user_id, CmWaitlist.welcomed_at.is_(None))
                            .values(welcomed_at=now).execution_options(synchronize_session=False))
     await db.commit()
     if not res.rowcount:
-        return
+        return False
     e.welcomed_at = now
     subject, text = _welcome_email(user, e, position)
     send_account_email([user.email], subject, text, error_label="cm waitlist welcome", kind="cm_waitlist",
                        from_addr=HELLO_FROM, reply_to=HELLO_EMAIL, lang=e.lang, hero_html=_ticket_html(user, e, position))
+    return True
 
 
 REMIND_AFTER = timedelta(days=7)
@@ -683,14 +699,14 @@ _remind_at = 0.0
 
 
 async def remind_unfinished(db: AsyncSession) -> int:
-    """Relance unique des inscrits dont le questionnaire n'est pas finalisé une semaine après l'inscription
+    """Relance unique des inscrits confirmés dont le questionnaire n'est pas finalisé une semaine après l'inscription
     (toujours sur la liste d'attente, e-mails acceptés). Rien quand cm est ouvert à tous. Renvoie le nombre d'envois."""
     if launch.available():
         return 0
     rows = (await db.execute(
         select(CmWaitlist, User).join(User, User.id == CmWaitlist.user_id)
         .where(CmWaitlist.filled_at.is_(None), CmWaitlist.reminded_at.is_(None), CmWaitlist.notify.is_(True),
-               CmWaitlist.created_at <= utcnow() - REMIND_AFTER, User.is_active.is_(True),
+               CmWaitlist.created_at <= utcnow() - REMIND_AFTER, User.is_active.is_(True), launch.confirmed_sql(),
                or_(User.cm_access.is_(None), User.cm_access.notin_(launch.GRANTED)))
         .order_by(CmWaitlist.created_at.asc()).limit(REMIND_BATCH))).all()
     sent = 0
@@ -716,6 +732,17 @@ async def remind_due(db: AsyncSession) -> None:
         return
     _remind_at = time.time()
     await remind_unfinished(db)
+
+
+async def send_tickets_due(db: AsyncSession) -> int:
+    """Tâche planifiée (chaque minute) : le ticket des demandes finalisées avant la confirmation de l'adresse
+    (services/cm_launch.tickets_due), toujours sur la liste d'attente. Rend le nombre d'envois."""
+    sent = 0
+    for e, u in await launch.tickets_due(db):
+        if await launch.access_for(db, u) != launch.WAITLIST:
+            continue
+        sent += await _send_welcome(db, u, e, await _position(db, e))
+    return sent
 
 
 def _open_email(user: User, e: CmWaitlist) -> tuple[str, str]:
@@ -792,7 +819,7 @@ async def admin_notify_open(db: AsyncSession = Depends(get_db), _: User = Depend
                             "Chapote CM n'est pas encore ouvert : passez CM_APP_AVAILABLE=true d'abord.")
     rows = (await db.execute(select(CmWaitlist, User).join(User, User.id == CmWaitlist.user_id)
                              .where(CmWaitlist.notify.is_(True), CmWaitlist.notified_at.is_(None),
-                                    User.is_active.is_(True)))).all()
+                                    User.is_active.is_(True), launch.confirmed_sql()))).all()
     now = utcnow()
     for e, u in rows:
         e.notified_at = now

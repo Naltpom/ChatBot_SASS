@@ -24,3 +24,9 @@ export function waitlistFirstName(me: { name?: string | null; email?: string | n
   const name = (me?.name || '').trim().replaceAll(/\s+/g, ' ')
   return name && !nameFromEmail(name, me?.email) ? name : ''
 }
+
+/** Carte « Confirmez votre e-mail » à la place du ticket : seulement quand l'API dit l'adresse non confirmée. Sans
+ *  `email_confirmed` (API qui ne l'envoie pas), le ticket reste affiché. */
+export function needsEmailConfirmation(launch: { email_confirmed?: boolean } | null | undefined): boolean {
+  return launch?.email_confirmed === false
+}
