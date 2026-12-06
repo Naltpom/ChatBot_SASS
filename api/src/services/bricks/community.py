@@ -1,21 +1,22 @@
 """Briques de Community tirées du registre des plateformes (voir `_platform_made`) et source de choix
 `community.flags`. Les actions sur un commentaire visent le commentaire du déclencheur (`needs`) ; `platforms`
-restreint aux plateformes qui offrent l'action (vide : toutes)."""
+restreint aux plateformes qui offrent l'action (vide : toutes). Répondre, répondre en privé, masquer et réafficher
+s'exécutent par `_community_run`."""
 from __future__ import annotations
 
 from typing import Callable, Optional
 
 from src.services import cm_bricks as b
 from src.services import cm_flags
+from src.services import cm_inbox_actions as actions
+from src.services.bricks import _community_run as run
 from src.services.bricks._platform_made import Adapters, platform_param, producer, unavailable
 from src.services.platforms.base import PlatformAdapter
 
-# Plafond des réponses écrites depuis la boîte de réception.
-TEXT_MAX = 2200
 MARK_STATUSES = {"ignored": ("Lu", "Read"), "contacted": ("Contacté", "Contacted")}
 FLAGS = {"type": "array", "items": {"type": "string"}, "x-source": "community.flags",
          "title": "Étiquettes", "title_en": "Labels"}
-TEXT = {"type": "string", "maxLength": TEXT_MAX, "title": "Texte", "title_en": "Text"}
+TEXT = {"type": "string", "maxLength": actions.MAX_TEXT, "title": "Texte", "title_en": "Text"}
 SENT = {"comment.id": "comment", "queued": "bool"}
 TOUCHED = {"comment.id": "comment"}
 
@@ -27,7 +28,7 @@ def _only_on(adapters: Adapters) -> dict:
                       "x-labels_en": labels}}
 
 
-def _on_comment(adapters: Adapters, offers: Callable[[PlatformAdapter], bool], key: str, text: bool,
+def _on_comment(adapters: Adapters, offers: Callable[[PlatformAdapter], bool], kind: str, text: bool,
                 **fields) -> Optional[b.Brick]:
     adapters = tuple(a for a in adapters if offers(a))
     if not adapters:
@@ -35,9 +36,9 @@ def _on_comment(adapters: Adapters, offers: Callable[[PlatformAdapter], bool], k
     props: dict = {"text": TEXT} if text else {}
     props["platforms"] = _only_on(adapters)
     return b.Brick(
-        key=key, kind="action", version=1, provider="community",
+        key=run.KEYS[kind], kind="action", version=1, provider="community",
         params={"type": "object", "required": ["text"] if text else [], "properties": props},
-        needs=("comment",), outputs=SENT, available=unavailable, **fields,
+        needs=("comment",), outputs=SENT, **run.functions(kind), **fields,
     )
 
 
@@ -95,17 +96,17 @@ def _private_reply(a: PlatformAdapter) -> bool:
 @producer
 def _made(adapters: Adapters) -> tuple[Optional[b.Brick], ...]:
     return (
-        _on_comment(adapters, _inbox, "community.comment.reply", True,
+        _on_comment(adapters, _inbox, "reply", True,
                     label="Répondre au commentaire", label_en="Reply to the comment",
                     summary="répondre « {text} »", summary_en="reply “{text}”",
                     effect="publish", cost=b.Cost({"reply": 1})),
-        _on_comment(adapters, _inbox, "community.comment.hide", False,
+        _on_comment(adapters, _inbox, "hide", False,
                     label="Masquer le commentaire", label_en="Hide the comment",
                     summary="masquer le commentaire", summary_en="hide the comment", effect="external"),
-        _on_comment(adapters, _inbox, "community.comment.unhide", False,
+        _on_comment(adapters, _inbox, "unhide", False,
                     label="Réafficher le commentaire", label_en="Unhide the comment",
                     summary="réafficher le commentaire", summary_en="unhide the comment", effect="external"),
-        _on_comment(adapters, _private_reply, "community.comment.private_reply", True,
+        _on_comment(adapters, _private_reply, "private_reply", True,
                     label="Répondre en privé", label_en="Reply privately",
                     summary="répondre en privé « {text} »", summary_en="reply privately “{text}”",
                     effect="publish", cost=b.Cost({"dm": 1})),
