@@ -169,6 +169,10 @@ async def _instagram_carousel(db, t, acc, now) -> None:
 
 
 DM_WINDOW_MESSAGE ="Instagram n'autorise une réponse que dans les 24 h qui suivent le dernier message de la personne."
+MESSAGE_REQUEST_HINT = ("Si c'est une demande de message, acceptez-la d'abord dans l'app Instagram "
+                        "(Messages → Demandes → Accepter), puis renvoyez votre réponse.")
+NO_COMMENT_ID = "Instagram n'a pas rendu l'identifiant du commentaire."
+PIN_REFUSED = "Commentaire publié, mais Instagram a refusé de l'épingler."
 
 
 def window_closed() -> HTTPException:
@@ -202,6 +206,18 @@ async def _token_refused(db, acc) -> HTTPException:
     return reconnect_required()
 
 
+async def _raw(db, acc, call):
+    """`call(jeton)` en erreurs brutes : jeton refusé par Meta -> compte marqué (_token_refused, réponse HTTP
+    inutilisée), ig.ReconnectRequired ; les autres ig.InstagramError passent telles quelles."""
+    try:
+        return await call(await ig.valid_token(db, acc))
+    except ig.InstagramError as e:
+        if e.code != "invalid_token":
+            raise
+        await _token_refused(db, acc)
+        raise ig.ReconnectRequired("jeton refusé par Meta") from e
+
+
 def _attachments(m: dict) -> list[dict]:
     """Pièces jointes d'un message privé lu par l'API : [{type, url}] (image, video, audio, file, share… ; url None
     quand Instagram n'en donne pas)."""
@@ -223,25 +239,22 @@ def _attachments(m: dict) -> list[dict]:
     return out
 
 
-async def _deliver(token: str, acc, recipient_id: str, text: Optional[str], attachment: Optional[dict],
-                   db=None) -> str:
-    """Envoi (texte, ou pièce jointe par lien), erreurs -> 502 `platform_error`, puis signal ig_live. Avec `db`
-    (routes de la routine) : jeton refusé par Meta -> 409 `reconnect_required` (_token_refused)."""
+def send_error(e: ig.InstagramError) -> HTTPException:
+    """Erreur d'envoi d'un message privé -> 502 `platform_error`."""
+    if e.code in ("invalid_token", "rate_limited", "network", "scope_missing", "no_access"):
+        return platform_error(e.describe())
+    # Cas le plus fréquent : la conversation est encore une « demande de message » (personne non suivie),
+    # à laquelle Instagram n'autorise pas de réponse par l'API tant qu'elle n'est pas acceptée.
+    return platform_error(f"{e.describe()} {MESSAGE_REQUEST_HINT}")
+
+
+async def _post_dm(token: str, acc, recipient_id: str, text: Optional[str], attachment: Optional[dict]) -> str:
+    """Envoi (texte, ou pièce jointe par lien) en erreurs brutes, puis signal ig_live."""
     from src.services import ig_live
-    try:
-        if attachment:
-            mid = await ig.send_attachment(token, acc.ig_user_id, recipient_id, attachment["type"], attachment["url"])
-        else:
-            mid = await ig.send_message(token, acc.ig_user_id, recipient_id, (text or "").strip())
-    except ig.InstagramError as e:
-        if db is not None and e.code == "invalid_token":
-            raise await _token_refused(db, acc)
-        if e.code in ("invalid_token", "rate_limited", "network", "scope_missing", "no_access"):
-            raise platform_error(e.describe())
-        # Cas le plus fréquent : la conversation est encore une « demande de message » (personne non suivie),
-        # à laquelle Instagram n'autorise pas de réponse par l'API tant qu'elle n'est pas acceptée.
-        raise platform_error(f"{e.describe()} Si c'est une demande de message, acceptez-la d'abord dans l'app Instagram "
-                             "(Messages → Demandes → Accepter), puis renvoyez votre réponse.")
+    if attachment:
+        mid = await ig.send_attachment(token, acc.ig_user_id, recipient_id, attachment["type"], attachment["url"])
+    else:
+        mid = await ig.send_message(token, acc.ig_user_id, recipient_id, (text or "").strip())
     await ig_live.mark([i for i in (acc.ig_user_id, acc.ig_app_user_id) if i])   # autres onglets / appareils ouverts
     return mid
 
@@ -275,6 +288,8 @@ class Adapter(PlatformAdapter):
     dm_read_receipts = True
     dm_pending_code = "messages_ig"
     supports_keywords = True
+    supports_dm_by_id = True
+    supports_media_comment = True
     match_by_username = True
     app_user_attr = "ig_app_user_id"
     oauth_unavailable_message = "La connexion Instagram n'est pas encore disponible (validation Meta en cours)."
@@ -785,7 +800,10 @@ class Adapter(PlatformAdapter):
         msgs = await ig.conversation_messages(token, conversation_id)
         if not cm_inbox.dm_window_open(msgs, own_ids(acc)):
             raise window_closed()
-        return await _deliver(token, acc, recipient_id, text, attachment)
+        try:
+            return await _post_dm(token, acc, recipient_id, text, attachment)
+        except ig.InstagramError as e:
+            raise send_error(e)
 
     # ---- Routine : messages par id de la personne, commentaire d'appel (docs/CM_ROUTINES.md) ----------------
     async def routine_token(self, db, acc) -> str:
@@ -796,14 +814,16 @@ class Adapter(PlatformAdapter):
             raise reconnect_required()
 
     async def routine_error(self, db, acc, e, pending_code: str) -> HTTPException:
-        """Erreur Instagram d'une route de la routine : jeton refusé par Meta -> 409 `reconnect_required`,
-        permission manquante -> 403 `permission_pending`, le reste -> 502 `platform_error`."""
+        """Erreur Instagram d'une route de la routine : à reconnecter ou jeton refusé par Meta -> 409
+        `reconnect_required`, permission manquante -> 403 `permission_pending`, le reste -> 502 `platform_error`."""
         from src.services import cm_inbox
+        if isinstance(e, ig.ReconnectRequired):
+            return reconnect_required()
         if e.code == "invalid_token":
             return await _token_refused(db, acc)
         if e.code == "scope_missing":
             return cm_inbox.pending(pending_code)
-        return platform_error(e.describe())
+        return platform_error(NO_COMMENT_ID if e.message == NO_COMMENT_ID else e.describe())
 
     async def dm_lookup(self, db, acc, user_id: str) -> dict:
         """Conversation avec la personne `user_id` (id Instagram du commentaire) : messages (du plus ancien au plus
@@ -832,44 +852,64 @@ class Adapter(PlatformAdapter):
         return {"conversation_id": cid, "messages": out, "can_write": cm_inbox.dm_window_open(msgs, mine),
                 "follows": follows}
 
-    async def dm_send_to(self, db, acc, recipient_id: str, text: Optional[str], attachment: Optional[dict]) -> str:
-        """Envoi par id de la personne (sans id de conversation) : même fenêtre de 24 h que dm_send, lue dans sa
-        conversation avec le compte (aucune conversation : fenêtre fermée)."""
-        from src.services import cm_inbox
-        token = await self.routine_token(db, acc)
-        try:
-            _cid, msgs = await ig.conversation_with_messages(token, str(acc.ig_user_id), recipient_id)
-        except ig.InstagramError as e:
-            raise await self.routine_error(db, acc, e, self.dm_pending_code)
-        if not cm_inbox.dm_window_open(msgs, own_ids(acc)):
-            raise window_closed()
-        return await _deliver(token, acc, recipient_id, text, attachment, db=db)
+    async def dm_read_with(self, db, acc, user_id: str) -> tuple[Optional[str], list[dict]]:
+        """(id, messages du plus récent au plus ancien) de la conversation avec `user_id`, en erreurs brutes (_raw)."""
+        return await _raw(db, acc, lambda token: ig.conversation_with_messages(token, str(acc.ig_user_id), user_id))
 
-    async def comment_own_media(self, db, acc, media_id: str, text: str, pin: bool) -> dict:
-        """Commentaire de premier niveau du compte sous sa publication `media_id`, épinglé si `pin` et si Instagram
-        l'accepte. Le commentaire est enregistré tout de suite comme écrit par le compte (statut ignored, reconnu par
-        is_own_comment) : jamais à traiter, jamais étiqueté, jamais répondu."""
+    async def dm_send_raw(self, db, acc, recipient_id: str, text: Optional[str], attachment=None) -> str:
+        """Envoi par id de la personne en erreurs brutes (_raw), sans contrôle de la fenêtre de 24 h."""
+        return await _raw(db, acc, lambda token: _post_dm(token, acc, recipient_id, text, attachment))
+
+    async def media_comment_raw(self, db, acc, media_id: str, text: str, pin: bool) -> dict:
+        """Commentaire du compte sous sa publication `media_id` en erreurs brutes (_raw), épinglé si `pin` et accepté,
+        enregistré comme écrit par le compte (ignored) -> {comment_id (CmComment), external_id, pinned, message}."""
         from src.services import cm_inbox
-        token = await self.routine_token(db, acc)
-        try:
+
+        async def post(token: str) -> tuple[str, bool]:
             cid = await ig.comment_media(token, media_id, text)
-        except ig.InstagramError as e:
-            raise await self.routine_error(db, acc, e, "comments_ig")
-        if not cid:
-            raise platform_error("Instagram n'a pas rendu l'identifiant du commentaire.")
-        pinned = False
-        if pin:
+            if not cid:     # invalid_response sans statut : issue incertaine, le commentaire a pu être créé
+                raise ig.InstagramError("invalid_response", NO_COMMENT_ID)
             try:
-                pinned = await ig.pin_comment(token, cid)
+                return cid, bool(pin and await ig.pin_comment(token, cid))
             except ig.InstagramError as e:      # épinglage refusé : pas une erreur
                 _jobs_logger.info("cm : épinglage Instagram refusé (compte %s, %s)", acc.id, e.log_ref())
+                return cid, False
+
+        cid, pinned = await _raw(db, acc, post)
         title, url = await cm_inbox._video_title(db, self.name, acc.id, media_id)
-        await cm_inbox.upsert(db, acc, self.name, {
+        row = await cm_inbox.upsert(db, acc, self.name, {
             "id": cid, "username": acc.username, "from": {"id": str(acc.ig_user_id or ""), "username": acc.username},
             "text": text, "timestamp": utcnow().strftime("%Y-%m-%dT%H:%M:%S+0000")},
             media_id=media_id, title=title, url=url)
+        await db.flush()
+        out = {"comment_id": row.id, "external_id": cid, "pinned": pinned,
+               "message": PIN_REFUSED if pin and not pinned else None}
         await db.commit()
-        return {"id": cid, "pinned": bool(pinned)}
+        return out
+
+    async def dm_send_to(self, db, acc, recipient_id: str, text: Optional[str], attachment: Optional[dict]) -> str:
+        """Envoi par id de la personne : fenêtre de 24 h lue dans sa conversation (aucune : fermée), erreurs HTTP."""
+        from src.services import cm_inbox
+        try:
+            _cid, msgs = await self.dm_read_with(db, acc, recipient_id)
+        except (ig.ReconnectRequired, ig.InstagramError) as e:
+            raise await self.routine_error(db, acc, e, self.dm_pending_code)
+        if not cm_inbox.dm_window_open(msgs, own_ids(acc)):
+            raise window_closed()
+        try:
+            return await self.dm_send_raw(db, acc, recipient_id, text, attachment)
+        except ig.ReconnectRequired:
+            raise reconnect_required()
+        except ig.InstagramError as e:
+            raise send_error(e)
+
+    async def comment_own_media(self, db, acc, media_id: str, text: str, pin: bool) -> dict:
+        """Commentaire d'appel d'une route (media_comment_raw) -> {id Instagram, pinned}, erreurs HTTP."""
+        try:
+            r = await self.media_comment_raw(db, acc, media_id, text, pin)
+        except (ig.ReconnectRequired, ig.InstagramError) as e:
+            raise await self.routine_error(db, acc, e, "comments_ig")
+        return {"id": r["external_id"], "pinned": r["pinned"]}
 
     # ---- Conformité Meta (routers/cm) ---------------------------------------------------------------------
     def parse_signed_request(self, signed_request: str) -> Optional[dict]:

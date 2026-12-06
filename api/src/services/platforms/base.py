@@ -227,6 +227,8 @@ class PlatformAdapter(ABC):
     dm_read_receipts: ClassVar[bool] = False          # « vu » des messages (Instagram)
     dm_pending_code: ClassVar[Optional[str]] = None   # code PENDING si la permission messages manque
     supports_keywords: ClassVar[bool] = False         # réponses par mot-clé (Instagram)
+    supports_dm_by_id: ClassVar[bool] = False         # message privé par id de la personne (Instagram)
+    supports_media_comment: ClassVar[bool] = False    # commentaire du compte sous sa publication (Instagram)
     # Identification secondaire d'un compte (Instagram : pseudo pour la routine, id de l'app Instagram) :
     # cm_access.taken_elsewhere (username sans ext_id) et cm_account_data.disconnected_elsewhere (app_id, username).
     match_by_username: ClassVar[bool] = False
