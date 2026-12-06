@@ -97,6 +97,7 @@ from src.services import cm_group_avatars
 from src.services import cm_storage
 from src.services import cm_paging as paging
 from src.services import cm_jobs
+from src.services import cm_trials
 from src.services import cm_journeys
 from src.services import cm_library
 from src.services import cm_user_stories
@@ -3082,6 +3083,14 @@ async def get_post(post_id: int, db: AsyncSession = Depends(get_db), user: User 
     # que son client ne sait pas afficher ; le menu du planning ne propose alors jamais de supprimer la publication
     # (elle n'en connaît pas tout).
     return {**(await _with_refs(db, [_post_out(post, targets, names, user.id)]))[0], "hidden_targets": total - len(targets)}
+
+
+@router.get("/posts/{post_id}/variants/stats")
+async def post_variants_stats(post_id: int, db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
+    """Versions d'essai Instagram de la publication (principale ou version) et leurs derniers chiffres, côte à côte."""
+    post, tenant = await _get_post(db, user, post_id)
+    await _visible_targets(db, tenant, post)
+    return await cm_trials.comparison(db, tenant, post)
 
 
 def _only_targets(raw: Optional[str]) -> Optional[set[int]]:

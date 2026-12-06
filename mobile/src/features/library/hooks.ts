@@ -1,6 +1,6 @@
 // Hooks des listes : pages chargées au défilement (curseur de l'API), recherche avec pause de frappe,
 // en-têtes de session pour les médias (miniatures, lecteur vidéo).
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { authHeaders, type Page } from '../../lib/http'
 import { t } from '../../lib/i18n'
 import { mergeById } from './logic'
@@ -23,7 +23,7 @@ export function usePaged<T extends { id: number }>(fetchPage: (cursor: string | 
   const [loadingMore, setLoadingMore] = useState(false)
   const gen = useRef(0)
   const fetchRef = useRef(fetchPage)
-  fetchRef.current = fetchPage
+  useLayoutEffect(() => { fetchRef.current = fetchPage })
 
   const load = useCallback(async (pull: boolean) => {
     const g = ++gen.current

@@ -124,7 +124,7 @@ Relay = Depends(relay_person)
 Admin = Depends(admin_person)
 
 Style = Literal["karaoke", "pop", "sobre"]
-Layout = Literal["auto", "center", "left", "right", "blur", "fixed", "track", "compose"]
+Layout = Literal["auto", "center", "left", "right", "blur", "fixed", "track", "compose", "speaker"]
 Rhythm = Literal["none", "light", "normal", "nervous"]   # dérush au lancement (cuts.RHYTHMS)
 
 
