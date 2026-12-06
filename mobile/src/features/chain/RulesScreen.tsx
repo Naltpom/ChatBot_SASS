@@ -1,10 +1,12 @@
 // Chain Maker : liste des automatisations, relue à chaque retour sur l'écran pour suivre les changements faits sur le
 // site. Liste vide : modèles que la personne peut utiliser.
-import { useFocusEffect, useRouter } from 'expo-router'
+import { useFocusEffect, useIsFocused, useRoute, useRouter } from 'expo-router'
+import { useNavigationState } from 'expo-router/react-navigation'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { View } from 'react-native'
 import { getChainCatalog, getChainRules, reactivateChainRule, setChainRuleEnabled } from '../../lib/chain-api'
 import { t } from '../../lib/i18n'
+import { tabUnder } from '../../lib/nav-logic'
 import { useSession } from '../../lib/session'
 import { Button, Card, Empty, Msg, Screen, Skeleton, Txt } from '../../ui/kit'
 import { space } from '../../ui/theme'
@@ -13,17 +15,31 @@ import { sortRules, type Catalog, type Rule, type Template } from '../../core/ch
 import { RuleCard } from './RuleCard'
 import { usableTemplates, withRule } from './rules-logic.ts'
 
-/** Sans Chain Maker ouvert à la personne (`apps.chain` de la configuration) : retour en arrière. */
+/** Sans Chain Maker ouvert à la personne (`apps.chain` de la configuration) : retour en arrière. Seulement sur l'écran
+ *  affiché : l'onglet Chain reste monté en arrière-plan, et son retour, sans historique d'onglets, fermerait l'écran
+ *  posé par-dessus. */
 export function useChainAccess(): boolean {
   const router = useRouter()
+  const focused = useIsFocused()
   const { ready, config } = useSession()
   const open = launcherHas(config?.apps, 'chain')
   useEffect(() => {
-    if (!ready || open) return
+    if (!ready || open || !focused) return
     if (router.canGoBack()) router.back()
     else router.replace('/')
-  }, [ready, open]) // eslint-disable-line react-hooks/exhaustive-deps -- router omis : on ne quitte l'écran que quand ready ou l'ouverture de l'app change
+  }, [ready, open, focused]) // eslint-disable-line react-hooks/exhaustive-deps -- router omis : seul un changement de ready, de open ou du focus décide de quitter l'écran
   return open
+}
+
+/** Libellé de la flèche d'un écran de Chain posé sur les onglets, relu à chaque changement de la pile. Sur un autre
+ *  écran (l'éditeur posé sur la fiche), undefined : le titre de cet écran sert de libellé. */
+export function useChainBackTitle(): string | undefined {
+  const { key } = useRoute()
+  return useNavigationState(stack => {
+    const tab = tabUnder(stack, key)
+    if (!tab) return undefined
+    return tab.name === 'chain' ? t('Automatisations') : t('Retour')
+  })
 }
 
 function TemplateCard({ tpl, onUse }: { tpl: Template; onUse: () => void }) {

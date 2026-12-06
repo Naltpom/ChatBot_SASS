@@ -56,9 +56,6 @@
     "@eslint-community/eslint-comments/require-description": {
       "count": 1
     },
-    "@typescript-eslint/no-explicit-any": {
-      "count": 2
-    },
     "react-hooks/purity": {
       "count": 1
     },
