@@ -183,7 +183,10 @@ def _too_long(seconds: float, max_seconds: float) -> str:
 
 
 def _download_local(url: str, dest: Path, progress: Callable[[float, str], None],
-                    max_seconds: Optional[float] = None, limited: bool = False) -> Path:
+                    max_seconds: Optional[float] = None, limited: bool = False,
+                    section: Optional[tuple[float, float]] = None, max_bytes: Optional[int] = None) -> Path:
+    """`section` : (début, fin) en secondes ; yt-dlp ne lit alors que les morceaux de ce passage. `max_bytes` : fichier
+    plus lourd refusé (`max_filesize` de yt-dlp)."""
     dest.parent.mkdir(parents=True, exist_ok=True)
     refused: list[str] = []
 
@@ -211,6 +214,11 @@ def _download_local(url: str, dest: Path, progress: Callable[[float, str], None]
         "concurrent_fragment_downloads": 4, "retries": 3, "match_filter": match_filter,
         **(LIMITED_EXTRACTORS if limited else {}),
     }
+    if section is not None:
+        start, end = section
+        opts["download_ranges"] = lambda info, ydl: [{"start_time": start, "end_time": end}]
+    if max_bytes is not None:
+        opts["max_filesize"] = max_bytes
     with _ydl(opts) as ydl:
         ydl.extract_info(url, download=True)
     if refused:
@@ -221,6 +229,23 @@ def _download_local(url: str, dest: Path, progress: Callable[[float, str], None]
         if p.suffix in (".mp4", ".mkv", ".webm", ".mov") and not p.name.endswith(".part"):
             return p
     raise SourceError("Téléchargement terminé mais fichier introuvable.")
+
+
+TWITCH_REFUSED = "Twitch refuse le téléchargement de ce stream (réservé aux abonnés ?)."
+
+
+def download_direct(url: str, dest: Path, progress: Callable[[float, str], None],
+                    section: Optional[tuple[float, float]] = None, max_bytes: Optional[int] = None) -> Path:
+    """yt-dlp du serveur seulement, jamais le relais du PC : streams Twitch, trop lourds pour passer par le PC.
+    `section` : seulement ce passage (début, fin) en secondes. Refus de Twitch : TWITCH_REFUSED, pas le conseil
+    écrit pour YouTube."""
+    try:
+        return _download_local(url, dest, progress, section=section, max_bytes=max_bytes)
+    except SourceError as e:
+        host = urllib.parse.urlsplit(url).hostname or ""
+        if _blocked(e) and (host == "twitch.tv" or host.endswith(".twitch.tv")):
+            raise SourceError(TWITCH_REFUSED) from None
+        raise
 
 
 # --------------------------------------------------------------------------- relais par le PC
