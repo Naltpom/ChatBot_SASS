@@ -51,9 +51,6 @@ export default function AppsSettingsPage() {
                 </button>
               ))}
             </div>
-            {prefs.open === 'clip' && (
-              <p className="tiny muted" style={{ margin: 0 }}>{t('Clip Maker n’a pas d’écran dans l’app mobile : elle s’ouvre alors sur son accueil.')}</p>
-            )}
           </section>
 
           <section className="card col set-card" aria-labelledby="t-mine">
