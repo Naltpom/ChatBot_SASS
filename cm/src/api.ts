@@ -14,7 +14,8 @@ import {
 import type { CommentFlag, ReplyMode } from './core/flags.ts'
 import type { CommentAgent, RefKind } from './core/references.ts'
 import { launcherPrefs, type AppsConfig, type AppsPrefs } from './core/apps.ts'
-import { profileAppsPath } from './core/api-paths.ts'
+import { profileAppsPath, twitchAccountsPath, twitchOAuthPath } from './core/api-paths.ts'
+import type { TwitchAccounts, TwitchExchange } from './core/twitch.ts'
 import { APPLE_LOGIN_PATH, appleLoginBody, type PublicConfig, type SignupGuard } from './core/sso.ts'
 import type { AccountDeleted } from './core/account-deletion.ts'
 import { trialStatsPath, type TrialComparison } from './core/trial-compare.ts'
@@ -632,6 +633,11 @@ export const patchStorage = (org: number | null, id: number, body: Record<string
 export const removeStorage = (org: number | null, id: number) => send<Storages>('DELETE', `/api/cm/drive/storages/${id}${q(org)}`)
 export const exchangeDriveOAuth = (code: string, state: string) =>
   send<DriveArchive & { org_id: number | null }>('POST', '/api/cm/drive/oauth/exchange', { code, state })
+// Chaînes Twitch de Clip Maker (docs/CM.md, « Twitch »)
+export const startTwitchOAuth = () => send<{ authorize_url: string }>('POST', twitchOAuthPath('start'))
+export const exchangeTwitchOAuth = (code: string, state: string) => send<TwitchExchange>('POST', twitchOAuthPath('exchange'), { code, state })
+export const getTwitchAccounts = () => call<TwitchAccounts>(twitchAccountsPath())
+export const disconnectTwitch = (id: number) => send<{ ok: boolean }>('DELETE', twitchAccountsPath(id))
 export const disconnectDriveArchive = (org: number | null) => send<DriveArchive>('DELETE', `/api/cm/drive/archive${q(org)}`)
 export const getStorage = (org: number | null) => call<Storage>(`/api/cm/drive/storage${q(org)}`)
 export const putStorage = (org: number | null, body: { quota_gb: number | null; retention: Retention; delete_after_days?: number | null }) =>

@@ -6,6 +6,8 @@ import { t } from '../../lib/i18n'
 import { adminCall, adminError } from '../admin/stepup'
 import { CLIP_BASE, derushPath } from '../../core/clip.ts'
 import type { derushBody } from '../../core/clip-derush.ts'
+import { twitchAccountsPath, twitchOAuthPath } from '../../core/api-paths.ts'
+import type { TwitchAccounts } from '../../core/twitch.ts'
 import type {
   Box, Candidate, Clip, Composition, Costs, DerushResult, Job, JobSummary, LaunchSettings, Options, SearchItem, SearchQuery, Settings, Source,
   Status, SuggestCost, Template, Transcript, TrackResult, Word,
@@ -77,3 +79,8 @@ export const derush = (id: string, body: ReturnType<typeof derushBody>) =>
   call<DerushResult>(derushPath(id), { method: 'POST', body: JSON.stringify(body) })
 export const clipScheduled = (id: string, cid: string, body: { post_id: number; at: string; accounts: string[] }) =>
   send<Job>('POST', `/jobs/${seg(id)}/clips/${seg(cid)}/scheduled`, body)
+
+/** Chaînes Twitch de la personne (docs/CM.md, « Twitch ») : session normale, accès de Clip Maker. */
+export const getTwitchAccounts = () => call<TwitchAccounts>(twitchAccountsPath())
+export const startTwitchOAuth = () => call<{ authorize_url: string }>(twitchOAuthPath('start'), { method: 'POST' })
+export const disconnectTwitch = (id: number) => call<{ ok: boolean }>(twitchAccountsPath(id), { method: 'DELETE' })

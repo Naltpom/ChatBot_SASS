@@ -17,6 +17,7 @@ import {
   AI_NOTE, CUT_KINDS, CUT_KIND_LABEL, DERUSH_CHOICES, DERUSH_HINT, RHYTHM_LABEL, SETTING_LABEL, TOO_SHORT, cutGroups,
 } from '../../core/clip-derush.ts'
 import { CLIP_TAB_LABEL, GUEST_LIMITS, costUserLabel, quotaLines, sourceTooLong } from '../../core/clip-access.ts'
+import { TWITCH_ERROR_LABEL, twitchStatusView } from '../../core/twitch.ts'
 import type { ClipPublication, ClipQuota, Cut, Layer } from '../../core/clip.ts'
 
 const dir = new URL('../../i18n/en/', import.meta.url)
@@ -236,4 +237,9 @@ test('aperçu en échec : message, bouton « Réessayer » et son libellé tradu
   const preview = dicts.get('clip-preview.ts')
   assert.ok(preview)
   assert.ok('Recharger la vidéo de l’aperçu' in preview)
+})
+
+test('libellés de twitch.ts : états et erreurs par code', () => {
+  check('twitchStatusView', [twitchStatusView({ status: 'ok' }).label, twitchStatusView({ status: 'reconnect' }).label])
+  check('TWITCH_ERROR_LABEL', Object.values(TWITCH_ERROR_LABEL))
 })
