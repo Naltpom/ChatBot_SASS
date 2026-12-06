@@ -14,6 +14,7 @@ const en: Record<string, string> = {
   'Sobre': 'Plain',
 
   'Suit le visage': 'Follows the face',
+  'Qui parle': 'Speaker',
   'Centre': 'Centre',
   'Gauche': 'Left',
   'Droite': 'Right',

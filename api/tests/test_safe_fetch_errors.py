@@ -1,4 +1,4 @@
-"""Classes des erreurs de services/safe_fetch.py : chaque refus garde son message et reste une FetchError, sa classe
+"""Classes des erreurs de services/safe_fetch : chaque refus garde son message et reste une FetchError, sa classe
 dit la cause (HostNotFound, NotPublic, FetchTimeout, Unreachable). Aucun réseau réel."""
 import asyncio
 import socket
@@ -74,7 +74,7 @@ async def test_signed_post_unreachable_and_timeout(monkeypatch):
     async def refused():
         raise httpx.ConnectError("refusé")
 
-    monkeypatch.setattr(safe_fetch.httpx, "AsyncClient", _client(refused))
+    monkeypatch.setattr(safe_fetch.signed.httpx, "AsyncClient", _client(refused))
     with pytest.raises(safe_fetch.Unreachable) as e:
         await safe_fetch.signed_post("https://partner.example.test/", b"{}", None, ip=PUBLIC_IP)
     assert str(e.value) == "hôte injoignable (ConnectError)"
@@ -82,8 +82,8 @@ async def test_signed_post_unreachable_and_timeout(monkeypatch):
     async def slow():
         await asyncio.sleep(1)
 
-    monkeypatch.setattr(safe_fetch, "_SIGNED_POST_TOTAL_S", 0.01)
-    monkeypatch.setattr(safe_fetch.httpx, "AsyncClient", _client(slow))
+    monkeypatch.setattr(safe_fetch.signed, "_SIGNED_POST_TOTAL_S", 0.01)
+    monkeypatch.setattr(safe_fetch.signed.httpx, "AsyncClient", _client(slow))
     with pytest.raises(safe_fetch.FetchTimeout) as e:
         await safe_fetch.signed_post("https://partner.example.test/", b"{}", None, ip=PUBLIC_IP)
     assert str(e.value) == "délai dépassé"
@@ -97,8 +97,8 @@ async def test_pinned_stream_error_is_unreachable(monkeypatch):
     async def resolve(url):
         return PUBLIC_IP
 
-    monkeypatch.setattr(safe_fetch, "resolve_public_ip", resolve)
-    monkeypatch.setattr(safe_fetch.httpx, "AsyncClient", _client(refused))
+    monkeypatch.setattr(safe_fetch.fetch, "resolve_public_ip", resolve)
+    monkeypatch.setattr(safe_fetch.fetch.httpx, "AsyncClient", _client(refused))
     with pytest.raises(safe_fetch.Unreachable) as e:
         await safe_fetch.safe_get("https://partner.example.test/", 100)
     assert str(e.value) == "hôte injoignable"

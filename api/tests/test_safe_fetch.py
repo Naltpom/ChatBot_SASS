@@ -1,4 +1,4 @@
-"""Tests de la défense anti-SSRF (services/safe_fetch.py) — exerce RÉELLEMENT
+"""Tests de la défense anti-SSRF (services/safe_fetch) — exerce RÉELLEMENT
 `resolve_public_ip` (angle mort de l'audit : garde jusqu'ici entièrement mockée).
 
 On vérifie les invariants de sécurité sans réseau : les IP littérales privées /
@@ -14,15 +14,15 @@ Lancement : pytest tests/test_safe_fetch.py -q  (depuis api/).
 import asyncio
 import hashlib
 import hmac
-import json
 import socket
+from contextlib import asynccontextmanager
 
 import httpx
 import pytest
 
 from src.services import safe_fetch
 from src.services.safe_fetch import (
-    FetchError, RedirectRefused, _read_bounded, pin_url, resolve_public_ip, signed_post,
+    FetchError, RedirectRefused, pin_url, resolve_public_ip, signed_post,
 )
 from src.services.tree_generator import TreeGenerationError, fetch_page_text
 
@@ -123,25 +123,6 @@ def test_pin_url_ipv6_bracketed_and_keeps_port():
     assert host_header == "example.com:8443"
 
 
-# --- _read_bounded : lecture coupée à la borne --------------------------------
-
-class _FakeResp:
-    def __init__(self, chunks):
-        self._chunks = chunks
-
-    async def aiter_bytes(self):
-        for c in self._chunks:
-            yield c
-
-
-@pytest.mark.asyncio
-async def test_read_bounded_truncates_to_max():
-    resp = _FakeResp([b"a" * 100, b"b" * 100, b"c" * 100])
-    out = await _read_bounded(resp, 150)
-    assert len(out) == 150
-    assert out == b"a" * 100 + b"b" * 50
-
-
 # --- safe_get_follow : redirections re-validées + troncature bout-en-bout -----
 # On simule la couche réseau (httpx.AsyncClient) SANS toucher resolve_public_ip :
 # l'URL de départ est une IP littérale PUBLIQUE (résolue localement, sans DNS),
@@ -149,7 +130,7 @@ async def test_read_bounded_truncates_to_max():
 
 def _fake_httpx_client(responses):
     """Fabrique une classe httpx.AsyncClient bidon : chaque appel .stream() rend
-    la réponse suivante de `responses` (objets avec status_code/headers/aiter_bytes)."""
+    la réponse suivante de `responses` (objets avec status_code/headers/aiter_raw)."""
     seq = iter(responses)
 
     class _Ctx:
@@ -181,7 +162,7 @@ class _Resp:
         self.headers = headers or {}
         self._body = body
 
-    async def aiter_bytes(self):
+    async def aiter_raw(self):
         if self._body:
             yield self._body
 
@@ -192,7 +173,7 @@ async def test_safe_get_follow_rejects_redirect_to_internal_http(monkeypatch):
     # par resolve_public_ip qui refuse (non https + IP privée) -> FetchError.
     from src.services import safe_fetch
     monkeypatch.setattr(
-        safe_fetch.httpx, "AsyncClient",
+        safe_fetch.fetch.httpx, "AsyncClient",
         _fake_httpx_client([_Resp(302, headers={"location": "http://10.0.0.1/"})]),
     )
     with pytest.raises(FetchError):
@@ -204,7 +185,7 @@ async def test_safe_get_follow_truncates_public_response(monkeypatch):
     # URL publique légitime -> 200 dont le corps dépasse la borne : tronqué à max_bytes.
     from src.services import safe_fetch
     monkeypatch.setattr(
-        safe_fetch.httpx, "AsyncClient",
+        safe_fetch.fetch.httpx, "AsyncClient",
         _fake_httpx_client([_Resp(200, body=b"x" * 500 + b"y" * 500)]),
     )
     text, final = await safe_fetch.safe_get_follow("https://93.184.216.34/", 600)
@@ -249,12 +230,15 @@ def test_no_laxist_httpx_client_in_tree_generator():
 # --- signed_post : envoi signé épinglé, sans redirection ---------------------
 
 class _PostResp:
+    headers = {}
+    charset_encoding = None
+
     def __init__(self, status_code=200, text=""):
         self.status_code = status_code
         self.text = text
 
-    def json(self):
-        return json.loads(self.text)
+    async def aiter_raw(self):
+        yield self.text.encode()
 
 
 def _fake_post_client(captures, response):
@@ -268,9 +252,10 @@ def _fake_post_client(captures, response):
         async def __aexit__(self, *a):
             return False
 
-        async def post(self, url, **kw):
-            captures.append(("post", url, kw))
-            return response
+        @asynccontextmanager
+        async def stream(self, method, url, **kw):
+            captures.append((method.lower(), url, kw))
+            yield response
 
     return _Client
 
@@ -278,12 +263,12 @@ def _fake_post_client(captures, response):
 @pytest.mark.asyncio
 async def test_signed_post_timestamped_signs_ts_dot_body(monkeypatch):
     captures = []
-    monkeypatch.setattr(safe_fetch.httpx, "AsyncClient",
+    monkeypatch.setattr(safe_fetch.signed.httpx, "AsyncClient",
                         _fake_post_client(captures, _PostResp(200, '{"ok": true}')))
     body = b'{"a":1}'
     out = await signed_post("https://93.184.216.34/hook", body, "s3cret", delivery="dlv-1")
     assert out.status == 200 and out.is_json and out.data == {"ok": True}
-    assert captures[0] == ("init", {"timeout": 10, "follow_redirects": False})
+    assert captures[0] == ("init", {"timeout": 10, "follow_redirects": False, "trust_env": False})
     _, url, kw = captures[1]
     assert url == "https://93.184.216.34/hook"
     assert kw["content"] == body
@@ -298,7 +283,7 @@ async def test_signed_post_timestamped_signs_ts_dot_body(monkeypatch):
 @pytest.mark.asyncio
 async def test_signed_post_body_only_sends_identical_bytes_and_headers(monkeypatch):
     captures = []
-    monkeypatch.setattr(safe_fetch.httpx, "AsyncClient",
+    monkeypatch.setattr(safe_fetch.signed.httpx, "AsyncClient",
                         _fake_post_client(captures, _PostResp(200, "OK")))
     body = b'{"args":{},"ts":1}'
     out = await signed_post("https://hooks.example.com/p", body, "k",
@@ -310,6 +295,7 @@ async def test_signed_post_body_only_sends_identical_bytes_and_headers(monkeypat
     assert kw["headers"] == {
         "Content-Type": "application/json",
         "Host": "hooks.example.com",
+        "Accept-Encoding": "gzip, deflate",
         "X-Chapote-Signature": "sha256=" + hmac.new(b"k", body, hashlib.sha256).hexdigest(),
     }
     assert kw["extensions"] == {"sni_hostname": "hooks.example.com"}
@@ -325,7 +311,7 @@ async def test_signed_post_body_only_sends_identical_bytes_and_headers(monkeypat
 ])
 async def test_signed_post_refuses_before_sending(monkeypatch, url, ip):
     captures = []
-    monkeypatch.setattr(safe_fetch.httpx, "AsyncClient",
+    monkeypatch.setattr(safe_fetch.signed.httpx, "AsyncClient",
                         _fake_post_client(captures, _PostResp(200)))
     with pytest.raises(FetchError):
         await signed_post(url, b"{}", "k", ip=ip)
@@ -334,7 +320,7 @@ async def test_signed_post_refuses_before_sending(monkeypatch, url, ip):
 
 @pytest.mark.asyncio
 async def test_signed_post_refuses_redirect(monkeypatch):
-    monkeypatch.setattr(safe_fetch.httpx, "AsyncClient",
+    monkeypatch.setattr(safe_fetch.signed.httpx, "AsyncClient",
                         _fake_post_client([], _PostResp(302)))
     with pytest.raises(RedirectRefused):
         await signed_post("https://93.184.216.34/hook", b"{}", "k", delivery="d")
@@ -342,7 +328,7 @@ async def test_signed_post_refuses_redirect(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_signed_post_truncates_response(monkeypatch):
-    monkeypatch.setattr(safe_fetch.httpx, "AsyncClient",
+    monkeypatch.setattr(safe_fetch.signed.httpx, "AsyncClient",
                         _fake_post_client([], _PostResp(200, "x" * 5000)))
     out = await signed_post("https://93.184.216.34/hook", b"{}", None,
                             delivery="d", max_chars=100)
@@ -353,7 +339,7 @@ async def test_signed_post_truncates_response(monkeypatch):
 @pytest.mark.asyncio
 async def test_signed_post_timestamped_without_secret_nor_delivery(monkeypatch):
     captures = []
-    monkeypatch.setattr(safe_fetch.httpx, "AsyncClient",
+    monkeypatch.setattr(safe_fetch.signed.httpx, "AsyncClient",
                         _fake_post_client(captures, _PostResp(200)))
     await signed_post("https://93.184.216.34/hook", b"{}", None)
     headers = captures[1][2]["headers"]
@@ -365,7 +351,7 @@ async def test_signed_post_timestamped_without_secret_nor_delivery(monkeypatch):
 @pytest.mark.asyncio
 async def test_signed_post_malformed_ip_raises_fetch_error(monkeypatch):
     captures = []
-    monkeypatch.setattr(safe_fetch.httpx, "AsyncClient",
+    monkeypatch.setattr(safe_fetch.signed.httpx, "AsyncClient",
                         _fake_post_client(captures, _PostResp(200)))
     with pytest.raises(FetchError):
         await signed_post("https://hooks.example.com/x", b"{}", "k", ip="not-an-ip")
@@ -383,8 +369,9 @@ def _failing_post_client(post):
         async def __aexit__(self, *a):
             return False
 
-        async def post(self, url, **kw):
-            return await post()
+        @asynccontextmanager
+        async def stream(self, method, url, **kw):
+            yield await post()
 
     return _Client
 
@@ -394,7 +381,7 @@ async def test_signed_post_http_error_becomes_fetch_error_with_its_type(monkeypa
     async def post():
         raise httpx.ConnectError("down")
 
-    monkeypatch.setattr(safe_fetch.httpx, "AsyncClient", _failing_post_client(post))
+    monkeypatch.setattr(safe_fetch.signed.httpx, "AsyncClient", _failing_post_client(post))
     with pytest.raises(FetchError, match="ConnectError"):
         await signed_post("https://93.184.216.34/hook", b"{}", "k")
 
@@ -404,8 +391,8 @@ async def test_signed_post_total_timeout_becomes_fetch_error(monkeypatch):
     async def post():
         await asyncio.sleep(5)
 
-    monkeypatch.setattr(safe_fetch, "_SIGNED_POST_TOTAL_S", 0.05)
-    monkeypatch.setattr(safe_fetch.httpx, "AsyncClient", _failing_post_client(post))
+    monkeypatch.setattr(safe_fetch.signed, "_SIGNED_POST_TOTAL_S", 0.05)
+    monkeypatch.setattr(safe_fetch.signed.httpx, "AsyncClient", _failing_post_client(post))
     with pytest.raises(FetchError, match="délai"):
         await signed_post("https://93.184.216.34/hook", b"{}", "k")
 
@@ -413,7 +400,7 @@ async def test_signed_post_total_timeout_becomes_fetch_error(monkeypatch):
 @pytest.mark.asyncio
 async def test_signed_post_extra_headers_are_sent(monkeypatch):
     captures = []
-    monkeypatch.setattr(safe_fetch.httpx, "AsyncClient",
+    monkeypatch.setattr(safe_fetch.signed.httpx, "AsyncClient",
                         _fake_post_client(captures, _PostResp(200)))
     body = b'{"a":1}'
     await signed_post("https://hooks.example.com/p", body, "k", timestamped=False,
@@ -424,6 +411,7 @@ async def test_signed_post_extra_headers_are_sent(monkeypatch):
     assert kw["headers"] == {
         "Content-Type": "application/json",
         "Host": "hooks.example.com",
+        "Accept-Encoding": "gzip, deflate",
         "X-Chapote-Signature": "sha256=" + hmac.new(b"k", body, hashlib.sha256).hexdigest(),
         "X-Chapote-Chain-Depth": "2",
         "Authorization": "Bearer abc",
@@ -433,7 +421,7 @@ async def test_signed_post_extra_headers_are_sent(monkeypatch):
 @pytest.mark.asyncio
 async def test_signed_post_extra_headers_cannot_replace_reserved_ones(monkeypatch):
     captures = []
-    monkeypatch.setattr(safe_fetch.httpx, "AsyncClient",
+    monkeypatch.setattr(safe_fetch.signed.httpx, "AsyncClient",
                         _fake_post_client(captures, _PostResp(200)))
     body = b"{}"
     await signed_post("https://hooks.example.com/p", body, "s3cret", ip="93.184.216.34",
@@ -451,6 +439,7 @@ async def test_signed_post_extra_headers_cannot_replace_reserved_ones(monkeypatc
     assert headers == {
         "Content-Type": "application/json",
         "Host": "hooks.example.com",
+        "Accept-Encoding": "gzip, deflate",
         "X-Chapote-Timestamp": ts,
         "X-Chapote-Delivery": "dlv-1",
         "X-Chapote-Signature": f"sha256={expected}",
@@ -462,7 +451,7 @@ async def test_signed_post_extra_headers_cannot_replace_reserved_ones(monkeypatc
 @pytest.mark.asyncio
 async def test_signed_post_reserved_extra_headers_ignored_even_when_not_set(monkeypatch):
     captures = []
-    monkeypatch.setattr(safe_fetch.httpx, "AsyncClient",
+    monkeypatch.setattr(safe_fetch.signed.httpx, "AsyncClient",
                         _fake_post_client(captures, _PostResp(200)))
     await signed_post("https://hooks.example.com/p", b"{}", None, timestamped=False,
                       ip="93.184.216.34", headers={
@@ -473,6 +462,7 @@ async def test_signed_post_reserved_extra_headers_ignored_even_when_not_set(monk
     assert captures[1][2]["headers"] == {
         "Content-Type": "application/json",
         "Host": "hooks.example.com",
+        "Accept-Encoding": "gzip, deflate",
     }
 
 
@@ -486,7 +476,7 @@ async def test_signed_post_reserved_extra_headers_ignored_even_when_not_set(monk
 ])
 async def test_signed_post_invalid_extra_header_raises_fetch_error_before_sending(monkeypatch, extra):
     captures = []
-    monkeypatch.setattr(safe_fetch.httpx, "AsyncClient",
+    monkeypatch.setattr(safe_fetch.signed.httpx, "AsyncClient",
                         _fake_post_client(captures, _PostResp(200)))
     with pytest.raises(FetchError, match="En-tête invalide"):
         await signed_post("https://hooks.example.com/p", b"{}", "k", ip="93.184.216.34", headers=extra)
