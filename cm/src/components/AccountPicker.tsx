@@ -5,7 +5,7 @@
 // Clavier : flèches pour se déplacer, Entrée pour choisir, Échap pour fermer (géré par le conteneur).
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { PLATFORM_LABEL, PLATFORMS, type Account, type Group, type Platform } from '../api'
-import { useDesktop } from '../hooks'
+import { useChanged, useDesktop } from '../hooks'
 import { PlatformLogo } from './PlatformLogo'
 import { Avatar, Icon } from './ui'
 import { t } from '../i18n'
@@ -28,7 +28,8 @@ export function usePins(org: number | string | null) {
   const pk = `cm.pins.${org ?? 'perso'}`, rk = `cm.recent.${org ?? 'perso'}`
   const [pins, setPins] = useState<PinKey[]>(() => readList(pk))
   const [recent, setRecent] = useState<PinKey[]>(() => readList(rk))
-  useEffect(() => { setPins(readList(pk)); setRecent(readList(rk)) }, [pk, rk])
+  const keysChanged = useChanged(pk, rk)
+  if (keysChanged) { setPins(readList(pk)); setRecent(readList(rk)) }
   const togglePin = (k: PinKey) => setPins(p => { const n = p.includes(k) ? p.filter(x => x !== k) : [...p, k]; writeList(pk, n); return n })
   const touch = (k: PinKey) => setRecent(r => { const n = [k, ...r.filter(x => x !== k)].slice(0, 6); writeList(rk, n); return n })
   return { pins, recent, togglePin, touch }
@@ -93,7 +94,8 @@ export function AccountPicker(props: Single | Multi) {
       .sort((x, y) => pinRank(`a:${accKey(x)}`) - pinRank(`a:${accKey(y)}`) || norm(x.name).localeCompare(norm(y.name)))
       .map(a => ({ kind: 'account' as const, a }))
   }, [tab, groups, accounts, n, platform, pins])
-  useEffect(() => { setActive(0) }, [tab, n, platform])
+  const listChanged = useChanged(tab, n, platform)
+  if (listChanged) setActive(0)
   useEffect(() => {
     listRef.current?.querySelector(`[data-i="${active}"]`)?.scrollIntoView({ block: 'nearest' })
   }, [active])

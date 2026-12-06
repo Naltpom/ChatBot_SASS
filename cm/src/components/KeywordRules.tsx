@@ -21,6 +21,7 @@ import { keywordStateText } from './keyword-text'
 import { LiveCount } from './list'
 import { Empty, Icon, Msg, Skeleton } from './ui'
 import { useSession } from '../session'
+import { useChanged } from '../hooks'
 import { can } from '../platforms'
 import { accountKey, drawerChoices } from '../core/accounts.ts'
 import { insertKey, PSEUDO, refKeyError, refKeysOf, unknownRefs } from '../core/references.ts'
@@ -279,7 +280,9 @@ function Preview({ org, ruleId, saved }: { org: number | null; ruleId: number; s
   const [data, setData] = useState<KeywordPreview | null>(null)
   const [err, setErr] = useState('')
   const [n, setN] = useState(0)
-  useEffect(() => { setData(null); setErr(''); getKeywordPreview(org, ruleId).then(setData).catch(e => setErr(errText(e))) }, [org, ruleId, n])
+  const asked = useChanged(org, ruleId, n)
+  if (asked) { setData(null); setErr('') }
+  useEffect(() => { getKeywordPreview(org, ruleId).then(setData).catch(e => setErr(errText(e))) }, [org, ruleId, n])
   if (err) return <Msg kind="err">{err}</Msg>
   if (!data) return <Skeleton h={60} />
   const who = (c: Comment) => (c.author ? `@${c.author}` : t('Anonyme'))
@@ -429,12 +432,15 @@ export function KeywordRules({ canEdit }: { canEdit: boolean }) {
   // partage un groupe) ; choix s'il y en a plusieurs, les miens d'abord. « À moi » se lit sur le compte (`mine`), pas sur l'identifiant.
   const spaces = drawerChoices(ig)
   const [org, setOrg] = useState<number | null>(spaces[0]?.org ?? null)
-  useEffect(() => { if (spaces.length && !spaces.some(d => d.org === org)) setOrg(spaces[0].org) }, [spaces.map(d => d.org).join(',')]) // eslint-disable-line react-hooks/exhaustive-deps -- spaces comparé par ses org joints (tableau neuf à chaque rendu) ; org, choisi parmi eux, est lu à ce moment
+  const spacesChanged = useChanged(spaces.map(d => d.org).join(','))
+  if (spacesChanged && spaces.length && !spaces.some(d => d.org === org)) setOrg(spaces[0].org)
   const igHere = ig.filter(a => (a.org_id ?? null) === org)
   const groupsHere = allGroups.filter(g => (g.org_id ?? null) === org && g.accounts.some(a => can(a.platform, 'keywordReplies')))
   // Ce que je peux viser (permission « mots-clés » quand le compte m'est partagé) : le formulaire ne propose que ça.
   const [targets, setTargets] = useState<{ accounts: string[]; groups: number[] } | null>(null)
-  useEffect(() => { setTargets(null); getKeywordTargets(org).then(setTargets).catch(() => setTargets({ accounts: [], groups: [] })) }, [org])
+  const orgChanged = useChanged(org)
+  if (orgChanged) setTargets(null)
+  useEffect(() => { getKeywordTargets(org).then(setTargets).catch(() => setTargets({ accounts: [], groups: [] })) }, [org])
   const editAccounts = igHere.filter(a => targets?.accounts.includes(accountKey(a)))
   const editGroups = groupsHere.filter(g => targets?.groups.includes(g.id))
   const canCreate = canEdit && (editAccounts.length > 0 || editGroups.length > 0)
@@ -442,8 +448,8 @@ export function KeywordRules({ canEdit }: { canEdit: boolean }) {
   const [err, setErr] = useState('')
   const [adding, setAdding] = useState(false)
   const [sel, setSel] = useState<number | null>(null)
+  if (orgChanged) { setRules(null); setErr('') }
   useEffect(() => {
-    setRules(null); setErr('')
     getKeywordRules(org).then(r => { setRules(r); setSel(s => (r.some(x => x.id === s) ? s : r[0]?.id ?? null)) }).catch(e => setErr(errText(e)))
   }, [org])
   // Références du tiroir (null : fonction fermée ou pas encore lue) et catalogue des étiquettes (null : fonction fermée).
@@ -452,9 +458,13 @@ export function KeywordRules({ canEdit }: { canEdit: boolean }) {
   const [refKeys, setRefKeys] = useState<RefKey[] | null>(null)
   const [refsErr, setRefsErr] = useState('')
   const loadRefs = () => { if (refsOn) getReferences(org).then(k => { setRefKeys(k); setRefsErr('') }).catch(e => { setRefKeys([]); setRefsErr(refErrText(e)) }) }
-  useEffect(() => { setRefKeys(null); loadRefs() }, [org, refsOn]) // eslint-disable-line react-hooks/exhaustive-deps -- loadRefs, recréée à chaque rendu, lit org et refsOn, déjà dans le tableau
+  const refsChanged = useChanged(org, refsOn)
+  if (refsChanged) setRefKeys(null)
+  useEffect(() => { loadRefs() }, [org, refsOn]) // eslint-disable-line react-hooks/exhaustive-deps -- loadRefs, recréée à chaque rendu, lit org et refsOn, déjà dans le tableau
   const [flagCatalog, setFlagCatalog] = useState<Flag[] | null>(null)
-  useEffect(() => { setFlagCatalog(null); if (flagsOn) getFlags(org, { status: 'all' }).then(setFlagCatalog).catch(() => setFlagCatalog([])) }, [org, flagsOn])
+  const flagsChanged = useChanged(org, flagsOn)
+  if (flagsChanged) setFlagCatalog(null)
+  useEffect(() => { if (flagsOn) getFlags(org, { status: 'all' }).then(setFlagCatalog).catch(() => setFlagCatalog([])) }, [org, flagsOn])
   const formRefs = refsOn ? refKeys || [] : null
   // Clés lues sans erreur : seulement alors le formulaire signale une référence inconnue (sinon le serveur répond).
   const refsReady = refsOn && refKeys !== null && !refsErr
@@ -505,7 +515,9 @@ function People({ org, rule, canEdit, flagCatalog }: { org: number | null; rule:
   const [people, setPeople] = useState<Comment[] | null>(null)
   const [err, setErr] = useState('')
   const [done, setDone] = useState<number[]>([])
-  useEffect(() => { setPeople(null); getRulePeople(org, rule.id).then(setPeople).catch(e => setErr(errText(e))) }, [org, rule.id, rule.sent])
+  const ruleChanged = useChanged(org, rule.id, rule.sent)
+  if (ruleChanged) setPeople(null)
+  useEffect(() => { getRulePeople(org, rule.id).then(setPeople).catch(e => setErr(errText(e))) }, [org, rule.id, rule.sent])
   const rows = (people || []).filter(p => !done.includes(p.id))
   return (
     <section className="col" style={{ gap: 10 }} aria-label={t('Personnes à contacter')}>

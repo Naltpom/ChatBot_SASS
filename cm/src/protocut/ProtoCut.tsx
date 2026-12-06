@@ -9,6 +9,7 @@ import { ApiError } from '../api'
 import { Icon, Msg, Seg, Sheet, Skeleton } from '../components/ui'
 import { Pill, Progress, errorText, useAdmin } from '../pages/admin/shared'
 import { useSession } from '../session'
+import { useChangedOrMount } from '../hooks'
 import * as api from './api'
 import type { JobSummary, LaunchSettings, Options, SearchItem, SearchQuery, Source } from './api'
 import { STEPS, THEMES, ago, modelOption, type Lang, busy, fmtCount, fmtSize, fmtTime, looksLikeUrl, originLabel } from '../core/clip.ts'
@@ -117,9 +118,10 @@ function Search({ onPick, upload }: { onPick: (p: Pick) => void; upload: ReactNo
   useEffect(() => { try { localStorage.setItem(FILTERS_KEY, JSON.stringify(f)) } catch { /* privé */ } }, [f])
 
   // Résultats du thème ou de la recherche en cours, relus quand un filtre change.
+  const searchChanged = useChangedOrMount(current, f, run)
+  if (searchChanged) { setLoading(true); setErr(''); setItems(null) }
   useEffect(() => {
     let off = false
-    setLoading(true); setErr(''); setItems(null)
     const plan = searchPlan(current, f)
     const fetch = plan.kind === 'search' ? () => api.search(plan.query) : () => api.trending(plan.region, plan.category, plan.longOnly)
     run(fetch).then(r => { if (!off) setItems(r.items) }).catch(e => { if (!off) setErr(errorText(e)) }).finally(() => { if (!off) setLoading(false) })
@@ -234,7 +236,7 @@ function StartSheet({ pick, onClose }: { pick: Pick; onClose: () => void }) {
   const abort = useRef<AbortController | null>(null)
   const file = pick.kind === 'file' ? pick.file : ownFile
 
-  useEffect(() => { if (settings && !opts) setOpts(optionsOf(settings)) }, [settings, opts])
+  if (settings && !opts) setOpts(optionsOf(settings))
   useEffect(() => {
     if (pick.kind !== 'url') return
     let off = false
