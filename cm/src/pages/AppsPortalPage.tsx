@@ -1,6 +1,6 @@
 // Portail des apps (/apps), plein écran : proposé à l'ouverture par l'accueil (main.tsx, `showPortal`). Choisir une app
 // l'ouvre et la retient comme dernière app ; toutes les apps disponibles sont alors notées comme vues.
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { Navigate, useNavigate } from 'react-router-dom'
 import {
   APPS, DEFAULT_APPS_PREFS, homeApp, launcherApps, launcherNewApps, launcherSeenAfterPortal, showLauncher,
@@ -26,11 +26,10 @@ export default function AppsPortalPage() {
   // Figés à la première lecture : l'enregistrement du choix ne doit pas effacer les « Nouveau » affichés.
   const [fresh, setFresh] = useState<AppId[] | null>(null)
   const [direct, setDirect] = useState(true)
-  useEffect(() => {
-    if (!prefs || fresh) return
+  if (prefs && !fresh) {
     setFresh(launcherNewApps(prefs, apps))
     setDirect(prefs.open !== 'portal')
-  }, [prefs]) // eslint-disable-line react-hooks/exhaustive-deps -- fresh sert de garde ; apps est lu à ce moment
+  }
 
   if (!config) return null
   if (!showLauncher(apps)) return <Navigate to={APPS[homeApp(apps)].siteHome} replace />

@@ -9,7 +9,12 @@ import { t } from '../i18n'
 import { DRIVE_RETURN_DEFAULT, takeDriveReturn } from '../drive-return'
 
 export default function DriveCallback() {
-  const [err, setErr] = useState('')
+  const [err, setErr] = useState(() => {
+    const p = new URLSearchParams(window.location.search)
+    if (!p.get('error') && p.get('code') && p.get('state')) return ''
+    return p.get('error') === 'access_denied' ? t('Vous avez refusé l’accès : le Drive n’a pas été connecté.')
+      : t('Connexion Google Drive interrompue ({reason}).', { reason: p.get('error') || t('réponse incomplète') })
+  })
   const [target] = useState(takeDriveReturn)
   const once = useRef(false)
   useEffect(() => {
@@ -18,15 +23,11 @@ export default function DriveCallback() {
     const p = new URLSearchParams(window.location.search)
     window.history.replaceState(null, '', window.location.pathname)
     const code = p.get('code'), state = p.get('state')
-    if (p.get('error') || !code || !state) {
-      setErr(p.get('error') === 'access_denied' ? t('Vous avez refusé l’accès : le Drive n’a pas été connecté.')
-        : t('Connexion Google Drive interrompue ({reason}).', { reason: p.get('error') || t('réponse incomplète') }))
-      return
-    }
+    if (err || !code || !state) return
     exchangeDriveOAuth(code, state)
       .then(() => window.location.replace(target))   // page relue : le Drive relié s'affiche
       .catch(e => setErr((e as Error).message))
-  }, []) // eslint-disable-line react-hooks/exhaustive-deps -- échange du code une seule fois au montage ; target, figé par useState, ne change pas
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps -- échange du code une seule fois au montage ; target et err sont lus à ce moment
   return (
     <div className="col" style={{ maxWidth: 560, margin: '24px auto', width: '100%' }}>
       <h1>{t('Connexion Google Drive')}</h1>

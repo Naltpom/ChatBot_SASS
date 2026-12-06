@@ -15,6 +15,7 @@ import { Invitations } from '../components/Invitations'
 import { markWelcomeLeave, takeNewAccount, takeWelcomeReturn, WELCOME_STEPS } from '../onboarding'
 import Demo from '../landing/Demo'
 import { useSession } from '../session'
+import { useChangedOrMount } from '../hooks'
 import { t } from '../i18n'
 import { platformDef } from '../core/platforms.ts'
 
@@ -93,12 +94,15 @@ export default function Welcome() {
   // Mon Drive et mes comptes : toujours dans mon tiroir (null).
   useEffect(() => { getStorages(null).then(s => setDrive(s.storages.length > 0)).catch(() => setDrive(false)) }, [spaces])
   // Étape de départ : la première qui reste à faire.
-  useEffect(() => {
-    if (step != null || !id || !accountsReady || drive === null) return
+  const start = step != null || !id || !accountsReady || drive === null ? null
     // Tout est déjà en place (connexion Google d'un compte existant, par exemple) : rien à guider.
-    if (id.done && !id.blocked_until && own.length && drive) { nav('/planning', { replace: true }); return }
-    setStep(!id.done ? 1 : !own.length ? 2 : !drive ? 3 : 4)
-  }, [id, accountsReady, drive]) // eslint-disable-line react-hooks/exhaustive-deps -- lancé quand identité, comptes et Drive sont lus ; step sert de garde, own.length et nav sont lus à ce moment
+    : id.done && !id.blocked_until && own.length && drive ? 'done'
+      : !id.done ? 1 : !own.length ? 2 : !drive ? 3 : 4
+  const startChanged = useChangedOrMount(id, accountsReady, drive)
+  if (startChanged && typeof start === 'number') setStep(start)
+  useEffect(() => {
+    if (start === 'done') nav('/planning', { replace: true })
+  }, [id, accountsReady, drive]) // eslint-disable-line react-hooks/exhaustive-deps -- lancé quand identité, comptes et Drive sont lus ; start et nav sont lus à ce moment
 
   const leave = async (start: () => Promise<{ authorize_url: string }>) => {
     setErr('')

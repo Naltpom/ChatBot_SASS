@@ -54,7 +54,13 @@ export const discussionWelcome = () => t('Bienvenue ! Votre compte est prêt et
  *  ouvre le planning. */
 export function JourneyCallback({ platform, journey }: { platform: Platform | 'drive'; journey: Journey }) {
   const nav = useNavigate()
-  const [err, setErr] = useState('')
+  const [err, setErr] = useState(() => {
+    const p = new URLSearchParams(window.location.search)
+    if (!p.get('error') && p.get('code') && p.get('state')) return ''
+    return p.get('error') === 'access_denied' || p.get('error_reason') === 'user_denied'
+      ? t('Vous avez refusé l’accès : rien n’a été connecté.')
+      : t('Connexion interrompue ({reason}).', { reason: p.get('error_description') || p.get('error') || t('réponse incomplète') })
+  })
   const [picker, setPicker] = useState<{ selection: string; pages: FacebookPageChoice[]; missing: string[] } | null>(null)
   const [refused, setRefused] = useState<FacebookRefused[] | null>(null)
   const once = useRef(false)
@@ -65,12 +71,7 @@ export function JourneyCallback({ platform, journey }: { platform: Platform | 'd
     const p = new URLSearchParams(window.location.search)
     window.history.replaceState(null, '', window.location.pathname)
     const code = p.get('code'), state = p.get('state')
-    if (p.get('error') || !code || !state) {
-      setErr(p.get('error') === 'access_denied' || p.get('error_reason') === 'user_denied'
-        ? t('Vous avez refusé l’accès : rien n’a été connecté.')
-        : t('Connexion interrompue ({reason}).', { reason: p.get('error_description') || p.get('error') || t('réponse incomplète') }))
-      return
-    }
+    if (err || !code || !state) return
     const done = async () => {
       if (platform === 'drive') {
         await exchangeDriveOAuth(code, state)
@@ -87,7 +88,7 @@ export function JourneyCallback({ platform, journey }: { platform: Platform | 'd
       nav(back, { replace: true })
     }
     done().catch(e => setErr((e as Error).message))
-  }, []) // eslint-disable-line react-hooks/exhaustive-deps -- échange du code une seule fois au montage, l'adresse est vidée aussitôt ; back, journey, platform et nav sont lus à ce moment
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps -- échange du code une seule fois au montage, l'adresse est vidée aussitôt ; back, err, journey, platform et nav sont lus à ce moment
   const label = platform === 'drive' ? 'Google Drive' : CM_PLATFORMS[platform].connectName?.() ?? PLATFORM_LABEL[platform]
   return (
     <JourneyFrame>
