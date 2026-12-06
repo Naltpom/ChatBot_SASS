@@ -3,6 +3,7 @@ import hashlib
 import hmac
 import json
 from contextlib import asynccontextmanager
+from datetime import datetime
 
 import pytest
 from sqlalchemy import select
@@ -183,7 +184,8 @@ async def test_dm_received_event(pg_session, cmenv, live, monkeypatch):
         ev = got[0]
         assert (ev.subject_kind, ev.subject_id, ev.owner_user_id, ev.dedup) == ("instagram_account", acc.id, u.id,
                                                                                 _dedup(acc.id, "mid-1"))
-        assert ev.data == {"platform": "instagram", "account_id": acc.id, "sender_id": "55", "mid": "mid-1"}
+        assert ev.data == {"platform": "instagram", "account_id": acc.id, "sender_id": "55", "mid": "mid-1",
+                           "at": "1970-01-01T00:00:00.001000"}
         await post(_dm(APP_SCOPED_ID, "mid-4"))
         assert [e.dedup for e in await _dm_rows(pg_session)] == [_dedup(acc.id, "mid-1"), _dedup(acc.id, "mid-4")]
     assert await ig_live.last([IG_ID]) > 0 and await ig_live.last(["55"]) > 0
@@ -329,7 +331,7 @@ async def test_dm_received_without_sender(pg_session, cmenv, monkeypatch):
     await ig_live.record_dm_received(ig_live.dm_events(payload))
     got = await _dm_rows(pg_session)
     assert [e.data for e in got] == [{"platform": "instagram", "account_id": acc.id, "sender_id": None,
-                                      "mid": "mid-anon"}]
+                                      "mid": "mid-anon", "at": "1970-01-01T00:00:00.001000"}]
 
 
 @pytest.mark.real_db
@@ -346,6 +348,42 @@ async def test_dm_received_batch_two_accounts(pg_session, cmenv, monkeypatch):
     got = await _dm_rows(pg_session)
     assert [(e.subject_id, e.data["mid"], e.dedup) for e in got] == [
         (first.id, "mid-a", _dedup(first.id, "mid-a")), (second.id, "mid-b", _dedup(second.id, "mid-b"))]
+
+
+
+def _timed(mid: str, **ev) -> dict:
+    return {"object": "instagram", "entry": [{"id": IG_ID, "messaging": [
+        {"sender": {"id": "55"}, "recipient": {"id": IG_ID}, "message": {"mid": mid, "text": "mon numéro privé"},
+         **ev}]}]}
+
+
+def test_dm_events_at_from_meta_timestamp_in_ms():
+    """Horodatage Meta en millisecondes → `at` ISO en UTC ; absent ou illisible → pas de `at`."""
+    assert ig_live.dm_events(_timed("m", timestamp=1796558400123)) == [
+        {"ig_id": IG_ID, "mid": "m", "text": "mon numéro privé", "sender_id": "55", "at": "2026-12-06T12:00:00.123000"}]
+    for ts in (None, "1796558400123", True, 0, -5, float("nan"), 1e300):
+        assert "at" not in ig_live.dm_events(_timed("m", timestamp=ts))[0]
+    assert "at" not in ig_live.dm_events(_timed("m"))[0]
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_dm_received_at_from_meta_else_reception_never_text(pg_session, cmenv, monkeypatch):
+    """`data.at` = heure Meta du message ; sans horodatage, heure de réception ; jamais le texte dans data."""
+    _same_session(monkeypatch, pg_session)
+    u = await _user(pg_session, "a@t.dev")
+    await _ig_api(pg_session, u)
+    await pg_session.commit()
+    before = utcnow()
+    await ig_live.record_dm_received(ig_live.dm_events(_timed("mid-timed", timestamp=1796558400123))
+                                     + ig_live.dm_events(_timed("mid-untimed")))
+    after = utcnow()
+    timed, untimed = await _dm_rows(pg_session)
+    assert timed.data["at"] == "2026-12-06T12:00:00.123000"
+    assert before <= datetime.fromisoformat(untimed.data["at"]) <= after
+    for row in (timed, untimed):
+        assert set(row.data) == {"platform", "account_id", "sender_id", "mid", "at"}
+        assert "mon numéro privé" not in json.dumps(row.data)
 
 
 def test_push_wants_per_account():
