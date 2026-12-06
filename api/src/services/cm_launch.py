@@ -25,8 +25,10 @@ routes du parcours (services/cm_provisional.path_allowed), sinon 403 `X-Cm-Acces
 
 Liste d'attente : seuls les comptes confirmés (`email_confirmed`) ont un numéro et sont comptés (compteur public,
 total, classement, chiffres de l'administration), reçoivent le ticket, les relances, l'e-mail d'ouverture, et sont
-annoncés aux superadmins. Un compte non confirmé garde sa ligne (visible dans l'administration) et reçoit un rappel
-deux jours avant son échéance de confirmation (`confirm_reminders_due`).
+annoncés aux superadmins. Numéro : rang parmi les comptes confirmés, dans l'ordre d'inscription (`created_at` de la
+ligne) ; il n'est pas figé, un compte inscrit plus tôt qui confirme plus tard décale de 1 les numéros d'après. Un compte
+non confirmé garde sa ligne (visible dans l'administration) ; s'il sera supprimé par services/cm_waitlist_purge.py, il
+reçoit un rappel deux jours avant son échéance de confirmation (`confirm_reminders_due`).
 """
 from __future__ import annotations
 
@@ -44,7 +46,7 @@ from src.core.config import settings
 from src.core.database import get_db
 from src.core.time import utcnow
 from src.models.cm_launch import CmWaitlist
-from src.models.user import User
+from src.models.user import User, UserApp
 from src.services.email_service import (
     HELLO_EMAIL,
     HELLO_FROM,
@@ -175,29 +177,38 @@ def confirm_deadline_sql() -> ColumnElement[datetime]:
 
 async def tickets_due(db: AsyncSession, now: Optional[datetime] = None) -> list[tuple[CmWaitlist, User]]:
     """Demandes finalisées dont le ticket attend la confirmation de l'adresse : compte confirmé, ticket pas envoyé,
-    accès pas encore donné. Seulement les demandes finalisées depuis moins de CONFIRM_DELAY : une demande plus
-    ancienne sans ticket n'attend pas de confirmation, elle ne reçoit pas de ticket tardif."""
+    toujours en attente (ni accès donné, ni membre actif de cm). Seulement les demandes finalisées depuis moins de
+    CONFIRM_DELAY : une demande plus ancienne sans ticket n'attend pas de confirmation, elle ne reçoit pas de ticket
+    tardif."""
+    from src.services import memberships
     now = now or utcnow()
+    member = exists().where(UserApp.user_id == User.id, UserApp.app == "cm", UserApp.status == memberships.ACTIVE)
     return list((await db.execute(
         select(CmWaitlist, User).join(User, User.id == CmWaitlist.user_id)
         .where(CmWaitlist.filled_at.isnot(None), CmWaitlist.filled_at >= now - CONFIRM_DELAY,
-               CmWaitlist.welcomed_at.is_(None), confirmed_sql(), User.is_active.is_(True), _waiting_sql())
+               CmWaitlist.welcomed_at.is_(None), confirmed_sql(), User.is_active.is_(True), _waiting_sql(), ~member)
         .order_by(CmWaitlist.filled_at.asc()).limit(CONFIRM_BATCH))).all())
 
 
 async def confirm_reminders_due(db: AsyncSession, now: Optional[datetime] = None) -> int:
-    """Rappel unique, à partir de deux jours avant l'échéance de confirmation, aux inscrits sur la liste d'attente
-    qui ont commencé le questionnaire (`step` ≥ 1) sans confirmer leur adresse : lien de confirmation vers cm, dans
-    la langue de la ligne. Rend le nombre d'envois."""
+    """Rappel unique « ton compte et ta place seront supprimés », à partir de deux jours avant l'échéance de
+    confirmation, aux comptes actifs qui ont commencé le questionnaire (`step` ≥ 1) et que la purge de la liste
+    d'attente supprimera à l'échéance : mêmes règles (cm_waitlist_purge, SQL puis Python) évaluées deux jours plus
+    tard, échéance pas encore passée. Lien de confirmation vers cm, dans la langue de la ligne. Rend le nombre
+    d'envois."""
+    from src.services import cm_waitlist_purge as purge
+    if available() or settings.CM_APP_MAINTENANCE:
+        return 0
     now = now or utcnow()
-    deadline = confirm_deadline_sql()
     rows = (await db.execute(
         select(CmWaitlist, User).join(User, User.id == CmWaitlist.user_id)
-        .where(CmWaitlist.step >= 1, CmWaitlist.confirm_reminded_at.is_(None), ~confirmed_sql(),
-               User.is_active.is_(True), _waiting_sql(), deadline - CONFIRM_REMIND_BEFORE <= now, deadline > now)
+        .where(CmWaitlist.step >= 1, CmWaitlist.confirm_reminded_at.is_(None), User.is_active.is_(True),
+               purge._eligible_sql(now + CONFIRM_REMIND_BEFORE), confirm_deadline_sql() > now)
         .order_by(CmWaitlist.created_at.asc()).limit(CONFIRM_BATCH))).all()
     sent = 0
     for e, u in rows:
+        if not await purge._still_waiting(db, u):
+            continue
         # Réservé d'abord : deux tâches en même temps n'envoient qu'un rappel.
         res = await db.execute(sa_update(CmWaitlist)
                                .where(CmWaitlist.user_id == e.user_id, CmWaitlist.confirm_reminded_at.is_(None))

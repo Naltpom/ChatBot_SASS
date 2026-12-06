@@ -321,9 +321,8 @@ export interface LaunchMe extends LaunchStatus {
   position: number | null; total: number; play_test_url: string | null
   /** « Plus rapide que X % des inscrits » (demande finalisée, à partir de 5 chronos). */
   speed?: { faster_than: number; count: number } | null
-  /** Faux : adresse pas confirmée, pas de numéro (`position` null). Absent si l'API ne l'envoie pas ; à rendre
-   *  obligatoire quand la version minimale de l'API l'envoie. */
-  email_confirmed?: boolean
+  /** Faux : adresse pas confirmée, pas de numéro (`position` null). */
+  email_confirmed: boolean
 }
 export interface BetaRow extends BetaEntry {
   user_id: number; email: string; name: string; cm_access: 'beta' | 'actif' | null

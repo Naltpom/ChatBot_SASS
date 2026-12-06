@@ -281,11 +281,6 @@ async def _me_out(db: AsyncSession, user: User, request: Optional[Request] = Non
     }
 
 
-def _signup_label(user: User) -> str:
-    """Comment l'administration reconnaît la personne : son nom, sauf s'il vient de l'adresse (alors l'adresse)."""
-    return " ".join((user.name or "").split()) if _first_name(user) else (user.email or "")
-
-
 # Notification aux superadmins : pas à l'arrivée, mais une fois la personne partie (5 minutes sans rien faire
 # sur le questionnaire : marge pour un réseau lent ou un onglet en arrière-plan), avec ce qu'elle a fait. Une
 # seule par personne (`admin_notice` = « first »), puis une seconde si elle revient finir plus tard (« done »).
@@ -736,7 +731,10 @@ async def remind_due(db: AsyncSession) -> None:
 
 async def send_tickets_due(db: AsyncSession) -> int:
     """Tâche planifiée (chaque minute) : le ticket des demandes finalisées avant la confirmation de l'adresse
-    (services/cm_launch.tickets_due), toujours sur la liste d'attente. Rend le nombre d'envois."""
+    (services/cm_launch.tickets_due), toujours sur la liste d'attente. Rien quand cm est ouvert à tous. Rend le nombre
+    d'envois."""
+    if launch.available():
+        return 0
     sent = 0
     for e, u in await launch.tickets_due(db):
         if await launch.access_for(db, u) != launch.WAITLIST:

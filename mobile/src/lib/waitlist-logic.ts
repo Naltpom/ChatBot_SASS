@@ -30,3 +30,9 @@ export function waitlistFirstName(me: { name?: string | null; email?: string | n
 export function needsEmailConfirmation(launch: { email_confirmed?: boolean } | null | undefined): boolean {
   return launch?.email_confirmed === false
 }
+
+/** Résultat de « J’ai confirmé » : relecture en échec (null : réseau), adresse toujours non confirmée, ou confirmée. */
+export function confirmCheckOutcome(launch: { email_confirmed?: boolean } | null): 'network' | 'pending' | 'confirmed' {
+  if (!launch) return 'network'
+  return needsEmailConfirmation(launch) ? 'pending' : 'confirmed'
+}

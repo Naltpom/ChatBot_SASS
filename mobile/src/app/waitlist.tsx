@@ -4,7 +4,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'expo-router'
 import { Linking, Pressable, Switch, View } from 'react-native'
-import { ApiError, leaveWaitlist, requestEmailVerification, saveBetaForm, type BetaAccounts, type BetaForm, type BetaPrice, type BetaRole } from '../lib/api'
+import { ApiError, leaveWaitlist, requestEmailVerification, saveBetaForm, type BetaAccounts, type BetaForm, type BetaPrice, type BetaRole, type LaunchMe } from '../lib/api'
 import { useSession } from '../lib/session'
 import { showDialog } from '../ui/dialog'
 import { Button, Card, Chip, Field, H1, H2, Icon, Msg, PlatformLogo, Row, Screen, Txt } from '../ui/kit'
@@ -12,7 +12,7 @@ import { Logo } from '../ui/Logo'
 import { radius, space, useTheme } from '../ui/theme'
 import { locale, t } from '../lib/i18n'
 import { useIdentity } from '../lib/identity'
-import { needsEmailConfirmation, waitlistFirstName } from '../lib/waitlist-logic'
+import { confirmCheckOutcome, needsEmailConfirmation, waitlistFirstName } from '../lib/waitlist-logic'
 import { track } from '../lib/analytics'
 
 // Mesure d'audience (mêmes événements que le site) : questions du profil bêta, regroupées comme les écrans du
@@ -52,19 +52,22 @@ function Step({ n, title, sub, state }: { n: number; title: string; sub: string;
 }
 
 // Adresse pas encore confirmée : pas de numéro sur la liste tant que le lien de confirmation n'est pas ouvert.
-function ConfirmEmail({ email, onCheck }: { email: string; onCheck: () => Promise<void> }) {
+function ConfirmEmail({ email, onCheck }: { email: string; onCheck: () => Promise<LaunchMe | null> }) {
   const [sending, setSending] = useState(false)
   const [sent, setSent] = useState(false)
   const [checking, setChecking] = useState(false)
-  const [checked, setChecked] = useState(false)
+  const [checked, setChecked] = useState<'' | 'network' | 'pending'>('')
   const [err, setErr] = useState('')
   const resend = async () => {
     setErr(''); setSending(true)
     try { await requestEmailVerification(); setSent(true) } catch (e) { setErr((e as ApiError).message || t('L’envoi n’a pas marché. Réessayez dans un instant.')) } finally { setSending(false) }
   }
   const check = async () => {
-    setChecking(true)
-    try { await onCheck(); setChecked(true) } finally { setChecking(false) }
+    setChecking(true); setChecked('')
+    try {
+      const outcome = confirmCheckOutcome(await onCheck())
+      if (outcome !== 'confirmed') setChecked(outcome)
+    } finally { setChecking(false) }
   }
   return (
     <Card style={{ gap: space.md }}>
@@ -77,7 +80,8 @@ function ConfirmEmail({ email, onCheck }: { email: string; onCheck: () => Promis
       </Row>
       <Txt>{t('Ouvrez le lien de confirmation envoyé à {email}.', { email })}</Txt>
       {sent ? <Msg kind="ok">{t('Nouveau lien envoyé à {email}.', { email })}</Msg> : null}
-      {checked ? <Msg kind="info">{t('Adresse pas encore confirmée : ouvrez le lien de l’e-mail, puis réessayez.')}</Msg> : null}
+      {checked === 'pending' ? <Msg kind="info">{t('Adresse pas encore confirmée : ouvrez le lien de l’e-mail, puis réessayez.')}</Msg> : null}
+      {checked === 'network' ? <Msg kind="err">{t('Connexion impossible : vérifiez votre réseau.')}</Msg> : null}
       {err ? <Msg kind="err">{err}</Msg> : null}
       <Button kind="primary" title={t('J’ai confirmé')} loading={checking} onPress={check} />
       <Button title={t('Renvoyer le lien')} loading={sending} disabled={sent} onPress={resend} />

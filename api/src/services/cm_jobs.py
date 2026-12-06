@@ -72,8 +72,8 @@ from src.services import cm_chain_engine
 from src.services import cm_diffusion
 from src.services import cm_events
 from src.services import cm_inbox
-from src.services import cm_launch as launch_service
 from src.services import cm_keywords
+from src.services import cm_launch as launch_service
 from src.services import cm_legal
 from src.services import cm_library
 from src.services import cm_journeys
@@ -463,12 +463,16 @@ async def housekeeping(db: AsyncSession) -> None:
 
 async def waitlist_reminders(db: AsyncSession) -> None:
     """E-mails de la liste d'attente (routers/cm_launch.py, services/cm_launch.py) : relance du questionnaire pas
-    finalisé, ticket des comptes qui viennent de confirmer leur adresse, rappel de confirmation."""
+    finalisé, ticket des comptes qui viennent de confirmer leur adresse, rappel de confirmation, annonce aux
+    superadmins (« X a rejoint la bêta… », 5 min après). Chacun à part : un échec n'empêche pas les suivants."""
     from src.routers import cm_launch as launch_router
-    await launch_router.remind_due(db)
-    await launch_router.send_tickets_due(db)
-    await launch_service.confirm_reminders_due(db)
-    await launch_router.notify_admins_due(db)      # « X a rejoint la bêta… » aux superadmins, 5 min après
+    for step in (launch_router.remind_due, launch_router.send_tickets_due, launch_service.confirm_reminders_due,
+                 launch_router.notify_admins_due):
+        try:
+            await step(db)
+        except Exception:
+            logger.exception("cm : liste d'attente, %s en échec", step.__name__)
+            await db.rollback()
 
 
 async def tick(db: AsyncSession) -> None:

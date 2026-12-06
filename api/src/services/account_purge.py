@@ -1,5 +1,7 @@
-"""Purge des comptes fermés par « Supprimer mon compte » (services/account_deletion.py), au ménage horaire
-(cm_jobs.housekeeping) qui suit la demande, retentée chaque heure jusqu'à DELETION_DAYS jours au plus.
+"""Purge des comptes fermés par « Supprimer mon compte » (services/account_deletion.py), ou par la suppression des
+comptes non confirmés de la liste d'attente de cm (services/cm_waitlist_purge.py, qui les purge aussitôt et laisse
+ici ceux dont la purge a échoué), au ménage horaire (cm_jobs.housekeeping) qui suit la fermeture, retentée chaque
+heure jusqu'à DELETION_DAYS jours au plus.
 
 Ordre, pour un compte (`purge_user`), sous un verrou par compte (chaque worker fait le ménage) :
 1. Révocations chez les plateformes, jetons déchiffrés en mémoire seulement : Apple (`account_deletion.revoke_apple`),

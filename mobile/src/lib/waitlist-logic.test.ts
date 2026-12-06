@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { nameFromEmail, needsEmailConfirmation, waitlistFirstName } from './waitlist-logic.ts'
+import { confirmCheckOutcome, nameFromEmail, needsEmailConfirmation, waitlistFirstName } from './waitlist-logic.ts'
 
 test('le début de l’adresse e-mail n’est jamais pris pour un prénom', () => {
   assert.equal(waitlistFirstName({ name: 'attente-m', email: 'attente-m@chapote.fr' }), '')
@@ -31,4 +31,10 @@ test('la carte de confirmation ne s’affiche que pour une adresse dite non conf
   // API qui n'envoie pas le champ : affichage du ticket.
   assert.equal(needsEmailConfirmation({}), false)
   assert.equal(needsEmailConfirmation(null), false)
+})
+
+test('« J’ai confirmé » distingue l’échec de la relecture d’une adresse pas encore confirmée', () => {
+  assert.equal(confirmCheckOutcome(null), 'network')
+  assert.equal(confirmCheckOutcome({ email_confirmed: false }), 'pending')
+  assert.equal(confirmCheckOutcome({ email_confirmed: true }), 'confirmed')
 })

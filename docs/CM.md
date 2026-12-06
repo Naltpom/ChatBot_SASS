@@ -352,18 +352,10 @@ confirmation d'une inscription ou d'un renvoi (`POST /api/auth/verify-email/requ
 pointe vers `{CM_URL}/confirmer-email?token=…`, qui appelle `POST /api/auth/verify-email/confirm` (route relayée
 par le nginx de cm.chapote.fr) ; un compte inscrit depuis cm ne reçoit pas le mail de bienvenue de chapote.fr.
 
-**Liste d'attente.** À sa première visite, la personne a sa place (numéro, à partir de `CM_WAITLIST_START`), sans
-e-mail et sans ticket affiché. Seul un compte confirmé est numéroté et compté : adresse vérifiée (`email_verified`) ou
-compte Google ou Apple (`services/cm_launch.email_confirmed`). `GET /api/cm/launch/me` rend `email_confirmed` ; pour
-un compte non confirmé, `position` et `speed` valent `null`, et il n'entre ni dans `total`, ni dans `waitlist_count`
-de `GET /api/cm/launch/status`, ni dans le classement « plus rapide que ». Sa ligne reste (visible dans
-l'administration) et le questionnaire reste possible ; le ticket, la relance, l'e-mail d'ouverture et l'annonce aux
-superadmins attendent la confirmation. Deux jours avant son échéance de confirmation (`cm_waitlist.confirm_deadline`,
-sinon création du compte + 7 jours), un compte e-mail non confirmé qui a commencé le questionnaire (`step` ≥ 1) reçoit
-un rappel, une fois (`confirm_reminded_at`), en français ou en anglais selon `cm_waitlist.lang`, avec le lien de
-confirmation de cm. Dans l'app, l'écran de la liste d'attente montre alors une carte « Confirmez votre e-mail »
-(adresse, « Renvoyer le lien », « J'ai confirmé » qui relit l'état) à la place du ticket. Le site la fait passer par un questionnaire (tutoiement). Intro animée (« Salut
-Camille, tu es la 1 244ᵉ personne à rejoindre la bêta » ; prénom repris de Google, sinon demandé), puis une question
+**Liste d'attente.** À sa première visite, la personne a sa ligne sur la liste, sans e-mail et sans ticket affiché
+(son numéro vient une fois son adresse confirmée, voir plus bas) : le site la fait passer par un questionnaire
+(tutoiement). Intro animée (« Salut Camille, tu es la 1 244ᵉ personne à rejoindre la bêta » ; prénom repris de
+Google, sinon demandé), puis une question
 par écran, la barre de progression partant de 40 % : rôle, nombre de comptes (passage automatique au clic), comptes
 gérés (plusieurs par réseau, compteur gris / orange / vert selon la tranche choisie), budget par mois (seulement
 gratuit, moins de 5 €, 5-10, 10-20, 20-50, plus de 50 €, ne sait pas), tests des apps Android et iPhone (de simples
@@ -372,7 +364,8 @@ est enregistrée en brouillon (`PUT /me` avec `final: false`, `cm_waitlist.step`
 elle en était, l'administration voit où chacun s'arrête. « Finaliser ma demande » (`final: true`, défaut de l'app
 mobile) pose `filled_at`, affiche le ticket doré avec le récap modifiable, et envoie une fois l'e-mail « Ton ticket
 n° … » (`welcomed_at`) : tout de suite pour un compte confirmé, sinon dans la minute qui suit la confirmation (tâche
-planifiée de `services/cm_jobs.py`, pour une demande finalisée depuis moins de 7 jours). Chrono « une minute chrono* » : compte à rebours pendant les questions (temps actif, onglet visible), en pause quand
+planifiée de `services/cm_jobs.py`, pour une demande finalisée depuis moins de 7 jours, seulement en bêta privée).
+Chrono « une minute chrono* » : compte à rebours pendant les questions (temps actif, onglet visible), en pause quand
 l'onglet se cache (envoi `POST /me/timing` en keepalive) et repris au retour là où l'API l'a gardé ; l'API borne chaque
 envoi au temps réellement écoulé et le fige à la finalisation (`cm_waitlist.timing`, `active_ms`). Le ticket affiche le
 temps, deux petites phrases selon la façon de répondre (hésitation, comptes, retours en arrière, pause) et « plus rapide
@@ -383,6 +376,23 @@ ses réponses (sa place reste) ; tout part avec le compte. En bêta privée, l'i
 Site : `cm/src/pages/Waitlist.tsx`, `Maintenance.tsx` ; app : `mobile/src/app/waitlist.tsx`, `maintenance.tsx`
 (démo web : `?demo=waitlist`, `waitlist-saved`, `maintenance`). En bêta privée, l'accueil et l'inscription
 disent « Rejoindre la bêta privée ».
+
+**Numéro et confirmation de l'adresse.** Seul un compte confirmé est numéroté et compté : adresse vérifiée
+(`email_verified`) ou compte Google ou Apple (`services/cm_launch.email_confirmed`). Le numéro (à partir de
+`CM_WAITLIST_START`) est le rang parmi les comptes confirmés, dans l'ordre d'inscription (`cm_waitlist.created_at`) :
+il n'est pas figé, un compte inscrit plus tôt qui confirme plus tard prend sa place et décale de 1 les numéros
+d'après. `GET /api/cm/launch/me` rend `email_confirmed` ; pour un compte non confirmé, `position` et `speed` valent
+`null`, et il n'entre ni dans `total`, ni dans `waitlist_count` de `GET /api/cm/launch/status`, ni dans le classement
+« plus rapide que ». Sa ligne reste (visible dans l'administration) et le questionnaire reste possible ; le ticket, la
+relance, l'e-mail d'ouverture et l'annonce aux superadmins attendent la confirmation. Un compte e-mail jamais confirmé
+est supprimé à son échéance de confirmation (`cm_waitlist.confirm_deadline`, sinon création du compte + 7 jours) s'il
+remplit les conditions de [docs/ACCOUNT_DELETION.md](ACCOUNT_DELETION.md) (« Comptes jamais confirmés de la liste
+d'attente de cm »). Deux jours avant, s'il a commencé le questionnaire (`step` ≥ 1), il reçoit un rappel « ton compte
+et ta place seront supprimés », une fois (`confirm_reminded_at`), en français ou en anglais selon `cm_waitlist.lang`,
+avec le lien de confirmation de cm : seulement s'il remplit ces mêmes conditions (rien pour un compte inscrit hors de
+cm, Google, de l'équipe, avec un bot, un achat…, ni quand cm est ouvert à tous ou en maintenance). Dans l'app, l'écran
+de la liste d'attente montre une carte « Confirmez votre e-mail » (adresse, « Renvoyer le lien », « J'ai confirmé »
+qui relit l'état, message d'erreur réseau si la relecture échoue) à la place du ticket.
 
 Les superadmins sont prévenus de chaque inscrit (type `beta_signup` du catalogue, catégorie Administration,
 invisible pour les autres ; cloche, téléphones et navigateurs selon leurs réglages, pas d'e-mail ; lien
