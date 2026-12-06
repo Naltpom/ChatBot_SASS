@@ -1,5 +1,7 @@
 """Briques de Community tirées du registre des plateformes (services/bricks/community.py) : paramètres des actions
-sur un commentaire, encore inutilisables, et source de choix `community.flags`."""
+sur un commentaire (sans `run`, inutilisables) et source de choix `community.flags`."""
+from types import SimpleNamespace
+
 import pytest
 from fastapi import HTTPException
 
@@ -101,3 +103,14 @@ async def test_flags_source_gives_system_flags(pg_session):
     choices = await cm_bricks.choices_for("community.flags", pg_session, tenant)
     assert [c["value"] for c in choices] == [f["key"] for f in cm_flags.SYSTEM_FLAGS]
     assert choices[0] == {"value": "remerciement", "label": "Remerciement"}
+
+
+@pytest.mark.asyncio
+async def test_flags_source_gives_each_key_once(monkeypatch):
+    """Vue combinée qui répète une clé : une seule fois, avec le premier libellé."""
+    async def catalog(db, tenant):
+        return [(SimpleNamespace(key="avis", label="Avis"), None), (SimpleNamespace(key="vip", label="VIP"), "t1"),
+                (SimpleNamespace(key="avis", label="Avis client"), "t2")]
+    monkeypatch.setattr(cm_flags, "catalog", catalog)
+    choices = await cm_bricks.choices_for("community.flags", None, None)
+    assert choices == [{"value": "avis", "label": "Avis"}, {"value": "vip", "label": "VIP"}]

@@ -1,11 +1,12 @@
 """Messages privés Instagram en direct : Meta prévient (webhook « messages »), cm.chapote.fr relit.
 
-Rien n'est stocké du message lui-même : le webhook ne fait que noter « le compte X a du nouveau à
-l'instant T » (Redis, partagé entre les workers ; repli mémoire si Redis manque). Les pages ouvertes
-attendent ce signal (GET /api/cm/inbox/wait, attente longue) puis relisent la conversation par l'API,
-comme avant.
+Le webhook note « le compte X a du nouveau à l'instant T » (Redis, partagé entre les workers ; repli
+mémoire si Redis manque) et enregistre `community.dm.received` : expéditeur et mid, jamais le texte.
+Les pages ouvertes attendent ce signal (GET /api/cm/inbox/wait, attente longue) puis relisent la
+conversation par l'API.
 """
 import asyncio
+import contextlib
 import hashlib
 import hmac
 import logging
@@ -17,7 +18,8 @@ from sqlalchemy import or_, select
 from src.core.config import settings
 from src.core.database import AsyncSessionLocal
 from src.models.cm import IG_MODE_API, InstagramAccount
-from src.services import cm_events
+from src.services import cm_events, cm_keywords
+from src.services import cm_inbox as inbox
 from src.services.rate_limit import _get_redis, _redis_failed
 
 logger = logging.getLogger("cm.ig_live")
@@ -124,7 +126,8 @@ async def record_dm_received(events: list[dict]) -> None:
                                          dedup=f"dm:{acc.id}:{_mid_digest(ev['mid'])}:received")
             await db.commit()
         except Exception as exc:  # noqa: BLE001
-            await db.rollback()
+            with contextlib.suppress(Exception):     # tâche de fond en tête : une exception arrêterait les suivantes
+                await db.rollback()
             logger.warning("Instagram : événements de message reçu non enregistrés (%d messages, comptes %s) : %s",
                            len(events), acc_ids, type(exc).__name__)
 
@@ -141,10 +144,6 @@ async def sync_comments(ig_ids: set[str]) -> None:
     """Relit tout de suite les commentaires des comptes concernés (tâche de fond après la réponse à Meta)."""
     if not ig_ids:
         return
-    from sqlalchemy import or_, select
-    from src.core.database import AsyncSessionLocal
-    from src.models.cm import IG_MODE_API, InstagramAccount
-    from src.services import cm_inbox as inbox
     async with AsyncSessionLocal() as db:
         accs = (await db.execute(select(InstagramAccount).where(
             InstagramAccount.revoked_at.is_(None), InstagramAccount.mode == IG_MODE_API,
@@ -161,7 +160,6 @@ async def sync_comments(ig_ids: set[str]) -> None:
                 logger.info("Instagram : relecture des commentaires impossible (compte %s) : %s", acc_id, type(exc).__name__)
         # Réponses automatiques par mot-clé : parties dès l'arrivée du commentaire (sans attendre la tâche planifiée).
         if acc_ids:
-            from src.services import cm_keywords
             try:
                 await cm_keywords.auto_due(db, account_ids=set(acc_ids))
             except Exception as exc:  # noqa: BLE001

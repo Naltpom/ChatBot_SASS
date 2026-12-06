@@ -29,6 +29,18 @@ def _sig(body: bytes) -> str:
     return "sha256=" + hmac.new(SECRET.encode(), body, hashlib.sha256).hexdigest()
 
 
+def _same_session(monkeypatch, db):
+    @asynccontextmanager
+    async def same_session():
+        yield db
+    monkeypatch.setattr(ig_live, "AsyncSessionLocal", same_session)
+
+
+async def _dm_rows(db):
+    return (await db.execute(select(CmEvent).where(CmEvent.key == "community.dm.received")
+                             .order_by(CmEvent.id))).scalars().all()
+
+
 @pytest.fixture
 def live(monkeypatch):
     monkeypatch.setattr(settings, "INSTAGRAM_CLIENT_SECRET", SECRET)
@@ -145,10 +157,7 @@ def _dm(recipient: str, mid: str, **msg) -> bytes:
 @pytest.mark.asyncio
 async def test_dm_received_event(pg_session, cmenv, live, monkeypatch):
     """Message reçu → une ligne community.dm.received, sans texte ; rejoué, écho ou supprimé → rien de plus."""
-    @asynccontextmanager
-    async def same_session():
-        yield pg_session
-    monkeypatch.setattr(ig_live, "AsyncSessionLocal", same_session)
+    _same_session(monkeypatch, pg_session)
     pushed = []
 
     async def push(events):
@@ -164,36 +173,21 @@ async def test_dm_received_event(pg_session, cmenv, live, monkeypatch):
                               headers={"x-hub-signature-256": _sig(body), "content-type": "application/json"})
         assert r.status_code == 200 and r.json() == {"ok": True}
 
-    async def rows():
-        return (await pg_session.execute(select(CmEvent).where(CmEvent.key == "community.dm.received")
-                                         .order_by(CmEvent.id))).scalars().all()
     async with Client(pg_session) as c:
         await post(_dm(IG_ID, "mid-1"))
         await post(_dm(IG_ID, "mid-1"))
         await post(_dm(IG_ID, "mid-2", is_echo=True))
         await post(_dm(IG_ID, "mid-3", is_deleted=True))
-        got = await rows()
+        got = await _dm_rows(pg_session)
         assert len(got) == 1
         ev = got[0]
         assert (ev.subject_kind, ev.subject_id, ev.owner_user_id, ev.dedup) == ("instagram_account", acc.id, u.id,
                                                                                 _dedup(acc.id, "mid-1"))
         assert ev.data == {"platform": "instagram", "account_id": acc.id, "sender_id": "55", "mid": "mid-1"}
         await post(_dm(APP_SCOPED_ID, "mid-4"))
-        assert [e.dedup for e in await rows()] == [_dedup(acc.id, "mid-1"), _dedup(acc.id, "mid-4")]
+        assert [e.dedup for e in await _dm_rows(pg_session)] == [_dedup(acc.id, "mid-1"), _dedup(acc.id, "mid-4")]
     assert await ig_live.last([IG_ID]) > 0 and await ig_live.last(["55"]) > 0
     assert len(pushed) == 5 and pushed[0][0]["text"] == "mon numéro privé"
-
-
-def _same_session(monkeypatch, db):
-    @asynccontextmanager
-    async def same_session():
-        yield db
-    monkeypatch.setattr(ig_live, "AsyncSessionLocal", same_session)
-
-
-async def _dm_rows(db):
-    return (await db.execute(select(CmEvent).where(CmEvent.key == "community.dm.received")
-                             .order_by(CmEvent.id))).scalars().all()
 
 
 def _received(mid: str, ig_id: str = IG_ID) -> list[dict]:
@@ -258,6 +252,100 @@ async def test_dm_received_db_error_swallowed(pg_session, cmenv, monkeypatch, ca
     assert "non enregistrés" in caplog.text and "RuntimeError" in caplog.text
     assert "mon numéro privé" not in caplog.text and "mid-err" not in caplog.text
     assert await _dm_rows(pg_session) == []
+
+
+async def _post_dm(c, body: bytes) -> None:
+    r = await c.http.post("/api/cm/instagram/webhook", content=body,
+                          headers={"x-hub-signature-256": _sig(body), "content-type": "application/json"})
+    assert r.status_code == 200 and r.json() == {"ok": True}
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_webhook_records_dm_before_push(pg_session, cmenv, live, monkeypatch):
+    """Par le webhook : la ligne community.dm.received est écrite quand la notification push part."""
+    _same_session(monkeypatch, pg_session)
+    seen = []
+
+    async def push(events):
+        seen.append(([e["mid"] for e in events], [r.data["mid"] for r in await _dm_rows(pg_session)]))
+    monkeypatch.setattr(cm_push, "direct_messages", push)
+    u = await _user(pg_session, "a@t.dev")
+    await _ig_api(pg_session, u)
+    await pg_session.commit()
+    async with Client(pg_session) as c:
+        await _post_dm(c, _dm(IG_ID, "mid-order"))
+    assert seen == [(["mid-order"], ["mid-order"])]
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_webhook_push_despite_event_error(pg_session, cmenv, live, monkeypatch):
+    """Par le webhook : cm_events.emit qui lève n'empêche pas la notification push."""
+    _same_session(monkeypatch, pg_session)
+    pushed = []
+
+    async def push(events):
+        pushed.append([e["mid"] for e in events])
+    monkeypatch.setattr(cm_push, "direct_messages", push)
+
+    async def broken(*a, **kw):
+        raise RuntimeError("base indisponible")
+    monkeypatch.setattr(ig_live.cm_events, "emit", broken)
+    u = await _user(pg_session, "a@t.dev")
+    await _ig_api(pg_session, u)
+    await pg_session.commit()
+    async with Client(pg_session) as c:
+        await _post_dm(c, _dm(IG_ID, "mid-push"))
+    assert pushed == [["mid-push"]]
+    assert await _dm_rows(pg_session) == []
+
+
+@pytest.mark.asyncio
+async def test_dm_received_rollback_error_swallowed(monkeypatch, caplog):
+    """Requête puis rollback qui lèvent : rien ne sort de record_dm_received, l'échec est journalisé."""
+    class BrokenSession:
+        async def execute(self, *a, **kw):
+            raise RuntimeError("base indisponible")
+
+        async def rollback(self):
+            raise ConnectionError("connexion perdue")
+    _same_session(monkeypatch, BrokenSession())
+    with caplog.at_level("WARNING", logger="cm.ig_live"):
+        await ig_live.record_dm_received(_received("mid-rollback"))
+    assert "non enregistrés" in caplog.text and "RuntimeError" in caplog.text
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_dm_received_without_sender(pg_session, cmenv, monkeypatch):
+    """Événement Meta sans `sender` : la ligne est écrite avec `sender_id` nul."""
+    _same_session(monkeypatch, pg_session)
+    u = await _user(pg_session, "a@t.dev")
+    acc = await _ig_api(pg_session, u)
+    await pg_session.commit()
+    payload = {"object": "instagram", "entry": [{"id": IG_ID, "messaging": [
+        {"recipient": {"id": IG_ID}, "timestamp": 1, "message": {"mid": "mid-anon", "text": "salut"}}]}]}
+    await ig_live.record_dm_received(ig_live.dm_events(payload))
+    got = await _dm_rows(pg_session)
+    assert [e.data for e in got] == [{"platform": "instagram", "account_id": acc.id, "sender_id": None,
+                                      "mid": "mid-anon"}]
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_dm_received_batch_two_accounts(pg_session, cmenv, monkeypatch):
+    """Un envoi de Meta qui porte deux messages pour deux comptes : une ligne chacun, sur son compte."""
+    _same_session(monkeypatch, pg_session)
+    u = await _user(pg_session, "a@t.dev")
+    first = await _ig_api(pg_session, u)
+    second = InstagramAccount(owner_user_id=u.id, mode="api", ig_user_id="17841400000000002", username="kiwi.signal")
+    pg_session.add(second)
+    await pg_session.commit()
+    await ig_live.record_dm_received(_received("mid-a") + _received("mid-b", "17841400000000002"))
+    got = await _dm_rows(pg_session)
+    assert [(e.subject_id, e.data["mid"], e.dedup) for e in got] == [
+        (first.id, "mid-a", _dedup(first.id, "mid-a")), (second.id, "mid-b", _dedup(second.id, "mid-b"))]
 
 
 def test_push_wants_per_account():
