@@ -21,3 +21,7 @@ export const erasePath = (a: AccRef, tail: '' | '/code' = '', posts?: 'future' |
   `/api/cm/accounts/${a.platform}/${a.id}/erase${tail}${qs({ org_id: a.org_id ?? null, posts })}`
 /** Préférences d'ouverture des apps (GET, PATCH partiel). */
 export const profileAppsPath = () => '/api/cm/profile/apps'
+/** Connexion Twitch de Clip Maker : départ (`start`) et échange du code (`exchange`), en POST. */
+export const twitchOAuthPath = (step: 'start' | 'exchange') => `/api/cm/twitch/oauth/${step}`
+/** Chaînes Twitch de la personne (GET) ; avec un id : déconnexion (DELETE). */
+export const twitchAccountsPath = (id?: number) => `/api/cm/twitch/accounts${id === undefined ? '' : `/${id}`}`

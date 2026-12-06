@@ -25,11 +25,17 @@ import { CM_PLATFORMS, platformDef } from '../platforms'
 export default function Callback({ platform }: { platform: Platform }) {
   const nav = useNavigate()
   const { reloadGroups } = useSession()
-  const [err, setErr] = useState('')
+  const [err, setErr] = useState(() => {
+    const p = new URLSearchParams(window.location.search)
+    if (!p.get('error') && p.get('code') && p.get('state')) return ''
+    return p.get('error') === 'access_denied' || p.get('error_reason') === 'user_denied'
+      ? t('Vous avez refusé l’accès : aucun compte n’a été connecté.')
+      : t('Connexion {platform} interrompue ({reason}).', { platform: PLATFORM_LABEL[platform], reason: p.get('error_description') || p.get('error') || t('réponse incomplète') })
+  })
   const [claim, setClaim] = useState<string | null>(null)
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
-  const [inQueue, setInQueue] = useState(false)
+  const [inQueue] = useState(() => { const queue = loadQueue(); return queue != null && !finished(queue) })
   const [picker, setPicker] = useState<{ selection: string; pages: FacebookPageChoice[]; missing: string[] } | null>(null)
   const [refused, setRefused] = useState<{ list: FacebookRefused[]; to: string; flash: string } | null>(null)
   const group = useRef<number | null>(null)
@@ -74,14 +80,9 @@ export default function Callback({ platform }: { platform: Platform }) {
     const p = new URLSearchParams(window.location.search)
     window.history.replaceState(null, '', window.location.pathname)
     const code = p.get('code'), state = p.get('state')
-    const queue = loadQueue()
-    setInQueue(queue != null && !finished(queue))
     const failed = () => { const q = loadQueue(); if (q && !finished(q)) saveQueue(recordFailure(q, Date.now())) }
-    if (p.get('error') || !code || !state) {
+    if (err || !code || !state) {
       failed()
-      setErr(p.get('error') === 'access_denied' || p.get('error_reason') === 'user_denied'
-        ? t('Vous avez refusé l’accès : aucun compte n’a été connecté.')
-        : t('Connexion {platform} interrompue ({reason}).', { platform: PLATFORM_LABEL[platform], reason: p.get('error_description') || p.get('error') || t('réponse incomplète') }))
       return
     }
     group.current = takeGroupConnect()
@@ -96,7 +97,7 @@ export default function Callback({ platform }: { platform: Platform }) {
         setErr(ae.message)
         if (ae.data?.code === 'account_taken' && ae.data.claim_token) setClaim(ae.data.claim_token)
       })
-  }, []) // eslint-disable-line react-hooks/exhaustive-deps -- échange du code une seule fois au montage, l'adresse est vidée aussitôt ; platform et finish sont lus à ce moment
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps -- échange du code une seule fois au montage, l'adresse est vidée aussitôt ; platform, err et finish sont lus à ce moment
 
   const ask = async () => {
     if (!claim) return

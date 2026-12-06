@@ -23,6 +23,8 @@ import type { Account, Config } from './api'
 import { t } from './i18n'
 import { isPlatform, platformDef, type Platform } from './core/platforms.ts'
 import { EPISODE_TYPE_LABEL, TITLE_MAX, type EpisodeType } from './core/podcast.ts'
+import { threadsKindDetails } from './core/threads-kinds.ts'
+import { num } from './format'
 import {
   facebookLogo, FacebookDmClosed, instagramLogo, InstagramDmClosed, podcastLogo, threadsLogo, tiktokLogo, TikTokSheetPublication, youtubeLogo,
   YouTubeSheetPublication, type DmClosedProps, type DrawLogo, type SheetPublicationProps,
@@ -113,6 +115,18 @@ const instagramUpgradeText = () => t('Instagram peut maintenant donner à Chapot
 const metaUpgradeText = (p: Platform) => () => t('{platform} demande de nouvelles permissions pour ce compte (publication, commentaires, statistiques ou messages). Reconnectez-le et acceptez-les : rien d’autre ne change.', { platform: label(p) })
 const moduleOff = () => t('Module indisponible')
 const linkRow = (o: TargetOptions): [string, string][] => (o.link ? [[t('Lien'), String(o.link)]] : [])
+/** Sondage, texte long ou fil de posts Threads : choix, extrait et longueur, nombre de suites. */
+function threadsKindRows(o: TargetOptions): [string, string][] {
+  const d = threadsKindDetails(o)
+  const out: [string, string][] = []
+  if (d.choices) out.push([t('Choix du sondage'), d.choices.map((c, i) => `${i + 1}. ${c}`).join(' · ')])
+  if (d.longText) {
+    if (d.longText.excerpt) out.push([t('Texte long'), d.longText.excerpt])
+    out.push([t('Longueur du texte long'), `${num(d.longText.length)} / ${num(d.longText.max)}`])
+  }
+  if (d.suites !== undefined) out.push([t('Suites du fil'), num(d.suites)])
+  return out
+}
 const genericUpgrade = (p: Platform) => ({ title: genericUpgradeTitle(p), line: genericUpgradeLine, short: genericUpgradeShort })
 
 export const CM_PLATFORMS: Record<Platform, CmPlatform> = {
@@ -196,7 +210,7 @@ export const CM_PLATFORMS: Record<Platform, CmPlatform> = {
     pickerDetail: () => '', limitName: 'Threads',
     sheet: {
       ownLabel: legende,
-      diffs: o => [...(o.topic_tag ? [[t('Sujet'), String(o.topic_tag)] as [string, string]] : []), ...linkRow(o)],
+      diffs: o => [...threadsKindRows(o), ...(o.topic_tag ? [[t('Sujet'), String(o.topic_tag)] as [string, string]] : []), ...linkRow(o)],
       edit: { label: legende },
     },
   },

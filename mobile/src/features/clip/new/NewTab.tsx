@@ -1,9 +1,9 @@
-// Onglet « Nouveau » de Clip Maker, selon les droits (core/clip-access.ts) : import d'une vidéo du téléphone pour qui a
-// Clip ; recherche, thèmes, tendances, filtres et lien avec « recherche et liens » (SearchPanel) ; pour un invité, ce
-// qui reste aujourd'hui, relu à chaque retour sur l'onglet.
+// Onglet « Nouveau » de Clip Maker, selon les droits (core/clip-access.ts) : import d'une vidéo du téléphone et chaîne
+// Twitch (TwitchSection) pour qui a Clip ; recherche, thèmes, tendances, filtres et lien avec « recherche et liens »
+// (SearchPanel) ; pour un invité, ce qui reste aujourd'hui, relu à chaque retour sur l'onglet.
 import { useCallback, useState } from 'react'
 import { View } from 'react-native'
-import { useFocusEffect } from 'expo-router'
+import { useFocusEffect, useRouter } from 'expo-router'
 import { t } from '../../../lib/i18n'
 import { isSuperadmin } from '../../../lib/api-comptes'
 import { useSession } from '../../../lib/session'
@@ -16,9 +16,11 @@ import { clipError, getSettings } from '../api'
 import { QuotaNote } from '../parts/QuotaNote'
 import { SearchPanel } from './SearchPanel'
 import { StartSheet, pickPhoneVideo, type StartPick } from './StartSheet'
+import { TwitchSection } from './TwitchSection'
 
 export function NewTab({ onOpenJob }: TabProps) {
   const { me } = useSession()
+  const router = useRouter()
   const [settings, setSettings] = useState<LaunchSettings | null>(null)
   const [err, setErr] = useState('')
   const [refreshing, setRefreshing] = useState(false)
@@ -46,6 +48,10 @@ export function NewTab({ onOpenJob }: TabProps) {
         </View>
       ) : null}
       {!settings && !err ? <Skeleton h={48} /> : null}
+      {settings ? (
+        <TwitchSection admin={rights.admin} maxMin={settings.max_source_min} tick={tick} onOpenJob={onOpenJob}
+          onLaunch={twitch => setPick({ twitch })} />
+      ) : null}
       {settings ? (canUseSource(rights, 'search')
         ? <SearchPanel upload={upload} tick={tick} refreshing={refreshing} onPick={setPick} onOpenJob={onOpenJob} />
         : (
@@ -55,7 +61,8 @@ export function NewTab({ onOpenJob }: TabProps) {
           </>
         )) : null}
       <StartSheet visible={pick != null} pick={pick} onClose={() => setPick(null)}
-        onCreated={job => { setPick(null); loadSettings(); onOpenJob(job.id) }} />
+        onCreated={job => { setPick(null); loadSettings(); onOpenJob(job.id) }}
+        onProjects={() => { setPick(null); loadSettings(); router.push('/clip?onglet=projets') }} />
     </Screen>
   )
 }

@@ -160,6 +160,7 @@ export interface Config {
   instagram_caption_max: number; instagram_max_duration_sec: number; tiktok_stats: boolean
   /** Threads et Pages Facebook (absents : serveur plus ancien, connexion indisponible). */
   threads?: boolean; facebook?: boolean; threads_text_max?: number; threads_max_duration_sec?: number
+  threads_poll_choices_max?: number; threads_long_text_max?: number; threads_thread_max?: number
   threads_image_max_bytes?: number; threads_carousel_max?: number; facebook_description_max?: number
   facebook_reel_max_sec?: number; facebook_image_max_bytes?: number
   /** Émissions de podcast (absent : serveur sans la plateforme podcast, connexion indisponible). */

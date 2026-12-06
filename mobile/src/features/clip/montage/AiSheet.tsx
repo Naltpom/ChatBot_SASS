@@ -1,7 +1,8 @@
 // Montage du clip par l'IA, avec une consigne facultative ; la composition reçue remplace la mise en page en cours.
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { IDEAS } from '../../../core/clip-editor.ts'
 import { t } from '../../../lib/i18n'
+import { useChanged } from '../../../lib/hooks'
 import { Button, Chip, Field, Msg, Row, Sheet, Txt } from '../../../ui/kit'
 import type { AiSheetProps } from '../contracts'
 
@@ -9,7 +10,8 @@ const INSTRUCTIONS_MAX = 800
 
 export function AiSheet({ visible, onClose, onSubmit, busy, note }: AiSheetProps) {
   const [text, setText] = useState('')
-  useEffect(() => { if (visible) setText('') }, [visible])
+  const visibleChanged = useChanged(visible)
+  if (visibleChanged && visible) setText('')
   return (
     <Sheet visible={visible} title={t('Monter ce clip avec l’IA')} onClose={onClose}
       footer={<Button kind="primary" icon="star" loading={busy} onPress={() => onSubmit(text.trim())}

@@ -19,7 +19,7 @@ import {
 import { chipPlatforms } from './accounts-logic'
 import { Delta, Empty, Icon, Msg, Seg, Skeleton } from '../components/ui'
 import { addDays, cap, dayKey, sameDay, short, startOfWeek } from '../format'
-import { useDesktop } from '../hooks'
+import { useChanged, useDesktop } from '../hooks'
 import { useLoad, useRole, useSession } from '../session'
 import { t, locale } from '../i18n'
 
@@ -140,7 +140,8 @@ export default function Planning() {
   const setKind = (k: Kind[]) => { setKindState(k); try { localStorage.setItem(KIND_KEY, JSON.stringify(k)) } catch { /* stockage refusé */ } }
   const [openGroup, setOpenGroup] = useState<Group | null>(null)
   const groupOf = useGroupOf()
-  useEffect(() => { setView(v => (desktop && v === 'agenda' ? 'week' : !desktop && (v === 'week' || v === 'day') ? 'agenda' : v)) }, [desktop])
+  const desktopChanged = useChanged(desktop)
+  if (desktopChanged) setView(v => (desktop && v === 'agenda' ? 'week' : !desktop && (v === 'week' || v === 'day') ? 'agenda' : v))
 
   const [start, end] = useMemo(() => range(view, anchor), [view, anchor])
   // KPI prédictifs sous chaque publication (vue Jour et Agenda) : bouton éteint par défaut, retenu sur l'appareil.

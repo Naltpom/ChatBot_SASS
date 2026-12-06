@@ -346,6 +346,12 @@ class Settings(BaseSettings):
     # https://cm.chapote.fr/api/cm/facebook/webhook).
     FACEBOOK_WEBHOOK_VERIFY_TOKEN: str | None = None
 
+    # --- Twitch (app « Confidential » de dev.twitch.tv, lecture des clips et des streams pour Clip Maker) ---
+    # Vides = connexion Twitch désactivée. L'URI de retour doit être déclarée telle quelle dans l'app Twitch.
+    TWITCH_CLIENT_ID: str | None = None
+    TWITCH_CLIENT_SECRET: str | None = None
+    TWITCH_REDIRECT_URI: str = "https://cm.chapote.fr/twitch/callback"
+
     # --- Notifications du navigateur (Web Push) sur cm.chapote.fr ---
     # Paire de clés VAPID (base64url : clé publique P-256 non compressée, clé privée brute de 32 octets),
     # générée une fois : `python -m src.services.web_push`. Vides = Web Push désactivé (la cloche marche quand même).

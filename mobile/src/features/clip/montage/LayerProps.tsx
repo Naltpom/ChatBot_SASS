@@ -1,9 +1,10 @@
 // Réglages du calque choisi : nom, forme, zoom, bordure, suivi de l'élément, fenêtre d'affichage, effets.
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { Pressable, StyleSheet, TextInput, View } from 'react-native'
 import { EFFECTS, SHAPES, clamp, srcAt, trackPatch, windowOf } from '../../../core/clip-compose.ts'
 import type { Effect, Layer, Shape } from '../../../core/clip.ts'
 import { locale, t } from '../../../lib/i18n'
+import { useChanged } from '../../../lib/hooks'
 import { Button, Card, Field, Row, Seg, Txt } from '../../../ui/kit'
 import { radius, space, useTheme } from '../../../ui/theme'
 import { SwitchRow } from '../../admin/ui'
@@ -152,7 +153,8 @@ function Seconds({ label, value, dur, disabled, onChange }: { label: string; val
   const { c } = useTheme()
   const [text, setText] = useState(String(value))
   const [focused, setFocused] = useState(false)
-  useEffect(() => { if (!focused) setText(String(value)) }, [value, focused])
+  const valueChanged = useChanged(value, focused)
+  if (valueChanged && !focused) setText(String(value))
   return (
     <TextInput value={text} editable={!disabled} keyboardType="decimal-pad" accessibilityLabel={label} maxFontSizeMultiplier={1.6}
       onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}

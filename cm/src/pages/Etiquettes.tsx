@@ -18,6 +18,7 @@ import { errText, FlagForm, FlagTag, flagValueLabel, forgetCatalogs, KIND_LABEL,
 import { Empty, Icon, Msg, Skeleton } from '../components/ui'
 import { can } from '../platforms'
 import { useSession } from '../session'
+import { useChanged } from '../hooks'
 import { t } from '../i18n'
 
 const scopedFlag = (f: Flag) => f.accounts.length > 0 || f.groups.length > 0
@@ -58,7 +59,8 @@ function SinceRow({ label, value, inherited, disabled, onSave }: {
   const [day, setDay] = useState(toDay(value))
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null)
-  useEffect(() => { setMode(value ? 'date' : 'all'); setDay(toDay(value)) }, [value])
+  const valueChanged = useChanged(value)
+  if (valueChanged) { setMode(value ? 'date' : 'all'); setDay(toDay(value)) }
   // Choix en cours : null = tout l'historique, un jour, ou undefined (date pas encore choisie).
   const chosen = mode === 'all' ? null : day || undefined
   const changed = chosen !== undefined && chosen !== (value ? toDay(value) : null)
@@ -90,7 +92,8 @@ export default function Etiquettes() {
   const readable = mine.filter(a => can(a.platform, 'comments', true))
   const spaces = drawerChoices(readable)
   const [org, setOrg] = useState<number | null>(spaces[0]?.org ?? null)
-  useEffect(() => { if (spaces.length && !spaces.some(d => d.org === org)) setOrg(spaces[0].org) }, [spaces.map(d => d.org).join(',')]) // eslint-disable-line react-hooks/exhaustive-deps -- spaces comparé par ses org joints (tableau neuf à chaque rendu) ; org, choisi parmi eux, est lu à ce moment
+  const spacesChanged = useChanged(spaces.map(d => d.org).join(','))
+  if (spacesChanged && spaces.length && !spaces.some(d => d.org === org)) setOrg(spaces[0].org)
   const accountsHere: Account[] = readable.filter(a => (a.org_id ?? null) === org)
   const groupsHere = allGroups.filter(g => (g.org_id ?? null) === org)
   const admin = isAdmin(org)
@@ -100,9 +103,10 @@ export default function Etiquettes() {
   const [adding, setAdding] = useState<'all' | 'scoped' | null>(null)
   const [editing, setEditing] = useState<number | null>(null)
   const [tick, setTick] = useState(0)
+  const flagsChanged = useChanged(org, flagsOn, tick)
+  if (flagsChanged && flagsOn) setErr('')
   useEffect(() => {
     if (!flagsOn) return
-    setErr('')
     getFlags(org, { status: 'all' }).then(setFlags).catch(e => setErr(errText(e)))
     getFlagSettings(org).then(setSettings).catch(() => setSettings(null))
   }, [org, flagsOn, tick])

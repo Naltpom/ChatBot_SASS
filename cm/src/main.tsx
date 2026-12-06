@@ -71,6 +71,7 @@ const Etiquettes = lazyPage(() => import('./pages/Etiquettes'))
 const VideoSheet = lazyPage(() => import('./pages/VideoSheet'))
 const Callback = lazyPage(() => import('./pages/Callback'))
 const DriveCallback = lazyPage(() => import('./pages/DriveCallback'))
+const TwitchCallback = lazyPage(() => import('./pages/TwitchCallback'))
 const Legal = lazyPage(() => import('./pages/Legal'))
 const MentionsLegales = lazyPage(() => import('./pages/MentionsLegales'))
 const Contact = lazyPage(() => import('./pages/Contact'))
@@ -427,6 +428,7 @@ function Pages({ me, ready }: { me: boolean; ready: boolean }) {
         <Route path="/avis" element={<Navigate to="/reglages/aide?avis=1" replace />} />
         {PLATFORM_IDS.filter(isOAuth).map(p => <Route key={p} path={`/${p}/callback`} element={<Callback platform={p} />} />)}
         <Route path="/drive/callback" element={<DriveCallback />} />
+        <Route path="/twitch/callback" element={<TwitchCallback />} />
         <Route path="*" element={<NotFound />} />
       </Route>
     </Routes>

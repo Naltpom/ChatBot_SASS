@@ -5,6 +5,7 @@ import { ActivityIndicator, FlatList, Pressable, StyleSheet, View } from 'react-
 import { getAssetsPage, type Asset } from '../../lib/api'
 import { fmtDuration } from '../../lib/format'
 import { useSession } from '../../lib/session'
+import { useChangedOrMount } from '../../lib/hooks'
 import { Icon, Msg, SearchField, Sheet, Skeleton, Txt } from '../../ui/kit'
 import { t } from '../../lib/i18n'
 import { radius, space, useTheme } from '../../ui/theme'
@@ -21,13 +22,15 @@ export function LibrarySheet({ visible, onClose, onPick }: { visible: boolean; o
   const [loading, setLoading] = useState(false)
   const [err, setErr] = useState('')
   useEffect(() => { const t = setTimeout(() => setQ(input.trim()), 300); return () => clearTimeout(t) }, [input])
-  const load = async (cursor: string | null, reset: boolean) => {
-    setLoading(true); setErr('')
-    try {
-      const page = await getAssetsPage(org, { state: 'all', q: q || undefined, limit: 30, cursor })
+  const load = (cursor: string | null, reset: boolean) => getAssetsPage(org, { state: 'all', q: q || undefined, limit: 30, cursor })
+    .then(page => {
       setItems(list => (reset ? page.items : [...list, ...page.items])); setNext(page.next)
-    } catch (e) { setErr((e as Error).message) } finally { setLoading(false) }
-  }
+    })
+    .catch(e => { setErr((e as Error).message) })
+    .finally(() => setLoading(false))
+  const more = (cursor: string) => { setLoading(true); setErr(''); load(cursor, false) }
+  const pageChanged = useChangedOrMount(visible, q, org)
+  if (pageChanged && visible) { setLoading(true); setErr('') }
   useEffect(() => { if (visible) load(null, true) }, [visible, q, org]) // eslint-disable-line react-hooks/exhaustive-deps -- load recréé à chaque rendu : relu à l'ouverture, à une nouvelle recherche ou dans un autre espace
 
   return (
@@ -41,7 +44,7 @@ export function LibrarySheet({ visible, onClose, onPick }: { visible: boolean; o
           keyExtractor={a => String(a.id)}
           keyboardShouldPersistTaps="handled"
           onEndReachedThreshold={0.5}
-          onEndReached={() => { if (next && !loading) load(next, false) }}
+          onEndReached={() => { if (next && !loading) more(next) }}
           ListFooterComponent={loading && items.length ? <ActivityIndicator color={c.muted} style={{ padding: space.md }} /> : undefined}
           ListEmptyComponent={<Txt small muted center style={{ padding: space.lg }}>{q ? t('Aucune vidéo pour « {q} ».', { q }) : t('Aucune vidéo dans la bibliothèque.')}</Txt>}
           ItemSeparatorComponent={() => <View style={{ height: StyleSheet.hairlineWidth, backgroundColor: c.border }} />}

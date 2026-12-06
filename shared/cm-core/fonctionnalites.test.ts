@@ -112,6 +112,19 @@ test('comparatif : un avantage Meta ne compte qu’en vue « En cours de finalis
   assert.ok(!comparatif('finalisation').some(c => c.id === 'instagram_photo'))
 })
 
+test('Threads : sondage, texte long et fil sont faits, disponibles comme les autres fonctions Threads faites', () => {
+  const reference = CASES.texte.threads
+  for (const f of ['texte_long', 'sondage', 'fil'] as const) {
+    const c = CASES[f].threads
+    assert.deepEqual(c.interne, [{ etat: 'obtenu_fait' }], f)
+    assert.deepEqual(c.aujourdhui, reference.aujourdhui, f)
+    assert.deepEqual(c.finalisation, reference.finalisation, f)
+    assert.ok(c.note, f)
+    assert.equal(c.technique, undefined, f)
+  }
+  assert.ok(!comparatif('finalisation').some(c => c.id === 'fil_threads'))
+})
+
 test('textes : aucun vide, aucun en double avec des espaces en trop', () => {
   for (const s of textes()) assert.equal(s, s.trim())
 })
@@ -121,7 +134,7 @@ test('état affiché : validation d’abord aujourd’hui, développement ensuit
   assert.equal(affichage(CASES.video_verticale.instagram.finalisation), 'disponible')
   assert.equal(affichage(CASES.image.instagram.aujourdhui), 'validation')
   assert.equal(affichage(CASES.image.instagram.finalisation), 'disponible')
-  assert.equal(affichage(CASES.sondage.threads.finalisation), 'developpement')
+  assert.equal(affichage(CASES.sondage.threads.finalisation), 'disponible')
   assert.equal(affichage(CASES.video_verticale.tiktok.aujourdhui), 'en_partie')
   assert.equal(affichage(CASES.lien.youtube.aujourdhui), 'pas_prevu')
   for (const { f, pl, c } of toutes()) for (const vue of VUES) {

@@ -7,6 +7,7 @@ import { analyzeSource, previewRecipe, saveRecipe, type Analysis, type DatePatte
 import { fmtDateTime } from '../../lib/format'
 import { t } from '../../lib/i18n'
 import { useSession } from '../../lib/session'
+import { useChangedOrMount } from '../../lib/hooks'
 import { Button, Field, Icon, Label, Loading, Msg, Row, Sheet, Txt } from '../../ui/kit'
 import { radius, space, useTheme } from '../../ui/theme'
 import {
@@ -69,14 +70,16 @@ export function RecipeSheet({ s, visible, onClose, onSaved }: { s: Source; visib
   const [time, setTime] = useState(s.recipe?.when.default_time || '18:00')
   const first = useRef(true)
 
-  const analyze = async () => {
-    setBusy(true); setErr('')
-    try {
-      const a = await analyzeSource(org, s.id)
+  const analyze = () => analyzeSource(org, s.id)
+    .then(a => {
       const r = s.recipe || a.recipe
       setAn(a); setRecipe(r); setTime(r.when.default_time); setExamples(a.examples); first.current = !s.recipe
-    } catch (e) { setErr((e as Error).message) } finally { setBusy(false) }
-  }
+    })
+    .catch(e => { setErr((e as Error).message) })
+    .finally(() => setBusy(false))
+  const retry = () => { setBusy(true); setErr(''); analyze() }
+  const visibleChanged = useChangedOrMount(visible)
+  if (visibleChanged && visible && !an) { setBusy(true); setErr('') }
   useEffect(() => { if (visible && !an) analyze() }, [visible]) // eslint-disable-line react-hooks/exhaustive-deps -- analyze recréé à chaque rendu : l'analyse se lance à la première ouverture, an garde ensuite le résultat
   // Exemples recalculés par l'API après chaque changement (petite pause).
   useEffect(() => {
@@ -114,7 +117,7 @@ export function RecipeSheet({ s, visible, onClose, onSaved }: { s: Source; visib
       {!an && busy ? <Loading label={t('Lecture du rangement du dossier…')} /> : null}
       {!an && busy ? <Txt small muted center>{t('Lecture du rangement du dossier…')}</Txt> : null}
       {err ? <Msg kind="err">{err}</Msg> : null}
-      {!an && !busy && err ? <Button title={t('Réessayer')} icon="refresh" onPress={analyze} /> : null}
+      {!an && !busy && err ? <Button title={t('Réessayer')} icon="refresh" onPress={retry} /> : null}
       {an && recipe ? (
         <>
           <Label>{t('Exemple avec une de vos vidéos')}</Label>

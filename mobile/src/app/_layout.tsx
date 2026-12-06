@@ -33,7 +33,6 @@ import { offerPasskey } from '../lib/passkey'
 import { AppearanceSync } from '../lib/appearance-sync'
 import { LegalBanner } from '../features/LegalBanner'
 import { useLaunchWatch } from '../features/apps/prefs'
-import { APPS } from '../core/apps.ts'
 import { t } from '../lib/i18n'
 
 loadFonts()
@@ -157,7 +156,6 @@ function Gate() {
         <Stack.Screen name="settings/help" options={{ title: t('Aide et avis') }} />
         <Stack.Screen name="settings/apps" options={{ title: t('Apps') }} />
         <Stack.Screen name="portal" options={{ title: '' }} />
-        <Stack.Screen name="chain/index" options={{ title: APPS.chain.name }} />
         <Stack.Screen name="chain/[id]" options={{ title: t('Automatisation') }} />
         <Stack.Screen name="chain/edit" options={{ title: t('Automatisation') }} />
         <Stack.Screen name="assistant-settings" options={{ title: t('Assistant IA') }} />

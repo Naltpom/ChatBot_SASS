@@ -4,23 +4,29 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { PLATFORM_LABEL, type Account } from '../api'
 import { Avatar, Icon } from './ui'
 import { t } from '../i18n'
+import { useChanged } from '../hooks'
 
 const keyOf = (a: Account) => `${a.platform}:${a.id}`
+const scrollToPage = (track: HTMLDivElement | null, tabs: HTMLDivElement | null, i: number) => {
+  if (track) track.scrollTo({ left: i * (track.clientWidth + 16), behavior: 'smooth' })
+  tabs?.children[i]?.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' })
+}
 
 export function AccountPager({ accounts, render, problems, onRemove, disabled }: {
   accounts: Account[]; render: (a: Account) => ReactNode; problems: (a: Account) => number
   onRemove: (a: Account) => void; disabled?: boolean
 }) {
   const [index, setIndex] = useState(0)
+  const [scrollRequest, setScrollRequest] = useState<{ i: number } | null>(null)
   const track = useRef<HTMLDivElement>(null)
   const tabs = useRef<HTMLDivElement>(null)
   const last = Math.max(accounts.length - 1, 0)
-  useEffect(() => { if (index > last) go(last) }, [last]) // eslint-disable-line react-hooks/exhaustive-deps -- recadré quand le nombre de comptes change ; index, lu à ce moment, bouge à chaque page tournée
+  const lastChanged = useChanged(last)
+  if (lastChanged && index > last) { setIndex(last); setScrollRequest({ i: last }) }
+  useEffect(() => { if (scrollRequest) scrollToPage(track.current, tabs.current, scrollRequest.i) }, [scrollRequest])
   const go = (i: number) => {
     setIndex(i)
-    const tr = track.current
-    if (tr) tr.scrollTo({ left: i * (tr.clientWidth + 16), behavior: 'smooth' })
-    tabs.current?.children[i]?.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' })
+    scrollToPage(track.current, tabs.current, i)
   }
   const onScroll = () => {
     const tr = track.current

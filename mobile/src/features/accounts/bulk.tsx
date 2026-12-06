@@ -19,6 +19,7 @@ import { current, finished, itemKey, launch, progress, recordFailure, recordRetu
 import { reconnectShow } from '../podcasts/api'
 import { isOAuth } from '../../lib/platforms'
 import { GroupAvatar } from '../../ui/GroupAvatar'
+import { useChangedOrMount } from '../../lib/hooks'
 
 type Flash = { kind: 'ok' | 'info' | 'err'; text: string }
 /** Plafond d'un groupe (MAX_GROUP_ACCOUNTS côté serveur). */
@@ -137,13 +138,20 @@ export function ReconnectPanel({ queue, accounts, hint, onChange, onStop, focuse
   }
   // Après un compte réussi ou passé : le suivant s'ouvre au bout de quelques secondes.
   const key = item ? itemKey(item) : ''
+  const countdown = useChangedOrMount(auto, key)
+  if (countdown) setSecs(auto ? AUTO_DELAY : null)
+  const goLatest = useRef<(() => Promise<void>) | null>(null)
+  useLayoutEffect(() => { goLatest.current = auto ? go : null })
   useEffect(() => {
-    if (!auto) { setSecs(null); return }
-    setSecs(AUTO_DELAY)
-    const id = setInterval(() => setSecs(s => (s == null ? s : s - 1)), 1000)
+    if (!auto) return
+    let left = AUTO_DELAY
+    const id = setInterval(() => {
+      left -= 1
+      setSecs(left)
+      if (left === 0) goLatest.current?.()
+    }, 1000)
     return () => clearInterval(id)
   }, [auto, key])
-  useEffect(() => { if (auto && secs === 0) go() }, [secs]) // eslint-disable-line react-hooks/exhaustive-deps -- seule la fin du compte à rebours lance le compte suivant ; auto et go (recréée à chaque rendu, elle lit la file dans latest) sont lus à ce moment
 
   if (finished(queue) || !item) {
     return (

@@ -3254,7 +3254,10 @@ async def update_target(target_id: int, body: TargetPatch, db: AsyncSession = De
         merged = {**(t.options or {}), **body.options}
         merged.pop("username", None)
         options = cm.normalize_options(t.platform, acc, merged, post.title, post.caption or "")
-        err = platforms.get(t.platform).kind_refused(acc, post.kind or POST_KIND_VIDEO, options)
+        adapter = platforms.get(t.platform)
+        err = adapter.kind_refused(acc, post.kind or POST_KIND_VIDEO, options)
+        if not err and post.kind in TEXT_POST_KINDS:     # publication sans fichier : texte vide refusé
+            err = adapter.check_text_post(options)
         if err:
             raise HTTPException(status.HTTP_400_BAD_REQUEST, err)
         t.options = options

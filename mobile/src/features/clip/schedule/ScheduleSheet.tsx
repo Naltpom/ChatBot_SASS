@@ -26,6 +26,7 @@ import {
   accountKey, accountName, networkProblems, plannedBy, seriesRows, videoAccounts, type SeriesRow,
 } from './schedule-logic'
 import { scheduleClip } from './send'
+import { useChangedOrMount } from '../../../lib/hooks'
 
 const ALL = { org: null, group: null, sel: ['all'] }
 const fmtDay = (d: Date) => d.toLocaleDateString(locale(), { weekday: 'short', day: 'numeric', month: 'short' })
@@ -81,23 +82,28 @@ export function ScheduleSheet({ visible, job, clips, onClose, onJob }: ScheduleS
     set({ picked: prefs.picked.includes(k) ? prefs.picked.filter(x => x !== k) : [...prefs.picked, k] })
   }
 
+  const noOpts = chosen.filter(a => !opts[accountKey(a)])
+  if (noOpts.length) setOpts(o => { const n = { ...o }; for (const a of noOpts) n[accountKey(a)] = APP_PLATFORMS[a.platform].composer.defaults(a); return n })
+  const noCreator = chosen.filter(a => APP_PLATFORMS[a.platform].composer.needsCreatorInfo && !creators[accountKey(a)])
+  if (noCreator.length) setCreators(x => { const n = { ...x }; for (const a of noCreator) n[accountKey(a)] = 'loading'; return n })
+  const asked = useRef(new Set<string>())
   useEffect(() => {
     for (const a of chosen) {
       const k = accountKey(a)
-      const composer = APP_PLATFORMS[a.platform].composer
-      if (!opts[k]) setOpts(o => ({ ...o, [k]: composer.defaults(a) }))
-      if (composer.needsCreatorInfo && !creators[k]) {
-        setCreators(x => ({ ...x, [k]: 'loading' }))
-        creatorInfo(a.id).then(ci => setCreators(x => ({ ...x, [k]: ci })))
-          .catch(e => setCreators(x => ({ ...x, [k]: { error: clipError(e) } })))
-      }
+      if (creators[k] !== 'loading' || asked.current.has(k)) continue
+      asked.current.add(k)
+      creatorInfo(a.id).then(ci => setCreators(x => ({ ...x, [k]: ci })))
+        .catch(e => setCreators(x => ({ ...x, [k]: { error: clipError(e) } })))
     }
-  }, [pickedKey]) // eslint-disable-line react-hooks/exhaustive-deps -- chosen comparé par pickedKey (tableau recalculé à chaque rendu) ; opts et creators lus pour ne compléter que les comptes qui n'en ont pas
+  }, [pickedKey]) // eslint-disable-line react-hooks/exhaustive-deps -- chosen comparé par pickedKey (tableau recalculé à chaque rendu) ; creators lu pour ne demander que les comptes en attente
 
-  useEffect(() => {
+  const plannedChanged = useChangedOrMount(pickedKey, plannedTry)
+  if (plannedChanged) {
     setExisting({})
-    if (!chosen.length) { setPlanned({ state: 'ok' }); return }
-    setPlanned({ state: 'loading' })
+    setPlanned({ state: chosen.length ? 'loading' : 'ok' })
+  }
+  useEffect(() => {
+    if (!chosen.length) return
     const from = new Date(); from.setHours(0, 0, 0, 0)
     const to = new Date(from); to.setDate(to.getDate() + 90)
     const keys = chosen.map(accountKey)

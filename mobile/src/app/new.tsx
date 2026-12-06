@@ -3,14 +3,14 @@
 // compte, on glisse de l'un à l'autre) quand un réseau en demande (TikTok). Avant l'envoi, une fenêtre fait valider
 // chaque compte (modifiable sur place, ou retiré). Mêmes règles que cm/src/pages/Composer.tsx.
 // Paramètres : `asset` (vidéo de la bibliothèque) et `proposal` (brouillon automatique « À valider »).
-// Nature (dès qu'un compte Threads ou une Page Facebook est connecté) : vidéo, image, texte ou carrousel (Threads) ;
-// son MP3 ou M4A dès qu'une émission de podcast est visible et que le serveur l'annonce ; les comptes d'un réseau qui
-// ne l'accepte pas sont grisés.
+// Nature (dès qu'un compte Threads ou une Page Facebook est connecté) : vidéo, image, texte, carrousel, ou sondage,
+// texte long et fil de posts (Threads, saisie unique pour tous ses comptes) ; son MP3 ou M4A dès qu'une émission de
+// podcast est visible et que le serveur l'annonce ; les comptes d'un réseau qui ne l'accepte pas sont grisés.
 import * as Haptics from 'expo-haptics'
 import { Image } from 'expo-image'
 import * as ImagePicker from 'expo-image-picker'
 import { File } from 'expo-file-system'
-import { Stack, useLocalSearchParams, useNavigation, useRouter } from 'expo-router'
+import { Stack, useLocalSearchParams, usePreventRemove, useRouter } from 'expo-router'
 import { useSharedVideo } from '../lib/share'
 import { StorageBanner } from '../features/storage'
 import { useVideoPlayer, VideoView } from 'expo-video'
@@ -22,7 +22,7 @@ import {
   creatorInfo, createPost as createPostApi, getCalendar, sendFeedback, type AbandonReason, isRisky, RIGHTS_LABEL, RIGHTS_WARNING, type Rights, deletePost, getAccounts, getAsset, getProposal, getRobot, submitPost, PLATFORM_LABEL,
   type Account, type Asset, type PostKind,
 } from '../lib/api'
-import { fmtDuration, fmtSize, TIKTOK_PRIVACY } from '../lib/format'
+import { fmtDuration, fmtSize, num, TIKTOK_PRIVACY } from '../lib/format'
 import { useLoad, useRole, useSession } from '../lib/session'
 import { uploadCover, uploadItemParts, uploadParts } from '../lib/upload'
 import { Avatar, Button, Chip, Empty, Field, Icon, Loading, Msg, Row, Screen, Seg, Sheet, Txt } from '../ui/kit'
@@ -31,16 +31,21 @@ import { locale, t } from '../lib/i18n'
 import { radius, space, useTheme } from '../ui/theme'
 import {
   accKey, fromApiOptions, accountProblems, buildBody, postOrg, captionCount, CAPTION_MAX, defaults, fileNameOf, groupAccounts, landingDay, nearbyPosts, earliestSlot,
-  needsOptions, recapOf, stepProblems, tooClose, carouselRange, imageNameOf, KIND_LABEL, kindProblem, offeredKinds, platformOfKey,
+  needsOptions, recapOf, stepProblems, tooClose, carouselRange, imageNameOf, KIND_LABEL, kindProblem, offeredKinds, platformOfKey, threadsLength,
   titleFromFile, withCommon, type ComposeState, type CreatorState, type InstaOpts, type Opts,
 } from '../features/planning/compose'
 import { AccountSheet } from '../features/planning/AccountSheet'
+import { backChoice, composeHasContent, FEEDBACK_ASKED_KEY, feedbackDue } from '../features/planning/compose-back-logic'
 import { LibrarySheet } from '../features/planning/LibrarySheet'
 import { apiUrl, pickSound, useAuthHeaders } from '../features/planning/media'
 import type { Common, Media } from '../features/planning/Panels'
 import { APP_PLATFORMS, PLATFORM_IDS, can } from '../lib/platforms'
 import { accountDetail, composerUi, PLATFORM_UI } from '../lib/platforms-ui'
-import { Check, Section, useNow } from '../features/planning/ui'
+import { Check, Choice, Section, useNow } from '../features/planning/ui'
+import { ThreadsKindFields } from '../features/planning/ThreadsKindFields'
+import {
+  emptyThreadsKind, isThreadsTextKind, readThreadsKindDraft, THREADS_CAPTION, threadsKindHasContent, threadsKindLimits, type ThreadsKindState,
+} from '../features/planning/threads-kind'
 import { DateParts } from '../features/planning/DateParts'
 import { AccountPager } from '../features/planning/AccountPager'
 import { ReviewSheet } from '../features/planning/ReviewSheet'
@@ -48,6 +53,9 @@ import { fmtTime as fmtMs } from '../features/planning/FramePicker'
 import { showDialog } from '../ui/dialog'
 import { parseDrawer } from '../core/spaces.ts'
 import { track } from '../lib/analytics'
+import { useChanged, useChangedOrMount } from '../lib/hooks'
+
+const SEG_MAX_KINDS = 5
 
 const TIPS = [
   'vous pouvez fermer l’app : l’envoi reprend où il s’est arrêté.',
@@ -89,6 +97,7 @@ export default function NewPost() {
   const [image, setImage] = useState<PickedVideo | null>(null)
   const [sound, setSound] = useState<PickedVideo | null>(null)
   const [items, setItems] = useState<PickedVideo[]>([])
+  const [threads, setThreads] = useState<ThreadsKindState>(() => emptyThreadsKind(threadsKindLimits(config)))
   const [title, setTitle] = useState('')
   const [caption, setCaption] = useState('')
   const [known, setKnown] = useState<Record<string, Account>>({})
@@ -109,21 +118,24 @@ export default function NewPost() {
   const [errCode, setErrCode] = useState<string | null>(null)
   const published = useRef(false)
   // Quitter sans publier : une seule question facultative (une fois par semaine au plus).
-  const navigation = useNavigation()
   const [ask, setAsk] = useState<null | (() => void)>(null)
   const [otherText, setOtherText] = useState('')
-  useEffect(() => (navigation as any).addListener('beforeRemove', (e: any) => {
-    // Retour (bouton du haut, geste, touche Android) : d'abord l'étape d'avant.
-    if (!published.current && step > 1 && progress == null) { e.preventDefault(); setStep(x => (x - 1) as 1 | 2); return }
-    if (published.current || ask || (!video && !asset && !image && !sound && !items.length && !title.trim() && !caption.trim())) return
-    e.preventDefault()
-    const leave = () => navigation.dispatch(e.data.action)
-    AsyncStorage.getItem('cm.feedback.asked').then(v => {
-      if (v && Date.now() - Number(v) < 7 * 864e5) { leave(); return }
-      AsyncStorage.setItem('cm.feedback.asked', String(Date.now())).catch(() => {})
+  const [leaving, setLeaving] = useState(false)
+  const back = { step, sending: busy, hasContent: composeHasContent({ video, asset, image, sound, items, title, caption }) || (isThreadsTextKind(kind) && threadsKindHasContent(threads)), asking: !!ask }
+  // `published` et l'action bloquée sont lus dans le rappel : la navigation qui suit la publication part avant le rendu
+  // suivant, et la condition du hook ne connaît pas l'action (une redirection imposée n'est pas un retour).
+  usePreventRemove(!leaving && backChoice({ ...back, done: false, forced: false }) !== 'leave', ({ data, repeat }) => {
+    const leave = () => { setLeaving(true); repeat() }
+    const forced = data.action.type === 'REPLACE' || data.action.type === 'RESET'
+    const choice = backChoice({ ...back, done: published.current, forced })
+    if (choice === 'previous') { setStep(x => (x - 1) as 1 | 2); return }
+    if (choice === 'leave') { leave(); return }
+    AsyncStorage.getItem(FEEDBACK_ASKED_KEY).then(v => {
+      if (!feedbackDue(v, Date.now())) { leave(); return }
+      AsyncStorage.setItem(FEEDBACK_ASKED_KEY, String(Date.now())).catch(() => {})
       setAsk(() => leave)
     }).catch(leave)
-  }), [navigation, video, asset, image, sound, items, title, caption, ask, step, progress])
+  })
   const answer = (reason: AbandonReason | null) => {
     if (reason) sendFeedback(reason, reason === 'other' ? otherText.trim() : undefined).catch(() => {})
     const go = ask; setAsk(null); go?.()
@@ -134,16 +146,16 @@ export default function NewPost() {
   const sentItems = useRef<{ sig: string; postId: number; partSize: number; next: number } | null>(null)
 
   const all = accounts.data || []
-  useEffect(() => { const data = accounts.data; if (data) setKnown(k => ({ ...k, ...Object.fromEntries(data.map(a => [accKey(a), a])) })) }, [accounts.data])
+  const accountsChanged = useChangedOrMount(accounts.data)
+  if (accountsChanged && accounts.data) { const data = accounts.data; setKnown(k => ({ ...k, ...Object.fromEntries(data.map(a => [accKey(a), a])) })) }
   const chosen = picked.map(k => known[k]).filter(Boolean) as Account[]
   const [rights, setRights] = useState<Rights | ''>('')   // droits d'auteur (vide = non précisés)
   const [rightsNote, setRightsNote] = useState('')
   // Communs à tous les comptes (étape 1), recopiés dans les réglages de chaque réseau qui les connaît.
   const [kids, setKids] = useState<'' | 'yes' | 'no'>('')   // YouTube : conçue pour les enfants (à dire explicitement)
   const [ai, setAi] = useState(false)                        // YouTube « synthétique », TikTok « généré par IA »
-  useEffect(() => {
-    setOpts(o => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, withCommon(platformOfKey(k) ?? '', v, { kids, ai })])))
-  }, [kids, ai])
+  const commonChanged = useChanged(kids, ai)
+  if (commonChanged) setOpts(o => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, withCommon(platformOfKey(k) ?? '', v, { kids, ai })])))
   const [review, setReview] = useState(false)
   const [captionOpen, setCaptionOpen] = useState(false)
   const scroll = useRef<ScrollViewInstance>(null)
@@ -156,7 +168,7 @@ export default function NewPost() {
   const restored = useRef(false)
   const [resumed, setResumed] = useState(false)
   type Draft = { title: string; caption: string; picked: string[]; when: 'now' | 'at'; at: string; sameTime: boolean; video: PickedVideo | null; rights: Rights | ''; rightsNote: string; savedAt: number; step?: 1 | 2 | 3; kids?: '' | 'yes' | 'no'; ai?: boolean
-    kind?: PostKind; image?: PickedVideo | null; items?: PickedVideo[]; sound?: PickedVideo | null }
+    kind?: PostKind; image?: PickedVideo | null; items?: PickedVideo[]; sound?: PickedVideo | null; threads?: ThreadsKindState }
   const add = (list: Account[]) => {
     const fresh = list.filter(a => a.can_publish && a.role !== 'viewer')
     if (!fresh.length) return
@@ -184,7 +196,7 @@ export default function NewPost() {
     AsyncStorage.getItem(draftKey).then(raw => {
       if (!raw) return
       const d = JSON.parse(raw) as Draft
-      if (Date.now() - d.savedAt > 7 * 864e5 || (!d.title && !d.caption && !d.video && !d.image && !d.sound && !d.items?.length)) return
+      if (Date.now() - d.savedAt > 7 * 864e5 || (!d.title && !d.caption && !d.video && !d.image && !d.sound && !d.items?.length && !(d.kind && isThreadsTextKind(d.kind) && threadsKindHasContent(d.threads)))) return
       setTitle(d.title); setCaption(d.caption); setWhen(d.when); setSameTime(d.sameTime); setRights(d.rights); setRightsNote(d.rightsNote)
       setKids(d.kids || ''); setAi(!!d.ai)
       if (new Date(d.at).getTime() > Date.now()) setAt(new Date(d.at))
@@ -193,7 +205,8 @@ export default function NewPost() {
       if (d.image) setImage(d.image)
       if (d.sound) setSound(d.sound)
       if (d.items?.length) setItems(d.items)
-      if (d.step && (d.video || d.image || d.sound || d.items?.length || d.kind === 'text')) setStep(d.step === 3 ? 2 : d.step)
+      setThreads(readThreadsKindDraft(d.threads, threadsKindLimits(config)))
+      if (d.step && (d.video || d.image || d.sound || d.items?.length || d.kind === 'text' || (d.kind && isThreadsTextKind(d.kind)))) setStep(d.step === 3 ? 2 : d.step)
       add((accounts.data || []).filter(a => d.picked.includes(accKey(a))))
       setResumed(true)
     }).catch(() => {})
@@ -201,15 +214,15 @@ export default function NewPost() {
   useEffect(() => {
     if (!fresh || !restored.current || asset) return
     const t = setTimeout(() => {
-      const d: Draft = { title, caption, picked, when, at: at.toISOString(), sameTime, video, rights, rightsNote, savedAt: Date.now(), step, kids, ai, kind, image, items, sound }
+      const d: Draft = { title, caption, picked, when, at: at.toISOString(), sameTime, video, rights, rightsNote, savedAt: Date.now(), step, kids, ai, kind, image, items, sound, threads }
       AsyncStorage.setItem(draftKey, JSON.stringify(d)).catch(() => {})
     }, 600)
     return () => clearTimeout(t)
-  }, [title, caption, picked, when, at, sameTime, video, rights, rightsNote, step, kids, ai, kind, image, items, sound]) // eslint-disable-line react-hooks/exhaustive-deps -- seule une modification de la saisie relance l'écriture du brouillon ; asset, draftKey et fresh sont lus à ce moment
+  }, [title, caption, picked, when, at, sameTime, video, rights, rightsNote, step, kids, ai, kind, image, items, sound, threads]) // eslint-disable-line react-hooks/exhaustive-deps -- seule une modification de la saisie relance l'écriture du brouillon ; asset, draftKey et fresh sont lus à ce moment
   const clearDraft = () => AsyncStorage.removeItem(draftKey).catch(() => {})
   const restart = () => {
     clearDraft(); setResumed(false); setTitle(''); setCaption(''); setVideo(null); setPicked([]); setRights(''); setRightsNote(''); setWhen('at'); setAt(earliestSlot()); setStep(1); setKids(''); setAi(false)
-    setKind('video'); setImage(null); setItems([]); setSound(null)
+    setKind('video'); setImage(null); setItems([]); setSound(null); setThreads(emptyThreadsKind(threadsKindLimits(config)))
   }
 
   const remove = (k: string) => setPicked(p => p.filter(x => x !== k))
@@ -265,16 +278,18 @@ export default function NewPost() {
   const set = <T extends Opts>(k: string, patch: Partial<T>) => setOpts(o => ({ ...o, [k]: { ...(o[k] as T), ...patch } }))
 
   // Vidéo reçue par « Partager → Chapote CM ».
-  useEffect(() => {
+  const sharedChanged = useChangedOrMount(sharedVideo.file)
+  if (sharedChanged && sharedVideo.file) {
     const f = sharedVideo.file
-    if (!f) return
     const name = fileNameOf(f.path, f.fileName || null, f.mimeType || null)
     let size = f.size || 0
     if (!size) { try { size = new File(f.path).size || 0 } catch { /* taille inconnue */ } }
     setVideo({ uri: f.path, name, size, duration: f.duration != null ? f.duration / 1000 : null, mime: f.mimeType || null })
     setAsset(null); setErr(''); setKind('video')
     setTitle(t => t.trim() ? t : titleFromFile(name))
-    sharedVideo.reset()
+  }
+  useEffect(() => {
+    if (sharedVideo.file) sharedVideo.reset()
   }, [sharedVideo.file]) // eslint-disable-line react-hooks/exhaustive-deps -- sharedVideo, objet neuf à chaque rendu du fournisseur, suivi par son fichier ; reset est lu à ce moment
 
   const pickVideo = async () => {
@@ -344,23 +359,22 @@ export default function NewPost() {
   }
 
   // Autre vidéo : les miniatures choisies (instants de l'ancienne vidéo) sont oubliées.
-  useEffect(() => {
-    setOpts(o => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, 'coverMs' in v ? { ...v, coverMs: null } : v])))
-  }, [video?.uri, asset?.id])
+  const mediaChanged = useChanged(video?.uri, asset?.id)
+  if (mediaChanged) setOpts(o => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, 'coverMs' in v ? { ...v, coverMs: null } : v])))
   const isVideo = kind === 'video'
   const state: ComposeState = {
     kind, items: items.length, caption,
     hasVideo: isVideo ? !!video || !!asset : kind === 'image' ? !!image : kind === 'audio' ? !!sound : kind === 'carousel' ? items.length > 0 : true,
     size: isVideo ? (video ? video.size : null) : kind === 'image' && image ? image.size : kind === 'audio' && sound ? sound.size : null,
     duration: isVideo ? (video ? video.duration : asset ? asset.duration_sec : null) : null,
-    title, chosen, opts, creators, when, at, sameTime, times, coverImage: isVideo && !!cover,
+    title, chosen, opts, creators, when, at, sameTime, times, coverImage: isVideo && !!cover, threads,
   }
   const kinds = offeredKinds(config, all)
   // Nature plus proposée (brouillon repris, comptes Threads ou Facebook partis) : retour à la vidéo.
-  useEffect(() => { if (accounts.data && !kinds.includes(kind)) setKind('video') }, [accounts.data, kinds.join(), kind]) // eslint-disable-line react-hooks/exhaustive-deps -- kinds comparé par ses valeurs jointes (tableau neuf à chaque rendu)
+  if (accounts.data && !kinds.includes(kind) && kind !== 'video') setKind('video')
   const now = useNow()
-  const sp = useMemo(() => stepProblems(state, config, now.getTime(), fmtSize, fmtDuration),
-    [video, asset, kind, image, items, caption, title, chosen.map(accKey).join(), opts, creators, when, at, sameTime, times, config, now]) // eslint-disable-line react-hooks/exhaustive-deps
+  const sp = useMemo(() => stepProblems(state, config, now.getTime(), fmtSize, fmtDuration, num),
+    [video, asset, kind, image, items, caption, title, chosen.map(accKey).join(), opts, creators, when, at, sameTime, times, config, now, threads]) // eslint-disable-line react-hooks/exhaustive-deps
   const problems = [...sp.content, ...sp.targets, ...sp.options]
   const count = captionCount(caption)
   const n = chosen.length
@@ -426,8 +440,8 @@ export default function NewPost() {
     // Brouillon : la publication est envoyée mais rien ne part (cibles DRAFT), elle attend dans Brouillons.
     const createPost = (body: unknown) => createPostApi(asDraft ? { ...(body as object), draft: true } : body)
     try {
-      if (kind === 'text') {
-        // Texte seul : rien à envoyer, la publication est prête tout de suite.
+      if (kind === 'text' || isThreadsTextKind(kind)) {
+        // Texte seul, sondage, texte long, fil : rien à envoyer, la publication est prête tout de suite.
         await createPost(buildBody(postOrg(chosen, org).org, s, { kind: 'none' }))
       } else if (kind === 'carousel') {
         const list = items.map(i => ({ name: i.name, size: i.size }))
@@ -545,7 +559,9 @@ export default function NewPost() {
     </View>
   )
 
-  const labels = [kind === 'image' ? t('Votre image') : kind === 'audio' ? t('Votre son') : kind === 'text' ? t('Votre texte') : kind === 'carousel' ? t('Votre carrousel') : t('Votre vidéo'), t('Comptes et date'), t('Réglages')]
+  const textOnly = kind === 'text' || isThreadsTextKind(kind)
+  const tk = isThreadsTextKind(kind) ? THREADS_CAPTION[kind] : null
+  const labels = [kind === 'image' ? t('Votre image') : kind === 'audio' ? t('Votre son') : textOnly ? t('Votre texte') : kind === 'carousel' ? t('Votre carrousel') : t('Votre vidéo'), t('Comptes et date'), t('Réglages')]
   const media: Media = { duration: state.duration,
     source: video ? video.uri : asset && headers ? { uri: apiUrl(asset.stream || `/api/cm/assets/${asset.id}/stream`, org), headers } : null }
   const common: Common = { title, caption }
@@ -565,7 +581,7 @@ export default function NewPost() {
   }
   const recap = (a: Account) => {
     const o = opts[accKey(a)]
-    return o ? recapOf(a, o, common, { privacyLabel: v => (TIKTOK_PRIVACY[v] ? t(TIKTOK_PRIVACY[v]) : v), coverImage: isVideo && !!cover, fmtMs: ms => fmtMs(ms / 1000), kind }) : []
+    return o ? recapOf(a, o, common, { privacyLabel: v => (TIKTOK_PRIVACY[v] ? t(TIKTOK_PRIVACY[v]) : v), coverImage: isVideo && !!cover, fmtMs: ms => fmtMs(ms / 1000), kind, threads, config, fmtNumber: num }) : []
   }
   const pickers = kind === 'audio' ? (
     <Button icon="mic" title={sound ? t('Autre son') : t('Choisir un son')} disabled={busy} onPress={chooseSoundFile} />
@@ -573,7 +589,7 @@ export default function NewPost() {
     <Button icon="upload" title={image ? t('Autre image') : t('Choisir une image')} disabled={busy} onPress={pickImage} />
   ) : kind === 'carousel' ? (
     items.length < maxItems ? <Button icon="plus" title={items.length ? t('Ajouter des fichiers') : t('Choisir les images ou vidéos')} disabled={busy} onPress={pickItems} /> : null
-  ) : kind === 'text' ? null : (
+  ) : textOnly ? null : (
     <Row gap={space.sm}>
       {robot.data?.enabled ? <Button icon="layers" title={t('Bibliothèque')} disabled={busy} onPress={() => setLibrary(true)} style={{ flex: 1 }} /> : null}
       <Button icon="upload" title={video ? t('Autre fichier') : t('Fichier')} disabled={busy} onPress={pickVideo} style={{ flex: 1 }} />
@@ -583,6 +599,7 @@ export default function NewPost() {
     : kind === 'image' ? t('JPEG ou PNG, 8 Mo au plus (10 Mo pour une Page Facebook). Threads et Pages Facebook.')
     : kind === 'carousel' ? t('De {min} à {max} images ou vidéos, dans l’ordre choisi. Threads seulement.', { min: minItems, max: maxItems })
     : kind === 'text' ? t('Publication texte, sans image ni vidéo : Threads et Pages Facebook. Écrivez-la ci-dessous.')
+    : tk ? t('Sans image ni vidéo, Threads seulement : saisie ci-dessous.')
     : t('MP4 ou MOV, vertical, {max} au plus', { max: config ? fmtSize(config.max_upload_bytes) : t('1 Go') })
 
   return (
@@ -601,7 +618,10 @@ export default function NewPost() {
 
         {step === 1 ? (
           <>
-            {kinds.length > 1 ? (
+            {kinds.length > SEG_MAX_KINDS ? (
+              <Choice<PostKind> label={t('Type de publication')} value={kind} disabled={busy} onChange={setKind}
+                options={kinds.map(k => [k, t(KIND_LABEL[k])] as [PostKind, string])} />
+            ) : kinds.length > 1 ? (
               <Seg<PostKind> label={t('Type de publication')} value={kind} onChange={v => !busy && setKind(v)}
                 options={kinds.map(k => [k, t(KIND_LABEL[k])] as [PostKind, string])} />
             ) : null}
@@ -643,7 +663,7 @@ export default function NewPost() {
                     </Row>
                   ))}
                 </View>
-              ) : null) : kind === 'text' ? null : asset ? (
+              ) : null) : textOnly ? null : asset ? (
                 <Row gap={space.md} style={{ alignItems: 'flex-start' }}>
                   <View style={{ width: 72, height: 104, borderRadius: radius.sm, backgroundColor: c.surface2, overflow: 'hidden' }}>
                     {asset.thumbnail && headers ? <Image source={{ uri: apiUrl(asset.thumbnail, org), headers }} style={{ width: 72, height: 104 }} contentFit="cover" /> : null}
@@ -662,7 +682,7 @@ export default function NewPost() {
                 </>
               ) : null}
               {pickers}
-              {!hasVideo || kind === 'text' || kind === 'carousel' ? <Txt size={12} muted center>{mediaHint}</Txt> : null}
+              {!hasVideo || textOnly || kind === 'carousel' ? <Txt size={12} muted center>{mediaHint}</Txt> : null}
             </View>
 
             {hasVideo ? (
@@ -680,17 +700,19 @@ export default function NewPost() {
                 </View>
                 <View style={{ gap: 6 }}>
                   <Row style={{ justifyContent: 'space-between' }}>
-                    <Txt small bold>{t('Légende')}</Txt>
+                    <Txt small bold>{t(tk ? tk.label : 'Légende')}</Txt>
                     {caption.length > 120 ? (
                       <Pressable hitSlop={10} onPress={() => setCaptionOpen(o => !o)} accessibilityRole="button" accessibilityState={{ expanded: captionOpen }}>
                         <Txt small bold color={c.accent}>{captionOpen ? t('Réduire') : t('Tout afficher')}</Txt>
                       </Pressable>
                     ) : null}
                   </Row>
-                  <Field value={caption} maxLength={CAPTION_MAX} editable={!busy} onChangeText={setCaption} multiline accessibilityLabel={t('Légende')}
-                    placeholder={kind === 'video' ? t('Le texte sous la vidéo, avec vos #hashtags') : t('Le texte de la publication, avec vos #hashtags')} style={captionOpen ? undefined : { maxHeight: 150 }}
-                    hint={t(count.tags > 1 ? '{chars} / {max} · {tags} hashtags' : '{chars} / {max} · {tags} hashtag', { chars: count.chars.toLocaleString(locale()), max: CAPTION_MAX.toLocaleString(locale()), tags: count.tags })} />
+                  <Field value={caption} maxLength={CAPTION_MAX} editable={!busy} onChangeText={setCaption} multiline accessibilityLabel={t(tk ? tk.label : 'Légende')}
+                    placeholder={tk ? t(tk.placeholder) : kind === 'video' ? t('Le texte sous la vidéo, avec vos #hashtags') : t('Le texte de la publication, avec vos #hashtags')} style={captionOpen ? undefined : { maxHeight: 150 }}
+                    hint={tk ? t('{n} / {max} caractères.', { n: threadsLength(caption).toLocaleString(locale()), max: threadsKindLimits(config).text.toLocaleString(locale()) })
+                      : t(count.tags > 1 ? '{chars} / {max} · {tags} hashtags' : '{chars} / {max} · {tags} hashtag', { chars: count.chars.toLocaleString(locale()), max: CAPTION_MAX.toLocaleString(locale()), tags: count.tags })} />
                 </View>
+                {isThreadsTextKind(kind) ? <ThreadsKindFields kind={kind} value={threads} onChange={setThreads} limits={threadsKindLimits(config)} busy={busy} /> : null}
               </View>
             ) : null}
 

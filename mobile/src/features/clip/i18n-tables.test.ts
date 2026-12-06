@@ -17,6 +17,11 @@ import {
   AI_NOTE, CUT_KINDS, CUT_KIND_LABEL, DERUSH_CHOICES, DERUSH_HINT, RHYTHM_LABEL, SETTING_LABEL, TOO_SHORT, cutGroups,
 } from '../../core/clip-derush.ts'
 import { CLIP_TAB_LABEL, GUEST_LIMITS, costUserLabel, quotaLines, sourceTooLong } from '../../core/clip-access.ts'
+import { TWITCH_ERROR_LABEL, twitchStatusView } from '../../core/twitch.ts'
+import {
+  CLIP_TWITCH_ERROR_LABEL, TWITCH_CLIPS_FULL, TWITCH_PERIODS, TWITCH_TYPE_LABEL, accountCopiesLine, checkPassage, copyView, expiryLine, launchTitle,
+  TWITCH_FETCH_ADMIN_ONLY, refusedLine, storageLine, videoUsable, type TwitchClip, type TwitchCopyState, type TwitchVideo,
+} from '../../core/clip-twitch.ts'
 import type { ClipPublication, ClipQuota, Cut, Layer } from '../../core/clip.ts'
 
 const dir = new URL('../../i18n/en/', import.meta.url)
@@ -236,4 +241,35 @@ test('aperçu en échec : message, bouton « Réessayer » et son libellé tradu
   const preview = dicts.get('clip-preview.ts')
   assert.ok(preview)
   assert.ok('Recharger la vidéo de l’aperçu' in preview)
+})
+
+test('libellés de twitch.ts : états et erreurs par code', () => {
+  check('twitchStatusView', [twitchStatusView({ status: 'ok' }).label, twitchStatusView({ status: 'reconnect' }).label])
+  check('TWITCH_ERROR_LABEL', Object.values(TWITCH_ERROR_LABEL))
+})
+
+test('libellés de clip-twitch.ts : périodes, types, copies, échéances, passages, lancements, réglages et erreurs', () => {
+  const now = Date.parse('2026-12-06T12:00:00Z')
+  const states: TwitchCopyState[] = ['none', 'queued', 'downloading', 'ready', 'expired', 'skipped_disk', 'error', 'removed']
+  const copy = { bytes: 1e9, keep_until: '2026-12-10T13:00:00Z', progress: null, note: null }
+  check('TWITCH_PERIODS', TWITCH_PERIODS.map(p => p[1]))
+  check('TWITCH_TYPE_LABEL', Object.values(TWITCH_TYPE_LABEL))
+  check('CLIP_TWITCH_ERROR_LABEL', [...Object.values(CLIP_TWITCH_ERROR_LABEL), TWITCH_CLIPS_FULL])
+  check('copyView', [...states.map(state => copyView({ ...copy, state }, now).text),
+    copyView({ ...copy, state: 'downloading', progress: 0.5 }, now).text, copyView({ ...copy, state: 'ready', keep_until: null }, now).text])
+  check('expiryLine', ['2026-12-01T00:00:00Z', '2026-12-06T18:00:00Z', '2026-12-07T13:00:00Z', '2026-12-10T13:00:00Z']
+    .map(d => defined(expiryLine(d, now)).text))
+  const passages = [['x', '1:00'], ['0:00', 'x'], ['1:00', '1:00'], ['0:00', '5:00:00'], ['0:00', '2:00:00']]
+    .map(([start, end]) => checkPassage({ start, end }, { maxMin: 200, duration: 3600 }))
+  check('checkPassage', passages.map(p => (p.ok ? '' : p.text)))
+  check('videoUsable', [videoUsable({ live: true, gone: false, copy: { ...copy, state: 'none' } }),
+    videoUsable({ live: false, gone: true, copy: { ...copy, state: 'expired' } })].map(u => (u.ok ? '' : u.reason)))
+  const refused = { code: 'clip_quota' as const, message: 'm', limit: 'projects_day' as const }
+  check('refusedLine', [1, 2].map(count => defined(refusedLine({ ...refused, count })).text))
+  check('launchTitle', [
+    ...[[{ id: 'a' }], [{ id: 'a' }, { id: 'b' }]].map(clips => launchTitle({ kind: 'clips', account_id: 1, clips: clips as TwitchClip[] }).text),
+    ...['Soirée', ''].map(title => launchTitle({ kind: 'vod', account_id: 1, video: { title } as TwitchVideo, start: 0, end: 60 }).text),
+  ])
+  check('TWITCH_FETCH_ADMIN_ONLY', [TWITCH_FETCH_ADMIN_ONLY])
+  check('storageLine', [storageLine({ used_bytes: 1, max_bytes: 2, keep_days: 14 }).text, ...[0, 1, 2].map(copies => accountCopiesLine({ copies, used_bytes: 1e9 }).text)])
 })

@@ -471,3 +471,30 @@ test('x-kinds vide : le champ n’est pas un pilote', () => {
   const s: ParamSchema = { type: 'object', properties: { platform: { type: 'string', 'x-kinds': {} } } }
   assert.deepEqual(fieldsOf(s, {}, {})[0].varTypes, ['text', 'number', 'integer', 'bool', 'datetime', 'duration', 'url', 'platform'])
 })
+
+const COMMENTS: ParamSchema = { type: 'object', properties: {
+  platforms: { type: 'array', items: { type: 'string', enum: ['instagram', 'youtube'] } },
+  accounts: { type: 'array', items: { type: 'string', 'x-source': 'accounts', 'x-filter': 'platforms' } },
+} }
+const COMMENTS_CHOICES: Catalog['choices'] = { accounts: [{ value: 'instagram:3', label: 'a' }, { value: 'tiktok:4', label: 'b' }, { value: 'youtube:6', label: 'c' }] }
+const accountsOf = (schema: ParamSchema, params: Record<string, unknown>) => fieldsOf(schema, params, COMMENTS_CHOICES)[1].options.map(o => o.value)
+
+test('x-filter sur une liste de plateformes : comptes des plateformes cochées, sinon de l’énumération du voisin', () => {
+  assert.deepEqual(accountsOf(COMMENTS, { platforms: ['youtube'] }), ['youtube:6'])
+  assert.deepEqual(accountsOf(COMMENTS, { platforms: ['instagram', '{{trigger.platform}}'] }), ['instagram:3', 'tiktok:4', 'youtube:6'])
+  assert.deepEqual(validateParams(COMMENTS, { platforms: ['youtube'], accounts: ['instagram:3'] }, { choices: COMMENTS_CHOICES, vars: [] })
+    .map(e => `${e.name}:${e.code}`), ['accounts:enum'])
+  for (const params of [{}, { platforms: [] }]) assert.deepEqual(accountsOf(COMMENTS, params), ['instagram:3', 'youtube:6'])
+  const free: ParamSchema = { type: 'object', properties: { ...COMMENTS.properties, platforms: { type: 'array', items: { type: 'string' } } } }
+  assert.deepEqual(accountsOf(free, {}), ['instagram:3', 'tiktok:4', 'youtube:6'])
+  const one: ParamSchema = { type: 'object', properties: { platform: { type: 'string', enum: ['tiktok'] }, account: { type: 'string', 'x-source': 'accounts', 'x-filter': 'platform' } } }
+  assert.deepEqual(accountsOf(one, {}), ['tiktok:4'])
+})
+
+test('changeParam : une plateforme retirée de la liste retire ses comptes, une variable ou une valeur à compléter reste', () => {
+  const from = { platforms: ['instagram', 'youtube'], accounts: ['instagram:3', 'youtube:6', '{{trigger.account}}'] }
+  assert.deepEqual(changeParam(COMMENTS, from, 'platforms', ['youtube']).accounts, ['youtube:6', '{{trigger.account}}'])
+  assert.deepEqual(changeParam(COMMENTS, from, 'platforms', ['instagram', '{{trigger.platform}}']).accounts, from.accounts)
+  assert.deepEqual(changeParam(COMMENTS, { ...from, accounts: ['tiktok:4', 'youtube:6'] }, 'platforms', []).accounts, ['youtube:6'])
+  assert.deepEqual(changeParam(COMMENTS, { ...from, accounts: { 'x-fill': true } }, 'platforms', ['youtube']).accounts, { 'x-fill': true })
+})

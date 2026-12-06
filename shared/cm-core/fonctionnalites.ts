@@ -184,7 +184,7 @@ export const CASES: Record<Fonction, Record<Reseau, Case>> = {
     tiktok: INEXISTANT,
     youtube: INEXISTANT,
     instagram: INEXISTANT,
-    threads: { interne: [p('obtenu_a_faire')], note: '10 000 caractères et 1 lien', technique: 'Chiffres à revérifier (*)', ticket: 49, ...META_DEV },
+    threads: { interne: [p('obtenu_fait')], note: '10 000 caractères sous un texte de 500, sans lien joint', ticket: 49, ...META_FAIT },
     facebook: { interne: [p('obtenu_fait')], ...META_FAIT },
   },
   story: {
@@ -206,14 +206,14 @@ export const CASES: Record<Fonction, Record<Reseau, Case>> = {
     tiktok: IMPOSSIBLE,
     youtube: IMPOSSIBLE,
     instagram: IMPOSSIBLE,
-    threads: { interne: [p('obtenu_a_faire')], note: '2 à 4 choix, dans un post texte', technique: 'À revérifier (*)', ticket: 49, ...META_DEV },
+    threads: { interne: [p('obtenu_fait')], note: 'Question de 500 caractères, 2 à 4 choix de 25 caractères', ticket: 49, ...META_FAIT },
     facebook: IMPOSSIBLE,
   },
   fil: {
     tiktok: INEXISTANT,
     youtube: INEXISTANT,
     instagram: INEXISTANT,
-    threads: { interne: [p('obtenu_a_faire')], ticket: 49, ...META_DEV },
+    threads: { interne: [p('obtenu_fait')], note: '1er post et 1 à 10 suites de 500 caractères', ticket: 49, ...META_FAIT },
     facebook: INEXISTANT,
   },
   lien: {

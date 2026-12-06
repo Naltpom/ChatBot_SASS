@@ -10,6 +10,7 @@ import { GestureDetector, usePanGesture } from 'react-native-gesture-handler'
 import { getCalendar, PLATFORM_LABEL, PLATFORMS, type Platform } from '../../lib/api'
 import { short } from '../../lib/format'
 import { useLoad, useRole, useSession } from '../../lib/session'
+import { useChanged, useChangedOrMount } from '../../lib/hooks'
 import { PlanningNudge } from '../../features/PlanningNudge'
 import { AttentionBar } from '../../features/Attention'
 import { ExampleWeek, useNoPostYet } from '../../features/ExampleWeek'
@@ -67,10 +68,11 @@ function PlanningScreen() {
   const toggleStatus = (v: StatusFilter) => setStatus(status.includes(v) ? status.filter(x => x !== v) : STATUS_CHOICES.filter(x => x === v || status.includes(x)))
   const [flash, setFlash] = useState<string | null>(null)
   // Retour de « Nouvelle publication » : le jour programmé et un message.
-  useEffect(() => {
+  const paramsChanged = useChangedOrMount(params.day, params.flash, params.t)
+  if (paramsChanged) {
     if (params.day && /^\d{4}-\d{2}-\d{2}$/.test(params.day)) setSelected(params.day)
     if (params.flash) setFlash(params.flash)
-  }, [params.day, params.flash, params.t])
+  }
   useEffect(() => { if (!flash) return; const t = setTimeout(() => setFlash(null), 6000); return () => clearTimeout(t) }, [flash])
   // Résultat d'une action du menu des cartes (déjà traduit).
   const [notice, setNotice] = useState<Notice | null>(null)
@@ -97,7 +99,8 @@ function PlanningScreen() {
   }, [])) // eslint-disable-line react-hooks/exhaustive-deps -- rappel créé une fois : cal.reload, neuve à chaque rendu, n'appelle que le setState stable de useLoad
 
   const [pulling, setPulling] = useState(false)
-  useEffect(() => { if (!cal.loading && !found.loading) setPulling(false) }, [cal.loading, found.loading])
+  const loadingChanged = useChanged(cal.loading, found.loading)
+  if (loadingChanged && !cal.loading && !found.loading) setPulling(false)
   const refresh = () => { setPulling(true); cal.reload(); if (search) found.reload() }
 
   const items = useMemo(() => filterItems(cal.data?.items || [], platforms, 'all'), [cal.data, platforms])
@@ -150,7 +153,8 @@ function PlanningScreen() {
   const menu = usePlanMenu({ onOpen: open, onNotice: n => { setFlash(null); setNotice(n) }, onChanged: () => { cal.reload(); if (search) found.reload() } })
   // Filtre par réseau : seulement si au moins 2 types de réseaux sont connectés.
   const connected = useMemo(() => PLATFORMS.filter(p => accounts.some(a => a.platform === p)), [accounts])
-  useEffect(() => { setPlatforms(ps => ps.filter(p => connected.includes(p))) }, [connected])
+  const connectedChanged = useChanged(connected)
+  if (connectedChanged) setPlatforms(ps => ps.filter(p => connected.includes(p)))
   const togglePlatform = (p: Platform) => setPlatforms(ps => (ps.includes(p) ? ps.filter(x => x !== p) : [...ps, p]))
 
   const rows = dayRows({ groups: dayGroups, search: search ? results : null })
