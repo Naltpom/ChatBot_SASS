@@ -30,7 +30,7 @@ import secrets
 import re
 import uuid
 from datetime import date, datetime, timedelta
-from typing import Any, Literal, Optional
+from typing import Any, Literal, Optional, get_args
 
 import httpx
 from fastapi import (APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, Query, Request, Response, UploadFile,
@@ -71,6 +71,7 @@ from src.models.cm import (
     T_PUBLISHING,
     T_ROUTINE_CLAIMED,
     T_SCHEDULED,
+    TEXT_POST_KINDS,
     CmAccountStat,
     CmAsset,
     CmExportDay,
@@ -83,6 +84,7 @@ from src.models.cm import (
     IgDeletionRequest,
     InstagramAccount,
 )
+from src.models.cm_post_download import CmPostDownload
 from src.models.user import User
 from src.routers.tiktok import Tenant, _tenant, _tenant_of
 from src.services import apple_oauth
@@ -107,6 +109,7 @@ from src.services import cm_oauth
 from src.services import cm_podcast as pod
 from src.services import cm_post_create
 from src.services import cm_post_ready
+from src.services.cm_post_receive import MAX_RECEIVING, RECEIVING_BUSY, receiving_count
 from src.services import cm_posts
 from src.services.cm_post_files import _check_carousel, _check_file, _final_path, _reject
 from src.services.cm_posts import (
@@ -173,7 +176,6 @@ router = APIRouter(prefix="/api/cm", tags=["cm"], dependencies=[Depends(cm_launc
 _IG = platforms.get("instagram")
 STATE_SCOPE = _IG.oauth_state_scope      # "instagram_oauth"
 STATE_TTL_SECONDS = 600
-MAX_RECEIVING = 3
 
 
 def carousel_max() -> int:
@@ -334,13 +336,17 @@ async def config(db: AsyncSession = Depends(get_db), user: User = Depends(get_cm
         "threads_max_duration_sec": th.MAX_DURATION_SEC,
         "threads_image_max_bytes": th.MAX_IMAGE_SIZE,
         "threads_carousel_max": th.CAROUSEL_MAX,
+        "threads_poll_choices_max": th.POLL_CHOICES_MAX,
+        "threads_long_text_max": th.LONG_TEXT_MAX,
+        "threads_thread_max": th.THREAD_MAX,
         "facebook_description_max": fb.DESCRIPTION_MAX,
         "facebook_reel_max_sec": fb.REEL_MAX_SEC,
         "facebook_image_max_bytes": fb.MAX_IMAGE_SIZE,
         # Émissions de podcast (plateforme « podcast » : cm sert lui-même les flux, docs/CM_ROUTINES.md §13).
         **({"podcast": pod.is_enabled()} if cm_clients.shows("podcast") else {}),
-        # Nature de publication -> plateformes qui l'acceptent (video, image, text, carousel, story, audio). Une app
-        # qui ne connaît pas une nature (story, audio) l'ignore : elle ne la propose pas.
+        # Nature de publication -> plateformes qui l'acceptent, parmi les natures que POST /posts accepte : une
+        # nature annoncée doit pouvoir être créée. Une app qui ne connaît pas une nature l'ignore : elle ne la propose
+        # pas.
         "post_kinds": _post_kinds(),
         # Chiffres relevés par plateforme (les mêmes que GET /stats → metrics) : cartes du planning du site et de l'app.
         "stats_metrics": _metrics(),
@@ -377,9 +383,10 @@ async def config(db: AsyncSession = Depends(get_db), user: User = Depends(get_cm
 
 
 def _post_kinds() -> dict[str, list[str]]:
-    """Natures et plateformes qui les acceptent, parmi celles que le client sait afficher (une nature sans plateforme
-    n'est pas annoncée)."""
-    out = {k: [p for p in v if cm_clients.shows(p)] for k, v in platforms.kind_platforms().items()}
+    """Natures que PostIn.kind accepte et plateformes qui les acceptent, parmi celles que le client sait afficher
+    (une nature sans plateforme n'est pas annoncée)."""
+    accepted = get_args(PostIn.model_fields["kind"].annotation)
+    out = {k: [p for p in v if cm_clients.shows(p)] for k, v in platforms.kind_platforms().items() if k in accepted}
     return {k: v for k, v in out.items() if v}
 
 
@@ -2060,7 +2067,8 @@ async def instagram_webhook_verify(request: Request):
 
 @router.post("/instagram/webhook")
 async def instagram_webhook(request: Request, background: BackgroundTasks):
-    """Webhook Meta (messages privés) : signature vérifiée, puis simple signal « du nouveau » par compte."""
+    """Webhook Meta : signature vérifiée, signal « du nouveau » par compte ; en tâches de fond :
+    `community.dm.received`, relecture des commentaires, notification des messages."""
     from src.services import ig_live
     raw = await request.body()
     if not ig_live.signature_ok(raw, request.headers.get("x-hub-signature-256")):
@@ -2070,6 +2078,7 @@ async def instagram_webhook(request: Request, background: BackgroundTasks):
         payload = _json.loads(raw or b"{}")
     except ValueError:
         return {"ok": True}
+    background.add_task(ig_live.record_dm_received, ig_live.dm_events(payload))
     background.add_task(ig_live.sync_comments, ig_live.comment_ids(payload))
     from src.services import cm_push
     background.add_task(cm_push.direct_messages, ig_live.dm_events(payload))
@@ -2246,8 +2255,9 @@ class PostIn(BaseModel):
     file_name: str = Field(default="", max_length=255)
     # video (défaut) | image (Instagram, Threads, Facebook) | text (Threads, Facebook : sans fichier) | carousel
     # (Instagram : 2 à 10, Threads : 2 à 20 éléments) | story (Instagram : une photo, ou une vidéo de 3 à 60 s) |
-    # audio (podcast : un MP3 ou un M4A).
-    kind: Literal["video", "image", "text", "carousel", "story", "audio"] = "video"
+    # audio (podcast : un MP3 ou un M4A) | poll, long_text, thread (Threads, sans fichier : sondage en
+    # options.poll_choices, texte long en options.long_text, suites du fil en options.thread).
+    kind: Literal["video", "image", "text", "carousel", "story", "audio", "poll", "long_text", "thread"] = "video"
     items: list[ItemIn] = Field(default_factory=list, max_length=20)
     # Vidéo envoyée depuis l'appareil (video_size) OU vidéo de la bibliothèque Drive (asset_id).
     video_size: int = Field(default=0, ge=0)
@@ -2366,9 +2376,9 @@ async def _create_from_asset(db: AsyncSession, tenant: Tenant, user: User, asset
 
 
 async def _create_text(db: AsyncSession, tenant: Tenant, user: User, title: str, caption: str, planned: list,
-                       ref: Optional[str], rights: dict, draft: bool = False) -> dict:
+                       ref: Optional[str], rights: dict, draft: bool = False, kind: str = POST_KIND_TEXT) -> dict:
     post, targets = await cm_post_ready.create_text(db, tenant, user, title, caption, planned, ref=ref, rights=rights,
-                                                    draft=draft)
+                                                    draft=draft, kind=kind)
     return await _ready_out(db, tenant, user, post, targets)
 
 
@@ -2390,7 +2400,7 @@ async def create_post(body: PostIn, request: Request = None, db: AsyncSession = 
             raise HTTPException(status.HTTP_400_BAD_REQUEST,
                                 f"Un carrousel compte de {CAROUSEL_MIN} à {carousel_max()} images ou vidéos.")
         body.video_size = sum(i.size for i in body.items)
-    elif body.kind != POST_KIND_TEXT and body.video_size <= 0:
+    elif body.kind not in TEXT_POST_KINDS and body.video_size <= 0:
         raise HTTPException(status.HTTP_400_BAD_REQUEST,
                             {POST_KIND_IMAGE: "Choisissez une image.", POST_KIND_STORY: "Choisissez une photo ou une vidéo.",
                              POST_KIND_AUDIO: "Choisissez un son (MP3 ou M4A)."}.get(body.kind, "Choisissez une vidéo."))
@@ -2418,14 +2428,11 @@ async def create_post(body: PostIn, request: Request = None, db: AsyncSession = 
     if asset is not None:
         return await _refs_on(await _create_from_asset(db, tenant, user, asset, title, body.caption, planned, ref, rights,
                                                        body.variant_of, draft=body.draft))
-    if body.kind == POST_KIND_TEXT:
+    if body.kind in TEXT_POST_KINDS:
         return await _refs_on(await _create_text(db, tenant, user, title, body.caption, planned, ref, rights,
-                                                 draft=body.draft))
-    receiving = (await db.execute(select(func.count()).select_from(CmPost).where(
-        tenant.where(CmPost), CmPost.status == POST_RECEIVING))).scalar() or 0
-    if receiving >= MAX_RECEIVING:
-        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS,
-                            "Des vidéos sont déjà en cours d'envoi : attendez qu'elles se terminent.")
+                                                 draft=body.draft, kind=body.kind))
+    if await receiving_count(db, tenant) >= MAX_RECEIVING:
+        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, RECEIVING_BUSY)
     try:
         await cm_post_create.check_capacity(db, tenant, body.video_size)
     except cm_post_create.PostCreateError as e:
@@ -2753,6 +2760,8 @@ async def submit_post(post_id: int, db: AsyncSession = Depends(get_db), user: Us
     targets = await _editable_post(db, tenant, post)
     if post.status != POST_RECEIVING:
         raise HTTPException(status.HTTP_409_CONFLICT, "Cette publication a déjà été validée.")
+    if await db.get(CmPostDownload, post.id) is not None:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Cette publication reçoit son fichier depuis une adresse.")
     if post.kind == POST_KIND_CAROUSEL:
         await _check_carousel(db, tenant, post, targets)
     else:
@@ -2913,7 +2922,7 @@ async def post_video(post_id: int, db: AsyncSession = Depends(get_db), user: Use
     """Fichier vidéo de la publication (relu depuis le Drive / l'archive s'il n'est plus sur le serveur)."""
     post, tenant = await _get_post(db, user, post_id)
     await _visible_targets(db, tenant, post)
-    if post.status != POST_READY or post.kind in (POST_KIND_TEXT, POST_KIND_CAROUSEL):
+    if post.status != POST_READY or post.kind in TEXT_POST_KINDS or post.kind == POST_KIND_CAROUSEL:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Vidéo indisponible")
     if not post.media_path or not os.path.exists(post.media_path):
         try:
@@ -2951,7 +2960,7 @@ async def _thumbnail_file(db: AsyncSession, post: CmPost, targets: list[CmTarget
         first = next((it for it in post.items or [] if (it.get("mime") or "").startswith("image/")
                       and it.get("path") and os.path.exists(it["path"])), None)
         return first["path"] if first else None
-    if post.kind == POST_KIND_TEXT:
+    if post.kind in TEXT_POST_KINDS:
         return None
     # Publiée et archivée : la couverture n'est plus sur le serveur, on la reprend dans le Drive
     # (copie de passage, effacée par le nettoyage au bout d'une heure).
@@ -3244,7 +3253,11 @@ async def update_target(target_id: int, body: TargetPatch, db: AsyncSession = De
     if body.options is not None:
         merged = {**(t.options or {}), **body.options}
         merged.pop("username", None)
-        t.options = cm.normalize_options(t.platform, acc, merged, post.title, post.caption or "")
+        options = cm.normalize_options(t.platform, acc, merged, post.title, post.caption or "")
+        err = platforms.get(t.platform).kind_refused(acc, post.kind or POST_KIND_VIDEO, options)
+        if err:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, err)
+        t.options = options
     if body.scheduled_at is not None:
         t.scheduled_at = cm.check_schedule(body.scheduled_at)
     await db.commit()

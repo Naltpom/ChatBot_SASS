@@ -174,9 +174,12 @@ export const RUNS_PAGE = 50
 export type ReasonCode =
   | 'already_present' | 'removed' | 'access_removed' | 'brick_cut' | 'brick_missing' | 'brick_outdated' | 'quota'
   | 'timeout' | 'depth_max' | 'hourly_cap' | 'plan_limit' | 'condition_false' | 'internal' | 'url_refused' | 'http_failed'
-  | 'secret_missing' | 'storage_required' | 'options_refused' | 'options_missing' | 'cannot_publish' | 'target_refused'
+  | 'download_failed' | 'secret_missing' | 'storage_required' | 'options_refused' | 'options_missing' | 'cannot_publish'
+  | 'target_refused'
   | 'no_free_slot' | 'not_found' | 'no_post' | 'no_target' | 'not_draft' | 'nothing_to_schedule' | 'schedule_passed'
   | 'not_failed' | 'already_retried' | 'invalid' | 'unknown_reference'
+  | 'own_comment' | 'already_replied' | 'reply_blocked_by_flag' | 'keyword_rule' | 'not_supported' | 'flag_locked'
+  | 'flags_off' | 'dm_window_closed' | 'private_reply_expired' | 'platform_refused' | 'send_uncertain'
 const TEXT = {
   unknownReason: 'raison inconnue ({code})',
   reasonDetail: '{reason} ({detail})',
@@ -199,7 +202,7 @@ const TEXT = {
 }
 const CARD_LABEL = { on: 'Active', off: 'Inactive', blocked: 'Bloquée', stopped: 'Arrêtée' } as const
 
-const REASON_TEXT: Record<ReasonCode, string> = {
+export const REASON_TEXT: Readonly<Record<ReasonCode, string>> = {
   already_present: 'déjà présente',
   removed: 'retirée',
   access_removed: 'accès retiré',
@@ -215,6 +218,7 @@ const REASON_TEXT: Record<ReasonCode, string> = {
   internal: 'erreur interne',
   url_refused: 'adresse refusée',
   http_failed: 'appel en échec',
+  download_failed: 'téléchargement en échec',
   secret_missing: 'secret introuvable',
   storage_required: 'aucun Drive relié',
   options_refused: 'options de publication refusées',
@@ -232,10 +236,22 @@ const REASON_TEXT: Record<ReasonCode, string> = {
   already_retried: 'déjà relancée',
   invalid: 'paramètres invalides',
   unknown_reference: 'référence inconnue',
+  own_comment: 'commentaire écrit par l’un de vos comptes',
+  already_replied: 'commentaire déjà répondu',
+  reply_blocked_by_flag: 'réponse bloquée par une étiquette',
+  keyword_rule: 'réponse laissée à une règle de mot-clé',
+  not_supported: 'action indisponible sur cette plateforme',
+  flag_locked: 'étiquette posée à la main ou par l’IA',
+  flags_off: 'étiquettes non activées sur ce compte',
+  dm_window_closed: 'fenêtre de 24 h du message privé fermée',
+  private_reply_expired: 'commentaire trop ancien pour une réponse privée',
+  platform_refused: 'action refusée par la plateforme',
+  send_uncertain: 'envoi non confirmé, il a pu partir',
 }
-/** Détail d'une raison d'échec de l'action « Appeler une URL » (`url_refused:<détail>`, `http_failed:<détail>`,
- *  `secret_missing:<détail>`) ; un `http_failed:<statut>` numérique donne STATUS_DETAIL. */
-const REASON_DETAIL_TEXT: Record<string, string> = {
+/** Détail d'une raison d'échec de l'action « Appeler une URL » ou du téléchargement d'un fichier par son adresse
+ *  (`url_refused:<détail>`, `http_failed:<détail>`, `download_failed:<détail>`, `secret_missing:<détail>`) ; un statut
+ *  HTTP (HTTP_STATUS_DETAIL) donne STATUS_DETAIL. */
+export const REASON_DETAIL_TEXT: Readonly<Record<string, string>> = {
   'url_refused:not_https': 'adresse non https',
   'url_refused:port': 'port autre que 443',
   'url_refused:private_ip': 'adresse privée',
@@ -243,16 +259,34 @@ const REASON_DETAIL_TEXT: Record<string, string> = {
   'url_refused:redirect': 'redirection refusée',
   'url_refused:unresolvable': 'nom de domaine introuvable',
   'url_refused:invalid': 'adresse invalide',
+  'url_refused:scheme': 'adresse non https',
+  'url_refused:credentials': 'identifiants dans l’adresse',
+  'url_refused:url': 'adresse invalide',
+  'url_refused:not_public': 'adresse privée',
+  'url_refused:content_type': 'type de fichier refusé',
+  'url_refused:content_encoding': 'réponse compressée refusée',
   'http_failed:timeout': 'délai dépassé',
   'http_failed:unreachable': 'serveur injoignable',
   'http_failed:too_large': 'données envoyées trop grosses',
   'http_failed:invalid_body': 'corps invalide',
+  'download_failed:too_large': 'fichier trop gros',
+  'download_failed:timeout': 'délai dépassé',
+  'download_failed:unreachable': 'serveur injoignable',
+  'download_failed:disk': 'écriture du fichier impossible',
   'secret_missing:sign_secret': 'secret de signature',
   'secret_missing:auth_secret': 'secret d’autorisation',
 }
 const STATUS_DETAIL = 'statut {n}'
+/** Forme du détail qui porte un statut HTTP, par code ; le groupe capturé est le statut. */
+const HTTP_STATUS_DETAIL: Partial<Record<ReasonCode, RegExp>> = {
+  http_failed: /^(\d{3})$/,
+  download_failed: /^http_(\d{3})$/,
+}
 
 const REASON_CODE = /^[a-z][a-z0-9_]*$/
+/** Valeur d'une table de ce module pour une clé venue de l'API ; « constructor » ou « toString » ne remontent pas au
+ *  prototype. */
+const own = <T>(table: Readonly<Record<string, T>>, key: string): T | undefined => (Object.hasOwn(table, key) ? table[key] : undefined)
 /** Raison faite d'un seul mot : un code, ou le nom d'une exception levée par une brique (`KeyError`). */
 const REASON_WORD = /^[A-Za-z][A-Za-z0-9_]*$/
 /** « brick_missing:content.video.age » → { code: 'brick_missing', detail: 'content.video.age' } ; une raison qui ne
@@ -267,7 +301,7 @@ export function parseReason(reason: string | null | undefined): { code: string; 
  *  quel. */
 export function reasonLabel(reason: string | null | undefined, t: Translate): string {
   const { code } = parseReason(reason)
-  const text = (REASON_TEXT as Record<string, string | undefined>)[code]
+  const text = own<string>(REASON_TEXT, code)
   if (text) return t(text)
   return REASON_WORD.test(code) ? t(TEXT.unknownReason, { code }) : code
 }
@@ -277,9 +311,10 @@ export function reasonText(reason: string, catalog: Catalog, t: Translate): stri
   const { code, detail } = parseReason(reason)
   const label = reasonLabel(reason, t)
   if (!detail) return label
-  const known = REASON_DETAIL_TEXT[`${code}:${detail}`]
+  const known = own(REASON_DETAIL_TEXT, `${code}:${detail}`)
+  const status = own<RegExp | undefined>(HTTP_STATUS_DETAIL, code)?.exec(detail)?.[1]
   const text = known ? t(known)
-    : code === 'http_failed' && /^\d{3}$/.test(detail) ? t(STATUS_DETAIL, { n: detail })
+    : status ? t(STATUS_DETAIL, { n: status })
       : catalog.bricks.find(b => b.key === detail)?.label ?? detail
   return t(TEXT.reasonDetail, { reason: label, detail: text })
 }
@@ -293,7 +328,7 @@ const RUN_STATUS_TEXT: Record<RunStatus, string> = {
 }
 /** Statut d'une exécution ou d'une étape (une étape réussie vaut « ok »), avec sa raison : « ignorée : déjà présente ». */
 export function runStatusLabel(status: string, reason: string | null | undefined, t: Translate): string {
-  const text = (RUN_STATUS_TEXT as Record<string, string | undefined>)[status === 'ok' ? 'succeeded' : status]
+  const text = own<string>(RUN_STATUS_TEXT, status === 'ok' ? 'succeeded' : status)
   const label = text ? t(text) : status
   return reason && status === 'skipped' ? t(TEXT.skipped, { reason: reasonLabel(reason, t) }) : label
 }
@@ -455,8 +490,9 @@ export function sortRules(rules: readonly Rule[], catalog: Catalog): Rule[] {
   return [...rules].sort((a, b) => rank(a) - rank(b) || b.updated_at.localeCompare(a.updated_at) || b.id - a.id)
 }
 
-/** Tous les textes rendus par ce module (clés françaises), `{list} et {last}` de planning-actions compris. */
-export const CHAIN_TEXTS: readonly string[] = [
+/** Tous les textes rendus par ce module (clés françaises), `{list} et {last}` de planning-actions compris, chacun une
+ *  fois : un même texte sert à plusieurs détails. */
+export const CHAIN_TEXTS: readonly string[] = [...new Set([
   ...Object.values(TEXT), ...Object.values(REASON_TEXT), ...Object.values(REASON_DETAIL_TEXT), STATUS_DETAIL,
   ...Object.values(RUN_STATUS_TEXT), ...Object.values(CARD_LABEL), '{list} et {last}',
-]
+])]

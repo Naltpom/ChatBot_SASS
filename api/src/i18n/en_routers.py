@@ -64,6 +64,7 @@ EN = {
     "Des vidéos sont déjà en cours d'envoi : attendez qu'elles se terminent.":
         "Videos are already uploading. Wait for them to finish.",
     "Cette publication n'attend plus de vidéo.": "This post is no longer waiting for a video.",
+    "Cette publication reçoit son fichier depuis une adresse.": "This post receives its file from an address.",
     "Morceau hors limites.": "Chunk out of range.",
     "Taille du morceau {} incorrecte ({} octets, {} attendus).": "Wrong size for chunk {} ({} bytes, {} expected).",
     "Morceaux reçus dans le désordre : relancez la publication.": "Chunks received out of order. Restart the post.",

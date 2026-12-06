@@ -225,6 +225,14 @@ test('aperçu par nature : jamais d\'icône vidéo pour une image, un texte ou u
   assert.equal(mediaPreview({ kind: 'video' }).look, 'video')
   assert.deepEqual(mediaPreview({ kind: 'audio', platform: 'podcast', text: 'Épisode 3' }),
     { look: 'logo', badge: 'Son', excerpt: 'Épisode 3', playable: false })
+  for (const [kind, badge] of [['poll', 'Sondage'], ['long_text', 'Texte long'], ['thread', 'Fil de posts']]) {
+    assert.deepEqual(mediaPreview({ kind, platform: 'threads', text: 'Quel format ?\nVidéo ou photo #avis' }),
+      { look: 'text', badge, excerpt: 'Quel format ? Vidéo ou photo', playable: false }, kind)
+    assert.deepEqual(mediaPreview({ kind, platform: 'threads', thumb: 'https://cdn/x.jpg' }),
+      { look: 'text', badge, excerpt: null, playable: false }, kind)
+  }
+  assert.deepEqual(mediaPreview({ kind: 'reel', platform: 'threads', text: 'Un fil' }), { look: 'text', badge: null, excerpt: 'Un fil', playable: false })
+  assert.equal(mediaPreview({ kind: 'reel', platform: 'tiktok' }).look, 'video')
   // Relevée hors Chapote (nature inconnue) : TikTok ne publie que des vidéos ; Threads / Facebook : image, texte ou logo.
   assert.equal(mediaPreview({ platform: 'tiktok' }).look, 'video')
   assert.equal(mediaPreview({ platform: 'threads', thumb: 'https://cdn/x.jpg' }).look, 'image')

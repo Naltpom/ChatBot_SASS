@@ -2,11 +2,13 @@
 // pure, testée par compose-kinds.test.ts. Les plateformes qui acceptent chaque nature viennent de /config (post_kinds) :
 // vidéo partout (podcast compris : cm en extrait le son), image sur Instagram, Threads et Facebook, texte sur Threads et
 // Facebook, carrousel sur Instagram et Threads, story sur Instagram, son (MP3 ou M4A) sur le podcast seul. Les problèmes
-// sont rendus en codes, traduits par l'écran.
+// sont rendus en codes, traduits par l'écran. Sondage, texte long et fil de posts (Threads) : libellés pour l'affichage,
+// absents de KINDS.
 import type { PostKind } from './api'
 
 export const KINDS: PostKind[] = ['video', 'image', 'text', 'carousel', 'story', 'audio']
-export const KIND_LABEL: Record<PostKind, string> = { video: 'Vidéo', image: 'Image', text: 'Texte', carousel: 'Carrousel', story: 'Story', audio: 'Son' }
+export const KIND_LABEL: Record<PostKind, string> = { video: 'Vidéo', image: 'Image', text: 'Texte', carousel: 'Carrousel', story: 'Story', audio: 'Son',
+  poll: 'Sondage', long_text: 'Texte long', thread: 'Fil de posts' }
 type PostKinds = Partial<Record<PostKind, string[]>> | null | undefined
 
 /** Cette plateforme accepte-t-elle cette nature ? Sans `post_kinds` (ancienne API) : la vidéo seulement. */

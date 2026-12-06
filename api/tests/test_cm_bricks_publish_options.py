@@ -8,7 +8,7 @@ from fastapi import HTTPException
 
 from src.models.cm import IG_MODE_API
 from src.services import cm_bricks, platforms
-from src.services.bricks._platform_made import COMMON_PARAMS, options_from_params
+from src.services.bricks._platform_made import COMMON_PARAMS, options_from_params, publish_kinds
 from src.services.cm_bricks_check import check
 from src.services.cm_chain_vars import check_params, variables
 from src.services.platforms import base
@@ -16,7 +16,7 @@ from src.services.platforms import base
 ACC = SimpleNamespace(scopes="video.publish,video.upload", mode=IG_MODE_API, public_domain_only=False)
 POST_TITLE, POST_CAPTION = "Titre de la publication", "Légende de la publication"
 NAMES = ("tiktok", "youtube", "instagram", "threads", "facebook")
-CASES = [(name, kind) for name in NAMES for kind in platforms.get(name).kinds]
+CASES = [(name, kind) for name in NAMES for kind in publish_kinds(platforms.get(name))]
 IDS = [f"{name}-{kind}" for name, kind in CASES]
 PATH = "steps.0.params"
 
@@ -144,9 +144,9 @@ def test_publish_brick_carries_flat_options():
     assert props["facebook_title"]["x-show-if"] == {"platform": "facebook", "kind": ["video"],
                                                     "facebook_format": ["auto", "video"]}
     assert props["youtube_category_id"]["default"] == "22"
-    assert set(publish.params["required"]) == {"platform", "kind", "account", "source", "asset", "post", "title",
-                                               "when", "scheduled_at", "tiktok_mode", "youtube_made_for_kids",
-                                               "facebook_format"}
+    assert set(publish.params["required"]) == {"platform", "kind", "account", "source", "asset", "post", "media_url",
+                                               "title", "when", "scheduled_at", "tiktok_mode",
+                                               "youtube_made_for_kids", "facebook_format"}
 
 
 def _direct_only(name: str, kind: str) -> set[str]:

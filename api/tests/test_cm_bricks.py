@@ -460,8 +460,8 @@ PLATFORM_KEYS = ("content.post.publish", "community.comment.reply", "community.c
 
 
 def _platform_enum(key: str) -> list[str]:
-    brick = next(b for b in cm_bricks.catalog() if b.key == key)
-    return brick.params["properties"]["platform"]["enum"]
+    props = next(b for b in cm_bricks.catalog() if b.key == key).params["properties"]
+    return props["platform"]["enum"] if "platform" in props else props["platforms"]["items"]["enum"]
 
 
 def test_platform_bricks_follow_registry():
