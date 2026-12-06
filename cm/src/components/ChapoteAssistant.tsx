@@ -15,7 +15,7 @@
 // Données : le widget n'envoie que le chemin de la page (data-url-mode="path" : jamais les
 // paramètres ni le fragment) et le parcours sur le site (chemins seulement). Aucune donnée de compte (nom, e-mail, téléphone, jetons) n'est transmise.
 import { getLang, t } from '../i18n'
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useSyncExternalStore } from 'react'
 import type { Palette } from '../palette'
 
 const ENABLED = import.meta.env.VITE_CM_ASSISTANT === 'on'
@@ -66,6 +66,12 @@ const widgetApi = () => window.ChapoteWidget?.[BOT_KEY]
 
 /** L'assistant est disponible (activé et clé valide) : la bulle s'affiche alors en bas à droite. */
 export const assistantEnabled = ENABLED && /^pk_[A-Za-z0-9_-]{10,64}$/.test(BOT_KEY)
+const isReady = () => !!widgetApi()
+const subscribeReady = (onChange: () => void) => {
+  if (!assistantEnabled) return () => {}
+  window.addEventListener('chapote-widget-ready', onChange)
+  return () => window.removeEventListener('chapote-widget-ready', onChange)
+}
 /** Ouvre le panneau de l'assistant (charge le widget au premier appel) : pour un lien « Poser une question ». */
 export function openAssistant() { if (assistantEnabled) injectWidget(true) }
 
@@ -102,7 +108,7 @@ const TIP_SEEN = 'cm.assistant-tip-seen'
 export default function ChapoteAssistant({ loadOn = 'idle', signedIn = false }: { loadOn?: 'idle' | 'click'; signedIn?: boolean }) {
   const active = assistantEnabled
   const [look, setLook] = useState<Look | null>(null)
-  const [ready, setReady] = useState(false)   // widget.js prêt : sa propre bulle remplace la nôtre
+  const ready = useSyncExternalStore(subscribeReady, isReady)   // widget.js prêt : sa propre bulle remplace la nôtre
   const [broken, setBroken] = useState(false) // widget indisponible : plus de bulle du tout
   const [loading, setLoading] = useState(false)
   const [intro, setIntro] = useState(false)   // info-bulle affichée d'elle-même (première visite)
@@ -138,17 +144,13 @@ export default function ChapoteAssistant({ loadOn = 'idle', signedIn = false }: 
     return () => { mo.disconnect(); mq?.removeEventListener?.('change', update) }
   }, [active, ready])
 
-  // Le widget signale qu'il est prêt (il dessine alors sa bulle à la même place) ou en échec.
+  // Le widget signale qu'il est en échec.
   useEffect(() => {
     if (!active) return
     const mine = (e: Event) => (e as CustomEvent).detail?.key === BOT_KEY
-    const onReady = (e: Event) => { if (mine(e)) setReady(true) }
     const onError = (e: Event) => { if (mine(e)) setBroken(true) }
-    window.addEventListener('chapote-widget-ready', onReady)
     window.addEventListener('chapote-widget-error', onError)
-    if (widgetApi()) setReady(true)
     return () => {
-      window.removeEventListener('chapote-widget-ready', onReady)
       window.removeEventListener('chapote-widget-error', onError)
     }
   }, [active])
