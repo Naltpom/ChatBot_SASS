@@ -135,9 +135,6 @@
     }
   },
   "src/features/admin/stepup.tsx": {
-    "@typescript-eslint/no-non-null-assertion": {
-      "count": 1
-    },
     "react-hooks/set-state-in-effect": {
       "count": 1
     }
@@ -149,11 +146,6 @@
   },
   "src/features/clip/montage/LayerProps.tsx": {
     "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "src/features/clip/preview/Fallback.tsx": {
-    "no-restricted-syntax": {
       "count": 1
     }
   },
