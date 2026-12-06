@@ -71,6 +71,7 @@ from src.models.cm import (
     T_PUBLISHING,
     T_ROUTINE_CLAIMED,
     T_SCHEDULED,
+    TEXT_POST_KINDS,
     CmAccountStat,
     CmAsset,
     CmExportDay,
@@ -2254,8 +2255,9 @@ class PostIn(BaseModel):
     file_name: str = Field(default="", max_length=255)
     # video (défaut) | image (Instagram, Threads, Facebook) | text (Threads, Facebook : sans fichier) | carousel
     # (Instagram : 2 à 10, Threads : 2 à 20 éléments) | story (Instagram : une photo, ou une vidéo de 3 à 60 s) |
-    # audio (podcast : un MP3 ou un M4A).
-    kind: Literal["video", "image", "text", "carousel", "story", "audio"] = "video"
+    # audio (podcast : un MP3 ou un M4A) | poll, long_text, thread (Threads, sans fichier : sondage en
+    # options.poll_choices, texte long en options.long_text, suites du fil en options.thread).
+    kind: Literal["video", "image", "text", "carousel", "story", "audio", "poll", "long_text", "thread"] = "video"
     items: list[ItemIn] = Field(default_factory=list, max_length=20)
     # Vidéo envoyée depuis l'appareil (video_size) OU vidéo de la bibliothèque Drive (asset_id).
     video_size: int = Field(default=0, ge=0)
@@ -2374,9 +2376,9 @@ async def _create_from_asset(db: AsyncSession, tenant: Tenant, user: User, asset
 
 
 async def _create_text(db: AsyncSession, tenant: Tenant, user: User, title: str, caption: str, planned: list,
-                       ref: Optional[str], rights: dict, draft: bool = False) -> dict:
+                       ref: Optional[str], rights: dict, draft: bool = False, kind: str = POST_KIND_TEXT) -> dict:
     post, targets = await cm_post_ready.create_text(db, tenant, user, title, caption, planned, ref=ref, rights=rights,
-                                                    draft=draft)
+                                                    draft=draft, kind=kind)
     return await _ready_out(db, tenant, user, post, targets)
 
 
@@ -2398,7 +2400,7 @@ async def create_post(body: PostIn, request: Request = None, db: AsyncSession = 
             raise HTTPException(status.HTTP_400_BAD_REQUEST,
                                 f"Un carrousel compte de {CAROUSEL_MIN} à {carousel_max()} images ou vidéos.")
         body.video_size = sum(i.size for i in body.items)
-    elif body.kind != POST_KIND_TEXT and body.video_size <= 0:
+    elif body.kind not in TEXT_POST_KINDS and body.video_size <= 0:
         raise HTTPException(status.HTTP_400_BAD_REQUEST,
                             {POST_KIND_IMAGE: "Choisissez une image.", POST_KIND_STORY: "Choisissez une photo ou une vidéo.",
                              POST_KIND_AUDIO: "Choisissez un son (MP3 ou M4A)."}.get(body.kind, "Choisissez une vidéo."))
@@ -2426,9 +2428,9 @@ async def create_post(body: PostIn, request: Request = None, db: AsyncSession = 
     if asset is not None:
         return await _refs_on(await _create_from_asset(db, tenant, user, asset, title, body.caption, planned, ref, rights,
                                                        body.variant_of, draft=body.draft))
-    if body.kind == POST_KIND_TEXT:
+    if body.kind in TEXT_POST_KINDS:
         return await _refs_on(await _create_text(db, tenant, user, title, body.caption, planned, ref, rights,
-                                                 draft=body.draft))
+                                                 draft=body.draft, kind=body.kind))
     if await receiving_count(db, tenant) >= MAX_RECEIVING:
         raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, RECEIVING_BUSY)
     try:
@@ -2920,7 +2922,7 @@ async def post_video(post_id: int, db: AsyncSession = Depends(get_db), user: Use
     """Fichier vidéo de la publication (relu depuis le Drive / l'archive s'il n'est plus sur le serveur)."""
     post, tenant = await _get_post(db, user, post_id)
     await _visible_targets(db, tenant, post)
-    if post.status != POST_READY or post.kind in (POST_KIND_TEXT, POST_KIND_CAROUSEL):
+    if post.status != POST_READY or post.kind in TEXT_POST_KINDS or post.kind == POST_KIND_CAROUSEL:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Vidéo indisponible")
     if not post.media_path or not os.path.exists(post.media_path):
         try:
@@ -2958,7 +2960,7 @@ async def _thumbnail_file(db: AsyncSession, post: CmPost, targets: list[CmTarget
         first = next((it for it in post.items or [] if (it.get("mime") or "").startswith("image/")
                       and it.get("path") and os.path.exists(it["path"])), None)
         return first["path"] if first else None
-    if post.kind == POST_KIND_TEXT:
+    if post.kind in TEXT_POST_KINDS:
         return None
     # Publiée et archivée : la couverture n'est plus sur le serveur, on la reprend dans le Drive
     # (copie de passage, effacée par le nettoyage au bout d'une heure).
@@ -3251,7 +3253,11 @@ async def update_target(target_id: int, body: TargetPatch, db: AsyncSession = De
     if body.options is not None:
         merged = {**(t.options or {}), **body.options}
         merged.pop("username", None)
-        t.options = cm.normalize_options(t.platform, acc, merged, post.title, post.caption or "")
+        options = cm.normalize_options(t.platform, acc, merged, post.title, post.caption or "")
+        err = platforms.get(t.platform).kind_refused(acc, post.kind or POST_KIND_VIDEO, options)
+        if err:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, err)
+        t.options = options
     if body.scheduled_at is not None:
         t.scheduled_at = cm.check_schedule(body.scheduled_at)
     await db.commit()

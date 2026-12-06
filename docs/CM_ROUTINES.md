@@ -37,8 +37,10 @@ qu'on écrit dans `compte.json` (`diffusion.comptes_cm`), jamais l'`id`. Tiroirs
    - `org_id` : à omettre (mon tiroir) ; un ancien `3` est encore traduit (section 0).
    - `ref` (recommandé) : « compte/id » de la vidéo (le même que `infos.json` → `compte` + `id`). Relie la publication à
      sa vidéo du Drive (bibliothèque : « Programmée », fiche vidéo : lien Drive) et **refuse un doublon** : tant qu'une
-     publication non annulée porte cette référence, `409 {"detail": {"code": "duplicate_ref", "post_id": …, "message": "…"}}`
-     (réutiliser ce post ; corps d'erreur : section 2 bis, « Erreurs »).
+     publication non annulée porte cette référence, 409 :
+     `{"detail": {"code": "duplicate_ref", "post_id": …, "message": "…"}, "code": "conflict", "message": "Conflit avec l'état actuel."}`.
+     Lire `detail.code` (le `code` de premier niveau vaut `conflict` pour toute 409) et réutiliser le post
+     `detail.post_id` (corps d'erreur : section 2 bis, « Erreurs »).
      Une publication retirée par une personne garde sa référence (section 3, `POST /posts/{id}/targets`), sauf une
      référence `proto-cut/…` (clip de Clip Maker) : retirée ou annulée, elle la libère et le clip peut être reprogrammé.
    - `archive` (contes seulement) : `{dossier: "KHM-040 — Le Voleur", partie: "2"|"longue", id: "khm-040", titre: "Le Voleur"}`
@@ -92,15 +94,17 @@ qu'on écrit dans `compte.json` (`diffusion.comptes_cm`), jamais l'`id`. Tiroirs
 3. `PUT /posts/{id}/cover` (facultatif ; JPEG/PNG ≤ 8 Mo) → couverture Instagram (`cover_url`) ; gardée sur le serveur jusqu'à la publication (`GET /posts/{id}` → `has_cover`), renvoyable tant que la cible Instagram n'est pas partie
 4. `POST /posts/{id}/submit` → vérifie la vidéo pour chaque compte, puis programme.
 
-## 2 bis. Photo, carrousel, story (Instagram, Page Facebook) ou son (podcast) (`kind`)
-`POST /posts` prend `kind` : `"video"` (défaut, tout ce qui précède), `"image"`, `"carousel"`, `"story"`, `"audio"` (et
-`"text"` pour Threads et Facebook). **Lire `GET /config` → `post_kinds`** (`{nature: [plateformes]}`) : une plateforme
+## 2 bis. Photo, carrousel, story (Instagram, Page Facebook), son (podcast), sondage, texte long ou fil (Threads) (`kind`)
+`POST /posts` prend `kind` : `"video"` (défaut, tout ce qui précède), `"image"`, `"carousel"`, `"story"`, `"audio"`,
+`"text"` (Threads et Facebook), et `"poll"`, `"long_text"`, `"thread"` (Threads seulement). **Lire `GET /config` → `post_kinds`** (`{nature: [plateformes]}`) : une plateforme
 absente de la liste d'une nature la refuse (400 « Instagram : impossible de publier … »). Relire `post_kinds` avant
 de choisir une nature : il dit quelles natures sont publiables sur quelle plateforme (exemple de réponse :
 `image: [instagram, threads, facebook]`, `carousel: [instagram, threads, facebook]`, `story: [instagram, facebook]`,
-`audio: [podcast]`). Une app qui ne connaît pas une nature l'ignore. Limites Instagram dans `GET /config` :
-`instagram_image_max_bytes` (8 Mo), `instagram_carousel_max` (10), `instagram_story_max_sec` (60) ; Facebook :
-`facebook_image_max_bytes` (10 Mo) ; découpage : `part_size` (8 Mio).
+`audio: [podcast]`, `poll: [threads]`, `long_text: [threads]`, `thread: [threads]`). Une app qui ne connaît pas une
+nature l'ignore. Limites Instagram dans `GET /config` : `instagram_image_max_bytes` (8 Mo), `instagram_carousel_max`
+(10), `instagram_story_max_sec` (60) ; Facebook : `facebook_image_max_bytes` (10 Mo) ; Threads : `threads_text_max`
+(500), `threads_poll_choices_max` (4), `threads_long_text_max` (10000), `threads_thread_max` (10) ; découpage :
+`part_size` (8 Mio).
 
 | nature | envoi | règles Instagram |
 |---|---|---|
@@ -128,9 +132,11 @@ de choisir une nature : il dit quelles natures sont publiables sur quelle platef
 `account` = le `slug` de `GET /accounts` (section 1), jamais l'identifiant de la plateforme :
 - Instagram : `instagram:@<pseudo>` (ex. `instagram:@ghosthands.music`) ;
 - Page Facebook : `facebook:@<nom d'utilisateur de la Page>` (celui de `facebook.com/<nom>`) ; une Page sans nom
-  d'utilisateur prend son nom simplifié (minuscules, sans accents, tout caractère autre que lettre, chiffre, `.`, `_`
-  ou `-` remplacé par `-` : « Ghost Hands
-  Music » → `facebook:@ghost-hands-music`). L'identifiant de Page Meta (`page_id`) n'est **pas** accepté ici ;
+  d'utilisateur prend son nom simplifié : minuscules, accents retirés ; tout autre caractère non ASCII supprimé ; toute
+  suite de caractères autres que a-z, 0-9, `.`, `_` ou `-` remplacée par un seul `-` ; pas de `-` en début ni en fin ;
+  nom vide → `compte`. Exemples : « Ghost Hands Music » → `facebook:@ghost-hands-music`, « Cœur & Âme » →
+  `facebook:@cur-ame`. L'identifiant de Page Meta (`page_id`) n'est **pas** accepté ici ;
+- Threads : `threads:@<pseudo>` (sans pseudo : nom simplifié, même règle) ;
 - le préfixe `<plateforme>:` et le `@` sont facultatifs (`"@ghost-hands-music"` sur une cible `facebook` suffit), la
   casse est ignorée ;
 - ou `account_id` = l'`id` cm du compte dans `GET /accounts` (pas le `page_id`).
@@ -143,7 +149,7 @@ Champs : `kind`, `title` (obligatoire, 200 car. ; repris comme titre de la carte
 (`scheduled_at` UTC, `null` = dès le `submit`), et selon la nature :
 - `image`, `story` : `file_name` + `video_size` (taille du fichier en octets) ;
 - `carousel` : `items: [{file_name, size}, …]` dans l'ordre d'affichage (pas de `video_size`) ;
-- `text` : aucun fichier.
+- `text`, `poll`, `long_text`, `thread` : aucun fichier (ni morceaux ni `submit`).
 
 Instagram, photo du fil, `POST /api/cm/posts` :
 ```json
@@ -191,9 +197,75 @@ Texte seul (Threads, Facebook) : `{"kind": "text", "title": …, "caption": "…
 de la cible dans `options.text` (Threads) ou `options.description` et `options.link` (Facebook), sinon la `caption`
 commune. Réponse `{post_id, ready: true, post}` : programmé tout de suite, ni morceaux ni `submit`.
 
+### Sondage, texte long, fil (Threads)
+Trois natures sans fichier, comme `text` : pas de `file_name`, `video_size` ni `items`, pas de morceaux ni de
+`submit` ; réponse `{post_id, ready: true, post}` (programmé tout de suite, ou à `scheduled_at`). Cibles `threads`
+seulement : toute autre plateforme → 400 « <Libellé> : impossible de publier un sondage. » (« … un texte long. »,
+« … un fil. » ; ex. « Instagram : impossible de publier un sondage. » ; TikTok et YouTube ajoutent « (vidéo
+seulement) »). Le texte affiché (question, texte au-dessus du texte long, premier post) est, dans cet ordre,
+`options.text` de la cible, sinon `options.caption`, sinon la `caption` commune, sinon le `title` ; une clé `text` ou
+`caption` présente dans `options`, même vide, est prise telle quelle (500 caractères comptés comme Threads : un emoji
+compte pour sa longueur en UTF-8, soit 4 le plus souvent). `hashtags`, `topic_tag` et `reply_control` s'y appliquent
+comme pour `text` ; sur un fil, `hashtags` et `topic_tag` ne vont que sur le premier post, `reply_control` vaut pour
+tout le fil. Pas de `link` ni
+d'`alt_text` (400). `options.poll_choices`, `options.long_text` et `options.thread` ne vont chacune que sur leur nature
+(400 sinon).
+
+| nature | texte (`caption` ou `options.text`) | option propre |
+|---|---|---|
+| `poll` (sondage) | la question, 500 caractères | `poll_choices` : 2 à 4 choix de 1 à 25 caractères chacun (comptés comme Threads) |
+| `long_text` (texte long) | le texte affiché au-dessus, 500 caractères | `long_text` : 1 à 10 000 caractères (comptés comme Threads) |
+| `thread` (fil) | le premier post, 500 caractères | `thread` : 1 à 10 suites de 500 caractères, chacune publiée en réponse à la précédente |
+
+Liens : 5 au plus. Ceux du texte et du texte long sont **comptés ensemble** (5 pour la publication) ; dans un fil, la
+limite vaut pour chaque post (le premier, puis chaque suite). Aucun lien joint (`link`) sur ces natures : seul le
+texte seul en prend un.
+
+Sondage, `POST /api/cm/posts` :
+```json
+{"kind": "poll", "title": "Sondage — prochain morceau", "caption": "Quel morceau ensuite ?",
+ "ref": "ghost-hands/sondage-01",
+ "targets": [{"platform": "threads", "account": "threads:@ghosthands.music",
+              "scheduled_at": "2026-12-24T17:30:00Z",
+              "options": {"poll_choices": ["Clair de lune", "Gymnopédie", "Nocturne"]}}]}
+```
+Texte long, `POST /api/cm/posts` :
+```json
+{"kind": "long_text", "title": "Chronique — Clair de lune", "caption": "Pourquoi ce morceau me suit partout",
+ "ref": "ghost-hands/chronique-01",
+ "targets": [{"platform": "threads", "account": "threads:@ghosthands.music", "scheduled_at": null,
+              "options": {"long_text": "Le premier soir où je l'ai joué, le piano était désaccordé…"}}]}
+```
+Fil, `POST /api/cm/posts` :
+```json
+{"kind": "thread", "title": "Fil — apprendre Clair de lune", "caption": "Apprendre Clair de lune en 3 étapes 🧵",
+ "ref": "ghost-hands/fil-01",
+ "targets": [{"platform": "threads", "account": "threads:@ghosthands.music", "scheduled_at": null,
+              "options": {"thread": ["1. Les huit premières mesures, main droite seule.",
+                                     "2. Les arpèges de la main gauche, lentement.",
+                                     "3. Les deux mains : la partition est sur https://music.chapote.fr"]}}]}
+```
+Réponse des trois :
+```json
+{"post_id": 515, "ready": true,
+ "post": {"id": 515, "kind": "poll", "status": "READY", "ref": "ghost-hands/sondage-01",
+          "targets": [{"id": 990, "platform": "threads", "status": "SCHEDULED",
+                       "scheduled_at": "2026-12-24T17:30:00Z"}]}}
+```
+(`post` est la publication complète, comme `GET /posts/{id}` ; seuls quelques champs sont montrés.)
+
+Fil : à l'heure, cm publie le premier post, puis chaque suite en réponse à la précédente (une par passage du suivi).
+La cible reste `PUBLISHING` jusqu'à la dernière suite ; `url` et `external_id` sont ceux du **premier** post. Si une
+suite échoue une fois le premier post en ligne (refus de Threads, délai dépassé, profil déconnecté), le fil s'arrête
+là : la cible passe `PUBLISHED` avec la remarque `notice` « Threads : fil incomplet (n sur m) : les suites restantes
+n'ont pas été publiées. … » (n posts en ligne sur m, premier post compris), jamais `FAILED`, et sans relance possible
+(`retry` → 409 « Seule une publication en échec peut être relancée. » ; rejouer republierait le début). Un échec avant que le premier post soit en ligne met la cible
+`FAILED`, relançable par `POST /targets/{id}/retry` comme un sondage ou un texte long en échec.
+
 Options par plateforme : Instagram `caption`, `hashtags`, `collaborators` (photo et carrousel ; story : aucune) ; Page
 Facebook `description`, `hashtags` (photo et carrousel ; story : aucune). Une option qui ne s'applique pas à la nature
-est ignorée, sauf `collaborators` sur une story Instagram et `trial` hors vidéo (400).
+est ignorée, sauf `collaborators` sur une story Instagram, `trial` hors vidéo et, sur Threads, les refus de
+« Sondage, texte long, fil » (400).
 
 ### Envoyer les fichiers puis valider
 1. Morceaux de `part_size` octets, bruts, dans l'ordre (le dernier plus court) ; renvoyer un morceau déjà reçu est sans
@@ -215,6 +287,8 @@ est ignorée, sauf `collaborators` sur une story Instagram et `trial` hors vidé
 - Page Facebook : photo, plusieurs photos et story photo sont publiées en un seul passage à l'heure (`DISPATCHING` et
   `PUBLISHING` ne durent qu'un instant) → `PUBLISHED` (`external_id`, `url`) ; story vidéo : `DISPATCHING` →
   `PUBLISHING` (`options.published_as: "story"`, suivie comme un Reel) → `PUBLISHED`.
+- Threads, sondage et texte long : `SCHEDULED` → `DISPATCHING` → `PUBLISHING` → `PUBLISHED` (`external_id`, `url`) ;
+  fil : voir « Sondage, texte long, fil (Threads) » ci-dessus.
 - Échec : `FAILED` avec `fail_reason` et `error_message` (texte à montrer). Relancer : `POST /targets/{id}/retry`
   (`{scheduled_at?}`, cible `FAILED` seulement, sinon 409) ; un carrousel renvoie ses éléments. Les fichiers d'une
   photo, d'un carrousel ou d'une story ne sont pas archivés dans le Drive : une fois effacés du serveur (48 h après
@@ -224,9 +298,12 @@ est ignorée, sauf `collaborators` sur une story Instagram et `trial` hors vidé
 Sources Meta : [Content Publishing](https://developers.facebook.com/docs/instagram-platform/content-publishing/) (CP),
 [IG User Media](https://developers.facebook.com/docs/instagram-platform/instagram-graph-api/reference/ig-user/media)
 (MEDIA), [Pages API, posts](https://developers.facebook.com/docs/pages-api/posts) (PP),
-[Page Stories API](https://developers.facebook.com/docs/page-stories-api) (PS). Constantes de cm :
-`api/src/services/instagram_service.py`, `api/src/services/facebook_service.py`, `api/src/services/cm_posts.py`
-(`CAROUSEL_MIN`).
+[Page Stories API](https://developers.facebook.com/docs/page-stories-api) (PS),
+[Threads, sondages](https://developers.facebook.com/docs/threads/create-posts/polls) (TP),
+[Threads, texte long](https://developers.facebook.com/docs/threads/create-posts/text-attachments) (TT),
+[Threads, réponses](https://developers.facebook.com/docs/threads/reply-management) (TR). Constantes de cm :
+`api/src/services/instagram_service.py`, `api/src/services/facebook_service.py`, `api/src/services/threads_service.py`,
+`api/src/services/cm_posts.py` (`CAROUSEL_MIN`).
 
 | plateforme | nature | limite appliquée par cm | source |
 |---|---|---|---|
@@ -235,23 +312,32 @@ Sources Meta : [Content Publishing](https://developers.facebook.com/docs/instagr
 | Instagram | `story` | une photo (JPEG, PNG ou WebP, convertie en JPEG par cm ; 8 Mo) ou une vidéo MP4/MOV de 3 à 60 s (`STORY_MIN_SEC`, `STORY_MAX_SEC`), 100 Mo (`STORY_MAX_VIDEO_SIZE`) ; aucune légende envoyée ; ni collaborateurs ni stickers (lien, sondage) | MEDIA, CP |
 | Instagram | toutes | 100 publications par compte sur 24 h glissantes, lues chez Instagram (`content_publishing_limit`) avant chaque envoi ; quota atteint → `FAILED`, « Ce compte a atteint la limite de 100 publications par 24 h. ». La section Carousel de la même page Meta dit 50 : contradiction de la documentation, le quota lu chez Instagram fait foi | CP |
 | Facebook | `carousel` | photos seulement (JPEG ou PNG, 10 Mo chacune), 2 à 10 (`CAROUSEL_MAX`, limite de cm : la documentation de `attached_media` n'en donne pas) | PP |
+| Threads | `poll` | question de 500 caractères (`TEXT_MAX`) ; 2 à 4 choix (`POLL_CHOICES_MIN`, `POLL_CHOICES_MAX`) de 1 à 25 caractères (`POLL_CHOICE_MAX`), un emoji comptant pour sa longueur en UTF-8 ; ni lien joint ni texte alternatif | TP |
+| Threads | `long_text` | texte de 500 caractères et texte long de 10 000 (`LONG_TEXT_MAX`), comptés comme Threads ; 5 liens au plus pour les deux ensemble (`LINKS_MAX`) ; ni lien joint ni texte alternatif | TT |
+| Threads | `thread` | premier post et 1 à 10 suites (`THREAD_MAX`, limite de cm) de 500 caractères ; 5 liens au plus par post ; 1 000 réponses par 24 h (non contrôlée par cm) | TR |
 | Facebook | `story` | une photo (JPEG ou PNG, 10 Mo) ou une vidéo MP4/MOV de 3 à 60 s (`STORY_MIN_SEC`, `STORY_MAX_SEC` ; le tableau de Meta dit 3 à 90 s, la durée effective est 60 s), 1 Go (`MAX_VIDEO_SIZE`, « Facebook : vidéo trop volumineuse (1 Go maximum). ») ; aucun texte | PS |
 
 ### Erreurs
 Toute erreur a pour corps `{detail, code, message}` : le texte est dans `detail` (chaîne) et repris dans `message` ;
 `code` vient du statut HTTP (`bad_request`, `conflict`, `not_found`, `validation_error`, `rate_limited`…). Pour
-`duplicate_ref`, `detail` est un objet (`message` est alors un libellé générique) ; pour une 422, `detail` est la liste
-des erreurs de validation.
+`duplicate_ref`, `detail` est un objet (`message` est alors le libellé générique « Conflit avec l'état actuel. ») :
+lire `detail.code` ; pour une 422, `detail` est la liste des erreurs de validation.
 
 | quand | réponse |
 |---|---|
-| `POST /posts`, `ref` déjà portée par une publication active | 409 `{"detail": {"code": "duplicate_ref", "post_id": …, "message": "Une publication active porte déjà la référence « … »."}}` (réutiliser ce post, ou lui ajouter une cible par `POST /posts/{id}/targets`) |
+| `POST /posts`, `ref` déjà portée par une publication active | 409 `{"detail": {"code": "duplicate_ref", "post_id": …, "message": "Une publication active porte déjà la référence « … »."}, "code": "conflict", "message": "Conflit avec l'état actuel."}` : lire `detail.code`, puis réutiliser le post `detail.post_id`, ou lui ajouter une cible par `POST /posts/{id}/targets` |
 | `POST /posts`, trop d'envois en cours dans le tiroir | 429 « Des vidéos sont déjà en cours d'envoi : attendez qu'elles se terminent. » |
 | `POST /posts`, `kind` inconnu | 422 (validation du corps) |
 | `POST /posts`, sans fichier | 400 « Choisissez une image. » (`image`) ; « Choisissez une photo ou une vidéo. » (`story`) |
 | `POST /posts`, nombre d'éléments hors limites de la plateforme | 400 « Instagram : un carrousel compte de 2 à 10 images ou vidéos. » ; « Facebook : un carrousel compte de 2 à 10 images ou vidéos. » (moins de 2 éléments : 400 « Un carrousel compte de 2 à 20 images ou vidéos. » ; plus de 20 : 422) |
 | `POST /posts`, photo du fil trop lourde (taille connue dès la création) | 400 « Instagram : image trop lourde (8 Mo maximum). » ; « Facebook : image trop lourde (10 Mo maximum). » |
 | `POST /posts`, collaborateurs sur une story Instagram | 400 « Instagram : pas de collaborateurs sur une story. » |
+| `POST /posts`, `poll`, `long_text` ou `thread` hors Threads | 400 « <Libellé> : impossible de publier un sondage. » (« … un texte long. », « … un fil. »), toute autre plateforme ; ex. « Instagram : impossible de publier un sondage. », « Facebook : impossible de publier un texte long. » ; TikTok et YouTube ajoutent « (vidéo seulement) » : « TikTok : impossible de publier un sondage (vidéo seulement). » |
+| `POST /posts` ou `PATCH /targets/{id}`, sondage | 400 « Threads : un sondage compte de 2 à 4 choix. » ; « Threads : un choix du sondage est vide. » ; « Threads : choix du sondage trop long (25 caractères maximum). » ; « Threads : écrivez la question du sondage. » ; « Threads : pas de lien joint à un sondage. » ; « Threads : pas de texte alternatif sur un sondage. » ; « Threads : les choix du sondage sont une liste de textes. » ; « Threads : 5 liens au plus par publication. » |
+| `POST /posts` ou `PATCH /targets/{id}`, texte long | 400 « Threads : écrivez le texte long. » ; « Threads : texte long trop long (10000 caractères maximum, un emoji compte pour plusieurs). » ; « Threads : écrivez le texte affiché au-dessus du texte long. » ; « Threads : pas de lien joint à un texte long. » ; « Threads : pas de texte alternatif sur un texte long. » ; « Threads : le texte long doit être un texte. » ; « Threads : 5 liens au plus par publication. » (texte et texte long ensemble) |
+| `POST /posts` ou `PATCH /targets/{id}`, fil | 400 « Threads : un fil compte de 1 à 10 suites. » ; « Threads : une suite du fil est vide. » ; « Threads : suite du fil trop longue (500 caractères maximum, un emoji compte pour plusieurs). » ; « Threads : 5 liens au plus dans chaque suite du fil. » ; « Threads : écrivez le premier post du fil. » ; « Threads : pas de lien joint à un fil. » ; « Threads : pas de texte alternatif sur un fil. » ; « Threads : les suites du fil sont une liste de textes. » ; « Threads : 5 liens au plus par publication. » (premier post) |
+| `POST /posts` ou `PATCH /targets/{id}`, option d'une autre nature | 400 « Threads : les choix de sondage ne vont que sur un sondage. » ; « Threads : le texte long ne va que sur une publication « texte long ». » ; « Threads : les suites ne vont que sur un fil. » |
+| `POST /posts` ou `PATCH /targets/{id}`, texte Threads trop long | 400 « Threads : texte trop long (500 caractères maximum, un emoji compte pour plusieurs). » |
 | `submit`, fichier refusé (format, poids, durée de story, vidéo dans un carrousel Facebook) | 400 avec le message, par ex. « Instagram : image trop lourde (8 Mo maximum). », « Instagram : une story vidéo dure de 3 à 60 s. », « Facebook : une story vidéo dure de 3 à 60 s. », « Facebook : photos seulement dans un carrousel (pas de vidéo). » ; le post passe `CANCELLED` et ses cibles `FAILED` (`fail_reason: "invalid_video"`) : le recréer (sa `ref` est libérée) |
 | envoi d'un morceau (`PUT …/parts/{n}`) | 400 « Morceau hors limites. » (n au-delà du fichier) ; 400 « Taille du morceau {n} incorrecte ({x} octets, {y} attendus). » ; 409 « Morceaux reçus dans le désordre : relancez la publication. » |
 | `submit` d'une publication déjà validée | 409 « Cette publication a déjà été validée. » |
@@ -304,7 +390,9 @@ envoyé** : la cible passe `MANUAL` (`notice` explique), la personne reçoit « 
 ### Poser une référence sur un post déjà créé : `PATCH /posts/{id}`
 `{ref: "<compte>/<id>", archive?: {dossier, partie, id, titre}}` : pour un post créé sans `ref` (ou pour poser le bloc
 `archive` d'un conte), **quel que soit son statut**, même déjà publié.
-- `ref` déjà portée par une autre publication active → `409 {"detail": {"code": "duplicate_ref", "post_id": …, "message": "…"}}` ; format sans `/` → 400.
+- `ref` déjà portée par une autre publication active → 409
+  `{"detail": {"code": "duplicate_ref", "post_id": …, "message": "…"}, "code": "conflict", "message": "Conflit avec l'état actuel."}`
+  (lire `detail.code`) ; format sans `/` → 400.
 - Le post est ensuite rangé dans le Drive comme les autres (section 8), `infos.json` compris (statut et liens actuels).
 - Si sa vidéo n'est plus sur le serveur, l'archivage s'arrête en erreur (`archive.error` le dit) : renvoyer la vidéo.
 - Depuis le 03/12/2026, une vidéo publiée **sans** `ref` est archivée elle aussi (si l'espace a un Drive d'archivage) :
@@ -410,8 +498,12 @@ L'id de la cible se lit dans `GET /posts/{id}` → `targets[].id`.
   | Instagram | `caption`, `hashtags`, `collaborators` | `share_to_feed` |
   | TikTok | `title` (ou `caption`), `hashtags` | `privacy_level`, `allow_comment`, `allow_duet`, `allow_stitch`… |
   | YouTube | `title`, `description`, `tags` | `category_id`, `privacy_status`, `made_for_kids`… |
+  | Threads | `text`, `hashtags` | `reply_control`, `topic_tag` ; sondage : `poll_choices` ; texte long : `long_text` ; fil : `thread` |
 
   Exemple : `PATCH /api/cm/targets/981 {"options": {"title": "Clair de lune #piano", "hashtags": ["debussy"]}}`.
+- Les options fusionnées sont contrôlées comme à `POST /posts`, nature comprise : un sondage, un texte long ou un fil
+  dont les options deviennent invalides (un seul choix, texte long vide, onze suites, lien joint…) → 400 avec le même
+  message (tableau « Erreurs » de la section 2 bis), et la cible garde ses options.
 
 ## 4. Instagram sans connexion officielle (mode « routine »)
 Tant que le compte Instagram n'est pas connecté officiellement dans cm, sa cible passe en `AWAITING_ROUTINE` à

@@ -2,9 +2,9 @@
 
 Sans base : contrôles du sondage (nombre, longueur et contenu des choix, texte), du texte long (longueur, texte,
 lien) et du fil (nombre, longueur, contenu et liens des suites, premier post), options refusées sur une autre nature,
-schéma des options, refus des autres plateformes, registre des natures, GET /config limité aux natures que POST /posts
-accepte, brique « Publier » sans ces natures, conteneurs envoyés à Meta simulé. Vraie base (`real_db`, Meta simulé
-par FakeMeta) : envoi à son heure jusqu'à « publié », fil publié suite après suite ou arrêté en cours de route,
+schéma des options, refus des autres plateformes, registre des natures, sondage, texte long et fil annoncés pour
+Threads seulement, brique « Publier » sans ces natures, conteneurs envoyés à Meta simulé. Vraie base (`real_db`, Meta
+simulé par FakeMeta) : envoi à son heure jusqu'à « publié », fil publié suite après suite ou arrêté en cours de route,
 reprise d'un fil (coupure après une publication, post publié sans identifiant, suites toutes publiées, attente dépassée, profil déconnecté), deux
 suivis concurrents du même fil, nouvel essai et relance refusée, nature invalide en échec sans conteneur, et
 GET /config.
@@ -114,9 +114,11 @@ def test_poll_on_another_platform_refused(platform):
     assert cm.check_kind("threads", "poll") is None
 
 
-def test_poll_in_registry_but_not_announced():
+def test_poll_announced_for_threads_only():
     assert platforms.kind_platforms()["poll"] == ("threads",)
-    assert set(_post_kinds()) == {"video", "image", "text", "carousel", "story", "audio"}
+    assert set(_post_kinds()) == {"video", "image", "text", "carousel", "story", "audio", "poll", "long_text",
+                                  "thread"}
+    assert _post_kinds()["poll"] == ["threads"]
 
 
 def test_publish_brick_has_no_poll():
@@ -217,12 +219,12 @@ async def test_threads_poll_invalid_fails_without_container(pg_session, cmenv, m
 
 @pytest.mark.real_db
 @pytest.mark.asyncio
-async def test_config_hides_poll_and_announces_choices_max(pg_session, cmenv):
+async def test_config_announces_poll_and_its_choices_max(pg_session, cmenv):
     u = await _user(pg_session, "a@t.dev")
     await pg_session.commit()
     async with Client(pg_session) as c:
         cfg = (await c.as_(u).get("/api/cm/config")).json()
-    assert "poll" not in cfg["post_kinds"]
+    assert cfg["post_kinds"]["poll"] == ["threads"]
     assert cfg["threads_poll_choices_max"] == 4
 
 
@@ -316,9 +318,9 @@ def test_long_text_on_another_platform_refused(platform):
     assert cm.check_kind("threads", "long_text") is None
 
 
-def test_long_text_in_registry_but_not_announced():
+def test_long_text_announced_for_threads_only():
     assert platforms.kind_platforms()["long_text"] == ("threads",)
-    assert "long_text" not in _post_kinds()
+    assert _post_kinds()["long_text"] == ["threads"]
 
 
 def test_publish_brick_has_no_long_text():
@@ -413,12 +415,12 @@ async def test_threads_long_text_invalid_fails_without_container(pg_session, cme
 
 @pytest.mark.real_db
 @pytest.mark.asyncio
-async def test_config_hides_long_text_and_announces_its_max(pg_session, cmenv):
+async def test_config_announces_long_text_and_its_max(pg_session, cmenv):
     u = await _user(pg_session, "a@t.dev")
     await pg_session.commit()
     async with Client(pg_session) as c:
         cfg = (await c.as_(u).get("/api/cm/config")).json()
-    assert "long_text" not in cfg["post_kinds"]
+    assert cfg["post_kinds"]["long_text"] == ["threads"]
     assert cfg["threads_long_text_max"] == 10000
 
 
@@ -507,10 +509,9 @@ def test_thread_on_another_platform_refused(platform):
     assert cm.check_kind("threads", "thread") is None
 
 
-def test_thread_in_registry_but_not_announced():
+def test_thread_announced_for_threads_only():
     assert platforms.kind_platforms()["thread"] == ("threads",)
-    assert "thread" not in _post_kinds()
-    assert set(_post_kinds()) == {"video", "image", "text", "carousel", "story", "audio"}
+    assert _post_kinds()["thread"] == ["threads"]
 
 
 def test_publish_brick_has_no_thread():
@@ -682,12 +683,12 @@ async def test_threads_thread_invalid_fails_without_container(pg_session, cmenv,
 
 @pytest.mark.real_db
 @pytest.mark.asyncio
-async def test_config_hides_thread_and_announces_its_max(pg_session, cmenv):
+async def test_config_announces_thread_and_its_max(pg_session, cmenv):
     u = await _user(pg_session, "a@t.dev")
     await pg_session.commit()
     async with Client(pg_session) as c:
         cfg = (await c.as_(u).get("/api/cm/config")).json()
-    assert "thread" not in cfg["post_kinds"]
+    assert cfg["post_kinds"]["thread"] == ["threads"]
     assert cfg["threads_thread_max"] == 10
 
 

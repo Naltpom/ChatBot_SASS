@@ -125,7 +125,8 @@ async def test_config_announces_instagram_kinds(pg_session, cmenv):
         cfg = (await c.as_(u).get("/api/cm/config")).json()
         assert (await _service(c.http).get("/api/cm/config")).json()["post_kinds"] == cfg["post_kinds"]
     kinds = cfg["post_kinds"]
-    assert list(kinds) == ["video", "image", "text", "carousel", "story", "audio"] and kinds["audio"] == ["podcast"]
+    assert list(kinds) == ["video", "image", "text", "carousel", "story", "audio", "poll", "long_text", "thread"]
+    assert kinds["audio"] == ["podcast"]
     for kind in ("image", "carousel"):
         assert {"instagram", "facebook", "threads"} <= set(kinds[kind]), kinds[kind]
     assert kinds["story"] == ["instagram", "facebook"]

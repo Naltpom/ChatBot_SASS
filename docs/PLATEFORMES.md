@@ -35,12 +35,12 @@ ne sont pas passées.
 | **Image seule** | 🟢 JPEG 8 Mo, 4:5 → 1.91:1 (PNG/WebP convertis par cm) | 🟡 JPEG/WebP 20 Mo (en carrousel) | ❌ | 🟢 JPEG/PNG 8 Mo | 🟢 | – |
 | **Carrousel** | 🟢 2 à 10 éléments (= 1 publication) | 🟡 photos (2 à 35\*) | – | 🟢 2 à 20 | 🟢 plusieurs photos (2 à 10, sans vidéo) | – |
 | **Texte seul** | – | – | ❌ (posts Communauté sans API) | 🟢 500 car. | 🟢 | – |
-| **Texte long** | – | – | – | ⚪ 10 000 car. + 1 lien\* | 🟢 | – |
+| **Texte long** | – | – | – | 🟢 10 000 car. sous un texte de 500, sans lien joint (`kind: long_text`) | 🟢 | – |
 | **Story** | 🟢 photo, vidéo 3-60 s, 100 Mo (`kind: story`) | ❌ | – | 🟢 partage du post en story Instagram (`threads_share_to_instagram`) | 🟢 photo, vidéo 3-60 s (`kind: story`) | – |
 | **Son seul (MP3 / M4A)** | – | – | – | – | – | 🟢 gardé tel quel (`kind: audio`) |
 | **Sticker de story (lien, sondage, lieu)** | ❌ | – | – | – | ❌ | – |
-| **Sondage** | ❌ | ❌ | ❌ | ⚪ 2 à 4 choix, post texte\* | ❌ | – |
-| **Fil de posts** | – | – | – | ⚪ | – | – |
+| **Sondage** | ❌ | ❌ | ❌ | 🟢 question de 500 car., 2 à 4 choix de 25 car. (`kind: poll`) | ❌ | – |
+| **Fil de posts** | – | – | – | 🟢 1er post et 1 à 10 suites de 500 car. (`kind: thread`) | – | – |
 | **Lien cliquable** | ❌ bio seulement | ❌ bio seulement | ⚪ vidéos longues · ❌ Shorts | ⚪ aperçu, 5 liens max | ⚪ post avec lien | 🟢 description HTML de l'épisode (réglages de l'émission) |
 | **Légende** | 🟢 2 200 car., 30 hashtags | 🟠 2 200 car. (règle maison : 5 hashtags) | 🟢 titre 100, description 5 000 | 🟢 500 car., 1 sujet | 🟢 | 🟢 titre 255, description 4 000 |
 | **Couverture** | 🟢 | 🟠 image de la vidéo seulement | ⚪ vidéos longues | ❌ | ⚪ | 🟢 image de l'émission ou de l'épisode, carré 1 400-3 000 px |
