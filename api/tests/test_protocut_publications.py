@@ -455,3 +455,21 @@ async def test_project_routes_return_publication_never_saved(api):
     assert all("publication" not in x for x in saved["clips"])
     assert all(isinstance(x.get("created_at"), float) for x in saved["clips"])
     assert "publication" not in (store.job_dir(jid) / "job.json").read_text("utf-8")
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_only_the_owners_publications_count(api):
+    """Une publication d'une autre personne qui recopie la référence d'un clip ne change pas son état, même notée
+    dans `scheduled` ; celles du propriétaire comptent."""
+    from src.protocut import store
+    jid = _job([_clip("c1"), _clip("c2", start=50)])
+    store.patch_job(jid, owner_user_id=api.admin.id)
+    other = await _user(api.db, "b@test.dev")
+    copied, _ = await _post(api.db, other, _ref(jid, "c1"), [("tiktok", T_PUBLISHED, {"published_at": utcnow()})])
+    store.update_job(jid, lambda j: j["clips"][1].update(scheduled={"post_id": copied.id, "by": other.id}))
+    clips = await _clips(api, jid)
+    assert clips["c1"]["state"] == "none" and clips["c2"]["state"] == "none"
+    await _post(api.db, api.admin, _ref(jid, "c1"), [("youtube", T_SCHEDULED)])
+    clips = await _clips(api, jid)
+    assert clips["c1"]["state"] == "scheduled" and clips["c1"]["platforms"] == ["youtube"]
