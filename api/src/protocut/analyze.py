@@ -301,8 +301,9 @@ SETTINGS_SCHEMA = {
                     "hook_top": _decision({"type": "number"}, "Haut de l'accroche, part de la hauteur depuis le haut."),
                     "framing": _decision({"type": "string", "enum": list(FRAMINGS)}, "Cadrage, ou montage par calques (compose)."),
                     "tracking": _decision({"type": "boolean"}, "Suivre un élément qui bouge (montage par calques)."),
+                    "facecam": _decision({"type": "boolean"}, "Petite vidéo d'une personne incrustée sur un écran (jeu, logiciel)."),
                 },
-                "required": ["id", "style", "sub_bottom", "hook_top", "framing", "tracking"],
+                "required": ["id", "style", "sub_bottom", "hook_top", "framing", "tracking", "facecam"],
                 "additionalProperties": False,
             },
         },
@@ -322,10 +323,12 @@ sous-titres d'origine, tableau de score, chat, logos, jeu, écran partagé, visa
   {SUB_BOTTOM_RANGE[0]} et {SUB_BOTTOM_RANGE[1]} de la hauteur depuis le haut ; la bande ne recouvre jamais un visage
   ni du texte affiché ;
 - hook_top : haut de l'accroche (3 premières secondes), entre {HOOK_TOP_RANGE[0]} et {HOOK_TOP_RANGE[1]} ;
-- framing : « auto » (recadrage 9:16 qui suit le visage : une personne qui parle), « center », « left », « right »
-  (recadrage fixe), « blur » (vidéo entière sur fond flou : tout le cadre compte, texte large, tableau, plan large),
-  « compose » (montage par calques : facecam et jeu, plusieurs zones utiles, élément qui traverse l'image) ;
-- tracking : vrai si un élément qui bouge doit être suivi (montage par calques seulement).
+- framing : « auto » (recadrage 9:16 qui suit le plus grand visage : une personne filmée seule, jamais un écran avec
+  facecam, la facecam serait suivie et l'écran sortirait du cadre), « center », « left », « right » (recadrage fixe, jamais
+  un écran avec facecam non plus), « blur » (vidéo entière sur fond flou : tout le cadre compte, texte large, tableau,
+  plan large), « compose » (montage par calques : facecam et jeu, plusieurs zones utiles, élément qui traverse l'image) ;
+- tracking : vrai si un élément qui bouge doit être suivi (montage par calques seulement) ;
+- facecam : vrai si une petite vidéo d'une personne est incrustée sur un écran (jeu, logiciel, page web).
 
 Où tombe l'image source dans l'image verticale : avec un recadrage (auto, center, left, right), un point garde sa hauteur
 (y de la source = y de l'image verticale) ; avec « blur », voir le calcul donné avec la vidéo ; avec « compose », le
@@ -352,7 +355,7 @@ def clean_decisions(raw: dict, clip_ids: list[str]) -> dict:
         if cid not in clip_ids or cid in out["clips"]:
             continue
         got: dict = {}
-        for key in ("style", "sub_bottom", "hook_top", "framing", "tracking"):
+        for key in ("style", "sub_bottom", "hook_top", "framing", "tracking", "facecam"):
             d = c.get(key)
             if not isinstance(d, dict):
                 continue
@@ -361,7 +364,7 @@ def clean_decisions(raw: dict, clip_ids: list[str]) -> dict:
                 v = v if v in STYLES else None
             elif key == "framing":
                 v = v if v in FRAMINGS else None
-            elif key == "tracking":
+            elif key in ("tracking", "facecam"):
                 v = v if isinstance(v, bool) else None
             else:
                 v = _range(v, *(SUB_BOTTOM_RANGE if key == "sub_bottom" else HOOK_TOP_RANGE))
@@ -373,8 +376,8 @@ def clean_decisions(raw: dict, clip_ids: list[str]) -> dict:
 
 def apply_settings(clip: dict, decided: dict) -> dict:
     """Réglages décidés posés sur le clip : style, emplacement des sous-titres et de l'accroche, cadrage. Un montage par
-    calques garde le recadrage « auto » jusqu'à ce que le montage soit fait (un montage raté ne laisse pas le clip sans
-    cadrage). Les décisions sont gardées dans `ai_settings`."""
+    calques a la vidéo entière sur fond flou (« blur ») jusqu'à ce que le montage soit fait : rien de l'image n'est
+    coupé tant que les calques ne sont pas placés. Les décisions sont gardées dans `ai_settings`."""
     if not decided:
         return clip
     if "style" in decided:
@@ -383,7 +386,7 @@ def apply_settings(clip: dict, decided: dict) -> dict:
         if k in decided:
             clip[k] = decided[k]["value"]
     if "framing" in decided:
-        clip["layout"] = "auto" if decided["framing"]["value"] == "compose" else decided["framing"]["value"]
+        clip["layout"] = "blur" if decided["framing"]["value"] == "compose" else decided["framing"]["value"]
     clip["ai_settings"] = {**(clip.get("ai_settings") or {}), **decided}
     return clip
 
