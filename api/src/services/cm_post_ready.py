@@ -1,5 +1,5 @@
 """Publication prête tout de suite, sans fichier à envoyer : vidéo de la bibliothèque (Drive) ou texte (Threads,
-Facebook), avec les règles de POST /posts.
+Facebook ; sondage, texte long et fil sur Threads), avec les règles de POST /posts.
 
 - `library_asset` : vidéo de la bibliothèque de l'espace, encore dans son dossier Drive.
 - `plan` : nature, taille, titre, référence libre, comptes et options, version d'essai, stockage ; rien n'est écrit.
@@ -21,8 +21,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from src.core.config import settings
 from src.core.time import utcnow
 from src.models.cm import (
-    POST_KIND_TEXT, POST_KIND_VIDEO, POST_READY, T_DRAFT, T_SCHEDULED, CmAsset, CmPost, CmProposal, CmSource,
-    CmTarget,
+    POST_KIND_TEXT, POST_KIND_VIDEO, POST_READY, T_DRAFT, T_SCHEDULED, TEXT_POST_KINDS, CmAsset, CmPost, CmProposal,
+    CmSource, CmTarget,
 )
 from src.models.user import User
 from src.services import cm_access
@@ -79,7 +79,7 @@ async def plan(db: AsyncSession, tenant: Tenant, user: User, *, title: str, capt
     protected ou unknown ; `item_count` : éléments d'un carrousel."""
     if asset is not None and kind != POST_KIND_VIDEO:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Une vidéo de la bibliothèque se publie en vidéo.")
-    if kind == POST_KIND_TEXT:
+    if kind in TEXT_POST_KINDS:
         size = 0
     if asset is not None:
         size = asset.size or 0
@@ -171,11 +171,11 @@ async def create_from_library(db: AsyncSession, tenant: Tenant, user: User, asse
 
 async def create_text(db: AsyncSession, tenant: Tenant, user: User, title: str, caption: str, planned: list, *,
                       ref: Optional[str] = None, rights: Optional[dict] = None,
-                      draft: bool = False) -> tuple[CmPost, list[CmTarget]]:
-    """Publication texte (Threads, Facebook), déjà vérifiée par `plan` : rien à envoyer."""
+                      draft: bool = False, kind: str = POST_KIND_TEXT) -> tuple[CmPost, list[CmTarget]]:
+    """Publication sans fichier (texte, sondage, texte long, fil), déjà vérifiée par `plan` : rien à envoyer."""
     await _check_daily_posts(db, tenant)
     post = CmPost(organization_id=tenant.org_id, owner_user_id=tenant.owner_user_id, user_id=user.id,
-                  title=title, caption=caption or None, kind=POST_KIND_TEXT, video_size=0, received_bytes=0,
+                  title=title, caption=caption or None, kind=kind, video_size=0, received_bytes=0,
                   media_path=None, status=POST_READY, ref=ref, **(rights or {}))
     now = utcnow()
     if draft:

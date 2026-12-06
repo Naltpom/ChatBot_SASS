@@ -31,13 +31,13 @@ from src.models.cm import (
     POST_CANCELLED,
     POST_KIND_CAROUSEL,
     POST_KIND_IMAGE,
-    POST_KIND_TEXT,
     POST_KIND_VIDEO,
     POST_READY,
     T_CANCELLED,
     T_DRAFT,
     T_FAILED,
     T_SCHEDULED,
+    TEXT_POST_KINDS,
     CmAsset,
     CmPost,
     CmTarget,
@@ -156,7 +156,7 @@ async def _plan_targets(db: AsyncSession, tenant: Tenant, targets: list, title: 
                 and not (CAROUSEL_MIN <= item_count <= adapter.carousel_max):
             raise HTTPException(status.HTTP_400_BAD_REQUEST, f"{adapter.label} : un carrousel compte de {CAROUSEL_MIN} "
                                                              f"à {adapter.carousel_max} images ou vidéos.")
-        if kind == POST_KIND_TEXT:                       # texte vide (Threads, Facebook)
+        if kind in TEXT_POST_KINDS:                      # publication sans fichier : texte vide refusé
             err = adapter.check_text_post(options)
             if err:
                 raise HTTPException(status.HTTP_400_BAD_REQUEST, err)
@@ -228,7 +228,7 @@ async def add_targets(db: AsyncSession, tenant: Tenant, post: CmPost, targets: l
     cm_access.require(tenant, "edit")
     if post.status == POST_CANCELLED:
         raise HTTPException(status.HTTP_409_CONFLICT, "Cette publication est annulée : recréez-la.")
-    if post.status == POST_READY and post.kind != POST_KIND_TEXT and not (
+    if post.status == POST_READY and post.kind not in TEXT_POST_KINDS and not (
             post.media_path or post.asset_id or (post.archive or {}).get("video_id") or cm.item_paths(post)):
         raise HTTPException(status.HTTP_409_CONFLICT, "La vidéo n'est plus disponible : recréez la publication.")
     existing = (await db.execute(select(CmTarget).where(CmTarget.post_id == post.id))).scalars().all()
@@ -272,8 +272,8 @@ async def retry_target(db: AsyncSession, tenant: Tenant, t: CmTarget, post: CmPo
     cm_access.require_account(tenant, t.platform, t.account_id, "edit")
     if t.status != T_FAILED:
         raise HTTPException(status.HTTP_409_CONFLICT, "Seule une publication en échec peut être relancée.")
-    if post.status != POST_READY or not (post.media_path or post.asset_id or (post.archive or {}).get("video_id")
-                                         or cm.item_paths(post)):
+    if post.status != POST_READY or post.kind not in TEXT_POST_KINDS and not (
+            post.media_path or post.asset_id or (post.archive or {}).get("video_id") or cm.item_paths(post)):
         raise HTTPException(status.HTTP_409_CONFLICT, "La vidéo n'est plus disponible : recréez la publication.")
     acc = await cm.get_account(db, tenant, t.platform, t.account_id)
     if not cm.can_publish(t.platform, acc):
