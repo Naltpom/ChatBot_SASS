@@ -33,14 +33,15 @@ from src.core.config import settings
 from src.models.user import User
 from src.services import cm_features, memberships
 
-from . import analyze, config, costs, cuts, derush, notify, render, source as src_mod, store, transcribe
+from . import analyze, config, costs, cuts, derush, notify, render, source as src_mod, store, transcribe, twitch
 
 
 def launch(job_id: str, mode: str = "full", message: str = "Démarrage…") -> None:
     """Démarre le travail dans un processus détaché (survit à la requête, n'occupe pas un worker de l'API)."""
     d = store.job_dir(job_id)
-    store.update_job(job_id, lambda j: j.update(status="queued", error=None, heartbeat=store.now(),
-                                                message=message, mode=mode, runs=j.get("runs", 0) + 1))
+    store.update_job(job_id, lambda j: j.update(status="queued", error=None, error_code=None,
+                                                heartbeat=store.now(), message=message, mode=mode,
+                                                runs=j.get("runs", 0) + 1))
     api_root = Path(__file__).resolve().parents[2]
     log = open(d / "log.txt", "a")
     subprocess.Popen(["nice", "-n", "10", sys.executable, "-m", "src.protocut.worker", job_id, mode],
@@ -337,9 +338,10 @@ def run(job_id: str, mode: str = "full") -> None:
         traceback.print_exc()
         known = (src_mod.SourceError, analyze.AnalyzeError, render.RenderError)
         msg = str(e) if isinstance(e, known) else f"Erreur inattendue : {e}"[:400]
+        code = e.code if isinstance(e, twitch.TwitchSourceError) else None
 
         def fail(j: dict) -> None:
-            j.update(status="error", error=msg, message=msg)
+            j.update(status="error", error=msg, message=msg, error_code=code)
             st = j["steps"].get(j.get("step") or "source")
             if st and st["status"] == "running":
                 st["status"] = "error"
@@ -400,6 +402,11 @@ def step_download(job: Job) -> None:
         dest = job.dir / f"source{Path(s.get('file_name') or 'v.mp4').suffix.lower() or '.mp4'}"
         shutil.move(str(data), dest)
         shutil.rmtree(up, ignore_errors=True)
+    elif s.get("kind") == "twitch_clip":
+        job.step("download", "running", 0.1, "Téléchargement du clip Twitch")
+        dest = twitch.fetch_clip(j, job.dir / "source.mp4")
+    elif s.get("kind") == "twitch_vod":
+        dest = twitch.fetch_vod(j, job.dir / "source.mp4", job.progress("download"))
     else:
         cap = int(store.raw_settings().get("max_source_min") or config.MAX_SOURCE_MIN_DEFAULT) * 60
         guest = store.download_cap(job.id)
@@ -445,6 +452,8 @@ def step_analyze(job: Job) -> None:
     j = job.get()
     if j["steps"]["analyze"]["status"] == "done" and j.get("clips"):
         return
+    if _whole_twitch_clip(job, j):
+        return
     tr = store.read_json(job.id, "transcript.json", {})
     if not tr.get("words"):
         raise analyze.AnalyzeError("Aucune parole détectée dans la vidéo.")
@@ -478,6 +487,22 @@ def step_analyze(job: Job) -> None:
             analysis["screen"] = screen
     job.update(lambda jj: jj.update(clips=clips, usage=usage, analysis=analysis))
     job.step("analyze", "done", 1.0, f"{len(clips)} clips choisis")
+
+
+def _whole_twitch_clip(job: Job, j: dict) -> bool:
+    """Clip Twitch plus court que la durée minimale des clips : un seul moment, le clip entier, sans sélection."""
+    s, opts = j["source"], j["options"]
+    duration = (j.get("media") or {}).get("duration") or s.get("duration") or 0
+    if s.get("kind") != "twitch_clip" or not duration or duration >= opts["min_sec"]:
+        return False
+    clip = {"id": "c1", "start": 0.0, "end": round(duration, 2), "title": (s.get("title") or "")[:80], "hook": "",
+            "reason": "Clip Twitch entier : plus court que la durée minimale des clips.", "score": 0, "caption": "",
+            "hashtags": [], "status": "todo", "style": opts.get("style") or "karaoke",
+            "layout": opts.get("layout") or "auto", "created_at": store.now()}
+    job.update(lambda jj: jj.update(clips=[clip], usage=None, analysis={
+        "by": "whole", "summary": None, "model": None, "auto": False, "max_clips": 1}))
+    job.step("analyze", "done", 1.0, "Clip Twitch entier")
+    return True
 
 
 def _decide_settings(job: Job, j: dict, key: str, settings: dict, clips: list[dict], segments: list[dict]) -> str | None:

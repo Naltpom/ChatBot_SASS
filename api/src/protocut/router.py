@@ -26,6 +26,7 @@ store.QuotaError) et ne donnent que des liens publics en https (422 sinon).
 - `POST /jobs/{id}/derush {start,end,derush,cuts?,title?,hook?}` : coupes du dérush d'une plage (clip créé ou non).
 - `GET  /jobs/{id}/thumb.jpg` · `GET /jobs/{id}/clips/{cid}/{clip.mp4|poster.jpg|cover.jpg|hyperframes.zip}` (lecture
   par plages ; `cover.jpg` : miniature de la programmation automatique).
+- `/twitch/*` : clips et streams d'une chaîne Twitch connectée, projets qui en partent (twitch_router.py).
 """
 from __future__ import annotations
 
@@ -1426,3 +1427,9 @@ async def clip_file(job_id: str, cid: str, name: str, request: Request, dl: bool
         ext = name.rsplit(".", 1)[1]
         fname = f"{_slug(clip.get('title'))}{'-hyperframes' if ext == 'zip' else ''}.{ext}"
     return serve(path, request, FILES[name], fname)
+
+
+# Routes Twitch branchées en dernier : twitch_router lit Person, clip_person et les options de lancement de ce module.
+from .twitch_router import router as twitch_router  # noqa: E402
+
+router.include_router(twitch_router)

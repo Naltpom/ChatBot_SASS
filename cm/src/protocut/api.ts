@@ -7,6 +7,10 @@ import type {
   SuggestCost, Template, Transcript, TrackResult, UploadStart, UploadState,
 } from '../core/clip.ts'
 import type { derushBody } from '../core/clip-derush.ts'
+import { twitchClipJobsPath, twitchClipsPath, twitchStoragePath, twitchVideoJobsPath, twitchVideosPath } from '../core/clip-twitch.ts'
+import type {
+  TwitchClip, TwitchClipJobs, TwitchClipJobsBody, TwitchPage, TwitchPeriod, TwitchStorage, TwitchStorageAccount, TwitchVideo, TwitchVodJobBody,
+} from '../core/clip-twitch.ts'
 
 export type * from '../core/clip.ts'
 
@@ -68,6 +72,18 @@ export const clipScheduled = (id: string, cid: string, body: { post_id: number; 
 export const derush = (id: string, body: ReturnType<typeof derushBody>) =>
   call<DerushResult>(derushPath(id), { method: 'POST', body: JSON.stringify(body) })
 export const thumbUrl = thumbPath
+
+/** Twitch (chaînes de la personne) : clips de la chaîne, streams, projets depuis des clips ou un passage, copies des streams. */
+export const twitchClips = (account_id: number, period: TwitchPeriod, after?: string | null) =>
+  call<TwitchPage<TwitchClip>>(twitchClipsPath({ account_id, period, after }))
+export const twitchVideos = (account_id: number, after?: string | null) => call<TwitchPage<TwitchVideo>>(twitchVideosPath({ account_id, after }))
+export const createTwitchClipJobs = (body: TwitchClipJobsBody) =>
+  call<TwitchClipJobs>(twitchClipJobsPath(), { method: 'POST', body: JSON.stringify(body) })
+export const createTwitchVodJob = (videoId: string, body: TwitchVodJobBody) =>
+  call<Job>(twitchVideoJobsPath(videoId), { method: 'POST', body: JSON.stringify(body) })
+export const twitchStorage = () => call<TwitchStorage>(twitchStoragePath())
+export const setTwitchFetch = (accountId: number, fetch: boolean) =>
+  call<TwitchStorageAccount>(twitchStoragePath(accountId), { method: 'PUT', body: JSON.stringify({ fetch }) })
 
 /** Import d'un fichier par morceaux (le nginx de cm limite chaque requête à 10 Mo). Une coupure (réseau, redémarrage du
  *  serveur pendant une mise à jour) ne perd rien : on attend que le serveur revienne (jusqu'à ~5 min), on lui demande
