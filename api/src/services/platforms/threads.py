@@ -1,8 +1,8 @@
 """Adaptateur Threads : ce qui distingue Threads des autres plateformes de Chapote CM.
 
-Textes, images, vidéos, carrousels (2 à 20 éléments) et sondages (texte et 2 à 4 choix) ; réponses sous les
-publications (lire, répondre, masquer) ; rappels Meta (désautorisation, suppression des données) vérifiés avec la
-clé de l'app Threads.
+Textes, images, vidéos, carrousels (2 à 20 éléments), sondages (texte et 2 à 4 choix) et textes longs (texte et
+jusqu'à 10 000 caractères joints) ; réponses sous les publications (lire, répondre, masquer) ; rappels Meta
+(désautorisation, suppression des données) vérifiés avec la clé de l'app Threads.
 
 Client Meta (`threads_service`, sur meta_graph) appelé par attribut de module : les tests remplacent
 meta_graph._transport (et peuvent remplacer n'importe quel `th.*`). cm_service, cm_jobs et cm_inbox sont importés
@@ -16,8 +16,8 @@ from typing import Any, Optional
 
 from sqlalchemy import select
 
-from src.models.cm import (POST_KIND_CAROUSEL, POST_KIND_IMAGE, POST_KIND_POLL, POST_KIND_TEXT, POST_KIND_VIDEO,
-                           T_PUBLISHING, ThreadsAccount)
+from src.models.cm import (POST_KIND_CAROUSEL, POST_KIND_IMAGE, POST_KIND_LONG_TEXT, POST_KIND_POLL, POST_KIND_TEXT,
+                           POST_KIND_VIDEO, T_PUBLISHING, ThreadsAccount)
 from src.services import threads_service as th
 from src.services.platforms import options as opt
 from src.services.platforms.base import Fail, PlatformAdapter, _bool, _link, _slugify, _with_hashtags, bad, meta_fail
@@ -84,7 +84,7 @@ class Adapter(PlatformAdapter):
     name_cols = ("username", "name", "threads_user_id")
     model = ThreadsAccount
     service = th
-    kinds = ("video", "image", "text", "carousel", "poll")
+    kinds = ("video", "image", "text", "carousel", "poll", "long_text")
     reusable_options = ("reply_control", "crossreshare_to_ig")
     carousel_max = th.CAROUSEL_MAX
     error_name = "ThreadsError"
@@ -146,26 +146,43 @@ class Adapter(PlatformAdapter):
         if topic and (len(topic) > 50 or any(c in topic for c in ".&")):
             raise bad("Threads : sujet invalide (50 caractères au plus, sans point ni « & »).")
         link = _link(o.get("link"), "Threads")
-        if len(set(re.findall(r"https?://\S+", text)) | ({link} if link else set())) > th.LINKS_MAX:
-            raise bad(f"Threads : {th.LINKS_MAX} liens au plus par publication.")
         alt = str(o.get("alt_text") or "").strip()[:1000] or None
         choices = o.get("poll_choices")
         if choices is not None:
             if not isinstance(choices, list) or not all(isinstance(c, str) for c in choices):
                 raise bad("Threads : les choix du sondage sont une liste de textes.")
             choices = [c.strip() for c in choices]
+        long_text = o.get("long_text")
+        if long_text is not None:
+            if not isinstance(long_text, str):
+                raise bad("Threads : le texte long doit être un texte.")
+            long_text = long_text.strip()
+        # Limite Meta lue comme commune au texte et au texte long : on compte leurs liens ensemble, par prudence.
+        urls = set(re.findall(r"https?://\S+", text + "\n" + (long_text or "")))
+        if len(urls | ({link} if link else set())) > th.LINKS_MAX:
+            raise bad(f"Threads : {th.LINKS_MAX} liens au plus par publication.")
         return {"text": text, "reply_control": reply_control, "topic_tag": topic or None, "link": link, "alt_text": alt,
                 "crossreshare_to_ig": _bool(o.get("crossreshare_to_ig")),
-                **({"poll_choices": choices} if choices is not None else {})}
+                **({"poll_choices": choices} if choices is not None else {}),
+                **({"long_text": long_text} if long_text is not None else {})}
 
     def kind_refused(self, acc, kind: str, options: dict) -> Optional[str]:
-        """Sondage : 2 à 4 choix de 1 à 25 caractères et un texte, sans lien ni texte alternatif ; choix de sondage
-        refusés sur les autres natures."""
+        """Sondage : 2 à 4 choix de 1 à 25 caractères et un texte ; texte long : 1 à 10 000 caractères joints et un
+        texte ; ni lien ni texte alternatif sur l'un ou l'autre. Choix de sondage et texte long refusés sur les autres
+        natures."""
         o = options or {}
-        choices = o.get("poll_choices")
-        if kind != POST_KIND_POLL:
-            return "Threads : les choix de sondage ne vont que sur un sondage." if choices is not None else None
-        choices = choices or []
+        if kind != POST_KIND_POLL and o.get("poll_choices") is not None:
+            return "Threads : les choix de sondage ne vont que sur un sondage."
+        if kind != POST_KIND_LONG_TEXT and o.get("long_text") is not None:
+            return "Threads : le texte long ne va que sur une publication « texte long »."
+        if kind == POST_KIND_POLL:
+            return self._poll_refused(o)
+        if kind == POST_KIND_LONG_TEXT:
+            return self._long_text_refused(o)
+        return None
+
+    def _poll_refused(self, o: dict) -> Optional[str]:
+        choices = o.get("poll_choices") or []
         if not th.POLL_CHOICES_MIN <= len(choices) <= th.POLL_CHOICES_MAX:
             return f"Threads : un sondage compte de {th.POLL_CHOICES_MIN} à {th.POLL_CHOICES_MAX} choix."
         if any(not c for c in choices):
@@ -178,6 +195,21 @@ class Adapter(PlatformAdapter):
             return "Threads : pas de lien joint à un sondage."
         if o.get("alt_text"):
             return "Threads : pas de texte alternatif sur un sondage."
+        return None
+
+    def _long_text_refused(self, o: dict) -> Optional[str]:
+        long_text = o.get("long_text") or ""
+        if not long_text:
+            return "Threads : écrivez le texte long."
+        if threads_len(long_text) > th.LONG_TEXT_MAX:
+            return (f"Threads : texte long trop long ({th.LONG_TEXT_MAX} caractères maximum, un emoji compte pour "
+                    "plusieurs).")
+        if not o.get("text"):
+            return "Threads : écrivez le texte affiché au-dessus du texte long."
+        if o.get("link"):
+            return "Threads : pas de lien joint à un texte long."
+        if o.get("alt_text"):
+            return "Threads : pas de texte alternatif sur un texte long."
         return None
 
     def options_schema(self, kind: str) -> dict:
@@ -195,8 +227,10 @@ class Adapter(PlatformAdapter):
             "crossreshare_to_ig": opt.flag("Partager aussi en story Instagram", "Also share as an Instagram story",
                                            False),
             "poll_choices": opt.texts("Choix du sondage", "Poll choices", th.POLL_CHOICE_MAX),
-        }, required=("poll_choices",), only={"link": (POST_KIND_TEXT,), "alt_text": (POST_KIND_IMAGE, POST_KIND_VIDEO),
-                                             "poll_choices": (POST_KIND_POLL,)})
+            "long_text": opt.text("Texte long", "Long text", th.LONG_TEXT_MAX),
+        }, required=("poll_choices", "long_text"), only={
+            "link": (POST_KIND_TEXT,), "alt_text": (POST_KIND_IMAGE, POST_KIND_VIDEO),
+            "poll_choices": (POST_KIND_POLL,), "long_text": (POST_KIND_LONG_TEXT,)})
 
     def check_video(self, acc, mime: str, duration: float, size: int) -> Optional[str]:
         if mime not in th.ALLOWED_MIME:
@@ -225,8 +259,8 @@ class Adapter(PlatformAdapter):
 
     async def dispatch(self, db, t, post) -> None:
         """Conteneur TEXT / IMAGE / VIDEO avec le lien signé (publié par le suivi quand il est prêt) ; sondage :
-        conteneur TEXT avec poll_attachment ; carrousel : conteneurs des éléments d'abord (CAROUSEL créé par le
-        suivi)."""
+        conteneur TEXT avec poll_attachment ; texte long : conteneur TEXT avec text_attachment ; carrousel :
+        conteneurs des éléments d'abord (CAROUSEL créé par le suivi)."""
         from src.services import cm_service as cm
         acc = await db.get(ThreadsAccount, t.account_id)
         if acc is None or acc.revoked_at is not None:
@@ -236,8 +270,8 @@ class Adapter(PlatformAdapter):
         if not th.can_publish(acc):
             raise Fail("scope_missing", th.ERROR_MESSAGES["scope_missing"])
         o = t.options or {}
-        if post.kind == POST_KIND_POLL and (err := self.kind_refused(acc, post.kind, o)):
-            raise Fail("poll_invalid", err)
+        if post.kind in (POST_KIND_POLL, POST_KIND_LONG_TEXT) and (err := self.kind_refused(acc, post.kind, o)):
+            raise Fail(f"{post.kind}_invalid", err)
         try:
             token = await th.valid_token(db, acc)
             try:
@@ -258,6 +292,9 @@ class Adapter(PlatformAdapter):
             elif post.kind == POST_KIND_POLL:
                 container = await th.create_container(token, acc.threads_user_id, media_type="TEXT",
                                                       poll_attachment=o.get("poll_choices"), **common)
+            elif post.kind == POST_KIND_LONG_TEXT:
+                container = await th.create_container(token, acc.threads_user_id, media_type="TEXT",
+                                                      text_attachment=o.get("long_text"), **common)
             elif post.kind == POST_KIND_IMAGE:
                 container = await th.create_container(token, acc.threads_user_id, media_type="IMAGE",
                                                       image_url=cm.media_url(t, post.mime_type),

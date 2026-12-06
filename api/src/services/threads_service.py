@@ -18,6 +18,10 @@ Contrats Meta (https://developers.facebook.com/docs/threads/) :
 - Sondage (https://developers.facebook.com/docs/threads/create-posts/polls) : poll_attachment
   {"option_a", "option_b"[, "option_c", "option_d"]} en JSON sur un conteneur TEXT seulement ; 2 à 4 choix de 1 à
   25 caractères ; incompatible avec text_attachment.
+- Texte long (https://developers.facebook.com/docs/threads/create-posts/text-attachments) : text_attachment
+  {"plaintext"} en JSON sur un conteneur TEXT seulement ; 10 000 caractères ; incompatible avec poll_attachment.
+  Chapote n'y joint jamais de link_attachment : le lien est refusé sur un texte long (choix de produit), et les URL
+  du texte et du texte long comptent ensemble dans la limite de 5 liens.
 - Partage en story Instagram : crossreshare_to_ig=true sur le conteneur (permission threads_share_to_instagram, profil
   Threads relié à un compte Instagram). La réponse de threads_publish porte crossreshare_to_ig_status
   (SUCCESS | FAILED) ; un échec du partage ne bloque pas la publication Threads.
@@ -71,6 +75,7 @@ CAROUSEL_MIN, CAROUSEL_MAX = 2, 20
 LINKS_MAX = 5
 POLL_CHOICES_MIN, POLL_CHOICES_MAX = 2, 4
 POLL_CHOICE_MAX = 25
+LONG_TEXT_MAX = 10_000
 REPLY_CONTROL = ("everyone", "accounts_you_follow", "mentioned_only", "parent_post_author_only", "followers_only")
 
 LONG_TOKEN_TTL = timedelta(days=60)
@@ -200,13 +205,19 @@ async def create_container(token: str, user_id: str, *, media_type: str, text: O
                            reply_control: Optional[str] = None, topic_tag: Optional[str] = None,
                            link_attachment: Optional[str] = None, alt_text: Optional[str] = None,
                            reply_to_id: Optional[str] = None, crossreshare_to_ig: bool = False,
-                           poll_attachment: Optional[list[str]] = None) -> str:
+                           poll_attachment: Optional[list[str]] = None,
+                           text_attachment: Optional[str] = None) -> str:
     """Conteneur Threads (TEXT, IMAGE, VIDEO, CAROUSEL ; élément de carrousel avec carousel_item). Sondage :
     `poll_attachment` = choix dans l'ordre, envoyés en option_a..option_d sur un conteneur TEXT seulement (autre
-    conteneur ou nombre de choix hors limites : ValueError)."""
+    conteneur ou nombre de choix hors limites : ValueError). Texte long : `text_attachment` envoyé en plaintext sur
+    un conteneur TEXT seulement, non vide, LONG_TEXT_MAX caractères au plus, jamais avec un sondage (sinon
+    ValueError)."""
     if poll_attachment is not None and (media_type != "TEXT"
                                         or not POLL_CHOICES_MIN <= len(poll_attachment) <= POLL_CHOICES_MAX):
         raise ValueError(f"poll_attachment : conteneur TEXT et {POLL_CHOICES_MIN} à {POLL_CHOICES_MAX} choix")
+    if text_attachment is not None and (media_type != "TEXT" or not text_attachment
+                                        or len(text_attachment) > LONG_TEXT_MAX or poll_attachment is not None):
+        raise ValueError(f"text_attachment : conteneur TEXT sans sondage, 1 à {LONG_TEXT_MAX} caractères")
     data: dict = {"media_type": media_type}
     if carousel_item:
         data["is_carousel_item"] = "true"
@@ -228,6 +239,8 @@ async def create_container(token: str, user_id: str, *, media_type: str, text: O
         if poll_attachment:
             data["poll_attachment"] = json.dumps(
                 {f"option_{letter}": c for letter, c in zip("abcd", poll_attachment)}, ensure_ascii=False)
+        if text_attachment:
+            data["text_attachment"] = json.dumps({"plaintext": text_attachment}, ensure_ascii=False)
         if reply_to_id:
             data["reply_to_id"] = reply_to_id
         if crossreshare_to_ig and not reply_to_id:

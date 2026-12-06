@@ -25,8 +25,8 @@ Adapters = tuple[PlatformAdapter, ...]
 COMMON_PARAMS = ("platform", "kind", "account", "source", "asset", "post", "media_url", "title", "caption", "when",
                  "delay_minutes", "scheduled_at")
 YES_NO = {"no": False, "yes": True}
-# Natures hors de la brique « Publier » : les choix d'un sondage n'ont pas de paramètre de brique.
-UNPUBLISHED_KINDS = ("poll",)
+# Natures hors de la brique « Publier » : les choix d'un sondage et le texte long n'ont pas de paramètre de brique.
+UNPUBLISHED_KINDS = ("poll", "long_text")
 WORDS = {False: "no", True: "yes"}
 
 

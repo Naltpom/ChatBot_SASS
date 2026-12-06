@@ -68,10 +68,12 @@ POST_KIND_STORY = "story"
 POST_KIND_AUDIO = "audio"
 # Sondage (Threads) : un texte et options.poll_choices, 2 à 4 choix.
 POST_KIND_POLL = "poll"
+# Texte long (Threads) : un texte et options.long_text, jusqu'à 10 000 caractères joints au post.
+POST_KIND_LONG_TEXT = "long_text"
 POST_KINDS = (POST_KIND_VIDEO, POST_KIND_IMAGE, POST_KIND_TEXT, POST_KIND_CAROUSEL, POST_KIND_STORY, POST_KIND_AUDIO,
-              POST_KIND_POLL)
+              POST_KIND_POLL, POST_KIND_LONG_TEXT)
 # Natures publiées sans fichier.
-TEXT_POST_KINDS = (POST_KIND_TEXT, POST_KIND_POLL)
+TEXT_POST_KINDS = (POST_KIND_TEXT, POST_KIND_POLL, POST_KIND_LONG_TEXT)
 # Plateformes qui acceptent chaque nature de publication (les autres : vidéo seulement).
 # Littéral gardé (même raison que PLATFORMS) ; égalité avec platforms.kind_platforms() vérifiée par les tests.
 KIND_PLATFORMS = {
@@ -82,6 +84,7 @@ KIND_PLATFORMS = {
     POST_KIND_STORY: ("instagram", "facebook"),
     POST_KIND_AUDIO: ("podcast",),
     POST_KIND_POLL: ("threads",),
+    POST_KIND_LONG_TEXT: ("threads",),
 }
 
 # Cible : DRAFT (vidéo pas encore reçue), SCHEDULED (attend son heure),

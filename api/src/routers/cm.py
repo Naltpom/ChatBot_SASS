@@ -332,6 +332,7 @@ async def config(db: AsyncSession = Depends(get_db), user: User = Depends(get_cm
         "threads_image_max_bytes": th.MAX_IMAGE_SIZE,
         "threads_carousel_max": th.CAROUSEL_MAX,
         "threads_poll_choices_max": th.POLL_CHOICES_MAX,
+        "threads_long_text_max": th.LONG_TEXT_MAX,
         "facebook_description_max": fb.DESCRIPTION_MAX,
         "facebook_reel_max_sec": fb.REEL_MAX_SEC,
         "facebook_image_max_bytes": fb.MAX_IMAGE_SIZE,
