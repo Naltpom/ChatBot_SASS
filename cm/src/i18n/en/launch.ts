@@ -45,7 +45,6 @@ const EN: Record<string, string> = {
   'dans {h} h {m}': 'in {h} h {m}',
   'Vos publications programmées partent quand même à l’heure.': 'Your scheduled posts still go out on time.',
   'Rien n’est perdu : vos comptes, vos vidéos et vos réglages vous attendent.': 'Nothing is lost: your accounts, videos and settings are waiting for you.',
-  'Vérification…': 'Checking…',
 
   // Accueil et inscription en bêta privée
   'Rejoindre la bêta privée': 'Join the private beta',
@@ -236,5 +235,24 @@ const EN: Record<string, string> = {
   'Ton compte Chapote ({apps}) marche aussi ici. Chapote CM est en bêta privée : rejoins-la pour y avoir accès.': 'Your Chapote account ({apps}) works here too. Chapote CM is in private beta: join it to get access.',
   'Ton compte Chapote (chapote.fr, music) marche aussi ici.': 'Your Chapote account (chapote.fr, music) works here too.',
   'Se connecter avec mon compte Chapote': 'Sign in with my Chapote account',
+  // Adresse e-mail à confirmer
+  'Confirme ton e-mail': 'Confirm your email',
+  'Un lien de confirmation est parti à {email}. Ouvre-le pour recevoir ton ticket et ton numéro sur la liste d’attente.': 'A confirmation link was sent to {email}. Open it to get your ticket and your number on the waiting list.',
+  'Tu peux répondre au questionnaire en attendant.': 'You can answer the questionnaire in the meantime.',
+  'J’ai confirmé': 'I’ve confirmed',
+  'Renvoyer le lien': 'Resend the link',
+  'Lien envoyé': 'Link sent',
+  'L’envoi n’a pas marché. Réessaie dans un instant.': 'Sending didn’t work. Try again in a moment.',
+  'Ton adresse n’est pas encore confirmée. Ouvre le lien du mail, puis réessaie.': 'Your address isn’t confirmed yet. Open the link in the email, then try again.',
+  'Ton numéro arrive dès que ton e-mail est confirmé': 'Your number comes as soon as your email is confirmed',
+  // Administration de la liste d'attente : méthode d'inscription et adresse confirmée
+  'Google': 'Google',
+  'Apple': 'Apple',
+  'Confirmé': 'Confirmed',
+  'Non confirmé': 'Not confirmed',
+  'Méthode d’inscription': 'Sign-up method',
+  'Adresse e-mail': 'Email address',
+  'Adresses e-mail non confirmées': 'Unconfirmed email addresses',
+  'Comptées à part : les autres chiffres ne comptent que les adresses confirmées.': 'Counted separately: the other figures only count confirmed addresses.',
 }
 export default EN
