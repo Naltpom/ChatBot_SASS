@@ -464,12 +464,12 @@ class PlatformAdapter(ABC):
         raise NotImplementedError(f"{self.name} : réponse privée non prise en charge")
 
     # ---- Messages privés (Instagram, Facebook) ------------------------------------------------------------
-    # Contrat commun (routers/cm_inbox) : le routeur garde le contrôle d'accès (404 « Compte introuvable »,
-    # `adapter.model`), `cm_access.require*`, la limite de débit (`reply_limiter`, AVANT dm_send), le jeton des
-    # lectures (`_dm_token` : valid_token, ReconnectRequired des plateformes DM -> 409), la conversion des erreurs
-    # de lecture (scope_missing -> pending(dm_pending_code), autres -> 502), `ig_live.seen_at` si
-    # `dm_read_receipts`, et la forme JSON des réponses. dm_send prend SON jeton lui-même : le routeur
-    # n'appelle pas `_dm_token` avant (sinon valid_token tourne deux fois et peut marquer/commiter needs_reconnect).
+    # Contrat commun (routers/cm_inbox) : services/cm_inbox_messages fait les gardes (404 « Compte introuvable » sur
+    # `adapter.model`, `cm_access.require*`, limite de débit `reply_limiter` AVANT dm_send) ; le routeur garde le jeton
+    # des lectures (`_dm_token` : valid_token, ReconnectRequired des plateformes DM -> 409), la conversion des erreurs
+    # de lecture (scope_missing -> pending(dm_pending_code), autres -> 502), `ig_live.seen_at` si `dm_read_receipts`, et
+    # la forme JSON des réponses. dm_send prend SON jeton lui-même : le routeur n'appelle pas `_dm_token` avant (sinon
+    # valid_token tourne deux fois et peut marquer/commiter needs_reconnect).
 
     def dm_check(self, acc) -> None:
         """Lève cm_inbox.pending(...) si les messages ne sont pas lisibles pour ce compte."""

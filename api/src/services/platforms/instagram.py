@@ -18,8 +18,8 @@ Code repris tel quel (mêmes appels, mêmes messages, même ordre des contrôles
   partie Instagram de `refresh_instagram_tokens`, filtre Instagram de `sync_due` ;
 - cm_inbox : branches instagram de `capabilities` (ancien défaut), `comment_out` (profil, ig.me), `_is_own`,
   `_sync_video`, `_token`, `act` (répondre, masquer, réponse privée), `unhide` ;
-- routers/cm_inbox (messages privés) : partie Instagram de `_dm_account`, `_me`, `_live_ids`, `conversations`,
-  `conversation`, `wait_messages` (abonnement), `send` ;
+- routers/cm_inbox (messages privés) : partie Instagram de `_me`, `_live_ids`, `conversations`, `conversation`,
+  `wait_messages` (abonnement), `send` ; services/cm_inbox_messages : partie Instagram de `dm_account` ;
 - routers/cm : `_meta_user_id` (signed_request vérifié avec la clé de l'app Instagram, via cm_oauth.signed_user),
   `instagram_webhook_verify` (jeton), `_revoke_ig_user` (profil effacé, publications à venir annulées),
   `remove_instagram` (avertissement, mode API seulement) ;
@@ -761,7 +761,7 @@ class Adapter(PlatformAdapter):
 
     # ---- Messages privés (routers/cm_inbox) ---------------------------------------------------------------
     def dm_check(self, acc) -> None:
-        # Partie Instagram de routers/cm_inbox._dm_account (après le contrôle d'accès 404 resté dans le routeur).
+        # Partie Instagram de services/cm_inbox_messages.dm_account (après le contrôle d'accès 404 de `account`).
         from src.services import cm_inbox
         if acc.mode == IG_MODE_ROUTINE:
             raise cm_inbox.pending("routine_dm")
@@ -787,11 +787,11 @@ class Adapter(PlatformAdapter):
 
     async def dm_send(self, db, acc, conversation_id: str, recipient_id: str, text: str,
                       attachment: Optional[dict] = None) -> str:
-        """Partie Instagram de routers/cm_inbox.send, après la limite de débit (restée dans le routeur).
+        """Partie Instagram de routers/cm_inbox.send, après les gardes de services/cm_inbox_messages.dm_sender.
         Jeton comme `_dm_token` et Facebook (à reconnecter -> 409, hors try d'envoi) ; `ig.conversation_messages`
         HORS try (erreurs non converties) ; fenêtre de 24 h -> 409 `dm_window_closed`, erreur d'envoi -> 502
         `platform_error` (avec l'explication « demande de message » sauf codes listés). `attachment` : {type: image|file,
-        url} au lieu du texte. Signal ig_live.mark après l'envoi, comme avant (autres onglets / appareils ouverts)."""
+        url} au lieu du texte. Signal ig_live.mark après l'envoi (autres onglets / appareils ouverts)."""
         from src.services import cm_inbox
         try:
             token = await ig.valid_token(db, acc)
