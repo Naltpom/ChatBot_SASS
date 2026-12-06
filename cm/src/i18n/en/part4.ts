@@ -198,6 +198,23 @@ const EN: Record<string, string> = {
   'Réponse d’Apple inattendue : réessayez.': 'Unexpected response from Apple: try again.',
   'Connexion avec Apple impossible : réessayez ou utilisez votre e-mail.': 'Couldn’t sign in with Apple: try again or use your email.',
 
+  // Anti-robot de l'inscription par e-mail
+  'Vérification en cours…': 'Verification in progress…',
+  'La vérification anti-robot a échoué. Réessaie.': 'The anti-bot check failed. Try again.',
+  'Inscription bloquée par la protection anti-robot. Attends quelques secondes et réessaie.': 'Sign-up blocked by the anti-bot protection. Wait a few seconds and try again.',
+  'La vérification anti-robot ne s’est pas chargée. Recharge la page.': 'The anti-bot check didn’t load. Reload the page.',
+  // Confirmation de l'adresse e-mail (/confirmer-email)
+  'Confirmation en cours…': 'Confirming…',
+  'Ce lien est incomplet : ouvre le lien du mail en entier, ou copie-le dans la barre d’adresse.': 'This link is incomplete: open the full link from the email, or paste it into the address bar.',
+  'Le serveur ne répond pas. Réessaie dans un instant.': 'The server isn’t responding. Try again in a moment.',
+  'C’est fait : ton adresse e-mail est confirmée.': 'Done: your email address is confirmed.',
+  'Voir ma place sur la liste d’attente': 'See my spot on the waiting list',
+  'Ouvrir le planning': 'Open the schedule',
+  'Ton adresse e-mail est déjà confirmée.': 'Your email address is already confirmed.',
+  'Ce lien de confirmation n’est plus valable (expiré, déjà remplacé, ou adresse changée depuis).': 'This confirmation link is no longer valid (expired, replaced by a newer one, or the address has changed since).',
+  'Connecte-toi pour recevoir un nouveau lien.': 'Sign in to get a new link.',
+  'Nouveau lien envoyé à {email}. Pense à regarder les indésirables.': 'New link sent to {email}. Remember to check your spam folder.',
+  'Renvoyer le lien de confirmation': 'Resend the confirmation link',
   // Donner mon avis (sans compte)
   'Adresse incomplète (ex. vous@exemple.fr).': 'Incomplete address (e.g. you@example.com).',
   'Écrivez votre message.': 'Write your message.',
