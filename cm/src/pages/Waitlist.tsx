@@ -334,13 +334,14 @@ export default function Waitlist() {
   const quiet = useRef(false)                                  // changement d'écran après un choix : le pop suffit
   // Chrono : repris de l'API ; revenir sur une demande commencée compte comme une pause.
   const chrono = useRef<Chrono>(newChrono(entry))
-  const [, setTick] = useState(0)
+  const [elapsedMs, setElapsedMs] = useState(() => newChrono(entry).elapsed())
 
   // La session peut arriver après le premier rendu : on part de la ligne de l'API une seule fois.
   useEffect(() => {
     if (init.current || !entry) return
     init.current = true
     chrono.current = newChrono(entry)
+    setElapsedMs(chrono.current.elapsed())
     setD(fromEntry(entry))
     setView(entry.filled_at ? 'ticket' : resumeScreen(entry.step))
     setFurthest(entry.filled_at ? STEP_DONE : entry.step || 0)
@@ -359,16 +360,17 @@ export default function Waitlist() {
   useEffect(() => {
     if (live) chrono.current.enter(view as Screen, dir === 'back')
     else chrono.current.pause()
+    setElapsedMs(chrono.current.elapsed())
   }, [view, live]) // eslint-disable-line react-hooks/exhaustive-deps -- dir, posé avec view au même changement d'écran, est lu à ce moment
   useEffect(() => {
     if (!live || view === 'intro') return
-    const h = window.setInterval(() => setTick(x => x + 1), 250)
+    const h = window.setInterval(() => setElapsedMs(chrono.current.elapsed()), 250)
     return () => window.clearInterval(h)
   }, [live, view])
   // Onglet caché ou page quittée : pause, et le chrono part à l'API (même si l'onglet se ferme) ; au retour, il reprend.
   useEffect(() => {
     if (!live) return
-    const away = () => { chrono.current.pause(); void sendTiming(chrono.current.snapshot(), true) }
+    const away = () => { chrono.current.pause(); setElapsedMs(chrono.current.elapsed()); void sendTiming(chrono.current.snapshot(), true) }
     const vis = () => { if (document.visibilityState === 'hidden') away(); else chrono.current.resume() }
     document.addEventListener('visibilitychange', vis)
     window.addEventListener('pagehide', away)
@@ -513,6 +515,7 @@ export default function Waitlist() {
     try {
       await leaveWaitlist(); await reloadLaunch()
       chrono.current = new Chrono(null)
+      setElapsedMs(0)
       setD({ ...EMPTY, notify: false, nets: defaultRows() }); setFurthest(0); setSaved(false); setCelebrate(false); setEditing(false); goTo('intro', true)
     } catch (x) { setErr((x as ApiError).message) }
   }
@@ -640,7 +643,7 @@ export default function Waitlist() {
     if (view === 'networks' && !checkNets()) return
     void next()
   }
-  const left = countdown(chrono.current.elapsed())
+  const left = countdown(elapsedMs)
 
   const tiles = <K extends string>(list: [K, string][], value: K | null, k: 'role' | 'accounts' | 'price', big = false, icons?: Record<string, ReactNode>) => (
     <div className={`wz-opts${big ? ' big' : ''}`} role="radiogroup" aria-labelledby="wz-q">

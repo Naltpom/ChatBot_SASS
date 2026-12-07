@@ -18,6 +18,7 @@ import { confirmDialog } from '../components/confirm'
 import { fmtDateTime, fmtDuration, toLocalInput } from '../format'
 import { mediaPreview } from '../core/planning-actions.ts'
 import { useLoad, useRole, useSession } from '../session'
+import { useNow } from '../hooks'
 import { t } from '../i18n'
 
 function Card({ p, onDismiss, canEdit }: { p: Proposal; onDismiss: () => void; canEdit: boolean }) {
@@ -144,9 +145,9 @@ function DraftVideoThumb({ id, onFailed }: { id: number; onFailed: (failed: bool
 
 /** Un brouillon à moi : miniature (vidéo : lecture plein écran), titre, comptes, heure prévue ; Télécharger la vidéo ;
  *  Programmer / Supprimer. */
-function MyDraft({ p, canEdit, onSchedule, onDelete }: { p: Post; canEdit: boolean; onSchedule: () => void; onDelete: () => void }) {
+function MyDraft({ p, now, canEdit, onSchedule, onDelete }: { p: Post; now: number; canEdit: boolean; onSchedule: () => void; onDelete: () => void }) {
   const first = p.targets.map(x => x.scheduled_at).sort()[0]
-  const past = first ? new Date(first).getTime() < Date.now() : false
+  const past = first ? new Date(first).getTime() < now : false
   const isVideo = mediaPreview({ kind: p.kind ?? 'video' }).playable
   const stream = `/api/cm/posts/${p.id}/video`
   const [failed, setFailed] = useState(false)
@@ -177,6 +178,7 @@ function MyDraft({ p, canEdit, onSchedule, onDelete }: { p: Post; canEdit: boole
 }
 
 export default function Drafts() {
+  const now = useNow(30_000)
   const { scope } = useSession()
   const { canEdit } = useRole()
   const [hidden, setHidden] = useState<number[]>([])
@@ -235,7 +237,7 @@ export default function Drafts() {
         <section className="col" style={{ gap: 12 }} aria-labelledby="drafts-mine">
           {proposalsShown && <h2 id="drafts-mine" className="section-title">{t('Mes brouillons')}</h2>}
           {myItems.map(p => (
-            <MyDraft key={p.id} p={p} canEdit={canEdit && p.targets.every(x => canEditAccount(x.platform, x.account_id))}
+            <MyDraft key={p.id} p={p} now={now} canEdit={canEdit && p.targets.every(x => canEditAccount(x.platform, x.account_id))}
                      onSchedule={() => setScheduling(p)} onDelete={() => removeDraft(p)} />
           ))}
         </section>

@@ -21,7 +21,7 @@ import { MoreMenu } from '../components/CommentCard'
 import { SearchBox } from '../components/list'
 import { short } from '../format'
 import { useLoad, useSession } from '../session'
-import { useChangedOrMount } from '../hooks'
+import { useChangedOrMount, useNow } from '../hooks'
 import { t } from '../i18n'
 import {
   accountKey, addChoices, applyFilter, bulkTargets, canReconnectAccount, connectEnabled, connectsByForm, filterChips, initiallyOpen, isDisconnected, listTools, parseAccountKey, problemOf, sectionsOf, sectionState,
@@ -488,6 +488,7 @@ function TodoBlock({ accounts, transfers, requests, busy, highlight, onOpen, onR
 }) {
   const [dispute, setDispute] = useState<AccountRequest | null>(null)
   const [batch, setBatch] = useState<'reconnect' | 'permissions' | null>(null)
+  const now = useNow(30_000)
   useEffect(() => {
     if (highlight && requests) document.querySelector(`#${CSS.escape(`req-${highlight}`)}`)?.scrollIntoView({ block: 'center' })
   }, [highlight, requests])
@@ -496,7 +497,7 @@ function TodoBlock({ accounts, transfers, requests, busy, highlight, onOpen, onR
   const inR = requests?.incoming || []
   const outT = transfers?.outgoing || []
   // Réponses récentes à mes demandes (7 jours), et celles encore en attente.
-  const outR = (requests?.outgoing || []).filter(r => r.status === 'pending' || r.can_dispute || Date.now() - Date.parse(r.created_at) < 7 * 864e5)
+  const outR = (requests?.outgoing || []).filter(r => r.status === 'pending' || r.can_dispute || now - Date.parse(r.created_at) < 7 * 864e5)
   if (!problems.length && !inT.length && !inR.length && !outT.length && !outR.length) return null
   const nameOf = (x: { account_name: string | null; platform: Platform }) => `${x.account_name || t('Compte')} (${PLATFORM_LABEL[x.platform]})`
   const who = (r: AccountRequest) => r.requester?.name || r.requester?.email || t('Quelqu’un')
