@@ -120,4 +120,6 @@ d'événements que le site, pour le bilan quotidien de la routine.
 - `src/app/` : écrans (expo-router). Onglets : Planning, Commentaires, + Publier, Stats, Bibliothèque.
 - `src/lib/` : API (copie des appels du site), session, connexion, envoi en morceaux, notifications.
 - `src/ui/` : thème clair / sombre (couleurs du site, réglage dans l'app), composants communs.
+- Listes longues : `List` de `src/ui/list.tsx`, sur `@shopify/flash-list` v2, paquet en JavaScript seul (aucun code
+  natif) : passe par une mise à jour OTA, sans build pour les stores.
 - `src/features/` : composants et logique propres à chaque partie, avec leurs tests.

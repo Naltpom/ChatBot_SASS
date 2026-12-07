@@ -32,7 +32,7 @@ export type ListState<S extends string> = ReturnType<typeof useListState<S>>
 
 /**
  * Liste paginée par curseur (en-tête X-Next-Cursor) : première page par le cache de `useLoad`,
- * suivantes avec `more()` (FlatList onEndReached). `reload()` repart de la première page.
+ * suivantes avec `more()` (onEndReached de la liste). `reload()` repart de la première page.
  */
 export function usePages<T>(load: (scope: Scope, cursor: string | null) => Promise<Page<T>>, deps: unknown[], key: string) {
   const { scope } = useSession()

@@ -62,10 +62,10 @@ ESLint (configuration plate) : `cm/eslint.config.js` et `mobile/eslint.config.mj
 - Score d'une grille = (adoptés + 0,5 × partiels) / nombre de points, arrondi à l'entier.
 - Mesuré sur `cm/src` et `mobile/src` hors `core/` (copies générées de `shared/cm-core`).
 
-| grille | adoptés | partiels | absents | score sur e53131d1 |
+| grille | adoptés | partiels | absents | score sur 2666f05e |
 |---|---|---|---|---|
 | site (31) | 24 | 3 | 4 | 82 % |
-| app (10) | 9 | 1 | 0 | 95 % |
+| app (10) | 10 | 0 | 0 | 100 % |
 
 ## 4. Grille du site (cm/)
 
@@ -170,7 +170,7 @@ balise, repli présent, usage justifié).
 | A04 | Composants fonctions | Faire : composants fonctions et hooks. Ne pas faire : `class … extends Component` (une limite d'erreur passe par celle d'Expo Router). | [react.dev](https://react.dev/reference/react/Component) | mesure | adopté |
 | A05 | TypeScript strict | Faire : `"strict": true` dans `mobile/tsconfig.json`. Ne pas faire : le retirer ou désactiver une de ses options. | [TypeScript](https://www.typescriptlang.org/tsconfig/#strict) | mesure, `npm run typecheck`, relecture (aucune option de `strict` désactivée) | adopté |
 | A06 | Animations | Faire : `react-native-reanimated` (animations sur le fil UI). Ne pas faire : `Animated` de `react-native`. | [Reanimated](https://docs.swmansion.com/react-native-reanimated/), [Callstack](https://github.com/callstackincubator/agent-skills) | `no-restricted-imports`, mesure | adopté |
-| A07 | Listes longues | Faire : liste recyclée (FlashList ou LegendList ; l'ajout de la dépendance se décide avec Nathan dans le lot qui l'introduit). Ne pas faire : `ScrollView` + `map` sur une liste longue ; `FlatList` pour une liste longue. | [FlashList](https://shopify.github.io/flash-list/), [LegendList](https://legendapp.com/open-source/list/), [Callstack](https://github.com/callstackincubator/agent-skills) | mesure, relecture | partiel |
+| A07 | Listes longues | Faire : `List` de `mobile/src/ui/list.tsx` (FlashList v2, liste recyclée) pour toute liste de données ; règles de cellule au §8.2. Ne pas faire : `FlatList`, `SectionList`, `VirtualizedList` de react-native ; `ScrollView` + `map` sur une liste longue. | [FlashList](https://shopify.github.io/flash-list/), [Callstack](https://github.com/callstackincubator/agent-skills) | mesure, relecture | adopté |
 | A08 | Pas de `any` | Faire : type précis, `unknown` réduit par un garde de type (`catch (e)` sans annotation). Ne pas faire : `any`, `as any`, `catch (e: any)`. | [typescript-eslint](https://typescript-eslint.io/rules/no-explicit-any/), [CONVENTIONS](CONVENTIONS.md#typescript-et-react-site-et-app) | `@typescript-eslint/no-explicit-any`, mesure | adopté |
 | A09 | Pas de `forwardRef` | Faire : React 19, `ref` passée comme une prop. Ne pas faire : `forwardRef` / `React.forwardRef`. | [React 19 : ref comme prop](https://react.dev/blog/2024/12/05/react-19#ref-as-a-prop), [react.dev](https://react.dev/reference/react/forwardRef) | `no-restricted-syntax`, mesure | adopté |
 | A10 | Scripts de WebView modernes | Faire : `const`/`let`, fonctions fléchées dans les scripts injectés dans une WebView (WebView système à jour). Ne pas faire : `var`, style ES5. | [MDN let](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Statements/let), [react-native-webview](https://github.com/react-native-webview/react-native-webview/blob/master/docs/Guide.md) | mesure (le lint ne voit pas l'intérieur des chaînes) | adopté |
@@ -188,16 +188,16 @@ défaut (`import RN, { … } from 'react-native'`) ; `type X` et `X as Y` compte
 s'applique à chacun de ces noms. Un import par défaut ou en espace de noms (`import RN from`, `import * as RN from`) est
 lu aussi : ses usages `RN.X` comptent pour X. Dépendances = `dependencies` + `devDependencies` de `mobile/package.json`.
 
-Comptes sur ad34ca00 entre crochets.
+Comptes sur 2666f05e entre crochets.
 
 - **A01** — majeure d'`expo` ≥ 58, majeure de `react` ≥ 19 et version de `react-native` ≥ 0.88 : adopté ; majeure d'`expo` = 57 : partiel ; sinon absent. Seuils remontés dans ce document à chaque nouveau SDK Expo. [~58.0.26, 19.3.0, 0.88.1]
-- **A02** remplacement — M : `<Pressable\b` [138] ; A : noms importés de react-native qui commencent par `Touchable` [0]
-- **A03** remplacement — M : `from\s*['"]expo-image['"]` [18] ; A : nom `Image` importé de react-native [0]
+- **A02** remplacement — M : `<Pressable\b` [144] ; A : noms importés de react-native qui commencent par `Touchable` [0]
+- **A03** remplacement — M : `from\s*['"]expo-image['"]` [19] ; A : nom `Image` importé de react-native [0]
 - **A04** interdit — A : `\bextends\s+(?:React\.)?(?:Pure)?Component\b` [0]
 - **A05** — `compilerOptions.strict` vaut `true` dans `mobile/tsconfig.json`, lu en JSONC (commentaires et virgules finales
   tolérés) : adopté ; sinon absent ; fichier illisible : erreur du script [true]
 - **A06** — A : nom `Animated` importé de react-native [0] ; adopté si A = 0 ; partiel si A ≥ 1 et `react-native-reanimated` dans les dépendances [oui] ; absent sinon
-- **A07** — A : noms `FlatList`, `SectionList`, `VirtualizedList` importés de react-native [10] ; M : `from\s*['"](?:@shopify/flash-list|@legendapp/list)['"]` [0] ; adopté si A = 0 et M ≥ 1 ; partiel si A ≥ 1 ; absent si A = 0 et M = 0
+- **A07** — A : noms `FlatList`, `SectionList`, `VirtualizedList` importés de react-native [0] ; M : `from\s*['"](?:@shopify/flash-list|@legendapp/list)['"]` [2] ; adopté si A = 0 et M ≥ 1 ; partiel si A ≥ 1 ; absent si A = 0 et M = 0
 - **A08** interdit — A : `:\s*any\b|\bas\s+any\b|<any>|\bany\[\]` [0]
 - **A09** interdit — A : `\bforwardRef\b` [0]
 - **A10** — A : `\bvar\s+[\w$]` [0] (le lint interdit `var` dans le code mais ne lit pas les scripts injectés en chaîne) ; adopté si A = 0, partiel si 1 ≤ A ≤ 9, absent si A ≥ 10
@@ -305,6 +305,19 @@ se jouent quel que soit le réglage système de mouvement réduit. Ressort : `ma
 `bounciness`/`speed` se convertit par les formules de `SpringConfig.js` de react-native). Fin d'animation : le rappel
 appelle le code JS par `scheduleOnRN` de react-native-worklets, sans tester `finished`. Boucle `withRepeat(…, -1)` d'un
 composant qui reste monté : arrêtée par `cancelAnimation` à la fin de son usage et dans le nettoyage de son effet.
+
+Liste (app) : toute liste de données passe par `List` de `mobile/src/ui/list.tsx` (FlashList v2 de
+`@shopify/flash-list`, sans maintien de position, défilement retrouvé au retour sur l'écran), jamais par `FlatList`.
+Props à ne pas poser (FlatList ou FlashList v1) : `estimatedItemSize`, `columnWrapperStyle`, `initialNumToRender`,
+`windowSize`, `removeClippedSubviews`. Plusieurs sortes de lignes (en-tête de groupe, carte) : `getItemType`. La liste
+recycle ses cellules : `recyclingKey` sur l'`Image` d'expo-image, sinon l'image de la ligne précédente reste affichée
+pendant le chargement ; état local d'une cellule en `useRecyclingState(…, [id])` de `@shopify/flash-list`, ou remonté
+dans l'écran et rangé par id s'il doit survivre à la sortie de la cellule (réponse en cours : `useCommentDrafts` de
+`mobile/src/features/insights/CommentCard.tsx`) ; jamais de `key` posée dans `renderItem`, qui démonte la cellule au
+lieu de la recycler. `gap` du conteneur ignoré : espacement par marge ou padding de la cellule (grille à deux colonnes :
+padding du côté intérieur de chaque colonne), séparateur par `CellDivider` dans la cellule (même hauteur sur la
+dernière ligne). Liste dans une feuille qui suit la hauteur de son contenu : `style={{ flex: -1 }}` (FlashList pose
+`flex: 1` sur sa vue), avec un `minHeight` si la feuille peut se remplir.
 
 Faux positif prouvé du React Compiler sur un appel impur exécuté seulement dans un gestionnaire : fonction de module
 appelée dans ce gestionnaire, jamais au rendu. Ne s'étend pas à une lecture au rendu : la fonction de module la
