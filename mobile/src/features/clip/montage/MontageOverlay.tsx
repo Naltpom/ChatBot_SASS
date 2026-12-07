@@ -1,10 +1,13 @@
-// Couche posée sur l'aperçu dans l'onglet Montage. Sur la source : cadre fixe à glisser, cible à toucher, zones prises
-// des calques, tracés (rectangle, main levée) et éléments repérés. Sur le rendu : place du calque choisi.
+// Couche posée sur l'aperçu dans l'onglet Montage. Sur la source : cadre du rendu à l'instant lu (en pointillés s'il
+// n'est qu'indicatif), fixe à glisser, cible à toucher, zones prises des calques, tracés (rectangle, main levée) et
+// éléments repérés ; en vue « Clip créé », cadre et zones vraiment prises, sans réglage. Sur le rendu : place du calque
+// choisi.
 import { useLayoutEffect, useRef, useState } from 'react'
 import { Pressable, View } from 'react-native'
 import { GestureDetector, useCompetingGestures, usePanGesture, useTapGesture } from 'react-native-gesture-handler'
 import Svg, { Polyline, Rect } from 'react-native-svg'
-import { boxDrawn, cropBox, drawBox, lassoLayer, newLayer, srcAspect, srcAt, trackPatch } from '../../../core/clip-compose.ts'
+import { boxDrawn, drawBox, lassoLayer, newLayer, srcAspect, srcAt, trackPatch } from '../../../core/clip-compose.ts'
+import { sourceCropBox, takenZones } from '../../../core/clip-frame-plan.ts'
 import type { Box, Candidate, Composition } from '../../../core/clip.ts'
 import { t } from '../../../lib/i18n'
 import { Txt } from '../../../ui/kit'
@@ -17,8 +20,6 @@ import {
   type Area,
 } from './gesture-logic'
 
-/** Le cadre 9:16 ne se montre que sur une source plus large que haute. */
-const WIDE_SOURCE = 0.75
 const TARGET_DOT = 22
 const DIM = 'rgba(0,0,0,0.45)'
 
@@ -62,7 +63,7 @@ export function MontageOverlay(p: MontageOverlayProps) {
   )
 }
 
-const editableOf = (p: MontageProps) => !p.readOnly && !p.locked
+const editableOf = (p: MontageProps) => !p.readOnly && !p.locked && !p.rendered
 
 function Hint({ text }: { text: string }) {
   return (
@@ -97,17 +98,20 @@ function SourceFrame({ p, area }: { p: MontageOverlayProps; area: Area }) {
     },
   })
   const gesture = useCompetingGestures(drag, tap)
-  const showCrop = p.clip.layout !== 'blur' && p.ratio >= WIDE_SOURCE
-  const crop = boxPx(cropBox(p.clip, p.ratio), area)
+  const shown = sourceCropBox(p.clip, p.t, p.ratio)
+  const crop = shown ? boxPx(shown.box, area) : null
   const target = track ? p.clip.target : undefined
   return (
     <GestureDetector gesture={gesture}>
       <View style={{ position: 'absolute', left: 0, top: 0, width: area.w, height: area.h }}>
-        {showCrop ? (
+        {shown && crop ? (
           <>
             <View pointerEvents="none" style={{ position: 'absolute', left: 0, top: 0, width: crop.left, height: area.h, backgroundColor: DIM }} />
             <View pointerEvents="none" style={{ position: 'absolute', left: crop.left + crop.width, top: 0, right: 0, height: area.h, backgroundColor: DIM }} />
-            <View pointerEvents="none" style={{ position: 'absolute', ...crop, borderWidth: 2, borderColor: fixed ? c.primary : '#ffffff' }} />
+            <View pointerEvents="none" style={{
+              position: 'absolute', ...crop, borderWidth: 2, borderColor: fixed && editable ? c.primary : '#ffffff',
+              borderStyle: shown.real ? 'solid' : 'dashed',
+            }} />
           </>
         ) : null}
         {target ? (
@@ -125,6 +129,19 @@ function SourceFrame({ p, area }: { p: MontageOverlayProps; area: Area }) {
 
 /** Calques sur la source : zones prises, tracé d'une nouvelle zone, éléments repérés. */
 function SourceLayers({ p, area }: { p: MontageOverlayProps; area: Area }) {
+  if (p.rendered) return <TakenLayers p={p} area={area} />
+  return <EditableLayers p={p} area={area} />
+}
+
+/** Vue « Clip créé » : zone que chaque calque prend à l'instant lu, zoom et suivi compris, sans réglage. */
+function TakenLayers({ p, area }: { p: MontageOverlayProps; area: Area }) {
+  return takenZones(p.clip, p.t, p.ratio).map(z => (
+    <BoxHandles key={z.id} box={z.box} area={area} label={z.name} shape={z.shape} tone="src" selected={z.id === p.layer}
+      disabled onSelect={() => {}} onChange={() => {}} onDragging={() => {}} />
+  ))
+}
+
+function EditableLayers({ p, area }: { p: MontageOverlayProps; area: Area }) {
   const editable = editableOf(p)
   const latest = useRef(p)
   useLayoutEffect(() => { latest.current = p })

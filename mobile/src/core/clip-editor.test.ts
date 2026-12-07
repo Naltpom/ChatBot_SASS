@@ -44,6 +44,16 @@ test('mergeServerClips : état de publication repris de chaque réponse', () => 
   assert.deepEqual(b.publication, none)
 })
 
+test('mergeServerClips : plan de cadrage du serveur repris sur un brouillon, jamais envoyé', () => {
+  const plan = { source: { w: 1920, h: 1080 }, kind: 'crop' as const, shots: [[0, 0.4]] as [number, number][],
+    settings: { start: 0, end: 30, layout: 'auto' as const, crop_x: null, target: null, composition: null, derush: null, cuts: null } }
+  const [a] = mergeServerClips([clip('c1', { title: 'local', hook: 'retouche' })], [clip('c1', { status: 'draft', frame_plan: plan })], new Set())
+  assert.deepEqual(a.frame_plan, plan); assert.equal(a.hook, 'retouche')
+  const [b] = mergeServerClips([a], [clip('c1', { status: 'draft' })], new Set())
+  assert.equal(b.frame_plan, undefined)
+  assert.equal('frame_plan' in payload(a), false)
+})
+
 test('payload : champs envoyés, nuls explicites', () => {
   const p = payload(clip('c1', { status: 'done', kpis: {}, composition: undefined, crop_x: 0.4 }))
   assert.deepEqual(Object.keys(p).sort(), ['caption', 'composition', 'crop_x', 'end', 'hashtags', 'hook', 'hook_top', 'id', 'layout',

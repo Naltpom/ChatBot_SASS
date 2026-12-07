@@ -1,8 +1,8 @@
-"""Modèles d'automatisation de Community : question sans réponse, réponse à un mot-clé, spam masqué. Les textes sont en
-français : la personne les modifie dans l'éditeur.
+"""Modèles d'automatisation de Community : question sans réponse, réponse à un mot-clé, spam masqué, réponse automatique
+aux messages privés. Les textes sont en français : la personne les modifie dans l'éditeur.
 
-La réponse à un mot-clé ne s'active qu'une fois ses mots et son texte choisis : aucune réponse proposée ne peut savoir
-ce que le compte promet à ceux qui écrivent ces mots."""
+La réponse à un mot-clé ne s'active qu'une fois ses mots et son texte choisis, la réponse aux messages privés qu'une
+fois son texte choisi : aucune réponse proposée ne peut savoir ce que le compte promet à ceux qui lui écrivent."""
 from __future__ import annotations
 
 from src.services import cm_bricks as b
@@ -58,5 +58,18 @@ b.template(
                         "« {{trigger.comment.text}} » "
                         "Réaffichez-le depuis la boîte de réception si c'est une erreur."}},
         ],
+    },
+)
+
+b.template(
+    "community.dm_autoreply", provider="community", jobs=("community_manager",),
+    title="Réponse automatique aux messages privés", title_en="Automatic reply to direct messages",
+    description="Quand un message privé arrive, répondre avec le texte choisi, une fois par personne et par 24 h.",
+    description_en="When a direct message arrives, reply with the chosen text, once per person every 24 h.",
+    gain="Les personnes qui vous écrivent savent que leur message est bien arrivé.",
+    gain_en="People who write to you know their message got through.",
+    definition={
+        "trigger": {"key": "community.dm.received", "version": 1, "params": {}},
+        "steps": [{"key": "community.dm.send", "version": 1, "params": {"text": b.to_fill()}}],
     },
 )

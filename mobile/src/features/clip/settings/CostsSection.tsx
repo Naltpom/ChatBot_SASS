@@ -4,7 +4,7 @@ import { Pressable, View } from 'react-native'
 import { MODEL_LABEL, fmtUsd, type CostUser, type Costs } from '../../../core/clip.ts'
 import { costUserLabel } from '../../../core/clip-access.ts'
 import { t } from '../../../lib/i18n'
-import { Card, H2, Icon, Msg, Row, Skeleton, Txt } from '../../../ui/kit'
+import { Card, Icon, Msg, Row, Skeleton, Txt } from '../../../ui/kit'
 import { radius, space, useTheme } from '../../../ui/theme'
 import { clipError, getCosts } from '../api'
 import { CostCard } from '../parts/CostCard'
@@ -24,7 +24,6 @@ export function CostsSection({ onOpenJob, reload }: { onOpenJob(id: string): voi
   const max = Math.max(0.000001, ...days.map(([, v]) => v))
   return (
     <Card style={{ gap: space.md }}>
-      <H2>{t('Dépenses IA (API Anthropic)')}</H2>
       {err ? <Msg kind="err">{err}</Msg> : null}
       {!costs && !err ? <Skeleton h={96} /> : null}
       {costs && !costs.total.calls ? <Txt small muted>{t('Aucun appel à Claude pour l’instant.')}</Txt> : null}

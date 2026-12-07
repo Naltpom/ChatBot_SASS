@@ -1,7 +1,7 @@
 // Géométrie et valeurs des pièces communes de Clip Maker (courbe d'audience, curseur, durées, programmation
 // automatique), sans interface.
 import { DURATIONS, durationIndex, type Clip, type Peak, type Source } from '../../../core/clip.ts'
-import { accountKey } from '../../../core/clip-jobs.ts'
+import { AUTO_PROBLEM, SERIES_PROBLEM, accountKey } from '../../../core/clip-jobs.ts'
 import type { Creator, CreatorInfo } from '../../../lib/api'
 
 /** Durée de référence de la courbe : celle donnée, sinon celle de la fiche, sinon la fin de la courbe. */
@@ -92,4 +92,18 @@ export function tiktokCreators<A extends { platform: string; id: number }>(chose
     else issues.push({ account: a, message: ci.message || null })
   }
   return { accounts, ready, issues, loading: accounts.some(a => !creators[a.id]) }
+}
+
+export type AutoProblemPlace = 'accounts' | 'range' | 'tiktok' | 'other'
+
+/** Problèmes de la programmation automatique rangés sous le contrôle à corriger : comptes, plage horaire, visibilité
+ *  TikTok ; le reste en bas de la section. */
+export function autoProblemsAt(problems: readonly string[]): Record<AutoProblemPlace, string[]> {
+  const out: Record<AutoProblemPlace, string[]> = { accounts: [], range: [], tiktok: [], other: [] }
+  for (const x of problems) {
+    const at: AutoProblemPlace = x === SERIES_PROBLEM.noAccount || x === SERIES_PROBLEM.spaces ? 'accounts'
+      : x === SERIES_PROBLEM.range ? 'range' : x === AUTO_PROBLEM.privacy ? 'tiktok' : 'other'
+    out[at].push(x)
+  }
+  return out
 }

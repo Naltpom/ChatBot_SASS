@@ -1,7 +1,8 @@
 // Props des composants de Clip Maker partagés entre écrans (types seulement).
 import type { ReactNode } from 'react'
 import type {
-  AutoSchedule, Candidate, Clip, CostSummary, Job, LaunchSettings, Options, Platform9x16, Source, Style, SuggestCost, Word,
+  AutoSchedule, Candidate, Clip, CostSummary, FramePlan, Job, LaunchSettings, Options, Platform9x16, Source, Style, SuggestCost,
+  Word,
 } from '../../core/clip.ts'
 import type { AutoPrefs } from '../../core/clip-jobs.ts'
 import type { Account } from '../../lib/api'
@@ -21,6 +22,8 @@ export interface OptionsFormProps {
   withInstructions?: boolean; source?: Source | null; jobId?: string; onCost?(c: SuggestCost): void; disabled?: boolean
   /** Case « Programmer automatiquement » (« Clips + montage » seulement). */
   auto?: AutoScheduleState
+  /** Section « Avancé » de la feuille de lancement (modèle, fichier de la vidéo), avec son résumé. */
+  advanced?: { summary: string; content: ReactNode }
 }
 /** Case « Programmer automatiquement » : préférences du téléphone, comptes vidéo qui peuvent publier (lus quand la case
  *  est cochée), créateurs TikTok des comptes choisis. `problems` : règles de clip-jobs (texte français, à traduire) ;
@@ -33,7 +36,12 @@ export interface AutoScheduleState {
   tz: string
   payload(): AutoSchedule | null
 }
-export interface ClipPlayerProps { jobId: string; clip: Clip; autoPlay?: boolean }
+export interface ClipPlayerProps {
+  jobId: string; clip: Clip; autoPlay?: boolean
+  /** Instant lu du MP4 (s) et lecture, environ dix fois par seconde et à chaque lecture ou pause. Lu à la création du
+   *  lecteur : à donner dès son affichage. */
+  onTime?(t: number, playing: boolean): void
+}
 /** MP4 (partager ou enregistrer dans la galerie) et HyperFrames. */
 export interface ClipFileButtonsProps { jobId: string; clip: Clip; disabled?: boolean }
 /** Curseur sans module natif ; `onRelease` : valeur au relâché (enregistrement). */
@@ -65,6 +73,11 @@ export interface PreviewProps {
   onFps?(fps: number): void
   /** Couche native posée sur l'aperçu (cadres, poignées, tracés). */
   overlay?(frame: PreviewFrame): ReactNode
+  /** Plan de cadrage rendu que l'image 9:16 suit ; null : image d'après les réglages ; absent : le plan du clip s'il
+   *  vaut encore (`validPlan`). */
+  plan?: FramePlan | null
+  /** Vidéo de l'aperçu sans son, quand un autre lecteur porte le son. */
+  muted?: boolean
 }
 
 // Onglets du studio
@@ -83,6 +96,8 @@ export interface MontageProps extends StudioTabProps {
   tool: MontageTool; setTool(t: MontageTool): void
   candidates: Candidate[]; setCandidates(c: Candidate[]): void
   note: string | null; setNote(n: string | null): void
+  /** Vue « Clip créé » : la source montrée suit le MP4, rien ne s'y règle. */
+  rendered: boolean
 }
 export interface MontageOverlayProps extends MontageProps { frame: PreviewFrame }
 export interface AiSheetProps { visible: boolean; onClose(): void; onSubmit(instructions: string): Promise<void>; busy: boolean; note?: string | null }

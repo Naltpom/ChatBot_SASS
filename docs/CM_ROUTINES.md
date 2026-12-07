@@ -798,14 +798,14 @@ authentification que le reste (cookie, ou `Authorization: Bearer <CM_SERVICE_TOK
 `CM_SERVICE_USER_EMAIL`) ; `org_id` facultatif comme ailleurs (section 0). Droits : lire = voir le compte ; écrire
 (B et C en envoi, D) = « Peut publier » ou Admin sur le compte (`require_account(edit)`), sinon 403 (partage en Lecture
 seule). Compte inconnu, déconnecté ou hors de mon périmètre : 404. Code : `routers/cm_inbox.py` (routes),
-`services/platforms/instagram.py` (`dm_lookup`, `dm_send_to`, `comment_own_media`), `services/instagram_service.py`
-(appels Graph) ; tests `api/tests/test_cm_dm_routine.py`.
+`services/cm_inbox_messages.py` (gardes), `services/platforms/instagram.py` (`dm_lookup`, `dm_send_to`,
+`comment_own_media`), `services/instagram_service.py` (appels Graph) ; tests `api/tests/test_cm_dm_routine.py`.
 
 **Sonde de déploiement (E)** : `GET /config` → `features.dm_routine: true` (toujours vrai une fois déployé ; absent =
 version d'avant, ne pas appeler les routes ci-dessous).
 
 **A. Auteur d'un commentaire** : chaque commentaire rendu par `GET /inbox/comments` et `GET /inbox/comments/{id}/thread`
-gagne `author_id` : l'id Instagram de la personne qui a écrit (IGSID, `from.id` de l'API ou `user_id` remonté par la
+porte `author_id` : l'id Instagram de la personne qui a écrit (IGSID, `from.id` de l'API ou `user_id` remonté par la
 routine), `null` s'il est inconnu. C'est l'id à passer en `user_id` / `recipient_id` ci-dessous.
 
 **B. Lire la conversation avec une personne** :
@@ -843,17 +843,17 @@ Instagram télécharge le fichier au lien donné, qui doit être public) → `20
 - Exactement l'un des deux, `text` (non vide) ou `attachment` : sinon `422` (aussi : lien non `https://`, autre type,
   `recipient_id` autre que des chiffres).
 - Pas besoin d'id de conversation : cm lit la conversation du compte avec la personne pour la fenêtre de 24 h. Fenêtre
-  fermée (dernier message de la personne il y a plus de 24 h, ou elle n'a jamais écrit) →
+  fermée (dernier message de la personne il y a 24 h ou plus, ou elle n'a jamais écrit) →
   `409 {"detail": {"code": "dm_window_closed", "message": "Instagram n'autorise une réponse que dans les 24 h …"}}`.
 - Même limite de débit que les réponses de la boîte (300 envois par heure et par tiroir, `rl:cmreply:`) → `429`.
 - Instagram refuse l'envoi (demande de message pas acceptée, personne indisponible, quota…) →
   `502 {"detail": {"code": "platform_error", "message"}}` ; mêmes `400` / `403` / `404` / `409 reconnect_required` que B.
 - `POST /inbox/conversations/{conversation_id}/send?account_id=` (envoi depuis une conversation, site et app) accepte le
-  même `attachment` : `text` devient facultatif, exactement l'un des deux (`422` sinon) ; pièce jointe sur Messenger
-  (`platform=facebook`) → `400 attachment_unsupported`. Sur cette route Instagram aussi, la fenêtre fermée est
-  désormais `409 {"detail": {"code": "dm_window_closed", "message"}}` et un refus d'Instagram
-  `502 {"detail": {"code": "platform_error", "message"}}` (avant : `detail` en simple texte, même message ; le site et
-  l'app lisent les deux formes) ; « Compte à reconnecter » reste un `409` en texte sur cette route.
+  même `attachment` : `text` est facultatif, exactement l'un des deux (`422` sinon) ; pièce jointe sur Messenger
+  (`platform=facebook`) → `400 attachment_unsupported`. Sur cette route Instagram aussi, la fenêtre fermée donne
+  `409 {"detail": {"code": "dm_window_closed", "message"}}` et un refus d'Instagram
+  `502 {"detail": {"code": "platform_error", "message"}}` ; « Compte à reconnecter » est un `409` en texte ; le site
+  et l'app acceptent aussi un `detail` en simple texte.
 
 **D. Commentaire d'appel sous sa propre publication** :
 `POST /inbox/media/comment?platform=instagram&account_id=<id>` `{"media_id": "<id Instagram du Reel>", "text": "…"
@@ -869,6 +869,13 @@ chiffres et `_` seulement (les ids Instagram sont numériques) → `422` sinon.
 - Compte géré par la routine (pas d'accès API) ou sans la permission « commentaires » → `403 permission_pending` ;
   jeton absent, expiré ou refusé par Meta → `409 reconnect_required` (comme B) ; texte vide → `422` ; même limite de
   débit que C (`429`).
+- Un commentaire d'appel peut aussi venir d'une automatisation de Chain Maker (`community.media.comment`, modèle
+  « Commentaire d'appel » : [CM_CHAIN_COMMUNITY.md](CM_CHAIN_COMMUNITY.md) §6 et §7), un seul par publication, toutes
+  automatisations confondues, réservé dans `cm_events` (`content.target.call_comment`). Cette route ne lit ni ne pose
+  cette réservation : elle commente même si une automatisation l'a déjà fait. Une automatisation qui passe après elle
+  voit son commentaire (enregistré comme écrit par le compte) et ne poste rien (`already_present`). Si les deux partent
+  en même temps, la publication porte deux commentaires d'appel : course acceptée. Ne pas activer le modèle sur un
+  compte où la routine commente déjà ses publications.
 
 **Déroulé type (partitions)** : `GET /inbox/comments?…` → commentaire « SHEET » avec `author_id` ;
 `GET /inbox/dm/lookup?…&user_id=<author_id>` → `can_write` et `follows` ; si `can_write` : `POST /inbox/dm/send` (texte,

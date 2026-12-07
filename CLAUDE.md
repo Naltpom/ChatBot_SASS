@@ -71,8 +71,8 @@ comme faite. Son numéro va dans la PR et les commits, jamais dans le code.
 
 ## Chaîne d'agents
 
-Agents de `.claude/agents/` : `feature` (cadrage), `taches` (découpage), `dev` (une tâche), `review` (relecture),
-`qa` (preuves), `correction` (points bloquants et importants), `release` (livraison). L'orchestrateur suit le skill
-`livraison` (`.claude/skills/livraison/SKILL.md`) : boucle dev → review → qa → correction jusqu'à review `APPROUVÉ`
-(aucun point bloquant ni important) et qa `PASSÉ` (ou `PARTIEL` accepté sous réserve, voir le skill), trois tours au
-plus, puis il rend la main.
+Agents de `.claude/agents/` : `cadrage` (périmètre, critères et lots), `dev` (un lot, puis ses corrections), `review`
+(relecture de la branche entière), `qa` (lancement réel à l'écran, facultatif). L'orchestrateur suit le skill
+`livraison` (`.claude/skills/livraison/SKILL.md`) : cadrage (sauf petite correction) → dev par lot, commité après ses
+contrôles → une review de la branche → corrections par dev, trois tours au plus → CI `ci-ok` verte → livraison par
+l'orchestrateur. Les tests ciblés tournent en local, la suite complète dans la CI.

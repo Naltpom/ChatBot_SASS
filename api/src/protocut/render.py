@@ -10,6 +10,7 @@ active, la commande ffmpeg ne change pas.
 """
 from __future__ import annotations
 
+import copy
 import json
 import subprocess
 import uuid
@@ -73,6 +74,16 @@ def make_proxy(src: Path, dest: Path, media: dict) -> None:
         tmp.replace(dest)
 
 
+FRAME_SETTINGS = ("start", "end", "layout", "crop_x", "target", "composition", "derush", "cuts")
+
+
+def frame_kind(layout: str, w: int, h: int, clip: Optional[dict] = None) -> str:
+    """Cadrage effectif du rendu : « compose » (calques), « whole » (vidéo entière sur fond flou), « crop »."""
+    if layout == "compose" and (clip or {}).get("composition"):
+        return "compose"
+    return "whole" if layout == "blur" or w / h < 0.75 else "crop"   # source déjà verticale ou presque : fond flou
+
+
 def video_filter(layout: str, src: Path, start: float, end: float, w: int, h: int, clip: Optional[dict] = None,
                  words: Optional[list[dict]] = None, kept: Optional[list[tuple[float, float]]] = None,
                  plan_out: Optional[dict] = None) -> tuple[str, list]:
@@ -83,7 +94,7 @@ def video_filter(layout: str, src: Path, start: float, end: float, w: int, h: in
     entière sur fond flou)."""
     W, H = config.OUT_W, config.OUT_H
     clip = clip or {}
-    if layout == "blur" or w / h < 0.75:   # source déjà verticale ou presque : fond flou
+    if frame_kind(layout, w, h) == "whole":
         return (f"[0:v]split=2[bg][fg];[bg]scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},"
                 f"boxblur=28:2,eq=brightness=-0.07[bgb];[fg]scale={W}:-2:flags=lanczos[fgs];"
                 f"[bgb][fgs]overlay=(W-w)/2:(H-h)/2,setsar=1[v0]"), []
@@ -124,11 +135,13 @@ def _audio(media: dict) -> list[str]:
 
 def frame_graph(layout: str, src: Path, start: float, end: float, media: dict, clip: dict, out_dir: Path,
                 words: Optional[list[dict]] = None, kept: Optional[list[tuple[float, float]]] = None,
-                plan_out: Optional[dict] = None) -> tuple[str, list, list[str]]:
-    """(graphe [0:v] → [v0], plans, entrées ffmpeg en plus) ; gardés dans frame.txt et frame_inputs.json pour refaire
-    la même image sans texte (HyperFrames). Mise en page par calques (`layout` « compose » + `clip.composition`) :
-    compose.build, les masques et bords PNG sont écrits dans out_dir. `words`, `kept` et `plan_out` : video_filter."""
-    if layout == "compose" and clip.get("composition"):
+                plan_out: Optional[dict] = None) -> tuple[str, list, list[str], str]:
+    """(graphe [0:v] → [v0], plans, entrées ffmpeg en plus, frame_kind) ; graphe et entrées gardés dans frame.txt et
+    frame_inputs.json pour refaire la même image sans texte (HyperFrames). Mise en page par calques (`layout`
+    « compose » + `clip.composition`) : compose.build, les masques et bords PNG sont écrits dans out_dir. `words`,
+    `kept` et `plan_out` : video_filter."""
+    kind = frame_kind(layout, media["width"], media["height"], clip)
+    if kind == "compose":
         extra, vf = compose.build(clip["composition"], media["width"], media["height"], start, end - start, out_dir)
         shots: list = []
     else:
@@ -136,14 +149,15 @@ def frame_graph(layout: str, src: Path, start: float, end: float, media: dict, c
         extra = []
     (out_dir / "frame.txt").write_text(vf, "utf-8")
     (out_dir / "frame_inputs.json").write_text(json.dumps(extra), "utf-8")
-    return vf, shots, extra
+    return vf, shots, extra, kind
 
 
 def render_clip(src: Path, out_dir: Path, clip: dict, words: list[dict], media: dict, source: dict,
                 style: str, layout: str, progress: Optional[Callable[[float, str], None]] = None) -> dict:
     """clip.mp4 (sous-titres et accroche brûlés) + poster.jpg. Le cadrage choisi est gardé (frame.txt) pour refaire
     à l'identique la version sans texte du projet HyperFrames, fabriquée seulement si on la demande. Cadrage
-    « speaker » : le plan de coupe est rendu dans `speaker_plan` (speaker.layout)."""
+    « speaker » : le plan de coupe est rendu dans `speaker_plan` (speaker.layout). Plan de cadrage réel dans
+    `frame_plan` (frame_plan)."""
     progress = progress or (lambda *_: None)
     out_dir.mkdir(parents=True, exist_ok=True)
     (out_dir / "hyperframes.zip").unlink(missing_ok=True)
@@ -162,9 +176,9 @@ def render_clip(src: Path, out_dir: Path, clip: dict, words: list[dict], media: 
     progress(0.05, "Cadrage")
     plan: dict = {}
 
-    def attempt(c: dict) -> list:
-        vf, shots, extra = frame_graph(layout, src, start, end, media, c, out_dir, source_words,
-                                       timeline["kept"] if timeline else None, plan)
+    def attempt(c: dict) -> tuple[list, str]:
+        vf, shots, extra, kind = frame_graph(layout, src, start, end, media, c, out_dir, source_words,
+                                             timeline["kept"] if timeline else None, plan)
         out_v, audio, final = "[v0]", _audio(media), dur
         if timeline:
             vf, outs = f"{vf};{timeline['graph']}", timeline["outs"]
@@ -175,27 +189,46 @@ def render_clip(src: Path, out_dir: Path, clip: dict, words: list[dict], media: 
         args = ["-ss", f"{start:.3f}", "-t", f"{dur:.3f}", "-i", str(src), *extra, "-filter_complex", graph,
                 "-map", "[vs]", *audio, *ENC, "-movflags", "+faststart", "clip.mp4"]
         run_ffmpeg(args, final, lambda p: progress(0.15 + 0.8 * p, "Rendu"), cwd=out_dir)
-        return shots
+        return shots, kind
 
+    fixed_size = False
     try:
-        shots = attempt(clip)
+        shots, kind = attempt(clip)
     except RenderError:
         # Suivi de taille (zoompan) refusé par cet ffmpeg : même montage, zone de taille fixe, plutôt qu'un clip raté.
         layers = (clip.get("composition") or {}).get("layers") or []
         if layout != "compose" or not any(l.get("follow_size") for l in layers):
             raise
         comp = {**clip["composition"], "layers": [{**l, "follow_size": False} for l in layers]}
-        shots = attempt({**clip, "composition": comp})
+        shots, kind = attempt({**clip, "composition": comp})
+        fixed_size = True
     progress(0.96, "Affiche")
     if timeline:
         dur = timeline["duration"]
     subprocess.run(["ffmpeg", "-y", "-nostdin", "-v", "error", "-ss", f"{min(1.2, dur / 2):.2f}", "-i", "clip.mp4",
                     "-frames:v", "1", "-vf", "scale=540:-2", "-q:v", "4", "poster.jpg"], cwd=out_dir, check=False)
     size = (out_dir / "clip.mp4").stat().st_size
-    res = {"file": "clip.mp4", "size": size, "shots": len(shots) or None, "words": len(cw)}
+    res = {"file": "clip.mp4", "size": size, "shots": len(shots) or None, "words": len(cw),
+           "frame_plan": frame_plan(clip, media, kind, shots, fixed_size, timeline["kept"] if timeline else None)}
     if layout == "speaker":
         res["speaker_plan"] = plan.get("speaker_plan") or {"persons": 0, "shots": []}
     return res
+
+
+def frame_plan(clip: dict, media: dict, kind: str, shots: list, fixed_size: bool,
+               kept: Optional[list[tuple[float, float]]]) -> dict:
+    """Cadrage réellement rendu, pour que l'éditeur montre sur la source ce que le clip garde (contrat :
+    docs/PROTO_CUT.md, « Plan de cadrage gardé sur le clip »). `settings` : réglages du clip reçu, avant le repli
+    taille fixe, comparés à ceux du clip en cours pour savoir si le plan vaut encore."""
+    plan: dict = {"source": {"w": int(media["width"]), "h": int(media["height"])}, "kind": kind}
+    if kind == "crop":
+        plan["shots"] = [[float(t), float(x)] for t, x in shots]
+    if kind == "compose" and fixed_size:
+        plan["fixed_size"] = True
+    if kept:
+        plan["kept"] = [[float(a), float(b)] for a, b in kept]
+    plan["settings"] = {k: copy.deepcopy(clip.get(k)) for k in FRAME_SETTINGS}
+    return plan
 
 
 def cut_timeline(clip: dict, src: Path, media: dict) -> Optional[dict]:

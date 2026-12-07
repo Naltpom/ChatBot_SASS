@@ -1,0 +1,169 @@
+/* Produit. Les couleurs d'app ne servent qu'aux pastilles : en texte, Content et Community passent sous 4,5:1 en
+   sombre. */
+.ta-pd {
+  padding-block: clamp(64px, 12vw, 120px);
+  h2 { font-size: clamp(38px, 10vw, 84px); }
+}
+.ta-pd-in { display: grid; gap: 44px; }
+.ta-pd-texte { display: grid; justify-items: start; gap: 20px; }
+.ta-pd-marque {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0;
+  font: 800 24px/1 var(--display);
+  letter-spacing: -0.035em;
+  svg { display: block; }
+}
+.ta-pd-lead { margin: 0; max-width: 34ch; font-size: 17px; color: var(--muted); }
+@supports (text-wrap: pretty) {
+  .ta-pd-lead { text-wrap: pretty; }
+}
+@media (min-width: 960px) {
+  .ta-pd-in { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: 'scene texte'; align-items: center; gap: 72px; }
+  .ta-pd-texte { grid-area: texte; }
+  .ta-pd-scene { grid-area: scene; }
+  .ta-pd h2 { font-size: clamp(48px, 4.4vw, 64px); }
+  .ta-pd-marque { font-size: 28px; }
+  .ta-pd-lead { font-size: 21px; }
+}
+
+.ta-pd-scene {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  justify-items: center;
+  padding-block: 8px 44px;
+  perspective: 1200px;
+  &::before {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    inset: -4% -12%;
+    background: radial-gradient(closest-side, var(--glow), transparent);
+  }
+}
+.ta-pd-ombre {
+  position: absolute;
+  z-index: -1;
+  inset: auto 0 6px;
+  margin-inline: auto;
+  width: 78%;
+  height: 40px;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgb(0 0 0 / 34%), transparent 70%),
+    radial-gradient(closest-side, color-mix(in srgb, var(--text) 16%, transparent), transparent);
+}
+
+/* Épaisseur des deux plaques : ombres décalées d'un pixel, côté bas et droite, que l'inclinaison montre. */
+.ta-pd-lanceur {
+  --tranche: color-mix(in srgb, var(--text) 16%, var(--surface));
+  --epaisseur: 1px 1px 0 var(--tranche), 2px 2px 0 var(--tranche), 3px 3px 0 var(--tranche), 4px 4px 0 var(--tranche),
+    5px 5px 0 var(--tranche), 6px 6px 0 var(--tranche);
+  width: min(100%, 380px);
+  display: grid;
+  gap: 10px;
+  transform: rotateX(9deg) rotateY(8deg) rotateZ(-2deg);
+  > div {
+    border: 1px solid var(--border);
+    background: var(--surface);
+    box-shadow: var(--epaisseur), 18px 34px 44px -22px rgb(0 0 0 / 40%);
+  }
+  svg { display: block; flex: none; }
+}
+.ta-pd-ouvre {
+  justify-self: start;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 56px;
+  padding-block: 8px;
+  padding-inline: 8px 16px;
+  border-radius: 16px;
+  font-size: 16px;
+}
+.ta-pd-menu {
+  padding: 8px;
+  border-radius: 20px;
+  transform-origin: top center;
+  ul { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
+}
+.ta-pd-menu-titre {
+  margin: 6px 10px 4px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.ta-pd-app, .ta-pd-reglages {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 60px;
+  padding: 8px 10px;
+  border-radius: 12px;
+}
+.ta-pd-ouverte { background: var(--surface-2); }
+.ta-pd-app-txt {
+  flex: 1;
+  display: grid;
+  min-width: 0;
+  line-height: 1.25;
+  small { color: var(--muted); font-size: 13px; }
+}
+.ta-pd-acces {
+  flex: none;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+/* Trait entre la maison (Content, Community) et les apps qui s'y ajoutent. */
+.ta-pd-ajout:not(.ta-pd-ajout ~ .ta-pd-ajout), .ta-pd-reglages {
+  margin-block-start: 9px;
+  &::before {
+    content: '';
+    position: absolute;
+    inset: -5px 10px auto;
+    height: 1px;
+    background: var(--border);
+  }
+}
+.ta-pd-reglages-ic {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: var(--surface-2);
+}
+@media (min-width: 960px) {
+  .ta-pd-lanceur { width: min(100%, 440px); transform: rotateX(8deg) rotateY(9deg) rotateZ(-2deg); }
+  .ta-pd-app { min-height: 66px; }
+  .ta-pd-app-txt b { font-size: 17px; }
+}
+
+/* Le menu attend fermé hors de l'écran, puis s'ouvre une fois : appui sur l'app ouverte, menu, apps une à une. */
+@media (prefers-reduced-motion: no-preference) {
+  .ta-pd-scene[data-etat="attente"] .ta-pd-menu { opacity: 0; transform: translateY(-14px) scale(.94); }
+  .ta-pd-scene[data-etat="ouvert"] {
+    .ta-pd-ouvre { animation: ta-pd-appui .3s ease-out both; }
+    .ta-pd-menu { animation: ta-pd-menu .45s cubic-bezier(.2, .8, .2, 1) both; animation-delay: .22s; }
+    .ta-pd-app, .ta-pd-reglages { animation: ta-pd-rang .4s cubic-bezier(.2, .8, .2, 1) both; }
+    .ta-pd-app { animation-delay: calc(.38s + var(--i) * 90ms); }
+    .ta-pd-reglages { animation-delay: .74s; }
+  }
+}
+@keyframes ta-pd-appui {
+  45% { transform: scale(.96); background: var(--surface-2); }
+}
+@keyframes ta-pd-menu {
+  from { opacity: 0; transform: translateY(-14px) scale(.94); }
+}
+@keyframes ta-pd-rang {
+  from { opacity: 0; transform: translateY(-8px); }
+}

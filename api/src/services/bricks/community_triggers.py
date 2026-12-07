@@ -1,18 +1,21 @@
 """Déclencheurs de Community lus dans `cm_events` (`Outbox`) : commentaire reçu, étiquette posée, réponse d'une règle
-de mot-clé envoyée ; scruté (`Poll`) : commentaire sans réponse depuis X h. Ils sont tirés du registre des plateformes
-(`_platform_made.producer`) : le filtre `platforms` n'offre que les plateformes qui ont une boîte de réception. Source
-de choix `community.keyword_rules`.
+de mot-clé envoyée, message privé reçu ; scruté (`Poll`) : commentaire sans réponse depuis X h. Ils sont tirés du
+registre des plateformes (`_platform_made.producer`) : le filtre `platforms` n'offre que les plateformes qui ont une
+boîte de réception (commentaires) ou qui envoient un message privé par id de la personne (message reçu). Source de
+choix `community.keyword_rules`.
 
 Les variables du commentaire sont relues sur le commentaire au moment de l'exécution, pas copiées dans l'événement :
-l'événement ne porte ni le texte ni l'auteur (données des personnes qui commentent)."""
+l'événement ne porte ni le texte ni l'auteur (données des personnes qui commentent). Celui d'un message privé porte
+l'expéditeur et l'heure, jamais le texte."""
 from __future__ import annotations
 
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Optional
 
 from sqlalchemy import select
 
 from src.models.cm import CmComment, CmKeywordRule
+from src.models.cm_events import CmEvent
 from src.services import cm_bricks as b
 from src.services import cm_flags, platforms
 from src.services import cm_inbox_waiting as waiting
@@ -26,6 +29,8 @@ COMMENT_OUTPUTS = {
     "comment.platform": "platform", "comment.account": "account", "comment.published_at": "datetime",
     "comment.is_reply": "bool", "video.title": "text", "video.url": "url",
 }
+DM_OUTPUTS = {"dm.platform": "platform", "dm.account": "account", "dm.sender_id": "text",
+              "dm.received_at": "datetime"}
 SOURCE_LABELS = {"human": ("une personne", "a person"), "ai": ("l'IA", "AI"),
                  "rule": ("une automatisation", "an automation")}
 # Libellé d'une règle de mot-clé : ses premiers mots (une règle multilingue peut en avoir des dizaines).
@@ -33,8 +38,8 @@ RULE_LABEL_WORDS = 5
 
 
 def filters(adapters: Adapters) -> dict:
-    """Filtres communs des déclencheurs de commentaires : plateformes à boîte de réception, comptes (`x-filter` sur
-    `platforms`), groupes."""
+    """Filtres communs des déclencheurs de Community : plateformes `adapters`, comptes (`x-filter` sur `platforms`),
+    groupes."""
     labels = [a.label for a in adapters]
     return {
         "platforms": {"type": "array", "title": "Plateformes", "title_en": "Platforms",
@@ -135,14 +140,62 @@ def _sources_param() -> dict:
                       "x-labels_en": [SOURCE_LABELS[s][1] for s in cm_flags.SOURCES]}}
 
 
-def _trigger(key: str, source: Optional[b.Source] = None, **fields) -> b.Brick:
-    return b.Brick(key=key, kind="trigger", version=1, provider="community", needs=("comment",),
+def _sends_dm(platform: object) -> bool:
+    adapter = platforms.find(str(platform or ""))
+    return adapter is not None and adapter.supports_dm_by_id
+
+
+async def _dm_matches(ctx: b.RunContext, params: dict, event: b.Emitted) -> bool:
+    return _sends_dm(event.data.get("platform")) and await matches(ctx, params, event)
+
+
+def _utc_naive(value: object) -> Optional[datetime]:
+    try:
+        at = datetime.fromisoformat(str(value))
+    except ValueError:
+        return None
+    return at.astimezone(timezone.utc).replace(tzinfo=None) if at.tzinfo else at
+
+
+async def _received_at(ctx: b.RunContext, event: b.Emitted) -> Optional[datetime]:
+    """`data.at` ; absent ou illisible : heure d'écriture de la ligne de l'événement, retrouvée par sa clé dedup."""
+    at = _utc_naive(event.data["at"]) if event.data.get("at") else None
+    if at is None and event.dedup:
+        at = (await ctx.db.execute(select(CmEvent.occurred_at).where(
+            CmEvent.dedup == event.dedup, ctx.tenant.where(CmEvent)))).scalar_one_or_none()
+    return at
+
+
+async def _dm_vars(ctx: b.RunContext, params: dict, event: b.Emitted) -> dict:
+    platform, account_id = event.data.get("platform"), event.data.get("account_id")
+    return {"dm.platform": platform,
+            "dm.account": account_value(platform, account_id) if platform and account_id is not None else None,
+            "dm.sender_id": event.data.get("sender_id"), "dm.received_at": cm.iso(await _received_at(ctx, event))}
+
+
+def _trigger(key: str, source: Optional[b.Source] = None, needs: tuple[str, ...] = ("comment",),
+             **fields) -> b.Brick:
+    return b.Brick(key=key, kind="trigger", version=1, provider="community", needs=needs,
                    source=source or b.Outbox(), **fields)
+
+
+def _dm_received(adapters: Adapters) -> Optional[b.Brick]:
+    if not adapters:
+        return None
+    return _trigger("community.dm.received", needs=(),
+                    label="Nouveau message privé", label_en="New direct message",
+                    summary="quand un message privé arrive", summary_en="when a direct message arrives",
+                    params={"type": "object", "properties": filters(adapters)}, outputs=dict(DM_OUTPUTS),
+                    evaluate=_dm_matches, run=_dm_vars)
 
 
 @producer
 def _made(adapters: Adapters) -> tuple[Optional[b.Brick], ...]:
-    adapters = tuple(a for a in adapters if a.has_inbox)
+    return (*_comment_triggers(tuple(a for a in adapters if a.has_inbox)),
+            _dm_received(tuple(a for a in adapters if a.supports_dm_by_id)))
+
+
+def _comment_triggers(adapters: Adapters) -> tuple[b.Brick, ...]:
     if not adapters:
         return ()
     common = filters(adapters)

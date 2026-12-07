@@ -1,0 +1,283 @@
+/* Fonctions. L'écran est épinglé par sticky : aucun ancêtre ne coupe le débordement (.ta est en overflow-x: clip, qui
+   ne crée pas de conteneur de défilement). */
+.ta-fn {
+  --rx: 6deg;
+  --ry: -12deg;
+  --col: 0;
+  --lig: 0;
+  padding-block: clamp(64px, 12vw, 120px) clamp(40px, 8vw, 80px);
+  h2 { max-width: 16ch; font-size: clamp(38px, 10vw, 84px); }
+}
+
+/* Repères et scène dans la même case de la piste. Chaque démo garde l'écran 70svh de défilement ; le premier et le
+   dernier repère ont un demi-écran de plus, pour que la bande observée au milieu de l'écran change de repère pendant
+   l'épinglage. */
+.ta-fn-piste {
+  display: grid;
+  margin-block-start: clamp(16px, 4vw, 40px);
+  > * { grid-area: 1 / 1; }
+}
+.ta-fn-reperes {
+  display: grid;
+  grid-template-rows: 120vh 70vh 70vh 120vh;
+  grid-template-rows: 120svh 70svh 70svh 120svh;
+  pointer-events: none;
+}
+.ta-fn-scene {
+  position: sticky;
+  inset-block-start: 0;
+  align-self: start;
+  height: 100vh;
+  height: 100svh;
+  display: grid;
+  align-content: center;
+  row-gap: clamp(20px, 4svh, 40px);
+  padding-block: 16px;
+  &[data-demo="commentaires"] { --rx: 4deg; --ry: 10deg; --col: 1; }
+  &[data-demo="clips"] { --rx: 3deg; --ry: -6deg; --col: 1; --lig: 1; }
+  &[data-demo="chain"] { --rx: 7deg; --ry: 12deg; --lig: 1; }
+}
+
+/* Légendes empilées dans une case : la plus haute fixe la place, rien ne bouge en changeant de démo. Les autres
+   restent dans l'arbre d'accessibilité. */
+.ta-fn-legendes {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  > .ta-fn-legende { grid-area: 1 / 1; opacity: 0; translate: 0 12px; transition: opacity .35s, translate .35s; }
+  > .ta-fn-legende-on { opacity: 1; translate: none; }
+}
+.ta-fn-legende {
+  display: grid;
+  align-content: start;
+  gap: 10px;
+  h3 { font-size: clamp(28px, 7.4vw, 48px); }
+  p { margin: 0; max-width: 36ch; font-size: 17px; color: var(--muted); }
+}
+@supports (text-wrap: pretty) {
+  .ta-fn-legende p { text-wrap: pretty; }
+}
+
+.ta-fn-moniteur {
+  --mw: min(88vw, 62svh, 720px);
+  --mh: calc(var(--mw) * .6);
+  --md: calc(var(--mw) * .035);
+  --rd: calc(var(--mw) * .02);
+  --ch: calc(var(--mw) * .2);
+  --alu: color-mix(in srgb, var(--text) 30%, var(--bg));
+  --alu-sombre: color-mix(in srgb, var(--text) 48%, var(--bg));
+  position: relative;
+  isolation: isolate;
+  justify-self: center;
+  width: var(--mw);
+  height: calc(var(--mh) + var(--ch));
+  margin-block-end: calc(var(--mw) * .05);
+  perspective: 1400px;
+  &::before {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    inset: -12% -16%;
+    background: radial-gradient(closest-side, var(--glow), transparent);
+  }
+}
+/* Sol : un halo de la couleur du texte sous l'ombre, pour qu'elle se voie aussi sur le fond sombre. */
+.ta-fn-sol {
+  position: absolute;
+  z-index: -1;
+  inset: auto 0 calc(var(--mw) * -.07);
+  margin-inline: auto;
+  width: 92%;
+  height: calc(var(--mw) * .16);
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgb(0 0 0 / 55%), transparent 62%),
+    radial-gradient(closest-side, color-mix(in srgb, var(--text) 16%, transparent), transparent);
+}
+.ta-fn-objet {
+  position: absolute;
+  inset: 0;
+  transform-style: preserve-3d;
+  transform: rotateX(var(--rx)) rotateY(var(--ry));
+  transition: transform 1s cubic-bezier(.65, 0, .35, 1);
+  > div { position: absolute; }
+}
+.ta-fn-boitier {
+  inset: 0 0 auto;
+  height: var(--mh);
+  transform-style: preserve-3d;
+  > div { position: absolute; }
+}
+.ta-fn-dalle, .ta-fn-dos, .ta-fn-couche { inset: 0; border-radius: var(--rd); }
+.ta-fn-dalle {
+  transform: translateZ(calc(var(--md) / 2));
+  padding: calc(var(--mw) * .018) calc(var(--mw) * .018) calc(var(--mw) * .032);
+  background: var(--phone);
+  box-shadow: inset 0 0 0 max(1px, calc(var(--mw) * .004)) var(--alu);
+}
+.ta-fn-dos { transform: rotateY(180deg) translateZ(calc(var(--md) / 2)); background: var(--alu); }
+.ta-fn-couche { background: var(--alu-sombre); }
+.ta-fn-droite, .ta-fn-gauche { inset: var(--rd) auto var(--rd) calc(50% - var(--md) / 2); width: var(--md); }
+.ta-fn-droite { transform: rotateY(90deg) translateZ(calc(var(--mw) / 2)); background: linear-gradient(90deg, var(--alu), var(--alu-sombre)); }
+.ta-fn-gauche { transform: rotateY(-90deg) translateZ(calc(var(--mw) / 2)); background: var(--alu-sombre); }
+.ta-fn-haut, .ta-fn-bas { inset: calc(50% - var(--md) / 2) var(--rd) auto; height: var(--md); }
+.ta-fn-haut { transform: rotateX(90deg) translateZ(calc(var(--mh) / 2)); background: var(--alu); }
+.ta-fn-bas { transform: rotateX(-90deg) translateZ(calc(var(--mh) / 2)); background: var(--alu-sombre); }
+
+.ta-fn-cou, .ta-fn-cou-cote { inset-block: calc(var(--mh) * .55) 0; }
+.ta-fn-cou {
+  inset-inline-start: calc(50% - var(--mw) * .055);
+  width: calc(var(--mw) * .11);
+  transform: translateZ(calc(var(--md) * -.6));
+  background: linear-gradient(var(--alu-sombre), var(--alu));
+}
+.ta-fn-cou-cote {
+  inset-inline-start: calc(50% + var(--mw) * .055 - var(--md) * .6);
+  width: calc(var(--md) * 1.2);
+  transform: translateZ(calc(var(--md) * -1.2)) rotateY(90deg);
+  background: var(--alu-sombre);
+}
+.ta-fn-socle {
+  inset: auto auto calc(var(--mw) * -.1) calc(50% - var(--mw) * .19);
+  width: calc(var(--mw) * .38);
+  height: calc(var(--mw) * .2);
+  border-radius: calc(var(--mw) * .03);
+  transform: translateZ(calc(var(--md) * -1.2)) rotateX(90deg);
+  background: var(--alu);
+}
+.ta-fn-socle-bord {
+  inset: auto auto calc(var(--mw) * -.016) calc(50% - var(--mw) * .19);
+  width: calc(var(--mw) * .38);
+  height: calc(var(--mw) * .016);
+  border-radius: 0 0 calc(var(--mw) * .006) calc(var(--mw) * .006);
+  transform: translateZ(calc(var(--mw) * .1 - var(--md) * 1.2));
+  background: var(--alu-sombre);
+}
+
+/* Écran : le bureau de l'app, quatre panneaux en 2 × 2 ; la démo active est centrée et grossie, ses voisines
+   dépassent sur les bords. Polices en cqw : le contenu suit la taille de l'écran. */
+.ta-fn-ecran {
+  container-type: size;
+  position: relative;
+  height: 100%;
+  overflow: hidden;
+  border-radius: calc(var(--rd) * .5);
+  background: var(--surface-3);
+  color: var(--text);
+  line-height: 1.3;
+  > .ta-fn-panneau { position: absolute; inset: 0; border: 0; border-radius: 0; }
+}
+.ta-fn-plan {
+  --lp: 86cqw;
+  --hp: 84cqh;
+  --ecart: 4cqw;
+  position: absolute;
+  inset: 0 auto auto 0;
+  display: grid;
+  grid-template-columns: repeat(2, var(--lp));
+  grid-template-rows: repeat(2, var(--hp));
+  gap: var(--ecart);
+  translate: calc((100cqw - var(--lp)) / 2 - var(--col) * (var(--lp) + var(--ecart)))
+    calc((100cqh - var(--hp)) / 2 - var(--lig) * (var(--hp) + var(--ecart)));
+  transition: translate 1s cubic-bezier(.65, 0, .35, 1);
+  > .ta-fn-panneau { transition: opacity .6s, scale .6s; }
+  > .ta-fn-panneau:not([data-etat="joue"]) { opacity: .5; scale: .92; }
+}
+/* Aucune démo active : le planning, au centre, n'est pas estompé, sinon il s'éclaircirait d'un coup quand sa démo
+   commence. */
+.ta-fn-scene:not([data-demo]) .ta-fn-plan > .ta-fn-panneau[data-demo="planning"] { opacity: 1; scale: none; }
+.ta-fn-panneau {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: .9em;
+  background: var(--bg);
+  font-size: clamp(5px, 3.1cqw, 15px);
+  &[data-demo="planning"] { grid-area: 1 / 1; }
+  &[data-demo="commentaires"] { grid-area: 1 / 2; }
+  &[data-demo="clips"] { grid-area: 2 / 2; }
+  &[data-demo="chain"] { grid-area: 2 / 1; }
+}
+.ta-fn-app {
+  display: flex;
+  align-items: center;
+  gap: .5em;
+  padding: .45em .8em;
+  border-block-end: 1px solid var(--border);
+  background: var(--surface);
+  font-size: .9em;
+}
+
+.ta-fn-tete {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5em;
+  > b { font: 800 1.2em/1 var(--display); letter-spacing: -0.03em; }
+}
+.ta-fn-seg {
+  display: inline-flex;
+  gap: .1em;
+  padding: .15em;
+  border-radius: 999px;
+  background: var(--surface-3);
+  font-size: .8em;
+  > span { padding: .2em .65em; border-radius: 999px; color: color-mix(in srgb, var(--muted) 80%, var(--text)); }
+  > .ta-fn-seg-on { background: var(--surface); color: var(--text); font-weight: 600; box-shadow: var(--shadow); }
+}
+
+/* Mouvement réduit : la liste des démos remplace la piste ; avant le montage, la piste pré-rendue s'affiche sans
+   épinglage. */
+.ta-fn-liste {
+  display: grid;
+  gap: clamp(56px, 10vw, 96px);
+  margin-block: clamp(24px, 5vw, 48px) 0;
+  list-style: none;
+}
+.ta-fn-etape { display: grid; gap: 28px; }
+@media (min-width: 960px) {
+  .ta-fn h2 { font-size: clamp(48px, 4.4vw, 64px); }
+  .ta-fn-scene, .ta-fn-etape {
+    grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr);
+    align-items: center;
+    column-gap: 56px;
+  }
+  .ta-fn-moniteur { --mw: min(46vw, 640px, 82svh); }
+  .ta-fn-legende p { font-size: 20px; }
+}
+/* Téléphone en portrait : écran plus haut (4:3), pour que les démos tiennent avec un texte à la taille de l'écran. */
+@media (max-width: 959px) and (min-height: 561px) {
+  .ta-fn-moniteur { --mh: calc(var(--mw) * .75); }
+}
+/* Écran bas (téléphone en paysage, petite fenêtre) : légende et moniteur côte à côte, tailles tirées de la hauteur,
+   pour que la scène épinglée tienne entière dans l'écran. */
+@media (max-height: 560px) {
+  .ta-fn-scene, .ta-fn-etape {
+    grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr);
+    align-items: center;
+    column-gap: clamp(16px, 4vw, 40px);
+  }
+  .ta-fn-scene { row-gap: 0; padding-block: 12px; }
+  .ta-fn-moniteur { --mw: min(52vw, 640px, calc((100svh - 40px) / .9)); }
+  .ta-fn-legende {
+    gap: 6px;
+    h3 { font-size: clamp(18px, 7svh, 40px); }
+    p { font-size: clamp(12px, 3.6svh, 17px); line-height: 1.4; }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ta-fn-scene { position: static; height: auto; }
+  .ta-fn-reperes { display: none; }
+  .ta-fn-legendes > .ta-fn-legende, .ta-fn-objet, .ta-fn-plan, .ta-fn-plan > .ta-fn-panneau { transition: none; }
+}
+
+@keyframes ta-fn-ok {
+  from { opacity: 0; translate: 0 .4em; }
+}
+@keyframes ta-fn-trait {
+  from { stroke-dashoffset: 1; }
+}

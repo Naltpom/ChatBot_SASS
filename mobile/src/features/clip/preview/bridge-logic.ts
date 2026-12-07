@@ -1,14 +1,16 @@
 // Pilotage de l'aperçu 9:16 du studio, sans interface : messages échangés avec la page de la WebView (page.ts), choix
 // du moteur d'aperçu, place de la vidéo et textes posés par-dessus.
-import { captionAt, type Box, type Clip, type Style, type Word } from '../../../core/clip.ts'
+import { captionAt, type Box, type Clip, type FramePlan, type Style, type Word } from '../../../core/clip.ts'
 import { cropBox } from '../../../core/clip-compose.ts'
+import { planCropBox, validPlan } from '../../../core/clip-frame-plan.ts'
 import { HOOK_SECONDS, LOCKED, captionGroupSize } from '../../../core/clip-editor.ts'
 import type { Placement, PreviewFrame, PreviewMode } from '../contracts'
 
-/** Messages envoyés à la page. `src` : adresse relative au domaine de l'API (base de la page). */
+/** Messages envoyés à la page. `src` : adresse relative au domaine de l'API (base de la page). `plan` : plan de cadrage
+ *  rendu que l'image doit suivre, déjà reconnu valable pour `clip`, sinon null ; `muted` : vidéo sans son. */
 export type PageCommand =
   | { type: 'load'; src: string }
-  | { type: 'state'; clip: Clip; mode: PreviewMode; t?: number }
+  | { type: 'state'; clip: Clip; mode: PreviewMode; plan: FramePlan | null; muted: boolean; t?: number }
   | { type: 'play' }
   | { type: 'pause' }
   | { type: 'seek'; t: number }
@@ -23,9 +25,16 @@ export const MESSAGE_MIN_MS = 100
 /** Rapport largeur / hauteur supposé tant que la vidéo n'a pas donné le sien. */
 export const DEFAULT_RATIO = 16 / 9
 
-export function stateMessage(clip: Clip, mode: PreviewMode, t?: number): PageCommand {
-  return t == null ? { type: 'state', clip, mode } : { type: 'state', clip, mode, t }
+/** Le plan ne voyage que dans `plan` : celui du clip est retiré du message. */
+export function stateMessage(clip: Clip, mode: PreviewMode, plan: FramePlan | null, muted: boolean, t?: number): PageCommand {
+  const c = { ...clip, frame_plan: null }
+  return t == null ? { type: 'state', clip: c, mode, plan, muted } : { type: 'state', clip: c, mode, plan, muted, t }
 }
+
+/** Plan que l'aperçu suit : absent, celui du clip s'il vaut encore ; null, aucun (image d'après les réglages) ; sinon
+ *  celui donné. */
+export const resolvePlan = (clip: Clip, plan: FramePlan | null | undefined): FramePlan | null =>
+  plan === undefined ? validPlan(clip) : plan
 
 export const loadMessage = (src: string): PageCommand => ({ type: 'load', src })
 
@@ -131,10 +140,17 @@ export function containRect(ratio: number, W: number, H: number): Box {
 }
 
 /** Place de la vidéo de l'aperçu simplifié dans une boîte W×H (débordement coupé) : source entière (mode source, flou,
- *  source verticale), sinon agrandie à la hauteur et décalée pour montrer le cadre 9:16 du clip. */
-export function fallbackVideoRect(clip: Clip, ratio: number, mode: PreviewMode, W: number, H: number): Box {
+ *  source verticale, plan « vidéo entière »), sinon agrandie et décalée pour montrer le cadre 9:16 : celui du plan à
+ *  l'instant `abs` de la source quand il y en a un, sinon celui du clip. Les calques n'y sont pas dessinés. */
+export function fallbackVideoRect(clip: Clip, ratio: number, mode: PreviewMode, W: number, H: number,
+                                  plan: FramePlan | null = null, abs = clip.start): Box {
   const r = ratio > 0 ? ratio : DEFAULT_RATIO
-  if (mode === 'source' || clip.layout === 'blur' || r < 0.75) return containRect(r, W, H)
+  if (mode === 'source' || clip.layout === 'blur' || r < 0.75 || plan?.kind === 'whole') return containRect(r, W, H)
+  const box = plan ? planCropBox(plan, abs) : null
+  if (box) {
+    const h = H / box.h, w = h * r
+    return { x: -box.x * w, y: -box.y * h, w, h }
+  }
   const w = H * r
   return { x: -cropBox(clip, r).x * w, y: 0, w, h: H }
 }

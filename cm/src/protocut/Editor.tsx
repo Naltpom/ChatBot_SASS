@@ -1,4 +1,4 @@
-// Proto Cut : le studio (projet « À valider », ou terminé en lecture). Un clip à la fois, comme une revue :
+// Clip Maker : le studio (projet « À valider », ou terminé en lecture). Un clip à la fois, comme une revue :
 // - en haut, la bande des clips (‹ › et glisser sur l'aperçu pour passer de l'un à l'autre) avec leur état ;
 // - à gauche (en haut sur téléphone), l'aperçu 9:16 dessiné en direct (ou le clip créé), les notes et la barre d'action du
 //   clip : Valider ce clip (créé tout de suite, on passe au suivant), Monter avec l'IA (consigne possible), Supprimer ;
@@ -7,28 +7,28 @@
 //   choisis par l'IA) ; relecture, miniature et programmation automatique sous l'aperçu.
 // Tout s'enregistre seul (PUT /draft) ; un clip validé est rendu en arrière-plan (POST /clips/{id}/validate) pendant qu'on
 // passe aux suivants. Le serveur décide des statuts : un clip validé ne bouge plus tant qu'il est en création.
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent as RPointerEvent } from 'react'
 import { confirmDialog } from '../components/confirm'
-import { Icon, Msg, Seg, Sheet } from '../components/ui'
+import { Icon, Msg, Seg } from '../components/ui'
 import { Pill, errorText, useAdmin } from '../pages/admin/shared'
 import * as api from './api'
-import type { Candidate, Clip, Composition, Job, Layout, Style, Tone } from './api'
+import type { Candidate, Clip, Composition, Job, Layout, Tone } from './api'
 import { BoxEditor, ComposePanel, drawFrame, type Drawing } from './Compose'
-import { SAFE_ZONES, STYLE_LABEL, captionAt, captionHits, costUsd, cropFrac, fmtCount, fmtTime, fmtUsd, type Platform9x16, type Word } from '../core/clip.ts'
+import { SAFE_ZONES, captionAt, captionHits, costUsd, fmtTime, fmtUsd, type Platform9x16, type Word } from '../core/clip.ts'
+import { TEMPLATES_FALLBACK, fitSrc, newLayer, screenFrame, trackPatch } from '../core/clip-compose.ts'
+import { planFrame, validPlan } from '../core/clip-frame-plan.ts'
 import {
-  TEMPLATES_FALLBACK, cropBox, fitSrc, lassoLayer, newLayer, screenFrame, srcAspect, srcAt, trackPatch,
-} from '../core/clip-compose.ts'
-import {
-  CLIP_STATE, EDIT_LAYOUTS, HASHTAGS_TIKTOK, HOOK_SECONDS, IDEAS, LOCKED, PLATFORM, SUB, adviceOf, applyPatch, bestPlatform,
-  captionGroupSize, clampBounds, durationHint, editLayout, mergeServerClips, montageChecks, montageScore, newMoment, nextClipId,
-  nextDraft, parseHashtags, payload, platformsByFit, sameSubStyleForAll, scoreToneStrict,
+  CLIP_STATE, EDIT_LAYOUTS, HOOK_SECONDS, LOCKED, applyPatch, captionGroupSize, clampBounds, editLayout, mergeServerClips, newMoment, nextClipId,
+  nextDraft, payload, sameSubStyleForAll,
 } from '../core/clip-editor.ts'
 import { PUBLICATION_MARK, publicationLine, publicationPill, publicationShown } from '../core/clip-jobs.ts'
 import { activeSpans, finalDuration, skipTarget } from '../core/clip-derush.ts'
 import { DerushPanel } from './Derush'
+import SourceFrame from './SourceFrame'
 import { Detail, Timeline } from './Moments'
 import { AiClipStatus, AiSettingsList, PlatformTexts, ScheduleButton } from './parts'
 import ScheduleSheet from './Schedule'
+import { AiCta, AiSheet, Analysis, DurationHint, ScoreStrip, TextFields } from './EditorPanels'
 import { useChanged, useChangedOrMount } from '../hooks'
 
 type Draft = Clip
@@ -105,6 +105,8 @@ export default function Editor({ job, onJob, defaults }: {
     update(id, { start: s, end: e })
   }
   const setComposition = (c: Composition) => clip && update(clip.id, { composition: c, layout: 'compose' })
+  // Tracer une zone ou choisir un élément repéré se fait sur la source modifiable, celle de l'Aperçu.
+  const toPreview = <T,>(set: (v: T) => void) => (v: T) => { set(v); if (Array.isArray(v) ? v.length : v) setShowRender(false) }
 
   // ---- navigation
   const go = useCallback((i: number) => {
@@ -160,11 +162,14 @@ export default function Editor({ job, onJob, defaults }: {
   }, []) // eslint-disable-line react-hooks/exhaustive-deps -- src fixe (Editor remonté par job.id) : écouteurs posés au montage sans relance, si la vidéo est rendue ; onMeta ne sert qu'à son premier chargement, avec le clip choisi à l'ouverture
 
   // ---- aperçu 9:16 (canvas), même image que le rendu
-  const frac = cropFrac(ratio)
   const rendered = !!clip && clip.status === 'done' && showRender
+  // En « Clip créé », la source ne joue que muette, derrière le MP4 : lancée depuis l'Aperçu, elle doublerait son son, et
+  // la fin du moment ne doit plus l'arrêter.
+  useEffect(() => { if (rendered) { loopTo.current = null; video.current?.pause() } }, [rendered])
   useEffect(() => {
     let raf = 0
     const spans = clip ? activeSpans(clip) : []
+    const plan = clip ? validPlan(clip) : null
     const draw = () => {
       const v = video.current, cv = canvas.current
       // Vérifié à chaque image : `timeupdate` peut ne passer que toutes les 250 ms, l'aperçu resterait trop longtemps dans une coupe.
@@ -174,7 +179,8 @@ export default function Editor({ job, onJob, defaults }: {
         const ctx = cv.getContext('2d')
         if (ctx) {
           ctx.fillStyle = '#000'; ctx.fillRect(0, 0, cv.width, cv.height)
-          drawFrame(ctx, v, screenFrame(clip, v.currentTime, v.videoWidth, v.videoHeight, cv.width, cv.height))
+          const args = [v.currentTime, v.videoWidth, v.videoHeight, cv.width, cv.height] as const
+          drawFrame(ctx, v, plan ? planFrame(clip, plan, ...args) : screenFrame(clip, ...args))
         }
       }
       raf = requestAnimationFrame(draw)
@@ -182,24 +188,13 @@ export default function Editor({ job, onJob, defaults }: {
     raf = requestAnimationFrame(draw)
     return () => cancelAnimationFrame(raf)
   }, [clip, rendered])
+  const [mp4, setMp4] = useState<HTMLVideoElement | null>(null)
 
   const inClip = clip && t >= clip.start - 0.05 && t <= clip.end + 0.05
   const cap = inClip ? captionAt(words, t, captionGroupSize(clip.style)) : null
   const subBottom = clip?.sub_bottom ?? defaults.sub_bottom
   const hookTop = clip?.hook_top ?? defaults.hook_top
   const hits = safe.filter(p => captionHits(subBottom, defaults.sub_side, p))
-
-  // ---- cadrage sur l'image source : glisser le cadre (fixe) ou toucher la cible
-  const frame = useRef<HTMLDivElement>(null)
-  const onFramePointer = (e: RPointerEvent, kind: 'down' | 'move') => {
-    if (!clip || !editable || composing || (kind === 'move' && e.buttons === 0)) return
-    const el = frame.current
-    if (!el) return
-    const r = el.getBoundingClientRect()
-    const p = { x: Math.min(Math.max((e.clientX - r.left) / r.width, 0), 1), y: Math.min(Math.max((e.clientY - r.top) / r.height, 0), 1) }
-    if (clip.layout === 'fixed') { if (kind === 'down') (e.target as HTMLElement).setPointerCapture?.(e.pointerId); update(clip.id, { crop_x: Math.round(p.x * 1000) / 1000 }) }
-    else if (clip.layout === 'track' && kind === 'down') update(clip.id, { target: { t: Math.round(t * 100) / 100, x: p.x, y: p.y, w: 0.18, h: 0.3 } })
-  }
 
   // ---- ajouter / retirer / valider
   const add = () => {
@@ -324,7 +319,7 @@ export default function Editor({ job, onJob, defaults }: {
           </div>
           <div className="pc-st-screen" onPointerDown={onSwipeStart} onPointerUp={onSwipeEnd} onPointerCancel={() => { swipe.current = null }}>
             {rendered
-              ? <video key={`${clip.id}-${v}`} className="pc-vertical" src={api.fileUrl(job.id, clip.id, 'clip.mp4', v)} poster={api.fileUrl(job.id, clip.id, 'poster.jpg', v)} controls playsInline preload="metadata" />
+              ? <video key={`${clip.id}-${v}`} ref={setMp4} className="pc-vertical" src={api.fileUrl(job.id, clip.id, 'clip.mp4', v)} poster={api.fileUrl(job.id, clip.id, 'poster.jpg', v)} controls playsInline preload="metadata" />
               : <>
                   <canvas ref={canvas} width={360} height={640} aria-label="Aperçu 9:16" />
                   {inClip && clip.hook && t - clip.start < HOOK_SECONDS && <span className="pc-ed-hook" style={{ top: `${hookTop * 100}%` }}>{clip.hook}</span>}
@@ -400,54 +395,9 @@ export default function Editor({ job, onJob, defaults }: {
           {readOnly && <Msg kind="info">Projet terminé : « Modifier » rouvre le studio pour retoucher un clip.</Msg>}
 
           {/* La source reste montée (l'aperçu la dessine) ; visible dans l'onglet Montage. */}
-          <div className={`pc-st-src${tab === 'montage' ? '' : ' pc-hidden'}`}>
-            <div className="pc-ed-frame" ref={frame} onPointerDown={e => onFramePointer(e, 'down')} onPointerMove={e => onFramePointer(e, 'move')}>
-              <video ref={video} src={api.proxyUrl(job.id)} playsInline preload="auto" muted={false} />
-              {!composing && clip.layout !== 'blur' && ratio >= 0.75 && (
-                <span className={`pc-ed-crop${clip.layout === 'fixed' ? ' drag' : ''}`}
-                      style={{ left: `${cropBox(clip, ratio).x * 100}%`, width: `${frac * 100}%` }} />
-              )}
-              {clip.layout === 'track' && clip.target && (
-                <span className="pc-ed-target" style={{ left: `${clip.target.x * 100}%`, top: `${clip.target.y * 100}%` }} title={`Cible à ${fmtTime(clip.target.t)}`} />
-              )}
-              {editable && clip.layout === 'track' && !clip.target && <span className="pc-ed-hint">Touchez la personne ou l’objet à suivre</span>}
-              {editable && clip.layout === 'fixed' && <span className="pc-ed-hint">Faites glisser le cadre</span>}
-              {composing && clip.composition && editable && (
-                <BoxEditor tone="src" selected={layerSel} onSelect={setLayerSel}
-                           boxes={clip.composition.layers.map(l => ({ id: l.id, box: srcAt(l, t), label: l.name, shape: l.shape, aspect: srcAspect(l.dst, ratio) }))}
-                           onChange={(id, box) => { const comp = clip.composition; if (comp) setComposition({ ...comp, layers: comp.layers.map(l => {
-                             if (l.id !== id) return l
-                             if (!l.track) return { ...l, src: box }
-                             const cur = srcAt(l, t)
-                             const dx = box.x + box.w / 2 - (cur.x + cur.w / 2), dy = box.y + box.h / 2 - (cur.y + cur.h / 2)
-                             return { ...l, src: { ...box }, track: { ...l.track, points: l.track.points.map(p => [p[0], p[1] + dx, p[2] + dy, ...p.slice(3)] as typeof p) } }
-                           }) }) }}
-                           onLasso={drawing === 'lasso' ? pts => {
-                             const comp = clip.composition
-                             if (!comp) return
-                             const l = lassoLayer(pts, ratio, comp.layers.length + 1)
-                             setDrawing(false)
-                             if (!l) { setErr('Détourage trop petit : entourez l’élément d’un trait continu.'); return }
-                             setComposition({ ...comp, layers: [...comp.layers, l] }); setLayerSel(l.id)
-                           } : undefined}
-                           extra={candidates?.map((c, i) => (
-                             <button key={`cand${i}`} type="button" className={`pc-cand-box pc-cand-${c.kind}`} title={c.label}
-                                     style={{ left: `${c.box.x * 100}%`, top: `${c.box.y * 100}%`, width: `${c.box.w * 100}%`, height: `${c.box.h * 100}%` }}
-                                     onPointerDown={e => e.stopPropagation()} onClick={() => pickCandidate(c)}>
-                               <b>{c.label}</b>
-                             </button>
-                           ))}
-                           onDraw={drawing === 'rect' ? box => {
-                             const comp = clip.composition
-                             if (!comp) return
-                             const l = newLayer(box, ratio, comp.layers.length + 1)
-                             setComposition({ ...comp, layers: [...comp.layers, l] }); setLayerSel(l.id); setDrawing(false)
-                           } : undefined} />
-              )}
-              {composing && drawing && <span className="pc-ed-hint">{drawing === 'lasso' ? 'Entourez l’élément d’un trait continu' : 'Tracez la zone à prendre'}</span>}
-            </div>
-            <span className="tiny muted">Vidéo d’origine : {composing ? 'réglez ici la zone prise par chaque calque, et sa place sur l’aperçu.' : 'le cadre montre ce qui sera gardé.'}</span>
-          </div>
+          <SourceFrame video={video} mp4={rendered && tab === 'montage' ? mp4 : null} src={api.proxyUrl(job.id)} clip={clip} ratio={ratio} t={t} editable={editable && !rendered} hidden={tab !== 'montage'}
+                       onPatch={p => update(clip.id, p)} layerSel={layerSel} onLayerSel={setLayerSel} drawing={drawing} onDrawing={setDrawing}
+                       candidates={candidates} onPick={pickCandidate} onError={setErr} />
 
           {tab === 'montage' && (
             <div className="col" style={{ gap: 14 }}>
@@ -461,18 +411,9 @@ export default function Editor({ job, onJob, defaults }: {
               </div>
               {composing
                 ? <ComposePanel jobId={job.id} clip={clip} ratio={ratio} t={t} templates={templates} layerSel={layerSel} onLayerSel={setLayerSel}
-                                onChange={setComposition} flush={flush} drawing={drawing} onDrawing={setDrawing} onAi={() => setAiOpen(true)} readOnly={!editable}
-                                candidates={candidates} onCandidates={setCandidates} onPick={pickCandidate} />
-                : editable && (
-                  <button type="button" className="pc-ai-card pc-ai-cta" onClick={() => setAiOpen(true)}>
-                    <span className="pc-ai-ico" aria-hidden="true"><Icon name="star" size={16} /></span>
-                    <span className="col" style={{ gap: 2, flex: 1, textAlign: 'left' }}>
-                      <b className="small">Monter ce clip avec l’IA</b>
-                      <span className="tiny muted">Calques (tête, jeu, élément suivi), effets : prêt à valider. Consigne possible.</span>
-                    </span>
-                    <Icon name="right" size={16} />
-                  </button>
-                )}
+                                onChange={setComposition} flush={flush} drawing={drawing} onDrawing={toPreview(setDrawing)} onAi={() => setAiOpen(true)} readOnly={!editable}
+                                candidates={candidates} onCandidates={toPreview(setCandidates)} onPick={pickCandidate} />
+                : editable && <AiCta onClick={() => setAiOpen(true)} />}
             </div>
           )}
 
@@ -492,41 +433,8 @@ export default function Editor({ job, onJob, defaults }: {
 
           {tab === 'texte' && <PlatformTexts texts={srv?.texts} />}
           {tab === 'texte' && (
-            <fieldset className="col pc-st-fields" style={{ gap: 14 }} disabled={!editable}>
-              <label className="field">Accroche <span className="field-hint">À l’écran les 3 premières secondes. Courte : 8 mots au plus.</span>
-                <input className="input" maxLength={90} value={clip.hook} onChange={e => update(clip.id, { hook: e.target.value })} />
-              </label>
-              <label className="field">Titre
-                <input className="input" maxLength={120} value={clip.title} onChange={e => update(clip.id, { title: e.target.value })} />
-              </label>
-              <label className="field">Légende
-                <textarea className="textarea" rows={3} maxLength={2200} value={clip.caption} onChange={e => update(clip.id, { caption: e.target.value })} />
-              </label>
-              <label className="field">Hashtags <span className={`field-hint${clip.hashtags.length > HASHTAGS_TIKTOK ? ' field-err' : ''}`}>{clip.hashtags.length > HASHTAGS_TIKTOK ? 'TikTok en garde 5 au plus.' : '5 au plus pour TikTok.'}</span>
-                <input className="input" value={clip.hashtags.join(' ')} placeholder="#astuce #cuisine"
-                       onChange={e => update(clip.id, { hashtags: parseHashtags(e.target.value) })} />
-              </label>
-              <div className="field">Sous-titres
-                <Seg<Style> label="Style des sous-titres" value={(clip.style || 'karaoke') as Style} options={Object.entries(STYLE_LABEL) as [Style, string][]} onChange={style => update(clip.id, { style })} />
-              </div>
-              <label className="field">Hauteur des sous-titres <span className="field-hint">{Math.round(subBottom * 100)} % depuis le haut</span>
-                <input type="range" min={0.4} max={0.95} step={0.01} value={subBottom} onChange={e => update(clip.id, { sub_bottom: Number(e.target.value) })} />
-              </label>
-              <div className="col" style={{ gap: 6 }}>
-                <span className="pc-label">Zones des applis sur l’aperçu</span>
-                <div className="row" style={{ gap: 6 }}>
-                  {(Object.keys(SAFE_ZONES) as Platform9x16[]).map(p => (
-                    <button key={p} type="button" className="chip" aria-pressed={safe.includes(p)}
-                            onClick={() => setSafe(s => s.includes(p) ? s.filter(x => x !== p) : [...s, p])}>{SAFE_ZONES[p].label}</button>
-                  ))}
-                </div>
-                {hits.length > 0 && <Pill tone="warn" dot>Sous-titres sous l’interface {hits.map(p => SAFE_ZONES[p].label).join(', ')}</Pill>}
-              </div>
-              <button type="button" className="btn btn-sm" style={{ alignSelf: 'flex-start' }}
-                      onClick={() => edit(cs => sameSubStyleForAll(cs, clip))}>
-                Même style et hauteur de sous-titres pour tous
-              </button>
-            </fieldset>
+            <TextFields clip={clip} editable={editable} subBottom={subBottom} safe={safe} hits={hits} onSafe={setSafe}
+                        onChange={p => update(clip.id, p)} onSameForAll={() => edit(cs => sameSubStyleForAll(cs, clip))} />
           )}
 
           {tab === 'analyse' && srv && <AiSettingsList clip={srv} />}
@@ -537,143 +445,5 @@ export default function Editor({ job, onJob, defaults }: {
       {seriesOpen && <ScheduleSheet job={job} clips={clips} onClose={() => setSeriesOpen(false)} onJob={onJob} />}
       {aiOpen && <AiSheet clip={clip} onClose={() => setAiOpen(false)} onRun={async i => { await askAi(i); setAiOpen(false) }} />}
     </section>
-  )
-}
-
-function DurationHint({ seconds }: { seconds: number }) {
-  const { label, tone } = durationHint(seconds)
-  return <Pill tone={tone}>{label}</Pill>
-}
-
-/** Bandeau des notes sous l'aperçu : moment, montage, meilleur réseau et vues estimées. */
-function ScoreStrip({ clip, onOpen }: { clip: Clip; onOpen: () => void }) {
-  const mont = montageScore(clip)
-  const best = bestPlatform(clip.kpis)
-  const views = best && clip.kpis?.views?.[best.id]
-  return (
-    <button type="button" className="pc-st-scores" onClick={onOpen} aria-label="Voir l’analyse du clip">
-      <Score label="Moment" value={clip.score} />
-      <Score label="Montage" value={mont} />
-      <span className="pc-st-kpi"><span className="tiny muted">Réseau</span><b>{best ? PLATFORM[best.id] : '—'}</b></span>
-      <span className="pc-st-kpi"><span className="tiny muted">Vues estimées</span><b>{views ? `~${fmtCount(views.mid)}` : '—'}</b></span>
-    </button>
-  )
-}
-
-function Score({ label, value }: { label: string; value: number | null | undefined }) {
-  const tone = scoreToneStrict(value)
-  return (
-    <span className="pc-st-kpi">
-      <span className="tiny muted">{label}</span>
-      <b className={`pc-score-${tone}`}>{value == null ? '—' : value}</b>
-    </span>
-  )
-}
-
-/** Onglet Analyse : notes détaillées du moment et du montage, réseaux, vues estimées, conseils. */
-function Analysis({ clip }: { clip: Clip }) {
-  const sc = clip.scores || {}
-  const subs = SUB.filter(([k]) => typeof sc[k] === 'number')
-  const k = clip.kpis
-  const m = clip.montage_kpi
-  const uniq = adviceOf(clip)
-  return (
-    <div className="col" style={{ gap: 16 }}>
-      <AnalysisBlock title="Moment" score={clip.score} hint={sc.estimated ? 'Estimé sans IA (pics d’audience, débit, questions).' : undefined}>
-        {subs.length > 0
-          ? <div className="pc-bars">{subs.map(([key, label, help]) => <Bar key={key} label={label} help={help} value={sc[key] as number} />)}</div>
-          : <span className="tiny muted">Notes détaillées : disponibles sur les nouveaux projets.</span>}
-        {(sc.why || clip.reason) && <p className="small">{sc.why || clip.reason}</p>}
-      </AnalysisBlock>
-      <AnalysisBlock title="Montage" score={montageScore(clip)}>
-        {m?.details
-          ? <ul className="pc-checks">{montageChecks(m).map(([key, c]) => (
-              <li key={key} className={`pc-check ${c.ok ? 'ok' : 'ko'}`}>
-                <span className="pc-check-ico" aria-hidden="true">{c.ok ? '✓' : '!'}</span>
-                <span className="small">{c.note}</span>
-                <span className="tiny muted pc-check-pts">{Math.round(c.points)}/{c.max}</span>
-              </li>
-            ))}</ul>
-          : <span className="tiny muted">Le montage est noté à la création du projet et après chaque retouche.</span>}
-      </AnalysisBlock>
-      {k?.platforms && k.platforms.length > 0 && (
-        <section className="col" style={{ gap: 8 }}>
-          <span className="pc-label">Réseaux et vues estimées</span>
-          {platformsByFit(k).map(p => {
-            const v = k.views?.[p.id]
-            return (
-              <div key={p.id} className="pc-plat">
-                <span className="pc-plat-name strong small">{PLATFORM[p.id]}</span>
-                <span className="pc-bar"><i style={{ width: `${p.fit}%` }} /></span>
-                <span className="small pc-plat-v">{v ? `${fmtCount(v.low)} – ${fmtCount(v.high)}` : '—'}</span>
-                {(p.why || k.duration_ok?.[p.id]) && <span className="tiny muted pc-plat-why">{[p.why, k.duration_ok?.[p.id]?.note].filter(Boolean).join(' · ')}</span>}
-              </div>
-            )
-          })}
-          {k.basis && <span className="tiny muted">{k.basis}</span>}
-          {k.confidence && <span className="row-nw" style={{ gap: 6 }}><span className="tiny muted">Fiabilité de l’estimation</span><Pill tone={k.confidence === 'bonne' ? 'ok' : k.confidence === 'moyenne' ? 'warn' : 'muted'}>{k.confidence}</Pill></span>}
-        </section>
-      )}
-      {uniq.length > 0 && (
-        <section className="col" style={{ gap: 6 }}>
-          <span className="pc-label">Conseils</span>
-          <ul className="pc-advice">{uniq.map((a, i) => <li key={i} className="small">{a}</li>)}</ul>
-        </section>
-      )}
-    </div>
-  )
-}
-
-function AnalysisBlock({ title, score, hint, children }: { title: string; score: number | null | undefined; hint?: string; children: ReactNode }) {
-  const tone = scoreToneStrict(score)
-  return (
-    <section className="pc-an card col" style={{ gap: 8 }}>
-      <div className="row-nw" style={{ justifyContent: 'space-between' }}>
-        <span className="strong">{title}</span>
-        <span className={`pc-an-score pc-score-${tone}`}>{score == null ? '—' : score}<small>/100</small></span>
-      </div>
-      {hint && <span className="tiny muted">{hint}</span>}
-      {children}
-    </section>
-  )
-}
-
-function Bar({ label, help, value }: { label: string; help: string; value: number }) {
-  const tone = scoreToneStrict(value)
-  return (
-    <div className="pc-barrow" title={help}>
-      <span className="small">{label}</span>
-      <span className={`pc-bar ${tone}`}><i style={{ width: `${Math.max(2, Math.min(100, value))}%` }} /></span>
-      <b className="small">{value}</b>
-    </div>
-  )
-}
-
-/** Montage par l'IA d'un clip, avec une consigne facultative. */
-function AiSheet({ clip, onClose, onRun }: { clip: Clip; onClose: () => void; onRun: (instructions: string) => Promise<void> }) {
-  const [text, setText] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [err, setErr] = useState('')
-  const go = async () => {
-    setBusy(true); setErr('')
-    try { await onRun(text) } catch (e) { setErr(errorText(e)); setBusy(false) }
-  }
-  const ideas = useMemo(() => IDEAS, [])
-  return (
-    <Sheet title="Monter ce clip avec l’IA" onClose={onClose} className="pc-sheet">
-      <div className="col" style={{ gap: 12 }}>
-        <span className="small muted">Claude regarde 5 images de « {clip.title || 'ce moment'} », repère visages et éléments, et place les calques. Le montage actuel est remplacé ; vous pourrez tout retoucher.</span>
-        <label className="field">Consigne (facultatif)
-          <textarea className="textarea" rows={3} maxLength={800} value={text} placeholder="Ex. : mets la moto en incrustation quand elle passe" onChange={e => setText(e.target.value)} />
-        </label>
-        <div className="pc-ideas">
-          {ideas.map(i => <button key={i} type="button" className="pc-idea small" onClick={() => setText(i)}>{i}</button>)}
-        </div>
-        {err && <Msg kind="err">{err}</Msg>}
-        <button type="button" className="btn btn-primary btn-block btn-lg" disabled={busy} onClick={go}>
-          <Icon name="star" />{busy ? 'Claude regarde le moment…' : 'Monter le clip'}
-        </button>
-      </div>
-    </Sheet>
   )
 }

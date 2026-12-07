@@ -4,7 +4,6 @@
 Les briques sont relues à chaque `catalog()` : une plateforme ajoutée ou retirée de `platforms.ALL` (tests :
 `platforms.registered`) change aussitôt les énumérations. Pour un même registre, ce sont les mêmes objets (le contrôle
 des clés en double compare les briques par identité). Une brique qu'aucune plateforme n'offre n'est pas produite.
-Celles de `community`, déclarées sans `run` : `available` rend faux.
 
 Les options de publication de chaque adaptateur (`options_schema`) sont mises à plat dans les paramètres :
 `<plateforme>_<clé>`, montrées par `x-show-if`, restreintes par `unattended_options` (une automatisation publie sans
@@ -30,10 +29,6 @@ YES_NO = {"no": False, "yes": True}
 # paramètre de brique.
 UNPUBLISHED_KINDS = (POST_KIND_POLL, POST_KIND_LONG_TEXT, POST_KIND_THREAD)
 WORDS = {False: "no", True: "yes"}
-
-
-def unavailable() -> bool:
-    return False
 
 
 def publish_kinds(adapter: PlatformAdapter) -> tuple[str, ...]:

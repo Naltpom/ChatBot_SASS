@@ -95,8 +95,7 @@ Toutes les fonctions d'exécution sont des coroutines.
 ### Sources de choix
 
 Un paramètre `x-source` est une liste de choix calculée pour la personne. Une source servie à plusieurs briques est
-enregistrée à l'import par le module qui possède la donnée (la brique de l'exemple ci-dessus perd alors ses
-`choices`) :
+enregistrée à l'import par le module qui possède la donnée (la brique de l'exemple ci-dessus perd alors ses `choices`) :
 
 ```python
 b.source("twitch.channels", twitch_service.channels_of)   # fn(db, tenant), fonction ou coroutine
@@ -133,11 +132,9 @@ produisent, d'après `platforms.ALL` à chaque lecture (une plateforme ajoutée,
 | clé | plateformes | paramètres |
 |---|---|---|
 | `content.post.publish` | toutes | `platform` (enum, `x-kinds` = natures de chaque plateforme), `kind` (natures offertes), compte, contenu, heure, options de chaque plateforme à plat (`<plateforme>_<clé>`) : [CM_CHAIN_PLATFORMS.md](CM_CHAIN_PLATFORMS.md) §7 |
-| `community.comment.*`, `community.dm.send` | `has_inbox`, `supports_private_reply`, `supports_dm` | [CM_CHAIN_COMMUNITY.md](CM_CHAIN_COMMUNITY.md) §1 (actions), §4 (déclencheurs), §5 (conditions) |
+| `community.comment.*`, `community.dm.send`, `community.media.comment` | `has_inbox`, `supports_private_reply`, `supports_dm_by_id`, `supports_media_comment` (Instagram pour ces deux-là) | [CM_CHAIN_COMMUNITY.md](CM_CHAIN_COMMUNITY.md) §1 (actions), §4 (déclencheurs), §5 (conditions), §6 (exécution) |
 
-Toutes en version 1 ; seule `community.dm.send`, sans `run` et `available` faux, attend son service. `platform`
-(`content.post.publish`, `community.dm.send`) est une énumération du registre. Options et réglages repris :
-[CM_CHAIN_PLATFORMS.md](CM_CHAIN_PLATFORMS.md).
+Toutes en version 1, utilisables ; options et réglages repris : [CM_CHAIN_PLATFORMS.md](CM_CHAIN_PLATFORMS.md).
 
 ### Briques de Content, des comptes et du stockage
 
@@ -202,7 +199,7 @@ b.template("content.trend_repost", provider="content", jobs=("video_creator",),
 - Chaque module déclare ses modèles avec ses briques, dans `services/bricks/<module>_templates.py` ; un modèle ne
   cite que des briques déclarées et utilisables, pour que `check_template` vérifie ses paramètres. Les textes des
   notifications des modèles sont en français, modifiables dans l'éditeur. Champs à compléter entre crochets.
-- Modèles déclarés :
+- Modèles déclarés (ceux de Community : [CM_CHAIN_COMMUNITY.md](CM_CHAIN_COMMUNITY.md) §7) :
 
   | clé | titre | métiers | définition |
   |---|---|---|---|
@@ -216,6 +213,7 @@ b.template("content.trend_repost", provider="content", jobs=("video_creator",),
   | `account.reconnect_member` | Compte à reconnecter : prévenir le chargé de compte | `agency` | `account.reconnect.needed` : `chain.notify.member` [membre] |
   | `account.storage_full` | Drive presque plein | `agency` | `storage.drive.almost_full` : `chain.notify.me` |
   | `content.library_autopost` | Nouvelle vidéo dans un dossier Drive → brouillon | `video_creator`, `social_media_manager` | `library.asset.added` [dossier] : `content.post.publish` [plateforme], vidéo, [compte], `source` = `asset` `{{trigger.asset.id}}`, [titre], `when` = `draft`, `tiktok_mode` = `draft` |
+  | `content.call_comment` | Commentaire d'appel | `community_manager`, `social_media_manager` | `content.target.published` sur Instagram, [comptes] : `community.media.comment` [texte], `pin` faux |
 
 - `announce(key, kind, provider, reason)` : brique prévue que les modèles peuvent citer ; `check_announcement` refuse
   une clé déjà déclarée.
@@ -261,7 +259,9 @@ Données communes aux cibles : `platform`, `account_id`, `post_id`, `ref`.
 | `community.comment.received` | commentaire créé, publié depuis moins de `FRESH_DAYS`, ni du compte ni d'un rattrapage | `comment` | `platform`, `account_id`, `media_id`, `external_id` | `comment:<id>:received` |
 | `community.comment.flagged` | étiquettes nouvellement posées | `comment` | `platform`, `account_id`, `source`, `flags` (clés posées) | aucun |
 | `community.keyword.sent` | réponse d'une règle de mot-clé envoyée | `comment` | `rule_id`, `platform`, `account_id` | `keyword:<envoi>:sent` |
-| `community.dm.received` | message privé Instagram reçu par un compte en mode API (webhook signé), une ligne par tiroir : [CM_CHAIN_COMMUNITY.md](CM_CHAIN_COMMUNITY.md) §2 | `instagram_account` | `platform`, `account_id`, `sender_id`, `mid` (jamais le texte) | `dm:<compte>:<empreinte du mid>:received` |
+| `community.dm.received` | message privé Instagram reçu par un compte en mode API (webhook signé), une ligne par tiroir : [CM_CHAIN_COMMUNITY.md](CM_CHAIN_COMMUNITY.md) §2 | `instagram_account` | `platform`, `account_id`, `sender_id`, `mid`, `at` (heure du message : horodatage Meta, sinon réception ; jamais le texte) | `dm:<compte>:<empreinte du mid>:received` |
+| `community.dm.sent` | réservation d'un message privé d'une automatisation ([CM_CHAIN_COMMUNITY.md](CM_CHAIN_COMMUNITY.md) §6) | `instagram_account` | `platform`, `account_id`, `recipient_id`, `rule_id`, `run_id` (jamais le texte) | `dm:<règle>:instagram:<compte>:<personne>:<n° du jour UTC>` |
+| `content.target.call_comment` | réservation du commentaire d'appel d'une automatisation sous une cible, une par cible, mêmes règles que `community.dm.sent` | `target` | `platform`, `account_id`, `media_id`, `rule_id`, `run_id` (jamais le texte) | `target:<id>:call_comment` |
 | `library.asset.added` | fichier nouveau d'une source déjà scannée (rien au premier scan) | `asset` | `source_id`, `file_id`, `name` | `asset:<id>:added` |
 | `library.proposal.created` | brouillon proposé pour une date à venir | `proposal` | `source_id`, `asset_id` | `proposal:<id>:created` |
 | `storage.drive.almost_full` | Drive qui passe à 90 % (`almost_full`) ou plein (`full`) | `drive` | `state` | `drive:<lien>:<storage_alert_seq>` |
@@ -278,7 +278,9 @@ fenêtre glissante de `occurred_at` et s'appuie sur l'unicité (règle, événem
 
 `cm_events.purge` (ménage horaire de `cm_jobs`) supprime les lignes de plus de `RETENTION` = 8 jours.
 `cm_events.erase_for_account(db, platform, account_id)` : l'effacement d'un compte supprime les événements dont
-`data` porte ce `platform` et cet `account_id`.
+`data` porte ce `platform` et cet `account_id`. Seule autre suppression : `cm_events.withdraw(db, dedup)`, dans la
+transaction de l'appelant et sans commit, retire une réservation refusée à coup sûr (`community.dm.sent`,
+`content.target.call_comment`) ; une issue incertaine la garde. Aucun déclencheur ne lit ces réservations.
 
 ## 4. Appel sortant signé
 
@@ -348,9 +350,8 @@ Code : `cm_chain_engine.py` (tick, appelé chaque minute par `cm_jobs.tick`), `c
 
 La raison d'une exécution est dans `error`, celle d'une étape dans `reason_code` : un code de `Reason`, plus
 `condition_false` (conditions non remplies), `internal` (exécution interrompue), `state_lost` (état d'attente coupé,
-voir « Attente et reprise »), le nom de l'exception d'une brique
-qui lève, ou le texte rendu par la brique. Pour une brique en cause, l'exécution porte `<code>:<clé>`
-(`brick_missing:chain.clock.daily`).
+voir « Attente et reprise »), le nom de l'exception d'une brique qui lève, ou le texte rendu par la brique. Pour une
+brique en cause, l'exécution porte `<code>:<clé>` (`brick_missing:chain.clock.daily`).
 
 ### Variables
 
@@ -402,8 +403,7 @@ Le formulaire commun (`shared/cm-core/chain-form.ts`) suit ces règles ; `x-filt
 ### Blocs et briques `chain`
 
 Heures et jours à l'heure de Paris, `HH:MM`. Une heure (`time`, `start`, `end`) ou une date (`at`) mal formée est
-refusée à l'enregistrement : 422 `type`, `path` sur le paramètre (une variable `{{…}}` n'est vérifiée qu'à
-l'exécution).
+refusée à l'enregistrement : 422 `type`, `path` sur le paramètre (une variable `{{…}}` n'est vérifiée qu'à l'exécution).
 
 | clé | type | paramètres | effet |
 |---|---|---|---|
