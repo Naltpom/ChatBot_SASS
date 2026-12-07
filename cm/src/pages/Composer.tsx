@@ -311,7 +311,7 @@ export default function Composer() {
     if (kind === 'video' && !file && !asset) out.push(t('Choisissez une vidéo.'))
     const limits = mediaLimits(config)
     for (const m of mediaProblems(kind, file, items, limits)) out.push(mediaText(m, limits))
-    out.push(...threadsKindMessages(kind, caption, threadsKind, threadsKindLimits(config), t))
+    out.push(...threadsKindMessages(kind, caption, threadsKind, threadsKindLimits(config), t, num))
     if (!title.trim()) out.push(t('Donnez un titre à la publication.'))
     const size = kind === 'carousel' ? items.reduce((n, f) => n + f.size, 0) : file?.size || 0
     if (config && size > config.max_upload_bytes) {
