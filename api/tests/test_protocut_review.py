@@ -1,7 +1,8 @@
 """Proto Cut, relecture des clips rendus par l'IA (réglages choisis par l'IA) : images du clip.mp4 relues après chaque
 rendu, résultat gardé sur le clip, une correction au plus puis une seconde relecture (compteur d'appels et de rendus,
-reprise après une coupure), clip encore mauvais laissé « à revoir », coûts relevés sous l'outil « relecture ». Claude
-simulé, rendu simulé."""
+reprise après une coupure), clip encore mauvais laissé « à revoir », coûts relevés sous l'outil « relecture » ; texte du
+clip, affichage de la source et signal facecam envoyés, sujet hors de l'image corrigé sans montage IA, clip facecam
+jamais corrigé vers un recadrage. Claude simulé, rendu simulé."""
 import pytest
 
 from test_protocut_ai_settings import BASE, Claude, _auto_job, _client, pc  # noqa: F401  (fixture)
@@ -12,6 +13,9 @@ ON_FACE = {"ok": False, "problems": [{"kind": "sub_on_face", "detail": "Sous-tit
            "fix": {**KEEP, "sub_bottom": 0.5}}
 STILL_BAD = {"ok": False, "problems": [{"kind": "face_cut", "detail": "Visage coupé à gauche."}],
              "fix": {**KEEP, "framing": "blur"}}
+TOPIC = {"ok": False, "problems": [{"kind": "topic_offscreen", "detail": "On parle du personnage qui danse, seule la "
+                                                                 "facecam est à l'image."}], "fix": KEEP}
+FACECAM = {"value": True, "reason": "Petit visage au même coin sur 3 images sur 3.", "boxes": [[0.82, 0.05, 0.08, 0.12]]}
 
 
 @pytest.fixture
@@ -141,10 +145,10 @@ def test_review_failure_keeps_other_clips_going(pc, monkeypatch, media):
     _with_clips(jid, "c1", "c2", status="done")
     real = review.ask
 
-    def ask(key, model, clip, job, images):
+    def ask(key, model, clip, job, images, words=None):
         if clip["id"] == "c1":
             raise analyze.AnalyzeError("API Anthropic : erreur 529.")
-        return real(key, model, clip, job, images)
+        return real(key, model, clip, job, images, words)
     monkeypatch.setattr(review, "ask", ask)
     Claude(monkeypatch, relecture=OK)
     pipeline.step_review(pipeline.Job(jid))
@@ -182,6 +186,72 @@ def test_fix_patch_bounds_and_layers():
     assert review.fix_patch(plain, {**keep, "framing": "compose"}, []) == {}
     assert review.changes(clip, {"composition": {"layers": [{"id": "l1"}]}, "sub_bottom": 0.5}) == \
         {"sub_bottom": 0.5, "removed_layers": ["l2"]}
+
+
+def test_fix_patch_on_a_facecam_clip():
+    """Clip facecam : un recadrage demandé par Claude est ignoré ; dernier calque retiré → cadrage sûr donné (« blur »
+    sans lui), jamais « auto », et aucun changement si le clip est déjà sur ce cadrage sûr."""
+    from src.protocut import framing, review
+    comp = {"template": "incrustation", "layers": [{"id": "l1", "track": True}, {"id": "l2"}]}
+    clip = {"layout": "compose", "composition": comp, "sub_bottom": 0.7, "ai_settings": {"facecam": FACECAM}}
+    for crop in framing.GUARDED_FRAMINGS:
+        assert review.fix_patch(clip, {**KEEP, "framing": crop}, []) == {}
+        assert review.fix_patch({**clip, "layout": "blur"}, {**KEEP, "framing": crop}, []) == {}
+    assert review.fix_patch(clip, {**KEEP, "framing": "blur"}, []) == {"layout": "blur"}
+    safe = framing.safe_framing(FACECAM, 16 / 9)
+    patch = review.fix_patch(clip, {**KEEP, "remove_layers": ["l2"]}, [{"layer": "l1"}], safe)
+    assert patch == {"composition": safe["composition"]}
+    assert review.changes(clip, patch) == {"template": "facecam_haut"}
+    assert review.fix_patch(clip, {**KEEP, "remove_layers": ["l1", "l2"]}, []) == {"layout": "blur"}
+    assert review.fix_patch(clip, {**KEEP, "framing": "auto", "remove_layers": ["l1", "l2"]}, []) == {"layout": "blur"}
+    on_safe = {**clip, "composition": safe["composition"]}
+    ids = [lay["id"] for lay in safe["composition"]["layers"]]
+    assert review.fix_patch(on_safe, {**KEEP, "remove_layers": ids}, [], safe) == {}
+
+
+def test_review_request_has_clip_text_screen_and_facecam(pc, monkeypatch, media):
+    """La relecture reçoit ce qui est dit dans le clip (mots gardés par les coupes, en temps du clip), ce qui est affiché
+    dans la source et le signal facecam ; la consigne connaît topic_offscreen."""
+    from src.protocut import pipeline, review, store
+    jid = _auto_job()
+    cut = {"start": 20.0, "end": 25.0, "kind": "off_topic", "reason": "hors sujet", "active": True}
+    _with_clips(jid, "c1", status="done", derush={"rhythm": "normal"}, cuts=[cut], ai_settings={"facecam": FACECAM})
+    store.update_job(jid, lambda j: j.update(analysis={"screen": "Jeu en plein écran, facecam en haut à droite."}))
+    claude = Claude(monkeypatch, relecture=OK)
+    pipeline.step_review(pipeline.Job(jid))
+    text = claude.of("relecture")[0]["messages"][0]["content"][-1]["text"]
+    assert "[0.0 s] Phrase2." in text and "[5.0 s] Phrase3." in text and "[10.0 s] Phrase5." in text
+    for gone in ("Phrase1.", "Phrase4.", "Phrase8."):
+        assert gone not in text
+    assert "Jeu en plein écran, facecam en haut à droite." in text
+    assert "facecam (Petit visage au même coin sur 3 images sur 3.)" in text
+    assert "topic_offscreen" in review.SYSTEM and "topic_offscreen" in review.KINDS
+
+
+@pytest.mark.parametrize("extra, layout, changes", [
+    ({}, "blur", {"layout": "blur"}),
+    ({"composition": {"layers": [{"id": "l1"}]}}, "compose", {"layout": "compose"}),
+    ({"ai_settings": {"facecam": FACECAM}}, "compose", {"layout": "compose", "template": "facecam_haut"}),
+], ids=["cadrage-sur", "calques", "facecam"])
+def test_topic_offscreen_on_a_crop_is_fixed_without_montage(pc, monkeypatch, media, extra, layout, changes):
+    """topic_offscreen sur un clip « auto » : calques du clip s'il en a, sinon cadrage sûr ; nouveau rendu, seconde
+    relecture, sans appel de montage ; encore mauvais → à revoir, jamais programmé."""
+    from src.protocut import montage, pipeline, store
+    jid = _auto_job()
+    _with_clips(jid, "c1", status="done", **extra)
+    store.update_job(jid, lambda j: j["options"].update(auto_schedule={"tz": "Europe/Paris", "accounts": []}))
+    monkeypatch.setattr(montage, "for_clip", lambda *a, **k: pytest.fail("montage IA appelé"))
+    claude = Claude(monkeypatch, relecture=TOPIC)
+    job = pipeline.Job(jid)
+    pipeline.step_review(job)
+    c1 = store.raw_job(jid)["clips"][0]
+    assert media["renders"] == [("c1", 0.71, layout)]
+    assert len(claude.of("relecture")) == 2 and claude.of("montage") == []
+    assert c1["ai_review"] == {"ok": False, "problems": TOPIC["problems"], "fixed": True, "reviews": 2,
+                               "changes": changes}
+    assert c1["layout"] == layout
+    pipeline.step_publish(job)
+    assert store.raw_job(jid)["clips"][0]["auto_schedule"]["state"] == "review"
 
 
 @pytest.mark.asyncio

@@ -111,12 +111,19 @@ export const homeCount = (apps?: Partial<AppsConfig> | null): number =>
 export const showLauncher = (apps?: Partial<AppsConfig> | null): boolean => homeCount(apps) >= 2
 
 const PATHS: Record<Runtime, [string, AppId][]> = {
-  site: [['/commentaires', 'community'], ['/clip-maker', 'clip'], ['/chain', 'chain'], ['/planning', 'content'],
+  site: [['/commentaires', 'community'], [APPS.clip.siteHome, 'clip'], ['/chain', 'chain'], ['/planning', 'content'],
     ['/brouillons', 'content'], ['/a-valider', 'content'], ['/stats', 'content'], ['/videos', 'content'],
     ['/nouvelle', 'content'], ['/brouillon', 'content']],
   app: [['/comments', 'community'], ['/inbox', 'community'], ['/messages', 'community'], ['/keyword', 'community'],
     ['/chain', 'chain'], ['/clip', 'clip'], ['/', 'content'], ['/index', 'content'], ['/stats', 'content'],
     ['/publish', 'content'], ['/drafts', 'content']],
+}
+
+/** App à qui appartient une adresse du site ou une route de l'app (préfixe par segment entier, requête et ancre
+ *  ignorées), sans regarder si elle est disponible ; null pour une page partagée (Bibliothèque, Réglages…). */
+export function pathApp(path: string, runtime: Runtime = 'site'): AppId | null {
+  const p = path.split(/[?#]/)[0].replace(/\/+$/, '') || '/'
+  return PATHS[runtime].find(([prefix]) => p === prefix || (prefix !== '/' && p.startsWith(`${prefix}/`)))?.[1] ?? null
 }
 
 /** App ouverte d'après l'adresse du site ou la route de l'app. Une page partagée (Assistant, Bibliothèque, Réglages…)
@@ -125,9 +132,8 @@ const PATHS: Record<Runtime, [string, AppId][]> = {
 export function launcherCurrentApp(
   path: string, apps?: Partial<AppsConfig> | null, runtime: Runtime = 'site', fallback?: AppId | null,
 ): AppId {
-  const p = path.split(/[?#]/)[0].replace(/\/+$/, '') || '/'
-  const hit = PATHS[runtime].find(([prefix]) => p === prefix || (prefix !== '/' && p.startsWith(`${prefix}/`)))
-  if (hit && launcherHas(apps, hit[1])) return hit[1]
+  const hit = pathApp(path, runtime)
+  if (hit && launcherHas(apps, hit)) return hit
   return fallback && launcherHas(apps, fallback) ? fallback : homeApp(apps)
 }
 

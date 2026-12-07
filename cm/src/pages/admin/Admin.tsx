@@ -15,6 +15,7 @@ import { useSession } from '../../session'
 import { AdminGate, AdminHead, AdminTabs, Pill, SECTIONS, SectionIcon, errorText, toneColor, useAdmin } from './shared'
 import { STORY_STATUSES, STORY_STATUS_LABEL, STORY_STATUS_TONE } from './stories-meta'
 import { ACCES_META, AUDIT_TIKTOK, compteEtats } from '../../core/fonctionnalites.ts'
+import { APPS } from '../../core/apps.ts'
 
 /** Sous-onglets d'une rubrique (pas des éditeurs) : les onglets des rubriques restent au-dessus. */
 const TAB_PAGES = ['/admin/utilisateurs/attente']
@@ -131,7 +132,7 @@ export function AdminHome() {
               ? <Pill tone="warn" dot>{n.overridden > 1 ? t('{n} niveaux modifiés', { n: n.overridden }) : t('1 niveau modifié')}</Pill>
               : <span className="small muted">{t('Tous au niveau du catalogue')}</span>}
           </Tile>
-          <Tile to="/clip-maker">
+          <Tile to={APPS.clip.siteHome}>
             <span className="small muted">{t('Prototype : une vidéo longue devient des clips verticaux sous-titrés (Whisper, Claude, rendu 9:16).')}</span>
           </Tile>
           <Tile to="/admin/automates">

@@ -18,7 +18,6 @@ export function clipRights(o: { appsClip?: boolean | null; clipRelay?: boolean |
 }
 
 export type ClipTab = 'nouveau' | 'projets' | 'reglages'
-export const CLIP_TAB_LABEL: Record<ClipTab, string> = { nouveau: 'Nouveau', projets: 'Projets', reglages: 'Réglages' }
 
 /** Onglets permis : Nouveau et Projets avec Clip ; Réglages (réglages globaux, dépenses, limites des invités) pour un
  *  admin de CM seulement. */

@@ -1,6 +1,7 @@
 import '../lib/demo'
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { Stack, useRouter, useSegments } from 'expo-router'
+import { getFocusedRouteNameFromRoute } from 'expo-router/react-navigation'
 import * as SplashScreen from 'expo-splash-screen'
 import { StatusBar } from 'expo-status-bar'
 import * as SystemUI from 'expo-system-ui'
@@ -15,7 +16,7 @@ import { SessionProvider, useSession } from '../lib/session'
 import { CountersProvider } from '../lib/counters'
 import { autoEnablePush, usePushRouting } from '../lib/push'
 import { laterAt, storageHref } from '../features/storage'
-import { drivePromptHere } from '../lib/nav-logic'
+import { drivePromptHere, tabBackTitle } from '../lib/nav-logic'
 import { IdentityProvider, useIdentity } from '../lib/identity'
 import { ShareProvider, useSharedVideo } from '../lib/share'
 import { launchUpdateChecked, UpdateBanner, useAppUpdate } from '../lib/app-update'
@@ -138,7 +139,8 @@ function Gate() {
         headerStyle: { backgroundColor: c.bg }, headerTintColor: c.primary, headerTitleStyle: { color: c.text },
         headerShadowVisible: false, contentStyle: { backgroundColor: c.bg }, headerBackButtonDisplayMode: 'minimal',
       }}>
-        <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+        {/* Titre jamais affiché ici : c'est le libellé de la flèche des écrans posés sur l'onglet affiché. */}
+        <Stack.Screen name="(tabs)" options={({ route }) => ({ headerShown: false, title: t(tabBackTitle(getFocusedRouteNameFromRoute(route))) })} />
         <Stack.Screen name="login" options={{ headerShown: false, animation: 'fade' }} />
         <Stack.Screen name="auth" options={{ headerShown: false }} />
         <Stack.Screen name="welcome" options={{ title: '', headerBackVisible: false, gestureEnabled: false }} />

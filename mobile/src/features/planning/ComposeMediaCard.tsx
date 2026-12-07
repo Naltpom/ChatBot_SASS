@@ -1,0 +1,147 @@
+// Nouvelle publication, étape 1 : carte du média (vidéo du téléphone ou de la bibliothèque, image, son, éléments du
+// carrousel), boutons pour le choisir et aide sur les formats acceptés.
+import { Image } from 'expo-image'
+import { useVideoPlayer, VideoView } from 'expo-video'
+import { Pressable, StyleSheet, View } from 'react-native'
+import type { Asset, Config, PostKind } from '../../lib/api'
+import { fmtDuration, fmtSize } from '../../lib/format'
+import { t } from '../../lib/i18n'
+import { Button, Icon, Row, Seg, Txt } from '../../ui/kit'
+import { radius, space, useTheme } from '../../ui/theme'
+import { KIND_LABEL } from './compose'
+import type { PickedVideo } from './compose-pickers'
+import { apiUrl } from './media'
+import { isThreadsTextKind } from './threads-kind'
+import { Choice } from './ui'
+
+const SEG_MAX_KINDS = 5
+
+function LocalPreview({ uri }: { uri: string }) {
+  const player = useVideoPlayer(uri, p => { p.muted = true })
+  return <VideoView player={player} nativeControls contentFit="contain" accessibilityLabel={t('Aperçu de la vidéo')}
+    style={{ width: '100%', height: 320, borderRadius: radius.md, backgroundColor: '#000' }} />
+}
+
+export function ComposeMediaCard({
+  kinds, onKind, kind, video, asset, image, sound, items, minItems, maxItems, hasMedia, busy, libraryEnabled, config, org, headers,
+  onPickVideo, onPickImage, onPickSound, onPickItems, onLibrary, onRemoveItem,
+}: {
+  /** Natures proposées : le choix n'apparaît qu'à partir de deux. */
+  kinds: PostKind[]
+  onKind: (k: PostKind) => void
+  kind: PostKind
+  video: PickedVideo | null
+  asset: Asset | null
+  image: PickedVideo | null
+  sound: PickedVideo | null
+  items: PickedVideo[]
+  minItems: number
+  maxItems: number
+  /** Le média est choisi (toujours vrai pour un texte). */
+  hasMedia: boolean
+  busy: boolean
+  /** Bibliothèque proposée (robot du Drive actif). */
+  libraryEnabled: boolean
+  config: Config | null
+  org: number | null
+  headers: Record<string, string> | null
+  onPickVideo: () => void
+  onPickImage: () => void
+  onPickSound: () => void
+  onPickItems: () => void
+  onLibrary: () => void
+  onRemoveItem: (index: number) => void
+}) {
+  const { c } = useTheme()
+  const textOnly = kind === 'text' || isThreadsTextKind(kind)
+  const maxUpload = config ? fmtSize(config.max_upload_bytes) : t('1 Go')
+  const pickers = kind === 'audio' ? (
+    <Button icon="mic" title={sound ? t('Autre son') : t('Choisir un son')} disabled={busy} onPress={onPickSound} />
+  ) : kind === 'image' ? (
+    <Button icon="upload" title={image ? t('Autre image') : t('Choisir une image')} disabled={busy} onPress={onPickImage} />
+  ) : kind === 'carousel' ? (
+    items.length < maxItems ? <Button icon="plus" title={items.length ? t('Ajouter des fichiers') : t('Choisir les images ou vidéos')} disabled={busy} onPress={onPickItems} /> : null
+  ) : textOnly ? null : (
+    <Row gap={space.sm}>
+      {libraryEnabled ? <Button icon="layers" title={t('Bibliothèque')} disabled={busy} onPress={onLibrary} style={{ flex: 1 }} /> : null}
+      <Button icon="upload" title={video ? t('Autre fichier') : t('Fichier')} disabled={busy} onPress={onPickVideo} style={{ flex: 1 }} />
+    </Row>
+  )
+  const mediaHint = kind === 'audio' ? t('MP3 ou M4A, gardé tel quel : un épisode de podcast, {max} au plus.', { max: maxUpload })
+    : kind === 'image' ? t('JPEG ou PNG, 8 Mo au plus (10 Mo pour une Page Facebook). Threads et Pages Facebook.')
+    : kind === 'carousel' ? t('De {min} à {max} images ou vidéos, dans l’ordre choisi. Threads seulement.', { min: minItems, max: maxItems })
+    : kind === 'text' ? t('Publication texte, sans image ni vidéo : Threads et Pages Facebook. Écrivez-la ci-dessous.')
+    : isThreadsTextKind(kind) ? t('Sans image ni vidéo, Threads seulement : saisie ci-dessous.')
+    : t('MP4 ou MOV, vertical, {max} au plus', { max: maxUpload })
+
+  return (
+    <>
+      {kinds.length > SEG_MAX_KINDS ? (
+        <Choice<PostKind> label={t('Type de publication')} value={kind} disabled={busy} onChange={onKind}
+          options={kinds.map(k => [k, t(KIND_LABEL[k])] as [PostKind, string])} />
+      ) : kinds.length > 1 ? (
+        <Seg<PostKind> label={t('Type de publication')} value={kind} onChange={v => !busy && onKind(v)}
+          options={kinds.map(k => [k, t(KIND_LABEL[k])] as [PostKind, string])} />
+      ) : null}
+      <View style={{ backgroundColor: c.surface, borderRadius: radius.lg, padding: space.lg, gap: space.md, borderWidth: StyleSheet.hairlineWidth, borderColor: c.border }}>
+        {kind === 'audio' ? (sound ? (
+          <Row gap={space.md}>
+            <View style={{ width: 56, height: 56, borderRadius: radius.sm, backgroundColor: c.surface2, alignItems: 'center', justifyContent: 'center' }}>
+              <Icon name="mic" size={24} color={c.muted} />
+            </View>
+            <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
+              <Txt bold numberOfLines={2}>{sound.name}</Txt>
+              <Txt size={12} muted>{sound.size ? fmtSize(sound.size) : t('taille inconnue')}</Txt>
+            </View>
+          </Row>
+        ) : null) : kind === 'image' ? (image ? (
+          <Row gap={space.md} style={{ alignItems: 'flex-start' }}>
+            <Image source={{ uri: image.uri }} style={{ width: 96, height: 128, borderRadius: radius.sm, backgroundColor: c.surface2 }} contentFit="cover" accessibilityLabel={t('Image choisie')} />
+            <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
+              <Txt bold numberOfLines={2}>{image.name}</Txt>
+              <Txt size={12} muted>{image.size ? fmtSize(image.size) : t('taille inconnue')}</Txt>
+            </View>
+          </Row>
+        ) : null) : kind === 'carousel' ? (items.length ? (
+          <View style={{ gap: space.sm }}>
+            <Txt small bold>{t('{n} / {max} éléments', { n: items.length, max: maxItems })}</Txt>
+            {items.map((it, i) => (
+              <Row key={`${it.uri}-${i}`} gap={space.sm}>
+                {(it.mime || '').startsWith('video/')
+                  ? <View style={{ width: 40, height: 52, borderRadius: 6, backgroundColor: c.surface2, alignItems: 'center', justifyContent: 'center' }}><Icon name="video" size={18} color={c.faint} /></View>
+                  : <Image source={{ uri: it.uri }} style={{ width: 40, height: 52, borderRadius: 6, backgroundColor: c.surface2 }} contentFit="cover" accessible={false} />}
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <Txt small bold numberOfLines={1}>{i + 1}. {it.name}</Txt>
+                  <Txt size={12} muted>{it.size ? fmtSize(it.size) : t('taille inconnue')}{it.duration ? ` · ${fmtDuration(it.duration)}` : ''}</Txt>
+                </View>
+                <Pressable onPress={() => onRemoveItem(i)} disabled={busy} accessibilityRole="button"
+                  accessibilityLabel={t('Retirer {name}', { name: it.name })} style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}>
+                  <Icon name="close" size={18} color={c.muted} />
+                </Pressable>
+              </Row>
+            ))}
+          </View>
+        ) : null) : textOnly ? null : asset ? (
+          <Row gap={space.md} style={{ alignItems: 'flex-start' }}>
+            <View style={{ width: 72, height: 104, borderRadius: radius.sm, backgroundColor: c.surface2, overflow: 'hidden' }}>
+              {asset.thumbnail && headers ? <Image source={{ uri: apiUrl(asset.thumbnail, org), headers }} style={{ width: 72, height: 104 }} contentFit="cover" /> : null}
+            </View>
+            <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
+              <Txt bold numberOfLines={2}>{asset.name}</Txt>
+              <Txt small muted>{fmtDuration(asset.duration_sec)}{asset.size ? ` · ${fmtSize(asset.size)}` : ''}</Txt>
+              <Txt small muted numberOfLines={1}>{asset.source_name}{asset.folder ? ` / ${asset.folder}` : ''}</Txt>
+            </View>
+          </Row>
+        ) : video ? (
+          <>
+            <Txt bold numberOfLines={1}>{video.name}</Txt>
+            <Txt size={12} muted>{video.size ? fmtSize(video.size) : t('taille inconnue')} · {fmtDuration(video.duration)}</Txt>
+            <LocalPreview key={video.uri} uri={video.uri} />
+          </>
+        ) : null}
+        {pickers}
+        {!hasMedia || textOnly || kind === 'carousel' ? <Txt size={12} muted center>{mediaHint}</Txt> : null}
+      </View>
+    </>
+  )
+}

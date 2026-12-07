@@ -16,7 +16,7 @@ import { CLIP_STATE, EDIT_LAYOUTS, IDEAS, PLATFORM, SUB, durationHint } from '..
 import {
   AI_NOTE, CUT_KINDS, CUT_KIND_LABEL, DERUSH_CHOICES, DERUSH_HINT, RHYTHM_LABEL, SETTING_LABEL, TOO_SHORT, cutGroups,
 } from '../../core/clip-derush.ts'
-import { CLIP_TAB_LABEL, GUEST_LIMITS, costUserLabel, quotaLines, sourceTooLong } from '../../core/clip-access.ts'
+import { GUEST_LIMITS, costUserLabel, quotaLines, sourceTooLong } from '../../core/clip-access.ts'
 import { TWITCH_ERROR_LABEL, twitchStatusView } from '../../core/twitch.ts'
 import {
   CLIP_TWITCH_ERROR_LABEL, TWITCH_CLIPS_FULL, TWITCH_PERIODS, TWITCH_TYPE_LABEL, accountCopiesLine, checkPassage, copyView, expiryLine, launchTitle,
@@ -187,8 +187,7 @@ test('phrases à valeur de trackPatch : un modèle {nom} chacune', () => {
   }
 })
 
-test('libellés de clip-access.ts : onglets, limites des invités, ce qui reste, vidéo trop longue, dépenses par personne', () => {
-  check('CLIP_TAB_LABEL', Object.values(CLIP_TAB_LABEL))
+test('libellés de clip-access.ts : limites des invités, ce qui reste, vidéo trop longue, dépenses par personne', () => {
   check('GUEST_LIMITS', GUEST_LIMITS.flatMap(l => [l.label, l.hint]))
   const limits: ClipQuota['limits'] = { projects_day: 3, active: 1, minutes_day: 120, minutes_video: 60, claude_day: 20, keep: 10 }
   const quota = (left: Partial<ClipQuota['left']>, more: Partial<ClipQuota['limits']> = {}): ClipQuota => ({

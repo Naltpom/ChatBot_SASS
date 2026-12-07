@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { qrMatrix, qrPath } from './qr.ts'
 import { b64urlToBytes, bytesToB64url, creationOptions, credentialJSON, deviceName, requestOptions } from './webauthn.ts'
-import { isAuthFlow, needsStepUp, sessionExpired } from './securite-logic.ts'
+import { configUnavailable, isAuthFlow, needsStepUp, replayAccess, sessionExpired, sessionGone, sessionOutcome } from './securite-logic.ts'
 
 // Référence : le même texte encodé par la bibliothèque `qrcode` (niveau M, masque 3).
 const CHAPOTE_CM = [
@@ -85,6 +85,48 @@ test('session expirée : jamais pendant un départ voulu (déconnexion, compte s
   assert.equal(sessionExpired(true, true), false)
   assert.equal(sessionExpired(false, false), false)
   assert.equal(sessionExpired(false, true), false)
+})
+
+test('lecture de la session : seul un 401 veut dire « plus connecté »', () => {
+  assert.equal(sessionGone({ status: 401, message: 'Non connecté' }), true)
+  for (const status of [0, 403, 500, 502, 503, 504]) assert.equal(sessionGone({ status, message: 'x' }), false, String(status))
+  assert.equal(sessionGone(new Error('x')), false)
+  assert.equal(sessionGone(new TypeError('Failed to fetch')), false)
+  assert.equal(sessionGone(null), false)
+  assert.equal(sessionGone(undefined), false)
+})
+
+test('relecture de la session : 401 sur /me, /config ou /spaces = déconnecté, autre erreur = session gardée', () => {
+  const ok = <T,>(value: T) => ({ status: 'fulfilled' as const, value })
+  const ko = (status: number) => ({ status: 'rejected' as const, reason: { status, message: 'x' } })
+  const me = ok({ id: 1 })
+  assert.deepEqual(sessionOutcome(ko(401)), { status: 'signedOut' })
+  assert.deepEqual(sessionOutcome(me, ko(401), ok([])), { status: 'signedOut' })
+  assert.deepEqual(sessionOutcome(me, ok({ apps: {} }), ko(401)), { status: 'signedOut' })
+  for (const status of [0, 403, 500, 502, 503, 504]) assert.deepEqual(sessionOutcome(ko(status)), { status: 'unknown' }, String(status))
+  assert.deepEqual(sessionOutcome({ status: 'rejected', reason: new TypeError('Failed to fetch') }), { status: 'unknown' })
+  assert.deepEqual(sessionOutcome(me), { status: 'signedIn', config: undefined, configFailed: false, spaces: undefined })
+  assert.deepEqual(sessionOutcome(me, ok({ apps: {} }), ok([{ org_id: null }])),
+    { status: 'signedIn', config: { apps: {} }, configFailed: false, spaces: [{ org_id: null }] })
+  for (const status of [0, 403, 500, 503])
+    assert.deepEqual(sessionOutcome(me, ko(status), ok([])), { status: 'signedIn', config: undefined, configFailed: true, spaces: [] }, String(status))
+  assert.deepEqual(sessionOutcome(me, ok({ apps: {} }), ko(500)), { status: 'signedIn', config: { apps: {} }, configFailed: false, spaces: undefined })
+})
+
+test('config illisible : message seulement sans config connue', () => {
+  assert.equal(configUnavailable(true, null), true)
+  assert.equal(configUnavailable(true, { apps: {} }), false)
+  assert.equal(configUnavailable(false, null), false)
+  assert.equal(configUnavailable(false, { apps: {} }), false)
+})
+
+test('signal X-Cm-Access pendant une relecture : une seule relecture de plus, s’il contredit l’accès lu', () => {
+  assert.equal(replayAccess('maintenance', 'ok', false), true)
+  assert.equal(replayAccess('waitlist', null, false), true)
+  assert.equal(replayAccess('maintenance', 'maintenance', false), false)
+  assert.equal(replayAccess(null, 'ok', false), false)
+  assert.equal(replayAccess(undefined, 'ok', false), false)
+  assert.equal(replayAccess('maintenance', 'ok', true), false)
 })
 
 test('re-vérification demandée par l’API', () => {
