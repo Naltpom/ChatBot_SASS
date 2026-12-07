@@ -16,7 +16,7 @@ import { getLang, locale, t } from '../../i18n'
 import { PersonSearch } from './ChainBricks'
 import {
   brickGroups, brickLabel, closedBy, groupState, limitLabel, planBody, planErrors, planForm, planOf, preview, priceText,
-  providerLabel, usageLines, withFeatures, type PlanForm,
+  providerLabel, removedFeatures, unknownFeatures, usageLines, withFeatures, type PlanForm,
 } from './chain-logic'
 import { Pill, Progress, errorText, useAdmin } from './shared'
 
@@ -183,6 +183,7 @@ function PlanEditor({ plan, data, onClose, onSaved }: { plan: AdminPlan | null; 
     e.preventDefault()
     setTried(true)
     if (busy || Object.keys(errors).length) return
+    if (plan && !await confirmRemoval(plan, f.features, data.bricks)) return
     setBusy(true); setErr('')
     const body = planBody(f, data.limits)
     try { await run(() => plan ? updateChainPlan(plan.id, body) : createChainPlan(body)); await onSaved() }
@@ -212,7 +213,8 @@ function PlanEditor({ plan, data, onClose, onSaved }: { plan: AdminPlan | null; 
             </label>
           ))}
         </fieldset>
-        <FeaturePicker bricks={data.bricks} features={f.features} onChange={features => setF(x => ({ ...x, features }))} />
+        <FeaturePicker bricks={data.bricks} features={f.features} retired={unknownFeatures(plan?.features ?? [], data.bricks)}
+                       onChange={features => setF(x => ({ ...x, features }))} />
         {err && <Msg kind="err">{err}</Msg>}
         {tried && Object.keys(errors).length > 0 && <Msg kind="err">{t('Corrigez les champs signalés.')}</Msg>}
         <div className="row-nw" style={{ gap: 8, justifyContent: 'flex-end' }}>
@@ -224,8 +226,29 @@ function PlanEditor({ plan, data, onClose, onSaved }: { plan: AdminPlan | null; 
   )
 }
 
-/** Briques permises par le plan, groupées par fournisseur, avec « tout » et « rien » par groupe. */
-function FeaturePicker({ bricks, features, onChange }: { bricks: AdminBrick[]; features: string[]; onChange: (f: string[]) => void }) {
+/** Avant d'enregistrer un plan attribué : les briques retirées se ferment à tous ses titulaires. */
+async function confirmRemoval(plan: AdminPlan, features: string[], bricks: AdminBrick[]): Promise<boolean> {
+  const holders = plan.holders?.length ?? 0
+  const removed = removedFeatures(plan.features, features, bricks, getLang())
+  if (!holders || !removed.length) return true
+  const { shown, rest } = preview(removed, CLOSED_SHOWN)
+  return confirmDialog({
+    title: t('Retirer {n} briques de « {plan} » ?', { n: removed.length, plan: plan.label }),
+    message: (
+      <span className="col" style={{ gap: 8 }}>
+        <span>{t('Elles se ferment pour les {n} titulaires du plan, sauf exception personnelle « activée » : leurs automatisations qui les utilisent s’arrêtent.', { n: holders })}</span>
+        <span className="small muted">{rest ? t('{list} et {n} autres.', { list: shown.join(', '), n: rest }) : shown.join(', ')}</span>
+      </span>
+    ),
+    confirmLabel: t('Retirer et enregistrer'), cancelLabel: t('Annuler'), danger: true,
+  })
+}
+
+/** Briques permises par le plan, groupées par fournisseur, avec « tout » et « rien » par groupe ; `retired` : clés du
+ *  plan absentes du catalogue, listées à part pour pouvoir les décocher. */
+function FeaturePicker({ bricks, features, retired, onChange }: {
+  bricks: AdminBrick[]; features: string[]; retired: string[]; onChange: (f: string[]) => void
+}) {
   return (
     <fieldset className="col" style={{ gap: 10, border: 0, padding: 0, margin: 0 }}>
       <legend className="adm-sheet-h">{t('Briques permises : {n} sur {total}', { n: features.length, total: bricks.length })}</legend>
@@ -254,6 +277,17 @@ function FeaturePicker({ bricks, features, onChange }: { bricks: AdminBrick[]; f
           </details>
         )
       })}
+      {retired.length > 0 && (
+        <div className="adm-user-feat" role="group" aria-label={t('Briques retirées du catalogue')}>
+          <span className="strong">{t('Briques retirées du catalogue')}</span>
+          {retired.map(k => (
+            <label key={k} className="row-nw small" style={{ gap: 8 }}>
+              <input type="checkbox" checked={features.includes(k)} onChange={e => onChange(withFeatures(features, [k], e.target.checked))} />
+              <code className="tiny ellipsis">{k}</code>
+            </label>
+          ))}
+        </div>
+      )}
     </fieldset>
   )
 }

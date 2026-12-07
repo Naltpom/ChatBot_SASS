@@ -4,7 +4,7 @@ import type { AdminBrick, AdminPlan } from '../../api/admin-chain'
 import {
   brickGroups, brickLabel, brickSummary, closedBy, costLines, effectLabel, exceptionCounts, filterBricks, groupState,
   limitLabel, NO_FILTER, parseLimit, parsePrice, planBody, planErrors, planForm, planOf, preview, priceInput, priceText,
-  providerLabel, providersOf, usageLines, withFeatures,
+  providerLabel, providersOf, removedFeatures, unknownFeatures, usageLines, withFeatures,
 } from './chain-logic.ts'
 
 const brick = (o: Partial<AdminBrick> = {}): AdminBrick => ({
@@ -140,4 +140,20 @@ test('prix affiché', () => {
   assert.equal(priceText(null, 'fr-FR'), null)
   assert.match(priceText(1000, 'fr-FR') ?? '', /^10,00\s€$/)
   assert.equal(priceText(950, 'en-GB'), '€9.50')
+})
+
+test('clés du plan absentes du catalogue, gardées par le formulaire et décochables', () => {
+  const bricks = [brick({ feature: 'brick.a' }), brick({ feature: 'brick.b' })]
+  assert.deepEqual(unknownFeatures(['brick.a', 'brick.old', 'brick.zz'], bricks), ['brick.old', 'brick.zz'])
+  assert.deepEqual(unknownFeatures(['brick.a'], bricks), [])
+  const f = planForm(plan({ features: ['brick.old', 'brick.a'] }), LIMITS)
+  assert.deepEqual(f.features, ['brick.a', 'brick.old'])
+  assert.deepEqual(planBody({ ...f, features: withFeatures(f.features, ['brick.old'], false) }, LIMITS).features, ['brick.a'])
+})
+
+test('briques retirées d’un plan : ordre du catalogue, libellé, clés inconnues à la fin', () => {
+  const bricks = [brick({ feature: 'brick.a', label: 'A', label_en: 'A en' }), brick({ feature: 'brick.b', label: 'B', label_en: null })]
+  assert.deepEqual(removedFeatures(['brick.old', 'brick.b', 'brick.a'], ['brick.a'], bricks, 'fr'), ['B', 'brick.old'])
+  assert.deepEqual(removedFeatures(['brick.a', 'brick.b'], [], bricks, 'en'), ['A en', 'B'])
+  assert.deepEqual(removedFeatures(['brick.a'], ['brick.a', 'brick.b'], bricks, 'fr'), [])
 })

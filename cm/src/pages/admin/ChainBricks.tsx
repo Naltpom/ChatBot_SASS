@@ -177,7 +177,7 @@ function Exceptions({ b, onChanged }: { b: AdminBrick; onChanged: () => Promise<
       <h4 className="adm-sheet-h">{t('Exceptions')}</h4>
       {err && <Msg kind="err">{err}</Msg>}
       {b.exceptions.length === 0 && <span className="small muted">{t('Aucune exception : le réglage global et les plans s’appliquent.')}</span>}
-      {b.exceptions.map(e => <ExceptionRow key={e.user_id} e={e} busy={busy} onPut={(en, note) => put(e.user_id, e.name || e.email, en, note)} />)}
+      {b.exceptions.map(e => <ExceptionRow key={`${e.user_id}-${e.note ?? ''}`} e={e} busy={busy} onPut={(en, note) => put(e.user_id, e.name || e.email, en, note)} />)}
       {adding ? (
         <div className="adm-user-feat">
           <span className="strong">{adding.name || adding.email}</span>
@@ -196,8 +196,17 @@ function Exceptions({ b, onChanged }: { b: AdminBrick; onChanged: () => Promise<
 }
 
 function ExceptionRow({ e, busy, onPut }: { e: BrickException; busy: boolean; onPut: (enabled: boolean | null, note?: string | null) => void }) {
+  const [note, setNote] = useState(e.note || '')
+  const row = useRef<HTMLDivElement>(null)
+  const typed = () => note.trim() || null
+  // Un clic sur un bouton de la ligne envoie lui-même la note tapée : l'enregistrer aussi à la sortie du champ ferait
+  // deux écritures, la seconde pouvant arriver avant la première.
+  const leave = (next: EventTarget | null) => {
+    if (next instanceof HTMLButtonElement && row.current?.contains(next)) return
+    if ((typed() ?? '') !== (e.note || '')) onPut(e.enabled, typed())
+  }
   return (
-    <div className="adm-user-feat">
+    <div className="adm-user-feat" ref={row}>
       <span className="row" style={{ gap: 8, justifyContent: 'space-between' }}>
         <span className="col" style={{ gap: 2, minWidth: 0 }}>
           <span className="strong ellipsis">{e.name || e.email}</span>
@@ -206,13 +215,13 @@ function ExceptionRow({ e, busy, onPut }: { e: BrickException; busy: boolean; on
         <Pill tone={e.enabled ? 'ok' : 'danger'} dot>{e.enabled ? t('Activée pour elle') : t('Coupée pour elle')}</Pill>
       </span>
       {e.updated_at && <span className="tiny muted">{t('Modifiée le {date}', { date: fmtDateTime(e.updated_at) })}</span>}
-      <input key={`${e.user_id}-${e.note ?? ''}`} type="text" className="input" maxLength={300} defaultValue={e.note || ''}
+      <input type="text" className="input" maxLength={300} value={note} onChange={ev => setNote(ev.target.value)}
              placeholder={t('Note (facultative)')} aria-label={t('Note pour {person}', { person: e.name || e.email })}
-             onBlur={ev => { const note = ev.target.value.trim(); if (note !== (e.note || '')) onPut(e.enabled, note || null) }} />
+             onBlur={ev => leave(ev.relatedTarget)} />
       <div className="row" style={{ gap: 8 }}>
         {e.enabled
-          ? <button type="button" className="btn btn-sm btn-danger" disabled={busy} onClick={() => onPut(false, e.note)}>{t('Couper pour cette personne')}</button>
-          : <button type="button" className="btn btn-sm" disabled={busy} onClick={() => onPut(true, e.note)}>{t('Activer pour cette personne')}</button>}
+          ? <button type="button" className="btn btn-sm btn-danger" disabled={busy} onClick={() => onPut(false, typed())}>{t('Couper pour cette personne')}</button>
+          : <button type="button" className="btn btn-sm" disabled={busy} onClick={() => onPut(true, typed())}>{t('Activer pour cette personne')}</button>}
         <button type="button" className="btn btn-sm" disabled={busy} onClick={() => onPut(null)}>{t('Retour au défaut')}</button>
       </div>
     </div>

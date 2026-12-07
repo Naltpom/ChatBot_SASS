@@ -109,6 +109,11 @@ const EN: Record<string, string> = {
   'Un nombre entier, ou vide pour aucune limite.': 'A whole number, or empty for no limit.',
   'Créer le plan': 'Create the plan',
   'Rien': 'None',
+  'Briques retirées du catalogue': 'Bricks removed from the catalog',
+  'Retirer {n} briques de « {plan} » ?': 'Remove {n} bricks from “{plan}”?',
+  'Elles se ferment pour les {n} titulaires du plan, sauf exception personnelle « activée » : leurs automatisations qui les utilisent s’arrêtent.':
+    'They close for the plan’s {n} holders, except personal “on” exceptions: their automations using them stop.',
+  'Retirer et enregistrer': 'Remove and save',
 }
 
 export default EN

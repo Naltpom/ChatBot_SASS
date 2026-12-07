@@ -156,6 +156,20 @@ export function groupState(features: string[], keys: string[]): 'all' | 'some' |
   return n === 0 ? 'none' : n === keys.length ? 'all' : 'some'
 }
 
+/** Clés du plan absentes du catalogue (brique retirée) : affichées à part pour pouvoir les décocher. */
+export function unknownFeatures(features: string[], bricks: Pick<AdminBrick, 'feature'>[]): string[] {
+  const known = new Set(bricks.map(b => b.feature))
+  return features.filter(k => !known.has(k))
+}
+
+/** Briques retirées d'un plan par une modification, dans l'ordre du catalogue puis les clés inconnues ; libellé dans
+ *  la langue de l'interface, la clé pour une brique absente du catalogue. */
+export function removedFeatures(before: string[], after: string[], bricks: AdminBrick[], lang: string): string[] {
+  const gone = before.filter(k => !after.includes(k))
+  const known = bricks.filter(b => gone.includes(b.feature)).map(b => brickLabel(b, lang))
+  return [...known, ...unknownFeatures(gone, bricks)]
+}
+
 /** Briques qu'un plan ferme à son titulaire : toutes celles qu'il ne contient pas, dans l'ordre du catalogue. */
 export const closedBy = (plan: Pick<AdminPlan, 'features'>, bricks: AdminBrick[]): AdminBrick[] =>
   bricks.filter(b => !plan.features.includes(b.feature))
