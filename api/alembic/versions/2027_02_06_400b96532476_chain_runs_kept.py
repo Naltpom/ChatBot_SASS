@@ -21,14 +21,21 @@ depends_on: Union[str, Sequence[str], None] = None
 FK = 'cm_chain_runs_rule_id_fkey'
 
 
+def _foreign_key(ondelete: str) -> None:
+    # Créée NOT VALID puis validée à part : la validation ne bloque pas les écritures sur les deux tables.
+    op.create_foreign_key(FK, 'cm_chain_runs', 'cm_chain_rules', ['rule_id'], ['id'], ondelete=ondelete,
+                          postgresql_not_valid=True)
+    op.execute(f'ALTER TABLE cm_chain_runs VALIDATE CONSTRAINT {FK}')
+
+
 def upgrade() -> None:
     op.drop_constraint(FK, 'cm_chain_runs', type_='foreignkey')
     op.alter_column('cm_chain_runs', 'rule_id', nullable=True)
-    op.create_foreign_key(FK, 'cm_chain_runs', 'cm_chain_rules', ['rule_id'], ['id'], ondelete='SET NULL')
+    _foreign_key('SET NULL')
 
 
 def downgrade() -> None:
     op.execute('DELETE FROM cm_chain_runs WHERE rule_id IS NULL')
     op.drop_constraint(FK, 'cm_chain_runs', type_='foreignkey')
     op.alter_column('cm_chain_runs', 'rule_id', nullable=False)
-    op.create_foreign_key(FK, 'cm_chain_runs', 'cm_chain_rules', ['rule_id'], ['id'], ondelete='CASCADE')
+    _foreign_key('CASCADE')

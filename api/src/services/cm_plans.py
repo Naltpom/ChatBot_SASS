@@ -11,7 +11,7 @@ Un plan ne décide que des clés `brick.*` (étape « plan » de `cm_features`).
 from __future__ import annotations
 
 import re
-from typing import Any, Mapping, Optional
+from typing import Any, Collection, Mapping, Optional
 
 from sqlalchemy import exists, select
 from sqlalchemy.dialects.postgresql import insert
@@ -66,15 +66,16 @@ def clean_price(price_cents: Any) -> Optional[int]:
     return price_cents
 
 
-def clean_features(features: Any) -> list[str]:
-    """Clés `brick.<clé>` du catalogue, sans doublon, triées."""
+def clean_features(features: Any, kept: Collection[str] = ()) -> list[str]:
+    """Clés `brick.<clé>` du catalogue, sans doublon, triées. Une clé de `kept` (déjà dans le plan) reste acceptée
+    même sortie du catalogue : le plan reste modifiable, la brique absente n'ouvre rien."""
     if not isinstance(features, (list, tuple)) or not all(isinstance(k, str) for k in features):
         raise _invalid("plan_feature_invalid", "Briques : une liste de clés « brick.<clé> ».")
     known = {f"{cm_bricks.FEATURE_PREFIX}{b.key}" for b in cm_bricks.catalog()}
     for key in features:
         if not key.startswith(cm_features.BRICK_PREFIX):
             raise _invalid("plan_feature_invalid", "Un plan ne contient que des briques (« brick.<clé> »).", key=key)
-        if key not in known:
+        if key not in known and key not in kept:
             raise _invalid("plan_feature_unknown", "Brique inconnue.", key=key)
     return sorted(set(features))
 
@@ -142,7 +143,7 @@ async def update(db: AsyncSession, plan_id: int, *, code: Any = _KEEP, label: An
     if price_cents is not _KEEP:
         values["price_cents"] = clean_price(price_cents)
     if features is not _KEEP:
-        values["features"] = clean_features(features)
+        values["features"] = clean_features(features, kept=plan.features or ())
     if limits is not _KEEP:
         values["limits"] = clean_limits(limits)
     for name, value in values.items():
@@ -180,10 +181,14 @@ async def assign(db: AsyncSession, user_id: int, plan_id: Optional[int], by_id: 
     if await db.get(CmPlan, plan_id) is None:
         raise _not_found()
     now = utcnow()
-    await db.execute(insert(CmUserPlan).values(user_id=user_id, plan_id=plan_id, set_by_id=by_id, updated_at=now)
-                     .on_conflict_do_update(index_elements=["user_id"],
-                                            set_={"plan_id": plan_id, "set_by_id": by_id, "updated_at": now}))
-    await db.commit()
+    try:
+        await db.execute(insert(CmUserPlan).values(user_id=user_id, plan_id=plan_id, set_by_id=by_id, updated_at=now)
+                         .on_conflict_do_update(index_elements=["user_id"],
+                                                set_={"plan_id": plan_id, "set_by_id": by_id, "updated_at": now}))
+        await db.commit()
+    except IntegrityError as e:              # plan supprimé entre la vérification et l'enregistrement
+        await db.rollback()
+        raise _not_found() from e
 
 
 async def plan_of(db: AsyncSession, user, cache: Optional[dict] = None) -> Optional[cm_features.UserPlan]:
