@@ -141,7 +141,7 @@ function VideoStep({ st, provisional, refresh, onDone }: { st: JourneyState | nu
     e.preventDefault()
     if (!file || missing.length) return
     if (file.size > max) { setErr(t('Vidéo trop volumineuse ({max} au plus).', { max: fmtSize(max) })); return }
-    if (soon) { setErr(t('Choisissez une heure au moins {n} minutes après maintenant : le temps de finaliser votre inscription.', { n: lead })); return }
+    if (tooSoon(at, Date.now(), lead)) { setErr(t('Choisissez une heure au moins {n} minutes après maintenant : le temps de finaliser votre inscription.', { n: lead })); return }
     setErr(''); setProgress(0)
     try {
       if (!provisional) {
@@ -215,6 +215,7 @@ function AccountsStep({ st, video: v, onState }: { st: JourneyState; video: Jour
   const [creators, setCreators] = useState<Record<string, CreatorInfo | 'loading' | { error: string }>>({})
   const [at, setAt] = useState<Date>(() => (st.planned_at ? new Date(st.planned_at) : defaultPlannedAt(Date.now(), lead)))
   const [busy, setBusy] = useState(false)
+  const [clickedAt, setClickedAt] = useState(0)
   const [err, setErr] = useState('')
   const chosen = st.accounts.filter(a => picked.includes(keyOf(a)))
   const optOf = (a: Account) => opts[keyOf(a)] ?? defaults(a)
@@ -246,9 +247,9 @@ function AccountsStep({ st, video: v, onState }: { st: JourneyState; video: Jour
       else if (p === 'privacy') out.push(t('{account} : choisissez qui peut voir la vidéo', { account: name }))
       else if (p === 'kids') out.push(t('{account} : indiquez si la vidéo est conçue pour les enfants', { account: name }))
     }
-    if (tooSoon(at, now, lead)) out.push(t('une heure au moins {n} minutes après maintenant', { n: lead }))
+    if (tooSoon(at, Math.max(now, clickedAt), lead)) out.push(t('une heure au moins {n} minutes après maintenant', { n: lead }))
     return out
-  }, [chosen, opts, creators, at, lead, now]) // eslint-disable-line react-hooks/exhaustive-deps -- optOf, recréée à chaque rendu, ne lit que opts, déjà au tableau
+  }, [chosen, opts, creators, at, lead, now, clickedAt]) // eslint-disable-line react-hooks/exhaustive-deps -- optOf, recréée à chaque rendu, ne lit que opts, déjà au tableau
 
   const connect = async (p: Platform) => {
     setErr('')
@@ -257,6 +258,8 @@ function AccountsStep({ st, video: v, onState }: { st: JourneyState; video: Jour
   }
   const plan = async () => {
     if (problems.length) return
+    const n = Date.now()
+    if (tooSoon(at, n, lead)) { setClickedAt(n); return }
     setBusy(true); setErr('')
     try {
       onState(await scheduleJourney({ scheduled_at: at.toISOString(),
