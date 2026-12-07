@@ -1,6 +1,6 @@
 """Modèles d'automatisation de Content : rattrapage, cross-post, relance d'un échec, alertes sur les chiffres d'une
-vidéo, brouillon d'une nouvelle vidéo de la bibliothèque. Les textes des notifications sont en français : la personne
-les modifie dans l'éditeur."""
+vidéo, brouillon d'une nouvelle vidéo de la bibliothèque, commentaire d'appel. Les textes des notifications sont en
+français : la personne les modifie dans l'éditeur."""
 from __future__ import annotations
 
 from src.services import cm_bricks as b
@@ -122,5 +122,21 @@ b.template(
         "steps": [{"key": "content.post.publish", "version": 1, "params": {
             "platform": b.to_fill(), "kind": "video", "account": b.to_fill(), "source": "asset",
             "asset": "{{trigger.asset.id}}", "title": b.to_fill(), "when": "draft", "tiktok_mode": "draft"}}],
+    },
+)
+
+b.template(
+    "content.call_comment", provider="content", jobs=("community_manager", "social_media_manager"),
+    title="Commentaire d'appel", title_en="Call-to-action comment",
+    description="Quand un Reel ou une publication Instagram (hors story) d'un des comptes choisis est en ligne, "
+                "poster dessous le commentaire choisi.",
+    description_en="When an Instagram Reel or post (not a story) from one of the chosen accounts goes live, post "
+                   "the chosen comment under it.",
+    gain="Chaque publication porte votre appel à l'action dès sa sortie.",
+    gain_en="Every post carries your call to action as soon as it goes live.",
+    definition={
+        "trigger": {"key": "content.target.published", "version": 1, "params": {
+            "platforms": ["instagram"], "accounts": b.to_fill()}},
+        "steps": [{"key": "community.media.comment", "version": 1, "params": {"text": b.to_fill(), "pin": False}}],
     },
 )

@@ -7,7 +7,7 @@ from fastapi import HTTPException
 from app_admins import make_admin
 
 from src.models.user import User
-from src.services import cm_bricks, cm_chain, cm_chain_hooks, cm_features, cm_tenant
+from src.services import cm_bricks, cm_chain, cm_chain_hooks, cm_features, cm_tenant, platforms
 from src.services.cm_bricks_check import check_template
 from src.services.cm_chain_vars import is_to_fill
 
@@ -17,9 +17,10 @@ KEYS = {"content.catch_up", "content.cross_post", "content.retry_then_notify", "
         "content.low_alert", "account.milestone", "account.reconnect_me", "account.reconnect_member",
         "account.storage_full", "content.library_autopost", "webhook.notify_on_publish",
         "webhook.publish_from_url", "community.unanswered_question", "community.keyword_reply",
-        "community.spam_hide"}
+        "community.spam_hide", "community.dm_autoreply", "content.call_comment"}
 PROVIDERS = ("content", "account", "webhook", "community")
-COMMUNITY = {"community.unanswered_question", "community.keyword_reply", "community.spam_hide"}
+COMMUNITY = {"community.unanswered_question", "community.keyword_reply", "community.spam_hide",
+             "community.dm_autoreply"}
 
 
 def _declared() -> list[cm_bricks.Template]:
@@ -175,6 +176,66 @@ def test_keyword_reply_activates_only_with_its_words_and_text():
     cm_chain.check_definition(both, bricks, activating=True)
 
 
+def test_dm_autoreply_answers_a_direct_message_with_the_text_to_fill():
+    t = _template("community.dm_autoreply")
+    assert t.title == "Réponse automatique aux messages privés"
+    assert t.definition["trigger"]["key"] == "community.dm.received"
+    assert [s["key"] for s in t.definition["steps"]] == ["community.dm.send"]
+    assert t.definition["steps"][0]["params"]["text"] == cm_bricks.to_fill()
+
+
+def test_call_comment_comments_the_chosen_instagram_accounts_without_pinning():
+    t = _template("content.call_comment")
+    assert t.title == "Commentaire d'appel"
+    assert t.jobs == ("community_manager", "social_media_manager")
+    trigger, (step,) = t.definition["trigger"], t.definition["steps"]
+    assert trigger["key"] == "content.target.published"
+    assert trigger["params"] == {"platforms": ["instagram"], "accounts": cm_bricks.to_fill()}
+    assert step["key"] == "community.media.comment"
+    assert step["params"] == {"text": cm_bricks.to_fill(), "pin": False}
+    assert "comptes choisis" in t.description and "chosen accounts" in t.description_en
+
+
+def test_dm_autoreply_activates_only_once_its_text_is_chosen():
+    bricks = _usable()
+    definition = _template("community.dm_autoreply").definition
+    cm_chain.check_definition(definition, bricks, activating=False)
+    with pytest.raises(HTTPException) as e:
+        cm_chain.check_definition(definition, bricks, activating=True)
+    assert e.value.detail["code"] == "to_fill" and e.value.detail["path"].endswith(".text")
+    step = definition["steps"][0]
+    chosen = {**definition, "steps": [{**step, "params": {**step["params"], "text": "Merci, je reviens vers vous"}}]}
+    cm_chain.check_definition(chosen, bricks, activating=True)
+
+
+def test_call_comment_activates_only_with_its_accounts_and_text():
+    bricks = _usable()
+    definition = _template("content.call_comment").definition
+    trigger, step = definition["trigger"], definition["steps"][0]
+    accounts_only = {**definition, "trigger": {**trigger, "params": {
+        **trigger["params"], "accounts": ["instagram:1"]}}}
+    text_only = {**definition, "steps": [{**step, "params": {
+        **step["params"], "text": "Commentez SHEET pour recevoir la partition"}}]}
+    cm_chain.check_definition(definition, bricks, activating=False)
+    for incomplete, field in ((definition, ".accounts"), (accounts_only, ".text"), (text_only, ".accounts")):
+        with pytest.raises(HTTPException) as e:
+            cm_chain.check_definition(incomplete, bricks, activating=True)
+        assert e.value.detail["code"] == "to_fill" and e.value.detail["path"].endswith(field)
+    both = {**accounts_only, "steps": text_only["steps"]}
+    cm_chain.check_definition(both, bricks, activating=True)
+
+
+@pytest.mark.parametrize("key, capability, missing", [
+    ("community.dm_autoreply", "supports_dm_by_id",
+     [("community.dm.received", "absent"), ("community.dm.send", "absent")]),
+    ("content.call_comment", "supports_media_comment", [("community.media.comment", "absent")]),
+])
+def test_message_templates_miss_their_bricks_without_a_capable_platform(monkeypatch, key, capability, missing):
+    monkeypatch.setattr(platforms, "ALL", tuple(a for a in platforms.ALL if not getattr(a, capability)))
+    usable = _usable()
+    assert cm_bricks.template_missing(_template(key), usable) == missing
+
+
 async def _admin(db, flags: bool = True) -> tuple[User, object]:
     await cm_features.set_default(db, "flags", flags, None)
     u = User(email="admin@example.test", hashed_password="x", name="Test", is_active=True)
@@ -197,6 +258,8 @@ async def test_a_cm_admin_gets_the_templates_available(pg_session):
     assert templates["content.catch_up"]["title"] == "Catch-up"
     assert templates["webhook.publish_from_url"]["title"] == "Video received by webhook → Instagram, TikTok, YouTube"
     assert templates["community.spam_hide"]["title"] == "Hide spam"
+    assert templates["community.dm_autoreply"]["title"] == "Automatic reply to direct messages"
+    assert templates["content.call_comment"]["title"] == "Call-to-action comment"
 
 
 @pytest.mark.real_db
