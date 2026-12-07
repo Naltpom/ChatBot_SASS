@@ -501,7 +501,9 @@ sur un détail (publication, projet de clip, fiche vidéo…).
   cloche · avatar ▾ (Réglages · Quoi de neuf · Aide et avis · Administration pour un superadmin · Se déconnecter, sans
   question).
 - **Téléphone, site** : en-tête = tuile de l'app ouverte ▾ (le logo avec une seule app ; flèche retour sur un détail,
-  dont `/clip-maker/<id>` vers la liste des projets) · titre · cloche · avatar ; barre du bas = menu de l'app
+  dont `/clip-maker/<id>` vers la liste des projets ; son libellé accessible nomme la page où elle mène, « Retour aux
+  automatisations », « Retour aux commentaires », « Retour aux projets »…, ou dit « Retour » seul pour une destination
+  sans nom : `backLabel` de `cm/src/nav.ts`) · titre · cloche · avatar ; barre du bas = menu de l'app
   ouverte (Content : Planning · Stats · + · Brouillons). L'avatar ouvre la feuille « Moi » : Mes réseaux · Partage ·
   Bibliothèque (si Content) · Podcasts · Réglages · Quoi de neuf · Aide et avis · Administration pour un superadmin ;
   jamais Brouillons, qui est dans le menu de Content.
@@ -518,6 +520,12 @@ sur un détail (publication, projet de clip, fiche vidéo…).
   Un projet de Clip ou une automatisation ouverts sans écran précédent (lien ouvert à froid) ont une flèche vers leur
   liste ; depuis une notification touchée, la flèche revient à l'écran ouvert dessous, et app fermée à l'onglet
   d'arrivée (Planning, ou la Boîte en Community seul).
+
+  La flèche d'un écran posé sur les onglets (Nouvelle publication, Activité, fiche vidéo, Réglages, Administration…)
+  a pour libellé, lu par les lecteurs d'écran et affiché dans le menu de l'appui long d'iOS, le titre de l'onglet
+  affiché dessous (Planning, Stats, Boîte, Bibliothèque…). Elle dit « Retour » si aucun onglet n'est connu, et jamais
+  le nom de groupe « (tabs) ». Un projet de Clip et une automatisation gardent leur propre libellé (« Projets de Clip
+  Maker »…).
 
   Un seul groupe d'onglets expo-router, `(tabs)`, pour toutes les apps : la barre montre les onglets de l'app ouverte,
   l'Assistant garde la même conversation d'une app à l'autre, et le retour d'Android ne rouvre jamais l'app
@@ -570,10 +578,20 @@ Maker (Proto Cut) et Chain Maker s'y ajoutent (structure : docs/ARCHITECTURE.md)
   tuile quand l'app ouverte n'est pas Community (la pastille de la Boîte suffit là), et leur nombre sur la ligne
   Community Manager. Destinations : Content → `/planning` (app : Planning), Community → `/commentaires` (app : Boîte,
   `/inbox`), Clip → `/clip-maker` (app : onglet `/clip`), Chain → `/chain` (app : onglet `/chain`). Dans l'app,
-  changer d'app remplace l'app affichée sans rien empiler. Ouvert sans `apps.chain` : « Page introuvable »
-  sur le site, retour en arrière dans l'app ; sans `apps.clip`, `/clip-maker` mène à l'accueil du site.
+  changer d'app remplace l'app affichée sans rien empiler. Site : une seule garde pour les quatre apps
+  (`cm/src/main.tsx`), qui lit l'app d'une adresse dans le registre (`pathApp` de `shared/cm-core/apps.ts`) : une
+  adresse d'une app indisponible (Content ou Community retirée, `/chain` sans `apps.chain`, `/clip-maker` sans
+  `apps.clip`) mène à l'accueil du site sans rester dans l'historique, qui ouvre une app disponible ; pages partagées
+  (Mes réseaux, Partage, Bibliothèque, Réglages, Quoi de neuf, Administration) jamais gardées ; config pas encore lue :
+  chargement, jamais de redirection. App : retour en arrière sans `apps.chain` ou `apps.clip`.
   `/admin/proto-cut[/<id>]` (avec `?onglet=`) redirige vers `/clip-maker[/<id>]` ; l'app ouvre `/clip-maker[/<id>]`
   et `/admin/proto-cut[/<id>]` sur `/clip[/<id>]`.
+- **Config illisible** (site, `cm/src/session.tsx`, même règle que l'app) : seul un 401 de `/api/auth/me`,
+  `/api/cm/config` ou `/api/cm/spaces` mène à la connexion. Une autre erreur de `/config` (réseau, 5xx, 403) garde la
+  dernière config lue ; sans config connue, la coque affiche « Chargement impossible » et « Réessayer » à la place de la
+  page. `/spaces` en erreur garde les espaces connus. `/api/auth/me` en erreur autre que 401 sur une page protégée, ou
+  avec une session connue de ce navigateur : le même message en plein écran, jamais la connexion ; visiteur sur une
+  page publique : la page.
 - **Chain Maker** (contrat : docs/CM_CHAIN.md ; types, phrase et état de carte communs : `shared/cm-core/chain.ts`) :
   sur le site, `/chain` liste les automatisations (`cm/src/pages/chain/`) : bloquées, arrêtées, actives puis
   inactives, les plus récemment modifiées en tête. Chaque carte donne la phrase « Quand … · si … · alors … » (première

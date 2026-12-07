@@ -10,6 +10,15 @@ const EN: Record<string, string> = {
   '{n} compte à reconnecter': '{n} account to reconnect',
   '{n} comptes à reconnecter': '{n} accounts to reconnect',
   'Vidéos préparées automatiquement depuis votre Drive': 'Videos prepared automatically from your Drive',
+  // Coque : flèche de retour sur téléphone, page illisible
+  'Retour aux commentaires': 'Back to comments',
+  'Retour aux automatisations': 'Back to automations',
+  'Retour à l’automatisation': 'Back to the automation',
+  'Retour aux projets': 'Back to projects',
+  'Retour aux textes légaux': 'Back to legal documents',
+  'Retour aux utilisateurs': 'Back to users',
+  'Chargement impossible': 'Couldn’t load',
+  'Chapote CM ne répond pas pour le moment. Vérifiez votre connexion puis réessayez.': 'Chapote CM isn’t responding right now. Check your connection, then try again.',
   // Réglages : sommaire
   'Rubriques des réglages': 'Settings sections',
   'Sécurité et connexion': 'Security and sign-in',

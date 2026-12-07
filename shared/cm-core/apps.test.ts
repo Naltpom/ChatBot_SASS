@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   APPS, DEFAULT_APPS_PREFS, homeApp, homeCount, homeMode, launcherApps, launcherCurrentApp, launcherHas,
-  launcherNewApps, launcherPrefs, launcherPrunedSeen, launcherRecheckSeen, launcherSeenAfterPortal, openingApp, showLauncher, showPortal,
+  launcherNewApps, launcherPrefs, launcherPrunedSeen, launcherRecheckSeen, launcherSeenAfterPortal, openingApp, pathApp, showLauncher, showPortal,
   type AppsConfig, type AppsPrefs,
 } from './apps.ts'
 import { profileAppsPath } from './api-paths.ts'
@@ -83,6 +83,26 @@ test('pages de Content sur le site', () => {
   }
   assert.equal(launcherCurrentApp('/brouillonsx', admin, 'site', 'community'), 'community')
   assert.equal(launcherCurrentApp('/stats', { ...admin, content: false }, 'site', 'clip'), 'clip')
+})
+
+test('app d’une adresse du site, disponible ou non : chaque préfixe, segment entier seulement', () => {
+  const site: [string, string][] = [
+    ['/planning', 'content'], ['/planning/', 'content'], ['/nouvelle', 'content'], ['/brouillon/3', 'content'],
+    ['/brouillon/3/lancer', 'content'], ['/brouillons', 'content'], ['/a-valider', 'content'], ['/stats', 'content'],
+    ['/stats/podcasts', 'content'], ['/videos', 'content'], ['/videos/5', 'content'], ['/commentaires', 'community'],
+    ['/commentaires/etiquettes', 'community'], ['/commentaires?vue=messages', 'community'], ['/clip-maker', 'clip'],
+    ['/clip-maker/abc', 'clip'], ['/clip-maker?onglet=projets', 'clip'], ['/chain', 'chain'], ['/chain/12', 'chain'],
+    ['/chain/new', 'chain'], ['/chain/12/edit', 'chain'],
+  ]
+  for (const [path, app] of site) assert.equal(pathApp(path), app, path)
+  for (const path of ['/', '/chainx', '/chainx/12', '/clip-makers', '/planningx', '/brouillonsx', '/comptes', '/partage',
+    '/bibliotheque', '/reglages', '/reglages/apps', '/quoi-de-neuf', '/admin', '/admin/user-stories/3', '/apps', '/inconnue'])
+    assert.equal(pathApp(path), null, path)
+  assert.equal(pathApp('/chain', 'site'), pathApp('/chain'))
+  assert.equal(pathApp('/', 'app'), 'content')
+  assert.equal(pathApp('/inbox', 'app'), 'community')
+  assert.equal(pathApp('/clipper', 'app'), null)
+  assert.equal(pathApp('/commentaires', 'app'), null)
 })
 
 test('app ouverte d\'après la route de l\'app', () => {

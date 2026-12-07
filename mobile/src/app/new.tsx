@@ -7,55 +7,53 @@
 // texte long et fil de posts (Threads, saisie unique pour tous ses comptes) ; son MP3 ou M4A dès qu'une émission de
 // podcast est visible et que le serveur l'annonce ; les comptes d'un réseau qui ne l'accepte pas sont grisés.
 import * as Haptics from 'expo-haptics'
-import { Image } from 'expo-image'
-import * as ImagePicker from 'expo-image-picker'
 import { File } from 'expo-file-system'
 import { Stack, useLocalSearchParams, usePreventRemove, useRouter } from 'expo-router'
 import { useSharedVideo } from '../lib/share'
 import { StorageBanner } from '../features/storage'
-import { useVideoPlayer, VideoView } from 'expo-video'
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Pressable, StyleSheet, Text, View, type ScrollViewInstance } from 'react-native'
-import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { Text, View, type ScrollViewInstance } from 'react-native'
 import {
-  creatorInfo, createPost as createPostApi, getCalendar, sendFeedback, type AbandonReason, isRisky, RIGHTS_LABEL, RIGHTS_WARNING, type Rights, deletePost, getAccounts, getAsset, getProposal, getRobot, submitPost, PLATFORM_LABEL,
+  creatorInfo, getCalendar, sendFeedback, type AbandonReason, isRisky, type Rights, getAccounts, getAsset, getProposal, getRobot, PLATFORM_LABEL,
   type Account, type Asset, type PostKind,
 } from '../lib/api'
 import { fmtDuration, fmtSize, num, TIKTOK_PRIVACY } from '../lib/format'
 import { useLoad, useRole, useSession } from '../lib/session'
-import { uploadCover, uploadItemParts, uploadParts } from '../lib/upload'
-import { Avatar, Button, Chip, Empty, Field, Icon, Loading, Msg, Row, Screen, Seg, Sheet, Txt } from '../ui/kit'
-import { Missing, StepProgress } from '../ui/Progress'
+import { Button, Msg, Screen, Txt } from '../ui/kit'
+import { StepProgress } from '../ui/Progress'
 import { locale, t } from '../lib/i18n'
-import { radius, space, useTheme } from '../ui/theme'
+import { useTheme } from '../ui/theme'
 import {
-  accKey, fromApiOptions, accountProblems, buildBody, postOrg, captionCount, CAPTION_MAX, defaults, fileNameOf, groupAccounts, landingDay, nearbyPosts, earliestSlot,
-  needsOptions, recapOf, stepProblems, tooClose, carouselRange, imageNameOf, KIND_LABEL, kindProblem, offeredKinds, platformOfKey, threadsLength,
-  titleFromFile, withCommon, type ComposeState, type CreatorState, type InstaOpts, type Opts,
+  accKey, fromApiOptions, accountProblems, captionCount, defaults, fileNameOf, groupAccounts, landingDay, nearbyPosts, earliestSlot,
+  needsOptions, recapOf, stepProblems, tooClose, carouselRange, kindProblem, offeredKinds, platformOfKey,
+  titleFromFile, withCommon, type ComposeState, type CreatorState, type Opts,
 } from '../features/planning/compose'
+import { AbandonSheet } from '../features/planning/AbandonSheet'
 import { AccountSheet } from '../features/planning/AccountSheet'
 import { backChoice, composeHasContent, FEEDBACK_ASKED_KEY, feedbackDue } from '../features/planning/compose-back-logic'
+import { draftKeyOf, draftStep, draftUsable, type ComposeDraft } from '../features/planning/compose-draft-logic'
+import { pickCoverFile, pickImageFile, pickItemFiles, pickSoundFile, pickVideoFile, type Cover, type PickedVideo } from '../features/planning/compose-pickers'
+import { confirmProtected, sendingLabel, sendPost, sentFlash, trackSent, type SendResume } from '../features/planning/compose-send'
+import { ComposeAudienceCard } from '../features/planning/ComposeAudienceCard'
+import { ComposeFooter } from '../features/planning/ComposeFooter'
+import { ComposeMediaCard } from '../features/planning/ComposeMediaCard'
+import { ComposeTargetsStep } from '../features/planning/ComposeTargetsStep'
+import { ComposeTextCard } from '../features/planning/ComposeTextCard'
 import { LibrarySheet } from '../features/planning/LibrarySheet'
-import { apiUrl, pickSound, useAuthHeaders } from '../features/planning/media'
+import { apiUrl, useAuthHeaders } from '../features/planning/media'
 import type { Common, Media } from '../features/planning/Panels'
-import { APP_PLATFORMS, PLATFORM_IDS, can } from '../lib/platforms'
+import { APP_PLATFORMS, PLATFORM_IDS } from '../lib/platforms'
 import { accountDetail, composerUi, PLATFORM_UI } from '../lib/platforms-ui'
-import { Check, Choice, Section, useNow } from '../features/planning/ui'
-import { ThreadsKindFields } from '../features/planning/ThreadsKindFields'
+import { useNow } from '../features/planning/ui'
 import {
-  emptyThreadsKind, isThreadsTextKind, readThreadsKindDraft, THREADS_CAPTION, threadsKindHasContent, threadsKindLimits, type ThreadsKindState,
+  emptyThreadsKind, isThreadsTextKind, readThreadsKindDraft, threadsKindHasContent, threadsKindLimits, type ThreadsKindState,
 } from '../features/planning/threads-kind'
-import { DateParts } from '../features/planning/DateParts'
 import { AccountPager } from '../features/planning/AccountPager'
 import { ReviewSheet } from '../features/planning/ReviewSheet'
 import { fmtTime as fmtMs } from '../features/planning/FramePicker'
-import { showDialog } from '../ui/dialog'
 import { parseDrawer } from '../core/spaces.ts'
-import { track } from '../lib/analytics'
 import { useChanged, useChangedOrMount } from '../lib/hooks'
-
-const SEG_MAX_KINDS = 5
 
 const TIPS = [
   'vous pouvez fermer l’app : l’envoi reprend où il s’est arrêté.',
@@ -64,25 +62,12 @@ const TIPS = [
   'les heures de 18 h à 21 h marchent souvent bien pour les vidéos courtes.',
 ]
 
-interface PickedVideo { uri: string; name: string; size: number; duration: number | null; mime: string | null }
-interface Cover { uri: string; mime: string }
-
-function LocalPreview({ uri }: { uri: string }) {
-  const player = useVideoPlayer(uri, p => { p.muted = true })
-  return <VideoView player={player} nativeControls contentFit="contain" accessibilityLabel={t('Aperçu de la vidéo')}
-    style={{ width: '100%', height: 320, borderRadius: radius.md, backgroundColor: '#000' }} />
-}
-
-/** Ce qui est choisi pour un compte, en quelques mots (registre : lib/platforms-ui.tsx, summary). */
-const summaryOf = (a: Account, o: Opts | undefined, kind: PostKind): string => (o ? composerUi(a.platform).summary(o, kind) : PLATFORM_LABEL[a.platform])
-
 export default function NewPost() {
   const { c } = useTheme()
   const router = useRouter()
-  const insets = useSafeAreaInsets()
   const params = useLocalSearchParams<{ asset?: string; proposal?: string; shared?: string; org?: string; first?: string }>()
   const sharedVideo = useSharedVideo()
-  const { org, config, groups, group: currentGroup, account: currentAccount, refresh: refreshSession, spaces: spacesAll } = useSession()
+  const { me, org, config, groups, group: currentGroup, account: currentAccount, refresh: refreshSession, spaces: spacesAll } = useSession()
   // Rôle relu à l'ouverture (un administrateur a pu le changer depuis).
   useEffect(() => { refreshSession() }, []) // eslint-disable-line react-hooks/exhaustive-deps -- une seule fois à l'ouverture ; refreshSession est lue à ce moment
   const { canEdit } = useRole()
@@ -140,10 +125,8 @@ export default function NewPost() {
     if (reason) sendFeedback(reason, reason === 'other' ? otherText.trim() : undefined).catch(() => {})
     const go = ask; setAsk(null); go?.()
   }
-  // Envoi interrompu : on reprend le même post (même contenu) là où il s'est arrêté.
-  const sent = useRef<{ sig: string; postId: number; partSize: number; done: number } | null>(null)
-  // Carrousel interrompu : même post, reprise à l'élément suivant.
-  const sentItems = useRef<{ sig: string; postId: number; partSize: number; next: number } | null>(null)
+  // Envoi interrompu : on reprend le même post (même contenu) là où il s'est arrêté ; carrousel : à l'élément suivant.
+  const resume = useRef<SendResume>({ file: null, items: null })
 
   const all = accounts.data || []
   const accountsChanged = useChangedOrMount(accounts.data)
@@ -162,13 +145,10 @@ export default function NewPost() {
   const textY = useRef(0)
 
   // Saisie gardée sur le téléphone (appel, notification, app fermée) : reprise à la réouverture.
-  const { me } = useSession()
-  const draftKey = `cm.draft.new.${me?.id ?? 0}`
+  const draftKey = draftKeyOf(me?.id)
   const fresh = !params.asset && !params.proposal && !params.shared
   const restored = useRef(false)
   const [resumed, setResumed] = useState(false)
-  type Draft = { title: string; caption: string; picked: string[]; when: 'now' | 'at'; at: string; sameTime: boolean; video: PickedVideo | null; rights: Rights | ''; rightsNote: string; savedAt: number; step?: 1 | 2 | 3; kids?: '' | 'yes' | 'no'; ai?: boolean
-    kind?: PostKind; image?: PickedVideo | null; items?: PickedVideo[]; sound?: PickedVideo | null; threads?: ThreadsKindState }
   const add = (list: Account[]) => {
     const fresh = list.filter(a => a.can_publish && a.role !== 'viewer')
     if (!fresh.length) return
@@ -195,8 +175,8 @@ export default function NewPost() {
     restored.current = true
     AsyncStorage.getItem(draftKey).then(raw => {
       if (!raw) return
-      const d = JSON.parse(raw) as Draft
-      if (Date.now() - d.savedAt > 7 * 864e5 || (!d.title && !d.caption && !d.video && !d.image && !d.sound && !d.items?.length && !(d.kind && isThreadsTextKind(d.kind) && threadsKindHasContent(d.threads)))) return
+      const d = JSON.parse(raw) as ComposeDraft
+      if (!draftUsable(d, Date.now())) return
       setTitle(d.title); setCaption(d.caption); setWhen(d.when); setSameTime(d.sameTime); setRights(d.rights); setRightsNote(d.rightsNote)
       setKids(d.kids || ''); setAi(!!d.ai)
       if (new Date(d.at).getTime() > Date.now()) setAt(new Date(d.at))
@@ -206,7 +186,8 @@ export default function NewPost() {
       if (d.sound) setSound(d.sound)
       if (d.items?.length) setItems(d.items)
       setThreads(readThreadsKindDraft(d.threads, threadsKindLimits(config)))
-      if (d.step && (d.video || d.image || d.sound || d.items?.length || d.kind === 'text' || (d.kind && isThreadsTextKind(d.kind)))) setStep(d.step === 3 ? 2 : d.step)
+      const resumeStep = draftStep(d)
+      if (resumeStep) setStep(resumeStep)
       add((accounts.data || []).filter(a => d.picked.includes(accKey(a))))
       setResumed(true)
     }).catch(() => {})
@@ -214,7 +195,7 @@ export default function NewPost() {
   useEffect(() => {
     if (!fresh || !restored.current || asset) return
     const t = setTimeout(() => {
-      const d: Draft = { title, caption, picked, when, at: at.toISOString(), sameTime, video, rights, rightsNote, savedAt: Date.now(), step, kids, ai, kind, image, items, sound, threads }
+      const d: ComposeDraft = { title, caption, picked, when, at: at.toISOString(), sameTime, video, rights, rightsNote, savedAt: Date.now(), step, kids, ai, kind, image, items, sound, threads }
       AsyncStorage.setItem(draftKey, JSON.stringify(d)).catch(() => {})
     }, 600)
     return () => clearTimeout(t)
@@ -292,71 +273,19 @@ export default function NewPost() {
     if (sharedVideo.file) sharedVideo.reset()
   }, [sharedVideo.file]) // eslint-disable-line react-hooks/exhaustive-deps -- sharedVideo, objet neuf à chaque rendu du fournisseur, suivi par son fichier ; reset est lu à ce moment
 
-  const pickVideo = async () => {
-    try {
-      await ImagePicker.requestMediaLibraryPermissionsAsync().catch(() => null)
-      const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['videos'], allowsEditing: false, quality: 1 })
-      if (r.canceled || !r.assets?.length) return
-      const a = r.assets[0]
-      let size = a.fileSize || 0
-      if (!size) { try { size = new File(a.uri).size || 0 } catch { /* taille inconnue */ } }
-      const name = fileNameOf(a.uri, a.fileName, a.mimeType)
-      setVideo({ uri: a.uri, name, size, duration: a.duration != null ? a.duration / 1000 : null, mime: a.mimeType || null })
-      setAsset(null); setErr('')
-      if (!title.trim()) setTitle(titleFromFile(name))
-    } catch (e) { showDialog(t('Galerie indisponible'), (e as Error).message) }
-  }
-  const pickCover = async () => {
-    try {
-      const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsEditing: false, quality: 0.9 })
-      if (r.canceled || !r.assets?.length) return
-      const a = r.assets[0]
-      if (a.fileSize && a.fileSize > 8 * 1024 * 1024) { showDialog(t('Image trop lourde'), t('JPEG ou PNG, 8 Mo au plus.')); return }
-      setCover({ uri: a.uri, mime: a.mimeType === 'image/png' ? 'image/png' : 'image/jpeg' })
-    } catch (e) { showDialog(t('Galerie indisponible'), (e as Error).message) }
-  }
+  const titleFrom = (name: string) => { if (!title.trim()) setTitle(titleFromFile(name)) }
+  const pickVideo = () => pickVideoFile().then(v => { if (!v) return; setVideo(v); setAsset(null); setErr(''); titleFrom(v.name) })
+  const pickCover = () => pickCoverFile().then(v => { if (v) setCover(v) })
 
   // Image (Threads, Facebook) et éléments d'un carrousel (Threads : images et vidéos, de 2 à 20).
   const [minItems, maxItems] = carouselRange(config)
-  const pickImage = async () => {
-    try {
-      await ImagePicker.requestMediaLibraryPermissionsAsync().catch(() => null)
-      const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsEditing: false, quality: 1 })
-      if (r.canceled || !r.assets?.length) return
-      const a = r.assets[0]
-      let size = a.fileSize || 0
-      if (!size) { try { size = new File(a.uri).size || 0 } catch { /* taille inconnue */ } }
-      const name = imageNameOf(a.uri, a.fileName, a.mimeType)
-      setImage({ uri: a.uri, name, size, duration: null, mime: a.mimeType || null }); setErr('')
-      if (!title.trim()) setTitle(titleFromFile(name))
-    } catch (e) { showDialog(t('Galerie indisponible'), (e as Error).message) }
-  }
-  const chooseSoundFile = async () => {
-    try {
-      const r = await pickSound()
-      if (!r) return
-      if (r.error !== undefined) { showDialog(t(r.error)); return }
-      setSound({ uri: r.file.uri, name: r.file.name, size: r.file.size, duration: null, mime: r.file.type || null }); setErr('')
-      if (!title.trim()) setTitle(titleFromFile(r.file.name))
-    } catch { showDialog(t('Lecture du fichier impossible.')) }
-  }
-  const pickItems = async () => {
-    try {
-      await ImagePicker.requestMediaLibraryPermissionsAsync().catch(() => null)
-      const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images', 'videos'], allowsMultipleSelection: true,
-        selectionLimit: Math.max(1, maxItems - items.length), allowsEditing: false, quality: 1 })
-      if (r.canceled || !r.assets?.length) return
-      const add = r.assets.map(a => {
-        let size = a.fileSize || 0
-        if (!size) { try { size = new File(a.uri).size || 0 } catch { /* taille inconnue */ } }
-        const isVideo = a.type === 'video' || (a.mimeType || '').startsWith('video/')
-        return { uri: a.uri, name: isVideo ? fileNameOf(a.uri, a.fileName, a.mimeType) : imageNameOf(a.uri, a.fileName, a.mimeType), size,
-          duration: a.duration != null ? a.duration / 1000 : null, mime: a.mimeType || (isVideo ? 'video/mp4' : 'image/jpeg') }
-      })
-      setItems(list => [...list, ...add].slice(0, maxItems)); setErr('')
-      if (!title.trim() && add[0]) setTitle(titleFromFile(add[0].name))
-    } catch (e) { showDialog(t('Galerie indisponible'), (e as Error).message) }
-  }
+  const pickImage = () => pickImageFile().then(v => { if (!v) return; setImage(v); setErr(''); titleFrom(v.name) })
+  const chooseSoundFile = () => pickSoundFile().then(v => { if (!v) return; setSound(v); setErr(''); titleFrom(v.name) })
+  const pickItems = () => pickItemFiles(maxItems - items.length).then(list => {
+    if (!list.length) return
+    setItems(cur => [...cur, ...list].slice(0, maxItems)); setErr('')
+    titleFrom(list[0].name)
+  })
 
   // Autre vidéo : les miniatures choisies (instants de l'ancienne vidéo) sont oubliées.
   const mediaChanged = useChanged(video?.uri, asset?.id)
@@ -401,106 +330,21 @@ export default function NewPost() {
     [near.data, chosenKeys, when, atTime, sameTime, times]) // eslint-disable-line react-hooks/exhaustive-deps -- chosen, tableau neuf à chaque rendu, comparé par ses clés, et at par getTime() ; timeOf, recréée à chaque rendu, ne lit que when, sameTime, at et times, au tableau
   const close = tooClose(nearby).map(k => known[k]?.name || k)
 
-  // Versions d'essai Instagram : une publication chacune, reliée à la principale (variant_of), en Reel d'essai sur
-  // le même compte ; vidéo et couverture de la version 1 quand la version n'en a pas.
-  const sendVersions = async (mainId: number, s: typeof state & { caption: string; rights?: string; rightsNote?: string }) => {
-    let n = 1
-    for (const a of chosen) {
-      const i = s.opts[accKey(a)] as InstaOpts | undefined
-      if (!can(a.platform, 'trials') || !i?.trial) continue
-      for (const v of i.versions || []) {
-        n += 1
-        const one = { ...s, title: `${s.title.trim()} · ${t('essai {n}', { n })}`.slice(0, 200), caption: v.text, chosen: [a],
-          opts: { ...s.opts, [accKey(a)]: { ...i, text: v.text, coverMs: v.video ? null : i.coverMs } } }
-        const vid = v.video || (asset ? null : video)
-        const body = vid ? buildBody(postOrg(chosen, org).org, one, { kind: 'file', name: vid.name, size: vid.size })
-          : asset ? buildBody(postOrg(chosen, org).org, one, { kind: 'asset', id: asset.id }) : null
-        if (!body) continue
-        const made = await createPostApi({ ...body, variant_of: mainId })
-        if (vid) await uploadParts(made.post_id, vid.uri, vid.size, made.part_size || vid.size, () => {}, 0)
-        const cv = v.cover || cover
-        if (cv) await uploadCover(made.post_id, cv.uri, cv.mime)
-        if (vid) await submitPost(made.post_id)
-      }
-    }
-  }
-
   const publish = async (asDraft = false) => {
     if (problems.length || busy) return
-    if (isVideo && isRisky(rights || null) && n) {
-      const names = [...new Set(chosen.map(a => PLATFORM_LABEL[a.platform]))].join(', ')
-      const ok = await new Promise<boolean>(res => showDialog(t('Œuvre protégée'), t('{warning}\n\nPublier quand même sur {names} ?', { warning: t(RIGHTS_WARNING), names }), [
-        { text: t('Annuler'), style: 'cancel', onPress: () => res(false) }, { text: t('Publier quand même'), style: 'destructive', onPress: () => res(true) },
-      ], { cancelable: true, onDismiss: () => res(false) }))
-      if (!ok) return
-    }
+    if (isVideo && isRisky(rights || null) && n && !(await confirmProtected(chosen))) return
     setReview(false); setErr(''); setErrCode(null); setProgress(0)
     const s = { ...state, caption, rights: isVideo ? rights || undefined : undefined, rightsNote }
-    const file = isVideo ? video : kind === 'image' ? image : kind === 'audio' ? sound : null
-    // Brouillon : la publication est envoyée mais rien ne part (cibles DRAFT), elle attend dans Brouillons.
-    const createPost = (body: unknown) => createPostApi(asDraft ? { ...(body as object), draft: true } : body)
     try {
-      if (kind === 'text' || isThreadsTextKind(kind)) {
-        // Texte seul, sondage, texte long, fil : rien à envoyer, la publication est prête tout de suite.
-        await createPost(buildBody(postOrg(chosen, org).org, s, { kind: 'none' }))
-      } else if (kind === 'carousel') {
-        const list = items.map(i => ({ name: i.name, size: i.size }))
-        const body = buildBody(postOrg(chosen, org).org, s, { kind: 'items', items: list })
-        const sig = JSON.stringify({ ...body, uris: items.map(i => i.uri) })
-        let job = sentItems.current
-        if (job && job.sig !== sig) { deletePost(job.postId).catch(() => {}); job = null }
-        if (!job) {
-          const plan = await createPost(body)
-          job = { sig, postId: plan.post_id, partSize: plan.part_size || Math.max(1, ...list.map(i => i.size)), next: 0 }
-          sentItems.current = job
-        }
-        const j = job
-        const total = list.reduce((n, i) => n + i.size, 0) || 1
-        for (let index = j.next; index < items.length; index++) {
-          const before = list.slice(0, index).reduce((n, i) => n + i.size, 0)
-          await uploadItemParts(j.postId, index, items[index].uri, items[index].size, j.partSize, done => setProgress((before + done) / total))
-          j.next = index + 1
-        }
-        await submitPost(j.postId)
-        sentItems.current = null
-      } else if (asset && isVideo) {
-        const made = await createPost(buildBody(postOrg(chosen, org).org, s, { kind: 'asset', id: asset.id }))
-        if (cover) await uploadCover(made.post_id, cover.uri, cover.mime)
-        if (!asDraft) await sendVersions(made.post_id, s)
-      } else if (file) {
-        const body = buildBody(postOrg(chosen, org).org, s, { kind: 'file', name: file.name, size: file.size })
-        const sig = JSON.stringify({ ...body, uri: file.uri })
-        let job = sent.current
-        if (job && job.sig !== sig) { deletePost(job.postId).catch(() => {}); job = null }
-        if (!job) {
-          const plan = await createPost(body)
-          job = { sig, postId: plan.post_id, partSize: plan.part_size || file.size, done: 0 }
-          sent.current = job
-        }
-        const j = job
-        await uploadParts(j.postId, file.uri, file.size, j.partSize, (done, total) => {
-          setProgress(total ? done / total : 0)
-          j.done = Math.ceil(done / j.partSize)
-        }, j.done)
-        if (cover && isVideo) await uploadCover(j.postId, cover.uri, cover.mime)
-        await submitPost(j.postId)
-        sent.current = null
-        if (isVideo && !asDraft) await sendVersions(j.postId, s)
-      }
+      await sendPost({ s, kind, chosen, org, video, image, sound, items, asset, cover, asDraft }, resume.current, setProgress)
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {})
       clearDraft()
       published.current = true
-      // Mesure d'audience (mêmes noms que le site) : plateformes et nombre de comptes, jamais le texte.
-      const plateformes = [...new Set(chosen.map(a => a.platform))]
-      if (asDraft) track('brouillon_cree', { plateformes, nb: chosen.length, nature: kind })
-      else track('video_programmee', { plateformes, nb: chosen.length, nature: kind, maintenant: when === 'now' })
+      trackSent(chosen, kind, asDraft, when === 'now')
       if (asDraft) {
         router.dismissTo('/drafts')
         return
       }
-      const flash = asset && isVideo
-        ? (when === 'now' ? t('Publication lancée depuis la bibliothèque.') : t('Publication programmée : la vidéo sera récupérée dans le Drive à l’heure prévue.'))
-        : (when === 'now' ? t('Publication lancée.') : t('Publication programmée.'))
       if (params.first) {
         // Première vidéo de l'inscription : écran de réussite (et demande de notifications).
         const names = [...new Set(chosen.map(a => PLATFORM_LABEL[a.platform]))].join(', ')
@@ -508,11 +352,11 @@ export default function NewPost() {
         router.replace({ pathname: '/setup/done', params: { when: w, accounts: names } })
         return
       }
-      router.dismissTo({ pathname: '/', params: { day: landingDay(s), flash, t: String(Date.now()) } })
+      router.dismissTo({ pathname: '/', params: { day: landingDay(s), flash: sentFlash(!!asset && isVideo, when === 'now'), t: String(Date.now()) } })
     } catch (e) {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error).catch(() => {})
       setErrCode(((e as { data?: { code?: string } }).data?.code) || null)
-      setErr(`${(e as Error).message}${sent.current || sentItems.current ? ` ${t('Touchez de nouveau le bouton : l’envoi reprendra où il s’est arrêté.')}` : ''}`)
+      setErr(`${(e as Error).message}${resume.current.file || resume.current.items ? ` ${t('Touchez de nouveau le bouton : l’envoi reprendra où il s’est arrêté.')}` : ''}`)
       setProgress(null)
     }
   }
@@ -523,22 +367,13 @@ export default function NewPost() {
   const accProblems = (a: Account) => accountProblems(a, state, config, fmtDuration, fmtSize)
   const openReview = () => { Haptics.selectionAsync().catch(() => {}); setReview(true) }
   const blocking = step === 1 ? sp.content : step === 2 ? [...sp.targets, ...kidsMissing] : sp.options
-  const toSettings = <Button kind="primary" icon="right" title={t('Suivant · réglages')} disabled={sp.targets.length > 0 || kidsMissing.length > 0} onPress={() => go(3)} style={{ flex: 1 }} />
-  const plan = <Button kind="primary" icon={when === 'now' ? 'bolt' : 'clock'} title={busy ? t('Envoi en cours…') : when === 'now' ? t('Publier') : t('Planifier')} loading={busy}
-    disabled={!canEdit || sp.targets.length > 0 || kidsMissing.length > 0 || sp.content.length > 0} onPress={openReview} style={{ flex: 1 }} />
-  const primary = step === 1
-    ? <Button kind="primary" icon="right" title={t('Suivant')} disabled={sp.content.length > 0} onPress={() => go(2)} style={{ flex: 1 }} />
-    : step === 2 ? (needSettings ? toSettings : plan) : plan
   const footer = (
-    <View style={{ paddingHorizontal: space.lg, paddingTop: space.md, paddingBottom: insets.bottom + space.md, gap: space.sm,
-      backgroundColor: c.surface, borderTopWidth: StyleSheet.hairlineWidth, borderColor: c.border }}>
+    <ComposeFooter step={step} busy={busy} when={when} canEdit={canEdit} needSettings={needSettings} hasAccounts={n > 0} contentBlocked={sp.content.length > 0}
+      targetsBlocked={sp.targets.length > 0 || kidsMissing.length > 0} blocking={blocking} onGo={go} onReview={openReview}>
       {busy ? (
         <>
           <Txt small muted numberOfLines={2} accessibilityRole="text">
-            {kind === 'audio' && sound ? pct >= 100 ? t('Son envoyé · préparation de la publication…') : t('Envoi du son… {pct} %', { pct })
-              : kind === 'image' && image ? pct >= 100 ? t('Image envoyée · préparation de la publication…') : t('Envoi de l’image… {pct} %', { pct })
-              : kind === 'carousel' ? pct >= 100 ? t('Fichiers envoyés · préparation de la publication…') : t('Envoi des fichiers… {pct} %', { pct })
-              : isVideo && video && !asset ? pct >= 100 ? t('Vidéo envoyée · préparation de la publication…') : `${t('Envoi de la vidéo… {pct} %', { pct })}${video.size ? ` (${fmtSize(video.size * (progress || 0))} / ${fmtSize(video.size)})` : ''}` : t('Envoi…')}
+            {sendingLabel({ kind, progress: progress || 0, video, asset, image, sound })}
           </Txt>
           <View accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: 100, now: pct }}
             style={{ height: 6, borderRadius: 3, backgroundColor: c.surface2, overflow: 'hidden' }}>
@@ -548,19 +383,10 @@ export default function NewPost() {
           <Txt size={12} faint>{t('Gardez l’app ouverte pendant l’envoi.')}</Txt>
         </>
       ) : null}
-      <Row gap={space.sm}>
-        {step > 1 ? <Button kind="ghost" icon="left" title={t('Retour')} disabled={busy} onPress={() => go((step - 1) as 1 | 2)} /> : null}
-        {primary}
-      </Row>
-      {step === 2 && !needSettings && n > 0 && !busy ? (
-        <Button small kind="ghost" icon="settings" title={t('Régler chaque compte (facultatif)')} onPress={() => go(3)} />
-      ) : null}
-      {!busy ? <Missing items={blocking.slice(0, 2).map(p => t(p).replace(/\.$/, '').replace(/^./, x => x.toLowerCase()))} /> : null}
-    </View>
+    </ComposeFooter>
   )
 
   const textOnly = kind === 'text' || isThreadsTextKind(kind)
-  const tk = isThreadsTextKind(kind) ? THREADS_CAPTION[kind] : null
   const labels = [kind === 'image' ? t('Votre image') : kind === 'audio' ? t('Votre son') : textOnly ? t('Votre texte') : kind === 'carousel' ? t('Votre carrousel') : t('Votre vidéo'), t('Comptes et date'), t('Réglages')]
   const media: Media = { duration: state.duration,
     source: video ? video.uri : asset && headers ? { uri: apiUrl(asset.stream || `/api/cm/assets/${asset.id}/stream`, org), headers } : null }
@@ -583,24 +409,6 @@ export default function NewPost() {
     const o = opts[accKey(a)]
     return o ? recapOf(a, o, common, { privacyLabel: v => (TIKTOK_PRIVACY[v] ? t(TIKTOK_PRIVACY[v]) : v), coverImage: isVideo && !!cover, fmtMs: ms => fmtMs(ms / 1000), kind, threads, config, fmtNumber: num }) : []
   }
-  const pickers = kind === 'audio' ? (
-    <Button icon="mic" title={sound ? t('Autre son') : t('Choisir un son')} disabled={busy} onPress={chooseSoundFile} />
-  ) : kind === 'image' ? (
-    <Button icon="upload" title={image ? t('Autre image') : t('Choisir une image')} disabled={busy} onPress={pickImage} />
-  ) : kind === 'carousel' ? (
-    items.length < maxItems ? <Button icon="plus" title={items.length ? t('Ajouter des fichiers') : t('Choisir les images ou vidéos')} disabled={busy} onPress={pickItems} /> : null
-  ) : textOnly ? null : (
-    <Row gap={space.sm}>
-      {robot.data?.enabled ? <Button icon="layers" title={t('Bibliothèque')} disabled={busy} onPress={() => setLibrary(true)} style={{ flex: 1 }} /> : null}
-      <Button icon="upload" title={video ? t('Autre fichier') : t('Fichier')} disabled={busy} onPress={pickVideo} style={{ flex: 1 }} />
-    </Row>
-  )
-  const mediaHint = kind === 'audio' ? t('MP3 ou M4A, gardé tel quel : un épisode de podcast, {max} au plus.', { max: config ? fmtSize(config.max_upload_bytes) : t('1 Go') })
-    : kind === 'image' ? t('JPEG ou PNG, 8 Mo au plus (10 Mo pour une Page Facebook). Threads et Pages Facebook.')
-    : kind === 'carousel' ? t('De {min} à {max} images ou vidéos, dans l’ordre choisi. Threads seulement.', { min: minItems, max: maxItems })
-    : kind === 'text' ? t('Publication texte, sans image ni vidéo : Threads et Pages Facebook. Écrivez-la ci-dessous.')
-    : tk ? t('Sans image ni vidéo, Threads seulement : saisie ci-dessous.')
-    : t('MP4 ou MOV, vertical, {max} au plus', { max: config ? fmtSize(config.max_upload_bytes) : t('1 Go') })
 
   return (
     <>
@@ -618,203 +426,27 @@ export default function NewPost() {
 
         {step === 1 ? (
           <>
-            {kinds.length > SEG_MAX_KINDS ? (
-              <Choice<PostKind> label={t('Type de publication')} value={kind} disabled={busy} onChange={setKind}
-                options={kinds.map(k => [k, t(KIND_LABEL[k])] as [PostKind, string])} />
-            ) : kinds.length > 1 ? (
-              <Seg<PostKind> label={t('Type de publication')} value={kind} onChange={v => !busy && setKind(v)}
-                options={kinds.map(k => [k, t(KIND_LABEL[k])] as [PostKind, string])} />
-            ) : null}
-            <View style={{ backgroundColor: c.surface, borderRadius: radius.lg, padding: space.lg, gap: space.md, borderWidth: StyleSheet.hairlineWidth, borderColor: c.border }}>
-              {kind === 'audio' ? (sound ? (
-                <Row gap={space.md}>
-                  <View style={{ width: 56, height: 56, borderRadius: radius.sm, backgroundColor: c.surface2, alignItems: 'center', justifyContent: 'center' }}>
-                    <Icon name="mic" size={24} color={c.muted} />
-                  </View>
-                  <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
-                    <Txt bold numberOfLines={2}>{sound.name}</Txt>
-                    <Txt size={12} muted>{sound.size ? fmtSize(sound.size) : t('taille inconnue')}</Txt>
-                  </View>
-                </Row>
-              ) : null) : kind === 'image' ? (image ? (
-                <Row gap={space.md} style={{ alignItems: 'flex-start' }}>
-                  <Image source={{ uri: image.uri }} style={{ width: 96, height: 128, borderRadius: radius.sm, backgroundColor: c.surface2 }} contentFit="cover" accessibilityLabel={t('Image choisie')} />
-                  <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
-                    <Txt bold numberOfLines={2}>{image.name}</Txt>
-                    <Txt size={12} muted>{image.size ? fmtSize(image.size) : t('taille inconnue')}</Txt>
-                  </View>
-                </Row>
-              ) : null) : kind === 'carousel' ? (items.length ? (
-                <View style={{ gap: space.sm }}>
-                  <Txt small bold>{t('{n} / {max} éléments', { n: items.length, max: maxItems })}</Txt>
-                  {items.map((it, i) => (
-                    <Row key={`${it.uri}-${i}`} gap={space.sm}>
-                      {(it.mime || '').startsWith('video/')
-                        ? <View style={{ width: 40, height: 52, borderRadius: 6, backgroundColor: c.surface2, alignItems: 'center', justifyContent: 'center' }}><Icon name="video" size={18} color={c.faint} /></View>
-                        : <Image source={{ uri: it.uri }} style={{ width: 40, height: 52, borderRadius: 6, backgroundColor: c.surface2 }} contentFit="cover" accessible={false} />}
-                      <View style={{ flex: 1, minWidth: 0 }}>
-                        <Txt small bold numberOfLines={1}>{i + 1}. {it.name}</Txt>
-                        <Txt size={12} muted>{it.size ? fmtSize(it.size) : t('taille inconnue')}{it.duration ? ` · ${fmtDuration(it.duration)}` : ''}</Txt>
-                      </View>
-                      <Pressable onPress={() => setItems(list => list.filter((_, j) => j !== i))} disabled={busy} accessibilityRole="button"
-                        accessibilityLabel={t('Retirer {name}', { name: it.name })} style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}>
-                        <Icon name="close" size={18} color={c.muted} />
-                      </Pressable>
-                    </Row>
-                  ))}
-                </View>
-              ) : null) : textOnly ? null : asset ? (
-                <Row gap={space.md} style={{ alignItems: 'flex-start' }}>
-                  <View style={{ width: 72, height: 104, borderRadius: radius.sm, backgroundColor: c.surface2, overflow: 'hidden' }}>
-                    {asset.thumbnail && headers ? <Image source={{ uri: apiUrl(asset.thumbnail, org), headers }} style={{ width: 72, height: 104 }} contentFit="cover" /> : null}
-                  </View>
-                  <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
-                    <Txt bold numberOfLines={2}>{asset.name}</Txt>
-                    <Txt small muted>{fmtDuration(asset.duration_sec)}{asset.size ? ` · ${fmtSize(asset.size)}` : ''}</Txt>
-                    <Txt small muted numberOfLines={1}>{asset.source_name}{asset.folder ? ` / ${asset.folder}` : ''}</Txt>
-                  </View>
-                </Row>
-              ) : video ? (
-                <>
-                  <Txt bold numberOfLines={1}>{video.name}</Txt>
-                  <Txt size={12} muted>{video.size ? fmtSize(video.size) : t('taille inconnue')} · {fmtDuration(video.duration)}</Txt>
-                  <LocalPreview key={video.uri} uri={video.uri} />
-                </>
-              ) : null}
-              {pickers}
-              {!hasVideo || textOnly || kind === 'carousel' ? <Txt size={12} muted center>{mediaHint}</Txt> : null}
-            </View>
-
+            <ComposeMediaCard kinds={kinds} onKind={setKind} kind={kind} video={video} asset={asset} image={image} sound={sound} items={items} minItems={minItems} maxItems={maxItems}
+              hasMedia={hasVideo} busy={busy} libraryEnabled={!!robot.data?.enabled} config={config} org={org} headers={headers}
+              onPickVideo={pickVideo} onPickImage={pickImage} onPickSound={chooseSoundFile} onPickItems={pickItems} onLibrary={() => setLibrary(true)}
+              onRemoveItem={i => setItems(list => list.filter((_, j) => j !== i))} />
             {hasVideo ? (
-              <View onLayout={e => { textY.current = e.nativeEvent.layout.y }}
-                style={{ backgroundColor: c.surface, borderRadius: radius.lg, padding: space.lg, gap: space.md, borderWidth: StyleSheet.hairlineWidth, borderColor: c.border }}>
-                <View style={{ gap: 6 }}>
-                  <Row gap={6}>
-                    <Txt small bold>{t('Titre')}</Txt>
-                    <Pressable hitSlop={10} accessibilityRole="button" accessibilityLabel={t('À quoi sert le titre')}
-                      onPress={() => showDialog(t('Titre'), t('Le titre est le nom de la publication dans votre planning. Il est aussi proposé aux réseaux qui acceptent un titre (modifiable pour chacun dans les réglages).'))}>
-                      <Icon name="info" size={16} color={c.muted} />
-                    </Pressable>
-                  </Row>
-                  <Field value={title} maxLength={200} editable={!busy} onChangeText={setTitle} accessibilityLabel={t('Titre')} placeholder={t('Ex. : Tuto coiffure en 30 secondes')} />
-                </View>
-                <View style={{ gap: 6 }}>
-                  <Row style={{ justifyContent: 'space-between' }}>
-                    <Txt small bold>{t(tk ? tk.label : 'Légende')}</Txt>
-                    {caption.length > 120 ? (
-                      <Pressable hitSlop={10} onPress={() => setCaptionOpen(o => !o)} accessibilityRole="button" accessibilityState={{ expanded: captionOpen }}>
-                        <Txt small bold color={c.accent}>{captionOpen ? t('Réduire') : t('Tout afficher')}</Txt>
-                      </Pressable>
-                    ) : null}
-                  </Row>
-                  <Field value={caption} maxLength={CAPTION_MAX} editable={!busy} onChangeText={setCaption} multiline accessibilityLabel={t(tk ? tk.label : 'Légende')}
-                    placeholder={tk ? t(tk.placeholder) : kind === 'video' ? t('Le texte sous la vidéo, avec vos #hashtags') : t('Le texte de la publication, avec vos #hashtags')} style={captionOpen ? undefined : { maxHeight: 150 }}
-                    hint={tk ? t('{n} / {max} caractères.', { n: threadsLength(caption).toLocaleString(locale()), max: threadsKindLimits(config).text.toLocaleString(locale()) })
-                      : t(count.tags > 1 ? '{chars} / {max} · {tags} hashtags' : '{chars} / {max} · {tags} hashtag', { chars: count.chars.toLocaleString(locale()), max: CAPTION_MAX.toLocaleString(locale()), tags: count.tags })} />
-                </View>
-                {isThreadsTextKind(kind) ? <ThreadsKindFields kind={kind} value={threads} onChange={setThreads} limits={threadsKindLimits(config)} busy={busy} /> : null}
-              </View>
+              <ComposeTextCard kind={kind} title={title} onTitle={setTitle} caption={caption} onCaption={setCaption} count={count} captionOpen={captionOpen}
+                onToggleCaption={() => setCaptionOpen(o => !o)} threads={threads} onThreads={setThreads} config={config} busy={busy}
+                onLayoutY={y => { textY.current = y }} />
             ) : null}
-
             {hasVideo && isVideo ? (
-              <View style={{ backgroundColor: c.surface, borderRadius: radius.lg, padding: space.lg, gap: space.md, borderWidth: StyleSheet.hairlineWidth, borderColor: c.border }}>
-                <View style={{ gap: 6 }}>
-                  <Txt small bold>{t('Limite d’âge')}</Txt>
-                  <Seg<'' | 'yes' | 'no'> label={t('Vidéo conçue pour les enfants')} value={kids} onChange={v => !busy && setKids(v)}
-                    options={[['no', t('Tout public')], ['yes', t('Pour les enfants')]]} />
-                  <Txt size={12} muted>{t('« Pour les enfants » : conçue avant tout pour les moins de 13 ans (YouTube le demande à chaque vidéo).')}</Txt>
-                </View>
-                <View style={{ gap: 6, borderTopWidth: StyleSheet.hairlineWidth, borderColor: c.border, paddingTop: space.md }}>
-                  <Txt small bold>{t('Droits d’auteur')}</Txt>
-                  <Txt size={12} muted>{t('La vidéo reprend-elle une œuvre (musique, chorégraphie, extrait) ?')}</Txt>
-                  <Row wrap>
-                    {(['public_domain', 'protected', 'unknown'] as Rights[]).map(r => (
-                      <Chip key={r} label={t(RIGHTS_LABEL[r])} selected={rights === r} onPress={busy ? undefined : () => setRights(rights === r ? '' : r)} />
-                    ))}
-                  </Row>
-                  {isRisky(rights || null) ? <Msg kind="warn">{t(RIGHTS_WARNING)}</Msg> : null}
-                  {rights ? <Field value={rightsNote} onChangeText={setRightsNote} maxLength={300} editable={!busy}
-                    placeholder={t('Note (ex. reprise — Wicked, Stephen Schwartz)')} accessibilityLabel={t('Note sur les droits')} /> : null}
-                </View>
-                <View style={{ borderTopWidth: StyleSheet.hairlineWidth, borderColor: c.border, paddingTop: space.md }}>
-                  <Check label={t('Contenu généré ou modifié par IA')} checked={ai} disabled={busy} onChange={setAi}
-                    hint={t('Une personne, un lieu ou un événement réaliste créé ou modifié (IA comprise). Signalé à YouTube et TikTok.')} />
-                </View>
-              </View>
+              <ComposeAudienceCard kids={kids} onKids={setKids} rights={rights} onRights={setRights} rightsNote={rightsNote} onRightsNote={setRightsNote}
+                ai={ai} onAi={setAi} busy={busy} />
             ) : null}
           </>
         ) : null}
 
         {step === 2 ? (
-          <>
-            {accounts.loading && !accounts.data ? <Loading /> : null}
-            {accounts.data && all.length === 0 ? (
-              <Empty title={t('Connectez un compte pour publier')} icon="plus"
-                action={<Button kind="primary" icon="plus" title={t('Connecter un compte')} onPress={() => router.push('/accounts')} />}>
-                {t('Une publication part sur un ou plusieurs comptes TikTok, YouTube, Instagram, Threads ou Pages Facebook. Connectez-en un, puis revenez ici.')}
-              </Empty>
-            ) : null}
-            <Section title={n ? t('Comptes · {n}', { n }) : t('Comptes')} aside={n ? <Button small kind="ghost" title={t('Modifier')} disabled={busy} onPress={() => setPicking(true)} /> : undefined}>
-              {!n ? <Button kind="secondary" icon="plus" title={t('Choisir les comptes')} onPress={() => setPicking(true)} /> : null}
-              {chosen.map(a => {
-                const k = accKey(a)
-                return (
-                  <Row key={k} gap={space.md} style={{ borderTopWidth: StyleSheet.hairlineWidth, borderColor: c.border, paddingTop: space.sm }}>
-                    <Avatar src={a.avatar_url} name={a.name} platform={a.platform} size={36} />
-                    <View style={{ flex: 1, minWidth: 0 }}>
-                      <Txt bold numberOfLines={1}>{a.name || PLATFORM_LABEL[a.platform]}</Txt>
-                      <Txt small muted numberOfLines={1}>{summaryOf(a, opts[k], kind)}</Txt>
-                    </View>
-                    <Pressable onPress={() => remove(k)} disabled={busy} accessibilityRole="button" accessibilityLabel={t('Retirer {name}', { name: a.name || PLATFORM_LABEL[a.platform] })}
-                      style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}>
-                      <Icon name="close" size={18} color={c.muted} />
-                    </Pressable>
-                  </Row>
-                )
-              })}
-            </Section>
-
-            <Section title={t('Quand')}>
-              <Seg label={t('Quand')} value={when} onChange={v => !busy && setWhen(v)} options={[['at', t('Planifier')], ['now', t('Tout de suite')]]} />
-              {when === 'at' ? (
-                <>
-                  {sameTime ? <DateParts value={at} onChange={setAt} disabled={busy} /> : null}
-                  {n > 1 ? <Check label={t('Même jour et heure pour tous les comptes')} checked={sameTime} onChange={setSameTime} disabled={busy} /> : null}
-                  {!sameTime ? chosen.map(a => (
-                    <DateParts key={accKey(a)} label={`${a.name || ''} (${PLATFORM_LABEL[a.platform]})`} value={times[accKey(a)] || at} disabled={busy}
-                      onChange={d => setTimes(t => ({ ...t, [accKey(a)]: d }))} />
-                  )) : null}
-                </>
-              ) : <Txt small muted>{t('La publication part dès que la vidéo est envoyée.')}</Txt>}
-            </Section>
-
-            {n && near.data ? (
-              <Section title={t('Déjà prévu ce jour-là')}>
-                {close.length ? (
-                  <Txt small color={c.warn}>{t('À moins d’1 h d’une autre vidéo sur {accounts} : les réseaux montrent moins deux vidéos trop proches.', { accounts: close.join(', ') })}</Txt>
-                ) : null}
-                {chosen.map(a => {
-                  const k = accKey(a), list = nearby[k] || [], mine = timeOf(k)
-                  return (
-                    <View key={k} style={{ gap: 4, borderTopWidth: StyleSheet.hairlineWidth, borderColor: c.border, paddingTop: space.sm }}>
-                      <Row gap={6}><Avatar src={a.avatar_url} name={a.name} platform={a.platform} size={20} /><Txt small bold numberOfLines={1} style={{ flex: 1 }}>{a.name || PLATFORM_LABEL[a.platform]}</Txt></Row>
-                      {[...list.map(x => ({ at: x.at, title: x.title, warn: x.minutes < 60, me: false })), { at: mine, title: title.trim() || t('Cette vidéo'), warn: false, me: true }]
-                        .sort((x, y) => x.at.getTime() - y.at.getTime())
-                        .map((x, i) => (
-                          <Row key={i} gap={space.sm}>
-                            <Txt small bold color={x.me ? c.primary : x.warn ? c.warn : c.muted} style={{ width: 48 }}>
-                              {x.at.toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' })}
-                            </Txt>
-                            <Txt small numberOfLines={1} style={{ flex: 1 }} color={x.me ? c.primary : c.text}>{x.me ? t('{title} (celle-ci)', { title: x.title }) : x.title === 'Sans titre' ? t('Sans titre') : x.title}</Txt>
-                          </Row>
-                        ))}
-                      {!list.length ? <Txt size={12} muted>{t('Rien d’autre ce jour-là.')}</Txt> : null}
-                    </View>
-                  )
-                })}
-              </Section>
-            ) : null}
-          </>
+          <ComposeTargetsStep loading={accounts.loading && !accounts.data} noAccount={!!accounts.data && all.length === 0} chosen={chosen} opts={opts} kind={kind}
+            title={title} busy={busy} when={when} onWhen={setWhen} at={at} onAt={setAt} sameTime={sameTime} onSameTime={setSameTime}
+            times={times} onTime={(k, d) => setTimes(x => ({ ...x, [k]: d }))} timeOf={timeOf} showNearby={!!n && !!near.data} nearby={nearby} close={close}
+            onPick={() => setPicking(true)} onRemove={remove} onConnect={() => router.push('/accounts')} />
         ) : null}
 
         {step === 3 ? (
@@ -831,15 +463,7 @@ export default function NewPost() {
         {errCode === 'storage_required' || errCode === 'storage_full' ? (
           <Button icon="folder" title={errCode === 'storage_full' ? t('Voir le stockage') : t('Relier Google Drive')} onPress={() => router.push('/storage')} />
         ) : null}
-        <Sheet visible={!!ask} title={t('Une question rapide')} onClose={() => answer(null)}>
-          <Txt muted>{t('Qu’est-ce qui vous a arrêté ? Facultatif, ça nous aide à simplifier l’app.')}</Txt>
-          {([['no_video', 'Ma vidéo n’était pas prête'], ['when', 'Je ne savais pas quand publier'], ['accounts', 'Un souci avec mes comptes'], ['too_complex', 'C’était trop compliqué']] as [AbandonReason, string][]).map(([k, l]) => (
-            <Button key={k} title={t(l)} onPress={() => answer(k)} />
-          ))}
-          <Field label={t('Autre raison')} value={otherText} onChangeText={setOtherText} maxLength={500} placeholder={t('En quelques mots')} />
-          {otherText.trim() ? <Button kind="primary" title={t('Envoyer')} onPress={() => answer('other')} /> : null}
-          <Button kind="ghost" title={t('Passer')} onPress={() => answer(null)} />
-        </Sheet>
+        <AbandonSheet visible={!!ask} otherText={otherText} onOtherText={setOtherText} onAnswer={answer} />
       </Screen>
 
       <ReviewSheet visible={review} onClose={() => setReview(false)} accounts={chosen} busy={busy} finalLabel={finalLabel}
