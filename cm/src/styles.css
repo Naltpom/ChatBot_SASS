@@ -898,6 +898,7 @@ video.pub-media { width: min(100%, 220px); cursor: default; }
 @keyframes reg-in { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
 .field-err { color: var(--danger); font-size: 13px; font-weight: 500; }
 .input[aria-invalid="true"] { border-color: var(--danger); }
+.input:user-invalid:not([aria-invalid]), .textarea:user-invalid:not([aria-invalid]) { border-color: var(--danger); }
 .reg-crit { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); transition: color .2s; }
 .reg-crit span { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; font-size: 12px; }
 .reg-crit.ok { color: var(--ok); }
