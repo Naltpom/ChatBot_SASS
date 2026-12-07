@@ -1,11 +1,12 @@
 // « Clip à la main » : deux phrases touchées dans la transcription (la première puis la dernière) font un clip.
 import { useEffect, useState } from 'react'
-import { FlatList, Pressable, View } from 'react-native'
+import { Pressable, View } from 'react-native'
 import { fmtTime, type Segment } from '../../../core/clip.ts'
 import { CLIP_MAX_SEC, CLIP_MIN_SEC, manualClip, rangePick, segInClip, segmentSpan } from '../../../core/clip-jobs.ts'
 import { t } from '../../../lib/i18n'
 import { useChangedOrMount } from '../../../lib/hooks'
 import { Button, Field, Msg, Sheet, Skeleton, Txt } from '../../../ui/kit'
+import { List } from '../../../ui/list'
 import { GROUP_HEX, radius, space, useTheme } from '../../../ui/theme'
 import { addClip, clipError, getTranscript } from '../api'
 import type { ProjectSheetProps } from '../contracts'
@@ -82,8 +83,10 @@ export function ManualSheet({ visible, job, onClose, onJob }: ProjectSheetProps)
       ) : null}
       {!segs && !loadErr ? <Skeleton h={240} /> : null}
       {segs ? (
-        <FlatList data={segs} extraData={[a, b, job.clips]} keyExtractor={(_, i) => String(i)} style={{ flexShrink: 1 }} contentContainerStyle={{ paddingBottom: space.md }}
-          accessibilityLabel={t('Transcription')} initialNumToRender={30} keyboardShouldPersistTaps="handled"
+        <List data={segs} extraData={[a, b, job.clips]} keyExtractor={(_, i) => String(i)} contentContainerStyle={{ paddingBottom: space.md }}
+          // FlashList pose flex: 1 sur sa vue : flex -1 la garde à la hauteur de ses lignes, rétrécie quand la feuille est pleine.
+          style={{ flex: -1 }}
+          accessibilityLabel={t('Transcription')} keyboardShouldPersistTaps="handled"
           renderItem={({ item, index }) => (
             <SegRow seg={item} on={a != null && hi != null && index >= a && index <= hi} inClip={segInClip(item, job.clips)}
               onPress={() => setPick(rangePick(a, b, index))} />
