@@ -1,14 +1,14 @@
 // Emplacement des sous-titres et de l'accroche sur une image 9:16, avec les zones recouvertes par TikTok, Reels et
-// Shorts. Les curseurs suivent le doigt ; la valeur part au relâché.
+// Shorts. Les curseurs suivent le doigt ; la valeur part au relâché, et son retour (`note`) s'affiche sous les curseurs.
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Text, View, type TextStyle } from 'react-native'
 import { SAFE_ZONES, captionHits, type Platform9x16 } from '../../../core/clip.ts'
 import { t } from '../../../lib/i18n'
 import { useChanged } from '../../../lib/hooks'
-import { Chip, Row, Txt } from '../../../ui/kit'
-import { radius, space } from '../../../ui/theme'
-import { Pill } from '../../admin/ui'
+import { Row, Txt } from '../../../ui/kit'
+import { radius, space, useTheme } from '../../../ui/theme'
 import type { Placement } from '../contracts'
+import { ChoiceChip } from '../parts/Choice'
 import { Slider } from '../parts/Slider'
 
 const PLATFORMS = Object.keys(SAFE_ZONES) as Platform9x16[]
@@ -17,7 +17,8 @@ const FRAME_W = 150
 const outline: TextStyle = { textShadowColor: '#000', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 2 }
 const pct = (v: number) => `${Math.round(v * 100)} %`
 
-export function PlacementFrame({ value, onChange, disabled }: { value: Placement; onChange(v: Placement): void; disabled?: boolean }) {
+export function PlacementFrame({ value, onChange, disabled, note }: { value: Placement; onChange(v: Placement): void; disabled?: boolean; note?: ReactNode }) {
+  const { c } = useTheme()
   const [safe, setSafe] = useState<Platform9x16[]>(PLATFORMS)
   const [v, setV] = useState(value)
   const cur = useRef(value)
@@ -54,12 +55,14 @@ export function PlacementFrame({ value, onChange, disabled }: { value: Placement
 
       <Row gap={6} wrap>
         {PLATFORMS.map(p => (
-          <Chip key={p} label={t('Zones {app}', { app: t(SAFE_ZONES[p].label) })} selected={safe.includes(p)} onPress={() => toggle(p)} />
+          <ChoiceChip key={p} label={t('Zones {app}', { app: t(SAFE_ZONES[p].label) })} selected={safe.includes(p)} onPress={() => toggle(p)} />
         ))}
       </Row>
-      {hits.length > 0
-        ? <Pill tone="warn" dot>{t('Les sous-titres passent sous l’interface de {apps}', { apps: hits.map(p => t(SAFE_ZONES[p].label)).join(', ') })}</Pill>
-        : <Pill tone="ok" dot>{t('Sous-titres hors des zones cochées')}</Pill>}
+      <Txt small color={hits.length ? c.warn : c.ok} accessibilityRole="text">
+        {hits.length
+          ? t('Les sous-titres passent sous l’interface de {apps}', { apps: hits.map(p => t(SAFE_ZONES[p].label)).join(', ') })
+          : t('Sous-titres hors des zones cochées')}
+      </Txt>
 
       <Setting label={t('Bas des sous-titres')} hint={t('{n} depuis le haut', { n: pct(v.sub_bottom) })}>
         <Slider label={t('Bas des sous-titres')} value={v.sub_bottom} min={0.4} max={0.95} step={0.01} disabled={disabled}
@@ -73,6 +76,7 @@ export function PlacementFrame({ value, onChange, disabled }: { value: Placement
         <Slider label={t('Haut de l’accroche')} value={v.hook_top} min={0} max={0.6} step={0.01} disabled={disabled}
           onChange={hook_top => move({ hook_top })} onRelease={hook_top => commit({ hook_top })} />
       </Setting>
+      {note}
       <Txt size={12} muted>{t('Zones approximatives (les applis les changent de temps en temps). Réglable aussi clip par clip dans le studio.')}</Txt>
     </View>
   )

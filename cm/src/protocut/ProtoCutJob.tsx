@@ -17,7 +17,10 @@ import {
 import { DEFAULT_PLACEMENT } from '../core/clip-editor.ts'
 import { claudeReady } from '../core/clip-access.ts'
 import { APPS } from '../core/apps.ts'
-import { AiClipStatus, CostCard, Heatmap, OptionsForm, ScheduleButton, SourceCard, StylePreview, useAutoSchedule, usePoll } from './parts'
+import { AiClipStatus, CostCard, ScheduleButton, usePoll } from './parts'
+import { Heatmap, SourceCard } from './SourceCard'
+import { OptionsForm, StylePreview } from './Options'
+import { useAutoSchedule } from './AutoSchedule'
 import Editor from './Editor'
 import './protocut.css'
 

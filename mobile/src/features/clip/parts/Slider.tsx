@@ -9,7 +9,7 @@ import { sliderFraction, sliderValue, snapValue } from './parts-logic'
 
 const TRACK_H = 4
 const THUMB = 22
-const HEIGHT = 40
+const HEIGHT = 44
 
 export function Slider({ value, min, max, step, onChange, onRelease, disabled, label }: SliderProps) {
   const { c } = useTheme()

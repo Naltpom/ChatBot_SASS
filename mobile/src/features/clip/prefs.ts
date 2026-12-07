@@ -1,8 +1,9 @@
-// Choix de Clip Maker gardés sur le téléphone (filtres de recherche, dernière liste, zones des applis, série,
-// programmation automatique).
+// Choix de Clip Maker gardés sur le téléphone (source de « Nouveau », filtres de recherche, dernière liste, zones des
+// applis, série, programmation automatique).
 import AsyncStorage from '@react-native-async-storage/async-storage'
+import type { NEW_SOURCE_KEY } from '../../core/clip-home.ts'
 
-export type PrefKey = 'clip.filters' | 'clip.current' | 'clip.safe' | 'clip.series' | 'clip.auto'
+export type PrefKey = typeof NEW_SOURCE_KEY | 'clip.filters' | 'clip.current' | 'clip.safe' | 'clip.series' | 'clip.auto'
 
 /** Valeur relue ; `parse` reçoit null si rien n'est gardé ou si la lecture échoue. */
 export async function loadPref<T>(key: PrefKey, parse: (raw: string | null) => T): Promise<T> {
