@@ -11,6 +11,7 @@ import { confirmDialog } from '../../components/confirm'
 import { locale, t } from '../../i18n'
 import { NewsBody } from '../WhatsNew'
 import { useSaved } from '../settings/shared'
+import { useNow } from '../../hooks'
 import { AdminHead, BackTo, Pill, errorText, useAdmin, useSaveShortcut, type Tone } from './shared'
 
 type State = AdminNews['state']
@@ -34,6 +35,7 @@ const fromLocalInput = (v: string) => new Date(v).toISOString()
 const plain = (md: string) => md.replaceAll(/[#*_`>]+/g, '').replaceAll(/\[([^\]]*)\]\([^)]*\)/g, '$1').replaceAll(/^\s*-\s+/gm, '').replaceAll(/\s+/g, ' ').trim()
 
 function Editor({ item, onSaved }: { item: AdminNews | null; onSaved: (n: AdminNews | null, id?: number) => void }) {
+  const now = useNow(30_000)
   const run = useAdmin()
   const nav = useNavigate()
   const [initial] = useState(() => ({
@@ -67,7 +69,7 @@ function Editor({ item, onSaved }: { item: AdminNews | null; onSaved: (n: AdminN
     if (dirty && !await confirmDialog({ message: t('Quitter sans enregistrer ? Les modifications seront perdues.'), confirmLabel: t('Quitter'), danger: true })) return
     nav(LIST)
   }
-  const future = new Date(f.date).getTime() > Date.now() + 60000
+  const future = new Date(f.date).getTime() > now + 60000
   const en = lang === 'en'
   const pTitle = (en && f.title_en.trim()) || f.title
   const pBody = (en && f.body_en.trim()) || f.body

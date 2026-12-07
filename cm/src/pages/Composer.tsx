@@ -25,10 +25,11 @@ import { NoAccount } from '../components/NoAccount'
 import { fmtDuration, fmtSize, num, toLocalInput } from '../format'
 import { peekHandoff, takeFromHandoff } from '../composer/handoff'
 import { useLoad, useRole, useSession } from '../session'
-import { useChanged } from '../hooks'
+import { useChanged, useNow } from '../hooks'
 import { parseDrawer } from '../core/spaces.ts'
 import { isThreadsTextKind, threadsKindLimits, THREADS_TEXT_KINDS } from '../core/threads-kinds'
 import { emptyThreadsKind, threadsKindMessages, threadsKindRecap, threadsKindTargetOptions, type ThreadsKindValue } from './threads-kind-logic'
+import { timeProblems } from './composer-time-logic'
 import { ThreadsKindFields } from './ThreadsKindFields'
 import { DateParts } from '../components/DateParts'
 import { AccountPager } from '../components/AccountPager'
@@ -320,15 +321,15 @@ export default function Composer() {
     }
     return out
   }, [file, asset, title, config, kind, items, caption, threadsKind])
-  const soon = (d: string) => new Date(d).getTime() < Date.now() + 14 * 60000
+  const now = useNow(30_000)
+  const [clickedAt, setClickedAt] = useState(0)
   const targetProblems = useMemo(() => {
     const out: string[] = []
     if (!chosen.length) out.push(t('Choisissez au moins un compte.'))
-    if (when === 'at' && sameTime && soon(at)) out.push(t('Choisissez une heure au moins 15 minutes plus tard.'))
-    if (when === 'at' && !sameTime) for (const a of chosen) if (times[key(a)] && soon(times[key(a)])) out.push(t('{account} : choisissez une heure au moins 15 minutes plus tard.', { account: a.name }))
+    out.push(...timeProblems(Math.max(now, clickedAt), { when, at, sameTime, times, chosen }, t))
     if (chosen.some(a => COMPOSER[a.platform].requiresKids) && !kids) out.push(t('Indiquez la limite d’âge à l’étape 1 (YouTube le demande).'))
     return out
-  }, [chosen, when, at, sameTime, times, kids])
+  }, [chosen, when, at, sameTime, times, kids, now, clickedAt])
   const problems = [...contentProblems, ...targetProblems, ...chosen.flatMap(a => accProblems(a).map(p => t('{account} : {problem}', { account: a.name || PLATFORM_LABEL[a.platform], problem: p })))]
   // Réglages compte par compte seulement si un réseau en demande (TikTok direct : visibilité à choisir à la main).
   const needSettings = chosen.some(a => COMPOSER[a.platform].needsSettings?.(opts[key(a)]))
@@ -370,12 +371,16 @@ export default function Composer() {
 
   // draft : « Enregistrer en brouillon » : rien ne part, la publication attend dans Brouillons (sans versions d'essai).
   const publish = async (draft = false) => {
-    if (problems.length) return
+    const checkedAt = Date.now()
+    if (timeProblems(checkedAt, { when, at, sameTime, times, chosen }, t).length) { setReview(false); setClickedAt(checkedAt); return }
+    if (problems.length) { setReview(false); return }
     if ((rights === 'protected' || rights === 'unknown') && chosen.length
         && !await confirmDialog({
           title: t('Publier quand même sur {platforms} ?', { platforms: [...new Set(chosen.map(a => PLATFORM_LABEL[a.platform]))].join(', ') }),
           message: t(RIGHTS_WARNING), confirmLabel: t('Publier quand même'), danger: true,
         })) return
+    const confirmedAt = Date.now()
+    if (timeProblems(confirmedAt, { when, at, sameTime, times, chosen }, t).length) { setReview(false); setClickedAt(confirmedAt); return }
     setReview(false); setErr(''); setProgress(0)
     const rightsBody = { ...(rights ? { rights, rights_note: rightsNote.trim() || undefined } : {}), ...(draft ? { draft: true } : {}) }
     const done = (flash: string) => {

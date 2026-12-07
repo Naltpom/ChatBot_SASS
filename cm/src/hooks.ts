@@ -15,6 +15,15 @@ export function useMedia(query: string): boolean {
 }
 export const useDesktop = () => useMedia('(min-width: 1024px)')
 
+export function useNow(ms: number): number {
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    const h = window.setInterval(() => setNow(Date.now()), ms)
+    return () => window.clearInterval(h)
+  }, [ms])
+  return now
+}
+
 export function useChanged(...values: unknown[]): boolean {
   const [seen, setSeen] = useState(values)
   const changed = seen.length !== values.length || seen.some((v, i) => !Object.is(v, values[i]))

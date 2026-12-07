@@ -46,6 +46,7 @@ import type { Common, Media } from '../features/planning/Panels'
 import { APP_PLATFORMS, PLATFORM_IDS } from '../lib/platforms'
 import { accountDetail, composerUi, PLATFORM_UI } from '../lib/platforms-ui'
 import { useNow } from '../features/planning/ui'
+import { useNow as useTicker } from '../lib/hooks'
 import {
   emptyThreadsKind, isThreadsTextKind, readThreadsKindDraft, threadsKindHasContent, threadsKindLimits, type ThreadsKindState,
 } from '../features/planning/threads-kind'
@@ -61,6 +62,8 @@ const TIPS = [
   'une légende écrite une fois part sur chaque compte ; vous pouvez l’adapter par réseau.',
   'les heures de 18 h à 21 h marchent souvent bien pour les vidéos courtes.',
 ]
+
+const landingStamp = () => String(Date.now())
 
 export default function NewPost() {
   const { c } = useTheme()
@@ -100,6 +103,7 @@ export default function NewPost() {
   const [library, setLibrary] = useState(false)
   const [step, setStep] = useState<1 | 2 | 3>(1)
   const busy = progress != null
+  const tipNow = useTicker(6000, busy)
   const [errCode, setErrCode] = useState<string | null>(null)
   const published = useRef(false)
   // Quitter sans publier : une seule question facultative (une fois par semaine au plus).
@@ -302,8 +306,7 @@ export default function NewPost() {
   // Nature plus proposée (brouillon repris, comptes Threads ou Facebook partis) : retour à la vidéo.
   if (accounts.data && !kinds.includes(kind) && kind !== 'video') setKind('video')
   const now = useNow()
-  const sp = useMemo(() => stepProblems(state, config, now.getTime(), fmtSize, fmtDuration, num),
-    [video, asset, kind, image, items, caption, title, chosen.map(accKey).join(), opts, creators, when, at, sameTime, times, config, now, threads]) // eslint-disable-line react-hooks/exhaustive-deps
+  const sp = stepProblems(state, config, now.getTime(), fmtSize, fmtDuration, num)
   const problems = [...sp.content, ...sp.targets, ...sp.options]
   const count = captionCount(caption)
   const n = chosen.length
@@ -352,7 +355,7 @@ export default function NewPost() {
         router.replace({ pathname: '/setup/done', params: { when: w, accounts: names } })
         return
       }
-      router.dismissTo({ pathname: '/', params: { day: landingDay(s), flash: sentFlash(!!asset && isVideo, when === 'now'), t: String(Date.now()) } })
+      router.dismissTo({ pathname: '/', params: { day: landingDay(s), flash: sentFlash(!!asset && isVideo, when === 'now'), t: landingStamp() } })
     } catch (e) {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error).catch(() => {})
       setErrCode(((e as { data?: { code?: string } }).data?.code) || null)
@@ -379,7 +382,7 @@ export default function NewPost() {
             style={{ height: 6, borderRadius: 3, backgroundColor: c.surface2, overflow: 'hidden' }}>
             <View style={{ width: `${pct}%`, height: 6, backgroundColor: c.primary }} />
           </View>
-          <Txt size={12} faint>{t('Astuce · {tip}', { tip: t(TIPS[Math.floor(Date.now() / 6000) % TIPS.length]) })}</Txt>
+          <Txt size={12} faint>{t('Astuce · {tip}', { tip: t(TIPS[Math.floor(tipNow / 6000) % TIPS.length]) })}</Txt>
           <Txt size={12} faint>{t('Gardez l’app ouverte pendant l’envoi.')}</Txt>
         </>
       ) : null}

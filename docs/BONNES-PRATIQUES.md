@@ -62,7 +62,7 @@ ESLint (configuration plate) : `cm/eslint.config.js` et `mobile/eslint.config.mj
 - Score d'une grille = (adoptés + 0,5 × partiels) / nombre de points, arrondi à l'entier.
 - Mesuré sur `cm/src` et `mobile/src` hors `core/` (copies générées de `shared/cm-core`).
 
-| grille | adoptés | partiels | absents | score sur d4da9d85 |
+| grille | adoptés | partiels | absents | score sur 5aec2a7f |
 |---|---|---|---|---|
 | site (31) | 19 | 4 | 8 | 68 % |
 | app (10) | 8 | 2 | 0 | 90 % |
@@ -241,12 +241,12 @@ Le React Compiler n'est pas activé ; ses règles préparent le code à l'être.
 
 Stock gelé restant : violations enregistrées par `eslint --suppress-all` dans `cm/eslint-suppressions.json` et
 `mobile/eslint-suppressions.json` (clé = chemin du fichier, puis règle, puis compteur) et pas encore corrigées. Chiffres
-du tableau sur d4da9d85 ; chiffres à jour : `node shared/bonnes-pratiques.mjs score`.
+du tableau sur 5aec2a7f ; chiffres à jour : `node shared/bonnes-pratiques.mjs score`.
 
 | | total | fichiers | principales règles |
 |---|---|---|---|
-| site | 11 | 9 | `purity` 7, `refs` 2, `no-explicit-any` 1, `no-unused-vars` 1 |
-| app | 16 | 9 | `no-restricted-imports` 5, `refs` 4, `purity` 3, `require-description` 1, `immutability` 1, `set-state-in-effect` 1, `use-memo` 1 |
+| site | 0 | 0 | aucune : fichier de suppressions vide |
+| app | 5 | 5 | `no-restricted-imports` 5 (import d'`Animated` de react-native) |
 
 - `react-hooks/exhaustive-deps`, `incompatible-library` et `unsupported-syntax` sont sous le cliquet comme les autres
   règles : site 0, 0 et 0 violations gelées ; app 0, 0 et 0.
@@ -282,6 +282,23 @@ du tableau sur d4da9d85 ; chiffres à jour : `node shared/bonnes-pratiques.mjs s
 change, pas au montage) ou `useChangedOrMount` (aussi au montage), de `cm/src/hooks.ts` et `mobile/src/lib/hooks.ts`.
 Comparées par `Object.is` : primitives ou références stables ; objet ou tableau créé au rendu : « Too many re-renders ».
 Seuls les setState du composant lui-même ; réseau, DOM, stockage, navigation, refs et minuteurs restent des effets.
+
+`purity`, heure courante : `useNow(ms)` de `cm/src/hooks.ts` ou `useNow(ms, on)` de `mobile/src/lib/hooks.ts` (heure du
+montage, puis minuterie ; un avertissement lié à l'heure suit avec au plus `ms` de retard). Heure lue dans un
+gestionnaire ou un effet : permise ; heure du montage seule : `useState(() => Date.now())`.
+
+`refs`, valeur qui bouge (chrono) : un état écrit par la minuterie et les gestionnaires ; la ref n'est jamais lue au
+rendu.
+
+File partagée hors composant : magasin de module lu par `useSyncExternalStore` (modèle : `mobile/src/lib/news.ts`).
+
+Geste : `usePanGesture` de react-native-gesture-handler, pas `PanResponder`. `immutability` sur un objet natif rendu par
+un hook (lecteur expo-video) : une fonction de module l'affecte, appelée dans un effet ou un gestionnaire, avec le
+« pourquoi » en commentaire.
+
+Faux positif prouvé du React Compiler sur un appel impur exécuté seulement dans un gestionnaire : fonction de module
+appelée dans ce gestionnaire, jamais au rendu. Ne s'étend pas à une lecture au rendu : la fonction de module la
+cacherait au compilateur.
 
 ### 8.3 Cliquet
 

@@ -1,24 +1,23 @@
 // Onglet « Nouveau » de Clip Maker, section « Twitch » : clips de la chaîne faits par tout le monde et streams de la
 // personne ; 1 à 10 clips cochés ou un passage d'un stream partent dans la feuille « Nouveau projet ». Règles dans
-// core/clip-twitch.ts ; la connexion se fait dans Réglages, ou ici pour qui n'a pas les Réglages. Même section que le
-// site (protocut/Twitch.tsx).
+// core/clip-twitch.ts ; la connexion se fait dans Mes réseaux. Même section que le site (protocut/Twitch.tsx).
 import { useCallback, useEffect, useState } from 'react'
 import { Pressable, StyleSheet, View } from 'react-native'
 import { Image } from 'expo-image'
 import { useFocusEffect, useRouter } from 'expo-router'
 import { fmtCount, fmtTime } from '../../../core/clip.ts'
-import { TWITCH_ERROR_LABEL, isTwitchAuthorizeUrl, twitchName, type TwitchAccount, type TwitchAccounts } from '../../../core/twitch.ts'
+import { TWITCH_ERROR_LABEL, twitchName, type TwitchAccount, type TwitchAccounts } from '../../../core/twitch.ts'
 import {
   TWITCH_CLIPS_FULL, TWITCH_CLIPS_MAX, TWITCH_DEFAULT_PERIOD, TWITCH_PERIODS, TWITCH_TYPE_LABEL, canCheckClip, checkPassage, clipTwitchErrorLabel,
   copyView, defaultPassage, expiryLine, fmtClock, pickTwitchAccount, toggleClip, videoExpiry, videoUsable,
   type TwitchClip, type TwitchLaunch, type TwitchPage, type TwitchPeriod, type TwitchVideo,
 } from '../../../core/clip-twitch.ts'
-import { openAuthorize } from '../../../lib/api'
+import { getTwitchAccounts } from '../../../lib/api-twitch'
 import { locale, t } from '../../../lib/i18n'
 import { Button, Card, Chip, Divider, Field, H2, Icon, Msg, Row, Skeleton, Txt } from '../../../ui/kit'
 import { radius, space, useTheme } from '../../../ui/theme'
 import { Pill, useToneColor } from '../../admin/ui'
-import { getTwitchAccounts, startTwitchOAuth, twitchClips, twitchVideos } from '../api'
+import { twitchClips, twitchVideos } from '../api'
 
 const errorText = (e: unknown): string => {
   const label = clipTwitchErrorLabel(e)
@@ -27,8 +26,6 @@ const errorText = (e: unknown): string => {
 const fmtDate = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString(locale(), { day: 'numeric', month: 'short', year: 'numeric' }) : '')
 
 export interface TwitchSectionProps {
-  /** Admin de CM : « Connecter Twitch » mène aux Réglages ; sinon la connexion part d'ici. */
-  admin: boolean
   /** Limite de durée d'un passage (`max_source_min` des réglages). */
   maxMin: number
   /** Change quand l'onglet est tiré pour actualiser. */
@@ -37,7 +34,7 @@ export interface TwitchSectionProps {
   onOpenJob(id: string): void
 }
 
-export function TwitchSection({ admin, maxMin, tick, onLaunch, onOpenJob }: TwitchSectionProps) {
+export function TwitchSection({ maxMin, tick, onLaunch, onOpenJob }: TwitchSectionProps) {
   const [data, setData] = useState<TwitchAccounts | null>(null)
   const [loadErr, setLoadErr] = useState('')
   const [chosen, setChosen] = useState<number | null>(null)
@@ -45,7 +42,7 @@ export function TwitchSection({ admin, maxMin, tick, onLaunch, onOpenJob }: Twit
   const load = useCallback(() => {
     getTwitchAccounts().then(d => { setData(d); setLoadErr('') }).catch(e => setLoadErr(errorText(e)))
   }, [])
-  // Une chaîne connectée dans Réglages ou dans le navigateur : la liste suit au retour sur l'onglet.
+  // Une chaîne connectée dans Mes réseaux : la liste suit au retour sur l'onglet.
   useFocusEffect(load)
   useEffect(() => { if (tick) load() }, [tick, load])
 
@@ -57,7 +54,7 @@ export function TwitchSection({ admin, maxMin, tick, onLaunch, onOpenJob }: Twit
       <H2>{t('Twitch')}</H2>
       {loadErr ? <Msg kind="err">{loadErr}</Msg> : null}
       {!data && !loadErr ? <Skeleton h={56} /> : null}
-      {data && !account ? <Connect admin={admin} onDone={load} /> : null}
+      {data && !account ? <Connect /> : null}
       {data && account ? (
         <>
           {data.accounts.length > 1 ? (
@@ -81,24 +78,13 @@ export function TwitchSection({ admin, maxMin, tick, onLaunch, onOpenJob }: Twit
   )
 }
 
-function Connect({ admin, onDone }: { admin: boolean; onDone(): void }) {
+/** Sans chaîne : la connexion se fait dans Mes réseaux. */
+function Connect() {
   const router = useRouter()
-  const [err, setErr] = useState('')
-  const connect = async () => {
-    setErr('')
-    try {
-      const { authorize_url } = await startTwitchOAuth()
-      if (!isTwitchAuthorizeUrl(authorize_url)) throw new Error(t('Adresse de connexion Twitch inattendue.'))
-      await openAuthorize(authorize_url)
-    } catch (e) { setErr(errorText(e)) }
-    onDone()
-  }
   return (
     <View style={{ gap: space.sm }}>
       <Txt small muted>{t('Connectez votre chaîne Twitch pour faire des clips verticaux de ses clips et de vos streams.')}</Txt>
-      {err ? <Msg kind="err">{err}</Msg> : null}
-      <Button kind="primary" icon={admin ? 'settings' : 'external'} title={t('Connecter Twitch')}
-        onPress={admin ? () => router.push('/clip?onglet=reglages') : connect} />
+      <Button kind="primary" icon="users" title={t('Connecter Twitch')} onPress={() => router.push('/accounts')} />
     </View>
   )
 }

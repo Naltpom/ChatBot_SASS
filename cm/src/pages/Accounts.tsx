@@ -4,6 +4,7 @@
 // puis la liste, triée (à traiter d'abord, puis plateforme et nom), avec des outils qui apparaissent selon le
 // nombre de comptes (accounts-logic.ts). Une ligne ouvre la fiche du compte (?compte=<platform>:<id>), où se font
 // toutes ses actions. Les groupes et le partage se gèrent dans Partage. La liste ignore le filtre « Afficher ».
+// Sous la liste, les chaînes Twitch de Clip Maker (AccountsTwitch.tsx), à part : Twitch ne publie rien.
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import {
@@ -21,7 +22,7 @@ import { MoreMenu } from '../components/CommentCard'
 import { SearchBox } from '../components/list'
 import { short } from '../format'
 import { useLoad, useSession } from '../session'
-import { useChangedOrMount } from '../hooks'
+import { useChangedOrMount, useNow } from '../hooks'
 import { t } from '../i18n'
 import {
   accountKey, addChoices, applyFilter, bulkTargets, canReconnectAccount, connectEnabled, connectsByForm, filterChips, initiallyOpen, isDisconnected, listTools, parseAccountKey, problemOf, sectionsOf, sectionState,
@@ -32,6 +33,7 @@ import { GiveAccessSheet } from '../components/groups'
 import type { ManagedGroup } from '../api/partage'
 import { AccountSheet } from './AccountSheet'
 import { AddToGroupSheet, canAddToGroup, ReconnectPanel } from './AccountsBulk'
+import { AccountsTwitch } from './AccountsTwitch'
 import { needsReconnect, planReconnect, progress as queueProgress, syncQueue, type ReconnectQueue } from './reconnect-logic'
 import { loadQueue, saveQueue } from './reconnect-store'
 import { CM_PLATFORMS, upgradeOf } from '../platforms'
@@ -281,6 +283,7 @@ export default function Accounts() {
         </>
       )}
       {loaded && all.length === 0 && gone.length > 0 && <Disconnected list={gone} openKey={openKey} onOpen={openSheet} />}
+      <AccountsTwitch />
       {grouping && <AddToGroupSheet picked={grouping} onClose={() => setGrouping(null)}
                                     onDone={m => { setGrouping(null); stopSelecting(); setMsg(m); reloadAll() }} />}
       {sharing && <GiveAccessSheet initialAccounts={sharing} onClose={() => setSharing(null)}
@@ -488,6 +491,7 @@ function TodoBlock({ accounts, transfers, requests, busy, highlight, onOpen, onR
 }) {
   const [dispute, setDispute] = useState<AccountRequest | null>(null)
   const [batch, setBatch] = useState<'reconnect' | 'permissions' | null>(null)
+  const now = useNow(30_000)
   useEffect(() => {
     if (highlight && requests) document.querySelector(`#${CSS.escape(`req-${highlight}`)}`)?.scrollIntoView({ block: 'center' })
   }, [highlight, requests])
@@ -496,7 +500,7 @@ function TodoBlock({ accounts, transfers, requests, busy, highlight, onOpen, onR
   const inR = requests?.incoming || []
   const outT = transfers?.outgoing || []
   // Réponses récentes à mes demandes (7 jours), et celles encore en attente.
-  const outR = (requests?.outgoing || []).filter(r => r.status === 'pending' || r.can_dispute || Date.now() - Date.parse(r.created_at) < 7 * 864e5)
+  const outR = (requests?.outgoing || []).filter(r => r.status === 'pending' || r.can_dispute || now - Date.parse(r.created_at) < 7 * 864e5)
   if (!problems.length && !inT.length && !inR.length && !outT.length && !outR.length) return null
   const nameOf = (x: { account_name: string | null; platform: Platform }) => `${x.account_name || t('Compte')} (${PLATFORM_LABEL[x.platform]})`
   const who = (r: AccountRequest) => r.requester?.name || r.requester?.email || t('Quelqu’un')

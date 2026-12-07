@@ -17,6 +17,7 @@ import { apiUrl, PostMedia } from '../../features/planning/media'
 import { canShare, saveToGallery, shareFile } from '../../features/planning/save'
 import { isVideoPost } from '../../features/planning/sheet'
 import { useCounters } from '../../lib/counters'
+import { useNow } from '../../lib/hooks'
 import { space, useTheme } from '../../ui/theme'
 import { useAuthHeaders, usePaged } from '../../features/library/hooks'
 import { archivedNote, proposalWhen, recipeSavedNote } from '../../features/library/logic'
@@ -39,12 +40,12 @@ function nextSlot(): Date {
 
 /** Un brouillon à moi : miniature, titre, comptes en logos, heure prévue ; vidéo : lecture plein écran depuis la
  *  vignette et téléchargement ; Programmer / Supprimer. */
-function DraftCard({ p, canEdit, headers, onSchedule, onDelete }:
-  { p: Post; canEdit: boolean; headers: Record<string, string> | null; onSchedule: () => void; onDelete: () => void }) {
+function DraftCard({ p, now, canEdit, headers, onSchedule, onDelete }:
+  { p: Post; now: number; canEdit: boolean; headers: Record<string, string> | null; onSchedule: () => void; onDelete: () => void }) {
   const { c } = useTheme()
   const router = useRouter()
   const when = draftWhen(p)
-  const past = !!when && when.getTime() < Date.now()
+  const past = !!when && when.getTime() < now
   const title = p.title || t('Sans titre')
   const live = p.targets.filter(x => x.status === 'DRAFT')
   const isVideo = isVideoPost(p)
@@ -203,6 +204,7 @@ export default function Drafts() {
   const { org, scope } = useSession()
   const { canEdit, canAdmin } = useRole()
   const headers = useAuthHeaders()
+  const now = useNow(30_000)
   const pages = usePaged<Proposal>(cursor => getProposalsPage(scope, cursor), [JSON.stringify(scope)])
   const count = useLoad(s => getProposalCount(s), [], 'drafts.count')
   const sources = useLoad(() => (canAdmin ? getSources(org) : Promise.resolve([] as Source[])), [org, canAdmin], 'drafts.sources')
@@ -255,7 +257,7 @@ export default function Drafts() {
       {mine.data && mine.data.length ? (
         <View style={{ gap: space.md }}>
           <Label>{mine.data.length > 1 ? t('Mes brouillons · {n}', { n: mine.data.length }) : t('Mes brouillons')}</Label>
-          {mine.data.map(p => <DraftCard key={p.id} p={p} canEdit={canEdit} headers={headers} onSchedule={() => setScheduling(p)} onDelete={() => removeDraft(p)} />)}
+          {mine.data.map(p => <DraftCard key={p.id} p={p} now={now} canEdit={canEdit} headers={headers} onSchedule={() => setScheduling(p)} onDelete={() => removeDraft(p)} />)}
         </View>
       ) : !mine.data ? <Skeleton h={120} /> : null}
       {items.length ? <Label>{t('Proposés depuis le Drive')}</Label> : null}
