@@ -33,7 +33,7 @@
 
 /* Onglets des rubriques */
 .adm-tabs { display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none; margin: -8px -16px 0; padding: 0 16px; border-bottom: 1px solid var(--border); }
-.adm-tabs::-webkit-scrollbar { display: none; }
+@supports not (scrollbar-color: auto) { .adm-tabs::-webkit-scrollbar { display: none; } }
 .adm-tab { display: inline-flex; align-items: center; gap: 7px; min-height: 46px; padding: 0 12px; margin-bottom: -1px; border-bottom: 2px solid transparent;
   color: var(--muted); font-size: 14px; font-weight: 600; white-space: nowrap; text-decoration: none; flex: none; }
 .adm-tab:hover { color: var(--text); text-decoration: none; }

@@ -75,7 +75,7 @@ export function TwoFactor({ challenge, onDone, onBack, backLabel, mode = 'login'
         </button>
       ) : (
         <label className="field">{recovery ? t('Code de secours') : t('Code')}
-          <input className={`input${recovery ? '' : ' otp'}`} value={code} onChange={e => setCode(e.target.value)} autoFocus required
+          <input key={recovery ? 'recovery' : 'totp'} className={`input${recovery ? '' : ' otp'}`} value={code} onChange={e => setCode(e.target.value)} autoFocus required
                  inputMode={recovery ? 'text' : 'numeric'} autoComplete="one-time-code" maxLength={recovery ? 32 : 7}
                  pattern={recovery ? undefined : '[0-9 ]{6,7}'} />
         </label>

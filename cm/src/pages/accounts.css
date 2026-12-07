@@ -56,7 +56,7 @@
 /* Téléphone : le compteur sur une ligne, les actions sur une seule ligne qui défile (au lieu de 5 lignes). */
 @media (max-width: 640px) {
   .acc-bulk { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
-  .acc-bulk::-webkit-scrollbar { display: none; }
+  @supports not (scrollbar-color: auto) { .acc-bulk::-webkit-scrollbar { display: none; } }
   .acc-bulk > * { flex-shrink: 0; }
 }
 /* Reconnexion en lot : suivi « Compte 3 sur 12 » en haut de la page. */

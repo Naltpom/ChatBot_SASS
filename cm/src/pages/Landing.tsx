@@ -127,7 +127,7 @@ export default function Landing() {
 
         <section id="produit" className="lp-sec lp-alt" aria-labelledby="lp-produit">
           <div className="lp-wrap">
-            <h2 id="lp-produit">{t('Ce que fait Chapote CM')}</h2>
+            <h2 id="lp-produit">{t('Ce que fait Chapote CM')}</h2>
             <p className="lp-sub">{t('Tout ce qu’il faut pour publier régulièrement, sans jongler entre trois applications.')}</p>
             {FEATURES.map((f, i) => (
               <div key={f.k} className={`lp-feat lp-rv${i % 2 ? ' rev' : ''}`}>
@@ -152,7 +152,7 @@ export default function Landing() {
         <section className="lp-sec lp-why" aria-labelledby="lp-pourquoi">
           <div className="lp-wrap">
             <figure className="lp-founder lp-rv">
-              <h2 id="lp-pourquoi">{t('Pourquoi Chapote CM')}</h2>
+              <h2 id="lp-pourquoi">{t('Pourquoi Chapote CM')}</h2>
               <blockquote>
                 <p>{t('J’ai créé un compte Instagram, puis un second. Publier régulièrement demandait une planification, et l’app ne le permettait pas. Ensuite, pour plus de visibilité, pourquoi ne pas publier sur TikTok et YouTube ? Là, une vraie galère : je me retrouve avec 6 comptes, un planning pour chacun, et les mêmes vidéos en plus.')}</p>
                 <p>{t('J’ai cherché à automatiser, mais je ne gardais aucun visuel, ni la cohérence, ni même le suivi des stats. Certes, avec l’IA, on peut demander des bilans, mais rien n’est moins sûr. Donc l’appli, c’était pour moi.')}</p>

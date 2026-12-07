@@ -70,7 +70,7 @@ export default function Fonctionnalites() {
           <div className="fx-wrap fx-hero-in">
             <div className="fx-hero-text">
               <p className="fx-kicker">{t('Fonctionnalités')}</p>
-              <h1 id="fx-titre">{t('Ce que Chapote CM publie, réseau par réseau')}</h1>
+              <h1 id="fx-titre">{t('Ce que Chapote CM publie, réseau par réseau')}</h1>
               <p className="fx-lead">{t('Une seule programmation pour TikTok, YouTube, Instagram, Threads et Facebook. Rien n’est enjolivé : la vue « Aujourd’hui » montre ce que vous pouvez faire dès maintenant, « En cours de finalisation » ce qui arrive quand les validations des plateformes et nos derniers développements seront terminés.')}</p>
             </div>
             <div className="fx-hero-side">
@@ -141,7 +141,7 @@ export default function Fonctionnalites() {
           <p className="fx-sub">{t('Relevé des pages publiques de 11 outils de programmation ({outils}) le {date}. Une fonction non documentée publiquement compte comme « non prouvée », pas comme absente.', { outils: CONCURRENTS.join(', '), date })}</p>
           <div className="fx-cols">
             <div className="fx-col fx-col-ahead">
-              <h3>{t('Ce que Chapote CM fait et que peu d’outils font')}</h3>
+              <h3>{t('Ce que Chapote CM fait et que peu d’outils font')}</h3>
               <p className="fx-col-sub">{t('Nombre d’outils sur 11 qui le prouvent sur leurs pages.')}</p>
               {lignes.filter(c => c.sens === 'avance').map(c => (
                 <div key={c.id} className="fx-item fx-item-ahead">
@@ -157,7 +157,7 @@ export default function Fonctionnalites() {
               {vue === 'aujourdhui' && <p className="fx-col-foot">{t('Sur Instagram, Threads et Facebook, d’autres avantages arrivent avec la validation de Meta : voyez la vue « En cours de finalisation ».')}</p>}
             </div>
             <div className="fx-col fx-col-behind">
-              <h3>{t('Ce que d’autres font et pas encore Chapote CM')}</h3>
+              <h3>{t('Ce que d’autres font et pas encore Chapote CM')}</h3>
               <p className="fx-col-sub">{t('On vous le dit plutôt que de le cacher.')}</p>
               {lignes.filter(c => c.sens !== 'avance').map(c => (
                 <div key={c.id} className="fx-item">

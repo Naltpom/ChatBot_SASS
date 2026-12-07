@@ -11,8 +11,8 @@
 }
 .ta-pb-in { display: grid; gap: 4px; }
 .ta-pb-lead { margin: 14px 0 0; max-width: 32ch; font-size: 17px; color: var(--muted); }
-@supports (text-wrap: pretty) {
-  .ta-pb-lead { text-wrap: pretty; }
+@supports (text-wrap-style: pretty) {
+  .ta-pb-lead { text-wrap-style: pretty; }
 }
 @media (min-width: 960px) {
   .ta-pb { --h: clamp(480px, 76svh, 680px); }
