@@ -1,27 +1,2 @@
 {
-  "src/app/(tabs)/index.tsx": {
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
-  "src/app/setup/done.tsx": {
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
-  "src/ui/LaunchCover.tsx": {
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
-  "src/ui/dialog.tsx": {
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
-  "src/ui/kit.tsx": {
-    "no-restricted-imports": {
-      "count": 1
-    }
-  }
 }
