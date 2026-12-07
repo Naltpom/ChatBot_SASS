@@ -48,7 +48,7 @@
 .adm-head-action { display: flex; width: 100%; }
 .adm-head-action > .btn, .adm-head-action > .row { flex: 1; }
 .adm-head-action > .row > .btn { flex: 1; }
-@container zone (width >= 608px) { .adm-head-action { width: auto; } .adm-head-action > .btn, .adm-head-action > .row, .adm-head-action > .row > .btn { flex: none; } }
+@container zone (width >= 591px) { .adm-head-action { width: auto; } .adm-head-action > .btn, .adm-head-action > .row, .adm-head-action > .row > .btn { flex: none; } }
 .adm-crumbs { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--faint); }
 .adm-crumbs a { color: var(--muted); font-weight: 500; }
 .adm-page { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
@@ -83,8 +83,8 @@
 
 /* Tableau de bord : tuiles */
 .adm-tiles { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
-@container zone (width >= 608px) { .adm-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; } }
-@container zone (width >= 880px) { .adm-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@container zone (width >= 591px) { .adm-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; } }
+@container zone (width >= 863px) { .adm-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 .adm-tile { position: relative; display: flex; flex-direction: column; gap: 14px; padding: 18px; border-radius: var(--radius); background: var(--surface);
   color: var(--text); text-decoration: none; overflow: hidden; min-width: 0; transition: transform .15s ease, box-shadow .15s ease; }
 .adm-tile::before { content: ''; position: absolute; inset: 0 0 auto; height: 90px; pointer-events: none;
@@ -233,7 +233,7 @@
 
 /* Textes légaux */
 .adm-docs { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
-@container zone (width >= 780px) { .adm-docs { grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 16px; align-items: stretch; } }
+@container zone (width >= 763px) { .adm-docs { grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 16px; align-items: stretch; } }
 .card.adm-doc { gap: 14px; }
 .adm-doc-head { display: flex; align-items: center; gap: 12px; }
 .adm-doc-head h2 { font-size: 17px; margin: 0; }
@@ -257,7 +257,7 @@
 
 /* Niveaux des notifications */
 .adm-levels { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
-@container zone (width >= 608px) { .adm-levels { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; } }
+@container zone (width >= 591px) { .adm-levels { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; } }
 .adm-level-card { display: flex; flex-direction: column; gap: 4px; padding: 14px 16px; border-radius: 18px; background: var(--surface);
   box-shadow: inset 0 3px 0 var(--tone); }
 .adm-level-name { display: flex; align-items: center; gap: 8px; font-family: var(--display); font-size: 16px; font-weight: 700; }
@@ -285,7 +285,7 @@
 .adm-beta-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; align-items: start; } /* parcours (jusqu'à 3 colonnes) puis prix, en pleine largeur */
 .adm-person-head { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
 .adm-person-head > .btn { flex: 1 1 100%; }
-@container zone (width >= 608px) { .adm-person-head > .btn { flex: none; } }
+@container zone (width >= 591px) { .adm-person-head > .btn { flex: none; } }
 .adm-avatar { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--surface-2); color: var(--muted); font-weight: 700; flex: none; }
 
 /* Diffusion : aperçu de la notification reçue (comme sur le téléphone) */

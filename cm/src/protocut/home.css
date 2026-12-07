@@ -185,7 +185,7 @@
 .pc-days-axis { display: flex; justify-content: space-between; gap: 8px; }
 
 /* ---------------------------------------------------------------- Zone large */
-@container zone (width >= 608px) {
+@container zone (width >= 591px) {
   .pc-clip-grid { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
   .pc-jobs-tools { flex-direction: row; align-items: flex-end; flex-wrap: wrap; }
   .pc-chips-scroll { flex-wrap: wrap; margin: 0; padding: 0; overflow: visible; }
