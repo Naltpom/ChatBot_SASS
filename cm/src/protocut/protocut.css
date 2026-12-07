@@ -46,7 +46,7 @@
 /* Clips : carrousel sur téléphone, grille sur ordinateur */
 .pc-clips { list-style: none; margin: 0 -16px; padding: 2px 16px 10px; display: grid; grid-auto-flow: column; grid-auto-columns: min(82vw, 340px);
   gap: 12px; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; }
-.pc-clips::-webkit-scrollbar { display: none; }
+@supports not (scrollbar-color: auto) { .pc-clips::-webkit-scrollbar { display: none; } }
 .pc-clip { scroll-snap-align: center; display: flex; flex-direction: column; gap: 12px; padding: 10px; }
 @media (min-width: 900px) {
   .pc-clips { margin: 0; padding: 0; grid-auto-flow: row; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); overflow: visible; }
@@ -157,7 +157,7 @@
 .pc-dt-h::after { content: ''; position: absolute; left: 9px; top: 0; bottom: 0; width: 4px; border-radius: 2px; background: var(--primary); }
 .pc-dt-steps { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .pc-ed-chips { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; margin: 0 -16px; padding: 0 16px; }
-.pc-ed-chips::-webkit-scrollbar { display: none; }
+@supports not (scrollbar-color: auto) { .pc-ed-chips::-webkit-scrollbar { display: none; } }
 .pc-ed-chips .chip[aria-pressed="true"] { background: var(--primary); color: var(--on-primary, #fff); }
 @media (min-width: 900px) { .pc-ed-chips { margin: 0; padding: 0; flex-wrap: wrap; } }
 
@@ -205,7 +205,7 @@
 .pc-st-progress { margin-inline-start: 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .pc-st-save { margin-inline-start: auto; white-space: nowrap; }
 .pc-st-strip { list-style: none; margin: 0 -16px; padding: 0 16px 2px; display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; scroll-snap-type: x proximity; }
-.pc-st-strip::-webkit-scrollbar { display: none; }
+@supports not (scrollbar-color: auto) { .pc-st-strip::-webkit-scrollbar { display: none; } }
 .pc-st-strip li { flex: none; scroll-snap-align: start; }
 .pc-st-chip { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto auto; column-gap: 6px; align-items: center;
   min-width: 128px; max-width: 190px; padding: 7px 10px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface);
