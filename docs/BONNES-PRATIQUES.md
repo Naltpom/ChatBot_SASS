@@ -62,10 +62,10 @@ ESLint (configuration plate) : `cm/eslint.config.js` et `mobile/eslint.config.mj
 - Score d'une grille = (adoptés + 0,5 × partiels) / nombre de points, arrondi à l'entier.
 - Mesuré sur `cm/src` et `mobile/src` hors `core/` (copies générées de `shared/cm-core`).
 
-| grille | adoptés | partiels | absents | score sur 5aec2a7f |
+| grille | adoptés | partiels | absents | score sur ad34ca00 |
 |---|---|---|---|---|
 | site (31) | 19 | 4 | 8 | 68 % |
-| app (10) | 8 | 2 | 0 | 90 % |
+| app (10) | 9 | 1 | 0 | 95 % |
 
 ## 4. Grille du site (cm/)
 
@@ -169,7 +169,7 @@ balise, repli présent, usage justifié).
 | A03 | `expo-image` | Faire : `Image` d'`expo-image` (cache, formats modernes, transitions). Ne pas faire : `Image` de `react-native`. | [Expo Image](https://docs.expo.dev/versions/latest/sdk/image/), [expo/skills](https://github.com/expo/skills) | `no-restricted-imports`, mesure | adopté |
 | A04 | Composants fonctions | Faire : composants fonctions et hooks. Ne pas faire : `class … extends Component` (une limite d'erreur passe par celle d'Expo Router). | [react.dev](https://react.dev/reference/react/Component) | mesure | adopté |
 | A05 | TypeScript strict | Faire : `"strict": true` dans `mobile/tsconfig.json`. Ne pas faire : le retirer ou désactiver une de ses options. | [TypeScript](https://www.typescriptlang.org/tsconfig/#strict) | mesure, `npm run typecheck`, relecture (aucune option de `strict` désactivée) | adopté |
-| A06 | Animations | Faire : `react-native-reanimated` (animations sur le fil UI). Ne pas faire : `Animated` de `react-native`. | [Reanimated](https://docs.swmansion.com/react-native-reanimated/), [Callstack](https://github.com/callstackincubator/agent-skills) | `no-restricted-imports`, mesure | partiel |
+| A06 | Animations | Faire : `react-native-reanimated` (animations sur le fil UI). Ne pas faire : `Animated` de `react-native`. | [Reanimated](https://docs.swmansion.com/react-native-reanimated/), [Callstack](https://github.com/callstackincubator/agent-skills) | `no-restricted-imports`, mesure | adopté |
 | A07 | Listes longues | Faire : liste recyclée (FlashList ou LegendList ; l'ajout de la dépendance se décide avec Nathan dans le lot qui l'introduit). Ne pas faire : `ScrollView` + `map` sur une liste longue ; `FlatList` pour une liste longue. | [FlashList](https://shopify.github.io/flash-list/), [LegendList](https://legendapp.com/open-source/list/), [Callstack](https://github.com/callstackincubator/agent-skills) | mesure, relecture | partiel |
 | A08 | Pas de `any` | Faire : type précis, `unknown` réduit par un garde de type (`catch (e)` sans annotation). Ne pas faire : `any`, `as any`, `catch (e: any)`. | [typescript-eslint](https://typescript-eslint.io/rules/no-explicit-any/), [CONVENTIONS](CONVENTIONS.md#typescript-et-react-site-et-app) | `@typescript-eslint/no-explicit-any`, mesure | adopté |
 | A09 | Pas de `forwardRef` | Faire : React 19, `ref` passée comme une prop. Ne pas faire : `forwardRef` / `React.forwardRef`. | [React 19 : ref comme prop](https://react.dev/blog/2024/12/05/react-19#ref-as-a-prop), [react.dev](https://react.dev/reference/react/forwardRef) | `no-restricted-syntax`, mesure | adopté |
@@ -188,17 +188,19 @@ défaut (`import RN, { … } from 'react-native'`) ; `type X` et `X as Y` compte
 s'applique à chacun de ces noms. Un import par défaut ou en espace de noms (`import RN from`, `import * as RN from`) est
 lu aussi : ses usages `RN.X` comptent pour X. Dépendances = `dependencies` + `devDependencies` de `mobile/package.json`.
 
+Comptes sur ad34ca00 entre crochets.
+
 - **A01** — majeure d'`expo` ≥ 58, majeure de `react` ≥ 19 et version de `react-native` ≥ 0.88 : adopté ; majeure d'`expo` = 57 : partiel ; sinon absent. Seuils remontés dans ce document à chaque nouveau SDK Expo. [~58.0.26, 19.3.0, 0.88.1]
-- **A02** remplacement — M : `<Pressable\b` [131] ; A : noms importés de react-native qui commencent par `Touchable` [0]
-- **A03** remplacement — M : `from\s*['"]expo-image['"]` [15] ; A : nom `Image` importé de react-native [0]
+- **A02** remplacement — M : `<Pressable\b` [138] ; A : noms importés de react-native qui commencent par `Touchable` [0]
+- **A03** remplacement — M : `from\s*['"]expo-image['"]` [18] ; A : nom `Image` importé de react-native [0]
 - **A04** interdit — A : `\bextends\s+(?:React\.)?(?:Pure)?Component\b` [0]
 - **A05** — `compilerOptions.strict` vaut `true` dans `mobile/tsconfig.json`, lu en JSONC (commentaires et virgules finales
   tolérés) : adopté ; sinon absent ; fichier illisible : erreur du script [true]
-- **A06** — A : nom `Animated` importé de react-native [5] ; adopté si A = 0 ; partiel si A ≥ 1 et `react-native-reanimated` dans les dépendances [oui] ; absent sinon
+- **A06** — A : nom `Animated` importé de react-native [0] ; adopté si A = 0 ; partiel si A ≥ 1 et `react-native-reanimated` dans les dépendances [oui] ; absent sinon
 - **A07** — A : noms `FlatList`, `SectionList`, `VirtualizedList` importés de react-native [10] ; M : `from\s*['"](?:@shopify/flash-list|@legendapp/list)['"]` [0] ; adopté si A = 0 et M ≥ 1 ; partiel si A ≥ 1 ; absent si A = 0 et M = 0
-- **A08** interdit — A : `:\s*any\b|\bas\s+any\b|<any>|\bany\[\]` [64]
-- **A09** interdit — A : `\bforwardRef\b` [5]
-- **A10** — A : `\bvar\s+[\w$]` [57] (le lint interdit `var` dans le code mais ne lit pas les scripts injectés en chaîne) ; adopté si A = 0, partiel si 1 ≤ A ≤ 9, absent si A ≥ 10
+- **A08** interdit — A : `:\s*any\b|\bas\s+any\b|<any>|\bany\[\]` [0]
+- **A09** interdit — A : `\bforwardRef\b` [0]
+- **A10** — A : `\bvar\s+[\w$]` [0] (le lint interdit `var` dans le code mais ne lit pas les scripts injectés en chaîne) ; adopté si A = 0, partiel si 1 ≤ A ≤ 9, absent si A ≥ 10
 
 ## 6. Règles ESLint
 
@@ -241,12 +243,12 @@ Le React Compiler n'est pas activé ; ses règles préparent le code à l'être.
 
 Stock gelé restant : violations enregistrées par `eslint --suppress-all` dans `cm/eslint-suppressions.json` et
 `mobile/eslint-suppressions.json` (clé = chemin du fichier, puis règle, puis compteur) et pas encore corrigées. Chiffres
-du tableau sur 5aec2a7f ; chiffres à jour : `node shared/bonnes-pratiques.mjs score`.
+du tableau sur ad34ca00 ; chiffres à jour : `node shared/bonnes-pratiques.mjs score`.
 
 | | total | fichiers | principales règles |
 |---|---|---|---|
 | site | 0 | 0 | aucune : fichier de suppressions vide |
-| app | 5 | 5 | `no-restricted-imports` 5 (import d'`Animated` de react-native) |
+| app | 0 | 0 | aucune : fichier de suppressions vide |
 
 - `react-hooks/exhaustive-deps`, `incompatible-library` et `unsupported-syntax` sont sous le cliquet comme les autres
   règles : site 0, 0 et 0 violations gelées ; app 0, 0 et 0.
@@ -295,6 +297,15 @@ File partagée hors composant : magasin de module lu par `useSyncExternalStore` 
 Geste : `usePanGesture` de react-native-gesture-handler, pas `PanResponder`. `immutability` sur un objet natif rendu par
 un hook (lecteur expo-video) : une fonction de module l'affecte, appelée dans un effet ou un gestionnaire, avec le
 « pourquoi » en commentaire.
+
+Animation (app) : Reanimated, `useSharedValue` lu par `useAnimatedStyle` ; `.get()` et `.set()`, jamais `.value`, et
+`.get()` seulement dans un worklet, jamais au rendu. `Easing` de react-native-reanimated ;
+`reduceMotion: ReduceMotion.Never` sur chaque animation, `withSequence` et `withRepeat` compris : les animations de l'app
+se jouent quel que soit le réglage système de mouvement réduit. Ressort : `mass` explicite (un ressort
+`bounciness`/`speed` se convertit par les formules de `SpringConfig.js` de react-native). Fin d'animation : le rappel
+appelle le code JS par `scheduleOnRN` de react-native-worklets, sans tester `finished`. Boucle `withRepeat(…, -1)` d'un
+composant qui reste monté : arrêtée par `cancelAnimation` à la fin de son usage ; le nettoyage de l'effet annule les
+animations.
 
 Faux positif prouvé du React Compiler sur un appel impur exécuté seulement dans un gestionnaire : fonction de module
 appelée dans ce gestionnaire, jamais au rendu. Ne s'étend pas à une lecture au rendu : la fonction de module la
