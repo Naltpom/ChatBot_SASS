@@ -39,12 +39,15 @@ export function snapKeys(e: KeyboardEvent, index: number, go: (i: number) => voi
 
 export function PostLightbox({ slides, start = 0, label, onClose }: { slides: readonly LightboxSlide[]; start?: number; label: string; onClose: () => void }) {
   const dlg = useRef<HTMLDialogElement>(null)
+  const closeBtn = useRef<HTMLButtonElement>(null)
   const { track, index, go } = useSnapIndex(slides.length, start)
   const first = useRef(start)
   useEffect(() => {
     const d = dlg.current
     const opener = document.activeElement as HTMLElement | null
     if (d && !d.open) d.showModal()
+    // Après showModal() : l'ouverture modale met sinon le focus sur le premier élément focalisable (une vidéo).
+    closeBtn.current?.focus()
     track.current?.children[first.current]?.scrollIntoView({ block: 'nearest', inline: 'start' })
     return () => { if (d?.open) d.close(); opener?.focus?.() }
   }, [track])
@@ -63,7 +66,7 @@ export function PostLightbox({ slides, start = 0, label, onClose }: { slides: re
           </div>
         ))}
       </div>
-      <button type="button" className="pv-lightbox-x" aria-label={t('Fermer')} onClick={onClose} autoFocus><Icon name="close" size={22} /></button>
+      <button type="button" className="pv-lightbox-x" aria-label={t('Fermer')} onClick={onClose} ref={closeBtn}><Icon name="close" size={22} /></button>
       {many && <>
         <button type="button" className="pv-arrow pv-arrow-prev" aria-label={t('Diapo précédente')} disabled={index === 0} onClick={() => go(index - 1)}><Icon name="left" size={22} /></button>
         <button type="button" className="pv-arrow pv-arrow-next" aria-label={t('Diapo suivante')} disabled={index === slides.length - 1} onClick={() => go(index + 1)}><Icon name="right" size={22} /></button>

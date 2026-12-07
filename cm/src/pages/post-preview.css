@@ -15,7 +15,7 @@
 @container zone (width >= 680px) {
   .pub-layout { display: grid; grid-template-columns: minmax(320px, 42%) minmax(0, 1fr); gap: 24px; align-items: start; }
   /* Le média reste visible pendant qu'on parcourt les cartes des plateformes. */
-  .pub-aside { position: sticky; top: 56px; }
+  .pub-aside { position: sticky; inset-block-start: 56px; }
 }
 
 /* Cadre au ratio du média : téléphone, toute la largeur et 60 % de la hauteur au plus ; bandes neutres autour d'un
@@ -116,6 +116,19 @@
   &:focus-visible { outline: 3px solid var(--primary); outline-offset: -3px; }
 }
 .pv-slide { position: relative; flex: 0 0 100%; display: grid; place-items: center; scroll-snap-align: start; scroll-snap-stop: always; }
+.pv-slide > img { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; object-fit: contain; }
+.pv-slide > .pv-badge {
+  position: absolute;
+  z-index: 1;
+  inset-block-end: 10px;
+  max-inline-size: calc(100% - 20px);
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgb(0 0 0 / 62%);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+}
 .pv-arrow {
   position: absolute;
   z-index: 2;
