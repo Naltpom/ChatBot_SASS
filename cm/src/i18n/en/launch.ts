@@ -34,7 +34,7 @@ const EN: Record<string, string> = {
   'Maintenance': 'Maintenance',
   'Connexion équipe': 'Team sign-in',
   'Maintenance en cours': 'Maintenance in progress',
-  'On peaufine Chapote CM.': 'We’re polishing Chapote CM.',
+  'On peaufine Chapote CM.': 'We’re polishing Chapote CM.',
   'Le site et l’app sont fermés quelques instants, le temps d’une mise à jour.': 'The site and the app are closed for a few moments while we update.',
   'C’est un peu plus long que prévu': 'It’s taking a little longer than planned',
   'Retour prévu': 'Back',

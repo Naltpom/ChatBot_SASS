@@ -22,7 +22,7 @@ const EN: Record<string, string> = {
   'Connexion officielle TikTok, Google et Meta': 'Official TikTok, Google and Meta sign-in',
   'Vos vidéos restent dans votre Google Drive': 'Your videos stay in your Google Drive',
   'Essayez : c’est l’écran de l’app, avec une vidéo de démonstration. Rien n’est publié.': 'Try it: this is the app’s screen, with a demo video. Nothing gets posted.',
-  'Ce que fait Chapote CM': 'What Chapote CM does',
+  'Ce que fait Chapote CM': 'What Chapote CM does',
   'Tout ce qu’il faut pour publier régulièrement, sans jongler entre trois applications.': 'Everything you need to post regularly, without juggling three apps.',
   'Publication multi-réseaux': 'Multi-network posting',
   'Une vidéo, tous vos comptes.': 'One video, all your accounts.',
@@ -56,7 +56,7 @@ const EN: Record<string, string> = {
   'Une vidéo, les comptes ou un groupe, et l’heure.': 'A video, the accounts or a group, and the time.',
   'Suivez les résultats': 'Track the results',
   'Le statut de chaque publication, puis vos statistiques.': 'The status of each post, then your stats.',
-  'Pourquoi Chapote CM': 'Why Chapote CM',
+  'Pourquoi Chapote CM': 'Why Chapote CM',
   'J’ai créé un compte Instagram, puis un second. Publier régulièrement demandait une planification, et l’app ne le permettait pas. Ensuite, pour plus de visibilité, pourquoi ne pas publier sur TikTok et YouTube ? Là, une vraie galère : je me retrouve avec 6 comptes, un planning pour chacun, et les mêmes vidéos en plus.':
     'I created an Instagram account, then a second one. Posting regularly meant planning ahead, and the app didn’t allow it. Then, for more visibility, why not post on TikTok and YouTube too? That’s when it became a real hassle: I ended up with 6 accounts, a schedule for each, and the same videos on top of that.',
   'J’ai cherché à automatiser, mais je ne gardais aucun visuel, ni la cohérence, ni même le suivi des stats. Certes, avec l’IA, on peut demander des bilans, mais rien n’est moins sûr. Donc l’appli, c’était pour moi.':

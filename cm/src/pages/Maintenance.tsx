@@ -71,7 +71,7 @@ export default function Maintenance() {
             </svg>
           </div>
           <p className="lw-eyebrow warn"><i aria-hidden="true" />{t('Maintenance en cours')}</p>
-          <h1>{t('On peaufine Chapote CM.')}</h1>
+          <h1>{t('On peaufine Chapote CM.')}</h1>
           <p className="lw-lead">{t('Le site et l’app sont fermés quelques instants, le temps d’une mise à jour.')}</p>
           {e && (
             <div className="lm-eta">
