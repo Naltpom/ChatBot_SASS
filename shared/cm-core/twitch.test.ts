@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   TWITCH_ERROR_LABEL, TWITCH_RETURN_PATH, isTwitchAuthorizeUrl, readTwitchCallback, twitchErrorCode, twitchErrorLabel, twitchName,
-  twitchStatusView,
+  twitchNeedsReconnect, twitchRubric, twitchStatusView,
 } from './twitch.ts'
 import { twitchAccountsPath, twitchOAuthPath } from './api-paths.ts'
 
@@ -72,5 +72,23 @@ test('chemins de l’API et page de retour', () => {
   assert.equal(twitchOAuthPath('exchange'), '/api/cm/twitch/oauth/exchange')
   assert.equal(twitchAccountsPath(), '/api/cm/twitch/accounts')
   assert.equal(twitchAccountsPath(7), '/api/cm/twitch/accounts/7')
-  assert.equal(TWITCH_RETURN_PATH, '/clip-maker?onglet=reglages')
+  assert.equal(TWITCH_RETURN_PATH, '/comptes')
+})
+
+test('rubrique de Mes réseaux : chargement, prête, cachée sans Clip Maker ou sans Twitch, erreur sinon', () => {
+  assert.equal(twitchRubric(null, null), 'loading')
+  assert.equal(twitchRubric({ enabled: true }, null), 'ready')
+  assert.equal(twitchRubric({ enabled: false }, null), 'hidden')
+  const clipOff = Object.assign(new Error('Clip Maker n’est pas ouvert pour votre compte.'), { status: 403, data: { code: 'clip_off' } })
+  assert.equal(twitchRubric(null, clipOff), 'hidden')
+  assert.equal(twitchRubric({ enabled: true }, clipOff), 'hidden')
+  assert.equal(twitchRubric(null, Object.assign(new Error('x'), { status: 403, data: 'age_blocked' })), 'hidden')
+  assert.equal(twitchRubric(null, Object.assign(new Error('x'), { status: 502, data: { code: 'twitch_unavailable' } })), 'error')
+  assert.equal(twitchRubric(null, new Error('réseau')), 'error')
+})
+
+test('reconnexion proposée pour une chaîne à reconnecter ou d’état inconnu, jamais pour une chaîne connectée', () => {
+  assert.equal(twitchNeedsReconnect({ status: 'ok' }), false)
+  assert.equal(twitchNeedsReconnect({ status: 'reconnect' }), true)
+  assert.equal(twitchNeedsReconnect({ status: 'revoked' as 'ok' }), true)
 })

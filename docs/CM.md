@@ -312,8 +312,11 @@ unique, un compte dans UN espace, ligne déconnectée réactivée à la reconnex
 
 `routers/cm_twitch.py`, `services/twitch_service.py`, modèle `TwitchAccount` (`twitch_accounts`, migration
 `0a69895d379b`), tests `api/tests/test_twitch.py`. Twitch n'est pas une plateforme de publication : hors du registre
-`services/platforms/`, absent des Comptes, du planning, des groupes et des statistiques. La connexion se fait dans
-Clip Maker → Réglages (`/clip-maker?onglet=reglages`), où la page de retour ramène.
+`services/platforms/`, absent de la liste des comptes (`GET /api/cm/accounts`), du planning, des groupes et des
+statistiques. Les chaînes se connectent, se reconnectent et se déconnectent dans Mes réseaux (`/comptes`), rubrique
+« Twitch » à part, visible seulement avec l'accès à Clip Maker (un 403 la cache) et Twitch configuré (`enabled`) ; la
+page de retour y ramène. Clip Maker → Réglages ne garde que la récupération des streams et l'espace de leurs copies ;
+Clip Maker → Nouveau renvoie vers Mes réseaux quand aucune chaîne n'est connectée.
 
 - **App Twitch** : type « Confidential » sur dev.twitch.tv, URL de redirection déclarée telle quelle :
   `https://cm.chapote.fr/twitch/callback` (`TWITCH_REDIRECT_URI`, jamais lue dans une requête). Portée demandée :
@@ -325,8 +328,9 @@ Clip Maker → Réglages (`/clip-maker?onglet=reglages`), où la page de retour 
   `twitch_oauth`, 10 min, personne qui l'a lancé, usage unique ; 20 départs par heure et par personne) → page
   `https://cm.chapote.fr/twitch/callback` → `POST /api/cm/twitch/oauth/exchange {code, state}` →
   `{account, created}`. Sans `channel:manage:clips` dans les portées accordées, le jeton est révoqué aussitôt et rien
-  n'est gardé. Reconnecter la même chaîne réutilise sa ligne. App : « Connecter Twitch » ouvre le navigateur par
-  `POST /api/cm/mobile/web-link` (`id.twitch.tv` est dans ses hôtes acceptés), la connexion se termine sur la page web.
+  n'est gardé. Reconnecter la même chaîne réutilise sa ligne. App : « Connecter Twitch » (Mes réseaux) ouvre le navigateur
+  par `POST /api/cm/mobile/web-link` (`id.twitch.tv` est dans ses hôtes acceptés), la connexion se termine sur la page
+  web et la liste se relit au retour dans l'app.
 - **Chaînes** : `GET /api/cm/twitch/accounts` → `{enabled, accounts}` ; chaque chaîne : `id`, `twitch_user_id`,
   `login`, `display_name`, `profile_image_url`, `broadcaster_type` (`""`, `affiliate`, `partner`), `scopes`,
   `status` (`ok` ou `reconnect`), `connected_at`, `checked_at`. Jamais de jeton.

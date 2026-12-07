@@ -91,7 +91,7 @@ function NewTab({ settings, rights }: { settings: LaunchSettings | null; rights:
     <div className="col" style={{ gap: 14 }}>
       {quotaLines(settings?.quota).map(l => <QuotaNote key={l.text} line={l} />)}
       {!settings && <Skeleton h={44} />}
-      {settings && <Twitch settings={settings} admin={rights.admin} />}
+      {settings && <Twitch settings={settings} />}
       {settings && (canUseSource(rights, 'search')
         ? <Search onPick={setPick} upload={upload} />
         : <>{upload}<span className="small muted">Une vidéo de ton téléphone ou de ton ordinateur : Clip Maker en tire les meilleurs moments, en clips verticaux sous-titrés.</span></>)}
