@@ -1,21 +1,19 @@
 // Brouillons (comme cm/src/pages/Drafts.tsx) :
 // - « Mes brouillons » : publications mises en brouillon (« Enregistrer en brouillon » dans Nouvelle publication,
-//   « Mettre en brouillon » dans le planning) ; rien ne part : « Programmer » (date et heure) ou « Supprimer ».
+//   « Mettre en brouillon » dans le planning) ; rien ne part : « Programmer » (date et heure) ou « Supprimer » ; la
+//   carte ouvre la fiche du brouillon (même page que Publication).
 // - « Proposés depuis le Drive » : publications préparées depuis les dossiers Drive. « Vérifier et programmer » ouvre
 //   le composeur pré-rempli ; « Écarter » : la vidéo ne sera plus proposée.
 // En bas : la préparation automatique de chaque dossier (cm/src/components/RecipeSheet.tsx).
 import { useRouter } from 'expo-router'
 import { useState } from 'react'
-import { FlatList, Platform, RefreshControl, View } from 'react-native'
-import { archiveProposals, deletePost, dismissProposal, downloadLink, getDrafts, getProposalCount, getProposalsPage, getSources, scheduleDraft, type Post, type Proposal, type Source } from '../../lib/api'
+import { FlatList, RefreshControl, View } from 'react-native'
+import { archiveProposals, deletePost, dismissProposal, getDrafts, getProposalCount, getProposalsPage, getSources, type Post, type Proposal, type Source } from '../../lib/api'
 import { fmtDateTime, fmtDuration } from '../../lib/format'
 import { t } from '../../lib/i18n'
 import { useLoad, useRole, useSession } from '../../lib/session'
-import { Button, Card, Empty, Icon, Label, Msg, PlatformLogo, PlatformTag, Row, Sheet, Skeleton, Txt } from '../../ui/kit'
-import { DateParts } from '../../features/planning/DateParts'
-import { apiUrl, PostMedia } from '../../features/planning/media'
-import { canShare, saveToGallery, shareFile } from '../../features/planning/save'
-import { isVideoPost } from '../../features/planning/sheet'
+import { Button, Card, Empty, Icon, Label, Msg, PlatformLogo, PlatformTag, Row, Skeleton, Txt } from '../../ui/kit'
+import { draftWhen, ScheduleDraftSheet } from '../../features/planning/ScheduleDraftSheet'
 import { useCounters } from '../../lib/counters'
 import { useNow } from '../../lib/hooks'
 import { space, useTheme } from '../../ui/theme'
@@ -24,22 +22,9 @@ import { archivedNote, proposalWhen, recipeSavedNote } from '../../features/libr
 import { RecipeSheet } from '../../features/library/RecipeSheet'
 import { AuthImage } from '../../features/library/ui'
 import { showDialog } from '../../ui/dialog'
-import { track } from '../../lib/analytics'
 
-/** Heure prévue d'un brouillon (la plus proche de ses cibles), ou null. */
-function draftWhen(p: Post): Date | null {
-  const ts = p.targets.filter(x => x.status === 'DRAFT').map(x => new Date(x.scheduled_at).getTime()).filter(n => !Number.isNaN(n))
-  return ts.length ? new Date(Math.min(...ts)) : null
-}
-/** Prochaine heure pleine (au moins 10 min d'avance). */
-function nextSlot(): Date {
-  const d = new Date(Date.now() + 10 * 60e3)
-  d.setMinutes(0, 0, 0); d.setHours(d.getHours() + 1)
-  return d
-}
-
-/** Un brouillon à moi : miniature, titre, comptes en logos, heure prévue ; vidéo : lecture plein écran depuis la
- *  vignette et téléchargement ; Programmer / Supprimer. */
+/** Un brouillon à moi : miniature en base, titre, comptes en logos, heure prévue, Programmer / Supprimer ; toucher la
+ *  carte ouvre sa fiche (aperçu, lecture, téléchargement). */
 function DraftCard({ p, now, canEdit, headers, onSchedule, onDelete }:
   { p: Post; now: number; canEdit: boolean; headers: Record<string, string> | null; onSchedule: () => void; onDelete: () => void }) {
   const { c } = useTheme()
@@ -48,32 +33,12 @@ function DraftCard({ p, now, canEdit, headers, onSchedule, onDelete }:
   const past = !!when && when.getTime() < now
   const title = p.title || t('Sans titre')
   const live = p.targets.filter(x => x.status === 'DRAFT')
-  const isVideo = isVideoPost(p)
-  const ready = p.status === 'READY'
-  const downloadVideo = async () => {
-    let url: string
-    try { url = (await downloadLink(p.id, 'video')).url } catch (e) { showDialog(t('Téléchargement impossible'), (e as Error).message); return }
-    try {
-      const saved = await saveToGallery(url)
-      if (Platform.OS === 'web') return
-      const share = (await canShare())
-        ? [{ text: t('Partager'), onPress: () => { shareFile(saved.uri, 'video/mp4', title).catch(() => {}) } }] : []
-      showDialog(
-        saved.gallery ? t('Vidéo enregistrée dans la Galerie') : t('Accès à la Galerie refusé'),
-        saved.gallery ? undefined : t('Autorisez l’accès dans les réglages du téléphone, ou partagez le fichier.'),
-        [...share, { text: t('OK') }])
-    } catch (e) {
-      showDialog(t('Téléchargement impossible'), (e as Error).message)
-    }
-  }
+  // Serveur sans miniature en base (champ absent) : miniature ordinaire, sauf pour un texte.
+  const thumb = p.preview !== undefined ? p.preview?.url ?? null : p.kind === 'text' ? null : `/api/cm/posts/${p.id}/thumbnail`
   return (
     <Card onPress={() => router.push({ pathname: '/post/[id]', params: { id: String(p.id) } })} accessibilityLabel={`${title}. ${t('Ouvrir')}`}>
       <Row gap={space.md} style={{ alignItems: 'flex-start' }}>
-        {/* Pressable imbriqué dans la carte : toucher la vignette lit la vidéo sans ouvrir la fiche. */}
-        {isVideo
-          ? <PostMedia stream={ready ? apiUrl(`/api/cm/posts/${p.id}/video`, null) : null} thumb={null}
-              poster={apiUrl(`/api/cm/posts/${p.id}/thumbnail`, null)} width={56} fullscreen />
-          : <AuthImage path={p.kind === 'text' ? null : `/api/cm/posts/${p.id}/thumbnail`} headers={headers} style={{ width: 56, height: 100, borderRadius: 10 }} />}
+        <AuthImage path={thumb} headers={headers} style={{ width: 56, height: 100, borderRadius: 10 }} />
         <View style={{ flex: 1, gap: 6, minWidth: 0 }}>
           <Txt bold size={16} numberOfLines={2}>{title}</Txt>
           <Row gap={6} wrap>
@@ -87,9 +52,6 @@ function DraftCard({ p, now, canEdit, headers, onSchedule, onDelete }:
           </Row>
         </View>
       </Row>
-      {isVideo ? (
-        <Button small icon="download" title={t('Télécharger la vidéo')} disabled={!ready} onPress={downloadVideo} style={{ alignSelf: 'flex-start' }} />
-      ) : null}
       {canEdit ? (
         <Row gap={space.sm}>
           <Button kind="primary" small icon="calendar" title={t('Programmer')} flex onPress={onSchedule} />
@@ -97,37 +59,6 @@ function DraftCard({ p, now, canEdit, headers, onSchedule, onDelete }:
         </Row>
       ) : null}
     </Card>
-  )
-}
-
-/** Programmer un brouillon : date et heure (par défaut celle prévue si elle est à venir, sinon la prochaine heure). */
-function ScheduleSheet({ p, onClose, onDone }: { p: Post; onClose: () => void; onDone: (msg: string) => void }) {
-  const [at, setAt] = useState<Date>(() => { const w = draftWhen(p); return w && w.getTime() > Date.now() + 60e3 ? w : nextSlot() })
-  const [busy, setBusy] = useState(false)
-  const [err, setErr] = useState('')
-  const go = async (now: boolean) => {
-    if (!now && at.getTime() <= Date.now()) { setErr(t('Choisissez une heure à venir.')); return }
-    setBusy(true); setErr('')
-    try {
-      await scheduleDraft(p.id, now ? { now: true } : { scheduled_at: at.toISOString() })
-      track('video_programmee', { plateformes: [...new Set(p.targets.map(x => x.platform))], nb: p.targets.length, nature: p.kind || 'video', maintenant: now, brouillon: true })
-      onDone(now ? t('Envoi lancé.') : t('Programmée le {date}.', { date: fmtDateTime(at.toISOString()) }))
-    } catch (e) { setErr((e as Error).message) } finally { setBusy(false) }
-  }
-  return (
-    <Sheet visible title={t('Programmer')} onClose={onClose}
-      footer={(
-        <Row gap={space.sm}>
-          <Button kind="ghost" title={t('Publier maintenant')} disabled={busy} onPress={() => go(true)} />
-          <Button kind="primary" title={t('Programmer')} flex loading={busy} onPress={() => go(false)} />
-        </Row>
-      )}>
-      <View style={{ gap: space.md }}>
-        <Txt bold numberOfLines={2}>{p.title || t('Sans titre')}</Txt>
-        <DateParts value={at} onChange={setAt} label={t('Date et heure')} />
-        {err ? <Msg kind="err">{err}</Msg> : null}
-      </View>
-    </Sheet>
   )
 }
 
@@ -296,7 +227,7 @@ export default function Drafts() {
         onEndReachedThreshold={0.5}
         refreshControl={<RefreshControl refreshing={pages.refreshing} onRefresh={refresh} tintColor={c.muted} />}
       />
-      {scheduling ? <ScheduleSheet p={scheduling} onClose={() => setScheduling(null)}
+      {scheduling ? <ScheduleDraftSheet p={scheduling} onClose={() => setScheduling(null)}
         onDone={msg => { setScheduling(null); setNote(msg); mine.setData(l => (l || []).filter(x => x.id !== scheduling.id)); counters.refresh() }} /> : null}
     </View>
   )

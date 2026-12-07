@@ -1,6 +1,7 @@
 // Traductions anglaises (clé = texte français exact passé à t()) : menu d'actions des cartes du planning (dont
-// « Relancer », propre à l'app) et affichage par nature, textes de shared/cm-core/planning-actions.ts (PLANNING_TEXTS ;
-// ceux déjà traduits ailleurs ne sont pas répétés ici).
+// « Relancer », propre à l'app) et affichage par nature, textes de shared/cm-core/planning-actions.ts (PLANNING_TEXTS)
+// et de shared/cm-core/post-preview.ts (POST_PREVIEW_TEXTS : aperçu et téléchargement de la fiche) ; ceux déjà
+// traduits ailleurs ne sont pas répétés ici.
 const EN: Record<string, string> = {
   'Relancer': 'Retry',
   'Relance lancée : {platforms}.': 'Retry started: {platforms}.',
@@ -83,5 +84,26 @@ const EN: Record<string, string> = {
   'Rien ne part sans votre validation, dans « Brouillons ».': 'Nothing goes out without your approval, in “Drafts”.',
   'Enregistrer en brouillon': 'Save as draft',
   'À finir dans l’app': 'To finish in the app',
+  'Fichier original indisponible': 'Original file unavailable',
+  'Fichier en cours d’envoi': 'File still uploading',
+  'Vidéo seule : pas de miniature': 'Video only: no thumbnail',
+  'Téléchargement {current}/{total}': 'Downloading {current}/{total}',
+  '1 fichier enregistré': '1 file saved',
+  '{n} fichiers enregistrés': '{n} files saved',
+  '1 fichier non enregistré': '1 file not saved',
+  '{n} fichiers non enregistrés': '{n} files not saved',
+  'Télécharger la vidéo et sa miniature': 'Download the video and its thumbnail',
+  'Télécharger l’image': 'Download the image',
+  'Télécharger le son': 'Download the audio',
+  'Télécharger le fichier': 'Download the file',
+  'Télécharger l’élément du carrousel': 'Download the carousel item',
+  'Télécharger les {n} éléments du carrousel': 'Download the {n} carousel items',
+  'Fichier plus disponible': 'File no longer available',
+  'Agrandir l’image': 'View image full screen',
+  'Élément {k} sur {n}': 'Item {k} of {n}',
+  'Lire le son': 'Play audio',
+  'Lire le texte long': 'Read the long text',
+  'Masquer le texte long': 'Hide the long text',
+  'Comptes visés': 'Target accounts',
 }
 export default EN
