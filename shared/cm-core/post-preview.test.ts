@@ -129,11 +129,21 @@ test('textes : choix du sondage lus dans la cible Threads, question = son texte'
   assert.equal(previewTexts({ caption: null, targets: [] }).text, null)
 })
 
-test('brouillon : mis de côté, ou toutes les cibles vivantes en DRAFT', () => {
-  assert.equal(isDraftPost({ draft_at: '2026-12-01T10:00:00Z', targets: [{ status: 'SCHEDULED' }] }), true)
-  assert.equal(isDraftPost({ draft_at: null, targets: [{ status: 'DRAFT' }, { status: 'CANCELLED' }] }), true)
-  assert.equal(isDraftPost({ draft_at: null, targets: [{ status: 'DRAFT' }, { status: 'SCHEDULED' }] }), false)
-  assert.equal(isDraftPost({ targets: [] }), false)
+test('brouillon : mis de côté et fichier reçu, comme le serveur', () => {
+  assert.equal(isDraftPost({ draft_at: '2026-12-01T10:00:00Z', status: 'READY' }), true)
+  assert.equal(isDraftPost({ draft_at: null, status: 'READY' }), false)
+  assert.equal(isDraftPost({ status: 'READY' }), false)
+  assert.equal(isDraftPost({ draft_at: '2026-12-01T10:00:00Z', status: 'RECEIVING' }), false)
+})
+
+test('brouillon : publication en réception aux cibles DRAFT, pas de Programmer', () => {
+  const receiving = { draft_at: null, status: 'RECEIVING', targets: [{ status: 'DRAFT' }, { status: 'DRAFT' }] }
+  assert.equal(isDraftPost(receiving), false)
+})
+
+test('brouillon partiel : mis de côté avec une cible déjà publiée', () => {
+  const partial = { draft_at: '2026-12-01T10:00:00Z', status: 'READY', targets: [{ status: 'DRAFT' }, { status: 'PUBLISHED' }] }
+  assert.equal(isDraftPost(partial), true)
 })
 
 test('retour du téléchargement', () => {

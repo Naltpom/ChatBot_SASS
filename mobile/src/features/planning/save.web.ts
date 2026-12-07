@@ -10,4 +10,8 @@ export async function downloadFile(url: string): Promise<string> {
 
 export async function storeFile() { /* le navigateur a déjà enregistré le fichier */ }
 
+/** Rien à reprendre : le navigateur refait tout le téléchargement. */
+export const localExists = () => false
+export const removeLocal = () => {}
+
 export const openSettings = () => {}

@@ -3,8 +3,8 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { downloadPlan, type PreviewPost } from '../../core/post-preview.ts'
 import {
-  afterFailure, bannerOf, frameLayout, frameSize, isRunning, linkRequest, MAX_ATTEMPTS, mimeOf, needsClamp, needsGallery, newJob,
-  nextPending, retryDelay, retryMissing, saveTarget, savedName, withFile,
+  afterFailure, bannerOf, fileStep, frameLayout, frameSize, isRunning, leftovers, linkRequest, MAX_ATTEMPTS, mimeOf, needsClamp,
+  needsGallery, newJob, nextPending, retryDelay, retryMissing, saveTarget, savedName, withFile,
 } from './download-logic.ts'
 
 const post = (extra: Partial<PreviewPost> = {}): PreviewPost =>
@@ -80,6 +80,35 @@ test('Réessayer : seulement les fichiers non enregistrés, essais remis à zér
   assert.deepEqual(again.files.map(f => [f.state, f.attempts]), [['done', 0], ['pending', 0]])
   assert.equal(nextPending(again), 1)
   assert.equal(isRunning(again), true)
+})
+
+test('rangement raté : la copie du cache sert au nouvel essai, sans nouveau téléchargement', () => {
+  const uri = 'file:///cache/telechargements/cm-7.mp4'
+  const there = (u: string) => u === uri
+  let job = newJob({ id: 7 }, downloadPlan(post({ has_cover: true })))
+  assert.equal(job.files[0].local, null)
+  assert.equal(fileStep(job.files[0], there), 'fetch')
+  job = withFile(job, 0, { local: uri })
+  job = withFile(job, 0, afterFailure(job.files[0], true))
+  assert.equal(job.files[0].local, uri)
+  assert.equal(fileStep(job.files[0], there), 'store')
+  job = withFile(job, 0, { state: 'failed', attempts: MAX_ATTEMPTS })
+  const again = retryMissing(job)
+  assert.equal(fileStep(again.files[0], there), 'store')
+  assert.deepEqual(leftovers(again), [uri])
+})
+
+test('copie du cache effacée par le système : le fichier est retéléchargé', () => {
+  const job = withFile(newJob({ id: 7 }, downloadPlan(post())), 0, { local: 'file:///cache/telechargements/cm-7.mp4' })
+  assert.equal(fileStep(job.files[0], () => false), 'fetch')
+})
+
+test('fichier rangé : plus de copie à effacer', () => {
+  let job = newJob({ id: 7 }, downloadPlan(post({ has_cover: true })))
+  job = withFile(job, 0, { state: 'done', local: null })
+  job = withFile(job, 1, { local: 'file:///cache/telechargements/miniature.jpg' })
+  assert.deepEqual(leftovers(job), ['file:///cache/telechargements/miniature.jpg'])
+  assert.deepEqual(leftovers(null), [])
 })
 
 test('rangement : son sur iPhone par la feuille de partage, le reste dans la Galerie', () => {

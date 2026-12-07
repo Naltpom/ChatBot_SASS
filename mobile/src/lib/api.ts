@@ -83,7 +83,7 @@ export interface Post {
   /** Nature (absent : vidéo, serveur plus ancien) ; carrousel : nombre d'éléments. */
   kind?: PostKind; item_count?: number | null
   /** Fichier principal : type, lisible (serveur, bibliothèque ou Drive) ; carrousel : ses diapos ; miniature en base.
-   *  Absents tant que l'API ne les rend pas : replis de core/post-preview.ts. */
+   *  Absents : serveur plus ancien, replis de core/post-preview.ts. */
   mime_type?: string | null; media_available?: boolean | null; items?: PostMediaItem[] | null; preview?: PostPreviewImage | null
   has_cover?: boolean; asset_id?: number | null; draft_at?: string | null; archive?: { video_id?: string | null } | null
   /** GET /posts/{id} : cibles sur des comptes que cette personne ne voit pas (tiroir partagé). */
@@ -317,7 +317,6 @@ export const holdPost = (id: number, onlyTargets?: readonly number[]) =>
 export const scheduleDraft = (id: number, body: { scheduled_at?: string; now?: boolean }) => send<Post>('POST', `/api/cm/posts/${id}/schedule`, body)
 export const getDrafts = (s: ScopeArg) => call<{ items: Post[] }>(`/api/cm/drafts${q(s)}`)
 export const getDraftCount = (s: ScopeArg) => call<{ n: number }>(`/api/cm/drafts/count${q(s)}`)
-/** Lien signé (10 min) pour télécharger la vidéo ou la miniature d'une publication dans le navigateur. */
 /** Lien signé (10 min) d'un fichier : principal (`video`, quelle que soit la nature), miniature, ou diapo `index`. */
 export const downloadLink = (id: number, kind: 'video' | 'thumbnail' | 'item', index?: number) =>
   send<{ url: string }>('POST', `/api/cm/posts/${id}/download-link?kind=${kind}${kind === 'item' ? `&index=${index ?? 0}` : ''}`)

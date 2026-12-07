@@ -101,8 +101,8 @@ const EN: Record<string, string> = {
   'Retirer du planning': 'Remove from schedule',
   'Retirer du planning ?': 'Remove from schedule?',
   'Elle ne sera plus proposée à publier sur {name}.': 'It will no longer be offered for posting on {name}.',
-  'C’est l’heure : téléchargez la vidéo et la miniature (en haut de la fiche), copiez le texte, publiez dans {name}, puis revenez ici.':
-    'It’s time: download the video and the thumbnail (top of the post), copy the text, post it in {name}, then come back here.',
+  'C’est l’heure : téléchargez la vidéo et la miniature (bouton Télécharger sous l’aperçu), copiez le texte, publiez dans {name}, puis revenez ici.':
+    'It’s time: download the video and the thumbnail (Download button below the preview), copy the text, post it in {name}, then come back here.',
   'Échec': 'Failed',
   'Annulée': 'Cancelled',
   // TIKTOK_PRIVACY

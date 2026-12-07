@@ -1,5 +1,6 @@
 // Enregistrement d'un fichier de publication sur le téléphone : téléchargé dans le cache de l'app, puis rangé dans la
-// Galerie (Musique pour un son sous Android) ou, pour un son sur iPhone, proposé par la feuille de partage.
+// Galerie (Musique pour un son sous Android) ou, pour un son sur iPhone, proposé par la feuille de partage ; la copie du
+// cache est effacée une fois rangée.
 // Android 13 et plus : aucune permission pour enregistrer ses propres fichiers ; avant : « écriture » seulement. Jamais
 // READ_MEDIA_IMAGES / READ_MEDIA_VIDEO (app.json : granularPermissions vide), que Google Play réserve aux galeries.
 import { Directory, File, Paths } from 'expo-file-system'
@@ -42,11 +43,21 @@ export async function downloadFile(url: string, name: string | null, headers?: R
 
 /** Range le fichier téléchargé : Galerie, ou feuille de partage (son sur iPhone, au premier plan). */
 export async function storeFile(uri: string, target: SaveTarget, mimeType: string | null, title: string): Promise<void> {
-  if (target === 'share') {
-    await Sharing.shareAsync(uri, { mimeType: mimeType ?? undefined, dialogTitle: title })
-    return
-  }
-  await MediaLibrary.saveToLibraryAsync(uri)
+  if (target === 'share') await Sharing.shareAsync(uri, { mimeType: mimeType ?? undefined, dialogTitle: title })
+  else await MediaLibrary.saveToLibraryAsync(uri)
+  removeLocal(uri)
+}
+
+export function localExists(uri: string): boolean {
+  try { return new File(uri).exists } catch { return false }
+}
+
+/** Efface une copie du cache ; sans effet si elle n'y est plus. */
+export function removeLocal(uri: string): void {
+  try {
+    const f = new File(uri)
+    if (f.exists) f.delete()
+  } catch { /* cache vidé par le système entre-temps */ }
 }
 
 export const openSettings = () => { Linking.openSettings().catch(() => {}) }

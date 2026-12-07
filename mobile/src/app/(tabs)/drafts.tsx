@@ -22,6 +22,7 @@ import { useAuthHeaders, usePaged } from '../../features/library/hooks'
 import { archivedNote, proposalWhen, recipeSavedNote } from '../../features/library/logic'
 import { RecipeSheet } from '../../features/library/RecipeSheet'
 import { AuthImage } from '../../features/library/ui'
+import { isTextLayout, previewLayout } from '../../core/post-preview.ts'
 import { showDialog } from '../../ui/dialog'
 
 /** Un brouillon à moi : miniature en base, titre, comptes en logos, heure prévue, Programmer / Supprimer ; toucher la
@@ -34,8 +35,9 @@ function DraftCard({ p, now, canEdit, headers, onSchedule, onDelete }:
   const past = !!when && when.getTime() < now
   const title = p.title || t('Sans titre')
   const live = p.targets.filter(x => x.status === 'DRAFT')
-  // Serveur sans miniature en base (champ absent) : miniature ordinaire, sauf pour un texte.
-  const thumb = p.preview !== undefined ? p.preview?.url ?? null : p.kind === 'text' ? null : `/api/cm/posts/${p.id}/thumbnail`
+  // Sans miniature en base : miniature ordinaire, sauf pour une nature sans fichier (texte, sondage, fil).
+  const noFile = isTextLayout(previewLayout(p.kind, { hasMedia: p.has_media, mime: p.mime_type, itemCount: p.item_count }))
+  const thumb = p.preview?.url ?? (noFile ? null : `/api/cm/posts/${p.id}/thumbnail`)
   return (
     <Card onPress={() => router.push({ pathname: '/post/[id]', params: { id: String(p.id) } })} accessibilityLabel={`${title}. ${t('Ouvrir')}`}>
       <Row gap={space.md} style={{ alignItems: 'flex-start' }}>
