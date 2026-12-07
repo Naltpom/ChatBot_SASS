@@ -2,19 +2,27 @@
 // (e-mail de bienvenue, lien du test Android), la liste des adresses à coller dans la Play Console, et
 // l'e-mail d'ouverture. Les interrupteurs eux-mêmes sont dans le .env de l'API (CM_APP_AVAILABLE…) : la page
 // les dit en clair, les noms des variables restent sous « Pour le développeur ».
+// Relevé anti-fraude de chaque inscrit : pastille de risque, détail dépliable, « Marquer suspect » et « Retirer »
+// (compte et place supprimés sans e-mail). Pays et ville viennent de DB-IP Lite (CC BY 4.0) : attribution sous la liste.
 import { useEffect, useState } from 'react'
-import { ApiError, getBetaAdmin, notifyOpening, setBetaAccess, type BetaAdmin as Data, type BetaRow } from '../api'
+import {
+  ApiError, getBetaAdmin, notifyOpening, removeBetaUser, setBetaAccess, setBetaSuspect, type BetaAdmin as Data, type BetaRisk,
+  type BetaRow,
+} from '../api'
 import { PlatformLogo } from '../components/PlatformLogo'
 import { waitlistFirstName } from '../waitlist-logic'
 import JourneyFunnel from './JourneyFunnel'
-import { authMethodBadge, confirmationBadge } from './beta-admin-logic'
+import {
+  authMethodBadge, captchaLabel, confirmationBadge, deviceLabel, notRemovable, originLabel, placeLabel, riskBadge, riskMethodLabel,
+  riskReasons, withoutRow, withRisk, type Shown,
+} from './beta-admin-logic'
 import { Empty, Msg, Seg, Skeleton } from '../components/ui'
 import { confirmDialog } from '../components/confirm'
 import { useSession } from '../session'
 import { getLang, t } from '../i18n'
 import '../launch.css'
 
-type Only = '' | 'waiting' | 'android' | 'beta'
+type Only = '' | 'waiting' | 'android' | 'beta' | 'suspect'
 const ACCOUNTS: Record<string, string> = { '1': '1 compte', '2-5': '2 à 5 comptes', '6-20': '6 à 20 comptes', '20+': 'Plus de 20 comptes' }
 const PRICE: Record<string, string> = { gratuit: 'Gratuit seulement', '0-5': 'Moins de 5 €', '5-10': '5 à 10 €', '10-20': '10 à 20 €', '20-50': '20 à 50 €', '50+': 'Plus de 50 €', nsp: 'Prix : ne sait pas' }
 const ROLE: Record<string, string> = { cm: 'Community manager', createur: 'Créateur ou créatrice', agence: 'Agence', marque: 'Marque', autre: 'Autre' }
@@ -34,16 +42,55 @@ const netUrl = (p: string, h: string) => p === 'instagram' ? `https://www.instag
 
 const METHOD_CLASS = { method: 'chip chip-sm strong', neutral: 'chip chip-sm muted' } as const
 const CONFIRM_CLASS = { ok: 'chip chip-sm status-ok', warn: 'chip chip-sm status-warn' } as const
+const RISK_CLASS = { low: 'chip chip-sm muted', neutral: 'chip chip-sm muted', watch: 'chip chip-sm status-warn', suspect: 'chip chip-sm status-danger' } as const
 
 function RowBadges({ r }: { r: BetaRow }) {
   const method = authMethodBadge(r.auth_source)
   const confirmed = confirmationBadge(r.email_confirmed)
-  if (!method && !confirmed) return null
+  const risk = riskBadge(r.risk)
   return (
     <span className="row" style={{ gap: 6 }}>
       {method && <span className={METHOD_CLASS[method.tone]} title={t('Méthode d’inscription')}>{t(method.label)}</span>}
       {confirmed && <span className={CONFIRM_CLASS[confirmed.tone]} title={t('Adresse e-mail')}>{t(confirmed.label)}</span>}
+      {risk && r.risk
+        ? <span className={RISK_CLASS[risk.tone]} title={t('Score {n}', { n: r.risk.score })}>{t(risk.label)}</span>
+        : <span className="chip chip-sm muted">{t('Pas de relevé')}</span>}
+      {r.risk?.suspect_source === 'admin' && <span className="tiny muted">{t('marqué par l’admin')}</span>}
     </span>
+  )
+}
+
+const show = (v: Shown | null) => v ? (v.known ? t(v.label) : v.label) : '—'
+
+/** Détail du relevé anti-fraude, déplié à la demande. */
+function RiskDetail({ risk }: { risk: BetaRisk }) {
+  const reasons = riskReasons(risk.reasons)
+  const ua = [risk.ua.browser, risk.ua.os, risk.ua.device && show(deviceLabel(risk.ua.device))].filter(Boolean).join(' · ')
+  const facts: [string, string][] = [
+    [t('Méthode'), `${show(riskMethodLabel(risk.method))}${risk.kind === 'join' ? ` · ${t('relevé à l’arrivée sur la liste d’attente')}` : ''}`],
+    [t('Pays et ville'), placeLabel(risk.country, risk.city, getLang()) || '—'],
+    [t('Préfixe IP'), risk.ip_prefix || '—'],
+    [t('Navigateur, système, appareil'), ua || '—'],
+    [t('Langues'), risk.langs.join(', ') || '—'],
+    [t('Fuseau horaire'), risk.tz || '—'],
+    [t('Page d’origine'), show(originLabel(risk.origin))],
+    [t('Choix Google (select_by)'), risk.select_by || '—'],
+    [t('Anti-robot'), show(captchaLabel(risk.captcha))],
+    [t('Délai de saisie'), secs(risk.elapsed_ms)],
+    [t('Comptes du même sous-réseau en 24 h'), String(risk.same_subnet_24h)],
+  ]
+  return (
+    <details className="small">
+      <summary>{t('Relevé à l’inscription · score {n}', { n: risk.score })}</summary>
+      <dl className="col" style={{ gap: 4, margin: '8px 0 0' }}>
+        {facts.map(([k, v]) => <div key={k} className="row" style={{ gap: 6 }}><dt className="muted">{k}</dt><dd style={{ margin: 0 }}>{v}</dd></div>)}
+      </dl>
+      {reasons.length > 0
+        ? <ul style={{ margin: '8px 0 0', paddingInlineStart: 18 }}>
+            {reasons.map((x, i) => <li key={i}>{x.known ? t(x.label) : x.label} <span className="muted">(+{x.points})</span></li>)}
+          </ul>
+        : <p className="muted" style={{ margin: '8px 0 0' }}>{t('Aucune raison de se méfier.')}</p>}
+    </details>
   )
 }
 
@@ -60,6 +107,7 @@ export default function BetaAdmin({ embedded = false }: { embedded?: boolean } =
   const [err, setErr] = useState('')
   const [info, setInfo] = useState('')
   const [busy, setBusy] = useState<number | 'notify' | null>(null)
+  const [rowErr, setRowErr] = useState<{ id: number; text: string } | null>(null)
 
   const load = async () => {
     try { setData(await getBetaAdmin({ q: q.trim() || undefined, only: only || undefined })); setErr('') }
@@ -76,6 +124,23 @@ export default function BetaAdmin({ embedded = false }: { embedded?: boolean } =
       setInfo(access ? t('Accès bêta donné à {email} : e-mail de bienvenue envoyé.', { email: r.email }) : t('Accès retiré à {email}.', { email: r.email }))
       await load()
     } catch (e) { setErr((e as ApiError).message) } finally { setBusy(null) }
+  }
+  const markSuspect = async (r: BetaRow, suspect: boolean) => {
+    setBusy(r.user_id); setRowErr(null); setInfo('')
+    try { const res = await setBetaSuspect(r.user_id, suspect); setData(d => d && withRisk(d, r.user_id, res.risk)) }
+    catch (e) { setRowErr({ id: r.user_id, text: (e as ApiError).message }) } finally { setBusy(null) }
+  }
+  const remove = async (r: BetaRow) => {
+    if (!await confirmDialog({
+      title: t('Retirer {email} ?', { email: r.email }),
+      message: t('Son compte Chapote et sa place sur la liste d’attente seront supprimés, sans e-mail.'),
+      confirmLabel: t('Retirer'), danger: true,
+    })) return
+    setBusy(r.user_id); setRowErr(null); setInfo('')
+    try { await removeBetaUser(r.user_id); setData(d => d && withoutRow(d, r.user_id)); setInfo(t('{email} retiré de la liste.', { email: r.email })) }
+    catch (e) {
+      setRowErr({ id: r.user_id, text: notRemovable(e) ? t('Ce compte a d’autres activités : à traiter dans Utilisateurs.') : (e as ApiError).message })
+    } finally { setBusy(null) }
   }
   const notify = async () => {
     if (!data || !await confirmDialog({ message: t('Envoyer l’e-mail d’ouverture à {n} personnes ?', { n: data.stats.to_notify }), confirmLabel: t('Envoyer') })) return
@@ -133,6 +198,8 @@ export default function BetaAdmin({ embedded = false }: { embedded?: boolean } =
           <div className="kpi"><div className="kpi-label">{t('À prévenir à l’ouverture')}</div><div className="kpi-value">{s.to_notify}</div></div>
           {s.unconfirmed != null && <div className="kpi"><div className="kpi-label">{t('Adresses e-mail non confirmées')}</div><div className="kpi-value">{s.unconfirmed}</div>
             <div className="kpi-sub">{t('Comptées à part : les autres chiffres ne comptent que les adresses confirmées.')}</div></div>}
+          {s.suspect != null && <div className="kpi"><div className="kpi-label">{t('Suspects')}</div><div className="kpi-value">{s.suspect}</div>
+            <div className="kpi-sub">{t('Marqués par l’admin ou score de 4 et plus, adresses confirmées ou non.')}</div></div>}
         </> : <Skeleton h={104} n={4} />}
       </div>
 
@@ -222,7 +289,7 @@ export default function BetaAdmin({ embedded = false }: { embedded?: boolean } =
 
       <div className="adm-toolbar">
         <Seg<Only> label={t('Filtre')} value={only} onChange={setOnly}
-             options={[['', t('Tous')], ['waiting', t('En attente')], ['android', t('Android')], ['beta', t('Bêta')]]} />
+             options={[['', t('Tous')], ['waiting', t('En attente')], ['android', t('Android')], ['beta', t('Bêta')], ['suspect', t('Suspects')]]} />
         <div className="adm-toolbar-search">
           <input className="input" style={{ minHeight: 44, fontSize: 15 }} type="search" value={q} onChange={e => setQ(e.target.value)}
                  placeholder={t('E-mail, nom ou pseudo')} aria-label={t('Rechercher')} />
@@ -280,11 +347,22 @@ export default function BetaAdmin({ embedded = false }: { embedded?: boolean } =
                   {r.notify && <span className="chip chip-sm">{t('À prévenir')}{r.notified_at ? ` ✓` : ''}</span>}
                 </div>
                 {r.message && <p className="small" style={{ margin: 0, whiteSpace: 'pre-wrap' }}>« {r.message} »</p>}
+                {r.risk && <RiskDetail risk={r.risk} />}
+                {(r.risk || !granted) && <div className="row" style={{ gap: 8 }}>
+                  {r.risk && (
+                    <button type="button" className="btn btn-sm" disabled={busy === r.user_id} onClick={() => markSuspect(r, !r.risk?.suspect)}>
+                      {r.risk.suspect ? t('Pas suspect') : t('Marquer suspect')}
+                    </button>
+                  )}
+                  {!granted && <button type="button" className="btn btn-sm btn-danger" disabled={busy === r.user_id} onClick={() => remove(r)}>{t('Retirer')}</button>}
+                </div>}
+                {rowErr?.id === r.user_id && <Msg kind="err">{rowErr.text}</Msg>}
               </li>
             )
           })}
         </ul>
       )}
+      {data && <p className="tiny muted" style={{ margin: 0 }}>IP Geolocation by <a href="https://db-ip.com" target="_blank" rel="noopener">DB-IP</a></p>}
     </div>
   )
 }

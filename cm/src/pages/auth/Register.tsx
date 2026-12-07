@@ -3,7 +3,8 @@
 // dans la démo de la page d'accueil. Le compte créé est un compte
 // Chapote (espace perso) valable aussi sur chapote.fr et music.chapote.fr.
 // Anti-robot de l'inscription par e-mail : Turnstile si la config publique donne une clé, champ piège, temps passé sur
-// le formulaire ; Google et Apple n'en ont pas besoin.
+// le formulaire. Google et Apple emportent le jeton Turnstile seulement s'il est déjà prêt : il est noté par l'API,
+// jamais attendu ni bloquant. Chaque création de compte joint le contexte de la page (fuseau, langues).
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { ApiError, getAiPublic, publicConfig, putAiConsent, register, type AiPublic } from '../../api'
@@ -21,7 +22,7 @@ import { t } from '../../i18n'
 import '../../launch.css'
 import { track } from '../../analytics'
 import { turnstileSiteKey } from '../../core/sso.ts'
-import { needsConfigReload, needsWidgetReset, readyToSend, signupGuard, signupRefusal } from './register-logic'
+import { browserLocale, needsConfigReload, needsWidgetReset, pageContext, readyToSend, signupGuard, signupRefusal } from './register-logic'
 import { useTurnstile } from './turnstile'
 
 const EMAIL_OK = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/
@@ -47,6 +48,13 @@ export default function Register() {
   useEffect(loadSiteKey, [loadSiteKey])
   const [waiting, setWaiting] = useState(false)
   const { box: captchaBox, token: captchaToken, failed: captchaFailed, reset: resetCaptcha } = useTurnstile(siteKey, 'cm-signup')
+  const [context] = useState(() => pageContext('register', browserLocale()))
+  // Un jeton ne se vérifie qu'une fois : emporté par Google ou Apple, il laisse place à un nouveau défi pour l'e-mail.
+  const ssoToken = () => {
+    const token = captchaToken
+    if (token) resetCaptcha()
+    return token
+  }
   // Accord IA : case SÉPARÉE, facultative, non cochée (docs/CM_MCP.md §3). Seulement si la fonction est proposée,
   // et jamais pendant la bêta privée : sur la liste d'attente, l'assistant n'est pas utilisable (demandé plus tard,
   // dans Réglages ou dans le chat).
@@ -60,7 +68,8 @@ export default function Register() {
   const ssoSignedUp = (methode: 'google' | 'apple') => async (r: unknown) => {
     markNewAccount(); track('inscription_terminee', { methode }); await saveAi(); return done(r)
   }
-  const googleSignup = googleClientId && <GoogleButton clientId={googleClientId} onResult={ssoSignedUp('google')} text="signup_with" />
+  const googleSignup = googleClientId && <GoogleButton clientId={googleClientId} onResult={ssoSignedUp('google')} text="signup_with"
+    context={context} turnstileToken={ssoToken} />
 
   const submit = async (e: FormEvent) => {
     e.preventDefault(); setErr(''); setWaiting(false)
@@ -71,7 +80,7 @@ export default function Register() {
     const sentToken = captchaToken
     setBusy(true)
     try {
-      const res = await register(email.trim().split('@')[0], email.trim(), password, signupGuard(sentToken, website, startedAt, Date.now()))
+      const res = await register(email.trim().split('@')[0], email.trim(), password, signupGuard(sentToken, website, startedAt, Date.now(), context))
       markNewAccount()
       track('inscription_terminee', { methode: 'email' })
       await saveAi()
@@ -120,7 +129,8 @@ export default function Register() {
               {appleWebClientId ? (
                 <div className="col" style={{ gap: 10 }}>
                   {googleSignup}
-                  <AppleButton clientId={appleWebClientId} signup onResult={ssoSignedUp('apple')} />
+                  <AppleButton clientId={appleWebClientId} signup onResult={ssoSignedUp('apple')}
+                    context={context} turnstileToken={ssoToken} />
                 </div>
               ) : googleSignup}
               <div className="divider">{t('ou avec ton e-mail')}</div>

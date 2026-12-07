@@ -1,5 +1,6 @@
-// Pastilles d'une ligne de la liste d'attente (/admin/utilisateurs/attente) : méthode d'inscription et adresse e-mail
-// confirmée ou non. Libellés en français, traduits à l'affichage.
+// Pastilles d'une ligne de la liste d'attente (/admin/utilisateurs/attente) : méthode d'inscription, adresse e-mail
+// confirmée ou non, risque du relevé anti-fraude. Libellés en français, traduits à l'affichage.
+import type { BetaAdmin, BetaRisk } from '../api'
 
 /** `method` : méthode connue ; `neutral` : valeur que le site ne connaît pas. */
 export type MethodTone = 'method' | 'neutral'
@@ -18,4 +19,96 @@ export function authMethodBadge(source: string | null | undefined): Badge<Method
 export function confirmationBadge(confirmed: boolean | null | undefined): Badge<'ok' | 'warn'> | null {
   if (confirmed == null) return null
   return confirmed ? { label: 'Confirmé', tone: 'ok' } : { label: 'Non confirmé', tone: 'warn' }
+}
+
+// Relevé anti-fraude d'une ligne (`risk` de GET /api/cm/launch/admin) : pastille, raisons en phrases, détail, et mise à
+// jour de la liste après « Suspect » / « Pas suspect » ou « Retirer » sans la recharger.
+
+/** `low` neutre, `watch` orange, `suspect` rouge ; `neutral` : niveau inconnu, ou score suspect démenti par l'admin. */
+export type RiskTone = 'low' | 'watch' | 'suspect' | 'neutral'
+
+const LEVELS: Record<string, Badge<RiskTone>> = {
+  low: { label: 'Risque faible', tone: 'low' },
+  watch: { label: 'À surveiller', tone: 'watch' },
+}
+
+/** Pastille du relevé, ou null sans relevé (« Pas de relevé »). Le marquage de l'admin prime sur le score. */
+export function riskBadge(risk: Pick<BetaRisk, 'level' | 'suspect'> | null | undefined): Badge<RiskTone> | null {
+  if (!risk) return null
+  if (risk.suspect) return { label: 'Suspect', tone: 'suspect' }
+  if (risk.level === 'suspect') return { label: 'Pas suspect', tone: 'neutral' }
+  return LEVELS[risk.level] ?? { label: 'Risque inconnu', tone: 'neutral' }
+}
+
+const REASONS: Record<string, string> = {
+  guard_would_reject: 'La protection anti-robot aurait refusé l’inscription (champ piège rempli, formulaire envoyé trop vite ou vérification refusée).',
+  unprotected_client: 'Inscription depuis un client sans protection anti-robot (pas de champ piège ou pas de chrono).',
+  no_captcha: 'Aucune vérification anti-robot réussie (jeton absent ou vérification non configurée).',
+  disposable_email: 'Adresse e-mail jetable.',
+  same_subnet: 'D’autres comptes créés depuis le même réseau en 24 h.',
+  burst: 'Un autre compte créé dans les 2 minutes.',
+  geo_mismatch: 'Le pays de l’adresse IP ne correspond pas au fuseau horaire de l’appareil.',
+  automation_ua: 'Navigateur absent ou automatisé (robot, script).',
+}
+
+/** Une raison du score : `known` faux pour un code que le site ne connaît pas, affiché tel quel (sans traduction). */
+export interface RiskReason { label: string; points: number; known: boolean }
+
+/** Raisons du score, les plus lourdes d'abord. */
+export function riskReasons(reasons: readonly { code: string; points: number }[] | null | undefined): RiskReason[] {
+  return (reasons ?? [])
+    .map(r => REASONS[r.code] ? { label: REASONS[r.code], points: r.points, known: true } : { label: r.code, points: r.points, known: false })
+    .sort((a, b) => b.points - a.points)
+}
+
+const CAPTCHA: Record<string, string> = {
+  verified: 'Vérifié', failed: 'Refusé (en observation)', absent: 'Absent', unconfigured: 'Non configuré',
+}
+const DEVICES: Record<string, string> = { app: 'Application', mobile: 'Téléphone', tablet: 'Tablette', desktop: 'Ordinateur' }
+const ORIGINS: Record<string, string> = { register: 'Page d’inscription', login: 'Page de connexion', mobile: 'Application mobile' }
+const RISK_METHODS: Record<string, string> = { email: 'E-mail', google: 'Google', apple: 'Apple' }
+
+/** Libellé à traduire (`known`) ou valeur brute de l'API, affichée telle quelle. */
+export interface Shown { label: string; known: boolean }
+const shown = (table: Record<string, string>, v: string | null | undefined): Shown | null =>
+  !v ? null : table[v] ? { label: table[v], known: true } : { label: v, known: false }
+
+export const captchaLabel = (v: string | null | undefined) => shown(CAPTCHA, v)
+export const deviceLabel = (v: string | null | undefined) => shown(DEVICES, v)
+export const originLabel = (v: string | null | undefined) => shown(ORIGINS, v)
+export const riskMethodLabel = (v: string | null | undefined) => shown(RISK_METHODS, v)
+
+/** « Paris, France » : nom du pays dans la langue du site (code ISO à défaut), ville si la base la donne. */
+export function placeLabel(country: string | null | undefined, city: string | null | undefined, lang: string): string | null {
+  let name = country ? country.toUpperCase() : ''
+  if (country) {
+    try { name = new Intl.DisplayNames([lang], { type: 'region' }).of(country.toUpperCase()) || name } catch { /* code invalide */ }
+  }
+  return [city, name].filter(Boolean).join(', ') || null
+}
+
+/** Liste après « Suspect » / « Pas suspect » : relevé de la ligne remplacé, chiffre des suspects recalculé. */
+export function withRisk(data: BetaAdmin, userId: number, risk: BetaRisk): BetaAdmin {
+  const before = data.rows.find(r => r.user_id === userId)
+  if (!before) return data
+  const delta = (risk.suspect ? 1 : 0) - (before.risk?.suspect ? 1 : 0)
+  return {
+    ...data,
+    rows: data.rows.map(r => r.user_id === userId ? { ...r, risk } : r),
+    stats: { ...data.stats, ...(data.stats.suspect != null ? { suspect: Math.max(0, data.stats.suspect + delta) } : {}) },
+  }
+}
+
+/** Liste après « Retirer » : ligne enlevée, chiffre des suspects recalculé. */
+export function withoutRow(data: BetaAdmin, userId: number): BetaAdmin {
+  const gone = data.rows.find(r => r.user_id === userId)
+  if (!gone) return data
+  const suspect = data.stats.suspect != null && gone.risk?.suspect ? { suspect: Math.max(0, data.stats.suspect - 1) } : {}
+  return { ...data, rows: data.rows.filter(r => r.user_id !== userId), stats: { ...data.stats, ...suspect } }
+}
+
+/** Refus de « Retirer » : le compte a autre chose que la liste d'attente. */
+export function notRemovable(e: unknown): boolean {
+  const x = e as { status?: number; data?: { code?: unknown } } | null
+  return !!x && x.status === 409 && x.data?.code === 'not_removable'
 }

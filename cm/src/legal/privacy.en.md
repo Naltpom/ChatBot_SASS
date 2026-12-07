@@ -2,7 +2,7 @@
 
 *This is a translation; the French version prevails.*
 
-Last updated: December 6, 2026.
+Last updated: December 7, 2026.
 
 Chapote CM ([cm.chapote.fr](https://cm.chapote.fr)) is Chapote's social media management tool: scheduling and publishing your videos (and, on Threads and Facebook Pages, your images and text posts) on TikTok, YouTube, Instagram, Threads and Facebook, tracking their statistics and comments, and archiving your content in your own Google Drive. It shares the account and infrastructure of [chapote.fr](https://chapote.fr). This policy describes the data processed by Chapote CM, in accordance with the **GDPR** (Regulation (EU) 2016/679) and the French Data Protection Act (loi Informatique et Libertés).
 
@@ -19,13 +19,25 @@ Chapote CM ([cm.chapote.fr](https://cm.chapote.fr)) is Chapote's social media ma
 - **Google Drive connection** (required to publish): email address of the connected Google account, OAuth refresh **token**, identifiers of the folders and files created by Chapote CM.
 - **Published content**: videos, covers, titles, captions, hashtags, publishing settings, scheduled dates, links and identifiers of posts returned by the platforms, history.
 - **Statistics and comments** on the posts of the connected accounts, where the platform allows it.
-- **Technical data**: connection and error logs (without any token or password); when signing up by email on the website, bot verification data (section 5).
+- **Technical data**: connection and error logs (without any token or password); when the account is created, the fraud prevention record (section 3) and bot verification data (section 5).
 
 ## 3. Purposes and legal basis
 
 This data is used **solely** to provide the service requested by the user: signing in, linking their accounts, scheduling and publishing their content, displaying its tracking (status, statistics, comments) and archiving their content in their Drive.
 
-Legal basis: **performance of the contract** (Article 6(1)(b) GDPR) entered into with the user, and the authorization the user gives each platform (TikTok, Google, Meta) themselves when connecting. Technical logs and bot verification (section 5) are based on **legitimate interest** (security of the service, Article 6(1)(f)).
+Legal basis: **performance of the contract** (Article 6(1)(b) GDPR) entered into with the user, and the authorization the user gives each platform (TikTok, Google, Meta) themselves when connecting. Technical logs, sign-up fraud prevention (below) and bot verification (section 5) are based on **legitimate interest** (security of the service, Article 6(1)(f)).
+
+### Sign-up fraud prevention
+
+To spot fake accounts and automated sign-ups, a record is made **once per account**: when it is created (by email, Google or Apple, on Chapote CM, its mobile app, chapote.fr or music.chapote.fr), or, for an account created earlier, when it joins the Chapote CM waiting list. Nothing is recorded on later sign-ins.
+
+- **Data recorded**: sign-up method (email, Google, Apple) and app used; **truncated IP address prefix** (for example 203.0.113.x) and **encrypted fingerprints** of the address and its subnet (computed with a secret key, they make it possible to recognize the same address without keeping it in clear); **country and city** derived from the IP address at the time of the record; **browser** or app identifier (browser, system, device type); preferred **languages** and **time zone** of the device; source page (sign-up, sign-in, app); for Google, how the account was chosen and the Google app used; **result of the bot verification**; **time taken to fill in** the form; a score and its reasons (disposable address, several accounts from the same network, country different from the time zone…). The full IP address is never stored, and no device fingerprint (fonts, screen, graphics rendering…) is computed.
+- **Geolocation**: country and city are read from a database installed on our servers (DB-IP IP to City Lite, [db-ip.com](https://db-ip.com), CC BY 4.0 license): the IP address is not sent to any third party for this.
+- **Purpose**: securing account creation and the waiting list, spotting accounts created by bots or in bulk.
+- **Legal basis**: **legitimate interest** (security of the service and fraud prevention, Article 6(1)(f) GDPR). The time zone and languages are read from your browser or device without prior consent, as this reading serves only to secure the sign-up (Article 82 of the French Data Protection Act).
+- **No automated decision**: the score is only an indicator. No account is refused, blocked or deleted on its basis: only Chapote's administrator looks at the record and decides, after human review, to mark an account as suspect or to remove it from the waiting list (Article 22 GDPR). The administrator's sign-up notification shows the method, the country and the risk level, never the IP address or the city. The bot verification of email sign-up on the website (section 5) may, for its part, reject a form filled in by a bot or sent too fast: simply try again.
+- **Retention**: **6 months** after the record, then deleted automatically; deleted earlier with the account.
+- **Your rights**: right of **access** to this record and right to **object** (Article 21 GDPR), to be exercised at [rgpd@chapote.fr](mailto:rgpd@chapote.fr) (see also section 9).
 
 ## 4. Google Drive
 
@@ -43,7 +55,7 @@ cm.chapote.fr's use and transfer to any other app of information received from G
 
 Data is transmitted only to the platforms required for what the user requests: **TikTok**, **Google / YouTube** and **Meta (Instagram, Threads, Facebook)** for posts, and **Google Drive** for archiving. No data is sold or rented.
 
-**Bot verification**: email sign-up on the cm.chapote.fr website and the "Give feedback" form without an account are protected by **Cloudflare Turnstile**, a service of **Cloudflare, Inc.** (United States). Your browser sends Cloudflare your **IP address** and **technical characteristics of your browser and device** (headers, connection fingerprint); our servers send it the verification token with your IP address to obtain the result. Purpose: preventing automated sign-ups and submissions; legal basis: **legitimate interest** (security of the service, Article 6(1)(f)). No advertising cookies, no profiling. Cloudflare acts as a processor for this verification, and as a controller to improve its bot detection ([Turnstile Privacy Addendum](https://www.cloudflare.com/turnstile-privacy-policy/)). The transfer to the United States is covered by Cloudflare's certification under the **EU-U.S. Data Privacy Framework** and, failing that, by the European Commission's standard contractual clauses. The mobile app does not use this verification.
+**Bot verification**: the sign-up page of the cm.chapote.fr website (email sign-up; with Google or Apple, the result is attached if it is already ready), account creation in the mobile app and the "Give feedback" form without an account are protected by **Cloudflare Turnstile**, a service of **Cloudflare, Inc.** (United States). Your browser sends Cloudflare your **IP address** and **technical characteristics of your browser and device** (headers, connection fingerprint); our servers send it the verification token with your IP address to obtain the result. Purpose: preventing automated sign-ups and submissions; legal basis: **legitimate interest** (security of the service, Article 6(1)(f)). No advertising cookies, no profiling. Cloudflare acts as a processor for this verification, and as a controller to improve its bot detection ([Turnstile Privacy Addendum](https://www.cloudflare.com/turnstile-privacy-policy/)). The transfer to the United States is covered by Cloudflare's certification under the **EU-U.S. Data Privacy Framework** and, failing that, by the European Commission's standard contractual clauses. In the mobile app, the verification runs in a cm.chapote.fr web page embedded in the app.
 
 ## 6. Hosting and data protection
 
@@ -68,6 +80,7 @@ Data obtained through Google APIs is **never sold**, nor used for advertising or
 - **Videos and covers** on our servers: until all their posts are complete (48 more hours in case of failure, to allow a retry), and no more than 7 days while awaiting archiving in your Drive. Files archived in your Drive belong to you and remain there: you manage them yourself.
 - **Post history**: 12 months.
 - **Collected comments**: no more than 12 months; deleted as soon as the account concerned is disconnected.
+- **Sign-up fraud prevention record** (section 3): 6 months, then deleted automatically; deleted earlier with the account.
 - **Account**: until it is deleted; the associated data is then deleted **within 7 days**, except accounting records (music.chapote.fr orders and subscriptions, kept for 10 years under article L123-22 of the French Commercial Code) and what belongs to another person's team (posts created in their team, accounts connected in their space).
 - **Account created by email from Chapote CM and never confirmed** (waiting list, while Chapote CM is in private beta): if the email address is not confirmed **within 7 days** of signing up and the account has no other activity (team, connected account, post, Drive, purchase or subscription, other sign-in method…), the account and its place on the waiting list are **deleted automatically**, as with "Delete my account". If you have started the waiting list questionnaire, a reminder email with the confirmation link is sent to you **at least 2 days before**.
 

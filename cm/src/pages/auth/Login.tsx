@@ -1,6 +1,8 @@
 // Connexion avec le compte Chapote (le même que chapote.fr et music.chapote.fr) : Google (bouton, et l'encart
 // One Tap qui reconnecte tout seul un habitué), Apple, clé d'accès sans mot de passe (Windows Hello, Touch ID, téléphone),
 // ou e-mail + mot de passe ; puis la vérification en deux étapes si elle est activée (TwoFactor).
+// Google et Apple créent le compte d'une adresse inconnue : le contexte de la page (`origin: 'login'`, fuseau, langues)
+// part avec eux ; pas de Turnstile sur cette page.
 // Session perdue en cours d'usage (session.tsx) : un mot l'explique, et la connexion ramène à la page quittée.
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
@@ -14,6 +16,7 @@ import { passkeysSupported } from '../../webauthn'
 import AuthLayout from './AuthLayout'
 import { PasswordInput } from './fields'
 import { TwoFactor } from './TwoFactor'
+import { browserLocale, pageContext } from './register-logic'
 import { t } from '../../i18n'
 import { track } from '../../analytics'
 
@@ -51,6 +54,7 @@ export default function Login() {
   const [busy, setBusy] = useState(false)
   const [keyBusy, setKeyBusy] = useState(false)
   const [keyErr, setKeyErr] = useState('')
+  const [context] = useState(() => pageContext('login', browserLocale()))
   const suite = window.location.search
 
   const submit = async (e: FormEvent) => {
@@ -83,8 +87,9 @@ export default function Login() {
           {(googleClientId || appleWebClientId || passkeysSupported()) && (
             <>
               <div className="col" style={{ gap: 10 }}>
-                {googleClientId && <GoogleButton clientId={googleClientId} onResult={r => done(r, 'google')} text="continue_with" oneTap />}
-                {appleWebClientId && <AppleButton clientId={appleWebClientId} onResult={r => done(r, 'apple')} />}
+                {googleClientId && <GoogleButton clientId={googleClientId} onResult={r => done(r, 'google')} text="continue_with" oneTap
+                                                     context={context} />}
+                {appleWebClientId && <AppleButton clientId={appleWebClientId} onResult={r => done(r, 'apple')} context={context} />}
                 {passkeysSupported() && (
                   <button type="button" className="btn btn-lg btn-block" disabled={keyBusy} onClick={withKey}>
                     <Icon name="shield" />{keyBusy ? t('Vérification…') : t('Se connecter avec une clé d’accès')}

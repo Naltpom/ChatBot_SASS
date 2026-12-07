@@ -1,6 +1,6 @@
 # Politique de confidentialité – Chapote CM (cm.chapote.fr)
 
-Dernière mise à jour : 6 décembre 2026.
+Dernière mise à jour : 7 décembre 2026.
 
 Chapote CM ([cm.chapote.fr](https://cm.chapote.fr)) est l'outil de gestion des réseaux sociaux de Chapote : programmer et publier ses vidéos (et, sur Threads et les Pages Facebook, ses images et textes) sur TikTok, YouTube, Instagram, Threads et Facebook, suivre leurs statistiques et leurs commentaires, et archiver ses contenus dans son propre Google Drive. Il partage le compte et l'infrastructure de [chapote.fr](https://chapote.fr). Cette politique décrit les données traitées par Chapote CM, conformément au **RGPD** (Règlement (UE) 2016/679) et à la loi Informatique et Libertés.
 
@@ -17,13 +17,25 @@ Chapote CM ([cm.chapote.fr](https://cm.chapote.fr)) est l'outil de gestion des r
 - **Connexion Google Drive** (nécessaire pour publier) : adresse e-mail du compte Google connecté, **jeton OAuth** d'actualisation, identifiants des dossiers et fichiers créés par Chapote CM.
 - **Contenus publiés** : vidéos, couvertures, titres, légendes, hashtags, réglages de publication, dates prévues, liens et identifiants des publications renvoyés par les plateformes, historique.
 - **Statistiques et commentaires** des publications des comptes connectés, lorsque la plateforme le permet.
-- **Données techniques** : journaux de connexion et d'erreurs (sans jeton ni mot de passe) ; à l'inscription par e-mail sur le site, données de la vérification anti-robot (section 5).
+- **Données techniques** : journaux de connexion et d'erreurs (sans jeton ni mot de passe) ; à la création du compte, relevé de prévention de la fraude (section 3) et données de la vérification anti-robot (section 5).
 
 ## 3. Finalités et base légale
 
 Ces données servent **uniquement** à fournir le service demandé par l'utilisateur : se connecter, relier ses comptes, programmer et publier ses contenus, afficher leur suivi (statut, statistiques, commentaires) et archiver ses contenus dans son Drive.
 
-Base légale : **exécution du contrat** (article 6.1.b du RGPD) conclu avec l'utilisateur, et l'autorisation qu'il donne lui-même à chaque plateforme (TikTok, Google, Meta) lors de la connexion. Les journaux techniques et la vérification anti-robot (section 5) reposent sur l'**intérêt légitime** (sécurité du service, article 6.1.f).
+Base légale : **exécution du contrat** (article 6.1.b du RGPD) conclu avec l'utilisateur, et l'autorisation qu'il donne lui-même à chaque plateforme (TikTok, Google, Meta) lors de la connexion. Les journaux techniques, la prévention de la fraude à l'inscription (ci-dessous) et la vérification anti-robot (section 5) reposent sur l'**intérêt légitime** (sécurité du service, article 6.1.f).
+
+### Prévention de la fraude à l'inscription
+
+Pour repérer les faux comptes et les inscriptions automatisées, un relevé est fait **une seule fois par compte** : à sa création (par e-mail, Google ou Apple, sur Chapote CM, son application mobile, chapote.fr ou music.chapote.fr), ou, pour un compte créé plus tôt, à son arrivée sur la liste d'attente de Chapote CM. Rien n'est relevé aux connexions suivantes.
+
+- **Données relevées** : méthode d'inscription (e-mail, Google, Apple) et application utilisée ; **préfixe tronqué de l'adresse IP** (par exemple 203.0.113.x) et **empreintes chiffrées** de l'adresse et de son sous-réseau (calculées avec une clé secrète, elles permettent de reconnaître une même adresse sans la conserver en clair) ; **pays et ville** déduits de l'adresse IP au moment du relevé ; identifiant du **navigateur** ou de l'application (navigateur, système, type d'appareil) ; **langues** préférées et **fuseau horaire** de l'appareil ; page d'origine (inscription, connexion, application) ; pour Google, la façon dont le compte a été choisi et l'application Google utilisée ; **résultat de la vérification anti-robot** ; **délai de saisie** du formulaire ; un score et ses raisons (adresse jetable, plusieurs comptes depuis le même réseau, pays différent du fuseau horaire…). L'adresse IP complète n'est jamais enregistrée, et aucune empreinte de l'appareil (polices, écran, rendu graphique…) n'est calculée.
+- **Géolocalisation** : pays et ville sont lus dans une base installée sur nos serveurs (DB-IP IP to City Lite, [db-ip.com](https://db-ip.com), licence CC BY 4.0) : l'adresse IP n'est envoyée à aucun tiers pour cela.
+- **Finalité** : sécuriser la création de compte et la liste d'attente, repérer les comptes créés par des robots ou en série.
+- **Base légale** : **intérêt légitime** (sécurité du service et prévention de la fraude, article 6.1.f du RGPD). Le fuseau horaire et les langues sont lus dans votre navigateur ou votre appareil sans consentement préalable, car cette lecture sert uniquement à sécuriser l'inscription (article 82 de la loi Informatique et Libertés).
+- **Pas de décision automatique** : le score est un simple repère. Aucun compte n'est refusé, bloqué ou supprimé sur sa base : seul l'administrateur de Chapote consulte le relevé et décide, après vérification humaine, de marquer un compte comme suspect ou de le retirer de la liste d'attente (article 22 du RGPD). Sa notification d'inscription indique la méthode, le pays et le niveau de risque, jamais l'adresse IP ni la ville. La vérification anti-robot de l'inscription par e-mail sur le site (section 5) peut, elle, refuser un formulaire rempli par un robot ou envoyé trop vite : il suffit alors de réessayer.
+- **Durée** : **6 mois** après le relevé, puis suppression automatique ; supprimé plus tôt avec le compte.
+- **Vos droits** : droit d'**accès** à ce relevé et droit d'**opposition** (article 21 du RGPD), à exercer à [rgpd@chapote.fr](mailto:rgpd@chapote.fr) (voir aussi la section 9).
 
 ## 4. Google Drive
 
@@ -41,7 +53,7 @@ L'utilisation et le transfert vers toute autre application des informations reç
 
 Les données ne sont transmises qu'aux plateformes nécessaires à ce que l'utilisateur demande : **TikTok**, **Google / YouTube** et **Meta (Instagram, Threads, Facebook)** pour les publications, et **Google Drive** pour l'archivage. Aucune donnée n'est vendue ni louée.
 
-**Vérification anti-robot** : l'inscription par e-mail sur le site cm.chapote.fr et le formulaire « Donner mon avis » sans compte sont protégés par **Cloudflare Turnstile**, service de **Cloudflare, Inc.** (États-Unis). Votre navigateur transmet à Cloudflare votre **adresse IP** et des **caractéristiques techniques de votre navigateur et de votre appareil** (en-têtes, empreinte de connexion) ; nos serveurs lui envoient le jeton de vérification avec votre adresse IP pour en obtenir le résultat. Finalité : empêcher les inscriptions et les envois automatisés ; base légale : **intérêt légitime** (sécurité du service, article 6.1.f). Aucun cookie publicitaire, aucun profilage. Cloudflare agit en sous-traitant pour cette vérification, et en responsable de traitement pour améliorer sa détection des robots ([Turnstile Privacy Addendum](https://www.cloudflare.com/turnstile-privacy-policy/)). Le transfert vers les États-Unis est encadré par l'adhésion de Cloudflare au **cadre de protection des données UE–États-Unis** (Data Privacy Framework) et, à défaut, par les clauses contractuelles types de la Commission européenne. L'application mobile n'utilise pas cette vérification.
+**Vérification anti-robot** : la page d'inscription du site cm.chapote.fr (inscription par e-mail ; avec Google ou Apple, le résultat est joint s'il est déjà prêt), la création de compte dans l'application mobile et le formulaire « Donner mon avis » sans compte sont protégés par **Cloudflare Turnstile**, service de **Cloudflare, Inc.** (États-Unis). Votre navigateur transmet à Cloudflare votre **adresse IP** et des **caractéristiques techniques de votre navigateur et de votre appareil** (en-têtes, empreinte de connexion) ; nos serveurs lui envoient le jeton de vérification avec votre adresse IP pour en obtenir le résultat. Finalité : empêcher les inscriptions et les envois automatisés ; base légale : **intérêt légitime** (sécurité du service, article 6.1.f). Aucun cookie publicitaire, aucun profilage. Cloudflare agit en sous-traitant pour cette vérification, et en responsable de traitement pour améliorer sa détection des robots ([Turnstile Privacy Addendum](https://www.cloudflare.com/turnstile-privacy-policy/)). Le transfert vers les États-Unis est encadré par l'adhésion de Cloudflare au **cadre de protection des données UE–États-Unis** (Data Privacy Framework) et, à défaut, par les clauses contractuelles types de la Commission européenne. Dans l'application mobile, la vérification se fait dans une page web de cm.chapote.fr intégrée à l'application.
 
 ## 6. Hébergement et protection des données
 
@@ -66,6 +78,7 @@ Les données obtenues via les API Google ne sont **jamais vendues**, ni utilisé
 - **Vidéos et couvertures** sur nos serveurs : jusqu'à la fin de toutes leurs publications (48 heures de plus en cas d'échec, pour pouvoir réessayer), et 7 jours au plus en attendant leur archivage dans votre Drive. Les fichiers archivés dans votre Drive vous appartiennent et y restent : vous les gérez vous-même.
 - **Historique des publications** : 12 mois.
 - **Commentaires relevés** : 12 mois au plus ; supprimés dès la déconnexion du compte concerné.
+- **Relevé de prévention de la fraude à l'inscription** (section 3) : 6 mois, puis supprimé automatiquement ; supprimé plus tôt avec le compte.
 - **Compte** : jusqu'à sa suppression ; les données associées sont alors supprimées **sous 7 jours**, sauf les pièces comptables (commandes et abonnements music.chapote.fr, gardés 10 ans, article L123-22 du Code de commerce) et ce qui appartient à l'équipe d'une autre personne (publications créées dans son équipe, comptes connectés dans son espace).
 - **Compte créé par e-mail depuis Chapote CM et jamais confirmé** (liste d'attente, tant que Chapote CM est en bêta privée) : si l'adresse n'est pas confirmée **dans les 7 jours** qui suivent l'inscription et que le compte n'a aucune autre activité (équipe, compte connecté, publication, Drive, achat ou abonnement, autre moyen de connexion…), le compte et sa place sur la liste d'attente sont **supprimés automatiquement**, comme par « Supprimer mon compte ». Si vous avez commencé le questionnaire de la liste d'attente, un e-mail de rappel avec le lien de confirmation vous est envoyé **au moins 2 jours avant**.
 
