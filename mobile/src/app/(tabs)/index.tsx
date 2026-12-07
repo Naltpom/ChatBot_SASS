@@ -38,6 +38,7 @@ import { useAppsOpening } from '../../features/apps/prefs'
 import { launcherCurrentApp } from '../../core/apps.ts'
 
 const STATUS_KEY = 'planning-status'
+const RowGap = () => <View style={{ height: space.sm }} />
 
 const longDay = (k: string) => fromKey(k).toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'long' })
 
@@ -269,7 +270,7 @@ function PlanningScreen() {
             : <Animated.View style={face}><PlanEntry g={r.g} forecast={showFc} group={groupOf(r.g.items, groups)} onPress={() => open(r.g)} onMenu={menu.menuFor(r.g)} /></Animated.View>}
           ListHeaderComponent={header}
           ListEmptyComponent={empty}
-          ItemSeparatorComponent={() => <View style={{ height: space.sm }} />}
+          ItemSeparatorComponent={RowGap}
           contentContainerStyle={{ flexGrow: 1, padding: space.lg, paddingBottom: 48 + bannerInset, width: '100%', maxWidth: 820, alignSelf: 'center' }}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"

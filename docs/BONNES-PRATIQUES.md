@@ -315,8 +315,10 @@ pendant le chargement ; état local d'une cellule en `useRecyclingState(…, [id
 dans l'écran et rangé par id s'il doit survivre à la sortie de la cellule (réponse en cours : `useCommentDrafts` de
 `mobile/src/features/insights/CommentCard.tsx`) ; jamais de `key` posée dans `renderItem`, qui démonte la cellule au
 lieu de la recycler. `gap` du conteneur ignoré : espacement par marge ou padding de la cellule (grille à deux colonnes :
-padding du côté intérieur de chaque colonne), séparateur par `CellDivider` dans la cellule (même hauteur sur la
-dernière ligne). Liste dans une feuille qui suit la hauteur de son contenu : `style={{ flex: -1 }}` (FlashList pose
+padding du côté intérieur de chaque colonne), ou par `ItemSeparatorComponent`. Trait d'un pixel entre les lignes :
+`CellDivider` dans la cellule (même hauteur sur la dernière ligne), jamais en `ItemSeparatorComponent` : FlashList garde
+la mesure d'une cellule dont la hauteur change d'un pixel physique ou moins (`areDimensionsEqual`), et le trait ajouté à
+l'ancienne dernière ligne quand la page suivante arrive décalerait les cellules d'après. Liste dans une feuille qui suit la hauteur de son contenu : `style={{ flex: -1 }}` (FlashList pose
 `flex: 1` sur sa vue), avec un `minHeight` si la feuille peut se remplir.
 
 Faux positif prouvé du React Compiler sur un appel impur exécuté seulement dans un gestionnaire : fonction de module

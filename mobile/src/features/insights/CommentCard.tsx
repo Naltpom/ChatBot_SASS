@@ -34,15 +34,13 @@ export function useCommentDrafts() {
   return useState(newDraftStore)[0]
 }
 
-export function CommentCard({ c, onChanged, canEdit, template, drafts: listDrafts }:
-  { c: Comment; onChanged: (c: Comment | null) => void; canEdit: boolean; template?: string; drafts?: CommentDraftStore }) {
+export function CommentCard({ c, onChanged, canEdit, template, drafts }:
+  { c: Comment; onChanged: (c: Comment | null) => void; canEdit: boolean; template?: string; drafts: CommentDraftStore }) {
   const { c: col } = useTheme()
   const { orgOf } = useSession()
   const org = orgOf(c.platform, c.account_id)
   // Carte recyclée par la liste : elle reprend la réponse en cours du commentaire qu'elle affiche, et une action qui se
   // termine après un changement de commentaire n'écrit que dans la réponse du sien.
-  const ownDrafts = useCommentDrafts()
-  const drafts = listDrafts ?? ownDrafts
   const [draft, setDraft] = useRecyclingState(() => drafts.get(c.id), [c.id])
   const { mode, text, busy, err } = draft
   const [menu, setMenu] = useRecyclingState(false, [c.id])
