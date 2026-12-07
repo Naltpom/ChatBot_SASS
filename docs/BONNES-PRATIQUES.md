@@ -304,8 +304,7 @@ Animation (app) : Reanimated, `useSharedValue` lu par `useAnimatedStyle` ; `.get
 se jouent quel que soit le réglage système de mouvement réduit. Ressort : `mass` explicite (un ressort
 `bounciness`/`speed` se convertit par les formules de `SpringConfig.js` de react-native). Fin d'animation : le rappel
 appelle le code JS par `scheduleOnRN` de react-native-worklets, sans tester `finished`. Boucle `withRepeat(…, -1)` d'un
-composant qui reste monté : arrêtée par `cancelAnimation` à la fin de son usage ; le nettoyage de l'effet annule les
-animations.
+composant qui reste monté : arrêtée par `cancelAnimation` à la fin de son usage et dans le nettoyage de son effet.
 
 Faux positif prouvé du React Compiler sur un appel impur exécuté seulement dans un gestionnaire : fonction de module
 appelée dans ce gestionnaire, jamais au rendu. Ne s'étend pas à une lecture au rendu : la fonction de module la
