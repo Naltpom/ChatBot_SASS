@@ -63,7 +63,8 @@ export function PostLightbox({ slides, start = 0, label, onClose }: { slides: re
           const look = slideView(s, i, index, null).look
           return (
             <div key={i} className="pv-lightbox-slide" data-index={i}>
-              {look === 'image' ? <img src={s.src ?? undefined} alt={s.alt} loading={Math.abs(i - start) > 1 ? 'lazy' : undefined} />
+              {look === 'image' ? <img src={s.src ?? undefined} alt={s.alt} loading={Math.abs(i - start) > 1 ? 'lazy' : undefined}
+                                          fetchPriority={i === start ? 'high' : 'low'} />
                 : look === 'video' ? <video src={s.src ?? undefined} controls playsInline preload="metadata" aria-label={s.alt} />
                 : look === 'video-icon' ? <span className="pv-audio-icon" aria-hidden="true"><Icon name="video" size={48} /></span>
                 : <p className="pv-missing">{t('Fichier plus disponible')}</p>}

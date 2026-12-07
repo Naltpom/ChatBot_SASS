@@ -36,7 +36,7 @@ function ExternalPreview({ video, platform, text }: { video: VideoItem | undefin
   if (look.look === 'text') return <article className="pv-post"><p className="pv-text pv-clamp">{look.excerpt}</p></article>
   const ratio = look.look === 'video' ? 9 / 16 : 1
   const inner = look.look !== 'logo' && video?.thumbnail_url
-    ? <img src={video.thumbnail_url} alt="" />
+    ? <img src={video.thumbnail_url} alt="" fetchPriority="high" />
     : platform && <span className="pv-audio-icon"><PlatformLogo platform={platform} size={36} /></span>
   return (
     <div className="pv-frame" style={{ '--pv-ratio': ratio } as CSSProperties}>

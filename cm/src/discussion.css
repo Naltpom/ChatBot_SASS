@@ -7,7 +7,7 @@
 .dc-avatar { width: 30px; height: 30px; flex: none; border-radius: 50%; display: grid; place-items: center;
   background: var(--primary); color: var(--on-primary); font-weight: 700; font-size: 14px; }
 .dc-avatar.ghost { visibility: hidden; }
-.dc-bubble { max-width: min(86%, 460px); padding: 10px 14px; border-radius: 18px; font-size: 15.5px; line-height: 1.45;
+.dc-bubble { max-width: 88%; padding: 10px 14px; border-radius: 18px; font-size: 15.5px; line-height: 1.45;
   background: var(--surface-2); color: var(--text); overflow-wrap: anywhere; }
 .dc-row.bot .dc-bubble { border-bottom-left-radius: 6px; }
 .dc-row.me .dc-bubble { background: var(--primary); color: var(--on-primary); border-bottom-right-radius: 6px; }
@@ -15,9 +15,9 @@
 .dc-bubble p { margin: 0; }
 .dc-bubble p + p { margin-top: 6px; }
 .dc-bubble.wide { max-width: min(92%, 520px); width: 100%; }
-.dc-card { background: var(--surface); border: 1px solid var(--border); border-radius: 18px; padding: 14px;
-  display: flex; flex-direction: column; gap: 12px; margin-inline-start: 38px; }
-.dc-actions { display: flex; flex-direction: column; gap: 10px; padding: 4px 0 8px 38px; }
+.dc-card { background: var(--surface); border: 1px solid var(--border); border-radius: 18px; padding: 14px; padding-inline-start: 0;
+  display: flex; flex-direction: column; gap: 12px; }
+.dc-actions { display: flex; flex-direction: column; gap: 10px; padding: 4px 0 8px; }
 .dc-chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .dc-chip { min-height: 44px; padding: 8px 16px; border-radius: 999px; border: 1.5px solid var(--primary); background: var(--surface);
   color: var(--primary); font-weight: 600; font-size: 14.5px; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; }
@@ -40,9 +40,10 @@
 .dc-switch { display: flex; gap: 12px; align-items: center; justify-content: space-between; cursor: pointer; }
 .dc-switch input { width: 22px; height: 22px; flex: none; accent-color: var(--primary); }
 .dc-foot { display: flex; justify-content: center; padding-top: 12px; }
-@media (max-width: 480px) {
-  .dc-card, .dc-actions { margin-inline-start: 0; padding-inline-start: 0; }
-  .dc-bubble { max-width: 88%; }
+@container zone (width > 386px) {
+  .dc-card { margin-inline-start: 38px; padding-inline-start: 14px; }
+  .dc-actions { padding-inline-start: 38px; }
+  .dc-bubble { max-width: min(86%, 460px); }
 }
 @media (prefers-reduced-motion: reduce) { .dc-typing span { animation: none; opacity: .6; } }
 .dc-actions .dc-card { margin-inline-start: 0; }
