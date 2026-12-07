@@ -1,0 +1,108 @@
+# Chain : briques de Clip Maker
+
+Suite de [CM_CHAIN.md](CM_CHAIN.md) (registre des briques, moteur, bus d'événements) et de
+[PROTO_CUT.md](PROTO_CUT.md) (projets, « Projets lancés par une automatisation », « Événements des projets »). Code :
+`api/src/services/bricks/clip.py` (déclarations), `api/src/services/bricks/_clip_start.py` (lancer),
+`api/src/services/bricks/_clip_wait.py` (attendre), `api/src/protocut/jobs.py` (démarrage d'un projet, empreinte,
+tiroir), `api/src/protocut/notify.py` (événements `clip.job.*`), `api/src/services/cm_chain_hooks.py` (mode signé
+exigé), `api/src/services/cm_bricks.py` (`Reason.CLIP_BLOCKED`) ; textes des raisons : `shared/cm-core/chain.ts`.
+
+## 1. Disponibilité
+
+Fournisseur `clip`, toutes les briques en version 1, avec la fonctionnalité `app_clip` en plus de `brick.<clé>`
+(défaut : admins de CM). Chain Maker n'est ouvert qu'aux admins de CM : une autre personne reçoit 403
+`chain_forbidden` sur ses routes. Un admin de CM dont l'app Clip est coupée ne voit aucune brique `clip.*` dans
+`GET /chain/catalog`, l'enregistrement d'une automatisation qui en cite une rend 422 `brick_unavailable`, et une
+automatisation déjà enregistrée qui en joue une s'arrête en `skipped brick_cut:<clé>`.
+
+## 2. Lancer Clip Maker (`clip.job.start`)
+
+Action, effet `external`, coût `{clip_job: 1, claude_eur: 1}` (estimation). Paramètres :
+
+| paramètre | valeurs |
+|---|---|
+| `url` | lien de la vidéo, 2 000 caractères au plus (`{{hook.video_url}}` d'un webhook signé) |
+| `review` | `with` (défaut) : le projet s'arrête sur « Moments à valider » ; `without` : rendu sans arrêt |
+| `clips` | 0 à 15, 0 = auto |
+| `instructions` | consignes pour la sélection, 1 000 caractères au plus |
+
+Contrôles dans l'ordre, le premier qui refuse donne le résultat :
+1. adresse jugée sans réseau (`safe_fetch.check_download_url`) : `failed url_refused:<scheme|credentials|url|
+   not_public>` ;
+2. projet de la personne déjà créé par cette étape (`job.chain.ref` = `chain/<règle>/<exécution>/<chemin>`) : `ok`
+   avec ce projet, rien de relancé (étape rejouée, reprise) ;
+3. plafonds par personne, sous `pg_advisory_xact_lock` (classe « cClp », personne) dans une session à part :
+   `CHAIN_JOBS_DAY_MAX` = 10 projets automatiques par jour de Paris, `UNREVIEWED_WEEK_MAX` = 10 projets sans
+   relecture sur 7 jours glissants ; au-delà : `skipped quota` avec le message, rien de créé. Sinon une réservation
+   immuable `clip.job.reserved` est écrite dans cm_events (tiroir de la personne, clé d'unicité
+   `clip_job:<référence>`, `data` : `rule_id`, `run_id`, `ref`, `review`) et validée ; l'étape rejouée retrouve la
+   sienne ;
+4. résolution DNS hors de toute transaction (`safe_fetch.resolve_public_ip`) : `failed url_refused:<not_public|
+   unresolvable|…>`, réservation retirée (`cm_events.withdraw`) ;
+5. `protocut.jobs.start` : projet de la personne de la règle, options des réglages de Clip Maker avec `review`,
+   `clips` et `instructions`, bloc `chain = {rule_id, run_id, org_id, ref}` ; une erreur retire la réservation.
+
+Sorties : `job.id` (type `clip_job` : empreinte entière de l'id du projet, `jobs.subject_id`), `job.key` (id texte),
+`job.url` (page du projet dans Clip Maker), `review`. Objet produit `("clip_job", job.id)`. Les réservations sont
+purgées avec cm_events (8 jours), ce qui couvre la fenêtre de 7 jours.
+
+## 3. Attendre les clips prêts (`clip.job.wait`)
+
+Action sans effet. Paramètres : `job` (variable `clip_job`, par exemple `{{steps.1.job.id}}`), `minutes` (défaut 360,
+10 à 10 080). Le projet est relu dans `job.json` à chaque passage :
+
+| état du projet | résultat |
+|---|---|
+| en file, en cours, interrompu (repris tout seul), à valider | `waiting`, prochaine lecture dans 60 s au plus |
+| terminé | `ok`, sorties `clips` (clips rendus seulement : `{job_id, clip_id, title, score, duration}`) et `count` |
+| en erreur (relais du PC éteint…) | `failed clip_blocked:<message>`, sans attendre le délai |
+| supprimé pendant l'attente | `skipped removed` |
+| introuvable au premier passage, ou d'une autre personne | `skipped not_found` |
+| délai écoulé | `skipped timeout`, et une notification « chain » à la personne de la règle (ref `chain:<règle>:clip_timeout:<exécution>` : une seule par exécution) |
+
+L'exécution reprend au tick qui suit la lecture suivante : 2 min au plus après le passage du projet à « terminé ».
+L'essai lit le projet tel qu'il est, sans attendre ni prévenir. Les clips se parcourent ensuite par
+`chain.flow.for_each` (`{{steps.2.clips}}`) ; un refus sur un élément arrête la boucle (règle générale du moteur).
+
+## 4. Déclencheurs
+
+`clip.job.review` (moments à valider), `clip.job.done` (clips prêts), `clip.job.blocked` (projet bloqué) : source
+`Outbox`, lignes de cm_events écrites par `protocut.notify` une fois par passage d'un projet (PROTO_CUT.md,
+« Événements des projets »). Un événement ne vaut que dans son tiroir : celui de l'automatisation qui a lancé le
+projet, sinon celui de sa programmation automatique, sinon la personne propriétaire.
+
+Paramètres : `origin` (`any` par défaut, `automation` : projets lancés par une automatisation, `manual` : lancés à la
+main ; lu dans le projet, un projet effacé ne passe que `any`) ; `min_count` pour `clip.job.done` (au moins N clips
+rendus).
+
+Sorties : `job.id` (`clip_job`), `job.key`, `job.title`, `job.url`, `count` (moments proposés pour `review`, clips
+rendus sinon) ; `clips` pour `done` (même forme que la sortie de `clip.job.wait`) ; `job.error` pour `blocked`.
+
+**Anti-boucle** : le sujet de l'événement est `("clip_job", job.id)`, l'objet que `clip.job.start` produit ; un
+événement d'un projet lancé par la règle R ne déclenche jamais R, il peut déclencher les autres règles du tiroir.
+
+## 5. Webhook entrant
+
+Une automatisation dont une étape (sous-étapes comprises) a un coût `clip_job` n'accepte que le mode signé, comme
+une automatisation qui publie : 422 `signed_required` à la création du webhook en mode jeton, au passage en jeton,
+et à la réception d'un appel en mode jeton (`cm_chain_hooks.publishes`). Le lien d'une vidéo (`video_url`) n'est de
+toute façon accepté qu'en mode signé.
+
+## 6. Raisons
+
+| raison | sens |
+|---|---|
+| `url_refused:<raison>` | lien refusé avant tout téléchargement |
+| `quota` | plafond du jour ou des projets sans relecture atteint |
+| `clip_blocked:<message>` | projet en erreur dans Clip Maker (« projet Clip Maker bloqué ») |
+| `removed` | projet supprimé pendant l'attente |
+| `not_found` | projet introuvable ou d'une autre personne |
+| `timeout` | délai d'attente dépassé (« délai ») |
+| `brick_cut:<clé>` | app Clip coupée pour la personne |
+
+## 7. Tests
+
+`api/tests/test_cm_chain_clip.py` (projet lancé depuis un webhook, étape rejouée, attente, déclencheurs et
+anti-boucle, sans relecture) et `api/tests/test_cm_chain_clip_guards.py` (plafonds, liens refusés, projet bloqué,
+supprimé ou d'une autre personne, délai, mode jeton, accès) : vraie base, catalogue réel, processus de travail, DNS
+et notifications simulés.

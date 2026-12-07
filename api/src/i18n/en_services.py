@@ -269,6 +269,8 @@ EN = {
     "Elle a échoué plusieurs fois de suite. Ouvrez son journal pour voir ce qui s'est passé.":
         "It failed several times in a row. Open its log to see what happened.",
     "Automatisation « {} »": "Automation “{}”",
+    "Les clips du projet Clip Maker n'étaient pas prêts dans le délai : l'automatisation s'est arrêtée.":
+        "The Clip Maker clips were not ready in time: the automation stopped.",
 
     # ---- tiktok_service.py (messages internes) et tiktok_jobs.py
     "Lien d'envoi TikTok expiré": "TikTok upload link expired",

@@ -31,7 +31,8 @@ compris en lecture. Hors du tiroir : 404 `rule_not_found`.
   (sha256), le secret chiffré (`crypto.encrypt_secret`). Un secret est tiré même en mode jeton.
 - Régénérer (`rotate`) tire un nouveau jeton et un nouveau secret : l'ancien jeton est refusé aussitôt.
 - `mode` : `token` ou `signed`, sinon 422 `mode`. Une automatisation dont une étape (sous-étapes comprises) a l'effet
-  `publish` n'accepte que `signed` : 422 `signed_required` à la création et au passage en `token`.
+  `publish` n'accepte que `signed` : 422 `signed_required` à la création et au passage en `token`. Il en va de même
+  d'une étape dont le coût compte `clip_job` (lancement d'un projet Clip Maker, appels de Claude payants).
 - Création : 422 `hook_trigger` si le déclencheur n'est pas `chain.hook.received` ; 409 `hook_exists` s'il y a déjà
   un webhook.
 - `ENCRYPTION_KEY` perdue : le secret est indéchiffrable, tout appel signé est refusé (401) ; régénérer.

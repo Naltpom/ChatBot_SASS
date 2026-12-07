@@ -120,6 +120,7 @@ class Reason(StrEnum):
     PRIVATE_REPLY_EXPIRED = "private_reply_expired"
     PLATFORM_REFUSED = "platform_refused"
     SEND_UNCERTAIN = "send_uncertain"
+    CLIP_BLOCKED = "clip_blocked"
 
 
 @dataclass(frozen=True)
