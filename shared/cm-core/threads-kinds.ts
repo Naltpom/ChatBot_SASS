@@ -40,6 +40,12 @@ export function threadsKindLimits(config: {
   }
 }
 
+/** Longueur d'un choix de sondage comptée par Threads : ses octets UTF-8 (é et à comptent 2, ’ compte 3, un emoji 4 ou
+ *  plus), alors que le texte d'un post se compte en caractères (threadsLength). */
+export function threadsPollChoiceLength(choice: string): number {
+  return new TextEncoder().encode(choice).length
+}
+
 /** Saisie d'une nature texte : `text` est la question, le texte affiché ou le premier post selon la nature. */
 export interface ThreadsKindInput {
   text: string
@@ -55,7 +61,7 @@ export const THREADS_KIND_PROBLEM_TEXT = {
   question_too_long: 'Question trop longue ({max} caractères au plus, un emoji compte pour plusieurs).',
   poll_choice_count: 'Un sondage compte de {min} à {max} choix.',
   poll_choice_empty: 'Le choix {n} est vide.',
-  poll_choice_too_long: 'Le choix {n} est trop long ({max} caractères au plus, un emoji compte pour plusieurs).',
+  poll_choice_too_long: 'Le choix {n} est trop long ({max} caractères au plus ; les lettres accentuées et la ponctuation typographique (é, à, ’) comptent pour 2 ou 3, un emoji pour 4 ou plus).',
   text_empty: 'Écrivez le texte affiché au-dessus du texte long.',
   text_too_long: 'Texte affiché trop long ({max} caractères au plus, un emoji compte pour plusieurs).',
   long_text_empty: 'Écrivez le texte long.',
@@ -122,7 +128,7 @@ export function threadsKindProblems(kind: PostKind, input: ThreadsKindInput, lim
     const choices = input.choices.map(pyStrip)
     if (choices.length < limits.pollChoicesMin || choices.length > limits.pollChoicesMax) out.push({ code: 'poll_choice_count' })
     each(choices, 'poll_choice_empty', c => !c)
-    each(choices, 'poll_choice_too_long', c => threadsLength(c) > limits.pollChoice)
+    each(choices, 'poll_choice_too_long', c => threadsPollChoiceLength(c) > limits.pollChoice)
   } else if (kind === 'long_text') {
     if (!longText) out.push({ code: 'long_text_empty' })
     else if (threadsLength(longText) > limits.longText) out.push({ code: 'long_text_too_long' })

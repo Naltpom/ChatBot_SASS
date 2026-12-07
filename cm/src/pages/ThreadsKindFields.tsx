@@ -1,7 +1,7 @@
 // Saisie du sondage, du texte long et du fil Threads : la légende (question, texte affiché ou premier post), puis les
 // choix, le texte long ou les suites. Composant contrôlé, logique dans threads-kind-logic.ts.
 import { threadsLength } from '../core/platforms'
-import type { ThreadsKindLimits, ThreadsTextKind } from '../core/threads-kinds'
+import { threadsPollChoiceLength, type ThreadsKindLimits, type ThreadsTextKind } from '../core/threads-kinds'
 import { Icon } from '../components/ui'
 import { num } from '../format'
 import { t } from '../i18n'
@@ -22,8 +22,8 @@ interface Props {
   hint?: string
 }
 
-function Counter({ text, max }: { text: string; max: number }) {
-  const n = threadsLength(text)
+function Counter({ text, max, length = threadsLength }: { text: string; max: number; length?: (s: string) => number }) {
+  const n = length(text)
   return (
     <span className="field-hint" style={{ color: n > max ? 'var(--danger)' : undefined }}>
       {t('{n} / {max} caractères.', { n: num(n), max: num(max) })}
@@ -53,7 +53,7 @@ function PollChoices({ value, onChange, limits, busy }: Pick<Props, 'value' | 'o
         <div key={i} className="row-nw" style={{ gap: 8, alignItems: 'flex-end' }}>
           <label className="field grow">{t('Choix {n}', { n: i + 1 })}
             <input className="input" value={c} disabled={busy} onChange={e => onChange(setChoice(value, i, e.target.value))} />
-            <Counter text={c} max={limits.pollChoice} />
+            <Counter text={c} max={limits.pollChoice} length={threadsPollChoiceLength} />
           </label>
           {removable && (
             <button type="button" className="btn btn-sm btn-ghost" disabled={busy} aria-label={t('Retirer le choix {n}', { n: i + 1 })}

@@ -8,11 +8,11 @@ import { space, useTheme } from '../../ui/theme'
 import { threadsLength } from './compose'
 import {
   addChoice, addSuite, canAddChoice, canAddSuite, canRemoveChoice, canRemoveSuite, moveSuite, removeChoice, removeSuite, setChoice,
-  setLongText, setSuite, type ThreadsKindLimits, type ThreadsKindState, type ThreadsTextKind,
+  setLongText, setSuite, threadsPollChoiceLength, type ThreadsKindLimits, type ThreadsKindState, type ThreadsTextKind,
 } from './threads-kind'
 
-const count = (s: string, max: number) =>
-  t('{n} / {max} caractères.', { n: threadsLength(s).toLocaleString(locale()), max: max.toLocaleString(locale()) })
+const count = (s: string, max: number, length: (s: string) => number = threadsLength) =>
+  t('{n} / {max} caractères.', { n: length(s).toLocaleString(locale()), max: max.toLocaleString(locale()) })
 
 function IconAction({ icon, label, onPress, disabled, flip }: { icon: 'close' | 'down'; label: string; onPress: () => void; disabled: boolean; flip?: boolean }) {
   const { c } = useTheme()
@@ -36,7 +36,7 @@ export function ThreadsKindFields({ kind, value, onChange, limits, busy, shared 
           {value.choices.map((v, i) => (
             <Row key={i} gap={space.xs} style={{ alignItems: 'flex-start' }}>
               <Field label={t('Choix {n}', { n: i + 1 })} value={v} editable={!busy} onChangeText={x => onChange(setChoice(value, i, x))}
-                hint={count(v, limits.pollChoice)} style={{ flex: 1 }} />
+                hint={count(v, limits.pollChoice, threadsPollChoiceLength)} style={{ flex: 1 }} />
               {canRemoveChoice(value, limits) ? (
                 <View style={{ paddingTop: 26 }}>
                   <IconAction icon="close" label={t('Retirer le choix {n}', { n: i + 1 })} disabled={busy} onPress={() => onChange(removeChoice(value, i, limits))} />

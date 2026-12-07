@@ -57,7 +57,7 @@ def test_poll_with_three_choices_is_accepted():
     (["Piano"], "de 2 à 4 choix"),
     (["a", "b", "c", "d", "e"], "de 2 à 4 choix"),
     (None, "de 2 à 4 choix"),
-    (["Piano", "x" * 26], "trop long (25 caractères maximum)"),
+    (["Piano", "x" * 26], "trop long (25 caractères maximum ; les lettres accentuées"),
     (["Piano", "  "], "choix du sondage est vide"),
 ])
 def test_poll_choices_refused_in_french(choices, words):
@@ -69,6 +69,17 @@ def test_poll_choices_refused_in_french(choices, words):
 def test_poll_choice_length_counts_emoji_like_threads():
     assert _refusal("poll", text="Question ?", poll_choices=["a" * 25, "b"]) is None
     assert "trop long" in _refusal("poll", text="Question ?", poll_choices=["a" * 23 + "\U0001F3B9", "b"])
+
+
+@pytest.mark.parametrize("choice, refused", [
+    ("L\u2019homme au petit chapeau", True),
+    ("L'homme au petit chapeau", False),
+    ("a" * 25, False),
+    ("é" * 13, True),
+])
+def test_poll_choice_length_counts_utf8_bytes_like_threads(choice, refused):
+    msg = _refusal("poll", text="Question ?", poll_choices=[choice, "b"])
+    assert (msg is not None and "(é, à, ’) comptent pour 2 ou 3" in msg) if refused else msg is None
 
 
 def test_poll_without_text_refused():

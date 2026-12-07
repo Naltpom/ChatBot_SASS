@@ -240,7 +240,7 @@ class Adapter(PlatformAdapter):
                 **({"thread": suites} if suites is not None else {})}
 
     def kind_refused(self, acc, kind: str, options: dict) -> Optional[str]:
-        """Sondage : 2 à 4 choix de 1 à 25 caractères et un texte ; texte long : 1 à 10 000 caractères joints et un
+        """Sondage : 2 à 4 choix de 1 à 25 octets UTF-8 et un texte ; texte long : 1 à 10 000 caractères joints et un
         texte ; fil : un premier post et 1 à 10 suites de 500 caractères ; ni lien ni texte alternatif sur l'un ou
         l'autre. Choix de sondage, texte long et suites refusés sur les autres natures."""
         o = options or {}
@@ -264,8 +264,11 @@ class Adapter(PlatformAdapter):
             return f"Threads : un sondage compte de {th.POLL_CHOICES_MIN} à {th.POLL_CHOICES_MAX} choix."
         if any(not c for c in choices):
             return "Threads : un choix du sondage est vide."
-        if any(threads_len(c) > th.POLL_CHOICE_MAX for c in choices):
-            return f"Threads : choix du sondage trop long ({th.POLL_CHOICE_MAX} caractères maximum)."
+        # Threads compte les choix en octets UTF-8, pas en caractères comme le texte ; surrogatepass : un demi-emoji
+        # isolé reçu en JSON compte 3, comme dans shared/cm-core, au lieu de lever une erreur.
+        if any(len(c.encode("utf-8", "surrogatepass")) > th.POLL_CHOICE_MAX for c in choices):
+            return (f"Threads : choix du sondage trop long ({th.POLL_CHOICE_MAX} caractères maximum ; les lettres "
+                    "accentuées et la ponctuation typographique (é, à, ’) comptent pour 2 ou 3, un emoji pour 4 ou plus).")
         if not o.get("text"):
             return "Threads : écrivez la question du sondage."
         if o.get("link"):

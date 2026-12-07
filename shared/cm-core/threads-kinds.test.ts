@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   THREADS_KIND_PROBLEM_TEXT, THREADS_KIND_TEXTS, THREADS_TEXT_KINDS, threadsKindDetails, threadsKindLimits, threadsKindOptions, threadsKindProblemParams,
-  threadsKindProblems, type ThreadsKindInput,
+  threadsKindProblems, threadsPollChoiceLength, type ThreadsKindInput,
 } from './threads-kinds.ts'
 import type { PostKind } from './platforms.ts'
 
@@ -101,6 +101,17 @@ test('blancs comme str.isspace de Python', () => {
   assert.deepEqual(threadsKindOptions('poll', x), { poll_choices: ['Oui', '\ufeffNon'] })
   assert.deepEqual(threadsKindOptions('long_text', x), { long_text: 'Long' })
   assert.deepEqual(threadsKindOptions('thread', x), { thread: ['Un'] })
+})
+
+test('sondage : choix comptés en octets UTF-8, comme Threads', () => {
+  assert.equal(threadsPollChoiceLength('L’homme au petit chapeau'), 26)
+  assert.equal(threadsPollChoiceLength('Café'), 5)
+  assert.equal(threadsPollChoiceLength('😀'), 4)
+  assert.deepEqual(codes('poll', { choices: ['L’homme au petit chapeau', 'b'] }), ['poll_choice_too_long:0'])
+  assert.deepEqual(codes('poll', { choices: ['L\'homme au petit chapeau', 'b'] }), [])
+  assert.deepEqual(codes('poll', { choices: ['a'.repeat(25), 'b'] }), [])
+  assert.deepEqual(codes('poll', { choices: ['é'.repeat(13), 'b'] }), ['poll_choice_too_long:0'])
+  assert.deepEqual(codes('poll', { choices: ['é'.repeat(12) + 'a', 'b'] }), [])
 })
 
 test('problèmes : ordre des contrôles de l\'API', () => {

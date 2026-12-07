@@ -48,7 +48,7 @@ test('problèmes en français, valeurs remplies', () => {
   assert.ok(threadsKindProblemTexts('poll', '', { ...s, choices: ['a', 'b'] }, limits).includes('Écrivez la question du sondage.'))
   assert.deepEqual(threadsKindProblemTexts('poll', 'Q ?', { ...s, choices: ['a', ''] }, limits), ['Le choix 2 est vide.'])
   assert.deepEqual(threadsKindProblemTexts('poll', 'Q ?', { ...s, choices: ['a', 'x'.repeat(26)] }, limits),
-    ['Le choix 2 est trop long (25 caractères au plus, un emoji compte pour plusieurs).'])
+    ['Le choix 2 est trop long (25 caractères au plus ; les lettres accentuées et la ponctuation typographique (é, à, ’) comptent pour 2 ou 3, un emoji pour 4 ou plus).'])
   assert.deepEqual(threadsKindProblemTexts('poll', 'Q ?', { ...s, choices: ['a'] }, limits), ['Un sondage compte de 2 à 4 choix.'])
   assert.deepEqual(threadsKindProblemTexts('poll', 'Q ?', { ...s, choices: ['a', 'b'] }, limits), [])
   assert.deepEqual(threadsKindProblemTexts('long_text', 'Titre', s, limits), ['Écrivez le texte long.'])
