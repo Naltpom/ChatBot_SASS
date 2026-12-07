@@ -1,35 +1,28 @@
-// Planning : une ligne par vidéo et UNE fenêtre de publication (maquette Claude Design, itération 3).
+// Planning : une ligne par publication et les morceaux de sa fiche (PublicationSheet.tsx).
 // Ligne : heure, titre court, logos des plateformes (plein = publiée, pointillé = programmée, rouge = échec),
-// bordure gauche à la couleur du groupe. Fenêtre : média 9:16 (lit la vidéo), titre en gros, commun à
-// toutes les plateformes (légende petite et repliable, hashtags), puis une carte par plateforme qui se déplie
-// sur place : seulement ce qui diffère, ses chiffres, le lien de la publication et ses actions.
+// bordure gauche à la couleur du groupe. Fiche : une carte par plateforme qui se déplie sur place (seulement ce qui
+// diffère, ses chiffres, le lien de la publication et ses actions), droits d'auteur et références.
 import { useEffect, useId, useRef, useState } from 'react'
-import { createPortal } from 'react-dom'
-import { Link } from 'react-router-dom'
 import {
-  ApiError, cancelTarget, fixLink, getAsset, getPost, getReferences, markPublished, patchPost, patchTarget, publishNow, publishedByHand, resendDraft, retryTarget, PLATFORM_LABEL,
+  ApiError, cancelTarget, fixLink, getPost, getReferences, markPublished, patchPost, patchTarget, publishNow, publishedByHand, resendDraft, retryTarget, PLATFORM_LABEL,
   RIGHTS_LABEL, RIGHTS_WARNING, type Rights,
-  type Asset, type CalendarItem, type Group, type Post, type RefKey, type Target,
+  type CalendarItem, type Group, type Post, type RefKey, type Target,
 } from '../api'
 import { refChanges, refValueError } from '../core/references.ts'
 import { isThreadsTextKind } from '../core/threads-kinds'
 import { linkOk, LINK_EXAMPLE, manualTexts } from '../manual'
 import { PlatformLogo } from '../components/PlatformLogo'
-import { Icon, Msg, Sheet, type IconName } from '../components/ui'
+import { Icon, Msg, type IconName } from '../components/ui'
 import { fromKeyboard, opensMenu } from '../components/action-menu-logic.ts'
 import { confirmDialog, type ConfirmOptions } from '../components/confirm'
-import { fmtDateTime, fmtDuration, fmtTime, num, short, toLocalInput } from '../format'
+import { fmtDateTime, fmtTime, num, short, toLocalInput } from '../format'
 import { useSession } from '../session'
 import { useChanged } from '../hooks'
 import { t } from '../i18n'
 import { can, cmPlatform, isPlatform, platformDef } from '../platforms'
-import { GroupAvatar } from '../components/GroupAvatar'
-import {
-  confirmationOf, fetchedKind, mediaPreview, planningActions, shownMetrics, type PlanningSubject,
-} from '../core/planning-actions.ts'
+import { confirmationOf, planningActions, shownMetrics, type PlanningSubject } from '../core/planning-actions.ts'
 import { cardKey, hasMenu, kindMarkOf, targetButtons, viewsTitleOf } from './planning-menu.ts'
 import type { PlanMenu } from './PlanningMenu'
-import { TrialCompare } from './TrialCompare'
 import { ThreadsKindEdit } from './ThreadsKindEdit'
 
 export interface Group_ { key: string; items: CalendarItem[]; at: string; title: string | null }
@@ -54,7 +47,7 @@ export function useGroupOf() {
 }
 
 /** Version d'un Reel d'essai Instagram (capacité `trials` : la publication d'origine ou une variante). */
-const isTrialItem = (i: CalendarItem) => i.kind === 'target' && can(i.platform, 'trials') && (i.variant_of != null || !!(i.options as { trial?: unknown } | undefined)?.trial)
+export const isTrialItem = (i: CalendarItem) => i.kind === 'target' && can(i.platform, 'trials') && (i.variant_of != null || !!(i.options as { trial?: unknown } | undefined)?.trial)
 
 /** Nature non vidéo d'une carte : icône de la marque (jamais l'icône vidéo). */
 const KIND_ICON: Record<'image' | 'text' | 'carousel' | 'story' | 'audio', IconName> = { image: 'image', text: 'text', carousel: 'layers', story: 'clock', audio: 'mic' }
@@ -127,7 +120,7 @@ export function PlanRow({ g, group, onOpen, menu }: { g: Group_; group: Group | 
   )
 }
 
-const HASHTAG = /#[^\s#.,;!?]+/g
+export const HASHTAG = /#[^\s#.,;!?]+/g
 
 /** Confirmation de « Publier maintenant » pour une seule cible : phrase par nature (logique commune). */
 function publishNowAsk(item: Extract<CalendarItem, { kind: 'target' }>, kind: string | null | undefined): ConfirmOptions {
@@ -137,7 +130,7 @@ function publishNowAsk(item: Extract<CalendarItem, { kind: 'target' }>, kind: st
   return c || { message: t('Publier maintenant sur {platform} ?', { platform: PLATFORM_LABEL[item.platform] }), confirmLabel: t('Publier maintenant') }
 }
 
-function PlatformCard({ item, common, open, onToggle, onChanged, targets = [], trial, kind }: {
+export function PlatformCard({ item, common, open, onToggle, onChanged, targets = [], trial, kind }: {
   item: CalendarItem; common: string; open: boolean; onToggle: () => void; onChanged: () => void; targets?: Target[]
   trial?: { n: number; total: number }
   /** Nature de la publication (Post.kind ; absent : inconnue). */
@@ -327,7 +320,7 @@ function LinkEdit({ target, busy, act, onDone, kind }: {
 }
 
 /** Droits d'auteur de l'œuvre : bandeau d'avertissement (protégée ou inconnue) et réglage. */
-function RightsBox({ post, onSaved }: { post: Post; onSaved: (p: Post) => void }) {
+export function RightsBox({ post, onSaved }: { post: Post; onSaved: (p: Post) => void }) {
   const [editing, setEditing] = useState(false)
   const [rights, setRights] = useState<Rights>(post.rights || 'unknown')
   const [note, setNote] = useState(post.rights_note || '')
@@ -370,7 +363,7 @@ function RightsBox({ post, onSaved }: { post: Post; onSaved: (p: Post) => void }
  *  clé du tiroir ; vide = pas de valeur (rien n'est envoyé par un mot-clé qui la cite). Rien sans fonction ni clé.
  *  Version d'essai (`variant_of`) : sans valeur à elle, elle prend celle de sa publication principale (comme le serveur
  *  pour les commentaires) ; affichée « héritée ». */
-function ReferencesBox({ post, onSaved }: { post: Post; onSaved: (p: Post) => void }) {
+export function ReferencesBox({ post, onSaved }: { post: Post; onSaved: (p: Post) => void }) {
   const on = useSession().config?.features?.references === true
   const [keys, setKeys] = useState<RefKey[] | null>(null)
   const [editing, setEditing] = useState(false)
@@ -472,163 +465,5 @@ function EditInline({ item, onDone, onCancel }: { item: Extract<CalendarItem, { 
         <button type="button" className="btn btn-sm btn-primary" disabled={busy} onClick={save}>{t('Enregistrer')}</button>
       </div>
     </div>
-  )
-}
-
-export function PublicationSheet({ g, group, onClose, onChanged }: { g: Group_; group: Group | null; onClose: () => void; onChanged: () => void }) {
-  const postId = (g.items.find(i => i.kind === 'target') as Extract<CalendarItem, { kind: 'target' }> | undefined)?.post_id
-  const [post, setPost] = useState<Post | null>(null)
-  const [asset, setAsset] = useState<Asset | null>(null)
-  const [openKey, setOpenKey] = useState<string | null>(() => {
-    const f = g.items.find(i => stateOf(i) === 'failed') || (g.items.length === 1 ? g.items[0] : null)
-    return f ? `${f.kind}-${f.id}` : null
-  })
-  const [more, setMore] = useState(false)
-  const [playing, setPlaying] = useState(false)
-  useEffect(() => {
-    if (!postId) return
-    getPost(postId).then(p => {
-      setPost(p)
-      const assetId = (p as Post & { asset_id?: number | null }).asset_id
-      if (assetId) getAsset(p.org_id ?? null, assetId).then(setAsset).catch(() => {})
-    }).catch(() => {})
-  }, [postId])
-  const video = g.items.find(i => i.kind === 'video') as Extract<CalendarItem, { kind: 'video' }> | undefined
-  // Reels d'essai Instagram : version 1 = la publication d'origine, puis ses variantes (chacune sa vidéo/miniature).
-  const trials = g.items.filter(isTrialItem)
-    .sort((a, b) => Number((a as { variant_of?: number | null }).variant_of != null) - Number((b as { variant_of?: number | null }).variant_of != null)
-      || ((a as { post_id: number }).post_id - (b as { post_id: number }).post_id))
-  const common = post?.caption || video?.title || ''
-  const title = shortTitle(post?.title || g.title) || t('Sans titre')
-  const tags = [...new Set(common.match(HASHTAG) || [])]
-  const body = common.replaceAll(HASHTAG, '').replaceAll(/\n{3,}/g, '\n\n').trim()
-  const duration = post?.duration_sec ?? video?.duration_sec ?? null
-  // Nature : la publication relue (ancienne API sans `kind` : vidéo), sinon le calendrier (post_kind des cibles et des
-  // vidéos relevées d'une publication Chapote), sinon la vidéo relevée hors Chapote (miniature ou durée : une vidéo,
-  // fetchedKind), sinon inconnue (le registre décide, plateforme vidéo seulement ou non).
-  const kinded = g.items.find(i => i.post_kind)
-  const kind = post ? (post.kind ?? 'video') : (kinded?.post_kind ?? fetchedKind(video) ?? null)
-  const itemCount = post?.item_count ?? kinded?.item_count ?? null
-  const thumb = video?.thumbnail_url || asset?.thumbnail || null
-  // Miniature choisie (couverture envoyée, image d'une publication image, 1re image d'un carrousel) ; sinon celle de
-  // la plateforme. Publication texte : pas d'image (la route répond 404).
-  const chosen = postId && kind !== 'text' ? `/api/cm/posts/${postId}/thumbnail` : null
-  const [chosenOk, setChosenOk] = useState<boolean | null>(null)
-  const poster = chosen && chosenOk !== false ? chosen : thumb
-  const preview = mediaPreview({ kind, platform: g.items[0]?.platform, thumb: poster, text: post?.caption || post?.title || video?.title || g.title, itemCount })
-  const badge = preview.badge ? t(preview.badge, { n: itemCount ?? '' }) : ''
-  // Image introuvable (fichier effacé du serveur après publication, pas de miniature de la plateforme) : début du
-  // texte, sinon logo de la plateforme (comme l'app), jamais une case vide.
-  const look = preview.look === 'image' && !poster ? (preview.excerpt ? 'text' : 'logo') : preview.look
-  const isVideo = look === 'video'
-  const stream = isVideo ? asset?.stream || (post?.status === 'READY' ? `/api/cm/posts/${post.id}/video` : null) : null
-  const openPlayer = () => {
-    if (!isVideo) {
-      // Image : en grand ; vidéo relevée sans image locale : sur la plateforme.
-      if (look === 'image' && poster) setPlaying(true)
-      else if (video?.url) window.open(video.url, '_blank', 'noopener')
-      return
-    }
-    if (!stream) { if (video?.url) window.open(video.url, '_blank', 'noopener'); return }
-    setPlaying(true)
-    document.documentElement.requestFullscreen?.().catch(() => {})
-  }
-  const closePlayer = () => {
-    setPlaying(false)
-    if (document.fullscreenElement) document.exitFullscreen().catch(() => {})
-  }
-  const fiche = g.items.find(i => i.kind === 'video')
-  const posterImg = poster && <img src={poster} alt={isVideo ? t('Miniature') : t('Image')} className="pub-poster" fetchPriority="high"
-                                   onLoad={() => { if (poster === chosen) setChosenOk(true) }} onError={() => { if (poster === chosen) setChosenOk(false) }} />
-  const badgeEl = badge && <span className="pub-badge" aria-hidden="true">{badge}</span>
-  return (
-    <Sheet title={<span className="sr-only">{t('Publication')}</span>} onClose={onClose}>
-      <div className="pub" style={group ? { ['--gcolor' as string]: `var(--g-${group.color || 'slate'})` } : undefined}>
-        {group && <span className="pub-stripe" aria-hidden="true" />}
-        <div className="pub-head">
-          {/* Média en tête selon la nature : vidéo (lecture), image (en grand, sans bouton lecture), texte (début du
-              texte), rien (logo de la plateforme). Jamais d'icône vidéo pour une image ou un texte. */}
-          {isVideo ? (
-            <button type="button" className="pub-media" aria-label={stream ? t('Lire la vidéo en plein écran') : video?.url ? t('Voir la vidéo sur la plateforme') : t('Aperçu indisponible')}
-                    onClick={openPlayer}>
-              {posterImg}
-              {(stream || video?.url) && <span className="pub-play" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="#fff"><path d="M8 5v14l11-7z" /></svg></span>}
-            </button>
-          ) : look === 'image' ? (
-            <button type="button" className="pub-media pub-image" aria-label={t('Voir l’image en grand')} onClick={openPlayer}>
-              {posterImg}{badgeEl}
-            </button>
-          ) : look === 'text' ? (
-            <div className="pub-media pub-text" aria-hidden="true"><span className="pub-text-in">{preview.excerpt}</span>{badgeEl}</div>
-          ) : video?.url ? (
-            <button type="button" className="pub-media pub-logo" aria-label={t('Voir sur {platform}', { platform: PLATFORM_LABEL[video.platform] })} onClick={openPlayer}>
-              <PlatformLogo platform={video.platform} size={36} />
-            </button>
-          ) : (
-            <div className="pub-media pub-logo" aria-hidden="true">{g.items[0] && <PlatformLogo platform={g.items[0].platform} size={36} />}</div>
-          )}
-          {playing && stream && createPortal(
-            <div className="vfull" role="dialog" aria-modal="true" aria-label={t('Vidéo')} onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); closePlayer() } }}>
-              <video src={stream} poster={poster || undefined} controls autoPlay playsInline />
-              <button type="button" className="vfull-x" aria-label={t('Fermer')} onClick={closePlayer} autoFocus><Icon name="close" size={22} /></button>
-            </div>, document.body)}
-          {playing && !isVideo && poster && createPortal(
-            <div className="vfull" role="dialog" aria-modal="true" aria-label={t('Image')} onClick={closePlayer} onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); closePlayer() } }}>
-              <img src={poster} alt={title} fetchPriority="high" />
-              <button type="button" className="vfull-x" aria-label={t('Fermer')} onClick={closePlayer} autoFocus><Icon name="close" size={22} /></button>
-            </div>, document.body)}
-          <div className="col" style={{ gap: 6, minWidth: 0 }}>
-            {group && <span className="row-nw tiny strong" style={{ gap: 6 }}><GroupAvatar group={group} />{group.name}</span>}
-            <h2 className="pub-title">{title}</h2>
-            <span className="small muted">{fmtDateTime(g.at)}{duration && isVideo ? ` · ${fmtDuration(duration)}` : ''}{badge ? ` · ${badge}` : ''}</span>
-            {fiche && <Link className="linkbtn" to={`/videos/${fiche.id}`}>{t('Fiche vidéo : stats et commentaires')}</Link>}
-            {asset?.folder_url && <a className="linkbtn muted" href={asset.folder_url} target="_blank" rel="noreferrer">{t('Dossier Drive')}</a>}
-          </div>
-        </div>
-        {isVideo ? (
-          <div className="row-nw" style={{ gap: 8 }}>
-            {post?.status === 'READY'
-              ? <a className="btn btn-sm" style={{ flex: 1 }} href={`/api/cm/posts/${post.id}/video`} download><Icon name="download" />{t('Télécharger la vidéo')}</a>
-              : <button type="button" className="btn btn-sm" style={{ flex: 1 }} disabled><Icon name="download" />{t('Télécharger la vidéo')}</button>}
-            {chosen && chosenOk
-              ? <a className="btn btn-sm" style={{ flex: 1 }} href={chosen} download><Icon name="download" />{t('Télécharger la miniature')}</a>
-              : thumb
-                ? <a className="btn btn-sm" style={{ flex: 1 }} href={thumb} target="_blank" rel="noreferrer" download><Icon name="download" />{t('Télécharger la miniature')}</a>
-                : <button type="button" className="btn btn-sm" style={{ flex: 1 }} disabled><Icon name="download" />{t('Télécharger la miniature')}</button>}
-          </div>
-        ) : look === 'image' && poster ? (
-          // Image, carrousel : un seul téléchargement (l'image, ou la 1re du carrousel). Texte : rien à télécharger.
-          <div className="row-nw" style={{ gap: 8 }}>
-            <a className="btn btn-sm" style={{ flex: 1 }} href={poster} {...(poster === chosen ? {} : { target: '_blank', rel: 'noreferrer' })} download>
-              <Icon name="download" />{t('Télécharger l’image')}
-            </a>
-          </div>
-        ) : null}
-
-        <TrialCompare group={g} />
-        {post && <RightsBox post={post} onSaved={p => { setPost(p); onChanged() }} />}
-        {post && <ReferencesBox post={post} onSaved={p => { setPost(p); onChanged() }} />}
-
-        {((body && shortTitle(body) !== title) || tags.length > 0) && (
-          <section className="col" style={{ gap: 6 }} aria-labelledby="pub-common">
-            <h3 id="pub-common" className="rx-h">{t('Commun à toutes les plateformes')}</h3>
-            {body && shortTitle(body) !== title && <p className={`small${more ? '' : ' clamp3'}`} style={{ margin: 0, whiteSpace: 'pre-wrap', color: 'var(--text-2, inherit)' }}>{body}</p>}
-            {body.length > 180 && <button type="button" className="linkbtn" style={{ alignSelf: 'flex-start', minHeight: 32 }} onClick={() => setMore(m => !m)}>{more ? t('Voir moins') : t('Voir plus')}</button>}
-            {tags.length > 0 && <div className="tags-line" aria-label={t('Hashtags')}>{tags.map(tag => <span key={tag} className="chip chip-sm">{tag}</span>)}</div>}
-          </section>
-        )}
-
-        <section className="col" style={{ gap: 10 }} aria-labelledby="pub-plats">
-          <h3 id="pub-plats" className="rx-h">{t('Plateformes')}</h3>
-          {g.items.map(i => {
-            const k = `${i.kind}-${i.id}`
-            const n = trials.indexOf(i)
-            return <PlatformCard key={k} item={i} common={common} open={openKey === k} onToggle={() => setOpenKey(openKey === k ? null : k)} onChanged={onChanged} targets={post?.targets} kind={kind}
-              trial={n >= 0 ? { n: n + 1, total: trials.length } : undefined} />
-          })}
-        </section>
-        <p className="tiny muted" style={{ margin: 0 }}>{t('Trait plein : publiée · pointillé : programmée · rouge : échec.')}</p>
-      </div>
-    </Sheet>
   )
 }

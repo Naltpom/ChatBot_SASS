@@ -19,6 +19,7 @@ import type { TwitchAccounts, TwitchExchange } from './core/twitch.ts'
 import { APPLE_LOGIN_PATH, appleLoginBody, ssoExtras, type PublicConfig, type SignupGuard, type SsoExtras } from './core/sso.ts'
 import type { AccountDeleted } from './core/account-deletion.ts'
 import { trialStatsPath, type TrialComparison } from './core/trial-compare.ts'
+import type { PostMediaItem, PostPreviewImage } from './core/post-preview.ts'
 import { cleanPath, track } from './analytics'
 export type { AccountStatus, GroupColor, Platform, PostKind }
 /** Les plateformes, dans l'ordre du registre commun (core/platforms.ts). */
@@ -100,6 +101,28 @@ export interface Post {
   /** Version d'essai Instagram : la publication principale (ses références valent pour celle-ci tant qu'elle n'a pas
    *  les siennes). */
   variant_of?: number | null
+  has_cover?: boolean
+  /** Vidéo de la bibliothèque ; `archive.video_id` : fichier principal archivé dans le Drive. */
+  asset_id?: number | null; archive?: { video_id?: string | null } | null
+  /** Fichier principal : type, et lisible sur le serveur, dans la bibliothèque ou dans le Drive. Diapos d'un carrousel
+   *  (`items`) et miniature gardée en base (`preview`). Absents si l'API ne les rend pas : replis de core/post-preview.ts. */
+  mime_type?: string | null; media_available?: boolean; items?: PostMediaItem[]; preview?: PostPreviewImage | null
+}
+/** Fichiers d'une publication, lus avec la session : fichier principal (vidéo, image ou son), diapo, miniature. */
+export const postMediaPath = (id: number) => `/api/cm/posts/${id}/video`
+export const postItemPath = (id: number, index: number) => `/api/cm/posts/${id}/items/${index}`
+export const postThumbnailPath = (id: number) => `/api/cm/posts/${id}/thumbnail`
+/** Fichier lu en entier pour être enregistré ; `disposition` : en-tête Content-Disposition (nom proposé). */
+export async function fetchFile(path: string): Promise<{ blob: Blob; disposition: string | null }> {
+  let res: Response
+  try {
+    res = await fetch(path, { credentials: 'same-origin', headers: appHeaders() })
+  } catch {
+    throw new ApiError(0, t('Connexion impossible : vérifiez votre réseau.'))
+  }
+  if (res.status === 401) sessionLost?.()
+  if (!res.ok) throw new ApiError(res.status, t('Erreur {status}', { status: res.status }))
+  return { blob: await res.blob(), disposition: res.headers.get('Content-Disposition') }
 }
 export type Rights = 'public_domain' | 'protected' | 'unknown'
 export const RIGHTS_LABEL: Record<Rights, string> = { public_domain: 'Domaine public', protected: 'Œuvre protégée', unknown: 'Droits inconnus' }
