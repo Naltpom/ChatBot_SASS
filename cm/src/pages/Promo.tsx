@@ -4,6 +4,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, NavLink, Route, Routes, useLocation } from 'react-router-dom'
 import { BrandMark } from '../components/ui'
+import { usePopover } from '../components/popover'
 import { useSession } from '../session'
 import { useChanged } from '../hooks'
 import { Article, Bilan, Blog, Calendrier, Ecrans, Fiche, Labo, Publications, Regles, TITRES, Tableau } from '../promo/pages'
@@ -36,22 +37,19 @@ function etatCampagne() {
 
 function Actions() {
   const [ouvert, setOuvert] = useState(false)
-  const ref = useRef<HTMLDivElement>(null)
+  const btn = useRef<HTMLButtonElement>(null)
   const restantes = ACTIONS.filter(a => !a.fait)
-  useEffect(() => {
-    if (!ouvert) return
-    const f = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setOuvert(false) }
-    const k = (e: KeyboardEvent) => { if (e.key === 'Escape') setOuvert(false) }
-    document.addEventListener('mousedown', f); document.addEventListener('keydown', k)
-    return () => { document.removeEventListener('mousedown', f); document.removeEventListener('keydown', k) }
-  }, [ouvert])
+  const panel = useRef<HTMLDivElement>(null)
+  const popover = usePopover(panel, ouvert, {
+    trigger: btn, anchor: btn, inline: true, place: { align: 'end', gap: 6 }, onClose: () => setOuvert(false),
+  })
   return (
-    <div className="pr-pop" ref={ref}>
-      <button type="button" className="pr-tb-btn" aria-expanded={ouvert} onClick={() => setOuvert(o => !o)}>
+    <div className="pr-pop">
+      <button ref={btn} type="button" className="pr-tb-btn" aria-expanded={ouvert} onClick={() => setOuvert(o => !o)}>
         <Icone n="actions" /><span className="pr-tb-l">Actions</span><b className="pr-compteur">{restantes.length}</b>
       </button>
       {ouvert && (
-        <div className="pr-pop-panel" role="dialog" aria-label="Prochaines actions">
+        <div ref={panel} popover={popover} className="pr-pop-panel" role="dialog" aria-label="Prochaines actions">
           <div className="pr-panel-h"><h2>Prochaines actions</h2><span className="pr-muted">{ACTIONS.length - restantes.length}/{ACTIONS.length} faites</span></div>
           <ul className="pr-actions">{restantes.map(a => <li key={a.texte}><span aria-hidden>○</span>{a.texte}</li>)}</ul>
           <details><summary className="pr-muted">Faites ({ACTIONS.length - restantes.length})</summary>

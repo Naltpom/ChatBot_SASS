@@ -452,6 +452,10 @@ button.wz-recap-btn:hover .wz-pencil { background: var(--surface); color: var(--
 .wz-pop .btn-danger { border-color: color-mix(in srgb, var(--danger) 30%, transparent); }
 .wz-pop-all { flex-direction: column; gap: 0; white-space: normal; padding-top: 6px; padding-bottom: 6px; line-height: 1.25; }
 .wz-pop-all small { font-size: 12px; font-weight: 400; }
+.wz-pop[popover] { position: fixed; inset: auto; left: var(--pop-left); top: var(--pop-top); }
+@supports (anchor-name: --a) and (position-anchor: --a) and (top: anchor(bottom)) {
+  .wz-pop[data-anchored] { left: auto; right: max(8px, anchor(right)); top: anchor(bottom); margin-top: 8px; }
+}
 @keyframes wz-pop-in { from { opacity: 0; transform: scale(.94) translateY(-4px); } to { opacity: 1; transform: none; } }
 
 /* Haut des questions : « ‹ Retour » discret à gauche, le chrono à droite, puis la barre. */

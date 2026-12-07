@@ -575,6 +575,10 @@ body:has(dialog:modal) { overflow: hidden; }
 .menu-item:hover { background: var(--surface-2); text-decoration: none; }
 .menu-item[aria-pressed="true"], .menu-item[aria-current="true"] { background: var(--surface-2); }
 .menu-sep { height: 1px; background: var(--border); margin: 6px 4px; }
+/* Panneaux non modaux en popover (components/popover.ts) : leur règle donne la boîte, pas le style du navigateur.
+   Une règle d'auteur `display` l'emporterait sur le masquage du popover fermé. */
+:where([popover]) { inset: auto; margin: 0; padding: 0; border: 0; width: auto; height: auto; overflow: visible; color: inherit; background: none; }
+@supports selector(:popover-open) { [popover]:not(:popover-open) { display: none; } }
 .scope-btn { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 6px 14px; border-radius: 999px; border: 0; background: var(--surface); cursor: pointer; font-weight: 600; font-size: 14px; max-width: 100%; min-width: 0; color: var(--text); }
 .scope-btn:hover { border-color: var(--border-strong); }
 
@@ -739,6 +743,7 @@ th.r .th-sort { flex-direction: row-reverse; }
 .pin.on { color: #f5a623; }
 .pin.on svg path { fill: currentColor; }
 .scope-pop { position: absolute; left: 32px; top: calc(100% + 6px); width: min(440px, calc(100vw - 48px)); z-index: 40; background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 14px; box-shadow: 0 18px 48px rgba(0,0,0,.18); }
+.scope-pop[popover] { position: fixed; left: var(--pop-left); top: var(--pop-top); }
 .chosen { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
 .chosen .fchip { cursor: default; padding-right: 4px; }
 .chosen-x { width: 28px; height: 28px; display: grid; place-items: center; border: 0; border-radius: 999px; background: transparent; color: var(--muted); cursor: pointer; }
@@ -845,21 +850,22 @@ a.cctx-video:hover { color: var(--text); text-decoration: underline; }
 .week-col .prow-side { display: none; }
 .prow-kind { gap: 4px; padding: 2px 8px; color: var(--muted); }
 /* Planning : menu d'actions d'une carte. Bouton « ⋯ » frère de la carte (un bouton ne peut pas en contenir un autre),
-   visible au survol et au focus, toujours visible sur écran tactile. */
+   visible au survol et au focus, toujours visible sur écran tactile. Centré par les marges, sans transform : Firefox
+   ancre le menu à la boîte du bouton sans sa transformation. */
 .prow-wrap { position: relative; }
 .prow.has-more { padding-right: 46px; }
-.prow-more { position: absolute; top: 50%; right: 6px; transform: translateY(-50%); width: 36px; height: 36px; display: grid; place-items: center;
+.prow-more { position: absolute; top: 0; bottom: 0; margin-block: auto; right: 6px; width: 36px; height: 36px; display: grid; place-items: center;
   border: 0; border-radius: 10px; background: transparent; color: var(--muted); cursor: pointer; opacity: 0; transition: opacity .12s; }
 .prow-more:hover { background: var(--surface-3, var(--surface-2)); color: var(--text); }
 .prow-more:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
 .prow-wrap:hover .prow-more, .prow-wrap:focus-within .prow-more, .prow-more[aria-expanded="true"] { opacity: 1; }
 @media (hover: none) { .prow-more { opacity: 1; } }
 .week-col .prow.has-more { padding-right: 34px; }
-.week-col .prow-more { top: 4px; right: 2px; transform: none; width: 30px; height: 30px; }
+.week-col .prow-more { top: 4px; bottom: auto; margin-block: 0; right: 2px; width: 30px; height: 30px; }
 /* Vues (œil + nombre) : dans la colonne du « ⋯ », sous lui ; à droite de la carte sans menu. */
 .prow-views { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; padding-left: 6px; font-size: 12px; font-weight: 600; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .week-col .prow-views { display: none; }
-.action-menu { position: fixed; right: auto; width: auto; min-width: 230px; max-width: min(320px, calc(100vw - 16px)); z-index: 70; }
+.action-menu { position: fixed; left: var(--pop-left); top: var(--pop-top); right: auto; width: auto; min-width: 230px; max-width: min(320px, calc(100vw - 16px)); z-index: 70; }
 .action-menu .menu-item { align-items: flex-start; }
 .action-menu .menu-item > svg { margin-top: 1px; color: var(--muted); }
 .action-menu-text { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
@@ -1114,7 +1120,7 @@ div.pub-media.pub-logo { cursor: default; }
 :root[data-theme="dark"] .trial-chip { color: #ff8cc0; }
 
 /* ---------- Cloche : notifications du site ---------- */
-.notif-pop { position: fixed; z-index: 45; width: min(400px, calc(100vw - 16px)); max-height: min(72dvh, 560px); display: flex; flex-direction: column;
+.notif-pop { position: fixed; left: var(--pop-left); top: var(--pop-top); z-index: 45; width: min(400px, calc(100vw - 16px)); max-height: min(72dvh, 560px); display: flex; flex-direction: column;
   background: var(--surface); border: 1px solid var(--border); border-radius: 16px; box-shadow: 0 18px 48px rgba(0,0,0,.18); overflow: hidden; outline: none; }
 .notif-head { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 10px 8px 16px; border-bottom: 1px solid var(--border); }
 .notif-head h2 { margin: 0; font-size: 16px; }
@@ -1142,10 +1148,23 @@ div.pub-media.pub-logo { cursor: default; }
 /* Téléphone : la cloche devient un volet du bas qui recouvre la barre d'onglets, sur un voile (la page dessous ne
    se voit plus à travers). La position calculée pour l'ordinateur est ignorée. */
 @media (max-width: 640px) {
-  .notif-scrim { display: block; position: fixed; inset: 0; z-index: 44; background: rgb(8 12 16 / 45%); animation: fade .18s ease; }
-  .notif-pop { top: auto !important; right: 0 !important; left: 0; bottom: 0; width: 100%; max-height: 85dvh; border-radius: 22px 22px 0 0;
+  .notif-scrim, .notif-pop::backdrop { background: rgb(8 12 16 / 45%); animation: fade .18s ease; }
+  .notif-scrim { display: block; position: fixed; inset: 0; z-index: 44; }
+  .notif-pop { top: auto; right: 0; left: 0; bottom: 0; width: 100%; max-height: 85dvh; border-radius: 22px 22px 0 0;
     border-bottom: 0; animation: up .24s cubic-bezier(.2, .8, .2, 1); }
   .notif-foot { padding-bottom: calc(12px + env(safe-area-inset-bottom)); }
+}
+
+/* Ancrage CSS des panneaux (components/popover.ts, même condition que ANCHOR_SUPPORTS) : le JS pose
+   data-pop-anchor sur l'élément de référence et data-anchored sur le panneau ; sinon, position calculée. */
+@supports (anchor-name: --a) and (position-anchor: --a) and (top: anchor(bottom)) {
+  [data-pop-anchor] { anchor-name: var(--pop-anchor); }
+  [data-anchored] { position-anchor: var(--pop-anchor); }
+  .scope-pop[data-anchored] { left: calc(anchor(left) + 32px); top: anchor(bottom); margin-top: 5px; }
+  /* Marges : 4 px du bouton, 8 px du bord de la fenêtre (comme placeMenu) ; retourné au-dessus s'il manque de place. */
+  .action-menu[data-anchored] { left: auto; right: max(8px, anchor(right)); top: anchor(bottom); margin-block: 4px 8px; }
+  @supports (position-try-fallbacks: flip-block) { .action-menu[data-anchored] { position-try-fallbacks: flip-block; } }
+  @media (min-width: 641px) { .notif-pop[data-anchored] { left: auto; right: max(8px, anchor(right)); top: anchor(bottom); margin-top: 8px; } }
 }
 
 /* Réglages → Sécurité et connexion */
