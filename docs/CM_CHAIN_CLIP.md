@@ -3,7 +3,8 @@
 Suite de [CM_CHAIN.md](CM_CHAIN.md) (registre des briques, moteur, bus d'événements) et de
 [PROTO_CUT.md](PROTO_CUT.md) (projets, « Projets lancés par une automatisation », « Événements des projets »). Code :
 `api/src/services/bricks/clip.py` (déclarations), `api/src/services/bricks/_clip_start.py` (lancer),
-`api/src/services/bricks/_clip_wait.py` (attendre), `api/src/protocut/jobs.py` (démarrage d'un projet, empreinte,
+`api/src/services/bricks/_clip_wait.py` (attendre), `api/src/services/bricks/_clip_schedule.py` (programmer),
+`api/src/services/bricks/clip_templates.py` (modèle), `api/src/protocut/jobs.py` (démarrage d'un projet, empreinte,
 tiroir), `api/src/protocut/notify.py` (événements `clip.job.*`), `api/src/services/cm_chain_hooks.py` (mode signé
 exigé), `api/src/services/cm_bricks.py` (`Reason.CLIP_BLOCKED`) ; textes des raisons : `shared/cm-core/chain.ts`.
 
@@ -64,7 +65,48 @@ L'exécution reprend au tick qui suit la lecture suivante : 2 min au plus après
 L'essai lit le projet tel qu'il est, sans attendre ni prévenir. Les clips se parcourent ensuite par
 `chain.flow.for_each` (`{{steps.2.clips}}`) ; un refus sur un élément arrête la boucle (règle générale du moteur).
 
-## 4. Déclencheurs
+## 4. Programmer le clip (`clip.clip.schedule`)
+
+Action, effet `publish`, coût `{ig_publish: 1, youtube_upload: 1}`. Paramètres :
+
+| paramètre | valeurs |
+|---|---|
+| `clip` | un élément de `clips` de `clip.job.wait` (`{{steps.N.item}}` dans `chain.flow.for_each`) |
+| `accounts` | comptes TikTok, YouTube, Instagram ou Facebook du tiroir ; autre plateforme ou compte choisi deux fois : 422 `invalid` à l'enregistrement (`validate`) |
+| `per_day` | 1 à 24 clips par jour (défaut 3) |
+| `from`, `to` | plage `HH:MM` de Paris (défaut 09:00-21:00), 30 min au moins ; sinon 422 `invalid` |
+| `caption` | légende de toutes les plateformes ; vide : textes du clip |
+
+Une publication par clip, référence `proto-cut/<projet>/<clip>` (celle de « Programmer les clips »), une cible par
+compte au prochain créneau de clips libre (`autoschedule.free_slots` : mêmes créneaux que la programmation
+automatique, seuls les clips comptent, maintenant + 20 min au plus tôt). Ordre des contrôles :
+1. clip : projet de la personne de la règle, clip rendu avec son fichier, sinon `skipped not_found` ; objet illisible :
+   `failed invalid` ;
+2. comptes encore du tiroir et modifiables par la personne, sinon `skipped access_removed` ;
+3. référence déjà portée par une publication active du tiroir (à la main, programmation automatique, étape rejouée) :
+   `ok`, `state: already`, rien de créé ni de noté ; publication plus ancienne que le clip (id de clip réutilisé
+   par une nouvelle sélection) : `failed` avec le message de Clip Maker ;
+4. aucun créneau dans les 400 jours : `skipped no_free_slot` ;
+5. création par `cm_post_create.create_video_post(launch=False)` dans une session à part : textes `caption`, sinon
+   `clip.texts`, sinon titre, légende et hashtags de la sélection (jamais d'appel de Claude) ; couverture `cover.jpg`
+   du clip si elle existe ; TikTok en brouillon (`mode: draft`, `unattended_options`), YouTube public, pas pour
+   enfants. Refus : limite par 24 h `skipped quota`, Drive `skipped storage_required`, espace `skipped
+   access_removed`, sinon `failed` avec le message du service (sortie `message`).
+
+Sorties : `clip.key` (`<projet>/<clip>`), `post.id`, `post.ref`, `state` (`scheduled`, `already`, `refused`),
+`scheduled_at`. Objets produits : la publication et ses cibles. Le clip n'est pas réécrit : l'état « programmé » de
+la page du projet vient de la référence (`publications.attach`, GET /jobs/{id}). L'essai lit le clip, les comptes,
+la référence et le prochain créneau sans rien écrire.
+
+## 5. Modèle « clipper »
+
+| clé | titre | métiers | définition |
+|---|---|---|---|
+| `clip.clipper` | Lien reçu → clips programmés | `clipper` | `chain.hook.received` (`video_url`) : `clip.job.start` `{{hook.video_url}}` avec relecture, `clip.job.wait` 360 min, `chain.flow.for_each` `{{steps.2.clips}}` : `clip.clip.schedule` `{{steps.3.item}}` sur [comptes], 3 par jour de 09:00 à 21:00 |
+
+Seuls les comptes sont à compléter. Le modèle lance Clip Maker : son webhook n'accepte que le mode signé (§7).
+
+## 6. Déclencheurs
 
 `clip.job.review` (moments à valider), `clip.job.done` (clips prêts), `clip.job.blocked` (projet bloqué) : source
 `Outbox`, lignes de cm_events écrites par `protocut.notify` une fois par passage d'un projet (PROTO_CUT.md,
@@ -81,14 +123,14 @@ rendus sinon) ; `clips` pour `done` (même forme que la sortie de `clip.job.wait
 **Anti-boucle** : le sujet de l'événement est `("clip_job", job.id)`, l'objet que `clip.job.start` produit ; un
 événement d'un projet lancé par la règle R ne déclenche jamais R, il peut déclencher les autres règles du tiroir.
 
-## 5. Webhook entrant
+## 7. Webhook entrant
 
 Une automatisation dont une étape (sous-étapes comprises) a un coût `clip_job` n'accepte que le mode signé, comme
 une automatisation qui publie : 422 `signed_required` à la création du webhook en mode jeton, au passage en jeton,
 et à la réception d'un appel en mode jeton (`cm_chain_hooks.publishes`). Le lien d'une vidéo (`video_url`) n'est de
 toute façon accepté qu'en mode signé.
 
-## 6. Raisons
+## 8. Raisons
 
 | raison | sens |
 |---|---|
@@ -96,13 +138,16 @@ toute façon accepté qu'en mode signé.
 | `quota` | plafond du jour ou des projets sans relecture atteint |
 | `clip_blocked:<message>` | projet en erreur dans Clip Maker (« projet Clip Maker bloqué ») |
 | `removed` | projet supprimé pendant l'attente |
-| `not_found` | projet introuvable ou d'une autre personne |
+| `not_found` | projet ou clip introuvable, ou d'une autre personne |
 | `timeout` | délai d'attente dépassé (« délai ») |
+| `storage_required`, `access_removed`, `no_free_slot` | refus du planning pour un clip à programmer (`quota` : limite de publications par 24 h) |
 | `brick_cut:<clé>` | app Clip coupée pour la personne |
 
-## 7. Tests
+## 9. Tests
 
 `api/tests/test_cm_chain_clip.py` (projet lancé depuis un webhook, étape rejouée, attente, déclencheurs et
 anti-boucle, sans relecture) et `api/tests/test_cm_chain_clip_guards.py` (plafonds, liens refusés, projet bloqué,
-supprimé ou d'une autre personne, délai, mode jeton, accès) : vraie base, catalogue réel, processus de travail, DNS
-et notifications simulés.
+supprimé ou d'une autre personne, délai, mode jeton, accès), `api/tests/test_cm_chain_clip_schedule.py` (de bout en
+bout depuis le webhook signé avec le modèle, clip déjà programmé, refus du planning, clip ou compte hors de portée,
+essai, contrôles à l'enregistrement, modèle) : vraie base, catalogue réel, vraie vidéo (ffmpeg), processus de
+travail, DNS, Claude et notifications simulés.

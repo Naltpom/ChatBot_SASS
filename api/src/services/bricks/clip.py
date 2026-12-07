@@ -1,6 +1,7 @@
 """Briques de Clip Maker (fournisseur `clip`, fonctionnalité `app_clip`) : lancer un projet depuis un lien
-(`_clip_start`), attendre ses clips (`_clip_wait`), et les déclencheurs `clip.job.review|done|blocked` lus dans
-`cm_events` (`Outbox`, événements écrits par `protocut.notify`). Contrat : docs/CM_CHAIN_CLIP.md.
+(`_clip_start`), attendre ses clips (`_clip_wait`), programmer un clip (`_clip_schedule`), et les déclencheurs
+`clip.job.review|done|blocked` lus dans `cm_events` (`Outbox`, événements écrits par `protocut.notify`). Contrat :
+docs/CM_CHAIN_CLIP.md.
 
 Les déclencheurs ne lisent que l'événement (sujet `clip_job`, `data`) et, pour le filtre d'origine, le projet : un
 événement d'un projet lancé par la règle R ne redéclenche pas R (objet produit `("clip_job", job.id)`)."""
@@ -10,6 +11,7 @@ from typing import Optional
 
 from src.protocut import jobs, store
 from src.services import cm_bricks as b
+from src.services.bricks import _clip_schedule as schedule
 from src.services.bricks import _clip_start as start
 from src.services.bricks import _clip_wait as wait
 
@@ -50,6 +52,28 @@ b.action(
                     "default": wait.MINUTES_DEFAULT, "title": "Délai (minutes)", "title_en": "Timeout (minutes)"}}},
     outputs={"job.id": "clip_job", "job.key": "text", "clips": "json", "count": "integer"},
     run=wait.run, dry_run=wait.dry_run,
+)
+
+b.action(
+    "clip.clip.schedule", version=1, provider="clip", feature=FEATURE,
+    label="Programmer le clip", label_en="Schedule the clip",
+    summary="programmer {clip} sur {accounts}", summary_en="schedule {clip} on {accounts}",
+    params={"type": "object", "required": ["clip", "accounts"], "properties": {
+        "clip": {"type": "object", "title": "Clip", "title_en": "Clip"},
+        "accounts": {"type": "array", "items": {"type": "string"}, "x-source": "accounts",
+                     "title": "Comptes (TikTok en brouillon)", "title_en": "Accounts (TikTok as a draft)"},
+        "per_day": {"type": "integer", "minimum": 1, "maximum": 24, "default": schedule.PER_DAY_DEFAULT,
+                    "title": "Clips par jour", "title_en": "Clips per day"},
+        "from": {"type": "string", "maxLength": 5, "default": schedule.FROM_DEFAULT,
+                 "title": "De (HH:MM, heure de Paris)", "title_en": "From (HH:MM, Paris time)"},
+        "to": {"type": "string", "maxLength": 5, "default": schedule.TO_DEFAULT,
+               "title": "À (HH:MM, heure de Paris)", "title_en": "To (HH:MM, Paris time)"},
+        "caption": {"type": "string", "maxLength": schedule.CAPTION_MAX,
+                    "title": "Légende (vide : textes du clip)", "title_en": "Caption (empty: the clip's texts)"}}},
+    outputs={"clip.key": "text", "post.id": "post", "post.ref": "text", "state": "text",
+             "scheduled_at": "datetime"},
+    effect="publish", cost=b.Cost({"ig_publish": 1, "youtube_upload": 1}),
+    run=schedule.run, dry_run=schedule.dry_run, validate=schedule.validate,
 )
 
 
