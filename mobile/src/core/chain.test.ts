@@ -200,6 +200,17 @@ test('raisons des actions de Community : un libellé par code, refus de la plate
   assert.equal(reasonText('send_uncertain', CATALOG, t), 'envoi non confirmé, il a pu partir')
 })
 
+test('raison de l’attente des clips : projet Clip Maker bloqué, suivi du message de Clip Maker', () => {
+  assert.equal(reasonLabel('clip_blocked', t), 'projet Clip Maker bloqué')
+  assert.equal(reasonLabel('clip_blocked:relais du PC injoignable', t), 'projet Clip Maker bloqué')
+  assert.equal(reasonText('clip_blocked', CATALOG, t), 'projet Clip Maker bloqué')
+  assert.equal(failureReason('failed', 'clip_blocked:relais du PC injoignable', CATALOG, t),
+    'projet Clip Maker bloqué (relais du PC injoignable)')
+  assert.equal(reasonText('clip_blocked:Erreur : vidéo introuvable', CATALOG, t),
+    'projet Clip Maker bloqué (Erreur : vidéo introuvable)')
+  assert.ok(CHAIN_TEXTS.includes('projet Clip Maker bloqué'))
+})
+
 test('carte : phrase avec la première condition et la première étape, le reste en « +N »', () => {
   const c = ruleCard(rule(), CATALOG, t)
   assert.equal(c.summary, "Quand une vidéo a 48 h · si ≥ 100 j'aime · alors ajouter TikTok et YouTube")

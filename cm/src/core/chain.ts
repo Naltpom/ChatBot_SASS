@@ -180,6 +180,7 @@ export type ReasonCode =
   | 'not_failed' | 'already_retried' | 'invalid' | 'unknown_reference'
   | 'own_comment' | 'already_replied' | 'reply_blocked_by_flag' | 'keyword_rule' | 'not_supported' | 'flag_locked'
   | 'flags_off' | 'dm_window_closed' | 'private_reply_expired' | 'platform_refused' | 'send_uncertain'
+  | 'clip_blocked'
 const TEXT = {
   unknownReason: 'raison inconnue ({code})',
   reasonDetail: '{reason} ({detail})',
@@ -247,6 +248,7 @@ export const REASON_TEXT: Readonly<Record<ReasonCode, string>> = {
   private_reply_expired: 'commentaire trop ancien pour une réponse privée',
   platform_refused: 'action refusée par la plateforme',
   send_uncertain: 'envoi non confirmé, il a pu partir',
+  clip_blocked: 'projet Clip Maker bloqué',
 }
 /** Détail d'une raison d'échec de l'action « Appeler une URL » ou du téléchargement d'un fichier par son adresse
  *  (`url_refused:<détail>`, `http_failed:<détail>`, `download_failed:<détail>`, `secret_missing:<détail>`) ; un statut
