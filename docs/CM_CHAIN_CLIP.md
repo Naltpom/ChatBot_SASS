@@ -34,7 +34,9 @@ Contrôles dans l'ordre, le premier qui refuse donne le résultat :
    avec ce projet, rien de relancé (étape rejouée, reprise) ;
 3. plafonds par personne, sous `pg_advisory_xact_lock` (classe « cClp », personne) dans une session à part :
    `CHAIN_JOBS_DAY_MAX` = 10 projets automatiques par jour de Paris, `UNREVIEWED_WEEK_MAX` = 10 projets sans
-   relecture sur 7 jours glissants ; au-delà : `skipped quota` avec le message, rien de créé. Sinon une réservation
+   relecture sur 7 jours glissants ; au-delà : `skipped quota` avec le message, rien de créé. Puis `clip_jobs_month`
+   du plan de la personne, réservations `clip.job.reserved` du mois civil de Paris
+   ([CM_CHAIN_PLANS.md](CM_CHAIN_PLANS.md) §3) : `skipped plan_limit` avec le message, rien de créé. Sinon une réservation
    immuable `clip.job.reserved` est écrite dans cm_events (tiroir de la personne, clé d'unicité
    `clip_job:<référence>`, `data` : `rule_id`, `run_id`, `ref`, `review`) et validée ; l'étape rejouée retrouve la
    sienne ;
@@ -140,6 +142,7 @@ toute façon accepté qu'en mode signé.
 |---|---|
 | `url_refused:<raison>` | lien refusé avant tout téléchargement |
 | `quota` | plafond du jour ou des projets sans relecture atteint |
+| `plan_limit` | plafond mensuel des projets Clip Maker du plan atteint (« plafond du plan ») |
 | `clip_blocked:<message>` | projet en erreur dans Clip Maker (« projet Clip Maker bloqué ») |
 | `removed` | projet supprimé pendant l'attente |
 | `not_found` | projet ou clip introuvable, ou d'une autre personne |
@@ -151,7 +154,7 @@ toute façon accepté qu'en mode signé.
 
 `api/tests/test_cm_chain_clip.py` (projet lancé depuis un webhook, étape rejouée, attente, déclencheurs et
 anti-boucle, sans relecture) et `api/tests/test_cm_chain_clip_guards.py` (plafonds, liens refusés, projet bloqué,
-supprimé ou d'une autre personne, délai, mode jeton, accès), `api/tests/test_cm_chain_clip_schedule.py` (de bout en
+supprimé ou d'une autre personne, délai, mode jeton, accès, plafond mensuel du plan), `api/tests/test_cm_chain_clip_schedule.py` (de bout en
 bout depuis le webhook signé avec le modèle, clip déjà programmé, refus du planning, clip ou compte hors de portée,
 essai, contrôles à l'enregistrement, modèle) : vraie base, catalogue réel, vraie vidéo (ffmpeg), processus de
 travail, DNS, Claude et notifications simulés.

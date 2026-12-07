@@ -28,3 +28,10 @@ export function firstSync(local: Appearance, srv: AccountPrefs): { palette: Pale
   return local.rev === -1 && srv.prefs_rev === 0 && (local.palette !== 'warm' || local.language !== 'system')
     ? { palette: local.palette, language: local.language } : null
 }
+
+/** Fondu entre l'affichage courant et le nouveau : seulement quand la couleur ou le thème change, que le navigateur
+ *  sait faire une View Transition et que le mouvement n'est pas réduit. Sinon le changement est immédiat. */
+export function fadeAppearance(cur: Pick<Appearance, 'palette' | 'theme'>, next: Pick<Appearance, 'palette' | 'theme'>,
+  env: { viewTransitions: boolean; reducedMotion: boolean }): boolean {
+  return env.viewTransitions && !env.reducedMotion && (cur.palette !== next.palette || cur.theme !== next.theme)
+}

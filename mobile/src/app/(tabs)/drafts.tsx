@@ -7,12 +7,13 @@
 // En bas : la préparation automatique de chaque dossier (cm/src/components/RecipeSheet.tsx).
 import { useRouter } from 'expo-router'
 import { useState } from 'react'
-import { FlatList, RefreshControl, View } from 'react-native'
+import { RefreshControl, View } from 'react-native'
 import { archiveProposals, deletePost, dismissProposal, getDrafts, getProposalCount, getProposalsPage, getSources, type Post, type Proposal, type Source } from '../../lib/api'
 import { fmtDateTime, fmtDuration } from '../../lib/format'
 import { t } from '../../lib/i18n'
 import { useLoad, useRole, useSession } from '../../lib/session'
 import { Button, Card, Empty, Icon, Label, Msg, PlatformLogo, PlatformTag, Row, Skeleton, Txt } from '../../ui/kit'
+import { List } from '../../ui/list'
 import { draftWhen, ScheduleDraftSheet } from '../../features/planning/ScheduleDraftSheet'
 import { useCounters } from '../../lib/counters'
 import { useNow } from '../../lib/hooks'
@@ -198,21 +199,24 @@ export default function Drafts() {
     </View>
   )
 
+  // FlashList ignore le gap du conteneur : l'espace entre l'en-tête, les cartes, l'état vide et le pied est une marge.
   return (
     <View style={{ flex: 1, backgroundColor: c.bg }}>
-      <FlatList
+      <List
         data={items}
         keyExtractor={p => String(p.id)}
-        contentContainerStyle={{ padding: space.lg, paddingBottom: 48, gap: space.md, width: '100%', maxWidth: 820, alignSelf: 'center' }}
+        contentContainerStyle={{ padding: space.lg, paddingBottom: 48, width: '100%', maxWidth: 820, alignSelf: 'center' }}
         contentInsetAdjustmentBehavior="automatic"
         ListHeaderComponent={header}
+        ListEmptyComponentStyle={{ paddingTop: space.md }}
+        ListFooterComponentStyle={{ paddingTop: space.md }}
         ListEmptyComponent={pages.items ? (mine.data && mine.data.length ? undefined : (
           <Empty title={t('Aucun brouillon')} icon="clock"
             action={canEdit ? <Button kind="primary" icon="plus" title={t('Nouvelle publication')} onPress={() => router.push('/new')} /> : undefined}>
             {t('« Enregistrer en brouillon » dans Nouvelle publication, ou « Mettre en brouillon » dans le planning : la publication attend ici, à programmer plus tard ou à supprimer. Les brouillons préparés depuis vos dossiers Drive arrivent ici aussi.')}
           </Empty>
         )) : <View style={{ gap: space.md }}><Skeleton h={150} n={3} /></View>}
-        renderItem={({ item }) => <ProposalCard p={item} canEdit={canEdit} headers={headers} onDismiss={() => dismiss(item)} />}
+        renderItem={({ item }) => <View style={{ paddingTop: space.md }}><ProposalCard p={item} canEdit={canEdit} headers={headers} onDismiss={() => dismiss(item)} /></View>}
         ListFooterComponent={(
           <View style={{ gap: space.md }}>
             {pages.loadingMore ? <Skeleton h={80} /> : null}

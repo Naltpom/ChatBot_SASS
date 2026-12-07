@@ -23,16 +23,72 @@ const SCROLLBAR_FALLBACK = /^@supports\s+not\s*\(\s*scrollbar-color\b/
 const WEBKIT_SCROLLBAR = '::-webkit-scrollbar'
 
 /**
+ * Sélecteurs « page » de S17 (docs/BONNES-PRATIQUES.md §4.2), écrits comme dans le CSS, imbrication résolue, espaces
+ * simples. Exacts plutôt que des préfixes : un composant posé dans une page (`.app .card`) reste compté.
+ */
+export const S17_PAGE_SELECTORS = Object.freeze([
+  '.acc-panel', '.acc-panel-head', '.actionbar', '.actionbar .row-nw .btn', '.actionbar.adm-actionbar',
+  '.adm-actionbar .btn.icon-btn', '.adm-actionbar-btns', '.adm-actionbar-btns > .btn', '.adm-user-sheet',
+  '.admin-editor', '.app', '.app .page-head h1', '.app .pc-home .page-head h1', '.appbar', '.appbar .brand',
+  '.appbar .brand > small', '.appbar .brand > span', '.auth', '.auth-aside', '.auth-aside .em', '.auth-aside h2',
+  '.auth-main', '.confirm-actions > .btn', '.confirm-sheet', '.consent', '.content', '.content.no-tabbar',
+  '.fx .lp-brand', '.fx .lp-brand > span', '.fx .lp-login', '.fx .lp-top-row', '.fx-hero-in', '.fx-wrap', '.lp-act',
+  '.lp-feat', '.lp-feat.rev .lp-ft', '.lp-foot-in', '.lp-founder', '.lp-hero', '.lp-hero .lp-shot', '.lp-hero-in',
+  '.lp-lead', '.lp-nav', '.lp-nav.fx-nav', '.lp-nav.fx-nav a', '.lp-sec', '.lp-steps', '.lp-top .brand > span',
+  '.lp-wrap', '.lw-aside', '.lw-main', '.notif-foot', '.notif-pop', '.notif-pop::backdrop',
+  '.notif-pop[data-anchored]', '.notif-scrim', '.only-desktop', '.only-mobile', '.pc-sheet-actions', '.pr',
+  '.pr-chip-etat', '.pr-contenu', '.pr-fil > span', '.pr-fil a', '.pr-menu-ouvert .pr-side',
+  '.pr-menu-ouvert .pr-voile', '.pr-seul-mobile', '.pr-side', '.pr-tb', '.pr-tb-l', '.scopebar', '.scopebar-in',
+  '.sheet', '.sheet-back', '.sheet-head', '.sheet-title', '.sheet::before', '.side-foot', '.side-label', '.side-nav',
+  '.side-nav a', '.side-nav a.active', '.side-nav a.active svg', '.side-nav a:hover', '.side-version', '.sidebar',
+  '.sidebar .brand', '.ta-bn-chiffres', '.ta-bn-ligne', '.ta-bn-ligne:first-child', '.ta-bn-mot', '.ta-bn-n',
+  '.ta-bn-texte', '.ta-fn h2', '.ta-fn-etape', '.ta-fn-legende p', '.ta-fn-moniteur', '.ta-fn-scene', '.ta-pb',
+  '.ta-pb-in', '.ta-pb-lead', '.ta-pd h2', '.ta-pd-app', '.ta-pd-app-txt b', '.ta-pd-in', '.ta-pd-lanceur',
+  '.ta-pd-lead', '.ta-pd-marque', '.ta-pd-scene', '.ta-pd-texte', '.ta-pm h2', '.ta-pm-in', '.ta-wrap', '.tabbar',
+  '.toast', '.wz-aside', '.wz-cta-in', '.wz-icon-btn.wz-recap-open', '.wz-main', '.wz-recap-open', '.wz-time-sheet',
+  '.wz-time-sheet .wz-time', '.wz-time-sheet[open]', ':root:has(.tabbar)', 'h1', 'h2',
+])
+const PAGE_SELECTORS = new Set(S17_PAGE_SELECTORS)
+const WIDTH_MEDIA = /^@media\b[^{]*width/
+
+/** Liste de sélecteurs coupée aux virgules hors parenthèses et crochets, espaces réduits à un. */
+export function splitSelectors(list) {
+  const parts = []
+  let depth = 0
+  let part = ''
+  for (const ch of list) {
+    if (ch === '(' || ch === '[') depth++
+    else if (ch === ')' || ch === ']') depth--
+    if (ch === ',' && depth === 0) {
+      parts.push(part)
+      part = ''
+    } else {
+      part += ch
+    }
+  }
+  parts.push(part)
+  return parts.map((selector) => selector.trim().replace(/\s+/g, ' ')).filter(Boolean)
+}
+
+const nestOne = (parent, child) => (child.includes('&') ? child.replaceAll('&', parent) : `${parent} ${child}`)
+const nest = (parents, children) =>
+  (parents === null ? children : parents.flatMap((parent) => children.map((child) => nestOne(parent, child))))
+
+/**
  * Parcours des blocs d'un CSS sans commentaires ; en-tête d'un bloc = texte depuis le dernier `{`, `}` ou `;`.
  * Le contenu des chaînes entre guillemets est sauté.
  * `nested` : blocs ouverts à l'intérieur d'une règle de style (en-tête qui ne commence pas par `@`).
  * `webkitScrollbar` : occurrences de `::-webkit-scrollbar` hors des blocs `@supports not (scrollbar-color…`.
+ * `widthMedia` : blocs `@media` de largeur (S17) hors « page » ; `pageWidthMedia` : blocs dont chaque sélecteur est
+ * dans `pageSelectors`.
  */
-export function walkCss(css) {
+export function walkCss(css, pageSelectors = PAGE_SELECTORS) {
   const stack = []
   let start = 0
   let nested = 0
   let webkitScrollbar = 0
+  let widthMedia = 0
+  let pageWidthMedia = 0
   for (let i = 0; i < css.length; i++) {
     const ch = css[i]
     if (ch === '"' || ch === "'") {
@@ -40,10 +96,20 @@ export function walkCss(css) {
     } else if (ch === '{') {
       const header = css.slice(start, i).trim()
       if (stack.some((block) => block.style)) nested++
-      stack.push({ style: !header.startsWith('@'), fallback: SCROLLBAR_FALLBACK.test(header) })
+      const block = { style: !header.startsWith('@'), fallback: SCROLLBAR_FALLBACK.test(header) }
+      const parent = stack.findLast((open) => open.selectors)?.selectors ?? null
+      if (block.style) {
+        block.selectors = nest(parent, splitSelectors(header))
+        for (const open of stack) open.media?.push(...block.selectors)
+      } else if (WIDTH_MEDIA.test(header)) {
+        block.media = [...(parent ?? [])]
+      }
+      stack.push(block)
       start = i + 1
     } else if (ch === '}') {
-      stack.pop()
+      const media = stack.pop()?.media
+      if (media && media.length > 0 && media.every((selector) => pageSelectors.has(selector))) pageWidthMedia++
+      else if (media) widthMedia++
       start = i + 1
     } else if (ch === ';') {
       start = i + 1
@@ -52,7 +118,7 @@ export function walkCss(css) {
       i += WEBKIT_SCROLLBAR.length - 1
     }
   }
-  return { nested, webkitScrollbar }
+  return { nested, webkitScrollbar, widthMedia, pageWidthMedia }
 }
 
 const RN_IMPORT =
@@ -104,7 +170,8 @@ function pair(m1, m2) { return { state: both(m1, m2), values: { M1: m1, M2: m2 }
 
 /**
  * Points du site, mesures de docs/BONNES-PRATIQUES.md §4.2. `c(kind, motif)` compte le motif sur `css`, `ts` (tsx
- * compris), `tsx`, `css+ts` ou `html` ; `c('nested')` et `c('webkitScrollbar')` rendent les compteurs de `walkCss`.
+ * compris), `tsx`, `css+ts` ou `html` ; `c('nested')`, `c('webkitScrollbar')`, `c('widthMedia')` et
+ * `c('pageWidthMedia')` rendent les compteurs de `walkCss`.
  */
 export const SITE_POINTS = [
   { id: 'S01', name: 'Dark mode natif', measure: (c) => one(presence, c('css', String.raw`(?<![-\w])color-scheme\s*:`)) },
@@ -132,8 +199,11 @@ export const SITE_POINTS = [
   { id: 'S15', name: 'PWA', measure: (c) => pair(c('html', String.raw`<link[^>]+rel="manifest"`),
     c('html', String.raw`<meta[^>]+name="theme-color"`)) },
   { id: 'S16', name: '<dialog>', measure: (c) => two(replacement, c('tsx', String.raw`<dialog\b`), c('tsx', 'aria-modal=')) },
-  { id: 'S17', name: 'Container queries', measure: (c) =>
-    two(majority, c('css', String.raw`@container\b`), c('css', String.raw`@media[^{]*width`)) },
+  { id: 'S17', name: 'Container queries', measure: (c) => {
+    const result = two(replacement, c('css', String.raw`@container\b`), c('widthMedia'))
+    const page = c('pageWidthMedia')
+    return { ...result, values: { ...result.values, page }, text: `${result.text} (blocs de page : ${page})` }
+  } },
   { id: 'S18', name: ':has()', measure: (c) => two(replacement, c('css', String.raw`:has\(`),
     c('ts', String.raw`document\.(?:body|documentElement)\.style\.[a-zA-Z]+\s*=(?!=)`)) },
   { id: 'S19', name: 'Barre de défilement', measure: (c) =>
@@ -220,12 +290,14 @@ export function gridScore(states) {
   return { adopted, partial, absent: total - adopted - partial, total, score }
 }
 
+const WALKED_COUNTERS = new Set(['nested', 'webkitScrollbar', 'widthMedia', 'pageWidthMedia'])
+
 /** Corpus du site : `{ css, ts, tsx, html }`, listes de textes (CSS sans commentaires, ts avec les tsx). */
 export function measureSite(corpus) {
-  const walked = corpus.css.map(walkCss)
+  const walked = corpus.css.map((css) => walkCss(css))
   const sum = (key) => walked.reduce((total, result) => total + result[key], 0)
   const c = (kind, source) => {
-    if (kind === 'nested' || kind === 'webkitScrollbar') return sum(kind)
+    if (WALKED_COUNTERS.has(kind)) return sum(kind)
     if (kind === 'css+ts') return countMatches(corpus.css, source) + countMatches(corpus.ts, source)
     return countMatches(corpus[kind], source)
   }

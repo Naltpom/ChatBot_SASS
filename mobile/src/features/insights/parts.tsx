@@ -69,7 +69,7 @@ export function ActionMenu({ visible, title, items, onClose }: { visible: boolea
 export function Thumb({ uri, w, h }: { uri: string | null | undefined; w: number; h: number }) {
   const { c } = useTheme()
   return uri
-    ? <Image source={{ uri }} style={{ width: w, height: h, borderRadius: 10, backgroundColor: c.surface2 }} contentFit="cover" accessibilityIgnoresInvertColors />
+    ? <Image source={{ uri }} recyclingKey={uri} style={{ width: w, height: h, borderRadius: 10, backgroundColor: c.surface2 }} contentFit="cover" accessibilityIgnoresInvertColors />
     : <View style={{ width: w, height: h, borderRadius: 10, backgroundColor: c.surface2 }} />
 }
 

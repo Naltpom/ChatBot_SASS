@@ -6,14 +6,15 @@ Une règle n'enregistre que des briques ouvertes à la personne : utilisables (`
 from __future__ import annotations
 
 import logging
+from datetime import datetime, timedelta
 from typing import Any, Callable, Optional
 
 from fastapi import HTTPException, status
-from sqlalchemy import select
+from sqlalchemy import delete, select, update
 
 from src.core.time import utcnow
 from src.models.cm_chain import CmChainRule, CmChainRuleVersion, CmChainRun, CmChainStep
-from src.services import cm_bricks, cm_features, cm_tenant, memberships
+from src.services import cm_bricks, cm_chain_limits, cm_features, cm_tenant, memberships
 from src.services.bricks import chain as chain_bricks
 from src.services.cm_chain_vars import MESSAGES, check_params, invalid, iso, variables
 
@@ -85,9 +86,10 @@ async def _has(db, user, key: str, cache: dict) -> bool:
         return False
 
 
-async def open_bricks(db, user) -> Bricks:
-    """Briques que la personne peut utiliser, par clé."""
-    cache: dict = {}
+async def open_bricks(db, user, cache: Optional[dict] = None) -> Bricks:
+    """Briques que la personne peut utiliser, par clé ; `cache` : celui de `cm_features.has`, partagé par l'appelant
+    (le plan de la personne y est lu une fois)."""
+    cache = {} if cache is None else cache
     out: Bricks = {}
     for b in cm_bricks.catalog():
         if not cm_bricks.usable(b) or not await _has(db, user, f"{cm_bricks.FEATURE_PREFIX}{b.key}", cache):
@@ -272,12 +274,14 @@ def _add_version(db, rule: CmChainRule, user) -> None:
 
 async def create_rule(db, user, tenant, *, title: Any, definition: Any, enabled: bool = False,
                       via: str = "site") -> CmChainRule:
-    """Règle neuve en version 1 ; créée par la routine, elle reste inactive."""
+    """Règle neuve en version 1 ; créée par la routine, elle reste inactive. 403 `plan_limit` au plafond `chain_rules`
+    du plan de la personne du tiroir."""
     writable(tenant)
     if via not in VIAS:
         raise invalid("created_via", "Origine inconnue.", "created_via")
     enabled = bool(enabled) and via != "routine"
     checked = check_definition(definition, await open_bricks(db, user), activating=enabled)
+    await cm_chain_limits.check_rules(db, None if tenant.org_id else tenant.owner_user_id)
     rule = CmChainRule(
         organization_id=tenant.org_id, owner_user_id=None if tenant.org_id else tenant.owner_user_id,
         user_id=getattr(user, "id", None), title=_title(title), enabled=enabled, status="active",
@@ -308,10 +312,30 @@ async def update_rule(db, user, tenant, rule_id: int, *, title: Any = None, defi
     return rule
 
 
+def _cancel_waits(*where):
+    """Attentes annulées par la suppression de leur règle, marquées pour rester dans le compte du mois."""
+    return (update(CmChainRun).where(CmChainRun.status == "waiting", *where)
+            .values(status="cancelled", error=cm_chain_limits.RULE_DELETED, finished_at=utcnow(), resume_at=None)
+            .execution_options(synchronize_session=False))
+
+
 async def delete_rule(db, tenant, rule_id: int) -> None:
+    """Ses exécutions restent, sans règle ; celles qui attendaient passent `cancelled` (`RULE_DELETED`)."""
     writable(tenant)
-    await db.delete(await get_rule(db, tenant, rule_id))
+    rule = await get_rule(db, tenant, rule_id)
+    await db.execute(_cancel_waits(CmChainRun.rule_id == rule.id))
+    await db.delete(rule)
     await db.commit()
+
+
+async def sweep_orphans(db, now: datetime, limit: int) -> None:
+    """Exécutions sans règle : une attente restée ouverte (règle supprimée pendant qu'elle se mettait en attente) passe
+    `cancelled` comme à la suppression ; celles d'avant le mois civil précédent ne servent plus à aucun compte et
+    sont effacées, leurs étapes avec elles (au plus `limit` par passage). Ne commite pas."""
+    await db.execute(_cancel_waits(CmChainRun.rule_id.is_(None)))
+    kept_from = cm_chain_limits.month_start(cm_chain_limits.month_start(now) - timedelta(days=1))
+    old = select(CmChainRun.id).where(CmChainRun.rule_id.is_(None), CmChainRun.started_at < kept_from).limit(limit)
+    await db.execute(delete(CmChainRun).where(CmChainRun.id.in_(old)).execution_options(synchronize_session=False))
 
 
 async def set_enabled(db, user, tenant, rule_id: int, enabled: bool) -> CmChainRule:
@@ -355,7 +379,7 @@ async def runs(db, tenant, rule_id: int, before: Optional[int] = None) -> list[C
 
 async def get_run(db, tenant, run_id: int) -> tuple[CmChainRun, list[CmChainStep]]:
     run = await db.get(CmChainRun, run_id)
-    if run is None:
+    if run is None or run.rule_id is None:
         raise run_not_found()
     await get_rule(db, tenant, run.rule_id)
     steps = (await db.execute(select(CmChainStep).where(CmChainStep.run_id == run_id)

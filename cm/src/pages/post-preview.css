@@ -1,9 +1,8 @@
 /* Fiche Publication (PublicationSheet.tsx) : aperçu par nature (PostPreview.tsx), visionneuse plein écran
    (PostLightbox.tsx) et bouton Télécharger (PostDownload.tsx). */
 
-/* Fiche large sur ordinateur ; sa mise en page suit sa propre largeur (requêtes de conteneur). */
+/* Fiche large sur ordinateur ; sa mise en page suit la largeur de la feuille (zone `.sheet`, requêtes de conteneur). */
 .sheet.pub-sheet { max-width: 960px; }
-.pub { container: pub / inline-size; }
 .pub-layout { display: flex; flex-direction: column; gap: 16px; }
 .pub-aside { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .pub-main { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
@@ -13,7 +12,7 @@
   background: color-mix(in srgb, var(--warn) 14%, transparent);
   color: var(--warn);
 }
-@container pub (min-width: 680px) {
+@container zone (width >= 680px) {
   .pub-layout { display: grid; grid-template-columns: minmax(320px, 42%) minmax(0, 1fr); gap: 24px; align-items: start; }
   /* Le média reste visible pendant qu'on parcourt les cartes des plateformes. */
   .pub-aside { position: sticky; top: 56px; }

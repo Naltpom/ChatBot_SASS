@@ -11,7 +11,10 @@ les automatisations actives qu'ils déclenchent et les fait jouer par cm_chain_r
 - Sources `Poll` relues POLL_MARGIN avant leur dernier passage : leur `dedup` évite les doublons.
 - Anti-boucle : un événement sur un objet produit par une règle (cm_chain_produced) ne la redéclenche pas ; la
   profondeur d'une exécution est celle de l'exécution qui a produit l'objet + 1, refusée à partir de MAX_DEPTH.
-- Plafond de HOURLY_CAP exécutions jouées (running, waiting, succeeded, failed) par heure et par règle.
+- Plafond de HOURLY_CAP exécutions jouées (running, waiting, succeeded, failed) par heure et par règle, puis plafond
+  mensuel du plan de la personne (cm_chain_limits.over_runs, sous son verrou jusqu'au commit de la réservation).
+- Exécution sans règle (règle supprimée) : ni reprise, ni attente relue ; interrompue, elle passe `failed` seule, en
+  attente, `cancelled` ; effacée après le mois civil précédent (cm_chain.sweep_orphans).
 - Déclencheur coupé pour la personne : aucun déclenchement, `muted_count` compte les événements. Personne qui n'a
   plus Chain Maker : aucun déclenchement.
 - Horloge : la dernière occurrence d'un déclencheur `Clock` d'une règle active depuis le tick précédent est émise dans
@@ -40,7 +43,7 @@ from src.core.time import utcnow
 from src.models.cm_chain import CmChainCursor, CmChainHookCall, CmChainProduced, CmChainRule, CmChainRun
 from src.models.cm_events import CmEvent
 from src.models.user import User
-from src.services import cm_bricks, cm_chain, cm_chain_runner as runner, cm_events, cm_post_receive
+from src.services import cm_bricks, cm_chain, cm_chain_limits, cm_chain_runner as runner, cm_events, cm_post_receive
 from src.services.bricks import chain as chain_bricks
 from src.services.cm_bricks import Emitted, Reason, RunContext
 
@@ -160,6 +163,7 @@ class _Tick:
     people: dict = field(default_factory=dict)
     rights: dict = field(default_factory=dict)
     opened: dict = field(default_factory=dict)
+    plans: dict = field(default_factory=dict)
 
     async def who(self, db, ref: RuleRef):
         if ref.id not in self.people:
@@ -174,7 +178,7 @@ class _Tick:
 
     async def opened_of(self, db, owner: User) -> runner.Bricks:
         if owner.id not in self.opened:
-            self.opened[owner.id] = await cm_chain.open_bricks(db, owner)
+            self.opened[owner.id] = await cm_chain.open_bricks(db, owner, self.plans)
         return self.opened[owner.id]
 
     async def runs_this_hour(self, db, rule_id: int) -> int:
@@ -261,15 +265,19 @@ async def _claim(db, ref: RuleRef, row, parent: Optional[Maker], depth: int, err
 
 
 async def reserve(db, ref: RuleRef, row, depth: int, parent: Optional[Maker] = None,
-                  hourly: Optional[int] = None) -> tuple[Optional[int], Optional[str]]:
+                  hourly: Optional[int] = None, plans: Optional[dict] = None) -> tuple[Optional[int], Optional[str]]:
     """Réserve l'exécution unique (règle, `event:<id>`) de l'événement `row` avec les garde-fous : `depth_max` à
-    partir de MAX_DEPTH, `hourly_cap` à HOURLY_CAP exécutions jouées dans l'heure (`hourly`, comptées si absent) ;
-    refusée, elle est réservée `skipped`. Rend (id, raison), id None si elle l'était déjà. Ne commite pas."""
+    partir de MAX_DEPTH, `hourly_cap` à HOURLY_CAP exécutions jouées dans l'heure (`hourly`, comptées si absent),
+    `plan_limit` au plafond mensuel du plan (`plans` : cache des plans) ; refusée, elle est réservée `skipped`. Rend
+    (id, raison), id None si elle l'était déjà. Ne commite pas : l'appelant valide aussitôt, ce qui libère le verrou
+    du plafond mensuel."""
     error = None
     if depth >= MAX_DEPTH:
         error = Reason.DEPTH_MAX
     elif (hourly if hourly is not None else await _hourly(db, ref.id)) >= HOURLY_CAP:
         error = Reason.HOURLY_CAP
+    elif ref.organization_id is None and await cm_chain_limits.over_runs(db, ref.owner_user_id, plans):
+        error = Reason.PLAN_LIMIT
     return await _claim(db, ref, row, parent, depth, error), error
 
 
@@ -304,7 +312,7 @@ async def _fire(db, st: _Tick, ref: RuleRef, row, makers: list[Maker]) -> None:
         return
     parent = max(makers, key=lambda m: m.depth) if makers else None
     depth = parent.depth + 1 if parent else 0
-    run_id, error = await reserve(db, ref, row, depth, parent, await st.runs_this_hour(db, ref.id))
+    run_id, error = await reserve(db, ref, row, depth, parent, await st.runs_this_hour(db, ref.id), st.plans)
     await db.commit()
     if run_id is None or error:
         return
@@ -321,7 +329,7 @@ async def _fail(db, run_ids: list[int]) -> None:
                                .returning(CmChainRun.id, CmChainRun.rule_id))).all()
     await db.commit()
     for run_id, rule_id in failed:
-        rule = await db.get(CmChainRule, rule_id, populate_existing=True)
+        rule = await db.get(CmChainRule, rule_id, populate_existing=True) if rule_id is not None else None
         if rule is not None:
             await runner.count_run(db, rule, "failed", run_id)
 
@@ -360,7 +368,8 @@ async def _waits(db) -> dict[str, list]:
     wait_of = CmChainRun.resume_on["wait"]
     for row in (await db.execute(select(CmChainRun.id, CmChainRun.organization_id, CmChainRun.owner_user_id,
                                         wait_of.label("wait"))
-                                 .where(CmChainRun.status == "waiting", wait_of.is_not(None)))).all():
+                                 .where(CmChainRun.status == "waiting", wait_of.is_not(None),
+                                        CmChainRun.rule_id.is_not(None)))).all():
         if isinstance(row.wait, dict) and row.wait.get("key"):
             out.setdefault(row.wait["key"], []).append((row, row.wait))
     return out
@@ -387,6 +396,7 @@ async def _sweep(db, now: datetime) -> None:
     if stale:
         await _fail(db, list(stale))
     await db.execute(delete(CmChainHookCall).where(CmChainHookCall.at < now - HOOK_CALLS_KEPT))
+    await cm_chain.sweep_orphans(db, now, BATCH)
     await db.commit()
 
 
@@ -419,7 +429,7 @@ async def play(db, run_id: int, event: Emitted) -> str:
 
 async def _resume_due(db, st: _Tick) -> None:
     """Exécutions dont la reprise était due au début du tick : une action reportée pendant ce tick attend le suivant."""
-    due = (await db.execute(select(CmChainRun.id).where(CmChainRun.status == "waiting",
+    due = (await db.execute(select(CmChainRun.id).where(CmChainRun.status == "waiting", CmChainRun.rule_id.is_not(None),
                                                         CmChainRun.resume_at <= st.began)
                             .order_by(CmChainRun.resume_at).limit(BATCH))).scalars().all()
     for run_id in due:

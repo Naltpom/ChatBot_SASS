@@ -18,6 +18,7 @@ import { useChanged, useDesktop } from '../hooks'
 import { AccountPicker, accKey, usePins, type PinKey } from './AccountPicker'
 import { NotificationBell } from './NotificationBell'
 import { Avatar, Brand, Icon, Sheet, type IconName } from './ui'
+import { usePopover } from './popover'
 import { ADMIN_ENABLED, WHATS_NEW_ENABLED } from '../features'
 import { avatarBadge, backLabel, backTo, badgeKeys, desktopAvatarBadge, driveMatters, pageTitle, type Waiting } from '../nav'
 import { TooYoungScreen } from './TooYoung'
@@ -70,12 +71,13 @@ function ScopeBar() {
   const { pins, recent, togglePin, touch } = usePins('all')
   const [open, setOpen] = useState(false)
   const box = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    if (!open || !desktop) return
-    const close = (e: MouseEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false) }
-    document.addEventListener('mousedown', close)
-    return () => document.removeEventListener('mousedown', close)
-  }, [open, desktop])
+  const more = useRef<HTMLButtonElement>(null)
+  // Sous la barre : écart de 5 px, plus sa bordure basse de 1 px.
+  const panel = useRef<HTMLDivElement>(null)
+  const popover = usePopover(panel, open && desktop, {
+    trigger: more, anchor: box, inline: true, place: { align: 'start', gap: 5, offset: 32 }, initialFocus: 'input',
+    onClose: () => setOpen(false),
+  })
   if (accounts.length < 2 && !groups.length) return null
 
   const isOn = (k: PinKey) => (k.startsWith('a:') ? account === k.slice(2) : !account && picked.includes(Number(k.slice(2))))
@@ -123,7 +125,7 @@ function ScopeBar() {
     )
   }
   return (
-    <div className="scopebar" ref={box} onKeyDown={e => { if (e.key === 'Escape' && open) { setOpen(false) } }}>
+    <div className="scopebar" ref={box}>
       <div className="scopebar-in" role="toolbar" aria-label={t('Filtrer par groupe ou compte')}
            onWheel={e => { if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) e.currentTarget.scrollLeft += e.deltaY }}>
         <button type="button" className="fchip" aria-pressed={all} onClick={() => pick({ group: null, account: null })}
@@ -147,11 +149,11 @@ function ScopeBar() {
             </button>
           )
         })}
-        <button type="button" className="fchip fchip-more" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(o => !o)}>
+        <button ref={more} type="button" className="fchip fchip-more" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(o => !o)}>
           <Icon name="search" size={16} />{label || t('Choisir…')}
         </button>
       </div>
-      {open && desktop && <div className="scope-pop" role="dialog" aria-label={t('Choisir les groupes ou le compte affichés')}>{picker}</div>}
+      {open && desktop && <div ref={panel} popover={popover} className="scope-pop" role="dialog" aria-label={t('Choisir les groupes ou le compte affichés')}>{picker}</div>}
       {open && !desktop && <Sheet title={t('Groupes et comptes affichés')} onClose={() => setOpen(false)}>{picker}</Sheet>}
     </div>
   )

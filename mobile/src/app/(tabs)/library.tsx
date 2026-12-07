@@ -2,12 +2,13 @@
 // (comme cm/src/pages/Library.tsx). En haut ce qui attend une action (à valider), puis les vidéos ; les dossiers sont repliés. Recherche, tri et filtre faits par l'API, pages au défilement.
 import { useRouter } from 'expo-router'
 import { useState } from 'react'
-import { FlatList, Pressable, RefreshControl, View } from 'react-native'
+import { Pressable, RefreshControl, View } from 'react-native'
 import { useLegalBannerInset } from '../../features/LegalBanner'
 import { t } from '../../lib/i18n'
 import { getAssetsPage, getFolders, getProposalCount, getRobot, getSources, type Asset, type AssetState, type Order, type Source } from '../../lib/api'
 import { useLoad, useRole, useSession } from '../../lib/session'
 import { Button, Card, Empty, Icon, Msg, Row, SearchField, Seg, Skeleton, Txt } from '../../ui/kit'
+import { List } from '../../ui/list'
 import { Gauge, StorageBanner } from '../../features/storage'
 import { space, useTheme } from '../../ui/theme'
 import { AddFolderSheet, AssetCard, SourceCard } from '../../features/library/components'
@@ -15,6 +16,10 @@ import { useAuthHeaders, useDebounced, usePaged } from '../../features/library/h
 import { ASSET_SORTS, STATE_OPTIONS, addedFlash, assetNaturalOrder, emptyAssetsText, type AssetSort } from '../../features/library/logic'
 import { Select, SortBar } from '../../features/library/ui'
 import { myDrawer } from '../../core/spaces.ts'
+
+// Espace entre les cartes, et entre la grille et ce qui l'entoure : chaque cellule a la moitié d'une rangée de large et
+// porte cet espace dans sa marge intérieure, côté voisine et au-dessus.
+const GAP = 10
 
 export default function Library() {
   const bannerInset = useLegalBannerInset()   // bandeau des conditions : rien ne reste caché dessous
@@ -168,7 +173,7 @@ export default function Library() {
   )
 
   const footer = (
-    <View style={{ gap: space.md, paddingTop: space.md }}>
+    <View style={{ gap: space.md, paddingTop: space.md + GAP }}>
       {assets.loadingMore ? <Skeleton h={60} /> : null}
       <Txt small faint>
         {t('Les vidéos restent dans votre Drive. Chapote les télécharge seulement à l’heure de la publication, puis efface sa copie.')}
@@ -181,12 +186,12 @@ export default function Library() {
 
   return (
     <View style={{ flex: 1, backgroundColor: c.bg }}>
-      <FlatList
+      <List
         data={hasSources ? assets.items || [] : []}
         keyExtractor={a => String(a.id)}
         numColumns={2}
-        columnWrapperStyle={{ gap: 10 }}
-        contentContainerStyle={{ padding: space.lg, paddingBottom: 48 + bannerInset, gap: 10, width: '100%', maxWidth: 820, alignSelf: 'center' }}
+        contentContainerStyle={{ padding: space.lg, paddingBottom: 48 + bannerInset, width: '100%', maxWidth: 820, alignSelf: 'center' }}
+        ListEmptyComponentStyle={{ paddingTop: GAP }}
         contentInsetAdjustmentBehavior="automatic"
         keyboardShouldPersistTaps="handled"
         ListHeaderComponent={header}
@@ -201,11 +206,9 @@ export default function Library() {
             : <View style={{ gap: 10 }}><Skeleton h={240} n={2} /></View>)
           : undefined}
         renderItem={({ item, index }) => (
-          <>
+          <View style={{ flexDirection: 'row', paddingTop: GAP, paddingLeft: index % 2 ? GAP / 2 : 0, paddingRight: index % 2 ? 0 : GAP / 2 }}>
             <AssetCard a={item} headers={headers} onPress={() => router.push({ pathname: '/asset/[id]', params: { id: String(item.id) } })} />
-            {/* Dernière rangée impaire : une case vide garde la largeur des cartes. */}
-            {index === (assets.items?.length || 0) - 1 && index % 2 === 0 ? <View style={{ flex: 1 }} /> : null}
-          </>
+          </View>
         )}
         onEndReached={() => assets.more()}
         onEndReachedThreshold={0.6}

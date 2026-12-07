@@ -267,6 +267,21 @@ async def test_purge_keeps_eight_days(pg_session):
     assert [e.key for e in (await db.execute(select(CmEvent))).scalars()] == ["recent"]
 
 
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_purge_keeps_clip_reservations_forty_days(pg_session):
+    db = pg_session
+    now = utcnow()
+    db.add_all([CmEvent(key="clip.job.reserved", occurred_at=now - timedelta(days=10), data={}),
+                CmEvent(key="clip.job.reserved", occurred_at=now - timedelta(days=41), data={}),
+                CmEvent(key="clip.job.started", occurred_at=now - timedelta(days=10), data={})])
+    await db.commit()
+    await cm_events.purge(db, now)
+    await db.commit()
+    rows = [(e.key, (now - e.occurred_at).days) for e in (await db.execute(select(CmEvent))).scalars()]
+    assert rows == [("clip.job.reserved", 10)]
+
+
 async def _events(db, key=None) -> list[CmEvent]:
     q = select(CmEvent).order_by(CmEvent.id)
     if key:

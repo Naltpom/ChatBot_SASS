@@ -42,6 +42,7 @@ from src.core.time import utcnow
 from src.models.apple_identity import AppleIdentity
 from src.models.bot import Bot
 from src.models.cm import CmDriveLink, CmErasedData, CmGroup, CmGroupShare, CmPost, CmTransfer
+from src.models.cm_chain import CmChainRun
 from src.models.cm_events import CmEvent
 from src.models.tiktok import TikTokAccount
 from src.models.twitch import TwitchAccount
@@ -181,8 +182,10 @@ async def _delete_rows(db: AsyncSession, user_id: int, email: str, org_ids: list
     """Lignes effacées avant la ligne `users`, qui sinon la bloqueraient ou resteraient : clés étrangères sans
     ON DELETE (bots, clés WebAuthn, adhésions, équipes et leurs invitations), journal d'événements (sans clé), copies
     masquées (clé SET NULL), invitations, partages et transferts en attente à son adresse (aucune clé vers le compte),
-    publications (leurs fichiers supprimés avec elles)."""
+    publications (leurs fichiers supprimés avec elles), exécutions de Chain Maker (sans clé vers le compte, gardées sans
+    leur règle sinon ; leurs étapes suivent par clé étrangère)."""
     await db.execute(delete(CmErasedData).where(_tenant(CmErasedData, user_id, org_ids)))
+    await db.execute(delete(CmChainRun).where(_tenant(CmChainRun, user_id, org_ids)))
     await db.execute(delete(CmEvent).where(_tenant(CmEvent, user_id, org_ids)))
     for post in (await db.execute(select(CmPost).where(_tenant(CmPost, user_id, org_ids)))).scalars().all():
         cm.remove_media(post)

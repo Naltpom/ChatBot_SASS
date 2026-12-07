@@ -1,8 +1,8 @@
 """content : miniature des publications gardée en base
 
 Revision ID: c342976f8279
-Revises: ce2217c6b365
-Create Date: 2027-02-06 10:00:00.000000
+Revises: 400b96532476
+Create Date: 2027-02-07 10:00:00.000000
 """
 from typing import Sequence, Union
 
@@ -11,7 +11,7 @@ from alembic import op
 
 
 revision: str = 'c342976f8279'
-down_revision: Union[str, None] = 'ce2217c6b365'
+down_revision: Union[str, None] = '400b96532476'
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 

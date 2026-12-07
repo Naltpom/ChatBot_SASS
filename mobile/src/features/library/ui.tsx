@@ -109,7 +109,7 @@ export function AuthImage({ path, headers, style, accessibilityLabel }:
   const { c } = useTheme()
   const uri = mediaUrl(API_URL, path)
   if (!uri || !headers) return <View style={[{ backgroundColor: c.surface2 }, style]} />
-  return <Image source={{ uri, headers }} style={[{ backgroundColor: c.surface2 }, style]} contentFit="cover" transition={150}
+  return <Image source={{ uri, headers }} recyclingKey={uri} style={[{ backgroundColor: c.surface2 }, style]} contentFit="cover" transition={150}
     accessibilityLabel={accessibilityLabel} accessible={!!accessibilityLabel} />
 }
 

@@ -214,7 +214,7 @@ class CmFeatureDefault(Base):
 
 class CmUserFeature(Base):
     """Exception d'une personne pour une fonctionnalité (Administration → Utilisateurs) : activée ou désactivée
-    pour elle, quel que soit le réglage global. Plus tard, un abonnement s'intercalera entre les deux."""
+    pour elle, quel que soit le réglage global ou son plan (services/cm_features.py)."""
     __tablename__ = "cm_user_features"
 
     user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)

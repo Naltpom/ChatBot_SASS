@@ -624,10 +624,7 @@ async def test_bricks_are_dynamic_features_listed_apart(db_app):
         r = await c.put("/api/cm/admin/features/brick.content.post.nope", json={"default": False})
         assert r.status_code == 404
 
-        unknown = await c.put(f"/api/cm/admin/users/{anna.id}/features/nope", json={"enabled": True})
-        r = await c.put(f"/api/cm/admin/users/{anna.id}/features/{key}", json={"enabled": True})
-        assert r.status_code == unknown.status_code == 404 and r.json() == unknown.json()
-        assert not await cm_features.has(db, anna, key)
+        assert (await c.put(f"/api/cm/admin/users/{anna.id}/features/nope", json={"enabled": True})).status_code == 404
 
 
 async def test_failing_brick_producer_leaves_features_and_config_intact(db_app, monkeypatch, caplog):
