@@ -66,6 +66,10 @@
 .pr-pop { position: relative; }
 .pr-pop-panel { position: absolute; inset-inline-end: 0; top: calc(100% + 6px); width: min(400px, calc(100vw - 24px)); max-height: 70vh; overflow: auto; background: var(--pr-card); border: 1px solid var(--pr-line); border-radius: var(--pr-r); box-shadow: var(--shadow-lg); padding: 14px; z-index: 30; }
 .pr-pop-panel details { margin-top: 10px; } .pr-pop-panel summary { cursor: pointer; }
+.pr-pop-panel[popover] { position: fixed; inset: auto; left: var(--pop-left); top: var(--pop-top); }
+@supports (anchor-name: --a) and (position-anchor: --a) and (top: anchor(bottom)) {
+  .pr-pop-panel[data-anchored] { left: auto; right: max(8px, anchor(right)); top: anchor(bottom); margin-top: 6px; }
+}
 .pr-icone-btn { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 8px; border: 1px solid var(--pr-line); background: var(--pr-card); color: var(--text); cursor: pointer; text-decoration: none; flex: none; }
 .pr-icone-btn:hover:not(:disabled) { background: var(--pr-hover); } .pr-icone-btn:disabled { opacity: .35; cursor: default; }
 .pr-seul-mobile { display: none; }

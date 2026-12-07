@@ -67,7 +67,7 @@ export default function DeleteAccountDialog({ onClose }: { onClose: () => void }
   return (
     <>
       <Sheet role="alertdialog" className="confirm-sheet" title={t('Supprimer mon compte')} labelledBy="delete-title"
-             describedBy="delete-warning" initialFocus={cancel} onClose={() => { if (!busy) onClose() }}>
+             describedBy="delete-warning" initialFocus={cancel} locked={busy} onClose={() => { if (!busy) onClose() }}>
         <form className="col" style={{ gap: 14 }} onSubmit={confirm}>
           <p id="delete-warning" className="confirm-msg">{deletionWarning(t)}</p>
           {needsPassword ? (

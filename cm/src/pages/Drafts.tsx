@@ -89,7 +89,6 @@ function ScheduleSheet({ p, onClose, onDone }: { p: Post; onClose: () => void; o
  *  `onFailed`. */
 function DraftVideoThumb({ id, onFailed }: { id: number; onFailed: (failed: boolean) => void }) {
   const [playing, setPlaying] = useState(false)
-  const thumbBtn = useRef<HTMLButtonElement>(null)
   const dlg = useRef<HTMLDialogElement>(null)
   const closeBtn = useRef<HTMLButtonElement>(null)
   const pending = useRef<Promise<void> | null>(null)
@@ -105,7 +104,7 @@ function DraftVideoThumb({ id, onFailed }: { id: number; onFailed: (failed: bool
   // se ferme avec le plein écran.
   useEffect(() => {
     if (!playing) return
-    const onChange = () => { if (!document.fullscreenElement) { setPlaying(false); dlg.current?.close(); thumbBtn.current?.focus() } }
+    const onChange = () => { if (!document.fullscreenElement) { setPlaying(false); dlg.current?.close() } }
     document.addEventListener('fullscreenchange', onChange)
     return () => document.removeEventListener('fullscreenchange', onChange)
   }, [playing])
@@ -121,21 +120,18 @@ function DraftVideoThumb({ id, onFailed }: { id: number; onFailed: (failed: bool
     setPlaying(false)
     if (pending.current) pending.current.then(() => document.fullscreenElement && document.exitFullscreen()).catch(() => {})
     else if (document.fullscreenElement) document.exitFullscreen().catch(() => {})
-    // La fenêtre modale rend la page inerte tant qu'elle est ouverte : la fermer avant de rendre le focus à la miniature.
     dlg.current?.close()
-    thumbBtn.current?.focus()
   }
   return (
     <>
-      <button ref={thumbBtn} type="button" className="draft-thumb" aria-label={t('Lire la vidéo en plein écran')} onClick={openPlayer}
+      <button type="button" className="draft-thumb" aria-label={t('Lire la vidéo en plein écran')} onClick={openPlayer}
               style={{ position: 'relative', overflow: 'hidden', padding: 0, border: 0, display: 'grid', placeItems: 'center', cursor: 'pointer' }}>
         <img className="pub-poster" src={`/api/cm/posts/${id}/thumbnail`} alt="" loading="lazy" decoding="async"
              onError={e => { (e.currentTarget as HTMLImageElement).style.visibility = 'hidden' }} />
         <span className="pub-play" aria-hidden="true" style={{ position: 'relative' }}><svg width="16" height="16" viewBox="0 0 24 24" fill="#fff"><path d="M8 5v14l11-7z" /></svg></span>
       </button>
       {playing && createPortal(
-        <dialog ref={dlg} className="vfull" aria-label={t('Vidéo')} onCancel={e => { e.preventDefault(); closePlayer() }}
-                style={{ maxWidth: 'none', maxHeight: 'none', width: '100%', height: '100%', margin: 0, padding: 0, border: 0 }}>
+        <dialog ref={dlg} className="vfull" aria-label={t('Vidéo')} onCancel={e => { e.preventDefault(); closePlayer() }}>
           <video src={`/api/cm/posts/${id}/video`} controls autoPlay playsInline onError={() => { onFailed(true); closePlayer() }} />
           <button type="button" className="vfull-x" aria-label={t('Fermer')} onClick={closePlayer} ref={closeBtn}><Icon name="close" size={22} /></button>
         </dialog>, document.body)}

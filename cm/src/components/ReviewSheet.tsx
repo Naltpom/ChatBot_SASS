@@ -23,7 +23,7 @@ export function ReviewSheet({ onClose, accounts, when, recap, problems, renderEd
   const at = when(a)
   const last = i === accounts.length - 1
   return (
-    <Sheet title={t('Vérification · {n} / {total}', { n: i + 1, total: accounts.length })} onClose={busy ? () => {} : onClose}>
+    <Sheet title={t('Vérification · {n} / {total}', { n: i + 1, total: accounts.length })} locked={busy} onClose={busy ? () => {} : onClose}>
       <div className="col" style={{ gap: 12 }}>
         <div className="row-nw" style={{ gap: 12 }}>
           <Avatar src={a.avatar_url} name={a.name} platform={a.platform} />

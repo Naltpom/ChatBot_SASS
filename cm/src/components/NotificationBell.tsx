@@ -4,7 +4,7 @@
 // veut voir (ce qu'elle a coupé reste dans l'historique ; une ligne résolue ou expirée y reste grisée).
 // Relue toutes les 60 s, au retour sur l'onglet et quand une notification du navigateur arrive. Clic : ouvre la
 // page et marque lue. En bas : « Régler les notifications » (Réglages → Notifications).
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Link, useNavigate } from 'react-router-dom'
 import { ALL, getPosts, PLATFORM_LABEL, PLATFORMS, type Platform } from '../api'
@@ -21,6 +21,7 @@ import { t } from '../i18n'
 import { pushPermission, pushWorker } from '../webpush'
 import { PlatformLogo } from './PlatformLogo'
 import { Icon, type IconName } from './ui'
+import { usePopover } from './popover'
 
 const REFRESH_MS = 60_000
 const KIND_ICON: Record<NotifKind, IconName> = {
@@ -41,9 +42,13 @@ export function NotificationBell() {
   const [items, setItems] = useState<Notif[] | null>(null)
   const [unread, setUnread] = useState(0)
   const [open, setOpen] = useState(false)
-  const [pos, setPos] = useState<{ top: number; right: number }>({ top: 64, right: 8 })
   const btn = useRef<HTMLButtonElement>(null)
+  // Sous la cloche, collé à son bord droit, jamais plus large que l'écran (styles.css .notif-pop, 390 px compris).
   const panel = useRef<HTMLDivElement>(null)
+  const popover = usePopover(panel, open, {
+    trigger: btn, anchor: btn, place: { align: 'end', gap: 8 },
+    onClose: reason => { setOpen(false); if (reason === 'escape') btn.current?.focus() },
+  })
 
   const load = useCallback(() => {
     getNotifications().then(r => { setItems(r.items); setUnread(r.unread) }).catch(() => {})
@@ -69,34 +74,10 @@ export function NotificationBell() {
     return () => { clearInterval(every); document.removeEventListener('visibilitychange', back); sw?.removeEventListener('message', fromWorker) }
   }, [load, nav])
 
-  // Panneau sous le bouton, collé à droite, jamais plus large que l'écran (390 px compris).
-  useLayoutEffect(() => {
-    if (!open) return
-    const place = () => {
-      const r = btn.current?.getBoundingClientRect()
-      if (!r) return
-      // Largeur du panneau : min(400 px, écran - 16 px) (styles.css .notif-pop) ; jamais coupé à gauche.
-      const w = Math.min(400, window.innerWidth - 16)
-      setPos({ top: Math.round(r.bottom + 8), right: Math.max(8, Math.min(Math.round(window.innerWidth - r.right), window.innerWidth - w - 8)) })
-    }
-    place()
-    window.addEventListener('resize', place)
-    return () => window.removeEventListener('resize', place)
-  }, [open])
-
   useEffect(() => {
     if (!open) return
     load()
     panel.current?.focus()
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { setOpen(false); btn.current?.focus() } }
-    const onDown = (e: MouseEvent | TouchEvent) => {
-      const el = e.target as Node
-      if (!panel.current?.contains(el) && !btn.current?.contains(el)) setOpen(false)
-    }
-    document.addEventListener('keydown', onKey)
-    document.addEventListener('mousedown', onDown)
-    document.addEventListener('touchstart', onDown)
-    return () => { document.removeEventListener('keydown', onKey); document.removeEventListener('mousedown', onDown); document.removeEventListener('touchstart', onDown) }
   }, [open, load])
 
   const markRead = (ids?: number[]) => {
@@ -163,10 +144,9 @@ export function NotificationBell() {
       </button>
       {open && createPortal(
         <>
-        {/* Sur téléphone, la cloche s'ouvre en volet du bas : un voile assombrit la page dessous (styles.css). */}
-        <div className="notif-scrim" aria-hidden="true" />
-        <div ref={panel} id="notif-panel" className="notif-pop" role="dialog" aria-labelledby="notif-title" tabIndex={-1}
-             style={{ top: pos.top, right: pos.right }}>
+        {/* Sur téléphone, la cloche s'ouvre en volet du bas sur un voile (styles.css) : ::backdrop du popover, ou cet élément. */}
+        {!popover && <div className="notif-scrim" aria-hidden="true" />}
+        <div ref={panel} id="notif-panel" popover={popover} className="notif-pop" role="dialog" aria-labelledby="notif-title" tabIndex={-1}>
           <div className="notif-head">
             <h2 id="notif-title">{t('Notifications')}</h2>
             <button type="button" className="btn btn-sm btn-ghost" disabled={!unread} onClick={() => markRead()}>{t('Tout marquer comme lu')}</button>

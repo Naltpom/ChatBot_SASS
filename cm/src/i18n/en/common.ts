@@ -2,6 +2,7 @@
 const EN: Record<string, string> = {
   'Comme l’appareil': 'Same as device',
   'Langue': 'Language',
+  'Opération en cours : attendez qu’elle se termine pour fermer cette fenêtre.': 'Operation in progress: wait for it to finish before closing this window.',
   'Programmation': 'Scheduling',
   'Programmation du brouillon…': 'Scheduling the draft…',
   'C’est programmé. Vous pouvez la vérifier ou la modifier dans le planning jusqu’à l’heure de publication.': 'It’s scheduled. You can check or edit it in the schedule until it goes out.',

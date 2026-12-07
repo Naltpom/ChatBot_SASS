@@ -12,6 +12,7 @@ import { ApiError, leaveWaitlist, saveBetaForm, sendTiming, type BetaAccounts, t
 import { PlatformLogo } from '../components/PlatformLogo'
 import { Brand, Msg } from '../components/ui'
 import { confirmDialog } from '../components/confirm'
+import { usePopover } from '../components/popover'
 import Demo from '../landing/Demo'
 import { useSession } from '../session'
 import { useChanged } from '../hooks'
@@ -301,6 +302,11 @@ const CONFETTI = Array.from({ length: 72 }, (_, i) => ({
 export default function Waitlist() {
   const { me, identity, launch, reloadLaunch, refresh, signOut, signOutAll } = useSession()
   const [menu, setMenu] = useState(false)                     // fenêtre « Se déconnecter »
+  const menuBtn = useRef<HTMLButtonElement>(null)
+  const menuPanel = useRef<HTMLDivElement>(null)
+  const menuPopover = usePopover(menuPanel, menu, {
+    trigger: menuBtn, anchor: menuBtn, inline: true, place: { align: 'end', gap: 8 }, onClose: () => setMenu(false),
+  })
   const [sound, setSound] = useState(soundOn)                 // sons du questionnaire (réglage de cet appareil)
   const entry = launch?.entry ?? null
   const position = waitlistPosition(launch)
@@ -376,15 +382,6 @@ export default function Waitlist() {
     window.addEventListener('pagehide', away)
     return () => { document.removeEventListener('visibilitychange', vis); window.removeEventListener('pagehide', away) }
   }, [live])
-  // Fenêtre « Se déconnecter » : fermée par Échap ou un clic ailleurs.
-  useEffect(() => {
-    if (!menu) return
-    const close = (e: Event) => {
-      if (e instanceof KeyboardEvent ? e.key === 'Escape' : !(e.target as HTMLElement).closest?.('.wz-menu')) setMenu(false)
-    }
-    document.addEventListener('keydown', close); document.addEventListener('pointerdown', close)
-    return () => { document.removeEventListener('keydown', close); document.removeEventListener('pointerdown', close) }
-  }, [menu])
   // L'accès peut être donné pendant que la page est ouverte : on relit l'état au retour sur l'onglet.
   useEffect(() => {
     const again = () => { if (document.visibilityState === 'visible') reloadLaunch() }
@@ -566,8 +563,6 @@ export default function Waitlist() {
   }
 
   const pct = view === 'name' ? (editing ? 100 : 95) : progress(view as Screen | 'ticket')   // prénom demandé à la fin : juste avant le ticket
-  const [shownPct, setShownPct] = useState(0)
-  useEffect(() => { const h = window.setTimeout(() => setShownPct(pct), 60); return () => window.clearTimeout(h) }, [pct])
   const qIndex = FLOW.indexOf(view as Screen)
   const recapCount = [name.trim(), d.role, d.accounts, nets.length, d.price, d.android || d.ios, d.message.trim()].filter(Boolean).length
 
@@ -590,10 +585,10 @@ export default function Waitlist() {
           </button>
         )}
         <div className="wz-menu">
-          <button type="button" className="wz-icon-btn" onClick={() => setMenu(m => !m)} aria-expanded={menu} aria-haspopup="dialog"
+          <button ref={menuBtn} type="button" className="wz-icon-btn" onClick={() => setMenu(m => !m)} aria-expanded={menu} aria-haspopup="dialog"
                   aria-label={t('Se déconnecter')} title={t('Se déconnecter')}><LogoutIcon /></button>
           {menu && (
-            <div className="wz-pop" role="dialog" aria-label={t('Se déconnecter')}>
+            <div ref={menuPanel} popover={menuPopover} className="wz-pop" role="dialog" aria-label={t('Se déconnecter')}>
               <span className="muted small">{t('Connecté avec')}</span>
               <strong className="wz-pop-mail">{me?.email}</strong>
               <button type="button" className="btn btn-danger btn-block" onClick={signOut}><LogoutIcon />{t('Se déconnecter')}</button>
@@ -841,7 +836,7 @@ export default function Waitlist() {
               <div className="wz-time-head">
                 <span className="wz-time-ico"><StopwatchIcon /></span>
                 <div>
-                  <h2 id="wz-time-title">{t('Ton chrono')}</h2>
+                  <h1 id="wz-time-title" className="wz-time-title">{t('Ton chrono')}</h1>
                   <b className={`wz-time-n${tmDone.active_ms > 60_000 ? ' over' : ''}`}>
                     {clock((timeOpen ? timeN : Math.round(tmDone.active_ms / 1000)) * 1000)}{tmDone.active_ms > 60_000 && <sup>*</sup>}
                   </b>
@@ -883,9 +878,9 @@ export default function Waitlist() {
           {!editing && (
             <div className="wz-progress" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}
                  aria-label={t('Progression de ta demande')}>
-              <div className="wz-bar">
-                <i style={{ width: `${shownPct}%` }} />
-                <span key={shownPct} className="wz-bar-head" style={{ left: `${shownPct}%` }}><Sparks n={8} className="bar" /></span>
+              <div className="wz-bar" style={{ '--pct': `${pct}%` } as React.CSSProperties}>
+                <i />
+                <span key={pct} className="wz-bar-head"><Sparks n={8} className="bar" /></span>
               </div>
             </div>
           )}
@@ -917,7 +912,7 @@ export default function Waitlist() {
       <dialog ref={recapRef} className="wz-sheet" aria-labelledby="wz-sheet-title" onClick={e => { if (e.target === e.currentTarget) recapRef.current?.close() }}>
         <div className="wz-sheet-in">
           <div className="card-head">
-            <h2 id="wz-sheet-title">{t('Ton récap')}</h2>
+            <h1 id="wz-sheet-title" className="wz-sheet-title">{t('Ton récap')}</h1>
             <button type="button" className="btn btn-sm" onClick={() => recapRef.current?.close()}>{t('Fermer')}</button>
           </div>
           <Recap d={d} name={name} onEdit={editFrom} canEdit={canEdit} />
