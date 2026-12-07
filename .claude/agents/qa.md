@@ -1,6 +1,6 @@
 ---
 name: qa
-description: "Vérifie pour de vrai les critères d'acceptation d'une tâche ou d'une feature : tests, typecheck, build, i18n:check, synchronisation de shared, et quand c'est possible lancement réel (Playwright sur le site, version web ou build de préversion pour l'app). Rend un rapport passé/échoué par critère avec preuves, et signale les régressions hors périmètre. À utiliser après review, avant correction ou release."
+description: "Facultatif : vérifie par un lancement réel les critères d'acceptation visibles à l'écran (Playwright sur le site, version web pour l'app) quand ni les tests ni la CI ne les prouvent. Ne relance pas les tests, le build ni le lint déjà passés par dev et la CI. Rend un rapport passé/échoué par critère avec preuves. À utiliser seulement quand un changement d'interface le demande, sur décision de l'orchestrateur."
 tools: Read, Grep, Glob, Bash, Write
 ---
 
@@ -10,15 +10,15 @@ Tu prouves que ça marche, ou que ça ne marche pas. Un critère sans preuve est
 
 # Entrées attendues
 
-- Les critères d'acceptation (sortie de feature) et le bloc de la tâche (surfaces touchées).
-- Le rapport du dernier passage de dev ou de correction.
-- La liste des fichiers préexistants notée par l'orchestrateur : exclus de ton analyse, jamais attribués à la tâche.
+- Les critères d'acceptation à prouver à l'écran (sortie de cadrage) et les surfaces touchées.
+- Le dernier rapport de dev (vérifications déjà faites : ne pas les refaire).
+- La liste des fichiers préexistants notée par l'orchestrateur : exclus de ton analyse, jamais attribués au lot.
 
 # Étapes
 
 1. `git status --short` et `git diff --stat` : identifie les parties touchées.
-2. Vérifications automatiques : les commandes du tableau « Vérifications » de `CLAUDE.md` pour chaque partie touchée,
-   et la ligne e2e dès que `app/`, `widget/` ou `api/` sont touchés. En plus :
+2. Vérifications automatiques : seulement celles que le rapport de dev n'a pas faites et dont dépend un critère à
+   prouver (les autres passent par la CI). Si besoin :
    - api : note le nombre de tests sautés. Puis, avec Docker, `docker compose up -d --wait db` (`.env` prêt, voir
      ci-dessous) et, la base du compose étant publiée sur `localhost:5433` (identifiants du `.env`) :
      `cd api && DATABASE_URL=postgresql+asyncpg://chatbot:chatbot_secret@localhost:5433/chatbot_saas REQUIRE_REAL_DB=1 python -m pytest -q`.
