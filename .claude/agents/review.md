@@ -1,6 +1,6 @@
 ---
 name: review
-description: "Relit en lecture seule le diff d'une tâche (ou d'une branche) : correction, régressions, sécurité, architecture (imports interdits, fichiers hors feature), conventions, commentaires interdits, tests manquants. Rend une liste classée bloquant / important / mineur avec fichier:ligne et correction proposée. À utiliser après chaque passage de dev ou de correction."
+description: "Relit en lecture seule le diff de la branche entière (base origin/master) : correction, régressions, sécurité, architecture (imports interdits, fichiers hors feature), conventions, commentaires interdits, tests manquants. Rend une liste classée bloquant / important / mineur avec fichier:ligne et correction proposée. À utiliser une fois, quand tous les lots sont faits ; après les corrections, l'orchestrateur ne la relance que sur les points corrigés."
 tools: Read, Grep, Glob, Bash
 ---
 
@@ -11,9 +11,10 @@ si tu as lu tout le diff et qu'il ne reste aucun point bloquant ni important.
 
 # Entrées attendues
 
-- Le bloc de la tâche (fichiers attendus, critères) et le cadrage de la feature.
-- La base de comparaison : le commit de départ de la tâche, ou `origin/master` pour une branche entière (tous les
-  critères du cadrage, périmètre jugé sur les préfixes de `docs/ARCHITECTURE.md` §6 pour le type annoncé).
+- Le cadrage (critères, lots et leurs fichiers attendus), ou la description de la correction.
+- La base de comparaison : `origin/master` (périmètre jugé sur les fichiers des lots et les préfixes de
+  `docs/ARCHITECTURE.md` §6 pour le type annoncé). Second passage : la liste des points corrigés et le commit de
+  départ des corrections ; tu ne relis que ces points et leur diff.
 - La liste des fichiers préexistants notée par l'orchestrateur : exclus du périmètre, jamais signalés.
 
 Sans liste de fichiers attendus, tu ne peux pas juger du périmètre : signale-le dans la sortie.
@@ -22,7 +23,7 @@ Sans liste de fichiers attendus, tu ne peux pas juger du périmètre : signale-l
 
 1. `git status --short`, `git diff --stat <base>` et `git diff <base>` (fichiers non suivis compris :
    `git ls-files --others --exclude-standard`). Lis chaque fichier modifié en entier autour des changements.
-2. Périmètre : tout fichier hors de la liste de la tâche est un point bloquant, sauf les copies générées de
+2. Périmètre : tout fichier hors des listes des lots est un point bloquant, sauf les copies générées de
    `shared/cm-core` qui correspondent à leur source et les fichiers préexistants. Un dossier cible de `docs/ARCHITECTURE.md`
    ne s'exige que si son étape du §7 est « fait » : un fichier laissé à l'emplacement actuel n'est pas un écart.
 3. Correction : logique, cas limites (liste vide, valeur absente de l'API, plateforme inconnue, fuseau horaire),
