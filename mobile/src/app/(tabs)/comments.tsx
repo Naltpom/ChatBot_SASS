@@ -8,7 +8,7 @@
 //   message reçu).
 import { useRouter } from 'expo-router'
 import { useEffect, useLayoutEffect, useRef, useState, type ReactElement } from 'react'
-import { AppState, FlatList, KeyboardAvoidingView, Platform as RNPlatform, Pressable, RefreshControl, ScrollView, View } from 'react-native'
+import { AppState, KeyboardAvoidingView, Platform as RNPlatform, Pressable, RefreshControl, ScrollView, View } from 'react-native'
 import {
   getCommentsPage, getConversation, getConversations, getInboxAccounts, getKeywordRules, getKeywordTargets, getRulePeople, markMessagesSeen, seenId, sendDm, syncInbox, waitDm,
   DM_DEFAULT, isDmPlatform, PLATFORM_LABEL, type Comment, type Conversation, type DmMessage, type DmPlatform, type InboxAccount, type KeywordRule,
@@ -19,9 +19,10 @@ import { useLegalBannerInset } from '../../features/LegalBanner'
 import {
   Button, Card, Chip, Divider, Empty, Field, Icon, Msg, PlatformLogo, Row, SearchField, Skeleton, Txt,
 } from '../../ui/kit'
+import { List } from '../../ui/list'
 import { radius, space, useTheme } from '../../ui/theme'
 import { useNoAccount } from '../../features/steps'
-import { CommentCard, GroupHead } from '../../features/insights/CommentCard'
+import { CommentCard, GroupHead, useCommentDrafts, type CommentDraftStore } from '../../features/insights/CommentCard'
 import { errText, openApp, useListState, usePages } from '../../features/insights/hooks'
 import { applyChanges, byVideo, dmName, ruleName, type CommentGroup } from '../../features/insights/logic'
 import { ChipRow, SortChips, Thumb } from '../../features/insights/parts'
@@ -36,12 +37,16 @@ type Tab = CommentsView
 const STATUS: [string, string][] = [['todo', 'À traiter'], ['replied', 'Répondus'], ['contacted', 'Contactés'], ['hidden', 'Masqués'], ['ignored', 'Ignorés'], ['all', 'Tous']]
 const PLATFORM_NAME = PLATFORM_LABEL
 
-const listBase = { padding: space.lg, gap: space.md, width: '100%' as const, maxWidth: 820, alignSelf: 'center' as const }
+const listBase = { padding: space.lg, width: '100%' as const, maxWidth: 820, alignSelf: 'center' as const }
 /** Style des listes de l'onglet : la marge du bas laisse la place au bandeau des conditions s'il est affiché. */
 function useListStyle() {
   const inset = useLegalBannerInset()
   return { ...listBase, paddingBottom: 48 + inset }
 }
+// La liste place ses cellules elle-même et ignore le `gap` de son conteneur : l'espace entre l'en-tête, les cellules,
+// l'état vide et le pied est posé par ces marges et par le séparateur.
+const ListGap = () => <View style={{ height: space.md }} />
+const headStyle = (followed: boolean) => ({ gap: space.md, paddingBottom: followed ? space.md : 0 })
 
 function Notices({ accounts }: { accounts: InboxAccount[] }) {
   const { c } = useTheme()
@@ -64,7 +69,8 @@ function Notices({ accounts }: { accounts: InboxAccount[] }) {
 }
 
 /** Un groupe : la vidéo puis ses commentaires. */
-function VideoGroup({ g, canEdit, template, onChanged }: { g: CommentGroup; canEdit: boolean; template?: string; onChanged: (id: number, c: Comment | null) => void }) {
+function VideoGroup({ g, canEdit, template, drafts, onChanged }:
+  { g: CommentGroup; canEdit: boolean; template?: string; drafts: CommentDraftStore; onChanged: (id: number, c: Comment | null) => void }) {
   const router = useRouter()
   const plats = g.platforms.map(p => PLATFORM_NAME[p]).join(', ')
   const sub = `${g.fresh ? `${g.fresh > 1 ? t('{n} nouveaux', { n: g.fresh }) : t('{n} nouveau', { n: g.fresh })} · ` : ''}${plats}`
@@ -75,7 +81,7 @@ function VideoGroup({ g, canEdit, template, onChanged }: { g: CommentGroup; canE
       {g.items.map(c => (
         <View key={c.id}>
           <Divider />
-          <CommentCard c={c} canEdit={canEdit} template={template} onChanged={n => onChanged(c.id, n)} />
+          <CommentCard c={c} canEdit={canEdit} template={template} drafts={drafts} onChanged={n => onChanged(c.id, n)} />
         </View>
       ))}
     </Card>
@@ -83,7 +89,7 @@ function VideoGroup({ g, canEdit, template, onChanged }: { g: CommentGroup; canE
 }
 
 /** Une carte du fil « À traiter » : le compte (en entier), puis la vidéo, au-dessus du commentaire. */
-function FeedItem({ cm, canEdit, onChanged }: { cm: Comment; canEdit: boolean; onChanged: (c: Comment | null) => void }) {
+function FeedItem({ cm, canEdit, drafts, onChanged }: { cm: Comment; canEdit: boolean; drafts: CommentDraftStore; onChanged: (c: Comment | null) => void }) {
   const { c } = useTheme()
   const router = useRouter()
   return (
@@ -102,7 +108,7 @@ function FeedItem({ cm, canEdit, onChanged }: { cm: Comment; canEdit: boolean; o
         </Pressable>
       </View>
       {cm.parent_id ? <Txt size={12} muted style={{ paddingHorizontal: space.md }}>{t('Réponse à un commentaire')}</Txt> : null}
-      <CommentCard c={cm} canEdit={canEdit} onChanged={onChanged} />
+      <CommentCard c={cm} canEdit={canEdit} drafts={drafts} onChanged={onChanged} />
     </Card>
   )
 }
@@ -119,18 +125,20 @@ function Todo({ top, canEdit, onRefresh }: { top: ReactElement; canEdit: boolean
     [st, list.q, list.sort, list.order], 'comments-todo')
   const [changed, setChanged] = useState<Record<number, Comment | null>>({})
   const shown = applyChanges(pages.items || [], changed, st)
+  const drafts = useCommentDrafts()
   // Un fil à plat, du plus récent au plus ancien (comme sur le web) : chaque carte dit où est le commentaire.
   return (
-    <FlatList
+    <List
       data={shown}
       keyExtractor={x => String(x.id)}
-      renderItem={({ item }) => <FeedItem cm={item} canEdit={canEdit} onChanged={n => setChanged(m => ({ ...m, [item.id]: n }))} />}
+      renderItem={({ item }) => <FeedItem cm={item} canEdit={canEdit} drafts={drafts} onChanged={n => setChanged(m => ({ ...m, [item.id]: n }))} />}
+      ItemSeparatorComponent={ListGap}
       contentContainerStyle={listStyle}
       keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" automaticallyAdjustKeyboardInsets
       onEndReached={pages.more} onEndReachedThreshold={0.6}
       refreshControl={<RefreshControl refreshing={pages.refreshing} onRefresh={() => { setChanged({}); pages.reload(); onRefresh() }} tintColor={c.muted} />}
       ListHeaderComponent={
-        <View style={{ gap: space.md }}>
+        <View style={headStyle(true)}>
           {top}
           <SearchField value={list.input} onChangeText={list.setInput} placeholder={t('Rechercher (texte, pseudo, vidéo)')} />
           <ChipRow label={t('Afficher')}>
@@ -161,7 +169,7 @@ function Todo({ top, canEdit, onRefresh }: { top: ReactElement; canEdit: boolean
           : st === 'todo' ? <Empty title={t('Tout est traité')} icon="check">{t('Aucun commentaire en attente. Les nouveaux arrivent ici, avec une notification si vous l’avez activée.')}</Empty>
           : <Empty title={t('Aucun commentaire')} icon="comment">{t('Les commentaires de vos vidéos arrivent ici dès leur relevé.')}</Empty>
       }
-      ListFooterComponent={pages.busy ? <Skeleton h={70} /> : undefined}
+      ListFooterComponent={pages.busy ? <View style={{ paddingTop: space.md }}><Skeleton h={70} /></View> : undefined}
     />
   )
 }
@@ -204,19 +212,21 @@ function Keyword({ top, canEdit, onRefresh }: { top: ReactElement; canEdit: bool
   useEffect(() => { if (rule) getRulePeople(org, rule.id).then(setPeople).catch(() => setPeople([])) }, [org, rule?.id, rule?.sent, tick]) // eslint-disable-line react-hooks/exhaustive-deps -- rule suivie par id et sent : modifier un autre champ de la règle ne relit pas les personnes
   const rows = (people || []).filter(p => !done.includes(p.id))
   const groups = rule ? byVideo(rows) : []
+  const drafts = useCommentDrafts()
   const change = (id: number, r: KeywordRule | null) => { setRules(rs => (r ? (rs || []).map(x => (x.id === id ? r : x)) : (rs || []).filter(x => x.id !== id))); if (!r && sel === id) setSel(null) }
-  if (!ig.length) return <FlatList data={[] as Comment[]} renderItem={() => null} contentContainerStyle={listStyle} ListHeaderComponent={<View style={{ gap: space.md }}>{top}<Empty title={t('Aucun compte Instagram')} icon="comment">{t('Les réponses par mot-clé concernent Instagram.')}</Empty></View>} />
+  if (!ig.length) return <List data={[] as Comment[]} renderItem={() => null} contentContainerStyle={listStyle} ListHeaderComponent={<View style={{ gap: space.md }}>{top}<Empty title={t('Aucun compte Instagram')} icon="comment">{t('Les réponses par mot-clé concernent Instagram.')}</Empty></View>} />
   return (
-    <FlatList
+    <List
       data={groups}
       keyExtractor={g => g.key}
-      renderItem={({ item }) => <VideoGroup g={item} canEdit={canEdit} template={rule?.messages[0]}
+      renderItem={({ item }) => <VideoGroup g={item} canEdit={canEdit} template={rule?.messages[0]} drafts={drafts}
         onChanged={(id, n) => { if (!n || n.status !== 'new' || n.private_replied_at) setDone(d => [...d, id]) }} />}
+      ItemSeparatorComponent={ListGap}
       contentContainerStyle={listStyle}
       keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" automaticallyAdjustKeyboardInsets
       refreshControl={<RefreshControl refreshing={false} onRefresh={() => { setDone([]); setTick(x => x + 1); onRefresh() }} tintColor={c.muted} />}
       ListHeaderComponent={
-        <View style={{ gap: space.md }}>
+        <View style={headStyle(!!rule)}>
           {top}
           <Txt small muted>{t('Quand quelqu’un écrit l’un des mots en commentaire, il reçoit votre message en privé, puis une réponse publique sous son commentaire. Une seule fois par personne.')}</Txt>
           {spaces.length > 1 ? (
@@ -366,9 +376,10 @@ function Messages({ top, accounts, onRefresh }: { top: ReactElement; accounts: I
     current?.platform)
   if (open && current) return <View style={{ flex: 1 }}><Thread acc={current} conv={open} onBack={() => setOpen(null)} /></View>
   return (
-    <FlatList
+    <List
       data={current?.messages ? convs.data || [] : []}
       keyExtractor={x => x.id}
+      ItemSeparatorComponent={ListGap}
       contentContainerStyle={listStyle}
       refreshControl={<RefreshControl refreshing={convs.loading && !!convs.data} onRefresh={() => { convs.reload(); onRefresh() }} tintColor={c.muted} />}
       renderItem={({ item }) => (
@@ -387,7 +398,7 @@ function Messages({ top, accounts, onRefresh }: { top: ReactElement; accounts: I
         </Pressable>
       )}
       ListHeaderComponent={
-        <View style={{ gap: space.md }}>
+        <View style={headStyle(!dm.length || !!current?.messages)}>
           {top}
           {dm.length > 1 ? (
             <ChipRow label={t((dm.every(a => a.platform === dm[0].platform) && APP_PLATFORMS[dm[0].platform].dm?.accountsLabel) || 'Compte')}>

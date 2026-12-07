@@ -3,9 +3,10 @@
 // tris de ses chiffres (Podcast : écoutes).
 import { useRouter } from 'expo-router'
 import { useEffect, useState } from 'react'
-import { FlatList, RefreshControl, View } from 'react-native'
+import { RefreshControl, View } from 'react-native'
 import { getVideosPage, PLATFORMS, type Platform } from '../lib/api'
-import { Divider, Empty, Msg, SearchField, Skeleton, Txt } from '../ui/kit'
+import { Empty, Msg, SearchField, Skeleton, Txt } from '../ui/kit'
+import { CellDivider, List } from '../ui/list'
 import { space, useTheme } from '../ui/theme'
 import { useListState, usePages } from '../features/insights/hooks'
 import { PlatformChips, SortChips, VideoRow } from '../features/insights/parts'
@@ -25,20 +26,25 @@ export default function Videos() {
   const pages = usePages((s, cursor) => getVideosPage(s, { platform, sort: list.sort, order: list.order, q: list.q || undefined, limit: 30, cursor }),
     [platform, list.sort, list.order, list.q], 'videos-list')
   const items = pages.items
+  const data = items || []
   const sorts = videoSorts(SORTS, platform, SORT_METRIC)
   useEffect(() => { if (!sorts.some(([s]) => s === list.sort)) list.pick('recent') }, [platform]) // eslint-disable-line react-hooks/exhaustive-deps -- le tri ne se corrige qu'au changement de plateforme
   return (
-    <FlatList
+    <List
       style={{ flex: 1, backgroundColor: c.bg }}
-      data={items || []}
+      data={data}
       keyExtractor={v => String(v.id)}
       contentInsetAdjustmentBehavior="automatic"
       keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag"
       contentContainerStyle={{ padding: space.lg, paddingBottom: 48, width: '100%', maxWidth: 820, alignSelf: 'center' }}
       onEndReached={pages.more} onEndReachedThreshold={0.6}
       refreshControl={<RefreshControl refreshing={pages.refreshing} onRefresh={pages.reload} tintColor={c.muted} />}
-      ItemSeparatorComponent={Divider}
-      renderItem={({ item }) => <VideoRow v={item} onPress={item.id ? () => router.push(`/video/${item.id}`) : undefined} />}
+      renderItem={({ item, index }) => (
+        <>
+          <VideoRow v={item} onPress={item.id ? () => router.push(`/video/${item.id}`) : undefined} />
+          <CellDivider last={index === data.length - 1} />
+        </>
+      )}
       ListHeaderComponent={
         <View style={{ gap: space.md, paddingBottom: space.sm }}>
           <Txt small muted>{t('Relevées chez les plateformes, publiées ou non depuis Chapote.')}</Txt>

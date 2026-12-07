@@ -8,7 +8,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage'
 import { useFocusEffect, useRouter } from 'expo-router'
 import * as WebBrowser from 'expo-web-browser'
 import { useCallback, useEffect, useState } from 'react'
-import { FlatList, Pressable, RefreshControl, View } from 'react-native'
+import { Pressable, RefreshControl, View } from 'react-native'
 import { type ManagedAccount } from '../lib/api-comptes'
 import { canReconnectAccount } from '../features/accounts/logic'
 import { storageHref } from '../features/storage'
@@ -21,6 +21,7 @@ import { Select } from '../features/library/ui'
 import { useSession } from '../lib/session'
 import { notificationsRead } from '../lib/notifBus'
 import { Button, Empty, Icon, Msg, PlatformLogo, Seg, Skeleton, Txt } from '../ui/kit'
+import { List } from '../ui/list'
 import { radius, space, useTheme } from '../ui/theme'
 import { t, locale } from '../lib/i18n'
 import { appPathFor, chainNotifPath, clipNotifPath, notifTarget } from '../lib/web-route'
@@ -150,10 +151,12 @@ export default function Activity() {
   for (const i of invitations) system.push({ key: `i${i.id}`, icon: 'users', tone: c.primary,
     title: t('Invitation : {group}', { group: i.group_name }), text: `${t('{who} vous invite', { who: i.invited_by || i.owner || t('Quelqu’un') })} · ${t(i.role_label)}`, cta: t('Voir'), go: () => router.push(`/people?invitation=${i.id}`) })
 
+  // FlashList ignore le gap du conteneur : l'espace entre l'en-tête, les lignes et l'état vide est une marge.
   return (
-    <FlatList
+    <List
       style={{ flex: 1, backgroundColor: c.bg }}
-      contentContainerStyle={{ padding: space.lg, gap: space.sm, paddingBottom: 48, width: '100%', maxWidth: 820, alignSelf: 'center' }}
+      contentContainerStyle={{ padding: space.lg, paddingBottom: 48, width: '100%', maxWidth: 820, alignSelf: 'center' }}
+      ListEmptyComponentStyle={{ paddingTop: space.sm }}
       data={tab === 'posts' ? items || [] : []}
       keyExtractor={i => i.key}
       refreshControl={<RefreshControl refreshing={false} onRefresh={() => { load(); loadNotifs() }} tintColor={c.muted} />}
@@ -220,7 +223,7 @@ export default function Activity() {
         return (
           <Pressable onPress={() => router.push({ pathname: '/post/[id]', params: { id: String(i.post.id) } })} accessibilityRole="button"
             style={({ pressed }) => ({ flexDirection: 'row', gap: space.md, padding: space.md, borderRadius: radius.lg, backgroundColor: c.surface,
-              borderWidth: 1, borderColor: c.border, opacity: pressed ? 0.7 : 1 })}>
+              borderWidth: 1, borderColor: c.border, marginTop: space.sm, opacity: pressed ? 0.7 : 1 })}>
             <View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: c.surface2, alignItems: 'center', justifyContent: 'center' }}>
               <Icon name={l.icon} size={18} color={l.color} />
             </View>
