@@ -62,7 +62,7 @@ ESLint (configuration plate) : `cm/eslint.config.js` et `mobile/eslint.config.mj
 - Score d'une grille = (adoptés + 0,5 × partiels) / nombre de points, arrondi à l'entier.
 - Mesuré sur `cm/src` et `mobile/src` hors `core/` (copies générées de `shared/cm-core`).
 
-| grille | adoptés | partiels | absents | score sur 032f86e8 |
+| grille | adoptés | partiels | absents | score sur e53131d1 |
 |---|---|---|---|---|
 | site (31) | 24 | 3 | 4 | 82 % |
 | app (10) | 9 | 1 | 0 | 95 % |
@@ -121,13 +121,13 @@ Types de mesure (M = motif moderne, A = motif ancien) :
 - **majorité** : adopté si M ≥ 1 et M ≥ A ; partiel si 1 ≤ M < A ; absent si M = 0 ;
 - **interdit** : adopté si A = 0, sinon partiel.
 
-Comptes sur 032f86e8 entre crochets.
+Comptes sur e53131d1 entre crochets.
 
 - **S01** présence — M : `(?<![-\w])color-scheme\s*:` (css) [5]
-- **S02** présence — M : `prefers-reduced-motion` (css + ts) [25]
-- **S03** présence — M : `:focus-visible` (css) [27]
-- **S04** majorité — M : `\b\d*\.?\d+[dsl]vh\b` (css + ts) [25] ; A : `\b\d*\.?\d+vh\b` (css + ts) [9]
-- **S05** présence — M : `aspect-ratio\s*:` (css) [24]
+- **S02** présence — M : `prefers-reduced-motion` (css + ts) [38]
+- **S03** présence — M : `:focus-visible` (css) [29]
+- **S04** majorité — M : `\b\d*\.?\d+[dsl]vh\b` (css + ts) [39] ; A : `\b\d*\.?\d+vh\b` (css + ts) [15]
+- **S05** présence — M : `aspect-ratio\s*:` (css) [28]
 - **S06** présence — M : `loading=["']lazy["']` (tsx) [26]
 - **S07** présence des deux — M1 : `autoComplete=` (tsx) [39] ; M2 : `inputMode=` (tsx) [22]
 - **S08** présence — M : `navigator\.credentials|\bPublicKeyCredential\b` (ts) [12]
@@ -135,22 +135,22 @@ Comptes sur 032f86e8 entre crochets.
 - **S10** présence — M : `<details\b` (tsx) [25]
 - **S11** présence — M : `scroll-snap-(?:type|align|stop)\s*:` (css) [11]
 - **S12** présence — M : `accent-color\s*:` (css) [9]
-- **S13** présence — M : `\b(?:Intersection|Resize|Mutation)Observer\b` (ts) [13]
+- **S13** présence — M : `\b(?:Intersection|Resize|Mutation)Observer\b` (ts) [21]
 - **S14** interdit — A : `\bvar\s+[\w$]` + `\bXMLHttpRequest\b` + `\beval\(` (ts) [0]
 - **S15** présence des deux, dans `cm/index.html` — M1 : `<link[^>]+rel="manifest"` [1] ; M2 : `<meta[^>]+name="theme-color"` [2]
 - **S16** remplacement — M : `<dialog\b` (tsx) [3] ; A : `aria-modal=` (tsx) [4]
-- **S17** majorité — M : `@container\b` (css) [2] ; A : `@media[^{]*width` (css) [150]
+- **S17** majorité — M : `@container\b` (css) [3] ; A : `@media[^{]*width` (css) [158]
 - **S18** remplacement — M : `:has\(` (css) [7] ; A : `document\.(?:body|documentElement)\.style\.[a-zA-Z]+\s*=(?!=)` (ts) [4]
 - **S19** remplacement — M : `(?<![-\w])scrollbar-(?:width|color|gutter)\s*:` (css) [31] ; A : `::-webkit-scrollbar` compté hors des blocs dont l'en-tête commence par `@supports not (scrollbar-color` (css) [0]
-- **S20** remplacement — M : `\bIntl\.` (ts) [12] ; A : `getMonth\(\)\s*\+\s*1` (ts) [0]
-- **S21** majorité — M : `(?<![-\w])(?:(?:margin|padding|border|inset)-inline-(?:start|end)|inset-inline|border-(?:start|end)-(?:start|end)-radius)\b|text-align\s*:\s*(?:start|end)\b|float\s*:\s*inline-` (css) [150] ; A : `(?<![-\w])(?:left|right|margin-left|margin-right|padding-left|padding-right|border-left|border-right)(?:-[a-z]+)?\s*:|text-align\s*:\s*(?:left|right)\b|float\s*:\s*(?:left|right)\b` (css) [124]
-- **S22** présence — M : nombre de blocs `{` ouverts à l'intérieur d'une règle de style (un bloc dont l'en-tête ne commence pas par `@`), à n'importe quelle profondeur ; en-tête = texte depuis le dernier `{`, `}` ou `;` (css) [26]
+- **S20** remplacement — M : `\bIntl\.` (ts) [15] ; A : `getMonth\(\)\s*\+\s*1` (ts) [0]
+- **S21** majorité — M : `(?<![-\w])(?:(?:margin|padding|border|inset)-inline-(?:start|end)|inset-inline|border-(?:start|end)-(?:start|end)-radius)\b|text-align\s*:\s*(?:start|end)\b|float\s*:\s*inline-` (css) [164] ; A : `(?<![-\w])(?:left|right|margin-left|margin-right|padding-left|padding-right|border-left|border-right)(?:-[a-z]+)?\s*:|text-align\s*:\s*(?:left|right)\b|float\s*:\s*(?:left|right)\b` (css) [127]
+- **S22** présence — M : nombre de blocs `{` ouverts à l'intérieur d'une règle de style (un bloc dont l'en-tête ne commence pas par `@`), à n'importe quelle profondeur ; en-tête = texte depuis le dernier `{`, `}` ou `;` (css) [161]
 - **S23** présence — M : `@layer\b` (css) [3]
 - **S24** présence — M : `\bpopover(?:Target)?(?=[\s=>/])` (tsx) [0] ; à titre d'information (sans effet sur l'état), panneaux non modaux maison = compte de `role=["']dialog["']` (tsx) moins compte de `aria-modal=` (tsx) [3]
 - **S25** présence — M : `anchor-name\s*:|position-anchor\s*:|position-area\s*:|\banchor\(` (css) [0]
 - **S26** présence — M : `startViewTransition` (ts) + `view-transition` (css) [0]
 - **S27** présence — M : `@starting-style\b` (css) [0]
-- **S28** présence — M : `text-wrap(?:-style)?\s*:\s*(?:balance|pretty)` (css) [4]
+- **S28** présence — M : `text-wrap(?:-style)?\s*:\s*(?:balance|pretty)` (css) [12]
 - **S29** présence — M : `fetchPriority=` (tsx) [2]
 - **S30** remplacement — M : `:user-invalid` (css) [2] ; A : `(?<!user-):invalid\b` (css) [0]
 - **S31** présence — M : `light-dark\(` (css) [13]
@@ -449,7 +449,9 @@ bordure `--danger`. La règle tient si chaque champ suit ces conventions :
 
 - un champ validé en JS porte toujours `aria-invalid`, sous forme de booléen (`aria-invalid={!!err}`) : l'attribut est
   présent même sans erreur, ce qui sort le champ de cette règle ;
-- un champ que l'app borne elle-même (aucune valeur refusée) porte `aria-invalid={false}` ;
+- `aria-invalid={false}` seulement pour un champ dont l'app accepte et corrige elle-même toute valeur affichée (aucune
+  valeur affichée n'est fausse) ; un champ seulement borné (`min`, `max`, `step`), où une valeur tapée peut rester
+  fausse (décimale dans un nombre entier), n'a pas `aria-invalid` et garde le contour rouge de `:user-invalid` ;
 - un champ vidé par le code après une interaction est remis à zéro : `form.reset()` si le formulaire n'a aucun autre
   champ non contrôlé, sinon une `key` qui remonte le champ ;
 - jamais `:invalid` nu.

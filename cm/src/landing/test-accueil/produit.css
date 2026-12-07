@@ -16,8 +16,8 @@
   svg { display: block; }
 }
 .ta-pd-lead { margin: 0; max-width: 34ch; font-size: 17px; color: var(--muted); }
-@supports (text-wrap: pretty) {
-  .ta-pd-lead { text-wrap: pretty; }
+@supports (text-wrap-style: pretty) {
+  .ta-pd-lead { text-wrap-style: pretty; }
 }
 @media (min-width: 960px) {
   .ta-pd-in { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: 'scene texte'; align-items: center; gap: 72px; }

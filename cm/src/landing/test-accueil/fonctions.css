@@ -55,8 +55,8 @@
   h3 { font-size: clamp(28px, 7.4vw, 48px); }
   p { margin: 0; max-width: 36ch; font-size: 17px; color: var(--muted); }
 }
-@supports (text-wrap: pretty) {
-  .ta-fn-legende p { text-wrap: pretty; }
+@supports (text-wrap-style: pretty) {
+  .ta-fn-legende p { text-wrap-style: pretty; }
 }
 
 .ta-fn-moniteur {
