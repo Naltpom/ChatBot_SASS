@@ -14,5 +14,10 @@ const EN: Record<string, string> = {
 
   // Promesse
   'Publier partout': 'Post everywhere',
+
+  // Produit
+  'Toutes tes apps, sous un seul compte.': 'All your apps, under one account.',
+  '{content} et {community} sont ouverts à chaque compte. Les autres apps s’ajoutent au même menu.': '{content} and {community} come with every account. Other apps join the same menu.',
+  'Équipe Chapote': 'Chapote team',
 }
 export default EN

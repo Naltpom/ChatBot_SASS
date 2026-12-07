@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { t } from '../i18n'
 import Probleme from '../landing/test-accueil/Probleme'
+import Produit from '../landing/test-accueil/Produit'
 import Promesse from '../landing/test-accueil/Promesse'
 import '../landing/test-accueil/test-accueil.css'
 
@@ -18,6 +19,7 @@ export default function TestAccueil() {
       <main>
         <Probleme />
         <Promesse />
+        <Produit />
       </main>
     </div>
   )
