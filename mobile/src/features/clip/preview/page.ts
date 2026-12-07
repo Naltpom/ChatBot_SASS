@@ -1,10 +1,13 @@
 // Page de l'aperçu 9:16 du studio, chargée dans une WebView : une <video> cachée (proxy.mp4) redessinée à chaque image
 // sur un <canvas>, comme l'aperçu du site. Hermes compile le JS de l'app en bytecode, `Function.toString` ne rend donc
-// pas le source de shared : le calcul du plan d'image (`screenFrame` de core/clip-compose.ts) et les plages coupées par
-// le dérush (`activeSpans`, `skipTarget` de core/clip-derush.ts) sont réécrits ici à la main, et page.test.ts compare
-// les deux sur des cas fixes. Pendant la lecture d'un moment, les plages coupées sont sautées. Aucun script distant (CSP), aucune requête hors des médias.
-// Messages reçus par `window.__cm` : {type:'load', src} | {type:'state', clip, mode, t?} | {type:'play'|'pause'} |
-// {type:'seek', t} ; envoyés : {t, duration, playing, ready, error, fps?, image?}, 10 par seconde au plus.
+// pas le source de shared : le calcul du plan d'image (`screenFrame` de core/clip-compose.ts, `planFrame` de
+// core/clip-frame-plan.ts) et les plages coupées par le dérush (`activeSpans`, `skipTarget` de core/clip-derush.ts) sont
+// réécrits ici à la main, et page.test.ts et page-plan.test.ts les comparent sur des cas fixes. Pendant la lecture d'un
+// moment, les plages coupées sont sautées. Aucun script distant (CSP), aucune requête hors des médias.
+// Messages reçus par `window.__cm` : {type:'load', src} | {type:'state', clip, mode, plan, muted, t?} |
+// {type:'play'|'pause'} | {type:'seek', t} ; `plan` : plan de cadrage rendu, déjà reconnu valable par l'app, ou null
+// (image calculée d'après les réglages du clip). Envoyés : {t, duration, playing, ready, error, fps?, image?}, 10 par
+// seconde au plus.
 
 const SCRIPT = `
 (() => {
@@ -15,7 +18,7 @@ const SCRIPT = `
   const REPORT_MS = 100, FPS_MS = 1000, MAX_STEP_MS = 1000;
   const MIN_CUT = 0.02, SKIP_EPS = 0.02;
   const cv = document.getElementById('c'), ctx = cv.getContext('2d'), v = document.getElementById('v');
-  let clip = null, mode = 'clip', loopTo = null, error = null, src = null, resume = null, image = null, spans = [];
+  let clip = null, plan = null, mode = 'clip', loopTo = null, error = null, src = null, resume = null, image = null, spans = [];
   let dirty = true, frames = 0, playMs = 0, fps = null, prev = null, lastReport = -Infinity, lastText = '';
 
   function clamp(x, lo, hi) { return Math.min(Math.max(x, lo), hi); }
@@ -126,6 +129,42 @@ const SCRIPT = `
     return { background: null, video: { src: [x * vw, 0, frac * vw, vh], dst: [0, 0, W, H] }, layers: [] };
   }
 
+  function shotAt(shots, rel) {
+    if (!shots.length) return null;
+    let x = shots[0][1];
+    for (let i = 1; i < shots.length && rel >= shots[i][0]; i++) x = shots[i][1];
+    return x;
+  }
+  function roundHalfEven(x) {
+    const f = Math.floor(x), d = x - f;
+    return d > 0.5 ? f + 1 : d < 0.5 ? f : f % 2 === 0 ? f : f + 1;
+  }
+  function planCropBox(p, abs) {
+    const x = p.kind === 'crop' ? shotAt(p.shots || [], abs - p.settings.start) : null;
+    const size = p.source || { w: 0, h: 0 }, w = size.w, h = size.h;
+    if (x == null || !(w > 0 && h > 0)) return null;
+    const ratio = OUT_W / OUT_H;
+    const cw = Math.min(w, roundHalfEven(h * ratio / 2) * 2);
+    const ch = cw < w ? h : roundHalfEven(w / ratio / 2) * 2;
+    const px = Math.trunc(Math.min(Math.max(x * w - cw / 2, 0), w - cw));
+    const py = Math.max(0, Math.floor((h - ch) / 2));
+    return { x: px / w, y: py / h, w: cw / w, h: ch / h };
+  }
+  function renderedComposition(p) {
+    const comp = p.settings.composition;
+    if (!comp || !p.fixed_size) return comp;
+    return look(comp, { layers: comp.layers.map(l => look(l, { follow_size: false })) });
+  }
+  function planFrame(c, p, abs, vw, vh, W, H) {
+    const s = p.settings, comp = p.kind === 'compose' ? renderedComposition(p) : null;
+    if (comp) return compositionFrame(comp, abs, s.start, s.end - s.start, vw, vh, W, H);
+    if (p.kind === 'whole') return screenFrame(look(c, { layout: 'blur' }), abs, vw, vh, W, H);
+    const b = planCropBox(p, abs);
+    if (!b) return screenFrame(c, abs, vw, vh, W, H);
+    return { background: null, video: { src: [b.x * vw, b.y * vh, b.w * vw, b.h * vh], dst: [0, 0, W, H] }, layers: [] };
+  }
+  function frameAt(c, p, abs, vw, vh, W, H) { return p ? planFrame(c, p, abs, vw, vh, W, H) : screenFrame(c, abs, vw, vh, W, H); }
+
   function cutSpans(c) {
     if (!c || !c.derush || c.derush.rhythm === 'none' || !Array.isArray(c.cuts)) return [];
     const list = [];
@@ -216,7 +255,7 @@ const SCRIPT = `
     ctx.fillRect(0, 0, cv.width, cv.height);
     if (mode === 'source') { image = drawSource(v.videoWidth, v.videoHeight); return; }
     image = null;
-    if (clip) drawFrame(screenFrame(clip, v.currentTime, v.videoWidth, v.videoHeight, cv.width, cv.height));
+    if (clip) drawFrame(frameAt(clip, plan, v.currentTime, v.videoWidth, v.videoHeight, cv.width, cv.height));
   }
 
   function resize() {
@@ -291,13 +330,15 @@ const SCRIPT = `
   v.addEventListener('error', () => { error = 'media' + (v.error && v.error.code ? ':' + v.error.code : ''); });
   window.addEventListener('resize', resize);
 
-  window.__frame = screenFrame;
+  window.__frame = frameAt;
   window.__spans = cutSpans;
   window.__cm = m => {
     if (!m || typeof m !== 'object') return;
     if (m.type === 'load') load(m.src);
     else if (m.type === 'state') {
       clip = m.clip && typeof m.clip === 'object' ? m.clip : null;
+      plan = clip && m.plan && typeof m.plan === 'object' && m.plan.settings ? m.plan : null;
+      v.muted = m.muted === true;
       spans = cutSpans(clip);
       if ((m.mode === 'clip' || m.mode === 'source') && m.mode !== mode) { mode = m.mode; resize(); }
       if (typeof m.t === 'number') seek(m.t);

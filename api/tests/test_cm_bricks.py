@@ -456,7 +456,7 @@ class _ChainFakeAdapter(base.PlatformAdapter):
 
 
 PLATFORM_KEYS = ("content.post.publish", "community.comment.reply", "community.comment.hide",
-                 "community.comment.unhide", "community.comment.private_reply", "community.dm.send")
+                 "community.comment.unhide", "community.comment.private_reply")
 
 
 def _platform_enum(key: str) -> list[str]:
@@ -470,9 +470,8 @@ def test_platform_bricks_follow_registry():
     for key in PLATFORM_KEYS:
         assert check(by_key[key]) == [], key
     assert cm_bricks.usable(by_key["content.post.publish"]) and by_key["content.post.publish"].run is not None
-    for key in PLATFORM_KEYS[1:-1]:
+    for key in (*PLATFORM_KEYS[1:], "community.dm.send"):
         assert cm_bricks.usable(by_key[key]) and by_key[key].run is not None, key
-    assert not cm_bricks.usable(by_key["community.dm.send"]) and by_key["community.dm.send"].run is None
     assert _platform_enum("community.comment.private_reply") == [
         a.name for a in platforms.ALL if a.supports_private_reply]
 

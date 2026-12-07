@@ -51,6 +51,7 @@ from src.services import cm_service as cm
 from src.services import cm_flags
 from src.services import cm_inbox as inbox
 from src.services import cm_inbox_actions as actions
+from src.services import cm_inbox_messages as inbox_messages
 from src.services import cm_keywords as kw
 from src.services import cm_paging as paging
 from src.services import platforms
@@ -860,20 +861,6 @@ def _dm_errors() -> tuple:
     return tuple(a.error_class for a in _DM)
 
 
-async def _dm_account(db: AsyncSession, tenant: Tenant, account_id: int, platform: str = "instagram"):
-    adapter = platforms.get(platform)
-    acc = await db.get(adapter.model, account_id)
-    if acc is None or acc.revoked_at is not None or not cm_access._same_tenant(acc, tenant) \
-            or not cm_access.account_allowed(tenant, platform, acc.id):
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Compte introuvable")
-    adapter.dm_check(acc)     # permission « messages » (et mode routine pour Instagram) : sinon inbox.pending(…)
-    return acc
-
-
-async def _ig_account(db: AsyncSession, tenant: Tenant, account_id: int) -> InstagramAccount:
-    return await _dm_account(db, tenant, account_id, "instagram")
-
-
 def _me(platform: str, acc) -> str:
     return platforms.get(platform).dm_self_id(acc)
 
@@ -894,7 +881,7 @@ async def _dm_token(db: AsyncSession, platform: str, acc) -> str:
 async def conversations(account_id: int, org_id: Optional[int] = Query(None), platform: DmPlatform = "instagram",
                         db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
     tenant = await _tenant(db, user, org_id)
-    acc = await _dm_account(db, tenant, account_id, platform)
+    acc = await inbox_messages.dm_account(db, tenant, account_id, platform)
     token = await _dm_token(db, platform, acc)
     me = _me(platform, acc)
     adapter = platforms.get(platform)
@@ -920,7 +907,7 @@ async def conversation(conversation_id: str, account_id: int, org_id: Optional[i
                        platform: DmPlatform = "instagram",
                        db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
     tenant = await _tenant(db, user, org_id)
-    acc = await _dm_account(db, tenant, account_id, platform)
+    acc = await inbox_messages.dm_account(db, tenant, account_id, platform)
     token = await _dm_token(db, platform, acc)
     me = _me(platform, acc)
     adapter = platforms.get(platform)
@@ -996,7 +983,7 @@ async def wait_messages(account_id: int, since: float = 0.0, org_id: Optional[in
     `since` = valeur `at` de la réponse précédente (0 au début : rend tout de suite l'heure actuelle)."""
     from src.services import ig_live
     tenant = await _tenant(db, user, org_id)
-    acc = await _dm_account(db, tenant, account_id, platform)
+    acc = await inbox_messages.dm_account(db, tenant, account_id, platform)
     ids = _live_ids(platform, acc)
     if (platform, acc.id) not in _subscribed:    # abonnement de l'app aux webhooks du compte, une fois par process
         _subscribed.add((platform, acc.id))
@@ -1033,40 +1020,22 @@ class SendIn(BaseModel):
         return self
 
 
-async def _send(db: AsyncSession, tenant: Tenant, platform: str, acc, conversation_id: str, body: SendIn) -> dict:
-    """Limite de débit, puis `dm_send` de la plateforme : jeton, fenêtre de 24 h (409 ; Messenger : messaging_type
-    RESPONSE), envoi (502), signal ig_live aux autres onglets / appareils ouverts. Pièce jointe : Instagram seulement."""
-    if body.attachment is not None and platform != "instagram":
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, {"code": "attachment_unsupported",
-                                                          "message": "Pièce jointe : Instagram seulement."})
-    if not await actions.reply_limiter.check(tenant.key):
-        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Beaucoup de messages d'un coup : réessayez dans un moment.")
-    extra = {"attachment": body.attachment.model_dump()} if body.attachment is not None else {}
-    mid = await platforms.get(platform).dm_send(db, acc, conversation_id, body.recipient_id, body.text or "", **extra)
-    return {"ok": True, "message_id": mid}
-
-
 @router.post("/inbox/conversations/{conversation_id}/send")
 async def send(conversation_id: str, body: SendIn, account_id: int, org_id: Optional[int] = Query(None),
                platform: DmPlatform = "instagram",
                db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
     tenant = await _tenant(db, user, org_id)
-    cm_access.require(tenant, "edit")
-    acc = await _dm_account(db, tenant, account_id, platform)
-    cm_access.require_account(tenant, platform, acc.id, "edit")
-    return await _send(db, tenant, platform, acc, conversation_id, body)
+    attachment = body.attachment.model_dump() if body.attachment is not None else None
+    acc = await inbox_messages.dm_sender(db, tenant, account_id, platform, attachment)
+    extra = {"attachment": attachment} if attachment is not None else {}
+    mid = await platforms.get(platform).dm_send(db, acc, conversation_id, body.recipient_id, body.text or "", **extra)
+    return {"ok": True, "message_id": mid}
 
 
 # --------------------------------------------------------------------------
 # Routine : messages privés par id de la personne et commentaire d'appel sous ses propres publications
 # (docs/CM_ROUTINES.md, « Messages privés et commentaire d'appel (routine) »). Instagram seulement.
 # --------------------------------------------------------------------------
-
-def _instagram_only(platform: str) -> None:
-    if platform != "instagram":
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, {"code": "platform_unsupported",
-                                                          "message": "Instagram seulement."})
-
 
 # Ids placés dans le chemin des appels Graph (ou dans leur filtre de personne) : jamais d'espace, de « / » ou de « ? »
 # (sinon autre nœud / autres paramètres avec le jeton du compte ; vide après strip = filtre ignoré). Instagram : chiffres.
@@ -1084,9 +1053,9 @@ async def dm_lookup(account_id: int, user_id: str = Query(min_length=1, max_leng
                     db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
     """Conversation du compte avec la personne `user_id` (id Instagram, `author_id` d'un commentaire) :
     {conversation_id, messages (du plus ancien au plus récent, 50 au plus), can_write (24 h), follows}."""
-    _instagram_only(platform)
+    inbox_messages.instagram_only(platform)
     tenant = await _tenant(db, user, org_id)
-    acc = await _ig_account(db, tenant, account_id)       # 404 hors périmètre ; voir = voir le compte
+    acc = await inbox_messages.dm_account(db, tenant, account_id)       # 404 hors périmètre ; voir = voir le compte
     return await platforms.get("instagram").dm_lookup(db, acc, user_id)
 
 
@@ -1096,15 +1065,11 @@ async def dm_send_to(body: SendToIn, account_id: int, platform: str = Query("ins
                      db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
     """Message privé par id de la personne (sans id de conversation) : mêmes limite de débit, fenêtre de 24 h et
     erreurs que POST /inbox/conversations/{id}/send → {message_id}."""
-    _instagram_only(platform)
+    inbox_messages.instagram_only(platform)
     tenant = await _tenant(db, user, org_id)
-    cm_access.require(tenant, "edit")
-    acc = await _ig_account(db, tenant, account_id)
-    cm_access.require_account(tenant, "instagram", acc.id, "edit")
-    if not await actions.reply_limiter.check(tenant.key):
-        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Beaucoup de messages d'un coup : réessayez dans un moment.")
-    mid = await platforms.get("instagram").dm_send_to(
-        db, acc, body.recipient_id, body.text, body.attachment.model_dump() if body.attachment else None)
+    attachment = body.attachment.model_dump() if body.attachment else None
+    acc = await inbox_messages.dm_sender(db, tenant, account_id, "instagram", attachment)
+    mid = await platforms.get("instagram").dm_send_to(db, acc, body.recipient_id, body.text, attachment)
     return {"message_id": mid}
 
 
@@ -1120,24 +1085,11 @@ async def media_comment(body: MediaCommentIn, account_id: int, platform: str = Q
                         db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
     """Commentaire de premier niveau du compte sous sa propre publication (commentaire d'appel), épinglé si `pin` et
     si Instagram l'accepte → {id, pinned}. Enregistré comme écrit par le compte : jamais à traiter."""
-    _instagram_only(platform)
-    if not body.text.strip():
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, {"code": "empty_text", "message": "Écrivez le commentaire."})
+    inbox_messages.instagram_only(platform)
+    text = inbox_messages.comment_text(body.text)
     tenant = await _tenant(db, user, org_id)
-    cm_access.require(tenant, "edit")
-    acc = await db.get(InstagramAccount, account_id)
-    if acc is None or acc.revoked_at is not None or not cm_access._same_tenant(acc, tenant) \
-            or not cm_access.account_allowed(tenant, "instagram", acc.id):
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Compte introuvable")
-    cm_access.require_account(tenant, "instagram", acc.id, "edit")
-    caps = inbox.capabilities("instagram", acc)
-    if caps["source"] != "api":
-        raise inbox.pending("routine_api")
-    if not caps["reply"]:
-        raise inbox.pending("reconnect_ig" if caps.get("reconnect") else "comments_ig")
-    if not await actions.reply_limiter.check(tenant.key):
-        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Beaucoup de réponses d'un coup : réessayez dans un moment.")
-    return await platforms.get("instagram").comment_own_media(db, acc, body.media_id, body.text.strip(), body.pin)
+    acc = await inbox_messages.media_commenter(db, tenant, account_id)
+    return await platforms.get("instagram").comment_own_media(db, acc, body.media_id, text, body.pin)
 
 
 # --------------------------------------------------------------------------

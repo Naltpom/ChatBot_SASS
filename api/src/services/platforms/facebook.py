@@ -12,8 +12,8 @@ Code repris tel quel (mêmes appels, mêmes messages, même ordre des contrôles
 - cm_jobs : `_dispatch_facebook`, `_publish_facebook_now`, `_follow_facebook` (branche facebook de follow_target) ;
 - cm_inbox : branches facebook de `capabilities`, `_is_own`, `_fb_item`, `_sync_video`, `_token`, `act` (code
   PENDING, réponse, masquage, réponse privée), `unhide` ;
-- routers/cm_inbox : partie Facebook de `_dm_account` (permission Messenger), `_me`, `_live_ids`, `_dm_token`,
-  `conversations`, `conversation`, `wait_messages` (abonnement de la Page), `_send_messenger` ;
+- routers/cm_inbox : `_me`, `_live_ids`, `_dm_token`, `conversations`, `conversation`, `wait_messages` (abonnement
+  de la Page), `send` ; services/cm_inbox_messages : partie Facebook de `dm_account` (permission Messenger) ;
 - services/cm_posts._plan_targets (texte vide, taille d'image) ; routers/cm_meta (`_signed_user` : clé de l'app Facebook,
   `_revoke_meta_user` : profil effacé, `remove_facebook` : avertissement, `facebook_webhook_verify` : jeton).
 
@@ -412,7 +412,7 @@ class Adapter(PlatformAdapter):
 
     # ---- Messages privés Messenger (routers/cm_inbox) -----------------------------------------------------
     def dm_check(self, acc) -> None:
-        # Partie Facebook de routers/cm_inbox._dm_account (après le contrôle d'accès 404 resté dans le routeur).
+        # Partie Facebook de services/cm_inbox_messages.dm_account (après le contrôle d'accès 404 de `account`).
         from src.services import cm_inbox
         if not fb.has_scope(acc, fb.SCOPE_MESSAGING):
             raise cm_inbox.pending("messages_fb")
@@ -435,9 +435,9 @@ class Adapter(PlatformAdapter):
         await fb.subscribe_page(await fb.valid_token(db, acc), acc.page_id)
 
     async def dm_send(self, db, acc, conversation_id: str, recipient_id: str, text: str) -> str:
-        """Ancien routers/cm_inbox._send_messenger, après la limite de débit (restée dans le routeur).
+        """Envoi Messenger de routers/cm_inbox.send, après les gardes de services/cm_inbox_messages.dm_sender.
         Jeton comme `_dm_token` (à reconnecter -> 409, hors try) ; fenêtre de 24 h -> 409 ; toute erreur Facebook
-        de la lecture ou de l'envoi -> 502 (try global). Signal ig_live.mark après l'envoi, comme avant."""
+        de la lecture ou de l'envoi -> 502 (try global). Signal ig_live.mark après l'envoi."""
         from src.services import cm_inbox
         from src.services import ig_live
         try:
