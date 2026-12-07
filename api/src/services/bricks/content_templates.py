@@ -132,8 +132,9 @@ b.template(
                 "poster dessous le commentaire choisi.",
     description_en="When an Instagram Reel or post (not a story) from one of the chosen accounts goes live, post "
                    "the chosen comment under it.",
-    gain="Chaque publication porte votre appel à l'action dès sa sortie.",
-    gain_en="Every post carries your call to action as soon as it goes live.",
+    gain="Chaque Reel ou publication Instagram des comptes choisis porte votre appel à l'action dès sa sortie.",
+    gain_en=("Every Instagram Reel or post from the chosen accounts carries your call to action as soon as it goes "
+             "live."),
     definition={
         "trigger": {"key": "content.target.published", "version": 1, "params": {
             "platforms": ["instagram"], "accounts": b.to_fill()}},

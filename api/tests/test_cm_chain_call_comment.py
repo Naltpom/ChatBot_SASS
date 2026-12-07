@@ -200,7 +200,7 @@ async def test_target_off_instagram_or_story_is_not_supported(pg_session, world,
 
 @pytest.mark.real_db
 @pytest.mark.asyncio
-async def test_target_without_media_or_from_another_drawer_is_not_found(pg_session, world):
+async def test_target_absent_foreign_or_without_media_is_skipped(pg_session, world):
     db = pg_session
     u, acc, _rules = await _drawer(db)
     stranger, other, _ = await _drawer(db)

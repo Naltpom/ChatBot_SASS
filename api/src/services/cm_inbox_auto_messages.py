@@ -226,17 +226,24 @@ async def _send(db: AsyncSession, acc, recipient_id: str, text: str, rule_id: in
     try:
         mid = await platforms.get(PLATFORM).dm_send_raw(db, acc, recipient_id, text)
     except Exception as e:  # noqa: BLE001 - toute erreur de l'envoi est classée, jamais rejouée
-        uncertain, code, message = actions.platform_error(e)
-        if uncertain:
-            return AutoResult("failed", R.SEND_UNCERTAIN, message, called=True)
-        await _withdraw(db, dedup, run_id, LOCK_CLASS, _dm_key(rule_id, acc.id, recipient_id))
-        if isinstance(e, ig.InstagramError):
-            # Message des routes : explication « demande de message », sauf pour les codes qu'elle n'explique pas.
-            message = ig_platform.send_error(e).detail["message"]
-        return AutoResult("failed", f"{R.PLATFORM_REFUSED}:{code}", message, called=True)
-    if not mid:
-        return AutoResult("failed", R.SEND_UNCERTAIN, NO_MESSAGE_ID, called=True)
-    return AutoResult("ok", called=True)
+        uncertain, code, message = _send_error(e, "send_dm")
+        if not uncertain:
+            await _withdraw(db, dedup, run_id, LOCK_CLASS, _dm_key(rule_id, acc.id, recipient_id))
+            if isinstance(e, ig.InstagramError):
+                # Message des routes : explication « demande de message », sauf pour les codes qu'elle n'explique pas.
+                message = ig_platform.send_error(e).detail["message"]
+            return AutoResult("failed", f"{R.PLATFORM_REFUSED}:{code}", message, called=True)
+        result = AutoResult("failed", R.SEND_UNCERTAIN, message, called=True)
+    else:
+        result = AutoResult("ok", called=True) if mid else AutoResult("failed", R.SEND_UNCERTAIN, NO_MESSAGE_ID,
+                                                                      called=True)
+    try:
+        await db.commit()       # l'envoi a pu lire ou marquer le compte (jeton) : transaction ouverte
+    except Exception as err:  # noqa: BLE001 - la réservation validée avant l'envoi reste : jamais de nouvel essai
+        # Sans trace : le message (PendingRollbackError compris) peut reprendre les paramètres de la requête.
+        logger.error("send_dm : validation impossible après l'envoi (%s)", type(err).__name__)
+        await db.rollback()
+    return result
 
 
 async def send_dm(db: AsyncSession, tenant: Tenant, account_id: int, recipient_id: str, text: Optional[str],
@@ -316,13 +323,13 @@ async def call_comment_refusal(db: AsyncSession, tenant: Tenant, account_id: int
     return refused
 
 
-def _call_error(e: Exception) -> tuple[bool, str, str]:
+def _send_error(e: Exception, what: str) -> tuple[bool, str, str]:
     """`actions.platform_error`, même classement, sans la trace d'une erreur inattendue : son message peut porter le
-    texte du commentaire (paramètres d'une requête SQL qui échoue après le POST)."""
+    texte envoyé (paramètres d'une requête SQL qui échoue après le POST). `what` : envoi nommé dans le journal."""
     known = tuple(c for a in platforms.INBOX for c in (a.error_class, a.reconnect_class))
     if isinstance(e, known + (httpx.TransportError, TimeoutError)):
         return actions.platform_error(e)
-    logger.error("call_comment : erreur inattendue pendant l'appel à Instagram (%s)", type(e).__name__)
+    logger.error("%s : erreur inattendue pendant l'appel à Instagram (%s)", what, type(e).__name__)
     return True, "error", type(e).__name__
 
 
@@ -346,7 +353,7 @@ async def _post(db: AsyncSession, acc, target_id: int, media_id: str, text: str,
     try:
         got = await platforms.get(PLATFORM).media_comment_raw(db, acc, media_id, text, pin)
     except Exception as e:  # noqa: BLE001 - toute erreur de l'appel est classée, jamais rejouée
-        uncertain, code, message = _call_error(e)
+        uncertain, code, message = _send_error(e, "call_comment")
         if not uncertain:
             await _withdraw(db, dedup, run_id, CALL_LOCK_CLASS, dedup)
             return CallComment(AutoResult("failed", f"{R.PLATFORM_REFUSED}:{code}", message, called=True))

@@ -38,7 +38,7 @@ RECEIVED = "Mon numéro de commande secret"
 @pytest.fixture
 def world(pg_session, monkeypatch):
     """Secret du webhook tiré au hasard, tâches de fond du webhook sur la base de test, signaux et notifications
-    coupés, limiteur neuf (une place de plus que l'envoi attendu), API Graph simulée."""
+    coupés, limiteur neuf, propre au test, API Graph simulée."""
     secret = secrets.token_hex(32)
     monkeypatch.setattr(settings, "INSTAGRAM_CLIENT_SECRET", secret)
 
@@ -55,7 +55,7 @@ def world(pg_session, monkeypatch):
     limiter = RateLimiter(f"rl:cmreply-test-{uuid.uuid4().hex}:", 300, 3600)
     monkeypatch.setattr(actions, "reply_limiter", limiter)
     graph = FakeGraph.install(monkeypatch)
-    graph.secret, graph.limiter = secret, limiter
+    graph.secret = secret
     return graph
 
 

@@ -325,6 +325,12 @@ async def test_refused_token_at_send_withdraws_and_marks_the_account(pg_session,
 async def test_uncertain_send_keeps_the_reservation(pg_session, graph, limiter, monkeypatch, response):
     _u, acc, t = await _drawer(pg_session, graph)
     _route_send(monkeypatch, graph, response)
+    valid_token = ig.valid_token
+
+    async def reading_token(db, account):
+        await db.refresh(account)          # le compte relu ouvre une transaction pendant l'envoi
+        return await valid_token(db, account)
+    monkeypatch.setattr(ig, "valid_token", reading_token)
     got = await _send(pg_session, t, acc)
     assert (got.status, got.reason, got.called) == ("failed", "send_uncertain", True)
     assert not pg_session.in_transaction()
@@ -361,6 +367,24 @@ async def test_send_logs_neither_text(pg_session, graph, limiter, monkeypatch, c
     assert await _send(pg_session, t, acc, run=RUN + 1) == ALREADY
     if failure == "unexpected":
         assert got.message == "RuntimeError" and "RuntimeError" in caplog.text
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_error_after_the_post_logs_no_text(pg_session, graph, limiter, monkeypatch, caplog):
+    caplog.set_level(logging.DEBUG)
+    _u, acc, t = await _drawer(pg_session, graph)
+
+    async def post_then_fail(_self, db, account, recipient_id, text, _attachment=None):
+        assert await ig.send_message(await ig.valid_token(db, account), account.ig_user_id, recipient_id, text)
+        raise RuntimeError(f"enregistrement impossible : {text}")
+    monkeypatch.setattr(ig_platform.Adapter, "dm_send_raw", post_then_fail)
+    got = await _send(pg_session, t, acc)
+    assert got == Result("failed", "send_uncertain", "RuntimeError", called=True) and _posts(graph) == 1
+    assert TEXT not in caplog.text and "RuntimeError" in caplog.text and not pg_session.in_transaction()
+    (ev,) = await _events(pg_session)
+    assert ev.data["run_id"] == RUN
+    assert await _send(pg_session, t, acc, run=RUN + 1) == ALREADY and _posts(graph) == 1
 
 
 @pytest.mark.real_db
