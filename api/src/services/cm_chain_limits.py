@@ -2,7 +2,7 @@
 
 - `chain_rules` : règles du tiroir de la personne, actives ou non, contrôlé à la création seulement (`check_rules`) ;
 - `chain_runs_month` : exécutions jouées (`COUNTED`) de la personne depuis le début du mois civil de Paris, toutes
-  règles, celles des règles supprimées comprises (`over_runs`) ;
+  règles, celles des règles supprimées comprises, y compris leurs attentes annulées par la suppression (`over_runs`) ;
 - `clip_jobs_month` : réservations `clip.job.reserved` de la personne depuis le début du mois (`clip_jobs_month`),
   sous le verrou propre à Clip Maker.
 
@@ -17,7 +17,7 @@ from typing import Optional
 from zoneinfo import ZoneInfo
 
 from fastapi import HTTPException, status
-from sqlalchemy import func, select
+from sqlalchemy import and_, func, or_, select
 
 from src.core.time import utcnow
 from src.models.cm_chain import CmChainRule, CmChainRun
@@ -55,7 +55,10 @@ async def rules_count(db, user_id: int) -> int:
 async def runs_month(db, user_id: int, now: Optional[datetime] = None) -> int:
     return (await db.execute(select(func.count()).select_from(CmChainRun).where(
         CmChainRun.owner_user_id == user_id, CmChainRun.organization_id.is_(None),
-        CmChainRun.started_at >= month_start(now), CmChainRun.status.in_(COUNTED)))).scalar_one()
+        CmChainRun.started_at >= month_start(now),
+        # Une attente annulée par la suppression de sa règle avait commencé : supprimer une règle ne rend pas de quota.
+        or_(CmChainRun.status.in_(COUNTED), and_(CmChainRun.status == "cancelled", CmChainRun.rule_id.is_(None)))
+    ))).scalar_one()
 
 
 async def clip_jobs_month(db, user_id: int, now: Optional[datetime] = None) -> int:

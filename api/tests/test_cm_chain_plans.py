@@ -111,7 +111,8 @@ async def test_run_beyond_the_monthly_cap_is_skipped_by_the_tick_and_by_a_webhoo
     user = await _holder(db, chain_runs_month=300)
     rule = await make_rule(db, user, block("test.thing.made"), [block("test.thing.note", text="x")])
     await _played(db, user.id, 300)
-    await _played(db, user.id, 20, statuses=("skipped", "cancelled"), prefix="skipped")
+    other = await make_rule(db, user, block("test.thing.made", level=99), [block("test.thing.note", text="y")])
+    await _played(db, user.id, 20, rule_id=other.id, statuses=("skipped", "cancelled"), prefix="skipped")
     await _played(db, user.id, 20, at=cm_chain_limits.month_start() - timedelta(hours=1), prefix="before")
     assert await cm_chain_limits.runs_month(db, user.id) == 300
     await emit_event(db, user.id, thing=1)
@@ -198,7 +199,7 @@ async def test_deleted_rule_keeps_its_runs_counted_and_cancels_its_waits(pg_sess
     assert [r.rule_id for r in runs] == [None] * 4
     assert sorted(r.status for r in runs) == ["cancelled", "failed", "succeeded", "succeeded"]
     assert all(r.finished_at is not None for r in runs if r.status == "cancelled")
-    assert await cm_chain_limits.runs_month(db, user.id) == 3
+    assert await cm_chain_limits.runs_month(db, user.id) == 4
 
 
 async def test_runs_without_a_rule_are_ignored_by_tick_resumes_sweep_and_routes(pg_session, registry):
