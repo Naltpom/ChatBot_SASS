@@ -1,6 +1,7 @@
 """Proto Cut, réglages choisis par l'IA (option `auto_settings` du projet, mode « Clips + montage ») : options et
 contrôles de l'API, décision par clip gardée dans job.json avec ses raisons, consigne de la personne, images de la
-source envoyées à Claude, suivi perdu corrigé par la relecture, projet sans l'option inchangé. Claude simulé ; le cas
+source envoyées à Claude, suivi perdu corrigé par la relecture, écran avec facecam jamais recadré et cadrage sûr après
+un montage raté, projet sans l'option inchangé. Claude simulé ; le cas
 du texte incrusté rend un vrai clip (ffmpeg)."""
 import base64
 import json
@@ -211,9 +212,9 @@ def test_settings_decided_per_clip_with_reasons(pc, monkeypatch):
     j = store.raw_job(jid)
     c1, c2 = j["clips"]
     assert (c1["style"], c1["sub_bottom"], c1["hook_top"], c1["layout"]) == ("karaoke", 0.62, 0.1, "auto")
-    assert (c2["style"], c2["sub_bottom"], c2["hook_top"], c2["layout"]) == ("sobre", 0.75, 0.2, "auto")
+    assert (c2["style"], c2["sub_bottom"], c2["hook_top"], c2["layout"]) == ("sobre", 0.75, 0.2, "blur")
     for c in (c1, c2):
-        assert set(c["ai_settings"]) == {"duration", "style", "sub_bottom", "hook_top", "framing", "tracking"}
+        assert set(c["ai_settings"]) == {"duration", "style", "sub_bottom", "hook_top", "framing", "tracking", "facecam"}
         assert all(d["reason"] for d in c["ai_settings"].values())
     assert c1["ai_settings"]["duration"] == {"value": pytest.approx(c1["end"] - c1["start"], abs=0.05), "reason": "durée 0"}
     assert c2["ai_settings"]["framing"]["value"] == "compose" and c2["ai_settings"]["tracking"]["value"] is True
@@ -378,3 +379,121 @@ def test_lost_tracking_is_fixed_by_review(pc, monkeypatch, lost_only):
         assert c1["ai_review"]["changes"] == {"removed_layers": ["l2"]}
     shown = ((c1.get("composition") or {}).get("layers") or []) if c1["layout"] == "compose" else []
     assert not any(l.get("track_lost") is not None for l in shown)      # plus aucune zone au suivi perdu à l'image
+
+
+# --------------------------------------------------------------------------- écran avec facecam
+
+CORNER_FACE = [0.82, 0.05, 0.08, 0.12, 0.86, 0.1]   # petit visage en haut à droite de la source
+
+
+def _facecam_run(monkeypatch, framing, claude_facecam=None, faces=(), fails=0, passes=1):
+    """Projet auto_settings d'un clip : réglages simulés (cadrage `framing`, champ `facecam` absent si None), visages
+    simulés sur chacune des 3 images (`faces` None : le repérage lève), `passes` étapes de montage dont les `fails`
+    premiers appels ratent, puis rendu. Rend (clip, montages, layouts rendus)."""
+    from src.protocut import analyze, montage, pipeline, render, store
+    jid = _auto_job()
+
+    def fake_faces(images):
+        if faces is None:
+            raise RuntimeError("détecteur de visages indisponible")
+        return [(t, [list(f) for f in faces]) for t, _ in images]
+    monkeypatch.setattr(montage, "frames", lambda v, a, b, n=5: [(a + i, b"\xff\xd8") for i in range(n)])
+    monkeypatch.setattr(montage, "faces", fake_faces)
+    decided = _settings("c1", framing=framing)
+    if claude_facecam is not None:
+        decided["facecam"] = _decision(claude_facecam, "webcam en haut à droite")
+    Claude(monkeypatch, selection=_selection((10, 40)), reglages={"screen": "Jeu, facecam en haut à droite.", "clips": [decided]})
+    pipeline.step_analyze(pipeline.Job(jid))
+    montages, layouts = [], []
+
+    def fake_for_clip(key, model, effort, job, clip, video, words, templates, instructions=""):
+        montages.append(clip["id"])
+        if len(montages) <= fails:
+            raise analyze.AnalyzeError("Images du moment illisibles.")
+        return {"template": "facecam_bas", "layers": [{"id": "l1", "name": "Jeu"}], "background": {"type": "blur"}}, \
+            {"model": model, "input_tokens": 1, "output_tokens": 1, "cache_read": 0, "cache_write": 0, "usd": 0.0}
+    monkeypatch.setattr(montage, "for_clip", fake_for_clip)
+    for _ in range(passes):
+        pipeline.step_montage(pipeline.Job(jid))
+
+    def fake_render(src, out_dir, c, words, media, source, style, layout, progress=None):
+        layouts.append(layout)
+        out_dir.mkdir(parents=True, exist_ok=True)
+        return {"file": "clip.mp4", "size": 1}
+    monkeypatch.setattr(render, "render_clip", fake_render)
+    (store.job_dir(jid) / "source.mp4").write_bytes(b"x")
+    pipeline.step_render(pipeline.Job(jid))
+    return store.raw_job(jid)["clips"][0], montages, layouts
+
+
+@pytest.mark.parametrize("by", ["claude", "faces"])
+@pytest.mark.parametrize("asked", ["auto", "center", "left", "right"])
+def test_facecam_clip_is_never_cropped(pc, monkeypatch, asked, by):
+    """Recadrage décidé sur un clip facecam (dit par Claude, ou visages en coin et réponse sans champ `facecam`) :
+    montage par calques, décision de Claude gardée dans `asked`, jamais rendu en « auto »."""
+    c1, montages, layouts = _facecam_run(monkeypatch, asked, claude_facecam=True if by == "claude" else None,
+                                         faces=() if by == "claude" else (CORNER_FACE,))
+    framing = c1["ai_settings"]["framing"]
+    assert framing["value"] == "compose" and framing["asked"] == asked and "facecam" in framing["reason"].lower()
+    assert c1["ai_settings"]["facecam"]["value"] is True
+    assert ("boxes" in c1["ai_settings"]["facecam"]) == (by == "faces")
+    assert montages == ["c1"] and layouts == ["compose"] and "montage_fallback" not in c1
+
+
+@pytest.mark.parametrize("framing,faces,layout", [("blur", (CORNER_FACE,), "blur"), ("auto", (), "auto")],
+                         ids=["facecam-blur", "face-camera-auto"])
+def test_blur_and_plain_auto_are_kept(pc, monkeypatch, framing, faces, layout):
+    """« blur » gardé sur un clip facecam ; « auto » gardé quand rien ne montre de facecam (réponse sans champ)."""
+    c1, montages, layouts = _facecam_run(monkeypatch, framing, faces=faces)
+    assert c1["ai_settings"]["framing"] == {"value": framing, "reason": "cadrage"}
+    assert c1["ai_settings"]["facecam"]["value"] is bool(faces)
+    assert montages == [] and layouts == [layout]
+
+
+@pytest.mark.parametrize("claude_facecam,value,layout", [(True, "compose", "compose"), (None, "auto", "auto")],
+                         ids=["claude-dit-facecam", "reponse-sans-champ"])
+def test_failed_face_detection_keeps_claude_signal(pc, monkeypatch, claude_facecam, value, layout):
+    """Repérage des visages en échec : réglages posés quand même, signal de Claude seul, sans boîtes."""
+    c1, montages, layouts = _facecam_run(monkeypatch, "auto", claude_facecam=claude_facecam, faces=None)
+    assert c1["ai_settings"]["framing"]["value"] == value and layouts == [layout]
+    assert c1["ai_settings"]["facecam"]["value"] is bool(claude_facecam) and "boxes" not in c1["ai_settings"]["facecam"]
+
+
+FALLBACK_ERROR = "Images du moment illisibles."
+
+
+def test_failed_montage_puts_the_head_on_the_facecam(pc, monkeypatch):
+    """Montage raté d'un clip facecam décidé « compose » : tête en haut sur la facecam repérée, trace `montage_fallback` ;
+    le passage suivant ne refait pas le montage d'un clip qui a déjà ses calques."""
+    c1, montages, layouts = _facecam_run(monkeypatch, "compose", faces=(CORNER_FACE,), fails=1, passes=2)
+    assert c1["layout"] == "compose" and c1["composition"]["template"] == "facecam_haut" and layouts == ["compose"]
+    head = next(lay for lay in c1["composition"]["layers"] if lay["name"] == "Tête")["src"]
+    assert head["x"] <= 0.86 <= head["x"] + head["w"] and head["y"] <= 0.11 <= head["y"] + head["h"]
+    assert c1["montage_fallback"] == {"layout": "compose", "template": "facecam_haut", "error": FALLBACK_ERROR}
+    assert montages == ["c1"]
+
+
+def test_failed_montage_without_facecam_is_blur_until_a_montage_succeeds(pc, monkeypatch):
+    """Sans facecam : fond flou et trace ; un montage réussi au passage suivant retire la trace."""
+    c1, montages, layouts = _facecam_run(monkeypatch, "compose", fails=1)
+    assert c1["layout"] == "blur" and layouts == ["blur"] and "composition" not in c1
+    assert c1["montage_fallback"] == {"layout": "blur", "template": None, "error": FALLBACK_ERROR}
+    c1, montages, layouts = _facecam_run(monkeypatch, "compose", fails=1, passes=2)
+    assert montages == ["c1", "c1"] and layouts == ["compose"]
+    assert c1["composition"]["template"] == "facecam_bas" and "montage_fallback" not in c1
+
+
+def test_failed_montage_of_a_whole_twitch_clip_is_blur(pc, monkeypatch):
+    """Clip Twitch entier (aucun réglage par clip) dont le montage rate : fond flou et trace, jamais « auto »."""
+    from src.protocut import analyze, montage, pipeline, store
+    jid = _auto_job()
+    store.update_job(jid, lambda j: j.update(source={"kind": "twitch_clip", "duration": 12}, media={"duration": 12}))
+
+    def fail(*args, **kwargs):
+        raise analyze.AnalyzeError(FALLBACK_ERROR)
+    monkeypatch.setattr(montage, "for_clip", fail)
+    pipeline.step_analyze(pipeline.Job(jid))
+    pipeline.step_montage(pipeline.Job(jid))
+    c1 = store.raw_job(jid)["clips"][0]
+    assert "Twitch entier" in c1["reason"] and "ai_settings" not in c1 and c1["layout"] == "blur"
+    assert c1["montage_fallback"] == {"layout": "blur", "template": None, "error": FALLBACK_ERROR}
