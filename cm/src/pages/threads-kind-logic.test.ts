@@ -80,7 +80,7 @@ test('messages bloquants traduits', () => {
   assert.deepEqual(msgs('poll', 'Q ?', { choices: ['Oui', 'Non'] }), [])
   assert.ok(msgs('poll', '  ', { choices: ['Oui', 'Non'] }).includes('Écrivez la question du sondage.'))
   assert.ok(msgs('poll', 'Q', { choices: ['x'.repeat(26), 'Non'] })
-    .includes('Le choix 1 est trop long (25 caractères au plus ; les lettres accentuées et la ponctuation typographique (é, à, ’) comptent pour 2 ou 3, un emoji pour 4 ou plus).'))
+    .includes('Le choix 1 est trop long (25 octets au plus : é, à comptent 2, ’ 3, un emoji 4 ou plus).'))
   assert.ok(msgs('poll', 'Q', { choices: ['Oui'] }).includes('Un sondage compte de 2 à 4 choix.'))
   assert.ok(msgs('poll', 'Q', { choices: ['Oui', ''] }).includes('Le choix 2 est vide.'))
   assert.ok(msgs('long_text', 'T', { longText: 'x'.repeat(10_001) })

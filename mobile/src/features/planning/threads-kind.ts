@@ -3,12 +3,12 @@
 // les choix, le texte long et les suites forment une seule saisie, partagée par tous les comptes Threads choisis.
 import {
   THREADS_KIND_PROBLEM_TEXT, THREADS_TEXT_KINDS, isThreadsTextKind, threadsKindDetails, threadsKindLimits, threadsKindOptions, threadsKindProblemParams,
-  threadsKindProblems, threadsPollChoiceLength, type ThreadsKindLimits, type ThreadsKindOptions, type ThreadsTextKind,
+  THREADS_POLL_CHOICE_COUNTER, threadsKindProblems, threadsPollChoiceLength, type ThreadsKindLimits, type ThreadsKindOptions, type ThreadsTextKind,
 } from '../../core/threads-kinds.ts'
 import type { PostKind } from '../../lib/api'
 import type { Opts, ThreadsOpts } from '../../lib/platforms.ts'
 
-export { THREADS_TEXT_KINDS, isThreadsTextKind, threadsKindLimits, threadsPollChoiceLength, type ThreadsKindLimits, type ThreadsTextKind }
+export { THREADS_POLL_CHOICE_COUNTER, THREADS_TEXT_KINDS, isThreadsTextKind, threadsKindLimits, threadsPollChoiceLength, type ThreadsKindLimits, type ThreadsTextKind }
 
 export interface ThreadsKindState { choices: string[]; longText: string; suites: string[] }
 

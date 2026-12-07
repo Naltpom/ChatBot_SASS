@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  THREADS_KIND_PROBLEM_TEXT, THREADS_KIND_TEXTS, THREADS_TEXT_KINDS, threadsKindDetails, threadsKindLimits, threadsKindOptions, threadsKindProblemParams,
+  THREADS_KIND_PROBLEM_TEXT, THREADS_KIND_TEXTS, THREADS_POLL_CHOICE_COUNTER, THREADS_TEXT_KINDS, threadsKindDetails, threadsKindLimits, threadsKindOptions, threadsKindProblemParams,
   threadsKindProblems, threadsPollChoiceLength, type ThreadsKindInput,
 } from './threads-kinds.ts'
 import type { PostKind } from './platforms.ts'
@@ -123,7 +123,7 @@ test('problèmes : ordre des contrôles de l\'API', () => {
 
 test('textes et valeurs des problèmes', () => {
   for (const s of Object.values(THREADS_KIND_PROBLEM_TEXT)) assert.ok(s.endsWith('.'))
-  assert.deepEqual(THREADS_KIND_TEXTS, Object.values(THREADS_KIND_PROBLEM_TEXT))
+  assert.deepEqual(THREADS_KIND_TEXTS, [...Object.values(THREADS_KIND_PROBLEM_TEXT), THREADS_POLL_CHOICE_COUNTER])
   assert.deepEqual(threadsKindProblemParams({ code: 'link_refused' }, limits), {})
   assert.deepEqual(threadsKindProblemParams({ code: 'poll_choice_too_long', index: 1 }, limits), { n: 2, max: 25 })
   assert.deepEqual(threadsKindProblemParams({ code: 'poll_choice_count' }, limits), { min: 2, max: 4 })

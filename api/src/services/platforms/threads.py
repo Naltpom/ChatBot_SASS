@@ -34,6 +34,13 @@ def threads_len(text: str) -> int:
     return sum(len(c.encode("utf-8")) if ord(c) > 0xFFFF or 0x2600 <= ord(c) <= 0x27BF else 1 for c in text or "")
 
 
+def _poll_choices_schema() -> dict:
+    schema = opt.texts("Choix du sondage", "Poll choices", th.POLL_CHOICE_MAX)
+    schema["items"] |= {"title": f"Choix ({th.POLL_CHOICE_MAX} octets UTF-8 au plus)",
+                        "title_en": f"Choice ({th.POLL_CHOICE_MAX} UTF-8 bytes at most)"}
+    return schema
+
+
 def _too_many_links(text: str) -> bool:
     return len(set(re.findall(r"https?://\S+", text))) > th.LINKS_MAX
 
@@ -267,8 +274,8 @@ class Adapter(PlatformAdapter):
         # Threads compte les choix en octets UTF-8, pas en caractères comme le texte ; surrogatepass : un demi-emoji
         # isolé reçu en JSON compte 3, comme dans shared/cm-core, au lieu de lever une erreur.
         if any(len(c.encode("utf-8", "surrogatepass")) > th.POLL_CHOICE_MAX for c in choices):
-            return (f"Threads : choix du sondage trop long ({th.POLL_CHOICE_MAX} caractères maximum ; les lettres "
-                    "accentuées et la ponctuation typographique (é, à, ’) comptent pour 2 ou 3, un emoji pour 4 ou plus).")
+            return (f"Threads : choix du sondage trop long ({th.POLL_CHOICE_MAX} octets maximum : é, à comptent 2, "
+                    "’ 3, un emoji 4 ou plus).")
         if not o.get("text"):
             return "Threads : écrivez la question du sondage."
         if o.get("link"):
@@ -325,7 +332,8 @@ class Adapter(PlatformAdapter):
             "alt_text": opt.text("Texte alternatif", "Alt text", 1000),
             "crossreshare_to_ig": opt.flag("Partager aussi en story Instagram", "Also share as an Instagram story",
                                            False),
-            "poll_choices": opt.texts("Choix du sondage", "Poll choices", th.POLL_CHOICE_MAX),
+            # maxLength compte des caractères (JSON Schema) ; le titre de chaque choix donne la limite de Threads, en octets.
+            "poll_choices": _poll_choices_schema(),
             "long_text": opt.text("Texte long", "Long text", th.LONG_TEXT_MAX),
             "thread": opt.texts("Suites du fil", "Thread replies", th.TEXT_MAX),
         }, required=("poll_choices", "long_text", "thread"), only={

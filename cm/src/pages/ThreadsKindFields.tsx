@@ -1,7 +1,7 @@
 // Saisie du sondage, du texte long et du fil Threads : la légende (question, texte affiché ou premier post), puis les
 // choix, le texte long ou les suites. Composant contrôlé, logique dans threads-kind-logic.ts.
 import { threadsLength } from '../core/platforms'
-import { threadsPollChoiceLength, type ThreadsKindLimits, type ThreadsTextKind } from '../core/threads-kinds'
+import { THREADS_POLL_CHOICE_COUNTER, threadsPollChoiceLength, type ThreadsKindLimits, type ThreadsTextKind } from '../core/threads-kinds'
 import { Icon } from '../components/ui'
 import { num } from '../format'
 import { t } from '../i18n'
@@ -22,11 +22,13 @@ interface Props {
   hint?: string
 }
 
-function Counter({ text, max, length = threadsLength }: { text: string; max: number; length?: (s: string) => number }) {
-  const n = length(text)
+/** `bytes` : choix de sondage, que Threads compte en octets UTF-8. */
+function Counter({ text, max, bytes }: { text: string; max: number; bytes?: boolean }) {
+  const n = bytes ? threadsPollChoiceLength(text) : threadsLength(text)
+  const vars = { n: num(n), max: num(max) }
   return (
     <span className="field-hint" style={{ color: n > max ? 'var(--danger)' : undefined }}>
-      {t('{n} / {max} caractères.', { n: num(n), max: num(max) })}
+      {bytes ? t(THREADS_POLL_CHOICE_COUNTER, vars) : t('{n} / {max} caractères.', vars)}
     </span>
   )
 }
@@ -53,7 +55,7 @@ function PollChoices({ value, onChange, limits, busy }: Pick<Props, 'value' | 'o
         <div key={i} className="row-nw" style={{ gap: 8, alignItems: 'flex-end' }}>
           <label className="field grow">{t('Choix {n}', { n: i + 1 })}
             <input className="input" value={c} disabled={busy} onChange={e => onChange(setChoice(value, i, e.target.value))} />
-            <Counter text={c} max={limits.pollChoice} length={threadsPollChoiceLength} />
+            <Counter text={c} max={limits.pollChoice} bytes />
           </label>
           {removable && (
             <button type="button" className="btn btn-sm btn-ghost" disabled={busy} aria-label={t('Retirer le choix {n}', { n: i + 1 })}

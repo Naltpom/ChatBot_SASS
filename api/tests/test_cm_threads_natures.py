@@ -57,7 +57,7 @@ def test_poll_with_three_choices_is_accepted():
     (["Piano"], "de 2 à 4 choix"),
     (["a", "b", "c", "d", "e"], "de 2 à 4 choix"),
     (None, "de 2 à 4 choix"),
-    (["Piano", "x" * 26], "trop long (25 caractères maximum ; les lettres accentuées"),
+    (["Piano", "x" * 26], "trop long (25 octets maximum : é, à comptent 2, ’ 3"),
     (["Piano", "  "], "choix du sondage est vide"),
 ])
 def test_poll_choices_refused_in_french(choices, words):
@@ -79,7 +79,7 @@ def test_poll_choice_length_counts_emoji_like_threads():
 ])
 def test_poll_choice_length_counts_utf8_bytes_like_threads(choice, refused):
     msg = _refusal("poll", text="Question ?", poll_choices=[choice, "b"])
-    assert (msg is not None and "(é, à, ’) comptent pour 2 ou 3" in msg) if refused else msg is None
+    assert (msg is not None and "25 octets maximum" in msg) if refused else msg is None
 
 
 def test_poll_without_text_refused():
@@ -113,6 +113,8 @@ def test_options_schema_requires_poll_choices_on_poll_only():
     assert schema["required"] == ["poll_choices"]
     assert schema["properties"]["poll_choices"]["type"] == "array"
     assert schema["properties"]["poll_choices"]["items"]["maxLength"] == th.POLL_CHOICE_MAX
+    assert "25 octets UTF-8" in schema["properties"]["poll_choices"]["items"]["title"]
+    assert "25 UTF-8 bytes" in schema["properties"]["poll_choices"]["items"]["title_en"]
     assert "link" not in schema["properties"] and "alt_text" not in schema["properties"]
     for kind in ("text", "image", "video", "carousel"):
         assert "poll_choices" not in TH.options_schema(kind)["properties"]
@@ -224,6 +226,32 @@ async def test_threads_poll_invalid_fails_without_container(pg_session, cmenv, m
 
     assert t.status == "FAILED"
     assert t.error_message.startswith("Threads : ") and words in t.error_message
+    assert not metaenv.containers
+    assert not [r for r in metaenv.calls if r.method == "POST" and r.url.path.endswith("/threads")]
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_threads_poll_choice_over_25_bytes_fails_before_meta(pg_session, cmenv, metaenv):
+    u = await _user(pg_session, "a@t.dev")
+    acc = await _threads_acc(pg_session, u)
+    post = CmPost(owner_user_id=u.id, user_id=u.id, title="Sondage", kind="poll", video_size=0, status=POST_READY)
+    pg_session.add(post)
+    await pg_session.flush()
+    # Options posées directement en base : seul le contrôle avant l'envoi peut encore les refuser.
+    target = CmTarget(post_id=post.id, platform="threads", account_id=acc.id, status=T_SCHEDULED,
+                      scheduled_at=utcnow() - timedelta(minutes=1),
+                      options={"text": "Qui est-ce ?", "poll_choices": ["Oui", "L\u2019homme au petit chapeau"]})
+    pg_session.add(target)
+    await pg_session.commit()
+    tid = target.id
+
+    await cm_jobs.dispatch_due(pg_session)
+    pg_session.expire_all()
+    t = await pg_session.get(CmTarget, tid)
+
+    assert t.status == "FAILED" and t.fail_reason == "poll_invalid"
+    assert t.error_message.startswith("Threads : choix du sondage trop long (25 octets maximum")
     assert not metaenv.containers
     assert not [r for r in metaenv.calls if r.method == "POST" and r.url.path.endswith("/threads")]
 

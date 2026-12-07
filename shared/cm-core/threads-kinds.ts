@@ -61,7 +61,7 @@ export const THREADS_KIND_PROBLEM_TEXT = {
   question_too_long: 'Question trop longue ({max} caractères au plus, un emoji compte pour plusieurs).',
   poll_choice_count: 'Un sondage compte de {min} à {max} choix.',
   poll_choice_empty: 'Le choix {n} est vide.',
-  poll_choice_too_long: 'Le choix {n} est trop long ({max} caractères au plus ; les lettres accentuées et la ponctuation typographique (é, à, ’) comptent pour 2 ou 3, un emoji pour 4 ou plus).',
+  poll_choice_too_long: 'Le choix {n} est trop long ({max} octets au plus : é, à comptent 2, ’ 3, un emoji 4 ou plus).',
   text_empty: 'Écrivez le texte affiché au-dessus du texte long.',
   text_too_long: 'Texte affiché trop long ({max} caractères au plus, un emoji compte pour plusieurs).',
   long_text_empty: 'Écrivez le texte long.',
@@ -78,8 +78,11 @@ export const THREADS_KIND_PROBLEM_TEXT = {
   alt_text_refused: 'Pas de texte alternatif sur un sondage, un texte long ou un fil.',
 } as const
 
+/** Compteur sous un choix de sondage, compté en octets comme Threads ({n} et {max} déjà formatés). */
+export const THREADS_POLL_CHOICE_COUNTER = '{n} / {max} octets.'
+
 /** Tous les textes (clés françaises) de ce module : chaque projet vérifie qu'ils ont leur anglais. */
-export const THREADS_KIND_TEXTS: readonly string[] = Object.values(THREADS_KIND_PROBLEM_TEXT)
+export const THREADS_KIND_TEXTS: readonly string[] = [...Object.values(THREADS_KIND_PROBLEM_TEXT), THREADS_POLL_CHOICE_COUNTER]
 
 export type ThreadsKindProblemCode = keyof typeof THREADS_KIND_PROBLEM_TEXT
 /** `index` : position (à partir de 0) du choix ou de la suite en cause. */
