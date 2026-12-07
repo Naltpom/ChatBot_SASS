@@ -4,6 +4,7 @@ import pytest
 
 from src.core.config import settings
 from src.models.cm import CmGroup, CmGroupShare
+from src.models.cm_launch import CmWaitlist
 from src.models.user import Membership, Organization
 from src.routers import cm_launch as launch_router
 from src.services import cm_launch as launch_service
@@ -204,7 +205,7 @@ async def test_admin_grant_export_and_notify(pg_session, beta, monkeypatch):
         del data["stats"]["prices"]
         assert data["stats"].pop("steps") == [1, 0, 0, 0, 0, 0, 0, 2] and data["stats"].pop("timing")["finished"] == 0
         assert data["stats"] == {"total": 3, "unconfirmed": 0, "android": 1, "ios": 0, "finished": 2, "android_beta": 0,
-                                 "notify": 3, "beta": 0, "to_notify": 3}
+                                 "notify": 3, "beta": 0, "to_notify": 3, "suspect": 0}
         assert [r["email"] for r in data["rows"]] == ["a@t.dev", "b@t.dev", "lurker@t.dev"]
         assert data["rows"][2]["filled_at"] is None
         assert [r["email"] for r in (await h.get("/api/cm/launch/admin?only=android")).json()["rows"]] == ["a@t.dev"]
@@ -429,9 +430,12 @@ async def test_admins_told_five_minutes_after_leaving_then_on_return(pg_session,
     assert await launch_router.notify_admins_due(pg_session, now=later) == 0      # une seule fois
     rows = (await bells()).scalars().all()
     mine = {(r.title, r.body) for r in rows if r.user_id == root.id}
-    assert ("Manon a rejoint la bêta", "A quitté la page à 60 % (question : Réseaux).") in mine
+    # Relevé `join` à l'arrivée sur la liste, pris avec le client HTTP des tests (user-agent d'automatisation).
+    assert ("Manon a rejoint la bêta",
+            "E-mail · pays inconnu · à surveiller · A quitté la page à 60 % (question : Réseaux).") in mine
     assert ("Léo a rejoint la bêta et a terminé le questionnaire, hourra !",
-            "Agence · 6 à 20 comptes · 10 à 20 €/mois · 1 compte indiqué · bouclé en 48 s") in mine
+            "E-mail · pays inconnu · à surveiller · Agence · 6 à 20 comptes · 10 à 20 €/mois · 1 compte indiqué · "
+            "bouclé en 48 s") in mine
     assert {r.user_id for r in rows} == {root.id, root2.id} and all(r.kind == "beta_signup" for r in rows)
     assert rows[0].data["link"] == "/admin/beta"
     # Manon revient finir : une seconde notification, 5 minutes après.
@@ -447,3 +451,212 @@ async def test_admins_told_five_minutes_after_leaving_then_on_return(pg_session,
         keys = lambda r: [t["key"] for t in r.json()["types"]]  # noqa: E731
         assert "beta_signup" in keys(await c.as_(root).get("/api/cm/notifications/settings"))
         assert "beta_signup" not in keys(await c.as_(other).get("/api/cm/notifications/settings"))
+
+
+# --------------------------------------------------------------------------
+# Relevé anti-fraude : relevé `join`, risque dans l'administration, notification, Suspect et Retirer
+# --------------------------------------------------------------------------
+
+CHROME = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 "
+          "Safari/537.36")
+RISK_KEYS = {"level", "score", "reasons", "suspect", "suspect_source", "kind", "method", "app", "country", "city",
+             "ip_prefix", "ua", "langs", "tz", "origin", "select_by", "azp", "captcha", "elapsed_ms",
+             "same_subnet_24h", "created_at"}
+
+
+async def _signal(db, user, **values):
+    from src.core.time import utcnow
+    from src.models.signup_signal import SignupSignal
+    fields = dict(user_id=user.id, kind="signup", method="email", score=0, reasons=[], created_at=utcnow())
+    fields.update(values)
+    row = SignupSignal(**fields)
+    db.add(row)
+    await db.flush()
+    return row
+
+
+async def _signals(db):
+    from sqlalchemy import select
+    from src.models.signup_signal import SignupSignal
+    return (await db.execute(select(SignupSignal).order_by(SignupSignal.id)
+                             .execution_options(populate_existing=True))).scalars().all()
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_first_arrival_on_the_waitlist_writes_a_join_signal_once(pg_session, beta):
+    google = await _user(pg_session, "gina@t.dev", auth_source="google")
+    known = await _user(pg_session, "known@t.dev")
+    form = await _user(pg_session, "form@t.dev")
+    await _signal(pg_session, known, method="email", score=0)
+    await pg_session.commit()
+    async with Client(pg_session) as c:
+        h = c.as_(google)
+        for _ in range(2):
+            assert (await h.get("/api/cm/launch/me", headers={"User-Agent": CHROME})).json()["access"] == "waitlist"
+        await c.as_(known).get("/api/cm/launch/me")
+        r = await c.as_(form).put("/api/cm/launch/me", json={"role": "cm"}, headers={"User-Agent": CHROME})
+        assert r.status_code == 200, r.text
+    rows = await _signals(pg_session)
+    assert [(r.user_id, r.kind, r.method) for r in rows] == [
+        (known.id, "signup", "email"), (google.id, "join", "google"), (form.id, "join", "email")]
+    join = rows[1]
+    assert (join.user_agent, join.ip_prefix, join.captcha, join.guard, join.score) == (
+        CHROME, "127.0.0.x", None, None, 0)
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_admin_rows_carry_the_risk_and_the_suspect_filter(pg_session, beta):
+    root = await _user(pg_session, "root@t.dev", is_superadmin=True)
+    calm = await _user(pg_session, "calm@t.dev", auth_source="google")
+    bot = await _user(pg_session, "bot@t.dev")
+    bare = await _user(pg_session, "bare@t.dev")
+    marked = await _user(pg_session, "marked@t.dev")
+    for u in (calm, bot, bare, marked):
+        pg_session.add(CmWaitlist(user_id=u.id, notify=True))
+    await _signal(pg_session, calm, method="google", country="FR", city="Paris", ip_prefix="81.2.69.x",
+                  subnet_hash="s1", user_agent=CHROME, langs=["fr-FR"], tz="Europe/Paris", origin="register",
+                  select_by="btn", azp="web", captcha="verified", app="cm")
+    await _signal(pg_session, bot, score=7, subnet_hash="s1", user_agent="curl/8.4.0", captcha="absent",
+                  elapsed_ms=900, reasons=[{"code": "guard_would_reject", "points": 3},
+                                           {"code": "no_captcha", "points": 1},
+                                           {"code": "automation_ua", "points": 3}])
+    await _signal(pg_session, marked, score=1, suspect_admin=True,
+                  user_agent="Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit Safari/604.1")
+    await pg_session.commit()
+    async with Client(pg_session) as c:
+        h = c.as_(root)
+        data = (await h.get("/api/cm/launch/admin")).json()
+        rows = {r["email"]: r for r in data["rows"]}
+        assert rows["bare@t.dev"]["risk"] is None
+        risk = rows["calm@t.dev"]["risk"]
+        assert set(risk) == RISK_KEYS
+        assert {k: risk[k] for k in ("level", "score", "reasons", "suspect", "suspect_source", "method", "country",
+                                     "city", "ip_prefix", "ua", "langs", "tz", "origin", "captcha",
+                                     "same_subnet_24h")} == {
+            "level": "low", "score": 0, "reasons": [], "suspect": False, "suspect_source": None, "method": "google",
+            "country": "FR", "city": "Paris", "ip_prefix": "81.2.69.x",
+            "ua": {"browser": "Chrome", "os": "Windows", "device": "desktop"}, "langs": ["fr-FR"],
+            "tz": "Europe/Paris", "origin": "register", "captcha": "verified", "same_subnet_24h": 1}
+        bot_risk = rows["bot@t.dev"]["risk"]
+        assert (bot_risk["level"], bot_risk["suspect"], bot_risk["suspect_source"], bot_risk["elapsed_ms"]) == (
+            "suspect", True, "score", 900)
+        assert bot_risk["ua"] == {"browser": None, "os": None, "device": None}
+        assert [x["code"] for x in bot_risk["reasons"]] == ["guard_would_reject", "no_captcha", "automation_ua"]
+        marked_risk = rows["marked@t.dev"]["risk"]
+        assert (marked_risk["level"], marked_risk["suspect"], marked_risk["suspect_source"]) == ("low", True, "admin")
+        assert marked_risk["ua"] == {"browser": "Safari", "os": "iPhone", "device": "mobile"}
+        for r in data["rows"]:
+            assert "ip_hash" not in (r["risk"] or {}) and "subnet_hash" not in (r["risk"] or {})
+        assert data["stats"]["suspect"] == 2
+        suspects = (await h.get("/api/cm/launch/admin?only=suspect")).json()["rows"]
+        assert sorted(r["email"] for r in suspects) == ["bot@t.dev", "marked@t.dev"]
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_join_notice_starts_with_method_country_and_risk(pg_session, beta):
+    """Compte Google confirmé, pays FR, score 0 : « Google · France · risque faible · … » ; suspect : les deux
+    premières raisons. Ni l'adresse ni la ville dans le titre, le texte ou les données de la notification."""
+    from datetime import timedelta
+    from sqlalchemy import select
+    from src.core.time import utcnow
+    from src.models.cm_notifications import CmNotification
+    root = await _user(pg_session, "root@t.dev", is_superadmin=True)
+    gina = await _user(pg_session, "gina@t.dev", auth_source="google", name="Gina")
+    sus = await _user(pg_session, "sus@t.dev", name="Sus")
+    nosig = await _user(pg_session, "nosig@t.dev", auth_source="apple", name="Noé")
+    old = utcnow() - timedelta(minutes=10)
+    entries = {}
+    for u in (gina, sus, nosig):
+        entries[u.id] = CmWaitlist(user_id=u.id, notify=True, step=0, created_at=old, updated_at=old)
+        pg_session.add(entries[u.id])
+    g = await _signal(pg_session, gina, method="google", country="FR", city="Paris", ip_prefix="81.2.69.x", score=0)
+    s = await _signal(pg_session, sus, method="email", country="DE", city="Berlin", ip_prefix="81.2.70.x", score=7,
+                      reasons=[{"code": "disposable_email", "points": 3}, {"code": "same_subnet", "points": 1},
+                               {"code": "automation_ua", "points": 3}])
+    await pg_session.commit()
+
+    _, title, body = launch_router.admin_notice(entries[gina.id], gina, g)
+    assert body("fr") == "Google · France · risque faible · A quitté la page sans commencer le questionnaire."
+    assert body("en") == "Google · France · low risk · Left the page without starting the questions."
+    _, _, body = launch_router.admin_notice(entries[sus.id], sus, s)
+    assert body("fr") == ("E-mail · Allemagne · suspect : adresse jetable, même réseau · "
+                          "A quitté la page sans commencer le questionnaire.")
+    assert body("en") == ("Email · Germany · suspect: disposable address, same network · "
+                          "Left the page without starting the questions.")
+    _, _, body = launch_router.admin_notice(entries[nosig.id], nosig, None)
+    assert body("fr") == "Apple · pays inconnu · A quitté la page sans commencer le questionnaire."
+
+    assert await launch_router.notify_admins_due(pg_session) == 3
+    bells = (await pg_session.execute(select(CmNotification).where(CmNotification.user_id == root.id))).scalars().all()
+    first = "Google · France · risque faible · A quitté la page sans commencer le questionnaire."
+    assert first in {b.body for b in bells}
+    for b in bells:
+        text = f"{b.title} {b.body} {b.data}"
+        for secret in ("Paris", "Berlin", "81.2.69", "81.2.70"):
+            assert secret not in text
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_admin_marks_suspect_or_not_and_it_outlives_the_score(pg_session, beta):
+    root = await _user(pg_session, "root@t.dev", is_superadmin=True)
+    staff = await _user(pg_session, "staff@t.dev", cm_access="actif")
+    ana = await _user(pg_session, "ana@t.dev")
+    bare = await _user(pg_session, "bare@t.dev")
+    pg_session.add(CmWaitlist(user_id=ana.id, notify=True))
+    sig = await _signal(pg_session, ana, score=1)
+    await pg_session.commit()
+    async with Client(pg_session) as c:
+        assert (await c.as_(staff).post(f"/api/cm/launch/admin/{ana.id}/suspect",
+                                        json={"suspect": True})).status_code == 403
+        h = c.as_(root)
+        r = await h.post(f"/api/cm/launch/admin/{ana.id}/suspect", json={"suspect": True})
+        assert r.status_code == 200, r.text
+        assert (r.json()["risk"]["suspect"], r.json()["risk"]["suspect_source"]) == (True, "admin")
+        sig.score = 9
+        await pg_session.commit()
+        r = await h.post(f"/api/cm/launch/admin/{ana.id}/suspect", json={"suspect": False})
+        assert (r.json()["risk"]["suspect"], r.json()["risk"]["suspect_source"], r.json()["risk"]["level"]) == (
+            False, "admin", "suspect")
+        row = next(x for x in (await h.get("/api/cm/launch/admin")).json()["rows"] if x["user_id"] == ana.id)
+        assert (row["risk"]["suspect"], row["risk"]["suspect_source"]) == (False, "admin")
+        assert (await h.get("/api/cm/launch/admin?only=suspect")).json()["rows"] == []
+        r = await h.post(f"/api/cm/launch/admin/{bare.id}/suspect", json={"suspect": True})
+        assert r.status_code == 404 and r.json()["detail"]["code"] == "no_signals"
+        assert (await h.post(f"/api/cm/launch/admin/{ana.id}/suspect", json={})).status_code == 422
+    assert (await _signals(pg_session))[0].suspect_admin_at is not None
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_admin_removes_a_waiting_only_account(pg_session, beta):
+    from src.services import account_purge
+    root = await _user(pg_session, "root@t.dev", is_superadmin=True)
+    staff = await _user(pg_session, "staff@t.dev", cm_access="actif")
+    lone = await _user(pg_session, "lone@t.dev", auth_source="google")
+    tester = await _user(pg_session, "tester@t.dev")
+    await pg_session.commit()
+    lone_id, tester_id = lone.id, tester.id      # un refus annule la transaction et expire les objets de la session
+    async with Client(pg_session) as c:
+        for u in (lone, tester):
+            await c.as_(u).get("/api/cm/launch/me", headers={"User-Agent": CHROME})
+        h = c.as_(root)
+        await h.post(f"/api/cm/launch/admin/{tester_id}/access", json={"access": "beta", "email": False})
+        n = len(beta)
+        assert (await c.as_(staff).post(f"/api/cm/launch/admin/{lone_id}/remove")).status_code == 403
+        h = c.as_(root)
+        r = await h.post(f"/api/cm/launch/admin/{tester_id}/remove")
+        assert r.status_code == 409 and r.json()["detail"]["code"] == "not_removable"
+        assert (await h.post("/api/cm/launch/admin/999999/remove")).status_code == 404
+        r = await h.post(f"/api/cm/launch/admin/{lone_id}/remove")
+        assert r.status_code == 200 and r.json() == {"user_id": lone_id, "removed": True}
+        assert (await h.post(f"/api/cm/launch/admin/{lone_id}/remove")).status_code == 409
+    assert len(beta) == n
+    assert await account_purge.purge_due(pg_session) == 1
+    from sqlalchemy import select
+    from src.models.user import User
+    assert (await pg_session.execute(select(User.id).where(User.id == lone_id))).first() is None
+    assert [r.user_id for r in await _signals(pg_session)] == [tester_id]

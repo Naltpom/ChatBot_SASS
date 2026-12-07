@@ -143,6 +143,16 @@ def test_hashes_compare_without_the_address():
     assert "81.2.69" not in same and len(same) == 64
 
 
+def test_address_hash_matches_the_session_hash_of_the_raw_address():
+    """Adresse IPv4 vue en IPv6 : l'empreinte reste celle de la valeur reçue, comme `user_sessions.ip_hash` ; seuls le
+    préfixe et le sous-réseau la ramènent en IPv4."""
+    mapped = "::ffff:81.2.69.160"
+    assert signup_signals.address_hash(mapped) == auth_sessions.ip_hash(mapped) != auth_sessions.ip_hash(PUBLIC_IP)
+    assert signup_signals.address_hash(f" {PUBLIC_IP} ") == auth_sessions.ip_hash(PUBLIC_IP)
+    assert signup_signals.ip_prefix(mapped) == "81.2.69.x"
+    assert signup_signals.subnet_hash(mapped) == signup_signals.subnet_hash(PUBLIC_IP)
+
+
 def test_browser_and_system_apart():
     assert (auth_sessions.browser_name(CHROME), auth_sessions.system_name(CHROME)) == ("Chrome", "Windows")
     assert (auth_sessions.browser_name("okhttp/4.12.0"), auth_sessions.system_name("okhttp/4.12.0")) == (None, None)
@@ -199,6 +209,12 @@ def fake_db(fresh_geoip, monkeypatch, tmp_path):
     monkeypatch.setattr(settings, "GEOIP_CITY_DB", str(tmp_path / "city.mmdb"))
     monkeypatch.setattr(geoip.maxminddb, "open_database", open_database)
     return reader, opened
+
+
+def test_lookup_of_an_address_missing_from_the_database_gives_none(fake_db, monkeypatch):
+    reader, _ = fake_db
+    monkeypatch.setattr(reader, "get", lambda ip: None)
+    assert geoip.lookup(PUBLIC_IP) is None
 
 
 def test_lookup_reads_country_and_city(fake_db):
@@ -276,6 +292,29 @@ async def test_record_bounds_the_client_context(pg_session, paris):
     assert row.azp == "client-android.apps.googleusercontent.com" and row.captcha is None
 
 
+def test_langs_stop_at_the_limit():
+    many = [f"l{i}" for i in range(1000)] + ["fr"]
+    assert signup_signals._langs(many) == ["l0", "l1", "l2", "l3", "l4"]
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_huge_duration_is_capped_in_the_signal(pg_session, paris, monkeypatch):
+    from src.models.user import UserRegister
+    from src.services import signup_guard
+    monkeypatch.setattr(settings, "TURNSTILE_SITE_KEY", None)
+    monkeypatch.setattr(settings, "TURNSTILE_SECRET_KEY", None)
+    db = pg_session
+    user = await make_user(db, "lent@test.dev")
+    body = UserRegister(name="Lent", email="lent@test.dev", password="motdepasse-solide", website="", elapsed_ms=3e9)
+    guard = await signup_guard.evaluate(body, "music", PUBLIC_IP)
+    assert guard.elapsed_ms == 2**31 - 1
+    await signup_signals.record(db, user, _request(), "signup", "email", guard)
+    await db.commit()
+    saved = (await db.execute(select(SignupSignal.elapsed_ms).where(SignupSignal.user_id == user.id))).scalar_one()
+    assert saved == 2**31 - 1
+
+
 @pytest.mark.real_db
 @pytest.mark.asyncio
 async def test_record_of_an_unprotected_observe_client(pg_session, paris):
@@ -305,6 +344,21 @@ async def test_same_subnet_counts_accounts_of_the_last_24_hours(pg_session, pari
         row = await signup_signals.record(db, user, _request(ip), "signup", "email", HUMAN_GUARD)
         scores.append([(r["code"], r["points"]) for r in row.reasons])
     assert scores == [[], [("same_subnet", 1)], [("same_subnet", 2)]]
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_join_signals_neither_count_nor_get_subnet_or_burst(pg_session, paris, clock):
+    """Un relevé `join` (compte créé plus tôt) n'est pas une création : il ne compte pas pour les voisins ni la rafale
+    des suivants, et n'est jamais noté `same_subnet` ni `burst`."""
+    db = pg_session
+    a, b, c, d = [await make_user(db, f"j{i}@test.dev") for i in range(4)]
+    await signup_signals.record(db, a, _request("81.2.69.10"), "join", "email", None)
+    await signup_signals.record(db, b, _request("81.2.69.11"), "join", "google", None)
+    created = await signup_signals.record(db, c, _request("81.2.69.12"), "signup", "email", HUMAN_GUARD)
+    assert [r["code"] for r in created.reasons] == []
+    joined = await signup_signals.record(db, d, _request("81.2.69.13"), "join", "email", None)
+    assert [r["code"] for r in joined.reasons] == []
 
 
 @pytest.mark.real_db

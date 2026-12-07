@@ -149,6 +149,10 @@ async function fail(label: string, res: { status(): number; text(): Promise<stri
   throw new Error(`${label} : HTTP ${res.status()} ${body}`)
 }
 
+// Champs anti-robot de l'inscription (api/src/services/signup_guard.py) : piège vide et saisie de plus de 3 s, comme
+// un vrai formulaire, acceptés aussi quand la garde de chapote.fr passe en enforce (SIGNUP_GUARD_OTHER).
+const HUMAN_SIGNUP = { website: '', elapsed_ms: 5000 }
+
 // Inscription d'un compte annexe (member, admin) dans un contexte NEUF, sans cookie : une inscription ou une
 // connexion ferme la session que la requête porte déjà (auth_sessions.open_session → revoke_current). Faite
 // dans `ctx`, dont le jar garde le cookie du compte principal (Set-Cookie du 1er register), elle révoquait la
@@ -156,7 +160,7 @@ async function fail(label: string, res: { status(): number; text(): Promise<stri
 async function registerFresh(label: string, data: Record<string, unknown>): Promise<{ body: any; token: string }> {
   const fresh = await request.newContext({ baseURL: API_URL })
   try {
-    const reg = await fresh.post('/api/auth/register', { data })
+    const reg = await fresh.post('/api/auth/register', { data: { ...data, ...HUMAN_SIGNUP } })
     if (!reg.ok()) await fail(label, reg)
     return { body: await reg.json(), token: tokenFromSetCookie(reg) }
   } finally {
@@ -379,6 +383,7 @@ export default async function globalSetup(_config: FullConfig) {
         account_type: 'entreprise',
         organization_name: `E2E Corp ${stamp}`,
         invites: [],
+        ...HUMAN_SIGNUP,
       },
     })
     if (!reg.ok()) await fail('POST /api/auth/register', reg)

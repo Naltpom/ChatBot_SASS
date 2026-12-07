@@ -5,7 +5,8 @@ Revises: 0a69895d379b
 Create Date: 2027-02-04 10:00:00.000000
 
 Une ligne par compte, supprimée avec lui (ON DELETE CASCADE). Aucun relevé rétroactif : les comptes existants n'en
-ont qu'à leur prochaine arrivée sur la liste d'attente de cm.
+ont un (`join`) que s'ils rejoignent la liste d'attente de cm, seulement à la création de leur ligne de liste
+d'attente de cm.
 """
 from typing import Sequence, Union
 

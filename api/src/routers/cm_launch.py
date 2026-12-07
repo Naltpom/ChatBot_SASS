@@ -14,9 +14,14 @@
   `GET /me` le rend pour reprendre le chrono où il était. `speed` : « plus rapide que X % des inscrits ».
 - `DELETE /api/cm/launch/me` : effacer mes réponses (pseudos, message, tests des apps) et ne plus être prévenu ;
   la place reste (quitter vraiment = supprimer son compte).
-- Superadmin : `GET /admin` (liste + chiffres), `POST /admin/{user_id}/access` (donner ou retirer
-  l'accès bêta, e-mail de bienvenue), `GET /admin/export.csv` et `GET /admin/play.csv` (adresses à
-  coller dans la Play Console), `POST /admin/notify-open` (e-mail d'ouverture, une fois par personne).
+- Superadmin : `GET /admin` (liste + chiffres ; `risk` : relevé anti-fraude de chaque ligne, services/signup_signals),
+  `POST /admin/{user_id}/access` (donner ou retirer l'accès bêta, e-mail de bienvenue), `POST /admin/{user_id}/suspect`
+  (« Suspect » / « Pas suspect », prime sur le score ; 404 `no_signals` sans relevé), `POST /admin/{user_id}/remove`
+  (fermer un compte seulement en liste d'attente, purgé au ménage suivant, sans e-mail ; 409 `not_removable` sinon,
+  services/cm_waitlist_purge.remove), `GET /admin/export.csv` et `GET /admin/play.csv` (adresses à coller dans la Play
+  Console), `POST /admin/notify-open` (e-mail d'ouverture, une fois par personne).
+- Première arrivée sur la liste d'attente d'un compte sans relevé d'inscription : relevé `join` dans la même
+  transaction que la ligne cm_waitlist.
 
 Règles d'accès : services/cm_launch.py. Ces routes ne sont jamais bloquées par la garde.
 """
@@ -44,8 +49,10 @@ require_cm_admin = memberships.require_admin("cm")
 from src.core.time import utcnow
 from src.i18n import tr
 from src.models.cm_launch import ACCOUNTS, MAX_NETWORKS, NETWORKS, PRICES, ROLES, SCREENS, STEP_DONE, CmWaitlist
+from src.models.signup_signal import SignupSignal
 from src.models.user import User
 from src.services import cm_launch as launch
+from src.services import cm_waitlist_purge, signup_signals
 from src.services.email_service import HELLO_EMAIL, HELLO_FROM, send_account_email
 from src.services.rate_limit import RateLimiter
 
@@ -247,9 +254,10 @@ async def _me_out(db: AsyncSession, user: User, request: Optional[Request] = Non
     if e is None and access == launch.WAITLIST:
         # Première visite sur la liste d'attente : place réservée (numéro), même sans formulaire.
         lang = "en" if request is not None and (request.headers.get("x-chapote-lang") or "").lower() == "en" else "fr"
-        e = CmWaitlist(user_id=user.id, created_at=utcnow(), updated_at=utcnow(), notify=True, lang=lang)
-        db.add(e)
         try:
+            await signup_signals.record_join(db, user, request)
+            e = CmWaitlist(user_id=user.id, created_at=utcnow(), updated_at=utcnow(), notify=True, lang=lang)
+            db.add(e)
             await db.commit()
         except IntegrityError:                   # deux onglets à la fois : la ligne existe déjà
             await db.rollback()
@@ -311,9 +319,7 @@ def _summary(e: CmWaitlist, en: bool) -> str:
     return " · ".join(p for p in parts if p)
 
 
-def admin_notice(e: CmWaitlist, user: User) -> Optional[tuple[str, object, object]]:
-    """(étape, titre, texte) de la notification à envoyer pour cette personne, ou None. Titre et texte : fonctions
-    de la langue du destinataire. Neutre : « a rejoint », « est de retour » (on ne connaît pas le genre)."""
+def _notice(e: CmWaitlist, user: User) -> Optional[tuple[str, object, object]]:
     who = _signup_label(user)
     if e.admin_notice is None:
         if e.filled_at:
@@ -339,13 +345,30 @@ def admin_notice(e: CmWaitlist, user: User) -> Optional[tuple[str, object, objec
     return None
 
 
+def admin_notice(e: CmWaitlist, user: User,
+                 sig: Optional[SignupSignal] = None) -> Optional[tuple[str, object, object]]:
+    """(étape, titre, texte) de la notification à envoyer pour cette personne, ou None. Titre et texte : fonctions
+    de la langue du destinataire. Neutre : « a rejoint », « est de retour » (on ne connaît pas le genre). Le texte
+    commence par la méthode, le pays et le risque du relevé d'inscription (services/signup_signals.notice_prefix)."""
+    notice = _notice(e, user)
+    if notice is None:
+        return None
+    stage, title, body = notice
+
+    def text(lang: str) -> str:
+        prefix, rest = signup_signals.notice_prefix(sig, user, lang), body(lang)
+        return f"{prefix} · {rest}" if rest else prefix
+    return stage, title, text
+
+
 async def notify_admins_due(db: AsyncSession, now: Optional[datetime] = None) -> int:
     """Tâche planifiée (chaque minute) : les personnes confirmées, calmes depuis 5 minutes, dont l'administration n'a
     pas encore eu la nouvelle. Rend le nombre de notifications envoyées (une par personne et par superadmin)."""
     from src.services import cm_push
     now = now or utcnow()
     rows = (await db.execute(
-        select(CmWaitlist, User).join(User, User.id == CmWaitlist.user_id)
+        select(CmWaitlist, User, SignupSignal).join(User, User.id == CmWaitlist.user_id)
+        .outerjoin(SignupSignal, SignupSignal.user_id == User.id)
         .where(CmWaitlist.updated_at <= now - QUIET, launch.confirmed_sql(),
                or_(CmWaitlist.admin_notice.is_(None), (CmWaitlist.admin_notice == "first") & CmWaitlist.filled_at.isnot(None)))
         .order_by(CmWaitlist.updated_at.asc()).limit(50))).all()
@@ -353,8 +376,8 @@ async def notify_admins_due(db: AsyncSession, now: Optional[datetime] = None) ->
         return 0
     admins = [a.id for a in await memberships.admins(db, "cm")]
     sent = 0
-    for e, u in rows:
-        notice = admin_notice(e, u)
+    for e, u, sig in rows:
+        notice = admin_notice(e, u, sig)
         if notice is None:
             continue
         stage, title, body = notice
@@ -392,6 +415,7 @@ async def put_form(body: FormIn, request: Request, db: AsyncSession = Depends(ge
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Adresse Google Play invalide.")
     e = await db.get(CmWaitlist, user.id)
     if e is None:
+        await signup_signals.record_join(db, user, request)
         e = CmWaitlist(user_id=user.id, created_at=utcnow())
         db.add(e)
     name = " ".join((body.name or "").split())
@@ -467,19 +491,20 @@ def _net_text(e: CmWaitlist) -> str:
     return " ".join(f"{n['p']}:{n['h']}" for n in _networks(e))
 
 
-def _row(e: CmWaitlist, u: User) -> dict:
+def _row(e: CmWaitlist, u: User, risk: Optional[dict]) -> dict:
     return {"user_id": u.id, "email": u.email, "name": u.name, "cm_access": u.cm_access, "auth_source": u.auth_source,
             "email_confirmed": launch.email_confirmed(u),
             "signup_at": u.created_at.isoformat() + "Z" if u.created_at else None, **(_entry_out(e) or {}),
             "lang": e.lang, "notified_at": e.notified_at.isoformat() + "Z" if e.notified_at else None,
-            "active_ms": e.active_ms}
+            "active_ms": e.active_ms, "risk": risk}
 
 
 @router.get("/admin")
 async def admin_list(q: Optional[str] = Query(None, max_length=100),
-                     only: Optional[Literal["android", "waiting", "beta"]] = None,
+                     only: Optional[Literal["android", "waiting", "beta", "suspect"]] = None,
                      db: AsyncSession = Depends(get_db), _: User = Depends(require_cm_admin)):
-    stmt = select(CmWaitlist, User).join(User, User.id == CmWaitlist.user_id)
+    stmt = (select(CmWaitlist, User, SignupSignal).join(User, User.id == CmWaitlist.user_id)
+            .outerjoin(SignupSignal, SignupSignal.user_id == User.id))
     if q:
         like = f"%{q.strip().lower()}%"
         stmt = stmt.where(or_(func.lower(User.email).like(like), func.lower(User.name).like(like),
@@ -493,7 +518,10 @@ async def admin_list(q: Optional[str] = Query(None, max_length=100),
         stmt = stmt.where(or_(User.cm_access.is_(None), User.cm_access.notin_(launch.GRANTED)))
     elif only == "beta":
         stmt = stmt.where(User.cm_access == "beta")
+    elif only == "suspect":
+        stmt = stmt.where(signup_signals.suspect_sql())
     rows = (await db.execute(stmt.order_by(CmWaitlist.created_at.asc()).limit(PAGE))).all()
+    neighbours = await signup_signals.same_subnet_counts(db, [sig for _, _, sig in rows if sig is not None])
 
     # Chiffres : comptes confirmés seulement ; `unconfirmed` compte les autres lignes, visibles dans la liste.
     async def count(*where, confirmed: bool = True) -> int:
@@ -511,6 +539,10 @@ async def admin_list(q: Optional[str] = Query(None, max_length=100),
         "notify": await count(CmWaitlist.notify.is_(True)),
         "beta": await count(User.cm_access == "beta"),
         "to_notify": await count(CmWaitlist.notify.is_(True), CmWaitlist.notified_at.is_(None)),
+        # Comme le filtre « suspect » : toutes les lignes de la liste, confirmées ou non.
+        "suspect": int((await db.execute(select(func.count()).select_from(CmWaitlist)
+                                         .join(SignupSignal, SignupSignal.user_id == CmWaitlist.user_id)
+                                         .where(signup_signals.suspect_sql()))).scalar() or 0),
     }
     prices = dict((await db.execute(select(CmWaitlist.price, func.count())
                                     .where(CmWaitlist.price.isnot(None), launch.counted_sql())
@@ -523,7 +555,8 @@ async def admin_list(q: Optional[str] = Query(None, max_length=100),
     stats["timing"] = _timing_stats((await db.execute(select(CmWaitlist.timing)
                                                       .where(CmWaitlist.timing.isnot(None), launch.counted_sql())))
                                     .scalars().all())
-    return {**launch.public_state(), "stats": stats, "rows": [_row(e, u) for e, u in rows],
+    rows_out = [_row(e, u, signup_signals.risk_out(sig, neighbours.get(u.id, 0))) for e, u, sig in rows]
+    return {**launch.public_state(), "stats": stats, "rows": rows_out,
             "play_test_url": settings.CM_PLAY_TEST_URL or None}
 
 
@@ -655,6 +688,33 @@ async def admin_access(user_id: int, body: AccessIn, db: AsyncSession = Depends(
         send_account_email([u.email], subject, text, error_label="cm beta access", kind="cm_beta",
                            from_addr=HELLO_FROM, reply_to=HELLO_EMAIL, lang=e.lang if e else None)
     return {"user_id": u.id, "cm_access": u.cm_access}
+
+
+class SuspectIn(BaseModel):
+    suspect: bool
+
+
+@router.post("/admin/{user_id}/suspect")
+async def admin_suspect(user_id: int, body: SuspectIn, db: AsyncSession = Depends(get_db),
+                        _: User = Depends(require_cm_admin)):
+    sig = await signup_signals.set_suspect(db, user_id, body.suspect)
+    if sig is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND,
+                            {"code": "no_signals", "message": "Aucun relevé d'inscription pour ce compte."})
+    await db.commit()
+    neighbours = await signup_signals.same_subnet_counts(db, [sig])
+    return {"user_id": user_id, "risk": signup_signals.risk_out(sig, neighbours.get(user_id, 0))}
+
+
+@router.post("/admin/{user_id}/remove")
+async def admin_remove(user_id: int, db: AsyncSession = Depends(get_db), _: User = Depends(require_cm_admin)):
+    if await db.get(User, user_id) is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Compte introuvable.")
+    if not await cm_waitlist_purge.remove(db, user_id):
+        raise HTTPException(status.HTTP_409_CONFLICT, {
+            "code": "not_removable",
+            "message": "Ce compte ne peut pas être retiré : il n'est pas seulement sur la liste d'attente."})
+    return {"user_id": user_id, "removed": True}
 
 
 def _csv(rows: list[list[str]], name: str) -> Response:

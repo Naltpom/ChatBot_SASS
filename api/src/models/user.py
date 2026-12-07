@@ -11,7 +11,7 @@ automatiquement l'organisation a la creation de son compte.
 """
 import math
 from datetime import date, datetime
-from typing import Any
+from typing import Annotated, Any
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 from sqlalchemy import (
@@ -167,6 +167,16 @@ class InvitePayload(BaseModel):
     role: str = Field("member", pattern="^(admin|member)$")
 
 
+class SignupContextIn(BaseModel):
+    """Contexte joint à la création d'un compte pour le relevé anti-fraude (services/signup_signals.py) : fuseau IANA de
+    l'appareil, langues préférées, page d'origine (register | login | mobile ; une autre valeur n'est pas relevée),
+    `select_by` de Google Identity Services. Mêmes bornes que `signupContext` de shared/cm-core/sso.ts."""
+    tz: str | None = Field(None, max_length=64)
+    langs: list[Annotated[str, Field(max_length=35)]] | None = Field(None, max_length=5)
+    origin: str | None = Field(None, max_length=16)
+    select_by: str | None = Field(None, max_length=32)
+
+
 class UserRegister(BaseModel):
     email: EmailStr
     password: str
@@ -174,10 +184,11 @@ class UserRegister(BaseModel):
     account_type: str = Field("perso", pattern="^(perso|entreprise)$")
     organization_name: str | None = None                       # requis si entreprise
     invites: list[InvitePayload] = Field(default_factory=list)  # entreprise uniquement
-    # Anti-robot de l'inscription depuis le site cm : jeton Turnstile, champ piège invisible, durée de saisie.
+    # Anti-robot de l'inscription (services/signup_guard.py) : jeton Turnstile, champ piège invisible, durée de saisie.
     turnstile_token: str | None = Field(None, max_length=4000)
     website: str | None = Field(None, max_length=200)
     elapsed_ms: float | None = Field(None, ge=0, allow_inf_nan=False)
+    context: SignupContextIn | None = None
 
     @field_validator("elapsed_ms", mode="before")
     @classmethod

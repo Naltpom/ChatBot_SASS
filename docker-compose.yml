@@ -76,6 +76,9 @@ services:
       - GEMINI_API_KEY=${GEMINI_API_KEY:-}
       - TURNSTILE_SITE_KEY=${TURNSTILE_SITE_KEY:-}
       - TURNSTILE_SECRET_KEY=${TURNSTILE_SECRET_KEY:-}
+      # Garde anti-robot de l'inscription : app mobile et clients sans en-tête ou music (observe | enforce).
+      - SIGNUP_GUARD_MOBILE=${SIGNUP_GUARD_MOBILE:-observe}
+      - SIGNUP_GUARD_OTHER=${SIGNUP_GUARD_OTHER:-observe}
       - MOCK_AI=${MOCK_AI:-true}
       # ⚠ DEV UNIQUEMENT : autorise fetch_user_url à lire un WP LOCAL (loopback
       # seulement, http/https). Défaut FALSE : opt-in explicite via le .env local

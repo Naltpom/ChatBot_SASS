@@ -24,6 +24,8 @@ from src.services.captcha import verify_turnstile_token
 logger = logging.getLogger(__name__)
 
 SIGNUP_MIN_MS = 3000
+# Plafond de la durée relevée : colonne INTEGER de signup_signals.
+ELAPSED_MS_MAX = 2**31 - 1
 REJECTED = "signup_rejected"
 CAPTCHA_FAILED = "captcha_failed"
 
@@ -83,7 +85,7 @@ async def evaluate(body: UserRegister, app_header: Optional[str], remote_ip: Opt
     (captcha « absent », ou « unconfigured » sans les clés) : le compte n'est pas créé, rien n'est relevé."""
     mode = mode_for(app_header)
     elapsed = body.elapsed_ms
-    elapsed_ms = int(elapsed) if elapsed is not None else None
+    elapsed_ms = min(int(elapsed), ELAPSED_MS_MAX) if elapsed is not None else None
     missing = tuple(name for name, value in (("website", body.website), ("elapsed_ms", elapsed)) if value is None)
     if mode == ENFORCE:
         too_fast = elapsed is None or elapsed < SIGNUP_MIN_MS
