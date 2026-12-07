@@ -118,6 +118,48 @@ Même compte que chapote.fr et music.chapote.fr (cookie de session sur `chapote.
   `cm_removed_videos` (le relevé ne recrée pas la carte). La confirmation dit, pour ce qui est en ligne, qu'il reste
   en ligne sur chaque plateforme. `GET /calendar` donne la nature de
   la publication (`post_kind`, `item_count`) sur les cibles et sur les vidéos relevées d'une publication Chapote.
+- **Fichiers d'une publication et miniature en base** (fiche Publication et fiche Brouillon, site et app ; logique
+  d'affichage commune `shared/cm-core/post-preview.ts`). Champs ajoutés à chaque publication rendue
+  (`GET /posts/{id}`, `GET /posts`, `GET /drafts`), tous additifs :
+  - `mime_type` : type du fichier principal (vidéo, image, son), null s'il n'y en a pas ;
+  - `media_available` : fichier principal lisible sur le serveur, dans la bibliothèque ou dans l'archive du Drive
+    (faux s'il est perdu partout, si le Drive n'est pas configuré ou si le dossier de la bibliothèque a été retiré ;
+    vrai pour un son effacé encore servi par son épisode de podcast) ; carrousel : au moins une diapo lisible ;
+    toujours faux pour un texte, un sondage, un texte long ou un fil ;
+  - `items` : diapos d'un carrousel, `[{index, mime, duration_sec, available}]` (`index` 0 = la première), jamais de
+    chemin serveur ; `[]` pour toute autre nature ;
+  - `preview` : `{url, width, height}` de la miniature en base, ou null (texte, sondage, texte long, fil, aucune
+    source). `url` = `/api/cm/posts/{id}/preview?v=<updated_at en millisecondes depuis l'époque Unix>`, qui change
+    quand elle est refaite.
+
+  Routes (mêmes droits que la fiche ; publication non visible : 404) :
+  - `GET /posts/{id}/video` : fichier principal quelle que soit la nature, avec son type et sa vraie extension
+    (`cm-<id>.mp4|mov|jpg|png|webp|mp3|m4a`) ; plus sur le serveur : relu depuis la bibliothèque ou l'archive du Drive
+    (`archive.video_id`, sans jamais toucher la relance d'une publication) ; son d'un podcast effacé : celui de
+    l'épisode. 404 pour un texte, un carrousel, ou un fichier perdu partout.
+  - `GET /posts/{id}/items/{index}` : diapo `index`, relue depuis le Drive (`archive.items[index].id`) si elle n'est
+    plus sur le serveur ; 404 hors bornes ou perdue partout ; `Cache-Control: private`.
+  - `GET /posts/{id}/preview` : WebP de la miniature en base, `ETag`, 304 sur `If-None-Match` ;
+    `Cache-Control: private, max-age=31536000, immutable` quand `v` est le bon, `private, no-cache` sinon. Absente :
+    faite tout de suite si une source existe, sinon 404.
+  - `POST /posts/{id}/download-link?kind=video|thumbnail|item&index=i` : lien signé 10 min
+    `/api/cm/dl/{id}/{kind}/{exp}/{sig}` (`kind` = `video`, `thumbnail` ou `item-<i>` : l'index est signé) ;
+    `kind=item` sans `index` : 400, hors bornes : 404. `GET /posts/{id}/thumbnail` ne change pas.
+
+  Miniature en base (`services/cm_post_preview.py`, table `cm_post_previews` : une ligne par publication, octets à
+  part pour que les listes ne les chargent jamais) : WebP inscrit dans 480×854, qualité 70 baissée jusqu'à 40 puis
+  image réduite pour tenir dans 60 Ko, largeur et hauteur gardées. Source : vidéo et story en vidéo, la couverture
+  (serveur, archive du Drive, image du dossier de la bibliothèque) sinon l'image de la vidéo du serveur à l'instant
+  choisi ; image et story en photo, l'image ; carrousel, la première diapo ; son, la couverture sinon l'image de
+  l'épisode ; en dernier, la miniature relevée sur la plateforme. Une vidéo n'est jamais relue depuis le Drive pour
+  cela. Faite dans une session à part, après la réponse (la requête n'attend ni ffmpeg ni le Drive), à la réception
+  du fichier (envoi du Composer, vidéo de la bibliothèque), au renvoi de la vidéo, à une nouvelle couverture et au
+  changement de l'instant de la miniature ; à la fin du téléchargement d'un fichier reçu par son adresse (travail de
+  fond de Chain) ; sinon à la première lecture de `GET /posts/{id}/preview`. Un résultat calculé sur une couverture
+  ou un fichier qui a changé entre-temps n'est pas écrit. Elle ne remplace jamais le fichier principal.
+  Rattrapage au déploiement : `cd api && python -m src.services.cm_post_preview rattrapage` (publications prêtes à
+  fichier sans miniature ; résumé « faites / déjà là / sans source » ; relancé, il ne refait rien de ce qui est en
+  base).
 - **Exports TikTok Studio** (Stats → repli « Exports TikTok Studio » → « Importer un export TikTok », `POST /api/cm/accounts/tiktok/{id}/export`,
   `services/cm_exports.py`) : en attendant les statistiques de l'API TikTok, on dépose les .zip de TikTok Studio
   (Vue d'ensemble, Contenu, Spectateurs, Abonnés ; .xlsx ou .csv acceptés). Jours stockés dans `cm_export_days` (dates

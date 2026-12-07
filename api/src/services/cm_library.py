@@ -28,17 +28,21 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from src.core.config import settings
 from src.core.time import utcnow
 from src.models.cm import (
+    POST_KIND_AUDIO,
+    POST_KIND_CAROUSEL,
     POST_READY,
     T_CANCELLED,
     T_EDITABLE,
     T_FINAL,
     T_PUBLISHED,
+    TEXT_POST_KINDS,
     CmAsset,
     CmGoogleIdentity,
     CmPost,
     CmSource,
     CmTarget,
 )
+from src.models.cm_podcast import CmPodcastEpisode
 from src.models.user import User
 from src.services import cm_events
 from src.services import cm_service as cm
@@ -603,6 +607,175 @@ async def _download_video(db: AsyncSession, file_id: str, size: int):
         raise MediaError("invalid_video", f"Vidéo refusée : {e}.")
     os.chmod(path, 0o600)
     return path, got, video
+
+
+def _drive_refusal(e: "gd.DriveError") -> MediaError:
+    if e.code == "not_shared":
+        return MediaError("drive_access", "Le robot n'a plus accès à ce fichier : vérifiez le partage du dossier Drive.")
+    if e.code == "too_large":
+        return MediaError("too_large", f"Fichier trop volumineux ({settings.CM_MAX_UPLOAD_MB} Mo maximum).")
+    return MediaError("drive_error", e.describe())
+
+
+# Fichiers d'une publication, quelle que soit sa nature : fichier principal et diapos d'un carrousel, relus depuis
+# l'archive du Drive (`archive.video_id`, `archive.items` = [{id, ours, bytes}] dans l'ordre de `items`) quand ils
+# ne sont plus sur le serveur. Lecture seule : la relance d'une publication passe par ensure_media.
+
+FILE_EXT = {"video/mp4": "mp4", "video/quicktime": "mov", "image/jpeg": "jpg", "image/png": "png",
+            "image/webp": "webp", "audio/mpeg": "mp3", "audio/x-m4a": "m4a"}
+
+
+def file_ext(mime: Optional[str]) -> str:
+    """Extension d'un fichier servi d'après son type (MP4 par défaut, comme le reste de cm)."""
+    return FILE_EXT.get(mime or "", "mp4")
+
+
+def _on_disk(path: Optional[str]) -> bool:
+    return bool(path) and os.path.exists(path)
+
+
+def _archived_item(post: CmPost, index: int) -> dict:
+    items = (post.archive or {}).get("items") or []
+    it = items[index] if index < len(items) else None
+    return it if isinstance(it, dict) else {}
+
+
+def items_out(post: CmPost) -> list[dict]:
+    """Diapos d'un carrousel pour les clients, sans chemin serveur ; `available` : sur le serveur, ou archivée dans
+    le Drive (Drive configuré). [] pour toute autre nature."""
+    if post.kind != POST_KIND_CAROUSEL:
+        return []
+    ready, drive = post.status == POST_READY, gd.is_enabled()
+    out = []
+    for i, it in enumerate(post.items or []):
+        it = it if isinstance(it, dict) else {}
+        readable = _on_disk(it.get("path")) or (drive and bool(_archived_item(post, i).get("id")))
+        out.append({"index": i, "mime": it.get("mime"), "duration_sec": it.get("duration"), "available": ready and readable})
+    return out
+
+
+def media_available(post: CmPost) -> bool:
+    """Fichier principal lisible, d'après la publication seule : sur le serveur, ou dans la bibliothèque ou l'archive
+    du Drive (Drive configuré) ; carrousel : au moins une diapo lisible ; texte, sondage, texte long, fil : jamais.
+    `availability` complète avec ce que seule la base sait."""
+    if post.status != POST_READY or post.kind in TEXT_POST_KINDS:
+        return False
+    if post.kind == POST_KIND_CAROUSEL:
+        return any(it["available"] for it in items_out(post))
+    if _on_disk(post.media_path):
+        return True
+    return gd.is_enabled() and bool(post.asset_id or (post.archive or {}).get("video_id"))
+
+
+async def availability(db: AsyncSession, posts: list[CmPost]) -> dict[int, bool]:
+    """`media_available` de chaque publication, corrigé par la base : vidéo d'un dossier retiré de Chapote ou sortie
+    de son dossier, illisible ; son effacé mais encore dans son épisode de podcast, lisible."""
+    out = {p.id: media_available(p) for p in posts}
+    library = [p.id for p in posts if out[p.id] and p.asset_id and not _on_disk(p.media_path)]
+    if library:
+        lost = (await db.execute(
+            select(CmPost.id).join(CmAsset, CmAsset.id == CmPost.asset_id).join(CmSource, CmSource.id == CmAsset.source_id)
+            .where(CmPost.id.in_(library), CmAsset.removed_at.is_not(None) | CmSource.revoked_at.is_not(None)))).scalars()
+        out.update({pid: False for pid in lost})
+    sounds = [p.id for p in posts if not out[p.id] and p.kind == POST_KIND_AUDIO and p.status == POST_READY]
+    if sounds:
+        rows = (await db.execute(
+            select(CmTarget.post_id, CmPodcastEpisode.audio_path).join(CmPodcastEpisode, CmPodcastEpisode.target_id == CmTarget.id)
+            .where(CmTarget.post_id.in_(sounds), CmPodcastEpisode.audio_path.is_not(None)))).all()
+        out.update({pid: True for pid, path in rows if _on_disk(path)})
+    return out
+
+
+async def episode_audio(db: AsyncSession, post_id: int) -> Optional[tuple[str, str]]:
+    """(chemin, type) du son de l'épisode de podcast né de la publication, s'il est sur le serveur : il reste lisible
+    après l'effacement du fichier de la publication."""
+    rows = (await db.execute(
+        select(CmPodcastEpisode.audio_path, CmPodcastEpisode.audio_mime)
+        .join(CmTarget, CmTarget.id == CmPodcastEpisode.target_id)
+        .where(CmTarget.post_id == post_id, CmPodcastEpisode.audio_path.is_not(None))
+        .order_by(CmPodcastEpisode.id))).all()
+    return next(((path, mime or "audio/mpeg") for path, mime in rows if _on_disk(path)), None)
+
+
+def _check_kind(path: str, mime: Optional[str]) -> None:
+    """Fichier relu du Drive du type attendu (le propriétaire du Drive peut le remplacer) ; sinon ValueError."""
+    family = (mime or "").split("/")[0]
+    if family == "image":
+        with open(path, "rb") as f:
+            if f"image/{cm.media_image_kind(f.read(16))}" != mime:
+                raise ValueError("type d'image inattendu")
+    elif family == "video":
+        try:
+            probe(path)
+        except ProbeError as e:
+            raise ValueError(str(e))
+    elif os.path.getsize(path) == 0:
+        raise ValueError("fichier vide")
+
+
+async def _download_file(db: AsyncSession, file_id: str, size: int, mime: Optional[str]) -> str:
+    """Fichier du Drive copié sur le serveur (place et type vérifiés) ; sur erreur : MediaError, transaction close."""
+    try:
+        cm.check_space(size)
+    except HTTPException as e:
+        await db.commit()
+        raise MediaError("no_space", str(e.detail))
+    path = str(cm.media_dir() / f"{uuid.uuid4().hex}.{file_ext(mime)}")
+    try:
+        await gd.download(file_id, path, cm.max_upload_bytes())
+        _check_kind(path, mime)
+    except gd.DriveError as e:
+        _unlink(path)
+        await db.commit()
+        raise _drive_refusal(e)
+    except (ValueError, OSError) as e:
+        _unlink(path)
+        await db.commit()
+        logger.info("cm : fichier archivé %s illisible (%s)", file_id, e)
+        raise MediaError("invalid_file", "Le fichier archivé dans le Drive est illisible.")
+    os.chmod(path, 0o600)
+    return path
+
+
+async def ensure_file(db: AsyncSession, post_id: int) -> CmPost:
+    """Fichier principal de la publication sur le serveur, quelle que soit sa nature : vidéo par `ensure_media`
+    (bibliothèque ou archive) ; image, story en photo ou son relus depuis l'archive du Drive. Lève MediaError."""
+    post = (await db.execute(select(CmPost).where(CmPost.id == post_id).with_for_update())).scalar_one()
+    if _on_disk(post.media_path):
+        await db.commit()
+        return post
+    if post.asset_id or (post.mime_type or "video/").startswith("video/"):
+        return await ensure_media(db, post_id)
+    file_id = (post.archive or {}).get("video_id")
+    if not file_id or not gd.is_enabled():
+        await db.commit()
+        raise MediaError("media_missing", "Le fichier n'est plus disponible.")
+    post.media_path = await _download_file(db, file_id, post.video_size or 0, post.mime_type)
+    await db.commit()
+    return post
+
+
+async def ensure_item(db: AsyncSession, post_id: int, index: int) -> tuple[str, Optional[str]]:
+    """(chemin, type) de la diapo `index` (0 = la première) d'un carrousel, relue depuis l'archive du Drive si elle
+    n'est plus sur le serveur. Lève MediaError (`item_missing` : hors bornes ou perdue partout)."""
+    post = (await db.execute(select(CmPost).where(CmPost.id == post_id).with_for_update())).scalar_one()
+    items = [it if isinstance(it, dict) else {} for it in (post.items or [])]
+    if post.kind != POST_KIND_CAROUSEL or not 0 <= index < len(items):
+        await db.commit()
+        raise MediaError("item_missing", "Cet élément du carrousel n'existe pas.")
+    it = items[index]
+    if _on_disk(it.get("path")):
+        await db.commit()
+        return it["path"], it.get("mime")
+    file_id = _archived_item(post, index).get("id")
+    if not file_id or not gd.is_enabled():
+        await db.commit()
+        raise MediaError("item_missing", "Cet élément du carrousel n'est plus disponible.")
+    path = await _download_file(db, file_id, it.get("size") or 0, it.get("mime"))
+    items[index] = {**it, "path": path}
+    post.items = items
+    await db.commit()
+    return path, it.get("mime")
 
 
 def _unlink(path: str) -> None:
