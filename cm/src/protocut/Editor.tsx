@@ -15,8 +15,8 @@ import * as api from './api'
 import type { Candidate, Clip, Composition, Job, Layout, Style, Tone } from './api'
 import { BoxEditor, ComposePanel, drawFrame, type Drawing } from './Compose'
 import { SAFE_ZONES, STYLE_LABEL, captionAt, captionHits, costUsd, fmtCount, fmtTime, fmtUsd, type Platform9x16, type Word } from '../core/clip.ts'
-import { TEMPLATES_FALLBACK, fitSrc, newLayer, trackPatch } from '../core/clip-compose.ts'
-import { clipFrame } from '../core/clip-frame-plan.ts'
+import { TEMPLATES_FALLBACK, fitSrc, newLayer, screenFrame, trackPatch } from '../core/clip-compose.ts'
+import { planFrame, validPlan } from '../core/clip-frame-plan.ts'
 import {
   CLIP_STATE, EDIT_LAYOUTS, HASHTAGS_TIKTOK, HOOK_SECONDS, IDEAS, LOCKED, PLATFORM, SUB, adviceOf, applyPatch, bestPlatform,
   captionGroupSize, clampBounds, durationHint, editLayout, mergeServerClips, montageChecks, montageScore, newMoment, nextClipId,
@@ -105,6 +105,8 @@ export default function Editor({ job, onJob, defaults }: {
     update(id, { start: s, end: e })
   }
   const setComposition = (c: Composition) => clip && update(clip.id, { composition: c, layout: 'compose' })
+  // Tracer une zone ou choisir un élément repéré se fait sur la source modifiable, celle de l'Aperçu.
+  const toPreview = <T,>(set: (v: T) => void) => (v: T) => { set(v); if (Array.isArray(v) ? v.length : v) setShowRender(false) }
 
   // ---- navigation
   const go = useCallback((i: number) => {
@@ -161,9 +163,13 @@ export default function Editor({ job, onJob, defaults }: {
 
   // ---- aperçu 9:16 (canvas), même image que le rendu
   const rendered = !!clip && clip.status === 'done' && showRender
+  // En « Clip créé », la source ne joue que muette, derrière le MP4 : lancée depuis l'Aperçu, elle doublerait son son, et
+  // la fin du moment ne doit plus l'arrêter.
+  useEffect(() => { if (rendered) { loopTo.current = null; video.current?.pause() } }, [rendered])
   useEffect(() => {
     let raf = 0
     const spans = clip ? activeSpans(clip) : []
+    const plan = clip ? validPlan(clip) : null
     const draw = () => {
       const v = video.current, cv = canvas.current
       // Vérifié à chaque image : `timeupdate` peut ne passer que toutes les 250 ms, l'aperçu resterait trop longtemps dans une coupe.
@@ -173,7 +179,8 @@ export default function Editor({ job, onJob, defaults }: {
         const ctx = cv.getContext('2d')
         if (ctx) {
           ctx.fillStyle = '#000'; ctx.fillRect(0, 0, cv.width, cv.height)
-          drawFrame(ctx, v, clipFrame(clip, v.currentTime, v.videoWidth, v.videoHeight, cv.width, cv.height))
+          const args = [v.currentTime, v.videoWidth, v.videoHeight, cv.width, cv.height] as const
+          drawFrame(ctx, v, plan ? planFrame(clip, plan, ...args) : screenFrame(clip, ...args))
         }
       }
       raf = requestAnimationFrame(draw)
@@ -181,6 +188,7 @@ export default function Editor({ job, onJob, defaults }: {
     raf = requestAnimationFrame(draw)
     return () => cancelAnimationFrame(raf)
   }, [clip, rendered])
+  const [mp4, setMp4] = useState<HTMLVideoElement | null>(null)
 
   const inClip = clip && t >= clip.start - 0.05 && t <= clip.end + 0.05
   const cap = inClip ? captionAt(words, t, captionGroupSize(clip.style)) : null
@@ -311,7 +319,7 @@ export default function Editor({ job, onJob, defaults }: {
           </div>
           <div className="pc-st-screen" onPointerDown={onSwipeStart} onPointerUp={onSwipeEnd} onPointerCancel={() => { swipe.current = null }}>
             {rendered
-              ? <video key={`${clip.id}-${v}`} className="pc-vertical" src={api.fileUrl(job.id, clip.id, 'clip.mp4', v)} poster={api.fileUrl(job.id, clip.id, 'poster.jpg', v)} controls playsInline preload="metadata" />
+              ? <video key={`${clip.id}-${v}`} ref={setMp4} className="pc-vertical" src={api.fileUrl(job.id, clip.id, 'clip.mp4', v)} poster={api.fileUrl(job.id, clip.id, 'poster.jpg', v)} controls playsInline preload="metadata" />
               : <>
                   <canvas ref={canvas} width={360} height={640} aria-label="Aperçu 9:16" />
                   {inClip && clip.hook && t - clip.start < HOOK_SECONDS && <span className="pc-ed-hook" style={{ top: `${hookTop * 100}%` }}>{clip.hook}</span>}
@@ -387,7 +395,7 @@ export default function Editor({ job, onJob, defaults }: {
           {readOnly && <Msg kind="info">Projet terminé : « Modifier » rouvre le studio pour retoucher un clip.</Msg>}
 
           {/* La source reste montée (l'aperçu la dessine) ; visible dans l'onglet Montage. */}
-          <SourceFrame video={video} src={api.proxyUrl(job.id)} clip={clip} ratio={ratio} t={t} editable={editable} hidden={tab !== 'montage'}
+          <SourceFrame video={video} mp4={rendered && tab === 'montage' ? mp4 : null} src={api.proxyUrl(job.id)} clip={clip} ratio={ratio} t={t} editable={editable && !rendered} hidden={tab !== 'montage'}
                        onPatch={p => update(clip.id, p)} layerSel={layerSel} onLayerSel={setLayerSel} drawing={drawing} onDrawing={setDrawing}
                        candidates={candidates} onPick={pickCandidate} onError={setErr} />
 
@@ -403,8 +411,8 @@ export default function Editor({ job, onJob, defaults }: {
               </div>
               {composing
                 ? <ComposePanel jobId={job.id} clip={clip} ratio={ratio} t={t} templates={templates} layerSel={layerSel} onLayerSel={setLayerSel}
-                                onChange={setComposition} flush={flush} drawing={drawing} onDrawing={setDrawing} onAi={() => setAiOpen(true)} readOnly={!editable}
-                                candidates={candidates} onCandidates={setCandidates} onPick={pickCandidate} />
+                                onChange={setComposition} flush={flush} drawing={drawing} onDrawing={toPreview(setDrawing)} onAi={() => setAiOpen(true)} readOnly={!editable}
+                                candidates={candidates} onCandidates={toPreview(setCandidates)} onPick={pickCandidate} />
                 : editable && (
                   <button type="button" className="pc-ai-card pc-ai-cta" onClick={() => setAiOpen(true)}>
                     <span className="pc-ai-ico" aria-hidden="true"><Icon name="star" size={16} /></span>

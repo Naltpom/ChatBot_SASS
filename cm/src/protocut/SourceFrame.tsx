@@ -1,14 +1,17 @@
 // Proto Cut : la vidéo d'origine sous l'aperçu, avec ce que le clip en garde. Cadre 9:16 (plein s'il est celui du rendu,
 // en pointillés s'il n'est qu'indicatif), cible suivie, zones prises par les calques et texte du panneau. Gestes : glisser
-// le cadre (Fixe), toucher la cible (Cible), régler les zones des calques.
+// le cadre (Fixe), toucher la cible (Cible), régler les zones des calques. En lecture seule, chaque calque montre la zone
+// qu'il prend vraiment à l'instant (zoom et taille suivie compris).
 import { useRef, type PointerEvent as RPointerEvent, type RefObject } from 'react'
 import type { Box, Candidate, Clip, Composition, Layer } from './api'
 import { BoxEditor, type Drawing } from './Compose'
+import { useSourceFollow } from './useSourceFollow'
 import { fmtTime } from '../core/clip.ts'
 import { lassoLayer, newLayer, srcAspect, srcAt } from '../core/clip-compose.ts'
-import { framePanel, sourceCropBox } from '../core/clip-frame-plan.ts'
+import { framePanel, sourceCropBox, takenZones } from '../core/clip-frame-plan.ts'
 
 const COMPOSE_TEXT = 'Vidéo d’origine : réglez ici la zone prise par chaque calque, et sa place sur l’aperçu.'
+const COMPOSE_READ_TEXT = 'Vidéo d’origine : zone prise par chaque calque.'
 const pct = (v: number) => `${v * 100}%`
 
 export interface SourceFrameProps {
@@ -18,9 +21,12 @@ export interface SourceFrameProps {
   clip: Clip
   /** Largeur / hauteur de la source. */
   ratio: number
-  /** Instant de la source (s) où montrer le cadre, la cible et les zones. */
+  /** Lecteur du clip.mp4 en « Clip créé » quand la vidéo d'origine est visible : elle le suit alors, muette, et son
+   *  instant s'affiche dessous ; null sinon. */
+  mp4: HTMLVideoElement | null
+  /** Instant de la source (s) où montrer le cadre, la cible et les zones, hors suivi du clip.mp4. */
   t: number
-  /** Faux : rien ne se déplace ni ne se trace, aucune indication de geste. */
+  /** Faux : rien ne se déplace ni ne se trace. */
   editable: boolean
   hidden: boolean
   onPatch: (patch: Partial<Clip>) => void
@@ -34,7 +40,10 @@ export interface SourceFrameProps {
 }
 
 export default function SourceFrame(p: SourceFrameProps) {
-  const { video, src, clip, ratio, t, editable, hidden, onPatch } = p
+  const { video, src, clip, ratio, editable, hidden, onPatch } = p
+  const followed = useSourceFollow(p.mp4, video, clip)
+  const following = followed != null
+  const t = followed ?? p.t
   const frame = useRef<HTMLDivElement>(null)
   const composing = clip.layout === 'compose'
   const crop = composing ? null : sourceCropBox(clip, t, ratio)
@@ -50,9 +59,9 @@ export default function SourceFrame(p: SourceFrameProps) {
   return (
     <div className={`pc-st-src${hidden ? ' pc-hidden' : ''}`}>
       <div className="pc-ed-frame" ref={frame} onPointerDown={e => onPointer(e, 'down')} onPointerMove={e => onPointer(e, 'move')}>
-        <video ref={video} src={src} playsInline preload="auto" muted={false} />
+        <video ref={video} src={src} playsInline preload="auto" muted={following} />
         {crop && (
-          <span className={`pc-ed-crop${clip.layout === 'fixed' ? ' drag' : ''}${crop.real ? '' : ' indicative'}`}
+          <span className={`pc-ed-crop${editable && clip.layout === 'fixed' ? ' drag' : ''}${crop.real ? '' : ' indicative'}`}
                 style={{ left: pct(crop.box.x), top: pct(crop.box.y), width: pct(crop.box.w), height: pct(crop.box.h) }} />
         )}
         {clip.layout === 'track' && clip.target && (
@@ -60,10 +69,15 @@ export default function SourceFrame(p: SourceFrameProps) {
         )}
         {editable && clip.layout === 'track' && !clip.target && <span className="pc-ed-hint">Touchez la personne ou l’objet à suivre</span>}
         {editable && clip.layout === 'fixed' && <span className="pc-ed-hint">Faites glisser le cadre</span>}
-        {composing && clip.composition && editable && <LayerZones {...p} composition={clip.composition} />}
-        {composing && p.drawing && <span className="pc-ed-hint">{p.drawing === 'lasso' ? 'Entourez l’élément d’un trait continu' : 'Tracez la zone à prendre'}</span>}
+        {composing && clip.composition && (editable ? <LayerZones {...p} composition={clip.composition} /> : takenZones(clip, t, ratio).map(z => (
+          <span key={z.id} className={`pc-ed-zone${z.shape === 'circle' ? ' circle' : ''}`} style={{ left: pct(z.box.x), top: pct(z.box.y), width: pct(z.box.w), height: pct(z.box.h) }}>
+            <b>{z.name}</b>
+          </span>
+        )))}
+        {composing && editable && p.drawing && <span className="pc-ed-hint">{p.drawing === 'lasso' ? 'Entourez l’élément d’un trait continu' : 'Tracez la zone à prendre'}</span>}
       </div>
-      <span className="tiny muted">{composing ? COMPOSE_TEXT : framePanel(clip, ratio).text}</span>
+      {following && <span className="tiny pc-ed-time">Vidéo d’origine à {fmtTime(t, true)}</span>}
+      <span className="tiny muted">{composing ? editable ? COMPOSE_TEXT : COMPOSE_READ_TEXT : framePanel(clip, ratio).text}</span>
     </div>
   )
 }
