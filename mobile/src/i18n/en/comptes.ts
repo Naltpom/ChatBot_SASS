@@ -177,6 +177,17 @@ const EN: Record<string, string> = {
   'Émission « {title} » connectée : inscrivez son flux sur les plateformes d’écoute.':
     'Show “{title}” connected: submit its feed to podcast apps.',
   'Épisodes': 'Episodes',
+
+  // Chaînes Twitch de Clip Maker (features/accounts/twitch.tsx)
+  'Chaînes dont Clip Maker lit les clips et les streams. Vous pouvez en connecter plusieurs et retirer chaque connexion à tout moment.':
+    'Channels whose clips and streams Clip Maker reads. You can connect several and remove each connection at any time.',
+  'Adresse de connexion Twitch inattendue.': 'Unexpected Twitch sign-in address.',
+  'Reconnecter {name}': 'Reconnect {name}',
+  'Déconnecter {name}': 'Disconnect {name}',
+  'Déconnecter {name} ?': 'Disconnect {name}?',
+  'Clip Maker ne pourra plus lire ses clips ni ses streams. L’autorisation est aussi retirée chez Twitch.':
+    'Clip Maker will no longer be able to read its clips or streams. The authorization is also removed on Twitch.',
+  'Chaîne Twitch déconnectée.': 'Twitch channel disconnected.',
 }
 
 export default EN

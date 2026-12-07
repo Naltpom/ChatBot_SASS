@@ -163,7 +163,6 @@ const EN: Record<string, string> = {
 
   // ---- User stories (/admin/user-stories)
   'User stories': 'User stories',
-  'Proto Cut': 'Proto Cut',
   'Prototype : une vidéo longue devient des clips verticaux sous-titrés (Whisper, Claude, rendu 9:16).': 'Prototype: a long video becomes captioned vertical clips (Whisper, Claude, 9:16 render).',
   '{n} idées': '{n} ideas',
   '1 idée': '1 idea',
@@ -197,7 +196,6 @@ const EN: Record<string, string> = {
   'Priorité {p}': '{p} priority',
   'Aucune user story ne correspond.': 'No user story matches.',
   // ---- Refonte de l'administration (onglets, tableau de bord, éditeurs en pleine page)
-  'Retour à la liste': 'Back to the list',
   'Fil d’Ariane': 'Breadcrumb',
   'Nouveauté': 'Update',
   'User story': 'User story',

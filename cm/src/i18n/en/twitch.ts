@@ -1,10 +1,11 @@
 // Traductions anglaises (clé = texte français exact passé à t()).
-// Chaînes Twitch de Clip Maker (protocut/TwitchSection.tsx), page de retour /twitch/callback (pages/TwitchCallback.tsx),
-// clips et streams de Nouveau (protocut/Twitch.tsx) et libellés communs de core/twitch.ts et core/clip-twitch.ts.
+// Chaînes Twitch de Mes réseaux (pages/AccountsTwitch.tsx), récupération des streams dans les Réglages de Clip Maker
+// (protocut/TwitchSection.tsx), page de retour /twitch/callback (pages/TwitchCallback.tsx), clips et streams de Nouveau
+// (protocut/Twitch.tsx) et libellés communs de core/twitch.ts et core/clip-twitch.ts.
 const EN: Record<string, string> = {
   'Twitch': 'Twitch',
-  'Connectez votre chaîne Twitch : Clip Maker pourra lire ses clips et ses streams. La connexion se retire à tout moment.':
-    'Connect your Twitch channel: Clip Maker will be able to read its clips and streams. You can remove the connection at any time.',
+  'Chaînes dont Clip Maker lit les clips et les streams. Vous pouvez en connecter plusieurs et retirer chaque connexion à tout moment.':
+    'Channels whose clips and streams Clip Maker reads. You can connect several and remove each connection at any time.',
   'Aucune chaîne Twitch connectée.': 'No Twitch channel connected.',
   'Chaînes Twitch connectées': 'Connected Twitch channels',
   'Connecter Twitch': 'Connect Twitch',
@@ -14,13 +15,15 @@ const EN: Record<string, string> = {
   'Clip Maker ne pourra plus lire ses clips ni ses streams. L’autorisation est aussi retirée chez Twitch.':
     'Clip Maker will no longer be able to read its clips or streams. The authorization is also removed on Twitch.',
   'Déconnecter': 'Disconnect',
+  'Déconnecter {name}': 'Disconnect {name}',
+  'Reconnecter': 'Reconnect',
   'Déconnexion…': 'Disconnecting…',
   'Chaîne Twitch déconnectée.': 'Twitch channel disconnected.',
   'Connectée': 'Connected',
   'À reconnecter': 'Needs reconnecting',
   'Connexion Twitch': 'Twitch connection',
   'Connexion de la chaîne Twitch…': 'Connecting the Twitch channel…',
-  'Retour aux réglages de Clip Maker': 'Back to Clip Maker settings',
+  'Retour à Mes réseaux': 'Back to My networks',
   'Chaîne Twitch connectée': 'Twitch channel connected',
   'Connexion annulée': 'Connection cancelled',
   'Connexion Twitch interrompue ({reason}).': 'Twitch connection interrupted ({reason}).',
@@ -64,6 +67,11 @@ const EN: Record<string, string> = {
   'Voir les projets': 'See projects',
   'Lancer le découpage': 'Start clipping',
   'Place prise par les copies des streams': 'Space used by stream copies',
+  'Récupération des nouveaux streams de chaque chaîne connectée et place prise par leurs copies sur le serveur.':
+    'Fetching of new streams for each connected channel and space used by their copies on the server.',
+  'Aucune chaîne Twitch connectée : connectez-en une dans Mes réseaux pour récupérer ses streams.':
+    'No Twitch channel connected: connect one in My networks to fetch its streams.',
+  'Gérer les chaînes dans Mes réseaux': 'Manage channels in My networks',
   'Récupérer les nouveaux streams': 'Fetch new streams',
   'La récupération automatique des streams est réservée aux admins de CM. Les clips et les passages restent utilisables.':
     'Automatic stream fetching is reserved for CM admins. Clips and stream sections remain available.',

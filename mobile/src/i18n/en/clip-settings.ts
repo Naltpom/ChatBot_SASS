@@ -119,20 +119,16 @@ const en: Record<string, string> = {
   'Pour chaque personne à qui l’app Clip est ouverte sans être admin de CM (Administration → Utilisateurs). Les admins n’ont aucune limite.':
     'For each person the Clip app is open to without being a CM admin (Administration → Users). Admins have no limits.',
   'Un nombre entier de {min} à {max}.': 'A whole number from {min} to {max}.',
-  // Chaînes Twitch (TwitchSection.tsx, libellés de core/twitch.ts)
+  // Récupération des streams Twitch (TwitchSection.tsx, libellés de core/twitch.ts)
   'Twitch': 'Twitch',
-  'Connectez votre chaîne Twitch : Clip Maker pourra lire ses clips et ses streams. La connexion se retire à tout moment.':
-    'Connect your Twitch channel: Clip Maker will be able to read its clips and streams. You can remove the connection at any time.',
+  'Récupération des nouveaux streams de chaque chaîne connectée et place prise par leurs copies sur le serveur.':
+    'Fetching of new streams for each connected channel and space used by their copies on the server.',
+  'Aucune chaîne Twitch connectée : connectez-en une dans Mes réseaux pour récupérer ses streams.':
+    'No Twitch channel connected: connect one in My networks to fetch its streams.',
+  'Gérer les chaînes dans Mes réseaux': 'Manage channels in My networks',
   'Aucune chaîne Twitch connectée.': 'No Twitch channel connected.',
   'Chaînes Twitch connectées': 'Connected Twitch channels',
   'Connecter Twitch': 'Connect Twitch',
-  'Adresse de connexion Twitch inattendue.': 'Unexpected Twitch sign-in address.',
-  'Déconnecter {name} ?': 'Disconnect {name}?',
-  'Déconnecter {name}': 'Disconnect {name}',
-  'Clip Maker ne pourra plus lire ses clips ni ses streams. L’autorisation est aussi retirée chez Twitch.':
-    'Clip Maker will no longer be able to read its clips or streams. The authorization is also removed on Twitch.',
-  'Déconnecter': 'Disconnect',
-  'Chaîne Twitch déconnectée.': 'Twitch channel disconnected.',
   'Connectée': 'Connected',
   'La connexion Twitch n’est pas encore disponible.': 'Twitch connection is not available yet.',
   'Trop de tentatives de connexion Twitch : réessayez dans une heure.': 'Too many Twitch connection attempts: try again in an hour.',

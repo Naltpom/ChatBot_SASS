@@ -13,6 +13,7 @@ import { getNotifications, readNotifications, type Notif, type NotifKind } from 
 import { type ManagedAccount } from '../api/comptes'
 import { canReconnectAccount } from '../pages/accounts-logic'
 import { notifLinks } from '../core/notifications'
+import { APPS } from '../core/apps.ts'
 import { useSession } from '../session'
 import { ReconnectDialog } from './ReconnectDialog'
 import { fmtAgo } from '../format'
@@ -30,7 +31,7 @@ const KIND_ICON: Record<NotifKind, IconName> = {
 const FALLBACK: Record<NotifKind, string> = {
   published: '/planning', failed: '/planning', draft: '/planning', manual: '/planning', comments: '/commentaires',
   messages: '/commentaires?vue=messages', storage: '/reglages/stockage', reconnect: '/comptes',
-  drafts_ready: '/brouillons', new_login: '/reglages/securite#appareils', invitation: '/partage', beta_signup: '/admin/utilisateurs/attente', protocut: '/clip-maker',
+  drafts_ready: '/brouillons', new_login: '/reglages/securite#appareils', invitation: '/partage', beta_signup: '/admin/utilisateurs/attente', protocut: APPS.clip.siteHome,
   chain: '/chain', keyword_blocked: '/commentaires?vue=keyword',
 }
 const linkOf = (n: Notif) => (n.data?.link && n.data.link.startsWith('/') && !n.data.link.startsWith('//') ? n.data.link : FALLBACK[n.kind] || '/planning')

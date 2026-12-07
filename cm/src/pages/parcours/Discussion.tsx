@@ -798,7 +798,8 @@ function NotifPick({ answer, setErr }: ActionProps) {
 /** Commentaire guetté sous la publication de test : relu toutes les 20 s, pendant 10 minutes au plus. */
 function CommentWatch({ st, answer, comments, setComments }: ActionProps) {
   const watchMs = (st?.comment_watch_minutes ?? 10) * 60_000
-  const since = st?.test?.published_at ? Date.parse(st.test.published_at) : Date.now()
+  const [mountedAt] = useState(() => Date.now())
+  const since = st?.test?.published_at ? Date.parse(st.test.published_at) : mountedAt
   const done = useRef(false)
   useEffect(() => {
     let stop = false

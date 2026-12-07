@@ -118,6 +118,7 @@ const EN: Record<string, string> = {
   'Moi uniquement': 'Only me',
   '{account} · brouillon envoyé {date}': '{account} · draft sent {date}',
   '{account} · prévue {date}': '{account} · scheduled {date}',
+  '{account} · brouillon': '{account} · draft',
   '{account} · publiée {date}': '{account} · posted {date}',
   'À publier dans l’app': 'To post in the app',
   'Voir sur {name}': 'View on {name}',

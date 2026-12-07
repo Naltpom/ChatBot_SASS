@@ -8,6 +8,7 @@ import {
   transferAccount, PLATFORM_LABEL, type AccountRequest, type Group, type Platform, type Transfer,
 } from '../../lib/api'
 import { short } from '../../lib/format'
+import { useNow } from '../../lib/hooks'
 import type { ManagedAccount } from '../../lib/api-comptes'
 import { Avatar, Button, Card, Chip, Field, Icon, Msg, PlatformLogo, Row, Sheet, Txt } from '../../ui/kit'
 import { space, useTheme } from '../../ui/theme'
@@ -179,11 +180,12 @@ export function TodoBlock({ accounts, transfers, requests, busy, onOpen, onRecon
   const [batch, setBatch] = useState<'reconnect' | 'permissions' | null>(null)
   const [text, setText] = useState('')
   const [working, setWorking] = useState(false)
+  const now = useNow(30_000)
   const problems = accounts.filter(a => problemOf(a))
   const inT = transfers?.incoming || []
   const inR = requests?.incoming || []
   const outT = transfers?.outgoing || []
-  const outR = (requests?.outgoing || []).filter(r => r.status === 'pending' || r.can_dispute || Date.now() - Date.parse(r.created_at) < 7 * 864e5)
+  const outR = (requests?.outgoing || []).filter(r => r.status === 'pending' || r.can_dispute || now - Date.parse(r.created_at) < 7 * 864e5)
   if (!problems.length && !inT.length && !inR.length && !outT.length && !outR.length) return null
   const act = async (fn: () => Promise<unknown>, ok: string) => {
     setWorking(true)

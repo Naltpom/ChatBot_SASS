@@ -33,7 +33,8 @@ from src.core.config import settings
 from src.models.user import User
 from src.services import cm_features, memberships
 
-from . import analyze, config, costs, cuts, derush, notify, render, source as src_mod, store, transcribe, twitch
+from . import (analyze, config, costs, cuts, derush, framing, notify, render, source as src_mod, store, transcribe,
+               twitch)
 
 
 def launch(job_id: str, mode: str = "full", message: str = "Démarrage…") -> None:
@@ -506,8 +507,9 @@ def _whole_twitch_clip(job: Job, j: dict) -> bool:
 
 
 def _decide_settings(job: Job, j: dict, key: str, settings: dict, clips: list[dict], segments: list[dict]) -> str | None:
-    """Réglages choisis par l'IA posés sur chaque clip (analyze.decide_settings, trois images de la source par clip) ;
-    rend ce que Claude a vu d'affiché dans la vidéo. Un échec garde les réglages par défaut : le projet continue."""
+    """Réglages choisis par l'IA posés sur chaque clip (analyze.decide_settings, trois images de la source par clip),
+    avec le signal facecam et le garde-fou du cadrage (framing.checked, visages de ces mêmes images) ; rend ce que
+    Claude a vu d'affiché dans la vidéo. Un échec garde les réglages par défaut : le projet continue."""
     from . import montage
     video = job.dir / "proxy.mp4" if (job.dir / "proxy.mp4").exists() else source_file(job.dir)
     model = settings.get("model_review") or "claude-sonnet-5-5"
@@ -524,7 +526,12 @@ def _decide_settings(job: Job, j: dict, key: str, settings: dict, clips: list[di
         return None
     costs.record("reglages", usage, job.id)
     for c in clips:
-        analyze.apply_settings(c, decided["clips"].get(c["id"]) or {})
+        try:
+            face_list = montage.faces(images.get(c["id"]) or [])
+        except Exception as e:  # noqa: BLE001
+            print(f"[réglages] visages de {c['id']} : {e}", flush=True)
+            face_list = []
+        analyze.apply_settings(c, framing.checked(decided["clips"].get(c["id"]) or {}, face_list))
     return decided["screen"] or None
 
 
@@ -570,7 +577,8 @@ def step_render(job: Job, only: str | None = None) -> None:
 def step_montage(job: Job) -> None:
     """Montage par calques proposé par l'IA pour chaque moment (réglage « montage_auto », avec une clé Anthropic). Un
     moment dont le montage rate garde son cadrage simple : le projet continue. Réglages choisis par l'IA : seulement
-    les moments dont le cadrage décidé est « compose » (ceux sans décision aussi)."""
+    les moments dont le cadrage décidé est « compose » (ceux sans décision aussi) ; un montage raté y pose le cadrage
+    sûr (framing.safe_framing) et le note dans `montage_fallback`."""
     from . import montage
     key = store.secret("anthropic_key")
     settings = store.raw_settings()
@@ -586,6 +594,7 @@ def step_montage(job: Job) -> None:
     words = (store.read_json(job.id, "transcript.json", {}) or {}).get("words") or []
     model = settings.get("model_montage") or "claude-sonnet-5-5"
     clips = [c for c in j["clips"] if not c.get("composition")]
+    ratio = (j.get("media") or {}).get("width", 16) / max((j.get("media") or {}).get("height", 9), 1)
     if j["options"].get("auto_settings"):
         clips = [c for c in clips if ((c.get("ai_settings") or {}).get("framing") or {}).get("value", "compose") == "compose"]
         if not clips:
@@ -597,6 +606,12 @@ def step_montage(job: Job) -> None:
                                            j["options"].get("montage_instructions") or "")
         except Exception as e:  # noqa: BLE001
             print(f"[montage] {clip['id']} : {e}", flush=True)
+            if j["options"].get("auto_settings"):
+                def fall_back(jj: dict, cid: str = clip["id"], patch: dict = framing.fallback(clip, ratio, str(e))) -> None:
+                    for c in jj["clips"]:
+                        if c["id"] == cid:
+                            c.update(patch)
+                job.update(fall_back)
             continue
         costs.record("montage", usage, job.id)
 
@@ -607,6 +622,7 @@ def step_montage(job: Job) -> None:
                 if c["id"] == cid:
                     c["composition"] = comp
                     c["layout"] = "compose"
+                    c.pop("montage_fallback", None)
                     if sub_bottom is not None:
                         c["sub_bottom"] = sub_bottom
         job.update(put)
@@ -704,14 +720,18 @@ def _review_clip(job: Job, cid: str, key: str, model: str) -> None:
     from . import review
     j = job.get()
     clip = next(c for c in j["clips"] if c["id"] == cid)
+    words = (store.read_json(job.id, "transcript.json", {}) or {}).get("words") or []
     prev = clip.get("ai_review") or {}
     if not prev.get("pending"):
-        first, usage = review.ask(key, model, clip, j, _clip_images(job, clip))
+        first, usage = review.ask(key, model, clip, j, _clip_images(job, clip), words)
         costs.record("relecture", usage, job.id)
         if first["ok"]:
             _put_review(job, cid, {"ok": True, "problems": [], "fixed": False, "reviews": 1, "changes": {}})
             return
-        patch = review.fix_patch(clip, first["fix"], first["problems"])
+        ratio = (j.get("media") or {}).get("width", 16) / max((j.get("media") or {}).get("height", 9), 1)
+        safe = framing.safe_framing((clip.get("ai_settings") or {}).get("facecam"), ratio)
+        patch = framing.topic_fix(clip, review.fix_patch(clip, first["fix"], first["problems"], safe),
+                                  first["problems"], safe)
         if not patch:
             _put_review(job, cid, {"ok": False, "problems": first["problems"], "fixed": False, "reviews": 1, "changes": {}})
             return
@@ -726,7 +746,7 @@ def _review_clip(job: Job, cid: str, key: str, model: str) -> None:
     if clip.get("status") != "done":
         _put_review(job, cid, {**done, "error": clip.get("error") or "Nouveau rendu raté."})
         return
-    second, usage = review.ask(key, model, clip, j, _clip_images(job, clip))
+    second, usage = review.ask(key, model, clip, j, _clip_images(job, clip), words)
     costs.record("relecture", usage, job.id)
     _put_review(job, cid, {**done, "ok": second["ok"], "problems": second["problems"], "reviews": 2})
 

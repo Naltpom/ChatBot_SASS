@@ -49,7 +49,7 @@ export function NewTab({ onOpenJob }: TabProps) {
       ) : null}
       {!settings && !err ? <Skeleton h={48} /> : null}
       {settings ? (
-        <TwitchSection admin={rights.admin} maxMin={settings.max_source_min} tick={tick} onOpenJob={onOpenJob}
+        <TwitchSection maxMin={settings.max_source_min} tick={tick} onOpenJob={onOpenJob}
           onLaunch={twitch => setPick({ twitch })} />
       ) : null}
       {settings ? (canUseSource(rights, 'search')

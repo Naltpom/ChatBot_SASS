@@ -1,6 +1,7 @@
 // FICHIER COPIÉ depuis shared/cm-core/twitch.ts : ne le modifiez pas ici (node shared/sync.mjs).
-// Chaînes Twitch connectées à Clip Maker, communes au site et à l'app (contrat : docs/CM.md, « Twitch »). Sans
-// interface ; libellés en français, traduits par le t() de chaque projet.
+// Chaînes Twitch connectées à Clip Maker, communes au site et à l'app (contrat : docs/CM.md, « Twitch »). Elles se
+// connectent et se gèrent dans Mes réseaux, comme toute connexion. Sans interface ; libellés en français, traduits par
+// le t() de chaque projet.
 
 export type TwitchStatus = 'ok' | 'reconnect'
 
@@ -65,10 +66,23 @@ export function twitchErrorLabel(e: unknown): string | null {
   return code ? TWITCH_ERROR_LABEL[code] : null
 }
 
-/** Page du site où revient la personne une fois la chaîne connectée. */
-export const TWITCH_RETURN_PATH = '/clip-maker?onglet=reglages'
+/** Page Mes réseaux du site, où revient la personne une fois la chaîne connectée. */
+export const TWITCH_RETURN_PATH = '/comptes'
 export const TWITCH_CONNECTED = 'Chaîne Twitch connectée'
 export const TWITCH_CANCELLED = 'Connexion annulée'
+
+/** Rubrique Twitch de Mes réseaux : `hidden` sans Clip Maker (tout 403, dont `clip_off`) ou quand Twitch n'est pas
+ *  configuré sur le serveur (`enabled` faux), pour ne pas proposer une connexion qui ne servirait à rien. */
+export type TwitchRubric = 'loading' | 'hidden' | 'error' | 'ready'
+
+export function twitchRubric(data: Pick<TwitchAccounts, 'enabled'> | null, error: unknown): TwitchRubric {
+  if (error) return (error as { status?: unknown }).status === 403 ? 'hidden' : 'error'
+  if (!data) return 'loading'
+  return data.enabled ? 'ready' : 'hidden'
+}
+
+/** Une chaîne à reconnecter propose « Reconnecter » : Twitch redemande l'autorisation (`force_verify`). */
+export const twitchNeedsReconnect = (a: Pick<TwitchAccount, 'status'>): boolean => twitchStatusView(a).tone === 'warn'
 
 export type TwitchCallback =
   | { kind: 'exchange'; code: string; state: string }

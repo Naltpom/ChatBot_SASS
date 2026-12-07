@@ -1,11 +1,12 @@
-// Retour de Twitch après « Connecter Twitch » (Clip Maker → Réglages) : échange du code côté serveur, puis retour sur
-// les Réglages de Clip Maker. Refus de la personne : aucun échange. Le code n'est jamais gardé dans l'adresse.
+// Retour de Twitch après « Connecter Twitch » (Mes réseaux) : échange du code côté serveur, puis retour sur Mes réseaux,
+// qui affiche le message laissé dans l'état de navigation. Refus de la personne : aucun échange. Le code n'est jamais
+// gardé dans l'adresse.
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { exchangeTwitchOAuth } from '../api'
 import { Loading, Msg } from '../components/ui'
 import { t } from '../i18n'
-import { TWITCH_CANCELLED, TWITCH_RETURN_PATH, readTwitchCallback, twitchErrorLabel } from '../core/twitch.ts'
+import { TWITCH_CANCELLED, TWITCH_CONNECTED, TWITCH_RETURN_PATH, readTwitchCallback, twitchErrorLabel } from '../core/twitch.ts'
 
 export default function TwitchCallback() {
   const navigate = useNavigate()
@@ -18,7 +19,7 @@ export default function TwitchCallback() {
     window.history.replaceState(window.history.state, '', window.location.pathname)
     if (result.kind !== 'exchange') return
     exchangeTwitchOAuth(result.code, result.state)
-      .then(() => navigate(TWITCH_RETURN_PATH, { replace: true, state: { twitch: 'connected' } }))
+      .then(() => navigate(TWITCH_RETURN_PATH, { replace: true, state: { flash: t(TWITCH_CONNECTED) } }))
       .catch(e => {
         const label = twitchErrorLabel(e)
         setErr(label ? t(label) : (e as Error).message)
@@ -33,7 +34,7 @@ export default function TwitchCallback() {
       {failure && (
         <>
           <Msg kind={result.kind === 'cancelled' ? 'info' : 'err'}>{failure}</Msg>
-          <Link to={TWITCH_RETURN_PATH}>{t('Retour aux réglages de Clip Maker')}</Link>
+          <Link to={TWITCH_RETURN_PATH}>{t('Retour à Mes réseaux')}</Link>
         </>
       )}
     </div>

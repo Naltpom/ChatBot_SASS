@@ -1,5 +1,5 @@
 // Carte d'une plateforme dans la fiche de publication : état, ce qui diffère du commun, lien, chiffres,
-// actions (changer l'heure ou le texte, publier maintenant, annuler, réessayer) et « publier soi-même » (textes à
+// actions (changer l'heure ou le texte, modifier un brouillon, publier maintenant, annuler, réessayer) et « publier soi-même » (textes à
 // copier + « Publié » avec le lien) : brouillon TikTok, publication ratée, ou prévue. Une émission de podcast ne se
 // publie pas à la main (cm sert lui-même son flux) : ni « publier soi-même », ni textes à copier ; une cible ratée se
 // relance.
@@ -19,7 +19,7 @@ import { radius, space, useTheme } from '../../ui/theme'
 import { STATE_LABEL, stateOf, type TargetItem } from './calendar'
 import { apiUrl, openLink, useAuthHeaders } from './media'
 import { Image } from 'expo-image'
-import { diffsOf, editableText, editMultiline, linkOk, LINK_EXAMPLE, manualTexts, threadsKindEditOf } from './sheet'
+import { diffsOf, editableText, editMultiline, linkOk, LINK_EXAMPLE, manualTexts, targetEditMode, targetTextPatch, threadsKindEditOf } from './sheet'
 import { threadsLength } from './compose'
 import { ThreadsKindFields } from './ThreadsKindFields'
 import { THREADS_CAPTION, threadsKindFromOptions, threadsKindLimits, threadsKindPatch, threadsKindProblemTexts } from './threads-kind'
@@ -60,6 +60,7 @@ export function PlatformCard({ item, common, open, onToggle, onChanged, canEdit,
   // À publier à la main (publication programmée coupée pour la plateforme, Administration → Diffusion) : la fiche
   // s'ouvre sur « Publier moi-même » (textes à copier, « Publié dans l'app »), comme un brouillon TikTok.
   const byHand = item.kind === 'target' && item.status === 'MANUAL'
+  const draft = item.kind === 'target' && item.status === 'DRAFT'
   const handPublishable = isOAuth(item.platform)
   const [editing, setEditing] = useState(false)
   const [manual, setManual] = useState(false)
@@ -79,10 +80,11 @@ export function PlatformCard({ item, common, open, onToggle, onChanged, canEdit,
   const when = item.kind === 'target' ? (item.published_at || item.scheduled_at) : item.at
   const stateColor = inbox || byHand ? c.warn : st === 'failed' ? c.danger : st === 'done' ? c.ok : c.muted
   const name = PLATFORM_LABEL[item.platform]
-  const sub = t(inbox ? '{account} · brouillon envoyé {date}' : byHand ? '{account} · à publier depuis {date}' : st === 'planned' ? '{account} · prévue {date}' : '{account} · publiée {date}',
+  const sub = t(inbox ? '{account} · brouillon envoyé {date}' : byHand ? '{account} · à publier depuis {date}' : draft ? '{account} · brouillon'
+    : st === 'planned' ? '{account} · prévue {date}' : '{account} · publiée {date}',
     { account: item.account_name || name, date: fmtDateTime(when) })
   const url = item.url
-  const stateText = inbox ? t('À publier dans l’app') : byHand ? t('À publier à la main') : t(STATE_LABEL[st])
+  const stateText = inbox ? t('À publier dans l’app') : byHand ? t('À publier à la main') : draft ? t('Brouillon') : t(STATE_LABEL[st])
   return (
     <View style={{ backgroundColor: c.surface, borderRadius: radius.lg, borderWidth: st === 'failed' ? 1.5 : StyleSheet.hairlineWidth * 2,
       borderColor: st === 'failed' ? c.danger : c.border, overflow: 'hidden' }}>
@@ -147,6 +149,8 @@ export function PlatformCard({ item, common, open, onToggle, onChanged, canEdit,
           {item.kind === 'target' && canEdit && !editing && !inbox ? (
             <Row gap={8} wrap>
               {item.status === 'SCHEDULED' ? <Button small icon="clock" title={t('Changer l’heure ou le texte')} disabled={busy} onPress={() => setEditing(true)} /> : null}
+              {targetEditMode(item) === 'draft' && (editableText(item) || threadsKindEditOf(item, kind))
+                ? <Button small icon="edit" title={t('Modifier')} disabled={busy} onPress={() => setEditing(true)} /> : null}
               {item.status === 'SCHEDULED' ? (
                 <Button small icon="bolt" title={t('Publier maintenant')} disabled={busy}
                   onPress={() => act(() => publishNow(item.id), publishNowAsk(item, kind))} />
@@ -261,6 +265,7 @@ const isPast = (d: Date) => d.getTime() < Date.now() - 60000
 
 function EditInline({ item, kind, onDone, onCancel }: { item: TargetItem; kind?: string | null; onDone: () => void; onCancel: () => void }) {
   const { config } = useSession()
+  const draft = targetEditMode(item) === 'draft'
   const [when, setWhen] = useState(() => new Date(item.scheduled_at))
   const edit = editableText(item)
   const [text, setText] = useState<string>(edit ? String(item.options?.[edit.key] ?? '') : '')
@@ -268,20 +273,21 @@ function EditInline({ item, kind, onDone, onCancel }: { item: TargetItem; kind?:
   const tkind = threadsKindEditOf(item, kind)
   const limits = threadsKindLimits(config)
   const [threads, setThreads] = useState(() => threadsKindFromOptions(item.options, limits))
-  const problems = tkind ? threadsKindProblemTexts(tkind, text, threads, limits) : []
+  const problems = tkind ? threadsKindProblemTexts(tkind, text, threads, limits, num) : []
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
   const save = async () => {
-    if (isPast(when)) { setErr(t("L'heure choisie est déjà passée.")); return }
+    if (!draft && isPast(when)) { setErr(t("L'heure choisie est déjà passée.")); return }
     if (problems.length) return
-    const body = tkind ? threadsKindPatch(tkind, when, text, threads) : { scheduled_at: when.toISOString(), ...(edit ? { options: { [edit.key]: text } } : {}) }
+    const at = draft ? null : when
+    const body = tkind ? threadsKindPatch(tkind, at, text, threads) : targetTextPatch(at, edit, text)
     setBusy(true); setErr('')
     try { await patchTarget(item.id, body); onDone() }
     catch (e) { setErr((e as Error).message) } finally { setBusy(false) }
   }
   return (
     <View style={{ gap: space.md }}>
-      <DateTimeField label={t('Nouvelle heure')} value={when} onChange={setWhen} minimumDate={new Date()} />
+      {draft ? null : <DateTimeField label={t('Nouvelle heure')} value={when} onChange={setWhen} minimumDate={new Date()} />}
       {edit ? (
         <Field label={t(tkind ? THREADS_CAPTION[tkind].label : edit.label)} value={text} onChangeText={setText} maxLength={edit.max} multiline={editMultiline(item.platform)}
           hint={tkind ? t('{n} / {max} caractères.', { n: threadsLength(text).toLocaleString(locale()), max: limits.text.toLocaleString(locale()) })

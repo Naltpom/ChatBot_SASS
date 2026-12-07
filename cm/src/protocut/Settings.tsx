@@ -1,6 +1,6 @@
 // Clip Maker, onglet « Réglages » (admins de CM) : clé Anthropic et modèles, découpage par défaut, emplacement des
 // sous-titres, Whisper, dépenses IA (par personne comprises), limites des invités, relais du PC, accès à YouTube,
-// chaînes Twitch.
+// récupération des streams Twitch.
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Msg, Seg, Skeleton } from '../components/ui'

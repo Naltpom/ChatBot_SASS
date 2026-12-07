@@ -63,6 +63,17 @@ test('problèmes en français, valeurs remplies', () => {
   assert.deepEqual(threadsKindProblemTexts('video', '', s, limits), [])
 })
 
+test('problèmes : nombres écrits dans la langue de l’app', () => {
+  const s = { ...emptyThreadsKind(limits), longText: 'x'.repeat(10_001) }
+  const fr = new Intl.NumberFormat('fr-FR'), en = new Intl.NumberFormat('en-US')
+  assert.deepEqual(threadsKindProblemTexts('long_text', 'Titre', s, limits, n => fr.format(n)),
+    [`Texte long trop long (${fr.format(10_000)} caractères au plus, un emoji compte pour plusieurs).`])
+  assert.match(fr.format(10_000), /^10\s000$/u)
+  assert.deepEqual(threadsKindProblemTexts('long_text', 'Titre', s, limits, n => en.format(n)),
+    ['Texte long trop long (10,000 caractères au plus, un emoji compte pour plusieurs).'])
+  assert.deepEqual(threadsKindProblemTexts('poll', 'Q ?', { ...s, choices: ['a'] }, limits, n => `«${n}»`), ['Un sondage compte de «2» à «4» choix.'])
+})
+
 test('options de cible : Threads seulement, celles de la nature seulement', () => {
   const s = { choices: [' Oui ', 'Non'], longText: ' Long ', suites: [' a ', 'b'] }
   assert.deepEqual(threadsKindTargetOptions('threads', 'poll', s), { poll_choices: ['Oui', 'Non'] })
@@ -85,6 +96,9 @@ test('récapitulatif : nature, question, choix numérotés, texte long, suites',
   assert.deepEqual(threadsKindRecap('long_text', rows, s).slice(-2), [['Texte long', 'Un texte long'], ['Longueur du texte long', `14 / ${new Intl.NumberFormat('fr-FR').format(10_000)}`]])
   assert.deepEqual(threadsKindRecap('thread', rows, s).at(-1), ['Suites du fil', '1. un\n2. deux'])
   assert.equal(threadsKindRecap('thread', rows, s)[1][0], 'Premier post')
+  const en = new Intl.NumberFormat('en-US')
+  assert.deepEqual(threadsKindRecap('long_text', rows, { ...s, longText: 'x'.repeat(1234) }, limits, n => en.format(n)).at(-1),
+    ['Longueur du texte long', '1,234 / 10,000'])
 })
 
 test('brouillon local : saisie écrite puis relue, valeur mal formée ignorée', () => {
@@ -99,7 +113,10 @@ test('brouillon local : saisie écrite puis relue, valeur mal formée ignorée',
 
 test('modification au planning : cible concernée, saisie relue, corps du PATCH', () => {
   assert.equal(threadsKindEditOf({ platform: 'threads', status: 'SCHEDULED' }, 'poll'), 'poll')
+  assert.equal(threadsKindEditOf({ platform: 'threads', status: 'DRAFT' }, 'poll'), 'poll')
   assert.equal(threadsKindEditOf({ platform: 'threads', status: 'PUBLISHED' }, 'poll'), null)
+  assert.equal(threadsKindEditOf({ platform: 'threads', status: 'FAILED' }, 'thread'), null)
+  assert.equal(threadsKindEditOf({ platform: 'threads', status: 'PUBLISHING' }, 'long_text'), null)
   assert.equal(threadsKindEditOf({ platform: 'threads', status: 'SCHEDULED' }, 'text'), null)
   assert.equal(threadsKindEditOf({ platform: 'threads', status: 'SCHEDULED' }, null), null)
   assert.equal(threadsKindEditOf({ platform: 'facebook', status: 'SCHEDULED' }, 'poll'), null)
@@ -115,4 +132,5 @@ test('modification au planning : cible concernée, saisie relue, corps du PATCH'
   assert.deepEqual(threadsKindPatch('poll', when, 'Q ?', s), { scheduled_at: '2026-12-24T17:30:00.000Z', options: { text: 'Q ?', poll_choices: ['a', 'b'] } })
   assert.deepEqual(threadsKindPatch('long_text', when, 'T', s).options, { text: 'T', long_text: 'L' })
   assert.deepEqual(threadsKindPatch('thread', when, 'P', s).options, { text: 'P', thread: ['x'] })
+  assert.deepEqual(threadsKindPatch('poll', null, 'Q ?', s), { options: { text: 'Q ?', poll_choices: ['a', 'b'] } })
 })

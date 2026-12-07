@@ -60,6 +60,21 @@ const series = Array.from({ length: 28 }, (_, i) => ({ day: day(now - (27 - i) *
 const asset = (i: number) => ({ id: i, source_id: 1, source_name: 'Contes', group_id: 1, name: `conte-${i}.mp4`, title: titles[i % 6], caption: null, caption_from: null,
   folder: 'contes/KHM-0' + (20 + i), mime_type: 'video/mp4', size: 4.1e7, duration_sec: 74, width: 1080, height: 1920, drive_created_at: iso(now - i * D),
   thumbnail: null, drive_url: 'https://drive.google.com', removed: false, kind: i < 2 ? 'published' : i < 4 ? 'reserve' : null, moved_published: false, scheduled: 0, published: i < 2 ? 3 : 0, last_published_at: null })
+const assets = own.length ? [1, 2, 3, 4, 5, 6].map(asset) : []
+// Sous-dossiers directs de `path` et vidéos posées dedans, comptés comme api/src/routers/cm_library.py (source_folders).
+const folderView = (sourceId: number, path: string) => {
+  const base = path.replaceAll(/^\/+|\/+$/g, '')
+  const children = new Map<string, number>()
+  let here = 0
+  for (const { folder } of assets) {
+    if (folder === base) { here++; continue }
+    if (base && !folder.startsWith(`${base}/`)) continue
+    const name = (base ? folder.slice(base.length + 1) : folder).split('/')[0]
+    children.set(name, (children.get(name) || 0) + 1)
+  }
+  const folders = [...children].sort(([a], [b]) => a.localeCompare(b)).map(([name, videos]) => ({ name, path: base ? `${base}/${name}` : name, videos }))
+  return { source_id: sourceId, name: 'Contes', path: base, videos: here, folders }
+}
 const me = { id: 1, email: 'nathan@exemple.fr', name: 'Nathan Provost', avatar_url: null, auth_source: 'local', twofa_enabled: state === 'admin', is_superadmin: state === 'admin' }
 const identity = { done: state !== 'new', first_name: state === 'new' ? null : 'Nathan', last_name: state === 'new' ? null : 'Provost',
   birth_date: state === 'new' ? null : state === 'young' ? day(now - 13 * 365 * D) : '1995-04-12', terms_version: '2026-11', terms_current: '2026-11',
@@ -177,8 +192,17 @@ const clipSettings = { model: 'claude-opus-5-5', model_suggest: 'claude-haiku-5-
   has_pc_token: false, models: ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5'], whisper_models: ['base', 'small', 'medium', 'large-v3-turbo'],
   access: { admin: true, relay: true }, quota: null, guest_projects_day: 3, guest_active: 1, guest_minutes_day: 120, guest_minutes_video: 60,
   guest_claude_day: 20, guest_keep: 10 }
+const clipCostDays = Object.fromEntries(Array.from({ length: 14 }, (_, i) => [day(now - (13 - i) * D), Math.round((0.08 + 0.3 * Math.abs(Math.sin(i / 2))) * 100) / 100]))
+const clipCostTotal = { usd: 2.94, calls: 21, by_model: { 'claude-opus-5-5': { usd: 2.61, calls: 12, input: 152000, output: 11800 }, 'claude-haiku-5-5': { usd: 0.33, calls: 9, input: 61000, output: 4200 } },
+  by_tool: { selection: { usd: 1.84, calls: 7 }, montage: { usd: 0.77, calls: 5 }, textes: { usd: 0.33, calls: 9 } } }
+const clipTools = { selection: 'Sélection des moments', idees: 'Idées de consignes', montage: 'Montage par calques',
+  reglages: 'Réglages choisis par l\'IA', relecture: 'Relecture des clips', textes: 'Textes par plateforme', miniature: 'Miniature', derush: 'Dérush' }
+const clipCosts = { total: clipCostTotal, tools: clipTools, days: clipCostDays,
+  jobs: [{ id: clipJobId, title: clipSource.title, usd: 0.42, calls: 3, by_model: { 'claude-opus-5-5': { usd: 0.42, calls: 3, input: 18200, output: 1400 } }, by_tool: { selection: { usd: 0.42, calls: 3 } } }],
+  users: [{ user_id: 1, name: me.name, email: me.email, usd: 2.94, calls: 21 }] }
 const clipTemplates = [{ id: 'plein', label: 'Plein cadre' }, { id: 'facecam_haut', label: 'Tête en haut, jeu en bas' }, { id: 'duo', label: 'Deux personnes haut / bas' }]
-const adminRoutes: [RegExp, (m: RegExpMatchArray, method: string) => unknown][] = state !== 'admin' ? [] : [
+type Route = [RegExp, (m: RegExpMatchArray, method: string, query: URLSearchParams) => unknown]
+const adminRoutes: Route[] = state !== 'admin' ? [] : [
   [/\/api\/cm\/admin$/, () => ({ notifications: { types: levelTypes.length, overridden: 2 },
     legal: legal.map(l => ({ kind: l.kind, title: l.title, current: l.current, upcoming: l.upcoming, draft: !!l.draft })),
     changelog: { published: 2, drafts: 1, last: iso(now - 4 * D) }, stories: { idea: 2, planned: 1, in_progress: 1, done: 1, dropped: 1 },
@@ -187,6 +211,7 @@ const adminRoutes: [RegExp, (m: RegExpMatchArray, method: string) => unknown][] 
     disk: { free_gb: 182.4, total_gb: 250 }, dir: '/data/protocut' })],
   [/\/api\/cm\/admin\/proto-cut\/settings$/, () => clipSettings],
   [/\/api\/cm\/admin\/proto-cut\/templates$/, () => ({ items: clipTemplates })],
+  [/\/api\/cm\/admin\/proto-cut\/costs$/, () => clipCosts],
   [/\/api\/cm\/admin\/proto-cut\/jobs$/, () => ({ items: [clipSummary] })],
   [/\/api\/cm\/admin\/proto-cut\/jobs\/[A-Za-z0-9-]+\/words$/, () => ({ words: clipWords })],
   [/\/api\/cm\/admin\/proto-cut\/jobs\/[A-Za-z0-9-]+$/, () => clipJob],
@@ -202,7 +227,7 @@ const adminRoutes: [RegExp, (m: RegExpMatchArray, method: string) => unknown][] 
     archives: [{ id: 3, platform: 'tiktok', account_id: 31, name: 'lumen.studio', org_id: 4, owner_user_id: 9, created_at: iso(now - 6 * D), purge_after: iso(now + 24 * D), posts: 18, targets: 18 }] })],
 ]
 
-const routes: [RegExp, (m: RegExpMatchArray, method: string) => unknown][] = [
+const routes: Route[] = [
   ...adminRoutes,
   [/\/api\/cm\/launch\/status$/, () => launchStatus],
   [/\/api\/cm\/launch\/me$/, () => launchMe()],
@@ -245,9 +270,16 @@ const routes: [RegExp, (m: RegExpMatchArray, method: string) => unknown][] = [
   [/\/api\/cm\/drive\/storage/, () => storage ? { ...storage, max_quota_gb: 14 } : { connected: false, state: 'missing' }],
   [/\/api\/cm\/drive\/archive/, () => ({ oauth_enabled: true, connected: !!storage, email: storage?.email || null, error: null, folder_url: storage?.folder_url || null, folder_name: 'cm.chapote.fr' })],
   [/\/api\/cm\/library\/robot$/, () => ({ enabled: true, email: 'robot@chapote-cm.iam.gserviceaccount.com' })],
+  [/\/api\/cm\/sources\/(\d+)\/folders$/, (m, _method, query) => folderView(Number(m[1]), query.get('path') || '')],
   [/\/api\/cm\/sources/, () => own.length ? [{ id: 1, provider: 'gdrive', folder_id: 'f', name: 'Contes', url: 'https://drive.google.com', role: 'writer', can_organize: true, shared_by: 'nathan@gmail.com', verified: true, group_id: 1, move_published: true, last_scan_at: iso(now - H), last_error: null, videos: 64, new: 3, created_at: iso(now - 30 * D), auto_drafts: true, recipe: null }] : []],
   [/\/api\/cm\/assets\/(\d+)/, m => asset(Number(m[1]))],
-  [/\/api\/cm\/assets/, () => own.length ? [1, 2, 3, 4, 5, 6].map(asset) : []],
+  [/\/api\/cm\/assets/, (_m, _method, query) => {
+    // Dossier exact, sans les sous-dossiers, comme api/src/routers/cm_library.py (list_assets) ; « / » = racine du dossier relié.
+    const folder = query.get('folder')
+    if (folder === null) return assets
+    const f = folder.replaceAll(/^\/+|\/+$/g, '')
+    return assets.filter(a => a.folder === f)
+  }],
   [/\/api\/cm\/proposals\/count/, () => ({ open: own.length ? 3 : 0, by_group: { 1: 3 } })],
   [/\/api\/cm\/proposals/, () => []],
   [/\/api\/cm\/google-identities/, () => ({ account_email: me.email, identities: [] })],
@@ -264,7 +296,7 @@ let verified = false
 globalThis.fetch = (async (input: string | Request, init?: RequestInit) => {
   const u = typeof input === 'string' ? input : input.url
   if (!/\/api\//.test(u)) return realFetch(input, init)
-  const path = new URL(u, 'https://x').pathname
+  const url = new URL(u, 'https://x'), path = url.pathname
   const method = (init?.method || 'GET').toUpperCase()
   if (state === 'out' && !/public-config/.test(path)) return new Response(JSON.stringify({ detail: 'Connectez-vous.' }), { status: 401 })
   // ?demo=admin&stepup=1 : la première ouverture de l'administration demande le second facteur (fenêtre de re-vérification).
@@ -275,7 +307,7 @@ globalThis.fetch = (async (input: string | Request, init?: RequestInit) => {
   }
   for (const [re, fn] of routes) {
     const m = path.match(re)
-    if (m) return new Response(JSON.stringify(fn(m, method)), { status: 200, headers: { 'Content-Type': 'application/json' } })
+    if (m) return new Response(JSON.stringify(fn(m, method, url.searchParams)), { status: 200, headers: { 'Content-Type': 'application/json' } })
   }
   return new Response(JSON.stringify(method === 'GET' ? [] : { ok: true }), { status: 200, headers: { 'Content-Type': 'application/json' } })
 }) as typeof fetch

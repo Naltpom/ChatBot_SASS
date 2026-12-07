@@ -50,8 +50,9 @@ export default function ProtoCut() {
   const [params] = useSearchParams()
   const { me } = useSession()
   const [settings] = useLaunchSettings()
+  // Onglet choisi par la règle du menu de Clip (home-nav.ts) : `access` ne sert qu'aux sources de « Nouveau ».
+  const tab = clipTabOf(params.get('onglet'), clipRights({ appsClip: true, admin: me?.is_superadmin }))
   const rights = clipRights({ appsClip: true, admin: me?.is_superadmin, access: settings?.access })
-  const tab = clipTabOf(params.get('onglet'), rights)
   return (
     <div className="pc">
       <div className="page-head">
@@ -90,7 +91,7 @@ function NewTab({ settings, rights }: { settings: LaunchSettings | null; rights:
     <div className="col" style={{ gap: 14 }}>
       {quotaLines(settings?.quota).map(l => <QuotaNote key={l.text} line={l} />)}
       {!settings && <Skeleton h={44} />}
-      {settings && <Twitch settings={settings} admin={rights.admin} />}
+      {settings && <Twitch settings={settings} />}
       {settings && (canUseSource(rights, 'search')
         ? <Search onPick={setPick} upload={upload} />
         : <>{upload}<span className="small muted">Une vidéo de ton téléphone ou de ton ordinateur : Clip Maker en tire les meilleurs moments, en clips verticaux sous-titrés.</span></>)}
