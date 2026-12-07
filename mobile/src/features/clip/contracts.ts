@@ -21,6 +21,8 @@ export interface OptionsFormProps {
   withInstructions?: boolean; source?: Source | null; jobId?: string; onCost?(c: SuggestCost): void; disabled?: boolean
   /** Case « Programmer automatiquement » (« Clips + montage » seulement). */
   auto?: AutoScheduleState
+  /** Section « Avancé » de la feuille de lancement (modèle, fichier de la vidéo), avec son résumé. */
+  advanced?: { summary: string; content: ReactNode }
 }
 /** Case « Programmer automatiquement » : préférences du téléphone, comptes vidéo qui peuvent publier (lus quand la case
  *  est cochée), créateurs TikTok des comptes choisis. `problems` : règles de clip-jobs (texte français, à traduire) ;

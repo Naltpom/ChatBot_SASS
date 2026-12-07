@@ -1,4 +1,4 @@
-// Réglages → « Twitch » : récupération des nouveaux streams par chaîne et place prise par leurs copies sur le serveur.
+// Réglages → « Streams Twitch » : récupération des nouveaux streams par chaîne et place prise par leurs copies sur le serveur.
 // Les chaînes se connectent et se déconnectent dans Mes réseaux ; la liste se relit quand l'app revient au premier plan.
 import { useCallback, useEffect, useState } from 'react'
 import { AppState, View } from 'react-native'
@@ -7,7 +7,7 @@ import { TWITCH_ERROR_LABEL, twitchName, twitchStatusView, type TwitchAccount, t
 import { accountCopiesLine, clipTwitchErrorLabel, fetchSwitch, storageLine, type TwitchStorage, type TwitchStorageAccount } from '../../../core/clip-twitch.ts'
 import { getTwitchAccounts } from '../../../lib/api-twitch'
 import { t } from '../../../lib/i18n'
-import { Avatar, Button, Card, H2, Msg, Row, Skeleton, Txt } from '../../../ui/kit'
+import { Avatar, Button, Card, Msg, Row, Skeleton, Txt } from '../../../ui/kit'
 import { radius, space, useTheme } from '../../../ui/theme'
 import { Pill, SwitchRow } from '../../admin/ui'
 import { setTwitchFetch, twitchStorage } from '../api'
@@ -52,7 +52,6 @@ export function TwitchSection({ reload }: { reload: number }) {
 
   return (
     <Card style={{ gap: space.md }}>
-      <H2>{t('Twitch')}</H2>
       <Txt small muted>{t('Récupération des nouveaux streams de chaque chaîne connectée et place prise par leurs copies sur le serveur.')}</Txt>
       {notice ? <Msg kind={notice.kind}>{notice.text}</Msg> : null}
       {loadErr ? <Msg kind="err">{loadErr}</Msg> : null}
