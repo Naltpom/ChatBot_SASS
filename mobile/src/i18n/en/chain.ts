@@ -58,6 +58,7 @@ const EN: Record<string, string> = {
   'commentaire trop ancien pour une réponse privée': 'comment too old for a private reply',
   'action refusée par la plateforme': 'action refused by the platform',
   'envoi non confirmé, il a pu partir': 'sending not confirmed, it may have gone through',
+  'projet Clip Maker bloqué': 'Clip Maker project blocked',
   '{reason} ({detail})': '{reason} ({detail})',
   'réussie': 'succeeded',
   'ignorée': 'skipped',
