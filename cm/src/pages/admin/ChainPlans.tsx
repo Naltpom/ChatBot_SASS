@@ -15,8 +15,8 @@ import { fmtDateTime } from '../../format'
 import { getLang, locale, t } from '../../i18n'
 import { PersonSearch } from './ChainBricks'
 import {
-  brickGroups, brickLabel, closedBy, groupState, limitLabel, planBody, planErrors, planForm, planOf, preview, priceText,
-  providerLabel, removedFeatures, unknownFeatures, usageLines, withFeatures, type PlanForm,
+  brickGroups, brickLabel, closedBy, groupState, knownCount, limitLabel, planBody, planErrors, planForm, planOf, preview,
+  priceText, providerLabel, removedFeatures, unknownFeatures, usageLines, withFeatures, type PlanForm,
 } from './chain-logic'
 import { Pill, Progress, errorText, useAdmin } from './shared'
 
@@ -103,7 +103,7 @@ function PlanCard({ plan, data, onEdit, onChanged }: { plan: AdminPlan; data: Da
           <Pill tone={price ? 'primary' : 'muted'}>{price ?? t('Sans prix')}</Pill>
         </span>
         <span className="small muted">
-          {t('Briques permises : {n} sur {total}', { n: plan.features.length, total: data.bricks.length })}
+          {t('Briques permises : {n} sur {total}', { n: knownCount(plan.features, data.bricks), total: data.bricks.length })}
           {data.limits.map(k => <span key={k}> · {t('{label} : {value}', { label: t(limitLabel(k)), value: plan.limits[k] ?? t('sans limite') })}</span>)}
         </span>
         {err && <Msg kind="err">{err}</Msg>}
@@ -251,7 +251,7 @@ function FeaturePicker({ bricks, features, retired, onChange }: {
 }) {
   return (
     <fieldset className="col" style={{ gap: 10, border: 0, padding: 0, margin: 0 }}>
-      <legend className="adm-sheet-h">{t('Briques permises : {n} sur {total}', { n: features.length, total: bricks.length })}</legend>
+      <legend className="adm-sheet-h">{t('Briques permises : {n} sur {total}', { n: knownCount(features, bricks), total: bricks.length })}</legend>
       {brickGroups(bricks).map(g => {
         const keys = g.items.map(b => b.feature)
         const state = groupState(features, keys)

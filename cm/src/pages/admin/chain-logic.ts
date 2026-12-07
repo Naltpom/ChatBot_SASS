@@ -162,12 +162,15 @@ export function unknownFeatures(features: string[], bricks: Pick<AdminBrick, 'fe
   return features.filter(k => !known.has(k))
 }
 
-/** Briques retirées d'un plan par une modification, dans l'ordre du catalogue puis les clés inconnues ; libellé dans
- *  la langue de l'interface, la clé pour une brique absente du catalogue. */
+/** Briques du catalogue retirées d'un plan par une modification, dans l'ordre du catalogue, libellé dans la langue de
+ *  l'interface ; une clé absente du catalogue ne ferme rien et n'y figure pas. */
 export function removedFeatures(before: string[], after: string[], bricks: AdminBrick[], lang: string): string[] {
-  const gone = before.filter(k => !after.includes(k))
-  const known = bricks.filter(b => gone.includes(b.feature)).map(b => brickLabel(b, lang))
-  return [...known, ...unknownFeatures(gone, bricks)]
+  return bricks.filter(b => before.includes(b.feature) && !after.includes(b.feature)).map(b => brickLabel(b, lang))
+}
+
+/** Nombre de briques du catalogue permises par le plan, sans les clés absentes du catalogue. */
+export function knownCount(features: string[], bricks: Pick<AdminBrick, 'feature'>[]): number {
+  return bricks.filter(b => features.includes(b.feature)).length
 }
 
 /** Briques qu'un plan ferme à son titulaire : toutes celles qu'il ne contient pas, dans l'ordre du catalogue. */

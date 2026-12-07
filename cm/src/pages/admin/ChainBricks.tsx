@@ -198,13 +198,20 @@ function Exceptions({ b, onChanged }: { b: AdminBrick; onChanged: () => Promise<
 function ExceptionRow({ e, busy, onPut }: { e: BrickException; busy: boolean; onPut: (enabled: boolean | null, note?: string | null) => void }) {
   const [note, setNote] = useState(e.note || '')
   const row = useRef<HTMLDivElement>(null)
+  const aimed = useRef(false)
   const typed = () => note.trim() || null
   // Un clic sur un bouton de la ligne envoie lui-même la note tapée : l'enregistrer aussi à la sortie du champ ferait
-  // deux écritures, la seconde pouvant arriver avant la première.
+  // deux écritures, et l'écriture en cours désactiverait le bouton avant son clic. Safari ne donne pas le focus au
+  // bouton cliqué (relatedTarget null) : le bouton visé est noté dès l'appui.
   const leave = (next: EventTarget | null) => {
-    if (next instanceof HTMLButtonElement && row.current?.contains(next)) return
+    if (aimed.current || (next instanceof HTMLButtonElement && row.current?.contains(next))) return
     if ((typed() ?? '') !== (e.note || '')) onPut(e.enabled, typed())
   }
+  const press = (enabled: boolean | null, withNote: boolean) => {
+    aimed.current = false
+    onPut(enabled, withNote ? typed() : undefined)
+  }
+  const aim = () => { aimed.current = true }
   return (
     <div className="adm-user-feat" ref={row}>
       <span className="row" style={{ gap: 8, justifyContent: 'space-between' }}>
@@ -217,12 +224,12 @@ function ExceptionRow({ e, busy, onPut }: { e: BrickException; busy: boolean; on
       {e.updated_at && <span className="tiny muted">{t('Modifiée le {date}', { date: fmtDateTime(e.updated_at) })}</span>}
       <input type="text" className="input" maxLength={300} value={note} onChange={ev => setNote(ev.target.value)}
              placeholder={t('Note (facultative)')} aria-label={t('Note pour {person}', { person: e.name || e.email })}
-             onBlur={ev => leave(ev.relatedTarget)} />
+             onFocus={() => { aimed.current = false }} onBlur={ev => leave(ev.relatedTarget)} />
       <div className="row" style={{ gap: 8 }}>
         {e.enabled
-          ? <button type="button" className="btn btn-sm btn-danger" disabled={busy} onClick={() => onPut(false, typed())}>{t('Couper pour cette personne')}</button>
-          : <button type="button" className="btn btn-sm" disabled={busy} onClick={() => onPut(true, typed())}>{t('Activer pour cette personne')}</button>}
-        <button type="button" className="btn btn-sm" disabled={busy} onClick={() => onPut(null)}>{t('Retour au défaut')}</button>
+          ? <button type="button" className="btn btn-sm btn-danger" disabled={busy} onPointerDown={aim} onClick={() => press(false, true)}>{t('Couper pour cette personne')}</button>
+          : <button type="button" className="btn btn-sm" disabled={busy} onPointerDown={aim} onClick={() => press(true, true)}>{t('Activer pour cette personne')}</button>}
+        <button type="button" className="btn btn-sm" disabled={busy} onPointerDown={aim} onClick={() => press(null, false)}>{t('Retour au défaut')}</button>
       </div>
     </div>
   )

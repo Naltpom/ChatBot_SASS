@@ -4,7 +4,7 @@ import type { AdminBrick, AdminPlan } from '../../api/admin-chain'
 import {
   brickGroups, brickLabel, brickSummary, closedBy, costLines, effectLabel, exceptionCounts, filterBricks, groupState,
   limitLabel, NO_FILTER, parseLimit, parsePrice, planBody, planErrors, planForm, planOf, preview, priceInput, priceText,
-  providerLabel, providersOf, removedFeatures, unknownFeatures, usageLines, withFeatures,
+  knownCount, providerLabel, providersOf, removedFeatures, unknownFeatures, usageLines, withFeatures,
 } from './chain-logic.ts'
 
 const brick = (o: Partial<AdminBrick> = {}): AdminBrick => ({
@@ -151,9 +151,17 @@ test('clés du plan absentes du catalogue, gardées par le formulaire et décoch
   assert.deepEqual(planBody({ ...f, features: withFeatures(f.features, ['brick.old'], false) }, LIMITS).features, ['brick.a'])
 })
 
-test('briques retirées d’un plan : ordre du catalogue, libellé, clés inconnues à la fin', () => {
+test('briques retirées d’un plan : ordre du catalogue, libellé, sans les clés inconnues', () => {
   const bricks = [brick({ feature: 'brick.a', label: 'A', label_en: 'A en' }), brick({ feature: 'brick.b', label: 'B', label_en: null })]
-  assert.deepEqual(removedFeatures(['brick.old', 'brick.b', 'brick.a'], ['brick.a'], bricks, 'fr'), ['B', 'brick.old'])
+  assert.deepEqual(removedFeatures(['brick.old', 'brick.b', 'brick.a'], ['brick.a'], bricks, 'fr'), ['B'])
+  assert.deepEqual(removedFeatures(['brick.old', 'brick.a'], ['brick.a'], bricks, 'fr'), [])
   assert.deepEqual(removedFeatures(['brick.a', 'brick.b'], [], bricks, 'en'), ['A en', 'B'])
   assert.deepEqual(removedFeatures(['brick.a'], ['brick.a', 'brick.b'], bricks, 'fr'), [])
+})
+
+test('briques permises comptées dans le catalogue seulement', () => {
+  const bricks = [brick({ feature: 'brick.a' }), brick({ feature: 'brick.b' })]
+  assert.equal(knownCount(['brick.a', 'brick.b', 'brick.old'], bricks), 2)
+  assert.equal(knownCount(['brick.old'], bricks), 0)
+  assert.equal(knownCount([], bricks), 0)
 })
