@@ -75,7 +75,7 @@
 .pr-seul-mobile { display: none; }
 .pr-voile { display: none; }
 
-.pr-contenu { padding: 16px 20px 24px; min-width: 0; flex: 1; }
+.pr-contenu { padding: 16px 20px 24px; min-width: 0; flex: 1; container: zone / inline-size; }
 .pr-foot { margin-top: 24px; color: var(--muted); font-size: 12px; }
 
 @media (max-width: 899px) {

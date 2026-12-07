@@ -107,8 +107,6 @@
 .pc-limits { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr)); }
 
 /* Éditeur avant rendu */
-.pc-ed-views { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
-@media (min-width: 900px) { .pc-ed-views { grid-template-columns: minmax(0, 1fr) 270px; align-items: start; } }
 .pc-ed-frame { position: relative; border-radius: 12px; overflow: hidden; background: #000; touch-action: none; user-select: none; }
 .pc-ed-frame video { width: 100%; display: block; }
 .pc-ed-crop { position: absolute; top: 0; bottom: 0; border: 2px solid #fff; box-shadow: 0 0 0 9999px rgb(0 0 0 / 45%); pointer-events: none; border-radius: 4px; }
@@ -156,10 +154,6 @@
 .pc-dt-h { position: absolute; top: 0; bottom: 0; width: 22px; margin-left: -11px; cursor: ew-resize; z-index: 2; }
 .pc-dt-h::after { content: ''; position: absolute; left: 9px; top: 0; bottom: 0; width: 4px; border-radius: 2px; background: var(--primary); }
 .pc-dt-steps { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-.pc-ed-chips { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; margin: 0 -16px; padding: 0 16px; }
-@supports not (scrollbar-color: auto) { .pc-ed-chips::-webkit-scrollbar { display: none; } }
-.pc-ed-chips .chip[aria-pressed="true"] { background: var(--primary); color: var(--on-primary, #fff); }
-@media (min-width: 900px) { .pc-ed-chips { margin: 0; padding: 0; flex-wrap: wrap; } }
 
 /* Emplacement des sous-titres (réglages) */
 .pc-place { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }

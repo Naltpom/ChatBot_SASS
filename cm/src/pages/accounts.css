@@ -34,7 +34,7 @@
 .acc-panel-back { position: fixed; inset: 0; background: rgb(8 12 16 / 35%); animation: fade .18s ease; }
 .acc-panel { position: fixed; inset: 0; background: var(--bg); overflow-y: auto; overscroll-behavior: contain; outline: none;
   display: flex; flex-direction: column; gap: 14px; padding: calc(10px + env(safe-area-inset-top)) 16px calc(28px + env(safe-area-inset-bottom));
-  animation: up .24s cubic-bezier(.2, .8, .2, 1); }
+  animation: up .24s cubic-bezier(.2, .8, .2, 1); container: zone / inline-size; }
 @media (min-width: 1024px) {
   .acc-panel { inset-inline-start: auto; width: 460px; border-inline-start: 1px solid var(--border); box-shadow: var(--shadow-lg); padding: 20px 24px 32px; animation: acc-slide .2s ease; }
 }
@@ -51,8 +51,7 @@
 .acc-kpis .kpi-value { font-size: 24px; }
 .acc-panel-danger { gap: 8px; margin-top: 8px; padding-top: 16px; border-top: 1px solid var(--border); }
 /* Sélection en lot (≥ 50 comptes) : barre d'actions collée en bas de l'écran (au-dessus des onglets sur téléphone). */
-.acc-bulk { position: sticky; bottom: 12px; z-index: 5; gap: 8px; align-items: center; box-shadow: var(--shadow, 0 6px 20px rgba(0,0,0,.12)); }
-@media (max-width: 1023px) { .acc-bulk { bottom: calc(76px + env(safe-area-inset-bottom)); } }
+.acc-bulk { position: sticky; bottom: calc(var(--tabbar-space) + 12px); z-index: 5; gap: 8px; align-items: center; box-shadow: var(--shadow, 0 6px 20px rgba(0,0,0,.12)); }
 /* Téléphone : le compteur sur une ligne, les actions sur une seule ligne qui défile (au lieu de 5 lignes). */
 @media (max-width: 640px) {
   .acc-bulk { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
