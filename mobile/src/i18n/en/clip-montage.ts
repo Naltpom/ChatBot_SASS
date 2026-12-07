@@ -10,6 +10,10 @@ const en: Record<string, string> = {
   'Voir le rendu': 'Show the result',
   'Vidéo d’origine : réglez ici la zone prise par chaque calque ; sa place se règle sur le rendu.': 'Original video: set here the area each layer takes; its position is set on the result.',
   'Vidéo d’origine : le cadre montre ce qui sera gardé.': 'Original video: the frame shows what will be kept.',
+  'Vidéo d’origine : zone prise par chaque calque.': 'Original video: area each layer takes.',
+  'Vidéo d’origine : cadre calculé à la création du clip, la position montrée est indicative.': 'Original video: frame computed when the clip is created, the position shown is only a guide.',
+  'Vidéo d’origine : vidéo entière, rien n’est coupé.': 'Original video: whole video, nothing is cropped.',
+  'Temps de la source : {time}': 'Source time: {time}',
   'Monter ce clip avec l’IA': 'Edit this clip with AI',
   'Calques (tête, jeu, élément suivi), effets : prêt à valider. Consigne possible.': 'Layers (face, game, tracked element), effects: ready to approve. Instructions optional.',
 

@@ -34,7 +34,12 @@ export interface AutoScheduleState {
   tz: string
   payload(): AutoSchedule | null
 }
-export interface ClipPlayerProps { jobId: string; clip: Clip; autoPlay?: boolean }
+export interface ClipPlayerProps {
+  jobId: string; clip: Clip; autoPlay?: boolean
+  /** Instant lu du MP4 (s) et lecture, environ dix fois par seconde et à chaque lecture ou pause. Lu à la création du
+   *  lecteur : à donner dès son affichage. */
+  onTime?(t: number, playing: boolean): void
+}
 /** MP4 (partager ou enregistrer dans la galerie) et HyperFrames. */
 export interface ClipFileButtonsProps { jobId: string; clip: Clip; disabled?: boolean }
 /** Curseur sans module natif ; `onRelease` : valeur au relâché (enregistrement). */
@@ -89,6 +94,8 @@ export interface MontageProps extends StudioTabProps {
   tool: MontageTool; setTool(t: MontageTool): void
   candidates: Candidate[]; setCandidates(c: Candidate[]): void
   note: string | null; setNote(n: string | null): void
+  /** Vue « Clip créé » : la source montrée suit le MP4, rien ne s'y règle. */
+  rendered: boolean
 }
 export interface MontageOverlayProps extends MontageProps { frame: PreviewFrame }
 export interface AiSheetProps { visible: boolean; onClose(): void; onSubmit(instructions: string): Promise<void>; busy: boolean; note?: string | null }

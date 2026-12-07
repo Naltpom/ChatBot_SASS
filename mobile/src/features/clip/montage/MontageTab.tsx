@@ -3,6 +3,7 @@
 import { View } from 'react-native'
 import type { Layout } from '../../../core/clip.ts'
 import { EDIT_LAYOUTS, editLayout } from '../../../core/clip-editor.ts'
+import { framePanel, framePanelKind } from '../../../core/clip-frame-plan.ts'
 import { t } from '../../../lib/i18n'
 import { Button, Card, Icon, Seg, Txt } from '../../../ui/kit'
 import { space, useTheme } from '../../../ui/theme'
@@ -19,6 +20,12 @@ function help(layout: Layout): string {
     default: return t('Le cadre suit le visage, au rendu.')
   }
 }
+function panelText(layout: Layout, panel: string | null, rendered: boolean): string {
+  if (layout !== 'compose' && panel) return t(panel)
+  return rendered
+    ? t('Vidéo d’origine : zone prise par chaque calque.')
+    : t('Vidéo d’origine : réglez ici la zone prise par chaque calque ; sa place se règle sur le rendu.')
+}
 /** Cadrages qui se règlent sur l'image d'origine. */
 const ON_SOURCE = new Set<Layout>(['fixed', 'track', 'compose'])
 
@@ -32,6 +39,7 @@ export function MontageTab(p: MontageProps) {
     p.setMode(next === 'fixed' || next === 'track' ? 'source' : 'clip')
   }
   const source = p.mode === 'source'
+  const panel = framePanel(p.clip, p.ratio).text
   return (
     <View style={{ gap: space.lg }}>
       <View style={{ gap: 6 }}>
@@ -40,15 +48,11 @@ export function MontageTab(p: MontageProps) {
           <Seg<Layout> label={t('Cadrage')} value={layout} onChange={choose} options={EDIT_LAYOUTS.map(([k, l]) => [k, t(l)])} />
         </View>
         <Txt small muted>{help(layout)}</Txt>
-        {ON_SOURCE.has(layout) ? (
+        {!p.rendered && (ON_SOURCE.has(layout) || framePanelKind(p.clip, p.ratio) !== 'whole') ? (
           <Button small icon={source ? 'video' : 'eye'} title={source ? t('Voir le rendu') : t('Voir la source')}
             onPress={() => { p.setMode(source ? 'clip' : 'source'); if (source) p.setTool('none') }} />
         ) : null}
-        {source ? (
-          <Txt size={12} muted>{layout === 'compose'
-            ? t('Vidéo d’origine : réglez ici la zone prise par chaque calque ; sa place se règle sur le rendu.')
-            : t('Vidéo d’origine : le cadre montre ce qui sera gardé.')}</Txt>
-        ) : null}
+        {source || p.rendered ? <Txt size={12} muted>{panelText(layout, panel, p.rendered)}</Txt> : null}
       </View>
       {layout === 'compose' ? <ComposePanel {...p} /> : !off ? <AiCta onPress={p.openAi} /> : null}
     </View>
