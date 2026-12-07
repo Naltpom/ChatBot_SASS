@@ -62,9 +62,9 @@ ESLint (configuration plate) : `cm/eslint.config.js` et `mobile/eslint.config.mj
 - Score d'une grille = (adoptés + 0,5 × partiels) / nombre de points, arrondi à l'entier.
 - Mesuré sur `cm/src` et `mobile/src` hors `core/` (copies générées de `shared/cm-core`).
 
-| grille | adoptés | partiels | absents | score sur ad34ca00 |
+| grille | adoptés | partiels | absents | score sur 032f86e8 |
 |---|---|---|---|---|
-| site (31) | 19 | 4 | 8 | 68 % |
+| site (31) | 24 | 3 | 4 | 82 % |
 | app (10) | 9 | 1 | 0 | 95 % |
 
 ## 4. Grille du site (cm/)
@@ -91,18 +91,18 @@ ESLint (configuration plate) : `cm/eslint.config.js` et `mobile/eslint.config.mj
 | S16 | `<dialog>` | Faire : toute modale est un `<dialog>` ouvert par `showModal()` (focus, Échap, fond inerte natifs). Ne pas faire : `div` avec `aria-modal`, piège à focus et blocage du défilement à la main. | [MDN](https://developer.mozilla.org/en-US/docs/Web/HTML/Element/dialog), guides `dialog`, `prevent-page-scroll-under-modal-dialog` | mesure, relecture | partiel |
 | S17 | Container queries | Faire : un composant se met en page selon son conteneur (`container-type`, `@container`) ; `@media` de largeur pour la mise en page de la page. Ne pas faire : `@media` de largeur dans le CSS d'un composant réutilisable. | [MDN](https://developer.mozilla.org/en-US/docs/Web/CSS/CSS_containment/Container_queries), guide `size-aware-styling` | mesure, relecture | partiel |
 | S18 | `:has()` | Faire : style d'un parent selon son contenu par `:has()` (`body:has(dialog[open])`). Ne pas faire : écrire `document.body.style` ou une classe de parent depuis JS pour ça. | [MDN](https://developer.mozilla.org/en-US/docs/Web/CSS/:has), guide `child-state-based-styling` | mesure | partiel |
-| S19 | Barre de défilement | Faire : `scrollbar-width` ; `scrollbar-gutter` et `scrollbar-color`, chacune dans un `@supports` qui la teste ; `::-webkit-scrollbar` seulement en repli dans `@supports not (scrollbar-color: auto)`. Ne pas faire : `::-webkit-scrollbar` seul. | [MDN](https://developer.mozilla.org/en-US/docs/Web/CSS/scrollbar-color), guide `customize-scrollbar-color-and-thickness` | `css/use-baseline`, mesure | partiel |
+| S19 | Barre de défilement | Faire : `scrollbar-width` ; `scrollbar-gutter` et `scrollbar-color`, chacune dans un `@supports` qui la teste ; `::-webkit-scrollbar` seulement en repli dans `@supports not (scrollbar-color: auto)` (barre cachée : `scrollbar-width: none`, et `::-webkit-scrollbar { display: none }` dans ce repli, §8.7). Ne pas faire : `::-webkit-scrollbar` seul. | [MDN](https://developer.mozilla.org/en-US/docs/Web/CSS/scrollbar-color), guide `customize-scrollbar-color-and-thickness` | `css/use-baseline`, mesure | adopté |
 | S20 | Dates | Faire : affichage par `Intl` (`DateTimeFormat`, `RelativeTimeFormat`), calcul par une fonction de `shared/cm-core` ; `Temporal` derrière un test de fonction. Ne pas faire : date assemblée à la main (`getMonth() + 1`, `padStart`). Date au format machine (clé AAAA-MM-JJ, valeur d'un `datetime-local`, cases de saisie) : seulement par `dayKey`, `toLocalInput`, `partsOf` de `shared/cm-core/dates.ts`, seul endroit où elle s'assemble à la main (hors mesure : copie dans `cm/src/core`, §3). | [MDN Intl](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Intl), [MDN Temporal](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Temporal), guide `support-global-calendar-systems` | mesure | adopté |
 | S21 | Propriétés logiques | Faire : propriété logique à la place de la physique, une pour une (`left` → `inset-inline-start`, `margin-right` → `margin-inline-end`, `border-left` → `border-inline-start`, `text-align: left` → `start`). Ne pas faire : `left`/`right` par habitude. Restent physiques : ce qui suit un repère physique (coordonnées posées en % par le code, poignée, tête de lecture, frise de temps, calque sur une vidéo, graphique, dégradé), un départ qu'un `translateX` déplace ou recentre (bouton d'interrupteur, `left: 50%` + `translateX(-50%)`), un centrage par marge négative d'un seul côté, une propriété dont le code écrit la jumelle physique (`borderLeftColor`). Les raccourcis physiques (`margin: 0 8px 0 0`) ne s'inversent pas : la cohérence de droite à gauche n'est pas assurée. | [MDN](https://developer.mozilla.org/en-US/docs/Web/CSS/CSS_logical_properties_and_values), guide `css` | mesure, relecture | adopté |
 | S22 | Nesting CSS | Faire : états et enfants d'un composant imbriqués dans sa règle (`&:hover`, `.x { .y {} }`). Ne pas faire : répéter le sélecteur parent sur dix règles. | [MDN](https://developer.mozilla.org/en-US/docs/Web/CSS/CSS_nesting), guide `css` | mesure | adopté |
-| S23 | `@layer` | Faire : ordre des couches déclaré une fois (`@layer reset, base, composants, utilitaires`). Ne pas faire : gagner la cascade par `!important` ou des sélecteurs alourdis. | [MDN](https://developer.mozilla.org/en-US/docs/Web/CSS/@layer), guide `css` | mesure, relecture | absent |
+| S23 | `@layer` | Faire : ordre des couches déclaré une fois, en tête de `cm/src/styles.css` (`@layer reset, base;`) ; une couche nouvelle s'ajoute à cette déclaration (§8.7 bis). Ne pas faire : gagner la cascade par `!important` ou des sélecteurs alourdis. | [MDN](https://developer.mozilla.org/en-US/docs/Web/CSS/@layer), guide `css` | mesure, relecture | adopté |
 | S24 | Popover API | Faire : menus et panneaux non modaux en `popover` (fermeture au clic dehors et Échap natifs), derrière un test de fonction. Ne pas faire : `div` `role="dialog"` positionné et fermé en JS. | [MDN](https://developer.mozilla.org/en-US/docs/Web/API/Popover_API), guides `menu`, `declarative-dialog-popover-control` | mesure, `css/use-baseline` (`:popover-open`) | absent |
 | S25 | Anchor positioning | Faire : `anchor-name` / `position-anchor` / `anchor()` dans un `@supports` qui les teste toutes, position JS en repli. Ne pas faire : position calculée en JS sans essayer l'ancrage. | [MDN](https://developer.mozilla.org/en-US/docs/Web/CSS/CSS_anchor_positioning), guide `viewport-aware-dropdowns` | `css/use-baseline`, mesure | absent |
 | S26 | View Transitions | Faire : `document.startViewTransition` derrière un test de fonction pour les changements de page ou d'état. Ne pas faire : animation de page en JS. | [MDN](https://developer.mozilla.org/en-US/docs/Web/API/View_Transition_API), guide `same-document-transitions` | `css/use-baseline` (`view-transition-name`), mesure | absent |
 | S27 | `@starting-style` | Faire : transition d'entrée en CSS par `@starting-style` (sans lui, l'élément apparaît sans transition). Ne pas faire : `setTimeout` pour poser une classe d'entrée. | [MDN](https://developer.mozilla.org/en-US/docs/Web/CSS/@starting-style), guide `animate-element-entry-exit` | `css/use-baseline` (§8.7), mesure | absent |
-| S28 | `text-wrap` | Faire : `text-wrap: balance` sur les titres, `pretty` sur les paragraphes ; `balance` dans `@supports (text-wrap: balance)`, `pretty` dans `@supports (text-wrap: pretty)`. Ne pas faire : `<br>` posés pour équilibrer. | [MDN](https://developer.mozilla.org/en-US/docs/Web/CSS/text-wrap), guide `improve-text-layout-and-legibility` | `css/use-baseline`, mesure | absent |
-| S29 | `fetchPriority` | Faire : `fetchPriority="high"` sur l'image principale du premier écran (attribut ignoré sans dommage ailleurs). Ne pas faire : précharger toutes les images. | [MDN](https://developer.mozilla.org/en-US/docs/Web/API/HTMLImageElement/fetchPriority), guide `optimize-image-priority` | mesure | absent |
-| S30 | `:user-invalid` | Faire : erreur de champ affichée par `:user-invalid` (après interaction). Ne pas faire : `:invalid` (rouge dès l'ouverture) ou état d'erreur tenu en JS pour le seul style. | [MDN](https://developer.mozilla.org/en-US/docs/Web/CSS/:user-invalid), guide `validate-input-after-interaction` | mesure | absent |
+| S28 | `text-wrap` | Faire : `text-wrap-style: balance` sur les titres, `pretty` sur les paragraphes ; `balance` dans `@supports (text-wrap-style: balance)`, `pretty` dans `@supports (text-wrap-style: pretty)` ; la propriété longue `text-wrap-style`, pas le raccourci `text-wrap`, qui remettrait `text-wrap-mode` (hérité) à sa valeur initiale. Ne pas faire : `<br>` posés pour équilibrer (un `<br>` qui sépare deux phrases d'un titre est une coupure de sens, permise). | [MDN](https://developer.mozilla.org/en-US/docs/Web/CSS/text-wrap-style), guide `improve-text-layout-and-legibility` | `css/use-baseline`, mesure | adopté |
+| S29 | `fetchPriority` | Faire : `fetchPriority="high"` sur l'image principale du premier écran (attribut ignoré sans dommage ailleurs). Ne pas faire : précharger toutes les images. | [MDN](https://developer.mozilla.org/en-US/docs/Web/API/HTMLImageElement/fetchPriority), guide `optimize-image-priority` | mesure | adopté |
+| S30 | `:user-invalid` | Faire : erreur de champ affichée par `:user-invalid` (après interaction), limitée aux champs sans `aria-invalid` (`.input:user-invalid:not([aria-invalid])`) ; un champ validé en JS porte `aria-invalid` (§8.7 bis). Ne pas faire : `:invalid` nu (rouge dès l'ouverture) ou état d'erreur tenu en JS pour le seul style. | [MDN](https://developer.mozilla.org/en-US/docs/Web/CSS/:user-invalid), guide `validate-input-after-interaction` | mesure, relecture | adopté |
 | S31 | `light-dark()` | Faire : couleurs claires et sombres côte à côte par `light-dark()` dans `@supports`, `@media (prefers-color-scheme: dark)` en repli. Ne pas faire : palette sombre recopiée bloc par bloc. | [MDN](https://developer.mozilla.org/en-US/docs/Web/CSS/color_value/light-dark), guide `component-specific-light-dark-theme` | `css/use-baseline`, mesure | adopté |
 
 « guide `x` » : guide de Modern Web Guidance, lisible par `npx -y modern-web-guidance@latest retrieve x`.
@@ -121,39 +121,39 @@ Types de mesure (M = motif moderne, A = motif ancien) :
 - **majorité** : adopté si M ≥ 1 et M ≥ A ; partiel si 1 ≤ M < A ; absent si M = 0 ;
 - **interdit** : adopté si A = 0, sinon partiel.
 
-Comptes sur 18cfa2e4 entre crochets.
+Comptes sur 032f86e8 entre crochets.
 
 - **S01** présence — M : `(?<![-\w])color-scheme\s*:` (css) [5]
 - **S02** présence — M : `prefers-reduced-motion` (css + ts) [25]
-- **S03** présence — M : `:focus-visible` (css) [23]
-- **S04** majorité — M : `\b\d*\.?\d+[dsl]vh\b` (css + ts) [24] ; A : `\b\d*\.?\d+vh\b` (css + ts) [9]
-- **S05** présence — M : `aspect-ratio\s*:` (css) [23]
-- **S06** présence — M : `loading=["']lazy["']` (tsx) [22]
-- **S07** présence des deux — M1 : `autoComplete=` (tsx) [31] ; M2 : `inputMode=` (tsx) [19]
+- **S03** présence — M : `:focus-visible` (css) [27]
+- **S04** majorité — M : `\b\d*\.?\d+[dsl]vh\b` (css + ts) [25] ; A : `\b\d*\.?\d+vh\b` (css + ts) [9]
+- **S05** présence — M : `aspect-ratio\s*:` (css) [24]
+- **S06** présence — M : `loading=["']lazy["']` (tsx) [26]
+- **S07** présence des deux — M1 : `autoComplete=` (tsx) [39] ; M2 : `inputMode=` (tsx) [22]
 - **S08** présence — M : `navigator\.credentials|\bPublicKeyCredential\b` (ts) [12]
-- **S09** remplacement — M : `navigator\.clipboard` (ts) [10] ; A : `\bexecCommand\(` (ts) [0]
-- **S10** présence — M : `<details\b` (tsx) [20]
+- **S09** remplacement — M : `navigator\.clipboard` (ts) [11] ; A : `\bexecCommand\(` (ts) [0]
+- **S10** présence — M : `<details\b` (tsx) [25]
 - **S11** présence — M : `scroll-snap-(?:type|align|stop)\s*:` (css) [11]
-- **S12** présence — M : `accent-color\s*:` (css) [6]
+- **S12** présence — M : `accent-color\s*:` (css) [9]
 - **S13** présence — M : `\b(?:Intersection|Resize|Mutation)Observer\b` (ts) [13]
 - **S14** interdit — A : `\bvar\s+[\w$]` + `\bXMLHttpRequest\b` + `\beval\(` (ts) [0]
 - **S15** présence des deux, dans `cm/index.html` — M1 : `<link[^>]+rel="manifest"` [1] ; M2 : `<meta[^>]+name="theme-color"` [2]
-- **S16** remplacement — M : `<dialog\b` (tsx) [2] ; A : `aria-modal=` (tsx) [4]
-- **S17** majorité — M : `@container\b` (css) [1] ; A : `@media[^{]*width` (css) [147]
+- **S16** remplacement — M : `<dialog\b` (tsx) [3] ; A : `aria-modal=` (tsx) [4]
+- **S17** majorité — M : `@container\b` (css) [2] ; A : `@media[^{]*width` (css) [150]
 - **S18** remplacement — M : `:has\(` (css) [7] ; A : `document\.(?:body|documentElement)\.style\.[a-zA-Z]+\s*=(?!=)` (ts) [4]
-- **S19** remplacement — M : `(?<![-\w])scrollbar-(?:width|color|gutter)\s*:` (css) [15] ; A : `::-webkit-scrollbar` compté hors des blocs dont l'en-tête commence par `@supports not (scrollbar-color` (css) [14]
-- **S20** remplacement — M : `\bIntl\.` (ts) [9] ; A : `getMonth\(\)\s*\+\s*1` (ts) [5]
-- **S21** majorité — M : `(?<![-\w])(?:(?:margin|padding|border|inset)-inline-(?:start|end)|inset-inline|border-(?:start|end)-(?:start|end)-radius)\b|text-align\s*:\s*(?:start|end)\b|float\s*:\s*inline-` (css) [0] ; A : `(?<![-\w])(?:left|right|margin-left|margin-right|padding-left|padding-right|border-left|border-right)(?:-[a-z]+)?\s*:|text-align\s*:\s*(?:left|right)\b|float\s*:\s*(?:left|right)\b` (css) [267]
-- **S22** présence — M : nombre de blocs `{` ouverts à l'intérieur d'une règle de style (un bloc dont l'en-tête ne commence pas par `@`), à n'importe quelle profondeur ; en-tête = texte depuis le dernier `{`, `}` ou `;` (css) [0]
-- **S23** présence — M : `@layer\b` (css) [0]
+- **S19** remplacement — M : `(?<![-\w])scrollbar-(?:width|color|gutter)\s*:` (css) [31] ; A : `::-webkit-scrollbar` compté hors des blocs dont l'en-tête commence par `@supports not (scrollbar-color` (css) [0]
+- **S20** remplacement — M : `\bIntl\.` (ts) [12] ; A : `getMonth\(\)\s*\+\s*1` (ts) [0]
+- **S21** majorité — M : `(?<![-\w])(?:(?:margin|padding|border|inset)-inline-(?:start|end)|inset-inline|border-(?:start|end)-(?:start|end)-radius)\b|text-align\s*:\s*(?:start|end)\b|float\s*:\s*inline-` (css) [150] ; A : `(?<![-\w])(?:left|right|margin-left|margin-right|padding-left|padding-right|border-left|border-right)(?:-[a-z]+)?\s*:|text-align\s*:\s*(?:left|right)\b|float\s*:\s*(?:left|right)\b` (css) [124]
+- **S22** présence — M : nombre de blocs `{` ouverts à l'intérieur d'une règle de style (un bloc dont l'en-tête ne commence pas par `@`), à n'importe quelle profondeur ; en-tête = texte depuis le dernier `{`, `}` ou `;` (css) [26]
+- **S23** présence — M : `@layer\b` (css) [3]
 - **S24** présence — M : `\bpopover(?:Target)?(?=[\s=>/])` (tsx) [0] ; à titre d'information (sans effet sur l'état), panneaux non modaux maison = compte de `role=["']dialog["']` (tsx) moins compte de `aria-modal=` (tsx) [3]
 - **S25** présence — M : `anchor-name\s*:|position-anchor\s*:|position-area\s*:|\banchor\(` (css) [0]
 - **S26** présence — M : `startViewTransition` (ts) + `view-transition` (css) [0]
 - **S27** présence — M : `@starting-style\b` (css) [0]
-- **S28** présence — M : `text-wrap(?:-style)?\s*:\s*(?:balance|pretty)` (css) [0]
-- **S29** présence — M : `fetchPriority=` (tsx) [0]
-- **S30** remplacement — M : `:user-invalid` (css) [0] ; A : `(?<!user-):invalid\b` (css) [0]
-- **S31** présence — M : `light-dark\(` (css) [0]
+- **S28** présence — M : `text-wrap(?:-style)?\s*:\s*(?:balance|pretty)` (css) [4]
+- **S29** présence — M : `fetchPriority=` (tsx) [2]
+- **S30** remplacement — M : `:user-invalid` (css) [2] ; A : `(?<!user-):invalid\b` (css) [0]
+- **S31** présence — M : `light-dark\(` (css) [13]
 
 Une mesure ne remplace pas la relecture : la colonne « vérification » dit ce que la review contrôle en plus (bonne
 balise, repli présent, usage justifié).
@@ -427,7 +427,32 @@ où il y est (`backdrop-filter`, `background-clip: text`, `field-sizing`) ; `cli
 
 Formes de `@supports` acceptées par la règle : une condition par fonction utilisée, par exemple
 `@supports (anchor-name: --a) and (position-anchor: --a) and (top: anchor(bottom))`, `@supports selector(:popover-open)`,
-`@supports (color: light-dark(#000, #fff))`.
+`@supports (color: light-dark(#000, #fff))`, `@supports (text-wrap-style: balance)` et
+`@supports (text-wrap-style: pretty)` (la condition teste la propriété que le bloc déclare : `@supports (text-wrap: …)`
+autour de `text-wrap-style` reste signalé).
+
+Barre de défilement cachée (S19) : `scrollbar-width: none` dans la règle, et le repli des moteurs qui ne connaissent pas
+les propriétés standard dans `@supports not (scrollbar-color: auto) { X::-webkit-scrollbar { display: none } }`, au
+premier niveau du fichier ou dans un `@media`, jamais imbriqué dans une règle de style (erreur d'analyse du lint). Hors
+de ce repli, `::-webkit-scrollbar` compte dans la mesure A de S19 (§4.2).
+
+### 8.7 bis Couches CSS et champs invalides (site)
+
+Ordre des couches (S23) : celui de leur première mention dans tout le CSS de la page, dans l'ordre de chargement des
+fichiers. `@layer reset, base;` en tête de `cm/src/styles.css` ne le fixe que si aucun fichier chargé plus tôt (comme
+`admin.css`) ne nomme une couche : on n'en nomme aucune ailleurs, une couche nouvelle s'ajoute à cette déclaration.
+Toute règle hors couche, même un sélecteur d'élément ou `:where()`, l'emporte sur les règles de `reset` et `base`, quelle
+que soit leur spécificité (déclarations sans `!important`).
+
+Champs invalides (S30) : `.input:user-invalid:not([aria-invalid]), .textarea:user-invalid:not([aria-invalid])` prend la
+bordure `--danger`. La règle tient si chaque champ suit ces conventions :
+
+- un champ validé en JS porte toujours `aria-invalid`, sous forme de booléen (`aria-invalid={!!err}`) : l'attribut est
+  présent même sans erreur, ce qui sort le champ de cette règle ;
+- un champ que l'app borne elle-même (aucune valeur refusée) porte `aria-invalid={false}` ;
+- un champ vidé par le code après une interaction est remis à zéro : `form.reset()` si le formulaire n'a aucun autre
+  champ non contrôlé, sinon une `key` qui remonte le champ ;
+- jamais `:invalid` nu.
 
 ### 8.8 Erreur dans `cm/src/core`
 
