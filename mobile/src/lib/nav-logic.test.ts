@@ -1,12 +1,12 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readdirSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import {
   activeHref, appBar, appTarget, avatarBadge, BADGE_KEYS, barApp, drivePromptHere, hasScreenBelow, hrefMove, isTabHref, launcherDot, launcherRowA11y,
   launcherTileA11y, launchHome, launchNeutral, meItems, notifMove, openedForUser, openHref, openingTarget, opensInTab, reachableTabs, SCOPED_TABS, TAB_NAMES,
-  tabA11y, tabUnder, type Phrase,
+  tabA11y, tabBackTitle, TAB_TITLES, tabUnder, type Phrase,
 } from './nav-logic.ts'
-import { DEFAULT_APPS_PREFS, launcherApps, type AppsPrefs } from '../core/apps.ts'
+import { APPS, DEFAULT_APPS_PREFS, launcherApps, type AppsPrefs } from '../core/apps.ts'
 import APPS_EN from '../i18n/en/apps.ts'
 
 test('pastille de l’avatar : seulement un point pour les nouveautés, jamais ce que la cloche montre déjà', () => {
@@ -343,6 +343,26 @@ test('notification touchée : comme une adresse, sauf sur le compositeur, qui ne
   assert.equal(notifMove('/chain', ['chain', '[id]']), 'dismissTo')
   for (const href of ['/comments', '/drafts', '/clip', '/clip/4']) assert.equal(notifMove(href, ['new']), 'push', href)
   assert.equal(notifMove('/comments', []), 'dismissTo')
+})
+
+test('flèche d’un écran posé : titre de l’onglet affiché dessous, « Retour » sans onglet connu, jamais « (tabs) »', () => {
+  const expected: Record<string, string> = {
+    index: 'Planning', stats: 'Stats', publish: 'Planifier', drafts: 'Brouillons', clip: APPS.clip.name, chain: APPS.chain.name,
+    inbox: 'Boîte', comments: 'Boîte', keyword: 'Mots‑clés', messages: 'Messages', assistant: 'Assistant', library: 'Bibliothèque',
+  }
+  assert.deepEqual(sorted(Object.keys(expected)), sorted([...TAB_NAMES]))
+  for (const name of TAB_NAMES) assert.equal(tabBackTitle(name), expected[name], name)
+  for (const name of [undefined, '', '(tabs)', 'settings', 'toString', 'constructor']) assert.equal(tabBackTitle(name), 'Retour', String(name))
+})
+
+test('flèche d’un écran posé : mêmes titres que les onglets de app/(tabs)/_layout.tsx', () => {
+  const src = readFileSync(new URL('../app/(tabs)/_layout.tsx', import.meta.url), 'utf8')
+  const declared = new Map<string, string>()
+  for (const m of src.matchAll(/<Tabs\.Screen name="([^"]+)" options=\{\{ title: (?:t\('([^']+)'\)|APPS\.(\w+)\.name)/g)) {
+    declared.set(m[1], m[2] ?? APPS[m[3] as keyof typeof APPS].name)
+  }
+  assert.deepEqual(sorted([...declared.keys()]), sorted([...TAB_NAMES]))
+  for (const [name, title] of declared) assert.equal(TAB_TITLES[name as keyof typeof TAB_TITLES], title, name)
 })
 
 test("onglet sous un écran posé : celui du groupe (tabs) juste sous l'écran de cette clé, rien sous un autre écran ni seul dans la pile", () => {

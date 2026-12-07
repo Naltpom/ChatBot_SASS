@@ -11,17 +11,9 @@ const en: Record<string, string> = {
   'Tester la clé': 'Test the key',
   'Clé valide : {name} répond.': 'Valid key: {name} answers.',
   'Clé refusée.': 'Key rejected.',
-  'Modèle : sélection des meilleurs moments': 'Model: best moments selection',
   'Lit toute la transcription : la qualité compte, Opus par défaut.': 'Reads the whole transcript: quality matters, Opus by default.',
-  'Modèle : idées de consignes et textes par plateforme': 'Model: instruction ideas and per-platform texts',
-  'Petites tâches (titre, description, légendes) : Haiku suffit et coûte ~40 fois moins.':
-    'Small tasks (title, description, captions): Haiku is enough and costs ~40 times less.',
-  'Modèle : montage par calques': 'Model: layer editing',
   'Regarde 5 images de chaque moment et place les calques (tête, jeu, objet suivi) : Sonnet par défaut.':
     'Looks at 5 frames of each moment and places the layers (face, game, tracked object): Sonnet by default.',
-  'Modèle : réglages choisis par l’IA, relecture et miniature': 'Model: settings picked by the AI, review and thumbnail',
-  'Regarde des images de la vidéo et des clips rendus (« Clips + montage ») : Sonnet par défaut.':
-    'Looks at frames of the video and of the rendered clips (“Clips + editing”): Sonnet by default.',
   'Montage par l’IA pour chaque moment': 'AI editing for each moment',
   'Les moments arrivent déjà montés en calques (modifiables dans le studio). Un appel par moment.':
     'Moments arrive already edited in layers (editable in the studio). One call per moment.',
@@ -49,10 +41,7 @@ const en: Record<string, string> = {
   'Zones approximatives (les applis les changent de temps en temps). Réglable aussi clip par clip dans le studio.':
     'Approximate zones (the apps change them from time to time). Also adjustable clip by clip in the studio.',
 
-  'Transcription (Whisper)': 'Transcription (Whisper)',
   'Modèle': 'Model',
-  'Sur le processeur du serveur : « base » transcrit ~15 fois plus vite que le temps réel, « small » ~4 fois.':
-    'On the server’s processor: “base” transcribes ~15 times faster than real time, “small” ~4 times.',
   'Détection automatique': 'Automatic detection',
   'Anglais': 'English',
   'Espagnol': 'Spanish',
@@ -63,16 +52,12 @@ const en: Record<string, string> = {
   'De 1 à {max} minutes.': 'From 1 to {max} minutes.',
   'Durée entre 1 et {max} minutes.': 'Length between 1 and {max} minutes.',
 
-  'Dépenses IA (API Anthropic)': 'AI spending (Anthropic API)',
   'Aucun appel à Claude pour l’instant.': 'No call to Claude yet.',
   'Total': 'Total',
   'Dépenses des 30 derniers jours': 'Spending over the last 30 days',
   'Estimation aux prix publics de l’API (entrée, sortie, cache) ; la facture Anthropic fait foi.':
     'Estimate at the public API prices (input, output, cache); the Anthropic invoice prevails.',
 
-  'Relais par mon PC': 'Relay through my PC',
-  'YouTube refuse ce serveur mais pas la connexion de votre PC : quand il bloque, le PC (serveur de voix allumé) télécharge la vidéo, puis Clip Maker la récupère. Jeton : « python3 scripts/relais_video.py jeton » sur le PC.':
-    'YouTube refuses this server but not your PC’s connection: when it blocks, the PC (voice server running) downloads the video, then Clip Maker fetches it. Token: “python3 scripts/relais_video.py jeton” on the PC.',
   'Relais configuré': 'Relay set up',
   'Relais non configuré': 'Relay not set up',
   'Adresse du PC': 'PC address',
@@ -119,20 +104,16 @@ const en: Record<string, string> = {
   'Pour chaque personne à qui l’app Clip est ouverte sans être admin de CM (Administration → Utilisateurs). Les admins n’ont aucune limite.':
     'For each person the Clip app is open to without being a CM admin (Administration → Users). Admins have no limits.',
   'Un nombre entier de {min} à {max}.': 'A whole number from {min} to {max}.',
-  // Chaînes Twitch (TwitchSection.tsx, libellés de core/twitch.ts)
+  // Récupération des streams Twitch (TwitchSection.tsx, libellés de core/twitch.ts)
   'Twitch': 'Twitch',
-  'Connectez votre chaîne Twitch : Clip Maker pourra lire ses clips et ses streams. La connexion se retire à tout moment.':
-    'Connect your Twitch channel: Clip Maker will be able to read its clips and streams. You can remove the connection at any time.',
+  'Récupération des nouveaux streams de chaque chaîne connectée et place prise par leurs copies sur le serveur.':
+    'Fetching of new streams for each connected channel and space used by their copies on the server.',
+  'Aucune chaîne Twitch connectée : connectez-en une dans Mes réseaux pour récupérer ses streams.':
+    'No Twitch channel connected: connect one in My networks to fetch its streams.',
+  'Gérer les chaînes dans Mes réseaux': 'Manage channels in My networks',
   'Aucune chaîne Twitch connectée.': 'No Twitch channel connected.',
   'Chaînes Twitch connectées': 'Connected Twitch channels',
   'Connecter Twitch': 'Connect Twitch',
-  'Adresse de connexion Twitch inattendue.': 'Unexpected Twitch sign-in address.',
-  'Déconnecter {name} ?': 'Disconnect {name}?',
-  'Déconnecter {name}': 'Disconnect {name}',
-  'Clip Maker ne pourra plus lire ses clips ni ses streams. L’autorisation est aussi retirée chez Twitch.':
-    'Clip Maker will no longer be able to read its clips or streams. The authorization is also removed on Twitch.',
-  'Déconnecter': 'Disconnect',
-  'Chaîne Twitch déconnectée.': 'Twitch channel disconnected.',
   'Connectée': 'Connected',
   'La connexion Twitch n’est pas encore disponible.': 'Twitch connection is not available yet.',
   'Trop de tentatives de connexion Twitch : réessayez dans une heure.': 'Too many Twitch connection attempts: try again in an hour.',
@@ -144,5 +125,57 @@ const en: Record<string, string> = {
   'L’autorisation Twitch a expiré ou a été retirée : reconnectez la chaîne.': 'The Twitch authorization expired or was removed: reconnect the channel.',
   'Trop de requêtes vers Twitch. Réessayez dans quelques minutes.': 'Too many requests to Twitch. Try again in a few minutes.',
   'Twitch ne répond pas pour le moment. Réessayez dans quelques minutes.': 'Twitch is not responding right now. Try again in a few minutes.',
+  'Place prise par les copies des streams': 'Space used by stream copies',
+  'Récupérer les nouveaux streams': 'Fetch new streams',
+  'La récupération automatique des streams est réservée aux admins de CM. Les clips et les passages restent utilisables.':
+    'Automatic stream fetching is reserved for CM admins. Clips and stream sections remain available.',
+  'Copies des streams : {used} sur {max}, gardées {days} jours.': 'Stream copies: {used} of {max}, kept {days} days.',
+  'Aucune copie de stream': 'No stream copies',
+  '{n} copies de streams ({size})': '{n} stream copies ({size})',
+  '1 copie de stream ({size})': '1 stream copy ({size})',
+  '1 point à régler': '1 thing to fix',
+  '1 projet par jour': '1 project per day',
+  'Aucune dépense': 'No spending',
+  'Clé Anthropic et modèles': 'Anthropic key and models',
+  'Clé Anthropic nécessaire': 'Anthropic key needed',
+  'Clé Anthropic à ajouter : sans elle, les moments sont choisis aux pics d’audience, sans IA.': 'Anthropic key to add: without it, moments are picked at audience peaks, without AI.',
+  'Clé ajoutée': 'Key added',
+  'Clé à ajouter': 'Key to add',
+  'Configuré': 'Set up',
+  'Cookies et proxy': 'Cookies and proxy',
+  'Copies des streams presque pleines : {used} sur {max}.': 'Stream copies almost full: {used} of {max}.',
+  'Disque du serveur presque plein : {n} Go libres.': 'Server disk almost full: {n} GB free.',
+  'Découpage': 'Cutting',
+  'Dépenses IA': 'AI spending',
+  'Hors des zones des applis': 'Clear of app zones',
+  'Idées de consignes et textes par plateforme': 'Instruction ideas and texts per platform',
+  'Intelligence artificielle': 'Artificial intelligence',
+  'Ni cookies ni proxy': 'No cookies or proxy',
+  'Non configuré': 'Not set up',
+  'Outils du serveur': 'Server tools',
+  'Outils manquants': 'Missing tools',
+  'Outils manquants sur le serveur : reconstruisez l’image de l’API.': 'Tools missing on the server: rebuild the API image.',
+  'Petites tâches (titre, description, légendes) : Haiku suffit et coûte environ 40 fois moins.': 'Small tasks (title, description, captions): Haiku is enough and costs about 40 times less.',
+  'Prix en dollars par million de jetons : entrée / sortie.': 'Price in dollars per million tokens: input / output.',
+  'Prêt': 'Ready',
+  'Regarde des images de la vidéo et des clips rendus : Sonnet par défaut.': 'Looks at frames of the video and rendered clips: Sonnet by default.',
+  'Relais par le PC': 'Relay through the PC',
+  'Réglages choisis par l’IA, relecture et miniature': 'Settings chosen by AI, review and thumbnail',
+  'Sources': 'Sources',
+  'Sous l’interface de {platforms}': 'Under the {platforms} interface',
+  'Sur le processeur du serveur : « base » transcrit environ 15 fois plus vite que le temps réel, « small » environ 4 fois.': 'On the server’s CPU: “base” transcribes about 15 times faster than real time, “small” about 4 times.',
+  'Sélection des meilleurs moments': 'Picking the best moments',
+  'Toujours par le PC': 'Always through the PC',
+  'Valeurs proposées à chaque nouveau projet ; modifiables au lancement.': 'Values offered for each new project; can be changed at launch.',
+  'Whisper écrit ce qui se dit dans la vidéo, mot à mot et minuté.': 'Whisper writes down what is said in the video, word by word and timed.',
+  'YouTube peut refuser le serveur : ajoutez des cookies, un proxy ou le relais du PC.': 'YouTube may refuse the server: add cookies, a proxy or the PC relay.',
+  '{n} Go libres': '{n} GB free',
+  '{n} min au plus': '{n} min at most',
+  '{n} min par jour': '{n} min per day',
+  '{n} points à régler': '{n} things to fix',
+  '{n} projets par jour': '{n} projects per day',
+  '{used} sur {max}': '{used} of {max}',
+  'Cookies': 'Cookies',
+  'YouTube refuse souvent ce serveur, mais pas la connexion de votre PC : quand il bloque, le PC (serveur de voix allumé) télécharge la vidéo, puis Clip Maker la récupère. Le jeton s’affiche sur le PC avec « python3 scripts/relais_video.py jeton ».': 'YouTube often refuses this server, but not your PC’s connection: when it blocks, the PC (voice server running) downloads the video, then Clip Maker fetches it. The PC shows the token with “python3 scripts/relais_video.py jeton”.',
 }
 export default en

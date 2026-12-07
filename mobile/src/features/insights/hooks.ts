@@ -1,11 +1,12 @@
 // Petits outils partagés des écrans Commentaires, Stats, Vidéos, Fiche vidéo.
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import * as WebBrowser from 'expo-web-browser'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Linking } from 'react-native'
 import type { Order, Page, Scope } from '../../lib/api'
 import { useLoad, useSession } from '../../lib/session'
 import { t } from '../../lib/i18n'
+import { useChanged } from '../../lib/hooks'
 
 /** Valeur recopiée après `ms` sans changement (recherche envoyée à l'API). */
 export function useDebounced<T>(value: T, ms = 300): T {
@@ -36,25 +37,22 @@ export type ListState<S extends string> = ReturnType<typeof useListState<S>>
 export function usePages<T>(load: (scope: Scope, cursor: string | null) => Promise<Page<T>>, deps: unknown[], key: string) {
   const { scope } = useSession()
   const first = useLoad(s => load(s, null), deps, key)
-  const [extra, setExtra] = useState<T[]>([])
-  const [next, setNext] = useState<string | null>(null)
-  const [busy, setBusy] = useState(false)
+  const [pages, setPages] = useState<{ of: Page<T> | null; gen: number; extra: T[]; next: string | null; busy: boolean }>(() => ({ of: first.data, gen: 0, extra: [], next: first.data?.next ?? null, busy: false }))
   const [refreshing, setRefreshing] = useState(false)
-  const gen = useRef(0)
   const depsKey = JSON.stringify(deps)
-  useEffect(() => { gen.current++; setExtra([]); setNext(first.data?.next ?? null); setBusy(false) }, [first.data])
-  useEffect(() => { if (!first.loading) setRefreshing(false) }, [first.loading])
+  if (pages.of !== first.data) setPages({ of: first.data, gen: pages.gen + 1, extra: [], next: first.data?.next ?? null, busy: false })
+  const loadingChanged = useChanged(first.loading)
+  if (loadingChanged && !first.loading) setRefreshing(false)
+  const { gen, next, busy } = pages
   const more = useCallback(async () => {
     if (!next || busy) return
-    const g = gen.current
-    setBusy(true)
+    setPages(s => (s.gen === gen ? { ...s, busy: true } : s))
     try {
       const p = await load(scope, next)
-      if (g !== gen.current) return
-      setExtra(m => [...m, ...p.items]); setNext(p.next)
-    } catch { if (g === gen.current) setNext(null) } finally { if (g === gen.current) setBusy(false) }
-  }, [next, busy, scope, depsKey]) // eslint-disable-line react-hooks/exhaustive-deps -- hook générique : load, recréée par l'appelant à chaque rendu, est représentée par les deps qu'il fournit
-  const items = first.data ? [...first.data.items, ...extra] : null
+      setPages(s => (s.gen === gen ? { ...s, extra: [...s.extra, ...p.items], next: p.next, busy: false } : s))
+    } catch { setPages(s => (s.gen === gen ? { ...s, next: null, busy: false } : s)) }
+  }, [gen, next, busy, scope, depsKey]) // eslint-disable-line react-hooks/exhaustive-deps -- hook générique : load, recréée par l'appelant à chaque rendu, est représentée par les deps qu'il fournit
+  const items = first.data ? [...first.data.items, ...pages.extra] : null
   const reload = () => { setRefreshing(true); first.reload() }
   return { items, next, busy, more, reload, refreshing, error: first.error, loading: first.loading }
 }

@@ -10,6 +10,7 @@ import type { ManagedGroup } from '../api/partage'
 import { SearchBox } from '../components/list'
 import { Avatar, Icon, Msg, Seg, Sheet } from '../components/ui'
 import { useSession } from '../session'
+import { useChangedOrMount } from '../hooks'
 import { t } from '../i18n'
 import { reconnectShow } from '../api/podcasts'
 import { accountKey, connectsByForm, groupAddReport, groupChoices, newGroupOrg, splitForGroup } from './accounts-logic'
@@ -145,15 +146,22 @@ export function ReconnectPanel({ queue, accounts, hint, onChange, onStop, onRelo
       window.location.assign(r.authorize_url)
     } catch (e) { setErr((e as Error).message); onChange(recordFailure(q, Date.now())); setBusy(false) }
   }
+  const latestGo = useRef<(() => Promise<void>) | null>(null)
+  useLayoutEffect(() => { latestGo.current = auto ? go : null })
   // Après un compte réussi ou passé : le suivant s'ouvre au bout de quelques secondes.
   const key = item ? itemKey(item) : ''
+  const countdownChanged = useChangedOrMount(auto, key)
+  if (countdownChanged) setSecs(auto ? AUTO_DELAY : null)
   useEffect(() => {
-    if (!auto) { setSecs(null); return }
-    setSecs(AUTO_DELAY)
-    const id = window.setInterval(() => setSecs(s => (s == null ? s : s - 1)), 1000)
+    if (!auto) return
+    let left = AUTO_DELAY
+    const id = window.setInterval(() => {
+      left -= 1
+      setSecs(left)
+      if (left === 0) latestGo.current?.()
+    }, 1000)
     return () => window.clearInterval(id)
   }, [auto, key])
-  useEffect(() => { if (auto && secs === 0) go() }, [secs]) // eslint-disable-line react-hooks/exhaustive-deps -- seule la fin du compte à rebours lance le compte suivant ; auto et go (recréée à chaque rendu, elle lit la file dans latest) sont lus à ce moment
   // Retour arrière depuis la page de la plateforme, page restaurée telle quelle par le navigateur (cache « précédent ») :
   // les boutons ne doivent pas rester bloqués sur « en cours ».
   useEffect(() => {

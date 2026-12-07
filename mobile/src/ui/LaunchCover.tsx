@@ -3,7 +3,11 @@
 // reste jusqu'à ce que l'app soit prête, puis disparaît en fondu.
 import * as SplashScreen from 'expo-splash-screen'
 import { useEffect, useState } from 'react'
-import { Animated, Easing, StyleSheet } from 'react-native'
+import { StyleSheet } from 'react-native'
+import Animated, {
+  cancelAnimation, Easing, interpolate, ReduceMotion, useAnimatedStyle, useSharedValue, withRepeat, withSequence, withTiming,
+} from 'react-native-reanimated'
+import { scheduleOnRN } from 'react-native-worklets'
 import { Logo } from './Logo'
 import { useTheme } from './theme'
 import { t } from '../lib/i18n'
@@ -21,26 +25,28 @@ export function launchDone() {
 export function LaunchCover() {
   const { c, loaded } = useTheme()
   const [gone, setGone] = useState(done)
-  const [fade] = useState(() => new Animated.Value(1))
-  const [pulse] = useState(() => new Animated.Value(0))
+  const fade = useSharedValue(1)
+  const pulse = useSharedValue(0)
+  const coverStyle = useAnimatedStyle(() => ({ opacity: fade.get() }))
+  const logoStyle = useAnimatedStyle(() => ({ transform: [{ scale: interpolate(pulse.get(), [0, 1], [1, 1.05]) }] }))
   // Couleur connue : l'écran natif part, on prend le relais.
   useEffect(() => { if (loaded) SplashScreen.hideAsync().catch(() => {}) }, [loaded])
   useEffect(() => {
-    const loop = Animated.loop(Animated.sequence([
-      Animated.timing(pulse, { toValue: 1, duration: 700, easing: Easing.inOut(Easing.quad), useNativeDriver: true }),
-      Animated.timing(pulse, { toValue: 0, duration: 700, easing: Easing.inOut(Easing.quad), useNativeDriver: true }),
-    ]))
-    loop.start()
-    const out = () => Animated.timing(fade, { toValue: 0, duration: 260, easing: Easing.out(Easing.quad), useNativeDriver: true }).start(() => setGone(true))
+    const half = { duration: 700, easing: Easing.inOut(Easing.quad), reduceMotion: ReduceMotion.Never }
+    pulse.set(withRepeat(withSequence(ReduceMotion.Never, withTiming(1, half), withTiming(0, half)), -1, false, undefined, ReduceMotion.Never))
+    const out = () => fade.set(withTiming(0, { duration: 260, easing: Easing.out(Easing.quad), reduceMotion: ReduceMotion.Never }, () => {
+      cancelAnimation(pulse)
+      scheduleOnRN(setGone, true)
+    }))
     if (done) out()
     listeners.add(out)
-    return () => { loop.stop(); listeners.delete(out) }
+    return () => { cancelAnimation(pulse); cancelAnimation(fade); listeners.delete(out) }
   }, [fade, pulse])
   if (gone || !loaded) return null
   return (
     <Animated.View pointerEvents="none" accessibilityLabel={t('Chargement de Chapote CM')}
-      style={[StyleSheet.absoluteFill, { backgroundColor: c.bg, alignItems: 'center', justifyContent: 'center', opacity: fade }]}>
-      <Animated.View style={{ transform: [{ scale: pulse.interpolate({ inputRange: [0, 1], outputRange: [1, 1.05] }) }] }}>
+      style={[StyleSheet.absoluteFill, { backgroundColor: c.bg, alignItems: 'center', justifyContent: 'center' }, coverStyle]}>
+      <Animated.View style={logoStyle}>
         <Logo size={96} bg={c.logo} />
       </Animated.View>
     </Animated.View>

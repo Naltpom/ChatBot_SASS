@@ -38,6 +38,12 @@ export default function OAuthReturn() {
   const [claim, setClaim] = useState<string | null>(null)
   const [queued, setQueued] = useState<string | null>(null)
   const once = useRef(false)
+  const { code, state, error } = q
+  const urlErr = error || !code || !state
+    ? error === 'access_denied' ? t('Vous avez refusé l’accès : aucun compte n’a été connecté.')
+      : t('Connexion {plateforme} interrompue ({raison}).', { plateforme: LABEL(p), raison: q.error_description || error || t('réponse incomplète') })
+    : null
+  const shownErr = err ?? (me ? urlErr : null)
 
   const back = () => (router.canGoBack() ? router.back() : router.replace('/'))
   const openOnWeb = async () => {
@@ -53,13 +59,10 @@ export default function OAuthReturn() {
     if (once.current || !me) return
     once.current = true
     try { Promise.resolve(WebBrowser.dismissBrowser() as unknown).catch(() => {}) } catch { /* pas de navigateur ouvert */ }
-    const { code, state, error } = q
     const failed = () => { if (p !== 'drive') loadQueue().then(qq => (qq && !finished(qq) ? saveQueue(recordFailure(qq, Date.now())) : undefined)) }
-    if (error || !code || !state) {
+    if (urlErr) {
       failed()
       if (p !== 'drive') connexionEchec(p, error === 'access_denied' ? 'refus' : error ? 'interrompue' : 'reponse_incomplete')
-      setErr(error === 'access_denied' ? t('Vous avez refusé l’accès : aucun compte n’a été connecté.')
-        : t('Connexion {plateforme} interrompue ({raison}).', { plateforme: LABEL(p), raison: q.error_description || error || t('réponse incomplète') }))
       return
     }
     const c = stateClaims(state)
@@ -101,10 +104,10 @@ export default function OAuthReturn() {
     <Screen>
       <View style={{ gap: space.sm, paddingTop: space.lg }}>
         <H1>{t('Connexion {plateforme}', { plateforme: LABEL(p) })}</H1>
-        {!err && !done ? <Row><ActivityIndicator /><Txt muted>{t('Connexion du compte…')}</Txt></Row> : null}
+        {!shownErr && !done ? <Row><ActivityIndicator /><Txt muted>{t('Connexion du compte…')}</Txt></Row> : null}
       </View>
       {done ? <Msg kind="ok">{queued || (p === 'drive' ? t('Google Drive connecté.') : t('Compte {plateforme} connecté.', { plateforme: LABEL(p) }))}</Msg> : null}
-      {err ? <Msg kind="err">{err}</Msg> : null}
+      {shownErr ? <Msg kind="err">{shownErr}</Msg> : null}
       {asked ? <Msg kind="ok">{asked}</Msg> : null}
       {claim ? (
         <View style={{ gap: space.sm }}>
@@ -112,7 +115,7 @@ export default function OAuthReturn() {
           <Button kind="primary" title={t('Demander ce compte')} onPress={askOwner} />
         </View>
       ) : null}
-      {done || err || asked ? <Button kind={done ? 'primary' : 'ghost'} title={t('Continuer')} onPress={back} /> : null}
+      {done || shownErr || asked ? <Button kind={done ? 'primary' : 'ghost'} title={t('Continuer')} onPress={back} /> : null}
     </Screen>
   )
 }

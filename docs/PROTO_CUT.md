@@ -97,6 +97,35 @@ Code : `api/src/protocut/router.py` (dépendances `clip_person`, `relay_person`,
   `instructions`, `sub_bottom`, `sub_side`, `hook_top`, `max_source_min`) : ni clé ni indice, ni modèles de Claude,
   ni relais du PC, ni limites `guest_*`. Le modèle de Claude d'un invité est toujours celui des réglages.
 - `GET /status` : `{tools, ready}` pour un invité ; `disk` et `dir` en plus pour un admin.
+- **Plan de cadrage gardé sur le clip** (`clip.frame_plan`, rendu par `GET /jobs/{id}` avec le clip) : le cadrage
+  réellement rendu, pour montrer sur la vidéo d'origine ce que le clip garde.
+  ```
+  frame_plan = {
+    "source": {"w": int, "h": int},           # taille de la source (rotation appliquée)
+    "kind": "crop" | "whole" | "compose",
+    "shots": [[t, x], ...],                   # "crop" seulement
+    "fixed_size": true,                       # "compose" seulement, si le repli taille fixe a servi
+    "kept": [[a, b], ...],                    # seulement avec des coupes actives
+    "settings": {"start", "end", "layout", "crop_x", "target", "composition", "derush", "cuts"}
+  }
+  ```
+  - `kind` : « crop » = recadrage 9:16 (Visage, Qui parle et son repli sur Visage, Cible, Fixe, Gauche, Centre,
+    Droite) ; « whole » = vidéo entière sur fond flou (Flou, ou source verticale ou presque, largeur / hauteur < 0,75,
+    quel que soit le cadrage hors calques) ; « compose » = calques (`clip.composition` : zones et suivi sont dans le
+    clip).
+  - `shots` : la liste passée telle quelle à `reframe.crop_filter`, plans en escalier : `t` en secondes depuis
+    `start`, temps de la source (le plan `i` vaut de `t[i]` jusqu'au `t` suivant, le dernier jusqu'à la fin), `x` =
+    centre du cadre en part de la largeur de la source ; cadre de la hauteur entière de la source, au rapport 9:16.
+  - `fixed_size` : ffmpeg a refusé le zoompan d'un calque à taille suivie, le clip a été rendu avec `follow_size`
+    faux sur tous les calques.
+  - `kept` : passages gardés du dérush, ceux du rendu (`cut_timeline`, bords calés sur les images), secondes absolues
+    de la source ; absent sans coupe active.
+  - Ordre du rendu : recadrage sur la source, puis passages coupés retirés. Instant `t` du clip.mp4 → instant de la
+    source : `cuts.to_source(t, kept)` avec `kept`, sinon `start + t`.
+  - `settings` : les huit réglages de cadrage du clip au moment du rendu (avant le repli taille fixe), absents à
+    `null`. Le plan ne vaut pour le clip en cours que si ces huit valeurs sont égales aux siennes.
+  - Retiré au début de tout nouveau rendu du clip (comme `speaker_plan`) : un rendu en erreur n'en a pas. Un clip
+    rendu sans ce champ n'a pas de plan : l'éditeur retombe sur le cadre calculé d'après le clip.
 - Erreurs à afficher telles quelles (`detail.message`) et à reconnaître par `detail.code` : `clip_off` (403),
   `clip_relay_off` (403), `admin_only` (403, réglages, essais et dépenses), `clip_quota` (429). Un autre 403 sur ces
   routes réservées = 2FA de l'administration.
@@ -197,24 +226,70 @@ Absente ou fausse : comportement inchangé (réglages envoyés respectés, aucun
   3 images de la source prises dans chaque clip (`proxy.mp4`) ; Claude regarde ce qui est affiché (texte incrusté,
   sous-titres d'origine, score, chat, logos, jeu, visages) et décide par clip. Échec de l'appel : réglages par défaut,
   le projet continue. Ce qu'il a vu d'affiché est gardé dans `analysis.screen` et passé au montage avec le suivi décidé.
-- **`clip.ai_settings`** : `{duration, style, sub_bottom, hook_top, framing, tracking}`, chacun `{value, reason}` (raison
-  courte en français) ; un réglage illisible est absent (valeur par défaut). `style` ∈ `karaoke` | `pop` | `sobre` ;
-  `sub_bottom` ∈ [0,19 ; 0,80] et `hook_top` ∈ [0,07 ; 0,30] (parts de la hauteur depuis le haut) ; `framing` ∈
-  `compose` (montage par calques) | `auto` | `center` | `left` | `right` | `blur` ; `tracking` booléen ; `duration` en
-  secondes. Posés sur le clip : `style`, `sub_bottom`, `hook_top`, `layout` (= `framing`, sauf `compose` : `auto`
-  jusqu'à ce que le montage réussisse). Seuls les clips `compose` passent au montage par calques.
+- **`clip.ai_settings`** : `{duration, style, sub_bottom, hook_top, framing, tracking, facecam}`, chacun `{value,
+  reason}` (raison courte en français) ; un réglage illisible est absent (valeur par défaut). `style` ∈ `karaoke` |
+  `pop` | `sobre` ; `sub_bottom` ∈ [0,19 ; 0,80] et `hook_top` ∈ [0,07 ; 0,30] (parts de la hauteur depuis le haut) ;
+  `framing` ∈ `compose` (montage par calques) | `auto` | `center` | `left` | `right` | `blur` ; `tracking` booléen ;
+  `duration` en secondes ; `facecam` = `{value, reason, boxes?}` (voir plus bas). Posés sur le clip : `style`,
+  `sub_bottom`, `hook_top`, `layout` (= `framing`, sauf `compose` : `blur`, la vidéo entière sur fond flou, jusqu'à ce
+  que le montage réussisse ; rien de l'image n'est coupé tant que les calques ne sont pas placés). Seuls les clips
+  `compose` passent au montage par calques.
+- **Facecam sur un écran** (`api/src/protocut/framing.py`) : un recadrage garde une bande verticale de la source ;
+  `auto` suit le plus grand visage, donc la facecam d'un jeu ou d'un logiciel filmé, et ce dont on parle à l'écran
+  sort du cadre. Le signal est vrai si la détection voit une facecam **ou** si Claude le dit (champ `facecam` des
+  réglages, booléen ; réponse sans ce champ lue sans erreur : détection seule ; détection des visages en échec :
+  signal de Claude seul).
+  - **Détection**, sans IA, sur les visages des 3 images déjà prises pour les réglages (`montage.faces`) : petit
+    visage (boîte de `FACECAM_MAX_AREA` = 6 % de l'image au plus) dans un coin (centre à `CORNER_X` = 22 % au plus du
+    bord gauche ou droit, et à `CORNER_Y` = 30 % au plus du bord haut ou bas), au même endroit (`SAME_PLACE` : centres
+    à 5 % au plus en x et en y) sur au moins 2 images sur 3 ; aucun visage plus grand que 6 % sur aucune image. Refus
+    si un autre visage stable (vu au même endroit sur autant d'images) est centré à plus de `OTHER_FACE_GAP` = 20 % de
+    lui en x ou en y : les personnages d'un jeu bougent, les personnes d'un plan large non. Un visage stable plus près
+    est dans la facecam (deux personnes, poster derrière la personne) : `boxes` ne garde que le visage repéré.
+  - **`ai_settings.facecam`** : `{value, reason, boxes?}` ; `boxes` = boîtes `[x, y, w, h]` (parts de l'image) du
+    visage repéré, seulement quand la détection l'a vu ; signal de Claude seul : `{value: true, reason}` ; sans
+    facecam : `{value: false, reason}`.
+  - **Limites** : un personnage de jeu immobile loin de la facecam (plus de `OTHER_FACE_GAP`) compte comme un visage
+    stable et fait refuser la détection ; reste alors le signal de Claude seul. Une personne seule (ou un groupe
+    serré, visages à moins de `OTHER_FACE_GAP` l'un de l'autre) à petit visage près d'un coin dans un plan large peut
+    passer pour une facecam (faux positif) : le clip est monté par calques au lieu d'être recadré (un appel `montage`
+    de plus). Un plan large avec plusieurs personnes éloignées est refusé.
+  - **Garde-fou** : clip facecam avec un cadrage décidé `auto`, `center`, `left` ou `right` → `framing` =
+    `{value: "compose", asked: <valeur de Claude>, reason: <raison du changement>}` ; `blur` et `compose` restent.
+    Sans facecam, la décision de Claude est gardée.
+  - **Montage raté** d'un clip décidé `compose` (et d'un clip sans décision d'un projet `auto_settings`) : cadrage sûr
+    au lieu de garder le cadrage provisoire, jamais `auto`. Facecam : `layout` `compose` avec le modèle `facecam_haut`
+    (tête en haut, jeu en bas ; tête placée sur `boxes`, ou à l'endroit par défaut du modèle, en haut à droite, sans
+    boîtes ; deux personnes dans une même facecam : la tête suit la boîte repérée) ; sinon `blur`. Trace
+    `clip.montage_fallback` = `{layout, template, error}` (`template` null pour `blur`, `error` coupé à 300 caractères) :
+    elle dit ce qu'a fait le dernier passage automatique ; un montage réussi la retire, une modification dans l'éditeur
+    non.
 - **Relecture** (outil de coût `relecture`, modèle `model_review`) : après le rendu de chaque clip (projet complet, clips
-  validés dans l'éditeur ; pas après une retouche à la main), 4 images du `clip.mp4` (sous-titres et accroche compris)
-  et ses réglages : visage coupé, sous-titre sur un visage ou sur du texte affiché, élément important dans les zones des
-  applis, bande ou zone vide, sujet perdu. Un calque dont le suivi est perdu (qualité < 0,3, `layer.track_lost`) est
-  toujours un problème. Problème → une correction au plus (réglages changés : style, `sub_bottom`, `hook_top`, cadrage,
-  calques retirés ; calque au suivi perdu retiré, ou recadrage `auto` s'il était seul), nouveau rendu de ce clip, seconde
-  relecture ; jamais un deuxième nouveau rendu, même après une coupure (`ai_review.pending` pendant la correction).
+  validés dans l'éditeur ; pas après une retouche à la main), 4 images du `clip.mp4` (sous-titres et accroche compris),
+  ses réglages, ce qui y est dit (mots de la transcription gardés par les coupes, recalés sur le temps du clip, une
+  ligne par tranche de 5 s, 4 000 caractères au plus), ce qui est affiché dans la source (`analysis.screen`) et le
+  signal facecam : visage coupé, sous-titre sur un visage ou sur du texte affiché, élément important dans les zones des
+  applis, bande ou zone vide, sujet perdu, sujet hors de l'image (ce dont on parle n'est sur aucune image alors que la
+  source le montre). Un calque dont le suivi est perdu (qualité < 0,3, `layer.track_lost`) est toujours un problème.
+  Problème → une correction au plus (réglages changés : style, `sub_bottom`, `hook_top`, cadrage, calques retirés ;
+  calque au suivi perdu retiré, ou recadrage `auto` s'il était seul (cadrage sûr pour un clip facecam)), nouveau rendu
+  de ce clip, seconde relecture ; jamais un deuxième nouveau rendu, même après une coupure (`ai_review.pending`
+  pendant la correction).
+  - **`topic_offscreen` sur un clip qui reste en recadrage** (`auto`, `center`, `left`, `right`) après la correction
+    de Claude : la correction passe sur les calques du clip s'il en a et n'y est pas déjà (`layout` `compose`), sinon
+    sur le cadrage sûr du montage raté ; sans appel de montage en plus. Un `layout` ou une `composition` que le clip a
+    déjà est retiré de la correction : vide, elle ne lance aucun nouveau rendu (`fixed` faux).
+    `changes.layout` note le nouveau cadrage, `changes.template` le modèle posé quand ses calques ne sont pas ceux du
+    clip.
+  - **Clip facecam** : un cadrage `auto`, `center`, `left` ou `right` proposé par Claude est ignoré ; le dernier calque
+    retiré (suivi perdu, ou demandé par Claude dans `remove_layers`) donne le cadrage sûr au lieu de `auto` (aucune
+    correction s'il est déjà celui du clip).
 - **`clip.ai_review`** : `{ok, problems: [{kind, detail}], fixed, reviews, changes}` ; `kind` ∈ `face_cut` |
-  `sub_on_face` | `sub_on_text` | `app_zone` | `empty_band` | `subject_lost` | `other` ; `fixed` = une correction a été
-  rendue ; `reviews` = 1 ou 2 ; `changes` = réglages changés (`removed_layers` pour les calques retirés) ; `error` si la
-  relecture n'a pas pu se faire. **« À revoir »** = `ok` faux (encore mauvais après la correction, aucune correction
-  possible, ou relecture impossible). Un nouveau rendu du clip retire `ai_review`.
+  `sub_on_face` | `sub_on_text` | `app_zone` | `empty_band` | `subject_lost` | `topic_offscreen` | `other` ; `fixed` =
+  une correction a été rendue ; `reviews` = 1 ou 2 ; `changes` = réglages changés (`removed_layers` pour les calques
+  retirés, `template` pour un modèle posé) ; `error` si la relecture n'a pas pu se faire. **« À revoir »** = `ok` faux
+  (encore mauvais après la correction, aucune correction possible, ou relecture impossible). Un nouveau rendu du clip
+  retire `ai_review`.
 
 ## Programmation automatique
 
@@ -335,6 +410,79 @@ jamais coupée : transcription, courbe d'audience, chapitres et copie légère g
   Miniature : l'instant choisi dans le clip est ramené à celui de la source pour le cadrage. Sans coupe active (pas de
   `derush`, rythme `none`, coupes vides ou toutes inactives) : commande ffmpeg et sous-titres inchangés.
 
+## Twitch : clips de la chaîne et streams récupérés
+
+Code : `api/src/protocut/twitch.py` (listes, sources des projets), `twitch_copies.py` (copies des streams,
+récupération en arrière-plan, plafond, conservation), `twitch_router.py` (routes
+`/twitch/*`, incluses par `router.py`). Connexion de la chaîne : socle (`docs/CM.md`, `services/twitch_service.py`,
+`/api/cm/twitch/*`). Aucune URL de fichier n'est rendue : le lien temporaire d'un clip (Get Clips Download) est
+demandé à l'étape « téléchargement » du projet, avec le jeton de la chaîne, et n'est gardé ni dans `job.json`, ni dans
+un message, ni dans `log.txt`.
+
+**Accès** : celui de l'import d'un fichier (`clip_person`, 403 `clip_off` sans Clip) ; les projets suivent les
+limites des invités comme un fichier importé (429 `clip_quota`). Seulement les chaînes de la personne : celle d'une
+autre répond 404 `twitch_not_found`, comme un id inexistant.
+
+**Routes** (préfixe `/api/cm/admin/proto-cut`, erreurs `{code, message}` dans `detail`) :
+
+- `GET /twitch/clips?account_id=&period=7d|30d|all&after=` (30d par défaut) → `{items: [{id, title, creator_name,
+  views, duration, created_at, thumbnail_url, url, has_job, job_id}], cursor}` : clips faits par tout le monde, du
+  plus vu au moins vu, 20 par page ; `cursor` (ou `null`) se renvoie en `after`. Pages gardées 2 min en mémoire.
+- `GET /twitch/videos?account_id=&type=all|archive|highlight|upload&after=` → `{items: [{id, type, title, url,
+  thumbnail_url, duration, created_at, view_count, expires_at, live, gone, has_job, copy: {state, bytes, keep_until,
+  progress, note}}], cursor}`. `expires_at` : archive + 7 jours (+ 60 pour une chaîne `partner` ; Turbo et Prime non
+  vus par l'API), `null` pour les temps forts et vidéos importées. `live` : archive du stream en cours (Get Streams),
+  jamais copiée. `gone` : archive effacée par Twitch dont le serveur garde l'état (première page seulement).
+  `copy.state` : `none`, `queued`, `downloading` (`progress` 0-1), `ready` (`bytes`, `keep_until`), `expired`
+  (effacée par Twitch, pas de copie : bouton désactivé), `skipped_disk` ; `note` : raison d'un échec ou d'un
+  effacement (plafond, conservation, place libre).
+- `POST /twitch/clips/jobs {account_id, clip_ids: [1 à 10], …options de POST /jobs}` → `{items: [projet],
+  refused}` : un projet par clip, source `twitch_clip`. 11 clips : 422 `twitch_too_many_clips` ; id invalide : 422
+  `twitch_bad_clip` ; clip d'une autre chaîne : 404 `twitch_clip_not_found`. Une limite d'invité atteinte en route
+  garde les projets créés : `refused: {count, code: "clip_quota", message, limit}` ; aucun créé : 429.
+- `POST /twitch/videos/{video_id}/jobs {account_id, start, end, …options}` → projet d'un passage (secondes),
+  source `twitch_vod`, titre « Stream du <jj/mm/aaaa> : <titre> (<début>–<fin>) ». Fin avant le début, passage
+  plus long que `max_source_min` (la limite est dans le message) ou après la fin du stream : 422
+  `twitch_bad_passage` ; stream effacé par Twitch sans copie : 409 `twitch_vod_expired`.
+- `GET /twitch/storage` → `{max_bytes, keep_days, used_bytes, accounts: [{account_id, fetch, fetch_auto, copies,
+  used_bytes}]}` (plafond et conservation : tout le serveur ; place : chaînes de la personne ; `fetch_auto` faux pour
+  qui n'est pas admin de CM : l'interrupteur se règle mais ses streams ne sont pas copiés).
+- `PUT /twitch/storage/{account_id} {fetch: bool}` → l'entrée de la chaîne. Éteindre garde les copies déjà faites.
+- Autres erreurs : 409 `twitch_reconnect`, 429 `twitch_rate_limited`, 502 `twitch_unavailable`, 503
+  `twitch_disabled`.
+
+**Projet depuis un clip** : fichier paysage téléchargé (`safe_fetch.download` : https, adresses publiques, sans
+redirection). Lien refusé (403, 404 : expiré) : un nouveau lien, une seule fois ; second refus : « Lien de
+téléchargement Twitch expiré : relancez le projet. », que « Relancer » reprend. Projet en erreur avec `error_code` :
+`twitch_forbidden` (la personne n'est ni la chaîne ni éditrice), `twitch_link_expired`, `twitch_reconnect`,
+`twitch_not_found` (chaîne déconnectée), `twitch_no_file`, `twitch_file_error`, `twitch_rate_limited`,
+`twitch_unavailable`, `twitch_disabled`. Un clip plus court que la durée minimale arrive à l'éditeur avec un seul
+moment, le clip entier, sans sélection.
+
+**Projet depuis un passage** : coupé dans la copie du serveur (ffmpeg, sans réencodage : début calé sur l'image clé
+précédente) ; sans copie, ou si la coupe rate, yt-dlp du serveur ne télécharge que le passage (jamais par le relais
+du PC).
+
+**Copies des streams** (`twitch_copies.py`) : toutes les 15 min (après 2 min), chaque worker de l'API lance un
+tour dans un processus détaché de priorité basse (`nice -n 10 python -m src.protocut.twitch_copies`, sortie dans
+`twitch/fetch.log`), sauf si un tour tient déjà le verrou `twitch/.fetch.lock` : un seul tour à la fois, tous
+processus confondus, un téléchargement à la fois. Pour chaque chaîne connectée (pas à reconnecter) d'un **admin de
+CM** (compte ouvert) dont l'interrupteur est allumé (par défaut), les 20 dernières archives terminées et pas encore
+effacées par Twitch sont copiées par yt-dlp en 1080p au plus dans `twitch/<id de la chaîne dans cm>/<id de la
+vidéo>.mp4`, de la plus ancienne à la plus récente ; état dans `twitch/<chaîne>/copies.json`. Les chaînes d'un invité
+ne sont pas copiées (`fetch_auto: false` dans `GET /twitch/storage`) : il garde les clips et les passages. Un essai
+est compté dès le départ du téléchargement (une coupure compte) ; trois essais : plus de nouvel essai. Durée du stream
+inconnue : pas de copie (`skipped`, affiché `none` avec sa note). Un stream dont la taille estimée (3 Go par heure)
+dépasse le plafond n'est pas copié. Taille du fichier bornée (`max_filesize` de yt-dlp) par la place sous le plafond
+que laissent les copies lues par un projet, et par la place libre au-dessus du seuil. Place libre sous
+`PROTO_CUT_TWITCH_MIN_FREE_GB` : `skipped_disk`, nouvel essai au tour suivant. Après chaque copie : copies plus
+vieilles que `PROTO_CUT_TWITCH_KEEP_DAYS` effacées, puis les plus anciennes tant que `PROTO_CUT_TWITCH_MAX_GB` est
+dépassé ; jamais une copie qu'un projet en file, en cours ou interrompu doit encore couper. Une copie effacée n'est
+pas refaite. `copy.note` est un message fixe ; l'erreur de yt-dlp ne va que dans le journal. Stream refusé par Twitch
+(réservé aux abonnés ?) : message propre à Twitch. Déconnexion d'une chaîne : ses copies et son interrupteur effacés
+aussitôt (crochet `twitch_service.on_disconnect`), ses projets gardés ; chaîne supprimée autrement (purge du compte) :
+dossier effacé au tour suivant. `PROTO_CUT_TWITCH_FETCH=0` arrête les tours.
+
 ## Reprise après un redémarrage
 
 Un déploiement redémarre l'API et tue le processus d'un projet en cours. Chaque worker de l'API regarde toutes les minutes les
@@ -394,9 +542,12 @@ l'app dans `shared/cm-core/clip*.ts`.
 
 Volume `proto_cut` monté sur `PROTO_CUT_DIR=/app/proto_cut` : `settings.json`, `jobs/<id>/` (source, transcript.json,
 analysis.json, clips/<cid>/clip.mp4, poster.jpg, cover.jpg, hyperframes.zip, log.txt), `uploads/<id>/` (data, meta,
-owner), `costs.jsonl`, `usage.jsonl` (limites des invités), `models/` (Whisper). Chaque admin garde ses 40 projets les plus
+owner), `costs.jsonl`, `usage.jsonl` (limites des invités), `models/` (Whisper), `twitch/<chaîne>/` (copies des
+streams Twitch et `copies.json`). Chaque admin garde ses 40 projets les plus
 récents (`PROTO_CUT_KEEP_JOBS`), chaque invité `guest_keep`. Autres variables : `PROTO_CUT_MAX_MIN` (90),
-`PROTO_CUT_MAX_UPLOAD_MB` (2048).
+`PROTO_CUT_MAX_UPLOAD_MB` (2048), `PROTO_CUT_TWITCH_MAX_GB` (20), `PROTO_CUT_TWITCH_KEEP_DAYS` (7),
+`PROTO_CUT_TWITCH_MIN_FREE_GB` (10), `PROTO_CUT_TWITCH_FETCH` (1). Interrupteurs de récupération des streams
+éteints : `twitch_fetch_off` dans `settings.json`.
 
 ## YouTube depuis le serveur : relais par le PC
 
@@ -418,11 +569,15 @@ Le téléchargement de vidéos de tiers ne sert qu'aux démos privées : licence
 `api/tests/test_protocut.py` (sans base ni réseau), `api/tests/test_protocut_access.py` (accès par personne, projets
 séparés, limites, coûts par personne : vraie base, vraie session), `api/tests/test_protocut_publications.py` (état de publication :
 règle sans base, routes sur une vraie base), `api/tests/test_protocut_ai_settings.py` et `api/tests/test_protocut_review.py`
-(réglages choisis par l'IA et relecture, Claude simulé), `api/tests/test_protocut_autoschedule.py` (programmation
-automatique : placement, contrôle de l'option, publications sur une vraie base, vraie vidéo, Claude simulé),
+(réglages choisis par l'IA et relecture, Claude simulé), `api/tests/test_protocut_framing.py` (facecam sur un écran :
+détection, garde-fou, cadrage sûr, correction de `topic_offscreen`, sans base ni réseau),
+`api/tests/test_protocut_autoschedule.py` (programmation automatique : placement, contrôle de l'option, publications
+sur une vraie base, vraie vidéo, Claude simulé),
 `api/tests/test_protocut_derush.py` (dérush : détection, route, brouillon, rendu ffmpeg, Claude simulé),
-`api/tests/test_protocut_speaker.py` (cadrage « Qui parle » : plan de coupe, activité de la bouche, repli, rendu ffmpeg)
-et `cm/src/protocut/logic.test.ts`.
+`api/tests/test_protocut_speaker.py` (cadrage « Qui parle » : plan de coupe, activité de la bouche, repli, rendu ffmpeg),
+`api/tests/test_protocut_render_plan.py` (plan de cadrage gardé sur le clip, ffmpeg simulé),
+`api/tests/test_protocut_twitch.py` (Twitch : listes, projets, lien temporaire, copies, accès ; Twitch, yt-dlp et
+ffmpeg simulés, une coupe par le vrai ffmpeg sautée sans lui) et `cm/src/protocut/logic.test.ts`.
 
 ## Mise en page par calques (cadrage « compose », 02/12/2026)
 

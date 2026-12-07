@@ -1,9 +1,10 @@
-// Proto Cut : dérush d'un clip dans l'onglet Moment du studio (rythme, réglages fins, calcul des coupes par le serveur,
+// Clip Maker : dérush d'un clip dans l'onglet Moment du studio (rythme, réglages fins, calcul des coupes par le serveur,
 // frise et liste des coupes à activer ou non, propositions hors sujet à accepter ou refuser, durée finale), et choix du
 // dérush au lancement d'un projet et dans les réglages.
 import { useState } from 'react'
 import { Msg, Seg } from '../components/ui'
 import { Pill, errorText, useAdmin } from '../pages/admin/shared'
+import { t } from '../i18n'
 import * as api from './api'
 import type { Clip, Cut, DerushChoice, DerushResult, DerushRhythm } from './api'
 import { fmtTime, fmtUsd } from '../core/clip.ts'
@@ -21,9 +22,9 @@ const boundsKey = (c: Pick<Clip, 'start' | 'end' | 'derush'>) => JSON.stringify(
 export function DerushChoiceField({ value, onChange }: { value: DerushChoice | undefined; onChange: (v: DerushChoice) => void }) {
   const v = value || 'none'
   return (
-    <div className="field">Dérush des clips
-      <Seg<DerushChoice> label="Dérush des clips" value={v} options={DERUSH_CHOICES} onChange={onChange} />
-      <span className="field-hint">{DERUSH_HINT[v]}</span>
+    <div className="field">{t('Dérush des clips')}
+      <Seg<DerushChoice> label={t('Dérush des clips')} value={v} options={DERUSH_CHOICES.map(([k, l]) => [k, t(l)])} onChange={onChange} />
+      <span className="field-hint">{t('Coupe les silences et les hésitations dans chaque clip.')} {t(DERUSH_HINT[v])}</span>
     </div>
   )
 }

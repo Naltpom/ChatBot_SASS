@@ -1,4 +1,14 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+
+export function useNow(ms: number, on = true): number {
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    if (!on) return
+    const h = setInterval(() => setNow(Date.now()), ms)
+    return () => clearInterval(h)
+  }, [ms, on])
+  return now
+}
 
 export function useChanged(...values: unknown[]): boolean {
   const [seen, setSeen] = useState(values)

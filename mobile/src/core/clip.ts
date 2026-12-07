@@ -71,11 +71,11 @@ export interface Status { tools: Record<string, boolean>; ready: boolean; disk?:
 export interface SearchItem { id: string; url: string; title: string | null; channel: string | null; duration: number | null; views: number | null; thumbnail: string; license: string | null; published_at?: string | null }
 export interface Peak { t: number; value: number }
 export interface Source {
-  kind: 'url' | 'upload'; url?: string; id?: string; extractor?: string; title?: string | null; channel?: string | null
+  kind: 'url' | 'upload' | 'twitch_clip' | 'twitch_vod'; url?: string; id?: string; extractor?: string; title?: string | null; channel?: string | null
   duration?: number | null; views?: number | null; likes?: number | null; comments?: number | null; upload_date?: string | null
   license?: string | null; language?: string | null; thumbnail?: string | null
   heatmap?: [number, number, number][]; peaks?: Peak[]; chapters?: { start: number; end: number; title: string }[]
-  description?: string; tags?: string[]; file_name?: string
+  description?: string; tags?: string[]; file_name?: string; account_id?: number; clip_id?: string; video_id?: string; start?: number; end?: number
 }
 export interface Options {
   review?: boolean
@@ -182,6 +182,22 @@ export interface Clip {
   style?: Style; layout?: Layout; size?: number; shots?: number | null; manual?: boolean; rendered_at?: number
   ai_settings?: AiSettings; ai_review?: AiReview; texts?: ClipTexts; cover?: ClipCover; auto_schedule?: ClipAutoSchedule
   derush?: Derush; cuts?: Cut[]
+  /** Cadrage du dernier rendu réussi, absent sans rendu ou pendant un nouveau rendu. */
+  frame_plan?: FramePlan | null
+}
+/** Réglages de cadrage d'un clip au moment de son rendu, absents à null. */
+export interface FrameSettings {
+  start: number; end: number; layout: Layout | null; crop_x: number | null; target: NonNullable<Clip['target']> | null
+  composition: Composition | null; derush: Derush | null; cuts: Cut[] | null
+}
+/** Plan de cadrage réellement rendu (docs/PROTO_CUT.md, « Plan de cadrage gardé sur le clip ») : « crop » = recadrage
+ *  9:16 en escalier, `shots` [t en s depuis `settings.start`, centre x en part de la largeur] ; « whole » = vidéo
+ *  entière sur fond flou ; « compose » = calques, `fixed_size` si rendus à taille fixe. `kept` : passages gardés du
+ *  dérush en s de la source, absent sans coupe. `source` en pixels. */
+export interface FramePlan {
+  source: { w: number; h: number }; kind: 'crop' | 'whole' | 'compose'
+  shots?: [number, number][]; fixed_size?: boolean; kept?: [number, number][]
+  settings: FrameSettings
 }
 export type ClipStatus = Clip['status']
 /** Champs d'un clip envoyés par le studio (brouillon, validation, finalisation). */

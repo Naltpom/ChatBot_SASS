@@ -70,7 +70,6 @@ export const fmt = (d: Date) => d.toLocaleDateString('fr-FR', { weekday: 'short'
 // Retours d'expérience communs (le 27/11/2026).
 const RETOUR_V1: Retour = { date: '27/11/2026', auteur: 'Bilan', texte: 'v1 jugée trop statique (images figées 38 % du temps), son trop bas (-23 LUFS) sans musique, voix sans énergie, sous-titres sous la zone visible des applis. À refaire selon le guide v2.' }
 const RETOUR_ECRANS: Retour = { date: '27/11/2026', auteur: 'Nathan', texte: 'Les écrans téléphone doivent venir de l\'app Android (c\'est l\'app qui prime), pas de cm.chapote.fr en version mobile, qui est en retard. Ordinateur : cm web.' }
-const RETOUR_PRIX: Retour = { date: '27/11/2026', auteur: 'Nathan', texte: 'Ne pas vendre la gratuité ni « sans carte bancaire » : vendre la valeur et attirer des clients ; la bêta est gratuite pour les testeurs, pas un argument.' }
 
 const RETOUR_SLOP: Retour = { date: '27/11/2026', auteur: 'Nathan', texte: 'Pas d\'« IA slop » : du contenu professionnel, qu\'on regarde sans se dire « c\'est de l\'IA ». Voix, textes, visuels et montage à juger avec la grille anti-slop.' }
 const RETOUR_VITESSE: Retour = { date: '27/11/2026', auteur: 'Nathan', texte: 'v2.0 trop rapide : pas le temps de voir ni de lire, pas de respiration. Le hook est bon.' }

@@ -1,10 +1,11 @@
 // Traductions anglaises (clé = texte français exact passé à t()).
-// Chaînes Twitch de Clip Maker (protocut/TwitchSection.tsx), page de retour /twitch/callback (pages/TwitchCallback.tsx)
-// et libellés communs de core/twitch.ts.
+// Chaînes Twitch de Mes réseaux (pages/AccountsTwitch.tsx), récupération des streams dans les Réglages de Clip Maker
+// (protocut/TwitchSection.tsx), page de retour /twitch/callback (pages/TwitchCallback.tsx), clips et streams de Nouveau
+// (protocut/Twitch.tsx) et libellés communs de core/twitch.ts et core/clip-twitch.ts.
 const EN: Record<string, string> = {
   'Twitch': 'Twitch',
-  'Connectez votre chaîne Twitch : Clip Maker pourra lire ses clips et ses streams. La connexion se retire à tout moment.':
-    'Connect your Twitch channel: Clip Maker will be able to read its clips and streams. You can remove the connection at any time.',
+  'Chaînes dont Clip Maker lit les clips et les streams. Vous pouvez en connecter plusieurs et retirer chaque connexion à tout moment.':
+    'Channels whose clips and streams Clip Maker reads. You can connect several and remove each connection at any time.',
   'Aucune chaîne Twitch connectée.': 'No Twitch channel connected.',
   'Chaînes Twitch connectées': 'Connected Twitch channels',
   'Connecter Twitch': 'Connect Twitch',
@@ -14,13 +15,15 @@ const EN: Record<string, string> = {
   'Clip Maker ne pourra plus lire ses clips ni ses streams. L’autorisation est aussi retirée chez Twitch.':
     'Clip Maker will no longer be able to read its clips or streams. The authorization is also removed on Twitch.',
   'Déconnecter': 'Disconnect',
+  'Déconnecter {name}': 'Disconnect {name}',
+  'Reconnecter': 'Reconnect',
   'Déconnexion…': 'Disconnecting…',
   'Chaîne Twitch déconnectée.': 'Twitch channel disconnected.',
   'Connectée': 'Connected',
   'À reconnecter': 'Needs reconnecting',
   'Connexion Twitch': 'Twitch connection',
   'Connexion de la chaîne Twitch…': 'Connecting the Twitch channel…',
-  'Retour aux réglages de Clip Maker': 'Back to Clip Maker settings',
+  'Retour à Mes réseaux': 'Back to My networks',
   'Chaîne Twitch connectée': 'Twitch channel connected',
   'Connexion annulée': 'Connection cancelled',
   'Connexion Twitch interrompue ({reason}).': 'Twitch connection interrupted ({reason}).',
@@ -35,5 +38,84 @@ const EN: Record<string, string> = {
   'L’autorisation Twitch a expiré ou a été retirée : reconnectez la chaîne.': 'The Twitch authorization expired or was removed: reconnect the channel.',
   'Trop de requêtes vers Twitch. Réessayez dans quelques minutes.': 'Too many requests to Twitch. Try again in a few minutes.',
   'Twitch ne répond pas pour le moment. Réessayez dans quelques minutes.': 'Twitch is not responding right now. Try again in a few minutes.',
+  // Clips et streams dans Nouveau (protocut/Twitch.tsx)
+  'Chaîne': 'Channel',
+  'Contenus Twitch': 'Twitch content',
+  'Clips': 'Clips',
+  'Streams': 'Streams',
+  'Connectez votre chaîne Twitch pour faire des clips verticaux de ses clips et de vos streams.':
+    'Connect your Twitch channel to turn its clips and your streams into vertical clips.',
+  'Page suivante': 'Next page',
+  'Lancer ({n}/{max})': 'Start ({n}/{max})',
+  'Clips de la chaîne, faits par tout le monde, du plus vu au moins vu. Cochez-en jusqu’à 10 : un projet par clip.':
+    'Channel clips made by anyone, most viewed first. Tick up to 10: one project per clip.',
+  'Aucun clip sur cette période.': 'No clips in this period.',
+  'Clips Twitch': 'Twitch clips',
+  'Clip sans titre': 'Untitled clip',
+  'Clip de {name}': 'Clipped by {name}',
+  'Déjà un projet · ouvrir': 'Already a project · open',
+  'Streams, temps forts et vidéos importées. Un stream est effacé par Twitch après 7 jours (60 pour une chaîne partenaire) : le serveur en garde une copie si la récupération est allumée dans Réglages.':
+    'Streams, highlights and uploads. Twitch deletes a stream after 7 days (60 for a partner channel): the server keeps a copy if fetching is on in Settings.',
+  'Aucun stream sur cette chaîne.': 'No streams on this channel.',
+  'Streams Twitch': 'Twitch streams',
+  'Stream sans titre': 'Untitled stream',
+  'Choisir un passage': 'Pick a section',
+  'Déjà un projet sur ce stream': 'Already a project from this stream',
+  'Passage du stream': 'Stream section',
+  'm:ss ou h:mm:ss · {max} min au plus · stream de {duration}': 'm:ss or h:mm:ss · {max} min max · stream length {duration}',
+  'Nouveau projet': 'New project',
+  'Voir les projets': 'See projects',
+  'Lancer le découpage': 'Start clipping',
+  'Place prise par les copies des streams': 'Space used by stream copies',
+  'Récupération des nouveaux streams de chaque chaîne connectée et place prise par leurs copies sur le serveur.':
+    'Fetching of new streams for each connected channel and space used by their copies on the server.',
+  'Aucune chaîne Twitch connectée : connectez-en une dans Mes réseaux pour récupérer ses streams.':
+    'No Twitch channel connected: connect one in My networks to fetch its streams.',
+  'Gérer les chaînes dans Mes réseaux': 'Manage channels in My networks',
+  'Récupérer les nouveaux streams': 'Fetch new streams',
+  'La récupération automatique des streams est réservée aux admins de CM. Les clips et les passages restent utilisables.':
+    'Automatic stream fetching is reserved for CM admins. Clips and stream sections remain available.',
+  // core/clip-twitch.ts
+  '7 derniers jours': 'Last 7 days',
+  '30 derniers jours': 'Last 30 days',
+  'Depuis toujours': 'All time',
+  '{n} clips Twitch : un projet par clip': '{n} Twitch clips: one project per clip',
+  '1 clip Twitch : un projet': '1 Twitch clip: one project',
+  'Passage {start}–{end} de « {title} »': 'Section {start}–{end} of “{title}”',
+  'Passage {start}–{end} du stream': 'Stream section {start}–{end}',
+  '10 clips au plus par lancement.': '10 clips at most per launch.',
+  '{n} clips non lancés : {message}': '{n} clips not started: {message}',
+  '1 clip non lancé : {message}': '1 clip not started: {message}',
+  'Stream': 'Stream',
+  'Temps fort': 'Highlight',
+  'Vidéo importée': 'Upload',
+  'Délai de Twitch dépassé': 'Twitch deadline passed',
+  'Effacé par Twitch dans moins d’un jour': 'Deleted by Twitch in less than a day',
+  'Effacé par Twitch dans {n} jours': 'Deleted by Twitch in {n} days',
+  'Effacé par Twitch dans 1 jour': 'Deleted by Twitch in 1 day',
+  'Copie prévue sur le serveur': 'Copy scheduled on the server',
+  'Copie en cours': 'Copying',
+  'Copie en cours ({pct} %)': 'Copying ({pct}%)',
+  'Copie prête ({size})': 'Copy ready ({size})',
+  'Copie prête ({size}), gardée encore {n} j': 'Copy ready ({size}), kept {n} more days',
+  'Effacé par Twitch, sans copie': 'Deleted by Twitch, no copy',
+  'Pas copié : place insuffisante sur le serveur': 'Not copied: not enough space on the server',
+  'Copie effacée du serveur': 'Copy deleted from the server',
+  'Pas de copie sur le serveur': 'No copy on the server',
+  'En direct : utilisable une fois le stream terminé.': 'Live: available once the stream has ended.',
+  'Effacé par Twitch et sans copie sur le serveur.': 'Deleted by Twitch and no copy on the server.',
+  'Début illisible : écrivez m:ss ou h:mm:ss.': 'Unreadable start: write m:ss or h:mm:ss.',
+  'Fin illisible : écrivez m:ss ou h:mm:ss.': 'Unreadable end: write m:ss or h:mm:ss.',
+  'La fin du passage doit venir après son début.': 'The section must end after it starts.',
+  'Passage trop long ({n} min) : {max} min au plus (limite de Clip Maker).': 'Section too long ({n} min): {max} min at most (Clip Maker limit).',
+  'Le passage dépasse la fin du stream ({end}).': 'The section goes past the end of the stream ({end}).',
+  'Identifiant de clip Twitch invalide.': 'Invalid Twitch clip ID.',
+  'Clip introuvable sur cette chaîne Twitch.': 'Clip not found on this Twitch channel.',
+  'Stream introuvable sur cette chaîne Twitch.': 'Stream not found on this Twitch channel.',
+  'Ce stream a été effacé par Twitch et le serveur n’en a pas de copie.': 'Twitch deleted this stream and the server has no copy of it.',
+  'Copies des streams : {used} sur {max}, gardées {days} jours.': 'Stream copies: {used} of {max}, kept {days} days.',
+  'Aucune copie de stream': 'No stream copies',
+  '{n} copies de streams ({size})': '{n} stream copies ({size})',
+  '1 copie de stream ({size})': '1 stream copy ({size})',
 }
 export default EN

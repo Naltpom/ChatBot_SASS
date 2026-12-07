@@ -5,7 +5,7 @@
 // sinon le mien. Chaque action sur un élément utilise le tiroir de son compte (`orgOf`). Règles : ./core/spaces.ts.
 import { ownerName } from './core/spaces.ts'
 import { appleWebClientId as readAppleWebClientId } from './core/sso.ts'
-import { sessionExpired } from './securite-logic'
+import { configUnavailable, replayAccess, sessionExpired, sessionOutcome } from './securite-logic'
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
   ALL, getAccounts, getCapabilities, getConfig, getGroups, getInvitations, getLaunchMe, getLaunchStatus, getMe, getSpaces,
@@ -37,6 +37,12 @@ interface SessionCtx {
   appleWebClientId: string | null
   appUrl: string
   config: Config | null
+  /** /api/cm/config illisible (réseau, panne, refus autre que 401) et aucune config connue : la coque affiche un
+   *  message avec « Réessayer » à la place de la page. Une config déjà lue reste en place. */
+  configError: boolean
+  /** /api/auth/me illisible pour une autre raison qu'un 401, sans personne connectée : on ne sait pas si une session
+   *  existe, ce n'est pas une déconnexion. */
+  sessionError: boolean
   /** Mon tiroir (`org_id: null`, avec mon Drive) puis un par personne qui me partage des groupes (`org_id: -N`). */
   spaces: Space[]
   /** Tiroir où agir (voir en tête). */
@@ -125,33 +131,66 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const setSel = (v: Sel) => { setSelState(v); writeSel(v) }
 
   const [identity, setIdentity] = useState<Identity | null>(null)
+  const [configFailed, setConfigFailed] = useState(false)
+  const [meFailed, setMeFailed] = useState(false)
   const leaving = useRef(false)
+  const refreshing = useRef(0)
+  const missedAccess = useRef<string | null>(null)
 
-  const refresh = useCallback(() => getMe()
-    .then(async m => {
-      leaving.current = false
-      const l = await getLaunchMe().catch(() => null)
-      setLaunch(l)
-      if (l) setLaunchStatus({ available: l.available, maintenance: l.maintenance, maintenance_end: l.maintenance_end })
-      // App fermée (liste d'attente, maintenance) ou compte provisoire d'un parcours d'inscription : rien d'autre à lire.
-      if (l && (l.access === 'waitlist' || l.access === 'maintenance' || l.access === 'provisional')) { setMe(m); return }
-      // Identité lue avant le reste : sous l'âge minimum, l'API cm est fermée (403 age_blocked), la coquille montre
-      // l'écran « s'ouvrira le … » au lieu de conclure à une session perdue. Serveur sans cette étape : null.
-      const id = await getIdentity().catch(() => null)
-      setIdentity(id)
-      setMe(m)
-      if (id?.blocked_until) return
-      const [c, s] = await Promise.all([getConfig(), getSpaces()])
-      setConfig(c)
-      setSpaces(s)
-    })
-    .catch(() => {
-      setMe(null)
-      setLaunch(null)
-    })
-    .finally(() => {
-      setReady(true)
-    }), [])
+  // Seul un 401 déconnecte (même règle que l'app) : une autre erreur garde la personne, sa config et ses espaces.
+  // `setMeFailed(false)` part avec `setMe(m)` : sinon, après « Réessayer », un rendu sans personne ni erreur
+  // passerait par /connexion.
+  const refresh = useCallback(() => {
+    const signedOut = () => {
+      setMe(null); setMeFailed(false); setLaunch(null)
+      setConfig(null); setConfigFailed(false); setSpaces([])
+    }
+    const run = (replayed: boolean): Promise<void> => {
+      refreshing.current += 1
+      let read: string | null = null
+      let signedIn = false
+      return getMe()
+        .then(async m => {
+          signedIn = true
+          leaving.current = false
+          const l = await getLaunchMe().catch(() => null)
+          read = l?.access ?? null
+          setLaunch(l)
+          if (l) setLaunchStatus({ available: l.available, maintenance: l.maintenance, maintenance_end: l.maintenance_end })
+          // App fermée (liste d'attente, maintenance) ou compte provisoire d'un parcours d'inscription : rien d'autre à lire.
+          if (l && (l.access === 'waitlist' || l.access === 'maintenance' || l.access === 'provisional')) { setMe(m); setMeFailed(false); return }
+          // Identité lue avant le reste : sous l'âge minimum, l'API cm est fermée (403 age_blocked), la coquille montre
+          // l'écran « s'ouvrira le … » au lieu de conclure à une session perdue. Serveur sans cette étape : null.
+          const id = await getIdentity().catch(() => null)
+          setIdentity(id)
+          setMe(m)
+          setMeFailed(false)
+          if (id?.blocked_until) return
+          const [c, sp] = await Promise.allSettled([getConfig(), getSpaces()])
+          const o = sessionOutcome({ status: 'fulfilled', value: m }, c, sp)
+          if (o.status !== 'signedIn') { signedIn = false; signedOut(); return }
+          if (o.config) setConfig(o.config)
+          setConfigFailed(o.configFailed)
+          if (o.spaces) setSpaces(o.spaces)
+        })
+        .catch(e => {
+          signedIn = false
+          if (sessionOutcome({ status: 'rejected', reason: e }).status === 'signedOut') signedOut()
+          else setMeFailed(true)
+        })
+        .finally(() => {
+          refreshing.current -= 1
+          setReady(true)
+        })
+        .then(() => {
+          if (refreshing.current > 0) return
+          const missed = missedAccess.current
+          missedAccess.current = null
+          if (signedIn && replayAccess(missed, read, replayed)) return run(true)
+        })
+    }
+    return run(false)
+  }, [])
 
   const reloadLaunch = useCallback(async () => {
     try {
@@ -163,10 +202,20 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     } catch { /* garde l'état connu */ }
   }, [launch, refresh])
 
-  // Une route a répondu « liste d'attente » ou « maintenance » (en-tête X-Cm-Access) : on relit l'état.
+  // Une route a répondu « liste d'attente » ou « maintenance » (en-tête X-Cm-Access) : on relit l'état. Pendant une
+  // relecture, le signal est seulement noté : un refus de /config qui porte l'en-tête la relancerait sans fin ; elle
+  // en tient compte à sa fin (replayAccess).
   useEffect(() => {
     let timer: number | undefined
-    const on = () => { window.clearTimeout(timer); timer = window.setTimeout(() => { refresh() }, 150) }
+    const on = (e: Event) => {
+      if (refreshing.current > 0) {
+        const access = (e as CustomEvent<unknown>).detail
+        if (typeof access === 'string') missedAccess.current = access
+        return
+      }
+      window.clearTimeout(timer)
+      timer = window.setTimeout(() => { refresh() }, 150)
+    }
     window.addEventListener('cm-access', on)
     return () => { window.removeEventListener('cm-access', on); window.clearTimeout(timer) }
   }, [refresh])
@@ -208,6 +257,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       try { sessionStorage.setItem(EXPIRED_KEY, '1') } catch { /* stockage indisponible */ }
       cache.clear()
       setMe(null)
+      setMeFailed(false)
+      setConfig(null)
+      setConfigFailed(false)
+      setSpaces([])
     })
     return () => onSessionLost(null)
   }, [])
@@ -256,7 +309,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const signOut = async () => {
     leaving.current = true
     forgetGoogleAuto()
-    try { await disablePush().catch(() => {}); await apiLogout() } finally { cache.clear(); setMe(null); setLaunch(null) }
+    try { await disablePush().catch(() => {}); await apiLogout() } finally { cache.clear(); setMe(null); setMeFailed(false); setLaunch(null); setConfig(null); setConfigFailed(false); setSpaces([]) }
   }
   // Partout : API plus ancienne ou erreur → au moins ce site (déconnexion simple), puis comme signOut.
   const signOutAll = async () => {
@@ -265,7 +318,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     try {
       await disablePush().catch(() => {})
       await apiLogoutAll().catch(() => apiLogout())
-    } finally { cache.clear(); setMe(null); setLaunch(null) }
+    } finally { cache.clear(); setMe(null); setMeFailed(false); setLaunch(null); setConfig(null); setConfigFailed(false); setSpaces([]) }
   }
 
   const expectSignOut = useCallback((on = true) => { leaving.current = on }, [])
@@ -282,7 +335,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, [account, byKey, pickedKey]) // eslint-disable-line react-hooks/exhaustive-deps -- pickedGroups comparé par ses id (tableau neuf à chaque rendu) : le périmètre garde son identité
 
   return (
-    <Ctx.Provider value={{ me, ready, launch, launchStatus, reloadLaunch, googleClientId, appleWebClientId, appUrl, config, spaces, org, groups,
+    <Ctx.Provider value={{ me, ready, launch, launchStatus, reloadLaunch, googleClientId, appleWebClientId, appUrl, config,
+      configError: configUnavailable(configFailed, config), sessionError: meFailed && !me, spaces, org, groups,
       picked: pickedGroups.map(g => g.id), group, setGroup, toggleGroup,
       account, setAccount, accounts, accountsReady, caps, orgOf, roleOf, ownerOf, invitations, invitationList,
       identity, setIdentity, reloadGroups, scope, refresh, signOut, signOutAll, expectSignOut }}>

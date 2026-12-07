@@ -1,142 +1,18 @@
 // La page de l'aperçu (page.ts) réécrit à la main le calcul du plan d'image de core/clip-compose.ts et les plages coupées
 // par le dérush de core/clip-derush.ts : elle est exécutée ici sur un faux canvas, son plan comme ses appels de dessin
-// sont comparés à `screenFrame` (0,5 px près), ses plages coupées et ses sauts à `activeSpans` et `skipTarget`.
+// sont comparés à `screenFrame` (0,5 px près), ses plages coupées et ses sauts à `activeSpans` et `skipTarget`. Le plan
+// de cadrage rendu : page-plan.test.ts.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import vm from 'node:vm'
-import type { Clip, Composition, Cut, Derush, Layer } from '../../../core/clip.ts'
+import type { Clip, Cut, Derush } from '../../../core/clip.ts'
 import { FRAME_CASES } from '../../../core/clip-compose.cases.ts'
-import { borderShape, screenFrame, type Frame, type Rect } from '../../../core/clip-compose.ts'
+import { screenFrame, type Frame } from '../../../core/clip-compose.ts'
 import { activeSpans, changeSetting, derushPreset, skipTarget } from '../../../core/clip-derush.ts'
-import { PREVIEW_HTML } from './page.ts'
+import { H, PX, W, base, compose, diff, drawnGaps, layer, pageOpener, type Call } from './page-harness.ts'
 
-const W = 360, H = 640
-const PX = 0.5
-
-const scriptTag = /<script>([\s\S]*)<\/script>/.exec(PREVIEW_HTML)
-assert.ok(scriptTag)
-const script = scriptTag[1]
-
-type Call = { op: string; args: number[]; state: Record<string, unknown> }
-
-/** Page exécutée dans un contexte isolé : faux canvas qui enregistre les appels, fausse vidéo, horloge à la main. */
-function openPage(o: { vw?: number; vh?: number; innerWidth?: number; innerHeight?: number } = {}) {
-  const calls: Call[] = []
-  const state: Record<string, unknown> = { filter: 'none', globalAlpha: 1, fillStyle: '#000', strokeStyle: '#000', lineWidth: 1 }
-  const stack: Record<string, unknown>[] = []
-  const rec = (op: string) => (...args: unknown[]) => { calls.push({ op, args: args.filter(a => typeof a === 'number') as number[], state: { ...state } }) }
-  const ctx: Record<string, unknown> = {
-    save: () => { stack.push({ ...state }) },
-    restore: () => { Object.assign(state, stack.pop()) },
-    beginPath: rec('beginPath'), moveTo: rec('moveTo'), lineTo: rec('lineTo'), closePath: rec('closePath'), rect: rec('rect'),
-    ellipse: rec('ellipse'), roundRect: rec('roundRect'), arcTo: rec('arcTo'), clip: rec('clip'), stroke: rec('stroke'),
-    fillRect: rec('fillRect'), drawImage: rec('drawImage'),
-  }
-  for (const k of Object.keys(state)) Object.defineProperty(ctx, k, { get: () => state[k], set: v => { state[k] = v } })
-  const canvas = { width: W, height: H, getContext: () => ctx }
-  const listeners: Record<string, (() => void)[]> = {}
-  const video = {
-    readyState: 4, videoWidth: o.vw ?? 1920, videoHeight: o.vh ?? 1080, currentTime: 0, duration: 120, paused: true, ended: false,
-    error: null as { code: number } | null, src: '', loads: 0,
-    addEventListener: (type: string, fn: () => void) => { (listeners[type] ||= []).push(fn) },
-    play() { this.paused = false; return Promise.resolve() },
-    pause() { this.paused = true },
-    load() { this.loads++ },
-  }
-  const sent: Record<string, unknown>[] = []
-  let frame: (() => void) | null = null
-  const clock = { now: 0 }
-  const sandbox: Record<string, unknown> = {
-    document: { getElementById: (id: string) => (id === 'c' ? canvas : video) },
-    requestAnimationFrame: (fn: () => void) => { frame = fn; return 1 },
-    performance: { now: () => clock.now },
-    ReactNativeWebView: { postMessage: (s: string) => sent.push(JSON.parse(s)) },
-    innerWidth: o.innerWidth ?? W, innerHeight: o.innerHeight ?? H,
-    addEventListener: () => {},
-  }
-  sandbox.window = sandbox
-  vm.runInNewContext(script, sandbox)
-  const win = sandbox as {
-    __cm(m: unknown): void; __frame(clip: Clip, abs: number, vw: number, vh: number, W: number, H: number): Frame
-    __spans(clip: Clip): [number, number][]
-  }
-  return {
-    calls, video, canvas, sent, clock,
-    send: (m: unknown) => win.__cm(JSON.parse(JSON.stringify(m))),
-    frameOf: (clip: Clip, abs: number, vw: number, vh: number) => JSON.parse(JSON.stringify(win.__frame(clip, abs, vw, vh, W, H))) as Frame,
-    spansOf: (clip: Clip) => JSON.parse(JSON.stringify(win.__spans(JSON.parse(JSON.stringify(clip))))) as [number, number][],
-    fire: (type: string) => (listeners[type] || []).forEach(fn => fn()),
-    step(ms = 16) { clock.now += ms; const f = frame; frame = null; f?.() },
-  }
-}
-
-/** Compare deux valeurs, nombres à `tol` près ; rend la liste des écarts. */
-function diff(a: unknown, b: unknown, tol: number, path = ''): string[] {
-  if (typeof a === 'number' && typeof b === 'number') return Math.abs(a - b) <= tol ? [] : [`${path} : ${a} ≠ ${b}`]
-  if (Array.isArray(a) && Array.isArray(b)) {
-    if (a.length !== b.length) return [`${path} : longueur ${a.length} ≠ ${b.length}`]
-    return a.flatMap((x, i) => diff(x, b[i], tol, `${path}[${i}]`))
-  }
-  if (a && b && typeof a === 'object' && typeof b === 'object') {
-    const keys = new Set([...Object.keys(a), ...Object.keys(b)])
-    return [...keys].flatMap(k => diff((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k], tol, `${path}.${k}`))
-  }
-  return a === b ? [] : [`${path} : ${JSON.stringify(a)} ≠ ${JSON.stringify(b)}`]
-}
-
-const filterOf = (blur: number, brightness: number) =>
-  [blur > 0 ? `blur(${blur}px)` : '', brightness !== 1 ? `brightness(${brightness})` : ''].filter(Boolean).join(' ') || 'none'
-
-function shapeOps(shape: string, path: [number, number][] | null, r: Rect, radius: number): Omit<Call, 'state'>[] {
-  const [x, y, w, h] = r
-  if (shape === 'free' && path) {
-    return [...path.map(([px, py], i) => ({ op: i ? 'lineTo' : 'moveTo', args: [x + px * w, y + py * h] })), { op: 'closePath', args: [] }]
-  }
-  if (shape === 'circle' || shape === 'free') return [{ op: 'ellipse', args: [x + w / 2, y + h / 2, w / 2, h / 2, 0, 0, Math.PI * 2] }]
-  if (shape === 'round') return [{ op: 'roundRect', args: [x, y, w, h, radius] }]
-  return [{ op: 'rect', args: [x, y, w, h] }]
-}
-
-/** Appels de dessin attendus pour un plan : fond noir, fond, vidéo, puis chaque calque (forme, découpe, image, bord). */
-function expectedCalls(f: Frame): { op: string; args: number[]; state?: Record<string, unknown> }[] {
-  const out: { op: string; args: number[]; state?: Record<string, unknown> }[] = [{ op: 'fillRect', args: [0, 0, W, H], state: { fillStyle: '#000' } }]
-  const bg = f.background
-  if (bg?.kind === 'color') out.push({ op: 'fillRect', args: [0, 0, W, H], state: { fillStyle: bg.color } })
-  else if (bg) out.push({ op: 'drawImage', args: [...bg.src, ...bg.dst], state: { filter: filterOf(bg.blur, bg.brightness), globalAlpha: 1 } })
-  if (f.video) out.push({ op: 'drawImage', args: [...f.video.src, ...f.video.dst], state: { filter: 'none', globalAlpha: 1 } })
-  for (const l of f.layers) {
-    out.push({ op: 'beginPath', args: [] }, ...shapeOps(l.shape, l.path, l.dst, l.radius), { op: 'clip', args: [] })
-    out.push({ op: 'drawImage', args: [...l.src, ...l.dst], state: { globalAlpha: l.alpha, filter: 'none' } })
-    if (l.border) {
-      const b = borderShape(l)
-      out.push({ op: 'beginPath', args: [] }, ...shapeOps(l.shape, l.path, b.rect, b.radius))
-      out.push({ op: 'stroke', args: [], state: { globalAlpha: l.alpha, lineWidth: l.borderWidth, strokeStyle: l.border } })
-    }
-  }
-  return out
-}
-
-function checkDrawn(name: string, calls: Call[], f: Frame) {
-  const want = expectedCalls(f)
-  const got = calls.map(c => ({ op: c.op, args: c.args, state: c.state }))
-  assert.deepEqual(got.map(c => c.op), want.map(c => c.op), `${name} : suite des appels`)
-  const gaps = want.flatMap((w, i) => [
-    ...diff(got[i].args, w.args, PX, `${name} ${w.op}#${i}`),
-    ...Object.entries(w.state || {}).flatMap(([k, v]) => diff(got[i].state[k], v, 1e-6, `${name} ${w.op}#${i}.${k}`)),
-  ])
-  assert.deepEqual(gaps, [], `${name} : dessin différent de screenFrame`)
-}
-
-const base = (id: string, patch: Partial<Clip>): Clip => ({
-  id, start: 10, end: 40, title: 'Moment', hook: '', reason: '', score: 80, caption: '', hashtags: [], status: 'draft', style: 'karaoke',
-  ...patch,
-})
-const layer = (patch: Partial<Layer>): Layer => ({
-  id: 'l1', name: 'Calque', src: { x: 0.3, y: 0.2, w: 0.3, h: 0.4 }, dst: { x: 0.1, y: 0.2, w: 0.8, h: 0.45 }, shape: 'rect',
-  border: false, border_color: '#ffffff', track: null, start: null, end: null, enter: 'cut', exit: 'cut', ...patch,
-})
-const compose = (id: string, layers: Layer[], background: Composition['background'] = { type: 'blur', color: '#000000' }): Clip =>
-  base(id, { layout: 'compose', composition: { template: 'custom', background, layers } })
+const openPage = pageOpener(vm.runInNewContext)
+const checkDrawn = (name: string, calls: Call[], f: Frame) => assert.deepEqual(drawnGaps(name, calls, f), [], name)
 
 type Case = { name: string; clip: Clip; abs: number; vw: number; vh: number }
 const CASES: Case[] = [

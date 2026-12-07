@@ -17,6 +17,7 @@ import { errText, flagLabel, flagValueLabel, loadCatalog, saveCommentFlags } fro
 import { keepListFields } from './comment-merge'
 import { Empty, Icon, Msg, Skeleton } from './ui'
 import { useLoad, useSession } from '../session'
+import { useChanged } from '../hooks'
 import { t } from '../i18n'
 
 type Fate = 'sorted' | 'skipped'
@@ -76,14 +77,13 @@ export function InboxSort({ canEdit }: { canEdit: boolean }) {
   const [sel, setSel] = useState<Record<string, string>>({})
   const [valueFor, setValueFor] = useState<string | null>(null)
   const [catalog, setCatalog] = useState<Flag[] | null>(null)
-  const src = useRef<{ cursor: string | null; started: boolean; loading: boolean; done: boolean }>({ cursor: null, started: false, loading: false, done: false })
+  const src = useRef<{ cursor: string | null; loading: boolean; done: boolean }>({ cursor: null, loading: false, done: false })
   const scopeKey = JSON.stringify(scope) + (hideAgent && agentOn ? '|a' : '') + (showClosed ? '|c' : '')
 
   // Périmètre changé (ou « Recommencer ») : on repart de zéro.
-  useEffect(() => {
-    src.current = { cursor: null, started: false, loading: false, done: false }
-    setQueue([]); setPos(0); setFate({}); setEnded(false); setErr('')
-  }, [scopeKey, round])
+  const restarted = useChanged(scopeKey, round)
+  if (restarted) { setQueue([]); setPos(0); setFate({}); setEnded(false); setErr('') }
+  useLayoutEffect(() => { src.current = { cursor: null, loading: false, done: false } }, [scopeKey, round])
 
   const loadMore = useCallback(async () => {
     const s = src.current
@@ -91,13 +91,14 @@ export function InboxSort({ canEdit }: { canEdit: boolean }) {
     s.loading = true
     try {
       while (!s.done) {
-        if (s.started && !s.cursor) { s.done = true; setEnded(true); break }
         const page = await getCommentsPage(scope, { status: 'all', unclassified: '1', sort: 'recent', order: 'desc', cursor: s.cursor,
           agent: hideAgent && agentOn ? 'todo' : undefined, flags_open: showClosed ? undefined : '1' })
         if (src.current !== s) return          // repartie de zéro entre-temps
-        s.started = true; s.cursor = page.next
+        s.cursor = page.next
         const fresh = page.items.filter(c => !c.own)
-        if (fresh.length) { setQueue(q => [...q, ...fresh.filter(c => !q.some(x => x.id === c.id))]); break }
+        if (fresh.length) setQueue(q => [...q, ...fresh.filter(c => !q.some(x => x.id === c.id))])
+        if (!page.next) { s.done = true; setEnded(true) }
+        else if (fresh.length) break
       }
     } catch (e) { setErr(errText(e)); s.done = true; setEnded(true) } finally { s.loading = false }
   }, [scope, hideAgent, agentOn, showClosed])
@@ -108,8 +109,9 @@ export function InboxSort({ canEdit }: { canEdit: boolean }) {
   const cur = queue[pos] as Comment | undefined
   const org = cur ? orgOf(cur.platform, cur.account_id) : null
   const account = cur ? `${cur.platform}:${cur.account_id}` : null
+  const curAccountChanged = useChanged(org, account)
+  if (curAccountChanged) { setCatalog(null); setClosedCur(false) }
   useEffect(() => {
-    setCatalog(null); setClosedCur(false)
     if (!account) return
     let alive = true
     loadCatalog(org, account).then(c => { if (alive) setCatalog(c) })

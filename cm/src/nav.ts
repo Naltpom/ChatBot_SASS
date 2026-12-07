@@ -1,6 +1,9 @@
 // Règles de la coque, sans React (testées : nav.test.ts) : titre de la page dans la barre du haut, retour
 // sur téléphone, pastille de l'avatar. Les libellés sont en français ; la coque les traduit avec t().
 import { SECTIONS } from './pages/settings/sections.ts'
+import { APPS } from './core/apps.ts'
+
+const CLIP_ROOT = APPS.clip.siteHome
 
 const TITLES: [string, string][] = [
   ['/nouvelle', 'Nouvelle publication'],
@@ -8,7 +11,7 @@ const TITLES: [string, string][] = [
   ['/reglages', 'Réglages'], ['/planning', 'Planning'], ['/stats', 'Stats'], ['/videos', 'Stats'],
   ['/commentaires/etiquettes', 'Étiquettes'], ['/commentaires', 'Commentaires'], ['/brouillons', 'Brouillons'], ['/a-valider', 'Brouillons'], ['/comptes', 'Mes réseaux'], ['/partage', 'Partage'],
   ['/bibliotheque', 'Bibliothèque'], ['/brouillon', 'Programmation'], ['/quoi-de-neuf', 'Quoi de neuf'],
-  ['/apps', 'Tes apps'], ['/chain/new', 'Nouvelle automatisation'], ['/chain', 'Chain Maker'], ['/clip-maker', 'Clip Maker'],
+  ['/apps', 'Tes apps'], ['/chain/new', 'Nouvelle automatisation'], ['/chain', 'Chain Maker'], [CLIP_ROOT, 'Clip Maker'],
   ['/admin/notifications', 'Niveaux des notifications'], ['/admin/legal', 'Textes légaux'], ['/admin/nouveautes', 'Nouveautés'],
   ['/admin/utilisateurs', 'Utilisateurs'], ['/admin/user-stories', 'User stories'],
   ['/admin/fonctionnalites', 'Fonctionnalités'], ['/admin/vision', 'Notre vision'],
@@ -22,9 +25,9 @@ const isAdmin = (path: string) => under(path, '/admin')
 const CHAIN_ITEM = /^\/chain\/(?!new(\/|$))[^/]+/
 /** Éditeur d'une automatisation (/chain/12/edit). */
 const CHAIN_EDIT = /^(\/chain\/(?!new\/)[^/]+)\/edit\/?$/
-const CLIP_ROOT = '/clip-maker'
+const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 /** Projet de Clip Maker (/clip-maker/<id>). */
-const CLIP_ITEM = /^\/clip-maker\/[^/]+/
+const CLIP_ITEM = new RegExp(`^${escapeRegExp(CLIP_ROOT)}/[^/]+`)
 
 /** Titre de la page (en français), ou null pour une adresse inconnue. L'administration, pour qui n'est pas
  *  superadmin (`superadmin` faux), est une adresse inconnue : ni titre ni retour (la page dit « Page introuvable »). */
@@ -63,6 +66,21 @@ export function backTo(path: string, superadmin = true): string | null {
     return parts.length > 3 ? parts.slice(0, 3).join('/') : '/admin'
   }
   return null
+}
+
+const BACK_LABELS: [string, string][] = [
+  ['/planning', 'Retour au planning'], ['/reglages', 'Retour aux réglages'], ['/commentaires', 'Retour aux commentaires'],
+  ['/chain', 'Retour aux automatisations'], [`${CLIP_ROOT}?onglet=projets`, 'Retour aux projets'],
+  ['/admin', 'Retour à l’administration'], ['/admin/user-stories', 'Retour aux user stories'],
+  ['/admin/nouveautes', 'Retour aux nouveautés'], ['/admin/legal', 'Retour aux textes légaux'],
+  ['/admin/utilisateurs', 'Retour aux utilisateurs'],
+]
+
+/** Libellé accessible de la flèche de retour (en français) : il nomme la page où elle mène, ou dit seulement
+ *  « Retour » pour une destination sans nom connu. */
+export function backLabel(back: string): string {
+  if (/^\/chain\/(?!new$)[^/]+$/.test(back)) return 'Retour à l’automatisation'
+  return BACK_LABELS.find(([to]) => to === back)?.[1] ?? 'Retour'
 }
 
 /** Ce qui attend, par ligne du menu « Moi » ; `news` : nouveautés de « Quoi de neuf » pas encore vues. */

@@ -4,7 +4,7 @@ import {
   byDay, dayCount, dayKey, dayRows, filterByStatus, parseStatusFilter, filterItems, groupItems, matchesStatus, groupOf, openTarget, periodSummary, pillOf, postIdOf, rowNote, rowSide,
   searchSections, shiftKey, shortTitle, startOfWeek, stateOf, weekKeys, weekRange,
 } from './calendar.ts'
-import { diffsOf, editableText, initialOpen, postItems, postWindow, splitCommon, tiktokLinkOk, linkOk, manualTexts, postReferences } from './sheet.ts'
+import { diffsOf, editableText, initialOpen, postItems, postWindow, splitCommon, tiktokLinkOk, linkOk, manualTexts, postReferences, targetEditMode, targetTextPatch } from './sheet.ts'
 import {
   buildBody, buildTarget, kindProblem, offeredKinds, recapOf, dateOrder, fromParts, postOrg, earliestSlot, daySlots, toSlot, stepProblems, needsOptions, nearbyPosts, tooClose, unavailable, captionCount, defaults, fileNameOf, landingDay, nextHour, parseCollaborators, problems,
   type ComposeState, type TikTokOpts, type YouTubeOpts,
@@ -118,6 +118,18 @@ test('fiche : légende commune et différences', () => {
   assert.equal(tiktokLinkOk(''), true)
   assert.equal(tiktokLinkOk('https://vm.tiktok.com/abc'), true)
   assert.equal(tiktokLinkOk('https://example.com'), false)
+})
+
+test('fiche : modification d’une cible programmée ou en brouillon, jamais partie', () => {
+  assert.equal(targetEditMode({ status: 'SCHEDULED' }), 'scheduled')
+  assert.equal(targetEditMode({ status: 'DRAFT' }), 'draft')
+  for (const status of ['PUBLISHED', 'FAILED', 'PUBLISHING', 'DISPATCHING', 'AWAITING_ROUTINE', 'INBOX', 'MANUAL', 'CANCELLED']) {
+    assert.equal(targetEditMode({ status }), null, status)
+  }
+  const when = new Date('2026-12-24T17:30:00Z')
+  assert.deepEqual(targetTextPatch(when, { key: 'caption' }, 'Bonjour'), { scheduled_at: '2026-12-24T17:30:00.000Z', options: { caption: 'Bonjour' } })
+  assert.deepEqual(targetTextPatch(null, { key: 'caption' }, 'Bonjour'), { options: { caption: 'Bonjour' } })
+  assert.deepEqual(targetTextPatch(null, null, ''), {})
 })
 
 test('fiche : éléments du post', () => {
@@ -434,6 +446,9 @@ test('sondage, texte long, fil : problèmes, corps du POST, récapitulatif', () 
   const bad = stepProblems({ ...base, caption: '', threads: { ...threads, choices: ['a'] }, chosen: [th, fb], opts: { ...base.opts, 'facebook:5': defaults(fb) } }, cfg, now)
   assert.deepEqual(bad.content, ['Un sondage compte de 2 à 4 choix.', 'Écrivez la question du sondage.'])
   assert.deepEqual(bad.targets, ['fb : sondage : Threads seulement.'])
+  const enNum = (n: number) => new Intl.NumberFormat('en-US').format(n)
+  assert.ok(problems({ ...base, kind: 'long_text', caption: 'Titre', threads: { ...threads, longText: 'x'.repeat(10_001) } }, cfg, now, undefined, undefined, enNum)
+    .includes('Texte long trop long (10,000 caractères au plus, un emoji compte pour plusieurs).'))
 
   const rows = recapOf(th, own, { title: 'T', caption: 'Quel morceau ?' }, { kind: 'poll', threads, config: cfg })
   assert.deepEqual(rows[0], ['Nature', 'Sondage'])
@@ -441,4 +456,6 @@ test('sondage, texte long, fil : problèmes, corps du POST, récapitulatif', () 
   assert.deepEqual(rows.at(-1), ['Choix du sondage', '1. Clair de lune · 2. Nocturne'])
   assert.ok(!rows.some(([k]) => k === 'Lien'))
   assert.deepEqual(recapOf(fb, defaults(fb), { title: 'T', caption: 'x' }, { kind: 'text', threads }).some(([k]) => k === 'Nature'), false)
+  const longRows = recapOf(th, own, { title: 'T', caption: 'Titre' }, { kind: 'long_text', threads: { ...threads, longText: 'x'.repeat(1234) }, config: cfg, fmtNumber: enNum })
+  assert.deepEqual(longRows.at(-1), ['Longueur du texte long', '1,234 / 10,000'])
 })
