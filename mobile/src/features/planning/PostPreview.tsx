@@ -7,15 +7,13 @@ import { Pressable, ScrollView, useWindowDimensions, View, type ViewStyle } from
 import { isTextLayout, PREVIEW_RATIO_MAX, previewRatio, type PreviewLayout } from '../../core/post-preview.ts'
 import type { Post } from '../../lib/api'
 import { t } from '../../lib/i18n'
-import { Icon, Txt, type IconName } from '../../ui/kit'
+import { Icon, SCREEN_MAX_WIDTH, Txt, type IconName } from '../../ui/kit'
 import { radius, space, useTheme } from '../../ui/theme'
 import { frameLayout, frameSize } from './download-logic'
 import { apiUrl, isApi, MediaPlayer, openLink, useAuthHeaders } from './media'
 import { MediaViewer, type Slide } from './MediaViewer'
 import { PostTextPreview } from './PostTextPreview'
 
-/** Largeur maximale du contenu d'un écran (Screen, ui/kit). */
-const CONTENT_MAX_WIDTH = 820
 const AUDIO_BAR_HEIGHT = 80
 const FILL = { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 } as const
 type Size = { width: number; height: number }
@@ -165,7 +163,7 @@ export function PostPreview({ post, layout, missing, stream, externalUrl, platfo
   if (isTextLayout(shown)) return <PostTextPreview post={post} layout={shown} />
 
   const ratio = shown === 'audio' && !post.preview ? PREVIEW_RATIO_MAX : previewRatio(shown, { preview: post.preview, measured }) ?? 1
-  const size = frameSize(ratio, Math.min(win.width, CONTENT_MAX_WIDTH) - 2 * space.lg, win.height)
+  const size = frameSize(ratio, Math.min(win.width, SCREEN_MAX_WIDTH) - 2 * space.lg, win.height)
   const preview = post.preview ? apiUrl(post.preview.url, null) : null
   const file = apiUrl(`/api/cm/posts/${post.id}/video`, null)
   const thumbnail = apiUrl(`/api/cm/posts/${post.id}/thumbnail`, null)

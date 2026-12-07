@@ -7,11 +7,11 @@ import type { DownloadPlan } from '../../core/post-preview.ts'
 import { downloadLink } from '../../lib/api'
 import { authHeaders } from '../../lib/http'
 import {
-  afterFailure, DONE_BANNER_MS, isRunning, linkRequest, mimeOf, needsGallery, newJob, nextPending, retryDelay, retryMissing,
-  saveTarget, savedName, withFile, type DownloadJob, type JobFile,
+  afterFailure, DONE_BANNER_MS, fileStep, isRunning, leftovers, linkRequest, mimeOf, needsGallery, newJob, nextPending, retryDelay,
+  retryMissing, saveTarget, savedName, withFile, type DownloadJob, type JobFile,
 } from './download-logic'
 import { apiUrl } from './media'
-import { downloadFile, galleryAccess, storeFile } from './save'
+import { downloadFile, galleryAccess, localExists, removeLocal, storeFile } from './save'
 
 const jobs = new Map<number, DownloadJob>()
 const listeners = new Set<() => void>()
@@ -34,15 +34,23 @@ const whenForeground = (): Promise<void> =>
   isForeground() ? Promise.resolve() : new Promise(resolve => { waitingForeground.push(resolve) })
 const sleep = (ms: number) => new Promise<void>(resolve => { setTimeout(resolve, ms) })
 
-async function fetchAndStore(job: DownloadJob, f: JobFile): Promise<void> {
+async function fetchFile(job: DownloadJob, f: JobFile): Promise<string> {
   const req = linkRequest(f)
-  let uri: string
   if (req) {
     const { url } = await downloadLink(job.postId, req.kind, req.index)
-    uri = await downloadFile(url, savedName(f))
-  } else {
-    if (!job.previewUrl) throw new Error('no preview')
-    uri = await downloadFile(apiUrl(job.previewUrl, null), f.name, await authHeaders())
+    return downloadFile(url, savedName(f))
+  }
+  if (!job.previewUrl) throw new Error('no preview')
+  return downloadFile(apiUrl(job.previewUrl, null), f.name, await authHeaders())
+}
+
+/** Télécharge le fichier `i` s'il n'est pas déjà dans le cache (gardé dans la file aussitôt), puis le range. */
+async function fetchAndStore(job: DownloadJob, i: number): Promise<void> {
+  const f = job.files[i]
+  let uri = fileStep(f, localExists) === 'store' ? f.local : null
+  if (!uri) {
+    uri = await fetchFile(job, f)
+    update(job.postId, i, { local: uri })
   }
   const mime = mimeOf(f)
   const target = saveTarget(mime, Platform.OS)
@@ -50,7 +58,7 @@ async function fetchAndStore(job: DownloadJob, f: JobFile): Promise<void> {
   await storeFile(uri, target, mime, job.title)
 }
 
-function update(postId: number, i: number, patch: Partial<Pick<JobFile, 'state' | 'attempts'>>): DownloadJob | null {
+function update(postId: number, i: number, patch: Parameters<typeof withFile>[2]): DownloadJob | null {
   const job = jobs.get(postId)
   if (!job) return null
   const next = withFile(job, i, patch)
@@ -78,8 +86,8 @@ async function run(postId: number) {
     const file = job.files[i]
     update(postId, i, { state: 'running' })
     try {
-      await fetchAndStore(job, file)
-      update(postId, i, { state: 'done' })
+      await fetchAndStore(job, i)
+      update(postId, i, { state: 'done', local: null })
     } catch {
       const foreground = isForeground()
       const after = afterFailure(file, foreground)
@@ -97,6 +105,7 @@ async function run(postId: number) {
 export async function startDownload(post: { id: number; title?: string | null; preview?: { url: string } | null }, plan: DownloadPlan): Promise<void> {
   if (isRunning(jobs.get(post.id)) || !plan.files.length) return
   clearTimeout(hideTimers.get(post.id))
+  leftovers(jobs.get(post.id)).forEach(removeLocal)
   const job = newJob(post, plan)
   if (needsGallery(job.files, Platform.OS) && !(await galleryAccess().catch(() => false))) { put({ ...job, denied: true }); return }
   put(job)

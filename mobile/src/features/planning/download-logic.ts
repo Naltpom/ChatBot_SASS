@@ -31,7 +31,13 @@ const RETRY_DELAYS_MS = [2000, 5000] as const
 export const DONE_BANNER_MS = 4000
 
 export type FileState = 'pending' | 'running' | 'done' | 'failed'
-export interface JobFile extends DownloadFile { state: FileState; attempts: number }
+export interface JobFile extends DownloadFile {
+  state: FileState
+  attempts: number
+  /** Copie téléchargée dans le cache, pas encore rangée : un nouvel essai ne refait que le rangement. */
+  local: string | null
+}
+type FilePatch = Partial<Pick<JobFile, 'state' | 'attempts' | 'local'>>
 export interface DownloadJob {
   postId: number
   /** Titre de la feuille de partage (son sur iPhone). */
@@ -47,7 +53,7 @@ export interface DownloadJob {
 export function newJob(post: { id: number; title?: string | null; preview?: { url: string } | null }, plan: DownloadPlan): DownloadJob {
   return {
     postId: post.id, title: post.title || '', previewUrl: post.preview?.url ?? null,
-    files: plan.files.map(f => ({ ...f, state: 'pending', attempts: 0 })), denied: false, notice: plan.notice,
+    files: plan.files.map(f => ({ ...f, state: 'pending', attempts: 0, local: null })), denied: false, notice: plan.notice,
   }
 }
 
@@ -55,7 +61,7 @@ export const nextPending = (job: DownloadJob): number => job.files.findIndex(f =
 export const isRunning = (job: DownloadJob | null | undefined): boolean =>
   !!job && !job.denied && job.files.some(f => f.state === 'pending' || f.state === 'running')
 
-export function withFile(job: DownloadJob, i: number, patch: Partial<Pick<JobFile, 'state' | 'attempts'>>): DownloadJob {
+export function withFile(job: DownloadJob, i: number, patch: FilePatch): DownloadJob {
   return { ...job, files: job.files.map((f, k) => (k === i ? { ...f, ...patch } : f)) }
 }
 
@@ -67,11 +73,19 @@ export function afterFailure(f: Pick<JobFile, 'attempts'>, foreground: boolean):
   return { state: attempts < MAX_ATTEMPTS ? 'pending' : 'failed', attempts }
 }
 
+/** Étape à faire pour un fichier : le télécharger, ou seulement ranger la copie du cache si elle y est encore. */
+export const fileStep = (f: Pick<JobFile, 'local'>, localExists: (uri: string) => boolean): 'fetch' | 'store' =>
+  f.local && localExists(f.local) ? 'store' : 'fetch'
+
+/** Copies du cache encore là (pas rangées), à effacer quand la file est remplacée. */
+export const leftovers = (job: DownloadJob | null | undefined): string[] =>
+  job ? job.files.flatMap(f => (f.local ? [f.local] : [])) : []
+
 /** Attente avant de relancer un fichier qui a déjà échoué `attempts` fois. */
 export const retryDelay = (attempts: number): number =>
   RETRY_DELAYS_MS[Math.min(Math.max(attempts, 1), RETRY_DELAYS_MS.length) - 1]
 
-/** « Réessayer » : seulement les fichiers non enregistrés, avec tous leurs essais. */
+/** « Réessayer » : seulement les fichiers non enregistrés, avec tous leurs essais ; une copie déjà téléchargée sert encore. */
 export function retryMissing(job: DownloadJob): DownloadJob {
   return { ...job, denied: false, files: job.files.map(f => (f.state === 'failed' ? { ...f, state: 'pending', attempts: 0 } : f)) }
 }

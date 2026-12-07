@@ -3,14 +3,14 @@
 // Pur : chaque projet affiche, appelle ses propres fonctions d'API et passe les clés françaises rendues ici à son `t`
 // (POST_PREVIEW_TEXTS les liste toutes, pour les tests de traduction des projets).
 //
-// Champs lus sur la publication (GET /api/cm/posts/{id}, listes de brouillons et de publications) ; ceux marqués
-// « attendu » ne sont pas encore rendus par l'API et restent optionnels : sans eux, le repli est indiqué à chaque champ.
+// Champs lus sur la publication (GET /api/cm/posts/{id}, listes de brouillons et de publications) ; un champ absent
+// vient d'un serveur plus ancien : son repli est indiqué à chaque champ.
 import type { PostKind } from './platforms.ts'
 
-/** Élément d'un carrousel (attendu : `items` de GET /posts/{id}) ; `index` part de 0, `available` : fichier encore
- *  lisible sur le serveur ou dans le Drive. */
+/** Élément d'un carrousel (`items` de GET /posts/{id}) ; `index` part de 0, `available` : fichier encore lisible sur
+ *  le serveur ou dans le Drive. */
 export interface PostMediaItem { index: number; mime: string | null; duration_sec: number | null; available: boolean }
-/** Miniature gardée en base (attendu : `preview`) ; ses dimensions ont le ratio du média. */
+/** Miniature gardée en base (`preview`) ; ses dimensions ont le ratio du média. */
 export interface PostPreviewImage { url: string; width: number; height: number }
 
 export interface PreviewTarget { status: string; options?: Record<string, unknown> | null }
@@ -26,14 +26,14 @@ export interface PreviewPost {
   asset_id?: number | null
   /** `video_id` : fichier principal archivé dans le Drive. */
   archive?: { video_id?: string | null } | null
-  /** Attendu : fichier principal lisible (serveur ou Drive). Absent : déduit de has_media, asset_id et archive. */
+  /** Fichier principal lisible (serveur ou Drive). Absent : serveur plus ancien, repli sur has_media, asset_id et archive. */
   media_available?: boolean | null
-  /** Attendu : type du fichier principal. Absent : déduit de la nature. */
+  /** Type du fichier principal. Absent : serveur plus ancien, repli sur la nature. */
   mime_type?: string | null
-  /** Attendu. Absent : aucune diapo téléchargeable. */
+  /** Absent : serveur plus ancien, repli : aucune diapo téléchargeable. */
   items?: readonly PostMediaItem[] | null
   item_count?: number | null
-  /** Attendu. */
+  /** Absent : serveur plus ancien, repli : cadre mesuré sur le média chargé. */
   preview?: PostPreviewImage | null
   draft_at?: string | null
   targets: readonly PreviewTarget[]
@@ -104,11 +104,11 @@ export function previewTexts(post: Pick<PreviewPost, 'caption' | 'targets'>): Pr
 }
 
 // --- brouillon ---
-/** Brouillon : mis de côté (`draft_at`), ou toutes ses cibles vivantes en DRAFT. */
-export function isDraftPost(post: Pick<PreviewPost, 'draft_at' | 'targets'>): boolean {
-  if (post.draft_at) return true
-  const live = post.targets.filter(t => t.status !== 'CANCELLED')
-  return live.length > 0 && live.every(t => t.status === 'DRAFT')
+/** Brouillon comme le serveur l'entend (seul cas où « Programmer » est accepté) : mis de côté (`draft_at`) et fichier
+ *  reçu (READY). Une publication encore en réception a des cibles DRAFT sans être un brouillon ; un brouillon
+ *  partiel garde aussi des cibles programmées ou publiées. */
+export function isDraftPost(post: Pick<PreviewPost, 'draft_at' | 'status'>): boolean {
+  return post.draft_at != null && post.status === 'READY'
 }
 
 // --- téléchargement ---

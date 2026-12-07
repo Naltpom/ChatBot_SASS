@@ -1,6 +1,7 @@
 // Fiche d'une publication ou d'un brouillon (comme la fenêtre « Publication » du planning web) : titre, date, aperçu
 // pleine largeur adapté à la nature, Télécharger, fiche vidéo, légende commune repliable, puis une carte par plateforme
-// avec son état et ses actions ; brouillon : comptes visés, heure prévue, Programmer et Supprimer à la place des cartes.
+// avec son état et ses actions ; brouillon : comptes visés, heure prévue, Programmer et Supprimer à la place des cartes
+// de ses cibles en brouillon.
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import { useMemo, useState } from 'react'
 import { Pressable, ScrollView, View } from 'react-native'
@@ -13,7 +14,7 @@ import { space, useTheme } from '../../ui/theme'
 import { groupOf, isTrial, shortTitle, type VideoItem } from '../../features/planning/calendar'
 import { apiUrl, openLink } from '../../features/planning/media'
 import { PlatformCard } from '../../features/planning/PlatformCard'
-import { initialOpen, isVideoPost, kindLabel, postItems, postWindow, splitCommon } from '../../features/planning/sheet'
+import { initialOpen, isVideoPost, kindLabel, postItems, postWindow, sheetCards, splitCommon } from '../../features/planning/sheet'
 import { downloadPlan, isDraftPost, isTextLayout, mediaAvailable, previewLayout } from '../../core/post-preview.ts'
 import { RightsBox } from '../../features/planning/RightsBox'
 import { ReferencesBox } from '../../features/planning/ReferencesBox'
@@ -158,6 +159,7 @@ export default function PublicationScreen() {
   const common = p.caption || video?.title || ''
   const title = shortTitle(p.title) || t('Sans titre')
   const draft = isDraftPost(p)
+  const cards = sheetCards(items, draft)
   const available = mediaAvailable(p)
   const layout = previewLayout(p.kind, { hasMedia: available, mime: p.mime_type, itemCount: p.item_count ?? p.items?.length })
   const { body, tags } = splitCommon(common)
@@ -197,11 +199,12 @@ export default function PublicationScreen() {
 
       <CommonCaption body={showBody ? body : ''} tags={tags} />
 
-      {draft ? <DraftPanel post={p} canEdit={canEdit} onScheduled={msg => { setNote(msg); reload() }} /> : (
+      {draft ? <DraftPanel post={p} canEdit={canEdit} onScheduled={msg => { setNote(msg); reload() }} /> : null}
+      {draft && cards.length === 0 ? null : (
         <View style={{ gap: space.sm }}>
           <Txt small bold muted accessibilityRole="header">{t('Plateformes')}</Txt>
-          {items.length === 0 ? <Txt small muted>{t('Aucune plateforme (publication annulée).')}</Txt> : null}
-          {items.map(i => {
+          {cards.length === 0 ? <Txt small muted>{t('Aucune plateforme (publication annulée).')}</Txt> : null}
+          {cards.map(i => {
             const k = `${i.kind}-${i.id}`
             const n = trials.indexOf(i)
             return <PlatformCard key={k} item={i} common={common} open={shownKey === k} canEdit={canEdit} targets={p.targets} kind={p.kind}
@@ -211,7 +214,7 @@ export default function PublicationScreen() {
         </View>
       )}
       {post.error ? <Msg kind="err">{post.error}</Msg> : null}
-      {draft ? null : <Txt size={12} faint>{t('Plein : publiée · pointillé : programmée · orange : brouillon TikTok · rouge : échec. Une notification arrive quand une vidéo part ou échoue.')}</Txt>}
+      {draft && cards.length === 0 ? null : <Txt size={12} faint>{t('Plein : publiée · pointillé : programmée · orange : brouillon TikTok · rouge : échec. Une notification arrive quand une vidéo part ou échoue.')}</Txt>}
     </Screen>
   )
 }

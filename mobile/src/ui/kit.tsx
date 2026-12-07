@@ -299,6 +299,9 @@ export function Sheet({ visible, title, onClose, children, scroll = true, footer
   )
 }
 
+/** Largeur maximale du contenu d'un écran (tablette). */
+export const SCREEN_MAX_WIDTH = 820
+
 /** Écran défilant avec « tirer pour actualiser » et largeur limitée sur tablette. */
 export function Screen({ children, onRefresh, refreshing = false, padded = true, footer, scrollRef }:
   { children: ReactNode; onRefresh?: () => void; refreshing?: boolean; padded?: boolean; footer?: ReactNode
@@ -309,7 +312,7 @@ export function Screen({ children, onRefresh, refreshing = false, padded = true,
     <View style={{ flex: 1, backgroundColor: c.bg }}>
       <ScrollView ref={scrollRef} contentInsetAdjustmentBehavior="automatic" keyboardShouldPersistTaps="handled"
         refreshControl={onRefresh ? <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={c.muted} /> : undefined}
-        contentContainerStyle={{ padding: padded ? space.lg : 0, paddingBottom: 48, gap: space.md, width: '100%', maxWidth: 820, alignSelf: 'center' }}>
+        contentContainerStyle={{ padding: padded ? space.lg : 0, paddingBottom: 48, gap: space.md, width: '100%', maxWidth: SCREEN_MAX_WIDTH, alignSelf: 'center' }}>
         {children}
       </ScrollView>
       {footer}
