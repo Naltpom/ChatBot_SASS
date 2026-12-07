@@ -37,9 +37,10 @@ export default function Account() {
     finally { setBusy(false) }
   }
   const onName = (e: FormEvent) => { e.preventDefault(); run(async () => { await saveName(name.trim()); await refresh(); return t('Nom enregistré.') }) }
-  const onPw = (e: FormEvent) => {
+  const onPw = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault()
-    run(async () => { await changePassword(pw.current, pw.next); setPw({ current: '', next: '' }); return t('Mot de passe changé.') })
+    const form = e.currentTarget
+    run(async () => { await changePassword(pw.current, pw.next); form.reset(); setPw({ current: '', next: '' }); return t('Mot de passe changé.') })
   }
   const sendLink = () => run(async () => { if (!me) return; await forgotPasswordFor(me.email); setPwSent(true); return t('Un e-mail a été envoyé à {email} : ouvrez le lien pour choisir votre mot de passe.', { email: me.email }) })
   const pwSection = passwordSection(me?.auth_source)

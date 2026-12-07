@@ -538,7 +538,7 @@ export function PublicationSheet({ g, group, onClose, onChanged }: { g: Group_; 
     if (document.fullscreenElement) document.exitFullscreen().catch(() => {})
   }
   const fiche = g.items.find(i => i.kind === 'video')
-  const posterImg = poster && <img src={poster} alt={isVideo ? t('Miniature') : t('Image')} className="pub-poster"
+  const posterImg = poster && <img src={poster} alt={isVideo ? t('Miniature') : t('Image')} className="pub-poster" fetchPriority="high"
                                    onLoad={() => { if (poster === chosen) setChosenOk(true) }} onError={() => { if (poster === chosen) setChosenOk(false) }} />
   const badgeEl = badge && <span className="pub-badge" aria-hidden="true">{badge}</span>
   return (
@@ -574,7 +574,7 @@ export function PublicationSheet({ g, group, onClose, onChanged }: { g: Group_; 
             </div>, document.body)}
           {playing && !isVideo && poster && createPortal(
             <div className="vfull" role="dialog" aria-modal="true" aria-label={t('Image')} onClick={closePlayer} onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); closePlayer() } }}>
-              <img src={poster} alt={title} />
+              <img src={poster} alt={title} fetchPriority="high" />
               <button type="button" className="vfull-x" aria-label={t('Fermer')} onClick={closePlayer} autoFocus><Icon name="close" size={22} /></button>
             </div>, document.body)}
           <div className="col" style={{ gap: 6, minWidth: 0 }}>

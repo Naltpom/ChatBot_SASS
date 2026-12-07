@@ -268,7 +268,7 @@ const EN: Record<string, string> = {
 
 
   // --- Page publique (maquette Claude Design)
-  'Ce que Chapote CM publie, réseau par réseau': "What Chapote CM posts, network by network",
+  'Ce que Chapote CM publie, réseau par réseau': "What Chapote CM posts, network by network",
   'Une seule programmation pour TikTok, YouTube, Instagram, Threads et Facebook. Rien n’est enjolivé : la vue « Aujourd’hui » montre ce que vous pouvez faire dès maintenant, « En cours de finalisation » ce qui arrive quand les validations des plateformes et nos derniers développements seront terminés.':
     "One schedule for TikTok, YouTube, Instagram, Threads and Facebook. Nothing is embellished: the “Today” view shows what you can do right now, “Being finalised” what comes once the platforms' reviews and our last developments are done.",
   'Choisir la vue': "Choose the view",
@@ -280,12 +280,12 @@ const EN: Record<string, string> = {
   'Face aux autres outils, sans enjoliver': "Against other tools, without embellishing",
   'Relevé des pages publiques de 11 outils de programmation ({outils}) le {date}. Une fonction non documentée publiquement compte comme « non prouvée », pas comme absente.':
     "Public pages of 11 scheduling tools ({outils}) checked on {date}. A feature not publicly documented counts as “not proven”, not as missing.",
-  'Ce que Chapote CM fait et que peu d’outils font': "What Chapote CM does and few tools do",
+  'Ce que Chapote CM fait et que peu d’outils font': "What Chapote CM does and few tools do",
   'Nombre d’outils sur 11 qui le prouvent sur leurs pages.': "Number of tools out of 11 that prove it on their pages.",
   '{n} outils sur 11': "{n} tools out of 11",
   'Sur Instagram, Threads et Facebook, d’autres avantages arrivent avec la validation de Meta : voyez la vue « En cours de finalisation ».':
     "On Instagram, Threads and Facebook, more advantages come with Meta's approval: see the “Being finalised” view.",
-  'Ce que d’autres font et pas encore Chapote CM': "What others do and Chapote CM not yet",
+  'Ce que d’autres font et pas encore Chapote CM': "What others do and Chapote CM not yet",
   'On vous le dit plutôt que de le cacher.': "We'd rather tell you than hide it.",
   'Une vidéo, tous vos comptes, un seul planning': "One video, all your accounts, one schedule",
   'Vos vidéos rangées dans votre Google Drive, vos chiffres au même endroit. Et vos retours décident de ce qui arrive ensuite.':

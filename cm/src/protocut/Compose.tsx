@@ -305,10 +305,10 @@ function LayerProps({ layer, dur, relNow, busy, onPatch, onTrack }: {
         {!whole && (
           <div className="row" style={{ gap: 6 }}>
             <span className="tiny muted">De</span>
-            <input className="input pc-num" type="number" step={0.1} min={0} max={dur} value={a} onChange={e => onPatch({ start: Number(e.target.value) })} />
+            <input className="input pc-num" type="number" step={0.1} min={0} max={dur} aria-invalid={false} value={a} onChange={e => onPatch({ start: Number(e.target.value) })} />
             <button type="button" className="btn btn-sm btn-ghost" onClick={() => onPatch({ start: relNow })}>ici</button>
             <span className="tiny muted">à</span>
-            <input className="input pc-num" type="number" step={0.1} min={0} max={dur} value={b} onChange={e => onPatch({ end: Number(e.target.value) })} />
+            <input className="input pc-num" type="number" step={0.1} min={0} max={dur} aria-invalid={false} value={b} onChange={e => onPatch({ end: Number(e.target.value) })} />
             <button type="button" className="btn btn-sm btn-ghost" onClick={() => onPatch({ end: relNow })}>ici</button>
             <span className="tiny muted">s</span>
           </div>
