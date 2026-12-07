@@ -4,7 +4,7 @@ import pytest
 from sqlalchemy import delete, event
 
 from app_admins import make_admin
-from src.models.cm_plans import CmUserPlan
+from src.models.cm_plans import CmPlan, CmUserPlan
 from src.models.user import User, UserApp
 from src.services import cm_bricks, cm_chain, cm_features, cm_plans
 
@@ -186,3 +186,35 @@ async def test_user_exception_accepts_known_brick_keys_only(pg_session, registry
     for key in ("brick.test.nope", "nope"):
         with pytest.raises(cm_features.UnknownFeature):
             await cm_features.set_user(db, u.id, key, False)
+
+
+async def test_plan_with_a_brick_gone_from_the_catalog_stays_editable(pg_session, registry, monkeypatch):
+    db = pg_session
+    plan = await cm_plans.create(db, code="dix", label="10 €", features=[A, B])
+    monkeypatch.setattr(cm_bricks, "_PRODUCERS", [cm_bricks._declared])
+    monkeypatch.setattr(cm_bricks, "_feature_index", ((), {}))
+    cm_bricks.producer(lambda: [TRIGGER])
+    assert (await cm_plans.update(db, plan.id, label="Dix", features=[A, B])).features == [B, A]
+    with pytest.raises(cm_plans.PlanError) as e:
+        await cm_plans.update(db, plan.id, features=[A, B, "brick.test.nope"])
+    assert (e.value.status, e.value.code, e.value.detail["key"]) == (422, "plan_feature_unknown", "brick.test.nope")
+    assert (await cm_plans.update(db, plan.id, features=[A])).features == [A]
+    with pytest.raises(cm_plans.PlanError) as e:
+        await cm_plans.update(db, plan.id, features=[A, B])
+    assert (e.value.code, e.value.detail["key"]) == ("plan_feature_unknown", B)
+
+
+async def test_assigning_a_plan_deleted_meanwhile_answers_not_found(pg_session, registry, monkeypatch):
+    db = pg_session
+    uid = (await _user(db, "h@example.test")).id
+    await db.commit()
+    real_get = db.get
+
+    async def get(model, ident, **kw):              # le plan existait encore au moment de la vérification
+        return CmPlan(id=ident, code="parti", label="Parti") if model is CmPlan else await real_get(model, ident, **kw)
+    monkeypatch.setattr(db, "get", get)
+    with pytest.raises(cm_plans.PlanError) as e:
+        await cm_plans.assign(db, uid, 999999)
+    assert (e.value.status, e.value.code) == (404, "plan_not_found")
+    monkeypatch.setattr(db, "get", real_get)
+    assert await db.get(CmUserPlan, uid) is None

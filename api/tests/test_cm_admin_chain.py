@@ -1,7 +1,8 @@
 """Chain Maker — administration des briques et des plans : fiche de chaque brique (entrées, sorties, coût, effet,
 version, état global, exceptions, règles qui la citent, plans qui la permettent), plans (création, modification,
 suppression, refus), attribution et consommation des titulaires (comptes groupés égaux aux comptes individuels,
-nombre de requêtes constant), accès réservé aux admins de cm. Vraie base jetable."""
+nombre de requêtes constant), exception d'une personne pour une brique (hors des comptes « override »), accès réservé
+aux admins de cm. Vraie base jetable."""
 import dataclasses
 import re
 from datetime import timedelta
@@ -60,9 +61,10 @@ def _client(user: User) -> httpx.AsyncClient:
     return c
 
 
-async def _runs(db, user_id: int, rule_id, n: int, status: str = "succeeded", at=None, prefix: str = "admin") -> None:
+async def _runs(db, user_id: int, rule_id, n: int, status: str = "succeeded", at=None, prefix: str = "admin",
+                error=None) -> None:
     await db.execute(CmChainRun.__table__.insert(), [
-        {"rule_id": rule_id, "rule_version": 1, "owner_user_id": user_id, "trigger_key": MADE.key,
+        {"rule_id": rule_id, "rule_version": 1, "owner_user_id": user_id, "trigger_key": MADE.key, "error": error,
          "source_key": f"{prefix}:{i}", "depth": 0, "status": status, "vars": {}, "started_at": at or utcnow()}
         for i in range(n)])
     await db.commit()
@@ -83,6 +85,21 @@ async def test_admin_chain_is_refused_to_a_member(db_app):
         for method, path, body in routes:
             r = await c.request(method, CHAIN + path, json=body)
             assert r.status_code == 403 and r.json()["detail"] == "Réservé aux administrateurs", path
+
+
+async def test_brick_exception_per_person_is_accepted_and_left_out_of_override_counts(db_app):
+    db = db_app
+    boss = await make_user(db, "boss@t.dev")
+    anna = await _member(db, "anna@t.dev", "Anna Test")
+    key = f"brick.{SEND.key}"
+    async with _client(boss) as c:
+        r = await c.put(f"/api/cm/admin/users/{anna.id}/features/{key}", json={"enabled": True, "note": "essai"})
+        assert r.status_code == 200 and set(r.json()["features"]) == {f.key for f in cm_features.REGISTRY}
+        assert await cm_features.has(db, anna, key)
+        assert (await c.get("/api/cm/admin")).json()["users"]["overrides"] == 0
+        assert (await c.get("/api/cm/admin/users", params={"filter": "override"})).json()["total"] == 0
+        r = await c.put(f"/api/cm/admin/users/{anna.id}/features/{key}", json={"enabled": None})
+        assert r.status_code == 200 and not await cm_features.has(db, anna, key)
 
 
 async def test_brick_sheet_lists_every_brick_with_its_rules_exceptions_and_plans(db_app):
@@ -212,7 +229,8 @@ async def test_grouped_usage_counts_equal_the_individual_counts(db_app):
     await _runs(db, anna.id, kept.id, 3, prefix="ok")
     await _runs(db, anna.id, kept.id, 2, status="skipped", prefix="skip")
     await _runs(db, anna.id, kept.id, 1, status="cancelled", prefix="cancel")
-    await _runs(db, anna.id, None, 2, status="cancelled", prefix="orphan")
+    await _runs(db, anna.id, None, 2, status="cancelled", prefix="orphan", error=cm_chain_limits.RULE_DELETED)
+    await _runs(db, anna.id, None, 1, status="cancelled", prefix="stopped")
     await _runs(db, anna.id, kept.id, 2, at=last_month, prefix="old")
     await _runs(db, bob.id, bob_rule.id, 1, status="failed", prefix="bob")
     await _clips(db, 2, owner_user_id=anna.id)

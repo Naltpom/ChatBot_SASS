@@ -2,7 +2,8 @@
 
 - `chain_rules` : règles du tiroir de la personne, actives ou non, contrôlé à la création seulement (`check_rules`) ;
 - `chain_runs_month` : exécutions jouées (`COUNTED`) de la personne depuis le début du mois civil de Paris, toutes
-  règles, celles des règles supprimées comprises, y compris leurs attentes annulées par la suppression (`over_runs`) ;
+  règles, celles des règles supprimées comprises, y compris leurs attentes annulées par la suppression (`error` =
+  `RULE_DELETED`) (`over_runs`) ;
 - `clip_jobs_month` : réservations `clip.job.reserved` de la personne depuis le début du mois (`clip_jobs_month`),
   sous le verrou propre à Clip Maker.
 
@@ -28,6 +29,7 @@ from src.services.bricks.chain import COUNTED
 LOCK_CLASS = 0x63506C6E        # pg_advisory_xact_lock(classe, personne) : « cPln »
 PARIS = ZoneInfo("Europe/Paris")
 CLIP_RESERVED = "clip.job.reserved"
+RULE_DELETED = "rule_deleted"   # `error` d'une exécution annulée par la suppression de sa règle
 
 
 def month_start(now: Optional[datetime] = None) -> datetime:
@@ -54,8 +56,9 @@ def _rules_where() -> tuple:
 def _runs_where(now: Optional[datetime]) -> tuple:
     return (CmChainRun.organization_id.is_(None), CmChainRun.started_at >= month_start(now),
             # Une attente annulée par la suppression de sa règle avait commencé : supprimer une règle ne rend pas de
-            # quota.
-            or_(CmChainRun.status.in_(COUNTED), and_(CmChainRun.status == "cancelled", CmChainRun.rule_id.is_(None))))
+            # quota. Celles annulées pour une autre raison (règle désactivée, arrêtée) ne comptent pas.
+            or_(CmChainRun.status.in_(COUNTED),
+                and_(CmChainRun.status == "cancelled", CmChainRun.error == RULE_DELETED)))
 
 
 def _clip_where(now: Optional[datetime]) -> tuple:

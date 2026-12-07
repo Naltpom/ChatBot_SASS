@@ -13,7 +13,8 @@ les automatisations actives qu'ils déclenchent et les fait jouer par cm_chain_r
   profondeur d'une exécution est celle de l'exécution qui a produit l'objet + 1, refusée à partir de MAX_DEPTH.
 - Plafond de HOURLY_CAP exécutions jouées (running, waiting, succeeded, failed) par heure et par règle, puis plafond
   mensuel du plan de la personne (cm_chain_limits.over_runs, sous son verrou jusqu'au commit de la réservation).
-- Exécution sans règle (règle supprimée) : ni reprise, ni attente relue ; interrompue, elle passe `failed` seule.
+- Exécution sans règle (règle supprimée) : ni reprise, ni attente relue ; interrompue, elle passe `failed` seule, en
+  attente, `cancelled` ; effacée après le mois civil précédent (cm_chain.sweep_orphans).
 - Déclencheur coupé pour la personne : aucun déclenchement, `muted_count` compte les événements. Personne qui n'a
   plus Chain Maker : aucun déclenchement.
 - Horloge : la dernière occurrence d'un déclencheur `Clock` d'une règle active depuis le tick précédent est émise dans
@@ -177,7 +178,7 @@ class _Tick:
 
     async def opened_of(self, db, owner: User) -> runner.Bricks:
         if owner.id not in self.opened:
-            self.opened[owner.id] = await cm_chain.open_bricks(db, owner)
+            self.opened[owner.id] = await cm_chain.open_bricks(db, owner, self.plans)
         return self.opened[owner.id]
 
     async def runs_this_hour(self, db, rule_id: int) -> int:
@@ -395,6 +396,7 @@ async def _sweep(db, now: datetime) -> None:
     if stale:
         await _fail(db, list(stale))
     await db.execute(delete(CmChainHookCall).where(CmChainHookCall.at < now - HOOK_CALLS_KEPT))
+    await cm_chain.sweep_orphans(db, now, BATCH)
     await db.commit()
 
 

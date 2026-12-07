@@ -1,8 +1,10 @@
 """Plafonds du plan dans Chain Maker (services/cm_chain_limits.py) : règles à la création (site et routine),
 exécutions du mois civil de Paris par le tick et par un webhook, compte en SQL sans Redis, verrou par personne,
-exécutions gardées à la suppression d'une règle et ignorées ensuite. Vraie base jetable ; briques de test."""
+exécutions gardées à la suppression d'une règle (annulations comptées seulement si dues à la suppression), ignorées,
+closes puis effacées après le mois civil précédent par le balayage. Vraie base jetable ; briques de test."""
 import asyncio
 from datetime import timedelta
+from types import SimpleNamespace
 
 import httpx
 import pytest
@@ -16,7 +18,7 @@ from src.core.database import get_db
 from src.core.security import AUTH_COOKIE_NAME, create_dashboard_token
 from src.core.time import utcnow
 from src.main import app
-from src.models.cm_chain import CmChainRule, CmChainRun
+from src.models.cm_chain import CmChainRule, CmChainRun, CmChainStep
 from src.models.cm_events import CmEvent
 from src.services import (cm_bricks, cm_chain, cm_chain_engine, cm_chain_limits, cm_chain_runner, cm_plans, cm_tenant,
                           rate_limit)
@@ -193,13 +195,17 @@ async def test_deleted_rule_keeps_its_runs_counted_and_cancels_its_waits(pg_sess
     rule = await make_rule(db, user, block("test.thing.made"), [block("test.thing.note", text="x")])
     await _played(db, user.id, 3, rule_id=rule.id, statuses=("succeeded", "failed"))
     await _played(db, user.id, 1, rule_id=rule.id, statuses=("waiting",), prefix="wait")
+    await _played(db, user.id, 2, rule_id=rule.id, statuses=("cancelled",), prefix="stopped")  # règle arrêtée avant
     assert await cm_chain_limits.runs_month(db, user.id) == 4
     await cm_chain.delete_rule(db, tenant, rule.id)
     runs = await runs_of(db)
-    assert [r.rule_id for r in runs] == [None] * 4
-    assert sorted(r.status for r in runs) == ["cancelled", "failed", "succeeded", "succeeded"]
-    assert all(r.finished_at is not None for r in runs if r.status == "cancelled")
+    assert [r.rule_id for r in runs] == [None] * 6
+    assert sorted((r.status, r.error or "") for r in runs) == [
+        ("cancelled", ""), ("cancelled", ""), ("cancelled", "rule_deleted"), ("failed", ""), ("succeeded", ""),
+        ("succeeded", "")]
+    assert all(r.finished_at is not None for r in runs if r.error == "rule_deleted")
     assert await cm_chain_limits.runs_month(db, user.id) == 4
+    assert await cm_chain_limits.runs_month_by_user(db, [user.id]) == {user.id: 4}
 
 
 async def test_runs_without_a_rule_are_ignored_by_tick_resumes_sweep_and_routes(pg_session, registry):
@@ -220,7 +226,8 @@ async def test_runs_without_a_rule_are_ignored_by_tick_resumes_sweep_and_routes(
     await emit_event(db, user.id, thing=1)
     await cm_chain_engine.tick(db)
     orphans = {r.source_key: r for r in await runs_of(db) if r.rule_id is None}
-    assert orphans["orphan:wait"].status == "waiting"                      # ni reprise due, ni événement attendu
+    # Ni reprise due, ni événement attendu : le balayage la clôt comme la suppression de sa règle.
+    assert (orphans["orphan:wait"].status, orphans["orphan:wait"].error) == ("cancelled", "rule_deleted")
     assert (orphans["orphan:running"].status, orphans["orphan:running"].error) == ("failed", "internal")
     assert [(r.status, r.error) for r in await runs_of(db, rule.id)] == [("succeeded", None)] and NOTES == ["x"]
     assert [r.id for r in await cm_chain.runs(db, tenant, rule.id)] == [r.id for r in await runs_of(db, rule.id)]
@@ -229,5 +236,38 @@ async def test_runs_without_a_rule_are_ignored_by_tick_resumes_sweep_and_routes(
     assert e.value.status_code == 404 and e.value.detail["code"] == "run_not_found"
     event = cm_bricks.Emitted("test.thing.made", (None, user.id))
     status = await cm_chain_runner.execute(db, orphans["orphan:fresh"], event, {}, cm_chain.open_bricks)
-    assert status == "cancelled"
+    assert status == "cancelled" and orphans["orphan:fresh"].error == "rule_deleted"
     assert (await db.execute(select(func.count()).select_from(CmChainRun))).scalar_one() == 4
+
+
+async def test_sweep_erases_runs_without_a_rule_older_than_the_previous_month(pg_session, registry):
+    db = pg_session
+    user = await make_user(db, "a@example.test")
+    rule = await make_rule(db, user, block("test.thing.made"), [block("test.thing.note", text="x")])
+    now = utcnow()
+    this_month = cm_chain_limits.month_start(now)
+    previous = cm_chain_limits.month_start(this_month - timedelta(days=1))
+    await _played(db, user.id, 2, at=previous - timedelta(days=1), statuses=("succeeded", "cancelled"), prefix="old")
+    await _played(db, user.id, 1, at=previous + timedelta(hours=1), prefix="previous")
+    await _played(db, user.id, 1, rule_id=rule.id, at=previous - timedelta(days=1), prefix="kept")
+    old = [r.id for r in await runs_of(db) if r.source_key.startswith("old:")]
+    db.add_all([CmChainStep(run_id=run_id, idx=0, brick_key=NOTE.key, brick_version=1, status="ok",
+                            input={"text": "secret"}, output={"text": "secret"}) for run_id in old])
+    await db.commit()
+    await cm_chain_engine._sweep(db, now)
+    assert sorted(r.source_key for r in await runs_of(db)) == ["kept:0", "previous:0"]
+    left = (await db.execute(select(func.count()).select_from(CmChainStep).where(CmChainStep.run_id.in_(old))))
+    assert left.scalar_one() == 0
+
+
+async def test_failed_run_of_a_rule_deleted_meanwhile_counts_nothing(pg_session, registry):
+    db = pg_session
+    user = await make_user(db, "a@example.test")
+    tenant = await cm_tenant.tenant(db, user, None)
+    rule = await make_rule(db, user, block("test.thing.made"), [block("test.thing.note", text="x")])
+    await _played(db, user.id, 1, rule_id=rule.id, statuses=("running",))
+    run = (await runs_of(db))[0]
+    gone = SimpleNamespace(id=rule.id, user_id=rule.user_id, owner_user_id=rule.owner_user_id, title=rule.title)
+    await cm_chain.delete_rule(db, tenant, rule.id)
+    await cm_chain_runner.count_run(db, gone, "failed", run.id)
+    assert (await db.execute(select(func.count()).select_from(CmChainRule))).scalar_one() == 0
