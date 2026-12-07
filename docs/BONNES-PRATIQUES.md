@@ -449,9 +449,10 @@ bordure `--danger`. La règle tient si chaque champ suit ces conventions :
 
 - un champ validé en JS porte toujours `aria-invalid`, sous forme de booléen (`aria-invalid={!!err}`) : l'attribut est
   présent même sans erreur, ce qui sort le champ de cette règle ;
-- `aria-invalid={false}` seulement pour un champ dont l'app accepte et corrige elle-même toute valeur affichée (aucune
-  valeur affichée n'est fausse) ; un champ seulement borné (`min`, `max`, `step`), où une valeur tapée peut rester
-  fausse (décimale dans un nombre entier), n'a pas `aria-invalid` et garde le contour rouge de `:user-invalid` ;
+- `aria-invalid={false}` seulement pour un champ dont toute valeur affichée est valable pour l'app (bornes corrigées
+  par le code ; un `step` qui ne règle que le pas des flèches n'est pas une contrainte) ; un champ où une valeur tapée
+  peut rester fausse (décimale dans un nombre entier) n'a pas `aria-invalid` et garde le contour rouge de
+  `:user-invalid` ;
 - un champ vidé par le code après une interaction est remis à zéro : `form.reset()` si le formulaire n'a aucun autre
   champ non contrôlé, sinon une `key` qui remonte le champ ;
 - jamais `:invalid` nu.
