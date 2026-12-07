@@ -11,7 +11,7 @@
 .pod-ep { display: flex; flex-direction: column; gap: 10px; padding: 14px 16px; }
 .pod-grid2 { display: grid; grid-template-columns: 1fr; gap: 12px; }
 .pod-grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
-@media (min-width: 640px) { .pod-grid2 { grid-template-columns: 1fr 1fr; } }
+@container zone (width >= 608px) { .pod-grid2 { grid-template-columns: 1fr 1fr; } }
 .pod-cats { border: 0; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 8px; }
 .pod-cats select { flex: 1 1 160px; min-width: 0; }
 .pod-slug { display: flex; align-items: center; gap: 6px; font-weight: 400; }

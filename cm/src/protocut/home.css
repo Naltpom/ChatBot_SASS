@@ -184,13 +184,13 @@
 .pc-cost-jobs a { display: block; padding-block: 12px 2px; }
 .pc-days-axis { display: flex; justify-content: space-between; gap: 8px; }
 
-/* ---------------------------------------------------------------- Ordinateur */
-@media (min-width: 640px) {
+/* ---------------------------------------------------------------- Zone large */
+@container zone (width >= 608px) {
   .pc-clip-grid { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
   .pc-jobs-tools { flex-direction: row; align-items: flex-end; flex-wrap: wrap; }
   .pc-chips-scroll { flex-wrap: wrap; margin: 0; padding: 0; overflow: visible; }
 }
-@media (min-width: 1024px) {
+@container zone (width >= 687px) {
   .pc-new { display: grid; grid-template-columns: 340px minmax(0, 1fr); gap: 24px; align-items: start; }
   .pc-new-side { position: sticky; top: calc(var(--appbar-h) + 16px); }
   .pc-themes, .pc-filters { margin: 0; padding: 0; flex-wrap: wrap; overflow: visible; }
