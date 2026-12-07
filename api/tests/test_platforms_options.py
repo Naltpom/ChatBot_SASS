@@ -310,7 +310,8 @@ def test_exception_threads_poll_choices_refused_by_kind_refused():
     item_max = _schema_of("threads", "poll_choices")["items"]["maxLength"]
     options = _normalize("threads", {"text": "Question ?", "poll_choices": ["a" * (item_max + 1), "b"]})
     assert platforms.get("threads").kind_refused(ACC, "poll", options) == \
-        f"Threads : choix du sondage trop long ({th.POLL_CHOICE_MAX} caractères maximum)."
+        (f"Threads : choix du sondage trop long ({th.POLL_CHOICE_MAX} octets maximum : é, à comptent 2, ’ 3, "
+         "un emoji 4 ou plus).")
 
 
 def test_exception_threads_long_text_refused_by_kind_refused():

@@ -116,7 +116,8 @@ async def test_poll_ready_then_published_with_poll_attachment(pg_session, cmenv,
 @pytest.mark.parametrize("choices, words", [
     (["Oui"], ("Threads : ", "de 2 à 4 choix")),
     (["a", "b", "c", "d", "e"], ("Threads : ", "de 2 à 4 choix")),
-    (["Oui", "x" * 26], ("Threads : ", "25 caractères")),
+    (["Oui", "x" * 26], ("Threads : ", "25 octets")),
+    (["Oui", "L\u2019homme au petit chapeau"], ("Threads : ", "25 octets")),
 ])
 async def test_poll_bad_choices_refused_in_french(pg_session, cmenv, metaenv, choices, words):
     _, acc = await _setup(pg_session)
@@ -135,6 +136,9 @@ async def test_patch_breaking_the_poll_refused_and_target_unchanged(pg_session, 
         tid = (await h.post("/api/cm/posts", json=_poll(acc.id))).json()["post"]["targets"][0]["id"]
         r = await h.patch(f"/api/cm/targets/{tid}", json={"options": {"poll_choices": ["Oui"]}})
         _french_refusal(r, "Threads : ", "de 2 à 4 choix")
+        r = await h.patch(f"/api/cm/targets/{tid}",
+                          json={"options": {"poll_choices": ["Oui", "L\u2019homme au petit chapeau"]}})
+        _french_refusal(r, "Threads : ", "25 octets")
         pg_session.expire_all()
         t = await pg_session.get(CmTarget, tid)
         assert t.options["poll_choices"] == ["Piano", "Guitare", "Voix"] and t.status == "SCHEDULED"

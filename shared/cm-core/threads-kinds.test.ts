@@ -1,8 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  THREADS_KIND_PROBLEM_TEXT, THREADS_KIND_TEXTS, THREADS_TEXT_KINDS, threadsKindDetails, threadsKindLimits, threadsKindOptions, threadsKindProblemParams,
-  threadsKindProblems, type ThreadsKindInput,
+  THREADS_KIND_PROBLEM_TEXT, THREADS_KIND_TEXTS, THREADS_POLL_CHOICE_COUNTER, THREADS_TEXT_KINDS, threadsKindDetails, threadsKindLimits, threadsKindOptions, threadsKindProblemParams,
+  threadsKindProblems, threadsPollChoiceLength, type ThreadsKindInput,
 } from './threads-kinds.ts'
 import type { PostKind } from './platforms.ts'
 
@@ -103,6 +103,17 @@ test('blancs comme str.isspace de Python', () => {
   assert.deepEqual(threadsKindOptions('thread', x), { thread: ['Un'] })
 })
 
+test('sondage : choix comptés en octets UTF-8, comme Threads', () => {
+  assert.equal(threadsPollChoiceLength('L’homme au petit chapeau'), 26)
+  assert.equal(threadsPollChoiceLength('Café'), 5)
+  assert.equal(threadsPollChoiceLength('😀'), 4)
+  assert.deepEqual(codes('poll', { choices: ['L’homme au petit chapeau', 'b'] }), ['poll_choice_too_long:0'])
+  assert.deepEqual(codes('poll', { choices: ['L\'homme au petit chapeau', 'b'] }), [])
+  assert.deepEqual(codes('poll', { choices: ['a'.repeat(25), 'b'] }), [])
+  assert.deepEqual(codes('poll', { choices: ['é'.repeat(13), 'b'] }), ['poll_choice_too_long:0'])
+  assert.deepEqual(codes('poll', { choices: ['é'.repeat(12) + 'a', 'b'] }), [])
+})
+
 test('problèmes : ordre des contrôles de l\'API', () => {
   assert.deepEqual(codes('thread', { text: links(6), suites: ['', links(6)] }), ['thread_reply_links:1', 'text_links', 'thread_reply_empty:0'])
   assert.deepEqual(codes('poll', { text: '', choices: ['', 'x'.repeat(26), 'c', 'd', 'e'] }),
@@ -111,7 +122,7 @@ test('problèmes : ordre des contrôles de l\'API', () => {
 
 test('textes et valeurs des problèmes', () => {
   for (const s of Object.values(THREADS_KIND_PROBLEM_TEXT)) assert.ok(s.endsWith('.'))
-  assert.deepEqual(THREADS_KIND_TEXTS, Object.values(THREADS_KIND_PROBLEM_TEXT))
+  assert.deepEqual(THREADS_KIND_TEXTS, [...Object.values(THREADS_KIND_PROBLEM_TEXT), THREADS_POLL_CHOICE_COUNTER])
   assert.deepEqual(threadsKindProblemParams({ code: 'link_refused' }, limits), {})
   assert.deepEqual(threadsKindProblemParams({ code: 'poll_choice_too_long', index: 1 }, limits), { n: 2, max: 25 })
   assert.deepEqual(threadsKindProblemParams({ code: 'poll_choice_count' }, limits), { min: 2, max: 4 })
