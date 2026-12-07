@@ -1,7 +1,7 @@
 """Briques de Community tirées du registre des plateformes (voir `_platform_made`) et source de choix
 `community.flags`. Les actions sur un commentaire visent le commentaire du déclencheur (`needs`) ; `platforms`
 restreint aux plateformes qui offrent l'action (vide : toutes). Les actions sur un commentaire s'exécutent par
-`_community_run`."""
+`_community_run`, le message privé à la personne du déclencheur par `_community_dm`."""
 from __future__ import annotations
 
 from typing import Callable, Optional
@@ -9,14 +9,17 @@ from typing import Callable, Optional
 from src.services import cm_bricks as b
 from src.services import cm_flags
 from src.services import cm_inbox_actions as actions
+from src.services import cm_inbox_auto_messages as auto_messages
+from src.services.bricks import _community_dm as dm
 from src.services.bricks import _community_run as run
-from src.services.bricks._platform_made import Adapters, platform_param, producer, unavailable
+from src.services.bricks._platform_made import Adapters, producer
 from src.services.platforms.base import PlatformAdapter
 
 MARK_STATUSES = {"ignored": ("Lu", "Read"), "contacted": ("Contacté", "Contacted")}
 FLAGS = {"type": "array", "items": {"type": "string"}, "x-source": "community.flags",
          "title": "Étiquettes", "title_en": "Labels"}
 TEXT = {"type": "string", "maxLength": actions.MAX_TEXT, "title": "Texte", "title_en": "Text"}
+DM_TEXT = {**TEXT, "maxLength": auto_messages.MAX_TEXT}
 SENT = {"comment.id": "comment", "queued": "bool"}
 TOUCHED = {"comment.id": "comment"}
 
@@ -70,16 +73,14 @@ def _flags(adapters: Adapters) -> tuple[Optional[b.Brick], ...]:
 
 
 def _dm_send(adapters: Adapters) -> Optional[b.Brick]:
-    adapters = tuple(a for a in adapters if a.supports_dm)
-    if not adapters:
+    if not any(a.supports_dm_by_id for a in adapters):
         return None
     return b.Brick(
         key="community.dm.send", kind="action", version=1, provider="community",
-        params={"type": "object", "required": ["text"], "properties": {
-            "platform": platform_param(adapters), "text": {"type": "string", "title": "Texte", "title_en": "Text"}}},
-        available=unavailable, label="Envoyer un message privé", label_en="Send a direct message",
+        params={"type": "object", "required": ["text"], "properties": {"text": DM_TEXT}},
+        label="Envoyer un message privé", label_en="Send a direct message",
         summary="envoyer « {text} » en message privé", summary_en="send “{text}” as a direct message",
-        outputs={}, effect="publish", cost=b.Cost({"dm": 1}),
+        outputs={}, effect="publish", cost=b.Cost({"dm": 1}), **dm.FUNCTIONS,
     )
 
 
