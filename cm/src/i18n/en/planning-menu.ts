@@ -1,6 +1,6 @@
 // Traductions anglaises (clé = texte français exact passé à t()) : menu d'actions des cartes du planning et
-// affichage par nature, textes de shared/cm-core/planning-actions.ts (PLANNING_TEXTS ; ceux déjà traduits ailleurs
-// ne sont pas répétés ici).
+// affichage par nature, textes de shared/cm-core/planning-actions.ts (PLANNING_TEXTS) et de
+// shared/cm-core/post-preview.ts (POST_PREVIEW_TEXTS) ; ceux déjà traduits ailleurs ne sont pas répétés ici.
 const EN: Record<string, string> = {
   'Ouvrir': 'Open',
   'Marquer comme publiée': 'Mark as published',
@@ -58,5 +58,30 @@ const EN: Record<string, string> = {
   'États affichés': 'Statuses shown',
   'À finir dans l’app': 'To finish in the app',
   '{n} écoutes': '{n} listens',
+  // Aperçu et téléchargement de la fiche Publication (POST_PREVIEW_TEXTS, puis interface du site)
+  'Fichier original indisponible': 'Original file unavailable',
+  'Fichier en cours d’envoi': 'File still uploading',
+  'Vidéo seule : pas de miniature': 'Video only: no thumbnail',
+  'Téléchargement {current}/{total}': 'Downloading {current}/{total}',
+  '1 fichier enregistré': '1 file saved',
+  '{n} fichiers enregistrés': '{n} files saved',
+  '1 fichier non enregistré': '1 file not saved',
+  '{n} fichiers non enregistrés': '{n} files not saved',
+  'Télécharger la vidéo et sa miniature': 'Download video and thumbnail',
+  'Télécharger le son': 'Download audio',
+  'Télécharger le fichier': 'Download file',
+  'Télécharger l’élément du carrousel': 'Download carousel item',
+  'Télécharger les {n} éléments du carrousel': 'Download the {n} carousel items',
+  'Fichier plus disponible': 'File no longer available',
+  'Diapo précédente': 'Previous slide',
+  'Diapo suivante': 'Next slide',
+  '{k} sur {n}': '{k} of {n}',
+  'Diapos du carrousel': 'Carousel slides',
+  'Voir la diapo {k} sur {n} en grand': 'View slide {k} of {n} full size',
+  'Suite du fil': 'Rest of the thread',
+  'Sans texte': 'No text',
+  'Autre format': 'Other format',
+  'C’est l’heure : téléchargez la vidéo et la miniature (bouton Télécharger sous l’aperçu), copiez le texte, publiez dans {name}, puis revenez ici.':
+    'It’s time: download the video and the thumbnail (Download button under the preview), copy the text, post it in {name}, then come back here.',
 }
 export default EN
