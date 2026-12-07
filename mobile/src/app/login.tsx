@@ -119,6 +119,7 @@ export default function Login() {
   const signupForm = mode === 'email' && tab === 'up' && !challenge && !launchStatus?.maintenance
   const [turnstile, dispatchTurnstile] = useReducer(turnstileReducer, turnstileAvailable, turnstileInitial)
   const onTurnstileMessage = (data: string) => { const m = parseTurnstileMessage(data); if (m) dispatchTurnstile(m) }
+  useEffect(() => { if (!signupForm) dispatchTurnstile({ type: 'reset' }) }, [signupForm])
   // Chrono anti-robot : depuis le premier affichage du formulaire de création.
   const signupShownAt = useRef<number | null>(null)
   useEffect(() => { if (signupForm && signupShownAt.current === null) signupShownAt.current = Date.now() }, [signupForm])

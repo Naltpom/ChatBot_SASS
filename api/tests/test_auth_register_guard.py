@@ -1,8 +1,9 @@
 """Garde anti-robot de l'inscription par e-mail (POST /api/auth/register) selon l'en-tête X-Chapote-App : « cm »
 exige le champ piège vide, une saisie d'au moins 3 s et, si les deux clés Turnstile sont posées, un jeton accepté par
 siteverify (simulé). cm-mobile (SIGNUP_GUARD_MOBILE), music et sans en-tête (SIGNUP_GUARD_OTHER) en observe :
-inscription acceptée, refus qu'aurait fait la garde noté dans le relevé du compte (score) ; en enforce, même refus que
-cm. Toute autre valeur de l'en-tête : enforce. Clé publique Turnstile de GET /api/cm/public-config."""
+inscription acceptée ; pour cm-mobile, refus qu'aurait fait la garde noté dans le relevé du compte (score), music et
+sans en-tête n'ont pas de relevé à la création. En enforce, même refus que cm. Toute autre valeur de l'en-tête :
+enforce. Clé publique Turnstile de GET /api/cm/public-config."""
 import types
 from urllib.parse import parse_qs
 
@@ -206,6 +207,10 @@ async def _signal(db, user: User) -> SignupSignal:
     return (await db.execute(select(SignupSignal).where(SignupSignal.user_id == user.id))).scalar_one()
 
 
+async def _no_signal(db) -> None:
+    assert (await db.execute(select(SignupSignal.id))).scalars().all() == []
+
+
 def _codes(row: SignupSignal) -> list[str]:
     return [r["code"] for r in row.reasons]
 
@@ -214,13 +219,16 @@ def _codes(row: SignupSignal) -> list[str]:
 @pytest.mark.asyncio
 @pytest.mark.parametrize("app_header", ["cm-mobile", "music", None])
 async def test_observe_clients_sign_up_without_guard_fields(real_app, keys, siteverify, mails, app_header):
-    """Client pas encore équipé du piège ni du chrono : accepté, noté « client sans anti-robot »."""
+    """Client pas encore équipé du piège ni du chrono : accepté ; l'app cm le note « client sans anti-robot »."""
     async with _client(app_header) as c:
         r = await c.post("/api/auth/register", json=_body())
     assert r.status_code == 200, r.text
     user = await _created(real_app, "nina@test.dev")
     assert r.json()["id"] == user.id
     assert [m["kind"] for m in mails] == ["verify"] and siteverify.calls == []
+    if app_header != "cm-mobile":
+        await _no_signal(real_app)
+        return
     row = await _signal(real_app, user)
     assert (row.guard, row.captcha, row.elapsed_ms) == (None, "absent", None)
     assert "unprotected_client" in _codes(row) and "no_captcha" not in _codes(row)
@@ -233,10 +241,15 @@ async def test_observe_clients_sign_up_without_guard_fields(real_app, keys, site
                                    {"website": "", "elapsed_ms": 1200}])
 async def test_observe_clients_trapped_are_accepted_and_scored(real_app, no_keys, siteverify, mails, app_header,
                                                                extra):
+    """Refus d'observe accepté ; noté seulement pour l'app cm, les autres clients n'ont pas de relevé à la création."""
     async with _client(app_header) as c:
         r = await c.post("/api/auth/register", json=_body(**extra))
     assert r.status_code == 200, r.text
-    row = await _signal(real_app, await _created(real_app, "nina@test.dev"))
+    user = await _created(real_app, "nina@test.dev")
+    if app_header != "cm-mobile":
+        await _no_signal(real_app)
+        return
+    row = await _signal(real_app, user)
     assert row.guard == "signup_rejected" and row.score >= 3
     assert {"code": "guard_would_reject", "points": 3} in row.reasons
     assert "unprotected_client" not in _codes(row)

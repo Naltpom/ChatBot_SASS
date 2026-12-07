@@ -302,5 +302,6 @@ const EN: Record<string, string> = {
   'Son compte Chapote et sa place sur la liste d’attente seront supprimés, sans e-mail.': 'Their Chapote account and their place on the waiting list will be deleted, with no email.',
   '{email} retiré de la liste.': '{email} removed from the list.',
   'Ce compte a d’autres activités : à traiter dans Utilisateurs.': 'This account has other activity: handle it in Users.',
+  'Ce compte est déjà retiré, il sera supprimé dans l’heure.': 'This account is already removed; it will be deleted within the hour.',
 }
 export default EN

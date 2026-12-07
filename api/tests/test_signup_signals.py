@@ -14,7 +14,8 @@ from purge_helpers import fresh_pass, remote  # noqa: F401 — fixtures pytest
 from src.core.config import settings
 from src.core.time import utcnow
 from src.models.signup_signal import SignupSignal
-from src.services import account_purge, auth_sessions, cm_jobs, geoip, signup_signals
+from src.models.user import UserRegister
+from src.services import account_purge, auth_sessions, cm_jobs, geoip, signup_guard, signup_signals
 from src.services.signup_guard import GuardResult
 
 CHROME = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 "
@@ -292,6 +293,12 @@ async def test_record_bounds_the_client_context(pg_session, paris):
     assert row.azp == "client-android.apps.googleusercontent.com" and row.captcha is None
 
 
+@pytest.mark.parametrize("app, recorded", [("cm", True), (" CM-Mobile ", True), ("music", False), (None, False),
+                                           ("cm-web", False), ("", False)])
+def test_signup_signal_only_for_cm_clients(app, recorded):
+    assert signup_signals.records_signup(_request(app=app)) is recorded
+
+
 def test_langs_stop_at_the_limit():
     many = [f"l{i}" for i in range(1000)] + ["fr"]
     assert signup_signals._langs(many) == ["l0", "l1", "l2", "l3", "l4"]
@@ -300,8 +307,6 @@ def test_langs_stop_at_the_limit():
 @pytest.mark.real_db
 @pytest.mark.asyncio
 async def test_huge_duration_is_capped_in_the_signal(pg_session, paris, monkeypatch):
-    from src.models.user import UserRegister
-    from src.services import signup_guard
     monkeypatch.setattr(settings, "TURNSTILE_SITE_KEY", None)
     monkeypatch.setattr(settings, "TURNSTILE_SECRET_KEY", None)
     db = pg_session

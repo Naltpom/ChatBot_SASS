@@ -38,6 +38,8 @@ export const SIGNUP_TZ_MAX = 64
 export const SIGNUP_LANGS_MAX = 5
 export const SIGNUP_LANG_MAX = 35
 export const SIGNUP_SELECT_BY_MAX = 32
+/** Longueur maximale d'un jeton Turnstile accepté par l'API. */
+export const TURNSTILE_TOKEN_MAX = 4000
 
 /** Contexte d'inscription borné : fuseau ou `select_by` vides ou trop longs omis ; langues sans vides, sans doublons
  *  ni valeurs trop longues, les SIGNUP_LANGS_MAX premières. */
@@ -81,10 +83,11 @@ export interface SsoExtras {
   turnstile_token?: string
 }
 
-/** Champs facultatifs à joindre au corps Google ou Apple, sans les vides. */
+/** Champs facultatifs à joindre au corps Google ou Apple, sans les vides ni un jeton trop long. */
 export function ssoExtras(extras?: { context?: SignupContext | null; turnstile_token?: string | null } | null): SsoExtras {
   const token = (extras?.turnstile_token ?? '').trim()
-  return { ...(extras?.context ? { context: extras.context } : {}), ...(token ? { turnstile_token: token } : {}) }
+  const kept = token && token.length <= TURNSTILE_TOKEN_MAX ? { turnstile_token: token } : {}
+  return { ...(extras?.context ? { context: extras.context } : {}), ...kept }
 }
 
 /** Clé publique Turnstile à afficher sur le formulaire d'inscription par e-mail, ou null : sans elle, le site n'affiche

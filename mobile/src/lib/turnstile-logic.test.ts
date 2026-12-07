@@ -58,6 +58,19 @@ test('un jeton envoyé ne resert pas : nouveau chargement', () => {
   assert.deepEqual(s, { status: 'waiting', token: null, visible: false, attempt: 1 })
 })
 
+test('formulaire « Créer » quitté : jeton et erreur oubliés, rien ne change s’il n’y avait rien', () => {
+  const ready = turnstileReducer(turnstileInitial(true), { type: 'token', token: 't' })
+  assert.deepEqual(turnstileReducer(ready, { type: 'reset' }), { status: 'waiting', token: null, visible: false, attempt: 0 })
+  const failed = turnstileReducer(turnstileInitial(true), { type: 'error', code: '600010' })
+  assert.deepEqual(turnstileReducer(failed, { type: 'reset' }), { status: 'waiting', token: null, visible: false, attempt: 0 })
+  const shown = turnstileReducer(turnstileInitial(true), { type: 'interactive' })
+  assert.equal(turnstileReducer(shown, { type: 'reset' }).visible, false)
+  const idle = turnstileInitial(true)
+  assert.equal(turnstileReducer(idle, { type: 'reset' }), idle)
+  const off = turnstileInitial(false)
+  assert.equal(turnstileReducer(off, { type: 'reset' }), off)
+})
+
 test('serveur sans clé ou build sans WebView : vérification coupée, plus rien ne change', () => {
   const off = turnstileReducer(turnstileInitial(true), { type: 'no-key' })
   assert.deepEqual(off, { status: 'off', token: null, visible: false, attempt: 0 })

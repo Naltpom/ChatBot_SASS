@@ -3,8 +3,8 @@ import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import {
   APPLE_LOGIN_PATH, APPLE_NAME_MAX, SIGNUP_LANGS_MAX, SIGNUP_LANG_MAX, SIGNUP_SELECT_BY_MAX, SIGNUP_TZ_MAX,
-  appleAppEnabled, appleCancelled, appleFullName, appleLoginBody, appleWebClientId, passwordSection, signupContext,
-  ssoExtras, toHex, turnstileSiteKey,
+  TURNSTILE_TOKEN_MAX, appleAppEnabled, appleCancelled, appleFullName, appleLoginBody, appleWebClientId,
+  passwordSection, signupContext, ssoExtras, toHex, turnstileSiteKey,
 } from './sso.ts'
 import type { PublicConfig, SignupGuard } from './sso.ts'
 
@@ -93,6 +93,13 @@ test('champs SSO facultatifs sans les vides', () => {
   assert.deepEqual(ssoExtras({ context: null, turnstile_token: null }), {})
   assert.deepEqual(ssoExtras(undefined), {})
   assert.deepEqual(ssoExtras(null), {})
+})
+
+test('champs SSO : jeton Turnstile trop long omis', () => {
+  assert.deepEqual(ssoExtras({ turnstile_token: 'a'.repeat(TURNSTILE_TOKEN_MAX) }),
+    { turnstile_token: 'a'.repeat(TURNSTILE_TOKEN_MAX) })
+  assert.deepEqual(ssoExtras({ context: { origin: 'login' }, turnstile_token: 'a'.repeat(TURNSTILE_TOKEN_MAX + 1) }),
+    { context: { origin: 'login' } })
 })
 
 test('contexte d’inscription : origine seule quand rien n’est connu', () => {

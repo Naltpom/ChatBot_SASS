@@ -32,7 +32,7 @@ from src.models.user import (
     Membership,
     Organization,
     OrgOut,
-    SignupContextIn,
+    SsoSignupExtras,
     User,
     UserLogin,
     UserOut,
@@ -238,7 +238,8 @@ async def register(body: UserRegister, request: Request, response: Response,
     user = User(email=email, hashed_password=hash_password(body.password), name=body.name)
     db.add(user)
     await db.flush()
-    await signup_signals.record(db, user, request, KIND_SIGNUP, "email", guard, body.context)
+    if signup_signals.records_signup(request):
+        await signup_signals.record(db, user, request, KIND_SIGNUP, "email", guard, body.context)
 
     # Mails d'invitation/ajout à envoyer APRÈS commit (email, role, existing).
     org_member_mails: list[tuple[str, str, str, bool]] = []
@@ -307,12 +308,8 @@ async def login(body: UserLogin, request: Request, response: Response,
     return await _login(db, user, request, response, method="password")
 
 
-class GoogleAuthPayload(BaseModel):
+class GoogleAuthPayload(SsoSignupExtras):
     credential: str  # ID token JWT renvoyé par Google Identity Services (front)
-    # Relevé anti-fraude d'un compte créé (services/signup_signals.py) : contexte de l'appareil et jeton Turnstile de
-    # la page d'inscription, vérifié sans jamais bloquer.
-    context: Optional[SignupContextIn] = None
-    turnstile_token: Optional[str] = Field(None, max_length=4000)
 
 
 @router.post("/google", response_model=UserOut)
@@ -320,7 +317,8 @@ async def google_login(body: GoogleAuthPayload, request: Request, response: Resp
                        db: AsyncSession = Depends(get_db)):
     """SSO Google (flux ID token). Connecte un compte existant (rapprochement
     par email) ou en crée un PERSO (sans organisation), comme une inscription
-    perso, avec son relevé anti-fraude (`azp` du jeton, contexte et jeton Turnstile facultatifs, jamais bloquants).
+    perso, avec son relevé anti-fraude depuis le site ou l'app cm (`azp` du jeton, contexte et jeton Turnstile
+    facultatifs, jamais bloquants).
     Désactivé (401) tant que GOOGLE_CLIENT_ID n'est pas configuré."""
     await _check_auth_rate(request)
     try:
@@ -343,12 +341,14 @@ async def google_login(body: GoogleAuthPayload, request: Request, response: Resp
         avatar = await fetch_and_store_avatar(claims.get("picture"))
         # email_verified=True : Google a déjà vérifié l'adresse (verify_google_id_token
         # rejette un email non vérifié) -> pas de bannière de confirmation inutile.
-        guard = await signup_guard.check_sso(body.turnstile_token, client_ip(request))
+        record = signup_signals.records_signup(request)
+        guard = await signup_guard.check_sso(body.turnstile_token, client_ip(request)) if record else None
         user = User(email=email, hashed_password=hash_password(secrets.token_urlsafe(32)),
                     name=name, auth_source="google", avatar_url=avatar, email_verified=True)
         db.add(user)
         await db.flush()
-        await signup_signals.record(db, user, request, KIND_SIGNUP, "google", guard, body.context, claims)
+        if record:
+            await signup_signals.record(db, user, request, KIND_SIGNUP, "google", guard, body.context, claims)
         # Un nouvel arrivant peut avoir des invitations d'équipe en attente.
         await consume_invitations(db, user)
     elif not user.is_active:
@@ -383,7 +383,7 @@ async def google_login(body: GoogleAuthPayload, request: Request, response: Resp
     return await _login(db, user, request, response, method="google", signup=created)
 
 
-class AppleAuthPayload(BaseModel):
+class AppleAuthPayload(SsoSignupExtras):
     id_token: str = Field(max_length=4096)
     # Nonce brut, dont Apple n'a reçu que le SHA-256. Vide : refusé en 401 par la vérification du jeton.
     nonce: str = Field(default="", max_length=200)
@@ -392,9 +392,6 @@ class AppleAuthPayload(BaseModel):
     # Code d'autorisation à usage unique, échangé contre le jeton de rafraîchissement qui permet de révoquer l'accès
     # chez Apple.
     authorization_code: Optional[str] = Field(default=None, max_length=1024)
-    # Relevé anti-fraude d'un compte créé, comme pour Google.
-    context: Optional[SignupContextIn] = None
-    turnstile_token: Optional[str] = Field(None, max_length=4000)
 
 
 # Comptes sans mot de passe utilisable : un compte trouvé par son adresse est relié sans changer de fournisseur.
@@ -455,11 +452,11 @@ async def _apple_account_by_email(db: AsyncSession, email: str, private: bool,
 async def apple_login(body: AppleAuthPayload, request: Request, response: Response,
                       db: AsyncSession = Depends(get_db)):
     """« Se connecter avec Apple » (app iOS et site), même suite que Google : session, 2FA, appareil de confiance,
-    marqueur de parcours d'inscription, relevé anti-fraude du compte créé. Le compte est retrouvé par le `sub` Apple
-    (apple_identities), seule clé stable : l'adresse peut manquer, changer ou être un relais privé. `sub` inconnu :
-    adresse vérifiée par Apple obligatoire (sinon 422), rapprochée comme par Google. Le code d'autorisation est échangé
-    tant que l'identité n'a pas de jeton de rafraîchissement. 503 si Apple n'est pas configuré, 401 pour un jeton
-    refusé ou déjà utilisé, 409 si une première connexion du même compte est en cours."""
+    marqueur de parcours d'inscription, relevé anti-fraude du compte créé depuis cm. Le compte est retrouvé par le
+    `sub` Apple (apple_identities), seule clé stable : l'adresse peut manquer, changer ou être un relais privé. `sub`
+    inconnu : adresse vérifiée par Apple obligatoire (sinon 422), rapprochée comme par Google. Le code d'autorisation
+    est échangé tant que l'identité n'a pas de jeton de rafraîchissement. 503 si Apple n'est pas configuré, 401 pour un
+    jeton refusé ou déjà utilisé, 409 si une première connexion du même compte est en cours."""
     await _check_auth_rate(request)
     try:
         claims = await verify_apple_id_token(body.id_token, body.nonce)
@@ -476,7 +473,8 @@ async def apple_login(body: AppleAuthPayload, request: Request, response: Respon
     if ident is None and proven is None:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, _APPLE_NO_EMAIL)
     # `sub` inconnu : le compte sera peut-être créé ; jeton Turnstile vérifié avant d'écrire quoi que ce soit.
-    guard = await signup_guard.check_sso(body.turnstile_token, client_ip(request)) if ident is None else None
+    record = ident is None and signup_signals.records_signup(request)
+    guard = await signup_guard.check_sso(body.turnstile_token, client_ip(request)) if record else None
     await _use_apple_token_once(db, body.id_token, claims["exp"])
     created = unproven = False
     try:
@@ -489,7 +487,7 @@ async def apple_login(body: AppleAuthPayload, request: Request, response: Respon
             user, created, unproven = await _apple_account_by_email(db, proven, private, body.name)
             ident = AppleIdentity(user_id=user.id, sub=sub, email=proven, is_private_email=private)
             db.add(ident)
-            if created:
+            if created and record:
                 await signup_signals.record(db, user, request, KIND_SIGNUP, "apple", guard, body.context, claims)
         exchange = bool(body.authorization_code) and not ident.refresh_token
         ident.last_login_at = user.last_login = utcnow()

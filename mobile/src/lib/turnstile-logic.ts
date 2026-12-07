@@ -21,6 +21,8 @@ export type TurnstileEvent =
   | { type: 'retry' }
   /** Le jeton est parti avec une inscription : il ne sert qu'une fois, un nouveau est demandé. */
   | { type: 'used' }
+  /** Le formulaire « Créer » est quitté : la WebView est démontée, un jeton gardé serait périmé au retour. */
+  | { type: 'reset' }
 
 /** `waiting` : jeton en préparation ; `ready` : jeton prêt ; `error` : à réessayer ; `off` : pas de vérification
  *  (serveur sans clé, ou build sans WebView). `visible` : Turnstile demande un geste, la WebView s'affiche.
@@ -66,6 +68,9 @@ export function turnstileReducer(state: TurnstileState, event: TurnstileEvent): 
     case 'no-key': return { ...state, status: 'off', token: null, visible: false }
     case 'retry':
     case 'used': return { ...state, status: 'waiting', token: null, visible: false, attempt: state.attempt + 1 }
+    case 'reset':
+      return state.status === 'waiting' && !state.token && !state.visible
+        ? state : { ...state, status: 'waiting', token: null, visible: false }
   }
 }
 

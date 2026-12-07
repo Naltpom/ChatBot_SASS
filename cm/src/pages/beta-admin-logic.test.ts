@@ -2,8 +2,8 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import type { BetaAdmin, BetaRisk, BetaRow } from '../api.ts'
 import {
-  authMethodBadge, captchaLabel, confirmationBadge, deviceLabel, notRemovable, originLabel, placeLabel, riskBadge, riskReasons,
-  withRisk, withoutRow,
+  authMethodBadge, captchaLabel, confirmationBadge, deviceLabel, originLabel, placeLabel, removeRefusal, riskBadge,
+  riskReasons, withRisk, withoutRow,
 } from './beta-admin-logic.ts'
 
 test('méthode d’inscription : Google, Apple, E-mail', () => {
@@ -103,9 +103,11 @@ test('« Retirer » : ligne enlevée, chiffre des suspects recalculé', () => {
   assert.equal(withoutRow(admin([row(3, risk(true))]), 3).stats.suspect, undefined)
 })
 
-test('« Retirer » refusé : 409 not_removable reconnu, le reste laissé au message de l’API', () => {
-  assert.equal(notRemovable({ status: 409, data: { code: 'not_removable' } }), true)
-  assert.equal(notRemovable({ status: 409, data: { code: 'autre' } }), false)
-  assert.equal(notRemovable({ status: 404 }), false)
-  assert.equal(notRemovable(null), false)
+test('« Retirer » refusé : 409 not_removable et already_removed reconnus, le reste laissé au message de l’API', () => {
+  assert.equal(removeRefusal({ status: 409, data: { code: 'not_removable' } }), 'not_removable')
+  assert.equal(removeRefusal({ status: 409, data: { code: 'already_removed' } }), 'already_removed')
+  assert.equal(removeRefusal({ status: 409, data: { code: 'autre' } }), null)
+  assert.equal(removeRefusal({ status: 400, data: { code: 'already_removed' } }), null)
+  assert.equal(removeRefusal({ status: 404 }), null)
+  assert.equal(removeRefusal(null), null)
 })

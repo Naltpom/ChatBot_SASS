@@ -107,8 +107,13 @@ export function withoutRow(data: BetaAdmin, userId: number): BetaAdmin {
   return { ...data, rows: data.rows.filter(r => r.user_id !== userId), stats: { ...data.stats, ...suspect } }
 }
 
-/** Refus de « Retirer » : le compte a autre chose que la liste d'attente. */
-export function notRemovable(e: unknown): boolean {
+export type RemoveRefusal = 'not_removable' | 'already_removed'
+
+/** Refus de « Retirer » : `not_removable`, le compte a autre chose que la liste d'attente ; `already_removed`, il est
+ *  déjà fermé. null pour toute autre erreur, laissée au message de l'API. */
+export function removeRefusal(e: unknown): RemoveRefusal | null {
   const x = e as { status?: number; data?: { code?: unknown } } | null
-  return !!x && x.status === 409 && x.data?.code === 'not_removable'
+  if (!x || x.status !== 409) return null
+  const code = x.data?.code
+  return code === 'not_removable' || code === 'already_removed' ? code : null
 }

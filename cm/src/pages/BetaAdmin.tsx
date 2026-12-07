@@ -13,8 +13,8 @@ import { PlatformLogo } from '../components/PlatformLogo'
 import { waitlistFirstName } from '../waitlist-logic'
 import JourneyFunnel from './JourneyFunnel'
 import {
-  authMethodBadge, captchaLabel, confirmationBadge, deviceLabel, notRemovable, originLabel, placeLabel, riskBadge, riskMethodLabel,
-  riskReasons, withoutRow, withRisk, type Shown,
+  authMethodBadge, captchaLabel, confirmationBadge, deviceLabel, originLabel, placeLabel, riskBadge, riskMethodLabel,
+  removeRefusal, riskReasons, withoutRow, withRisk, type Shown,
 } from './beta-admin-logic'
 import { Empty, Msg, Seg, Skeleton } from '../components/ui'
 import { confirmDialog } from '../components/confirm'
@@ -139,7 +139,12 @@ export default function BetaAdmin({ embedded = false }: { embedded?: boolean } =
     setBusy(r.user_id); setRowErr(null); setInfo('')
     try { await removeBetaUser(r.user_id); setData(d => d && withoutRow(d, r.user_id)); setInfo(t('{email} retiré de la liste.', { email: r.email })) }
     catch (e) {
-      setRowErr({ id: r.user_id, text: notRemovable(e) ? t('Ce compte a d’autres activités : à traiter dans Utilisateurs.') : (e as ApiError).message })
+      const refusal = removeRefusal(e)
+      if (refusal === 'already_removed') {
+        setData(d => d && withoutRow(d, r.user_id)); setInfo(t('Ce compte est déjà retiré, il sera supprimé dans l’heure.'))
+      } else {
+        setRowErr({ id: r.user_id, text: refusal ? t('Ce compte a d’autres activités : à traiter dans Utilisateurs.') : (e as ApiError).message })
+      }
     } finally { setBusy(null) }
   }
   const notify = async () => {

@@ -405,7 +405,9 @@ chrono et jeton dominent ; `SIGNUP_GUARD_OTHER=enforce` quand chapote.fr et musi
 passées par `docker-compose.yml` et `docker-compose.prod.yml` (`.env.example`).
 
 **Google et Apple.** `POST /api/auth/google` et `POST /api/auth/apple` acceptent, facultatifs, `context` et
-`turnstile_token` ; le corps sans eux reste accepté. Lus seulement quand le compte est créé : le jeton est vérifié si
+`turnstile_token` ; le corps sans eux reste accepté, et ils ne font jamais échouer la connexion : un `context` qui n'est
+pas un objet, une valeur hors bornes ou d'un autre type, un jeton de plus de 4 000 caractères sont ignorés. Lus
+seulement quand le compte est créé depuis cm (voir le relevé ci-dessous) : le jeton est vérifié si
 les deux clés sont posées et son état noté (`captcha`), jamais bloquant ; refusé, il compte comme `guard_would_reject`.
 La connexion à un compte existant ne fait aucun relevé.
 
@@ -433,8 +435,11 @@ Livré par mise à jour OTA (JS seul, `react-native-webview` et `expo-localizati
 sans cette mise à jour s'inscrit sans ces champs, acceptée tant que `SIGNUP_GUARD_MOBILE` vaut `observe`.
 
 **Relevé anti-fraude** (table `signup_signals`, `services/signup_signals.py`). Un relevé par compte : à sa création par
-e-mail, Google ou Apple (`kind: signup`), quel que soit le site, ou, pour un compte créé ailleurs ou plus tôt, à la
-création de sa ligne `cm_waitlist` (`kind: join`). Rien aux connexions suivantes. Contenu : méthode, en-tête
+e-mail, Google ou Apple (`kind: signup`) seulement si l'en-tête `X-Chapote-App` (espaces retirés, en minuscules) vaut
+`cm` ou `cm-mobile`, ou, pour un compte créé ailleurs (chapote.fr, music.chapote.fr, autre client) ou plus tôt, à la
+création de sa ligne `cm_waitlist` (`kind: join`). La garde s'applique à tous les clients ; un compte créé hors de cm
+n'a pas de relevé à sa création, et le refus qu'aurait fait la garde en observe n'est alors pas noté. Rien aux
+connexions suivantes. Contenu : méthode, en-tête
 `X-Chapote-App`, HMAC de l'adresse IP et de son sous-réseau (/24 en IPv4, /48 en IPv6 ; même clé que
 `user_sessions.ip_hash`), préfixe tronqué affichable (`203.0.113.x`, `2001:db8:abcd::/48`), pays et ville,
 user-agent, langues (`context.langs` et `Accept-Language`), fuseau, page d'origine (`register` | `login` | `mobile`),
@@ -536,7 +541,8 @@ s'affiche sur l'écran verrouillé. Puis une seconde, une seule, si la personne 
 
 **Administration** (superadmin, Réglages → « Bêta et lancement », `/admin/beta`) : la liste et ses chiffres
 (`GET /api/cm/launch/admin` : chaque ligne porte `auth_source` et `email_confirmed` ; les chiffres de `stats` ne
-comptent que les comptes confirmés, `stats.unconfirmed` compte les autres lignes),
+comptent que les comptes confirmés, `stats.unconfirmed` compte les autres lignes ; un compte fermé, retiré ou dont la
+suppression est demandée, n'est ni listé ni compté, et n'est pas annoncé aux superadmins),
 le relevé anti-fraude de chacun (`risk` sur chaque ligne, `null` sans relevé : `level`, `score`,
 `reasons` [`{code, points}`], `suspect`, `suspect_source` `admin` | `score` | `null`, `kind`, `method`, `app`,
 `country`, `city`, `ip_prefix`, `ua` `{browser, os, device}` (`device` : `app`, `mobile`, `tablet`, `desktop` ou
@@ -546,8 +552,8 @@ sur le même sous-réseau dans les 24 h avant ou après), `created_at` ; jamais 
 ou non) ; « Suspect » / « Pas suspect » (`POST /admin/{user_id}/suspect {suspect: bool}` → `{user_id, risk}` avec
 `suspect_source: "admin"`, qui prime sur le score et reste quand il change ; 404 `no_signals` sans relevé) ;
 « Retirer » (`POST /admin/{user_id}/remove` → `{user_id, removed: true}` : compte fermé sans e-mail, purgé au ménage
-suivant ; 409 `not_removable` dès qu'il a autre chose que la liste d'attente, voir
-[docs/ACCOUNT_DELETION.md](ACCOUNT_DELETION.md) ; 404 compte introuvable) ; 403 pour qui n'est pas superadmin,
+suivant ; 409 `already_removed` s'il est déjà fermé, `not_removable` dès qu'il a autre chose que la liste d'attente,
+voir [docs/ACCOUNT_DELETION.md](ACCOUNT_DELETION.md) ; 404 compte introuvable) ; 403 pour qui n'est pas superadmin,
 la progression de chacun dans le questionnaire (pourcentage et étape, de 0 « compte créé » à 7 « finalisé »,
 et la répartition par étape), « Donner l'accès bêta » (e-mail de bienvenue, avec le lien du test Android pour les
 testeurs), export CSV (avec l'iPhone, tous les comptes et l'étape),

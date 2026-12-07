@@ -1,12 +1,19 @@
 """cm.chapote.fr : lancement (bêta privée, liste d'attente, maintenance) — services/cm_launch.py,
 routers/cm_launch.py. Vraie base jetable."""
+from datetime import timedelta
+
 import pytest
+from sqlalchemy import select
 
 from src.core.config import settings
+from src.core.time import utcnow
 from src.models.cm import CmGroup, CmGroupShare
 from src.models.cm_launch import CmWaitlist
-from src.models.user import Membership, Organization
+from src.models.cm_notifications import CmNotification
+from src.models.signup_signal import SignupSignal
+from src.models.user import Membership, Organization, User
 from src.routers import cm_launch as launch_router
+from src.services import account_purge
 from src.services import cm_launch as launch_service
 
 from test_tiktok import Client, _user
@@ -465,8 +472,6 @@ RISK_KEYS = {"level", "score", "reasons", "suspect", "suspect_source", "kind", "
 
 
 async def _signal(db, user, **values):
-    from src.core.time import utcnow
-    from src.models.signup_signal import SignupSignal
     fields = dict(user_id=user.id, kind="signup", method="email", score=0, reasons=[], created_at=utcnow())
     fields.update(values)
     row = SignupSignal(**fields)
@@ -476,8 +481,6 @@ async def _signal(db, user, **values):
 
 
 async def _signals(db):
-    from sqlalchemy import select
-    from src.models.signup_signal import SignupSignal
     return (await db.execute(select(SignupSignal).order_by(SignupSignal.id)
                              .execution_options(populate_existing=True))).scalars().all()
 
@@ -559,10 +562,6 @@ async def test_admin_rows_carry_the_risk_and_the_suspect_filter(pg_session, beta
 async def test_join_notice_starts_with_method_country_and_risk(pg_session, beta):
     """Compte Google confirmé, pays FR, score 0 : « Google · France · risque faible · … » ; suspect : les deux
     premières raisons. Ni l'adresse ni la ville dans le titre, le texte ou les données de la notification."""
-    from datetime import timedelta
-    from sqlalchemy import select
-    from src.core.time import utcnow
-    from src.models.cm_notifications import CmNotification
     root = await _user(pg_session, "root@t.dev", is_superadmin=True)
     gina = await _user(pg_session, "gina@t.dev", auth_source="google", name="Gina")
     sus = await _user(pg_session, "sus@t.dev", name="Sus")
@@ -633,7 +632,6 @@ async def test_admin_marks_suspect_or_not_and_it_outlives_the_score(pg_session, 
 @pytest.mark.real_db
 @pytest.mark.asyncio
 async def test_admin_removes_a_waiting_only_account(pg_session, beta):
-    from src.services import account_purge
     root = await _user(pg_session, "root@t.dev", is_superadmin=True)
     staff = await _user(pg_session, "staff@t.dev", cm_access="actif")
     lone = await _user(pg_session, "lone@t.dev", auth_source="google")
@@ -651,12 +649,23 @@ async def test_admin_removes_a_waiting_only_account(pg_session, beta):
         r = await h.post(f"/api/cm/launch/admin/{tester_id}/remove")
         assert r.status_code == 409 and r.json()["detail"]["code"] == "not_removable"
         assert (await h.post("/api/cm/launch/admin/999999/remove")).status_code == 404
+        r = await h.post(f"/api/cm/launch/admin/{lone_id}/suspect", json={"suspect": True})
+        assert r.status_code == 200, r.text
+        assert (await h.get("/api/cm/launch/admin")).json()["stats"]["suspect"] == 1
         r = await h.post(f"/api/cm/launch/admin/{lone_id}/remove")
         assert r.status_code == 200 and r.json() == {"user_id": lone_id, "removed": True}
-        assert (await h.post(f"/api/cm/launch/admin/{lone_id}/remove")).status_code == 409
+        r = await h.post(f"/api/cm/launch/admin/{lone_id}/remove")
+        assert r.status_code == 409 and r.json()["detail"] == {
+            "code": "already_removed", "message": "Ce compte est déjà retiré, il sera supprimé dans l'heure."}
+        # Retiré : ni listé, ni compté, ni suspect, ni annoncé aux superadmins.
+        data = (await h.get("/api/cm/launch/admin")).json()
+        assert [r["user_id"] for r in data["rows"]] == [tester_id]
+        assert (data["stats"]["total"], data["stats"]["suspect"]) == (1, 0)
+        assert (await h.get("/api/cm/launch/admin?only=suspect")).json()["rows"] == []
+    assert await launch_router.notify_admins_due(pg_session, now=utcnow() + timedelta(minutes=6)) == 1
+    bells = (await pg_session.execute(select(CmNotification.data))).scalars().all()
+    assert [(b["user_id"], b["stage"]) for b in bells] == [(tester_id, "first")]
     assert len(beta) == n
     assert await account_purge.purge_due(pg_session) == 1
-    from sqlalchemy import select
-    from src.models.user import User
     assert (await pg_session.execute(select(User.id).where(User.id == lone_id))).first() is None
     assert [r.user_id for r in await _signals(pg_session)] == [tester_id]

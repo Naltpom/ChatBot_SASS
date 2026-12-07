@@ -167,14 +167,49 @@ class InvitePayload(BaseModel):
     role: str = Field("member", pattern="^(admin|member)$")
 
 
+_CONTEXT_TEXT_MAX = {"tz": 64, "origin": 16, "select_by": 32}
+_LANG_MAX = 35
+_LANGS_MAX = 5
+
+
 class SignupContextIn(BaseModel):
     """Contexte joint à la création d'un compte pour le relevé anti-fraude (services/signup_signals.py) : fuseau IANA de
     l'appareil, langues préférées, page d'origine (register | login | mobile ; une autre valeur n'est pas relevée),
     `select_by` de Google Identity Services. Mêmes bornes que `signupContext` de shared/cm-core/sso.ts."""
-    tz: str | None = Field(None, max_length=64)
-    langs: list[Annotated[str, Field(max_length=35)]] | None = Field(None, max_length=5)
-    origin: str | None = Field(None, max_length=16)
-    select_by: str | None = Field(None, max_length=32)
+    tz: str | None = Field(None, max_length=_CONTEXT_TEXT_MAX["tz"])
+    langs: list[Annotated[str, Field(max_length=_LANG_MAX)]] | None = Field(None, max_length=_LANGS_MAX)
+    origin: str | None = Field(None, max_length=_CONTEXT_TEXT_MAX["origin"])
+    select_by: str | None = Field(None, max_length=_CONTEXT_TEXT_MAX["select_by"])
+
+    @classmethod
+    def loose(cls, value: Any) -> "SignupContextIn | None":
+        """Le contexte reçu, chaque valeur hors bornes ou d'un autre type ignorée ; None si ce n'est pas un objet."""
+        if not isinstance(value, dict):
+            return None
+
+        texts = {k: v for k, limit in _CONTEXT_TEXT_MAX.items()
+                 if isinstance(v := value.get(k), str) and len(v) <= limit}
+        raw = value.get("langs")
+        langs = ([x for x in raw if isinstance(x, str) and len(x) <= _LANG_MAX][:_LANGS_MAX]
+                 if isinstance(raw, list) else None)
+        return cls(langs=langs, **texts)
+
+
+class SsoSignupExtras(BaseModel):
+    """Contexte et jeton Turnstile joints à une connexion Google ou Apple pour le relevé du compte créé : jamais une
+    cause d'échec, une valeur invalide est ignorée."""
+    context: SignupContextIn | None = None
+    turnstile_token: str | None = None
+
+    @field_validator("context", mode="before")
+    @classmethod
+    def _loose_context(cls, v: Any) -> SignupContextIn | None:
+        return v if isinstance(v, SignupContextIn) else SignupContextIn.loose(v)
+
+    @field_validator("turnstile_token", mode="before")
+    @classmethod
+    def _loose_token(cls, v: Any) -> str | None:
+        return v if isinstance(v, str) and len(v) <= 4000 else None
 
 
 class UserRegister(BaseModel):

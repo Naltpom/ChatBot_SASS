@@ -14,12 +14,14 @@
   `GET /me` le rend pour reprendre le chrono où il était. `speed` : « plus rapide que X % des inscrits ».
 - `DELETE /api/cm/launch/me` : effacer mes réponses (pseudos, message, tests des apps) et ne plus être prévenu ;
   la place reste (quitter vraiment = supprimer son compte).
-- Superadmin : `GET /admin` (liste + chiffres ; `risk` : relevé anti-fraude de chaque ligne, services/signup_signals),
+- Superadmin : `GET /admin` (liste + chiffres, sans les comptes fermés ; `risk` : relevé anti-fraude de chaque ligne,
+  services/signup_signals),
   `POST /admin/{user_id}/access` (donner ou retirer l'accès bêta, e-mail de bienvenue), `POST /admin/{user_id}/suspect`
   (« Suspect » / « Pas suspect », prime sur le score ; 404 `no_signals` sans relevé), `POST /admin/{user_id}/remove`
-  (fermer un compte seulement en liste d'attente, purgé au ménage suivant, sans e-mail ; 409 `not_removable` sinon,
-  services/cm_waitlist_purge.remove), `GET /admin/export.csv` et `GET /admin/play.csv` (adresses à coller dans la Play
-  Console), `POST /admin/notify-open` (e-mail d'ouverture, une fois par personne).
+  (fermer un compte seulement en liste d'attente, purgé au ménage suivant, sans e-mail ; 409 `already_removed` s'il est
+  déjà fermé, `not_removable` sinon, services/cm_waitlist_purge.remove), `GET /admin/export.csv` et
+  `GET /admin/play.csv` (adresses à coller dans la Play Console), `POST /admin/notify-open` (e-mail d'ouverture, une
+  fois par personne).
 - Première arrivée sur la liste d'attente d'un compte sans relevé d'inscription : relevé `join` dans la même
   transaction que la ligne cm_waitlist.
 
@@ -35,7 +37,7 @@ from typing import Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from pydantic import BaseModel, Field
-from sqlalchemy import String, cast, func, or_, select
+from sqlalchemy import ColumnElement, String, cast, func, or_, select
 from sqlalchemy import update as sa_update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -52,7 +54,7 @@ from src.models.cm_launch import ACCOUNTS, MAX_NETWORKS, NETWORKS, PRICES, ROLES
 from src.models.signup_signal import SignupSignal
 from src.models.user import User
 from src.services import cm_launch as launch
-from src.services import cm_waitlist_purge, signup_signals
+from src.services import cm_waitlist_purge, signup_notice, signup_signals
 from src.services.email_service import HELLO_EMAIL, HELLO_FROM, send_account_email
 from src.services.rate_limit import RateLimiter
 
@@ -349,14 +351,14 @@ def admin_notice(e: CmWaitlist, user: User,
                  sig: Optional[SignupSignal] = None) -> Optional[tuple[str, object, object]]:
     """(étape, titre, texte) de la notification à envoyer pour cette personne, ou None. Titre et texte : fonctions
     de la langue du destinataire. Neutre : « a rejoint », « est de retour » (on ne connaît pas le genre). Le texte
-    commence par la méthode, le pays et le risque du relevé d'inscription (services/signup_signals.notice_prefix)."""
+    commence par la méthode, le pays et le risque du relevé d'inscription (services/signup_notice.notice_prefix)."""
     notice = _notice(e, user)
     if notice is None:
         return None
     stage, title, body = notice
 
     def text(lang: str) -> str:
-        prefix, rest = signup_signals.notice_prefix(sig, user, lang), body(lang)
+        prefix, rest = signup_notice.notice_prefix(sig, user, lang), body(lang)
         return f"{prefix} · {rest}" if rest else prefix
     return stage, title, text
 
@@ -369,7 +371,7 @@ async def notify_admins_due(db: AsyncSession, now: Optional[datetime] = None) ->
     rows = (await db.execute(
         select(CmWaitlist, User, SignupSignal).join(User, User.id == CmWaitlist.user_id)
         .outerjoin(SignupSignal, SignupSignal.user_id == User.id)
-        .where(CmWaitlist.updated_at <= now - QUIET, launch.confirmed_sql(),
+        .where(CmWaitlist.updated_at <= now - QUIET, launch.confirmed_sql(), User.deletion_requested_at.is_(None),
                or_(CmWaitlist.admin_notice.is_(None), (CmWaitlist.admin_notice == "first") & CmWaitlist.filled_at.isnot(None)))
         .order_by(CmWaitlist.updated_at.asc()).limit(50))).all()
     if not rows:
@@ -499,12 +501,17 @@ def _row(e: CmWaitlist, u: User, risk: Optional[dict]) -> dict:
             "active_ms": e.active_ms, "risk": risk}
 
 
+def _open_sql() -> ColumnElement[bool]:
+    """Lignes de cm_waitlist d'un compte ouvert, sans jointure à users."""
+    return CmWaitlist.user_id.in_(select(User.id).where(User.deletion_requested_at.is_(None)))
+
+
 @router.get("/admin")
 async def admin_list(q: Optional[str] = Query(None, max_length=100),
                      only: Optional[Literal["android", "waiting", "beta", "suspect"]] = None,
                      db: AsyncSession = Depends(get_db), _: User = Depends(require_cm_admin)):
     stmt = (select(CmWaitlist, User, SignupSignal).join(User, User.id == CmWaitlist.user_id)
-            .outerjoin(SignupSignal, SignupSignal.user_id == User.id))
+            .outerjoin(SignupSignal, SignupSignal.user_id == User.id).where(User.deletion_requested_at.is_(None)))
     if q:
         like = f"%{q.strip().lower()}%"
         stmt = stmt.where(or_(func.lower(User.email).like(like), func.lower(User.name).like(like),
@@ -523,9 +530,11 @@ async def admin_list(q: Optional[str] = Query(None, max_length=100),
     rows = (await db.execute(stmt.order_by(CmWaitlist.created_at.asc()).limit(PAGE))).all()
     neighbours = await signup_signals.same_subnet_counts(db, [sig for _, _, sig in rows if sig is not None])
 
-    # Chiffres : comptes confirmés seulement ; `unconfirmed` compte les autres lignes, visibles dans la liste.
+    # Chiffres : comptes confirmés seulement ; `unconfirmed` compte les autres lignes, visibles dans la liste. Un compte
+    # fermé (retiré, ou suppression demandée) n'est ni listé ni compté.
     async def count(*where, confirmed: bool = True) -> int:
-        s = select(func.count()).select_from(CmWaitlist).join(User, User.id == CmWaitlist.user_id)
+        s = (select(func.count()).select_from(CmWaitlist).join(User, User.id == CmWaitlist.user_id)
+             .where(User.deletion_requested_at.is_(None)))
         return int((await db.execute(s.where(launch.confirmed_sql() if confirmed else ~launch.confirmed_sql(), *where)))
                    .scalar() or 0)
     stats = {
@@ -541,19 +550,22 @@ async def admin_list(q: Optional[str] = Query(None, max_length=100),
         "to_notify": await count(CmWaitlist.notify.is_(True), CmWaitlist.notified_at.is_(None)),
         # Comme le filtre « suspect » : toutes les lignes de la liste, confirmées ou non.
         "suspect": int((await db.execute(select(func.count()).select_from(CmWaitlist)
+                                         .join(User, User.id == CmWaitlist.user_id)
                                          .join(SignupSignal, SignupSignal.user_id == CmWaitlist.user_id)
-                                         .where(signup_signals.suspect_sql()))).scalar() or 0),
+                                         .where(User.deletion_requested_at.is_(None), signup_signals.suspect_sql())))
+                       .scalar() or 0),
     }
     prices = dict((await db.execute(select(CmWaitlist.price, func.count())
-                                    .where(CmWaitlist.price.isnot(None), launch.counted_sql())
+                                    .where(CmWaitlist.price.isnot(None), launch.counted_sql(), _open_sql())
                                     .group_by(CmWaitlist.price))).all())
     stats["prices"] = {p: int(prices.get(p, 0)) for p in PRICES}
     # Où en sont les inscrits dans le questionnaire : nombre de personnes arrêtées à chaque étape (0 à 7).
-    steps = dict((await db.execute(select(CmWaitlist.step, func.count()).where(launch.counted_sql())
+    steps = dict((await db.execute(select(CmWaitlist.step, func.count()).where(launch.counted_sql(), _open_sql())
                                    .group_by(CmWaitlist.step))).all())
     stats["steps"] = [int(steps.get(i, 0)) for i in range(STEP_DONE + 1)]
     stats["timing"] = _timing_stats((await db.execute(select(CmWaitlist.timing)
-                                                      .where(CmWaitlist.timing.isnot(None), launch.counted_sql())))
+                                                      .where(CmWaitlist.timing.isnot(None), launch.counted_sql(),
+                                                             _open_sql())))
                                     .scalars().all())
     rows_out = [_row(e, u, signup_signals.risk_out(sig, neighbours.get(u.id, 0))) for e, u, sig in rows]
     return {**launch.public_state(), "stats": stats, "rows": rows_out,
@@ -708,8 +720,12 @@ async def admin_suspect(user_id: int, body: SuspectIn, db: AsyncSession = Depend
 
 @router.post("/admin/{user_id}/remove")
 async def admin_remove(user_id: int, db: AsyncSession = Depends(get_db), _: User = Depends(require_cm_admin)):
-    if await db.get(User, user_id) is None:
+    user = await db.get(User, user_id, populate_existing=True)
+    if user is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Compte introuvable.")
+    if user.deletion_requested_at is not None:
+        raise HTTPException(status.HTTP_409_CONFLICT, {
+            "code": "already_removed", "message": "Ce compte est déjà retiré, il sera supprimé dans l'heure."})
     if not await cm_waitlist_purge.remove(db, user_id):
         raise HTTPException(status.HTTP_409_CONFLICT, {
             "code": "not_removable",

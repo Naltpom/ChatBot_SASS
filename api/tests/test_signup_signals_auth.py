@@ -1,8 +1,10 @@
-"""Relevé anti-fraude écrit à la création d'un compte (routers/auth.py, services/signup_signals.py) : inscription par
-e-mail, création par Google et par Apple, chacune une ligne signup_signals avec méthode, client, préfixe tronqué, pays
-et ville, user-agent, langues, fuseau et page d'origine ; l'adresse IP de la requête n'est dans aucune colonne.
-Connexion Google d'un compte existant : rien. Base de géolocalisation absente : inscription acceptée, pays nul, un
-seul avertissement. Jeton Turnstile joint à Google : vérifié, noté, jamais bloquant. Vraie base jetable."""
+"""Relevé anti-fraude écrit à la création d'un compte depuis le site ou l'app cm (routers/auth.py,
+services/signup_signals.py) : inscription par e-mail, création par Google et par Apple, chacune une ligne
+signup_signals avec méthode, client, préfixe tronqué, pays et ville, user-agent, langues, fuseau et page d'origine ;
+l'adresse IP de la requête n'est dans aucune colonne, ni dans le risque de /admin/beta. Autre client : compte créé,
+aucun relevé. Connexion Google ou Apple d'un compte existant : rien. Base de géolocalisation absente : inscription
+acceptée, pays nul, un seul avertissement. Jeton Turnstile et contexte joints à Google ou Apple : vérifiés, notés,
+jamais bloquants, même invalides. Vraie base jetable."""
 import logging
 import time
 import types
@@ -15,9 +17,12 @@ from sqlalchemy import select
 from src.core.config import settings
 from src.core.database import get_db
 from src.main import app
+from src.models.cm_launch import CmWaitlist
 from src.models.signup_signal import SignupSignal
 from src.models.user import User
 from src.services import captcha, geoip, signup_signals
+
+from test_tiktok import Client, _user
 
 PUBLIC_IP = "81.2.69.160"
 CHROME = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 "
@@ -159,14 +164,104 @@ async def test_google_login_of_an_existing_account_writes_nothing(real_app, pari
     assert (await _signal(real_app, "gus@test.dev")).tz is None
 
 
+async def _all_signals(db) -> list[SignupSignal]:
+    return (await db.execute(select(SignupSignal))).scalars().all()
+
+
 @pytest.mark.real_db
 @pytest.mark.asyncio
 async def test_old_google_body_with_credential_only_is_accepted(real_app, paris, no_keys, google):
-    async with _client(None) as c:
+    async with _client() as c:
         r = await c.post("/api/auth/google", json={"credential": "g:old@test.dev"})
     assert r.status_code == 200, r.text
     row = await _signal(real_app, "old@test.dev")
-    assert (row.app, row.origin, row.tz, row.captcha) == (None, None, None, "unconfigured")
+    assert (row.app, row.origin, row.tz, row.captcha) == ("cm", None, None, "unconfigured")
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+@pytest.mark.parametrize("app_header, recorded", [("cm", True), ("cm-mobile", True), (" CM ", True),
+                                                  ("music", False), (None, False)])
+async def test_only_cm_clients_get_a_signal_at_creation(real_app, paris, no_keys, google, apple, app_header,
+                                                        recorded):
+    async with _client(app_header) as c:
+        r = await c.post("/api/auth/register", json={"name": "Nina", "email": "nina@test.dev",
+                                                     "password": "motdepasse-solide", **HUMAN, "context": CONTEXT})
+        assert r.status_code == 200, r.text
+        r = await c.post("/api/auth/google", json={"credential": "g:gus@test.dev", "context": CONTEXT})
+        assert r.status_code == 200, r.text
+        r = await c.post("/api/auth/apple", json={"id_token": "a:abel@test.dev", "nonce": "n", "context": CONTEXT})
+        assert r.status_code == 200, r.text
+    rows = await _all_signals(real_app)
+    assert sorted(r.method for r in rows) == (["apple", "email", "google"] if recorded else [])
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_apple_login_of_an_existing_account_writes_nothing(real_app, paris, no_keys, google, apple):
+    """`sub` Apple connu, et premier lien Apple d'un compte retrouvé par son adresse : aucun relevé."""
+    async with _client(None) as c:
+        assert (await c.post("/api/auth/google", json={"credential": "g:gina@test.dev"})).status_code == 200
+        assert (await c.post("/api/auth/apple", json={"id_token": "a:abel@test.dev", "nonce": "n"})).status_code == 200
+    async with _client() as c:
+        r = await c.post("/api/auth/apple", json={"id_token": "a2:abel@test.dev", "nonce": "n", "context": CONTEXT})
+        assert r.status_code == 200, r.text
+        r = await c.post("/api/auth/apple", json={"id_token": "a:gina@test.dev", "nonce": "n", "context": CONTEXT})
+        assert r.status_code == 200, r.text
+    assert await _all_signals(real_app) == []
+
+
+BAD_EXTRAS = [
+    {"context": "pas-un-objet", "turnstile_token": 42},
+    {"context": ["fr"], "turnstile_token": "x" * 4001},
+    {"context": {"tz": "x" * 65, "langs": "fr", "origin": 3, "select_by": "y" * 33}, "turnstile_token": None},
+    {"context": {"tz": "Europe/Paris", "langs": ["fr-FR", 7, "z" * 36, "en", "de", "es", "it", "pt"],
+                 "origin": "register"}},
+]
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+@pytest.mark.parametrize("extras", BAD_EXTRAS)
+async def test_sso_never_fails_on_invalid_context_or_token(real_app, paris, google, apple, siteverify, extras):
+    """Valeurs hors bornes ou d'un autre type : ignorées, connexion réussie, jeton ignoré noté absent."""
+    async with _client() as c:
+        r = await c.post("/api/auth/google", json={"credential": "g:gus@test.dev", **extras})
+        assert r.status_code == 200, r.text
+        r = await c.post("/api/auth/apple", json={"id_token": "a:abel@test.dev", "nonce": "n", **extras})
+        assert r.status_code == 200, r.text
+    assert siteverify == []
+    for email in ("gus@test.dev", "abel@test.dev"):
+        row = await _signal(real_app, email)
+        assert row.captcha == "absent"
+        context = extras.get("context")
+        if isinstance(context, dict) and context.get("tz") == "Europe/Paris":
+            assert (row.tz, row.langs, row.origin) == ("Europe/Paris", ["fr-FR", "en", "de", "es", "it"], "register")
+        else:
+            assert (row.tz, row.langs, row.origin, row.select_by) == (None, None, None, None)
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_admin_risk_after_a_real_signup_has_no_address_nor_hash(real_app, paris, no_keys):
+    async with _client() as c:
+        r = await c.post("/api/auth/register", json={"name": "Nina", "email": "nina@test.dev",
+                                                     "password": "motdepasse-solide", **HUMAN, "context": CONTEXT})
+        assert r.status_code == 200, r.text
+    sig = await _signal(real_app, "nina@test.dev")
+    assert sig.ip_hash and sig.subnet_hash
+    real_app.add(CmWaitlist(user_id=sig.user_id, notify=True))
+    root = await _user(real_app, "root@test.dev", is_superadmin=True)
+    await real_app.commit()
+    async with Client(real_app) as c:
+        r = await c.as_(root).get("/api/cm/launch/admin")
+    assert r.status_code == 200, r.text
+    risk = next(row for row in r.json()["rows"] if row["email"] == "nina@test.dev")["risk"]
+    assert (risk["ip_prefix"], risk["country"]) == ("81.2.69.x", "FR")
+    assert "ip_hash" not in risk and "subnet_hash" not in risk
+    text = r.text
+    for secret in (PUBLIC_IP, sig.ip_hash, sig.subnet_hash):
+        assert secret not in text
 
 
 @pytest.mark.real_db
