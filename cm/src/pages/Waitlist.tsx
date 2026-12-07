@@ -566,8 +566,6 @@ export default function Waitlist() {
   }
 
   const pct = view === 'name' ? (editing ? 100 : 95) : progress(view as Screen | 'ticket')   // prénom demandé à la fin : juste avant le ticket
-  const [shownPct, setShownPct] = useState(0)
-  useEffect(() => { const h = window.setTimeout(() => setShownPct(pct), 60); return () => window.clearTimeout(h) }, [pct])
   const qIndex = FLOW.indexOf(view as Screen)
   const recapCount = [name.trim(), d.role, d.accounts, nets.length, d.price, d.android || d.ios, d.message.trim()].filter(Boolean).length
 
@@ -883,9 +881,9 @@ export default function Waitlist() {
           {!editing && (
             <div className="wz-progress" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}
                  aria-label={t('Progression de ta demande')}>
-              <div className="wz-bar">
-                <i style={{ width: `${shownPct}%` }} />
-                <span key={shownPct} className="wz-bar-head" style={{ left: `${shownPct}%` }}><Sparks n={8} className="bar" /></span>
+              <div className="wz-bar" style={{ '--pct': `${pct}%` } as React.CSSProperties}>
+                <i />
+                <span key={pct} className="wz-bar-head"><Sparks n={8} className="bar" /></span>
               </div>
             </div>
           )}

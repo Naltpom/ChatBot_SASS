@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { accountChange, firstSync, fromAccount, type Appearance } from './appearance-logic.ts'
+import { accountChange, fadeAppearance, firstSync, fromAccount, type Appearance } from './appearance-logic.ts'
 
 const here: Appearance = { palette: 'warm', theme: 'dark', language: 'system', rev: 3 }
 
@@ -27,4 +27,13 @@ test('premier passage : les choix du navigateur deviennent ceux d’un compte vi
   // Compte déjà réglé ou navigateur déjà synchronisé : le compte gagne.
   assert.equal(firstSync(fresh, { palette: 'warm', prefs_rev: 2 }), null)
   assert.equal(firstSync({ ...fresh, rev: 0 }, { palette: 'warm', prefs_rev: 0 }), null)
+})
+
+test('fondu : seulement pour un changement de couleur ou de thème, avec l’API et sans mouvement réduit', () => {
+  const on = { viewTransitions: true, reducedMotion: false }
+  assert.equal(fadeAppearance(here, { ...here, theme: 'light' }, on), true)
+  assert.equal(fadeAppearance(here, { ...here, palette: 'ocean' }, on), true)
+  assert.equal(fadeAppearance(here, here, on), false)
+  assert.equal(fadeAppearance(here, { ...here, theme: 'light' }, { viewTransitions: true, reducedMotion: true }), false)
+  assert.equal(fadeAppearance(here, { ...here, theme: 'light' }, { viewTransitions: false, reducedMotion: false }), false)
 })

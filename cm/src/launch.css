@@ -245,9 +245,11 @@
 /* Seulement la barre, sans texte : elle avance à chaque question, un reflet la parcourt en continu. */
 .wz-bar { height: 8px; border-radius: 999px; background: var(--surface-2); overflow: hidden; }
 .wz-bar i {
-  position: relative; display: block; height: 100%; border-radius: inherit; overflow: hidden;
+  position: relative; display: block; width: var(--pct, 0%); height: 100%; border-radius: inherit; overflow: hidden;
   background: linear-gradient(90deg, #f6c945, var(--primary)); transition: width .8s cubic-bezier(.2, .8, .2, 1);
 }
+/* À l'apparition, la barre pousse depuis 0 ; ensuite elle part de sa valeur précédente. */
+@starting-style { .wz-bar i { width: 0; } }
 .wz-bar i::after {
   content: ''; position: absolute; inset: 0;
   background: linear-gradient(90deg, transparent, rgb(255 255 255 / 55%), transparent); transform: translateX(-100%);
@@ -582,7 +584,7 @@ button.wz-recap-btn:hover .wz-pencil { background: var(--surface); color: var(--
 /* Barre : lueur en tête, étincelles à chaque avancée */
 .wz-bar { position: relative; overflow: visible; }
 .wz-bar i { box-shadow: 0 0 14px -2px var(--primary); }
-.wz-bar-head { position: absolute; top: 50%; width: 0; height: 0; }
+.wz-bar-head { position: absolute; top: 50%; left: var(--pct, 0%); width: 0; height: 0; }
 
 /* Questions : l'écran sort, le suivant entre avec du ressort ; titre mot par mot ; tuiles en cascade */
 .wz-step { animation: wz-step-in .55s cubic-bezier(.2, 1.25, .35, 1); }

@@ -967,6 +967,10 @@ video.pub-media { width: min(100%, 220px); cursor: default; }
     --ink: #eef3ef; --on-ink: #090d0b; --accent: #7ad3aa; --info-bg: #0f2a1e;
     --glow: rgb(92 196 149 / 20%); --accent-shadow: rgb(92 196 149 / 55%);
   }
+/* Fondu de la page entière au changement de couleur ou de thème (palette.ts) ; mouvement réduit : pas de transition. */
+@supports selector(::view-transition-group(root)) {
+  ::view-transition-group(root) { animation-duration: .25s; }
+}
 
 
 /* Choix de la couleur (menu du compte) */
