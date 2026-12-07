@@ -973,9 +973,10 @@ place, **dans l'ordre** (`position`). Le stockage retenu est gardé pour la publ
   Chapote (null = tout l'espace libre ; au plus `max_quota_gb`, sinon 400) ; `retention` : `keep` |
   `delete_after_publish` | `delete_after_days` (avec `delete_after_days` 1 à 365).
 - Conservation : quand toutes les cibles d'une publication sont terminées (au moins une publiée), selon `retention`,
-  la vidéo, la couverture et la légende **créées par Chapote** vont à la corbeille du Drive (tout de suite, ou N jours
-  après la dernière publication) ; `infos.json` reste et continue d'être mis à jour (`archive.purged_at`).
-- `used_bytes` : octets des fichiers rangés par Chapote et pas encore supprimés.
+  les fichiers **créés par Chapote** (vidéo, image, son, chaque diapo d'un carrousel, couverture, légende) vont à la
+  corbeille du Drive (tout de suite, ou N jours après la dernière publication) ; `infos.json` reste et continue d'être
+  mis à jour (`archive.purged_at`).
+- `used_bytes` : octets des fichiers rangés par Chapote et pas encore supprimés (diapos comprises).
 - Notification de l'app mobile : type `storage` (préférence `storage`), `data: {type: "storage", state, org_id}`,
   une fois à chaque passage de 90 % (`almost_full`) puis de 100 % (`full`).
 - Sur le site : carte « Stockage » (Bibliothèque), bandeau presque plein / plein, écran « Connecter votre Google
@@ -987,13 +988,19 @@ cm publie tout ce qui est programmé.
 
 ## 8. Archivage dans le Drive par cm
 Chaque publication créée par l'API avec une `ref` est rangée par cm dans le Drive de l'espace, avec l'arborescence
-qu'utilisait le PC :
+qu'utilisait le PC ; une publication envoyée sans `ref` l'est aussi une fois publiée, sous le dossier du compte de
+ses publications à référence (sinon le nom de son compte) et l'id `post-<id>` :
 
 ```
-<compte>/<AAAA-MM>/<AAAA-MM-JJ HHhMM — Titre>/   Titre.mp4, Titre.txt (légende), couverture.jpg, infos.json
+<compte>/<AAAA-MM>/<AAAA-MM-JJ HHhMM — Titre>/   Titre.<ext>, Titre.txt (légende), couverture.jpg, infos.json
+                                                 carrousel : Titre — 01.<ext>, Titre — 02.<ext>… (une par diapo)
 contes/<KHM-NNN — Titre>/                        Titre — partie N.mp4 (et .txt, couverture — partie N.jpg), infos.json
 ```
-(heure de Paris de la 1ʳᵉ cible ; caractères `/ \ : * ? " < > |` retirés des noms.)
+(heure de Paris de la 1ʳᵉ cible ; caractères `/ \ : * ? " < > |` retirés des noms ; `<ext>` d'après le type du
+fichier : `mp4`, `mov`, `jpg`, `png`, `webp`, `mp3`, `m4a`.) Tous les fichiers d'une publication sont rangés :
+vidéo, image, story, son, chaque diapo d'un carrousel. Une publication texte, sondage, texte long ou fil n'a que sa
+légende et `infos.json`. Côté cm, `archive.video_id` reste l'identifiant du fichier principal quelle que soit sa
+nature, et `archive.items` liste les diapos dans l'ordre (`[{id, ours, bytes}]`).
 
 `infos.json` (réécrit à chaque changement de statut d'une cible, liens compris, en moins d'une minute) :
 ```json
@@ -1013,8 +1020,11 @@ Où cm écrit :
    fichiers qu'il crée), sous « cm.chapote.fr » / `<compte>` / … Ce dossier est partagé en lecture avec le
    robot et relié à la bibliothèque.
 
-Quand : **dès la création** du post (la vidéo est envoyée tout de suite, sans attendre la publication), puis
-`infos.json` à chaque changement de statut. Un post en erreur est repris tout seul **30 min** après son dernier essai
+Quand : **dès la création** du post (la vidéo est envoyée tout de suite, sans attendre la publication ; image,
+story, carrousel ou son : au passage d'archivage qui suit, dans la minute ; sans `ref` : une fois publiée), puis
+`infos.json` à chaque changement de statut. `archive.state` ne passe à `ok` que quand tous les fichiers sont rangés ;
+d'ici là ils restent sur le serveur, 7 jours au plus. Un passage relancé ne crée jamais de doublon (fichier déjà
+rangé retrouvé par son nom). Un post en erreur est repris tout seul **30 min** après son dernier essai
 (`archive.last_try`) ; toute erreur est écrite dans `archive.error`. Relancer tout de suite :
 - `POST /posts/{id}/archive/retry` : une publication (avec une `ref`) ;
 - `POST /archive/retry {org_id?}` → `{relaunched: n}` : toutes celles en erreur de l'espace (reprises par lots de 5

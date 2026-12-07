@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { PLANNING_TEXTS, planningActions, type ActionTarget, type Step, type Translate } from '../core/planning-actions.ts'
+import { POST_PREVIEW_TEXTS } from '../core/post-preview.ts'
 import { execWith, hasMenu, kindMarkOf, menuItemsOf, PLANNING_MENU_UI_TEXTS, rightsOf, targetButtons, viewsTitleOf } from './planning-menu.ts'
 
 // Dictionnaire anglais du site, lu comme scripts/i18n-check.mjs.
@@ -19,6 +20,10 @@ const tg = (id: number, platform: string, status: string, account_id = id): Acti
 test('textes du menu (logique commune et interface du site) : tous traduits en anglais', () => {
   const missing = [...PLANNING_TEXTS, ...PLANNING_MENU_UI_TEXTS].filter(k => !keys.has(k))
   assert.deepEqual(missing, [])
+})
+
+test('textes de l’aperçu et du téléchargement de la fiche Publication : chaque clé a son anglais', () => {
+  assert.deepEqual(POST_PREVIEW_TEXTS.filter(k => !keys.has(k)), [])
 })
 
 test('execWith : chaque étape appelle la fonction d\'API existante', async () => {

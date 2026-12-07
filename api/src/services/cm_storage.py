@@ -6,8 +6,9 @@ Même connexion que l'archivage (CmDriveLink, droit drive.file : cm ne voit et n
   relu au plus toutes les 10 min), conservation (`keep` | `delete_after_publish` | `delete_after_days`).
 - `state` : missing (pas de Drive) | full (quota ou Drive plein) | almost_full (≥ 90 %) | ok.
 - Création d'une publication : 409 storage_required sans Drive, 409 storage_full si la vidéo ne tient pas.
-- Conservation : une fois toutes les cibles terminées (au moins une publiée), la vidéo, la couverture et la légende
-  rangées par cm vont à la corbeille du Drive (tout de suite ou après N jours) ; infos.json reste.
+- Conservation : une fois toutes les cibles terminées (au moins une publiée), les fichiers rangés par cm (fichier
+  principal : vidéo, image ou son ; diapos d'un carrousel ; couverture ; légende) vont à la corbeille du Drive (tout
+  de suite ou après N jours) ; infos.json reste.
 - Alertes : passage à 90 % / 100 % noté sur le lien (une fois par passage), envoyé en push par cm_push.
 """
 import logging
@@ -31,6 +32,7 @@ GB = 1024 ** 3
 DRIVE_TTL = timedelta(minutes=10)
 ALMOST = 0.9
 RETENTIONS = ("keep", "delete_after_publish", "delete_after_days")
+PURGED_KEYS = ("video_id", "cover_id", "caption_id")
 
 
 def _tenant_cond(model, org_id, owner_id):
@@ -260,8 +262,7 @@ async def purge_due(db: AsyncSession, batch: int = 10) -> None:
         done = 0
         for post in posts:
             a = dict(post.archive or {})
-            if a.get("purged_at") or not any(a.get(k) and a.get(k.replace("_id", "_ours"))
-                                             for k in ("video_id", "cover_id", "caption_id")):
+            if a.get("purged_at") or not _ours(a):
                 continue
             targets = (await db.execute(select(CmTarget).where(CmTarget.post_id == post.id))).scalars().all()
             if any(t.status not in T_FINAL for t in targets):
@@ -277,18 +278,35 @@ async def purge_due(db: AsyncSession, batch: int = 10) -> None:
                 break
 
 
+def _ours(a: dict) -> bool:
+    """Un fichier créé par cm est encore dans le Drive (jamais un fichier rangé par quelqu'un d'autre)."""
+    return any(a.get(k) and a.get(k.replace("_id", "_ours")) for k in PURGED_KEYS) \
+        or any(isinstance(it, dict) and it.get("id") and it.get("ours") for it in a.get("items") or [])
+
+
+async def _trash(token: str, file_id: str) -> None:
+    try:
+        await gd.trash(token, file_id)
+    except gd.DriveError as e:
+        if e.code != "not_shared":          # déjà supprimé à la main : on continue
+            raise
+
+
 async def _purge(db: AsyncSession, link: CmDriveLink, post: CmPost, a: dict) -> None:
     try:
         token = await gd.access_token() if a.get("via") == "robot" else await cm_archive.user_token(link)
-        for key in ("video_id", "cover_id", "caption_id"):
-            if a.get(key) and a.get(key.replace("_id", "_ours")):     # jamais un fichier rangé par quelqu'un d'autre
-                try:
-                    await gd.trash(token, a[key])
-                except gd.DriveError as e:
-                    if e.code != "not_shared":          # déjà supprimé à la main : on continue
-                        raise
+        for key in PURGED_KEYS:
+            if a.get(key) and a.get(key.replace("_id", "_ours")):
+                await _trash(token, a[key])
                 a.pop(key)
                 a.pop(key.replace("_id", "_ours"), None)
+        if a.get("items"):
+            items = [dict(it) if isinstance(it, dict) else {} for it in a["items"]]
+            for i, it in enumerate(items):
+                if it.get("id") and it.get("ours"):
+                    await _trash(token, it["id"])
+                    items[i] = {}           # place gardée : l'index reste celui de la diapo
+            a["items"] = items
         a.pop("caption_sha", None)
         a["bytes"], a["purged_at"] = 0, cm_archive.iso_now()
         post.archive = a

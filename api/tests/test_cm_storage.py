@@ -1,5 +1,6 @@
 """cm.chapote.fr : stockage Drive obligatoire (storage_required), quota et espace libre (storage_full), réglages,
-conservation (corbeille du Drive après publication), alertes 90 % / 100 % et notification « storage »."""
+conservation (corbeille du Drive après publication, fichiers de chaque nature), alertes 90 % / 100 % et notification
+« storage »."""
 from datetime import timedelta
 
 import pytest
@@ -11,7 +12,7 @@ from src.models.cm import CmDriveLink, CmPost, CmTarget
 from src.services import cm_archive, cm_push, cm_storage
 
 from test_cm import _ig_routine, _send, cmenv  # noqa: F401  (fixture)
-from test_cm_archive import _linked, _post, wdrive  # noqa: F401  (fixture)
+from test_cm_archive import JPG, MP3, PNG, _file_post, _linked, _post, wdrive  # noqa: F401  (fixture)
 from test_cm_mobile import _device
 from test_tiktok import Client, _user, mp4_bytes, tiktok  # noqa: F401  (fixture)
 
@@ -203,3 +204,49 @@ async def test_alerts_emit_again_after_going_back_under_the_threshold(pg_session
     assert await run(14 * GB) == [("almost_full", f"drive:{link_id}:1")]
     assert await run(1 * GB) == [("almost_full", f"drive:{link_id}:1")]
     assert await run(14 * GB) == [("almost_full", f"drive:{link_id}:1"), ("almost_full", f"drive:{link_id}:2")]
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_retention_trashes_images_slides_and_sound(pg_session, cmenv, wdrive, tiktok, required):
+    """« Supprimer après publication » : image, chaque diapo et son à la corbeille comme la vidéo ; infos.json
+    reste, les octets repassent à 0 et une mise à jour ensuite ne renvoie rien."""
+    u = await _user(pg_session, "a@t.dev")
+    ig = await _ig_routine(pg_session, owner=u)
+    await pg_session.commit()
+    link = await _linked(pg_session, u, wdrive)
+    posts = [await _file_post(pg_session, u, ig, "Pochette", "image", [(JPG, "image/jpeg")], "kiwi/i1"),
+             await _file_post(pg_session, u, ig, "Album", "carousel",
+                              [(JPG, "image/jpeg"), (PNG, "image/png"), (mp4_bytes(30_000), "video/mp4")], "kiwi/c1"),
+             await _file_post(pg_session, u, ig, "Conte", "audio", [(MP3, "audio/mpeg")], "kiwi/a1"),
+             await _file_post(pg_session, u, ig, "Clip", "video", [(mp4_bytes(30_000), "video/mp4")], "kiwi/v1")]
+    await cm_archive.sync_due(pg_session)
+    files = []
+    for post in posts:
+        await pg_session.refresh(post)
+        assert post.archive_state == "ok"
+        files += [post.archive[k] for k in ("video_id", "caption_id") if post.archive.get(k)]
+        files += [it["id"] for it in post.archive.get("items") or []]
+    assert len(files) == 2 + 4 + 2 + 2 and await cm_storage.link_used(pg_session, link, link.id) > 0
+    for t in (await pg_session.execute(select(CmTarget))).scalars():
+        t.status, t.published_at = "PUBLISHED", utcnow()
+    await pg_session.commit()
+    async with Client(pg_session) as c:
+        await c.as_(u).put("/api/cm/drive/storage", json={"retention": "delete_after_publish"})
+    await cm_storage.purge_due(pg_session)
+    assert sorted(f for f, _ in wdrive.trashed) == sorted(files)
+    for post in posts:
+        await pg_session.refresh(post)
+        a = post.archive
+        assert a["purged_at"] and a["bytes"] == 0 and a.get("infos_id") and "video_id" not in a
+        assert all(it == {} for it in a.get("items") or [])
+    assert await cm_storage.link_used(pg_session, link, link.id) == 0
+    n = len(wdrive.items)
+    for t in (await pg_session.execute(select(CmTarget))).scalars():
+        t.updated_at = utcnow() + timedelta(seconds=5)
+    await pg_session.commit()
+    await cm_archive.sync_due(pg_session)
+    for post in posts:
+        await pg_session.refresh(post)
+        assert post.archive_state == "ok"
+    assert len(wdrive.items) == n

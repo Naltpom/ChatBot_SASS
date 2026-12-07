@@ -33,6 +33,7 @@ from src.services import cm_access
 from src.services import cm_events
 from src.services import cm_jobs
 from src.services import cm_journeys
+from src.services import cm_post_preview
 from src.services import cm_service as cm
 from src.services import cm_storage
 from src.services import cm_tenant
@@ -260,13 +261,15 @@ async def create_video_post(db: AsyncSession, user: User, source: str, *, title:
                             caption: str = "", org_id: Optional[int] = None, ref: Optional[str] = None,
                             cover: Optional[str] = None, file_name: Optional[str] = None,
                             rights: Optional[str] = None, rights_note: Optional[str] = None,
-                            launch: bool = True) -> tuple[CmPost, list[CmTarget]]:
+                            launch: bool = True, wait_preview: bool = False) -> tuple[CmPost, list[CmTarget]]:
     """Publication vidéo programmée de `user` dans l'espace `org_id` (null = le sien, -N = celui de la personne N),
     à partir du fichier `source` (copié dans le dossier des médias ; `source` reste en place). `targets` : des
     `TargetSpec` (ou tout objet aux mêmes attributs). `cover` : chemin d'une couverture JPEG ou PNG. `ref` : référence
     de l'outil (refusée si déjà prise, rangée dans le Drive de l'espace comme une publication de routine).
     Rend la publication READY et ses cibles SCHEDULED, commit fait ; les cibles dues partent tout de suite si `launch`,
-    sinon au prochain passage de la tâche planifiée. Lève une PostCreateError sans rien avoir écrit."""
+    sinon au prochain passage de la tâche planifiée. Miniature en base faite ensuite dans une session à part, jamais
+    d'erreur levée pour elle : en tâche de fond, ou attendue si `wait_preview` (boucle qui va se fermer). Lève une
+    PostCreateError sans rien avoir écrit."""
     with _as(AccessRefused):
         tenant = await cm_tenant.tenant(db, user, org_id)
         cm_access.require(tenant, "edit")
@@ -340,13 +343,17 @@ async def create_video_post(db: AsyncSession, user: User, source: str, *, title:
             cm.unlink_quiet(post.cover_path)
         raise
     await after_scheduled(db, user, post, due, launch=launch)
+    if wait_preview:
+        await cm_post_preview.refresh_detached(db.bind, post.id)
+    else:
+        cm_post_preview.refresh_later(db.bind, post.id)
     return post, rows
 
 
 async def create_video_post_detached(user_id: int, source: str, **kw: Any) -> tuple[CmPost, list[CmTarget]]:
     """`create_video_post` hors requête (processus de travail, `asyncio.run`) : sa propre connexion à la base, fermée
     à la fin. Les cibles dues partent au prochain passage de la tâche planifiée de l'API : une tâche lancée dans une
-    boucle qui va se fermer serait coupée en plein envoi."""
+    boucle qui va se fermer serait coupée en plein envoi ; la miniature est attendue pour la même raison."""
     from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
     from sqlalchemy.pool import NullPool
     engine = create_async_engine(settings.DATABASE_URL, poolclass=NullPool)
@@ -355,6 +362,6 @@ async def create_video_post_detached(user_id: int, source: str, **kw: Any) -> tu
             user = await db.get(User, user_id)
             if user is None or not user.is_active:
                 raise AccessRefused(status.HTTP_404_NOT_FOUND, "Personne introuvable.")
-            return await create_video_post(db, user, source, launch=False, **kw)
+            return await create_video_post(db, user, source, launch=False, wait_preview=True, **kw)
     finally:
         await engine.dispose()

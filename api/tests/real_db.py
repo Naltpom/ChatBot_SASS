@@ -43,6 +43,7 @@ Marqueur : décorer les tests DB réelle avec `@pytest.mark.real_db`
 """
 from __future__ import annotations
 
+import asyncio
 import os
 import socket
 from urllib.parse import urlsplit, urlunsplit
@@ -59,6 +60,7 @@ from src.core.database import Base
 # ceux ABSENTS de src/models/__init__.py (ex. billing.py) : create_all/TRUNCATE
 # couvrent ainsi toutes les tables même en usage standalone (sans conftest).
 import src.main  # noqa: F401
+from src.services import background
 
 # Erreurs signalant une DB réellement INJOIGNABLE / la base de test absente :
 # elles seules produisent un skip gracieux. Toute autre exception (schéma,
@@ -188,6 +190,9 @@ def _skip_or_fail_unavailable() -> None:
 
 async def _truncate_all(conn) -> None:
     """Vide TOUTES les tables du métadata (RESTART IDENTITY CASCADE)."""
+    # Une tâche de fond encore en transaction (miniature, webhook) et le TRUNCATE s'attendraient l'un l'autre.
+    while background._background_tasks:
+        await asyncio.gather(*list(background._background_tasks), return_exceptions=True)
     tables = ", ".join(f'"{t.name}"' for t in Base.metadata.sorted_tables)
     if tables:
         await conn.execute(text(f"TRUNCATE {tables} RESTART IDENTITY CASCADE"))
