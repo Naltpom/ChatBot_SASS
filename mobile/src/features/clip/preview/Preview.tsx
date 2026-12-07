@@ -14,7 +14,7 @@ import type { PreviewHandle, PreviewProps } from '../contracts'
 import { clearWebSessionCookie, onMediaError, useMediaHeaders, webSessionCookie } from '../media'
 import {
   MESSAGE_MIN_MS, cookieScript, injectScript, loadMessage, parsePageMessage, previewAspect, previewEngine, previewFrame,
-  stateMessage, throttle, type Throttle, type Timer,
+  resolvePlan, stateMessage, throttle, type Throttle, type Timer,
 } from './bridge-logic.ts'
 import { Fallback, type EngineProps } from './Fallback'
 import { Overlay } from './Overlay'
@@ -81,11 +81,11 @@ function WebStage({ ref, ...p }: EngineProps & { ref?: Ref<PreviewHandle> }) {
   const lastState = useRef('')
   useEffect(() => {
     if (!loaded.current) return
-    const js = injectScript(stateMessage(p.clip, p.mode))
+    const js = injectScript(stateMessage(p.clip, p.mode, p.plan ?? null, !!p.muted))
     if (js === lastState.current) return
     lastState.current = js
     states.current?.push(js)
-  }, [p.clip, p.mode])
+  }, [p.clip, p.mode, p.plan, p.muted])
 
   useImperativeHandle(ref, () => ({
     play() { states.current?.flush(); seeks.current?.flush(); inject(injectScript({ type: 'play' })) },
@@ -97,7 +97,7 @@ function WebStage({ ref, ...p }: EngineProps & { ref?: Ref<PreviewHandle> }) {
     if (loaded.current) return
     loaded.current = true
     const c = latest.current
-    lastState.current = injectScript(stateMessage(c.clip, c.mode))
+    lastState.current = injectScript(stateMessage(c.clip, c.mode, c.plan ?? null, !!c.muted))
     inject((cookie.current ? cookieScript(cookie.current) : '') + injectScript(loadMessage(proxyPath(jobId))) + lastState.current)
   }
 
@@ -170,14 +170,18 @@ export function Preview(p: PreviewProps & { ref?: Ref<PreviewHandle> }) {
   }, [])
 
   const frame = previewFrame(p.mode, size.width, size.height, p.ratio, image)
-  const engine: EngineProps = { ...p, width: size.width, height: size.height, retry, onPlayback, onImage, onFailed: setFailed }
+  const plan = resolvePlan(p.clip, p.plan)
+  const engine: EngineProps = {
+    ...p, plan, muted: !!p.muted, time, width: size.width, height: size.height, retry, onPlayback, onImage, onFailed: setFailed,
+  }
   const notice = failed ? t('Lecture impossible pour le moment.')
     : ENGINE === 'fallback' ? t('Aperçu des calques indisponible sur cette version de l’app') : null
   const again = () => { setFailed(false); setRetry(n => n + 1) }
   return (
     <View onLayout={onLayout} accessibilityLabel={t('Aperçu 9:16')}
       style={{ width: '100%', aspectRatio: previewAspect(p.mode, p.ratio), backgroundColor: '#000', overflow: 'hidden' }}>
-      {ENGINE === 'webview' ? <WebStage key={p.jobId} ref={ref} {...engine} /> : <Fallback key={p.jobId} ref={ref} {...engine} />}
+      {ENGINE === 'webview' ? <WebStage key={p.jobId} ref={ref} {...engine} />
+        : <Fallback key={`${p.jobId}:${engine.muted}`} ref={ref} {...engine} />}
       {p.mode === 'clip' && size.width > 0 ? (
         <Overlay clip={p.clip} words={p.words} time={time} placement={p.placement} safe={p.safe} width={size.width} height={size.height} />
       ) : null}
