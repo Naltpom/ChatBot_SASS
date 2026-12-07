@@ -5,7 +5,8 @@ Contrôles dans l'ordre, le premier qui refuse donne le résultat :
 2. projet déjà créé par cette étape (référence `chain/<règle>/<exécution>/<chemin>` dans `job.chain.ref`) : ok avec
    ce projet, rien de relancé ;
 3. plafonds par personne, sous `pg_advisory_xact_lock` : `CHAIN_JOBS_DAY_MAX` projets automatiques par jour de Paris,
-   `UNREVIEWED_WEEK_MAX` projets sans relecture sur 7 jours glissants ; skipped quota. Une réservation immuable
+   `UNREVIEWED_WEEK_MAX` projets sans relecture sur 7 jours glissants (skipped quota), puis `clip_jobs_month` du plan
+   de la personne sur le mois civil de Paris (skipped plan_limit, cm_chain_limits). Une réservation immuable
    (`clip.job.reserved` dans cm_events, clé `clip_job:<référence>`) est posée et validée dans une session à part : une
    étape rejouée retrouve la sienne au lieu d'en poser une 2ᵉ ;
 4. résolution DNS hors de toute transaction (`safe_fetch.resolve_public_ip`) : failed `url_refused:<raison>`,
@@ -29,7 +30,7 @@ from src.core.time import utcnow
 from src.models.cm_events import CmEvent
 from src.protocut import jobs
 from src.services import cm_bricks as b
-from src.services import cm_events, safe_fetch
+from src.services import cm_chain_limits, cm_events, safe_fetch
 from src.services.bricks.content_publish import step_ref
 
 R = b.Reason
@@ -45,6 +46,8 @@ DAY_FULL = f"{CHAIN_JOBS_DAY_MAX} projets Clip Maker lancés par vos automatisat
            "possible demain."
 WEEK_FULL = f"{UNREVIEWED_WEEK_MAX} projets sans relecture sur les 7 derniers jours : choisissez la relecture, ou " \
             "attendez quelques jours."
+MONTH_FULL = "{} projets Clip Maker lancés par vos automatisations ce mois-ci : plafond de votre plan atteint, de " \
+             "nouveau possible le mois prochain."
 NO_STEP = "Lancement hors d'une exécution : rien ne retrouverait le projet si l'étape était rejouée."
 
 
@@ -95,6 +98,9 @@ async def _over(db, user_id: int, reviewed: bool) -> Optional[b.Outcome]:
         return b.Outcome("skipped", R.QUOTA, {"message": DAY_FULL}, attempts=0)
     if not reviewed and await _count(db, user_id, now - WEEK, unreviewed=True) >= UNREVIEWED_WEEK_MAX:
         return b.Outcome("skipped", R.QUOTA, {"message": WEEK_FULL}, attempts=0)
+    limit = await cm_chain_limits.clip_jobs_limit(db, user_id)
+    if limit is not None:
+        return b.Outcome("skipped", R.PLAN_LIMIT, {"message": MONTH_FULL.format(limit)}, attempts=0)
     return None
 
 

@@ -7,7 +7,7 @@
 // (api/src/services/cm_features.py), PUT /api/cm/admin/users/{id}/membership (accès et rôle ; 409 en clair pour le
 // propriétaire de la plateforme ou son propre rôle) ; accès avec e-mail de bienvenue : POST /api/cm/launch/admin/{id}/access.
 import { useEffect, useRef, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { setBetaAccess } from '../../api'
 import {
   getAdminUsers, setFeatureDefault, setUserFeature, setUserMembership,
@@ -21,9 +21,8 @@ import { useSession } from '../../session'
 import BetaAdmin from '../BetaAdmin'
 import { AdminHead, Pill, errorText, useAdmin } from './shared'
 import {
-  ROLE_LABEL, SOURCE_LABEL, STATUS_LABEL, STATUS_TONE, badgesOf, brickGroupLabel, brickGroups, choiceOf, defaultLabel,
-  enabledOf, featureDescription, featureLabel, globalChoiceOf, memberActions, memberLine, overridesOf, roleOf, statusOf,
-  withChoice,
+  ROLE_LABEL, SOURCE_LABEL, STATUS_LABEL, STATUS_TONE, badgesOf, choiceOf, defaultLabel, enabledOf, featureDescription,
+  featureLabel, globalChoiceOf, memberActions, memberLine, overridesOf, roleOf, statusOf, withChoice,
   type Choice, type GlobalChoice, type MemberAction,
 } from './users-logic'
 
@@ -73,18 +72,15 @@ function People() {
   }
 
   const features = data?.features || []
-  const bricks = data?.bricks || []
   const putUser = (u: AdminUser) => setData(d => d && { ...d, items: d.items.map(x => x.id === u.id ? u : x) })
-  const putFeature = (f: AdminFeature) => setData(d => d && {
-    ...d, features: d.features.map(x => x.key === f.key ? f : x), bricks: d.bricks?.map(x => x.key === f.key ? f : x),
-  })
+  const putFeature = (f: AdminFeature) => setData(d => d && { ...d, features: d.features.map(x => x.key === f.key ? f : x) })
   const current = data?.items.find(u => u.id === open) || null
 
   return (
     <>
       {err && <Msg kind="err">{err}</Msg>}
       {!data && !err && <Skeleton h={180} n={2} />}
-      {data && features.length > 0 && <Features features={features} bricks={bricks} onChange={putFeature} onReload={load} />}
+      {data && features.length > 0 && <Features features={features} onChange={putFeature} onReload={load} />}
       {data && (
         <section className="card card-flush" aria-labelledby="users-head">
           <h2 id="users-head" className="adm-cat-head">{t('Personnes de CM')}<span className="adm-count">{data.total}</span></h2>
@@ -121,9 +117,9 @@ function People() {
   )
 }
 
-/** Réglage global de chaque fonctionnalité, puis des briques de Chain groupées par fournisseur. */
-function Features({ features, bricks, onChange, onReload }: {
-  features: AdminFeature[]; bricks: AdminFeature[]; onChange: (f: AdminFeature) => void; onReload: () => void
+/** Réglage global de chaque fonctionnalité ; les briques de Chain se règlent dans leur rubrique. */
+function Features({ features, onChange, onReload }: {
+  features: AdminFeature[]; onChange: (f: AdminFeature) => void; onReload: () => void
 }) {
   const run = useAdmin()
   const [busy, setBusy] = useState<string | null>(null)
@@ -146,17 +142,10 @@ function Features({ features, bricks, onChange, onReload }: {
       <h2 id="feat-head" className="adm-cat-head">{t('Fonctionnalités')}<span className="adm-count">{features.length}</span></h2>
       {err && <div style={{ padding: '0 16px 8px' }}><Msg kind="err">{err}</Msg></div>}
       {features.map(f => <FeatureRow key={f.key} f={f} onPick={c => { if (!busy) pick(f, c) }} />)}
-      {bricks.length > 0 && (
-        <>
-          <h3 className="adm-cat-head">{t('Briques')}<span className="adm-count">{bricks.length}</span></h3>
-          {brickGroups(bricks).map(g => (
-            <div key={g.group} role="group" aria-label={t(brickGroupLabel(g.group))}>
-              <h4 className="adm-sheet-h" style={{ padding: '0 16px' }}>{t(brickGroupLabel(g.group))}</h4>
-              {g.items.map(f => <FeatureRow key={f.key} f={f} onPick={c => { if (!busy) pick(f, c) }} />)}
-            </div>
-          ))}
-        </>
-      )}
+      <div className="adm-notif">
+        <span className="adm-notif-text small">{t('Les briques de Chain Maker (coupure pour tous ou par personne, plans) se règlent dans leur rubrique.')}</span>
+        <div className="adm-notif-pick"><Link to="/admin/chain" className="btn btn-sm">{t('Briques et plans')}<Icon name="right" size={16} /></Link></div>
+      </div>
     </section>
   )
 }

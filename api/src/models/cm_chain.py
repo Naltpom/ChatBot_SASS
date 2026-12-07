@@ -2,7 +2,8 @@
 entrants et secrets du tiroir.
 
 Une règle est rangée dans un tiroir (personne XOR organisation) ; ses exécutions recopient le tiroir pour compter
-celles du mois sans jointure. `event_id` n'a pas de clé étrangère : cm_events est purgée au bout de 8 jours.
+celles du mois sans jointure. Une règle supprimée laisse ses exécutions (`rule_id` vidé) : elles comptent encore dans
+le plafond mensuel du plan. `event_id` n'a pas de clé étrangère : cm_events est purgée (cm_events.purge).
 """
 from sqlalchemy import (BigInteger, Boolean, CheckConstraint, Column, DateTime, ForeignKey, Index, Integer, JSON,
                         String, Text, UniqueConstraint, text)
@@ -59,7 +60,7 @@ class CmChainRun(Base):
     )
 
     id = Column(BigInteger, primary_key=True)
-    rule_id = Column(Integer, ForeignKey("cm_chain_rules.id", ondelete="CASCADE"), nullable=False)
+    rule_id = Column(Integer, ForeignKey("cm_chain_rules.id", ondelete="SET NULL"), nullable=True)
     rule_version = Column(Integer, nullable=False)
     organization_id = Column(Integer, nullable=True)
     owner_user_id = Column(Integer, nullable=True)

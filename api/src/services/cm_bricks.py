@@ -8,8 +8,8 @@ Le contrôle des briques et des modèles est dans `cm_bricks_check`.
 Les mêmes modules déclarent leurs modèles d'automatisation par `template(...)`, par `announce(...)` les briques
 prévues que ces modèles citent déjà, et par `source(...)` les résolveurs des listes de choix `x-source`.
 
-Chaque brique du catalogue est une fonctionnalité dynamique `brick.<clé>` de `cm_features` (réglage global
-seulement), avec la règle `auto` de la brique.
+Chaque brique du catalogue est une fonctionnalité dynamique `brick.<clé>` de `cm_features` (exception par personne,
+réglage global, plan de la personne), avec la règle `auto` de la brique.
 """
 from __future__ import annotations
 
@@ -109,6 +109,7 @@ class Reason(StrEnum):
     TIMEOUT = "timeout"
     DEPTH_MAX = "depth_max"
     HOURLY_CAP = "hourly_cap"
+    PLAN_LIMIT = "plan_limit"
     OWN_COMMENT = "own_comment"
     ALREADY_REPLIED = "already_replied"
     REPLY_BLOCKED_BY_FLAG = "reply_blocked_by_flag"
@@ -428,9 +429,14 @@ def _block_keys(node: object) -> Iterable[str]:
             yield from _block_keys(value)
 
 
+def definition_bricks(definition: object) -> list[str]:
+    """Clés des briques des blocs d'une définition (déclencheur, conditions, étapes et sous-étapes), dans l'ordre, sans
+    doublon."""
+    return list(dict.fromkeys(_block_keys(definition)))
+
+
 def template_bricks(t: Template) -> list[str]:
-    """Clés des briques des blocs de la définition, dans l'ordre, sans doublon."""
-    return list(dict.fromkeys(_block_keys(t.definition)))
+    return definition_bricks(t.definition)
 
 
 def usable(b: Brick) -> bool:

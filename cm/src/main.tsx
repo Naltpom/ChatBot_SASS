@@ -111,6 +111,7 @@ const AdminUsers = lazyPage(() => import('./pages/admin/Users'))
 const AdminRgpd = lazyPage(() => import('./pages/admin/Rgpd'))
 const AdminFonctionnalites = lazyPage(() => import('./pages/admin/Fonctionnalites'))
 const AdminVision = lazyPage(() => import('./pages/admin/Vision'))
+const AdminChain = lazyPage(() => import('./pages/admin/Chain'))
 // Clip Maker : pages à part (src/protocut/), pour qui a l'app Clip (`apps.clip` de /config).
 const ClipMaker = lazyPage(() => import('./protocut/ProtoCut'))
 const ClipMakerJob = lazyPage(() => import('./protocut/ProtoCutJob'))
@@ -142,6 +143,7 @@ const TITLES: Record<string, string> = {
   '/nouvelle': 'Nouvelle publication', '/connexion': 'Connexion', '/inscription': 'Créer un compte', '/bienvenue': 'Bienvenue',
   '/mot-de-passe-oublie': 'Mot de passe oublié', '/confirmer-email': 'Confirmer mon adresse e-mail', '/avis': 'Donner mon avis', '/admin/utilisateurs': 'Utilisateurs', '/admin/utilisateurs/attente': 'Liste d’attente',
   '/admin/fonctionnalites': 'Fonctionnalités par plateforme', '/admin/vision': 'Notre vision', '/admin/automates': 'Catalogue des automates',
+  '/admin/chain': 'Chain Maker : briques et plans', '/admin/chain/plans': 'Plans de Chain Maker',
   '/apps': 'Tes apps', '/chain': 'Chain Maker', '/chain/new': 'Nouvelle automatisation', [CLIP_ROOT]: 'Clip Maker',
 }
 
@@ -437,6 +439,8 @@ function Pages({ me, ready }: { me: boolean; ready: boolean }) {
           <Route path="fonctionnalites" element={<AdminFonctionnalites />} />
           <Route path="vision" element={<AdminVision />} />
           <Route path="automates" element={<ChainTemplatesCatalog />} />
+          <Route path="chain" element={<AdminChain />} />
+          <Route path="chain/plans" element={<AdminChain tab="plans" />} />
           <Route path="*" element={<Navigate to="/admin" replace />} />
         </Route>
         <Route path="/equipe" element={<Navigate to="/partage" replace />} />
