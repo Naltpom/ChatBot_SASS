@@ -58,6 +58,8 @@ export default defineConfig(
             'user-select',
           ],
           allowPropertyValues: { 'font-family': ['ui-monospace'] },
+          // Sans lui, l'élément paraît directement dans son état final, sans transition d'entrée.
+          allowAtRules: ['starting-style'],
         },
       ],
     },

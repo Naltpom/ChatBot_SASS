@@ -485,6 +485,9 @@ export function PublicationSheet({ g, group, onClose, onChanged }: { g: Group_; 
   })
   const [more, setMore] = useState(false)
   const [playing, setPlaying] = useState(false)
+  const viewer = useRef<HTMLDialogElement>(null)
+  const viewerClose = useRef<HTMLButtonElement>(null)
+  const fullscreen = useRef<Promise<void> | null>(null)
   useEffect(() => {
     if (!postId) return
     getPost(postId).then(p => {
@@ -531,12 +534,33 @@ export function PublicationSheet({ g, group, onClose, onChanged }: { g: Group_; 
     }
     if (!stream) { if (video?.url) window.open(video.url, '_blank', 'noopener'); return }
     setPlaying(true)
-    document.documentElement.requestFullscreen?.().catch(() => {})
+    const req = document.documentElement.requestFullscreen?.()
+    if (!req) return
+    fullscreen.current = req
+    req.catch(() => {}).finally(() => { if (fullscreen.current === req) fullscreen.current = null })
   }
   const closePlayer = () => {
     setPlaying(false)
-    if (document.fullscreenElement) document.exitFullscreen().catch(() => {})
+    if (fullscreen.current) fullscreen.current.then(() => document.fullscreenElement && document.exitFullscreen()).catch(() => {})
+    else if (document.fullscreenElement) document.exitFullscreen().catch(() => {})
+    viewer.current?.close()
   }
+  // Le plein écran met <html> dans la couche du dessus : la visionneuse ne s'ouvre qu'après lui pour rester par-dessus.
+  useEffect(() => {
+    if (!playing) return
+    // showModal() donne le focus à la vidéo, premier élément focalisable : le ✕ le reprend.
+    const show = () => { const d = viewer.current; if (d?.isConnected && !d.open) { d.showModal(); viewerClose.current?.focus() } }
+    if (fullscreen.current) fullscreen.current.then(show, show)
+    else show()
+  }, [playing])
+  // En plein écran, Échap est pris par le navigateur pour en sortir, sans keydown ni cancel pour la page : la
+  // visionneuse se ferme avec le plein écran.
+  useEffect(() => {
+    if (!playing) return
+    const onChange = () => { if (!document.fullscreenElement) { setPlaying(false); viewer.current?.close() } }
+    document.addEventListener('fullscreenchange', onChange)
+    return () => document.removeEventListener('fullscreenchange', onChange)
+  }, [playing])
   const fiche = g.items.find(i => i.kind === 'video')
   const posterImg = poster && <img src={poster} alt={isVideo ? t('Miniature') : t('Image')} className="pub-poster" fetchPriority="high"
                                    onLoad={() => { if (poster === chosen) setChosenOk(true) }} onError={() => { if (poster === chosen) setChosenOk(false) }} />
@@ -567,16 +591,13 @@ export function PublicationSheet({ g, group, onClose, onChanged }: { g: Group_; 
           ) : (
             <div className="pub-media pub-logo" aria-hidden="true">{g.items[0] && <PlatformLogo platform={g.items[0].platform} size={36} />}</div>
           )}
-          {playing && stream && createPortal(
-            <div className="vfull" role="dialog" aria-modal="true" aria-label={t('Vidéo')} onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); closePlayer() } }}>
-              <video src={stream} poster={poster || undefined} controls autoPlay playsInline />
-              <button type="button" className="vfull-x" aria-label={t('Fermer')} onClick={closePlayer} autoFocus><Icon name="close" size={22} /></button>
-            </div>, document.body)}
-          {playing && !isVideo && poster && createPortal(
-            <div className="vfull" role="dialog" aria-modal="true" aria-label={t('Image')} onClick={closePlayer} onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); closePlayer() } }}>
-              <img src={poster} alt={title} fetchPriority="high" />
-              <button type="button" className="vfull-x" aria-label={t('Fermer')} onClick={closePlayer} autoFocus><Icon name="close" size={22} /></button>
-            </div>, document.body)}
+          {playing && (stream || (!isVideo && poster)) && createPortal(
+            <dialog ref={viewer} className="vfull" aria-label={stream ? t('Vidéo') : t('Image')} onClick={stream ? undefined : closePlayer}
+                    onCancel={e => { e.preventDefault(); closePlayer() }}>
+              {stream ? <video src={stream} poster={poster || undefined} controls autoPlay playsInline />
+                : <img src={poster || undefined} alt={title} fetchPriority="high" />}
+              <button ref={viewerClose} type="button" className="vfull-x" aria-label={t('Fermer')} onClick={closePlayer}><Icon name="close" size={22} /></button>
+            </dialog>, document.body)}
           <div className="col" style={{ gap: 6, minWidth: 0 }}>
             {group && <span className="row-nw tiny strong" style={{ gap: 6 }}><GroupAvatar group={group} />{group.name}</span>}
             <h2 className="pub-title">{title}</h2>

@@ -245,9 +245,11 @@
 /* Seulement la barre, sans texte : elle avance à chaque question, un reflet la parcourt en continu. */
 .wz-bar { height: 8px; border-radius: 999px; background: var(--surface-2); overflow: hidden; }
 .wz-bar i {
-  position: relative; display: block; height: 100%; border-radius: inherit; overflow: hidden;
+  position: relative; display: block; width: var(--pct, 0%); height: 100%; border-radius: inherit; overflow: hidden;
   background: linear-gradient(90deg, #f6c945, var(--primary)); transition: width .8s cubic-bezier(.2, .8, .2, 1);
 }
+/* À l'apparition, la barre pousse depuis 0 ; ensuite elle part de sa valeur précédente. */
+@starting-style { .wz-bar i { width: 0; } }
 .wz-bar i::after {
   content: ''; position: absolute; inset: 0;
   background: linear-gradient(90deg, transparent, rgb(255 255 255 / 55%), transparent); transform: translateX(-100%);
@@ -382,7 +384,8 @@ button.wz-recap-btn:hover .wz-pencil { background: var(--surface); color: var(--
 .wz-sheet[open] { animation: wz-sheet-up .3s cubic-bezier(.2, .8, .2, 1); }
 .wz-sheet::backdrop { background: rgb(0 0 0 / 45%); }
 .wz-sheet-in { padding: 18px 16px calc(18px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 8px; }
-.wz-sheet h2 { font-family: var(--display); font-size: 21px; margin: 0; }
+/* Titre d'une fenêtre : un h1 (premier titre de la fenêtre) à l'allure d'un h2, au-dessus de `.lw h1`. */
+.wz-sheet .wz-sheet-title { font-family: var(--display); font-size: 21px; font-weight: 700; letter-spacing: -0.022em; line-height: 1.12; margin: 0; }
 @keyframes wz-sheet-up { from { transform: translateY(100%); } to { transform: none; } }
 
 /* Ticket doré */
@@ -450,6 +453,10 @@ button.wz-recap-btn:hover .wz-pencil { background: var(--surface); color: var(--
 .wz-pop .btn-danger { border-color: color-mix(in srgb, var(--danger) 30%, transparent); }
 .wz-pop-all { flex-direction: column; gap: 0; white-space: normal; padding-top: 6px; padding-bottom: 6px; line-height: 1.25; }
 .wz-pop-all small { font-size: 12px; font-weight: 400; }
+.wz-pop[popover] { position: fixed; inset: auto; left: var(--pop-left); top: var(--pop-top); }
+@supports (anchor-name: --a) and (position-anchor: --a) and (top: anchor(bottom)) {
+  .wz-pop[data-anchored] { left: auto; right: max(8px, anchor(right)); top: anchor(bottom); margin-top: 8px; }
+}
 @keyframes wz-pop-in { from { opacity: 0; transform: scale(.94) translateY(-4px); } to { opacity: 1; transform: none; } }
 
 /* Haut des questions : « ‹ Retour » discret à gauche, le chrono à droite, puis la barre. */
@@ -495,7 +502,7 @@ button.wz-recap-btn:hover .wz-pencil { background: var(--surface); color: var(--
 .wz-time-head { display: flex; align-items: center; gap: 14px; }
 .wz-time-ico { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 14px; background: var(--info-bg); color: var(--primary); }
 .wz-time-ico svg { width: 24px; height: 24px; }
-.wz-time h2 { margin: 0; font-size: 13px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+.wz-time .wz-time-title { margin: 0; font-family: var(--display); font-size: 13px; font-weight: 700; line-height: 1.12; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
 .wz-time-n { font-family: var(--display); font-size: 34px; line-height: 1.05; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
 .wz-time-n.over sup { color: var(--warn); font-size: .5em; }
 .wz-time ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
@@ -582,7 +589,7 @@ button.wz-recap-btn:hover .wz-pencil { background: var(--surface); color: var(--
 /* Barre : lueur en tête, étincelles à chaque avancée */
 .wz-bar { position: relative; overflow: visible; }
 .wz-bar i { box-shadow: 0 0 14px -2px var(--primary); }
-.wz-bar-head { position: absolute; top: 50%; width: 0; height: 0; }
+.wz-bar-head { position: absolute; top: 50%; left: var(--pct, 0%); width: 0; height: 0; }
 
 /* Questions : l'écran sort, le suivant entre avec du ressort ; titre mot par mot ; tuiles en cascade */
 .wz-step { animation: wz-step-in .55s cubic-bezier(.2, 1.25, .35, 1); }

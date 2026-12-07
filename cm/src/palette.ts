@@ -6,7 +6,7 @@
 // au chargement, si le compte a un autre numéro, on reprend sa couleur et sa langue ; sinon rien ne change.
 // Appliquée sur <html data-palette data-theme> ; l'icône d'onglet suit la couleur.
 import { applyLang, getLang, resolve } from './i18n'
-import { accountChange, firstSync, fromAccount, isLang, type AccountPrefs, type Appearance, type Palette, type ThemePref } from './appearance-logic'
+import { accountChange, fadeAppearance, firstSync, fromAccount, isLang, type AccountPrefs, type Appearance, type Palette, type ThemePref } from './appearance-logic'
 export type { Appearance, Palette, ThemePref }
 
 export const PALETTES: { id: Palette; label: string; color: string }[] = [
@@ -81,13 +81,16 @@ export async function syncAppearance(): Promise<void> {
   applyLang(resolve(next.language))
 }
 
-/** Choix fait ici : appliqué tout de suite. La couleur et la langue sont ensuite enregistrées sur le compte (le
- *  site et l'app les reprennent) ; le thème reste sur ce navigateur. */
+/** Choix fait ici : appliqué tout de suite, en fondu si la couleur ou le thème change. La couleur et la langue sont
+ *  ensuite enregistrées sur le compte (le site et l'app les reprennent) ; le thème reste sur ce navigateur. */
 export async function setAppearance(change: Partial<Pick<Appearance, 'palette' | 'theme' | 'language'>>): Promise<void> {
   const cur = getAppearance()
   const next = { ...cur, ...change }
   save(next)
-  applyAppearance(next)
+  const apply = () => applyAppearance(next)
+  const env = { viewTransitions: typeof document.startViewTransition === 'function',
+    reducedMotion: window.matchMedia('(prefers-reduced-motion: reduce)').matches }
+  if (fadeAppearance(cur, next, env)) document.startViewTransition(apply); else apply()
   const shared = accountChange(change)
   if (shared) {
     try { save(fromAccount(next, await call({ method: 'PATCH', body: JSON.stringify(shared) }))) }

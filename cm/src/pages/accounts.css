@@ -31,7 +31,7 @@
 .acc-more { margin: 4px 16px 12px; }
 
 /* Fiche compte : plein écran sur téléphone, panneau à droite sur ordinateur. */
-.acc-panel-back { position: fixed; inset: 0; z-index: 60; background: rgb(8 12 16 / 35%); animation: fade .18s ease; }
+.acc-panel-back { position: fixed; inset: 0; background: rgb(8 12 16 / 35%); animation: fade .18s ease; }
 .acc-panel { position: fixed; inset: 0; background: var(--bg); overflow-y: auto; overscroll-behavior: contain; outline: none;
   display: flex; flex-direction: column; gap: 14px; padding: calc(10px + env(safe-area-inset-top)) 16px calc(28px + env(safe-area-inset-bottom));
   animation: up .24s cubic-bezier(.2, .8, .2, 1); }
@@ -43,7 +43,7 @@
 .acc-panel-head { display: flex; align-items: center; gap: 12px; min-width: 0; position: sticky; top: calc(-10px - env(safe-area-inset-top)); z-index: 1;
   background: var(--bg); padding: 6px 0; }
 @media (min-width: 1024px) { .acc-panel-head { top: -20px; } }
-.acc-panel-head h2 { margin: 0; font-size: 19px; }
+.acc-panel-title { font-size: 19px; font-weight: 700; letter-spacing: -0.022em; }
 .acc-panel-card { gap: 10px; }
 .acc-panel-h { margin: 0; font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
 .acc-kpis { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }

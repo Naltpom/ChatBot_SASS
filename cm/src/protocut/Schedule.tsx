@@ -172,7 +172,7 @@ export default function ScheduleSheet({ job, clips, onClose, onJob }: { job: Job
   }
 
   return (
-    <Sheet title="Programmer les clips" onClose={sending ? () => {} : onClose} className="pc-sheet pc-series">
+    <Sheet title="Programmer les clips" locked={!!sending} onClose={sending ? () => {} : onClose} className="pc-sheet pc-series">
       <div className="col" style={{ gap: 16 }}>
         <span className="small muted">{ready.length} clip{ready.length > 1 ? 's' : ''} créé{ready.length > 1 ? 's' : ''}{pending ? ` · ${pending} pas encore créé${pending > 1 ? 's' : ''} (validez-les pour les programmer)` : ''}. Chaque clip devient une publication du planning, avec son titre, sa légende et ses hashtags.</span>
 
