@@ -485,7 +485,6 @@ export function PublicationSheet({ g, group, onClose, onChanged }: { g: Group_; 
   })
   const [more, setMore] = useState(false)
   const [playing, setPlaying] = useState(false)
-  const mediaBtn = useRef<HTMLButtonElement>(null)
   const viewer = useRef<HTMLDialogElement>(null)
   const viewerClose = useRef<HTMLButtonElement>(null)
   const fullscreen = useRef<Promise<void> | null>(null)
@@ -544,9 +543,7 @@ export function PublicationSheet({ g, group, onClose, onChanged }: { g: Group_; 
     setPlaying(false)
     if (fullscreen.current) fullscreen.current.then(() => document.fullscreenElement && document.exitFullscreen()).catch(() => {})
     else if (document.fullscreenElement) document.exitFullscreen().catch(() => {})
-    // La visionneuse modale rend la fiche inerte tant qu'elle est ouverte : la fermer avant de rendre le focus.
     viewer.current?.close()
-    mediaBtn.current?.focus()
   }
   // Le plein écran met <html> dans la couche du dessus : la visionneuse ne s'ouvre qu'après lui pour rester par-dessus.
   useEffect(() => {
@@ -560,7 +557,7 @@ export function PublicationSheet({ g, group, onClose, onChanged }: { g: Group_; 
   // visionneuse se ferme avec le plein écran.
   useEffect(() => {
     if (!playing) return
-    const onChange = () => { if (!document.fullscreenElement) { setPlaying(false); viewer.current?.close(); mediaBtn.current?.focus() } }
+    const onChange = () => { if (!document.fullscreenElement) { setPlaying(false); viewer.current?.close() } }
     document.addEventListener('fullscreenchange', onChange)
     return () => document.removeEventListener('fullscreenchange', onChange)
   }, [playing])
@@ -576,13 +573,13 @@ export function PublicationSheet({ g, group, onClose, onChanged }: { g: Group_; 
           {/* Média en tête selon la nature : vidéo (lecture), image (en grand, sans bouton lecture), texte (début du
               texte), rien (logo de la plateforme). Jamais d'icône vidéo pour une image ou un texte. */}
           {isVideo ? (
-            <button ref={mediaBtn} type="button" className="pub-media" aria-label={stream ? t('Lire la vidéo en plein écran') : video?.url ? t('Voir la vidéo sur la plateforme') : t('Aperçu indisponible')}
+            <button type="button" className="pub-media" aria-label={stream ? t('Lire la vidéo en plein écran') : video?.url ? t('Voir la vidéo sur la plateforme') : t('Aperçu indisponible')}
                     onClick={openPlayer}>
               {posterImg}
               {(stream || video?.url) && <span className="pub-play" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="#fff"><path d="M8 5v14l11-7z" /></svg></span>}
             </button>
           ) : look === 'image' ? (
-            <button ref={mediaBtn} type="button" className="pub-media pub-image" aria-label={t('Voir l’image en grand')} onClick={openPlayer}>
+            <button type="button" className="pub-media pub-image" aria-label={t('Voir l’image en grand')} onClick={openPlayer}>
               {posterImg}{badgeEl}
             </button>
           ) : look === 'text' ? (

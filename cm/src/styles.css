@@ -185,10 +185,12 @@ a { color: var(--accent); text-decoration: none; }
 a:hover { text-decoration: underline; }
 h1, h2, h3 { margin: 0; font-family: var(--display); font-weight: 700; letter-spacing: -0.022em; line-height: 1.12; }
 h1 { font-size: 30px; font-weight: 800; letter-spacing: -0.035em; }
-h2 { font-size: 17px; }
+h2, .sheet-title { font-size: 17px; }
+/* Titre d'une feuille modale : un h1 (premier titre de la fenêtre) à l'allure d'un h2. */
+.sheet-title { font-weight: 700; letter-spacing: -0.022em; }
 h3 { font-size: 15px; font-family: var(--sans); font-weight: 600; letter-spacing: 0; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
-@media (min-width: 1024px) { h1 { font-size: 36px; } h2 { font-size: 19px; } }
+@media (min-width: 1024px) { h1 { font-size: 36px; } h2, .sheet-title { font-size: 19px; } }
 
 /* Utilitaires */
 .muted { color: var(--muted); }
@@ -536,12 +538,15 @@ table.data tbody tr:hover td { background: color-mix(in srgb, var(--surface-2) 5
 /* ---------- Feuille (mobile) / fenêtre (ordinateur) ---------- */
 /* Feuilles, fiche compte et visionneuses sont des <dialog> modaux : styles du navigateur remis à zéro, `display` posé
    seulement sur la fenêtre ouverte (sinon une fenêtre fermée resterait affichée), fond assombri porté par la fenêtre. */
-:is(.sheet-back, .acc-panel-back, .vfull) { max-width: none; max-height: none; width: auto; height: auto; margin: 0; padding: 0; border: 0; color: inherit; overflow: visible; }
+:is(.sheet-back, .acc-panel-back, .vfull) { max-width: none; max-height: none; width: auto; height: auto; margin: 0; padding: 0; border: 0; color: inherit; overflow: hidden; }
 :is(.sheet-back, .acc-panel-back, .vfull)::backdrop { background: none; }
-body:has(dialog:modal) { overflow: hidden; }
+/* Défilement de la page bloqué sous une modale : un geste dans la fenêtre ne s'enchaîne pas à la page, et le fond,
+   qui n'est pas un conteneur de défilement par défaut, le devient (`overflow: hidden`) pour retenir le sien. */
+dialog:modal { overscroll-behavior: contain; }
+dialog::backdrop { overflow: hidden; overscroll-behavior: contain; }
 .sheet-back { position: fixed; inset: 0; background: rgb(8 12 16 / 45%); align-items: flex-end; justify-content: center; animation: fade .18s ease; }
 .sheet-back[open] { display: flex; }
-.sheet { background: var(--surface); width: 100%; max-height: 88dvh; overflow-y: auto; border-radius: 22px 22px 0 0; padding: 8px 16px calc(20px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 14px; animation: up .24s cubic-bezier(.2, .8, .2, 1); }
+.sheet { background: var(--surface); width: 100%; max-height: 88dvh; overflow-y: auto; overscroll-behavior: contain; border-radius: 22px 22px 0 0; padding: 8px 16px calc(20px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 14px; animation: up .24s cubic-bezier(.2, .8, .2, 1); }
 .sheet::before { content: ""; width: 40px; height: 5px; border-radius: 99px; background: var(--border-strong); align-self: center; margin-bottom: 4px; flex: none; }
 .sheet-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 /* Titre et × restent visibles quand le contenu défile (assistant « Donner accès », longues fiches) : collés en haut,
@@ -973,7 +978,8 @@ video.pub-media { width: min(100%, 220px); cursor: default; }
     --ink: #eef3ef; --on-ink: #090d0b; --accent: #7ad3aa; --info-bg: #0f2a1e;
     --glow: rgb(92 196 149 / 20%); --accent-shadow: rgb(92 196 149 / 55%);
   }
-/* Fondu de la page entière au changement de couleur ou de thème (palette.ts) ; mouvement réduit : pas de transition. */
+/* Fondu enchaîné de la page au changement de couleur ou de thème (transition lancée par palette.ts) : durée fixée
+   explicitement plutôt que laissée au navigateur ; les captures de la page en héritent. */
 @supports selector(::view-transition-group(root)) {
   ::view-transition-group(root) { animation-duration: .25s; }
 }
@@ -1161,7 +1167,8 @@ div.pub-media.pub-logo { cursor: default; }
   [data-pop-anchor] { anchor-name: var(--pop-anchor); }
   [data-anchored] { position-anchor: var(--pop-anchor); }
   .scope-pop[data-anchored] { left: calc(anchor(left) + 32px); top: anchor(bottom); margin-top: 5px; }
-  /* Marges : 4 px du bouton, 8 px du bord de la fenêtre (comme placeMenu) ; retourné au-dessus s'il manque de place. */
+  /* Marges : 4 px du bouton, 8 px du bord droit de la fenêtre (comme placeMenu) ; retourné au-dessus s'il manque de
+     place. Trop près du bord gauche, popover.ts repasse en position calculée. */
   .action-menu[data-anchored] { left: auto; right: max(8px, anchor(right)); top: anchor(bottom); margin-block: 4px 8px; }
   @supports (position-try-fallbacks: flip-block) { .action-menu[data-anchored] { position-try-fallbacks: flip-block; } }
   @media (min-width: 641px) { .notif-pop[data-anchored] { left: auto; right: max(8px, anchor(right)); top: anchor(bottom); margin-top: 8px; } }

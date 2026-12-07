@@ -42,6 +42,7 @@ export function AccountSheet({ a, groups, busy, onClose, onReconnect, onChanged 
   const nav = useNavigate()
   const dlg = useRef<HTMLDialogElement>(null)
   const box = useRef<HTMLDivElement>(null)
+  const mounted = useRef(false)
   const [err, setErr] = useState('')
   const [working, setWorking] = useState<string | null>(null)
   const [owner, setOwner] = useState(false)
@@ -66,12 +67,12 @@ export function AccountSheet({ a, groups, busy, onClose, onReconnect, onChanged 
     : groups.filter(g => g.accounts.some(x => x.platform === a.platform && x.id === a.id))
 
   useLayoutEffect(() => {
-    const prev = document.activeElement as HTMLElement | null
     const d = dlg.current
+    mounted.current = true
     if (d && !d.open) d.showModal()
     box.current?.focus()
-    // Fermer d'abord : tant qu'elle est modale, l'élément d'origine est inerte et ne peut pas reprendre le focus.
-    return () => { d?.close(); prev?.focus?.() }
+    // close() rend le focus à l'élément d'origine ; retirée du document encore ouverte, la fiche ne le rendrait pas.
+    return () => { mounted.current = false; d?.close() }
   }, [])
 
   const run = async (id: string, fn: () => Promise<unknown>, ok: string, gone = false) => {
@@ -101,14 +102,15 @@ export function AccountSheet({ a, groups, busy, onClose, onReconnect, onChanged 
     { label: a.platform === 'podcast' ? t('Épisodes') : t('Vidéos'), value: stats.videos, delta: null },
   ] : []).filter(k => k.value != null)
   return createPortal(
-    // Le cancel d'une feuille ouverte par-dessus remonte jusqu'ici par l'arbre React : seul le sien ferme la fiche.
+    // Échap la ferme (natif). Le close d'une feuille ouverte par-dessus remonte jusqu'ici par l'arbre React : seul le
+    // sien compte, et seulement si la fiche est encore fermée (effet rejoué par React en développement).
     <dialog ref={dlg} className="acc-panel-back" aria-labelledby="acc-panel-title" onClick={onClose}
-            onCancel={e => { if (e.target === e.currentTarget) { e.preventDefault(); onClose() } }}>
+            onClose={e => { if (e.target === e.currentTarget && mounted.current && !e.currentTarget.open) onClose() }}>
       <div className="acc-panel" ref={box} tabIndex={-1} onClick={e => e.stopPropagation()}>
         <div className="acc-panel-head">
           <Avatar src={a.avatar_url} name={name} platform={a.platform} />
           <div className="col grow" style={{ gap: 0, minWidth: 0 }}>
-            <h2 id="acc-panel-title" className="ellipsis">{name}</h2>
+            <h1 id="acc-panel-title" className="ellipsis acc-panel-title">{name}</h1>
             <span className="small muted ellipsis">
               {cm?.kindLabel?.() ?? PLATFORM_LABEL[a.platform]}{can(a.platform, 'hasCategory') && a.category ? ` · ${a.category}` : ''}{a.owner && a.mine === false ? ` · ${t('De {owner}', { owner: a.owner })} · ${t(ROLE_LABEL[a.role || 'viewer'])}` : ''}
             </span>

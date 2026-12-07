@@ -1,6 +1,7 @@
 // Panneau non modal (popover.ts) : règles pures, testées sous Node (popover-logic.test.ts).
 //   - popoverMode : popover natif et ancrage CSS selon ce que sait le navigateur ;
-//   - keepOpen : fermeture native à refuser (appui commencé sur le bouton du panneau, ou avant son ouverture) ;
+//   - anchorFits : panneau ancré gardé seulement à distance du bord gauche de la fenêtre ;
+//   - keepOpen : fermeture native à refuser (appui commencé avant l'ouverture du panneau) ;
 //   - placePanel : position calculée quand l'ancrage CSS manque.
 import { placeMenu, type Rect, type Size } from './action-menu-logic.ts'
 
@@ -19,14 +20,23 @@ export function popoverMode(hasPopover: boolean, supports: (condition: string) =
   return { native: hasPopover, anchored }
 }
 
-/** Dernier appui depuis l'ouverture : aucun, sur le bouton (ou la zone) du panneau, ailleurs, ou relâché sans appui
- *  vu (appui commencé avant l'ouverture : clic droit, appui long). */
+/** Marge au bord de la fenêtre, la même que `placeMenu`. */
+export const EDGE_MARGIN = 8
+
+/** Bord gauche d'un panneau ancré, mesuré après l'affichage : en deçà de la marge, position calculée. L'ancrage CSS
+ *  garde la marge à droite (`max(8px, anchor(right))`) ; à gauche il faudrait `@position-try`, hors de la cible. */
+export function anchorFits(left: number): boolean {
+  return left >= EDGE_MARGIN
+}
+
+/** Dernier appui depuis l'ouverture : aucun, sur le bouton du panneau, ailleurs, ou relâché sans appui vu (appui
+ *  commencé avant l'ouverture : clic droit, appui long, Ctrl+clic sur Mac). */
 export type Press = 'none' | 'trigger' | 'other' | 'stray'
 
-/** Fermeture native par clic dehors à annuler : le clic du bouton referme lui-même le panneau, et un appui commencé
- *  avant l'ouverture n'est pas un clic dehors. Échap ferme toujours. */
+/** Fermeture native à annuler : le navigateur prend le relâché d'un appui commencé avant l'ouverture pour un clic
+ *  dehors. Le bouton du panneau, invoqueur natif, n'a pas besoin de ce recours. Échap ferme toujours. */
 export function keepOpen(press: Press, escape: boolean): boolean {
-  return !escape && (press === 'trigger' || press === 'stray')
+  return !escape && press === 'stray'
 }
 
 /** Sous l'élément de référence : aligné sur son bord droit (`end`, comme le menu d'actions : au-dessus s'il manque

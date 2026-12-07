@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { ANCHOR_SUPPORTS, FLIP_SUPPORTS, keepOpen, placePanel, popoverMode } from './popover-logic.ts'
+import { ANCHOR_SUPPORTS, anchorFits, EDGE_MARGIN, FLIP_SUPPORTS, keepOpen, placePanel, popoverMode } from './popover-logic.ts'
 
 const all = () => true
 const none = () => false
@@ -30,8 +30,16 @@ test('ANCHOR_SUPPORTS : même condition que les @supports des règles d\'ancrage
   }
 })
 
-test('keepOpen : appui sur le bouton ou commencé avant l\'ouverture gardé ; clic dehors et Échap ferment', () => {
-  assert.equal(keepOpen('trigger', false), true)
+test('anchorFits : panneau ancré gardé à 8 px au moins du bord gauche, sinon position calculée', () => {
+  assert.equal(EDGE_MARGIN, 8)
+  assert.equal(anchorFits(8), true)
+  assert.equal(anchorFits(120), true)
+  assert.equal(anchorFits(7.5), false)
+  assert.equal(anchorFits(-170), false)
+})
+
+test('keepOpen : appui commencé avant l\'ouverture gardé ; bouton (invoqueur natif), clic dehors et Échap ferment', () => {
+  assert.equal(keepOpen('trigger', false), false)
   assert.equal(keepOpen('stray', false), true)
   assert.equal(keepOpen('other', false), false)
   assert.equal(keepOpen('none', false), false)

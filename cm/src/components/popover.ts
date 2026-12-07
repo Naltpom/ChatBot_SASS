@@ -1,11 +1,11 @@
 // Panneau non modal (menu d'actions, cloche, choix des comptes affichés…) : popover natif si le navigateur le connaît
-// (couche du dessus, jamais coupé par un parent ; clic dehors et Échap fermés par le navigateur), sinon écouteurs
-// clic dehors et Échap. Position : ancrage CSS à l'élément de référence quand il est possible (attributs
+// (couche du dessus, jamais coupé par un parent ; clic dehors et Échap fermés par le navigateur ; le bouton qui l'ouvre
+// en est l'invoqueur, `popovertarget`), sinon écouteurs clic dehors et Échap. Position : ancrage CSS à l'élément de référence quand il est possible (attributs
 // `data-pop-anchor` et `data-anchored`, règles dans un `@supports`), sinon calculée ici (variables `--pop-left`,
 // `--pop-top`). Le panneau (`ref`) n'est rendu que pendant `open`. Règles pures : popover-logic.ts.
 import { useId, useLayoutEffect, useRef, type RefObject } from 'react'
 import type { Size } from './action-menu-logic.ts'
-import { keepOpen, placePanel, popoverMode, type Placement, type Press } from './popover-logic.ts'
+import { anchorFits, keepOpen, placePanel, popoverMode, type Placement, type Press } from './popover-logic.ts'
 
 // React 18 rend l'attribut `popover` tel quel, mais ses types ne le connaissent pas.
 declare module 'react' {
@@ -19,7 +19,9 @@ type PlaceFn = (size: Size, view: Size) => { left: number; top: number }
 
 export interface PopoverOptions {
   onClose: (reason: PopoverCloseReason) => void
-  /** Bouton (ou zone) qui ouvre le panneau : un appui dessus ne le ferme pas, son clic s'en charge. */
+  /** Bouton qui ouvre le panneau. Popover natif : un `<button>` en devient l'invoqueur (`popovertarget`), un appui
+   *  dessus ne compte pas comme un clic dehors ; sans popover natif, un appui dessus ne ferme pas le panneau, son clic
+   *  s'en charge. */
   trigger?: Target
   /** Élément de référence de la position (ancrage CSS si possible). */
   anchor?: Target
@@ -40,7 +42,8 @@ const elementOf = (t: Target | undefined): HTMLElement | null => (t && 'current'
 export function usePopover(ref: RefObject<HTMLElement | null>, open: boolean, options: PopoverOptions): 'auto' | undefined {
   const opts = useRef(options)
   useLayoutEffect(() => { opts.current = options })
-  const name = `--pop-${useId().replaceAll(/[^\w-]/g, '')}`
+  const uid = useId().replaceAll(/[^\w-]/g, '')
+  const name = `--pop-${uid}`
   const { native, anchored } = popoverMode(
     typeof HTMLElement !== 'undefined' && 'popover' in HTMLElement.prototype,
     c => typeof CSS !== 'undefined' && CSS.supports(c),
@@ -51,7 +54,15 @@ export function usePopover(ref: RefObject<HTMLElement | null>, open: boolean, op
     const el = ref.current
     if (!open || !el) return
     const anchor = elementOf(opts.current.anchor)
-    const linked = anchored && anchor ? anchor : null
+    let linked = anchored && anchor ? anchor : null
+    const unlink = () => {
+      if (!linked) return
+      linked.removeAttribute('data-pop-anchor')
+      linked.style.removeProperty('--pop-anchor')
+      el.style.removeProperty('--pop-anchor')
+      el.removeAttribute('data-anchored')
+      linked = null
+    }
     if (linked) {
       linked.setAttribute('data-pop-anchor', '')
       linked.style.setProperty('--pop-anchor', name)
@@ -60,6 +71,12 @@ export function usePopover(ref: RefObject<HTMLElement | null>, open: boolean, op
     }
     // React (StrictMode en développement) peut rejouer l'effet sur un panneau encore ouvert.
     if (native && !el.matches(':popover-open')) el.showPopover()
+    if (linked && !anchorFits(el.getBoundingClientRect().left)) unlink()
+    // Posé après la tâche en cours : le clic qui vient d'ouvrir le panneau l'activerait et le refermerait aussitôt.
+    const trigger = elementOf(opts.current.trigger)
+    const invoker = native && trigger instanceof HTMLButtonElement ? trigger : null
+    if (invoker && !el.id) el.id = `pop-${uid}`
+    const link = invoker ? setTimeout(() => invoker.setAttribute('popovertarget', el.id)) : undefined
     const first = opts.current.initialFocus
     if (first) el.querySelector<HTMLElement>(first)?.focus()
 
@@ -85,8 +102,8 @@ export function usePopover(ref: RefObject<HTMLElement | null>, open: boolean, op
       // Le popover natif ne se ferme qu'au bouton principal : un clic droit ailleurs ferme aussi le panneau.
       if (outside && (!native || e.button !== 0)) opts.current.onClose('outside')
     }
-    // Relâché sans appui vu depuis l'ouverture : l'appui a ouvert le panneau (clic droit, appui long), et le
-    // navigateur le prendrait pour un clic dehors.
+    // Relâché sans appui vu depuis l'ouverture : l'appui a ouvert le panneau (clic droit, appui long, Ctrl+clic sur
+    // Mac), et le navigateur le prendrait pour un clic dehors.
     const up = () => { if (press === 'none') press = 'stray' }
     const key = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return
@@ -116,6 +133,8 @@ export function usePopover(ref: RefObject<HTMLElement | null>, open: boolean, op
     window.addEventListener('resize', place)
     window.addEventListener('scroll', place, true)
     return () => {
+      clearTimeout(link)
+      invoker?.removeAttribute('popovertarget')
       document.removeEventListener('pointerdown', down, true)
       document.removeEventListener('pointerup', up, true)
       document.removeEventListener('keydown', key, true)
@@ -123,13 +142,9 @@ export function usePopover(ref: RefObject<HTMLElement | null>, open: boolean, op
       el.removeEventListener('focusin', focusin)
       window.removeEventListener('resize', place)
       window.removeEventListener('scroll', place, true)
-      if (linked) {
-        linked.removeAttribute('data-pop-anchor')
-        linked.style.removeProperty('--pop-anchor')
-        el.removeAttribute('data-anchored')
-      }
+      unlink()
     }
-  }, [ref, open, native, anchored, name])
+  }, [ref, open, native, anchored, name, uid])
 
   return native ? 'auto' : undefined
 }

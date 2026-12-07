@@ -89,7 +89,6 @@ function ScheduleSheet({ p, onClose, onDone }: { p: Post; onClose: () => void; o
  *  `onFailed`. */
 function DraftVideoThumb({ id, onFailed }: { id: number; onFailed: (failed: boolean) => void }) {
   const [playing, setPlaying] = useState(false)
-  const thumbBtn = useRef<HTMLButtonElement>(null)
   const dlg = useRef<HTMLDialogElement>(null)
   const closeBtn = useRef<HTMLButtonElement>(null)
   const pending = useRef<Promise<void> | null>(null)
@@ -105,7 +104,7 @@ function DraftVideoThumb({ id, onFailed }: { id: number; onFailed: (failed: bool
   // se ferme avec le plein écran.
   useEffect(() => {
     if (!playing) return
-    const onChange = () => { if (!document.fullscreenElement) { setPlaying(false); dlg.current?.close(); thumbBtn.current?.focus() } }
+    const onChange = () => { if (!document.fullscreenElement) { setPlaying(false); dlg.current?.close() } }
     document.addEventListener('fullscreenchange', onChange)
     return () => document.removeEventListener('fullscreenchange', onChange)
   }, [playing])
@@ -121,13 +120,11 @@ function DraftVideoThumb({ id, onFailed }: { id: number; onFailed: (failed: bool
     setPlaying(false)
     if (pending.current) pending.current.then(() => document.fullscreenElement && document.exitFullscreen()).catch(() => {})
     else if (document.fullscreenElement) document.exitFullscreen().catch(() => {})
-    // La fenêtre modale rend la page inerte tant qu'elle est ouverte : la fermer avant de rendre le focus à la miniature.
     dlg.current?.close()
-    thumbBtn.current?.focus()
   }
   return (
     <>
-      <button ref={thumbBtn} type="button" className="draft-thumb" aria-label={t('Lire la vidéo en plein écran')} onClick={openPlayer}
+      <button type="button" className="draft-thumb" aria-label={t('Lire la vidéo en plein écran')} onClick={openPlayer}
               style={{ position: 'relative', overflow: 'hidden', padding: 0, border: 0, display: 'grid', placeItems: 'center', cursor: 'pointer' }}>
         <img className="pub-poster" src={`/api/cm/posts/${id}/thumbnail`} alt="" loading="lazy" decoding="async"
              onError={e => { (e.currentTarget as HTMLImageElement).style.visibility = 'hidden' }} />

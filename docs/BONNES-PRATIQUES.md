@@ -90,7 +90,7 @@ ESLint (configuration plate) : `cm/eslint.config.js` et `mobile/eslint.config.mj
 | S15 | PWA | Faire : manifeste lié dans `cm/index.html` et `theme-color` clair et sombre. Ne pas faire : retirer l'un ou l'autre. | [MDN](https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps/Manifest), guide `install-web-app` | mesure, relecture (`theme-color` clair et sombre) | adopté |
 | S16 | `<dialog>` | Faire : toute modale est un `<dialog>` ouvert par `showModal()` (focus, Échap, fond inerte natifs). Ne pas faire : `div` avec `aria-modal`, piège à focus et blocage du défilement à la main. Motif : §8.7 ter. | [MDN](https://developer.mozilla.org/en-US/docs/Web/HTML/Element/dialog), guides `dialog`, `prevent-page-scroll-under-modal-dialog` | mesure, relecture | adopté |
 | S17 | Container queries | Faire : un composant se met en page selon son conteneur (`container-type`, `@container`) ; `@media` de largeur pour la mise en page de la page. Ne pas faire : `@media` de largeur dans le CSS d'un composant réutilisable. | [MDN](https://developer.mozilla.org/en-US/docs/Web/CSS/CSS_containment/Container_queries), guide `size-aware-styling` | mesure, relecture | partiel |
-| S18 | `:has()` | Faire : style d'un parent selon son contenu par `:has()` (`body:has(dialog:modal)`). Ne pas faire : écrire `document.body.style` ou une classe de parent depuis JS pour ça. | [MDN](https://developer.mozilla.org/en-US/docs/Web/CSS/:has), guide `child-state-based-styling` | mesure | adopté |
+| S18 | `:has()` | Faire : style d'un parent selon son contenu par `:has()` (bulle de l'assistant cachée par `body:has(> .sheet-back, …)`). Ne pas faire : écrire `document.body.style` ou une classe de parent depuis JS pour ça ; bloquer le défilement de la page sous une modale par `overflow` sur `html` ou `body` (§8.7 ter). | [MDN](https://developer.mozilla.org/en-US/docs/Web/CSS/:has), guide `child-state-based-styling` | mesure | adopté |
 | S19 | Barre de défilement | Faire : `scrollbar-width` ; `scrollbar-gutter` et `scrollbar-color`, chacune dans un `@supports` qui la teste ; `::-webkit-scrollbar` seulement en repli dans `@supports not (scrollbar-color: auto)` (barre cachée : `scrollbar-width: none`, et `::-webkit-scrollbar { display: none }` dans ce repli, §8.7). Ne pas faire : `::-webkit-scrollbar` seul. | [MDN](https://developer.mozilla.org/en-US/docs/Web/CSS/scrollbar-color), guide `customize-scrollbar-color-and-thickness` | `css/use-baseline`, mesure | adopté |
 | S20 | Dates | Faire : affichage par `Intl` (`DateTimeFormat`, `RelativeTimeFormat`), calcul par une fonction de `shared/cm-core` ; `Temporal` derrière un test de fonction. Ne pas faire : date assemblée à la main (`getMonth() + 1`, `padStart`). Date au format machine (clé AAAA-MM-JJ, valeur d'un `datetime-local`, cases de saisie) : seulement par `dayKey`, `toLocalInput`, `partsOf` de `shared/cm-core/dates.ts`, seul endroit où elle s'assemble à la main (hors mesure : copie dans `cm/src/core`, §3). | [MDN Intl](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Intl), [MDN Temporal](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Temporal), guide `support-global-calendar-systems` | mesure | adopté |
 | S21 | Propriétés logiques | Faire : propriété logique à la place de la physique, une pour une (`left` → `inset-inline-start`, `margin-right` → `margin-inline-end`, `border-left` → `border-inline-start`, `text-align: left` → `start`). Ne pas faire : `left`/`right` par habitude. Restent physiques : ce qui suit un repère physique (coordonnées posées en % par le code, poignée, tête de lecture, frise de temps, calque sur une vidéo, graphique, dégradé), un départ qu'un `translateX` déplace ou recentre (bouton d'interrupteur, `left: 50%` + `translateX(-50%)`), un centrage par marge négative d'un seul côté, une propriété dont le code écrit la jumelle physique (`borderLeftColor`). Les raccourcis physiques (`margin: 0 8px 0 0`) ne s'inversent pas : la cohérence de droite à gauche n'est pas assurée. | [MDN](https://developer.mozilla.org/en-US/docs/Web/CSS/CSS_logical_properties_and_values), guide `css` | mesure, relecture | adopté |
@@ -481,26 +481,36 @@ bordure `--danger`. La règle tient si chaque champ suit ces conventions :
 
 ### 8.7 ter Feuille modale (site)
 
-Toute fenêtre modale du site est un `<dialog>` ouvert par `showModal()` (S16) :
+Toute fenêtre modale du site est un `<dialog>` ouvert par `showModal()` (S16), d'après les guides `dialog` et
+`prevent-page-scroll-under-modal-dialog` :
 
 - feuille, fenêtre, demande de confirmation : `Sheet` de `cm/src/components/ui.tsx` (API : `title`, `onClose`,
-  `labelledBy`, `describedBy`, `role`, `initialFocus`, `className`). Le `<dialog>` porte la classe `sheet-back`, le rôle
-  (`alertdialog` seulement s'il est demandé), le nom et la description ; la boîte visible est la `div.sheet` à
-  l'intérieur, qui reçoit le focus à l'ouverture (sinon `initialFocus`) ;
+  `labelledBy`, `describedBy`, `role`, `initialFocus`, `className`, `locked`). Le `<dialog>` porte la classe
+  `sheet-back`, le rôle (`alertdialog` seulement s'il est demandé), le nom et la description ; la boîte visible est la
+  `div.sheet` à l'intérieur, qui reçoit le focus à l'ouverture (sinon `initialFocus`) ;
+- titre : un `h1` (premier titre de la fenêtre, même niveau dans toutes les modales), à l'allure d'un `h2` par sa
+  classe (`.sheet-title`, `.acc-panel-title`), jamais par un sélecteur de balise ;
 - autre modale (fiche compte, visionneuse plein écran) : un `<dialog>` rendu dans `<body>` par un portail, ouvert par
   `showModal()` dans un effet ; avec le plein écran, seulement après la promesse de `requestFullscreen()` (le plein écran
   met `<html>` dans la couche du dessus), et fermée avec lui (`fullscreenchange`) ;
 - CSS : la classe du `<dialog>` figure dans la remise à zéro des styles du navigateur de `cm/src/styles.css`
-  (`:is(.sheet-back, .acc-panel-back, .vfull)` et son `::backdrop`) ; `display` d'auteur seulement sur `[open]` (une
+  (`:is(.sheet-back, .acc-panel-back, .vfull)` et son `::backdrop`), avec `overflow: hidden` (jamais `visible` :
+  `overscroll-behavior` ne s'applique qu'à un conteneur de défilement) ; `display` d'auteur seulement sur `[open]` (une
   fenêtre fermée resterait affichée) ; pas de `z-index` (la couche du dessus l'ignore) ;
-- Échap : `cancel` → `preventDefault()` puis `onClose` ; la fenêtre ne se ferme que si le parent cesse de la rendre.
-  `cancel`, `close` et `keydown` d'une fenêtre ouverte par-dessus remontent l'arbre React à travers les portails : chaque
-  gestionnaire ne traite que les siens (`e.target === e.currentTarget`, ou `closest('dialog')` pour `keydown`) ;
-- feuille gardée (envoi en cours) : son `onClose` refuse. Les navigateurs ferment de force la fenêtre au 2ᵉ `cancel` sans
-  geste entre les deux ; `Sheet` prend donc Échap au `keydown` (aucun `cancel`) et rouvre la fenêtre après un `cancel`
-  forcé tant que le parent la rend ;
-- fermeture : `dialog.close()` avant de rendre le focus à l'élément d'origine, sinon il est encore inerte ;
-- défilement de la page bloqué par `body:has(dialog:modal) { overflow: hidden }` (S18), jamais par `document.body.style` ;
+- Échap : natif, sans gestionnaire de touche. La fenêtre fermée par le navigateur envoie `close`, qui appelle `onClose`
+  (ignoré si la fenêtre a été rouverte entre-temps : effet rejoué par React en développement). `cancel` et `close` d'une
+  fenêtre ouverte par-dessus remontent l'arbre React à travers les portails : chaque gestionnaire ne traite que les
+  siens (`e.target === e.currentTarget`). Une visionneuse peut prendre `cancel` pour fermer aussi le plein écran ;
+- feuille gardée (envoi en cours, suppression du compte, programmation d'une série Proto Cut) : `locked`, rendu en
+  `closedby="none"` (ni Échap ni clic à côté) ; l'appelant garde son `onClose` qui refuse (bouton ✕). Repli des
+  navigateurs sans `closedby` : `cancel` refusé, et la fenêtre fermée de force au 2ᵉ `cancel` sans geste est rouverte
+  tant que le parent la rend ;
+- fermeture : `dialog.close()` (au démontage, dans le nettoyage de l'effet) rend le focus à l'élément d'origine ; aucun
+  `focus()` écrit pour ça. Une fenêtre retirée du document encore ouverte ne le rendrait pas ;
+- défilement de la page sous la modale : `dialog:modal { overscroll-behavior: contain }` et
+  `dialog::backdrop { overflow: hidden; overscroll-behavior: contain }`, plus `overscroll-behavior: contain` sur la zone
+  qui défile (`.sheet`, `.acc-panel`). Amélioration progressive, sans test de fonction (`@supports` répond oui même là
+  où un conteneur sans débordement l'ignore) ; jamais `overflow` ni `position: fixed` sur `html` ou `body` ;
 - couche du dessus : pendant une modale, tout élément hors d'elle (message « Enregistré », menu d'actions, bandeau) est
   inerte et dessous ; ce qui doit rester utilisable s'affiche dans la fenêtre. `showModal()` ferme les popovers ouverts ;
 - bulle de l'assistant cachée par `body:has(> .sheet-back, > .acc-panel-back, …, .vfull)` : une nouvelle modale garde
@@ -514,16 +524,25 @@ options)` de `cm/src/components/popover.ts`, qui rend la valeur de l'attribut `p
 de `Promo.tsx`, `wz-pop` de `Waitlist.tsx`.
 
 - rendu : le panneau n'existe que pendant `open` ; `<div ref={panel} popover={popover} …>`. React 18 rend `popover`
-  tel quel (type déclaré dans `popover.ts`) ; pas de `popoverTarget` (avertissement de React 18) ni d'`onToggle`
+  tel quel (type déclaré dans `popover.ts`) ; pas de prop `popoverTarget` (avertissement de React 18) ni d'`onToggle`
   (non branché sur un `div`) : le hook écoute `toggle` lui-même ;
+- invoqueur : `trigger` est le `<button>` qui ouvre le panneau. Avec le popover natif, le hook lui pose
+  `popovertarget` (`setAttribute`, l'`id` du panneau, créé s'il manque), après la tâche du clic d'ouverture (posé
+  pendant, l'activation du clic refermerait aussitôt le panneau montré par `showPopover()`) ; il le retire à la
+  fermeture. Un appui sur le bouton ne compte donc pas comme un clic dehors, son clic referme le panneau. Une autre
+  zone n'est jamais `trigger` : un clic sur une autre puce de la barre de filtres ferme le choix des comptes (clic
+  dehors) ;
 - popover natif : `showPopover()` à l'ouverture ; clic dehors et Échap fermés par le navigateur, l'état React suit par
-  `toggle` → `onClose('outside' | 'escape')`. Un appui commencé sur `trigger` (le bouton, ou une zone qui le contient)
-  ou avant l'ouverture (clic droit, appui long) ne ferme pas : le clic du bouton referme lui-même le panneau. Le
-  navigateur ne ferme qu'au bouton principal : un clic droit ailleurs ferme par le hook ;
+  `toggle` → `onClose('outside' | 'escape')`. Un appui commencé avant l'ouverture (clic droit, appui long, Ctrl+clic
+  sur Mac) : le navigateur prend son relâché pour un clic dehors, le hook rouvre le panneau (`keepOpen`). Le navigateur
+  ne ferme qu'au bouton principal : un clic droit ailleurs ferme par le hook ;
 - sans popover : écouteurs `pointerdown` dehors (hors `trigger`) et Échap (document), mêmes raisons ;
 - position : avec `anchor` et le popover natif, ancrage CSS si `CSS.supports(ANCHOR_SUPPORTS)` (et `FLIP_SUPPORTS`
   avec `flip`) : le JS pose `data-pop-anchor` et `--pop-anchor` sur l'élément de référence, `data-anchored` sur le
-  panneau ; les règles du panneau (`[data-anchored]`) sont dans le `@supports` de §8.7. Sinon position calculée
+  panneau ; les règles du panneau (`[data-anchored]`) sont dans le `@supports` de §8.7. L'ancrage garde 8 px au bord
+  droit (`max(8px, anchor(right))`) ; au bord gauche il faudrait `@position-try`, signalé par `css/use-baseline` même
+  dans un `@supports` : un panneau ancré qui s'affiche à moins de 8 px du bord gauche (`anchorFits`) repasse en
+  position calculée. Sinon position calculée
   (`place` : `{ align, gap, offset }` pour `placePanel`, ou une fonction) écrite dans `--pop-left` / `--pop-top`, relue
   au défilement et au redimensionnement ; `inline` : sans popover, le CSS place le panneau dans son parent (absolu) ;
 - CSS : `:where([popover])` remet à zéro le style du navigateur (marge, bordure, couleur, `inset`) ; une règle
@@ -536,7 +555,16 @@ de `Promo.tsx`, `wz-pop` de `Waitlist.tsx`.
   `showPopover()` ; un `autoFocus` de React joue avant l'affichage du popover et reste sans effet. Échap natif rend le
   focus à l'élément focalisé à l'ouverture ;
 - couche du dessus : un popover n'est jamais coupé par un parent (`overflow`, `z-index`) ; `showModal()` ferme les
-  popovers ouverts.
+  popovers ouverts ;
+- exception au guide `menu` (`ActionMenu`) : le guide construit le menu sur `focusgroup="menu"` (rôles et flèches
+  natifs) et des boutons invoqueurs `commandfor` / `command="toggle-popover"`. `focusgroup` est en disponibilité
+  limitée (Chromium seulement) et les commandes d'invocation sont « Newly available », hors de la cible « Widely
+  available » ; le guide demande alors un repli pour chacun (rôles `menu` / `menuitem` et flèches en script, polyfill
+  des commandes chargé sur test). `ActionMenu` garde donc ce repli comme comportement unique : motif WAI-ARIA du bouton
+  de menu (`role="menu"`, `role="menuitem"`, un seul arrêt de tabulation, ↑ ↓ en boucle, Début / Fin, Échap rend le
+  focus au bouton, Tab ferme), et `popovertarget`, livré avec le popover lui-même (même test de fonction), comme
+  invoqueur à la place de `commandfor`. À reprendre quand `focusgroup` et les commandes d'invocation seront dans la
+  cible.
 
 ### 8.8 Erreur dans `cm/src/core`
 

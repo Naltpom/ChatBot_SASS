@@ -71,11 +71,11 @@ function ScopeBar() {
   const { pins, recent, togglePin, touch } = usePins('all')
   const [open, setOpen] = useState(false)
   const box = useRef<HTMLDivElement>(null)
-  // Toute la barre compte comme le bouton : un groupe coché dans la barre laisse le choix ouvert. Écart de 5 px sous
-  // la barre, plus sa bordure basse de 1 px.
+  const more = useRef<HTMLButtonElement>(null)
+  // Sous la barre : écart de 5 px, plus sa bordure basse de 1 px.
   const panel = useRef<HTMLDivElement>(null)
   const popover = usePopover(panel, open && desktop, {
-    trigger: box, anchor: box, inline: true, place: { align: 'start', gap: 5, offset: 32 }, initialFocus: 'input',
+    trigger: more, anchor: box, inline: true, place: { align: 'start', gap: 5, offset: 32 }, initialFocus: 'input',
     onClose: () => setOpen(false),
   })
   if (accounts.length < 2 && !groups.length) return null
@@ -149,7 +149,7 @@ function ScopeBar() {
             </button>
           )
         })}
-        <button type="button" className="fchip fchip-more" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(o => !o)}>
+        <button ref={more} type="button" className="fchip fchip-more" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(o => !o)}>
           <Icon name="search" size={16} />{label || t('Choisir…')}
         </button>
       </div>
