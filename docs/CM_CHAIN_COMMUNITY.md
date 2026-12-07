@@ -135,14 +135,15 @@ de `community.dm.send` (§6).
 Codes de `cm_bricks.Reason`, mêmes valeurs que `ReasonCode` de `shared/cm-core/chain.ts`, qui donne leur texte
 (`REASON_TEXT`, anglais dans `cm/src/i18n/en/chain.ts` et `mobile/src/i18n/en/chain.ts`). Une raison `<code>:<détail>`
 s'affiche « texte (détail) » (`parseReason`, `reasonText`). Quand chaque action les rend : §6. Le texte d'une raison
-est celui d'un commentaire ; pour le message privé, `message` précise le cas (`already_replied` : « Message privé déjà
-envoyé à cette personne par cette automatisation il y a moins de 24 h. » ou « Le compte a déjà écrit à cette personne
-après son dernier message. »).
+est celui d'un commentaire ; pour le message privé, quand le refus vient de l'envoi (`send_dm`), `message` précise le
+cas (`already_replied` : « Message privé déjà envoyé à cette personne par cette automatisation il y a moins de 24 h. »
+ou « Le compte a déjà écrit à cette personne après son dernier message. ») ; les gardes d'un déclencheur commentaire
+(§6, « Envoyer un message privé », 3) n'en donnent pas.
 
 | code | texte affiché | sens |
 |---|---|---|
 | `own_comment` | commentaire écrit par l’un de vos comptes | commentaire écrit par l'un des comptes connectés du tiroir (`cm_flags.own_identities`, `cm_flags.is_own` ; même code que le refus de `cm_flags.check_own`) |
-| `already_replied` | commentaire déjà répondu | le commentaire a déjà une réponse ; message privé : la règle a déjà écrit à cette personne de ce compte il y a moins de 24 h, ou le compte lui a écrit après son dernier message |
+| `already_replied` | commentaire déjà répondu | le commentaire a déjà une réponse ; message privé : la règle a déjà écrit à cette personne de ce compte il y a moins de 24 h, ou le compte lui a écrit après son dernier message, ou, sur un commentaire, réponse privée déjà envoyée ou en cours |
 | `reply_blocked_by_flag` | réponse bloquée par une étiquette | une étiquette du commentaire a le `reply_mode` `never` ([CM_FLAGS.md](CM_FLAGS.md)) |
 | `keyword_rule` | réponse laissée à une règle de mot-clé | une règle de mot-clé répond à ce commentaire |
 | `not_supported` | action indisponible sur cette plateforme | action impossible pour ce commentaire : plateforme qui ne l'offre pas, plateforme hors du filtre `platforms`, étiquette réservée à d'autres comptes, compte en mode routine (réafficher, message privé, commentaire d'appel), réponse plus longue que la limite de la plateforme (Threads : 500), message privé hors Instagram, commentaire d'appel hors Instagram ou sous une story |
@@ -370,10 +371,11 @@ ordre ; le premier qui refuse donne le résultat de l'étape :
    qu'Instagram (compte, `dm.platform` ou commentaire YouTube, Threads, Facebook) : `skipped`, `not_supported`.
 2. Texte rendu vide ou de plus de 1000 caractères : `failed`, `invalid`.
 3. Déclencheur commentaire : gardes d'automatisation de la réponse privée (`cm_inbox_actions.auto_guard`, comme
-   « Répondre, répondre en privé, masquer », 3) : `own_comment`, `already_replied` (réponse privée déjà envoyée, notée
-   ou en file), `reply_blocked_by_flag`, `keyword_rule` ; commentaire réservé par une automatisation et pas conclu,
-   quelle que soit l'action réservée (réponse, réponse privée, masquage) : `already_replied` si la réservation a moins
-   de 5 minutes (`cm_inbox_actions.RESERVATION_FRESH`), `send_uncertain` sinon.
+   « Répondre, répondre en privé, masquer », 3), dans cet ordre : `own_comment` ; commentaire réservé par une
+   automatisation et pas conclu, quelle que soit l'action réservée (réponse, réponse privée, masquage) :
+   `already_replied` si la réservation a moins de 5 minutes (`cm_inbox_actions.RESERVATION_FRESH`), `send_uncertain`
+   sinon ; `already_replied` (réponse privée déjà envoyée, notée ou en file) ; `reply_blocked_by_flag` ;
+   `keyword_rule`.
 4. Id de la personne vide ou de plus de 64 caractères : `failed`, `invalid`. Droits relus (`edit` dans le tiroir et
    sur le compte), compte absent, révoqué ou hors du périmètre : `skipped`, `access_removed`.
 5. Compte en mode routine : `skipped`, `not_supported` (la routine ne connaît pas cet envoi). Permission « messages »
@@ -401,8 +403,10 @@ ordre ; le premier qui refuse donne le résultat de l'étape :
       l'explication « demande de message » sauf pour une limite de requêtes, une permission refusée ou une demande
       que l'API ne prend pas en charge (`no_access`) ; compte à reconnecter : `platform_refused:reconnect_required`,
       « Compte à reconnecter (page Comptes). » ;
-    - issue incertaine (HTTP 5xx, coupure, délai, réponse illisible, aucun id de message rendu) : `failed`,
-      `send_uncertain`, réservation gardée : aucune exécution de la règle ne réécrit à cette personne pendant 24 h.
+    - issue incertaine (HTTP 5xx, coupure, délai, réponse illisible, aucun id de message rendu, erreur inattendue) :
+      `failed`, `send_uncertain`, réservation gardée : aucune exécution de la règle ne réécrit à cette personne
+      pendant 24 h. Comme pour le commentaire d'appel, le journal ne garde que la classe d'une erreur inattendue, ni
+      son message ni sa trace (ils pourraient porter le texte).
 
 Deux ticks, deux workers ou deux exécutions simultanées pour la même personne n'envoient qu'un message. La
 réservation ne vaut que pour la règle : deux règles différentes peuvent écrire chacune à la même personne. Aucune

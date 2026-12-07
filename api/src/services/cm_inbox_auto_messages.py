@@ -30,8 +30,8 @@ Commentaire d'appel sous une publication Instagram (`call_comment`), un seul par
 3. permission « commentaires » absente ou compte à reconnecter -> skipped platform_refused:permission_pending ;
 4. réservation `content.target.call_comment` de la cible (dedup `target:<id>:call_comment`), ou commentaire de premier
    niveau du compte déjà enregistré sous le média -> skipped already_present. La route `/inbox/media/comment` ne prend
-   ni ce verrou ni cette réservation : un commentaire qu'elle poste pendant ou après ce contrôle n'est pas vu, et elle
-   peut commenter après l'automatisation ;
+   ni ce verrou ni cette réservation : un commentaire qu'elle a enregistré avant la relecture sous verrou (contrôle 6)
+   est vu ; un commentaire enregistré après cette relecture, ou après l'automatisation, ne l'est pas ;
 5. limite de débit `reply_limiter` -> skipped quota ;
 6. sous verrou consultatif sur la cible : 4 relu, réservation écrite (jamais le texte) et validée, relue à son run_id,
    puis un seul appel. Refus certain : réservation retirée ; issue incertaine : gardée, jamais de nouvel essai ;
@@ -204,6 +204,17 @@ async def _withdraw(db: AsyncSession, dedup: str, run_id: Optional[int], cls: in
     await db.commit()
 
 
+async def _commit_after(db: AsyncSession, what: str) -> None:
+    """Valide la transaction ouverte après un appel à Instagram ; en échec, journalise `what` et la classe de l'erreur
+    seule, puis annule."""
+    try:
+        await db.commit()
+    except Exception as err:  # noqa: BLE001 - la réservation validée avant l'appel reste : jamais de nouvel essai
+        # Sans trace : le message (PendingRollbackError compris) peut reprendre les paramètres de la requête.
+        logger.error("%s (%s)", what, type(err).__name__)
+        await db.rollback()
+
+
 async def _send(db: AsyncSession, acc, recipient_id: str, text: str, rule_id: int,
                 run_id: Optional[int]) -> AutoResult:
     """Contrôle 8 : réservation relue puis posée et validée sous verrou, relue à son run_id, puis un seul envoi."""
@@ -226,7 +237,7 @@ async def _send(db: AsyncSession, acc, recipient_id: str, text: str, rule_id: in
     try:
         mid = await platforms.get(PLATFORM).dm_send_raw(db, acc, recipient_id, text)
     except Exception as e:  # noqa: BLE001 - toute erreur de l'envoi est classée, jamais rejouée
-        uncertain, code, message = _send_error(e, "send_dm")
+        uncertain, code, message = _classify_call_error(e, "send_dm")
         if not uncertain:
             await _withdraw(db, dedup, run_id, LOCK_CLASS, _dm_key(rule_id, acc.id, recipient_id))
             if isinstance(e, ig.InstagramError):
@@ -235,14 +246,12 @@ async def _send(db: AsyncSession, acc, recipient_id: str, text: str, rule_id: in
             return AutoResult("failed", f"{R.PLATFORM_REFUSED}:{code}", message, called=True)
         result = AutoResult("failed", R.SEND_UNCERTAIN, message, called=True)
     else:
-        result = AutoResult("ok", called=True) if mid else AutoResult("failed", R.SEND_UNCERTAIN, NO_MESSAGE_ID,
-                                                                      called=True)
-    try:
-        await db.commit()       # l'envoi a pu lire ou marquer le compte (jeton) : transaction ouverte
-    except Exception as err:  # noqa: BLE001 - la réservation validée avant l'envoi reste : jamais de nouvel essai
-        # Sans trace : le message (PendingRollbackError compris) peut reprendre les paramètres de la requête.
-        logger.error("send_dm : validation impossible après l'envoi (%s)", type(err).__name__)
-        await db.rollback()
+        if mid:
+            result = AutoResult("ok", called=True)
+        else:
+            result = AutoResult("failed", R.SEND_UNCERTAIN, NO_MESSAGE_ID, called=True)
+    # L'envoi a pu lire ou marquer le compte (jeton) : transaction ouverte.
+    await _commit_after(db, "send_dm : validation impossible après l'envoi")
     return result
 
 
@@ -323,7 +332,7 @@ async def call_comment_refusal(db: AsyncSession, tenant: Tenant, account_id: int
     return refused
 
 
-def _send_error(e: Exception, what: str) -> tuple[bool, str, str]:
+def _classify_call_error(e: Exception, what: str) -> tuple[bool, str, str]:
     """`actions.platform_error`, même classement, sans la trace d'une erreur inattendue : son message peut porter le
     texte envoyé (paramètres d'une requête SQL qui échoue après le POST). `what` : envoi nommé dans le journal."""
     known = tuple(c for a in platforms.INBOX for c in (a.error_class, a.reconnect_class))
@@ -353,16 +362,11 @@ async def _post(db: AsyncSession, acc, target_id: int, media_id: str, text: str,
     try:
         got = await platforms.get(PLATFORM).media_comment_raw(db, acc, media_id, text, pin)
     except Exception as e:  # noqa: BLE001 - toute erreur de l'appel est classée, jamais rejouée
-        uncertain, code, message = _send_error(e, "call_comment")
+        uncertain, code, message = _classify_call_error(e, "call_comment")
         if not uncertain:
             await _withdraw(db, dedup, run_id, CALL_LOCK_CLASS, dedup)
             return CallComment(AutoResult("failed", f"{R.PLATFORM_REFUSED}:{code}", message, called=True))
-        try:
-            await db.commit()
-        except Exception as err:  # noqa: BLE001 - la réservation validée avant l'appel reste : jamais de nouvel essai
-            # Sans trace : le message (PendingRollbackError compris) peut reprendre les paramètres de la requête.
-            logger.error("call_comment : validation impossible après un commentaire incertain (%s)", type(err).__name__)
-            await db.rollback()
+        await _commit_after(db, "call_comment : validation impossible après un commentaire incertain")
         return CallComment(AutoResult("failed", R.SEND_UNCERTAIN, message, called=True))
     return CallComment(AutoResult("ok", message=got["message"], called=True), got["comment_id"], bool(got["pinned"]))
 

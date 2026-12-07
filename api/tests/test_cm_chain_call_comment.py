@@ -40,13 +40,11 @@ TEXT = "Commentez SHEET pour recevoir la partition, repère-7f3a"
 
 @pytest.fixture
 def world(monkeypatch):
-    """Limiteur neuf (une place de plus que les commentaires attendus), index du moteur vidé, API Graph simulée."""
+    """Limiteur neuf, propre au test, index du moteur vidé, API Graph simulée."""
     monkeypatch.setattr(cm_chain_engine, "_index", (None, {}))
     limiter = RateLimiter(f"rl:cmreply-test-{uuid.uuid4().hex}:", 300, 3600)
     monkeypatch.setattr(actions, "reply_limiter", limiter)
-    graph = FakeGraph.install(monkeypatch)
-    graph.limiter = limiter
-    return graph
+    return FakeGraph.install(monkeypatch)
 
 
 def _brick() -> cm_bricks.Brick:
@@ -211,7 +209,8 @@ async def test_target_absent_foreign_or_without_media_is_skipped(pg_session, wor
         assert (got.status, got.reason, got.output.get("message")) == ("skipped", "not_found", auto.NO_MEDIA)
         assert (got := await _play(db, u, foreign, dry=dry)).status == "skipped" and got.reason == "not_found"
         for wrong in (None, True, "1"):
-            assert (got := await _play(db, u, wrong, dry=dry)).reason == "no_target", wrong
+            got = await _play(db, u, wrong, dry=dry)
+            assert (got.status, got.reason) == ("skipped", "no_target"), wrong
     assert world.calls == [] and await _events(db) == []
 
 

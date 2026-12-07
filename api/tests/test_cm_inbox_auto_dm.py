@@ -104,6 +104,16 @@ def _posts(graph) -> int:
     return sum(1 for m, *_ in graph.calls if m == "POST")
 
 
+def _reading_token(monkeypatch) -> None:
+    """Jeton lu après une relecture du compte, qui ouvre une transaction pendant l'envoi."""
+    valid_token = ig.valid_token
+
+    async def reading_token(db, account):
+        await db.refresh(account)
+        return await valid_token(db, account)
+    monkeypatch.setattr(ig, "valid_token", reading_token)
+
+
 @pytest.mark.real_db
 @pytest.mark.asyncio
 async def test_sends_once_and_reserves_without_any_text(pg_session, graph, limiter):
@@ -325,12 +335,7 @@ async def test_refused_token_at_send_withdraws_and_marks_the_account(pg_session,
 async def test_uncertain_send_keeps_the_reservation(pg_session, graph, limiter, monkeypatch, response):
     _u, acc, t = await _drawer(pg_session, graph)
     _route_send(monkeypatch, graph, response)
-    valid_token = ig.valid_token
-
-    async def reading_token(db, account):
-        await db.refresh(account)          # le compte relu ouvre une transaction pendant l'envoi
-        return await valid_token(db, account)
-    monkeypatch.setattr(ig, "valid_token", reading_token)
+    _reading_token(monkeypatch)
     got = await _send(pg_session, t, acc)
     assert (got.status, got.reason, got.called) == ("failed", "send_uncertain", True)
     assert not pg_session.in_transaction()
@@ -339,6 +344,16 @@ async def test_uncertain_send_keeps_the_reservation(pg_session, graph, limiter, 
     n = len(graph.calls)
     assert await _send(pg_session, t, acc, run=RUN + 1) == ALREADY
     assert len(graph.calls) == n and _posts(graph) == 1
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_sent_message_leaves_no_transaction_open(pg_session, graph, limiter, monkeypatch):
+    _u, acc, t = await _drawer(pg_session, graph)
+    _reading_token(monkeypatch)
+    assert await _send(pg_session, t, acc) == Result("ok", called=True)
+    assert not pg_session.in_transaction()
+    assert len(await _events(pg_session)) == 1
 
 
 @pytest.mark.real_db
