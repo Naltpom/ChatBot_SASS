@@ -41,16 +41,18 @@ Contrôles dans l'ordre, le premier qui refuse donne le résultat :
 4. résolution DNS hors de toute transaction (`safe_fetch.resolve_public_ip`) : `failed url_refused:<not_public|
    unresolvable|…>`, réservation retirée (`cm_events.withdraw`) ;
 5. `protocut.jobs.start` : projet de la personne de la règle, options des réglages de Clip Maker avec `review`,
-   `clips` et `instructions`, bloc `chain = {rule_id, run_id, org_id, ref}` ; une erreur retire la réservation.
+   `clips` et `instructions`, bloc `chain = {rule_id, run_id, org_id, ref}` (`org_id` = tiroir de la règle : null
+   pour le sien, -P pour celui de la personne P) ; une erreur retire la réservation si aucun projet n'a été créé.
 
-Sorties : `job.id` (type `clip_job` : empreinte entière de l'id du projet, `jobs.subject_id`), `job.key` (id texte),
-`job.url` (page du projet dans Clip Maker), `review`. Objet produit `("clip_job", job.id)`. Les réservations sont
-purgées avec cm_events (8 jours), ce qui couvre la fenêtre de 7 jours.
+Sorties : `job.id` (type `clip_job` : empreinte entière de 53 bits de l'id du projet, `jobs.subject_id`), `job.key`
+(id texte), `job.url` (page du projet dans Clip Maker), `review`. Objet produit `("clip_job", job.id)`. Les
+réservations sont purgées avec cm_events (8 jours), ce qui couvre la fenêtre de 7 jours.
 
 ## 3. Attendre les clips prêts (`clip.job.wait`)
 
 Action sans effet. Paramètres : `job` (variable `clip_job`, par exemple `{{steps.1.job.id}}`), `minutes` (défaut 360,
-10 à 10 080). Le projet est relu dans `job.json` à chaque passage :
+10 à 10 080). Le projet est relu dans `job.json` à chaque passage (par son id texte, gardé dans `again` au premier
+passage) :
 
 | état du projet | résultat |
 |---|---|
@@ -62,7 +64,8 @@ Action sans effet. Paramètres : `job` (variable `clip_job`, par exemple `{{step
 | délai écoulé | `skipped timeout`, et une notification « chain » à la personne de la règle (ref `chain:<règle>:clip_timeout:<exécution>` : une seule par exécution) |
 
 L'exécution reprend au tick qui suit la lecture suivante : 2 min au plus après le passage du projet à « terminé ».
-L'essai lit le projet tel qu'il est, sans attendre ni prévenir. Les clips se parcourent ensuite par
+L'essai lit le projet tel qu'il est, sans attendre ni prévenir ; un essai du modèle ou d'une règle qui lance son
+projet s'arrête donc à cette étape en `not_found`, l'essai de `clip.job.start` ne créant aucun projet. Les clips se parcourent ensuite par
 `chain.flow.for_each` (`{{steps.2.clips}}`) ; un refus sur un élément arrête la boucle (règle générale du moteur).
 
 ## 4. Programmer le clip (`clip.clip.schedule`)
@@ -110,8 +113,9 @@ Seuls les comptes sont à compléter. Le modèle lance Clip Maker : son webhook 
 
 `clip.job.review` (moments à valider), `clip.job.done` (clips prêts), `clip.job.blocked` (projet bloqué) : source
 `Outbox`, lignes de cm_events écrites par `protocut.notify` une fois par passage d'un projet (PROTO_CUT.md,
-« Événements des projets »). Un événement ne vaut que dans son tiroir : celui de l'automatisation qui a lancé le
-projet, sinon celui de sa programmation automatique, sinon la personne propriétaire.
+« Événements des projets »). Un événement ne vaut que dans son tiroir, toujours celui d'une personne comme les
+règles : la personne P du tiroir de l'automatisation qui a lancé le projet (`chain.org_id` = -P), sinon celle du
+tiroir de sa programmation automatique (-N, ou le propriétaire d'une équipe), sinon la personne propriétaire.
 
 Paramètres : `origin` (`any` par défaut, `automation` : projets lancés par une automatisation, `manual` : lancés à la
 main ; lu dans le projet, un projet effacé ne passe que `any`) ; `min_count` pour `clip.job.done` (au moins N clips

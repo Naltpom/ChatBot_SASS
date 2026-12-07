@@ -230,12 +230,8 @@ def _create(source: dict, options: dict, owner_user_id: Optional[int], keep: int
         "status": "queued", "step": "source", "error": None, "message": "En file d'attente",
         "steps": {s: {"status": "todo", "progress": 0.0} for s in STEPS},
         "source": source, "options": options, "clips": [], "analysis": None, "usage": None,
-        "owner_user_id": owner_user_id,
+        "owner_user_id": owner_user_id, **({"limited": True} if limited else {}), **({"chain": chain} if chain else {}),
     }
-    if limited:
-        job["limited"] = True
-    if chain:
-        job["chain"] = chain
     _write(job_file(job_id), job)
     _prune(owner_user_id, config.KEEP_CHAIN_JOBS if chain else keep, bool(chain))
     return job
@@ -319,10 +315,10 @@ def delete_job(job_id: str) -> None:
 
 
 def _prune(owner_user_id: Optional[int], keep: int, chain: bool = False) -> None:
-    """Garde les `keep` projets les plus récents de cette personne (les vidéos prennent de la place), comptés à part
-    pour ceux faits à la main et ceux lancés par une automatisation (`chain`) ; un projet en file ou en cours n'est
-    jamais effacé (son processus écrit dans le dossier)."""
-    mine = sorted((j for j in _raw_jobs() if j.get("owner_user_id") == owner_user_id and bool(j.get("chain")) == chain),
+    """Garde les `keep` projets les plus récents de la personne, ceux d'automatisation (`chain`) comptés à part ;
+    jamais un projet en file ou en cours (son processus écrit dans le dossier)."""
+    mine = sorted((j for j in _raw_jobs()
+                   if j.get("owner_user_id") == owner_user_id and bool(j.get("chain")) == chain),
                   key=lambda j: j.get("created_at", 0), reverse=True)
     for j in mine[keep:]:
         if j.get("status") not in BUSY:

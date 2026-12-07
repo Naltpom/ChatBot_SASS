@@ -82,12 +82,12 @@ async def test_start_without_step_ref_creates_nothing(pc):
     assert store.list_jobs(5) == [] and pc["launched"] == []
 
 
-def test_subject_id_stable_positive_63_bits():
+def test_subject_id_stable_positive_53_bits():
     ids = ["20261207-101500-a1b2c3", "20261207-101500-a1b2c4", "20261207-101501-a1b2c3"]
     values = [jobs.subject_id(i) for i in ids]
     assert values == [jobs.subject_id(i) for i in ids]
     assert len(set(values)) == 3
-    assert all(0 <= v < 2 ** 63 for v in values)
+    assert all(0 <= v < 2 ** 53 for v in values)
 
 
 def test_org_of_job():

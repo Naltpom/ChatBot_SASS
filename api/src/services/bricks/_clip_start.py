@@ -10,8 +10,9 @@ Contrôles dans l'ordre, le premier qui refuse donne le résultat :
    étape rejouée retrouve la sienne au lieu d'en poser une 2ᵉ ;
 4. résolution DNS hors de toute transaction (`safe_fetch.resolve_public_ip`) : failed `url_refused:<raison>`,
    réservation retirée ;
-5. `protocut.jobs.start` : projet de la personne, bloc `chain`, `options.review` ; sorties `job.id` (empreinte
-   entière), `job.key`, `job.url`, `review` ; objet produit `("clip_job", job.id)`.
+5. `protocut.jobs.start` : projet de la personne, bloc `chain` (tiroir de la règle), `options.review` ; une erreur
+   retire la réservation si aucun projet n'a été créé ; sorties `job.id` (empreinte entière), `job.key`, `job.url`,
+   `review` ; objet produit `("clip_job", job.id)`.
 
 L'essai fait les contrôles 1 et 3 en lecture seule : rien n'est réservé ni créé."""
 from __future__ import annotations
@@ -160,12 +161,14 @@ async def run(ctx: b.RunContext, params: dict) -> b.Outcome:
     except safe_fetch.FetchError as e:
         await _withdraw(ctx.owner.id, ref)
         return b.Outcome("failed", _resolve_refusal(e))
-    chain = {"rule_id": ctx.rule_id, "run_id": ctx.run_id, "org_id": ctx.tenant.org_id, "ref": ref}
+    # Tiroir de la règle tel que l'API l'émet pour la personne : null (le sien) ou -P (celui de la personne P).
+    chain = {"rule_id": ctx.rule_id, "run_id": ctx.run_id, "org_id": ctx.tenant.space_id, "ref": ref}
     try:
         job = await jobs.start(ctx.db, {"kind": "url", "url": url}, _options(params, reviewed), ctx.owner.id,
                                chain=chain)
     except Exception:
-        await _withdraw(ctx.owner.id, ref)
+        if jobs.find_by_ref(ctx.owner.id, ref) is None:
+            await _withdraw(ctx.owner.id, ref)
         raise
     return b.Outcome("ok", None, output_of(job), produced=((SUBJECT, jobs.subject_id(job["id"])),))
 

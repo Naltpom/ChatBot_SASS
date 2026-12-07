@@ -176,3 +176,36 @@ async def test_events_trigger_other_rules_but_never_the_rule_that_made_the_proje
     assert watched.vars["trigger"]["clips"][0]["clip_id"] == "c1"
     events = (await pg_session.execute(select(CmEvent.key).where(CmEvent.key == "clip.job.done"))).scalars().all()
     assert len(events) == 2
+
+
+async def test_events_of_projects_in_a_shared_drawer_trigger_the_rules_of_that_drawer(pg_session, env):
+    owner, owner_tenant = await _space(pg_session)
+    guest = await make_user(pg_session, "invite@example.test")
+    await pg_session.commit()
+    guest_tenant = await cm_tenant.tenant(pg_session, guest, None)
+    notice = [block("chain.notify.me", text="{{trigger.job.key}}")]
+    shared_rule = await _rule(pg_session, owner, owner_tenant, notice, trigger=block("clip.job.done"), title="partagé")
+    guest_rule = await _rule(pg_session, guest, guest_tenant, notice, trigger=block("clip.job.done"), title="invité")
+
+    scheduled = store.new_job({"kind": "url", "url": URL, "title": "Programmé"},
+                              {**jobs.defaults(), "auto_schedule": {"org_id": -owner.id}}, owner_user_id=guest.id)
+    _finish(scheduled["id"])
+    await notify._send(guest.id, store.read_job(scheduled["id"]), "done", "")
+
+    shared = cm_tenant.Tenant(None, owner.id, None)
+    shared.user_id = guest.id
+    ctx = cm_bricks.RunContext(db=pg_session, tenant=shared, owner=guest, rule_id=4242, run_id=5, path=(0,))
+    made = await next(b for b in cm_bricks.catalog() if b.key == "clip.job.start").run(ctx, {"url": URL})
+    launched = store.read_job(made.output["job.key"])
+    assert launched["owner_user_id"] == guest.id and launched["chain"]["org_id"] == -owner.id
+    _finish(launched["id"])
+    await notify._send(guest.id, store.read_job(launched["id"]), "done", "")
+
+    drawers = (await pg_session.execute(select(CmEvent.organization_id, CmEvent.owner_user_id)
+                                        .where(CmEvent.key == "clip.job.done"))).all()
+    assert [tuple(d) for d in drawers] == [(None, owner.id), (None, owner.id)]
+    await cm_chain_engine.tick(pg_session)
+    runs = await runs_of(pg_session, shared_rule.id)
+    assert len(runs) == 2 and all(r.status == "succeeded" for r in runs)
+    assert sorted(r.vars["trigger"]["job.key"] for r in runs) == sorted([scheduled["id"], launched["id"]])
+    assert await runs_of(pg_session, guest_rule.id) == []

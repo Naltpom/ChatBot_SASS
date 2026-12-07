@@ -2,6 +2,7 @@
 avant ou après la résolution DNS, projet bloqué, supprimé ou d'une autre personne, délai dépassé avec une seule
 notification, webhook en mode jeton refusé, accès (Chain Maker, app Clip coupée). Vraie base jetable, catalogue
 réel ; processus de travail, DNS et notifications simulés."""
+import asyncio
 from datetime import timedelta
 
 import pytest
@@ -119,6 +120,44 @@ async def test_eleventh_unreviewed_project_in_seven_days_is_refused(pg_session, 
     assert (out.status, out.reason) == ("skipped", "quota") and store.list_jobs(user.id) == []
     out = await start.run(_ctx(pg_session, tenant, user), {"url": URL, "review": "with"})
     assert out.status == "ok" and len(store.list_jobs(user.id)) == 1
+
+
+async def test_two_steps_at_the_tenth_project_of_the_day_only_one_passes(pg_session, pg_engine, env):
+    user, tenant = await _space(pg_session)
+    await _reserved(pg_session, user.id, _clip_start.CHAIN_JOBS_DAY_MAX - 1)
+    sessions = async_sessionmaker(pg_engine, class_=AsyncSession, expire_on_commit=False)
+    start = _brick("clip.job.start")
+    async with sessions() as one, sessions() as two:
+        outs = await asyncio.gather(start.run(_ctx(one, tenant, user, run_id=1), {"url": URL}),
+                                    start.run(_ctx(two, tenant, user, run_id=2), {"url": URL}))
+    assert sorted((o.status, o.reason or "") for o in outs) == [("ok", ""), ("skipped", "quota")]
+    assert len(store.list_jobs(user.id)) == 1 and await _reservations(pg_session) == 10
+
+
+async def test_replay_with_its_reservation_already_made_creates_one_project(pg_session, env):
+    user, tenant = await _space(pg_session)
+    await _reserved(pg_session, user.id, _clip_start.CHAIN_JOBS_DAY_MAX - 1)
+    await cm_events.emit(pg_session, _clip_start.RESERVED, drawer=(None, user.id), dedup="clip_job:chain/9/1/0",
+                         data={"review": True})
+    await pg_session.commit()
+    out = await _brick("clip.job.start").run(_ctx(pg_session, tenant, user), {"url": URL})
+    assert out.status == "ok", out
+    assert len(store.list_jobs(user.id)) == 1 and await _reservations(pg_session) == 10
+
+
+@pytest.mark.parametrize("created", [False, True])
+async def test_failed_start_withdraws_the_reservation_only_without_a_project(pg_session, env, monkeypatch, created):
+    user, tenant = await _space(pg_session)
+    real = jobs.start
+
+    async def broken(db, source, options, owner_user_id, **kw):
+        if created:
+            await real(db, source, options, owner_user_id, **kw)
+        raise RuntimeError("panne")
+    monkeypatch.setattr(jobs, "start", broken)
+    with pytest.raises(RuntimeError):
+        await _brick("clip.job.start").run(_ctx(pg_session, tenant, user), {"url": URL})
+    assert len(store.list_jobs(user.id)) == await _reservations(pg_session) == (1 if created else 0)
 
 
 async def test_link_refused_before_and_after_dns(pg_session, env, monkeypatch):

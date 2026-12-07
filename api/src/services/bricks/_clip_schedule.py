@@ -8,7 +8,7 @@ prochain créneau de clips libre (`protocut.autoschedule.free_slots`, mêmes rè
   plus ancienne que le clip est celle d'un clip précédent du même numéro : failed avec le message de Clip Maker.
 - Textes : `caption` de l'étape s'il est donné, sinon `clip.texts`, sinon titre, légende et hashtags de la sélection
   (`publish_kit.clean_texts`) ; jamais d'appel de Claude. Couverture `cover.jpg` du clip si elle existe.
-- TikTok en brouillon (`unattended_options` de l'adaptateur) : rien ne part en public sans la personne.
+- TikTok en brouillon (`unattended_options` de l'adaptateur) ; les autres plateformes publient au créneau.
 - Création par `cm_post_create.create_video_post(launch=False)` dans une session à part : elle commite ou annule sa
   transaction, ce qui expirerait les objets du moteur. Refus : limite par 24 h `quota`, Drive `storage_required`,
   espace ou compte `access_removed` (skipped), sinon failed avec le message du service.

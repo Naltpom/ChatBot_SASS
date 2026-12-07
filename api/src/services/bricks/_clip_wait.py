@@ -32,10 +32,14 @@ WAITING = ("queued", "running", "interrupted", "review")
 TIMEOUT_TEXT = "Les clips du projet Clip Maker n'étaient pas prêts dans le délai : l'automatisation s'est arrêtée."
 
 
-def _find(subject: object) -> Optional[dict]:
+def _find(ctx: b.RunContext, subject: object, key: object = None) -> Optional[dict]:
+    """Projet de l'empreinte `subject` : relu par son id texte `key` gardé au premier passage, sinon cherché parmi
+    les projets de la personne."""
     if not isinstance(subject, int) or isinstance(subject, bool):
         return None
-    return next((j for j in store.list_jobs() if jobs.subject_id(j["id"]) == subject), None)
+    if isinstance(key, str) and jobs.subject_id(key) == subject:
+        return store.read_job(key)
+    return next((j for j in store.list_jobs(ctx.owner.id) if jobs.subject_id(j["id"]) == subject), None)
 
 
 def clips_of(job: dict) -> list[dict]:
@@ -92,7 +96,7 @@ async def run(ctx: b.RunContext, params: dict) -> b.Outcome:
     now = utcnow()
     deadline: datetime = parse_iso(again["deadline"]) if again.get("deadline") else now + timedelta(
         minutes=_minutes(params))
-    job = _find(params.get("job"))
+    job = _find(ctx, params.get("job"), again.get("key"))
     ended = _state(job, ctx, seen=bool(again))
     if ended is not None:
         return ended
@@ -101,11 +105,11 @@ async def run(ctx: b.RunContext, params: dict) -> b.Outcome:
         return b.Outcome("skipped", R.TIMEOUT, {"job.key": job["id"], "status": job["status"]}, attempts=0)
     return b.Outcome("waiting", None, {"until": iso(min(now + POLL, deadline)), "job.key": job["id"],
                                        "status": job["status"]},
-                     again={"deadline": iso(deadline)}, attempts=0)
+                     again={"deadline": iso(deadline), "key": job["id"]}, attempts=0)
 
 
 async def dry_run(ctx: b.RunContext, params: dict) -> b.Outcome:
-    job = _find(params.get("job"))
+    job = _find(ctx, params.get("job"))
     ended = _state(job, ctx, seen=False)
     if ended is not None:
         return ended

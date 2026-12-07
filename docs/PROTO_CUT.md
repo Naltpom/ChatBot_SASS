@@ -493,9 +493,10 @@ Code : `api/src/protocut/jobs.py`, partagé par `POST /jobs` (même réponse) et
   projet (`chain/<règle>/<exécution>/<chemin>`, obligatoire). Le même `ref` chez la même personne rend le projet déjà
   créé, sans rien relancer ni notifier : une étape rejouée ne crée jamais un second projet (recherche et création
   sous un même verrou de fichier, `jobs/.chain.lock`). `jobs.find_by_ref(owner_user_id, ref)` fait la même recherche.
-- **Empreinte** `jobs.subject_id(id)` : entier stable de 63 bits (blake2b de l'id texte) pour les sujets d'événements
-  et les objets produits de Chain Maker, qui sont des entiers.
-- **Tiroir du projet** `jobs.org_id(job)` : `chain.org_id`, sinon `options.auto_schedule.org_id`, sinon aucun.
+- **Empreinte** `jobs.subject_id(id)` : entier stable de 53 bits (blake2b de l'id texte) pour les sujets d'événements
+  et les objets produits de Chain Maker, qui sont des entiers ; 53 bits restent exacts une fois lus en JavaScript.
+- **Tiroir du projet** `jobs.org_id(job)` : `chain.org_id` (tiroir de la règle tel que l'API l'émet pour la personne
+  de la règle : null ou -P), sinon `options.auto_schedule.org_id`, sinon aucun.
   Ces deux fonctions sont définies dans `notify.py` (événements des projets, « Notifications »), que `jobs.py` importe.
 - **Élagage à part** : chaque personne garde ses `PROTO_CUT_KEEP_CHAIN_JOBS` (20) projets automatiques les plus
   récents ; ils ne comptent pas dans les `PROTO_CUT_KEEP_JOBS` (ou `guest_keep`) des projets faits à la main, et un
@@ -525,12 +526,13 @@ raté n'empêche pas la notification). Rien pour un projet lancé, repris ou pro
 - Clés `clip.job.review`, `clip.job.done`, `clip.job.blocked` (version 1). Clé d'unicité = celle de la notification
   (`protocut:<id>:<événement>:<reprises>:<exécutions>`) : une seule ligne par passage, même relu ou renvoyé ; un
   nouveau passage (« Relancer », nouvelle sélection) en donne une nouvelle.
-- Sujet `clip_job` = `subject_id(id)` (empreinte de 63 bits de l'id texte) : l'anti-boucle de Chain Maker le compare
+- Sujet `clip_job` = `subject_id(id)` (empreinte de 53 bits de l'id texte) : l'anti-boucle de Chain Maker le compare
   tel quel aux objets produits (`cm_chain_produced`, `("clip_job", subject_id)`) ; un projet sans propriétaire n'a
   ni notification ni événement.
-- Tiroir : `org_id(job)` (`chain.org_id`, sinon `options.auto_schedule.org_id`) → organisation seule ; sinon la
-  personne propriétaire seule.
-- `data` : `job_id`, `title`, `link` (`/clip-maker/<id>`), `source_url`, `count` (moments proposés pour `review`,
+- Tiroir : toujours celui d'une personne (`notify.drawer`), rangé comme les règles et les autres événements de cm :
+  `org_id(job)` = -N → la personne N ; > 0 (équipe) → le propriétaire de son tiroir (`cm_access.org_drawer_owner`) ;
+  aucun → la personne propriétaire du projet.
+- `data` : `job_id`, `title`, `link` (`/clip-maker/<id>`), `count` (moments proposés pour `review`,
   clips rendus sinon) ; `clips` pour `done` (clips rendus : `{job_id, clip_id, title, score, duration}`) ; `error`
   pour `blocked` (raison, 500 caractères au plus).
 
