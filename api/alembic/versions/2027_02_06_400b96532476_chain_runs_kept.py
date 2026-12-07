@@ -22,7 +22,6 @@ FK = 'cm_chain_runs_rule_id_fkey'
 
 
 def _foreign_key(ondelete: str) -> None:
-    # Créée NOT VALID puis validée à part : la validation ne bloque pas les écritures sur les deux tables.
     op.create_foreign_key(FK, 'cm_chain_runs', 'cm_chain_rules', ['rule_id'], ['id'], ondelete=ondelete,
                           postgresql_not_valid=True)
     op.execute(f'ALTER TABLE cm_chain_runs VALIDATE CONSTRAINT {FK}')
