@@ -64,7 +64,7 @@ ESLint (configuration plate) : `cm/eslint.config.js` et `mobile/eslint.config.mj
 
 | grille | adoptés | partiels | absents | score sur 5b12133a |
 |---|---|---|---|---|
-| site (31) | 30 | 1 | 0 | 98 % |
+| site (31) | 31 | 0 | 0 | 100 % |
 | app (10) | 10 | 0 | 0 | 100 % |
 
 ## 4. Grille du site (cm/)
@@ -89,7 +89,7 @@ ESLint (configuration plate) : `cm/eslint.config.js` et `mobile/eslint.config.mj
 | S14 | Syntaxe JS propre | Faire : `let`/`const`, `fetch` par le module d'appels HTTP. Ne pas faire : `var`, `XMLHttpRequest`, `eval`. | [MDN fetch](https://developer.mozilla.org/en-US/docs/Web/API/Fetch_API), guide `js` | `no-var`, mesure | adopté |
 | S15 | PWA | Faire : manifeste lié dans `cm/index.html` et `theme-color` clair et sombre. Ne pas faire : retirer l'un ou l'autre. | [MDN](https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps/Manifest), guide `install-web-app` | mesure, relecture (`theme-color` clair et sombre) | adopté |
 | S16 | `<dialog>` | Faire : toute modale est un `<dialog>` ouvert par `showModal()` (focus, Échap, fond inerte natifs). Ne pas faire : `div` avec `aria-modal`, piège à focus et blocage du défilement à la main. Motif : §8.7 ter. | [MDN](https://developer.mozilla.org/en-US/docs/Web/HTML/Element/dialog), guides `dialog`, `prevent-page-scroll-under-modal-dialog` | mesure, relecture | adopté |
-| S17 | Container queries | Faire : un composant réutilisable se met en page selon la zone qui le contient (`container: zone / inline-size` sur la zone, `@container zone (…)` dans le composant, §8.7 quinquies). `@media` de largeur seulement pour la page : coque de l'app et de /promo, authentification, sections des pages publiques, calques posés sur l'écran (feuille, panneau, toast, bandeau), sélecteurs listés au §4.2. Ne pas faire : `@media` de largeur sur un composant (carte, grille, tableau, contenu d'une feuille ou d'une colonne) ; zone posée sur `.app`, `body` ou `html` pour retrouver la largeur de l'écran. | [MDN](https://developer.mozilla.org/en-US/docs/Web/CSS/CSS_containment/Container_queries), guide `size-aware-styling` | mesure, relecture (toute entrée nouvelle de la liste « page ») | partiel |
+| S17 | Container queries | Faire : un composant réutilisable se met en page selon la zone qui le contient (`container: zone / inline-size` sur la zone, `@container zone (…)` dans le composant, §8.7 quinquies). `@media` de largeur seulement pour la page : coque de l'app et de /promo, authentification, sections des pages publiques, calques posés sur l'écran (feuille, panneau, toast, bandeau), sélecteurs listés au §4.2. Ne pas faire : `@media` de largeur sur un composant (carte, grille, tableau, contenu d'une feuille ou d'une colonne) ; zone posée sur `.app`, `body` ou `html` pour retrouver la largeur de l'écran. | [MDN](https://developer.mozilla.org/en-US/docs/Web/CSS/CSS_containment/Container_queries), guide `size-aware-styling` | mesure, relecture (toute entrée nouvelle de la liste « page ») | adopté |
 | S18 | `:has()` | Faire : style d'un parent selon son contenu par `:has()` (bulle de l'assistant cachée par `body:has(> .sheet-back, …)`). Ne pas faire : écrire `document.body.style` ou une classe de parent depuis JS pour ça ; bloquer le défilement de la page sous une modale par `overflow` sur `html` ou `body` (§8.7 ter). | [MDN](https://developer.mozilla.org/en-US/docs/Web/CSS/:has), guide `child-state-based-styling` | mesure | adopté |
 | S19 | Barre de défilement | Faire : `scrollbar-width` ; `scrollbar-gutter` et `scrollbar-color`, chacune dans un `@supports` qui la teste ; `::-webkit-scrollbar` seulement en repli dans `@supports not (scrollbar-color: auto)` (barre cachée : `scrollbar-width: none`, et `::-webkit-scrollbar { display: none }` dans ce repli, §8.7). Ne pas faire : `::-webkit-scrollbar` seul. | [MDN](https://developer.mozilla.org/en-US/docs/Web/CSS/scrollbar-color), guide `customize-scrollbar-color-and-thickness` | `css/use-baseline`, mesure | adopté |
 | S20 | Dates | Faire : affichage par `Intl` (`DateTimeFormat`, `RelativeTimeFormat`), calcul par une fonction de `shared/cm-core` ; `Temporal` derrière un test de fonction. Ne pas faire : date assemblée à la main (`getMonth() + 1`, `padStart`). Date au format machine (clé AAAA-MM-JJ, valeur d'un `datetime-local`, cases de saisie) : seulement par `dayKey`, `toLocalInput`, `partsOf` de `shared/cm-core/dates.ts`, seul endroit où elle s'assemble à la main (hors mesure : copie dans `cm/src/core`, §3). | [MDN Intl](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Intl), [MDN Temporal](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Temporal), guide `support-global-calendar-systems` | mesure | adopté |
@@ -139,7 +139,7 @@ Comptes sur 5b12133a entre crochets.
 - **S14** interdit — A : `\bvar\s+[\w$]` + `\bXMLHttpRequest\b` + `\beval\(` (ts) [0]
 - **S15** présence des deux, dans `cm/index.html` — M1 : `<link[^>]+rel="manifest"` [1] ; M2 : `<meta[^>]+name="theme-color"` [2]
 - **S16** remplacement — M : `<dialog\b` (tsx) [6] ; A : `aria-modal=` (tsx) [0]
-- **S17** remplacement — M : `@container\b` (css) [3] ; A : blocs dont l'en-tête commence par `@media` et contient « width », sauf les blocs « page » (css) [103] ; à titre d'information (sans effet sur l'état), blocs « page » [56]. Bloc « page » : au moins un sélecteur, chacun dans la liste « Sélecteurs « page » de S17 » ci-dessous ; sélecteurs d'un bloc = ceux des règles qu'il contient à toute profondeur, imbrication résolue (« & » vaut le sélecteur parent ; sans « & », parent, espace, enfant), plus celui de la règle qui le contient ; liste coupée aux virgules hors parenthèses et crochets, espaces réduits à un. Un bloc vide compte dans A ; un bloc dans `@supports` ou dans un autre `@media` compte pour lui-même
+- **S17** remplacement — M : `@container\b` (css) [87] ; A : blocs dont l'en-tête commence par `@media` et contient « width », sauf les blocs « page » (css) [0] ; à titre d'information (sans effet sur l'état), blocs « page » [58]. Bloc « page » : au moins un sélecteur, chacun dans la liste « Sélecteurs « page » de S17 » ci-dessous ; sélecteurs d'un bloc = ceux des règles qu'il contient à toute profondeur, imbrication résolue (« & » vaut le sélecteur parent ; sans « & », parent, espace, enfant), plus celui de la règle qui le contient ; liste coupée aux virgules hors parenthèses et crochets, espaces réduits à un. Un bloc vide compte dans A ; un bloc dans `@supports` ou dans un autre `@media` compte pour lui-même
 - **S18** remplacement — M : `:has\(` (css) [8] ; A : `document\.(?:body|documentElement)\.style\.[a-zA-Z]+\s*=(?!=)` (ts) [0]
 - **S19** remplacement — M : `(?<![-\w])scrollbar-(?:width|color|gutter)\s*:` (css) [31] ; A : `::-webkit-scrollbar` compté hors des blocs dont l'en-tête commence par `@supports not (scrollbar-color` (css) [0]
 - **S20** remplacement — M : `\bIntl\.` (ts) [18] ; A : `getMonth\(\)\s*\+\s*1` (ts) [0]
@@ -611,13 +611,20 @@ Un composant se met en page selon la zone qui le contient, la page selon l'écra
 - zone : élément qui donne sa largeur aux composants, `container: zone / inline-size`. Zones : `.content` (colonne de
   l'app), `.sheet` (feuille et fenêtre), `.acc-panel` (panneau de compte), `.pr-contenu` (/promo), `.fx-wrap`
   (/fonctionnalites, /vision), `.lw-col` (liste d'attente, inscription), `.wz-aside` et `.wz-sheet-in` (récap),
-  `.auth-form` (authentification, parcours). Sa largeur ne dépend pas de son contenu (bloc, élément étiré, largeur
-  posée) : jamais `width: fit-content`, `inline-*`, ni piste de grille `auto` ;
+  `.wz-intro-in` (intro de la liste d'attente), `.auth-form` (authentification, parcours). Sa largeur ne dépend pas de
+  son contenu (bloc, élément étiré, largeur posée) : jamais `width: fit-content`, `inline-*`, ni piste de grille
+  `auto` ;
 - composant : `@container zone (width >= Npx)`. Un composant rendu par un portail n'a que la zone de son calque ;
   sans zone, la requête n'est jamais vraie et le composant garde sa mise en page étroite ;
-- seuil : largeur de la zone au point de bascule voulu. Pour un écran de largeur W, `.content` mesure W − 32 sous
-  1024 px, W − 320 de 1024 à 1599 px, W − 352 au-delà ; un seuil de 704 px au plus (largeur de `.content` à 1024 px)
-  garde le rendu d'ordinateur ;
+- mobile first : le style du téléphone est dans la règle de base, et seules des requêtes montantes l'élargissent
+  (`width >= N`, ou `width > N` pour le complément exact d'un palier `max-width`), `@media` de page compris ; jamais
+  `max-width`, `width <=` ni `width <` ;
+- seuil : largeur de la zone au palier d'écran d'origine (ou la plus étroite qu'elle prend au-delà sur ordinateur),
+  moins 17 px pour la barre de défilement classique que la zone ne compte pas : une fenêtre d'ordinateur n'est jamais
+  plus étroite qu'avec le palier d'écran, barre ou non, et la mise en page large peut arriver plus tôt, dans la bande
+  de 17 px ou sur une tablette dont la zone est large. Pour un écran de largeur W, `.content` mesure W − 32 sous
+  1024 px, W − 320 de 1024 à 1599 px, W − 352 au-delà ; un seuil de 687 px au plus (largeur de `.content` à 1024 px,
+  moins la barre) garde le rendu d'ordinateur ;
 - décalage qui suit la barre d'onglets : jetons `--tabbar-space` et `--dock-gap`, posés sur `.app` et remis dans le
   bloc de la coque ; jamais un `@media` dans le composant ;
 - `@media` de largeur : sélecteurs de `S17_PAGE_SELECTORS` seulement (§4.2). Une entrée nouvelle (coque,

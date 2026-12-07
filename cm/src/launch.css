@@ -33,7 +33,7 @@
 
 /* Étapes */
 .lw-steps { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 10px; }
-@media (min-width: 640px) { .lw-steps { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@container zone (width >= 511px) { .lw-steps { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 .lw-steps li { display: flex; gap: 12px; align-items: flex-start; padding: 14px; border-radius: var(--radius-sm); background: var(--surface); min-width: 0; }
 .lw-steps b {
   flex: none; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; font-size: 13px; font-weight: 800;
@@ -152,7 +152,7 @@
   position: relative; flex: 1; display: grid; place-items: center; overflow: hidden;
   padding: 12px 16px calc(40px + env(safe-area-inset-bottom));
 }
-.wz-intro-in { position: relative; z-index: 1; width: 100%; max-width: 760px; display: flex; flex-direction: column; gap: 18px; }
+.wz-intro-in { position: relative; z-index: 1; width: 100%; max-width: 760px; display: flex; flex-direction: column; gap: 18px; container: zone / inline-size; }
 .wz-orbs { position: absolute; inset: 0; pointer-events: none; }
 .wz-orbs i { position: absolute; border-radius: 50%; filter: blur(60px); opacity: .55; animation: wz-float 14s ease-in-out infinite alternate; }
 .wz-orbs i:nth-child(1) { width: 46vmax; height: 46vmax; inset-inline-start: -14vmax; top: -18vmax; background: radial-gradient(circle, #ff6a3d, transparent 65%); }
@@ -190,8 +190,8 @@
 /* Compte Chapote venu d'une autre app (chapote.fr, music) : rejoindre la bêta reste un choix, donc un bouton, sans
    passage automatique. */
 .wz-from { margin: 0; color: var(--text); font-size: 16px; line-height: 1.5; max-width: 46ch; }
-.wz-join { align-self: flex-start; gap: 10px; padding-inline: 30px; margin-top: 6px; box-shadow: 0 14px 40px -12px rgb(255 106 61 / 70%); }
-@media (max-width: 520px) { .wz-join { align-self: stretch; } }
+.wz-join { align-self: stretch; gap: 10px; padding-inline: 30px; margin-top: 6px; box-shadow: 0 14px 40px -12px rgb(255 106 61 / 70%); }
+@container zone (width > 471px) { .wz-join { align-self: flex-start; } }
 
 /* Questionnaire */
 .wz-main { align-items: start; }
@@ -224,7 +224,7 @@
 
 .wz-opts { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr)); }
 .wz-opts.big { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-@media (min-width: 640px) { .wz-opts.big { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@container zone (width >= 561px) { .wz-opts.big { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 .wz-opt {
   position: relative; display: flex; align-items: center; gap: 12px; min-height: 62px; padding: 12px 44px 12px 12px;
   border: 0; border-radius: 16px; background: var(--surface); color: var(--text); text-align: start; cursor: pointer;
@@ -316,21 +316,21 @@
 .wz-recap { margin: 0; display: flex; flex-direction: column; }
 .wz-recap-row + .wz-recap-row { border-top: 1px solid var(--border); }
 .wz-recap-btn {
-  width: 100%; display: grid; grid-template-columns: 112px minmax(0, 1fr) auto; align-items: center; gap: 4px 12px; padding: 11px 8px;
+  width: 100%; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px 12px; padding: 11px 8px;
   border: 0; background: none; color: inherit; font: inherit; text-align: start; border-radius: 10px;
 }
 button.wz-recap-btn { cursor: pointer; }
 button.wz-recap-btn:hover { background: var(--surface-2); }
 .wz-recap dt { color: var(--muted); font-size: 13px; }
-.wz-recap dd { margin: 0; min-width: 0; font-size: 14.5px; font-weight: 600; overflow-wrap: anywhere; }
+.wz-recap dd { grid-column: 1; margin: 0; min-width: 0; font-size: 14.5px; font-weight: 600; overflow-wrap: anywhere; }
 .wz-recap .lw-handles { gap: 4px 10px; font-weight: 500; }
 .wz-empty { color: var(--faint); font-weight: 400; }
 .wz-quote { font-weight: 400; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
-.wz-pencil { color: var(--muted); display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; }
+.wz-pencil { grid-row: 1 / span 2; grid-column: 2; color: var(--muted); display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; }
 button.wz-recap-btn:hover .wz-pencil { background: var(--surface); color: var(--primary); }
 .wz-recap-card { display: flex; flex-direction: column; gap: 8px; padding: 18px 16px; }
 .wz-recap-card h2 { font-family: var(--display); font-size: 22px; margin: 0; }
-@media (max-width: 520px) { .wz-recap-btn { grid-template-columns: minmax(0, 1fr) auto; } .wz-recap dd { grid-column: 1; } .wz-pencil { grid-row: 1 / span 2; grid-column: 2; } }
+@container zone (width > 471px) { .wz-recap-btn { grid-template-columns: 112px minmax(0, 1fr) auto; } .wz-recap dd { grid-column: auto; } .wz-pencil { grid-row: auto; grid-column: auto; } }
 
 /* Récap sur téléphone : fenêtre qui monte du bas */
 .wz-sheet {
@@ -347,7 +347,7 @@ button.wz-recap-btn:hover .wz-pencil { background: var(--surface); color: var(--
 /* Ticket doré */
 .wz .lw-hero { position: relative; }
 .wz-ticket {
-  position: relative; display: grid; grid-template-columns: 1fr auto; margin-top: 6px; border-radius: var(--radius); overflow: hidden; color: #3b2a00;
+  position: relative; display: grid; grid-template-columns: 1fr; margin-top: 6px; border-radius: var(--radius); overflow: hidden; color: #3b2a00;
   background: linear-gradient(135deg, #fff3c4 0%, #f6c945 26%, #dba521 52%, #f8dc7a 74%, #c58b0e 100%);
   box-shadow: 0 30px 70px -28px rgb(197 139 14 / 70%), inset 0 0 0 1.5px rgb(255 255 255 / 45%);
 }
@@ -362,20 +362,21 @@ button.wz-recap-btn:hover .wz-pencil { background: var(--surface); color: var(--
 .wz-ticket-n { font-family: var(--display); font-weight: 800; font-size: clamp(46px, 12vw, 70px); line-height: 1; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; margin-top: 6px; text-shadow: 0 1px 0 rgb(255 255 255 / 45%); }
 .wz-ticket-s { font-size: 14px; font-weight: 600; opacity: .8; }
 .wz-ticket-side {
-  position: relative; padding: 20px 22px 20px 26px; display: flex; flex-direction: column; justify-content: center; align-items: flex-start; gap: 6px;
-  border-inline-start: 2px dashed rgb(59 42 0 / 30%); max-width: 46vw; min-width: 0;
+  position: relative; padding: 16px 22px 18px; display: flex; flex-direction: column; justify-content: center; align-items: flex-start; gap: 6px;
+  border-top: 2px dashed rgb(59 42 0 / 30%); min-width: 0;
 }
-.wz-ticket-side::before, .wz-ticket-side::after { content: ''; position: absolute; inset-inline-start: -12px; width: 22px; height: 22px; border-radius: 50%; background: var(--bg); }
-.wz-ticket-side::before { top: -11px; } .wz-ticket-side::after { bottom: -11px; }
+.wz-ticket-side::before, .wz-ticket-side::after { content: ''; position: absolute; top: -12px; width: 22px; height: 22px; border-radius: 50%; background: var(--bg); }
+.wz-ticket-side::before { inset-inline-start: -11px; } .wz-ticket-side::after { inset-inline-end: -11px; }
 .wz-ticket-name { font-weight: 800; font-size: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
 .wz-ticket-name.muted { opacity: .6; color: inherit; }
 .wz-ticket-side small { opacity: .78; font-size: 12.5px; font-weight: 600; }
 .wz-ticket-tags { display: flex; flex-wrap: wrap; gap: 6px; }
 .wz-tag { display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px 3px 6px; border-radius: 999px; background: rgb(255 255 255 / 45%); font-size: 12px; font-weight: 700; }
-@media (max-width: 520px) {
-  .wz-ticket { grid-template-columns: 1fr; }
-  .wz-ticket-side { border-inline-start: 0; border-top: 2px dashed rgb(59 42 0 / 30%); max-width: none; padding: 16px 22px 18px; }
-  .wz-ticket-side::before { top: -12px; inset-inline-start: -11px; } .wz-ticket-side::after { top: -12px; bottom: auto; inset-inline-start: auto; inset-inline-end: -11px; }
+@container zone (width > 471px) {
+  .wz-ticket { grid-template-columns: 1fr auto; }
+  .wz-ticket-side { border-top: 0; border-inline-start: 2px dashed rgb(59 42 0 / 30%); max-width: 46vw; padding: 20px 22px 20px 26px; }
+  .wz-ticket-side::before, .wz-ticket-side::after { inset-inline: -12px auto; }
+  .wz-ticket-side::before { top: -11px; } .wz-ticket-side::after { top: auto; bottom: -11px; }
 }
 
 .lw.wz { overflow-x: clip; }   /* rien ne déborde sur le côté */
