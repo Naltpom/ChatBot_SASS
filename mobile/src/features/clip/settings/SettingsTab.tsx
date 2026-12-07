@@ -1,174 +1,103 @@
-// Onglet « Réglages » de Clip Maker (admins de CM) : Claude, découpage par défaut, emplacement des sous-titres,
-// transcription, dépenses (par personne comprises), limites des invités, relais par le PC, accès à YouTube, chaînes
-// Twitch et état du serveur. Chaque changement part tout de suite au serveur : ce sont les réglages du site.
-import { useCallback, useEffect, useState, type ReactNode } from 'react'
-import { AccessibilityInfo, View } from 'react-native'
-import { TOOL_LABEL, WHISPER_LABEL, optionsOf } from '../../../core/clip-jobs.ts'
-import { isAdminSettings } from '../../../core/clip-access.ts'
-import type { Settings, Status } from '../../../core/clip.ts'
+// Onglet « Réglages » de Clip Maker (admins de CM) : en tête, ce qui est à régler ; puis un sommaire groupé
+// (intelligence artificielle, découpage, sources, accès, serveur) dont chaque ligne donne l'état de sa section et ouvre
+// sa sous-vue (/clip/settings/<section>).
+import { useState, type ReactNode } from 'react'
+import { Pressable, View } from 'react-native'
+import { useRouter } from 'expo-router'
+import {
+  SETTINGS_GROUPS, SETTINGS_SECTION_LABEL, alertsTitle, sectionState, settingsAlerts, type SettingsAlert, type SettingsFacts, type SettingsSection,
+} from '../../../core/clip-settings.ts'
 import { t } from '../../../lib/i18n'
-import { useChanged } from '../../../lib/hooks'
-import { Button, Card, Chip, Field, H2, Msg, Row, Screen, Skeleton, Txt } from '../../../ui/kit'
-import { space } from '../../../ui/theme'
-import { Pill } from '../../admin/ui'
-import { clipError, getSettings, getStatus, saveSettings } from '../api'
+import { Button, Card, Icon, Label, Msg, Screen, Skeleton, Txt } from '../../../ui/kit'
+import { radius, space, useTheme } from '../../../ui/theme'
+import { useToneColor } from '../../admin/ui'
 import type { TabProps } from '../contracts'
-import { OptionsForm } from '../parts/OptionsForm'
-import { AccessSection } from './AccessSection'
-import { CostsSection } from './CostsSection'
-import { GuestLimitsSection } from './GuestLimitsSection'
-import { KeySection } from './KeySection'
-import { PlacementFrame } from './PlacementFrame'
-import { TwitchSection } from './TwitchSection'
+import { TOUCH_MIN } from '../parts/Choice'
+import { SECTION_ICON } from '../parts/home-texts'
+import { joinPhrases } from '../parts/OptionsForm'
+import { useSettingsData } from './useSettingsData'
 
-export type SettingsPatch = Parameters<typeof saveSettings>[0]
-/** Enregistre un changement ; vrai si le serveur l'a pris. `ok` : message affiché en cas de succès. */
-export type SaveSettings = (patch: SettingsPatch, ok?: string) => Promise<boolean>
+export const sectionPath = (id: SettingsSection) => `/clip/settings/${id}` as const
 
-type Area = 'key' | 'defaults' | 'place' | 'whisper' | 'limits' | 'relay' | 'youtube'
-const SECRETS: readonly string[] = ['anthropic_key', 'cookies', 'proxy', 'pc_token']
-const MAX_MIN = 240
+/** Même contrat que les autres onglets ; le sommaire n'ouvre aucun projet. */
+export const SettingsTab: (props: TabProps) => ReactNode = () => <SettingsSummary />
 
-const languages = (): [string, string][] => [
-  ['auto', t('Détection automatique')], ['fr', t('Français')], ['en', t('Anglais')], ['es', t('Espagnol')],
-  ['de', t('Allemand')], ['it', t('Italien')], ['pt', t('Portugais')],
-]
-
-/** Ce que le changement montre tout de suite à l'écran, sans attendre le serveur (jamais un secret). */
-function shown(patch: SettingsPatch): Partial<Settings> {
-  const out: Record<string, unknown> = Object.fromEntries(Object.entries(patch).filter(([k]) => !SECRETS.includes(k)))
-  return out as Partial<Settings>
-}
-
-export function SettingsTab({ onOpenJob }: TabProps) {
-  const [s, setS] = useState<Settings | null>(null)
-  const [status, setStatus] = useState<Status | null>(null)
-  const [err, setErr] = useState('')
-  const [msg, setMsg] = useState<{ at: Area; kind: 'ok' | 'err'; text: string } | null>(null)
+function SettingsSummary() {
+  const router = useRouter()
+  const data = useSettingsData()
   const [refreshing, setRefreshing] = useState(false)
-  const [costsKey, setCostsKey] = useState(0)
-  const [maxText, setMaxText] = useState('')
-
-  const load = useCallback(() => getSettings()
-    .then(next => {
-      if (!isAdminSettings(next)) { setErr(t('Réglages réservés aux admins de CM.')); return }
-      setS(next); setErr(''); setCostsKey(n => n + 1)
-      getStatus().then(setStatus).catch(() => setStatus(null))
-    })
-    .catch(e => { setErr(clipError(e)) }), [])
-  useEffect(() => { load() }, [load])
-  const maxChanged = useChanged(s?.max_source_min)
-  if (maxChanged && s) setMaxText(String(s.max_source_min))
-
-  const refresh = () => { setRefreshing(true); setMsg(null); load().finally(() => setRefreshing(false)) }
-
-  const save = async (at: Area, patch: SettingsPatch, ok = t('Enregistré.')): Promise<boolean> => {
-    const before = s
-    setMsg(null)
-    setS(cur => (cur ? { ...cur, ...shown(patch) } : cur))
-    try {
-      setS(await saveSettings(patch))
-      setMsg({ at, kind: 'ok', text: ok })
-      AccessibilityInfo.announceForAccessibility(ok)
-      return true
-    } catch (e) {
-      setS(before)
-      setMsg({ at, kind: 'err', text: clipError(e) })
-      return false
-    }
-  }
-  const saveIn = (at: Area): SaveSettings => (patch, ok) => save(at, patch, ok)
-  const notice = (at: Area): ReactNode => (msg?.at === at ? <Msg kind={msg.kind}>{msg.text}</Msg> : null)
-
-  if (!s) {
+  const refresh = () => { setRefreshing(true); data.load().finally(() => setRefreshing(false)) }
+  const open = (id: SettingsSection) => router.push(sectionPath(id))
+  if (!data.facts) {
     return (
       <Screen refreshing={refreshing} onRefresh={refresh}>
-        {err ? (
+        {data.denied ? (
           <View style={{ gap: space.sm }}>
-            <Msg kind="err">{err}</Msg>
+            <Msg kind="err">{data.denied}</Msg>
             <Button title={t('Réessayer')} icon="refresh" onPress={refresh} disabled={refreshing} />
           </View>
-        ) : <Skeleton h={220} n={3} />}
+        ) : <Skeleton h={180} n={3} />}
       </Screen>
     )
   }
-
-  const commitMax = () => {
-    const v = Number(maxText)
-    if (Number.isInteger(v) && v >= 1 && v <= MAX_MIN) {
-      if (v !== s.max_source_min) save('whisper', { max_source_min: v })
-      return
-    }
-    setMaxText(String(s.max_source_min))
-    setMsg({ at: 'whisper', kind: 'err', text: t('Durée entre 1 et {max} minutes.', { max: MAX_MIN }) })
-  }
-
   return (
     <Screen refreshing={refreshing} onRefresh={refresh}>
-      {err ? <Msg kind="err">{err}</Msg> : null}
-      <KeySection s={s} save={saveIn('key')} notice={notice('key')} />
-
-      <Card style={{ gap: space.md }}>
-        <H2>{t('Découpage par défaut')}</H2>
-        <OptionsForm value={optionsOf(s)} settings={s} duration={null} withInstructions={false}
-          onChange={o => save('defaults', { review: o.review, clips: o.clips, min_sec: o.min_sec, max_sec: o.max_sec, style: o.style, layout: o.layout, derush: o.derush })} />
-        {notice('defaults')}
-      </Card>
-
-      <Card style={{ gap: space.md }}>
-        <H2>{t('Emplacement des sous-titres')}</H2>
-        <PlacementFrame value={{ sub_bottom: s.sub_bottom, sub_side: s.sub_side, hook_top: s.hook_top }} onChange={p => save('place', p)} />
-        {notice('place')}
-      </Card>
-
-      <Card style={{ gap: space.md }}>
-        <H2>{t('Transcription (Whisper)')}</H2>
-        <View style={{ gap: 6 }}>
-          <Txt small bold>{t('Modèle')}</Txt>
-          <Txt size={12} muted>{t('Sur le processeur du serveur : « base » transcrit ~15 fois plus vite que le temps réel, « small » ~4 fois.')}</Txt>
-          <Row gap={6} wrap>
-            {s.whisper_models.map(m => (
-              <Chip key={m} label={t(WHISPER_LABEL[m] || m)} selected={s.whisper_model === m}
-                onPress={() => { if (s.whisper_model !== m) save('whisper', { whisper_model: m }) }} />
-            ))}
-          </Row>
-        </View>
-        <View style={{ gap: 6 }}>
-          <Txt small bold>{t('Langue')}</Txt>
-          <Row gap={6} wrap>
-            {languages().map(([k, label]) => (
-              <Chip key={k} label={label} selected={s.language === k} onPress={() => { if (s.language !== k) save('whisper', { language: k }) }} />
-            ))}
-          </Row>
-        </View>
-        <Field label={t('Durée maximale d’une vidéo (minutes)')} value={maxText} onChangeText={setMaxText} onEndEditing={commitMax}
-          keyboardType="number-pad" returnKeyType="done" maxLength={3} hint={t('De 1 à {max} minutes.', { max: MAX_MIN })} />
-        {notice('whisper')}
-      </Card>
-
-      <CostsSection onOpenJob={onOpenJob} reload={costsKey} />
-
-      <GuestLimitsSection s={s} save={saveIn('limits')} notice={notice('limits')} />
-
-      <AccessSection s={s} saveRelay={saveIn('relay')} saveYoutube={saveIn('youtube')}
-        relayNotice={notice('relay')} youtubeNotice={notice('youtube')} />
-
-      <TwitchSection reload={costsKey} />
-
-      {status ? (
-        <Card style={{ gap: space.md }}>
-          <H2>{t('Serveur')}</H2>
-          <Row gap={6} wrap>
-            {Object.entries(status.tools).map(([k, ok]) => (
-              <Pill key={k} tone={ok ? 'ok' : 'danger'} dot>{t(TOOL_LABEL[k] || k)}</Pill>
-            ))}
-          </Row>
-          {status.disk
-            ? <Txt small muted>{t('Disque : {free} Go libres sur {total} Go.', { free: status.disk.free_gb, total: status.disk.total_gb })}</Txt>
-            : null}
-          {!status.ready ? <Msg kind="err">{t('Outils manquants : reconstruisez l’image de l’API (requirements.txt).')}</Msg> : null}
-        </Card>
-      ) : null}
+      <AlertsBox alerts={settingsAlerts(data.facts)} onOpen={open} />
+      {SETTINGS_GROUPS.map(g => <GroupCard key={g.id} label={t(g.label)} sections={g.sections} facts={data.facts} onOpen={open} />)}
     </Screen>
+  )
+}
+
+/** Ce qui est à régler, chaque point menant à sa section. */
+function AlertsBox({ alerts, onOpen }: { alerts: SettingsAlert[]; onOpen(id: SettingsSection): void }) {
+  const { c } = useTheme()
+  if (!alerts.length) return null
+  const title = alertsTitle(alerts.length)
+  const danger = alerts.some(a => a.tone === 'danger')
+  const color = danger ? c.danger : c.warn
+  return (
+    <View accessibilityRole="alert" style={{ gap: 2, padding: space.md, borderRadius: radius.md, backgroundColor: danger ? c.dangerBg : c.warnBg }}>
+      <Txt small bold color={color}>{t(title.text, title.vars)}</Txt>
+      {alerts.map(a => (
+        <Pressable key={a.text} onPress={() => onOpen(a.section)} accessibilityRole="link"
+          style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: space.sm, minHeight: TOUCH_MIN, opacity: pressed ? 0.6 : 1 })}>
+          <Txt small style={{ flex: 1 }}>{t(a.text, a.vars)}</Txt>
+          <Icon name="right" size={16} color={color} />
+        </Pressable>
+      ))}
+    </View>
+  )
+}
+
+function GroupCard({ label, sections, facts, onOpen }: {
+  label: string; sections: readonly SettingsSection[]; facts: SettingsFacts | null; onOpen(id: SettingsSection): void
+}) {
+  const { c } = useTheme()
+  const tone = useToneColor()
+  if (!facts) return null
+  return (
+    <View style={{ gap: space.sm }}>
+      <Label>{label}</Label>
+      <Card style={{ padding: 0, gap: 0, overflow: 'hidden' }}>
+        {sections.map((id, i) => {
+          const st = sectionState(id, facts)
+          const summary = joinPhrases(st.parts)
+          return (
+            <Pressable key={id} onPress={() => onOpen(id)} accessibilityRole="button"
+              accessibilityLabel={summary ? `${t(SETTINGS_SECTION_LABEL[id])}, ${summary}` : t(SETTINGS_SECTION_LABEL[id])}
+              style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: TOUCH_MIN + 12,
+                paddingHorizontal: space.md, paddingVertical: space.sm, borderTopWidth: i ? 1 : 0, borderColor: c.border,
+                backgroundColor: pressed ? c.surface2 : 'transparent' })}>
+              <Icon name={SECTION_ICON[id]} size={20} color={c.muted} />
+              <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+                <Txt>{t(SETTINGS_SECTION_LABEL[id])}</Txt>
+                {summary ? <Txt size={12} numberOfLines={2} color={st.tone === 'muted' || st.tone === 'info' ? c.muted : tone(st.tone)}>{summary}</Txt> : null}
+              </View>
+              <Icon name="right" size={16} color={c.muted} />
+            </Pressable>
+          )
+        })}
+      </Card>
+    </View>
   )
 }

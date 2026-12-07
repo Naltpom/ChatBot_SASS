@@ -22,9 +22,7 @@ const en: Record<string, string> = {
 
   'Ce que fait l’IA': 'What the AI does',
   'Clips + montage': 'Clips + editing',
-  'L’IA fait tout : moments, durée, sous-titres, cadrage ou calques, suivi, relecture du rendu.': 'The AI does it all: moments, length, subtitles, framing or layers, tracking, review of the render.',
   'Clips seulement': 'Clips only',
-  'Les meilleurs moments, cadrés simplement ; montage par l’IA à la demande, clip par clip.': 'The best moments, simply framed; AI editing on demand, clip by clip.',
   'Consigne de montage': 'Editing instruction',
   'Facultatif, pour tous les clips. Ex. : « tête en rond dans un coin, jeu en plein écran ».': 'Optional, for all clips. E.g. “face in a circle in a corner, game full screen”.',
   'Je valide les moments avant le rendu': 'I approve the moments before rendering',
@@ -33,7 +31,6 @@ const en: Record<string, string> = {
   'Nombre de clips': 'Number of clips',
   'Selon la durée de la vidéo : 3 clips pour 2 min, 6 pour 10 min, 11 pour 30 min, 15 au-delà d’une heure. Claude ne garde que les moments qui le méritent.': 'Based on the video length: 3 clips for 2 min, 6 for 10 min, 11 for 30 min, 15 beyond an hour. Claude only keeps the moments that deserve it.',
   'Selon la durée : {n} clips au plus pour cette vidéo ({duration}). Claude ne garde que les moments qui le méritent.': 'Based on the length: at most {n} clips for this video ({duration}). Claude only keeps the moments that deserve it.',
-  'Selon la durée : {n} clip au plus pour cette vidéo ({duration}). Claude ne garde que les moments qui le méritent.': 'Based on the length: at most {n} clip for this video ({duration}). Claude only keeps the moments that deserve it.',
   'Durée de chaque clip': 'Length of each clip',
   '{min}–{max} s': '{min}–{max} s',
   'Sous-titres': 'Subtitles',
@@ -66,8 +63,6 @@ const en: Record<string, string> = {
   'Partager le clip': 'Share the clip',
   'Accès à la galerie refusé : autorisez-le dans les réglages du téléphone.': 'Gallery access denied: allow it in the phone settings.',
 
-  'Pour chaque clip, l’IA regarde ce qui est affiché (texte incrusté, score, visages…) et choisit, puis relit le rendu. Vos consignes priment.':
-    'For each clip, the AI looks at what is on screen (burned-in text, score, faces…) and picks, then reviews the render. Your instructions come first.',
   'Programmer automatiquement': 'Schedule automatically',
   'Relus et bons, les clips sont programmés dans les créneaux de clips libres de ces comptes, avec textes et miniature de l’IA.':
     'Once reviewed and good, the clips are scheduled in the free clip slots of these accounts, with the AI’s texts and thumbnail.',

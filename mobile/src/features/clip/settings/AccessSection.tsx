@@ -1,42 +1,32 @@
-// Téléchargement des vidéos YouTube : relais par le PC (YouTube refuse le serveur, pas la connexion du PC), cookies
-// d'un compte YouTube dédié (fichier cookies.txt choisi dans les fichiers du téléphone) et proxy. Les secrets ne
-// reviennent jamais du serveur : seules leurs pastilles disent s'ils sont enregistrés.
+// Réglages → « Sources » : téléchargement des vidéos YouTube par le relais du PC (YouTube refuse le serveur, pas la
+// connexion du PC), cookies d'un compte YouTube dédié (fichier cookies.txt choisi dans les fichiers du téléphone) et
+// proxy. Les secrets ne reviennent jamais du serveur : seules leurs pastilles disent s'ils sont enregistrés.
 import { File } from 'expo-file-system'
-import { useState, type ReactNode } from 'react'
+import { useState } from 'react'
+import { View } from 'react-native'
 import { cookieLines } from '../../../core/clip-jobs.ts'
-import type { Settings } from '../../../core/clip.ts'
 import { t } from '../../../lib/i18n'
 import { useChanged } from '../../../lib/hooks'
-import { Button, Card, Field, H2, Msg, Row, Txt } from '../../../ui/kit'
+import { Button, Card, Field, Row, Txt } from '../../../ui/kit'
 import { space } from '../../../ui/theme'
 import { Pill, SwitchRow } from '../../admin/ui'
 import { clipError, testPc } from '../api'
-import type { SaveSettings } from './SettingsTab'
+import { SaveNote, type Notice } from '../parts/SaveNote'
+import type { SectionProps } from './useSettingsData'
 
 const COOKIES_MAX_BYTES = 1_000_000
 const secret = { secureTextEntry: true, autoComplete: 'off', autoCapitalize: 'none', autoCorrect: false, textContentType: 'none' } as const
 
-export function AccessSection({ s, saveRelay, saveYoutube, relayNotice, youtubeNotice }: {
-  s: Settings; saveRelay: SaveSettings; saveYoutube: SaveSettings; relayNotice: ReactNode; youtubeNotice: ReactNode
-}) {
-  return (
-    <>
-      <PcRelay s={s} save={saveRelay} notice={relayNotice} />
-      <YoutubeAccess s={s} save={saveYoutube} notice={youtubeNotice} />
-    </>
-  )
-}
-
-function PcRelay({ s, save, notice }: { s: Settings; save: SaveSettings; notice: ReactNode }) {
+export function RelaySection({ s, save, note }: SectionProps) {
   const [url, setUrl] = useState(s.pc_url || '')
   const [token, setToken] = useState('')
-  const [test, setTest] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null)
+  const [test, setTest] = useState<Notice | null>(null)
   const urlChanged = useChanged(s.pc_url)
   if (urlChanged) setUrl(s.pc_url || '')
   const ready = !!s.pc_url && s.has_pc_token
 
   const submit = async () => {
-    if (await save({ pc_url: url.trim(), ...(token.trim() ? { pc_token: token.trim() } : {}) }, t('Relais enregistré.'))) setToken('')
+    if (await save({ pc_url: url.trim(), ...(token.trim() ? { pc_token: token.trim() } : {}) }, 'relay', t('Relais enregistré.'))) setToken('')
   }
   const check = async () => {
     setTest(null)
@@ -49,80 +39,83 @@ function PcRelay({ s, save, notice }: { s: Settings; save: SaveSettings; notice:
         : { kind: 'err', text: r.error || t('Manque sur le PC : {missing}.', { missing }) })
     } catch (e) { setTest({ kind: 'err', text: clipError(e) }) }
   }
-  const remove = () => { setTest(null); return save({ pc_url: '', pc_token: '', pc_always: false }, t('Relais retiré.')) }
+  const remove = () => { setTest(null); return save({ pc_url: '', pc_token: '', pc_always: false }, 'relay', t('Relais retiré.')) }
 
   return (
     <Card style={{ gap: space.md }}>
-      <H2>{t('Relais par mon PC')}</H2>
-      <Txt small muted>{t('YouTube refuse ce serveur mais pas la connexion de votre PC : quand il bloque, le PC (serveur de voix allumé) télécharge la vidéo, puis Clip Maker la récupère. Jeton : « python3 scripts/relais_video.py jeton » sur le PC.')}</Txt>
+      <Txt small muted>{t('YouTube refuse souvent ce serveur, mais pas la connexion de votre PC : quand il bloque, le PC (serveur de voix allumé) télécharge la vidéo, puis Clip Maker la récupère. Le jeton s’affiche sur le PC avec « python3 scripts/relais_video.py jeton ».')}</Txt>
       {ready ? <Pill tone="ok" dot>{t('Relais configuré')}</Pill> : <Pill tone="muted">{t('Relais non configuré')}</Pill>}
       <Field label={t('Adresse du PC')} value={url} onChangeText={setUrl} placeholder="https://…" keyboardType="url" autoCapitalize="none"
         autoCorrect={false} textContentType="URL" />
       <Field label={t('Jeton du relais')} value={token} onChangeText={setToken} {...secret}
         placeholder={s.has_pc_token ? t('Remplacer le jeton') : t('Jeton affiché par le PC')} />
       <Row gap={8} wrap>
-        <Button small kind="primary" title={t('Enregistrer')} disabled={!url.trim() || (!token.trim() && !s.has_pc_token)} onPress={submit} />
-        {ready ? <Button small title={t('Tester le PC')} onPress={check} /> : null}
-        {ready ? <Button small kind="danger" title={t('Retirer')} onPress={remove} /> : null}
+        <Button kind="primary" title={t('Enregistrer')} disabled={!url.trim() || (!token.trim() && !s.has_pc_token)} onPress={submit} />
+        {ready ? <Button title={t('Tester le PC')} onPress={check} /> : null}
+        {ready ? <Button kind="danger" title={t('Retirer')} onPress={remove} /> : null}
       </Row>
-      {test ? <Msg kind={test.kind}>{test.text}</Msg> : null}
+      <SaveNote note={note('relay')} />
+      <SaveNote note={test} />
       {ready ? (
-        <SwitchRow label={t('Toujours télécharger par le PC')} value={s.pc_always} onChange={pc_always => save({ pc_always })}
-          hint={t('Sinon : seulement quand YouTube refuse le serveur.')} />
+        <View>
+          <SwitchRow label={t('Toujours télécharger par le PC')} value={s.pc_always} onChange={pc_always => save({ pc_always }, 'pc_always')}
+            hint={t('Sinon : seulement quand YouTube refuse le serveur.')} />
+          <SaveNote note={note('pc_always')} />
+        </View>
       ) : null}
-      {notice}
     </Card>
   )
 }
 
-function YoutubeAccess({ s, save, notice }: { s: Settings; save: SaveSettings; notice: ReactNode }) {
+export function YouTubeSection({ s, save, note }: SectionProps) {
   const [cookies, setCookies] = useState<{ text: string; name: string; n: number } | null>(null)
-  const [pickErr, setPickErr] = useState('')
+  const [pickErr, setPickErr] = useState<Notice | null>(null)
   const [proxy, setProxy] = useState('')
 
   const pick = async () => {
-    setPickErr('')
+    setPickErr(null)
     try {
       const r = await File.pickFileAsync()
       if (!r || r.canceled) return
       const f = r.result
-      if (f.size > COOKIES_MAX_BYTES) { setPickErr(t('Fichier trop gros pour un cookies.txt.')); return }
+      if (f.size > COOKIES_MAX_BYTES) { setPickErr({ kind: 'err', text: t('Fichier trop gros pour un cookies.txt.') }); return }
       const text = await f.text()
       const n = cookieLines(text).length
-      if (!n) { setCookies(null); setPickErr(t('Aucun cookie dans ce fichier.')); return }
+      if (!n) { setCookies(null); setPickErr({ kind: 'err', text: t('Aucun cookie dans ce fichier.') }); return }
       setCookies({ text, name: f.name, n })
-    } catch { setPickErr(t('Lecture du fichier impossible.')) }
+    } catch { setPickErr({ kind: 'err', text: t('Lecture du fichier impossible.') }) }
   }
-  const saveCookies = async () => { if (cookies && await save({ cookies: cookies.text }, t('Cookies enregistrés.'))) setCookies(null) }
-  const saveProxy = async () => { if (await save({ proxy: proxy.trim() }, t('Proxy enregistré.'))) setProxy('') }
+  const saveCookies = async () => { if (cookies && await save({ cookies: cookies.text }, 'cookies', t('Cookies enregistrés.'))) setCookies(null) }
+  const saveProxy = async () => { if (await save({ proxy: proxy.trim() }, 'proxy', t('Proxy enregistré.'))) setProxy('') }
 
   return (
     <Card style={{ gap: space.md }}>
-      <H2>{t('Accès à YouTube')}</H2>
       <Txt small muted>{t('Depuis un serveur, YouTube demande souvent de « confirmer que vous n’êtes pas un robot ». Deux options : les cookies d’un compte YouTube dédié (fichier cookies.txt exporté du navigateur), ou un proxy. Sinon, importez la vidéo depuis le téléphone.')}</Txt>
-      <Row gap={8} wrap>
+      <View style={{ gap: space.sm }}>
+        <Txt small bold>{t('Cookies')}</Txt>
         {s.has_cookies ? <Pill tone="ok" dot>{t('Cookies enregistrés')}</Pill> : <Pill tone="muted">{t('Pas de cookies')}</Pill>}
+        <Button icon="upload" title={t('Choisir le fichier cookies.txt')} onPress={pick} style={{ alignSelf: 'flex-start' }} />
+        <SaveNote note={pickErr} />
+        {cookies ? (
+          <Txt small muted>{cookies.n > 1 ? t('{name} : {n} cookies lus.', { name: cookies.name, n: cookies.n })
+            : t('{name} : {n} cookie lu.', { name: cookies.name, n: cookies.n })}</Txt>
+        ) : null}
+        <Row gap={8} wrap>
+          <Button title={t('Enregistrer les cookies')} disabled={!cookies} onPress={saveCookies} />
+          {s.has_cookies ? <Button kind="danger" title={t('Retirer')} onPress={() => save({ cookies: '' }, 'cookies', t('Cookies retirés.'))} /> : null}
+        </Row>
+        <SaveNote note={note('cookies')} />
+      </View>
+      <View style={{ gap: space.sm }}>
         {s.has_proxy ? <Pill tone="ok" dot>{t('Proxy enregistré')}</Pill> : <Pill tone="muted">{t('Pas de proxy')}</Pill>}
-      </Row>
-
-      <Button small icon="upload" title={t('Choisir le fichier cookies.txt')} onPress={pick} style={{ alignSelf: 'flex-start' }} />
-      {pickErr ? <Msg kind="err">{pickErr}</Msg> : null}
-      {cookies ? (
-        <Txt small muted>{cookies.n > 1 ? t('{name} : {n} cookies lus.', { name: cookies.name, n: cookies.n })
-          : t('{name} : {n} cookie lu.', { name: cookies.name, n: cookies.n })}</Txt>
-      ) : null}
-      <Row gap={8} wrap>
-        <Button small title={t('Enregistrer les cookies')} disabled={!cookies} onPress={saveCookies} />
-        {s.has_cookies ? <Button small kind="danger" title={t('Retirer')} onPress={() => save({ cookies: '' }, t('Cookies retirés.'))} /> : null}
-      </Row>
-
-      <Field label={t('Proxy')} value={proxy} onChangeText={setProxy} {...secret} hint={t('http://utilisateur:motdepasse@hôte:port')}
-        placeholder={s.has_proxy ? t('Remplacer le proxy') : 'http://…'} />
-      <Row gap={8} wrap>
-        <Button small title={t('Enregistrer le proxy')} disabled={!proxy.trim()} onPress={saveProxy} />
-        {s.has_proxy ? <Button small kind="danger" title={t('Retirer')} onPress={() => save({ proxy: '' }, t('Proxy retiré.'))} /> : null}
-      </Row>
-      {notice}
+        <Field label={t('Proxy')} value={proxy} onChangeText={setProxy} {...secret} hint={t('http://utilisateur:motdepasse@hôte:port')}
+          placeholder={s.has_proxy ? t('Remplacer le proxy') : 'http://…'} />
+        <Row gap={8} wrap>
+          <Button title={t('Enregistrer le proxy')} disabled={!proxy.trim()} onPress={saveProxy} />
+          {s.has_proxy ? <Button kind="danger" title={t('Retirer')} onPress={() => save({ proxy: '' }, 'proxy', t('Proxy retiré.'))} /> : null}
+        </Row>
+        <SaveNote note={note('proxy')} />
+      </View>
     </Card>
   )
 }

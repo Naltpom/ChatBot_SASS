@@ -41,8 +41,8 @@ export default function TwitchSection() {
   }
 
   return (
-    <section className="card col" aria-labelledby="pc-twitch">
-      <h2 id="pc-twitch" className="pc-h2">{t('Twitch')}</h2>
+    <section className="card col pc-set-card" id="pc-sec-twitch" aria-labelledby="pc-sec-twitch-h">
+      <h2 id="pc-sec-twitch-h" className="pc-h2">{t('Streams Twitch')}</h2>
       <p className="small muted">{t('Récupération des nouveaux streams de chaque chaîne connectée et place prise par leurs copies sur le serveur.')}</p>
       {notice && <Msg kind={notice.kind}>{notice.text}</Msg>}
       {loadErr && <Msg kind="err">{loadErr}</Msg>}
