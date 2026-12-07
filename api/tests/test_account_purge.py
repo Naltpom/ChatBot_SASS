@@ -32,6 +32,7 @@ from src.models.cm import (
     CmTarget,
     InstagramAccount,
 )
+from src.models.cm_chain import CmChainRule, CmChainRun, CmChainStep
 from src.models.cm_events import CmEvent
 from src.models.music import MusicOrder
 from src.models.tiktok import TikTokAccount
@@ -463,3 +464,31 @@ async def test_after_purge_the_same_address_creates_a_new_account(client_db, rem
            ).scalar_one()
     assert new.id != old_id and new.id == r.json()["id"]
     assert new.is_active is True and new.deletion_requested_at is None
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_chain_runs_and_steps_of_her_and_her_team_go_with_or_without_rule(pg_session, remote, sent, files):
+    db = pg_session
+    lea, omar = await make_user(db, "lea@test.dev"), await make_user(db, "omar@test.dev")
+    solo = Organization(name="Solo", owner_user_id=lea.id)
+    db.add(solo)
+    await db.flush()
+    owners = [{"owner_user_id": lea.id}, {"organization_id": solo.id}, {"owner_user_id": omar.id}]
+    rules = [CmChainRule(title="r", definition={}, **o) for o in owners]
+    db.add_all(rules)
+    await db.flush()
+    runs = [CmChainRun(rule_id=rule_id, rule_version=1, trigger_key="t", source_key=f"s{i}", vars={"v": "privé"}, **o)
+            for i, (rule_id, o) in enumerate([(rules[0].id, owners[0]), (None, owners[0]), (rules[1].id, owners[1]),
+                                              (rules[2].id, owners[2])])]
+    db.add_all(runs)
+    await db.flush()
+    db.add_all([CmChainStep(run_id=r.id, idx=0, brick_key="b", brick_version=1, status="ok", output={"o": "privé"})
+                for r in runs])
+    await db.commit()
+    omar_run = runs[3].id
+    await close_user(db, lea)
+
+    assert await account_purge.purge_due(db) == 1
+    assert (await db.execute(select(CmChainRun.id))).scalars().all() == [omar_run]
+    assert (await db.execute(select(CmChainStep.run_id))).scalars().all() == [omar_run]

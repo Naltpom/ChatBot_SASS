@@ -199,7 +199,7 @@ function ManualBox({ item, common, busy, act, canEdit, onClose, video = true }: 
   return (
     <View style={{ gap: space.md }}>
       {item.status === 'MANUAL' && video
-        ? <Txt small>{t('C’est l’heure : téléchargez la vidéo et la miniature (en haut de la fiche), copiez le texte, publiez dans {name}, puis revenez ici.', { name })}</Txt>
+        ? <Txt small>{t('C’est l’heure : téléchargez la vidéo et la miniature (bouton Télécharger sous l’aperçu), copiez le texte, publiez dans {name}, puis revenez ici.', { name })}</Txt>
         : inbox
         ? <Txt small>{t('La vidéo est dans vos brouillons TikTok,')} <Txt small bold>{t('sans légende')}</Txt>{t(' : ouvrez l’app, collez la légende, publiez, puis revenez ici.')}</Txt>
         : <Txt small>{video ? t('Copiez le texte, publiez la vidéo vous-même dans {name}, puis revenez ici.', { name })

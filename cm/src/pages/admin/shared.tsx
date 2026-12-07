@@ -48,6 +48,7 @@ export const SECTIONS: { to: string; label: string; short: string; icon: IconNam
   { to: '/admin/rgpd', label: 'RGPD : effacer un compte', short: 'RGPD', icon: 'shield', tone: 'var(--g-red, var(--danger))' },
   { to: APPS.clip.siteHome, label: 'Clip Maker', short: 'Clip Maker', icon: 'video', tone: 'var(--g-pink, var(--g-purple))' },
   { to: '/admin/automates', label: 'Catalogue des automates', short: 'Automates', icon: 'bolt', tone: 'var(--g-amber)' },
+  { to: '/admin/chain', label: 'Chain Maker : briques et plans', short: 'Chain Maker', icon: 'layers', tone: 'var(--g-indigo)' },
 ]
 
 /** Onglets des rubriques, en haut de chaque page de l'administration (défilent sur téléphone). */

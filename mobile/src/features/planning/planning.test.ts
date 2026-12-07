@@ -4,7 +4,7 @@ import {
   byDay, dayCount, dayKey, dayRows, filterByStatus, parseStatusFilter, filterItems, groupItems, matchesStatus, groupOf, openTarget, periodSummary, pillOf, postIdOf, rowNote, rowSide,
   searchSections, shiftKey, shortTitle, startOfWeek, stateOf, weekKeys, weekRange,
 } from './calendar.ts'
-import { diffsOf, editableText, initialOpen, postItems, postWindow, splitCommon, tiktokLinkOk, linkOk, manualTexts, postReferences, targetEditMode, targetTextPatch } from './sheet.ts'
+import { diffsOf, editableText, initialOpen, postItems, postWindow, splitCommon, tiktokLinkOk, linkOk, manualTexts, postReferences, sheetCards, targetEditMode, targetTextPatch } from './sheet.ts'
 import {
   buildBody, buildTarget, kindProblem, offeredKinds, recapOf, dateOrder, fromParts, postOrg, earliestSlot, daySlots, toSlot, stepProblems, needsOptions, nearbyPosts, tooClose, unavailable, captionCount, defaults, fileNameOf, landingDay, nextHour, parseCollaborators, problems,
   type ComposeState, type TikTokOpts, type YouTubeOpts,
@@ -149,6 +149,13 @@ test('fiche : éléments du post', () => {
   assert.equal(initialOpen([target({ status: 'FAILED', id: 4 }), video()]), 'target-4')
   assert.equal(initialOpen([video()]), 'video-5')
   assert.equal(initialOpen([video(), target()]), null)
+})
+
+test('fiche : brouillon partiel, cartes des cibles déjà parties gardées', () => {
+  const items = [target({ id: 1, status: 'DRAFT' }), target({ id: 2, status: 'PUBLISHED' }), target({ id: 3, status: 'SCHEDULED' }), video()]
+  assert.deepEqual(sheetCards(items, true).map(i => `${i.kind}-${i.id}`), ['target-2', 'target-3', 'video-5'])
+  assert.equal(sheetCards(items, false).length, 4)
+  assert.deepEqual(sheetCards([target({ id: 1, status: 'DRAFT' })], true), [])
 })
 
 const acc = (o: Partial<Account>): Account => ({ platform: 'tiktok', id: 1, name: 'tt', can_publish: true, needs_reconnect: false, mode: 'api',

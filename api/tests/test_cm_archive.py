@@ -1,8 +1,10 @@
-"""cm.chapote.fr : archivage des publications de l'outil (ref « compte/id ») dans le Drive de l'espace,
-infos.json tenu à jour, contes (parties), essai d'écriture du robot, relecture pour une nouvelle tentative,
-recherche des publications par référence, connexion Google Drive (drive.file)."""
+"""cm.chapote.fr : archivage des publications de l'outil (ref « compte/id ») dans le Drive de l'espace, fichiers de
+chaque nature (image, story, diapos, son, vidéo), rattrapage sans doublon, infos.json tenu à jour, contes (parties),
+essai d'écriture du robot, relecture pour une nouvelle tentative, recherche des publications par référence,
+connexion Google Drive (drive.file)."""
 import base64
 import json
+import uuid
 from datetime import timedelta
 from urllib.parse import parse_qs
 
@@ -537,3 +539,254 @@ async def test_connect_drive_when_folder_cannot_be_reshared(pg_session, cmenv, w
         r = await h.post("/api/cm/drive/oauth/exchange", json={"code": "4/abc", "state": state})
         assert r.status_code == 200, r.text
         assert r.json()["connected"] is True
+
+
+async def _file_post(db, u, ig, title, kind, files, ref, when=None, status="SCHEDULED"):
+    """Publication prête, telle que la laisse l'envoi : `files` = [(contenu, type)], un seul fichier principal, ou
+    les diapos d'un carrousel ; aucun pour un texte. Seule une vidéo à référence est en attente d'archivage."""
+    from src.services import cm_service as cm
+
+    def put(data, mime):
+        path = cm.media_dir() / f"{uuid.uuid4().hex}.{cm_archive.media_ext(mime)}"
+        path.write_bytes(data)
+        return str(path)
+
+    size = sum(len(d) for d, _ in files)
+    post = CmPost(owner_user_id=u.id, user_id=u.id, title=title, caption=f"{title} #essai", kind=kind, ref=ref,
+                  video_size=size, received_bytes=size, status="READY",
+                  archive_state="pending" if ref and kind == "video" else None)
+    if kind == "carousel":
+        post.items = [{"name": f"e{i}", "size": len(d), "received": len(d), "path": put(d, m), "mime": m,
+                       "duration": None} for i, (d, m) in enumerate(files)]
+    elif files:
+        (data, mime), = files
+        post.media_path, post.mime_type = put(data, mime), mime
+    db.add(post)
+    await db.flush()
+    db.add(CmTarget(post_id=post.id, platform="instagram", account_id=ig.id, scheduled_at=when or _J1, options={},
+                    status=status))
+    await db.commit()
+    return post
+
+
+JPG, PNG, MP3 = b"\xff\xd8\xff\xe0" + b"j" * 5000, b"\x89PNG\r\n\x1a\n" + b"p" * 7000, b"ID3" + b"m" * 9000
+
+
+def _drive_files(fake, base):
+    return sorted(x[len(base) + 1:] for x in fake.tree() if x.startswith(base + "/") and not x.endswith("/"))
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_every_kind_is_archived_with_its_files(pg_session, cmenv, wdrive, tiktok):
+    """Image, story, carrousel de 3, son et vidéo : chaque fichier avec sa vraie extension, diapos numérotées, octets
+    comptés ; état « ok » seulement quand tout est rangé. Texte : jamais archivé comme fichier."""
+    from src.services import cm_storage
+    u = await _user(pg_session, "a@t.dev")
+    ig = await _ig_routine(pg_session, owner=u)
+    await pg_session.commit()
+    video = mp4_bytes(30_000)
+    image = await _file_post(pg_session, u, ig, "Pochette", "image", [(JPG, "image/jpeg")], "kiwi/i1")
+    story = await _file_post(pg_session, u, ig, "Coulisses", "story", [(PNG, "image/png")], "kiwi/s1")
+    album = await _file_post(pg_session, u, ig, "Album", "carousel",
+                             [(JPG, "image/jpeg"), (PNG, "image/png"), (video, "video/mp4")], "kiwi/c1")
+    son = await _file_post(pg_session, u, ig, "Conte", "audio", [(MP3, "audio/mpeg")], "contes-audio/a1")
+    clip = await _file_post(pg_session, u, ig, "Clip", "video", [(video, "video/mp4")], "kiwi/v1")
+    texte = await _file_post(pg_session, u, ig, "Annonce", "text", [], "kiwi/t1")
+    vide = await _file_post(pg_session, u, ig, "Effacé", "carousel", [(JPG, "image/jpeg"), (JPG, "image/jpeg")],
+                            "kiwi/c0")
+    vide.items = [{**it, "path": None} for it in vide.items]
+    await pg_session.commit()
+    # Sans Drive d'archivage : rien n'est mis en attente.
+    await cm_archive.sync_due(pg_session)
+    await pg_session.refresh(image)
+    assert image.archive_state is None
+    link = await _linked(pg_session, u, wdrive)
+    await pg_session.refresh(clip)
+    cm_archive.retry_now(clip)              # essayée sans Drive : reprise sans attendre 30 min
+    await pg_session.commit()
+    await cm_archive.sync_due(pg_session)
+    root = settings.GDRIVE_ARCHIVE_ROOT_NAME
+    expected = {image: ("kiwi", "Pochette", ["Pochette.jpg"], len(JPG)),
+                story: ("kiwi", "Coulisses", ["Coulisses.png"], len(PNG)),
+                album: ("kiwi", "Album", ["Album — 01.jpg", "Album — 02.png", "Album — 03.mp4"],
+                        len(JPG) + len(PNG) + len(video)),
+                son: ("contes-audio", "Conte", ["Conte.mp3"], len(MP3)),
+                clip: ("kiwi", "Clip", ["Clip.mp4"], len(video))}
+    for post, (compte, title, media, size) in expected.items():
+        await pg_session.refresh(post)
+        base = f"{root}/{compte}/{MOIS1}/{JOUR1} — {title}"
+        assert _drive_files(wdrive, base) == sorted(media + [f"{title}.txt", "infos.json"]), wdrive.tree()
+        assert post.archive_state == "ok" and not cm_archive.keep_media(post), post.archive
+        assert post.archive["bytes"] == size + len(f"{title} #essai".encode())
+        assert wdrive.json_at(f"{base}/infos.json")["id"] == post.ref.split("/")[1]
+    assert wdrive.items[wdrive.find(f"{root}/kiwi/{MOIS1}/{JOUR1} — Pochette/Pochette.jpg")]["content"] == JPG
+    contents = [wdrive.items[wdrive.find(f"{root}/kiwi/{MOIS1}/{JOUR1} — Album/{n}")]["content"]
+                for n in ("Album — 01.jpg", "Album — 02.png", "Album — 03.mp4")]
+    assert contents == [JPG, PNG, video]
+    assert "video_id" not in album.archive
+    assert [(it["ours"], it["bytes"]) for it in album.archive["items"]] == [(True, len(JPG)), (True, len(PNG)),
+                                                                            (True, len(video))]
+    assert "items" not in clip.archive and clip.archive["video_ours"]
+    for post in (texte, vide):
+        await pg_session.refresh(post)
+        assert post.archive_state is None and post.archive is None
+    # Stockage de l'espace : les diapos comptent.
+    total = sum(p.archive["bytes"] for p in expected)
+    assert await cm_storage.link_used(pg_session, link, link.id) == total
+    assert (await cm_storage.status_of(pg_session, None, u.id))["used_bytes"] == total
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_catch_up_twice_keeps_the_same_drive_files(pg_session, cmenv, wdrive, tiktok):
+    """Rattrapage relancé : mêmes ids Drive, aucun doublon, y compris quand l'archive a perdu ses ids (fichiers
+    retrouvés par leur nom)."""
+    u = await _user(pg_session, "a@t.dev")
+    ig = await _ig_routine(pg_session, owner=u)
+    await pg_session.commit()
+    await _linked(pg_session, u, wdrive)
+    album = await _file_post(pg_session, u, ig, "Album", "carousel",
+                             [(JPG, "image/jpeg"), (PNG, "image/png"), (JPG, "image/jpeg")], "kiwi/c2")
+    image = await _file_post(pg_session, u, ig, "Pochette", "image", [(PNG, "image/png")], "kiwi/i2")
+    await cm_archive.sync_due(pg_session)
+    for p in (album, image):
+        await pg_session.refresh(p)
+    def ids(p):
+        return p.archive.get("video_id"), [it["id"] for it in p.archive.get("items") or []]
+    first = {p.id: ids(p) for p in (album, image)}
+    assert len(first[album.id][1]) == 3 and first[image.id][0]
+    n = len(wdrive.items)
+    # Nouveau passage après un changement de cible : rien n'est renvoyé.
+    t = (await pg_session.execute(select(CmTarget).where(CmTarget.post_id == album.id))).scalar_one()
+    t.updated_at = utcnow() + timedelta(seconds=5)
+    await pg_session.commit()
+    await cm_archive.sync_due(pg_session)
+    # Archive sans ses ids (passage interrompu) : fichiers retrouvés par leur nom.
+    for p in (album, image):
+        await pg_session.refresh(p)
+        p.archive = {k: v for k, v in p.archive.items() if k not in ("video_id", "video_ours", "items")}
+        cm_archive.retry_now(p)
+    await pg_session.commit()
+    await cm_archive.sync_due(pg_session)
+    for p in (album, image):
+        await pg_session.refresh(p)
+        assert p.archive_state == "ok"
+        assert ids(p) == first[p.id]
+    assert len(wdrive.items) == n
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_cleanup_keeps_slides_until_archived(pg_session, cmenv, wdrive, tiktok, monkeypatch):
+    """Carrousel publié sans référence : adopté par le ménage, diapos gardées sur le serveur tant qu'une n'est pas
+    rangée (7 jours au plus) ; une erreur au milieu garde les diapos déjà rangées, sans doublon ensuite."""
+    u = await _user(pg_session, "a@t.dev")
+    ig = await _ig_routine(pg_session, owner=u)
+    await pg_session.commit()
+    await _linked(pg_session, u, wdrive)
+    album = await _file_post(pg_session, u, ig, "Album", "carousel",
+                             [(JPG, "image/jpeg"), (PNG, "image/png"), (JPG, "image/jpeg")], None,
+                             status="PUBLISHED")
+    paths = [it["path"] for it in album.items]
+    await cm_jobs.cleanup(pg_session)
+    await pg_session.refresh(album)
+    assert album.archive_state == "pending" and album.archive["compte"] == "@ghosthands.music"
+    assert [it["path"] for it in album.items] == paths
+    put_file, calls = gd.put_file, []
+
+    async def second_fails(*args, **kwargs):
+        calls.append(args[2])
+        if len(calls) == 2:
+            raise httpx.ConnectError("réseau coupé")
+        return await put_file(*args, **kwargs)
+    monkeypatch.setattr(gd, "put_file", second_fails)
+    await cm_archive.sync_due(pg_session)
+    await pg_session.refresh(album)
+    assert album.archive_state == "error"
+    assert [bool(it.get("id")) for it in album.archive["items"]] == [True, False, False]
+    kept = album.archive["items"][0]["id"]
+    await cm_jobs.cleanup(pg_session)
+    await pg_session.refresh(album)
+    assert [it["path"] for it in album.items] == paths and cm_archive.keep_media(album)
+    # Au-delà de 7 jours, plus rien n'est gardé.
+    since = album.archive["kept_since"]
+    album.archive = {**album.archive, "kept_since": (utcnow() - timedelta(days=8)).isoformat() + "Z"}
+    album.created_at = utcnow() - timedelta(days=8)
+    assert not cm_archive.keep_media(album)
+    album.archive, album.created_at = {**album.archive, "kept_since": since}, utcnow()
+    album.archive_synced_at = utcnow() - timedelta(hours=1)
+    await pg_session.commit()
+    await cm_archive.sync_due(pg_session)
+    await pg_session.refresh(album)
+    assert album.archive_state == "ok" and album.archive["items"][0]["id"] == kept
+    base = f"{settings.GDRIVE_ARCHIVE_ROOT_NAME}/@ghosthands.music/{MOIS1}/{JOUR1} — Album"
+    assert _drive_files(wdrive, base) == ["Album — 01.jpg", "Album — 02.png", "Album — 03.jpg", "Album.txt",
+                                          "infos.json"]
+    await cm_jobs.cleanup(pg_session)
+    await pg_session.refresh(album)
+    assert [it["path"] for it in album.items] == [None, None, None]
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_slide_gone_between_passes_stays_missing(pg_session, cmenv, wdrive, tiktok):
+    """Diapo effacée du serveur alors que la base garde son chemin : les autres sont rangées, elle reste dans les
+    manquantes et l'erreur dit qu'elle n'est plus sur le serveur (pas « Drive injoignable »)."""
+    import os
+    u = await _user(pg_session, "a@t.dev")
+    ig = await _ig_routine(pg_session, owner=u)
+    await pg_session.commit()
+    await _linked(pg_session, u, wdrive)
+    album = await _file_post(pg_session, u, ig, "Album", "carousel",
+                             [(JPG, "image/jpeg"), (PNG, "image/png"), (JPG, "image/jpeg")], "kiwi/c3")
+    os.unlink(album.items[1]["path"])
+    await cm_archive.sync_due(pg_session)
+    await pg_session.refresh(album)
+    assert [bool(it.get("id")) for it in album.archive["items"]] == [True, False, True]
+    assert album.archive_state == "error"
+    assert "n'est plus sur le serveur" in album.archive["error"] and "injoignable" not in album.archive["error"]
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_adopt_due_reads_only_what_adopt_takes(pg_session, cmenv, wdrive, tiktok, monkeypatch):
+    """La requête de `_adopt_due` et `adopt` disent la même chose : chaque publication lue est mise en attente, un
+    passage suivant ne relit rien, et aucune publication écartée par la requête n'aurait été prise par `adopt`
+    (sinon une candidate refusée reviendrait à chaque passage et prendrait la place des autres)."""
+    u = await _user(pg_session, "a@t.dev")
+    ig = await _ig_routine(pg_session, owner=u)
+    await pg_session.commit()
+    await _linked(pg_session, u, wdrive)
+    monkeypatch.setattr(cm_archive, "ADOPT_BATCH", 1)
+    taken = [await _file_post(pg_session, u, ig, "Pochette", "image", [(JPG, "image/jpeg")], "kiwi/i9"),
+             await _file_post(pg_session, u, ig, "Publiée", "video", [(mp4_bytes(3000), "video/mp4")], None,
+                              status="PUBLISHED"),
+             await _file_post(pg_session, u, ig, "Album", "carousel", [(JPG, "image/jpeg")], "kiwi/c9")]
+    left = [await _file_post(pg_session, u, ig, "À venir", "video", [(mp4_bytes(3000), "video/mp4")], None),
+            await _file_post(pg_session, u, ig, "Annonce", "text", [], "kiwi/t9"),
+            await _file_post(pg_session, u, ig, "Annulée", "image", [(PNG, "image/png")], "kiwi/i8",
+                             status="CANCELLED")]
+    effaces = await _file_post(pg_session, u, ig, "Effacé", "carousel", [(JPG, "image/jpeg")] * 2, "kiwi/c8")
+    effaces.items = [{**effaces.items[0], "path": None}, {**effaces.items[1], "path": ""}]
+    vide = await _file_post(pg_session, u, ig, "Vide", "image", [(JPG, "image/jpeg")], "kiwi/i7")
+    vide.media_path = ""
+    arrete = await _file_post(pg_session, u, ig, "Arrêtée", "image", [(JPG, "image/jpeg")], "kiwi/i6")
+    arrete.status = "CANCELLED"
+    await pg_session.commit()
+    left += [effaces, vide, arrete]
+    adopt, seen = cm_archive.adopt, []
+
+    async def recording(db, post, targets):
+        took = await adopt(db, post, targets)
+        seen.append((post.id, took))
+        return took
+    monkeypatch.setattr(cm_archive, "adopt", recording)
+    for _ in range(len(taken) + 2):
+        await cm_archive._adopt_due(pg_session)
+    assert seen == [(p.id, True) for p in taken]
+    for post in left:
+        await pg_session.refresh(post)
+        targets = (await pg_session.execute(select(CmTarget).where(CmTarget.post_id == post.id))).scalars().all()
+        assert post.archive_state is None and await adopt(pg_session, post, targets) is False, post.title
+    await pg_session.rollback()

@@ -3,6 +3,8 @@ la plateforme du bloc, dans une nouvelle publication créée par `cm_post_ready`
 une vidéo de la bibliothèque (`source=asset`) ou un texte (`source=text`), ou ajoutée par `cm_posts.add_targets` à une
 publication existante (`source=post`, règles de POST /posts/{id}/targets) ; `source=url` : `content_publish_url`.
 
+- Publication d'une vidéo de la bibliothèque : miniature en base lancée en tâche de fond après sa création, sans
+  l'attendre.
 - Options de la cible : `options_from_params`, restreintes par `unattended_options` (TikTok : brouillon seulement).
 - `when` : `draft` (brouillon à valider, page Brouillons, à l'heure du prochain créneau libre), `next_slot`, `delay`
   (`delay_minutes`), `at` (`scheduled_at`). Une cible ajoutée suit l'état de sa publication : en brouillon si elle
@@ -32,7 +34,7 @@ from sqlalchemy import select
 from src.core.time import utcnow
 from src.models.cm import POST_CANCELLED, POST_KIND_TEXT, POST_KIND_VIDEO, T_CANCELLED, CmPost, CmTarget
 from src.models.cm_chain import CmChainProduced, CmChainStep
-from src.services import cm_access, cm_post_ready, cm_posts, platforms
+from src.services import cm_access, cm_post_preview, cm_post_ready, cm_posts, platforms
 from src.services import cm_bricks as b
 from src.services import cm_service as cm
 from src.services.bricks._platform_made import options_from_params
@@ -294,6 +296,7 @@ async def run(ctx: b.RunContext, params: dict) -> b.Outcome:
             post, targets = await cm_post_ready.create_from_library(
                 ctx.db, ctx.tenant, ctx.owner, plan.asset, plan.title, checked.caption, plan.planned, ref=plan.ref,
                 draft=checked.draft)
+            cm_post_preview.refresh_later(getattr(ctx.db, "bind", None), post.id)    # couverture du dossier Drive
         else:
             post, targets = await cm_post_ready.create_text(ctx.db, ctx.tenant, ctx.owner, plan.title,
                                                             checked.caption, plan.planned, ref=plan.ref,

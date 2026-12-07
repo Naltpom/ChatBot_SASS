@@ -22,7 +22,7 @@ from src.core.time import utcnow
 from src.i18n import tr, trf
 from src.models.cm_chain import CmChainProduced, CmChainRule, CmChainRuleVersion, CmChainRun, CmChainStep
 from src.models.user import User
-from src.services import cm_bricks, cm_chain, cm_push, cm_tenant, memberships
+from src.services import cm_bricks, cm_chain, cm_chain_limits, cm_push, cm_tenant, memberships
 from src.services.bricks import chain as chain_bricks
 from src.services.cm_bricks import Emitted, Outcome, Reason, RunContext
 from src.services.cm_chain_journal import TRUNCATED, bounded, redact
@@ -180,7 +180,10 @@ async def count_run(db, rule: CmChainRule, status: str, run_id: int) -> None:
     elif status == "failed":
         n = (await db.execute(update(CmChainRule).where(CmChainRule.id == rule_id)
                               .values(failures_in_row=CmChainRule.failures_in_row + 1, **keep)
-                              .returning(CmChainRule.failures_in_row))).scalar_one()
+                              .returning(CmChainRule.failures_in_row))).scalar()
+        if n is None:                        # règle supprimée pendant l'exécution : plus rien à compter ni à arrêter
+            await db.commit()
+            return
         if n >= MAX_FAILURES:
             stopped = (await db.execute(update(CmChainRule).where(CmChainRule.id == rule_id,
                                                                   CmChainRule.status == "active")
@@ -374,11 +377,12 @@ async def _definition(db, rule: CmChainRule, version: int) -> dict:
 
 async def _prepare(db, run: CmChainRun, catalog: Bricks, opened_of: OpenedOf, fresh: bool,
                    deadline: Optional[float]):
-    """(règle, définition, contexte, briques ouvertes) ; None si l'exécution vient d'être close (règle arrêtée,
-    brique manquante, accès retiré)."""
-    rule = await db.get(CmChainRule, run.rule_id, populate_existing=True)
+    """(règle, définition, contexte, briques ouvertes) ; None si l'exécution vient d'être close (règle arrêtée ou
+    supprimée, brique manquante, accès retiré)."""
+    rule = await db.get(CmChainRule, run.rule_id, populate_existing=True) if run.rule_id is not None else None
     if rule is None or not rule.enabled or rule.status != "active":
-        await _finish(db, run, "cancelled", None)
+        # Réservée puis règle supprimée : elle était comptée, elle le reste (cm_chain_limits).
+        await _finish(db, run, "cancelled", cm_chain_limits.RULE_DELETED if rule is None else None)
         return None
     if fresh:
         run.rule_version = rule.version

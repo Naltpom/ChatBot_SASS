@@ -3,7 +3,7 @@
 // bord = une tuile par rubrique avec son état : diffusion par plateforme (/admin/diffusion), niveaux des notifications (/admin/notifications), textes légaux
 // (/admin/legal), nouveautés de « Quoi de neuf » (/admin/nouveautes), utilisateurs et fonctionnalités, liste d'attente comprise (/admin/utilisateurs), carnet des
 // user stories (/admin/user-stories), fonctionnalités par plateforme (/admin/fonctionnalites), feuille de route des
-// réseaux de la page publique /vision (/admin/vision). L'accès est vérifié par l'API (second facteur exigé, re-vérification : ./shared.tsx).
+// réseaux de la page publique /vision (/admin/vision), briques et plans de Chain Maker (/admin/chain). L'accès est vérifié par l'API (second facteur exigé, re-vérification : ./shared.tsx).
 // Le plan de lancement (/promo) n'est pas de l'administration : il n'est pas ici.
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
 import { Link, Outlet, useLocation } from 'react-router-dom'
@@ -18,7 +18,7 @@ import { ACCES_META, AUDIT_TIKTOK, compteEtats } from '../../core/fonctionnalite
 import { APPS } from '../../core/apps.ts'
 
 /** Sous-onglets d'une rubrique (pas des éditeurs) : les onglets des rubriques restent au-dessus. */
-const TAB_PAGES = ['/admin/utilisateurs/attente']
+const TAB_PAGES = ['/admin/utilisateurs/attente', '/admin/chain/plans']
 
 /** Page des superadmins seulement ; les autres voient « Page introuvable », comme pour une adresse inconnue.
  *  Les éditeurs (/admin/<rubrique>/<élément>) prennent toute la place : pas d'onglets au-dessus. */
@@ -137,6 +137,9 @@ export function AdminHome() {
           </Tile>
           <Tile to="/admin/automates">
             <span className="small muted">{t('Les modèles de Chain Maker par métier, disponibles ou en attente d’une brique.')}</span>
+          </Tile>
+          <Tile to="/admin/chain">
+            <span className="small muted">{t('Les briques de Chain Maker (coupure pour tous ou par personne) et les plans : briques permises, limites, titulaires.')}</span>
           </Tile>
           <Tile to="/admin/fonctionnalites" metric={compteEtats().obtenu_fait} unit={t('cases 🟢')}>
             <span className="row" style={{ gap: 6 }}>

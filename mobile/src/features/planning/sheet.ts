@@ -70,6 +70,12 @@ export function postItems(post: Post, calendar: CalendarItem[]): CalendarItem[] 
   return out.sort((a, b) => a.at.localeCompare(b.at))
 }
 
+/** Cartes de plateforme de la fiche. Brouillon : ses cibles DRAFT sont dans le panneau du brouillon ; celles déjà
+ *  programmées ou publiées (brouillon partiel) gardent leur carte. */
+export function sheetCards(items: CalendarItem[], draft: boolean): CalendarItem[] {
+  return draft ? items.filter(i => !(i.kind === 'target' && i.status === 'DRAFT')) : items
+}
+
 /** Carte ouverte au départ : l'échec s'il y en a un, sinon la seule carte. */
 export function initialOpen(items: CalendarItem[]): string | null {
   const f = items.find(i => i.kind === 'target' && i.status === 'FAILED') || (items.length === 1 ? items[0] : null)

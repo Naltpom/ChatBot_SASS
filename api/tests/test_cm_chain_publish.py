@@ -1,7 +1,7 @@
 """Publication par une automatisation (`content.post.publish`, services/bricks/content_publish.py) : catalogue,
 vidéo de la bibliothèque ou texte, refus du service et des adaptateurs, options identiques au Composer, Drive, limite
 par 24 h, brouillon puis programmation, compte d'une autre plateforme ou retiré, TikTok direct, essai sur 7 jours,
-anti-boucle, webhook en mode jeton, étape rejouée. Vraie base jetable ; catalogue réel."""
+anti-boucle, webhook en mode jeton, étape rejouée, miniature en tâche de fond. Vraie base jetable ; catalogue réel."""
 import httpx
 import pytest
 from fastapi import HTTPException
@@ -315,3 +315,36 @@ async def test_ca19_token_webhook_refused_on_a_publishing_rule(env):
     with pytest.raises(HTTPException) as e:
         await cm_chain_hooks.create(env, space.tenant, rule.id, "token")
     assert (e.value.status_code, e.value.detail["code"]) == (422, "signed_required")
+
+
+async def test_library_video_gets_its_preview_from_the_drive_cover(env, monkeypatch):
+    """Vidéo de la bibliothèque publiée par l'étape : miniature faite en tâche de fond depuis l'image de son
+    dossier, sans que l'étape l'attende."""
+    import asyncio
+    import io
+
+    from PIL import Image
+
+    from src.models.cm_post_preview import CmPostPreview
+    from src.services import background
+    from src.services import gdrive_service as gd
+
+    space = await _Space().make(env)
+    space.asset.cover_file_id = "cov"
+    await env.commit()
+    buf = io.BytesIO()
+    Image.new("RGB", (720, 1280), (10, 20, 200)).save(buf, "JPEG")
+
+    async def download(file_id, dest, max_bytes):
+        assert file_id == "cov"
+        with open(dest, "wb") as f:
+            f.write(buf.getvalue())
+        return buf.tell()
+    monkeypatch.setattr(gd, "is_enabled", lambda: True)
+    monkeypatch.setattr(gd, "download", download)
+    out = await _run(space, space.video())
+    assert out.status == "ok", out
+    while background._background_tasks:
+        await asyncio.gather(*list(background._background_tasks), return_exceptions=True)
+    row = await env.get(CmPostPreview, out.output["post.id"])
+    assert row.source == "cover" and (row.width, row.height) == (480, 853)

@@ -1,28 +1,63 @@
-// Téléchargement d'une vidéo ou d'une miniature dans l'app (Nathan, 30/11/2026) : avant, le lien signé partait dans
-// Chrome. Le fichier est téléchargé dans le cache de l'app (nom donné par le serveur : cm-<id>-video.mp4,
-// cm-<id>-miniature.jpg), enregistré dans la Galerie, puis proposé au partage (Instagram, WhatsApp…).
+// Enregistrement d'un fichier de publication sur le téléphone : téléchargé dans le cache de l'app, puis rangé dans la
+// Galerie (Musique pour un son sous Android) ou, pour un son sur iPhone, proposé par la feuille de partage ; la copie du
+// cache est effacée une fois rangée.
 // Android 13 et plus : aucune permission pour enregistrer ses propres fichiers ; avant : « écriture » seulement. Jamais
 // READ_MEDIA_IMAGES / READ_MEDIA_VIDEO (app.json : granularPermissions vide), que Google Play réserve aux galeries.
 import { Directory, File, Paths } from 'expo-file-system'
 import * as MediaLibrary from 'expo-media-library/legacy'
 import * as Sharing from 'expo-sharing'
+import { Linking } from 'react-native'
+import type { SaveTarget } from './download-logic'
 
-export type Saved = { uri: string; gallery: boolean }
-
-/** Télécharge `url` dans l'app puis l'enregistre dans la Galerie. `gallery` faux : refusé, le fichier reste partageable. */
-export async function saveToGallery(url: string): Promise<Saved> {
+const cacheDir = () => {
   const dir = new Directory(Paths.cache, 'telechargements')
   if (!dir.exists) dir.create({ intermediates: true, idempotent: true })
-  const file = await File.downloadFileAsync(url, dir, { idempotent: true })
-  const perm = await MediaLibrary.requestPermissionsAsync(true)
-  if (!perm.granted) return { uri: file.uri, gallery: false }
-  await MediaLibrary.saveToLibraryAsync(file.uri)
-  return { uri: file.uri, gallery: true }
+  return dir
 }
 
-export const canShare = () => Sharing.isAvailableAsync().catch(() => false)
-
-/** Feuille de partage du système avec le fichier téléchargé. */
-export async function shareFile(uri: string, mimeType: string, title: string) {
-  await Sharing.shareAsync(uri, { mimeType, dialogTitle: title })
+/** Accès à la Galerie, demandé seulement s'il manque. À appeler au premier plan : la demande a besoin de l'écran de
+ *  l'app, et échoue si elle part pendant que la personne est dans une autre app. */
+export async function galleryAccess(): Promise<boolean> {
+  const now = await MediaLibrary.getPermissionsAsync(true)
+  if (now.granted) return true
+  if (!now.canAskAgain) return false
+  return (await MediaLibrary.requestPermissionsAsync(true)).granted
 }
+
+/** Télécharge `url` dans le cache de l'app et rend son adresse locale. `name` null : nom donné par le serveur.
+ *  Avec un nom, tâche de téléchargement : sur iPhone, session d'arrière-plan qui continue quand l'app est quittée. */
+export async function downloadFile(url: string, name: string | null, headers?: Record<string, string>): Promise<string> {
+  const dir = cacheDir()
+  if (!name) return (await File.downloadFileAsync(url, dir, { idempotent: true, headers })).uri
+  const dest = new File(dir, name)
+  if (dest.exists) dest.delete()
+  const task = File.createDownloadTask(url, dest, { headers, sessionType: 'background' })
+  try {
+    const file = await task.downloadAsync()
+    if (!file) throw new Error('download paused')
+    return file.uri
+  } finally {
+    task.release()
+  }
+}
+
+/** Range le fichier téléchargé : Galerie, ou feuille de partage (son sur iPhone, au premier plan). */
+export async function storeFile(uri: string, target: SaveTarget, mimeType: string | null, title: string): Promise<void> {
+  if (target === 'share') await Sharing.shareAsync(uri, { mimeType: mimeType ?? undefined, dialogTitle: title })
+  else await MediaLibrary.saveToLibraryAsync(uri)
+  removeLocal(uri)
+}
+
+export function localExists(uri: string): boolean {
+  try { return new File(uri).exists } catch { return false }
+}
+
+/** Efface une copie du cache ; sans effet si elle n'y est plus. */
+export function removeLocal(uri: string): void {
+  try {
+    const f = new File(uri)
+    if (f.exists) f.delete()
+  } catch { /* cache vidé par le système entre-temps */ }
+}
+
+export const openSettings = () => { Linking.openSettings().catch(() => {}) }

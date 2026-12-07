@@ -1,29 +1,34 @@
-"""Fonctionnalités par utilisateur (Administration → Utilisateurs, user story #30).
+"""Fonctionnalités par utilisateur (Administration → Utilisateurs).
 
 Une seule question pour tout le code : `has(db, user, key)` — cette personne a-t-elle cette fonctionnalité ?
-Ordre de décision (aucune variable du serveur : tout se règle dans la page) :
+Ordre de décision (aucune variable du serveur : tout se règle dans l'administration) :
 1. exception de la personne (`cm_user_features`, source « user ») ;
-2. (plus tard : son abonnement — un plan sera un ensemble de fonctionnalités, inséré ici) ;
-3. réglage global de la page (`cm_feature_defaults`, source « default ») ;
-4. règle automatique du registre (source « auto ») : équipe Chapote, superadmins…
+2. réglage global « désactivée » (`cm_feature_defaults`, source « default ») : un plan ne rouvre pas une coupure ;
+3. plan de la personne, pour les clés `brick.*` seulement (`cm_user_plans`, source « plan ») : permise si le plan la
+   cite, fermée sinon ;
+4. réglage global « activée » (source « default ») ;
+5. règle automatique du registre (source « auto ») : équipe Chapote, superadmins…
 
 Ajouter une fonctionnalité : une entrée dans REGISTRY, puis `await cm_features.has(db, user, "<clé>")` là où elle
 s'applique. La page de l'administration la montre aussitôt (GET /api/cm/admin/features).
 
 Fonctionnalités dynamiques : un module déclare par `source(fn)` une fonction relue à chaque appel qui rend ses
 fonctionnalités par clé (briques de Chain : `brick.<clé>`, enregistrées par cm_bricks). Elles restent hors de
-REGISTRY : l'administration les liste à part, et elles ne se règlent que globalement (pas d'exception par personne).
+REGISTRY : l'administration les liste à part ; elles ont un réglage global et des exceptions par personne.
+
+Le plan d'une personne est lu une fois par `cache` (`user_plan`), partagé avec `cm_plans.plan_of` et `limit_of`.
 """
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Callable, Iterable, Mapping, Optional
+from typing import Callable, Collection, Iterable, Mapping, Optional
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.time import utcnow
 from src.models.cm_admin import CmFeatureDefault, CmUserFeature
+from src.models.cm_plans import CmPlan, CmUserPlan
 
 
 def _cm_admin(user) -> bool:
@@ -114,6 +119,16 @@ class UnknownFeature(Exception):
     pass
 
 
+@dataclass(frozen=True)
+class UserPlan:
+    """Plan d'une personne, copié de la base : gardé dans un cache de requête, il survit aux commits."""
+    id: int
+    code: str
+    label: str
+    features: frozenset[str]
+    limits: Mapping[str, Optional[int]]
+
+
 def source(fn: Callable[[], Mapping[str, Feature]]) -> Callable[[], Mapping[str, Feature]]:
     _SOURCES.append(fn)
     return fn
@@ -150,12 +165,32 @@ async def overrides(db: AsyncSession, user_ids: Iterable[int]) -> dict[int, dict
     return out
 
 
-def decide(f: Feature, user, override: Optional[CmUserFeature], default: Optional[bool]) -> dict:
-    """État d'une fonctionnalité pour une personne : {on, source, override, note}."""
+async def user_plan(db: AsyncSession, user_id: int, cache: Optional[dict] = None) -> Optional[UserPlan]:
+    """Plan de la personne `user_id`, ou None ; lu une seule fois par `cache`."""
+    ck = ("plan", user_id)
+    if cache is not None and ck in cache:
+        return cache[ck]
+    row = (await db.execute(select(CmPlan).join(CmUserPlan, CmUserPlan.plan_id == CmPlan.id)
+                            .where(CmUserPlan.user_id == user_id))).scalar_one_or_none()
+    plan = None if row is None else UserPlan(id=row.id, code=row.code, label=row.label,
+                                             features=frozenset(row.features or ()), limits=dict(row.limits or {}))
+    if cache is not None:
+        cache[ck] = plan
+    return plan
+
+
+def decide(f: Feature, user, override: Optional[CmUserFeature], default: Optional[bool],
+           plan: Optional[Collection[str]] = None) -> dict:
+    """État d'une fonctionnalité pour une personne : {on, source, override, note}. `plan` : clés permises par le plan
+    de la personne (None : sans plan)."""
     ov = None if override is None else bool(override.enabled)
     note = None if override is None else override.note
     if ov is not None:
         return {"on": ov, "source": "user", "override": ov, "note": note}
+    if default is False:
+        return {"on": False, "source": "default", "override": None, "note": None}
+    if plan is not None and f.key.startswith(BRICK_PREFIX):
+        return {"on": f.key in plan, "source": "plan", "override": None, "note": None}
     if default is not None:
         return {"on": bool(default), "source": "default", "override": None, "note": None}
     return {"on": bool(user is not None and f.auto(user)), "source": "auto", "override": None, "note": None}
@@ -172,14 +207,19 @@ async def has(db: AsyncSession, user, key: str, cache: Optional[dict] = None) ->
         return cache[ck]
     from src.services import memberships
     await memberships.load(db, user)                     # règles automatiques (admin de cm, équipe)
+    uid = getattr(user, "id", None)
     ov = None
-    if getattr(user, "id", None) is not None:
-        ov = await db.get(CmUserFeature, (user.id, key))
+    if uid is not None:
+        ov = await db.get(CmUserFeature, (uid, key))
     d = None
+    plan = None
     if ov is None:
         row = await db.get(CmFeatureDefault, key)
         d = None if row is None else bool(row.enabled)
-    ok = decide(f, user, ov, d)["on"]
+        if d is not False and uid is not None and key.startswith(BRICK_PREFIX):
+            found = await user_plan(db, uid, cache)
+            plan = None if found is None else found.features
+    ok = decide(f, user, ov, d, plan)["on"]
     if cache is not None:
         cache[ck] = ok
     return ok
@@ -230,9 +270,10 @@ _KEEP = object()
 
 async def set_user(db: AsyncSession, user_id: int, key: str, enabled: Optional[bool], note=_KEEP,
                    by_id: Optional[int] = None) -> None:
-    """Exception d'une personne, pour une clé de REGISTRY seulement ; `note` absente (_KEEP) : la note existante est
-    gardée."""
-    if key not in BY_KEY:
+    """Exception d'une personne, pour une clé de REGISTRY ou une clé `brick.*` connue ; `note` absente (_KEEP) : la
+    note existante est gardée."""
+    get(key)
+    if not _kept(key):
         raise UnknownFeature(key)
     row = await db.get(CmUserFeature, (user_id, key))
     if note is _KEEP:

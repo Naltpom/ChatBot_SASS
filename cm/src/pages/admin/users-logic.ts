@@ -25,30 +25,6 @@ export const featureLabel = (f: Pick<AdminFeature, 'key' | 'label' | 'label_en'>
 export const featureDescription = (f: Pick<AdminFeature, 'description' | 'description_en'>, lang: string): string =>
   (lang === 'en' && f.description_en) || f.description
 
-/** Nom d'un groupe de briques (fournisseur), à passer à t() ; un fournisseur sans libellé garde son identifiant. */
-export const BRICK_GROUP_LABEL: Record<string, string> = {
-  content: 'Content : publications et vidéos',
-  community: 'Community : commentaires et messages',
-  account: 'Comptes : abonnés et connexion',
-  storage: 'Stockage : Drive',
-  library: 'Bibliothèque : nouvelles vidéos des dossiers',
-  webhook: 'Webhooks : appels d’URL',
-}
-export const brickGroupLabel = (group: string): string => BRICK_GROUP_LABEL[group] ?? group
-
-/** Briques groupées par fournisseur (`group`, sinon le fournisseur lu dans `brick.<fournisseur>.…`), dans l'ordre de
- *  l'API. */
-export function brickGroups(bricks: AdminFeature[]): { group: string; items: AdminFeature[] }[] {
-  const out: { group: string; items: AdminFeature[] }[] = []
-  for (const f of bricks) {
-    const group = f.group || f.key.split('.')[1] || f.key
-    const found = out.find(g => g.group === group)
-    if (found) found.items.push(f)
-    else out.push({ group, items: [f] })
-  }
-  return out
-}
-
 export const SOURCE_LABEL: Record<FeatureSource, string> = {
   user: 'Exception', default: 'Réglage global', auto: 'Automatique',
 }

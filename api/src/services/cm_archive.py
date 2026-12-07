@@ -1,15 +1,22 @@
-"""cm.chapote.fr : archivage des publications de l'outil (ref « compte/id ») dans le Drive de l'espace.
+"""cm.chapote.fr : archivage des publications dans le Drive de l'espace : celles de l'outil (ref « compte/id »),
+et celles envoyées sans référence une fois publiées (`adopt`).
 
-Arborescence (la même que celle rangée jusqu'ici par le PC) :
-  <compte>/<AAAA-MM>/<AAAA-MM-JJ HHhMM — Titre>/  « Titre.mp4 », « Titre.txt » (légende), couverture.jpg, infos.json
+Arborescence :
+  <compte>/<AAAA-MM>/<AAAA-MM-JJ HHhMM — Titre>/  « Titre.<ext> » (vidéo, image, story ou son : mp4, mov, jpg, png,
+                                                  webp, mp3, m4a), diapos d'un carrousel « Titre — 01.<ext> »…,
+                                                  « Titre.txt » (légende), couverture.jpg, infos.json
   contes/<KHM-NNN — Titre>/                       « Titre — partie N.mp4 » (…txt, couverture — partie N.jpg), infos.json « parties »
+
+`archive.video_id` est le fichier principal, quelle que soit sa nature ; `archive.items` les diapos dans l'ordre,
+[{id, ours, bytes}] (`ours` : créé par cm, donc compté dans le stockage et supprimable par la conservation). Une
+publication texte, sondage, texte long ou fil n'a que sa légende et infos.json.
 
 Où écrire, dans l'ordre :
   1. le dossier du compte déjà relié à cm (nom du dossier = <compte>), si le robot peut y déposer des fichiers
      (`CmSource.can_upload`, essai réel : Google le refuse en général à un compte de service hors Drive partagé) ;
   2. sinon le Drive connecté par l'utilisateur (`CmDriveLink`, droit « drive.file » : cm ne voit que ce qu'il crée),
      dans « cm.chapote.fr (archives) » / <compte> / … ; ce dossier est partagé en lecture avec le robot et relié
-     à la bibliothèque, ce qui permet aussi de relire la vidéo pour une nouvelle tentative.
+     à la bibliothèque, ce qui permet aussi de relire le fichier pour une nouvelle tentative.
 
 infos.json est réécrit à chaque changement de statut d'une cible (liens compris). Ces dossiers ne donnent jamais
 de brouillon « à valider » (infos.json porte compte + id : voir cm_library.classify). Aucun jeton n'est loggé.
@@ -18,6 +25,7 @@ import asyncio
 import hashlib
 import json
 import logging
+import os
 import time
 from datetime import datetime, timedelta
 from typing import Optional
@@ -25,7 +33,8 @@ from urllib.parse import urlencode
 from zoneinfo import ZoneInfo
 
 import httpx
-from sqlalchemy import exists, or_, select, update
+from sqlalchemy import cast, exists, func, literal, or_, select, update
+from sqlalchemy.dialects.postgresql import JSONB, JSONPATH
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.config import settings
@@ -33,12 +42,13 @@ from src.core.database import AsyncSessionLocal
 from src.core.time import utcnow
 from src.models.cm import (
     POST_CANCELLED,
-    POST_KIND_VIDEO,
+    POST_KIND_CAROUSEL,
     POST_RECEIVING,
     T_CANCELLED,
     T_FAILED,
     T_INBOX,
     T_PUBLISHED,
+    TEXT_POST_KINDS,
     CmDriveLink,
     CmPost,
     CmSource,
@@ -55,9 +65,10 @@ OAUTH_SCOPE = "https://www.googleapis.com/auth/drive.file"
 AUTHORIZE_URL = "https://accounts.google.com/o/oauth2/v2/auth"
 TZ = ZoneInfo("Europe/Paris")
 SYNC_BATCH = 5
+ADOPT_BATCH = 20
 RETRY_AFTER = timedelta(minutes=30)
 POST_TIMEOUT = timedelta(minutes=25)          # au-delà, la publication est reprise au passage suivant
-KEEP_UNARCHIVED_MEDIA = timedelta(days=7)    # vidéo gardée au plus 7 j en attendant l'archivage
+KEEP_UNARCHIVED_MEDIA = timedelta(days=7)    # fichiers gardés au plus 7 j en attendant l'archivage
 PROBE_EVERY = 3600
 CONTES = "contes"
 REVOKED_MESSAGE = "Google Drive déconnecté : reconnectez-le."
@@ -329,18 +340,53 @@ async def _compte_for(db: AsyncSession, post: CmPost, targets: list[CmTarget]) -
     return "Chapote"
 
 
+def _item_paths(post: CmPost) -> list[Optional[str]]:
+    """Chemin sur le serveur de chaque diapo, dans l'ordre des diapos (None : déjà effacée)."""
+    return [(it.get("path") or None) if isinstance(it, dict) else None for it in (post.items or [])]
+
+
+def _has_main(post: CmPost) -> bool:
+    """Fichier principal attendu (vidéo, image, story, son) ; un carrousel n'a que ses diapos."""
+    return post.kind not in TEXT_POST_KINDS and post.kind != POST_KIND_CAROUSEL
+
+
+def _has_files(post: CmPost) -> bool:
+    """Un fichier de la publication est encore sur le serveur."""
+    return post.kind not in TEXT_POST_KINDS and bool(post.media_path or any(_item_paths(post)))
+
+
+def _archived_items(a: dict) -> list[dict]:
+    return [it if isinstance(it, dict) else {} for it in (a.get("items") or [])]
+
+
+def _unarchived(post: CmPost) -> bool:
+    """Un fichier encore sur le serveur n'est pas rangé dans le Drive."""
+    a = post.archive or {}
+    if post.media_path and not a.get("video_id"):
+        return True
+    done = _archived_items(a)
+    return any(p and not (i < len(done) and done[i].get("id")) for i, p in enumerate(_item_paths(post)))
+
+
 async def adopt(db: AsyncSession, post: CmPost, targets: list[CmTarget]) -> bool:
-    """Vidéo publiée sans référence (app, API sans `ref`) : archivée elle aussi dans le Drive de l'espace, pour
-    rester téléchargeable une fois effacée du serveur (avant : effacée après publication, « 404 » dans l'app).
-    Seulement si l'espace a un Drive d'archivage. True : mise en attente d'archivage (vidéo gardée 7 j au plus)."""
-    if post.ref or post.archive_state or post.kind != POST_KIND_VIDEO or not post.media_path:
+    """Publication dont les fichiers sont encore sur le serveur sans être en attente d'archivage : archivée dans
+    le Drive de l'espace, pour rester téléchargeable une fois effacée du serveur. Sans référence (app, API sans
+    `ref`) : une fois publiée, dans le dossier de compte retenu par `_compte_for`. Avec référence (image, carrousel,
+    story, son : pas mis en attente à leur création) : dès qu'une cible n'est pas annulée, jamais pour une vidéo de
+    la bibliothèque (déjà dans le Drive). Seulement si l'espace a un Drive d'archivage. True : mise en attente
+    d'archivage (fichiers gardés 7 j au plus)."""
+    if post.archive_state or post.status in (POST_CANCELLED, POST_RECEIVING) or not _has_files(post):
         return False
-    if not any(t.status in (T_PUBLISHED, T_INBOX) for t in targets):
+    if post.ref:
+        if post.asset_id or all(t.status == T_CANCELLED for t in targets):
+            return False
+    elif not any(t.status in (T_PUBLISHED, T_INBOX) for t in targets):
         return False
     if not await links_of(db, post.organization_id, post.owner_user_id):
         return False
     a = dict(post.archive or {})
-    a["compte"] = await _compte_for(db, post, targets)
+    if not post.ref:
+        a["compte"] = await _compte_for(db, post, targets)
     a["kept_since"] = utcnow().isoformat() + "Z"
     post.archive, post.archive_state, post.archive_synced_at = a, "pending", None
     return True
@@ -459,11 +505,12 @@ async def _destination(db: AsyncSession, post: CmPost) -> Optional[_Dest]:
 STAGING = "envoi en cours (cm)"
 
 
-MEDIA_EXT = {"video/quicktime": "mov", "audio/mpeg": "mp3", "audio/x-m4a": "m4a"}
+MEDIA_EXT = {"video/quicktime": "mov", "audio/mpeg": "mp3", "audio/x-m4a": "m4a",
+             "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp"}
 
 
 def media_ext(mime: Optional[str]) -> str:
-    """Extension du fichier de la publication rangé dans le Drive, d'après son type (MP4 par défaut)."""
+    """Extension d'un fichier de la publication rangé dans le Drive, d'après son type (MP4 par défaut)."""
     return MEDIA_EXT.get(mime or "", "mp4")
 
 
@@ -494,8 +541,9 @@ async def sync_post(db: AsyncSession, post: CmPost, now=None) -> None:
         await db.commit()
         return
     via, base = dest.via, dest.base
-    if a.get("base") and a["base"] != base and a.get("video_id") and not post.media_path:
-        # Nouvelle destination, mais la vidéo n'est plus sur le serveur : l'archive reste où elle est.
+    if a.get("base") and a["base"] != base and (a.get("video_id") or any(it.get("id") for it in _archived_items(a))) \
+            and not _has_files(post):
+        # Nouvelle destination, mais les fichiers ne sont plus sur le serveur : l'archive reste où elle est.
         post.archive_synced_at = now
         await db.commit()
         return
@@ -541,11 +589,32 @@ async def sync_post(db: AsyncSession, post: CmPost, now=None) -> None:
         folder = a["folder_id"]
         ext = media_ext(post.mime_type)
         purged = bool(a.get("purged_at"))   # fichiers déjà supprimés (conservation) : seul infos.json est tenu à jour
-        if not a.get("video_id") and not purged:   # déjà rangée là (par le PC, ou un essai précédent) : pas de doublon
+        main = _has_main(post)
+        if main and not a.get("video_id") and not purged:
+            # Déjà rangé là (par le PC, ou un essai précédent) : pas de doublon.
             a["video_id"] = await gd.find_child(dest.folders, folder, f"{stem}.{ext}", False)
-        if not a.get("video_id") and post.media_path and not purged:
+        if main and not a.get("video_id") and post.media_path and not purged:
             a["video_id"] = await new_file(f"{stem}.{ext}", path=post.media_path, mime=post.mime_type or "video/mp4")
             a["video_ours"] = True
+        paths = _item_paths(post)
+        # Liste tenue dans `a` à chaque diapo rangée : une erreur au milieu garde les précédentes (pas de doublon).
+        done = _archived_items(a)
+        done += [{} for _ in range(len(paths) - len(done))]
+        a["items"] = done
+        for i, (it, path) in enumerate(zip(post.items or [], paths)):
+            if done[i].get("id") or purged:
+                continue
+            mime = it.get("mime") if isinstance(it, dict) else None
+            name = f"{stem} — {i + 1:02d}.{media_ext(mime)}"
+            found = await gd.find_child(dest.folders, folder, name, False)
+            if found:
+                done[i] = {"id": found, "ours": False, "bytes": 0}
+            elif path and os.path.exists(path):     # effacée entre-temps : reste dans les manquantes
+                size = os.path.getsize(path)
+                done[i] = {"id": await new_file(name, path=path, mime=mime or "application/octet-stream"),
+                           "ours": True, "bytes": size}
+        if not a["items"]:
+            a.pop("items")
         cap = (post.caption or "").encode()
         if a.get("caption_sha") != _sha(cap) and not purged:
             await write("caption", f"{stem}.txt", cap, "text/plain; charset=utf-8")
@@ -588,15 +657,20 @@ async def sync_post(db: AsyncSession, post: CmPost, now=None) -> None:
         a.pop("error", None)
         # Octets rangés par cm (stockage de l'espace) : seulement les fichiers qu'il a créés lui-même.
         a["bytes"] = ((post.video_size or 0) if a.get("video_ours") else 0) + (a.get("cover_bytes") or 0) \
-            + (a.get("caption_bytes") or 0 if a.get("caption_ours") else 0)
-        if a.get("video_id") or purged:
+            + (a.get("caption_bytes") or 0 if a.get("caption_ours") else 0) \
+            + sum(it.get("bytes") or 0 for it in _archived_items(a) if it.get("ours"))
+        missing_main = main and not a.get("video_id")
+        missing = [i for i, it in enumerate(_archived_items(a)) if not it.get("id")]
+        if purged or not (missing_main or missing):
             post.archive_state = "ok"
-        elif post.media_path:
+        elif (missing_main and post.media_path) or any(i < len(paths) and paths[i] and os.path.exists(paths[i])
+                                                       for i in missing):
             post.archive_state = "pending"
         else:
-            post.archive_state, a["error"] = "error", ("La vidéo n'est plus sur le serveur : renvoyez-la "
-                                                       "(PUT /posts/{id}/video) pour l'archiver.")
-    except (httpx.HTTPError, OSError) as e:      # réseau coupé, vidéo effacée pendant l'envoi : réessayé plus tard
+            post.archive_state, a["error"] = "error", ("Un fichier de la publication n'est plus sur le serveur : il ne "
+                                                       "peut plus être archivé (une vidéo se renvoie par "
+                                                       "PUT /posts/{id}/video).")
+    except (httpx.HTTPError, OSError) as e:      # réseau coupé, fichier effacé pendant l'envoi : nouvel essai
         a["error"] = "Google Drive injoignable pendant l'archivage : nouvel essai dans 30 min."
         post.archive_state = "error"
         logger.info("cm : archivage de la publication %s interrompu (%s)", post.id, type(e).__name__)
@@ -610,10 +684,37 @@ async def sync_post(db: AsyncSession, post: CmPost, now=None) -> None:
     await db.commit()
 
 
+ITEM_ON_DISK = '$[*] ? (@.path != null && @.path != "")'
+
+
+async def _adopt_due(db: AsyncSession) -> None:
+    """Publications à fichiers encore sur le serveur que rien n'a mises en attente d'archivage : passées par
+    `adopt`, sans attendre le ménage. La requête reprend ses conditions, pour ne lire que les candidates."""
+    drive = exists().where(CmDriveLink.revoked_at.is_(None), or_(
+        CmPost.organization_id.is_not(None) & (CmDriveLink.organization_id == CmPost.organization_id),
+        CmPost.organization_id.is_(None) & CmDriveLink.organization_id.is_(None)
+        & (CmDriveLink.owner_user_id == CmPost.owner_user_id)))
+    live = exists().where(CmTarget.post_id == CmPost.id, CmTarget.status != T_CANCELLED)
+    published = exists().where(CmTarget.post_id == CmPost.id, CmTarget.status.in_((T_PUBLISHED, T_INBOX)))
+    slides = func.jsonb_path_exists(cast(CmPost.items, JSONB), cast(literal(ITEM_ON_DISK), JSONPATH))
+    main = CmPost.media_path.is_not(None) & (CmPost.media_path != "")
+    posts = (await db.execute(select(CmPost).where(
+        CmPost.archive_state.is_(None), CmPost.status.not_in((POST_RECEIVING, POST_CANCELLED)),
+        CmPost.kind.not_in(TEXT_POST_KINDS), main | slides, drive,
+        or_(CmPost.ref.is_not(None) & CmPost.asset_id.is_(None) & live, CmPost.ref.is_(None) & published))
+        .order_by(CmPost.id).limit(ADOPT_BATCH)
+        .with_for_update(skip_locked=True))).scalars().all()      # le ménage peut adopter la même au même moment
+    for post in posts:
+        targets = (await db.execute(select(CmTarget).where(CmTarget.post_id == post.id))).scalars().all()
+        await adopt(db, post, targets)
+    await db.commit()
+
+
 async def sync_due(db: AsyncSession) -> None:
-    """Publications à archiver (nouvelles, en échec depuis 30 min) ou dont une cible a changé depuis.
-    Chaque publication est d'abord réservée (archive_synced_at avancé) : deux passages simultanés n'envoient
-    jamais deux fois la même vidéo."""
+    """Publications à archiver (nouvelles, en échec depuis 30 min) ou dont une cible a changé depuis, après celles
+    que `_adopt_due` vient de mettre en attente. Chaque publication est d'abord réservée (archive_synced_at
+    avancé) : deux passages simultanés n'envoient jamais deux fois le même fichier."""
+    await _adopt_due(db)
     now = utcnow()
     changed = exists().where(CmTarget.post_id == CmPost.id, CmTarget.updated_at > CmPost.archive_synced_at)
     rows = (await db.execute(select(CmPost.id, CmPost.archive_synced_at).where(
@@ -705,12 +806,12 @@ async def probe_sources(db: AsyncSession, batch: int = 3) -> None:
 
 
 def keep_media(post: CmPost) -> bool:
-    """Vidéo encore à archiver : gardée sur le serveur (7 j au plus)."""
+    """Fichiers encore à archiver (fichier principal ou diapo) : gardés sur le serveur (7 j au plus)."""
     a = post.archive or {}
-    if post.archive_state not in ("pending", "error") or a.get("video_id"):
+    if post.archive_state not in ("pending", "error") or not _unarchived(post):
         return False
     since = post.created_at
-    if a.get("kept_since"):                    # vidéo renvoyée plus tard (PUT /posts/{id}/video)
+    if a.get("kept_since"):                    # mise en attente plus tard (adopt, PUT /posts/{id}/video)
         since = max(since, datetime.fromisoformat(a["kept_since"].rstrip("Z")))
     return utcnow() - since < KEEP_UNARCHIVED_MEDIA
 

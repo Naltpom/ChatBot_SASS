@@ -1,5 +1,5 @@
-"""Garde-fous des briques de Clip Maker : plafonds par jour et sans relecture (réservations cm_events), lien refusé
-avant ou après la résolution DNS, projet bloqué, supprimé ou d'une autre personne, délai dépassé avec une seule
+"""Garde-fous des briques de Clip Maker : plafonds par jour, sans relecture et du plan (réservations cm_events), lien
+refusé avant ou après la résolution DNS, projet bloqué, supprimé ou d'une autre personne, délai dépassé avec une seule
 notification, webhook en mode jeton refusé, accès (Chain Maker, app Clip coupée). Vraie base jetable, catalogue
 réel ; processus de travail, DNS et notifications simulés."""
 import asyncio
@@ -17,7 +17,8 @@ from src.models.cm_events import CmEvent
 from src.models.user import User, UserApp
 from src.protocut import config, jobs, notify, pipeline, store
 from src.services import (
-    cm_bricks, cm_chain, cm_chain_engine, cm_chain_hooks, cm_events, cm_features, cm_push, cm_tenant, safe_fetch,
+    cm_bricks, cm_chain, cm_chain_engine, cm_chain_hooks, cm_events, cm_features, cm_plans, cm_push, cm_tenant,
+    safe_fetch,
 )
 from src.services.bricks import _clip_start, _clip_wait
 from src.services.cm_chain_vars import iso
@@ -120,6 +121,24 @@ async def test_eleventh_unreviewed_project_in_seven_days_is_refused(pg_session, 
     assert (out.status, out.reason) == ("skipped", "quota") and store.list_jobs(user.id) == []
     out = await start.run(_ctx(pg_session, tenant, user), {"url": URL, "review": "with"})
     assert out.status == "ok" and len(store.list_jobs(user.id)) == 1
+
+
+async def test_third_project_of_the_month_is_refused_by_the_plan(pg_session, env):
+    user, tenant = await _space(pg_session)
+    plan = await cm_plans.create(pg_session, code="clips", label="Clips", features=["brick.clip.job.start"],
+                                 limits={"clip_jobs_month": 2})
+    await cm_plans.assign(pg_session, user.id, plan.id)
+    await _reserved(pg_session, user.id, 2)
+    await _reserved(pg_session, user.id, 3, ago=timedelta(days=35))
+    start = _brick("clip.job.start")
+    out = await start.run(_ctx(pg_session, tenant, user), {"url": URL})
+    assert (out.status, out.reason) == ("skipped", "plan_limit") and out.output["message"].startswith("2 projets")
+    assert store.list_jobs(user.id) == [] and env["resolved"] == [] and await _reservations(pg_session) == 5
+    dry = await start.dry_run(_ctx(pg_session, tenant, user), {"url": URL})
+    assert (dry.status, dry.reason) == ("skipped", "plan_limit")
+    await cm_plans.update(pg_session, plan.id, limits={"clip_jobs_month": 3})
+    out = await start.run(_ctx(pg_session, tenant, user), {"url": URL})
+    assert out.status == "ok" and len(store.list_jobs(user.id)) == 1 and await _reservations(pg_session) == 6
 
 
 async def test_two_steps_at_the_tenth_project_of_the_day_only_one_passes(pg_session, pg_engine, env):

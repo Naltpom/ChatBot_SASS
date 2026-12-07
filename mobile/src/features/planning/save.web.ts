@@ -1,13 +1,17 @@
-// Version web : le navigateur télécharge lui-même le fichier (lien signé), pas de Galerie ni de partage de fichier.
+// Version web : le navigateur télécharge lui-même chaque fichier (lien signé), sans Galerie ni partage de fichier.
 import { openLink } from './media'
 
-export type Saved = { uri: string; gallery: boolean }
+export const galleryAccess = async () => true
 
-export async function saveToGallery(url: string): Promise<Saved> {
+export async function downloadFile(url: string): Promise<string> {
   await openLink(url)
-  return { uri: url, gallery: false }
+  return url
 }
 
-export const canShare = async () => false
+export async function storeFile() { /* le navigateur a déjà enregistré le fichier */ }
 
-export async function shareFile() { /* rien sur le web */ }
+/** Rien à reprendre : le navigateur refait tout le téléchargement. */
+export const localExists = () => false
+export const removeLocal = () => {}
+
+export const openSettings = () => {}
