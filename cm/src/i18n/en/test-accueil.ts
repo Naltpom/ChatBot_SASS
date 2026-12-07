@@ -19,5 +19,21 @@ const EN: Record<string, string> = {
   'Toutes tes apps, sous un seul compte.': 'All your apps, under one account.',
   '{content} et {community} sont ouverts à chaque compte. Les autres apps s’ajoutent au même menu.': '{content} and {community} come with every account. Other apps join the same menu.',
   'Équipe Chapote': 'Chapote team',
+
+  // Fonctions
+  'Ta semaine de vidéos, sur un seul écran.': 'Your week of videos, on one screen.',
+  'Glisse, c’est programmé.': 'Drag it, it’s scheduled.',
+  'Pose ta vidéo sur le bon jour du planning : elle part à l’heure sur chacun de tes comptes.':
+    'Drop your video on the right day of the schedule: it goes out on time on each of your accounts.',
+  'Réponds sans changer d’appli.': 'Reply without switching apps.',
+  'Les commentaires de tes comptes arrivent au même endroit. Une réponse envoyée, un commentaire de moins à traiter.':
+    'Comments from your accounts land in one place. One reply sent, one less comment to handle.',
+  'Une vidéo longue, des clips courts.': 'One long video, short clips.',
+  'Tu choisis les passages, Clip Maker en fait des vidéos verticales.': 'You pick the moments, Clip Maker turns them into vertical videos.',
+  'Des règles qui tournent seules.': 'Rules that run on their own.',
+  'Quand une vidéo décolle, Chain Maker te prévient.': 'When a video takes off, Chain Maker lets you know.',
+  'C’est quoi le morceau à la fin ?': 'What’s the track at the end?',
+  'Tu publies la suite quand ?': 'When are you posting part two?',
+  'Merci ! Le titre est dans la description.': 'Thanks! The title is in the description.',
 }
 export default EN
