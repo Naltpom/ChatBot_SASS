@@ -1,7 +1,7 @@
 /* Page publique /fonctionnalites (pages/Fonctionnalites.tsx) : maquette Claude Design « Main.dc.html », avec les
    variables du site (styles.css : couleurs, --radius, --shadow, polices --display / --sans) et l'en-tête de la landing
    (landing.css). Pas de palette ni de police à part. */
-.fx-wrap { max-width: 1200px; margin: 0 auto; padding: 0 16px; }
+.fx-wrap { max-width: 1200px; margin: 0 auto; padding: 0 16px; container: zone / inline-size; }
 @media (min-width: 640px) { .fx-wrap { padding: 0 24px; } }
 .fx-block { padding-top: 28px; }
 

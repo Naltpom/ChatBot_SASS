@@ -86,7 +86,7 @@
 .pc-tclip[data-on] { box-shadow: 0 0 0 2px var(--primary) inset; background: color-mix(in srgb, var(--primary) 6%, var(--surface)); }
 .pc-tclip[data-off]:not([data-on]) > label { cursor: not-allowed; opacity: .6; }
 .pc-more { align-self: center; }
-.pc-actionbar { position: sticky; z-index: 5; bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom) + 8px); display: flex; align-items: center;
+.pc-actionbar { position: sticky; z-index: 5; bottom: calc(var(--tabbar-space) + var(--dock-gap)); display: flex; align-items: center;
   gap: 12px; padding: 10px 12px; border-radius: 16px; border: 1px solid var(--border); background: var(--surface); box-shadow: var(--shadow-lg); }
 .pc-actionbar .btn { flex: none; }
 .pc-vrow { display: flex; flex-direction: column; gap: 10px; padding: 10px; border-radius: var(--radius); background: var(--surface); min-width: 0; }
@@ -198,7 +198,6 @@
   .pc-vcard-main { flex-direction: column; padding: 0 0 10px; }
   .pc-vcard-main .pc-thumb { width: 100%; border-radius: 0; }
   .pc-vcard-text { padding: 0 12px; }
-  .pc-actionbar { bottom: 16px; }
   .pc-jobs { grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 14px; }
   .pc-set-layout { max-width: none; }
 }
