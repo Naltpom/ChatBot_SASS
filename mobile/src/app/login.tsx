@@ -1,9 +1,10 @@
 // Connexion et création de compte : Google, Apple (iPhone) ou e-mail, au même endroit. Double authentification
 // ensuite si elle est active. Les champs sont vérifiés quand on passe au suivant, et un bouton grisé dit ce qui manque.
+// Onglet « Créer » : anti-robot Turnstile dans une WebView invisible (ui/TurnstileView), jamais attendu par l'envoi.
 import { errorInfo, isChallenge } from '../lib/session-logic'
 import * as Application from 'expo-application'
 import * as WebBrowser from 'expo-web-browser'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useReducer, useRef, useState } from 'react'
 import { AppState, KeyboardAvoidingView, Platform, Pressable, ScrollView, TextInput, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import Svg, { Path } from 'react-native-svg'
@@ -19,7 +20,10 @@ import { recoveryFirst } from '../lib/securite-logic'
 import { Missing } from '../ui/Progress'
 import { Button, Field, Msg, PlatformLogo, Seg, Txt } from '../ui/kit'
 import { radius, space, useTheme } from '../ui/theme'
-import { t } from '../lib/i18n'
+import { getLang, t } from '../lib/i18n'
+import { API_URL } from '../lib/http'
+import { parseTurnstileMessage, turnstileInitial, turnstileReducer, turnstileUrl } from '../lib/turnstile-logic'
+import { TurnstileView, turnstileAvailable } from '../ui/TurnstileView'
 import { PLATFORM_IDS } from '../lib/platforms'
 import { connexion, inscription } from '../lib/analytics'
 
@@ -112,12 +116,23 @@ export default function Login() {
     if (isChallenge(r)) setChallenge(r)
     else done(r, 'apple')
   })
+  const signupForm = mode === 'email' && tab === 'up' && !challenge && !launchStatus?.maintenance
+  const [turnstile, dispatchTurnstile] = useReducer(turnstileReducer, turnstileAvailable, turnstileInitial)
+  const onTurnstileMessage = (data: string) => { const m = parseTurnstileMessage(data); if (m) dispatchTurnstile(m) }
+  // Chrono anti-robot : depuis le premier affichage du formulaire de création.
+  const signupShownAt = useRef<number | null>(null)
+  useEffect(() => { if (signupForm && signupShownAt.current === null) signupShownAt.current = Date.now() }, [signupForm])
   const emailOk = EMAIL_RE.test(email.trim())
   const pwOk = tab === 'in' ? password.length > 0 : password.length >= 8
   const missing = [!emailOk && t('une adresse e-mail valide'), !pwOk && (tab === 'up' ? t('un mot de passe de 8 caractères') : t('le mot de passe'))].filter(Boolean) as string[]
   const submit = () => run(async () => {
     if (missing.length) { setTouched({ email: true, password: true }); return }
-    if (tab === 'up') { const me = await signUpWithPassword(email.trim(), password); inscription('email'); signedIn(me); return }
+    if (tab === 'up') {
+      const elapsedMs = signupShownAt.current === null ? 0 : Date.now() - signupShownAt.current
+      let me
+      try { me = await signUpWithPassword(email.trim(), password, { turnstileToken: turnstile.token, elapsedMs }) } finally { dispatchTurnstile({ type: 'used' }) }
+      inscription('email'); signedIn(me); return
+    }
     const r = await loginWithPassword(email.trim(), password)
     method.current = 'email'
     if (isChallenge(r)) setChallenge(r)
@@ -245,6 +260,14 @@ export default function Login() {
                 onBlur={() => setTouched(prev => ({ ...prev, password: true }))} onSubmitEditing={submit}
                 hint={tab === 'up' ? (password.length >= 8 ? t('✓ 8 caractères ou plus') : t('8 caractères au moins ({n}/8)', { n: password.length })) : undefined}
                 error={tab === 'in' && touched.password && !pwOk ? t('Entrez votre mot de passe.') : null} />
+              {signupForm ? <TurnstileView key={turnstile.attempt} url={turnstileUrl(API_URL, getLang())} visible={turnstile.visible}
+                onMessage={onTurnstileMessage} onLoadError={() => dispatchTurnstile({ type: 'load-failed' })} /> : null}
+              {signupForm && turnstile.status === 'error' ? (
+                <>
+                  <Msg kind="warn">{t('La vérification anti-robot n’a pas pu se faire. Vérifiez votre connexion, puis réessayez.')}</Msg>
+                  <Button kind="ghost" icon="refresh" title={t('Réessayer')} onPress={() => dispatchTurnstile({ type: 'retry' })} />
+                </>
+              ) : null}
               <Button kind="primary" title={tab === 'up' ? t('Créer mon compte') : t('Se connecter')} onPress={submit} disabled={missing.length > 0} style={{ minHeight: 52 }} />
               <Missing items={touched.email || touched.password ? missing : []} />
               {tab === 'in' ? <Button kind="ghost" title={t('Mot de passe oublié ? Recevoir un lien')} onPress={forgot} /> : null}

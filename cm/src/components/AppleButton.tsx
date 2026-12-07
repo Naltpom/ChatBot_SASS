@@ -7,7 +7,7 @@
 //   notre forme de bouton et la langue du site, et s'affiche avant le script, désactivé jusqu'à ce qu'il soit prêt.
 import { useEffect, useRef, useState } from 'react'
 import { ApiError, appleLogin } from '../api'
-import { appleCancelled } from '../core/sso.ts'
+import { appleCancelled, type SignupContext } from '../core/sso.ts'
 import { Msg } from './ui'
 import { getLang, t } from '../i18n'
 import {
@@ -43,10 +43,14 @@ function AppleLogo() {
   )
 }
 
-export default function AppleButton({ clientId, onResult, signup = false }:
+export default function AppleButton({ clientId, onResult, signup = false, context, turnstileToken }:
   { clientId: string; onResult: (r: unknown) => void | Promise<void>
     /** Page d'inscription : « S’inscrire avec Apple », sinon « Continuer avec Apple ». */
-    signup?: boolean }) {
+    signup?: boolean
+    /** Contexte d'inscription joint à la connexion, lu par l'API seulement si le compte est créé. */
+    context?: SignupContext
+    /** Jeton Turnstile de la page s'il est prêt, lu au retour d'Apple ; jamais attendu. */
+    turnstileToken?: () => string | null }) {
   const [request, setRequest] = useState<AppleRequest | null>(null)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
@@ -76,7 +80,8 @@ export default function AppleButton({ clientId, onResult, signup = false }:
           if (mounted.current) setErr(t('Réponse d’Apple inattendue : réessayez.'))
           return
         }
-        await onResult(await appleLogin(cred.idToken, req.rawNonce, cred.name, cred.code))
+        await onResult(await appleLogin(cred.idToken, req.rawNonce, cred.name, cred.code,
+          { context, turnstile_token: turnstileToken?.() ?? undefined }))
       })
       .catch((e: unknown) => {
         if (!mounted.current || appleCancelled(e)) return

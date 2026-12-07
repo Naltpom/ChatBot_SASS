@@ -6,15 +6,20 @@
 // reconnecte tout seul quelqu'un qui s'est déjà connecté avec Google sur ce navigateur. Même ID token, même route
 // (/api/auth/google). Encart refermé : Google attend de lui-même avant de le reproposer (rien à gérer ici).
 // Après « Se déconnecter », plus de reconnexion automatique sur ce navigateur jusqu'à la prochaine connexion.
+// `context` et `turnstileToken` partent avec l'ID token (relevé anti-fraude si le compte est créé) ; `select_by` de
+// Google (bouton, One Tap, reconnexion automatique…) est ajouté au contexte.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { googleLogin } from '../api'
+import { signupContext, type SignupContext, type SsoExtras } from '../core/sso.ts'
 import { Msg } from './ui'
 import { getLang, t } from '../i18n'
+
+type GsiResponse = { credential: string; select_by?: string }
 
 type GsiId = {
   initialize: (config: {
     client_id: string; ux_mode: 'popup'; cancel_on_tap_outside: boolean; itp_support: boolean; auto_select: boolean
-    use_fedcm_for_prompt: boolean; callback: (r: { credential: string }) => void
+    use_fedcm_for_prompt: boolean; callback: (r: GsiResponse) => void
   }) => void
   renderButton: (parent: HTMLElement, options: {
     type: 'standard'; theme: 'outline' | 'filled_black'; size: 'large'; text: string; shape: 'pill'
@@ -58,13 +63,25 @@ export function allowGoogleAuto() {
 }
 const autoAllowed = () => { try { return localStorage.getItem(NO_AUTO) !== '1' } catch { return false } }
 
-export default function GoogleButton({ clientId, onResult, onCredential, text = 'continue_with', oneTap = false }:
+function extrasFor(r: GsiResponse, context?: SignupContext, turnstileToken?: () => string | null): SsoExtras {
+  const token = turnstileToken?.()
+  return {
+    ...(context ? { context: signupContext(context.origin, { tz: context.tz, langs: context.langs, selectBy: r.select_by }) } : {}),
+    ...(token ? { turnstile_token: token } : {}),
+  }
+}
+
+export default function GoogleButton({ clientId, onResult, onCredential, text = 'continue_with', oneTap = false, context, turnstileToken }:
   { clientId: string; onResult?: (r: unknown) => void | Promise<void>
     /** Mode « preuve » : reçoit l'ID token Google au lieu de connecter le compte. */
     onCredential?: (credential: string) => void | Promise<void>
     text?: 'continue_with' | 'signup_with' | 'signin_with'
     /** Encart One Tap et reconnexion automatique (page de connexion seulement). */
-    oneTap?: boolean }) {
+    oneTap?: boolean
+    /** Contexte d'inscription joint à la connexion, lu par l'API seulement si le compte est créé. */
+    context?: SignupContext
+    /** Jeton Turnstile de la page s'il est prêt, lu au moment de la réponse de Google ; jamais attendu. */
+    turnstileToken?: () => string | null }) {
   const wrap = useRef<HTMLDivElement>(null)
   const slot = useRef<HTMLDivElement>(null)
   const [ready, setReady] = useState(false)
@@ -73,6 +90,10 @@ export default function GoogleButton({ clientId, onResult, onCredential, text = 
   useLayoutEffect(() => { cb.current = onResult })
   const credCb = useRef(onCredential)
   useLayoutEffect(() => { credCb.current = onCredential })
+  const ctx = useRef(context)
+  useLayoutEffect(() => { ctx.current = context })
+  const tokenFn = useRef(turnstileToken)
+  useLayoutEffect(() => { tokenFn.current = turnstileToken })
 
   useEffect(() => {
     let alive = true
@@ -100,11 +121,11 @@ export default function GoogleButton({ clientId, onResult, onCredential, text = 
         itp_support: true,
         auto_select: oneTap && autoAllowed(),
         use_fedcm_for_prompt: true,
-        callback: async (r: { credential: string }) => {
+        callback: async (r: GsiResponse) => {
           setErr('')
           try {
             if (credCb.current) await credCb.current(r.credential)
-            else await cb.current?.(await googleLogin(r.credential))
+            else await cb.current?.(await googleLogin(r.credential, extrasFor(r, ctx.current, tokenFn.current)))
           } catch (e) { setErr((e as Error).message) }
         },
       })

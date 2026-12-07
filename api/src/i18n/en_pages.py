@@ -23,6 +23,7 @@ EN = {
     "Ouvrir l'application": "Open the app",
     "Lien expiré": "Link expired",
     "Revenez dans l'app Chapote CM et recommencez la connexion du compte.": "Go back to the Chapote CM app and connect the account again.",
+    "Vérification anti-robot": "Anti-robot check",
 
     # ---- Lien d'invitation à un groupe (routers/cm_invite_links.py)
     "Invitation Chapote CM": "Chapote CM invite",
