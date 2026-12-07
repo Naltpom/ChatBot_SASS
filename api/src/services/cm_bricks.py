@@ -429,9 +429,14 @@ def _block_keys(node: object) -> Iterable[str]:
             yield from _block_keys(value)
 
 
+def definition_bricks(definition: object) -> list[str]:
+    """Clés des briques des blocs d'une définition (déclencheur, conditions, étapes et sous-étapes), dans l'ordre, sans
+    doublon."""
+    return list(dict.fromkeys(_block_keys(definition)))
+
+
 def template_bricks(t: Template) -> list[str]:
-    """Clés des briques des blocs de la définition, dans l'ordre, sans doublon."""
-    return list(dict.fromkeys(_block_keys(t.definition)))
+    return definition_bricks(t.definition)
 
 
 def usable(b: Brick) -> bool:

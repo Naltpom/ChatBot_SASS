@@ -45,7 +45,7 @@ from src.routers import cm_manual
 from src.routers import cm_references as cm_references_router
 from src.routers import cm_predictions as cm_predictions_router
 from src.routers import cm_exports as cm_exports_router
-from src.routers import cm_admin, cm_admin_public
+from src.routers import cm_admin, cm_admin_chain, cm_admin_public
 from src.routers import cm_analytics as cm_analytics_router
 from src.routers import cm_vision as cm_vision_router
 from src.routers import cm_podcast as cm_podcast_router
@@ -417,6 +417,7 @@ app.include_router(cm_biometric.router)
 app.include_router(cm_manual.router)
 app.include_router(cm_exports_router.router)
 app.include_router(cm_admin.router)
+app.include_router(cm_admin_chain.router)
 app.include_router(cm_admin_public.router)
 app.include_router(cm_analytics_router.router)
 app.include_router(cm_vision_router.router)

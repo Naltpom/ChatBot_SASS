@@ -1,0 +1,189 @@
+"""Chain Maker — administration des briques et des plans : fiche de chaque brique (entrées, sorties, coût, effet,
+version, état global, exceptions, règles qui la citent, plans qui la permettent), plans (création, modification,
+suppression, refus), attribution et consommation des titulaires, accès réservé aux admins de cm. Vraie base jetable."""
+import dataclasses
+
+import httpx
+import pytest
+
+from chain_helpers import MADE, NOTE, block, make_rule, make_user, use_bricks
+from src.core.database import get_db
+from src.core.security import AUTH_COOKIE_NAME, create_dashboard_token
+from src.core.time import utcnow
+from src.main import app
+from src.models.cm_chain import CmChainRun
+from src.models.user import User, UserApp
+from src.services import cm_bricks, cm_features
+
+pytestmark = [pytest.mark.real_db, pytest.mark.asyncio]
+
+LOOP = dataclasses.replace(NOTE, key="test.thing.loop", params={"type": "object", "properties": {}},
+                           outputs={"item": "json", "index": "integer"}, effect="none")
+SEND = dataclasses.replace(
+    NOTE, key="test.thing.send", effect="external", cost=cm_bricks.Cost({"dm": 1, "claude_eur": 0.02}),
+    params={"type": "object", "required": ["to"], "properties": {
+        "to": {"type": "string", "title": "Destinataire", "x-source": "contacts"},
+        "tags": {"type": "array", "items": {"type": "string", "x-source": "tags"}}, "extra": {}}})
+LATER = dataclasses.replace(NOTE, key="test.thing.later", available=lambda: False)
+CHAIN = "/api/cm/admin/chain"
+
+
+@pytest.fixture
+def db_app(pg_session, monkeypatch):
+    async def _get_db():
+        yield pg_session
+
+    app.dependency_overrides[get_db] = _get_db
+    use_bricks(monkeypatch, [MADE, NOTE, LOOP, SEND, LATER])
+    yield pg_session
+    app.dependency_overrides.pop(get_db, None)
+
+
+async def _member(db, email: str, name: str = "Membre Test") -> User:
+    u = User(email=email, hashed_password="x", name=name, is_active=True)
+    db.add(u)
+    await db.flush()
+    db.add(UserApp(user_id=u.id, app="cm"))
+    await db.commit()
+    return u
+
+
+def _client(user: User) -> httpx.AsyncClient:
+    c = httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test",
+                          headers={"X-Chapote-App": "cm"})
+    c.cookies.set(AUTH_COOKIE_NAME, create_dashboard_token(user.id))
+    return c
+
+
+async def _runs(db, user_id: int, rule_id: int, n: int) -> None:
+    await db.execute(CmChainRun.__table__.insert(), [
+        {"rule_id": rule_id, "rule_version": 1, "owner_user_id": user_id, "trigger_key": MADE.key,
+         "source_key": f"admin:{i}", "depth": 0, "status": "succeeded", "vars": {}, "started_at": utcnow()}
+        for i in range(n)])
+    await db.commit()
+
+
+async def test_admin_chain_is_refused_to_a_member(db_app):
+    member = await _member(db_app, "membre@t.dev")
+    routes = [("GET", "/bricks", None), ("GET", "/plans", None), ("POST", "/plans", {"code": "p", "label": "P"}),
+              ("PATCH", "/plans/1", {"label": "P"}), ("DELETE", "/plans/1", None),
+              ("PUT", f"/users/{member.id}/plan", {"plan_id": None})]
+    async with _client(member) as c:
+        for method, path, body in routes:
+            r = await c.request(method, CHAIN + path, json=body)
+            assert r.status_code == 403 and r.json()["detail"] == "Réservé aux administrateurs", path
+
+
+async def test_brick_sheet_lists_every_brick_with_its_rules_exceptions_and_plans(db_app):
+    db = db_app
+    boss = await make_user(db, "boss@t.dev")
+    anna = await _member(db, "anna@t.dev", "Anna Test")
+    await make_rule(db, boss, block(MADE.key), [{**block(LOOP.key), "steps": [block(NOTE.key, text="a"),
+                                                                              block(NOTE.key, text="b")]}])
+    await make_rule(db, boss, block(MADE.key), [block(NOTE.key, text="c")])
+    async with _client(boss) as c:
+        r = await c.put(f"/api/cm/admin/users/{anna.id}/features/brick.{SEND.key}",
+                        json={"enabled": True, "note": "essai"})
+        assert r.status_code == 200
+        assert (await c.put(f"/api/cm/admin/features/brick.{NOTE.key}", json={"default": False})).status_code == 200
+        plan = (await c.post(f"{CHAIN}/plans", json={"code": "pro", "label": "Pro",
+                                                       "features": [f"brick.{SEND.key}"]})).json()
+        body = (await c.get(f"{CHAIN}/bricks")).json()["bricks"]
+    by_key = {b["key"]: b for b in body}
+    assert list(by_key) == [MADE.key, NOTE.key, LOOP.key, SEND.key, LATER.key]
+    assert {k: by_key[k]["rules"] for k in by_key} == {MADE.key: 2, NOTE.key: 2, LOOP.key: 1, SEND.key: 0,
+                                                       LATER.key: 0}
+    send = by_key[SEND.key]
+    assert {k: send[k] for k in ("feature", "kind", "provider", "version", "label", "summary_en", "usable", "effect",
+                                 "default", "auto")} == {
+        "feature": f"brick.{SEND.key}", "kind": "action", "provider": "test", "version": 1, "label": NOTE.label,
+        "summary_en": NOTE.summary_en, "usable": True, "effect": "external", "default": None, "auto": "Admins de CM"}
+    assert send["inputs"] == [
+        {"name": "to", "type": "string", "required": True, "title": "Destinataire", "source": "contacts"},
+        {"name": "tags", "type": "array", "required": False, "title": None, "source": "tags"},
+        {"name": "extra", "type": "json", "required": False, "title": None, "source": None}]
+    assert send["outputs"] == [{"name": "text", "type": "text"}] and send["cost"] == {"dm": 1, "claude_eur": 0.02}
+    assert [(e["user_id"], e["name"], e["email"], e["enabled"], e["note"]) for e in send["exceptions"]] == [
+        (anna.id, "Anna Test", "anna@t.dev", True, "essai")]
+    assert send["plans"] == [{"id": plan["id"], "code": "pro", "label": "Pro"}]
+    assert by_key[NOTE.key]["default"] is False and by_key[NOTE.key]["plans"] == []
+    assert by_key[MADE.key]["outputs"] == [{"name": "thing.id", "type": "integer"}, {"name": "level", "type": "integer"}]
+    assert by_key[LATER.key]["usable"] is False and by_key[MADE.key]["cost"] == {}
+    assert await cm_features.has(db, anna, f"brick.{SEND.key}")
+
+
+async def test_plans_are_created_updated_and_deleted_with_their_refusals(db_app):
+    db = db_app
+    boss = await make_user(db, "boss@t.dev")
+    async with _client(boss) as c:
+        r = await c.post(f"{CHAIN}/plans", json={"code": " Pro ", "label": "Pro", "price_cents": 900,
+                                                  "features": [f"brick.{SEND.key}", f"brick.{NOTE.key}"],
+                                                  "limits": {"chain_rules": 10}})
+        assert r.status_code == 201
+        plan = r.json()
+        assert {k: plan[k] for k in ("code", "label", "price_cents", "features", "limits")} == {
+            "code": "pro", "label": "Pro", "price_cents": 900, "features": [f"brick.{NOTE.key}", f"brick.{SEND.key}"],
+            "limits": {"chain_rules": 10, "chain_runs_month": None, "clip_jobs_month": None}}
+        refusals = [({"code": "pro", "label": "Bis"}, 409, "plan_code_taken"),
+                    ({"code": "a b", "label": "X"}, 422, "plan_code_invalid"),
+                    ({"code": "x", "label": ""}, 422, "plan_label_invalid"),
+                    ({"code": "x", "label": "X", "price_cents": -1}, 422, "plan_price_invalid"),
+                    ({"code": "x", "label": "X", "features": ["flags"]}, 422, "plan_feature_invalid"),
+                    ({"code": "x", "label": "X", "features": ["brick.test.nope"]}, 422, "plan_feature_unknown"),
+                    ({"code": "x", "label": "X", "limits": {"chain_rules": "5"}}, 422, "plan_limit_invalid"),
+                    ({"code": "x", "label": "X", "limits": {"seats": 5}}, 422, "plan_limit_unknown")]
+        for payload, code, error in refusals:
+            r = await c.post(f"{CHAIN}/plans", json=payload)
+            assert (r.status_code, r.json()["detail"]["code"]) == (code, error), payload
+            assert r.json()["detail"]["message"]
+        assert (await c.post(f"{CHAIN}/plans", json={"code": "x", "label": "X",
+                                                     "limits": {"seats": 5}})).json()["detail"]["key"] == "seats"
+
+        r = await c.patch(f"{CHAIN}/plans/{plan['id']}", json={"label": "Pro+", "limits": {"chain_runs_month": 50}})
+        assert r.status_code == 200 and r.json()["label"] == "Pro+" and r.json()["price_cents"] == 900
+        assert r.json()["limits"] == {"chain_rules": None, "chain_runs_month": 50, "clip_jobs_month": None}
+        other = (await c.post(f"{CHAIN}/plans", json={"code": "base", "label": "Base"})).json()
+        r = await c.patch(f"{CHAIN}/plans/{other['id']}", json={"code": "pro"})
+        assert (r.status_code, r.json()["detail"]["code"]) == (409, "plan_code_taken")
+        r = await c.patch(f"{CHAIN}/plans/999999", json={"label": "X"})
+        assert (r.status_code, r.json()["detail"]["code"]) == (404, "plan_not_found")
+
+        listed = (await c.get(f"{CHAIN}/plans")).json()
+        assert listed["limits"] == ["chain_rules", "chain_runs_month", "clip_jobs_month"]
+        assert [p["code"] for p in listed["plans"]] == ["base", "pro"]
+        assert all(p["holders"] == [] for p in listed["plans"])
+        assert (await c.delete(f"{CHAIN}/plans/{other['id']}")).json() == {"ok": True}
+        r = await c.delete(f"{CHAIN}/plans/{other['id']}")
+        assert (r.status_code, r.json()["detail"]["code"]) == (404, "plan_not_found")
+
+
+async def test_assigned_plan_shows_its_holders_usage_and_cannot_be_deleted(db_app):
+    db = db_app
+    boss = await make_user(db, "boss@t.dev")
+    anna = await make_user(db, "anna@t.dev")
+    rule = await make_rule(db, anna, block(MADE.key), [block(NOTE.key, text="x")])
+    await _runs(db, anna.id, rule.id, 3)
+    async with _client(boss) as c:
+        plan = (await c.post(f"{CHAIN}/plans", json={"code": "pro", "label": "Pro",
+                                                       "limits": {"chain_rules": 5, "chain_runs_month": 100}})).json()
+        r = await c.put(f"{CHAIN}/users/{anna.id}/plan", json={"plan_id": plan["id"]})
+        assert r.status_code == 200
+        usage = {"chain_rules": {"used": 1, "max": 5}, "chain_runs_month": {"used": 3, "max": 100},
+                 "clip_jobs_month": {"used": 0, "max": None}}
+        assert r.json()["user_id"] == anna.id and r.json()["plan"]["code"] == "pro" and r.json()["usage"] == usage
+
+        holders = (await c.get(f"{CHAIN}/plans")).json()["plans"][0]["holders"]
+        assert [(h["user_id"], h["email"], h["usage"]) for h in holders] == [(anna.id, "anna@t.dev", usage)]
+        assert holders[0]["since"]
+        r = await c.delete(f"{CHAIN}/plans/{plan['id']}")
+        assert (r.status_code, r.json()["detail"]["code"]) == (409, "plan_in_use")
+
+        r = await c.put(f"{CHAIN}/users/{anna.id}/plan", json={"plan_id": 999999})
+        assert (r.status_code, r.json()["detail"]["code"]) == (404, "plan_not_found")
+        r = await c.put(f"{CHAIN}/users/999999/plan", json={"plan_id": plan["id"]})
+        assert (r.status_code, r.json()["detail"]["code"]) == (404, "user_not_found")
+
+        r = await c.put(f"{CHAIN}/users/{anna.id}/plan", json={"plan_id": None})
+        assert r.json() == {"user_id": anna.id, "plan": None, "usage": None}
+        assert (await c.get(f"{CHAIN}/plans")).json()["plans"][0]["holders"] == []
+        assert (await c.delete(f"{CHAIN}/plans/{plan['id']}")).status_code == 200

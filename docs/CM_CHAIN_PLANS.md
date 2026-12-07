@@ -67,11 +67,11 @@ personne sans plan, ou dont le plan laisse la limite vide, n'a aucun compte ni v
 | limite | compte | au-delà |
 |---|---|---|
 | `chain_rules` | règles du tiroir de la personne, actives ou non | création refusée (`POST /chain/rules` du site, de l'app et `POST /routine/automations`) : 403 `{code: "plan_limit", message, limit}` ; les règles déjà là au-delà du plafond restent, modifiables |
-| `chain_runs_month` | exécutions `running`, `waiting`, `succeeded`, `failed` de la personne (`owner_user_id`) depuis le début du mois civil de Paris, toutes règles, celles des règles supprimées comprises | exécution réservée `skipped`, raison `plan_limit` (journal « ignorée : plafond du plan »), par le tick comme par un webhook (`admit`) |
+| `chain_runs_month` | exécutions `running`, `waiting`, `succeeded`, `failed` de la personne (`owner_user_id`) depuis le début du mois civil de Paris, toutes règles, celles des règles supprimées comprises, plus les `cancelled` sans règle | exécution réservée `skipped`, raison `plan_limit` (journal « ignorée : plafond du plan »), par le tick comme par un webhook (`admit`) |
 | `clip_jobs_month` | réservations `clip.job.reserved` de la personne depuis le début du mois civil de Paris (gardées 40 jours) | étape `clip.job.start` `skipped plan_limit` avec le message, rien de créé ([CM_CHAIN_CLIP.md](CM_CHAIN_CLIP.md) §2) |
 
-Les exécutions `skipped` et `cancelled` ne comptent pas. Une règle seulement modifiée, activée ou réactivée n'est pas
-recomptée.
+Les exécutions `skipped` ne comptent pas, ni les `cancelled` d'une règle qui existe encore. Une règle seulement
+modifiée, activée ou réactivée n'est pas recomptée.
 
 Concurrence : les règles et les exécutions se comptent sous `pg_advisory_xact_lock(LOCK_CLASS « cPln », personne)`,
 pris juste avant le compte et gardé jusqu'au commit de la règle créée ou de l'exécution réservée, que l'appelant
@@ -80,7 +80,44 @@ qu'une. Les projets Clip Maker se comptent sous le verrou « cClp » de Clip Mak
 semaine. Un compte qui échoue lève : rien n'est réservé.
 
 Suppression d'une règle : ses exécutions restent (`rule_id` vidé, ON DELETE SET NULL), celles qui attendaient passent
-`cancelled`, et elles comptent encore dans `chain_runs_month`. Une exécution sans règle n'est ni reprise, ni réveillée
-par un événement attendu, ni montrée par les routes (`GET /chain/runs/{id}` : 404) ; une exécution en cours au
-moment de la suppression finit `cancelled` si elle n'avait pas commencé, et le balayage des exécutions interrompues la
-passe `failed` sans toucher de règle.
+`cancelled`, et toutes comptent encore dans `chain_runs_month` : une exécution `cancelled` sans règle est comptée
+(elle avait commencé ; une exécution déjà annulée avant la suppression l'est aussi), le compte reste le même. Une
+exécution sans règle n'est ni reprise, ni réveillée par un événement attendu, ni montrée par les routes (`GET
+/chain/runs/{id}` : 404) ; une exécution en cours au moment de la suppression finit `cancelled` si elle n'avait pas
+commencé, et le balayage des exécutions interrompues la passe `failed` sans toucher de règle.
+
+## 4. API d'administration
+
+Code : `api/src/routers/cm_admin_chain.py` et `api/src/services/cm_chain_admin.py`. Routes réservées aux admins de cm
+(`memberships.require_admin("cm")`, 2FA comprise) : 403 « Réservé aux administrateurs » sinon, comme le reste de
+`/api/cm/admin`.
+
+| route | réponse |
+|---|---|
+| `GET /api/cm/admin/chain/bricks` | `{bricks}` : toutes les briques du catalogue, utilisables ou non, dans l'ordre du catalogue |
+| `GET /api/cm/admin/chain/plans` | `{plans, limits}` : plans triés par code, chacun avec `holders` ; `limits` = clés de limites connues |
+| `POST /api/cm/admin/chain/plans {code, label, price_cents?, features?, limits?}` | 201, le plan |
+| `PATCH /api/cm/admin/chain/plans/{id}` | le plan ; seuls les champs envoyés changent, `limits` envoyé remplace toutes les limites |
+| `DELETE /api/cm/admin/chain/plans/{id}` | `{ok: true}` ; refusé tant que le plan est attribué |
+| `PUT /api/cm/admin/chain/users/{id}/plan {plan_id}` | attribue (remplace le plan précédent), `null` retire ; rend `{user_id, plan, usage}`, `plan` et `usage` null sans plan |
+
+Fiche d'une brique : `key`, `feature` (`brick.<clé>`), `kind`, `provider`, `version`, `label`, `label_en`, `summary`,
+`summary_en`, `usable`, `inputs` (`[{name, type, required, title, source}]` tirés du schéma des paramètres ; `type`
+`json` si le schéma n'en donne pas, `source` = `x-source` du champ ou de ses éléments), `outputs` (`[{name, type}]`),
+`cost` (unités par exécution), `effect`, `default` (réglage global : `true`, `false` ou null), `auto` (règle
+automatique en clair), `exceptions` (`[{user_id, name, email, enabled, note, updated_at}]`), `rules` (nombre de règles,
+tous tiroirs, qui citent la brique, déclencheur, conditions, étapes et sous-étapes ; une fois par règle), `plans`
+(`[{id, code, label}]` des plans qui la contiennent). Les règles se lisent en une requête, les exceptions en une, les
+plans en une.
+
+Plan : `id`, `code`, `label`, `price_cents`, `features`, `limits` (toutes les clés de §3, null = sans limite),
+`created_at`, `updated_at` ; dans la liste, `holders` = `[{user_id, name, email, since, usage}]`. `usage` vaut
+`{limite: {used, max}}` pour chaque limite de §3, comptée comme pour la décision (même mois civil de Paris).
+
+Refus : `{detail: {code, message, key?}}` ; 422 `plan_code_invalid`, `plan_label_invalid`, `plan_price_invalid`,
+`plan_feature_invalid`, `plan_feature_unknown`, `plan_limit_invalid`, `plan_limit_unknown` (`key` : la clé fautive) ;
+409 `plan_code_taken`, `plan_in_use` ; 404 `plan_not_found`, `user_not_found`.
+
+Exception d'une personne pour une brique : `PUT /api/cm/admin/users/{id}/features/brick.<clé> {enabled, note}` (200,
+null = retour au défaut), comme pour une clé du registre. Le filtre et le compte « override » de
+`/api/cm/admin/users` ne comptent que les exceptions des clés du registre.
