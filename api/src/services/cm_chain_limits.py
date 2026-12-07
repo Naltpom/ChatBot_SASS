@@ -13,7 +13,7 @@ Sans plan, ou limite nulle dans le plan : aucun compte, aucun verrou."""
 from __future__ import annotations
 
 from datetime import datetime, timezone
-from typing import Optional
+from typing import Iterable, Optional
 from zoneinfo import ZoneInfo
 
 from fastapi import HTTPException, status
@@ -47,24 +47,59 @@ async def lock(db, user_id: int) -> None:
     await db.execute(select(func.pg_advisory_xact_lock(LOCK_CLASS, user_id)))
 
 
+def _rules_where() -> tuple:
+    return (CmChainRule.organization_id.is_(None),)
+
+
+def _runs_where(now: Optional[datetime]) -> tuple:
+    return (CmChainRun.organization_id.is_(None), CmChainRun.started_at >= month_start(now),
+            # Une attente annulée par la suppression de sa règle avait commencé : supprimer une règle ne rend pas de
+            # quota.
+            or_(CmChainRun.status.in_(COUNTED), and_(CmChainRun.status == "cancelled", CmChainRun.rule_id.is_(None))))
+
+
+def _clip_where(now: Optional[datetime]) -> tuple:
+    return (CmEvent.key == CLIP_RESERVED, CmEvent.organization_id.is_(None), CmEvent.occurred_at >= month_start(now))
+
+
+async def _count(db, model, conds: tuple, user_id: int) -> int:
+    return (await db.execute(select(func.count()).select_from(model).where(
+        *conds, model.owner_user_id == user_id))).scalar_one()
+
+
+async def _count_by_user(db, model, conds: tuple, user_ids: Iterable[int]) -> dict[int, int]:
+    ids = sorted(set(user_ids))
+    out = dict.fromkeys(ids, 0)
+    if ids:
+        rows = await db.execute(select(model.owner_user_id, func.count()).where(
+            *conds, model.owner_user_id.in_(ids)).group_by(model.owner_user_id))
+        out.update({uid: int(n) for uid, n in rows.all()})
+    return out
+
+
 async def rules_count(db, user_id: int) -> int:
-    return (await db.execute(select(func.count()).select_from(CmChainRule).where(
-        CmChainRule.organization_id.is_(None), CmChainRule.owner_user_id == user_id))).scalar_one()
+    return await _count(db, CmChainRule, _rules_where(), user_id)
 
 
 async def runs_month(db, user_id: int, now: Optional[datetime] = None) -> int:
-    return (await db.execute(select(func.count()).select_from(CmChainRun).where(
-        CmChainRun.owner_user_id == user_id, CmChainRun.organization_id.is_(None),
-        CmChainRun.started_at >= month_start(now),
-        # Une attente annulée par la suppression de sa règle avait commencé : supprimer une règle ne rend pas de quota.
-        or_(CmChainRun.status.in_(COUNTED), and_(CmChainRun.status == "cancelled", CmChainRun.rule_id.is_(None)))
-    ))).scalar_one()
+    return await _count(db, CmChainRun, _runs_where(now), user_id)
 
 
 async def clip_jobs_month(db, user_id: int, now: Optional[datetime] = None) -> int:
-    return (await db.execute(select(func.count()).select_from(CmEvent).where(
-        CmEvent.key == CLIP_RESERVED, CmEvent.organization_id.is_(None), CmEvent.owner_user_id == user_id,
-        CmEvent.occurred_at >= month_start(now)))).scalar_one()
+    return await _count(db, CmEvent, _clip_where(now), user_id)
+
+
+async def rules_count_by_user(db, user_ids: Iterable[int]) -> dict[int, int]:
+    """`rules_count` de chaque personne de `user_ids` en une requête ; 0 pour qui n'a rien."""
+    return await _count_by_user(db, CmChainRule, _rules_where(), user_ids)
+
+
+async def runs_month_by_user(db, user_ids: Iterable[int], now: Optional[datetime] = None) -> dict[int, int]:
+    return await _count_by_user(db, CmChainRun, _runs_where(now), user_ids)
+
+
+async def clip_jobs_month_by_user(db, user_ids: Iterable[int], now: Optional[datetime] = None) -> dict[int, int]:
+    return await _count_by_user(db, CmEvent, _clip_where(now), user_ids)
 
 
 async def check_rules(db, user_id: Optional[int], cache: Optional[dict] = None) -> None:
