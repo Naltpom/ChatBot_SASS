@@ -17,8 +17,8 @@ KEYS = {"content.catch_up", "content.cross_post", "content.retry_then_notify", "
         "content.low_alert", "account.milestone", "account.reconnect_me", "account.reconnect_member",
         "account.storage_full", "content.library_autopost", "webhook.notify_on_publish",
         "webhook.publish_from_url", "community.unanswered_question", "community.keyword_reply",
-        "community.spam_hide", "community.dm_autoreply", "content.call_comment"}
-PROVIDERS = ("content", "account", "webhook", "community")
+        "community.spam_hide", "community.dm_autoreply", "content.call_comment", "clip.clipper"}
+PROVIDERS = ("content", "account", "webhook", "community", "clip")
 COMMUNITY = {"community.unanswered_question", "community.keyword_reply", "community.spam_hide",
              "community.dm_autoreply"}
 

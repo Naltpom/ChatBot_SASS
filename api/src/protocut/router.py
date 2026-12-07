@@ -53,7 +53,7 @@ from src.models.cm_mobile import CmUserIdentity
 from src.models.user import User
 from src.services import cm_features, cm_identity, cm_launch, memberships, safe_fetch
 
-from . import config, cuts, publications, render, store
+from . import config, cuts, jobs, publications, render, store
 
 router = APIRouter(prefix="/api/cm/admin/proto-cut", tags=["proto-cut"], dependencies=[Depends(cm_launch.gate)])
 
@@ -561,22 +561,15 @@ class JobIn(Options):
 
 
 def _options(o: Options, p: Person) -> dict:
-    s = store.raw_settings()
-    out = {k: s.get(k) for k in ("clips", "min_sec", "max_sec", "style", "layout", "language", "whisper_model", "instructions", "review",
-                                 "derush")}
-    out["model"] = s.get("model")
-    out["montage"] = "ai" if s.get("montage_auto") else "simple"
-    out.update(o.model_dump(exclude_none=True, exclude={"url", "upload_id", "source", "cost_ids", "auto_schedule"}))
+    base = jobs.defaults()
+    given = o.model_dump(exclude_none=True, exclude={"url", "upload_id", "source", "cost_ids", "auto_schedule"})
+    out = {**base, **given}
     if not p.admin:
-        out["model"] = s.get("model")   # le modèle de Claude (son coût) reste celui des réglages
+        out["model"] = base["model"]   # le modèle de Claude (son coût) reste celui des réglages
     _auto_settings(out, o.montage)
     if out["min_sec"] >= out["max_sec"]:
         raise _err(422, "La durée minimale doit être plus petite que la durée maximale.")
-    if out.get("whisper_model") not in config.MODELS_WHISPER:
-        out["whisper_model"] = "base"
-    if out.get("model") not in config.MODELS_CLAUDE:
-        out["model"] = "claude-opus-5-5"
-    return out
+    return jobs.normalized(out)
 
 
 async def _auto_schedule(db, user: User, opts: dict, raw: Optional[dict]) -> None:
@@ -621,7 +614,6 @@ def _upload_duration(path: Path) -> Optional[float]:
 
 @router.post("/jobs")
 async def create_job(body: JobIn, p: Person = Who, db=Depends(get_db)):
-    from . import pipeline
     if body.url and not p.relay:
         raise _relay_off()
     if body.url:
@@ -653,19 +645,10 @@ async def create_job(body: JobIn, p: Person = Who, db=Depends(get_db)):
     else:
         raise _err(422, "Donnez un lien ou un fichier.")
     try:
-        job = store.new_job(source, opts, owner_user_id=p.id, limits=p.limits(), duration=duration)
+        job = await jobs.start(db, source, opts, p.id, limits=p.limits(), duration=duration, cost_ids=body.cost_ids)
     except store.QuotaError as e:
         raise _quota(e)
-    # Repères de vues (médianes des comptes connectés à cm) : pour les vues estimées de chaque clip (kpis.py).
-    from . import kpis
-    store.patch_job(job["id"], baselines=await kpis.baselines(db, user_id=p.id))
-    if body.cost_ids:
-        from . import costs
-        costs.attach(body.cost_ids, job["id"], p.id)
-    pipeline.launch(job["id"])
-    from . import notify
-    notify.send(store.raw_job(job["id"]) or {}, "started")
-    return await _job_out(db, store.read_job(job["id"]), p)
+    return await _job_out(db, job, p)
 
 
 def _summary(j: dict) -> dict:

@@ -194,13 +194,13 @@ BUSY = ("queued", "running")
 
 
 def new_job(source: dict, options: dict, owner_user_id: Optional[int] = None, limits: Optional[dict] = None,
-            duration: Optional[float] = None) -> dict:
+            duration: Optional[float] = None, chain: Optional[dict] = None) -> dict:
     """Crée le projet de `owner_user_id`. `limits` (personne qui n'est pas admin de CM, voir `limits()`) : projets du
     jour, projets en cours et minutes (`duration` en secondes, si connue) contrôlés et relevés sous le même verrou que
-    la création ; QuotaError sinon, sans rien créer."""
+    la création ; QuotaError sinon, sans rien créer. `chain` : projet lancé par une automatisation (jobs.py)."""
     config.ensure_dirs()
     if limits is None:
-        return _create(source, options, owner_user_id, config.KEEP_JOBS)
+        return _create(source, options, owner_user_id, config.KEEP_JOBS, chain=chain)
     with locked(_usage_file()):
         day = paris_day()
         used = usage(owner_user_id, day)
@@ -212,7 +212,7 @@ def new_job(source: dict, options: dict, owner_user_id: Optional[int] = None, li
             raise QuotaError(_active_message(limits["active"]), "active")
         if duration:
             _check_minutes(used["by_job"], limits, duration)
-        job = _create(source, options, owner_user_id, limits["keep"], limited=True)
+        job = _create(source, options, owner_user_id, limits["keep"], limited=True, chain=chain)
         rows = [{"day": day, "user_id": owner_user_id, "kind": "project", "job_id": job["id"], "at": now()}]
         if duration:
             rows.append(_minutes_row(owner_user_id, day, job["id"], duration))
@@ -220,7 +220,8 @@ def new_job(source: dict, options: dict, owner_user_id: Optional[int] = None, li
     return job
 
 
-def _create(source: dict, options: dict, owner_user_id: Optional[int], keep: int, limited: bool = False) -> dict:
+def _create(source: dict, options: dict, owner_user_id: Optional[int], keep: int, limited: bool = False,
+            chain: Optional[dict] = None) -> dict:
     job_id = time.strftime("%Y%m%d-%H%M%S") + "-" + secrets.token_hex(3)
     d = job_dir(job_id)
     d.mkdir(parents=True)
@@ -229,12 +230,10 @@ def _create(source: dict, options: dict, owner_user_id: Optional[int], keep: int
         "status": "queued", "step": "source", "error": None, "message": "En file d'attente",
         "steps": {s: {"status": "todo", "progress": 0.0} for s in STEPS},
         "source": source, "options": options, "clips": [], "analysis": None, "usage": None,
-        "owner_user_id": owner_user_id,
+        "owner_user_id": owner_user_id, **({"limited": True} if limited else {}), **({"chain": chain} if chain else {}),
     }
-    if limited:
-        job["limited"] = True
     _write(job_file(job_id), job)
-    _prune(owner_user_id, keep)
+    _prune(owner_user_id, config.KEEP_CHAIN_JOBS if chain else keep, bool(chain))
     return job
 
 
@@ -315,10 +314,11 @@ def delete_job(job_id: str) -> None:
         extra.unlink(missing_ok=True)
 
 
-def _prune(owner_user_id: Optional[int], keep: int) -> None:
-    """Garde les `keep` projets les plus récents de cette personne (les vidéos prennent de la place) ; un projet en
-    file ou en cours n'est jamais effacé (son processus écrit dans le dossier)."""
-    mine = sorted((j for j in _raw_jobs() if j.get("owner_user_id") == owner_user_id),
+def _prune(owner_user_id: Optional[int], keep: int, chain: bool = False) -> None:
+    """Garde les `keep` projets les plus récents de la personne, ceux d'automatisation (`chain`) comptés à part ;
+    jamais un projet en file ou en cours (son processus écrit dans le dossier)."""
+    mine = sorted((j for j in _raw_jobs()
+                   if j.get("owner_user_id") == owner_user_id and bool(j.get("chain")) == chain),
                   key=lambda j: j.get("created_at", 0), reverse=True)
     for j in mine[keep:]:
         if j.get("status") not in BUSY:

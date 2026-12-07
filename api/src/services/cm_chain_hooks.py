@@ -102,7 +102,8 @@ def _hash(token: str) -> str:
 
 
 def publishes(definition: Any) -> bool:
-    """Vrai si une étape de la définition (sous-étapes comprises) a l'effet `publish`."""
+    """Vrai si une étape de la définition (sous-étapes comprises) a l'effet `publish` ou lance un projet Clip Maker
+    (coût `clip_job` : appels de Claude payants)."""
     catalog = {b.key: b for b in cm_bricks.catalog()}
 
     def walk(nodes: Any) -> bool:
@@ -110,7 +111,7 @@ def publishes(definition: Any) -> bool:
             if not isinstance(node, dict):
                 continue
             brick = catalog.get(node.get("key"))
-            if brick is not None and brick.effect == "publish":
+            if brick is not None and (brick.effect == "publish" or "clip_job" in brick.cost.units):
                 return True
             if any(walk(node.get(name)) for name in cm_chain.CHILD_LISTS):
                 return True

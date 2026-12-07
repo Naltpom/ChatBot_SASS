@@ -199,7 +199,7 @@ b.template("content.trend_repost", provider="content", jobs=("video_creator",),
 - Chaque module déclare ses modèles avec ses briques, dans `services/bricks/<module>_templates.py` ; un modèle ne
   cite que des briques déclarées et utilisables, pour que `check_template` vérifie ses paramètres. Les textes des
   notifications des modèles sont en français, modifiables dans l'éditeur. Champs à compléter entre crochets.
-- Modèles déclarés (ceux de Community : [CM_CHAIN_COMMUNITY.md](CM_CHAIN_COMMUNITY.md) §7) :
+- Modèles déclarés (ceux de Community : [CM_CHAIN_COMMUNITY.md](CM_CHAIN_COMMUNITY.md) §7, de Clip Maker : [CM_CHAIN_CLIP.md](CM_CHAIN_CLIP.md) §5) :
 
   | clé | titre | métiers | définition |
   |---|---|---|---|

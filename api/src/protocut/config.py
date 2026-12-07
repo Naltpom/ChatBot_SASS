@@ -21,6 +21,7 @@ MAX_SOURCE_MIN_DEFAULT = int(os.environ.get("PROTO_CUT_MAX_MIN", "90"))
 MAX_UPLOAD_MB = int(os.environ.get("PROTO_CUT_MAX_UPLOAD_MB", "2048"))
 CHUNK_MAX_BYTES = 9 * 1024 * 1024   # morceaux d'import (le nginx de cm limite les corps à 10 Mo)
 KEEP_JOBS = int(os.environ.get("PROTO_CUT_KEEP_JOBS", "40"))
+KEEP_CHAIN_JOBS = int(os.environ.get("PROTO_CUT_KEEP_CHAIN_JOBS", "20"))   # projets lancés par une automatisation
 # Copies des streams Twitch : plafond de toutes les copies, durée de conservation après la copie, place libre gardée.
 TWITCH_MAX_BYTES = int(float(os.environ.get("PROTO_CUT_TWITCH_MAX_GB", "20")) * 1e9)
 TWITCH_KEEP_DAYS = float(os.environ.get("PROTO_CUT_TWITCH_KEEP_DAYS", "7"))
