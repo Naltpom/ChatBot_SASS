@@ -5,13 +5,22 @@ réglable dans Réglages → Notifications ; lien `/clip-maker/<id>` (l'app l'ou
 
 Appelé depuis l'API (requête, fil de reprise) et depuis le processus de travail : chaque envoi ouvre sa propre connexion
 à la base (moteur jetable), dans sa propre boucle asyncio. Ne lève jamais : une notification ratée ne bloque pas un projet.
+
+Projet à valider, terminé ou bloqué : événement `clip.job.review|done|blocked` (cm_events) écrit dans la même session et
+validé avant la notification, avec la clé d'unicité de la notification (une ligne par passage). Sujet `clip_job` =
+`subject_id(id)`, id texte dans `data.job_id` ; tiroir = `org_id(job)`, sinon la personne seule.
 """
 from __future__ import annotations
 
 import asyncio
+import contextlib
+import hashlib
 import logging
 import threading
 import zlib
+from typing import Optional
+
+from src.services import cm_events
 
 log = logging.getLogger(__name__)
 
@@ -26,8 +35,31 @@ EVENTS = {
 }
 
 
+EVENT_KEYS = {"review": "clip.job.review", "done": "clip.job.done", "blocked": "clip.job.blocked"}
+SUBJECT = "clip_job"
+
+
+def subject_id(job_id: str) -> int:
+    """Entier stable et positif tiré de l'id texte du projet : les sujets d'événements et les objets produits de
+    Chain Maker sont des entiers (63 bits pour tenir dans un BIGINT signé)."""
+    return int.from_bytes(hashlib.blake2b(job_id.encode(), digest_size=8).digest(), "big") >> 1
+
+
+def org_id(job: dict) -> Optional[int]:
+    """Tiroir du projet : celui de l'automatisation qui l'a lancé, sinon celui de sa programmation automatique,
+    sinon aucun (la personne seule)."""
+    chain = job.get("chain") or {}
+    if chain.get("org_id") is not None:
+        return chain["org_id"]
+    return ((job.get("options") or {}).get("auto_schedule") or {}).get("org_id")
+
+
+def _title(job: dict) -> str:
+    return (job.get("source") or {}).get("title") or (job.get("source") or {}).get("url") or "Vidéo"
+
+
 def _body(job: dict, event: str, detail: str = "") -> str:
-    title = (job.get("source") or {}).get("title") or (job.get("source") or {}).get("url") or "Vidéo"
+    title = _title(job)
     title = title if len(title) <= 70 else title[:67] + "…"
     if event == "done":
         n = sum(1 for c in job.get("clips") or [] if c.get("status") == "done")
@@ -53,6 +85,33 @@ def _ref(job: dict, event: str, detail: str) -> str:
     return ref
 
 
+def _event_data(job: dict, event: str, detail: str) -> dict:
+    clips = job.get("clips") or []
+    done = [c for c in clips if c.get("status") == "done"]
+    data = {"job_id": job["id"], "title": _title(job)[:200], "link": f"/clip-maker/{job['id']}",
+            "source_url": (job.get("source") or {}).get("url"), "count": len(clips) if event == "review" else len(done)}
+    if event == "done":
+        data["clips"] = [{"job_id": job["id"], "clip_id": c.get("id"), "title": c.get("title"), "score": c.get("score"),
+                          "duration": round(float(c.get("end") or 0) - float(c.get("start") or 0), 1)} for c in done]
+    if event == "blocked":
+        data["error"] = (detail or job.get("error") or "erreur")[:500]
+    return data
+
+
+async def _emit(db, user_id: int, job: dict, event: str, detail: str) -> None:
+    """Événement du passage validé seul, avant la notification : une notification ratée ne le perd pas."""
+    org = org_id(job)
+    try:
+        await cm_events.emit(db, EVENT_KEYS[event], drawer=(org, None) if org is not None else (None, user_id),
+                             subject=(SUBJECT, subject_id(job["id"])), data=_event_data(job, event, detail),
+                             dedup=_ref(job, event, detail))
+        await db.commit()
+    except Exception:
+        log.exception("Proto Cut : événement %s du projet %s", event, job.get("id"))
+        with contextlib.suppress(Exception):
+            await db.rollback()
+
+
 async def _send(user_id: int, job: dict, event: str, detail: str) -> None:
     from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
     from sqlalchemy.pool import NullPool
@@ -61,6 +120,8 @@ async def _send(user_id: int, job: dict, event: str, detail: str) -> None:
     engine = create_async_engine(settings.DATABASE_URL, poolclass=NullPool)
     try:
         async with async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)() as db:
+            if event in EVENT_KEYS:
+                await _emit(db, user_id, job, event, detail)
             await cm_push.notify_person(
                 db, user_id, "protocut", title=EVENTS[event], body=_body(job, event, detail),
                 data={"job_id": job["id"], "event": event}, link=f"/clip-maker/{job['id']}",

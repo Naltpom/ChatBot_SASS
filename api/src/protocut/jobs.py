@@ -8,7 +8,6 @@ Ce module n'importe pas router.py : celui-ci démarre le fil de reprise à son c
 """
 from __future__ import annotations
 
-import hashlib
 from typing import Any, Optional
 
 from . import config, costs, kpis, notify, pipeline, store
@@ -34,19 +33,10 @@ def normalized(opts: dict) -> dict:
     return opts
 
 
-def subject_id(job_id: str) -> int:
-    """Entier stable et positif tiré de l'id texte du projet : les sujets d'événements et les objets produits de
-    Chain Maker sont des entiers (63 bits pour tenir dans un BIGINT signé)."""
-    return int.from_bytes(hashlib.blake2b(job_id.encode(), digest_size=8).digest(), "big") >> 1
-
-
-def org_id(job: dict) -> Optional[int]:
-    """Tiroir du projet : celui de l'automatisation qui l'a lancé, sinon celui de sa programmation automatique,
-    sinon aucun (la personne seule)."""
-    chain = job.get("chain") or {}
-    if chain.get("org_id") is not None:
-        return chain["org_id"]
-    return ((job.get("options") or {}).get("auto_schedule") or {}).get("org_id")
+# Définis dans notify.py, qui émet les événements des projets et que ce module importe : la même empreinte et le même
+# tiroir servent aux événements et aux briques.
+subject_id = notify.subject_id
+org_id = notify.org_id
 
 
 def find_by_ref(owner_user_id: int, ref: str) -> Optional[dict]:

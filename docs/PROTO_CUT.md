@@ -496,6 +496,7 @@ Code : `api/src/protocut/jobs.py`, partagé par `POST /jobs` (même réponse) et
 - **Empreinte** `jobs.subject_id(id)` : entier stable de 63 bits (blake2b de l'id texte) pour les sujets d'événements
   et les objets produits de Chain Maker, qui sont des entiers.
 - **Tiroir du projet** `jobs.org_id(job)` : `chain.org_id`, sinon `options.auto_schedule.org_id`, sinon aucun.
+  Ces deux fonctions sont définies dans `notify.py` (événements des projets, « Notifications »), que `jobs.py` importe.
 - **Élagage à part** : chaque personne garde ses `PROTO_CUT_KEEP_CHAIN_JOBS` (20) projets automatiques les plus
   récents ; ils ne comptent pas dans les `PROTO_CUT_KEEP_JOBS` (ou `guest_keep`) des projets faits à la main, et un
   projet automatique n'en élague jamais un fait à la main (ni l'inverse). Un projet en file ou en cours n'est jamais
@@ -515,6 +516,23 @@ Type « Clip Maker : projets » du catalogue (qui a l'app Clip, Réglages → No
 repris après un redémarrage, clips prêts, clips programmés automatiquement (nombre, premier et dernier créneau),
 programmation ratée (clips à revoir ou refusés, avec la raison) ; cloche, téléphone et navigateur de la personne qui a lancé le projet
 (`api/src/protocut/notify.py`) ; jamais à une autre personne. Lien `/clip-maker/<id>` (l'app l'ouvre sur `/clip/<id>`).
+
+### Événements des projets
+
+Projet à valider, clips prêts ou projet bloqué : un événement de cm_events (`services/cm_events.py`) écrit par
+`notify._send` dans sa session et validé avant la notification (une notification ratée ne le perd pas, un événement
+raté n'empêche pas la notification). Rien pour un projet lancé, repris ou programmé.
+- Clés `clip.job.review`, `clip.job.done`, `clip.job.blocked` (version 1). Clé d'unicité = celle de la notification
+  (`protocut:<id>:<événement>:<reprises>:<exécutions>`) : une seule ligne par passage, même relu ou renvoyé ; un
+  nouveau passage (« Relancer », nouvelle sélection) en donne une nouvelle.
+- Sujet `clip_job` = `subject_id(id)` (empreinte de 63 bits de l'id texte) : l'anti-boucle de Chain Maker le compare
+  tel quel aux objets produits (`cm_chain_produced`, `("clip_job", subject_id)`) ; un projet sans propriétaire n'a
+  ni notification ni événement.
+- Tiroir : `org_id(job)` (`chain.org_id`, sinon `options.auto_schedule.org_id`) → organisation seule ; sinon la
+  personne propriétaire seule.
+- `data` : `job_id`, `title`, `link` (`/clip-maker/<id>`), `source_url`, `count` (moments proposés pour `review`,
+  clips rendus sinon) ; `clips` pour `done` (clips rendus : `{job_id, clip_id, title, score, duration}`) ; `error`
+  pour `blocked` (raison, 500 caractères au plus).
 
 ## Lien + fichier
 
@@ -595,6 +613,8 @@ sur une vraie base, vraie vidéo, Claude simulé),
 `api/tests/test_protocut_derush.py` (dérush : détection, route, brouillon, rendu ffmpeg, Claude simulé),
 `api/tests/test_protocut_jobs.py` (démarrage d'un projet : options par défaut, bloc `chain`, projet retrouvé par la
 référence de l'étape, empreinte, tiroir, élagage à part ; liste par `GET /jobs` sur une vraie base),
+`api/tests/test_protocut_events.py` (événements des projets : une ligne par passage, tiroir, rien pour un projet
+lancé, repris ou programmé, écrits même si la notification échoue ; vraie base),
 `api/tests/test_protocut_speaker.py` (cadrage « Qui parle » : plan de coupe, activité de la bouche, repli, rendu ffmpeg),
 `api/tests/test_protocut_render_plan.py` (plan de cadrage gardé sur le clip, ffmpeg simulé),
 `api/tests/test_protocut_twitch.py` (Twitch : listes, projets, lien temporaire, copies, accès ; Twitch, yt-dlp et
