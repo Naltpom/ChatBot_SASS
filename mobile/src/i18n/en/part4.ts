@@ -502,5 +502,6 @@ const EN: Record<string, string> = {
   'Gardez-les en lieu sûr : chacun sert une fois si vous perdez votre téléphone.': 'Keep them somewhere safe: each one works once if you lose your phone.',
   'Terminé': 'Done',
   'Ouvrir dans l’application d’authentification': 'Open in authenticator app',
+  'La vérification anti-robot n’a pas pu se faire. Vérifiez votre connexion, puis réessayez.': 'The anti-robot check couldn’t run. Check your connection, then try again.',
 }
 export default EN

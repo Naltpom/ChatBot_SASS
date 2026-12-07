@@ -27,6 +27,11 @@ passage, dans la limite du budget donné par le ménage. Aucun e-mail dans le ca
 
 Rappel (`confirm_reminders_due`, tâche de chaque minute de cm_jobs.waitlist_reminders) : « ton compte et ta place
 seront supprimés », une fois, aux comptes qui ont commencé le questionnaire et que cette purge supprimera.
+
+« Retirer » depuis /admin/beta (`remove`) : mêmes règles sans les conditions propres aux inscriptions e-mail jamais
+confirmées (inscrit depuis cm, par e-mail, adresse jamais confirmée, échéance passée, prévenu) et sans l'exclusion
+de l'identité Apple (un compte créé par Apple en a toujours une). Le compte est fermé comme par « Supprimer mon
+compte », sans e-mail, et `account_purge.purge_due` le purge au ménage suivant.
 """
 from __future__ import annotations
 
@@ -76,19 +81,22 @@ def _same_email(column) -> ColumnElement[bool]:
     return func.lower(column) == func.lower(User.email)
 
 
-def _activity_sql() -> list[ColumnElement[bool]]:
+def _activity_sql(apple: bool = True) -> list[ColumnElement[bool]]:
     """Données qui montrent un usage réel du compte, chacune excluant la purge (sous-requêtes corrélées à users).
     Une sous-requête par colonne, sans OR : Postgres en fait des anti-jointures, par l'index de la colonne ou par
-    hachage sur l'adresse en minuscules, au lieu de relire chaque table pour chaque compte."""
+    hachage sur l'adresse en minuscules, au lieu de relire chaque table pour chaque compte. `apple` faux : l'identité
+    Apple reliée n'en fait pas partie."""
     uid = User.id
     by_user = [
         Organization.owner_user_id, Membership.user_id, Bot.owner_user_id, MusicOrder.user_id,
         MusicSubscription.user_id, BillingSubscription.user_id, CmPost.owner_user_id, CmPost.user_id,
         CmGroup.owner_user_id, CmDriveLink.owner_user_id, CmDriveLink.connected_by_user_id, CmProvisional.user_id,
-        WebAuthnCredential.user_id, AppleIdentity.user_id, CmGoogleIdentity.user_id, CmFeedback.user_id,
+        WebAuthnCredential.user_id, CmGoogleIdentity.user_id, CmFeedback.user_id,
         CmUserFeature.user_id, OAuthToken.user_id, OAuthRedirectDomain.user_id, McpOAuthToken.user_id,
         CmBiometricKey.user_id,
     ]
+    if apple:
+        by_user.append(AppleIdentity.user_id)
     for adapter in platforms.ALL:
         model = adapter.model
         by_user.append(model.owner_user_id)
@@ -106,20 +114,35 @@ def _activity_sql() -> list[ColumnElement[bool]]:
     ]
 
 
-def _rules(now: datetime) -> list[ColumnElement[bool]]:
+def _waiting_only() -> list[ColumnElement[bool]]:
+    """Seule adhésion : la liste d'attente de cm, rôle « member » ; ni accès donné (même retiré depuis), ni client
+    Stripe, ni superadmin, propriétaire, double authentification ou admin d'une app."""
     uid = User.id
     waiting = exists().where(UserApp.user_id == uid, UserApp.app == "cm", UserApp.status == memberships.WAITLIST,
                              UserApp.role == memberships.MEMBER)
     elsewhere = exists().where(UserApp.user_id == uid, UserApp.app != "cm")
     return [
-        User.signup_app == "cm", User.auth_source == "local", ~launch.confirmed_sql(),
         User.cm_access.is_(None), CmWaitlist.invited_at.is_(None), User.stripe_customer_id.is_(None),
         User.is_superadmin.is_(False), User.is_platform_owner.is_(False), User.totp_enabled.is_(False),
         ~memberships.admin_filter("chapote"),
         waiting, ~elsewhere,
+    ]
+
+
+def _rules(now: datetime) -> list[ColumnElement[bool]]:
+    return [
+        User.signup_app == "cm", User.auth_source == "local", ~launch.confirmed_sql(),
+        *_waiting_only(),
         launch.confirm_deadline_sql() < now,
         *[~e for e in _activity_sql()],
     ]
+
+
+def removable_sql() -> ColumnElement[bool]:
+    """Règle de « Retirer » (requête jointe à users et cm_waitlist) : compte ouvert, seulement en liste d'attente, sans
+    rien qui montre un usage réel, identité Apple permise."""
+    return and_(User.deletion_requested_at.is_(None), User.is_active.is_(True), *_waiting_only(),
+                *[~e for e in _activity_sql(apple=False)])
 
 
 def _warned_sql(now: datetime) -> ColumnElement[bool]:
@@ -154,11 +177,11 @@ async def _lock(db: AsyncSession, user_id: int, now: datetime) -> Optional[User]
         .with_for_update(of=User, skip_locked=True).execution_options(populate_existing=True))).scalar_one_or_none()
 
 
-async def still_waiting(db: AsyncSession, user: User) -> bool:
+async def still_waiting(db: AsyncSession, user: User, *, unconfirmed: bool = True) -> bool:
     """Règles écrites en Python : équipe déclarée dans le .env (CM_ACCESS_EMAILS, compte de la routine), adresse du
-    propriétaire, accès calculé par cm_launch."""
+    propriétaire, accès calculé par cm_launch ; `unconfirmed` : adresse jamais confirmée exigée."""
     await memberships.load(db, user, refresh=True)
-    if launch.email_confirmed(user) or launch.is_staff(user) or memberships.is_owner(user):
+    if (unconfirmed and launch.email_confirmed(user)) or launch.is_staff(user) or memberships.is_owner(user):
         return False
     if await memberships.is_any_admin(db, user):
         return False
@@ -267,3 +290,28 @@ async def confirm_reminders_due(db: AsyncSession, now: Optional[datetime] = None
                            from_addr=HELLO_FROM, reply_to=HELLO_EMAIL, lang=e.lang)
         sent += 1
     return sent
+
+
+async def removable(db: AsyncSession, user_id: int) -> Optional[User]:
+    """Le compte, verrouillé jusqu'au prochain commit, si « Retirer » est permis (`removable_sql` puis
+    `still_waiting` sans l'exigence d'adresse non confirmée) ; sinon None, transaction annulée."""
+    user = (await db.execute(
+        select(User).join(CmWaitlist, CmWaitlist.user_id == User.id)
+        .where(User.id == user_id, removable_sql())
+        .with_for_update(of=User).execution_options(populate_existing=True))).scalar_one_or_none()
+    if user is None or not await still_waiting(db, user, unconfirmed=False):
+        await db.rollback()
+        return None
+    return user
+
+
+async def remove(db: AsyncSession, user_id: int) -> bool:
+    """« Retirer » un compte de la liste d'attente depuis /admin/beta : fermé comme par « Supprimer mon compte », sans
+    e-mail, purgé par `account_purge.purge_due` au ménage suivant. Faux si le compte ne peut pas être retiré (rien ne
+    change)."""
+    user = await removable(db, user_id)
+    if user is None:
+        return False
+    await account_deletion.close_account(db, user)
+    logger.info("Liste d'attente cm, compte %s : retiré depuis l'administration, purge au prochain ménage", user_id)
+    return True

@@ -2,10 +2,11 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import {
-  APPLE_LOGIN_PATH, APPLE_NAME_MAX, appleAppEnabled, appleCancelled, appleFullName, appleLoginBody, appleWebClientId,
-  passwordSection, toHex, turnstileSiteKey,
+  APPLE_LOGIN_PATH, APPLE_NAME_MAX, SIGNUP_LANGS_MAX, SIGNUP_LANG_MAX, SIGNUP_SELECT_BY_MAX, SIGNUP_TZ_MAX,
+  TURNSTILE_TOKEN_MAX, appleAppEnabled, appleCancelled, appleFullName, appleLoginBody, appleWebClientId,
+  passwordSection, signupContext, ssoExtras, toHex, turnstileSiteKey,
 } from './sso.ts'
-import type { PublicConfig } from './sso.ts'
+import type { PublicConfig, SignupGuard } from './sso.ts'
 
 test('chemin de connexion', () => {
   assert.equal(APPLE_LOGIN_PATH, '/api/auth/apple')
@@ -70,6 +71,69 @@ test('corps de la requête sans champs vides', () => {
   assert.deepEqual(appleLoginBody('jwt', 'n0nce', null, 'c0de'), { id_token: 'jwt', nonce: 'n0nce', authorization_code: 'c0de' })
   assert.deepEqual(appleLoginBody('jwt', 'n0nce', 'Ana', 'c0de'),
     { id_token: 'jwt', nonce: 'n0nce', name: 'Ana', authorization_code: 'c0de' })
+})
+
+test('corps Apple avec le contexte d’inscription et le jeton Turnstile', () => {
+  const context = signupContext('mobile', { tz: 'Europe/Paris', langs: ['fr-FR'] })
+  assert.deepEqual(appleLoginBody('jwt', 'n0nce', 'Ana', 'c0de', { context, turnstile_token: 'tok' }), {
+    id_token: 'jwt', nonce: 'n0nce', name: 'Ana', authorization_code: 'c0de',
+    context: { origin: 'mobile', tz: 'Europe/Paris', langs: ['fr-FR'] }, turnstile_token: 'tok',
+  })
+  assert.deepEqual(appleLoginBody('jwt', 'n0nce', null, null, { context }),
+    { id_token: 'jwt', nonce: 'n0nce', context: { origin: 'mobile', tz: 'Europe/Paris', langs: ['fr-FR'] } })
+  assert.deepEqual(appleLoginBody('jwt', 'n0nce', null, null, { turnstile_token: '  ' }), { id_token: 'jwt', nonce: 'n0nce' })
+  assert.deepEqual(appleLoginBody('jwt', 'n0nce', null, null, {}), { id_token: 'jwt', nonce: 'n0nce' })
+  assert.deepEqual(appleLoginBody('jwt', 'n0nce', null, null, null), { id_token: 'jwt', nonce: 'n0nce' })
+})
+
+test('champs SSO facultatifs sans les vides', () => {
+  const context = signupContext('login', { selectBy: 'user_1tap' })
+  assert.deepEqual(ssoExtras({ context, turnstile_token: ' tok ' }),
+    { context: { origin: 'login', select_by: 'user_1tap' }, turnstile_token: 'tok' })
+  assert.deepEqual(ssoExtras({ context: null, turnstile_token: null }), {})
+  assert.deepEqual(ssoExtras(undefined), {})
+  assert.deepEqual(ssoExtras(null), {})
+})
+
+test('champs SSO : jeton Turnstile trop long omis', () => {
+  assert.deepEqual(ssoExtras({ turnstile_token: 'a'.repeat(TURNSTILE_TOKEN_MAX) }),
+    { turnstile_token: 'a'.repeat(TURNSTILE_TOKEN_MAX) })
+  assert.deepEqual(ssoExtras({ context: { origin: 'login' }, turnstile_token: 'a'.repeat(TURNSTILE_TOKEN_MAX + 1) }),
+    { context: { origin: 'login' } })
+})
+
+test('contexte d’inscription : origine seule quand rien n’est connu', () => {
+  assert.deepEqual(signupContext('register'), { origin: 'register' })
+  assert.deepEqual(signupContext('login', { tz: '  ', langs: [], selectBy: '' }), { origin: 'login' })
+  assert.deepEqual(signupContext('mobile', { tz: null, langs: null, selectBy: null }), { origin: 'mobile' })
+})
+
+test('contexte d’inscription : fuseau et select_by bornés', () => {
+  assert.deepEqual(signupContext('register', { tz: ' Europe/Paris ', selectBy: ' btn ' }),
+    { origin: 'register', tz: 'Europe/Paris', select_by: 'btn' })
+  assert.equal(signupContext('register', { tz: 'A'.repeat(SIGNUP_TZ_MAX) }).tz?.length, SIGNUP_TZ_MAX)
+  assert.equal(signupContext('register', { tz: 'A'.repeat(SIGNUP_TZ_MAX + 1) }).tz, undefined)
+  assert.equal(signupContext('login', { selectBy: 'b'.repeat(SIGNUP_SELECT_BY_MAX) }).select_by?.length,
+    SIGNUP_SELECT_BY_MAX)
+  assert.equal(signupContext('login', { selectBy: 'b'.repeat(SIGNUP_SELECT_BY_MAX + 1) }).select_by, undefined)
+})
+
+test('contexte d’inscription : langues sans vides ni doublons, bornées en nombre et en longueur', () => {
+  assert.deepEqual(signupContext('register', { langs: [' fr-FR ', '', null, undefined, 'fr-FR', 'en'] }).langs,
+    ['fr-FR', 'en'])
+  const many = ['fr', 'en', 'de', 'es', 'it', 'pt', 'nl']
+  assert.deepEqual(signupContext('register', { langs: many }).langs, many.slice(0, SIGNUP_LANGS_MAX))
+  const long = 'x'.repeat(SIGNUP_LANG_MAX + 1)
+  assert.deepEqual(signupContext('register', { langs: [long, 'x'.repeat(SIGNUP_LANG_MAX), 'fr'] }).langs,
+    ['x'.repeat(SIGNUP_LANG_MAX), 'fr'])
+  assert.equal(signupContext('register', { langs: ['', '  '] }).langs, undefined)
+})
+
+test('garde d’inscription : contexte facultatif', () => {
+  const guard: SignupGuard = { turnstile_token: null, website: '', elapsed_ms: 5000 }
+  const withContext: SignupGuard = { ...guard, context: signupContext('register', { tz: 'Europe/Paris' }) }
+  assert.deepEqual(withContext.context, { origin: 'register', tz: 'Europe/Paris' })
+  assert.equal(guard.context, undefined)
 })
 
 test('annulation : même réponse sur le site et dans l’app', () => {

@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { needsConfigReload, needsWidgetReset, readyToSend, signupGuard, signupRefusal } from './register-logic.ts'
+import { browserLocale, needsConfigReload, needsWidgetReset, pageContext, readyToSend, signupGuard, signupRefusal } from './register-logic.ts'
 
 test('inscription : rien n’est envoyé sans jeton quand une clé Turnstile est publiée', () => {
   assert.equal(readyToSend('0x4AAA', null), false)
@@ -21,6 +21,27 @@ test('inscription : corps anti-robot avec jeton, champ piège vide et temps pass
   assert.deepEqual(signupGuard('jeton', '', 1_000, 4_500), { turnstile_token: 'jeton', website: '', elapsed_ms: 3_500 })
   assert.deepEqual(signupGuard(null, '', 1_000, 9_000), { turnstile_token: null, website: '', elapsed_ms: 8_000 })
   assert.equal(signupGuard(null, '', 5_000, 4_000).elapsed_ms, 0)
+})
+
+test('inscription : le contexte part avec le corps anti-robot', () => {
+  const context = pageContext('register', { tz: 'Europe/Paris', languages: ['fr-FR', 'en'] })
+  assert.deepEqual(signupGuard('jeton', '', 1_000, 4_500, context),
+    { turnstile_token: 'jeton', website: '', elapsed_ms: 3_500, context: { origin: 'register', tz: 'Europe/Paris', langs: ['fr-FR', 'en'] } })
+  assert.equal('context' in signupGuard('jeton', '', 1_000, 4_500), false)
+})
+
+test('contexte d’inscription : fuseau, langues et page d’origine', () => {
+  assert.deepEqual(pageContext('login', { tz: 'America/Montreal', languages: ['fr-CA', 'fr-CA', ''], language: 'en' }),
+    { origin: 'login', tz: 'America/Montreal', langs: ['fr-CA'] })
+})
+
+test('contexte d’inscription : langue du navigateur à défaut de liste, champs absents omis', () => {
+  assert.deepEqual(pageContext('register', { languages: [], language: 'de-DE' }), { origin: 'register', langs: ['de-DE'] })
+  assert.deepEqual(pageContext('register', { tz: null, languages: null, language: null }), { origin: 'register' })
+})
+
+test('contexte d’inscription : fuseau lu par Intl', () => {
+  assert.equal(browserLocale().tz, Intl.DateTimeFormat().resolvedOptions().timeZone)
 })
 
 test('inscription : codes de refus de l’anti-robot reconnus, le reste laissé au message de l’API', () => {

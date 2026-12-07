@@ -32,6 +32,7 @@ from src.models.user import (
     Membership,
     Organization,
     OrgOut,
+    SsoSignupExtras,
     User,
     UserLogin,
     UserOut,
@@ -42,7 +43,16 @@ from src.core.time import utcnow
 from src.models.apple_identity import AppleIdentity, AppleUsedToken
 from src.models.auth_session import TrustedDevice, UserSession
 from src.models.cm_mobile import CmMobileDevice
-from src.services import account_deletion, auth_sessions, cm_journeys, cm_provisional, memberships, signup_guard
+from src.models.signup_signal import KIND_SIGNUP
+from src.services import (
+    account_deletion,
+    auth_sessions,
+    cm_journeys,
+    cm_provisional,
+    memberships,
+    signup_guard,
+    signup_signals,
+)
 from src.services.auth_service import AuthenticationError, adopt_sso_account, authenticate
 from src.services.avatar import fetch_and_store_avatar
 from src.services.email_service import (
@@ -113,12 +123,13 @@ async def _check_auth_rate(request: Request) -> None:
 _BOT_CHECK_FAILED = "Vérification anti-robot échouée. Réessayez."
 
 
-async def _check_cm_signup(body: UserRegister, request: Request) -> None:
-    """400 `signup_rejected` ou `captcha_failed` quand l'anti-robot de l'inscription depuis le site cm refuse
-    (services/signup_guard.py)."""
-    code = await signup_guard.refusal(body, request.headers.get("x-chapote-app"), client_ip(request))
-    if code:
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, {"code": code, "message": _BOT_CHECK_FAILED})
+async def _check_signup_guard(body: UserRegister, request: Request) -> signup_guard.GuardResult:
+    """Garde anti-robot de l'inscription selon le client (services/signup_guard.py) : 400 `signup_rejected` ou
+    `captcha_failed` en enforce ; en observe, le refus qu'elle aurait fait part dans le relevé du compte."""
+    guard = await signup_guard.evaluate(body, request.headers.get("x-chapote-app"), client_ip(request))
+    if guard.rejected:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, {"code": guard.rejected, "message": _BOT_CHECK_FAILED})
+    return guard
 
 
 async def _user_out(db: AsyncSession, user: User, request: Optional[Request] = None) -> UserOut:
@@ -212,7 +223,7 @@ async def _issue_session(db: AsyncSession, user: User, response: Response,
 async def register(body: UserRegister, request: Request, response: Response,
                    db: AsyncSession = Depends(get_db)):
     await _check_auth_rate(request)
-    await _check_cm_signup(body, request)
+    guard = await _check_signup_guard(body, request)
     # Email normalise (lower) : evite doublons et invitations non consommees
     email = body.email.lower().strip()
     existing = await db.execute(select(User).where(User.email == email))
@@ -227,6 +238,8 @@ async def register(body: UserRegister, request: Request, response: Response,
     user = User(email=email, hashed_password=hash_password(body.password), name=body.name)
     db.add(user)
     await db.flush()
+    if signup_signals.records_signup(request):
+        await signup_signals.record(db, user, request, KIND_SIGNUP, "email", guard, body.context)
 
     # Mails d'invitation/ajout à envoyer APRÈS commit (email, role, existing).
     org_member_mails: list[tuple[str, str, str, bool]] = []
@@ -295,7 +308,7 @@ async def login(body: UserLogin, request: Request, response: Response,
     return await _login(db, user, request, response, method="password")
 
 
-class GoogleAuthPayload(BaseModel):
+class GoogleAuthPayload(SsoSignupExtras):
     credential: str  # ID token JWT renvoyé par Google Identity Services (front)
 
 
@@ -304,7 +317,9 @@ async def google_login(body: GoogleAuthPayload, request: Request, response: Resp
                        db: AsyncSession = Depends(get_db)):
     """SSO Google (flux ID token). Connecte un compte existant (rapprochement
     par email) ou en crée un PERSO (sans organisation), comme une inscription
-    perso. Désactivé (401) tant que GOOGLE_CLIENT_ID n'est pas configuré."""
+    perso, avec son relevé anti-fraude depuis le site ou l'app cm (`azp` du jeton, contexte et jeton Turnstile
+    facultatifs, jamais bloquants).
+    Désactivé (401) tant que GOOGLE_CLIENT_ID n'est pas configuré."""
     await _check_auth_rate(request)
     try:
         claims = await verify_google_id_token(body.credential)
@@ -326,10 +341,14 @@ async def google_login(body: GoogleAuthPayload, request: Request, response: Resp
         avatar = await fetch_and_store_avatar(claims.get("picture"))
         # email_verified=True : Google a déjà vérifié l'adresse (verify_google_id_token
         # rejette un email non vérifié) -> pas de bannière de confirmation inutile.
+        record = signup_signals.records_signup(request)
+        guard = await signup_guard.check_sso(body.turnstile_token, client_ip(request)) if record else None
         user = User(email=email, hashed_password=hash_password(secrets.token_urlsafe(32)),
                     name=name, auth_source="google", avatar_url=avatar, email_verified=True)
         db.add(user)
         await db.flush()
+        if record:
+            await signup_signals.record(db, user, request, KIND_SIGNUP, "google", guard, body.context, claims)
         # Un nouvel arrivant peut avoir des invitations d'équipe en attente.
         await consume_invitations(db, user)
     elif not user.is_active:
@@ -364,7 +383,7 @@ async def google_login(body: GoogleAuthPayload, request: Request, response: Resp
     return await _login(db, user, request, response, method="google", signup=created)
 
 
-class AppleAuthPayload(BaseModel):
+class AppleAuthPayload(SsoSignupExtras):
     id_token: str = Field(max_length=4096)
     # Nonce brut, dont Apple n'a reçu que le SHA-256. Vide : refusé en 401 par la vérification du jeton.
     nonce: str = Field(default="", max_length=200)
@@ -433,11 +452,11 @@ async def _apple_account_by_email(db: AsyncSession, email: str, private: bool,
 async def apple_login(body: AppleAuthPayload, request: Request, response: Response,
                       db: AsyncSession = Depends(get_db)):
     """« Se connecter avec Apple » (app iOS et site), même suite que Google : session, 2FA, appareil de confiance,
-    marqueur de parcours d'inscription. Le compte est retrouvé par le `sub` Apple (apple_identities), seule clé
-    stable : l'adresse peut manquer, changer ou être un relais privé. `sub` inconnu : adresse vérifiée par Apple
-    obligatoire (sinon 422), rapprochée comme par Google. Le code d'autorisation est échangé tant que l'identité n'a
-    pas de jeton de rafraîchissement. 503 si Apple n'est pas configuré, 401 pour un jeton refusé ou déjà utilisé, 409
-    si une première connexion du même compte est en cours."""
+    marqueur de parcours d'inscription, relevé anti-fraude du compte créé depuis cm. Le compte est retrouvé par le
+    `sub` Apple (apple_identities), seule clé stable : l'adresse peut manquer, changer ou être un relais privé. `sub`
+    inconnu : adresse vérifiée par Apple obligatoire (sinon 422), rapprochée comme par Google. Le code d'autorisation
+    est échangé tant que l'identité n'a pas de jeton de rafraîchissement. 503 si Apple n'est pas configuré, 401 pour un
+    jeton refusé ou déjà utilisé, 409 si une première connexion du même compte est en cours."""
     await _check_auth_rate(request)
     try:
         claims = await verify_apple_id_token(body.id_token, body.nonce)
@@ -453,6 +472,9 @@ async def apple_login(body: AppleAuthPayload, request: Request, response: Respon
     ident = (await db.execute(select(AppleIdentity).where(AppleIdentity.sub == sub))).scalar_one_or_none()
     if ident is None and proven is None:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, _APPLE_NO_EMAIL)
+    # `sub` inconnu : le compte sera peut-être créé ; jeton Turnstile vérifié avant d'écrire quoi que ce soit.
+    record = ident is None and signup_signals.records_signup(request)
+    guard = await signup_guard.check_sso(body.turnstile_token, client_ip(request)) if record else None
     await _use_apple_token_once(db, body.id_token, claims["exp"])
     created = unproven = False
     try:
@@ -465,6 +487,8 @@ async def apple_login(body: AppleAuthPayload, request: Request, response: Respon
             user, created, unproven = await _apple_account_by_email(db, proven, private, body.name)
             ident = AppleIdentity(user_id=user.id, sub=sub, email=proven, is_private_email=private)
             db.add(ident)
+            if created and record:
+                await signup_signals.record(db, user, request, KIND_SIGNUP, "apple", guard, body.context, claims)
         exchange = bool(body.authorization_code) and not ident.refresh_token
         ident.last_login_at = user.last_login = utcnow()
         # Adoption et fermeture des sessions dans un même commit, puis seulement _login (voir google_login).

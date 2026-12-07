@@ -35,6 +35,7 @@ from src.models.emails import McpOAuthClient, McpOAuthToken
 from src.models.music import MusicOrder, MusicSubscription
 from src.models.oauth import OAuthRedirectDomain, OAuthToken
 from src.models.user import Invitation, Membership, Organization, User, UserApp, WebAuthnCredential
+from src.models.signup_signal import SignupSignal
 from src.services import account_deletion, account_purge, cm_jobs, cm_waitlist_purge, email_service
 from src.services.crypto import encrypt_secret
 
@@ -615,3 +616,68 @@ async def test_beta_access_given_then_withdrawn_gets_no_reminder(pg_session, rem
 
     assert await cm_waitlist_purge.confirm_reminders_due(db, now=now) == 1
     assert out == [[due_email]]
+
+
+# ------------------------------------------------------- « Retirer » (/admin/beta) ---
+
+
+async def _sso_or_email(db, method: str) -> User:
+    """Compte seulement sur la liste d'attente, avec son relevé d'inscription : e-mail confirmé inscrit ailleurs,
+    Google ou Apple (identité reliée), créé à l'instant, sans échéance ni rappel."""
+    fields = {"email": dict(signup_app="music", email_verified=True),
+              "google": dict(auth_source="google", email_verified=True, signup_app=None),
+              "apple": dict(auth_source="apple", email_verified=True)}[method]
+    u = await waiting_user(db, days_ago=0, step=0, reminded_days_ago=None, **fields)
+    db.add(SignupSignal(user_id=u.id, kind="signup", method=method, score=0, reasons=[], created_at=utcnow()))
+    if method == "apple":
+        db.add(AppleIdentity(user_id=u.id, sub="s-retirer", email=EMAIL, is_private_email=False, client_id=BUNDLE))
+    await db.commit()
+    return u
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+@pytest.mark.parametrize("method", ["email", "google", "apple"])
+async def test_remove_closes_a_waiting_only_account_then_housekeeping_purges_it(pg_session, remote, mails, files,
+                                                                                method):
+    db = pg_session
+    out, sent = mails
+    u = await _sso_or_email(db, method)
+    user_id = u.id
+
+    assert await cm_waitlist_purge.remove(db, user_id) is True
+    requested, active = await _closed_at(db, user_id)
+    assert requested is not None and active is False
+    assert await cm_waitlist_purge.remove(db, user_id) is False
+
+    assert await account_purge.purge_due(db) == 1
+    assert not await exists(db, user_id)
+    for model in (CmWaitlist, UserApp, SignupSignal, AppleIdentity):
+        assert await count(db, model, model.user_id == user_id) == 0
+    assert out == [] and sent == []
+
+
+REMOVE_EXCLUSIONS = ["equipe_possedee", "membre_d_une_equipe", "compte_reseau_cm", "compte_reseau_connecte_ailleurs",
+                     "publication_cm", "commande_music", "abonnement_music", "acces_beta_donne",
+                     "acces_donne_puis_retire", "equipe_du_env", "admin_de_cm", "superadmin", "autre_adhesion",
+                     "compte_desactive", "suppression_deja_demandee", "cm_ouvert"]
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+@pytest.mark.parametrize("case", REMOVE_EXCLUSIONS)
+async def test_remove_refuses_an_account_with_anything_else(pg_session, remote, mails, files, monkeypatch, case):
+    db = pg_session
+    out, sent = mails
+    u = await _sso_or_email(db, "google")
+    user_id = u.id
+    before = await _closed_at(db, user_id)
+    result = EXCLUSIONS[case](db, u, monkeypatch)
+    if result is not None:
+        await result
+    before = await _closed_at(db, user_id) if case in ("compte_desactive", "suppression_deja_demandee") else before
+
+    assert await cm_waitlist_purge.remove(db, user_id) is False
+    assert await _closed_at(db, user_id) == before
+    assert await count(db, CmWaitlist, CmWaitlist.user_id == user_id) == 1
+    assert out == [] and sent == []

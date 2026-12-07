@@ -382,19 +382,106 @@ avis), les liens d'invitation et la partie publique de l'assistant.
 `apple_client_ids`, `apple_web_client_id`, et `turnstile_site_key` (clé publique Turnstile de l'inscription par
 e-mail ; `null` tant que `TURNSTILE_SITE_KEY` et `TURNSTILE_SECRET_KEY` ne sont pas posées toutes les deux).
 
-**Inscription par e-mail depuis le site.** `POST /api/auth/register` avec l'en-tête brut `X-Chapote-App: cm` porte
-aussi `website` (champ piège, vide), `elapsed_ms` (temps passé sur le formulaire) et `turnstile_token`. Refus, sans
-compte créé ni e-mail envoyé : 400 `signup_rejected` si `website` est rempli ou `elapsed_ms` absent, non fini (NaN,
-infini) ou sous 3 000 (négatif : 422) ; 400 `captcha_failed` si les deux clés Turnstile sont posées et que le jeton
-manque ou est refusé (le code est dans `detail.code`). Sans les deux clés, aucun jeton n'est exigé (avertissement dans le journal), le piège et le délai
-restent vérifiés. L'app (`cm-mobile`), music.chapote.fr et chapote.fr s'inscrivent sans ces champs. Le mail de
+**Inscription par e-mail : garde anti-robot par client.** `POST /api/auth/register` porte `website` (champ piège,
+vide), `elapsed_ms` (temps passé sur le formulaire), `turnstile_token` et `context` (voir « Relevé anti-fraude »). La
+garde (`services/signup_guard.py`) choisit son mode d'après l'en-tête brut `X-Chapote-App` (espaces retirés,
+minuscules) :
+
+| `X-Chapote-App` | mode |
+|---|---|
+| `cm` (site cm) | enforce |
+| `cm-mobile` (app) | `SIGNUP_GUARD_MOBILE` (défaut `observe`) |
+| absent (chapote.fr) ou `music` | `SIGNUP_GUARD_OTHER` (défaut `observe`) |
+| toute autre valeur | enforce (aucun client légitime ne l'envoie) |
+
+En enforce, refus sans compte créé ni e-mail envoyé : 400 `signup_rejected` si `website` est rempli ou `elapsed_ms`
+absent, non fini (NaN, infini) ou sous 3 000 (négatif : 422) ; 400 `captcha_failed` si les deux clés Turnstile sont
+posées et que le jeton manque ou est refusé (le code est dans `detail.code`). Sans les deux clés, aucun jeton n'est
+exigé (avertissement dans le journal), le piège et le délai restent vérifiés. En observe, l'inscription passe toujours
+et le refus qu'aurait fait la garde est noté dans le relevé : champ piège rempli, `elapsed_ms` envoyé et sous 3 000,
+jeton envoyé et refusé ; un champ piège ou un chrono absent n'est pas un refus (client pas encore équipé) mais la
+raison `unprotected_client`. `SIGNUP_GUARD_MOBILE=enforce` se pose quand les versions de l'app qui envoient piège,
+chrono et jeton dominent ; `SIGNUP_GUARD_OTHER=enforce` quand chapote.fr et music.chapote.fr les envoient. Variables
+passées par `docker-compose.yml` et `docker-compose.prod.yml` (`.env.example`).
+
+**Google et Apple.** `POST /api/auth/google` et `POST /api/auth/apple` acceptent, facultatifs, `context` et
+`turnstile_token` ; le corps sans eux reste accepté, et ils ne font jamais échouer la connexion : un `context` qui n'est
+pas un objet, une valeur hors bornes ou d'un autre type, un jeton de plus de 4 000 caractères sont ignorés. Lus
+seulement quand le compte est créé depuis cm (voir le relevé ci-dessous) : le jeton est vérifié si
+les deux clés sont posées et son état noté (`captcha`), jamais bloquant ; refusé, il compte comme `guard_would_reject`.
+La connexion à un compte existant ne fait aucun relevé.
+
+**Turnstile dans l'app.** `GET /api/cm/mobile/turnstile?lang=fr|en` : page servie sous cm.chapote.fr (nom d'hôte
+autorisé pour le widget), chargée par l'onglet « Créer » de l'app dans une WebView de hauteur 0
+(`mobile/src/ui/TurnstileView.tsx`, logique `mobile/src/lib/turnstile-logic.ts`), affichée seulement quand Turnstile
+demande un geste. Aucun script dans le HTML : `GET /api/cm/mobile/turnstile.js` charge `api.js` de Cloudflare (rendu
+explicite, `interaction-only`). CSP de la page : `script-src 'self' https://challenges.cloudflare.com`,
+`frame-src https://challenges.cloudflare.com`, `connect-src 'self'`. Clé publique dans la page seulement si les deux
+clés Turnstile sont posées. Messages remis à l'app par `window.ReactNativeWebView.postMessage`, en JSON :
+
+| `type` | sens |
+|---|---|
+| `token` | jeton prêt (`token`) |
+| `error` | `code` : `load` (api.js injoignable), `timeout` (geste pas fait à temps), sinon code d'erreur de Turnstile |
+| `expired` | jeton expiré, Turnstile en prépare un autre |
+| `interactive` | Turnstile demande un geste : la WebView s'affiche |
+| `no-key` | pas de clé : l'app s'inscrit sans jeton |
+
+L'inscription n'attend jamais le jeton ; en erreur (ou page injoignable), message traduit et « Réessayer ». Un jeton
+envoyé ne sert qu'une fois : la WebView se recharge après chaque envoi. L'app envoie aussi `website` vide,
+`elapsed_ms` (depuis le premier affichage du formulaire) et `context` (`origin: "mobile"`, fuseau
+d'`expo-localization`, sinon `Intl`, langues du téléphone) ; une connexion Google ou Apple native envoie `context`.
+Livré par mise à jour OTA (JS seul, `react-native-webview` et `expo-localization` sont dans la build native) ; une app
+sans cette mise à jour s'inscrit sans ces champs, acceptée tant que `SIGNUP_GUARD_MOBILE` vaut `observe`.
+
+**Relevé anti-fraude** (table `signup_signals`, `services/signup_signals.py`). Un relevé par compte : à sa création par
+e-mail, Google ou Apple (`kind: signup`) seulement si l'en-tête `X-Chapote-App` (espaces retirés, en minuscules) vaut
+`cm` ou `cm-mobile`, ou, pour un compte créé ailleurs (chapote.fr, music.chapote.fr, autre client) ou plus tôt, à la
+création de sa ligne `cm_waitlist` (`kind: join`). La garde s'applique à tous les clients ; un compte créé hors de cm
+n'a pas de relevé à sa création, et le refus qu'aurait fait la garde en observe n'est alors pas noté. Rien aux
+connexions suivantes. Contenu : méthode, en-tête
+`X-Chapote-App`, HMAC de l'adresse IP et de son sous-réseau (/24 en IPv4, /48 en IPv6 ; même clé que
+`user_sessions.ip_hash`), préfixe tronqué affichable (`203.0.113.x`, `2001:db8:abcd::/48`), pays et ville,
+user-agent, langues (`context.langs` et `Accept-Language`), fuseau, page d'origine (`register` | `login` | `mobile`),
+`select_by` de Google Identity Services (site), `azp` du jeton Google, état Turnstile (`verified`, `failed`, `absent`,
+`unconfigured`), refus qu'aurait fait la garde, `elapsed_ms`, score et raisons. Jamais l'adresse IP en clair, aucune
+empreinte de l'appareil. Contexte envoyé par les clients (`signupContext` de `shared/cm-core/sso.ts`) :
+`{tz?, langs?, origin, select_by?}`, fuseau de 64 caractères au plus, 5 langues de 35 caractères au plus, `select_by`
+de 32 au plus. Le relevé est supprimé avec le compte (ON DELETE CASCADE) et au ménage horaire au bout de
+`SIGNUP_SIGNALS_RETENTION_DAYS` jours (180).
+
+**Score.** Explicable, calculé au relevé, sans aucun blocage automatique : seul un superadmin agit.
+
+| code | points | condition |
+|---|---|---|
+| `guard_would_reject` | 3 | la garde en observe aurait refusé, ou jeton Turnstile envoyé et refusé |
+| `unprotected_client` | 1 | client en observe sans champ piège ou sans chrono |
+| `no_captcha` | 1 | pas de Turnstile vérifié (jeton absent, clés absentes) ; jamais avec `unprotected_client` |
+| `disposable_email` | 3 | domaine d'adresse jetable (liste CC0 disposable-email-domains, `api/src/services/assets/`) |
+| `same_subnet` | 1 / 2 | 2 comptes / 3 comptes ou plus créés sur le même sous-réseau en 24 h |
+| `burst` | 1 | une autre création de compte dans les 2 minutes |
+| `geo_mismatch` | 1 | pays de l'IP hors des pays du fuseau de l'appareil (les deux connus) |
+| `automation_ua` | 3 | user-agent absent ou d'automatisation (HeadlessChrome, curl, python-requests, Playwright…) |
+
+`same_subnet` et `burst` ne comptent que les créations de compte et ne notent jamais un relevé `join`. Niveaux : 0–1
+`low`, 2–3 `watch`, 4 et plus `suspect`. La langue est relevée, jamais notée.
+
+**Géolocalisation.** Base DB-IP IP to City Lite (MMDB, licence CC BY 4.0 : lien d'attribution vers DB-IP.com sur les
+pages qui affichent pays ou ville, donc /admin/beta), lue par `services/geoip.py` au chemin `GEOIP_CITY_DB`.
+Téléchargée au build de l'image de production : `deploy.sh` exporte `GEOIP_MONTH` (mois courant, AAAA-MM), argument
+de build de `docker-compose.prod.yml` ; `api/scripts/geoip_download.py` prend la base du mois, sinon celle du mois
+précédent, et tout échec laisse une image sans base. Sans base (développement, CI, échec du téléchargement), fichier
+illisible ou adresse privée : pays et ville `null`, un seul avertissement dans le journal ; l'inscription ne dépend
+jamais de la géolocalisation.
+
+Le mail de
 confirmation d'une inscription ou d'un renvoi (`POST /api/auth/verify-email/request`) fait depuis cm (site ou app)
 pointe vers `{CM_URL}/confirmer-email?token=…`, qui appelle `POST /api/auth/verify-email/confirm` (route relayée
 par le nginx de cm.chapote.fr ; 401 sur un compte fermé) ; un compte inscrit depuis cm ne reçoit pas le mail de
 bienvenue de chapote.fr.
 
-**Prérequis de déploiement.** Déployer l'API et le site cm ensemble ; l'API seule refuse les inscriptions e-mail du
-site et envoie des liens vers /confirmer-email.
+**Prérequis de déploiement.** Déployer l'API et le site cm ensemble : l'API seule refuse les inscriptions e-mail du
+site et envoie des liens vers /confirmer-email, et l'administration lit `risk` sur chaque ligne.
 
 **Liste d'attente.** À sa première visite, la personne a sa ligne sur la liste, sans e-mail et sans ticket affiché
 (son numéro vient une fois son adresse confirmée, voir plus bas) : le site la fait passer par un questionnaire
@@ -445,12 +532,28 @@ Les superadmins sont prévenus de chaque inscrit (type `beta_signup` du catalogu
 invisible pour les autres ; cloche, téléphones et navigateurs selon leurs réglages, pas d'e-mail ; lien
 `/admin/beta`) : pas à l'arrivée, mais 5 minutes après sa dernière action sur le questionnaire, avec ce qu'il a fait
 (« Manon a rejoint la bêta · A quitté la page à 60 % (question : Réseaux) », ou « … a terminé le questionnaire,
-hourra ! » avec rôle, comptes, budget et temps). Puis une seconde, une seule, si la personne revient finir
+hourra ! » avec rôle, comptes, budget et temps). Le corps commence par méthode · pays · niveau de risque, d'après le
+relevé (« Google · France · risque faible · A quitté la page sans commencer le questionnaire. ») ; pour un compte
+suspect, « suspect : » suivi des deux premières raisons ; sans relevé : méthode d'après le fournisseur d'identité et « pays inconnu », sans
+niveau. Jamais l'adresse IP ni la ville, ni dans le texte ni dans `data` : la notification passe par FCM et APNs et
+s'affiche sur l'écran verrouillé. Puis une seconde, une seule, si la personne revient finir
 (« Manon est de retour : questionnaire terminé à 100 %, chouette ! ») ; `cm_waitlist.admin_notice`.
 
 **Administration** (superadmin, Réglages → « Bêta et lancement », `/admin/beta`) : la liste et ses chiffres
 (`GET /api/cm/launch/admin` : chaque ligne porte `auth_source` et `email_confirmed` ; les chiffres de `stats` ne
-comptent que les comptes confirmés, `stats.unconfirmed` compte les autres lignes),
+comptent que les comptes confirmés, `stats.unconfirmed` compte les autres lignes ; un compte fermé, retiré ou dont la
+suppression est demandée, n'est ni listé ni compté, et n'est pas annoncé aux superadmins),
+le relevé anti-fraude de chacun (`risk` sur chaque ligne, `null` sans relevé : `level`, `score`,
+`reasons` [`{code, points}`], `suspect`, `suspect_source` `admin` | `score` | `null`, `kind`, `method`, `app`,
+`country`, `city`, `ip_prefix`, `ua` `{browser, os, device}` (`device` : `app`, `mobile`, `tablet`, `desktop` ou
+`null`), `langs`, `tz`, `origin`, `select_by`, `azp`, `captcha`, `elapsed_ms`, `same_subnet_24h` (autres comptes créés
+sur le même sous-réseau dans les 24 h avant ou après), `created_at` ; jamais l'adresse ni ses empreintes) ; filtre
+`?only=suspect` (marquage d'un superadmin, sinon score de 4 ou plus) et `stats.suspect` (toutes les lignes, confirmées
+ou non) ; « Suspect » / « Pas suspect » (`POST /admin/{user_id}/suspect {suspect: bool}` → `{user_id, risk}` avec
+`suspect_source: "admin"`, qui prime sur le score et reste quand il change ; 404 `no_signals` sans relevé) ;
+« Retirer » (`POST /admin/{user_id}/remove` → `{user_id, removed: true}` : compte fermé sans e-mail, purgé au ménage
+suivant ; 409 `already_removed` s'il est déjà fermé, `not_removable` dès qu'il a autre chose que la liste d'attente,
+voir [docs/ACCOUNT_DELETION.md](ACCOUNT_DELETION.md) ; 404 compte introuvable) ; 403 pour qui n'est pas superadmin,
 la progression de chacun dans le questionnaire (pourcentage et étape, de 0 « compte créé » à 7 « finalisé »,
 et la répartition par étape), « Donner l'accès bêta » (e-mail de bienvenue, avec le lien du test Android pour les
 testeurs), export CSV (avec l'iPhone, tous les comptes et l'étape),

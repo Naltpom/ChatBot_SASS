@@ -29,6 +29,8 @@ Ajout pur : aucune route existante ne change. L'app appelle les mêmes routes qu
    personne, canal téléphone (services/cm_notif_prefs.py) ; la réponse les présente dans l'ancien format, avec
    `device_id` et `receive` (« Recevoir ici », aussi réglé par PATCH /api/cm/notifications/settings).
    Envoi : services/cm_push.py.
+5. `GET /turnstile` (+ `turnstile.js`) : widget anti-robot de l'inscription par e-mail, chargé dans une WebView
+   invisible de l'app ; le jeton part avec `POST /api/auth/register`.
 """
 import base64
 import hashlib
@@ -927,3 +929,67 @@ async def contact(body: ContactIn, request: Request, db: AsyncSession = Depends(
                 f"Répondez à cet e-mail pour lui répondre directement.")
         send_account_email(to, f"Avis Chapote CM (visiteur) — {name}", text, error_label="cm_contact_mail", reply_to=email)
     return {"ok": True}
+
+
+# --------------------------------------------------------------------------
+# Vérification anti-robot de l'inscription dans l'app
+# --------------------------------------------------------------------------
+
+TURNSTILE_ORIGIN = "https://challenges.cloudflare.com"
+
+# Page ouverte dans une WebView invisible de l'app : elle sert depuis cm.chapote.fr, seul nom d'hôte autorisé pour le
+# widget. Le jeton et les états du widget sont remis à l'app par window.ReactNativeWebView.postMessage, en JSON
+# {type: token|error|expired|interactive|no-key}. api.js est chargé par ce script pour signaler un échec de
+# chargement (hors ligne) : la CSP interdit les gestionnaires d'événements dans le HTML.
+_TURNSTILE_JS = """(() => {
+  const box = document.getElementById('t');
+  const send = msg => { if (window.ReactNativeWebView) window.ReactNativeWebView.postMessage(JSON.stringify(msg)); };
+  const key = box ? box.getAttribute('data-sitekey') : '';
+  if (!key) { send({ type: 'no-key' }); return; }
+  const s = document.createElement('script');
+  s.src = '""" + TURNSTILE_ORIGIN + """/turnstile/v0/api.js?render=explicit';
+  s.async = true;
+  s.addEventListener('error', () => send({ type: 'error', code: 'load' }));
+  s.addEventListener('load', () => {
+    if (!window.turnstile) { send({ type: 'error', code: 'load' }); return; }
+    window.turnstile.render(box, {
+      sitekey: key,
+      language: box.getAttribute('data-lang') || 'auto',
+      appearance: 'interaction-only',
+      'response-field': false,
+      callback: token => send({ type: 'token', token }),
+      'error-callback': code => { send({ type: 'error', code: String(code || '') }); return true; },
+      'expired-callback': () => send({ type: 'expired' }),
+      'timeout-callback': () => send({ type: 'error', code: 'timeout' }),
+      'before-interactive-callback': () => send({ type: 'interactive' })
+    });
+  });
+  document.head.append(s);
+})();
+"""
+
+_TURNSTILE_CSP = (f"default-src 'none'; script-src 'self' {TURNSTILE_ORIGIN}; frame-src {TURNSTILE_ORIGIN}; "
+                  "connect-src 'self'; style-src 'unsafe-inline'; form-action 'none'; frame-ancestors 'none'; "
+                  "base-uri 'none'")
+
+
+@router.get("/turnstile.js")
+async def turnstile_js():
+    return Response(_TURNSTILE_JS, media_type="application/javascript", headers={"Cache-Control": "no-cache"})
+
+
+@router.get("/turnstile", response_class=HTMLResponse)
+async def turnstile_page(request: Request):
+    """Widget Turnstile de l'onglet « Créer » de l'app. Clé publique seulement si la vérification est possible
+    (clé secrète posée aussi) : sinon le script répond « no-key » et l'app inscrit sans jeton."""
+    lang = browser_lang(request)
+    key = settings.TURNSTILE_SITE_KEY if settings.TURNSTILE_SITE_KEY and settings.TURNSTILE_SECRET_KEY else ""
+    body = (f'<!doctype html><html lang="{lang}"><head><meta charset="utf-8">'
+            '<meta name="viewport" content="width=device-width, initial-scale=1">'
+            f'<title>{_tx("Vérification anti-robot", lang)}</title>'
+            '<style>html,body{margin:0;background:transparent}'
+            '#t{display:flex;justify-content:center;padding:8px 0}</style></head><body>'
+            f'<div id="t" data-sitekey="{html.escape(key)}" data-lang="{lang}"></div>'
+            '<script src="turnstile.js"></script></body></html>')
+    return HTMLResponse(body, headers={"Content-Security-Policy": _TURNSTILE_CSP, "Cache-Control": "no-store",
+                                       "Referrer-Policy": "no-referrer"})

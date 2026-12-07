@@ -11,7 +11,7 @@ automatiquement l'organisation a la creation de son compte.
 """
 import math
 from datetime import date, datetime
-from typing import Any
+from typing import Annotated, Any
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 from sqlalchemy import (
@@ -167,6 +167,51 @@ class InvitePayload(BaseModel):
     role: str = Field("member", pattern="^(admin|member)$")
 
 
+_CONTEXT_TEXT_MAX = {"tz": 64, "origin": 16, "select_by": 32}
+_LANG_MAX = 35
+_LANGS_MAX = 5
+
+
+class SignupContextIn(BaseModel):
+    """Contexte joint à la création d'un compte pour le relevé anti-fraude (services/signup_signals.py) : fuseau IANA de
+    l'appareil, langues préférées, page d'origine (register | login | mobile ; une autre valeur n'est pas relevée),
+    `select_by` de Google Identity Services. Mêmes bornes que `signupContext` de shared/cm-core/sso.ts."""
+    tz: str | None = Field(None, max_length=_CONTEXT_TEXT_MAX["tz"])
+    langs: list[Annotated[str, Field(max_length=_LANG_MAX)]] | None = Field(None, max_length=_LANGS_MAX)
+    origin: str | None = Field(None, max_length=_CONTEXT_TEXT_MAX["origin"])
+    select_by: str | None = Field(None, max_length=_CONTEXT_TEXT_MAX["select_by"])
+
+    @classmethod
+    def loose(cls, value: Any) -> "SignupContextIn | None":
+        """Le contexte reçu, chaque valeur hors bornes ou d'un autre type ignorée ; None si ce n'est pas un objet."""
+        if not isinstance(value, dict):
+            return None
+
+        texts = {k: v for k, limit in _CONTEXT_TEXT_MAX.items()
+                 if isinstance(v := value.get(k), str) and len(v) <= limit}
+        raw = value.get("langs")
+        langs = ([x for x in raw if isinstance(x, str) and len(x) <= _LANG_MAX][:_LANGS_MAX]
+                 if isinstance(raw, list) else None)
+        return cls(langs=langs, **texts)
+
+
+class SsoSignupExtras(BaseModel):
+    """Contexte et jeton Turnstile joints à une connexion Google ou Apple pour le relevé du compte créé : jamais une
+    cause d'échec, une valeur invalide est ignorée."""
+    context: SignupContextIn | None = None
+    turnstile_token: str | None = None
+
+    @field_validator("context", mode="before")
+    @classmethod
+    def _loose_context(cls, v: Any) -> SignupContextIn | None:
+        return v if isinstance(v, SignupContextIn) else SignupContextIn.loose(v)
+
+    @field_validator("turnstile_token", mode="before")
+    @classmethod
+    def _loose_token(cls, v: Any) -> str | None:
+        return v if isinstance(v, str) and len(v) <= 4000 else None
+
+
 class UserRegister(BaseModel):
     email: EmailStr
     password: str
@@ -174,10 +219,11 @@ class UserRegister(BaseModel):
     account_type: str = Field("perso", pattern="^(perso|entreprise)$")
     organization_name: str | None = None                       # requis si entreprise
     invites: list[InvitePayload] = Field(default_factory=list)  # entreprise uniquement
-    # Anti-robot de l'inscription depuis le site cm : jeton Turnstile, champ piège invisible, durée de saisie.
+    # Anti-robot de l'inscription (services/signup_guard.py) : jeton Turnstile, champ piège invisible, durée de saisie.
     turnstile_token: str | None = Field(None, max_length=4000)
     website: str | None = Field(None, max_length=200)
     elapsed_ms: float | None = Field(None, ge=0, allow_inf_nan=False)
+    context: SignupContextIn | None = None
 
     @field_validator("elapsed_ms", mode="before")
     @classmethod

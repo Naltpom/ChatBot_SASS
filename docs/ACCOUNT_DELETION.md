@@ -147,6 +147,24 @@ comptes fermés, qui suit dans le même ménage, le reprend, puis chaque heure, 
 rgpd@chapote.fr au bout de 5 jours ; l'alerte dit que le compte a été fermé à la demande de la personne ou comme compte
 jamais confirmé de la liste d'attente.
 
+### « Retirer » depuis l'administration de la bêta
+
+Un superadmin peut retirer un compte de la liste d'attente depuis `/admin/beta` (`POST /api/cm/launch/admin/{user_id}/remove`,
+après confirmation ; `cm_waitlist_purge.remove`). Mêmes conditions que ci-dessus, sauf celles qui visent un compte
+jamais confirmé : quel que soit le site d'inscription et la méthode (e-mail, Google ou Apple), adresse confirmée ou non,
+sans échéance ni rappel, et une identité Apple reliée ne l'empêche pas. Il faut toujours : compte actif, une seule
+adhésion (cm, en liste d'attente), une ligne `cm_waitlist`, ni accès donné un jour, ni équipe de cm, ni aucune des
+données d'usage réel listées plus haut ; sinon 409 `not_removable` et rien ne change. Le compte est fermé comme par la
+route (`close_account`, §4), sans aucun e-mail, puis purgé au ménage horaire suivant (`account_purge.purge_due`, §5).
+Pas de bannissement : la personne peut se réinscrire avec la même adresse une fois le compte purgé.
+
+### Relevé anti-fraude de l'inscription
+
+La ligne `signup_signals` d'un compte (relevé fait à sa création ou à son arrivée sur la liste d'attente de cm, voir
+docs/CM.md « Relevé anti-fraude » ; jamais l'adresse IP en clair) part avec le compte (ON DELETE CASCADE, à la purge).
+Elle est aussi supprimée au ménage horaire 6 mois après sa création (`SIGNUP_SIGNALS_RETENTION_DAYS`, 180 jours), le
+compte restant : aucune version réduite n'est gardée.
+
 ## 6. Gardé, et pourquoi
 
 | quoi | pourquoi |

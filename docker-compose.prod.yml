@@ -43,6 +43,8 @@ services:
       args:
         # Version déployée (tag git vX.Y.Z), calculée et exportée par deploy.sh ; « dev » sans lui.
         APP_VERSION: ${APP_VERSION:-dev}
+        # Mois de la base de géolocalisation DB-IP (AAAA-MM), exporté par deploy.sh ; vide : image sans base.
+        GEOIP_MONTH: ${GEOIP_MONTH:-}
     container_name: chatbot-api
     restart: unless-stopped
     environment:
@@ -55,6 +57,9 @@ services:
       - GEMINI_API_KEY=${GEMINI_API_KEY:-}
       - TURNSTILE_SITE_KEY=${TURNSTILE_SITE_KEY:-}
       - TURNSTILE_SECRET_KEY=${TURNSTILE_SECRET_KEY:-}
+      # Garde anti-robot de l'inscription : app mobile et clients sans en-tête ou music (observe | enforce).
+      - SIGNUP_GUARD_MOBILE=${SIGNUP_GUARD_MOBILE:-observe}
+      - SIGNUP_GUARD_OTHER=${SIGNUP_GUARD_OTHER:-observe}
       # Démo publique « 1 URL -> chatbot » (défauts sains, surcharge optionnelle).
       - DEMO_ENABLED=${DEMO_ENABLED:-true}
       - DEMO_IP_PER_DAY=${DEMO_IP_PER_DAY:-5}

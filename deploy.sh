@@ -32,6 +32,10 @@ APP_VERSION="$(git describe --tags --match 'v[0-9]*' --always 2>/dev/null || git
 export APP_VERSION
 echo "==> version : ${APP_VERSION}"
 
+# Mois de la base de géolocalisation DB-IP téléchargée au build de l'API (api/Dockerfile, repli sur le mois précédent).
+GEOIP_MONTH="$(date +%Y-%m)"
+export GEOIP_MONTH
+
 # -----------------------------------------------------------------------------
 # Build du plugin WordPress « Chapote Bot Manager » (AVANT le build de l'app)
 # -----------------------------------------------------------------------------

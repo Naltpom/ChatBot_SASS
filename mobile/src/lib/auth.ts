@@ -6,6 +6,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage'
 import * as Application from 'expo-application'
 import * as Crypto from 'expo-crypto'
 import * as Device from 'expo-device'
+import { getCalendars, getLocales } from 'expo-localization'
 import * as SecureStore from 'expo-secure-store'
 import * as WebBrowser from 'expo-web-browser'
 import { Platform } from 'react-native'
@@ -13,7 +14,7 @@ import { API_URL, callPublic, currentDevice, forgetDevice, saveDevice } from './
 import { appReturnUrl, base64url, parseReturn } from './session-logic'
 import { JUST_SIGNED_IN } from './auth-flag'
 import { appleSignIn, type AppleModule } from './apple'
-import { APPLE_LOGIN_PATH } from '../core/sso.ts'
+import { APPLE_LOGIN_PATH, signupContext, ssoExtras, type SignupContext, type SignupGuard } from '../core/sso.ts'
 import { t } from './i18n'
 export { JUST_SIGNED_IN }
 import type { Me, TwoFAChallenge } from './api'
@@ -32,6 +33,16 @@ async function store(out: DeviceOut): Promise<Me> {
   return out.user
 }
 
+/** Contexte d'inscription (relevé anti-fraude de l'API, lu seulement à la création du compte) : fuseau et langues du
+ *  téléphone. Un appel natif qui échoue laisse le champ vide, jamais la connexion. */
+function deviceContext(): SignupContext {
+  let tz: string | null = null
+  let langs: string[] = []
+  try { tz = getCalendars()[0]?.timeZone ?? null } catch { /* fuseau du téléphone illisible */ }
+  if (!tz) try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone } catch { /* fuseau inconnu */ }
+  try { langs = getLocales().map(l => l.languageTag) } catch { /* langues du téléphone illisibles */ }
+  return signupContext('mobile', { tz, langs })
+}
 
 /** Navigateur intégré → page « Autoriser » de l'API → retour dans l'app avec un code (PKCE). */
 export async function loginWithBrowser(): Promise<Me | null> {
@@ -92,7 +103,7 @@ export async function loginWithGoogle(): Promise<Me | TwoFAChallenge | null> {
   const { googleIdToken } = await import('./google')
   const credential = await googleIdToken()
   if (!credential) return null
-  const r = await callPublic<Me | TwoFAChallenge>('/api/auth/google', { credential }, true)
+  const r = await callPublic<Me | TwoFAChallenge>('/api/auth/google', { credential, ...ssoExtras({ context: deviceContext() }) }, true)
   if (isChallenge(r)) return r
   return finishCookieLogin()
 }
@@ -104,7 +115,7 @@ export async function loginWithApple(apple: AppleModule): Promise<Me | TwoFAChal
     sha256: data => Crypto.digest(Crypto.CryptoDigestAlgorithm.SHA256, data),
   }, t('Apple n’a pas confirmé votre identité. Réessayez.'))
   if (!body) return null
-  const r = await callPublic<Me | TwoFAChallenge>(APPLE_LOGIN_PATH, body, true)
+  const r = await callPublic<Me | TwoFAChallenge>(APPLE_LOGIN_PATH, { ...body, ...ssoExtras({ context: deviceContext() }) }, true)
   if (isChallenge(r)) return r
   return finishCookieLogin()
 }
@@ -116,9 +127,14 @@ export async function loginWithPassword(email: string, password: string): Promis
   return finishCookieLogin()
 }
 
-/** Création du compte dans l'app (le nom est complété à l'étape « Vos informations »). */
-export async function signUpWithPassword(email: string, password: string): Promise<Me> {
-  await callPublic<Me>('/api/auth/register', { name: email.split('@')[0].slice(0, 60) || 'Nouveau compte', email, password, account_type: 'perso', invites: [] }, true)
+/** Création du compte dans l'app (le nom est complété à l'étape « Vos informations »). Anti-robot : jeton Turnstile
+ *  s'il est prêt, champ piège vide, temps passé depuis l'affichage du formulaire ; jamais attendu. */
+export async function signUpWithPassword(email: string, password: string,
+  guard: { turnstileToken: string | null; elapsedMs: number }): Promise<Me> {
+  const anti: SignupGuard = {
+    turnstile_token: guard.turnstileToken, website: '', elapsed_ms: Math.max(0, Math.round(guard.elapsedMs)), context: deviceContext(),
+  }
+  await callPublic<Me>('/api/auth/register', { name: email.split('@')[0].slice(0, 60) || 'Nouveau compte', email, password, account_type: 'perso', invites: [], ...anti }, true)
   return finishCookieLogin()
 }
 

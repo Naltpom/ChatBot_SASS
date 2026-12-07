@@ -82,6 +82,7 @@ from src.services import cm_provisional
 from src.services import cm_service as cm
 from src.services import cm_temp_storage
 from src.services import cm_waitlist_purge
+from src.services import signup_signals
 from src.services import platforms
 from src.services import twitch_service
 from src.services.platforms import base as _platform_base
@@ -437,8 +438,9 @@ _housekeeping_at = 0.0
 async def housekeeping(db: AsyncSession) -> None:
     """Une fois par heure : sessions et appareils de confiance terminés (navigateur et empreinte de l'adresse
     gardés le temps de l'alerte de nouvelle connexion), cloche de plus de 30 jours, réservations d'envoi
-    dépassées, comptes e-mail jamais confirmés de la liste d'attente (services/cm_waitlist_purge.py), puis comptes
-    fermés par « Supprimer mon compte » (chacun dans sa transaction)."""
+    dépassées, relevés anti-fraude des inscriptions passé leur durée de conservation (services/signup_signals.py),
+    comptes e-mail jamais confirmés de la liste d'attente (services/cm_waitlist_purge.py), puis comptes fermés par
+    « Supprimer mon compte » (chacun dans sa transaction)."""
     global _housekeeping_at
     if time.time() - _housekeeping_at < HOUSEKEEPING_EVERY:
         return
@@ -453,6 +455,7 @@ async def housekeeping(db: AsyncSession) -> None:
     from src.services import cm_predictions
     await cm_predictions.purge(db)
     await cm_events.purge(db)
+    await signup_signals.purge(db)
     await db.commit()
     # Un seul budget pour les deux purges. Liste d'attente d'abord : account_purge reprend dans le même passage un
     # compte qu'elle a fermé sans pouvoir le purger.

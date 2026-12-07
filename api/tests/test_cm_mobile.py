@@ -17,6 +17,7 @@ from sqlalchemy import select
 from src.core.config import settings
 from src.core.security import AUTH_COOKIE_NAME
 from src.core.time import utcnow
+from src.main import app
 from src.models.cm import CmComment, CmPost, CmProfile, CmTarget
 from src.models.cm_mobile import CmMobileDevice, CmPushEvent
 from src.routers.cm_mobile import _check_connect
@@ -627,3 +628,42 @@ async def test_step_up_gives_the_phone_an_mfa_session_for_admin(pg_session, cmen
         # Téléphone déconnecté : la session vérifiée tombe aussi.
         await c.http.post("/api/cm/mobile/logout", json={"refresh_token": token})
         assert (await c.http.get("/api/cm/admin", cookies={AUTH_COOKIE_NAME: verified})).status_code == 401
+
+
+async def _turnstile_get(path, **params):
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as h:
+        return await h.get(path, params=params)
+
+
+@pytest.mark.asyncio
+async def test_turnstile_page_with_key(monkeypatch):
+    monkeypatch.setattr(settings, "TURNSTILE_SITE_KEY", "0x4AAAsite")
+    monkeypatch.setattr(settings, "TURNSTILE_SECRET_KEY", "0x4AAAsecret")
+    r = await _turnstile_get("/api/cm/mobile/turnstile", lang="en")
+    assert r.status_code == 200 and r.headers["content-type"].startswith("text/html")
+    assert 'data-sitekey="0x4AAAsite"' in r.text and 'data-lang="en"' in r.text and "Anti-robot check" in r.text
+    assert "0x4AAAsecret" not in r.text
+    csp = r.headers["content-security-policy"]
+    assert "script-src 'self' https://challenges.cloudflare.com" in csp
+    assert "frame-src https://challenges.cloudflare.com" in csp and "connect-src 'self'" in csp
+    assert "unsafe-inline" not in csp.split("script-src")[1].split(";")[0]
+    # Aucun script dans la page : seulement le fichier servi par l'API, autorisé par script-src 'self'.
+    scripts = re.findall(r"<script\b([^>]*)>(.*?)</script>", r.text, re.S)
+    assert scripts == [(' src="turnstile.js"', "")]
+    assert not re.search(r"\son[a-z]+=", r.text)
+    js = await _turnstile_get("/api/cm/mobile/turnstile.js")
+    assert js.status_code == 200 and "javascript" in js.headers["content-type"]
+    for kind in ("token", "error", "expired", "interactive", "no-key"):
+        assert f"type: '{kind}'" in js.text
+    assert not re.search(r"\bvar\s", js.text)
+    assert "ReactNativeWebView.postMessage" in js.text and "challenges.cloudflare.com/turnstile/v0/api.js" in js.text
+
+
+@pytest.mark.asyncio
+async def test_turnstile_page_without_usable_key(monkeypatch):
+    monkeypatch.setattr(settings, "TURNSTILE_SITE_KEY", "0x4AAAsite")
+    monkeypatch.setattr(settings, "TURNSTILE_SECRET_KEY", None)
+    r = await _turnstile_get("/api/cm/mobile/turnstile", lang="fr")
+    assert r.status_code == 200 and 'data-sitekey=""' in r.text and "Vérification anti-robot" in r.text
+    js = await _turnstile_get("/api/cm/mobile/turnstile.js")
+    assert "if (!key) { send({ type: 'no-key' }); return; }" in js.text
