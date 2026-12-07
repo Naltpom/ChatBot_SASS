@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { Icon } from '../components/ui'
 import { t } from '../i18n'
+import { slideView } from './post-preview-logic.ts'
 
 /** `src` null : fichier perdu partout. */
 export interface LightboxSlide { src: string | null; mime: string | null; alt: string }
@@ -58,13 +59,17 @@ export function PostLightbox({ slides, start = 0, label, onClose }: { slides: re
             // Échap ne doit fermer que la visionneuse, pas la fiche ouverte dessous.
             onKeyDown={e => { if (e.key === 'Escape') e.stopPropagation(); else snapKeys(e, index, go) }}>
       <div ref={track} className="pv-lightbox-track">
-        {slides.map((s, i) => (
-          <div key={i} className="pv-lightbox-slide" data-index={i}>
-            {!s.src ? <p className="pv-missing">{t('Fichier plus disponible')}</p>
-              : (s.mime || '').startsWith('video/') ? <video src={s.src} controls playsInline preload="metadata" aria-label={s.alt} />
-              : <img src={s.src} alt={s.alt} loading={Math.abs(i - start) > 1 ? 'lazy' : undefined} />}
-          </div>
-        ))}
+        {slides.map((s, i) => {
+          const look = slideView(s, i, index, null).look
+          return (
+            <div key={i} className="pv-lightbox-slide" data-index={i}>
+              {look === 'image' ? <img src={s.src ?? undefined} alt={s.alt} loading={Math.abs(i - start) > 1 ? 'lazy' : undefined} />
+                : look === 'video' ? <video src={s.src ?? undefined} controls playsInline preload="metadata" aria-label={s.alt} />
+                : look === 'video-icon' ? <span className="pv-audio-icon" aria-hidden="true"><Icon name="video" size={48} /></span>
+                : <p className="pv-missing">{t('Fichier plus disponible')}</p>}
+            </div>
+          )
+        })}
       </div>
       <button type="button" className="pv-lightbox-x" aria-label={t('Fermer')} onClick={onClose} ref={closeBtn}><Icon name="close" size={22} /></button>
       {many && <>
