@@ -5,6 +5,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { PLANNING_TEXTS, confirmationOf, planningActions, runSteps, stepsOf, withPost } from '../../core/planning-actions.ts'
+import { POST_PREVIEW_TEXTS } from '../../core/post-preview.ts'
 import { allVideos, countKey, execWith, hasMore, MENU_ICON, MENU_UI_TEXTS, retryAll, retryTargets, rightsOf, rowBadge, rowKind, rowMenu } from './menu.ts'
 
 // Dictionnaire anglais lu comme scripts/i18n-check.mjs (clés des fichiers src/i18n/en/*.ts).
@@ -22,6 +23,10 @@ const target = (id: number, platform: string, status: string, extra: Record<stri
 test('textes du module commun et de l’interface : tous traduits en anglais', () => {
   const missing = [...PLANNING_TEXTS, ...MENU_UI_TEXTS].filter(k => !EN_KEYS.has(k))
   assert.deepEqual(missing, [])
+})
+
+test('textes de l’aperçu et du téléchargement d’une publication : tous traduits en anglais', () => {
+  assert.deepEqual(POST_PREVIEW_TEXTS.filter(k => !EN_KEYS.has(k)), [])
 })
 
 test('exec : chaque étape appelle la bonne fonction d’API', async () => {
