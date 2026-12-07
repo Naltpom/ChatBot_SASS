@@ -5,8 +5,10 @@ import AsyncStorage from '@react-native-async-storage/async-storage'
 import { Redirect, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router'
 import * as Haptics from 'expo-haptics'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Animated, Easing, FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, View, useWindowDimensions, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewInstance } from 'react-native'
+import { FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, View, useWindowDimensions, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewInstance } from 'react-native'
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler'
+import Animated, { Easing, ReduceMotion, interpolate, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated'
+import { scheduleOnRN } from 'react-native-worklets'
 import { getCalendar, PLATFORM_LABEL, PLATFORMS, type Platform } from '../../lib/api'
 import { short } from '../../lib/format'
 import { useLoad, useRole, useSession } from '../../lib/session'
@@ -119,29 +121,34 @@ function PlanningScreen() {
   // Changement de jour en glissant : les publications du jour tournent comme la face d'un octogone
   // (elles suivent le doigt, la face part de côté, la suivante arrive en tournant).
   const { width } = useWindowDimensions()
-  const [turn] = useState(() => new Animated.Value(0))         // -1 … 1 : une face (45°)
+  const turn = useSharedValue(0)                                 // -1 … 1 : une face (45°)
   const radiusX = (Math.min(width, 820) / 2) / Math.tan(Math.PI / 8) // distance du centre de l'octogone
-  const face = useMemo(() => ({
-    opacity: turn.interpolate({ inputRange: [-1, 0, 1], outputRange: [0.35, 1, 0.35] }),
-    transform: [
-      { perspective: 1400 },
-      { translateX: turn.interpolate({ inputRange: [-1, -0.5, 0, 0.5, 1], outputRange: [-1, -0.5, 0, 0.5, 1].map(t => radiusX * Math.sin(t * Math.PI / 4)) }) },
-      { rotateY: turn.interpolate({ inputRange: [-1, 1], outputRange: ['-45deg', '45deg'] }) },
-    ],
-  }), [turn, radiusX])
+  const face = useAnimatedStyle(() => {
+    const v = turn.get()
+    const steps = [-1, -0.5, 0, 0.5, 1]
+    return {
+      opacity: interpolate(v, [-1, 0, 1], [0.35, 1, 0.35]),
+      transform: [
+        { perspective: 1400 },
+        { translateX: interpolate(v, steps, steps.map(t => radiusX * Math.sin(t * Math.PI / 4))) },
+        { rotateY: `${interpolate(v, [-1, 1], [-45, 45])}deg` },
+      ],
+    }
+  })
+  const after = (dir: -1 | 1) => {
+    goDay(dir < 0 ? 1 : -1)
+    turn.set(-dir)
+    turn.set(withSpring(0, { damping: 18, stiffness: 180, mass: 0.8, reduceMotion: ReduceMotion.Never }))
+  }
   const spin = (dir: -1 | 1) => {
-    Animated.timing(turn, { toValue: dir, duration: 170, easing: Easing.in(Easing.quad), useNativeDriver: true }).start(() => {
-      goDay(dir < 0 ? 1 : -1)
-      turn.setValue(-dir)
-      Animated.spring(turn, { toValue: 0, damping: 18, stiffness: 180, mass: 0.8, useNativeDriver: true }).start()
-    })
+    turn.set(withTiming(dir, { duration: 170, easing: Easing.in(Easing.quad), reduceMotion: ReduceMotion.Never }, () => scheduleOnRN(after, dir)))
   }
   const pan = usePanGesture({
     activeOffsetX: [-24, 24], failOffsetY: [-14, 14], runOnJS: true,
-    onUpdate: e => { if (!onStrip.current) turn.setValue(Math.max(-1, Math.min(1, e.translationX / (width * 0.9)))) },
+    onUpdate: e => { if (!onStrip.current) turn.set(Math.max(-1, Math.min(1, e.translationX / (width * 0.9)))) },
     onDeactivate: e => {
       if (!e.canceled && !onStrip.current && Math.abs(e.translationX) > 60) spin(e.translationX < 0 ? -1 : 1)
-      else Animated.spring(turn, { toValue: 0, damping: 18, stiffness: 200, useNativeDriver: true }).start()
+      else turn.set(withSpring(0, { damping: 18, stiffness: 200, mass: 1, reduceMotion: ReduceMotion.Never }))
     },
     onFinalize: () => { onStrip.current = false },
   })

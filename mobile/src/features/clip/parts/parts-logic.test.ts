@@ -1,10 +1,11 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  autoAccountState, clampPerDay, durationChoice, durationOf, heatBands, heatDuration, heatPeaks, kTokens, sliderFraction, sliderValue,
+  autoAccountState, autoProblemsAt, clampPerDay, durationChoice, durationOf, heatBands, heatDuration, heatPeaks, kTokens, sliderFraction, sliderValue,
   snapValue, tiktokCreators,
 } from './parts-logic.ts'
 import type { Source } from '../../../core/clip.ts'
+import { AUTO_PROBLEM, SERIES_PROBLEM } from '../../../core/clip-jobs.ts'
 
 const src = (o: Partial<Source>): Source => ({ kind: 'url', ...o })
 
@@ -102,4 +103,12 @@ test('tiktokCreators : prêts, refus, erreurs de lecture et lecture en cours', (
   assert.equal(r.loading, true)
   assert.equal(tiktokCreators(accs.slice(0, 1), { 1: { can_post: true, creator } }).loading, false)
   assert.deepEqual(tiktokCreators([{ platform: 'youtube', id: 6 }], {}), { accounts: [], ready: [], issues: [], loading: false })
+})
+
+test('autoProblemsAt : chaque problème sous son contrôle, le reste en bas', () => {
+  const r = autoProblemsAt([SERIES_PROBLEM.noAccount, SERIES_PROBLEM.range, SERIES_PROBLEM.spaces, AUTO_PROBLEM.privacy, 'autre'])
+  assert.deepEqual(r, {
+    accounts: [SERIES_PROBLEM.noAccount, SERIES_PROBLEM.spaces], range: [SERIES_PROBLEM.range], tiktok: [AUTO_PROBLEM.privacy], other: ['autre'],
+  })
+  assert.deepEqual(autoProblemsAt([]), { accounts: [], range: [], tiktok: [], other: [] })
 })

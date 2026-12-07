@@ -2,8 +2,9 @@
 // showDialog(titre, message?, boutons?, options?). Bouton « cancel » : discret ; « destructive » : rouge ;
 // les autres : bouton principal. Toucher le fond ou le bouton retour annule (si un bouton « cancel » existe).
 import * as Haptics from 'expo-haptics'
-import { useEffect, useState, useSyncExternalStore } from 'react'
-import { Animated, Easing, Modal, Pressable, View, type AlertButton } from 'react-native'
+import { useEffect, useSyncExternalStore } from 'react'
+import { Modal, Pressable, View, type AlertButton } from 'react-native'
+import Animated, { Easing, ReduceMotion, interpolate, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated'
 import { Button, Txt } from './kit'
 import { radius, space, useTheme } from './theme'
 import { t } from '../lib/i18n'
@@ -24,12 +25,14 @@ export function showDialog(title: string, message?: string, buttons?: AlertButto
 export function DialogHost() {
   const { c } = useTheme()
   const shown = useSyncExternalStore(subscribe, snapshot)
-  const [fade] = useState(() => new Animated.Value(0))
+  const fade = useSharedValue(0)
+  const backdropStyle = useAnimatedStyle(() => ({ opacity: fade.get() }))
+  const cardStyle = useAnimatedStyle(() => ({ transform: [{ scale: interpolate(fade.get(), [0, 1], [0.96, 1]) }] }))
   const cur = shown[0]
   useEffect(() => {
     if (!cur) return
-    fade.setValue(0)
-    Animated.timing(fade, { toValue: 1, duration: 160, easing: Easing.out(Easing.quad), useNativeDriver: true }).start()
+    fade.set(0)
+    fade.set(withTiming(1, { duration: 160, easing: Easing.out(Easing.quad), reduceMotion: ReduceMotion.Never }))
   }, [cur, fade])
   if (!cur) return null
 
@@ -47,13 +50,12 @@ export function DialogHost() {
   const ordered = [...cur.buttons.filter(b => b.style !== 'cancel'), ...(cancelBtn ? [cancelBtn] : [])]
   return (
     <Modal visible transparent animationType="none" onRequestClose={dismiss} statusBarTranslucent navigationBarTranslucent>
-      <Animated.View style={{ flex: 1, opacity: fade }}>
+      <Animated.View style={[{ flex: 1 }, backdropStyle]}>
         <Pressable style={{ flex: 1, backgroundColor: c.overlay, alignItems: 'center', justifyContent: 'center', padding: space.xl }}
           onPress={dismiss} accessibilityRole="button" accessibilityLabel={t('Fermer')}>
           <Animated.View accessibilityViewIsModal accessibilityRole="alert" onStartShouldSetResponder={() => true}
-            style={{ width: '100%', maxWidth: 400, backgroundColor: c.surface, borderRadius: radius.lg, padding: space.xl, gap: space.md,
-              borderWidth: 1, borderColor: c.border,
-              transform: [{ scale: fade.interpolate({ inputRange: [0, 1], outputRange: [0.96, 1] }) }] }}>
+            style={[{ width: '100%', maxWidth: 400, backgroundColor: c.surface, borderRadius: radius.lg, padding: space.xl, gap: space.md,
+              borderWidth: 1, borderColor: c.border }, cardStyle]}>
             <Pressable onPress={() => {}} style={{ gap: space.sm }} accessible={false}>
               <Txt bold size={20} accessibilityRole="header">{cur.title}</Txt>
               {cur.message ? <Txt muted>{cur.message}</Txt> : null}

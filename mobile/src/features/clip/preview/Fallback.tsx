@@ -1,6 +1,7 @@
 // Aperçu simplifié, quand la WebView manque (web de démo, build sans react-native-webview) : la vidéo du projet agrandie et
-// décalée pour montrer le cadre 9:16 du clip, sans calques, flou ni forme. Même pilotage que l'aperçu complet (coupes du
-// dérush sautées pendant la lecture d'un moment) ; Preview affiche au-dessus que les calques n'y sont pas.
+// décalée pour montrer le cadre 9:16 du clip (celui du plan rendu à l'instant lu, s'il y en a un), sans calques, flou ni
+// forme. Même pilotage que l'aperçu complet (coupes du dérush sautées pendant la lecture d'un moment) ; Preview affiche
+// au-dessus que les calques n'y sont pas.
 import { useVideoPlayer, VideoView } from 'expo-video'
 import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type Ref } from 'react'
 import { Platform, StyleSheet, View } from 'react-native'
@@ -13,6 +14,8 @@ import { fallbackVideoRect, playbackGate } from './bridge-logic.ts'
 /** Props communes aux deux moteurs d'aperçu, posées par Preview. */
 export interface EngineProps extends PreviewProps {
   width: number; height: number
+  /** Instant lu de la source (s). */
+  time: number
   /** Change à chaque « Réessayer » : la vidéo est rechargée. */
   retry: number
   onPlayback(t: number, playing: boolean): void
@@ -25,7 +28,8 @@ const TIME_STEP_S = 0.1
 
 export function Fallback({ ref, ...p }: EngineProps & { ref?: Ref<PreviewHandle> }) {
   const headers = useMediaHeaders()
-  const player = useVideoPlayer(null, pl => { pl.timeUpdateEventInterval = TIME_STEP_S })
+  // Son coupé posé à la création seulement : Preview recrée Fallback quand `muted` change.
+  const player = useVideoPlayer(null, pl => { pl.timeUpdateEventInterval = TIME_STEP_S; pl.muted = !!p.muted })
   const latest = useRef(p)
   useLayoutEffect(() => { latest.current = p })
   const loopTo = useRef<number | null>(null)
@@ -108,7 +112,7 @@ export function Fallback({ ref, ...p }: EngineProps & { ref?: Ref<PreviewHandle>
     },
   }), [gate, player])
 
-  const box = fallbackVideoRect(p.clip, p.ratio, p.mode, p.width, p.height)
+  const box = fallbackVideoRect(p.clip, p.ratio, p.mode, p.width, p.height, p.plan ?? null, p.time)
   return (
     <View pointerEvents="none" style={[StyleSheet.absoluteFill, { overflow: 'hidden' }]}>
       <VideoView player={player} nativeControls={false} contentFit="fill" accessible={false}

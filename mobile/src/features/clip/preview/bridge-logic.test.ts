@@ -2,9 +2,11 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import vm from 'node:vm'
 import type { Clip, Word } from '../../../core/clip.ts'
+import { FRAME_PLAN_CASES } from '../../../core/clip-frame-plan.cases.ts'
+import { planCropBox } from '../../../core/clip-frame-plan.ts'
 import {
   containRect, cookieScript, fallbackVideoRect, injectScript, overlayContent, parsePageMessage, previewAspect, previewEngine,
-  playbackGate, previewFrame, stateMessage, throttle, type PageCommand, type Timer,
+  playbackGate, previewFrame, resolvePlan, stateMessage, throttle, type PageCommand, type Timer,
 } from './bridge-logic.ts'
 
 const clip = (patch: Partial<Clip> = {}): Clip => ({
@@ -24,7 +26,7 @@ const received = (code: string): unknown => {
 
 test('injectScript : guillemets, retours ligne, </script>, U+2028 et U+2029 arrivent intacts', () => {
   const title = 'Il a dit "non"\net \'oui\' </script><script>alert(1)</script> \u2028 fin \u2029 \\ `x` ${y}'
-  const msg = stateMessage(clip({ title }), 'clip', 12)
+  const msg = stateMessage(clip({ title }), 'clip', null, false, 12)
   const code = injectScript(msg)
   assert.ok(!code.includes('</script>'))
   assert.ok(!code.includes('\u2028') && !code.includes('\u2029'))
@@ -35,7 +37,31 @@ test('injectScript : guillemets, retours ligne, </script>, U+2028 et U+2029 arri
 test('injectScript : chaque commande', () => {
   const cmds: PageCommand[] = [{ type: 'play' }, { type: 'pause' }, { type: 'seek', t: 12.5 }, { type: 'load', src: '/api/x/proxy.mp4' }]
   for (const c of cmds) assert.deepEqual(received(injectScript(c)), c)
-  assert.deepEqual(stateMessage(clip(), 'source'), { type: 'state', clip: clip(), mode: 'source' })
+  assert.deepEqual(stateMessage(clip(), 'source', null, false),
+    { type: 'state', clip: { ...clip(), frame_plan: null }, mode: 'source', plan: null, muted: false })
+})
+
+test('stateMessage : plan de cadrage et son coupé arrivent à la page, le plan une seule fois', () => {
+  const { clip: c, plan } = FRAME_PLAN_CASES[0]
+  assert.ok(c.frame_plan)
+  const bare = { ...c, frame_plan: null }
+  const msg = stateMessage(c, 'clip', plan, true, 14.5)
+  assert.deepEqual(msg, { type: 'state', clip: bare, mode: 'clip', plan, muted: true, t: 14.5 })
+  assert.deepEqual(received(injectScript(msg)), JSON.parse(JSON.stringify(msg)))
+  assert.deepEqual(received(injectScript(stateMessage(c, 'source', null, false))),
+    JSON.parse(JSON.stringify({ type: 'state', clip: bare, mode: 'source', plan: null, muted: false })))
+  assert.equal(c.frame_plan, plan)
+})
+
+test('resolvePlan : absent → plan du clip s’il vaut encore, null → aucun, valeur → telle quelle', () => {
+  const { clip: c, plan } = FRAME_PLAN_CASES[0]
+  assert.equal(resolvePlan(c, undefined), c.frame_plan)
+  assert.equal(resolvePlan({ ...c, layout: 'center' }, undefined), null)
+  assert.equal(resolvePlan(clip(), undefined), null)
+  assert.equal(resolvePlan(c, null), null)
+  const other = FRAME_PLAN_CASES[1].plan
+  assert.equal(resolvePlan(c, other), other)
+  assert.equal(resolvePlan(clip(), plan), plan)
 })
 
 test('cookieScript : le cookie est posé tel quel', () => {
@@ -153,6 +179,36 @@ test('fallbackVideoRect : cadre 9:16 décalé d’après centerX, source entièr
   assert.deepEqual(fallbackVideoRect(clip({ layout: 'blur' }), 16 / 9, 'clip', W, H), containRect(16 / 9, W, H))
   assert.deepEqual(fallbackVideoRect(clip(), 9 / 16, 'clip', W, H), containRect(9 / 16, W, H))
   assert.deepEqual(fallbackVideoRect(clip(), 16 / 9, 'source', 320, 180), { x: 0, y: 0, w: 320, h: 180 })
+})
+
+test('fallbackVideoRect : avec un plan à 3 plans, le cadre du plan à l’instant lu', () => {
+  const W = 180, H = 320, r = 16 / 9
+  const { clip: c, plan } = FRAME_PLAN_CASES[0]
+  const shown = (abs: number) => {
+    const rect = fallbackVideoRect(c, r, 'clip', W, H, plan, abs)
+    return { x: -rect.x / rect.w, y: -rect.y / rect.h, w: W / rect.w, h: H / rect.h, ratio: rect.w / rect.h }
+  }
+  for (const abs of [12, 20]) {
+    const box = planCropBox(plan, abs)
+    assert.ok(box)
+    const got = shown(abs)
+    for (const k of ['x', 'y', 'w', 'h'] as const) assert.ok(Math.abs(got[k] - box[k]) < 1e-3, `${abs} s : ${k} ${got[k]} ≠ ${box[k]}`)
+    assert.ok(Math.abs(got.ratio - r) < 1e-9)
+  }
+  assert.notEqual(shown(12).x, shown(20).x)
+  assert.equal(shown(12).x, shown(12.5).x)
+})
+
+test('fallbackVideoRect : plan « vidéo entière », calques ou absent', () => {
+  const W = 180, H = 320, r = 16 / 9
+  const whole = FRAME_PLAN_CASES.find(c => c.plan.kind === 'whole')
+  const compose = FRAME_PLAN_CASES.find(c => c.plan.kind === 'compose')
+  assert.ok(whole && compose)
+  assert.deepEqual(fallbackVideoRect(clip({ layout: 'auto' }), r, 'clip', W, H, whole.plan, 15), containRect(r, W, H))
+  assert.deepEqual(fallbackVideoRect(compose.clip, r, 'clip', W, H, compose.plan, 15), fallbackVideoRect(compose.clip, r, 'clip', W, H))
+  const [visage] = FRAME_PLAN_CASES
+  assert.deepEqual(fallbackVideoRect(visage.clip, r, 'source', W, H, visage.plan, 20), containRect(r, W, H))
+  assert.deepEqual(fallbackVideoRect(visage.clip, r, 'clip', W, H, null, 20), fallbackVideoRect(clip({ layout: 'auto' }), r, 'clip', W, H))
 })
 
 test('previewFrame : image pleine en mode clip, image de la page ou calculée en mode source', () => {

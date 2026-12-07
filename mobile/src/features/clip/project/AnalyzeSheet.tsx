@@ -11,7 +11,8 @@ import { Button, Msg, Sheet, Txt } from '../../../ui/kit'
 import { space } from '../../../ui/theme'
 import { clipError, reanalyze } from '../api'
 import type { ProjectSheetProps } from '../contracts'
-import { OptionsForm, useAutoSchedule } from '../parts/OptionsForm'
+import { useAutoSchedule } from '../parts/AutoSchedule'
+import { OptionsForm } from '../parts/OptionsForm'
 
 /** `settings` null (pas encore lus) : clé Anthropic supposée présente. */
 export function AnalyzeSheet({ visible, job, settings, onClose, onJob }: ProjectSheetProps & { settings: LaunchSettings | null }) {

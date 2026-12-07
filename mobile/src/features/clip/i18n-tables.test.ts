@@ -13,6 +13,7 @@ import {
 } from '../../core/clip-jobs.ts'
 import { BGS, EFFECTS, SHAPES, TEMPLATES_FALLBACK, TRACK_NOTE, trackPatch } from '../../core/clip-compose.ts'
 import { CLIP_STATE, EDIT_LAYOUTS, IDEAS, PLATFORM, SUB, durationHint } from '../../core/clip-editor.ts'
+import { FRAME_PANEL_TEXT, framePanel } from '../../core/clip-frame-plan.ts'
 import {
   AI_NOTE, CUT_KINDS, CUT_KIND_LABEL, DERUSH_CHOICES, DERUSH_HINT, RHYTHM_LABEL, SETTING_LABEL, TOO_SHORT, cutGroups,
 } from '../../core/clip-derush.ts'
@@ -22,7 +23,7 @@ import {
   CLIP_TWITCH_ERROR_LABEL, TWITCH_CLIPS_FULL, TWITCH_PERIODS, TWITCH_TYPE_LABEL, accountCopiesLine, checkPassage, copyView, expiryLine, launchTitle,
   TWITCH_FETCH_ADMIN_ONLY, refusedLine, storageLine, videoUsable, type TwitchClip, type TwitchCopyState, type TwitchVideo,
 } from '../../core/clip-twitch.ts'
-import type { ClipPublication, ClipQuota, Cut, Layer } from '../../core/clip.ts'
+import type { Clip, ClipPublication, ClipQuota, Cut, Layer } from '../../core/clip.ts'
 
 const dir = new URL('../../i18n/en/', import.meta.url)
 const dicts = new Map<string, Record<string, string>>()
@@ -154,6 +155,19 @@ test('libellés des tables de clip-compose.ts et clip-editor.ts', () => {
   check('SUB', SUB.flatMap(s => [s[1], s[2]]))
   check('IDEAS', IDEAS)
   check('durationHint', [5, 30, 75, 120].map(s => durationHint(s).label))
+})
+
+test('textes du panneau de la vidéo d’origine (clip-frame-plan.ts) : chaque genre traduit', () => {
+  check('FRAME_PANEL_TEXT', Object.values(FRAME_PANEL_TEXT))
+  const clip: Clip = {
+    id: 'c', start: 0, end: 10, title: '', hook: '', reason: '', score: 0, caption: '', hashtags: [], status: 'draft', style: 'karaoke',
+  }
+  const texts = (['auto', 'speaker', 'fixed', 'blur'] as const).flatMap(layout => {
+    const text = framePanel({ ...clip, layout }, 16 / 9).text
+    return text ? [text] : []
+  })
+  assert.equal(new Set(texts).size, 3)
+  check('framePanel', texts)
 })
 
 test('libellés des tables de clip-derush.ts (rythmes, réglages, sortes de coupes, message de l’IA)', () => {

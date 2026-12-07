@@ -4,9 +4,11 @@ import * as Haptics from 'expo-haptics'
 import { useEffect, useState, type ReactNode, type Ref } from 'react'
 import { GestureDetector, GestureHandlerRootView, usePanGesture } from 'react-native-gesture-handler'
 import {
-  ActivityIndicator, Animated, KeyboardAvoidingView, Modal, Platform as RNPlatform, Pressable, RefreshControl, ScrollView,
+  ActivityIndicator, KeyboardAvoidingView, Modal, Platform as RNPlatform, Pressable, RefreshControl, ScrollView,
   StyleSheet, Text, TextInput, View, type ScrollViewInstance, type StyleProp, type TextInputProps, type TextStyle, type ViewStyle,
 } from 'react-native'
+import Animated, { Easing, ReduceMotion, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated'
+import { scheduleOnRN } from 'react-native-worklets'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { PLATFORM_LABEL, type GroupColor, type Platform, type TargetStatus } from '../lib/api'
 import { STATUS, signed } from '../lib/format'
@@ -256,16 +258,17 @@ export function Sheet({ visible, title, onClose, children, scroll = true, footer
   { visible: boolean; title: string; onClose: () => void; children: ReactNode; scroll?: boolean; footer?: ReactNode }) {
   const { c } = useTheme()
   const insets = useSafeAreaInsets()
-  const [drag] = useState(() => new Animated.Value(0))
-  useEffect(() => { if (visible) drag.setValue(0) }, [visible, drag])
+  const drag = useSharedValue(0)
+  const dragStyle = useAnimatedStyle(() => ({ transform: [{ translateY: drag.get() }] }))
+  useEffect(() => { if (visible) drag.set(0) }, [visible, drag])
   const pan = usePanGesture({
     activeOffsetY: 8, failOffsetX: [-24, 24], runOnJS: true,
-    onUpdate: e => { drag.setValue(Math.max(0, e.translationY)) },
+    onUpdate: e => { drag.set(Math.max(0, e.translationY)) },
     onDeactivate: e => {
       if (!e.canceled && (e.translationY > 110 || e.velocityY > 900)) {
-        Animated.timing(drag, { toValue: 900, duration: 160, useNativeDriver: true }).start(() => onClose())
+        drag.set(withTiming(900, { duration: 160, easing: Easing.inOut(Easing.ease), reduceMotion: ReduceMotion.Never }, () => scheduleOnRN(onClose)))
       } else {
-        Animated.spring(drag, { toValue: 0, useNativeDriver: true, bounciness: 4 }).start()
+        drag.set(withSpring(0, { stiffness: 342.1, damping: 30.49, mass: 1, reduceMotion: ReduceMotion.Never }))
       }
     },
   })
@@ -274,8 +277,8 @@ export function Sheet({ visible, title, onClose, children, scroll = true, footer
       <GestureHandlerRootView style={{ flex: 1 }}>
         <KeyboardAvoidingView behavior={RNPlatform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
           <Pressable style={{ flex: 1, backgroundColor: c.overlay }} onPress={onClose} accessibilityLabel={t('Fermer')} accessibilityRole="button" />
-          <Animated.View accessibilityViewIsModal style={{ backgroundColor: c.bg, borderTopLeftRadius: 22, borderTopRightRadius: 22, maxHeight: '92%',
-            paddingBottom: footer ? 0 : insets.bottom + space.md, width: '100%', maxWidth: 720, alignSelf: 'center', transform: [{ translateY: drag }] }}>
+          <Animated.View accessibilityViewIsModal style={[{ backgroundColor: c.bg, borderTopLeftRadius: 22, borderTopRightRadius: 22, maxHeight: '92%',
+            paddingBottom: footer ? 0 : insets.bottom + space.md, width: '100%', maxWidth: 720, alignSelf: 'center' }, dragStyle]}>
             <GestureDetector gesture={pan}>
               <View>
                 <View style={{ alignItems: 'center', paddingTop: 8, paddingBottom: 4 }}><View style={{ width: 40, height: 5, borderRadius: 3, backgroundColor: c.borderStrong }} /></View>

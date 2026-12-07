@@ -1,24 +1,33 @@
-// Onglet « Projets » de Clip Maker : projets en cours et finis, actualisés toutes les 3 s tant que l'un d'eux travaille.
+// Onglet « Projets » de Clip Maker : recherche, filtres de statut avec leur nombre, puis les projets (JobCard). Liste
+// relue toutes les 3 s tant qu'un projet travaille.
 import { useCallback, useState } from 'react'
-import { StyleSheet, View } from 'react-native'
-import { Image } from 'expo-image'
-import { useFocusEffect } from 'expo-router'
+import { ScrollView, View } from 'react-native'
+import { useFocusEffect, useRouter } from 'expo-router'
 import { t } from '../../../lib/i18n'
-import { Button, Card, Empty, Icon, Msg, Row, Screen, Skeleton, Txt } from '../../../ui/kit'
-import { radius, space, useTheme } from '../../../ui/theme'
-import { STEPS, busy, fmtTime, thumbPath, type JobSummary } from '../../../core/clip.ts'
-import { STATUS_PILL, listPollActive, publicationParts } from '../../../core/clip-jobs.ts'
-import { Pill } from '../../admin/ui'
+import { useNow } from '../../../lib/hooks'
+import { Button, Empty, Msg, Screen, SearchField, Skeleton } from '../../../ui/kit'
+import { space } from '../../../ui/theme'
+import type { JobSummary } from '../../../core/clip.ts'
+import { listPollActive } from '../../../core/clip-jobs.ts'
+import { JOB_FILTERS, filterJobs, jobFilterCounts, type JobFilter } from '../../../core/clip-home.ts'
 import type { TabProps } from '../contracts'
 import { clipError, listJobs } from '../api'
-import { mediaSource, onMediaError, useMediaHeaders } from '../media'
+import { useMediaHeaders } from '../media'
+import { ChoiceChip } from '../parts/Choice'
 import { usePoll } from '../poll'
+import { JobCard } from './JobCard'
+
+const POLL_MS = 3000
 
 export function JobsTab({ onOpenJob }: TabProps) {
+  const router = useRouter()
   const [items, setItems] = useState<JobSummary[] | null>(null)
   const [err, setErr] = useState('')
   const [refreshing, setRefreshing] = useState(false)
+  const [query, setQuery] = useState('')
+  const [filter, setFilter] = useState<JobFilter>('all')
   const headers = useMediaHeaders()
+  const now = useNow(60000)
 
   const load = useCallback(() =>
     listJobs()
@@ -28,9 +37,11 @@ export function JobsTab({ onOpenJob }: TabProps) {
   useFocusEffect(useCallback(() => { load() }, [load]))
   // Après une erreur, plus d'appel automatique : seul « Réessayer » relance, sinon le même refus reviendrait toutes les
   // 3 s.
-  usePoll(load, !err && listPollActive(items), 3000)
+  usePoll(load, !err && listPollActive(items), POLL_MS)
 
   const refresh = () => { setRefreshing(true); load().finally(() => setRefreshing(false)) }
+  const counts = items ? jobFilterCounts(items, query) : null
+  const shown = items ? filterJobs(items, filter, query) : []
 
   return (
     <Screen refreshing={refreshing} onRefresh={refresh}>
@@ -40,55 +51,28 @@ export function JobsTab({ onOpenJob }: TabProps) {
           <Button title={t('Réessayer')} icon="refresh" onPress={refresh} disabled={refreshing} />
         </View>
       ) : null}
-      {!items && !err ? <Skeleton h={88} n={4} /> : null}
+      {!items && !err ? <Skeleton h={120} n={4} /> : null}
       {items && !items.length ? (
-        <Empty icon="video" title={t('Aucun projet')}>
-          {t('Aucun projet pour l’instant : lancez-en un depuis l’onglet « Nouveau ».')}
+        <Empty icon="folder" title={t('Aucun projet pour l’instant')}
+          action={<Button kind="primary" icon="plus" title={t('Nouveau projet')} onPress={() => router.push('/clip?onglet=nouveau')} />}>
+          {t('Collez un lien, cherchez une vidéo ou importez un fichier : les clips arrivent ici.')}
         </Empty>
       ) : null}
-      {items?.map(j => <JobRow key={j.id} job={j} headers={headers} onPress={() => onOpenJob(j.id)} />)}
-    </Screen>
-  )
-}
-
-function JobRow({ job, headers, onPress }: { job: JobSummary; headers: Record<string, string> | null; onPress(): void }) {
-  const { c } = useTheme()
-  const pill = STATUS_PILL[job.status] ?? { label: job.status, tone: 'muted' as const }
-  const step = STEPS.find(([k]) => k === job.step)?.[1]
-  const working = busy(job.status)
-  const pct = Math.round(Math.max(0, Math.min(1, job.progress || 0)) * 100)
-  const title = job.title || t('Sans titre')
-  const thumb = job.has_thumb ? (headers ? mediaSource(thumbPath(job.id), headers) : null) : job.thumbnail ? { uri: job.thumbnail } : null
-  return (
-    <Card onPress={onPress} accessibilityLabel={title} style={{ padding: space.md }}>
-      <Row gap={space.md}>
-        <View style={{ width: 112, aspectRatio: 16 / 9, borderRadius: radius.sm, overflow: 'hidden', backgroundColor: c.surface2,
-          alignItems: 'center', justifyContent: 'center' }}>
-          {thumb ? (
-            <Image source={thumb} style={StyleSheet.absoluteFill} contentFit="cover"
-              onError={job.has_thumb ? e => { onMediaError(e.error) } : undefined} />
-          ) : <Icon name="video" size={22} color={c.muted} />}
-        </View>
-        <View style={{ flex: 1, minWidth: 0, gap: 6 }}>
-          <Txt bold numberOfLines={2}>{title}</Txt>
-          <Row gap={6} wrap>
-            <Pill tone={pill.tone} dot>{t(pill.label)}</Pill>
-            {working && step ? <Txt size={12} muted>{t(step)}</Txt> : null}
-            {job.clips > 0 ? <Txt size={12} muted>{t('{done}/{total} clips', { done: job.done, total: job.clips })}</Txt> : null}
-            {publicationParts(job.publications).map(x => (
-              <Txt key={x.text} size={12} color={x.tone === 'danger' ? c.danger : c.muted}>{t(x.text, x.vars)}</Txt>
+      {items && items.length && counts ? (
+        <>
+          <SearchField value={query} onChangeText={setQuery} placeholder={t('Chercher un projet : titre, chaîne, lien')} />
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} accessibilityLabel={t('Statut')} style={{ marginHorizontal: -space.lg }}
+            contentContainerStyle={{ gap: space.sm, paddingHorizontal: space.lg }}>
+            {JOB_FILTERS.map(([k, label]) => (
+              <ChoiceChip key={k} label={t(label)} count={counts[k]} selected={filter === k} onPress={() => setFilter(k)}
+                accessibilityLabel={t('{label} : {n}', { label: t(label), n: counts[k] })} />
             ))}
-            {job.duration != null ? <Txt size={12} muted>{fmtTime(job.duration)}</Txt> : null}
-          </Row>
-          {working ? (
-            <View accessibilityRole="progressbar" accessibilityLabel={t('Avancement')} accessibilityValue={{ min: 0, max: 100, now: pct }}
-              style={{ height: 6, borderRadius: 3, backgroundColor: c.surface2, overflow: 'hidden' }}>
-              <View style={{ width: `${pct}%`, height: '100%', backgroundColor: c.primary }} />
-            </View>
-          ) : null}
-        </View>
-        <Icon name="right" size={18} color={c.muted} />
-      </Row>
-    </Card>
+          </ScrollView>
+          {shown.length
+            ? shown.map(j => <JobCard key={j.id} job={j} headers={headers} now={now} onOpen={() => onOpenJob(j.id)} onChanged={load} />)
+            : <Empty icon="search" title={t('Aucun projet ne correspond')}>{t('Changez la recherche ou le filtre.')}</Empty>}
+        </>
+      ) : null}
+    </Screen>
   )
 }

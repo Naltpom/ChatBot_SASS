@@ -2,8 +2,8 @@
 // gauche ou à droite pour changer de clip), lecture du moment, notes, relecture par l'IA, miniature et programmation
 // automatique, actions, puis les onglets Montage, Moment, Texte (avec les textes par plateforme de l'IA) et Analyse (avec
 // les réglages choisis par l'IA). Tout s'enregistre seul ; un clip validé se crée sur le serveur pendant qu'on passe aux
-// suivants.
-import { useCallback, useEffect, useRef, useState } from 'react'
+// suivants. Clip créé, onglet Montage : la vidéo d'origine, muette, suit le MP4 sous son lecteur.
+import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 import { Pressable, ScrollView, View } from 'react-native'
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler'
 import { costUsd, fmtTime, fmtUsd, type Candidate, type Clip, type Job, type Platform9x16, type Word } from '../../../core/clip.ts'
@@ -13,7 +13,9 @@ import { useChangedOrMount } from '../../../lib/hooks'
 import { Button, Empty, Msg, Row, Seg, Txt } from '../../../ui/kit'
 import { space, useTheme } from '../../../ui/theme'
 import { Pill } from '../../admin/ui'
-import type { MontageProps, MontageTool, PreviewFrame, PreviewHandle, PreviewMode, StudioProps, StudioTabProps } from '../contracts'
+import type {
+  MontageProps, MontageTool, Placement, PreviewFrame, PreviewHandle, PreviewMode, StudioProps, StudioTabProps,
+} from '../contracts'
 import { clipError, clipMontage, getWords } from '../api'
 import { loadPref, savePref } from '../prefs'
 import { ClipPlayer } from '../parts/ClipPlayer'
@@ -31,6 +33,23 @@ import { ClipStrip } from './ClipStrip'
 import { ScoreStrip } from './ScoreStrip'
 import { TextTab } from './TextTab'
 import { useDrafts } from './useDrafts'
+import { useFollowedTime, useSourceFollow, type SourceFollow } from './useSourceFollow'
+
+/** Vidéo d'origine, muette, sous le lecteur du MP4 : seule à se redessiner quand l'instant suivi change, car sur le
+ *  web le lecteur du MP4 recharge sa vidéo au premier rendu qui suit son chargement. */
+function FollowedSource({ follow, view, montage, placement, safe }: {
+  follow: SourceFollow; view: RefObject<PreviewHandle | null>; montage: MontageProps; placement: Placement; safe: Platform9x16[]
+}) {
+  const time = useFollowedTime(follow.follower, montage.clip)
+  return (
+    <View style={{ gap: 4 }}>
+      <Preview ref={view} jobId={montage.job.id} clip={montage.clip} duration={montage.duration} ratio={montage.ratio} words={montage.words}
+        mode="source" muted placement={placement} safe={safe} onTime={follow.onSourceTime}
+        overlay={(frame: PreviewFrame) => <MontageOverlay {...montage} mode="source" t={time} frame={frame} />} />
+      <Txt size={12} muted>{t('Temps de la source : {time}', { time: fmtTime(time, true) })}</Txt>
+    </View>
+  )
+}
 
 type Tab = 'montage' | 'moment' | 'texte' | 'analyse'
 const TABS: [Tab, string][] = [['montage', 'Montage'], ['moment', 'Moment'], ['texte', 'Texte'], ['analyse', 'Analyse']]
@@ -52,6 +71,7 @@ export function Studio({ job, settings, onJob, footer }: StudioProps) {
   const duration = job.source.duration || job.media?.duration || 0
   const ratio = job.media ? job.media.width / job.media.height : 16 / 9
   const preview = useRef<PreviewHandle>(null)
+  const sourceView = useRef<PreviewHandle>(null)
 
   const [sel, setSel] = useState<string | null>(() => (job.clips.find(x => x.status === 'draft') || job.clips[0])?.id ?? null)
   const [tab, setTab] = useState<Tab>('montage')
@@ -81,6 +101,8 @@ export function Studio({ job, settings, onJob, footer }: StudioProps) {
   const clip = clips[idx] || null
   const locked = !!clip && LOCKED.has(clip.status)
   const editable = !readOnly && !!clip && !locked
+  const rendered = clip?.status === 'done' && showRender && mode === 'clip'
+  const follow = useSourceFollow(sourceView, clip, rendered && tab === 'montage')
 
   const selChanged = useChangedOrMount(sel)
   if (selChanged) {
@@ -100,6 +122,7 @@ export function Studio({ job, settings, onJob, footer }: StudioProps) {
     if (!next) return
     setSel(next.id); setNote(null); setErr('')
     preview.current?.pause()
+    sourceView.current?.pause()
     preview.current?.seek(next.start)
     setTime(next.start)
   }, [drafts])
@@ -174,7 +197,7 @@ export function Studio({ job, settings, onJob, footer }: StudioProps) {
   }
   const montage: MontageProps = {
     ...tabProps, mode, setMode, layer, setLayer, openAi: () => setAi({ busy: false, note: null }),
-    tool, setTool, candidates, setCandidates, note, setNote,
+    tool, setTool, candidates, setCandidates, note, setNote, rendered,
   }
   const placement = {
     sub_bottom: clip.sub_bottom ?? settings?.sub_bottom ?? DEFAULT_PLACEMENT.sub_bottom,
@@ -184,7 +207,6 @@ export function Studio({ job, settings, onJob, footer }: StudioProps) {
   // Relecture, textes, miniature et programmation arrivent après le rendu : lus sur le clip du serveur, jamais sur le brouillon.
   const srv = job.clips.find(x => x.id === clip.id)
   const state = CLIP_STATE[clip.status] ?? { label: clip.status, tone: 'muted' as const }
-  const rendered = clip.status === 'done' && showRender && mode === 'clip'
   const draftCount = clips.filter(x => x.status === 'draft').length
   const error = err || drafts.error
 
@@ -204,13 +226,16 @@ export function Studio({ job, settings, onJob, footer }: StudioProps) {
         <GestureDetector gesture={swipe}>
           <View style={{ width: '100%', maxWidth: mode === 'source' ? undefined : 340, alignSelf: 'center' }}>
             {rendered
-              ? <ClipPlayer key={`${clip.id}-${clip.rendered_at ?? ''}`} jobId={job.id} clip={clip} />
+              ? <ClipPlayer key={`${clip.id}-${clip.rendered_at ?? ''}`} jobId={job.id} clip={clip} onTime={follow.onClipTime} />
               : <Preview ref={preview} jobId={job.id} clip={clip} duration={duration} ratio={ratio} words={words} mode={mode}
                   placement={placement} safe={safe} onFps={setFps}
                   onTime={(at: number, on: boolean) => { setTime(at); setPlaying(on) }}
                   overlay={tab === 'montage' ? (frame: PreviewFrame) => <MontageOverlay {...montage} frame={frame} /> : undefined} />}
           </View>
         </GestureDetector>
+        {rendered && tab === 'montage' ? (
+          <FollowedSource follow={follow} view={sourceView} montage={montage} placement={placement} safe={safe} />
+        ) : null}
         {!rendered ? (
           <View style={{ gap: 4 }}>
             <Row>
