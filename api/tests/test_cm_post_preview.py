@@ -1,7 +1,9 @@
 """Miniature d'une publication gardée en base (services/cm_post_preview.py) : WebP inscrit dans 480×854 et 60 Ko au
 plus, source choisie selon la nature, `preview` des sorties de publication, GET /posts/{id}/preview (ETag, 304,
-publication non visible), refaite après la réponse quand la couverture change, rattrapage idempotent.
+publication non visible), refaite après la réponse quand la couverture, l'instant ou la vidéo change et après une
+création hors requête, résultat périmé refait, rattrapage idempotent.
 Vraie base jetable ; Drive et plateforme simulés, aucun réseau."""
+import asyncio
 import io
 import os
 import random
@@ -15,6 +17,7 @@ import httpx
 import pytest
 from PIL import Image
 
+from real_db import test_database_url as _test_db_url
 from src.core.config import settings
 from src.core.database import get_db
 from src.core.security import AUTH_COOKIE_NAME, create_dashboard_token
@@ -27,6 +30,8 @@ from src.models.cm import (
 from src.models.cm_podcast import CmPodcastEpisode, CmPodcastShow
 from src.models.cm_post_preview import CmPostPreview
 from src.models.user import User
+from src.services import background
+from src.services import cm_post_create as pc
 from src.services import cm_post_preview as pp
 from src.services import cm_service as cm
 from src.services import gdrive_service as gd
@@ -235,12 +240,79 @@ async def test_new_cover_redoes_the_preview_after_the_response(pg_session, env):
 @pytest.mark.asyncio
 async def test_stale_result_never_overwrites_a_newer_cover(pg_session, env):
     u = await _user(pg_session)
-    post, _ = await _post(pg_session, u, mime_type="video/mp4", cover_path=_file(_image((720, 1280)), "jpg"))
-    seen = pp._fingerprint(post)
+    post, target = await _post(pg_session, u, mime_type="video/mp4", cover_path=_file(_image((720, 1280)), "jpg"))
+    seen = pp._fingerprint(post, [target])
     post.cover_path = _file(_image((1080, 1080)), "jpg")
     await pg_session.commit()
-    assert await pp._store(pg_session, post.id, seen, b"x", 1, 1, "cover") is False
+    assert await pp._store(pg_session, post.id, seen, b"x", 1, 1, "cover") is None
+    target.options = {"thumb_offset_ms": 1500}
+    await pg_session.commit()
+    seen = pp._fingerprint(post, [target])
+    target.options = {"thumb_offset_ms": 3000}
+    await pg_session.commit()
+    assert await pp._store(pg_session, post.id, seen, b"x", 1, 1, "cover") is None
     assert await pg_session.get(CmPostPreview, post.id) is None
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_files_cleaned_or_copied_back_keep_the_result(pg_session, pg_engine, env, monkeypatch):
+    """Fichier effacé du serveur pendant le calcul (ménage), couverture retirée ou fichier recopié ailleurs depuis
+    le Drive : l'image calculée reste bonne et elle est écrite."""
+    u = await _user(pg_session)
+    post, target = await _post(pg_session, u, kind=POST_KIND_IMAGE, mime_type="image/jpeg",
+                               media_path=_file(_image((1080, 1350)), "jpg"))
+    pick = pp._pick
+
+    async def cleaned_meanwhile(s, scratch):
+        found = await pick(s, scratch)
+        async with pp.async_sessionmaker(pg_engine, class_=pp.AsyncSession)() as other:
+            row = await other.get(CmPost, post.id)
+            row.media_path = None
+            await other.commit()
+        return found
+    monkeypatch.setattr(pp, "_pick", cleaned_meanwhile)
+    assert await pp.refresh(pg_session, post.id) == "image"
+    assert (await pg_session.get(CmPostPreview, post.id)).width == 480
+    covered, target = await _post(pg_session, u, mime_type="video/mp4", media_path="/srv/a.mp4",
+                                  cover_path=_file(_image((720, 1280)), "jpg"))
+    seen = pp._fingerprint(covered, [target])
+    covered.media_path, covered.cover_path = "/srv/recopie.mp4", None
+    await pg_session.commit()
+    assert await pp._store(pg_session, covered.id, seen, _image((10, 10)), 10, 10, "cover") is True
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_cover_changed_during_the_refresh_is_redone_from_the_new_one(pg_session, pg_engine, env, monkeypatch):
+    u = await _user(pg_session)
+    post, _ = await _post(pg_session, u, mime_type="video/mp4", cover_path=_file(_image((720, 1280)), "jpg"))
+    new_cover, pick, calls = _file(_image((1080, 1080), color=(250, 250, 0)), "jpg"), pp._pick, []
+
+    async def replaced_meanwhile(s, scratch):
+        calls.append(s.cover)
+        found = await pick(s, scratch)
+        if len(calls) == 1:
+            async with pp.async_sessionmaker(pg_engine, class_=pp.AsyncSession)() as other:
+                row = await other.get(CmPost, post.id)
+                row.cover_path = new_cover
+                await other.commit()
+        return found
+    monkeypatch.setattr(pp, "_pick", replaced_meanwhile)
+    assert await pp.refresh(pg_session, post.id) == "cover"
+    assert calls[1] == new_cover
+    row = await pg_session.get(CmPostPreview, post.id)
+    assert (row.width, row.height) == (480, 480)
+
+
+def test_encode_refuses_an_image_with_too_many_pixels(tmp_path, monkeypatch):
+    path = tmp_path / "grande.png"
+    path.write_bytes(_image((200, 100), fmt="PNG"))
+    monkeypatch.setattr(pp, "MAX_PIXELS", 200 * 100 - 1)
+    with pytest.raises(ValueError):
+        pp.encode(str(path))
+    monkeypatch.setattr(pp, "MAX_PIXELS", 200 * 100)
+    assert pp.encode(str(path))[1:] == (200, 100)
 
 
 @pytest.mark.real_db
@@ -284,3 +356,108 @@ async def test_submitted_video_gets_its_preview_after_the_response(pg_session, e
         preview = (await h.get(f"/api/cm/posts/{pid}")).json()["preview"]
     assert (preview["width"], preview["height"]) == (360, 640)
     assert (await pg_session.get(CmPostPreview, pid)).source == "frame"
+
+
+async def _drain():
+    """Attend les tâches de fond lancées par `refresh_later`."""
+    while background._background_tasks:
+        await asyncio.gather(*list(background._background_tasks), return_exceptions=True)
+
+
+def _video(tmp_path, color="blue", seconds=2, name="v.mp4") -> bytes:
+    src = tmp_path / name
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", f"color={color}:size=360x640:rate=10",
+                    "-t", str(seconds), "-pix_fmt", "yuv420p", str(src)], check=True)
+    return src.read_bytes()
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+@pytest.mark.skipif(not shutil.which("ffmpeg"), reason="ffmpeg absent")
+async def test_post_created_outside_a_request_gets_its_preview(pg_session, env, monkeypatch, tmp_path):
+    """Publication créée par Clip Maker (`create_video_post`) : miniature en tâche de fond depuis la couverture."""
+    monkeypatch.setattr(settings, "CM_STORAGE_REQUIRED", False)
+    source = tmp_path / "clip.mp4"
+    source.write_bytes(_video(tmp_path, seconds=4))
+    cover = tmp_path / "cover.jpg"
+    cover.write_bytes(_image((1080, 1080), color=(0, 120, 0)))
+    u = await _user(pg_session)
+    acc = InstagramAccount(owner_user_id=u.id, mode="routine", username="compte.test")
+    pg_session.add(acc)
+    await pg_session.commit()
+    spec = pc.TargetSpec(platform="instagram", account_id=acc.id, options={},
+                         scheduled_at=utcnow() + timedelta(days=1))
+    post, _ = await pc.create_video_post(pg_session, u, str(source), title="Clip", targets=[spec],
+                                         cover=str(cover), launch=False)
+    await _drain()
+    row = await pg_session.get(CmPostPreview, post.id)
+    assert row.source == "cover" and (row.width, row.height) == (480, 480)
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+@pytest.mark.skipif(not shutil.which("ffmpeg"), reason="ffmpeg absent")
+async def test_detached_creation_waits_for_its_preview(pg_session, env, monkeypatch, tmp_path):
+    """Programmation automatique de Proto Cut (`create_video_post_detached`, boucle qui va se fermer) : miniature
+    faite avant le retour, sans tâche de fond."""
+    monkeypatch.setattr(settings, "CM_STORAGE_REQUIRED", False)
+    monkeypatch.setattr(settings, "DATABASE_URL", _test_db_url())
+    source = tmp_path / "clip.mp4"
+    source.write_bytes(_video(tmp_path, seconds=4))
+    u = await _user(pg_session)
+    acc = InstagramAccount(owner_user_id=u.id, mode="routine", username="compte.test")
+    pg_session.add(acc)
+    await pg_session.commit()
+    spec = pc.TargetSpec(platform="instagram", account_id=acc.id, options={},
+                         scheduled_at=utcnow() + timedelta(days=1))
+    post, _ = await asyncio.to_thread(lambda: asyncio.run(pc.create_video_post_detached(
+        u.id, str(source), title="Clip", targets=[spec], ref="proto-cut/1/1")))
+    row = await pg_session.get(CmPostPreview, post.id)
+    assert row.source == "frame" and (row.width, row.height) == (360, 640)
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+@pytest.mark.skipif(not shutil.which("ffmpeg"), reason="ffmpeg absent")
+async def test_new_instant_redoes_the_preview_after_the_response(pg_session, env, tmp_path):
+    """Instant de la miniature changé sur une vidéo sans couverture : image refaite à ce moment de la vidéo."""
+    first, second = tmp_path / "a.mp4", tmp_path / "b.mp4"
+    first.write_bytes(_video(tmp_path, "red", 1, "r.mp4"))
+    second.write_bytes(_video(tmp_path, "blue", 1, "b0.mp4"))
+    joined = tmp_path / "joined.mp4"
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(first), "-i", str(second), "-filter_complex",
+                    "[0:v][1:v]concat=n=2:v=1[v]", "-map", "[v]", "-pix_fmt", "yuv420p", str(joined)], check=True)
+    u = await _user(pg_session)
+    post, target = await _post(pg_session, u, mime_type="video/mp4", status=T_SCHEDULED,
+                               media_path=_file(joined.read_bytes(), "mp4"))
+    assert await pp.refresh(pg_session, post.id) == "frame"
+    before = await pg_session.get(CmPostPreview, post.id)
+    red, at = before.data, before.updated_at
+    async with _client(pg_session, u) as h:
+        r = await h.patch(f"/api/cm/targets/{target.id}", json={"options": {"thumb_offset_ms": 1500}})
+        assert r.status_code == 200, r.text
+    row = await pg_session.get(CmPostPreview, post.id, populate_existing=True)
+    assert row.updated_at > at and row.data != red
+    with Image.open(io.BytesIO(row.data)) as im:
+        r_, g_, b_ = im.convert("RGB").getpixel((im.width // 2, im.height // 2))
+    assert b_ > 150 and r_ < 100
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+@pytest.mark.skipif(not shutil.which("ffmpeg"), reason="ffmpeg absent")
+async def test_video_sent_again_redoes_the_preview_after_the_response(pg_session, env, monkeypatch, tmp_path):
+    """Vidéo effacée du serveur puis renvoyée (PUT /posts/{id}/video, …/complete) : miniature faite depuis elle."""
+    monkeypatch.setattr(settings, "CM_STORAGE_REQUIRED", False)
+    data = _video(tmp_path, "green")
+    u = await _user(pg_session)
+    post, _ = await _post(pg_session, u, mime_type="video/mp4", status=T_SCHEDULED)
+    assert await pp.refresh(pg_session, post.id) is None
+    async with _client(pg_session, u) as h:
+        r = await h.put(f"/api/cm/posts/{post.id}/video", json={"video_size": len(data)})
+        assert r.status_code == 200, r.text
+        assert (await h.put(f"/api/cm/posts/{post.id}/video/parts/0", content=data)).status_code == 200
+        r = await h.post(f"/api/cm/posts/{post.id}/video/complete")
+        assert r.status_code == 200, r.text
+    row = await pg_session.get(CmPostPreview, post.id)
+    assert row.source == "frame" and (row.width, row.height) == (360, 640)

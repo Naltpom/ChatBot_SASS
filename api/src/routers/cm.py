@@ -2339,11 +2339,15 @@ async def _with_files(db: AsyncSession, outs: list[dict], posts: list[CmPost]) -
 
 def _preview_later(background: Optional[BackgroundTasks], db: AsyncSession, post_id: int) -> None:
     """Miniature en base refaite après la réponse, dans sa propre session : la requête n'attend ni ffmpeg ni le
-    Drive. Appel direct d'une route depuis un autre routeur (pas de tâches de réponse) ou session sans moteur
-    (simulée) : rien, la miniature est faite à la première lecture ou par le rattrapage."""
+    Drive. Appel direct d'une route depuis un autre routeur (pas de tâches de réponse) : en tâche de fond. Session
+    sans moteur (simulée) : rien."""
     bind = getattr(db, "bind", None)
-    if background is not None and bind is not None:
+    if bind is None:
+        return
+    if background is not None:
         background.add_task(cm_post_preview.refresh_detached, bind, post_id)
+    else:
+        cm_post_preview.refresh_later(bind, post_id)
 
 
 def _ref_setter(request: Optional[Request]) -> str:

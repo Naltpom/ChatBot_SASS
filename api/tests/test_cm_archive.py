@@ -726,3 +726,67 @@ async def test_cleanup_keeps_slides_until_archived(pg_session, cmenv, wdrive, ti
     await cm_jobs.cleanup(pg_session)
     await pg_session.refresh(album)
     assert [it["path"] for it in album.items] == [None, None, None]
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_slide_gone_between_passes_stays_missing(pg_session, cmenv, wdrive, tiktok):
+    """Diapo effacée du serveur alors que la base garde son chemin : les autres sont rangées, elle reste dans les
+    manquantes et l'erreur dit qu'elle n'est plus sur le serveur (pas « Drive injoignable »)."""
+    import os
+    u = await _user(pg_session, "a@t.dev")
+    ig = await _ig_routine(pg_session, owner=u)
+    await pg_session.commit()
+    await _linked(pg_session, u, wdrive)
+    album = await _file_post(pg_session, u, ig, "Album", "carousel",
+                             [(JPG, "image/jpeg"), (PNG, "image/png"), (JPG, "image/jpeg")], "kiwi/c3")
+    os.unlink(album.items[1]["path"])
+    await cm_archive.sync_due(pg_session)
+    await pg_session.refresh(album)
+    assert [bool(it.get("id")) for it in album.archive["items"]] == [True, False, True]
+    assert album.archive_state == "error"
+    assert "n'est plus sur le serveur" in album.archive["error"] and "injoignable" not in album.archive["error"]
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_adopt_due_reads_only_what_adopt_takes(pg_session, cmenv, wdrive, tiktok, monkeypatch):
+    """La requête de `_adopt_due` et `adopt` disent la même chose : chaque publication lue est mise en attente, un
+    passage suivant ne relit rien, et aucune publication écartée par la requête n'aurait été prise par `adopt`
+    (sinon une candidate refusée reviendrait à chaque passage et prendrait la place des autres)."""
+    u = await _user(pg_session, "a@t.dev")
+    ig = await _ig_routine(pg_session, owner=u)
+    await pg_session.commit()
+    await _linked(pg_session, u, wdrive)
+    monkeypatch.setattr(cm_archive, "ADOPT_BATCH", 1)
+    taken = [await _file_post(pg_session, u, ig, "Pochette", "image", [(JPG, "image/jpeg")], "kiwi/i9"),
+             await _file_post(pg_session, u, ig, "Publiée", "video", [(mp4_bytes(3000), "video/mp4")], None,
+                              status="PUBLISHED"),
+             await _file_post(pg_session, u, ig, "Album", "carousel", [(JPG, "image/jpeg")], "kiwi/c9")]
+    left = [await _file_post(pg_session, u, ig, "À venir", "video", [(mp4_bytes(3000), "video/mp4")], None),
+            await _file_post(pg_session, u, ig, "Annonce", "text", [], "kiwi/t9"),
+            await _file_post(pg_session, u, ig, "Annulée", "image", [(PNG, "image/png")], "kiwi/i8",
+                             status="CANCELLED")]
+    effaces = await _file_post(pg_session, u, ig, "Effacé", "carousel", [(JPG, "image/jpeg")] * 2, "kiwi/c8")
+    effaces.items = [{**effaces.items[0], "path": None}, {**effaces.items[1], "path": ""}]
+    vide = await _file_post(pg_session, u, ig, "Vide", "image", [(JPG, "image/jpeg")], "kiwi/i7")
+    vide.media_path = ""
+    arrete = await _file_post(pg_session, u, ig, "Arrêtée", "image", [(JPG, "image/jpeg")], "kiwi/i6")
+    arrete.status = "CANCELLED"
+    await pg_session.commit()
+    left += [effaces, vide, arrete]
+    adopt, seen = cm_archive.adopt, []
+
+    async def recording(db, post, targets):
+        took = await adopt(db, post, targets)
+        seen.append((post.id, took))
+        return took
+    monkeypatch.setattr(cm_archive, "adopt", recording)
+    for _ in range(len(taken) + 2):
+        await cm_archive._adopt_due(pg_session)
+    assert seen == [(p.id, True) for p in taken]
+    for post in left:
+        await pg_session.refresh(post)
+        targets = (await pg_session.execute(select(CmTarget).where(CmTarget.post_id == post.id))).scalars().all()
+        assert post.archive_state is None and await adopt(pg_session, post, targets) is False, post.title
+    await pg_session.rollback()

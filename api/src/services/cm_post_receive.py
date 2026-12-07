@@ -126,7 +126,8 @@ async def finish(db: AsyncSession, tenant: Tenant, user: User, post: CmPost, *,
                  ) -> tuple[CmPost, list[CmTarget]]:
     """Fichier entièrement téléchargé (ligne `CmPostDownload` à `done`) : vérifié pour chaque compte, puis
     publication READY et cibles programmées (une heure passée devient maintenant ; un brouillon ne part pas), puis
-    miniature en base faite dans une session à part (jamais d'erreur levée pour elle).
+    miniature en base lancée en tâche de fond dans une session à part, sans l'attendre (jamais d'erreur levée pour
+    elle).
     La session ne doit avoir aucune écriture en attente : la publication est relue sous verrou, puis `finish` commite.
     `on_done(db, post)` écrit dans la même transaction, juste avant le commit : s'il lève, rien n'est gardé et le
     fichier reprend son nom de réception. Lève NotReceiving (publication annulée, supprimée, déjà terminée ou
@@ -168,7 +169,7 @@ async def finish(db: AsyncSession, tenant: Tenant, user: User, post: CmPost, *,
             os.replace(final, path)
         raise
     await cm_post_create.after_scheduled(db, user, post, due)
-    await cm_post_preview.refresh_detached(db.bind, post.id)
+    cm_post_preview.refresh_later(db.bind, post.id)
     return post, targets
 
 

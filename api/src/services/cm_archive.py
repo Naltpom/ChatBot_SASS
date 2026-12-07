@@ -609,7 +609,7 @@ async def sync_post(db: AsyncSession, post: CmPost, now=None) -> None:
             found = await gd.find_child(dest.folders, folder, name, False)
             if found:
                 done[i] = {"id": found, "ours": False, "bytes": 0}
-            elif path:
+            elif path and os.path.exists(path):     # effacée entre-temps : reste dans les manquantes
                 size = os.path.getsize(path)
                 done[i] = {"id": await new_file(name, path=path, mime=mime or "application/octet-stream"),
                            "ours": True, "bytes": size}
@@ -663,7 +663,8 @@ async def sync_post(db: AsyncSession, post: CmPost, now=None) -> None:
         missing = [i for i, it in enumerate(_archived_items(a)) if not it.get("id")]
         if purged or not (missing_main or missing):
             post.archive_state = "ok"
-        elif (missing_main and post.media_path) or any(i < len(paths) and paths[i] for i in missing):
+        elif (missing_main and post.media_path) or any(i < len(paths) and paths[i] and os.path.exists(paths[i])
+                                                       for i in missing):
             post.archive_state = "pending"
         else:
             post.archive_state, a["error"] = "error", ("Un fichier de la publication n'est plus sur le serveur : il ne "
@@ -683,7 +684,7 @@ async def sync_post(db: AsyncSession, post: CmPost, now=None) -> None:
     await db.commit()
 
 
-ITEM_ON_DISK = "$[*] ? (@.path != null)"
+ITEM_ON_DISK = '$[*] ? (@.path != null && @.path != "")'
 
 
 async def _adopt_due(db: AsyncSession) -> None:
@@ -696,9 +697,10 @@ async def _adopt_due(db: AsyncSession) -> None:
     live = exists().where(CmTarget.post_id == CmPost.id, CmTarget.status != T_CANCELLED)
     published = exists().where(CmTarget.post_id == CmPost.id, CmTarget.status.in_((T_PUBLISHED, T_INBOX)))
     slides = func.jsonb_path_exists(cast(CmPost.items, JSONB), cast(literal(ITEM_ON_DISK), JSONPATH))
+    main = CmPost.media_path.is_not(None) & (CmPost.media_path != "")
     posts = (await db.execute(select(CmPost).where(
         CmPost.archive_state.is_(None), CmPost.status.not_in((POST_RECEIVING, POST_CANCELLED)),
-        CmPost.kind.not_in(TEXT_POST_KINDS), CmPost.media_path.is_not(None) | slides, drive,
+        CmPost.kind.not_in(TEXT_POST_KINDS), main | slides, drive,
         or_(CmPost.ref.is_not(None) & CmPost.asset_id.is_(None) & live, CmPost.ref.is_(None) & published))
         .order_by(CmPost.id).limit(ADOPT_BATCH)
         .with_for_update(skip_locked=True))).scalars().all()      # le ménage peut adopter la même au même moment

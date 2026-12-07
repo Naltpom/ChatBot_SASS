@@ -152,11 +152,16 @@ Même compte que chapote.fr et music.chapote.fr (cookie de session sur `chapote.
   (serveur, archive du Drive, image du dossier de la bibliothèque) sinon l'image de la vidéo du serveur à l'instant
   choisi ; image et story en photo, l'image ; carrousel, la première diapo ; son, la couverture sinon l'image de
   l'épisode ; en dernier, la miniature relevée sur la plateforme. Une vidéo n'est jamais relue depuis le Drive pour
-  cela. Faite dans une session à part, après la réponse (la requête n'attend ni ffmpeg ni le Drive), à la réception
-  du fichier (envoi du Composer, vidéo de la bibliothèque), au renvoi de la vidéo, à une nouvelle couverture et au
-  changement de l'instant de la miniature ; à la fin du téléchargement d'un fichier reçu par son adresse (travail de
-  fond de Chain) ; sinon à la première lecture de `GET /posts/{id}/preview`. Un résultat calculé sur une couverture
-  ou un fichier qui a changé entre-temps n'est pas écrit. Elle ne remplace jamais le fichier principal.
+  cela. Faite dans une session à part, après la réponse ou en tâche de fond (la requête ou l'étape n'attend ni
+  ffmpeg ni le Drive), à la réception du fichier (envoi du Composer, vidéo de la bibliothèque), au renvoi de la
+  vidéo, à une nouvelle couverture et au changement de l'instant de la miniature ; à la création d'une publication
+  par Clip Maker, par la programmation automatique de Proto Cut (attendue par son processus de travail) ou par une
+  brique Chain (vidéo de la bibliothèque, fichier reçu par son adresse). Une publication restée sans miniature a
+  `preview: null` (les clients ne demandent alors pas `GET /posts/{id}/preview`) jusqu'au prochain rattrapage. Un
+  résultat calculé sur une couverture, un fichier ou un instant qui ont changé entre-temps n'est pas écrit : il est
+  refait une fois depuis les nouvelles sources ; une couverture ou un fichier seulement effacés du serveur ou
+  recopiés depuis le Drive ne le rendent pas périmé. Image de plus de 50 millions de pixels une fois décodée : pas
+  de miniature. Elle ne remplace jamais le fichier principal.
   Rattrapage au déploiement : `cd api && python -m src.services.cm_post_preview rattrapage` (publications prêtes à
   fichier sans miniature ; résumé « faites / déjà là / sans source » ; relancé, il ne refait rien de ce qui est en
   base).
