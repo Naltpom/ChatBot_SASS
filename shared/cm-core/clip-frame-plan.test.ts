@@ -5,7 +5,7 @@ import { OUT_H, OUT_W, compositionFrame, cropBox, screenFrame, takenPx } from '.
 import { FRAME_PLAN_CASES } from './clip-frame-plan.cases.ts'
 import {
   FRAME_PANEL_TEXT, FRAME_SETTINGS, SEEK_PAUSED, SEEK_PLAYING, clipFrame, clipToSource, framePanel, frameSettings, isPlanValid,
-  keptRanges, needsSeek, planCropBox, planFrame, renderedComposition, shotAt, sourceCropBox, takenBox, toSource, validPlan,
+  keptRanges, needsSeek, planCropBox, planFrame, renderedComposition, shotAt, sourceCropBox, takenBox, takenZones, toSource, validPlan,
   type Span,
 } from './clip-frame-plan.ts'
 
@@ -51,6 +51,12 @@ test('clipToSource : clip rendu sans plan converti d’après ses coupes', () =>
   assert.equal(clipToSource(old, 2.5), 13)
   assert.equal(clipToSource(old, 9.52), 21.24)
   assert.equal(clipToSource({ ...old, derush: { rhythm: 'none' } }, 9.52), 19.52)
+})
+
+test('clipToSource : plan sans réglages = chemin sans plan', () => {
+  const broken = { ...derushed.clip, frame_plan: { ...defined(derushed.clip.frame_plan), settings: undefined } } as unknown as Clip
+  assert.equal(clipToSource(broken, 9.52), clipToSource({ ...derushed.clip, frame_plan: undefined }, 9.52))
+  assert.equal(clipToSource(broken, 9.52), 21.24)
 })
 
 test('shotAt : escalier, un plan vaut dès son instant, le premier vaut avant', () => {
@@ -170,6 +176,60 @@ test('isPlanValid : absent = null, bornes au centième comme le serveur', () => 
   const comp = { template: 'custom', background: { type: 'blur' as const, color: '#000000' }, layers: [] }
   const withComp = withPlan(clip({ layout: 'compose', composition: { ...comp, reason: undefined } }), { kind: 'compose' })
   assert.ok(isPlanValid({ ...withComp, composition: comp }, withComp.frame_plan))
+})
+
+test('isPlanValid : recadrage sans taille de source ou sans plans → ne vaut pas, cadre des réglages', () => {
+  const r = 16 / 9
+  const visage = byName('Visage en 3 plans').clip
+  const plan = defined(visage.frame_plan)
+  const noSource = { ...visage, frame_plan: { ...plan, source: { w: 0, h: 0 } } }
+  assert.equal(validPlan(noSource), null)
+  assert.equal(validPlan({ ...visage, frame_plan: { ...plan, shots: [] } }), null)
+  assert.deepEqual(sourceCropBox(noSource, 14.5, r), { box: cropBox(noSource, r), real: false })
+  assert.equal(framePanel(noSource, r).kind, 'indicative')
+  const fixe = byName('Fixe d’un seul plan').clip
+  const fixeNoSource = { ...fixe, frame_plan: { ...defined(fixe.frame_plan), source: { w: 0, h: 0 } } }
+  assert.deepEqual(sourceCropBox(fixeNoSource, 12, r), { box: cropBox(fixeNoSource, r), real: true })
+  const whole = byName('Flou : vidéo entière').clip
+  assert.ok(validPlan({ ...whole, frame_plan: { ...defined(whole.frame_plan), source: { w: 0, h: 0 } } }))
+})
+
+test('takenZones : zone vraiment prise par les calques suivis à l’instant, zoom compris, comme au rendu', () => {
+  const k = byName('Calques avec suivi de taille')
+  const zones = takenZones(k.clip, 14, 16 / 9)
+  assert.deepEqual(zones.map(z => z.id), ['l1', 'l2'])
+  const head = defined(k.clip.composition).layers[1]
+  assert.deepEqual(zones[1], { id: head.id, name: head.name, shape: head.shape, box: takenBox(head, 14, 1920, 1080) })
+  assert.notDeepEqual(takenZones(k.clip, 18, 16 / 9)[1].box, zones[1].box)
+})
+
+test('takenZones : calques rendus à taille fixe, la zone garde sa taille, le suivi déplace son centre', () => {
+  const k = byName('Calques rendus à taille fixe')
+  const head = defined(k.clip.composition).layers[1]
+  const box = takenZones(k.clip, 14, 16 / 9)[1].box
+  assert.deepEqual(box, takenBox(head, 14, 1920, 1080, true))
+  assert.notDeepEqual(box, takenBox(head, 14, 1920, 1080))
+})
+
+test('takenZones : proportions du plan avant `ratio` ; plan qui ne vaut plus → composition du clip et `ratio`', () => {
+  const k = byName('Calques avec suivi de taille')
+  assert.deepEqual(takenZones(k.clip, 14, 1), takenZones(k.clip, 14, 16 / 9))
+  const comp = defined(k.clip.composition)
+  const moved = { ...comp, layers: comp.layers.map(l => (l.id === 'l1' ? { ...l, zoom: 2 } : l)) }
+  const edited: Clip = { ...k.clip, composition: moved }
+  assert.equal(validPlan(edited), null)
+  assert.deepEqual(takenZones(edited, 14, 16 / 9)[0].box, takenBox(moved.layers[0], 14, 1920, 1080))
+  assert.deepEqual(takenZones(edited, 14, 1)[0].box, takenBox(moved.layers[0], 14, 1080, 1080))
+})
+
+test('takenZones : calque hors de sa fenêtre, aucune zone ; sans calques, liste vide', () => {
+  const k = byName('Calques avec suivi de taille')
+  const comp = defined(k.clip.composition)
+  const windowed: Clip = { ...k.clip, frame_plan: null, composition: { ...comp, layers: [{ ...comp.layers[0], start: 5, end: 10 }] } }
+  assert.equal(takenZones(windowed, 12, 16 / 9).length, 0)
+  assert.equal(takenZones(windowed, 16, 16 / 9).length, 1)
+  assert.deepEqual(takenZones(clip({ layout: 'fixed', crop_x: 0.5 }), 12, 16 / 9), [])
+  assert.deepEqual(takenZones(clip({ layout: 'compose', composition: { ...comp, layers: [] } }), 12, 16 / 9), [])
 })
 
 test('framePanel : genre et texte selon le cadrage, avec ou sans plan, source verticale', () => {

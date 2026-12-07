@@ -2,7 +2,7 @@
 // clip »), commun au site et à l'app : instant du clip.mp4 → instant de la source, cadre et image 9:16 à un instant,
 // plan encore valable pour le clip en cours, texte du panneau de la vidéo d'origine, recalage de la source sur le MP4.
 import type { Box, Clip, Composition, FramePlan, FrameSettings, Layer } from './clip.ts'
-import { OUT_H, OUT_W, compositionFrame, cropBox, screenFrame, takenPx } from './clip-compose.ts'
+import { OUT_H, OUT_W, compositionFrame, cropBox, effectAt, screenFrame, takenPx } from './clip-compose.ts'
 import type { Frame } from './clip-compose.ts'
 import { activeSpans } from './clip-derush.ts'
 
@@ -40,7 +40,7 @@ export function keptRanges(c: Pick<Clip, 'start' | 'end' | 'derush' | 'cuts'>): 
  *  la suite de moins de deux images, décalages qui s'ajoutent d'une coupe à l'autre. */
 export function clipToSource(clip: Clip, t: number): number {
   const plan = clip.frame_plan
-  if (plan) return toSource(t, plan.kept ?? [[plan.settings.start, plan.settings.end]])
+  if (plan?.settings) return toSource(t, plan.kept ?? [[plan.settings.start, plan.settings.end]])
   return toSource(t, keptRanges(clip))
 }
 
@@ -87,6 +87,27 @@ export function takenBox(l: Layer, abs: number, w: number, h: number, fixedSize 
   return { x: x / w, y: y / h, w: aw / w, h: ah / h }
 }
 
+export interface TakenZone { id: string; name: string; shape: Layer['shape']; box: Box }
+
+/** Zones de la source vraiment prises par les calques à l'instant `abs` de la source, comme au rendu : composition du
+ *  plan s'il vaut encore (à taille fixe si le rendu a dû s'en passer), sinon celle du clip ; un calque absent à cet
+ *  instant n'en prend aucune. Proportions de la source : celles du plan, sinon `ratio` (largeur / hauteur). */
+export function takenZones(clip: Clip, abs: number, ratio: number): TakenZone[] {
+  const plan = validPlan(clip)
+  const comp = plan?.kind === 'compose' ? renderedComposition(plan) : clip.composition
+  if (!comp?.layers.length) return []
+  const start = plan ? plan.settings.start : clip.start
+  const end = plan ? plan.settings.end : clip.end
+  const size = plan && plan.source?.w > 0 && plan.source.h > 0 ? plan.source : { w: 1080 * (ratio > 0 ? ratio : 16 / 9), h: 1080 }
+  const out: TakenZone[] = []
+  for (const l of comp.layers) {
+    const fx = effectAt(l, abs - start, end - start)
+    if (!fx || fx.alpha <= 0) continue
+    out.push({ id: l.id, name: l.name, shape: l.shape, box: takenBox(l, abs, size.w, size.h) })
+  }
+  return out
+}
+
 /** Réglages de cadrage du clip, absents à null. */
 export function frameSettings(clip: Clip): FrameSettings {
   return {
@@ -111,9 +132,11 @@ function sameValue(a: unknown, b: unknown): boolean {
 // Le serveur garde les bornes au centième (round de Python) : un brouillon local peut en avoir davantage.
 const sameBound = (a: number, b: number) => Math.abs(a - b) < 0.006
 
-/** Le plan vaut pour le clip tel qu'il est : ses huit réglages de cadrage sont ceux du rendu. */
+/** Le plan vaut pour le clip tel qu'il est : ses huit réglages de cadrage sont ceux du rendu, et un recadrage a de quoi
+ *  calculer son cadre (taille de la source, plans). */
 export function isPlanValid(clip: Clip, plan: FramePlan | null | undefined): plan is FramePlan {
   if (!plan?.settings) return false
+  if (plan.kind === 'crop' && !(plan.source?.w > 0 && plan.source.h > 0 && plan.shots?.length)) return false
   const now = frameSettings(clip), then = plan.settings
   return FRAME_SETTINGS.every(k => k === 'start' || k === 'end'
     ? then[k] != null && sameBound(now[k], then[k])
