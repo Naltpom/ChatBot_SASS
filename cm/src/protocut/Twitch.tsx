@@ -1,9 +1,9 @@
 // Clip Maker → Nouveau, « Twitch » : clips de la chaîne faits par tout le monde et streams de la personne ; projet
 // depuis 1 à 10 clips ou depuis un passage d'un stream. Règles dans core/clip-twitch.ts ; la connexion se fait dans
-// Réglages (TwitchSection.tsx), ou ici pour qui n'a pas les Réglages.
+// Mes réseaux.
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { ApiError, getTwitchAccounts, startTwitchOAuth } from '../api'
+import { ApiError, getTwitchAccounts } from '../api'
 import { Icon, Msg, Sheet, Skeleton } from '../components/ui'
 import { Pill, toneColor, useAdmin } from '../pages/admin/shared'
 import { locale, t } from '../i18n'
@@ -11,7 +11,7 @@ import { APPS } from '../core/apps.ts'
 import { fmtCount, fmtTime, type LaunchSettings, type Options } from '../core/clip.ts'
 import { launchMode, launchOptions, optionsOf } from '../core/clip-jobs.ts'
 import { CLIP_ERROR, canLaunch, claudeReady, clipErrorCode, quotaLines, sourceTooLong, type QuotaLine } from '../core/clip-access.ts'
-import { TWITCH_ERROR_LABEL, isTwitchAuthorizeUrl, twitchName, type TwitchAccount, type TwitchAccounts } from '../core/twitch.ts'
+import { TWITCH_ERROR_LABEL, TWITCH_RETURN_PATH, twitchName, type TwitchAccount, type TwitchAccounts } from '../core/twitch.ts'
 import {
   TWITCH_CLIPS_FULL, TWITCH_CLIPS_MAX, TWITCH_DEFAULT_PERIOD, TWITCH_PERIODS, TWITCH_TYPE_LABEL, canCheckClip, checkPassage, clipTwitchErrorLabel,
   copyView, defaultPassage, expiryLine, fmtClock, launchTitle, pickTwitchAccount, refusedLine, toggleClip, videoExpiry, videoUsable,
@@ -29,7 +29,7 @@ const errorText = (e: unknown): string => {
 }
 const fmtDate = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString(locale(), { day: 'numeric', month: 'short', year: 'numeric' }) : '')
 
-export default function Twitch({ settings, admin }: { settings: LaunchSettings | null; admin: boolean }) {
+export default function Twitch({ settings }: { settings: LaunchSettings | null }) {
   const [data, setData] = useState<TwitchAccounts | null>(null)
   const [loadErr, setLoadErr] = useState('')
   const [chosen, setChosen] = useState<number | null>(null)
@@ -46,7 +46,7 @@ export default function Twitch({ settings, admin }: { settings: LaunchSettings |
       <h2 id="pc-twitch-new" className="pc-h2">{t('Twitch')}</h2>
       {loadErr && <Msg kind="err">{loadErr}</Msg>}
       {!data && !loadErr && <Skeleton h={56} />}
-      {data && !account && <Connect admin={admin} />}
+      {data && !account && <Connect />}
       {data && account && (
         <>
           {data.accounts.length > 1 && (
@@ -73,27 +73,12 @@ export default function Twitch({ settings, admin }: { settings: LaunchSettings |
   )
 }
 
-/** Sans chaîne : les Réglages pour un admin de CM, sinon la connexion directe (retour sur Clip Maker). */
-function Connect({ admin }: { admin: boolean }) {
-  const [busy, setBusy] = useState(false)
-  const [err, setErr] = useState('')
-  const connect = async () => {
-    setBusy(true); setErr('')
-    try {
-      const { authorize_url } = await startTwitchOAuth()
-      if (!isTwitchAuthorizeUrl(authorize_url)) throw new Error(t('Adresse de connexion Twitch inattendue.'))
-      window.location.assign(authorize_url)
-    } catch (e) { setErr(errorText(e)); setBusy(false) }
-  }
+/** Sans chaîne : la connexion se fait dans Mes réseaux. */
+function Connect() {
   return (
     <div className="col" style={{ gap: 8 }}>
       <span className="small muted">{t('Connectez votre chaîne Twitch pour faire des clips verticaux de ses clips et de vos streams.')}</span>
-      {err && <Msg kind="err">{err}</Msg>}
-      {admin
-        ? <Link className="btn btn-primary" style={{ alignSelf: 'flex-start' }} to={`${CLIP_ROOT}?onglet=reglages`}>{t('Connecter Twitch')}</Link>
-        : <button type="button" className="btn btn-primary" style={{ alignSelf: 'flex-start' }} onClick={connect} disabled={busy}>
-            {busy ? t('Ouverture de Twitch…') : t('Connecter Twitch')}
-          </button>}
+      <Link className="btn btn-primary" style={{ alignSelf: 'flex-start' }} to={TWITCH_RETURN_PATH}>{t('Connecter Twitch')}</Link>
     </div>
   )
 }

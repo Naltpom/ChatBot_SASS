@@ -7,7 +7,8 @@
 // relue au retour dans l'app. Threads et Pages Facebook : la page web de retour termine la connexion (choix des
 // Pages Facebook à connecter compris). Podcast : pas de page d'autorisation, le formulaire de l'émission s'ouvre et
 // la fiche du compte créé suit. Chaque action sur un compte vise le tiroir du compte (a.org_id : null = le mien, -N =
-// celui de la personne N) ; un nouveau compte va toujours dans mon tiroir.
+// celui de la personne N) ; un nouveau compte va toujours dans mon tiroir. Sous la liste, les chaînes Twitch de Clip
+// Maker (features/accounts/twitch.tsx), à part : Twitch ne publie rien.
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AppState, Pressable, View } from 'react-native'
@@ -23,6 +24,7 @@ import { AccountLine, FilterBar, Sections, TodoBlock } from '../features/account
 import { AddToGroupSheet, canAddToGroup, ReconnectPanel } from '../features/accounts/bulk'
 import { needsReconnect, planReconnect, progress as queueProgress, syncQueue, type ReconnectQueue } from '../features/accounts/reconnect-logic'
 import { loadQueue, saveQueue } from '../features/accounts/reconnect-store'
+import { TwitchAccountsBlock } from '../features/accounts/twitch'
 import { GiveAccessSheet } from '../features/people/components'
 import { patchNotifSettings } from '../lib/api-notifications'
 import {
@@ -237,6 +239,7 @@ export default function Accounts() {
       ) : null}
 
       {loaded && all.length === 0 && gone.length ? <Disconnected list={gone} onOpen={open} /> : null}
+      <TwitchAccountsBlock refreshing={refreshing} />
 
       {isSuperadmin(me) ? (
         <Card>

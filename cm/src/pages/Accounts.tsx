@@ -4,6 +4,7 @@
 // puis la liste, triée (à traiter d'abord, puis plateforme et nom), avec des outils qui apparaissent selon le
 // nombre de comptes (accounts-logic.ts). Une ligne ouvre la fiche du compte (?compte=<platform>:<id>), où se font
 // toutes ses actions. Les groupes et le partage se gèrent dans Partage. La liste ignore le filtre « Afficher ».
+// Sous la liste, les chaînes Twitch de Clip Maker (AccountsTwitch.tsx), à part : Twitch ne publie rien.
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import {
@@ -32,6 +33,7 @@ import { GiveAccessSheet } from '../components/groups'
 import type { ManagedGroup } from '../api/partage'
 import { AccountSheet } from './AccountSheet'
 import { AddToGroupSheet, canAddToGroup, ReconnectPanel } from './AccountsBulk'
+import { AccountsTwitch } from './AccountsTwitch'
 import { needsReconnect, planReconnect, progress as queueProgress, syncQueue, type ReconnectQueue } from './reconnect-logic'
 import { loadQueue, saveQueue } from './reconnect-store'
 import { CM_PLATFORMS, upgradeOf } from '../platforms'
@@ -281,6 +283,7 @@ export default function Accounts() {
         </>
       )}
       {loaded && all.length === 0 && gone.length > 0 && <Disconnected list={gone} openKey={openKey} onOpen={openSheet} />}
+      <AccountsTwitch />
       {grouping && <AddToGroupSheet picked={grouping} onClose={() => setGrouping(null)}
                                     onDone={m => { setGrouping(null); stopSelecting(); setMsg(m); reloadAll() }} />}
       {sharing && <GiveAccessSheet initialAccounts={sharing} onClose={() => setSharing(null)}
