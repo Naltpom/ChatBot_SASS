@@ -1,7 +1,8 @@
 """Messages privés Instagram en direct : Meta prévient (webhook « messages »), cm.chapote.fr relit.
 
 Le webhook note « le compte X a du nouveau à l'instant T » (Redis, partagé entre les workers ; repli
-mémoire si Redis manque) et enregistre `community.dm.received` : expéditeur et mid, jamais le texte.
+mémoire si Redis manque) et enregistre `community.dm.received` : expéditeur, mid et heure du message, jamais le
+texte.
 Les pages ouvertes attendent ce signal (GET /api/cm/inbox/wait, attente longue) puis relisent la
 conversation par l'API.
 """
@@ -11,12 +12,14 @@ import hashlib
 import hmac
 import logging
 import time
+from datetime import datetime, timezone
 from typing import Iterable, Optional
 
 from sqlalchemy import or_, select
 
 from src.core.config import settings
 from src.core.database import AsyncSessionLocal
+from src.core.time import utcnow
 from src.models.cm import IG_MODE_API, InstagramAccount
 from src.services import cm_events, cm_keywords
 from src.services import cm_inbox as inbox
@@ -78,8 +81,19 @@ async def mark(ids: Iterable[str]) -> None:
         _memory[i] = now
 
 
+def _meta_time(ts) -> Optional[str]:
+    """Horodatage Meta en millisecondes → ISO en UTC naïf ; absent ou illisible : None."""
+    if isinstance(ts, bool) or not isinstance(ts, (int, float)) or ts <= 0:
+        return None
+    try:
+        return datetime.fromtimestamp(ts / 1000, timezone.utc).replace(tzinfo=None).isoformat()
+    except (OverflowError, OSError, ValueError):
+        return None
+
+
 def dm_events(payload: dict) -> list[dict]:
-    """Messages reçus (pas ceux envoyés par le compte lui-même : is_echo) : {ig_id, mid, text, sender_id}."""
+    """Messages reçus (pas ceux envoyés par le compte lui-même : is_echo) : {ig_id, mid, text, sender_id}, plus `at`
+    (heure du message, ISO) quand Meta donne son horodatage."""
     out = []
     if not isinstance(payload, dict) or payload.get("object") != "instagram":
         return out
@@ -92,8 +106,12 @@ def dm_events(payload: dict) -> list[dict]:
             if me:
                 text = msg.get("text") or ("📎" if msg.get("attachments") else "")
                 sender = (ev.get("sender") or {}).get("id")
-                out.append({"ig_id": str(me), "mid": str(msg["mid"]), "text": text,
-                            "sender_id": str(sender) if sender else None})
+                item = {"ig_id": str(me), "mid": str(msg["mid"]), "text": text,
+                        "sender_id": str(sender) if sender else None}
+                at = _meta_time(ev.get("timestamp"))
+                if at:
+                    item["at"] = at
+                out.append(item)
     return out
 
 
@@ -103,10 +121,12 @@ def _mid_digest(mid: str) -> str:
 
 async def record_dm_received(events: list[dict]) -> None:
     """`community.dm.received` par message reçu et compte Instagram connecté en mode API qui le reçoit (un même
-    compte connecté dans deux tiroirs : une ligne par tiroir) : expéditeur et mid, jamais le texte (tâche de fond
-    après la réponse à Meta). Le mid Instagram, trop long pour la colonne dedup, y est réduit à son empreinte."""
+    compte connecté dans deux tiroirs : une ligne par tiroir) : expéditeur, mid et `at` (heure du message, sinon
+    heure de réception), jamais le texte (tâche de fond après la réponse à Meta). Le mid Instagram, trop long pour la
+    colonne dedup, y est réduit à son empreinte."""
     if not events:
         return
+    received_at = utcnow().isoformat()
     ig_ids = {ev["ig_id"] for ev in events}
     acc_ids: list[int] = []
     async with AsyncSessionLocal() as db:
@@ -122,7 +142,8 @@ async def record_dm_received(events: list[dict]) -> None:
                         continue
                     await cm_events.emit(db, "community.dm.received", drawer=acc, subject=("instagram_account", acc.id),
                                          data={"platform": "instagram", "account_id": acc.id,
-                                               "sender_id": ev.get("sender_id"), "mid": ev["mid"]},
+                                               "sender_id": ev.get("sender_id"), "mid": ev["mid"],
+                                               "at": ev.get("at") or received_at},
                                          dedup=f"dm:{acc.id}:{_mid_digest(ev['mid'])}:received")
             await db.commit()
         except Exception as exc:  # noqa: BLE001
