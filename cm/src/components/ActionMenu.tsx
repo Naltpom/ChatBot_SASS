@@ -78,7 +78,7 @@ export function ActionMenu({ id, labelledBy, label, items, place, initial = 'fir
         const off = !!busy
         return (
           <Fragment key={it.id}>
-            {it.danger && i > 0 && <div role="separator" className="menu-sep" />}
+            {it.danger && i > 0 && <hr className="menu-sep" />}
             <button ref={el => { refs.current[i] = el }} type="button" role="menuitem" tabIndex={i === active ? 0 : -1}
                     className={`menu-item${it.danger ? ' danger' : ''}`} aria-disabled={off || undefined}
                     onFocus={() => setActive(i)} onClick={() => { if (!off) onSelect(it.id) }}>

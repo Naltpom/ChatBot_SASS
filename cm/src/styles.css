@@ -878,7 +878,7 @@ a.cctx-video:hover { color: var(--text); text-decoration: underline; }
 .menu-item.danger, .menu-item.danger > svg { color: var(--danger, #B91C1C); }
 .menu-item[aria-disabled="true"] { opacity: .55; cursor: default; }
 .menu-item:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
-.menu-sep { height: 1px; background: var(--border); margin: 6px 4px; }
+.menu-sep { height: 1px; border: 0; background: var(--border); margin: 6px 4px; }
 /* Fenêtre « Publication » */
 .pub { position: relative; display: flex; flex-direction: column; gap: 16px; }
 .pub-stripe { position: absolute; left: -20px; right: -20px; top: -14px; height: 5px; background: var(--gcolor); border-radius: 4px; }

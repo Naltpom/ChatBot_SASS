@@ -836,7 +836,7 @@ export default function Waitlist() {
               <div className="wz-time-head">
                 <span className="wz-time-ico"><StopwatchIcon /></span>
                 <div>
-                  <h2 id="wz-time-title">{t('Ton chrono')}</h2>
+                  <h1 id="wz-time-title" className="wz-time-title">{t('Ton chrono')}</h1>
                   <b className={`wz-time-n${tmDone.active_ms > 60_000 ? ' over' : ''}`}>
                     {clock((timeOpen ? timeN : Math.round(tmDone.active_ms / 1000)) * 1000)}{tmDone.active_ms > 60_000 && <sup>*</sup>}
                   </b>
@@ -912,7 +912,7 @@ export default function Waitlist() {
       <dialog ref={recapRef} className="wz-sheet" aria-labelledby="wz-sheet-title" onClick={e => { if (e.target === e.currentTarget) recapRef.current?.close() }}>
         <div className="wz-sheet-in">
           <div className="card-head">
-            <h2 id="wz-sheet-title">{t('Ton récap')}</h2>
+            <h1 id="wz-sheet-title" className="wz-sheet-title">{t('Ton récap')}</h1>
             <button type="button" className="btn btn-sm" onClick={() => recapRef.current?.close()}>{t('Fermer')}</button>
           </div>
           <Recap d={d} name={name} onEdit={editFrom} canEdit={canEdit} />

@@ -1,6 +1,6 @@
 import { createPortal } from 'react-dom'
 import { PlatformLogo } from './PlatformLogo'
-import { useLayoutEffect, useRef, type ReactNode, type RefObject, type SyntheticEvent } from 'react'
+import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject, type SyntheticEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { PLATFORM_LABEL, type GroupColor, type Platform, type TargetStatus } from '../api'
 import { STATUS, signed } from '../format'
@@ -96,7 +96,8 @@ declare module 'react' {
 /** Feuille qui monte du bas sur mobile, fenêtre centrée sur ordinateur : `dialog` modal, Échap (natif) et clic à côté
  *  ferment. `role="alertdialog"` (demande de confirmation, components/confirm.tsx) : focus sur `initialFocus` ; sans
  *  `title`, ni titre ni croix (`labelledBy` désigne alors un texte du contenu). Une feuille reste ouverte tant que le
- *  parent la rend. `locked` (envoi en cours) : ni Échap ni clic à côté ne la ferment. */
+ *  parent la rend. `locked` (envoi en cours) : ni Échap ni clic à côté ne la ferment ; une tentative de fermeture
+ *  vue (clic à côté, croix, `cancel` des navigateurs sans `closedby`) affiche pourquoi dans la feuille. */
 export function Sheet({ title, onClose, children, labelledBy = 'sheet-title', describedBy, role = 'dialog', initialFocus, className, locked = false }: {
   title?: ReactNode; onClose: () => void; children: ReactNode; labelledBy?: string; describedBy?: string
   role?: 'dialog' | 'alertdialog'; initialFocus?: RefObject<HTMLElement>; className?: string; locked?: boolean
@@ -107,6 +108,9 @@ export function Sheet({ title, onClose, children, labelledBy = 'sheet-title', de
   const mounted = useRef(false)
   const focusBack = useRef<Element | null>(null)
   useLayoutEffect(() => { close.current = onClose })
+  const [refused, setRefused] = useState(false)
+  if (refused && !locked) setRefused(false)
+  const refuse = () => setRefused(true)
   // Une seule fois à l'ouverture (onClose change à chaque rendu du parent : ne pas reprendre le focus).
   useLayoutEffect(() => {
     const d = dlg.current
@@ -133,11 +137,12 @@ export function Sheet({ title, onClose, children, labelledBy = 'sheet-title', de
     if (e.target !== e.currentTarget || !locked) return
     e.preventDefault()
     focusBack.current = document.activeElement
+    refuse()
   }
   // Un `close` arrive après coup : la fenêtre a pu être rouverte entre-temps (effet rejoué par React en développement).
   const onDialogClose = (e: SyntheticEvent<HTMLDialogElement>) => {
     if (e.target !== e.currentTarget || !mounted.current || e.currentTarget.open) return
-    if (!locked) close.current()
+    if (locked) refuse(); else close.current()
     requestAnimationFrame(reopen)
   }
   const head = role !== 'alertdialog' || title !== undefined
@@ -145,15 +150,17 @@ export function Sheet({ title, onClose, children, labelledBy = 'sheet-title', de
   return createPortal(
     <dialog ref={dlg} className="sheet-back" role={role === 'alertdialog' ? 'alertdialog' : undefined}
             aria-labelledby={labelledBy} aria-describedby={describedBy} closedby={locked ? 'none' : undefined}
-            onCancel={onCancel} onClose={onDialogClose} onClick={locked ? undefined : onClose}>
+            onCancel={onCancel} onClose={onDialogClose} onClick={locked ? refuse : onClose}>
       <div className={className ? `sheet ${className}` : 'sheet'} ref={box} tabIndex={-1} onClick={e => e.stopPropagation()}>
         {head && (
           <div className="sheet-head">
             <h1 id={labelledBy} className="sheet-title">{title}</h1>
-            <button type="button" className="btn btn-ghost icon-btn btn-sm" aria-label={t('Fermer')} onClick={onClose}><Icon name="close" /></button>
+            <button type="button" className="btn btn-ghost icon-btn btn-sm" aria-label={t('Fermer')} onClick={locked ? refuse : onClose}><Icon name="close" /></button>
           </div>
         )}
         {children}
+        {/* Zone annoncée présente dès que la feuille est gardée : un texte ajouté ensuite est lu par les lecteurs d'écran. */}
+        {locked && <p role="status" className="small muted">{refused ? t('Opération en cours : attendez qu’elle se termine pour fermer cette fenêtre.') : ''}</p>}
       </div>
     </dialog>,
     document.body,

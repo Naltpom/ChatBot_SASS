@@ -489,7 +489,8 @@ Toute fenêtre modale du site est un `<dialog>` ouvert par `showModal()` (S16), 
   `sheet-back`, le rôle (`alertdialog` seulement s'il est demandé), le nom et la description ; la boîte visible est la
   `div.sheet` à l'intérieur, qui reçoit le focus à l'ouverture (sinon `initialFocus`) ;
 - titre : un `h1` (premier titre de la fenêtre, même niveau dans toutes les modales), à l'allure d'un `h2` par sa
-  classe (`.sheet-title`, `.acc-panel-title`), jamais par un sélecteur de balise ;
+  classe (`.sheet-title`, `.acc-panel-title`, `.wz-sheet-title` et `.wz-time-title` de la liste d'attente), jamais par
+  un sélecteur de balise ;
 - autre modale (fiche compte, visionneuse plein écran) : un `<dialog>` rendu dans `<body>` par un portail, ouvert par
   `showModal()` dans un effet ; avec le plein écran, seulement après la promesse de `requestFullscreen()` (le plein écran
   met `<html>` dans la couche du dessus), et fermée avec lui (`fullscreenchange`) ;
@@ -502,9 +503,12 @@ Toute fenêtre modale du site est un `<dialog>` ouvert par `showModal()` (S16), 
   fenêtre ouverte par-dessus remontent l'arbre React à travers les portails : chaque gestionnaire ne traite que les
   siens (`e.target === e.currentTarget`). Une visionneuse peut prendre `cancel` pour fermer aussi le plein écran ;
 - feuille gardée (envoi en cours, suppression du compte, programmation d'une série Proto Cut) : `locked`, rendu en
-  `closedby="none"` (ni Échap ni clic à côté) ; l'appelant garde son `onClose` qui refuse (bouton ✕). Repli des
-  navigateurs sans `closedby` : `cancel` refusé, et la fenêtre fermée de force au 2ᵉ `cancel` sans geste est rouverte
-  tant que le parent la rend ;
+  `closedby="none"` (ni Échap ni clic à côté) ; l'appelant garde son `onClose` qui refuse. Repli des navigateurs sans
+  `closedby` : `cancel` refusé, et la fenêtre fermée de force au 2ᵉ `cancel` sans geste est rouverte tant que le parent
+  la rend. Une tentative de fermeture vue par `Sheet` (clic à côté, ✕, `cancel` refusé ou fermeture forcée) affiche
+  pourquoi la fenêtre reste ouverte, en bas de la feuille, dans une zone `role="status"` présente tant qu'elle est
+  gardée. Échap avec `closedby="none"` n'envoie aucun `cancel` : il n'est pas signalé (un écouteur `keydown` serait le
+  gestionnaire d'Échap que le guide exclut) ;
 - fermeture : `dialog.close()` (au démontage, dans le nettoyage de l'effet) rend le focus à l'élément d'origine ; aucun
   `focus()` écrit pour ça. Une fenêtre retirée du document encore ouverte ne le rendrait pas ;
 - défilement de la page sous la modale : `dialog:modal { overscroll-behavior: contain }` et
@@ -561,7 +565,7 @@ de `Promo.tsx`, `wz-pop` de `Waitlist.tsx`.
   limitée (Chromium seulement) et les commandes d'invocation sont « Newly available », hors de la cible « Widely
   available » ; le guide demande alors un repli pour chacun (rôles `menu` / `menuitem` et flèches en script, polyfill
   des commandes chargé sur test). `ActionMenu` garde donc ce repli comme comportement unique : motif WAI-ARIA du bouton
-  de menu (`role="menu"`, `role="menuitem"`, un seul arrêt de tabulation, ↑ ↓ en boucle, Début / Fin, Échap rend le
+  de menu (`role="menu"`, `role="menuitem"`, séparateurs en `<hr>`, un seul arrêt de tabulation, ↑ ↓ en boucle, Début / Fin, Échap rend le
   focus au bouton, Tab ferme), et `popovertarget`, livré avec le popover lui-même (même test de fonction), comme
   invoqueur à la place de `commandfor`. À reprendre quand `focusgroup` et les commandes d'invocation seront dans la
   cible.

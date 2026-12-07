@@ -384,7 +384,8 @@ button.wz-recap-btn:hover .wz-pencil { background: var(--surface); color: var(--
 .wz-sheet[open] { animation: wz-sheet-up .3s cubic-bezier(.2, .8, .2, 1); }
 .wz-sheet::backdrop { background: rgb(0 0 0 / 45%); }
 .wz-sheet-in { padding: 18px 16px calc(18px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 8px; }
-.wz-sheet h2 { font-family: var(--display); font-size: 21px; margin: 0; }
+/* Titre d'une fenêtre : un h1 (premier titre de la fenêtre) à l'allure d'un h2, au-dessus de `.lw h1`. */
+.wz-sheet .wz-sheet-title { font-family: var(--display); font-size: 21px; font-weight: 700; letter-spacing: -0.022em; line-height: 1.12; margin: 0; }
 @keyframes wz-sheet-up { from { transform: translateY(100%); } to { transform: none; } }
 
 /* Ticket doré */
@@ -501,7 +502,7 @@ button.wz-recap-btn:hover .wz-pencil { background: var(--surface); color: var(--
 .wz-time-head { display: flex; align-items: center; gap: 14px; }
 .wz-time-ico { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 14px; background: var(--info-bg); color: var(--primary); }
 .wz-time-ico svg { width: 24px; height: 24px; }
-.wz-time h2 { margin: 0; font-size: 13px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+.wz-time .wz-time-title { margin: 0; font-family: var(--display); font-size: 13px; font-weight: 700; line-height: 1.12; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
 .wz-time-n { font-family: var(--display); font-size: 34px; line-height: 1.05; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
 .wz-time-n.over sup { color: var(--warn); font-size: .5em; }
 .wz-time ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
