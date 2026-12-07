@@ -39,9 +39,9 @@
 .pc-tile:disabled { opacity: .5; cursor: not-allowed; }
 .pc-logo-twitch { color: var(--g-purple); }
 .pc-themes { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; margin: 0 -16px; padding: 2px 16px; }
-.pc-themes::-webkit-scrollbar { display: none; }
+@supports not (scrollbar-color: auto) { .pc-themes::-webkit-scrollbar { display: none; } }
 .pc-filters { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; margin: 0 -16px; padding: 0 16px; }
-.pc-filters::-webkit-scrollbar { display: none; }
+@supports not (scrollbar-color: auto) { .pc-filters::-webkit-scrollbar { display: none; } }
 /* Menu déroulant en forme de puce : libellé, valeur, chevron ; tout le cadre ouvre la liste. */
 .pc-pick { position: relative; flex: none; display: inline-flex; align-items: center; gap: 4px; min-height: 44px; padding-inline: 14px 10px;
   border-radius: 999px; background: var(--surface-3); color: var(--text); font-size: 13.5px; cursor: pointer; }
@@ -143,7 +143,7 @@
 .pc-jobs-tools { display: flex; flex-direction: column; gap: 10px; }
 .pc-jobs-search { max-width: 420px; }
 .pc-chips-scroll { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 -16px; padding: 0 16px; }
-.pc-chips-scroll::-webkit-scrollbar { display: none; }
+@supports not (scrollbar-color: auto) { .pc-chips-scroll::-webkit-scrollbar { display: none; } }
 .pc-job-card { display: flex; flex-direction: column; gap: 10px; padding: 10px; border-radius: var(--radius); background: var(--surface); min-width: 0; }
 .pc-job-link { display: flex; align-items: flex-start; gap: 12px; color: var(--text); text-decoration: none; min-width: 0; }
 .pc-job-link:hover { color: var(--text); text-decoration: none; }
