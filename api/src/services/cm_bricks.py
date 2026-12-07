@@ -8,8 +8,8 @@ Le contrôle des briques et des modèles est dans `cm_bricks_check`.
 Les mêmes modules déclarent leurs modèles d'automatisation par `template(...)`, par `announce(...)` les briques
 prévues que ces modèles citent déjà, et par `source(...)` les résolveurs des listes de choix `x-source`.
 
-Chaque brique du catalogue est une fonctionnalité dynamique `brick.<clé>` de `cm_features` (réglage global
-seulement), avec la règle `auto` de la brique.
+Chaque brique du catalogue est une fonctionnalité dynamique `brick.<clé>` de `cm_features` (exception par personne,
+réglage global, plan de la personne), avec la règle `auto` de la brique.
 """
 from __future__ import annotations
 

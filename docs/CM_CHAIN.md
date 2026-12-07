@@ -173,10 +173,10 @@ l'enregistrer (422 `brick_unavailable`).
 
 Chaque brique du catalogue est une fonctionnalité dynamique `brick.<clé>` de `cm_features` : libellé, résumé, textes
 anglais, `group` = fournisseur, règle `auto` de la brique ; la description est le résumé, chaque `{x}` remplacé par
-« … ». Elle se règle globalement seulement (réglage global, puis `auto`) : `await cm_features.has(db, user,
-"brick.<clé>")`. Administration : `GET /api/cm/admin/features` et `GET /api/cm/admin/users` la rendent dans `bricks`
-(`features` ne contient que le registre fixe), `PUT /api/cm/admin/features/brick.<clé>` règle le défaut global ;
-`PUT /api/cm/admin/users/{id}/features/brick.<clé>` répond 404 (« Fonctionnalité inconnue. »), comme une clé inconnue.
+« … ». `await cm_features.has(db, user, "brick.<clé>")` décide dans l'ordre : exception de la personne, réglage global
+« désactivée », plan de la personne, réglage global « activée », `auto` ([CM_CHAIN_PLANS.md](CM_CHAIN_PLANS.md) §2).
+Administration : `GET /api/cm/admin/features` et `GET /api/cm/admin/users` la rendent dans `bricks` (`features` ne
+contient que le registre fixe), `PUT /api/cm/admin/features/brick.<clé>` règle le défaut global.
 
 ## 2. Modèles et annonces
 
@@ -276,7 +276,7 @@ fenêtre glissante de `occurred_at` et s'appuie sur l'unicité (règle, événem
 
 ### Conservation
 
-`cm_events.purge` (ménage horaire de `cm_jobs`) supprime les lignes de plus de `RETENTION` = 8 jours.
+`cm_events.purge` (ménage horaire de `cm_jobs`) supprime les lignes de plus de 8 jours, 40 pour `clip.job.reserved`.
 `cm_events.erase_for_account(db, platform, account_id)` : l'effacement d'un compte supprime les événements dont
 `data` porte ce `platform` et cet `account_id`. Seule autre suppression : `cm_events.withdraw(db, dedup)`, dans la
 transaction de l'appelant et sans commit, retire une réservation refusée à coup sûr (`community.dm.sent`,
