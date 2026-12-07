@@ -7,7 +7,7 @@ import { useEvent } from 'expo'
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import { useVideoPlayer, VideoView } from 'expo-video'
 import { useEffect, useState } from 'react'
-import { FlatList, Pressable, RefreshControl, View } from 'react-native'
+import { Pressable, RefreshControl, View } from 'react-native'
 import { getCommentsPage, getVideoSheet, PLATFORM_LABEL, type Comment, type Platform, type SheetVideo } from '../../lib/api'
 import { fmtDate, num } from '../../lib/format'
 import { API_URL, authHeaders } from '../../lib/http'
@@ -15,8 +15,9 @@ import { errorInfo } from '../../lib/session-logic'
 import { useLoad, useRole, useSession } from '../../lib/session'
 import { useChanged } from '../../lib/hooks'
 import { Button, Card, Chip, Divider, Empty, Msg, PlatformLogo, Row, Skeleton, Txt } from '../../ui/kit'
+import { CellDivider, List } from '../../ui/list'
 import { radius, space, useTheme } from '../../ui/theme'
-import { CommentCard } from '../../features/insights/CommentCard'
+import { CommentCard, useCommentDrafts } from '../../features/insights/CommentCard'
 import { openWeb, usePages } from '../../features/insights/hooks'
 import { absoluteUrl, applyChanges, isOwnUrl, sumField, videoFields } from '../../features/insights/logic'
 import { ChipRow, SectionHead, Thumb } from '../../features/insights/parts'
@@ -97,6 +98,8 @@ export default function VideoSheetScreen() {
     [ids, org], 'video-sheet-comments')
   const [changed, setChanged] = useState<Record<number, Comment | null>>({})
   const comments = applyChanges(pages.items || [], changed, 'all')
+  const data = d && FEATURES.comments ? comments : []
+  const drafts = useCommentDrafts()
   const scopeLabel = p === 'all' ? t('toutes plateformes') : PLATFORM_LABEL[p]
   const stream = d?.asset?.stream ? absoluteUrl(API_URL, d.asset.stream) : null
   const asset = d?.asset
@@ -171,17 +174,21 @@ export default function VideoSheetScreen() {
   )
 
   return (
-    <FlatList
+    <List
       style={{ flex: 1, backgroundColor: c.bg }}
-      data={d && FEATURES.comments ? comments : []}
+      data={data}
       keyExtractor={x => String(x.id)}
       contentInsetAdjustmentBehavior="automatic"
       keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" automaticallyAdjustKeyboardInsets
       contentContainerStyle={{ padding: space.lg, paddingBottom: 48, width: '100%', maxWidth: 820, alignSelf: 'center' }}
       onEndReached={pages.more} onEndReachedThreshold={0.6}
       refreshControl={<RefreshControl refreshing={sheet.loading && !!d} onRefresh={() => { sheet.reload(); setChanged({}); pages.reload() }} tintColor={c.muted} />}
-      ItemSeparatorComponent={Divider}
-      renderItem={({ item }) => <CommentCard c={item} canEdit={canEdit} onChanged={n => setChanged(m => ({ ...m, [item.id]: n }))} />}
+      renderItem={({ item, index }) => (
+        <>
+          <CommentCard c={item} canEdit={canEdit} drafts={drafts} onChanged={n => setChanged(m => ({ ...m, [item.id]: n }))} />
+          <CellDivider last={index === data.length - 1} />
+        </>
+      )}
       ListHeaderComponent={header}
       ListEmptyComponent={
         !d ? undefined

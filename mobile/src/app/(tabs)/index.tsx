@@ -5,7 +5,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage'
 import { Redirect, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router'
 import * as Haptics from 'expo-haptics'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, View, useWindowDimensions, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewInstance } from 'react-native'
+import { Pressable, RefreshControl, ScrollView, StyleSheet, View, useWindowDimensions, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewInstance } from 'react-native'
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler'
 import Animated, { Easing, ReduceMotion, interpolate, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated'
 import { scheduleOnRN } from 'react-native-worklets'
@@ -18,6 +18,7 @@ import { AttentionBar } from '../../features/Attention'
 import { ExampleWeek, useNoPostYet } from '../../features/ExampleWeek'
 import { useNoAccount } from '../../features/steps'
 import { Button, Chip, Delta, Empty, Msg, PlatformLogo, Row, SearchField, Skeleton, Txt } from '../../ui/kit'
+import { List } from '../../ui/list'
 import { radius, space, useTheme } from '../../ui/theme'
 import {
   byDay, dayCount, dayKey, dayRows, filterByStatus, filterItems, fromKey, groupItems, groupOf, openTarget, periodSummary,
@@ -37,6 +38,7 @@ import { useAppsOpening } from '../../features/apps/prefs'
 import { launcherCurrentApp } from '../../core/apps.ts'
 
 const STATUS_KEY = 'planning-status'
+const RowGap = () => <View style={{ height: space.sm }} />
 
 const longDay = (k: string) => fromKey(k).toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'long' })
 
@@ -256,9 +258,10 @@ function PlanningScreen() {
   return (
     <GestureDetector gesture={pan}>
       <View style={{ flex: 1, backgroundColor: c.bg }}>
-        <FlatList
+        <List
           data={rows}
           keyExtractor={r => (r.type === 'head' ? `h-${r.day}` : r.g.key)}
+          getItemType={r => r.type}
           renderItem={({ item: r }) => r.type === 'head'
             ? <Txt bold size={15} style={{ marginTop: space.sm }} accessibilityRole="header">
                 {fromKey(r.day).toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'short', year: 'numeric' }).replace(/^./, x => x.toUpperCase())}
@@ -267,14 +270,11 @@ function PlanningScreen() {
             : <Animated.View style={face}><PlanEntry g={r.g} forecast={showFc} group={groupOf(r.g.items, groups)} onPress={() => open(r.g)} onMenu={menu.menuFor(r.g)} /></Animated.View>}
           ListHeaderComponent={header}
           ListEmptyComponent={empty}
-          ItemSeparatorComponent={() => <View style={{ height: space.sm }} />}
+          ItemSeparatorComponent={RowGap}
           contentContainerStyle={{ flexGrow: 1, padding: space.lg, paddingBottom: 48 + bannerInset, width: '100%', maxWidth: 820, alignSelf: 'center' }}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
           refreshControl={<RefreshControl refreshing={pulling} onRefresh={refresh} tintColor={c.muted} />}
-          initialNumToRender={12}
-          windowSize={7}
-          removeClippedSubviews
           style={StyleSheet.absoluteFill}
         />
         {menu.sheet}

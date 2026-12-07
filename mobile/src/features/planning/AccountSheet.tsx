@@ -2,10 +2,11 @@
 // filtre par plateforme, comptes rangés par groupe (« Tout le groupe »), comptes indisponibles grisés.
 import * as Haptics from 'expo-haptics'
 import { useEffect, useMemo, useState } from 'react'
-import { FlatList, Pressable, ScrollView, StyleSheet, View } from 'react-native'
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native'
 import { getAccounts, PLATFORM_LABEL, PLATFORMS, type Account, type Group, type Platform } from '../../lib/api'
 import { useLoad, useSession } from '../../lib/session'
 import { Avatar, Button, Chip, Icon, Msg, PlatformLogo, SearchField, Sheet, Skeleton, Txt } from '../../ui/kit'
+import { List } from '../../ui/list'
 import { t } from '../../lib/i18n'
 import { space, useTheme } from '../../ui/theme'
 import { accKey, groupAccounts, unavailable } from './compose'
@@ -78,11 +79,13 @@ export function AccountSheet({ visible, onClose, picked, onChange, detail, why }
       </ScrollView>
       {list.error ? <Msg kind="err">{list.error}</Msg> : null}
       {!list.data && list.loading ? <View style={{ gap: space.sm }}><Skeleton h={52} n={4} /></View> : (
-        <FlatList
+        <List
           data={rows}
-          style={{ flexShrink: 1, minHeight: 200 }}
+          // FlashList pose flex: 1 sur sa vue : flex -1 la garde à la hauteur de ses lignes, rétrécie jusqu'à minHeight quand la feuille est pleine.
+          style={{ flex: -1, minHeight: 200 }}
           keyboardShouldPersistTaps="handled"
           keyExtractor={(r, i) => (r.type === 'group' ? `g${r.g.id}` : r.type === 'other' ? 'other' : `${r.in}-${accKey(r.a)}-${i}`)}
+          getItemType={r => r.type}
           ListEmptyComponent={<Txt muted small center style={{ padding: space.lg }}>{q ? t('Rien ne correspond à « {q} ».', { q }) : t('Aucun compte connecté.')}</Txt>}
           renderItem={({ item: r }) => {
             if (r.type === 'other') return <Txt small bold muted style={{ paddingTop: space.md, paddingBottom: 4 }}>{t('Autres comptes')}</Txt>

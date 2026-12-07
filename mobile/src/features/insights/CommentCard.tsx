@@ -4,7 +4,8 @@
 // La réponse s'écrit sous le commentaire ; envoyée, elle s'affiche en bulle « Vous ».
 import * as Clipboard from 'expo-clipboard'
 import * as Haptics from 'expo-haptics'
-import { useState } from 'react'
+import { useRecyclingState } from '@shopify/flash-list'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { Pressable, View } from 'react-native'
 import { commentAction, PLATFORM_LABEL, type Comment } from '../../lib/api'
 import { commentUrl } from '../../lib/platforms'
@@ -19,17 +20,41 @@ import { showDialog } from '../../ui/dialog'
 import { t } from '../../lib/i18n'
 import { track } from '../../lib/analytics'
 
-export function CommentCard({ c, onChanged, canEdit, template }:
-  { c: Comment; onChanged: (c: Comment | null) => void; canEdit: boolean; template?: string }) {
+type Draft = { mode: 'reply' | 'private' | null; text: string; busy: boolean; err: string }
+export type CommentDraftStore = { get: (id: number) => Draft; set: (id: number, d: Draft) => void }
+const NO_DRAFT: Draft = { mode: null, text: '', busy: false, err: '' }
+const newDraftStore = (): CommentDraftStore => {
+  const m = new Map<number, Draft>()
+  return { get: id => m.get(id) ?? NO_DRAFT, set: (id, d) => { m.set(id, d) } }
+}
+
+/** Réponses en cours des cartes d'une liste, par commentaire, gardées par la liste : elle recycle ses cartes, une
+ *  réponse commencée survit ainsi à la sortie de sa carte de l'écran sans passer sur un autre commentaire. */
+export function useCommentDrafts() {
+  return useState(newDraftStore)[0]
+}
+
+export function CommentCard({ c, onChanged, canEdit, template, drafts }:
+  { c: Comment; onChanged: (c: Comment | null) => void; canEdit: boolean; template?: string; drafts: CommentDraftStore }) {
   const { c: col } = useTheme()
   const { orgOf } = useSession()
   const org = orgOf(c.platform, c.account_id)
-  const [mode, setMode] = useState<'reply' | 'private' | null>(null)
-  const [text, setText] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [err, setErr] = useState('')
-  const [menu, setMenu] = useState(false)
-  const [copied, setCopied] = useState(false)
+  // Carte recyclée par la liste : elle reprend la réponse en cours du commentaire qu'elle affiche, et une action qui se
+  // termine après un changement de commentaire n'écrit que dans la réponse du sien.
+  const [draft, setDraft] = useRecyclingState(() => drafts.get(c.id), [c.id])
+  const { mode, text, busy, err } = draft
+  const [menu, setMenu] = useRecyclingState(false, [c.id])
+  const [copied, setCopied] = useRecyclingState(false, [c.id])
+  // Le champ prend le focus quand on ouvre la réponse, pas quand la carte revient à l'écran.
+  const [opened, setOpened] = useRecyclingState(false, [c.id])
+  const shownId = useRef(c.id)
+  useLayoutEffect(() => { shownId.current = c.id })
+  const edit = (id: number, patch: Partial<Draft> | ((d: Draft) => Partial<Draft>)) => {
+    const prev = drafts.get(id)
+    const next = { ...prev, ...(typeof patch === 'function' ? patch(prev) : patch) }
+    drafts.set(id, next)
+    if (shownId.current === id) setDraft(next)
+  }
   const keyword = template !== undefined
   // Message rendu par le serveur (références de la publication comprises). `message: null` (serveur récent) : rien à
   // envoyer, jamais le modèle brut ({url_music} non rempli). `message` absent (serveur plus ancien) : le modèle avec {pseudo}.
@@ -41,21 +66,24 @@ export function CommentCard({ c, onChanged, canEdit, template }:
   const { main, more } = commentActions(c, keyword)
 
   const run = async (fn: () => Promise<Comment>) => {
-    setBusy(true); setErr('')
+    const id = c.id
+    edit(id, { busy: true, err: '' })
     try {
       const n = await fn()
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {})
-      onChanged(n); setMode(null); setText('')
-    } catch (e) { setErr(errText(e)) } finally { setBusy(false) }
+      onChanged(n); edit(id, { mode: null, text: '' })
+    } catch (e) { edit(id, { err: errText(e) }) } finally { edit(id, { busy: false }) }
   }
   const copy = async () => {
-    try { await Clipboard.setStringAsync(personal); setCopied(true); setTimeout(() => setCopied(false), 1500) }
-    catch { setErr(t('Copie impossible.')) }
+    const id = c.id
+    const still = () => shownId.current === id
+    try { await Clipboard.setStringAsync(personal); if (still()) setCopied(true); setTimeout(() => { if (still()) setCopied(false) }, 1500) }
+    catch { edit(id, { err: t('Copie impossible.') }) }
   }
   const act = (id: CommentActionId) => {
     switch (id) {
-      case 'reply': setMode(m => (m === 'reply' ? null : 'reply')); setText(''); break
-      case 'private': setMode(m => (m === 'private' ? null : 'private')); setText(personal); break
+      case 'reply': setOpened(true); edit(c.id, d => ({ mode: d.mode === 'reply' ? null : 'reply', text: '' })); break
+      case 'private': setOpened(true); edit(c.id, d => ({ mode: d.mode === 'private' ? null : 'private', text: personal })); break
       case 'tiktok': if (c.video_url) openApp(c.video_url); break
       case 'copy': copy(); break
       case 'dm': if (c.dm_url) openApp(c.dm_url); break
@@ -132,11 +160,11 @@ export function CommentCard({ c, onChanged, canEdit, template }:
         ) : null}
         {mode ? (
           <View style={{ gap: space.sm }}>
-            <Field value={text} onChangeText={setText} multiline maxLength={2200} autoFocus
+            <Field value={text} onChangeText={v => edit(c.id, { text: v })} multiline maxLength={2200} autoFocus={opened}
               accessibilityLabel={mode === 'reply' ? t('Votre réponse') : t('Message privé')}
               placeholder={mode === 'reply' ? t('Votre réponse à {who}', { who }) : t('Message privé (une fois, dans les 7 jours)')} />
             <Row style={{ justifyContent: 'flex-end' }}>
-              <Button small kind="ghost" title={t('Annuler')} onPress={() => setMode(null)} />
+              <Button small kind="ghost" title={t('Annuler')} onPress={() => edit(c.id, { mode: null })} />
               <Button small kind="primary" title={mode === 'reply' ? t('Publier') : t('Envoyer en privé')} disabled={!text.trim()} loading={busy}
                 onPress={() => run(async () => {
                   const n = await commentAction(org, c.id, mode === 'reply' ? 'reply' : 'private-reply', text.trim())

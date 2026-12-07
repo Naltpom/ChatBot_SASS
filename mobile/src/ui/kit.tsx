@@ -243,7 +243,7 @@ export function Avatar({ src, name, platform, size = 40 }: { src: string | null 
   return (
     <View style={{ width: size, height: size }}>
       {src
-        ? <Image source={{ uri: src }} style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: c.surface2 }} contentFit="cover" />
+        ? <Image source={{ uri: src }} recyclingKey={src} style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: c.surface2 }} contentFit="cover" />
         : <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: c.surface2, alignItems: 'center', justifyContent: 'center' }}>
             <Txt bold color={c.muted}>{(name || '?').replace('@', '').slice(0, 1).toUpperCase()}</Txt>
           </View>}
