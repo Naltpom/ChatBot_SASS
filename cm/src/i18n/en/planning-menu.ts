@@ -77,6 +77,7 @@ const EN: Record<string, string> = {
   'Diapo suivante': 'Next slide',
   '{k} sur {n}': '{k} of {n}',
   'Diapos du carrousel': 'Carousel slides',
+  'carrousel': 'carousel',
   'Voir la diapo {k} sur {n} en grand': 'View slide {k} of {n} full size',
   'Suite du fil': 'Rest of the thread',
   'Sans texte': 'No text',

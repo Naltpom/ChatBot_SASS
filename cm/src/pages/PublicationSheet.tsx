@@ -1,6 +1,7 @@
 // Fiche d'une publication, ouverte depuis le planning ou depuis Brouillons : aperçu adapté à sa nature, un seul bouton
 // Télécharger discret, titre et textes communs, puis une carte par plateforme ; un brouillon garde la même fiche, avec
-// la mention « Brouillon », ses comptes, son heure prévue, « Programmer » et « Supprimer » à la place des cartes.
+// la mention « Brouillon », ses comptes mis de côté, son heure prévue, « Programmer » et « Supprimer » à la place de
+// leurs cartes ; ses autres comptes gardent leur carte sous la barre.
 // Téléphone : aperçu en tête sur toute la largeur ; fiche large : aperçu à gauche, détails à droite.
 import { useEffect, useState, type CSSProperties } from 'react'
 import { Link } from 'react-router-dom'
@@ -17,6 +18,7 @@ import { HASHTAG, isTrialItem, PlatformCard, ReferencesBox, RightsBox, shortTitl
 import { PostDownload } from './PostDownload'
 import { PostLightbox, type LightboxSlide } from './PostLightbox'
 import { PostPreview } from './PostPreview'
+import { draftTargets, heldTargetCards } from './post-preview-logic.ts'
 import { ScheduleDraftSheet } from './ScheduleDraftSheet'
 import { TrialCompare } from './TrialCompare'
 import './post-preview.css'
@@ -34,7 +36,7 @@ function ExternalPreview({ video, platform, text }: { video: VideoItem | undefin
   if (look.look === 'text') return <article className="pv-post"><p className="pv-text pv-clamp">{look.excerpt}</p></article>
   const ratio = look.look === 'video' ? 9 / 16 : 1
   const inner = look.look !== 'logo' && video?.thumbnail_url
-    ? <img src={video.thumbnail_url} alt="" fetchPriority="high" />
+    ? <img src={video.thumbnail_url} alt="" />
     : platform && <span className="pv-audio-icon"><PlatformLogo platform={platform} size={36} /></span>
   return (
     <div className="pv-frame" style={{ '--pv-ratio': ratio } as CSSProperties}>
@@ -45,16 +47,17 @@ function ExternalPreview({ video, platform, text }: { video: VideoItem | undefin
   )
 }
 
-/** En-tête d'un brouillon : comptes visés, heure prévue, Programmer et Supprimer. */
+/** En-tête d'un brouillon : comptes qui attendent d'être programmés, heure prévue, Programmer et Supprimer. */
 function DraftBar({ post, actions, onSchedule }: { post: Post; actions: DraftActions; onSchedule: () => void }) {
   const now = useNow(30_000)
-  const first = post.targets.map(x => x.scheduled_at).sort()[0]
+  const drafts = draftTargets(post)
+  const first = drafts.map(x => x.scheduled_at).sort()[0]
   const past = first ? new Date(first).getTime() < now : false
   return (
     <section className="col" style={{ gap: 10 }} aria-label={t('Brouillon')}>
       <div className="row" style={{ gap: 4 }}>
-        {post.targets.map(x => <span key={x.id} className="ptag"><PlatformLogo platform={x.platform} size={14} /><span>{x.account_name}</span></span>)}
-        {!post.targets.length && <span className="tiny status-warn">{t('Aucun compte')}</span>}
+        {drafts.map(x => <span key={x.id} className="ptag"><PlatformLogo platform={x.platform} size={14} /><span>{x.account_name}</span></span>)}
+        {!drafts.length && post.targets.every(x => x.status === 'CANCELLED') && <span className="tiny status-warn">{t('Aucun compte')}</span>}
       </div>
       {first && <span className="small muted"><Icon name="clock" size={13} /> {past ? t('Prévue le {when} (passé)', { when: fmtDateTime(first) }) : t('Prévue le {when}', { when: fmtDateTime(first) })}</span>}
       {actions.canEdit && (
@@ -113,6 +116,12 @@ export function PublicationSheet({ g, draft, group, onClose, onChanged }: {
   const account = live ? { platform: live.platform, name: live.account_name } : null
   const fiche = items.find(i => i.kind === 'video')
   const textOnly = isTextLayout(layout)
+  const cards = g ? items : draft && post ? heldTargetCards(post, title) : []
+  // Brouillon : ses cartes viennent de la publication, relue après une action sur l'une d'elles.
+  const cardChanged = () => {
+    if (!g && postId) getPost(postId).then(setPost).catch(() => {})
+    onChanged()
+  }
   return (
     <Sheet title={<span className="sr-only">{draft ? t('Brouillon') : t('Publication')}</span>} onClose={onClose} className="pub-sheet">
       <div className="pub" style={group ? { ['--gcolor' as string]: `var(--g-${group.color || 'slate'})` } : undefined}>
@@ -120,7 +129,7 @@ export function PublicationSheet({ g, draft, group, onClose, onChanged }: {
         <div className="pub-layout">
           <div className="pub-aside">
             {post ? (
-              <PostPreview post={post} layout={layout} title={title} stream={asset?.stream} account={account}
+              <PostPreview post={post} layout={layout} title={title} stream={asset?.stream} thumbnail={asset?.thumbnail} account={account}
                            onOpen={(slides, start) => setLightbox({ slides, start })} onThumbnail={setThumbOk} />
             ) : postId && !unreadable ? (
               <div className={`pv-frame pv-loading${textOnly ? ' pv-loading-text' : ''}`} aria-hidden="true"
@@ -154,18 +163,18 @@ export function PublicationSheet({ g, draft, group, onClose, onChanged }: {
               </section>
             )}
 
-            {g && (
+            {cards.length > 0 && (
               <section className="col" style={{ gap: 10 }} aria-labelledby="pub-plats">
                 <h3 id="pub-plats" className="rx-h">{t('Plateformes')}</h3>
-                {items.map(i => {
+                {cards.map(i => {
                   const k = `${i.kind}-${i.id}`
                   const n = trials.indexOf(i)
-                  return <PlatformCard key={k} item={i} common={common} open={openKey === k} onToggle={() => setOpenKey(openKey === k ? null : k)} onChanged={onChanged} targets={post?.targets} kind={kind}
+                  return <PlatformCard key={k} item={i} common={common} open={openKey === k} onToggle={() => setOpenKey(openKey === k ? null : k)} onChanged={cardChanged} targets={post?.targets} kind={kind}
                     trial={n >= 0 ? { n: n + 1, total: trials.length } : undefined} />
                 })}
               </section>
             )}
-            {g && <p className="tiny muted" style={{ margin: 0 }}>{t('Trait plein : publiée · pointillé : programmée · rouge : échec.')}</p>}
+            {cards.length > 0 && <p className="tiny muted" style={{ margin: 0 }}>{t('Trait plein : publiée · pointillé : programmée · rouge : échec.')}</p>}
           </div>
         </div>
       </div>

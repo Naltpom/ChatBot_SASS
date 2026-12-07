@@ -8,6 +8,7 @@ import { PlatformLogo } from '../components/PlatformLogo'
 import { Icon } from '../components/ui'
 import { t } from '../i18n'
 import { snapKeys, useSnapIndex, type LightboxSlide } from './PostLightbox'
+import { carouselSlides, slideView, videoPosterSources } from './post-preview-logic.ts'
 
 type Size = { width: number; height: number }
 interface MediaProps {
@@ -25,7 +26,6 @@ function useSrcChain(list: readonly (string | null | undefined)[]) {
 }
 
 const sizeOf = (w: number, h: number): Size | null => (w > 0 && h > 0 ? { width: w, height: h } : null)
-const isVideoMime = (m: string | null | undefined) => (m || '').startsWith('video/')
 
 function Frame({ ratio, className = '', children }: { ratio: number | null; className?: string; children: ReactNode }) {
   return <div className={`pv-frame ${className}`} style={{ '--pv-ratio': ratio ?? 1 } as CSSProperties}>{children}</div>
@@ -36,12 +36,12 @@ const Missing = ({ post }: { post: Post }) => <p className="pv-missing">{post.st
 
 /** Vidéo : miniature puis lecture sur place au clic ; plein écran par le bouton du coin. `onThumbnail(false)` : la
  *  miniature ordinaire ne se charge pas (le bouton Télécharger lance alors la vidéo seule). */
-function VideoPreview({ post, title, ratio, stream, onMeasure, onThumbnail }: Omit<MediaProps, 'onOpen'> & {
-  ratio: number | null; stream: string | null; onThumbnail?: (ok: boolean) => void
+function VideoPreview({ post, title, ratio, stream, thumbnail, onMeasure, onThumbnail }: Omit<MediaProps, 'onOpen'> & {
+  ratio: number | null; stream: string | null; thumbnail?: string | null; onThumbnail?: (ok: boolean) => void
 }) {
   const frame = useRef<HTMLDivElement>(null)
   const [playing, setPlaying] = useState(false)
-  const poster = useSrcChain([postThumbnailPath(post.id), post.preview?.url])
+  const poster = useSrcChain(videoPosterSources({ thumbnail: postThumbnailPath(post.id), preview: post.preview, assetThumbnail: thumbnail }))
   const canFull = typeof document !== 'undefined' && document.fullscreenEnabled
   const fullscreen = () => {
     if (stream) setPlaying(true)
@@ -55,7 +55,7 @@ function VideoPreview({ post, title, ratio, stream, onMeasure, onThumbnail }: Om
       ) : (
         <button type="button" className="pv-cover" disabled={!stream} onClick={() => setPlaying(true)}
                 aria-label={stream ? t('Lire la vidéo') : title}>
-          {poster.src && <img src={poster.src} alt="" fetchPriority="high"
+          {poster.src && <img src={poster.src} alt=""
             onLoad={e => { if (poster.first) onThumbnail?.(true); const s = sizeOf(e.currentTarget.naturalWidth, e.currentTarget.naturalHeight); if (s) onMeasure(s) }}
             onError={() => { if (poster.first) onThumbnail?.(false); poster.fail() }} />}
           {stream ? <span className="pv-play" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z" /></svg></span> : <Missing post={post} />}
@@ -79,7 +79,7 @@ function ImagePreview({ post, title, ratio, onMeasure, onOpen }: MediaProps & { 
     <Frame ratio={ratio}>
       <button type="button" className="pv-cover" aria-label={t('Voir l’image en grand')}
               onClick={() => onOpen([{ src: img.src, mime: 'image/jpeg', alt: title }], 0)}>
-        <img src={img.src} alt={title} fetchPriority="high" className="pv-contain"
+        <img src={img.src} alt={title} className="pv-contain"
              onLoad={e => { const s = sizeOf(e.currentTarget.naturalWidth, e.currentTarget.naturalHeight); if (s) onMeasure(s) }} onError={img.fail} />
       </button>
       {!has && <Missing post={post} />}
@@ -88,27 +88,35 @@ function ImagePreview({ post, title, ratio, onMeasure, onOpen }: MediaProps & { 
 }
 
 /** Carrousel : toutes les diapos, glisser ou flèches (← → au clavier), « k / N » ; une diapo image s'ouvre en plein
- *  écran, une diapo vidéo se lit sur place. Sans la liste des diapos (API qui ne la rend pas) : la première image. */
+ *  écran, une diapo vidéo se lit sur place (ce que montre chaque diapo : slideView). */
 function CarouselPreview({ post, title, ratio, onMeasure, onOpen }: MediaProps & { ratio: number | null }) {
-  const items = post.items ?? []
-  const slides: LightboxSlide[] = items.length
-    ? [...items].sort((a, b) => a.index - b.index).map(i => ({ src: i.available ? postItemPath(post.id, i.index) : null, mime: i.mime, alt: title }))
-    : [{ src: post.preview?.url ?? postThumbnailPath(post.id), mime: 'image/jpeg', alt: title }]
+  const slides = carouselSlides({ items: post.items, preview: post.preview, itemPath: i => postItemPath(post.id, i), thumbnail: postThumbnailPath(post.id), alt: title })
   const { track, index, go } = useSnapIndex(slides.length)
   const many = slides.length > 1
+  const slide = (s: LightboxSlide, i: number) => {
+    const view = slideView(s, i, index, post.preview?.url ?? null)
+    const label = t('{k} sur {n}', { k: i + 1, n: slides.length })
+    switch (view.look) {
+      case 'missing': return <p className="pv-missing">{t('Fichier plus disponible')}</p>
+      case 'still': return <>
+        <img src={view.src} alt="" className="pv-contain" />
+        {view.lost && <p className="pv-missing pv-badge">{t('Fichier plus disponible')}</p>}
+      </>
+      case 'video-icon': return <span className="pv-audio-icon" aria-hidden="true"><Icon name="video" size={40} /></span>
+      case 'video': return <video src={s.src ?? undefined} controls playsInline preload="metadata" aria-label={label} />
+      case 'image': return (
+        <button type="button" className="pv-cover" aria-label={t('Voir la diapo {k} sur {n} en grand', { k: i + 1, n: slides.length })} onClick={() => onOpen(slides, i)}>
+          <img src={s.src ?? undefined} alt="" className="pv-contain" loading={i > 1 ? 'lazy' : undefined}
+               onLoad={e => { const z = i === 0 && sizeOf(e.currentTarget.naturalWidth, e.currentTarget.naturalHeight); if (z) onMeasure(z) }} />
+        </button>
+      )
+    }
+  }
   return (
     <Frame ratio={ratio} className="pv-carousel">
-      <div ref={track} className="pv-track" tabIndex={many ? 0 : -1} aria-label={t('Diapos du carrousel')} onKeyDown={e => snapKeys(e, index, go)}>
-        {slides.map((s, i) => (
-          <div key={i} className="pv-slide" data-index={i}>
-            {!s.src ? <p className="pv-missing">{t('Fichier plus disponible')}</p>
-              : isVideoMime(s.mime) ? <video src={s.src} controls playsInline preload="metadata" aria-label={t('{k} sur {n}', { k: i + 1, n: slides.length })} />
-              : <button type="button" className="pv-cover" aria-label={t('Voir la diapo {k} sur {n} en grand', { k: i + 1, n: slides.length })} onClick={() => onOpen(slides, i)}>
-                  <img src={s.src} alt="" className="pv-contain" loading={i > 1 ? 'lazy' : undefined}
-                       onLoad={e => { const z = i === 0 && sizeOf(e.currentTarget.naturalWidth, e.currentTarget.naturalHeight); if (z) onMeasure(z) }} />
-                </button>}
-          </div>
-        ))}
+      <div ref={track} className="pv-track" tabIndex={many ? 0 : -1} role="region" aria-roledescription={t('carrousel')}
+           aria-label={t('Diapos du carrousel')} onKeyDown={e => snapKeys(e, index, go)}>
+        {slides.map((s, i) => <div key={i} className="pv-slide" data-index={i}>{slide(s, i)}</div>)}
       </div>
       {many && <>
         <button type="button" className="pv-arrow pv-arrow-prev" aria-label={t('Diapo précédente')} disabled={index === 0} onClick={() => go(index - 1)}><Icon name="left" size={18} /></button>
@@ -178,8 +186,10 @@ function TextPreview({ post, layout, account }: { post: Post; layout: PreviewLay
 
 /** Aperçu par nature. `stream` : vidéo lue ailleurs que sur le serveur (bibliothèque). Nature inconnue : son fichier
  *  selon son type, sinon son texte, avec une étiquette. */
-export function PostPreview({ post, layout, title, stream, account, onOpen, onThumbnail }: {
+export function PostPreview({ post, layout, title, stream, thumbnail, account, onOpen, onThumbnail }: {
   post: Post; layout: PreviewLayout; title: string; stream?: string | null
+  /** Miniature de la vidéo de la bibliothèque : dernier repli de la miniature d'une vidéo. */
+  thumbnail?: string | null
   account: { platform: Platform; name: string | null } | null
   onOpen: (slides: LightboxSlide[], start: number) => void; onThumbnail?: (ok: boolean) => void
 }) {
@@ -189,7 +199,7 @@ export function PostPreview({ post, layout, title, stream, account, onOpen, onTh
   const has = mediaAvailable(post)
   const videoSrc = stream || (has ? postMediaPath(post.id) : null)
   if (isTextLayout(layout)) return <TextPreview post={post} layout={layout} account={account} />
-  if (layout === 'video') return <VideoPreview {...media} stream={videoSrc} onThumbnail={onThumbnail} />
+  if (layout === 'video') return <VideoPreview {...media} stream={videoSrc} thumbnail={thumbnail} onThumbnail={onThumbnail} />
   if (layout === 'image') return <ImagePreview {...media} />
   if (layout === 'carousel') return <CarouselPreview {...media} />
   if (layout === 'audio') return <AudioPreview post={post} title={title} ratio={ratio} />
@@ -197,7 +207,7 @@ export function PostPreview({ post, layout, title, stream, account, onOpen, onTh
   return (
     <div className="pv-generic">
       <span className="chip chip-sm">{t('Autre format')}</span>
-      {family === 'video' ? <VideoPreview {...media} stream={videoSrc} />
+      {family === 'video' ? <VideoPreview {...media} stream={videoSrc} thumbnail={thumbnail} />
         : family === 'audio' ? <AudioPreview post={post} title={title} ratio={ratio} />
         : has || post.preview ? <ImagePreview {...media} />
         : <TextPreview post={post} layout="text" account={account} />}
