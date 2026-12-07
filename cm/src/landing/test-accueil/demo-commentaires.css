@@ -1,0 +1,92 @@
+/* Démo Commentaires : la page, onglet « À traiter ». Teintes d'avatar de CommentCard, lisibles dans les deux thèmes. */
+.ta-fn-panneau[data-demo="commentaires"] { font-size: clamp(5px, min(3.1cqw, 4cqh), 15px); }
+.ta-fn-cm { display: grid; align-content: start; gap: .5em; min-height: 0; padding: .6em .8em; }
+.ta-fn-compte {
+  display: inline-grid;
+  place-items: center;
+  min-width: 1.5em;
+  margin-inline-start: .4em;
+  padding-inline: .3em;
+  border-radius: 999px;
+  background: var(--primary);
+  color: var(--on-primary);
+  font-weight: 700;
+}
+.ta-fn-cc {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: .55em;
+  padding: .55em .65em;
+  border: 1px solid var(--border);
+  border-radius: .6em;
+  background: var(--surface);
+}
+.ta-fn-av { display: grid; place-items: center; width: 2em; height: 2em; border-radius: 50%; font-weight: 700; }
+.ta-fn-av-a { background: #dbeafe; color: #1e3a8a; }
+.ta-fn-av-b { background: #ffedd5; color: #9a3412; }
+.ta-fn-cc-corps { display: grid; align-content: start; gap: .3em; min-width: 0; }
+.ta-fn-cc-h {
+  display: flex;
+  align-items: center;
+  gap: .35em;
+  color: var(--muted);
+  font-size: .85em;
+  b { color: var(--text); }
+  svg { display: block; }
+}
+.ta-fn-actions { display: flex; gap: 1em; color: var(--muted); font-size: .85em; font-weight: 600; }
+.ta-fn-lien { color: var(--primary); }
+.ta-fn-lien-on { text-decoration: underline; text-underline-offset: .2em; }
+/* Chaque état du fil (actions, champ ouvert, réponse envoyée) garde sa place, empilé dans la même case ; la saisie
+   est dimensionnée par le texte entier, caché : la carte ne change pas de hauteur pendant la démo et celle du dessous
+   ne bouge pas. */
+.ta-fn-suite { display: grid; > * { grid-area: 1 / 1; } }
+.ta-fn-avant, .ta-fn-apres { display: grid; align-content: start; gap: .3em; }
+.ta-fn-cache { visibility: hidden; }
+.ta-fn-champ { display: grid; gap: .4em; }
+.ta-fn-saisie {
+  display: grid;
+  padding: .4em .6em;
+  border: 1px solid var(--border-strong);
+  border-radius: .5em;
+  background: var(--surface);
+  > * { grid-area: 1 / 1; }
+}
+/* Curseur en bordure du texte tapé : un élément à part avancerait à chaque lettre, compté comme décalage de mise en
+   page. */
+.ta-fn-tape { padding-inline-end: 1px; border-inline-end: 1px solid var(--text); }
+.ta-fn-boutons {
+  display: flex;
+  justify-content: flex-end;
+  gap: .4em;
+  font-size: .85em;
+  font-weight: 600;
+  > span { padding: .3em .85em; border-radius: 999px; color: var(--muted); }
+  > .ta-fn-publier { background: var(--primary); color: var(--on-primary); transition: scale .15s; }
+  > .ta-fn-appui { scale: .9; }
+}
+.ta-fn-vous {
+  display: grid;
+  gap: .1em;
+  padding: .4em .6em;
+  border-radius: .6em;
+  background: var(--surface-2);
+  b { font-size: .85em; }
+}
+/* Vert de l'état assombri vers le texte : var(--ok) seul fait 4,4:1 sur blanc en petit corps. */
+.ta-fn-repondu { color: color-mix(in srgb, var(--ok) 80%, var(--text)); font-size: .82em; font-weight: 600; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .ta-fn-panneau[data-etat="joue"] {
+    .ta-fn-compte-moins { animation: ta-fn-moins .45s cubic-bezier(.34, 1.45, .64, 1); }
+    .ta-fn-tape { animation: ta-fn-caret 1s steps(1) infinite; }
+    .ta-fn-champ:not(.ta-fn-cache) { animation: ta-fn-ok .3s ease-out; }
+  }
+}
+
+@keyframes ta-fn-moins {
+  40% { scale: 1.35; }
+}
+@keyframes ta-fn-caret {
+  50% { border-inline-end-color: transparent; }
+}

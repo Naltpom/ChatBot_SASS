@@ -1,0 +1,108 @@
+/* Démo Planning : vue Semaine. */
+.ta-fn-pl {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: .5em;
+  min-height: 0;
+  padding: .6em .8em .7em;
+}
+.ta-fn-semaine { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: .3em; min-height: 0; }
+.ta-fn-jour {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: .35em;
+  min-width: 0;
+  padding: .35em .15em;
+  border-radius: .5em;
+  background: var(--surface);
+}
+.ta-fn-cible { box-shadow: inset 0 0 0 2px var(--primary); }
+.ta-fn-jour-h {
+  display: grid;
+  justify-items: center;
+  line-height: 1.1;
+  color: var(--muted);
+  font-size: .78em;
+  font-weight: 600;
+  white-space: nowrap;
+  > span { text-transform: capitalize; }
+  > b { color: var(--text); font-size: 1.25em; }
+}
+.ta-fn-carte {
+  display: grid;
+  justify-items: center;
+  gap: .25em;
+  width: 80%;
+  padding: .2em;
+  border-radius: .4em;
+  background: var(--surface-2);
+}
+.ta-fn-carte-neuve { width: 100%; background: var(--surface); box-shadow: 0 .4em 1em -.4em rgb(0 0 0 / 45%); }
+.ta-fn-vig { width: 100%; aspect-ratio: 1; border-radius: .3em; background: var(--thumb); }
+/* Logos qui se chevauchent : trois tiennent dans une colonne étroite sans passer à la ligne. */
+.ta-fn-logos {
+  display: flex;
+  svg { display: block; padding: 1px; border-radius: 50%; background: var(--surface); }
+  svg + svg { margin-inline-start: -3px; }
+}
+.ta-fn-glisse { position: relative; display: grid; width: 80%; }
+.ta-fn-curseur {
+  position: absolute;
+  inset: 52% auto auto 58%;
+  width: 1.4em;
+  height: auto;
+  opacity: 0;
+  path { fill: var(--text); stroke: var(--surface); stroke-width: 1.2; stroke-linejoin: round; }
+}
+.ta-fn-ok {
+  justify-self: center;
+  display: inline-flex;
+  align-items: center;
+  gap: .4em;
+  margin: 0;
+  padding: .35em .85em;
+  border-radius: 999px;
+  background: var(--ok-bg);
+  color: var(--text);
+  font-size: .9em;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.ta-fn-coche {
+  display: block;
+  width: 1.1em;
+  height: 1.1em;
+  circle { fill: var(--ok); }
+  path { fill: none; stroke: var(--surface); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ta-fn-pl[data-etat="repos"] {
+    :is(.ta-fn-glisse, .ta-fn-ok) { opacity: 0; }
+    .ta-fn-cible { box-shadow: none; }
+  }
+  .ta-fn-pl[data-etat="joue"] {
+    .ta-fn-glisse { animation: ta-fn-glisse 1.6s cubic-bezier(.45, 0, .2, 1) .4s both; }
+    .ta-fn-curseur { animation: ta-fn-curseur 1.6s linear .4s both; }
+    .ta-fn-cible { animation: ta-fn-cible 2s linear both; }
+    .ta-fn-ok { animation: ta-fn-ok .45s cubic-bezier(.2, .8, .2, 1) 2.1s both; }
+    .ta-fn-coche path { animation: ta-fn-trait .35s ease-out 2.4s both; }
+  }
+}
+
+@keyframes ta-fn-glisse {
+  0% { opacity: 0; translate: -250% 60%; }
+  10% { opacity: 1; translate: -250% 60%; scale: 1; }
+  22% { translate: -250% 60%; scale: 1.12; }
+  76% { translate: 0 0; scale: 1.12; }
+  90%, 100% { translate: 0 0; scale: 1; }
+}
+@keyframes ta-fn-curseur {
+  10% { opacity: 0; }
+  16%, 84% { opacity: 1; }
+  100% { opacity: 0; }
+}
+@keyframes ta-fn-cible {
+  0%, 82% { box-shadow: none; }
+}

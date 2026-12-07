@@ -2,7 +2,7 @@
 // Sans lui, le HTML servi n'est qu'un <div id="root"> vide : Google et l'import d'URL de la base de connaissances
 // du chatbot (api/src/services/kb_service.py, sans JavaScript) ne voient aucun texte.
 //   dist/index.html            → « / » (landing)
-//   dist/<route>/index.html    → /privacy, /terms, /mentions-legales, /politique-ia, /avis, /fonctionnalites, /vision
+//   dist/<route>/index.html    → /privacy, /terms, /mentions-legales, /politique-ia, /avis, /fonctionnalites, /vision, /test-accueil
 //   dist/app.html              → la coquille vide d'origine : repli de nginx pour toutes les autres routes de l'app
 // Chaque page : <title>, description, lien canonique, Open Graph, CSS de la page (manifeste de Vite).
 // Dans le navigateur, main.tsx (createRoot) remplace ce contenu : le comportement de l'app ne change pas.
@@ -46,6 +46,12 @@ const META = {
   '/vision': {
     title: 'Notre vision : les réseaux qui arrivent sur Chapote CM',
     description: 'Podcasts, Pinterest, LinkedIn, X, Snapchat, Telegram, Discord, Bluesky… Les réseaux que Chapote CM veut ajouter, dans notre ordre de priorité, sans date promise.',
+  },
+  '/test-accueil': {
+    title: 'Chapote CM · Publie tes vidéos partout, sans tout refaire à la main',
+    description: 'Chapote CM programme ta vidéo une fois pour TikTok, YouTube, Instagram, Threads et Facebook, sur tous tes comptes.',
+    // Accueil en essai : hors sitemap et hors Google tant que la landing reste à « / ».
+    noindex: true,
   },
   '/avis': {
     title: 'Donner mon avis · Chapote CM',
