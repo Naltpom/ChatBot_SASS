@@ -108,6 +108,7 @@ from src.services import cm_clients
 from src.services import cm_oauth
 from src.services import cm_podcast as pod
 from src.services import cm_post_create
+from src.services import cm_post_preview
 from src.services import cm_post_ready
 from src.services.cm_post_receive import MAX_RECEIVING, RECEIVING_BUSY, receiving_count
 from src.services import cm_posts
@@ -2303,6 +2304,9 @@ def _post_out(post: CmPost, targets: list[CmTarget], names: dict, uid: Optional[
         "has_media": bool(post.media_path), "has_cover": bool(post.cover_path and os.path.exists(post.cover_path)),
         "asset_id": post.asset_id, "created_at": cm.iso(post.created_at), "variant_of": post.variant_of,
         "kind": post.kind or POST_KIND_VIDEO, "item_count": len(post.items or []) or None,
+        "mime_type": post.mime_type, "media_available": cm_library.media_available(post),
+        "items": cm_library.items_out(post),
+        "preview": None,           # rempli par _with_files (une requête par page)
         "draft_at": cm.iso(post.draft_at) if post.draft_at else None,
         "archive": cm_archive.archive_out(post),
         "references": {},          # rempli par _with_refs (une requête par page)
@@ -2319,6 +2323,27 @@ async def _with_refs(db: AsyncSession, outs: list[dict]) -> list[dict]:
     for o in outs:
         o["references"] = vals.get(o.get("id"), {})
     return outs
+
+
+async def _with_files(db: AsyncSession, outs: list[dict], posts: list[CmPost]) -> list[dict]:
+    """Fichier principal lisible d'après la base (dossier de la bibliothèque retiré, son de l'épisode) et miniature
+    en base de chaque publication rendue."""
+    avail = await cm_library.availability(db, posts)
+    previews = await cm_post_preview.previews_out(db, [p.id for p in posts])
+    for o in outs:
+        if o.get("id") in avail:
+            o["media_available"] = avail[o["id"]]
+        o["preview"] = previews.get(o.get("id"))
+    return outs
+
+
+def _preview_later(background: Optional[BackgroundTasks], db: AsyncSession, post_id: int) -> None:
+    """Miniature en base refaite après la réponse, dans sa propre session : la requête n'attend ni ffmpeg ni le
+    Drive. Appel direct d'une route depuis un autre routeur (pas de tâches de réponse) ou session sans moteur
+    (simulée) : rien, la miniature est faite à la première lecture ou par le rattrapage."""
+    bind = getattr(db, "bind", None)
+    if background is not None and bind is not None:
+        background.add_task(cm_post_preview.refresh_detached, bind, post_id)
 
 
 def _ref_setter(request: Optional[Request]) -> str:
@@ -2388,7 +2413,7 @@ def _refusal(e: cm_post_create.PostCreateError) -> HTTPException:
 
 @router.post("/posts")
 async def create_post(body: PostIn, request: Request = None, db: AsyncSession = Depends(get_db),
-                      user: User = Depends(get_cm_user)):
+                      user: User = Depends(get_cm_user), background: BackgroundTasks = None):
     tenant = await _tenant(db, user, body.org_id)
     cm_access.require(tenant, "edit")
     asset = None
@@ -2426,8 +2451,10 @@ async def create_post(body: PostIn, request: Request = None, db: AsyncSession = 
                 await _with_refs(db, [out["post"]])
         return out
     if asset is not None:
-        return await _refs_on(await _create_from_asset(db, tenant, user, asset, title, body.caption, planned, ref, rights,
-                                                       body.variant_of, draft=body.draft))
+        out = await _create_from_asset(db, tenant, user, asset, title, body.caption, planned, ref, rights,
+                                       body.variant_of, draft=body.draft)
+        _preview_later(background, db, out["post_id"])         # couverture du dossier Drive, si la vidéo en a une
+        return await _refs_on(out)
     if body.kind in TEXT_POST_KINDS:
         return await _refs_on(await _create_text(db, tenant, user, title, body.caption, planned, ref, rights,
                                                  draft=body.draft, kind=body.kind))
@@ -2597,7 +2624,7 @@ async def update_post(post_id: int, body: PostPatch, request: Request = None, db
             post.archive_state, post.archive_synced_at = "pending", None    # rangé au prochain passage
     await db.commit()
     _, names = await _tenant_index(db, tenant)
-    return (await _with_refs(db, [_post_out(post, targets, names, user.id)]))[0]
+    return (await _with_files(db, await _with_refs(db, [_post_out(post, targets, names, user.id)]), [post]))[0]
 
 
 @router.post("/posts/{post_id}/archive/retry")
@@ -2705,7 +2732,8 @@ async def reupload_part(post_id: int, index: int, request: Request, db: AsyncSes
 
 
 @router.post("/posts/{post_id}/video/complete")
-async def reupload_complete(post_id: int, db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
+async def reupload_complete(post_id: int, db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user),
+                            background: BackgroundTasks = None):
     """Vidéo renvoyée complète : vérifiée, remise à la publication ; archivée au prochain passage si elle a une ref."""
     post, tenant = await _get_post(db, user, post_id, lock=True)
     await _editable_post(db, tenant, post)
@@ -2730,6 +2758,7 @@ async def reupload_complete(post_id: int, db: AsyncSession = Depends(get_db), us
         a["kept_since"] = cm.iso(utcnow())         # gardée 7 j au plus en attendant l'archivage
     post.archive = a
     await db.commit()
+    _preview_later(background, db, post.id)
     targets = await _visible_targets(db, tenant, post)
     _, names = await _tenant_index(db, tenant)
     return _post_out(post, targets, names, user.id)
@@ -2737,7 +2766,7 @@ async def reupload_complete(post_id: int, db: AsyncSession = Depends(get_db), us
 
 @router.put("/posts/{post_id}/cover")
 async def upload_cover(post_id: int, request: Request, db: AsyncSession = Depends(get_db),
-                       user: User = Depends(get_cm_user)):
+                       user: User = Depends(get_cm_user), background: BackgroundTasks = None):
     """Couverture personnalisée (JPEG ou PNG, 8 Mo max), utilisée par Instagram (`cover_url`)."""
     post, tenant = await _get_post(db, user, post_id, lock=True)
     await _editable_post(db, tenant, post)
@@ -2750,11 +2779,13 @@ async def upload_cover(post_id: int, request: Request, db: AsyncSession = Depend
         raise _refusal(e)
     cm_post_create.write_cover(post, data, kind)
     await db.commit()
+    _preview_later(background, db, post.id)
     return {"ok": True, "size": len(data)}
 
 
 @router.post("/posts/{post_id}/submit")
-async def submit_post(post_id: int, db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
+async def submit_post(post_id: int, db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user),
+                      background: BackgroundTasks = None):
     """Vidéo reçue : format et durée vérifiés pour chaque compte, puis programmation."""
     post, tenant = await _get_post(db, user, post_id, lock=True)
     targets = await _editable_post(db, tenant, post)
@@ -2777,6 +2808,7 @@ async def submit_post(post_id: int, db: AsyncSession = Depends(get_db), user: Us
         post.duration_sec = round(duration, 2) if duration is not None else None
     due = cm_post_create.mark_scheduled(post, targets)
     await db.commit()
+    _preview_later(background, db, post.id)
     await cm_post_create.after_scheduled(db, user, post, due)
     _, names = await _tenant_index(db, tenant)
     return _post_out(post, targets, names, user.id)
@@ -2886,7 +2918,8 @@ async def list_posts(org_id: Optional[int] = Query(None), start: Optional[dateti
             if t_accs is not None and t_accs[0].allowed is not None:
                 keep = {(p, a.id) for p, a in t_accs[1]}
                 targets[pid] = [t for t in ts if (t.platform, t.account_id) in keep]
-    return await _with_refs(db, [_post_out(posts[i], targets.get(i, []), names, user.id) for i in ids if i in posts])
+    outs = [_post_out(posts[i], targets.get(i, []), names, user.id) for i in ids if i in posts]
+    return await _with_files(db, await _with_refs(db, outs), list(posts.values()))
 
 
 async def _visible_targets(db: AsyncSession, tenant: Tenant, post: CmPost) -> list[CmTarget]:
@@ -2917,34 +2950,82 @@ async def _editable_post(db: AsyncSession, tenant: Tenant, post: CmPost) -> list
     return visible
 
 
+async def _main_file(db: AsyncSession, post: CmPost) -> FileResponse:
+    """Fichier principal, quelle que soit la nature (vidéo, image, story, son), relu depuis la bibliothèque ou
+    l'archive du Drive s'il n'est plus sur le serveur ; son d'une publication effacé : celui de son épisode de
+    podcast. 404 pour un texte, un carrousel ou une publication pas prête."""
+    post_id, kind = post.id, post.kind
+    if post.status != POST_READY or kind in TEXT_POST_KINDS or kind == POST_KIND_CAROUSEL:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Vidéo indisponible")
+    try:
+        if not post.media_path or not os.path.exists(post.media_path):
+            post = await cm_library.ensure_file(db, post_id)
+        path, mime = post.media_path, post.mime_type or "video/mp4"
+    except cm_library.MediaError as e:
+        sound = await cm_library.episode_audio(db, post_id) if kind == POST_KIND_AUDIO else None
+        if sound is None:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, e.message)
+        path, mime = sound
+    return FileResponse(path, media_type=mime, filename=f"cm-{post_id}.{cm_library.file_ext(mime)}")
+
+
+async def _item_file(db: AsyncSession, post: CmPost, index: int, headers: Optional[dict] = None) -> FileResponse:
+    """Diapo `index` (0 = la première) d'un carrousel, relue depuis l'archive du Drive si elle n'est plus sur le
+    serveur ; 404 hors bornes, perdue partout ou publication pas prête."""
+    post_id = post.id
+    if post.status != POST_READY:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Élément indisponible")
+    items = post.items or []
+    it = items[index] if 0 <= index < len(items) and isinstance(items[index], dict) else {}
+    path, mime = it.get("path"), it.get("mime")
+    try:
+        if post.kind != POST_KIND_CAROUSEL or not path or not os.path.exists(path):
+            path, mime = await cm_library.ensure_item(db, post_id, index)
+    except cm_library.MediaError as e:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, e.message)
+    mime = mime or "application/octet-stream"
+    return FileResponse(path, media_type=mime, filename=f"cm-{post_id}-{index + 1:02d}.{cm_library.file_ext(mime)}",
+                        headers=headers)
+
+
 @router.get("/posts/{post_id}/video")
 async def post_video(post_id: int, db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
-    """Fichier vidéo de la publication (relu depuis le Drive / l'archive s'il n'est plus sur le serveur)."""
+    """Fichier principal de la publication (vidéo, image, son), avec sa vraie extension."""
     post, tenant = await _get_post(db, user, post_id)
     await _visible_targets(db, tenant, post)
-    if post.status != POST_READY or post.kind in TEXT_POST_KINDS or post.kind == POST_KIND_CAROUSEL:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Vidéo indisponible")
-    if not post.media_path or not os.path.exists(post.media_path):
-        try:
-            post = await cm_library.ensure_media(db, post.id)
-        except cm_library.MediaError as e:
-            raise HTTPException(status.HTTP_404_NOT_FOUND, e.message)
-    return FileResponse(post.media_path, media_type=post.mime_type or "video/mp4",
-                        filename=f"cm-{post.id}.{cm.MEDIA_EXT.get(post.mime_type or '', 'mp4')}")
+    return await _main_file(db, post)
+
+
+@router.get("/posts/{post_id}/items/{index}")
+async def post_item(post_id: int, index: int, db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
+    """Fichier de la diapo `index` (0 = la première) d'un carrousel."""
+    post, tenant = await _get_post(db, user, post_id)
+    await _visible_targets(db, tenant, post)
+    return await _item_file(db, post, index, {"Cache-Control": "private, max-age=300"})
+
+
+@router.get("/posts/{post_id}/preview")
+async def post_preview(post_id: int, request: Request, v: Optional[int] = Query(None),
+                       db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
+    """Miniature en base (WebP), faite tout de suite si elle manque et qu'une source existe. Adresse versionnée
+    (`v` = `preview.url` des publications) : gardée en cache tant que `v` est le bon, sinon revalidée par ETag."""
+    post, tenant = await _get_post(db, user, post_id)
+    await _visible_targets(db, tenant, post)
+    row = await cm_post_preview.ensure(db, post)
+    if row is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Pas de miniature")
+    tag = cm_post_preview.etag(row)
+    current = v is not None and v == cm_post_preview.version(row.updated_at)
+    headers = {"ETag": tag, "Cache-Control": "private, max-age=31536000, immutable" if current else "private, no-cache"}
+    asked = request.headers.get("if-none-match") or ""
+    if any(t.strip().removeprefix("W/") in (tag, "*") for t in asked.split(",") if t.strip()):
+        return Response(status_code=status.HTTP_304_NOT_MODIFIED, headers=headers)
+    return Response(content=row.data, media_type=row.mime, headers=headers)
 
 
 def _chosen_ms(targets: list[CmTarget]) -> Optional[int]:
-    """Instant de la miniature choisi dans la vidéo (TikTok cover_timestamp_ms, sinon Instagram thumb_offset_ms :
-    options `thumbnail_option` des plateformes, ordre du registre)."""
-    for key in [a.thumbnail_option for a in platforms.ALL if a.thumbnail_option]:
-        for t in targets:
-            v = (t.options or {}).get(key)
-            if v is not None:
-                try:
-                    return max(0, int(v))
-                except (TypeError, ValueError):
-                    pass
-    return None
+    """Instant de la miniature choisi dans la vidéo : la même règle que la miniature en base."""
+    return cm_post_preview.chosen_ms(targets)
 
 
 async def _thumbnail_file(db: AsyncSession, post: CmPost, targets: list[CmTarget]) -> Optional[str]:
@@ -3031,19 +3112,31 @@ def _sign_download(post_id: int, kind: str, exp: int) -> str:
     return hmac.new(settings.JWT_SECRET_KEY.encode(), msg, "sha256").hexdigest()[:40]
 
 
+DL_ITEM_RE = re.compile(r"item-(\d{1,4})")
+
+
 @router.post("/posts/{post_id}/download-link")
-async def post_download_link(post_id: int, kind: Literal["video", "thumbnail"] = Query(...),
+async def post_download_link(post_id: int, kind: Literal["video", "thumbnail", "item"] = Query(...),
+                             index: Optional[int] = Query(None, ge=0, le=9999),
                              db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
-    """Lien de téléchargement signé (10 minutes) pour l'app : le navigateur du téléphone n'a pas la session."""
+    """Lien de téléchargement signé (10 minutes) pour l'app : le navigateur du téléphone n'a pas la session.
+    `kind=item&index=i` : diapo i (0 = la première) d'un carrousel, l'index faisant partie de la signature."""
     post, tenant = await _get_post(db, user, post_id)
     await _visible_targets(db, tenant, post)
+    if kind == "item":
+        if index is None:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, "index : numéro de l'élément du carrousel (0 = le premier).")
+        if post.kind != POST_KIND_CAROUSEL or index >= len(post.items or []):
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "Cet élément du carrousel n'existe pas.")
+        kind = f"item-{index}"
     exp = int((utcnow() + timedelta(minutes=10)).timestamp())
     return {"url": f"{settings.CM_URL.rstrip('/')}/api/cm/dl/{post.id}/{kind}/{exp}/{_sign_download(post.id, kind, exp)}"}
 
 
 @router.get("/dl/{post_id}/{kind}/{exp}/{sig}")
 async def download_by_link(post_id: int, kind: str, exp: int, sig: str, db: AsyncSession = Depends(get_db)):
-    if kind not in ("video", "thumbnail") or exp < utcnow().timestamp() \
+    item = DL_ITEM_RE.fullmatch(kind)
+    if (kind not in ("video", "thumbnail") and item is None) or exp < utcnow().timestamp() \
             or not hmac.compare_digest(sig, _sign_download(post_id, kind, exp)):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Lien expiré")
     post = await db.get(CmPost, post_id)
@@ -3059,15 +3152,9 @@ async def download_by_link(post_id: int, kind: str, exp: int, sig: str, db: Asyn
             raise HTTPException(status.HTTP_404_NOT_FOUND, "Miniature choisie par la plateforme")
         return FileResponse(path, media_type="image/png" if path.endswith(".png") else "image/jpeg",
                             filename=f"cm-{post.id}-miniature.{path.rsplit('.', 1)[-1]}")
-    if post.status != POST_READY:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Vidéo indisponible")
-    if not post.media_path or not os.path.exists(post.media_path):
-        try:
-            post = await cm_library.ensure_media(db, post.id)
-        except cm_library.MediaError as e:
-            raise HTTPException(status.HTTP_404_NOT_FOUND, e.message)
-    return FileResponse(post.media_path, media_type=post.mime_type or "video/mp4",
-                        filename=f"cm-{post.id}.{'mov' if post.mime_type == 'video/quicktime' else 'mp4'}")
+    if item is not None:
+        return await _item_file(db, post, int(item.group(1)))
+    return await _main_file(db, post)
 
 
 @router.get("/posts/{post_id}/cover")
@@ -3091,7 +3178,8 @@ async def get_post(post_id: int, db: AsyncSession = Depends(get_db), user: User 
     # `hidden_targets` : cibles sur des comptes que cette personne ne voit pas (tiroir partagé), ou sur une plateforme
     # que son client ne sait pas afficher ; le menu du planning ne propose alors jamais de supprimer la publication
     # (elle n'en connaît pas tout).
-    return {**(await _with_refs(db, [_post_out(post, targets, names, user.id)]))[0], "hidden_targets": total - len(targets)}
+    out = (await _with_files(db, await _with_refs(db, [_post_out(post, targets, names, user.id)]), [post]))[0]
+    return {**out, "hidden_targets": total - len(targets)}
 
 
 @router.get("/posts/{post_id}/variants/stats")
@@ -3174,7 +3262,7 @@ async def list_drafts(org_id: Optional[int] = Query(None), group_id: Optional[in
     keep = {(p, a.id) for p, a in accounts}
     out = [_post_out(posts[i], [t for t in targets.get(i, []) if (t.platform, t.account_id) in keep and t.status == T_DRAFT],
                      names, user.id) for i in ids if i in posts]
-    return {"items": await _with_refs(db, out)}
+    return {"items": await _with_files(db, await _with_refs(db, out), list(posts.values()))}
 
 
 @router.get("/drafts/count")
@@ -3212,7 +3300,7 @@ async def hold_post(post_id: int, only_targets: Optional[str] = Query(None, max_
     await db.commit()
     _, names = await _tenant_index(db, tenant)
     visible = [t for t in targets if cm_access.account_allowed(tenant, t.platform, t.account_id)]
-    return (await _with_refs(db, [_post_out(post, visible, names, user.id)]))[0]
+    return (await _with_files(db, await _with_refs(db, [_post_out(post, visible, names, user.id)]), [post]))[0]
 
 
 class ScheduleIn(BaseModel):
@@ -3230,7 +3318,7 @@ async def schedule_draft(post_id: int, body: ScheduleIn, db: AsyncSession = Depe
     await cm_journeys.milestone(db, user, cm_journeys.POST_SCHEDULED)
     _, names = await _tenant_index(db, tenant)
     visible = [t for t in targets if cm_access.account_allowed(tenant, t.platform, t.account_id)]
-    return (await _with_refs(db, [_post_out(post, visible, names, user.id)]))[0]
+    return (await _with_files(db, await _with_refs(db, [_post_out(post, visible, names, user.id)]), [post]))[0]
 
 
 class TargetPatch(BaseModel):
@@ -3240,7 +3328,7 @@ class TargetPatch(BaseModel):
 
 @router.patch("/targets/{target_id}")
 async def update_target(target_id: int, body: TargetPatch, db: AsyncSession = Depends(get_db),
-                        user: User = Depends(get_cm_user)):
+                        user: User = Depends(get_cm_user), background: BackgroundTasks = None):
     """Heure et/ou textes d'une cible pas encore partie (DRAFT, SCHEDULED). `options` partielles, fusionnées avec
     les options de la cible puis revérifiées (mêmes règles que POST /posts) ; une clé à null revient au texte
     commun du post ; les hashtags ne sont ajoutés que s'ils manquent."""
@@ -3264,6 +3352,9 @@ async def update_target(target_id: int, body: TargetPatch, db: AsyncSession = De
     if body.scheduled_at is not None:
         t.scheduled_at = cm.check_schedule(body.scheduled_at)
     await db.commit()
+    thumb_keys = {a.thumbnail_option for a in platforms.ALL if a.thumbnail_option}
+    if body.options and thumb_keys & body.options.keys() and not post.cover_path:
+        _preview_later(background, db, post.id)          # instant de la miniature choisi : l'image de l'aperçu suit
     _, names = await _tenant_index(db, tenant)
     return _target_out(t, names)
 
