@@ -53,6 +53,14 @@ class Settings(BaseSettings):
     # Turnstile par defaut (nos cles)
     TURNSTILE_SITE_KEY: str | None = None
     TURNSTILE_SECRET_KEY: str | None = None
+    # Garde anti-robot de POST /api/auth/register selon l'en-tête X-Chapote-App (services/signup_guard.py) :
+    # « enforce » refuse, « observe » accepte et note le refus dans le relevé. Le site cm est toujours en enforce.
+    SIGNUP_GUARD_MOBILE: str = "observe"     # app mobile (cm-mobile)
+    SIGNUP_GUARD_OTHER: str = "observe"      # sans en-tête (chapote.fr) et music
+    # Base de géolocalisation IP au format MMDB (pays et ville du relevé d'inscription) ; vide ou absente : pas de géoloc.
+    GEOIP_CITY_DB: str = ""
+    # Relevés anti-fraude des inscriptions (signup_signals) supprimés passé ce délai.
+    SIGNUP_SIGNALS_RETENTION_DAYS: int = 180
 
     # --- Demo publique « 1 URL -> chatbot » (page /demo, SANS auth) ---
     # Genere un arbre de demo depuis UNE seule URL. Anti-abus en couches :

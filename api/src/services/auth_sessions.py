@@ -97,16 +97,28 @@ _SYSTEMS = (
 )
 
 
+def browser_name(user_agent: Optional[str]) -> Optional[str]:
+    """Navigateur reconnu dans le user-agent (« Chrome », « Safari »…), ou None."""
+    ua = user_agent or ""
+    return next((name for rx, name in _BROWSERS if rx.search(ua)), None)
+
+
+def system_name(user_agent: Optional[str]) -> Optional[str]:
+    """Système reconnu dans le user-agent (« Windows », « Android », « iPhone »…), ou None."""
+    ua = user_agent or ""
+    return next((name for rx, name in _SYSTEMS if rx.search(ua)), None)
+
+
 def device_label(user_agent: Optional[str], app: Optional[str] = None) -> str:
     """Libellé lisible d'un navigateur ou de l'app : « Chrome · Windows », « Application · Android ».
     Sert aussi à reconnaître un appareil déjà vu (indépendant du numéro de version du navigateur)."""
     ua = user_agent or ""
-    system = next((name for rx, name in _SYSTEMS if rx.search(ua)), None)
+    system = system_name(ua)
     if app == "cm-mobile" or re.search(r"okhttp|Expo|CFNetwork", ua):
         if system is None and "CFNetwork" in ua:
             system = "iPhone"
         return f"Application · {system}" if system else "Application"
-    browser = next((name for rx, name in _BROWSERS if rx.search(ua)), None)
+    browser = browser_name(ua)
     if browser and system:
         return f"{browser} · {system}"
     return browser or system or "Appareil inconnu"

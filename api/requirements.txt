@@ -29,6 +29,10 @@ webauthn==2.5.2
 pillow>=10.0
 # Statistiques cm.chapote.fr : lecture des exports TikTok Studio (.xlsx).
 openpyxl==3.1.5
+# Relevé d'inscription : géolocalisation IP (base MMDB, services/geoip.py) et pays de chaque fuseau horaire (zone.tab,
+# zone1970.tab), que l'image python slim n'a pas forcément.
+maxminddb==3.3.0
+tzdata==2026.6
 # Serveur MCP distant d'emails.chapote.fr (SDK officiel, FastMCP + Streamable HTTP).
 # Borné à la v1 : le montage utilise StreamableHTTPSessionManager et le serveur bas niveau.
 mcp>=1.20,<2
