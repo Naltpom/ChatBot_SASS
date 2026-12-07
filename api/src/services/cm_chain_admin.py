@@ -2,8 +2,8 @@
 titulaires et leur consommation du mois.
 
 Lectures groupées : une requête pour toutes les règles (briques comptées en mémoire, une fois par règle, sous-étapes
-comprises), une pour les exceptions `brick.*` avec les personnes, une pour les plans ; les comptes de consommation se
-font par titulaire."""
+comprises), une pour les exceptions `brick.*` avec les personnes, une pour les plans ; la consommation de tous les
+titulaires en trois requêtes."""
 from __future__ import annotations
 
 from datetime import datetime
@@ -88,11 +88,17 @@ def plan_out(plan: CmPlan) -> dict:
             "created_at": _iso(plan.created_at), "updated_at": _iso(plan.updated_at)}
 
 
-async def usage(db, user_id: int, limits: dict) -> dict:
-    """Consommation d'une personne face aux limites `limits` : {limite: {used, max}}."""
-    used = {"chain_rules": await cm_chain_limits.rules_count(db, user_id),
-            "chain_runs_month": await cm_chain_limits.runs_month(db, user_id),
-            "clip_jobs_month": await cm_chain_limits.clip_jobs_month(db, user_id)}
+async def used_by(db, user_ids) -> dict[int, dict[str, int]]:
+    """Consommation de chaque personne de `user_ids`, {id: {limite: utilisé}}, en trois requêtes en tout."""
+    rules = await cm_chain_limits.rules_count_by_user(db, user_ids)
+    runs = await cm_chain_limits.runs_month_by_user(db, user_ids)
+    clips = await cm_chain_limits.clip_jobs_month_by_user(db, user_ids)
+    return {uid: {"chain_rules": rules[uid], "chain_runs_month": runs[uid], "clip_jobs_month": clips[uid]}
+            for uid in rules}
+
+
+def usage(used: dict[str, int], limits: dict) -> dict:
+    """{limite: {used, max}} face aux limites `limits`."""
     return {key: {"used": used[key], "max": limits.get(key)} for key in cm_plans.LIMITS}
 
 
@@ -105,11 +111,12 @@ async def plans(db) -> list[dict]:
     holders: dict[int, list] = {}
     for plan_id, at, user_id, name, email in rows:
         holders.setdefault(plan_id, []).append((user_id, name, email, at))
+    used = await used_by(db, [row[2] for row in rows])
     out = []
     for plan in found:
         item = plan_out(plan)
         item["holders"] = [{"user_id": uid, "name": name, "email": email, "since": _iso(at),
-                            "usage": await usage(db, uid, item["limits"])}
+                            "usage": usage(used[uid], item["limits"])}
                            for uid, name, email, at in holders.get(plan.id, [])]
         out.append(item)
     return out
@@ -122,4 +129,5 @@ async def user_plan(db, user_id: int) -> dict:
     if row is None:
         return {"user_id": user_id, "plan": None, "usage": None}
     out = plan_out(row)
-    return {"user_id": user_id, "plan": out, "usage": await usage(db, user_id, out["limits"])}
+    used = await used_by(db, [user_id])
+    return {"user_id": user_id, "plan": out, "usage": usage(used[user_id], out["limits"])}

@@ -1,10 +1,14 @@
 """Chain Maker — administration des briques et des plans : fiche de chaque brique (entrées, sorties, coût, effet,
 version, état global, exceptions, règles qui la citent, plans qui la permettent), plans (création, modification,
-suppression, refus), attribution et consommation des titulaires, accès réservé aux admins de cm. Vraie base jetable."""
+suppression, refus), attribution et consommation des titulaires (comptes groupés égaux aux comptes individuels,
+nombre de requêtes constant), accès réservé aux admins de cm. Vraie base jetable."""
 import dataclasses
+import re
+from datetime import timedelta
 
 import httpx
 import pytest
+from sqlalchemy import event
 
 from chain_helpers import MADE, NOTE, block, make_rule, make_user, use_bricks
 from src.core.database import get_db
@@ -12,8 +16,9 @@ from src.core.security import AUTH_COOKIE_NAME, create_dashboard_token
 from src.core.time import utcnow
 from src.main import app
 from src.models.cm_chain import CmChainRun
+from src.models.cm_events import CmEvent
 from src.models.user import User, UserApp
-from src.services import cm_bricks, cm_features
+from src.services import cm_bricks, cm_chain_admin, cm_chain_limits, cm_features, cm_plans
 
 pytestmark = [pytest.mark.real_db, pytest.mark.asyncio]
 
@@ -55,11 +60,17 @@ def _client(user: User) -> httpx.AsyncClient:
     return c
 
 
-async def _runs(db, user_id: int, rule_id: int, n: int) -> None:
+async def _runs(db, user_id: int, rule_id, n: int, status: str = "succeeded", at=None, prefix: str = "admin") -> None:
     await db.execute(CmChainRun.__table__.insert(), [
         {"rule_id": rule_id, "rule_version": 1, "owner_user_id": user_id, "trigger_key": MADE.key,
-         "source_key": f"admin:{i}", "depth": 0, "status": "succeeded", "vars": {}, "started_at": utcnow()}
+         "source_key": f"{prefix}:{i}", "depth": 0, "status": status, "vars": {}, "started_at": at or utcnow()}
         for i in range(n)])
+    await db.commit()
+
+
+async def _clips(db, n: int, at=None, **owner) -> None:
+    db.add_all([CmEvent(key=cm_chain_limits.CLIP_RESERVED, occurred_at=at or utcnow(), data={}, **owner)
+                for _ in range(n)])
     await db.commit()
 
 
@@ -107,7 +118,8 @@ async def test_brick_sheet_lists_every_brick_with_its_rules_exceptions_and_plans
         (anna.id, "Anna Test", "anna@t.dev", True, "essai")]
     assert send["plans"] == [{"id": plan["id"], "code": "pro", "label": "Pro"}]
     assert by_key[NOTE.key]["default"] is False and by_key[NOTE.key]["plans"] == []
-    assert by_key[MADE.key]["outputs"] == [{"name": "thing.id", "type": "integer"}, {"name": "level", "type": "integer"}]
+    assert by_key[MADE.key]["outputs"] == [{"name": "thing.id", "type": "integer"},
+                                           {"name": "level", "type": "integer"}]
     assert by_key[LATER.key]["usable"] is False and by_key[MADE.key]["cost"] == {}
     assert await cm_features.has(db, anna, f"brick.{SEND.key}")
 
@@ -187,3 +199,61 @@ async def test_assigned_plan_shows_its_holders_usage_and_cannot_be_deleted(db_ap
         assert r.json() == {"user_id": anna.id, "plan": None, "usage": None}
         assert (await c.get(f"{CHAIN}/plans")).json()["plans"][0]["holders"] == []
         assert (await c.delete(f"{CHAIN}/plans/{plan['id']}")).status_code == 200
+
+
+async def test_grouped_usage_counts_equal_the_individual_counts(db_app):
+    db = db_app
+    anna, bob = await make_user(db, "anna@t.dev"), await make_user(db, "bob@t.dev")
+    idle = await _member(db, "idle@t.dev")
+    kept = await make_rule(db, anna, block(MADE.key), [block(NOTE.key, text="a")])
+    await make_rule(db, anna, block(MADE.key), [block(NOTE.key, text="b")])
+    bob_rule = await make_rule(db, bob, block(MADE.key), [block(NOTE.key, text="c")])
+    last_month = utcnow() - timedelta(days=40)
+    await _runs(db, anna.id, kept.id, 3, prefix="ok")
+    await _runs(db, anna.id, kept.id, 2, status="skipped", prefix="skip")
+    await _runs(db, anna.id, kept.id, 1, status="cancelled", prefix="cancel")
+    await _runs(db, anna.id, None, 2, status="cancelled", prefix="orphan")
+    await _runs(db, anna.id, kept.id, 2, at=last_month, prefix="old")
+    await _runs(db, bob.id, bob_rule.id, 1, status="failed", prefix="bob")
+    await _clips(db, 2, owner_user_id=anna.id)
+    await _clips(db, 1, at=last_month, owner_user_id=anna.id)
+    await _clips(db, 1, owner_user_id=anna.id, organization_id=1)
+    ids = [anna.id, bob.id, idle.id]
+    grouped = await cm_chain_admin.used_by(db, ids)
+    assert grouped[anna.id] == {"chain_rules": 2, "chain_runs_month": 5, "clip_jobs_month": 2}
+    for uid in ids:
+        assert grouped[uid] == {"chain_rules": await cm_chain_limits.rules_count(db, uid),
+                                "chain_runs_month": await cm_chain_limits.runs_month(db, uid),
+                                "clip_jobs_month": await cm_chain_limits.clip_jobs_month(db, uid)}, uid
+    assert grouped[idle.id] == {"chain_rules": 0, "chain_runs_month": 0, "clip_jobs_month": 0}
+    assert await cm_chain_admin.used_by(db, []) == {}
+
+
+async def test_plans_list_reads_usage_in_constant_queries(db_app):
+    db = db_app
+    boss = await make_user(db, "boss@t.dev")
+    plan = await cm_plans.create(db, code="pro", label="Pro", limits={"chain_rules": 5})
+    engine = db.bind.sync_engine
+    usage_tables = re.compile(r"FROM (cm_chain_rules|cm_chain_runs|cm_events)\b")
+
+    async def listed(holders: int) -> tuple[int, int]:
+        """Statements de `GET /plans` (tous, et ceux qui lisent la consommation) une fois `holders` titulaires."""
+        while len((await cm_chain_admin.plans(db))[0]["holders"]) < holders:
+            await cm_plans.assign(db, (await _member(db, f"h{utcnow().timestamp()}@t.dev")).id, plan.id)
+        statements: list[str] = []
+
+        def count(conn, cursor, statement, *args):
+            statements.append(statement)
+        event.listen(engine, "before_cursor_execute", count)
+        try:
+            async with _client(boss) as c:
+                body = (await c.get(f"{CHAIN}/plans")).json()
+        finally:
+            event.remove(engine, "before_cursor_execute", count)
+        assert len(body["plans"][0]["holders"]) == holders
+        return len(statements), sum(1 for s in statements if usage_tables.search(s))
+
+    async with _client(boss) as c:
+        assert (await c.get(f"{CHAIN}/plans")).status_code == 200      # caches de premier appel remplis hors mesure
+    one, five = await listed(1), await listed(5)
+    assert one == five and one[1] == 3
