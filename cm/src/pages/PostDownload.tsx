@@ -1,18 +1,18 @@
 // Unique bouton Télécharger de la fiche Publication : lance tous les fichiers du média (plan de core/post-preview.ts)
 // et dit dans la page où il en est, sans boîte ni notification.
 import { useEffect, useState } from 'react'
-import { ApiError, fetchFile, postItemPath, postMediaPath, postThumbnailPath, type Post } from '../api'
+import { ApiError, fetchFile, postDownloadLink, postItemPath, postMediaPath, postThumbnailPath, type Post } from '../api'
 import { downloadLabel, downloadPlan, downloadStatus, type DownloadFile } from '../core/post-preview.ts'
 import { Icon } from '../components/ui'
 import { t } from '../i18n'
-import { dispositionName, fallbackFile, runDownloads, savedName } from './post-download.ts'
+import { dispositionName, downloadMethod, fallbackFile, runDownloads, savedName, signedLinkOf } from './post-download.ts'
 
 /** Durée du retour « n fichiers enregistrés » avant qu'il s'efface. */
 const SAVED_NOTICE_MS = 4000
 /** Lien d'un fichier enregistré, gardé le temps que le navigateur l'écrive. */
 const BLOB_URL_MS = 60_000
 
-type Fetched = { blob: Blob; disposition: string | null } | { href: string }
+type Fetched = { blob: Blob; disposition: string | null } | { href: string; newTab: boolean }
 interface Run { total: number; done: number; failed: number; retry: DownloadFile[] }
 
 function pathOf(post: Post, f: DownloadFile): string {
@@ -32,7 +32,7 @@ function clickLink(href: string, name: string, newTab: boolean) {
 }
 
 function save(f: DownloadFile, data: Fetched) {
-  if ('href' in data) { clickLink(data.href, f.name, true); return }
+  if ('href' in data) { clickLink(data.href, f.name, data.newTab); return }
   const url = URL.createObjectURL(data.blob)
   clickLink(url, savedName(f, dispositionName(data.disposition)), false)
   window.setTimeout(() => URL.revokeObjectURL(url), BLOB_URL_MS)
@@ -55,11 +55,12 @@ export function PostDownload({ post, thumbnail }: { post: Post; thumbnail?: bool
     setRun({ total: files.length, done: 0, failed: 0, retry: [] })
     const result = await runDownloads<Fetched>(files, {
       fetch: async f => {
+        if (downloadMethod(f) === 'link') return { href: (await postDownloadLink(post.id, signedLinkOf(f))).url, newTab: false }
         try {
           return await fetchFile(pathOf(post, f))
         } catch (e) {
           // Miniature de la plateforme : redirection vers un autre site, illisible ici ; le navigateur l'ouvre.
-          if (f.what === 'thumbnail' && f.source !== 'preview' && e instanceof ApiError && e.status === 0) return { href: pathOf(post, f) }
+          if (f.what === 'thumbnail' && f.source !== 'preview' && e instanceof ApiError && e.status === 0) return { href: pathOf(post, f), newTab: true }
           throw e
         }
       },

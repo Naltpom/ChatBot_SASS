@@ -1,5 +1,5 @@
-// Bouton Télécharger de la fiche Publication : fichiers lancés l'un après l'autre, nom enregistré, repli de la
-// miniature et fichiers à relancer. Le plan (quels fichiers, dans quel ordre) vient de core/post-preview.ts.
+// Bouton Télécharger de la fiche Publication : fichiers lancés l'un après l'autre (lien signé ou blob), nom
+// enregistré, repli de la miniature et fichiers à relancer. Le plan (quels fichiers, dans quel ordre) vient de core/post-preview.ts.
 import type { DownloadFile, PostPreviewImage } from '../core/post-preview.ts'
 
 /** Nom proposé par un en-tête Content-Disposition (`filename*` en UTF-8 d'abord, puis `filename`). */
@@ -25,6 +25,20 @@ export function savedName(file: DownloadFile, served: string | null): string {
   return ext && mine && ext !== mine ? `${file.name.slice(0, -mine.length)}${ext}` : file.name
 }
 
+/** Vidéo et son (fichier principal ou diapo), ou fichier principal de type inconnu : trop lourds pour être lus en
+ *  mémoire, ils partent par un lien signé que le navigateur écrit en flux ; images et miniature passent par un blob,
+ *  qui dit si l'enregistrement a vraiment réussi. */
+export function downloadMethod(file: DownloadFile): 'link' | 'blob' {
+  if (file.what === 'thumbnail') return 'blob'
+  const family = (file.mime || '').split('/')[0]
+  if (file.what === 'item') return family === 'video' || family === 'audio' ? 'link' : 'blob'
+  return family === 'image' ? 'blob' : 'link'
+}
+
+/** Paramètres du lien signé (download-link) d'un fichier lourd. */
+export const signedLinkOf = (file: DownloadFile): { kind: 'video' | 'item'; index?: number } =>
+  (file.what === 'item' ? { kind: 'item', index: file.index ?? 0 } : { kind: 'video' })
+
 const statusOf = (e: unknown): number | null =>
   typeof e === 'object' && e !== null && typeof (e as { status?: unknown }).status === 'number' ? (e as { status: number }).status : null
 
@@ -44,8 +58,9 @@ export interface DownloadDeps<T> {
   fallback?: (file: DownloadFile, error: unknown) => DownloadFile | null
 }
 
-/** Un fichier après l'autre, dans l'ordre du plan : un seul fichier en mémoire à la fois, et un retour « k / N » juste.
- *  Les fichiers ratés sont rendus tels qu'au plan, pour que « Réessayer » ne relance qu'eux. */
+/** Un fichier après l'autre, dans l'ordre du plan, pour un retour « k / N » juste. Un fichier lancé par lien signé
+ *  compte comme enregistré dès le lancement ; les fichiers ratés sont rendus tels qu'au plan, pour que « Réessayer »
+ *  ne relance qu'eux. */
 export async function runDownloads<T>(files: readonly DownloadFile[], deps: DownloadDeps<T>): Promise<DownloadRun> {
   let done = 0
   const failed: DownloadFile[] = []

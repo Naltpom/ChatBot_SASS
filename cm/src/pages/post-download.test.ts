@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import type { DownloadFile } from '../core/post-preview.ts'
-import { dispositionName, fallbackFile, runDownloads, savedName } from './post-download.ts'
+import { dispositionName, downloadMethod, fallbackFile, runDownloads, savedName, signedLinkOf } from './post-download.ts'
 
 const video: DownloadFile = { what: 'media', name: 'cm-7.mp4', mime: 'video/mp4' }
 const thumb: DownloadFile = { what: 'thumbnail', name: 'cm-7-miniature.jpg', mime: null }
@@ -65,4 +65,38 @@ test('runDownloads : la miniature introuvable est remplacée par son repli ; rep
   assert.deepEqual(await runDownloads([video, thumb], deps(true)), { done: 2, failed: [] })
   assert.deepEqual(saved, ['cm-7.mp4', 'cm-7-miniature.webp'])
   assert.deepEqual(await runDownloads([video, thumb], deps(false)), { done: 1, failed: [thumb] })
+})
+
+test('downloadMethod : vidéo et son par lien signé (fichier principal ou diapo), images et miniature par blob', () => {
+  assert.equal(downloadMethod(video), 'link')
+  assert.equal(downloadMethod({ what: 'media', name: 'cm-7.mp3', mime: 'audio/mpeg' }), 'link')
+  assert.equal(downloadMethod({ what: 'media', name: 'cm-7.bin', mime: null }), 'link')
+  assert.equal(downloadMethod({ what: 'media', name: 'cm-7.jpg', mime: 'image/jpeg' }), 'blob')
+  assert.equal(downloadMethod({ what: 'item', index: 2, name: 'cm-7-03.mp4', mime: 'video/mp4' }), 'link')
+  assert.equal(downloadMethod(slide(0)), 'blob')
+  assert.equal(downloadMethod({ what: 'item', index: 0, name: 'cm-7-01.jpg', mime: null }), 'blob')
+  assert.equal(downloadMethod(thumb), 'blob')
+  assert.equal(downloadMethod({ ...thumb, source: 'preview', mime: 'image/webp' }), 'blob')
+})
+
+test('signedLinkOf : kind=video pour le fichier principal, kind=item avec son index pour une diapo', () => {
+  assert.deepEqual(signedLinkOf(video), { kind: 'video' })
+  assert.deepEqual(signedLinkOf({ what: 'item', index: 3, name: 'cm-7-04.mp4', mime: 'video/mp4' }), { kind: 'item', index: 3 })
+})
+
+test('runDownloads : vidéo par lien (comptée au lancement) puis miniature par blob ; « Réessayer » ne relance que la ratée', async () => {
+  const launched: string[] = []
+  const deps = (thumbOk: boolean) => ({
+    fetch: async (f: DownloadFile) => {
+      if (downloadMethod(f) === 'link') return `lien:${f.name}`
+      if (!thumbOk) throw new Error('réseau')
+      return `blob:${f.name}`
+    },
+    save: (_f: DownloadFile, data: string) => { launched.push(data) },
+    onProgress: () => {},
+  })
+  const first = await runDownloads([video, thumb], deps(false))
+  assert.deepEqual(first, { done: 1, failed: [thumb] })
+  assert.deepEqual(await runDownloads(first.failed, deps(true)), { done: 1, failed: [] })
+  assert.deepEqual(launched, ['lien:cm-7.mp4', 'blob:cm-7-miniature.jpg'])
 })

@@ -254,7 +254,7 @@ function ManualBox({ item, common, busy, act, onClose, kind }: {
       {inbox
         ? <p className="small" style={{ margin: 0 }}>{t('La vidéo est dans vos brouillons TikTok,')} <b>{t('sans légende')}</b>{t(' : ouvrez l’app, collez la légende, publiez, puis revenez ici.')}</p>
         : item.status === 'MANUAL' && !notVideo
-        ? <p className="small" style={{ margin: 0 }}>{t('C’est l’heure : téléchargez la vidéo et la miniature (en haut de la fiche), copiez le texte, publiez dans {name}, puis revenez ici.', { name })}</p>
+        ? <p className="small" style={{ margin: 0 }}>{t('C’est l’heure : téléchargez la vidéo et la miniature (bouton Télécharger sous l’aperçu), copiez le texte, publiez dans {name}, puis revenez ici.', { name })}</p>
         : <p className="small" style={{ margin: 0 }}>{notVideo ? t('Copiez le texte, publiez vous-même dans {name}, puis revenez ici.', { name }) : t('Copiez le texte, publiez la vidéo vous-même dans {name}, puis revenez ici.', { name })}</p>}
       {texts.map(([k, v]) => (
         <div key={k} className="col" style={{ gap: 6 }}>

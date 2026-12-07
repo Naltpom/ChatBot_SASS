@@ -265,7 +265,6 @@ const EN: Record<string, string> = {
   'Vidéo trop volumineuse ({max} au plus).': 'Video too large ({max} max).',
   'Vie pratique et style': 'Howto & Style',
   'Visibilité': 'Visibility',
-  'Voir la vidéo sur la plateforme': 'View the video on the platform',
   'Voir moins': 'Show less',
   'Voir plus': 'Show more',
   'Voir sur {platform}': 'View on {platform}',

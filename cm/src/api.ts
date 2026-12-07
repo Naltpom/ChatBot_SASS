@@ -112,6 +112,9 @@ export interface Post {
 export const postMediaPath = (id: number) => `/api/cm/posts/${id}/video`
 export const postItemPath = (id: number, index: number) => `/api/cm/posts/${id}/items/${index}`
 export const postThumbnailPath = (id: number) => `/api/cm/posts/${id}/thumbnail`
+/** Lien signé (10 minutes) d'un fichier lourd : le navigateur l'écrit sur le disque en flux, sans le garder en mémoire. */
+export const postDownloadLink = (id: number, link: { kind: 'video' | 'item'; index?: number }) =>
+  send<{ url: string }>('POST', `/api/cm/posts/${id}/download-link?kind=${link.kind}${link.index != null ? `&index=${link.index}` : ''}`)
 /** Fichier lu en entier pour être enregistré ; `disposition` : en-tête Content-Disposition (nom proposé). */
 export async function fetchFile(path: string): Promise<{ blob: Blob; disposition: string | null }> {
   let res: Response

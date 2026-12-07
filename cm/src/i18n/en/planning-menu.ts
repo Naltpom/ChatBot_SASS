@@ -81,5 +81,7 @@ const EN: Record<string, string> = {
   'Suite du fil': 'Rest of the thread',
   'Sans texte': 'No text',
   'Autre format': 'Other format',
+  'C’est l’heure : téléchargez la vidéo et la miniature (bouton Télécharger sous l’aperçu), copiez le texte, publiez dans {name}, puis revenez ici.':
+    'It’s time: download the video and the thumbnail (Download button under the preview), copy the text, post it in {name}, then come back here.',
 }
 export default EN
