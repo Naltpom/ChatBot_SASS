@@ -1,6 +1,6 @@
 """Bus d'événements de cm (services/cm_events.py) : une ligne par changement d'état, écrite dans la transaction du
 changement. Tiroir recopié (personne XOR organisation), sujet `(subject_kind, subject_id)`, `dedup` unique quand il est
-donné. Sans clé étrangère : la table est un journal purgé au bout de 8 jours (cm_events.purge)."""
+donné. Sans clé étrangère : la table est un journal purgé selon la durée de garde de chaque clé (cm_events.purge)."""
 from sqlalchemy import BigInteger, Column, DateTime, Index, Integer, JSON, String
 
 from src.core.database import Base

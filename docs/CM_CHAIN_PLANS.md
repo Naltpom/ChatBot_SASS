@@ -58,3 +58,29 @@ L'exception d'une personne se pose par `cm_features.set_user(db, user_id, "brick
 
 `decide(feature, user, override, default, plan)` rend l'état détaillé (`on`, `source` = `user`, `default`, `plan` ou
 `auto`, `override`, `note`) ; `plan` est l'ensemble des clés du plan, None sans plan.
+
+## 3. Limites
+
+Code : `api/src/services/cm_chain_limits.py`. Les comptes se font en SQL à chaque décision, sans cache ni Redis ; une
+personne sans plan, ou dont le plan laisse la limite vide, n'a aucun compte ni verrou.
+
+| limite | compte | au-delà |
+|---|---|---|
+| `chain_rules` | règles du tiroir de la personne, actives ou non | création refusée (`POST /chain/rules` du site, de l'app et `POST /routine/automations`) : 403 `{code: "plan_limit", message, limit}` ; les règles déjà là au-delà du plafond restent, modifiables |
+| `chain_runs_month` | exécutions `running`, `waiting`, `succeeded`, `failed` de la personne (`owner_user_id`) depuis le début du mois civil de Paris, toutes règles, celles des règles supprimées comprises | exécution réservée `skipped`, raison `plan_limit` (journal « ignorée : plafond du plan »), par le tick comme par un webhook (`admit`) |
+| `clip_jobs_month` | réservations `clip.job.reserved` de la personne depuis le début du mois civil de Paris (gardées 40 jours) | étape `clip.job.start` `skipped plan_limit` avec le message, rien de créé ([CM_CHAIN_CLIP.md](CM_CHAIN_CLIP.md) §2) |
+
+Les exécutions `skipped` et `cancelled` ne comptent pas. Une règle seulement modifiée, activée ou réactivée n'est pas
+recomptée.
+
+Concurrence : les règles et les exécutions se comptent sous `pg_advisory_xact_lock(LOCK_CLASS « cPln », personne)`,
+pris juste avant le compte et gardé jusqu'au commit de la règle créée ou de l'exécution réservée, que l'appelant
+valide aussitôt, sans appel réseau entre les deux : deux réservations simultanées au plafond moins un n'en jouent
+qu'une. Les projets Clip Maker se comptent sous le verrou « cClp » de Clip Maker, avec ses plafonds du jour et de la
+semaine. Un compte qui échoue lève : rien n'est réservé.
+
+Suppression d'une règle : ses exécutions restent (`rule_id` vidé, ON DELETE SET NULL), celles qui attendaient passent
+`cancelled`, et elles comptent encore dans `chain_runs_month`. Une exécution sans règle n'est ni reprise, ni réveillée
+par un événement attendu, ni montrée par les routes (`GET /chain/runs/{id}` : 404) ; une exécution en cours au
+moment de la suppression finit `cancelled` si elle n'avait pas commencé, et le balayage des exécutions interrompues la
+passe `failed` sans toucher de règle.

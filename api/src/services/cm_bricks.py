@@ -109,6 +109,7 @@ class Reason(StrEnum):
     TIMEOUT = "timeout"
     DEPTH_MAX = "depth_max"
     HOURLY_CAP = "hourly_cap"
+    PLAN_LIMIT = "plan_limit"
     OWN_COMMENT = "own_comment"
     ALREADY_REPLIED = "already_replied"
     REPLY_BLOCKED_BY_FLAG = "reply_blocked_by_flag"

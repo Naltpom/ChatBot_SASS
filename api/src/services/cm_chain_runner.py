@@ -374,9 +374,9 @@ async def _definition(db, rule: CmChainRule, version: int) -> dict:
 
 async def _prepare(db, run: CmChainRun, catalog: Bricks, opened_of: OpenedOf, fresh: bool,
                    deadline: Optional[float]):
-    """(règle, définition, contexte, briques ouvertes) ; None si l'exécution vient d'être close (règle arrêtée,
-    brique manquante, accès retiré)."""
-    rule = await db.get(CmChainRule, run.rule_id, populate_existing=True)
+    """(règle, définition, contexte, briques ouvertes) ; None si l'exécution vient d'être close (règle arrêtée ou
+    supprimée, brique manquante, accès retiré)."""
+    rule = await db.get(CmChainRule, run.rule_id, populate_existing=True) if run.rule_id is not None else None
     if rule is None or not rule.enabled or rule.status != "active":
         await _finish(db, run, "cancelled", None)
         return None

@@ -77,9 +77,9 @@ Toutes les fonctions d'exécution sont des coroutines.
   `no_target`, `not_draft`, `nothing_to_schedule`, `schedule_passed`, `not_failed`, `already_retried`,
   `no_free_slot`, `storage_required`, `options_missing`, `options_refused`, `cannot_publish`, `target_refused`,
   `invalid`, `unknown_reference`, `brick_cut`, `brick_missing`, `brick_outdated`, `quota`, `timeout`, `depth_max`,
-  `hourly_cap`, et celles de Community ([CM_CHAIN_COMMUNITY.md](CM_CHAIN_COMMUNITY.md) §3), chacune avec son texte dans
-  `REASON_TEXT` (`shared/cm-core/chain.ts`). `reason` reste un texte libre (code d'erreur de la plateforme, message de
-  l'adaptateur, que `reasonLabel` affiche en entier).
+  `hourly_cap`, `plan_limit`, et celles de Community ([CM_CHAIN_COMMUNITY.md](CM_CHAIN_COMMUNITY.md) §3), chacune avec
+  son texte dans `REASON_TEXT` (`shared/cm-core/chain.ts`). `reason` reste un texte libre (code d'erreur de la
+  plateforme, message de l'adaptateur, que `reasonLabel` affiche en entier).
 - `event` : `Emitted(key, drawer, subject=None, data={}, dedup=None)`, mêmes champs que `cm_events.emit` ;
   `Emitted.from_row(row)` le tire d'une ligne `cm_events`.
 - **Tiroir** : chaque `evaluate` de déclencheur commence par `cm_bricks.in_drawer(ctx.tenant, event)` (même
@@ -326,16 +326,16 @@ Code : `cm_chain_engine.py` (tick, appelé chaque minute par `cm_jobs.tick`), `c
 - Une exécution par (règle, `event:<id>`) : réservée par `INSERT … ON CONFLICT DO NOTHING`. Une reprise est réservée
   par `UPDATE … WHERE status = 'waiting'`. Deux ticks ou deux workers ne jouent jamais deux fois la même chose.
 - `HOURLY_CAP` (60) exécutions jouées (`running`, `waiting`, `succeeded`, `failed`) par heure et par règle ; les
-  exécutions `skipped` (conditions non remplies…) ne comptent pas ; au-delà : `skipped`, `hourly_cap`.
+  exécutions `skipped` (conditions non remplies…) ne comptent pas ; au-delà : `skipped`, `hourly_cap`. Plafonds du
+  plan (règles, exécutions et projets Clip Maker du mois) : `plan_limit` ([CM_CHAIN_PLANS.md](CM_CHAIN_PLANS.md) §3).
 - Anti-boucle : un événement sur un objet produit par une règle (`cm_chain_produced`) ne la redéclenche pas ;
   profondeur = celle de l'exécution qui a produit l'objet + 1, refusée à `MAX_DEPTH` (3) : `depth_max`. Les objets
   produits par une action `publish` sont commités dès son retour, même si la suite échoue ou est annulée.
-- `MAX_FAILURES` (5) échecs de suite : règle `stopped`, une notification ; une réussite remet le compte à zéro.
+- `MAX_FAILURES` (5) échecs de suite, `internal` compris : règle `stopped`, une notification ; une réussite remet à zéro.
 - Brique manquante ou changée sans `migrate` (y compris dans les sous-étapes) : règle `blocked`, une notification
   par blocage ; « Réactiver » seulement quand toutes ses briques sont revenues.
 - Déclencheur coupé pour la personne : rien ne part, `muted_count` compte les événements. Action coupée : étape
   `skipped`, `brick_cut`, la suite n'est pas jouée.
-- `MAX_FAILURES` compte aussi les exécutions interrompues (`internal`).
 - Droits relus à chaque exécution et à chaque reprise : tiroir (`cm_tenant`), admin de CM et droit `app_chain` de la
   personne de la règle. Tiroir perdu : `access_removed`. Personne qui n'a plus Chain Maker : aucun déclenchement, et
   une exécution en attente reprend en `skipped`, `access_removed`.
@@ -345,7 +345,7 @@ Code : `cm_chain_engine.py` (tick, appelé chaque minute par `cm_jobs.tick`), `c
 | | statuts |
 |---|---|
 | règle | `active`, `paused`, `blocked`, `stopped` |
-| exécution | `running`, `waiting`, `succeeded`, `failed`, `skipped`, `cancelled` (règle désactivée ou arrêtée avant de jouer ou de reprendre) |
+| exécution | `running`, `waiting`, `succeeded`, `failed`, `skipped`, `cancelled` (règle désactivée, arrêtée ou supprimée avant de jouer ou de reprendre) |
 | étape | `ok`, `skipped`, `failed`, `waiting` |
 
 La raison d'une exécution est dans `error`, celle d'une étape dans `reason_code` : un code de `Reason`, plus
@@ -472,7 +472,7 @@ automatisation ou d'une exécution. Les dates des réponses (`created_at`, `star
 | `POST /chain/rules` | `{title, definition, enabled?}` | 201, `Rule` |
 | `GET /chain/rules/{id}` | — | `Rule` |
 | `PATCH /chain/rules/{id}` | `{title?, definition?}` | `Rule` ; une définition changée passe à la version suivante |
-| `DELETE /chain/rules/{id}` | — | `{ok: true}` |
+| `DELETE /chain/rules/{id}` | — | `{ok: true}` ; ses exécutions restent, sans règle (hors des routes), celles en attente passent `cancelled` |
 | `POST /chain/rules/{id}/enabled` | `{enabled}` | `Rule` ; activer vérifie la définition |
 | `POST /chain/rules/{id}/reactivate` | — | `Rule` ; seulement si toutes ses briques sont revenues |
 | `POST /chain/rules/{id}/trial` | — | `Trial` (essai sur 7 jours) |
