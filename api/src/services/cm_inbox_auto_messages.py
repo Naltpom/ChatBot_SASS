@@ -1,4 +1,7 @@
-"""Message privé envoyé par une automatisation de Chain Maker : gardes, réservation, un seul envoi.
+"""Message privé et commentaire d'appel envoyés par une automatisation de Chain Maker : gardes, réservation, un seul
+envoi.
+
+Message privé (`send_dm`).
 
 Contrôles dans l'ordre, le premier qui refuse donne le résultat (`cm_inbox_actions.AutoResult`) :
 1. droits : edit du tiroir et du compte, compte visible et non révoqué -> skipped access_removed ;
@@ -18,20 +21,42 @@ Contrôles dans l'ordre, le premier qui refuse donne le résultat (`cm_inbox_act
    skipped already_replied), puis un seul envoi. Refus certain d'Instagram : réservation
    retirée ; issue incertaine : gardée, jamais de nouvel essai.
 
-Aucune transaction ne reste ouverte pendant un appel à Instagram. L'essai (`dm_refusal`) s'arrête au contrôle 5 :
-rien n'est écrit, rien n'est appelé, la limite de débit n'est pas consommée.
-"""
-from datetime import datetime, timedelta, timezone
-from typing import Optional, Union
+L'essai (`dm_refusal`) s'arrête au contrôle 5 : rien n'est écrit, rien n'est appelé, la limite de débit n'est pas
+consommée.
 
+Commentaire d'appel sous une publication Instagram (`call_comment`), un seul par cible toutes règles confondues :
+1. droits -> skipped access_removed ;
+2. compte en mode routine -> skipped not_supported ;
+3. permission « commentaires » absente ou compte à reconnecter -> skipped platform_refused:permission_pending ;
+4. réservation `content.target.call_comment` de la cible (dedup `target:<id>:call_comment`), ou commentaire de premier
+   niveau du compte déjà enregistré sous le média -> skipped already_present. La route `/inbox/media/comment` ne prend
+   ni ce verrou ni cette réservation : un commentaire qu'elle poste pendant ou après ce contrôle n'est pas vu, et elle
+   peut commenter après l'automatisation ;
+5. limite de débit `reply_limiter` -> skipped quota ;
+6. sous verrou consultatif sur la cible : 4 relu, réservation écrite (jamais le texte) et validée, relue à son run_id,
+   puis un seul appel. Refus certain : réservation retirée ; issue incertaine : gardée, jamais de nouvel essai ;
+   épinglage refusé : ok, `pinned` faux. L'essai (`call_comment_refusal`) s'arrête au contrôle 4.
+
+`run_id` est attendu des deux envois (id de l'exécution). Avec None, l'unicité reste tenue par le verrou pris avant la
+relecture.
+Aucune transaction ne reste ouverte pendant un appel à Instagram.
+"""
+import logging
+from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
+from typing import Callable, Optional, Union
+
+import httpx
 from fastapi import HTTPException
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.time import utcnow
+from src.models.cm import CmComment
 from src.models.cm_events import CmEvent
 from src.services import cm_access
 from src.services import cm_events
+from src.services import cm_flags
 from src.services import cm_inbox as inbox
 from src.services import cm_inbox_actions as actions
 from src.services import cm_inbox_messages as messages
@@ -43,6 +68,7 @@ from src.services.cm_tenant import Tenant
 from src.services.platforms import instagram as ig_platform
 
 AutoResult = actions.AutoResult
+logger = logging.getLogger(__name__)
 
 PLATFORM = "instagram"
 SENT = "community.dm.sent"
@@ -57,6 +83,13 @@ ALREADY_SENT = "Message privé déjà envoyé à cette personne par cette automa
 ANSWERED = "Le compte a déjà écrit à cette personne après son dernier message."
 NO_RECIPIENT = "Destinataire du message introuvable."
 NO_MESSAGE_ID = "Instagram n'a pas rendu l'identifiant du message : il a pu partir."
+
+CALL_COMMENT = "content.target.call_comment"
+# Plus long commentaire accepté (celui de la route du commentaire d'appel, et d'Instagram).
+MAX_COMMENT = 2200
+CALL_LOCK_CLASS = 0x63436D74   # pg_advisory_xact_lock(classe, hashtext(dedup de la cible)) : « cCmt »
+ALREADY_COMMENTED = "Commentaire d'appel déjà posté sous cette publication."
+NO_MEDIA = "Publication Instagram introuvable."
 
 Received = Union[datetime, str, None]
 
@@ -85,13 +118,18 @@ async def _reserved(db: AsyncSession, rule_id: int, account_id: int, recipient_i
     return (await db.execute(stmt.limit(1))).first() is not None
 
 
-async def _lock(db: AsyncSession, rule_id: int, account_id: int, recipient_id: str) -> None:
-    key = f"{rule_id}:{PLATFORM}:{account_id}:{recipient_id}"
-    await db.execute(select(func.pg_advisory_xact_lock(LOCK_CLASS, func.hashtext(key))))
+def _dm_key(rule_id: int, account_id: int, recipient_id: str) -> str:
+    return f"{rule_id}:{PLATFORM}:{account_id}:{recipient_id}"
 
 
-async def _account(db: AsyncSession, tenant: Tenant, account_id: int) -> tuple[object, Optional[AutoResult]]:
-    """(compte, refus) : contrôles 1 à 3, gardes des routes de messages traduites."""
+async def _lock(db: AsyncSession, cls: int, key: str) -> None:
+    await db.execute(select(func.pg_advisory_xact_lock(cls, func.hashtext(key))))
+
+
+async def _account(db: AsyncSession, tenant: Tenant, account_id: int, routine: str = "routine_dm",
+                   check: Optional[Callable] = None) -> tuple[object, Optional[AutoResult]]:
+    """(compte, refus) : contrôles 1 à 3, gardes des routes de messages traduites. `routine` : code PENDING du mode
+    routine ; `check` : permission du compte, par défaut celle des messages (`dm_check`)."""
     try:
         cm_access.require(tenant, "edit")
         acc = await messages.account(db, tenant, account_id, PLATFORM)
@@ -99,9 +137,9 @@ async def _account(db: AsyncSession, tenant: Tenant, account_id: int) -> tuple[o
     except HTTPException:
         return None, AutoResult("skipped", R.ACCESS_REMOVED)
     if inbox.capabilities(PLATFORM, acc)["source"] != "api":
-        return acc, AutoResult("skipped", R.NOT_SUPPORTED, inbox.PENDING["routine_dm"])
+        return acc, AutoResult("skipped", R.NOT_SUPPORTED, inbox.PENDING[routine])
     try:
-        platforms.get(PLATFORM).dm_check(acc)
+        (check or platforms.get(PLATFORM).dm_check)(acc)
     except HTTPException as e:
         message = e.detail.get("message") if isinstance(e.detail, dict) else str(e.detail)
         return acc, AutoResult("skipped", PERMISSION_PENDING, message)
@@ -157,10 +195,9 @@ async def _conversation(db: AsyncSession, acc, recipient_id: str,
     return None
 
 
-async def _withdraw(db: AsyncSession, dedup: str, rule_id: int, acc, recipient_id: str,
-                    run_id: Optional[int]) -> None:
-    """Retire la réservation `dedup` de cette exécution, sous le même verrou que sa pose, et valide."""
-    await _lock(db, rule_id, acc.id, recipient_id)
+async def _withdraw(db: AsyncSession, dedup: str, run_id: Optional[int], cls: int, key: str) -> None:
+    """Retire la réservation `dedup` de cette exécution, sous le verrou (`cls`, `key`) de sa pose, et valide."""
+    await _lock(db, cls, key)
     data = (await db.execute(select(CmEvent.data).where(CmEvent.dedup == dedup))).scalar_one_or_none()
     if data is not None and data.get("run_id") == run_id:
         await cm_events.withdraw(db, dedup)
@@ -171,7 +208,7 @@ async def _send(db: AsyncSession, acc, recipient_id: str, text: str, rule_id: in
                 run_id: Optional[int]) -> AutoResult:
     """Contrôle 8 : réservation relue puis posée et validée sous verrou, relue à son run_id, puis un seul envoi."""
     now = utcnow()
-    await _lock(db, rule_id, acc.id, recipient_id)
+    await _lock(db, LOCK_CLASS, _dm_key(rule_id, acc.id, recipient_id))
     if await _reserved(db, rule_id, acc.id, recipient_id, now):
         await db.commit()
         return AutoResult("skipped", R.ALREADY_REPLIED, ALREADY_SENT)
@@ -192,7 +229,7 @@ async def _send(db: AsyncSession, acc, recipient_id: str, text: str, rule_id: in
         uncertain, code, message = actions.platform_error(e)
         if uncertain:
             return AutoResult("failed", R.SEND_UNCERTAIN, message, called=True)
-        await _withdraw(db, dedup, rule_id, acc, recipient_id, run_id)
+        await _withdraw(db, dedup, run_id, LOCK_CLASS, _dm_key(rule_id, acc.id, recipient_id))
         if isinstance(e, ig.InstagramError):
             # Message des routes : explication « demande de message », sauf pour les codes qu'elle n'explique pas.
             message = ig_platform.send_error(e).detail["message"]
@@ -208,7 +245,8 @@ async def send_dm(db: AsyncSession, tenant: Tenant, account_id: int, recipient_i
     `account_id`, au nom de l'automatisation `rule_id` (exécution `run_id`), au plus une fois par règle, personne et
     compte sur 24 h. `at` : heure du message reçu de la personne (ISO 8601 ou datetime), None si inconnue (la
     fenêtre de 24 h est alors lue dans la conversation seulement). Texte vide ou de plus de MAX_TEXT caractères :
-    failed invalid. `called` : l'envoi a été tenté. Chaque sortie valide : aucune transaction ne reste ouverte."""
+    failed invalid. `called` : l'envoi a été tenté. Chaque sortie valide : aucune transaction ne reste ouverte.
+    `run_id` attendu (voir l'en-tête du module)."""
     text = (text or "").strip()
     if not text or len(text) > MAX_TEXT:
         await db.commit()
@@ -229,3 +267,119 @@ async def send_dm(db: AsyncSession, tenant: Tenant, account_id: int, recipient_i
         await db.commit()
         return refused
     return await _send(db, acc, recipient_id, text, rule_id, run_id)
+
+
+@dataclass(frozen=True)
+class CallComment:
+    """Résultat de `call_comment` : `result` comme celui de `send_dm` (épinglage refusé : ok avec le message de
+    l'adaptateur) ; commentaire posté (ok seulement) : `comment_id` (CmComment, écrit par le compte, statut ignored)
+    et `pinned`."""
+    result: AutoResult
+    comment_id: Optional[int] = None
+    pinned: bool = False
+
+
+def _call_dedup(target_id: int) -> str:
+    return f"target:{target_id}:call_comment"
+
+
+async def _call_present(db: AsyncSession, acc, target_id: int, media_id: str) -> bool:
+    """Contrôle 4 : réservation de la cible, ou commentaire de premier niveau du compte enregistré sous le média."""
+    if (await db.execute(select(CmEvent.id).where(CmEvent.dedup == _call_dedup(target_id)))).first() is not None:
+        return True
+    names = {acc.username.lstrip("@").lower()} if acc.username else set()
+    own = cm_flags.own_sql({PLATFORM: (ig_platform.own_ids(acc), names)})
+    stmt = select(CmComment.id).where(CmComment.platform == PLATFORM, CmComment.account_id == acc.id,
+                                      CmComment.media_id == media_id, own,
+                                      or_(CmComment.parent_external_id.is_(None), CmComment.parent_external_id == ""))
+    return (await db.execute(stmt.limit(1))).first() is not None
+
+
+async def _call_checks(db: AsyncSession, tenant: Tenant, account_id: int, target_id: int,
+                       media_id: str) -> tuple[object, Optional[AutoResult]]:
+    """(compte, refus) : contrôles 1 à 4, sans écriture ni appel externe."""
+    if not media_id:
+        return None, AutoResult("skipped", R.NOT_FOUND, NO_MEDIA)
+    acc, refused = await _account(db, tenant, account_id, "routine_api", messages.check_media_comment)
+    if refused is not None:
+        return acc, refused
+    if await _call_present(db, acc, target_id, media_id):
+        return acc, AutoResult("skipped", R.ALREADY_PRESENT, ALREADY_COMMENTED)
+    return acc, None
+
+
+async def call_comment_refusal(db: AsyncSession, tenant: Tenant, account_id: int, target_id: int,
+                               media_id: Optional[str]) -> Optional[AutoResult]:
+    """Refus de `call_comment` pour l'essai (contrôles 1 à 4), None si rien ne refuse avant la limite de débit.
+    N'écrit rien, n'appelle pas Instagram, ne consomme pas `reply_limiter`."""
+    _acc, refused = await _call_checks(db, tenant, account_id, target_id, str(media_id or ""))
+    return refused
+
+
+def _call_error(e: Exception) -> tuple[bool, str, str]:
+    """`actions.platform_error`, même classement, sans la trace d'une erreur inattendue : son message peut porter le
+    texte du commentaire (paramètres d'une requête SQL qui échoue après le POST)."""
+    known = tuple(c for a in platforms.INBOX for c in (a.error_class, a.reconnect_class))
+    if isinstance(e, known + (httpx.TransportError, TimeoutError)):
+        return actions.platform_error(e)
+    logger.error("call_comment : erreur inattendue pendant l'appel à Instagram (%s)", type(e).__name__)
+    return True, "error", type(e).__name__
+
+
+async def _post(db: AsyncSession, acc, target_id: int, media_id: str, text: str, pin: bool, rule_id: int,
+                run_id: Optional[int]) -> CallComment:
+    """Contrôle 6 : contrôle 4 relu et réservation posée et validée sous verrou, relue à son run_id, puis un seul
+    appel."""
+    dedup = _call_dedup(target_id)
+    await _lock(db, CALL_LOCK_CLASS, dedup)
+    if await _call_present(db, acc, target_id, media_id):
+        await db.commit()
+        return CallComment(AutoResult("skipped", R.ALREADY_PRESENT, ALREADY_COMMENTED))
+    await cm_events.emit(db, CALL_COMMENT, drawer=acc, subject=("target", target_id), dedup=dedup,
+                         data={"platform": PLATFORM, "account_id": acc.id, "media_id": media_id, "rule_id": rule_id,
+                               "run_id": run_id})
+    await db.commit()
+    data = (await db.execute(select(CmEvent.data).where(CmEvent.dedup == dedup))).scalar_one_or_none()
+    await db.commit()
+    if data is None or data.get("run_id") != run_id:
+        return CallComment(AutoResult("skipped", R.ALREADY_PRESENT, ALREADY_COMMENTED))
+    try:
+        got = await platforms.get(PLATFORM).media_comment_raw(db, acc, media_id, text, pin)
+    except Exception as e:  # noqa: BLE001 - toute erreur de l'appel est classée, jamais rejouée
+        uncertain, code, message = _call_error(e)
+        if not uncertain:
+            await _withdraw(db, dedup, run_id, CALL_LOCK_CLASS, dedup)
+            return CallComment(AutoResult("failed", f"{R.PLATFORM_REFUSED}:{code}", message, called=True))
+        try:
+            await db.commit()
+        except Exception as err:  # noqa: BLE001 - la réservation validée avant l'appel reste : jamais de nouvel essai
+            # Sans trace : le message (PendingRollbackError compris) peut reprendre les paramètres de la requête.
+            logger.error("call_comment : validation impossible après un commentaire incertain (%s)", type(err).__name__)
+            await db.rollback()
+        return CallComment(AutoResult("failed", R.SEND_UNCERTAIN, message, called=True))
+    return CallComment(AutoResult("ok", message=got["message"], called=True), got["comment_id"], bool(got["pinned"]))
+
+
+async def call_comment(db: AsyncSession, tenant: Tenant, account_id: int, target_id: int, media_id: Optional[str],
+                       text: Optional[str], *, pin: bool, rule_id: int, run_id: Optional[int]) -> CallComment:
+    """Commentaire de premier niveau `text` du compte Instagram `account_id` sous sa publication `media_id`
+    (`external_id` de la cible `target_id`, relue par l'appelant), épinglé si `pin` et si Instagram l'accepte, au nom
+    de l'automatisation `rule_id` (exécution `run_id`, attendu), au plus une fois par cible. Texte vide ou de plus de
+    MAX_COMMENT caractères : failed invalid ; `media_id` vide : skipped not_found. Chaque sortie valide : aucune
+    transaction ne reste ouverte."""
+    text = (text or "").strip()
+    if not text or len(text) > MAX_COMMENT:
+        await db.commit()
+        return CallComment(AutoResult("failed", R.INVALID, "Écrivez le commentaire." if not text
+                                      else f"Commentaire trop long : {MAX_COMMENT} caractères au plus."))
+    media_id = str(media_id or "")
+    acc, refused = await _call_checks(db, tenant, account_id, target_id, media_id)
+    if refused is None:
+        try:
+            await messages.check_rate(tenant, messages.TOO_MANY_REPLIES)
+        except HTTPException:
+            refused = AutoResult("skipped", R.QUOTA, messages.TOO_MANY_REPLIES)
+    await db.commit()
+    if refused is not None:
+        return CallComment(refused)
+    return await _post(db, acc, target_id, media_id, text, pin, rule_id, run_id)
