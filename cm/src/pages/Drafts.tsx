@@ -134,8 +134,7 @@ function DraftVideoThumb({ id, onFailed }: { id: number; onFailed: (failed: bool
         <span className="pub-play" aria-hidden="true" style={{ position: 'relative' }}><svg width="16" height="16" viewBox="0 0 24 24" fill="#fff"><path d="M8 5v14l11-7z" /></svg></span>
       </button>
       {playing && createPortal(
-        <dialog ref={dlg} className="vfull" aria-label={t('Vidéo')} onCancel={e => { e.preventDefault(); closePlayer() }}
-                style={{ maxWidth: 'none', maxHeight: 'none', width: '100%', height: '100%', margin: 0, padding: 0, border: 0 }}>
+        <dialog ref={dlg} className="vfull" aria-label={t('Vidéo')} onCancel={e => { e.preventDefault(); closePlayer() }}>
           <video src={`/api/cm/posts/${id}/video`} controls autoPlay playsInline onError={() => { onFailed(true); closePlayer() }} />
           <button type="button" className="vfull-x" aria-label={t('Fermer')} onClick={closePlayer} ref={closeBtn}><Icon name="close" size={22} /></button>
         </dialog>, document.body)}

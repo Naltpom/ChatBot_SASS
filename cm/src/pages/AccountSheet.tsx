@@ -40,9 +40,8 @@ export function AccountSheet({ a, groups, busy, onClose, onReconnect, onChanged 
 }) {
   const { me, config, setAccount, reloadGroups } = useSession()
   const nav = useNavigate()
+  const dlg = useRef<HTMLDialogElement>(null)
   const box = useRef<HTMLDivElement>(null)
-  const close = useRef(onClose)
-  useLayoutEffect(() => { close.current = onClose })
   const [err, setErr] = useState('')
   const [working, setWorking] = useState<string | null>(null)
   const [owner, setOwner] = useState(false)
@@ -66,15 +65,13 @@ export function AccountSheet({ a, groups, busy, onClose, onReconnect, onChanged 
   const mine = gone ? groups.filter(g => a.groups?.includes(g.id))
     : groups.filter(g => g.accounts.some(x => x.platform === a.platform && x.id === a.id))
 
-  // Ouverture : focus dans le panneau, Échap ferme (sauf si une fenêtre est ouverte par-dessus), page figée dessous.
-  useEffect(() => {
+  useLayoutEffect(() => {
     const prev = document.activeElement as HTMLElement | null
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !document.querySelector('.sheet-back')) close.current() }
-    document.addEventListener('keydown', onKey)
-    const overflow = document.body.style.overflow
-    document.body.style.overflow = 'hidden'
+    const d = dlg.current
+    if (d && !d.open) d.showModal()
     box.current?.focus()
-    return () => { document.removeEventListener('keydown', onKey); document.body.style.overflow = overflow; prev?.focus?.() }
+    // Fermer d'abord : tant qu'elle est modale, l'élément d'origine est inerte et ne peut pas reprendre le focus.
+    return () => { d?.close(); prev?.focus?.() }
   }, [])
 
   const run = async (id: string, fn: () => Promise<unknown>, ok: string, gone = false) => {
@@ -104,8 +101,10 @@ export function AccountSheet({ a, groups, busy, onClose, onReconnect, onChanged 
     { label: a.platform === 'podcast' ? t('Épisodes') : t('Vidéos'), value: stats.videos, delta: null },
   ] : []).filter(k => k.value != null)
   return createPortal(
-    <div className="acc-panel-back" role="presentation" onClick={onClose}>
-      <div className="acc-panel" role="dialog" aria-modal="true" aria-labelledby="acc-panel-title" ref={box} tabIndex={-1} onClick={e => e.stopPropagation()}>
+    // Le cancel d'une feuille ouverte par-dessus remonte jusqu'ici par l'arbre React : seul le sien ferme la fiche.
+    <dialog ref={dlg} className="acc-panel-back" aria-labelledby="acc-panel-title" onClick={onClose}
+            onCancel={e => { if (e.target === e.currentTarget) { e.preventDefault(); onClose() } }}>
+      <div className="acc-panel" ref={box} tabIndex={-1} onClick={e => e.stopPropagation()}>
         <div className="acc-panel-head">
           <Avatar src={a.avatar_url} name={name} platform={a.platform} />
           <div className="col grow" style={{ gap: 0, minWidth: 0 }}>
@@ -226,7 +225,7 @@ export function AccountSheet({ a, groups, busy, onClose, onReconnect, onChanged 
                             onDone={text => { setOwner(false); onChanged({ kind: 'ok', text }) }} />
         )}
       </div>
-    </div>,
+    </dialog>,
     document.body,
   )
 }
