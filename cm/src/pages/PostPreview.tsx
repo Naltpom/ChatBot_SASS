@@ -55,7 +55,7 @@ function VideoPreview({ post, title, ratio, stream, thumbnail, onMeasure, onThum
       ) : (
         <button type="button" className="pv-cover" disabled={!stream} onClick={() => setPlaying(true)}
                 aria-label={stream ? t('Lire la vidéo') : title}>
-          {poster.src && <img src={poster.src} alt=""
+          {poster.src && <img src={poster.src} alt="" fetchPriority="high"
             onLoad={e => { if (poster.first) onThumbnail?.(true); const s = sizeOf(e.currentTarget.naturalWidth, e.currentTarget.naturalHeight); if (s) onMeasure(s) }}
             onError={() => { if (poster.first) onThumbnail?.(false); poster.fail() }} />}
           {stream ? <span className="pv-play" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z" /></svg></span> : <Missing post={post} />}
@@ -79,7 +79,7 @@ function ImagePreview({ post, title, ratio, onMeasure, onOpen }: MediaProps & { 
     <Frame ratio={ratio}>
       <button type="button" className="pv-cover" aria-label={t('Voir l’image en grand')}
               onClick={() => onOpen([{ src: img.src, mime: 'image/jpeg', alt: title }], 0)}>
-        <img src={img.src} alt={title} className="pv-contain"
+        <img src={img.src} alt={title} className="pv-contain" fetchPriority="high"
              onLoad={e => { const s = sizeOf(e.currentTarget.naturalWidth, e.currentTarget.naturalHeight); if (s) onMeasure(s) }} onError={img.fail} />
       </button>
       {!has && <Missing post={post} />}
@@ -99,14 +99,14 @@ function CarouselPreview({ post, title, ratio, onMeasure, onOpen }: MediaProps &
     switch (view.look) {
       case 'missing': return <p className="pv-missing">{t('Fichier plus disponible')}</p>
       case 'still': return <>
-        <img src={view.src} alt="" className="pv-contain" />
+        <img src={view.src} alt="" className="pv-contain" fetchPriority="high" />
         {view.lost && <p className="pv-missing pv-badge">{t('Fichier plus disponible')}</p>}
       </>
       case 'video-icon': return <span className="pv-audio-icon" aria-hidden="true"><Icon name="video" size={40} /></span>
       case 'video': return <video src={s.src ?? undefined} controls playsInline preload="metadata" aria-label={label} />
       case 'image': return (
         <button type="button" className="pv-cover" aria-label={t('Voir la diapo {k} sur {n} en grand', { k: i + 1, n: slides.length })} onClick={() => onOpen(slides, i)}>
-          <img src={s.src ?? undefined} alt="" className="pv-contain" loading={i > 1 ? 'lazy' : undefined}
+          <img src={s.src ?? undefined} alt="" className="pv-contain" loading={i > 1 ? 'lazy' : undefined} fetchPriority={i === 0 ? 'high' : 'low'}
                onLoad={e => { const z = i === 0 && sizeOf(e.currentTarget.naturalWidth, e.currentTarget.naturalHeight); if (z) onMeasure(z) }} />
         </button>
       )
@@ -134,7 +134,7 @@ function AudioPreview({ post, title, ratio }: { post: Post; title: string; ratio
   return (
     <div className="pv-audio">
       <Frame ratio={cover.src ? ratio : 1} className="pv-audio-cover">
-        {cover.src ? <img src={cover.src} alt="" className="pv-contain" onError={cover.fail} /> : <span className="pv-audio-icon" aria-hidden="true"><Icon name="mic" size={40} /></span>}
+        {cover.src ? <img src={cover.src} alt="" className="pv-contain" fetchPriority="high" onError={cover.fail} /> : <span className="pv-audio-icon" aria-hidden="true"><Icon name="mic" size={40} /></span>}
       </Frame>
       {has ? <audio src={postMediaPath(post.id)} controls preload="metadata" aria-label={title} /> : <Missing post={post} />}
     </div>
