@@ -4,7 +4,7 @@ const EN: Record<string, string> = {
   'Chapote CM · Publie tes vidéos partout, sans tout refaire à la main': 'Chapote CM · Post your videos everywhere without redoing it all by hand',
 
   // Problème
-  'tu postes encore à la main sur {n} réseaux ?': 'still posting by hand on {n} networks?',
+  'tu postes encore à la main sur {n} réseaux ?': 'still posting by hand on {n} networks?',
   'Une vidéo, {n} applis à ouvrir, la même légende recopiée {n} fois.': 'One video, {n} apps to open, the same caption pasted {n} times.',
   'Vidéo à réimporter': 'Video to upload again',
   'Titre et miniature à refaire': 'Title and thumbnail to redo',
@@ -13,7 +13,7 @@ const EN: Record<string, string> = {
   'Reel à republier': 'Reel to post again',
 
   // Promesse
-  'Publier partout': 'Post everywhere',
+  'Publier partout': 'Send it everywhere',
 
   // Produit
   'Toutes tes apps, sous un seul compte.': 'All your apps, under one account.',
@@ -34,6 +34,28 @@ const EN: Record<string, string> = {
   'Quand une vidéo décolle, Chain Maker te prévient.': 'When a video takes off, Chain Maker lets you know.',
   'C’est quoi le morceau à la fin ?': 'What’s the track at the end?',
   'Tu publies la suite quand ?': 'When are you posting part two?',
-  'Merci ! Le titre est dans la description.': 'Thanks! The title is in the description.',
+  'Merci ! Le titre est en description.': 'Thanks! It’s in the description.',
+  'Live du dimanche': 'Sunday live',
+  '{n} clips': '{n} clips',
+  'Nouvelle sélection': 'New selection',
+  'Le réglage oublié': 'The forgotten setting',
+  'La question du live': 'The question from the live',
+  'Avant, après': 'Before, after',
+  'Vidéo qui décolle': 'Video taking off',
+  'Ta vidéo décolle': 'Your video is taking off',
+  '{n} vues en {h} h': '{n} views within {h} h',
+  'partages ≥ {n}': 'shares ≥ {n}',
+  'Me prévenir': 'Notify me',
+  '« {titre} » a {n} vues dans ses 24 premières heures.': '“{titre}” has {n} views in its first 24 hours.',
+
+  // Bénéfice
+  '{n} seul planning': '{n} schedule',
+  '{n} copier-coller': '{n} copy-paste',
+  'Moins d’onglets.': 'Fewer tabs.',
+  'Plus de vidéos.': 'More videos.',
+
+  // Fin
+  'Programme ta prochaine vidéo.': 'Schedule your next video.',
+  'Essayer Chapote CM': 'Try Chapote CM',
 }
 export default EN

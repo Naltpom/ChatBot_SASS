@@ -2,6 +2,7 @@ import { PlatformLogo } from '../../components/PlatformLogo'
 import type { Reseau } from '../../core/fonctionnalites.ts'
 import { locale, t } from '../../i18n'
 import { libelleProgramme, type EtatDemo } from './fonctions-logic.ts'
+import './demo-planning.css'
 
 const JOURS = Array.from({ length: 7 }, (_, i) => new Date(2026, 11, 7 + i))
 const JEUDI = 3
@@ -36,7 +37,6 @@ function Coche() {
   )
 }
 
-/** Vue Semaine du planning : une vidéo glissée sur jeudi, puis le message « Programmée » avec son jour et son heure. */
 export default function DemoPlanning({ etat }: { etat: EtatDemo }) {
   const langue = locale()
   return (
@@ -48,7 +48,10 @@ export default function DemoPlanning({ etat }: { etat: EtatDemo }) {
       <div className="ta-fn-semaine">
         {JOURS.map((d, i) => (
           <div key={d.getDate()} className={i === JEUDI ? 'ta-fn-jour ta-fn-cible' : 'ta-fn-jour'}>
-            <span className="ta-fn-jour-h">{d.toLocaleDateString(langue, { weekday: 'short', day: 'numeric' })}</span>
+            <span className="ta-fn-jour-h">
+              <span>{d.toLocaleDateString(langue, { weekday: 'short' })}</span>
+              <b>{d.toLocaleDateString(langue, { day: 'numeric' })}</b>
+            </span>
             {DEJA[i] && <Carte reseaux={DEJA[i]} />}
             {i === JEUDI && (
               <span className="ta-fn-glisse">

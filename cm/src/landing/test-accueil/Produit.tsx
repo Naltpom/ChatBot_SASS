@@ -7,7 +7,7 @@ import './produit.css'
 
 const OUVERTE: AppId = 'content'
 
-/** Menu « Tes apps » du lanceur, recomposé avec ses libellés : pastilles, noms et couleurs du registre. */
+/** Menu « Tes apps » du lanceur : pastilles, noms et couleurs du registre des apps. */
 function Lanceur() {
   const roles: Record<AppId, string> = {
     content: t('Planning, publication et statistiques'),
@@ -36,7 +36,7 @@ function Lanceur() {
               <AppMark id={id} size={40} />
               <span className="ta-pd-app-txt"><b>{APPS[id].name}</b><small>{roles[id]}</small></span>
               {acces[APPS[id].access] && <span className="ta-pd-acces">{acces[APPS[id].access]}</span>}
-              {id === OUVERTE && <><Icon name="check" size={18} /><span className="sr-only">{t('(ouverte)')}</span></>}
+              {id === OUVERTE && <Icon name="check" size={18} />}
             </li>
           ))}
         </ul>
@@ -60,9 +60,12 @@ export default function Produit() {
     const io = new IntersectionObserver(([e]) => {
       if (premier) {
         premier = false
-        // L'attente ne cache le menu pré-rendu que si la scène est encore sous l'écran.
-        if (!e.isIntersecting && e.boundingClientRect.top >= innerHeight) { el.dataset.etat = 'attente'; return }
-      } else if (!e.isIntersecting) return
+        // Déjà à l'écran (ou au-dessus) au montage : le menu pré-rendu reste ouvert, sans rejouer son ouverture.
+        if (e.boundingClientRect.top < innerHeight) { io.disconnect(); return }
+        el.dataset.etat = 'attente'
+        return
+      }
+      if (!e.isIntersecting) return
       el.dataset.etat = 'ouvert'
       io.disconnect()
     }, { rootMargin: '0px 0px -25% 0px' })

@@ -2,25 +2,15 @@ import { useEffect, useState } from 'react'
 import { PLATFORM_LABEL } from '../../api'
 import { PlatformLogo } from '../../components/PlatformLogo'
 import { t } from '../../i18n'
-import { texteTape, type EtatDemo } from './fonctions-logic.ts'
+import { envoiMs, etatFil, type EtatDemo } from './fonctions-logic.ts'
+import './demo-commentaires.css'
 
 const A_TRAITER = 4
-const OUVERTURE_MS = 350
-const DEBUT_FRAPPE_MS = 800
-const PAR_LETTRE_MS = 45
-const APPUI_MS = 350
-const PAUSE_MS = 500
 const PAS_MS = 40
-
-/** Instant de l'envoi : la frappe finie, une pause, puis l'appui sur « Publier ». */
-const envoiMs = (reponse: string) => DEBUT_FRAPPE_MS + Array.from(reponse).length * PAR_LETTRE_MS + PAUSE_MS
 
 /** Le fil à `ms` millisecondes du début de la démo (0 : rien d'ouvert ; Infinity : réponse envoyée). */
 function Fil({ ms, reponse }: { ms: number; reponse: string }) {
-  const envoi = envoiMs(reponse)
-  const envoye = ms >= envoi
-  const ouvert = ms >= OUVERTURE_MS && !envoye
-  const appui = ms >= envoi - APPUI_MS && !envoye
+  const { ouvert, appui, envoye, tape } = etatFil(ms, reponse)
   return (
     <div className="ta-fn-cm">
       <div className="ta-fn-tete">
@@ -41,7 +31,7 @@ function Fil({ ms, reponse }: { ms: number; reponse: string }) {
               <span className={ouvert ? 'ta-fn-champ' : 'ta-fn-champ ta-fn-cache'}>
                 <span className="ta-fn-saisie">
                   <span className="ta-fn-cache"><span className="ta-fn-tape">{reponse}</span></span>
-                  <span><span className="ta-fn-tape">{texteTape(reponse, ms - DEBUT_FRAPPE_MS, PAR_LETTRE_MS)}</span></span>
+                  <span><span className="ta-fn-tape">{tape}</span></span>
                 </span>
                 <span className="ta-fn-boutons"><span>{t('Annuler')}</span><span className={appui ? 'ta-fn-publier ta-fn-appui' : 'ta-fn-publier'}>{t('Publier')}</span></span>
               </span>
@@ -58,15 +48,14 @@ function Fil({ ms, reponse }: { ms: number; reponse: string }) {
         <div className="ta-fn-cc-corps">
           <span className="ta-fn-cc-h"><b>Tom V.</b><PlatformLogo platform="youtube" size={10} />{PLATFORM_LABEL.youtube}</span>
           <span>{t('Tu publies la suite quand ?')}</span>
-          <span className="ta-fn-actions"><span className="ta-fn-lien">{t('Répondre')}</span><span>{t('Lu')}</span></span>
         </div>
       </div>
     </div>
   )
 }
 
-/** Démo qui joue : une minuterie avance le temps jusqu'à l'envoi, puis s'arrête. Démontée (démo plus active), elle
- *  emporte sa minuterie ; remontée, elle repart de zéro. */
+/** Une minuterie avance le temps jusqu'à l'envoi, puis s'arrête. Démontée (démo plus active), elle emporte sa
+ *  minuterie ; remontée, elle repart de zéro. */
 function Joue({ reponse }: { reponse: string }) {
   const [ms, setMs] = useState(0)
   useEffect(() => {
@@ -82,9 +71,8 @@ function Joue({ reponse }: { reponse: string }) {
   return <Fil ms={ms} reponse={reponse} />
 }
 
-/** Page Commentaires : une réponse tapée lettre par lettre, publiée, et « À traiter » passe de 4 à 3. */
 export default function DemoCommentaires({ etat }: { etat: EtatDemo }) {
-  const reponse = t('Merci ! Le titre est dans la description.')
+  const reponse = t('Merci ! Le titre est en description.')
   if (etat === 'joue') return <Joue reponse={reponse} />
   return <Fil ms={etat === 'fin' ? Number.POSITIVE_INFINITY : 0} reponse={reponse} />
 }

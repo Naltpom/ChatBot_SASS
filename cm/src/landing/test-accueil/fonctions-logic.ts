@@ -32,6 +32,29 @@ export function libelleProgramme(date: Date, langue: string): string {
   return new Intl.DateTimeFormat(langue, { weekday: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(date)
 }
 
+/** Commentaires : instants de la démo, en millisecondes depuis son début. */
+export const FIL = { ouverture: 350, debutFrappe: 800, parLettre: 45, appui: 350, pause: 500 } as const
+
+/** Instant de l'envoi : la frappe finie et une pause. L'appui sur « Publier » le précède de `FIL.appui`. */
+export function envoiMs(reponse: string): number {
+  return FIL.debutFrappe + Array.from(reponse).length * FIL.parLettre + FIL.pause
+}
+
+export interface EtatFil { ouvert: boolean; appui: boolean; envoye: boolean; tape: string }
+
+/** Fil de commentaires à `ms` de la démo : champ ouvert, texte tapé, appui sur « Publier », puis réponse envoyée
+ *  (le champ se referme). */
+export function etatFil(ms: number, reponse: string): EtatFil {
+  const envoi = envoiMs(reponse)
+  const envoye = ms >= envoi
+  return {
+    ouvert: ms >= FIL.ouverture && !envoye,
+    appui: ms >= envoi - FIL.appui && !envoye,
+    envoye,
+    tape: texteTape(reponse, ms - FIL.debutFrappe, FIL.parLettre),
+  }
+}
+
 /** Début du texte tapé après `ms` millisecondes, une lettre toutes les `msParLettre`. Par caractère (Array.from) :
  *  une lettre hors du plan de base n'est jamais coupée en deux. */
 export function texteTape(texte: string, ms: number, msParLettre: number): string {

@@ -1,11 +1,11 @@
 /* Fonctions. L'écran est épinglé par sticky : aucun ancêtre ne coupe le débordement (.ta est en overflow-x: clip, qui
    ne crée pas de conteneur de défilement). */
 .ta-fn {
-  --rx: 9deg;
-  --ry: -18deg;
+  --rx: 6deg;
+  --ry: -12deg;
   --col: 0;
   --lig: 0;
-  padding-block: clamp(80px, 16vw, 160px) clamp(40px, 8vw, 80px);
+  padding-block: clamp(64px, 12vw, 120px) clamp(40px, 8vw, 80px);
   h2 { max-width: 16ch; font-size: clamp(38px, 10vw, 84px); }
 }
 
@@ -33,9 +33,9 @@
   align-content: center;
   row-gap: clamp(20px, 4svh, 40px);
   padding-block: 16px;
-  &[data-demo="commentaires"] { --rx: 7deg; --ry: 15deg; --col: 1; }
-  &[data-demo="clips"] { --rx: 4deg; --ry: -9deg; --col: 1; --lig: 1; }
-  &[data-demo="chain"] { --rx: 11deg; --ry: 19deg; --lig: 1; }
+  &[data-demo="commentaires"] { --rx: 4deg; --ry: 10deg; --col: 1; }
+  &[data-demo="clips"] { --rx: 3deg; --ry: -6deg; --col: 1; --lig: 1; }
+  &[data-demo="chain"] { --rx: 7deg; --ry: 12deg; --lig: 1; }
 }
 
 /* Légendes empilées dans une case : la plus haute fixe la place, rien ne bouge en changeant de démo. Les autres
@@ -59,7 +59,6 @@
   .ta-fn-legende p { text-wrap: pretty; }
 }
 
-/* Moniteur : boîtier à faces, cou et socle, en vraie 3D ; tailles tirées de sa largeur. */
 .ta-fn-moniteur {
   --mw: min(88vw, 62svh, 720px);
   --mh: calc(var(--mw) * .6);
@@ -125,7 +124,6 @@
 .ta-fn-haut { transform: rotateX(90deg) translateZ(calc(var(--mh) / 2)); background: var(--alu); }
 .ta-fn-bas { transform: rotateX(-90deg) translateZ(calc(var(--mh) / 2)); background: var(--alu-sombre); }
 
-/* Cou derrière le boîtier (face avant et tranche droite), socle posé à plat et son bord avant. */
 .ta-fn-cou, .ta-fn-cou-cote { inset-block: calc(var(--mh) * .55) 0; }
 .ta-fn-cou {
   inset-inline-start: calc(50% - var(--mw) * .055);
@@ -197,7 +195,7 @@
   border: 1px solid var(--border);
   border-radius: .9em;
   background: var(--bg);
-  font-size: clamp(7px, 3.1cqw, 15px);
+  font-size: clamp(5px, 3.1cqw, 15px);
   &[data-demo="planning"] { grid-area: 1 / 1; }
   &[data-demo="commentaires"] { grid-area: 1 / 2; }
   &[data-demo="clips"] { grid-area: 2 / 2; }
@@ -212,7 +210,6 @@
   background: var(--surface);
   font-size: .9em;
 }
-.ta-fn-provisoire { margin: .8em; border-radius: .6em; background: var(--surface-2); }
 
 .ta-fn-tete {
   display: flex;
@@ -228,158 +225,11 @@
   border-radius: 999px;
   background: var(--surface-3);
   font-size: .8em;
-  > span { padding: .2em .65em; border-radius: 999px; color: var(--muted); }
+  > span { padding: .2em .65em; border-radius: 999px; color: color-mix(in srgb, var(--muted) 80%, var(--text)); }
   > .ta-fn-seg-on { background: var(--surface); color: var(--text); font-weight: 600; box-shadow: var(--shadow); }
 }
 
-/* Planning : vue Semaine. */
-.ta-fn-pl {
-  display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto;
-  gap: .5em;
-  min-height: 0;
-  padding: .6em .8em .7em;
-}
-.ta-fn-semaine { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: .3em; min-height: 0; }
-.ta-fn-jour {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: .35em;
-  min-width: 0;
-  padding: .35em .15em;
-  border-radius: .5em;
-  background: var(--surface);
-}
-.ta-fn-cible { box-shadow: inset 0 0 0 2px var(--primary); }
-.ta-fn-jour-h { font-size: .78em; font-weight: 600; color: var(--muted); white-space: nowrap; text-transform: capitalize; }
-.ta-fn-carte {
-  display: grid;
-  justify-items: center;
-  gap: .25em;
-  width: 80%;
-  padding: .2em;
-  border-radius: .4em;
-  background: var(--surface-2);
-}
-.ta-fn-carte-neuve { width: 100%; background: var(--surface); box-shadow: 0 .4em 1em -.4em rgb(0 0 0 / 45%); }
-.ta-fn-vig { width: 100%; aspect-ratio: 1; border-radius: .3em; background: var(--thumb); }
-/* Logos qui se chevauchent : trois tiennent dans une colonne étroite sans passer à la ligne. */
-.ta-fn-logos {
-  display: flex;
-  svg { display: block; padding: 1px; border-radius: 50%; background: var(--surface); }
-  svg + svg { margin-inline-start: -3px; }
-}
-.ta-fn-glisse { position: relative; display: grid; width: 80%; }
-.ta-fn-curseur {
-  position: absolute;
-  inset: 52% auto auto 58%;
-  width: 1.4em;
-  height: auto;
-  opacity: 0;
-  path { fill: var(--text); stroke: var(--surface); stroke-width: 1.2; stroke-linejoin: round; }
-}
-.ta-fn-ok {
-  justify-self: center;
-  display: inline-flex;
-  align-items: center;
-  gap: .4em;
-  margin: 0;
-  padding: .35em .85em;
-  border-radius: 999px;
-  background: var(--ok-bg);
-  color: var(--text);
-  font-size: .9em;
-  font-weight: 700;
-  white-space: nowrap;
-}
-.ta-fn-coche {
-  display: block;
-  width: 1.1em;
-  height: 1.1em;
-  circle { fill: var(--ok); }
-  path { fill: none; stroke: var(--surface); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; }
-}
-
-/* Commentaires : la page, onglet « À traiter ». Teintes d'avatar de CommentCard, lisibles dans les deux thèmes. */
-.ta-fn-cm { display: grid; align-content: start; gap: .5em; min-height: 0; padding: .6em .8em; }
-.ta-fn-compte {
-  display: inline-grid;
-  place-items: center;
-  min-width: 1.5em;
-  margin-inline-start: .4em;
-  padding-inline: .3em;
-  border-radius: 999px;
-  background: var(--primary);
-  color: var(--on-primary);
-  font-weight: 700;
-}
-.ta-fn-cc {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  gap: .55em;
-  padding: .55em .65em;
-  border: 1px solid var(--border);
-  border-radius: .6em;
-  background: var(--surface);
-}
-.ta-fn-av { display: grid; place-items: center; width: 2em; height: 2em; border-radius: 50%; font-weight: 700; }
-.ta-fn-av-a { background: #dbeafe; color: #1e3a8a; }
-.ta-fn-av-b { background: #ffedd5; color: #9a3412; }
-.ta-fn-cc-corps { display: grid; align-content: start; gap: .3em; min-width: 0; }
-.ta-fn-cc-h {
-  display: flex;
-  align-items: center;
-  gap: .35em;
-  color: var(--muted);
-  font-size: .85em;
-  b { color: var(--text); }
-  svg { display: block; }
-}
-.ta-fn-actions { display: flex; gap: 1em; color: var(--muted); font-size: .85em; font-weight: 600; }
-.ta-fn-lien { color: var(--primary); }
-.ta-fn-lien-on { text-decoration: underline; text-underline-offset: .2em; }
-/* Chaque état du fil (actions, champ ouvert, réponse envoyée) garde sa place, empilé dans la même case ; la saisie
-   est dimensionnée par le texte entier, caché : la carte ne change pas de hauteur pendant la démo et celle du dessous
-   ne bouge pas. */
-.ta-fn-suite { display: grid; > * { grid-area: 1 / 1; } }
-.ta-fn-avant, .ta-fn-apres { display: grid; align-content: start; gap: .3em; }
-.ta-fn-cache { visibility: hidden; }
-.ta-fn-champ { display: grid; gap: .4em; }
-.ta-fn-saisie {
-  display: grid;
-  min-height: 2.6em;
-  padding: .4em .6em;
-  border: 1px solid var(--border-strong);
-  border-radius: .5em;
-  background: var(--surface);
-  > * { grid-area: 1 / 1; }
-}
-/* Curseur en bordure du texte tapé : un élément à part avancerait à chaque lettre, compté comme décalage de mise en
-   page. */
-.ta-fn-tape { padding-inline-end: 1px; border-inline-end: 1px solid var(--text); }
-.ta-fn-boutons {
-  display: flex;
-  justify-content: flex-end;
-  gap: .4em;
-  font-size: .85em;
-  font-weight: 600;
-  > span { padding: .3em .85em; border-radius: 999px; color: var(--muted); }
-  > .ta-fn-publier { background: var(--primary); color: var(--on-primary); transition: scale .15s; }
-  > .ta-fn-appui { scale: .9; }
-}
-.ta-fn-vous {
-  display: grid;
-  gap: .1em;
-  padding: .4em .6em;
-  border-radius: .6em;
-  background: var(--surface-2);
-  b { font-size: .85em; }
-}
-/* Vert de l'état assombri vers le texte : var(--ok) seul fait 4,4:1 sur blanc en petit corps. */
-.ta-fn-repondu { color: color-mix(in srgb, var(--ok) 80%, var(--text)); font-size: .82em; font-weight: 600; }
-
-/* Mouvement réduit : la liste des démos remplace la piste. Avant le montage, la piste pré-rendue se déplie sans
+/* Mouvement réduit : la liste des démos remplace la piste ; avant le montage, la piste pré-rendue s'affiche sans
    épinglage. */
 .ta-fn-liste {
   display: grid;
@@ -398,55 +248,36 @@
   .ta-fn-moniteur { --mw: min(46vw, 640px, 82svh); }
   .ta-fn-legende p { font-size: 20px; }
 }
-
-@media (prefers-reduced-motion: no-preference) {
-  .ta-fn-pl[data-etat="repos"] {
-    :is(.ta-fn-glisse, .ta-fn-ok) { opacity: 0; }
-    .ta-fn-cible { box-shadow: none; }
+/* Téléphone en portrait : écran plus haut (4:3), pour que les démos tiennent avec un texte à la taille de l'écran. */
+@media (max-width: 959px) and (min-height: 561px) {
+  .ta-fn-moniteur { --mh: calc(var(--mw) * .75); }
+}
+/* Écran bas (téléphone en paysage, petite fenêtre) : légende et moniteur côte à côte, tailles tirées de la hauteur,
+   pour que la scène épinglée tienne entière dans l'écran. */
+@media (max-height: 560px) {
+  .ta-fn-scene, .ta-fn-etape {
+    grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr);
+    align-items: center;
+    column-gap: clamp(16px, 4vw, 40px);
   }
-  .ta-fn-pl[data-etat="joue"] {
-    .ta-fn-glisse { animation: ta-fn-glisse 1.6s cubic-bezier(.45, 0, .2, 1) .4s both; }
-    .ta-fn-curseur { animation: ta-fn-curseur 1.6s linear .4s both; }
-    .ta-fn-cible { animation: ta-fn-cible 2s linear both; }
-    .ta-fn-ok { animation: ta-fn-ok .45s cubic-bezier(.2, .8, .2, 1) 2.1s both; }
-    .ta-fn-coche path { animation: ta-fn-trait .35s ease-out 2.4s both; }
-  }
-  .ta-fn-panneau[data-etat="joue"] {
-    .ta-fn-compte-moins { animation: ta-fn-moins .45s cubic-bezier(.34, 1.45, .64, 1); }
-    .ta-fn-tape { animation: ta-fn-caret 1s steps(1) infinite; }
-    .ta-fn-champ:not(.ta-fn-cache) { animation: ta-fn-ok .3s ease-out; }
+  .ta-fn-scene { row-gap: 0; padding-block: 12px; }
+  .ta-fn-moniteur { --mw: min(52vw, 640px, calc((100svh - 40px) / .9)); }
+  .ta-fn-legende {
+    gap: 6px;
+    h3 { font-size: clamp(18px, 7svh, 40px); }
+    p { font-size: clamp(12px, 3.6svh, 17px); line-height: 1.4; }
   }
 }
+
 @media (prefers-reduced-motion: reduce) {
   .ta-fn-scene { position: static; height: auto; }
   .ta-fn-reperes { display: none; }
   .ta-fn-legendes > .ta-fn-legende, .ta-fn-objet, .ta-fn-plan, .ta-fn-plan > .ta-fn-panneau { transition: none; }
 }
 
-@keyframes ta-fn-glisse {
-  0% { opacity: 0; translate: -250% 60%; }
-  10% { opacity: 1; translate: -250% 60%; scale: 1; }
-  22% { translate: -250% 60%; scale: 1.12; }
-  76% { translate: 0 0; scale: 1.12; }
-  90%, 100% { translate: 0 0; scale: 1; }
-}
-@keyframes ta-fn-curseur {
-  10% { opacity: 0; }
-  16%, 84% { opacity: 1; }
-  100% { opacity: 0; }
-}
-@keyframes ta-fn-cible {
-  0%, 82% { box-shadow: none; }
-}
 @keyframes ta-fn-ok {
   from { opacity: 0; translate: 0 .4em; }
 }
 @keyframes ta-fn-trait {
   from { stroke-dashoffset: 1; }
-}
-@keyframes ta-fn-moins {
-  40% { scale: 1.35; }
-}
-@keyframes ta-fn-caret {
-  50% { border-inline-end-color: transparent; }
 }

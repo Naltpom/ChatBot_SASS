@@ -2,6 +2,8 @@ import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } fro
 import { AppMark } from '../../components/Launcher'
 import { APPS, type AppId } from '../../core/apps.ts'
 import { t } from '../../i18n'
+import DemoChain from './DemoChain'
+import DemoClips from './DemoClips'
 import DemoCommentaires from './DemoCommentaires'
 import DemoPlanning from './DemoPlanning'
 import { DEMOS, demoActive, etatDemo, type Demo, type EtatDemo } from './fonctions-logic.ts'
@@ -39,12 +41,12 @@ function Panneau({ demo, etat }: { demo: Demo; etat: EtatDemo }) {
       <div className="ta-fn-app"><AppMark id={app} size={18} /><b>{APPS[app].name}</b></div>
       {demo === 'planning' ? <DemoPlanning etat={etat} />
         : demo === 'commentaires' ? <DemoCommentaires etat={etat} />
-        : <div className="ta-fn-provisoire" />}
+        : demo === 'clips' ? <DemoClips etat={etat} />
+        : <DemoChain etat={etat} />}
     </div>
   )
 }
 
-/** Moniteur en vraie 3D : dalle, dos, couche centrale et quatre tranches, pied et socle, ombre au sol. */
 function Moniteur({ children }: { children: ReactNode }) {
   return (
     <div className="ta-fn-moniteur" aria-hidden="true">

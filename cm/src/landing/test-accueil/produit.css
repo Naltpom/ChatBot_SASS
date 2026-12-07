@@ -1,7 +1,7 @@
 /* Produit. Les couleurs d'app ne servent qu'aux pastilles : en texte, Content et Community passent sous 4,5:1 en
    sombre. */
 .ta-pd {
-  padding-block: clamp(80px, 16vw, 160px);
+  padding-block: clamp(64px, 12vw, 120px);
   h2 { font-size: clamp(38px, 10vw, 84px); }
 }
 .ta-pd-in { display: grid; gap: 44px; }
@@ -51,7 +51,8 @@
   width: 78%;
   height: 40px;
   border-radius: 50%;
-  background: radial-gradient(closest-side, rgb(0 0 0 / 30%), transparent);
+  background: radial-gradient(closest-side, rgb(0 0 0 / 34%), transparent 70%),
+    radial-gradient(closest-side, color-mix(in srgb, var(--text) 16%, transparent), transparent);
 }
 
 /* Épaisseur des deux plaques : ombres décalées d'un pixel, côté bas et droite, que l'inclinaison montre. */
@@ -62,7 +63,7 @@
   width: min(100%, 380px);
   display: grid;
   gap: 10px;
-  transform: rotateX(14deg) rotateY(12deg) rotateZ(-2deg);
+  transform: rotateX(9deg) rotateY(8deg) rotateZ(-2deg);
   > div {
     border: 1px solid var(--border);
     background: var(--surface);
@@ -141,7 +142,7 @@
   background: var(--surface-2);
 }
 @media (min-width: 960px) {
-  .ta-pd-lanceur { width: min(100%, 440px); transform: rotateX(12deg) rotateY(14deg) rotateZ(-2deg); }
+  .ta-pd-lanceur { width: min(100%, 440px); transform: rotateX(8deg) rotateY(9deg) rotateZ(-2deg); }
   .ta-pd-app { min-height: 66px; }
   .ta-pd-app-txt b { font-size: 17px; }
 }

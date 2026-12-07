@@ -1,10 +1,9 @@
 import { useState, type CSSProperties } from 'react'
 import { PLATFORM_LABEL } from '../../api'
 import { PlatformLogo } from '../../components/PlatformLogo'
-import type { Reseau } from '../../core/fonctionnalites.ts'
+import { PLATEFORMES } from '../../core/fonctionnalites.ts'
 import { t } from '../../i18n'
-
-const ORDRE = ['instagram', 'tiktok', 'youtube', 'threads', 'facebook'] as const satisfies readonly Reseau[]
+import './promesse.css'
 
 function Coche() {
   return (
@@ -21,7 +20,7 @@ function Video() {
       <span className="ta-pm-video-h">{t('Nouvelle publication')}</span>
       <span className="ta-pm-vignette" />
       <span className="ta-pm-cibles">
-        {ORDRE.map(p => <PlatformLogo key={p} platform={p} size={16} />)}
+        {PLATEFORMES.map(p => <PlatformLogo key={p} platform={p} size={16} />)}
       </span>
     </div>
   )
@@ -39,12 +38,12 @@ export default function Promesse() {
             <span>{t('Planifiez une fois.')}</span> <span className="ta-pm-em">{t('Publiez partout.')}</span>
           </h2>
           <button type="button" className="ta-pm-bouton" onClick={() => setEnvois(n => n + 1)}>{t('Publier partout')}</button>
-          <p className="sr-only" role="status">{fait ? t('Publié sur {n} comptes, à l’heure.', { n: ORDRE.length }) : ''}</p>
+          <p className="sr-only" role="status">{fait ? t('Publié sur {n} comptes, à l’heure.', { n: PLATEFORMES.length }) : ''}</p>
         </div>
         <div key={envois} className="ta-pm-scene">
           <Video />
           <ul className="ta-pm-cartes">
-            {ORDRE.map((p, i) => (
+            {PLATEFORMES.map((p, i) => (
               <li key={p} className="ta-pm-carte" style={{ '--i': i } as CSSProperties}>
                 <span className="ta-pm-vignette" aria-hidden="true" />
                 <span className="ta-pm-reseau"><PlatformLogo platform={p} size={20} /><b>{PLATFORM_LABEL[p]}</b></span>

@@ -51,7 +51,6 @@ function lazyPage<P extends object>(load: () => Promise<{ default: ComponentType
 }
 
 const Landing = lazyPage(() => import('./pages/Landing'))
-// Accueil en essai, comparé à la landing : noindex, et aucun lien n'y mène.
 const TestAccueil = lazyPage(() => import('./pages/TestAccueil'))
 const Login = lazyPage(() => import('./pages/auth/Login'))
 const Welcome = lazyPage(() => import('./pages/Welcome'))
