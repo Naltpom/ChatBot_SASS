@@ -1,7 +1,7 @@
 import { lazy, StrictMode, Suspense, useEffect, useState, type ComponentType } from 'react'
 import { createRoot } from 'react-dom/client'
-import { BrowserRouter, Link, Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom'
-import Layout from './components/Layout'
+import { BrowserRouter, Link, Navigate, Outlet, Route, Routes, useLocation, useParams } from 'react-router-dom'
+import Layout, { LoadError } from './components/Layout'
 import ChapoteAssistant from './components/ChapoteAssistant'
 import { ConfirmHost } from './components/confirm'
 import { BrandMark, Skeleton } from './components/ui'
@@ -14,7 +14,7 @@ import { isNewAccount } from './onboarding'
 import { JOURNEY_PATHS, journeyOfPath, type Journey } from './parcours'
 import { clipMakerPath, podcastShowPath } from './nav'
 import { isOAuth, PLATFORM_IDS } from './core/platforms.ts'
-import { APPS, homeApp, openingApp, showLauncher, showPortal } from './core/apps.ts'
+import { APPS, homeApp, launcherHas, openingApp, pathApp, showLauncher, showPortal } from './core/apps.ts'
 import { useAppsPrefs } from './components/Launcher'
 import { initAnalytics, setUser } from './analytics'
 import ConsentBanner from './components/ConsentBanner'
@@ -133,13 +133,15 @@ function PageLoading() {
   return <div className="col" aria-busy="true"><Skeleton h={40} style={{ maxWidth: 260 }} /><div className="kpis"><Skeleton h={104} n={4} /></div><Skeleton h={220} /></div>
 }
 
+const CLIP_ROOT = APPS.clip.siteHome
+
 const TITLES: Record<string, string> = {
   '/': 'Planning', '/reglages': 'Réglages', '/planning': 'Planning', '/stats': 'Statistiques', '/videos': 'Vidéos', '/comptes': 'Mes réseaux', '/bibliotheque': 'Bibliothèque', '/partage': 'Partage', '/a-valider': 'Brouillons', '/brouillons': 'Brouillons', '/commentaires': 'Commentaires', '/commentaires/etiquettes': 'Étiquettes',
   ...Object.fromEntries(SECTIONS.map(s => [`/reglages/${s.id}`, s.label])), '/politique-ia': 'Politique IA',
   '/nouvelle': 'Nouvelle publication', '/connexion': 'Connexion', '/inscription': 'Créer un compte', '/bienvenue': 'Bienvenue',
   '/mot-de-passe-oublie': 'Mot de passe oublié', '/confirmer-email': 'Confirmer mon adresse e-mail', '/avis': 'Donner mon avis', '/admin/utilisateurs': 'Utilisateurs', '/admin/utilisateurs/attente': 'Liste d’attente',
   '/admin/fonctionnalites': 'Fonctionnalités par plateforme', '/admin/vision': 'Notre vision', '/admin/automates': 'Catalogue des automates',
-  '/apps': 'Tes apps', '/chain': 'Chain Maker', '/chain/new': 'Nouvelle automatisation', '/clip-maker': 'Clip Maker',
+  '/apps': 'Tes apps', '/chain': 'Chain Maker', '/chain/new': 'Nouvelle automatisation', [CLIP_ROOT]: 'Clip Maker',
 }
 
 /** Page protégée sans session : vers la connexion, en gardant la page demandée (et ses paramètres OAuth). */
@@ -184,18 +186,19 @@ function NotFound() {
   return <div className="col"><h1>{t('Page introuvable')}</h1><Link to="/">{t('Retour à l’accueil')}</Link></div>
 }
 
-/** Chain Maker : une adresse inconnue pour qui n'y a pas accès. */
-function ChainRoute({ page: Page = ChainRules }: { page?: ComponentType }) {
+/** Pages d'une app (app de l'adresse lue dans le registre) : la page si l'app est disponible, sinon l'accueil, qui
+ *  ouvre une app disponible. Jamais de redirection sans config lue : l'accueil attend la config, il renverrait ici. */
+function AppGate() {
   const { config } = useSession()
-  return config?.apps?.chain === true ? <Page /> : <NotFound />
+  const app = pathApp(useLocation().pathname)
+  if (!app) return <Outlet />
+  if (!config) return <PageLoading />
+  return launcherHas(config.apps, app) ? <Outlet /> : <Navigate to="/" replace />
 }
 
-/** Clip Maker : ses pages pour qui a l'app Clip, l'accueil pour les autres. */
-function ClipRoute({ page: Page }: { page: ComponentType }) {
-  const { config } = useSession()
-  if (!config) return <PageLoading />
-  if (config.apps?.clip !== true) return <Navigate to="/" replace />
-  return <ClipGate><div className="admin"><Page /></div></ClipGate>
+/** Clip Maker : cadre de l'administration et re-vérification par le second facteur quand l'API la demande. */
+function ClipFrame() {
+  return <ClipGate><div className="admin"><Outlet /></div></ClipGate>
 }
 
 /** /admin/proto-cut[/<id>] : la même page sous /clip-maker. */
@@ -211,7 +214,7 @@ type Mode = 'app' | 'waitlist' | 'maintenance' | 'journey'
 const NO_CONSENT = /^\/(connexion|inscription|register|mot-de-passe-oublie|privacy)$|\/callback$/
 
 function Shell() {
-  const { me, ready, launch, launchStatus } = useSession()
+  const { me, ready, launch, launchStatus, sessionError, refresh } = useSession()
   const { pathname } = useLocation()
   // Connecté : l'accès donné par l'API (le staff passe la maintenance). Visiteur : l'état public.
   const mode: Mode = me
@@ -236,14 +239,19 @@ function Shell() {
     return () => document.removeEventListener('visibilitychange', again)
   }, [me])
 
+  // Session illisible (réseau, panne) : on ne sait pas si elle existe, l'indice reste.
   useEffect(() => {
     if (!ready) return
-    try { if (me) localStorage.setItem(HINT, '1'); else localStorage.removeItem(HINT) } catch { /* stockage indisponible */ }
-  }, [ready, me])
+    try { if (me) localStorage.setItem(HINT, '1'); else if (!sessionError) localStorage.removeItem(HINT) } catch { /* stockage indisponible */ }
+  }, [ready, me, sessionError])
 
   // Visiteur sans session connue : la landing et la connexion s'affichent tout de suite,
   // sans attendre la réponse de l'API (elle bascule vers l'app si une session existe).
   if (!ready && (hadSession() || !PUBLIC.includes(pathname))) return <Splash />
+  // Page protégée, ou session connue : un écran d'erreur, jamais la connexion ; page publique d'un visiteur : la page.
+  if (sessionError && mode !== 'maintenance' && (hadSession() || !PUBLIC.includes(pathname))) {
+    return <main style={{ minHeight: '100dvh', display: 'grid', placeItems: 'center', padding: 16 }}><LoadError onRetry={refresh} /></main>
+  }
   // Parcours d'inscription cachés (cm/src/parcours.ts) : même page pour un visiteur, un compte provisoire ou un compte
   // déjà connecté (elle redirige elle-même), sans changer d'arbre quand la session devient provisoire en cours de route.
   const journey = journeyOfPath(pathname)
@@ -364,11 +372,26 @@ function Pages({ me, ready }: { me: boolean; ready: boolean }) {
       <Route path="/apps" element={<Suspense fallback={<Splash />}><AppsPortal /></Suspense>} />
       <Route element={<Layout fallback={<PageLoading />} />}>
         <Route path="/" element={<Home />} />
-        <Route path="/planning" element={<Planning />} />
-        <Route path="/nouvelle" element={<Composer />} />
-        <Route path="/brouillon/:id" element={<OpenDraft />} />
-        <Route path="/brouillon/:id/lancer" element={<LaunchDraft />} />
-        <Route path="/stats" element={<Stats />} />
+        <Route element={<AppGate />}>
+          <Route path="/planning" element={<Planning />} />
+          <Route path="/nouvelle" element={<Composer />} />
+          <Route path="/brouillon/:id" element={<OpenDraft />} />
+          <Route path="/brouillon/:id/lancer" element={<LaunchDraft />} />
+          <Route path="/stats" element={<Stats />} />
+          <Route path="/videos" element={<Videos />} />
+          <Route path="/videos/:id" element={<VideoSheet />} />
+          <Route path="/brouillons" element={<Drafts />} />
+          <Route path="/commentaires" element={<Comments />} />
+          <Route path="/commentaires/etiquettes" element={<Etiquettes />} />
+          <Route path="/chain" element={<ChainRules />} />
+          <Route path="/chain/:id" element={<ChainRule />} />
+          <Route path="/chain/new" element={<ChainEditor />} />
+          <Route path="/chain/:id/edit" element={<ChainEditor />} />
+          <Route element={<ClipFrame />}>
+            <Route path={CLIP_ROOT} element={<ClipMaker />} />
+            <Route path={`${CLIP_ROOT}/:id`} element={<ClipMakerJob />} />
+          </Route>
+        </Route>
         {/* Réglages : sommaire et rubriques (pages/Settings.tsx ; les anciennes ancres sont redirigées). */}
         <Route path="/reglages" element={<Settings />}>
           <Route index element={<SettingsHome />} />
@@ -382,27 +405,17 @@ function Pages({ me, ready }: { me: boolean; ready: boolean }) {
           <Route path="aide" element={<Help />} />
           <Route path="*" element={<Navigate to="/reglages" replace />} />
         </Route>
-        <Route path="/videos" element={<Videos />} />
         <Route path="/comptes" element={<Accounts />} />
         <Route path="/accounts" element={<Navigate to="/comptes" replace />} />
         <Route path="/bibliotheque" element={<Library />} />
         <Route path="/partage" element={<People />} />
         <Route path="/invitations" element={<Navigate to="/partage" replace />} />
         <Route path="/personnes" element={<Navigate to="/partage" replace />} />
-        <Route path="/brouillons" element={<Drafts />} />
         <Route path="/podcasts" element={<Navigate to="/comptes" replace />} />
         <Route path="/podcasts/:id" element={<PodcastShowRedirect />} />
         <Route path="/stats/podcasts" element={<Navigate to="/stats" replace />} />
         <Route path="/a-valider" element={<Navigate to="/brouillons" replace />} />
-        <Route path="/commentaires" element={<Comments />} />
-        <Route path="/commentaires/etiquettes" element={<Etiquettes />} />
         <Route path="/quoi-de-neuf" element={<WhatsNew />} />
-        <Route path="/chain" element={<ChainRoute />} />
-        <Route path="/chain/:id" element={<ChainRoute page={ChainRule} />} />
-        <Route path="/chain/new" element={<ChainRoute page={ChainEditor} />} />
-        <Route path="/chain/:id/edit" element={<ChainRoute page={ChainEditor} />} />
-        <Route path="/clip-maker" element={<ClipRoute page={ClipMaker} />} />
-        <Route path="/clip-maker/:id" element={<ClipRoute page={ClipMakerJob} />} />
         <Route path="/admin/proto-cut" element={<ClipMakerRedirect />} />
         <Route path="/admin/proto-cut/:id" element={<ClipMakerRedirect />} />
         <Route path="/admin" element={<Admin />}>
@@ -421,7 +434,6 @@ function Pages({ me, ready }: { me: boolean; ready: boolean }) {
           <Route path="automates" element={<ChainTemplatesCatalog />} />
           <Route path="*" element={<Navigate to="/admin" replace />} />
         </Route>
-        <Route path="/videos/:id" element={<VideoSheet />} />
         <Route path="/equipe" element={<Navigate to="/partage" replace />} />
         <Route path="/app" element={<Navigate to="/partage" replace />} />
         <Route path="/register" element={<Navigate to="/partage" replace />} />

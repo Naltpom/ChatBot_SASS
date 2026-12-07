@@ -1,20 +1,23 @@
 // Clip Maker → Réglages, « Twitch » : chaînes connectées (Clip Maker lit leurs clips et leurs streams), connexion et
-// déconnexion. La connexion part chez Twitch et revient par /twitch/callback.
+// déconnexion, récupération des nouveaux streams par chaîne et place prise par leurs copies sur le serveur. La connexion
+// part chez Twitch et revient par /twitch/callback.
 import { useEffect, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { disconnectTwitch, getTwitchAccounts, startTwitchOAuth } from '../api'
 import { confirmDialog } from '../components/confirm'
 import { Avatar, Msg, Skeleton } from '../components/ui'
-import { Pill } from '../pages/admin/shared'
+import { Pill, Progress, useAdmin } from '../pages/admin/shared'
 import { t } from '../i18n'
+import { accountCopiesLine, clipTwitchErrorLabel, fetchSwitch, storageLine, type TwitchStorage, type TwitchStorageAccount } from '../core/clip-twitch.ts'
+import { setTwitchFetch, twitchStorage } from './api'
 import {
-  TWITCH_CONNECTED, TWITCH_ERROR_LABEL, isTwitchAuthorizeUrl, twitchErrorLabel, twitchName, twitchStatusView, type TwitchAccount, type TwitchAccounts,
+  TWITCH_CONNECTED, TWITCH_ERROR_LABEL, isTwitchAuthorizeUrl, twitchName, twitchStatusView, type TwitchAccount, type TwitchAccounts,
 } from '../core/twitch.ts'
 
 type Notice = { kind: 'ok' | 'err'; text: string }
 
 const errorText = (e: unknown): string => {
-  const label = twitchErrorLabel(e)
+  const label = clipTwitchErrorLabel(e)
   return label ? t(label) : (e as Error)?.message || t('Erreur')
 }
 
@@ -29,10 +32,14 @@ export default function TwitchSection() {
   const [loadErr, setLoadErr] = useState('')
   const [notice, setNotice] = useState<Notice | null>(() => returned(location.state))
   const [busy, setBusy] = useState<'connect' | number | null>(null)
+  const run = useAdmin()
+  const [storage, setStorage] = useState<TwitchStorage | null>(null)
+  const [saving, setSaving] = useState<number | null>(null)
 
   useEffect(() => {
     getTwitchAccounts().then(d => { setData(d); setLoadErr('') }).catch(e => setLoadErr(errorText(e)))
-  }, [])
+    run(twitchStorage).then(setStorage).catch(e => setNotice({ kind: 'err', text: errorText(e) }))
+  }, [run])
   useEffect(() => {
     if (returned(location.state)) navigate({ pathname: location.pathname, search: location.search }, { replace: true, state: null })
   }, [location, navigate])
@@ -59,9 +66,19 @@ export default function TwitchSection() {
       await disconnectTwitch(a.id)
       setData(d => (d ? { ...d, accounts: d.accounts.filter(x => x.id !== a.id) } : d))
       setNotice({ kind: 'ok', text: t('Chaîne Twitch déconnectée.') })
+      run(twitchStorage).then(setStorage).catch(() => {})
     } catch (e) {
       setNotice({ kind: 'err', text: errorText(e) })
     } finally { setBusy(null) }
+  }
+  const setFetch = async (a: TwitchAccount, fetch: boolean) => {
+    setSaving(a.id); setNotice(null)
+    try {
+      const entry = await run(() => setTwitchFetch(a.id, fetch))
+      setStorage(s => (s ? { ...s, accounts: [...s.accounts.filter(x => x.account_id !== a.id), entry] } : s))
+    } catch (e) {
+      setNotice({ kind: 'err', text: errorText(e) })
+    } finally { setSaving(null) }
   }
 
   return (
@@ -78,9 +95,13 @@ export default function TwitchSection() {
             ? <span className="small muted">{t('Aucune chaîne Twitch connectée.')}</span>
             : (
               <ul className="pc-cost-jobs" aria-label={t('Chaînes Twitch connectées')}>
-                {data.accounts.map(a => <TwitchRow key={a.id} a={a} busy={busy === a.id} onDisconnect={() => disconnect(a)} />)}
+                {data.accounts.map(a => (
+                  <TwitchRow key={a.id} a={a} busy={busy === a.id} onDisconnect={() => disconnect(a)} store={storage?.accounts.find(x => x.account_id === a.id)}
+                             saving={saving === a.id} onFetch={on => setFetch(a, on)} />
+                ))}
               </ul>
             )}
+          {storage && data.accounts.length > 0 && <StorageLine s={storage} />}
           <div className="row" style={{ gap: 8 }}>
             <button className="btn btn-sm btn-primary" type="button" onClick={connect} disabled={busy !== null}>
               {busy === 'connect' ? t('Ouverture de Twitch…') : t('Connecter Twitch')}
@@ -92,11 +113,25 @@ export default function TwitchSection() {
   )
 }
 
-function TwitchRow({ a, busy, onDisconnect }: { a: TwitchAccount; busy: boolean; onDisconnect: () => void }) {
+function StorageLine({ s }: { s: TwitchStorage }) {
+  const line = storageLine(s)
+  return (
+    <div className="col" style={{ gap: 6 }}>
+      <Progress value={Math.round(line.ratio * 100)} max={100} tone={line.ratio >= 0.9 ? 'warn' : 'primary'} label={t('Place prise par les copies des streams')} />
+      <span className="small muted">{t(line.text, line.vars)}</span>
+    </div>
+  )
+}
+
+function TwitchRow({ a, busy, onDisconnect, store, saving, onFetch }: {
+  a: TwitchAccount; busy: boolean; onDisconnect: () => void; store?: TwitchStorageAccount; saving: boolean; onFetch: (on: boolean) => void
+}) {
   const st = twitchStatusView(a)
   const name = twitchName(a)
+  const copies = store && accountCopiesLine(store)
+  const sw = store && fetchSwitch(store)
   return (
-    <li className="row-nw" style={{ gap: 10, flexWrap: 'wrap' }}>
+    <li className="row-nw" style={{ gap: 10, flexWrap: 'wrap', display: 'flex' }}>
       <Avatar src={a.profile_image_url} name={name} size="sm" />
       <span className="col" style={{ gap: 2, flex: '1 1 140px', minWidth: 0 }}>
         <b className="small ellipsis">{name}</b>
@@ -106,6 +141,14 @@ function TwitchRow({ a, busy, onDisconnect }: { a: TwitchAccount; busy: boolean;
       <button className="btn btn-sm btn-ghost btn-danger" type="button" onClick={onDisconnect} disabled={busy}>
         {busy ? t('Déconnexion…') : t('Déconnecter')}
       </button>
+      {store && sw && (
+        <label className="row-nw" style={{ gap: 10, minHeight: 44, flex: '1 1 100%' }}>
+          <input type="checkbox" role="switch" className="nt-switch" checked={sw.on} disabled={saving || sw.disabled} onChange={e => onFetch(e.target.checked)} />
+          <span className="small"><b>{t('Récupérer les nouveaux streams')}</b>
+            {sw.note && <><br /><span className="muted">{t(sw.note)}</span></>}
+            {copies && <><br /><span className="muted">{t(copies.text, copies.vars)}</span></>}</span>
+        </label>
+      )}
     </li>
   )
 }

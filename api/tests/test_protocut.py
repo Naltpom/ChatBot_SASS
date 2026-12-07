@@ -618,7 +618,7 @@ def test_pipeline_montage_per_clip(pc, monkeypatch):
     pipeline.step_montage(pipeline.Job(jid))
     c1, c2 = store.raw_job(jid)["clips"]
     assert c1["layout"] == "compose" and c1["composition"]["template"] == "incrustation"
-    assert c2["layout"] == "auto" and not c2.get("composition")
+    assert c2["layout"] == "auto" and not c2.get("composition") and "montage_fallback" not in c2
     store.save_settings({"montage_auto": False})
     store.update_job(jid, lambda j: j["clips"][0].pop("composition"))
     pipeline.step_montage(pipeline.Job(jid))

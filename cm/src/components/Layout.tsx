@@ -19,7 +19,7 @@ import { AccountPicker, accKey, usePins, type PinKey } from './AccountPicker'
 import { NotificationBell } from './NotificationBell'
 import { Avatar, Brand, Icon, Sheet, type IconName } from './ui'
 import { ADMIN_ENABLED, WHATS_NEW_ENABLED } from '../features'
-import { avatarBadge, backTo, badgeKeys, desktopAvatarBadge, driveMatters, pageTitle, type Waiting } from '../nav'
+import { avatarBadge, backLabel, backTo, badgeKeys, desktopAvatarBadge, driveMatters, pageTitle, type Waiting } from '../nav'
 import { TooYoungScreen } from './TooYoung'
 import LegalBanner from './LegalBanner'
 import { useNewsUnseen } from '../news'
@@ -272,9 +272,22 @@ class PageBoundary extends Component<{ children: ReactNode; path: string }, { fa
   }
 }
 
+/** Lecture indispensable en échec (réseau, serveur en panne) : message et « Réessayer », sans déconnecter. */
+export function LoadError({ onRetry }: { onRetry: () => Promise<void> }) {
+  const [busy, setBusy] = useState(false)
+  const retry = () => { setBusy(true); onRetry().finally(() => setBusy(false)) }
+  return (
+    <div className="card col" role="alert" style={{ gap: 10, alignItems: 'flex-start' }}>
+      <h2 style={{ margin: 0 }}>{t('Chargement impossible')}</h2>
+      <p className="small muted" style={{ margin: 0 }}>{t('Chapote CM ne répond pas pour le moment. Vérifiez votre connexion puis réessayez.')}</p>
+      <button type="button" className="btn btn-primary" disabled={busy} aria-busy={busy} onClick={retry}>{t('Réessayer')}</button>
+    </div>
+  )
+}
+
 export default function Layout({ fallback }: { fallback?: ReactNode }) {
   const { pathname, search } = useLocation()
-  const { invitations, accounts, scope, me, identity, signOut, config } = useSession()
+  const { invitations, accounts, scope, me, identity, signOut, config, configError, refresh } = useSession()
   const apps = config?.apps
   const launcher = showLauncher(apps)
   const home = APPS[homeApp(apps)].siteHome
@@ -362,7 +375,7 @@ export default function Layout({ fallback }: { fallback?: ReactNode }) {
       <div style={{ minWidth: 0 }}>
         <header className="appbar">
           {back
-            ? <Link to={back} className="btn btn-ghost icon-btn only-mobile" aria-label={back === '/reglages' ? t('Retour aux réglages') : back === '/admin' ? t('Retour à l’administration') : back.startsWith('/admin/') || back.startsWith('/clip-maker') ? t('Retour à la liste') : t('Retour au planning')}><Icon name="left" /></Link>
+            ? <Link to={back} className="btn btn-ghost icon-btn only-mobile" aria-label={t(backLabel(back))}><Icon name="left" /></Link>
             : <span className="only-mobile row-nw" style={{ flex: 'none' }}>{launcher ? <Launcher variant="header" current={app} unread={unread} /> : <Brand to={home} />}</span>}
           {title && <span className="appbar-title ellipsis">{title}</span>}
           <span className="grow" />
@@ -373,7 +386,9 @@ export default function Layout({ fallback }: { fallback?: ReactNode }) {
           <LegalBanner />
           {/* Bandeau ou fenêtre « Connecter votre Google Drive » : seulement là où le Drive compte (nav.ts). */}
           {driveMatters(pathname) && <StorageGate />}
-          <PageBoundary path={pathname}><Suspense fallback={fallback ?? null}><Outlet /></Suspense></PageBoundary>
+          {configError
+            ? <LoadError onRetry={refresh} />
+            : <PageBoundary path={pathname}><Suspense fallback={fallback ?? null}><Outlet /></Suspense></PageBoundary>}
         </main>
       </div>
 

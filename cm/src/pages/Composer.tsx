@@ -6,7 +6,7 @@
 // Ce qui dépend de la plateforme (réglages, panneau d'options, problèmes, récapitulatif, conditions à accepter :
 // TikTok et ses Content Sharing Guidelines…) vient du registre du Composer (composer/platforms.ts).
 // Rien n'est envoyé à une plateforme avant l'heure choisie.
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { PlatformLogo } from '../components/PlatformLogo'
 import { AccountPicker } from '../components/AccountPicker'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
@@ -23,8 +23,9 @@ import { confirmDialog } from '../components/confirm'
 import { AssetGrid } from './Library'
 import { NoAccount } from '../components/NoAccount'
 import { fmtDuration, fmtSize, num, toLocalInput } from '../format'
-import { takeFromHandoff } from '../composer/handoff'
+import { peekHandoff, takeFromHandoff } from '../composer/handoff'
 import { useLoad, useRole, useSession } from '../session'
+import { useChanged } from '../hooks'
 import { parseDrawer } from '../core/spaces.ts'
 import { isThreadsTextKind, threadsKindLimits, THREADS_TEXT_KINDS } from '../core/threads-kinds'
 import { emptyThreadsKind, threadsKindMessages, threadsKindRecap, threadsKindTargetOptions, type ThreadsKindValue } from './threads-kind-logic'
@@ -36,7 +37,7 @@ import { LOCALE } from '../compose'
 import { t } from '../i18n'
 import { CM_PLATFORMS, platformDef, platformOfKey, PLATFORM_IDS } from '../platforms'
 import { COMPOSER, mediaLimits, type Opts } from '../composer/platforms'
-import { Check, Section, type Common, type CreatorState, type Media } from '../composer/parts'
+import { Check, Section, type Common, type CommonChoices, type CreatorState, type Media } from '../composer/parts'
 import type { InstaOpts } from '../composer/instagram'
 import { track } from '../analytics'
 
@@ -53,6 +54,11 @@ export { TikTokPanel } from '../composer/tiktok'
 export { YouTubePanel } from '../composer/youtube'
 
 const key = (a: Account) => `${a.platform}:${a.id}`
+const handedOver = () => (new URLSearchParams(window.location.search).get('depuis') ? peekHandoff() : null)
+const withCommon = (o: Record<string, Opts>, c: CommonChoices) => Object.fromEntries(Object.entries(o).map(([k, v]) => {
+  const p = platformOfKey(k), common = p ? COMPOSER[p].applyCommon : undefined
+  return [k, common ? common(v, c) : v]
+}))
 
 export function defaults(a: Account): Opts {
   return COMPOSER[a.platform].defaults(a)
@@ -87,16 +93,16 @@ export default function Composer() {
   const { canEdit } = useRole()
   // Tous mes comptes (et ceux partagés avec moi) ; une publication = un seul propriétaire (espace).
   const accounts = useLoad(() => getAccounts(ALL), ['all'])
-  const [file, setFile] = useState<File | null>(null)        // vidéo, ou image (nature « image »)
+  const [file, setFile] = useState<File | null>(() => handedOver()?.file ?? null)        // vidéo, ou image (nature « image »)
   // Nature de la publication (compose-kinds.ts) et éléments d'un carrousel (Threads).
   const [kind, setKind] = useState<PostKind>('video')
   const [items, setItems] = useState<File[]>([])
   // Choix du sondage, texte long ou suites du fil : une saisie pour tous les comptes Threads, la légende en tête.
   const [threadsKind, setThreadsKind] = useState<ThreadsKindValue>(() => emptyThreadsKind(threadsKindLimits(config)))
-  const [preview, setPreview] = useState<string | null>(null)
+  const [preview, setPreview] = useState<string | null>(() => handedOver()?.preview ?? null)
   const [duration, setDuration] = useState<number | null>(null)
-  const [title, setTitle] = useState('')
-  const [caption, setCaption] = useState('')
+  const [title, setTitle] = useState(() => handedOver()?.title.slice(0, 200) ?? '')
+  const [caption, setCaption] = useState(() => handedOver()?.caption ?? '')
   const [rights, setRights] = useState<Rights | ''>('')       // droits d'auteur de l'œuvre (vide = non précisés)
   const [rightsNote, setRightsNote] = useState('')
   const [picked, setPicked] = useState<string[]>([])
@@ -174,8 +180,6 @@ export default function Composer() {
       if (!COMPOSER[a.platform].needsCreatorInfo) continue
       const k = key(a)
       setCreators(c => ({ ...c, [k]: 'loading' }))
-      creatorInfo(a.id).then(ci => setCreators(c => ({ ...c, [k]: ci })))
-        .catch(e => setCreators(c => ({ ...c, [k]: { error: (e as Error).message } })))
     }
   }
   const toggle = (a: Account) => {
@@ -195,7 +199,7 @@ export default function Composer() {
   }
   const applyAsset = (a: Asset) => {
     setAsset(a); setPicking(false); setErr('')
-    setFile(null); if (preview) URL.revokeObjectURL(preview); setPreview(null)
+    setFile(null); setPreview(null)
     setDuration(a.duration_sec); forgetCovers()
     setTitle(a.title.slice(0, 200))
     setCaption(a.caption || '')
@@ -208,16 +212,8 @@ export default function Composer() {
   }, [params]) // eslint-disable-line react-hooks/exhaustive-deps -- ?video= lu quand l'adresse change ; asset (une vidéo déjà choisie reste), baseOrg, accounts.data et applyAsset sont lus à ce moment
   // Vidéo passée par une autre page (Proto Cut, « Programmer » : ?depuis=proto-cut) : fichier, titre et légende pré-remplis.
   // Sa référence ne vaut que pour ce fichier-là : une autre vidéo choisie ensuite part sans référence.
-  const [handoff, setHandoff] = useState<{ file: File; ref: string } | null>(null)
-  useEffect(() => {
-    if (!params.get('depuis')) return
-    const h = takeFromHandoff()
-    if (!h) return
-    onFile(h.file)
-    setHandoff(h.ref ? { file: h.file, ref: h.ref } : null)
-    setTitle(h.title.slice(0, 200))
-    setCaption(h.caption)
-  }, [params]) // eslint-disable-line react-hooks/exhaustive-deps -- ?depuis= lu quand l'adresse change ; onFile, recréée à chaque rendu, est lue à ce moment
+  const [handoff] = useState<{ file: File; ref: string } | null>(() => { const h = handedOver(); return h?.ref ? { file: h.file, ref: h.ref } : null })
+  useEffect(() => { if (params.get('depuis')) takeFromHandoff() }, [params])
   // Brouillon automatique (« À valider ») : vidéo, comptes, heure, titre et légende pré-remplis.
   useEffect(() => {
     const id = Number(params.get('brouillon'))
@@ -225,14 +221,29 @@ export default function Composer() {
     // Lien de l'assistant : le brouillon peut être d'un autre espace que celui affiché, le serveur retrouve le sien.
     getProposal(baseOrg, id).catch(() => getProposal(null, id)).then(setDraft).catch(e => setErr((e as Error).message))
   }, [params]) // eslint-disable-line react-hooks/exhaustive-deps -- ?brouillon= lu quand l'adresse change ; baseOrg est lu à ce moment
-  useEffect(() => {
-    if (!draft || !accounts.data || !draft.asset) return
-    const a = draft.asset
+  const draftChanged = useChanged(draft, accounts.data)
+  const draftAsset = draftChanged && draft && accounts.data && draft.asset
+  if (draftAsset) {
+    const a = draftAsset
     setAsset(a); setFile(null); setDuration(a.duration_sec)
     setTitle((draft.title || a.title).slice(0, 200))
     setCaption(draft.caption ?? a.caption ?? '')
-    add(accounts.data.filter(x => draft.accounts.some(k => k.key === key(x))))
+    add(all.filter(x => draft.accounts.some(k => k.key === key(x))))
     if (draft.scheduled_at) { setWhen('at'); setAt(toLocalInput(new Date(draft.scheduled_at))) }
+  }
+  if (pendingAsset && accounts.data) { applyAsset(pendingAsset); setPendingAsset(null) }
+
+  const shown = useRef<string | null>(null)
+  useLayoutEffect(() => { shown.current = preview; return () => { shown.current = null } }, [preview])
+  useEffect(() => () => { if (preview) setTimeout(() => { if (shown.current !== preview) URL.revokeObjectURL(preview) }) }, [preview])
+
+  // Filtre choisi sur l'accueil / le planning (un compte ou un groupe) : proposé d'office (une fois).
+  const [preset, setPreset] = useState(false)
+  if (!preset && accounts.data && (currentGroup || currentAccount)) {
+    setPreset(true)
+    add(currentAccount ? accounts.data.filter(a => key(a) === currentAccount) : currentGroup ? groupAccounts(currentGroup.id) : [])
+  }
+  if (draftAsset) {
     // Réglages par compte préparés (assistant) : repris dans les réglages de chaque réseau.
     const o = draft.options || {}
     // Limite d'âge : lue dans les options du premier compte d'un réseau qui la demande (YouTube).
@@ -243,23 +254,24 @@ export default function Composer() {
     if (draftKids) setKids(draftKids)
     const anyAi = Object.values(o).some(v => v.is_aigc === true || v.synthetic_media === true)
     if (anyAi) setAi(true)
-    setTimeout(() => setOpts(cur => {
-      const next = { ...cur }
+    const choices = { kids: draftKids || kids, ai: anyAi || ai }
+    setOpts(cur => {
+      const next = choices.kids !== kids || choices.ai !== ai ? withCommon(cur, choices) : { ...cur }
       for (const [k, v] of Object.entries(o)) { const p = platformOfKey(k); if (next[k] && p) next[k] = COMPOSER[p].fromApi(v, next[k]) }
       return next
-    }), 0)
-  }, [draft, accounts.data]) // eslint-disable-line react-hooks/exhaustive-deps -- brouillon appliqué à son arrivée et à chaque lecture des comptes ; add, recréée à chaque rendu, est lue à ce moment
-  useEffect(() => { if (pendingAsset && accounts.data) { applyAsset(pendingAsset); setPendingAsset(null) } }, [pendingAsset, accounts.data]) // eslint-disable-line react-hooks/exhaustive-deps -- applyAsset, recréée à chaque rendu, est lue à ce moment
-
-  useEffect(() => () => { if (preview) URL.revokeObjectURL(preview) }, [preview])
-
-  // Filtre choisi sur l'accueil / le planning (un compte ou un groupe) : proposé d'office (une fois).
-  const [preset, setPreset] = useState(false)
+    })
+  }
+  const asked = useRef(new Set<string>())
   useEffect(() => {
-    if (preset || !accounts.data || (!currentGroup && !currentAccount)) return
-    setPreset(true)
-    add(currentAccount ? accounts.data.filter(a => key(a) === currentAccount) : currentGroup ? groupAccounts(currentGroup.id) : [])
-  }, [accounts.data, currentGroup, currentAccount]) // eslint-disable-line react-hooks/exhaustive-deps -- add, groupAccounts et preset lus à ce moment : preset borne le préremplissage à une fois
+    for (const k of asked.current) if (creators[k] !== 'loading' || !picked.includes(k)) asked.current.delete(k)
+    for (const a of accounts.data || []) {
+      const k = key(a)
+      if (!picked.includes(k) || creators[k] !== 'loading' || asked.current.has(k)) continue
+      asked.current.add(k)
+      creatorInfo(a.id).then(ci => setCreators(c => ({ ...c, [k]: ci })))
+        .catch(e => setCreators(c => ({ ...c, [k]: { error: (e as Error).message } })))
+    }
+  }, [creators, picked, accounts.data])
   const set = <T extends Opts>(k: string, patch: Partial<T>) => setOpts(o => ({ ...o, [k]: { ...(o[k] as T), ...patch } }))
 
   // Natures proposées : celles qu'acceptent les plateformes de mes comptes (Threads, Facebook : image, texte…).
@@ -278,12 +290,11 @@ export default function Composer() {
   }
 
   // Communs → réglages de chaque compte qui les connaît (YouTube : enfants, synthétique ; TikTok : IA).
-  useEffect(() => {
-    setOpts(o => Object.fromEntries(Object.entries(o).map(([k, v]) => {
-      const p = platformOfKey(k), common = p ? COMPOSER[p].applyCommon : undefined
-      return [k, common ? common(v, { kids, ai }) : v]
-    })))
-  }, [kids, ai])
+  const changeCommon = (c: CommonChoices) => {
+    if (c.kids === kids && c.ai === ai) return
+    setKids(c.kids); setAi(c.ai)
+    setOpts(o => withCommon(o, c))
+  }
   // Contenu choisi (vidéo, image, éléments du carrousel ; texte seul, sondage, texte long, fil : rien à choisir) : la
   // carte du titre et de la légende apparaît, la page descend jusqu'à elle.
   const hasVideo = kind === 'text' || isThreadsTextKind(kind) || (kind === 'carousel' ? items.length > 0 : !!file || !!asset)   // story : le fichier
@@ -300,7 +311,7 @@ export default function Composer() {
     if (kind === 'video' && !file && !asset) out.push(t('Choisissez une vidéo.'))
     const limits = mediaLimits(config)
     for (const m of mediaProblems(kind, file, items, limits)) out.push(mediaText(m, limits))
-    out.push(...threadsKindMessages(kind, caption, threadsKind, threadsKindLimits(config), t))
+    out.push(...threadsKindMessages(kind, caption, threadsKind, threadsKindLimits(config), t, num))
     if (!title.trim()) out.push(t('Donnez un titre à la publication.'))
     const size = kind === 'carousel' ? items.reduce((n, f) => n + f.size, 0) : file?.size || 0
     if (config && size > config.max_upload_bytes) {
@@ -613,7 +624,7 @@ export default function Composer() {
             <section className="card col" style={{ gap: 14 }} aria-label={t('Public, droits et IA')}>
               <div className="col" style={{ gap: 6 }}>
                 <span className="small strong">{t('Limite d’âge')}</span>
-                <Seg<'' | 'yes' | 'no'> label={t('Vidéo conçue pour les enfants')} value={kids} onChange={v => !busy && setKids(v)}
+                <Seg<'' | 'yes' | 'no'> label={t('Vidéo conçue pour les enfants')} value={kids} onChange={v => !busy && changeCommon({ kids: v, ai })}
                      options={[['no', t('Tout public')], ['yes', t('Pour les enfants')]]} />
                 <span className="field-hint">{t('« Pour les enfants » : conçue avant tout pour les moins de 13 ans (YouTube le demande à chaque vidéo).')}</span>
               </div>
@@ -631,7 +642,7 @@ export default function Composer() {
                                   placeholder={t('Note (ex. reprise — Wicked, Stephen Schwartz)')} aria-label={t('Note sur les droits')} />}
               </div>
               <div style={{ borderTop: '1px solid var(--border)', paddingTop: 12 }}>
-                <Check label={t('Contenu généré ou modifié par IA')} checked={ai} disabled={busy} onChange={setAi}
+                <Check label={t('Contenu généré ou modifié par IA')} checked={ai} disabled={busy} onChange={v => changeCommon({ kids, ai: v })}
                        hint={t('Une personne, un lieu ou un événement réaliste créé ou modifié (IA comprise). Signalé à YouTube et TikTok.')} />
               </div>
             </section>

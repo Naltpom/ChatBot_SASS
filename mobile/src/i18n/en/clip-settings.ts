@@ -144,5 +144,13 @@ const en: Record<string, string> = {
   'L’autorisation Twitch a expiré ou a été retirée : reconnectez la chaîne.': 'The Twitch authorization expired or was removed: reconnect the channel.',
   'Trop de requêtes vers Twitch. Réessayez dans quelques minutes.': 'Too many requests to Twitch. Try again in a few minutes.',
   'Twitch ne répond pas pour le moment. Réessayez dans quelques minutes.': 'Twitch is not responding right now. Try again in a few minutes.',
+  'Place prise par les copies des streams': 'Space used by stream copies',
+  'Récupérer les nouveaux streams': 'Fetch new streams',
+  'La récupération automatique des streams est réservée aux admins de CM. Les clips et les passages restent utilisables.':
+    'Automatic stream fetching is reserved for CM admins. Clips and stream sections remain available.',
+  'Copies des streams : {used} sur {max}, gardées {days} jours.': 'Stream copies: {used} of {max}, kept {days} days.',
+  'Aucune copie de stream': 'No stream copies',
+  '{n} copies de streams ({size})': '{n} stream copies ({size})',
+  '1 copie de stream ({size})': '1 stream copy ({size})',
 }
 export default en

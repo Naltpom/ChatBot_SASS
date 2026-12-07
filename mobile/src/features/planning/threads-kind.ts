@@ -47,11 +47,13 @@ export function moveSuite(s: ThreadsKindState, i: number, delta: -1 | 1): Thread
 
 // ——— Problèmes, options, récapitulatif ———
 
-/** Problèmes bloquants, en français avec leurs valeurs (t() reconnaît le modèle traduit). */
-export function threadsKindProblemTexts(kind: PostKind, text: string, s: ThreadsKindState, limits: ThreadsKindLimits): string[] {
+/** Problèmes bloquants, en français avec leurs valeurs écrites par `num`. t() reconnaît le modèle traduit et y remet
+ *  les valeurs déjà écrites : num les écrit donc dans la langue de l'app. */
+export function threadsKindProblemTexts(kind: PostKind, text: string, s: ThreadsKindState, limits: ThreadsKindLimits,
+  num: (n: number) => string = String): string[] {
   return threadsKindProblems(kind, { text, choices: s.choices, longText: s.longText, suites: s.suites }, limits).map(p => {
     const params = threadsKindProblemParams(p, limits)
-    return THREADS_KIND_PROBLEM_TEXT[p.code].replaceAll(/\{(\w+)\}/g, (m, k: string) => (k in params ? String(params[k]) : m))
+    return THREADS_KIND_PROBLEM_TEXT[p.code].replaceAll(/\{(\w+)\}/g, (m, k: string) => (k in params ? num(params[k]) : m))
   })
 }
 
@@ -78,16 +80,16 @@ const KIND_NAME: Record<ThreadsTextKind, string> = { poll: 'Sondage', long_text:
 const frNumber = new Intl.NumberFormat('fr-FR')
 
 /** Lignes du récapitulatif d'un compte Threads : la nature en tête, la ligne « Texte » renommée, puis choix numérotés,
- *  extrait et longueur du texte long, ou suites numérotées. */
+ *  extrait et longueur du texte long (écrite par `num`), ou suites numérotées. */
 export function threadsKindRecap(kind: ThreadsTextKind, rows: [string, string][], s: ThreadsKindState,
-  limits: ThreadsKindLimits = threadsKindLimits(null)): [string, string][] {
+  limits: ThreadsKindLimits = threadsKindLimits(null), num: (n: number) => string = frNumber.format): [string, string][] {
   const d = threadsKindDetails(threadsKindTargetOptions('threads', kind, s), limits)
   const out: [string, string][] = [['Nature', KIND_NAME[kind]], ...rows.map(([k, v]): [string, string] => [k === 'Texte' ? RECAP_TEXT_LABEL[kind] : k, v])]
   const numbered = (list: string[], sep: string) => list.map((x, i) => `${i + 1}. ${x || '—'}`).join(sep)
   if (d.choices) out.push(['Choix du sondage', numbered(d.choices, ' · ')])
   if (d.longText) {
     out.push(['Texte long', d.longText.excerpt || '—'])
-    out.push(['Longueur du texte long', `${frNumber.format(d.longText.length)} / ${frNumber.format(d.longText.max)}`])
+    out.push(['Longueur du texte long', `${num(d.longText.length)} / ${num(d.longText.max)}`])
   }
   if (kind === 'thread') out.push(['Suites du fil', numbered(s.suites.map(x => x.trim()), '\n')])
   return out
@@ -129,7 +131,9 @@ export function threadsKindFromOptions(options: Record<string, unknown> | null |
   }
 }
 
-/** Corps de PATCH /targets/{id} : heure, texte affiché et option de la nature (revérifiés par l'API). */
-export function threadsKindPatch(kind: ThreadsTextKind, when: Date, text: string, s: ThreadsKindState) {
-  return { scheduled_at: when.toISOString(), options: { text, ...threadsKindTargetOptions('threads', kind, s) } }
+/** Corps de PATCH /targets/{id} : heure (aucune pour un brouillon), texte affiché et option de la nature (revérifiés
+ *  par l'API). */
+export function threadsKindPatch(kind: ThreadsTextKind, when: Date | null, text: string, s: ThreadsKindState):
+  { scheduled_at?: string; options: Record<string, unknown> } {
+  return { ...(when ? { scheduled_at: when.toISOString() } : {}), options: { text, ...threadsKindTargetOptions('threads', kind, s) } }
 }

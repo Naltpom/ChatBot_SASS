@@ -62,7 +62,7 @@ ESLint (configuration plate) : `cm/eslint.config.js` et `mobile/eslint.config.mj
 - Score d'une grille = (adoptés + 0,5 × partiels) / nombre de points, arrondi à l'entier.
 - Mesuré sur `cm/src` et `mobile/src` hors `core/` (copies générées de `shared/cm-core`).
 
-| grille | adoptés | partiels | absents | score sur fd9c219f |
+| grille | adoptés | partiels | absents | score sur d4da9d85 |
 |---|---|---|---|---|
 | site (31) | 19 | 4 | 8 | 68 % |
 | app (10) | 8 | 2 | 0 | 90 % |
@@ -241,12 +241,12 @@ Le React Compiler n'est pas activé ; ses règles préparent le code à l'être.
 
 Stock gelé restant : violations enregistrées par `eslint --suppress-all` dans `cm/eslint-suppressions.json` et
 `mobile/eslint-suppressions.json` (clé = chemin du fichier, puis règle, puis compteur) et pas encore corrigées. Chiffres
-du tableau sur fd9c219f ; chiffres à jour : `node shared/bonnes-pratiques.mjs score`.
+du tableau sur d4da9d85 ; chiffres à jour : `node shared/bonnes-pratiques.mjs score`.
 
 | | total | fichiers | principales règles |
 |---|---|---|---|
-| site | 29 | 14 | `set-state-in-effect` 18, `purity` 7, `refs` 2, `no-explicit-any` 1, `no-unused-vars` 1 |
-| app | 28 | 13 | `set-state-in-effect` 13, `no-restricted-imports` 5, `refs` 4, `purity` 3, `require-description` 1, `immutability` 1, `use-memo` 1 |
+| site | 11 | 9 | `purity` 7, `refs` 2, `no-explicit-any` 1, `no-unused-vars` 1 |
+| app | 16 | 9 | `no-restricted-imports` 5, `refs` 4, `purity` 3, `require-description` 1, `immutability` 1, `set-state-in-effect` 1, `use-memo` 1 |
 
 - `react-hooks/exhaustive-deps`, `incompatible-library` et `unsupported-syntax` sont sous le cliquet comme les autres
   règles : site 0, 0 et 0 violations gelées ; app 0, 0 et 0.
@@ -277,6 +277,11 @@ du tableau sur fd9c219f ; chiffres à jour : `node shared/bonnes-pratiques.mjs s
 2. `npm run lint` : passe (code 0).
 3. `npm run lint:prune` : le compteur baisse (entrée retirée à zéro).
 4. Commiter le fichier de suppressions avec la correction.
+
+`set-state-in-effect`, état qui suit une entrée : setState au rendu sous `if (useChanged(a, b))` (vrai si une valeur
+change, pas au montage) ou `useChangedOrMount` (aussi au montage), de `cm/src/hooks.ts` et `mobile/src/lib/hooks.ts`.
+Comparées par `Object.is` : primitives ou références stables ; objet ou tableau créé au rendu : « Too many re-renders ».
+Seuls les setState du composant lui-même ; réseau, DOM, stockage, navigation, refs et minuteurs restent des effets.
 
 ### 8.3 Cliquet
 

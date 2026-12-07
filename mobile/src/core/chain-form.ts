@@ -107,13 +107,28 @@ function enumOptions(name: string, one: ParamSchema, props: Record<string, Param
   return values.map(v => ({ value: v, label: enumLabel(one, v) }))
 }
 
-// Les choix d'un compte valent « <plateforme>:<id> » : `x-filter` nomme le voisin qui donne la plateforme. Tant qu'il
-// n'a pas de valeur, tous les choix restent proposés.
-function choiceOptions(s: ParamSchema, one: ParamSchema, all: Choice[], params: Record<string, unknown>): Choice[] {
-  const by = s['x-filter'] ?? one['x-filter']
-  const chosen = by ? params[by] : undefined
-  if (typeof chosen !== 'string' || !chosen || isVariable(chosen)) return all
-  return all.filter(o => String(o.value).startsWith(`${chosen}:`))
+// Les choix d'un compte valent « <plateforme>:<id> » : `x-filter` nomme le voisin qui donne la plateforme, ou une liste
+// de plateformes. Sans valeur, son énumération borne déjà les plateformes possibles. `null` : aucune restriction, car
+// une variable peut valoir n'importe quelle plateforme.
+function filterPlatforms(props: Record<string, ParamSchema>, by: string | undefined,
+  params: Record<string, unknown>): string[] | null {
+  if (!by) return null
+  const chosen = params[by]
+  if (typeof chosen === 'string' && chosen && !isVariable(chosen)) return [chosen]
+  if (Array.isArray(chosen) && chosen.length) {
+    return chosen.every(v => typeof v === 'string' && !isVariable(v)) ? chosen as string[] : null
+  }
+  if (!isEmpty(chosen)) return null
+  const values = props[by]?.enum ?? props[by]?.items?.enum
+  return values ? values.map(String) : null
+}
+
+const ofPlatforms = (value: string, platforms: readonly string[]) => platforms.some(p => value.startsWith(`${p}:`))
+
+function choiceOptions(s: ParamSchema, one: ParamSchema, all: Choice[], props: Record<string, ParamSchema>,
+  params: Record<string, unknown>): Choice[] {
+  const platforms = filterPlatforms(props, s['x-filter'] ?? one['x-filter'], params)
+  return platforms ? all.filter(o => ofPlatforms(String(o.value), platforms)) : all
 }
 
 /** Champs visibles d'un schéma de paramètres, dans l'ordre de `properties`. */
@@ -125,7 +140,7 @@ export function fieldsOf(schema: ParamSchema, params: Record<string, unknown>, c
     const one = (s.type === 'array' ? s.items : s) ?? {}
     const source = s['x-source'] ?? one['x-source']
     const all = kind === 'choice' ? choices[source ?? ''] ?? [] : []
-    const options = kind === 'choice' ? choiceOptions(s, one, all, params)
+    const options = kind === 'choice' ? choiceOptions(s, one, all, props, params)
       : kind === 'enum' ? enumOptions(name, one, props, params) : []
     return {
       name, label: s.title || name, kind, multiple, itemKind, source, options, choicesLoaded: all.length > 0,
@@ -365,19 +380,21 @@ export function paramsToSend(schema: ParamSchema, params: Record<string, unknown
   return Object.fromEntries(Object.entries(params).filter(([k]) => k in props && shown(k, props, params, new Set())))
 }
 
-// Une valeur saisie dans un pilote retire ce qu'elle ne permet plus : les comptes d'une autre plateforme dans les champs
-// dont `x-filter` la nomme, et une nature absente de son `x-kinds`. Une variable ou une valeur à compléter reste. Rend
-// les clés à retirer ; les listes sont filtrées dans `next`.
-function dropStale(props: Record<string, ParamSchema>, next: Record<string, unknown>, name: string, value: string): Set<string> {
+// Une valeur saisie dans un pilote retire ce qu'elle ne permet plus : les comptes hors de ses plateformes (`platforms`,
+// `null` : aucun retrait) dans les champs dont `x-filter` la nomme, et une nature absente de son `x-kinds`. Une variable
+// ou une valeur à compléter reste. Rend les clés à retirer ; les listes sont filtrées dans `next`.
+function dropStale(props: Record<string, ParamSchema>, next: Record<string, unknown>, name: string,
+  platforms: string[] | null): Set<string> {
   const gone = new Set<string>()
-  const keep = (v: unknown) => typeof v !== 'string' || WHOLE_VAR_RE.test(v) || v.startsWith(`${value}:`)
+  const keep = (v: unknown) => typeof v !== 'string' || WHOLE_VAR_RE.test(v) || !platforms || ofPlatforms(v, platforms)
   for (const [k, s] of Object.entries(props)) {
     if ((s['x-filter'] ?? s.items?.['x-filter']) !== name) continue
     const v = next[k]
     if (Array.isArray(v)) next[k] = v.filter(keep)
     else if (!keep(v)) gone.add(k)
   }
-  const kinds = props[name]?.['x-kinds']?.[value]
+  const value = next[name]
+  const kinds = typeof value === 'string' ? props[name]?.['x-kinds']?.[value] : undefined
   const kind = next[KINDS_PARAM]
   if (Array.isArray(kinds) && typeof kind === 'string' && !isVariable(kind) && !kinds.includes(kind)) gone.add(KINDS_PARAM)
   return gone
@@ -390,7 +407,8 @@ export function changeParam(schema: ParamSchema, params: Record<string, unknown>
   value: unknown): Record<string, unknown> {
   const props = schema.properties ?? {}
   let next: Record<string, unknown> = { ...params, [name]: value }
-  const gone = typeof value === 'string' && !isVariable(value) ? dropStale(props, next, name, value) : new Set<string>()
+  const gone = typeof value === 'string' && !isVariable(value) ? dropStale(props, next, name, [value])
+    : Array.isArray(value) ? dropStale(props, next, name, filterPlatforms(props, name, next)) : new Set<string>()
   if (value === undefined) gone.add(name)
   next = Object.fromEntries(Object.entries(next).filter(([k]) => !gone.has(k)))
   const hidden = new Set(Object.keys(props).filter(k => !shown(k, props, params, new Set())))

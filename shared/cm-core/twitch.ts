@@ -1,5 +1,6 @@
 // Chaînes Twitch connectées à Clip Maker, communes au site et à l'app (contrat : docs/CM.md, « Twitch »). Sans
 // interface ; libellés en français, traduits par le t() de chaque projet.
+import { APPS } from './apps.ts'
 
 export type TwitchStatus = 'ok' | 'reconnect'
 
@@ -65,7 +66,7 @@ export function twitchErrorLabel(e: unknown): string | null {
 }
 
 /** Page du site où revient la personne une fois la chaîne connectée. */
-export const TWITCH_RETURN_PATH = '/clip-maker?onglet=reglages'
+export const TWITCH_RETURN_PATH = `${APPS.clip.siteHome}?onglet=reglages`
 export const TWITCH_CONNECTED = 'Chaîne Twitch connectée'
 export const TWITCH_CANCELLED = 'Connexion annulée'
 

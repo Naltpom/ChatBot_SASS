@@ -1,14 +1,4 @@
 {
-  "src/components/InboxSort.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 3
-    }
-  },
-  "src/components/InboxViews.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 3
-    }
-  },
   "src/main.tsx": {
     "@typescript-eslint/no-explicit-any": {
       "count": 1
@@ -19,17 +9,9 @@
       "count": 1
     }
   },
-  "src/pages/AccountsBulk.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 2
-    }
-  },
   "src/pages/Composer.tsx": {
     "react-hooks/purity": {
       "count": 1
-    },
-    "react-hooks/set-state-in-effect": {
-      "count": 5
     }
   },
   "src/pages/Drafts.tsx": {
@@ -55,23 +37,10 @@
   "src/pages/parcours/Planifier.tsx": {
     "react-hooks/purity": {
       "count": 2
-    },
-    "react-hooks/set-state-in-effect": {
-      "count": 2
     }
   },
   "src/promo/suivi.ts": {
     "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "src/protocut/Schedule.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 2
-    }
-  },
-  "src/protocut/parts.tsx": {
-    "react-hooks/set-state-in-effect": {
       "count": 1
     }
   }

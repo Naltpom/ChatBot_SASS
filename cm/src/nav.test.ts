@@ -3,8 +3,17 @@ import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { avatarBadge, backTo, badgeKeys, clipMakerPath, desktopAvatarBadge, driveMatters, pageTitle, podcastShowPath } from './nav.ts'
+import { avatarBadge, backLabel, backTo, badgeKeys, clipMakerPath, desktopAvatarBadge, driveMatters, pageTitle, podcastShowPath } from './nav.ts'
 import { legacyTarget, SECTIONS } from './pages/settings/sections.ts'
+
+/** Clés du dictionnaire anglais, lues comme scripts/i18n-check.mjs. */
+function englishKeys(): Set<string> {
+  const dir = fileURLToPath(new URL('./i18n/en/', import.meta.url))
+  const entry = /^\s*(['"`])((?:\\.|(?!\1).)*)\1\s*:/gm
+  const keys = new Set<string>()
+  for (const f of readdirSync(dir)) for (const m of readFileSync(join(dir, f), 'utf8').matchAll(entry)) keys.add(m[2].replaceAll(/\\(['"`\\])/g, '$1'))
+  return keys
+}
 
 test('titre de la page dans la barre du haut, rubriques des Réglages comprises', () => {
   assert.equal(pageTitle('/planning'), 'Planning')
@@ -142,14 +151,49 @@ test('éditeur de Chain Maker : titre de /chain/new et /chain/:id, retour à la 
 })
 
 test('titres de Chain Maker et de Clip Maker traduits (passés à t() par variable : `npm run i18n:check` ne les voit pas)', () => {
-  // Même lecture des clés que scripts/i18n-check.mjs.
-  const dir = fileURLToPath(new URL('./i18n/en/', import.meta.url))
-  const entry = /^\s*(['"`])((?:\\.|(?!\1).)*)\1\s*:/gm
-  const keys = new Set<string>()
-  for (const f of readdirSync(dir)) for (const m of readFileSync(join(dir, f), 'utf8').matchAll(entry)) keys.add(m[2].replaceAll(/\\(['"`\\])/g, '$1'))
+  const keys = englishKeys()
   for (const p of ['/chain', '/chain/new', '/chain/12', '/chain/12/edit', '/clip-maker']) {
     const title = pageTitle(p)
     assert.ok(title && keys.has(title), `${p} : ${title}`)
+  }
+})
+
+const BACK_PAGES = ['/nouvelle', '/reglages/compte', '/reglages/apps', '/commentaires/etiquettes', '/chain/new', '/chain/12',
+  '/chain/newsletter', '/chain/12/edit', '/clip-maker/abc', '/admin/notifications', '/admin/legal', '/admin/legal/terms',
+  '/admin/user-stories/12', '/admin/nouveautes/3', '/admin/utilisateurs', '/admin/utilisateurs/attente', '/admin/rgpd']
+
+test('flèche de retour : son libellé nomme la page où elle mène', () => {
+  const label = (path: string) => { const back = backTo(path); assert.ok(back, path); return backLabel(back) }
+  assert.equal(label('/nouvelle'), 'Retour au planning')
+  assert.equal(label('/reglages/compte'), 'Retour aux réglages')
+  assert.equal(label('/commentaires/etiquettes'), 'Retour aux commentaires')
+  assert.equal(label('/chain/new'), 'Retour aux automatisations')
+  assert.equal(label('/chain/12'), 'Retour aux automatisations')
+  assert.equal(label('/chain/12/edit'), 'Retour à l’automatisation')
+  assert.equal(label('/chain/newsletter/edit'), 'Retour à l’automatisation')
+  assert.equal(label('/clip-maker/abc'), 'Retour aux projets')
+  assert.equal(label('/admin/legal'), 'Retour à l’administration')
+  assert.equal(label('/admin/notifications'), 'Retour à l’administration')
+  assert.equal(label('/admin/user-stories/12'), 'Retour aux user stories')
+  assert.equal(label('/admin/nouveautes/3'), 'Retour aux nouveautés')
+  assert.equal(label('/admin/legal/terms'), 'Retour aux textes légaux')
+  assert.equal(label('/admin/utilisateurs/attente'), 'Retour aux utilisateurs')
+  assert.equal(backLabel('/planning'), 'Retour au planning')
+  assert.equal(backLabel('/chain/new'), 'Retour')
+  assert.equal(backLabel('/chain/12/edit'), 'Retour')
+  assert.equal(backLabel('/admin/rgpd'), 'Retour')
+  assert.equal(backLabel('/inconnue'), 'Retour')
+  assert.equal(backLabel('/clip-maker'), 'Retour')
+})
+
+test('flèche de retour : « Retour au planning » seulement vers le planning, chaque libellé traduit', () => {
+  const keys = englishKeys()
+  const destinations = new Set([...BACK_PAGES.map(p => backTo(p)).filter((b): b is string => !!b), '/inconnue', '/chain', '/admin/rgpd'])
+  for (const back of destinations) {
+    const label = backLabel(back)
+    if (back !== '/planning') assert.notEqual(label, 'Retour au planning', back)
+    // Passé à t() par variable : `npm run i18n:check` ne le voit pas.
+    assert.ok(keys.has(label), `${back} : ${label}`)
   }
 })
 

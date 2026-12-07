@@ -183,12 +183,20 @@ def mark_agent(c: CmComment, action: str, by: Optional[str] = None, when: Option
     c.agent_note = (note or "").strip()[:200] or None
 
 
+def is_chain(via: Optional[str]) -> bool:
+    """Action demandée par une automatisation de Chain Maker (`via = "chain:<règle>"`)."""
+    return str(via or "").startswith("chain:")
+
+
 def unmark_queued_agent(c: CmComment) -> None:
-    """Action du jeton de service en file pour la routine, annulée ou en échec (routine ok=false, étiquette « never »,
-    compte déplacé) : le « Traité MCP » posé à la demande est retiré, le commentaire revient dans agent=todo (rien
-    n'a été fait sur la plateforme). À appeler AVANT de vider pending_action. Ne valide pas."""
+    """Action du jeton de service ou d'une automatisation en file pour la routine, annulée ou en échec (routine
+    ok=false, étiquette « never », compte déplacé) : le « Traité MCP » posé à la demande est retiré, le commentaire
+    revient dans agent=todo (rien n'a été fait sur la plateforme). À appeler AVANT de vider pending_action. Ne valide
+    pas."""
     act = c.pending_action or {}
-    if act.get("via") == "service" and c.agent_action == AGENT_OF_KIND.get(act.get("type")):
+    via = act.get("via")
+    mine = via == "service" or (is_chain(via) and c.agent_processed_by == str(via)[:48])
+    if mine and c.agent_action == AGENT_OF_KIND.get(act.get("type")):
         c.agent_processed_at = c.agent_processed_by = c.agent_action = c.agent_note = None
 
 
@@ -666,7 +674,8 @@ async def act(db: AsyncSession, c: CmComment, acc, kind: str, text: Optional[str
     """kind : reply | hide | private_reply. Par l'API, ou mis en file pour la routine. `via = "service"` : demandé avec
     le jeton de service (noté dans la file : une étiquette « never » posée ensuite l'annule, services/cm_flags) ; le
     statut ne change pas, l'action est notée « Traité MCP » (agent_*). `via = "rule:<id>"` : règle de mot-clé (cm
-    lui-même : statut comme pour une personne)."""
+    lui-même : statut comme pour une personne). `via = "chain:<règle>"` : automatisation (statut comme une règle de
+    mot-clé, et « Traité MCP » à son nom, en file dès la demande)."""
     known = platforms.find(c.platform)
     if known is not None and not known.has_inbox:
         raise pending("tiktok")         # seule plateforme sans boîte de réception (code PENDING « tiktok »)
@@ -689,20 +698,14 @@ async def act(db: AsyncSession, c: CmComment, acc, kind: str, text: Optional[str
     if caps["source"] == "routine":
         c.pending_action = {"type": kind, "text": text, "by": user_id, "at": now.isoformat(), **({"via": via} if via else {})}
         c.action_error = None
-        if via == "service":
-            mark_agent(c, AGENT_OF_KIND[kind], when=now)     # l'agent a décidé : « Traité MCP » dès la demande
+        if via == "service" or is_chain(via):
+            # L'agent a décidé : « Traité MCP » dès la demande, pour que la file des routines (agent=todo) ne
+            # réponde pas en même temps.
+            mark_agent(c, AGENT_OF_KIND[kind], by=via if is_chain(via) else None, when=now)
         await db.commit()
         return c
-    # Par l'API de la plateforme (jeton lu par l'adaptateur) ; plateforme inconnue : ancienne branche « sinon »
-    # (YouTube).
-    a = _adapter(c.platform, "youtube")
     try:
-        if kind == "reply":
-            await a.reply_comment(db, acc, c, text)
-        elif kind == "hide":
-            await a.hide_comment(db, acc, c, True)
-        else:
-            await a.private_reply(db, acc, c, text)
+        await call_platform(db, c, acc, kind, text)
     except _reconnect_conflicts():
         raise HTTPException(status.HTTP_409_CONFLICT, "Compte à reconnecter (page Comptes).")
     except _inbox_errors() as e:
@@ -714,6 +717,18 @@ async def act(db: AsyncSession, c: CmComment, acc, kind: str, text: Optional[str
     done(c, kind, text, user_id, now, via=via)
     await db.commit()
     return c
+
+
+async def call_platform(db: AsyncSession, c: CmComment, acc, kind: str, text: Optional[str]) -> None:
+    """Fait `kind` (reply | hide | private_reply) par l'API de la plateforme (jeton lu par l'adaptateur) ; les erreurs
+    de l'adaptateur remontent telles quelles. Plateforme inconnue : adaptateur YouTube."""
+    a = _adapter(c.platform, "youtube")
+    if kind == "reply":
+        await a.reply_comment(db, acc, c, text)
+    elif kind == "hide":
+        await a.hide_comment(db, acc, c, True)
+    else:
+        await a.private_reply(db, acc, c, text)
 
 
 async def unhide(db: AsyncSession, c: CmComment, acc) -> None:
@@ -733,7 +748,8 @@ async def unhide(db: AsyncSession, c: CmComment, acc) -> None:
 def done(c: CmComment, kind: str, text: Optional[str], user_id: Optional[int], when: datetime,
          via: Optional[str] = None) -> None:
     """Action faite (par l'API ou par la routine). Demandée par le jeton de service (`via = "service"`) : la réponse
-    est notée (texte, heure) mais le statut ne change pas ; « Traité MCP » à la place (agent_*)."""
+    est notée (texte, heure) mais le statut ne change pas ; « Traité MCP » à la place (agent_*). Demandée par une
+    automatisation (`via = "chain:<règle>"`) : statut changé, et « Traité MCP » à son nom."""
     agent = via == "service"
     if kind == "reply":
         c.reply_text, c.replied_at, c.replied_by_user_id = text, when, user_id
@@ -746,8 +762,8 @@ def done(c: CmComment, kind: str, text: Optional[str], user_id: Optional[int], w
         c.private_replied_at = when
         if not agent and c.status == "new":
             c.status = "contacted"
-    if agent and kind in AGENT_OF_KIND:
-        mark_agent(c, AGENT_OF_KIND[kind], when=when)
+    if (agent or is_chain(via)) and kind in AGENT_OF_KIND:
+        mark_agent(c, AGENT_OF_KIND[kind], by=via if is_chain(via) else None, when=when)
     c.pending_action = None
     c.action_error = None
 
@@ -769,4 +785,4 @@ def dm_window_open(messages: list[dict], me) -> bool:
     return False
 
 
-__all__ = ["capabilities", "effective_caps", "gap_videos", "backfill", "mark_synced", "mark_agent", "unmark_queued_agent", "cancel_queued", "agent_out", "comment_out", "ingest_routine", "sync_due", "act", "done", "pending", "IG_MODE_API"]
+__all__ = ["capabilities", "effective_caps", "gap_videos", "backfill", "mark_synced", "mark_agent", "is_chain", "unmark_queued_agent", "cancel_queued", "agent_out", "comment_out", "ingest_routine", "sync_due", "act", "done", "pending", "IG_MODE_API"]

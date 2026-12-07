@@ -2,6 +2,8 @@
 
 - Réglages : PROTO_CUT_DIR/settings.json. La clé Anthropic, les cookies et le proxy sont chiffrés (Fernet,
   ENCRYPTION_KEY, comme les clés BYOK) et ne ressortent jamais : l'API ne rend qu'un indice (« sk-ant-…a1b2 »).
+- Interrupteur de récupération des streams de chaque chaîne Twitch (`twitch_fetch_off` : chaînes éteintes) dans les
+  mêmes réglages, jamais rendu par `public_settings`.
 - Projets : PROTO_CUT_DIR/jobs/<id>/job.json (+ fichiers du projet à côté). Écritures sous verrou (fcntl) : l'API
   (plusieurs workers) et le processus de travail écrivent le même fichier. Chaque projet a sa personne
   (`owner_user_id`) ; chacune garde ses N derniers projets, jamais élagués par ceux d'une autre.
@@ -145,6 +147,34 @@ def save_settings(patch: dict) -> dict:
                 s[k] = v
         _write(config.SETTINGS_FILE, s)
     return public_settings()
+
+
+# --------------------------------------------------------------------------- Twitch : récupération des streams
+
+def twitch_fetch_on(account_id: int) -> bool:
+    """Récupération automatique des streams d'une chaîne Twitch : allumée tant que sa personne ne l'a pas éteinte."""
+    return str(account_id) not in (raw_settings().get("twitch_fetch_off") or [])
+
+
+def set_twitch_fetch(account_id: int, on: bool) -> None:
+    config.ensure_dirs()
+    with locked(config.SETTINGS_FILE):
+        s = _read(config.SETTINGS_FILE, {})
+        off = [x for x in s.get("twitch_fetch_off") or [] if x != str(account_id)]
+        s["twitch_fetch_off"] = off if on else [*off, str(account_id)]
+        _write(config.SETTINGS_FILE, s)
+
+
+def forget_twitch_account(account_id: int) -> None:
+    """Chaîne déconnectée : son interrupteur retiré. Rien n'est créé sur le disque s'il n'y a pas de réglages."""
+    if not config.SETTINGS_FILE.exists():
+        return
+    with locked(config.SETTINGS_FILE):
+        s = _read(config.SETTINGS_FILE, {})
+        off = s.get("twitch_fetch_off") or []
+        if str(account_id) in off:
+            s["twitch_fetch_off"] = [x for x in off if x != str(account_id)]
+            _write(config.SETTINGS_FILE, s)
 
 
 # --------------------------------------------------------------------------- projets

@@ -71,11 +71,11 @@ export interface Status { tools: Record<string, boolean>; ready: boolean; disk?:
 export interface SearchItem { id: string; url: string; title: string | null; channel: string | null; duration: number | null; views: number | null; thumbnail: string; license: string | null; published_at?: string | null }
 export interface Peak { t: number; value: number }
 export interface Source {
-  kind: 'url' | 'upload'; url?: string; id?: string; extractor?: string; title?: string | null; channel?: string | null
+  kind: 'url' | 'upload' | 'twitch_clip' | 'twitch_vod'; url?: string; id?: string; extractor?: string; title?: string | null; channel?: string | null
   duration?: number | null; views?: number | null; likes?: number | null; comments?: number | null; upload_date?: string | null
   license?: string | null; language?: string | null; thumbnail?: string | null
   heatmap?: [number, number, number][]; peaks?: Peak[]; chapters?: { start: number; end: number; title: string }[]
-  description?: string; tags?: string[]; file_name?: string
+  description?: string; tags?: string[]; file_name?: string; account_id?: number; clip_id?: string; video_id?: string; start?: number; end?: number
 }
 export interface Options {
   review?: boolean

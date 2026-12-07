@@ -25,6 +25,7 @@ import { PlatformLogo } from './PlatformLogo'
 import { Empty, Icon, Msg, Skeleton } from './ui'
 import { fmtAgo } from '../format'
 import { useLoad, useSession } from '../session'
+import { useChanged, useChangedOrMount } from '../hooks'
 import { t } from '../i18n'
 
 const STATUS: [string, string][] = [['todo', 'À traiter'], ['replied', 'Répondus'], ['contacted', 'Contactés'], ['hidden', 'Masqués'], ['ignored', 'Lus'], ['all', 'Tous']]
@@ -225,10 +226,9 @@ export function InboxOneByOne({ canEdit, onRead, agent }: { canEdit: boolean; on
   const total = list.reduce((n, v) => n + v.new, 0)
 
   // Périmètre ou liste des vidéos changés : on repart de zéro.
-  useEffect(() => {
-    src.current = { vi: 0, cursor: null, started: false, loading: false, done: list.length === 0 }
-    setQueue([]); setPos(0); setFate({}); setEnded(list.length === 0)
-  }, [videos.data]) // eslint-disable-line react-hooks/exhaustive-deps -- list.length dérive de videos.data, déjà dans le tableau
+  const listChanged = useChangedOrMount(videos.data)
+  if (listChanged) { setQueue([]); setPos(0); setFate({}); setEnded(list.length === 0) }
+  useLayoutEffect(() => { src.current = { vi: 0, cursor: null, started: false, loading: false, done: list.length === 0 } }, [list])
 
   const loadMore = useCallback(async () => {
     const s = src.current
@@ -237,12 +237,15 @@ export function InboxOneByOne({ canEdit, onRead, agent }: { canEdit: boolean; on
     try {
       while (!s.done) {
         const v = list[s.vi]
-        if (!v) { s.done = true; setEnded(true); break }
+        if (!v) { s.done = true; break }
         if (s.started && !s.cursor) { s.vi++; s.started = false; continue }
         const page = await getCommentsPage(scope, { status: 'todo', media: v.media, sort: 'recent', order: 'desc', cursor: s.cursor, agent })
+        if (src.current !== s) return
         s.started = true; s.cursor = page.next
         const fresh = page.items.filter(c => c.status === 'new' && !c.pending)
-        if (fresh.length) { setQueue(q => [...q, ...fresh.filter(c => !q.some(x => x.id === c.id))]); break }
+        if (fresh.length) setQueue(q => [...q, ...fresh.filter(c => !q.some(x => x.id === c.id))])
+        if (!page.next && s.vi === list.length - 1) { s.done = true; setEnded(true) }
+        else if (fresh.length) break
       }
     } catch (e) { setErr(errText(e)) } finally { s.loading = false }
   }, [list, scope, agent])
@@ -252,7 +255,8 @@ export function InboxOneByOne({ canEdit, onRead, agent }: { canEdit: boolean; on
 
   const cur = queue[pos] as Comment | undefined
   const curVideo = cur ? list.find(v => v.platform === cur.platform && v.account_id === cur.account_id && v.media_id === cur.media_id) : undefined
-  useEffect(() => { setReply({ id: 0, n: 0 }) }, [cur?.id])
+  const curChanged = useChanged(cur?.id)
+  if (curChanged) setReply({ id: 0, n: 0 })
   const next = () => { setDx(0); setPos(p => p + 1) }
   const read = () => {
     if (!cur || !canEdit) return
