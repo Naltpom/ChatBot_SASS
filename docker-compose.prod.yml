@@ -267,6 +267,32 @@ services:
       retries: 5
       start_period: 20s
 
+  # Copie de nuit de la base vers le bucket S3 des sauvegardes (api/scripts/db_backup). Clés du stockage ici
+  # seulement, jamais dans l'api ; rien n'est gardé sur le disque du serveur.
+  db-backup:
+    build:
+      context: ./api
+      dockerfile: Dockerfile.backup
+      args:
+        # Même version majeure de Postgres que le serveur copié (sinon refus pg_dump_too_old, alerté).
+        DB_BACKUP_PG_IMAGE: ${DB_BACKUP_PG_IMAGE:-pgvector/pgvector:pg15}
+    container_name: chatbot-db-backup
+    restart: unless-stopped
+    environment:
+      - DATABASE_URL=${DATABASE_URL}
+      - S3_ENDPOINT=${S3_ENDPOINT:-}
+      - S3_REGION=${S3_REGION:-}
+      - S3_BUCKET_BACKUPS=${S3_BUCKET_BACKUPS:-}
+      - S3_BACKUP_ACCESS_KEY_ID=${S3_BACKUP_ACCESS_KEY_ID:-}
+      - S3_BACKUP_SECRET_ACCESS_KEY=${S3_BACKUP_SECRET_ACCESS_KEY:-}
+      # Heure locale de la copie quotidienne et son fuseau ; dossier des copies dans le bucket.
+      - DB_BACKUP_TIME=${DB_BACKUP_TIME:-03:15}
+      - DB_BACKUP_TZ=${DB_BACKUP_TZ:-Europe/Paris}
+      - DB_BACKUP_PREFIX=${DB_BACKUP_PREFIX:-postgres}
+    depends_on:
+      db:
+        condition: service_healthy
+
   app:
     build:
       context: ./app

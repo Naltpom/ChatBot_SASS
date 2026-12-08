@@ -1,0 +1,17 @@
+# Service de copie de la base (docker-compose.prod.yml, service db-backup). Même image que la base : pg_dump et
+# pg_restore de la bonne version majeure, et pgvector pour restaurer une copie. Base de version différente (base gérée) :
+# changer DB_BACKUP_PG_IMAGE.
+ARG DB_BACKUP_PG_IMAGE=pgvector/pgvector:pg15
+FROM ${DB_BACKUP_PG_IMAGE}
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends python3 python3-boto3 \
+    && rm -rf /var/lib/apt/lists/*
+
+ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
+WORKDIR /opt/backup
+COPY scripts/db_backup ./db_backup
+
+# Pas l'entrypoint de l'image Postgres : ce conteneur ne lance pas de serveur.
+ENTRYPOINT []
+CMD ["python3", "-m", "db_backup", "loop"]
