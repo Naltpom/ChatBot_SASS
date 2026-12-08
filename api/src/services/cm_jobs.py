@@ -83,6 +83,7 @@ from src.services import cm_service as cm
 from src.services import cm_temp_storage
 from src.services import cm_waitlist_purge
 from src.services import signup_signals
+from src.services import db_backups
 from src.services import platforms
 from src.services import twitch_service
 from src.services.platforms import base as _platform_base
@@ -440,7 +441,8 @@ async def housekeeping(db: AsyncSession) -> None:
     gardés le temps de l'alerte de nouvelle connexion), cloche de plus de 30 jours, réservations d'envoi
     dépassées, relevés anti-fraude des inscriptions passé leur durée de conservation (services/signup_signals.py),
     comptes e-mail jamais confirmés de la liste d'attente (services/cm_waitlist_purge.py), puis comptes fermés par
-    « Supprimer mon compte » (chacun dans sa transaction)."""
+    « Supprimer mon compte » (chacun dans sa transaction). Avant les purges : surveillance des copies de la base
+    (services/db_backups.py)."""
     global _housekeeping_at
     if time.time() - _housekeeping_at < HOUSEKEEPING_EVERY:
         return
@@ -457,6 +459,11 @@ async def housekeeping(db: AsyncSession) -> None:
     await cm_events.purge(db)
     await signup_signals.purge(db)
     await db.commit()
+    try:
+        await db_backups.watch(db)
+    except Exception as e:  # noqa: BLE001 — les purges passent quand même ; message SQL non loggé
+        logger.error("sauvegardes : surveillance en échec (%s)", type(e).__name__)
+        await db.rollback()
     # Un seul budget pour les deux purges. Liste d'attente d'abord : account_purge reprend dans le même passage un
     # compte qu'elle a fermé sans pouvoir le purger.
     deadline = time.monotonic() + account_purge.PASS_BUDGET_SECONDS

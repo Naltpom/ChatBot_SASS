@@ -24,3 +24,4 @@ from src.models.cm_post_download import CmPostDownload  # noqa: F401
 from src.models.cm_post_preview import CmPostPreview  # noqa: F401
 from src.models.twitch import TwitchAccount  # noqa: F401
 from src.models.signup_signal import SignupSignal  # noqa: F401
+from src.models.db_backup import DbBackupRun  # noqa: F401

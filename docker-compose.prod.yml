@@ -60,6 +60,8 @@ services:
       # Garde anti-robot de l'inscription : app mobile et clients sans en-tête ou music (observe | enforce).
       - SIGNUP_GUARD_MOBILE=${SIGNUP_GUARD_MOBILE:-observe}
       - SIGNUP_GUARD_OTHER=${SIGNUP_GUARD_OTHER:-observe}
+      # Alerte aux admins sans copie réussie de la base depuis ce nombre d'heures (0 : pas de surveillance).
+      - DB_BACKUP_MAX_AGE_HOURS=${DB_BACKUP_MAX_AGE_HOURS:-26}
       # Démo publique « 1 URL -> chatbot » (défauts sains, surcharge optionnelle).
       - DEMO_ENABLED=${DEMO_ENABLED:-true}
       - DEMO_IP_PER_DAY=${DEMO_IP_PER_DAY:-5}
