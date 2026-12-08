@@ -15,7 +15,9 @@ ROLES = ("cm", "createur", "agence", "marque", "autre")
 ACCOUNTS = ("1", "2-5", "6-20", "20+")
 # Prix prêt à payer par mois : seulement gratuit, fourchettes en euros, ne sait pas.
 PRICES = ("gratuit", "0-5", "5-10", "10-20", "20-50", "50+", "nsp")
-NETWORKS = ("instagram", "tiktok", "youtube")
+NETWORKS = ("instagram", "tiktok", "youtube", "threads", "facebook")
+# Réseaux qui ont aussi leur colonne (premier compte de chacun) : export, recherche, champs fixes de l'app mobile.
+COLUMN_NETWORKS = ("instagram", "tiktok", "youtube")
 MAX_NETWORKS = 30
 # Questionnaire de la liste d'attente (cm/src/pages/Waitlist.tsx), une étape par écran. `step` = dernière étape
 # franchie : 0 compte créé, 1 bienvenue (prénom), 2 profil, 3 comptes, 4 réseaux, 5 budget, 6 tests des apps,
@@ -35,7 +37,7 @@ class CmWaitlist(Base):
     instagram = Column(String(60), nullable=True)            # pseudo sans @
     tiktok = Column(String(60), nullable=True)
     youtube = Column(String(120), nullable=True)             # @pseudo ou lien de chaîne
-    # Tous les comptes indiqués, dans l'ordre : [{"p": "instagram" | "tiktok" | "youtube", "h": "pseudo"}].
+    # Tous les comptes indiqués, dans l'ordre : [{"p": un de NETWORKS, "h": "pseudo"}].
     # instagram / tiktok / youtube ci-dessus = le premier de chaque réseau (export, recherche, app mobile).
     networks = Column(JSON, nullable=True)
     android = Column(Boolean, nullable=False, default=False, server_default=text("false"))  # veut tester l'app Android

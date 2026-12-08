@@ -41,11 +41,17 @@ const PRICES: [BetaPrice, string][] = [
   ['20-50', '20 à 50 €'], ['50+', 'Plus de 50 €'], ['nsp', 'Je ne sais pas encore'],
 ]
 // Champs fixes du formulaire de la bêta (contrat de l'API waitlist, BetaNetwork) : une nouvelle plateforme n'y ajoute
-// pas de champ, d'où une liste à part du registre (comme mobile/src/app/waitlist.tsx). Idem pour les `n.p === 'youtube'`
-// plus bas : YouTube y est saisi en @chaîne ou lien, les autres en @pseudo (validHandle, waitlist-wizard.ts).
+// pas de champ, d'où une liste à part du registre (comme mobile/src/app/waitlist.tsx). Idem pour `rawNet` plus bas :
+// YouTube y est saisi en @chaîne ou lien, Facebook en nom ou lien de Page, les autres en @pseudo (validHandle,
+// waitlist-wizard.ts).
 const NETS: [BetaNetwork, string, string][] = [
   ['instagram', 'Instagram', '@pseudo Instagram'], ['tiktok', 'TikTok', '@pseudo TikTok'], ['youtube', 'YouTube', '@chaîne YouTube'],
+  ['threads', 'Threads', '@pseudo Threads'], ['facebook', 'Facebook', 'Page Facebook (nom ou lien)'],
 ]
+const rawNet = (p: BetaNetwork) => p === 'youtube' || p === 'facebook'
+const netErr = (p: BetaNetwork) => p === 'youtube' ? '@chaîne ou lien de la chaîne YouTube.'
+  : p === 'facebook' ? 'Nom de la Page (lettres, chiffres, point) ou lien facebook.com.'
+  : 'Pseudo sans espace ni accent (lettres, chiffres, point, tiret bas).'
 const MAX_NETS = 30
 let rowSeq = 0
 const row = (p: BetaNetwork, h = ''): Row => ({ id: ++rowSeq, p, h })
@@ -266,7 +272,7 @@ function Recap({ d, name, onEdit, canEdit, pencils }: {
     ['role', t('Tu es'), label(ROLES, d.role)],
     ['accounts', t('Comptes gérés'), label(ACCOUNTS, d.accounts)],
     ['networks', t('Réseaux'), nets.length ? (
-      <span className="lw-handles">{nets.map(n => <span key={n.id}><PlatformLogo platform={n.p} size={15} />{n.p === 'youtube' ? n.h.trim() : `@${n.h.trim().replace(/^@/, '')}`}</span>)}</span>
+      <span className="lw-handles">{nets.map(n => <span key={n.id}><PlatformLogo platform={n.p} size={15} />{rawNet(n.p) ? n.h.trim() : `@${n.h.trim().replace(/^@/, '')}`}</span>)}</span>
     ) : ''],
     ['price', t('Budget par mois'), label(PRICES, d.price)],
     ['tests', t('Tests des apps'), [d.android && t('Android'), d.ios && t('iPhone')].filter(Boolean).join(' · ')],
@@ -555,7 +561,7 @@ export default function Waitlist() {
   }, [focusRow])
   const checkNets = () => {
     const bad: Record<number, string> = {}
-    for (const n of d.nets) if (!validHandle(n.p, n.h)) bad[n.id] = n.p === 'youtube' ? t('@chaîne ou lien de la chaîne YouTube.') : t('Pseudo sans espace ni accent (lettres, chiffres, point, tiret bas).')
+    for (const n of d.nets) if (!validHandle(n.p, n.h)) bad[n.id] = t(netErr(n.p))
     setRowErr(bad)
     const first = Object.keys(bad)[0]
     if (first) { document.querySelector<HTMLElement>(`#wz-net-${first}`)?.focus(); return false }

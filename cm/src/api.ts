@@ -324,8 +324,8 @@ export type BetaRole = 'cm' | 'createur' | 'agence' | 'marque' | 'autre'
 export type BetaAccounts = '1' | '2-5' | '6-20' | '20+'
 /** Prix prêt à payer par mois (« nsp » : ne sait pas encore). */
 export type BetaPrice = 'gratuit' | '0-5' | '5-10' | '10-20' | '20-50' | '50+' | 'nsp'
-export type BetaNetwork = 'instagram' | 'tiktok' | 'youtube'
-/** Un compte indiqué dans le questionnaire (pseudo sans @, ou @chaîne / lien YouTube). */
+export type BetaNetwork = 'instagram' | 'tiktok' | 'youtube' | 'threads' | 'facebook'
+/** Un compte indiqué dans le questionnaire (pseudo sans @, @chaîne ou lien YouTube, nom ou lien de Page Facebook). */
 export interface BetaNet { p: BetaNetwork; h: string }
 export interface BetaForm {
   role: BetaRole | null; accounts: BetaAccounts | null; price: BetaPrice | null

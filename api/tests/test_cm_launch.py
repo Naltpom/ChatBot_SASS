@@ -3,6 +3,7 @@ routers/cm_launch.py. Vraie base jetable."""
 from datetime import timedelta
 
 import pytest
+from fastapi import HTTPException
 from sqlalchemy import select
 
 from src.core.config import settings
@@ -266,6 +267,34 @@ async def test_scheduled_opening(pg_session, beta, monkeypatch):
         st = (await c.http.get("/api/cm/launch/status")).json()
         assert st["available"] is True and st["opens_at"] is None and st["waitlist_count"] is None
         assert (await c.as_(u).get("/api/cm/config")).status_code == 200
+
+
+def test_account_threads_and_facebook():
+    acc = launch_router._account
+    assert acc("threads", "https://www.threads.net/@kiwi.signal") == "kiwi.signal"
+    assert acc("threads", "@kiwi_signal") == "kiwi_signal"
+    assert acc("facebook", "@Kiwi.Signal") == "Kiwi.Signal"
+    assert acc("facebook", "https://www.facebook.com/profile.php?id=1000123") == "https://www.facebook.com/profile.php?id=1000123"
+    for p, bad in (("threads", "pas un pseudo"), ("facebook", "Ma Page"), ("facebook", "https://evil.example/x")):
+        with pytest.raises(HTTPException):
+            acc(p, bad)
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_questionnaire_threads_facebook_kept_by_mobile(pg_session, beta):
+    """Threads et Facebook dans la liste du site ; un enregistrement de l'app mobile (champs fixes) les garde."""
+    u = await _user(pg_session, "threads@t.dev")
+    await pg_session.commit()
+    async with Client(pg_session) as c:
+        h = c.as_(u)
+        nets = [{"p": "threads", "h": "@kiwi.signal"}, {"p": "facebook", "h": "facebook.com/kiwisignal"}, {"p": "tiktok", "h": "kiwi"}]
+        e = (await h.put("/api/cm/launch/me", json={"networks": nets, "final": False})).json()["entry"]
+        assert e["networks"] == [{"p": "threads", "h": "kiwi.signal"}, {"p": "facebook", "h": "facebook.com/kiwisignal"},
+                                 {"p": "tiktok", "h": "kiwi"}]
+        e = (await h.put("/api/cm/launch/me", json={"role": "cm", "instagram": "kiwi.ig", "tiktok": ""})).json()["entry"]
+        assert e["networks"] == [{"p": "instagram", "h": "kiwi.ig"}, {"p": "threads", "h": "kiwi.signal"},
+                                 {"p": "facebook", "h": "facebook.com/kiwisignal"}]
 
 
 @pytest.mark.real_db

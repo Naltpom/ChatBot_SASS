@@ -50,7 +50,7 @@ from src.services import memberships
 require_cm_admin = memberships.require_admin("cm")
 from src.core.time import utcnow
 from src.i18n import tr
-from src.models.cm_launch import ACCOUNTS, MAX_NETWORKS, NETWORKS, PRICES, ROLES, SCREENS, STEP_DONE, CmWaitlist
+from src.models.cm_launch import ACCOUNTS, COLUMN_NETWORKS, MAX_NETWORKS, NETWORKS, PRICES, ROLES, SCREENS, STEP_DONE, CmWaitlist
 from src.models.signup_signal import SignupSignal
 from src.models.user import User
 from src.services import cm_launch as launch
@@ -65,6 +65,7 @@ timing_limiter = RateLimiter("rl:cmlaunch-t:", 240, 3600)  # chrono : aussi à c
 
 HANDLE_RE = re.compile(r"^[A-Za-z0-9._]{1,30}$")
 YOUTUBE_RE = re.compile(r"^(@[A-Za-z0-9._-]{3,30}|(https?://)?(www\.|m\.)?youtube\.com/[A-Za-z0-9@/._?=&-]{2,90})$")
+FACEBOOK_RE = re.compile(r"^([A-Za-z0-9.]{3,50}|(https?://)?(www\.|m\.|web\.)?facebook\.com/[A-Za-z0-9/._?=&%-]{2,120})$")
 EMAIL_RE = re.compile(r"^[^\s@]{1,64}@[^\s@]{1,189}\.[^\s@]{2,}$")
 PAGE = 500
 
@@ -91,7 +92,7 @@ def _handle(value: Optional[str], label: str) -> Optional[str]:
     v = (value or "").strip()
     if not v:
         return None
-    v = re.sub(r"^https?://(www\.)?(instagram\.com|tiktok\.com)/@?", "", v).strip("/").lstrip("@")
+    v = re.sub(r"^https?://(www\.)?(instagram\.com|tiktok\.com|threads\.net|threads\.com)/@?", "", v).strip("/").lstrip("@")
     if not HANDLE_RE.match(v):
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, f"Pseudo {label} invalide.")
     return v
@@ -108,10 +109,25 @@ def _youtube(value: Optional[str]) -> Optional[str]:
     return v
 
 
+def _facebook(value: Optional[str]) -> Optional[str]:
+    v = (value or "").strip()
+    if not v:
+        return None
+    if not v.startswith(("http", "www.", "facebook.", "m.", "web.")):
+        v = v.lstrip("@")
+    if not FACEBOOK_RE.match(v):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Page Facebook invalide : nom de la Page ou lien.")
+    return v
+
+
 def _account(p: str, value: Optional[str]) -> Optional[str]:
     # Hors registre (contrat, routers/cm_launch:76) : réseaux du questionnaire de liste d'attente
     # (models.cm_launch.NETWORKS), pas des comptes connectés ; littéraux gardés.
-    return _youtube(value) if p == "youtube" else _handle(value, "Instagram" if p == "instagram" else "TikTok")
+    if p == "youtube":
+        return _youtube(value)
+    if p == "facebook":
+        return _facebook(value)
+    return _handle(value, {"instagram": "Instagram", "tiktok": "TikTok", "threads": "Threads"}[p])
 
 
 class NetIn(BaseModel):
@@ -225,7 +241,7 @@ class FormIn(BaseModel):
 def _networks(e: CmWaitlist) -> list[dict]:
     if e.networks is not None:
         return [{"p": n["p"], "h": n["h"]} for n in e.networks if isinstance(n, dict) and n.get("p") in NETWORKS and n.get("h")]
-    return [{"p": p, "h": getattr(e, p)} for p in NETWORKS if getattr(e, p)]
+    return [{"p": p, "h": getattr(e, p)} for p in COLUMN_NETWORKS if getattr(e, p)]
 
 
 def _entry_out(e: Optional[CmWaitlist]) -> Optional[dict]:
@@ -431,12 +447,14 @@ async def put_form(body: FormIn, request: Request, db: AsyncSession = Depends(ge
                 seen.add((n.p, h.lower()))
                 nets.append({"p": n.p, "h": h})
     else:
-        nets = [{"p": p, "h": h} for p in NETWORKS if (h := _account(p, getattr(body, p)))]
+        # Champs fixes de l'app mobile : les comptes des autres réseaux, qu'elle ne montre pas, sont gardés.
+        nets = [{"p": p, "h": h} for p in COLUMN_NETWORKS if (h := _account(p, getattr(body, p)))]
+        nets += [n for n in _networks(e) if n["p"] not in COLUMN_NETWORKS]
     e.role = body.role
     e.accounts = body.accounts
     e.price = body.price
     e.networks = nets or None
-    e.instagram, e.tiktok, e.youtube = (next((n["h"] for n in nets if n["p"] == p), None) for p in NETWORKS)
+    e.instagram, e.tiktok, e.youtube = (next((n["h"] for n in nets if n["p"] == p), None) for p in COLUMN_NETWORKS)
     e.android = body.android
     e.play_email = play if body.android else None
     if body.ios is not None:
