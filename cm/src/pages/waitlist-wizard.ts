@@ -39,8 +39,9 @@ export function countTone(n: number, target: number): CountTone {
 
 const HANDLE = /^[A-Za-z0-9._]{1,30}$/
 const YOUTUBE = /^(@[A-Za-z0-9._-]{3,30}|(https?:\/\/)?(www\.|m\.)?youtube\.com\/[A-Za-z0-9@/._?=&-]{2,90})$/
+const FACEBOOK = /^([A-Za-z0-9.]{3,50}|(https?:\/\/)?(www\.|m\.|web\.)?facebook\.com\/[A-Za-z0-9/._?=&%-]{2,120})$/
 
-/** Même règle que l'API (routers/cm_launch.py, _handle / _youtube) : vrai si le pseudo ou le lien est accepté.
+/** Même règle que l'API (routers/cm_launch.py, _handle / _youtube / _facebook) : vrai si le pseudo ou le lien est accepté.
  *  Réseaux du formulaire de la bêta (BetaNetwork, champs fixes), pas le registre des plateformes. */
 export function validHandle(p: BetaNetwork, value: string): boolean {
   let v = value.trim()
@@ -49,7 +50,11 @@ export function validHandle(p: BetaNetwork, value: string): boolean {
     if (!/^(@|http|www\.|youtube\.|m\.)/.test(v)) v = '@' + v
     return YOUTUBE.test(v)
   }
-  v = v.replace(/^https?:\/\/(www\.)?(instagram\.com|tiktok\.com)\/@?/, '').replaceAll(/^\/+|\/+$/g, '').replace(/^@+/, '')
+  if (p === 'facebook') {
+    if (!/^(http|www\.|facebook\.|m\.|web\.)/.test(v)) v = v.replace(/^@+/, '')
+    return FACEBOOK.test(v)
+  }
+  v = v.replace(/^https?:\/\/(www\.)?(instagram\.com|tiktok\.com|threads\.net|threads\.com)\/@?/, '').replaceAll(/^\/+|\/+$/g, '').replace(/^@+/, '')
   return HANDLE.test(v)
 }
 

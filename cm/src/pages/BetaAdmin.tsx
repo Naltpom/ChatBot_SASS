@@ -34,11 +34,13 @@ const SCREENS: [string, string][] = [['intro', 'Accueil'], ['role', 'Profil'], [
   ['price', 'Budget'], ['tests', 'Tests des apps'], ['message', 'Message']]
 const secs = (ms: number | null | undefined) => ms == null ? '—' : ms < 60_000 ? `${Math.round(ms / 1000)} s` : `${Math.floor(ms / 60_000)} min ${String(Math.round((ms % 60_000) / 1000)).padStart(2, '0')}`
 const stepPct = (n: number) => Math.round((Math.min(LAST, Math.max(0, n)) / LAST) * 100)
-// Réseaux du formulaire de la bêta (contrat de l'API waitlist, BetaNetwork : champs fixes instagram / tiktok / youtube)
-// et non plateformes connectées : ils ne suivent pas le registre. Les pseudos y sont saisis tels quels (YouTube : @chaîne
-// ou lien complet), d'où ce lien à part plutôt que profileUrl du registre (qui encode un compte connecté).
+// Réseaux du formulaire de la bêta (contrat de l'API waitlist, BetaNetwork) et non plateformes connectées : ils ne
+// suivent pas le registre. Les pseudos y sont saisis tels quels (YouTube : @chaîne ou lien complet ; Facebook : nom ou
+// lien de Page), d'où ce lien à part plutôt que profileUrl du registre (qui encode un compte connecté).
 const netUrl = (p: string, h: string) => p === 'instagram' ? `https://www.instagram.com/${h}/` : p === 'tiktok' ? `https://www.tiktok.com/@${h}`
-  : h.startsWith('@') ? `https://www.youtube.com/${h}` : h.startsWith('http') ? h : `https://${h}`
+  : p === 'threads' ? `https://www.threads.com/@${h}`
+  : h.startsWith('http') ? h : /^(www\.|m\.|web\.|facebook\.|youtube\.)/.test(h) ? `https://${h}`
+  : p === 'facebook' ? `https://www.facebook.com/${h}` : `https://www.youtube.com/${h}`
 
 const METHOD_CLASS = { method: 'chip chip-sm strong', neutral: 'chip chip-sm muted' } as const
 const CONFIRM_CLASS = { ok: 'chip chip-sm status-ok', warn: 'chip chip-sm status-warn' } as const
@@ -342,7 +344,7 @@ export default function BetaAdmin({ embedded = false }: { embedded?: boolean } =
                 <div className="lw-handles small">
                   {nets.map((n, i) => (
                     <a key={`${n.p}-${i}`} href={netUrl(n.p, n.h)} target="_blank" rel="noopener">
-                      <span><PlatformLogo platform={n.p} size={16} />{n.p === 'youtube' ? n.h : `@${n.h}`}</span>
+                      <span><PlatformLogo platform={n.p} size={16} />{n.p === 'youtube' || n.p === 'facebook' ? n.h : `@${n.h}`}</span>
                     </a>
                   ))}
                   {r.android && <span className="chip chip-sm" style={{ background: 'color-mix(in srgb, #34A853 16%, transparent)' }}>{t('Android')}{r.play_email ? ` · ${r.play_email}` : ''}</span>}

@@ -42,6 +42,13 @@ test('pseudos : même règle que l’API', () => {
   assert.ok(validHandle('youtube', 'ghosthandsmusic'))
   assert.ok(validHandle('youtube', 'https://www.youtube.com/@ghost'))
   assert.ok(!validHandle('youtube', 'https://evil.example/x'))
+  assert.ok(validHandle('threads', 'https://www.threads.net/@kiwi.signal'))
+  assert.ok(validHandle('threads', '@kiwi_signal'))
+  assert.ok(!validHandle('threads', 'pas un pseudo'))
+  assert.ok(validHandle('facebook', 'Kiwi.Signal'))
+  assert.ok(validHandle('facebook', 'https://www.facebook.com/profile.php?id=1000123'))
+  assert.ok(!validHandle('facebook', 'https://evil.example/x'))
+  assert.ok(!validHandle('facebook', 'Ma Page'))
 })
 
 test('prénom de l’accueil : le premier mot', () => {
