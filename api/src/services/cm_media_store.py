@@ -1,0 +1,326 @@
+"""Magasin des médias des publications de cm : fichier principal, diapos d'un carrousel, couverture.
+
+- Deux backends derrière la même interface (`CM_MEDIA_STORE`) : `local` (dossier CM_MEDIA_DIR/objects, dev et CI)
+  et `s3` (bucket privé S3_BUCKET_MEDIA, production).
+- Clé : `media/<tiroir>/<publication>/<rôle>-<uuid>.<ext>` (tiroir `o<org>` ou `u<personne>`, rôle `main`,
+  `item<n>` ou `cover`) ; les chemins rangés en base valent `s3:<clé>`, un chemin local reste un fichier du volume.
+- Le bucket n'a pas de versions : un objet n'est jamais écrasé (HEAD avant l'envoi, uuid dans la clé).
+- `store_file` et `delete_object` tiennent le registre (`cm_media_objects`) et écrivent l'événement du journal
+  (`cm_media_events`) dans la même transaction : l'appelant commite.
+- Quota d'un tiroir lu en base à chaque appel : exception de la personne (propriétaire pour une organisation),
+  sinon quota par défaut ; nul ou 0 = sans limite.
+- Les journaux ne contiennent ni clé d'accès, ni lien présigné, ni clé d'objet.
+"""
+import asyncio
+import logging
+import os
+import shutil
+import tempfile
+import uuid
+from collections.abc import Iterator
+from contextlib import contextmanager
+from pathlib import Path
+from typing import Any, Optional, Protocol
+
+import boto3
+from botocore.config import Config
+from botocore.exceptions import ClientError
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from src.core.config import settings
+from src.core.time import utcnow
+from src.models.cm_media import (
+    KIND_DELETE,
+    KIND_UPLOAD,
+    SETTINGS_ROW_ID,
+    CmMediaEvent,
+    CmMediaObject,
+    CmMediaSettings,
+    CmMediaUserQuota,
+)
+from src.models.user import Organization
+
+logger = logging.getLogger(__name__)
+# En DEBUG, botocore écrit la requête canonique et la signature, l'identifiant de clé et les liens présignés.
+for _name in ("boto3", "botocore", "s3transfer", "urllib3"):
+    logging.getLogger(_name).setLevel(max(logging.INFO, logging.getLogger(_name).level))
+
+GB = 1024 ** 3
+PATH_PREFIX = "s3:"
+KEY_PREFIX = "media"
+LINK_TTL_SECONDS = 7200
+LOCAL_SUBDIR = "objects"
+TRANSIT_SUBDIR = "transit"
+CHUNK = 1024 * 1024
+_NOT_FOUND = {"404", "NoSuchKey", "NotFound"}
+
+
+class ObjectExists(Exception):
+    """La clé existe déjà dans le magasin : rien n'est écrasé."""
+
+
+class MediaBackend(Protocol):
+    def put_file(self, path: str, key: str, mime: Optional[str]) -> None: ...
+    def head(self, key: str) -> Optional[int]: ...
+    def delete(self, key: str) -> None: ...
+    def presign_get(self, key: str, mime: Optional[str], ttl: int = LINK_TTL_SECONDS) -> Optional[str]: ...
+    def download(self, key: str, dest: str) -> None: ...
+    def iter_bytes(self, key: str, chunk: int = CHUNK) -> Iterator[bytes]: ...
+
+
+class LocalBackend:
+    """Dossier local. Pas de lien présigné : la lecture passe par les liens signés de l'API."""
+
+    def __init__(self, root: str):
+        self.root = Path(root)
+
+    def _path(self, key: str) -> Path:
+        root = self.root.resolve()
+        p = (root / key).resolve()
+        if root not in p.parents:
+            raise ValueError("clé hors du magasin")
+        return p
+
+    def put_file(self, path: str, key: str, mime: Optional[str]) -> None:
+        dest = self._path(key)
+        if dest.exists():
+            raise ObjectExists()
+        dest.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+        part = dest.with_name(dest.name + ".part")
+        shutil.copyfile(path, part)
+        os.replace(part, dest)
+
+    def head(self, key: str) -> Optional[int]:
+        p = self._path(key)
+        return p.stat().st_size if p.is_file() else None
+
+    def delete(self, key: str) -> None:
+        self._path(key).unlink(missing_ok=True)
+
+    def presign_get(self, key: str, mime: Optional[str], ttl: int = LINK_TTL_SECONDS) -> Optional[str]:
+        return None
+
+    def download(self, key: str, dest: str) -> None:
+        shutil.copyfile(self._path(key), dest)
+
+    def iter_bytes(self, key: str, chunk: int = CHUNK) -> Iterator[bytes]:
+        with open(self._path(key), "rb") as f:
+            while block := f.read(chunk):
+                yield block
+
+
+class S3Backend:
+    def __init__(self, client: Any, bucket: str):
+        self.client = client
+        self.bucket = bucket
+
+    def put_file(self, path: str, key: str, mime: Optional[str]) -> None:
+        if self.head(key) is not None:
+            raise ObjectExists()
+        extra = {"ContentType": mime} if mime else {}
+        # upload_file passe seul en envoi multipart au-delà de son seuil.
+        self.client.upload_file(path, self.bucket, key, ExtraArgs=extra)
+
+    def head(self, key: str) -> Optional[int]:
+        try:
+            return int(self.client.head_object(Bucket=self.bucket, Key=key)["ContentLength"])
+        except ClientError as e:
+            if str(e.response.get("Error", {}).get("Code", "")) in _NOT_FOUND:
+                return None
+            raise
+
+    def delete(self, key: str) -> None:
+        self.client.delete_object(Bucket=self.bucket, Key=key)
+
+    def presign_get(self, key: str, mime: Optional[str], ttl: int = LINK_TTL_SECONDS) -> Optional[str]:
+        params = {"Bucket": self.bucket, "Key": key}
+        if mime:
+            params["ResponseContentType"] = mime
+        return self.client.generate_presigned_url("get_object", Params=params, ExpiresIn=ttl)
+
+    def download(self, key: str, dest: str) -> None:
+        self.client.download_file(self.bucket, key, dest)
+
+    def iter_bytes(self, key: str, chunk: int = CHUNK) -> Iterator[bytes]:
+        body = self.client.get_object(Bucket=self.bucket, Key=key)["Body"]
+        try:
+            yield from body.iter_chunks(chunk)
+        finally:
+            body.close()
+
+
+def s3_client() -> Any:
+    if not (settings.S3_ENDPOINT and settings.S3_BUCKET_MEDIA and settings.S3_MEDIA_ACCESS_KEY_ID
+            and settings.S3_MEDIA_SECRET_ACCESS_KEY):
+        raise RuntimeError("magasin de médias S3 incomplet : S3_ENDPOINT, S3_BUCKET_MEDIA et clés requis")
+    return boto3.client(
+        "s3",
+        endpoint_url=settings.S3_ENDPOINT,
+        region_name=settings.S3_REGION or None,
+        aws_access_key_id=settings.S3_MEDIA_ACCESS_KEY_ID,
+        aws_secret_access_key=settings.S3_MEDIA_SECRET_ACCESS_KEY,
+        # Sommes de contrôle seulement quand l'opération l'exige : les stockages compatibles S3 n'acceptent pas
+        # tous celles que boto3 ajoute d'office.
+        config=Config(signature_version="s3v4", s3={"addressing_style": "virtual"},
+                      retries={"max_attempts": 3, "mode": "standard"},
+                      request_checksum_calculation="when_required",
+                      response_checksum_validation="when_required"),
+    )
+
+
+_backends: dict[tuple, MediaBackend] = {}
+
+
+def backend() -> MediaBackend:
+    """Backend du réglage courant, gardé tant que le réglage ne change pas."""
+    if settings.CM_MEDIA_STORE == "s3":
+        cache_key: tuple = ("s3", settings.S3_ENDPOINT, settings.S3_REGION, settings.S3_BUCKET_MEDIA,
+                            settings.S3_MEDIA_ACCESS_KEY_ID, settings.S3_MEDIA_SECRET_ACCESS_KEY)
+        if cache_key not in _backends:
+            _backends[cache_key] = S3Backend(s3_client(), settings.S3_BUCKET_MEDIA)
+    else:
+        cache_key = ("local", settings.CM_MEDIA_DIR)
+        if cache_key not in _backends:
+            _backends[cache_key] = LocalBackend(os.path.join(settings.CM_MEDIA_DIR, LOCAL_SUBDIR))
+    return _backends[cache_key]
+
+
+# --------------------------------------------------------------------------
+# Clés et chemins
+# --------------------------------------------------------------------------
+
+def tenant_segment(org_id: Optional[int], owner_id: Optional[int]) -> str:
+    if org_id:
+        return f"o{int(org_id)}"
+    if owner_id:
+        return f"u{int(owner_id)}"
+    raise ValueError("tiroir inconnu")
+
+
+def object_key(org_id: Optional[int], owner_id: Optional[int], post_id: Optional[int], role: str, ext: str) -> str:
+    ext = ext.lstrip(".").lower() or "bin"
+    post = int(post_id) if post_id else 0
+    return f"{KEY_PREFIX}/{tenant_segment(org_id, owner_id)}/{post}/{role}-{uuid.uuid4().hex}.{ext}"
+
+
+def stored_path(key: str) -> str:
+    return PATH_PREFIX + key
+
+
+def is_stored(path: Optional[str]) -> bool:
+    return bool(path) and str(path).startswith(PATH_PREFIX)
+
+
+def key_of(path: Optional[str]) -> Optional[str]:
+    return str(path)[len(PATH_PREFIX):] if is_stored(path) else None
+
+
+def media_type(mime: Optional[str]) -> str:
+    major = (mime or "").split("/", 1)[0].lower()
+    return major if major in ("video", "image", "audio") else "other"
+
+
+@contextmanager
+def local_copy(path: str, suffix: str = "") -> Iterator[str]:
+    """Fichier local d'un média : le chemin tel quel s'il est déjà local, sinon une copie temporaire du magasin,
+    effacée à la sortie."""
+    key = key_of(path)
+    if key is None:
+        yield path
+        return
+    folder = Path(settings.CM_MEDIA_DIR) / TRANSIT_SUBDIR
+    folder.mkdir(parents=True, exist_ok=True, mode=0o700)
+    fd, tmp = tempfile.mkstemp(dir=folder, suffix=suffix or Path(key).suffix)
+    os.close(fd)
+    try:
+        backend().download(key, tmp)
+        yield tmp
+    finally:
+        Path(tmp).unlink(missing_ok=True)
+
+
+# --------------------------------------------------------------------------
+# Registre et journal
+# --------------------------------------------------------------------------
+
+def _record_event(db: AsyncSession, obj: CmMediaObject, kind: str, size: int, user_id: Optional[int]) -> None:
+    db.add(CmMediaEvent(
+        user_id=user_id, organization_id=obj.organization_id, owner_user_id=obj.owner_user_id, object_id=obj.id,
+        kind=kind, bytes=size, media_type=media_type(obj.mime), mime=obj.mime, source=obj.source,
+        created_at=utcnow().replace(microsecond=0)))
+
+
+async def store_file(db: AsyncSession, path: str, *, org_id: Optional[int], owner_id: Optional[int],
+                     post_id: Optional[int], role: str, mime: Optional[str], source: Optional[str],
+                     user_id: Optional[int] = None, kind: str = KIND_UPLOAD) -> CmMediaObject:
+    """Verse un fichier local dans le magasin, avec sa ligne de registre et son événement (à commiter par
+    l'appelant). Le fichier local n'est pas effacé : l'appelant le retire une fois la transaction commitée."""
+    size = os.path.getsize(path)
+    key = object_key(org_id, owner_id, post_id, role, Path(path).suffix)
+    await asyncio.to_thread(backend().put_file, path, key, mime)
+    obj = CmMediaObject(organization_id=org_id if org_id else None, owner_user_id=None if org_id else owner_id,
+                        post_id=post_id, role=role, key=key, bytes=size, mime=mime, source=source)
+    db.add(obj)
+    await db.flush()
+    _record_event(db, obj, kind, size, user_id)
+    logger.info("cm : média versé dans le magasin (publication %s, %s, %s octets)", post_id, role, size)
+    return obj
+
+
+async def delete_object(db: AsyncSession, obj: CmMediaObject, *, reason: str, kind: str = KIND_DELETE,
+                        user_id: Optional[int] = None) -> None:
+    """Efface l'objet du magasin, marque sa ligne et écrit l'événement (à commiter par l'appelant). Un objet déjà
+    effacé ne change pas."""
+    if obj.deleted_at is not None:
+        return
+    await asyncio.to_thread(backend().delete, obj.key)
+    obj.deleted_at = utcnow()
+    obj.deleted_reason = reason
+    _record_event(db, obj, kind, -int(obj.bytes), user_id)
+    logger.info("cm : média retiré du magasin (publication %s, %s, %s)", obj.post_id, obj.role, reason)
+
+
+async def used_bytes(db: AsyncSession, org_id: Optional[int], owner_id: Optional[int]) -> int:
+    """Octets des objets encore présents dans le magasin pour ce tiroir."""
+    cond = (CmMediaObject.organization_id == org_id) if org_id else (CmMediaObject.owner_user_id == owner_id)
+    return int((await db.execute(select(func.coalesce(func.sum(CmMediaObject.bytes), 0)).where(
+        cond, CmMediaObject.deleted_at.is_(None)))).scalar() or 0)
+
+
+async def total_used_bytes(db: AsyncSession) -> int:
+    return int((await db.execute(select(func.coalesce(func.sum(CmMediaObject.bytes), 0)).where(
+        CmMediaObject.deleted_at.is_(None)))).scalar() or 0)
+
+
+# --------------------------------------------------------------------------
+# Quotas
+# --------------------------------------------------------------------------
+
+def _limit(value: Optional[int]) -> Optional[int]:
+    return int(value) if value else None
+
+
+async def default_quota_bytes(db: AsyncSession) -> Optional[int]:
+    """Quota par défaut d'un tiroir (None = sans limite)."""
+    return _limit((await db.execute(select(CmMediaSettings.default_quota_bytes).where(
+        CmMediaSettings.id == SETTINGS_ROW_ID))).scalar_one_or_none())
+
+
+async def quota_bytes(db: AsyncSession, org_id: Optional[int], owner_id: Optional[int]) -> Optional[int]:
+    """Quota effectif d'un tiroir (None = sans limite), relu en base à chaque appel."""
+    person = owner_id
+    if org_id:
+        person = (await db.execute(select(Organization.owner_user_id).where(
+            Organization.id == org_id))).scalar_one_or_none()
+    if person:
+        exception = (await db.execute(select(CmMediaUserQuota.quota_bytes).where(
+            CmMediaUserQuota.user_id == person))).first()
+        if exception is not None:
+            return _limit(exception[0])
+    return await default_quota_bytes(db)
+
+
+def global_max_bytes() -> Optional[int]:
+    """Plafond de tout le magasin (None = sans plafond)."""
+    return settings.CM_MEDIA_GLOBAL_MAX_GB * GB if settings.CM_MEDIA_GLOBAL_MAX_GB > 0 else None

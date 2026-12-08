@@ -142,6 +142,15 @@ services:
       - CM_PLAY_TEST_URL=${CM_PLAY_TEST_URL:-}
       - CM_MEDIA_DIR=/app/cm_media
       - CM_MEDIA_MAX_GB=${CM_MEDIA_MAX_GB:-50}
+      # Magasin des médias des publications (local | s3) ; plafond total en Go (0 = sans plafond).
+      - CM_MEDIA_STORE=${CM_MEDIA_STORE:-local}
+      - CM_MEDIA_PROXY=${CM_MEDIA_PROXY:-false}
+      - CM_MEDIA_GLOBAL_MAX_GB=${CM_MEDIA_GLOBAL_MAX_GB:-100}
+      - S3_ENDPOINT=${S3_ENDPOINT:-}
+      - S3_REGION=${S3_REGION:-}
+      - S3_BUCKET_MEDIA=${S3_BUCKET_MEDIA:-}
+      - S3_MEDIA_ACCESS_KEY_ID=${S3_MEDIA_ACCESS_KEY_ID:-}
+      - S3_MEDIA_SECRET_ACCESS_KEY=${S3_MEDIA_SECRET_ACCESS_KEY:-}
       - CM_STORY_MEDIA_MAX_MB=${CM_STORY_MEDIA_MAX_MB:-1024}
       - CM_MAX_UPLOAD_MB=${CM_MAX_UPLOAD_MB:-1024}
       - CM_STATS_EVERY_HOURS=${CM_STATS_EVERY_HOURS:-1}
