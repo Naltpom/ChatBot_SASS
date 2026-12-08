@@ -166,8 +166,8 @@ jobs:
       # prudence (défaut /var/cache/fastembed, non inscriptible sur le runner).
       UPLOAD_DIR: /tmp/ci-uploads
       FASTEMBED_CACHE_PATH: /tmp/ci-fastembed
-      # pg_dump, pg_restore et psql de la version du service Postgres, pour la copie et la restauration réelles
-      # (tests/test_db_backup_restore.py).
+      # Binaires Postgres de la version du service : copie et restauration réelles, et Postgres temporaire du
+      # contrôle de restauration (tests/test_db_backup_restore.py).
       PG_BIN_DIR: /usr/lib/postgresql/16/bin
 
     steps:
@@ -185,14 +185,17 @@ jobs:
         run: |
           # pdftoppm (poppler-utils) : rendu des aperçus de la boutique de partitions
           sudo apt-get update -q && sudo apt-get install -y -q poppler-utils postgresql-common
-          # Client Postgres 16 (version du service), pris dans le dépôt apt de PostgreSQL : celui d'Ubuntu suit sa
-          # propre version.
+          # Postgres 16 (version du service) et pgvector, pris dans le dépôt apt de PostgreSQL : celui d'Ubuntu suit
+          # sa propre version. Aucun cluster créé : le port 5432 est celui du service.
           sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
-          sudo apt-get install -y -q postgresql-client-16
+          echo "create_main_cluster = false" | sudo tee -a /etc/postgresql-common/createcluster.conf
+          sudo apt-get install -y -q postgresql-16 postgresql-16-pgvector
           pip install -r api/requirements.txt
 
       - name: Image du service de copie de la base
-        run: docker build -f api/Dockerfile.backup -t chatbot-db-backup-ci api
+        run: |
+          docker build -f api/Dockerfile.backup -t chatbot-db-backup-ci api
+          docker run --rm chatbot-db-backup-ci python3 -m db_backup selftest
 
       - name: pytest (vraie base Postgres, real_db forcé)
         working-directory: api

@@ -2,10 +2,12 @@
 
 - `loop` : service du conteneur, une copie chaque jour à DB_BACKUP_TIME (fuseau DB_BACKUP_TZ), plus une tout de suite
   au démarrage s'il n'y a pas de copie réussie depuis 24 h ;
-- `run` : une copie maintenant ;
+- `run` : une copie maintenant, puis son contrôle de restauration (restore_check.py) ;
 - `check` : réglages, base, version de pg_dump et accès au stockage, sans rien écrire ;
 - `list` : copies présentes dans le stockage ;
-- `restore --key K --to URL` : télécharge la copie K, vérifie son sha256 et la restaure dans la base URL.
+- `restore --key K --to URL` : télécharge la copie K, vérifie son sha256 et la restaure dans la base URL ; l'URL ne
+  porte pas de mot de passe (visible dans la liste des processus), il est lu dans PGPASSWORD ;
+- `selftest` : Postgres temporaire et extensions, sans stockage ni base externe.
 
 Code de sortie 0 si tout va bien, 1 sinon.
 """
@@ -22,8 +24,8 @@ import time
 from datetime import datetime, timezone
 from typing import Optional
 
-from . import runs, schedule
-from .config import ConfigError, Settings, clean_error, parse_database_url
+from . import restore_check, runs, schedule
+from .config import Conn, ConfigError, Settings, clean_error, parse_database_url
 from .dump import BackupError, Pg, file_digest
 from .storage import Storage, s3_from_settings
 
@@ -79,16 +81,11 @@ def _exists(storage: Storage, key: str) -> bool:
         raise BackupError("storage_unreachable", f"stockage : {type(e).__name__} {e}") from e
 
 
-def restore(storage: Storage, pg: Pg, key: str, target_url: str) -> None:
-    target = parse_database_url(target_url)
+def restore(storage: Storage, pg: Pg, key: str, target: Conn) -> None:
     workdir = tempfile.mkdtemp(prefix="db_restore-")
     try:
         path = os.path.join(workdir, "copie.dump")
-        meta = storage.download(key, path)
-        sha256, _ = file_digest(path)
-        expected = (meta or {}).get("sha256")
-        if expected and expected != sha256:
-            raise BackupError("sha256_mismatch", "la copie téléchargée ne correspond pas à son sha256")
+        restore_check.fetch(storage, key, path)
         pg.restore(path, target)
     finally:
         shutil.rmtree(workdir, ignore_errors=True)
@@ -102,9 +99,22 @@ def _pg(settings: Settings) -> Pg:
     return Pg(parse_database_url(settings.database_url), settings.pg_bin_dir)
 
 
+def run_and_check(settings: Settings, storage: Optional[Storage], pg: Pg) -> tuple[str, restore_check.Result]:
+    """Copie, puis contrôle de restauration de la copie relue depuis le stockage."""
+    key = run_backup(settings, storage, pg)
+    try:
+        tables = restore_check.tables_from_env(os.environ.get("DB_BACKUP_CHECK_TABLES"))
+    except ValueError as e:
+        result = restore_check.Result(False, "restore_config", str(e))
+    else:
+        result = restore_check.check(storage, key, settings.pg_bin_dir, tables, pg.runner)
+    restore_check.record(pg, key, result)
+    return key, result
+
+
 def cmd_run(settings: Settings) -> int:
     try:
-        key = run_backup(settings, _storage(settings), _pg(settings))
+        key, result = run_and_check(settings, _storage(settings), _pg(settings))
     except ConfigError as e:
         print(f"copie impossible : {e}", file=sys.stderr)
         return 1
@@ -112,6 +122,10 @@ def cmd_run(settings: Settings) -> int:
         print(f"copie en échec ({e.code}) : {e.message}", file=sys.stderr)
         return 1
     print(f"copie envoyée : {key}")
+    if not result.ok:
+        print(f"contrôle de restauration en échec ({result.code}) : {result.message}", file=sys.stderr)
+        return 1
+    print("contrôle de restauration : OK")
     return 0
 
 
@@ -168,12 +182,20 @@ def cmd_list(settings: Settings) -> int:
     return 0
 
 
+def restore_target(target_url: str, password: str) -> Conn:
+    target = parse_database_url(target_url)
+    if target.password:
+        raise ConfigError("mot de passe refusé dans --to : le passer par PGPASSWORD")
+    return Conn(target.host, target.port, target.dbname, target.user, password, target.sslmode)
+
+
 def cmd_restore(settings: Settings, key: str, target_url: str) -> int:
     if settings.missing_storage():
         print("stockage : variables manquantes " + ", ".join(settings.missing_storage()), file=sys.stderr)
         return 1
     try:
-        restore(s3_from_settings(settings), Pg(parse_database_url(target_url), settings.pg_bin_dir), key, target_url)
+        target = restore_target(target_url, os.environ.get("PGPASSWORD", ""))
+        restore(s3_from_settings(settings), Pg(target, settings.pg_bin_dir), key, target)
     except (BackupError, ConfigError) as e:
         print(f"restauration en échec : {getattr(e, 'code', 'config')} {clean_error(str(e))}", file=sys.stderr)
         return 1
@@ -181,14 +203,24 @@ def cmd_restore(settings: Settings, key: str, target_url: str) -> int:
     return 0
 
 
+def cmd_selftest(settings: Settings) -> int:
+    try:
+        restore_check.selftest(settings.pg_bin_dir)
+    except BackupError as e:
+        print(f"selftest en échec ({e.code}) : {e.message}", file=sys.stderr)
+        return 1
+    print("selftest : OK (" + ", ".join(restore_check.EXTENSIONS) + ")")
+    return 0
+
+
 def main(argv: Optional[list[str]] = None) -> int:
     parser = argparse.ArgumentParser(prog="db_backup")
     sub = parser.add_subparsers(dest="command", required=True)
-    for name in ("loop", "run", "check", "list"):
+    for name in ("loop", "run", "check", "list", "selftest"):
         sub.add_parser(name)
     p = sub.add_parser("restore")
     p.add_argument("--key", required=True)
-    p.add_argument("--to", required=True, help="URL postgresql de la base cible")
+    p.add_argument("--to", required=True, help="URL postgresql de la base cible, sans mot de passe (PGPASSWORD)")
     args = parser.parse_args(argv)
     settings = Settings.from_env()
     if args.command == "loop":
@@ -199,6 +231,8 @@ def main(argv: Optional[list[str]] = None) -> int:
         return cmd_check(settings)
     if args.command == "list":
         return cmd_list(settings)
+    if args.command == "selftest":
+        return cmd_selftest(settings)
     return cmd_restore(settings, args.key, args.to)
 
 

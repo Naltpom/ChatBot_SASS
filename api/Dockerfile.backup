@@ -12,6 +12,8 @@ ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
 WORKDIR /opt/backup
 COPY scripts/db_backup ./db_backup
 
-# Pas l'entrypoint de l'image Postgres : ce conteneur ne lance pas de serveur.
+# initdb du contrôle de restauration refuse root.
+USER postgres
+# Pas l'entrypoint de l'image Postgres : le seul serveur lancé ici est celui, temporaire, du contrôle de restauration.
 ENTRYPOINT []
 CMD ["python3", "-m", "db_backup", "loop"]
