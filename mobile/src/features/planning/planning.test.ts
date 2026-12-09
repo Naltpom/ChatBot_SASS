@@ -4,7 +4,7 @@ import {
   byDay, dayCount, dayKey, dayRows, filterByStatus, parseStatusFilter, filterItems, groupItems, matchesStatus, groupOf, navPostIds, openTarget, periodSummary, pillOf, postIdOf, rowNote, rowSide,
   searchSections, shiftKey, shortTitle, startOfWeek, stateOf, weekKeys, weekRange,
 } from './calendar.ts'
-import { diffsOf, editableText, initialOpen, postItems, postWindow, splitCommon, tiktokLinkOk, linkOk, manualTexts, postReferences, sheetCards, targetEditMode, targetTextPatch } from './sheet.ts'
+import { diffsOf, editableText, initialOpen, loadedFor, postItems, postWindow, splitCommon, tiktokLinkOk, linkOk, manualTexts, postReferences, sheetCards, targetEditMode, targetTextPatch } from './sheet.ts'
 import {
   buildBody, buildTarget, kindProblem, offeredKinds, recapOf, dateOrder, fromParts, postOrg, earliestSlot, daySlots, toSlot, stepProblems, needsOptions, nearbyPosts, tooClose, unavailable, captionCount, defaults, fileNameOf, landingDay, nextHour, parseCollaborators, problems,
   type ComposeState, type TikTokOpts, type YouTubeOpts,
@@ -164,6 +164,15 @@ test('fiche : éléments du post', () => {
   assert.equal(initialOpen([target({ status: 'FAILED', id: 4 }), video()]), 'target-4')
   assert.equal(initialOpen([video()]), 'video-5')
   assert.equal(initialOpen([video(), target()]), null)
+})
+
+test('fiche : version d’essai affichée seulement avec ses propres données', () => {
+  const v2 = { id: 12, title: 'V2' }
+  assert.equal(loadedFor(v2, 12), v2)
+  // V3 choisie pendant que le chargeur rend encore V2 : rien, pas la vidéo de V2 sous le nom de V3.
+  assert.equal(loadedFor(v2, 13), null)
+  assert.equal(loadedFor(null, 12), null)
+  assert.equal(loadedFor(v2, null), null)
 })
 
 test('fiche : brouillon partiel, cartes des cibles déjà parties gardées', () => {

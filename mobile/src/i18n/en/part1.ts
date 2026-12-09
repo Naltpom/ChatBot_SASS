@@ -376,5 +376,8 @@ const EN: Record<string, string> = {
   'Partages': 'Shares',
   'Enregistrements': 'Saves',
   'meilleure': 'best',
+  'affichée': 'shown',
+  'Version affichée : {version}': 'Version shown: {version}',
+  'Afficher la vidéo de {version}': 'Show the video of {version}',
 }
 export default EN
