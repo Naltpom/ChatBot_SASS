@@ -1,38 +1,32 @@
-// Administration → profil d'une personne (/admin/utilisateurs/<id>) : adhésion à CM et rôle, une carte par app
-// (accès activé ou refusé, puis ses fonctionnalités en Activée / Par défaut / Désactivée avec leur source), ses réseaux
-// (UserNetworks.tsx : accès, natures et quotas de chaque réseau, réglés là plutôt que dans la carte de l'app), comptes
-// connectés et quotas par nature (règle personnelle ; vide = règle globale), puis son stockage des médias (espace
-// occupé, quota effectif, exception au quota par défaut, courbe par jour). Le retour ramène à la page d'où l'on
-// vient (liste des personnes ou quotas), filtres compris, passée dans l'état de la navigation.
-// API : GET /api/cm/admin/users/{id}, PUT …/features/{key}, PUT …/membership, PUT …/quotas
-// (api/src/routers/cm_admin.py) ; accès avec e-mail de bienvenue : POST /api/cm/launch/admin/{id}/access ; stockage :
-// api/src/routers/cm_admin_storage.py.
-import { useEffect, useState } from 'react'
-import { Link, useLocation, useParams } from 'react-router-dom'
-import { PLATFORM_LABEL, setBetaAccess } from '../../api'
-import {
-  deleteStorageQuota, getStorageOverview, getStorageQuotas, getUserNetworks, getUserProfile, setStorageQuota, setUserFeature, setUserMembership,
-  setUserQuotas, type AdminProfile, type AdminUser, type ProfileApp, type ProfileFeature, type QuotaAccount,
-} from '../../api/admin'
+// Administration → profil d'une personne (/admin/utilisateurs/<id>) : en-tête (identité, adhésion à CM, rôle), bande
+// de quatre chiffres, onglets Apps (UserApps.tsx), Réseaux (UserNetworks.tsx), Quotas (règle personnelle par nature ;
+// vide = règle globale) et Stockage (UserStorage.tsx). Onglet dans l'adresse (`?onglet=`) ; panneaux montés et cachés,
+// un brouillon survit au changement d'onglet. Le retour (liste des personnes ou quotas, filtres compris) vient de
+// l'état de la navigation.
+// API : GET /api/cm/admin/users/{id} et …/platforms, PUT …/membership, PUT …/quotas (api/src/routers/cm_admin.py) ;
+// accès avec e-mail de bienvenue : POST /api/cm/launch/admin/{id}/access.
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom'
+import { PLATFORM_LABEL, setBetaAccess, type PostKind } from '../../api'
+import { getUserNetworks, getUserProfile, setUserMembership, setUserQuotas, type AdminProfile, type AdminUser, type QuotaAccount } from '../../api/admin'
 import { KIND_LABEL } from '../../compose-kinds'
 import { confirmDialog } from '../../components/confirm'
 import { PlatformLogo } from '../../components/PlatformLogo'
 import { Icon, Msg, Skeleton } from '../../components/ui'
 import { fmtAgo, fmtDateTime } from '../../format'
-import { getLang, t } from '../../i18n'
+import { t } from '../../i18n'
 import { useSession } from '../../session'
-import { effectiveQuota, gbInput, lastTotal, parseGb, storageTone, usedPercent } from '../../core/storage.ts'
-import type { AdminStorageQuota } from '../../core/types.ts'
+import { PROFILE_TABS, appsExceptionCount, appsOpenCount, networksOpenCount, parseProfileTab, type OpenCount, type ProfileTab } from '../../core/admin-profile.ts'
+import { sortAdminNetworks, type AdminNetwork } from '../../core/network-admin.ts'
 import { Pill, Progress, errorText, useAdmin } from './shared'
-import { StorageCurve, confirmStorageQuota, quotaSize, size, useStorageSeries } from './StorageCard'
-import { AppPills, Avatar, StatusPill, roleText } from './Users'
+import { size } from './StorageCard'
+import { Avatar, StatusPill, roleText } from './Users'
 import {
-  APP_LABEL, appsOf, backOf, choiceOf, enabledOf, featureLabel, memberActions, personalDraft, quotaKey, quotaSourceText,
-  quotaText, quotaTone, roleOf, rulesDiff, sourceText, statusOf, type Choice, type MemberAction,
+  backOf, memberActions, personalDraft, quotaKey, quotaSourceText, quotaText, quotaTone, roleOf, rulesDiff, statusOf, type MemberAction,
 } from './users-logic'
-import type { PostKind } from '../../api'
-import { isNetworkFeatureKey, sortAdminNetworks, type AdminNetwork } from '../../core/network-admin.ts'
+import { UserApps } from './UserApps'
 import { UserNetworks } from './UserNetworks'
+import { UserStorage, useUserStorage, type UserStorageData } from './UserStorage'
 
 /** Confirmation de chaque action sur l'adhésion (« Donner l'accès » : sans question). */
 const CONFIRM: Record<Exclude<MemberAction, 'give'>, { message: string; label: string; danger: boolean }> = {
@@ -41,38 +35,67 @@ const CONFIRM: Record<Exclude<MemberAction, 'give'>, { message: string; label: s
   admin: { message: 'Nommer {name} admin de CM ? La personne aura accès à l’administration de CM (pas à celle de chapote.fr).', label: 'Nommer admin de CM', danger: false },
   unadmin: { message: 'Retirer le rôle admin de CM à {name} ?', label: 'Retirer le rôle admin', danger: true },
 }
+/** Libellé complet de chaque onglet, puis sa forme courte sur téléphone. */
+const TAB_LABEL: Record<ProfileTab, [string, string]> = {
+  apps: ['Apps et fonctionnalités', 'Apps'], reseaux: ['Réseaux et natures', 'Réseaux'], quotas: ['Quotas', 'Quotas'], stockage: ['Stockage', 'Stockage'],
+}
 
 const kindLabel = (k: string) => t(KIND_LABEL[k as PostKind] || k)
+const ratio = (c: OpenCount) => t('{open} / {total}', { open: c.open, total: c.total })
 
 export default function UserProfile() {
   const run = useAdmin()
   const id = Number(useParams().id)
   const { state } = useLocation()
   const back = backOf(state)
+  const [params, setParams] = useSearchParams()
+  const tab = parseProfileTab(params.get('onglet'))
   const [p, setP] = useState<AdminProfile | null>(null)
   const [err, setErr] = useState('')
-  // Réseaux de la personne ; null : API sans cette section, natures restées dans la carte de leur app.
   const [nets, setNets] = useState<AdminNetwork[] | null>(null)
+  const [netsErr, setNetsErr] = useState('')
   const [quotaRev, setQuotaRev] = useState(0)
-  const loadNets = () => run(() => getUserNetworks(id)).then(sortAdminNetworks).catch(() => null)
+  const storage = useUserStorage(id, p?.email)
+  const loadNets = () => run(() => getUserNetworks(id)).then(sortAdminNetworks)
+  const fetchNets = () => loadNets().then(n => { setNets(n); setNetsErr('') }).catch(e => setNetsErr(errorText(e)))
 
   useEffect(() => {
     let alive = true
     run(() => getUserProfile(id)).then(d => { if (alive) { setP(d); setErr('') } }).catch(e => { if (alive) setErr(errorText(e)) })
-    run(() => getUserNetworks(id)).then(sortAdminNetworks).catch(() => null).then(n => { if (alive) setNets(n) })
+    run(() => getUserNetworks(id)).then(sortAdminNetworks)
+      .then(n => { if (alive) { setNets(n); setNetsErr('') } }).catch(e => { if (alive) setNetsErr(errorText(e)) })
     return () => { alive = false }
   }, [id, run])
 
   const reload = async () => setP(await run(() => getUserProfile(id)))
-  // Un réglage de réseau change aussi les natures et les règles personnelles montrées plus bas.
+  // Un réglage de réseau change aussi les natures et les règles personnelles des autres onglets.
   const reloadNets = async () => {
     const [profile, n] = await Promise.all([run(() => getUserProfile(id)), loadNets()])
     setP(profile); setNets(n); setQuotaRev(r => r + 1)
   }
-  const apps = p && nets ? p.apps.map(a => ({ ...a, features: a.features.filter(f => !isNetworkFeatureKey(f.key)) })) : p?.apps ?? []
+  // Remplacer l'entrée d'historique et garder l'état de la navigation : le retour reste celui d'origine.
+  const pick = (next: ProfileTab) => setParams(cur => {
+    const q = new URLSearchParams(cur)
+    if (next === 'apps') q.delete('onglet'); else q.set('onglet', next)
+    return q
+  }, { replace: true, state })
+
+  const exceptions = p ? appsExceptionCount(p.apps) : 0
+  const summary: Record<ProfileTab, string> = {
+    apps: exceptions > 1 ? t('{n} exceptions', { n: exceptions }) : exceptions === 1 ? t('1 exception') : '',
+    reseaux: nets?.length ? ratio(networksOpenCount(nets)) : '',
+    quotas: '',
+    stockage: !storage.eff ? '' : !storage.eff.bytes ? t('sans limite') : storage.percent == null ? '' : t('{percent} %', { percent: storage.percent }),
+  }
+  const netsState = netsErr ? (
+    <div className="col" style={{ gap: 8 }}>
+      <Msg kind="err">{netsErr}</Msg>
+      <button type="button" className="btn adm-pf-retry" onClick={() => { setNetsErr(''); fetchNets() }}>{t('Réessayer')}</button>
+    </div>
+  ) : !nets ? <Skeleton h={120} n={2} /> : null
 
   return (
-    <div className="col adm-profile" style={{ gap: 18 }}>
+    <div className="col adm-profile" style={{ gap: 14 }}>
       <Link to={back} className="adm-back">
         <Icon name="left" size={16} />{back.startsWith('/admin/quotas') ? t('Quotas') : t('Personnes')}
       </Link>
@@ -80,27 +103,78 @@ export default function UserProfile() {
       {!p && !err && <Skeleton h={160} n={3} />}
       {p && (
         <>
-          <Head p={p} onRow={row => setP(cur => cur && { ...cur, ...row, accounts: cur.accounts })} onReload={reload} />
-          <section className="col" style={{ gap: 12 }} aria-labelledby="pf-apps">
-            <div className="adm-pf-intro">
-              <h2 id="pf-apps">{t('Apps et fonctionnalités')}</h2>
-              <p className="small muted">{t('« Par défaut » suit le réglage global ; la source du réglage s’affiche sous chaque ligne.')}</p>
-            </div>
-            <div className="adm-pf-apps">
-              {apps.map(a => <AppCard key={a.app} userId={p.id} app={a} onDone={reload} />)}
-            </div>
-          </section>
-          {nets && nets.length > 0 && <UserNetworks userId={p.id} networks={nets} onChanged={reloadNets} />}
-          <Quotas key={quotaRev} p={p} onSaved={next => { setP(next); loadNets().then(setNets) }} />
-          <UserStorage p={p} />
+          <Head p={p} onRow={row => setP(cur => cur && { ...cur, ...row, accounts: cur.accounts })} onReload={reload}>
+            <Band p={p} nets={nets} storage={storage} />
+            <Tabs tab={tab} summary={summary} onPick={pick} />
+          </Head>
+          <Panel k="apps" tab={tab}><UserApps userId={p.id} apps={p.apps} onDone={reload} /></Panel>
+          <Panel k="reseaux" tab={tab}>
+            {netsState ?? (nets && <UserNetworks userId={p.id} networks={nets} onChanged={reloadNets} />)}
+          </Panel>
+          <Panel k="quotas" tab={tab}>
+            {netsErr && netsState}
+            <Quotas key={quotaRev} p={p} onSaved={next => { setP(next); fetchNets() }} />
+          </Panel>
+          <Panel k="stockage" tab={tab}><UserStorage userId={p.id} name={p.name || p.email} data={storage} /></Panel>
         </>
       )}
     </div>
   )
 }
 
-/** En-tête : identité, statut, rôle, exceptions, et les actions d'adhésion et de rôle. */
-function Head({ p: profile, onRow, onReload }: { p: AdminProfile; onRow: (u: AdminUser) => void; onReload: () => Promise<void> }) {
+function Panel({ k, tab, children }: { k: ProfileTab; tab: ProfileTab; children: ReactNode }) {
+  return (
+    <section role="tabpanel" id={`pf-panel-${k}`} aria-labelledby={`pf-tab-${k}`} hidden={tab !== k} className="adm-pf-panel">
+      {children}
+    </section>
+  )
+}
+
+/** Quatre chiffres : apps ouvertes, réseaux ouverts, comptes connectés, stockage. */
+function Band({ p, nets, storage: { used, eff, percent } }: { p: AdminProfile; nets: AdminNetwork[] | null; storage: UserStorageData }) {
+  const items: [string, string][] = [
+    ['Apps ouvertes', ratio(appsOpenCount(p.apps))],
+    ['Réseaux ouverts', nets ? ratio(networksOpenCount(nets)) : '—'],
+    ['Comptes connectés', String(p.accounts.length)],
+    ['Stockage', used == null || !eff ? '—' : eff.bytes
+      ? t('{used} / {quota} · {percent} %', { used: size(used), quota: size(eff.bytes), percent: percent ?? 0 })
+      : t('{used} · sans limite', { used: size(used) })],
+  ]
+  return (
+    <dl className="adm-pf-band">
+      {items.map(([label, value]) => <div key={label}><dt className="tiny muted">{t(label)}</dt><dd>{value}</dd></div>)}
+    </dl>
+  )
+}
+
+/** Onglets au clavier : flèches gauche et droite (en boucle), Début, Fin ; le focus suit l'onglet choisi. */
+function Tabs({ tab, summary, onPick }: { tab: ProfileTab; summary: Record<ProfileTab, string>; onPick: (k: ProfileTab) => void }) {
+  const refs = useRef<Partial<Record<ProfileTab, HTMLButtonElement | null>>>({})
+  const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
+    const i = PROFILE_TABS.indexOf(tab), n = PROFILE_TABS.length
+    const j = e.key === 'ArrowRight' ? (i + 1) % n : e.key === 'ArrowLeft' ? (i + n - 1) % n : e.key === 'Home' ? 0 : e.key === 'End' ? n - 1 : -1
+    if (j < 0) return
+    e.preventDefault()
+    onPick(PROFILE_TABS[j])
+    refs.current[PROFILE_TABS[j]]?.focus()
+  }
+  return (
+    <div className="adm-pf-tabs" role="tablist" aria-label={t('Sections du profil')} onKeyDown={onKey}>
+      {PROFILE_TABS.map(k => (
+        <button key={k} ref={el => { refs.current[k] = el }} type="button" role="tab" id={`pf-tab-${k}`} aria-controls={`pf-panel-${k}`}
+                aria-selected={tab === k} tabIndex={tab === k ? 0 : -1} onClick={() => onPick(k)}>
+          <span className="adm-pf-tab-long">{t(TAB_LABEL[k][0])}</span><span className="adm-pf-tab-short">{t(TAB_LABEL[k][1])}</span>
+          {summary[k] && <span className="adm-pf-tab-n">{summary[k]}</span>}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+/** En-tête : identité, statut, rôle, exceptions, actions d'adhésion et de rôle ; `children` : bande et onglets. */
+function Head({ p: profile, onRow, onReload, children }: {
+  p: AdminProfile; onRow: (u: AdminUser) => void; onReload: () => Promise<void>; children: ReactNode
+}) {
   const p: AdminUser = { ...profile, accounts: { count: profile.accounts.length, platforms: [] } }
   const run = useAdmin()
   const { me } = useSession()
@@ -132,7 +206,7 @@ function Head({ p: profile, onRow, onReload }: { p: AdminProfile; onRow: (u: Adm
   return (
     <section className="card adm-pf-head" aria-labelledby="pf-name">
       <div className="adm-pf-id">
-        <Avatar u={p} size={56} />
+        <Avatar u={p} size={48} />
         <div className="col" style={{ gap: 6, minWidth: 0 }}>
           <h1 id="pf-name" className="adm-pf-name">{p.name || p.email}</h1>
           <span className="small muted">
@@ -144,7 +218,6 @@ function Head({ p: profile, onRow, onReload }: { p: AdminProfile; onRow: (u: Adm
             <Pill tone={role === 'admin' ? 'purple' : role === 'service' ? 'info' : 'muted'}>{roleText(p)}</Pill>
             {n > 0 && <Pill tone="warn">{n > 1 ? t('{n} exceptions', { n }) : t('1 exception')}</Pill>}
           </span>
-          <AppPills apps={appsOf(p, profile.apps.flatMap(a => a.access ? [{ key: a.access.key, app: a.app, kind: 'access' as const }] : []))} />
         </div>
       </div>
       {err && <Msg kind="err">{err}</Msg>}
@@ -181,91 +254,8 @@ function Head({ p: profile, onRow, onReload }: { p: AdminProfile; onRow: (u: Adm
             : t('Admin de CM : l’administration de CM seulement, pas celle de chapote.fr.')}
         </span>
       )}
+      {children}
     </section>
-  )
-}
-
-const src = (f: ProfileFeature) => { const [text, vars] = sourceText(f); return t(text, vars) }
-
-/** Carte d'une app : Activer / Refuser (accès), puis ses fonctionnalités si elle est activée. */
-function AppCard({ userId, app, onDone }: { userId: number; app: ProfileApp; onDone: () => Promise<void> }) {
-  const run = useAdmin()
-  const [busy, setBusy] = useState<string | null>(null)
-  const [err, setErr] = useState('')
-  const name = t(APP_LABEL[app.app])
-  const on = app.access ? app.access.on : true
-
-  const put = async (key: string, enabled: boolean | null, note?: string | null) => {
-    setBusy(key); setErr('')
-    try { await run(() => setUserFeature(userId, key, enabled, note)); await onDone() }
-    catch (e) { setErr(errorText(e)) } finally { setBusy(null) }
-  }
-  const access = app.access
-
-  return (
-    <section className="card adm-pf-app" aria-labelledby={`pf-app-${app.app}`}>
-      <div className="adm-pf-app-head">
-        <div className="col" style={{ gap: 2, minWidth: 0 }}>
-          <h3 id={`pf-app-${app.app}`}>{name}</h3>
-          {access && <span className="tiny muted">{`${t(on ? 'Activée' : 'Refusée')} · ${src(access)}`}</span>}
-        </div>
-        {access && (
-          <div className="adm-pf-access" role="group" aria-label={t('Accès à {app}', { app: name })}>
-            <button type="button" aria-pressed={on} disabled={!!busy} onClick={() => { if (!on) put(access.key, true) }}>{t('Activer')}</button>
-            <button type="button" className="deny" aria-pressed={!on} disabled={!!busy} onClick={() => { if (on) put(access.key, false) }}>{t('Refuser')}</button>
-          </div>
-        )}
-      </div>
-      {access?.override != null && (
-        <button type="button" className="adm-link small" disabled={!!busy} onClick={() => put(access.key, null)}>{t('Revenir au réglage par défaut')}</button>
-      )}
-      {err && <Msg kind="err">{err}</Msg>}
-      {on ? (
-        <ul className="adm-pf-feats">
-          {app.app === 'content' && (
-            <li className="adm-pf-feat">
-              <span className="adm-pf-feat-top"><span className="strong">{t('Vidéo')}</span><span className="adm-pf-state on">{t('Activée')}</span></span>
-              <span className="tiny muted">{t('Toujours permise')}</span>
-            </li>
-          )}
-          {app.features.map(f => (
-            <FeatureLine key={f.key} f={f} busy={busy === f.key} disabled={!!busy}
-                         onPick={c => { if (c !== choiceOf(f)) put(f.key, enabledOf(c)) }}
-                         onNote={note => { if (f.override != null && (f.note || '') !== note.trim()) put(f.key, f.override, note.trim() || null) }} />
-          ))}
-        </ul>
-      ) : (
-        <p className="small muted adm-pf-off">{t('App refusée : ses fonctionnalités sont masquées et refusées par l’API.')}</p>
-      )}
-    </section>
-  )
-}
-
-const CHOICES: [Choice, string][] = [['on', 'Activée'], ['default', 'Par défaut'], ['off', 'Désactivée']]
-
-function FeatureLine({ f, busy, disabled, onPick, onNote }: {
-  f: ProfileFeature; busy: boolean; disabled: boolean; onPick: (c: Choice) => void; onNote: (note: string) => void
-}) {
-  const c = choiceOf(f)
-  const name = featureLabel(f, getLang())
-  return (
-    <li className="adm-pf-feat" aria-busy={busy || undefined}>
-      <span className="adm-pf-feat-top">
-        <span className="strong">{name}</span>
-        <span className={`adm-pf-state${f.on ? ' on' : ''}`}>{t(f.on ? 'Activée' : 'Désactivée')}</span>
-      </span>
-      <span className="tiny muted">{src(f)}</span>
-      <div className="adm-tri" role="group" aria-label={name}>
-        {CHOICES.map(([v, l]) => (
-          <button key={v} type="button" aria-pressed={c === v} disabled={disabled} onClick={() => onPick(v)}>{t(l)}</button>
-        ))}
-      </div>
-      {c !== 'default' && (
-        <input key={`${f.key}-${f.note ?? ''}`} type="text" className="input adm-pf-note" maxLength={300} defaultValue={f.note || ''}
-               placeholder={t('Note (facultative)')} aria-label={t('Note pour « {name} »', { name })}
-               onBlur={e => onNote(e.target.value)} />
-      )}
-    </li>
   )
 }
 
@@ -356,126 +346,5 @@ function AccountQuotas({ a, draft, onChange }: { a: QuotaAccount; draft: Record<
         })}
       </ul>
     </section>
-  )
-}
-
-/** Stockage des médias de la personne (ses tiroirs, ceux de ses équipes compris) : espace occupé, quota effectif,
- *  exception au quota par défaut et courbe par jour. */
-function UserStorage({ p }: { p: AdminProfile }) {
-  const run = useAdmin()
-  const series = useStorageSeries(p.id)
-  const [def, setDef] = useState<number | null | undefined>(undefined)
-  const [exc, setExc] = useState<AdminStorageQuota | null | undefined>(undefined)
-  const [err, setErr] = useState('')
-  const [ok, setOk] = useState('')
-  useEffect(() => {
-    let alive = true
-    // Pas de route pour une seule personne : la recherche par adresse rend son exception, s'il y en a une.
-    Promise.all([run(getStorageOverview), run(() => getStorageQuotas({ q: p.email }))])
-      .then(([o, page]) => { if (alive) { setDef(o.default_quota_bytes); setExc(page.items.find(x => x.user_id === p.id) ?? null); setErr('') } })
-      .catch(e => { if (alive) setErr(errorText(e)) })
-    return () => { alive = false }
-  }, [p.id, p.email, run])
-
-  const used = series.data ? lastTotal(series.data) : null
-  const eff = def === undefined || exc === undefined ? null : effectiveQuota(exc, def)
-  const percent = used != null && eff ? usedPercent(used, eff.bytes) : null
-
-  return (
-    <section className="col" style={{ gap: 12 }} aria-labelledby="pf-storage">
-      <div className="adm-pf-intro">
-        <h2 id="pf-storage">{t('Stockage des médias')}</h2>
-        <p className="small muted">{t('Ses tiroirs, ceux des équipes dont la personne est propriétaire compris. Quota par défaut : page')} <Link to="/admin/quotas">{t('Quotas')}</Link>.</p>
-      </div>
-      {err && <Msg kind="err">{err}</Msg>}
-      {!eff && !err && <Skeleton h={120} />}
-      {eff && (
-        <section className="card adm-storage-card" aria-label={t('Espace et quota')}>
-          <div className="adm-storage-used">
-            <span className="small muted">{t('Espace occupé')}</span>
-            <span className="adm-storage-big">
-              {used == null ? '—' : eff.bytes
-                ? t('{used} sur {ceiling} ({percent} %)', { used: size(used), ceiling: size(eff.bytes), percent: percent ?? 0 })
-                : t('{used} · sans limite', { used: size(used) })}
-            </span>
-            {used != null && eff.bytes ? <Progress value={Math.min(used, eff.bytes)} max={eff.bytes} tone={storageTone(percent)}
-                                                   label={t('Espace occupé : {percent} % du quota', { percent: percent ?? 0 })} /> : null}
-            <span className="tiny muted">
-              {t('Quota effectif : {quota}', { quota: quotaSize(eff.bytes) })} · {eff.source === 'exception' ? t('exception') : t('quota par défaut')}
-            </span>
-          </div>
-          <StorageException key={exc ? 'exc' : 'none'} userId={p.id} exc={exc ?? null} def={def ?? null}
-                            onDone={(x, m) => { setExc(x); setOk(m) }} onEdit={() => setOk('')} />
-          {ok && <Msg kind="ok">{ok}</Msg>}
-        </section>
-      )}
-      <section className="card adm-storage-card" aria-labelledby="pf-storage-curve">
-        <h3 id="pf-storage-curve">{t('Espace occupé par jour')}</h3>
-        <StorageCurve {...series} title={t('Espace occupé par jour : {name}', { name: p.name || p.email })} />
-      </section>
-    </section>
-  )
-}
-
-/** Exception au quota par défaut : poser, modifier (taille et note) ou retirer. */
-function StorageException({ userId, exc, def, onDone, onEdit }: {
-  userId: number; exc: AdminStorageQuota | null; def: number | null
-  onDone: (x: AdminStorageQuota | null, message: string) => void; onEdit: () => void
-}) {
-  const run = useAdmin()
-  const [draft, setDraft] = useState(() => gbInput(exc?.quota_bytes))
-  const [note, setNote] = useState(exc?.note ?? '')
-  const [busy, setBusy] = useState(false)
-  const [err, setErr] = useState('')
-  const bytes = parseGb(draft)
-  const changed = bytes !== undefined && (!exc || bytes !== exc.quota_bytes || note.trim() !== (exc.note ?? ''))
-
-  const save = async () => {
-    if (bytes === undefined || !changed) return
-    setBusy(true); setErr('')
-    try {
-      if (!await confirmStorageQuota(run, effectiveQuota(exc, def).bytes, bytes, userId)) return
-      onDone(await run(() => setStorageQuota(userId, bytes, note.trim() || null)), t('Exception enregistrée.'))
-    } catch (e) { setErr(errorText(e)) } finally { setBusy(false) }
-  }
-  const remove = async () => {
-    if (!await confirmDialog({ message: t('Retirer l’exception ? Le quota par défaut ({quota}) s’appliquera.', { quota: quotaSize(def) }),
-      confirmLabel: t('Retirer l’exception'), cancelLabel: t('Annuler'), danger: true })) return
-    setBusy(true); setErr('')
-    try {
-      if (!await confirmStorageQuota(run, effectiveQuota(exc, def).bytes, def, userId)) return
-      await run(() => deleteStorageQuota(userId)); onDone(null, t('Exception retirée : le quota par défaut s’applique.'))
-    } catch (e) { setErr(errorText(e)) } finally { setBusy(false) }
-  }
-
-  return (
-    <div className="col" style={{ gap: 10 }}>
-      <div className="adm-storage-default">
-        <label className="col small" style={{ gap: 6 }}>
-          <span className="strong">{exc ? t('Exception au quota') : t('Poser une exception')}</span>
-          <span className="adm-storage-gb">
-            <input type="text" inputMode="decimal" autoComplete="off" className="input" value={draft} placeholder={t('sans limite')}
-                   aria-invalid={bytes === undefined || undefined} aria-describedby="pf-storage-hint"
-                   onChange={e => { onEdit(); setDraft(e.target.value) }} />
-            <span aria-hidden="true">{t('Go')}</span>
-          </span>
-        </label>
-        <input type="text" className="input adm-pf-note" maxLength={300} value={note} placeholder={t('Note (facultative)')}
-               aria-label={t('Note de l’exception')} onChange={e => { onEdit(); setNote(e.target.value) }} />
-      </div>
-      <p id="pf-storage-hint" className="tiny muted">
-        {t('En Go ; vide ou 0 = sans limite. Sans exception, le quota par défaut s’applique ({quota}).', { quota: quotaSize(def) })}
-        {exc?.updated_at && ` ${t('Modifiée le {date}', { date: fmtDateTime(exc.updated_at) })}`}
-        {exc?.set_by && ` ${t('par {name}', { name: exc.set_by.name || exc.set_by.email })}`}
-      </p>
-      {bytes === undefined && <Msg kind="err">{t('Saisissez un nombre de Go positif (100 000 au plus), ou laissez vide.')}</Msg>}
-      {err && <Msg kind="err">{err}</Msg>}
-      <div className="adm-qrules-btns">
-        {exc && <button type="button" className="btn btn-danger" disabled={busy} onClick={remove}>{t('Retirer l’exception')}</button>}
-        <button type="button" className="btn btn-primary" disabled={busy || !changed} onClick={save}>
-          {busy ? t('Enregistrement…') : t('Enregistrer l’exception')}
-        </button>
-      </div>
-    </div>
   )
 }
