@@ -102,7 +102,8 @@ def _parts_url(user_id: int, post_id: int, target: str, exp: int) -> str:
 
 def links(post: CmPost, user_id: int) -> dict:
     """Liens d'envoi de la publication pour cette personne. `parts_url` (`{index}` = numéro du morceau, à partir de
-    0) seulement pendant la réception d'un fichier unique ; `items` (un `parts_url` par élément) pour un carrousel en
+    0) seulement pendant la réception d'un fichier unique de taille annoncée : un fichier que cm télécharge depuis
+    une adresse n'en a pas et ne reçoit aucun morceau. `items` (un `parts_url` par élément) pour un carrousel en
     réception ; `cover_url` tant que la publication n'est pas annulée."""
     if post.status == POST_CANCELLED:
         raise HTTPException(status.HTTP_409_CONFLICT, "Publication annulée.")
@@ -114,7 +115,7 @@ def links(post: CmPost, user_id: int) -> dict:
         items = [{"index": i, "part_count": -(-int(it.get("size") or 0) // cm.PART_SIZE),
                   "parts_url": _parts_url(user_id, post.id, f"item-{i}", exp)}
                  for i, it in enumerate(post.items or [])]
-    elif receiving and post.media_path:
+    elif receiving and post.media_path and post.video_size:
         parts_url = _parts_url(user_id, post.id, MAIN, exp)
         part_count = -(-int(post.video_size or 0) // cm.PART_SIZE)
     return {"post_id": post.id, "part_size": cm.PART_SIZE, "part_count": part_count, "parts_url": parts_url,

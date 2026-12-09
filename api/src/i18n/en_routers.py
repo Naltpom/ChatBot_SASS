@@ -71,6 +71,11 @@ EN = {
     "Taille du morceau {} incorrecte ({} octets, {} attendus).": "Wrong size for chunk {} ({} bytes, {} expected).",
     "Morceaux reçus dans le désordre : relancez la publication.": "Chunks received out of order. Restart the post.",
     "Lien d'envoi invalide ou expiré : demandez de nouveaux liens.": "Upload link is invalid or expired. Request new links.",
+    "media_url ne se combine pas avec asset_id, video_size, items, variant_of ni archive.":
+        "media_url can't be combined with asset_id, video_size, items, variant_of or archive.",
+    "media_url : une vidéo, une image ou une story seulement.": "media_url: a video, an image or a story only.",
+    "Adresse du fichier refusée ({}).": "File address refused ({}).",
+    "Fichier non récupéré depuis son adresse ({}).": "File not retrieved from its address ({}).",
     "Une publication active porte déjà la référence « {} ».": "An active post already has the reference “{}”.",
     "Rien à modifier : donnez « ref », « archive » ou « rights ».": "Nothing to change: provide “ref”, “archive” or “rights”.",
     "Référence attendue sous la forme « compte/id ».": "Reference expected as “account/id”.",

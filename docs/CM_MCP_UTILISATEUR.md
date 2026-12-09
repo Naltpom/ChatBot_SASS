@@ -13,6 +13,7 @@ réglé par un admin de cm (voir « Interrupteur global »).
 |---|---|
 | Serveur MCP (`/api/cm/user-mcp`), contrôles par appel, déclaration des outils, `my_access`, journal | `api/src/services/cm_user_mcp.py` |
 | Outils d'écriture Content, Community | `api/src/services/cm_user_mcp_content.py`, `cm_user_mcp_community.py` |
+| Outils d'envoi (fichier de l'assistant ou d'une adresse, couverture, validation) | `api/src/services/cm_user_mcp_media.py` |
 | Serveur d'autorisation de l'app « cm », interrupteur global, contrôles de la personne, connexions, journal | `api/src/services/cm_ai_connections.py` |
 | Pages de consentement, demande signée | `api/src/services/cm_user_mcp_consent.py` |
 | Routes OAuth (découverte, inscription, autorisation, consentement, jetons, révocation) | `api/src/routers/cm_user_mcp_oauth.py` |
@@ -26,6 +27,7 @@ réglé par un admin de cm (voir « Interrupteur global »).
 | Canal mcp des fonctionnalités, « MCP disponible » | `api/src/services/cm_features.py` |
 | Contrôles du propriétaire d'un compte partagé au canal app | `api/src/services/cm_platform_access.py`, `cm_flags.py` |
 | Textes anglais | `api/src/i18n/en_mcp.py` |
+| Liste des outils de la page publique `/connecteur-mcp` (instantané du registre) | `shared/cm-core/mcp-tools.ts`, traductions `cm/src/i18n/en/connecteur-mcp.ts` |
 | Relais | `cm/nginx.conf` |
 
 ## Adresses
@@ -147,7 +149,8 @@ sinon français ; transmise aux routes pontées par `X-Chapote-Lang`.
 ## Canal mcp et pont
 
 Les outils appellent les routes existantes de l'API en mémoire (`cm_user_mcp_bridge`), au nom de la personne, comme
-sa session : mêmes contrôles, mêmes erreurs. Pendant l'appel, `cm_features.has` lit le canal **mcp** : une
+sa session : mêmes contrôles, mêmes erreurs. Corps JSON, ou brut avec son type (`content`, `content_type` : une image
+pour `PUT /posts/{id}/cover`). Pendant l'appel, `cm_features.has` lit le canal **mcp** : une
 fonctionnalité n'y est jamais plus ouverte que dans l'app (`decide_mcp`). Les contrôles faits sur le **propriétaire**
 d'un compte partagé (`cm_platform_access.owner_allowed`, `owner_refusal`) restent au canal app : un appel du MCP suit
 la personne qui appelle, jamais les réglages MCP du propriétaire.
@@ -197,6 +200,11 @@ async def content_cancel_target(target_id: Annotated[int, Field(ge=1, descriptio
 - `bridge(method, path, allow=…)` : la route doit figurer dans la liste blanche de l'outil ; erreur de la route →
   message de l'outil. `caller()` : personne, consentement (`grants()`), langue. `note("<type>:<id>")` : objet écrit.
 - Nom de l'outil : 40 caractères au plus, préfixé `content_` ou `community_`.
+- Page publique : chaque outil a sa ligne dans l'instantané `shared/cm-core/mcp-tools.ts` (nom, app, niveau, libellé
+  court en français), puis `node shared/sync.mjs`, et la traduction du libellé dans
+  `cm/src/i18n/en/connecteur-mcp.ts`. `api/tests/test_cm_user_mcp_tools_list.py` compare l'instantané au registre et
+  échoue sur un outil absent, disparu ou d'une autre app ou d'un autre niveau (la CI lance pytest aussi quand seul
+  l'instantané change).
 
 ### `my_access`
 
@@ -230,7 +238,7 @@ de la route.
 | `content_list_groups` | | `groups [{id, name, description, owner, mine, my_role, accounts, disconnected_accounts}]` | `GET /groups?scope=all` |
 | `content_calendar` | `start`, `end`, `q`, `account`, `group_id`, `limit` (1-500, 200) | `items` (vidéos relevées `kind=video`, cibles programmées `kind=target`), `truncated`, `days` | `GET /calendar?scope=` |
 | `content_list_posts` | `start`, `end`, `q`, `status` (upcoming\|published\|failed\|inbox\|action), `ref`, `order`, `account`, `group_id`, `limit` (1-100, 50), `cursor` | `posts [{id, ref, title, caption, kind, status, targets […]}]`, `next_cursor` | `GET /posts?scope=` |
-| `content_get_post` | `post_id` | publication entière, options de chaque cible, `hidden_targets` | `GET /posts/{id}` |
+| `content_get_post` | `post_id` | publication entière, options de chaque cible, `hidden_targets`, `video_size`, `received_bytes` (envoi en cours), `download {state, reason_code}` (fichier pris à une adresse, sinon `null`) | `GET /posts/{id}` |
 | `content_list_drafts` | `account`, `group_id`, `limit` (1-100, 50) | `drafts […]` | `GET /drafts?scope=` |
 | `content_list_assets` | `q`, `state` (all\|new\|used), `sort`, `order`, `source_id`, `folder`, `limit` (1-100, 40), `cursor` | `assets [{id, source_id, source_name, name, title, caption, folder, duration_sec, scheduled, published, owner, mine…}]`, `next_cursor` | `GET /assets?org_id=` par tiroir |
 | `content_get_asset` | `asset_id` | vidéo de la bibliothèque entière | `GET /assets/{id}?org_id=` (premier tiroir trouvé) |
@@ -265,8 +273,9 @@ Aucun outil ne prend d'identifiant d'espace. Le tiroir vient des comptes visés 
 même tiroir, sinon refus « même propriétaire »), de la publication ou de la cible (déduit par la route), du brouillon
 proposé (`GET /proposals/{id}`) ou de la vidéo de la bibliothèque (premier tiroir qui l'a). Un invité « Peut publier »
 programme sur les comptes partagés avec lui, même si leur propriétaire n'a pas le MCP ; « Lecture seule » reçoit le
-refus de l'app. Aucun fichier ne part de l'assistant : une publication est un texte ou une vidéo de la bibliothèque
-(`asset_id`) ; image, carrousel, story et son restent à l'app.
+refus de l'app. `content_create_post` crée un texte ou une vidéo de la bibliothèque (`asset_id`) ; une publication
+avec un fichier (vidéo, image, story, carrousel) passe par les outils d'envoi ci-dessous ; le son (podcast) reste à
+l'app.
 
 | Outil | Paramètres | Rend | Route |
 |---|---|---|---|
@@ -290,6 +299,65 @@ refus de l'app. Aucun fichier ne part de l'assistant : une publication est un te
 brouillon passe « utilisé » au passage suivant de la bibliothèque. `POST /proposals/{id}/launch` n'est pas appelé : il
 exige la signature du lien donné par l'Assistant Chapote CM. Une tâche de fond lancée par l'action (envoi d'une cible
 due) voit le canal app et aucune personne pontée.
+
+### Outils d'envoi
+
+Code : `api/src/services/cm_user_mcp_media.py`. Outils d'écriture Content (`content:write`) : absents de `tools/list`
+avec un consentement en lecture seule. Comme les autres outils Content, ils appellent les routes de l'app par le pont
+(nature `kind_*` et réseau `platform_*` fermés au canal mcp refusés par la route) ; tiroir déduit des comptes visés.
+Deux façons d'apporter le fichier :
+
+- **Fichier envoyé par l'assistant** (agent avec un shell) : `content_create_media_post` avec `file {name, size}`
+  (vidéo, image, story) ou `items [{name, size}]` (carrousel, 2 à 20 éléments dans l'ordre ; Instagram 10 au plus)
+  crée la publication en réception (`POST /posts`, `video_size` ou `items`) puis rend ses liens d'envoi signés
+  (`POST /posts/{id}/upload-links`, [STOCKAGE_MEDIAS.md](STOCKAGE_MEDIAS.md)) : `parts_url` (carrousel : un par
+  élément dans `items`), `part_size` (8 Mio), `part_count`, `cover_url`, `expires_at` (2 h). Le client pose chaque
+  morceau dans l'ordre par `PUT` du corps brut sur `parts_url`, où il remplace seulement `{index}` (0, 1, 2…) :
+  adresse opaque, personne, expiration et signature en paramètres. Couverture facultative : `PUT` d'un JPEG ou PNG
+  (8 Mo) sur `cover_url`. Puis `content_submit_post` : vérification du fichier pour chaque réseau, rangement dans le
+  magasin, programmation ; rien n'est programmé avant. Liens expirés : `content_upload_links`.
+- **Fichier pris à une adresse** (IA de chat sans shell) : `content_create_media_post` avec `media_url` (https public,
+  vidéo, image ou story ; ni carrousel ni son). L'adresse est jugée par la route avant toute connexion (`url_refused:
+  <raison>` : `scheme`, `credentials`, `url`, `not_public`) ; cm télécharge ensuite le fichier (sans redirection,
+  types et taille bornés) puis programme seul, ou annule la publication avec la raison sur ses cibles
+  ([STOCKAGE_MEDIAS.md](STOCKAGE_MEDIAS.md)). Rendu : `post_id`, `download {state, reason_code}`, `cover_url` et
+  `expires_at` (pas de `parts_url` : une publication qui reçoit son fichier d'une adresse n'accepte aucun morceau).
+  Suivi par `content_get_post` ; `content_submit_post` est refusé.
+
+Garde-fous :
+
+- une seule source : `file`, `items` ou `media_url` ; `items` seulement pour un carrousel ;
+- `ref` (votre référence, passée telle quelle) déjà portée par une publication active : `{duplicate: true, post_id,
+  post}` de la première, rien n'est créé ni envoyé ;
+- stockage plein : `confirm_rotation` part toujours, à `false` par défaut (sans ce champ, la route ferait la rotation
+  seule). Une rotation nécessaire rend, sans erreur, `{post_id: null, rotation_required: true, message, needed_bytes,
+  free_bytes, freed_bytes, candidates, candidates_count, candidate_ids, next_step}` ; rien n'est retiré tant que
+  l'assistant ne refait pas l'appel avec `confirm_rotation` = les `candidate_ids` acceptés par la personne. Les autres
+  refus avant transfert sont ceux de la route : taille au-delà de `CM_MAX_UPLOAD_MB` (413), `storage_full`, quatrième
+  envoi simultané (429) ;
+- fichier refusé à la validation (type, durée d'un réseau) : la publication est annulée, ses cibles passent en échec
+  avec le message de l'app, et l'outil rend ce message suivi de « La publication est annulée : créez-en une nouvelle
+  avec un fichier accepté. » ;
+- journal : objet `post:<id>`, code d'erreur de la route (`url_refused:scheme`…) ; jamais l'adresse, la signature ni
+  un texte. Les liens signés ne figurent ni au journal MCP ni dans les journaux d'accès (paramètres non écrits).
+
+| Outil | Paramètres | Rend | Route | Annotations |
+|---|---|---|---|---|
+| `content_create_media_post` | `title`, `targets [{account, scheduled_at, options}]` (1-20), `kind` (video\|image\|story\|carousel, `video`), `caption`, `file {name, size}` \| `items [{name, size}]` (2-20) \| `media_url`, `ref`, `draft`, `rights`, `rights_note`, `references`, `confirm_rotation` (`candidate_ids`) | liens d'envoi (`post_id`, `part_size`, `part_count`, `parts_url`, `items`, `cover_url`, `expires_at`) ; avec `media_url` : `post_id`, `download`, `cover_url`, `expires_at` ; ou `duplicate`, ou `rotation_required` | `GET /accounts?scope=all`, `POST /posts`, `POST /posts/{id}/upload-links` (`GET /posts/{id}` pour un doublon) | destructif (rotation acceptée), monde ouvert |
+| `content_upload_links` | `post_id` | liens d'envoi : `parts_url` ou `items` tant que le fichier est attendu, `cover_url` tant que la publication n'est pas annulée | `POST /posts/{id}/upload-links` | idempotent |
+| `content_set_cover` | `post_id`, `cover_url` (https public) | `post_id`, `has_cover`, `size` | image téléchargée par `safe_fetch` (https, IP publiques, sans redirection, JPEG ou PNG, 8 Mo, 60 s), puis `PUT /posts/{id}/cover` en corps brut | idempotent, monde ouvert |
+| `content_submit_post` | `post_id` | la publication (cibles programmées à leur heure, brouillon gardé) | `POST /posts/{id}/submit` (`GET /posts/{id}` après un refus) | monde ouvert |
+
+Textes par réseau dans `targets[].options`, comme `POST /posts` ([CM_ROUTINES.md](CM_ROUTINES.md) §2) : Instagram
+`caption`, `hashtags`, `collaborators` ; TikTok `title` (légende), `mode`, `privacy_level`, `allow_comment`,
+`allow_duet`, `allow_stitch` ; YouTube `title`, `description`, `tags`, `privacy_status`, `made_for_kids` ; Threads
+`text` ; Facebook `description`. Sans heure, une cible part dès la validation du fichier.
+
+`content_set_cover` refuse une adresse en `http://`, avec identifiants ou vers une IP non publique sans connexion
+(`url_refused:<raison>`), une redirection (`url_refused:redirect`), un autre type que JPEG ou PNG
+(`url_refused:content_type`) et une image trop grosse (`download_failed:too_large`) ; la route refuse ensuite ce qui
+n'est pas une image JPEG ou PNG de 8 Mo au plus. Un agent qui a l'image sur son disque la pose par `PUT` sur
+`cover_url`.
 
 ### Outils Community
 

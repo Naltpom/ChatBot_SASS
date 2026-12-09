@@ -59,6 +59,7 @@ TOOL_MODULES: tuple[str, ...] = (
     "src.services.cm_user_mcp_read_content",
     "src.services.cm_user_mcp_read_community",
     "src.services.cm_user_mcp_content",
+    "src.services.cm_user_mcp_media",
     "src.services.cm_user_mcp_community",
 )
 
@@ -251,12 +252,14 @@ def caller() -> CallerState:
 
 
 async def bridge(method: str, path: str, *, allow: cm_user_mcp_bridge.Allow,
-                 params: Optional[Mapping[str, Any]] = None, json: Any = None,
+                 params: Optional[Mapping[str, Any]] = None, json: Any = None, content: Optional[bytes] = None,
+                 content_type: Optional[str] = None,
                  max_bytes: int = cm_user_mcp_bridge.MAX_BYTES) -> cm_user_mcp_bridge.BridgeResponse:
     """Route de l'app appelée au nom de la personne de l'outil en cours (voir cm_user_mcp_bridge.call)."""
     state = _current().state
     return await cm_user_mcp_bridge.call(state.person, method, path, allow=allow, params=params, json=json,
-                                         client_ip=state.ip, lang=state.lang, max_bytes=max_bytes)
+                                         content=content, content_type=content_type, client_ip=state.ip,
+                                         lang=state.lang, max_bytes=max_bytes)
 
 
 def note(object_ref: str) -> None:
