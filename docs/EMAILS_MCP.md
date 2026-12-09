@@ -30,9 +30,9 @@ Claude (cloud Anthropic) ──HTTPS 443──▶ reverse proxy de l'hôte (TLS 
   paramètres d'URL** (state, code_challenge, demande de consentement signée).
 - **Clé proxy** `EMAILS_PROXY_KEY` : comme `CM_PROXY_KEY`, le nginx transmet la vraie IP du visiteur
   (`X-Emails-Client-IP`) signée par cette clé ; l'API ne la croit que si la clé correspond (`user_apps.client_ip`).
-- **API** : `models/emails.py` (migration `c4e6a8b0d2f4`), `services/{mail_client,mailboxes,mailbox_crypto,
-  emails_access,emails_oauth,emails_mcp}.py`, `routers/{emails,emails_oauth}.py`. Tests :
-  `api/tests/test_emails_mcp.py` (+ faux IMAP/SMTP `tests/emails_fakes.py`).
+- **API** : `models/emails.py` (migrations `c4e6a8b0d2f4`, `c9d2a4e6f813`), `services/{mail_client,mailboxes,
+  mailbox_crypto,emails_access,mcp_oauth,emails_oauth,emails_mcp}.py`, `routers/{emails,emails_oauth}.py`. Tests :
+  `api/tests/test_emails_mcp.py` (+ faux IMAP/SMTP `tests/emails_fakes.py`), `api/tests/test_mcp_oauth.py` (socle).
 - **MCP** : SDK officiel `mcp` (FastMCP, outils typés), transport Streamable HTTP **sans état**
   (`stateless=True`, réponses JSON) monté sur `/mcp` par une couche ASGI qui vérifie le jeton. Aucune session
   MCP en mémoire : chaque requête peut être servie par n'importe quel worker uvicorn (multi-worker en place,
@@ -40,6 +40,35 @@ Claude (cloud Anthropic) ──HTTPS 443──▶ reverse proxy de l'hôte (TLS 
 - **IMAP / SMTP** : `imaplib` / `smtplib` exécutés dans un thread (`anyio.to_thread`), jamais dans la boucle
   async ; délai par socket `EMAILS_IMAP_TIMEOUT` (20 s) et plafond global par opération ; une connexion par
   appel (ouverte, utilisée, fermée). TLS vérifié (certificat + nom d'hôte).
+
+## Socle OAuth commun
+
+La logique OAuth (inscription, codes, jetons, rotation, rejeux, révocations, vérification des jetons d'accès) vit
+dans `services/mcp_oauth.py`, partagée avec le serveur MCP utilisateur de cm.chapote.fr. Une `OAuthApp` décrit un
+serveur : app, émetteur, ressource, scopes, préfixe des jetons, règle des `redirect_uri`, plafonds et contrôle « la
+personne est toujours autorisée ». `services/emails_oauth.py` en déclare l'instance `emails` et garde ses noms
+publics.
+
+| | emails | règle commune |
+|---|---|---|
+| Préfixes | client `cem_`, accès `cem_at_`, rafraîchissement `cem_rt_` | un préfixe par app |
+| Scopes | `emails` | scope hors liste de l'app → `invalid_scope` |
+| Redirections | hôtes `EMAILS_OAUTH_REDIRECT_HOSTS` en https ; `http://localhost` et `http://127.0.0.1` hors production, port exact | une app peut ouvrir la boucle locale (RFC 8252) partout, port libre à l'autorisation |
+| Plafond | 50 clients actifs d'emails | compté par app |
+| Personne refusée | jeton d'accès refusé, famille révoquée au rafraîchissement | réglable par app |
+
+Les tables `mcp_oauth_clients`, `mcp_oauth_codes`, `mcp_oauth_tokens` et `mcp_audit_log` sont communes :
+
+- `mcp_oauth_clients.app` et `mcp_audit_log.app` (`emails` par défaut, `cm`) ; codes et jetons suivent l'app de leur
+  client ; `scope` des codes et jetons sur 300 caractères ;
+- `mcp_audit_log.object_ref` : objet visé par une écriture (`post:123`), jamais de contenu ;
+- un client, un code ou un jeton d'une app n'est jamais accepté par une autre : `/oauth/token`, `/oauth/revoke` et
+  `/mcp` d'emails ignorent ceux de cm (401 sur `/mcp`), et inversement ;
+- l'interface d'emails (clients, connexions actives, journal, « Tout révoquer ») ne voit et ne révoque que les lignes
+  `app = 'emails'` ; révoquer par id un client ou un jeton d'une autre app → 404.
+
+La descente de la migration `c9d2a4e6f813` supprime les lignes des autres apps (journal, jetons, codes, clients)
+avant de retirer les colonnes.
 
 ## Sécurité
 
@@ -52,7 +81,7 @@ Claude (cloud Anthropic) ──HTTPS 443──▶ reverse proxy de l'hôte (TLS 
 | Consentement | Écran explicite (client, hôte de retour, boîtes et droits) ; POST avec en-tête `X-Chapote-App: emails` (anti-CSRF en plus de SameSite=Lax), page non intégrable (`frame-ancestors 'none'`). |
 | Mots de passe des boîtes | Fernet avec une clé **dédiée** `MAILBOX_ENCRYPTION_KEY` (≠ `ENCRYPTION_KEY`, vérifié au démarrage), jamais renvoyés par l'API (`has_password` seulement), jamais journalisés. |
 | Droits par boîte | `allow_send` (sinon brouillons seulement), `allow_delete` (corbeille, **faux par défaut**, jamais de suppression définitive ; `move` vers la corbeille soumis au même droit). |
-| Audit | `mcp_audit_log` : date, client, outil, boîte, statut (`ok` / `error` / `denied`), code d'erreur, durée, nombre d'éléments. **Jamais de contenu** (requête, objet, corps, destinataire). Étapes OAuth journalisées aussi (`oauth.consent`, `oauth.token`, `oauth.revoke`, `oauth.*_replay`, `admin.revoke_*`). |
+| Audit | `mcp_audit_log` (lignes `app = 'emails'`) : date, client, outil, boîte, statut (`ok` / `error` / `denied`), code d'erreur, durée, nombre d'éléments. **Jamais de contenu** (requête, objet, corps, destinataire). Étapes OAuth journalisées aussi (`oauth.consent`, `oauth.token`, `oauth.revoke`, `oauth.*_replay`, `admin.revoke_*`). |
 | Refus SMTP | Code et réponse du serveur journalisés (`emails smtp : refus …`), adresses masquées (`***`) ; le code est repris dans le message renvoyé à Claude. |
 | Erreurs | Messages rédigés côté serveur (`MailError`) : ni réponse brute du serveur mail, ni secret, ni trace ; erreur inattendue = message générique, type seul dans le journal applicatif. |
 | Limites | Redis (partagé entre workers) : inscription 10/h/IP, autorisation et jeton 30/min/IP, MCP 300/min par connexion, requêtes sans jeton 60/min/IP. Tailles : 50 résultats, 100 UID par action, corps 20 000 car. (100 000 max), pièce jointe en base64 ≤ 2 Mo (texte extrait sinon, PDF compris), message lu ≤ 20 Mo. |
@@ -168,7 +197,7 @@ Un message est identifié par `(account, folder, uid)`, valeurs renvoyées par l
   d'accès et de rafraîchissement ; Claude devra refaire « Connect »).
 - **Un client** (ex. ancien connecteur) : « Clients OAuth inscrits » → Révoquer (client et toutes ses connexions ;
   une nouvelle inscription sera nécessaire).
-- **Tout** : « Tout révoquer » (toutes les connexions), ou en urgence `EMAILS_ENABLED=false` + redémarrage de
+- **Tout** : « Tout révoquer » (toutes les connexions d'emails, celles de cm restent), ou en urgence `EMAILS_ENABLED=false` + redémarrage de
   l'api (module en 404, jetons inutilisables).
 - **Une boîte** : la désactiver (« Boîte active ») ou la supprimer ; côté fournisseur, révoquer le mot de passe
   d'application Gmail (myaccount.google.com/apppasswords) ou changer le mot de passe Email Pro.
