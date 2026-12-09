@@ -44,7 +44,8 @@ export function askRotation(q: RotationQuestion): Promise<boolean> {
     title: r.untitled ? t(r.title) : r.title, kind: t(r.kind), size: bytes(r.sizeBytes),
     ...(r.publishedAt ? { date: new Date(r.publishedAt).toLocaleDateString(locale(), { day: 'numeric', month: 'long', year: 'numeric' }) } : {}),
   }))
-  return confirmDialog({ title: t(q.title), message: [t(q.message), '', ...lines.map(l => `• ${l}`)].join('\n'), confirmLabel: t(q.confirm), cancelLabel: t(q.cancel), danger: true })
+  const more = q.more ? [t(q.more.key, { n: q.more.n })] : []
+  return confirmDialog({ title: t(q.title), message: [t(q.message), '', ...lines.map(l => `• ${l}`), ...more].join('\n'), confirmLabel: t(q.confirm), cancelLabel: t(q.cancel), danger: true })
 }
 const RETENTION: [Retention, string][] = [
   ['keep', 'Tout garder dans le Drive'],

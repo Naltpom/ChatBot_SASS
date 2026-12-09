@@ -608,7 +608,7 @@ async function putChunk(path: string, bytes: Blob): Promise<void> {
  *  409 rotation_required), morceaux, puis validation (efface `media_removed`). `onProgress` : part envoyée, de 0 à 1. */
 export async function reuploadVideo(postId: number, file: File, ask: RotationAsk, onProgress?: (p: number) => void): Promise<Post> {
   const plan = await withRotationConsent(confirm =>
-    send<{ part_size: number; part_count: number }>('PUT', `/api/cm/posts/${postId}/video${confirm ? '?confirm_rotation=true' : ''}`, { video_size: file.size }), ask)
+    send<{ part_size: number; part_count: number }>('PUT', `/api/cm/posts/${postId}/video`, withRotationBody({ video_size: file.size }, confirm)), ask)
   for (let i = 0; i < plan.part_count; i++) {
     await putChunk(`/api/cm/posts/${postId}/video/parts/${i}`, file.slice(i * plan.part_size, Math.min(file.size, (i + 1) * plan.part_size)))
     onProgress?.((i + 1) / plan.part_count)

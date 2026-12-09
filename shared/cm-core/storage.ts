@@ -217,9 +217,13 @@ const ROTATION_ASK = {
   untitled: 'Sans titre',
   line: '{title} · {kind} · {size} · publiée le {date}',
   lineUndated: '{title} · {kind} · {size}',
+  more: '… et {n} autres',
   tooLarge: 'Ce fichier fait {needed}, plus que tout votre espace de stockage ({quota}) : réduisez-le ou demandez plus d’espace.',
-  full: 'Quota de stockage atteint : ce fichier fait {needed}, il reste {free}. Vos publications programmées et en cours occupent toute la place et rien ne peut être supprimé pour la libérer : supprimez des publications dont vous n’avez plus besoin.',
+  full: 'Quota de stockage atteint : ce fichier fait {needed}, il reste {free}. Ce qui reste est programmé, en cours, publié récemment ou encore relançable, rien ne peut être supprimé pour faire de la place : supprimez des publications dont vous n’avez plus besoin, ou demandez plus d’espace.',
+  ownerOnly: 'Le stockage de ce tiroir est plein : seul son propriétaire peut libérer de la place, depuis la page Stockage de cm.chapote.fr.',
 } as const
+/** Demandes d'accord successives au plus pour un même dépôt (le plan peut changer entre deux envois). */
+const ROTATION_ASK_MAX = 3
 const KIND: Readonly<Record<string, string>> = {
   video: 'Vidéo', image: 'Image', carousel: 'Carrousel', text: 'Texte', story: 'Story', audio: 'Son', poll: 'Sondage', long_text: 'Texte long', thread: 'Fil de posts',
 }
@@ -231,7 +235,11 @@ export function rotationRequired(e: unknown): RotationRequired | null {
   const err = e as { status?: number; data?: Partial<RotationRequired> } | null
   const d = err?.data
   if (err?.status !== 409 || d?.code !== 'rotation_required' || !Array.isArray(d.candidates)) return null
-  return { code: 'rotation_required', needed_bytes: d.needed_bytes ?? 0, free_bytes: d.free_bytes ?? 0, freed_bytes: d.freed_bytes ?? 0, candidates: d.candidates }
+  const ids = Array.isArray(d.candidate_ids) ? d.candidate_ids.filter(n => typeof n === 'number') : d.candidates.map(c => c.post_id)
+  return {
+    code: 'rotation_required', needed_bytes: d.needed_bytes ?? 0, free_bytes: d.free_bytes ?? 0, freed_bytes: d.freed_bytes ?? 0, candidates: d.candidates,
+    candidates_count: Math.max(d.candidates.length, typeof d.candidates_count === 'number' ? d.candidates_count : ids.length), candidate_ids: ids,
+  }
 }
 
 export interface RotationQuestionRow {
@@ -247,10 +255,15 @@ export interface RotationQuestionRow {
   /** Phrase de la ligne : `{title}`, `{kind}`, `{size}` et, s'il y a une date, `{date}`. */
   line: string
 }
-export interface RotationQuestion { title: string; message: string; confirm: string; cancel: string; rows: RotationQuestionRow[] }
+export interface RotationQuestion {
+  title: string; message: string; confirm: string; cancel: string; rows: RotationQuestionRow[]
+  /** Publications du plan non listées : clé « … et {n} autres » et leur nombre ; null : toutes sont listées. */
+  more: { key: string; n: number } | null
+}
 
-/** Question à poser avant de retirer les médias de `r.candidates`, dans l'ordre de l'API. */
-export function rotationQuestion(r: Pick<RotationRequired, 'candidates'>): RotationQuestion {
+/** Question à poser avant de retirer les médias de `r.candidates`, dans l'ordre de l'API ; `candidates_count` au-delà
+ *  de la liste : ligne « … et N autres ». */
+export function rotationQuestion(r: Pick<RotationRequired, 'candidates'> & Partial<Pick<RotationRequired, 'candidates_count'>>): RotationQuestion {
   const rows = r.candidates.map((c): RotationQuestionRow => {
     const title = (c.title ?? '').trim()
     return {
@@ -258,7 +271,9 @@ export function rotationQuestion(r: Pick<RotationRequired, 'candidates'>): Rotat
       sizeBytes: Math.max(0, c.size_bytes ?? 0), publishedAt: c.published_at ?? null, line: c.published_at ? ROTATION_ASK.line : ROTATION_ASK.lineUndated,
     }
   })
-  return { title: ROTATION_ASK.title, message: ROTATION_ASK.message, confirm: ROTATION_ASK.confirm, cancel: ROTATION_ASK.cancel, rows }
+  const rest = (r.candidates_count ?? rows.length) - rows.length
+  return { title: ROTATION_ASK.title, message: ROTATION_ASK.message, confirm: ROTATION_ASK.confirm, cancel: ROTATION_ASK.cancel, rows,
+    more: rest > 0 ? { key: ROTATION_ASK.more, n: rest } : null }
 }
 
 /** Dépôt abandonné à la question « Supprimer et publier ? » : rien n'est envoyé, l'écran reste tel quel sans
@@ -266,33 +281,42 @@ export function rotationQuestion(r: Pick<RotationRequired, 'candidates'>): Rotat
 export const ROTATION_CANCELLED = 'rotation_cancelled'
 export const isRotationCancelled = (e: unknown): boolean => (e as { code?: unknown } | null)?.code === ROTATION_CANCELLED
 
+/** Accord envoyé avec un dépôt : `false` tant que la personne n'a rien accepté, sinon les publications acceptées. */
+export type RotationConsent = false | number[]
+
 /** Envoie le dépôt (`send(false)`) ; sur un 409 rotation_required, pose la question (`ask`) et renvoie la même
- *  requête avec l'accord (`send(true)`). Refus : erreur reconnue par `isRotationCancelled`. Sans `ask`, l'erreur de
- *  l'API remonte telle quelle. */
-export async function withRotationConsent<T>(send: (confirmRotation: boolean) => Promise<T>, ask?: (q: RotationQuestion) => Promise<boolean>): Promise<T> {
-  try {
-    return await send(false)
-  } catch (e) {
-    const r = rotationRequired(e)
-    if (!r || !ask) throw e
-    if (!(await ask(rotationQuestion(r)))) throw Object.assign(new Error(ROTATION_CANCELLED), { code: ROTATION_CANCELLED })
-    return send(true)
+ *  requête avec les publications acceptées (`candidate_ids`). Plan changé entre-temps : nouvelle question, au plus
+ *  ROTATION_ASK_MAX fois. Refus : erreur reconnue par `isRotationCancelled`. Sans `ask`, l'erreur de l'API remonte
+ *  telle quelle. */
+export async function withRotationConsent<T>(send: (consent: RotationConsent) => Promise<T>, ask?: (q: RotationQuestion) => Promise<boolean>): Promise<T> {
+  let consent: RotationConsent = false
+  for (let asked = 0; ; asked++) {
+    try {
+      return await send(consent)
+    } catch (e) {
+      const r = rotationRequired(e)
+      if (!r || !ask || asked >= ROTATION_ASK_MAX) throw e
+      if (!(await ask(rotationQuestion(r)))) throw Object.assign(new Error(ROTATION_CANCELLED), { code: ROTATION_CANCELLED })
+      consent = r.candidate_ids
+    }
   }
 }
 
-/** Corps de POST /api/cm/posts avec l'accord pour retirer des médias, s'il est donné. */
-export const withRotationBody = <B extends object>(body: B, confirmRotation: boolean): B | (B & { confirm_rotation: true }) =>
-  confirmRotation ? { ...body, confirm_rotation: true } : body
+/** Corps d'un dépôt (POST /api/cm/posts, PUT /api/cm/posts/{id}/video) avec l'accord, toujours présent : un corps
+ *  sans `confirm_rotation` garde la rotation automatique. */
+export const withRotationBody = <B extends object>(body: B, consent: RotationConsent): B & { confirm_rotation: RotationConsent } =>
+  ({ ...body, confirm_rotation: consent })
 
 /** Dépôt refusé faute de place (409 storage_full) : phrase et tailles, à formater par le projet dans `{needed}`,
- *  `{free}` et `{quota}`. `reason` 'file_too_large' : fichier plus grand que tout le quota ; sinon la rotation ne
- *  suffirait pas. null pour toute autre erreur, ou s'il manque une taille (le projet montre alors le message du
- *  serveur). */
+ *  `{free}` et `{quota}`. `reason` 'file_too_large' : fichier plus grand que tout le quota ; 'owner_only' : tiroir
+ *  d'une autre personne, seule à pouvoir faire de la place ; sinon la rotation ne suffirait pas. null pour toute
+ *  autre erreur, ou s'il manque une taille (le projet montre alors le message du serveur). */
 export function storageFullText(e: unknown): { key: string; neededBytes: number; freeBytes: number | null; quotaBytes: number | null } | null {
   const d = (e as { data?: { code?: unknown; reason?: unknown; needed_bytes?: unknown; free_bytes?: unknown; quota_bytes?: unknown } } | null)?.data
   if (d?.code !== 'storage_full' || typeof d.needed_bytes !== 'number') return null
   const free = typeof d.free_bytes === 'number' ? d.free_bytes : null
   const quota = typeof d.quota_bytes === 'number' ? d.quota_bytes : null
+  if (d.reason === 'owner_only') return { key: ROTATION_ASK.ownerOnly, neededBytes: d.needed_bytes, freeBytes: free, quotaBytes: quota }
   if (d.reason === 'file_too_large') return quota == null ? null : { key: ROTATION_ASK.tooLarge, neededBytes: d.needed_bytes, freeBytes: free, quotaBytes: quota }
   return free == null ? null : { key: ROTATION_ASK.full, neededBytes: d.needed_bytes, freeBytes: free, quotaBytes: quota }
 }
@@ -304,7 +328,7 @@ const RETENTION = {
   label: 'Supprimer mes médias publiés',
   never: 'Jamais',
   days: '{n} jours après publication',
-  help: 'Les vidéos programmées, en cours ou en échec récent ne sont jamais supprimées.',
+  help: 'Les publications en brouillon, programmées, en cours ou en échec récent ne sont jamais supprimées.',
   saved: 'Conservation enregistrée.',
 } as const
 export const RETENTION_LABEL = RETENTION.label

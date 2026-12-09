@@ -15,6 +15,7 @@ import { useSession } from '../session'
 import { useChanged } from '../hooks'
 import { errorText, useAdmin } from '../pages/admin/shared'
 import { askRotation } from '../components/Storage'
+import { t } from '../i18n'
 import { isRotationCancelled } from '../core/storage.ts'
 import * as api from './api'
 import type { Clip, Job } from './api'
@@ -152,7 +153,7 @@ export default function ScheduleSheet({ job, clips, onClose, onJob }: { job: Job
         res.ok++
       } catch (e) {
         if (e instanceof ApiError && e.status === 409 && e.data?.code === 'duplicate_ref') res.dup++
-        else res.fail.push(`${clip.title || clip.id} : ${isRotationCancelled(e) ? 'non envoyé, la place n’a pas été libérée.' : errorText(e)}`)
+        else res.fail.push(`${clip.title || clip.id} : ${isRotationCancelled(e) ? t('Non envoyé : la place n’a pas été libérée.') : errorText(e)}`)
       }
       setSending({ done: n + 1, total: rows.length, part: 0 })
     }

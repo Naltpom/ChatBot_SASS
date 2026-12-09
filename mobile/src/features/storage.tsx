@@ -80,7 +80,8 @@ export function depositError(e: unknown): string | null {
 /** « Supprimer et publier ? » avec les médias qui partiraient : titre, nature, taille et date de publication. */
 export function askRotation(q: RotationQuestion): Promise<boolean> {
   const lines = q.rows.map(r => `• ${t(r.line, { title: r.untitled ? t(r.title) : r.title, kind: t(r.kind), size: fmtSize(r.sizeBytes), ...(r.publishedAt ? { date: fmtDate(r.publishedAt) } : {}) })}`)
-  return new Promise<boolean>(res => showDialog(t(q.title), [t(q.message), '', ...lines].join('\n'), [
+  const more = q.more ? [t(q.more.key, { n: q.more.n })] : []
+  return new Promise<boolean>(res => showDialog(t(q.title), [t(q.message), '', ...lines, ...more].join('\n'), [
     { text: t(q.cancel), style: 'cancel', onPress: () => res(false) }, { text: t(q.confirm), style: 'destructive', onPress: () => res(true) },
   ], { cancelable: true, onDismiss: () => res(false) }))
 }

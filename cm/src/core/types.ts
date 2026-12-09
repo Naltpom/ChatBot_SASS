@@ -38,13 +38,16 @@ export type RetentionDays = 7 | 30 | 90
  *  candidates). */
 export interface RotationRequiredCandidate { post_id: number; title: string | null; kind: string; size_bytes: number; published_at: string | null }
 /** Dépôt refusé tant que la personne n'accepte pas de retirer ces médias (409 rotation_required, rien n'est supprimé
- *  avant la confirmation). */
+ *  avant la confirmation). `candidates` : les premières publications du plan, à montrer ; `candidates_count` : leur
+ *  nombre total ; `candidate_ids` : tous les identifiants du plan, à renvoyer en `confirm_rotation`. */
 export interface RotationRequired {
   code: 'rotation_required'
   needed_bytes: number
   free_bytes: number
   freed_bytes: number
   candidates: RotationRequiredCandidate[]
+  candidates_count: number
+  candidate_ids: number[]
 }
 /** Fichier d'une publication retiré du stockage (GET /api/cm/posts/{id} → media_removed) ; `reason` : 'rotation'
  *  (place libérée pour un nouveau dépôt), 'retention' (durée de conservation choisie atteinte), d'autres valeurs

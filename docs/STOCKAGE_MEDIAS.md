@@ -75,24 +75,35 @@ Avant de créer une publication (`POST /posts`, renvoi `PUT /posts/{id}/video`, 
 1. plafond global : utilisé + fichier au-delà de `CM_MEDIA_GLOBAL_MAX_GB` → `507 {"code": "storage_unavailable"}`
    (« Capacité de stockage temporairement atteinte : réessayez plus tard. ») ; les publications déjà programmées
    partent ;
-2. quota du tiroir : si le fichier ne tient pas et que la rotation peut libérer assez, plan de rotation
-   (`cm_media_quota.rotation_plan` : les publications qu'elle retirerait, dans son ordre, jusqu'à la place) :
-   - session d'une personne (site ou app, cookie) sans `confirm_rotation` → rien n'est retiré, réponse
-     `409 {"code": "rotation_required", "needed_bytes", "free_bytes", "freed_bytes", "candidates", "message"}` ;
-     `candidates` : `[{"post_id", "title", "kind", "size_bytes", "published_at"}]` (ISO ou null), exactement les
-     publications du plan dans l'ordre de la rotation, `freed_bytes` leur somme ;
-   - même demande avec `confirm_rotation: true` (corps de `POST /posts` ; corps ou paramètre de requête
-     `?confirm_rotation=true` de `PUT /posts/{id}/video`) → rotation, puis dépôt. Si les publications éligibles ont
-     changé entre-temps, la rotation suit les règles du moment, sans nouvelle confirmation ;
-   - jeton de service (`Authorization: Bearer`, routines), automatisations et Clip Maker : personne pour confirmer,
-     rotation automatique ;
+2. quota du tiroir, si le fichier ne tient pas :
+   - le fichier dépasse à lui seul le quota entier → `409 storage_full`, `reason: "file_too_large"` (point 3) ;
+   - dépôt d'une personne (session du site ou de l'app) dans le tiroir d'une autre, partagé avec elle → `409
+     storage_full`, `reason: "owner_only"` (point 3) : aucune liste ni rotation, faire de la place revient au
+     propriétaire ; un jeton de service n'est pas concerné ;
+   - la rotation ne suffirait pas, même en retirant tout ce qui est éligible (somme calculée en une requête avant
+     toute liste) → `409 storage_full`, `reason: "scheduled"` (point 3) ;
+   - sinon plan de rotation (`cm_media_quota.rotation_plan` : les publications qu'elle retirerait, dans son ordre,
+     jusqu'à la place), selon `confirm_rotation` (corps de `POST /posts` et de `PUT /posts/{id}/video`) :
+     - champ absent (version plus ancienne du site ou de l'app), jeton de service (`Authorization: Bearer`,
+       routines), automatisations et Clip Maker : rotation automatique, puis dépôt ;
+     - `false` (premier envoi du site et de l'app à jour), ou `true` → rien n'est retiré, réponse
+       `409 {"code": "rotation_required", "needed_bytes", "free_bytes", "freed_bytes", "candidates",
+       "candidates_count", "candidate_ids", "message"}` ; `candidates` : les 20 premières publications du plan,
+       `[{"post_id", "title", "kind", "size_bytes", "published_at"}]` (ISO ou null), dans l'ordre de la rotation ;
+       `candidates_count` : nombre total de publications du plan (le client affiche « … et N autres » au-delà de la
+       liste) ; `candidate_ids` : tous leurs identifiants ; `freed_bytes` : leur somme ;
+     - liste d'identifiants (les `candidate_ids` renvoyés une fois l'accord donné) → rotation limitée à ces
+       publications, puis dépôt. Si le plan du moment en sort (quota changé, publication relancée, fichier plus
+       gros), nouveau `409 rotation_required` avec le plan à jour, rien n'est retiré ;
 3. rien n'est retiré, `409 {"code": "storage_full", "reason", "needed_bytes", "free_bytes", "message"}` sans
-   candidats :
-   - `reason: "file_too_large"` : le fichier dépasse à lui seul le quota entier, message « Ce fichier fait X, plus
-     que tout votre espace de stockage (Y) : réduisez-le ou demandez plus d'espace. » ;
-   - `reason: "scheduled"` : la rotation ne suffirait pas, même en retirant tout ce qui est éligible, message
-     « Quota de stockage atteint : vos publications programmées et en cours occupent toute la place, rien ne peut
-     être supprimé pour en faire. Attendez qu'elles partent, supprimez-en, ou demandez plus d'espace. »
+   candidats (plus `quota_bytes` pour `file_too_large`) :
+   - `reason: "file_too_large"` : message « Ce fichier fait X, plus que tout votre espace de stockage (Y) :
+     réduisez-le ou demandez plus d'espace. » ;
+   - `reason: "owner_only"` : message « Le stockage de ce tiroir est plein : seul son propriétaire peut libérer de la
+     place, depuis la page Stockage de cm.chapote.fr. » ;
+   - `reason: "scheduled"` : message « Quota de stockage atteint : ce qui reste est programmé, en cours, publié
+     récemment ou encore relançable, rien ne peut être supprimé pour faire de la place. Supprimez des publications
+     dont vous n'avez plus besoin, ou demandez plus d'espace. »
 
 Le contrôle porte sur la taille annoncée, à la création (`POST /posts` avec `video_size`, ou renvoi), avant l'envoi
 des morceaux : un refus arrive avant tout transfert. Le versement dans le magasin à la fin de l'envoi ne refait pas
@@ -106,7 +117,7 @@ Rotation (seulement quand un quota existe) :
 - retirés : fichier principal et diapos ; gardés : couverture, légende, chiffres, liens, planning ;
 - la publication reçoit `media_removed_at` et `media_removed_reason = "rotation"`.
 
-La rotation au dépôt est immédiate une fois confirmée : c'est la personne qui dépose qui la provoque. Un tiroir qui dépasse son quota
+La rotation au dépôt est immédiate une fois confirmée (ou automatique, voir plus haut) : c'est la personne qui dépose qui la provoque. Un tiroir qui dépasse son quota
 sans dépôt (quota baissé par l'administration) ne tourne au ménage horaire qu'après **30 jours** à l'état `full`
 (`cm_media_storage.state_changed_at`) : le préavis est la notification « Stockage Chapote plein » ; pendant ce
 temps, un dépôt qui ne trouve pas de place est refusé (`409 storage_full`). Chaque baisse effective de quota (quota
@@ -115,6 +126,7 @@ défaut plus bas) reprend ce préavis à zéro pour les tiroirs déjà pleins qu
 repart avec la nouvelle date ; une hausse ne change rien. Le résumé du stockage rendu au site et
 à l'app (`GET /spaces` → `storage`, `GET /drive/storage`, `GET /drive/storages`) porte `rotation_after` : date ISO
 du début de cette rotation (passage à `full` + 30 jours), null si le tiroir ne dépasse pas son quota ou n'en a pas.
+`rotation_next` y est vide pour le tiroir d'une autre personne partagé avec moi.
 Avant de baisser un quota, l'administration du site et de l'app en mesure l'effet
 (`GET /api/cm/admin/storage/quota-impact`) et fait confirmer la baisse quand des tiroirs passeraient au-delà.
 
@@ -123,14 +135,15 @@ Avant de baisser un quota, l'administration du site et de l'app en mesure l'effe
 - Chaque tiroir peut choisir une durée de conservation de ses médias : `cm_media_storage.retention_days`, 7, 30 ou
   90 jours, null (défaut) = jamais (gardés jusqu'à leur rotation). Elle s'applique que le tiroir ait un Drive ou non.
 - `PUT /api/cm/storage/retention` (`?org_id=` de l'espace, comme `GET /drive/storage`), corps
-  `{"retention_days": 7 | 30 | 90 | null}` (champ obligatoire ; autre valeur → 422) ; la personne pour son tiroir,
-  un administrateur pour celui d'une équipe, jamais le tiroir d'une autre personne partagé avec moi (403). Rend le
-  résumé du stockage, comme `GET /drive/storage`.
+  `{"retention_days": 7 | 30 | 90 | null}` (champ obligatoire ; autre valeur → 422) ; le propriétaire pour son
+  tiroir, un administrateur pour celui d'une équipe ; 403 pour le tiroir d'une autre personne partagé avec moi. Rend
+  le résumé du stockage, comme `GET /drive/storage`.
 - Le résumé du stockage (`GET /spaces` → `storage`, `GET /drive/storage`, `GET /drive/storages`) porte
   `retention_days`.
-- Au ménage horaire, les publications éligibles à la rotation (mêmes garde-fous : toutes les cibles terminées, aucune
-  cible en échec depuis moins de 30 jours, jamais un brouillon, une cible programmée ou en cours) dont la dernière
-  publication date de plus de `retention_days` jours perdent leur fichier principal et leurs diapos, comme par la
+- Au ménage horaire, les publications publiées (au moins une cible avec `published_at`) et éligibles à la rotation
+  (mêmes garde-fous : toutes les cibles terminées, aucune cible en échec depuis moins de 30 jours, jamais un
+  brouillon, une cible programmée ou en cours) dont la dernière publication (`published_at` le plus récent) date de
+  plus de `retention_days` jours perdent leur fichier principal et leurs diapos, comme par la
   rotation : `media_removed_reason = "retention"`, lignes du registre `deleted_reason = "retention"`, événement
   `rotate` au journal.
 

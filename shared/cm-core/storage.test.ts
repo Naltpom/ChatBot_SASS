@@ -4,7 +4,7 @@ import {
   GIB, STORAGE_TEXTS, confirmLoweredQuota, curvePoints, driveVisible, effectiveQuota, fmtBytes, gbInput, isUnlimited, lastTotal, parseGb,
   quotaImpactQuestion, quotaLowered, rotationList, rotationNotice, sizeText, storageGauge, storageState, storageTone, usedPercent,
   RETENTION_HELP, isRotationCancelled, parseRetentionField, retentionAccess, retentionField, retentionOptions, retentionValue, rotationQuestion,
-  rotationRequired, storageFullText, withRotationBody, withRotationConsent,
+  rotationRequired, storageFullText, withRotationBody, withRotationConsent, type RotationConsent,
 } from './storage.ts'
 import type { StorageInfo } from './types.ts'
 
@@ -187,13 +187,18 @@ test('textes : clés françaises sans doublon', () => {
   for (const k of ['{n} To', '{n} Go', '{n} Mo']) assert.ok(STORAGE_TEXTS.includes(k), k)
 })
 
-const rotation409 = (candidates: unknown[]) => Object.assign(new Error('Place insuffisante'), {
-  status: 409, data: { code: 'rotation_required', needed_bytes: 3 * GB, free_bytes: GB, freed_bytes: 2 * GB, candidates },
+const rotation409 = (candidates: { post_id: number }[], more: number[] = []) => Object.assign(new Error('Place insuffisante'), {
+  status: 409, data: { code: 'rotation_required', needed_bytes: 3 * GB, free_bytes: GB, freed_bytes: 2 * GB, candidates,
+    candidates_count: candidates.length + more.length, candidate_ids: [...candidates.map(c => c.post_id), ...more] },
 })
 const candidate = { post_id: 4, title: '  Récap  ', kind: 'video', size_bytes: GB, published_at: '2026-11-01T10:00:00Z' }
 
 test('409 rotation_required : lu seulement avec son code et sa liste', () => {
   assert.deepEqual(rotationRequired(rotation409([candidate]))?.candidates, [candidate])
+  const capped = rotationRequired(rotation409([candidate], [7, 8]))
+  assert.deepEqual([capped?.candidates_count, capped?.candidate_ids], [3, [4, 7, 8]])
+  const bare = rotationRequired(Object.assign(new Error(), { status: 409, data: { code: 'rotation_required', candidates: [candidate] } }))
+  assert.deepEqual([bare?.candidates_count, bare?.candidate_ids], [1, [4]])
   assert.equal(rotationRequired(Object.assign(new Error(), { status: 409, data: { code: 'storage_full' } })), null)
   assert.equal(rotationRequired(Object.assign(new Error(), { status: 400, data: { code: 'rotation_required', candidates: [] } })), null)
   assert.equal(rotationRequired(Object.assign(new Error(), { status: 409, data: { code: 'rotation_required' } })), null)
@@ -207,20 +212,42 @@ test('question avant de retirer des médias : titre ou « Sans titre », nature,
   assert.deepEqual(q.rows[0], { postId: 4, title: 'Récap', untitled: false, kind: 'Vidéo', sizeBytes: GB, publishedAt: '2026-11-01T10:00:00Z', line: '{title} · {kind} · {size} · publiée le {date}' })
   assert.deepEqual(q.rows[1], { postId: 5, title: 'Sans titre', untitled: true, kind: 'Publication', sizeBytes: 0, publishedAt: null, line: '{title} · {kind} · {size}' })
   for (const k of [q.title, q.message, q.confirm, q.cancel, ...q.rows.flatMap(r => [r.kind, r.line]), q.rows[1].title]) assert.ok(STORAGE_TEXTS.includes(k), k)
+  assert.equal(q.more, null)
 })
 
-test('dépôt : question posée sur rotation_required, même requête renvoyée avec l’accord', async () => {
-  const calls: boolean[] = []
-  const send = async (confirm: boolean) => { calls.push(confirm); if (!confirm) throw rotation409([candidate]); return 'ok' }
+test('question : liste limitée par l’API, « … et N autres » pour le reste du plan', () => {
+  const q = rotationQuestion({ candidates: [candidate], candidates_count: 23 })
+  assert.equal(q.rows.length, 1)
+  assert.deepEqual(q.more, { key: '… et {n} autres', n: 22 })
+  assert.ok(STORAGE_TEXTS.includes(q.more?.key ?? ''))
+})
+
+test('dépôt : question posée sur rotation_required, même requête renvoyée avec tous les identifiants du plan', async () => {
+  const calls: RotationConsent[] = []
+  const send = async (consent: RotationConsent) => { calls.push(consent); if (!consent) throw rotation409([candidate], [9]); return 'ok' }
   let asked = 0
   assert.equal(await withRotationConsent(send, async q => { asked += q.rows.length; return true }), 'ok')
-  assert.deepEqual(calls, [false, true])
+  assert.deepEqual(calls, [false, [4, 9]])
   assert.equal(asked, 1)
 })
 
+test('dépôt : plan changé après l’accord, nouvelle question avec la nouvelle liste, puis abandon au-delà de la limite', async () => {
+  const calls: RotationConsent[] = []
+  const plans = [rotation409([candidate]), rotation409([candidate], [5])]
+  const send = async (consent: RotationConsent) => { calls.push(consent); const p = plans.shift(); if (p) throw p; return 'ok' }
+  let asked = 0
+  assert.equal(await withRotationConsent(send, async () => { asked++; return true }), 'ok')
+  assert.deepEqual(calls, [false, [4], [4, 5]])
+  assert.equal(asked, 2)
+  let tries = 0
+  const always = async () => { tries++; throw rotation409([candidate]) }
+  await assert.rejects(withRotationConsent(always, async () => true), e => !isRotationCancelled(e) && (e as { status?: number }).status === 409)
+  assert.equal(tries, 4)
+})
+
 test('dépôt : refus = rien de renvoyé, erreur d’abandon ; autre erreur ou sans question : remontée telle quelle', async () => {
-  const calls: boolean[] = []
-  const send = async (confirm: boolean) => { calls.push(confirm); throw rotation409([candidate]) }
+  const calls: RotationConsent[] = []
+  const send = async (consent: RotationConsent) => { calls.push(consent); throw rotation409([candidate]) }
   await assert.rejects(withRotationConsent(send, async () => false), e => isRotationCancelled(e))
   assert.deepEqual(calls, [false])
   await assert.rejects(withRotationConsent(send), e => !isRotationCancelled(e) && (e as Error).message === 'Place insuffisante')
@@ -229,8 +256,8 @@ test('dépôt : refus = rien de renvoyé, erreur d’abandon ; autre erreur ou s
   await assert.rejects(withRotationConsent(async () => { throw other }, async () => { asked = true; return true }), e => e === other)
   assert.equal(asked, false)
   assert.equal(isRotationCancelled(new Error('x')), false)
-  assert.deepEqual(withRotationBody({ a: 1 }, true), { a: 1, confirm_rotation: true })
-  assert.deepEqual(withRotationBody({ a: 1 }, false), { a: 1 })
+  assert.deepEqual(withRotationBody({ a: 1 }, [4, 9]), { a: 1, confirm_rotation: [4, 9] })
+  assert.deepEqual(withRotationBody({ a: 1 }, false), { a: 1, confirm_rotation: false })
 })
 
 test('storage_full : phrase alignée sur le serveur, tailles à formater', () => {
@@ -249,6 +276,12 @@ test('storage_full file_too_large : fichier plus grand que tout le quota, messag
   assert.equal(big?.neededBytes, 30 * GB); assert.equal(big?.quotaBytes, 20 * GB)
   assert.ok(STORAGE_TEXTS.includes(big?.key ?? ''))
   assert.equal(storageFullText({ status: 409, data: { code: 'storage_full', reason: 'file_too_large', needed_bytes: 30 * GB, free_bytes: GB } }), null)
+})
+
+test('storage_full owner_only : tiroir d’une autre personne, seul son propriétaire fait de la place', () => {
+  const r = storageFullText({ status: 409, data: { code: 'storage_full', reason: 'owner_only', needed_bytes: 5 } })
+  assert.match(r?.key ?? '', /^Le stockage de ce tiroir est plein : seul son propriétaire/)
+  assert.ok(STORAGE_TEXTS.includes(r?.key ?? ''))
 })
 
 test('conservation : Jamais / 7 / 30 / 90 jours, valeurs inconnues = Jamais, accès selon le tiroir', () => {
