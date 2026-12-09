@@ -116,7 +116,7 @@ test('couleur et texte d’une pastille de quota', () => {
   assert.equal(quotaSourceText({ source: 'personal', rule: { platform: 'youtube', kind: 'video' } }), 'règle personnelle')
 })
 
-test('règles de quota : champs, valeurs et changements seulement', () => {
+test('règles de quota : valeurs et changements seulement', () => {
   const draft = { 'youtube:video': '5', 'youtube:text': '' }
   assert.deepEqual(globalDraft([{ platform: 'instagram', kind: 'story', max_posts: 5 }, { platform: '*', kind: 'video', max_posts: 9 }]),
     { 'instagram:story': '5' })

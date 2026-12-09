@@ -538,7 +538,6 @@ const EN: Record<string, string> = {
   'Rechercher une exception': 'Search exceptions',
   'Aucune exception ne correspond.': 'No exception matches.',
   'Aucune exception : le quota par défaut vaut pour tout le monde.': 'No exceptions: the default quota applies to everyone.',
-  'Ses tiroirs, ceux des équipes dont la personne est propriétaire compris. Quota par défaut : page': 'Their drawers, including those of the teams they own. Default quota: page',
   'Espace et quota': 'Space and quota',
   'Quota effectif : {quota}': 'Effective quota: {quota}',
   'exception': 'exception',
@@ -567,8 +566,10 @@ const EN: Record<string, string> = {
   '1 règle perso': '1 personal rule',
   '{n} règles perso': '{n} personal rules',
   'Règles personnelles': 'Personal rules',
-  'Par compte, sur 24 h · vide =': 'Per account, over 24 h · empty =',
   'Aucun réseau ouvert.': 'No open network.',
+  'Aucun réseau ne l’accepte': 'No network accepts it',
+  'Par compte, sur 24 h ; case vide : la règle globale s’applique, réglée dans Quotas.': 'Per account, over 24 h; empty cell: the global rule applies, set in Quotas.',
+  'Ses tiroirs, ceux des équipes dont la personne est propriétaire compris ; le quota par défaut se règle dans Quotas.': 'Their drawers, including those of teams they own; the default quota is set in Quotas.',
   'Règle personnelle : {network}, {kind}': 'Personal rule: {network}, {kind}',
   '— : nature non acceptée par le réseau': '—: post type not accepted by the network',
   'Utilisation sur 24 h': 'Usage over 24 h',
@@ -581,7 +582,6 @@ const EN: Record<string, string> = {
   'Réglage global : activé': 'Global setting: on',
   'Réglage global : désactivé': 'Global setting: off',
   'globale : {n}': 'global: {n}',
-  'Réglage de la personne, valable sur : {networks}': 'Person-level setting, applies on: {networks}',
   'Désactivé pour tous : le réseau n’est plus proposé à la connexion ; ses comptes déjà connectés restent visibles avec leurs statistiques, sans publication. Exception par personne : dans son profil.': 'Off for everyone: the network is no longer offered for connection; its already connected accounts stay visible with their stats, without publishing. Per-person exception: in their profile.',
 }
 

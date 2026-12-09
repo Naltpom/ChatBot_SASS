@@ -11,11 +11,11 @@ import { KIND_LABEL } from '../../compose-kinds'
 import { PlatformLogo } from '../../components/PlatformLogo'
 import { Msg } from '../../components/ui'
 import { t } from '../../i18n'
-import { networkQuotaGrid, quotaRuleDraft } from '../../core/admin-profile.ts'
-import { networkQuotaChanges, networkQuotaFallback, networkQuotaKey, type AdminNetwork } from '../../core/network-admin.ts'
+import { gridQuotaChanges, networkQuotaGrid, parseQuotaCell, quotaRuleDraft } from '../../core/admin-profile.ts'
+import { networkQuotaFallback, networkQuotaKey, type AdminNetwork } from '../../core/network-admin.ts'
 import { Progress, errorText, useAdmin } from './shared'
 import { NetworkLogo } from './UserNetworks'
-import { parseLimit, quotaSourceText, quotaText, quotaTone } from './users-logic'
+import { quotaSourceText, quotaText, quotaTone } from './users-logic'
 
 const kindLabel = (k: string) => t(KIND_LABEL[k as PostKind] || k)
 
@@ -28,7 +28,9 @@ export function UserQuotas({ p, networks, fallback, onSaved }: {
       <section className="card card-flush adm-pf-box" aria-labelledby="pf-q-rules">
         <div className="adm-pf-box-head">
           <h2 id="pf-q-rules">{t('Règles personnelles')}</h2>
-          <p className="tiny muted">{t('Par compte, sur 24 h · vide =')} <Link to="/admin/quotas">{t('règle globale')}</Link></p>
+          <p className="tiny muted">
+            {t('Par compte, sur 24 h ; case vide : la règle globale s’applique, réglée dans Quotas.')} · <Link to="/admin/quotas">{t('Quotas')}</Link>
+          </p>
         </div>
         {fallback && <div className="adm-pf-box-body">{fallback}</div>}
         {networks && <RulesGrid p={p} networks={networks} onSaved={onSaved} />}
@@ -46,9 +48,7 @@ function RulesGrid({ p, networks, onSaved }: { p: AdminProfile; networks: AdminN
   const [err, setErr] = useState('')
   const [ok, setOk] = useState(false)
   const grid = networkQuotaGrid(networks)
-  // Seules les cases affichées partent : une case d'un réseau fermé depuis la saisie ne s'enverrait pas à l'aveugle.
-  const shown = new Set(grid.rows.flatMap(r => r.cells.flatMap(c => (c ? [networkQuotaKey(r.network.platform, c.kind)] : []))))
-  const changes = networkQuotaChanges(before, Object.fromEntries(Object.entries(draft).filter(([k]) => shown.has(k))))
+  const changes = gridQuotaChanges(before, draft, grid)
 
   const save = async () => {
     if (!changes?.length) return
@@ -78,7 +78,7 @@ function RulesGrid({ p, networks, onSaved }: { p: AdminProfile; networks: AdminN
                   return (
                     <td key={q.kind}>
                       <input type="text" inputMode="numeric" autoComplete="off" className="input adm-pf-qin" value={draft[key] ?? ''}
-                             placeholder={t(fallback, vars)} aria-invalid={parseLimit(draft[key]) === undefined}
+                             placeholder={t(fallback, vars)} maxLength={6} aria-invalid={parseQuotaCell(draft[key]) === undefined}
                              aria-label={t('Règle personnelle : {network}, {kind}', { network: n.label, kind: kindLabel(q.kind) })}
                              onChange={e => { setOk(false); setDraft(d => ({ ...d, [key]: e.target.value })) }} />
                     </td>

@@ -46,7 +46,9 @@ export function UserStorage({ userId, name, data }: { userId: number; name: stri
 
   return (
     <div className="col" style={{ gap: 12 }}>
-      <p className="small muted adm-pf-lead">{t('Ses tiroirs, ceux des équipes dont la personne est propriétaire compris. Quota par défaut : page')} <Link to="/admin/quotas">{t('Quotas')}</Link>.</p>
+      <p className="small muted adm-pf-lead">
+        {t('Ses tiroirs, ceux des équipes dont la personne est propriétaire compris ; le quota par défaut se règle dans Quotas.')} · <Link to="/admin/quotas">{t('Quotas')}</Link>
+      </p>
       {err && <Msg kind="err">{err}</Msg>}
       {!eff && !err && <Skeleton h={120} />}
       {eff && (

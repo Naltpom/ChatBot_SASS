@@ -23,7 +23,6 @@ import { featureLabel } from './users-logic'
 const kindLabel = (k: string) => t(KIND_LABEL[k as PostKind] || k)
 const ACCESS_CHOICES: [OverrideChoice, string][] = [['default', 'Défaut'], ['on', 'Activé'], ['off', 'Désactivé']]
 const KIND_CHOICES: [OverrideChoice, string][] = [['on', 'Activée'], ['default', 'Par défaut'], ['off', 'Désactivée']]
-const KIND_PREFIX = 'kind_'
 
 /** `fallback` : chargement des réseaux, ou leur erreur avec « Réessayer » (au-dessus de la dernière liste reçue). */
 export function UserNetworks({ userId, apps, networks, fallback, onChanged }: {
@@ -137,10 +136,9 @@ function KindRow({ userId, f, networks, onChanged }: {
   userId: number; f: ProfileFeature; networks: AdminNetwork[] | null; onChanged: () => Promise<void>
 }) {
   const { busy, err, put } = useFeaturePut(userId, onChanged)
-  const kind = f.key.slice(KIND_PREFIX.length)
-  const name = KIND_LABEL[kind as PostKind] ? kindLabel(kind) : featureLabel(f, getLang())
+  const name = featureLabel(f, getLang())
   const c = overrideChoice(f.override)
-  const scope = networks ? kindNetworkLabels(networks, f.key).join(', ') : ''
+  const scope = networks && kindNetworkLabels(networks, f.key)
   return (
     <>
       <tr aria-busy={busy || undefined}>
@@ -154,7 +152,7 @@ function KindRow({ userId, f, networks, onChanged }: {
           </div>
         </td>
         <td><span className={`adm-pf-state${f.on ? ' on' : ''}`}>{t(f.on ? 'Activée' : 'Désactivée')}</span></td>
-        <td className="adm-pf-src">{scope || '—'}</td>
+        <td className="adm-pf-src">{!scope ? '—' : scope.length ? scope.join(', ') : t('Aucun réseau ne l’accepte')}</td>
       </tr>
       {err && <tr><td colSpan={4}><Msg kind="err">{err}</Msg></td></tr>}
     </>

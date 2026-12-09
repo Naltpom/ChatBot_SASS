@@ -5,7 +5,7 @@
 // l'état de la navigation.
 // API : GET /api/cm/admin/users/{id} et …/platforms, PUT …/membership (api/src/routers/cm_admin.py) ;
 // accès avec e-mail de bienvenue : POST /api/cm/launch/admin/{id}/access.
-import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom'
 import { setBetaAccess } from '../../api'
 import { getUserNetworks, getUserProfile, setUserMembership, type AdminProfile, type AdminUser } from '../../api/admin'
@@ -15,7 +15,8 @@ import { fmtAgo, fmtDateTime } from '../../format'
 import { t } from '../../i18n'
 import { useSession } from '../../session'
 import {
-  PROFILE_TABS, appsExceptionCount, appsOpenCount, networksOpenCount, parseProfileTab, personalRuleCount, type OpenCount, type ProfileTab,
+  PROFILE_TABS, appsExceptionCount, appsOpenCount, networksOpenCount, parseProfileTab, personalRuleCount, profileTabSummary, type OpenCount,
+  type ProfileTab,
 } from '../../core/admin-profile.ts'
 import { sortAdminNetworks, type AdminNetwork } from '../../core/network-admin.ts'
 import { Pill, errorText, useAdmin } from './shared'
@@ -53,16 +54,26 @@ export default function UserProfile() {
   const [nets, setNets] = useState<AdminNetwork[] | null>(null)
   const [netsErr, setNetsErr] = useState('')
   const storage = useUserStorage(id, p?.email)
-  const loadNets = () => run(() => getUserNetworks(id)).then(sortAdminNetworks)
-  const fetchNets = () => loadNets().then(n => { setNets(n); setNetsErr('') }).catch(e => setNetsErr(errorText(e)))
+  // Seule la dernière demande des réseaux s'applique : la réponse tardive d'une demande dépassée (autre personne, page
+  // quittée) est ignorée.
+  const netsReq = useRef(0)
+  const fetchNets = useCallback(() => {
+    const req = ++netsReq.current
+    return run(() => getUserNetworks(id)).then(sortAdminNetworks)
+      .then(n => { if (req === netsReq.current) { setNets(n); setNetsErr('') } })
+      .catch(e => { if (req === netsReq.current) setNetsErr(errorText(e)) })
+  }, [id, run])
 
   useEffect(() => {
     let alive = true
     run(() => getUserProfile(id)).then(d => { if (alive) { setP(d); setErr('') } }).catch(e => { if (alive) setErr(errorText(e)) })
-    run(() => getUserNetworks(id)).then(sortAdminNetworks)
-      .then(n => { if (alive) { setNets(n); setNetsErr('') } }).catch(e => { if (alive) setNetsErr(errorText(e)) })
     return () => { alive = false }
   }, [id, run])
+  useEffect(() => {
+    fetchNets()
+    const reqs = netsReq
+    return () => { reqs.current++ }
+  }, [fetchNets])
 
   const reload = async () => setP(await run(() => getUserProfile(id)))
   // Un réglage de réseau ou de nature change aussi le profil (exceptions) et les natures acceptées de chaque réseau ;
@@ -75,14 +86,13 @@ export default function UserProfile() {
     return q
   }, { replace: true, state })
 
-  const exceptions = p ? appsExceptionCount(p.apps) : 0
-  const rules = p ? personalRuleCount(p.quota_rules) : 0
-  const summary: Record<ProfileTab, string> = {
-    apps: exceptions > 1 ? t('{n} exceptions', { n: exceptions }) : exceptions === 1 ? t('1 exception') : '',
-    reseaux: nets?.length ? ratio(networksOpenCount(nets)) : '',
-    quotas: rules > 1 ? t('{n} règles perso', { n: rules }) : rules === 1 ? t('1 règle perso') : '',
-    stockage: !storage.eff ? '' : !storage.eff.bytes ? t('sans limite') : storage.percent == null ? '' : t('{percent} %', { percent: storage.percent }),
+  const summaryData = {
+    exceptions: p ? appsExceptionCount(p.apps) : 0,
+    networks: nets ? networksOpenCount(nets) : null,
+    rules: p ? personalRuleCount(p.quota_rules) : 0,
+    storage: !storage.eff ? null : !storage.eff.bytes ? 'unlimited' as const : storage.percent,
   }
+  const summary = (k: ProfileTab) => { const s = profileTabSummary(k, summaryData); return s ? t(...s) : '' }
   const netsState = netsErr ? (
     <div className="col" style={{ gap: 8 }}>
       <Msg kind="err">{netsErr}</Msg>
@@ -143,7 +153,7 @@ function Band({ p, nets, storage: { used, eff, percent } }: { p: AdminProfile; n
 }
 
 /** Onglets au clavier : flèches gauche et droite (en boucle), Début, Fin ; le focus suit l'onglet choisi. */
-function Tabs({ tab, summary, onPick }: { tab: ProfileTab; summary: Record<ProfileTab, string>; onPick: (k: ProfileTab) => void }) {
+function Tabs({ tab, summary, onPick }: { tab: ProfileTab; summary: (k: ProfileTab) => string; onPick: (k: ProfileTab) => void }) {
   const refs = useRef<Partial<Record<ProfileTab, HTMLButtonElement | null>>>({})
   const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
     const i = PROFILE_TABS.indexOf(tab), n = PROFILE_TABS.length
@@ -159,7 +169,7 @@ function Tabs({ tab, summary, onPick }: { tab: ProfileTab; summary: Record<Profi
         <button key={k} ref={el => { refs.current[k] = el }} type="button" role="tab" id={`pf-tab-${k}`} aria-controls={`pf-panel-${k}`}
                 aria-selected={tab === k} tabIndex={tab === k ? 0 : -1} onClick={() => onPick(k)}>
           <span className="adm-pf-tab-long">{t(TAB_LABEL[k][0])}</span><span className="adm-pf-tab-short">{t(TAB_LABEL[k][1])}</span>
-          {summary[k] && <span className="adm-pf-tab-n">{summary[k]}</span>}
+          {summary(k) && <span className="adm-pf-tab-n">{summary(k)}</span>}
         </button>
       ))}
     </div>

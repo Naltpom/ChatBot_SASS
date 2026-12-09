@@ -491,7 +491,8 @@
   & > .adm-progress { width: 90px; }
 }
 .adm-pf-table { width: 100%; border-collapse: collapse; font-size: 13.5px;
-  & th, & td { padding: 6px 10px; border-block-end: 1px solid var(--border); text-align: start; vertical-align: middle; }
+  /* Cellules positionnées : un .sr-only s'y place au lieu de sortir de la boîte à défilement et d'élargir la page. */
+  & th, & td { position: relative; padding: 6px 10px; border-block-end: 1px solid var(--border); text-align: start; vertical-align: middle; }
   & thead th { font-size: 12px; font-weight: 650; color: var(--muted); white-space: nowrap; }
   & tbody th { min-width: 140px; font-weight: 600; }
   & tbody:last-child > tr:last-child > * { border-block-end: 0; }
@@ -517,17 +518,15 @@
   .card.adm-pf-head { --pf-pad: 20px; }
   .adm-pf-band dd { font-size: 19px; }
   .adm-pf-tabs { gap: 24px; }
-  .adm-seg > button { min-height: 32px; padding: 0 10px; }
   .adm-pf-box-head, .adm-pf-box-body, .adm-pf-box-foot { padding-inline: 16px; }
-  .input.adm-pf-qin { min-height: 34px; font-size: 13.5px; }
-  .adm-pf-table {
-    & th, & td { padding: 7px 12px; }
-    & .adm-link { min-height: 32px; }
-    & .input.adm-pf-note { min-height: 34px; padding: 4px 10px; font-size: 13.5px; }
+  .adm-pf-table :is(th, td) { padding: 7px 12px; }
+  /* Cibles réduites seulement à la souris : une tablette large garde ses 44 px. */
+  @media (pointer: fine) {
+    .adm-seg > button { min-height: 32px; padding: 0 10px; }
+    .input.adm-pf-qin { min-height: 34px; font-size: 13.5px; }
+    .adm-pf-table .adm-link { min-height: 32px; }
+    .adm-pf-table .input.adm-pf-note { min-height: 34px; padding: 4px 10px; font-size: 13.5px; }
   }
-}
-@container zone (width >= 1103px) {
-  .adm-pf-duo { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
 }
 @container zone (width >= 863px) {
   .card.adm-pf-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 24px; align-items: start;
@@ -535,6 +534,9 @@
     & > .adm-pf-id { grid-row: 1; grid-column: 1; }
     & > .adm-pf-actions { grid-row: 1; grid-column: 2; justify-content: flex-end; }
   }
+}
+@container zone (width >= 1103px) {
+  .adm-pf-duo { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
 }
 
 /* Quotas des comptes (/admin/quotas) : règles globales, comptes et pastilles par nature */
