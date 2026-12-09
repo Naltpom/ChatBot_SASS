@@ -265,6 +265,7 @@ Données communes aux cibles : `platform`, `account_id`, `post_id`, `ref`.
 | `library.asset.added` | fichier nouveau d'une source déjà scannée (rien au premier scan) | `asset` | `source_id`, `file_id`, `name` | `asset:<id>:added` |
 | `library.proposal.created` | brouillon proposé pour une date à venir | `proposal` | `source_id`, `asset_id` | `proposal:<id>:created` |
 | `storage.drive.almost_full` | Drive qui passe à 90 % (`almost_full`) ou plein (`full`) | `drive` | `state` | `drive:<lien>:<storage_alert_seq>` |
+| `storage.media.almost_full`, `storage.media.full` | espace de stockage chapote d'un tiroir qui passe à 90 % de son quota, puis au quota ([STOCKAGE_MEDIAS.md](STOCKAGE_MEDIAS.md)) ; une fois par passage, remis à zéro sous 90 % | aucun | `state`, `used_bytes`, `quota_bytes` | `media:<ligne cm_media_storage>:<état>:<instant en secondes>` |
 
 Un module ajoute ses clés `<fournisseur>.<objet>.<verbe>` ; un webhook externe est reçu par la route du module, qui
 vérifie sa signature puis émet.

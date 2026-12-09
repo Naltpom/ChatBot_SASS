@@ -32,8 +32,11 @@ retour de connexion ; choix modifiable sur `/privacy#cookies`. Un retrait d'acco
 ## Le rapport quotidien
 
 `GET /api/cm/admin/analytics?jours=1..28` (superadmin connecté, ou `Authorization: Bearer <CM_SERVICE_TOKEN>` d'un compte
-superadmin) → `{periode, posthog, clarity, vitesse, recherche, genere_le}` ; une source manquante ou en panne vaut
-`{"indisponible": "<raison>"}` sans gêner les autres. Gardé 10 min ; Clarity : 8 appels par jour au plus (quota 10).
+superadmin) → `{periode, posthog, clarity, vitesse, recherche, media_storage, genere_le}` ; une source manquante ou en
+panne vaut `{"indisponible": "<raison>"}` sans gêner les autres. `media_storage` : espace du magasin des médias de cm
+(lu en base, [STOCKAGE_MEDIAS.md](STOCKAGE_MEDIAS.md)) `{used_bytes, objects, ceiling_bytes, percent}` ;
+`ceiling_bytes` et `percent` valent `null` sans plafond global (`CM_MEDIA_GLOBAL_MAX_GB` = 0), tout vaut 0 avec
+`CM_MEDIA_STORE=local`. Gardé 10 min ; Clarity : 8 appels par jour au plus (quota 10).
 Lu chaque matin par la tâche planifiée Claude « Bilan cm » (dépôt Naltpom/claude-cloud : `scripts/cm_analytics.py`, skill
 `bilan-cm`) : bilan dans `analyses/cm/AAAA-MM-JJ.md`, 1 à 3 suggestions en user stories « idea » dans `/admin/user-stories`.
 

@@ -1,0 +1,137 @@
+# Stockage des médias de cm
+
+Les fichiers des publications de cm (vidéo, image, son, diapos d'un carrousel, couverture) sont rangés dans un
+magasin de médias : un bucket privé OVH Object Storage en production, un dossier local en développement et en CI.
+Code : `api/src/services/cm_media_store.py` (magasin, registre, journal), `api/src/services/cm_media_quota.py`
+(quota, rotation, plafond global, ménage), modèles `api/src/models/cm_media.py`.
+
+Restent sur le volume `cm_media` (`CM_MEDIA_DIR`) : la zone de transit des envois, les épisodes de podcasts
+(`podcasts/`), les pièces jointes des user stories, les avatars de groupes, les miniatures et aperçus, la zone des
+comptes provisoires pendant le parcours d'inscription (versée dans le magasin à la finalisation).
+
+## Fonctionnement
+
+- **Envoi** : protocole inchangé pour le site, l'app, les routines et les automatisations (`POST /posts`, morceaux,
+  `submit` ; carrousel, couverture). Le fichier est assemblé dans `CM_MEDIA_DIR`, contrôlé (taille réelle, type,
+  ffprobe, conversion JPEG), puis versé dans le magasin ; la copie locale est effacée après le commit.
+- **Clé** : `media/<tiroir>/<publication>/<rôle>-<uuid>.<ext>` (tiroir `o<équipe>` ou `u<personne>`, rôle `main`,
+  `item<n>` ou `cover`). En base, `media_path`, `cover_path` et `items[].path` valent `s3:<clé>` ; un chemin local
+  reste lisible. Le bucket n'a pas de versions : un objet n'est jamais écrasé (HEAD avant l'envoi, uuid dans la clé).
+- **Lecture** : Instagram, Threads et Facebook reçoivent un lien présigné du bucket (2 h, type de contenu imposé) ;
+  TikTok, YouTube, l'archivage Drive et les conversions travaillent sur une copie temporaire ; miniatures et aperçus
+  lisent le lien présigné avec ffmpeg. Aucun lien présigné ni clé dans les journaux.
+- **Repli `CM_MEDIA_PROXY=1`** : si un service refuse le lien du bucket, les liens signés de l'API
+  (`/api/cm/media/…`, `/api/cm/cover/…`) relaient le contenu de l'objet.
+
+| Variable | Rôle |
+|---|---|
+| `CM_MEDIA_STORE` | `local` (défaut : dossier `CM_MEDIA_DIR/objects`, aucune ligne de registre) ou `s3` (production) |
+| `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET_MEDIA` | bucket privé des médias |
+| `S3_MEDIA_ACCESS_KEY_ID`, `S3_MEDIA_SECRET_ACCESS_KEY` | clés de l'utilisateur du bucket (`.env` du serveur seulement, jamais en CI ni dans le dépôt) |
+| `CM_MEDIA_PROXY` | repli : lecture relayée par l'API |
+| `CM_MEDIA_GLOBAL_MAX_GB` | plafond de tout le magasin, garde-fou de coût (0 = sans plafond ; 100 conseillé au départ) |
+
+Le quota des tiroirs n'est pas une variable d'environnement : il est en base (section suivante).
+
+## Quota d'un tiroir
+
+- **Quota par défaut** : `cm_media_settings.default_quota_bytes` (une seule ligne, 20 Go à la mise en place ; vide ou
+  0 = sans limite).
+- **Exception par personne** : `cm_media_user_quotas.quota_bytes` (plus ou moins que le défaut, 0 = sans limite) ;
+  un tiroir d'équipe suit l'exception de son propriétaire.
+- Relu en base à chaque contrôle : un changement s'applique sans redémarrage. L'écran d'administration qui règle ces
+  valeurs est à venir ; d'ici là, elles se changent en base.
+- Compté : les octets des objets encore présents du tiroir (`cm_media_objects`, `deleted_at` vide). Un membre d'un
+  groupe partagé qui publie sur un compte du propriétaire remplit le tiroir du propriétaire.
+- État du tiroir (`cm_media_storage`) : `ok`, `almost_full` (90 % du quota), `full` (quota atteint). À chaque
+  passage de seuil, une fois : événement `storage.media.almost_full` ou `storage.media.full` (docs/CM_CHAIN.md),
+  notification « Stockage Chapote presque plein » ou « Stockage Chapote plein » (type `storage`) à la personne qui
+  détient le tiroir. Remis à zéro sous 90 %.
+
+## Dépôt et rotation
+
+Avant de créer une publication (`POST /posts`, renvoi `PUT /posts/{id}/video`, Clip Maker, automatisations), avec
+`CM_MEDIA_STORE=s3` :
+1. plafond global : utilisé + fichier au-delà de `CM_MEDIA_GLOBAL_MAX_GB` → `507 {"code": "storage_unavailable"}`
+   (« Capacité de stockage temporairement atteinte : réessayez plus tard. ») ; les publications déjà programmées
+   partent ;
+2. quota du tiroir : si le fichier ne tient pas, **rotation** des médias les plus anciens du tiroir jusqu'à la place ;
+3. toujours pas la place → `409 {"code": "storage_full", "needed_bytes", "free_bytes"}`, avec un message qui dit ce
+   qui n'est jamais supprimé.
+
+Rotation (seulement quand un quota existe) :
+- éligible : publication dont toutes les cibles sont terminées, sans cible en échec depuis moins de 30 jours
+  (relançable), publiée il y a plus de 72 h ; jamais un brouillon, une cible programmée ou en cours ;
+- plus anciennes d'abord (dernière publication) ; chaque publication relue sous verrou ;
+- retirés : fichier principal et diapos ; gardés : couverture, légende, chiffres, liens, planning ;
+- la publication reçoit `media_removed_at` et `media_removed_reason = "rotation"`.
+
+Le ménage horaire fait aussi tourner un tiroir qui dépasse son quota (quota baissé par l'administration).
+
+## Conservation selon le Drive
+
+- Tiroir **avec** un Drive relié : conservation inchangée, le média quitte le magasin une fois archivé dans le Drive
+  et les cibles terminées (48 h après un échec, 7 jours au plus en attente d'archivage).
+- Tiroir **sans** Drive : le magasin est la seule copie, gardée après la publication jusqu'à sa rotation.
+
+## Journal `cm_media_events`
+
+Ajout seul, écrit dans la même transaction que le registre (`store_file`, `delete_object`, `move_object`) : une
+ligne par mouvement, octets signés (positif à l'ajout, négatif au retrait), type de média (`video`, `image`,
+`audio`, `other`), source, personne à l'origine (vide pour une tâche de fond), horodatage UTC à la seconde.
+
+| `kind` | quand |
+|---|---|
+| `upload` | fichier versé (Composer, URL, Clip Maker, bibliothèque, conversion, parcours) |
+| `delete` | fichier retiré (fin de conservation, remplacement, annulation, refus) |
+| `rotate` | rotation pour faire de la place |
+| `orphan_cleanup` | ménage d'un objet dont la publication n'existe plus |
+| `migrate` | fichier existant versé par le script de migration |
+| `move` | compte déplacé vers un autre tiroir : un retrait dans l'ancien, un ajout dans le nouveau |
+
+La somme du journal d'un tiroir égale les octets de son registre. Lignes jamais modifiées ni supprimées par le code
+(données personnelles : durée de conservation et mention dans la politique de confidentialité à poser avec
+l'écran d'administration).
+
+## Ménage (une fois par heure, `cm_jobs.housekeeping`)
+
+- Objet dont la ligne n'a plus de publication depuis 24 h (publication supprimée) : effacé, ligne marquée
+  `deleted_reason = "orphan"`, événement `orphan_cleanup`.
+- Rotation des tiroirs au-delà de leur quota, puis état et alerte de chaque tiroir.
+- Plafond global : e-mail aux admins de cm au passage à 80 %, puis à 100 % (une fois chacun, remis à zéro sous
+  80 %).
+- Une fois par jour : listage du bucket ; un objet de plus de 24 h sans ligne vivante au registre est effacé (pas
+  de ligne, donc pas d'événement : journal applicatif seulement).
+
+Le cycle de vie du bucket supprime les envois multipart inachevés au bout d'un jour.
+
+## Bilan d'audience
+
+`GET /api/cm/admin/analytics` contient `media_storage` `{used_bytes, objects, ceiling_bytes, percent}`
+(docs/ANALYTICS.md).
+
+## Migration des fichiers existants
+
+Script `api/scripts/cm_media_to_s3.py`, sur le serveur, après le déploiement (`CM_MEDIA_STORE=s3`) :
+
+```
+docker compose -f docker-compose.prod.yml exec api python -m scripts.cm_media_to_s3 --dry-run
+docker compose -f docker-compose.prod.yml exec api python -m scripts.cm_media_to_s3 --apply [--limit N]
+docker compose -f docker-compose.prod.yml exec api python -m scripts.cm_media_to_s3 --delete-local
+```
+
+- Concerne le fichier principal, les diapos et la couverture des publications rangés à la racine de `CM_MEDIA_DIR` ;
+  laisse les envois en cours et la zone des comptes provisoires.
+- `--dry-run` compte sans rien écrire. `--apply` traite une publication à la fois, sous verrou de ligne
+  (`FOR UPDATE SKIP LOCKED` : une publication en cours de publication ou de modification est reprise au passage
+  suivant), verse ses fichiers (événement `migrate`) et écrit ses chemins `s3:` dans la même transaction ; un échec
+  retire les objets déjà versés.
+- Idempotent : relancer ne verse rien de plus et ne crée aucune ligne en double.
+- `--delete-local` efface une copie locale seulement quand aucune publication ne la cite plus et que le HEAD de son
+  objet rend la même taille ; la correspondance est gardée dans `CM_MEDIA_DIR/migration_s3/journal.jsonl`.
+  Le nettoyage de `cm_jobs.cleanup` efface lui aussi, au bout d'une heure, les fichiers à la racine du volume
+  qu'aucune publication ne cite : une copie versée (objet présent, chemin `s3:` commité) peut donc disparaître avant
+  `--delete-local`.
+- Sortie : un résumé chiffré (`posts`, `files`, `bytes`, `missing`, `skipped`, `failed`, `deleted`, `kept`) ;
+  code de sortie 1 si une publication a échoué.
+- Une publication programmée migrée part ensuite normalement, depuis le magasin.

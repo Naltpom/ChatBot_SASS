@@ -326,6 +326,8 @@ lire `detail.code` ; pour une 422, `detail` est la liste des erreurs de validati
 | quand | réponse |
 |---|---|
 | `POST /posts`, `ref` déjà portée par une publication active | 409 `{"detail": {"code": "duplicate_ref", "post_id": …, "message": "Une publication active porte déjà la référence « … »."}, "code": "conflict", "message": "Conflit avec l'état actuel."}` : lire `detail.code`, puis réutiliser le post `detail.post_id`, ou lui ajouter une cible par `POST /posts/{id}/targets` |
+| `POST /posts` ou `PUT /posts/{id}/video`, fichier qui ne tient pas dans le stockage chapote de l'espace, même après retrait des plus anciens fichiers publiés (section 8) | 409 `{"detail": {"code": "storage_full", "needed_bytes": …, "free_bytes": …, "message": "Stockage Chapote plein : ce fichier fait …, il reste …. …"}}` |
+| `POST /posts` ou `PUT /posts/{id}/video`, capacité totale du stockage chapote atteinte | 507 `{"detail": {"code": "storage_unavailable", "message": "Capacité de stockage temporairement atteinte : réessayez plus tard."}}` ; les publications déjà programmées partent |
 | `POST /posts`, trop d'envois en cours dans le tiroir | 429 « Des vidéos sont déjà en cours d'envoi : attendez qu'elles se terminent. » |
 | `POST /posts`, `kind` inconnu | 422 (validation du corps) |
 | `POST /posts`, sans fichier | 400 « Choisissez une image. » (`image`) ; « Choisissez une photo ou une vidéo. » (`story`) |
@@ -1032,6 +1034,17 @@ rangé retrouvé par son nom). Un post en erreur est repris tout seul **30 min**
 
 Ces dossiers ne donnent **jamais** de brouillon « à valider » (infos.json avec `compte` + `id`, section 6). Sans Drive
 d'archivage, le post l'indique (`archive.error`) et cm réessaie toutes les 30 min ; rien n'empêche la publication.
+
+Le rangement dans le Drive n'a lieu que si l'espace a un Drive relié. Les fichiers d'une publication (vidéo, image,
+son, diapos, couverture) sont d'abord dans le stockage de chapote (docs/STOCKAGE_MEDIAS.md) :
+- espace **avec** Drive : retirés du stockage de chapote une fois rangés dans le Drive et toutes les cibles terminées
+  (48 h après un échec, 7 jours au plus en attente d'archivage) ;
+- espace **sans** Drive : gardés dans le stockage de chapote après la publication ; quand le quota de l'espace est
+  atteint, les plus anciens fichiers publiés sont retirés pour faire de la place (jamais un brouillon, une cible
+  programmée, une cible en échec depuis moins de 30 jours, ni une publication de moins de 72 h ; couverture, légende,
+  chiffres et liens restent). Rien ne peut partir : `POST /posts` → `409 {"code": "storage_full", "needed_bytes",
+  "free_bytes", "message"}`. Capacité totale atteinte : `507 {"code": "storage_unavailable", "message"}`, à
+  réessayer plus tard (les publications déjà programmées partent).
 
 Limites : `CM_MAX_UPLOAD_MB` par vidéo, nombre de publications par jour et par espace (`post_limiter`), quota
 YouTube : `YOUTUBE_DAILY_POSTS` envois par 24 h et par espace (50 par défaut), et 100 envois par jour pour tout le projet Google.
