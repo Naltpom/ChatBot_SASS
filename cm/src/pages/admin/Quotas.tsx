@@ -127,7 +127,6 @@ function AccountRow({ a }: { a: QuotaAccount }) {
             </span>
           )
         })}
-        {a.exempt && <span className="tiny muted">{t('Propriétaire exempté des règles globales')}</span>}
       </span>
     </div>
   )
@@ -177,7 +176,7 @@ function Rules({ settings, onClose, onSaved }: { settings: QuotaSettings; onClos
     <section id="quota-rules" className="card adm-qrules" aria-labelledby="quota-rules-head">
       <div className="col" style={{ gap: 4 }}>
         <h2 id="quota-rules-head" className="adm-qrules-title">{t('Réglages : règles globales par compte et par 24 h')}</h2>
-        <span className="small muted">{t('Vide = sans limite · pas pour les admins de CM · une règle personnelle passe avant (profil)')}</span>
+        <span className="small muted">{t('Vide = sans limite · s’applique à tout le monde · une règle personnelle ne peut que baisser la limite')}</span>
       </div>
       <div className="adm-qlimits">
         {knownLimits(settings).map(l => <span key={l} className="adm-qlimit small">{l}</span>)}

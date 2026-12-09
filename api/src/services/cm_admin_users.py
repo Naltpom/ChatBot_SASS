@@ -2,9 +2,9 @@
 connectés de toutes les personnes avec leurs quotas.
 
 - Fonctionnalités : états de services/cm_features.py (`decide`), rangés par app ; Chain liste ses briques.
-- Quotas : règle effective, source et nombre compté de services/cm_quotas.py (`owner_rules`, `usage`) : un compte est
-  vu comme quand une personne ordinaire publie pour lui (règles de son propriétaire, puis règles globales sauf si le
-  propriétaire en est exempté).
+- Quotas : limite effective, source et nombre compté de services/cm_quotas.py (`owner_rules`, `usage`) : règles du
+  propriétaire du compte et règles globales, qui visent tout le monde (`exempt` et `quota_exempt` valent toujours
+  faux, gardés pour les clients qui les lisent).
 - Comptes connectés : comptes non déconnectés d'un tiroir personnel (`owner_user_id`) ; les comptes d'une équipe de
   l'Espace client chapote.fr n'en font pas partie.
 """
@@ -19,6 +19,7 @@ from src.core.config import settings
 from src.models.cm_admin import CmQuota, CmUserFeature
 from src.models.user import User
 from src.services import cm_features, cm_quotas, memberships, platforms
+from src.services import cm_paging as paging
 
 ACCOUNTS_PAGE = 50
 NEAR = 0.8
@@ -111,7 +112,7 @@ def _kinds(adapter) -> list[str]:
 async def _connected(db: AsyncSession, *, owner_id: Optional[int] = None, platform: Optional[str] = None,
                      q: Optional[str] = None) -> list[tuple]:
     out = []
-    needle = f"%{q.strip().lstrip('@').lower()}%" if q and q.strip() else None
+    needle = f"%{paging.escape_like(q.strip().lstrip('@').lower())}%" if q and q.strip() else None
     for adapter in platforms.ALL:
         if platform is not None and adapter.name != platform:
             continue
@@ -121,8 +122,9 @@ async def _connected(db: AsyncSession, *, owner_id: Optional[int] = None, platfo
             stmt = stmt.where(model.owner_user_id == owner_id)
         if needle is not None:
             stmt = stmt.join(User, User.id == model.owner_user_id).where(or_(
-                *[func.lower(getattr(model, c)).like(needle) for c in adapter.name_cols],
-                func.lower(User.email).like(needle), func.lower(func.coalesce(User.name, "")).like(needle)))
+                *[func.lower(getattr(model, c)).like(needle, escape="\\") for c in adapter.name_cols],
+                func.lower(User.email).like(needle, escape="\\"),
+                func.lower(func.coalesce(User.name, "")).like(needle, escape="\\")))
         out += [(adapter, acc) for acc in (await db.execute(stmt.order_by(model.id))).scalars()]
     return out
 
@@ -132,13 +134,12 @@ async def _account_items(db: AsyncSession, found: list[tuple]) -> list[dict]:
     owners = {u.id: u for u in (await db.execute(select(User).where(User.id.in_(owner_ids)))).scalars()} \
         if owner_ids else {}
     rules = await cm_quotas.all_rules(db)
-    exempt = await cm_quotas.exempt_ids(db, owner_ids)
     pairs = [(a.name, acc.id) for a, acc in found]
     counts = await cm_quotas.used_by_account(db, pairs if len(pairs) <= 500 else None)
     items = []
     for adapter, acc in found:
         owner = owners.get(acc.owner_user_id)
-        mine = cm_quotas.owner_rules(rules, acc.owner_user_id, acc.owner_user_id in exempt)
+        mine = cm_quotas.owner_rules(rules, acc.owner_user_id)
         kinds = [cm_quotas.usage(mine, adapter.name, k, counts.get((adapter.name, acc.id), {}))
                  for k in _kinds(adapter)]
         ratios = [k["ratio"] for k in kinds if k["ratio"] is not None]
@@ -147,7 +148,7 @@ async def _account_items(db: AsyncSession, found: list[tuple]) -> list[dict]:
             "slug": f"{adapter.name}:@{adapter.slug_handle(acc).lower()}", "avatar_url": adapter.avatar(acc),
             "connected_at": _iso(acc.created_at),
             "owner": None if owner is None else {"id": owner.id, "name": owner.name, "email": owner.email},
-            "exempt": acc.owner_user_id in exempt,
+            "exempt": False,
             "personal_rules": any(r.user_id == acc.owner_user_id for r in rules),
             "kinds": kinds, "max_ratio": max(ratios) if ratios else None})
     return items
@@ -194,7 +195,7 @@ def _feature_out(f, state: dict, default: Optional[bool]) -> dict:
     out = {"key": f.key, "label": f.label, "description": f.description, "kind": f.kind, "auto": f.auto_text,
            "default": default, **state}
     if f.group is not None:
-        out["group"] = f.group
+        out.update(group=f.group, label_en=f.label_en, description_en=f.description_en)
     return out
 
 
@@ -224,5 +225,5 @@ async def profile(db: AsyncSession, user) -> dict:
     accounts.sort(key=lambda i: (order.get(i["platform"], 99), (i["name"] or "").lower(), i["id"]))
     rules = [cm_quotas.rule_out(r) for r in await cm_quotas.all_rules(db) if r.user_id == user.id]
     return {"apps": await apps_of(db, user), "accounts": accounts, "quota_rules": rules,
-            "quota_exempt": bool(await cm_quotas.exempt_ids(db, [user.id]))}
+            "quota_exempt": False}
 

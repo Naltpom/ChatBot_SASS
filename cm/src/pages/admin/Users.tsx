@@ -45,7 +45,8 @@ export default function AdminUsersPage({ tab = 'people' }: { tab?: 'people' | 'w
 
 // Statut (un seul filtre côté API, les exceptions comprises) : un clic sur le filtre actif revient aux membres.
 const STATUS_CHIPS: [UsersFilter, string][] = [
-  ['all', 'Actifs'], ['waitlist', 'En attente'], ['blocked', 'Refusés'], ['admin', 'Admins'], ['override', 'Exceptions'],
+  ['all', 'Actifs'], ['waitlist', 'En attente'], ['blocked', 'Refusés'], ['admin', 'Admins'], ['beta', 'Bêta'],
+  ['override', 'Exceptions'],
 ]
 const SORT_LABEL: Record<UsersSort, string> = { joined: 'Inscription', seen: 'Connexion', name: 'Nom' }
 
@@ -216,10 +217,15 @@ export function AppPills({ apps }: { apps: { app: AppKey; on: boolean }[] }) {
   )
 }
 
-/** Statut d'adhésion en pastille ; propriétaire et sans adhésion compris. */
+/** Statut d'adhésion en pastille ; propriétaire et sans adhésion compris, plus « Bêta » pour un accès bêta. */
 export function StatusPill({ u }: { u: AdminUser }) {
   const st = statusOf(u)
-  return st ? <Pill tone={STATUS_TONE[st]} dot>{t(STATUS_LABEL[st])}</Pill> : <Pill dot>{t('Sans adhésion')}</Pill>
+  return (
+    <>
+      {st ? <Pill tone={STATUS_TONE[st]} dot>{t(STATUS_LABEL[st])}</Pill> : <Pill dot>{t('Sans adhésion')}</Pill>}
+      {st === 'active' && u.cm_access === 'beta' && <Pill tone="ok">{t('Bêta')}</Pill>}
+    </>
+  )
 }
 
 export const roleText = (u: AdminUser) => t(u.owner ? 'Propriétaire' : ROLE_LABEL[roleOf(u)])

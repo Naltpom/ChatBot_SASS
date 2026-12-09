@@ -481,8 +481,8 @@ async def _run_on_post(ctx: b.RunContext, params: dict) -> b.Outcome:
     if refused:
         return refused
     try:
-        rows, ignored, _ = await cm_posts.add_targets(ctx.db, ctx.tenant, post, [adding.spec], skip_removed=True,
-                                                      on_added=_note(ctx))
+        rows, ignored, _ = await cm_posts.add_targets(ctx.db, ctx.tenant, post, [adding.spec], user=ctx.owner,
+                                                      skip_removed=True, on_added=_note(ctx))
     except HTTPException as e:
         return refusal(e, platform)
     if not rows:

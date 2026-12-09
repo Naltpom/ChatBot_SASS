@@ -16,12 +16,12 @@ import { confirmDialog } from '../../components/confirm'
 import { PlatformLogo } from '../../components/PlatformLogo'
 import { Icon, Msg, Skeleton } from '../../components/ui'
 import { fmtAgo, fmtDateTime } from '../../format'
-import { t } from '../../i18n'
+import { getLang, t } from '../../i18n'
 import { useSession } from '../../session'
 import { Pill, Progress, errorText, useAdmin } from './shared'
 import { AppPills, Avatar, StatusPill, roleText } from './Users'
 import {
-  APP_LABEL, appsOf, backOf, choiceOf, enabledOf, memberActions, personalDraft, quotaKey, quotaSourceText, quotaText,
+  APP_LABEL, appsOf, backOf, choiceOf, enabledOf, featureLabel, memberActions, personalDraft, quotaKey, quotaSourceText, quotaText,
   quotaTone, roleOf, rulesDiff, sourceText, statusOf, type Choice, type MemberAction,
 } from './users-logic'
 import type { PostKind } from '../../api'
@@ -226,21 +226,22 @@ function FeatureLine({ f, busy, disabled, onPick, onNote }: {
   f: ProfileFeature; busy: boolean; disabled: boolean; onPick: (c: Choice) => void; onNote: (note: string) => void
 }) {
   const c = choiceOf(f)
+  const name = featureLabel(f, getLang())
   return (
     <li className="adm-pf-feat" aria-busy={busy || undefined}>
       <span className="adm-pf-feat-top">
-        <span className="strong">{f.label}</span>
+        <span className="strong">{name}</span>
         <span className={`adm-pf-state${f.on ? ' on' : ''}`}>{t(f.on ? 'Activée' : 'Désactivée')}</span>
       </span>
       <span className="tiny muted">{src(f)}</span>
-      <div className="adm-tri" role="group" aria-label={f.label}>
+      <div className="adm-tri" role="group" aria-label={name}>
         {CHOICES.map(([v, l]) => (
           <button key={v} type="button" aria-pressed={c === v} disabled={disabled} onClick={() => onPick(v)}>{t(l)}</button>
         ))}
       </div>
       {c !== 'default' && (
         <input key={`${f.key}-${f.note ?? ''}`} type="text" className="input adm-pf-note" maxLength={300} defaultValue={f.note || ''}
-               placeholder={t('Note (facultative)')} aria-label={t('Note pour « {name} »', { name: f.label })}
+               placeholder={t('Note (facultative)')} aria-label={t('Note pour « {name} »', { name })}
                onBlur={e => onNote(e.target.value)} />
       )}
     </li>
@@ -275,7 +276,6 @@ function Quotas({ p, onSaved }: { p: AdminProfile; onSaved: (p: AdminProfile) =>
           {t('Par compte connecté, sur 24 h glissantes. Champ vide = règle globale')} (<Link to="/admin/quotas">{t('Quotas')}</Link>).
         </p>
       </div>
-      {p.quota_exempt && <Msg kind="info">{t('Exemptée des règles globales (admin de CM) : seules ses règles personnelles s’appliquent.')}</Msg>}
       {p.accounts.length === 0 && <p className="small muted">{t('Aucun compte connecté.')}</p>}
       {p.accounts.map(a => (
         <AccountQuotas key={`${a.platform}-${a.id}`} a={a} draft={draft}

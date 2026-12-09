@@ -153,7 +153,8 @@ async def _add_run(ctx: b.RunContext, params: dict) -> b.Outcome:
     rows: list[CmTarget] = []
     if wanted:
         try:
-            rows, ignored, _ = await cm_posts.add_targets(ctx.db, ctx.tenant, post, wanted, skip_removed=True)
+            rows, ignored, _ = await cm_posts.add_targets(ctx.db, ctx.tenant, post, wanted, user=ctx.owner,
+                                                          skip_removed=True)
         except HTTPException as e:
             return _failed(e)
         skipped += [{"platform": s["platform"], "reason": str(R.REMOVED if s["status"] == "REMOVED"

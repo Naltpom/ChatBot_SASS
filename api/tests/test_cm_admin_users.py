@@ -158,10 +158,12 @@ async def test_quotas_page_lists_every_connected_account(db_app):
     async with _client(boss) as c:
         r = await c.put("/api/cm/admin/quotas", json={"rules": [{"platform": "tiktok", "kind": "video", "max_posts": 5},
                                                                 {"platform": "instagram", "kind": "story",
-                                                                 "max_posts": 0}]})
+                                                                 "max_posts": 0},
+                                                                {"platform": "instagram", "kind": "image",
+                                                                 "max_posts": 5}]})
         assert r.status_code == 200, r.text
         conf = r.json()
-        assert "accounts" not in conf and len(conf["rules"]) == 2 and conf["personal_rules"] == []
+        assert "accounts" not in conf and len(conf["rules"]) == 3 and conf["personal_rules"] == []
         plats = {p["platform"]: p for p in conf["platforms"]}
         assert plats["tiktok"]["kinds"] == ["video"] and plats["threads"]["known_limit"]["per"] == "checked_on_send"
         assert plats["youtube"]["known_limit"]["max"] > 0 and conf["cm_daily_posts"]["max"] > 0
@@ -178,19 +180,22 @@ async def test_quotas_page_lists_every_connected_account(db_app):
         assert page["accounts"]["total"] == 3
         story = _kind(items[0], "story")
         assert (story["limit"], story["source"], story["ratio"]) == (0, "global", 1.0)
-        assert _kind(items[0], "image")["limit"] == 9
+        image = _kind(items[0], "image")
+        assert (image["limit"], image["source"], image["personal"]) == (5, "global", 9)
         bob_video = _kind(items[1], "video")
         assert (bob_video["used"], bob_video["limit"], bob_video["ratio"]) == (4, 5, 0.8)
-        assert items[2]["exempt"] is True and _kind(items[2], "video")["limit"] is None
+        boss_video = _kind(items[2], "video")
+        assert items[2]["exempt"] is False and (boss_video["used"], boss_video["limit"]) == (4, 5)
 
         async def listed(**params):
             got = (await c.get("/api/cm/admin/quotas", params=params)).json()["accounts"]
             return [(i["platform"], i["owner"]["email"]) for i in got["items"]]
         assert await listed(platform="tiktok") == [("tiktok", "bob@t.dev"), ("tiktok", "boss@t.dev")]
-        assert await listed(near=1) == [("instagram", "anna@t.dev"), ("tiktok", "bob@t.dev")]
+        assert await listed(near=1) == [("instagram", "anna@t.dev"), ("tiktok", "bob@t.dev"), ("tiktok", "boss@t.dev")]
         assert await listed(personal=1) == [("instagram", "anna@t.dev")]
         assert await listed(q="bob") == [("tiktok", "bob@t.dev")]
         assert await listed(q="ghosthands") == [("instagram", "anna@t.dev")]
+        assert await listed(q="%") == [] and await listed(q="_") == []
         assert await listed(offset=2) == [("tiktok", "boss@t.dev")]
         assert (await c.get("/api/cm/admin/quotas", params={"platform": "nope"})).status_code == 422
     assert await cm_quotas.used_by_account(db, [("instagram", ig.id), ("tiktok", tt.id)]) == {

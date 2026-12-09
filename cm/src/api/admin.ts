@@ -244,7 +244,7 @@ export const setUserMembership = (userId: number, body: { status?: MemberStatus;
 /** Fonctionnalité telle que le profil la montre : son état pour la personne et le réglage global (`default`). */
 export interface ProfileFeature extends FeatureState {
   key: string; label: string; description: string; kind: 'access' | 'feature'; auto: string; default: boolean | null
-  group?: string
+  group?: string; label_en?: string | null; description_en?: string | null
 }
 /** Une app : son accès (null si l'app n'en a pas) et ses fonctionnalités (briques comprises pour Chain). */
 export interface ProfileApp { app: AppKey; access: ProfileFeature | null; features: ProfileFeature[] }

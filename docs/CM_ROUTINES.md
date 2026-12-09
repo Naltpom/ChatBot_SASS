@@ -106,8 +106,11 @@ nature l'ignore. `post_kinds` est propre à la personne du jeton : une nature à
 sondage, texte long et fil, `kind_audio`), et `POST /posts` comme `POST /posts/{id}/targets` la refusent (403
 `{"code": "feature_off", "kind": …}`). La vidéo n'est jamais fermée. Quotas par compte (table `cm_quotas`, nombre de
 publications par 24 h glissantes sur un compte cible, pour une plateforme et une nature ou toutes) : dépassé, 429
-`{"code": "quota_reached", "platform", "kind", "limit", "message"}`, sur les deux mêmes routes ; les règles globales
-ne visent ni les superadmins ni le compte des routines, une règle posée sur la personne si.
+`{"code": "quota_reached", "platform", "kind", "limit", "message"}`, sur les deux mêmes routes et sur les blocs de
+Chain. Les quotas tiennent les limites des API des réseaux : les règles globales visent tout le monde, superadmins
+et compte des routines compris ; une règle personnelle ne peut que baisser la limite (limite effective = la plus
+petite de la règle personnelle et de la règle globale qui s'appliquent). Une nature « désactivée pour tous » l'est
+aussi pour le compte des routines.
 Limites Instagram dans `GET /config` : `instagram_image_max_bytes` (8 Mo), `instagram_carousel_max`
 (10), `instagram_story_max_sec` (60) ; Facebook : `facebook_image_max_bytes` (10 Mo) ; Threads : `threads_text_max`
 (500), `threads_poll_choices_max` (4), `threads_long_text_max` (10000), `threads_thread_max` (10) ; découpage :

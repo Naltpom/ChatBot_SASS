@@ -2421,7 +2421,6 @@ async def create_post(body: PostIn, request: Request = None, db: AsyncSession = 
                       user: User = Depends(get_cm_user), background: BackgroundTasks = None):
     tenant = await _tenant(db, user, body.org_id)
     cm_access.require(tenant, "edit")
-    await cm_quotas.require_kind(db, user, body.kind)
     asset = None
     if body.asset_id is not None:
         asset = await cm_post_ready.library_asset(db, tenant, body.asset_id)
@@ -2440,8 +2439,6 @@ async def create_post(body: PostIn, request: Request = None, db: AsyncSession = 
                                      rights=body.rights, variant_of=body.variant_of,
                                      item_count=len(body.items) if body.kind == POST_KIND_CAROUSEL else None)
     title, ref, planned = ready.title, ready.ref, ready.planned
-    await cm_quotas.check(db, user, tenant.owner_user_id, body.kind,
-                          [(t.platform, t.account_id) for t, _, _ in planned])
     rights = {"rights": body.rights, "rights_note": (body.rights_note or "").strip() or None}
     from src.services import cm_references
     drawer = cm_references.drawer_of(tenant)
@@ -2834,21 +2831,8 @@ async def add_targets(post_id: int, body: TargetsAddIn, request: Request, db: As
     Jeton de service (routine) : une plateforme qu'une personne a retirée du planning (`removed_at`) est aussi
     ignorée (`status: "REMOVED"`) : ce qu'une personne supprime ne revient pas."""
     post, tenant = await _get_post(db, user, post_id, lock=True)
-    cm_access.require(tenant, "edit")
-    skip_removed = _bearer(request) is not None
-    existing = (await db.execute(select(CmTarget).where(CmTarget.post_id == post.id))).scalars().all()
-    _, wanted, _ = cm_posts._split_wanted(tenant, existing, body.targets, skip_removed)
-    accounts = []
-    for t in wanted:
-        account_id = t.account_id
-        if account_id is None:
-            try:
-                account_id = await _account_by_slug(db, tenant, t.platform, t.account)
-            except HTTPException:
-                continue            # refusée ensuite par cm_posts.add_targets, après ses propres contrôles
-        accounts.append((t.platform, account_id))
-    await cm_quotas.check_post(db, user, tenant.owner_user_id, post.kind or POST_KIND_VIDEO, accounts)
-    added, skipped, visible = await cm_posts.add_targets(db, tenant, post, body.targets, skip_removed=skip_removed)
+    added, skipped, visible = await cm_posts.add_targets(db, tenant, post, body.targets, user=user,
+                                                         skip_removed=_bearer(request) is not None)
     _, names = await _tenant_index(db, tenant)
     return {"added": [_target_out(r, names) for r in added], "skipped": skipped,
             "post": _post_out(post, visible + added, names, user.id)}

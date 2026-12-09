@@ -294,7 +294,7 @@ async def create_video_post(db: AsyncSession, user: User, source: str, *, title:
     with _as(TargetRefused):
         planned = await _plan_targets(db, tenant, targets, title, caption, None, None, size, rights)
     with _as(QuotaReached):
-        await cm_quotas.check(db, user, tenant.owner_user_id, POST_KIND_VIDEO,
+        await cm_quotas.check(db, tenant.owner_user_id, POST_KIND_VIDEO,
                               [(t.platform, t.account_id) for t, _, _ in planned])
     owner_id = tenant.owner_user_id                                    # le Drive est celui du propriétaire du tiroir
     owner = await db.get(User, owner_id) if owner_id and owner_id != user.id else None

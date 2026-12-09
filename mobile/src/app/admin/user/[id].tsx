@@ -178,7 +178,6 @@ function Quotas({ p, onSaved }: { p: AdminProfile; onSaved: (p: AdminProfile) =>
         <Label>{t('Comptes et quotas')}</Label>
         <Txt size={12} muted>{t('Par compte connecté, sur 24 h glissantes. Champ vide = règle globale (vue Quotas).')}</Txt>
       </View>
-      {p.quota_exempt ? <Msg>{t('Sans quota : les règles ne s’appliquent pas à cette personne.')}</Msg> : null}
       {!p.accounts.length ? <Txt small muted>{t('Aucun compte connecté.')}</Txt> : null}
       {p.accounts.map(a => (
         <AccountQuotas key={`${a.platform}${a.id}`} a={a} draft={draft} onChange={(k, v) => { setOk(false); setDraft({ ...draft, [k]: v }) }} />

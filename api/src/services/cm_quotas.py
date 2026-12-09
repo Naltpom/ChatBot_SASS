@@ -1,17 +1,17 @@
 """Ce qu'une personne peut publier : natures ouvertes (services/cm_features.py, clés `kind_*`) et quotas par compte.
 
-- Nature : contrôlée sur la personne qui publie ; fermée, POST /posts et l'ajout de cibles rendent 403
-  `feature_off`. La vidéo n'est jamais fermée.
+- Nature : contrôlée sur la personne qui publie, à chaque création (`cm_post_ready.plan`) et à chaque ajout de
+  cibles (`cm_posts.add_targets`) ; fermée : 403 `feature_off`. La vidéo n'est jamais fermée.
 - Quota (`CmQuota`) : nombre de publications par 24 h glissantes sur chaque compte cible, pour une plateforme et une
-  nature (`'*'` : toutes). Les règles visées sont celles du propriétaire de l'espace des comptes, puis les règles
-  globales (`user_id` vide), sauf si la personne qui publie ou le propriétaire est superadmin, admin de cm ou compte
-  de routine : les routines publient pour tous les comptes et ne doivent pas tomber sous une limite pensée pour les
-  inscrits. Une règle personnelle s'applique à tout le monde.
-- Parmi les règles qui visent une cible, la plus précise gagne : règle personnelle avant règle globale, puis le
-  plus de champs précis, puis la plateforme précise avant la nature précise. Sans règle : pas de limite.
-- Compte : cibles non annulées créées sur ce compte depuis 24 h, de cette nature si la règle en vise une.
-  Dépassé : 429 `quota_reached`.
-- Administration : `usage` donne, pour un compte et une nature, la règle effective, sa source et le nombre compté,
+  nature (`'*'` : toutes). Les quotas tiennent les limites des API des réseaux : les règles globales (`user_id`
+  vide) visent tout le monde, superadmins, admins de cm et routines compris. Une règle personnelle, posée sur le
+  propriétaire de l'espace des comptes, ne peut que baisser la limite.
+- Règles qui visent une cible : la plus précise des règles personnelles et la plus précise des règles globales (le
+  plus de champs précis, puis la plateforme précise avant la nature précise). Les deux s'appliquent : la limite
+  effective est la plus petite (`pick`, à égalité la globale). Sans règle : pas de limite.
+- Compte : cibles non annulées créées sur ce compte depuis 24 h, de la nature de la règle si elle en vise une.
+  Une règle dépassée : 429 `quota_reached`.
+- Administration : `usage` donne, pour un compte et une nature, la limite effective, sa source et le nombre compté,
   à partir des règles du propriétaire (`owner_rules`) et des comptes relevés en une requête (`used_by_account`).
   `set_rules` écrit les règles d'une personne ou les règles globales.
 """
@@ -21,36 +21,43 @@ from datetime import timedelta
 from typing import Iterable, Mapping, Optional, Sequence
 
 from fastapi import HTTPException, status
-from sqlalchemy import func, or_, select, tuple_
+from sqlalchemy import delete, func, or_, select, text, tuple_
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.time import utcnow
 from src.models.cm import T_CANCELLED, CmPost, CmTarget
 from src.models.cm_admin import CmQuota
-from src.models.user import User, UserApp
 from src.services import cm_features
-from src.services import memberships
 from src.services import platforms
 
 ALL = "*"
 WINDOW = timedelta(hours=24)
 
 
-def pick(rules: Sequence[CmQuota], platform: str, kind: str) -> Optional[CmQuota]:
-    """Règle la plus précise qui vise (`platform`, `kind`), ou None."""
+def _precision(r: CmQuota) -> tuple[int, bool]:
+    return (r.platform != ALL) + (r.kind != ALL), r.platform != ALL
+
+
+def applying(rules: Sequence[CmQuota], platform: str, kind: str) -> list[CmQuota]:
+    """La plus précise des règles personnelles et la plus précise des règles globales qui visent (`platform`,
+    `kind`) : zéro, une ou deux règles, toutes à respecter."""
     matching = [r for r in rules if r.platform in (platform, ALL) and r.kind in (kind, ALL)]
-    if not matching:
+    out = []
+    for personal in (True, False):
+        group = [r for r in matching if (r.user_id is not None) == personal]
+        if group:
+            out.append(max(group, key=_precision))
+    return out
+
+
+def pick(rules: Sequence[CmQuota], platform: str, kind: str) -> Optional[CmQuota]:
+    """Règle qui donne la limite effective de (`platform`, `kind`) : la plus petite de `applying`, la globale à
+    égalité ; None sans règle."""
+    found = applying(rules, platform, kind)
+    if not found:
         return None
-    return max(matching, key=lambda r: (r.user_id is not None, (r.platform != ALL) + (r.kind != ALL),
-                                        r.platform != ALL))
-
-
-async def _exempt(db: AsyncSession, user) -> bool:
-    if user is None:
-        return False
-    if bool(getattr(user, "is_superadmin", False)) or await memberships.is_admin_db(db, user, "cm"):
-        return True
-    return memberships.is_service(user, "cm")
+    return min(found, key=lambda r: (r.max_posts, r.user_id is not None))
 
 
 async def require_kind(db: AsyncSession, user, kind: str) -> None:
@@ -61,56 +68,50 @@ async def require_kind(db: AsyncSession, user, kind: str) -> None:
             "message": "Cette nature de publication n'est pas ouverte pour votre compte."})
 
 
-async def rules_for(db: AsyncSession, user, owner_id: Optional[int]) -> list[CmQuota]:
-    owner = user if owner_id is None or owner_id == getattr(user, "id", None) else await db.get(User, owner_id)
-    with_global = not (await _exempt(db, user) or (owner is not user and await _exempt(db, owner)))
-    conds = []
-    if owner_id is not None:
-        conds.append(CmQuota.user_id == owner_id)
-    if with_global:
-        conds.append(CmQuota.user_id.is_(None))
-    if not conds:
-        return []
-    return list((await db.execute(select(CmQuota).where(or_(*conds)))).scalars())
+async def rules_for(db: AsyncSession, owner_id: Optional[int]) -> list[CmQuota]:
+    """Règles du propriétaire `owner_id` et règles globales, en une requête."""
+    aimed = CmQuota.user_id.is_(None) if owner_id is None else or_(CmQuota.user_id == owner_id,
+                                                                   CmQuota.user_id.is_(None))
+    return list((await db.execute(select(CmQuota).where(aimed))).scalars())
 
 
 def _counted():
     return (CmTarget.status != T_CANCELLED, CmTarget.created_at >= utcnow() - WINDOW)
 
 
-async def _used(db: AsyncSession, platform: str, account_id: int, kind: str) -> int:
-    stmt = (select(func.count()).select_from(CmTarget).join(CmPost, CmPost.id == CmTarget.post_id).where(
-        CmTarget.platform == platform, CmTarget.account_id == account_id, *_counted()))
-    if kind != ALL:
-        stmt = stmt.where(CmPost.kind == kind)
-    return (await db.execute(stmt)).scalar() or 0
+def _used(by_kind: Mapping[str, int], rule: CmQuota) -> int:
+    return sum(by_kind.values()) if rule.kind == ALL else int(by_kind.get(rule.kind, 0))
 
 
-async def check(db: AsyncSession, user, owner_id: Optional[int], kind: str,
-                targets: Iterable[tuple[str, int]]) -> None:
-    """429 `quota_reached` si une cible (`platform`, `account_id`) dépasse la règle qui la vise."""
+async def check(db: AsyncSession, owner_id: Optional[int], kind: str, targets: Iterable[tuple[str, int]]) -> None:
+    """429 `quota_reached` si une cible (`platform`, `account_id`) dépasse une des règles qui la visent."""
     targets = list(targets)
     if not targets:
         return
-    rules = await rules_for(db, user, owner_id)
+    rules = await rules_for(db, owner_id)
     if not rules:
         return
-    for platform, account_id in targets:
-        rule = pick(rules, platform, kind)
-        if rule is None:
-            continue
-        if await _used(db, platform, account_id, rule.kind) >= rule.max_posts:
-            raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, {
-                "code": "quota_reached", "platform": platform, "kind": kind, "limit": rule.max_posts,
-                "message": f"Limite de {rule.max_posts} publications par 24 h atteinte sur ce compte "
-                           f"({platform}, {'toutes natures' if rule.kind == ALL else kind}). Réessayez plus tard."})
+    aimed = [(platform, account_id, found) for platform, account_id in targets
+             if (found := applying(rules, platform, kind))]
+    if not aimed:
+        return
+    counts = await used_by_account(db, [(p, a) for p, a, _ in aimed])
+    for platform, account_id, found in aimed:
+        by_kind = counts.get((platform, account_id), {})
+        for rule in sorted(found, key=lambda r: r.max_posts):
+            if _used(by_kind, rule) >= rule.max_posts:
+                raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, {
+                    "code": "quota_reached", "platform": platform, "kind": kind, "limit": rule.max_posts,
+                    "message": f"Limite de {rule.max_posts} publications par 24 h atteinte sur ce compte "
+                               f"({platform}, {'toutes natures' if rule.kind == ALL else kind}). "
+                               "Réessayez plus tard."})
 
 
 async def check_post(db: AsyncSession, user, owner_id: Optional[int], kind: str,
                      targets: Iterable[tuple[str, int]]) -> None:
     """Nature ouverte pour `user`, puis quotas des cibles."""
     await require_kind(db, user, kind)
-    await check(db, user, owner_id, kind, targets)
+    await check(db, owner_id, kind, targets)
 
 
 # --------------------------------------------------------------------------
@@ -121,28 +122,14 @@ class RuleError(ValueError):
     pass
 
 
-def exempt_filter():
-    """Condition SQL sur `users` : personnes que les règles globales ne visent pas (même règle que `_exempt`)."""
-    service = select(UserApp.user_id).where(UserApp.app == "cm", UserApp.role == memberships.SERVICE,
-                                            UserApp.status == memberships.ACTIVE)
-    return or_(User.is_superadmin.is_(True), memberships.admin_filter("cm"), User.id.in_(service))
-
-
-async def exempt_ids(db: AsyncSession, user_ids: Iterable[int]) -> set[int]:
-    ids = list({int(i) for i in user_ids if i is not None})
-    if not ids:
-        return set()
-    return set((await db.execute(select(User.id).where(User.id.in_(ids), exempt_filter()))).scalars())
-
-
 async def all_rules(db: AsyncSession) -> list[CmQuota]:
     return list((await db.execute(select(CmQuota).order_by(CmQuota.user_id.nulls_first(), CmQuota.platform,
                                                            CmQuota.kind))).scalars())
 
 
-def owner_rules(rules: Sequence[CmQuota], owner_id: Optional[int], exempt: bool) -> list[CmQuota]:
-    """Règles qui visent les comptes de `owner_id` quand une personne ordinaire publie pour eux."""
-    return [r for r in rules if (r.user_id is not None and r.user_id == owner_id) or (r.user_id is None and not exempt)]
+def owner_rules(rules: Sequence[CmQuota], owner_id: Optional[int]) -> list[CmQuota]:
+    """Règles qui visent les comptes de `owner_id` : les siennes et les globales."""
+    return [r for r in rules if r.user_id is None or r.user_id == owner_id]
 
 
 async def used_by_account(db: AsyncSession, accounts: Optional[Iterable[tuple[str, int]]] = None
@@ -163,11 +150,12 @@ async def used_by_account(db: AsyncSession, accounts: Optional[Iterable[tuple[st
 
 
 def usage(rules: Sequence[CmQuota], platform: str, kind: str, counts: Mapping[str, int]) -> dict:
-    """Quota d'un compte pour une nature : `used` = ce que la règle compte (toutes natures si elle vise `*`),
-    `used_kind` = cette nature seule, `limit` null = sans limite, 0 = bloqué."""
+    """Quota d'un compte pour une nature : `limit` = limite effective (la plus petite de la règle personnelle et de
+    la règle globale, `source` dit laquelle), null = sans limite, 0 = bloqué ; `used` = ce que cette règle compte
+    (toutes natures si elle vise `*`), `used_kind` = cette nature seule."""
     rule = pick(rules, platform, kind)
     used_kind = int(counts.get(kind, 0))
-    used = sum(counts.values()) if rule is not None and rule.kind == ALL else used_kind
+    used = used_kind if rule is None else _used(counts, rule)
     limit = None if rule is None else rule.max_posts
     personal = next((r.max_posts for r in rules if r.user_id is not None and r.platform == platform
                      and r.kind == kind), None)
@@ -201,15 +189,16 @@ async def set_rules(db: AsyncSession, user_id: Optional[int], items: Iterable[tu
         if max_posts is not None and max_posts < 0:
             raise RuleError("Le nombre de publications ne peut pas être négatif.")
     owner = CmQuota.user_id.is_(None) if user_id is None else CmQuota.user_id == user_id
+    # Upsert sur l'index unique partiel : deux enregistrements simultanés de la même règle ne lèvent pas d'erreur.
+    keys, where = (["platform", "kind"], text("user_id IS NULL")) if user_id is None else \
+        (["user_id", "platform", "kind"], text("user_id IS NOT NULL"))
     for platform, kind, max_posts in items:
-        row = (await db.execute(select(CmQuota).where(owner, CmQuota.platform == platform,
-                                                      CmQuota.kind == kind))).scalar_one_or_none()
         if max_posts is None:
-            if row is not None:
-                await db.delete(row)
-        elif row is None:
-            db.add(CmQuota(user_id=user_id, platform=platform, kind=kind, max_posts=max_posts, set_by_id=by_id,
-                           updated_at=utcnow()))
-        else:
-            row.max_posts, row.set_by_id, row.updated_at = max_posts, by_id, utcnow()
+            await db.execute(delete(CmQuota).where(owner, CmQuota.platform == platform, CmQuota.kind == kind))
+            continue
+        now = utcnow()
+        await db.execute(pg_insert(CmQuota).values(
+            user_id=user_id, platform=platform, kind=kind, max_posts=max_posts, set_by_id=by_id, updated_at=now,
+        ).on_conflict_do_update(index_elements=keys, index_where=where,
+                                set_={"max_posts": max_posts, "set_by_id": by_id, "updated_at": now}))
     await db.commit()

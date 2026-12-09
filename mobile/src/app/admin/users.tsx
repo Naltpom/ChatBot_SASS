@@ -284,7 +284,7 @@ function AccountCard({ a, onOwner }: { a: QuotaAccount; onOwner: (id: number) =>
             </Pressable>
           ) : null}
         </View>
-        {a.exempt ? <Pill tone="purple">{t('Sans quota')}</Pill> : a.personal_rules ? <Pill tone="info">{t('Règle personnelle')}</Pill> : null}
+        {a.personal_rules ? <Pill tone="info">{t('Règle personnelle')}</Pill> : null}
       </Row>
       <Row wrap gap={6}>{a.kinds.map(k => <QuotaChip key={k.kind} usage={k} />)}</Row>
     </Card>
@@ -314,7 +314,7 @@ function GlobalRules({ settings, onClose, onSaved }: { settings: AdminQuotas; on
         <Button flex kind="primary" title={t('Enregistrer')} onPress={save} disabled={!changes.rules.length && !changes.invalid.length} />
       </Row>
     }>
-      <Txt small muted>{t('Par compte et par 24 h. Vide = sans limite · pas pour les superadmins · une règle personnelle passe avant (profil).')}</Txt>
+      <Txt small muted>{t('Par compte et par 24 h. Vide = sans limite · s’applique à tout le monde · une règle personnelle ne peut que baisser la limite.')}</Txt>
       <Card style={{ gap: 4 }}>
         <Txt size={12} muted>{t('cm : {n} publications / 24 h par espace', { n: settings.cm_daily_posts.max })}</Txt>
         {limits.map(l => <Txt key={l} size={12} muted>{l}</Txt>)}

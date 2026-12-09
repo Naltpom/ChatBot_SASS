@@ -1,7 +1,8 @@
 """Natures de publication ouvertes par personne et quotas par compte (services/cm_quotas.py) : catalogue des
 fonctionnalités par app et par nature, `post_kinds` de GET /config, 403 `feature_off` et 429 `quota_reached` sur
-POST /posts et POST /posts/{id}/targets, règle la plus précise, règles globales sans effet sur un superadmin. Vraie
-base jetable pour les routes ; Meta et TikTok simulés."""
+POST /posts, POST /posts/{id}/targets et les blocs de Chain, limite effective la plus petite de la règle personnelle
+et de la règle globale, règles globales et réglages « pour tous » appliqués aux superadmins. Vraie base jetable pour
+les routes ; Meta et TikTok simulés."""
 from datetime import timedelta
 
 import pytest
@@ -10,12 +11,18 @@ from sqlalchemy import update as sa_update
 from src.services.crypto import encrypt_secret
 from src.core.time import utcnow
 from src.main import app  # noqa: F401  (briques de Chain enregistrées)
-from src.models.cm import KIND_PLATFORMS, POST_KIND_VIDEO, POST_KINDS, POST_READY, CmPost, InstagramAccount
+from src.models.cm import (
+    KIND_PLATFORMS, POST_CANCELLED, POST_KIND_VIDEO, POST_KINDS, POST_READY, CmPost, InstagramAccount,
+)
 from src.models.cm_admin import CmQuota
 from src.routers import cm as cm_router
 from src.services import cm_features, cm_quotas
 from src.services import instagram_service as ig
 
+from src.services.cm_bricks import Reason as R
+from test_cm_chain_publish import _Space
+from test_cm_chain_publish import _run as _chain_run
+from test_cm_chain_publish import env  # noqa: F401  (fixture)
 from test_cm import _ig_api, _ig_target, _tt_target, cmenv, meta  # noqa: F401  (fixtures)
 from test_tiktok import Client, _user, tiktok  # noqa: F401  (fixture)
 from test_tiktok import _account as _tt_account
@@ -54,7 +61,7 @@ def test_closed_kind_is_an_empty_list_not_a_missing_key():
     assert set(everything["story"]) <= set(KIND_PLATFORMS["story"])
 
 
-def test_most_precise_rule_wins():
+def test_most_precise_rule_of_each_source_then_the_smallest_limit():
     glob_all, glob_ig = _rule("*", "*", 9), _rule("instagram", "*", 5)
     glob_story, glob_ig_story = _rule("*", "story", 4), _rule("instagram", "story", 3)
     mine = _rule("*", "*", 7, user_id=1)
@@ -62,7 +69,17 @@ def test_most_precise_rule_wins():
     assert cm_quotas.pick([glob_all, glob_ig, glob_story, glob_ig_story], "instagram", "story") is glob_ig_story
     assert cm_quotas.pick([glob_all, glob_ig, glob_story], "instagram", "story") is glob_ig
     assert cm_quotas.pick([glob_all, glob_story], "instagram", "story") is glob_story
-    assert cm_quotas.pick([glob_all, glob_ig_story, mine], "instagram", "story") is mine
+    assert cm_quotas.pick([glob_all, glob_ig_story, mine], "instagram", "story") is glob_ig_story
+    assert cm_quotas.applying([glob_all, glob_ig_story, mine], "instagram", "story") == [mine, glob_ig_story]
+    glob5, mine10, mine2 = _rule("instagram", "*", 5), _rule("instagram", "story", 10, 1), _rule("*", "*", 2, 1)
+    assert cm_quotas.pick([glob5, mine10], "instagram", "story") is glob5
+    assert cm_quotas.pick([glob5, mine2], "instagram", "story") is mine2
+    assert cm_quotas.pick([glob5, _rule("*", "*", 5, 1)], "instagram", "story") is glob5
+    counts = {"story": 3, "image": 1}
+    assert cm_quotas.usage([glob5, mine10], "instagram", "story", counts) == {
+        "kind": "story", "used": 4, "used_kind": 3, "limit": 5, "source": "global",
+        "rule": {"platform": "instagram", "kind": "*"}, "personal": 10, "ratio": 0.8}
+    assert cm_quotas.usage([glob5, mine2], "instagram", "story", counts)["source"] == "personal"
     assert cm_quotas.pick([glob_ig_story], "instagram", "image") is None
     assert cm_quotas.pick([glob_ig_story], "facebook", "story") is None
 
@@ -122,6 +139,30 @@ async def test_closed_kind_is_hidden_and_refused(pg_session, cmenv, meta):
         assert (await _post(db, c.as_(anna), "video", [_ig_target(acc.id)])).status_code == 200
         assert (await c.as_(boss).get("/api/cm/config")).json()["post_kinds"] == routine
 
+        await cm_features.set_default(db, "kind_story", False, None)
+        assert (await c.as_(boss).get("/api/cm/config")).json()["post_kinds"]["story"] == []
+        r = await _post(db, c.as_(boss), "story", [_story(acc.id)])
+        assert r.status_code == 403 and r.json()["detail"]["code"] == "feature_off"
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_add_targets_own_refusals_come_before_kind_and_quota(pg_session, cmenv, meta):
+    db = pg_session
+    anna = await _user(db, "anna@t.dev")
+    acc, other = await _ig_api(db, anna), await _ig_other(db, anna)
+    await db.commit()
+    async with Client(db) as c:
+        h = c.as_(anna)
+        post_id = (await _post(db, h, "image", [_story(acc.id)])).json()["post_id"]
+        await db.execute(sa_update(CmPost).where(CmPost.id == post_id).values(status=POST_CANCELLED))
+        await db.commit()
+        await cm_features.set_user(db, anna.id, "kind_image", False)
+        db.add(_rule("*", "*", 0))
+        await db.commit()
+        r = await h.post(f"/api/cm/posts/{post_id}/targets", json={"targets": [_story(other.id)]})
+        assert r.status_code == 409, r.text
+
 
 @pytest.mark.real_db
 @pytest.mark.asyncio
@@ -154,7 +195,7 @@ async def test_personal_quota_per_account_and_kind(pg_session, cmenv, meta, tikt
 
 @pytest.mark.real_db
 @pytest.mark.asyncio
-async def test_global_quota_spares_superadmins_but_not_their_own_rule(pg_session, cmenv, meta):
+async def test_global_quota_applies_to_superadmins_and_a_personal_rule_only_lowers_it(pg_session, cmenv, meta):
     db = pg_session
     anna = await _user(db, "anna@t.dev")
     boss = await _user(db, "boss@t.dev", is_superadmin=True)
@@ -164,9 +205,39 @@ async def test_global_quota_spares_superadmins_but_not_their_own_rule(pg_session
     async with Client(db) as c:
         assert (await _post(db, c.as_(anna), "story", [_story(acc_a.id)])).status_code == 200
         assert (await _post(db, c.as_(anna), "story", [_story(acc_a.id)])).status_code == 429
-        for _ in range(2):
-            assert (await _post(db, c.as_(boss), "story", [_story(acc_b.id)])).status_code == 200
-        db.add(_rule("*", "*", 2, user_id=boss.id))
+        assert (await _post(db, c.as_(boss), "story", [_story(acc_b.id)])).status_code == 200
+        db.add(_rule("*", "*", 10, user_id=boss.id))
         await db.commit()
         r = await _post(db, c.as_(boss), "story", [_story(acc_b.id)])
-        assert r.status_code == 429 and r.json()["detail"]["limit"] == 2
+        assert r.status_code == 429 and r.json()["detail"]["limit"] == 1
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_set_rules_writes_one_row_per_rule(pg_session):
+    db = pg_session
+    anna = await _user(db, "anna@t.dev")
+    await db.commit()
+    for n in (3, 4):
+        await cm_quotas.set_rules(db, anna.id, [("instagram", "story", n)], None)
+        await cm_quotas.set_rules(db, None, [("instagram", "story", n + 10)], None)
+    rows = sorted((r.user_id is None, r.max_posts) for r in await cm_quotas.all_rules(db))
+    assert rows == [(False, 4), (True, 14)]
+    await cm_quotas.set_rules(db, anna.id, [("instagram", "story", None)], None)
+    assert [r.user_id for r in await cm_quotas.all_rules(db)] == [None]
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_chain_blocks_obey_kinds_and_quotas(env):
+    space = await _Space().make(env)
+    await cm_features.set_user(env, space.user.id, "kind_text", False)
+    closed = await _chain_run(space, space.text())
+    assert closed.status == "failed" and "pas ouverte" in closed.reason
+    await cm_features.set_user(env, space.user.id, "kind_text", None)
+    env.add(_rule("threads", "text", 1))
+    await env.commit()
+    assert (await _chain_run(space, space.text())).status == "ok"
+    full = await _chain_run(space, space.text())
+    assert (full.status, full.reason) == ("skipped", R.QUOTA)
+    assert full.output["message"].startswith("Limite de 1 publications")
