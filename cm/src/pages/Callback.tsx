@@ -17,7 +17,7 @@ import { FacebookPagePicker, RefusedPages, type FacebookConnected } from '../com
 import { returnedAccount } from './facebook-logic'
 import { reportTesterFailure, requestAccount } from '../api/comptes'
 import { TesterHelp } from '../components/TesterHelp'
-import { askTesterUsername, callbackReport, isTesterPlatform, showTesterHelp, type ConnectFailure } from '../core/meta-testers.ts'
+import { askTesterUsername, callbackReport, isTesterPlatform, testerHelpFor, type ConnectFailure } from '../core/meta-testers.ts'
 import { takeGroupConnect } from '../components/groups-logic'
 import { current, finished, recordFailure, recordReturn } from './reconnect-logic'
 import { loadQueue, saveQueue } from './reconnect-store'
@@ -110,6 +110,7 @@ export default function Callback({ platform }: { platform: Platform }) {
       })
   }, []) // eslint-disable-line react-hooks/exhaustive-deps -- échange du code une seule fois au montage, l'adresse est vidée aussitôt ; platform, err, failure et finish sont lus à ce moment
 
+  const tester = testerHelpFor(platform, failure)
   const retry = async () => {
     try { window.location.assign((await startOAuth(platform, null)).authorize_url) } catch (e) { setErr((e as Error).message) }
   }
@@ -136,10 +137,8 @@ export default function Callback({ platform }: { platform: Platform }) {
                   onClick={() => nav(refused.to, { replace: true, state: { flash: refused.flash } })}>{t('Continuer')}</button>
         </>
       )}
-      {err && <Msg kind="err">{err}</Msg>}
-      {err && isTesterPlatform(platform) && showTesterHelp(platform, failure) && (
-        <TesterHelp platform={platform} askUsername={askTesterUsername(platform, failure)} onRetry={retry} />
-      )}
+      {err && !tester && <Msg kind="err">{err}</Msg>}
+      {err && tester && <TesterHelp platform={tester} askUsername={askTesterUsername(tester, failure)} onRetry={retry} />}
       {claim && (
         <div className="card col" style={{ gap: 12 }}>
           <h2>{t('Ce compte est géré par quelqu’un d’autre')}</h2>

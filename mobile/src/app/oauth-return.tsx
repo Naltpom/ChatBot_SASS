@@ -18,7 +18,7 @@ import { current, finished, recordFailure, recordReturn } from '../features/acco
 import { loadQueue, saveQueue } from '../features/accounts/reconnect-store'
 import { compteConnecte, connexionEchec } from '../lib/analytics'
 import { callbackPage } from '../lib/oauth-return-logic'
-import { askTesterUsername, callbackReport, isTesterPlatform, showTesterHelp, type ConnectFailure } from '../core/meta-testers.ts'
+import { askTesterUsername, callbackReport, isTesterPlatform, testerHelpFor, type ConnectFailure } from '../core/meta-testers.ts'
 import { TesterHelp } from '../features/accounts/tester-help'
 
 type P = Platform | 'drive'
@@ -108,9 +108,10 @@ export default function OAuthReturn() {
     catch (e) { setErr((e as Error).message); setClaim(null) }
   }
 
+  const tester = testerHelpFor(p, failure)
   const retry = async () => {
-    if (p === 'drive') return
-    try { await openAuthorize((await startOAuth(p, null)).authorize_url) } catch (e) { setErr((e as Error).message) }
+    if (!tester) return
+    try { await openAuthorize((await startOAuth(tester, null)).authorize_url) } catch (e) { setErr((e as Error).message) }
   }
 
   return (
@@ -120,9 +121,8 @@ export default function OAuthReturn() {
         {!shownErr && !done ? <Row><ActivityIndicator /><Txt muted>{t('Connexion du compte…')}</Txt></Row> : null}
       </View>
       {done ? <Msg kind="ok">{queued || (p === 'drive' ? t('Google Drive connecté.') : t('Compte {plateforme} connecté.', { plateforme: LABEL(p) }))}</Msg> : null}
-      {shownErr ? <Msg kind="err">{shownErr}</Msg> : null}
-      {shownErr && isTesterPlatform(p) && showTesterHelp(p, failure)
-        ? <TesterHelp platform={p} askUsername={askTesterUsername(p, failure)} onRetry={retry} /> : null}
+      {shownErr && !tester ? <Msg kind="err">{shownErr}</Msg> : null}
+      {shownErr && tester ? <TesterHelp platform={tester} askUsername={askTesterUsername(tester, failure)} onRetry={retry} /> : null}
       {asked ? <Msg kind="ok">{asked}</Msg> : null}
       {claim ? (
         <View style={{ gap: space.sm }}>

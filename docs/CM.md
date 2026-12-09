@@ -376,7 +376,8 @@ unique, un compte dans UN espace, ligne déconnectée réactivée à la reconnex
   invité comme testeur ; un avis par personne et par plateforme sur 24 h (les autres refus de Meta pendant la
   connexion aussi). Compte pas testeur (tant que `INSTAGRAM_APP_REVIEWED` / `THREADS_APP_REVIEWED` est faux) : 400
   avec le détail `{code: "meta_tester", message, platform, username_known}`. L'écran d'erreur (site : page
-  `/{plateforme}/callback` ; app : retour d'autorisation) montre les étapes, un bouton vers la page d'invitation
+  `/{plateforme}/callback`, y compris pendant un parcours d'inscription ; app : retour d'autorisation) remplace le
+  texte de l'erreur par les étapes, un bouton vers la page d'invitation
   (Instagram : `https://www.instagram.com/accounts/manage_access/`, onglet « Invitations de testeur » ; Threads :
   `https://www.threads.com/settings/account`, « Autorisations du site web → Invitations » ; dans l'app par
   `Linking.openURL`, l'app Instagram ou Threads la prend si elle est installée) et « J'ai accepté, réessayer ». Une

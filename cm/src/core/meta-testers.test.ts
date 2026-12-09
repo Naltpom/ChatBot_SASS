@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   META_TESTER_CODE, TESTER_INVITE_URL, askTesterUsername, callbackReport, cleanTesterUsername, isTesterPlatform,
-  showTesterHelp, testerFailurePath,
+  showTesterHelp, testerFailurePath, testerHelpFor,
 } from './meta-testers.ts'
 
 test('pages d’invitation', () => {
@@ -21,6 +21,14 @@ test('aide testeur : refus de Meta vu par l’API ou erreur au retour', () => {
   assert.equal(showTesterHelp('instagram', { apiCode: 'account_taken' }), false)
   assert.equal(showTesterHelp('instagram', {}), false)
   assert.equal(showTesterHelp('tiktok', { apiCode: META_TESTER_CODE, callbackError: 'x' }), false)
+})
+
+test('plateforme de l’aide à montrer à la place du texte d’erreur', () => {
+  assert.equal(testerHelpFor('threads', { apiCode: META_TESTER_CODE }), 'threads')
+  assert.equal(testerHelpFor('instagram', { callbackError: 'server_error' }), 'instagram')
+  assert.equal(testerHelpFor('instagram', { callbackError: 'access_denied' }), null)
+  assert.equal(testerHelpFor('instagram', { apiCode: 'account_taken' }), null)
+  assert.equal(testerHelpFor('drive', { callbackError: 'x' }), null)
 })
 
 test('champ pseudo : seulement si l’API ne le connaît pas', () => {

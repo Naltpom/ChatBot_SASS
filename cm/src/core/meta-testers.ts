@@ -52,6 +52,11 @@ export function showTesterHelp(platform: string, f: ConnectFailure): boolean {
   return !!f.callbackError && !denied(f)
 }
 
+/** Plateforme de l'aide testeur à montrer, ou null. L'aide remplace alors le texte de l'erreur, qui en répète les
+ *  étapes. */
+export const testerHelpFor = (platform: string, f: ConnectFailure): TesterPlatform | null =>
+  isTesterPlatform(platform) && showTesterHelp(platform, f) ? platform : null
+
 /** Champ « Votre pseudo » : seulement avec l'aide testeur, et quand l'API ne connaît pas déjà le pseudo. */
 export const askTesterUsername = (platform: string, f: ConnectFailure): boolean =>
   showTesterHelp(platform, f) && !f.usernameKnown

@@ -1,10 +1,14 @@
 // Pièces communes des parcours d'inscription cachés (cm/src/parcours.ts) : pages en noindex, cadre (même mise en
 // page que l'inscription), retour des connexions TikTok / YouTube / Instagram / Threads / Facebook / Google Drive
-// pendant un parcours provisoire (Facebook : choix des Pages avant de revenir au parcours).
+// pendant un parcours provisoire (Facebook : choix des Pages avant de revenir au parcours ; Instagram ou Threads refusé
+// pendant la phase de test de Meta : aide pour accepter l'invitation de testeur, TesterHelp).
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { exchangeDriveOAuth, exchangeFacebook, exchangeOAuth, PLATFORM_LABEL, type FacebookPageChoice, type FacebookRefused, type Platform } from '../../api'
+import { ApiError, exchangeDriveOAuth, exchangeFacebook, exchangeOAuth, PLATFORM_LABEL, startOAuth, type FacebookPageChoice, type FacebookRefused, type Platform } from '../../api'
+import { reportTesterFailure } from '../../api/comptes'
 import { FacebookPagePicker, RefusedPages } from '../../components/FacebookPagePicker'
+import { TesterHelp } from '../../components/TesterHelp'
+import { askTesterUsername, callbackReport, isTesterPlatform, testerHelpFor, type ConnectFailure } from '../../core/meta-testers.ts'
 import { getJourney } from '../../api/parcours'
 import { Brand, Loading, Msg } from '../../components/ui'
 import { JOURNEY_PATHS, type Journey } from '../../parcours'
@@ -60,6 +64,10 @@ export function JourneyCallback({ platform, journey }: { platform: Platform | 'd
       ? t('Vous avez refusé l’accès : rien n’a été connecté.')
       : t('Connexion interrompue ({reason}).', { reason: p.get('error_description') || p.get('error') || t('réponse incomplète') })
   })
+  const [failure, setFailure] = useState<ConnectFailure>(() => {
+    const p = new URLSearchParams(window.location.search)
+    return { callbackError: p.get('error'), callbackErrorCode: p.get('error_code') }
+  })
   const [picker, setPicker] = useState<{ selection: string; pages: FacebookPageChoice[]; missing: string[] } | null>(null)
   const [refused, setRefused] = useState<FacebookRefused[] | null>(null)
   const once = useRef(false)
@@ -70,7 +78,11 @@ export function JourneyCallback({ platform, journey }: { platform: Platform | 'd
     const p = new URLSearchParams(window.location.search)
     window.history.replaceState(null, '', window.location.pathname)
     const code = p.get('code'), state = p.get('state')
-    if (err || !code || !state) return
+    if (err || !code || !state) {
+      const report = callbackReport(platform, failure)
+      if (report && isTesterPlatform(platform)) reportTesterFailure(platform, { error: report }).catch(() => {})
+      return
+    }
     const done = async () => {
       if (platform === 'drive') {
         await exchangeDriveOAuth(code, state)
@@ -86,8 +98,17 @@ export function JourneyCallback({ platform, journey }: { platform: Platform | 'd
       }
       nav(back, { replace: true })
     }
-    done().catch(e => setErr((e as Error).message))
-  }, []) // eslint-disable-line react-hooks/exhaustive-deps -- échange du code une seule fois au montage, l'adresse est vidée aussitôt ; back, err, journey, platform et nav sont lus à ce moment
+    done().catch(e => {
+      const ae = e as ApiError
+      setErr(ae.message)
+      if (ae.data?.code) setFailure({ apiCode: ae.data.code, usernameKnown: ae.data.username_known === true })
+    })
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps -- échange du code une seule fois au montage, l'adresse est vidée aussitôt ; back, err, failure, journey, platform et nav sont lus à ce moment
+  const tester = testerHelpFor(platform, failure)
+  const retry = async () => {
+    if (!tester) return
+    try { window.location.assign((await startOAuth(tester, null)).authorize_url) } catch (e) { setErr((e as Error).message) }
+  }
   const label = platform === 'drive' ? 'Google Drive' : CM_PLATFORMS[platform].connectName?.() ?? PLATFORM_LABEL[platform]
   return (
     <JourneyFrame>
@@ -98,7 +119,8 @@ export function JourneyCallback({ platform, journey }: { platform: Platform | 'd
                             onDone={r => (r.refused.length ? setRefused(r.refused) : nav(back, { replace: true }))} />
       )}
       {refused && <><RefusedPages refused={refused} /><Link to={back} replace className="btn btn-primary btn-block">{t('Revenir à ma publication')}</Link></>}
-      {err && <><Msg kind="err">{err}</Msg><Link to={back} className="btn btn-block">{t('Revenir à ma publication')}</Link></>}
+      {err && tester && <TesterHelp platform={tester} askUsername={askTesterUsername(tester, failure)} onRetry={retry} />}
+      {err && <>{!tester && <Msg kind="err">{err}</Msg>}<Link to={back} className="btn btn-block">{t('Revenir à ma publication')}</Link></>}
     </JourneyFrame>
   )
 }
