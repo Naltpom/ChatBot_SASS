@@ -1,32 +1,28 @@
 // Administration → profil d'une personne : en-tête compact (adhésion, rôle, comptes et stockage), puis quatre onglets
 // gardés montés pour ne pas perdre un brouillon en passant de l'un à l'autre : apps et fonctionnalités
-// (features/admin/UserApps.tsx), réseaux (features/admin/networks.tsx), comptes et quotas, stockage des médias
-// (features/admin/UserStorage.tsx).
+// (features/admin/UserApps.tsx), réseaux et natures (features/admin/networks.tsx), quotas
+// (features/admin/UserQuotas.tsx), stockage des médias (features/admin/UserStorage.tsx).
 // Règles : features/admin/logic.ts et core/admin-profile.ts.
 import { Stack, useLocalSearchParams } from 'expo-router'
 import { useState, type ReactNode } from 'react'
 import { View } from 'react-native'
-import {
-  getAdminUser, getAdminUserNetworks, giveAccessWithEmail, setUserMembership, setUserQuotas,
-  type AdminProfile, type AdminUser, type QuotaAccount,
-} from '../../../lib/api-admin'
+import { getAdminUser, getAdminUserNetworks, giveAccessWithEmail, setUserMembership, type AdminProfile, type AdminUser } from '../../../lib/api-admin'
 import { locale, t } from '../../../lib/i18n'
 import { useSession } from '../../../lib/session'
-import { Avatar, Button, Card, Divider, Field, Label, Msg, PlatformLogo, Row, Screen, Skeleton, Txt } from '../../../ui/kit'
+import { Avatar, Button, Card, Divider, Msg, Row, Screen, Skeleton, Txt } from '../../../ui/kit'
 import { showDialog } from '../../../ui/dialog'
 import { space } from '../../../ui/theme'
-import { PLATFORM_LABEL } from '../../../lib/api'
 import {
-  ROLE_LABEL, STATUS_LABEL, STATUS_TONE, badgesOf, draftKey, kindLabel, memberActions, overridesOf, personalDraft, quotaSource, quotaTone,
-  roleOf, ruleChanges, statusOf, type MemberAction,
+  ROLE_LABEL, STATUS_LABEL, STATUS_TONE, badgesOf, memberActions, overridesOf, profileTabSummary, roleOf, statusOf, type MemberAction,
 } from '../../../features/admin/logic'
-import { Bar, Pill, SwitchRow, TabBar, dayTime, quotaSize, size, useAdminData, useToneColor } from '../../../features/admin/ui'
+import { Pill, SwitchRow, TabBar, dayTime, quotaSize, size, useAdminData } from '../../../features/admin/ui'
 import { adminCall, adminError } from '../../../features/admin/stepup'
 import { UserNetworks } from '../../../features/admin/networks'
 import { UserApps } from '../../../features/admin/UserApps'
+import { UserQuotas } from '../../../features/admin/UserQuotas'
 import { UserStorage, useUserStorage } from '../../../features/admin/UserStorage'
 import { sortAdminNetworks } from '../../../core/network-admin.ts'
-import { PROFILE_TABS, appsExceptionCount, networksOpenCount, type ProfileTab } from '../../../core/admin-profile.ts'
+import { PROFILE_TABS, appsExceptionCount, networksOpenCount, personalRuleCount, type ProfileTab } from '../../../core/admin-profile.ts'
 
 const ACTION: Record<MemberAction, { label: string; message?: string; danger?: boolean; kind: 'primary' | 'secondary' | 'danger' }> = {
   give: { label: 'Donner l’accès', kind: 'primary' },
@@ -38,7 +34,7 @@ const ACTION: Record<MemberAction, { label: string; message?: string; danger?: b
 
 const TAB_LABEL: Record<ProfileTab, string> = { apps: 'Apps', reseaux: 'Réseaux', quotas: 'Quotas', stockage: 'Stockage' }
 const PANEL_LABEL: Record<ProfileTab, string> = {
-  apps: 'Apps et fonctionnalités', reseaux: 'Réseaux et natures', quotas: 'Comptes et quotas', stockage: 'Stockage des médias',
+  apps: 'Apps et fonctionnalités', reseaux: 'Réseaux et natures', quotas: 'Quotas', stockage: 'Stockage des médias',
 }
 
 export default function AdminUserProfile() {
@@ -47,15 +43,23 @@ export default function AdminUserProfile() {
   const { data: p, setData, err, setErr, reload } = useAdminData(() => getAdminUser(uid), [uid])
   const name = p ? p.name || p.email : ''
   const nets = useAdminData(() => getAdminUserNetworks(uid).then(sortAdminNetworks), [uid])
-  const [quotaRev, setQuotaRev] = useState(0)
   const [tab, setTab] = useState<ProfileTab>('apps')
   const [refreshing, setRefreshing] = useState(false)
   const storage = useUserStorage({ id: uid, email: p?.email ?? '' })
-  // Un réglage de réseau change aussi les natures et les règles personnelles des comptes.
-  const reloadNets = async () => { await Promise.all([reload(), nets.reload()]); setQuotaRev(r => r + 1) }
+  // Un réglage de réseau ou de nature change aussi la grille des quotas et l'utilisation des comptes.
+  const reloadNets = async () => { await Promise.all([reload(), nets.reload()]) }
   const refreshAll = async () => {
     setRefreshing(true)
     try { await Promise.all([reload(), nets.reload(), storage.reload()]) } finally { setRefreshing(false) }
+  }
+
+  const summaryOf = (k: ProfileTab) => {
+    if (!p) return null
+    const v = profileTabSummary(k, {
+      exceptions: appsExceptionCount(p.apps), networks: nets.data ? networksOpenCount(nets.data) : null,
+      rules: personalRuleCount(p.quota_rules), percent: storage.percent,
+    })
+    return v ? t(v.text, v.vars) : null
   }
 
   return (
@@ -67,17 +71,17 @@ export default function AdminUserProfile() {
         <>
           <ProfileHeader p={p} usage={usageText(p, storage)} onChange={u => setData({ ...p, ...u, accounts: p.accounts })} onError={setErr} reread={reload} />
           <TabBar label={t('Sections du profil')} value={tab} onChange={setTab}
-            tabs={PROFILE_TABS.map(k => ({ key: k, label: t(TAB_LABEL[k]), summary: tabSummary(k, p, nets.data, storage.percent) }))} />
+            tabs={PROFILE_TABS.map(k => ({ key: k, label: t(TAB_LABEL[k]), summary: summaryOf(k) }))} />
           <Panel tab="apps" current={tab}>
             <UserApps userId={uid} apps={p.apps} onChanged={reload} />
           </Panel>
           <Panel tab="reseaux" current={tab}>
             <NetworksState nets={nets} />
-            {nets.data?.length ? <UserNetworks userId={uid} networks={nets.data} onChanged={reloadNets} /> : null}
+            <UserNetworks userId={uid} apps={p.apps} networks={nets.data} onChanged={reloadNets} />
           </Panel>
           <Panel tab="quotas" current={tab}>
             <NetworksState nets={nets} />
-            <Quotas key={quotaRev} p={p} onSaved={next => { setData(next); nets.reload() }} />
+            <UserQuotas p={p} networks={nets.data} onSaved={next => { setData(next); nets.reload() }} />
           </Panel>
           <Panel tab="stockage" current={tab}>
             <UserStorage p={p} s={storage} />
@@ -94,20 +98,6 @@ function usageText(p: AdminProfile, s: ReturnType<typeof useUserStorage>): strin
   const parts = [n === 1 ? t('1 compte') : t('{n} comptes', { n })]
   if (s.used != null && s.eff) parts.push(t('{used} / {quota}', { used: size(s.used), quota: quotaSize(s.eff.bytes) }))
   return parts.join(' · ')
-}
-
-function tabSummary(tab: ProfileTab, p: AdminProfile, networks: Parameters<typeof networksOpenCount>[0] | null, percent: number | null): string | null {
-  if (tab === 'apps') {
-    const n = appsExceptionCount(p.apps)
-    return n ? (n > 1 ? t('{n} exceptions', { n }) : t('1 exception')) : null
-  }
-  if (tab === 'reseaux') {
-    if (!networks) return null
-    const c = networksOpenCount(networks)
-    return `${c.open} / ${c.total}`
-  }
-  if (tab === 'stockage') return percent == null ? null : t('{percent} %', { percent })
-  return null
 }
 
 /** Panneau d'onglet : caché sans être démonté, il garde ses brouillons. */
@@ -179,76 +169,6 @@ function ProfileHeader({ p, usage, onChange, onError, reread }:
           </Row>
         </>
       ) : p.owner ? <Msg>{t('Propriétaire de la plateforme : rien ne se change ici.')}</Msg> : null}
-    </Card>
-  )
-}
-
-function Quotas({ p, onSaved }: { p: AdminProfile; onSaved: (p: AdminProfile) => void }) {
-  const [before, setBefore] = useState(() => personalDraft(p.accounts))
-  const [draft, setDraft] = useState(before)
-  const [err, setErr] = useState('')
-  const [ok, setOk] = useState(false)
-  const changes = ruleChanges(before, draft)
-  const save = async () => {
-    setErr(''); setOk(false)
-    if (changes.invalid.length) { setErr(t('Un quota est un nombre entier, ou vide pour la règle globale.')); return }
-    try {
-      const next = await adminCall(() => setUserQuotas(p.id, changes.rules))
-      const d = personalDraft(next.accounts)
-      setBefore(d); setDraft(d); setOk(true)
-      onSaved(next)
-    } catch (e) { setErr(adminError(e)) }
-  }
-  return (
-    <>
-      <View style={{ gap: 2, paddingTop: space.sm }}>
-        <Label>{t('Comptes et quotas')}</Label>
-        <Txt size={12} muted>{t('Par compte connecté, sur 24 h glissantes. Champ vide = règle globale (vue Quotas).')}</Txt>
-      </View>
-      {!p.accounts.length ? <Txt small muted>{t('Aucun compte connecté.')}</Txt> : null}
-      {p.accounts.map(a => (
-        <AccountQuotas key={`${a.platform}${a.id}`} a={a} draft={draft} onChange={(k, v) => { setOk(false); setDraft({ ...draft, [k]: v }) }} />
-      ))}
-      {err ? <Msg kind="err">{err}</Msg> : null}
-      {ok ? <Msg kind="ok">{t('Quotas enregistrés.')}</Msg> : null}
-      {p.accounts.length ? (
-        <Button kind="primary" icon="check" title={t('Enregistrer les quotas')} onPress={save} disabled={!changes.rules.length && !changes.invalid.length} />
-      ) : null}
-    </>
-  )
-}
-
-function AccountQuotas({ a, draft, onChange }: { a: QuotaAccount; draft: Record<string, string>; onChange: (key: string, v: string) => void }) {
-  const color = useToneColor()
-  return (
-    <Card>
-      <Row>
-        <PlatformLogo platform={a.platform} size={16} />
-        <Txt bold numberOfLines={1} style={{ flex: 1 }}>{a.name}</Txt>
-        <Txt size={12} muted>{PLATFORM_LABEL[a.platform]}</Txt>
-      </Row>
-      {a.kinds.map(k => {
-        const key = draftKey(a.platform, k.kind)
-        return (
-          <View key={k.kind} style={{ gap: 6, paddingTop: space.sm }}>
-            <Row style={{ justifyContent: 'space-between' }}>
-              <Txt small bold>{t(kindLabel(k.kind))}</Txt>
-              <Txt small muted>
-                {k.limit == null ? t('{used} · sans limite', { used: k.used })
-                  : k.limit === 0 ? t('bloqué') : t('{used} / {limit} sur 24 h', { used: k.used, limit: k.limit })}
-              </Txt>
-            </Row>
-            <Bar value={k.limit ? k.used : k.limit === 0 ? 1 : 0} max={k.limit || 1} color={color(quotaTone(k))} />
-            <Row style={{ justifyContent: 'space-between', alignItems: 'flex-end' }}>
-              <Txt size={12} muted style={{ flex: 1 }}>{t(quotaSource(k))}</Txt>
-              <View style={{ width: 120 }}>
-                <Field label={t('Ma règle')} value={draft[key] ?? ''} placeholder={t('globale')} keyboardType="number-pad" inputMode="numeric"
-                  onChangeText={v => onChange(key, v)} />
-              </View>
-            </Row>
-          </View>
-        )
-      })}
     </Card>
   )
 }
