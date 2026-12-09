@@ -22,6 +22,16 @@ EN = {
     "Action non permise pour cet outil.": "Action not allowed for this tool.",
     "Réponse trop volumineuse : affinez la demande.": "Response too large: narrow down the request.",
     "Réponse illisible.": "Unreadable response.",
+    "Personne inconnue.": "Unknown person.",
+    "Une publication ne vise que des comptes d'un même propriétaire : faites une publication par propriétaire.":
+        "A post can only target accounts of the same owner: make one post per owner.",
+    "Une vidéo se programme depuis la bibliothèque : donnez `asset_id` (content_list_assets).":
+        "A video is scheduled from the library: give `asset_id` (content_list_assets).",
+    "Ce brouillon a déjà été programmé ou écarté.": "This draft has already been scheduled or dismissed.",
+    "Ce brouillon ne vise aucun compte : ouvrez-le pour choisir.":
+        "This draft targets no account: open it to choose.",
+    "Les étiquettes ne sont pas ouvertes aux assistants IA pour votre compte.":
+        "Labels are not open to AI assistants for your account.",
 
     # ---- Pages de consentement
     "Connexion d'un assistant IA": "Connect an AI assistant",

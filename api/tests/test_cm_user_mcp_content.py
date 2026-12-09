@@ -2,7 +2,8 @@
 donnée ; vidéo de la bibliothèque programmée par un invité « Peut publier » sur le compte de son propriétaire (sans
 MCP) ; invité « Lecture seule » refusé avec le message de l'app ; chaque action a le même effet que la route de l'app
 pour la même personne ; nature et réseau fermés au canal mcp refusés par l'outil, acceptés par la session ;
-consentement en lecture seule ; annotations ; tâche de fond de « Publier maintenant » au canal app.
+consentement en lecture seule ; annotations ; tâche de fond de « Publier maintenant » au canal app ; miniature d'une
+publication de la bibliothèque faite hors de l'appel ponté.
 
 Vraie base jetable (real_db). Aucun appel à un réseau : l'envoi des cibles dues est remplacé."""
 import asyncio
@@ -21,7 +22,7 @@ from src.models.cm import (POST_KIND_TEXT, POST_READY, T_CANCELLED, T_DRAFT, T_F
                            ThreadsAccount)
 from src.models.emails import McpAuditLog
 from src.models.tiktok import TikTokAccount
-from src.services import cm_features, cm_jobs, cm_user_mcp, cm_user_mcp_bridge
+from src.services import background, cm_features, cm_jobs, cm_post_preview, cm_user_mcp, cm_user_mcp_bridge
 from src.services import instagram_service as ig
 from src.services import threads_service as th
 from src.services import tiktok_service as tt
@@ -234,6 +235,27 @@ async def test_guest_editor_schedules_owner_library_video_and_viewer_is_refused(
         tid = app_post["targets"][0]["id"]
         done, text = await tool(c, viewer, "content_cancel_target", target_id=tid)
         assert not done and "Lecture seule" in text
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_library_post_thumbnail_runs_outside_the_bridged_call(world, env, monkeypatch):
+    w, release, seen = world, asyncio.Event(), []
+
+    async def refresh_detached(bind, post_id):
+        seen.append((post_id, cm_user_mcp_bridge.PRINCIPAL.get(), cm_features.CHANNEL.get()))
+        await release.wait()
+    monkeypatch.setattr(cm_post_preview, "refresh_detached", refresh_detached)
+    target = {"account": f"instagram:{w['insta'].id}", "scheduled_at": _at(3).isoformat(),
+              "options": {"caption": "Clair de lune"}}
+    async with http() as c:
+        at = await _token(env, w["toto"])
+        # La miniature reste bloquée jusqu'à la réponse de l'outil : l'outil répond sans l'attendre.
+        out = await asyncio.wait_for(ok(c, at, "content_create_post", title="Clair de lune",
+                                        asset_id=w["assets"]["titi"].id, targets=[target]), 20)
+    release.set()
+    await asyncio.gather(*list(background._background_tasks))
+    assert seen == [(out["post_id"], None, cm_features.APP)]
 
 
 @pytest.mark.real_db

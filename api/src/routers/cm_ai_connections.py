@@ -17,13 +17,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from src.core.database import get_db
 from src.models.user import User
 from src.routers.cm import get_cm_user
-from src.routers.cm_user_mcp_oauth import require_enabled
 from src.services import cm_ai_connections as connections
 from src.services import cm_features, cm_user_mcp_bridge
 from src.services.cm_launch import gate as cm_launch_gate
 
 router = APIRouter(prefix="/api/cm/ai-connections", tags=["cm-ai-connections"],
-                   dependencies=[Depends(require_enabled), Depends(cm_launch_gate)])
+                   dependencies=[Depends(connections.require_enabled), Depends(cm_launch_gate)])
 
 
 async def session_user(request: Request, db: AsyncSession = Depends(get_db)) -> User:

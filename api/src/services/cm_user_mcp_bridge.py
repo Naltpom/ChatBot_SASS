@@ -29,10 +29,12 @@ from fastapi import HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from src.core import request_context
 from src.core.config import settings
-from src.services import cm_features
+from src.models.user import User
+from src.services import cm_features, memberships
 
-PRINCIPAL: contextvars.ContextVar[Optional[int]] = contextvars.ContextVar("cm_user_mcp_principal", default=None)
+PRINCIPAL = request_context.PRINCIPAL
 
 PREFIX = "/api/cm/"
 # Serveurs MCP eux-mêmes : un outil ne doit jamais se rappeler à travers le pont.
@@ -96,8 +98,6 @@ def allowed(method: str, path: str, allow: Allow) -> bool:
 
 async def principal_user(db: AsyncSession, user_id: int):
     """La personne pontée, avec les contrôles de la session (compte actif, adhésions lues pour la requête)."""
-    from src.models.user import User
-    from src.services import memberships
     user = (await db.execute(select(User).where(User.id == user_id))).scalar_one_or_none()
     if user is None or not user.is_active:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Utilisateur introuvable")

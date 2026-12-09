@@ -36,13 +36,13 @@ Le MCP d'une personne ne sert que si son interrupteur « MCP disponible » est a
 """
 from __future__ import annotations
 
-from contextvars import ContextVar
 from dataclasses import dataclass, field
 from typing import Callable, Collection, Iterable, Literal, Mapping, Optional
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from src.core import request_context
 from src.core.time import utcnow
 from src.models.cm import (
     PLATFORMS, POST_KIND_AUDIO, POST_KIND_CAROUSEL, POST_KIND_IMAGE, POST_KIND_LONG_TEXT, POST_KIND_POLL,
@@ -64,10 +64,10 @@ def _staff(user) -> bool:
 
 APPS = ("content", "community", "clip", "chain")
 Channel = Literal["app", "mcp"]
-APP = "app"
-MCP = "mcp"
+APP: Channel = request_context.APP_CHANNEL
+MCP: Channel = request_context.MCP_CHANNEL
 _TABLES = {APP: (CmFeatureDefault, CmUserFeature), MCP: (CmFeatureDefaultMcp, CmUserFeatureMcp)}
-CHANNEL: ContextVar[Channel] = ContextVar("cm_features_channel", default=APP)
+CHANNEL = request_context.CHANNEL
 ACCESS = "access"
 FEATURE = "feature"
 

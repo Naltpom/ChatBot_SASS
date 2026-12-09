@@ -54,6 +54,11 @@ def _encode(claims: dict, expires_delta: timedelta) -> str:
     return jwt.encode(payload, settings.JWT_SECRET_KEY, algorithm=settings.JWT_ALGORITHM)
 
 
+def encode_scoped(claims: dict, ttl: timedelta) -> str:
+    """JWT signé de `claims` (dont `scope`, relu par `decode_token`), valable `ttl`."""
+    return _encode(claims, ttl)
+
+
 def create_dashboard_token(user_id: int, mfa: bool = False, sid: Optional[str] = None,
                            trusted: bool = False, ttl: Optional[timedelta] = None, prov: bool = False) -> str:
     """JWT de session dashboard. `mfa=True` : session ouverte APRÈS un 2nd facteur validé

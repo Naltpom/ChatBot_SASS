@@ -12,14 +12,19 @@ qui s'y connecte**, avec ses droits de l'app. Distinct de l'Assistant Chapote CM
 | Partie | Fichier |
 |---|---|
 | Serveur MCP (`/api/cm/user-mcp`), contrôles par appel, déclaration des outils, `my_access`, journal | `api/src/services/cm_user_mcp.py` |
+| Outils d'écriture Content, Community | `api/src/services/cm_user_mcp_content.py`, `cm_user_mcp_community.py` |
 | Serveur d'autorisation de l'app « cm », contrôles de la personne, connexions, journal | `api/src/services/cm_ai_connections.py` |
 | Pages de consentement, demande signée | `api/src/services/cm_user_mcp_consent.py` |
 | Routes OAuth (découverte, inscription, autorisation, consentement, jetons, révocation) | `api/src/routers/cm_user_mcp_oauth.py` |
 | Routes « Connexions IA » | `api/src/routers/cm_ai_connections.py` |
 | Pont vers les routes de l'app | `api/src/services/cm_user_mcp_bridge.py` |
+| Personne pontée et canal de la requête (`PRINCIPAL`, `CHANNEL`), sans dépendance | `api/src/core/request_context.py` |
+| Personne pontée lue avant la session | `get_cm_user` de `api/src/routers/cm.py` |
+| Tâches de fond hors du contexte ponté (`spawn_background`) | `api/src/services/background.py` |
 | Outils en lecture, aides communes des outils | `api/src/services/cm_user_mcp_read_content.py`, `cm_user_mcp_read_community.py`, `cm_user_mcp_read.py` |
 | Socle OAuth commun avec emails.chapote.fr | `api/src/services/mcp_oauth.py` ([EMAILS_MCP.md](EMAILS_MCP.md)) |
 | Canal mcp des fonctionnalités, « MCP disponible » | `api/src/services/cm_features.py` |
+| Contrôles du propriétaire d'un compte partagé au canal app | `api/src/services/cm_platform_access.py`, `cm_flags.py` |
 | Textes anglais | `api/src/i18n/en_mcp.py` |
 | Relais | `cm/nginx.conf` |
 
@@ -45,7 +50,7 @@ Ajouter le connecteur : adresse `https://cm.chapote.fr/mcp` (claude.ai : connect
 3. Inscription dynamique (RFC 7591) : `redirect_uris` en https sur un hôte de `CM_USER_MCP_REDIRECT_HOSTS` (et ses
    sous-domaines), ou boucle locale `http://localhost|127.0.0.1|[::1]` sur n'importe quel port, en production aussi ;
    tout autre hôte → 400 `invalid_redirect_uri`. 10 inscriptions par heure et par IP. Un client sans jeton émis au
-   bout de 24 h est supprimé à l'inscription suivante.
+   bout de 24 h est supprimé à l'inscription suivante et au ménage horaire (`cm_jobs.housekeeping`).
 4. `/oauth/authorize` : client et adresse de retour validés avant toute redirection ; en boucle locale, un port
    différent de celui inscrit est accepté (RFC 8252 §7.3). Puis la page de consentement (ci-dessous).
 5. `/oauth/token` : code (5 min, usage unique) + `code_verifier` → jeton d'accès (1 h, `ccm_at_…`) + jeton de
@@ -70,7 +75,8 @@ Page HTML rendue par l'API, en français ou en anglais selon `Accept-Language` (
   mcp (`app_content`, `app_community`), niveau « Lecture seule » ou « Lecture et actions » (proposé si le client a
   demandé l'écriture). Aucune app ouverte : refus.
 - Le formulaire repart vers `/oauth/consent` avec la demande signée (10 min, liée à la personne) ; l'en-tête `Origin`
-  doit être celui de cm. « Refuser » → retour avec `error=access_denied`. « Autoriser » → code, scope = apps cochées
+  doit être celui de cm. La page pose `Referrer-Policy: same-origin` : avec `no-referrer`, le navigateur enverrait
+  `Origin: null`, refusé. « Refuser » → retour avec `error=access_denied`. « Autoriser » → code, scope = apps cochées
   en lecture, plus l'écriture si choisie et demandée.
 - Le retour vers le client est une page 200 (`meta refresh` + lien) : le nginx de cm pose `form-action 'self'`, que
   Chrome applique aussi à une redirection qui suit un formulaire.
@@ -103,8 +109,16 @@ Les outils appellent les routes existantes de l'API en mémoire (`cm_user_mcp_br
 sa session : mêmes contrôles, mêmes erreurs. Pendant l'appel, `cm_features.has` lit le canal **mcp** : une
 fonctionnalité n'y est jamais plus ouverte que dans l'app (`decide_mcp`). Les contrôles faits sur le **propriétaire**
 d'un compte partagé (`cm_platform_access.owner_allowed`, `owner_refusal`) restent au canal app : un appel du MCP suit
-la personne qui appelle, jamais les réglages MCP du propriétaire. Les tâches de fond lancées pendant l'appel voient le
-canal app et aucune personne pontée.
+la personne qui appelle, jamais les réglages MCP du propriétaire.
+
+Deux sortes de tâches lancées par une route pontée :
+
+- `spawn_background` (`services/background.py`) : la tâche tourne hors de l'appel, au canal app et sans personne
+  pontée ;
+- tâches de réponse de Starlette (`BackgroundTasks`) : elles tournent dans l'appel ponté, donc attendues par l'outil,
+  au nom de la personne et au canal mcp. Une route appelable par le pont n'y met rien qui doive tourner pour le
+  serveur : la miniature d'une publication (`_preview_later` de `routers/cm.py`) passe par `spawn_background` quand
+  une personne pontée est posée.
 
 ## Journal
 

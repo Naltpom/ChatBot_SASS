@@ -18,7 +18,7 @@ from urllib.parse import urlparse
 from fastapi import HTTPException
 
 from src.core.config import settings
-from src.core.security import _encode, decode_token
+from src.core.security import decode_token, encode_scoped
 from src.i18n import tr, trf
 from src.services import cm_ai_connections as connections
 from src.services.mcp_oauth import LOOPBACK_HOSTS
@@ -46,8 +46,8 @@ class ConsentError(Exception):
 
 def sign_request(user_id: int, client_id: str, redirect_uri: str, challenge: str, state: Optional[str], scope: str,
                  resource: Optional[str]) -> str:
-    return _encode({"scope": REQUEST_SCOPE, "sub": str(user_id), "cid": client_id, "ru": redirect_uri,
-                    "cc": challenge, "st": state, "sc": scope, "rs": resource}, REQUEST_TTL)
+    return encode_scoped({"scope": REQUEST_SCOPE, "sub": str(user_id), "cid": client_id, "ru": redirect_uri,
+                         "cc": challenge, "st": state, "sc": scope, "rs": resource}, REQUEST_TTL)
 
 
 def read_request(token: str, user_id: int) -> dict:

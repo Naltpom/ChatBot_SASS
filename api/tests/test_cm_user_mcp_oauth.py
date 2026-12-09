@@ -1,7 +1,7 @@
-"""MCP utilisateur de cm : découverte OAuth, 401 et WWW-Authenticate, inscription filtrée (boucle locale à port libre),
-flux complet avec la page de consentement (apps, niveau, refus), sans session, « MCP disponible » éteint, drapeau
-éteint, contrôles à chaque appel (inactif, âge, liste d'attente, maintenance, MCP éteint puis rallumé), liste des
-outils filtrée, `my_access`, requêtes sans état, limite par connexion, canal app des contrôles du propriétaire.
+"""MCP utilisateur de cm : flux complet avec la page de consentement (apps, niveau, refus, Origin du formulaire
+gardé), sans session, « MCP disponible » éteint, contrôles à chaque appel (inactif, âge, liste d'attente,
+maintenance, MCP éteint puis rallumé), liste des outils filtrée, `my_access`, requêtes sans état, limite par
+connexion, canal app des contrôles du propriétaire. Découverte et inscription : test_cm_user_mcp_register.py.
 
 Vraie base jetable (real_db)."""
 import asyncio
@@ -167,62 +167,6 @@ async def tool_names(c, token: str) -> set[str]:
 
 @pytest.mark.real_db
 @pytest.mark.asyncio
-async def test_discovery_and_401(env):
-    async with http() as c:
-        r = await c.post(P, json={"jsonrpc": "2.0", "id": 1, "method": "tools/list"})
-        assert r.status_code == 401
-        assert r.headers["www-authenticate"] == f'Bearer resource_metadata="{BASE}/.well-known/oauth-protected-resource"'
-        r = await c.post(P, json={}, headers={"Authorization": "Bearer ccm_at_faux"})
-        assert r.status_code == 401 and 'error="invalid_token"' in r.headers["www-authenticate"]
-        for path in ("/.well-known/oauth-protected-resource", "/.well-known/oauth-protected-resource/mcp"):
-            prm = (await c.get(P + path)).json()
-            assert prm["resource"] == f"{BASE}/mcp" and prm["authorization_servers"] == [BASE]
-        asm = (await c.get(f"{P}/.well-known/oauth-authorization-server")).json()
-        assert asm["issuer"] == BASE and asm["code_challenge_methods_supported"] == ["S256"]
-        assert {asm[f"{k}_endpoint"] for k in ("authorization", "token", "registration", "revocation")} == {
-            f"{BASE}/oauth/authorize", f"{BASE}/oauth/token", f"{BASE}/oauth/register", f"{BASE}/oauth/revoke"}
-        assert asm["scopes_supported"] == ALL_SCOPES.split()
-
-
-@pytest.mark.real_db
-@pytest.mark.asyncio
-async def test_disabled_flag_is_404(env, monkeypatch):
-    monkeypatch.setattr(settings, "CM_USER_MCP_ENABLED", False)
-    u = await _user(env, "a@t.dev")
-    async with http() as c:
-        assert (await c.post(P, json={})).status_code == 404
-        assert (await c.get(f"{P}/.well-known/oauth-authorization-server")).status_code == 404
-        assert (await c.get(f"{P}/.well-known/oauth-protected-resource")).status_code == 404
-        assert (await _register(c, [CLAUDE])).status_code == 404
-        assert (await c.get(f"{P}/oauth/authorize")).status_code == 404
-        assert (await c.post(f"{P}/oauth/token", data={})).status_code == 404
-        as_(c, u)
-        assert (await c.get("/api/cm/ai-connections")).status_code == 404
-        assert (await c.get("/api/cm/ai-connections/journal")).status_code == 404
-
-
-@pytest.mark.real_db
-@pytest.mark.asyncio
-async def test_register_redirects_and_loopback_port(env, monkeypatch):
-    monkeypatch.setattr(settings, "ENV", "production")
-    async with http() as c:
-        for uri in (CLAUDE, "http://localhost:33418/callback", "http://127.0.0.1:5173/cb"):
-            assert (await _register(c, [uri])).status_code == 201, uri
-        for uri in ("https://evil.example/cb", "http://evil.example/cb"):
-            r = await _register(c, [uri])
-            assert r.status_code == 400 and r.json()["error"] == "invalid_redirect_uri"
-        u = await _user(env, "a@t.dev")
-        client = (await _register(c, ["http://localhost:33418/callback"], name="Claude Code")).json()
-        _, challenge = _pkce()
-        as_(c, u)
-        page = await _authorize(c, client["client_id"], challenge, redirect="http://localhost:40001/callback")
-        assert page.status_code == 200 and "localhost:40001" in page.text
-        bad = await _authorize(c, client["client_id"], challenge, redirect="http://localhost:40001/autre")
-        assert bad.status_code == 400 and 'name="req"' not in bad.text
-
-
-@pytest.mark.real_db
-@pytest.mark.asyncio
 async def test_full_flow_with_consent_page(env):
     u = await _user(env, "toto@t.dev")
     async with http() as c:
@@ -234,6 +178,7 @@ async def test_full_flow_with_consent_page(env):
         assert "Claude &lt;b&gt;" in page.text and "claude.ai" in page.text and "toto@t.dev" in page.text
         assert 'value="content"' in page.text and 'value="community"' in page.text and 'value="write"' in page.text
         assert "form-action 'self'" in page.headers["content-security-policy"]
+        assert page.headers["referrer-policy"] == "same-origin"
         # Content seul, lecture seule : le scope du jeton reflète le choix.
         r = await _consent(c, page.text, apps=("content",), level="read")
         assert r.status_code == 200
@@ -492,10 +437,22 @@ async def test_bridge_sends_language(monkeypatch):
 
 
 def test_new_strings_are_translated():
-    from src.services import cm_ai_connections, cm_user_mcp_consent
+    from src.services import cm_ai_connections, cm_user_mcp_community, cm_user_mcp_consent, cm_user_mcp_content
     texts = [*cm_ai_connections.PROBLEM_MESSAGES.values(), *cm_user_mcp_consent.APP_LABELS.values(),
              "Action non accordée : cette connexion est en lecture seule pour cette app.",
              "Cette app n'a pas été confiée à cette connexion.",
              "Cette app n'est pas ouverte aux assistants IA pour votre compte.",
-             "« {} » demande l'accès à votre compte Chapote CM.", "Connexion introuvable."]
+             "« {} » demande l'accès à votre compte Chapote CM.", "Connexion introuvable.", "Personne inconnue.",
+             cm_user_mcp_content.SPREAD, cm_user_mcp_content.VIDEO_NEEDS_ASSET, cm_user_mcp_content.NOT_OPEN,
+             cm_user_mcp_content.NO_TARGET, cm_user_mcp_community.FLAGS_OFF_MCP]
     assert [t for t in texts if t not in EN] == []
+
+
+def test_consent_page_keeps_the_form_origin(monkeypatch):
+    # Avec « no-referrer », le navigateur envoie « Origin: null » au POST du formulaire vers le même site.
+    from src.routers import cm_user_mcp_oauth
+    from src.services import cm_user_mcp_consent
+    monkeypatch.setattr(settings, "CM_URL", BASE)
+    assert cm_user_mcp_oauth.PAGE_HEADERS["Referrer-Policy"] == "same-origin"
+    assert not cm_user_mcp_consent.origin_ok("null")
+    assert cm_user_mcp_consent.origin_ok(BASE)

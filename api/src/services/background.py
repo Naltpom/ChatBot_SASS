@@ -14,7 +14,7 @@ import asyncio
 import contextvars
 import logging
 
-from src.services import cm_features, cm_user_mcp_bridge
+from src.core import request_context
 
 logger = logging.getLogger(__name__)
 
@@ -25,8 +25,7 @@ def spawn_background(coro, *, error_label: str = "Tâche de fond en échec") -> 
     """Planifie une coroutine en tâche de fond (non bloquante). Ne lève jamais ;
     logge l'éventuelle exception résiduelle (sinon avalée par asyncio)."""
     ctx = contextvars.copy_context()
-    ctx.run(cm_user_mcp_bridge.PRINCIPAL.set, None)
-    ctx.run(cm_features.CHANNEL.set, cm_features.APP)
+    ctx.run(request_context.clear)
     task = asyncio.create_task(coro, context=ctx)
     _background_tasks.add(task)
     task.add_done_callback(_background_tasks.discard)

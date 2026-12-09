@@ -16,6 +16,7 @@ from datetime import timedelta
 from typing import Optional
 from urllib.parse import urlparse
 
+from fastapi import HTTPException, status
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -42,6 +43,12 @@ PROBLEM_MESSAGES = {
     MCP_OFF: "L'accès des assistants IA (MCP) n'est pas ouvert pour votre compte Chapote CM. Votre connexion est "
              "gardée : elle refonctionnera dès qu'il sera rouvert.",
 }
+
+
+def require_enabled() -> None:
+    """Dépendance des routes du MCP utilisateur : 404 tant que CM_USER_MCP_ENABLED est faux."""
+    if not settings.CM_USER_MCP_ENABLED:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Not found")
 
 
 async def access_problem(db: AsyncSession, user: Optional[User]) -> Optional[str]:

@@ -11,11 +11,10 @@ import binascii
 from typing import Optional
 from urllib.parse import quote, unquote, urlencode
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.core.config import settings
 from src.core.database import get_db
 from src.core.security import get_optional_user
 from src.i18n import browser_lang
@@ -29,16 +28,14 @@ from src.services.rate_limit import (cm_user_mcp_authorize_limiter, cm_user_mcp_
 from src.services.user_apps import client_ip
 
 
-def require_enabled() -> None:
-    if not settings.CM_USER_MCP_ENABLED:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Not found")
-
-
-router = APIRouter(prefix="/api/cm/user-mcp", tags=["cm-user-mcp-oauth"], dependencies=[Depends(require_enabled)])
+router = APIRouter(prefix="/api/cm/user-mcp", tags=["cm-user-mcp-oauth"],
+                   dependencies=[Depends(connections.require_enabled)])
 
 APP = connections.APP
 NO_STORE = {"Cache-Control": "no-store", "Pragma": "no-cache"}
-PAGE_HEADERS = {**NO_STORE, "Content-Security-Policy": consent_pages.CSP, "Referrer-Policy": "no-referrer"}
+# « same-origin » : le formulaire garde son Origin (no-referrer l'enverrait à « null », refusé par origin_ok), et rien
+# ne part vers l'adresse de retour du client.
+PAGE_HEADERS = {**NO_STORE, "Content-Security-Policy": consent_pages.CSP, "Referrer-Policy": "same-origin"}
 
 
 def _error(e: OAuthError) -> JSONResponse:
@@ -110,7 +107,7 @@ async def register(request: Request, db: AsyncSession = Depends(get_db)):
         data = None
     if not isinstance(data, dict):
         return _error(OAuthError("invalid_client_metadata", "Corps JSON attendu."))
-    # Inscription ouverte à tous : les clients jamais utilisés partent ici, à chaque nouvelle inscription.
+    # Inscription ouverte à tous : les clients jamais utilisés partent ici et au ménage horaire (cm_jobs.housekeeping).
     await APP.purge_unused_clients(db)
     try:
         client, secret = await APP.register_client(db, data, ip)
