@@ -6,6 +6,8 @@ docs/STOCKAGE_MEDIAS.md « Administration »).
 - `set_default_quota` : quota par défaut (`cm_media_settings`, null ou 0 = sans limite).
 - `list_quotas` / `set_user_quota` / `delete_user_quota` : exceptions par personne (`cm_media_user_quotas`, 0 = sans
   limite), avec la note et la personne qui l'a posée.
+- Une baisse effective de quota (défaut, exception, retour à un défaut plus bas) reprend à zéro le préavis de 30 jours
+  des tiroirs déjà pleins qu'elle touche (cm_media_quota.restart_notice).
 - `quota_impact` : avant de baisser un quota, tiroirs qui le dépasseraient et octets au-delà (rotation passive après
   le préavis de cm_media_quota.FULL_NOTICE).
 - `series` : journal `cm_media_events`, et ses totaux par jour au-delà de 24 mois (`cm_media_daily`), agrégé par
@@ -36,6 +38,7 @@ from src.models.cm_media import (
 )
 from src.models.user import Organization, User
 from src.services import cm_media_quota
+from src.services import cm_media_store
 
 logger = logging.getLogger(__name__)
 
@@ -130,6 +133,9 @@ async def set_default_quota(db: AsyncSession, quota_bytes: Optional[int], by: Us
     row.default_quota_bytes = quota_bytes or None
     row.updated_by_id = by.id
     row.updated_at = utcnow()
+    if cm_media_quota.lowers(before or None, row.default_quota_bytes):
+        await db.flush()
+        await cm_media_quota.restart_notice(db, None, row.updated_at)
     await db.commit()
     logger.info("cm : quota par défaut du stockage %s → %s octets (admin %s)", before, row.default_quota_bytes, by.id)
     return await overview(db)
@@ -190,12 +196,15 @@ async def user_quota(db: AsyncSession, user_id: int) -> Optional[dict]:
 
 async def set_user_quota(db: AsyncSession, target: User, quota_bytes: int, note: Optional[str], by: User) -> dict:
     row = await db.get(CmMediaUserQuota, target.id)
+    effective = (row.quota_bytes or None) if row is not None else await cm_media_store.default_quota_bytes(db)
     if row is None:
         row = CmMediaUserQuota(user_id=target.id)
         db.add(row)
     before = row.quota_bytes
     row.quota_bytes, row.note = quota_bytes, (note or "").strip() or None
     row.set_by_id, row.updated_at = by.id, utcnow()
+    if cm_media_quota.lowers(effective, quota_bytes or None):
+        await cm_media_quota.restart_notice(db, target.id, row.updated_at)
     await db.commit()
     logger.info("cm : quota de stockage de %s %s → %s octets (admin %s)", target.id, before, quota_bytes, by.id)
     return await user_quota(db, target.id)
@@ -205,7 +214,10 @@ async def delete_user_quota(db: AsyncSession, user_id: int, by: User) -> bool:
     row = await db.get(CmMediaUserQuota, user_id)
     if row is None:
         return False
+    before = row.quota_bytes or None
     await db.delete(row)
+    if cm_media_quota.lowers(before, await cm_media_store.default_quota_bytes(db)):
+        await cm_media_quota.restart_notice(db, user_id)
     await db.commit()
     logger.info("cm : exception de quota de stockage de %s retirée (admin %s)", user_id, by.id)
     return True

@@ -158,17 +158,19 @@ async def ffmpeg_input(path: str) -> AsyncIterator[str]:
 
 
 def _byte_range(header: Optional[str], size: int) -> Optional[tuple[int, int]]:
-    """(début, fin incluse) d'un en-tête `Range` à une seule plage ; None : pas de plage lisible (réponse entière).
-    Plage hors du fichier : 416."""
+    """(début, fin incluse) d'un en-tête `Range` à une seule plage ; None : pas de plage lisible, ou plage inversée
+    (réponse entière). Début au-delà du fichier : 416."""
     m = RANGE_RE.fullmatch((header or "").strip())
     if m is None or (not m.group(1) and not m.group(2)):
         return None
     if m.group(1):
         start = int(m.group(1))
+        if m.group(2) and int(m.group(2)) < start:
+            return None
         end = min(int(m.group(2)), size - 1) if m.group(2) else size - 1
     else:
         start, end = max(size - int(m.group(2)), 0), size - 1
-    if start > end or start >= size:
+    if start >= size:
         raise HTTPException(status.HTTP_416_RANGE_NOT_SATISFIABLE, "Plage hors du fichier",
                             headers={"Content-Range": f"bytes */{size}"})
     return start, end

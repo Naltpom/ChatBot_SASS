@@ -28,8 +28,8 @@ comptes provisoires pendant le parcours d'inscription (versée dans le magasin �
   en-tête `Authorization`) : droits contrôlés par l'API, puis objet relayé en flux par l'API, sans redirection :
   la session et l'en-tête `Authorization` ne partent jamais vers le bucket, et le bucket n'a besoin d'aucune règle
   CORS. Le relais honore `Range` (une seule plage) : `206` avec `Content-Range`, `Content-Length` de la plage et
-  `Accept-Ranges: bytes`, lecture partielle demandée au bucket ; plage hors du fichier → `416` ; sans `Range`,
-  `200` avec `Content-Length` et `Accept-Ranges: bytes`.
+  `Accept-Ranges: bytes`, lecture partielle demandée au bucket ; début au-delà du fichier → `416` ; plage inversée
+  (`bytes=500-100`) ignorée ; sans `Range`, `200` avec `Content-Length` et `Accept-Ranges: bytes`.
 - **Lien de téléchargement signé** (`POST /posts/{id}/download-link` → `/dl/…`, signature HMAC dans l'adresse, sans
   en-tête d'authentification) : `302` vers un lien présigné de l'objet (2 h, type de contenu imposé,
   `Content-Disposition: attachment` avec le nom du fichier) ; le navigateur suit en téléchargement direct, sans
@@ -94,7 +94,10 @@ Rotation (seulement quand un quota existe) :
 La rotation au dépôt est immédiate : c'est la personne qui dépose qui la provoque. Un tiroir qui dépasse son quota
 sans dépôt (quota baissé par l'administration) ne tourne au ménage horaire qu'après **30 jours** à l'état `full`
 (`cm_media_storage.state_changed_at`) : le préavis est la notification « Stockage Chapote plein » ; pendant ce
-temps, un dépôt qui ne trouve pas de place est refusé (`409 storage_full`). Le résumé du stockage rendu au site et
+temps, un dépôt qui ne trouve pas de place est refusé (`409 storage_full`). Chaque baisse effective de quota (quota
+par défaut pour les tiroirs sans exception, exception d'une personne pour ses tiroirs, exception retirée vers un
+défaut plus bas) reprend ce préavis à zéro pour les tiroirs déjà pleins qu'elle touche, et la notification « plein »
+repart avec la nouvelle date ; une hausse ne change rien. Le résumé du stockage rendu au site et
 à l'app (`GET /spaces` → `storage`, `GET /drive/storage`, `GET /drive/storages`) porte `rotation_after` : date ISO
 du début de cette rotation (passage à `full` + 30 jours), null si le tiroir ne dépasse pas son quota ou n'en a pas.
 Avant de baisser un quota, l'administration du site et de l'app en mesure l'effet

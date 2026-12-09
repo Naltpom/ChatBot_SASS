@@ -66,6 +66,7 @@ from src.models.cm import (
     CmVideo,
     IgDeletionRequest,
 )
+from src.models.cm_media import CmMediaObject
 from src.services import account_purge
 from src.services import cm_archive
 from src.services import cm_chain_engine
@@ -439,13 +440,10 @@ async def cleanup(db: AsyncSession) -> None:
 
 
 async def _release_history(db: AsyncSession, before) -> None:
-    prefix = store.PATH_PREFIX + "%"
-    posts = (await db.execute(select(CmPost).where(
-        CmPost.created_at < before,
-        CmPost.media_path.like(prefix) | CmPost.cover_path.like(prefix) | CmPost.items.is_not(None)))).scalars().all()
+    live = select(CmMediaObject.post_id).where(CmMediaObject.post_id.is_not(None), CmMediaObject.deleted_at.is_(None))
+    posts = (await db.execute(select(CmPost).where(CmPost.created_at < before, CmPost.id.in_(live)))).scalars().all()
     for post in posts:
-        if any(store.is_stored(p) for p in (post.media_path, post.cover_path, *cm.item_paths(post))):
-            await cm_post_store.release_media(db, post, "history")
+        await cm_post_store.release_media(db, post, "history")
 
 
 async def _only_copy_in_store(db: AsyncSession, post: CmPost, drives: dict) -> bool:

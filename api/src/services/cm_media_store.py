@@ -10,7 +10,8 @@
   (`cm_media_events`) dans la même transaction : l'appelant commite.
 - Un objet marqué effacé ne quitte le bucket qu'après le commit de sa ligne : un échec de la transaction ne perd
   jamais un média encore cité ; un échec de l'effacement laisse un objet sans ligne vivante, que le contrôle
-  quotidien du bucket efface.
+  quotidien du bucket efface. La clé est retenue par la session, pas par le point de sauvegarde : un `delete_object`
+  fait dans un `begin_nested` annulé serait quand même effacé au commit extérieur ; aucun appelant ne le fait.
 - Quota d'un tiroir lu en base à chaque appel : exception de la personne (propriétaire pour une organisation),
   sinon quota par défaut ; nul ou 0 = sans limite.
 - Les journaux ne contiennent ni clé d'accès, ni lien présigné, ni clé d'objet.

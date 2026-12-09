@@ -44,6 +44,8 @@ from src.services import email_service
 from src.services import instagram_service as ig
 from src.services.crypto import encrypt_secret
 
+from app_admins import make_admin
+
 ENDPOINT = "https://s3.gra.io.cloud.ovh.net"
 BUCKET = "bucket-de-test"
 IG_ID = "17841400000000001"
@@ -299,6 +301,69 @@ async def test_orphans_cleaned_batch_after_batch_within_the_time_budget(pg_sessi
     monkeypatch.setattr(quota, "ORPHAN_BUDGET", timedelta(minutes=5))
     assert await quota.clean_orphans(db) == 3
     assert s3.objects == {} and await quota.clean_orphans(db) == 0
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_forgotten_orphan_leaves_the_bucket_under_its_real_key(pg_session, s3):
+    db = pg_session
+    u, _ = await _owner(db)
+    key = f"media/u{u.id}/1/main-oublie.mp4"
+    s3.objects[key] = b"x"
+    obj = CmMediaObject(owner_user_id=u.id, role="main", key=key, bytes=1, created_at=utcnow() - timedelta(days=2))
+    db.add(obj)
+    await db.commit()
+    oid = obj.id
+    await store.forget_person(db, u.id, [])
+    await db.commit()
+    db.expire_all()
+    assert await quota.clean_orphans(db) == 1
+    row = (await db.execute(select(CmMediaObject).where(CmMediaObject.id == oid)
+                            .execution_options(populate_existing=True))).scalar_one()
+    assert key not in s3.objects and row.key == f"forgotten/{oid}" and row.deleted_reason == "orphan"
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_lowering_a_quota_restarts_the_notice_of_full_drawers(pg_session, s3, tmp_path):
+    db = pg_session
+    u, acc = await _owner(db)
+    uid = u.id
+    boss = await _user(db, "boss@t.dev")
+    await make_admin(db, boss, ("cm",))
+    old = await _stored_post(db, tmp_path, u, acc, "ancienne", int(0.6 * GB), T_PUBLISHED, timedelta(days=50),
+                             published=True, cover=False)
+    old_id = old.id
+    long_ago = utcnow() - timedelta(days=40)
+    db.add(CmMediaUserQuota(user_id=uid, quota_bytes=int(0.5 * GB)))
+    db.add(CmMediaStorage(owner_user_id=uid, state="full", state_changed_at=long_ago, alerted_state="full"))
+    await db.commit()
+
+    async def check(start):
+        row = (await db.execute(select(CmMediaStorage).execution_options(populate_existing=True))).scalar_one()
+        assert row.state_changed_at >= start and row.alerted_state is None
+        await quota.housekeeping(db, utcnow())
+        assert await _live(db, old_id) == ["main"]
+        due = (await quota.drawer_storage(db, None, uid))["rotation_after"]
+        assert due == (row.state_changed_at + quota.FULL_NOTICE).isoformat() + "Z"
+        await db.execute(update(CmMediaStorage).values(state_changed_at=long_ago))
+        await db.commit()
+
+    async with _client(db, boss) as h:
+        start = utcnow()
+        r = await h.put(f"/api/cm/admin/storage/quotas/{uid}", json={"quota_bytes": int(0.4 * GB)})
+        assert r.status_code == 200, r.text
+        await check(start)
+        r = await h.put("/api/cm/admin/storage/default-quota", json={"quota_bytes": int(0.3 * GB)})
+        assert r.status_code == 200, r.text
+        row = (await db.execute(select(CmMediaStorage).execution_options(populate_existing=True))).scalar_one()
+        assert row.state_changed_at == long_ago          # exception de la personne : le défaut ne la touche pas
+        start = utcnow()
+        assert (await h.delete(f"/api/cm/admin/storage/quotas/{uid}")).status_code == 200
+        await check(start)
+        assert (await h.put("/api/cm/admin/storage/default-quota", json={"quota_bytes": GB})).status_code == 200
+        row = (await db.execute(select(CmMediaStorage).execution_options(populate_existing=True))).scalar_one()
+        assert row.state_changed_at == long_ago          # hausse : préavis inchangé
 
 
 @pytest.mark.real_db

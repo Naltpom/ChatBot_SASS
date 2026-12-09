@@ -406,6 +406,7 @@ async def test_authenticated_read_is_relayed_and_honours_the_range_header(pg_ses
         tail = await h.get(f"/api/cm/posts/{pid}/video", headers={"Range": "bytes=-10"})
         whole = await h.get(f"/api/cm/posts/{pid}/video")
         beyond = await h.get(f"/api/cm/posts/{pid}/video", headers={"Range": f"bytes={len(data)}-"})
+        inverted = await h.get(f"/api/cm/posts/{pid}/video", headers={"Range": "bytes=5-3"})
         h.cookies.clear()
         bearer = await h.get(f"/api/cm/posts/{pid}/video", headers={"Authorization": "Bearer jeton-de-service-test",
                                                                    "Range": "bytes=0-99"})
@@ -417,6 +418,7 @@ async def test_authenticated_read_is_relayed_and_honours_the_range_header(pg_ses
     assert tail.status_code == 206 and tail.content == data[-10:]
     assert whole.status_code == 200 and whole.content == data and whole.headers["content-length"] == str(len(data))
     assert beyond.status_code == 416 and beyond.headers["content-range"] == f"bytes */{len(data)}"
+    assert inverted.status_code == 200 and inverted.content == data and "content-range" not in inverted.headers
 
 
 @pytest.mark.real_db

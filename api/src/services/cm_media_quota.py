@@ -29,7 +29,7 @@ from typing import Optional
 from zoneinfo import ZoneInfo
 
 from fastapi import HTTPException, status
-from sqlalchemy import Date, cast, delete, exists, func, or_, select, update
+from sqlalchemy import Date, and_, cast, delete, exists, func, or_, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -50,7 +50,9 @@ from src.models.cm_media import (
     CmMediaObject,
     CmMediaSettings,
     CmMediaStorage,
+    CmMediaUserQuota,
 )
+from src.models.user import Organization
 from src.services import cm_events
 from src.services import cm_media_store as store
 from src.services import email_service, memberships
@@ -432,6 +434,32 @@ async def _storage_row(db: AsyncSession, org_id: Optional[int], owner_id: Option
         row = CmMediaStorage(organization_id=o, owner_user_id=u, state=STATE_OK)
         db.add(row)
     return row
+
+
+def lowers(old: Optional[int], new: Optional[int]) -> bool:
+    """Le quota effectif baisse (None = sans limite)."""
+    return new is not None and (old is None or new < old)
+
+
+async def restart_notice(db: AsyncSession, user_id: Optional[int], now: Optional[datetime] = None) -> int:
+    """Quota baissé : préavis de la rotation passive repris à zéro pour les tiroirs pleins qui le suivent, et alerte
+    « plein » renvoyée au passage suivant avec la nouvelle date. Tiroirs d'une personne (`user_id` : le sien et ceux
+    des équipes dont elle est propriétaire), sinon ceux qui suivent le quota par défaut (personne sans exception).
+    À commiter par l'appelant ; rend le nombre de tiroirs touchés."""
+    now = now or utcnow()
+    if user_id is not None:
+        teams = select(Organization.id).where(Organization.owner_user_id == user_id)
+        cond = or_(CmMediaStorage.owner_user_id == user_id, CmMediaStorage.organization_id.in_(teams))
+    else:
+        exceptions = select(CmMediaUserQuota.user_id)
+        teams = select(Organization.id).where(or_(Organization.owner_user_id.is_(None),
+                                                  Organization.owner_user_id.not_in(exceptions)))
+        cond = or_(and_(CmMediaStorage.owner_user_id.is_not(None), CmMediaStorage.owner_user_id.not_in(exceptions)),
+                   CmMediaStorage.organization_id.in_(teams))
+    res = await db.execute(update(CmMediaStorage).where(CmMediaStorage.state == STATE_FULL, cond)
+                           .values(state_changed_at=now, alerted_state=None)
+                           .execution_options(synchronize_session=False))
+    return res.rowcount or 0
 
 
 def overdue_since(row: CmMediaStorage, now: datetime) -> bool:
