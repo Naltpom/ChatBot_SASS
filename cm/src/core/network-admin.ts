@@ -2,6 +2,7 @@
 // Administration → fiche d'une personne, section « Réseaux » : accès à chaque réseau, natures permises et quotas,
 // commune au site et à l'app (GET /api/cm/admin/users/{id}/platforms). Les réglages passent par les routes des
 // fonctionnalités (exception par personne, défaut global) et des quotas. Sans interface ; libellés en français.
+import type { McpFeatureState } from './mcp-access.ts'
 import { NETWORK_IDS, isPlatformFeatureKey } from './networks.ts'
 
 /** Accès d'une personne à un réseau : `effective` = ce qui s'applique ; `user_override` = son exception (null :
@@ -15,8 +16,11 @@ export interface AdminNetworkKind { kind: string; feature_key: string | null; ef
 export interface AdminNetworkQuota {
   kind: string; max_posts: number | null; scope: 'user' | 'global' | null; global_max_posts?: number | null
 }
+/** `mcp` : canal mcp du réseau ; `mcp_kinds` : canal mcp de chaque nature (null : toujours permise, comme la vidéo).
+ *  Absents : serveur qui ne les envoie pas. */
 export interface AdminNetwork {
   platform: string; label: string; access: AdminNetworkAccess; kinds: AdminNetworkKind[]; quotas: AdminNetworkQuota[]
+  mcp?: McpFeatureState; mcp_kinds?: Record<string, McpFeatureState | null>
 }
 
 export const adminUserPlatformsPath = (userId: number): string => `/api/cm/admin/users/${userId}/platforms`
