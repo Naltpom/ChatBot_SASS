@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import type { AdminFeature, AdminUser } from '../../api/admin'
 import {
   accessKeyOf, appsOf, backOf, choiceOf, enabledOf, featureDescription, featureLabel, globalChoiceOf, globalDraft,
-  memberActions, monthlyRows, parseLimit, parseQuotasQuery, parseUsersQuery, personalDraft, quotaSourceText, quotaText,
+  memberActions, monthlyRows, parseLimit, parseQuotasQuery, parseUsersQuery, quotaSourceText, quotaText,
   quotaTone, quotasQueryString, roleOf, rulesDiff, sourceText, statusOf, usersQueryString,
 } from './users-logic.ts'
 
@@ -117,9 +117,7 @@ test('couleur et texte d’une pastille de quota', () => {
 })
 
 test('règles de quota : champs, valeurs et changements seulement', () => {
-  const k = (kind: string, personal: number | null) => ({ kind, used: 0, used_kind: 0, limit: null, source: null, rule: null, personal, ratio: null })
-  const draft = personalDraft([{ platform: 'youtube', kinds: [k('video', 5), k('text', null)] }, { platform: 'youtube', kinds: [k('video', 5)] }])
-  assert.deepEqual(draft, { 'youtube:video': '5', 'youtube:text': '' })
+  const draft = { 'youtube:video': '5', 'youtube:text': '' }
   assert.deepEqual(globalDraft([{ platform: 'instagram', kind: 'story', max_posts: 5 }, { platform: '*', kind: 'video', max_posts: 9 }]),
     { 'instagram:story': '5' })
   assert.equal(parseLimit(''), null)

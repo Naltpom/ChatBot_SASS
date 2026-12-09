@@ -460,28 +460,36 @@
   & > h2 { margin: 0; font-size: 20px; }
   & > p { margin: 0; }
 }
-.adm-pf-apps { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; align-items: start; }
-.adm-pf-app { display: flex; flex-direction: column; gap: 12px; }
-.adm-pf-app-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
-  & h3 { margin: 0; font-size: 17px; }
-}
 .adm-link { align-self: flex-start; min-height: 44px; padding: 0; border: 0; background: transparent; color: var(--accent); font: inherit; font-weight: 600; cursor: pointer; text-decoration: underline; }
-.adm-pf-feats { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
-.adm-pf-feat { display: flex; flex-direction: column; gap: 6px; padding: 12px 0; border-top: 1px solid var(--border); }
-.adm-pf-feat-top { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
 .adm-pf-state { flex: none; font-size: 12px; font-weight: 600; color: var(--danger); white-space: nowrap;
   &.on { color: var(--ok); }
-}
-.adm-tri { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px;
-  & > button { min-height: 44px; padding: 0 6px; border: 1px solid var(--border-strong); border-radius: 10px; background: var(--surface); color: var(--text); font: inherit; font-size: 13px; cursor: pointer; }
-  & > button[aria-pressed="true"] { border-color: var(--ink); background: var(--ink); color: var(--on-ink); font-weight: 600; }
 }
 .adm-seg { display: inline-flex; gap: 2px; padding: 2px; border-radius: 10px; background: var(--surface-2);
   & > button { min-height: 44px; padding: 0 12px; border: 0; border-radius: 8px; background: transparent; color: var(--muted); font: inherit; font-size: 13px; font-weight: 600; white-space: nowrap; cursor: pointer; }
   & > button[aria-pressed="true"] { background: var(--surface); color: var(--text); box-shadow: var(--shadow); }
   & > button.deny[aria-pressed="true"] { color: var(--danger); }
 }
-.card-flush.adm-pf-scroll { overflow-x: auto; }
+.adm-pf-scroll, .card-flush.adm-pf-scroll { overflow-x: auto; }
+.adm-pf-duo { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; align-items: start; }
+.adm-pf-box-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; padding: 12px 14px; border-block-end: 1px solid var(--border);
+  & > h2 { margin: 0; font-size: 16px; }
+  & > p { margin: 0; }
+  & a { color: var(--accent); }
+}
+.adm-pf-box-body { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; margin: 0; }
+.adm-pf-box-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; padding: 12px 14px; border-block-start: 1px solid var(--border); }
+.adm-pf-net { display: inline-flex; align-items: center; gap: 8px; min-width: 0; white-space: nowrap; }
+.adm-pf-kinds { min-width: 200px; }
+.adm-pf-chip { display: inline-block; margin: 2px 4px 2px 0; padding: 2px 8px; border-radius: 6px; background: var(--surface-2); font-size: 12px; white-space: nowrap;
+  &.off { color: var(--faint); text-decoration: line-through; }
+}
+.adm-pf-table tr.adm-pf-closed > :not(:nth-child(2)) { color: var(--muted); }
+.adm-pf-closed .adm-pf-net > svg, .adm-pf-closed .adm-pf-net > img { opacity: .5; }
+.adm-pf-grid td { white-space: nowrap; }
+.input.adm-pf-qin { width: 104px; min-height: 44px; padding: 6px 8px; font-size: 15px; text-align: end; }
+.adm-pf-used { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap;
+  & > .adm-progress { width: 90px; }
+}
 .adm-pf-table { width: 100%; border-collapse: collapse; font-size: 13.5px;
   & th, & td { padding: 6px 10px; border-block-end: 1px solid var(--border); text-align: start; vertical-align: middle; }
   & thead th { font-size: 12px; font-weight: 650; color: var(--muted); white-space: nowrap; }
@@ -497,16 +505,6 @@
 .adm-pf-src { min-width: 170px; color: var(--muted); font-size: 12.5px; }
 .input.adm-pf-note { min-height: 44px; padding: 8px 12px; font-size: 15px; }
 .adm-pf-off { margin: 0; padding: 12px; border-radius: var(--radius-sm); background: var(--surface-2); }
-.adm-pf-acc-head { display: flex; align-items: center; gap: 8px; padding: 14px 16px; min-width: 0; }
-.adm-pf-qhead { display: none; }
-.adm-pf-qrows { list-style: none; margin: 0; padding: 0; }
-.adm-pf-q { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; padding: 12px 16px; border-top: 1px solid var(--border); }
-.adm-pf-q-used { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 10px; }
-.adm-pf-q-mine { display: flex; align-items: center; gap: 8px; color: var(--muted);
-  & > span:first-child { flex: 1; }
-  & > .input { width: 96px; min-height: 44px; padding: 8px 10px; font-size: 15px; }
-}
-.adm-pf-save { display: flex; justify-content: flex-end; }
 @container zone (width >= 591px) {
   .adm-pf-actions > .btn, .adm-pf-role, .adm-pf-give { flex: none; }
   .adm-pf-give { flex-direction: row; align-items: center; }
@@ -514,20 +512,22 @@
   .adm-pf-band { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .adm-pf-tab-long { display: inline; }
   .adm-pf-tab-short { display: none; }
-  .adm-pf-qhead, .adm-pf-q { display: grid; grid-template-columns: minmax(120px, 1fr) minmax(140px, 1.2fr) minmax(140px, 1.2fr) auto; align-items: center; gap: 16px; }
-  .adm-pf-qhead { padding: 0 16px 8px; font-size: 12px; font-weight: 650; color: var(--muted); }
-  .adm-pf-q-mine > span:first-child { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 }
 @container zone (width >= 687px) {
   .card.adm-pf-head { --pf-pad: 20px; }
   .adm-pf-band dd { font-size: 19px; }
   .adm-pf-tabs { gap: 24px; }
   .adm-seg > button { min-height: 32px; padding: 0 10px; }
+  .adm-pf-box-head, .adm-pf-box-body, .adm-pf-box-foot { padding-inline: 16px; }
+  .input.adm-pf-qin { min-height: 34px; font-size: 13.5px; }
   .adm-pf-table {
     & th, & td { padding: 7px 12px; }
     & .adm-link { min-height: 32px; }
     & .input.adm-pf-note { min-height: 34px; padding: 4px 10px; font-size: 13.5px; }
   }
+}
+@container zone (width >= 1103px) {
+  .adm-pf-duo { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
 }
 @container zone (width >= 863px) {
   .card.adm-pf-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 24px; align-items: start;
@@ -535,7 +535,6 @@
     & > .adm-pf-id { grid-row: 1; grid-column: 1; }
     & > .adm-pf-actions { grid-row: 1; grid-column: 2; justify-content: flex-end; }
   }
-  .adm-pf-apps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 /* Quotas des comptes (/admin/quotas) : règles globales, comptes et pastilles par nature */

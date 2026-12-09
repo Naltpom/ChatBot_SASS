@@ -17,7 +17,7 @@ const src = (f: ProfileFeature) => { const [text, vars] = sourceText(f); return 
 export function UserApps({ userId, apps, onDone }: { userId: number; apps: ProfileApp[]; onDone: () => Promise<void> }) {
   return (
     <div className="adm-pf-scroll card card-flush">
-      <table className="adm-pf-table adm-pf-apps-table">
+      <table className="adm-pf-table">
         <caption className="sr-only">{t('Apps et fonctionnalités')}</caption>
         <thead>
           <tr>
@@ -71,19 +71,11 @@ function AppRows({ userId, app, onDone }: { userId: number; app: ProfileApp; onD
       </tr>
       {err && <tr><td colSpan={COLS}><Msg kind="err">{err}</Msg></td></tr>}
       {on ? (
-        <>
-          {app.app === 'content' && (
-            <tr>
-              <th scope="row">{t('Vidéo')}</th><td className="muted">{t('Toujours permise')}</td><td><State on label="Activée" /></td>
-              <td className="adm-pf-src muted">—</td><td />
-            </tr>
-          )}
-          {features.map(f => (
-            <FeatureRow key={f.key} f={f} busy={busy === f.key} disabled={!!busy}
-                        onPick={c => { if (c !== choiceOf(f)) put(f.key, enabledOf(c)) }}
-                        onNote={note => { if (f.override != null && (f.note || '') !== note.trim()) put(f.key, f.override, note.trim() || null) }} />
-          ))}
-        </>
+        features.map(f => (
+          <FeatureRow key={f.key} f={f} busy={busy === f.key} disabled={!!busy}
+                      onPick={c => { if (c !== choiceOf(f)) put(f.key, enabledOf(c)) }}
+                      onNote={note => { if (f.override != null && (f.note || '') !== note.trim()) put(f.key, f.override, note.trim() || null) }} />
+        ))
       ) : (
         <tr>
           <td colSpan={COLS} className="small muted adm-pf-off">
