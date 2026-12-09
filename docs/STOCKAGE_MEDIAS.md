@@ -39,8 +39,8 @@ Le quota des tiroirs n'est pas une variable d'environnement : il est en base (se
   0 = sans limite).
 - **Exception par personne** : `cm_media_user_quotas.quota_bytes` (plus ou moins que le défaut, 0 = sans limite) ;
   un tiroir d'équipe suit l'exception de son propriétaire.
-- Relu en base à chaque contrôle : un changement s'applique sans redémarrage. L'écran d'administration qui règle ces
-  valeurs est à venir ; d'ici là, elles se changent en base.
+- Relu en base à chaque contrôle : un changement s'applique sans redémarrage. Réglés par les routes
+  d'administration (section « Administration »).
 - Compté : les octets des objets encore présents du tiroir (`cm_media_objects`, `deleted_at` vide). Un membre d'un
   groupe partagé qui publie sur un compte du propriétaire remplit le tiroir du propriétaire.
 - État du tiroir (`cm_media_storage`) : `ok`, `almost_full` (90 % du quota), `full` (quota atteint). À chaque
@@ -92,6 +92,28 @@ ligne par mouvement, octets signés (positif à l'ajout, négatif au retrait), t
 La somme du journal d'un tiroir égale les octets de son registre. Lignes jamais modifiées ni supprimées par le code
 (données personnelles : durée de conservation et mention dans la politique de confidentialité à poser avec
 l'écran d'administration).
+
+## Administration
+
+Routes réservées aux admins de cm (même garde que `/api/cm/admin` : second facteur en production) :
+`api/src/routers/cm_admin_storage.py`, règles dans `api/src/services/cm_media_admin.py`, types de réponse
+`AdminStorage…` dans `shared/cm-core/types.ts`. Octets partout.
+
+| Route | Rôle |
+|---|---|
+| `GET /api/cm/admin/storage` | état global : `store` (`local` \| `s3`), `default_quota_bytes` (null = sans limite), `default_updated_at`, `default_updated_by`, `used_bytes` et `objects` (objets présents), `ceiling_bytes` et `percent` (plafond `CM_MEDIA_GLOBAL_MAX_GB`, null = sans plafond), `drawers_almost_full`, `drawers_full` (`cm_media_storage`), `exceptions` |
+| `PUT /api/cm/admin/storage/default-quota {quota_bytes}` | quota par défaut ; null ou 0 = sans limite ; rend l'état global |
+| `GET /api/cm/admin/storage/quotas[?q=&offset=]` | exceptions, 50 par page, triées par adresse, `q` cherche dans l'adresse et le nom : `{items, total, offset, limit}` ; chaque ligne : `user_id`, `email`, `name`, `quota_bytes`, `unlimited`, `note`, `used_bytes` (son tiroir), `set_by`, `updated_at` |
+| `PUT /api/cm/admin/storage/quotas/{user_id} {quota_bytes, note}` | pose ou change l'exception (0 = sans limite ; note de 300 caractères au plus) ; 404 compte inconnu |
+| `DELETE /api/cm/admin/storage/quotas/{user_id}` | retire l'exception : la personne revient au défaut ; 404 sans exception |
+| `GET /api/cm/admin/storage/series[?days=\|start=&end=][&user_id=]` | journal par jour de Paris, 90 derniers jours par défaut (`days` 1 à 731, ou `start`/`end` en AAAA-MM-JJ ; fin dans le futur, début après la fin ou plus de 731 jours → 400) : `start_total_bytes` (espace occupé avant le premier jour), puis par jour `added_bytes`, `removed_bytes`, `net_bytes`, `total_bytes` (espace occupé en fin de jour) ; jours sans mouvement compris |
+| `GET /api/cm/admin/storage/monthly[?months=&user_id=]` | dépôts (`upload` seulement : ni migration ni déplacement) par mois de Paris et par type de média, sur `months` mois (12 par défaut, 36 au plus, mois en cours compris) : `bytes`, `persons` (personnes qui ont déposé), `average_bytes` (par personne) |
+
+- Personne (`user_id`) : ses tiroirs, le sien et ceux des équipes dont elle est propriétaire (comme le quota).
+- Agrégation en SQL sur `cm_media_events`, jours et mois de Paris (`date_trunc` sur l'heure de Paris) ; le cumul
+  part de la somme du journal avant la période.
+- cm n'a pas de journal d'administration : un changement de quota garde son auteur (`updated_by_id`, `set_by_id`)
+  et passe dans le journal applicatif, identifiants seulement.
 
 ## Ménage (une fois par heure, `cm_jobs.housekeeping`)
 

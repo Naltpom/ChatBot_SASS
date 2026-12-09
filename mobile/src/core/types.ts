@@ -30,3 +30,61 @@ export interface StorageInfo {
 /** Fichier d'une publication retiré du stockage (GET /api/cm/posts/{id} → media_removed) ; `reason` : 'rotation'
  *  (place libérée pour un nouveau dépôt), d'autres valeurs peuvent venir du serveur. */
 export interface MediaRemoved { at: string; reason: string }
+/** Personne qui a fait un réglage d'administration. */
+export interface AdminActor { id: number; email: string; name: string | null }
+/** Stockage des médias, état global (GET /api/cm/admin/storage), en octets. `default_quota_bytes` null : sans limite ;
+ *  `ceiling_bytes` null : sans plafond global (CM_MEDIA_GLOBAL_MAX_GB). */
+export interface AdminStorageOverview {
+  store: 'local' | 's3'
+  default_quota_bytes: number | null
+  default_updated_at: string | null
+  default_updated_by: AdminActor | null
+  used_bytes: number
+  objects: number
+  ceiling_bytes: number | null
+  percent: number | null
+  drawers_almost_full: number
+  drawers_full: number
+  exceptions: number
+}
+/** Exception d'une personne au quota par défaut (GET /api/cm/admin/storage/quotas → items) ; `quota_bytes` 0 et
+ *  `unlimited` vrai : sans limite. `used_bytes` : son propre tiroir. */
+export interface AdminStorageQuota {
+  user_id: number
+  email: string
+  name: string | null
+  quota_bytes: number
+  unlimited: boolean
+  note: string | null
+  used_bytes: number
+  set_by: AdminActor | null
+  updated_at: string | null
+}
+export interface AdminStorageQuotaPage { items: AdminStorageQuota[]; total: number; offset: number; limit: number }
+/** Un jour de Paris du journal des médias ; `total_bytes` : espace occupé en fin de jour. */
+export interface AdminStorageDay {
+  day: string
+  added_bytes: number
+  removed_bytes: number
+  net_bytes: number
+  total_bytes: number
+}
+/** GET /api/cm/admin/storage/series : jours de `start` à `end` (AAAA-MM-JJ), tous les tiroirs ou ceux de `user_id`. */
+export interface AdminStorageSeries {
+  start: string
+  end: string
+  user_id: number | null
+  start_total_bytes: number
+  days: AdminStorageDay[]
+}
+export type MediaType = 'video' | 'image' | 'audio' | 'other'
+/** Octets déposés un mois (AAAA-MM) pour un type de média ; `average_bytes` : par personne qui a déposé. */
+export interface AdminStorageMonth {
+  month: string
+  media_type: MediaType
+  bytes: number
+  persons: number
+  average_bytes: number
+}
+/** GET /api/cm/admin/storage/monthly : mois de `start` à `end` (AAAA-MM). */
+export interface AdminStorageMonthly { start: string; end: string; user_id: number | null; items: AdminStorageMonth[] }

@@ -146,6 +146,10 @@ EN = {
     "Média supprimé : redéposez le fichier pour le réutiliser.":
         "Media deleted. Upload the file again to reuse it.",
 
+    # ---- cm_media_admin.py : administration du stockage
+    "La fin de la période ne peut pas être dans le futur.": "The end of the period can't be in the future.",
+    "Le début de la période doit précéder sa fin.": "The start of the period must come before its end.",
+
     # ---- cm_media_quota.py : espace de stockage Chapote
     "Capacité de stockage temporairement atteinte : réessayez plus tard.":
         "Storage capacity temporarily reached. Please try again later.",

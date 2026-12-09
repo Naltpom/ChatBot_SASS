@@ -25,6 +25,7 @@ EN = {
     "{} groupes au plus.": "Up to {} groups.",
     "Période invalide.": "Invalid period.",
     "Période de {} jours au plus.": "Period of {} days max.",
+    "Aucune exception de quota pour ce compte.": "No quota exception for this account.",
     "La connexion Instagram n'est pas encore disponible (validation Meta en cours).":
         "Instagram connection isn't available yet (Meta review in progress).",
     "Trop de tentatives de connexion Instagram. Réessayez dans une heure.":
