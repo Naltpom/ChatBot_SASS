@@ -11,6 +11,7 @@ import pytest
 from src.core.config import settings
 from src.core.time import utcnow
 from src.models.cm import CmTarget, InstagramAccount
+from src.models.cm_notifications import CmNotification
 from src.services import cm_jobs
 from src.services import instagram_service as ig
 
@@ -258,7 +259,8 @@ async def test_account_without_app_role_gets_tester_message(pg_session, cmenv, m
                                                        "type": "IGApiException", "code": 100, "fbtrace_id": "X1"}})
         return meta.handler(req)
     monkeypatch.setattr(ig, "_transport", httpx.MockTransport(handler))
-    u = await _user(pg_session, "a@t.dev")
+    u = await _user(pg_session, "a@t.dev", name="Léa")
+    root = await _user(pg_session, "root@t.dev", is_superadmin=True)
     await pg_session.commit()
     async with Client(pg_session) as c:
         h = c.as_(u)
@@ -267,14 +269,27 @@ async def test_account_without_app_role_gets_tester_message(pg_session, cmenv, m
             return _encode({"sub": str(u.id), "scope": "instagram_oauth", "org": None, "jti": os.urandom(8).hex()},
                            td(minutes=10))
         r = await h.post("/api/cm/instagram/oauth/exchange", json={"code": "AQ123", "state": state()})
-        assert r.status_code == 400 and "testeurs" in r.json()["detail"] and "Invitations de testeur" in r.json()["detail"]
+        detail = r.json()["detail"]
+        assert r.status_code == 400 and detail["code"] == "meta_tester" and detail["platform"] == "instagram"
+        assert "testeurs" in detail["message"] and "Invitations de testeur" in detail["message"]
+        assert detail["username_known"] is False
+        # Un seul avis aux admins par personne et par plateforme sur 24 h.
+        r = await h.post("/api/cm/instagram/oauth/exchange", json={"code": "AQ123", "state": state()})
+        assert r.json()["detail"]["code"] == "meta_tester"
         monkeypatch.setattr(settings, "INSTAGRAM_APP_REVIEWED", True)
         r = await h.post("/api/cm/instagram/oauth/exchange", json={"code": "AQ123", "state": state()})
         assert r.status_code == 400 and "testeur" not in r.json()["detail"] and "professionnel" in r.json()["detail"]
     assert (await pg_session.execute(select(IA))).scalars().all() == []
+    notes = (await pg_session.execute(select(CmNotification).where(CmNotification.kind == "meta_tester"))).scalars().all()
+    assert [n.user_id for n in notes] == [root.id]
+    assert notes[0].title == "Connexion Instagram refusée : compte testeur ?"
+    assert "Léa (a@t.dev)" in notes[0].body and "pseudo inconnu" in notes[0].body and "no_access" in notes[0].body
+    assert "App Dashboard → Rôles de l'app" in notes[0].body and notes[0].data["link"] == f"/admin/utilisateurs/{u.id}"
     req = httpx.Request("GET", "https://graph.instagram.com/v23.0/1/media")
     e = ig._error(httpx.Response(400, request=req), {"error": {"message": "Unsupported get request. Object with ID '1' does not exist", "code": 100, "error_subcode": 33}})
     assert e.code == "no_access" and not e.transient
+    role = {"error_type": "OAuthException", "code": 400, "error_message": "Insufficient developer role"}
+    assert ig._error(httpx.Response(400, request=req), role).code == "no_access"
 
 
 @pytest.mark.real_db

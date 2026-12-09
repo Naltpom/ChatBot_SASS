@@ -16,6 +16,8 @@ Conformité Meta (signed_request vérifié : HMAC-SHA256, clé de l'app concern�
   POST /threads/deauthorize, POST /threads/data-deletion   (clé : THREADS_APP_SECRET)
   POST /facebook/deauthorize, POST /facebook/data-deletion (clé : META_APP_SECRET)
   Suppression : {"url": page de suivi publique, "confirmation_code": code} ; GET /{plateforme}/data-deletion/{code}.
+Instagram et Threads en phase de test : POST /{instagram|threads}/oauth/failure {error?, username?} (écran d'erreur
+de la connexion) prévient les admins de cm (services/cm_meta_testers.py).
 Webhook Messenger : GET/POST /facebook/webhook (X-Hub-Signature-256 avec META_APP_SECRET).
 
 Aucun jeton n'est jamais loggé ni renvoyé au navigateur.
@@ -48,6 +50,7 @@ from src.services import cm_access
 from src.services import cm_account_data
 from src.services import cm_debug
 from src.services import cm_journeys
+from src.services import cm_meta_testers
 from src.services import cm_oauth
 from src.services import cm_service as cm
 from src.services import facebook_service as fb
@@ -157,7 +160,7 @@ async def _threads_exchange(body: ExchangeIn, db: AsyncSession, user: User, clai
     except th.ThreadsError as e:
         logger.info("Threads : connexion refusée (%s)", e.log_ref())
         claims["_why"] = f"Threads a refusé : {e.log_ref()}"
-        raise _meta_http(e)
+        raise await cm_meta_testers.connect_refused(db, "threads", user, e)
     ext_id = str(prof.get("id") or short.get("user_id") or "")
     if not ext_id or not long.get("access_token"):
         raise HTTPException(status.HTTP_502_BAD_GATEWAY, platforms.get("threads").oauth_incomplete_message)
@@ -187,6 +190,20 @@ async def remove_threads(account_id: int, org_id: Optional[int] = Query(None), d
                          user: User = Depends(get_current_user)):
     acc = await _disconnect(db, "threads", account_id, org_id, user)
     return {"ok": True, "warning": platforms.get("threads").disconnect_warning(acc)}
+
+
+class FailureIn(BaseModel):
+    error: Optional[str] = Field(None, max_length=cm_meta_testers.ERROR_MAX)
+    username: Optional[str] = Field(None, max_length=60)
+
+
+@router.post("/{platform}/oauth/failure")
+async def oauth_failure(platform: Literal[cm_meta_testers.PLATFORMS], body: FailureIn,  # type: ignore[valid-type]
+                        db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)):
+    """Échec d'une connexion Instagram ou Threads signalé par l'écran d'erreur (erreur rendue par Meta au retour de
+    l'autorisation, pseudo donné par la personne) : avis aux admins de cm (services/cm_meta_testers.py)."""
+    sent = await cm_meta_testers.report(db, platform, user, error=body.error, username=body.username)
+    return {"ok": True, "sent": sent}
 
 
 # --------------------------------------------------------------------------

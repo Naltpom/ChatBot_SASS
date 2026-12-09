@@ -359,6 +359,72 @@ async def test_threads_oauth_connect_and_refresh(pg_session, cmenv, metaenv):
     assert decrypt_secret(acc.access_token_enc) == "THlong2" and acc.access_token_expires_at > utcnow() + timedelta(days=50)
 
 
+def test_threads_not_tester_error_code():
+    req = httpx.Request("GET", "https://graph.threads.com/v1.0/me")
+    body = {"error": {"message": "The user has not accepted the invite to test the app.", "code": 1349245}}
+    e = meta_graph.parse_error(httpx.Response(400, request=req), body, th.ThreadsError)
+    assert e.code == "not_tester" and "invitation de testeur" in e.describe()
+    sub = {"error": {"message": "Invalid request", "code": 100, "error_subcode": 1349245}}
+    assert meta_graph.parse_error(httpx.Response(400, request=req), sub, th.ThreadsError).code == "not_tester"
+    oauth = {"error_type": "OAuthException", "code": 1349245, "error_message": "not accepted"}
+    assert meta_graph.parse_error(httpx.Response(400, request=req), oauth, th.ThreadsError).code == "not_tester"
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_threads_tester_refusal_notifies_admins_and_takes_username(pg_session, cmenv, metaenv, monkeypatch):
+    """Phase de test : Meta refuse un profil qui n'a pas accepté son invitation ; les admins de cm sont prévenus une
+    fois, la personne peut donner son pseudo (validé, limité)."""
+    from src.models.cm_notifications import CmNotification
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        if req.url.path.endswith("/me"):
+            return httpx.Response(400, json={"error": {"message": "The user has not accepted the invite to test the app.",
+                                                       "type": "OAuthException", "code": 1349245}})
+        return metaenv.handler(req)
+    monkeypatch.setattr(meta_graph, "_transport", httpx.MockTransport(handler))
+    u = await _user(pg_session, "a@t.dev", name="Léa")
+    root = await _user(pg_session, "root@t.dev", is_superadmin=True)
+    await pg_session.commit()
+
+    async def notes():
+        rows = await pg_session.execute(select(CmNotification).where(CmNotification.kind == "meta_tester")
+                                        .order_by(CmNotification.id))
+        return rows.scalars().all()
+    async with Client(pg_session) as c:
+        h = c.as_(u)
+        for _ in range(2):
+            url = (await h.post("/api/cm/threads/oauth/start", json={})).json()["authorize_url"]
+            state = parse_qs(urlparse(url).query)["state"][0]
+            r = await h.post("/api/cm/threads/oauth/exchange", json={"code": "AQ1", "state": state})
+            detail = r.json()["detail"]
+            assert r.status_code == 400 and detail["code"] == "meta_tester" and detail["platform"] == "threads"
+            assert detail["username_known"] is False and "Autorisations du site web" in detail["message"]
+        first = await notes()
+        assert [n.user_id for n in first] == [root.id]
+        assert first[0].title == "Connexion Threads refusée : compte testeur ?"
+        assert "Léa (a@t.dev)" in first[0].body and "not_tester" in first[0].body and "pseudo inconnu" in first[0].body
+        # Erreur rendue au retour de l'autorisation : déjà signalée dans les 24 h, rien de plus.
+        r = await h.post("/api/cm/threads/oauth/failure", json={"error": "access_denied_by_meta"})
+        assert r.status_code == 200 and r.json() == {"ok": True, "sent": False}
+        # Pseudo : forme vérifiée, un avis par pseudo et par 24 h.
+        r = await h.post("/api/cm/threads/oauth/failure", json={"username": "pas un pseudo"})
+        assert r.status_code == 400 and "Pseudo invalide" in r.json()["detail"]
+        r = await h.post("/api/cm/threads/oauth/failure", json={"username": " @ghost.hands_2 "})
+        assert r.json() == {"ok": True, "sent": True}
+        assert (await h.post("/api/cm/threads/oauth/failure", json={"username": "Ghost.Hands_2"})).json()["sent"] is False
+        last = (await notes())[-1]
+        assert "@ghost.hands_2" in last.body and last.data["username"] == "ghost.hands_2"
+        assert len(await notes()) == 2
+        # Au-delà de 5 envois par heure : refusé.
+        assert (await h.post("/api/cm/threads/oauth/failure", json={"username": "autre"})).status_code == 200
+        assert (await h.post("/api/cm/threads/oauth/failure", json={"username": "encore"})).status_code == 200
+        assert (await h.post("/api/cm/threads/oauth/failure", json={"username": "toujours"})).status_code == 429
+        assert (await h.post("/api/cm/facebook/oauth/failure", json={})).status_code == 422
+    async with Client(pg_session) as c:
+        assert (await c.http.post("/api/cm/instagram/oauth/failure", json={})).status_code == 401
+
+
 @pytest.mark.real_db
 @pytest.mark.asyncio
 async def test_facebook_login_for_business_and_page_choice(pg_session, cmenv, metaenv):

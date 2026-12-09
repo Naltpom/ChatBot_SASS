@@ -3,11 +3,13 @@
 // l'app, puis on revient à l'écran d'où la connexion a été lancée.
 // Reconnexion en lot en cours (features/accounts/reconnect-logic.ts) : le résultat est noté dans la file ; l'écran
 // Comptes enchaîne avec le compte suivant au retour.
+// Instagram ou Threads refusé par Meta pendant la phase de test : étapes pour accepter l'invitation de testeur, pseudo
+// à envoyer aux admins (features/accounts/tester-help.tsx) ; une erreur rendue par Meta au retour leur est signalée.
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import * as WebBrowser from 'expo-web-browser'
 import { useEffect, useRef, useState } from 'react'
 import { ActivityIndicator, Platform as RN, View } from 'react-native'
-import { ApiError, requestAccount, exchangeDriveOAuth, exchangeOAuth, PLATFORM_LABEL, type Platform } from '../lib/api'
+import { ApiError, requestAccount, exchangeDriveOAuth, exchangeOAuth, openAuthorize, PLATFORM_LABEL, reportTesterFailure, startOAuth, type Platform } from '../lib/api'
 import { useSession } from '../lib/session'
 import { Button, H1, Msg, Screen, Txt } from '../ui/kit'
 import { space } from '../ui/theme'
@@ -16,6 +18,8 @@ import { current, finished, recordFailure, recordReturn } from '../features/acco
 import { loadQueue, saveQueue } from '../features/accounts/reconnect-store'
 import { compteConnecte, connexionEchec } from '../lib/analytics'
 import { callbackPage } from '../lib/oauth-return-logic'
+import { askTesterUsername, callbackReport, isTesterPlatform, testerHelpFor, type ConnectFailure } from '../core/meta-testers.ts'
+import { TesterHelp } from '../features/accounts/tester-help'
 
 type P = Platform | 'drive'
 const LABEL = (p: P) => (p === 'drive' ? 'Google Drive' : PLATFORM_LABEL[p])
@@ -37,6 +41,7 @@ export default function OAuthReturn() {
   const [done, setDone] = useState(false)
   const [claim, setClaim] = useState<string | null>(null)
   const [queued, setQueued] = useState<string | null>(null)
+  const [failure, setFailure] = useState<ConnectFailure>(() => ({ callbackError: q.error, callbackErrorCode: q.error_code }))
   const once = useRef(false)
   const { code, state, error } = q
   const urlErr = error || !code || !state
@@ -63,6 +68,8 @@ export default function OAuthReturn() {
     if (urlErr) {
       failed()
       if (p !== 'drive') connexionEchec(p, error === 'access_denied' ? 'refus' : error ? 'interrompue' : 'reponse_incomplete')
+      const report = callbackReport(p, failure)
+      if (report && isTesterPlatform(p)) reportTesterFailure(p, { error: report }).catch(() => {})
       return
     }
     const c = stateClaims(state)
@@ -89,6 +96,7 @@ export default function OAuthReturn() {
         const ae = e as ApiError
         setErr(ae.message || t('Connexion impossible'))
         if (ae.data?.code === 'account_taken' && ae.data.claim_token) setClaim(ae.data.claim_token)
+        if (ae.data?.code) setFailure({ apiCode: ae.data.code, usernameKnown: ae.data.username_known === true })
       })
   }, [me]) // eslint-disable-line react-hooks/exhaustive-deps -- q, p et les fonctions lus dès que la personne est connue : once limite le traitement du retour d'autorisation à une fois
 
@@ -100,6 +108,12 @@ export default function OAuthReturn() {
     catch (e) { setErr((e as Error).message); setClaim(null) }
   }
 
+  const tester = testerHelpFor(p, failure)
+  const retry = async () => {
+    if (!tester) return
+    try { await openAuthorize((await startOAuth(tester, null)).authorize_url) } catch (e) { setErr((e as Error).message) }
+  }
+
   return (
     <Screen>
       <View style={{ gap: space.sm, paddingTop: space.lg }}>
@@ -107,7 +121,8 @@ export default function OAuthReturn() {
         {!shownErr && !done ? <Row><ActivityIndicator /><Txt muted>{t('Connexion du compte…')}</Txt></Row> : null}
       </View>
       {done ? <Msg kind="ok">{queued || (p === 'drive' ? t('Google Drive connecté.') : t('Compte {plateforme} connecté.', { plateforme: LABEL(p) }))}</Msg> : null}
-      {shownErr ? <Msg kind="err">{shownErr}</Msg> : null}
+      {shownErr && !tester ? <Msg kind="err">{shownErr}</Msg> : null}
+      {shownErr && tester ? <TesterHelp platform={tester} askUsername={askTesterUsername(tester, failure)} onRetry={retry} /> : null}
       {asked ? <Msg kind="ok">{asked}</Msg> : null}
       {claim ? (
         <View style={{ gap: space.sm }}>

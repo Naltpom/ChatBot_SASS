@@ -105,6 +105,7 @@ from src.services import cm_library
 from src.services import cm_user_stories
 from src.services import cm_remove
 from src.services import cm_clients
+from src.services import cm_meta_testers
 from src.services import cm_oauth
 from src.services import cm_podcast as pod
 from src.services import cm_post_create
@@ -1956,7 +1957,7 @@ async def _instagram_exchange(body: ExchangeIn, db: AsyncSession, user: User, cl
     except ig.InstagramError as e:
         logger.info("Instagram : connexion refusée (%s)", e.log_ref())
         claims["_why"] = f"Instagram a refusé : {e.log_ref()}"
-        raise _ig_http(e)
+        raise await cm_meta_testers.connect_refused(db, "instagram", user, e)
     claims["_why"] = f"profil @{prof.get('username')} ({prof.get('account_type')}, user_id {prof.get('user_id')}, id {prof.get('id')})"
     # Seuls les comptes professionnels publient : un type absent est refusé aussi (par prudence).
     if prof.get("account_type") not in ("BUSINESS", "MEDIA_CREATOR"):
