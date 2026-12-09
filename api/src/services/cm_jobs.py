@@ -80,6 +80,7 @@ from src.services import cm_library
 from src.services import cm_media_quota
 from src.services import cm_media_store as store
 from src.services import cm_journeys
+from src.services import cm_platform_access
 from src.services import cm_provisional
 from src.services import cm_post_store
 from src.services import cm_service as cm
@@ -178,6 +179,10 @@ async def dispatch_target(db: AsyncSession, target_id: int) -> None:
         refusal = await cm_provisional.publish_refusal(db, (post.user_id, post.owner_user_id), post.id)
         if refusal:
             raise _Fail("signup_unfinished", refusal)
+        if not await _owner_has_platform(db, t):
+            cm_platform_access.cancel_at_departure(t)
+            await db.commit()
+            return
         if post.kind in TEXT_POST_KINDS:
             pass                                   # rien à télécharger
         elif post.kind == POST_KIND_CAROUSEL:
@@ -235,6 +240,12 @@ async def dispatch_target(db: AsyncSession, target_id: int) -> None:
         t = await db.get(CmTarget, target_id)
         fail_target(t, "internal_error", "Erreur interne pendant la préparation de l'envoi. Réessayez.")
         await db.commit()
+
+
+async def _owner_has_platform(db: AsyncSession, t: CmTarget) -> bool:
+    adapter = platforms.find(t.platform)
+    acc = None if adapter is None else await db.get(adapter.model, t.account_id)
+    return acc is None or await cm_platform_access.owner_allowed(db, acc.owner_user_id, t.platform)
 
 
 async def run_dispatch(target_id: int, session_factory: Callable = AsyncSessionLocal) -> None:

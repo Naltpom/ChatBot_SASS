@@ -41,6 +41,9 @@ re-vérification POST /api/auth/2fa/step-up puis réessaie).
   `accounts {count, platforms}` (comptes connectés) et `overrides` (nombre d'exceptions) ;
   `GET /api/cm/admin/users/{id}` (profil : la ligne, plus `apps` (accès et fonctionnalités de chaque app, briques de
   Chain comprises), `accounts` (comptes connectés, quota de chaque nature acceptée), `quota_rules`) ;
+  `GET /api/cm/admin/users/{id}/platforms` (par réseau : `access {effective, source, user_override,
+  global_default, note}`, `kinds [{kind, feature_key, effective, user_override}]`, `quotas [{kind, max_posts, scope,
+  rule}]` ; réglage par les routes des fonctionnalités `platform_<réseau>` et des quotas) ;
   `PUT /api/cm/admin/users/{id}/quotas {rules: [{platform, kind, max_posts}]}` (règles personnelles, `*` accepté,
   max_posts null efface ; rend le profil) ;
   `GET /api/cm/admin/quotas[?platform=&near=1&personal=1&q=&offset=]` (règles globales et personnelles,
@@ -617,6 +620,11 @@ async def _profile(db: AsyncSession, target: User) -> dict:
 @router.get("/users/{user_id}")
 async def user_profile(user_id: int, db: AsyncSession = Depends(get_db), user: User = Depends(require_cm_admin)):
     return await _profile(db, await _target(db, user_id))
+
+
+@router.get("/users/{user_id}/platforms")
+async def user_platforms(user_id: int, db: AsyncSession = Depends(get_db), user: User = Depends(require_cm_admin)):
+    return await cm_admin_users.platforms_of(db, await _target(db, user_id))
 
 
 class QuotaRuleIn(BaseModel):

@@ -111,6 +111,13 @@ Chain. Les quotas tiennent les limites des API des réseaux : les règles global
 et compte des routines compris ; une règle personnelle ne peut que baisser la limite (limite effective = la plus
 petite de la règle personnelle et de la règle globale qui s'appliquent). Une nature « désactivée pour tous » l'est
 aussi pour le compte des routines.
+Réseaux ouverts à la personne du jeton : `GET /config` → `platform_access: {tiktok, youtube, instagram, threads,
+facebook, podcast, twitch}` (fonctionnalités `platform_<réseau>`, docs/CM.md « Accès par réseau »). Une cible sur un
+réseau fermé pour elle est refusée par `POST /posts`, `POST /posts/{id}/targets`, la programmation d'un brouillon et
+les blocs de Chain (403 `{"code": "platform_off", "platform", "message"}`, rien n'est écrit). Une cible déjà
+programmée d'un compte dont le propriétaire perd le réseau passe `CANCELLED`, `fail_reason: "platform_off"`, et
+reprend si le réseau est rouvert avant son heure : ne pas la relancer, ni la recréer. `GET /accounts` →
+`can_post` (faux : `blocked_reason: "platform_off"`) dit si un compte peut recevoir une cible.
 Limites Instagram dans `GET /config` : `instagram_image_max_bytes` (8 Mo), `instagram_carousel_max`
 (10), `instagram_story_max_sec` (60) ; Facebook : `facebook_image_max_bytes` (10 Mo) ; Threads : `threads_text_max`
 (500), `threads_poll_choices_max` (4), `threads_long_text_max` (10000), `threads_thread_max` (10) ; découpage :

@@ -1,0 +1,260 @@
+"""Accès par réseau (services/cm_platform_access.py, fonctionnalités `platform_<réseau>`) : défauts (Twitch fermé pour
+tous, les autres ouverts), exception par personne, `platform_access` de GET /config, 403 `platform_off` à la connexion
+et à la création de cibles, cible programmée annulée puis reprise, au départ annulée, `can_post` / `blocked_reason` de
+GET /accounts, chaînes Twitch dans la liste des comptes, fiche « réseaux » de l'administration. Vraie base jetable."""
+from datetime import timedelta
+
+import pytest
+from sqlalchemy import select
+
+from src.core.time import utcnow
+from src.main import app  # noqa: F401  (routes et briques enregistrées)
+from src.models.cm import POST_KIND_VIDEO, POST_READY, T_CANCELLED, T_SCHEDULED, CmPost, CmTarget
+from src.models.cm_admin import CmQuota
+from src.models.twitch import TwitchAccount
+from src.services import cm_admin_users, cm_features, cm_jobs, cm_platform_access, platforms
+
+from test_cm_chain_publish import _Space
+from test_cm_chain_publish import _run as _chain_run
+from test_cm_chain_publish import env  # noqa: F401  (fixture)
+from test_cm_admin import _client as _admin_client
+from test_cm_admin import _user as _cm_user
+from test_cm_admin import db_app  # noqa: F401  (fixture)
+from test_cm import _ig_api, _ig_target, _service, _tt_target, cmenv, meta  # noqa: F401  (fixtures)
+from test_tiktok import Client, _user, tiktok  # noqa: F401  (fixture)
+from test_tiktok import _account as _tt_account
+
+OFF = {"code": "platform_off", "platform": "tiktok", "message": "Ce réseau n'est pas ouvert pour votre compte."}
+
+
+def test_one_feature_per_platform_open_to_everyone_but_twitch():
+    assert list(cm_features.PLATFORM_FEATURES) == [*platforms.NAMES, "twitch"]
+    for name, key in cm_features.PLATFORM_FEATURES.items():
+        f = cm_features.get(key)
+        assert key == f"platform_{name}" and f.app == "content" and f.kind == "feature"
+        assert f.auto(object()) is (name != "twitch")
+    assert cm_platform_access.feature_key("fake") is None
+
+
+async def _at(db, owner, acc, *, minutes: int, status: str = T_SCHEDULED) -> CmTarget:
+    post = CmPost(owner_user_id=owner.id, user_id=owner.id, title="Clip", video_size=10, kind=POST_KIND_VIDEO,
+                  status=POST_READY)
+    db.add(post)
+    await db.flush()
+    t = CmTarget(post_id=post.id, platform="tiktok", account_id=acc.id, status=status,
+                 scheduled_at=utcnow() + timedelta(minutes=minutes), options={})
+    db.add(t)
+    await db.commit()
+    return t
+
+
+async def _fresh(db, t: CmTarget) -> CmTarget:
+    await db.refresh(t)
+    return t
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_defaults_and_personal_exception_in_config(pg_session, cmenv):
+    db = pg_session
+    anna = await _user(db, "anna@t.dev")
+    boss = await _user(db, "boss@t.dev", is_superadmin=True)
+    await db.commit()
+    async with Client(db) as c:
+        for u in (anna, boss):
+            cfg = (await c.as_(u).get("/api/cm/config")).json()
+            assert cfg["platform_access"] == {**{n: True for n in platforms.NAMES}, "twitch": False}
+            assert cfg["features"]["platform_tiktok"] is True and cfg["features"]["platform_twitch"] is False
+        await cm_features.set_user(db, anna.id, "platform_twitch", True)
+        await cm_features.set_user(db, anna.id, "platform_threads", False)
+        cfg = (await c.as_(anna).get("/api/cm/config")).json()
+        assert cfg["platform_access"]["twitch"] is True and cfg["platform_access"]["threads"] is False
+        assert (await c.as_(boss).get("/api/cm/config")).json()["platform_access"]["threads"] is True
+        await cm_features.set_default(db, "platform_youtube", False, None)
+        assert (await c.as_(boss).get("/api/cm/config")).json()["platform_access"]["youtube"] is False
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_connection_refused_when_platform_closed(pg_session, cmenv, meta, tiktok):
+    db = pg_session
+    anna = await _user(db, "anna@t.dev")
+    await db.commit()
+    async with Client(db) as c:
+        h = c.as_(anna)
+        assert (await h.post("/api/tiktok/oauth/start", json={"app": "cm"})).status_code == 200
+        await cm_features.set_user(db, anna.id, "platform_tiktok", False)
+        r = await h.post("/api/tiktok/oauth/start", json={"app": "cm"})
+        assert r.status_code == 403 and r.json()["detail"] == OFF
+        assert (await h.post("/api/tiktok/oauth/start", json={})).status_code == 200    # Espace client chapote.fr
+        await cm_features.set_user(db, anna.id, "platform_instagram", False)
+        r = await h.post("/api/cm/instagram/oauth/start", json={})
+        assert r.status_code == 403 and r.json()["detail"]["platform"] == "instagram"
+        await cm_features.set_user(db, anna.id, "platform_podcast", False)
+        r = await h.post("/api/cm/podcasts", json={"title": "Contes"})
+        assert r.status_code == 403 and r.json()["detail"]["platform"] == "podcast"
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_target_creation_refused_for_the_acting_person(pg_session, cmenv, meta, tiktok):
+    db = pg_session
+    anna = await _user(db, "a@t.dev")
+    tacc = await _tt_account(db, owner=anna)
+    iacc = await _ig_api(db, anna)
+    await db.commit()
+    body = {"title": "Clair de lune", "caption": "Debussy", "file_name": "clip.mp4", "video_size": 2048}
+    async with Client(db) as c:
+        h = c.as_(anna)
+        r = await h.post("/api/cm/posts", json={**body, "targets": [_ig_target(iacc.id)]})
+        assert r.status_code == 200, r.text
+        post_id = r.json()["post_id"]
+        await cm_features.set_user(db, anna.id, "platform_tiktok", False)
+        r = await h.post("/api/cm/posts", json={**body, "targets": [_tt_target(tacc.id)]})
+        assert r.status_code == 403 and r.json()["detail"] == OFF
+        r = await h.post(f"/api/cm/posts/{post_id}/targets", json={"targets": [_tt_target(tacc.id)]})
+        assert r.status_code == 403 and r.json()["detail"] == OFF
+        r = await _service(c.as_(anna)).post("/api/cm/posts", json={**body, "targets": [_tt_target(tacc.id)]})
+        assert r.status_code == 403 and r.json()["detail"]["code"] == "platform_off"
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_draft_scheduling_refused_when_platform_closed(pg_session, cmenv, tiktok):
+    db = pg_session
+    anna = await _user(db, "anna@t.dev")
+    tacc = await _tt_account(db, owner=anna)
+    await db.commit()
+    t = await _at(db, anna, tacc, minutes=60, status="DRAFT")
+    post = await db.get(CmPost, t.post_id)
+    post.draft_at = utcnow()
+    await db.commit()
+    await cm_features.set_user(db, anna.id, "platform_tiktok", False)
+    async with Client(db) as c:
+        r = await c.as_(anna).post(f"/api/cm/posts/{post.id}/schedule", json={})
+        assert r.status_code == 403 and r.json()["detail"] == OFF
+        assert (await _fresh(db, t)).status == "DRAFT"
+        await cm_features.set_user(db, anna.id, "platform_tiktok", None)
+        assert (await c.as_(anna).post(f"/api/cm/posts/{post.id}/schedule", json={})).status_code == 200
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_scheduled_target_cancelled_then_resumed_before_its_time(pg_session, cmenv, tiktok):
+    db = pg_session
+    anna = await _user(db, "anna@t.dev")
+    bob = await _user(db, "bob@t.dev")
+    tacc = await _tt_account(db, owner=anna)
+    other = await _tt_account(db, owner=bob, open_id="oid-2")
+    await db.commit()
+    later = await _at(db, anna, tacc, minutes=120)
+    gone = await _at(db, anna, tacc, minutes=-5, status=T_CANCELLED)
+    gone.fail_reason = cm_platform_access.PLATFORM_OFF
+    bobs = await _at(db, bob, other, minutes=120)
+    await db.commit()
+
+    await cm_features.set_user(db, anna.id, "platform_tiktok", False)
+    later = await _fresh(db, later)
+    assert (later.status, later.fail_reason) == (T_CANCELLED, "platform_off")
+    assert (await _fresh(db, bobs)).status == T_SCHEDULED
+    await cm_features.set_user(db, anna.id, "platform_tiktok", None)
+    later = await _fresh(db, later)
+    assert (later.status, later.fail_reason, later.error_message) == (T_SCHEDULED, None, None)
+    assert (await _fresh(db, gone)).status == T_CANCELLED              # son heure est passée : pas reprise
+
+    await cm_features.set_default(db, "platform_tiktok", False, None)
+    assert (await _fresh(db, later)).status == T_CANCELLED and (await _fresh(db, bobs)).status == T_CANCELLED
+    await cm_features.set_user(db, bob.id, "platform_tiktok", True)
+    assert (await _fresh(db, bobs)).status == T_SCHEDULED and (await _fresh(db, later)).status == T_CANCELLED
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_due_target_cancelled_at_departure_when_owner_lost_platform(pg_session, cmenv, tiktok):
+    db = pg_session
+    anna = await _user(db, "anna@t.dev")
+    tacc = await _tt_account(db, owner=anna)
+    await db.commit()
+    due = await _at(db, anna, tacc, minutes=-1)
+    db.add(cm_features.CmUserFeature(user_id=anna.id, key="platform_tiktok", enabled=False))
+    await db.commit()
+    await cm_jobs.dispatch_target(db, due.id)
+    due = await _fresh(db, due)
+    assert (due.status, due.fail_reason) == (T_CANCELLED, "platform_off")
+    assert tiktok.launched == []
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_accounts_can_post_and_twitch_channels(pg_session, cmenv, meta, tiktok):
+    db = pg_session
+    anna = await _user(db, "anna@t.dev")
+    tacc = await _tt_account(db, owner=anna)
+    iacc = await _ig_api(db, anna)
+    db.add(TwitchAccount(owner_user_id=anna.id, twitch_user_id="4242", login="streamer", display_name="Streamer"))
+    await db.commit()
+    async with Client(db) as c:
+        h = c.as_(anna)
+        rows = (await h.get("/api/cm/accounts")).json()
+        assert {(r["platform"], r["can_post"], r["blocked_reason"]) for r in rows} == {
+            ("tiktok", True, None), ("instagram", True, None)}
+        await cm_features.set_user(db, anna.id, "platform_tiktok", False)
+        rows = {r["platform"]: r for r in (await h.get("/api/cm/accounts?days=7")).json()}
+        assert (rows["tiktok"]["can_post"], rows["tiktok"]["blocked_reason"]) == (False, "platform_off")
+        assert rows["tiktok"]["id"] == tacc.id and "stats" in rows["tiktok"]
+        assert rows["instagram"]["can_post"] is True and rows["instagram"]["id"] == iacc.id
+        assert all(r["platform"] != "twitch" for r in (await h.get("/api/cm/accounts")).json())
+        rows = (await h.get("/api/cm/accounts?twitch=1")).json()
+        tw_row = next(r for r in rows if r["platform"] == "twitch")
+        assert (tw_row["name"], tw_row["slug"], tw_row["can_post"], tw_row["blocked_reason"]) == (
+            "Streamer", "twitch:streamer", False, "no_publishing")
+        assert tw_row["can_publish"] is False and tw_row["groups"] == [] and tw_row["can_reconnect"] is False
+        assert "access_token_enc" not in tw_row
+        assert [r["platform"] for r in (await h.get("/api/cm/accounts?twitch=1&q=stream")).json()] == ["twitch"]
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_admin_platforms_of_a_person(db_app):
+    db = db_app
+    boss = await _cm_user(db, "boss@t.dev", superadmin=True)
+    anna = await _cm_user(db, "anna@t.dev")
+    db.add_all([CmQuota(user_id=None, platform="instagram", kind="story", max_posts=5),
+                CmQuota(user_id=anna.id, platform="instagram", kind="*", max_posts=3)])
+    await db.commit()
+    await cm_features.set_user(db, anna.id, "platform_threads", False)
+    await cm_features.set_user(db, anna.id, "kind_story", False)
+    out = {p["platform"]: p for p in await cm_admin_users.platforms_of(db, anna)}
+    assert list(out) == [*platforms.NAMES, "twitch"]
+    assert out["threads"]["access"] == {"effective": False, "source": "user", "user_override": False,
+                                        "global_default": None, "note": None}
+    assert out["twitch"]["access"]["effective"] is False and out["twitch"]["access"]["source"] == "default"
+    assert out["twitch"]["kinds"] == [] and out["twitch"]["quotas"] == []
+    kinds = {k["kind"]: k for k in out["instagram"]["kinds"]}
+    assert kinds["video"] == {"kind": "video", "feature_key": None, "effective": True, "user_override": None}
+    assert kinds["story"] == {"kind": "story", "feature_key": "kind_story", "effective": False, "user_override": False}
+    quotas = {q["kind"]: q for q in out["instagram"]["quotas"]}
+    assert (quotas["story"]["max_posts"], quotas["story"]["scope"]) == (3, "user")
+    assert (quotas["image"]["max_posts"], quotas["image"]["scope"]) == (3, "user")
+    assert (await cm_admin_users.platforms_of(db, boss))[0]["quotas"][0]["max_posts"] is None
+    async with _admin_client(boss) as c:
+        r = await c.get(f"/api/cm/admin/users/{anna.id}/platforms")
+        assert r.status_code == 200, r.text
+        assert [p["platform"] for p in r.json()] == [*platforms.NAMES, "twitch"]
+        assert (await c.get("/api/cm/admin/users/999999/platforms")).status_code == 404
+    async with _admin_client(anna) as c:
+        assert (await c.get(f"/api/cm/admin/users/{anna.id}/platforms")).status_code == 403
+    rows = (await db.execute(select(cm_features.CmUserFeature.key).where(
+        cm_features.CmUserFeature.user_id == anna.id))).scalars().all()
+    assert set(rows) == {"platform_threads", "kind_story"}
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_chain_block_refused_when_platform_closed_for_its_owner(env):
+    space = await _Space().make(env)
+    await cm_features.set_user(env, space.user.id, "platform_threads", False)
+    closed = await _chain_run(space, space.text())
+    assert closed.status == "failed" and "réseau n'est pas ouvert" in closed.reason
+    await cm_features.set_user(env, space.user.id, "platform_threads", None)
+    assert (await _chain_run(space, space.text())).status == "ok"

@@ -1,4 +1,4 @@
-"""Connexion Twitch de Clip Maker : départ OAuth, échange, chaînes de la personne, rafraîchissement à l'usage,
+"""Connexion Twitch : réseau `platform_twitch` exigé pour se connecter, départ OAuth, échange, chaînes de la personne, rafraîchissement à l'usage,
 validation horaire, déconnexion, purge du compte, erreurs de Twitch et journaux sans secret. Vraie base jetable, vraie session (cookie)
 sur l'application complète ; Twitch simulé par un httpx.MockTransport (aucun appel réseau)."""
 import logging
@@ -86,7 +86,7 @@ def twitch(monkeypatch, pg_session):
     app.dependency_overrides.pop(get_db, None)
 
 
-async def _user(db, email, *features, admin=False) -> User:
+async def _user(db, email, *features, admin=False, twitch=True) -> User:
     u = User(email=email, hashed_password="x", name=email.split("@")[0].capitalize(), is_active=True)
     db.add(u)
     await db.flush()
@@ -95,7 +95,7 @@ async def _user(db, email, *features, admin=False) -> User:
     if admin:
         await make_admin(db, u, ("cm",))
     await db.commit()
-    for key in features:
+    for key in (*features, *(("platform_twitch",) if twitch else ())):
         await cm_features.set_user(db, u.id, key, True)
     return u
 
@@ -143,10 +143,10 @@ async def test_start_refused_without_config(twitch, pg_session, monkeypatch):
     assert twitch.requests == []
 
 
-async def test_start_builds_authorize_url_for_clip_people_only(twitch, pg_session):
+async def test_start_builds_authorize_url_for_people_with_twitch_only(twitch, pg_session):
     admin = await _user(pg_session, "a@t.dev", admin=True)
-    friend = await _user(pg_session, "f@t.dev", "app_clip")
-    other = await _user(pg_session, "o@t.dev")
+    friend = await _user(pg_session, "f@t.dev")
+    other = await _user(pg_session, "o@t.dev", "app_clip", admin=True, twitch=False)
     async with _client(admin) as c:
         r = await c.post(f"{BASE}/oauth/start")
     assert r.status_code == 200, r.text
@@ -162,9 +162,13 @@ async def test_start_builds_authorize_url_for_clip_people_only(twitch, pg_sessio
     async with _client(friend) as c:
         assert (await c.post(f"{BASE}/oauth/start")).status_code == 200
     async with _client(other) as c:
-        for r in (await c.post(f"{BASE}/oauth/start"), await c.get(f"{BASE}/accounts"),
-                  await c.delete(f"{BASE}/accounts/1")):
-            assert r.status_code == 403 and _detail(r)["code"] == "clip_off"
+        for r in (await c.post(f"{BASE}/oauth/start"),
+                  await c.post(f"{BASE}/oauth/exchange", json={"code": "c", "state": "s"})):
+            assert r.status_code == 403
+            assert _detail(r) == {"code": "platform_off", "platform": "twitch",
+                                  "message": "Ce réseau n'est pas ouvert pour votre compte."}
+        assert (await c.get(f"{BASE}/accounts")).json() == {"enabled": True, "accounts": []}
+        assert (await c.delete(f"{BASE}/accounts/1")).status_code == 404
     assert twitch.requests == []
 
 

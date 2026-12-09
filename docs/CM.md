@@ -358,21 +358,57 @@ unique, un compte dans UN espace, ligne déconnectée réactivée à la reconnex
 - **Mentions légales** : `https://cm.chapote.fr/mentions-legales` (pré-rendue : le nom de l'éditeur est dans le HTML,
   sans JavaScript ; lien dans le pied des pages publiques).
 
+## Accès par réseau
+
+`services/cm_platform_access.py`, tests `api/tests/test_cm_platform_access.py`. Chaque réseau s'ouvre personne par
+personne : une fonctionnalité par réseau dans `services/cm_features.py` (`platform_tiktok`, `platform_youtube`,
+`platform_instagram`, `platform_threads`, `platform_facebook`, `platform_podcast`, `platform_twitch`), avec son réglage
+global et ses exceptions par personne (Administration → Utilisateurs, routes des fonctionnalités). Règle automatique :
+tous les réseaux ouverts à tout le monde, sauf Twitch, fermé pour tous (admins compris) tant qu'on ne l'ouvre pas à la
+main.
+
+- **Lecture** : `GET /api/cm/config` → `features.platform_<réseau>` (booléens) et `platform_access: {tiktok, youtube,
+  instagram, threads, facebook, podcast, twitch}` pour la personne qui demande. Un réseau fermé ne propose pas de
+  connexion.
+- **Connexion** : départ OAuth (TikTok et YouTube depuis cm, Instagram, Threads, Facebook), création ou reconnexion
+  d'une émission, départ et échange Twitch : réseau fermé, 403 `{"code": "platform_off", "platform", "message"}`.
+  L'Espace client chapote.fr (équipes TikTok / YouTube) n'y est pas soumis.
+- **Création de cibles** : `POST /posts`, `POST /posts/{id}/targets`, programmation d'un brouillon, blocs de Chain,
+  Clip Maker, parcours : réseau fermé pour la personne qui agit (une routine : la personne du jeton), 403
+  `platform_off`, rien n'est écrit.
+- **Cibles déjà programmées** : le réseau fermé pour le propriétaire du compte (exception ou réglage global), ses
+  cibles programmées encore à venir passent `CANCELLED`, motif `platform_off` ; rouvert avant leur heure, elles
+  reprennent (`SCHEDULED`). Une cible arrivée à son heure sur un réseau fermé pour le propriétaire est annulée au
+  départ, même motif. Un compte d'équipe (sans propriétaire personne) n'est jamais coupé.
+- **Comptes connectés** : toujours listés, statistiques lisibles. `GET /api/cm/accounts` donne à chacun `can_post`
+  (réseau ouvert pour la personne qui demande et pour le propriétaire du compte) et, s'il est faux, `blocked_reason:
+  "platform_off"` (sinon null) ; `can_publish` reste l'état de la connexion.
+- **Administration** : `GET /api/cm/admin/users/{id}/platforms` → par réseau `{platform, label, feature_key, access:
+  {effective, source: "default"|"user", user_override, global_default, note}, kinds: [{kind, feature_key, effective,
+  user_override}], quotas: [{kind, max_posts, scope: "user"|"global"|null, rule}]}` (natures acceptées par le réseau,
+  la vidéo sans fonctionnalité ; limite effective de chaque nature). Le réglage passe par
+  `PUT /api/cm/admin/users/{id}/features/platform_<réseau>`, `PUT /api/cm/admin/features/platform_<réseau>` et les
+  routes des quotas.
+
 ## Twitch (connexion d'une chaîne pour Clip Maker)
 
 `routers/cm_twitch.py`, `services/twitch_service.py`, modèle `TwitchAccount` (`twitch_accounts`, migration
-`0a69895d379b`), tests `api/tests/test_twitch.py`. Twitch n'est pas une plateforme de publication : hors du registre
-`services/platforms/`, absent de la liste des comptes (`GET /api/cm/accounts`), du planning, des groupes et des
-statistiques. Les chaînes se connectent, se reconnectent et se déconnectent dans Mes réseaux (`/comptes`), rubrique
-« Twitch » à part, visible seulement avec l'accès à Clip Maker (un 403 la cache) et Twitch configuré (`enabled`) ; la
-page de retour y ramène. Clip Maker → Réglages ne garde que la récupération des streams et l'espace de leurs copies ;
+`0a69895d379b`), tests `api/tests/test_twitch.py`. Twitch ne publie jamais : hors du registre `services/platforms/`,
+du planning, des groupes, des cibles et des statistiques. Les chaînes se connectent, se reconnectent et se
+déconnectent dans Mes réseaux (`/comptes`), dans la même liste que les autres comptes : `GET /api/cm/accounts?twitch=1`
+(mon tiroir, sans groupe) ajoute mes chaînes aux clés des autres comptes (`platform: "twitch"`, `slug`
+`twitch:<login>`, `stats` null, `groups` vide, `can_publish` et `can_post` faux, `blocked_reason: "no_publishing"`,
+`can_reconnect` = réseau Twitch ouvert) ; sans `twitch=1`, rien ne change pour les clients qui ne les connaissent pas.
+La page de retour y ramène. Clip Maker → Réglages ne garde que la récupération des streams et l'espace de leurs copies ;
 Clip Maker → Nouveau renvoie vers Mes réseaux quand aucune chaîne n'est connectée.
 
 - **App Twitch** : type « Confidential » sur dev.twitch.tv, URL de redirection déclarée telle quelle :
   `https://cm.chapote.fr/twitch/callback` (`TWITCH_REDIRECT_URI`, jamais lue dans une requête). Portée demandée :
   `channel:manage:clips` (lecture et téléchargement des clips de la chaîne).
-- **Accès** : celui de Clip Maker (app Clip ou admin de CM, sinon 403 `clip_off`). Une chaîne appartient à la personne
-  qui l'a connectée ; chacun ne voit et ne déconnecte que les siennes (celle d'un autre : 404).
+- **Accès** : connecter (départ et échange) demande le réseau Twitch (`platform_twitch`, voir « Accès par réseau »),
+  sinon 403 `platform_off` ; lister et déconnecter ses chaînes reste permis sans lui. Une chaîne appartient à la
+  personne qui l'a connectée ; chacun ne voit et ne déconnecte que les siennes (celle d'un autre : 404). La lecture des
+  clips et des streams reste celle de Clip Maker (`/api/cm/admin/proto-cut/twitch/…`).
 - **Connexion** : `POST /api/cm/twitch/oauth/start` → `{authorize_url}` sur `https://id.twitch.tv/oauth2/authorize`
   (`client_id`, `redirect_uri`, `response_type=code`, `scope`, `force_verify=true`, state signé : portée
   `twitch_oauth`, 10 min, personne qui l'a lancé, usage unique ; 20 départs par heure et par personne) → page
@@ -393,7 +429,7 @@ Clip Maker → Nouveau renvoie vers Mes réseaux quand aucune chaîne n'est conn
   active dont la dernière validation tentée (`checked_at`) date d'une heure ou plus, 50 par tick ; 401 : jeton
   rafraîchi, sinon « à reconnecter » ; Twitch injoignable : nouvel essai une heure plus tard.
 - **Hôtes appelés** : `id.twitch.tv` et `api.twitch.tv` seulement (adresses fixes, tout autre hôte refusé).
-- **Erreurs** (`detail` = `{code, message}`) : 503 `twitch_disabled`, 429 `twitch_too_many` (départs), 400
+- **Erreurs** (`detail` = `{code, message}`) : 403 `platform_off`, 503 `twitch_disabled`, 429 `twitch_too_many` (départs), 400
   `twitch_bad_state`, `twitch_code_invalid`, `twitch_scope_missing`, 404 `twitch_not_found`, 409 `twitch_reconnect`,
   429 `twitch_rate_limited` (Twitch), 502 `twitch_unavailable` (5xx, réseau, réponse illisible).
 

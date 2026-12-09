@@ -11,7 +11,7 @@ from src.core.security import AUTH_COOKIE_NAME, create_dashboard_token
 from src.main import app
 from src.models.cm import CmProfile
 from src.models.user import User, UserApp
-from src.services import cm_admin_levels
+from src.services import cm_admin_levels, cm_features
 from src.services import cm_notif_catalog as catalog
 
 pytestmark = [pytest.mark.real_db, pytest.mark.asyncio]
@@ -19,7 +19,8 @@ pytestmark = [pytest.mark.real_db, pytest.mark.asyncio]
 APP_KEYS = {"app_content", "app_community", "app_clip", "app_chain"}
 APPS_DEFAULT = {"open": "last", "last": None, "seen": [], "portal_new": True}
 MEMBER_FEATURES = {"flags": False, "references": True, "agent_status": True, "dm_routine": True, "stats_v2": True,
-                   "copyright_check": True, "predictions": True, "ig_trials_unlimited": False, "clip_relay": False}
+                   "copyright_check": True, "predictions": True, "ig_trials_unlimited": False, "clip_relay": False,
+                   **{key: name != "twitch" for name, key in cm_features.PLATFORM_FEATURES.items()}}
 
 
 @pytest.fixture

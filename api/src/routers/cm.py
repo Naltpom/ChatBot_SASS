@@ -112,6 +112,8 @@ from src.services import cm_post_preview
 from src.services import cm_post_ready
 from src.services.cm_post_receive import MAX_RECEIVING, RECEIVING_BUSY, receiving_count
 from src.services import cm_posts
+from src.services import cm_features
+from src.services import cm_platform_access
 from src.services import cm_quotas
 from src.services.cm_post_files import _check_carousel, _check_file, _final_path, _reject
 from src.services.cm_posts import (
@@ -372,7 +374,11 @@ async def config(db: AsyncSession = Depends(get_db), user: User = Depends(get_cm
                      # GET /videos/snapshots ; docs/CM_ROUTINES.md §12).
                      "predictions": True,
                      "ig_trials_unlimited": app_states["ig_trials_unlimited"]["on"],
-                     "clip_relay": app_states["app_clip"]["on"] and app_states["clip_relay"]["on"]},
+                     "clip_relay": app_states["app_clip"]["on"] and app_states["clip_relay"]["on"],
+                     # platform_<réseau> : réseau ouvert pour cette personne (services/cm_platform_access.py) ; fermé,
+                     # pas de connexion ni de nouvelle publication, ses comptes restent visibles.
+                     **{key: app_states[key]["on"] for key in cm_features.PLATFORM_FEATURES.values()}},
+        "platform_access": cm_platform_access.access_from_states(app_states),
         # Apps du lanceur (services/cm_features.py, clés app_*). chain exige aussi d'être admin de CM : c'est une app
         # d'admins de CM, la fonctionnalité donnée à quelqu'un d'autre n'ouvre rien.
         "apps": {"content": app_states["app_content"]["on"],
@@ -534,6 +540,34 @@ async def _annotate_accounts(db: AsyncSession, user: User, accounts, out: list) 
                   "can_reconnect": t is not None and _can_reconnect(t, p, a, user)})
 
 
+async def _annotate_can_post(db: AsyncSession, user: User, accounts, out: list) -> None:
+    cache: dict = {}
+    for (p, a), v in zip(accounts, out):
+        ok = await cm_platform_access.allowed(db, user, p, cache) \
+            and await cm_platform_access.owner_allowed(db, a.owner_user_id, p, cache)
+        v.update({"can_post": ok, "blocked_reason": None if ok else cm_platform_access.PLATFORM_OFF})
+
+
+async def _twitch_rows(db: AsyncSession, user: User) -> list[dict]:
+    """Mes chaînes Twitch, aux clés des autres comptes : jamais de publication."""
+    from src.services import twitch_service as tw
+    can_connect = await cm_platform_access.allowed(db, user, cm_features.TWITCH)
+    owner = user.name or user.email
+    out = []
+    for acc in await tw.list_accounts(db, user.id):
+        a = tw.account_out(acc)
+        out.append({"platform": cm_features.TWITCH, "id": a["id"], "name": a["display_name"],
+                    "slug": f"twitch:{a['login']}", "avatar_url": a["profile_image_url"],
+                    "needs_reconnect": bool(acc.needs_reconnect),
+                    "status": "expired" if acc.needs_reconnect else "connected", "disconnected_at": None,
+                    "can_publish": False, "stats_available": False, "connected_at": cm.iso(acc.created_at),
+                    "mode": "api", "username": a["login"], "broadcaster_type": a["broadcaster_type"], "stats": None,
+                    "org_id": None, "owner": owner, "mine": True, "groups": [], "role": "admin", "can_manage": True,
+                    "can_reconnect": can_connect, "can_post": False,
+                    "blocked_reason": cm_platform_access.NO_PUBLISHING})
+    return out
+
+
 def _can_reconnect(tenant, platform: str, acc, user) -> bool:
     adapter = platforms.find(platform)
     if adapter is not None and not adapter.oauth_state_scope:
@@ -554,9 +588,14 @@ async def list_accounts(org_id: Optional[int] = Query(None), days: int = Query(7
                         group_id: Optional[int] = Query(None), q: Optional[str] = Query(None, max_length=100),
                         sort: Optional[Literal["name", "followers", "views", "connected", "platform"]] = None,
                         order: Literal["asc", "desc"] = "asc", disconnected: bool = Query(False),
+                        twitch: bool = Query(False),
                         db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
     """Comptes du périmètre. `q` : nom ou pseudo ; `sort` : nom, abonnés, vues, date de connexion.
-    `disconnected=1` (clients à jour) : aussi les comptes déconnectés gardés (`status: "disconnected"`), à la fin."""
+    `disconnected=1` (clients à jour) : aussi les comptes déconnectés gardés (`status: "disconnected"`), à la fin.
+    `can_post` : réseau ouvert pour la personne qui demande et pour le propriétaire du compte, sinon `blocked_reason:
+    "platform_off"` (le compte reste listé, ses statistiques lisibles ; `can_publish` dit l'état de la connexion).
+    `twitch=1` (mon tiroir, sans groupe) : aussi mes chaînes Twitch (`platform: "twitch"`, `can_post` faux,
+    `blocked_reason: "no_publishing"`), qui n'entrent ni dans le planning, ni dans les groupes, ni dans les cibles."""
     tenant = await _tenant(db, user, org_id)
     accounts = await _scoped(db, tenant, group_id)
     await _fill_tiktok_usernames(db, accounts)
@@ -570,6 +609,9 @@ async def list_accounts(org_id: Optional[int] = Query(None), days: int = Query(7
         accounts = accounts + gone
         out += [cm.account_view(p, a) for p, a in gone]
     await _annotate_accounts(db, user, accounts, out)
+    await _annotate_can_post(db, user, accounts, out)
+    if twitch and group_id is None and tenant.org_id is None and tenant.owner_user_id == user.id:
+        out += await _twitch_rows(db, user)
     needle = (q or "").strip().lower().lstrip("@")
     if needle:
         out = [v for v in out if needle in " ".join(str(v.get(f) or "") for f in ("name", "handle", "username")).lower()]

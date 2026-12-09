@@ -1,16 +1,19 @@
-"""cm.chapote.fr — connexion d'une chaîne Twitch pour Clip Maker (lecture des clips et des streams).
+"""cm.chapote.fr — connexion d'une chaîne Twitch (lecture des clips et des streams par Clip Maker, aucune publication).
 
-Accès : celui de Clip Maker (`protocut.router.clip_person` : app Clip ou admin de CM, sinon 403 `clip_off`). Chacun ne
-voit et ne déconnecte que ses chaînes (celle d'un autre : 404 comme un id inexistant).
+Accès : connecter une chaîne demande le réseau Twitch (fonctionnalité `platform_twitch`, fermée pour tous tant qu'on ne
+l'ouvre pas à la main, services/cm_platform_access.py), sinon 403 `platform_off`. Lister et déconnecter ses chaînes
+reste permis sans lui : une chaîne connectée reste visible. Chacun ne voit et ne déconnecte que ses chaînes (celle
+d'un autre : 404 comme un id inexistant). Les chaînes figurent aussi dans GET /api/cm/accounts?twitch=1.
 
 - `POST   /api/cm/twitch/oauth/start`         → `{authorize_url}` (id.twitch.tv, state signé 10 min, usage unique)
 - `POST   /api/cm/twitch/oauth/exchange`      `{code, state}` → `{account, created}` (page /twitch/callback de cm)
 - `GET    /api/cm/twitch/accounts`            → `{enabled, accounts: [...]}`
 - `DELETE /api/cm/twitch/accounts/{id}`       → `{ok: true}` (jeton révoqué chez Twitch, chaîne supprimée)
 
-Erreurs `{code, message}` dans `detail` : 503 `twitch_disabled`, 429 `twitch_too_many` (trop de départs),
-400 `twitch_bad_state`, `twitch_code_invalid`, `twitch_scope_missing`, 404 `twitch_not_found`, 409 `twitch_reconnect`,
-429 `twitch_rate_limited`, 502 `twitch_unavailable`. Ni jeton, ni code, ni state n'est journalisé ou renvoyé.
+Erreurs `{code, message}` dans `detail` : 403 `platform_off` (+ `platform`), 503 `twitch_disabled`, 429
+`twitch_too_many` (trop de départs), 400 `twitch_bad_state`, `twitch_code_invalid`, `twitch_scope_missing`, 404
+`twitch_not_found`, 409 `twitch_reconnect`, 429 `twitch_rate_limited`, 502 `twitch_unavailable`. Ni jeton, ni code,
+ni state n'est journalisé ou renvoyé.
 """
 import logging
 import uuid
@@ -24,8 +27,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from src.core.config import settings
 from src.core.database import get_db
 from src.core.security import _encode
-from src.protocut.router import Person, clip_person
-from src.services import cm_launch
+from src.models.user import User
+from src.routers.cm import get_cm_user
+from src.services import cm_features, cm_launch, cm_platform_access
 from src.services import twitch_service as tw
 from src.services.rate_limit import RateLimiter, SingleUseTokens
 
@@ -75,13 +79,18 @@ def _require_enabled() -> None:
         raise refused(503, "twitch_disabled")
 
 
+async def twitch_user(user: User = Depends(get_cm_user), db: AsyncSession = Depends(get_db)) -> User:
+    await cm_platform_access.require(db, user, cm_features.TWITCH)
+    return user
+
+
 class ExchangeIn(BaseModel):
     code: str = Field(min_length=1, max_length=512)
     state: str = Field(min_length=1, max_length=2048)
 
 
 @router.post("/oauth/start")
-async def oauth_start(p: Person = Depends(clip_person)):
+async def oauth_start(p: User = Depends(twitch_user)):
     _require_enabled()
     if not await oauth_limiter.check(str(p.id)):
         raise refused(429, "twitch_too_many")
@@ -107,7 +116,7 @@ async def _check_state(state: str, user_id: int) -> None:
 
 
 @router.post("/oauth/exchange")
-async def oauth_exchange(body: ExchangeIn, p: Person = Depends(clip_person), db: AsyncSession = Depends(get_db)):
+async def oauth_exchange(body: ExchangeIn, p: User = Depends(twitch_user), db: AsyncSession = Depends(get_db)):
     _require_enabled()
     await _check_state(body.state, p.id)
     try:
@@ -119,12 +128,12 @@ async def oauth_exchange(body: ExchangeIn, p: Person = Depends(clip_person), db:
 
 
 @router.get("/accounts")
-async def list_accounts(p: Person = Depends(clip_person), db: AsyncSession = Depends(get_db)):
+async def list_accounts(p: User = Depends(get_cm_user), db: AsyncSession = Depends(get_db)):
     return {"enabled": tw.is_enabled(), "accounts": [tw.account_out(a) for a in await tw.list_accounts(db, p.id)]}
 
 
 @router.delete("/accounts/{account_id}")
-async def delete_account(account_id: int, p: Person = Depends(clip_person), db: AsyncSession = Depends(get_db)):
+async def delete_account(account_id: int, p: User = Depends(get_cm_user), db: AsyncSession = Depends(get_db)):
     acc = await tw.get_account(db, p.id, account_id)
     if acc is None:
         raise refused(404, "twitch_not_found")
