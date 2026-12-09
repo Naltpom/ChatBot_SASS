@@ -27,8 +27,9 @@ re-vérification POST /api/auth/2fa/step-up puis réessaie).
   /api/cm/routine/user-stories (routers/cm.py, auteur « service »).
 - « Notre vision », feuille de route des réseaux : routes à part, routers/cm_vision.py (le tableau de bord donne
   `vision {total, public}`).
-- Utilisateurs et fonctionnalités (services/cm_features.py) : `GET /api/cm/admin/features` (registre, réglage
-  global, nombre d'exceptions ; `bricks` : briques de Chain `brick.<clé>`, avec `group` = fournisseur) ;
+- Utilisateurs et fonctionnalités (services/cm_features.py) : `GET /api/cm/admin/features` (registre avec l'app
+  `app` et la nature `kind` (access : accès à l'app, feature : fonction), réglage global, nombre d'exceptions ;
+  `bricks` : briques de Chain `brick.<clé>`, avec `group` = fournisseur) ;
   `PUT /api/cm/admin/features/{key} {default}` (vrai, faux, ou null = règle automatique ; `brick.<clé>` accepté) ;
   `GET /api/cm/admin/users[?q=&filter=all|superadmin|waitlist|beta|override&offset=]` (50 par page, état de chaque
   fonctionnalité de `features` et sa source ; `bricks` comme ci-dessus) ;

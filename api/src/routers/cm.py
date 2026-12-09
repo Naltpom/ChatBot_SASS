@@ -112,6 +112,7 @@ from src.services import cm_post_preview
 from src.services import cm_post_ready
 from src.services.cm_post_receive import MAX_RECEIVING, RECEIVING_BUSY, receiving_count
 from src.services import cm_posts
+from src.services import cm_quotas
 from src.services.cm_post_files import _check_carousel, _check_file, _final_path, _reject
 from src.services.cm_posts import (
     CAROUSEL_MIN,
@@ -347,8 +348,8 @@ async def config(db: AsyncSession = Depends(get_db), user: User = Depends(get_cm
         **({"podcast": pod.is_enabled()} if cm_clients.shows("podcast") else {}),
         # Nature de publication -> plateformes qui l'acceptent, parmi les natures que POST /posts accepte : une
         # nature annoncée doit pouvoir être créée. Une app qui ne connaît pas une nature l'ignore : elle ne la propose
-        # pas.
-        "post_kinds": _post_kinds(),
+        # pas. Une nature fermée pour cette personne vaut [].
+        "post_kinds": _post_kinds(cm_features.closed_kinds(app_states)),
         # Chiffres relevés par plateforme (les mêmes que GET /stats → metrics) : cartes du planning du site et de l'app.
         "stats_metrics": _metrics(),
         "tiktok_stats": bool({tt.SCOPE_STATS, tt.SCOPE_VIDEO_LIST} & set(tt.scopes().split(","))),
@@ -383,12 +384,12 @@ async def config(db: AsyncSession = Depends(get_db), user: User = Depends(get_cm
     }
 
 
-def _post_kinds() -> dict[str, list[str]]:
+def _post_kinds(closed: frozenset[str] | set[str] = frozenset()) -> dict[str, list[str]]:
     """Natures que PostIn.kind accepte et plateformes qui les acceptent, parmi celles que le client sait afficher
-    (une nature sans plateforme n'est pas annoncée)."""
+    (une nature sans plateforme n'est pas annoncée) ; une nature de `closed` vaut []."""
     accepted = get_args(PostIn.model_fields["kind"].annotation)
     out = {k: [p for p in v if cm_clients.shows(p)] for k, v in platforms.kind_platforms().items() if k in accepted}
-    return {k: v for k, v in out.items() if v}
+    return {k: [] if k in closed else v for k, v in out.items() if v}
 
 
 def _metrics() -> dict[str, list[str]]:
@@ -2420,6 +2421,7 @@ async def create_post(body: PostIn, request: Request = None, db: AsyncSession = 
                       user: User = Depends(get_cm_user), background: BackgroundTasks = None):
     tenant = await _tenant(db, user, body.org_id)
     cm_access.require(tenant, "edit")
+    await cm_quotas.require_kind(db, user, body.kind)
     asset = None
     if body.asset_id is not None:
         asset = await cm_post_ready.library_asset(db, tenant, body.asset_id)
@@ -2438,6 +2440,8 @@ async def create_post(body: PostIn, request: Request = None, db: AsyncSession = 
                                      rights=body.rights, variant_of=body.variant_of,
                                      item_count=len(body.items) if body.kind == POST_KIND_CAROUSEL else None)
     title, ref, planned = ready.title, ready.ref, ready.planned
+    await cm_quotas.check(db, user, tenant.owner_user_id, body.kind,
+                          [(t.platform, t.account_id) for t, _, _ in planned])
     rights = {"rights": body.rights, "rights_note": (body.rights_note or "").strip() or None}
     from src.services import cm_references
     drawer = cm_references.drawer_of(tenant)
@@ -2830,8 +2834,21 @@ async def add_targets(post_id: int, body: TargetsAddIn, request: Request, db: As
     Jeton de service (routine) : une plateforme qu'une personne a retirée du planning (`removed_at`) est aussi
     ignorée (`status: "REMOVED"`) : ce qu'une personne supprime ne revient pas."""
     post, tenant = await _get_post(db, user, post_id, lock=True)
-    added, skipped, visible = await cm_posts.add_targets(db, tenant, post, body.targets,
-                                                         skip_removed=_bearer(request) is not None)
+    cm_access.require(tenant, "edit")
+    skip_removed = _bearer(request) is not None
+    existing = (await db.execute(select(CmTarget).where(CmTarget.post_id == post.id))).scalars().all()
+    _, wanted, _ = cm_posts._split_wanted(tenant, existing, body.targets, skip_removed)
+    accounts = []
+    for t in wanted:
+        account_id = t.account_id
+        if account_id is None:
+            try:
+                account_id = await _account_by_slug(db, tenant, t.platform, t.account)
+            except HTTPException:
+                continue            # refusée ensuite par cm_posts.add_targets, après ses propres contrôles
+        accounts.append((t.platform, account_id))
+    await cm_quotas.check_post(db, user, tenant.owner_user_id, post.kind or POST_KIND_VIDEO, accounts)
+    added, skipped, visible = await cm_posts.add_targets(db, tenant, post, body.targets, skip_removed=skip_removed)
     _, names = await _tenant_index(db, tenant)
     return {"added": [_target_out(r, names) for r in added], "skipped": skipped,
             "post": _post_out(post, visible + added, names, user.id)}
