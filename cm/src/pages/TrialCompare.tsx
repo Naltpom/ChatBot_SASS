@@ -1,7 +1,9 @@
-// Encart « Versions d'essai » de la fiche de publication : les chiffres Instagram de chaque Reel d'essai côte à côte.
+// Encart « Versions d'essai » de la fiche de publication : les chiffres Instagram de chaque Reel d'essai côte à côte ;
+// un clic sur une colonne affiche sa version dans l'aperçu de la fiche.
 // Règles (ordre des lignes, meilleure valeur, mise en forme) : core/trial-compare.ts ; ici, seulement l'affichage.
-import { useEffect, useState } from 'react'
-import { getTrialStats, type CalendarItem } from '../api'
+import { useEffect, useRef, useState, type MouseEvent } from 'react'
+import { getAsset, getPost, getTrialStats, type Asset, type Post } from '../api'
+import { PlatformLogo } from '../components/PlatformLogo'
 import { StatusText } from '../components/ui'
 import {
   BEST_LABEL, severalAccounts, showTrialCompare, trialGrid, versionLabel, type TrialComparison, type TrialVersion,
@@ -10,18 +12,9 @@ import { fmtDateTime, fmtDayTime, num } from '../format'
 import { t } from '../i18n'
 import './trial-compare.css'
 
-/** Publication de la fiche : celle d'une cible, sinon la clé de groupe « p123 » (une version publiée dont la vidéo
- *  est relevée arrive du calendrier en élément vidéo, sans post_id). */
-function trialPostId(group: { key: string; items: CalendarItem[] }): number | undefined {
-  const target = group.items.find(i => i.kind === 'target') as Extract<CalendarItem, { kind: 'target' }> | undefined
-  if (target) return target.post_id
-  const m = /^p(\d+)/.exec(group.key)
-  return m ? Number(m[1]) : undefined
-}
-
-/** Rien tant que les chiffres ne sont pas là, ni en cas d'erreur (route absente ou en erreur) : la fiche n'attend pas. */
-export function TrialCompare({ group }: { group: { key: string; items: CalendarItem[] } }) {
-  const postId = trialPostId(group)
+/** Chiffres des versions de la publication ; `null` tant qu'ils ne sont pas là, ni en cas d'erreur (route absente ou
+ *  en erreur) : la fiche n'attend pas. */
+export function useTrialComparison(postId: number | undefined): TrialComparison | null {
   const [loaded, setLoaded] = useState<{ id: number; data: TrialComparison } | null>(null)
   useEffect(() => {
     if (!postId) return
@@ -29,20 +22,62 @@ export function TrialCompare({ group }: { group: { key: string; items: CalendarI
     getTrialStats(postId).then(data => { if (live) setLoaded({ id: postId, data }) }).catch(() => {})
     return () => { live = false }
   }, [postId])
-  const data = loaded && loaded.id === postId ? loaded.data : null
+  return loaded && loaded.id === postId ? loaded.data : null
+}
+
+export type VersionMedia = { post: Post; asset: Asset | null } | 'failed'
+
+/** Publication et vidéo de la bibliothèque d'une version, lues une fois chacune ; `undefined` pendant la lecture.
+ *  Une lecture en échec est retentée quand la version est choisie de nouveau. */
+export function useVersionMedia(postId: number | null): VersionMedia | undefined {
+  const [known, setKnown] = useState<Record<number, VersionMedia>>({})
+  const asked = useRef(new Set<number>())
+  useEffect(() => {
+    if (postId == null || asked.current.has(postId)) return
+    asked.current.add(postId)
+    getPost(postId).then(post => {
+      setKnown(k => ({ ...k, [postId]: { post, asset: null } }))
+      if (post.asset_id) getAsset(post.org_id ?? null, post.asset_id).then(asset => setKnown(k => ({ ...k, [postId]: { post, asset } }))).catch(() => {})
+    }).catch(() => {
+      asked.current.delete(postId)
+      setKnown(k => ({ ...k, [postId]: 'failed' }))
+    })
+  }, [postId])
+  return postId == null ? undefined : known[postId]
+}
+
+/** `shown` : publication affichée dans l'aperçu ; toute la colonne la choisit, le bouton de l'en-tête sert au clavier
+ *  et aux lecteurs d'écran ; le lien Instagram ne change pas le choix. */
+export function TrialCompare({ data, shown, onSelect }: {
+  data: TrialComparison | null; shown: number | null; onSelect: (postId: number) => void
+}) {
   if (!data || !showTrialCompare(data)) return null
   const { versions } = data
   const accounts = severalAccounts(versions)
   const rows = trialGrid(versions, num)
+  const col = (v: TrialVersion, className?: string) => {
+    const on = v.post_id === shown
+    return { 'data-post': v.post_id, className: [className, on && 'trial-shown'].filter(Boolean).join(' ') || undefined }
+  }
+  const pick = (e: MouseEvent<HTMLTableElement>) => {
+    const el = e.target instanceof Element ? e.target : null
+    if (!el || el.closest('a, button')) return
+    const id = Number(el.closest<HTMLElement>('[data-post]')?.dataset.post)
+    if (id) onSelect(id)
+  }
   return (
     <div className="col trial" style={{ gap: 8 }}>
       <h3 className="rx-h">{t('Versions d’essai')}</h3>
       <div className="trial-scroll" role="region" aria-label={t('Chiffres des versions d’essai')} tabIndex={0}>
-        <table className="trial-table">
+        <table className="trial-table" onClick={pick}>
           <thead>
             <tr>
               <td />
-              {versions.map(v => <th key={v.target_id} scope="col"><VersionHead v={v} account={accounts} /></th>)}
+              {versions.map(v => (
+                <th key={v.target_id} scope="col" {...col(v)}>
+                  <VersionHead v={v} account={accounts} on={v.post_id === shown} onSelect={() => onSelect(v.post_id)} />
+                </th>
+              ))}
             </tr>
           </thead>
           <tbody>
@@ -50,7 +85,7 @@ export function TrialCompare({ group }: { group: { key: string; items: CalendarI
               <tr key={row.key}>
                 <th scope="row">{t(row.label)}</th>
                 {row.cells.map((c, i) => (
-                  <td key={versions[i].target_id} className={c.best ? 'trial-best' : undefined}>
+                  <td key={versions[i].target_id} {...col(versions[i], c.best ? 'trial-best' : undefined)}>
                     {c.best ? <><strong>{c.text}</strong><span aria-hidden="true"> ★</span><span className="sr-only"> ({t(BEST_LABEL)})</span></> : c.text}
                   </td>
                 ))}
@@ -61,7 +96,7 @@ export function TrialCompare({ group }: { group: { key: string; items: CalendarI
             <tr>
               <th scope="row">{t('Relevé')}</th>
               {versions.map(v => (
-                <td key={v.target_id}>{v.stats_updated_at ? fmtDayTime(v.stats_updated_at) : t('Pas encore de chiffres')}</td>
+                <td key={v.target_id} {...col(v)}>{v.stats_updated_at ? fmtDayTime(v.stats_updated_at) : t('Pas encore de chiffres')}</td>
               ))}
             </tr>
           </tfoot>
@@ -74,16 +109,27 @@ export function TrialCompare({ group }: { group: { key: string; items: CalendarI
   )
 }
 
-function VersionHead({ v, account }: { v: TrialVersion; account: boolean }) {
+function VersionHead({ v, account, on, onSelect }: { v: TrialVersion; account: boolean; on: boolean; onSelect: () => void }) {
   const at = v.published_at ?? v.scheduled_at
   const label = versionLabel(v)
   return (
     <span className="trial-head">
       <Thumb key={`${v.post_id}-${v.thumbnail_url ?? ''}`} v={v} />
       <span className="trial-n">
-        {v.url ? <a href={v.url} target="_blank" rel="noreferrer" aria-label={t('{version} sur Instagram', { version: label })}>{label}</a> : label}
-        {v.is_main && <span className="trial-main">{t('principale')}</span>}
+        <button type="button" className="trial-pick" aria-pressed={on} aria-label={t('Afficher {version}', { version: label })} onClick={onSelect}>{label}</button>
+        {v.url && (
+          <a className="trial-ig" href={v.url} target="_blank" rel="noreferrer" aria-label={t('{version} sur Instagram', { version: label })}
+             title={t('{version} sur Instagram', { version: label })}>
+            <PlatformLogo platform="instagram" size={14} />
+          </a>
+        )}
       </span>
+      {(v.is_main || on) && (
+        <span className="trial-tags">
+          {v.is_main && <span className="trial-main">{t('principale')}</span>}
+          {on && <span className="trial-tag">{t('affichée')}</span>}
+        </span>
+      )}
       {at && <span className="tiny muted">{fmtDateTime(at)}</span>}
       <span className="tiny"><StatusText status={v.status} /></span>
       {account && v.account_name && <span className="tiny muted trial-account">{v.account_name}</span>}

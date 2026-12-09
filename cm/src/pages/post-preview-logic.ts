@@ -1,5 +1,5 @@
-// Fiche Publication : miniatures d'une vidéo, diapos d'un carrousel et ce que chaque diapo montre, cibles d'un
-// brouillon (celles qui attendent d'être programmées, celles déjà parties gardent leur carte).
+// Fiche Publication : publication ouverte, miniatures d'une vidéo, diapos d'un carrousel et ce que chaque diapo
+// montre, cibles d'un brouillon (celles qui attendent d'être programmées, celles déjà parties gardent leur carte).
 import type { CalendarItem, Post } from '../api'
 import type { PostMediaItem, PostPreviewImage } from '../core/post-preview.ts'
 import type { LightboxSlide } from './PostLightbox'
@@ -40,6 +40,16 @@ export function slideView(slide: LightboxSlide, index: number, visible: number, 
   if (!(slide.mime || '').startsWith('video/')) return { look: 'image' }
   if (index === visible) return { look: 'video' }
   return still ? { look: 'still', src: still, lost: false } : { look: 'video-icon' }
+}
+
+/** Publication d'une fiche ouverte depuis le planning : celle d'une cible, la principale pour une version d'essai ;
+ *  sans cible, celle de la clé de groupe « p123 » ou « p123#1 » (une cible publiée dont la vidéo est relevée arrive du
+ *  calendrier en élément vidéo, sans `post_id`). */
+export function sheetPostId(items: readonly CalendarItem[], key: string | null | undefined): number | undefined {
+  const target = items.find((i): i is Extract<CalendarItem, { kind: 'target' }> => i.kind === 'target')
+  if (target) return target.variant_of ?? target.post_id
+  const m = /^p(\d+)/.exec(key ?? '')
+  return m ? Number(m[1]) : undefined
 }
 
 /** Comptes d'un brouillon qui attendent d'être programmés. */
