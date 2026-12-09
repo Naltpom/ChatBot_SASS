@@ -21,7 +21,8 @@
   relance de la liste d'attente une semaine après l'inscription (routers/cm_launch.remind_due, chaque heure),
   ticket envoyé après la confirmation de l'adresse et rappel de confirmation deux jours avant l'échéance (chaque
   minute), validation des jetons Twitch exigée par Twitch une fois par heure et par chaîne
-  (services/twitch_service.validate_due).
+  (services/twitch_service.validate_due), imports depuis une adresse que leur tâche n'a pas finis
+  (services/cm_post_receive.settle_direct, chaque minute).
 
 L'envoi et le suivi propres à chaque plateforme sont dans son adaptateur (services/platforms : `dispatch`,
 `follow`) ; ce module garde la prise en charge, les essais, les échecs et le planificateur.
@@ -83,6 +84,7 @@ from src.services import cm_media_store as store
 from src.services import cm_journeys
 from src.services import cm_platform_access
 from src.services import cm_provisional
+from src.services import cm_post_receive
 from src.services import cm_post_store
 from src.services import cm_service as cm
 from src.services import cm_temp_storage
@@ -447,6 +449,10 @@ async def cleanup(db: AsyncSession) -> None:
     await db.commit()
 
 
+async def direct_downloads(db: AsyncSession) -> None:
+    await cm_post_receive.settle_direct(db, utcnow())
+
+
 async def _release_history(db: AsyncSession, before) -> None:
     live = select(CmMediaObject.post_id).where(CmMediaObject.post_id.is_not(None), CmMediaObject.deleted_at.is_(None))
     posts = (await db.execute(select(CmPost).where(CmPost.created_at < before, CmPost.id.in_(live)))).scalars().all()
@@ -527,7 +533,7 @@ async def waitlist_reminders(db: AsyncSession) -> None:
 
 
 async def tick(db: AsyncSession) -> None:
-    for step in (dispatch_due, follow_pending, refresh_instagram_tokens, sync_due, cleanup,
+    for step in (dispatch_due, follow_pending, refresh_instagram_tokens, sync_due, cleanup, direct_downloads,
                  cm_library.detect_shared, cm_library.scan_due, cm_library.organize_published, cm_inbox.sync_due, cm_keywords.auto_due,
                  cm_archive.launch_due, cm_legal.send_due, cm_provisional.purge_expired, waitlist_reminders,
                  cm_chain_engine.tick, twitch_service.validate_due, housekeeping):

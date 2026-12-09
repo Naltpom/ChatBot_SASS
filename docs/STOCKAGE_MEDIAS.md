@@ -32,6 +32,22 @@ comptes provisoires pendant le parcours d'inscription (versée dans le magasin �
   révoquée laisse au plus 2 h aux liens déjà délivrés. Personne, expiration et signature sont des paramètres d'URL : les
   journaux d'accès d'uvicorn et du nginx de cm n'écrivent pas les paramètres. `GET /posts/{id}` rend
   `received_bytes` (octets reçus, tous éléments d'un carrousel confondus).
+- **Import depuis une adresse** (`POST /posts` avec `media_url`, vidéo, image ou story ; pas de carrousel ; ni
+  `video_size`, ni `items`, ni `asset_id`, ni `variant_of`, ni `archive`) : adresse jugée sans connexion (https://
+  seulement, pas d'identifiants, pas d'IP privée ou réservée écrite dans l'adresse) → sinon `400
+  url_refused:<raison>` et rien n'est créé. La publication est créée en réception (même limite de 3 envois
+  simultanés, place réservée = plus gros fichier accepté) et la réponse rend `post_id` et `download`
+  (`{state: "running", reason_code: null}`). cm télécharge le fichier en tâche de fond avec `safe_fetch` (IP
+  publiques à la résolution, redirections refusées, types et taille bornés, 15 min au plus), le vérifie comme un
+  fichier du Composer, le verse dans le magasin et programme les cibles. Tout échec annule la publication : cibles
+  `FAILED` avec `fail_reason` = la raison (`url_refused:redirect`, `url_refused:content_type`,
+  `url_refused:not_public`, `download_failed:too_large`, `download_failed:http_<code>`, `download_failed:timeout`…)
+  ou le message du contrôle du fichier, aucun fichier gardé. `GET /posts/{id}` rend `download {state, reason_code}`
+  (null pour un fichier envoyé). Ménage chaque minute (`cm_jobs.direct_downloads`) : un import dont la tâche s'est
+  arrêtée (signe de vie figé depuis 2 min, ou départ il y a plus de 17 min) est annulé en
+  `download_failed:timeout` ; un fichier reçu mais pas encore programmé l'est. Le ménage des étapes Chain
+  (`drop_orphans`) ne touche que les téléchargements d'origine `chain` (`cm_post_downloads.origin`). L'adresse
+  n'est ni gardée ni journalisée.
 - **Clé** : `media/<tiroir>/<publication>/<rôle>-<uuid>.<ext>` (tiroir `o<équipe>` ou `u<personne>`, rôle `main`,
   `item<n>` ou `cover`). En base, `media_path`, `cover_path` et `items[].path` valent `s3:<clé>` ; un chemin local
   reste lisible. Le bucket n'a pas de versions : un objet n'est jamais écrasé (HEAD avant l'envoi, uuid dans la clé).

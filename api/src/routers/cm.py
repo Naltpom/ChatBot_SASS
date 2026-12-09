@@ -84,7 +84,7 @@ from src.models.cm import (
     IgDeletionRequest,
     InstagramAccount,
 )
-from src.models.cm_post_download import CmPostDownload
+from src.models.cm_post_download import ORIGIN_DIRECT, CmPostDownload
 from src.models.user import User
 from src.routers.tiktok import Tenant, _tenant, _tenant_of
 from src.services import apple_oauth
@@ -113,7 +113,9 @@ from src.services import cm_post_upload
 from src.services import cm_post_preview
 from src.services import cm_user_mcp_bridge
 from src.services import cm_post_ready
+from src.services import cm_post_receive
 from src.services.cm_post_receive import MAX_RECEIVING, RECEIVING_BUSY, receiving_count
+from src.services.safe_fetch import check_download_url
 from src.services import cm_posts
 from src.services import cm_features
 from src.services import cm_platform_access
@@ -2324,9 +2326,11 @@ class PostIn(BaseModel):
     # options.poll_choices, texte long en options.long_text, suites du fil en options.thread).
     kind: Literal["video", "image", "text", "carousel", "story", "audio", "poll", "long_text", "thread"] = "video"
     items: list[ItemIn] = Field(default_factory=list, max_length=20)
-    # Vidéo envoyée depuis l'appareil (video_size) OU vidéo de la bibliothèque Drive (asset_id).
+    # Vidéo envoyée depuis l'appareil (video_size) OU vidéo de la bibliothèque Drive (asset_id) OU fichier téléchargé
+    # par cm depuis une adresse https publique (media_url : vidéo, image ou story).
     video_size: int = Field(default=0, ge=0)
     asset_id: Optional[int] = None
+    media_url: Optional[str] = Field(None, max_length=cm_post_receive.URL_MAX)
     # Référence de l'outil qui publie (« compte/id », ex. claude-cloud) : relie la publication à sa vidéo
     # du Drive (infos.json) et refuse un doublon tant qu'une publication active porte la même référence.
     ref: Optional[str] = Field(None, max_length=200)
@@ -2500,13 +2504,49 @@ def _refusal(e: cm_post_create.PostCreateError) -> HTTPException:
     return HTTPException(e.status, e.detail, headers=e.headers)
 
 
+MEDIA_URL_ALONE = "media_url ne se combine pas avec asset_id, video_size, items, variant_of ni archive."
+MEDIA_URL_KINDS = "media_url : une vidéo, une image ou une story seulement."
+MEDIA_URL_REFUSED = "Adresse du fichier refusée ({})."
+
+
+def _check_media_url(body: "PostIn") -> None:
+    """Refus d'un import depuis une adresse sans aucune connexion : autre source du fichier, nature sans fichier
+    unique, adresse qui n'est pas en https:// vers un hôte public (`url_refused:<raison>`, jugée sans DNS ; l'adresse
+    résolue est contrôlée au téléchargement)."""
+    if body.asset_id is not None or body.video_size or body.items or body.variant_of is not None \
+            or body.archive is not None:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, MEDIA_URL_ALONE)
+    if body.kind not in cm_post_receive.URL_KINDS:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, MEDIA_URL_KINDS)
+    reason = check_download_url(body.media_url)
+    if reason:
+        code = f"url_refused:{reason}"
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, {"code": code, "message": MEDIA_URL_REFUSED.format(code)})
+
+
+async def _create_from_url(db: AsyncSession, tenant: Tenant, user: User, ready, body: "PostIn",
+                           rights: dict) -> dict:
+    """Publication en réception, fichier téléchargé en tâche de fond puis programmée, ou annulée avec la raison de
+    l'échec (services/cm_post_receive.start_direct) ; l'adresse n'est ni gardée ni journalisée."""
+    try:
+        post = await cm_post_receive.create_receiving(
+            db, tenant, user, ready, body.kind, body.caption, run_id=None, draft=body.draft, ref=ready.ref,
+            rights=rights, file_name=body.file_name, origin=ORIGIN_DIRECT)
+    except cm_post_create.PostCreateError as e:
+        raise _refusal(e)
+    cm_post_receive.start_direct(post.id, body.media_url, body.kind)
+    return {"post_id": post.id, "download": {"state": "running", "reason_code": None}}
+
+
 @router.post("/posts")
 async def create_post(body: PostIn, request: Request = None, db: AsyncSession = Depends(get_db),
                       user: User = Depends(get_cm_user), background: BackgroundTasks = None):
     tenant = await _tenant(db, user, body.org_id)
     cm_access.require(tenant, "edit")
     asset = None
-    if body.asset_id is not None:
+    if body.media_url is not None:
+        _check_media_url(body)
+    elif body.asset_id is not None:
         asset = await cm_post_ready.library_asset(db, tenant, body.asset_id)
     elif body.kind == POST_KIND_CAROUSEL:
         # Bornes larges ici (la plus grande des plateformes) ; celles de chaque plateforme dans _plan_targets.
@@ -2541,6 +2581,8 @@ async def create_post(body: PostIn, request: Request = None, db: AsyncSession = 
             if out.get("post"):
                 await _with_refs(db, [out["post"]])
         return out
+    if body.media_url is not None:
+        return await _refs_on(await _create_from_url(db, tenant, user, ready, body, rights))
     if asset is not None:
         out = await _create_from_asset(db, tenant, user, asset, title, body.caption, planned, ref, rights,
                                        body.variant_of, draft=body.draft)
@@ -3304,7 +3346,8 @@ async def get_post(post_id: int, db: AsyncSession = Depends(get_db), user: User 
     # que son client ne sait pas afficher ; le menu du planning ne propose alors jamais de supprimer la publication
     # (elle n'en connaît pas tout).
     out = (await _with_files(db, await _with_refs(db, [_post_out(post, targets, names, user.id)]), [post]))[0]
-    return {**out, "hidden_targets": total - len(targets), "received_bytes": post.received_bytes}
+    return {**out, "hidden_targets": total - len(targets), "received_bytes": post.received_bytes,
+            "download": await cm_post_receive.download_state(db, post.id)}
 
 
 @router.get("/posts/{post_id}/variants/stats")
