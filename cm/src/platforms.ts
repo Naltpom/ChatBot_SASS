@@ -16,7 +16,7 @@
 // upgrade { title, short, line, text }, statsPending, replyInApp, drafts, dm, sheet { ownLabel, diffs, edit,
 // manualTexts } ; mêmes accès : cmPlatform(p) (≈ appPlatform), publishedLinkOf, et du registre commun can,
 // isPlatformWith, platformOfKey. Différences propres au site : textes en fonctions qui appellent t() (l'app garde les
-// clés et traduit à l'écran), textes de retour de connexion (connectLabel, connectTitle…), SheetPublication et dm.Closed
+// clés et traduit à l'écran), textes de retour de connexion (connectTitle…), SheetPublication et dm.Closed
 // (composants légers ici ; l'app les met dans lib/platforms-ui.tsx, car ce fichier-là tourne sous Node).
 import type { ComponentType } from 'react'
 import type { Account, Config } from './api'
@@ -51,8 +51,6 @@ export interface CmPlatform {
   // Connexion (page Comptes, retours de connexion)
   /** Aide sous le bouton de connexion. */
   connectHint: () => string
-  /** Libellé du bouton de connexion (sinon le nom de la plateforme). */
-  connectLabel?: () => string
   /** Connexion fermée par /config. */
   unavailable: () => string
   /** L'aide accompagne aussi la reconnexion en lot (file de comptes). */
@@ -205,7 +203,7 @@ export const CM_PLATFORMS: Record<Platform, CmPlatform> = {
   threads: {
     color: 'var(--threads)', logo: threadsLogo,
     connectHint: () => t('Votre profil Threads : la connexion se fait chez Threads, puis vous revenez ici.'),
-    connectLabel: () => t('Connecter Threads'), unavailable: moduleOff,
+    unavailable: moduleOff,
     upgrade: { ...genericUpgrade('threads'), text: metaUpgradeText('threads') },
     pickerDetail: () => '', limitName: 'Threads',
     sheet: {
@@ -219,7 +217,7 @@ export const CM_PLATFORMS: Record<Platform, CmPlatform> = {
     // Variante du site (l'app a la sienne) : voir shared/cm-core/platforms.ts.
     publishedLink: { pattern: /^https:\/\/((www|m|web)\.)?(facebook\.com|fb\.watch)\//i, example: 'https://www.facebook.com/…' },
     connectHint: () => t('Vous choisissez ensuite les Pages à connecter (il faut pouvoir y publier).'),
-    connectLabel: () => t('Connecter une Page Facebook'), unavailable: moduleOff,
+    unavailable: moduleOff,
     connectTitle: () => t('Connexion des Pages Facebook'), connectName: () => t('Pages Facebook'),
     manyConnected: (n, inGroup) => (inGroup ? t('{n} Pages Facebook connectées et ajoutées au groupe.', { n }) : t('{n} Pages Facebook connectées.', { n })),
     upgrade: { ...genericUpgrade('facebook'), text: metaUpgradeText('facebook') },

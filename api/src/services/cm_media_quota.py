@@ -3,7 +3,8 @@
 - État d'un tiroir : ok | almost_full (90 % du quota) | full (quota atteint) ; sans quota, toujours ok. Quota relu
   en base à chaque contrôle (services/cm_media_store.quota_bytes).
 - Dépôt (`check_deposit`, appelé par cm_storage.check_create) : plafond global CM_MEDIA_GLOBAL_MAX_GB dépassé →
-  507 storage_unavailable ; fichier plus grand que le quota entier → 409 storage_full (reason file_too_large) ;
+  507 storage_unavailable ; fichier plus grand que le quota entier → 409 storage_full (reason file_too_large, message
+  qui parle de l'espace du propriétaire pour un dépôt `owner_only`) ;
   dépôt d'une autre personne dans un tiroir partagé avec elle (`owner_only`) → 409 storage_full (reason owner_only),
   sans liste ni rotation ; rotation insuffisante → 409 storage_full (reason scheduled), rien retiré ; rotation
   suffisante (`rotation_plan`) → rotation des médias les plus anciens jusqu'à la place, automatique sans accord
@@ -333,11 +334,13 @@ async def check_deposit(db: AsyncSession, org_id: Optional[int], owner_id: Optio
     if used + needed <= quota:
         return
     if needed > quota:
+        message = (f"Ce fichier fait {human_size(needed)}, plus que tout l'espace de stockage du propriétaire de ce "
+                   f"tiroir ({human_size(quota)}) : réduisez-le." if owner_only else
+                   f"Ce fichier fait {human_size(needed)}, plus que tout votre espace de stockage "
+                   f"({human_size(quota)}) : réduisez-le ou demandez plus d'espace.")
         raise HTTPException(status.HTTP_409_CONFLICT, {
             "code": "storage_full", "reason": "file_too_large", "needed_bytes": needed, "quota_bytes": quota,
-            "free_bytes": max(0, quota - used),
-            "message": f"Ce fichier fait {human_size(needed)}, plus que tout votre espace de stockage "
-                       f"({human_size(quota)}) : réduisez-le ou demandez plus d'espace."})
+            "free_bytes": max(0, quota - used), "message": message})
     if owner_only:
         raise HTTPException(status.HTTP_409_CONFLICT, {
             "code": "storage_full", "reason": "owner_only", "needed_bytes": needed,

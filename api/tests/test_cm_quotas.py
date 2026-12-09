@@ -12,7 +12,8 @@ from src.services.crypto import encrypt_secret
 from src.core.time import utcnow
 from src.main import app  # noqa: F401  (briques de Chain enregistrées)
 from src.models.cm import (
-    KIND_PLATFORMS, POST_CANCELLED, POST_KIND_VIDEO, POST_KINDS, POST_READY, CmPost, InstagramAccount,
+    KIND_PLATFORMS, POST_CANCELLED, POST_KIND_VIDEO, POST_KINDS, POST_READY, T_CANCELLED, T_PAUSED, T_SCHEDULED,
+    CmPost, CmTarget, InstagramAccount,
 )
 from src.models.cm_admin import CmQuota
 from src.routers import cm as cm_router
@@ -211,6 +212,24 @@ async def test_global_quota_applies_to_superadmins_and_a_personal_rule_only_lowe
         r = await _post(db, c.as_(boss), "story", [_story(acc_b.id)])
         assert r.status_code == 429 and r.json()["detail"]["limit"] == 1
 
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_paused_and_cancelled_targets_are_not_counted(pg_session, cmenv):
+    db = pg_session
+    anna = await _user(db, "anna@t.dev")
+    tacc = await _tt_account(db, owner=anna)
+    for st in (T_PAUSED, T_CANCELLED, T_SCHEDULED):
+        post = CmPost(owner_user_id=anna.id, user_id=anna.id, title="x", video_size=1, kind=POST_KIND_VIDEO,
+                      status=POST_READY)
+        db.add(post)
+        await db.flush()
+        db.add(CmTarget(post_id=post.id, platform="tiktok", account_id=tacc.id, status=st, options={},
+                        scheduled_at=utcnow() + timedelta(hours=1)))
+    db.add(_rule("tiktok", "*", 2, user_id=anna.id))
+    await db.commit()
+    assert await cm_quotas.used_by_account(db, [("tiktok", tacc.id)]) == {("tiktok", tacc.id): {"video": 1}}
+    await cm_quotas.check(db, anna.id, POST_KIND_VIDEO, [("tiktok", tacc.id)])
 
 @pytest.mark.real_db
 @pytest.mark.asyncio

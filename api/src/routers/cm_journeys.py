@@ -32,7 +32,8 @@ from src.core.time import utcnow
 from src.models.cm import POST_CANCELLED, POST_RECEIVING, T_DRAFT, CmPost, CmTarget
 from src.models.cm_journey import CmProvisional
 from src.models.user import User
-from src.routers.cm import get_cm_user
+from src.routers.cm import capture_clients, get_cm_user
+from src.services import cm_clients
 from src.services import cm_discussion as discussion
 from src.services import cm_journeys as journeys
 from src.services import cm_provisional as provisional
@@ -44,7 +45,8 @@ from src.services.platforms import PlatformName
 from src.services.rate_limit import RateLimiter, auth_limiter
 from src.services.user_apps import client_ip
 
-router = APIRouter(prefix="/api/cm/journeys", tags=["cm-journeys"], dependencies=[Depends(cm_launch_gate)])
+router = APIRouter(prefix="/api/cm/journeys", tags=["cm-journeys"],
+                   dependencies=[Depends(cm_launch_gate), Depends(capture_clients)])
 
 # Départs par adresse IP : tous parcours confondus, et comptes provisoires créés (plus strict).
 start_limiter = RateLimiter("rl:cmjourney:", 30, 3600)
@@ -84,7 +86,7 @@ async def _state(db: AsyncSession, user: User, prov: CmProvisional) -> dict:
                  "video_size": post.video_size, "received_bytes": post.received_bytes, "status": post.status,
                  "duration_sec": post.duration_sec, "scheduled": post.status != POST_RECEIVING,
                  "targets": [{"platform": t.platform, "account_id": t.account_id,
-                              "account_name": names.get((t.platform, t.account_id)), "status": t.status,
+                              "account_name": names.get((t.platform, t.account_id)), "status": cm_clients.status_out(t.status),
                               "scheduled_at": _z(t.scheduled_at)} for t in targets]}
     lead = provisional.MIN_LEAD.get(prov.journey)
     return {
