@@ -1,8 +1,9 @@
 """Fichiers des publications dans le magasin de médias (CM_MEDIA_STORE=s3) : versement en `s3:<clé>` avec registre
 et journal, retrait, remplacement après conversion, entrée de ffmpeg et réponse de lecture.
 
-Lecture d'un objet par une personne autorisée : redirection vers un lien présigné (le contenu ne passe pas par
-l'API) ; avec CM_MEDIA_PROXY, l'API relaie l'objet en honorant `Range` (lecture et avance d'une vidéo).
+Lecture d'un objet : relayé par l'API en flux, en honorant `Range` (lecture et avance d'une vidéo), pour le site et
+l'app (session ou en-tête Authorization, qui ne doivent pas partir vers le bucket) ; redirigé vers un lien présigné
+seulement pour un lien de téléchargement signé (/dl), hors CM_MEDIA_PROXY.
 """
 import asyncio
 import logging
@@ -175,8 +176,8 @@ def _byte_range(header: Optional[str], size: int) -> Optional[tuple[int, int]]:
 
 async def file_response(path: str, mime: str, filename: Optional[str] = None, headers: Optional[dict] = None, *,
                         redirect: bool = False, byte_range: Optional[str] = None) -> Response:
-    """Réponse d'un fichier : local tel quel ; objet du magasin redirigé vers son lien présigné (`redirect`, lecture
-    par une personne autorisée, hors CM_MEDIA_PROXY), sinon relayé par l'API avec la plage `byte_range`."""
+    """Réponse d'un fichier : local tel quel ; objet du magasin redirigé vers son lien présigné (`redirect` : lien /dl
+    signé, hors CM_MEDIA_PROXY), sinon relayé en flux avec la plage `byte_range`."""
     key = store.key_of(path)
     if key is None:
         return FileResponse(path, media_type=mime, filename=filename, headers=headers)

@@ -24,15 +24,19 @@ comptes provisoires pendant le parcours d'inscription (versée dans le magasin �
 - **Lecture** : Instagram, Threads et Facebook reçoivent un lien présigné du bucket (2 h, type de contenu imposé) ;
   TikTok, YouTube, l'archivage Drive et les conversions travaillent sur une copie temporaire ; miniatures et aperçus
   lisent le lien présigné avec ffmpeg. Aucun lien présigné ni clé dans les journaux.
-- **Lecture par une personne autorisée** (`GET /posts/{id}/video`, `/items/{i}`, `/cover`, `/thumbnail`, lien de
-  téléchargement `/dl/…`) : droits contrôlés par l'API, puis `302` vers un lien présigné de l'objet (2 h, type de
-  contenu imposé, `Content-Disposition: attachment` avec le nom du fichier) ; le contenu ne passe pas par l'API. Le
-  bucket doit autoriser en CORS les `GET` depuis le site (en-têtes de l'app compris) et exposer
-  `Content-Disposition`, que le bouton Télécharger lit. Un fichier encore local est servi par l'API.
-- **Repli `CM_MEDIA_PROXY=1`** : si un service refuse le lien du bucket, l'API relaie le contenu de l'objet (liens
-  signés `/api/cm/media/…`, `/api/cm/cover/…`, et les lectures ci-dessus, sans redirection). Le relais honore
-  `Range` (une seule plage) : `206` avec `Content-Range`, `Content-Length` de la plage et `Accept-Ranges: bytes`,
-  lecture partielle demandée au bucket ; plage hors du fichier → `416`.
+- **Lecture depuis le site et l'app** (`GET /posts/{id}/video`, `/items/{i}`, `/cover`, `/thumbnail`, session ou
+  en-tête `Authorization`) : droits contrôlés par l'API, puis objet relayé en flux par l'API, sans redirection :
+  la session et l'en-tête `Authorization` ne partent jamais vers le bucket, et le bucket n'a besoin d'aucune règle
+  CORS. Le relais honore `Range` (une seule plage) : `206` avec `Content-Range`, `Content-Length` de la plage et
+  `Accept-Ranges: bytes`, lecture partielle demandée au bucket ; plage hors du fichier → `416` ; sans `Range`,
+  `200` avec `Content-Length` et `Accept-Ranges: bytes`.
+- **Lien de téléchargement signé** (`POST /posts/{id}/download-link` → `/dl/…`, signature HMAC dans l'adresse, sans
+  en-tête d'authentification) : `302` vers un lien présigné de l'objet (2 h, type de contenu imposé,
+  `Content-Disposition: attachment` avec le nom du fichier) ; le navigateur suit en téléchargement direct, sans
+  CORS.
+- Un fichier encore local (magasin `local`, ou publication d'avant la migration) est toujours servi par l'API.
+- **Repli `CM_MEDIA_PROXY=1`** : si un service refuse le lien du bucket, l'API relaie aussi le contenu des liens
+  signés `/api/cm/media/…`, `/api/cm/cover/…` et `/dl/…`, avec la même prise en charge de `Range`.
 - **ffmpeg et lien présigné** : miniatures et aperçus passent le lien présigné à ffmpeg en argument de commande,
   pour qu'il ne lise que les octets utiles. Le lien est donc visible dans la liste des processus du conteneur de
   l'API pendant l'extraction : accepté, ce conteneur n'exécute que l'API et n'est ouvert à personne d'autre ; le

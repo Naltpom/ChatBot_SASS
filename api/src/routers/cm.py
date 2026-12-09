@@ -2973,10 +2973,11 @@ async def _commit_stored(db: AsyncSession, stored: list[tuple[str, str]]) -> Non
     cm_post_store.drop_sources(stored)
 
 
-async def _main_file(db: AsyncSession, post: CmPost, request: Request) -> Response:
+async def _main_file(db: AsyncSession, post: CmPost, request: Request, redirect: bool = False) -> Response:
     """Fichier principal, quelle que soit la nature (vidéo, image, story, son), relu depuis la bibliothèque ou
     l'archive du Drive s'il n'est plus sur le serveur ; son d'une publication effacé : celui de son épisode de
-    podcast. 404 pour un texte, un carrousel ou une publication pas prête."""
+    podcast. 404 pour un texte, un carrousel ou une publication pas prête. `redirect` : lien de téléchargement signé
+    (/dl), redirigé vers le lien présigné d'un objet du magasin ; sinon l'objet est relayé."""
     post_id, kind = post.id, post.kind
     if post.status != POST_READY or kind in TEXT_POST_KINDS or kind == POST_KIND_CAROUSEL:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Vidéo indisponible")
@@ -2989,12 +2990,12 @@ async def _main_file(db: AsyncSession, post: CmPost, request: Request) -> Respon
         if sound is None:
             raise HTTPException(status.HTTP_404_NOT_FOUND, e.message)
         path, mime = sound
-    return await cm_post_store.file_response(path, mime, f"cm-{post_id}.{cm_library.file_ext(mime)}", redirect=True,
-                                             byte_range=request.headers.get("range"))
+    return await cm_post_store.file_response(path, mime, f"cm-{post_id}.{cm_library.file_ext(mime)}",
+                                             redirect=redirect, byte_range=request.headers.get("range"))
 
 
 async def _item_file(db: AsyncSession, post: CmPost, index: int, request: Request,
-                     headers: Optional[dict] = None) -> Response:
+                     headers: Optional[dict] = None, redirect: bool = False) -> Response:
     """Diapo `index` (0 = la première) d'un carrousel, relue depuis l'archive du Drive si elle n'est plus sur le
     serveur ; 404 hors bornes, perdue partout ou publication pas prête."""
     post_id = post.id
@@ -3010,7 +3011,7 @@ async def _item_file(db: AsyncSession, post: CmPost, index: int, request: Reques
         raise HTTPException(status.HTTP_404_NOT_FOUND, e.message)
     mime = mime or "application/octet-stream"
     return await cm_post_store.file_response(path, mime, f"cm-{post_id}-{index + 1:02d}.{cm_library.file_ext(mime)}",
-                                             headers, redirect=True, byte_range=request.headers.get("range"))
+                                             headers, redirect=redirect, byte_range=request.headers.get("range"))
 
 
 @router.get("/posts/{post_id}/video")
@@ -3133,7 +3134,7 @@ async def post_thumbnail(post_id: int, request: Request, db: AsyncSession = Depe
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Miniature choisie par la plateforme")
     return await cm_post_store.file_response(path, cm.image_mime(path),
                                              f"cm-{post.id}-miniature.{path.rsplit('.', 1)[-1]}",
-                                             {"Cache-Control": "private, max-age=300"}, redirect=True,
+                                             {"Cache-Control": "private, max-age=300"},
                                              byte_range=request.headers.get("range"))
 
 
@@ -3187,8 +3188,8 @@ async def download_by_link(post_id: int, kind: str, exp: int, sig: str, request:
                                                  f"cm-{post.id}-miniature.{path.rsplit('.', 1)[-1]}", redirect=True,
                                                  byte_range=request.headers.get("range"))
     if item is not None:
-        return await _item_file(db, post, int(item.group(1)), request)
-    return await _main_file(db, post, request)
+        return await _item_file(db, post, int(item.group(1)), request, redirect=True)
+    return await _main_file(db, post, request, redirect=True)
 
 
 @router.get("/posts/{post_id}/cover")
@@ -3200,7 +3201,7 @@ async def post_cover(post_id: int, request: Request, db: AsyncSession = Depends(
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Pas de couverture")
     return await cm_post_store.file_response(post.cover_path, cm.image_mime(post.cover_path),
                                              f"cm-{post.id}-couverture.{post.cover_path.rsplit('.', 1)[-1]}",
-                                             redirect=True, byte_range=request.headers.get("range"))
+                                             byte_range=request.headers.get("range"))
 
 
 @router.get("/posts/{post_id}")

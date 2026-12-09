@@ -1,9 +1,9 @@
 """Fichiers des publications dans le magasin de médias (CM_MEDIA_STORE=s3, faux client S3 en mémoire) : envoi du
 Composer (vidéo, carrousel, couverture), Clip Maker, publication depuis une URL et vidéo de la bibliothèque versés en
 `s3:` avec leur ligne de registre ; lien présigné donné à Meta (lien de l'API qui relaie l'objet avec
-CM_MEDIA_PROXY) ; lecture par la personne redirigée vers un lien présigné, relais de l'API qui honore `Range` ;
-copie identique pour TikTok et YouTube ; couverture PNG convertie en un nouvel objet ; publication
-d'avant la migration (chemin local) inchangée ; tiroir avec Drive : objet gardé jusqu'à l'archivage et la fin des
+CM_MEDIA_PROXY) ; lecture du site et de l'app (session ou Authorization) relayée par l'API en honorant `Range`,
+lien de téléchargement signé redirigé vers un lien présigné ; copie identique pour TikTok et YouTube ; couverture
+PNG convertie en un nouvel objet ; publication d'avant la migration (chemin local) inchangée ; tiroir avec Drive : objet gardé jusqu'à l'archivage et la fin des
 cibles. Vraie base jetable ; Meta et Drive simulés, aucun réseau."""
 import hashlib
 import io
@@ -273,12 +273,11 @@ async def test_carousel_and_cover_go_to_the_store(pg_session, s3):
         assert (await h.put(f"/api/cm/posts/{pid}/cover", content=first_cover)).status_code == 200
         old = (await _post(pg_session, pid)).cover_path
         assert (await h.put(f"/api/cm/posts/{pid}/cover", content=second_cover)).status_code == 200
-        item = await h.get(f"/api/cm/posts/{pid}/items/1")
-        cover = await h.get(f"/api/cm/posts/{pid}/cover")
+        r = await h.get(f"/api/cm/posts/{pid}/items/1")
+        assert r.status_code == 200 and r.content == files[1]
+        r = await h.get(f"/api/cm/posts/{pid}/cover")
+        assert r.status_code == 200 and r.content == second_cover
     post = await _post(pg_session, pid)
-    assert item.status_code == 302 and cover.status_code == 302
-    assert urlparse(item.headers["location"]).path == "/" + store.key_of(post.items[1]["path"])
-    assert urlparse(cover.headers["location"]).path == "/" + store.key_of(post.cover_path)
     assert [_stored(s3, it["path"]) for it in post.items] == files
     assert _stored(s3, post.cover_path) == second_cover and store.key_of(old) not in s3.objects
     objs = await _objects(pg_session)
@@ -377,29 +376,28 @@ async def test_meta_gets_a_presigned_link_or_the_api_relay(pg_session, s3, meta,
 
 @pytest.mark.real_db
 @pytest.mark.asyncio
-async def test_reading_an_object_redirects_to_a_presigned_link(pg_session, s3):
+async def test_signed_download_link_redirects_to_a_presigned_link(pg_session, s3):
     u, acc = await _owner(pg_session)
     data = _mp4()
     async with _client(pg_session, u) as h:
         pid, _ = await _upload(h, acc.id, data, draft=True)
-        r = await h.get(f"/api/cm/posts/{pid}/video")
         link = (await h.post(f"/api/cm/posts/{pid}/download-link", params={"kind": "video"})).json()["url"]
         h.cookies.clear()
         dl = await h.get(urlparse(link).path)
     key = store.key_of((await _post(pg_session, pid)).media_path)
-    for res in (r, dl):
-        url = urlparse(res.headers["location"])
-        query = parse_qs(url.query)
-        assert res.status_code == 302 and not res.content
-        assert url.hostname == f"{BUCKET}.s3.gra.io.cloud.ovh.net" and url.path == "/" + key
-        assert query["X-Amz-Expires"] == ["7200"] and query["response-content-type"] == ["video/mp4"]
-        assert query["response-content-disposition"] == [f'attachment; filename="cm-{pid}.mp4"']
+    url = urlparse(dl.headers["location"])
+    query = parse_qs(url.query)
+    assert dl.status_code == 302 and not dl.content
+    assert url.hostname == f"{BUCKET}.s3.gra.io.cloud.ovh.net" and url.path == "/" + key
+    assert query["X-Amz-Expires"] == ["7200"] and query["response-content-type"] == ["video/mp4"]
+    assert query["response-content-disposition"] == [f'attachment; filename="cm-{pid}.mp4"']
 
 
 @pytest.mark.real_db
 @pytest.mark.asyncio
-async def test_api_relay_honours_the_range_header(pg_session, s3, monkeypatch):
-    monkeypatch.setattr(settings, "CM_MEDIA_PROXY", True)
+async def test_authenticated_read_is_relayed_and_honours_the_range_header(pg_session, s3, monkeypatch):
+    monkeypatch.setattr(settings, "CM_SERVICE_TOKEN", "jeton-de-service-test")
+    monkeypatch.setattr(settings, "CM_SERVICE_USER_EMAIL", "a@t.dev")
     u, acc = await _owner(pg_session)
     data = _mp4()
     async with _client(pg_session, u) as h:
@@ -408,12 +406,48 @@ async def test_api_relay_honours_the_range_header(pg_session, s3, monkeypatch):
         tail = await h.get(f"/api/cm/posts/{pid}/video", headers={"Range": "bytes=-10"})
         whole = await h.get(f"/api/cm/posts/{pid}/video")
         beyond = await h.get(f"/api/cm/posts/{pid}/video", headers={"Range": f"bytes={len(data)}-"})
+        h.cookies.clear()
+        bearer = await h.get(f"/api/cm/posts/{pid}/video", headers={"Authorization": "Bearer jeton-de-service-test",
+                                                                   "Range": "bytes=0-99"})
+    for r in (part, tail, whole, bearer):
+        assert "location" not in r.headers and r.headers["accept-ranges"] == "bytes"
     assert part.status_code == 206 and part.content == data[:100]
-    assert part.headers["content-range"] == f"bytes 0-99/{len(data)}"
-    assert part.headers["content-length"] == "100" and part.headers["accept-ranges"] == "bytes"
+    assert part.headers["content-range"] == f"bytes 0-99/{len(data)}" and part.headers["content-length"] == "100"
+    assert bearer.status_code == 206 and bearer.content == data[:100]
     assert tail.status_code == 206 and tail.content == data[-10:]
-    assert whole.status_code == 200 and whole.content == data and whole.headers["accept-ranges"] == "bytes"
+    assert whole.status_code == 200 and whole.content == data and whole.headers["content-length"] == str(len(data))
     assert beyond.status_code == 416 and beyond.headers["content-range"] == f"bytes */{len(data)}"
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_proxy_relays_the_signed_download_link_too(pg_session, s3, monkeypatch):
+    monkeypatch.setattr(settings, "CM_MEDIA_PROXY", True)
+    u, acc = await _owner(pg_session)
+    data = _mp4()
+    async with _client(pg_session, u) as h:
+        pid, _ = await _upload(h, acc.id, data, draft=True)
+        link = (await h.post(f"/api/cm/posts/{pid}/download-link", params={"kind": "video"})).json()["url"]
+        h.cookies.clear()
+        dl = await h.get(urlparse(link).path, headers={"Range": "bytes=0-99"})
+    assert dl.status_code == 206 and dl.content == data[:100] and "location" not in dl.headers
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_local_store_files_are_served_by_the_api(pg_session, s3, monkeypatch):
+    monkeypatch.setattr(settings, "CM_MEDIA_STORE", "local")
+    u, acc = await _owner(pg_session)
+    data = _mp4()
+    async with _client(pg_session, u) as h:
+        pid, _ = await _upload(h, acc.id, data, draft=True)
+        read = await h.get(f"/api/cm/posts/{pid}/video")
+        link = (await h.post(f"/api/cm/posts/{pid}/download-link", params={"kind": "video"})).json()["url"]
+        h.cookies.clear()
+        dl = await h.get(urlparse(link).path)
+    assert not store.is_stored((await _post(pg_session, pid)).media_path) and s3.objects == {}
+    assert read.status_code == 200 and read.content == data and "location" not in read.headers
+    assert dl.status_code == 200 and dl.content == data
 
 
 @pytest.mark.real_db
