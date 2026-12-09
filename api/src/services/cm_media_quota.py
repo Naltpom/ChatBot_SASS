@@ -14,14 +14,19 @@
   alerte de chaque tiroir (`storage.media.almost_full` puis `storage.media.full`, une fois par passage, push par
   cm_push), e-mail aux admins de cm à 80 % puis à 100 % du plafond global (une fois par passage) ; une fois par
   jour, objets du bucket de plus de 24 h sans ligne de registre effacés (sans ligne, pas d'événement au journal).
+- Une fois par jour aussi (`compact_journal`) : les lignes du journal antérieures au jour de Paris d'il y a 24 mois
+  deviennent des totaux par jour (`cm_media_daily`, ajouts et retraits à part) puis sont supprimées, par lots, chaque
+  lot dans une transaction : la somme du journal et des totaux d'un tiroir ne change pas.
 """
 import asyncio
+import calendar
 import logging
-from datetime import datetime, timedelta
+from datetime import date, datetime, time, timedelta, timezone
 from typing import Optional
+from zoneinfo import ZoneInfo
 
 from fastapi import HTTPException, status
-from sqlalchemy import exists, func, or_, select, update
+from sqlalchemy import Date, cast, delete, exists, func, or_, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -36,6 +41,8 @@ from src.models.cm_media import (
     STATE_ALMOST_FULL,
     STATE_FULL,
     STATE_OK,
+    CmMediaDaily,
+    CmMediaEvent,
     CmMediaObject,
     CmMediaSettings,
     CmMediaStorage,
@@ -56,6 +63,10 @@ REASON_ROTATION = "rotation"
 REASON_ORPHAN = "orphan"
 ORPHAN_BATCH = 200
 LIST_CHUNK = 500
+PARIS = ZoneInfo("Europe/Paris")
+JOURNAL_DETAIL_MONTHS = 24
+JOURNAL_BATCH = 5000
+JOURNAL_MAX_BATCHES = 200
 _RANK = {None: 0, STATE_ALMOST_FULL: 1, STATE_FULL: 2}
 
 # Session à part pour la rotation d'un dépôt : elle commite ses retraits sans toucher à la transaction de la
@@ -292,6 +303,63 @@ async def check_bucket(db: AsyncSession, now: Optional[datetime] = None) -> int:
     return removed
 
 
+def journal_cutoff(now: datetime) -> tuple[date, datetime]:
+    """Premier jour de Paris gardé en détail (même jour 24 mois plus tôt, ou le dernier du mois s'il est plus
+    court) et son minuit en UTC sans fuseau : le journal résumé ne coupe jamais un jour en deux."""
+    today = now.replace(tzinfo=timezone.utc).astimezone(PARIS).date()
+    y, m = divmod(today.year * 12 + today.month - 1 - JOURNAL_DETAIL_MONTHS, 12)
+    first = date(y, m + 1, min(today.day, calendar.monthrange(y, m + 1)[1]))
+    return first, datetime.combine(first, time(0), PARIS).astimezone(timezone.utc).replace(tzinfo=None)
+
+
+async def _merge_daily(db: AsyncSession, key: dict, size: int, count: int) -> None:
+    """Ajoute un total au jour existant de même clé et de même sens (ajout ou retrait), sinon crée la ligne."""
+    same = [getattr(CmMediaDaily, k).is_not_distinct_from(v) for k, v in key.items()]
+    res = await db.execute(update(CmMediaDaily).where(*same, (CmMediaDaily.bytes >= 0) == (size >= 0))
+                           .values(bytes=CmMediaDaily.bytes + size, events_count=CmMediaDaily.events_count + count)
+                           .execution_options(synchronize_session=False))
+    if not res.rowcount:
+        db.add(CmMediaDaily(**key, bytes=size, events_count=count))
+
+
+async def compact_journal(db: AsyncSession, now: Optional[datetime] = None) -> int:
+    """Une fois par jour : journal antérieur à `journal_cutoff` résumé par jour puis supprimé. Rend le nombre de
+    lignes résumées."""
+    now = now or utcnow()
+    row = await _settings_row(db)
+    last = row.journal_compacted_at
+    if last is not None and now - last < BUCKET_CHECK_EVERY:
+        return 0
+    cond = CmMediaSettings.journal_compacted_at.is_(None) if last is None \
+        else CmMediaSettings.journal_compacted_at == last
+    if not await _claim_settings(db, cond, journal_compacted_at=now):
+        return 0
+    _, cutoff = journal_cutoff(now)
+    day = cast(func.timezone(PARIS.key, func.timezone("UTC", CmMediaEvent.created_at)), Date).label("day")
+    positive = (CmMediaEvent.bytes >= 0).label("positive")
+    done = 0
+    for _ in range(JOURNAL_MAX_BATCHES):
+        ids = list((await db.execute(select(CmMediaEvent.id).where(CmMediaEvent.created_at < cutoff)
+                                     .order_by(CmMediaEvent.id).limit(JOURNAL_BATCH))).scalars())
+        if not ids:
+            break
+        groups = (await db.execute(
+            select(day, CmMediaEvent.organization_id, CmMediaEvent.owner_user_id, CmMediaEvent.user_id,
+                   CmMediaEvent.media_type, CmMediaEvent.kind, positive, func.sum(CmMediaEvent.bytes), func.count())
+            .where(CmMediaEvent.id.in_(ids))
+            .group_by(day, CmMediaEvent.organization_id, CmMediaEvent.owner_user_id, CmMediaEvent.user_id,
+                      CmMediaEvent.media_type, CmMediaEvent.kind, positive))).all()
+        for d, org, owner, user_id, media, kind, _pos, size, count in groups:
+            await _merge_daily(db, {"day": d, "organization_id": org, "owner_user_id": owner, "user_id": user_id,
+                                    "media_type": media, "kind": kind}, int(size), int(count))
+        await db.execute(delete(CmMediaEvent).where(CmMediaEvent.id.in_(ids)))
+        await db.commit()
+        done += len(ids)
+    if done:
+        logger.info("cm : %s lignes du journal des médias résumées par jour", done)
+    return done
+
+
 # --------------------------------------------------------------------------
 # États et alertes
 # --------------------------------------------------------------------------
@@ -417,7 +485,7 @@ async def housekeeping(db: AsyncSession, now: Optional[datetime] = None) -> None
     if not enabled():
         return
     now = now or utcnow()
-    for step in (clean_orphans, refresh_drawers, watch_ceiling, check_bucket):
+    for step in (clean_orphans, refresh_drawers, watch_ceiling, check_bucket, compact_journal):
         try:
             await step(db, now)
         except Exception as e:  # noqa: BLE001 — message SQL ou S3 non loggé

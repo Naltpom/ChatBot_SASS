@@ -1,4 +1,4 @@
-"""Administration du stockage des médias de cm (routes `/api/cm/admin/storage…` de routers/cm_admin.py ;
+"""Administration du stockage des médias de cm (routes `/api/cm/admin/storage…` de routers/cm_admin_storage.py ;
 docs/STOCKAGE_MEDIAS.md « Administration »).
 
 - `overview` : quota par défaut, espace total utilisé, objets, plafond global, tiroirs presque pleins et pleins,
@@ -6,11 +6,11 @@ docs/STOCKAGE_MEDIAS.md « Administration »).
 - `set_default_quota` : quota par défaut (`cm_media_settings`, null ou 0 = sans limite).
 - `list_quotas` / `set_user_quota` / `delete_user_quota` : exceptions par personne (`cm_media_user_quotas`, 0 = sans
   limite), avec la note et la personne qui l'a posée.
-- `series` : journal `cm_media_events` agrégé par jour de Paris : octets ajoutés, retirés, net, et espace occupé en
-  fin de jour (cumul depuis le début du journal) ; global, ou les tiroirs d'une personne (le sien et ceux des équipes
-  dont elle est propriétaire, comme le quota).
-- `monthly` : octets déposés (`upload`) par mois de Paris et par type de média, total, personnes qui ont déposé,
-  moyenne par personne ; ou ceux d'une personne.
+- `series` : journal `cm_media_events`, et ses totaux par jour au-delà de 24 mois (`cm_media_daily`), agrégé par
+  jour de Paris : octets ajoutés, retirés, net, et espace occupé en fin de jour (cumul depuis le début du journal) ;
+  global, ou les tiroirs d'une personne (le sien et ceux des équipes dont elle est propriétaire, comme le quota).
+- `monthly` : octets déposés (`upload`, journal et totaux par jour) par mois de Paris et par type de média, total,
+  personnes qui ont déposé, moyenne par personne ; ou ceux d'une personne.
 
 Aucun journal d'administration n'existe dans cm : un changement de quota garde son auteur (`updated_by_id`,
 `set_by_id`) et passe dans le journal applicatif (identifiants seulement).
@@ -22,13 +22,13 @@ from datetime import date, datetime, time, timedelta, timezone
 from typing import Optional
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import Date, cast, func, or_, select
+from sqlalchemy import Date, cast, func, or_, select, union_all
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.time import utcnow
 from src.models.cm_media import (
-    KIND_UPLOAD, SETTINGS_ROW_ID, STATE_ALMOST_FULL, STATE_FULL, CmMediaEvent, CmMediaObject, CmMediaSettings,
-    CmMediaStorage, CmMediaUserQuota,
+    KIND_UPLOAD, SETTINGS_ROW_ID, STATE_ALMOST_FULL, STATE_FULL, CmMediaDaily, CmMediaEvent, CmMediaObject,
+    CmMediaSettings, CmMediaStorage, CmMediaUserQuota,
 )
 from src.models.user import Organization, User
 from src.services import cm_media_quota
@@ -77,12 +77,12 @@ def period(days: Optional[int], start: Optional[date], end: Optional[date]) -> t
     return start, end
 
 
-def _person_cond(user_id: Optional[int]):
+def _person_conds(model, user_id: Optional[int]) -> list:
     """Tiroirs d'une personne : le sien et ceux des équipes dont elle est propriétaire."""
     if user_id is None:
-        return None
+        return []
     teams = select(Organization.id).where(Organization.owner_user_id == user_id)
-    return or_(CmMediaEvent.owner_user_id == user_id, CmMediaEvent.organization_id.in_(teams))
+    return [or_(model.owner_user_id == user_id, model.organization_id.in_(teams))]
 
 
 def _iso(dt: Optional[datetime]) -> Optional[str]:
@@ -191,18 +191,27 @@ async def delete_user_quota(db: AsyncSession, user_id: int, by: User) -> bool:
 # Courbes du journal
 # --------------------------------------------------------------------------
 
+async def _sum(db: AsyncSession, q) -> int:
+    return int((await db.execute(q)).scalar_one() or 0)
+
+
 async def series(db: AsyncSession, start: date, end: date, user_id: Optional[int] = None) -> dict:
+    """Journal détaillé et totaux des jours anciens (`cm_media_daily`) additionnés : le cumul reste juste."""
     lo, hi = _utc_start(start), _utc_start(end + timedelta(days=1))
-    who = _person_cond(user_id)
-    conds = [c for c in (who,) if c is not None]
-    before = int((await db.execute(select(func.coalesce(func.sum(CmMediaEvent.bytes), 0)).where(
-        CmMediaEvent.created_at < lo, *conds))).scalar_one())
-    day = _paris_day(CmMediaEvent.created_at).label("day")
-    added = func.coalesce(func.sum(CmMediaEvent.bytes).filter(CmMediaEvent.bytes > 0), 0)
-    removed = func.coalesce(func.sum(-CmMediaEvent.bytes).filter(CmMediaEvent.bytes < 0), 0)
-    rows = {d: (int(a), int(r)) for d, a, r in (await db.execute(
-        select(day, added, removed).where(CmMediaEvent.created_at >= lo, CmMediaEvent.created_at < hi, *conds)
-        .group_by(day))).all()}
+    ev, dl = _person_conds(CmMediaEvent, user_id), _person_conds(CmMediaDaily, user_id)
+    before = await _sum(db, select(func.sum(CmMediaEvent.bytes)).where(CmMediaEvent.created_at < lo, *ev)) \
+        + await _sum(db, select(func.sum(CmMediaDaily.bytes)).where(CmMediaDaily.day < start, *dl))
+    rows: dict[date, list[int]] = {}
+    for model, day, cond in (
+            (CmMediaEvent, _paris_day(CmMediaEvent.created_at),
+             [CmMediaEvent.created_at >= lo, CmMediaEvent.created_at < hi, *ev]),
+            (CmMediaDaily, CmMediaDaily.day, [CmMediaDaily.day >= start, CmMediaDaily.day <= end, *dl])):
+        added = func.coalesce(func.sum(model.bytes).filter(model.bytes > 0), 0)
+        removed = func.coalesce(func.sum(-model.bytes).filter(model.bytes < 0), 0)
+        for d, a, r in (await db.execute(select(day.label("day"), added, removed).where(*cond).group_by(day))).all():
+            got = rows.setdefault(d, [0, 0])
+            got[0] += int(a)
+            got[1] += int(r)
     out, total = [], before
     for i in range((end - start).days + 1):
         d = start + timedelta(days=i)
@@ -224,18 +233,21 @@ def _months_back(n: int) -> tuple[date, date]:
 
 async def monthly(db: AsyncSession, months: int, user_id: Optional[int] = None) -> dict:
     start, end = _months_back(months)
-    person = func.coalesce(CmMediaEvent.owner_user_id, Organization.owner_user_id)
-    local = func.timezone(PARIS.key, func.timezone("UTC", CmMediaEvent.created_at))
-    month = func.to_char(func.date_trunc("month", local), "YYYY-MM").label("month")
-    q = (select(month, CmMediaEvent.media_type, func.sum(CmMediaEvent.bytes), func.count(func.distinct(person)))
-         .select_from(CmMediaEvent)
-         .outerjoin(Organization, Organization.id == CmMediaEvent.organization_id)
-         .where(CmMediaEvent.kind == KIND_UPLOAD, CmMediaEvent.bytes > 0,
-                CmMediaEvent.created_at >= _utc_start(start))
-         .group_by(month, CmMediaEvent.media_type).order_by(month, CmMediaEvent.media_type))
+    parts = []
+    for model, local, since in (
+            (CmMediaEvent, func.timezone(PARIS.key, func.timezone("UTC", CmMediaEvent.created_at)),
+             CmMediaEvent.created_at >= _utc_start(start)),
+            (CmMediaDaily, CmMediaDaily.day, CmMediaDaily.day >= start)):
+        parts.append(select(func.to_char(func.date_trunc("month", local), "YYYY-MM").label("month"),
+                            model.media_type.label("media_type"), model.bytes.label("bytes"),
+                            func.coalesce(model.owner_user_id, Organization.owner_user_id).label("person"))
+                     .select_from(model).outerjoin(Organization, Organization.id == model.organization_id)
+                     .where(model.kind == KIND_UPLOAD, model.bytes > 0, since))
+    u = union_all(*parts).subquery()
+    q = (select(u.c.month, u.c.media_type, func.sum(u.c.bytes), func.count(func.distinct(u.c.person)))
+         .group_by(u.c.month, u.c.media_type).order_by(u.c.month, u.c.media_type))
     if user_id is not None:
-        q = q.where(person == user_id)
+        q = q.where(u.c.person == user_id)
     items = [{"month": m, "media_type": t, "bytes": int(b), "persons": int(p),
               "average_bytes": int(b) // int(p) if p else 0} for m, t, b, p in (await db.execute(q)).all()]
     return {"start": start.strftime("%Y-%m"), "end": end.strftime("%Y-%m"), "user_id": user_id, "items": items}
-

@@ -5,7 +5,10 @@
   suppression de sa publication (`post_id` nul) : le ménage efface alors l'objet.
 - `CmMediaEvent` : journal des mouvements, en ajout seul (envoi, suppression, rotation, ménage, migration,
   déplacement d'un compte vers un autre tiroir : un retrait dans l'ancien, un ajout dans le nouveau) ;
-  `bytes` positif pour un ajout, négatif pour un retrait. Jamais modifié ni supprimé par le code.
+  `bytes` positif pour un ajout, négatif pour un retrait. Jamais modifié ; une ligne de plus de 24 mois est
+  remplacée par les totaux de son jour (`CmMediaDaily`, cm_media_quota.compact_journal).
+- `CmMediaDaily` : totaux par jour de Paris du journal ancien, par tiroir, personne, type de média et nature ;
+  ajouts et retraits sur des lignes séparées (`bytes` positif ou négatif), `events_count` lignes résumées.
 - `CmMediaStorage` : état du stockage d'un tiroir (ok | almost_full | full) et dernière alerte envoyée.
 - `CmMediaSettings` : réglage global, une seule ligne : quota par défaut de chaque tiroir (octets ; nul ou 0 =
   sans limite), modifiable dans l'administration ; dernière alerte du plafond global et dernier contrôle du bucket.
@@ -15,7 +18,7 @@
 Les colonnes de tiroir du registre, du journal et des états n'ont pas de clé étrangère : leurs lignes survivent à
 la suppression du compte, pour que le ménage efface les objets restés dans le bucket et que le journal reste entier.
 """
-from sqlalchemy import BigInteger, CheckConstraint, Column, DateTime, ForeignKey, Index, Integer, String, text
+from sqlalchemy import BigInteger, CheckConstraint, Column, Date, DateTime, ForeignKey, Index, Integer, String, text
 
 from src.core.database import Base
 from src.core.time import utcnow
@@ -86,6 +89,26 @@ class CmMediaEvent(Base):
     created_at = Column(DateTime, nullable=False)
 
 
+class CmMediaDaily(Base):
+    __tablename__ = "cm_media_daily"
+    __table_args__ = (
+        _tenant_check("cm_media_daily"),
+        Index("ix_cm_media_daily_day", "day"),
+        Index("ix_cm_media_daily_owner_day", "owner_user_id", "day"),
+        Index("ix_cm_media_daily_org_day", "organization_id", "day"),
+    )
+
+    id = Column(Integer, primary_key=True)
+    day = Column(Date, nullable=False)                    # jour de Paris
+    organization_id = Column(Integer, nullable=True)
+    owner_user_id = Column(Integer, nullable=True)
+    user_id = Column(Integer, nullable=True)
+    media_type = Column(String(10), nullable=False)
+    kind = Column(String(20), nullable=False)
+    bytes = Column(BigInteger, nullable=False)
+    events_count = Column(Integer, nullable=False)
+
+
 class CmMediaStorage(Base):
     __tablename__ = "cm_media_storage"
     __table_args__ = (
@@ -114,6 +137,7 @@ class CmMediaSettings(Base):
     ceiling_alerted_state = Column(String(12), nullable=True)
     ceiling_alerted_at = Column(DateTime, nullable=True)
     bucket_checked_at = Column(DateTime, nullable=True)
+    journal_compacted_at = Column(DateTime, nullable=True)
     updated_by_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     updated_at = Column(DateTime, default=utcnow, onupdate=utcnow, nullable=False)
 

@@ -89,9 +89,19 @@ ligne par mouvement, octets signés (positif à l'ajout, négatif au retrait), t
 | `migrate` | fichier existant versé par le script de migration |
 | `move` | compte déplacé vers un autre tiroir : un retrait dans l'ancien, un ajout dans le nouveau |
 
-La somme du journal d'un tiroir égale les octets de son registre. Lignes jamais modifiées ni supprimées par le code
-(données personnelles : durée de conservation et mention dans la politique de confidentialité à poser avec
-l'écran d'administration).
+La somme du journal d'un tiroir, totaux par jour compris, égale les octets de son registre.
+
+Conservation (politique de confidentialité : 24 mois en détail, puis des totaux par jour) : une ligne n'est jamais
+modifiée. Une fois par jour, les lignes antérieures au jour de Paris d'il y a 24 mois (même jour, ou dernier jour du
+mois s'il est plus court) sont résumées dans `cm_media_daily` puis supprimées
+(`cm_media_quota.compact_journal`, repère `cm_media_settings.journal_compacted_at`) :
+
+- une ligne par jour de Paris, tiroir (`organization_id` ou `owner_user_id`), personne à l'origine (`user_id`),
+  type de média, `kind` et sens : `bytes` (somme signée ; ajouts et retraits sur des lignes séparées) et
+  `events_count` (lignes résumées) ;
+- par lots de 5 000 lignes, chaque lot dans une transaction (totaux ajoutés, lignes supprimées) ; un total déjà
+  présent pour la même clé et le même sens est complété, jamais doublé ;
+- les courbes et moyennes de l'administration lisent le journal et ces totaux : cumul et dépôts inchangés.
 
 ## Administration
 
@@ -110,7 +120,7 @@ Routes réservées aux admins de cm (même garde que `/api/cm/admin` : second fa
 | `GET /api/cm/admin/storage/monthly[?months=&user_id=]` | dépôts (`upload` seulement : ni migration ni déplacement) par mois de Paris et par type de média, sur `months` mois (12 par défaut, 36 au plus, mois en cours compris) : `bytes`, `persons` (personnes qui ont déposé), `average_bytes` (par personne) |
 
 - Personne (`user_id`) : ses tiroirs, le sien et ceux des équipes dont elle est propriétaire (comme le quota).
-- Agrégation en SQL sur `cm_media_events`, jours et mois de Paris (`date_trunc` sur l'heure de Paris) ; le cumul
+- Agrégation en SQL sur `cm_media_events` et `cm_media_daily`, jours et mois de Paris (`date_trunc` sur l'heure de Paris) ; le cumul
   part de la somme du journal avant la période.
 - cm n'a pas de journal d'administration : un changement de quota garde son auteur (`updated_by_id`, `set_by_id`)
   et passe dans le journal applicatif, identifiants seulement.
@@ -124,6 +134,7 @@ Routes réservées aux admins de cm (même garde que `/api/cm/admin` : second fa
   80 %).
 - Une fois par jour : listage du bucket ; un objet de plus de 24 h sans ligne vivante au registre est effacé (pas
   de ligne, donc pas d'événement : journal applicatif seulement).
+- Une fois par jour : journal de plus de 24 mois résumé par jour (section « Journal `cm_media_events` »).
 
 Le cycle de vie du bucket supprime les envois multipart inachevés au bout d'un jour.
 
