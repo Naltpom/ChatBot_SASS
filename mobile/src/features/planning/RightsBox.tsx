@@ -6,9 +6,11 @@ import { Button, Chip, Field, Msg, Row, Txt } from '../../ui/kit'
 import { t } from '../../lib/i18n'
 import { errorInfo } from '../../lib/session-logic'
 import { space } from '../../ui/theme'
+import { useEditOpen } from './editing'
 
 export function RightsBox({ post, canEdit, onSaved }: { post: Post; canEdit: boolean; onSaved: (p: Post) => void }) {
   const [editing, setEditing] = useState(false)
+  useEditOpen(editing)
   const [rights, setRights] = useState<Rights>(post.rights || 'unknown')
   const [note, setNote] = useState(post.rights_note || '')
   const [err, setErr] = useState('')

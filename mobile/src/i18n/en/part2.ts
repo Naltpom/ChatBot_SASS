@@ -306,5 +306,9 @@ const EN: Record<string, string> = {
   'Admin': 'Admin',
   'Peut publier': 'Can post',
   'Lecture seule': 'Read-only',
+  'Publication précédente': 'Previous post',
+  'Publication suivante': 'Next post',
+  '{k} sur {n}': '{k} of {n}',
+  'Enregistrez ou annulez la modification en cours pour changer de publication': 'Save or cancel the current edit to switch posts',
 }
 export default EN
