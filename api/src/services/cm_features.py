@@ -9,6 +9,10 @@ Ordre de décision (aucune variable du serveur : tout se règle dans l'administr
 4. réglage global « activée » (source « default ») ;
 5. règle automatique du registre (source « auto ») : équipe Chapote, superadmins…
 
+Chaque fonctionnalité appartient à une app (`app` : content, community, clip, chain) et a une nature (`kind`) :
+`access` ouvre l'app elle-même, `feature` règle une fonction à l'intérieur. Les natures de publication autres que la
+vidéo ont chacune la leur (`kind_<nature>`, POST_KIND_FEATURES) : la vidéo n'est jamais coupée.
+
 Ajouter une fonctionnalité : une entrée dans REGISTRY, puis `await cm_features.has(db, user, "<clé>")` là où elle
 s'applique. La page de l'administration la montre aussitôt (GET /api/cm/admin/features).
 
@@ -20,13 +24,17 @@ Le plan d'une personne est lu une fois par `cache` (`user_plan`), partagé avec 
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Callable, Collection, Iterable, Mapping, Optional
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.time import utcnow
+from src.models.cm import (
+    POST_KIND_AUDIO, POST_KIND_CAROUSEL, POST_KIND_IMAGE, POST_KIND_LONG_TEXT, POST_KIND_POLL, POST_KIND_STORY,
+    POST_KIND_TEXT, POST_KIND_THREAD,
+)
 from src.models.cm_admin import CmFeatureDefault, CmUserFeature
 from src.models.cm_plans import CmPlan, CmUserPlan
 
@@ -41,6 +49,11 @@ def _staff(user) -> bool:
     return cm_launch.is_staff(user)
 
 
+APPS = ("content", "community", "clip", "chain")
+ACCESS = "access"
+FEATURE = "feature"
+
+
 @dataclass(frozen=True)
 class Feature:
     key: str
@@ -51,6 +64,21 @@ class Feature:
     group: Optional[str] = None
     label_en: Optional[str] = None
     description_en: Optional[str] = None
+    app: str = field(kw_only=True)
+    kind: str = field(default=FEATURE, kw_only=True)
+
+    def __post_init__(self) -> None:
+        if self.app not in APPS or self.kind not in (ACCESS, FEATURE):
+            raise ValueError(f"fonctionnalité {self.key!r} : app {self.app!r} ou nature {self.kind!r} inconnue")
+
+
+def _everyone(user) -> bool:
+    return True
+
+
+def _kind(key: str, label: str, description: str) -> Feature:
+    return Feature(key=key, label=label, description=description, auto_text="Tout le monde", auto=_everyone,
+                   app="content")
 
 
 REGISTRY: tuple[Feature, ...] = (
@@ -61,6 +89,7 @@ REGISTRY: tuple[Feature, ...] = (
                     "S'applique à l'espace de la personne : celles avec qui elle partage ses comptes en profitent.",
         auto_text="Équipe Chapote",
         auto=_staff,
+        app="community",
     ),
     Feature(
         key="ig_trials_unlimited",
@@ -68,6 +97,7 @@ REGISTRY: tuple[Feature, ...] = (
         description="Plus de plafond de versions d'essai par Reel (reste la limite d'Instagram).",
         auto_text="Admins de CM",
         auto=lambda u: _cm_admin(u),
+        app="content",
     ),
     # Apps du lanceur (GET /api/cm/config → apps) et clip_relay (→ features.clip_relay). app_clip et clip_relay sont
     # aussi exigés par l'API de Proto Cut (src/protocut/router.py).
@@ -77,6 +107,8 @@ REGISTRY: tuple[Feature, ...] = (
         description="Planning, publication et statistiques des vidéos.",
         auto_text="Tout le monde",
         auto=lambda u: True,
+        app="content",
+        kind=ACCESS,
     ),
     Feature(
         key="app_community",
@@ -84,6 +116,8 @@ REGISTRY: tuple[Feature, ...] = (
         description="Commentaires, messages privés et mots-clés.",
         auto_text="Tout le monde",
         auto=lambda u: True,
+        app="community",
+        kind=ACCESS,
     ),
     Feature(
         key="app_clip",
@@ -92,6 +126,8 @@ REGISTRY: tuple[Feature, ...] = (
                     "“Clip Maker : recherche et liens”.",
         auto_text="Admins de CM",
         auto=_cm_admin,
+        app="clip",
+        kind=ACCESS,
     ),
     Feature(
         key="clip_relay",
@@ -100,6 +136,7 @@ REGISTRY: tuple[Feature, ...] = (
                     "Seulement avec l'app Clip.",
         auto_text="Admins de CM",
         auto=_cm_admin,
+        app="clip",
     ),
     Feature(
         key="app_chain",
@@ -108,9 +145,22 @@ REGISTRY: tuple[Feature, ...] = (
                     "autre personne ne l'ouvre pas.",
         auto_text="Admins de CM",
         auto=_cm_admin,
+        app="chain",
+        kind=ACCESS,
     ),
+    _kind("kind_image", "Publication : photo", "Publier une photo (Instagram, Threads, Facebook)."),
+    _kind("kind_carousel", "Publication : carrousel", "Publier un carrousel de photos et de vidéos."),
+    _kind("kind_story", "Publication : story", "Publier une story (Instagram, Facebook)."),
+    _kind("kind_text", "Publication : texte",
+          "Publier un texte, un sondage, un texte long ou un fil (Threads, Facebook)."),
+    _kind("kind_audio", "Publication : son", "Publier un épisode de podcast."),
 )
 BY_KEY = {f.key: f for f in REGISTRY}
+POST_KIND_FEATURES: Mapping[str, str] = {
+    POST_KIND_IMAGE: "kind_image", POST_KIND_CAROUSEL: "kind_carousel", POST_KIND_STORY: "kind_story",
+    POST_KIND_TEXT: "kind_text", POST_KIND_POLL: "kind_text", POST_KIND_LONG_TEXT: "kind_text",
+    POST_KIND_THREAD: "kind_text", POST_KIND_AUDIO: "kind_audio",
+}
 BRICK_PREFIX = "brick."
 _SOURCES: list[Callable[[], Mapping[str, Feature]]] = []
 
@@ -235,9 +285,15 @@ async def states_for(db: AsyncSession, users: list) -> dict[int, dict[str, dict]
     return {u.id: {f.key: decide(f, u, ov.get(u.id, {}).get(f.key), d.get(f.key)) for f in REGISTRY} for u in users}
 
 
+def closed_kinds(states: Mapping[str, dict]) -> set[str]:
+    """Natures de publication fermées d'après les états d'une personne (`states_for`)."""
+    return {k for k, key in POST_KIND_FEATURES.items() if not states[key]["on"]}
+
+
 def _out(f: Feature, default: Optional[bool], counts: dict) -> dict:
-    out = {"key": f.key, "label": f.label, "description": f.description, "auto": f.auto_text, "default": default,
-           "users_on": counts.get((f.key, True), 0), "users_off": counts.get((f.key, False), 0)}
+    out = {"key": f.key, "label": f.label, "description": f.description, "auto": f.auto_text, "app": f.app,
+           "kind": f.kind, "default": default, "users_on": counts.get((f.key, True), 0),
+           "users_off": counts.get((f.key, False), 0)}
     if f.group is not None:
         out.update(group=f.group, label_en=f.label_en, description_en=f.description_en)
     return out

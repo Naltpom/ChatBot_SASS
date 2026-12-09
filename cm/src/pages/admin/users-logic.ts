@@ -1,6 +1,9 @@
-// Règles d'affichage de la page Utilisateurs (sans React, testées : users-logic.test.ts). Libellés en français,
-// traduits avec t() à l'affichage.
-import type { AdminFeature, AdminUser, FeatureSource, FeatureState, MemberRole, MemberStatus } from '../../api/admin'
+// Règles d'affichage des pages Utilisateurs, profil d'une personne et Quotas (sans React, testées :
+// users-logic.test.ts). Libellés en français, traduits avec t() à l'affichage.
+import type {
+  AdminFeature, AdminUser, AppKey, FeatureState, MemberRole, MemberStatus, ProfileFeature, QuotaAccount,
+  QuotaRule, QuotaUsage, QuotasQuery, UsersFilter, UsersQuery, UsersSort,
+} from '../../api/admin'
 
 /** Choix d'une personne pour une fonctionnalité : suivre le défaut, ou une exception. */
 export type Choice = 'default' | 'on' | 'off'
@@ -13,32 +16,11 @@ export const enabledOf = (c: Choice | GlobalChoice): boolean | null => c === 'on
 export const globalChoiceOf = (f: Pick<AdminFeature, 'default'>): GlobalChoice =>
   f.default == null ? 'auto' : f.default ? 'on' : 'off'
 
-/** Libellé du choix « par défaut » : avec sa valeur quand on la connaît (aucune exception en cours). */
-export function defaultLabel(s: FeatureState | undefined): string {
-  if (!s || s.override != null) return 'Par défaut'
-  return s.on ? 'Par défaut (oui)' : 'Par défaut (non)'
-}
-
 /** Libellé dans la langue de l'interface : anglais s'il existe, sinon français, sinon la clé. */
 export const featureLabel = (f: Pick<AdminFeature, 'key' | 'label' | 'label_en'>, lang: string): string =>
   (lang === 'en' && f.label_en) || f.label || f.key
 export const featureDescription = (f: Pick<AdminFeature, 'description' | 'description_en'>, lang: string): string =>
   (lang === 'en' && f.description_en) || f.description
-
-export const SOURCE_LABEL: Record<FeatureSource, string> = {
-  user: 'Exception', default: 'Réglage global', auto: 'Automatique',
-}
-
-/** Après un changement d'exception : la ligne telle qu'on peut la deviner en attendant la réponse de l'API. */
-export function withChoice(u: AdminUser, key: string, c: Choice, f?: AdminFeature): AdminUser {
-  const cur = u.features[key]
-  const override = enabledOf(c)
-  let next: FeatureState
-  if (override != null) next = { on: override, source: 'user', override, note: cur?.note ?? null }
-  else if (f && f.default != null) next = { on: f.default, source: 'default', override: null, note: cur?.note ?? null }
-  else next = { on: cur?.source === 'user' ? false : !!cur?.on, source: 'auto', override: null, note: cur?.note ?? null }
-  return { ...u, features: { ...u.features, [key]: next } }
-}
 
 type Tone = 'purple' | 'info' | 'ok' | 'warn' | 'danger' | 'muted'
 
@@ -53,30 +35,7 @@ export const ROLE_LABEL: Record<MemberRole, string> = { member: 'Membre', admin:
 export const STATUS_LABEL: Record<MemberStatus, string> = { active: 'Accès donné', waitlist: 'Liste d’attente', blocked: 'Refusé' }
 export const STATUS_TONE: Record<MemberStatus, Tone> = { active: 'ok', waitlist: 'warn', blocked: 'danger' }
 
-/** « Membre · Accès donné » : rôle et adhésion, en deux libellés (traduits à l'affichage). */
-export function memberLine(u: AdminUser): string[] {
-  const st = statusOf(u)
-  return [u.owner ? 'Propriétaire' : ROLE_LABEL[roleOf(u)], st ? STATUS_LABEL[st] : 'Sans adhésion']
-}
-
-/** Badges d'une personne, dans l'ordre d'affichage. */
-export function badgesOf(u: AdminUser): { label: string; tone: Tone }[] {
-  const out: { label: string; tone: Tone }[] = []
-  const st = statusOf(u)
-  if (u.owner) out.push({ label: 'Propriétaire', tone: 'purple' })
-  else if (u.is_superadmin) out.push({ label: 'Admin de CM', tone: 'purple' })
-  else if (u.role === 'service') out.push({ label: 'Service', tone: 'info' })
-  else if (u.is_staff) out.push({ label: 'Équipe', tone: 'info' })
-  if (st === 'blocked') out.push({ label: 'Refusé', tone: 'danger' })
-  else {
-    if (u.cm_access === 'beta') out.push({ label: 'Bêta', tone: 'ok' })
-    if (st === 'waitlist' || u.access === 'waitlist') out.push({ label: 'Liste d’attente', tone: 'warn' })
-  }
-  if (!u.is_active) out.push({ label: 'Désactivé', tone: 'muted' })
-  return out
-}
-
-/** Actions de la fiche : accès (donner, liste d'attente, refuser) et rôle (nommer admin, retirer). Aucune sur le
+/** Actions du profil : accès (donner, liste d'attente, refuser) et rôle (nommer admin, retirer). Aucune sur le
  *  propriétaire de la plateforme ; sur soi-même, rien qui retire son accès ou son rôle d'admin (l'API refuse : 409). */
 export type MemberAction = 'give' | 'waitlist' | 'block' | 'admin' | 'unadmin'
 export function memberActions(u: AdminUser, selfId: number | null | undefined): MemberAction[] {
@@ -93,5 +52,131 @@ export function memberActions(u: AdminUser, selfId: number | null | undefined): 
   return out
 }
 
-/** Nombre d'exceptions d'une personne. */
-export const overridesOf = (u: AdminUser) => Object.values(u.features).filter(s => s.override != null).length
+
+// ---------- Liste des personnes : apps, filtres et tri gardés dans l'adresse ----------
+export const APPS: AppKey[] = ['content', 'community', 'clip', 'chain']
+export const APP_LABEL: Record<AppKey, string> = {
+  content: 'Content Manager', community: 'Community Manager', clip: 'Clip Maker', chain: 'Chain Maker',
+}
+export const APP_CHIP: Record<AppKey, string> = { content: 'Content', community: 'Community', clip: 'Clip', chain: 'Chain' }
+export const APP_SHORT: Record<AppKey, string> = { content: 'Co', community: 'Cm', clip: 'Cl', chain: 'Ch' }
+
+/** Clé de la fonctionnalité qui ouvre l'app, d'après le registre ; `app_<app>` si le registre ne le dit pas. */
+export function accessKeyOf(app: AppKey, features: Pick<AdminFeature, 'key' | 'app' | 'kind'>[]): string {
+  return features.find(f => f.app === app && f.kind === 'access')?.key || `app_${app}`
+}
+
+/** Les 4 apps d'une personne, ouvertes ou non (état inconnu : fermée). */
+export function appsOf(u: Pick<AdminUser, 'features'>, features: Pick<AdminFeature, 'key' | 'app' | 'kind'>[]) {
+  return APPS.map(app => ({ app, on: !!u.features[accessKeyOf(app, features)]?.on }))
+}
+
+const FILTERS: UsersFilter[] = ['all', 'admin', 'waitlist', 'blocked', 'beta', 'override']
+const SORTS: UsersSort[] = ['joined', 'seen', 'name']
+const pick = <T extends string>(v: string | null, list: readonly T[], fallback: T): T =>
+  list.includes(v as T) ? v as T : fallback
+
+/** Recherche, filtre, app et tri lus dans l'adresse ; une valeur inconnue revient au défaut. */
+export function parseUsersQuery(sp: URLSearchParams): Required<Omit<UsersQuery, 'offset'>> {
+  const app = sp.get('app')
+  return {
+    q: sp.get('q') || '', filter: pick(sp.get('filter'), FILTERS, 'all'),
+    app: APPS.includes(app as AppKey) ? app as AppKey : null, sort: pick(sp.get('sort'), SORTS, 'joined'),
+  }
+}
+/** Partie « ?… » de l'adresse de la liste, sans les valeurs par défaut (vide si tout est par défaut). */
+export function usersQueryString(qy: UsersQuery): string {
+  const sp = new URLSearchParams()
+  if (qy.q?.trim()) sp.set('q', qy.q.trim())
+  if (qy.filter && qy.filter !== 'all') sp.set('filter', qy.filter)
+  if (qy.app) sp.set('app', qy.app)
+  if (qy.sort && qy.sort !== 'joined') sp.set('sort', qy.sort)
+  const s = sp.toString()
+  return s ? `?${s}` : ''
+}
+
+/** Filtres de la page Quotas lus dans l'adresse. */
+export function parseQuotasQuery(sp: URLSearchParams): Required<Omit<QuotasQuery, 'offset'>> {
+  return { q: sp.get('q') || '', platform: sp.get('platform') || null, near: sp.get('near') === '1', personal: sp.get('personal') === '1' }
+}
+export function quotasQueryString(qy: QuotasQuery): string {
+  const sp = new URLSearchParams()
+  if (qy.q?.trim()) sp.set('q', qy.q.trim())
+  if (qy.platform) sp.set('platform', qy.platform)
+  if (qy.near) sp.set('near', '1')
+  if (qy.personal) sp.set('personal', '1')
+  const s = sp.toString()
+  return s ? `?${s}` : ''
+}
+
+/** Adresse de retour passée au profil : une page de l'administration seulement, sinon la liste des personnes. */
+export const backOf = (state: unknown): string => {
+  const b = (state as { back?: unknown } | null)?.back
+  return typeof b === 'string' && b.startsWith('/admin/') ? b : '/admin/utilisateurs'
+}
+
+// ---------- Profil : source d'un réglage ----------
+/** Phrase qui dit d'où vient l'état d'une fonctionnalité pour la personne (texte et valeurs pour t()). */
+export function sourceText(f: Pick<ProfileFeature, 'source' | 'override' | 'on' | 'auto'>): [string, Record<string, string>?] {
+  if (f.source === 'user') return [f.override ? 'Exception : activée pour cette personne' : 'Exception : désactivée pour cette personne']
+  if (f.source === 'default') return [f.on ? 'Réglage global : activée pour tous' : 'Réglage global : désactivée pour tous']
+  if (f.source === 'plan') return [f.on ? 'Plan de la personne : comprise' : 'Plan de la personne : non comprise']
+  return ['Par défaut : {rule}', { rule: f.auto }]
+}
+
+// ---------- Quotas ----------
+export type QuotaTone = 'ok' | 'warn' | 'danger' | 'muted'
+/** Couleur d'une pastille : gris sans limite, rouge atteint ou bloqué, orange à 80 % et plus, vert en dessous. */
+export function quotaTone(u: Pick<QuotaUsage, 'limit' | 'used'>): QuotaTone {
+  if (u.limit == null) return 'muted'
+  if (u.limit === 0 || u.used >= u.limit) return 'danger'
+  return u.used / u.limit >= 0.8 ? 'warn' : 'ok'
+}
+/** « 4 / 5 », « bloqué » ou « 2 · ∞ » (texte et valeurs pour t()). */
+export function quotaText(u: Pick<QuotaUsage, 'limit' | 'used'>): [string, Record<string, number>] {
+  if (u.limit == null) return ['{used} · ∞', { used: u.used }]
+  if (u.limit === 0) return ['bloqué', {}]
+  return ['{used} / {limit}', { used: u.used, limit: u.limit }]
+}
+/** Source du quota effectif. Règle qui vise toutes les plateformes ou toutes les natures : dite « commune ». */
+export function quotaSourceText(u: Pick<QuotaUsage, 'source' | 'rule'>): string {
+  if (!u.source) return 'aucune règle'
+  const shared = u.rule && (u.rule.platform === '*' || u.rule.kind === '*')
+  if (u.source === 'personal') return shared ? 'règle personnelle commune' : 'règle personnelle'
+  return shared ? 'règle globale commune' : 'règle globale'
+}
+
+export const quotaKey = (platform: string, kind: string) => `${platform}:${kind}`
+
+/** Champs « règle personnelle » d'un profil : un par plateforme × nature de ses comptes (deux comptes de la même
+ *  plateforme partagent la règle). */
+export function personalDraft(accounts: Pick<QuotaAccount, 'platform' | 'kinds'>[]): Record<string, string> {
+  const out: Record<string, string> = {}
+  for (const a of accounts) for (const k of a.kinds) out[quotaKey(a.platform, k.kind)] = k.personal == null ? '' : String(k.personal)
+  return out
+}
+/** Champs des règles globales exactes (plateforme et nature précises). */
+export function globalDraft(rules: Pick<QuotaRule, 'platform' | 'kind' | 'max_posts'>[]): Record<string, string> {
+  const out: Record<string, string> = {}
+  for (const r of rules) if (r.platform !== '*' && r.kind !== '*' && r.max_posts != null) out[quotaKey(r.platform, r.kind)] = String(r.max_posts)
+  return out
+}
+/** Valeur d'un champ : vide = pas de règle (null), entier ≥ 0, sinon invalide (undefined). */
+export function parseLimit(s: string | undefined): number | null | undefined {
+  const v = (s ?? '').trim()
+  if (!v) return null
+  return /^\d+$/.test(v) ? Number(v) : undefined
+}
+/** Règles à envoyer : les champs changés seulement (vide → null, qui efface la règle). Un champ invalide : null
+ *  en retour, rien ne part. */
+export function rulesDiff(before: Record<string, string>, draft: Record<string, string>): QuotaRule[] | null {
+  const out: QuotaRule[] = []
+  for (const key of Object.keys(draft)) {
+    const next = parseLimit(draft[key])
+    if (next === undefined) return null
+    if (next === parseLimit(before[key])) continue
+    const [platform, kind] = key.split(':')
+    out.push({ platform, kind, max_posts: next })
+  }
+  return out
+}

@@ -601,8 +601,13 @@ async def test_bricks_are_dynamic_features_listed_apart(db_app):
     async with _client(boss) as c:
         body = (await c.get("/api/cm/admin/features")).json()
         assert [f["key"] for f in body["features"]] == [f.key for f in cm_features.REGISTRY]
-        assert all(set(f) == {"key", "label", "description", "auto", "default", "users_on", "users_off"}
+        assert all(set(f) == {"key", "label", "description", "auto", "app", "kind", "default", "users_on", "users_off"}
                    for f in body["features"])
+        apps, kinds = {"content", "community", "clip", "chain"}, {"access", "feature"}
+        assert all(f["app"] in apps and f["kind"] in kinds for f in body["features"])
+        assert all((f["app"], f["kind"]) == ("chain", "feature") for f in body["bricks"])
+        by = {f["key"]: (f["app"], f["kind"]) for f in body["features"]}
+        assert by["app_community"] == ("community", "access") and by["kind_story"] == ("content", "feature")
         brick = next(f for f in body["bricks"] if f["key"] == key)
         assert (brick["group"], brick["label"], brick["label_en"], brick["default"]) == (
             "content", "Publier", "Publish", None)

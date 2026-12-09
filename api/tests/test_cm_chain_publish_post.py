@@ -219,7 +219,8 @@ async def test_target_added_by_a_person_during_a_waiting_run_is_not_taken(env):
     post = await env.get(CmPost, reel.output["post.id"])
     by_hand = TargetSpec(platform="tiktok", account_id=space.tt.id, scheduled_at=utcnow() + timedelta(hours=2),
                          options=options_from_params("tiktok", space.tiktok(post.id)))
-    (manual,), _, _ = await cm_posts.add_targets(env, space.tenant, post, [by_hand], skip_removed=True)
+    (manual,), _, _ = await cm_posts.add_targets(env, space.tenant, post, [by_hand], user=space.user,
+                                                   skip_removed=True)
     out = await _run(space, space.tiktok(post.id), path=(1,), **ids)
     assert (out.status, out.reason, out.output["target.id"]) == ("skipped", "already_present", manual.id)
     assert await _noted(env, run.id) == set()
@@ -267,7 +268,8 @@ async def test_add_targets_commits_nothing_when_on_added_raises(env):
                      for t in added])
         raise RuntimeError("trace refusée")
     with pytest.raises(RuntimeError):
-        await cm_posts.add_targets(env, space.tenant, post, [spec], skip_removed=True, on_added=note)
+        await cm_posts.add_targets(env, space.tenant, post, [spec], user=space.user, skip_removed=True,
+                                   on_added=note)
     await env.rollback()
     assert [t.platform for t in await _targets(env, post_id)] == ["threads"]
     assert await _noted(env, run_id) == set()
