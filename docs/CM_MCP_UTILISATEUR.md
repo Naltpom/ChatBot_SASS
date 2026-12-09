@@ -42,17 +42,38 @@ Les autres fichiers de `/.well-known/` (`assetlinks.json` de l'app Android) rest
 Ajouter le connecteur : adresse `https://cm.chapote.fr/mcp` (claude.ai : connecteur personnalisé ; Claude Code :
 `claude mcp add --transport http cm https://cm.chapote.fr/mcp`).
 
+### Clients pris en charge
+
+Adresses de retour acceptées avec les réglages par défaut (inscription dynamique : toutes les adresses envoyées par
+un client doivent passer, une seule refusée bloque l'inscription) :
+
+| client | adresses de retour |
+|---|---|
+| Claude (claude.ai, appli) | `https://claude.ai/…`, `https://claude.com/…` |
+| Claude Code | boucle locale |
+| ChatGPT | `https://chatgpt.com/connector_platform_oauth_redirect`, `https://chatgpt.com/connector/oauth/{id}` |
+| Perplexity | `https://www.perplexity.ai/rest/connections/oauth_callback`, `https://enterprise.perplexity.ai/rest/connections/oauth_callback` |
+| Mistral (Le Chat, Vibe) | `https://callback.mistral.ai/v1/integrations_auth/oauth2_callback` |
+| VS Code | `https://vscode.dev/redirect`, `https://insiders.vscode.dev/redirect`, boucle locale (`http://127.0.0.1/`, `http://127.0.0.1:33418/`) |
+| Cursor | `https://www.cursor.com/agents/mcp/oauth/callback`, `cursor://anysphere.cursor-mcp/oauth/callback`, boucle locale (`http://localhost:8787/callback`) |
+
+Un autre client s'ajoute par `CM_USER_MCP_REDIRECT_HOSTS` (hôte https) ou `CM_USER_MCP_REDIRECT_URIS` (schéma privé).
+
 ## Flux OAuth 2.1
 
 1. `POST /mcp` sans jeton (interrupteur global allumé) → 401 + `WWW-Authenticate: Bearer resource_metadata="https://cm.chapote.fr/.well-known/oauth-protected-resource"`.
 2. Découverte : ressource `https://cm.chapote.fr/mcp`, serveur d'autorisation `https://cm.chapote.fr`, scopes
    `content:read content:write community:read community:write`, PKCE `S256` seulement.
-3. Inscription dynamique (RFC 7591) : `redirect_uris` en https sur un hôte de `CM_USER_MCP_REDIRECT_HOSTS` (et ses
-   sous-domaines), ou boucle locale `http://localhost|127.0.0.1|[::1]` sur n'importe quel port, en production aussi ;
-   tout autre hôte → 400 `invalid_redirect_uri`. 10 inscriptions par heure et par IP. Un client sans jeton émis au
+3. Inscription dynamique (RFC 7591) : 1 à 10 `redirect_uris`, chacune en https sur un hôte de
+   `CM_USER_MCP_REDIRECT_HOSTS` (hôte exact, sans sous-domaine), en schéma privé égale à une URI de
+   `CM_USER_MCP_REDIRECT_URIS` (URI entière, RFC 8252 §7.1), ou en boucle locale `http://localhost|127.0.0.1|[::1]` sur
+   n'importe quel port, en production aussi ; toute autre adresse → 400 `invalid_redirect_uri`. 10 inscriptions par
+   heure et par IP. Un client sans jeton émis au
    bout de 24 h est supprimé à l'inscription suivante et au ménage horaire (`cm_jobs.housekeeping`).
 4. `/oauth/authorize` : client et adresse de retour validés avant toute redirection ; en boucle locale, un port
-   différent de celui inscrit est accepté (RFC 8252 §7.3). Puis la page de consentement (ci-dessous).
+   différent de celui inscrit est accepté (RFC 8252 §7.3). Puis la page de consentement (ci-dessous). Chaque retour
+   vers le client (code ou erreur) porte `iss` = `https://cm.chapote.fr` (RFC 9207), annoncé par
+   `authorization_response_iss_parameter_supported` dans les métadonnées.
 5. `/oauth/token` : code (5 min, usage unique) + `code_verifier` → jeton d'accès (1 h, `ccm_at_…`) + jeton de
    rafraîchissement (30 j, `ccm_rt_…`, rotation à chaque usage). Code ou rafraîchissement rejoué : famille révoquée.
    Le `scope` rendu est celui choisi au consentement.
@@ -71,7 +92,7 @@ Page HTML rendue par l'API, en français ou en anglais selon `Accept-Language` (
 - **Personne refusée** (compte désactivé, âge minimum, liste d'attente, maintenance hors staff, « MCP disponible »
   éteint) : page de refus explicite, 403, aucun code.
 - **Sinon** : nom déclaré du client (« non vérifié »), hôte de retour (« une application de cet ordinateur » pour la
-  boucle locale), personne connectée, apps proposées = apps demandées par le client et ouvertes à la personne au canal
+  boucle locale et un schéma privé), personne connectée, apps proposées = apps demandées par le client et ouvertes à la personne au canal
   mcp (`app_content`, `app_community`), niveau « Lecture seule » ou « Lecture et actions » (proposé si le client a
   demandé l'écriture). Aucune app ouverte : refus.
 - Le formulaire repart vers `/oauth/consent` avec la demande signée (10 min, liée à la personne) ; l'en-tête `Origin`
@@ -361,7 +382,8 @@ réglage global mcp (`default`) ; sinon ouverte comme dans l'app (`app`).
 
 | Variable | Défaut | Rôle |
 |---|---|---|
-| `CM_USER_MCP_REDIRECT_HOSTS` | `claude.ai,claude.com` | Hôtes https permis pour les retours OAuth (sous-domaines compris). |
+| `CM_USER_MCP_REDIRECT_HOSTS` | `claude.ai,claude.com,chatgpt.com,www.perplexity.ai,enterprise.perplexity.ai,callback.mistral.ai,vscode.dev,insiders.vscode.dev,www.cursor.com` | Hôtes https permis pour les retours OAuth, hôte exact (sans sous-domaine). |
+| `CM_USER_MCP_REDIRECT_URIS` | `cursor://anysphere.cursor-mcp/oauth/callback` | Retours OAuth en schéma privé, URI exactes (jamais `http`, `javascript`, `data`, `file`…). |
 | `CM_URL` | | Émetteur OAuth ; ressource `{CM_URL}/mcp`. En production, en https pour allumer l'interrupteur global. |
 | `CM_PROXY_KEY` | | Signature de l'IP du visiteur par le nginx de cm. |
 | `REDIS_URL` | | Limites partagées entre workers (sinon un seul worker). |

@@ -291,8 +291,14 @@ class Settings(BaseSettings):
     TIKTOK_CM_REDIRECT_URI: str = ""
     YOUTUBE_CM_REDIRECT_URI: str = ""
     # --- MCP utilisateur de cm ({CM_URL}/mcp, docs/CM_MCP_UTILISATEUR.md) : interrupteur en base, Administration ---
-    # Hôtes https permis pour les retours OAuth des clients IA (la boucle locale est toujours permise).
-    CM_USER_MCP_REDIRECT_HOSTS: str = "claude.ai,claude.com"
+    # Hôtes https permis pour les retours OAuth des clients IA, hôte exact (la boucle locale est toujours permise) :
+    # Claude, ChatGPT, Perplexity, Mistral, VS Code, Cursor.
+    CM_USER_MCP_REDIRECT_HOSTS: str = (
+        "claude.ai,claude.com,chatgpt.com,www.perplexity.ai,enterprise.perplexity.ai,callback.mistral.ai,"
+        "vscode.dev,insiders.vscode.dev,www.cursor.com"
+    )
+    # Retours OAuth en schéma privé d'une app native, URI exactes (Cursor).
+    CM_USER_MCP_REDIRECT_URIS: str = "cursor://anysphere.cursor-mcp/oauth/callback"
 
     # --- Bibliothèque Google Drive de cm (robot = compte de service Google) ---
     # Clé JSON du compte de service, encodée en base64 (base64 -w0 cle.json). Vide = bibliothèque
