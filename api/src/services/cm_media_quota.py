@@ -295,7 +295,7 @@ async def check_deposit(db: AsyncSession, org_id: Optional[int], owner_id: Optio
         return
     if needed > quota:
         raise HTTPException(status.HTTP_409_CONFLICT, {
-            "code": "storage_full", "reason": "file_too_large", "needed_bytes": needed,
+            "code": "storage_full", "reason": "file_too_large", "needed_bytes": needed, "quota_bytes": quota,
             "free_bytes": max(0, quota - used),
             "message": f"Ce fichier fait {human_size(needed)}, plus que tout votre espace de stockage "
                        f"({human_size(quota)}) : réduisez-le ou demandez plus d'espace."})

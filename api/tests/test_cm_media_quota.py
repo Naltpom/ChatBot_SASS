@@ -648,7 +648,7 @@ async def test_file_larger_than_the_whole_quota_is_refused_without_rotation(pg_s
         r = await _create(h, acc.id, int(0.8 * GB), confirm_rotation=True)
         assert r.status_code == 409
         assert r.json()["detail"] == {
-            "code": "storage_full", "reason": "file_too_large", "needed_bytes": int(0.8 * GB),
+            "code": "storage_full", "reason": "file_too_large", "needed_bytes": int(0.8 * GB), "quota_bytes": GB // 2,
             "free_bytes": GB // 4,
             "message": "Ce fichier fait 0,8 Go, plus que tout votre espace de stockage (0,5 Go) : réduisez-le ou "
                        "demandez plus d'espace."}
