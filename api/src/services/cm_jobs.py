@@ -80,6 +80,7 @@ from src.services import cm_media_quota
 from src.services import cm_media_store as store
 from src.services import cm_journeys
 from src.services import cm_provisional
+from src.services import cm_post_store
 from src.services import cm_service as cm
 from src.services import cm_temp_storage
 from src.services import cm_waitlist_purge
@@ -141,7 +142,7 @@ def fail_target(t: CmTarget, code: str, message: str) -> None:
 
 async def _copy_media(post: CmPost, folder) -> str:
     dest = folder / f"{uuid.uuid4().hex}.part"
-    await cm.copy_media_to(post.media_path, str(dest))
+    await cm_post_store.copy_media_to(post.media_path, str(dest))
     dest.chmod(0o600)
     return str(dest)
 
@@ -361,7 +362,7 @@ async def cleanup(db: AsyncSession) -> None:
     )).scalars().all()
     for post in stale:
         post.status = POST_CANCELLED
-        await cm.release_media(db, post, "cancelled")
+        await cm_post_store.release_media(db, post, "cancelled")
         await db.execute(update(CmTarget).where(CmTarget.post_id == post.id).values(status=T_CANCELLED))
     await db.commit()
 
@@ -390,7 +391,7 @@ async def cleanup(db: AsyncSession) -> None:
             continue                                   # part dans le Drive à la finalisation, ou au ménage
         if await _only_copy_in_store(db, post, drives):
             continue
-        await cm.release_media(db, post, "done")
+        await cm_post_store.release_media(db, post, "done")
     await db.commit()
 
     # Fichiers orphelins.
@@ -427,13 +428,24 @@ async def cleanup(db: AsyncSession) -> None:
                      .values(status="done", completed_at=now))
     # Commentaires relevés il y a plus de 12 mois (pages de confidentialité).
     await db.execute(delete(CmComment).where(CmComment.created_at < now - timedelta(days=365)))
-    # Historique ancien.
+    # Publications de plus de 12 mois : objets du magasin rendus (registre, journal, quota) avant la suppression.
+    await _release_history(db, now - HISTORY_RETENTION)
     await db.execute(delete(CmPost).where(CmPost.created_at < now - HISTORY_RETENTION,
                                           CmPost.media_path.is_(None)))
     # Assistant Chapote CM : conversations « mes données » au-delà de la durée de conservation.
     from src.services import cm_assistant
     await cm_assistant.purge_expired(db)
     await db.commit()
+
+
+async def _release_history(db: AsyncSession, before) -> None:
+    prefix = store.PATH_PREFIX + "%"
+    posts = (await db.execute(select(CmPost).where(
+        CmPost.created_at < before,
+        CmPost.media_path.like(prefix) | CmPost.cover_path.like(prefix) | CmPost.items.is_not(None)))).scalars().all()
+    for post in posts:
+        if any(store.is_stored(p) for p in (post.media_path, post.cover_path, *cm.item_paths(post))):
+            await cm_post_store.release_media(db, post, "history")
 
 
 async def _only_copy_in_store(db: AsyncSession, post: CmPost, drives: dict) -> bool:

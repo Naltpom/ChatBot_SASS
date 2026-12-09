@@ -56,7 +56,8 @@ modification de ces clés se reporte aussi là.
    Postgres temporaire lancé dans le conteneur (`initdb` dans `/tmp`, socket Unix seulement). Vérifications :
    extensions `vector`, `pg_trgm`, `unaccent` ; table `alembic_version` présente et remplie ; tables de
    `DB_BACKUP_CHECK_TABLES` non vides. Puis le serveur temporaire et ses fichiers sont effacés. Le résultat va dans
-   `restore_ok` (en échec : `restore_ok` faux, avec code et message).
+   `restore_ok` (en échec : `restore_ok` faux, avec code et message ; une erreur imprévue du contrôle est notée en
+   échec avec le code `restore_unexpected`).
 
 Mémoire et disque : le contrôle occupe quelques minutes la nuit l'équivalent de la taille de la base.
 
@@ -67,6 +68,8 @@ L'API (qui n'a pas les clés S3) lit `db_backup_runs` une fois par heure et envo
 
 - une copie en échec (`failed`, avec son code) ;
 - un contrôle de restauration en échec (`ok` avec `restore_ok` faux) ;
+- une copie `ok` restée sans résultat de contrôle (`restore_ok` vide) plus de 3 h après sa fin (contrôle interrompu,
+  service arrêté pendant le contrôle) ;
 - un passage resté `running` plus de 3 h (passé en `failed`, code `interrupted`) ;
 - aucune copie réussie depuis `DB_BACKUP_MAX_AGE_HOURS` (service arrêté, jamais lancé) : ligne `missing`, au plus une
   par 24 h.

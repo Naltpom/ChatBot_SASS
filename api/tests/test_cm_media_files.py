@@ -1,7 +1,8 @@
 """Fichiers des publications dans le magasin de médias (CM_MEDIA_STORE=s3, faux client S3 en mémoire) : envoi du
 Composer (vidéo, carrousel, couverture), Clip Maker, publication depuis une URL et vidéo de la bibliothèque versés en
 `s3:` avec leur ligne de registre ; lien présigné donné à Meta (lien de l'API qui relaie l'objet avec
-CM_MEDIA_PROXY) ; copie identique pour TikTok et YouTube ; couverture PNG convertie en un nouvel objet ; publication
+CM_MEDIA_PROXY) ; lecture par la personne redirigée vers un lien présigné, relais de l'API qui honore `Range` ;
+copie identique pour TikTok et YouTube ; couverture PNG convertie en un nouvel objet ; publication
 d'avant la migration (chemin local) inchangée ; tiroir avec Drive : objet gardé jusqu'à l'archivage et la fin des
 cibles. Vraie base jetable ; Meta et Drive simulés, aucun réseau."""
 import hashlib
@@ -41,6 +42,7 @@ from src.services import cm_post_ready as ready
 from src.services import cm_provisional
 from src.services import cm_temp_storage as temp
 from src.services import cm_post_receive as receive
+from src.services import cm_post_store
 from src.services import cm_service as cm
 from src.services import gdrive_service as gd
 from src.services import instagram_service as ig
@@ -73,8 +75,11 @@ class FakeS3:
     def download_file(self, bucket, key, dest):
         Path(dest).write_bytes(self.objects[key])
 
-    def get_object(self, Bucket, Key):
+    def get_object(self, Bucket, Key, Range=None):
         data = self.objects[Key]
+        if Range:
+            start, end = Range.removeprefix("bytes=").split("-")
+            data = data[int(start):int(end) + 1 if end else None]
 
         class Body:
             def iter_chunks(self, size):
@@ -268,11 +273,12 @@ async def test_carousel_and_cover_go_to_the_store(pg_session, s3):
         assert (await h.put(f"/api/cm/posts/{pid}/cover", content=first_cover)).status_code == 200
         old = (await _post(pg_session, pid)).cover_path
         assert (await h.put(f"/api/cm/posts/{pid}/cover", content=second_cover)).status_code == 200
-        r = await h.get(f"/api/cm/posts/{pid}/items/1")
-        assert r.status_code == 200 and r.content == files[1]
-        r = await h.get(f"/api/cm/posts/{pid}/cover")
-        assert r.status_code == 200 and r.content == second_cover
+        item = await h.get(f"/api/cm/posts/{pid}/items/1")
+        cover = await h.get(f"/api/cm/posts/{pid}/cover")
     post = await _post(pg_session, pid)
+    assert item.status_code == 302 and cover.status_code == 302
+    assert urlparse(item.headers["location"]).path == "/" + store.key_of(post.items[1]["path"])
+    assert urlparse(cover.headers["location"]).path == "/" + store.key_of(post.cover_path)
     assert [_stored(s3, it["path"]) for it in post.items] == files
     assert _stored(s3, post.cover_path) == second_cover and store.key_of(old) not in s3.objects
     objs = await _objects(pg_session)
@@ -371,6 +377,47 @@ async def test_meta_gets_a_presigned_link_or_the_api_relay(pg_session, s3, meta,
 
 @pytest.mark.real_db
 @pytest.mark.asyncio
+async def test_reading_an_object_redirects_to_a_presigned_link(pg_session, s3):
+    u, acc = await _owner(pg_session)
+    data = _mp4()
+    async with _client(pg_session, u) as h:
+        pid, _ = await _upload(h, acc.id, data, draft=True)
+        r = await h.get(f"/api/cm/posts/{pid}/video")
+        link = (await h.post(f"/api/cm/posts/{pid}/download-link", params={"kind": "video"})).json()["url"]
+        h.cookies.clear()
+        dl = await h.get(urlparse(link).path)
+    key = store.key_of((await _post(pg_session, pid)).media_path)
+    for res in (r, dl):
+        url = urlparse(res.headers["location"])
+        query = parse_qs(url.query)
+        assert res.status_code == 302 and not res.content
+        assert url.hostname == f"{BUCKET}.s3.gra.io.cloud.ovh.net" and url.path == "/" + key
+        assert query["X-Amz-Expires"] == ["7200"] and query["response-content-type"] == ["video/mp4"]
+        assert query["response-content-disposition"] == [f'attachment; filename="cm-{pid}.mp4"']
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_api_relay_honours_the_range_header(pg_session, s3, monkeypatch):
+    monkeypatch.setattr(settings, "CM_MEDIA_PROXY", True)
+    u, acc = await _owner(pg_session)
+    data = _mp4()
+    async with _client(pg_session, u) as h:
+        pid, _ = await _upload(h, acc.id, data, draft=True)
+        part = await h.get(f"/api/cm/posts/{pid}/video", headers={"Range": "bytes=0-99"})
+        tail = await h.get(f"/api/cm/posts/{pid}/video", headers={"Range": "bytes=-10"})
+        whole = await h.get(f"/api/cm/posts/{pid}/video")
+        beyond = await h.get(f"/api/cm/posts/{pid}/video", headers={"Range": f"bytes={len(data)}-"})
+    assert part.status_code == 206 and part.content == data[:100]
+    assert part.headers["content-range"] == f"bytes 0-99/{len(data)}"
+    assert part.headers["content-length"] == "100" and part.headers["accept-ranges"] == "bytes"
+    assert tail.status_code == 206 and tail.content == data[-10:]
+    assert whole.status_code == 200 and whole.content == data and whole.headers["accept-ranges"] == "bytes"
+    assert beyond.status_code == 416 and beyond.headers["content-range"] == f"bytes */{len(data)}"
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
 async def test_tiktok_and_youtube_get_an_identical_local_copy(pg_session, s3, tmp_path):
     u, acc = await _owner(pg_session)
     data = _mp4()
@@ -393,7 +440,7 @@ async def test_png_cover_converted_to_a_new_object_and_the_old_one_deleted(pg_se
         assert (await h.put(f"/api/cm/posts/{pid}/cover", content=_image("PNG"))).status_code == 200
     post = await _post(pg_session, pid)
     old = post.cover_path
-    await cm.ensure_jpeg_cover(pg_session, post)
+    await cm_post_store.ensure_jpeg_cover(pg_session, post)
     post = await _post(pg_session, pid)
     assert post.cover_path != old and post.cover_path.endswith(".jpg")
     assert _stored(s3, post.cover_path)[:3] == b"\xff\xd8\xff" and store.key_of(old) not in s3.objects
@@ -431,6 +478,56 @@ async def test_post_with_a_local_path_works_as_before(pg_session, s3, meta):
     await cm_jobs.cleanup(pg_session)
     assert (await _post(pg_session, post.id)).media_path is None and not local.exists()
     assert await _objects(pg_session) == [] and s3.objects == {}
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_object_leaves_the_bucket_only_after_its_row_is_committed(pg_session, s3, monkeypatch):
+    u, acc = await _owner(pg_session)
+    async with _client(pg_session, u) as h:
+        pid, _ = await _upload(h, acc.id, _mp4(), draft=True)
+        other, _ = await _upload(h, acc.id, _mp4(), draft=True)
+    post = await _post(pg_session, pid)
+    key = store.key_of(post.media_path)
+    await cm_post_store.release_media(pg_session, post, "cancelled")
+    assert key in s3.objects
+    await pg_session.rollback()
+    assert [o.deleted_at for o in await _objects(pg_session)] == [None, None] and key in s3.objects
+
+    post = await _post(pg_session, pid)
+    await cm_post_store.release_media(pg_session, post, "cancelled")
+    await pg_session.commit()
+    assert key not in s3.objects and [o.deleted_reason for o in await _objects(pg_session)] == ["cancelled", None]
+
+    post = await _post(pg_session, other)
+    key = store.key_of(post.media_path)
+
+    def refuse(Bucket, Key):
+        raise ClientError({"Error": {"Code": "503"}}, "DeleteObject")
+    monkeypatch.setattr(s3, "delete_object", refuse)
+    await cm_post_store.release_media(pg_session, post, "cancelled")
+    await pg_session.commit()
+    assert key in s3.objects and [o.deleted_reason for o in await _objects(pg_session)] == ["cancelled", "cancelled"]
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_history_purge_releases_store_objects_before_deleting_the_post(pg_session, s3):
+    u, acc = await _owner(pg_session)
+    async with _client(pg_session, u) as h:
+        old, _ = await _upload(h, acc.id, _mp4(), draft=True)
+        assert (await h.put(f"/api/cm/posts/{old}/cover", content=_image("JPEG"))).status_code == 200
+        recent, _ = await _upload(h, acc.id, _mp4(), draft=True)
+    await pg_session.execute(update(CmPost).where(CmPost.id == old).values(
+        created_at=utcnow() - cm_jobs.HISTORY_RETENTION - timedelta(days=1)))
+    await pg_session.commit()
+    await cm_jobs.cleanup(pg_session)
+    assert await _post(pg_session, old) is None and await _post(pg_session, recent) is not None
+    objs = await _objects(pg_session)
+    assert sorted((o.role, o.deleted_reason or "", o.post_id or 0) for o in objs) == [
+        ("cover", "history", 0), ("main", "", recent), ("main", "history", 0)]
+    assert sorted(s3.objects) == [o.key for o in objs if o.deleted_at is None]
+    assert [k for k, _, _ in await _events(pg_session)].count("delete") == 2
 
 
 @pytest.mark.real_db

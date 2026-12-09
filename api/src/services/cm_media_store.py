@@ -8,6 +8,9 @@
 - `list_objects` parcourt le bucket (contrôle quotidien des objets sans ligne de registre).
 - `store_file`, `delete_object` et `move_object` tiennent le registre (`cm_media_objects`) et écrivent l'événement du journal
   (`cm_media_events`) dans la même transaction : l'appelant commite.
+- Un objet marqué effacé ne quitte le bucket qu'après le commit de sa ligne : un échec de la transaction ne perd
+  jamais un média encore cité ; un échec de l'effacement laisse un objet sans ligne vivante, que le contrôle
+  quotidien du bucket efface.
 - Quota d'un tiroir lu en base à chaque appel : exception de la personne (propriétaire pour une organisation),
   sinon quota par défaut ; nul ou 0 = sans limite.
 - Les journaux ne contiennent ni clé d'accès, ni lien présigné, ni clé d'objet.
@@ -30,8 +33,10 @@ from typing import Any, Optional, Protocol
 import boto3
 from botocore.config import Config
 from botocore.exceptions import ClientError
-from sqlalchemy import delete, func, or_, select, update
+from sqlalchemy import delete, event, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import Session
+from sqlalchemy.util.concurrency import await_only, in_greenlet
 
 from src.core.config import settings
 from src.core.time import utcnow
@@ -56,6 +61,7 @@ for _name in ("boto3", "botocore", "s3transfer", "urllib3"):
 
 GB = 1024 ** 3
 PATH_PREFIX = "s3:"
+PENDING_DELETES = "cm_media_pending_deletes"
 KEY_PREFIX = "media"
 LINK_TTL_SECONDS = 7200
 LOCAL_SUBDIR = "objects"
@@ -72,9 +78,11 @@ class MediaBackend(Protocol):
     def put_file(self, path: str, key: str, mime: Optional[str]) -> None: ...
     def head(self, key: str) -> Optional[int]: ...
     def delete(self, key: str) -> None: ...
-    def presign_get(self, key: str, mime: Optional[str], ttl: int = LINK_TTL_SECONDS) -> Optional[str]: ...
+    def presign_get(self, key: str, mime: Optional[str], ttl: int = LINK_TTL_SECONDS,
+                    filename: Optional[str] = None) -> Optional[str]: ...
     def download(self, key: str, dest: str) -> None: ...
-    def iter_bytes(self, key: str, chunk: int = CHUNK) -> Iterator[bytes]: ...
+    def iter_bytes(self, key: str, chunk: int = CHUNK, start: Optional[int] = None,
+                   end: Optional[int] = None) -> Iterator[bytes]: ...
     def list_objects(self, prefix: str) -> Iterator[tuple[str, int, datetime]]: ...
 
 
@@ -111,15 +119,25 @@ class LocalBackend:
     def delete(self, key: str) -> None:
         self._path(key).unlink(missing_ok=True)
 
-    def presign_get(self, key: str, mime: Optional[str], ttl: int = LINK_TTL_SECONDS) -> Optional[str]:
+    def presign_get(self, key: str, mime: Optional[str], ttl: int = LINK_TTL_SECONDS,
+                    filename: Optional[str] = None) -> Optional[str]:
         return None
 
     def download(self, key: str, dest: str) -> None:
         shutil.copyfile(self._path(key), dest)
 
-    def iter_bytes(self, key: str, chunk: int = CHUNK) -> Iterator[bytes]:
+    def iter_bytes(self, key: str, chunk: int = CHUNK, start: Optional[int] = None,
+                   end: Optional[int] = None) -> Iterator[bytes]:
+        """Contenu de l'objet, ou des octets `start` à `end` inclus."""
         with open(self._path(key), "rb") as f:
-            while block := f.read(chunk):
+            f.seek(start or 0)
+            left = None if end is None else end - (start or 0) + 1
+            while left is None or left > 0:
+                block = f.read(chunk if left is None else min(chunk, left))
+                if not block:
+                    return
+                if left is not None:
+                    left -= len(block)
                 yield block
 
     def list_objects(self, prefix: str) -> Iterator[tuple[str, int, datetime]]:
@@ -155,17 +173,24 @@ class S3Backend:
     def delete(self, key: str) -> None:
         self.client.delete_object(Bucket=self.bucket, Key=key)
 
-    def presign_get(self, key: str, mime: Optional[str], ttl: int = LINK_TTL_SECONDS) -> Optional[str]:
+    def presign_get(self, key: str, mime: Optional[str], ttl: int = LINK_TTL_SECONDS,
+                    filename: Optional[str] = None) -> Optional[str]:
+        """Lien de lecture ; `filename` : le stockage répond en téléchargement sous ce nom."""
         params = {"Bucket": self.bucket, "Key": key}
         if mime:
             params["ResponseContentType"] = mime
+        if filename:
+            params["ResponseContentDisposition"] = f'attachment; filename="{filename}"'
         return self.client.generate_presigned_url("get_object", Params=params, ExpiresIn=ttl)
 
     def download(self, key: str, dest: str) -> None:
         self.client.download_file(self.bucket, key, dest)
 
-    def iter_bytes(self, key: str, chunk: int = CHUNK) -> Iterator[bytes]:
-        body = self.client.get_object(Bucket=self.bucket, Key=key)["Body"]
+    def iter_bytes(self, key: str, chunk: int = CHUNK, start: Optional[int] = None,
+                   end: Optional[int] = None) -> Iterator[bytes]:
+        """Contenu de l'objet, ou des octets `start` à `end` inclus (lecture partielle côté stockage)."""
+        extra = {} if start is None else {"Range": f"bytes={start}-{'' if end is None else end}"}
+        body = self.client.get_object(Bucket=self.bucket, Key=key, **extra)["Body"]
         try:
             yield from body.iter_chunks(chunk)
         finally:
@@ -331,17 +356,41 @@ async def store_file(db: AsyncSession, path: str, *, org_id: Optional[int], owne
 
 async def delete_object(db: AsyncSession, obj: CmMediaObject, *, reason: str, kind: str = KIND_DELETE,
                         user_id: Optional[int] = None) -> None:
-    """Efface l'objet du magasin, marque sa ligne et écrit l'événement (à commiter par l'appelant). Un objet déjà
-    effacé ne change pas."""
+    """Marque la ligne effacée et écrit l'événement (à commiter par l'appelant) ; l'objet quitte le magasin au
+    commit. Un objet déjà effacé ne change pas."""
     if obj.deleted_at is not None:
         return
-    await asyncio.to_thread(backend().delete, obj.key)
+    db.sync_session.info.setdefault(PENDING_DELETES, []).append(obj.key)
     obj.deleted_at = utcnow()
     obj.deleted_reason = reason
     _record_event(db, obj, kind, -int(obj.bytes), user_id)
     if obj.organization_id is None and obj.owner_user_id is None:
         obj.key = forgotten_key(obj.id)
     logger.info("cm : média retiré du magasin (publication %s, %s, %s)", obj.post_id, obj.role, reason)
+
+
+def _delete_keys(keys: list[str]) -> None:
+    for key in keys:
+        try:
+            backend().delete(key)
+        except Exception as e:  # noqa: BLE001 — repris par le contrôle quotidien du bucket
+            logger.warning("cm : objet effacé au registre pas retiré du magasin (%s)", type(e).__name__)
+
+
+@event.listens_for(Session, "after_commit")
+def _delete_committed(session: Session) -> None:
+    keys = session.info.pop(PENDING_DELETES, None)
+    if not keys:
+        return
+    if in_greenlet():
+        await_only(asyncio.to_thread(_delete_keys, keys))
+    else:
+        _delete_keys(keys)
+
+
+@event.listens_for(Session, "after_rollback")
+def _keep_on_rollback(session: Session) -> None:
+    session.info.pop(PENDING_DELETES, None)
 
 
 def move_object(db: AsyncSession, obj: CmMediaObject, *, org_id: Optional[int], owner_id: Optional[int],

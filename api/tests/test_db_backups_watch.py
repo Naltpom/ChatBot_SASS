@@ -1,5 +1,6 @@
 """Surveillance des copies de la base (services/db_backups.py) : alertes aux admins de chapote, une seule fois par
-ligne, ligne `missing` sans copie réussie dans le délai, passage `running` abandonné."""
+ligne, ligne `missing` sans copie réussie dans le délai, passage `running` abandonné, copie restée sans résultat de
+contrôle de restauration."""
 from datetime import timedelta
 
 import pytest
@@ -155,3 +156,20 @@ async def test_housekeeping_runs_the_watch(pg_session, mails, watched, monkeypat
     monkeypatch.setattr(cm_jobs, "_housekeeping_at", 0.0)
     await cm_jobs.housekeeping(db)
     assert len(mails) == 2
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_ok_copy_without_restore_result_after_three_hours_is_alerted(pg_session, mails, watched):
+    db = pg_session
+    now = utcnow()
+    await _admins(db)
+    db.add(_run("ok", now - timedelta(hours=4), finished_at=now - timedelta(hours=3, minutes=1), restore_ok=None))
+    db.add(_run("ok", now - timedelta(hours=2), finished_at=now - timedelta(hours=2), restore_ok=None))
+    await db.commit()
+
+    assert await db_backups.watch(db, now) == 1
+    assert len(mails) == 2 and all("contrôle de restauration sans résultat" in m["subject"] for m in mails)
+    assert [r.alerted_at is not None for r in await _rows(db)] == [True, False]
+    assert await db_backups.watch(db, now + timedelta(hours=2)) == 1
+    assert await db_backups.watch(db, now + timedelta(hours=3)) == 0

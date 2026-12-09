@@ -36,6 +36,7 @@ from src.services import cm_jobs
 from src.services import cm_journeys
 from src.services import cm_post_preview
 from src.services import cm_quotas
+from src.services import cm_post_store
 from src.services import cm_service as cm
 from src.services import cm_storage
 from src.services import cm_tenant
@@ -178,8 +179,8 @@ async def write_cover(db: AsyncSession, post: CmPost, data: bytes, kind: str,
                       user_id: Optional[int] = None) -> list[tuple[str, str]]:
     """Remplace la couverture de la publication (servie à Instagram en `cover_url`) ; celle d'une publication prête
     va tout de suite dans le magasin de médias (CM_MEDIA_STORE=s3). Commit à faire par l'appelant, puis
-    `cm.drop_sources` sur ce qui est rendu."""
-    await cm.release_cover(db, post, "replaced")
+    `cm_post_store.drop_sources` sur ce qui est rendu."""
+    await cm_post_store.release_cover(db, post, "replaced")
     path = str(cm.media_dir() / f"{uuid.uuid4().hex}.{'jpg' if kind == 'jpeg' else 'png'}")
     with open(path, "wb") as f:
         f.write(data)
@@ -187,7 +188,7 @@ async def write_cover(db: AsyncSession, post: CmPost, data: bytes, kind: str,
     post.cover_path = path
     if post.status != POST_READY:
         return []
-    return await cm.store_cover(db, post, source=cm.SOURCE_COMPOSER, user_id=user_id)
+    return await cm_post_store.store_cover(db, post, source=cm_post_store.SOURCE_COMPOSER, user_id=user_id)
 
 
 def mark_scheduled(post: CmPost, targets: list[CmTarget]) -> list[int]:
@@ -352,15 +353,15 @@ async def create_video_post(db: AsyncSession, user: User, source: str, *, title:
             rows.append(row)
         await db.flush()
         due = mark_scheduled(post, rows)
-        stored = await cm.store_post_files(db, post, source=cm.SOURCE_CLIP, user_id=user.id)
+        stored = await cm_post_store.store_post_files(db, post, source=cm_post_store.SOURCE_CLIP, user_id=user.id)
         await db.commit()
     except BaseException:
         await db.rollback()
-        await cm.undo_store(stored)
+        await cm_post_store.undo_store(stored)
         cm.unlink_quiet(path)
         cm.unlink_quiet(cover_path)
         raise
-    cm.drop_sources(stored)
+    cm_post_store.drop_sources(stored)
     await after_scheduled(db, user, post, due, launch=launch)
     if wait_preview:
         await cm_post_preview.refresh_detached(db.bind, post.id)

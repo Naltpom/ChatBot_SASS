@@ -283,6 +283,26 @@ async def test_rows_without_post_cleaned_after_24h_and_bucket_checked_daily(pg_s
 
 @pytest.mark.real_db
 @pytest.mark.asyncio
+async def test_orphans_cleaned_batch_after_batch_within_the_time_budget(pg_session, s3, monkeypatch):
+    db = pg_session
+    u, _ = await _owner(db)
+    old = utcnow() - timedelta(days=2)
+    keys = [f"media/u{u.id}/1/main-{i}.mp4" for i in range(5)]
+    for k in keys:
+        s3.objects[k] = b"x"
+        db.add(CmMediaObject(owner_user_id=u.id, role="main", key=k, bytes=1, created_at=old))
+    await db.commit()
+    monkeypatch.setattr(quota, "ORPHAN_BATCH", 2)
+    monkeypatch.setattr(quota, "ORPHAN_BUDGET", timedelta(0))
+    assert await quota.clean_orphans(db) == 2
+    assert sorted(s3.objects) == keys[2:]
+    monkeypatch.setattr(quota, "ORPHAN_BUDGET", timedelta(minutes=5))
+    assert await quota.clean_orphans(db) == 3
+    assert s3.objects == {} and await quota.clean_orphans(db) == 0
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
 async def test_drawer_without_drive_keeps_its_media_after_publication(pg_session, s3, tmp_path):
     db = pg_session
     u, acc = await _owner(db)
@@ -365,6 +385,34 @@ async def test_upload_that_does_not_fit_rotates_the_oldest_published_media(pg_se
         assert r.json()["detail"]["message"].startswith("Chapote storage full: this file is")
     for p in untouched:
         assert (await _post(db, p.id)).media_removed_at is None and await _live(db, p.id) == ["main", "cover"]
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_lowered_quota_rotates_only_after_30_days_full(pg_session, s3, tmp_path, mails):
+    db = pg_session
+    u, acc = await _owner(db)
+    old = await _stored_post(db, tmp_path, u, acc, "ancienne", int(0.6 * GB), T_PUBLISHED, timedelta(days=10),
+                             published=True, cover=False)
+    newer = await _stored_post(db, tmp_path, u, acc, "recente", int(0.3 * GB), T_PUBLISHED, timedelta(days=5),
+                               published=True, cover=False)
+    old_id, newer_id = old.id, newer.id
+    await _quota(db, u, int(0.5 * GB))
+    start = utcnow()
+    await quota.housekeeping(db, start)
+    row = (await db.execute(select(CmMediaStorage).execution_options(populate_existing=True))).scalar_one()
+    assert (row.state, row.alerted_state) == ("full", "full")
+    [data] = (await db.execute(select(CmEvent.data).where(CmEvent.key == "storage.media.full"))).scalars()
+    assert data["rotation_after"] == (row.state_changed_at + quota.FULL_NOTICE).isoformat() + "Z"
+    await quota.housekeeping(db, start + quota.FULL_NOTICE - timedelta(hours=1))
+    assert await _live(db, old_id) == ["main"] and await _live(db, newer_id) == ["main"]
+    assert (await _post(db, old_id)).media_removed_at is None
+
+    await quota.housekeeping(db, start + quota.FULL_NOTICE + timedelta(hours=1))
+    assert (await _post(db, old_id)).media_removed_reason == "rotation" and await _live(db, old_id) == []
+    assert await _live(db, newer_id) == ["main"]
+    row = (await db.execute(select(CmMediaStorage).execution_options(populate_existing=True))).scalar_one()
+    assert row.state == "ok" and row.alerted_state is None
 
 
 @pytest.mark.real_db

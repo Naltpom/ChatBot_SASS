@@ -2,7 +2,8 @@
 quota par défaut et exceptions par personne (note, auteur, liste paginée) ; état global (espace, objets, plafond,
 tiroirs presque pleins et pleins) ; courbes du journal par jour de Paris (ajouté, retiré, net, espace occupé en fin
 de jour), globales ou pour une personne (avec les tiroirs des équipes dont elle est propriétaire) ; moyenne
-mensuelle des dépôts par personne et par type de média. Vraie base jetable."""
+mensuelle des dépôts par personne et par type de média ; aperçu de l'effet d'une baisse de quota. Vraie base
+jetable."""
 from datetime import datetime, time, timedelta, timezone
 
 import pytest
@@ -20,6 +21,7 @@ GB = 1024 ** 3
 ROUTES = [("GET", "/api/cm/admin/storage", None),
           ("PUT", "/api/cm/admin/storage/default-quota", {"quota_bytes": GB}),
           ("GET", "/api/cm/admin/storage/quotas", None),
+          ("GET", "/api/cm/admin/storage/quota-impact?quota_bytes=1", None),
           ("PUT", "/api/cm/admin/storage/quotas/1", {"quota_bytes": GB}),
           ("DELETE", "/api/cm/admin/storage/quotas/1", None),
           ("GET", "/api/cm/admin/storage/series", None),
@@ -163,3 +165,29 @@ async def test_monthly_deposits_per_person_and_media_type(db_app):
         assert (mine["start"], mine["user_id"]) == (key, lea.id)
         assert [(i["media_type"], i["bytes"], i["persons"]) for i in mine["items"]] == [("video", 1000, 1)]
         assert (await c.get("/api/cm/admin/storage/monthly?months=37")).status_code == 422
+
+
+async def test_quota_impact_counts_drawers_over_and_bytes_beyond(db_app):
+    db = db_app
+    boss = await _user(db, "boss@t.dev", superadmin=True)
+    lea, max_, vip = await _user(db, "lea@t.dev"), await _user(db, "max@t.dev"), await _user(db, "vip@t.dev")
+    team = await _org(db, lea)
+    db.add_all([CmMediaObject(owner_user_id=lea.id, role="main", key="media/lea/1", bytes=3 * GB),
+                CmMediaObject(organization_id=team.id, role="main", key="media/team/1", bytes=5 * GB),
+                CmMediaObject(owner_user_id=max_.id, role="main", key="media/max/1", bytes=GB),
+                CmMediaObject(owner_user_id=max_.id, role="main", key="media/max/2", bytes=4 * GB,
+                              deleted_at=datetime(2026, 1, 1)),
+                CmMediaObject(owner_user_id=vip.id, role="main", key="media/vip/1", bytes=9 * GB),
+                CmMediaObject(role="main", key="media/anonyme/1", bytes=9 * GB),
+                CmMediaUserQuota(user_id=vip.id, quota_bytes=50 * GB)])
+    await db.commit()
+    async with _client(boss) as c:
+        got = (await c.get("/api/cm/admin/storage/quota-impact", params={"quota_bytes": 2 * GB})).json()
+        assert got == {"quota_bytes": 2 * GB, "user_id": None, "drawers": 3, "drawers_over": 2,
+                       "bytes_over": 4 * GB, "notice_days": 30}
+        got = (await c.get("/api/cm/admin/storage/quota-impact",
+                           params={"quota_bytes": 4 * GB, "user_id": lea.id})).json()
+        assert (got["user_id"], got["drawers"], got["drawers_over"], got["bytes_over"]) == (lea.id, 2, 1, GB)
+        got = (await c.get("/api/cm/admin/storage/quota-impact", params={"quota_bytes": 0})).json()
+        assert (got["quota_bytes"], got["drawers_over"], got["bytes_over"]) == (None, 0, 0)
+        assert (await c.get("/api/cm/admin/storage/quota-impact")).status_code == 422

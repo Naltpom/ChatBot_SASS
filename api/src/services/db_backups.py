@@ -4,6 +4,8 @@ Le service de copie note ses passages dans `db_backup_runs` ; l'API n'a pas les 
 table. Un e-mail part aux admins de chapote (superadmins compris) pour :
 - une copie en échec (`failed`) ;
 - une copie dont le contrôle de restauration a échoué (`ok`, `restore_ok` faux) ;
+- une copie sans résultat de contrôle plus de RESTORE_LIMIT après sa fin (`ok`, `restore_ok` vide : contrôle
+  interrompu, service arrêté pendant le contrôle) ;
 - un passage resté `running` plus de RUNNING_LIMIT, passé en `failed` (`interrupted`) ;
 - aucune copie réussie depuis DB_BACKUP_MAX_AGE_HOURS (service arrêté ou jamais lancé) : ligne `missing`, au plus
   une par MISSING_EVERY.
@@ -33,6 +35,7 @@ from src.services import email_service, memberships
 logger = logging.getLogger(__name__)
 
 RUNNING_LIMIT = timedelta(hours=3)
+RESTORE_LIMIT = timedelta(hours=3)
 MISSING_EVERY = timedelta(hours=24)
 ALERTS_PER_PASS = 20
 CODE_INTERRUPTED = "interrupted"
@@ -78,15 +81,17 @@ async def _note_missing(db: AsyncSession, now: datetime, max_age: timedelta) -> 
     await db.commit()
 
 
-def _alert_filter():
+def _alert_filter(now: datetime):
     return and_(DbBackupRun.alerted_at.is_(None), or_(
         DbBackupRun.status.in_((STATUS_FAILED, STATUS_MISSING)),
         and_(DbBackupRun.status == STATUS_OK, DbBackupRun.restore_ok.is_(False)),
+        and_(DbBackupRun.status == STATUS_OK, DbBackupRun.restore_ok.is_(None),
+             func.coalesce(DbBackupRun.finished_at, DbBackupRun.started_at) < now - RESTORE_LIMIT),
     ))
 
 
 async def _alert(db: AsyncSession, now: datetime) -> int:
-    rows = (await db.execute(select(DbBackupRun).where(_alert_filter())
+    rows = (await db.execute(select(DbBackupRun).where(_alert_filter(now))
                              .order_by(DbBackupRun.id).limit(ALERTS_PER_PASS))).scalars().all()
     if not rows:
         return 0
@@ -112,6 +117,8 @@ async def _alert(db: AsyncSession, now: datetime) -> int:
 def _mail(run: DbBackupRun) -> tuple[str, str]:
     if run.status == STATUS_MISSING:
         subject = "Sauvegarde de la base : aucune copie récente"
+    elif run.status == STATUS_OK and run.restore_ok is None:
+        subject = "Sauvegarde de la base : contrôle de restauration sans résultat"
     elif run.status == STATUS_OK:
         subject = "Sauvegarde de la base : contrôle de restauration en échec"
     else:

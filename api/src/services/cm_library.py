@@ -45,6 +45,7 @@ from src.models.cm import (
 from src.models.cm_podcast import CmPodcastEpisode
 from src.models.user import User
 from src.services import cm_events
+from src.services import cm_post_store
 from src.services import cm_service as cm
 from src.services import gdrive_service as gd
 from src.services.video_probe import ProbeError, probe
@@ -568,9 +569,9 @@ async def ensure_cover(db: AsyncSession, post: CmPost) -> None:
             cover = cover[:-4] + ".png"
         os.chmod(cover, 0o600)
         post.cover_path = cover
-        stored = await cm.store_cover(db, post, source=cm.SOURCE_LIBRARY)
+        stored = await cm_post_store.store_cover(db, post, source=cm_post_store.SOURCE_LIBRARY)
         await db.commit()
-        cm.drop_sources(stored)
+        cm_post_store.drop_sources(stored)
     except Exception as e:   # la couverture ne doit jamais bloquer la publication
         _unlink(cover)
         logger.info("cm : couverture archivée %s illisible (%s)", file_id, getattr(e, "code", e))
@@ -782,13 +783,13 @@ async def ensure_item(db: AsyncSession, post_id: int, index: int) -> tuple[str, 
 
 async def _commit_stored(db: AsyncSession, post: CmPost) -> None:
     """Fichiers relus du Drive versés dans le magasin de médias (CM_MEDIA_STORE=s3), puis commit."""
-    stored = await cm.store_post_files(db, post, source=cm.SOURCE_LIBRARY)
+    stored = await cm_post_store.store_post_files(db, post, source=cm_post_store.SOURCE_LIBRARY)
     try:
         await db.commit()
     except BaseException:
-        await cm.undo_store(stored)
+        await cm_post_store.undo_store(stored)
         raise
-    cm.drop_sources(stored)
+    cm_post_store.drop_sources(stored)
 
 
 def _unlink(path: str) -> None:

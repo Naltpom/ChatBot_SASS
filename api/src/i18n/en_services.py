@@ -143,8 +143,8 @@ EN = {
     "Conservation inconnue.": "Unknown retention setting.",
 
     # ---- cm_posts.py : média retiré par la rotation
-    "Média supprimé : redéposez le fichier pour le réutiliser.":
-        "Media deleted. Upload the file again to reuse it.",
+    "Média supprimé : redéposez la vidéo pour la réutiliser.": "Media removed: upload the video again to reuse it.",
+    "Média supprimé : recréez la publication pour la réutiliser.": "Media removed: create the post again to reuse it.",
 
     # ---- cm_media_admin.py : administration du stockage
     "La fin de la période ne peut pas être dans le futur.": "The end of the period can't be in the future.",
@@ -254,9 +254,10 @@ EN = {
         "New posts are blocked. Free up space or change the retention setting.",
     "Stockage Drive presque plein": "Drive storage almost full",
     "Stockage Chapote plein": "Chapote storage full",
-    "Les médias publiés les plus anciens sont retirés pour faire de la place ; sans eux, les nouveaux envois sont "
-    "refusés.":
-        "The oldest posted media are removed to make room; without them, new uploads are refused.",
+    "Un nouvel envoi retire les médias publiés les plus anciens, ou il est refusé. Au-delà du quota, ces médias sont "
+    "retirés au bout de 30 jours.":
+        "A new upload removes the oldest posted media, or it is refused. Over the quota, those media are removed "
+        "after 30 days.",
     "Stockage Chapote presque plein": "Chapote storage almost full",
     "Plus de 90 % utilisés : les médias publiés les plus anciens seront retirés pour faire de la place.":
         "Over 90% used. The oldest posted media will be removed to make room.",

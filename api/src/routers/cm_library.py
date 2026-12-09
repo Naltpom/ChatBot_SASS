@@ -178,6 +178,7 @@ class SourceIn(BaseModel):
 
 
 DRIVE_CLOSED_MESSAGE = "Google Drive n'est plus proposé : vos médias sont rangés par Chapote."
+DRIVE_RECONNECT_MESSAGE = "Aucun Drive relié : reconnectez votre Drive pour régler son stockage."
 
 
 async def _require_drive(db: AsyncSession, tenant) -> None:
@@ -827,7 +828,8 @@ async def put_storage(body: StorageIn, org_id: Optional[int] = Query(None), db: 
     cm_access.require(tenant, "admin")
     link = await cm_archive.active_link(db, tenant.org_id, tenant.owner_user_id)
     if link is None:
-        raise HTTPException(status.HTTP_403_FORBIDDEN, {"code": "drive_closed", "message": DRIVE_CLOSED_MESSAGE})
+        await _require_drive(db, tenant)
+        raise HTTPException(status.HTTP_409_CONFLICT, {"code": "drive_reconnect", "message": DRIVE_RECONNECT_MESSAGE})
     await cm_storage.update_settings(db, link, body.quota_gb, body.retention, body.delete_after_days)
     return await cm_storage.status_of(db, tenant.org_id, tenant.owner_user_id)
 

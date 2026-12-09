@@ -158,7 +158,6 @@ async def links_of(db: AsyncSession, org_id: Optional[int], owner_id: Optional[i
 async def drive_available(db: AsyncSession, org_id: Optional[int], owner_id: Optional[int]) -> bool:
     """Le tiroir a déjà relié un Google Drive (stockage, même retiré, ou dossier de bibliothèque) : les options Drive
     lui restent ouvertes ; les autres tiroirs n'en voient aucune."""
-    from src.models.cm import CmSource
     for model in (CmDriveLink, CmSource):
         if (await db.execute(select(model.id).where(_tenant_cond(model, org_id, owner_id)).limit(1))).first():
             return True

@@ -4,6 +4,8 @@ contrat : docs/STOCKAGE_MEDIAS.md « Administration ».
 
 - `GET /api/cm/admin/storage` : état global.
 - `PUT /api/cm/admin/storage/default-quota {quota_bytes}` : quota par défaut (null ou 0 = sans limite).
+- `GET /api/cm/admin/storage/quota-impact?quota_bytes=[&user_id=]` : tiroirs au-delà de ce quota et octets en trop
+  (quota par défaut, ou exception d'une personne).
 - `GET /api/cm/admin/storage/quotas[?q=&offset=]` : exceptions par personne (50 par page) ;
   `PUT /api/cm/admin/storage/quotas/{user_id} {quota_bytes, note}` (0 = sans limite) ;
   `DELETE /api/cm/admin/storage/quotas/{user_id}` (retour au défaut).
@@ -46,6 +48,13 @@ async def storage_overview(db: AsyncSession = Depends(get_db), user: User = Depe
 async def storage_default_quota(body: DefaultQuotaIn, db: AsyncSession = Depends(get_db),
                                 user: User = Depends(require_cm_admin)):
     return await cm_media_admin.set_default_quota(db, body.quota_bytes, user)
+
+
+@router.get("/quota-impact")
+async def storage_quota_impact(quota_bytes: int = Query(ge=0, le=MAX_QUOTA_BYTES),
+                               user_id: Optional[int] = Query(None, ge=1),
+                               db: AsyncSession = Depends(get_db), user: User = Depends(require_cm_admin)):
+    return await cm_media_admin.quota_impact(db, quota_bytes, user_id)
 
 
 @router.get("/quotas")

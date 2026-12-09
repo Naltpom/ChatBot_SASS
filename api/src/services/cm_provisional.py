@@ -51,6 +51,8 @@ from src.models.cm import POST_CANCELLED, POST_READY, POST_RECEIVING, T_CANCELLE
 from src.models.cm_journey import CmProvisional
 from src.models.user import User
 from src.services import cm_journeys as journeys
+from src.services import cm_post_store
+from src.services import cm_service as cm
 from src.services import cm_temp_storage as temp
 
 logger = logging.getLogger(__name__)
@@ -315,14 +317,14 @@ async def missing_steps(db: AsyncSession, user: User) -> list[str]:
 
 async def _to_store(db: AsyncSession, post: CmPost) -> list[tuple[str, str]]:
     """La vidéo programmée quitte la zone temporaire pour le magasin de médias : rend ce qui a été versé
-    (`cm.drop_sources` après le commit). Si le tiroir a relié un Drive, elle y sera aussi rangée (cm_archive, au
-    prochain passage de la tâche de fond) : `<compte>/<AAAA-MM>/<date — titre>/`, comme les publications archivées."""
+    (`cm_post_store.drop_sources` après le commit). Si le tiroir a relié un Drive, elle y sera aussi rangée
+    (cm_archive, au prochain passage de la tâche de fond) : `<compte>/<AAAA-MM>/<date — titre>/`, comme les
+    publications archivées."""
     from src.services import cm_archive
-    from src.services import cm_service as cm
     from src.services import platforms
 
     temp.move_to_media(post)
-    stored = await cm.store_post_files(db, post, source=cm.SOURCE_JOURNEY, user_id=post.user_id)
+    stored = await cm_post_store.store_post_files(db, post, source=cm_post_store.SOURCE_JOURNEY, user_id=post.user_id)
     if post.status != POST_READY or not await cm_archive.links_of(db, None, post.user_id):
         return stored
     if not post.ref:
@@ -339,7 +341,6 @@ async def finalise(db: AsyncSession, user: User, request: Optional[Request], res
     """Le compte provisoire devient un compte normal avec l'accès bêta, si plus rien ne manque. Rend True s'il vient
     d'être finalisé. Committe ; nouvelle session (cookie) si `response` est donné."""
     from src.services import auth_sessions
-    from src.services import cm_service as cm
     from src.services.user_apps import app_from_request, record_app
 
     # Verrou : jamais en même temps que le ménage (qui supprimerait un compte tout juste finalisé) ni qu'une
@@ -363,9 +364,9 @@ async def finalise(db: AsyncSession, user: User, request: Optional[Request], res
             await record_app(db, user, app_from_request(request), signup=True)
         await db.commit()
     except BaseException:
-        await cm.undo_store(stored)
+        await cm_post_store.undo_store(stored)
         raise
-    cm.drop_sources(stored)
+    cm_post_store.drop_sources(stored)
     if response is not None:
         # La session provisoire (courte, limitée au parcours) est remplacée par une session normale.
         await auth_sessions.open_session(db, user, request, response, method="signup")

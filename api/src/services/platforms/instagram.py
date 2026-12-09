@@ -4,7 +4,7 @@ Chapote CM.
 Natures (user story 48) : video (Reel), image (photo du fil), carousel (2 à 10 photos et vidéos : un conteneur par
 élément, puis le conteneur CAROUSEL créé par le suivi quand ils sont tous prêts, comme Threads), story (photo, ou
 vidéo de 3 à 60 s ; ni légende ni sticker par l'API). Les images sont converties en JPEG avant l'envoi
-(cm_service.ensure_jpeg_media). Photos, carrousels et stories demandent la connexion officielle (pas la routine).
+(cm_post_store.ensure_jpeg_media). Photos, carrousels et stories demandent la connexion officielle (pas la routine).
 
 Deux modes de compte : API officielle (IG_MODE_API) et « routine » (IG_MODE_ROUTINE, compte géré par l'outil
 de bureau, sans jeton : publication, chiffres, commentaires et actions passent par la routine).
@@ -432,9 +432,10 @@ class Adapter(PlatformAdapter):
     async def _send_media(self, db, t, post, token: str, acc, o: dict) -> Optional[str]:
         """Photo, carrousel ou story (images converties en JPEG d'abord) : conteneur créé, rendu ; carrousel :
         conteneurs des éléments rangés dans les options (`children`), le CAROUSEL est créé par le suivi (None)."""
+        from src.services import cm_post_store
         from src.services import cm_service as cm
         try:
-            await cm.ensure_jpeg_media(db, post)
+            await cm_post_store.ensure_jpeg_media(db, post)
         except Exception as e:
             _jobs_logger.info("cm : image de la publication %s non convertie en JPEG (%s)", post.id, type(e).__name__)
             raise Fail("invalid_image", "Instagram : image illisible, impossible de la convertir en JPEG.")
@@ -461,6 +462,7 @@ class Adapter(PlatformAdapter):
         """Ancien cm_jobs._dispatch_instagram : compte testé AVANT `is_enabled` ; routine -> « à publier par la
         routine » avant tout ; conteneur créé avec le lien signé (Meta télécharge la vidéo), publié au suivi."""
         from src.services import cm_library
+        from src.services import cm_post_store
         from src.services import cm_service as cm
         acc = await db.get(InstagramAccount, t.account_id)
         if acc is None or acc.revoked_at is not None:
@@ -505,7 +507,7 @@ class Adapter(PlatformAdapter):
                 await db.commit()
                 return
             await cm_library.ensure_cover(db, post)
-            await cm.ensure_jpeg_cover(db, post)          # Instagram n'accepte que le JPEG pour cover_url
+            await cm_post_store.ensure_jpeg_cover(db, post)          # Instagram n'accepte que le JPEG pour cover_url
             cover = cm.cover_url(t, path=post.cover_path) if cm.has_file(post.cover_path) else None
             container = await ig.create_reel_container(
                 token, acc.ig_user_id, cm.media_url(t, post.mime_type, path=post.media_path), o.get("caption") or "",

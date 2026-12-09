@@ -680,6 +680,7 @@ async def _source_file(db: AsyncSession, ep: CmPodcastEpisode) -> tuple[str, boo
         return ep.upload_path, True, True
     if kind == "post":
         from src.services import cm_library
+        from src.services import cm_post_store
         from src.services import cm_service as cm
         try:
             post = await cm_library.ensure_media(db, int(src["id"]))
@@ -690,7 +691,7 @@ async def _source_file(db: AsyncSession, ep: CmPodcastEpisode) -> tuple[str, boo
         # Objet du magasin : copie de passage, effacée après la préparation.
         path = str(cm.media_dir() / f"podcast-{uuid.uuid4().hex}{os.path.splitext(post.media_path)[1]}")
         try:
-            await cm.copy_media_to(post.media_path, path)
+            await cm_post_store.copy_media_to(post.media_path, path)
         except BaseException:
             unlink(path)
             raise

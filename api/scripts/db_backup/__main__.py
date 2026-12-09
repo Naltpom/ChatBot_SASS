@@ -100,14 +100,19 @@ def _pg(settings: Settings) -> Pg:
 
 
 def run_and_check(settings: Settings, storage: Optional[Storage], pg: Pg) -> tuple[str, restore_check.Result]:
-    """Copie, puis contrôle de restauration de la copie relue depuis le stockage."""
+    """Copie, puis contrôle de restauration de la copie relue depuis le stockage. Le contrôle est toujours noté :
+    une erreur imprévue le note en échec (`restore_unexpected`) plutôt que de laisser `restore_ok` vide."""
     key = run_backup(settings, storage, pg)
     try:
         tables = restore_check.tables_from_env(os.environ.get("DB_BACKUP_CHECK_TABLES"))
     except ValueError as e:
         result = restore_check.Result(False, "restore_config", str(e))
     else:
-        result = restore_check.check(storage, key, settings.pg_bin_dir, tables, pg.runner)
+        try:
+            result = restore_check.check(storage, key, settings.pg_bin_dir, tables, pg.runner)
+        except Exception as e:  # noqa: BLE001 — toute erreur du contrôle devient un contrôle en échec
+            result = restore_check.Result(False, "restore_unexpected", clean_error(
+                f"{type(e).__name__} {e}", (pg.conn.password, settings.s3_secret_access_key)))
     restore_check.record(pg, key, result)
     return key, result
 

@@ -32,6 +32,7 @@ from src.core.database import AsyncSessionLocal
 from src.models.cm import POST_RECEIVING, CmPost
 from src.models.cm_media import KIND_MIGRATE, CmMediaObject
 from src.services import cm_media_store as store
+from src.services import cm_post_store
 from src.services import cm_service as cm
 
 logger = logging.getLogger(__name__)
@@ -65,10 +66,6 @@ def _in_volume(path: Optional[str]) -> bool:
         return False
 
 
-def _image_mime(path: str) -> str:
-    return "image/png" if path.endswith(".png") else "image/jpeg"
-
-
 def local_files(post: CmPost) -> list[tuple[str, Optional[int], str, str, Optional[str]]]:
     """(champ, index de diapo, chemin, rôle, type) des fichiers de la publication encore sur le volume."""
     out = []
@@ -78,7 +75,7 @@ def local_files(post: CmPost) -> list[tuple[str, Optional[int], str, str, Option
         if isinstance(it, dict) and _in_volume(it.get("path")):
             out.append(("item", i, str(it["path"]), f"item{i}", it.get("mime")))
     if _in_volume(post.cover_path):
-        out.append(("cover", None, post.cover_path, "cover", _image_mime(post.cover_path)))
+        out.append(("cover", None, post.cover_path, "cover", cm.image_mime(post.cover_path)))
     return out
 
 
@@ -129,7 +126,7 @@ async def _migrate_post(session_factory: Callable, pid: int, summary: Summary) -
             await db.commit()
         except Exception as e:  # noqa: BLE001 — publication suivante ; reprise au prochain passage
             await db.rollback()
-            await cm.undo_store([(p, s) for p, s, _ in done])
+            await cm_post_store.undo_store([(p, s) for p, s, _ in done])
             summary.failed += 1
             logger.error("migration : publication %s en échec (%s)", pid, type(e).__name__)
             return

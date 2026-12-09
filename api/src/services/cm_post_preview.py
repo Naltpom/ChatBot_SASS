@@ -45,6 +45,7 @@ from src.models.cm import (
 from src.models.cm_podcast import CmPodcastEpisode
 from src.models.cm_post_preview import CmPostPreview
 from src.services import cm_media_store as store
+from src.services import cm_post_store
 from src.services import cm_service as cm
 from src.services import gdrive_service as gd
 from src.services import platforms
@@ -161,7 +162,7 @@ async def _image(path: str, scratch: list[str]) -> Optional[str]:
         return path
     out = _scratch(scratch, "img")
     try:
-        await cm.copy_media_to(path, out)
+        await cm_post_store.copy_media_to(path, out)
     except Exception as e:          # noqa: BLE001 — objet illisible : la source suivante est essayée
         logger.info("cm : image du magasin illisible pour la miniature (%s)", type(e).__name__)
         return None
@@ -172,7 +173,7 @@ async def _frame(video: Optional[str], ms: int, scratch: list[str]) -> Optional[
     """Image de la vidéo du serveur à `ms` (au début si la vidéo est plus courte)."""
     if not _on_disk(video):
         return None
-    async with cm.ffmpeg_input(video) as source:
+    async with cm_post_store.ffmpeg_input(video) as source:
         return await _frame_of(source, ms, scratch)
 
 

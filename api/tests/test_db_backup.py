@@ -187,6 +187,20 @@ def test_missing_storage_settings_is_noted_as_failed():
     assert e.value.code == "config_missing" and "S3_BUCKET_BACKUPS" in e.value.message
 
 
+def test_unexpected_error_of_the_restore_check_is_noted_as_failed(monkeypatch):
+    fake = FakePg()
+
+    def broken(*a, **kw):
+        raise RuntimeError(f"temp dir full, password {PASSWORD}")
+    monkeypatch.setattr(cli.restore_check, "check", broken)
+    key, result = cli.run_and_check(_settings(), S3Storage(FakeS3(), "b"), _pg(fake))
+    assert (result.ok, result.code) == (False, "restore_unexpected") and PASSWORD not in result.message
+    argv, stdin = fake.psql_writes()[-1]
+    assert "restore_ok = false" in stdin
+    assert _vars(argv)["key"] == key and _vars(argv)["code"] == "restore_unexpected"
+    assert PASSWORD not in _vars(argv)["err"]
+
+
 PARIS = "Europe/Paris"
 
 

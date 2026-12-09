@@ -10,8 +10,8 @@
   (relançable), dernière publication il y a plus de 72 h. Fichier principal et diapos retirés ; couverture,
   légende, chiffres, liens et planning gardés ; `media_removed_at` et `media_removed_reason` = rotation.
 - Ménage horaire (`housekeeping`) : objets dont la ligne n'a plus de publication depuis 24 h effacés
-  (orphan_cleanup), rotation des tiroirs au-delà de leur quota (quota baissé dans l'administration), état et
-  alerte de chaque tiroir (`storage.media.almost_full` puis `storage.media.full`, une fois par passage, push par
+  (orphan_cleanup), rotation des tiroirs au-delà de leur quota (quota baissé dans l'administration) seulement après
+  30 jours à l'état plein (préavis donné par l'alerte `storage.media.full`), état et alerte de chaque tiroir (`storage.media.almost_full` puis `storage.media.full`, une fois par passage, push par
   cm_push), e-mail aux admins de cm à 80 % puis à 100 % du plafond global (une fois par passage) ; une fois par
   jour, objets du bucket de plus de 24 h sans ligne de registre effacés (sans ligne, pas d'événement au journal).
 - Une fois par jour aussi (`compact_journal`) : les lignes du journal antérieures au jour de Paris d'il y a 24 mois
@@ -24,6 +24,7 @@ import asyncio
 import calendar
 import logging
 from datetime import date, datetime, time, timedelta, timezone
+from time import monotonic as time_monotonic
 from typing import Optional
 from zoneinfo import ZoneInfo
 
@@ -52,6 +53,7 @@ from src.models.cm_media import (
 )
 from src.services import cm_events
 from src.services import cm_media_store as store
+from src.services import email_service, memberships
 
 logger = logging.getLogger(__name__)
 
@@ -61,10 +63,12 @@ CEILING_WARN = 0.8
 ROTATION_MARGIN = timedelta(hours=72)
 RETRY_WINDOW = timedelta(days=30)
 ORPHAN_AGE = timedelta(hours=24)
+FULL_NOTICE = timedelta(days=30)
 BUCKET_CHECK_EVERY = timedelta(days=1)
 REASON_ROTATION = "rotation"
 REASON_ORPHAN = "orphan"
 ORPHAN_BATCH = 200
+ORPHAN_BUDGET = timedelta(minutes=5)
 LIST_CHUNK = 500
 PARIS = ZoneInfo("Europe/Paris")
 JOURNAL_DETAIL_MONTHS = 24
@@ -192,11 +196,13 @@ async def rotation_next(db: AsyncSession, org_id: Optional[int], owner_id: Optio
 
 async def drawer_storage(db: AsyncSession, org_id: Optional[int], owner_id: Optional[int]) -> dict:
     """Stockage chapote d'un tiroir tel que le lisent le site et l'app : état, octets, quota, prochains médias de la
-    rotation (seulement avec un quota). Sans magasin S3, aucun quota n'est appliqué au dépôt : sans limite."""
+    rotation (seulement presque plein ou plein). Sans magasin S3, aucun quota n'est appliqué au dépôt : sans
+    limite."""
     quota = await store.quota_bytes(db, org_id, owner_id) if enabled() else None
     used = await store.used_bytes(db, org_id, owner_id)
-    return {"state": state_of(used, quota), "used_bytes": used, "quota_bytes": quota, "unlimited": quota is None,
-            "rotation_next": await rotation_next(db, org_id, owner_id) if quota else []}
+    state = state_of(used, quota)
+    return {"state": state, "used_bytes": used, "quota_bytes": quota, "unlimited": quota is None,
+            "rotation_next": await rotation_next(db, org_id, owner_id) if state != STATE_OK else []}
 
 
 # --------------------------------------------------------------------------
@@ -237,21 +243,23 @@ async def check_deposit(db: AsyncSession, org_id: Optional[int], owner_id: Optio
 # --------------------------------------------------------------------------
 
 async def clean_orphans(db: AsyncSession, now: Optional[datetime] = None) -> int:
-    """Objets dont la ligne n'a plus de publication depuis 24 h (publication supprimée, envoi abandonné)."""
+    """Objets dont la ligne n'a plus de publication depuis 24 h (publication supprimée, envoi abandonné), par lots
+    commités jusqu'à épuisement ; au-delà de ORPHAN_BUDGET, la suite attend le passage suivant."""
     now = now or utcnow()
-    objs = (await db.execute(select(CmMediaObject).where(
-        CmMediaObject.post_id.is_(None), CmMediaObject.deleted_at.is_(None),
-        CmMediaObject.created_at < now - ORPHAN_AGE).order_by(CmMediaObject.id).limit(ORPHAN_BATCH))).scalars().all()
-    done = 0
-    for obj in objs:
-        try:
+    deadline = time_monotonic() + ORPHAN_BUDGET.total_seconds()
+    done, after = 0, 0
+    while True:
+        objs = (await db.execute(select(CmMediaObject).where(
+            CmMediaObject.post_id.is_(None), CmMediaObject.deleted_at.is_(None), CmMediaObject.id > after,
+            CmMediaObject.created_at < now - ORPHAN_AGE).order_by(CmMediaObject.id)
+            .limit(ORPHAN_BATCH))).scalars().all()
+        for obj in objs:
             await store.delete_object(db, obj, reason=REASON_ORPHAN, kind=KIND_ORPHAN_CLEANUP)
-        except Exception as e:  # noqa: BLE001 — réessayé au passage suivant
-            logger.warning("cm : objet orphelin %s pas retiré (%s)", obj.id, type(e).__name__)
-            continue
-        done += 1
-    await db.commit()
-    return done
+        after = objs[-1].id if objs else after
+        await db.commit()
+        done += len(objs)
+        if len(objs) < ORPHAN_BATCH or time_monotonic() > deadline:
+            return done
 
 
 async def _settings_row(db: AsyncSession) -> CmMediaSettings:
@@ -423,30 +431,45 @@ async def _storage_row(db: AsyncSession, org_id: Optional[int], owner_id: Option
     return row
 
 
+def overdue_since(row: CmMediaStorage, now: datetime) -> bool:
+    """Tiroir plein depuis le préavis : sa rotation passive peut commencer."""
+    return row.state == STATE_FULL and row.state_changed_at is not None and row.state_changed_at <= now - FULL_NOTICE
+
+
 async def refresh_drawer(db: AsyncSession, org_id: Optional[int], owner_id: Optional[int],
                          now: Optional[datetime] = None) -> str:
-    """Rotation si le tiroir dépasse son quota, puis état et alerte (à son passage à 90 % puis au quota)."""
+    """État et alerte du tiroir (à son passage à 90 % puis au quota) ; au-delà de son quota (quota baissé), rotation
+    seulement une fois l'état plein tenu pendant le préavis, que l'alerte « plein » annonce."""
     now = now or utcnow()
     quota = await store.quota_bytes(db, org_id, owner_id)
     used = await store.used_bytes(db, org_id, owner_id)
-    if quota and used > quota:
+    row = await _storage_row(db, org_id, owner_id)
+    if quota and used > quota and overdue_since(row, now):
         await rotate(db, org_id, owner_id, used - quota, now)
         used = await store.used_bytes(db, org_id, owner_id)
+        row = await _storage_row(db, org_id, owner_id)
     state = state_of(used, quota)
-    row = await _storage_row(db, org_id, owner_id)
-    if row.state != state:
+    if row.state != state or row.state_changed_at is None:
         row.state, row.state_changed_at = state, now
     if state != STATE_OK:
         if row.alerted_state != state:
             row.alerted_state, row.alerted_at = state, now
             await db.flush()
             await cm_events.emit(db, f"storage.media.{state}", drawer=_drawer(org_id, owner_id),
-                                 data={"state": state, "used_bytes": used, "quota_bytes": quota},
+                                 data={"state": state, "used_bytes": used, "quota_bytes": quota,
+                                       "rotation_after": _rotation_after(row, used, quota)},
                                  dedup=f"media:{row.id}:{state}:{int(now.timestamp())}")
     elif row.alerted_state is not None:
         row.alerted_state = None
     await db.commit()
     return state
+
+
+def _rotation_after(row: CmMediaStorage, used: int, quota: Optional[int]) -> Optional[str]:
+    """Début de la rotation passive d'un tiroir au-delà de son quota ; None s'il ne le dépasse pas."""
+    if not quota or used <= quota or row.state != STATE_FULL or row.state_changed_at is None:
+        return None
+    return (row.state_changed_at + FULL_NOTICE).isoformat() + "Z"
 
 
 async def refresh_drawers(db: AsyncSession, now: Optional[datetime] = None) -> None:
@@ -495,7 +518,6 @@ async def watch_ceiling(db: AsyncSession, now: Optional[datetime] = None) -> int
         CmMediaSettings.ceiling_alerted_state == current
     if not await _claim_settings(db, cond, ceiling_alerted_state=state, ceiling_alerted_at=now):
         return 0
-    from src.services import email_service, memberships
     emails = [u.email for u in await memberships.admins(db, "cm") if u.email]
     if not emails:
         logger.warning("cm : plafond du magasin à %s sans admin à prévenir", state)

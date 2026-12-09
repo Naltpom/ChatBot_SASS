@@ -960,7 +960,8 @@ plafond global). Publier ne demande aucun Drive.
 - `GET /spaces` → chaque espace porte `storage` ; `GET /drive/storage?org_id=` et `GET /drive/storages?org_id=` rendent
   le même résumé : `provider` (`drive` si un Drive est relié, sinon `chapote`), `state` (`ok` | `almost_full` | `full`,
   jamais `missing`), `used_bytes`, `quota_bytes` (null = sans quota), `unlimited`, `rotation_next` (5 premiers médias
-  que la rotation retirerait : `{post_id, title, at, bytes}`, `[]` sans quota) : valeurs du stockage Chapote ;
+  que la rotation retirerait : `{post_id, title, at, bytes}`, rempli seulement à l'état `almost_full` ou `full`, `[]`
+  sinon) : valeurs du stockage Chapote ;
   `drive_available` (le tiroir a déjà relié un Drive, même retiré, ou un dossier de bibliothèque).
 - Stockage Chapote plein : `POST /posts` et `PUT /posts/{id}/video` → `409 {"code": "storage_full", "message",
   "needed_bytes", "free_bytes"}` ; plafond global atteint : `507 {"code": "storage_unavailable", "message"}`.
@@ -968,10 +969,14 @@ plafond global). Publier ne demande aucun Drive.
   `can_add_targets`, `can_download` à false et `blocked_reason: "media_removed"` ; les éléments `target` de
   `GET /calendar` portent `media_removed`. `POST /targets/{id}/retry`, `POST /posts/{id}/targets`,
   `POST /targets/{id}/publish-now` et `POST /posts/{id}/download-link` (sauf `kind=thumbnail`) →
-  `409 {"code": "media_removed", "message"}`. Le redépôt de la vidéo (`PUT /posts/{id}/video`, puis parties et
-  `complete`) efface `media_removed`.
+  `409 {"code": "media_removed", "message"}` ; message « Média supprimé : redéposez la vidéo pour la réutiliser. »
+  pour une vidéo (nature absente ou `video`), « Média supprimé : recréez la publication pour la réutiliser. » pour
+  les autres natures (story vidéo comprise). Le redépôt de la vidéo (`PUT /posts/{id}/video`, puis parties et
+  `complete`, publication vidéo seulement : 409 sinon) efface `media_removed`.
 - Tiroir sans Drive (`drive_available` false) : `POST /drive/oauth/start`, `POST /drive/storages`, `PUT /drive/storage`
   et `POST /sources` → `403 {"code": "drive_closed", "message"}`.
+  Tiroir qui a déjà relié un Drive mais sans lien actif : `PUT /drive/storage` → `409 {"code": "drive_reconnect",
+  "message"}` (« Aucun Drive relié : reconnectez votre Drive pour régler son stockage. »).
 
 **Drive** (tiroirs qui en ont déjà un). Chaque personne (son tiroir) range aussi ses vidéos dans **son** Google Drive, par la même connexion que l'archivage
 (« Connecter Google Drive », droit `drive.file` : Chapote ne voit et ne supprime que ce qu'il a créé).

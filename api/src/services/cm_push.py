@@ -39,6 +39,7 @@ from src.core.database import AsyncSessionLocal
 from src.core.time import utcnow
 from src.i18n import tr
 from src.models.cm import T_FAILED, T_INBOX, T_MANUAL, T_PUBLISHED, CmComment, CmDriveLink, CmPost, CmTarget
+from src.models.cm_media import CmMediaStorage
 from src.models.cm_mobile import CmMobileDevice, CmPushEvent
 from src.models.cm_notifications import CmNotification, CmWebPushSubscription
 from src.services import cm_notif_catalog as catalog
@@ -545,7 +546,6 @@ async def _collect_events(db: AsyncSession, fan: _Fanout) -> None:
 
     # Espace de stockage chapote d'un tiroir (services/cm_media_quota.py) : passage à 90 % puis au quota, une fois par
     # passage ; prévient la personne qui détient le tiroir (propriétaire pour une équipe).
-    from src.models.cm_media import CmMediaStorage
     rows = (await db.execute(select(CmMediaStorage, Organization.owner_user_id)
                              .outerjoin(Organization, Organization.id == CmMediaStorage.organization_id)
                              .where(CmMediaStorage.alerted_state.is_not(None),
@@ -563,8 +563,8 @@ async def _collect_events(db: AsyncSession, fan: _Fanout) -> None:
                       group=f"media:{row.id}:{state}")
         if state == "full":
             fan.add([person], title="Stockage Chapote plein",
-                    body="Les médias publiés les plus anciens sont retirés pour faire de la place ; "
-                         "sans eux, les nouveaux envois sont refusés.", **common)
+                    body="Un nouvel envoi retire les médias publiés les plus anciens, ou il est refusé. Au-delà "
+                         "du quota, ces médias sont retirés au bout de 30 jours.", **common)
         else:
             fan.add([person], title="Stockage Chapote presque plein",
                     body="Plus de 90 % utilisés : les médias publiés les plus anciens seront retirés pour faire "

@@ -35,6 +35,7 @@ from jose import jwt
 
 from src.core.config import settings
 from src.core.database import AsyncSessionLocal
+from src.services import cm_media_quota
 
 logger = logging.getLogger(__name__)
 
@@ -811,7 +812,6 @@ session_factory = AsyncSessionLocal
 
 
 async def collecte_stockage() -> dict:
-    from src.services import cm_media_quota
     if not cm_media_quota.enabled():          # magasin local : aucun objet au registre
         return cm_media_quota.storage_summary(0, 0)
     async with session_factory() as db:

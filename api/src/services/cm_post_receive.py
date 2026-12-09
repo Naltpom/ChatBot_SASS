@@ -26,6 +26,7 @@ from src.models.cm_post_download import CmPostDownload
 from src.models.user import User
 from src.services import cm_post_create
 from src.services import cm_post_preview
+from src.services import cm_post_store
 from src.services import cm_service as cm
 from src.services.cm_post_download import DOWNLOAD_MAX_MIN, STALE
 from src.services.cm_post_files import _check_file, _final_path, _reject
@@ -164,15 +165,15 @@ async def finish(db: AsyncSession, tenant: Tenant, user: User, post: CmPost, *,
     try:
         if on_done is not None:
             await on_done(db, post)
-        stored = await cm.store_post_files(db, post, source=cm.SOURCE_URL, user_id=post.user_id)
+        stored = await cm_post_store.store_post_files(db, post, source=cm_post_store.SOURCE_URL, user_id=post.user_id)
         await db.commit()
     except BaseException:
         await db.rollback()
-        await cm.undo_store(stored)
+        await cm_post_store.undo_store(stored)
         with suppress(OSError):
             os.replace(final, path)
         raise
-    cm.drop_sources(stored)
+    cm_post_store.drop_sources(stored)
     await cm_post_create.after_scheduled(db, user, post, due)
     cm_post_preview.refresh_later(db.bind, post.id)
     return post, targets

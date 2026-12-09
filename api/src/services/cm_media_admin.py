@@ -6,6 +6,8 @@ docs/STOCKAGE_MEDIAS.md « Administration »).
 - `set_default_quota` : quota par défaut (`cm_media_settings`, null ou 0 = sans limite).
 - `list_quotas` / `set_user_quota` / `delete_user_quota` : exceptions par personne (`cm_media_user_quotas`, 0 = sans
   limite), avec la note et la personne qui l'a posée.
+- `quota_impact` : avant de baisser un quota, tiroirs qui le dépasseraient et octets au-delà (rotation passive après
+  le préavis de cm_media_quota.FULL_NOTICE).
 - `series` : journal `cm_media_events`, et ses totaux par jour au-delà de 24 mois (`cm_media_daily`), agrégé par
   jour de Paris : octets ajoutés, retirés, net, et espace occupé en fin de jour (cumul depuis le début du journal) ;
   global, ou les tiroirs d'une personne (le sien et ceux des équipes dont elle est propriétaire, comme le quota).
@@ -131,6 +133,26 @@ async def set_default_quota(db: AsyncSession, quota_bytes: Optional[int], by: Us
     await db.commit()
     logger.info("cm : quota par défaut du stockage %s → %s octets (admin %s)", before, row.default_quota_bytes, by.id)
     return await overview(db)
+
+
+async def quota_impact(db: AsyncSession, quota_bytes: int, user_id: Optional[int]) -> dict:
+    """Effet d'un quota de `quota_bytes` (0 = sans limite) : sur les tiroirs d'une personne (`user_id`, le sien et
+    ceux des équipes dont elle est propriétaire), sinon sur ceux qui suivent le quota par défaut (personne sans
+    exception ; les tiroirs anonymes n'ont pas de quota)."""
+    person = func.coalesce(CmMediaObject.owner_user_id, Organization.owner_user_id)
+    q = (select(func.sum(CmMediaObject.bytes))
+         .outerjoin(Organization, Organization.id == CmMediaObject.organization_id)
+         .where(CmMediaObject.deleted_at.is_(None))
+         .group_by(CmMediaObject.organization_id, CmMediaObject.owner_user_id))
+    if user_id is not None:
+        q = q.where(person == user_id)
+    else:
+        q = q.where(person.is_not(None), person.not_in(select(CmMediaUserQuota.user_id)))
+    used = [int(u or 0) for u in (await db.execute(q)).scalars()]
+    over = [u - quota_bytes for u in used if quota_bytes and u > quota_bytes]
+    return {"quota_bytes": quota_bytes or None, "user_id": user_id, "drawers": len(used),
+            "drawers_over": len(over), "bytes_over": sum(over),
+            "notice_days": cm_media_quota.FULL_NOTICE.days}
 
 
 # --------------------------------------------------------------------------

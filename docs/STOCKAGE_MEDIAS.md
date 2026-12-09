@@ -2,7 +2,8 @@
 
 Les fichiers des publications de cm (vidéo, image, son, diapos d'un carrousel, couverture) sont rangés dans un
 magasin de médias : un bucket privé OVH Object Storage en production, un dossier local en développement et en CI.
-Code : `api/src/services/cm_media_store.py` (magasin, registre, journal), `api/src/services/cm_media_quota.py`
+Code : `api/src/services/cm_media_store.py` (magasin, registre, journal), `api/src/services/cm_post_store.py`
+(fichiers des publications : versement, retrait, conversion, lecture), `api/src/services/cm_media_quota.py`
 (quota, rotation, plafond global, ménage), modèles `api/src/models/cm_media.py`.
 
 Restent sur le volume `cm_media` (`CM_MEDIA_DIR`) : la zone de transit des envois, les épisodes de podcasts
@@ -17,11 +18,25 @@ comptes provisoires pendant le parcours d'inscription (versée dans le magasin �
 - **Clé** : `media/<tiroir>/<publication>/<rôle>-<uuid>.<ext>` (tiroir `o<équipe>` ou `u<personne>`, rôle `main`,
   `item<n>` ou `cover`). En base, `media_path`, `cover_path` et `items[].path` valent `s3:<clé>` ; un chemin local
   reste lisible. Le bucket n'a pas de versions : un objet n'est jamais écrasé (HEAD avant l'envoi, uuid dans la clé).
+- **Effacement** : la ligne du registre est marquée effacée et son événement écrit, puis la transaction est
+  commitée ; l'objet ne quitte le bucket qu'ensuite. Une transaction annulée ne retire rien ; un effacement en échec
+  laisse un objet sans ligne vivante, que le contrôle quotidien du bucket efface.
 - **Lecture** : Instagram, Threads et Facebook reçoivent un lien présigné du bucket (2 h, type de contenu imposé) ;
   TikTok, YouTube, l'archivage Drive et les conversions travaillent sur une copie temporaire ; miniatures et aperçus
   lisent le lien présigné avec ffmpeg. Aucun lien présigné ni clé dans les journaux.
-- **Repli `CM_MEDIA_PROXY=1`** : si un service refuse le lien du bucket, les liens signés de l'API
-  (`/api/cm/media/…`, `/api/cm/cover/…`) relaient le contenu de l'objet.
+- **Lecture par une personne autorisée** (`GET /posts/{id}/video`, `/items/{i}`, `/cover`, `/thumbnail`, lien de
+  téléchargement `/dl/…`) : droits contrôlés par l'API, puis `302` vers un lien présigné de l'objet (2 h, type de
+  contenu imposé, `Content-Disposition: attachment` avec le nom du fichier) ; le contenu ne passe pas par l'API. Le
+  bucket doit autoriser en CORS les `GET` depuis le site (en-têtes de l'app compris) et exposer
+  `Content-Disposition`, que le bouton Télécharger lit. Un fichier encore local est servi par l'API.
+- **Repli `CM_MEDIA_PROXY=1`** : si un service refuse le lien du bucket, l'API relaie le contenu de l'objet (liens
+  signés `/api/cm/media/…`, `/api/cm/cover/…`, et les lectures ci-dessus, sans redirection). Le relais honore
+  `Range` (une seule plage) : `206` avec `Content-Range`, `Content-Length` de la plage et `Accept-Ranges: bytes`,
+  lecture partielle demandée au bucket ; plage hors du fichier → `416`.
+- **ffmpeg et lien présigné** : miniatures et aperçus passent le lien présigné à ffmpeg en argument de commande,
+  pour qu'il ne lise que les octets utiles. Le lien est donc visible dans la liste des processus du conteneur de
+  l'API pendant l'extraction : accepté, ce conteneur n'exécute que l'API et n'est ouvert à personne d'autre ; le
+  lien ne donne accès qu'à cet objet, en lecture, pour 2 h.
 
 | Variable | Rôle |
 |---|---|
@@ -46,7 +61,8 @@ Le quota des tiroirs n'est pas une variable d'environnement : il est en base (se
 - État du tiroir (`cm_media_storage`) : `ok`, `almost_full` (90 % du quota), `full` (quota atteint). À chaque
   passage de seuil, une fois : événement `storage.media.almost_full` ou `storage.media.full` (docs/CM_CHAIN.md),
   notification « Stockage Chapote presque plein » ou « Stockage Chapote plein » (type `storage`) à la personne qui
-  détient le tiroir. Remis à zéro sous 90 %.
+  détient le tiroir. Remis à zéro sous 90 %. L'événement `storage.media.full` porte aussi `rotation_after` (ISO, ou
+  null) : début de la rotation passive d'un tiroir au-delà de son quota (section suivante).
 
 ## Dépôt et rotation
 
@@ -59,6 +75,11 @@ Avant de créer une publication (`POST /posts`, renvoi `PUT /posts/{id}/video`, 
 3. toujours pas la place → `409 {"code": "storage_full", "needed_bytes", "free_bytes"}`, avec un message qui dit ce
    qui n'est jamais supprimé.
 
+Le contrôle porte sur la taille annoncée, à la création (`POST /posts` avec `video_size`, ou renvoi), avant l'envoi
+des morceaux : un refus arrive avant tout transfert. Le versement dans le magasin à la fin de l'envoi ne refait pas
+le contrôle ; deux envois simultanés du même tiroir peuvent donc dépasser son quota de la taille d'un fichier,
+jusqu'au dépôt suivant.
+
 Rotation (seulement quand un quota existe) :
 - éligible : publication dont toutes les cibles sont terminées, sans cible en échec depuis moins de 30 jours
   (relançable), publiée il y a plus de 72 h ; jamais un brouillon, une cible programmée ou en cours ;
@@ -66,7 +87,11 @@ Rotation (seulement quand un quota existe) :
 - retirés : fichier principal et diapos ; gardés : couverture, légende, chiffres, liens, planning ;
 - la publication reçoit `media_removed_at` et `media_removed_reason = "rotation"`.
 
-Le ménage horaire fait aussi tourner un tiroir qui dépasse son quota (quota baissé par l'administration).
+La rotation au dépôt est immédiate : c'est la personne qui dépose qui la provoque. Un tiroir qui dépasse son quota
+sans dépôt (quota baissé par l'administration) ne tourne au ménage horaire qu'après **30 jours** à l'état `full`
+(`cm_media_storage.state_changed_at`) : le préavis est la notification « Stockage Chapote plein » ; pendant ce
+temps, un dépôt qui ne trouve pas de place est refusé (`409 storage_full`). Avant de baisser un quota,
+l'administration peut en mesurer l'effet (`GET /api/cm/admin/storage/quota-impact`).
 
 ## Conservation selon le Drive
 
@@ -129,6 +154,7 @@ Routes réservées aux admins de cm (même garde que `/api/cm/admin` : second fa
 |---|---|
 | `GET /api/cm/admin/storage` | état global : `store` (`local` \| `s3`), `default_quota_bytes` (null = sans limite), `default_updated_at`, `default_updated_by`, `used_bytes` et `objects` (objets présents), `ceiling_bytes` et `percent` (plafond `CM_MEDIA_GLOBAL_MAX_GB`, null = sans plafond), `drawers_almost_full`, `drawers_full` (`cm_media_storage`), `exceptions` |
 | `PUT /api/cm/admin/storage/default-quota {quota_bytes}` | quota par défaut ; null ou 0 = sans limite ; rend l'état global |
+| `GET /api/cm/admin/storage/quota-impact?quota_bytes=[&user_id=]` | effet d'un quota avant de le poser (`quota_bytes` 0 = sans limite) : sans `user_id`, tiroirs qui suivent le quota par défaut (personnes sans exception, tiroirs anonymes exclus) ; avec, les tiroirs de cette personne. Rend `quota_bytes` (null = sans limite), `user_id`, `drawers` (tiroirs qui ont des objets), `drawers_over` (au-delà de ce quota), `bytes_over` (octets en trop, somme), `notice_days` (préavis avant la rotation passive, 30) ; 422 sans `quota_bytes` |
 | `GET /api/cm/admin/storage/quotas[?q=&offset=]` | exceptions, 50 par page, triées par adresse, `q` cherche dans l'adresse et le nom : `{items, total, offset, limit}` ; chaque ligne : `user_id`, `email`, `name`, `quota_bytes`, `unlimited`, `note`, `used_bytes` (son tiroir), `set_by`, `updated_at` |
 | `PUT /api/cm/admin/storage/quotas/{user_id} {quota_bytes, note}` | pose ou change l'exception (0 = sans limite ; note de 300 caractères au plus) ; 404 compte inconnu |
 | `DELETE /api/cm/admin/storage/quotas/{user_id}` | retire l'exception : la personne revient au défaut ; 404 sans exception |
@@ -145,8 +171,12 @@ Routes réservées aux admins de cm (même garde que `/api/cm/admin` : second fa
 ## Ménage (une fois par heure, `cm_jobs.housekeeping`)
 
 - Objet dont la ligne n'a plus de publication depuis 24 h (publication supprimée) : effacé, ligne marquée
-  `deleted_reason = "orphan"`, événement `orphan_cleanup`.
-- Rotation des tiroirs au-delà de leur quota, puis état et alerte de chaque tiroir.
+  `deleted_reason = "orphan"`, événement `orphan_cleanup` ; par lots de 200 commités l'un après l'autre jusqu'à
+  épuisement, 5 minutes au plus par passage (la suite au passage suivant).
+- Publication de plus de 12 mois (historique, `cm_jobs.cleanup`) : ses objets sont retirés (`deleted_reason =
+  "history"`, événement `delete`) avant la suppression de sa ligne.
+- Rotation des tiroirs au-delà de leur quota depuis plus de 30 jours à l'état `full`, puis état et alerte de chaque
+  tiroir.
 - Plafond global : e-mail aux admins de cm au passage à 80 %, puis à 100 % (une fois chacun, remis à zéro sous
   80 %).
 - Une fois par jour : listage du bucket ; un objet de plus de 24 h sans ligne vivante au registre est effacé (pas

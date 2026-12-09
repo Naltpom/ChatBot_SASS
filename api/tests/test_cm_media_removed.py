@@ -1,13 +1,15 @@
 """cm.chapote.fr : stockage Chapote par défaut et Drive facultatif. Nouveau tiroir : stockage `chapote` (jamais
 `missing`), aucune option Drive (403 `drive_closed` pour relier un Drive ou un dossier, ou régler un Drive) ; tiroir
-qui a déjà un Drive (lien même retiré, ou dossier de bibliothèque) : options gardées. Média retiré par la rotation :
-`media_removed` dans la publication et le calendrier, relance, ajout de plateformes, envoi immédiat et
-téléchargement refusés (409 `media_removed`), redépôt du fichier qui rend tout possible. Prochains médias de la
-rotation dans le stockage du tiroir. Vraie base jetable, aucun réseau."""
+qui a déjà un Drive (lien même retiré, ou dossier de bibliothèque) : options gardées (sans lien actif, régler le
+Drive demande de le reconnecter : 409 `drive_reconnect`). Média retiré par la rotation : `media_removed` dans la
+publication et le calendrier, relance, ajout de plateformes, envoi immédiat et téléchargement refusés (409
+`media_removed`, message selon la nature), redépôt de la vidéo qui rend tout possible (publication vidéo
+seulement). Prochains médias de la rotation dans le stockage du tiroir, seulement presque plein ou plein. Vraie base
+jetable, aucun réseau."""
 from datetime import timedelta
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import select, update
 
 from src.core.config import settings
 from src.core.time import utcnow
@@ -68,6 +70,9 @@ async def test_drawer_that_had_a_drive_keeps_it(pg_session, cmenv, wdrive, kind)
         assert (sp["provider"], sp["state"], sp["drive_available"]) == ("chapote", "ok", True)
         assert (await h.get("/api/cm/drive/storages")).json()["storages"] == []
         assert 0 not in await _closed(h)
+        r = await h.put("/api/cm/drive/storage", json={"quota_gb": 1, "retention": "keep"})
+        assert r.status_code == 409 and r.json()["detail"]["code"] == "drive_reconnect"
+        assert r.json()["detail"]["message"] == "Aucun Drive relié : reconnectez votre Drive pour régler son stockage."
 
 
 async def _removed_post(pg_session, h, u):
@@ -106,6 +111,11 @@ async def test_removed_media_blocks_actions_until_reuploaded(pg_session, cmenv):
         ]
         for r in refused:
             assert r.status_code == 409 and r.json()["detail"]["code"] == "media_removed", r.text
+            assert r.json()["detail"]["message"] == "Média supprimé : redéposez la vidéo pour la réutiliser."
+        h.headers["X-Chapote-Lang"] = "en"
+        r = await h.post(f"/api/cm/targets/{t.id}/retry", json={})
+        assert r.json()["detail"]["message"] == "Media removed: upload the video again to reuse it."
+        del h.headers["X-Chapote-Lang"]
         t.status = "SCHEDULED"
         await pg_session.commit()
         r = await h.post(f"/api/cm/targets/{t.id}/publish-now")
@@ -127,6 +137,26 @@ async def test_removed_media_blocks_actions_until_reuploaded(pg_session, cmenv):
         await pg_session.refresh(post)
         assert post.media_removed_at is None and post.media_removed_reason is None
         assert (await h.post(f"/api/cm/targets/{t.id}/retry", json={})).status_code == 200
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_removed_story_asks_to_recreate_the_post_and_cannot_be_reuploaded(pg_session, cmenv):
+    u = await _user(pg_session, "a@t.dev")
+    await pg_session.commit()
+    async with Client(pg_session) as c:
+        h = c.as_(u)
+        post, t, _ = await _removed_post(pg_session, h, u)
+        post.kind = "story"
+        await pg_session.commit()
+        r = await h.post(f"/api/cm/targets/{t.id}/retry", json={})
+        assert r.status_code == 409
+        assert r.json()["detail"]["message"] == "Média supprimé : recréez la publication pour la réutiliser."
+        r = await h.put(f"/api/cm/posts/{post.id}/video", json={"video_size": 1000})
+        assert (r.status_code, r.json()["detail"]) == (409, "Média supprimé : recréez la publication pour la réutiliser.")
+        h.headers["X-Chapote-Lang"] = "en"
+        r = await h.post(f"/api/cm/targets/{t.id}/retry", json={})
+        assert r.json()["detail"]["message"] == "Media removed: create the post again to reuse it."
 
 
 @pytest.mark.real_db
@@ -158,3 +188,8 @@ async def test_rotation_next_with_a_quota(pg_session, cmenv, monkeypatch):
     async with Client(pg_session) as c:
         sp = (await c.as_(u).get("/api/cm/spaces")).json()[0]["storage"]
         assert sp["rotation_next"] == st["rotation_next"] and sp["unlimited"] is False
+    await pg_session.execute(update(CmMediaUserQuota).where(CmMediaUserQuota.user_id == u.id)
+                             .values(quota_bytes=2000))
+    await pg_session.commit()
+    st = await cm_media_quota.drawer_storage(pg_session, None, u.id)
+    assert (st["state"], st["rotation_next"]) == ("ok", [])

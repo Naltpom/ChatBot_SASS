@@ -12,22 +12,17 @@ Ce qui diffère d'une plateforme à l'autre (noms, options, contrôles de la vid
 adaptateurs du registre (services/platforms) ; ce module garde les règles communes et ses anciens noms
 (MODELS, ACCOUNT_LABEL, PLATFORM_NAME, SERVICES, IG_USERNAME, LANG, threads_len…), ré-exportés tels quels.
 """
-import asyncio
 import hashlib
 import hmac
 import logging
 import os
 import shutil
-import uuid
-from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Optional
 
 import httpx
-from fastapi import HTTPException, status
-from fastapi.responses import FileResponse, StreamingResponse
+from fastapi import status
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -42,7 +37,6 @@ from src.models.cm import (
     CmVideo,
     InstagramAccount,
 )
-from src.models.cm_media import KIND_DELETE, CmMediaObject
 from src.services import cm_media_store as store
 from src.services import platforms
 # Utilitaires génériques déplacés dans le paquet des plateformes, ré-exportés ici sous leurs anciens noms (mêmes
@@ -318,155 +312,15 @@ def remove_media(post: CmPost) -> None:
 
 
 # --------------------------------------------------------------------------
-# Magasin des médias (CM_MEDIA_STORE=s3) : fichiers des publications rangés en `s3:<clé>`, journalisés
+# Liens des fichiers (magasin de médias : cm_post_store)
 # --------------------------------------------------------------------------
-
-SOURCE_COMPOSER = "composer"
-SOURCE_URL = "url"
-SOURCE_CLIP = "clip"
-SOURCE_LIBRARY = "library"
-SOURCE_CONVERSION = "conversion"
-SOURCE_JOURNEY = "journey"
 
 has_file = store.has_file
 local_file = store.local_file
 
 
-def uses_store() -> bool:
-    return settings.CM_MEDIA_STORE == "s3"
-
-
-def _image_mime(path: str) -> str:
+def image_mime(path: str) -> str:
     return "image/png" if path.endswith(".png") else "image/jpeg"
-
-
-async def _store_one(db: AsyncSession, post: CmPost, local: str, role: str, mime: Optional[str], source: str,
-                     user_id: Optional[int]) -> str:
-    obj = await store.store_file(db, local, org_id=post.organization_id, owner_id=post.owner_user_id,
-                                 post_id=post.id, role=role, mime=mime, source=source, user_id=user_id)
-    return store.stored_path(obj.key)
-
-
-def _local(path: Optional[str]) -> bool:
-    return bool(path) and not store.is_stored(path) and os.path.exists(path)
-
-
-async def store_cover(db: AsyncSession, post: CmPost, *, source: str,
-                      user_id: Optional[int] = None) -> list[tuple[str, str]]:
-    """Couverture locale versée dans le magasin (CM_MEDIA_STORE=s3) ; rend [(chemin local, chemin rangé)]."""
-    if not uses_store() or not _local(post.cover_path):
-        return []
-    local = post.cover_path
-    post.cover_path = await _store_one(db, post, local, "cover", _image_mime(local), source, user_id)
-    return [(local, post.cover_path)]
-
-
-async def store_post_files(db: AsyncSession, post: CmPost, *, source: str,
-                           user_id: Optional[int] = None) -> list[tuple[str, str]]:
-    """Fichiers locaux de la publication (principal, diapos, couverture) versés dans le magasin, avec leur ligne de
-    registre et leur événement, quand CM_MEDIA_STORE=s3 ; rien sinon. Rend [(chemin local, chemin rangé)] :
-    `drop_sources` après le commit, `undo_store` s'il échoue."""
-    if not uses_store():
-        return []
-    done: list[tuple[str, str]] = []
-    try:
-        if _local(post.media_path):
-            local = post.media_path
-            post.media_path = await _store_one(db, post, local, "main", post.mime_type, source, user_id)
-            done.append((local, post.media_path))
-        if post.items:
-            items = [dict(it) if isinstance(it, dict) else {} for it in post.items]
-            for i, it in enumerate(items):
-                if _local(it.get("path")):
-                    local = it["path"]
-                    it["path"] = await _store_one(db, post, local, f"item{i}", it.get("mime"), source, user_id)
-                    done.append((local, it["path"]))
-            post.items = items
-        done += await store_cover(db, post, source=source, user_id=user_id)
-    except BaseException:
-        await undo_store(done)
-        raise
-    return done
-
-
-def drop_sources(stored: list[tuple[str, str]]) -> None:
-    """Copies locales effacées une fois leur version rangée commitée."""
-    for local, _ in stored:
-        unlink_quiet(local)
-
-
-async def undo_store(stored: list[tuple[str, str]]) -> None:
-    """Objets versés dont la transaction n'a pas abouti : retirés du magasin (ils n'ont pas de ligne de registre)."""
-    for _, path in stored:
-        try:
-            await asyncio.to_thread(store.backend().delete, store.key_of(path))
-        except Exception as e:      # noqa: BLE001 — l'erreur d'origine compte plus que ce ménage
-            logger.warning("cm : objet versé non retiré du magasin (%s)", type(e).__name__)
-
-
-async def release_paths(db: AsyncSession, paths: list[Optional[str]], reason: str, kind: str = KIND_DELETE) -> None:
-    """Objets du magasin de ces chemins effacés, lignes marquées et événements écrits (commit par l'appelant)."""
-    keys = [store.key_of(p) for p in paths if store.is_stored(p)]
-    if not keys:
-        return
-    for obj in (await db.execute(select(CmMediaObject).where(
-            CmMediaObject.key.in_(keys), CmMediaObject.deleted_at.is_(None)))).scalars().all():
-        await store.delete_object(db, obj, reason=reason, kind=kind)
-
-
-async def release_cover(db: AsyncSession, post: CmPost, reason: str) -> None:
-    await release_paths(db, [post.cover_path], reason)
-    remove_cover(post)
-
-
-async def release_media(db: AsyncSession, post: CmPost, reason: str, kind: str = KIND_DELETE) -> None:
-    """Tous les fichiers de la publication effacés (magasin et local), chemins retirés ; commit par l'appelant."""
-    await release_paths(db, [post.media_path, post.cover_path, *item_paths(post)], reason, kind)
-    remove_media(post)
-
-
-async def replace_file(db: AsyncSession, post: CmPost, old: str, new_local: str, role: str, mime: str,
-                       reason: str) -> str:
-    """Fichier local `new_local` qui remplace `old` (conversion), rangé là où était l'ancien : rend son chemin."""
-    if not store.is_stored(old):
-        unlink_quiet(old)
-        return new_local
-    path = await _store_one(db, post, new_local, role, mime, SOURCE_CONVERSION, None)
-    await release_paths(db, [old], reason)
-    unlink_quiet(new_local)
-    return path
-
-
-async def copy_media_to(path: str, dest: str) -> None:
-    await asyncio.to_thread(store.copy_to, path, dest)
-
-
-@asynccontextmanager
-async def ffmpeg_input(path: str) -> AsyncIterator[str]:
-    """Entrée de ffmpeg : fichier local, lien présigné d'un objet (lecture partielle), sinon copie temporaire."""
-    link = None
-    if store.is_stored(path):
-        link = await asyncio.to_thread(store.backend().presign_get, store.key_of(path), None,
-                                       int(MEDIA_LINK_TTL.total_seconds()))
-    if link:
-        yield link
-        return
-    async with local_file(path) as local:
-        yield local
-
-
-async def file_response(path: str, mime: str, filename: Optional[str] = None, headers: Optional[dict] = None):
-    """Réponse d'un fichier : local tel quel, objet du magasin relayé par l'API."""
-    key = store.key_of(path)
-    if key is None:
-        return FileResponse(path, media_type=mime, filename=filename, headers=headers)
-    size = await asyncio.to_thread(store.backend().head, key)
-    if size is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Fichier introuvable")
-    out = {**(headers or {}), "Content-Length": str(size)}
-    if filename:
-        out["Content-Disposition"] = f'attachment; filename="{filename}"'
-    return StreamingResponse(store.backend().iter_bytes(key), media_type=mime, headers=out)
 
 
 def _presigned(path: Optional[str], mime: Optional[str]) -> Optional[str]:
@@ -504,7 +358,7 @@ def _sign_cover(target_id: int, exp: int) -> str:
 
 def cover_url(target: CmTarget, path: Optional[str] = None) -> str:
     """Lien public et temporaire de la couverture, que Meta télécharge (présigné pour un objet `path`)."""
-    link = _presigned(path, _image_mime(path)) if path else None
+    link = _presigned(path, image_mime(path)) if path else None
     if link:
         return link
     exp = int((utcnow() + MEDIA_LINK_TTL).replace(tzinfo=timezone.utc).timestamp())
@@ -518,46 +372,6 @@ def check_cover_link(target_id: int, exp: int, sig: str) -> bool:
 
 
 COVER_MAX_BYTES = 8 * 1024 * 1024
-
-
-def _png_to_jpeg(src: str, dest: str) -> None:
-    from PIL import Image
-    with Image.open(src) as im:
-        im.load()
-        if im.mode in ("RGBA", "LA", "P"):
-            im = im.convert("RGBA")
-            bg = Image.new("RGB", im.size, (255, 255, 255))     # transparence -> fond blanc
-            bg.paste(im, mask=im.getchannel("A"))
-            im = bg
-        elif im.mode != "RGB":
-            im = im.convert("RGB")
-        im.save(dest, "JPEG", quality=90, optimize=True)
-
-
-async def ensure_jpeg_cover(db, post: CmPost) -> None:
-    """Couverture PNG convertie en JPEG (format exigé par Instagram pour cover_url). Sans effet si la
-    couverture est déjà en JPEG ; une image illisible est retirée (Instagram prend alors une image de la vidéo)."""
-    path = post.cover_path
-    if not path or not has_file(path):
-        return
-    dest = str(media_dir() / f"{uuid.uuid4().hex}.jpg")
-    async with local_file(path) as src:
-        with open(src, "rb") as f:
-            if image_kind(f.read(16)) == "jpeg":
-                return
-        try:
-            await asyncio.to_thread(_png_to_jpeg, src, dest)
-            if os.path.getsize(dest) > COVER_MAX_BYTES:
-                raise ValueError("couverture trop lourde")
-        except Exception as e:      # la couverture ne doit jamais bloquer la publication
-            unlink_quiet(dest)
-            logger.info("cm : couverture de la publication %s non convertie (%s)", post.id, e)
-            await release_cover(db, post, "unreadable")
-            await db.commit()
-            return
-    os.chmod(dest, 0o600)
-    post.cover_path = await replace_file(db, post, path, dest, "cover", "image/jpeg", "converted")
-    await db.commit()
 
 
 def image_kind(data: bytes) -> Optional[str]:
@@ -577,55 +391,6 @@ def media_image_kind(data: bytes) -> Optional[str]:
     if kind is None and data[:4] == b"RIFF" and data[8:12] == b"WEBP":
         return "webp"
     return kind
-
-
-def _to_jpeg_file(path: str) -> Optional[str]:
-    """Copie JPEG d'une image PNG ou WebP (dossier des médias, nouveau nom) ; None si elle l'est déjà."""
-    with open(path, "rb") as f:
-        if image_kind(f.read(16)) == "jpeg":
-            return None
-    dest = str(media_dir() / f"{uuid.uuid4().hex}.jpg")
-    try:
-        _png_to_jpeg(path, dest)          # Pillow lit aussi le WebP ; transparence -> fond blanc
-    except Exception:
-        unlink_quiet(dest)
-        raise
-    os.chmod(dest, 0o600)
-    return dest
-
-
-async def _jpeg_of(path: str) -> Optional[str]:
-    async with local_file(path) as src:
-        return await asyncio.to_thread(_to_jpeg_file, src)
-
-
-async def ensure_jpeg_media(db, post: CmPost) -> None:
-    """Instagram n'accepte que le JPEG : l'image de la publication (photo, story) et les images d'un carrousel sont
-    converties en JPEG s'il le faut, à la place du fichier reçu (Threads et Facebook acceptent aussi le JPEG). Sans
-    effet si tout est déjà en JPEG. Lève une exception si une image est illisible (l'envoi échoue alors)."""
-    changed = False
-    if post.media_path and (post.mime_type or "").startswith("image/") and post.mime_type != "image/jpeg":
-        dest = await _jpeg_of(post.media_path)
-        if dest:
-            size = os.path.getsize(dest)
-            post.media_path = await replace_file(db, post, post.media_path, dest, "main", "image/jpeg", "converted")
-            post.mime_type = "image/jpeg"
-            post.video_size = post.received_bytes = size
-            changed = True
-    if post.items:
-        items = [dict(it) for it in post.items if isinstance(it, dict)]
-        for i, it in enumerate(items):
-            if it.get("path") and (it.get("mime") or "").startswith("image/") and it.get("mime") != "image/jpeg":
-                dest = await _jpeg_of(it["path"])
-                if dest:
-                    n = os.path.getsize(dest)
-                    path = await replace_file(db, post, it["path"], dest, f"item{i}", "image/jpeg", "converted")
-                    it.update(path=path, mime="image/jpeg", size=n, received=n)
-                    changed = True
-        if changed:
-            post.items = items
-    if changed:
-        await db.commit()
 
 
 def check_media_link(target_id: int, exp: int, sig: str, item: Optional[int] = None) -> bool:

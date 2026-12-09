@@ -61,7 +61,8 @@ if TYPE_CHECKING:
 
 MAX_TARGETS = 12
 BLOCKED_MEDIA_REMOVED = "media_removed"
-MEDIA_REMOVED_MESSAGE = "Média supprimé : redéposez le fichier pour le réutiliser."
+MEDIA_REMOVED_VIDEO = "Média supprimé : redéposez la vidéo pour la réutiliser."
+MEDIA_REMOVED_OTHER = "Média supprimé : recréez la publication pour la réutiliser."
 CAROUSEL_MIN = 2
 PARIS = ZoneInfo("Europe/Paris")
 UTC = ZoneInfo("UTC")
@@ -234,9 +235,15 @@ def media_state(post: CmPost) -> dict:
             "blocked_reason": BLOCKED_MEDIA_REMOVED if removed else None}
 
 
+def reuploadable(post: CmPost) -> bool:
+    """Seule la vidéo d'une publication vidéo se redépose (PUT /posts/{id}/video) ; le reste se recrée."""
+    return (post.kind or POST_KIND_VIDEO) == POST_KIND_VIDEO
+
+
 def refuse_removed_media(post: CmPost) -> None:
     if post.media_removed_at is not None:
-        raise HTTPException(status.HTTP_409_CONFLICT, {"code": BLOCKED_MEDIA_REMOVED, "message": MEDIA_REMOVED_MESSAGE})
+        message = MEDIA_REMOVED_VIDEO if reuploadable(post) else MEDIA_REMOVED_OTHER
+        raise HTTPException(status.HTTP_409_CONFLICT, {"code": BLOCKED_MEDIA_REMOVED, "message": message})
 
 
 async def add_targets(db: AsyncSession, tenant: Tenant, post: CmPost, targets: list, *, user: User,
