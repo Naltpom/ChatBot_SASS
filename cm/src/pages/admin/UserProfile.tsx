@@ -3,12 +3,13 @@
 // (UserStorage.tsx). Onglet dans l'adresse (`?onglet=`) ; panneaux montés et cachés,
 // un brouillon survit au changement d'onglet. Le retour (liste des personnes ou quotas, filtres compris) vient de
 // l'état de la navigation.
-// API : GET /api/cm/admin/users/{id} et …/platforms, PUT …/membership (api/src/routers/cm_admin.py) ;
+// « MCP disponible » (éteint par défaut) : allumé, les onglets Apps et Réseaux montrent le réglage MCP de chaque ligne.
+// API : GET /api/cm/admin/users/{id} et …/platforms, PUT …/membership et …/mcp (api/src/routers/cm_admin.py) ;
 // accès avec e-mail de bienvenue : POST /api/cm/launch/admin/{id}/access.
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom'
 import { setBetaAccess } from '../../api'
-import { getUserNetworks, getUserProfile, setUserMembership, type AdminProfile, type AdminUser } from '../../api/admin'
+import { getUserNetworks, getUserProfile, setUserMcp, setUserMembership, type AdminProfile, type AdminUser } from '../../api/admin'
 import { confirmDialog } from '../../components/confirm'
 import { Icon, Msg, Skeleton } from '../../components/ui'
 import { fmtAgo, fmtDateTime } from '../../format'
@@ -19,6 +20,7 @@ import {
   type ProfileTab,
 } from '../../core/admin-profile.ts'
 import { sortAdminNetworks, type AdminNetwork } from '../../core/network-admin.ts'
+import '../settings/notifications.css'
 import { Pill, errorText, useAdmin } from './shared'
 import { size } from './StorageCard'
 import { Avatar, StatusPill, roleText } from './Users'
@@ -93,6 +95,7 @@ export default function UserProfile() {
     storage: !storage.eff ? null : !storage.eff.bytes ? 'unlimited' as const : storage.percent,
   }
   const summary = (k: ProfileTab) => { const s = profileTabSummary(k, summaryData); return s ? t(...s) : '' }
+  const mcpOn = p?.mcp?.enabled === true
   const netsState = netsErr ? (
     <div className="col" style={{ gap: 8 }}>
       <Msg kind="err">{netsErr}</Msg>
@@ -110,12 +113,13 @@ export default function UserProfile() {
       {p && (
         <>
           <Head p={p} onRow={row => setP(cur => cur && { ...cur, ...row, accounts: cur.accounts })} onReload={reload}>
+            <McpAccessRow p={p} onSaved={setP} />
             <Band p={p} nets={nets} storage={storage} />
             <Tabs tab={tab} summary={summary} onPick={pick} />
           </Head>
-          <Panel k="apps" tab={tab}><UserApps userId={p.id} apps={p.apps} onDone={reload} /></Panel>
+          <Panel k="apps" tab={tab}><UserApps userId={p.id} apps={p.apps} mcp={mcpOn} onDone={reload} /></Panel>
           <Panel k="reseaux" tab={tab}>
-            <UserNetworks userId={p.id} apps={p.apps} networks={nets} fallback={netsState} onChanged={reloadAll} />
+            <UserNetworks userId={p.id} apps={p.apps} networks={nets} mcp={mcpOn} fallback={netsState} onChanged={reloadAll} />
           </Panel>
           <Panel k="quotas" tab={tab}>
             <UserQuotas p={p} networks={nets} fallback={netsState} onSaved={next => { setP(next); fetchNets() }} />
@@ -132,6 +136,35 @@ function Panel({ k, tab, children }: { k: ProfileTab; tab: ProfileTab; children:
     <section role="tabpanel" id={`pf-panel-${k}`} aria-labelledby={`pf-tab-${k}`} hidden={tab !== k} className="adm-pf-panel">
       {children}
     </section>
+  )
+}
+
+/** Interrupteur « MCP disponible » et date de son dernier changement ; le serveur rend le profil entier, exceptions
+ *  MCP gardées comprises. Serveur sans canal mcp : rien. */
+function McpAccessRow({ p, onSaved }: { p: AdminProfile; onSaved: (next: AdminProfile) => void }) {
+  const run = useAdmin()
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
+  if (!p.mcp) return null
+  const on = p.mcp.enabled
+  const flip = async (next: boolean) => {
+    setBusy(true); setErr('')
+    try { onSaved(await run(() => setUserMcp(p.id, next))) } catch (e) { setErr(errorText(e)) } finally { setBusy(false) }
+  }
+  return (
+    <div className="col" style={{ gap: 6 }}>
+      <label className="row-nw" style={{ gap: 10 }}>
+        <input type="checkbox" role="switch" className="nt-switch" checked={on} disabled={busy} onChange={e => flip(e.target.checked)} />
+        <span className="col" style={{ gap: 2 }}>
+          <span className="strong">{t('MCP disponible')}</span>
+          <span className="tiny muted">
+            {on ? t('Assistants IA permis : chaque réglage des onglets Apps et Réseaux a son réglage MCP.') : t('Éteint : aucun assistant IA ne peut agir pour cette personne.')}
+            {p.mcp.updated_at && ` ${t('Modifié le {date}', { date: fmtDateTime(p.mcp.updated_at) })}`}
+          </span>
+        </span>
+      </label>
+      {err && <Msg kind="err">{err}</Msg>}
+    </div>
   )
 }
 

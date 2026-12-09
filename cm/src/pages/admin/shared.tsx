@@ -1,8 +1,8 @@
 // Pièces communes des pages d'administration : l'accès (superadmin, re-vérification), la navigation entre
-// rubriques, l'en-tête, les pastilles d'état et la bulle « Enregistré ». Toute lecture ou écriture passe par
-// `useAdmin()` : si l'API répond 403 `twofa_session_required` (session ouverte par un appareil de confiance, sans
-// second facteur), la fenêtre de re-vérification commune (components/StepUp.tsx) s'ouvre, puis l'appel est rejoué.
-// Une seule fenêtre à la fois, même si plusieurs appels la demandent.
+// rubriques, l'en-tête, les pastilles d'état, la bulle « Enregistré » et le réglage MCP des lignes du profil. Toute
+// lecture ou écriture passe par `useAdmin()` : si l'API répond 403 `twofa_session_required` (session ouverte par un
+// appareil de confiance, sans second facteur), la fenêtre de re-vérification commune (components/StepUp.tsx) s'ouvre,
+// puis l'appel est rejoué. Une seule fenêtre à la fois, même si plusieurs appels la demandent.
 import { createContext, useContext, useEffect, useState, type CSSProperties, type ReactNode } from 'react'
 import { Link, NavLink } from 'react-router-dom'
 import { ApiError } from '../../api'
@@ -10,6 +10,9 @@ import { useStepUp } from '../../components/StepUp'
 import { Icon, type IconName } from '../../components/ui'
 import { t } from '../../i18n'
 import { APPS } from '../../core/apps.ts'
+import { mcpChoiceOf, mcpLocked, mcpSourceText, type McpFeatureState } from '../../core/mcp-access.ts'
+import type { OverrideChoice } from '../../core/network-admin.ts'
+import { MCP_NOTE_MAX, mcpNoteValue, mcpPickValue } from './users-logic'
 import '../../admin.css'
 
 type Run = <T>(fn: () => Promise<T>) => Promise<T>
@@ -125,4 +128,37 @@ export function useSaveShortcut(fn: () => void, enabled = true) {
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
   }, [fn, enabled])
+}
+
+const MCP_CHOICES: [OverrideChoice, string][] = [['default', 'Par défaut'], ['on', 'Activée'], ['off', 'Désactivée']]
+
+/** Réglage MCP d'une ligne du profil (accès d'app, fonctionnalité, réseau, nature) : choix, état effectif, source et
+ *  note de l'exception. Fermée dans l'app : grisé, l'exception gardée reste visible dans la source. `onPut` n'envoie
+ *  qu'au canal mcp. Sans état reçu du serveur : un tiret. */
+export function McpCell({ s, name, disabled, onPut }: {
+  s: McpFeatureState | null | undefined; name: string; disabled: boolean; onPut: (enabled: boolean | null, note?: string | null) => void
+}) {
+  if (!s) return <td className="muted">—</td>
+  const c = mcpChoiceOf(s)
+  const locked = mcpLocked(s)
+  const [text, vars] = mcpSourceText(s)
+  return (
+    <td>
+      <div className="col" style={{ gap: 6, alignItems: 'flex-start' }}>
+        <div className="adm-seg" role="group" aria-label={t('MCP : {name}', { name })}>
+          {MCP_CHOICES.map(([v, l]) => (
+            <button key={v} type="button" className={v === 'off' ? 'deny' : undefined} aria-pressed={c === v} disabled={disabled || locked}
+                    onClick={() => { const next = mcpPickValue(s, v); if (next !== undefined) onPut(next) }}>{t(l)}</button>
+          ))}
+        </div>
+        <span className={`adm-pf-state${s.on ? ' on' : ''}`}>{t(s.on ? 'Activée' : 'Désactivée')}</span>
+        <span className="adm-pf-src">{t(text, vars)}</span>
+        {c !== 'default' && !locked && (
+          <input key={`${s.override}-${s.note ?? ''}`} type="text" className="input adm-pf-note" maxLength={MCP_NOTE_MAX}
+                 defaultValue={s.note || ''} placeholder={t('Note (facultative)')} aria-label={t('Note MCP pour « {name} »', { name })}
+                 onBlur={e => { const note = mcpNoteValue(s, e.target.value); if (note !== undefined) onPut(s.override, note) }} />
+        )}
+      </div>
+    </td>
+  )
 }

@@ -5,6 +5,8 @@ import type {
   QuotaRule, QuotaUsage, QuotasQuery, UsersFilter, UsersQuery, UsersSort,
 } from '../../api/admin'
 import type { AdminStorageMonth, MediaType } from '../../core/types.ts'
+import { mcpChoiceOf, mcpLocked, type McpDefaultChoice, type McpFeatureState } from '../../core/mcp-access.ts'
+import { overrideValue, type OverrideChoice } from '../../core/network-admin.ts'
 
 /** Choix d'une personne pour une fonctionnalité : suivre le défaut, ou une exception. */
 export type Choice = 'default' | 'on' | 'off'
@@ -124,6 +126,29 @@ export function sourceText(f: Pick<ProfileFeature, 'source' | 'override' | 'on' 
   if (f.source === 'plan') return [f.on ? 'Plan de la personne : comprise' : 'Plan de la personne : non comprise']
   return ['Par défaut : {rule}', { rule: f.auto }]
 }
+
+// ---------- Canal mcp ----------
+export const MCP_NOTE_MAX = 300
+
+/** Valeur à envoyer pour un choix MCP ; undefined : rien à envoyer (même choix, ou fermée dans l'app). */
+export function mcpPickValue(s: McpFeatureState, c: OverrideChoice): boolean | null | undefined {
+  if (mcpLocked(s) || c === mcpChoiceOf(s)) return undefined
+  return overrideValue(c)
+}
+/** Note de l'exception MCP à envoyer (vide : effacée) ; undefined : pas d'exception, fermée dans l'app, ou inchangée. */
+export function mcpNoteValue(s: McpFeatureState, note: string): string | null | undefined {
+  if (s.override == null || mcpLocked(s)) return undefined
+  const next = note.trim()
+  return (s.note || '') === next ? undefined : next || null
+}
+/** Confirmation d'un « MCP par défaut » ouvert ou fermé pour tous ; null : suivre l'app, sans question. */
+export function mcpDefaultConfirm(c: McpDefaultChoice): { message: string; label: string; danger: boolean } | null {
+  if (c === 'on') return { message: 'Ouvrir « {name} » au MCP pour tout le monde ? Les exceptions MCP restent ; une fonctionnalité fermée dans l’app reste fermée.', label: 'Ouvrir pour tous', danger: false }
+  if (c === 'off') return { message: 'Fermer « {name} » au MCP pour tout le monde ? Les exceptions MCP restent.', label: 'Fermer pour tous', danger: true }
+  return null
+}
+/** Note de l'interrupteur global telle qu'envoyée : vide = effacée. */
+export const mcpGlobalNote = (draft: string): string | null => draft.trim().slice(0, MCP_NOTE_MAX) || null
 
 // ---------- Quotas ----------
 export type QuotaTone = 'ok' | 'warn' | 'danger' | 'muted'

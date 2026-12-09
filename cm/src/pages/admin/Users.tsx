@@ -1,14 +1,14 @@
 // Administration → Utilisateurs (/admin/utilisateurs) : les fonctionnalités de la plateforme (réglage global : règle
-// automatique, activée ou désactivée pour tous) et les personnes de CM (un compte Chapote, une adhésion par app : un
-// compte chapote.fr seul n'y est pas). Recherche, filtres et tri sont dans l'adresse : le retour du profil
-// (/admin/utilisateurs/<id>, UserProfile.tsx) les retrouve. Les réseaux (fonctionnalités platform_*) ont leur carte :
+// automatique, activée ou désactivée pour tous ; « MCP par défaut » : suit l'app, ouvert ou fermé pour tous) et les
+// personnes de CM (un compte Chapote, une adhésion par app : un compte chapote.fr seul n'y est pas). Recherche, filtres
+// et tri sont dans l'adresse : le retour du profil (/admin/utilisateurs/<id>, UserProfile.tsx) les retrouve. Les réseaux (fonctionnalités platform_*) ont leur carte :
 // ouverts ou fermés pour tous, exceptions par personne dans son profil. Onglets : liste d'attente (/admin/utilisateurs/attente,
 // BetaAdmin.tsx) et quotas des comptes (/admin/quotas, Quotas.tsx). Le registre des fonctionnalités vient de l'API.
-// API : GET/PUT /api/cm/admin/features, GET /api/cm/admin/users (api/src/routers/cm_admin.py).
+// API : GET/PUT /api/cm/admin/features[?channel=mcp], GET /api/cm/admin/users (api/src/routers/cm_admin.py).
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import {
-  getAdminUsers, setFeatureDefault,
+  getAdminFeatures, getAdminUsers, setFeatureDefault, setFeatureMcpDefault,
   type AdminFeature, type AdminUser, type AdminUsers, type AppKey, type UsersFilter, type UsersSort,
 } from '../../api/admin'
 import { confirmDialog } from '../../components/confirm'
@@ -17,10 +17,11 @@ import { fmtAgo, fmtDateTime } from '../../format'
 import { getLang, t } from '../../i18n'
 import BetaAdmin from '../BetaAdmin'
 import { isPlatformFeatureKey } from '../../core/networks.ts'
+import { mcpDefaultChoice, mcpDefaultValue, type McpDefaultChoice } from '../../core/mcp-access.ts'
 import { AdminHead, Pill, errorText, useAdmin } from './shared'
 import {
   APPS, APP_CHIP, APP_LABEL, APP_SHORT, ROLE_LABEL, STATUS_LABEL, STATUS_TONE, appsOf, enabledOf, featureDescription,
-  featureLabel, globalChoiceOf, parseUsersQuery, roleOf, statusOf, usersQueryString, type GlobalChoice,
+  featureLabel, globalChoiceOf, mcpDefaultConfirm, parseUsersQuery, roleOf, statusOf, usersQueryString, type GlobalChoice,
 } from './users-logic'
 
 type Tab = 'people' | 'waitlist' | 'quotas'
@@ -60,6 +61,7 @@ function People() {
   const [data, setData] = useState<AdminUsers | null>(null)
   const [err, setErr] = useState('')
   const [more, setMore] = useState(false)
+  const [mcpDefaults, setMcpDefaults] = useState<McpDefaults | null>(null)
 
   const go = (next: Partial<typeof qy>) => setSp(usersQueryString({ ...qy, ...next }), { replace: true })
   useEffect(() => {
@@ -74,6 +76,11 @@ function People() {
       .catch(e => { if (alive) setErr(errorText(e)) })
     return () => { alive = false }
   }, [qy, run])
+  useEffect(() => {
+    let alive = true
+    run(getAdminFeatures).then(d => { if (alive) setMcpDefaults(d.mcp_default ?? null) }).catch(e => { if (alive) setErr(errorText(e)) })
+    return () => { alive = false }
+  }, [run])
 
   const loadMore = async () => {
     if (!data) return
@@ -87,6 +94,8 @@ function People() {
 
   const features = data?.features || []
   const putFeature = (f: AdminFeature) => setData(d => d && { ...d, features: d.features.map(x => x.key === f.key ? f : x) })
+  const putMcp = (key: string, value: boolean | null) => setMcpDefaults(m => m && { ...m, [key]: value })
+  const mcp = { defaults: mcpDefaults, onChange: putMcp }
 
   return (
     <>
@@ -137,19 +146,24 @@ function People() {
         </section>
       )}
       {data && features.some(f => isPlatformFeatureKey(f.key)) && (
-        <Features networks features={features.filter(f => isPlatformFeatureKey(f.key))} onChange={putFeature} onReload={reload} />
+        <Features networks features={features.filter(f => isPlatformFeatureKey(f.key))} mcp={mcp} onChange={putFeature} onReload={reload} />
       )}
       {data && features.some(f => !isPlatformFeatureKey(f.key)) && (
-        <Features features={features.filter(f => !isPlatformFeatureKey(f.key))} onChange={putFeature} onReload={reload} />
+        <Features features={features.filter(f => !isPlatformFeatureKey(f.key))} mcp={mcp} onChange={putFeature} onReload={reload} />
       )}
     </>
   )
 }
 
+/** « MCP par défaut » de chaque clé (null ou absente : suit l'app) ; `defaults` null : serveur sans canal mcp. */
+type McpDefaults = Record<string, boolean | null>
+const MCP_DEFAULT_OPTIONS: [McpDefaultChoice, string][] = [['app', 'Suit l’app'], ['on', 'Ouvert pour tous'], ['off', 'Fermé pour tous']]
+
 /** Réglage global de chaque fonctionnalité ; les briques de Chain se règlent dans leur rubrique. `networks` : la carte
  *  des réseaux (un réseau désactivé pour tous n'est plus proposé à la connexion, ses comptes connectés ne publient plus). */
-function Features({ features, onChange, onReload, networks = false }: {
-  features: AdminFeature[]; onChange: (f: AdminFeature) => void; onReload: () => void; networks?: boolean
+function Features({ features, mcp, onChange, onReload, networks = false }: {
+  features: AdminFeature[]; mcp: { defaults: McpDefaults | null; onChange: (key: string, value: boolean | null) => void }
+  onChange: (f: AdminFeature) => void; onReload: () => void; networks?: boolean
 }) {
   const run = useAdmin()
   const [busy, setBusy] = useState<string | null>(null)
@@ -168,11 +182,24 @@ function Features({ features, onChange, onReload, networks = false }: {
     try { onChange(await run(() => setFeatureDefault(f.key, enabledOf(c)))); onReload() }
     catch (e) { setErr(errorText(e)) } finally { setBusy(null) }
   }
+  const pickMcp = async (f: AdminFeature, c: McpDefaultChoice) => {
+    if (!mcp.defaults || c === mcpDefaultChoice(mcp.defaults[f.key])) return
+    const ask = mcpDefaultConfirm(c)
+    if (ask && !await confirmDialog({
+      message: t(ask.message, { name: featureLabel(f, getLang()) }), confirmLabel: t(ask.label), cancelLabel: t('Annuler'), danger: ask.danger,
+    })) return
+    setBusy(f.key); setErr('')
+    try { mcp.onChange(f.key, (await run(() => setFeatureMcpDefault(f.key, mcpDefaultValue(c)))).default) }
+    catch (e) { setErr(errorText(e)) } finally { setBusy(null) }
+  }
   return (
     <section className="card card-flush" aria-labelledby={head}>
       <h2 id={head} className="adm-cat-head">{networks ? t('Réseaux') : t('Fonctionnalités')}<span className="adm-count">{features.length}</span></h2>
       {err && <div style={{ padding: '0 16px 8px' }}><Msg kind="err">{err}</Msg></div>}
-      {features.map(f => <FeatureRow key={f.key} f={f} onPick={c => { if (!busy) pick(f, c) }} />)}
+      {features.map(f => (
+        <FeatureRow key={f.key} f={f} mcp={mcp.defaults ? mcp.defaults[f.key] ?? null : undefined}
+                    onPick={c => { if (!busy) pick(f, c) }} onMcp={c => { if (!busy) pickMcp(f, c) }} />
+      ))}
       {networks ? (
         <p className="adm-notif small muted" style={{ margin: 0 }}>{t('Désactivé pour tous : le réseau n’est plus proposé à la connexion ; ses comptes déjà connectés restent visibles avec leurs statistiques, sans publication. Exception par personne : dans son profil.')}</p>
       ) : <div className="adm-notif">
@@ -183,7 +210,10 @@ function Features({ features, onChange, onReload, networks = false }: {
   )
 }
 
-function FeatureRow({ f, onPick }: { f: AdminFeature; onPick: (c: GlobalChoice) => void }) {
+/** `mcp` : son « MCP par défaut » ; undefined : serveur sans canal mcp, rien à régler. */
+function FeatureRow({ f, mcp, onPick, onMcp }: {
+  f: AdminFeature; mcp: boolean | null | undefined; onPick: (c: GlobalChoice) => void; onMcp: (c: McpDefaultChoice) => void
+}) {
   const name = featureLabel(f, getLang())
   return (
     <div className={`adm-notif${f.default != null ? ' modified' : ''}`}>
@@ -203,6 +233,13 @@ function FeatureRow({ f, onPick }: { f: AdminFeature; onPick: (c: GlobalChoice) 
       <div className="adm-notif-pick">
         <Seg label={t('Réglage de « {name} »', { name })} value={globalChoiceOf(f)} onChange={onPick}
              options={[['auto', t('Auto')], ['on', t('Activé pour tous')], ['off', t('Désactivé pour tous')]]} />
+        {mcp !== undefined && (
+          <span className="row" style={{ gap: 8 }}>
+            <span className="tiny muted">{t('MCP par défaut')}</span>
+            <Seg label={t('MCP par défaut de « {name} »', { name })} value={mcpDefaultChoice(mcp)} onChange={onMcp}
+                 options={MCP_DEFAULT_OPTIONS.map(([v, l]) => [v, t(l)])} />
+          </span>
+        )}
       </div>
     </div>
   )

@@ -1,10 +1,11 @@
 // Administration → profil d'une personne, onglet « Réseaux et natures » : tableau des accès (Défaut / Activé /
 // Désactivé, exception de la fonctionnalité platform_<réseau>, avec les natures que chaque réseau accepte) et tableau
 // des natures (fonctionnalités kind_*, réglées pour la personne et valables sur chaque réseau qui les accepte). Les
-// natures viennent du profil : elles restent réglables quand la liste des réseaux ne se charge pas.
-// API : GET /api/cm/admin/users/{id}/platforms, PUT …/features/{key} (api/src/routers/cm_admin.py).
+// natures viennent du profil : elles restent réglables quand la liste des réseaux ne se charge pas. « MCP disponible »
+// allumé : une colonne MCP de plus dans chaque tableau, réglée à part (McpCell).
+// API : GET /api/cm/admin/users/{id}/platforms, PUT …/features/{key}[?channel=mcp] (api/src/routers/cm_admin.py).
 import { useState, type ReactNode } from 'react'
-import { setUserFeature, type ProfileApp, type ProfileFeature } from '../../api/admin'
+import { setUserFeature, setUserMcpFeature, type ProfileApp, type ProfileFeature } from '../../api/admin'
 import { KIND_LABEL } from '../../compose-kinds'
 import { PlatformLogo } from '../../components/PlatformLogo'
 import { TwitchLogo } from '../../components/TwitchLogo'
@@ -17,16 +18,17 @@ import {
 } from '../../core/network-admin.ts'
 import { platformFeatureKey } from '../../core/networks.ts'
 import type { PostKind } from '../../api'
-import { errorText, useAdmin } from './shared'
+import { McpCell, errorText, useAdmin } from './shared'
 import { featureLabel } from './users-logic'
 
 const kindLabel = (k: string) => t(KIND_LABEL[k as PostKind] || k)
 const ACCESS_CHOICES: [OverrideChoice, string][] = [['default', 'Défaut'], ['on', 'Activé'], ['off', 'Désactivé']]
 const KIND_CHOICES: [OverrideChoice, string][] = [['on', 'Activée'], ['default', 'Par défaut'], ['off', 'Désactivée']]
 
-/** `fallback` : chargement des réseaux, ou leur erreur avec « Réessayer » (au-dessus de la dernière liste reçue). */
-export function UserNetworks({ userId, apps, networks, fallback, onChanged }: {
-  userId: number; apps: ProfileApp[]; networks: AdminNetwork[] | null; fallback: ReactNode; onChanged: () => Promise<void>
+/** `fallback` : chargement des réseaux, ou leur erreur avec « Réessayer » (au-dessus de la dernière liste reçue) ;
+ *  `mcp` : « MCP disponible » allumé pour la personne. */
+export function UserNetworks({ userId, apps, networks, mcp, fallback, onChanged }: {
+  userId: number; apps: ProfileApp[]; networks: AdminNetwork[] | null; mcp: boolean; fallback: ReactNode; onChanged: () => Promise<void>
 }) {
   return (
     <div className="adm-pf-duo">
@@ -41,16 +43,17 @@ export function UserNetworks({ userId, apps, networks, fallback, onChanged }: {
             <table className="adm-pf-table">
               <thead>
                 <tr>
-                  <th scope="col">{t('Réseau')}</th><th scope="col">{t('Réglage')}</th><th scope="col">{t('Effectif')}</th>
-                  <th scope="col">{t('Source')}</th><th scope="col">{t('Natures acceptées')}</th>
+                  <th scope="col">{t('Réseau')}</th><th scope="col">{mcp ? t('App (web + mobile)') : t('Réglage')}</th>
+                  <th scope="col">{t('Effectif')}</th><th scope="col">{t('Source')}</th><th scope="col">{t('Natures acceptées')}</th>
+                  {mcp && <th scope="col">{t('MCP')}</th>}
                 </tr>
               </thead>
-              <tbody>{networks.map(n => <NetworkRow key={n.platform} userId={userId} n={n} onChanged={onChanged} />)}</tbody>
+              <tbody>{networks.map(n => <NetworkRow key={n.platform} userId={userId} n={n} mcp={mcp} onChanged={onChanged} />)}</tbody>
             </table>
           </div>
         )}
       </section>
-      <KindsTable userId={userId} apps={apps} networks={networks} onChanged={onChanged} />
+      <KindsTable userId={userId} apps={apps} networks={networks} mcp={mcp} onChanged={onChanged} />
     </div>
   )
 }
@@ -60,21 +63,24 @@ export function NetworkLogo({ platform }: { platform: string }) {
   return isPlatform(platform) ? <PlatformLogo platform={platform} size={20} /> : null
 }
 
-/** Met à jour une fonctionnalité de la personne, puis recharge ; erreur gardée pour la ligne. */
+/** Met à jour une fonctionnalité de la personne, au canal de l'app (`put`) ou au canal mcp (`putMcp`), puis
+ *  recharge ; erreur gardée pour la ligne. */
 function useFeaturePut(userId: number, onChanged: () => Promise<void>) {
   const run = useAdmin()
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
-  const put = async (key: string, enabled: boolean | null) => {
+  const save = async (write: () => Promise<unknown>) => {
     setBusy(true); setErr('')
-    try { await run(() => setUserFeature(userId, key, enabled)); await onChanged() }
+    try { await run(write); await onChanged() }
     catch (e) { setErr(errorText(e)) } finally { setBusy(false) }
   }
-  return { busy, err, put }
+  const put = (key: string, enabled: boolean | null) => save(() => setUserFeature(userId, key, enabled))
+  const putMcp = (key: string, enabled: boolean | null, note?: string | null) => save(() => setUserMcpFeature(userId, key, enabled, note))
+  return { busy, err, put, putMcp }
 }
 
-function NetworkRow({ userId, n, onChanged }: { userId: number; n: AdminNetwork; onChanged: () => Promise<void> }) {
-  const { busy, err, put } = useFeaturePut(userId, onChanged)
+function NetworkRow({ userId, n, mcp, onChanged }: { userId: number; n: AdminNetwork; mcp: boolean; onChanged: () => Promise<void> }) {
+  const { busy, err, put, putMcp } = useFeaturePut(userId, onChanged)
   const choice = overrideChoice(n.access.user_override)
   const open = n.access.effective
   return (
@@ -98,15 +104,16 @@ function NetworkRow({ userId, n, onChanged }: { userId: number; n: AdminNetwork;
             </span>
           )) : <span className="tiny muted">{t('Réseau fermé : ses natures et ses quotas ne servent pas tant qu’il reste fermé.')}</span>}
         </td>
+        {mcp && <McpCell s={n.mcp} name={n.label} disabled={busy} onPut={(v, note) => putMcp(platformFeatureKey(n.platform), v, note)} />}
       </tr>
-      {err && <tr><td colSpan={5}><Msg kind="err">{err}</Msg></td></tr>}
+      {err && <tr><td colSpan={mcp ? 6 : 5}><Msg kind="err">{err}</Msg></td></tr>}
     </>
   )
 }
 
 /** Natures réglables pour la personne, tous réseaux, et la vidéo, toujours permise. */
-function KindsTable({ userId, apps, networks, onChanged }: {
-  userId: number; apps: ProfileApp[]; networks: AdminNetwork[] | null; onChanged: () => Promise<void>
+function KindsTable({ userId, apps, networks, mcp, onChanged }: {
+  userId: number; apps: ProfileApp[]; networks: AdminNetwork[] | null; mcp: boolean; onChanged: () => Promise<void>
 }) {
   return (
     <section className="card card-flush adm-pf-box" aria-labelledby="pf-net-kinds">
@@ -117,14 +124,18 @@ function KindsTable({ userId, apps, networks, onChanged }: {
       <div className="adm-pf-scroll">
         <table className="adm-pf-table">
           <thead>
-            <tr><th scope="col">{t('Nature')}</th><th scope="col">{t('Réglage')}</th><th scope="col">{t('Effectif')}</th><th scope="col">{t('Valable sur')}</th></tr>
+            <tr>
+              <th scope="col">{t('Nature')}</th><th scope="col">{mcp ? t('App (web + mobile)') : t('Réglage')}</th>
+              <th scope="col">{t('Effectif')}</th><th scope="col">{t('Valable sur')}</th>{mcp && <th scope="col">{t('MCP')}</th>}
+            </tr>
           </thead>
           <tbody>
             <tr>
               <th scope="row">{t('Vidéo')}</th><td className="muted">{t('Toujours permise')}</td>
               <td><span className="adm-pf-state on">{t('Activée')}</span></td><td className="adm-pf-src">—</td>
+              {mcp && <td className="muted">{t('Toujours permise')}</td>}
             </tr>
-            {kindFeatures(apps).map(f => <KindRow key={f.key} userId={userId} f={f} networks={networks} onChanged={onChanged} />)}
+            {kindFeatures(apps).map(f => <KindRow key={f.key} userId={userId} f={f} networks={networks} mcp={mcp} onChanged={onChanged} />)}
           </tbody>
         </table>
       </div>
@@ -132,10 +143,10 @@ function KindsTable({ userId, apps, networks, onChanged }: {
   )
 }
 
-function KindRow({ userId, f, networks, onChanged }: {
-  userId: number; f: ProfileFeature; networks: AdminNetwork[] | null; onChanged: () => Promise<void>
+function KindRow({ userId, f, networks, mcp, onChanged }: {
+  userId: number; f: ProfileFeature; networks: AdminNetwork[] | null; mcp: boolean; onChanged: () => Promise<void>
 }) {
-  const { busy, err, put } = useFeaturePut(userId, onChanged)
+  const { busy, err, put, putMcp } = useFeaturePut(userId, onChanged)
   const name = featureLabel(f, getLang())
   const c = overrideChoice(f.override)
   const scope = networks && kindNetworkLabels(networks, f.key)
@@ -153,8 +164,9 @@ function KindRow({ userId, f, networks, onChanged }: {
         </td>
         <td><span className={`adm-pf-state${f.on ? ' on' : ''}`}>{t(f.on ? 'Activée' : 'Désactivée')}</span></td>
         <td className="adm-pf-src">{!scope ? '—' : scope.length ? scope.join(', ') : t('Aucun réseau ne l’accepte')}</td>
+        {mcp && <McpCell s={f.mcp} name={name} disabled={busy} onPut={(v, note) => putMcp(f.key, v, note)} />}
       </tr>
-      {err && <tr><td colSpan={4}><Msg kind="err">{err}</Msg></td></tr>}
+      {err && <tr><td colSpan={mcp ? 5 : 4}><Msg kind="err">{err}</Msg></td></tr>}
     </>
   )
 }

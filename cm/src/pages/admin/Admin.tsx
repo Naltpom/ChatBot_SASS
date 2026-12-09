@@ -5,18 +5,24 @@
 // quotas des comptes connectés (/admin/quotas, onglet des utilisateurs : pas de rubrique à elle), carnet des
 // user stories (/admin/user-stories), fonctionnalités par plateforme (/admin/fonctionnalites), feuille de route des
 // réseaux de la page publique /vision (/admin/vision), briques et plans de Chain Maker (/admin/chain). L'accès est vérifié par l'API (second facteur exigé, re-vérification : ./shared.tsx).
+// Au-dessus des tuiles, l'interrupteur global du MCP (mode urgence, coupé par défaut) : GET/PUT /api/cm/admin/mcp.
 // Le plan de lancement (/promo) n'est pas de l'administration : il n'est pas ici.
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
 import { Link, Outlet, useLocation } from 'react-router-dom'
 import { PLATFORM_LABEL, type Platform } from '../../api'
-import { getAdminDashboard, type AdminDashboard, type StoryStatus } from '../../api/admin'
+import { getAdminDashboard, getAdminMcp, setAdminMcp, type AdminDashboard, type StoryStatus } from '../../api/admin'
+import { confirmDialog } from '../../components/confirm'
 import { Icon, Msg, Skeleton } from '../../components/ui'
+import { fmtDateTime } from '../../format'
 import { locale, t } from '../../i18n'
 import { useSession } from '../../session'
 import { AdminGate, AdminHead, AdminTabs, Pill, SECTIONS, SectionIcon, errorText, toneColor, useAdmin } from './shared'
 import { STORY_STATUSES, STORY_STATUS_LABEL, STORY_STATUS_TONE } from './stories-meta'
 import { ACCES_META, AUDIT_TIKTOK, compteEtats } from '../../core/fonctionnalites.ts'
 import { APPS } from '../../core/apps.ts'
+import type { McpGlobal } from '../../core/mcp-access.ts'
+import { MCP_NOTE_MAX, mcpGlobalNote } from './users-logic'
+import '../settings/notifications.css'
 
 /** Sous-onglets d'une rubrique (pas des éditeurs) : les onglets des rubriques restent au-dessus. */
 const TAB_PAGES = ['/admin/utilisateurs/attente', '/admin/chain/plans']
@@ -79,6 +85,56 @@ function StoriesBar({ c }: { c: Record<StoryStatus, number> }) {
   )
 }
 
+/** Interrupteur global du MCP : coupé, aucun assistant IA n'agit sur cm, pour personne ; jetons et connexions gardés.
+ *  Chaque envoi porte la note du champ (vide : effacée). Refus du serveur (409) : son message tel quel. */
+function McpGlobalCard() {
+  const run = useAdmin()
+  const [g, setG] = useState<McpGlobal | null>(null)
+  const [note, setNote] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
+  useEffect(() => {
+    let alive = true
+    run(getAdminMcp).then(d => { if (alive) { setG(d); setNote(d.note || '') } }).catch(e => { if (alive) setErr(errorText(e)) })
+    return () => { alive = false }
+  }, [run])
+  if (!g) return err ? <Msg kind="err">{err}</Msg> : null
+  const save = async (enabled: boolean) => {
+    if (g.enabled && !enabled && !await confirmDialog({
+      message: t('Couper le MCP pour tout le monde ? Aucun assistant IA ne pourra plus agir sur cm ; les connexions sont gardées et refonctionnent dès qu’il est rallumé.'),
+      confirmLabel: t('Couper'), cancelLabel: t('Garder'), danger: true,
+    })) return
+    setBusy(true); setErr('')
+    try { const d = await run(() => setAdminMcp(enabled, mcpGlobalNote(note))); setG(d); setNote(d.note || '') }
+    catch (e) { setErr(errorText(e)) } finally { setBusy(false) }
+  }
+  const dirty = mcpGlobalNote(note) !== (g.note || null)
+  return (
+    <section className="card col" style={{ gap: 10 }} aria-labelledby="mcp-global-head">
+      <div className="row" style={{ justifyContent: 'space-between', gap: 8 }}>
+        <span className="row-nw" style={{ gap: 8 }}>
+          <h2 id="mcp-global-head">{t('MCP de Chapote CM')}</h2>
+          {g.enabled ? <Pill tone="ok" dot>{t('Allumé')}</Pill> : <Pill tone="warn" dot>{t('Coupé')}</Pill>}
+        </span>
+        <input type="checkbox" role="switch" className="nt-switch" checked={g.enabled} disabled={busy}
+               aria-label={t('MCP allumé pour tout le monde')} onChange={e => save(e.target.checked)} />
+      </div>
+      <p className="small muted" style={{ margin: 0 }}>
+        {t('Interrupteur d’urgence. Coupé : aucun assistant IA ne peut agir sur cm, pour personne ; jetons et connexions sont gardés.')}
+      </p>
+      <label className="col" style={{ gap: 4 }}>
+        <span className="small">{t('Note (raison, facultative)')}</span>
+        <input type="text" className="input" maxLength={MCP_NOTE_MAX} value={note} disabled={busy} onChange={e => setNote(e.target.value)} />
+      </label>
+      <span className="row" style={{ gap: 8 }}>
+        {dirty && <button type="button" className="btn btn-sm" disabled={busy} onClick={() => save(g.enabled)}>{t('Enregistrer la note')}</button>}
+        {g.updated_at && <span className="tiny muted">{t('Modifié le {date}', { date: fmtDateTime(g.updated_at) })}</span>}
+      </span>
+      {err && <Msg kind="err">{err}</Msg>}
+    </section>
+  )
+}
+
 export function AdminHome() {
   const run = useAdmin()
   const [d, setD] = useState<AdminDashboard | null>(null)
@@ -95,6 +151,7 @@ export function AdminHome() {
           <Link to="/admin/user-stories/nouvelle" className="btn btn-sm btn-primary"><Icon name="plus" size={16} />{t('User story')}</Link>
         </div>
       }>{t('Réglages de la plateforme : ils valent pour tous les utilisateurs de Chapote CM.')}</AdminHead>
+      <McpGlobalCard />
       {err && <Msg kind="err">{err}</Msg>}
       {!d && !err && <div className="adm-tiles"><Skeleton h={168} n={5} /></div>}
       {d && n && c && (
