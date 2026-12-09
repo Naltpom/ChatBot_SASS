@@ -15,7 +15,8 @@
   commentaire d'une plateforme est comparé aux comptes de cette plateforme, par author_id et pseudo en minuscules).
 - Porte : fonctionnalité « flags » du propriétaire du tiroir (Administration → Utilisateurs, services/cm_features.py :
   exception de la personne, réglage global, sinon équipe Chapote). Toujours le propriétaire du tiroir, jamais la
-  personne du jeton de service.
+  personne du jeton de service, et toujours au canal app : un appel du MCP utilisateur suit la personne qui appelle,
+  jamais les réglages MCP du propriétaire.
 """
 import logging
 import re
@@ -230,10 +231,10 @@ async def drawer_owner(db: AsyncSession, drawer: tuple) -> Optional[User]:
 
 
 async def user_open(db: AsyncSession, user: Optional[User]) -> bool:
-    """Porte pour une personne propriétaire d'un tiroir : fonctionnalité « flags » (services/cm_features.py :
-    exception de la personne, réglage global de l'administration, sinon équipe Chapote)."""
+    """Porte pour une personne propriétaire d'un tiroir : fonctionnalité « flags » au canal app
+    (services/cm_features.py : exception de la personne, réglage global de l'administration, sinon équipe Chapote)."""
     from src.services import cm_features
-    return await cm_features.has(db, user, "flags")
+    return await cm_features.has(db, user, "flags", channel=cm_features.APP)
 
 
 async def drawer_open(db: AsyncSession, drawer: tuple, cache: Optional[dict] = None) -> bool:

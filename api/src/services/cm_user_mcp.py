@@ -60,6 +60,7 @@ TOOL_MODULES: tuple[str, ...] = (
     "src.services.cm_user_mcp_read_content",
     "src.services.cm_user_mcp_read_community",
     "src.services.cm_user_mcp_content",
+    "src.services.cm_user_mcp_community",
 )
 
 Level = Literal["read", "write"]

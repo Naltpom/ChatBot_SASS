@@ -238,7 +238,51 @@ due) voit le canal app et aucune personne pontée.
 
 ### Outils Community
 
-À compléter.
+Écritures Community (`community:write`). Code : `api/src/services/cm_user_mcp_community.py`.
+
+Chaque outil appelle la route de l'app par le pont, au nom de la personne et comme sa session : mêmes contrôles, mêmes
+erreurs, même effet que le bouton de l'app. L'appel ponté ne porte ni cookie ni jeton de service, donc :
+
+- les étiquettes posées, retirées ou confirmées le sont comme par une personne (source `human`, pose confirmée ; un
+  retrait laisse une pierre tombale qu'une routine ne repose pas) ;
+- la garde `reply_mode` « never » des routines ne s'applique pas : la personne peut répondre, comme dans l'app ; le
+  journal MCP trace l'action ;
+- « Lu », réponse et masquage changent le statut du commentaire (pas de « Traité MCP », réservé au jeton de service).
+
+Étiquettes : la porte du tiroir reste celle de son **propriétaire, au canal app** (`cm_flags.user_open`) ; les quatre
+outils d'étiquettes exigent en plus `flags` ouverte au canal mcp pour la **personne qui appelle**, sinon refus
+`feature_off` (« Les étiquettes ne sont pas ouvertes aux assistants IA pour votre compte. »). Un propriétaire qui ferme
+les étiquettes à ses propres assistants ne les ferme pas à ses invités.
+
+Tiroir déduit de l'objet : commentaire et règle existante, premier tiroir où la route les trouve (un 404 précède toute
+écriture) ; compte (`account`), son tiroir dans `GET /accounts` ; nouvelle règle, le tiroir de son premier compte, sinon
+de son premier groupe (`GET /groups` de chaque tiroir), sinon le mien ; des comptes ou groupes d'un autre tiroir sont
+refusés par la route, comme dans l'app.
+
+| Outil | Paramètres | Rend | Route | Annotations |
+|---|---|---|---|---|
+| `community_reply` | `comment_id`, `text` (≤ 2200) | le commentaire | `POST /comments/{id}/reply?org_id=` | monde ouvert |
+| `community_private_reply` | `comment_id`, `text` | le commentaire | `POST /comments/{id}/private-reply?org_id=` | monde ouvert |
+| `community_hide` | `comment_id` | le commentaire | `POST /comments/{id}/hide?org_id=` | destructif, monde ouvert |
+| `community_reopen` | `comment_id` | le commentaire | `POST /comments/{id}/reopen?org_id=` (« Remettre à traiter » ; masqué : démasqué sur la plateforme) | monde ouvert |
+| `community_ignore` | `comment_id` | le commentaire | `POST /comments/{id}/ignore?org_id=` (« Lu ») | idempotent |
+| `community_mark_contacted` | `comment_id` | le commentaire | `POST /comments/{id}/contacted?org_id=` | idempotent |
+| `community_mark_read` | `comment_ids` (1-500) | `count` | `POST /inbox/comments/read?scope=all {ids}` | idempotent |
+| `community_sync` | `account` | `comments`, `notices`, `errors` (tous les tiroirs sans `account`) | `POST /inbox/sync?org_id=` par tiroir | monde ouvert |
+| `community_set_flags` | `comment_id`, `flags [{key, value}]`, `none`, `replace` | le commentaire | `POST /inbox/comments/{id}/flags` | idempotent |
+| `community_remove_flag` | `comment_id`, `key` | le commentaire | `DELETE /inbox/comments/{id}/flags/{key}` | idempotent |
+| `community_confirm_flag` | `comment_id`, `key` | le commentaire | `POST /inbox/comments/{id}/flags/{key}/confirm` | idempotent |
+| `community_flags_batch` | `items [{comment_id, flags, none}]` (1-200) | `results [{comment_id, ok, error, flags}]` | `POST /inbox/comments/flags/batch` | idempotent |
+| `community_create_keyword_rule` | `messages`, `words`, `flags`, `match` (word\|exact), `per_post`, `public_replies`, `public_replies_new`, `accounts` (`instagram:id`), `groups`, `auto` | la règle, `owner`, `mine` | `POST /inbox/keyword-rules?org_id=` | |
+| `community_update_keyword_rule` | `rule_id` et les champs à changer | la règle, `owner`, `mine` | `PATCH /inbox/keyword-rules/{id}?org_id=` | idempotent |
+| `community_delete_keyword_rule` | `rule_id` | `ok` | `DELETE /inbox/keyword-rules/{id}?org_id=` | destructif |
+| `community_send_message` | `account` (`instagram:id` ou `facebook:id`), `conversation_id`, `recipient_id` (`with_id`), `text` (≤ 1000) | `ok`, `message_id` | `POST /inbox/conversations/{id}/send` | monde ouvert |
+| `community_send_dm` | `account` (`instagram:id`), `recipient_id` (`author_id`), `text` | `message_id` | `POST /inbox/dm/send` (fenêtre de 24 h) | monde ouvert |
+| `community_comment_media` | `account` (`instagram:id`), `media_id`, `text`, `pin` | `id`, `pinned` | `POST /inbox/media/comment` | monde ouvert |
+| `community_messages_seen` | `account` | `ok` | `POST /inbox/messages/seen?account_id=` | idempotent |
+
+Toutes les routes sont sous `/api/cm/`. Messages privés : texte seulement (pas de pièce jointe). Objet du journal :
+`comment:<id>`, `keyword_rule:<id>`, `account:<plateforme:id>`.
 
 ## Connexions IA (API de la personne)
 
