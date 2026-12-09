@@ -30,3 +30,4 @@ Il n'est jamais actif en production (404).
 - `seed_billing_catalog.py` : catalogue de facturation (voir docs/BILLING_IMPLEMENTATION_SPEC.md).
 - `create_cm_assistant.py`, `cm_assistant/` : assistant de cm.
 - `music_card_fingerprints.py` : empreintes des cartes de music.
+- `cm_media_to_s3.py` : migration des médias des publications de cm vers le bucket S3 (voir docs/STOCKAGE_MEDIAS.md).

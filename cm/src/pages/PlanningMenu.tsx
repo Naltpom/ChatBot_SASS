@@ -77,7 +77,7 @@ export function usePlanningMenu({ onOpen, onChanged }: { onOpen: (g: Group_) => 
     const cur = opened
     if (!cur || busy) return
     const a = actionsOf(cur.g).find(x => x.id === id)
-    if (!a) return
+    if (!a || a.disabled) return
     if (a.id === 'open') { shut(true); onOpen(cur.g); return }
     const subject = subjectFromItems(cur.g.items, cur.g.key)
     setBusy(a.id)
@@ -104,6 +104,8 @@ export function usePlanningMenu({ onOpen, onChanged }: { onOpen: (g: Group_) => 
       onChanged()
       return
     }
+    // Grisée à la relecture (média retiré entre-temps) : son motif, rien n'est envoyé.
+    if (next.disabled) { setNotice({ kind: 'err', text: t(next.disabled) }); onChanged(); return }
     const c = confirmationOf(next, fresh, t)
     if (c && !await confirmDialog(c)) return
     setNotice({ kind: 'info', text: t('Un instant…') })

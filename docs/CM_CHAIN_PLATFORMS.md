@@ -265,9 +265,9 @@ Code : `api/src/services/bricks/content_publish_url.py`, aiguillé par `content.
   partage) est refusée : `url_refused:content_type`.
 - Premier passage, avant toute création : adresse jugée sans réseau (`safe_fetch.check_download_url`), puis la
   publication de l'étape retrouvée par sa référence (en réception : suivie ; déjà programmée : reprise comme une étape
-  rejouée), puis compte, cible, heure et `cm_post_ready.plan` de la nature du bloc : Drive absent
-  (`storage_required`) ou nature refusée par l'adaptateur (story d'un compte en mode routine) arrêtent l'étape avant
-  tout téléchargement.
+  rejouée), puis compte, cible, heure et `cm_post_ready.plan` de la nature du bloc : stockage Chapote plein (message du
+  service) ou nature refusée par l'adaptateur (story d'un compte en mode routine) arrêtent l'étape avant tout
+  téléchargement.
 - Puis publication en réception (`RECEIVING`, cibles en brouillon, `archive_state` `pending` pour une vidéo), ligne
   `cm_post_downloads` et départ du téléchargement en tâche de fond ; l'étape rend `waiting` (`until` dans 60 s,
   `post.id`, `post.ref`) avec `again` = `{post_id, started_at}`. Envois en cours au plafond de l'espace
@@ -312,7 +312,7 @@ Code : `api/src/services/bricks/content_publish_url.py`, aiguillé par `content.
 | compte retiré du tiroir ou du groupe, ou en lecture seule | `skipped` | `access_removed` |
 | aucun créneau libre (`next_slot`) | `skipped` | `no_free_slot` |
 | limite de publications du tiroir par 24 h (`CM_DAILY_POSTS`, HTTP 429) | `skipped` | `quota` |
-| tiroir sans Drive (`CM_STORAGE_REQUIRED`) | `failed` | `storage_required` |
+| stockage Chapote plein ou plafond global atteint (HTTP 409 `storage_full`, 507 `storage_unavailable`) | `failed` | message du service |
 | option hors d'`unattended_options` (définition en base avec `tiktok_mode` = `direct`) : rien n'est envoyé | `failed` | `options_refused` |
 | cible active introuvable pour une étape rejouée | `failed` | `no_target` |
 | `source` inconnue, compte illisible, date illisible, texte trop long, texte publié dans un autre format | `failed` | `invalid` (« Un texte se publie au format texte. » dans `message`) |

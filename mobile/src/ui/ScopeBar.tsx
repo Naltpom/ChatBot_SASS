@@ -19,6 +19,8 @@ import { t } from '../lib/i18n'
 import { useChanged } from '../lib/hooks'
 import { GroupAvatar, GroupAvatarOf } from './GroupAvatar'
 import { launcherHas } from '../core/apps.ts'
+import { myDrawer } from '../core/spaces.ts'
+import { driveVisible } from '../core/storage.ts'
 
 /** Texte de la sélection : « Tous », nom du groupe, « 3 groupes », nom du compte. */
 function useSelLabel(): string {
@@ -64,9 +66,9 @@ const waitLabel = (k: MeWait, n: number) => k === 'invitations' ? (n > 1 ? t('{n
 export function HeaderActions() {
   const router = useRouter()
   const { c } = useTheme()
-  const { me, invitations, accounts, config } = useSession()
+  const { me, invitations, accounts, config, spaces } = useSession()
   const [open, setOpen] = useState(false)
-  const items = meItems(launcherHas(config?.apps, 'content'), FEATURES.whatsNew)
+  const items = meItems(launcherHas(config?.apps, 'content'), FEATURES.whatsNew, driveVisible(myDrawer(spaces)?.storage))
   const go = (to: string) => { setOpen(false); router.push(to as never) }
   // Pastille de la cloche et nouveautés : un seul relevé pour toute l'app (lib/counters.tsx).
   const { unread, news } = useCounters()

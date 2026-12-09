@@ -1,20 +1,21 @@
-// Mon stockage Drive : obligatoire pour publier mes comptes (docs/CM_ROUTINES.md §9). Une personne = un tiroir
-// (fusion du 01/12/2026) : un seul ensemble de stockages, le mien ; les comptes qu'on me partage rangent leurs vidéos
-// dans le Drive de leur propriétaire.
+// Stockage de mon tiroir (docs/CM_ROUTINES.md §9) : stockage Chapote (jauge, médias qui partiraient en premier) et,
+// seulement pour un tiroir qui en a déjà relié un, Google Drive. Les comptes qu'on me partage utilisent le stockage
+// de leur propriétaire.
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { useRouter } from 'expo-router'
 import { View } from 'react-native'
 import { openAuthorize, startDriveOAuth, type Space, type Storage } from '../lib/api'
-import { fmtSize } from '../lib/format'
-import { t } from '../lib/i18n'
+import { fmtDate, fmtSize } from '../lib/format'
+import { locale, t } from '../lib/i18n'
 import { driveAlert } from '../core/spaces.ts'
-import { Button, Msg, Txt } from '../ui/kit'
-import { radius, useTheme } from '../ui/theme'
+import { rotationList, rotationNotice, storageGauge } from '../core/storage.ts'
+import { Button, Card, Label, Msg, Row, Txt } from '../ui/kit'
+import { radius, space, useTheme } from '../ui/theme'
 
-/** Lien vers l'écran Stockage (mon Drive). Un ancien lien avec ?org= reste valable : le paramètre est ignoré. */
+/** Lien vers l'écran Stockage. Un lien avec ?org= reste valable : le paramètre est ignoré. */
 export const storageHref = () => ({ pathname: '/storage' as const })
 
-/** « Plus tard » : une clé unique (celle de l'ancien espace perso, pour ne pas redemander tout de suite). */
+/** « Plus tard » sur l'écran Drive : redemandé au plus une fois par jour. */
 export const STORAGE_LATER_KEY = 'cm.storage-later.perso'
 export const markLater = () => AsyncStorage.setItem(STORAGE_LATER_KEY, String(Date.now())).catch(() => {})
 export const laterAt = async () => Number(await AsyncStorage.getItem(STORAGE_LATER_KEY).catch(() => null)) || 0
@@ -25,37 +26,94 @@ export async function connectDrive(org: number | null, name?: string) {
   await openAuthorize(authorize_url)
 }
 
-export function usedRatio(s: Storage): number | null {
-  if (s.used_bytes == null) return null
-  const cap = s.quota_gb != null ? s.quota_gb * 1024 ** 3 : s.drive_free_bytes != null ? s.used_bytes + s.drive_free_bytes : null
-  return cap ? Math.min(1, s.used_bytes / cap) : null
+/** Octets rangés dans le Drive : `drive_used_bytes`, sinon `used_bytes` d'un serveur qui ne connaît que le Drive. */
+const driveUsed = (s: Storage): number | null => (s.drive_used_bytes !== undefined ? s.drive_used_bytes : s.used_bytes)
+
+function driveRatio(s: Storage): number | null {
+  const used = driveUsed(s)
+  if (used == null) return null
+  const cap = s.quota_gb != null ? s.quota_gb * 1024 ** 3 : s.drive_free_bytes != null ? used + s.drive_free_bytes : null
+  return cap ? Math.min(1, used / cap) : null
 }
 
-export function Gauge({ s }: { s: Storage }) {
+function Bar({ ratio, color }: { ratio: number; color: string }) {
   const { c } = useTheme()
-  const r = usedRatio(s)
-  const color = s.state === 'full' ? c.danger : s.state === 'almost_full' ? c.warn : c.primary
+  return (
+    <View style={{ height: 10, borderRadius: radius.sm, backgroundColor: c.surface2, overflow: 'hidden' }}>
+      <View style={{ width: `${Math.round(ratio * 100)}%`, height: '100%', backgroundColor: color }} />
+    </View>
+  )
+}
+
+/** Jauge du Google Drive relié : place prise par Chapote, sur le quota réservé ou l'espace libre. */
+export function DriveGauge({ s }: { s: Storage }) {
+  const { c } = useTheme()
+  const state = s.drive_state ?? s.state
+  const color = state === 'full' ? c.danger : state === 'almost_full' ? c.warn : c.primary
   const cap = s.quota_gb != null ? t('{n} Go réservés', { n: s.quota_gb }) : s.drive_free_bytes != null ? t('{size} libres sur le Drive', { size: fmtSize(s.drive_free_bytes) }) : ''
-  const used = s.used_bytes != null ? fmtSize(s.used_bytes) : '—'
+  const usedBytes = driveUsed(s)
+  const used = usedBytes != null ? fmtSize(usedBytes) : '—'
   return (
     <View style={{ gap: 6 }} accessible accessibilityLabel={`${t('Stockage : {used} utilisés', { used })}${cap ? `, ${cap}` : ''}`}>
-      <View style={{ height: 10, borderRadius: radius.sm, backgroundColor: c.surface2, overflow: 'hidden' }}>
-        <View style={{ width: `${Math.round((r ?? 0) * 100)}%`, height: '100%', backgroundColor: color }} />
-      </View>
+      <Bar ratio={driveRatio(s) ?? 0} color={color} />
       <Txt small muted>{t('{used} utilisés par Chapote', { used })}{cap ? ` · ${cap}` : ''}</Txt>
     </View>
   )
 }
 
-/** Bandeau presque plein / plein / Drive manquant, pour mon Drive (`space` = `myDrawer(spaces)` ; rien pour le
- *  tiroir d'une autre personne). Règle commune avec le site : `driveAlert` (src/core/spaces.ts). */
-export function StorageBanner({ space }: { space: Space | undefined }) {
+/** Ce que les règles communes (core/storage.ts) lisent du stockage Chapote. */
+const chapoteOf = (s: Storage) => ({ used_bytes: s.used_bytes ?? 0, quota_bytes: s.quota_bytes ?? null, state: s.state, unlimited: s.unlimited,
+  rotation_next: s.rotation_next, rotation_after: s.rotation_after })
+
+/** Stockage Chapote : jauge (sans quota, place prise et phrase « sans limite »), état, médias qui partiraient en
+ *  premier et, plein, date de début de la rotation. Tailles mises en forme par l'app (unités traduites). */
+export function ChapoteStorageCard({ s }: { s: Storage }) {
+  const { c } = useTheme()
+  const g = storageGauge(chapoteOf(s))
+  const rotation = rotationList(chapoteOf(s))
+  const after = rotationNotice(chapoteOf(s))
+  const color = g.state === 'full' ? c.danger : g.state === 'almost_full' ? c.warn : c.primary
+  const quota = s.quota_bytes
+  const usage = t(g.usage.key, { used: fmtSize(s.used_bytes ?? 0), ...(quota ? { quota: fmtSize(quota) } : {}) })
+  return (
+    <Card>
+      <Label>{t('Stockage Chapote')}</Label>
+      <View style={{ gap: 6 }} accessible accessibilityLabel={g.badge ? `${usage}, ${t(g.badge)}` : usage}>
+        {g.ratio != null ? <Bar ratio={g.ratio} color={color} /> : null}
+        <Row gap={space.sm} wrap>
+          <Txt small muted>{usage}</Txt>
+          {g.badge ? <Txt small bold color={color}>{t(g.badge)}</Txt> : null}
+        </Row>
+      </View>
+      {g.notice ? <Txt small muted>{t(g.notice)}</Txt> : null}
+      {g.state === 'full' ? <Msg kind="err">{t('Plein : un nouveau fichier est refusé si la place manque encore après le départ des médias publiés depuis plus de 72 h.')}</Msg> : null}
+      {after ? <Msg kind="err">{t(after.key, { date: new Date(after.at).toLocaleDateString(locale(), { day: 'numeric', month: 'long', year: 'numeric' }) })}</Msg> : null}
+      {rotation ? (
+        <View style={{ gap: space.sm }}>
+          <Txt small bold>{t(rotation.title)}</Txt>
+          {rotation.rows.map(r => (
+            <Row key={r.postId} gap={space.sm}>
+              <Txt small numberOfLines={1} style={{ flex: 1 }}>{r.untitled ? t(r.title) : r.title}</Txt>
+              <Txt small muted>{fmtDate(r.at)}</Txt>
+            </Row>
+          ))}
+          <Txt small faint>{t(rotation.rule)}</Txt>
+        </View>
+      ) : null}
+    </Card>
+  )
+}
+
+/** Bandeau stockage plein / presque plein (ou Drive à relier, pour un tiroir qui en a un), pour mon tiroir
+ *  (`space` = `myDrawer(spaces)` ; rien pour le tiroir d'une autre personne). Règle commune avec le site :
+ *  `driveAlert` (src/core/spaces.ts). */
+export function StorageBanner({ space: drawer }: { space: Space | undefined }) {
   const router = useRouter()
-  const st = driveAlert(space)
+  const st = driveAlert(drawer)
   if (!st) return null
   const text = st === 'missing' ? t('Connectez un Google Drive pour publier sur ces comptes.')
-    : st === 'full' ? t('Stockage Drive plein : libérez de la place ou augmentez le quota pour publier.')
-    : t('Stockage Drive presque plein (90 %).')
+    : st === 'full' ? t('Stockage plein : supprimez des publications dont vous n’avez plus besoin pour en programmer de nouvelles.')
+    : t('Stockage presque plein : les médias publiés depuis plus de 72 h partiront en premier si la place manque.')
   return (
     <Msg kind={st === 'almost_full' ? 'warn' : 'err'}>
       <Txt small>{text}</Txt>

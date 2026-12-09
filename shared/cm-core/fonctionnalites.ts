@@ -352,7 +352,9 @@ export interface Transverse { id: string; label: string; note?: string; ticket?:
 export const TRANSVERSES: readonly Transverse[] = [
   { id: 'multi_comptes', label: 'Plusieurs comptes par réseau, une vidéo envoyée une fois', ...OUI },
   { id: 'planning', label: 'Planning de la semaine, avec le statut de chaque publication', ...OUI },
-  { id: 'archivage', label: 'Archivage automatique de chaque vidéo publiée dans votre Google Drive', ...OUI },
+  { id: 'stockage', label: 'Stockage des fichiers de vos publications inclus, hébergé en France (OVHcloud)', ...OUI },
+  { id: 'archivage', label: 'Archivage automatique de chaque vidéo publiée dans votre Google Drive',
+    note: 'Seulement pour les comptes qui ont déjà relié un Google Drive', aujourdhui: v('limite'), finalisation: v('limite') },
   { id: 'equipe', label: 'Groupes de comptes et partage en équipe (administrateur, éditeur, lecteur)', ...OUI },
   { id: 'lien_bio', label: 'Lien en bio et liens suivis', ticket: 52,
     aujourdhui: v('bientot', ['dev']), finalisation: v('oui', ['dev']) },
@@ -469,7 +471,7 @@ export const CONCURRENTS = ['Metricool', 'Buffer', 'Later', 'Hootsuite', 'Planab
   'Publer', 'Vista Social', 'Repurpose.io'] as const
 
 export const COMPARATIF: readonly Comparaison[] = [
-  { id: 'archivage', sens: 'avance', outils: 1, titre: 'Archivage automatique de chaque vidéo publiée dans Google Drive',
+  { id: 'archivage', sens: 'avance', outils: 1, titre: 'Archivage automatique de chaque vidéo publiée dans Google Drive, pour les comptes qui en ont déjà relié un',
     preuve: 'Prouvé chez 1 seul des 11 outils relevés : Repurpose.io. Chez Metricool, Buffer, Publer et Vista Social, Google Drive est cité pour importer des fichiers.',
     cm: [{ transverse: 'archivage' }], sources: [S.RP1, S.RP2, S.MC1, S.BU1, S.PU1, S.VS1] },
   { id: 'threads_story', sens: 'avance', outils: 1, titre: 'Partage d’un post Threads en story Instagram',

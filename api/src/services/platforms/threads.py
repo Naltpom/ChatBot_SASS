@@ -410,7 +410,7 @@ class Adapter(PlatformAdapter):
                 container = await th.create_container(token, acc.threads_user_id, media_type="TEXT", **common)
             elif post.kind == POST_KIND_IMAGE:
                 container = await th.create_container(token, acc.threads_user_id, media_type="IMAGE",
-                                                      image_url=cm.media_url(t, post.mime_type),
+                                                      image_url=cm.media_url(t, post.mime_type, path=post.media_path),
                                                       alt_text=o.get("alt_text"), **common)
             elif post.kind == POST_KIND_CAROUSEL:
                 # Éléments d'abord (2 à 20) ; le conteneur CAROUSEL est créé par le suivi quand ils sont tous prêts.
@@ -419,8 +419,8 @@ class Adapter(PlatformAdapter):
                     image = (it.get("mime") or "").startswith("image/")
                     children.append(await th.create_container(
                         token, acc.threads_user_id, media_type="IMAGE" if image else "VIDEO", carousel_item=True,
-                        image_url=cm.media_url(t, it.get("mime"), i) if image else None,
-                        video_url=None if image else cm.media_url(t, it.get("mime"), i)))
+                        image_url=cm.media_url(t, it.get("mime"), i, path=it.get("path")) if image else None,
+                        video_url=None if image else cm.media_url(t, it.get("mime"), i, path=it.get("path"))))
                 t.options = {**o, "children": children}
                 if t.notice and "Nouvel essai automatique" in t.notice:
                     t.notice = None
@@ -428,7 +428,7 @@ class Adapter(PlatformAdapter):
                 return
             else:
                 container = await th.create_container(token, acc.threads_user_id, media_type="VIDEO",
-                                                      video_url=cm.media_url(t, post.mime_type),
+                                                      video_url=cm.media_url(t, post.mime_type, path=post.media_path),
                                                       alt_text=o.get("alt_text"), **common)
         except th.ReconnectRequired:
             raise Fail("reconnect_required", th.ERROR_MESSAGES["invalid_token"])

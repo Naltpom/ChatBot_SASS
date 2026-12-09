@@ -1,9 +1,13 @@
 // Appels de l'administration de la plateforme (superadmin, /api/cm/admin/…) et de ce qu'elle publie pour tout le
 // monde : textes légaux versionnés (lecture publique, acceptation) et « Quoi de neuf ». Contrats :
-// api/src/routers/cm_admin.py et cm_admin_public.py ; « Notre vision » : api/src/routers/cm_vision.py.
+// api/src/routers/cm_admin.py et cm_admin_public.py ; « Notre vision » : api/src/routers/cm_vision.py ; stockage des
+// médias : api/src/routers/cm_admin_storage.py.
 import { ApiError, call, type Platform } from '../api'
 import { getLang, t } from '../i18n'
 import type { LigneVisionAdmin, VisionPublique } from '../core/vision.ts'
+import type {
+  AdminStorageMonthly, AdminStorageOverview, AdminStorageQuota, AdminStorageQuotaImpact, AdminStorageQuotaPage, AdminStorageSeries,
+} from '../core/types.ts'
 
 const send = <T>(method: string, path: string, body?: unknown) =>
   call<T>(path, { method, body: body === undefined ? undefined : JSON.stringify(body) })
@@ -292,6 +296,44 @@ export function getAdminQuotas(p: QuotasQuery = {}) {
   return call<AdminQuotas>(`/api/cm/admin/quotas${s ? `?${s}` : ''}`)
 }
 export const setGlobalQuotas = (rules: QuotaRule[]) => send<QuotaSettings>('PUT', '/api/cm/admin/quotas', { rules })
+
+// ---------- Stockage des médias (/admin/quotas, profil d'une personne) ----------
+export const getStorageOverview = () => call<AdminStorageOverview>('/api/cm/admin/storage')
+/** `quota_bytes` null : sans limite. Rend l'état global. */
+export const setStorageDefault = (quota_bytes: number | null) =>
+  send<AdminStorageOverview>('PUT', '/api/cm/admin/storage/default-quota', { quota_bytes })
+/** Effet d'un quota avant de le poser : sur les tiroirs qui suivent le quota par défaut, ou sur ceux de `userId`. */
+export function getStorageQuotaImpact(quota_bytes: number, userId?: number) {
+  const qs = new URLSearchParams({ quota_bytes: String(quota_bytes) })
+  if (userId != null) qs.set('user_id', String(userId))
+  return call<AdminStorageQuotaImpact>(`/api/cm/admin/storage/quota-impact?${qs}`)
+}
+export function getStorageQuotas(p: { q?: string; offset?: number } = {}) {
+  const qs = new URLSearchParams()
+  if (p.q) qs.set('q', p.q)
+  if (p.offset) qs.set('offset', String(p.offset))
+  const s = qs.toString()
+  return call<AdminStorageQuotaPage>(`/api/cm/admin/storage/quotas${s ? `?${s}` : ''}`)
+}
+/** `quota_bytes` 0 : sans limite ; 404 compte inconnu. */
+export const setStorageQuota = (userId: number, quota_bytes: number, note: string | null) =>
+  send<AdminStorageQuota>('PUT', `/api/cm/admin/storage/quotas/${userId}`, { quota_bytes, note })
+export const deleteStorageQuota = (userId: number) => send<{ deleted: boolean }>('DELETE', `/api/cm/admin/storage/quotas/${userId}`)
+/** Espace occupé jour par jour sur les `days` derniers jours ; `user_id` : les tiroirs de la personne. */
+export function getStorageSeries(p: { days?: number; user_id?: number } = {}) {
+  const qs = new URLSearchParams()
+  if (p.days) qs.set('days', String(p.days))
+  if (p.user_id) qs.set('user_id', String(p.user_id))
+  const s = qs.toString()
+  return call<AdminStorageSeries>(`/api/cm/admin/storage/series${s ? `?${s}` : ''}`)
+}
+export function getStorageMonthly(p: { months?: number; user_id?: number } = {}) {
+  const qs = new URLSearchParams()
+  if (p.months) qs.set('months', String(p.months))
+  if (p.user_id) qs.set('user_id', String(p.user_id))
+  const s = qs.toString()
+  return call<AdminStorageMonthly>(`/api/cm/admin/storage/monthly${s ? `?${s}` : ''}`)
+}
 
 // ---------- « Notre vision » : feuille de route des réseaux ----------
 /** Lignes publiques (sans compte) : la page /vision les affiche à la place de son contenu de repli. */

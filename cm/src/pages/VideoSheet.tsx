@@ -1,9 +1,10 @@
 // Fiche d'une vidéo : la même vidéo sur chaque plateforme (publiée ensemble depuis Chapote).
 // Filtre Toutes / plateforme en haut : lecteur, chiffres et commentaires suivent le filtre.
-// Lecteur officiel de la plateforme ; à défaut, la vidéo source lue depuis le Drive.
+// Lecteur officiel de la plateforme ; à défaut, la vidéo source lue depuis le Drive. Fichier de la publication retiré
+// du stockage : mention « Média supprimé » (chiffres et liens restent).
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { ALL, getCommentsPage, getVideoSheet, PLATFORM_LABEL, type Comment, type Platform } from '../api'
+import { ALL, getCommentsPage, getPost, getVideoSheet, PLATFORM_LABEL, type Comment, type Platform } from '../api'
 import { CommentThreads } from '../components/CommentCard'
 import { useMorePages } from '../components/list'
 import { PlatformLogo } from '../components/PlatformLogo'
@@ -11,6 +12,7 @@ import { YouTubeAnalytics } from '../components/YouTubeAnalytics'
 import { Empty, Icon, Msg, Skeleton } from '../components/ui'
 import { cap, fmtDate, num } from '../format'
 import { METRIC_SHORT, metricWord } from '../core/planning-actions.ts'
+import { mediaRemovedState } from '../core/post-preview.ts'
 import { useLoad, useRole } from '../session'
 import { t } from '../i18n'
 
@@ -25,6 +27,9 @@ export default function VideoSheet() {
   const [p, setP] = useState<'all' | Platform>('all')
   const [streamFailed, setStreamFailed] = useState(false)   // vidéo du Drive illisible (retirée…) : lecteur de la plateforme
   const d = sheet.data
+  const postId = d?.post_id ?? null
+  const post = useLoad(() => (postId ? getPost(postId) : Promise.resolve(null)), [postId])
+  const removed = post.data ? mediaRemovedState(post.data) : null
   const shown = d ? d.videos.filter(v => p === 'all' || v.platform === p) : []
   const player = shown.find(v => v.embed) || null
   const ids = shown.map(v => v.id).join(',')
@@ -73,6 +78,12 @@ export default function VideoSheet() {
                       allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowFullScreen loading="lazy" />
             ) : (
               <div className="player player-empty">{t('Lecteur indisponible pour cette plateforme')}</div>
+            )}
+            {removed && (
+              <div className="msg msg-warn col" style={{ gap: 4, alignSelf: 'stretch' }} role="status">
+                <b>{t(removed.label)}</b>
+                <span className="small">{t(removed.detail)}</span>
+              </div>
             )}
             <div className="row" style={{ gap: 8, justifyContent: 'center' }}>
               {shown.map(v => v.url ? (

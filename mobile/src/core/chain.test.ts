@@ -137,9 +137,9 @@ test('raisons et statuts : libellés, détail, code inconnu', () => {
 })
 
 test('raisons d’une publication par une automatisation : Drive, options, plateforme', () => {
-  assert.equal(reasonLabel('storage_required', t), 'aucun Drive relié')
+  assert.equal(reasonLabel('storage_required', t), 'aucun Drive relié (ancienne règle)')
   assert.equal(reasonLabel('options_refused', t), 'options de publication refusées')
-  assert.ok(['aucun Drive relié', 'options de publication refusées', 'aucun créneau libre'].every(k => CHAIN_TEXTS.includes(k)))
+  assert.ok(['aucun Drive relié (ancienne règle)', 'options de publication refusées', 'aucun créneau libre'].every(k => CHAIN_TEXTS.includes(k)))
 })
 
 test('raisons des appels d’URL : adresse refusée, appel en échec, secret introuvable, avec leur détail', () => {

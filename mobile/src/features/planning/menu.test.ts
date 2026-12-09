@@ -1,12 +1,13 @@
 // Menu d'actions des cartes du planning (appui long) et nature des cartes : logique propre à l'app (menu.ts) et
-// traductions anglaises de tous les textes du module commun (PLANNING_TEXTS).
+// traductions anglaises de tous les textes du module commun (PLANNING_TEXTS), de « Média supprimé » et du stockage.
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { PLANNING_TEXTS, confirmationOf, planningActions, runSteps, stepsOf, withPost } from '../../core/planning-actions.ts'
-import { POST_PREVIEW_TEXTS } from '../../core/post-preview.ts'
-import { allVideos, countKey, execWith, hasMore, MENU_ICON, MENU_UI_TEXTS, retryAll, retryTargets, rightsOf, rowBadge, rowKind, rowMenu } from './menu.ts'
+import { MEDIA_REMOVED_TEXTS, POST_PREVIEW_TEXTS } from '../../core/post-preview.ts'
+import { STORAGE_TEXTS } from '../../core/storage.ts'
+import { allVideos, countKey, execWith, hasMore, MENU_ICON, MENU_UI_TEXTS, retryAll, retryBlocked, retryTargets, rightsOf, rowBadge, rowKind, rowMenu, rowRemoved } from './menu.ts'
 
 // Dictionnaire anglais lu comme scripts/i18n-check.mjs (clés des fichiers src/i18n/en/*.ts).
 const dictDir = new URL('../../i18n/en/', import.meta.url).pathname
@@ -27,6 +28,10 @@ test('textes du module commun et de l’interface : tous traduits en anglais', (
 
 test('textes de l’aperçu et du téléchargement d’une publication : tous traduits en anglais', () => {
   assert.deepEqual(POST_PREVIEW_TEXTS.filter(k => !EN_KEYS.has(k)), [])
+})
+
+test('textes de « Média supprimé » et du stockage Chapote : tous traduits en anglais', () => {
+  assert.deepEqual([...MEDIA_REMOVED_TEXTS, ...STORAGE_TEXTS].filter(k => !EN_KEYS.has(k)), [])
 })
 
 test('exec : chaque étape appelle la bonne fonction d’API', async () => {
@@ -123,4 +128,26 @@ test('cible podcast en échec : « Relancer » (can_retry du serveur, compte mod
   assert.deepEqual(calls, [21])
   const failed = await retryAll([{ id: 1, platform: 'podcast' }, { id: 2, platform: 'tiktok' }], async () => { throw new Error('Déjà relancée.') })
   assert.deepEqual(failed, { done: [], error: 'Déjà relancée.' })
+})
+
+test('média supprimé : « Publier maintenant » grisé avec son motif, « Relancer » seulement grisé', async () => {
+  const removed = { media_removed: { at: '2026-12-01T10:00:00Z', reason: 'rotation' } }
+  const g = { key: 'p7', items: [target(11, 'tiktok', 'SCHEDULED', removed), target(12, 'threads', 'FAILED', { can_retry: true, ...removed })] }
+  const rights = rightsOf(true, [])
+  const { actions } = rowMenu(g, rights)
+  const now = actions.find(a => a.id === 'publishNow')
+  assert.equal(now?.disabled, 'Média supprimé : redéposez la vidéo pour la réutiliser.')
+  const image = { key: 'p9', items: [target(15, 'tiktok', 'SCHEDULED', { post_kind: 'image', ...removed })] }
+  assert.equal(rowMenu(image, rights).actions.find(a => a.id === 'publishNow')?.disabled, 'Média supprimé : recréez la publication pour la réutiliser.')
+  assert.deepEqual(retryTargets(g, rights), [])
+  assert.deepEqual(retryBlocked(g, rights).map(x => x.id), [12])
+  assert.deepEqual(retryBlocked(g, rightsOf(false, [])), [])
+  // Fichier présent : rien de grisé, « Relancer » normal.
+  const ok = { key: 'p8', items: [target(13, 'tiktok', 'SCHEDULED'), target(14, 'threads', 'FAILED', { can_retry: true, media_removed: null })] }
+  assert.equal(rowMenu(ok, rights).actions.find(a => a.id === 'publishNow')?.disabled, undefined)
+  assert.deepEqual(retryTargets(ok, rights).map(x => x.id), [14])
+  assert.deepEqual(retryBlocked(ok, rights), [])
+  // Marque de la carte du planning.
+  assert.equal(rowRemoved(g), 'Média supprimé')
+  assert.equal(rowRemoved(ok), null)
 })

@@ -7,6 +7,7 @@
 // Champs lus sur la publication (GET /api/cm/posts/{id}, listes de brouillons et de publications) ; un champ absent
 // vient d'un serveur plus ancien : son repli est indiqué à chaque champ.
 import type { PostKind } from './platforms.ts'
+import type { MediaRemoved } from './types.ts'
 
 /** Élément d'un carrousel (`items` de GET /posts/{id}) ; `index` part de 0, `available` : fichier encore lisible sur
  *  le serveur ou dans le Drive. */
@@ -37,6 +38,14 @@ export interface PreviewPost {
   /** Absent : serveur plus ancien, repli : cadre mesuré sur le média chargé. */
   preview?: PostPreviewImage | null
   draft_at?: string | null
+  /** Fichier retiré du stockage : couverture, légende et chiffres restent, rien ne peut relire le média. */
+  media_removed?: MediaRemoved | null
+  /** Actions qui relisent le média, permises par le serveur. Absent : serveur plus ancien, permis. */
+  can_retry?: boolean | null
+  can_add_targets?: boolean | null
+  can_download?: boolean | null
+  /** Pourquoi une action ci-dessus est refusée ('media_removed'). */
+  blocked_reason?: string | null
   targets: readonly PreviewTarget[]
 }
 
@@ -112,6 +121,65 @@ export function isDraftPost(post: Pick<PreviewPost, 'draft_at' | 'status'>): boo
   return post.draft_at != null && post.status === 'READY'
 }
 
+// --- média supprimé ---
+const REMOVED = {
+  label: 'Média supprimé',
+  rotation: 'Le fichier a été retiré du stockage pour faire de la place. Couverture, légende, statistiques et liens restent.',
+  other: 'Le fichier n’est plus disponible. Couverture, légende, statistiques et liens restent.',
+  blockedVideo: 'Média supprimé : redéposez la vidéo pour la réutiliser.',
+  blockedOther: 'Média supprimé : recréez la publication pour la réutiliser.',
+  reupload: 'Redéposer le fichier',
+} as const
+
+/** Seule une vidéo se redépose (PUT /posts/{id}/video) ; nature absente : vidéo, valeur par défaut de l'API. */
+export const isReuploadable = (kind: PreviewPost['kind']): boolean => (kind ?? 'video') === 'video'
+
+/** Motif d'une action grisée parce que le média a été retiré (clé française), même texte que l'API : redépôt pour
+ *  une vidéo, nouvelle publication pour le reste (image, story, carrousel, son). */
+export const mediaRemovedBlocked = (kind: PreviewPost['kind']): string =>
+  isReuploadable(kind) ? REMOVED.blockedVideo : REMOVED.blockedOther
+
+/** Le fichier a été retiré du stockage : annoncé par `media_removed`, ou par le refus du serveur. */
+export const isMediaRemoved = (post: Pick<PreviewPost, 'media_removed' | 'blocked_reason'>): boolean =>
+  post.media_removed != null || post.blocked_reason === 'media_removed'
+
+/** Actions qui relisent le média : Relancer / Réessayer, Ajouter une plateforme, Télécharger le fichier, Publier
+ *  maintenant. */
+export type MediaAction = 'retry' | 'addTargets' | 'download' | 'publishNow'
+export interface MediaRemovedState {
+  /** Date ISO du retrait (null : refus du serveur sans date). */
+  at: string | null
+  label: string
+  detail: string
+  /** Libellé du lien vers le redépôt d'une vidéo (PUT /posts/{id}/video). */
+  reupload: string
+  /** Motif à montrer sur chaque action grisée. */
+  blocked: Readonly<Record<MediaAction, string>>
+}
+
+type RemovedPost = Pick<PreviewPost, 'media_removed' | 'blocked_reason'> & Partial<Pick<PreviewPost, 'kind'>>
+
+/** Mention « Média supprimé » d'une publication (fiche, carte du planning) ; null si son fichier est là. */
+export function mediaRemovedState(post: RemovedPost): MediaRemovedState | null {
+  if (!isMediaRemoved(post)) return null
+  const r = post.media_removed
+  const blocked = mediaRemovedBlocked(post.kind)
+  return {
+    at: r?.at ?? null, label: REMOVED.label, detail: r && r.reason !== 'rotation' ? REMOVED.other : REMOVED.rotation,
+    reupload: REMOVED.reupload,
+    blocked: { retry: blocked, addTargets: blocked, download: blocked, publishNow: blocked },
+  }
+}
+
+/** Motif qui grise une action à cause du média retiré, null si le média n'empêche rien. Les autres refus (statut,
+ *  droits) restent l'affaire de l'écran. */
+export function mediaBlocked(post: RemovedPost, action: MediaAction): string | null {
+  return mediaRemovedState(post)?.blocked[action] ?? null
+}
+
+/** Tous les textes (clés françaises) de « Média supprimé ». */
+export const MEDIA_REMOVED_TEXTS: readonly string[] = Object.values(REMOVED)
+
 // --- téléchargement ---
 /** `media` : fichier principal (download-link?kind=video, quelle que soit la nature) ; `thumbnail` : miniature
  *  (kind=thumbnail, ou `preview.url` quand `source` vaut 'preview') ; `item` : diapo `index` (kind=item&index=…).
@@ -151,8 +219,9 @@ const LAYOUT_MIME: Readonly<Partial<Record<PreviewLayout, string>>> = { video: '
 const extOf = (mime: string | null): string => (mime ? EXT[mime] ?? FAMILY_EXT[mime.split('/')[0]] ?? 'bin' : 'bin')
 
 /** Fichier principal lisible : annoncé par l'API, sinon sur le serveur, dans la bibliothèque ou archivé. */
-export function mediaAvailable(post: Pick<PreviewPost, 'status' | 'media_available' | 'has_media' | 'asset_id' | 'archive'>): boolean {
+export function mediaAvailable(post: Pick<PreviewPost, 'status' | 'media_available' | 'has_media' | 'asset_id' | 'archive' | 'media_removed' | 'blocked_reason'>): boolean {
   if (post.status && post.status !== 'READY') return false
+  if (isMediaRemoved(post)) return false
   if (post.media_available != null) return post.media_available
   return Boolean(post.has_media || post.asset_id != null || post.archive?.video_id)
 }
@@ -166,6 +235,7 @@ export function downloadPlan(post: PreviewPost, x: { thumbnail?: boolean } = {})
   const layout = previewLayout(post.kind, { hasMedia, mime: post.mime_type, itemCount: post.item_count ?? items.length })
   const none: DownloadPlan = { files: [], reason: null, notice: null }
   if (isTextLayout(layout)) return none
+  if (isMediaRemoved(post)) return { files: [], reason: mediaRemovedBlocked(post.kind), notice: null }
   const unavailable: DownloadPlan = { files: [], reason: post.status === 'RECEIVING' ? TEXT.receiving : TEXT.missing, notice: null }
   const base = `cm-${post.id}`
   if (layout === 'carousel') {
@@ -206,5 +276,5 @@ export function downloadStatus(done: number, total: number, failed: number): Tex
   return done === 1 ? { state: 'done', key: TEXT.savedOne } : { state: 'done', key: TEXT.savedMany, params: { n: done } }
 }
 
-/** Tous les textes (clés françaises) de ce module. */
+/** Tous les textes (clés françaises) de ce module, hors « Média supprimé » (MEDIA_REMOVED_TEXTS). */
 export const POST_PREVIEW_TEXTS: readonly string[] = Object.values(TEXT)

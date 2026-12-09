@@ -7,6 +7,9 @@ créneaux libres.
   (ou retirée par une personne, quand `skip_removed`) est ignorée et listée dans `skipped`.
 - `retry_target` : une cible en échec repart à l'heure donnée (tout de suite par défaut).
 - `schedule_draft` : les cibles DRAFT d'un brouillon passent SCHEDULED.
+- `media_state` / `refuse_removed_media` : fichier retiré du stockage (rotation) ; les actions qui relisent le média
+  (relance, ajout de plateformes, publier maintenant, téléchargement) sont refusées en 409 `media_removed` jusqu'au
+  redépôt du fichier.
 - `_media_refused` (de `cm_post_files`) : fichiers déjà reçus vérifiés pour des cibles ajoutées.
 - `_check_daily_posts` / `_check_variant` : garde-fous de création d'un post.
 - `free_slots` / `next_free_slot` : créneaux à une heure au moins des autres publications du compte, 15 minutes
@@ -57,6 +60,9 @@ if TYPE_CHECKING:
     from src.services.cm_tenant import Tenant
 
 MAX_TARGETS = 12
+BLOCKED_MEDIA_REMOVED = "media_removed"
+MEDIA_REMOVED_VIDEO = "Média supprimé : redéposez la vidéo pour la réutiliser."
+MEDIA_REMOVED_OTHER = "Média supprimé : recréez la publication pour la réutiliser."
 CAROUSEL_MIN = 2
 PARIS = ZoneInfo("Europe/Paris")
 UTC = ZoneInfo("UTC")
@@ -220,6 +226,26 @@ async def target_refusal(db: AsyncSession, tenant: Tenant, post: CmPost, platfor
     return None
 
 
+def media_state(post: CmPost) -> dict:
+    """Champs « média supprimé » d'une publication rendue (GET /posts/{id}, listes)."""
+    removed = post.media_removed_at is not None
+    return {"media_removed": {"at": cm.iso(post.media_removed_at), "reason": post.media_removed_reason or "rotation"}
+            if removed else None,
+            "can_retry": not removed, "can_add_targets": not removed, "can_download": not removed,
+            "blocked_reason": BLOCKED_MEDIA_REMOVED if removed else None}
+
+
+def reuploadable(post: CmPost) -> bool:
+    """Seule la vidéo d'une publication vidéo se redépose (PUT /posts/{id}/video) ; le reste se recrée."""
+    return (post.kind or POST_KIND_VIDEO) == POST_KIND_VIDEO
+
+
+def refuse_removed_media(post: CmPost) -> None:
+    if post.media_removed_at is not None:
+        message = MEDIA_REMOVED_VIDEO if reuploadable(post) else MEDIA_REMOVED_OTHER
+        raise HTTPException(status.HTTP_409_CONFLICT, {"code": BLOCKED_MEDIA_REMOVED, "message": message})
+
+
 async def add_targets(db: AsyncSession, tenant: Tenant, post: CmPost, targets: list, *, user: User,
                       skip_removed: bool, on_added: Optional[Callable[[list[CmTarget]], None]] = None
                       ) -> tuple[list[CmTarget], list[dict], list[CmTarget]]:
@@ -231,6 +257,7 @@ async def add_targets(db: AsyncSession, tenant: Tenant, post: CmPost, targets: l
     cm_access.require(tenant, "edit")
     if post.status == POST_CANCELLED:
         raise HTTPException(status.HTTP_409_CONFLICT, "Cette publication est annulée : recréez-la.")
+    refuse_removed_media(post)
     if post.status == POST_READY and post.kind not in TEXT_POST_KINDS and not (
             post.media_path or post.asset_id or (post.archive or {}).get("video_id") or cm.item_paths(post)):
         raise HTTPException(status.HTTP_409_CONFLICT, "La vidéo n'est plus disponible : recréez la publication.")
@@ -277,6 +304,7 @@ async def retry_target(db: AsyncSession, tenant: Tenant, t: CmTarget, post: CmPo
     cm_access.require_account(tenant, t.platform, t.account_id, "edit")
     if t.status != T_FAILED:
         raise HTTPException(status.HTTP_409_CONFLICT, "Seule une publication en échec peut être relancée.")
+    refuse_removed_media(post)
     if post.status != POST_READY or post.kind not in TEXT_POST_KINDS and not (
             post.media_path or post.asset_id or (post.archive or {}).get("video_id") or cm.item_paths(post)):
         raise HTTPException(status.HTTP_409_CONFLICT, "La vidéo n'est plus disponible : recréez la publication.")

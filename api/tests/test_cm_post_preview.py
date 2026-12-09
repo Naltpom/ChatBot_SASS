@@ -334,7 +334,6 @@ async def test_backfill_makes_missing_previews_once(pg_session, env):
 @pytest.mark.asyncio
 @pytest.mark.skipif(not shutil.which("ffmpeg"), reason="ffmpeg absent")
 async def test_submitted_video_gets_its_preview_after_the_response(pg_session, env, monkeypatch, tmp_path):
-    monkeypatch.setattr(settings, "CM_STORAGE_REQUIRED", False)
     src = tmp_path / "v.mp4"
     subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=green:size=360x640:rate=10", "-t", "4",
                     "-pix_fmt", "yuv420p", str(src)], check=True)
@@ -376,7 +375,6 @@ def _video(tmp_path, color="blue", seconds=2, name="v.mp4") -> bytes:
 @pytest.mark.skipif(not shutil.which("ffmpeg"), reason="ffmpeg absent")
 async def test_post_created_outside_a_request_gets_its_preview(pg_session, env, monkeypatch, tmp_path):
     """Publication créée par Clip Maker (`create_video_post`) : miniature en tâche de fond depuis la couverture."""
-    monkeypatch.setattr(settings, "CM_STORAGE_REQUIRED", False)
     source = tmp_path / "clip.mp4"
     source.write_bytes(_video(tmp_path, seconds=4))
     cover = tmp_path / "cover.jpg"
@@ -400,7 +398,6 @@ async def test_post_created_outside_a_request_gets_its_preview(pg_session, env, 
 async def test_detached_creation_waits_for_its_preview(pg_session, env, monkeypatch, tmp_path):
     """Programmation automatique de Proto Cut (`create_video_post_detached`, boucle qui va se fermer) : miniature
     faite avant le retour, sans tâche de fond."""
-    monkeypatch.setattr(settings, "CM_STORAGE_REQUIRED", False)
     monkeypatch.setattr(settings, "DATABASE_URL", _test_db_url())
     source = tmp_path / "clip.mp4"
     source.write_bytes(_video(tmp_path, seconds=4))
@@ -448,7 +445,6 @@ async def test_new_instant_redoes_the_preview_after_the_response(pg_session, env
 @pytest.mark.skipif(not shutil.which("ffmpeg"), reason="ffmpeg absent")
 async def test_video_sent_again_redoes_the_preview_after_the_response(pg_session, env, monkeypatch, tmp_path):
     """Vidéo effacée du serveur puis renvoyée (PUT /posts/{id}/video, …/complete) : miniature faite depuis elle."""
-    monkeypatch.setattr(settings, "CM_STORAGE_REQUIRED", False)
     data = _video(tmp_path, "green")
     u = await _user(pg_session)
     post, _ = await _post(pg_session, u, mime_type="video/mp4", status=T_SCHEDULED)

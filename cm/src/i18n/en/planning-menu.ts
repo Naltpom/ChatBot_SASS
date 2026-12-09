@@ -1,6 +1,7 @@
 // Traductions anglaises (clé = texte français exact passé à t()) : menu d'actions des cartes du planning et
 // affichage par nature, textes de shared/cm-core/planning-actions.ts (PLANNING_TEXTS) et de
-// shared/cm-core/post-preview.ts (POST_PREVIEW_TEXTS) ; ceux déjà traduits ailleurs ne sont pas répétés ici.
+// shared/cm-core/post-preview.ts (POST_PREVIEW_TEXTS, MEDIA_REMOVED_TEXTS) ; ceux déjà traduits ailleurs ne sont pas
+// répétés ici.
 const EN: Record<string, string> = {
   'Ouvrir': 'Open',
   'Marquer comme publiée': 'Mark as published',
@@ -84,5 +85,13 @@ const EN: Record<string, string> = {
   'Autre format': 'Other format',
   'C’est l’heure : téléchargez la vidéo et la miniature (bouton Télécharger sous l’aperçu), copiez le texte, publiez dans {name}, puis revenez ici.':
     'It’s time: download the video and the thumbnail (Download button under the preview), copy the text, post it in {name}, then come back here.',
+  // « Média supprimé » (MEDIA_REMOVED_TEXTS, puis interface du site)
+  'Média supprimé': 'Media removed',
+  'Le fichier a été retiré du stockage pour faire de la place. Couverture, légende, statistiques et liens restent.': 'The file was removed from storage to free up space. Cover, caption, stats and links stay.',
+  'Le fichier n’est plus disponible. Couverture, légende, statistiques et liens restent.': 'The file is no longer available. Cover, caption, stats and links stay.',
+  'Média supprimé : redéposez la vidéo pour la réutiliser.': 'Media removed: upload the video again to reuse it.',
+  'Média supprimé : recréez la publication pour la réutiliser.': 'Media removed: create the post again to reuse it.',
+  'Redéposer le fichier': 'Upload the file again',
+  'Retiré le {date}': 'Removed on {date}',
 }
 export default EN

@@ -25,6 +25,7 @@ from src.models.cm import (
     CmTarget,
 )
 from src.services import cm_jobs
+from src.services import cm_post_store
 from src.services import cm_service as cm
 from src.services import platforms
 from src.services.platforms import podcast as podcast_adapter
@@ -33,7 +34,7 @@ from src.services.video_probe import ProbeError, probe
 
 async def _reject(db: AsyncSession, post: CmPost, message: str, http: int = 400):
     post.status = POST_CANCELLED
-    cm.remove_media(post)
+    await cm_post_store.release_media(db, post, "refused")
     for t in (await db.execute(select(CmTarget).where(CmTarget.post_id == post.id))).scalars().all():
         cm_jobs.fail_target(t, "invalid_video", message)
     await db.commit()

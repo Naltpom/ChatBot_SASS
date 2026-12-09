@@ -122,6 +122,7 @@ from src.services.cm_posts import (
     _rights_refused,
 )
 from src.services import gdrive_service as gd
+from src.services import cm_post_store
 from src.services import cm_service as cm
 from src.services import platforms
 from src.services.platforms import PlatformName
@@ -422,15 +423,16 @@ async def spaces(db: AsyncSession = Depends(get_db), user: User = Depends(get_cm
         out.append({"org_id": t.space_id, "name": f"Comptes de {name}", "role": None, "cm_role": t.cm_role,
                     "group_ids": t.group_ids, "owner": False, "owner_name": name,
                     "accounts": len(cm_clients.accounts(await cm.tenant_accounts(db, t)))})
-    # Stockage Drive de chaque tiroir (valeurs connues, sans appel à Google ici) : celui de son propriétaire.
+    # Stockage de chaque tiroir (valeurs connues, sans appel à Google ici) : celui de son propriétaire.
     for sp in out:
         st = await cm_storage.status_of(db, None, -sp["org_id"] if sp["org_id"] else user.id)
-        sp["storage"] = {**{k: st[k] for k in ("connected", "email", "folder_url", "quota_gb", "used_bytes",
-                                               "drive_free_bytes", "retention", "delete_after_days", "state")},
+        sp["storage"] = {**{k: st[k] for k in ("provider", "state", "used_bytes", "quota_bytes", "unlimited", "drive_available",
+                                               "rotation_next", "rotation_after", "drive_state", "connected", "email",
+                                               "folder_url", "quota_gb", "drive_free_bytes", "retention",
+                                               "delete_after_days")},
                          "count": len(st["storages"])}
-        if sp["org_id"] is not None and sp["storage"]["state"] == "missing":
-            # Tiroir partagé avec moi : son Drive est l'affaire de son propriétaire, rien à me réclamer.
-            sp["storage"]["state"] = "ok"
+        if sp["org_id"] is not None:
+            # Tiroir partagé avec moi : sa place est l'affaire de son propriétaire, rien à me réclamer.
             sp["storage"]["not_needed"] = True
     return out
 
@@ -1679,6 +1681,7 @@ async def calendar(org_id: Optional[int] = Query(None), group_id: Optional[int] 
                       "rights": post.rights,
                       "group": f"p{post.variant_of or post.id}", "variant_of": post.variant_of,
                       "post_kind": post.kind or POST_KIND_VIDEO, "item_count": len(post.items or []) or None,
+                      "media_removed": cm_posts.media_state(post)["media_removed"],
                       **_target_out(t, names)})
     items.sort(key=lambda i: i["at"] or "")
     if predictions and items:
@@ -2302,7 +2305,7 @@ def _post_out(post: CmPost, targets: list[CmTarget], names: dict, uid: Optional[
         "rights": post.rights, "rights_note": post.rights_note,
         "rights_warning": RIGHTS_WARNING if post.rights in ("protected", "unknown") else None, "caption": post.caption, "file_name": post.file_name,
         "video_size": post.video_size, "duration_sec": post.duration_sec, "status": post.status,
-        "has_media": bool(post.media_path), "has_cover": bool(post.cover_path and os.path.exists(post.cover_path)),
+        "has_media": bool(post.media_path), "has_cover": cm.has_file(post.cover_path),
         "asset_id": post.asset_id, "created_at": cm.iso(post.created_at), "variant_of": post.variant_of,
         "kind": post.kind or POST_KIND_VIDEO, "item_count": len(post.items or []) or None,
         "mime_type": post.mime_type, "media_available": cm_library.media_available(post),
@@ -2310,6 +2313,7 @@ def _post_out(post: CmPost, targets: list[CmTarget], names: dict, uid: Optional[
         "preview": None,           # rempli par _with_files (une requête par page)
         "draft_at": cm.iso(post.draft_at) if post.draft_at else None,
         "archive": cm_archive.archive_out(post),
+        **cm_posts.media_state(post),
         "references": {},          # rempli par _with_refs (une requête par page)
         "targets": [_target_out(t, names)
                     for t in sorted(cm_clients.targets(targets), key=lambda x: (x.scheduled_at, x.id))],
@@ -2682,14 +2686,15 @@ async def reupload_start(post_id: int, body: VideoIn, db: AsyncSession = Depends
     await _editable_post(db, tenant, post)
     if post.status != POST_READY:
         raise HTTPException(status.HTTP_409_CONFLICT, "Cette publication n'est pas prête : envoyez la vidéo par la création.")
-    if post.media_path and os.path.exists(post.media_path):
+    if not cm_posts.reuploadable(post):
+        raise HTTPException(status.HTTP_409_CONFLICT, cm_posts.MEDIA_REMOVED_OTHER if post.media_removed_at
+                            else "Seule la vidéo d'une publication vidéo peut être redéposée.")
+    if cm.has_file(post.media_path):
         raise HTTPException(status.HTTP_409_CONFLICT, "La vidéo est encore sur le serveur : rien à renvoyer.")
     if body.video_size > cm.max_upload_bytes():
         raise HTTPException(413, f"Vidéo trop volumineuse ({settings.CM_MAX_UPLOAD_MB} Mo maximum).")
     cm.check_space(body.video_size)
-    await cm_storage.check_create(db, tenant.org_id, tenant.owner_user_id, body.video_size,
-                                  [(t.platform, t.account_id) for t in (await db.execute(
-                                      select(CmTarget).where(CmTarget.post_id == post.id))).scalars()])
+    await cm_storage.check_create(db, tenant.org_id, tenant.owner_user_id, body.video_size)
     a = dict(post.archive or {})
     old = (a.get("upload") or {}).get("path")
     if old:
@@ -2758,11 +2763,13 @@ async def reupload_complete(post_id: int, db: AsyncSession = Depends(get_db), us
     post.media_path = final
     post.video_size = post.received_bytes = up["size"]
     post.mime_type, post.duration_sec = video.mime_type, round(video.duration_sec, 2)
+    post.media_removed_at = post.media_removed_reason = None
     if post.ref and not a.get("video_id"):
         post.archive_state, post.archive_synced_at = "pending", None
         a["kept_since"] = cm.iso(utcnow())         # gardée 7 j au plus en attendant l'archivage
     post.archive = a
-    await db.commit()
+    await _commit_stored(db, await cm_post_store.store_post_files(db, post, source=cm_post_store.SOURCE_COMPOSER,
+                                                                  user_id=user.id))
     _preview_later(background, db, post.id)
     targets = await _visible_targets(db, tenant, post)
     _, names = await _tenant_index(db, tenant)
@@ -2782,8 +2789,7 @@ async def upload_cover(post_id: int, request: Request, db: AsyncSession = Depend
         kind = cm_post_create.cover_kind(data)
     except cm_post_create.PostCreateError as e:
         raise _refusal(e)
-    cm_post_create.write_cover(post, data, kind)
-    await db.commit()
+    await _commit_stored(db, await cm_post_create.write_cover(db, post, data, kind, user.id))
     _preview_later(background, db, post.id)
     return {"ok": True, "size": len(data)}
 
@@ -2812,7 +2818,8 @@ async def submit_post(post_id: int, db: AsyncSession = Depends(get_db), user: Us
         post.mime_type = mime
         post.duration_sec = round(duration, 2) if duration is not None else None
     due = cm_post_create.mark_scheduled(post, targets)
-    await db.commit()
+    await _commit_stored(db, await cm_post_store.store_post_files(db, post, source=cm_post_store.SOURCE_COMPOSER,
+                                                                  user_id=user.id))
     _preview_later(background, db, post.id)
     await cm_post_create.after_scheduled(db, user, post, due)
     _, names = await _tenant_index(db, tenant)
@@ -2955,15 +2962,28 @@ async def _editable_post(db: AsyncSession, tenant: Tenant, post: CmPost) -> list
     return visible
 
 
-async def _main_file(db: AsyncSession, post: CmPost) -> FileResponse:
+async def _commit_stored(db: AsyncSession, stored: list[tuple[str, str]]) -> None:
+    """Commit d'une écriture qui a versé des fichiers dans le magasin : copies locales effacées après, objets retirés
+    si le commit échoue."""
+    try:
+        await db.commit()
+    except BaseException:
+        await db.rollback()
+        await cm_post_store.undo_store(stored)
+        raise
+    cm_post_store.drop_sources(stored)
+
+
+async def _main_file(db: AsyncSession, post: CmPost, request: Request, redirect: bool = False) -> Response:
     """Fichier principal, quelle que soit la nature (vidéo, image, story, son), relu depuis la bibliothèque ou
     l'archive du Drive s'il n'est plus sur le serveur ; son d'une publication effacé : celui de son épisode de
-    podcast. 404 pour un texte, un carrousel ou une publication pas prête."""
+    podcast. 404 pour un texte, un carrousel ou une publication pas prête. `redirect` : lien de téléchargement signé
+    (/dl), redirigé vers le lien présigné d'un objet du magasin ; sinon l'objet est relayé."""
     post_id, kind = post.id, post.kind
     if post.status != POST_READY or kind in TEXT_POST_KINDS or kind == POST_KIND_CAROUSEL:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Vidéo indisponible")
     try:
-        if not post.media_path or not os.path.exists(post.media_path):
+        if not cm.has_file(post.media_path):
             post = await cm_library.ensure_file(db, post_id)
         path, mime = post.media_path, post.mime_type or "video/mp4"
     except cm_library.MediaError as e:
@@ -2971,10 +2991,12 @@ async def _main_file(db: AsyncSession, post: CmPost) -> FileResponse:
         if sound is None:
             raise HTTPException(status.HTTP_404_NOT_FOUND, e.message)
         path, mime = sound
-    return FileResponse(path, media_type=mime, filename=f"cm-{post_id}.{cm_library.file_ext(mime)}")
+    return await cm_post_store.file_response(path, mime, f"cm-{post_id}.{cm_library.file_ext(mime)}",
+                                             redirect=redirect, byte_range=request.headers.get("range"))
 
 
-async def _item_file(db: AsyncSession, post: CmPost, index: int, headers: Optional[dict] = None) -> FileResponse:
+async def _item_file(db: AsyncSession, post: CmPost, index: int, request: Request,
+                     headers: Optional[dict] = None, redirect: bool = False) -> Response:
     """Diapo `index` (0 = la première) d'un carrousel, relue depuis l'archive du Drive si elle n'est plus sur le
     serveur ; 404 hors bornes, perdue partout ou publication pas prête."""
     post_id = post.id
@@ -2984,29 +3006,31 @@ async def _item_file(db: AsyncSession, post: CmPost, index: int, headers: Option
     it = items[index] if 0 <= index < len(items) and isinstance(items[index], dict) else {}
     path, mime = it.get("path"), it.get("mime")
     try:
-        if post.kind != POST_KIND_CAROUSEL or not path or not os.path.exists(path):
+        if post.kind != POST_KIND_CAROUSEL or not cm.has_file(path):
             path, mime = await cm_library.ensure_item(db, post_id, index)
     except cm_library.MediaError as e:
         raise HTTPException(status.HTTP_404_NOT_FOUND, e.message)
     mime = mime or "application/octet-stream"
-    return FileResponse(path, media_type=mime, filename=f"cm-{post_id}-{index + 1:02d}.{cm_library.file_ext(mime)}",
-                        headers=headers)
+    return await cm_post_store.file_response(path, mime, f"cm-{post_id}-{index + 1:02d}.{cm_library.file_ext(mime)}",
+                                             headers, redirect=redirect, byte_range=request.headers.get("range"))
 
 
 @router.get("/posts/{post_id}/video")
-async def post_video(post_id: int, db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
+async def post_video(post_id: int, request: Request, db: AsyncSession = Depends(get_db),
+                     user: User = Depends(get_cm_user)):
     """Fichier principal de la publication (vidéo, image, son), avec sa vraie extension."""
     post, tenant = await _get_post(db, user, post_id)
     await _visible_targets(db, tenant, post)
-    return await _main_file(db, post)
+    return await _main_file(db, post, request)
 
 
 @router.get("/posts/{post_id}/items/{index}")
-async def post_item(post_id: int, index: int, db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
+async def post_item(post_id: int, index: int, request: Request, db: AsyncSession = Depends(get_db),
+                    user: User = Depends(get_cm_user)):
     """Fichier de la diapo `index` (0 = la première) d'un carrousel."""
     post, tenant = await _get_post(db, user, post_id)
     await _visible_targets(db, tenant, post)
-    return await _item_file(db, post, index, {"Cache-Control": "private, max-age=300"})
+    return await _item_file(db, post, index, request, {"Cache-Control": "private, max-age=300"})
 
 
 @router.get("/posts/{post_id}/preview")
@@ -3036,15 +3060,15 @@ def _chosen_ms(targets: list[CmTarget]) -> Optional[int]:
 async def _thumbnail_file(db: AsyncSession, post: CmPost, targets: list[CmTarget]) -> Optional[str]:
     """Miniature de la publication : la couverture envoyée, sinon l'image de la vidéo à l'instant choisi
     (extraite par ffmpeg, gardée une heure sur le serveur). None : miniature choisie par la plateforme."""
-    if post.cover_path and os.path.exists(post.cover_path):
+    if cm.has_file(post.cover_path):
         return post.cover_path
     # Image (Instagram, Threads, Facebook) ou story en photo : l'image elle-même ; carrousel : sa première image.
     if (post.kind == POST_KIND_IMAGE or post.kind == POST_KIND_STORY and (post.mime_type or "").startswith("image/")) \
-            and post.media_path and os.path.exists(post.media_path):
+            and cm.has_file(post.media_path):
         return post.media_path
     if post.kind == POST_KIND_CAROUSEL:
         first = next((it for it in post.items or [] if (it.get("mime") or "").startswith("image/")
-                      and it.get("path") and os.path.exists(it["path"])), None)
+                      and cm.has_file(it.get("path"))), None)
         return first["path"] if first else None
     if post.kind in TEXT_POST_KINDS:
         return None
@@ -3071,17 +3095,18 @@ async def _thumbnail_file(db: AsyncSession, post: CmPost, targets: list[CmTarget
     out = str(cm.media_dir() / f"thumb-{post.id}-{ms}.jpg")
     if os.path.exists(out):
         return out
-    if not post.media_path or not os.path.exists(post.media_path):
+    if not cm.has_file(post.media_path):
         try:
             post = await cm_library.ensure_media(db, post.id)
         except cm_library.MediaError:
             return None
     import asyncio
     try:
-        proc = await asyncio.create_subprocess_exec(
-            "ffmpeg", "-v", "error", "-y", "-ss", f"{ms / 1000:.3f}", "-i", post.media_path, "-frames:v", "1", "-q:v", "3", out,
-            stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL)
-        await asyncio.wait_for(proc.wait(), 60)
+        async with cm_post_store.ffmpeg_input(post.media_path) as source:
+            proc = await asyncio.create_subprocess_exec(
+                "ffmpeg", "-v", "error", "-y", "-ss", f"{ms / 1000:.3f}", "-i", source, "-frames:v", "1", "-q:v", "3",
+                out, stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL)
+            await asyncio.wait_for(proc.wait(), 60)
     except (OSError, asyncio.TimeoutError):
         return None
     return out if os.path.exists(out) and os.path.getsize(out) > 0 else None
@@ -3097,7 +3122,8 @@ async def _platform_thumbnail(db: AsyncSession, targets: list[CmTarget]) -> Opti
 
 
 @router.get("/posts/{post_id}/thumbnail")
-async def post_thumbnail(post_id: int, db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
+async def post_thumbnail(post_id: int, request: Request, db: AsyncSession = Depends(get_db),
+                         user: User = Depends(get_cm_user)):
     """Miniature de la publication (image affichée à la place de la vidéo, téléchargeable)."""
     post, tenant = await _get_post(db, user, post_id)
     targets = await _visible_targets(db, tenant, post)
@@ -3107,9 +3133,10 @@ async def post_thumbnail(post_id: int, db: AsyncSession = Depends(get_db), user:
         if url:
             return RedirectResponse(url, status_code=status.HTTP_302_FOUND)
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Miniature choisie par la plateforme")
-    return FileResponse(path, media_type="image/png" if path.endswith(".png") else "image/jpeg",
-                        filename=f"cm-{post.id}-miniature.{path.rsplit('.', 1)[-1]}",
-                        headers={"Cache-Control": "private, max-age=300"})
+    return await cm_post_store.file_response(path, cm.image_mime(path),
+                                             f"cm-{post.id}-miniature.{path.rsplit('.', 1)[-1]}",
+                                             {"Cache-Control": "private, max-age=300"},
+                                             byte_range=request.headers.get("range"))
 
 
 def _sign_download(post_id: int, kind: str, exp: int) -> str:
@@ -3128,6 +3155,8 @@ async def post_download_link(post_id: int, kind: Literal["video", "thumbnail", "
     `kind=item&index=i` : diapo i (0 = la première) d'un carrousel, l'index faisant partie de la signature."""
     post, tenant = await _get_post(db, user, post_id)
     await _visible_targets(db, tenant, post)
+    if kind != "thumbnail":
+        cm_posts.refuse_removed_media(post)
     if kind == "item":
         if index is None:
             raise HTTPException(status.HTTP_400_BAD_REQUEST, "index : numéro de l'élément du carrousel (0 = le premier).")
@@ -3139,7 +3168,8 @@ async def post_download_link(post_id: int, kind: Literal["video", "thumbnail", "
 
 
 @router.get("/dl/{post_id}/{kind}/{exp}/{sig}")
-async def download_by_link(post_id: int, kind: str, exp: int, sig: str, db: AsyncSession = Depends(get_db)):
+async def download_by_link(post_id: int, kind: str, exp: int, sig: str, request: Request,
+                           db: AsyncSession = Depends(get_db)):
     item = DL_ITEM_RE.fullmatch(kind)
     if (kind not in ("video", "thumbnail") and item is None) or exp < utcnow().timestamp() \
             or not hmac.compare_digest(sig, _sign_download(post_id, kind, exp)):
@@ -3155,21 +3185,24 @@ async def download_by_link(post_id: int, kind: str, exp: int, sig: str, db: Asyn
             if url:
                 return RedirectResponse(url, status_code=status.HTTP_302_FOUND)
             raise HTTPException(status.HTTP_404_NOT_FOUND, "Miniature choisie par la plateforme")
-        return FileResponse(path, media_type="image/png" if path.endswith(".png") else "image/jpeg",
-                            filename=f"cm-{post.id}-miniature.{path.rsplit('.', 1)[-1]}")
+        return await cm_post_store.file_response(path, cm.image_mime(path),
+                                                 f"cm-{post.id}-miniature.{path.rsplit('.', 1)[-1]}", redirect=True,
+                                                 byte_range=request.headers.get("range"))
     if item is not None:
-        return await _item_file(db, post, int(item.group(1)))
-    return await _main_file(db, post)
+        return await _item_file(db, post, int(item.group(1)), request, redirect=True)
+    return await _main_file(db, post, request, redirect=True)
 
 
 @router.get("/posts/{post_id}/cover")
-async def post_cover(post_id: int, db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
+async def post_cover(post_id: int, request: Request, db: AsyncSession = Depends(get_db),
+                     user: User = Depends(get_cm_user)):
     post, tenant = await _get_post(db, user, post_id)
     await _visible_targets(db, tenant, post)
-    if not post.cover_path or not os.path.exists(post.cover_path):
+    if not cm.has_file(post.cover_path):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Pas de couverture")
-    return FileResponse(post.cover_path, media_type="image/png" if post.cover_path.endswith(".png") else "image/jpeg",
-                        filename=f"cm-{post.id}-couverture.{post.cover_path.rsplit('.', 1)[-1]}")
+    return await cm_post_store.file_response(post.cover_path, cm.image_mime(post.cover_path),
+                                             f"cm-{post.id}-couverture.{post.cover_path.rsplit('.', 1)[-1]}",
+                                             byte_range=request.headers.get("range"))
 
 
 @router.get("/posts/{post_id}")
@@ -3226,7 +3259,7 @@ async def delete_post(post_id: int, request: Request, only_targets: Optional[str
                 t.removed_at = t.removed_at or utcnow()
     deleted = all(t.status in T_FINAL for t in targets)
     if deleted:
-        cm.remove_media(post)
+        await cm_post_store.release_media(db, post, "cancelled")
         if post.status == POST_RECEIVING:
             post.status = POST_CANCELLED
     await db.commit()
@@ -3371,6 +3404,7 @@ async def publish_now(target_id: int, db: AsyncSession = Depends(get_db), user: 
     cm_access.require_account(tenant, t.platform, t.account_id, "edit")
     if t.status != T_SCHEDULED:
         raise HTTPException(status.HTTP_409_CONFLICT, "Cette publication n'est pas en attente.")
+    cm_posts.refuse_removed_media(post)
     t.scheduled_at = utcnow()
     await db.commit()
     cm_jobs.launch(t.id)
@@ -3537,21 +3571,23 @@ def _pulls_media(platform: str) -> bool:
 
 
 @router.get("/media/{target_id}/{exp}/{sig}")
-async def media(target_id: int, exp: int, sig: str, db: AsyncSession = Depends(get_db)):
+async def media(target_id: int, exp: int, sig: str, request: Request, db: AsyncSession = Depends(get_db)):
     sig = sig.rsplit(".", 1)[0]
     if not cm.check_media_link(target_id, exp, sig):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Introuvable")
     t = await db.get(CmTarget, target_id)
     post = await db.get(CmPost, t.post_id) if t is not None else None
     if t is None or not _pulls_media(t.platform) or t.status != T_PUBLISHING or post is None \
-            or not post.media_path or not os.path.exists(post.media_path):
+            or not cm.has_file(post.media_path):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Introuvable")
-    return FileResponse(post.media_path, media_type=post.mime_type or "video/mp4",
-                        headers={"Cache-Control": "private, no-store"})
+    return await cm_post_store.file_response(post.media_path, post.mime_type or "video/mp4",
+                                             headers={"Cache-Control": "private, no-store"},
+                                             byte_range=request.headers.get("range"))
 
 
 @router.get("/media/{target_id}/i{item}/{exp}/{sig}")
-async def media_item(target_id: int, item: int, exp: int, sig: str, db: AsyncSession = Depends(get_db)):
+async def media_item(target_id: int, item: int, exp: int, sig: str, request: Request,
+                     db: AsyncSession = Depends(get_db)):
     """Élément `item` d'un carrousel (lien signé, comme /media/{cible}/…)."""
     sig = sig.rsplit(".", 1)[0]
     if not cm.check_media_link(target_id, exp, sig, item):
@@ -3561,9 +3597,11 @@ async def media_item(target_id: int, item: int, exp: int, sig: str, db: AsyncSes
     items = (post.items or []) if post is not None else []
     it = items[item] if 0 <= item < len(items) else None
     if t is None or not _pulls_media(t.platform) or t.status != T_PUBLISHING or not it \
-            or not it.get("path") or not os.path.exists(it["path"]):
+            or not cm.has_file(it.get("path")):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Introuvable")
-    return FileResponse(it["path"], media_type=it.get("mime") or "video/mp4", headers={"Cache-Control": "private, no-store"})
+    return await cm_post_store.file_response(it["path"], it.get("mime") or "video/mp4",
+                                             headers={"Cache-Control": "private, no-store"},
+                                             byte_range=request.headers.get("range"))
 
 
 def _serves_cover(platform: str) -> bool:
@@ -3573,17 +3611,18 @@ def _serves_cover(platform: str) -> bool:
 
 
 @router.get("/cover/{target_id}/{exp}/{sig}")
-async def cover(target_id: int, exp: int, sig: str, db: AsyncSession = Depends(get_db)):
+async def cover(target_id: int, exp: int, sig: str, request: Request, db: AsyncSession = Depends(get_db)):
     sig = sig.rsplit(".", 1)[0]
     if not cm.check_cover_link(target_id, exp, sig):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Introuvable")
     t = await db.get(CmTarget, target_id)
     post = await db.get(CmPost, t.post_id) if t is not None else None
     if t is None or not _serves_cover(t.platform) or t.status != T_PUBLISHING or post is None \
-            or not post.cover_path or not os.path.exists(post.cover_path):
+            or not cm.has_file(post.cover_path):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Introuvable")
-    return FileResponse(post.cover_path, media_type="image/png" if post.cover_path.endswith(".png") else "image/jpeg",
-                        headers={"Cache-Control": "private, no-store"})
+    return await cm_post_store.file_response(post.cover_path, cm.image_mime(post.cover_path),
+                                             headers={"Cache-Control": "private, no-store"},
+                                             byte_range=request.headers.get("range"))
 
 
 # --------------------------------------------------------------------------
@@ -3790,22 +3829,21 @@ async def routine_story_media_delete(story_id: int, media_id: int, db: AsyncSess
 @router.get("/routine/targets/{target_id}/video")
 async def routine_video(target_id: int, db: AsyncSession = Depends(get_db), user: User = Depends(get_routine_user)):
     t, post, acc = await _routine_target(db, user, target_id)
-    if t.status not in (T_SCHEDULED, T_AWAITING_ROUTINE, T_ROUTINE_CLAIMED) or not post.media_path \
-            or not os.path.exists(post.media_path):
+    if t.status not in (T_SCHEDULED, T_AWAITING_ROUTINE, T_ROUTINE_CLAIMED) or not cm.has_file(post.media_path):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Vidéo indisponible")
     await db.commit()
-    return FileResponse(post.media_path, media_type=post.mime_type or "video/mp4",
-                        filename=f"cm-{t.id}.{'mov' if post.mime_type == 'video/quicktime' else 'mp4'}")
+    return await cm_post_store.file_response(post.media_path, post.mime_type or "video/mp4",
+                                             f"cm-{t.id}.{'mov' if post.mime_type == 'video/quicktime' else 'mp4'}")
 
 
 @router.get("/routine/targets/{target_id}/cover")
 async def routine_cover(target_id: int, db: AsyncSession = Depends(get_db), user: User = Depends(get_routine_user)):
     t, post, acc = await _routine_target(db, user, target_id)
-    if not post.cover_path or not os.path.exists(post.cover_path):
+    if not cm.has_file(post.cover_path):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Pas de couverture")
     await db.commit()
-    return FileResponse(post.cover_path, media_type="image/png" if post.cover_path.endswith(".png") else "image/jpeg",
-                        filename=f"cm-{t.id}-couverture.{post.cover_path.rsplit('.', 1)[-1]}")
+    return await cm_post_store.file_response(post.cover_path, cm.image_mime(post.cover_path),
+                                             f"cm-{t.id}-couverture.{post.cover_path.rsplit('.', 1)[-1]}")
 
 
 @router.post("/routine/targets/{target_id}/claim")

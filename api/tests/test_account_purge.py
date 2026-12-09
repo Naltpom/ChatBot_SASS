@@ -492,3 +492,62 @@ async def test_chain_runs_and_steps_of_her_and_her_team_go_with_or_without_rule(
     assert await account_purge.purge_due(db) == 1
     assert (await db.execute(select(CmChainRun.id))).scalars().all() == [omar_run]
     assert (await db.execute(select(CmChainStep.run_id))).scalars().all() == [omar_run]
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_media_journal_and_registry_lose_any_link_to_her(pg_session, remote, sent, files):
+    """Journal, totaux par jour et registre du magasin : plus aucune trace d'elle ni de son tiroir et de son équipe ;
+    les chiffres restent dans le global ; les autres tiroirs ne changent pas, sauf qu'elle n'y est plus nommée."""
+    from datetime import date
+    from src.models.cm_media import CmMediaDaily, CmMediaEvent, CmMediaObject, CmMediaStorage
+    from src.services import cm_media_store as store
+    db = pg_session
+    lea, omar = await make_user(db, "lea@test.dev"), await make_user(db, "omar@test.dev")
+    team = Organization(name="Léa", owner_user_id=lea.id)
+    db.add(team)
+    await db.flush()
+    now = utcnow()
+    mine = CmMediaObject(owner_user_id=lea.id, role="main", key=f"media/u{lea.id}/1/main-a.mp4", bytes=40)
+    gone = CmMediaObject(owner_user_id=lea.id, role="main", key=f"media/u{lea.id}/1/main-b.mp4", bytes=5,
+                         deleted_at=now)
+    db.add_all([mine, gone, CmMediaObject(owner_user_id=omar.id, role="main", key=f"media/u{omar.id}/2/m.mp4",
+                                          bytes=7)])
+    await db.flush()
+    ev = dict(kind="upload", media_type="video", created_at=now)
+    db.add_all([
+        CmMediaEvent(owner_user_id=lea.id, user_id=lea.id, object_id=mine.id, bytes=40, **ev),
+        CmMediaEvent(organization_id=team.id, user_id=omar.id, bytes=9, **ev),
+        CmMediaEvent(owner_user_id=omar.id, user_id=lea.id, bytes=7, **ev),        # Léa a publié chez Omar
+        CmMediaDaily(day=date(2026, 1, 5), owner_user_id=lea.id, user_id=lea.id, media_type="image", kind="upload",
+                     bytes=3, events_count=1),
+        CmMediaDaily(day=date(2026, 1, 5), owner_user_id=omar.id, user_id=lea.id, media_type="video", kind="upload",
+                     bytes=2, events_count=1),
+        CmMediaStorage(owner_user_id=lea.id, state="full"), CmMediaStorage(organization_id=team.id, state="ok"),
+        CmMediaStorage(owner_user_id=omar.id, state="almost_full"),
+    ])
+    await db.commit()
+    total = sum((await db.execute(select(CmMediaEvent.bytes))).scalars()) \
+        + sum((await db.execute(select(CmMediaDaily.bytes))).scalars())
+    await close_user(db, lea)
+
+    assert await account_purge.purge_due(db) == 1
+    db.expunge_all()
+    for model in (CmMediaEvent, CmMediaDaily):
+        rows = (await db.execute(select(model))).scalars().all()
+        assert all(r.user_id != lea.id and r.owner_user_id != lea.id and r.organization_id != team.id for r in rows)
+        assert sorted((r.owner_user_id, r.user_id, int(r.bytes)) for r in rows if r.owner_user_id == omar.id) == \
+            ([(omar.id, None, 7)] if model is CmMediaEvent else [(omar.id, None, 2)])
+    assert sum((await db.execute(select(CmMediaEvent.bytes))).scalars()) \
+        + sum((await db.execute(select(CmMediaDaily.bytes))).scalars()) == total
+    objs = {o.bytes: o for o in (await db.execute(select(CmMediaObject))).scalars()}
+    assert (objs[40].owner_user_id, objs[40].organization_id) == (None, None) and str(lea.id) in objs[40].key
+    assert objs[5].key == f"forgotten/{objs[5].id}" and objs[7].owner_user_id == omar.id
+    assert [(s.owner_user_id, s.state) for s in (await db.execute(select(CmMediaStorage))).scalars()] == \
+        [(omar.id, "almost_full")]
+    # Effacé par le ménage : sa clé, qui contient l'identifiant du tiroir, disparaît aussi ; l'événement est anonyme.
+    await store.delete_object(db, objs[40], reason="orphan", kind="orphan_cleanup")
+    await db.commit()
+    assert objs[40].key == f"forgotten/{objs[40].id}"
+    last = (await db.execute(select(CmMediaEvent).order_by(CmMediaEvent.id.desc()).limit(1))).scalar_one()
+    assert (last.owner_user_id, last.organization_id, last.bytes) == (None, None, -40)

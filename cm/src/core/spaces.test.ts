@@ -34,13 +34,24 @@ test('identifiants de tiroir lus dans une adresse : négatifs acceptés', () => 
   assert.equal(drawerKey(-16), '-16')
 })
 
-test('Drive : seulement le mien, et seulement si j\'ai des comptes', () => {
-  assert.equal(driveAlert(spaces[0]), 'missing')
-  assert.equal(driveAlert(spaces[1]), null)                 // Drive d'une autre personne : son affaire
-  assert.equal(driveAlert({ org_id: null, accounts: 0, storage: { state: 'missing' } }), null)
-  assert.equal(driveAlert({ org_id: null, accounts: 3, storage: { state: 'missing', not_needed: true } }), null)
-  assert.equal(driveAlert({ org_id: null, accounts: 3, storage: { state: 'full' } }), 'full')
+test('Drive à relier : seulement le mien, s\'il a déjà un Drive et des comptes', () => {
+  assert.equal(driveAlert(spaces[0]), null)                 // aucun Drive relié : jamais proposé
+  assert.equal(driveAlert({ ...spaces[0], storage: { state: 'missing', drive_available: true } }), 'missing')
+  assert.equal(driveAlert({ ...spaces[0], storage: { state: 'missing', drive_available: false } }), null)
+  assert.equal(driveAlert({ ...spaces[1], storage: { state: 'missing', drive_available: true } }), null)  // Drive d'une autre personne
+  assert.equal(driveAlert({ org_id: null, accounts: 0, storage: { state: 'missing', drive_available: true } }), null)
+  assert.equal(driveAlert({ org_id: null, accounts: 3, storage: { state: 'missing', drive_available: true, not_needed: true } }), null)
   assert.equal(driveAlert({ org_id: 3, owner: true, accounts: 3, storage: { state: 'full' } }), null)  // jamais un id d'équipe
+})
+
+test('stockage Chapote : plein ou presque plein signalé, jamais « Drive à relier »', () => {
+  const chapote = (state: string, drive_available = false): SpaceLike => ({ org_id: null, owner: true, accounts: 3,
+    storage: { provider: 'chapote', state, drive_available } })
+  assert.equal(driveAlert(chapote('ok')), null)
+  assert.equal(driveAlert(chapote('almost_full')), 'almost_full')
+  assert.equal(driveAlert(chapote('full')), 'full')
+  assert.equal(driveAlert(chapote('full', true)), 'full')
+  assert.equal(driveAlert(chapote('missing')), null)
 })
 
 test('adresses de l\'API (tiroir négatif compris)', () => {

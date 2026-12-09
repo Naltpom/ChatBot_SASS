@@ -21,8 +21,8 @@
           "next": "__ai__"
         },
         {
-          "label": "📁 Ma bibliothèque Drive",
-          "next": "drive"
+          "label": "📁 Où sont mes vidéos ?",
+          "next": "stockage"
         },
         {
           "label": "🗣️ Donner mon avis",
@@ -44,7 +44,7 @@
       ]
     },
     "modifier": {
-      "message": "Ouvrez le [Planning](https://cm.chapote.fr/planning), puis la publication : vous pouvez changer l'heure, la légende, les réglages d'un compte, ou l'annuler, tant qu'elle n'est pas partie. Une publication en échec se relance avec « Réessayer » (la vidéo est gardée 48 heures).",
+      "message": "Ouvrez le [Planning](https://cm.chapote.fr/planning), puis la publication : vous pouvez changer l'heure, la légende, les réglages d'un compte, ou l'annuler, tant qu'elle n'est pas partie. Une publication en échec se relance avec « Réessayer » (la vidéo est gardée 30 jours, 48 heures pour un espace qui a relié un Google Drive).",
       "options": [
         {
           "label": "Poser une question",
@@ -69,8 +69,8 @@
         }
       ]
     },
-    "drive": {
-      "message": "La [Bibliothèque](https://cm.chapote.fr/bibliotheque) montre les dossiers Google Drive partagés avec l'adresse du robot de Chapote (indiquée sur la page), rangés comme dans votre Drive. Le reste de votre Drive reste privé. Si elle est vide, vos dossiers sont peut-être reliés à un autre espace (équipe) : la page vous le dit.",
+    "stockage": {
+      "message": "Vos vidéos sont stockées chez Chapote, dans un espace privé hébergé en France (OVHcloud) : aucun Google Drive n'est nécessaire pour publier. La place utilisée est dans [Réglages → Stockage](https://cm.chapote.fr/reglages/stockage). Quand l'espace est plein, les plus anciennes déjà publiées laissent la place, jamais une vidéo programmée. Si votre espace a déjà relié un Google Drive, la [Bibliothèque](https://cm.chapote.fr/bibliotheque) montre aussi vos dossiers Drive partagés avec Chapote.",
       "options": [
         {
           "label": "Poser une question",

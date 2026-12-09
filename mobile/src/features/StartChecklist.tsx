@@ -11,6 +11,7 @@ import { t } from '../lib/i18n'
 import { useSession } from '../lib/session'
 import { useOwnAccounts, useSharedAccounts } from './steps'
 import { myDrawer } from '../core/spaces.ts'
+import { driveVisible } from '../core/storage.ts'
 import { Card, Icon, Txt } from '../ui/kit'
 import { radius, space, useTheme } from '../ui/theme'
 
@@ -37,7 +38,7 @@ export function StartChecklist() {
     { key: 'account', title: t('Compte Chapote créé'), done: true },
     { key: 'connect', title: t('Connecter un compte TikTok, YouTube, Instagram, Threads ou Facebook'), done: own.length > 0 || shared.length > 0, run: () => router.push('/accounts') },
     ...(own.length ? [
-      { key: 'drive', title: t('Relier Google Drive'), done: !!storage && storage.state !== 'missing', run: () => router.push('/storage') },
+      ...(driveVisible(storage) ? [{ key: 'drive', title: t('Relier Google Drive'), done: !!storage?.connected, run: () => router.push('/storage') }] : []),
       { key: 'video', title: t('Planifier une première vidéo'), done: !!hasPost, run: () => router.push('/new') },
     ] : []),
     // Vérification de l'e-mail demandée après la 1re victoire, pas à l'inscription.

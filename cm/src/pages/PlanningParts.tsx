@@ -22,6 +22,7 @@ import { t } from '../i18n'
 import { can, cmPlatform, isPlatform, platformDef } from '../platforms'
 import { confirmationOf, planningActions, shownMetrics, type PlanningSubject } from '../core/planning-actions.ts'
 import { cardKey, hasMenu, kindMarkOf, targetButtons, viewsTitleOf } from './planning-menu.ts'
+import { cardBlocked } from './post-preview-logic.ts'
 import type { PlanMenu } from './PlanningMenu'
 import { ThreadsKindEdit } from './ThreadsKindEdit'
 import { useEditOpen } from './publication-editing'
@@ -66,6 +67,7 @@ export function PlanRow({ g, group, onOpen, menu }: { g: Group_; group: Group | 
   const trialCount = g.items.filter(isTrialItem).length
   const mark = kindMarkOf(g.items)
   const markText = mark ? t(mark.badge, { n: mark.n ?? '' }) : ''
+  const removed = g.items.some(i => i.kind === 'target' && i.media_removed != null)
   const card = useRef<HTMLButtonElement>(null)
   const more = useRef<HTMLButtonElement>(null)
   const withMenu = !!menu && hasMenu(menu.actionsOf(g))
@@ -87,7 +89,7 @@ export function PlanRow({ g, group, onOpen, menu }: { g: Group_; group: Group | 
     <div className="prow-wrap" onContextMenu={onContextMenu}>
       <button ref={card} type="button" className={`prow${withMenu ? ' has-more' : ''}`} onClick={() => onOpen(g)}
               style={{ borderLeftColor: group ? `var(--g-${group.color || 'slate'})` : 'var(--border)' }}
-              aria-label={`${fmtTime(g.at)}, ${title}${group ? `, ${t('groupe {name}', { name: group.name })}` : ''}${markText ? `, ${markText}` : ''} : ${g.items.map((i, n) => `${PLATFORM_LABEL[i.platform]} ${t(STATE_LABEL[states[n]]).toLowerCase()}`).join(', ')}`}>
+              aria-label={`${fmtTime(g.at)}, ${title}${group ? `, ${t('groupe {name}', { name: group.name })}` : ''}${markText ? `, ${markText}` : ''}${removed ? `, ${t('Média supprimé')}` : ''} : ${g.items.map((i, n) => `${PLATFORM_LABEL[i.platform]} ${t(STATE_LABEL[states[n]]).toLowerCase()}`).join(', ')}`}>
         <span className="prow-time">{fmtTime(g.at)}</span>
         <span className="prow-main">
           <span className="prow-title">{risky && <span role="img" aria-label={t('Œuvre protégée')} title={t('Œuvre protégée : risque de réclamation de droits d’auteur')}>⚠️ </span>}{title}</span>
@@ -96,6 +98,7 @@ export function PlanRow({ g, group, onOpen, menu }: { g: Group_; group: Group | 
               : <span key={`${i.kind}-${i.id}`} className={`ppill ${states[n]}`}><PlatformLogo platform={i.platform} size={14} /></span>)}
             {trialCount > 1 && <span className="chip chip-sm trial-chip">{t('essai ×{n}', { n: trialCount })}</span>}
             {mark && <span className="chip chip-sm prow-kind"><Icon name={KIND_ICON[mark.kind]} size={12} />{markText}</span>}
+            {removed && <span className="chip chip-sm status-warn">{t('Média supprimé')}</span>}
             {/* Vues : sur la ligne des plateformes, à droite (plus dans le coin de la carte, où « 20,4 k » débordait). */}
             {!failed && !planned && views > 0 && (
               <span className="prow-views" title={t(viewsTitleOf(g.items), { n: short(views) })}>
@@ -131,8 +134,10 @@ function publishNowAsk(item: Extract<CalendarItem, { kind: 'target' }>, kind: st
   return c || { message: t('Publier maintenant sur {platform} ?', { platform: PLATFORM_LABEL[item.platform] }), confirmLabel: t('Publier maintenant') }
 }
 
-export function PlatformCard({ item, common, open, onToggle, onChanged, targets = [], trial, kind }: {
+export function PlatformCard({ item, common, open, onToggle, onChanged, targets = [], post, trial, kind }: {
   item: CalendarItem; common: string; open: boolean; onToggle: () => void; onChanged: () => void; targets?: Target[]
+  /** Publication relue : son fichier retiré du stockage grise « Publier maintenant » et « Relancer ». */
+  post?: Post | null
   trial?: { n: number; total: number }
   /** Nature de la publication (Post.kind ; absent : inconnue). */
   kind?: string | null
@@ -143,6 +148,7 @@ export function PlatformCard({ item, common, open, onToggle, onChanged, targets 
   // À publier à la main (publication programmée coupée pour la plateforme) : la fiche s'ouvre sur « Publier moi-même ».
   const byHand = item.kind === 'target' && item.status === 'MANUAL'
   const buttons = item.kind === 'target' ? targetButtons(item) : { retry: false, byHand: false }
+  const blocked = item.kind === 'target' ? cardBlocked(item, post) : null
   // Cible publiée derrière la carte (vidéo relevée : retrouvée dans la publication) : son lien se corrige.
   const published = item.kind === 'target' ? (item.status === 'PUBLISHED' ? item : null)
     : targets.find(x => x.status === 'PUBLISHED' && x.platform === item.platform && x.account_id === item.account_id && x.external_id === item.external_id) || null
@@ -215,12 +221,13 @@ export function PlatformCard({ item, common, open, onToggle, onChanged, targets 
             : <button type="button" className="linkbtn" style={{ alignSelf: 'flex-start', minHeight: 32 }} disabled={busy} onClick={() => setLinkEdit(true)}>
                 {published.url ? t('Modifier le lien') : t('Ajouter le lien')}
               </button>)}
+          {blocked && item.kind === 'target' && !editing && (item.status === 'SCHEDULED' || item.status === 'FAILED') && <p className="small muted" style={{ margin: 0 }}>{t(blocked)}</p>}
           {item.kind === 'target' && !editing && !inbox && (
             <div className="row" style={{ gap: 8 }}>
               {buttons.byHand && item.status === 'SCHEDULED' && !manual && <button type="button" className="btn btn-sm" disabled={busy} onClick={() => setManual(true)}>{t('Publier moi-même')}</button>}
               {item.status === 'SCHEDULED' && <button type="button" className="btn btn-sm" disabled={busy} onClick={() => setEditing(true)}>{t('Changer l’heure ou le texte')}</button>}
-              {item.status === 'SCHEDULED' && <button type="button" className="btn btn-sm" disabled={busy} onClick={() => act(() => publishNow(item.id), publishNowAsk(item, kind))}>{t('Publier maintenant')}</button>}
-              {buttons.retry && <button type="button" className="btn btn-sm btn-primary" disabled={busy} onClick={() => act(() => retryTarget(item.id))}>{t('Relancer')}</button>}
+              {item.status === 'SCHEDULED' && <button type="button" className="btn btn-sm" disabled={busy || !!blocked} onClick={() => act(() => publishNow(item.id), publishNowAsk(item, kind))}>{t('Publier maintenant')}</button>}
+              {(buttons.retry || (blocked && item.status === 'FAILED')) && <button type="button" className="btn btn-sm btn-primary" disabled={busy || !!blocked} onClick={() => act(() => retryTarget(item.id))}>{t('Relancer')}</button>}
               {item.can_edit && <button type="button" className="btn btn-sm btn-ghost btn-danger" disabled={busy} onClick={() => act(() => cancelTarget(item.id), { message: t('Annuler la publication sur {platform} ?', { platform: PLATFORM_LABEL[item.platform] }), confirmLabel: t('Annuler la publication'), cancelLabel: t('Garder'), danger: true })}>{t('Annuler')}</button>}
               {!item.can_edit && item.can_cancel && <button type="button" className="btn btn-sm btn-ghost btn-danger" disabled={busy} onClick={() => act(() => cancelTarget(item.id), { message: byHand ? t('Retirer cette publication à faire à la main sur {platform} du planning ?', { platform: PLATFORM_LABEL[item.platform] }) : t('Retirer cette publication en échec sur {platform} du planning ? Vous pourrez rajouter la plateforme ensuite.', { platform: PLATFORM_LABEL[item.platform] }), confirmLabel: t('Retirer'), danger: true })}>{t('Retirer')}</button>}
             </div>

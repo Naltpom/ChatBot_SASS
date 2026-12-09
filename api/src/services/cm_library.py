@@ -45,6 +45,7 @@ from src.models.cm import (
 from src.models.cm_podcast import CmPodcastEpisode
 from src.models.user import User
 from src.services import cm_events
+from src.services import cm_post_store
 from src.services import cm_service as cm
 from src.services import gdrive_service as gd
 from src.services.video_probe import ProbeError, probe
@@ -502,14 +503,14 @@ async def ensure_media(db: AsyncSession, post_id: int) -> CmPost:
     """Télécharge la vidéo de la bibliothèque si la publication n'a pas encore son fichier.
     Verrou de ligne : une seule copie pour tous les comptes de la publication."""
     post = (await db.execute(select(CmPost).where(CmPost.id == post_id).with_for_update())).scalar_one()
-    if post.media_path and os.path.exists(post.media_path):
+    if cm.has_file(post.media_path):
         await db.commit()
         return post
     archived = (post.archive or {}).get("video_id")
     if not post.asset_id and archived:
         # Vidéo archivée par cm dans le Drive de l'espace (le robot y a accès en lecture).
         _set_media(post, *await _download_video(db, archived, post.video_size or 0))
-        await db.commit()
+        await _commit_stored(db, post)
         return post
     if not post.asset_id:
         await db.commit()
@@ -543,14 +544,14 @@ async def ensure_media(db: AsyncSession, post_id: int) -> CmPost:
             _unlink(cover)
             logger.info("cm : couverture %s illisible (%s)", asset.cover_file_id, e.code)
     _set_media(post, path, got, video)
-    await db.commit()
+    await _commit_stored(db, post)
     return post
 
 
 async def ensure_cover(db: AsyncSession, post: CmPost) -> None:
     """Couverture rangée dans le Drive par cm (archive) mais plus sur le serveur : recopiée avant l'envoi
     à Instagram. Sans effet si le fichier est là, s'il n'y a pas de couverture archivée ou si le Drive refuse."""
-    if post.cover_path and os.path.exists(post.cover_path):
+    if cm.has_file(post.cover_path):
         return
     file_id = (post.archive or {}).get("cover_id")
     if not file_id or not gd.is_enabled():
@@ -568,7 +569,9 @@ async def ensure_cover(db: AsyncSession, post: CmPost) -> None:
             cover = cover[:-4] + ".png"
         os.chmod(cover, 0o600)
         post.cover_path = cover
+        stored = await cm_post_store.store_cover(db, post, source=cm_post_store.SOURCE_LIBRARY)
         await db.commit()
+        cm_post_store.drop_sources(stored)
     except Exception as e:   # la couverture ne doit jamais bloquer la publication
         _unlink(cover)
         logger.info("cm : couverture archivée %s illisible (%s)", file_id, getattr(e, "code", e))
@@ -631,7 +634,7 @@ def file_ext(mime: Optional[str]) -> str:
 
 
 def _on_disk(path: Optional[str]) -> bool:
-    return bool(path) and os.path.exists(path)
+    return cm.has_file(path)
 
 
 def _archived_item(post: CmPost, index: int) -> dict:
@@ -751,7 +754,7 @@ async def ensure_file(db: AsyncSession, post_id: int) -> CmPost:
         await db.commit()
         raise MediaError("media_missing", "Le fichier n'est plus disponible.")
     post.media_path = await _download_file(db, file_id, post.video_size or 0, post.mime_type)
-    await db.commit()
+    await _commit_stored(db, post)
     return post
 
 
@@ -774,8 +777,19 @@ async def ensure_item(db: AsyncSession, post_id: int, index: int) -> tuple[str, 
     path = await _download_file(db, file_id, it.get("size") or 0, it.get("mime"))
     items[index] = {**it, "path": path}
     post.items = items
-    await db.commit()
-    return path, it.get("mime")
+    await _commit_stored(db, post)
+    return post.items[index]["path"], it.get("mime")
+
+
+async def _commit_stored(db: AsyncSession, post: CmPost) -> None:
+    """Fichiers relus du Drive versés dans le magasin de médias (CM_MEDIA_STORE=s3), puis commit."""
+    stored = await cm_post_store.store_post_files(db, post, source=cm_post_store.SOURCE_LIBRARY)
+    try:
+        await db.commit()
+    except BaseException:
+        await cm_post_store.undo_store(stored)
+        raise
+    cm_post_store.drop_sources(stored)
 
 
 def _unlink(path: str) -> None:

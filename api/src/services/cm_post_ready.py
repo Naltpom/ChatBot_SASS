@@ -101,11 +101,7 @@ async def plan(db: AsyncSession, tenant: Tenant, user: User, *, title: str, capt
     if variant_of is not None:
         await _check_variant(db, tenant, variant_of, planned,
                              illimite=await cm_features.has(db, user, "ig_trials_unlimited"))
-    owner_id = tenant.owner_user_id                                    # le Drive est celui du propriétaire du tiroir
-    owner = await db.get(User, owner_id) if owner_id and owner_id != user.id else None
-    await cm_storage.check_create(db, tenant.org_id, tenant.owner_user_id, 0 if asset else size,
-                                  [(t.platform, t.account_id) for t, _, _ in planned],
-                                  owner_name=(owner.name or owner.email) if owner else None)
+    await cm_storage.check_create(db, tenant.org_id, tenant.owner_user_id, 0 if asset else size)
     return Plan(title, ref, planned, asset)
 
 

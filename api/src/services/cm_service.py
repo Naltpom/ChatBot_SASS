@@ -3,21 +3,20 @@
 - Comptes : lecture uniforme des comptes TikTok, YouTube, Instagram, Threads et Pages Facebook d'un tenant.
 - Options d'une cible : validées et normalisées par plateforme (mêmes règles que
   les modules TikTok et YouTube de l'Espace client).
-- Vidéos : stockées dans CM_MEDIA_DIR jusqu'à la fin de leurs publications ;
-  Instagram les télécharge par un lien signé et temporaire.
+- Fichiers des publications : dans CM_MEDIA_DIR, ou dans le magasin de médias si CM_MEDIA_STORE=s3 (chemins
+  `s3:<clé>`), jusqu'à la fin de leurs publications ; Meta les télécharge par un lien temporaire (présigné pour un
+  objet du magasin, sauf CM_MEDIA_PROXY : lien signé de l'API, qui relaie le contenu).
 - Statistiques : relevé d'un compte (abonnés, vues, j'aime, vidéos récentes).
 
 Ce qui diffère d'une plateforme à l'autre (noms, options, contrôles de la vidéo, relevé…) est porté par les
 adaptateurs du registre (services/platforms) ; ce module garde les règles communes et ses anciens noms
 (MODELS, ACCOUNT_LABEL, PLATFORM_NAME, SERVICES, IG_USERNAME, LANG, threads_len…), ré-exportés tels quels.
 """
-import asyncio
 import hashlib
 import hmac
 import logging
 import os
 import shutil
-import uuid
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Optional
@@ -38,6 +37,7 @@ from src.models.cm import (
     CmVideo,
     InstagramAccount,
 )
+from src.services import cm_media_store as store
 from src.services import platforms
 # Utilitaires génériques déplacés dans le paquet des plateformes, ré-exportés ici sous leurs anciens noms (mêmes
 # objets) : les adaptateurs, les routeurs et les tests les lisent encore par `cm.<nom>`.
@@ -274,16 +274,14 @@ def check_space(size: int) -> None:
 
 
 def remove_cover(post: CmPost) -> None:
+    """Couverture locale effacée et retirée de la publication ; un objet du magasin part par `release_cover`."""
     if post.cover_path:
-        try:
-            os.unlink(post.cover_path)
-        except OSError:
-            pass
+        unlink_quiet(post.cover_path)
         post.cover_path = None
 
 
 def unlink_quiet(path: Optional[str]) -> None:
-    if path:
+    if path and not store.is_stored(path):
         try:
             os.unlink(path)
         except OSError:
@@ -295,19 +293,40 @@ def item_paths(post: CmPost) -> list[str]:
 
 
 def remove_media(post: CmPost) -> None:
+    """Fichiers locaux effacés et chemins retirés de la publication. Pour une publication qui reste en base, passer
+    par `release_media` ; une publication supprimée laisse ses objets du magasin au ménage du registre."""
     remove_cover(post)
     if post.items:
         for path in item_paths(post):
             unlink_quiet(path)
         post.items = [{**it, "path": None} for it in post.items if isinstance(it, dict)]
     if post.media_path:
-        try:
-            os.unlink(post.media_path)
-        except FileNotFoundError:
-            pass
-        except OSError as e:
-            logger.warning("cm : suppression de la vidéo %s impossible (%s)", post.id, e)
+        if not store.is_stored(post.media_path):
+            try:
+                os.unlink(post.media_path)
+            except FileNotFoundError:
+                pass
+            except OSError as e:
+                logger.warning("cm : suppression de la vidéo %s impossible (%s)", post.id, e)
         post.media_path = None
+
+
+# --------------------------------------------------------------------------
+# Liens des fichiers (magasin de médias : cm_post_store)
+# --------------------------------------------------------------------------
+
+has_file = store.has_file
+local_file = store.local_file
+
+
+def image_mime(path: str) -> str:
+    return "image/png" if path.endswith(".png") else "image/jpeg"
+
+
+def _presigned(path: Optional[str], mime: Optional[str]) -> Optional[str]:
+    if not store.is_stored(path) or settings.CM_MEDIA_PROXY:
+        return None
+    return store.backend().presign_get(store.key_of(path), mime, int(MEDIA_LINK_TTL.total_seconds()))
 
 
 def _sign(target_id: int, exp: int, item: Optional[int] = None) -> str:
@@ -318,8 +337,12 @@ def _sign(target_id: int, exp: int, item: Optional[int] = None) -> str:
 MEDIA_EXT = {"video/quicktime": "mov", "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp"}
 
 
-def media_url(target: CmTarget, mime: Optional[str], item: Optional[int] = None) -> str:
-    """Lien public et temporaire du fichier (vidéo, image, ou élément `item` d'un carrousel), que Meta télécharge."""
+def media_url(target: CmTarget, mime: Optional[str], item: Optional[int] = None, path: Optional[str] = None) -> str:
+    """Lien public et temporaire du fichier (vidéo, image, ou élément `item` d'un carrousel), que Meta télécharge :
+    lien présigné du magasin pour un objet `path`, sinon lien signé de l'API."""
+    link = _presigned(path, mime)
+    if link:
+        return link
     exp = int((utcnow() + MEDIA_LINK_TTL).replace(tzinfo=timezone.utc).timestamp())
     ext = MEDIA_EXT.get(mime or "", "mp4")
     base = f"{settings.CM_URL.rstrip('/')}/api/cm/media/{target.id}"
@@ -333,8 +356,11 @@ def _sign_cover(target_id: int, exp: int) -> str:
     return hmac.new(settings.JWT_SECRET_KEY.encode(), msg, hashlib.sha256).hexdigest()[:40]
 
 
-def cover_url(target: CmTarget) -> str:
-    """Lien public et temporaire de la couverture, que Meta télécharge."""
+def cover_url(target: CmTarget, path: Optional[str] = None) -> str:
+    """Lien public et temporaire de la couverture, que Meta télécharge (présigné pour un objet `path`)."""
+    link = _presigned(path, image_mime(path)) if path else None
+    if link:
+        return link
     exp = int((utcnow() + MEDIA_LINK_TTL).replace(tzinfo=timezone.utc).timestamp())
     return f"{settings.CM_URL.rstrip('/')}/api/cm/cover/{target.id}/{exp}/{_sign_cover(target.id, exp)}.jpg"
 
@@ -346,46 +372,6 @@ def check_cover_link(target_id: int, exp: int, sig: str) -> bool:
 
 
 COVER_MAX_BYTES = 8 * 1024 * 1024
-
-
-def _png_to_jpeg(src: str, dest: str) -> None:
-    from PIL import Image
-    with Image.open(src) as im:
-        im.load()
-        if im.mode in ("RGBA", "LA", "P"):
-            im = im.convert("RGBA")
-            bg = Image.new("RGB", im.size, (255, 255, 255))     # transparence -> fond blanc
-            bg.paste(im, mask=im.getchannel("A"))
-            im = bg
-        elif im.mode != "RGB":
-            im = im.convert("RGB")
-        im.save(dest, "JPEG", quality=90, optimize=True)
-
-
-async def ensure_jpeg_cover(db, post: CmPost) -> None:
-    """Couverture PNG convertie en JPEG (format exigé par Instagram pour cover_url). Sans effet si la
-    couverture est déjà en JPEG ; une image illisible est retirée (Instagram prend alors une image de la vidéo)."""
-    path = post.cover_path
-    if not path or not os.path.exists(path):
-        return
-    with open(path, "rb") as f:
-        if image_kind(f.read(16)) == "jpeg":
-            return
-    dest = str(media_dir() / f"{uuid.uuid4().hex}.jpg")
-    try:
-        await asyncio.to_thread(_png_to_jpeg, path, dest)
-        if os.path.getsize(dest) > COVER_MAX_BYTES:
-            raise ValueError("couverture trop lourde")
-    except Exception as e:      # la couverture ne doit jamais bloquer la publication
-        unlink_quiet(dest)
-        logger.info("cm : couverture de la publication %s non convertie (%s)", post.id, e)
-        remove_cover(post)
-        await db.commit()
-        return
-    os.chmod(dest, 0o600)
-    unlink_quiet(path)
-    post.cover_path = dest
-    await db.commit()
 
 
 def image_kind(data: bytes) -> Optional[str]:
@@ -405,49 +391,6 @@ def media_image_kind(data: bytes) -> Optional[str]:
     if kind is None and data[:4] == b"RIFF" and data[8:12] == b"WEBP":
         return "webp"
     return kind
-
-
-def _to_jpeg_file(path: str) -> Optional[str]:
-    """Copie JPEG d'une image PNG ou WebP (même dossier, nouveau nom) ; None si elle l'est déjà."""
-    with open(path, "rb") as f:
-        if image_kind(f.read(16)) == "jpeg":
-            return None
-    dest = str(media_dir() / f"{uuid.uuid4().hex}.jpg")
-    try:
-        _png_to_jpeg(path, dest)          # Pillow lit aussi le WebP ; transparence -> fond blanc
-    except Exception:
-        unlink_quiet(dest)
-        raise
-    os.chmod(dest, 0o600)
-    return dest
-
-
-async def ensure_jpeg_media(db, post: CmPost) -> None:
-    """Instagram n'accepte que le JPEG : l'image de la publication (photo, story) et les images d'un carrousel sont
-    converties en JPEG s'il le faut, à la place du fichier reçu (Threads et Facebook acceptent aussi le JPEG). Sans
-    effet si tout est déjà en JPEG. Lève une exception si une image est illisible (l'envoi échoue alors)."""
-    changed = False
-    if post.media_path and (post.mime_type or "").startswith("image/") and post.mime_type != "image/jpeg":
-        dest = await asyncio.to_thread(_to_jpeg_file, post.media_path)
-        if dest:
-            old, post.media_path, post.mime_type = post.media_path, dest, "image/jpeg"
-            post.video_size = post.received_bytes = os.path.getsize(dest)
-            unlink_quiet(old)
-            changed = True
-    if post.items:
-        items = [dict(it) for it in post.items if isinstance(it, dict)]
-        for it in items:
-            if it.get("path") and (it.get("mime") or "").startswith("image/") and it.get("mime") != "image/jpeg":
-                dest = await asyncio.to_thread(_to_jpeg_file, it["path"])
-                if dest:
-                    unlink_quiet(it["path"])
-                    n = os.path.getsize(dest)
-                    it.update(path=dest, mime="image/jpeg", size=n, received=n)
-                    changed = True
-        if changed:
-            post.items = items
-    if changed:
-        await db.commit()
 
 
 def check_media_link(target_id: int, exp: int, sig: str, item: Optional[int] = None) -> bool:

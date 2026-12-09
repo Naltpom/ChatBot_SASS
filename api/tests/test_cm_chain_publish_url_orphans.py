@@ -38,7 +38,6 @@ def _mp4(duration_ms: int) -> bytes:
 @pytest.fixture
 def env(pg_session, pg_engine, monkeypatch, tmp_path):
     monkeypatch.setattr(settings, "CM_MEDIA_DIR", str(tmp_path / "cm"))
-    monkeypatch.setattr(settings, "CM_STORAGE_REQUIRED", False)
     monkeypatch.setattr(cm_jobs, "launch", lambda target_id: None)
     monkeypatch.setattr(cm_chain_engine, "_index", (None, {}))
     monkeypatch.setattr(by_url, "AsyncSessionLocal",

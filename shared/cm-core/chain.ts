@@ -220,7 +220,7 @@ export const REASON_TEXT: Readonly<Record<ReasonCode, string>> = {
   http_failed: 'appel en échec',
   download_failed: 'téléchargement en échec',
   secret_missing: 'secret introuvable',
-  storage_required: 'aucun Drive relié',
+  storage_required: 'aucun Drive relié (ancienne règle)',
   options_refused: 'options de publication refusées',
   options_missing: 'options de publication à compléter',
   cannot_publish: 'publication impossible sur ce compte',

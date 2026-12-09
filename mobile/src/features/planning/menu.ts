@@ -7,6 +7,7 @@ import {
   mediaPreview, planningActions, subjectFromItems,
   type ActionRights, type PlanningAction, type PlanningActionId, type PlanningSubject, type Step,
 } from '../../core/planning-actions.ts'
+import { mediaRemovedState } from '../../core/post-preview.ts'
 
 /** Fonctions d'API qui font les étapes (lib/api : cancelTarget, publishNow, publishedByHand, deletePost, holdPost,
  *  removePublished, removeVideo). */
@@ -47,11 +48,17 @@ export function rowMenu(g: RowLike, rights: ActionRights, openable = true): { su
 }
 /** Cible d'une carte du planning (élément « target » de GET /calendar). */
 type TargetLike = Extract<CalendarItem, { kind: 'target' }>
-/** « Relancer » est propre à l'app (le module commun ne le propose pas) : cibles en échec de la carte qu'on peut
- *  relancer (POST /targets/{id}/retry), dans l'ordre de la carte. */
-export function retryTargets(g: RowLike, rights: ActionRights): TargetLike[] {
-  return g.items.filter((i): i is TargetLike => i.kind === 'target' && i.status === 'FAILED' && !!i.can_retry
+const failedMine = (g: RowLike, rights: ActionRights): TargetLike[] =>
+  g.items.filter((i): i is TargetLike => i.kind === 'target' && i.status === 'FAILED' && !!i.can_retry
     && rights.canEdit && (rights.canEditAccount ? rights.canEditAccount(i.platform, i.account_id) : true))
+/** « Relancer » est propre à l'app (le module commun ne le propose pas) : cibles en échec de la carte qu'on peut
+ *  relancer (POST /targets/{id}/retry), dans l'ordre de la carte. Fichier retiré du stockage : rien à renvoyer. */
+export function retryTargets(g: RowLike, rights: ActionRights): TargetLike[] {
+  return failedMine(g, rights).filter(i => i.media_removed == null)
+}
+/** Cibles en échec dont le fichier a été retiré du stockage : « Relancer » montré grisé, avec son motif. */
+export function retryBlocked(g: RowLike, rights: ActionRights): TargetLike[] {
+  return failedMine(g, rights).filter(i => i.media_removed != null)
 }
 export const RETRY_LABEL = 'Relancer'
 /** Relance chaque cible ; la première erreur arrête la suite (le message du serveur est rendu tel quel). */
@@ -83,6 +90,11 @@ export function rowBadge(g: RowLike): { key: string; n: number | null } | null {
   if (!k) return null
   const badge = mediaPreview({ kind: k.kind, itemCount: k.itemCount }).badge
   return badge ? { key: badge, n: k.itemCount } : null
+}
+/** Marque « Média supprimé » d'une carte (clé française) : une de ses cibles a perdu son fichier ; null sinon. */
+export function rowRemoved(g: RowLike): string | null {
+  const i = g.items.find(x => x.kind === 'target' && x.media_removed != null)
+  return i?.kind === 'target' ? mediaRemovedState({ media_removed: i.media_removed })?.label ?? null : null
 }
 /** Toutes les cartes sont des vidéos (nature vidéo ou inconnue) : on compte des « vidéos », sinon des « publications ». */
 export const allVideos = (gs: readonly RowLike[]) => gs.every(g => { const k = rowKind(g)?.kind; return !k || k === 'video' })

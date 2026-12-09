@@ -5,7 +5,6 @@ des comptes expirés, chiffres de /admin/beta. Vraie base jetable."""
 import uuid
 from datetime import timedelta
 from pathlib import Path
-from urllib.parse import parse_qs
 
 import pytest
 from sqlalchemy import select
@@ -23,7 +22,7 @@ from src.services import email_service
 from src.services.rate_limit import RateLimiter, auth_limiter
 
 from test_cm import _ig_routine, _send, cmenv  # noqa: F401  (fixture)
-from test_cm_archive import wdrive  # noqa: F401  (fixture)
+from test_cm_archive import _linked, wdrive  # noqa: F401  (fixture)
 from test_tiktok import Client, _account, _user, mp4_bytes, tiktok  # noqa: F401  (fixture)
 
 
@@ -116,7 +115,7 @@ async def test_provisional_session_is_limited_and_cannot_sign_in_elsewhere(pg_se
     async with Client(pg_session) as c:
         st = (await _start(c))["state"]
         assert st["provisional"] and st["journey"] == "planifier" and st["claimed"] is False
-        assert set(st["missing"]) == {"account", "identity", "drive"}
+        assert set(st["missing"]) == {"account", "identity"}
         u = await _prov_user(pg_session)
         assert u.email.endswith("@provisoire.invalid") and u.cm_access is None
         # Session provisoire : jeton marqué, courte.
@@ -191,7 +190,7 @@ async def test_temp_pool_limit_one_video_and_min_lead(pg_session, parcours):
 
 @pytest.mark.real_db
 @pytest.mark.asyncio
-async def test_planifier_end_to_end_finalise_moves_video_to_drive(pg_session, parcours, wdrive, tiktok):
+async def test_planifier_end_to_end_finalise_without_drive(pg_session, parcours, wdrive, tiktok):
     data = mp4_bytes(42_000)
     async with Client(pg_session) as c:
         await _start(c)
@@ -216,16 +215,15 @@ async def test_planifier_end_to_end_finalise_moves_video_to_drive(pg_session, pa
         assert {"started", "post_scheduled"} <= await _steps(pg_session, "planifier")
         # Pas encore finalisé : la publication ne part pas, même arrivée à son heure.
         t = (await pg_session.execute(select(CmTarget).where(CmTarget.post_id == pid))).scalar_one()
-        # Finaliser : adresse, identité, puis Drive (qui finalise tout seul).
-        assert (await c.http.post("/api/cm/journeys/finalise")).json() == {"finalised": False, "missing": ["account", "identity", "drive"]}
+        # Finaliser : adresse et identité, sans Drive (un nouveau compte ne peut plus en relier).
+        assert (await c.http.post("/api/cm/journeys/finalise")).json() == {"finalised": False, "missing": ["account", "identity"]}
         assert (await c.http.post("/api/cm/journeys/account", json={"email": "lea@t.dev", "password": "motdepasse1"})).status_code == 200
         r = await c.http.put("/api/cm/mobile/identity", json={"first_name": "Léa", "last_name": "Martin",
                                                              "birth_date": "1995-04-02", "accept_terms": True})
         assert r.status_code == 200, r.text
-        start = (await c.http.post("/api/cm/drive/oauth/start", json={})).json()["authorize_url"]
-        state = parse_qs(start.split("?", 1)[1])["state"][0]
-        r = await c.http.post("/api/cm/drive/oauth/exchange", json={"code": "4/abc", "state": state})
-        assert r.status_code == 200, r.text
+        r = await c.http.post("/api/cm/drive/oauth/start", json={})
+        assert r.status_code == 403 and r.json()["detail"]["code"] == "drive_closed"
+        assert (await c.http.post("/api/cm/journeys/finalise")).json() == {"finalised": True}
         # Compte normal avec l'accès bêta, nouvelle session (sans `prov`), ouverte partout.
         await pg_session.refresh(u)
         assert u.cm_access == "beta" and u.cm_signup_journey == "planifier" and u.email == "lea@t.dev"
@@ -235,16 +233,15 @@ async def test_planifier_end_to_end_finalise_moves_video_to_drive(pg_session, pa
         assert (await c.http.get("/api/cm/config")).status_code == 200
         assert (await c.http.get("/api/cm/launch/me")).json()["access"] == "ok"
         assert (await c.http.get("/api/cm/journeys/me")).json() == {"provisional": False, "journey": "planifier"}
-        # La vidéo a quitté la zone temporaire, et part dans le Drive (même rangement que les archives).
+        # La vidéo a quitté la zone temporaire pour le stockage des médias ; rien ne part vers un Drive.
         post = await pg_session.get(CmPost, pid)
         await pg_session.refresh(post)
-        assert not cm_temp_storage.in_area(post.media_path) and Path(post.media_path).exists()
-        assert post.archive_state == "pending" and post.ref.endswith(f"/parcours-{pid}")
+        assert not cm_temp_storage.in_area(post.media_path) and Path(post.media_path).read_bytes() == data
+        assert post.archive_state is None
         await cm_archive.sync_due(pg_session)
-        mp4 = [x for x in wdrive.tree() if x.endswith("Clair de lune.mp4")]
-        assert len(mp4) == 1 and mp4[0].startswith(f"{settings.GDRIVE_ARCHIVE_ROOT_NAME}/"), wdrive.tree()
-        assert wdrive.items[wdrive.find(mp4[0])]["content"] == data
-        assert {"account_created", "drive_connected"} <= await _steps(pg_session, "planifier")
+        assert wdrive.tree() == []
+        steps = await _steps(pg_session, "planifier")
+        assert "account_created" in steps and "drive_connected" not in steps
         # Finalisé : la publication peut partir.
         t.scheduled_at = utcnow() - timedelta(minutes=1)
         await pg_session.commit()
@@ -419,7 +416,7 @@ async def test_provisional_session_methods_and_maintenance(pg_session, parcours,
 
 
 async def _finalisable(c, pg_session, claim=True):
-    """Compte provisoire avec identité (et adresse si `claim`) ; rend (user, state de la connexion Drive)."""
+    """Compte provisoire avec identité (et adresse si `claim`) ; rend son utilisateur."""
     await _start(c)
     u = await _prov_user(pg_session)
     if claim:
@@ -428,33 +425,31 @@ async def _finalisable(c, pg_session, claim=True):
     r = await c.http.put("/api/cm/mobile/identity", json={"first_name": "Zoé", "last_name": "Roy",
                                                          "birth_date": "1990-01-01", "accept_terms": True})
     assert r.status_code == 200, r.text
-    start = (await c.http.post("/api/cm/drive/oauth/start", json={})).json()["authorize_url"]
-    return u, parse_qs(start.split("?", 1)[1])["state"][0]
+    return u
 
 
 @pytest.mark.real_db
 @pytest.mark.asyncio
 async def test_expired_cannot_finalise_and_purge_never_deletes_a_finalised_account(pg_session, parcours, wdrive):
-    # Temps écoulé : plus rien ne se prépare, et le Drive connecté trop tard ne finalise pas (le ménage passe).
+    # Temps écoulé : plus rien ne se prépare, et la finalisation arrive trop tard (le ménage passe).
     async with Client(pg_session) as c:
-        u, state = await _finalisable(c, pg_session)
+        u = await _finalisable(c, pg_session)
         prov = await pg_session.get(CmProvisional, u.id)
         prov.expires_at = utcnow() - timedelta(seconds=1)
         await pg_session.commit()
         r = await c.http.post("/api/cm/journeys/video", json={"video_size": 100, "title": "t"})
         assert r.status_code == 410 and r.json()["detail"]["code"] == "journey_expired"
-        assert (await c.http.post("/api/cm/drive/oauth/exchange", json={"code": "4/abc", "state": state})).status_code == 200
-        assert await pg_session.get(CmProvisional, u.id) is not None
         assert (await c.http.post("/api/cm/journeys/finalise")).json()["finalised"] is False
+        assert await pg_session.get(CmProvisional, u.id) is not None
         uid = u.id
         assert await cm_provisional.purge_expired(pg_session) == 1
         pg_session.expunge_all()
         assert await pg_session.get(User, uid) is None
     # Finalisé juste avant le passage du ménage (liste lue avant) : le ménage ne le supprime pas.
     async with Client(pg_session) as c:
-        u, state = await _finalisable(c, pg_session)
+        u = await _finalisable(c, pg_session)
         assert await cm_provisional.delete_user(pg_session, u.id) is False      # pas encore expiré : rien
-        assert (await c.http.post("/api/cm/drive/oauth/exchange", json={"code": "4/abc", "state": state})).status_code == 200
+        assert (await c.http.post("/api/cm/journeys/finalise")).json() == {"finalised": True}
         assert await pg_session.get(CmProvisional, u.id) is None
         assert await cm_provisional.delete_user(pg_session, u.id) is False
         assert await pg_session.get(User, u.id) is not None
@@ -464,10 +459,10 @@ async def test_expired_cannot_finalise_and_purge_never_deletes_a_finalised_accou
 @pytest.mark.asyncio
 async def test_purge_survives_failed_revocations(pg_session, parcours, tiktok, wdrive, monkeypatch):
     async with Client(pg_session) as c:
-        u, state = await _finalisable(c, pg_session, claim=False)      # sans adresse : pas de finalisation
+        u = await _finalisable(c, pg_session, claim=False)             # sans adresse : pas de finalisation
         await _account(pg_session, owner=u, open_id="oid-prov2")
-        await pg_session.commit()
-        assert (await c.http.post("/api/cm/drive/oauth/exchange", json={"code": "4/abc", "state": state})).status_code == 200
+        await _linked(pg_session, u, wdrive)
+        assert (await c.http.post("/api/cm/journeys/finalise")).json()["finalised"] is False
         assert await cm_archive.links_of(pg_session, None, u.id)
 
     async def _boom(*a, **k):

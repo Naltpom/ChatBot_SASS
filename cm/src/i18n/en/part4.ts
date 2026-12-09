@@ -20,7 +20,7 @@ const EN: Record<string, string> = {
     'Your short videos on TikTok, YouTube and Instagram, at the time you choose, on all your accounts. And all your stats in one place.',
   'Gratuit pendant la bêta': 'Free during the beta',
   'Connexion officielle TikTok, Google et Meta': 'Official TikTok, Google and Meta sign-in',
-  'Vos vidéos restent dans votre Google Drive': 'Your videos stay in your Google Drive',
+  'Vos vidéos stockées en France': 'Your videos stored in France',
   'Essayez : c’est l’écran de l’app, avec une vidéo de démonstration. Rien n’est publié.': 'Try it: this is the app’s screen, with a demo video. Nothing gets posted.',
   'Ce que fait Chapote CM': 'What Chapote CM does',
   'Tout ce qu’il faut pour publier régulièrement, sans jongler entre trois applications.': 'Everything you need to post regularly, without juggling three apps.',
@@ -39,11 +39,6 @@ const EN: Record<string, string> = {
   'Vues, abonnés, j’aime, partages et engagement sur 7 jours, 30 jours, 90 jours ou un an. Par compte ou par groupe.':
     'Views, followers, likes, shares and engagement over 7 days, 30 days, 90 days or a year. By account or by group.',
   'Écran Statistiques : vues, abonnés, engagement et vidéos publiées sur 30 jours': 'Stats screen: views, followers, engagement and videos posted over 30 days',
-  'Bibliothèque Google Drive': 'Google Drive library',
-  'Vos dossiers Drive, prêts à programmer.': 'Your Drive folders, ready to schedule.',
-  'Ajoutez un dossier de votre Google Drive : ses vidéos apparaissent dans Chapote CM. Les fichiers restent chez vous.':
-    'Add a folder from your Google Drive: its videos show up in Chapote CM. The files stay with you.',
-  'Écran Bibliothèque : stockage Google Drive, dossiers et vidéos à publier': 'Library screen: Google Drive storage, folders and videos to post',
   'Groupes et partage': 'Groups and sharing',
   'Par client, artiste ou chaîne. Et en équipe.': 'By client, artist or channel. And as a team.',
   'Rangez vos comptes en groupes : planning et statistiques se filtrent d’un geste. Partagez un groupe avec d’autres personnes, comme administrateur, éditeur ou lecteur.':
@@ -72,8 +67,8 @@ const EN: Record<string, string> = {
   'Vous vous connectez par les pages officielles de TikTok, de Google (YouTube) et de Meta (Instagram). Chapote CM ne voit jamais vos mots de passe. Vous pouvez retirer l’accès à tout moment, depuis Chapote CM ou depuis le réseau.':
     'You sign in through the official pages of TikTok, Google (YouTube) and Meta (Instagram). Chapote CM never sees your passwords. You can remove access at any time, from Chapote CM or from the network.',
   'Où vont mes vidéos ?': 'Where do my videos go?',
-  'Dans votre propre Google Drive, dans un dossier créé par Chapote CM. Chapote CM ne voit que les fichiers qu’il y range. Après publication, vous choisissez de les garder ou de les supprimer.':
-    'Into your own Google Drive, in a folder created by Chapote CM. Chapote CM only sees the files it puts there. After posting, you choose whether to keep or delete them.',
+  'Chez Chapote, dans un espace de stockage privé hébergé en France (OVHcloud). Elles partent sur vos réseaux à l’heure prévue, puis restent dans la limite du quota de votre espace : quand il est plein, les plus anciennes déjà publiées laissent la place, jamais une vidéo programmée.':
+    'With Chapote, in a private storage space hosted in France (OVHcloud). They go out on your networks at the scheduled time, then stay within your space’s quota: when it is full, the oldest already-posted ones make room, never a scheduled video.',
   'Combien ça coûte ?': 'How much does it cost?',
   'Chapote CM est gratuit pendant la bêta. Si un abonnement arrive un jour, les bêta-testeurs garderont une certaine liberté.':
     'Chapote CM is free during the beta. If a subscription ever arrives, beta testers will keep some freedom.',

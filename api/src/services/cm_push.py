@@ -39,11 +39,12 @@ from src.core.database import AsyncSessionLocal
 from src.core.time import utcnow
 from src.i18n import tr
 from src.models.cm import T_FAILED, T_INBOX, T_MANUAL, T_PUBLISHED, CmComment, CmDriveLink, CmPost, CmTarget
+from src.models.cm_media import CmMediaStorage
 from src.models.cm_mobile import CmMobileDevice, CmPushEvent
 from src.models.cm_notifications import CmNotification, CmWebPushSubscription
 from src.services import cm_notif_catalog as catalog
 from src.services import cm_clients, cm_notif_email, cm_notif_prefs, platforms, web_push
-from src.models.user import Membership, User
+from src.models.user import Membership, Organization, User
 from src.services.rate_limit import SingleUseTokens
 
 logger = logging.getLogger(__name__)
@@ -542,6 +543,32 @@ async def _collect_events(db: AsyncSession, fan: _Fanout) -> None:
         else:
             fan.add(uids, title="Stockage Drive presque plein",
                     body="Plus de 90 % utilisés : pensez à libérer de la place ou à changer la conservation.", **common)
+
+    # Espace de stockage chapote d'un tiroir (services/cm_media_quota.py) : passage à 90 % puis au quota, une fois par
+    # passage ; prévient la personne qui détient le tiroir (propriétaire pour une équipe).
+    rows = (await db.execute(select(CmMediaStorage, Organization.owner_user_id)
+                             .outerjoin(Organization, Organization.id == CmMediaStorage.organization_id)
+                             .where(CmMediaStorage.alerted_state.is_not(None),
+                                    CmMediaStorage.alerted_at >= since))).all()
+    for row, org_owner in rows:
+        person = row.owner_user_id or org_owner
+        if person is None:
+            continue
+        state = row.alerted_state
+        phone, bell = await fan.reserve(f"storage_media_{state}", _crc(f"{row.id}:{state}:{row.alerted_at.isoformat()}"))
+        if not (phone or bell):
+            continue
+        data = {"type": "storage", "state": state, "store": "media", "org_id": row.organization_id}
+        common = dict(key="storage", data=data, bell_data=data, phone=phone, bell=bell, tag="storage",
+                      group=f"media:{row.id}:{state}")
+        if state == "full":
+            fan.add([person], title="Stockage Chapote plein",
+                    body="Un nouvel envoi retire les médias publiés les plus anciens, ou il est refusé. Au-delà "
+                         "du quota, ces médias sont retirés au bout de 30 jours.", **common)
+        else:
+            fan.add([person], title="Stockage Chapote presque plein",
+                    body="Plus de 90 % utilisés : les médias publiés les plus anciens seront retirés pour faire "
+                         "de la place.", **common)
 
     # Comptes passés « à reconnecter » (jeton expiré ou retiré) : une fois par compte et par jour au plus.
     for adapter in platforms.ALL:

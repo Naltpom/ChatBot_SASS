@@ -20,9 +20,9 @@ Règles :
   finalisé (cm_jobs.dispatch_target, et l'envoi des modules TikTok et YouTube). Refus, sauf la publication de test
   du parcours « discussion » (`CmProvisional.test_post_id`, une seule).
 - Finalisation (`finalise`) : compte réclamé (e-mail + mot de passe ou Google : `claim_*`), étape d'identité faite
-  (âge minimum compris), Google Drive connecté. La vidéo quitte la zone temporaire (cm_temp_storage) et part dans le
-  Drive (cm_archive, même rangement que les publications archivées), l'accès bêta est donné, une session normale
-  remplace la session provisoire, puis l'e-mail de confirmation habituel part.
+  (âge minimum compris). La vidéo quitte la zone temporaire (cm_temp_storage) et part dans le stockage des médias
+  (rangée aussi dans le Drive si le tiroir en a relié un, comme les publications archivées), l'accès bêta est donné,
+  une session normale remplace la session provisoire, puis l'e-mail de confirmation habituel part.
 - Expiration (`purge_expired`, chaque minute dans cm_jobs.tick) : jetons des comptes connectés révoqués chez la
   plateforme quand elle le permet (TikTok, Google ; Instagram : jetons effacés), Drive révoqué, vidéo supprimée,
   puis le compte (et en cascade publication, comptes, sessions). L'étape « temps écoulé » reste dans les chiffres.
@@ -51,6 +51,8 @@ from src.models.cm import POST_CANCELLED, POST_READY, POST_RECEIVING, T_CANCELLE
 from src.models.cm_journey import CmProvisional
 from src.models.user import User
 from src.services import cm_journeys as journeys
+from src.services import cm_post_store
+from src.services import cm_service as cm
 from src.services import cm_temp_storage as temp
 
 logger = logging.getLogger(__name__)
@@ -298,9 +300,9 @@ async def claim_google(db: AsyncSession, user: User, credential: str) -> None:
 # ------------------------------------------------------------- finalisation ---
 
 async def missing_steps(db: AsyncSession, user: User) -> list[str]:
-    """Ce qui manque pour finaliser : account (adresse), identity (ou `age` : sous l'âge minimum), drive."""
+    """Ce qui manque pour finaliser : account (adresse), identity (ou `age` : sous l'âge minimum)."""
     from src.models.cm_mobile import CmUserIdentity
-    from src.services import cm_archive, cm_identity
+    from src.services import cm_identity
 
     out = []
     if is_placeholder(user.email):
@@ -310,21 +312,21 @@ async def missing_steps(db: AsyncSession, user: User) -> list[str]:
         out.append("identity")
     elif cm_identity.blocked_until(ident) is not None:
         out.append("age")
-    if not await cm_archive.links_of(db, None, user.id):
-        out.append("drive")
     return out
 
 
-async def _to_drive(db: AsyncSession, post: CmPost) -> None:
-    """La vidéo programmée quitte la zone temporaire et sera rangée dans le Drive (cm_archive, au prochain passage
-    de la tâche de fond, dans la minute) : `<compte>/<AAAA-MM>/<date — titre>/`, comme les publications archivées."""
+async def _to_store(db: AsyncSession, post: CmPost) -> list[tuple[str, str]]:
+    """La vidéo programmée quitte la zone temporaire pour le magasin de médias : rend ce qui a été versé
+    (`cm_post_store.drop_sources` après le commit). Si le tiroir a relié un Drive, elle y sera aussi rangée
+    (cm_archive, au prochain passage de la tâche de fond) : `<compte>/<AAAA-MM>/<date — titre>/`, comme les
+    publications archivées."""
     from src.services import cm_archive
-    from src.services import cm_service as cm
     from src.services import platforms
 
     temp.move_to_media(post)
-    if post.status != POST_READY:
-        return
+    stored = await cm_post_store.store_post_files(db, post, source=cm_post_store.SOURCE_JOURNEY, user_id=post.user_id)
+    if post.status != POST_READY or not await cm_archive.links_of(db, None, post.user_id):
+        return stored
     if not post.ref:
         first = (await db.execute(select(CmTarget).where(CmTarget.post_id == post.id, CmTarget.status != T_CANCELLED)
                                   .order_by(CmTarget.id).limit(1))).scalar_one_or_none()
@@ -332,6 +334,7 @@ async def _to_drive(db: AsyncSession, post: CmPost) -> None:
         compte = cm_archive.clean_name(cm.account_name(first.platform, acc) or "", 60) if acc is not None else "Chapote"
         post.ref = f"{compte.replace('/', ' ')}/parcours-{post.id}"[:200]
     post.archive_state, post.archive_synced_at = "pending", None
+    return stored
 
 
 async def finalise(db: AsyncSession, user: User, request: Optional[Request], response: Optional[Response]) -> bool:
@@ -347,17 +350,23 @@ async def finalise(db: AsyncSession, user: User, request: Optional[Request], res
         await db.commit()                        # verrou rendu
         return False
     post = await temp.video_of(db, user.id)
+    stored: list[tuple[str, str]] = []
     if post is not None:
         if post.status == POST_RECEIVING:         # vidéo jamais programmée : rien à garder
             post.status = POST_CANCELLED
             temp.discard(post)
         else:
-            await _to_drive(db, post)
-    await journeys.grant_beta(db, user, prov.journey)
-    await db.delete(prov)
-    if request is not None:
-        await record_app(db, user, app_from_request(request), signup=True)
-    await db.commit()
+            stored = await _to_store(db, post)
+    try:
+        await journeys.grant_beta(db, user, prov.journey)
+        await db.delete(prov)
+        if request is not None:
+            await record_app(db, user, app_from_request(request), signup=True)
+        await db.commit()
+    except BaseException:
+        await cm_post_store.undo_store(stored)
+        raise
+    cm_post_store.drop_sources(stored)
     if response is not None:
         # La session provisoire (courte, limitée au parcours) est remplacée par une session normale.
         await auth_sessions.open_session(db, user, request, response, method="signup")

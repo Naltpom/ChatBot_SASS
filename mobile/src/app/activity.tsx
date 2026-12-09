@@ -134,11 +134,14 @@ export default function Activity() {
   } as const
   const todo = todoCount ?? 0
   const filterLabel: Record<Filter, string> = { all: t('Tout'), todo: t('À regarder'), failed: t('Échecs'), draft: t(draftsLabel()), published: t('Vidéos publiées'), manual: t('À publier à la main') }
-  // Mon Drive seulement (une personne = un tiroir ; les comptes partagés utilisent le Drive de leur propriétaire).
+  // Mon stockage seulement (une personne = un tiroir ; les comptes partagés utilisent celui de leur propriétaire).
+  // « Google Drive à relier » ne vient que d'un tiroir qui a déjà un Drive (driveAlert).
   const st = driveAlert(myDrawer(spaces))
   if (st) system.push({ key: 'storage', icon: 'folder', tone: st === 'almost_full' ? c.warn : c.danger,
-    title: st === 'missing' ? t('Google Drive à relier') : st === 'full' ? t('Stockage Drive plein') : t('Stockage Drive presque plein'),
-    text: st === 'missing' ? t('obligatoire pour publier') : t('les nouvelles vidéos risquent d’être refusées'), cta: st === 'missing' ? t('Relier') : t('Voir'), go: () => router.push(storageHref()) })
+    title: st === 'missing' ? t('Google Drive à relier') : st === 'full' ? t('Stockage plein') : t('Stockage presque plein'),
+    text: st === 'missing' ? t('pour y ranger vos publications') : st === 'full' ? t('les nouveaux fichiers risquent d’être refusés')
+      : t('les médias publiés depuis plus de 72 h partiront en premier'),
+    cta: st === 'missing' ? t('Relier') : t('Voir'), go: () => router.push(storageHref()) })
   // Seulement les comptes que la personne peut reconnecter (un compte partagé se reconnecte chez son propriétaire).
   const mineToFix = accounts.filter(x => canReconnectAccount(x as ManagedAccount))
   for (const a of mineToFix.filter(x => x.needs_reconnect)) system.push({ key: `a${a.platform}${a.id}`, icon: 'refresh', tone: c.danger,

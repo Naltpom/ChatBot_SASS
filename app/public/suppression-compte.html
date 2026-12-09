@@ -53,11 +53,12 @@
     <li>Le compte : nom, prénom, adresse e-mail, date de naissance, mot de passe, double authentification, photo de profil.</li>
     <li>Les comptes TikTok et YouTube connectés : l'accès de Chapote est révoqué chez la plateforme, puis les jetons sont effacés, avec tout ce que Chapote gardait sur ces comptes.</li>
     <li>Les comptes Instagram, Facebook et Threads connectés : les jetons sont effacés, avec tout ce que Chapote gardait sur ces comptes. Retirez aussi vous-même l'accès de l'application « Chapote Publisher » : Instagram → Paramètres → Applications et sites web ; Threads → Paramètres → Compte → Autorisations de sites web ; Facebook → Paramètres et confidentialité → Paramètres → Intégrations professionnelles.</li>
-    <li>Le planning, les publications programmées, leurs fichiers et leur historique, les statistiques relevées.</li>
+    <li>Le planning, les publications programmées et leur historique, les statistiques relevées.</li>
+    <li>Les fichiers des publications (vidéos, images, sons, couvertures) stockés par Chapote chez OVHcloud : effacés dans les 24 heures qui suivent la suppression des données.</li>
     <li>Les commentaires relevés et les réponses préparées.</li>
     <li>La bibliothèque (liste des vidéos), les groupes, les partages et invitations, les équipes dont vous êtes seul membre.</li>
     <li>Les téléphones connectés à l'application et leurs jetons de notifications.</li>
-    <li>La connexion à Google Drive et « Se connecter avec Apple » : l'accès de Chapote est révoqué.</li>
+    <li>La connexion à Google Drive, si vous en aviez relié un, et « Se connecter avec Apple » : l'accès de Chapote est révoqué.</li>
     <li>Vos assistants chapote.fr et leur contenu : base de connaissances, conversations, contacts recueillis.</li>
     <li>Les abonnements chapote.fr enregistrés sur le compte.</li>
   </ul>
@@ -70,6 +71,8 @@
       <tr><td>Abonnements music.chapote.fr : adresse e-mail et références de paiement, détachées du compte</td><td>10 ans</td><td>Pièces comptables, comme les commandes</td></tr>
       <tr><td>Factures et paiements des abonnements chapote.fr, chez Stripe (prestataire de paiement)</td><td>10 ans</td><td>Pièces comptables (article L123-22 du Code de commerce)</td></tr>
       <tr><td>Journaux techniques des serveurs</td><td>14 jours au plus</td><td>Sécurité du service</td></tr>
+      <tr><td>Copies de sauvegarde de la base de données (OVH Object Storage, Gravelines, France)</td><td>30 jours, puis effacées automatiquement</td><td>Reprise après un incident</td></tr>
+      <tr><td>Journal des mouvements de stockage (taille, type de média, origine et heure de chaque dépôt ou suppression de fichier)</td><td>Anonymisé à la suppression du compte (plus aucun lien avec vous ni avec votre espace) ; 24 mois en détail, puis seulement des totaux par jour, supprimés au bout de 5 ans</td><td>Totaux de l'ensemble du service : dimensionner le stockage</td></tr>
       <tr><td>Journaux d'audit (assistant, accès MCP), détachés du compte</td><td>Sans durée fixe : ils ne désignent plus personne</td><td>Traces d'usage et de sécurité du service</td></tr>
       <tr><td>Publications créées dans l'équipe d'une autre personne (sans votre nom) et comptes réseau connectés dans l'espace d'une autre personne</td><td>Tant que cette équipe les garde</td><td>Ils appartiennent à cette équipe</td></tr>
       <tr><td>Mesures d'audience du site (PostHog, Microsoft Clarity), seulement si vous aviez accepté les cookies</td><td>Celle de PostHog et de Clarity ; supprimées à la main sur demande à <a href="mailto:rgpd@chapote.fr">rgpd@chapote.fr</a></td><td>Mesure d'audience et amélioration du site</td></tr>
@@ -81,12 +84,12 @@
 
   <h2>Ce qui ne dépend pas de Chapote</h2>
   <ul>
-    <li><strong>Les vidéos de votre Google Drive</strong> restent dans votre Drive : supprimez-les vous-même si vous le souhaitez (dossier « cm.chapote.fr »).</li>
+    <li><strong>Les vidéos de votre Google Drive</strong>, si vous en aviez relié un, restent dans votre Drive : supprimez-les vous-même si vous le souhaitez (dossier « cm.chapote.fr »).</li>
     <li><strong>Les vidéos déjà publiées</strong> sur TikTok, YouTube, Instagram, Facebook et Threads restent sur ces plateformes : supprimez-les depuis chaque plateforme.</li>
   </ul>
 
   <h2>Supprimer seulement certaines données</h2>
-  <p>Sans supprimer le compte, vous pouvez déconnecter un compte TikTok, YouTube, Instagram, Facebook ou Threads (Comptes → le compte → Déconnecter le compte) ou le Google Drive (Bibliothèque → Stockage → Retirer) : les données de ce compte sont alors effacées. Pour toute autre demande (accès, rectification, effacement partiel), écrivez à <a href="mailto:rgpd@chapote.fr">rgpd@chapote.fr</a>.</p>
+  <p>Sans supprimer le compte, vous pouvez déconnecter un compte TikTok, YouTube, Instagram, Facebook ou Threads (Comptes → le compte → Déconnecter le compte) ou un Google Drive relié (Réglages → Stockage → Retirer) : les données de ce compte sont alors effacées. Pour toute autre demande (accès, rectification, effacement partiel), écrivez à <a href="mailto:rgpd@chapote.fr">rgpd@chapote.fr</a>.</p>
 
   <p class="muted" style="margin-top:36px">Voir aussi la <a href="/legal/confidentialite">politique de confidentialité</a>. Vous pouvez saisir la CNIL (<a href="https://www.cnil.fr">www.cnil.fr</a>).</p>
 </main>

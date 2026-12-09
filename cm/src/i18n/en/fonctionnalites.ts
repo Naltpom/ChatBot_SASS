@@ -152,6 +152,8 @@ const EN: Record<string, string> = {
   'Plusieurs comptes par réseau, une vidéo envoyée une fois': "Several accounts per network, a video uploaded once",
   'Planning de la semaine, avec le statut de chaque publication': "Weekly schedule, with the status of each post",
   'Archivage automatique de chaque vidéo publiée dans votre Google Drive': "Automatic archiving of every posted video in your Google Drive",
+  'Stockage des fichiers de vos publications inclus, hébergé en France (OVHcloud)': 'Storage of your post files included, hosted in France (OVHcloud)',
+  'Seulement pour les comptes qui ont déjà relié un Google Drive': 'Only for accounts that have already linked a Google Drive',
   'Groupes de comptes et partage en équipe (administrateur, éditeur, lecteur)': "Account groups and team sharing (admin, editor, viewer)",
   'Lien en bio et liens suivis': "Link in bio and tracked links",
   'Podcasts : un flux RSS pour Spotify, Apple Podcasts, Deezer, Amazon Music et YouTube Music': "Podcasts: one RSS feed for Spotify, Apple Podcasts, Deezer, Amazon Music and YouTube Music",
@@ -203,7 +205,7 @@ const EN: Record<string, string> = {
   'Brouillon, non soumis': "Draft, not submitted",
 
   // --- core/fonctionnalites.ts : comparatif
-  'Archivage automatique de chaque vidéo publiée dans Google Drive': "Automatic archiving of every posted video in Google Drive",
+  'Archivage automatique de chaque vidéo publiée dans Google Drive, pour les comptes qui en ont déjà relié un': "Automatic archiving of every posted video in Google Drive, for accounts that have already linked one",
   'Prouvé chez 1 seul des 11 outils relevés : Repurpose.io. Chez Metricool, Buffer, Publer et Vista Social, Google Drive est cité pour importer des fichiers.':
     "Proven at only 1 of the 11 tools checked: Repurpose.io. At Metricool, Buffer, Publer and Vista Social, Google Drive is mentioned for importing files.",
   'Repurpose.io, tarifs': "Repurpose.io, pricing",

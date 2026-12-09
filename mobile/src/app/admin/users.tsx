@@ -1,12 +1,12 @@
 // Administration → Utilisateurs (comme cm.chapote.fr/admin/utilisateurs), trois vues : les personnes de CM (recherche,
 // filtres de statut, de rôle et d'app, tri ; une personne ouvre son profil, app/admin/user/[id].tsx), le réglage
-// global de chaque fonctionnalité rangé par app, et les quotas de tous les comptes connectés avec les règles globales.
-// Règles : features/admin/logic.ts.
+// global de chaque fonctionnalité rangé par app, et les quotas de tous les comptes connectés avec les règles globales,
+// précédés du stockage des médias (espace occupé, quota par défaut, courbe par jour). Règles : features/admin/logic.ts.
 import { useRouter } from 'expo-router'
 import { useEffect, useRef, useState } from 'react'
 import { Pressable, RefreshControl, ScrollView, View } from 'react-native'
 import {
-  getAdminQuotas, getAdminUsers, setFeatureDefault, setGlobalQuotas,
+  getAdminQuotas, getAdminUsers, getStorageOverview, setFeatureDefault, setGlobalQuotas, setStorageDefault,
   type AdminApp, type AdminFeature, type AdminQuotas, type AdminUser, type AdminUsers, type QuotaAccount, type UsersFilter, type UsersSort,
 } from '../../lib/api-admin'
 import { locale, t } from '../../lib/i18n'
@@ -20,7 +20,10 @@ import {
   APP_SHORT, STATUS_LABEL, STATUS_TONE, USER_FILTERS, USER_SORTS, appName, appsOf, badgesOf, draftKey, enabledOf, globalChoiceOf,
   globalDraft, groupByApp, kindLabel, knownLimit, overridesOf, ruleChanges, statusOf, usersQuery, type GlobalChoice,
 } from '../../features/admin/logic'
-import { AppSquares, Pill, QuotaChip, dayTime } from '../../features/admin/ui'
+import { gbInput, parseGb, storageTone } from '../../core/storage.ts'
+import {
+  AppSquares, Bar, Pill, QuotaChip, StorageCurve, confirmStorageQuota, dayTime, size, useAdminData, useStorageSeries, useToneColor,
+} from '../../features/admin/ui'
 import { adminCall, adminError } from '../../features/admin/stepup'
 import { APP_IDS } from '../../core/apps.ts'
 
@@ -248,6 +251,8 @@ function QuotasHeader({ q, onRules }: { q: ReturnType<typeof useQuotas>; onRules
   const total = q.data?.accounts?.total
   return (
     <>
+      <StorageCard />
+      <Label style={{ paddingTop: space.sm }}>{t('Comptes connectés')}</Label>
       <Button icon="settings" title={t('Règles globales')} onPress={onRules} disabled={!q.data} />
       <SearchField value={q.q} onChangeText={q.setQ} placeholder={t('Compte ou personne')} />
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.sm }}>
@@ -333,5 +338,55 @@ function GlobalRules({ settings, onClose, onSaved }: { settings: AdminQuotas; on
         </View>
       ))}
     </Sheet>
+  )
+}
+
+/** Stockage des médias : espace occupé face au plafond, tiroirs pleins, quota par défaut (en Go, vide = sans limite),
+ *  courbe par jour. Les exceptions se règlent dans le profil de chaque personne. */
+function StorageCard() {
+  const color = useToneColor()
+  const { data: o, setData, err } = useAdminData(getStorageOverview)
+  const series = useStorageSeries()
+  const [draft, setDraft] = useState<string | null>(null)
+  const [msg, setMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null)
+  const value = draft ?? gbInput(o?.default_quota_bytes)
+  const bytes = parseGb(value)
+  const changed = !!o && bytes !== undefined && (bytes || null) !== (o.default_quota_bytes || null)
+  const save = async () => {
+    setMsg(null)
+    if (bytes === undefined) { setMsg({ kind: 'err', text: t('Saisissez un nombre de Go positif (100 000 au plus), ou laissez vide.') }); return }
+    try {
+      if (!await confirmStorageQuota(o?.default_quota_bytes, bytes)) return
+      setData(await adminCall(() => setStorageDefault(bytes || null)))
+      setDraft(null); setMsg({ kind: 'ok', text: t('Quota par défaut enregistré.') })
+    } catch (e) { setMsg({ kind: 'err', text: adminError(e) }) }
+  }
+  return (
+    <Card>
+      <Txt bold size={16}>{t('Stockage des médias')}</Txt>
+      {err ? <Msg kind="err">{err}</Msg> : null}
+      {!o && !err ? <Skeleton h={60} /> : null}
+      {o ? (
+        <>
+          <Txt bold>
+            {o.ceiling_bytes
+              ? t('{used} sur {ceiling} ({percent} %)', { used: size(o.used_bytes), ceiling: size(o.ceiling_bytes), percent: o.percent ?? 0 })
+              : t('{used} · sans plafond', { used: size(o.used_bytes) })}
+          </Txt>
+          {o.ceiling_bytes ? <Bar value={o.used_bytes} max={o.ceiling_bytes} color={color(storageTone(o.percent))} /> : null}
+          <Txt size={12} muted>
+            {[t('Tiroirs presque pleins : {n}', { n: o.drawers_almost_full }), t('pleins : {n}', { n: o.drawers_full }),
+              t('exceptions : {n}', { n: o.exceptions })].join(' · ')}
+          </Txt>
+          <Field label={t('Quota par défaut d’un tiroir (Go)')} value={value} placeholder={t('sans limite')} keyboardType="decimal-pad"
+            inputMode="decimal" hint={t('Vide ou 0 = sans limite · 1 Go = 1024³ octets')} error={bytes === undefined ? t('Nombre de Go positif, ou vide.') : null}
+            onChangeText={v => { setMsg(null); setDraft(v) }} />
+          {msg ? <Msg kind={msg.kind}>{msg.text}</Msg> : null}
+          <Button kind="primary" icon="check" title={t('Enregistrer le quota par défaut')} onPress={save} disabled={!changed} />
+        </>
+      ) : null}
+      <Label style={{ paddingTop: space.sm }}>{t('Espace occupé par jour')}</Label>
+      <StorageCurve {...series} title={t('Espace occupé par jour, tous les tiroirs')} />
+    </Card>
   )
 }

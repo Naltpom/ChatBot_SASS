@@ -1,12 +1,12 @@
 // Parcours « discussion » (cm/src/parcours.ts ; docs/CM.md « Parcours d'inscription ») : une conversation guidée,
 // surtout scriptée, qui fait publier une vraie vidéo de test avant de créer le compte.
-// Ordre : pour qui, combien de comptes, quelles plateformes, la place dans Google Drive (tailles, limites des
-// plateformes, estimation : parcours-estimate.ts ; « Me prévenir » de l'offre au Go), la vidéo de test (zone
-// temporaire, comme « planifier »), la légende (écrite par la personne : orthographe seulement ; ou proposée par
+// Ordre : pour qui, combien de comptes, quelles plateformes (tailles, limites des plateformes), combien de vidéos
+// programmées à la fois (estimation de leur place : parcours-estimate.ts), la vidéo de test (zone temporaire, comme
+// « planifier »), la légende (écrite par la personne : orthographe seulement ; ou proposée par
 // l'IA de l'assistant de cm), UN compte connecté (vraie connexion, retour ici), « dans 3 minutes » (heure décidée
 // par le serveur) avec le compte à rebours, de petites questions pendant l'attente (couleur, clair / sombre,
 // notifications, les trois écrans), le lien vers la publication, le commentaire guetté (lecture habituelle des
-// commentaires), puis la finalisation de « planifier » (compte, identité, Drive) avec ses 15 minutes.
+// commentaires), puis la finalisation de « planifier » (compte, identité) avec ses 15 minutes.
 // Ce qui s'affiche se déduit des réponses (gardées sur le compte provisoire) et de l'état du serveur
 // (parcours-discussion.ts) : la conversation survit à la connexion chez la plateforme et au rechargement.
 // Accessibilité : journal `role="log"` (nouvelles bulles annoncées), puces = vrais boutons, focus posé sur la
@@ -18,7 +18,7 @@ import {
 } from '../../api'
 import {
   abandonJourney, captionHelp, createJourneyVideo, finaliseJourney, getDiscussion, getTestComments, saveDiscussionChat,
-  scheduleJourney, setPlanNotify, startJourney, updateJourneyVideo, type DiscussionState, type JourneyState, type TestComments,
+  scheduleJourney, startJourney, updateJourneyVideo, type DiscussionState, type JourneyState, type TestComments,
 } from '../../api/parcours'
 import { getNotifSettings, patchNotifSettings } from '../../api/notifications'
 import { confirmDialog } from '../../components/confirm'
@@ -33,11 +33,11 @@ import { isOAuth } from '../../core/platforms.ts'
 import { PALETTES, THEMES, setAppearance } from '../../palette'
 import { JOURNEY_PATHS } from '../../parcours'
 import {
-  clearLocal, driveGb, isPast, loadLocal, mergeAnswers, nextStep, notifPrefs, offerPlan, parseTags, saveLocal, withTags,
+  clearLocal, isPast, loadLocal, mergeAnswers, nextStep, notifPrefs, parseTags, saveLocal, withTags,
   type Answers, type NotifTypeLite, type Step,
 } from '../../parcours-discussion'
 import {
-  DEFAULT_SECONDS, driveFit, estimate, GB, measuredRate, platformFit, sizeRange, typicalSeconds, type PlatformLimits,
+  DEFAULT_SECONDS, estimate, GB, measuredRate, platformFit, sizeRange, typicalSeconds, type PlatformLimits,
 } from '../../parcours-estimate'
 import { clearExpired, clockSkew, expiredJourney, markExpired, minutesLeft, remaining, urgency } from '../../parcours-logic'
 import { useSession } from '../../session'
@@ -48,7 +48,6 @@ import '../../discussion.css'
 
 const WHO = { own: 'Mes propres comptes', others: 'Ceux d’autres personnes', both: 'Les deux' } as const
 const COUNT = { '1': 'Un seul', '2-5': '2 à 5', '6-20': '6 à 20', '20+': 'Plus de 20' } as const
-const DRIVE = { '0': 'Rien pour l’instant', '5': 'Environ 5 Go', '15': 'Environ 15 Go', '100': '100 Go ou plus', unsure: 'Je ne sais pas' } as const
 const PER_TIME = [5, 10, 30, 100]
 const TYPICAL = { yes: 'Oui, c’est typique', longer: 'Mes vidéos sont plus longues', shorter: 'Plutôt plus courtes' } as const
 const CAPTION = { own: 'Oui, je l’écris', help: 'Non, aidez-moi' } as const
@@ -272,17 +271,12 @@ function useScript(st: DiscussionState | null, a: Answers, step: Step, skew: num
     bot('platforms', t('Sur quelles plateformes publiez-vous ? Choisissez-en une ou plusieurs.'))
     if (!past('platforms')) return out
     me('platforms-a', (a.platforms || []).map(p => PLATFORM_LABEL[p]).join(', '))
-    bot('drive', t('Chapote range vos vidéos programmées dans votre propre Google Drive, pas sur ses serveurs. Combien de place pourriez-vous y laisser libre pour elles ?'))
-    if (!past('drive') || !a.drive) return out
-    me('drive-a', t(DRIVE[a.drive]))
-    if (offerPlan(a.drive)) bot('plan', <PlanOffer initial={!!st?.plan_notify} />)
     if (limits) bot('sizes', <Sizes limits={limits} platforms={a.platforms || []} />)
     bot('per_time', t('Combien de vidéos aimeriez-vous avoir programmées en même temps, environ ?'))
     if (!past('per_time') || !a.per_time) return out
     me('per_time-a', t('Environ {n}', { n: a.per_time }))
-    const free = driveGb(a.drive)
     const first = estimate(a.per_time)
-    bot('estimate', <Estimate n={a.per_time} gb={first.gb} free={free} note={t('pour des vidéos d’environ {s} secondes en 1080p', { s: DEFAULT_SECONDS })} />)
+    bot('estimate', <Estimate n={a.per_time} gb={first.gb} note={t('pour des vidéos d’environ {s} secondes en 1080p', { s: DEFAULT_SECONDS })} />)
     bot('video', t('Faisons un essai pour de vrai. Choisissez une vidéo courte, sur votre téléphone ou votre ordinateur.'))
     if (!past('video')) return out
     const size = v?.video_size ?? 0
@@ -371,7 +365,7 @@ function useScript(st: DiscussionState | null, a: Answers, step: Step, skew: num
       bot('failed', t('La publication n’est pas partie : {error} Pas d’inquiétude : terminez votre inscription, vous pourrez réessayer depuis votre planning.', { error: test.error || '' }))
     }
     if (step !== 'finalise') return out
-    bot('finalise', t('Dernière étape : créez votre compte pour garder tout ça. Votre vidéo de test partira dans votre Google Drive.'))
+    bot('finalise', t('Dernière étape : créez votre compte pour garder tout ça.'))
     return out
   }, [st, a, step, skew, comments, now])
 }
@@ -409,35 +403,12 @@ function Sizes({ limits, platforms }: { limits: PlatformLimits; platforms: Platf
   )
 }
 
-function Estimate({ n, gb, free, note }: { n: number; gb: number; free: number | null; note: string }) {
-  const fit = driveFit(free, gb)
+function Estimate({ n, gb, note }: { n: number; gb: number; note: string }) {
   return (
     <>
-      <p>{t('Avec environ {n} vidéos programmées en même temps, il vous faut à peu près {size} dans votre Drive ({note}).', { n, size: gbText(gb), note })}</p>
+      <p>{t('Avec environ {n} vidéos programmées en même temps, cela représente à peu près {size} ({note}).', { n, size: gbText(gb), note })}</p>
       <p className="small">{t('C’est une estimation : tout dépend de l’encodage de vos vidéos. Elle deviendra plus précise au fil de vos publications.')}</p>
-      {fit === 'ok' && free != null && <p>{t('Vos {free} suffisent largement.', { free: gbText(free) })}</p>}
-      {fit === 'tight' && free != null && <p>{t('C’est un peu juste avec {free} : pensez à faire un peu de place.', { free: gbText(free) })}</p>}
-      {(fit === 'none' || fit === 'unknown') && <p>{t('Et Chapote vous prévient quand votre Drive se remplit.')}</p>}
-    </>
-  )
-}
-
-/** « Bientôt » : l'offre de stockage au Go. Rien à payer, juste « Me prévenir » (enregistré sur le compte). */
-function PlanOffer({ initial }: { initial: boolean }) {
-  const [on, setOn] = useState(initial)
-  const [busy, setBusy] = useState(false)
-  const toggle = async (next: boolean) => {
-    setOn(next); setBusy(true)
-    try { await setPlanNotify(next) } catch { setOn(!next) } finally { setBusy(false) }
-  }
-  return (
-    <>
-      <p>{t('Pas de souci. Bientôt, une offre de stockage au Go vous évitera d’y penser : vos vidéos programmées seront gardées pour vous.')}</p>
-      <label className="dc-switch" style={{ marginTop: 8 }}>
-        <span className="strong">{t('Me prévenir quand elle sera prête')}</span>
-        <input type="checkbox" role="switch" checked={on} disabled={busy} onChange={e => toggle(e.target.checked)} />
-      </label>
-      <p className="tiny muted" style={{ marginTop: 4 }}>{t('Aucun paiement, aucun engagement.')}</p>
+      <p>{t('Chapote garde ces fichiers pour vous, avec vos publications.')}</p>
     </>
   )
 }
@@ -508,7 +479,6 @@ function Action(p: ActionProps) {
     case 'who': return <Chips options={opts(WHO)} disabled={busy} onPick={who => answer({ who })} />
     case 'count': return <Chips options={opts(COUNT)} onPick={count => answer({ count })} />
     case 'platforms': return <PlatformsPick initial={a.platforms || []} onDone={platforms => answer({ platforms })} />
-    case 'drive': return <Chips options={opts(DRIVE)} onPick={drive => answer({ drive })} />
     case 'per_time': return <Chips options={PER_TIME.map(n => [n, t('Environ {n}', { n })] as [number, string])} onPick={per_time => answer({ per_time })} />
     case 'video': return <VideoPick {...p} />
     case 'typical': return <Chips options={opts(TYPICAL)} onPick={typical => answer({ typical })} />
@@ -582,7 +552,7 @@ function VideoPick({ st, answer, reload, setErr }: ActionProps) {
           <input type="file" accept="video/*,.mp4,.mov,.webm" className="sr-only" onChange={e => pick(e.target.files?.[0] || null)} />
         </label>
       )}
-      <span className="tiny muted">{t('Elle est gardée sur les serveurs de Chapote le temps de votre inscription, puis rangée dans votre Google Drive. {max} au plus.', { max: sizeText(max) })}</span>
+      <span className="tiny muted">{t('Elle est gardée par Chapote avec vos publications. {max} au plus.', { max: sizeText(max) })}</span>
     </div>
   )
 }
@@ -841,8 +811,8 @@ function FinaliseStep({ st, skew, setSt, reload }: ActionProps & { st: Discussio
         <div className={`pc-banner${urgency(left.ms) === 'urgent' ? ' urgent' : ''}`}>
           <span className="pc-clock" role="timer" aria-label={t('Temps restant : {t}', { t: left.label })}><Icon name="clock" size={18} />{left.label}</span>
           <span>{minutes > 1
-            ? t('Il vous reste {n} minutes pour finaliser votre inscription et connecter un Google Drive.', { n: minutes })
-            : t('Il vous reste moins d’une minute pour finaliser votre inscription et connecter un Google Drive.')}</span>
+            ? t('Il vous reste {n} minutes pour finaliser votre inscription.', { n: minutes })
+            : t('Il vous reste moins d’une minute pour finaliser votre inscription.')}</span>
         </div>
       )}
       <Finalise st={st} onState={onState} reload={reload} />

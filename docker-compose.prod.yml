@@ -60,6 +60,8 @@ services:
       # Garde anti-robot de l'inscription : app mobile et clients sans en-tête ou music (observe | enforce).
       - SIGNUP_GUARD_MOBILE=${SIGNUP_GUARD_MOBILE:-observe}
       - SIGNUP_GUARD_OTHER=${SIGNUP_GUARD_OTHER:-observe}
+      # Alerte aux admins sans copie réussie de la base depuis ce nombre d'heures (0 : pas de surveillance).
+      - DB_BACKUP_MAX_AGE_HOURS=${DB_BACKUP_MAX_AGE_HOURS:-26}
       # Démo publique « 1 URL -> chatbot » (défauts sains, surcharge optionnelle).
       - DEMO_ENABLED=${DEMO_ENABLED:-true}
       - DEMO_IP_PER_DAY=${DEMO_IP_PER_DAY:-5}
@@ -140,6 +142,15 @@ services:
       - CM_PLAY_TEST_URL=${CM_PLAY_TEST_URL:-}
       - CM_MEDIA_DIR=/app/cm_media
       - CM_MEDIA_MAX_GB=${CM_MEDIA_MAX_GB:-50}
+      # Magasin des médias des publications (local | s3) ; plafond total en Go (0 = sans plafond).
+      - CM_MEDIA_STORE=${CM_MEDIA_STORE:-local}
+      - CM_MEDIA_PROXY=${CM_MEDIA_PROXY:-false}
+      - CM_MEDIA_GLOBAL_MAX_GB=${CM_MEDIA_GLOBAL_MAX_GB:-100}
+      - S3_ENDPOINT=${S3_ENDPOINT:-}
+      - S3_REGION=${S3_REGION:-}
+      - S3_BUCKET_MEDIA=${S3_BUCKET_MEDIA:-}
+      - S3_MEDIA_ACCESS_KEY_ID=${S3_MEDIA_ACCESS_KEY_ID:-}
+      - S3_MEDIA_SECRET_ACCESS_KEY=${S3_MEDIA_SECRET_ACCESS_KEY:-}
       - CM_STORY_MEDIA_MAX_MB=${CM_STORY_MEDIA_MAX_MB:-1024}
       - CM_MAX_UPLOAD_MB=${CM_MAX_UPLOAD_MB:-1024}
       - CM_STATS_EVERY_HOURS=${CM_STATS_EVERY_HOURS:-1}
@@ -264,6 +275,32 @@ services:
       interval: 10s
       retries: 5
       start_period: 20s
+
+  # Copie de nuit de la base vers le bucket S3 des sauvegardes (api/scripts/db_backup). Clés du stockage ici
+  # seulement, jamais dans l'api ; rien n'est gardé sur le disque du serveur.
+  db-backup:
+    build:
+      context: ./api
+      dockerfile: Dockerfile.backup
+      args:
+        # Même version majeure de Postgres que le serveur copié (sinon refus pg_dump_too_old, alerté).
+        DB_BACKUP_PG_IMAGE: ${DB_BACKUP_PG_IMAGE:-pgvector/pgvector:pg15}
+    container_name: chatbot-db-backup
+    restart: unless-stopped
+    environment:
+      - DATABASE_URL=${DATABASE_URL}
+      - S3_ENDPOINT=${S3_ENDPOINT:-}
+      - S3_REGION=${S3_REGION:-}
+      - S3_BUCKET_BACKUPS=${S3_BUCKET_BACKUPS:-}
+      - S3_BACKUP_ACCESS_KEY_ID=${S3_BACKUP_ACCESS_KEY_ID:-}
+      - S3_BACKUP_SECRET_ACCESS_KEY=${S3_BACKUP_SECRET_ACCESS_KEY:-}
+      # Heure locale de la copie quotidienne et son fuseau ; dossier des copies dans le bucket.
+      - DB_BACKUP_TIME=${DB_BACKUP_TIME:-03:15}
+      - DB_BACKUP_TZ=${DB_BACKUP_TZ:-Europe/Paris}
+      - DB_BACKUP_PREFIX=${DB_BACKUP_PREFIX:-postgres}
+    depends_on:
+      db:
+        condition: service_healthy
 
   app:
     build:

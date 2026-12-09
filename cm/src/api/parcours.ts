@@ -14,7 +14,7 @@ export const getIdentity = () => call<Identity>('/api/cm/mobile/identity')
 export const putIdentity = (body: { first_name: string; last_name: string; birth_date: string; accept_terms: boolean }) =>
   call<Identity>('/api/cm/mobile/identity', { method: 'PUT', body: JSON.stringify(body) })
 
-export type MissingStep = 'account' | 'identity' | 'age' | 'drive'
+export type MissingStep = 'account' | 'identity' | 'age'
 export interface JourneyTarget { platform: Platform; account_id: number; account_name: string | null; status: string; scheduled_at: string }
 export interface JourneyVideo {
   post_id: number; title: string; caption: string | null; file_name: string | null; video_size: number
@@ -73,4 +73,3 @@ export const saveDiscussionChat = (step: string, answers: Answers) =>
 export const captionHelp = (b: { mode: 'suggest' | 'spelling' | 'reword'; description?: string; title?: string; caption?: string; hashtags?: string[] }) =>
   send<CaptionSuggestion>('/api/cm/journeys/discussion/caption', b)
 export const getTestComments = () => call<TestComments>('/api/cm/journeys/discussion/comments')
-export const setPlanNotify = (on: boolean) => send<{ on: boolean }>('/api/cm/journeys/discussion/plan-notify', { on }, 'PUT')

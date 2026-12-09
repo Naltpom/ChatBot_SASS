@@ -40,7 +40,7 @@ export default function AdminRgpd() {
   return (
     <>
       <AdminHead title={t('RGPD')}>
-        {t('Demande reçue à rgpd@chapote.fr : cherchez le compte, puis effacez tout ce que Chapote garde sur lui. Le Google Drive et le compte chez la plateforme ne sont pas touchés.')}
+        {t('Demande reçue à rgpd@chapote.fr : cherchez le compte, puis effacez tout ce que Chapote garde sur lui ; les fichiers de ses publications quittent le stockage de Chapote dans les 24 heures. Un Google Drive relié et le compte chez la plateforme ne sont pas touchés.')}
       </AdminHead>
       <form className="row" style={{ gap: 8 }} onSubmit={search}>
         <input className="input grow" value={q} onChange={e => setQ(e.target.value)} placeholder={t('Nom, pseudo ou identifiant du compte')}

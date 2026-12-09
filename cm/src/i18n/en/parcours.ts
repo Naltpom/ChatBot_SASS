@@ -90,5 +90,19 @@ const EN: Record<string, string> = {
   '{n} en cours': '{n} in progress',
   '{n} temps écoulé': '{n} timed out',
   'Zone temporaire des vidéos : {used} utilisés sur {total}.': 'Temporary video area: {used} used of {total}.',
+  // Parcours sans Google Drive : fin d'inscription et place des vidéos
+  'Dernière étape : créez votre compte pour garder tout ça.': 'Last step: create your account to keep all this.',
+  'Avec environ {n} vidéos programmées en même temps, cela représente à peu près {size} ({note}).': 'With about {n} videos scheduled at once, that comes to roughly {size} ({note}).',
+  'Chapote garde ces fichiers pour vous, avec vos publications.': 'Chapote keeps these files for you, with your posts.',
+  'Elle est gardée par Chapote avec vos publications. {max} au plus.': 'Chapote keeps it with your posts. {max} max.',
+  'La vidéo est gardée par Chapote avec vos publications.': 'Chapote keeps the video with your posts.',
+  'Il vous reste {n} minutes pour finaliser votre inscription.': 'You have {n} minutes left to finish signing up.',
+  'Il vous reste moins d’une minute pour finaliser votre inscription.': 'You have less than a minute left to finish signing up.',
+  'Votre vidéo est prête. Il vous reste {n} minutes pour finaliser votre inscription.': 'Your video is ready. You have {n} minutes left to finish signing up.',
+  'Votre vidéo est prête. Il vous reste moins d’une minute pour finaliser votre inscription.': 'Your video is ready. You have less than a minute left to finish signing up.',
+  'Terminer mon inscription': 'Finish signing up',
+  'Trois informations, et c’est fini.': 'Three details, and you’re done.',
+  'Bienvenue ! Votre vidéo est programmée et sera publiée à l’heure prévue.': 'Welcome! Your video is scheduled and will be published at the planned time.',
+  'Bienvenue ! Votre compte est prêt : retrouvez votre vidéo de test dans votre planning.': 'Welcome! Your account is ready: find your test video in your planning.',
 }
 export default EN

@@ -1,11 +1,11 @@
-// Bienvenue : les quatre mêmes étapes que dans l'app, avec les mêmes mots.
-// 1 Vos informations · 2 Vos comptes · 3 Google Drive · 4 Première vidéo.
+// Bienvenue : les trois mêmes étapes que dans l'app, avec les mêmes mots.
+// 1 Vos informations · 2 Vos comptes · 3 Première vidéo.
 // L'étape de départ est la première non faite (on peut quitter et revenir) ; « Explorer d'abord » laisse regarder
 // le planning sans rien connecter. Rien n'est bloquant : le site reste utilisable à tout moment.
 // Ordinateur : même mise en page que connexion et inscription (formulaire à gauche, panneau de marque à droite).
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { getStorages, PLATFORM_LABEL, startDriveOAuth, startOAuth, type Platform } from '../api'
+import { ALL, getPosts, PLATFORM_LABEL, startOAuth, type Platform } from '../api'
 import { connectChoices } from './accounts-logic'
 import { getIdentity, putIdentity, type Identity } from '../api/parcours'
 import { Brand, Icon, Loading, Msg } from '../components/ui'
@@ -79,10 +79,10 @@ export function IdentityStep({ id, onDone, cta, intro }: { id: Identity; onDone:
 
 export default function Welcome() {
   const nav = useNavigate()
-  const { me, accounts, accountsReady, spaces, refresh, signOut, invitationList, setIdentity, config } = useSession()
+  const { me, accounts, accountsReady, refresh, signOut, invitationList, setIdentity, config } = useSession()
   const [answered, setAnswered] = useState('')
   const [id, setId] = useState<Identity | null>(null)
-  const [drive, setDrive] = useState<boolean | null>(null)
+  const [posted, setPosted] = useState<boolean | null>(null)
   const [step, setStep] = useState<number | null>(null)
   const [err, setErr] = useState('')
   const own = accounts.filter(a => a.mine !== false)
@@ -91,18 +91,21 @@ export default function Welcome() {
   useEffect(() => { takeNewAccount(); takeWelcomeReturn() }, [])
   // Serveur pas à jour ou hors ligne : on ne bloque pas, l'étape 1 est simplement sautée.
   useEffect(() => { getIdentity().then(setId).catch(() => setId({ done: true, blocked_until: null, min_age: 15 } as Identity)) }, [])
-  // Mon Drive et mes comptes : toujours dans mon tiroir (null).
-  useEffect(() => { getStorages(null).then(s => setDrive(s.storages.length > 0)).catch(() => setDrive(false)) }, [spaces])
+  // Une publication déjà programmée ou publiée : la première vidéo est faite.
+  useEffect(() => {
+    getPosts(ALL, new Date(Date.now() - 365 * 864e5), new Date(Date.now() + 365 * 864e5), { limit: 1 })
+      .then(p => setPosted(p.length > 0)).catch(() => setPosted(false))
+  }, [])
   // Étape de départ : la première qui reste à faire.
-  const start = step != null || !id || !accountsReady || drive === null ? null
+  const start = step != null || !id || !accountsReady || posted === null ? null
     // Tout est déjà en place (connexion Google d'un compte existant, par exemple) : rien à guider.
-    : id.done && !id.blocked_until && own.length && drive ? 'done'
-      : !id.done ? 1 : !own.length ? 2 : !drive ? 3 : 4
-  const startChanged = useChangedOrMount(id, accountsReady, drive)
+    : id.done && !id.blocked_until && own.length && posted ? 'done'
+      : !id.done ? 1 : !own.length ? 2 : 3
+  const startChanged = useChangedOrMount(id, accountsReady, posted)
   if (startChanged && typeof start === 'number') setStep(start)
   useEffect(() => {
     if (start === 'done') nav('/planning', { replace: true })
-  }, [id, accountsReady, drive]) // eslint-disable-line react-hooks/exhaustive-deps -- lancé quand identité, comptes et Drive sont lus ; start et nav sont lus à ce moment
+  }, [id, accountsReady, posted]) // eslint-disable-line react-hooks/exhaustive-deps -- lancé quand identité, comptes et publications sont lus ; start et nav sont lus à ce moment
 
   const leave = async (start: () => Promise<{ authorize_url: string }>) => {
     setErr('')
@@ -157,7 +160,7 @@ export default function Welcome() {
                   </div>
                   <p className="small muted">{t('Vous pouvez en connecter plusieurs, et en ajouter d’autres plus tard.')}</p>
                   {own.length > 0
-                    ? <button type="button" className="btn btn-primary btn-lg btn-block" onClick={() => setStep(3)}>{t('Continuer : où ranger les vidéos')}</button>
+                    ? <button type="button" className="btn btn-primary btn-lg btn-block" onClick={() => setStep(3)}>{t('Continuer : ma première vidéo')}</button>
                     : <>
                         <button type="button" className="btn btn-lg btn-block" onClick={() => nav('/planning')}>{t('Explorer d’abord')}</button>
                         <p className="tiny muted" style={{ textAlign: 'center' }}>{t('Sans compte connecté, vous pouvez regarder le site ; il vous proposera d’en connecter un quand il en aura besoin.')}</p>
@@ -167,32 +170,11 @@ export default function Welcome() {
               {step === 3 && (
                 <>
                   <div className="col" style={{ gap: 6 }}>
-                    <h1>{t('Où ranger vos vidéos ?')}</h1>
-                    <p className="muted">{t('Dans votre Google Drive, le temps de la publication. Chapote n’y voit que son propre dossier, et vous choisissez ce qui est gardé après.')}</p>
-                  </div>
-                  {drive
-                    ? <Msg kind="ok">{t('Google Drive connecté')}</Msg>
-                    : <p className="small muted">{t('Chapote crée un dossier « cm.chapote.fr » à la racine de votre Drive. Vous pourrez le déplacer.')}</p>}
-                  <div className="card col" style={{ gap: 6 }}>
-                    <b>{t('Vos vidéos sont déjà dans Drive ?')}</b>
-                    <p className="small muted" style={{ margin: 0 }}>{t('Glissez leur dossier dans « cm.chapote.fr » : Chapote le voit tout seul, et ses vidéos apparaissent dans la Bibliothèque en quelques minutes, prêtes à planifier.')}</p>
-                  </div>
-                  {drive
-                    ? <button type="button" className="btn btn-primary btn-lg btn-block" onClick={() => setStep(4)}>{t('Continuer : ma première vidéo')}</button>
-                    : <>
-                        <button type="button" className="btn btn-primary btn-lg btn-block" onClick={() => leave(() => startDriveOAuth(null))}><Icon name="layers" size={18} />{t('Connecter Google Drive')}</button>
-                        <button type="button" className="btn btn-ghost btn-block" onClick={() => setStep(4)}>{t('Plus tard')}</button>
-                      </>}
-                </>
-              )}
-              {step === 4 && (
-                <>
-                  <div className="col" style={{ gap: 6 }}>
                     <h1>{t('Dernière étape : votre première vidéo')}</h1>
                     <p className="muted">{t('C’est le moment où Chapote commence à travailler pour vous. Une minute suffit.')}</p>
                   </div>
                   <ol className="card col" style={{ gap: 10, margin: 0, paddingLeft: 36 }}>
-                    <li>{t('Choisissez une vidéo sur votre ordinateur (ou dans votre Bibliothèque Drive).')}</li>
+                    <li>{t('Choisissez une vidéo sur votre ordinateur.')}</li>
                     <li>{t('Écrivez la légende une fois : elle part sur chaque compte.')}</li>
                     <li>{t('Choisissez l’heure. Chapote publie, même ordinateur éteint.')}</li>
                   </ol>

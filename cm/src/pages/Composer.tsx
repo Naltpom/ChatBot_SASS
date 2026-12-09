@@ -26,7 +26,9 @@ import { fmtDuration, fmtSize, num, toLocalInput } from '../format'
 import { peekHandoff, takeFromHandoff } from '../composer/handoff'
 import { useLoad, useRole, useSession } from '../session'
 import { useChanged, useNow } from '../hooks'
-import { parseDrawer } from '../core/spaces.ts'
+import { myDrawer, parseDrawer } from '../core/spaces.ts'
+import { driveVisible } from '../core/storage.ts'
+import { depositError } from '../components/Storage'
 import { isThreadsTextKind, threadsKindLimits, THREADS_TEXT_KINDS } from '../core/threads-kinds'
 import { emptyThreadsKind, threadsKindMessages, threadsKindRecap, threadsKindTargetOptions, type ThreadsKindValue } from './threads-kind-logic'
 import { timeProblems } from './composer-time-logic'
@@ -89,7 +91,7 @@ function mediaText(m: MediaProblem, l: { imageMax: number; carouselMax: number; 
 }
 
 export default function Composer() {
-  const { org: home, config, groups, group: currentGroup, account: currentAccount, ownerOf } = useSession()
+  const { org: home, config, groups, group: currentGroup, account: currentAccount, ownerOf, spaces } = useSession()
   const nav = useNavigate()
   const { canEdit } = useRole()
   // Tous mes comptes (et ceux partagés avec moi) ; une publication = un seul propriétaire (espace).
@@ -147,6 +149,8 @@ export default function Composer() {
   const baseOrg = fixed !== undefined ? fixed : home
   const org = chosen.length ? chosen[0].org_id ?? null : draft && draft.org_id !== undefined ? draft.org_id ?? null : baseOrg
   const sameOrg = (a: Account) => (a.org_id ?? null) === org
+  // Bibliothèque (dossiers Google Drive) : seulement pour un tiroir qui a déjà relié un Drive.
+  const library = !!robot.data?.enabled && driveVisible(org == null ? myDrawer(spaces)?.storage : spaces.find(x => x.org_id === org)?.storage)
   // Nature acceptée par ce compte (Instagram géré par la routine : le Reel seulement).
   const accepts = (a: Pick<Account, 'platform' | 'mode'>, k: PostKind = kind) => accountAccepts(config?.post_kinds, k, a)
   const why = (a: Account): string | null => {
@@ -441,7 +445,7 @@ export default function Composer() {
     } catch (e) {
       if (unsubmittedRef !== null) await deletePost(unsubmittedRef).catch(() => undefined)
       setErr(e instanceof ApiError && e.status === 409 && e.data?.code === 'duplicate_ref'
-        ? t('Ce clip est déjà programmé dans le planning.') : (e as Error).message)
+        ? t('Ce clip est déjà programmé dans le planning.') : depositError(e))
       setProgress(null)
     }
   }
@@ -583,7 +587,7 @@ export default function Composer() {
                      style={{ width: '100%', maxHeight: 420, borderRadius: 12, background: '#000' }} />
             )}
             <div className="row-nw" style={{ gap: 8 }}>
-              {robot.data?.enabled && (
+              {library && (
                 <button type="button" className="btn" style={{ flex: 1 }} disabled={busy} onClick={() => setPicking(true)}><Icon name="layers" />{t('Bibliothèque')}</button>
               )}
               <label className="btn" style={{ flex: 1 }}>

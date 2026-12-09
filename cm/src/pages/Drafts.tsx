@@ -15,7 +15,7 @@ import { PlatformLogo } from '../components/PlatformLogo'
 import { Empty, Icon, Msg, Skeleton } from '../components/ui'
 import { confirmDialog } from '../components/confirm'
 import { fmtDateTime, fmtDuration } from '../format'
-import { isTextLayout, mediaAvailable, previewLayout, previewRatio } from '../core/post-preview.ts'
+import { isMediaRemoved, isTextLayout, mediaAvailable, previewLayout, previewRatio } from '../core/post-preview.ts'
 import { useLoad, useRole, useSession } from '../session'
 import { useNow } from '../hooks'
 import { t } from '../i18n'
@@ -78,6 +78,7 @@ function MyDraft({ p, now, canEdit, onOpen, onSchedule, onDelete }: {
         <div className="row" style={{ gap: 4 }}>
           {p.targets.map(x => <span key={x.id} className="ptag"><PlatformLogo platform={x.platform} size={14} /><span>{x.account_name}</span></span>)}
         </div>
+        {isMediaRemoved(p) && <span className="tiny status-warn">{t('Média supprimé')}</span>}
         {first && <div className="tiny muted"><Icon name="clock" size={13} /> {past ? t('Prévue le {when} (passé)', { when: fmtDateTime(first) }) : t('Prévue le {when}', { when: fmtDateTime(first) })}</div>}
         {p.caption && <p className="small muted clamp2" style={{ margin: 0 }}>{p.caption}</p>}
         {canEdit && (

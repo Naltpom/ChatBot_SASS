@@ -95,7 +95,7 @@ class Reason(StrEnum):
     NOT_FAILED = "not_failed"
     ALREADY_RETRIED = "already_retried"
     NO_FREE_SLOT = "no_free_slot"
-    STORAGE_REQUIRED = "storage_required"
+    STORAGE_REQUIRED = "storage_required"          # lu dans les exécutions enregistrées
     OPTIONS_MISSING = "options_missing"
     OPTIONS_REFUSED = "options_refused"
     CANNOT_PUBLISH = "cannot_publish"

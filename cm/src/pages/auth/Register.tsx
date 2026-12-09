@@ -120,7 +120,7 @@ export default function Register() {
             <h1>{beta ? t('Rejoindre la bêta') : t('Créer un compte')}</h1>
             <p className="muted">{beta
               ? t('Crée ton compte pour réserver ta place. J’ouvre l’accès par petits groupes.')
-              : t('Un e-mail et un mot de passe. Ensuite, quatre étapes rapides : tes informations, tes comptes, Google Drive, ta première vidéo.')}</p>
+              : t('Un e-mail et un mot de passe. Ensuite, trois étapes rapides : tes informations, tes comptes, ta première vidéo.')}</p>
           </div>
           {demo && <p className="reg-demo">{t('Comme dans la démo, tu pourras programmer sur {choice}. Crée ton compte pour le faire avec tes vraies vidéos.', { choice: demoChoiceText(demo) })}</p>}
           {(googleClientId || appleWebClientId) && (

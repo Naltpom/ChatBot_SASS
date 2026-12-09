@@ -26,6 +26,15 @@ test('textes de l’aperçu et du téléchargement de la fiche Publication : cha
   assert.deepEqual(POST_PREVIEW_TEXTS.filter(k => !keys.has(k)), [])
 })
 
+test('menuItemsOf : média retiré, « Publier maintenant » grisé avec son motif traduit, les autres actions libres', () => {
+  const subject = { postId: 7, kind: 'video', targets: [tg(1, 'tiktok', 'SCHEDULED')], published: [], complete: true, mediaRemoved: true }
+  const items = menuItemsOf(planningActions(subject, { canEdit: true }), t)
+  assert.equal(items.find(i => i.id === 'publishNow')?.disabled, 'Média supprimé : redéposez la vidéo pour la réutiliser.')
+  const image = menuItemsOf(planningActions({ ...subject, kind: 'image' }, { canEdit: true }), t)
+  assert.equal(image.find(i => i.id === 'publishNow')?.disabled, 'Média supprimé : recréez la publication pour la réutiliser.')
+  assert.deepEqual(items.filter(i => i.disabled).map(i => i.id), ['publishNow'])
+})
+
 test('execWith : chaque étape appelle la fonction d\'API existante', async () => {
   const calls: string[] = []
   const rec = (name: string) => async (id: number) => { calls.push(`${name}:${id}`) }

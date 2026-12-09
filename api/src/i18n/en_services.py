@@ -140,20 +140,24 @@ EN = {
     "Erreur pendant l'archivage ({}) : nouvel essai dans 30 min.": "Error during archiving ({}). Retrying in 30 min.",
 
     # ---- cm_storage.py : stockage Drive
-    "{}, propriétaire de ce compte, n'a pas encore relié de Google Drive : les vidéos sont rangées dans son Drive. "
-    "Demandez-lui de le connecter (Bibliothèque → Stockage).":
-        "{}, the owner of this account, hasn't linked a Google Drive yet; videos are stored in their Drive. "
-        "Ask them to connect it (Library → Storage).",
-    "Connectez d'abord votre Google Drive (Bibliothèque → Stockage) : vos vidéos y sont rangées. Sans "
-    "Drive, impossible de créer une publication.":
-        "First connect your Google Drive (Library → Storage); your videos are stored there. "
-        "You can't create a post without a Drive.",
-    "Stockage plein : cette vidéo fait {}, il reste {}. Libérez de la place dans votre Drive, augmentez le quota "
-    "réservé à Chapote, ajoutez un stockage ou choisissez de supprimer les vidéos après publication (Bibliothèque → "
-    "Stockage).":
-        "Storage full: this video is {}, only {} left. Free up space in your Drive, raise the quota reserved for "
-        "Chapote, add storage, or choose to delete videos after posting (Library → Storage).",
     "Conservation inconnue.": "Unknown retention setting.",
+
+    # ---- cm_posts.py : média retiré par la rotation
+    "Média supprimé : redéposez la vidéo pour la réutiliser.": "Media removed: upload the video again to reuse it.",
+    "Média supprimé : recréez la publication pour la réutiliser.": "Media removed: create the post again to reuse it.",
+
+    # ---- cm_media_admin.py : administration du stockage
+    "La fin de la période ne peut pas être dans le futur.": "The end of the period can't be in the future.",
+    "Le début de la période doit précéder sa fin.": "The start of the period must come before its end.",
+
+    # ---- cm_media_quota.py : espace de stockage Chapote
+    "Capacité de stockage temporairement atteinte : réessayez plus tard.":
+        "Storage capacity temporarily reached. Please try again later.",
+    "Stockage Chapote plein : ce fichier fait {}, il reste {}. Les publications programmées, en cours, en "
+    "brouillon, à relancer ou publiées depuis moins de 72 h ne sont jamais supprimées : supprimez des publications "
+    "dont vous n'avez plus besoin.":
+        "Chapote storage full: this file is {}, only {} left. Scheduled, in-progress, draft, retryable posts and posts "
+        "published less than 72 hours ago are never deleted. Delete posts you no longer need.",
     "Indiquez un nombre de jours entre 1 et 365.": "Enter a number of days between 1 and 365.",
     "Quota : 1 Go au moins (ou vide = tout l'espace libre).": "Quota: at least 1 GB (or empty = all free space).",
     "Votre Drive n'a que {} Go disponibles pour Chapote.": "Your Drive only has {} GB available for Chapote.",
@@ -249,6 +253,14 @@ EN = {
     "Les nouvelles publications sont bloquées : libérez de la place ou changez la conservation.":
         "New posts are blocked. Free up space or change the retention setting.",
     "Stockage Drive presque plein": "Drive storage almost full",
+    "Stockage Chapote plein": "Chapote storage full",
+    "Un nouvel envoi retire les médias publiés les plus anciens, ou il est refusé. Au-delà du quota, ces médias sont "
+    "retirés au bout de 30 jours.":
+        "A new upload removes the oldest posted media, or it is refused. Over the quota, those media are removed "
+        "after 30 days.",
+    "Stockage Chapote presque plein": "Chapote storage almost full",
+    "Plus de 90 % utilisés : les médias publiés les plus anciens seront retirés pour faire de la place.":
+        "Over 90% used. The oldest posted media will be removed to make room.",
     "Plus de 90 % utilisés : pensez à libérer de la place ou à changer la conservation.":
         "Over 90% used. Consider freeing up space or changing the retention setting.",
     "Nouveau commentaire": "New comment",

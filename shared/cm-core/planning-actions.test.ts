@@ -257,3 +257,29 @@ test('Mettre en brouillon : cibles programmées seulement, un seul appel avec le
   assert.ok(!planningActions(subject([tg(3, 'tiktok', 'FAILED')]), editor).some(a => a.id === 'hold'))
   assert.equal(confirmationOf(hold, s, (k, p) => k.replace('{platforms}', String(p?.platforms ?? '')))?.danger, false)
 })
+
+test('média supprimé : « Publier maintenant » grisé avec la raison, aucune étape ; le reste du menu inchangé', () => {
+  const removed = withPost(subjectFromItems([{ kind: 'target', id: 1, platform: 'tiktok', account_id: 1, status: 'SCHEDULED', post_id: 7 }]),
+    { id: 7, targets: [tg(1, 'tiktok', 'SCHEDULED')], media_removed: { at: '2026-11-30T10:00:00Z', reason: 'rotation' } })
+  assert.equal(removed.mediaRemoved, true)
+  const acts = planningActions(removed, editor)
+  assert.deepEqual(acts.map(a => a.id), ['open', 'publishNow', 'markPublished', 'hold', 'remove'])
+  const now = defined(acts.find(a => a.id === 'publishNow'))
+  assert.equal(now.disabled, 'Média supprimé : redéposez la vidéo pour la réutiliser.')
+  assert.deepEqual(stepsOf(now, 7), [])
+  assert.equal(acts.find(a => a.id === 'remove')?.disabled, undefined)
+  // Carte du planning : l'élément le dit déjà, avant toute relecture.
+  const card = subjectFromItems([{ kind: 'target', id: 1, platform: 'tiktok', account_id: 1, status: 'SCHEDULED', post_id: 7, media_removed: { at: '2026-11-30T10:00:00Z', reason: 'rotation' } }])
+  assert.equal(card.mediaRemoved, true)
+  assert.ok(planningActions(card, editor).find(a => a.id === 'publishNow')?.disabled)
+  // Image : pas de redépôt, nouvelle publication, sur la carte comme après relecture.
+  const imageCard = subjectFromItems([{ kind: 'target', id: 1, platform: 'tiktok', account_id: 1, status: 'SCHEDULED', post_id: 7, post_kind: 'image', media_removed: { at: '2026-11-30T10:00:00Z', reason: 'rotation' } }])
+  assert.equal(planningActions(imageCard, editor).find(a => a.id === 'publishNow')?.disabled, 'Média supprimé : recréez la publication pour la réutiliser.')
+  const imagePost = withPost(imageCard, { id: 7, kind: 'image', targets: [tg(1, 'tiktok', 'SCHEDULED')], media_removed: { at: '2026-11-30T10:00:00Z', reason: 'rotation' } })
+  assert.equal(planningActions(imagePost, editor).find(a => a.id === 'publishNow')?.disabled, 'Média supprimé : recréez la publication pour la réutiliser.')
+  // Refus du serveur sans date, puis fichier redéposé : relance possible.
+  assert.equal(withPost(subject([tg(1, 'tiktok', 'SCHEDULED')]), { id: 7, targets: [tg(1, 'tiktok', 'SCHEDULED')], blocked_reason: 'media_removed' }).mediaRemoved, true)
+  const back = withPost(subject([tg(1, 'tiktok', 'SCHEDULED')]), { id: 7, targets: [tg(1, 'tiktok', 'SCHEDULED')], media_removed: null })
+  assert.equal(back.mediaRemoved, undefined)
+  assert.equal(planningActions(back, editor).find(a => a.id === 'publishNow')?.disabled, undefined)
+})

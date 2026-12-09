@@ -3,8 +3,8 @@ import assert from 'node:assert/strict'
 import type { AdminFeature, AdminUser } from '../../api/admin'
 import {
   accessKeyOf, appsOf, backOf, choiceOf, enabledOf, featureDescription, featureLabel, globalChoiceOf, globalDraft,
-  memberActions, parseLimit, parseQuotasQuery, parseUsersQuery, personalDraft, quotaSourceText, quotaText, quotaTone,
-  quotasQueryString, roleOf, rulesDiff, sourceText, statusOf, usersQueryString,
+  memberActions, monthlyRows, parseLimit, parseQuotasQuery, parseUsersQuery, personalDraft, quotaSourceText, quotaText,
+  quotaTone, quotasQueryString, roleOf, rulesDiff, sourceText, statusOf, usersQueryString,
 } from './users-logic.ts'
 
 const feat = (o: Partial<AdminFeature> = {}): AdminFeature => ({
@@ -131,4 +131,13 @@ test('règles de quota : champs, valeurs et changements seulement', () => {
   ])
   assert.deepEqual(rulesDiff(draft, draft), [])
   assert.equal(rulesDiff(draft, { ...draft, 'youtube:text': 'abc' }), null)
+})
+
+test('stockage : dépôts par mois, le plus récent d’abord', () => {
+  const m = (month: string, media_type: 'video' | 'image', bytes: number) => ({ month, media_type, bytes, persons: 1, average_bytes: bytes })
+  const rows = monthlyRows([m('2026-11', 'video', 5), m('2026-12', 'image', 2), m('2026-11', 'image', 1)])
+  assert.deepEqual(rows.map(r => r.month), ['2026-12', '2026-11'])
+  assert.equal(rows[1].byType.video?.bytes, 5)
+  assert.equal(rows[1].byType.image?.bytes, 1)
+  assert.equal(rows[0].byType.video, undefined)
 })

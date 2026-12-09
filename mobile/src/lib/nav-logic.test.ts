@@ -33,6 +33,11 @@ test('feuille « Moi » : Bibliothèque dès que Content est disponible, jamais 
   assert.deepEqual(meTo(meItems(false, false)), ['/accounts', '/people', '/settings', '/settings/help'])
 })
 
+test('feuille « Moi » : pas de Bibliothèque pour un tiroir sans Google Drive', () => {
+  assert.equal(meTo(meItems(true, true, false)).includes('/library'), false)
+  assert.equal(meTo(meItems(true, true, true)).includes('/library'), true)
+})
+
 test('écran « Connecter votre Google Drive » : seulement là où le Drive compte', () => {
   for (const s of [['(tabs)'], ['(tabs)', 'index'], ['(tabs)', 'library'], ['(tabs)', 'drafts'], ['new'], ['accounts']]) assert.equal(drivePromptHere(s), true, s.join('/'))
   for (const s of [['settings'], ['settings', 'help'], ['people'], ['(tabs)', 'stats'], ['(tabs)', 'comments'], ['(tabs)', 'clip'], ['(tabs)', 'assistant'], ['whats-new'], ['activity']]) assert.equal(drivePromptHere(s), false, s.join('/'))

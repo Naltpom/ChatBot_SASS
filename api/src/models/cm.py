@@ -246,6 +246,10 @@ class CmPost(Base):
     kind = Column(String(12), nullable=False, default=POST_KIND_VIDEO, server_default=POST_KIND_VIDEO)
     # Carrousel : un fichier par élément, dans l'ordre : [{name, size, received, path, mime, duration}].
     items = Column(JSON(none_as_null=True), nullable=True)
+    # Fichiers retirés du magasin de médias alors que la publication reste (couverture, légende, chiffres, liens
+    # gardés) ; raison : rotation (quota du tiroir atteint).
+    media_removed_at = Column(DateTime, nullable=True)
+    media_removed_reason = Column(String(20), nullable=True)
     created_at = Column(DateTime, default=utcnow, nullable=False)
     updated_at = Column(DateTime, default=utcnow, onupdate=utcnow, nullable=False)
 

@@ -1,25 +1,28 @@
 // Fiche d'une publication, ouverte depuis le planning ou depuis Brouillons : aperçu adapté à sa nature, un seul bouton
 // Télécharger discret, titre et textes communs, puis une carte par plateforme ; un brouillon garde la même fiche, avec
 // la mention « Brouillon », ses comptes mis de côté, son heure prévue, « Programmer » et « Supprimer » à la place de
-// leurs cartes ; ses autres comptes gardent leur carte sous la barre.
+// leurs cartes ; ses autres comptes gardent leur carte sous la barre. Fichier retiré du stockage : mention « Média
+// supprimé », couverture et légende gardées, redépôt d'une vidéo.
 // Téléphone : aperçu en tête sur toute la largeur ; fiche large : aperçu à gauche, détails à droite.
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { Link } from 'react-router-dom'
-import { getAsset, getPost, PLATFORM_LABEL, type Asset, type CalendarItem, type Group, type Post } from '../api'
+import { getAsset, getPost, PLATFORM_LABEL, reuploadVideo, type Asset, type CalendarItem, type Group, type Post } from '../api'
 import { isTextLayout, mediaAvailable, previewLayout, previewRatio } from '../core/post-preview.ts'
 import { showTrialCompare, shownVersion, versionLabel } from '../core/trial-compare.ts'
 import { fetchedKind, mediaPreview } from '../core/planning-actions.ts'
 import { PlatformLogo } from '../components/PlatformLogo'
 import { GroupAvatar } from '../components/GroupAvatar'
-import { Icon, Sheet } from '../components/ui'
+import { Icon, Msg, Sheet } from '../components/ui'
+import { depositError } from '../components/Storage'
 import { fmtDateTime, fmtDuration } from '../format'
 import { useNow } from '../hooks'
+import { useRole } from '../session'
 import { t } from '../i18n'
 import { HASHTAG, isTrialItem, PlatformCard, ReferencesBox, RightsBox, shortTitle, stateOf, type Group_ } from './PlanningParts'
 import { PostDownload } from './PostDownload'
 import { PostLightbox, type LightboxSlide } from './PostLightbox'
 import { PostPreview } from './PostPreview'
-import { draftTargets, heldTargetCards, sheetPostId } from './post-preview-logic.ts'
+import { draftTargets, heldTargetCards, removedView, sheetPostId } from './post-preview-logic.ts'
 import { EditingProvider } from './publication-editing'
 import { PublicationNav } from './PublicationNav'
 import type { SheetNav } from './publication-nav.ts'
@@ -69,6 +72,37 @@ function DraftBar({ post, actions, onSchedule }: { post: Post; actions: DraftAct
           <button type="button" className="btn btn-sm btn-ghost btn-danger" onClick={actions.onDelete}><Icon name="trash" size={16} />{t('Supprimer')}</button>
         </div>
       )}
+    </section>
+  )
+}
+
+/** Fichier retiré du stockage : mention, date, et redépôt d'une vidéo (le serveur ne reprend qu'une vidéo ; sinon le
+ *  motif seul). */
+function RemovedBox({ post, onSaved }: { post: Post; onSaved: (p: Post) => void }) {
+  const { canEdit } = useRole()
+  const [progress, setProgress] = useState<number | null>(null)
+  const [err, setErr] = useState('')
+  const v = removedView(post, canEdit)
+  if (!v) return null
+  const upload = async (f: File | null | undefined) => {
+    if (!f) return
+    setErr(''); setProgress(0)
+    try { onSaved(await reuploadVideo(post.id, f, setProgress)) } catch (e) { setErr(depositError(e)) } finally { setProgress(null) }
+  }
+  return (
+    <section className="msg msg-warn col" style={{ gap: 6 }} aria-labelledby="pub-removed">
+      <b id="pub-removed">{t(v.label)}</b>
+      {v.at && <span className="tiny muted">{t('Retiré le {date}', { date: fmtDateTime(v.at) })}</span>}
+      <span className="small">{t(v.detail)}</span>
+      {v.canReupload
+        ? <label className="linkbtn" style={{ alignSelf: 'flex-start', minHeight: 32 }}>
+            {progress != null ? t('Envoi… {pct} %', { pct: Math.round(progress * 100) }) : t(v.reupload)}
+            <input type="file" accept="video/mp4,video/quicktime,video/webm,.mp4,.mov,.webm" className="sr-only" disabled={progress != null}
+                   onChange={e => upload(e.target.files?.[0])} />
+          </label>
+        : <span className="small">{t(v.blocked.retry)}</span>}
+      {progress != null && <div className="progress"><span style={{ width: `${Math.round(progress * 100)}%` }} /></div>}
+      {err && <Msg kind="err">{err}</Msg>}
     </section>
   )
 }
@@ -191,6 +225,7 @@ function PublicationBody({ g, draft, group, onChanged }: BodyProps) {
               {fiche && <Link className="linkbtn" to={`/videos/${fiche.id}`}>{t('Fiche vidéo : stats et commentaires')}</Link>}
               {asset?.folder_url && <a className="linkbtn muted" href={asset.folder_url} target="_blank" rel="noreferrer">{t('Dossier Drive')}</a>}
             </div>
+            {post && <RemovedBox post={post} onSaved={p => { setPost(p); onChanged() }} />}
             {draft && post && <DraftBar post={post} actions={draft} onSchedule={() => setScheduling(true)} />}
             {g && <TrialCompare data={trialData} shown={shownId} onSelect={pickVersion} />}
             {post && <RightsBox post={post} onSaved={p => { setPost(p); onChanged() }} />}
@@ -211,7 +246,7 @@ function PublicationBody({ g, draft, group, onChanged }: BodyProps) {
                 {cards.map(i => {
                   const k = `${i.kind}-${i.id}`
                   const n = trials.indexOf(i)
-                  return <PlatformCard key={k} item={i} common={common} open={openKey === k} onToggle={() => setOpenKey(openKey === k ? null : k)} onChanged={cardChanged} targets={post?.targets} kind={kind}
+                  return <PlatformCard key={k} item={i} common={common} open={openKey === k} onToggle={() => setOpenKey(openKey === k ? null : k)} onChanged={cardChanged} targets={post?.targets} post={post} kind={kind}
                     trial={n >= 0 ? { n: n + 1, total: trials.length } : undefined} />
                 })}
               </section>

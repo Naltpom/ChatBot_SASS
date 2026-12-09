@@ -49,3 +49,5 @@ deno>=2.5
 faster-whisper>=1.2,<2
 opencv-python-headless>=4.9,<5
 anthropic>=2.16,<3
+# Magasin des médias de cm (services/cm_media_store.py) : stockage objet compatible S3.
+boto3>=1.36,<2

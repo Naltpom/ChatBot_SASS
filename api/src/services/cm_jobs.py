@@ -14,7 +14,8 @@
   Prise en charge atomique (UPDATE … WHERE status = SCHEDULED) : jamais deux envois.
 - `scheduler_loop()` : 1 tick / min, un seul worker par tick (jeton Redis) :
   cibles arrivées à leur heure, suivi des envois, jetons Instagram, relevés des
-  statistiques (toutes les CM_STATS_EVERY_HOURS), nettoyage des vidéos terminées,
+  statistiques (toutes les CM_STATS_EVERY_HOURS), nettoyage des vidéos terminées (tiroir sans Drive : fichiers
+  du magasin des médias gardés jusqu'à leur rotation, services/cm_media_quota.py),
   e-mails des nouvelles versions des textes légaux (services/cm_legal.py, par lots), comptes provisoires des
   parcours d'inscription arrivés au bout de leur temps (services/cm_provisional.purge_expired, chaque minute),
   relance de la liste d'attente une semaine après l'inscription (routers/cm_launch.remind_due, chaque heure),
@@ -28,9 +29,7 @@ L'envoi et le suivi propres à chaque plateforme sont dans son adaptateur (servi
 Aucun jeton ni lien signé n'est jamais loggé.
 """
 import asyncio
-import os
 import logging
-import shutil
 import time
 import uuid
 from datetime import timedelta
@@ -67,6 +66,7 @@ from src.models.cm import (
     CmVideo,
     IgDeletionRequest,
 )
+from src.models.cm_media import CmMediaObject
 from src.services import account_purge
 from src.services import cm_archive
 from src.services import cm_chain_engine
@@ -77,12 +77,16 @@ from src.services import cm_keywords
 from src.services import cm_launch as launch_service
 from src.services import cm_legal
 from src.services import cm_library
+from src.services import cm_media_quota
+from src.services import cm_media_store as store
 from src.services import cm_journeys
 from src.services import cm_provisional
+from src.services import cm_post_store
 from src.services import cm_service as cm
 from src.services import cm_temp_storage
 from src.services import cm_waitlist_purge
 from src.services import signup_signals
+from src.services import db_backups
 from src.services import platforms
 from src.services import twitch_service
 from src.services.platforms import base as _platform_base
@@ -139,7 +143,7 @@ def fail_target(t: CmTarget, code: str, message: str) -> None:
 
 async def _copy_media(post: CmPost, folder) -> str:
     dest = folder / f"{uuid.uuid4().hex}.part"
-    await asyncio.to_thread(shutil.copyfile, post.media_path, dest)
+    await cm_post_store.copy_media_to(post.media_path, str(dest))
     dest.chmod(0o600)
     return str(dest)
 
@@ -177,9 +181,9 @@ async def dispatch_target(db: AsyncSession, target_id: int) -> None:
         if post.kind in TEXT_POST_KINDS:
             pass                                   # rien à télécharger
         elif post.kind == POST_KIND_CAROUSEL:
-            if not cm.item_paths(post) or not all(os.path.exists(p) for p in cm.item_paths(post)):
+            if not cm.item_paths(post) or not all(cm.has_file(p) for p in cm.item_paths(post)):
                 raise _Fail("media_missing", "Les fichiers du carrousel ne sont plus disponibles : recréez la publication.")
-        elif not post.media_path or not os.path.exists(post.media_path):
+        elif not cm.has_file(post.media_path):
             # Vidéo de la bibliothèque : téléchargée depuis le Drive maintenant (une fois par publication).
             try:
                 post = await cm_library.ensure_media(db, post.id)
@@ -359,7 +363,7 @@ async def cleanup(db: AsyncSession) -> None:
     )).scalars().all()
     for post in stale:
         post.status = POST_CANCELLED
-        cm.remove_media(post)
+        await cm_post_store.release_media(db, post, "cancelled")
         await db.execute(update(CmTarget).where(CmTarget.post_id == post.id).values(status=T_CANCELLED))
     await db.commit()
 
@@ -369,6 +373,7 @@ async def cleanup(db: AsyncSession) -> None:
                              CmPost.status.in_((POST_READY, POST_CANCELLED)))
         .with_for_update(skip_locked=True)   # un ajout de cible en cours (POST /posts/{id}/targets) garde la vidéo
     )).scalars().all()
+    drives: dict[tuple, bool] = {}
     for post in posts:
         if not post.media_path and not cm.item_paths(post):
             continue
@@ -385,7 +390,9 @@ async def cleanup(db: AsyncSession) -> None:
             continue
         if cm_temp_storage.in_area(post.media_path):   # publication de test d'un compte provisoire : la vidéo
             continue                                   # part dans le Drive à la finalisation, ou au ménage
-        cm.remove_media(post)
+        if await _only_copy_in_store(db, post, drives):
+            continue
+        await cm_post_store.release_media(db, post, "done")
     await db.commit()
 
     # Fichiers orphelins.
@@ -422,13 +429,31 @@ async def cleanup(db: AsyncSession) -> None:
                      .values(status="done", completed_at=now))
     # Commentaires relevés il y a plus de 12 mois (pages de confidentialité).
     await db.execute(delete(CmComment).where(CmComment.created_at < now - timedelta(days=365)))
-    # Historique ancien.
+    # Publications de plus de 12 mois : objets du magasin rendus (registre, journal, quota) avant la suppression.
+    await _release_history(db, now - HISTORY_RETENTION)
     await db.execute(delete(CmPost).where(CmPost.created_at < now - HISTORY_RETENTION,
                                           CmPost.media_path.is_(None)))
     # Assistant Chapote CM : conversations « mes données » au-delà de la durée de conservation.
     from src.services import cm_assistant
     await cm_assistant.purge_expired(db)
     await db.commit()
+
+
+async def _release_history(db: AsyncSession, before) -> None:
+    live = select(CmMediaObject.post_id).where(CmMediaObject.post_id.is_not(None), CmMediaObject.deleted_at.is_(None))
+    posts = (await db.execute(select(CmPost).where(CmPost.created_at < before, CmPost.id.in_(live)))).scalars().all()
+    for post in posts:
+        await cm_post_store.release_media(db, post, "history")
+
+
+async def _only_copy_in_store(db: AsyncSession, post: CmPost, drives: dict) -> bool:
+    """Fichier dans le magasin d'un tiroir sans Drive : c'est la seule copie, gardée jusqu'à sa rotation."""
+    if not any(store.is_stored(p) for p in (post.media_path, post.cover_path, *cm.item_paths(post))):
+        return False
+    drawer = (post.organization_id, post.owner_user_id)
+    if drawer not in drives:
+        drives[drawer] = bool(await cm_archive.links_of(db, *drawer))
+    return not drives[drawer]
 
 
 HOUSEKEEPING_EVERY = 3600.0
@@ -440,7 +465,8 @@ async def housekeeping(db: AsyncSession) -> None:
     gardés le temps de l'alerte de nouvelle connexion), cloche de plus de 30 jours, réservations d'envoi
     dépassées, relevés anti-fraude des inscriptions passé leur durée de conservation (services/signup_signals.py),
     comptes e-mail jamais confirmés de la liste d'attente (services/cm_waitlist_purge.py), puis comptes fermés par
-    « Supprimer mon compte » (chacun dans sa transaction)."""
+    « Supprimer mon compte » (chacun dans sa transaction). Avant les purges : surveillance des copies de la base
+    (services/db_backups.py) et ménage du magasin des médias (services/cm_media_quota.py)."""
     global _housekeeping_at
     if time.time() - _housekeeping_at < HOUSEKEEPING_EVERY:
         return
@@ -457,6 +483,12 @@ async def housekeeping(db: AsyncSession) -> None:
     await cm_events.purge(db)
     await signup_signals.purge(db)
     await db.commit()
+    try:
+        await db_backups.watch(db)
+    except Exception as e:  # noqa: BLE001 — les purges passent quand même ; message SQL non loggé
+        logger.error("sauvegardes : surveillance en échec (%s)", type(e).__name__)
+        await db.rollback()
+    await cm_media_quota.housekeeping(db)
     # Un seul budget pour les deux purges. Liste d'attente d'abord : account_purge reprend dans le même passage un
     # compte qu'elle a fermé sans pouvoir le purger.
     deadline = time.monotonic() + account_purge.PASS_BUDGET_SECONDS

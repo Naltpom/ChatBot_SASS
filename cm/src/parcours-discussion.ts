@@ -9,7 +9,6 @@ import type { Typical } from './parcours-estimate'
 
 export type Who = 'own' | 'others' | 'both'
 export type Count = '1' | '2-5' | '6-20' | '20+'
-export type DriveSpace = '0' | '5' | '15' | '100' | 'unsure'
 export type NotifChoice = 'all' | 'important' | 'minimum'
 export type CommentOutcome = 'seen' | 'none' | 'unsupported' | 'skipped'
 
@@ -17,7 +16,6 @@ export interface Answers {
   who?: Who
   count?: Count
   platforms?: Platform[]
-  drive?: DriveSpace
   per_time?: number
   typical?: Typical
   caption?: 'own' | 'help'
@@ -35,7 +33,7 @@ export interface Answers {
 }
 
 export type Step =
-  | 'who' | 'count' | 'platforms' | 'drive' | 'per_time' | 'video' | 'typical' | 'caption' | 'caption_edit'
+  | 'who' | 'count' | 'platforms' | 'per_time' | 'video' | 'typical' | 'caption' | 'caption_edit'
   | 'connect' | 'schedule' | 'palette' | 'theme' | 'notif' | 'tour' | 'waiting' | 'comment' | 'finalise'
 
 /** Ce que l'écran sait du serveur (GET /api/cm/journeys/discussion/state). */
@@ -56,7 +54,6 @@ export function nextStep(a: Answers, s: ServerView): Step {
   if (!a.who) return 'who'
   if (!a.count) return 'count'
   if (!a.platforms?.length) return 'platforms'
-  if (!a.drive) return 'drive'
   if (!a.per_time) return 'per_time'
   if (!s.uploaded && !s.scheduled) return 'video'
   if (!a.typical) return 'typical'
@@ -75,19 +72,11 @@ export function nextStep(a: Answers, s: ServerView): Step {
 }
 
 /** Ordre des étapes, pour savoir lesquelles sont « passées » dans la conversation affichée. */
-export const STEP_ORDER: Step[] = ['who', 'count', 'platforms', 'drive', 'per_time', 'video', 'typical', 'caption',
+export const STEP_ORDER: Step[] = ['who', 'count', 'platforms', 'per_time', 'video', 'typical', 'caption',
   'caption_edit', 'connect', 'schedule', 'palette', 'theme', 'notif', 'tour', 'waiting', 'comment', 'finalise']
 
 /** Vrai si l'étape `step` est déjà derrière l'étape en cours `current`. */
 export const isPast = (step: Step, current: Step) => STEP_ORDER.indexOf(step) < STEP_ORDER.indexOf(current)
-
-/** Place libre annoncée, en Go (null : « je ne sais pas »). */
-export function driveGb(d: DriveSpace | undefined): number | null {
-  return d == null || d === 'unsure' ? null : Number(d)
-}
-
-/** L'offre au Go « bientôt » : proposée quand la personne n'a pas de place ou ne sait pas. */
-export const offerPlan = (d: DriveSpace | undefined) => d === '0' || d === 'unsure'
 
 // --------------------------------------------------- notifications ---
 

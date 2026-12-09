@@ -73,10 +73,10 @@ function Gate() {
   // Nouvelle version sur le store : son bandeau passe avant celui des mises à jour sans réinstaller.
   const storeUpdate = useStoreUpdate()
   useEffect(() => { if (me?.id) autoEnablePush() }, [me?.id])
-  // Mon Drive manquant (obligatoire pour publier mes comptes) : écran « Connecter votre Google Drive » une fois par
-  // jour au plus, seulement si j'ai des comptes à moi (règle commune avec le site : src/core/spaces.ts).
+  // Drive à relier : écran « Connecter votre Google Drive » une fois par jour au plus, seulement pour un tiroir qui a
+  // déjà un Drive et des comptes à moi (règle commune avec le site : src/core/spaces.ts).
   const storageState = driveAlert(myDrawer(spaces))
-  // Sans aucun compte (« Explorer d'abord ») : pas de Drive à réclamer, le Planning propose d'abord un compte.
+  // Sans aucun compte (« Explorer d'abord ») : rien à réclamer, le Planning propose d'abord un compte.
   const noAccount = useNoAccount()
   useEffect(() => {
     // Seulement là où le Drive compte (lib/nav-logic.ts, même règle que le site) : jamais sur Réglages, Aide, Partage.
@@ -163,7 +163,7 @@ function Gate() {
         <Stack.Screen name="assistant-settings" options={{ title: t('Assistant IA') }} />
         <Stack.Screen name="activity" options={{ title: t('Activité') }} />
         <Stack.Screen name="account" options={{ title: t('Mon compte') }} />
-        <Stack.Screen name="storage" options={{ title: t('Stockage Google Drive') }} />
+        <Stack.Screen name="storage" options={{ title: t('Stockage') }} />
         <Stack.Screen name="reset-password" options={{ title: t('Mot de passe') }} />
         <Stack.Screen name="oauth-return" options={{ title: t('Connexion du compte'), presentation: 'modal' }} />
         <Stack.Screen name="onboarding" options={{ title: '', headerBackVisible: false, gestureEnabled: false }} />

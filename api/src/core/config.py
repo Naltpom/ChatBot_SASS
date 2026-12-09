@@ -61,6 +61,9 @@ class Settings(BaseSettings):
     GEOIP_CITY_DB: str = ""
     # Relevés anti-fraude des inscriptions (signup_signals) supprimés passé ce délai.
     SIGNUP_SIGNALS_RETENTION_DAYS: int = 180
+    # Alerte aux admins sans copie réussie de la base depuis ce nombre d'heures (services/db_backups.py) ; 0 : pas de
+    # surveillance, la copie ne tourne qu'en production.
+    DB_BACKUP_MAX_AGE_HOURS: int = 0
 
     # --- Demo publique « 1 URL -> chatbot » (page /demo, SANS auth) ---
     # Genere un arbre de demo depuis UNE seule URL. Anti-abus en couches :
@@ -156,8 +159,6 @@ class Settings(BaseSettings):
     CM_DAILY_POSTS: int = 150
     # cm : versions d'un Reel d'essai Instagram (montré d'abord aux non-abonnés), la principale comprise.
     CM_IG_TRIAL_MAX: int = 3
-    # cm : un Google Drive connecté est obligatoire pour créer une publication (stockage des vidéos).
-    CM_STORAGE_REQUIRED: bool = True
     # « Supprimer les données » d'un compte : copie masquée gardée la durée légale, puis effacée (cm_erased_data).
     CM_ERASED_RETENTION_DAYS: int = 365
     # Âge minimum pour utiliser cm (majorité numérique en France : 15 ans, loi du 7 juillet 2023).
@@ -244,6 +245,18 @@ class Settings(BaseSettings):
     # provisoires (Go, sous CM_MEDIA_DIR/parcours : privé, jamais servi).
     CM_JOURNEY_WINDOW_MINUTES: int = 15
     CM_TEMP_POOL_GB: int = 10
+    # Magasin des médias des publications (services/cm_media_store.py) : « local » range les objets sous
+    # CM_MEDIA_DIR/objects, « s3 » dans le bucket privé S3_BUCKET_MEDIA. Le quota de chaque tiroir se règle en base.
+    CM_MEDIA_STORE: str = "local"
+    S3_ENDPOINT: str = ""
+    S3_REGION: str = ""
+    S3_BUCKET_MEDIA: str = ""
+    S3_MEDIA_ACCESS_KEY_ID: str = ""
+    S3_MEDIA_SECRET_ACCESS_KEY: str = ""
+    # Liens de média relayés par l'API au lieu d'un lien S3 présigné (si une plateforme refuse l'hôte S3).
+    CM_MEDIA_PROXY: bool = False
+    # Plafond de tout le magasin (Go), garde-fou de coût ; 0 = sans plafond.
+    CM_MEDIA_GLOBAL_MAX_GB: int = 0
     # Relevé des statistiques de chaque compte (heures).
     CM_STATS_EVERY_HOURS: int = 1
     # Autorisations TikTok supplémentaires, à poser SEULEMENT une fois validées par

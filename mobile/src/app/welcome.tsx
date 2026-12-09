@@ -1,12 +1,15 @@
 // Inscription, étape 2 : connecter ses comptes TikTok, YouTube, Instagram, Threads, Pages Facebook, et/ou accepter une invitation.
-// Avec un compte à soi : on continue vers le Drive. Invité seulement : l'inscription se termine ici.
+// Avec un compte à soi : on continue vers la première vidéo (vers le Drive d'abord pour un tiroir qui en a déjà un).
+// Invité seulement : l'inscription se termine ici.
 import { useRouter } from 'expo-router'
 import { useState } from 'react'
 import { View } from 'react-native'
 import { openAuthorize, PLATFORM_LABEL, startOAuth, type Platform } from '../lib/api'
-import { STEPS } from '../lib/onboarding'
+import { stepTotal } from '../lib/onboarding'
 import { setExplored } from '../lib/explore'
 import { useSession } from '../lib/session'
+import { myDrawer } from '../core/spaces.ts'
+import { driveVisible } from '../core/storage.ts'
 import { StepHeader, StickyFooter, useOwnAccounts, useSharedAccounts } from '../features/steps'
 import { InvitationCard } from '../ui/ScopeBar'
 import { JoinByLink } from '../features/people/JoinByLink'
@@ -23,7 +26,8 @@ import { platformDef } from '../lib/platforms'
 export default function Welcome() {
   const router = useRouter()
   const { c } = useTheme()
-  const { me, signOut, refresh, invitations, config } = useSession()
+  const { me, signOut, refresh, invitations, config, spaces } = useSession()
+  const drive = driveVisible(myDrawer(spaces)?.storage)
   const own = useOwnAccounts()
   const shared = useSharedAccounts()
   const [err, setErr] = useState<string | null>(null)
@@ -37,7 +41,9 @@ export default function Welcome() {
   return (
     <Screen onRefresh={refresh} footer={
       <StickyFooter>
-        {own.length ? <Button kind="primary" title={t('Continuer : où ranger les vidéos')} onPress={() => router.push('/setup/drive')} style={{ minHeight: 52 }} />
+        {own.length ? (drive
+            ? <Button kind="primary" title={t('Continuer : où ranger les vidéos')} onPress={() => router.push('/setup/drive')} style={{ minHeight: 52 }} />
+            : <Button kind="primary" title={t('Continuer : ma première vidéo')} onPress={() => router.push('/setup/first-video')} style={{ minHeight: 52 }} />)
           : shared.length ? <Button kind="primary" title={t('Terminer l’inscription')} onPress={() => router.replace('/')} style={{ minHeight: 52 }} />
           : <>
               <Button kind="primary" title={t('Continuer')} disabled style={{ minHeight: 52 }} /><Missing items={[t('un compte connecté ou une invitation acceptée')]} />
@@ -47,7 +53,7 @@ export default function Welcome() {
     }>
       <StepHeader n={2} backTo="/onboarding" />
       <View style={{ gap: space.md }}>
-        <StepProgress step={2} total={STEPS} label={t('Vos comptes')} />
+        <StepProgress step={2} total={stepTotal(drive)} label={t('Vos comptes')} />
         <H1>{me?.name ? t('{prenom}, connectez vos comptes', { prenom: me.name.split(' ')[0] }) : t('Connectez vos comptes')}</H1>
         <Txt muted>{t('Chapote publie à votre place et relève vos chiffres. La connexion se fait chez TikTok, Google ou Meta (Instagram, Threads, Facebook), puis vous revenez ici.')}</Txt>
       </View>

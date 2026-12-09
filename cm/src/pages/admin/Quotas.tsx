@@ -3,6 +3,7 @@
 // propriétaire, où se règlent ses quotas personnels. Recherche et filtres dans l'adresse. « Règles globales » ouvre
 // les réglages : limites connues des plateformes, puis une règle par nature × plateforme (tableau sur ordinateur,
 // sections dépliables sur téléphone). API : GET et PUT /api/cm/admin/quotas (api/src/routers/cm_admin.py).
+// Sous les comptes, le stockage des médias (StorageCard.tsx).
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import { PLATFORM_LABEL, type Platform, type PostKind } from '../../api'
@@ -13,6 +14,7 @@ import { Icon, Msg, Skeleton } from '../../components/ui'
 import { t } from '../../i18n'
 import { AdminHead, errorText, useAdmin } from './shared'
 import { UsersTabs } from './Users'
+import { StorageSection } from './StorageCard'
 import {
   globalDraft, parseQuotasQuery, quotaKey, quotaSourceText, quotaText, quotaTone, quotasQueryString, rulesDiff,
 } from './users-logic'
@@ -100,6 +102,7 @@ export default function AdminQuotas() {
           </p>
         </section>
       )}
+      <StorageSection />
     </div>
   )
 }

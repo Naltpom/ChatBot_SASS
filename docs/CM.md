@@ -69,13 +69,15 @@ Même compte que chapote.fr et music.chapote.fr (cookie de session sur `chapote.
     et `mobile/src/lib/platforms-ui.tsx` (composants : panneau d'options, carte de la fiche).
   - Le reste du code lit ces registres (`can(p, 'capacité')`, `cmPlatform(p)`, `appPlatform(p)`) : pas de
     `platform === 'x'` ailleurs.
-- **Publication** : `CmPost` (la vidéo, gardée dans le volume privé `cm_media` jusqu'à la fin) + une `CmTarget` par compte
+- **Publication** : `CmPost` (la vidéo, dans le magasin des médias : bucket privé S3 en production, volume privé
+  `cm_media` avec `CM_MEDIA_STORE=local` ; [STOCKAGE_MEDIAS.md](STOCKAGE_MEDIAS.md)) + une `CmTarget` par compte
   (heure, options, statut). À l'heure dite, la tâche de fond (1 tick / min, un seul worker via Redis, prise en charge atomique) :
   - TikTok : relit les options du créateur (confidentialité proposée, durée max), copie la vidéo et crée une `tiktok_posts`
     que le module TikTok envoie (Direct Post ou brouillon) ;
   - YouTube : crée une `youtube_posts` que le module YouTube envoie (quota `YOUTUBE_DAILY_POSTS` respecté) ;
-  - Instagram, connexion officielle : conteneur `REELS` avec un **lien signé valable 2 h** vers la vidéo
-    (`/api/cm/media/{cible}/{exp}/{signature}.mp4`), suivi, puis `media_publish` ;
+  - Instagram, connexion officielle : conteneur `REELS` avec un **lien valable 2 h** vers la vidéo (lien présigné du
+    bucket, ou `/api/cm/media/{cible}/{exp}/{signature}.mp4` en local ou avec `CM_MEDIA_PROXY=1`), suivi, puis
+    `media_publish` ;
   - Instagram, compte géré par la routine : la cible passe « à publier par la routine ».
   Limite de 3 envois simultanés par tenant : au-delà, la cible attend le tick suivant. Échec : vidéo gardée 48 h pour « Réessayer ».
 - **Statistiques** (toutes les `CM_STATS_EVERY_HOURS`) : YouTube (`youtube.readonly` : vues, abonnés, 50 dernières vidéos,
@@ -289,6 +291,7 @@ Un compte « routine » connecté ensuite officiellement garde sa ligne (histori
 | `CM_SERVICE_TOKEN`, `CM_SERVICE_USER_EMAIL` | routine Claude |
 | `CM_SERVICE_CLIENT` | nom du client noté sur ce qu'écrit le jeton de service (étiquettes des commentaires : `routine` par défaut) |
 | `CM_MEDIA_MAX_GB`, `CM_MAX_UPLOAD_MB`, `CM_STATS_EVERY_HOURS` | plafonds et fréquence des relevés |
+| `CM_MEDIA_STORE`, `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET_MEDIA`, `S3_MEDIA_ACCESS_KEY_ID`, `S3_MEDIA_SECRET_ACCESS_KEY`, `CM_MEDIA_PROXY`, `CM_MEDIA_GLOBAL_MAX_GB` | magasin des médias des publications (`local` ou `s3`), repli par l'API, plafond global ; le quota de chaque tiroir se règle en base ([STOCKAGE_MEDIAS.md](STOCKAGE_MEDIAS.md)) |
 | `CM_STORY_MEDIA_MAX_MB` | réserve des fichiers joints des user stories (1024 Mo par défaut, à part des vidéos) |
 | `TIKTOK_EXTRA_SCOPES` | vide tant que TikTok n'a pas validé les statistiques |
 | `TIKTOK_CM_REDIRECT_URI`, `YOUTUBE_CM_REDIRECT_URI` | vides par défaut (voir ci-dessous) |

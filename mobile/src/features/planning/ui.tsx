@@ -11,7 +11,7 @@ import { radius, space, useTheme } from '../../ui/theme'
 import { daySlots, earliestSlot, toSlot } from './compose'
 import { can } from '../../lib/platforms'
 import { isTrial, PILL_LABEL, pillOf, rowNote, rowSide, shortTitle, type Pill, type PlanGroup } from './calendar'
-import { rowBadge } from './menu'
+import { rowBadge, rowRemoved } from './menu'
 
 const label = (p: CalendarItem['platform']) => PLATFORM_LABEL[p]
 
@@ -43,7 +43,7 @@ function rowA11y(g: PlanGroup, time: string, title: string, groupName?: string |
  *  action personnalisée « menu » (rotor « Actions » de VoiceOver) sur iOS. */
 const MENU_A11Y = RNPlatform.OS === 'android' ? 'longpress' : 'menu'
 
-/** Une ligne du planning : heure, titre, pastilles, marque de nature (image, texte, carrousel), bordure gauche à la
+/** Une ligne du planning : heure, titre, pastilles, marque de nature (image, texte, carrousel), « Média supprimé », bordure gauche à la
  *  couleur du groupe. `onMenu` : menu d'actions (appui long, ou action d'accessibilité « Actions ») ; absent (rien
  *  d'autre qu'« Ouvrir », rôle « viewer ») : l'appui long ouvre la fiche comme un appui. */
 export function PlanRow({ g, group, onPress, onMenu }: { g: PlanGroup; group: Group | null; onPress: () => void; onMenu?: () => void }) {
@@ -57,10 +57,12 @@ export function PlanRow({ g, group, onPress, onMenu }: { g: PlanGroup; group: Gr
   // Nature (GET /calendar → post_kind) : « Image », « Texte », « Carrousel · 3 éléments » ; rien pour une vidéo.
   const b = rowBadge(g)
   const nature = b ? t(b.key, { n: b.n ?? '' }) : null
+  const removedKey = rowRemoved(g)
+  const removed = removedKey ? t(removedKey) : null
   const press = () => { Haptics.selectionAsync().catch(() => {}); onPress() }
   return (
     <Pressable onPress={press} onLongPress={onMenu} delayLongPress={350} accessibilityRole="button"
-      accessibilityLabel={rowA11y(g, fmtTime(g.at), title, group?.name, nature)}
+      accessibilityLabel={rowA11y(g, fmtTime(g.at), title, group?.name, [nature, removed].filter(Boolean).join(', ') || null)}
       accessibilityHint={onMenu ? t('Ouvre le détail. Appui long : autres actions.') : t('Ouvre le détail')}
       accessibilityActions={onMenu ? [{ name: 'activate' }, { name: MENU_A11Y, label: t('Actions') }] : undefined}
       onAccessibilityAction={onMenu ? e => {
@@ -80,6 +82,11 @@ export function PlanRow({ g, group, onPress, onMenu }: { g: PlanGroup; group: Gr
           {nature ? (
             <View style={{ paddingHorizontal: 8, height: 26, borderRadius: 999, justifyContent: 'center', backgroundColor: c.surface2 }}>
               <Txt size={12} bold color={c.muted} numberOfLines={1}>{nature}</Txt>
+            </View>
+          ) : null}
+          {removed ? (
+            <View style={{ paddingHorizontal: 8, height: 26, borderRadius: 999, justifyContent: 'center', backgroundColor: c.warnBg }}>
+              <Txt size={12} bold color={c.warn} numberOfLines={1}>{removed}</Txt>
             </View>
           ) : null}
         </Row>

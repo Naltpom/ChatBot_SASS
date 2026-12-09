@@ -1,4 +1,4 @@
-// Estimation de la place à laisser dans Google Drive (parcours « discussion », pages/parcours/Discussion.tsx).
+// Estimation de la place des vidéos programmées (parcours « discussion », pages/parcours/Discussion.tsx).
 // Logique pure, testée (parcours-estimate.test.ts). Les limites des plateformes viennent de l'API
 // (GET /api/cm/journeys/discussion/state → platform_limits), qui les reprend des constantes du code :
 // tiktok_service.MAX_DURATION_SEC (600 s) et max_upload_bytes(), youtube_service.MAX_DURATION_SEC (180 s, Shorts) et
@@ -46,13 +46,6 @@ export function typicalSeconds(testSeconds: number | null | undefined, typical: 
 export function estimate(perTime: number, seconds = DEFAULT_SECONDS, rate: number | null = null): { bytes: number; gb: number } {
   const bytes = Math.max(0, perTime) * Math.max(1, seconds) * (rate ?? DEFAULT_RATE) * 1.1
   return { bytes, gb: Math.max(0.5, Math.ceil((bytes / GB) * 2) / 2) }
-}
-
-/** Place libre annoncée (Go ; null = « je ne sais pas ») face au besoin : suffit, un peu juste, ou inconnu. */
-export function driveFit(freeGb: number | null, needGb: number): 'ok' | 'tight' | 'none' | 'unknown' {
-  if (freeGb == null) return 'unknown'
-  if (freeGb <= 0) return 'none'
-  return freeGb >= needGb ? 'ok' : 'tight'
 }
 
 /** La vidéo de test passe-t-elle sur chaque plateforme (mêmes règles que le serveur) ? */

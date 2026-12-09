@@ -208,6 +208,13 @@ else
   echo "⚠ conteneur emails injoignable sur 127.0.0.1:${EMAILS_PORT_VAL:-3004}" >&2
 fi
 
+# Copie de la base (docs/SAUVEGARDES.md) : réglages, base et bucket joignables. Non bloquant, comme ci-dessus.
+if docker compose -f docker-compose.prod.yml run --rm db-backup python3 -m db_backup check; then
+  echo "✅ copie de la base : contrôle OK"
+else
+  echo "⚠ copie de la base : contrôle en échec (voir ci-dessus)" >&2
+fi
+
 echo "==> état de la stack"
 docker compose -f docker-compose.prod.yml ps
 echo "✅ Déploiement terminé — https://chapote.fr"

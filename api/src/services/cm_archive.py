@@ -54,6 +54,7 @@ from src.models.cm import (
     CmSource,
     CmTarget,
 )
+from src.services import cm_media_store as store
 from src.services import google_pkce
 from src.services import gdrive_service as gd
 from src.services.cm_library import INFOS_NAME
@@ -152,6 +153,15 @@ async def links_of(db: AsyncSession, org_id: Optional[int], owner_id: Optional[i
     return list((await db.execute(select(CmDriveLink).where(
         _tenant_cond(CmDriveLink, org_id, owner_id), CmDriveLink.revoked_at.is_(None))
         .order_by(CmDriveLink.position, CmDriveLink.id))).scalars())
+
+
+async def drive_available(db: AsyncSession, org_id: Optional[int], owner_id: Optional[int]) -> bool:
+    """Le tiroir a déjà relié un Google Drive (stockage, même retiré, ou dossier de bibliothèque) : les options Drive
+    lui restent ouvertes ; les autres tiroirs n'en voient aucune."""
+    for model in (CmDriveLink, CmSource):
+        if (await db.execute(select(model.id).where(_tenant_cond(model, org_id, owner_id)).limit(1))).first():
+            return True
+    return False
 
 
 async def active_link(db: AsyncSession, org_id: Optional[int], owner_id: Optional[int]) -> Optional[CmDriveLink]:
@@ -594,7 +604,8 @@ async def sync_post(db: AsyncSession, post: CmPost, now=None) -> None:
             # Déjà rangé là (par le PC, ou un essai précédent) : pas de doublon.
             a["video_id"] = await gd.find_child(dest.folders, folder, f"{stem}.{ext}", False)
         if main and not a.get("video_id") and post.media_path and not purged:
-            a["video_id"] = await new_file(f"{stem}.{ext}", path=post.media_path, mime=post.mime_type or "video/mp4")
+            async with store.local_file(post.media_path) as local:
+                a["video_id"] = await new_file(f"{stem}.{ext}", path=local, mime=post.mime_type or "video/mp4")
             a["video_ours"] = True
         paths = _item_paths(post)
         # Liste tenue dans `a` à chaque diapo rangée : une erreur au milieu garde les précédentes (pas de doublon).
@@ -609,10 +620,11 @@ async def sync_post(db: AsyncSession, post: CmPost, now=None) -> None:
             found = await gd.find_child(dest.folders, folder, name, False)
             if found:
                 done[i] = {"id": found, "ours": False, "bytes": 0}
-            elif path and os.path.exists(path):     # effacée entre-temps : reste dans les manquantes
-                size = os.path.getsize(path)
-                done[i] = {"id": await new_file(name, path=path, mime=mime or "application/octet-stream"),
-                           "ours": True, "bytes": size}
+            elif store.has_file(path):     # effacée entre-temps : reste dans les manquantes
+                async with store.local_file(path) as local:
+                    size = os.path.getsize(local)
+                    done[i] = {"id": await new_file(name, path=local, mime=mime or "application/octet-stream"),
+                               "ours": True, "bytes": size}
         if not a["items"]:
             a.pop("items")
         cap = (post.caption or "").encode()
@@ -621,8 +633,9 @@ async def sync_post(db: AsyncSession, post: CmPost, now=None) -> None:
             a["caption_sha"] = _sha(cap)
         if not a.get("cover_id") and post.cover_path and not purged:
             try:
-                with open(post.cover_path, "rb") as f:
-                    img = f.read()
+                async with store.local_file(post.cover_path) as local:
+                    with open(local, "rb") as f:
+                        img = f.read()
                 ext = "png" if post.cover_path.endswith(".png") else "jpg"
                 cover = "couverture" if partie is None else f"couverture — partie {partie}"
                 a["cover_id"] = await new_file(f"{cover}.{ext}", data=img, mime="image/png" if ext == "png" else "image/jpeg")
@@ -663,7 +676,7 @@ async def sync_post(db: AsyncSession, post: CmPost, now=None) -> None:
         missing = [i for i, it in enumerate(_archived_items(a)) if not it.get("id")]
         if purged or not (missing_main or missing):
             post.archive_state = "ok"
-        elif (missing_main and post.media_path) or any(i < len(paths) and paths[i] and os.path.exists(paths[i])
+        elif (missing_main and post.media_path) or any(i < len(paths) and store.has_file(paths[i])
                                                        for i in missing):
             post.archive_state = "pending"
         else:

@@ -75,7 +75,8 @@ Toutes les fonctions d'exécution sont des coroutines.
   faits pendant cet appel (une action qui réessaie sur place), comptés au journal.
 - Raisons nommées (`cm_bricks.Reason`) : `already_present`, `removed`, `access_removed`, `not_found`, `no_post`,
   `no_target`, `not_draft`, `nothing_to_schedule`, `schedule_passed`, `not_failed`, `already_retried`,
-  `no_free_slot`, `storage_required`, `options_missing`, `options_refused`, `cannot_publish`, `target_refused`,
+  `no_free_slot`, `storage_required` (aucune brique ne la rend : lisible dans les exécutions enregistrées),
+  `options_missing`, `options_refused`, `cannot_publish`, `target_refused`,
   `invalid`, `unknown_reference`, `brick_cut`, `brick_missing`, `brick_outdated`, `quota`, `timeout`, `depth_max`,
   `hourly_cap`, `plan_limit`, et celles de Community ([CM_CHAIN_COMMUNITY.md](CM_CHAIN_COMMUNITY.md) §3), chacune avec
   son texte dans `REASON_TEXT` (`shared/cm-core/chain.ts`). `reason` reste un texte libre (code d'erreur de la
@@ -265,6 +266,7 @@ Données communes aux cibles : `platform`, `account_id`, `post_id`, `ref`.
 | `library.asset.added` | fichier nouveau d'une source déjà scannée (rien au premier scan) | `asset` | `source_id`, `file_id`, `name` | `asset:<id>:added` |
 | `library.proposal.created` | brouillon proposé pour une date à venir | `proposal` | `source_id`, `asset_id` | `proposal:<id>:created` |
 | `storage.drive.almost_full` | Drive qui passe à 90 % (`almost_full`) ou plein (`full`) | `drive` | `state` | `drive:<lien>:<storage_alert_seq>` |
+| `storage.media.almost_full`, `storage.media.full` | espace de stockage chapote d'un tiroir qui passe à 90 % de son quota, puis au quota ([STOCKAGE_MEDIAS.md](STOCKAGE_MEDIAS.md)) ; une fois par passage, remis à zéro sous 90 % | aucun | `state`, `used_bytes`, `quota_bytes`, `rotation_after` (début de la rotation d'un tiroir au-delà de son quota, 30 jours après le passage à plein ; null sinon) | `media:<ligne cm_media_storage>:<état>:<instant en secondes>` |
 
 Un module ajoute ses clés `<fournisseur>.<objet>.<verbe>` ; un webhook externe est reçu par la route du module, qui
 vérifie sa signature puis émet.

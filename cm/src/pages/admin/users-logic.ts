@@ -1,9 +1,10 @@
-// Règles d'affichage des pages Utilisateurs, profil d'une personne et Quotas (sans React, testées :
-// users-logic.test.ts). Libellés en français, traduits avec t() à l'affichage.
+// Règles d'affichage des pages Utilisateurs, profil d'une personne, Quotas et stockage des médias (sans React,
+// testées : users-logic.test.ts). Libellés en français, traduits avec t() à l'affichage.
 import type {
   AdminFeature, AdminUser, AppKey, FeatureState, MemberRole, MemberStatus, ProfileFeature, QuotaAccount,
   QuotaRule, QuotaUsage, QuotasQuery, UsersFilter, UsersQuery, UsersSort,
 } from '../../api/admin'
+import type { AdminStorageMonth, MediaType } from '../../core/types.ts'
 
 /** Choix d'une personne pour une fonctionnalité : suivre le défaut, ou une exception. */
 export type Choice = 'default' | 'on' | 'off'
@@ -179,4 +180,15 @@ export function rulesDiff(before: Record<string, string>, draft: Record<string, 
     out.push({ platform, kind, max_posts: next })
   }
   return out
+}
+
+// ---------- Stockage des médias ----------
+export const MEDIA_TYPES: MediaType[] = ['video', 'image', 'audio', 'other']
+export const MEDIA_TYPE_LABEL: Record<MediaType, string> = { video: 'Vidéo', image: 'Image', audio: 'Audio', other: 'Autre' }
+
+/** Tableau des dépôts par mois : un rang par mois, le plus récent d'abord, une case par type de média. */
+export function monthlyRows(items: AdminStorageMonth[]): { month: string; byType: Partial<Record<MediaType, AdminStorageMonth>> }[] {
+  const rows = new Map<string, Partial<Record<MediaType, AdminStorageMonth>>>()
+  for (const it of items) rows.set(it.month, { ...rows.get(it.month), [it.media_type]: it })
+  return [...rows.entries()].sort((a, b) => b[0].localeCompare(a[0])).map(([month, byType]) => ({ month, byType }))
 }

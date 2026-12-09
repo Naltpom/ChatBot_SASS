@@ -42,6 +42,7 @@ from src.core.time import utcnow
 from src.models.cm import POST_KIND_AUDIO, T_FAILED, T_PUBLISHED, T_PUBLISHING, CmTarget
 from src.models.cm_podcast import (AUDIO_ERROR, AUDIO_PROCESSING, AUDIO_READY, AUDIO_RECEIVING, CmPodcastEpisode,
                                    CmPodcastShow)
+from src.services import cm_media_store as store
 from src.services import cm_remove
 from src.services.background import spawn_background
 
@@ -679,11 +680,22 @@ async def _source_file(db: AsyncSession, ep: CmPodcastEpisode) -> tuple[str, boo
         return ep.upload_path, True, True
     if kind == "post":
         from src.services import cm_library
+        from src.services import cm_post_store
+        from src.services import cm_service as cm
         try:
             post = await cm_library.ensure_media(db, int(src["id"]))
         except cm_library.MediaError as e:
             raise PodcastError(e.message, e.code)
-        return post.media_path, False, post.kind == POST_KIND_AUDIO
+        if not store.is_stored(post.media_path):
+            return post.media_path, False, post.kind == POST_KIND_AUDIO
+        # Objet du magasin : copie de passage, effacée après la préparation.
+        path = str(cm.media_dir() / f"podcast-{uuid.uuid4().hex}{os.path.splitext(post.media_path)[1]}")
+        try:
+            await cm_post_store.copy_media_to(post.media_path, path)
+        except BaseException:
+            unlink(path)
+            raise
+        return path, True, post.kind == POST_KIND_AUDIO
     if kind == "asset":
         from src.models.cm import CmAsset
         from src.services import cm_service as cm

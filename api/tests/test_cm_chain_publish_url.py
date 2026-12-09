@@ -16,6 +16,7 @@ from datetime import timedelta
 
 import httpx
 import pytest
+from fastapi import HTTPException
 from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -30,7 +31,7 @@ from src.models.cm_post_download import CmPostDownload
 from src.models.tiktok import TikTokAccount
 from src.models.youtube import YouTubeAccount
 from src.services import (
-    background, cm_chain, cm_chain_engine, cm_chain_hooks, cm_events, cm_jobs, cm_tenant, instagram_service,
+    background, cm_chain, cm_chain_engine, cm_chain_hooks, cm_events, cm_jobs, cm_storage, cm_tenant, instagram_service,
     platforms, tiktok_service, youtube_service,
 )
 from src.services import cm_post_download as dl
@@ -103,7 +104,6 @@ def env(pg_session, pg_engine, monkeypatch, tmp_path):
 
     app.dependency_overrides[get_db] = _get_db
     monkeypatch.setattr(settings, "CM_MEDIA_DIR", str(tmp_path / "cm"))
-    monkeypatch.setattr(settings, "CM_STORAGE_REQUIRED", False)
     monkeypatch.setattr(settings, "INSTAGRAM_CLIENT_ID", "990001")
     monkeypatch.setattr(settings, "INSTAGRAM_CLIENT_SECRET", "ig-secret")
     monkeypatch.setattr(cm_jobs, "launch", lambda target_id: None)
@@ -259,12 +259,14 @@ async def test_ca31_signed_webhook_to_instagram_tiktok_and_youtube(env, transfer
     assert [s.status for s in await steps_of(env, run.id)] == ["ok", "ok", "ok"]
 
 
-async def test_ca31_without_drive_nothing_is_downloaded(env, transfers, monkeypatch):
-    monkeypatch.setattr(settings, "CM_STORAGE_REQUIRED", True)
+async def test_ca31_storage_full_nothing_is_downloaded(env, transfers, monkeypatch):
+    async def full(*a, **k):
+        raise HTTPException(409, {"code": "storage_full", "message": "Stockage Chapote plein."})
+    monkeypatch.setattr(cm_storage, "check_create", full)
     space = await _Space().make(env)
     run = await space.call(await space.rule([block(KEY, **space.url())]), video_url=f"https://{HOST}/clip.mp4")
     (step,) = await steps_of(env, run.id)
-    assert (run.status, step.reason_code) == ("failed", "storage_required")
+    assert (run.status, step.reason_code) == ("failed", "Stockage Chapote plein.")
     assert transfers.calls == [] and await _count(env) == 0
 
 

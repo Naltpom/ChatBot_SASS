@@ -60,10 +60,11 @@ function useStatus(): Partial<Record<SectionId, string>> & { ai: boolean | null;
   const help = supported ? null : iosPushHelpHere(false)
   const pushShown = supported ? push : help === 'install' || help === 'open-in-safari' ? 'install' : 'none'
 
-  // Mon Drive (même que la page Stockage) : une personne n'en a qu'un ensemble.
+  // Mon stockage (même que la page Stockage) : une personne n'a qu'un tiroir.
   const perso = myDrawer(spaces)
-  const storage = !perso?.storage || perso.storage.state === 'missing' ? t('À relier')
-    : t('{n} Go utilisés', { n: (perso.storage.used_bytes / 1e9).toLocaleString(locale(), { minimumFractionDigits: 1, maximumFractionDigits: 1 }) })
+  const storage = perso?.storage
+    ? t('{n} Go utilisés', { n: (perso.storage.used_bytes / 1e9).toLocaleString(locale(), { minimumFractionDigits: 1, maximumFractionDigits: 1 }) })
+    : undefined
   const theme = THEME_LABEL[look.theme]
   const palette = PALETTES.find(x => x.id === look.palette)?.label ?? ''
   return {

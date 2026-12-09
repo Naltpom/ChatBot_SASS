@@ -1,7 +1,8 @@
 // Fiche d'une publication ou d'un brouillon (comme la fenêtre « Publication » du planning web) : titre, date, aperçu
 // pleine largeur adapté à la nature, Télécharger, fiche vidéo, légende commune repliable, puis une carte par plateforme
 // avec son état et ses actions ; brouillon : comptes visés, heure prévue, Programmer et Supprimer à la place des cartes
-// de ses cibles en brouillon.
+// de ses cibles en brouillon. Fichier retiré du stockage : « Média supprimé » sous l'aperçu (couverture et légende
+// restent), téléchargement, « Publier maintenant » et « Relancer » grisés avec leur motif.
 import { useRouter } from 'expo-router'
 import { useMemo, useRef, useState } from 'react'
 import { Pressable, ScrollView, View, type ScrollViewInstance } from 'react-native'
@@ -15,7 +16,7 @@ import { groupOf, isTrial, shortTitle, type VideoItem } from '../../features/pla
 import { apiUrl, openLink } from '../../features/planning/media'
 import { PlatformCard } from '../../features/planning/PlatformCard'
 import { initialOpen, isVideoPost, kindLabel, postItems, postWindow, sheetCards, splitCommon } from '../../features/planning/sheet'
-import { downloadPlan, isDraftPost, isTextLayout, mediaAvailable, previewLayout } from '../../core/post-preview.ts'
+import { downloadPlan, isDraftPost, isTextLayout, mediaAvailable, mediaRemovedState, previewLayout, type MediaRemovedState } from '../../core/post-preview.ts'
 import { RightsBox } from '../../features/planning/RightsBox'
 import { ReferencesBox } from '../../features/planning/ReferencesBox'
 import { TrialCompare } from '../../features/planning/TrialCompare'
@@ -119,6 +120,19 @@ function PostLinks({ videoId, folderUrl }: { videoId: number | null; folderUrl: 
   )
 }
 
+/** « Média supprimé » : pourquoi, quand, et, pour une vidéo, où la redéposer (le redépôt se fait sur le site) ; pour le
+ *  reste, recréer la publication. */
+function RemovedNotice({ removed, video }: { removed: MediaRemovedState; video: boolean }) {
+  return (
+    <Msg kind="warn">
+      <Txt small bold>{t(removed.label)}</Txt>
+      <Txt small>{t(removed.detail)}</Txt>
+      {removed.at ? <Txt small muted>{t('Supprimé le {date}', { date: fmtDateTime(removed.at) })}</Txt> : null}
+      <Txt small>{video ? t('Pour la réutiliser, redéposez la vidéo depuis cm.chapote.fr.') : t(removed.blocked.retry)}</Txt>
+    </Msg>
+  )
+}
+
 /** Ce que l'aperçu et Télécharger montrent d'une publication : mise en page, fichiers, lecture, miniature du fichier. */
 function mediaOf(p: Post, asset: Asset | null, org: number | null, thumbnail: boolean) {
   const available = mediaAvailable(p)
@@ -188,6 +202,7 @@ function PublicationSheet({ id, onStripTouch }: { id: number; onStripTouch: () =
   const cards = sheetCards(items, draft)
   const main = mediaOf(p, asset.data, org, !thumbFailed.includes(p.id))
   const layout = main.layout
+  const removed = mediaRemovedState(p)
   const { body, tags } = splitCommon(common)
   // Texte, sondage, fil : le texte entier est déjà dans l'aperçu.
   const showBody = !!body && shortTitle(body) !== title && !isTextLayout(layout)
@@ -224,6 +239,7 @@ function PublicationSheet({ id, onStripTouch }: { id: number; onStripTouch: () =
           <View accessibilityLiveRegion="polite"><Txt small muted>{t('Version affichée : {version}', { version: versionLabel(version.trial) })}</Txt></View>
         ) : null}
       </View>
+      {removed ? <RemovedNotice removed={removed} video={isVideoPost(p)} /> : null}
       <Row gap={space.md} wrap style={{ alignItems: 'flex-start' }}>
         {shown && media ? <DownloadButton post={shown} plan={media.plan} /> : null}
         <PostLinks videoId={video ? video.id : null} folderUrl={asset.data?.folder_url} />
@@ -244,7 +260,7 @@ function PublicationSheet({ id, onStripTouch }: { id: number; onStripTouch: () =
             const k = `${i.kind}-${i.id}`
             const n = trials.indexOf(i)
             return <PlatformCard key={k} item={i} common={common} open={shownKey === k} canEdit={canEdit} targets={p.targets} kind={p.kind}
-              trial={n >= 0 ? { n: n + 1, total: trials.length } : undefined}
+              trial={n >= 0 ? { n: n + 1, total: trials.length } : undefined} removed={removed}
               onToggle={() => setOpenKey(shownKey === k ? null : k)} onChanged={reload} />
           })}
         </View>

@@ -9,7 +9,7 @@
 //   - `N > 0` : ancien identifiant d'équipe (anciennes versions, routines, valeur gardée dans le navigateur), traduit
 //               par le serveur en le tiroir de son propriétaire ; jamais choisi par l'interface.
 // Plus de « meilleur espace » à deviner : sans sélection, on agit dans mon tiroir (`myDrawer`).
-import type { StorageState } from './types'
+import type { StorageInfo, StorageState } from './types'
 
 /** Ce que ces règles lisent d'un tiroir (GET /api/cm/spaces ; le type Space de chaque projet convient). */
 export interface SpaceLike {
@@ -19,7 +19,7 @@ export interface SpaceLike {
   owner_name?: string | null
   accounts?: number
   cm_role?: string
-  storage?: { state?: StorageState | string | null; connected?: boolean; not_needed?: boolean } | null
+  storage?: (Partial<Pick<StorageInfo, 'provider' | 'drive_available'>> & { state?: StorageState | string | null; connected?: boolean; not_needed?: boolean }) | null
 }
 
 /** Mon tiroir dans la liste (le premier sans identifiant), s'il est connu. */
@@ -56,12 +56,13 @@ export function parseDrawer(v: string | null | undefined): number | null | undef
 /** Clé d'un tiroir pour une mémoire locale ou un cache (« perso », « -12 »). */
 export const drawerKey = (org: number | null | undefined) => (org == null ? 'perso' : String(org))
 
-/** Ce que l'interface doit signaler pour mon Drive (lire `myDrawer(spaces)`) : à relier (seulement si j'ai des
- *  comptes à moi), plein, presque plein, ou rien. Le Drive d'un tiroir partagé avec moi est l'affaire de son
- *  propriétaire : jamais signalé. */
+/** Ce que l'interface doit signaler pour mon stockage (lire `myDrawer(spaces)`) : plein, presque plein, Drive à
+ *  relier, ou rien. « Drive à relier » seulement si mon tiroir a déjà un Drive (`drive_available`) et des comptes à
+ *  moi : un tiroir sans Drive n'en entend jamais parler. Le stockage d'un tiroir partagé avec moi est l'affaire de
+ *  son propriétaire : jamais signalé. */
 export function driveAlert(space: SpaceLike | undefined): 'missing' | 'full' | 'almost_full' | null {
   const st = space?.storage?.state
   if (!space || space.org_id != null || !st || st === 'ok' || space.storage?.not_needed) return null
-  if (st === 'missing') return (space.accounts ?? 0) > 0 ? 'missing' : null
+  if (st === 'missing') return space.storage?.drive_available === true && (space.accounts ?? 0) > 0 ? 'missing' : null
   return st === 'full' ? 'full' : st === 'almost_full' ? 'almost_full' : null
 }

@@ -107,8 +107,10 @@ TYPES: dict[str, NotifType] = {t.key: t for t in (
               "important", "important", platforms=("instagram", "youtube", "threads", "facebook"), email=True,
               instagram_api_only=True, bell_kind="reconnect"),
     NotifType("storage", "Stockage presque plein ou plein", "Storage almost full or full",
-              "Google Drive à 90 % puis à 100 % : les nouvelles publications sont bloquées quand il est plein.",
-              "Google Drive at 90% then 100%: new posts are blocked when it is full.",
+              "Google Drive ou espace de stockage Chapote à 90 % puis à 100 % : les nouvelles publications sont "
+              "bloquées quand il est plein, sauf si des médias publiés anciens peuvent être retirés.",
+              "Google Drive or Chapote storage at 90% then 100%: new posts are blocked when it is full, unless old "
+              "posted media can be removed.",
               "important", "important", email=True, account=False, bell_kind="storage", legacy="storage"),
     NotifType("published", "Vidéo publiée", "Video posted",
               "Chaque vidéo mise en ligne.", "Every video that goes live.",

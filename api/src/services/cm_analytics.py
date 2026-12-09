@@ -8,7 +8,8 @@ erreur 500) :
   (API query de PostHog, requêtes HogQL) ;
 - `clarity` : métriques de Microsoft Clarity (API Data Export : 1 à 3 derniers jours, 10 appels par jour) ;
 - `vitesse` : Chrome UX Report (terrain, p75) + historique, et PageSpeed Insights (labo) ;
-- `recherche` : Google Search Console (compte de service, jeton OAuth2 fabriqué ici, données en retard de 2-3 j).
+- `recherche` : Google Search Console (compte de service, jeton OAuth2 fabriqué ici, données en retard de 2-3 j) ;
+- `media_storage` : espace du magasin des médias (octets, objets, plafond global, pourcentage), lu en base.
 
 Période : les N derniers jours complets, heure de Paris (de minuit il y a N jours à minuit aujourd'hui), plus un
 résumé du jour en cours pour PostHog. Résultat gardé 10 min en mémoire par valeur de N ; Clarity a son propre
@@ -33,6 +34,8 @@ import httpx
 from jose import jwt
 
 from src.core.config import settings
+from src.core.database import AsyncSessionLocal
+from src.services import cm_media_quota
 
 logger = logging.getLogger(__name__)
 
@@ -49,6 +52,7 @@ DELAI_HTTP = 30
 DELAI_PAGESPEED = 60
 DELAI_SOURCE = 75
 DELAI_VITESSE = 110
+DELAI_STOCKAGE = 10
 
 CLARITY_URL = "https://www.clarity.ms/export-data/api/v1/project-live-insights"
 CRUX_URL = "https://chromeuxreport.googleapis.com/v1/records:queryRecord"
@@ -804,18 +808,29 @@ def vide_cache() -> None:
     _gsc_jeton.clear()
 
 
+session_factory = AsyncSessionLocal
+
+
+async def collecte_stockage() -> dict:
+    if not cm_media_quota.enabled():          # magasin local : aucun objet au registre
+        return cm_media_quota.storage_summary(0, 0)
+    async with session_factory() as db:
+        return await cm_media_quota.media_storage(db)
+
+
 async def collecte(jours: int, maintenant: Optional[datetime] = None) -> dict:
     debut, fin, now = periode(jours, maintenant)
     async with _client() as client:
         posthog = asyncio.ensure_future(_protege(collecte_posthog(client, debut, fin, now), DELAI_SOURCE))
-        clarity, vitesse, recherche = await asyncio.gather(
+        clarity, vitesse, recherche, stockage = await asyncio.gather(
             _protege(collecte_clarity(client, jours), DELAI_SOURCE),
             _protege(collecte_vitesse(client, posthog), DELAI_VITESSE),
-            _protege(collecte_recherche(client, jours, now), DELAI_SOURCE))
+            _protege(collecte_recherche(client, jours, now), DELAI_SOURCE),
+            _protege(collecte_stockage(), DELAI_STOCKAGE))
         posthog_res = await posthog
     return {"periode": {"debut": debut.isoformat(), "fin": fin.isoformat(), "jours": jours},
             "posthog": posthog_res, "clarity": clarity, "vitesse": vitesse, "recherche": recherche,
-            "genere_le": now.isoformat(timespec="seconds")}
+            "media_storage": stockage, "genere_le": now.isoformat(timespec="seconds")}
 
 
 async def analytics(jours: int) -> dict:

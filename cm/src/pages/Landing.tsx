@@ -10,7 +10,6 @@ import '../landing.css'
 import imgPlanning from '../landing/planning.webp'
 import imgNouvelle from '../landing/nouvelle.webp'
 import imgStats from '../landing/stats.webp'
-import imgBibliotheque from '../landing/bibliotheque.webp'
 import imgGroupes from '../landing/groupes.webp'
 import Demo from '../landing/Demo'
 import { getLang, t } from '../i18n'
@@ -47,9 +46,6 @@ const FEATURES: { k: string; title: string; text: string; img: string; alt: stri
   { k: 'Statistiques', title: 'Vos chiffres réunis, sans tableur.', img: imgStats,
     text: 'Vues, abonnés, j’aime, partages et engagement sur 7 jours, 30 jours, 90 jours ou un an. Par compte ou par groupe.',
     alt: 'Écran Statistiques : vues, abonnés, engagement et vidéos publiées sur 30 jours' },
-  { k: 'Bibliothèque Google Drive', title: 'Vos dossiers Drive, prêts à programmer.', img: imgBibliotheque,
-    text: 'Ajoutez un dossier de votre Google Drive : ses vidéos apparaissent dans Chapote CM. Les fichiers restent chez vous.',
-    alt: 'Écran Bibliothèque : stockage Google Drive, dossiers et vidéos à publier' },
   { k: 'Groupes et partage', title: 'Par client, artiste ou chaîne. Et en équipe.', img: imgGroupes,
     text: 'Rangez vos comptes en groupes : planning et statistiques se filtrent d’un geste. Partagez un groupe avec d’autres personnes, comme administrateur, éditeur ou lecteur.',
     alt: 'Écran Groupes : création d’un groupe et choix de ses comptes' },
@@ -59,7 +55,7 @@ const FEATURES: { k: string; title: string; text: string; img: string; alt: stri
 export const FAQ: [string, string][] = [
   ['Chapote CM, c’est quoi ?', 'Un planificateur de réseaux sociaux gratuit, pensé pour les community managers, content managers, créateurs et agences : vous programmez vos vidéos courtes sur TikTok, YouTube Shorts et Instagram Reels, sur tous vos comptes en une fois, puis vous suivez vos statistiques au même endroit.'],
   ['Mes comptes sont-ils en sécurité ?', 'Vous vous connectez par les pages officielles de TikTok, de Google (YouTube) et de Meta (Instagram). Chapote CM ne voit jamais vos mots de passe. Vous pouvez retirer l’accès à tout moment, depuis Chapote CM ou depuis le réseau.'],
-  ['Où vont mes vidéos ?', 'Dans votre propre Google Drive, dans un dossier créé par Chapote CM. Chapote CM ne voit que les fichiers qu’il y range. Après publication, vous choisissez de les garder ou de les supprimer.'],
+  ['Où vont mes vidéos ?', 'Chez Chapote, dans un espace de stockage privé hébergé en France (OVHcloud). Elles partent sur vos réseaux à l’heure prévue, puis restent dans la limite du quota de votre espace : quand il est plein, les plus anciennes déjà publiées laissent la place, jamais une vidéo programmée.'],
   ['Combien ça coûte ?', 'Chapote CM est gratuit pendant la bêta. Si un abonnement arrive un jour, les bêta-testeurs garderont une certaine liberté.'],
   ['Puis-je travailler en équipe ?', 'Oui. Partagez un groupe de comptes avec d’autres personnes. Chacun voit le planning et les statistiques de ce groupe, selon son rôle : administrateur, éditeur ou lecteur.'],
   ['Quels réseaux sont pris en charge ?', 'TikTok, YouTube Shorts et Instagram Reels (compte professionnel Créateur ou Entreprise). Plusieurs comptes par réseau.'],
@@ -114,7 +110,7 @@ export default function Landing() {
                 <ul className="lp-proof">
                   <li><Check />{beta ? t('Testeurs Android en avant-première') : t('Gratuit pendant la bêta')}</li>
                   <li><Check />{t('Connexion officielle TikTok, Google et Meta')}</li>
-                  <li><Check />{t('Vos vidéos restent dans votre Google Drive')}</li>
+                  <li><Check />{t('Vos vidéos stockées en France')}</li>
                 </ul>
               </div>
             </div>

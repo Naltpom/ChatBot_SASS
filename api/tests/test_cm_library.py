@@ -22,7 +22,7 @@ from sqlalchemy import select
 from src.core.config import settings
 from src.core.time import utcnow
 from src.models.cm import CmAsset, CmGoogleIdentity, CmPost, CmSource, CmTarget
-from src.services import cm_jobs
+from src.services import cm_archive, cm_jobs
 from src.services import cm_library as lib
 from src.services import gdrive_service as gd
 from src.routers import cm_library as lib_router
@@ -129,6 +129,11 @@ def drive(monkeypatch):
     monkeypatch.setattr(settings, "GDRIVE_SA_KEY_B64", base64.b64encode(json.dumps(sa).encode()).decode())
     fake = FakeDrive()
     monkeypatch.setattr(gd, "_transport", httpx.MockTransport(fake.handler))
+
+    async def has_drive(*a, **k):
+        return True
+    # Tiroirs qui ont déjà relié un Drive : un nouveau tiroir ne peut plus relier de dossier.
+    monkeypatch.setattr(cm_archive, "drive_available", has_drive)
     gd.reset_token()
     yield fake
     gd.reset_token()

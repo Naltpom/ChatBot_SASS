@@ -1,4 +1,5 @@
-// Choisir une vidéo de la bibliothèque (dossiers Drive) : recherche faite par le serveur, pages par curseur.
+// Choisir une vidéo de la bibliothèque (dossiers Drive) : recherche faite par le serveur, pages par curseur. Jamais
+// ouverte pour un tiroir sans Google Drive.
 import { Image } from 'expo-image'
 import { useEffect, useState } from 'react'
 import { ActivityIndicator, Pressable, View } from 'react-native'
@@ -11,10 +12,12 @@ import { CellDivider, List } from '../../ui/list'
 import { t } from '../../lib/i18n'
 import { radius, space, useTheme } from '../../ui/theme'
 import { apiUrl, useAuthHeaders } from './media'
+import { driveVisible } from '../../core/storage.ts'
 
-export function LibrarySheet({ visible, onClose, onPick }: { visible: boolean; onClose: () => void; onPick: (a: Asset) => void }) {
+export function LibrarySheet({ visible: asked, onClose, onPick }: { visible: boolean; onClose: () => void; onPick: (a: Asset) => void }) {
   const { c } = useTheme()
-  const { org } = useSession()
+  const { org, spaces } = useSession()
+  const visible = asked && driveVisible(spaces.find(s => s.org_id === org)?.storage)
   const headers = useAuthHeaders()
   const [input, setInput] = useState('')
   const [q, setQ] = useState('')

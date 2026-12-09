@@ -30,7 +30,7 @@ const EN: Record<string, string> = {
   'appel en échec': 'call failed',
   'téléchargement en échec': 'download failed',
   'secret introuvable': 'secret not found',
-  'aucun Drive relié': 'no Drive connected',
+  'aucun Drive relié (ancienne règle)': 'no Drive connected (former rule)',
   'options de publication refusées': 'publishing options refused',
   'options de publication à compléter': 'publishing options to complete',
   'publication impossible sur ce compte': 'cannot publish on this account',

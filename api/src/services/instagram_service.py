@@ -94,7 +94,7 @@ ALLOWED_MIME = {"video/mp4", "video/quicktime"}
 CAPTION_MAX = 2200
 HASHTAGS_MAX = 30
 # Photo (et image d'un carrousel ou d'une story) : Instagram n'accepte que le JPEG, 8 Mo au plus. PNG et WebP sont
-# reçus puis convertis en JPEG par Chapote avant l'envoi (cm_service.ensure_jpeg_media).
+# reçus puis convertis en JPEG par Chapote avant l'envoi (cm_post_store.ensure_jpeg_media).
 IMAGE_MIME = {"image/jpeg", "image/png", "image/webp"}
 MAX_IMAGE_SIZE = 8 * 1024 * 1024
 # Carrousel : 2 à 10 éléments (photos et vidéos mélangées ; les Reels n'en sont pas). La documentation récente de

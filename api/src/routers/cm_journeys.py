@@ -13,7 +13,7 @@ cm_temp_storage.py ; docs/CM.md « Parcours d'inscription »).
   un seul compte, une seule fois (cm_discussion.test_time) ; ses 15 minutes commencent à son envoi.
 - `/discussion/…` (routers/cm_journeys_discussion.py) : la conversation du parcours « discussion ».
 - `POST /account` (e-mail + mot de passe) et `POST /account/google` : le compte provisoire prend son adresse.
-- `POST /finalise` : finalise si plus rien ne manque (aussi fait tout seul à la connexion du Drive).
+- `POST /finalise` : finalise si plus rien ne manque (adresse et identité).
 - `GET /admin` (superadmin) : les chiffres de chaque parcours pour « Bêta et lancement ».
 """
 from datetime import datetime

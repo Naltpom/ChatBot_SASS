@@ -177,10 +177,21 @@ class SourceIn(BaseModel):
     group_id: Optional[int] = None
 
 
+DRIVE_CLOSED_MESSAGE = "Google Drive n'est plus proposé : vos médias sont rangés par Chapote."
+DRIVE_RECONNECT_MESSAGE = "Aucun Drive relié : reconnectez votre Drive pour régler son stockage."
+
+
+async def _require_drive(db: AsyncSession, tenant) -> None:
+    """Relier un Drive reste possible seulement pour un tiroir qui en a déjà relié un (stockage ou dossier)."""
+    if not await cm_archive.drive_available(db, tenant.org_id, tenant.owner_user_id):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, {"code": "drive_closed", "message": DRIVE_CLOSED_MESSAGE})
+
+
 @router.post("/sources")
 async def add_source(body: SourceIn, db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
     tenant = await _tenant(db, user, body.org_id)
     cm_access.require(tenant, "admin")
+    await _require_drive(db, tenant)
     if not await link_limiter.check(f"{user.id}"):
         raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Trop d’essais : réessayez dans une heure.")
     group_id = await _check_group(db, tenant, body.group_id)
@@ -736,6 +747,7 @@ async def drive_oauth_start(body: DriveStartIn, db: AsyncSession = Depends(get_d
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "La connexion Google Drive n'est pas encore configurée sur Chapote.")
     tenant = await _tenant(db, user, body.org_id)
     cm_access.require(tenant, "admin")
+    await _require_drive(db, tenant)
     if not await drive_oauth_limiter.check(f"{user.id}"):
         raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Trop de tentatives : réessayez dans une heure.")
     state = _encode({"sub": str(user.id), "scope": DRIVE_STATE_SCOPE, "org": tenant.space_id, "jti": uuid.uuid4().hex,
@@ -788,7 +800,7 @@ async def drive_disconnect(org_id: Optional[int] = Query(None), db: AsyncSession
 
 
 # --------------------------------------------------------------------------
-# Stockage Drive de l'espace (obligatoire pour publier, cm_storage)
+# Stockage de l'espace (stockage chapote, Drive pour les tiroirs qui en ont un : cm_storage)
 # --------------------------------------------------------------------------
 
 from src.services import cm_storage  # noqa: E402
@@ -816,8 +828,8 @@ async def put_storage(body: StorageIn, org_id: Optional[int] = Query(None), db: 
     cm_access.require(tenant, "admin")
     link = await cm_archive.active_link(db, tenant.org_id, tenant.owner_user_id)
     if link is None:
-        raise HTTPException(status.HTTP_409_CONFLICT, {"code": "storage_required",
-                                                       "message": "Connectez d'abord votre Google Drive (Bibliothèque → Stockage)."})
+        await _require_drive(db, tenant)
+        raise HTTPException(status.HTTP_409_CONFLICT, {"code": "drive_reconnect", "message": DRIVE_RECONNECT_MESSAGE})
     await cm_storage.update_settings(db, link, body.quota_gb, body.retention, body.delete_after_days)
     return await cm_storage.status_of(db, tenant.org_id, tenant.owner_user_id)
 
@@ -862,6 +874,7 @@ async def add_storage(body: StorageAddIn, org_id: Optional[int] = Query(None), d
     """Nouveau stockage dans un Drive déjà relié : un dossier créé par cm (ex. un par compte ou par groupe)."""
     tenant = await _tenant(db, user, org_id)
     cm_access.require(tenant, "admin")
+    await _require_drive(db, tenant)
     src = await _storage(db, tenant, body.from_id)
     try:
         await cm_archive.add_folder(db, src, body.name.strip(), user)

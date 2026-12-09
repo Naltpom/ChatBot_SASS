@@ -2,7 +2,8 @@
 `cm_post_download`, avec les règles d'un envoi du Composer (POST /posts puis POST /posts/{id}/submit).
 
 - `create_receiving` : publication en réception, cibles en brouillon et état du téléchargement, en une transaction.
-- `finish` : fichier vérifié pour chaque compte, renommé à son extension, puis programmation.
+- `finish` : fichier vérifié pour chaque compte, renommé à son extension, versé dans le magasin de médias
+  (CM_MEDIA_STORE=s3), puis programmation.
 - `drop` : publication supprimée avec ses cibles et son état de téléchargement, fichier effacé.
 - `drop_orphans` : publications en réception dont plus personne n'attend le fichier, supprimées par `drop`.
 """
@@ -25,6 +26,7 @@ from src.models.cm_post_download import CmPostDownload
 from src.models.user import User
 from src.services import cm_post_create
 from src.services import cm_post_preview
+from src.services import cm_post_store
 from src.services import cm_service as cm
 from src.services.cm_post_download import DOWNLOAD_MAX_MIN, STALE
 from src.services.cm_post_files import _check_file, _final_path, _reject
@@ -159,15 +161,19 @@ async def finish(db: AsyncSession, tenant: Tenant, user: User, post: CmPost, *,
     post.video_size = post.received_bytes = size
     post.duration_sec = round(duration, 2) if duration is not None else None
     due = cm_post_create.mark_scheduled(post, targets)
+    stored = []
     try:
         if on_done is not None:
             await on_done(db, post)
+        stored = await cm_post_store.store_post_files(db, post, source=cm_post_store.SOURCE_URL, user_id=post.user_id)
         await db.commit()
     except BaseException:
         await db.rollback()
+        await cm_post_store.undo_store(stored)
         with suppress(OSError):
             os.replace(final, path)
         raise
+    cm_post_store.drop_sources(stored)
     await cm_post_create.after_scheduled(db, user, post, due)
     cm_post_preview.refresh_later(db.bind, post.id)
     return post, targets

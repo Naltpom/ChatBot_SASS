@@ -5,14 +5,14 @@
 // 2. Où publier : connexion du compte TikTok, YouTube ou Instagram (vraie connexion chez la plateforme, retour ici),
 //    réglages obligatoires du réseau (mêmes panneaux que « Nouvelle publication »), puis « Planifier ».
 // 3. Le planning, avec le bandeau « Il vous reste 15 minutes… » et son compte à rebours : compte (e-mail ou Google),
-//    vos informations, Google Drive. Le Drive connecté, l'inscription est finalisée : la vidéo part dans le Drive et
-//    le planning normal s'ouvre. Temps écoulé : tout est effacé côté serveur, l'écran le dit clairement.
+//    puis vos informations. Rien ne manque : l'inscription est finalisée, la vidéo reste programmée et le planning
+//    normal s'ouvre. Temps écoulé : tout est effacé côté serveur, l'écran le dit clairement.
 // La publication ne part jamais tant que l'inscription n'est pas finalisée (règle du serveur).
 import { confirmDialog } from '../../components/confirm'
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { Navigate, useNavigate } from 'react-router-dom'
 import {
-  ApiError, creatorInfo, PLATFORM_LABEL, PLATFORMS, putPart, startDriveOAuth, startOAuth,
+  ApiError, creatorInfo, PLATFORM_LABEL, PLATFORMS, putPart, startOAuth,
   type Account, type CreatorInfo, type Platform,
 } from '../../api'
 import {
@@ -69,7 +69,7 @@ export default function Planifier() {
   const provisional = launch?.access === 'provisional'
 
   const load = useCallback(() => getJourney()
-    // Plus rien ne manque (Drive connecté avant la fin d'une autre étape) : on finalise tout de suite.
+    // Plus rien ne manque (compte et informations faits) : on finalise tout de suite.
     .then(s => (s.provisional && !s.missing.length ? finaliseJourney().then(f => ({ s, finalised: f.finalised })) : { s, finalised: false }))
     .then(({ s, finalised }) => {
       if (finalised) { openPlanning(); return }
@@ -200,7 +200,7 @@ function VideoStep({ st, provisional, refresh, onDone }: { st: JourneyState | nu
       )}
       <button className="btn btn-primary btn-lg btn-block" disabled={busy || missing.length > 0}>{t('Continuer : choisir où publier')}</button>
       {missing.length > 0 && <p className="tiny muted" style={{ textAlign: 'center' }}>{t('Il manque : {items}.', { items: missing.join(', ') })}</p>}
-      <p className="tiny muted" style={{ textAlign: 'center' }}>{t('La vidéo est gardée sur les serveurs de Chapote le temps de votre inscription, puis rangée dans votre Google Drive.')}</p>
+      <p className="tiny muted" style={{ textAlign: 'center' }}>{t('La vidéo est gardée par Chapote avec vos publications.')}</p>
     </form>
   )
 }
@@ -345,8 +345,8 @@ function Countdown({ st, skew, onExpired }: { st: JourneyState; skew: number; on
     <div className={`pc-banner${urgency(left.ms) === 'urgent' ? ' urgent' : ''}`}>
       <span className="pc-clock" role="timer" aria-label={t('Temps restant : {t}', { t: left.label })}><Icon name="clock" size={18} />{left.label}</span>
       <span>{minutes > 1
-        ? t('Votre vidéo est prête. Il vous reste {n} minutes pour finaliser votre inscription et connecter un Google Drive.', { n: minutes })
-        : t('Votre vidéo est prête. Il vous reste moins d’une minute pour finaliser votre inscription et connecter un Google Drive.')}</span>
+        ? t('Votre vidéo est prête. Il vous reste {n} minutes pour finaliser votre inscription.', { n: minutes })
+        : t('Votre vidéo est prête. Il vous reste moins d’une minute pour finaliser votre inscription.')}</span>
     </div>
   )
 }
@@ -404,12 +404,9 @@ export function Finalise({ st, onState, reload }: { st: JourneyState; onState: (
     setBusy(true)
     try { onState(await claimJourneyAccount(email.trim(), password)) } catch (e) { setErr((e as Error).message) } finally { setBusy(false) }
   }
-  const drive = async () => {
-    setErr(''); setBusy(true)
-    try { const { authorize_url } = await startDriveOAuth(null); window.location.assign(authorize_url) }
-    catch (e) { setErr((e as Error).message); setBusy(false) }
-  }
-  const labels = ['Votre compte', 'Vos informations', 'Google Drive']
+  // Compte et informations faits : le parent finalise l'inscription en relisant l'état.
+  useEffect(() => { if (step === 3) reload() }, [step, reload])
+  const labels = ['Votre compte', 'Vos informations']
   return (
     <section className="card col" style={{ gap: 14 }} aria-label={t('Finaliser l’inscription')}>
       <h2 style={{ margin: 0 }}>{t('Finaliser l’inscription')}</h2>
@@ -440,15 +437,9 @@ export function Finalise({ st, onState, reload }: { st: JourneyState; onState: (
         </>
       )}
       {step === 2 && tooYoung && <Msg kind="err">{t('Chapote CM est réservé aux {n} ans et plus : l’inscription ne peut pas être finalisée.', { n: id?.min_age ?? 15 })}</Msg>}
-      {step === 2 && !tooYoung && (id ? <IdentityStep id={id} onDone={() => { reload() }} cta={t('Continuer : connecter Google Drive')}
-                                                       intro={t('Trois informations, puis Google Drive.')} /> : <Loading />)}
-      {step === 3 && (
-        <>
-          {st.email && <p className="small muted" style={{ margin: 0 }}>{t('Compte : {email}', { email: st.email })}</p>}
-          <p className="small" style={{ margin: 0 }}>{t('Vos vidéos sont rangées dans votre Google Drive, dans un dossier « cm.chapote.fr ». Chapote ne voit que ce dossier.')}</p>
-          <button type="button" className="btn btn-primary btn-lg btn-block" disabled={busy} onClick={drive}><Icon name="layers" size={18} />{t('Connecter Google Drive')}</button>
-        </>
-      )}
+      {step === 2 && !tooYoung && (id ? <IdentityStep id={id} onDone={() => { reload() }} cta={t('Terminer mon inscription')}
+                                                       intro={t('Trois informations, et c’est fini.')} /> : <Loading />)}
+      {step === 3 && <Loading />}
     </section>
   )
 }

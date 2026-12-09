@@ -25,6 +25,7 @@ EN = {
     "{} groupes au plus.": "Up to {} groups.",
     "Période invalide.": "Invalid period.",
     "Période de {} jours au plus.": "Period of {} days max.",
+    "Aucune exception de quota pour ce compte.": "No quota exception for this account.",
     "La connexion Instagram n'est pas encore disponible (validation Meta en cours).":
         "Instagram connection isn't available yet (Meta review in progress).",
     "Trop de tentatives de connexion Instagram. Réessayez dans une heure.":
@@ -72,6 +73,8 @@ EN = {
     "Rien à modifier : donnez « ref », « archive » ou « rights ».": "Nothing to change: provide “ref”, “archive” or “rights”.",
     "Référence attendue sous la forme « compte/id ».": "Reference expected as “account/id”.",
     "Publication sans référence : posez-la d'abord (PATCH /posts/{}).": "Post has no reference: set it first (PATCH /posts/{}).",
+    "Seule la vidéo d'une publication vidéo peut être redéposée.":
+        "Only the video of a video post can be uploaded again.",
     "Cette publication n'est pas prête : envoyez la vidéo par la création.":
         "This post isn't ready: upload the video when creating it.",
     "La vidéo est encore sur le serveur : rien à renvoyer.": "The video is still on the server: nothing to re-upload.",
@@ -127,10 +130,13 @@ EN = {
     "Brouillon introuvable": "Draft not found",
     "Lien de connexion Google Drive invalide ou expiré : relancez « Connecter Google Drive ».":
         "Google Drive connection link is invalid or expired. Start “Connect Google Drive” again.",
+    "Aucun Drive relié : reconnectez votre Drive pour régler son stockage.":
+        "No Drive linked. Reconnect your Drive to change its storage settings.",
+    "Google Drive n'est plus proposé : vos médias sont rangés par Chapote.":
+        "Google Drive is no longer offered. Chapote stores your media.",
     "La connexion Google Drive n'est pas encore configurée sur Chapote.":
         "Google Drive connection isn't set up on Chapote yet.",
     "Trop de tentatives : réessayez dans une heure.": "Too many attempts. Try again in an hour.",
-    "Connectez d'abord votre Google Drive (Bibliothèque → Stockage).": "Connect your Google Drive first (Library → Storage).",
     "Stockage introuvable": "Storage not found",
 
     # ---- routers/cm_team.py

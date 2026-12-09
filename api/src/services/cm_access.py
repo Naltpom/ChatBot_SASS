@@ -53,7 +53,9 @@ from src.models.cm import (
     CmPost,
     CmTarget,
 )
+from src.models.cm_media import CmMediaObject
 from src.models.user import User
+from src.services import cm_media_store as store
 from src.services import platforms
 from src.services.crypto import decrypt_secret, encrypt_secret
 from src.services.rate_limit import SingleUseTokens
@@ -451,13 +453,22 @@ async def move_account(db: AsyncSession, platform: str, acc, dest, by_user_id: i
         if not others:
             post.organization_id = None
             post.owner_user_id = dest.owner_user_id
+            for obj in (await db.execute(select(CmMediaObject).where(
+                    CmMediaObject.post_id == post.id, CmMediaObject.deleted_at.is_(None)))).scalars().all():
+                store.move_object(db, obj, org_id=None, owner_id=dest.owner_user_id, user_id=by_user_id)
         else:
+            stored = store.is_stored(post.media_path)
             clone = CmPost(owner_user_id=dest.owner_user_id, user_id=by_user_id, title=post.title, caption=post.caption, file_name=post.file_name,
                            mime_type=post.mime_type, video_size=post.video_size, received_bytes=post.received_bytes,
-                           duration_sec=post.duration_sec, media_path=_link_or_copy(post.media_path),
+                           duration_sec=post.duration_sec, media_path=None if stored else _link_or_copy(post.media_path),
                            asset_id=post.asset_id, status=post.status)
             db.add(clone)
             await db.flush()
+            if stored:
+                async with store.local_file(post.media_path) as local:
+                    obj = await store.store_file(db, local, org_id=None, owner_id=dest.owner_user_id, post_id=clone.id,
+                                                 role="main", mime=post.mime_type, source="move", user_id=by_user_id)
+                clone.media_path = store.stored_path(obj.key)
             for t in targets:
                 t.post_id = clone.id
         moved += len(targets)
