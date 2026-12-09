@@ -14,6 +14,9 @@ import type { CreatorState } from '../composer/parts'
 import { useSession } from '../session'
 import { useChanged } from '../hooks'
 import { errorText, useAdmin } from '../pages/admin/shared'
+import { askRotation } from '../components/Storage'
+import { t } from '../i18n'
+import { isRotationCancelled } from '../core/storage.ts'
 import * as api from './api'
 import type { Clip, Job } from './api'
 import { coverage, dayKey, planSeries, postText } from '../core/clip.ts'
@@ -139,7 +142,7 @@ export default function ScheduleSheet({ job, clips, onClose, onJob }: { job: Job
           return { platform: a.platform, account_id: a.id, scheduled_at: at.toISOString(), options: COMPOSER[a.platform].toApi(o, false, 'video') }
         })
         const made = await createPost({ org_id: org, title: (clip.title || 'Clip').slice(0, 200), caption: postText(clip.caption || '', clip.hashtags || []),
-                                        file_name: `${clipFileName(clip.title)}.mp4`, video_size: blob.size, ref: postRef(job.id, clip.id), targets })
+                                        file_name: `${clipFileName(clip.title)}.mp4`, video_size: blob.size, ref: postRef(job.id, clip.id), targets }, askRotation)
         const parts = made.part_count || 0, size = made.part_size || blob.size
         for (let i = 0; i < parts; i++) {
           await putPart(made.post_id, i, blob.slice(i * size, Math.min(blob.size, (i + 1) * size)))
@@ -150,7 +153,7 @@ export default function ScheduleSheet({ job, clips, onClose, onJob }: { job: Job
         res.ok++
       } catch (e) {
         if (e instanceof ApiError && e.status === 409 && e.data?.code === 'duplicate_ref') res.dup++
-        else res.fail.push(`${clip.title || clip.id} : ${errorText(e)}`)
+        else res.fail.push(`${clip.title || clip.id} : ${isRotationCancelled(e) ? t('Non envoyé : la place n’a pas été libérée.') : errorText(e)}`)
       }
       setSending({ done: n + 1, total: rows.length, part: 0 })
     }

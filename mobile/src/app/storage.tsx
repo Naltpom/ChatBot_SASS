@@ -1,6 +1,6 @@
-// Mon stockage : stockage Chapote (jauge, médias qui partiraient en premier), puis, seulement pour un tiroir qui en a
-// déjà relié un, Google Drive (connexion, jauge, conservation après publication, quota). Un lien ?org= est ignoré :
-// une personne n'a qu'un tiroir.
+// Mon stockage : stockage Chapote (jauge, médias qui partiraient en premier, durée de conservation), puis, seulement
+// pour un tiroir qui en a déjà relié un, Google Drive (connexion, jauge, conservation après publication, quota). Un lien
+// ?org= est ignoré : une personne n'a qu'un tiroir.
 import { Stack, useRouter } from 'expo-router'
 import { useEffect, useState } from 'react'
 import { View } from 'react-native'
@@ -102,7 +102,7 @@ export default function StorageScreen() {
     <Screen onRefresh={load}>
       <Stack.Screen options={{ title: t('Stockage') }} />
       {msg ? <Msg kind={msg.kind}>{msg.text}</Msg> : null}
-      {s ? <ChapoteStorageCard s={s} /> : null}
+      {s ? <ChapoteStorageCard s={s} onSaved={info => setS(cur => (cur ? { ...cur, ...info } : cur))} /> : null}
       {s && driveVisible(s)
         ? <DriveSection key={`${s.connected}-${s.quota_gb}-${s.retention}-${s.delete_after_days}`} s={s} accounts={current?.accounts || 0}
             onSaved={setS} onReload={load} onNote={setMsg} /> : null}

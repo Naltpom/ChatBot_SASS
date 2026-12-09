@@ -27,9 +27,9 @@ import { peekHandoff, takeFromHandoff } from '../composer/handoff'
 import { useLoad, useRole, useSession } from '../session'
 import { useChanged, useNow } from '../hooks'
 import { myDrawer, parseDrawer } from '../core/spaces.ts'
-import { driveVisible } from '../core/storage.ts'
+import { driveVisible, isRotationCancelled } from '../core/storage.ts'
 import { platformOffMessage, postBlockedReason } from '../core/networks.ts'
-import { depositError } from '../components/Storage'
+import { askRotation, depositError } from '../components/Storage'
 import { isThreadsTextKind, threadsKindLimits, THREADS_TEXT_KINDS } from '../core/threads-kinds'
 import { emptyThreadsKind, threadsKindMessages, threadsKindRecap, threadsKindTargetOptions, type ThreadsKindValue } from './threads-kind-logic'
 import { timeProblems } from './composer-time-logic'
@@ -367,7 +367,10 @@ export default function Composer() {
           continue
         }
         if (!video) continue
-        const plan = await createPost({ org_id: org, title: vt, caption: v.text, file_name: video.name, video_size: video.size, variant_of: mainId, ...rightsBody, targets: [target] })
+        // La principale est déjà validée : refuser de faire de la place pour une version ne fait que la sauter.
+        const plan = await createPost({ org_id: org, title: vt, caption: v.text, file_name: video.name, video_size: video.size, variant_of: mainId, ...rightsBody, targets: [target] }, askRotation)
+          .catch((e: unknown) => { if (isRotationCancelled(e)) return null; throw e })
+        if (!plan) continue
         const parts = plan.part_count || 0, partSize = plan.part_size || video.size
         for (let p = 0; p < parts; p++) await putPart(plan.post_id, p, video.slice(p * partSize, Math.min(video.size, (p + 1) * partSize)))
         if (v.cover || cover) await putCover(plan.post_id, (v.cover || cover) as File)
@@ -407,7 +410,7 @@ export default function Composer() {
       if (kind === 'carousel') {
         // Carrousel (Threads) : chaque élément envoyé par morceaux à part, puis validation de l'ensemble.
         const plan = await createPost({ org_id: org, kind, title: title.trim(), caption, items: items.map(f => ({ file_name: f.name, size: f.size })),
-          ...rightsBody, targets: chosen.map(buildTarget) })
+          ...rightsBody, targets: chosen.map(buildTarget) }, askRotation)
         const partSize = plan.part_size || 1, totalBytes = items.reduce((n, f) => n + f.size, 0) || 1
         let sent = 0
         for (const it of plan.items || []) {
@@ -433,7 +436,7 @@ export default function Composer() {
       // Référence sur la publication principale seulement : une version d'essai qui la porterait serait refusée (409).
       const ref = kind === 'video' && handoff?.file === file ? handoff.ref : undefined
       const plan = await createPost({ org_id: org, kind, title: title.trim(), caption, file_name: file.name, video_size: file.size, ...rightsBody,
-        ...(ref ? { ref } : {}), targets: chosen.map(buildTarget) })
+        ...(ref ? { ref } : {}), targets: chosen.map(buildTarget) }, askRotation)
       if (ref) unsubmittedRef = plan.post_id
       const parts = plan.part_count || 0, partSize = plan.part_size || file.size
       for (let i = 0; i < parts; i++) {

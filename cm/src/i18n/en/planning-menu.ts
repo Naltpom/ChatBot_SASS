@@ -88,6 +88,7 @@ const EN: Record<string, string> = {
   // « Média supprimé » (MEDIA_REMOVED_TEXTS, puis interface du site)
   'Média supprimé': 'Media removed',
   'Le fichier a été retiré du stockage pour faire de la place. Couverture, légende, statistiques et liens restent.': 'The file was removed from storage to free up space. Cover, caption, stats and links stay.',
+  'Le fichier a été retiré du stockage à la fin de la durée de conservation choisie. Couverture, légende, statistiques et liens restent.': 'The file was removed from storage at the end of the retention period you chose. Cover, caption, stats and links stay.',
   'Le fichier n’est plus disponible. Couverture, légende, statistiques et liens restent.': 'The file is no longer available. Cover, caption, stats and links stay.',
   'Média supprimé : redéposez la vidéo pour la réutiliser.': 'Media removed: upload the video again to reuse it.',
   'Média supprimé : recréez la publication pour la réutiliser.': 'Media removed: create the post again to reuse it.',

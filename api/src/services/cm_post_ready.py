@@ -74,11 +74,12 @@ async def check_ref_free(db: AsyncSession, tenant: Tenant, ref: str, post_id: Op
 async def plan(db: AsyncSession, tenant: Tenant, user: User, *, title: str, caption: str, targets: list,
                kind: str = POST_KIND_VIDEO, asset: Optional[CmAsset] = None, size: int = 0,
                ref: Optional[str] = None, rights: Optional[str] = None, item_count: Optional[int] = None,
-               variant_of: Optional[int] = None) -> Plan:
+               variant_of: Optional[int] = None, consent: Optional[list[int]] = None,
+               owner_only: bool = False) -> Plan:
     """Contrôles communs de POST /posts, dans son ordre, sans rien écrire. `size` : octets annoncés d'un fichier à
     envoyer (ignoré pour une vidéo de la bibliothèque, qui a sa taille, et pour un texte) ; `rights` : public_domain,
     protected ou unknown ; `item_count` : éléments d'un carrousel. Nature ouverte pour `user` et quotas des comptes
-    (cm_quotas) compris."""
+    (cm_quotas) compris. `consent` et `owner_only` : rotation au dépôt (cm_media_quota.check_deposit)."""
     await cm_quotas.require_kind(db, user, kind)
     if asset is not None and kind != POST_KIND_VIDEO:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Une vidéo de la bibliothèque se publie en vidéo.")
@@ -101,7 +102,8 @@ async def plan(db: AsyncSession, tenant: Tenant, user: User, *, title: str, capt
     if variant_of is not None:
         await _check_variant(db, tenant, variant_of, planned,
                              illimite=await cm_features.has(db, user, "ig_trials_unlimited"))
-    await cm_storage.check_create(db, tenant.org_id, tenant.owner_user_id, 0 if asset else size)
+    await cm_storage.check_create(db, tenant.org_id, tenant.owner_user_id, 0 if asset else size,
+                                  consent=consent, owner_only=owner_only)
     return Plan(title, ref, planned, asset)
 
 

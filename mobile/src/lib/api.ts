@@ -9,7 +9,8 @@ export { ApiError, type Page }
 
 
 // Types communs au site et à l'app : module partagé (src/core, copie de shared/cm-core).
-import type { AccountStatus, GroupColor, MediaRemoved, Platform, StorageInfo } from '../core/types.ts'
+import type { AccountStatus, GroupColor, MediaRemoved, Platform, RetentionDays, StorageInfo } from '../core/types.ts'
+import { withRotationBody, withRotationConsent, type RotationQuestion } from '../core/storage.ts'
 import { REF_VALUES_PATH, refSlotsPath, type CommentAgent, type RefSlots, type RefSlotsQuery, type RefValueItem, type RefValueResult } from '../core/references.ts'
 import type { Forecast } from '../core/forecast.ts'
 import { isPlatformWith, oauthPath, PLATFORM_IDS, platformDef, platformsWhere, type PlatformWith, type PostKind } from '../core/platforms.ts'
@@ -119,6 +120,8 @@ export interface Storage extends Partial<Omit<StorageInfo, 'state' | 'used_bytes
   not_needed?: boolean
 }
 export const getStorage = (org: number | null) => call<Storage>(`/api/cm/drive/storage${q(org)}`)
+/** Durée de conservation des médias publiés de mon tiroir (null : jamais). */
+export const putRetention = (retention_days: RetentionDays | null) => send<StorageInfo>('PUT', '/api/cm/storage/retention', { retention_days })
 export const putStorage = (org: number | null, body: { quota_gb: number | null; retention: Retention; delete_after_days?: number | null }) =>
   send<Storage>('PUT', `/api/cm/drive/storage${q(org)}`, body)
 /** Plusieurs stockages par espace (docs/CM_ROUTINES.md §9). */
@@ -302,9 +305,12 @@ export interface GroupAddResult {
 }
 export const addAccountsToGroup = (org: number | null, target: { group_id: number } | { group_name: string }, accounts: { platform: Platform; account_id: number }[]) =>
   send<GroupAddResult>('POST', `/api/cm/groups/add-accounts${q(org)}`, { ...target, accounts })
-export const createPost = (body: unknown) => send<{ post_id: number; part_size?: number; part_count?: number; ready?: boolean
+/** Question « Supprimer et publier ? » posée quand le dépôt demande de retirer des médias déjà publiés. */
+export type RotationAsk = (q: RotationQuestion) => Promise<boolean>
+/** Création d'une publication ; `ask` : accord demandé sur un 409 rotation_required avant de renvoyer la requête. */
+export const createPost = (body: object, ask?: RotationAsk) => withRotationConsent(confirm => send<{ post_id: number; part_size?: number; part_count?: number; ready?: boolean
   /** Carrousel : nombre de morceaux de chaque élément (PUT /posts/{id}/items/{index}/parts/{n}). */
-  items?: { index: number; part_count: number }[] }>('POST', '/api/cm/posts', body)
+  items?: { index: number; part_count: number }[] }>('POST', '/api/cm/posts', withRotationBody(body, confirm)), ask)
 export const submitPost = (id: number) => send<Post>('POST', `/api/cm/posts/${id}/submit`)
 /** Annule ce qui n'est pas encore parti. `onlyTargets` : seulement ces cibles (celles que la personne a confirmées) ;
  *  `deleted` : plus rien n'est à venir, le fichier est effacé. */

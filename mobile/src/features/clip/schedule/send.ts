@@ -7,6 +7,9 @@ import { clipFileName, postRef } from '../../../core/clip-jobs.ts'
 import { postText, type Clip, type Job } from '../../../core/clip.ts'
 import { ApiError, createPost, deletePost, PLATFORM_LABEL, submitPost, type Account } from '../../../lib/api'
 import { appComposer, type Opts } from '../../../lib/platforms'
+import { t } from '../../../lib/i18n'
+import { isRotationCancelled } from '../../../core/storage.ts'
+import { askRotation } from '../../storage'
 import { uploadParts } from '../../../lib/upload'
 import { clipScheduled } from '../api'
 import { downloadClipFile } from '../parts/files'
@@ -41,9 +44,10 @@ export async function scheduleClip({ job, clip, at, chosen, opts, onPart, onJob 
         video_size: size,
         ref: postRef(job.id, clip.id),
         targets: targetsFor(chosen, opts, at, (p, o) => appComposer(p).toApi(o, { kind: 'video' })),
-      })
+      }, askRotation)
     } catch (e) {
       if (isDuplicate(e)) return 'duplicate'
+      if (isRotationCancelled(e)) throw new Error(t('Non envoyé : la place n’a pas été libérée.'), { cause: e })
       throw e
     }
     await sendOrCancel(async () => {

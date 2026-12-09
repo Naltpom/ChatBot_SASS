@@ -803,6 +803,7 @@ async def drive_disconnect(org_id: Optional[int] = Query(None), db: AsyncSession
 # Stockage de l'espace (stockage chapote, Drive pour les tiroirs qui en ont un : cm_storage)
 # --------------------------------------------------------------------------
 
+from src.services import cm_media_quota  # noqa: E402
 from src.services import cm_storage  # noqa: E402
 
 
@@ -811,7 +812,14 @@ async def get_storage(org_id: Optional[int] = Query(None), db: AsyncSession = De
                       user: User = Depends(get_cm_user)):
     """État du stockage : Drive connecté, Go réservés, octets rangés par cm, espace libre du Drive, conservation."""
     tenant = await _tenant(db, user, org_id)
-    return await cm_storage.status_of(db, tenant.org_id, tenant.owner_user_id, refresh=True)
+    return _seen_by(tenant, await cm_storage.status_of(db, tenant.org_id, tenant.owner_user_id, refresh=True))
+
+
+def _seen_by(tenant, st: dict) -> dict:
+    """Tiroir d'une autre personne partagé avec moi : pas de liste de ses publications que la rotation retirerait."""
+    if not tenant.org_id and tenant.owner_user_id != tenant.user_id:
+        return {**st, "rotation_next": []}
+    return st
 
 
 class StorageIn(BaseModel):
@@ -831,6 +839,21 @@ async def put_storage(body: StorageIn, org_id: Optional[int] = Query(None), db: 
         await _require_drive(db, tenant)
         raise HTTPException(status.HTTP_409_CONFLICT, {"code": "drive_reconnect", "message": DRIVE_RECONNECT_MESSAGE})
     await cm_storage.update_settings(db, link, body.quota_gb, body.retention, body.delete_after_days)
+    return await cm_storage.status_of(db, tenant.org_id, tenant.owner_user_id)
+
+
+class RetentionIn(BaseModel):
+    retention_days: Optional[Literal[7, 30, 90]]
+
+
+@router.put("/storage/retention")
+async def put_retention(body: RetentionIn, org_id: Optional[int] = Query(None), db: AsyncSession = Depends(get_db),
+                        user: User = Depends(get_cm_user)):
+    """Durée de conservation des médias du stockage chapote de l'espace (null = jamais) : la personne pour son
+    tiroir, un administrateur pour celui d'une équipe ; 403 pour le tiroir d'une autre personne partagé avec moi."""
+    tenant = await _tenant(db, user, org_id)
+    cm_access.require(tenant, "admin")
+    await cm_media_quota.set_retention(db, tenant.org_id, tenant.owner_user_id, body.retention_days)
     return await cm_storage.status_of(db, tenant.org_id, tenant.owner_user_id)
 
 
@@ -865,7 +888,7 @@ async def list_storages(org_id: Optional[int] = Query(None), db: AsyncSession = 
                         user: User = Depends(get_cm_user)):
     """Stockages de l'espace (ordre de remplissage, attribution, place) et résumé."""
     tenant = await _tenant(db, user, org_id)
-    return await cm_storage.status_of(db, tenant.org_id, tenant.owner_user_id, refresh=True)
+    return _seen_by(tenant, await cm_storage.status_of(db, tenant.org_id, tenant.owner_user_id, refresh=True))
 
 
 @router.post("/drive/storages")

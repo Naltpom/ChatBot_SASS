@@ -30,7 +30,7 @@ import secrets
 import re
 import uuid
 from datetime import date, datetime, timedelta
-from typing import Any, Literal, Optional, get_args
+from typing import Annotated, Any, Literal, Optional, Union, get_args
 
 import httpx
 from fastapi import (APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, Query, Request, Response, UploadFile,
@@ -437,11 +437,13 @@ async def spaces(db: AsyncSession = Depends(get_db), user: User = Depends(get_cm
         sp["storage"] = {**{k: st[k] for k in ("provider", "state", "used_bytes", "quota_bytes", "unlimited", "drive_available",
                                                "rotation_next", "rotation_after", "drive_state", "connected", "email",
                                                "folder_url", "quota_gb", "drive_free_bytes", "retention",
-                                               "delete_after_days")},
+                                               "delete_after_days", "retention_days")},
                          "count": len(st["storages"])}
         if sp["org_id"] is not None:
-            # Tiroir partagé avec moi : sa place est l'affaire de son propriétaire, rien à me réclamer.
+            # Tiroir partagé avec moi : sa place est l'affaire de son propriétaire, rien à me réclamer ni à me
+            # montrer de ses publications hors de mes groupes.
             sp["storage"]["not_needed"] = True
+            sp["storage"]["rotation_next"] = []
     return out
 
 
@@ -2286,6 +2288,8 @@ class TargetIn(BaseModel):
 CANCELLABLE = (*T_EDITABLE, T_INBOX, T_FAILED, T_MANUAL)   # pas encore partie, brouillon TikTok, échec, à la main
 
 Rights = Literal["public_domain", "protected", "unknown"]
+# Accord de rotation d'un dépôt : false, ou identifiants des publications acceptées (`candidate_ids` d'un 409).
+RotationConsent = Union[bool, Annotated[list[int], Field(max_length=10_000)]]
 RIGHTS_WARNING = ("⚠️ Œuvre protégée : risque de réclamation de droits d'auteur (Content ID, son coupé, "
                   "vidéo bloquée).")
 
@@ -2332,6 +2336,9 @@ class PostIn(BaseModel):
     references: Optional[dict[str, Optional[str]]] = Field(None, max_length=30)
     # Brouillon (page Brouillons) : rien ne part ; les cibles restent DRAFT jusqu'à POST /posts/{id}/schedule.
     draft: bool = False
+    # Fichier qui ne tient qu'en retirant le média de publications déjà publiées : `false` d'abord, puis les
+    # `candidate_ids` du 409 rotation_required une fois l'accord donné. Absent : rotation automatique.
+    confirm_rotation: RotationConsent = False
     targets: list[TargetIn] = Field(min_length=1, max_length=MAX_TARGETS)
 
 
@@ -2413,6 +2420,22 @@ def _ref_setter(request: Optional[Request]) -> str:
     return "human"
 
 
+def _rotation_consent(request: Optional[Request], body: BaseModel) -> Optional[list[int]]:
+    """Accord de rotation d'un dépôt (cm_media_quota.check_deposit) : None, rotation automatique, pour un jeton de
+    service, un appel interne ou un client qui n'envoie pas `confirm_rotation` ; sinon les publications acceptées,
+    aucune pour `false` ou `true`."""
+    if request is None or _bearer(request) is not None or "confirm_rotation" not in body.model_fields_set:
+        return None
+    return list(body.confirm_rotation) if isinstance(body.confirm_rotation, list) else []
+
+
+def _owner_only(request: Optional[Request], tenant: Tenant) -> bool:
+    """Dépôt d'une personne dans le tiroir d'une autre, partagé avec elle : faire de la place revient au
+    propriétaire, rien ne lui est montré ni retiré."""
+    return (request is not None and _bearer(request) is None and not tenant.org_id
+            and tenant.owner_user_id != tenant.user_id)
+
+
 def _ref_error(e) -> HTTPException:
     return HTTPException(status.HTTP_400_BAD_REQUEST, {"code": e.code, "key": e.key, "message": e.message})
 
@@ -2492,7 +2515,9 @@ async def create_post(body: PostIn, request: Request = None, db: AsyncSession = 
     ready = await cm_post_ready.plan(db, tenant, user, title=body.title, caption=body.caption, targets=body.targets,
                                      kind=body.kind, asset=asset, size=body.video_size, ref=body.ref,
                                      rights=body.rights, variant_of=body.variant_of,
-                                     item_count=len(body.items) if body.kind == POST_KIND_CAROUSEL else None)
+                                     item_count=len(body.items) if body.kind == POST_KIND_CAROUSEL else None,
+                                     consent=_rotation_consent(request, body),
+                                     owner_only=_owner_only(request, tenant))
     title, ref, planned = ready.title, ready.ref, ready.planned
     rights = {"rights": body.rights, "rights_note": (body.rights_note or "").strip() or None}
     from src.services import cm_references
@@ -2727,12 +2752,15 @@ async def archive_retry_all(body: ArchiveRetryIn = ArchiveRetryIn(), db: AsyncSe
 
 class VideoIn(BaseModel):
     video_size: int = Field(gt=0)
+    confirm_rotation: RotationConsent = False
 
 
 @router.put("/posts/{post_id}/video")
-async def reupload_start(post_id: int, body: VideoIn, db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
+async def reupload_start(post_id: int, body: VideoIn, request: Request, db: AsyncSession = Depends(get_db),
+                         user: User = Depends(get_cm_user)):
     """Renvoyer la vidéo d'une publication qui n'est plus sur le serveur (pour l'archiver, relancer un brouillon
-    TikTok…). Même découpage que la création : PUT …/video/parts/{n}, puis POST …/video/complete."""
+    TikTok…). Même découpage que la création : PUT …/video/parts/{n}, puis POST …/video/complete. Rotation à
+    confirmer comme POST /posts (`confirm_rotation` dans le corps)."""
     post, tenant = await _get_post(db, user, post_id, lock=True)
     await _editable_post(db, tenant, post)
     if post.status != POST_READY:
@@ -2745,7 +2773,8 @@ async def reupload_start(post_id: int, body: VideoIn, db: AsyncSession = Depends
     if body.video_size > cm.max_upload_bytes():
         raise HTTPException(413, f"Vidéo trop volumineuse ({settings.CM_MAX_UPLOAD_MB} Mo maximum).")
     cm.check_space(body.video_size)
-    await cm_storage.check_create(db, tenant.org_id, tenant.owner_user_id, body.video_size)
+    await cm_storage.check_create(db, tenant.org_id, tenant.owner_user_id, body.video_size,
+                                  consent=_rotation_consent(request, body), owner_only=_owner_only(request, tenant))
     a = dict(post.archive or {})
     old = (a.get("upload") or {}).get("path")
     if old:
