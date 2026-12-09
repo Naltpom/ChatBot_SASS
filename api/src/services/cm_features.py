@@ -31,10 +31,12 @@ Canal « mcp » (MCP utilisateur, `has(..., channel="mcp")`), réglé à part (`
 3. réglage global mcp (source « default ») ;
 4. sinon ouverte, comme dans l'app (source « app »).
 Le MCP d'une personne ne sert que si son interrupteur « MCP disponible » est allumé (`cm_mcp_access`, `mcp_enabled`) :
-éteint sans ligne.
+éteint sans ligne. Sans canal donné, `has` lit `CHANNEL` : « mcp » le temps d'un appel du pont du MCP utilisateur
+(services/cm_user_mcp_bridge.py), « app » partout ailleurs.
 """
 from __future__ import annotations
 
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from typing import Callable, Collection, Iterable, Literal, Mapping, Optional
 
@@ -65,6 +67,7 @@ Channel = Literal["app", "mcp"]
 APP = "app"
 MCP = "mcp"
 _TABLES = {APP: (CmFeatureDefault, CmUserFeature), MCP: (CmFeatureDefaultMcp, CmUserFeatureMcp)}
+CHANNEL: ContextVar[Channel] = ContextVar("cm_features_channel", default=APP)
 ACCESS = "access"
 FEATURE = "feature"
 
@@ -310,9 +313,13 @@ def decide_mcp(app_state: Mapping, override: Optional[CmUserFeatureMcp], default
     return {"on": True, "source": "app", "override": None, "note": None}
 
 
-async def has(db: AsyncSession, user, key: str, cache: Optional[dict] = None, channel: Channel = APP) -> bool:
+async def has(db: AsyncSession, user, key: str, cache: Optional[dict] = None,
+              channel: Optional[Channel] = None) -> bool:
     """La personne a-t-elle la fonctionnalité ? `cache` (facultatif) : dict partagé le temps d'une requête ;
-    `channel` : « app » (site et app mobile) ou « mcp » (MCP utilisateur, jamais plus ouvert que l'app)."""
+    `channel` : « app » (site et app mobile) ou « mcp » (MCP utilisateur, jamais plus ouvert que l'app) ; absent :
+    `CHANNEL`."""
+    if channel is None:
+        channel = CHANNEL.get()
     if channel == MCP:
         return await _has_mcp(db, user, key, cache)
     if channel != APP:
@@ -345,7 +352,7 @@ async def has(db: AsyncSession, user, key: str, cache: Optional[dict] = None, ch
 
 
 async def _has_mcp(db: AsyncSession, user, key: str, cache: Optional[dict]) -> bool:
-    if not await has(db, user, key, cache):
+    if not await has(db, user, key, cache, channel=APP):
         return False
     uid = getattr(user, "id", None)
     ck = (MCP, uid, key)

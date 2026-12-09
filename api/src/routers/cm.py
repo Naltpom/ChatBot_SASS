@@ -109,6 +109,7 @@ from src.services import cm_oauth
 from src.services import cm_podcast as pod
 from src.services import cm_post_create
 from src.services import cm_post_preview
+from src.services import cm_user_mcp_bridge
 from src.services import cm_post_ready
 from src.services.cm_post_receive import MAX_RECEIVING, RECEIVING_BUSY, receiving_count
 from src.services import cm_posts
@@ -221,13 +222,18 @@ async def _service_user(db: AsyncSession, given: str) -> User:
 
 
 async def get_cm_user(request: Request, db: AsyncSession = Depends(get_db)) -> User:
-    """Bearer présent = jeton de service (jamais de repli sur le cookie) ; sinon session. Personne sous l'âge
+    """Personne du pont du MCP utilisateur (services/cm_user_mcp_bridge.py) d'abord, traitée comme une session ;
+    sinon Bearer présent = jeton de service (jamais de repli sur le cookie) ; sinon session. Personne sous l'âge
     minimum (services/cm_identity.py) : 403 `age_blocked` jusqu'à son anniversaire, sur le site comme dans l'app.
     Restent ouverts : /api/auth (déconnexion, sessions) et /api/cm/mobile/identity (get_current_user)."""
-    given = _bearer(request)
-    if given is not None:
-        return await _service_user(db, given)
-    user = await get_current_user(request, db)
+    bridged = cm_user_mcp_bridge.PRINCIPAL.get()
+    if bridged is not None:
+        user = await cm_user_mcp_bridge.principal_user(db, bridged)
+    else:
+        given = _bearer(request)
+        if given is not None:
+            return await _service_user(db, given)
+        user = await get_current_user(request, db)
     from src.models.cm_mobile import CmUserIdentity
     from src.services import cm_identity
     if cm_identity.blocked_until(await db.get(CmUserIdentity, user.id)) is not None:
@@ -237,8 +243,10 @@ async def get_cm_user(request: Request, db: AsyncSession = Depends(get_db)) -> U
 
 async def get_cm_actor(request: Request, db: AsyncSession = Depends(get_db)) -> tuple[User, bool]:
     """(personne, jeton de service ?) : comme get_cm_user, et dit si l'appel vient d'une routine (Bearer). Sert aux
-    routes qui notent l'origine d'une écriture (étiquettes des commentaires : source « ai » avec un Bearer)."""
-    return await get_cm_user(request, db), _bearer(request) is not None
+    routes qui notent l'origine d'une écriture (étiquettes des commentaires : source « ai » avec un Bearer). La personne
+    du pont n'est jamais le jeton de service."""
+    service = cm_user_mcp_bridge.PRINCIPAL.get() is None and _bearer(request) is not None
+    return await get_cm_user(request, db), service
 
 
 async def get_routine_user(request: Request, db: AsyncSession = Depends(get_db)) -> User:

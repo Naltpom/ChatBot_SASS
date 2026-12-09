@@ -57,6 +57,7 @@ from src.protocut.router import router as protocut_router
 from src.routers import cm_twitch
 from src.services import cm_push
 from src.services import cm_mcp, emails_mcp
+from src.services import cm_user_mcp_bridge
 from src.services.auth_service import ensure_dev_admin
 
 logging.basicConfig(level=logging.INFO)
@@ -139,6 +140,7 @@ _docs_kwargs = {} if not settings.is_production else dict(
     docs_url=None, redoc_url=None, openapi_url=None
 )
 app = FastAPI(title="ChatBot SaaS API", lifespan=lifespan, **_docs_kwargs)
+cm_user_mcp_bridge.bind(app)
 
 # Contrat d'erreur unifié (PR-09) : normalise TOUTES les réponses d'erreur en
 # {detail, code, message}. `detail` reste inchangé (rétrocompat). Voir core/errors.py.
