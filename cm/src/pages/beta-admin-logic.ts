@@ -1,7 +1,41 @@
-// Pastilles d'une ligne de la liste d'attente (/admin/utilisateurs/attente) : méthode d'inscription, adresse e-mail
-// confirmée ou non, risque du relevé anti-fraude ; filtres et leurs nombres, étape, réseaux, lignes dépliées.
-// Libellés en français, traduits à l'affichage.
+// Liste d'attente (/admin/utilisateurs/attente) : pastilles d'une ligne (méthode d'inscription, adresse e-mail
+// confirmée ou non, risque du relevé anti-fraude), libellés des réponses, filtres et leurs nombres, vue choisie, étape,
+// durées, dates, réseaux, lignes dépliées. Libellés en français, traduits à l'affichage.
 import type { BetaAdmin, BetaNet, BetaRisk, BetaRow } from '../api'
+
+export const ACCOUNTS: Record<string, string> = { '1': '1 compte', '2-5': '2 à 5 comptes', '6-20': '6 à 20 comptes', '20+': 'Plus de 20 comptes' }
+export const PRICE: Record<string, string> = {
+  gratuit: 'Gratuit seulement', '0-5': 'Moins de 5 €', '5-10': '5 à 10 €', '10-20': '10 à 20 €', '20-50': '20 à 50 €', '50+': 'Plus de 50 €',
+  nsp: 'Prix : ne sait pas',
+}
+export const ROLE: Record<string, string> = { cm: 'Community manager', createur: 'Créateur ou créatrice', agence: 'Agence', marque: 'Marque', autre: 'Autre' }
+// Étapes du questionnaire de la liste d'attente (pages/waitlist-wizard.ts, cm_waitlist.step) : dernière franchie.
+export const STEPS = ['Compte créé', 'Bienvenue', 'Profil', 'Nombre de comptes', 'Réseaux', 'Budget', 'Tests des apps', 'Finalisé']
+export const LAST = STEPS.length - 1
+// Écrans du questionnaire (waitlist-wizard.ts) et leur nom dans la carte « Temps de réponse ».
+export const SCREENS = [['intro', 'Accueil'], ['role', 'Profil'], ['accounts', 'Nombre de comptes'], ['networks', 'Réseaux'],
+  ['price', 'Budget'], ['tests', 'Tests des apps'], ['message', 'Message']] as const
+
+/** Durée lisible : « 42 s », « 1 min 05 » ; « — » sans valeur. */
+export function secs(ms: number | null | undefined): string {
+  if (ms == null) return '—'
+  if (ms < 60_000) return `${Math.round(ms / 1000)} s`
+  return `${Math.floor(ms / 60_000)} min ${String(Math.round((ms % 60_000) / 1000)).padStart(2, '0')}`
+}
+
+/** Avancement en % d'une étape du questionnaire, bornée à 0..LAST. */
+export const stepPct = (n: number) => Math.round((Math.min(LAST, Math.max(0, n)) / LAST) * 100)
+
+/** Date dans la langue du site ; `short` : jour et mois seuls. Chaîne vide sans date ou date illisible. */
+export function dateLabel(iso: string | null, lang: string, short = false): string {
+  if (!iso) return ''
+  const o: Intl.DateTimeFormatOptions = short ? { day: 'numeric', month: 'short' } : { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }
+  try { return new Intl.DateTimeFormat(lang === 'en' ? 'en-GB' : 'fr-FR', o).format(new Date(iso)) } catch { return '' }
+}
+
+/** Vue de la page (`?vue=stats`) ; toute autre valeur : la liste. */
+export type WaitlistView = 'list' | 'stats'
+export const viewFromParams = (p: Pick<URLSearchParams, 'get'>): WaitlistView => p.get('vue') === 'stats' ? 'stats' : 'list'
 
 /** `method` : méthode connue ; `neutral` : valeur que le site ne connaît pas. */
 export type MethodTone = 'method' | 'neutral'
@@ -116,6 +150,15 @@ export type WaitlistFilter = '' | 'waiting' | 'android' | 'beta' | 'suspect'
  *  confirmées. « Suspects » les compte toutes, comme son filtre. */
 export function filterCounts(stats: Pick<BetaAdmin['stats'], 'total' | 'unconfirmed' | 'suspect'>): Record<WaitlistFilter, number | null> {
   return { '': stats.total + (stats.unconfirmed ?? 0), waiting: null, android: null, beta: null, suspect: stats.suspect ?? null }
+}
+
+/** Libellé de la carte du téléphone : adresse non confirmée (orange) avant la méthode d'inscription ; null sans l'un ni
+ *  l'autre. */
+export function cardAuthLabel(r: Pick<BetaRow, 'auth_source' | 'email_confirmed'>): Badge<'warn' | 'muted'> | null {
+  const confirmed = confirmationBadge(r.email_confirmed)
+  if (confirmed?.tone === 'warn') return { label: confirmed.label, tone: 'warn' }
+  const method = authMethodBadge(r.auth_source)
+  return method ? { label: method.label, tone: 'muted' } : null
 }
 
 /** Dernière étape franchie du questionnaire, bornée à 0..last ; une demande finalisée sans `step` compte comme finie. */

@@ -118,7 +118,6 @@ const EN: Record<string, string> = {
   'Je ne sais pas encore': 'I don’t know yet',
   'Gratuit seulement': 'Free only',
   'Prix : ne sait pas': 'Price: doesn’t know',
-  '/ mois': '/ month',
   'Prix prêt à payer par mois': 'Willingness to pay per month',
   // Questionnaire de la liste d'attente (tutoiement), inscription, administration
   'Indique ton e-mail.': 'Enter your email.',
@@ -306,6 +305,8 @@ const EN: Record<string, string> = {
   'Ce compte est déjà retiré, il sera supprimé dans l’heure.': 'This account is already removed; it will be deleted within the hour.',
   // Administration de la liste d'attente : tableau des inscrits et statistiques
   'Inscrits': 'Sign-ups',
+  'Inscrits · {n}': 'Sign-ups · {n}',
+  '{prix} / mois': '{prix} / month',
   'Risque': 'Risk',
   'Inscrit le': 'Joined',
   'A laissé un message': 'Left a message',
