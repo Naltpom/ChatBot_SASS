@@ -2,6 +2,7 @@
 // l'app) et les nouvelles versions des textes légaux à accepter. Contrats : api/src/routers/cm_admin_public.py.
 import type { Platform } from './api'
 import { call } from './http'
+import type { AdminStorageOverview, AdminStorageQuota, AdminStorageQuotaPage, AdminStorageSeries } from '../core/types.ts'
 
 export interface NewsItem { id: number; title: string; body: string; platform: 'all' | 'web' | 'app'; date: string; new: boolean }
 export const getNews = () => call<NewsItem[]>('/api/cm/changelog?platform=app')
@@ -197,6 +198,31 @@ export function getAdminQuotas(p: { platform?: string | null; near?: boolean; pe
   return call<AdminQuotas>(`/api/cm/admin/quotas${s ? `?${s}` : ''}`)
 }
 export const setGlobalQuotas = (rules: QuotaRuleInput[]) => send<AdminQuotas>('PUT', '/api/cm/admin/quotas', { rules })
+
+// Stockage des médias : quota par défaut, exceptions par personne, espace occupé par jour (api/src/routers/cm_admin_storage.py)
+export const getStorageOverview = () => call<AdminStorageOverview>('/api/cm/admin/storage')
+/** `quota_bytes` null : sans limite. Rend l'état global. */
+export const setStorageDefault = (quota_bytes: number | null) =>
+  send<AdminStorageOverview>('PUT', '/api/cm/admin/storage/default-quota', { quota_bytes })
+export function getStorageQuotas(p: { q?: string; offset?: number } = {}) {
+  const qs = new URLSearchParams()
+  if (p.q) qs.set('q', p.q)
+  if (p.offset) qs.set('offset', String(p.offset))
+  const s = qs.toString()
+  return call<AdminStorageQuotaPage>(`/api/cm/admin/storage/quotas${s ? `?${s}` : ''}`)
+}
+/** `quota_bytes` 0 : sans limite. */
+export const setStorageQuota = (userId: number, quota_bytes: number, note: string | null) =>
+  send<AdminStorageQuota>('PUT', `/api/cm/admin/storage/quotas/${userId}`, { quota_bytes, note })
+export const deleteStorageQuota = (userId: number) => send<{ deleted: boolean }>('DELETE', `/api/cm/admin/storage/quotas/${userId}`)
+/** Espace occupé jour par jour sur les `days` derniers jours ; `user_id` : les tiroirs de la personne. */
+export function getStorageSeries(p: { days?: number; user_id?: number } = {}) {
+  const qs = new URLSearchParams()
+  if (p.days) qs.set('days', String(p.days))
+  if (p.user_id) qs.set('user_id', String(p.user_id))
+  const s = qs.toString()
+  return call<AdminStorageSeries>(`/api/cm/admin/storage/series${s ? `?${s}` : ''}`)
+}
 
 // RGPD : effacer tout ce que Chapote garde sur un compte réseau
 export interface RgpdAccount {

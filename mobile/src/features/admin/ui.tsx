@@ -1,15 +1,20 @@
 // Pièces communes des écrans d'administration de l'app (app/admin/*) : rubriques, pastilles d'état, carré d'icône,
-// chargement avec re-vérification, ouverture d'une page d'administration sur le site. Hors de app/ : expo-router
-// ferait sinon de ce fichier un écran.
+// chargement avec re-vérification, ouverture d'une page d'administration sur le site, courbe du stockage des médias.
+// Hors de app/ : expo-router ferait sinon de ce fichier un écran.
 import * as WebBrowser from 'expo-web-browser'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { StyleSheet, Switch, View } from 'react-native'
+import Svg, { Polygon, Polyline } from 'react-native-svg'
 import { API_URL, call } from '../../lib/http'
-import { t } from '../../lib/i18n'
-import { Icon, Row, Txt, type IconName } from '../../ui/kit'
+import { locale, t } from '../../lib/i18n'
+import { Chip, Icon, Msg, Row, Skeleton, Txt, type IconName } from '../../ui/kit'
 import { GROUP_HEX, radius, space, useTheme } from '../../ui/theme'
-import type { AdminApp, QuotaUsage } from '../../lib/api-admin'
-import { APP_SHORT, appName, kindLabel, quotaSource, quotaTone, quotaValue, type Tone } from './logic'
+import { getStorageSeries, type AdminApp, type QuotaUsage } from '../../lib/api-admin'
+import type { AdminStorageSeries } from '../../core/types.ts'
+import {
+  APP_SHORT, STORAGE_DEFAULT_RANGE, STORAGE_RANGES, appName, curvePoints, kindLabel, quotaSource, quotaTone, quotaValue, sizeText,
+  type Tone,
+} from './logic'
 import { adminCall, adminError } from './stepup'
 
 /** Rubriques de l'administration, dans l'ordre du site. `web` : seulement sur le site (ouverte dans le navigateur). */
@@ -155,3 +160,71 @@ export async function openOnSite(path: string) {
 export const day = (iso: string, loc: string) => new Date(iso).toLocaleDateString(loc, { day: 'numeric', month: 'short', year: 'numeric' })
 export const dayTime = (iso: string, loc: string) =>
   new Date(iso).toLocaleString(loc, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
+
+/** Taille lisible et traduite (« 9,5 Go »). */
+export const size = (bytes: number | null | undefined) => { const v = sizeText(bytes); return t(v.text, { n: v.n.toLocaleString(locale()) }) }
+/** Quota en clair : taille, ou « sans limite » (null ou 0). */
+export const quotaSize = (bytes: number | null | undefined) => (bytes ? size(bytes) : t('sans limite'))
+const shortDay = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString(locale(), { day: 'numeric', month: 'short' })
+
+/** Série du journal par jour pour la période choisie (90 jours d'abord) ; `userId` : les tiroirs de la personne. */
+export function useStorageSeries(userId?: number) {
+  const [days, setDays] = useState<number>(STORAGE_DEFAULT_RANGE)
+  const [data, setData] = useState<AdminStorageSeries | null>(null)
+  const [err, setErr] = useState('')
+  const seq = useRef(0)
+  useEffect(() => {
+    const n = ++seq.current
+    adminCall(() => getStorageSeries({ days, user_id: userId }))
+      .then(d => { if (n === seq.current) { setData(d); setErr('') } })
+      .catch(e => { if (n === seq.current) setErr(adminError(e)) })
+  }, [days, userId])
+  return { days, setDays, data, err }
+}
+
+const CW = 300, CH = 100
+
+/** Courbe de l'espace occupé par jour, périodes au choix, puis les 7 derniers jours en clair. */
+export function StorageCurve({ days, setDays, data, err, title }: ReturnType<typeof useStorageSeries> & { title: string }) {
+  const { c } = useTheme()
+  const list = data?.days ?? []
+  const curve = curvePoints(list, CW, CH)
+  const first = list[0], last = list.at(-1)
+  return (
+    <View style={{ gap: space.sm }}>
+      <Row wrap gap={space.sm}>
+        {STORAGE_RANGES.map(n => <Chip key={n} label={t('{n} jours', { n })} selected={days === n} onPress={() => setDays(n)} />)}
+      </Row>
+      {err ? <Msg kind="err">{err}</Msg> : null}
+      {!data && !err ? <Skeleton h={CH} /> : null}
+      {data ? (
+        <>
+          <View accessible accessibilityRole="image" accessibilityLabel={last
+            ? t('{title} : {last} le {day}, {max} au plus haut', { title, last: size(last.total_bytes), day: shortDay(last.day), max: size(curve.max) })
+            : title}>
+            <Txt size={12} muted>{size(curve.max)}</Txt>
+            <Svg width="100%" height={CH} viewBox={`0 0 ${CW} ${CH}`} preserveAspectRatio="none">
+              {curve.points ? <Polygon points={`0,${CH} ${curve.points} ${CW},${CH}`} fill={c.primary} fillOpacity={0.14} /> : null}
+              {curve.points ? <Polyline points={curve.points} fill="none" stroke={c.primary} strokeWidth={2} vectorEffect="non-scaling-stroke" /> : null}
+            </Svg>
+            {first && last ? (
+              <Row style={{ justifyContent: 'space-between' }}>
+                <Txt size={12} muted>{shortDay(first.day)}</Txt>
+                <Txt size={12} muted>{shortDay(last.day)}</Txt>
+              </Row>
+            ) : null}
+          </View>
+          {list.slice(-7).reverse().map(d => (
+            <Row key={d.day} style={{ justifyContent: 'space-between' }}>
+              <Txt size={13} muted>{shortDay(d.day)}</Txt>
+              <Txt size={13}>
+                {size(d.total_bytes)}
+                {d.net_bytes ? ` (${d.net_bytes > 0 ? '+' : '−'}${size(Math.abs(d.net_bytes))})` : ''}
+              </Txt>
+            </Row>
+          ))}
+        </>
+      ) : null}
+    </View>
+  )
+}

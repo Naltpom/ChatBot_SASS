@@ -1,15 +1,17 @@
 // Administration → profil d'une personne (/admin/utilisateurs/<id>) : adhésion à CM et rôle, une carte par app
 // (accès activé ou refusé, puis ses fonctionnalités en Activée / Par défaut / Désactivée avec leur source), comptes
-// connectés et quotas par nature (règle personnelle ; vide = règle globale). Le retour ramène à la page d'où l'on
+// connectés et quotas par nature (règle personnelle ; vide = règle globale), puis son stockage des médias (espace
+// occupé, quota effectif, exception au quota par défaut, courbe par jour). Le retour ramène à la page d'où l'on
 // vient (liste des personnes ou quotas), filtres compris, passée dans l'état de la navigation.
 // API : GET /api/cm/admin/users/{id}, PUT …/features/{key}, PUT …/membership, PUT …/quotas
-// (api/src/routers/cm_admin.py) ; accès avec e-mail de bienvenue : POST /api/cm/launch/admin/{id}/access.
+// (api/src/routers/cm_admin.py) ; accès avec e-mail de bienvenue : POST /api/cm/launch/admin/{id}/access ; stockage :
+// api/src/routers/cm_admin_storage.py.
 import { useEffect, useState } from 'react'
 import { Link, useLocation, useParams } from 'react-router-dom'
 import { PLATFORM_LABEL, setBetaAccess } from '../../api'
 import {
-  getUserProfile, setUserFeature, setUserMembership, setUserQuotas,
-  type AdminProfile, type AdminUser, type ProfileApp, type ProfileFeature, type QuotaAccount,
+  deleteStorageQuota, getStorageOverview, getStorageQuotas, getUserProfile, setStorageQuota, setUserFeature, setUserMembership,
+  setUserQuotas, type AdminProfile, type AdminUser, type ProfileApp, type ProfileFeature, type QuotaAccount,
 } from '../../api/admin'
 import { KIND_LABEL } from '../../compose-kinds'
 import { confirmDialog } from '../../components/confirm'
@@ -18,11 +20,14 @@ import { Icon, Msg, Skeleton } from '../../components/ui'
 import { fmtAgo, fmtDateTime } from '../../format'
 import { getLang, t } from '../../i18n'
 import { useSession } from '../../session'
+import type { AdminStorageQuota } from '../../core/types.ts'
 import { Pill, Progress, errorText, useAdmin } from './shared'
+import { StorageCurve, quotaSize, size, useStorageSeries } from './Quotas'
 import { AppPills, Avatar, StatusPill, roleText } from './Users'
 import {
-  APP_LABEL, appsOf, backOf, choiceOf, enabledOf, featureLabel, memberActions, personalDraft, quotaKey, quotaSourceText, quotaText,
-  quotaTone, roleOf, rulesDiff, sourceText, statusOf, type Choice, type MemberAction,
+  APP_LABEL, appsOf, backOf, choiceOf, effectiveQuota, enabledOf, featureLabel, gbInput, lastTotal, memberActions, parseGb,
+  personalDraft, quotaKey, quotaSourceText, quotaText, quotaTone, roleOf, rulesDiff, sourceText, statusOf, storageTone, usedPercent,
+  type Choice, type MemberAction,
 } from './users-logic'
 import type { PostKind } from '../../api'
 
@@ -72,6 +77,7 @@ export default function UserProfile() {
             </div>
           </section>
           <Quotas p={p} onSaved={setP} />
+          <UserStorage p={p} />
         </>
       )}
     </div>
@@ -335,5 +341,122 @@ function AccountQuotas({ a, draft, onChange }: { a: QuotaAccount; draft: Record<
         })}
       </ul>
     </section>
+  )
+}
+
+/** Stockage des médias de la personne (ses tiroirs, ceux de ses équipes compris) : espace occupé, quota effectif,
+ *  exception au quota par défaut et courbe par jour. */
+function UserStorage({ p }: { p: AdminProfile }) {
+  const run = useAdmin()
+  const series = useStorageSeries(p.id)
+  const [def, setDef] = useState<number | null | undefined>(undefined)
+  const [exc, setExc] = useState<AdminStorageQuota | null | undefined>(undefined)
+  const [err, setErr] = useState('')
+  const [ok, setOk] = useState('')
+  useEffect(() => {
+    let alive = true
+    // Pas de route pour une seule personne : la recherche par adresse rend son exception, s'il y en a une.
+    Promise.all([run(getStorageOverview), run(() => getStorageQuotas({ q: p.email }))])
+      .then(([o, page]) => { if (alive) { setDef(o.default_quota_bytes); setExc(page.items.find(x => x.user_id === p.id) ?? null); setErr('') } })
+      .catch(e => { if (alive) setErr(errorText(e)) })
+    return () => { alive = false }
+  }, [p.id, p.email, run])
+
+  const used = series.data ? lastTotal(series.data) : null
+  const eff = def === undefined || exc === undefined ? null : effectiveQuota(exc, def)
+  const percent = used != null && eff ? usedPercent(used, eff.bytes) : null
+
+  return (
+    <section className="col" style={{ gap: 12 }} aria-labelledby="pf-storage">
+      <div className="adm-pf-intro">
+        <h2 id="pf-storage">{t('Stockage des médias')}</h2>
+        <p className="small muted">{t('Ses tiroirs, ceux des équipes dont la personne est propriétaire compris. Quota par défaut : page')} <Link to="/admin/quotas">{t('Quotas')}</Link>.</p>
+      </div>
+      {err && <Msg kind="err">{err}</Msg>}
+      {!eff && !err && <Skeleton h={120} />}
+      {eff && (
+        <section className="card adm-storage-card" aria-label={t('Espace et quota')}>
+          <div className="adm-storage-used">
+            <span className="small muted">{t('Espace occupé')}</span>
+            <span className="adm-storage-big">
+              {used == null ? '—' : eff.bytes
+                ? t('{used} sur {ceiling} ({percent} %)', { used: size(used), ceiling: size(eff.bytes), percent: percent ?? 0 })
+                : t('{used} · sans limite', { used: size(used) })}
+            </span>
+            {used != null && eff.bytes ? <Progress value={Math.min(used, eff.bytes)} max={eff.bytes} tone={storageTone(percent)}
+                                                   label={t('Espace occupé : {percent} % du quota', { percent: percent ?? 0 })} /> : null}
+            <span className="tiny muted">
+              {t('Quota effectif : {quota}', { quota: quotaSize(eff.bytes) })} · {eff.source === 'exception' ? t('exception') : t('quota par défaut')}
+            </span>
+          </div>
+          <StorageException key={exc ? 'exc' : 'none'} userId={p.id} exc={exc ?? null} def={def ?? null}
+                            onDone={(x, m) => { setExc(x); setOk(m) }} onEdit={() => setOk('')} />
+          {ok && <Msg kind="ok">{ok}</Msg>}
+        </section>
+      )}
+      <section className="card adm-storage-card" aria-labelledby="pf-storage-curve">
+        <h3 id="pf-storage-curve">{t('Espace occupé par jour')}</h3>
+        <StorageCurve {...series} title={t('Espace occupé par jour : {name}', { name: p.name || p.email })} />
+      </section>
+    </section>
+  )
+}
+
+/** Exception au quota par défaut : poser, modifier (taille et note) ou retirer. */
+function StorageException({ userId, exc, def, onDone, onEdit }: {
+  userId: number; exc: AdminStorageQuota | null; def: number | null
+  onDone: (x: AdminStorageQuota | null, message: string) => void; onEdit: () => void
+}) {
+  const run = useAdmin()
+  const [draft, setDraft] = useState(() => gbInput(exc?.quota_bytes))
+  const [note, setNote] = useState(exc?.note ?? '')
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
+  const bytes = parseGb(draft)
+  const changed = bytes !== undefined && (!exc || bytes !== exc.quota_bytes || note.trim() !== (exc.note ?? ''))
+
+  const save = async () => {
+    if (bytes === undefined || !changed) return
+    setBusy(true); setErr('')
+    try { onDone(await run(() => setStorageQuota(userId, bytes, note.trim() || null)), t('Exception enregistrée.')) }
+    catch (e) { setErr(errorText(e)) } finally { setBusy(false) }
+  }
+  const remove = async () => {
+    if (!await confirmDialog({ message: t('Retirer l’exception ? Le quota par défaut ({quota}) s’appliquera.', { quota: quotaSize(def) }),
+      confirmLabel: t('Retirer l’exception'), cancelLabel: t('Annuler'), danger: true })) return
+    setBusy(true); setErr('')
+    try { await run(() => deleteStorageQuota(userId)); onDone(null, t('Exception retirée : le quota par défaut s’applique.')) }
+    catch (e) { setErr(errorText(e)) } finally { setBusy(false) }
+  }
+
+  return (
+    <div className="col" style={{ gap: 10 }}>
+      <div className="adm-storage-default">
+        <label className="col small" style={{ gap: 6 }}>
+          <span className="strong">{exc ? t('Exception au quota') : t('Poser une exception')}</span>
+          <span className="adm-storage-gb">
+            <input type="text" inputMode="decimal" autoComplete="off" className="input" value={draft} placeholder={t('sans limite')}
+                   aria-invalid={bytes === undefined || undefined} aria-describedby="pf-storage-hint"
+                   onChange={e => { onEdit(); setDraft(e.target.value) }} />
+            <span aria-hidden="true">{t('Go')}</span>
+          </span>
+        </label>
+        <input type="text" className="input adm-pf-note" maxLength={300} value={note} placeholder={t('Note (facultative)')}
+               aria-label={t('Note de l’exception')} onChange={e => { onEdit(); setNote(e.target.value) }} />
+      </div>
+      <p id="pf-storage-hint" className="tiny muted">
+        {t('En Go ; vide ou 0 = sans limite. Sans exception, le quota par défaut s’applique ({quota}).', { quota: quotaSize(def) })}
+        {exc?.updated_at && ` ${t('Modifiée le {date}', { date: fmtDateTime(exc.updated_at) })}`}
+        {exc?.set_by && ` ${t('par {name}', { name: exc.set_by.name || exc.set_by.email })}`}
+      </p>
+      {bytes === undefined && <Msg kind="err">{t('Saisissez un nombre de Go positif (100 000 au plus), ou laissez vide.')}</Msg>}
+      {err && <Msg kind="err">{err}</Msg>}
+      <div className="adm-qrules-btns">
+        {exc && <button type="button" className="btn btn-danger" disabled={busy} onClick={remove}>{t('Retirer l’exception')}</button>}
+        <button type="button" className="btn btn-primary" disabled={busy || !changed} onClick={save}>
+          {busy ? t('Enregistrement…') : t('Enregistrer l’exception')}
+        </button>
+      </div>
+    </div>
   )
 }
