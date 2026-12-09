@@ -1,15 +1,22 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  ADMIN_MCP_PATH, MCP_ACCESS_TEXTS, adminFeaturePath, adminUserFeaturePath, adminUserMcpPath, aiConnectionPath,
-  aiConnectionsPath, aiConnectionsView, aiJournalPath, claudeCodeCommand, connectionApps, journalErrorText, mcpChoiceOf,
-  mcpConnectorUrl, mcpDefaultChoice, mcpDefaultValue, mcpLocked, mcpSourceText, type AiConnection, type McpFeatureState,
+  ADMIN_MCP_PATH, JOURNAL_STATUS, LEVEL_TEXT, MCP_ACCESS_TEXTS, MCP_DEFAULT_LABEL, MCP_NOTE_MAX, adminFeaturePath,
+  adminUserFeaturePath, adminUserMcpPath, aiConnectionPath, aiConnectionsPath, aiConnectionsSummary, aiConnectionsView,
+  aiJournalPath, appendJournal, claudeCodeCommand, connectionAppLines, connectionApps, connectionName, durationText,
+  hostLabel, journalErrorText, journalStatus, mcpChoiceOf, mcpConnectorUrl, mcpDefaultChoice, mcpDefaultConfirm,
+  mcpDefaultValue, mcpGlobalNote, mcpLocked, mcpSourceText, type AiConnection, type AiConnectionsView, type AiJournalEntry,
+  type McpFeatureState,
 } from './mcp-access.ts'
 
 const state = (s: Partial<McpFeatureState>): McpFeatureState =>
   ({ on: true, source: 'app', override: null, note: null, default: null, ...s })
 const conn = (apps: AiConnection['apps']): AiConnection =>
   ({ id: 1, client_name: 'Claude', redirect_host: 'claude.ai', apps, created_at: null, last_used_at: null, expires_at: null })
+const entry = (id: number): AiJournalEntry =>
+  ({ id, at: null, client: null, tool: 'list_posts', status: 'ok', error_code: null, duration_ms: null, items: null, object: null })
+const tr = (text: string, values?: Record<string, string | number>) =>
+  `[${text.replaceAll(/\{(\w+)\}/g, (_, k: string) => String(values?.[k] ?? `{${k}}`))}]`
 
 test('verrou : seulement quand l’app ferme la fonctionnalité', () => {
   assert.equal(mcpLocked(state({ on: false, source: 'app' })), true)
@@ -109,4 +116,89 @@ test('chaque texte de source est dans la liste à traduire', () => {
     state({ source: 'user', override: true }), state({ on: false, source: 'user', override: false }),
     state({ source: 'default' }), state({ on: false, source: 'default' })]
   for (const s of states) assert.ok(MCP_ACCESS_TEXTS.includes(mcpSourceText(s)[0]))
+})
+
+test('MCP par défaut : libellés courts communs, confirmation pour tous seulement', () => {
+  assert.deepEqual(MCP_DEFAULT_LABEL, { app: 'Suit l’app', on: 'Ouvert', off: 'Fermé' })
+  assert.equal(mcpDefaultConfirm('app'), null)
+  const message = '« {name} » : ce réglage MCP vaut pour toutes les personnes sans exception MCP ; il n’ouvre jamais ce que l’app ferme.'
+  assert.deepEqual(mcpDefaultConfirm('on'), { title: 'Ouvrir le MCP pour tout le monde ?', message, label: 'Ouvrir pour tous', danger: false })
+  assert.deepEqual(mcpDefaultConfirm('off'), { title: 'Fermer le MCP pour tout le monde ?', message, label: 'Fermer pour tous', danger: true })
+})
+
+test('note de l’interrupteur global : vide effacée, espaces retirés, 300 caractères au plus', () => {
+  assert.equal(MCP_NOTE_MAX, 300)
+  assert.equal(mcpGlobalNote('   '), null)
+  assert.equal(mcpGlobalNote(' incident '), 'incident')
+  assert.equal(mcpGlobalNote('x'.repeat(400))?.length, 300)
+})
+
+test('sommaire des Réglages : absent, coupé pour la personne ou pour tous, nombre de connexions', () => {
+  assert.equal(aiConnectionsSummary('hidden', 3), null)
+  assert.deepEqual(aiConnectionsSummary('user_off', 1), ['MCP non disponible pour ce compte', {}])
+  assert.deepEqual(aiConnectionsSummary('paused', 2), ['MCP temporairement coupé pour tous', {}])
+  assert.deepEqual(aiConnectionsSummary('ready', 0), ['Aucune connexion', {}])
+  assert.deepEqual(aiConnectionsSummary('ready', 1), ['1 connexion', {}])
+  assert.deepEqual(aiConnectionsSummary('ready', 5), ['{n} connexions', { n: 5 }])
+})
+
+test('nom et hôte d’une connexion : valeurs de l’API telles quelles, repli et boucle locale traduits', () => {
+  assert.equal(connectionName({ client_name: ' Claude ' }, tr), 'Claude')
+  assert.equal(connectionName({ client_name: null }, tr), '[Assistant sans nom]')
+  assert.equal(connectionName({ client_name: '  ' }, tr), '[Assistant sans nom]')
+  assert.equal(hostLabel('claude.ai', tr), 'claude.ai')
+  for (const host of ['localhost', 'localhost:33418', '127.0.0.1:8080', '[::1]:9000', 'LOCALHOST'])
+    assert.equal(hostLabel(host, tr), `[Une application de cet ordinateur (${host})]`, host)
+  assert.equal(hostLabel('localhost.example.com', tr), 'localhost.example.com')
+})
+
+test('apps confiées : nom de l’app et niveau, app inconnue par son identifiant', () => {
+  assert.deepEqual(connectionAppLines(conn({ community: 'write', autre: 'read', content: 'read' })), [
+    { app: 'content', name: 'Content Manager', level: 'Lecture seule' },
+    { app: 'community', name: 'Community Manager', level: 'Lecture et actions' },
+    { app: 'autre', name: 'autre', level: 'Lecture seule' },
+  ])
+})
+
+test('statut d’un appel du journal ; valeur inconnue en gris', () => {
+  assert.deepEqual(journalStatus('ok'), { text: 'Réussi', tone: 'ok' })
+  assert.deepEqual(journalStatus('error'), { text: 'Erreur', tone: 'danger' })
+  assert.deepEqual(journalStatus('denied'), { text: 'Refusé', tone: 'warn' })
+  assert.deepEqual(journalStatus('bizarre'), { text: 'bizarre', tone: 'muted' })
+  assert.deepEqual(journalStatus('constructor'), { text: 'constructor', tone: 'muted' })
+})
+
+test('durée : millisecondes sous la seconde, secondes à une décimale dans la langue', () => {
+  assert.deepEqual(durationText(12.4, 'fr-FR'), ['{n} ms', { n: 12 }])
+  assert.deepEqual(durationText(1540, 'fr-FR'), ['{n} s', { n: '1,5' }])
+  assert.deepEqual(durationText(1540, 'en-US'), ['{n} s', { n: '1.5' }])
+  assert.deepEqual(durationText(2000, 'fr-FR'), ['{n} s', { n: '2,0' }])
+  assert.deepEqual(durationText(999.7, 'fr-FR'), ['{n} s', { n: '1,0' }])
+})
+
+test('pages du journal à la suite, sans doublon', () => {
+  assert.deepEqual(appendJournal([entry(3), entry(2)], [entry(2), entry(1)]).map(e => e.id), [3, 2, 1])
+  assert.deepEqual(appendJournal([], [entry(1)]).map(e => e.id), [1])
+})
+
+test('libellés communs au site et à l’app figés', () => {
+  assert.deepEqual(LEVEL_TEXT, { read: 'Lecture seule', write: 'Lecture et actions' })
+  assert.deepEqual(Object.fromEntries(Object.entries(JOURNAL_STATUS).map(([k, v]) => [k, v.text])),
+    { ok: 'Réussi', error: 'Erreur', denied: 'Refusé' })
+})
+
+test('chaque texte rendu par les Connexions IA et le MCP par défaut est dans la liste à traduire', () => {
+  const views: AiConnectionsView[] = ['user_off', 'paused', 'ready']
+  const texts = [
+    ...views.flatMap(v => [0, 1, 2].map(n => aiConnectionsSummary(v, n)?.[0] ?? '')),
+    ...Object.values(LEVEL_TEXT), ...['ok', 'error', 'denied'].map(s => journalStatus(s).text),
+    durationText(10, 'fr-FR')[0], durationText(2000, 'fr-FR')[0], ...Object.values(MCP_DEFAULT_LABEL),
+    ...(['on', 'off'] as const).flatMap(c => { const a = mcpDefaultConfirm(c); return a ? [a.title, a.message, a.label] : [] }),
+  ]
+  const asked: string[] = []
+  const spy = (text: string) => { asked.push(text); return text }
+  connectionName({ client_name: null }, spy)
+  hostLabel('localhost:1', spy)
+  assert.deepEqual([...texts, ...asked].filter(s => !MCP_ACCESS_TEXTS.includes(s)), [])
+  assert.equal(new Set(MCP_ACCESS_TEXTS).size, MCP_ACCESS_TEXTS.length)
 })

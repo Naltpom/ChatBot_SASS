@@ -1,6 +1,6 @@
 // Traductions anglaises (clé = texte français exact passé à t()).
-// Réglages → Connexions IA : écran, textes de features/ai-connections/logic.ts et codes d'erreur du journal de
-// core/mcp-access.ts (passés à t() par variable, contrôlés par lib/ai-connections-i18n.test.ts).
+// Réglages → Connexions IA : écran, textes de features/ai-connections/logic.ts et de core/mcp-access.ts (passés à t()
+// par variable, contrôlés par lib/ai-connections-i18n.test.ts et lib/mcp-access-i18n.test.ts).
 const EN: Record<string, string> = {
   'Connexions IA': 'AI connections',
   'Relier un assistant IA': 'Connect an AI assistant',
@@ -22,8 +22,8 @@ const EN: Record<string, string> = {
   'Aucun assistant relié pour l’instant.': 'No assistant connected yet.',
   'Assistant sans nom': 'Unnamed assistant',
   '{app} : {niveau}': '{app}: {niveau}',
-  'Lecture': 'Read',
-  'Lecture et écriture': 'Read and write',
+  'Lecture et actions': 'Read and act',
+  'Une application de cet ordinateur ({host})': 'An application on this computer ({host})',
   'Créée {quand}': 'Created {quand}',
   'Dernier usage {quand}': 'Last used {quand}',
   '{creee} · {usage}': '{creee} · {usage}',

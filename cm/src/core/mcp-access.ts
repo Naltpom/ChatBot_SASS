@@ -2,6 +2,7 @@
 // MCP utilisateur de cm, commun au site et à l'app : canal mcp des fonctionnalités (fiche d'une personne, réglages
 // globaux), interrupteur global et « Connexions IA » de la personne. Contrat : docs/CM_MCP_UTILISATEUR.md. Sans
 // interface ; les textes rendus sont en français, traduits par t() côté site et app (liste : MCP_ACCESS_TEXTS).
+import { APPS, type AppId } from './apps.ts'
 import { overrideChoice, type OverrideChoice } from './network-admin.ts'
 
 /** D'où vient l'état au canal mcp : fermée dans l'app ou ouverte comme dans l'app (`app`), exception mcp de la
@@ -81,6 +82,24 @@ export function mcpSourceText(s: Pick<McpFeatureState, 'on' | 'source' | 'overri
 export type McpDefaultChoice = 'app' | 'on' | 'off'
 export const mcpDefaultChoice = (v: boolean | null | undefined): McpDefaultChoice => (v == null ? 'app' : v ? 'on' : 'off')
 export const mcpDefaultValue = (c: McpDefaultChoice): boolean | null => (c === 'on' ? true : c === 'off' ? false : null)
+/** Libellés courts : le téléphone les affiche en trois segments côte à côte. */
+export const MCP_DEFAULT_LABEL: Readonly<Record<McpDefaultChoice, string>> = { app: 'Suit l’app', on: 'Ouvert', off: 'Fermé' }
+
+const MCP_DEFAULT_CONFIRM_MESSAGE = '« {name} » : ce réglage MCP vaut pour toutes les personnes sans exception MCP ; il n’ouvre jamais ce que l’app ferme.'
+const MCP_DEFAULT_CONFIRM = {
+  on: { title: 'Ouvrir le MCP pour tout le monde ?', message: MCP_DEFAULT_CONFIRM_MESSAGE, label: 'Ouvrir pour tous', danger: false },
+  off: { title: 'Fermer le MCP pour tout le monde ?', message: MCP_DEFAULT_CONFIRM_MESSAGE, label: 'Fermer pour tous', danger: true },
+} as const
+export interface McpDefaultConfirm { title: string; message: string; label: string; danger: boolean }
+/** Confirmation d'un « MCP par défaut » ouvert ou fermé pour tous (`message` : valeur `{name}`, le nom de la
+ *  fonctionnalité) ; null : suivre l'app, sans question. */
+export const mcpDefaultConfirm = (c: McpDefaultChoice): McpDefaultConfirm | null => (c === 'app' ? null : MCP_DEFAULT_CONFIRM[c])
+
+// ---------- Interrupteur global ----------
+/** Longueur maximale de la note de l'interrupteur global (comme l'API). */
+export const MCP_NOTE_MAX = 300
+/** Note de l'interrupteur global telle qu'envoyée : vide, elle est effacée. */
+export const mcpGlobalNote = (draft: string): string | null => draft.trim().slice(0, MCP_NOTE_MAX) || null
 
 // ---------- Connexions IA ----------
 /** Rubrique « Connexions IA » : absente (404 de l'API, ou ni « MCP disponible » ni connexion), « MCP disponible »
@@ -100,6 +119,65 @@ export function connectionApps(c: Pick<AiConnection, 'apps'>): { app: string; le
   return [...known, ...others].map(app => ({ app, level: c.apps[app] }))
 }
 
+/** Texte français et ses valeurs, prêts pour t(). */
+export type McpText = [string, Record<string, string | number>]
+/** t() du site ou de l'app, pour les fonctions qui mêlent textes traduits et valeurs de l'API montrées telles quelles. */
+export type Translate = (text: string, values?: Record<string, string | number>) => string
+
+const SUMMARY_TEXTS = { none: 'Aucune connexion', one: '1 connexion', many: '{n} connexions' } as const
+/** Ligne de la rubrique sur le sommaire des Réglages ; null quand la rubrique est absente. */
+export function aiConnectionsSummary(view: AiConnectionsView, count: number): McpText | null {
+  if (view === 'hidden') return null
+  if (view === 'paused') return [journalErrorText('mcp_global_off'), {}]
+  if (view === 'user_off') return [journalErrorText('mcp_off'), {}]
+  if (count === 0) return [SUMMARY_TEXTS.none, {}]
+  return count === 1 ? [SUMMARY_TEXTS.one, {}] : [SUMMARY_TEXTS.many, { n: count }]
+}
+
+const NO_NAME = 'Assistant sans nom'
+/** Nom de l'assistant, valeur de l'API montrée telle quelle ; seul le repli passe par `tr`. */
+export const connectionName = (c: Pick<AiConnection, 'client_name'>, tr: Translate): string => c.client_name?.trim() || tr(NO_NAME)
+
+const LOOPBACK = 'Une application de cet ordinateur ({host})'
+const LOOPBACK_RE = /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i
+/** Hôte de retour d'une connexion, montré tel quel ; la boucle locale est un programme de l'ordinateur de la personne
+ *  (Claude Code), dite par `tr`. */
+export function hostLabel(host: string, tr: Translate): string {
+  return LOOPBACK_RE.test(host) ? tr(LOOPBACK, { host }) : host
+}
+
+export const LEVEL_TEXT: Readonly<Record<McpLevel, string>> = { read: 'Lecture seule', write: 'Lecture et actions' }
+const isAppId = (a: string): a is AppId => Object.hasOwn(APPS, a)
+/** Apps confiées et leur niveau, dans l'ordre de connectionApps : nom de l'app (identifiant d'une app inconnue) et
+ *  niveau à traduire. */
+export function connectionAppLines(c: Pick<AiConnection, 'apps'>): { app: string; name: string; level: string }[] {
+  return connectionApps(c).map(({ app, level }) => ({ app, name: isAppId(app) ? APPS[app].name : app, level: LEVEL_TEXT[level] ?? level }))
+}
+
+export type JournalTone = 'ok' | 'danger' | 'warn' | 'muted'
+export const JOURNAL_STATUS: Readonly<Record<AiJournalEntry['status'], { text: string; tone: JournalTone }>> = {
+  ok: { text: 'Réussi', tone: 'ok' },
+  error: { text: 'Erreur', tone: 'danger' },
+  denied: { text: 'Refusé', tone: 'warn' },
+}
+/** Statut d'un appel du journal ; valeur inconnue : le texte reçu, en gris. */
+export const journalStatus = (s: string): { text: string; tone: JournalTone } =>
+  Object.hasOwn(JOURNAL_STATUS, s) ? JOURNAL_STATUS[s as AiJournalEntry['status']] : { text: s, tone: 'muted' }
+
+const DURATION_TEXTS = { ms: '{n} ms', s: '{n} s' } as const
+/** Durée d'un appel : millisecondes sous la seconde, sinon secondes à une décimale écrites dans la langue `loc`. */
+export function durationText(ms: number, loc: string): McpText {
+  const rounded = Math.round(ms)
+  if (rounded < 1000) return [DURATION_TEXTS.ms, { n: rounded }]
+  return [DURATION_TEXTS.s, { n: (ms / 1000).toLocaleString(loc, { minimumFractionDigits: 1, maximumFractionDigits: 1 }) }]
+}
+
+/** Pages du journal mises bout à bout, sans doublon si une ligne revient d'une page à l'autre. */
+export function appendJournal(current: AiJournalEntry[], page: AiJournalEntry[]): AiJournalEntry[] {
+  const seen = new Set(current.map(e => e.id))
+  return [...current, ...page.filter(e => !seen.has(e.id))]
+}
+
 export const mcpConnectorUrl = (origin: string): string => `${origin.replace(/\/+$/, '')}/mcp`
 export const claudeCodeCommand = (url: string): string => `claude mcp add --transport http cm ${url}`
 
@@ -115,4 +193,9 @@ const JOURNAL_ERROR_TEXT = new Map<string, string>([
 export const journalErrorText = (code: string): string => JOURNAL_ERROR_TEXT.get(code) ?? code
 
 /** Textes rendus par ce module, à traduire par le site et l'app. */
-export const MCP_ACCESS_TEXTS: readonly string[] = [...Object.values(MCP_SOURCE_TEXTS), ...JOURNAL_ERROR_TEXT.values()]
+export const MCP_ACCESS_TEXTS: readonly string[] = [
+  ...Object.values(MCP_SOURCE_TEXTS), ...JOURNAL_ERROR_TEXT.values(), ...Object.values(MCP_DEFAULT_LABEL),
+  ...Object.values(MCP_DEFAULT_CONFIRM).flatMap(c => [c.title, c.label]), MCP_DEFAULT_CONFIRM_MESSAGE,
+  ...Object.values(SUMMARY_TEXTS), NO_NAME, LOOPBACK, ...Object.values(LEVEL_TEXT),
+  ...Object.values(JOURNAL_STATUS).map(s => s.text), ...Object.values(DURATION_TEXTS),
+]

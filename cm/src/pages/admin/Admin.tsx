@@ -20,8 +20,7 @@ import { AdminGate, AdminHead, AdminTabs, Pill, SECTIONS, SectionIcon, errorText
 import { STORY_STATUSES, STORY_STATUS_LABEL, STORY_STATUS_TONE } from './stories-meta'
 import { ACCES_META, AUDIT_TIKTOK, compteEtats } from '../../core/fonctionnalites.ts'
 import { APPS } from '../../core/apps.ts'
-import type { McpGlobal } from '../../core/mcp-access.ts'
-import { MCP_NOTE_MAX, mcpGlobalNote } from './users-logic'
+import { MCP_NOTE_MAX, mcpGlobalNote, type McpGlobal } from '../../core/mcp-access.ts'
 import '../settings/notifications.css'
 
 /** Sous-onglets d'une rubrique (pas des éditeurs) : les onglets des rubriques restent au-dessus. */

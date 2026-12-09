@@ -8,12 +8,12 @@
 import { useRouter } from 'expo-router'
 import { useCallback, useEffect, useState } from 'react'
 import { RefreshControl, View } from 'react-native'
-import { aiConnectionsView, type AiConnection, type AiConnections, type AiJournalEntry } from '../../core/mcp-access.ts'
+import { aiConnectionsView, appendJournal, connectionName, type AiConnection, type AiConnections, type AiJournalEntry } from '../../core/mcp-access.ts'
 import { getAiConnections, getAiJournal, revokeAiConnection, revokeAllAiConnections } from '../../lib/api-ai-connections'
-import { API_URL } from '../../lib/http'
+import { API_URL, ApiError } from '../../lib/http'
 import { t } from '../../lib/i18n'
 import { ConnectionsCard, ConnectorCard, JournalRow } from '../../features/ai-connections/parts'
-import { appendJournal, revokedText } from '../../features/ai-connections/logic'
+import { revokedText } from '../../features/ai-connections/logic'
 import { Button, Label, Msg, SCREEN_MAX_WIDTH, Skeleton, Txt } from '../../ui/kit'
 import { CellDivider, List } from '../../ui/list'
 import { space, useTheme } from '../../ui/theme'
@@ -60,11 +60,12 @@ export default function AiConnectionsSettings() {
     fn().then(text => setMsg({ kind: 'ok', text })).catch(e => setMsg({ kind: 'err', text: errorText(e) }))
   }
   const revoke = (conn: AiConnection) => showDialog(
-    t('Révoquer « {nom} » ?', { nom: conn.client_name || t('Assistant sans nom') }),
+    t('Révoquer « {nom} » ?', { nom: connectionName(conn, t) }),
     t('Cet assistant ne pourra plus agir sur votre compte. Pour le relier de nouveau, il faudra refaire l’autorisation.'), [
       { text: t('Annuler'), style: 'cancel' },
       { text: t('Révoquer'), style: 'destructive', onPress: () => run(async () => {
-        await revokeAiConnection(conn.id)
+        // Déjà révoquée ailleurs : le but est atteint, la liste relue la retire.
+        try { await revokeAiConnection(conn.id) } catch (e) { if (!(e instanceof ApiError && e.status === 404)) throw e }
         await loadConnections()
         return t(...revokedText(1))
       }) },

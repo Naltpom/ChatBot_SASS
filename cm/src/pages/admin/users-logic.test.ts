@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import type { AdminFeature, AdminUser } from '../../api/admin'
 import {
   accessKeyOf, appsOf, backOf, choiceOf, enabledOf, featureDescription, featureLabel, globalChoiceOf, globalDraft,
-  mcpDefaultConfirm, mcpGlobalNote, mcpNoteValue, mcpPickValue, memberActions, monthlyRows, parseLimit, parseQuotasQuery, parseUsersQuery, quotaSourceText, quotaText,
+  mcpNoteValue, mcpPickValue, memberActions, monthlyRows, parseLimit, parseQuotasQuery, parseUsersQuery, quotaSourceText, quotaText,
   quotaTone, quotasQueryString, roleOf, rulesDiff, sourceText, statusOf, usersQueryString,
 } from './users-logic.ts'
 import type { McpFeatureState } from '../../core/mcp-access.ts'
@@ -162,17 +162,4 @@ test('note de l’exception MCP', () => {
   assert.equal(mcpNoteValue(s, '  '), null)
   assert.equal(mcpNoteValue(mcp(), 'note'), undefined)
   assert.equal(mcpNoteValue(mcp({ on: false, override: false }), 'note'), undefined)
-})
-
-test('MCP par défaut : confirmation pour tous seulement', () => {
-  assert.equal(mcpDefaultConfirm('app'), null)
-  assert.equal(mcpDefaultConfirm('on')?.danger, false)
-  assert.equal(mcpDefaultConfirm('off')?.danger, true)
-  assert.match(mcpDefaultConfirm('off')?.message ?? '', /\{name\}/)
-})
-
-test('note de l’interrupteur global : vide effacée, 300 caractères au plus', () => {
-  assert.equal(mcpGlobalNote('  '), null)
-  assert.equal(mcpGlobalNote(' incident '), 'incident')
-  assert.equal(mcpGlobalNote('x'.repeat(400))?.length, 300)
 })

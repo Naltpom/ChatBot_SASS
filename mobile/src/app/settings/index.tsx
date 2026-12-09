@@ -13,8 +13,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Pressable, View } from 'react-native'
 import { getAiPublic } from '../../lib/api'
 import { getAiConnections } from '../../lib/api-ai-connections'
-import { aiConnectionsView } from '../../core/mcp-access.ts'
-import { settingsSummary, type Text } from '../../features/ai-connections/logic'
+import { aiConnectionsSummary, aiConnectionsView, type McpText } from '../../core/mcp-access.ts'
 import { getPush, pushOn, pushUnsupported } from '../../lib/push'
 import { useSession } from '../../lib/session'
 import { settingsTarget } from '../../lib/settings-route'
@@ -48,9 +47,9 @@ export default function SettingsHome() {
   // Rubrique seulement si l'assistant est proposé (sans appeler son API privée, qui répond 404 sinon).
   useEffect(() => { getAiPublic().then(r => setAi(!!r.enabled)).catch(() => setAi(false)) }, [])
   // Relu au retour : une révocation faite dans la rubrique peut la faire disparaître.
-  const [mcp, setMcp] = useState<Text | null>(null)
+  const [mcp, setMcp] = useState<McpText | null>(null)
   useFocusEffect(useCallback(() => {
-    getAiConnections().then(r => setMcp(settingsSummary(aiConnectionsView(r), r?.connections.length ?? 0))).catch(() => setMcp(null))
+    getAiConnections().then(r => setMcp(aiConnectionsSummary(aiConnectionsView(r), r?.connections.length ?? 0))).catch(() => setMcp(null))
   }, []))
 
   // Mon Drive (même que l'écran Stockage) : une personne n'en a qu'un ensemble.

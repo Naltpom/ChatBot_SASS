@@ -17,11 +17,11 @@ import { fmtAgo, fmtDateTime } from '../../format'
 import { getLang, t } from '../../i18n'
 import BetaAdmin from '../BetaAdmin'
 import { isPlatformFeatureKey } from '../../core/networks.ts'
-import { mcpDefaultChoice, mcpDefaultValue, type McpDefaultChoice } from '../../core/mcp-access.ts'
+import { MCP_DEFAULT_LABEL, mcpDefaultChoice, mcpDefaultConfirm, mcpDefaultValue, type McpDefaultChoice } from '../../core/mcp-access.ts'
 import { AdminHead, Pill, errorText, useAdmin } from './shared'
 import {
   APPS, APP_CHIP, APP_LABEL, APP_SHORT, ROLE_LABEL, STATUS_LABEL, STATUS_TONE, appsOf, enabledOf, featureDescription,
-  featureLabel, globalChoiceOf, mcpDefaultConfirm, parseUsersQuery, roleOf, statusOf, usersQueryString, type GlobalChoice,
+  featureLabel, globalChoiceOf, parseUsersQuery, roleOf, statusOf, usersQueryString, type GlobalChoice,
 } from './users-logic'
 
 type Tab = 'people' | 'waitlist' | 'quotas'
@@ -157,7 +157,7 @@ function People() {
 
 /** « MCP par défaut » de chaque clé (null ou absente : suit l'app) ; `defaults` null : serveur sans canal mcp. */
 type McpDefaults = Record<string, boolean | null>
-const MCP_DEFAULT_OPTIONS: [McpDefaultChoice, string][] = [['app', 'Suit l’app'], ['on', 'Ouvert pour tous'], ['off', 'Fermé pour tous']]
+const MCP_DEFAULT_CHOICES: McpDefaultChoice[] = ['app', 'on', 'off']
 
 /** Réglage global de chaque fonctionnalité ; les briques de Chain se règlent dans leur rubrique. `networks` : la carte
  *  des réseaux (un réseau désactivé pour tous n'est plus proposé à la connexion, ses comptes connectés ne publient plus). */
@@ -186,7 +186,8 @@ function Features({ features, mcp, onChange, onReload, networks = false }: {
     if (!mcp.defaults || c === mcpDefaultChoice(mcp.defaults[f.key])) return
     const ask = mcpDefaultConfirm(c)
     if (ask && !await confirmDialog({
-      message: t(ask.message, { name: featureLabel(f, getLang()) }), confirmLabel: t(ask.label), cancelLabel: t('Annuler'), danger: ask.danger,
+      title: t(ask.title), message: t(ask.message, { name: featureLabel(f, getLang()) }), confirmLabel: t(ask.label),
+      cancelLabel: t('Annuler'), danger: ask.danger,
     })) return
     setBusy(f.key); setErr('')
     try { mcp.onChange(f.key, (await run(() => setFeatureMcpDefault(f.key, mcpDefaultValue(c)))).default) }
@@ -237,7 +238,7 @@ function FeatureRow({ f, mcp, onPick, onMcp }: {
           <span className="row" style={{ gap: 8 }}>
             <span className="tiny muted">{t('MCP par défaut')}</span>
             <Seg label={t('MCP par défaut de « {name} »', { name })} value={mcpDefaultChoice(mcp)} onChange={onMcp}
-                 options={MCP_DEFAULT_OPTIONS.map(([v, l]) => [v, t(l)])} />
+                 options={MCP_DEFAULT_CHOICES.map(v => [v, t(MCP_DEFAULT_LABEL[v])])} />
           </span>
         )}
       </div>

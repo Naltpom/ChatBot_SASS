@@ -10,9 +10,9 @@ import { useStepUp } from '../../components/StepUp'
 import { Icon, type IconName } from '../../components/ui'
 import { t } from '../../i18n'
 import { APPS } from '../../core/apps.ts'
-import { mcpChoiceOf, mcpLocked, mcpSourceText, type McpFeatureState } from '../../core/mcp-access.ts'
+import { MCP_NOTE_MAX, mcpChoiceOf, mcpLocked, mcpSourceText, type McpFeatureState } from '../../core/mcp-access.ts'
 import type { OverrideChoice } from '../../core/network-admin.ts'
-import { MCP_NOTE_MAX, mcpNoteValue, mcpPickValue } from './users-logic'
+import { mcpNoteValue, mcpPickValue } from './users-logic'
 import '../../admin.css'
 
 type Run = <T>(fn: () => Promise<T>) => Promise<T>

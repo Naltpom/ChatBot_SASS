@@ -2,12 +2,15 @@
 import * as Clipboard from 'expo-clipboard'
 import { useEffect, useState } from 'react'
 import { View } from 'react-native'
-import { claudeCodeCommand, journalErrorText, mcpConnectorUrl, type AiConnection, type AiJournalEntry } from '../../core/mcp-access.ts'
+import {
+  claudeCodeCommand, connectionAppLines, connectionName, hostLabel, journalErrorText, journalStatus, mcpConnectorUrl,
+  type AiConnection, type AiJournalEntry,
+} from '../../core/mcp-access.ts'
 import { fmtAgo, fmtDateTime } from '../../lib/format'
 import { locale, t } from '../../lib/i18n'
 import { Button, Card, Divider, Label, Row, Skeleton, Txt } from '../../ui/kit'
 import { radius, space, useTheme } from '../../ui/theme'
-import { canRevokeAll, connectionAppsText, JOURNAL_STATUS, journalDetails } from './logic'
+import { canRevokeAll, journalDetails } from './logic'
 
 const COPIED_MS = 1800
 
@@ -57,10 +60,10 @@ function ConnectionRow({ conn, onRevoke }: { conn: AiConnection; onRevoke: () =>
   return (
     <Row gap={space.md} style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
       <View style={{ flex: 1, gap: 4 }}>
-        <Txt bold numberOfLines={1}>{conn.client_name || t('Assistant sans nom')}</Txt>
-        {conn.redirect_host ? <Txt size={12} muted numberOfLines={1}>{conn.redirect_host}</Txt> : null}
+        <Txt bold numberOfLines={1}>{connectionName(conn, t)}</Txt>
+        {conn.redirect_host ? <Txt size={12} muted numberOfLines={1}>{hostLabel(conn.redirect_host, t)}</Txt> : null}
         <Row gap={6} wrap>
-          {connectionAppsText(conn).map(a => <Badge key={a.app} label={t('{app} : {niveau}', { app: a.app, niveau: t(a.level) })} />)}
+          {connectionAppLines(conn).map(a => <Badge key={a.app} label={t('{app} : {niveau}', { app: a.name, niveau: t(a.level) })} />)}
         </Row>
         <Txt size={12} muted>{created ? t('{creee} · {usage}', { creee: created, usage: used }) : used}</Txt>
       </View>
@@ -90,8 +93,8 @@ export function ConnectionsCard({ connections, onRevoke, onRevokeAll }:
 
 export function JournalRow({ entry }: { entry: AiJournalEntry }) {
   const { c } = useTheme()
-  const status = JOURNAL_STATUS[entry.status] ?? JOURNAL_STATUS.error
-  const color = { ok: c.ok, danger: c.danger, warn: c.warn }[status.tone]
+  const status = journalStatus(entry.status)
+  const color = { ok: c.ok, danger: c.danger, warn: c.warn, muted: c.muted }[status.tone]
   const details = journalDetails(entry, t, locale())
   return (
     <View style={{ gap: 2, paddingVertical: space.sm }}>

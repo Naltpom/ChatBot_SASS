@@ -7,17 +7,16 @@ import { getAiConnections, getAiJournal, revokeAiConnection, revokeAllAiConnecti
 import { ApiError } from '../../api'
 import { confirmDialog } from '../../components/confirm'
 import { Icon, Msg, Skeleton } from '../../components/ui'
-import { aiConnectionsView, type AiConnection, type AiConnections, type AiJournalEntry } from '../../core/mcp-access.ts'
-import { fmtAgo, fmtDayTime } from '../../format'
-import { t } from '../../i18n'
 import {
-  appendJournal, appLines, connectionName, connectorTexts, durationLabel, hostLabel, JOURNAL_PAGE, journalError,
-  journalStatus, withoutConnection, type Text,
-} from './ai-connections-logic'
+  aiConnectionsView, appendJournal, connectionAppLines, connectionName, durationText, hostLabel, journalStatus,
+  type AiConnection, type AiConnections, type AiJournalEntry,
+} from '../../core/mcp-access.ts'
+import { fmtAgo, fmtDayTime } from '../../format'
+import { locale, t } from '../../i18n'
+import { connectorTexts, JOURNAL_PAGE, journalError, withoutConnection } from './ai-connections-logic'
 import { SetHead } from './shared'
 
 type Note = { kind: 'ok' | 'err'; text: string } | null
-const tx = (x: Text) => t(x[0], x[1])
 const COPIED_MS = 1500
 
 function CopyLine({ label, value }: { label: string; value: string }) {
@@ -52,7 +51,7 @@ function Connector() {
 }
 
 function ConnectionRow({ c, busy, onRevoke }: { c: AiConnection; busy: boolean; onRevoke: (c: AiConnection) => void }) {
-  const host = hostLabel(c.redirect_host)
+  const host = c.redirect_host ? hostLabel(c.redirect_host, t) : null
   const dates = [
     c.created_at && t('Créée le {date}', { date: fmtDayTime(c.created_at) }),
     c.last_used_at ? t('dernier usage {ago}', { ago: fmtAgo(c.last_used_at) }) : t('jamais utilisée'),
@@ -60,10 +59,10 @@ function ConnectionRow({ c, busy, onRevoke }: { c: AiConnection; busy: boolean; 
   return (
     <li>
       <span className="grow col" style={{ gap: 2, minWidth: 0 }}>
-        <span className="strong ellipsis">{tx(connectionName(c))}</span>
-        {host && <span className="tiny muted ellipsis">{tx(host)}</span>}
+        <span className="strong ellipsis">{connectionName(c, t)}</span>
+        {host && <span className="tiny muted ellipsis">{host}</span>}
         <span className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
-          {appLines(c).map(a => <span key={a.app} className="chip chip-sm">{t('{app} : {level}', { app: a.name, level: t(a.level) })}</span>)}
+          {connectionAppLines(c).map(a => <span key={a.app} className="chip chip-sm">{t('{app} : {level}', { app: a.name, level: t(a.level) })}</span>)}
         </span>
         <span className="tiny muted">{dates}</span>
       </span>
@@ -75,13 +74,13 @@ function ConnectionRow({ c, busy, onRevoke }: { c: AiConnection; busy: boolean; 
 function JournalRow({ e }: { e: AiJournalEntry }) {
   const st = journalStatus(e.status)
   const err = journalError(e)
-  const dur = durationLabel(e.duration_ms)
-  const meta = [e.at && fmtDayTime(e.at), e.client, e.object && t('objet {object}', { object: e.object }), dur && tx(dur)]
+  const dur = e.duration_ms != null ? t(...durationText(e.duration_ms, locale())) : null
+  const meta = [e.at && fmtDayTime(e.at), e.client, e.object && t('objet {object}', { object: e.object }), dur]
   return (
     <li>
       <span className="grow col" style={{ gap: 2, minWidth: 0 }}>
         <span className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
-          <span className={`chip chip-sm status-${st.tone}`}>{t(st.label)}</span>
+          <span className={`chip chip-sm status-${st.tone}`}>{t(st.text)}</span>
           <code className="ellipsis">{e.tool}</code>
         </span>
         <span className="tiny muted">{meta.filter(Boolean).join(' · ')}</span>
@@ -136,7 +135,7 @@ export default function AiConnectionsSettings() {
     try { setNote({ kind: 'ok', text: await fn() }) } catch (e) { setNote({ kind: 'err', text: (e as Error).message }) } finally { setBusy(false) }
   }
   const revoke = async (c: AiConnection) => {
-    const name = tx(connectionName(c))
+    const name = connectionName(c, t)
     if (!await confirmDialog({ message: t('Révoquer « {name} » ? Cet assistant perdra l’accès à Chapote CM ; il faudra l’autoriser de nouveau pour le reconnecter.', { name }), confirmLabel: t('Révoquer'), danger: true })) return
     run(async () => {
       try { await revokeAiConnection(c.id) } catch (e) { if (!(e instanceof ApiError && e.status === 404)) throw e }

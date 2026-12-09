@@ -1,9 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import {
-  MCP_NOTE_MAX, mcpAccessStateText, mcpDefaultNeedsConfirm, mcpGlobalNote, mcpGlobalStateText, mcpNoteChanged,
-} from './mcp-logic.ts'
-import { adminFeaturePath, adminUserFeaturePath, mcpDefaultChoice, mcpDefaultValue } from '../../core/mcp-access.ts'
+import { mcpAccessStateText, mcpGlobalStateText, mcpNoteChanged } from './mcp-logic.ts'
+import { adminFeaturePath, adminUserFeaturePath } from '../../core/mcp-access.ts'
 
 test('interrupteur global : jamais réglé = coupé, sinon état et date', () => {
   assert.deepEqual(mcpGlobalStateText({ enabled: false, updated_at: null }), { text: 'Jamais allumé : coupé', date: null })
@@ -18,20 +16,11 @@ test('« MCP disponible » : jamais réglé, allumé ou éteint avec la date', (
   assert.deepEqual(mcpAccessStateText({ enabled: false, updated_at: 'x' }), { text: 'Éteint le {date}', date: 'x' })
 })
 
-test('note de l’interrupteur global : vide = effacée, espaces autour ignorés', () => {
-  assert.equal(MCP_NOTE_MAX, 300)
-  assert.equal(mcpGlobalNote('   '), null)
-  assert.equal(mcpGlobalNote(' maintenance '), 'maintenance')
+test('note de l’interrupteur global modifiée : espaces autour ignorés, coupée comme à l’envoi', () => {
   assert.equal(mcpNoteChanged({ note: null }, '  '), false)
   assert.equal(mcpNoteChanged({ note: 'a' }, ' a '), false)
   assert.equal(mcpNoteChanged({ note: 'a' }, ''), true)
-})
-
-test('« MCP par défaut » : confirmation pour ouvert ou fermé pour tous seulement', () => {
-  assert.equal(mcpDefaultNeedsConfirm('app'), false)
-  assert.equal(mcpDefaultNeedsConfirm('on'), true)
-  assert.equal(mcpDefaultNeedsConfirm('off'), true)
-  assert.equal(mcpDefaultValue(mcpDefaultChoice(null)), null)
+  assert.equal(mcpNoteChanged({ note: 'x'.repeat(300) }, 'x'.repeat(400)), false)
 })
 
 test('un réglage MCP vise le canal mcp, jamais celui de l’app', () => {

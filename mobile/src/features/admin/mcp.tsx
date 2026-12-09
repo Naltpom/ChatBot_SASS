@@ -8,11 +8,12 @@ import { locale, t } from '../../lib/i18n'
 import { Button, Card, Field, Msg, Seg, Skeleton, Txt } from '../../ui/kit'
 import { showDialog } from '../../ui/dialog'
 import { space, useTheme } from '../../ui/theme'
-import { mcpChoiceOf, mcpDefaultChoice, mcpDefaultValue, mcpLocked, mcpSourceText, type McpDefaultChoice, type McpFeatureState } from '../../core/mcp-access.ts'
-import { overrideValue, type OverrideChoice } from '../../core/network-admin.ts'
 import {
-  MCP_DEFAULT_LABEL, MCP_NOTE_MAX, mcpAccessStateText, mcpDefaultNeedsConfirm, mcpGlobalNote, mcpGlobalStateText, mcpNoteChanged,
-} from './mcp-logic'
+  MCP_DEFAULT_LABEL, MCP_NOTE_MAX, mcpChoiceOf, mcpDefaultChoice, mcpDefaultConfirm, mcpDefaultValue, mcpGlobalNote, mcpLocked,
+  mcpSourceText, type McpDefaultChoice, type McpFeatureState,
+} from '../../core/mcp-access.ts'
+import { overrideValue, type OverrideChoice } from '../../core/network-admin.ts'
+import { mcpAccessStateText, mcpGlobalStateText, mcpNoteChanged } from './mcp-logic'
 import { CompactChoice, SwitchRow, dayTime, hairline, useAdminData, type CompactOption } from './ui'
 import { adminCall, adminError } from './stepup'
 
@@ -22,15 +23,16 @@ const dated = (s: { text: string; date: string | null }) => t(s.text, s.date ? {
 export function UserMcpSwitch({ p, onChanged }: { p: AdminProfile; onChanged: (next: AdminProfile) => void }) {
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
-  const enabled = !!p.mcp?.enabled
   const change = async (v: boolean) => {
     setBusy(true); setErr('')
     try { onChanged(await adminCall(() => setUserMcp(p.id, v))) }
     catch (e) { setErr(adminError(e)) } finally { setBusy(false) }
   }
+  // Serveur sans canal mcp : rien à régler.
+  if (!p.mcp) return null
   return (
     <Card style={{ padding: space.md, gap: space.sm }}>
-      <SwitchRow label={t('MCP disponible')} value={enabled} onChange={change} disabled={busy}
+      <SwitchRow label={t('MCP disponible')} value={p.mcp.enabled} onChange={change} disabled={busy}
         hint={`${dated(mcpAccessStateText(p.mcp))} · ${t('Allumé, chaque réglage montre aussi son réglage MCP, jamais plus ouvert que l’app.')}`} />
       {err ? <Msg kind="err">{err}</Msg> : null}
     </Card>
@@ -72,11 +74,12 @@ export function McpDefaultSetting({ f, value, onSaved, onError }: {
       try { onSaved(f.key, (await adminCall(() => setFeatureDefault(f.key, mcpDefaultValue(c), 'mcp'))).default) }
       catch (e) { onError(adminError(e)) }
     }
-    if (!mcpDefaultNeedsConfirm(c)) { apply(); return }
-    showDialog(c === 'on' ? t('Ouvrir le MCP pour tout le monde ?') : t('Fermer le MCP pour tout le monde ?'),
-      t('« {label} » : ce réglage MCP vaut pour toutes les personnes sans exception MCP ; il n’ouvre jamais ce que l’app ferme.', { label: f.label }), [
-        { text: t('Annuler'), style: 'cancel' }, { text: t('Confirmer'), onPress: () => { apply() } },
-      ])
+    const ask = mcpDefaultConfirm(c)
+    if (!ask) { apply(); return }
+    showDialog(t(ask.title), t(ask.message, { name: f.label }), [
+      { text: t('Annuler'), style: 'cancel' },
+      { text: t(ask.label), style: ask.danger ? 'destructive' : 'default', onPress: () => { apply() } },
+    ])
   }
   return (
     <View style={{ gap: 4 }}>
@@ -116,7 +119,7 @@ export function McpGlobalCard() {
         <>
           <SwitchRow label={t('MCP ouvert')} hint={dated(mcpGlobalStateText(g))} value={g.enabled} onChange={toggle} disabled={busy} />
           <Field label={t('Note')} value={note} placeholder={t('Pourquoi (facultatif)')} maxLength={MCP_NOTE_MAX} multiline
-            hint={t('{n} / {max} caractères.', { n: note.length, max: MCP_NOTE_MAX })} onChangeText={v => { setErr(''); setDraft(v) }} />
+            hint={t('{n} / {max} caractères.', { n: note.length, max: MCP_NOTE_MAX })} onChangeText={v => { setErr(''); setDraft(v.slice(0, MCP_NOTE_MAX)) }} />
           {err ? <Msg kind="err">{err}</Msg> : null}
           <Button icon="check" title={t('Enregistrer la note')} onPress={() => save(g.enabled)} disabled={busy || !mcpNoteChanged(g, note)} />
         </>
