@@ -19,7 +19,7 @@
 
 ## Autre produit de Chapote
 
-- [Chapote CM](https://cm.chapote.fr/): outil gratuit de community management pour planifier et publier des vidéos courtes sur TikTok, YouTube Shorts et Instagram Reels, sur plusieurs comptes, avec planning, statistiques et bibliothèque Google Drive. Détails : https://cm.chapote.fr/llms.txt
+- [Chapote CM](https://cm.chapote.fr/): outil gratuit de community management pour planifier et publier des vidéos courtes sur TikTok, YouTube Shorts et Instagram Reels, sur plusieurs comptes, avec planning, statistiques et stockage des vidéos inclus (hébergé en France). Détails : https://cm.chapote.fr/llms.txt
 
 ## Légal
 

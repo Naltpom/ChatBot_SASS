@@ -220,7 +220,7 @@ export default function AccountSheet() {
       {manage && gone ? (
         <View style={{ gap: space.sm, marginTop: space.md, paddingTop: space.lg, borderTopWidth: StyleSheet.hairlineWidth, borderColor: c.border }}>
           <Button kind="danger" icon="trash" title={t('Supprimer les données…')} onPress={() => setErasing(true)} />
-          <Txt small muted>{t('Publications, chiffres et réglages de ce compte dans Chapote. Votre Google Drive n’est pas touché, sauf si vous le demandez.')}</Txt>
+          <Txt small muted>{t('Publications, fichiers, chiffres et réglages de ce compte dans Chapote. Un Google Drive relié n’est pas touché, sauf si vous le demandez.')}</Txt>
         </View>
       ) : manage ? (
         <View style={{ gap: space.sm, marginTop: space.md, paddingTop: space.lg, borderTopWidth: StyleSheet.hairlineWidth, borderColor: c.border }}>

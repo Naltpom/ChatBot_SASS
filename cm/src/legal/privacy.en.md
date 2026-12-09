@@ -2,9 +2,9 @@
 
 *This is a translation; the French version prevails.*
 
-Last updated: December 7, 2026.
+Last updated: December 9, 2026.
 
-Chapote CM ([cm.chapote.fr](https://cm.chapote.fr)) is Chapote's social media management tool: scheduling and publishing your videos (and, on Threads and Facebook Pages, your images and text posts) on TikTok, YouTube, Instagram, Threads and Facebook, tracking their statistics and comments, and archiving your content in your own Google Drive. It shares the account and infrastructure of [chapote.fr](https://chapote.fr). This policy describes the data processed by Chapote CM, in accordance with the **GDPR** (Regulation (EU) 2016/679) and the French Data Protection Act (loi Informatique et Libertés).
+Chapote CM ([cm.chapote.fr](https://cm.chapote.fr)) is Chapote's social media management tool: scheduling and publishing your videos (and, on Threads and Facebook Pages, your images and text posts) on TikTok, YouTube, Instagram, Threads and Facebook, tracking their statistics and comments. Post files are stored by Chapote; accounts that have already linked a Google Drive can keep archiving their content there. It shares the account and infrastructure of [chapote.fr](https://chapote.fr). This policy describes the data processed by Chapote CM, in accordance with the **GDPR** (Regulation (EU) 2016/679) and the French Data Protection Act (loi Informatique et Libertés).
 
 ## 1. Data controller
 
@@ -16,16 +16,17 @@ Chapote CM ([cm.chapote.fr](https://cm.chapote.fr)) is Chapote's social media ma
 
 - **Account**: name, email address, password (stored hashed), space and team, members' roles.
 - **Connected social media accounts** (TikTok, YouTube, Instagram, Threads, Facebook Pages): identifier, name, username, picture; for a Facebook Page, its name, category, the person's role on the Page and the (app-scoped) identifier of the person who connected it; **OAuth tokens** issued by each platform (Page token for Facebook).
-- **Google Drive connection** (required to publish): email address of the connected Google account, OAuth refresh **token**, identifiers of the folders and files created by Chapote CM.
-- **Published content**: videos, covers, titles, captions, hashtags, publishing settings, scheduled dates, links and identifiers of posts returned by the platforms, history.
+- **Google Drive connection** (optional, only for accounts that have already linked one): email address of the connected Google account, OAuth refresh **token**, identifiers of the folders and files created by Chapote CM.
+- **Published content**: videos, images, audio, covers, titles, captions, hashtags, publishing settings, scheduled dates, links and identifiers of posts returned by the platforms, history.
 - **Statistics and comments** on the posts of the connected accounts, where the platform allows it.
+- **Storage activity log**: for each file uploaded or deleted, its size, its type (video, image, audio, other), its origin (post, library, draft…), the time, the space concerned and the person who triggered it (section 7).
 - **Technical data**: connection and error logs (without any token or password); when the account is created, the fraud prevention record (section 3) and bot verification data (section 5).
 
 ## 3. Purposes and legal basis
 
-This data is used **solely** to provide the service requested by the user: signing in, linking their accounts, scheduling and publishing their content, displaying its tracking (status, statistics, comments) and archiving their content in their Drive.
+This data is used **solely** to provide the service requested by the user: signing in, linking their accounts, scheduling and publishing their content, displaying its tracking (status, statistics, comments), storing the files of their posts and, if they have linked a Google Drive, archiving their content there.
 
-Legal basis: **performance of the contract** (Article 6(1)(b) GDPR) entered into with the user, and the authorization the user gives each platform (TikTok, Google, Meta) themselves when connecting. Technical logs, sign-up fraud prevention (below) and bot verification (section 5) are based on **legitimate interest** (security of the service, Article 6(1)(f)).
+Legal basis: **performance of the contract** (Article 6(1)(b) GDPR) entered into with the user, and the authorization the user gives each platform (TikTok, Google, Meta) themselves when connecting. Technical logs, sign-up fraud prevention (below) and bot verification (section 5) are based on **legitimate interest** (security of the service, Article 6(1)(f)). The storage activity log is also based on **legitimate interest**: sizing the storage, applying quotas and preparing possible billing.
 
 ### Sign-up fraud prevention
 
@@ -41,11 +42,11 @@ To spot fake accounts and automated sign-ups, a record is made **once per accoun
 
 ## 4. Google Drive
 
-The Google Drive connection is **required to publish**: videos are stored in the Drive of the owner of the accounts, not with us. It uses only the `https://www.googleapis.com/auth/drive.file` scope.
+The Google Drive connection is **optional** and reserved for accounts that have already linked one: a new account can no longer link one, and does not need one to publish, because post files are stored by Chapote (sections 6 and 7). It uses only the `https://www.googleapis.com/auth/drive.file` scope.
 
 - **Limited access**: Chapote CM accesses **only the files and folders it has created itself or that you have opened with it**. It does not see the rest of your Drive.
 - **Use**: **archiving your own content in your own Drive**. Chapote CM creates the "cm.chapote.fr" folder at the root of your Drive and stores in it, for each post, the video, the caption, the cover and an `infos.json` file (title, date, status and links of the post). These files may be read again by Chapote CM to retry a post that failed.
-- **Library (optional)**: if you yourself share a Google Drive folder with Chapote's address, Chapote accesses that folder, and only that folder, with the permission you give it (read or edit), in order to offer you its videos to publish. Remove this sharing in Google Drive to stop.
+- **Library (optional, same accounts)**: if you yourself share a Google Drive folder with Chapote's address, Chapote accesses that folder, and only that folder, with the permission you give it (read or edit), in order to offer you its videos to publish. Remove this sharing in Google Drive to stop.
 - **No resale, no sharing with third parties**, no use for advertising or profiling, and **no use to train artificial intelligence models**.
 - No person accesses this data, except with your express consent, for security purposes (investigating abuse) or to comply with the law.
 
@@ -53,22 +54,26 @@ cm.chapote.fr's use and transfer to any other app of information received from G
 
 ## 5. Recipients
 
-Data is transmitted only to the platforms required for what the user requests: **TikTok**, **Google / YouTube** and **Meta (Instagram, Threads, Facebook)** for posts, and **Google Drive** for archiving. No data is sold or rented.
+Data is transmitted only to the platforms required for what the user requests: **TikTok**, **Google / YouTube** and **Meta (Instagram, Threads, Facebook)** for posts, and **Google Drive** for archiving if you have linked one. For Instagram, Threads and Facebook to fetch the file of a post, Chapote sends them a temporary access link, valid for 2 hours. No data is sold or rented.
+
+**Hosting and storage processor**: **OVHcloud** (OVH SAS, 2 rue Kellermann, 59100 Roubaix, France) hosts the Chapote CM servers in France and stores, in its **Object Storage** service (Gravelines region, France), post files and backup copies of the database. This data stays in the European Union.
 
 **Bot verification**: the sign-up page of the cm.chapote.fr website (email sign-up; with Google or Apple, the result is attached if it is already ready), account creation in the mobile app and the "Give feedback" form without an account are protected by **Cloudflare Turnstile**, a service of **Cloudflare, Inc.** (United States). Your browser sends Cloudflare your **IP address** and **technical characteristics of your browser and device** (headers, connection fingerprint); our servers send it the verification token with your IP address to obtain the result. Purpose: preventing automated sign-ups and submissions; legal basis: **legitimate interest** (security of the service, Article 6(1)(f)). No advertising cookies, no profiling. Cloudflare acts as a processor for this verification, and as a controller to improve its bot detection ([Turnstile Privacy Addendum](https://www.cloudflare.com/turnstile-privacy-policy/)). The transfer to the United States is covered by Cloudflare's certification under the **EU-U.S. Data Privacy Framework** and, failing that, by the European Commission's standard contractual clauses. In the mobile app, the verification runs in a cm.chapote.fr web page embedded in the app.
 
 ## 6. Hosting and data protection
 
 - **Hosting**: **OVH SAS** (2 rue Kellermann, 59100 Roubaix, France), servers located **in France**.
+- **File storage**: post files (videos, images, audio, covers) are stored by Chapote in a private space of **OVH Object Storage**, **Gravelines (France)** region.
+- **Backups**: a copy of the database is made every night in another private space of OVH Object Storage (Gravelines, France), off the server; tokens remain encrypted in it.
 
 These measures protect all your data, including data obtained through Google APIs (Google Drive OAuth token, email address of the connected Google account, identifiers of the Drive folders and files created by Chapote CM):
 
-- **Encryption in transit**: the website and the mobile app communicate with our servers only over HTTPS (TLS); the browser is required to always use HTTPS (HSTS) and the session cookie is sent only over HTTPS. Our servers call the Google, TikTok and Meta APIs only over HTTPS.
+- **Encryption in transit**: the website and the mobile app communicate with our servers only over HTTPS (TLS); the browser is required to always use HTTPS (HSTS) and the session cookie is sent only over HTTPS. Our servers call the Google, TikTok and Meta APIs, and OVH Object Storage, only over HTTPS.
 - **Encryption at rest**: OAuth tokens (Google Drive, TikTok, YouTube, Instagram, Threads, Facebook) are encrypted in the database (authenticated symmetric encryption). The encryption key is kept outside the database and outside the code. Tokens are never displayed, never transmitted to the browser or the mobile app, and never written to logs.
 - **Passwords**: stored only in hashed and salted form (bcrypt), never in plain text.
 - **Access control**: every request is checked by the server. A user can access only their own accounts and the account groups shared with them, according to the role given (Admin, Can post, Read-only).
-- **Isolation**: uploaded videos and covers are stored in a private folder on the server, never published on the Internet. They are read only by authorized users, or by the platform publishing the video, through a signed link valid for 2 hours. The database is not exposed to the Internet: only the application accesses it.
-- **Logs**: tokens, passwords and the content of your files are never written to logs. The access logs of the application and its web servers do not record any URL parameters (OAuth authorization codes, signed links). The only exception: if the application is temporarily unreachable (for example during an update), the web server's error log may record the full URL of a request. These logs are kept for no more than 14 days, and an OAuth authorization code can be used only once and expires quickly.
+- **Isolation**: uploaded files are stored in a private storage space, never published on the Internet. They are read only by authorized users, or by the publishing platform, through a temporary link valid for 2 hours. The database is not exposed to the Internet: only the application accesses it.
+- **Logs**: tokens, passwords and the content of your files are never written to logs. The access logs of the application and its web servers do not record any URL parameters (OAuth authorization codes, signed links), and temporary storage links are never written to logs. The only exception: if the application is temporarily unreachable (for example during an update), the web server's error log may record the full URL of a request. These logs are kept for no more than 14 days, and an OAuth authorization code can be used only once and expires quickly.
 - **Minimization**: Chapote CM requests only the permissions required for the service. For Google Drive, only `https://www.googleapis.com/auth/drive.file`. Data is kept only for the periods set out in section 7.
 - **Incident**: in the event of a personal data breach, the publisher notifies the CNIL within 72 hours and informs the persons concerned where required by law (Articles 33 and 34 GDPR).
 
@@ -77,16 +82,21 @@ Data obtained through Google APIs is **never sold**, nor used for advertising or
 ## 7. Retention periods
 
 - **OAuth tokens** (social media and Google Drive): as long as the account or the Drive is connected; deleted **immediately** upon disconnection from Chapote CM, and as soon as access revoked from the platform is detected.
-- **Videos and covers** on our servers: until all their posts are complete (48 more hours in case of failure, to allow a retry), and no more than 7 days while awaiting archiving in your Drive. Files archived in your Drive belong to you and remain there: you manage them yourself.
+- **Post files** (videos, images, audio, covers) stored by Chapote: kept as long as the post is a draft, is scheduled, in progress, or can be retried after a failure (30 days after the failure). Once published, they stay until the **storage quota** of the space that holds the accounts requires otherwise: 20 GB by default, adjustable by Chapote. The person who holds that space is notified when it is almost full (90%), then full.
+- **When the quota is reached**: to make room for a new file, or if Chapote lowers the quota, the files of posts published more than 72 hours ago are deleted, **oldest first**. The cover, caption, statistics, links and schedule of those posts are kept. A draft, or a post that is scheduled, in progress or still retryable, is never deleted: if there is no other room, the new upload is refused.
+- **Space that has linked a Google Drive**: files are deleted from Chapote's storage once stored in your Drive and all their posts are complete (48 more hours in case of failure, to allow a retry), and no more than 7 days while awaiting archiving. Files archived in your Drive belong to you and remain there: you manage them yourself.
+- **Files that no longer belong to any post** (deleted post): deleted from storage within 24 hours.
+- **Storage activity log** (section 2): 24 months in detail, then only daily totals.
+- **Database backup copies**: kept for 30 days, then deleted automatically. Data deleted from Chapote CM therefore disappears from the copies no later than 30 days afterwards.
 - **Post history**: 12 months.
 - **Collected comments**: no more than 12 months; deleted as soon as the account concerned is disconnected.
 - **Sign-up fraud prevention record** (section 3): 6 months, then deleted automatically; deleted earlier with the account.
-- **Account**: until it is deleted; the associated data is then deleted **within 7 days**, except accounting records (music.chapote.fr orders and subscriptions, kept for 10 years under article L123-22 of the French Commercial Code) and what belongs to another person's team (posts created in their team, accounts connected in their space).
+- **Account**: until it is deleted; the associated data is then deleted **within 7 days**, and the files stored by Chapote for its posts within the following 24 hours, except accounting records (music.chapote.fr orders and subscriptions, kept for 10 years under article L123-22 of the French Commercial Code) and what belongs to another person's team (posts created in their team, accounts connected in their space).
 - **Account created by email from Chapote CM and never confirmed** (waiting list, while Chapote CM is in private beta): if the email address is not confirmed **within 7 days** of signing up and the account has no other activity (team, connected account, post, Drive, purchase or subscription, other sign-in method…), the account and its place on the waiting list are **deleted automatically**, as with "Delete my account". If you have started the waiting list questionnaire, a reminder email with the confirmation link is sent to you **at least 2 days before**.
 
 ## 8. Revoking access and deleting your data
 
-- **Google Drive**: in Chapote CM, Library → "Storage" → **"Remove"**: the token is deleted, and the authorization is revoked with Google as soon as no other storage in your space uses that Google account. You can also remove access from your Google account: [myaccount.google.com/permissions](https://myaccount.google.com/permissions). Files already archived remain in your Drive.
+- **Google Drive** (if you have linked one): in Chapote CM, Settings → "Storage" → **"Remove"**: the token is deleted, and the authorization is revoked with Google as soon as no other storage in your space uses that Google account. You can also remove access from your Google account: [myaccount.google.com/permissions](https://myaccount.google.com/permissions). Files already archived remain in your Drive.
 - **Social media**: Accounts page → "Disconnect", or from the platform's settings.
 - **Deletion of all your data**: Settings → My account → **"Delete my account"**, in the app or on the website: the account is closed immediately and your data is deleted **within 7 days** ([details](https://chapote.fr/suppression-compte.html), in French). You can also write to [rgpd@chapote.fr](mailto:rgpd@chapote.fr); deletion is then carried out **within 7 days**.
 

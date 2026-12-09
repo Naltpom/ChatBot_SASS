@@ -1,6 +1,6 @@
 # Chapote CM
 
-> Chapote CM (cm.chapote.fr) est un outil français et gratuit de community management pour les vidéos courtes : on planifie et publie une vidéo sur TikTok, YouTube Shorts et Instagram Reels, sur plusieurs comptes en une fois, avec un planning, des statistiques réunies, une bibliothèque Google Drive et le partage en équipe. Édité par Chapote (https://chapote.fr).
+> Chapote CM (cm.chapote.fr) est un outil français et gratuit de community management pour les vidéos courtes : on planifie et publie une vidéo sur TikTok, YouTube Shorts et Instagram Reels, sur plusieurs comptes en une fois, avec un planning, des statistiques réunies, le stockage des vidéos inclus et le partage en équipe. Édité par Chapote (https://chapote.fr).
 
 ## Ce que fait Chapote CM
 
@@ -8,7 +8,7 @@
 - **Plusieurs comptes par réseau** : pensé pour les community managers, agences, créateurs et artistes qui gèrent plusieurs comptes.
 - **Planning** : la semaine jour par jour, avec le statut de chaque publication sur chaque réseau (programmée, publiée, échouée).
 - **Statistiques** : vues, abonnés, j'aime, partages et engagement sur 7, 30, 90 jours ou un an, par compte ou par groupe.
-- **Bibliothèque Google Drive** : les vidéos restent dans le Google Drive de l'utilisateur.
+- **Stockage inclus** : les fichiers des publications sont stockés par Chapote chez OVHcloud (Object Storage, Gravelines, France), dans la limite d'un quota par espace (20 Go par défaut) ; quand il est plein, les médias publiés depuis plus de 72 heures partent, les plus anciens d'abord, jamais un brouillon ni une publication programmée. Google Drive reste facultatif, pour les comptes qui en ont déjà relié un.
 - **Groupes et équipe** : comptes rangés par client, artiste ou chaîne ; partage avec rôles administrateur, éditeur ou lecteur.
 - **Sécurité** : connexion par les pages officielles de TikTok, Google (YouTube) et Meta (Instagram) ; Chapote CM ne voit jamais les mots de passe.
 - **Prix** : gratuit pendant la bêta.

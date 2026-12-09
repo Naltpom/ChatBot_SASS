@@ -1,7 +1,8 @@
 // « Supprimer les données » d'un compte déconnecté (propriétaire seulement), comme le site (cm/src/pages/EraseAccount.tsx).
 // Choix : les publications à venir seulement, ou toutes (historique compris). Toujours : chiffres, réglages du compte,
-// liens avec les archives ; il quitte ses groupes (un groupe vidé est supprimé). Le Google Drive n'est jamais touché,
-// sauf case cochée (la liste de ses fichiers s'affiche). Toujours confirmé par un code reçu par e-mail : c'est irréversible
+// liens avec les archives ; il quitte ses groupes (un groupe vidé est supprimé). Les fichiers des publications supprimées
+// quittent le stockage de Chapote au ménage qui suit. Le Google Drive n'est jamais touché, sauf case cochée (la liste de
+// ses fichiers s'affiche) ; sa section n'apparaît que s'il y a des fichiers rangés par Chapote dans un Drive. Toujours confirmé par un code reçu par e-mail : c'est irréversible
 // (api/src/services/cm_account_data.py).
 import { useEffect, useState } from 'react'
 import { Linking, Pressable, View } from 'react-native'
@@ -63,10 +64,10 @@ export function EraseSheet({ a, visible, onClose, onDone }: { a: ManagedAccount;
   const doErase = async () => {
     setBusy('erase'); setErr(null)
     try {
-      const r = await eraseAccount(a, { posts, drive, ticket: ticket?.ticket, code: code.trim() })
+      const r = await eraseAccount(a, { posts, drive: drive && files > 0, ticket: ticket?.ticket, code: code.trim() })
       const parts = [t('Données de {nom} supprimées.', { nom: name })]
       if (r.groups_deleted.length) parts.push(t('Groupe supprimé : {groupes}.', { groupes: r.groups_deleted.join(', ') }))
-      if (drive) parts.push(t('{n} fichier(s) mis à la corbeille du Drive.', { n: r.drive_files_trashed }))
+      if (drive && files > 0) parts.push(t('{n} fichier(s) mis à la corbeille du Drive.', { n: r.drive_files_trashed }))
       onDone(parts.join(' '))
     } catch (e) { setErr((e as Error).message) } finally { setBusy(null) }
   }
@@ -105,8 +106,9 @@ export function EraseSheet({ a, visible, onClose, onDone }: { a: ManagedAccount;
           <View style={{ gap: space.sm }}>
             <Label>{t('Supprimé dans tous les cas')}</Label>
             <Txt small>• {t('Les chiffres et statistiques du compte')}</Txt>
-            <Txt small>• {t('Ses réglages (mots-clés, assistant) et le lien avec vos archives du Drive')}</Txt>
+            <Txt small>• {t('Ses réglages (mots-clés, assistant) et, s’il y en a, le lien avec vos archives du Drive')}</Txt>
             <Txt small>• {t('Le compte lui-même : il disparaît de la liste')}</Txt>
+            <Txt small muted>{t('Les fichiers des publications supprimées (vidéo, images, son, couverture) sont effacés du stockage de Chapote dans les 24 heures.')}</Txt>
             <Txt small muted>{t('Ces données disparaissent de Chapote. Une copie masquée est gardée 1 an (obligation légale), puis effacée ; pour un effacement immédiat, écrivez à rgpd@chapote.fr.')}</Txt>
             {preview.counts.posts_kept_for_others ? <Txt small muted>{t('{n} publication(s) commune(s) avec d’autres comptes : seule la part de ce compte est supprimée.', { n: preview.counts.posts_kept_for_others })}</Txt> : null}
             {preview.groups.length ? (
@@ -118,13 +120,15 @@ export function EraseSheet({ a, visible, onClose, onDone }: { a: ManagedAccount;
               </>
             ) : null}
 
-            <Label>{t('Google Drive')}</Label>
-            <Txt small muted>{t('Les fichiers de votre Google Drive ne sont pas touchés, sauf si vous cochez la case.')}</Txt>
             {files ? (
-              <Choice on={drive} onPress={() => setDrive(d => !d)}
-                title={t('Supprimer aussi {n} fichier(s) de mon Drive', { n: files })}
-                text={t('Ceux que Chapote y a rangés pour ces publications. Ils vont à la corbeille du Drive (récupérables 30 jours).')} />
-            ) : <Txt small muted>{t('Aucun fichier rangé par Chapote pour ces publications.')}</Txt>}
+              <>
+                <Label>{t('Google Drive')}</Label>
+                <Txt small muted>{t('Les fichiers de votre Google Drive ne sont pas touchés, sauf si vous cochez la case.')}</Txt>
+                <Choice on={drive} onPress={() => setDrive(d => !d)}
+                  title={t('Supprimer aussi {n} fichier(s) de mon Drive', { n: files })}
+                  text={t('Ceux que Chapote y a rangés pour ces publications. Ils vont à la corbeille du Drive (récupérables 30 jours).')} />
+              </>
+            ) : null}
             {drive && files ? (
               <View style={{ gap: 6, padding: space.md, borderRadius: radius.md, backgroundColor: c.surface2 }}>
                 {preview.drive.map(d => (

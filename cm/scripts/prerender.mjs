@@ -19,11 +19,11 @@ const META = {
   '/': {
     // Mots des recherches visées : planifier / programmer, TikTok, YouTube Shorts, Instagram Reels, community manager, gratuit.
     title: 'Chapote CM · Planifier ses vidéos TikTok, YouTube Shorts et Instagram Reels (gratuit)',
-    description: 'Chapote CM, l’outil gratuit du community manager : programmez vos vidéos courtes sur TikTok, YouTube Shorts et Instagram Reels, sur tous vos comptes en une fois. Planning, statistiques, Google Drive et équipe au même endroit.',
+    description: 'Chapote CM, l’outil gratuit du community manager : programmez vos vidéos courtes sur TikTok, YouTube Shorts et Instagram Reels, sur tous vos comptes en une fois. Planning, statistiques, stockage des vidéos inclus et équipe au même endroit.',
   },
   '/privacy': {
     title: 'Politique de confidentialité · Chapote CM',
-    description: 'Données traitées par Chapote CM (cm.chapote.fr), conformément au RGPD : comptes TikTok, YouTube et Instagram, vidéos, Google Drive, durées de conservation et vos droits.',
+    description: 'Données traitées par Chapote CM (cm.chapote.fr), conformément au RGPD : comptes TikTok, YouTube et Instagram, vidéos stockées en France (OVHcloud), Google Drive facultatif, durées de conservation et vos droits.',
   },
   '/terms': {
     title: 'Conditions d’utilisation · Chapote CM',
@@ -89,7 +89,7 @@ function homeJsonLd() {
           'Plusieurs comptes par réseau, une vidéo envoyée une seule fois',
           'Planning de la semaine avec le statut de chaque publication',
           'Statistiques réunies : vues, abonnés, j’aime, partages, engagement',
-          'Bibliothèque Google Drive : les vidéos restent dans votre Drive',
+          'Stockage des vidéos inclus, hébergé en France (OVHcloud)',
           'Groupes de comptes et partage en équipe (administrateur, éditeur, lecteur)',
           'Connexion officielle TikTok, Google et Meta',
         ],

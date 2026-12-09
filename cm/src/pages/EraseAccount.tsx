@@ -1,7 +1,8 @@
 // « Supprimer les données » d'un compte déconnecté (propriétaire seulement), comme l'app (mobile/src/features/accounts/erase.tsx).
 // Choix : les publications à venir seulement, ou toutes (historique compris). Toujours : chiffres, réglages du compte,
-// liens avec les archives ; il quitte ses groupes (un groupe vidé est supprimé). Le Google Drive n'est jamais touché,
-// sauf case cochée (la liste de ses fichiers s'affiche). Toujours confirmé par un code reçu par e-mail : c'est irréversible
+// liens avec les archives ; il quitte ses groupes (un groupe vidé est supprimé). Les fichiers des publications supprimées
+// quittent le stockage de Chapote au ménage qui suit. Le Google Drive n'est jamais touché, sauf case cochée (la liste de
+// ses fichiers s'affiche) ; sa section n'apparaît que s'il y a des fichiers rangés par Chapote dans un Drive. Toujours confirmé par un code reçu par e-mail : c'est irréversible
 // (api/src/services/cm_account_data.py).
 import { useEffect, useState, type FormEvent } from 'react'
 import { PLATFORM_LABEL } from '../api'
@@ -47,10 +48,10 @@ export function EraseAccountSheet({ a, onClose, onDone }: { a: ManagedAccount; o
     })) return
     setBusy('erase'); setErr('')
     try {
-      const r = await eraseAccount(a, { posts, drive, ticket: ticket.ticket, code: code.trim() })
+      const r = await eraseAccount(a, { posts, drive: drive && files > 0, ticket: ticket.ticket, code: code.trim() })
       const parts = [t('Données de {nom} supprimées.', { nom: name })]
       if (r.groups_deleted.length) parts.push(t('Groupe supprimé : {groupes}.', { groupes: r.groups_deleted.join(', ') }))
-      if (drive) parts.push(t('{n} fichier(s) mis à la corbeille du Drive.', { n: r.drive_files_trashed }))
+      if (drive && files > 0) parts.push(t('{n} fichier(s) mis à la corbeille du Drive.', { n: r.drive_files_trashed }))
       onDone(parts.join(' '))
     } catch (ex) { setErr((ex as Error).message) } finally { setBusy(null) }
   }
@@ -83,9 +84,10 @@ export function EraseAccountSheet({ a, onClose, onDone }: { a: ManagedAccount; o
               <h3 className="acc-panel-h">{t('Supprimé dans tous les cas')}</h3>
               <ul className="small" style={{ margin: 0, paddingLeft: 18 }}>
                 <li>{t('Les chiffres et statistiques du compte')}</li>
-                <li>{t('Ses réglages (mots-clés, assistant) et le lien avec vos archives du Drive')}</li>
+                <li>{t('Ses réglages (mots-clés, assistant) et, s’il y en a, le lien avec vos archives du Drive')}</li>
                 <li>{t('Le compte lui-même : il disparaît de la liste')}</li>
               </ul>
+              <p className="tiny muted" style={{ margin: 0 }}>{t('Les fichiers des publications supprimées (vidéo, images, son, couverture) sont effacés du stockage de Chapote dans les 24 heures.')}</p>
               <p className="tiny muted" style={{ margin: 0 }}>{t('Ces données disparaissent de Chapote. Une copie masquée est gardée 1 an (obligation légale), puis effacée ; pour un effacement immédiat, écrivez à rgpd@chapote.fr.')}</p>
               {preview.counts.posts_kept_for_others > 0 && <p className="tiny muted" style={{ margin: 0 }}>
                 {t('{n} publication(s) commune(s) avec d’autres comptes : seule la part de ce compte est supprimée.', { n: preview.counts.posts_kept_for_others })}</p>}
@@ -98,17 +100,15 @@ export function EraseAccountSheet({ a, onClose, onDone }: { a: ManagedAccount; o
                 </ul>
               </section>
             )}
-            <section className="col" style={{ gap: 6 }}>
+            {files > 0 && <section className="col" style={{ gap: 6 }}>
               <h3 className="acc-panel-h">{t('Google Drive')}</h3>
               <p className="tiny muted" style={{ margin: 0 }}>{t('Les fichiers de votre Google Drive ne sont pas touchés, sauf si vous cochez la case.')}</p>
-              {files > 0 ? (
-                <label className="check">
-                  <input type="checkbox" checked={drive} onChange={e => setDrive(e.target.checked)} />
-                  <span><strong>{t('Supprimer aussi {n} fichier(s) de mon Drive', { n: files })}</strong><br />
-                    <span className="tiny muted">{t('Ceux que Chapote y a rangés pour ces publications. Ils vont à la corbeille du Drive (récupérables 30 jours).')}</span></span>
-                </label>
-              ) : <p className="small muted" style={{ margin: 0 }}>{t('Aucun fichier rangé par Chapote pour ces publications.')}</p>}
-              {drive && files > 0 && (
+              <label className="check">
+                <input type="checkbox" checked={drive} onChange={e => setDrive(e.target.checked)} />
+                <span><strong>{t('Supprimer aussi {n} fichier(s) de mon Drive', { n: files })}</strong><br />
+                  <span className="tiny muted">{t('Ceux que Chapote y a rangés pour ces publications. Ils vont à la corbeille du Drive (récupérables 30 jours).')}</span></span>
+              </label>
+              {drive && (
                 <ul className="list card" style={{ padding: 10, maxHeight: 220, overflow: 'auto' }}>
                   {preview.drive.map(d => (
                     <li key={d.post_id} className="col" style={{ gap: 0 }}>
@@ -119,7 +119,7 @@ export function EraseAccountSheet({ a, onClose, onDone }: { a: ManagedAccount; o
                   ))}
                 </ul>
               )}
-            </section>
+            </section>}
             {ticket && (
                 <label className="field">{t('Code reçu à {email}', { email: ticket.email })}
                   <input className="input" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code}

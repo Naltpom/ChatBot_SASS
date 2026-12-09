@@ -209,7 +209,7 @@ export function AccountSheet({ a, groups, busy, onClose, onReconnect, onChanged 
         {manage && gone && (
           <section className="col acc-panel-danger" aria-label={t('Propriétaire du compte')}>
             <button type="button" className="btn btn-danger" onClick={() => setErasing(true)}><Icon name="trash" size={16} />{t('Supprimer les données…')}</button>
-            <p className="tiny muted" style={{ margin: 0 }}>{t('Publications, chiffres et réglages de ce compte dans Chapote. Votre Google Drive n’est pas touché, sauf si vous le demandez.')}</p>
+            <p className="tiny muted" style={{ margin: 0 }}>{t('Publications, fichiers, chiffres et réglages de ce compte dans Chapote. Un Google Drive relié n’est pas touché, sauf si vous le demandez.')}</p>
           </section>
         )}
         {erasing && <EraseAccountSheet a={a} onClose={() => setErasing(false)}

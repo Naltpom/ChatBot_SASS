@@ -93,7 +93,8 @@ l'heure. Échéance : 7 jours après la demande.
    ces liens-là sont marqués déconnectés, ce tiroir doit reconnecter son Drive. Une révocation TikTok, YouTube ou
    Drive en échec est journalisée et n'arrête pas la purge.
 2. Effacement : tout ce que cm garde sur ses comptes réseau et ceux de ses équipes, ses lignes dans les tables de
-   l'API, les fichiers des publications, la photo de profil, les images de ses bots (sauf celles qu'un autre compte
+   l'API, les fichiers des publications (les objets du magasin des médias, une fois leur publication supprimée, sont
+   effacés par le ménage du registre au plus tard 24 h après : docs/STOCKAGE_MEDIAS.md), la photo de profil, les images de ses bots (sauf celles qu'un autre compte
    montre encore), les photos de ses groupes, les invitations, partages de groupe et transferts de compte en attente
    envoyés à son adresse, ses équipes dont elle est seule membre, ses abonnements chapote.fr
    (`billing_subscriptions`), puis la ligne `users`. L'adresse e-mail est libre ensuite : une inscription, Google ou
@@ -174,7 +175,9 @@ compte restant : aucune version réduite n'est gardée.
 | publications qu'elle a créées dans l'équipe d'une autre personne, sans auteur (`user_id` vide) | elles appartiennent à cette équipe |
 | comptes réseau qu'elle a connectés dans le tiroir d'une autre personne | ils appartiennent à ce tiroir |
 | journaux d'audit (assistant, accès MCP…), lien vers le compte vidé (`SET NULL`) | traces d'usage et de sécurité du service, qui ne désignent plus personne |
-| fichiers rangés dans son propre Google Drive | ils sont à elle ; seul l'accès de Chapote est révoqué |
+| fichiers rangés dans son propre Google Drive, si elle en avait relié un | ils sont à elle ; seul l'accès de Chapote est révoqué |
+| journal des mouvements de stockage (`cm_media_events`) : identifiants numériques de la personne et du tiroir, sans lien vers une ligne effacée | dimensionnement, quotas, facturation future (docs/STOCKAGE_MEDIAS.md) ; durée annoncée par la politique de confidentialité : 24 mois en détail, puis des totaux par jour (aucune purge du journal n'est encore codée) |
+| copies de la base (docs/SAUVEGARDES.md) | effacées par la règle de cycle de vie du bucket au bout de 30 jours |
 
 Les abonnements chapote.fr (`billing_subscriptions`) sont effacés avec le compte ; leurs factures restent chez Stripe,
 pièces comptables gardées 10 ans (article L123-22 du Code de commerce).

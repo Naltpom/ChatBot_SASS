@@ -40,7 +40,7 @@ export default function AdminRgpdScreen() {
   return (
     <View style={{ flex: 1 }}>
       <Screen>
-        <Txt small muted>{t('Demande reçue à rgpd@chapote.fr : cherchez le compte, puis effacez tout ce que Chapote garde sur lui. Le Google Drive et le compte chez la plateforme ne sont pas touchés.')}</Txt>
+        <Txt small muted>{t('Demande reçue à rgpd@chapote.fr : cherchez le compte, puis effacez tout ce que Chapote garde sur lui ; les fichiers de ses publications quittent le stockage de Chapote dans les 24 heures. Un Google Drive relié et le compte chez la plateforme ne sont pas touchés.')}</Txt>
         <Field value={q} onChangeText={setQ} placeholder={t('Nom, pseudo ou identifiant du compte')} autoCapitalize="none" autoCorrect={false}
           returnKeyType="search" onSubmitEditing={() => q.trim().length >= 2 && search()} />
         <Button kind="primary" icon="search" title={t('Rechercher')} onPress={search} disabled={q.trim().length < 2} />

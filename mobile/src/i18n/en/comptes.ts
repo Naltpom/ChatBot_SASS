@@ -128,8 +128,8 @@ const EN: Record<string, string> = {
   'Déconnecté le {date}. Ses publications à venir sont en attente : elles reprendront si vous le reconnectez. « Supprimer les données » l’efface de Chapote.':
     'Disconnected on {date}. Its upcoming posts are on hold: they resume if you reconnect it. “Delete data” removes it from Chapote.',
   'Supprimer les données…': 'Delete data…',
-  'Publications, chiffres et réglages de ce compte dans Chapote. Votre Google Drive n’est pas touché, sauf si vous le demandez.':
-    'Posts, figures and settings of this account in Chapote. Your Google Drive is not touched unless you ask.',
+  'Publications, fichiers, chiffres et réglages de ce compte dans Chapote. Un Google Drive relié n’est pas touché, sauf si vous le demandez.':
+    'Posts, files, figures and settings of this account in Chapote. A linked Google Drive is not touched unless you ask.',
   'Données supprimées': 'Data deleted',
   'Déconnectés ({n})': 'Disconnected ({n})',
   'Chapote n’y a plus accès. Reconnectez-les pour reprendre leurs publications en attente, ou supprimez leurs données.':
@@ -154,7 +154,9 @@ const EN: Record<string, string> = {
   'Aussi l’historique : publiées, échouées et annulées.': 'History too: published, failed and cancelled.',
   'Supprimé dans tous les cas': 'Always deleted',
   'Les chiffres et statistiques du compte': 'The account’s figures and statistics',
-  'Ses réglages (mots-clés, assistant) et le lien avec vos archives du Drive': 'Its settings (keywords, assistant) and the link to your Drive archives',
+  'Ses réglages (mots-clés, assistant) et, s’il y en a, le lien avec vos archives du Drive': 'Its settings (keywords, assistant) and, if any, the link to your Drive archives',
+  'Les fichiers des publications supprimées (vidéo, images, son, couverture) sont effacés du stockage de Chapote dans les 24 heures.':
+    'Files of deleted posts (video, images, audio, cover) are erased from Chapote’s storage within 24 hours.',
   'Le compte lui-même : il disparaît de la liste': 'The account itself: it leaves the list',
   '{n} publication(s) commune(s) avec d’autres comptes : seule la part de ce compte est supprimée.':
     '{n} post(s) shared with other accounts: only this account’s part is deleted.',
@@ -164,7 +166,6 @@ const EN: Record<string, string> = {
   'Supprimer aussi {n} fichier(s) de mon Drive': 'Also delete {n} file(s) from my Drive',
   'Ceux que Chapote y a rangés pour ces publications. Ils vont à la corbeille du Drive (récupérables 30 jours).':
     'Those Chapote stored there for these posts. They go to the Drive trash (recoverable for 30 days).',
-  'Aucun fichier rangé par Chapote pour ces publications.': 'No files stored by Chapote for these posts.',
   'Code reçu à {email}': 'Code sent to {email}',
   'Valable 10 minutes.': 'Valid for 10 minutes.',
   'Renvoyer un code': 'Send a new code',
@@ -188,6 +189,8 @@ const EN: Record<string, string> = {
   'Clip Maker ne pourra plus lire ses clips ni ses streams. L’autorisation est aussi retirée chez Twitch.':
     'Clip Maker will no longer be able to read its clips or streams. The authorization is also removed on Twitch.',
   'Chaîne Twitch déconnectée.': 'Twitch channel disconnected.',
+  'Demande reçue à rgpd@chapote.fr : cherchez le compte, puis effacez tout ce que Chapote garde sur lui ; les fichiers de ses publications quittent le stockage de Chapote dans les 24 heures. Un Google Drive relié et le compte chez la plateforme ne sont pas touchés.':
+    'Request received at rgpd@chapote.fr: find the account, then erase everything Chapote keeps about it; its posts’ files leave Chapote’s storage within 24 hours. A linked Google Drive and the account on the platform are not touched.',
 }
 
 export default EN

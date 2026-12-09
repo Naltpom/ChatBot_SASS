@@ -1,8 +1,8 @@
 # Politique de confidentialité – Chapote CM (cm.chapote.fr)
 
-Dernière mise à jour : 7 décembre 2026.
+Dernière mise à jour : 9 décembre 2026.
 
-Chapote CM ([cm.chapote.fr](https://cm.chapote.fr)) est l'outil de gestion des réseaux sociaux de Chapote : programmer et publier ses vidéos (et, sur Threads et les Pages Facebook, ses images et textes) sur TikTok, YouTube, Instagram, Threads et Facebook, suivre leurs statistiques et leurs commentaires, et archiver ses contenus dans son propre Google Drive. Il partage le compte et l'infrastructure de [chapote.fr](https://chapote.fr). Cette politique décrit les données traitées par Chapote CM, conformément au **RGPD** (Règlement (UE) 2016/679) et à la loi Informatique et Libertés.
+Chapote CM ([cm.chapote.fr](https://cm.chapote.fr)) est l'outil de gestion des réseaux sociaux de Chapote : programmer et publier ses vidéos (et, sur Threads et les Pages Facebook, ses images et textes) sur TikTok, YouTube, Instagram, Threads et Facebook, suivre leurs statistiques et leurs commentaires. Les fichiers des publications sont stockés par Chapote ; les comptes qui ont déjà relié un Google Drive peuvent continuer d'y archiver leurs contenus. Il partage le compte et l'infrastructure de [chapote.fr](https://chapote.fr). Cette politique décrit les données traitées par Chapote CM, conformément au **RGPD** (Règlement (UE) 2016/679) et à la loi Informatique et Libertés.
 
 ## 1. Responsable du traitement
 
@@ -14,16 +14,17 @@ Chapote CM ([cm.chapote.fr](https://cm.chapote.fr)) est l'outil de gestion des r
 
 - **Compte** : nom, adresse e-mail, mot de passe (stocké haché), espace et équipe, rôle des membres.
 - **Comptes de réseaux sociaux connectés** (TikTok, YouTube, Instagram, Threads, Pages Facebook) : identifiant, nom, pseudo, image ; pour une Page Facebook, son nom, sa catégorie, le rôle de la personne sur la Page et l'identifiant (propre à l'application) de la personne qui l'a connectée ; **jetons OAuth** délivrés par chaque plateforme (jeton de Page pour Facebook).
-- **Connexion Google Drive** (nécessaire pour publier) : adresse e-mail du compte Google connecté, **jeton OAuth** d'actualisation, identifiants des dossiers et fichiers créés par Chapote CM.
-- **Contenus publiés** : vidéos, couvertures, titres, légendes, hashtags, réglages de publication, dates prévues, liens et identifiants des publications renvoyés par les plateformes, historique.
+- **Connexion Google Drive** (facultative, seulement pour les comptes qui en ont déjà relié un) : adresse e-mail du compte Google connecté, **jeton OAuth** d'actualisation, identifiants des dossiers et fichiers créés par Chapote CM.
+- **Contenus publiés** : vidéos, images, sons, couvertures, titres, légendes, hashtags, réglages de publication, dates prévues, liens et identifiants des publications renvoyés par les plateformes, historique.
 - **Statistiques et commentaires** des publications des comptes connectés, lorsque la plateforme le permet.
+- **Journal des mouvements de stockage** : pour chaque fichier déposé ou supprimé, sa taille, son type (vidéo, image, son, autre), son origine (publication, bibliothèque, brouillon…), l'heure, l'espace concerné et la personne à l'origine du mouvement (section 7).
 - **Données techniques** : journaux de connexion et d'erreurs (sans jeton ni mot de passe) ; à la création du compte, relevé de prévention de la fraude (section 3) et données de la vérification anti-robot (section 5).
 
 ## 3. Finalités et base légale
 
-Ces données servent **uniquement** à fournir le service demandé par l'utilisateur : se connecter, relier ses comptes, programmer et publier ses contenus, afficher leur suivi (statut, statistiques, commentaires) et archiver ses contenus dans son Drive.
+Ces données servent **uniquement** à fournir le service demandé par l'utilisateur : se connecter, relier ses comptes, programmer et publier ses contenus, afficher leur suivi (statut, statistiques, commentaires), stocker les fichiers de ses publications et, s'il a relié un Google Drive, y archiver ses contenus.
 
-Base légale : **exécution du contrat** (article 6.1.b du RGPD) conclu avec l'utilisateur, et l'autorisation qu'il donne lui-même à chaque plateforme (TikTok, Google, Meta) lors de la connexion. Les journaux techniques, la prévention de la fraude à l'inscription (ci-dessous) et la vérification anti-robot (section 5) reposent sur l'**intérêt légitime** (sécurité du service, article 6.1.f).
+Base légale : **exécution du contrat** (article 6.1.b du RGPD) conclu avec l'utilisateur, et l'autorisation qu'il donne lui-même à chaque plateforme (TikTok, Google, Meta) lors de la connexion. Les journaux techniques, la prévention de la fraude à l'inscription (ci-dessous) et la vérification anti-robot (section 5) reposent sur l'**intérêt légitime** (sécurité du service, article 6.1.f). Le journal des mouvements de stockage repose aussi sur l'**intérêt légitime** : dimensionner le stockage, appliquer les quotas et préparer une éventuelle facturation.
 
 ### Prévention de la fraude à l'inscription
 
@@ -39,11 +40,11 @@ Pour repérer les faux comptes et les inscriptions automatisées, un relevé est
 
 ## 4. Google Drive
 
-La connexion Google Drive est **nécessaire pour publier** : les vidéos sont stockées dans le Drive du propriétaire des comptes, pas chez nous. Elle utilise uniquement l'autorisation `https://www.googleapis.com/auth/drive.file`.
+La connexion Google Drive est **facultative** et réservée aux comptes qui en ont déjà relié un : un nouveau compte ne peut plus en relier, et n'en a pas besoin pour publier, car les fichiers des publications sont stockés par Chapote (sections 6 et 7). Elle utilise uniquement l'autorisation `https://www.googleapis.com/auth/drive.file`.
 
 - **Accès limité** : Chapote CM n'accède **qu'aux fichiers et dossiers qu'il a lui-même créés ou que vous avez ouverts avec lui**. Il ne voit pas le reste de votre Drive.
 - **Usage** : **archiver vos propres contenus dans votre propre Drive**. Chapote CM crée le dossier « cm.chapote.fr » à la racine de votre Drive et y range, pour chaque publication, la vidéo, la légende, la couverture et un fichier `infos.json` (titre, date, statut et liens de la publication). Ces fichiers peuvent être relus par Chapote CM pour retenter une publication qui a échoué.
-- **Bibliothèque (facultative)** : si vous partagez vous-même un dossier Google Drive avec l'adresse de Chapote, Chapote accède à ce dossier, et seulement à lui, avec le droit que vous lui donnez (lecture ou modification), pour vous proposer ses vidéos à publier. Retirez ce partage dans Google Drive pour arrêter.
+- **Bibliothèque (facultative, mêmes comptes)** : si vous partagez vous-même un dossier Google Drive avec l'adresse de Chapote, Chapote accède à ce dossier, et seulement à lui, avec le droit que vous lui donnez (lecture ou modification), pour vous proposer ses vidéos à publier. Retirez ce partage dans Google Drive pour arrêter.
 - **Aucune revente, aucun partage avec des tiers**, aucun usage publicitaire ou de profilage, et **aucun usage pour entraîner des modèles d'intelligence artificielle**.
 - Aucune personne n'accède à ces données, sauf avec votre accord exprès, pour la sécurité (enquête sur un abus) ou pour respecter la loi.
 
@@ -51,22 +52,26 @@ L'utilisation et le transfert vers toute autre application des informations reç
 
 ## 5. Destinataires
 
-Les données ne sont transmises qu'aux plateformes nécessaires à ce que l'utilisateur demande : **TikTok**, **Google / YouTube** et **Meta (Instagram, Threads, Facebook)** pour les publications, et **Google Drive** pour l'archivage. Aucune donnée n'est vendue ni louée.
+Les données ne sont transmises qu'aux plateformes nécessaires à ce que l'utilisateur demande : **TikTok**, **Google / YouTube** et **Meta (Instagram, Threads, Facebook)** pour les publications, et **Google Drive** pour l'archivage si vous en avez relié un. Pour qu'Instagram, Threads et Facebook récupèrent le fichier d'une publication, Chapote leur transmet un lien d'accès temporaire, valable 2 heures. Aucune donnée n'est vendue ni louée.
+
+**Sous-traitant d'hébergement et de stockage** : **OVHcloud** (OVH SAS, 2 rue Kellermann, 59100 Roubaix, France) héberge les serveurs de Chapote CM en France et stocke, dans son service **Object Storage** (région de Gravelines, France), les fichiers des publications et les copies de sauvegarde de la base de données. Ces données restent dans l'Union européenne.
 
 **Vérification anti-robot** : la page d'inscription du site cm.chapote.fr (inscription par e-mail ; avec Google ou Apple, le résultat est joint s'il est déjà prêt), la création de compte dans l'application mobile et le formulaire « Donner mon avis » sans compte sont protégés par **Cloudflare Turnstile**, service de **Cloudflare, Inc.** (États-Unis). Votre navigateur transmet à Cloudflare votre **adresse IP** et des **caractéristiques techniques de votre navigateur et de votre appareil** (en-têtes, empreinte de connexion) ; nos serveurs lui envoient le jeton de vérification avec votre adresse IP pour en obtenir le résultat. Finalité : empêcher les inscriptions et les envois automatisés ; base légale : **intérêt légitime** (sécurité du service, article 6.1.f). Aucun cookie publicitaire, aucun profilage. Cloudflare agit en sous-traitant pour cette vérification, et en responsable de traitement pour améliorer sa détection des robots ([Turnstile Privacy Addendum](https://www.cloudflare.com/turnstile-privacy-policy/)). Le transfert vers les États-Unis est encadré par l'adhésion de Cloudflare au **cadre de protection des données UE–États-Unis** (Data Privacy Framework) et, à défaut, par les clauses contractuelles types de la Commission européenne. Dans l'application mobile, la vérification se fait dans une page web de cm.chapote.fr intégrée à l'application.
 
 ## 6. Hébergement et protection des données
 
 - **Hébergement** : **OVH SAS** (2 rue Kellermann, 59100 Roubaix), serveurs situés **en France**.
+- **Stockage des fichiers** : les fichiers des publications (vidéos, images, sons, couvertures) sont stockés par Chapote dans un espace privé d'**OVH Object Storage**, région de **Gravelines (France)**.
+- **Sauvegardes** : une copie de la base de données est faite chaque nuit dans un autre espace privé d'OVH Object Storage (Gravelines, France), hors du serveur ; les jetons y restent chiffrés.
 
 Ces mesures protègent toutes vos données, y compris celles obtenues via les API Google (jeton OAuth Google Drive, adresse e-mail du compte Google connecté, identifiants des dossiers et fichiers Drive créés par Chapote CM) :
 
-- **Chiffrement en transit** : le site et l'application mobile n'échangent avec nos serveurs qu'en HTTPS (TLS) ; le navigateur est tenu de toujours utiliser HTTPS (HSTS) et le cookie de session n'est envoyé qu'en HTTPS. Nos serveurs appellent les API de Google, TikTok et Meta uniquement en HTTPS.
+- **Chiffrement en transit** : le site et l'application mobile n'échangent avec nos serveurs qu'en HTTPS (TLS) ; le navigateur est tenu de toujours utiliser HTTPS (HSTS) et le cookie de session n'est envoyé qu'en HTTPS. Nos serveurs appellent les API de Google, TikTok et Meta, et le stockage OVH Object Storage, uniquement en HTTPS.
 - **Chiffrement au repos** : les jetons OAuth (Google Drive, TikTok, YouTube, Instagram, Threads, Facebook) sont chiffrés en base de données (chiffrement symétrique authentifié). La clé de chiffrement est conservée hors de la base et hors du code. Les jetons ne sont jamais affichés, jamais transmis au navigateur ni à l'application mobile, et jamais écrits dans les journaux.
 - **Mots de passe** : stockés uniquement sous forme hachée et salée (bcrypt), jamais en clair.
 - **Contrôle d'accès** : chaque demande est vérifiée par le serveur. Un utilisateur n'accède qu'à ses propres comptes et aux groupes de comptes qu'on lui a partagés, selon le rôle donné (Admin, Peut publier, Lecture seule).
-- **Cloisonnement** : les vidéos et couvertures envoyées sont stockées dans un dossier privé du serveur, jamais publié sur Internet. Elles ne sont lues que par les utilisateurs autorisés, ou par la plateforme qui publie la vidéo, grâce à un lien signé valable 2 heures. La base de données n'est pas exposée sur Internet : seule l'application y accède.
-- **Journaux** : les jetons, les mots de passe et le contenu de vos fichiers ne sont jamais écrits dans les journaux. Les journaux d'accès de l'application et de ses serveurs web n'enregistrent aucun paramètre d'adresse (codes d'autorisation OAuth, liens signés). Seule exception : si l'application est momentanément injoignable (par exemple pendant une mise à jour), le journal d'erreurs du serveur web peut noter l'adresse complète d'une requête. Ces journaux sont conservés 14 jours au plus, et un code d'autorisation OAuth ne sert qu'une fois et expire rapidement.
+- **Cloisonnement** : les fichiers envoyés sont stockés dans un espace de stockage privé, jamais publié sur Internet. Ils ne sont lus que par les utilisateurs autorisés, ou par la plateforme qui publie, grâce à un lien temporaire valable 2 heures. La base de données n'est pas exposée sur Internet : seule l'application y accède.
+- **Journaux** : les jetons, les mots de passe et le contenu de vos fichiers ne sont jamais écrits dans les journaux. Les journaux d'accès de l'application et de ses serveurs web n'enregistrent aucun paramètre d'adresse (codes d'autorisation OAuth, liens signés), et les liens temporaires du stockage ne sont jamais écrits dans les journaux. Seule exception : si l'application est momentanément injoignable (par exemple pendant une mise à jour), le journal d'erreurs du serveur web peut noter l'adresse complète d'une requête. Ces journaux sont conservés 14 jours au plus, et un code d'autorisation OAuth ne sert qu'une fois et expire rapidement.
 - **Minimisation** : Chapote CM ne demande que les autorisations nécessaires au service. Pour Google Drive, uniquement `https://www.googleapis.com/auth/drive.file`. Les données ne sont conservées que pendant les durées de la section 7.
 - **Incident** : en cas de violation de données à caractère personnel, l'éditeur notifie la CNIL dans les 72 heures et informe les personnes concernées lorsque la loi l'exige (articles 33 et 34 du RGPD).
 
@@ -75,16 +80,21 @@ Les données obtenues via les API Google ne sont **jamais vendues**, ni utilisé
 ## 7. Durées de conservation
 
 - **Jetons OAuth** (réseaux sociaux et Google Drive) : tant que le compte ou le Drive est connecté ; supprimés **immédiatement** à la déconnexion depuis Chapote CM, et dès que l'accès retiré depuis la plateforme est constaté.
-- **Vidéos et couvertures** sur nos serveurs : jusqu'à la fin de toutes leurs publications (48 heures de plus en cas d'échec, pour pouvoir réessayer), et 7 jours au plus en attendant leur archivage dans votre Drive. Les fichiers archivés dans votre Drive vous appartiennent et y restent : vous les gérez vous-même.
+- **Fichiers des publications** (vidéos, images, sons, couvertures) stockés par Chapote : gardés tant que la publication est un brouillon, est programmée, en cours, ou peut être relancée après un échec (30 jours après l'échec). Une fois publiés, ils restent jusqu'à ce que le **quota de stockage** de l'espace qui détient les comptes l'impose : 20 Go par défaut, réglable par Chapote. La personne qui détient cet espace est prévenue quand il est presque plein (90 %), puis plein.
+- **Quand le quota est atteint** : pour faire la place d'un nouveau fichier, ou si Chapote baisse le quota, les fichiers des publications parties depuis plus de 72 heures sont supprimés, **les plus anciens d'abord**. La couverture, la légende, les statistiques, les liens et le planning de ces publications sont gardés. Un brouillon, une publication programmée, en cours ou encore relançable n'est jamais supprimé : s'il n'y a pas d'autre place, le nouveau dépôt est refusé.
+- **Espace qui a relié un Google Drive** : les fichiers sont effacés du stockage de Chapote une fois rangés dans votre Drive et toutes leurs publications terminées (48 heures de plus en cas d'échec, pour pouvoir réessayer), et 7 jours au plus en attendant leur archivage. Les fichiers archivés dans votre Drive vous appartiennent et y restent : vous les gérez vous-même.
+- **Fichiers qui n'appartiennent plus à aucune publication** (publication supprimée) : effacés du stockage dans les 24 heures.
+- **Journal des mouvements de stockage** (section 2) : 24 mois en détail, puis seulement des totaux par jour.
+- **Copies de sauvegarde de la base de données** : gardées 30 jours, puis effacées automatiquement. Une donnée supprimée de Chapote CM disparaît donc des copies au plus tard 30 jours après.
 - **Historique des publications** : 12 mois.
 - **Commentaires relevés** : 12 mois au plus ; supprimés dès la déconnexion du compte concerné.
 - **Relevé de prévention de la fraude à l'inscription** (section 3) : 6 mois, puis supprimé automatiquement ; supprimé plus tôt avec le compte.
-- **Compte** : jusqu'à sa suppression ; les données associées sont alors supprimées **sous 7 jours**, sauf les pièces comptables (commandes et abonnements music.chapote.fr, gardés 10 ans, article L123-22 du Code de commerce) et ce qui appartient à l'équipe d'une autre personne (publications créées dans son équipe, comptes connectés dans son espace).
+- **Compte** : jusqu'à sa suppression ; les données associées sont alors supprimées **sous 7 jours**, et les fichiers stockés par Chapote pour ses publications dans les 24 heures qui suivent, sauf les pièces comptables (commandes et abonnements music.chapote.fr, gardés 10 ans, article L123-22 du Code de commerce) et ce qui appartient à l'équipe d'une autre personne (publications créées dans son équipe, comptes connectés dans son espace).
 - **Compte créé par e-mail depuis Chapote CM et jamais confirmé** (liste d'attente, tant que Chapote CM est en bêta privée) : si l'adresse n'est pas confirmée **dans les 7 jours** qui suivent l'inscription et que le compte n'a aucune autre activité (équipe, compte connecté, publication, Drive, achat ou abonnement, autre moyen de connexion…), le compte et sa place sur la liste d'attente sont **supprimés automatiquement**, comme par « Supprimer mon compte ». Si vous avez commencé le questionnaire de la liste d'attente, un e-mail de rappel avec le lien de confirmation vous est envoyé **au moins 2 jours avant**.
 
 ## 8. Révoquer l'accès et supprimer ses données
 
-- **Google Drive** : dans Chapote CM, Bibliothèque → « Stockage » → **« Retirer »** : le jeton est supprimé, et l'autorisation est révoquée auprès de Google dès qu'aucun autre stockage de votre espace n'utilise ce compte Google. Vous pouvez aussi retirer l'accès depuis votre compte Google : [myaccount.google.com/permissions](https://myaccount.google.com/permissions). Les fichiers déjà archivés restent dans votre Drive.
+- **Google Drive** (si vous en avez relié un) : dans Chapote CM, Réglages → « Stockage » → **« Retirer »** : le jeton est supprimé, et l'autorisation est révoquée auprès de Google dès qu'aucun autre stockage de votre espace n'utilise ce compte Google. Vous pouvez aussi retirer l'accès depuis votre compte Google : [myaccount.google.com/permissions](https://myaccount.google.com/permissions). Les fichiers déjà archivés restent dans votre Drive.
 - **Réseaux sociaux** : page Comptes → « Déconnecter », ou depuis les réglages de la plateforme.
 - **Suppression de toutes vos données** : Réglages → Mon compte → **« Supprimer mon compte »**, dans l'application ou sur le site : le compte est fermé tout de suite et vos données sont supprimées **sous 7 jours** ([détail](https://chapote.fr/suppression-compte.html)). Vous pouvez aussi écrire à [rgpd@chapote.fr](mailto:rgpd@chapote.fr) ; la suppression est alors faite **sous 7 jours**.
 
