@@ -1,7 +1,9 @@
 """Administration → canal mcp des fonctionnalités, « MCP disponible » et interrupteur global du MCP utilisateur
 (routers/cm_admin.py, services/cm_admin_users.py, services/cm_ai_connections.py) : accès réservé aux admins de cm,
-réglages mcp sans effet sur l'app ni pause des publications, forme des réponses, cache de l'interrupteur global ;
+réglages mcp sans effet sur l'app ni pause des publications, forme des réponses, cache et écritures simultanées de
+l'interrupteur global ;
 migrations 5b8e1f0c3a72 et 04299ed8924a montées, descendues et remontées sur une base jetable. Vraie base jetable."""
+import asyncio
 import os
 import subprocess
 import sys
@@ -13,6 +15,7 @@ import asyncpg
 import httpx
 import pytest
 from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app_admins import make_admin
 from src.core.config import settings
@@ -276,6 +279,47 @@ async def test_global_mcp_switch_needs_https_in_production(db_app, fresh_switch,
     assert (await cm_ai_connections.set_global(db, False, "coupé", None))["enabled"] is False
     monkeypatch.setattr(settings, "CM_URL", "https://cm.chapote.fr")
     assert (await cm_ai_connections.set_global(db, True, None, None))["enabled"] is True
+
+
+async def test_global_mcp_switch_route_refuses_http_in_production(db_app, fresh_switch, monkeypatch):
+    db = db_app
+    boss = await _user(db, "boss@t.dev", admin=True)
+    monkeypatch.setattr(settings, "ENV", "production")
+    monkeypatch.setattr(settings, "TWOFA_ENFORCE_ADMIN", False)
+    monkeypatch.setattr(settings, "CM_URL", "http://cm.chapote.fr")
+    message = "CM_URL doit être en https:// en production pour allumer le MCP."
+    async with _client(boss) as c:
+        r = await c.put("/api/cm/admin/mcp", json={"enabled": True, "note": "bêta"})
+        assert r.status_code == 409, r.text
+        assert r.json() == {"detail": message, "code": "conflict", "message": message}
+        r = await c.put("/api/cm/admin/mcp", json={"enabled": True}, headers={"X-Chapote-Lang": "en"})
+        assert r.status_code == 409
+        assert r.json()["detail"] == "CM_URL must use https:// in production to switch the MCP on."
+    assert await db.scalar(text("SELECT count(*) FROM cm_mcp_settings")) == 0
+    assert await cm_ai_connections.global_enabled(db) is False
+
+
+async def test_global_mcp_switch_upserts_the_single_row(db_app, fresh_switch, pg_engine):
+    db = db_app
+    boss = await _user(db, "boss@t.dev", admin=True)
+    first = await cm_ai_connections.set_global(db, True, "bêta", boss.id)
+    assert (first["enabled"], first["note"], first["set_by_id"]) == (True, "bêta", boss.id)
+    second = await cm_ai_connections.set_global(db, False, None, None)
+    assert (second["enabled"], second["note"], second["set_by_id"]) == (False, None, None)
+    assert await db.scalar(text("SELECT count(*) FROM cm_mcp_settings")) == 1
+
+    await db.execute(text("DELETE FROM cm_mcp_settings"))
+    await db.commit()
+    factory = async_sessionmaker(pg_engine, class_=AsyncSession, expire_on_commit=False)
+    async with factory() as a, factory() as b:
+        # Connexions ouvertes d'avance : sinon la première écriture finit avant que la seconde ait sa connexion.
+        await a.execute(text("SELECT 1"))
+        await b.execute(text("SELECT 1"))
+        outs = await asyncio.gather(cm_ai_connections.set_global(a, True, "a", None),
+                                    cm_ai_connections.set_global(b, True, "b", None))
+    assert all(o["enabled"] is True for o in outs)
+    assert await db.scalar(text("SELECT count(*) FROM cm_mcp_settings")) == 1
+    assert (await cm_ai_connections.global_settings(db))["note"] in ("a", "b")
 
 
 async def test_global_mcp_switch_cache(db_app, fresh_switch, monkeypatch):

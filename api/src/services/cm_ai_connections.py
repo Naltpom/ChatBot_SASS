@@ -21,6 +21,7 @@ from typing import Optional
 from urllib.parse import urlparse
 
 from sqlalchemy import func, select
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.config import settings
@@ -95,16 +96,13 @@ async def set_global(db: AsyncSession, enabled: bool, note: Optional[str], by_id
     if enabled and settings.is_production and not settings.CM_URL.startswith("https://"):
         raise GlobalSwitchError("CM_URL doit être en https:// en production pour allumer le MCP.")
     note = (note or "").strip() or None
-    row = await db.get(CmMcpSettings, 1)
-    if row is None:
-        row = CmMcpSettings(id=1, enabled=enabled, note=note, set_by_id=by_id, updated_at=utcnow())
-        db.add(row)
-    else:
-        row.enabled, row.note, row.set_by_id, row.updated_at = enabled, note, by_id, utcnow()
-    out = _global_out(row)
+    values = {"enabled": enabled, "note": note, "set_by_id": by_id, "updated_at": utcnow()}
+    # Upsert : deux premières écritures simultanées inséreraient toutes deux la ligne unique.
+    await db.execute(pg_insert(CmMcpSettings).values(id=1, **values)
+                     .on_conflict_do_update(index_elements=[CmMcpSettings.id], set_=values))
     await db.commit()
     clear_global_cache()
-    return out
+    return await global_settings(db)
 
 
 async def access_problem(db: AsyncSession, user: Optional[User]) -> Optional[str]:
