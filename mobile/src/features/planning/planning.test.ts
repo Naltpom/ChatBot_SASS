@@ -4,7 +4,7 @@ import {
   byDay, dayCount, dayKey, dayRows, filterByStatus, parseStatusFilter, filterItems, groupItems, matchesStatus, groupOf, navPostIds, openTarget, periodSummary, pillOf, postIdOf, rowNote, rowSide,
   searchSections, shiftKey, shortTitle, startOfWeek, stateOf, weekKeys, weekRange,
 } from './calendar.ts'
-import { diffsOf, editableText, initialOpen, loadedFor, postItems, postWindow, splitCommon, tiktokLinkOk, linkOk, manualTexts, postReferences, sheetCards, targetEditMode, targetTextPatch } from './sheet.ts'
+import { diffsOf, editableText, editOpen, initialOpen, loadedFor, postItems, postWindow, splitCommon, tiktokLinkOk, linkOk, manualTexts, postReferences, sheetCards, targetEditMode, targetTextPatch } from './sheet.ts'
 import {
   buildBody, buildTarget, kindProblem, offeredKinds, recapOf, dateOrder, fromParts, postOrg, earliestSlot, daySlots, toSlot, stepProblems, needsOptions, nearbyPosts, tooClose, unavailable, captionCount, defaults, fileNameOf, landingDay, nextHour, parseCollaborators, problems,
   type ComposeState, type TikTokOpts, type YouTubeOpts,
@@ -145,6 +145,14 @@ test('fiche : modification d’une cible programmée ou en brouillon, jamais par
   assert.deepEqual(targetTextPatch(when, { key: 'caption' }, 'Bonjour'), { scheduled_at: '2026-12-24T17:30:00.000Z', options: { caption: 'Bonjour' } })
   assert.deepEqual(targetTextPatch(null, { key: 'caption' }, 'Bonjour'), { options: { caption: 'Bonjour' } })
   assert.deepEqual(targetTextPatch(null, null, ''), {})
+})
+
+test('fiche : seule une carte dépliée en cours de modification retient la publication', () => {
+  assert.equal(editOpen(true, true, false), true)
+  assert.equal(editOpen(true, false, true), true)
+  assert.equal(editOpen(true, false, false), false)
+  assert.equal(editOpen(false, true, false), false)
+  assert.equal(editOpen(false, false, true), false)
 })
 
 test('fiche : éléments du post', () => {

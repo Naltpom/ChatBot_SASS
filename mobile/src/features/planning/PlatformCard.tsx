@@ -19,7 +19,7 @@ import { radius, space, useTheme } from '../../ui/theme'
 import { STATE_LABEL, stateOf, type TargetItem } from './calendar'
 import { apiUrl, openLink, useAuthHeaders } from './media'
 import { Image } from 'expo-image'
-import { diffsOf, editableText, editMultiline, linkOk, LINK_EXAMPLE, manualTexts, targetEditMode, targetTextPatch, threadsKindEditOf } from './sheet'
+import { diffsOf, editableText, editMultiline, editOpen, linkOk, LINK_EXAMPLE, manualTexts, targetEditMode, targetTextPatch, threadsKindEditOf } from './sheet'
 import { threadsLength } from './compose'
 import { ThreadsKindFields } from './ThreadsKindFields'
 import { THREADS_CAPTION, threadsKindFromOptions, threadsKindLimits, threadsKindPatch, threadsKindProblemTexts } from './threads-kind'
@@ -66,7 +66,7 @@ export function PlatformCard({ item, common, open, onToggle, onChanged, canEdit,
   const [editing, setEditing] = useState(false)
   const [manual, setManual] = useState(false)
   const [linkEdit, setLinkEdit] = useState(false)
-  useEditOpen(editing || linkEdit)
+  useEditOpen(editOpen(open, editing, linkEdit))
   // Cible publiée derrière la carte (vidéo relevée : retrouvée dans la publication) : son lien se corrige.
   const published = item.kind === 'target' ? (item.status === 'PUBLISHED' ? item : null)
     : targets.find(x => x.status === 'PUBLISHED' && x.platform === item.platform && x.account_id === item.account_id && x.external_id === item.external_id) || null

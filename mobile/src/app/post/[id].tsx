@@ -2,13 +2,9 @@
 // pleine largeur adapté à la nature, Télécharger, fiche vidéo, légende commune repliable, puis une carte par plateforme
 // avec son état et ses actions ; brouillon : comptes visés, heure prévue, Programmer et Supprimer à la place des cartes
 // de ses cibles en brouillon.
-import { Stack, useLocalSearchParams, useRouter } from 'expo-router'
-import * as Haptics from 'expo-haptics'
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { Pressable, ScrollView, View, useWindowDimensions, type ScrollViewInstance } from 'react-native'
-import { GestureDetector, usePanGesture } from 'react-native-gesture-handler'
-import Animated, { Easing, ReduceMotion, useAnimatedStyle, useReducedMotion, useSharedValue, withSpring, withTiming } from 'react-native-reanimated'
-import { scheduleOnRN } from 'react-native-worklets'
+import { useRouter } from 'expo-router'
+import { useMemo, useRef, useState } from 'react'
+import { Pressable, ScrollView, View, type ScrollViewInstance } from 'react-native'
 import { deletePost, getAsset, getCalendar, getPost, type Asset, type CalendarItem, type Post } from '../../lib/api'
 import { fmtDateTime, fmtDuration } from '../../lib/format'
 import { useLoad, useRole, useSession } from '../../lib/session'
@@ -30,9 +26,8 @@ import { useCounters } from '../../lib/counters'
 import { t } from '../../lib/i18n'
 import { can } from '../../lib/platforms'
 import { GroupAvatar } from '../../ui/GroupAvatar'
-import { listPosition, swipeDirection, type ListPosition } from '../../core/planning-nav.ts'
-import { navList } from '../../features/planning/nav-store'
-import { EditingProvider, useOpenEdits } from '../../features/planning/editing'
+import { EditingProvider } from '../../features/planning/editing'
+import { PostPager } from '../../features/planning/post-pager'
 import { useShownVersion } from '../../features/planning/trial-version'
 import { versionLabel } from '../../core/trial-compare.ts'
 
@@ -133,108 +128,11 @@ function mediaOf(p: Post, asset: Asset | null, org: number | null, thumbnail: bo
 }
 
 const PREVIEW_PLACEHOLDER_H = 213
-const SLIDE_OUT_MS = 170
-const SPRING = { damping: 18, stiffness: 200, mass: 1, reduceMotion: ReduceMotion.Never }
-/** Part du glisser suivie au-delà de la première ou de la dernière publication (retour élastique). */
-const EDGE_RESISTANCE = 0.25
-const BLOCKED_NOTE_MS = 4000
+
+const renderSheet = (id: number, onStripTouch: () => void) => <PublicationSheet key={id} id={id} onStripTouch={onStripTouch} />
 
 export default function PublicationScreen() {
-  return <EditingProvider><PostPager /></EditingProvider>
-}
-
-/** Passage à la publication voisine : le contenu suit le doigt, part de côté et la suivante arrive de l'autre côté ;
- *  mouvement réduit demandé par le système : changement sans glissement. */
-function usePostSwipe(pos: ListPosition<number> | null, locked: boolean, go: (id: number) => void) {
-  const { width } = useWindowDimensions()
-  const reduced = useReducedMotion()
-  const shift = useSharedValue(0)
-  const style = useAnimatedStyle(() => ({ transform: [{ translateX: shift.get() }] }))
-  // Un glisser commencé sur ce qui défile de côté (diapos, hashtags, barre du lecteur) le fait défiler, sans changer de publication.
-  const onStrip = useRef(false)
-  const [blocked, setBlocked] = useState(false)
-  useEffect(() => { if (!blocked) return; const x = setTimeout(() => setBlocked(false), BLOCKED_NOTE_MS); return () => clearTimeout(x) }, [blocked])
-  const arrive = (next: number, out: -1 | 1) => {
-    go(next)
-    shift.set(-out * width)
-    shift.set(withSpring(0, SPRING))
-  }
-  const move = (dir: 'next' | 'prev') => {
-    const next = dir === 'next' ? pos?.next : pos?.prev
-    if (next == null || locked) return
-    if (reduced) { go(next); return }
-    const out = dir === 'next' ? -1 : 1
-    shift.set(withTiming(out * width, { duration: SLIDE_OUT_MS, easing: Easing.in(Easing.quad), reduceMotion: ReduceMotion.Never }, () => scheduleOnRN(arrive, next, out)))
-  }
-  const pan = usePanGesture({
-    enabled: !!pos, activeOffsetX: [-24, 24], failOffsetY: [-14, 14], runOnJS: true,
-    onUpdate: e => {
-      if (onStrip.current || locked || reduced) return
-      const free = (e.translationX < 0 ? pos?.next : pos?.prev) != null
-      shift.set(free ? e.translationX : e.translationX * EDGE_RESISTANCE)
-    },
-    onDeactivate: e => {
-      const dir = e.canceled || onStrip.current ? null : swipeDirection(e.translationX, e.translationY)
-      if (dir && locked) setBlocked(true)
-      if (dir && !locked && (dir === 'next' ? pos?.next : pos?.prev) != null) move(dir)
-      else shift.set(withSpring(0, SPRING))
-    },
-    onFinalize: () => { onStrip.current = false },
-  })
-  return { pan, style, move, blocked, onStripTouch: () => { onStrip.current = true } }
-}
-
-/** Ouverte depuis le planning : glisser de côté ou chevrons de l'en-tête pour passer à la publication voisine dans la
- *  liste figée à l'ouverture. Ouverte ailleurs (jeton absent ou inconnu) : la fiche seule. */
-function PostPager() {
-  const router = useRouter()
-  const { id: raw, nav: token } = useLocalSearchParams<{ id: string; nav?: string }>()
-  const id = Number(raw)
-  const [keys] = useState(() => navList(token))
-  const at = keys ? listPosition(keys, id) : null
-  const pos = at && at.total > 1 ? at : null
-  const locked = useOpenEdits() > 0
-  // Mêmes paramètres, autre id : la fiche change sur place, le retour ramène au planning.
-  const go = (next: number) => { Haptics.selectionAsync().catch(() => {}); router.setParams({ id: String(next) }) }
-  const swipe = usePostSwipe(pos, locked, go)
-  return (
-    <>
-      {pos ? <Stack.Screen options={{ headerRight: () => <PostNav pos={pos} locked={locked} onMove={swipe.move} /> }} /> : null}
-      <GestureDetector gesture={swipe.pan}>
-        <Animated.View style={[{ flex: 1 }, swipe.style]}>
-          <PublicationSheet key={id} id={id} onStripTouch={swipe.onStripTouch} />
-        </Animated.View>
-      </GestureDetector>
-      {swipe.blocked ? (
-        <View style={{ position: 'absolute', top: space.sm, left: space.lg, right: space.lg, pointerEvents: 'none' }}>
-          <Msg kind="warn">{t('Enregistrez ou annulez la modification en cours pour changer de publication')}</Msg>
-        </View>
-      ) : null}
-    </>
-  )
-}
-
-/** Chevrons Précédente / Suivante et « k sur N » de l'en-tête ; inactifs aux bornes et pendant une modification. */
-function PostNav({ pos, locked, onMove }: { pos: ListPosition<number>; locked: boolean; onMove: (dir: 'next' | 'prev') => void }) {
-  const { c } = useTheme()
-  const hint = locked ? t('Enregistrez ou annulez la modification en cours pour changer de publication') : undefined
-  const step = (dir: 'next' | 'prev') => {
-    const off = locked || (dir === 'next' ? pos.next : pos.prev) == null
-    return (
-      <Pressable onPress={() => onMove(dir)} disabled={off} accessibilityRole="button" accessibilityState={{ disabled: off }} accessibilityHint={hint}
-        accessibilityLabel={dir === 'next' ? t('Publication suivante') : t('Publication précédente')} hitSlop={4}
-        style={({ pressed }) => ({ width: 40, height: 44, alignItems: 'center', justifyContent: 'center', opacity: off ? 0.3 : pressed ? 0.6 : 1 })}>
-        <Icon name={dir === 'next' ? 'right' : 'left'} size={22} color={c.text} />
-      </Pressable>
-    )
-  }
-  return (
-    <Row gap={0}>
-      {step('prev')}
-      <Txt small muted>{t('{k} sur {n}', { k: pos.index + 1, n: pos.total })}</Txt>
-      {step('next')}
-    </Row>
-  )
+  return <EditingProvider><PostPager sheet={renderSheet} /></EditingProvider>
 }
 
 function PublicationSheet({ id, onStripTouch }: { id: number; onStripTouch: () => void }) {
@@ -263,13 +161,12 @@ function PublicationSheet({ id, onStripTouch }: { id: number; onStripTouch: () =
   const version = useShownVersion(id, org)
   const scroll = useRef<ScrollViewInstance>(null)
   const previewY = useRef(0)
-  const reduced = useReducedMotion()
 
   const reload = () => { post.reload(); cal.reload(); version.reload() }
   const refresh = () => { setPulling(true); reload(); setTimeout(() => setPulling(false), 800) }
   const choose = (postId: number) => {
     version.select(postId)
-    scroll.current?.scrollTo({ y: Math.max(0, previewY.current - space.md), animated: !reduced })
+    scroll.current?.scrollTo({ y: Math.max(0, previewY.current - space.md), animated: true })
   }
 
   if (!Number.isFinite(id) || id <= 0) return <Screen><Msg kind="err">{t('Publication introuvable.')}</Msg></Screen>
@@ -334,7 +231,7 @@ function PublicationSheet({ id, onStripTouch }: { id: number; onStripTouch: () =
 
       <RightsBox post={p} canEdit={canEdit} onSaved={next => post.setData(next)} />
       <ReferencesBox post={p} />
-      {version.trials ? <TrialCompare data={version.trials} shown={version.shownId} onSelect={choose} /> : null}
+      {version.trials ? <TrialCompare data={version.trials} shown={version.shownId} onSelect={choose} onStripTouch={onStripTouch} /> : null}
 
       <CommonCaption body={showBody ? body : ''} tags={tags} onStripTouch={onStripTouch} />
 

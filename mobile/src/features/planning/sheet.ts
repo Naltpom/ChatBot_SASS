@@ -111,6 +111,9 @@ export function targetTextPatch(when: Date | null, edit: { key: string } | null,
 export function threadsKindEditOf(item: { platform: string; status?: string }, kind: string | null | undefined): ThreadsTextKind | null {
   return item.platform === 'threads' && targetEditMode(item) && kind && isThreadsTextKind(kind) ? kind : null
 }
+/** Une carte bloque-t-elle le passage à une autre publication ? Seulement dépliée : une saisie restée ouverte dans une
+ *  carte repliée n'est plus visible et ne retient pas la fiche. */
+export const editOpen = (open: boolean, editing: boolean, linkEdit: boolean) => open && (editing || linkEdit)
 /** Le texte modifiable s'écrit-il sur plusieurs lignes ? (non pour un titre YouTube) */
 export const editMultiline = (platform: string) => appPlatform(platform)?.sheet.edit.multiline ?? true
 

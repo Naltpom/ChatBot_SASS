@@ -35,8 +35,11 @@ function Thumb({ v, headers }: { v: TrialVersion; headers: Record<string, string
   )
 }
 
-/** `shown` : id de la publication de la version affichée dans l'aperçu ; `onSelect` reçoit celui de la colonne touchée. */
-export function TrialCompare({ data, shown, onSelect }: { data: TrialComparison; shown: number; onSelect: (postId: number) => void }) {
+/** `shown` : id de la publication de la version affichée dans l'aperçu ; `onSelect` reçoit celui de la colonne touchée ;
+ *  `onStripTouch` : appelé au toucher des colonnes qui défilent, pour que la fiche ne change pas de publication. */
+export function TrialCompare({ data, shown, onSelect, onStripTouch }: {
+  data: TrialComparison; shown: number; onSelect: (postId: number) => void; onStripTouch?: () => void
+}) {
   const { c } = useTheme()
   const headers = useAuthHeaders()
   const win = useWindowDimensions()
@@ -70,7 +73,7 @@ export function TrialCompare({ data, shown, onSelect }: { data: TrialComparison;
           ))}
           <View style={[cellBox, { height: rowH + line }]}><Txt size={12} muted numberOfLines={labelLines}>{t('Relevé')}</Txt></View>
         </View>
-        <ScrollView horizontal showsHorizontalScrollIndicator contentContainerStyle={{ flexDirection: 'row' }}>
+        <ScrollView horizontal showsHorizontalScrollIndicator contentContainerStyle={{ flexDirection: 'row' }} onTouchStart={onStripTouch}>
           {versions.map((v, i) => {
             const label = versionLabel(v)
             const at = v.published_at ?? v.scheduled_at
