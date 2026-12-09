@@ -171,7 +171,9 @@ async def test_video_sheet_groups_platforms_and_filters_comments(pg_session, cme
         pg_session.add_all([tt, ig_v])
         await pg_session.flush()
         pg_session.add_all([CmComment(owner_user_id=me.id, platform="instagram", account_id=ig_acc.id, media_id="m55", external_id="k9", text="Bravo"),
-                            CmComment(owner_user_id=me.id, platform="instagram", account_id=ig_acc.id, media_id="autre", external_id="k10", text="Autre")])
+                            CmComment(owner_user_id=me.id, platform="instagram", account_id=ig_acc.id, media_id="autre", external_id="k10", text="Autre"),
+                            CmComment(owner_user_id=me.id, platform="tiktok", account_id=acc.id, media_id="m55", external_id="k11", text="Même id, autre réseau"),
+                            CmComment(owner_user_id=me.id, platform="instagram", account_id=ig_acc.id + 1000, media_id="m55", external_id="k12", text="Même id, autre compte")])
         await pg_session.commit()
         d = (await h.get(f"/api/cm/videos/{tt.id}/sheet")).json()
         assert d["title"] == "Clair de lune" and d["post_id"] == plan.get("id", d["post_id"])
@@ -179,6 +181,7 @@ async def test_video_sheet_groups_platforms_and_filters_comments(pg_session, cme
         assert d["totals"]["views"] == 150 and d["totals"]["likes"] == 10
         emb = {v["platform"]: v["embed"] for v in d["videos"]}
         assert emb == {"tiktok": "https://www.tiktok.com/embed/v2/7300", "instagram": "https://www.instagram.com/reel/ABC_1/embed"}
+        assert {v["platform"]: v["comments_stored"] for v in d["videos"]} == {"tiktok": 0, "instagram": 1}
         got = (await h.get(f"/api/cm/inbox/comments?status=all&videos={tt.id},{ig_v.id}")).json()
         assert [x["external_id"] for x in got] == ["k9"]
         assert (await c.as_(other).get(f"/api/cm/videos/{tt.id}/sheet")).status_code == 404

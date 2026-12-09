@@ -234,7 +234,8 @@ npm run build` ; `cd mobile && npx tsc --noEmit && npm test && node scripts/i18n
   donner : reconnecter), `expired` (autorisation expirée ou retirée chez la plateforme : reconnecter), `disconnected`.
 - **Déconnecter** ne supprime que les jetons. Le compte reste (« Déconnecté », avec `disconnected_at`) et reste dans
   ses groupes ; ses publications à venir passent en attente (`CANCELLED`, motif `account_disconnected`) et reprennent
-  à la reconnexion dans le même espace (celles dont l'heure est passée entre-temps restent annulées). Les chiffres,
+  à la reconnexion dans le même espace, en brouillon pour celles qui l'étaient (option `draft_before_disconnect` de la
+  cible, retirée à la reprise ; celles dont l'heure est passée entre-temps restent annulées). Les chiffres,
   vidéos relevées et commentaires restent, masqués, et reviennent à la reconnexion, jusqu'à « Supprimer les données »
   ou la purge du compte Chapote (`account_purge`, qui efface ses comptes réseau). Exceptions imposées par les
   plateformes :

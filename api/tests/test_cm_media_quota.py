@@ -752,8 +752,9 @@ async def test_rotation_required_shows_the_first_candidates_and_returns_every_id
 
 @pytest.mark.real_db
 @pytest.mark.asyncio
-async def test_member_of_a_shared_drawer_is_told_only_the_owner_can_free_space(pg_session, s3, tmp_path):
+async def test_member_of_a_shared_drawer_is_told_only_the_owner_can_free_space(pg_session, s3, tmp_path, monkeypatch):
     db = pg_session
+    monkeypatch.setattr(settings, "CM_MAX_UPLOAD_MB", 2048)
     owner, acc = await _owner(db)
     member = await _user(db, "b@t.dev")
     group = CmGroup(owner_user_id=owner.id, name="Ghost Hands")
@@ -772,9 +773,16 @@ async def test_member_of_a_shared_drawer_is_told_only_the_owner_can_free_space(p
             assert r.status_code == 409, r.text
             assert r.json()["detail"] == {"code": "storage_full", "reason": "owner_only", "needed_bytes": int(0.3 * GB),
                                           "free_bytes": GB - int(0.95 * GB), "message": quota.OWNER_ONLY_MESSAGE}
+        r = await _create(h, acc.id, int(1.2 * GB), org_id=-owner.id)
+        assert r.status_code == 409 and r.json()["detail"]["reason"] == "file_too_large"
+        assert r.json()["detail"]["message"] == ("Ce fichier fait 1,2 Go, plus que tout l'espace de stockage du "
+                                                 "propriétaire de ce tiroir (1,0 Go) : réduisez-le.")
         h.headers["X-Chapote-Lang"] = "en"
         r = await _create(h, acc.id, int(0.3 * GB), org_id=-owner.id)
         assert r.json()["detail"]["message"].startswith("This space's storage is full: only its owner")
+        r = await _create(h, acc.id, int(1.2 * GB), org_id=-owner.id)
+        assert r.json()["detail"]["message"] == ("This file is 1,2 Go, more than the space owner's entire storage "
+                                                 "(1,0 Go). Make it smaller.")
         shared = next(sp for sp in (await h.get("/api/cm/spaces")).json() if sp["org_id"] == -owner.id)
         assert shared["storage"]["state"] == "almost_full" and shared["storage"]["rotation_next"] == []
         assert (await h.get(f"/api/cm/drive/storage?org_id=-{owner.id}")).json()["rotation_next"] == []

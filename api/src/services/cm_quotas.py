@@ -9,8 +9,9 @@
 - Règles qui visent une cible : la plus précise des règles personnelles et la plus précise des règles globales (le
   plus de champs précis, puis la plateforme précise avant la nature précise). Les deux s'appliquent : la limite
   effective est la plus petite (`pick`, à égalité la globale). Sans règle : pas de limite.
-- Compte : cibles non annulées créées sur ce compte depuis 24 h, de la nature de la règle si elle en vise une.
-  Une règle dépassée : 429 `quota_reached`.
+- Compte : cibles créées sur ce compte depuis 24 h, ni annulées ni en pause (elles ne partiront pas), de la nature de
+  la règle si elle en vise une. Une règle dépassée : 429 `quota_reached`. Contrôle à la création seulement : une cible
+  en pause qui reprend (services/cm_platform_access.py) repart sans nouveau contrôle, quitte à dépasser la limite.
 - Administration : `usage` donne, pour un compte et une nature, la limite effective, sa source et le nombre compté,
   à partir des règles du propriétaire (`owner_rules`) et des comptes relevés en une requête (`used_by_account`).
   `set_rules` écrit les règles d'une personne ou les règles globales.
@@ -26,7 +27,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.time import utcnow
-from src.models.cm import T_CANCELLED, CmPost, CmTarget
+from src.models.cm import T_CANCELLED, T_PAUSED, CmPost, CmTarget
 from src.models.cm_admin import CmQuota
 from src.services import cm_features
 from src.services import platforms
@@ -76,7 +77,7 @@ async def rules_for(db: AsyncSession, owner_id: Optional[int]) -> list[CmQuota]:
 
 
 def _counted():
-    return (CmTarget.status != T_CANCELLED, CmTarget.created_at >= utcnow() - WINDOW)
+    return (CmTarget.status.not_in((T_CANCELLED, T_PAUSED)), CmTarget.created_at >= utcnow() - WINDOW)
 
 
 def _used(by_kind: Mapping[str, int], rule: CmQuota) -> int:

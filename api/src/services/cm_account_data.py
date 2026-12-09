@@ -44,6 +44,7 @@ from src.core.security import _encode
 from src.core.time import utcnow
 from src.models.cm import (
     T_CANCELLED,
+    T_DRAFT,
     T_EDITABLE,
     T_FINAL,
     T_SCHEDULED,
@@ -69,7 +70,8 @@ from src.services.rate_limit import RateLimiter, SingleUseTokens
 
 logger = logging.getLogger(__name__)
 
-DISCONNECTED = "account_disconnected"   # fail_reason des cibles annulées par une déconnexion (même valeur que cm.py)
+DISCONNECTED = "account_disconnected"   # fail_reason des cibles annulées par une déconnexion
+DRAFT_BEFORE_DISCONNECT = "draft_before_disconnect"
 STATUSES = ("connected", "update_permissions", "expired", "disconnected")
 CODE_SCOPE = "cm_account_erase"
 CODE_TTL = timedelta(minutes=10)
@@ -127,20 +129,32 @@ def tenant_has(tenant, row) -> bool:
 # --------------------------------------------------------------------------
 
 async def on_disconnect(db: AsyncSession, platform: str, acc) -> int:
-    """Publications à venir de ce compte : annulées (motif DISCONNECTED, remises en programmation à la reconnexion)."""
-    return (await db.execute(update(CmTarget).where(
-        CmTarget.platform == platform, CmTarget.account_id == acc.id, CmTarget.status.in_(T_EDITABLE))
-        .values(status=T_CANCELLED, fail_reason=DISCONNECTED))).rowcount or 0
+    """Publications à venir de ce compte : annulées (motif DISCONNECTED, remises en programmation à la reconnexion) ;
+    un brouillon le note dans ses options (DRAFT_BEFORE_DISCONNECT) pour redevenir brouillon."""
+    rows = (await db.execute(select(CmTarget).where(
+        CmTarget.platform == platform, CmTarget.account_id == acc.id, CmTarget.status.in_(T_EDITABLE)))).scalars().all()
+    for t in rows:
+        if t.status == T_DRAFT:
+            t.options = {**(t.options or {}), DRAFT_BEFORE_DISCONNECT: True}
+        t.status, t.fail_reason = T_CANCELLED, DISCONNECTED
+    return len(rows)
 
 
 async def on_reconnect(db: AsyncSession, platform: str, acc) -> int:
-    """Compte reconnecté dans son espace : ses publications annulées par la déconnexion, encore à venir, reprennent."""
+    """Compte reconnecté dans son espace : ses publications annulées par la déconnexion, encore à venir, reprennent,
+    en brouillon pour celles qui l'étaient."""
     if acc.id is None:
         return 0
-    return (await db.execute(update(CmTarget).where(
+    rows = (await db.execute(select(CmTarget).where(
         CmTarget.platform == platform, CmTarget.account_id == acc.id, CmTarget.status == T_CANCELLED,
-        CmTarget.fail_reason == DISCONNECTED, CmTarget.scheduled_at > utcnow())
-        .values(status=T_SCHEDULED, fail_reason=None))).rowcount or 0
+        CmTarget.fail_reason == DISCONNECTED, CmTarget.scheduled_at > utcnow()))).scalars().all()
+    for t in rows:
+        options = dict(t.options or {})
+        was_draft = options.pop(DRAFT_BEFORE_DISCONNECT, False)
+        t.status, t.fail_reason = (T_DRAFT if was_draft else T_SCHEDULED), None
+        if was_draft:
+            t.options = options
+    return len(rows)
 
 
 async def erase_collected(db: AsyncSession, platform: str, account_ids: list[int]) -> None:

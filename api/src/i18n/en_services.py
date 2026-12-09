@@ -163,6 +163,8 @@ EN = {
         "This space's storage is full: only its owner can free up room, from the Storage page on cm.chapote.fr.",
     "Ce fichier fait {}, plus que tout votre espace de stockage ({}) : réduisez-le ou demandez plus d'espace.":
         "This file is {}, more than your entire storage space ({}). Make it smaller or ask for more space.",
+    "Ce fichier fait {}, plus que tout l'espace de stockage du propriétaire de ce tiroir ({}) : réduisez-le.":
+        "This file is {}, more than the space owner's entire storage ({}). Make it smaller.",
     "Stockage Chapote plein : ce fichier fait {}, il reste {}. Confirmez la suppression du média de {} "
     "publication(s) déjà publiée(s) pour faire de la place.":
         "Chapote storage full: this file is {}, only {} left. Confirm removing the media of {} already published "
