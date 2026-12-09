@@ -131,10 +131,14 @@ test('administration : points de la courbe et dernier total', () => {
 
 test('espace plein au-delà du quota : date de début de la rotation', () => {
   const full = info({ state: 'full', used_bytes: 12 * GB, quota_bytes: 10 * GB, unlimited: false, rotation_after: '2027-01-08T09:00:00Z' })
-  assert.deepEqual(rotationNotice(full), {
+  const before = new Date('2026-12-20T09:00:00Z')
+  assert.deepEqual(rotationNotice(full, before), {
     key: 'Espace plein : les médias les plus anciens déjà publiés pourront être supprimés à partir du {date}.', at: '2027-01-08T09:00:00Z',
   })
-  assert.ok(STORAGE_TEXTS.includes(rotationNotice(full)?.key ?? ''))
+  const due = rotationNotice(full, new Date('2027-01-08T09:00:00Z'))
+  assert.equal(due?.key, 'Espace plein : les médias les plus anciens déjà publiés peuvent être supprimés dès maintenant.')
+  assert.equal(rotationNotice(full, new Date('2027-02-01T00:00:00Z'))?.key, due?.key)
+  for (const k of [rotationNotice(full, before)?.key, due?.key]) assert.ok(STORAGE_TEXTS.includes(k ?? ''), k)
   assert.equal(rotationNotice({ ...full, rotation_after: null }), null)
   assert.equal(rotationNotice({ ...full, rotation_after: undefined }), null)
   assert.equal(rotationNotice({ ...full, state: 'almost_full', used_bytes: 9.5 * GB }), null)

@@ -19,6 +19,7 @@ const TEXT = {
   rotationRule: 'Seuls les médias publiés depuis plus de 72 h partent, les plus anciens d’abord. Couverture, légende, statistiques et liens restent.',
   untitled: 'Publication sans titre',
   rotationAfter: 'Espace plein : les médias les plus anciens déjà publiés pourront être supprimés à partir du {date}.',
+  rotationNow: 'Espace plein : les médias les plus anciens déjà publiés peuvent être supprimés dès maintenant.',
 } as const
 
 export interface StorageTextRef { key: string; params?: Record<string, string> }
@@ -87,11 +88,12 @@ export function rotationList(s: Info & Pick<StorageInfo, 'rotation_next'>, max =
   return rows.length ? { title: TEXT.rotationTitle, rule: TEXT.rotationRule, rows } : null
 }
 
-/** Date de début de la rotation passive, montrée seulement quand le stockage est plein et que l'API la donne.
- *  `at` : date ISO, formatée par le projet dans `{date}`. */
-export function rotationNotice(s: Info & Partial<Pick<StorageInfo, 'rotation_after'>>): { key: string; at: string } | null {
+/** Début de la rotation passive, montré seulement quand le stockage est plein et que l'API le donne ; date passée à
+ *  `now` : phrase « dès maintenant », sans date. `at` : date ISO, formatée par le projet dans `{date}`. */
+export function rotationNotice(s: Info & Partial<Pick<StorageInfo, 'rotation_after'>>, now: Date = new Date()): { key: string; at: string } | null {
   if (storageState(s) !== 'full' || isUnlimited(s) || !s.rotation_after) return null
-  return { key: TEXT.rotationAfter, at: s.rotation_after }
+  const due = Date.parse(s.rotation_after) <= now.getTime()
+  return { key: due ? TEXT.rotationNow : TEXT.rotationAfter, at: s.rotation_after }
 }
 
 /** Options Google Drive à montrer : seulement pour un tiroir qui en a déjà relié un. Sans `provider`, le serveur ne

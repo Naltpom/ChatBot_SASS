@@ -427,8 +427,10 @@ function StorageException({ userId, exc, def, onDone, onEdit }: {
     if (!await confirmDialog({ message: t('Retirer l’exception ? Le quota par défaut ({quota}) s’appliquera.', { quota: quotaSize(def) }),
       confirmLabel: t('Retirer l’exception'), cancelLabel: t('Annuler'), danger: true })) return
     setBusy(true); setErr('')
-    try { await run(() => deleteStorageQuota(userId)); onDone(null, t('Exception retirée : le quota par défaut s’applique.')) }
-    catch (e) { setErr(errorText(e)) } finally { setBusy(false) }
+    try {
+      if (!await confirmStorageQuota(run, effectiveQuota(exc, def).bytes, def, userId)) return
+      await run(() => deleteStorageQuota(userId)); onDone(null, t('Exception retirée : le quota par défaut s’applique.'))
+    } catch (e) { setErr(errorText(e)) } finally { setBusy(false) }
   }
 
   return (

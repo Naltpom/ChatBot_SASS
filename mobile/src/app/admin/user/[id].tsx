@@ -277,6 +277,7 @@ function UserStorage({ p }: { p: AdminProfile }) {
     { text: t('Retirer l’exception'), style: 'destructive', onPress: async () => {
       setMsg(null)
       try {
+        if (!await confirmStorageQuota(effectiveQuota(exc, def).bytes, def, p.id)) return
         await adminCall(() => deleteStorageQuota(p.id))
         pick(null); setMsg({ kind: 'ok', text: t('Exception retirée : le quota par défaut s’applique.') })
       } catch (e) { setMsg({ kind: 'err', text: adminError(e) }) }

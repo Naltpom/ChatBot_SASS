@@ -168,8 +168,8 @@ export const quotaSize = (bytes: number | null | undefined) => (bytes ? size(byt
 
 /** Avant d'enregistrer un quota de stockage (`userId` : exception d'une personne, sinon quota par défaut) : abaissé et
  *  dépassé par des tiroirs, il n'est enregistré que si la personne confirme. */
-export const confirmStorageQuota = (current: number | null | undefined, next: number, userId?: number) =>
-  confirmLoweredQuota(current, next, () => adminCall(() => getStorageQuotaImpact(next, userId)), q => new Promise<boolean>(resolve => {
+export const confirmStorageQuota = (current: number | null | undefined, next: number | null | undefined, userId?: number) =>
+  confirmLoweredQuota(current, next, () => adminCall(() => getStorageQuotaImpact(next ?? 0, userId)), q => new Promise<boolean>(resolve => {
     showDialog(t('Abaisser le quota'), t(q.key, { n: q.n.toLocaleString(locale()), over: size(q.bytesOver), days: q.days }), [
       { text: t('Annuler'), style: 'cancel', onPress: () => resolve(false) },
       { text: t('Confirmer'), style: 'destructive', onPress: () => resolve(true) },

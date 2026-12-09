@@ -23,8 +23,9 @@ export const size = (bytes: number | null | undefined) => { const s = sizeText(b
 export const quotaSize = (bytes: number | null | undefined) => (bytes ? size(bytes) : t('sans limite'))
 /** Avant d'enregistrer un quota de stockage (`userId` : exception d'une personne, sinon quota par défaut) : abaissé et
  *  dépassé par des tiroirs, il n'est enregistré que si la personne confirme. */
-export const confirmStorageQuota = (run: ReturnType<typeof useAdmin>, current: number | null | undefined, next: number, userId?: number) =>
-  confirmLoweredQuota(current, next, () => run(() => getStorageQuotaImpact(next, userId)), q => confirmDialog({
+export const confirmStorageQuota = (run: ReturnType<typeof useAdmin>, current: number | null | undefined, next: number | null | undefined,
+  userId?: number) =>
+  confirmLoweredQuota(current, next, () => run(() => getStorageQuotaImpact(next ?? 0, userId)), q => confirmDialog({
     message: t(q.key, { n: num(q.n), over: size(q.bytesOver), days: q.days }),
     confirmLabel: t('Confirmer'), cancelLabel: t('Annuler'), danger: true,
   }))
