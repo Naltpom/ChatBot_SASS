@@ -2,10 +2,10 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   appsOf, badgesOf, choiceOf, countByStatus, eraseConfirmed, featureSource, filterStories, globalDraft, groupByApp, historyLine,
-  knownLimit, memberActions, needsStepUp, parseLimit, personalDraft, quotaTone, quotaValue, ruleChanges, storiesActive, usersQuery,
+  knownLimit, memberActions, needsStepUp, parseLimit, profileTabSummary, quotaTone, quotaValue, ruleChanges, storiesActive, usersQuery,
   withChoice,
 } from './logic.ts'
-import type { AdminUser, QuotaAccount, QuotaUsage, UserStory } from '../../lib/api-admin'
+import type { AdminUser, QuotaUsage, UserStory } from '../../lib/api-admin'
 
 const story = (id: number, over: Partial<UserStory> = {}): UserStory => ({
   id, title: `Story ${id}`, story: 'En tant que…', details: null, area: null, status: 'idea', priority: 'medium',
@@ -100,10 +100,8 @@ test('quotas : couleur et valeur de la pastille', () => {
   assert.deepEqual(knownLimit({ known_limit: { max: 50, per: 'space' } }), { text: '{n} envois / 24 h par espace', vars: { n: 50 } })
 })
 
-test('quotas : champs « Ma règle » et règles envoyées', () => {
-  const acc = (id: number, kinds: QuotaUsage[]) => ({ platform: 'instagram', id, kinds } as QuotaAccount)
-  const draft = personalDraft([acc(1, [usage({ kind: 'video', personal: 5 }), usage({ kind: 'story' })]), acc(2, [usage({ kind: 'video', personal: 5 })])])
-  assert.deepEqual(draft, { 'instagram:video': '5', 'instagram:story': '' })
+test('quotas : règles envoyées', () => {
+  const draft = { 'instagram:video': '5', 'instagram:story': '' }
   assert.equal(parseLimit(''), null)
   assert.equal(parseLimit(' 12 '), 12)
   assert.equal(parseLimit('-1'), undefined)
@@ -116,6 +114,17 @@ test('quotas : champs « Ma règle » et règles envoyées', () => {
     rules: [{ platform: 'youtube', kind: 'video', max_posts: 5 }, { platform: '*', kind: '*', max_posts: 9 }],
   })
   assert.deepEqual(g, { 'youtube:video': '5', 'youtube:text': '' })
+})
+
+test('fiche : résumé des onglets, rien à zéro ni avant chargement', () => {
+  const s = { exceptions: 0, networks: null, rules: 0, percent: null }
+  for (const tab of ['apps', 'reseaux', 'quotas', 'stockage'] as const) assert.equal(profileTabSummary(tab, s), null)
+  assert.deepEqual(profileTabSummary('apps', { ...s, exceptions: 1 }), { text: '1 exception', vars: { n: 1 } })
+  assert.deepEqual(profileTabSummary('apps', { ...s, exceptions: 3 }), { text: '{n} exceptions', vars: { n: 3 } })
+  assert.deepEqual(profileTabSummary('reseaux', { ...s, networks: { open: 0, total: 5 } }), { text: '{open} / {total}', vars: { open: 0, total: 5 } })
+  assert.deepEqual(profileTabSummary('quotas', { ...s, rules: 1 }), { text: '1 règle perso', vars: { n: 1 } })
+  assert.deepEqual(profileTabSummary('quotas', { ...s, rules: 2 }), { text: '{n} règles perso', vars: { n: 2 } })
+  assert.deepEqual(profileTabSummary('stockage', { ...s, percent: 0 }), { text: '{percent} %', vars: { percent: 0 } })
 })
 
 test('RGPD : le mot de confirmation', () => {

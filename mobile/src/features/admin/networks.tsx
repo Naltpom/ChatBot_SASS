@@ -1,135 +1,134 @@
-// Administration → profil d'une personne, section « Réseaux » (comme cm/src/pages/admin/UserNetworks.tsx) : une carte par
-// réseau, avec son accès en Défaut / Activé / Désactivé (exception de la fonctionnalité platform_<réseau>), puis, réseau
-// ouvert, les natures qu'il accepte (fonctionnalités kind_*, réglées pour la personne et valables sur tous les réseaux)
-// et ses quotas par compte et par 24 h (règle personnelle ; vide = ce qui s'applique sans elle). Règles :
-// core/network-admin.ts.
-import { useState } from 'react'
+// Administration → profil d'une personne, onglet « Réseaux » (comme cm/src/pages/admin/UserNetworks.tsx) : accès à
+// chaque réseau en liste dense (Défaut / Activé / Désactivé, exception de la fonctionnalité platform_<réseau>), puis
+// les natures permises (fonctionnalités kind_*, réglées pour la personne et valables sur tous les réseaux). Les natures
+// viennent du profil : elles restent réglables quand la liste des réseaux ne se charge pas. Règles :
+// core/network-admin.ts et core/admin-profile.ts.
+import { useState, type ReactNode } from 'react'
 import { View } from 'react-native'
-import { setUserFeature, setUserQuotas } from '../../lib/api-admin'
+import { setUserFeature, type ProfileApp, type UserFeature } from '../../lib/api-admin'
 import { t } from '../../lib/i18n'
 import { isPlatform } from '../../lib/platforms'
-import { Button, Card, Field, Label, Msg, PlatformLogo, Row, Seg, Txt } from '../../ui/kit'
-import { space } from '../../ui/theme'
-import {
-  kindScopeText, networkAccessSource, networkQuotaChanges, networkQuotaDraft, networkQuotaFallback, networkQuotaKey, overrideChoice, overrideValue,
-  type AdminNetwork, type AdminNetworkKind, type OverrideChoice,
-} from '../../core/network-admin.ts'
+import { Card, Label, Msg, PlatformLogo, Txt } from '../../ui/kit'
+import { space, useTheme } from '../../ui/theme'
+import { kindNetworkLabels, kindScopeText, networkAccessSource, overrideChoice, overrideValue, type AdminNetwork, type OverrideChoice } from '../../core/network-admin.ts'
+import { kindFeatures } from '../../core/admin-profile.ts'
 import { platformFeatureKey } from '../../core/networks.ts'
 import { TwitchLogo } from '../accounts/TwitchLogo'
-import { kindLabel } from './logic'
-import { Pill } from './ui'
+import { choiceOf, enabledOf, featureSource, kindLabel, type Choice } from './logic'
+import { CompactChoice, hairline, type CompactOption } from './ui'
 import { adminCall, adminError } from './stepup'
 
-const CHOICES: [OverrideChoice, string][] = [['default', 'Défaut'], ['on', 'Activé'], ['off', 'Désactivé']]
-const KIND_CHOICES: [OverrideChoice, string][] = [['on', 'Activée'], ['default', 'Par défaut'], ['off', 'Désactivée']]
+/** Nature sans fonctionnalité qui la règle : toujours permise. */
+const ALWAYS_KIND = 'video'
 
-export function UserNetworks({ userId, networks, onChanged }: { userId: number; networks: AdminNetwork[]; onChanged: () => Promise<void> }) {
-  return (
-    <>
-      <View style={{ gap: 2, paddingTop: space.sm }}>
-        <Label>{t('Réseaux')}</Label>
-        <Txt size={12} muted>{t('Un réseau fermé n’est plus proposé à la connexion ; ses comptes déjà connectés restent visibles avec leurs statistiques, sans publication.')}</Txt>
-      </View>
-      {networks.map(n => <NetworkCard key={n.platform} userId={userId} n={n} networks={networks} onChanged={onChanged} />)}
-    </>
-  )
-}
-
-function NetworkCard({ userId, n, networks, onChanged }: {
-  userId: number; n: AdminNetwork; networks: AdminNetwork[]; onChanged: () => Promise<void>
+/** `networks` null : réseaux pas encore chargés ou en erreur (la page l'affiche) ; les natures restent réglables. */
+export function UserNetworks({ userId, apps, networks, onChanged }: {
+  userId: number; apps: ProfileApp[]; networks: AdminNetwork[] | null; onChanged: () => Promise<void>
 }) {
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
   const put = async (key: string, enabled: boolean | null) => {
+    if (busy) return
     setBusy(true); setErr('')
     try { await adminCall(() => setUserFeature(userId, key, enabled)); await onChanged() }
     catch (e) { setErr(adminError(e)) } finally { setBusy(false) }
   }
-  const choice = overrideChoice(n.access.user_override)
   return (
-    <Card>
-      <Row style={{ justifyContent: 'space-between' }}>
-        <Row style={{ flex: 1 }}>
-          {n.platform === 'twitch' ? <TwitchLogo size={18} /> : isPlatform(n.platform) ? <PlatformLogo platform={n.platform} size={18} /> : null}
-          <Txt bold size={16} style={{ flex: 1 }} accessibilityRole="header">{n.label}</Txt>
-        </Row>
-        <Pill tone={n.access.effective ? 'ok' : 'danger'}>{n.access.effective ? t('Activé') : t('Désactivé')}</Pill>
-      </Row>
-      <Txt size={12} muted>{t(networkAccessSource(n.access))}</Txt>
-      <Seg<OverrideChoice> label={t('Accès à {network}', { network: n.label })} value={choice}
-        onChange={c => { if (!busy && c !== choice) put(platformFeatureKey(n.platform), overrideValue(c)) }}
-        options={CHOICES.map(([v, l]) => [v, t(l)])} />
+    <>
       {err ? <Msg kind="err">{err}</Msg> : null}
-      {!n.access.effective
-        ? <Txt small muted>{t('Réseau fermé : ses natures et ses quotas ne servent pas tant qu’il reste fermé.')}</Txt>
-        : (
-          <>
-            {n.kinds.map(k => (
-              <KindLine key={k.kind} k={k} networks={networks}
-                onPick={c => { if (!busy && k.feature_key) put(k.feature_key, overrideValue(c)) }} />
-            ))}
-            {n.quotas.length ? <NetworkQuotas userId={userId} n={n} onChanged={onChanged} /> : null}
-          </>
-        )}
-    </Card>
+      {networks?.length ? <NetworkAccess networks={networks} busy={busy} onPut={put} /> : null}
+      <KindPermissions kinds={kindFeatures(apps)} networks={networks} busy={busy} onPut={put} />
+    </>
   )
 }
 
-function KindLine({ k, networks, onPick }: { k: AdminNetworkKind; networks: AdminNetwork[]; onPick: (c: OverrideChoice) => void }) {
-  const name = t(kindLabel(k.kind))
-  const c = overrideChoice(k.user_override)
-  const [scope, scopeVars] = k.feature_key ? kindScopeText(networks, k.feature_key) : ['', {}]
+type OnPut = (key: string, enabled: boolean | null) => void
+
+function NetworkAccess({ networks, busy, onPut }: { networks: AdminNetwork[]; busy: boolean; onPut: OnPut }) {
+  const { c } = useTheme()
+  const options: CompactOption<OverrideChoice>[] = [
+    { value: 'default', short: t('Déf.'), label: t('Défaut') },
+    { value: 'on', short: '✓', label: t('Activé') },
+    { value: 'off', short: '✕', label: t('Désactivé'), danger: true },
+  ]
   return (
-    <View style={{ gap: 6, paddingTop: space.sm }}>
-      <Row style={{ justifyContent: 'space-between' }}>
-        <Txt bold style={{ flex: 1 }}>{name}</Txt>
-        <Pill tone={k.effective ? 'ok' : 'danger'}>{k.effective ? t('Activée') : t('Désactivée')}</Pill>
-      </Row>
-      {k.feature_key
-        ? (
-          <>
-            <Seg<OverrideChoice> label={name} value={c} onChange={v => { if (v !== c) onPick(v) }} options={KIND_CHOICES.map(([v, l]) => [v, t(l)])} />
-            <Txt size={12} muted>{t(scope, scopeVars)}</Txt>
-          </>
-        )
-        : <Txt size={12} muted>{t('Toujours permise')}</Txt>}
-    </View>
+    <>
+      <View style={{ gap: 2 }}>
+        <Label>{t('Accès aux réseaux')}</Label>
+        <Txt size={12} muted>{t('Un réseau fermé n’est plus proposé à la connexion ; ses comptes déjà connectés restent visibles avec leurs statistiques, sans publication.')}</Txt>
+      </View>
+      <Card style={{ padding: 0, gap: 0, overflow: 'hidden' }}>
+        {networks.map(n => {
+          const open = n.access.effective
+          return (
+            <Line key={n.platform}>
+              {n.platform === 'twitch' ? <TwitchLogo size={18} /> : isPlatform(n.platform) ? <PlatformLogo platform={n.platform} size={18} /> : null}
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <Txt size={14} color={open ? c.text : c.muted}>{n.label}</Txt>
+                <Txt size={12} muted>{[open ? t('Ouvert') : t('Fermé'), t(networkAccessSource(n.access))].join(' · ')}</Txt>
+              </View>
+              <CompactChoice label={t('Accès à {network}', { network: n.label })} value={overrideChoice(n.access.user_override)} disabled={busy}
+                onChange={v => onPut(platformFeatureKey(n.platform), overrideValue(v))} options={options} />
+            </Line>
+          )
+        })}
+      </Card>
+    </>
   )
 }
 
-/** Quotas du réseau : règle personnelle par nature, enregistrées ensemble. */
-function NetworkQuotas({ userId, n, onChanged }: { userId: number; n: AdminNetwork; onChanged: () => Promise<void> }) {
-  const before = networkQuotaDraft([n])
-  const [draft, setDraft] = useState(before)
-  const [busy, setBusy] = useState(false)
-  const [err, setErr] = useState('')
-  const changes = networkQuotaChanges(before, draft)
-  const save = async () => {
-    if (!changes?.length) return
-    setBusy(true); setErr('')
-    try { await adminCall(() => setUserQuotas(userId, changes)); await onChanged() }
-    catch (e) { setErr(adminError(e)) } finally { setBusy(false) }
-  }
+function KindPermissions({ kinds, networks, busy, onPut }: { kinds: UserFeature[]; networks: AdminNetwork[] | null; busy: boolean; onPut: OnPut }) {
+  const options: CompactOption<Choice>[] = [
+    { value: 'on', short: '✓', label: t('Activée') },
+    { value: 'default', short: t('Déf.'), label: t('Par défaut') },
+    { value: 'off', short: '✕', label: t('Désactivée'), danger: true },
+  ]
   return (
-    <View style={{ gap: space.xs, paddingTop: space.sm }}>
-      <Txt small bold>{t('Quotas par compte, sur 24 h')}</Txt>
-      {n.quotas.map(q => {
-        const key = networkQuotaKey(n.platform, q.kind)
-        const [fallback, vars] = networkQuotaFallback(q)
-        return (
-          <Row key={q.kind} style={{ justifyContent: 'space-between', alignItems: 'flex-end' }}>
-            <Txt small style={{ flex: 1 }}>{t(kindLabel(q.kind))}</Txt>
-            <View style={{ width: 140 }}>
-              <Field label={t('Ma règle')} value={draft[key] ?? ''} placeholder={t(fallback, vars)} keyboardType="number-pad" inputMode="numeric"
-                onChangeText={v => setDraft(d => ({ ...d, [key]: v }))} />
-            </View>
-          </Row>
-        )
-      })}
-      {changes === null ? <Msg kind="err">{t('Un quota est un nombre entier, ou vide pour la règle globale.')}</Msg> : null}
-      {err ? <Msg kind="err">{err}</Msg> : null}
-      <Button small kind="primary" icon="check" title={t('Enregistrer les quotas')} onPress={save} loading={busy} disabled={!changes?.length}
-        style={{ alignSelf: 'flex-start' }} />
+    <>
+      <View style={{ gap: 2 }}>
+        <Label>{t('Natures permises')}</Label>
+        <Txt size={12} muted>{t('Réglées pour la personne, valables sur tous les réseaux qui les acceptent.')}</Txt>
+      </View>
+      <Card style={{ padding: 0, gap: 0, overflow: 'hidden' }}>
+        <Line>
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Txt size={14}>{t(kindLabel(ALWAYS_KIND))}</Txt>
+            <Txt size={12} muted>{t('Toujours permise')}</Txt>
+          </View>
+        </Line>
+        {kinds.map(f => <KindLine key={f.key} f={f} networks={networks} busy={busy} onPut={onPut} options={options} />)}
+      </Card>
+    </>
+  )
+}
+
+function KindLine({ f, networks, busy, onPut, options }: {
+  f: UserFeature; networks: AdminNetwork[] | null; busy: boolean; onPut: OnPut; options: CompactOption<Choice>[]
+}) {
+  const s = featureSource(f)
+  const scope = networks ? kindNetworkLabels(networks, f.key) : []
+  return (
+    <Line>
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <Txt size={14}>{f.label}</Txt>
+        <Txt size={12} muted>{t(s.text, s.vars)}</Txt>
+        {networks ? (
+          <Txt size={12} muted>
+            {scope.length ? t(...kindScopeText(networks, f.key)) : t('Aucun réseau ne l’accepte')}
+          </Txt>
+        ) : null}
+      </View>
+      <CompactChoice label={f.label} value={choiceOf(f)} disabled={busy} onChange={v => onPut(f.key, enabledOf(v))} options={options} />
+    </Line>
+  )
+}
+
+function Line({ children }: { children: ReactNode }) {
+  const { c } = useTheme()
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, minHeight: 48, paddingHorizontal: space.md, paddingVertical: 6,
+      borderBottomWidth: hairline, borderColor: c.border }}>
+      {children}
     </View>
   )
 }

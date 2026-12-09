@@ -1,8 +1,9 @@
 // Règles d'affichage de l'administration dans l'app (sans React, testées : logic.test.ts). Mêmes règles que le site
 // (cm/src/pages/admin/users-logic.ts et stories-meta.ts). Libellés en français, traduits avec t() à l'affichage.
 import { APPS, APP_IDS } from '../../core/apps.ts'
+import type { OpenCount, ProfileTab } from '../../core/admin-profile.ts'
 import type {
-  AdminApp, AdminFeature, AdminNews, AdminQuotas, AdminUser, FeatureSource, FeatureState, MemberRole, MemberStatus, QuotaAccount,
+  AdminApp, AdminFeature, AdminNews, AdminQuotas, AdminUser, FeatureSource, FeatureState, MemberRole, MemberStatus,
   QuotaPlatform, QuotaRuleInput, QuotaUsage, StoryPriority, StoryStatus, UserFeature, UserStory, UsersFilter, UsersSort,
 } from '../../lib/api-admin'
 
@@ -215,13 +216,6 @@ export function parseLimit(v: string): number | null | undefined {
   return /^\d{1,6}$/.test(s) ? Number(s) : undefined
 }
 
-/** Valeurs des champs « Ma règle » du profil, une par plateforme et nature (deux comptes d'une plateforme partagent la règle). */
-export function personalDraft(accounts: QuotaAccount[]): Record<string, string> {
-  const out: Record<string, string> = {}
-  for (const a of accounts) for (const k of a.kinds) out[ruleKey(a.platform, k.kind)] ??= k.personal == null ? '' : String(k.personal)
-  return out
-}
-
 /** Valeurs des champs des règles globales, une par plateforme et nature acceptée. */
 export function globalDraft(s: Pick<AdminQuotas, 'platforms' | 'rules'>): Record<string, string> {
   const out: Record<string, string> = {}
@@ -251,3 +245,15 @@ export const draftKey = ruleKey
 /** Le mot à taper pour confirmer un effacement (comme le site). */
 export const ERASE_WORD = 'EFFACER'
 export const eraseConfirmed = (typed: string) => typed.trim().toUpperCase() === ERASE_WORD
+
+// ---------- Fiche d'une personne ----------
+/** Résumé sous le libellé d'un onglet de la fiche ; null : rien à montrer (zéro, ou donnée pas encore chargée). */
+export function profileTabSummary(tab: ProfileTab, s: { exceptions: number; networks: OpenCount | null; rules: number; percent: number | null }):
+  { text: string; vars: Record<string, number> } | null {
+  switch (tab) {
+    case 'apps': return s.exceptions ? { text: s.exceptions > 1 ? '{n} exceptions' : '1 exception', vars: { n: s.exceptions } } : null
+    case 'reseaux': return s.networks ? { text: '{open} / {total}', vars: { open: s.networks.open, total: s.networks.total } } : null
+    case 'quotas': return s.rules ? { text: s.rules > 1 ? '{n} règles perso' : '1 règle perso', vars: { n: s.rules } } : null
+    case 'stockage': return s.percent == null ? null : { text: '{percent} %', vars: { percent: s.percent } }
+  }
+}
