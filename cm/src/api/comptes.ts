@@ -3,6 +3,7 @@
 import { call, type Account, type Platform } from '../api'
 import { erasePath, networksAllPath } from '../core/api-paths.ts'
 import { splitNetworks, type TwitchAccountRow } from '../core/networks.ts'
+import { testerFailurePath, type TesterFailureBody, type TesterFailureResult, type TesterPlatform } from '../core/meta-testers.ts'
 
 /** Compte de la vue « Tous », avec les droits du propriétaire (déconnecter, changer de propriétaire, réglages).
  *  `can_manage` absent (ancien serveur) : on retombe sur « admin et à moi ». */
@@ -58,3 +59,7 @@ export const declineAccountRequest = (id: number) => send<{ ok: boolean }>('POST
 export const cancelAccountRequest = (id: number) => send<{ ok: boolean }>('DELETE', `/api/cm/account-requests/${id}`)
 export const disputeAccountRequest = (id: number, message: string) =>
   send<{ ok: boolean; message: string }>('POST', `/api/cm/account-requests/${id}/dispute`, { message })
+
+/** Connexion Instagram ou Threads refusée pendant la phase de test : erreur du retour et pseudo envoyés aux admins. */
+export const reportTesterFailure = (platform: TesterPlatform, body: TesterFailureBody) =>
+  send<TesterFailureResult>('POST', testerFailurePath(platform), body)

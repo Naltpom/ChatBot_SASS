@@ -98,7 +98,10 @@ ERROR_MESSAGES = {
     "network": "Threads ne répond pas pour le moment. Réessayez dans quelques minutes.",
     "no_access": "Ce profil Threads n'a pas encore accès à Chapote Publisher. Pendant la phase de test, seuls les "
                  "profils invités comme testeurs Threads peuvent être connectés : demandez une invitation, acceptez-la "
-                 "dans Threads (Paramètres → Compte → Autorisations de sites web → Invitations), puis reconnectez-le.",
+                 "dans Threads (Paramètres du compte → Autorisations du site web → Invitations), puis reconnectez-le.",
+    "not_tester": "Ce profil Threads n'a pas encore accepté son invitation de testeur de Chapote Publisher : "
+                  "acceptez-la dans Threads (Paramètres du compte → Autorisations du site web → Invitations), puis "
+                  "reconnectez-le.",
     "no_access_reviewed": "Threads refuse l'accès à ce profil. Reconnectez-le en acceptant toutes les autorisations.",
     "share_ig_failed": "Publié sur Threads, mais Threads n'a pas pu partager la publication en story Instagram "
                        "(profil Threads relié à aucun compte Instagram, ou partage refusé).",
