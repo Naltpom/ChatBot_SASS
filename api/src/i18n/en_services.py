@@ -398,17 +398,33 @@ EN = {
         "Instagram isn't responding right now. Try again in a few minutes.",
     "Ce compte Instagram n'a pas encore accès à Chapote Publisher. Pendant la phase de test, "
     "seuls les comptes invités comme testeurs peuvent être connectés : demandez une invitation, "
-    "acceptez-la sur instagram.com (Paramètres → Applications et sites web → Invitations de "
-    "testeur), vérifiez que le compte est professionnel, puis reconnectez-le.":
+    "acceptez-la sur instagram.com (Applications et sites web → onglet « Invitations de testeur » → "
+    "Accepter ; elle peut mettre quelques minutes à apparaître), vérifiez que le compte est "
+    "professionnel, puis reconnectez-le.":
         "This Instagram account doesn't have access to Chapote Publisher yet. During the test phase, only "
         "accounts invited as testers can be connected: ask for an invitation, accept it on instagram.com "
-        "(Settings → Apps and websites → Tester invites), make sure the account is a professional one, "
-        "then reconnect it.",
+        "(Apps and websites → “Tester invites” tab → Accept; it can take a few minutes to show up), make "
+        "sure the account is a professional one, then reconnect it.",
+    "Ce profil Threads n'a pas encore accès à Chapote Publisher. Pendant la phase de test, seuls les "
+    "profils invités comme testeurs Threads peuvent être connectés : demandez une invitation, acceptez-la "
+    "dans Threads (Paramètres du compte → Autorisations du site web → Invitations), puis reconnectez-le.":
+        "This Threads profile doesn't have access to Chapote Publisher yet. During the test phase, only "
+        "profiles invited as Threads testers can be connected: ask for an invitation, accept it in Threads "
+        "(Account settings → Website permissions → Invites), then reconnect it.",
+    "Ce profil Threads n'a pas encore accepté son invitation de testeur de Chapote Publisher : "
+    "acceptez-la dans Threads (Paramètres du compte → Autorisations du site web → Invitations), puis "
+    "reconnectez-le.":
+        "This Threads profile hasn't accepted its Chapote Publisher tester invite yet: accept it in Threads "
+        "(Account settings → Website permissions → Invites), then reconnect it.",
     "Instagram refuse l'accès à ce compte. Vérifiez qu'il s'agit d'un compte professionnel "
     "(Créateur ou Entreprise), puis reconnectez-le en acceptant toutes les autorisations.":
         "Instagram is denying access to this account. Make sure it's a professional account (Creator or "
         "Business), then reconnect it and accept all permissions.",
     "Erreur Instagram": "Instagram error",
+    # ---- cm_meta_testers.py : pseudo envoyé aux admins pendant la phase de test
+    "Pseudo invalide : lettres, chiffres, points et tirets bas, 30 caractères au plus.":
+        "Invalid username: letters, numbers, periods and underscores, 30 characters at most.",
+    "Trop d'envois : réessayez dans une heure.": "Too many requests. Try again in an hour.",
     "Erreur Instagram : {}": "Instagram error: {}",
     "Identifiant de publication absent": "Missing post ID",
     "Identifiant de conteneur absent": "Missing container ID",

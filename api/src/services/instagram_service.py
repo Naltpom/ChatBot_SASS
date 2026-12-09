@@ -131,8 +131,9 @@ ERROR_MESSAGES = {
     # n'a pas de rôle sur l'app (testeur Instagram non ajouté ou invitation pas encore acceptée).
     "no_access": "Ce compte Instagram n'a pas encore accès à Chapote Publisher. Pendant la phase de test, "
                  "seuls les comptes invités comme testeurs peuvent être connectés : demandez une invitation, "
-                 "acceptez-la sur instagram.com (Paramètres → Applications et sites web → Invitations de "
-                 "testeur), vérifiez que le compte est professionnel, puis reconnectez-le.",
+                 "acceptez-la sur instagram.com (Applications et sites web → onglet « Invitations de testeur » → "
+                 "Accepter ; elle peut mettre quelques minutes à apparaître), vérifiez que le compte est "
+                 "professionnel, puis reconnectez-le.",
     "no_access_reviewed": "Instagram refuse l'accès à ce compte. Vérifiez qu'il s'agit d'un compte professionnel "
                           "(Créateur ou Entreprise), puis reconnectez-le en acceptant toutes les autorisations.",
 }
@@ -212,6 +213,11 @@ def _json(resp: httpx.Response) -> dict:
     return body if isinstance(body, dict) else {}
 
 
+def _oauth_name(message: str, default: str) -> str:
+    """« Insufficient developer role » : le compte n'est pas testeur de l'app en phase de test."""
+    return "no_access" if "developer role" in message.lower() else default
+
+
 def _error(resp: httpx.Response, body: dict) -> InstagramError:
     err = body.get("error")
     if isinstance(err, dict):
@@ -235,10 +241,11 @@ def _error(resp: httpx.Response, body: dict) -> InstagramError:
         return InstagramError(name, msg, resp.status_code, sub, transient=transient,
                               fbtrace_id=err.get("fbtrace_id"))
     if isinstance(err, str):     # format OAuth d'api.instagram.com
-        return InstagramError(err if err in ERROR_MESSAGES else "oauth_error",
-                              body.get("error_description") or body.get("error_message") or "", resp.status_code)
+        msg = body.get("error_description") or body.get("error_message") or ""
+        return InstagramError(_oauth_name(msg, err if err in ERROR_MESSAGES else "oauth_error"), msg, resp.status_code)
     if body.get("error_type"):   # {"error_type": "OAuthException", "code": 400, "error_message": "..."}
-        return InstagramError("oauth_error", body.get("error_message") or "", resp.status_code)
+        msg = body.get("error_message") or ""
+        return InstagramError(_oauth_name(msg, "oauth_error"), msg, resp.status_code)
     return InstagramError(f"http_{resp.status_code}", "", resp.status_code, transient=resp.status_code >= 500)
 
 

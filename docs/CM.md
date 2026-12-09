@@ -368,6 +368,22 @@ unique, un compte dans UN espace, ligne déconnectée réactivée à la reconnex
 - **Accès standard** (avant la vérification d'entreprise et l'App Review) : seuls les comptes ayant un rôle sur l'app
   (et les testeurs Threads ayant accepté l'invitation) peuvent se connecter. `THREADS_APP_REVIEWED` /
   `FACEBOOK_APP_REVIEWED` changent seulement le message d'erreur affiché.
+- **Connexion Instagram et Threads en phase de test** (`api/src/services/cm_meta_testers.py`,
+  `shared/cm-core/meta-testers.ts`) : un refus de Meta à l'échange du code (Instagram `no_access`, Threads
+  `not_tester` = erreur 1349245 « invitation pas acceptée », ou `no_access`) prévient les admins de cm (notification
+  `meta_tester`, réservée à l'administration, sans e-mail) : plateforme, pseudo s'il est connu, nom et e-mail de la
+  personne, code et message de Meta, et le rappel de vérifier dans l'App Dashboard (Rôles de l'app) que le compte est
+  invité comme testeur ; un avis par personne et par plateforme sur 24 h (les autres refus de Meta pendant la
+  connexion aussi). Compte pas testeur (tant que `INSTAGRAM_APP_REVIEWED` / `THREADS_APP_REVIEWED` est faux) : 400
+  avec le détail `{code: "meta_tester", message, platform, username_known}`. L'écran d'erreur (site : page
+  `/{plateforme}/callback` ; app : retour d'autorisation) montre les étapes, un bouton vers la page d'invitation
+  (Instagram : `https://www.instagram.com/accounts/manage_access/`, onglet « Invitations de testeur » ; Threads :
+  `https://www.threads.com/settings/account`, « Autorisations du site web → Invitations » ; dans l'app par
+  `Linking.openURL`, l'app Instagram ou Threads la prend si elle est installée) et « J'ai accepté, réessayer ». Une
+  erreur rendue par Meta au retour de l'autorisation (paramètre `error`, sauf `access_denied`) est signalée par
+  `POST /api/cm/{instagram|threads}/oauth/failure {error}` ; quand le pseudo n'est pas connu, la personne peut
+  l'envoyer par la même route `{username}` (lettres, chiffres, `.` et `_`, 30 caractères ; un avis par pseudo sur
+  24 h ; 5 envois par heure, sinon 429).
 - **Mentions légales** : `https://cm.chapote.fr/mentions-legales` (pré-rendue : le nom de l'éditeur est dans le HTML,
   sans JavaScript ; lien dans le pied des pages publiques).
 

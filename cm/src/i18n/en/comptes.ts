@@ -270,6 +270,21 @@ const EN: Record<string, string> = {
   'de textes longs': 'long texts',
   'de fils': 'threads',
   'L’heure est passée pendant la pause : reprogrammez cette publication.': 'The time passed while it was on hold: schedule this post again.',
+  'Ouvrez la page « Applications et sites web » d’Instagram, connecté au compte à relier.': 'Open Instagram’s “Apps and websites” page, signed in to the account to connect.',
+  'Onglet « Invitations de testeur » : touchez « Accepter » en face de Chapote Publisher.': '“Tester invites” tab: tap “Accept” next to Chapote Publisher.',
+  'Revenez ici et touchez « J’ai accepté, réessayer ». L’invitation peut mettre quelques minutes à apparaître.': 'Come back here and tap “I’ve accepted, try again”. The invite can take a few minutes to show up.',
+  'Ouvrez les paramètres du compte Threads, connecté au profil à relier.': 'Open the Threads account settings, signed in to the profile to connect.',
+  '« Autorisations du site web » puis « Invitations » : acceptez celle de Chapote Publisher.': '“Website permissions” then “Invites”: accept the one from Chapote Publisher.',
+  'Pseudo invalide : lettres, chiffres, points et tirets bas, 30 caractères au plus.': 'Invalid username: letters, numbers, periods and underscores, 30 characters at most.',
+  'Pseudo envoyé : l’équipe de Chapote vous invite comme testeur, puis vous pourrez accepter l’invitation.': 'Username sent: the Chapote team will invite you as a tester, then you can accept the invite.',
+  'Votre pseudo Instagram (facultatif)': 'Your Instagram username (optional)',
+  'Votre pseudo Threads (facultatif)': 'Your Threads username (optional)',
+  'Envoyé à l’équipe de Chapote pour qu’elle invite ce compte comme testeur.': 'Sent to the Chapote team so they can invite this account as a tester.',
+  'Envoyer mon pseudo': 'Send my username',
+  'Accepter l’invitation de testeur': 'Accept the tester invite',
+  '{platform} est en phase de test chez Meta : seuls les comptes invités comme testeurs, invitation acceptée, peuvent se connecter.': '{platform} is in its test phase at Meta: only accounts invited as testers, with the invite accepted, can connect.',
+  'Ouvrir la page d’invitation': 'Open the invite page',
+  'J’ai accepté, réessayer': 'I’ve accepted, try again',
 }
 
 export default EN

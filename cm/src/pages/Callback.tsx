@@ -8,12 +8,16 @@
 // Compte déjà connecté chez quelqu'un d'autre : refusé. La personne qui vient de s'y connecter chez la
 // plateforme peut le DEMANDER à celle qui le gère (comme dans l'app) : elle accepte ou refuse sur sa page
 // Comptes ; en cas de refus ou sans réponse, le support de Chapote tranche (routers/cm_account_requests.py).
+// Instagram ou Threads refusé par Meta pendant la phase de test : étapes pour accepter l'invitation de testeur, pseudo
+// à envoyer aux admins (TesterHelp) ; une erreur rendue par Meta au retour leur est signalée.
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { ApiError, exchangeFacebook, exchangeOAuth, PLATFORM_LABEL, type FacebookPageChoice, type FacebookRefused, type Platform } from '../api'
+import { ApiError, exchangeFacebook, exchangeOAuth, PLATFORM_LABEL, startOAuth, type FacebookPageChoice, type FacebookRefused, type Platform } from '../api'
 import { FacebookPagePicker, RefusedPages, type FacebookConnected } from '../components/FacebookPagePicker'
 import { returnedAccount } from './facebook-logic'
-import { requestAccount } from '../api/comptes'
+import { reportTesterFailure, requestAccount } from '../api/comptes'
+import { TesterHelp } from '../components/TesterHelp'
+import { askTesterUsername, callbackReport, isTesterPlatform, showTesterHelp, type ConnectFailure } from '../core/meta-testers.ts'
 import { takeGroupConnect } from '../components/groups-logic'
 import { current, finished, recordFailure, recordReturn } from './reconnect-logic'
 import { loadQueue, saveQueue } from './reconnect-store'
@@ -31,6 +35,10 @@ export default function Callback({ platform }: { platform: Platform }) {
     return p.get('error') === 'access_denied' || p.get('error_reason') === 'user_denied'
       ? t('Vous avez refusé l’accès : aucun compte n’a été connecté.')
       : t('Connexion {platform} interrompue ({reason}).', { platform: PLATFORM_LABEL[platform], reason: p.get('error_description') || p.get('error') || t('réponse incomplète') })
+  })
+  const [failure, setFailure] = useState<ConnectFailure>(() => {
+    const p = new URLSearchParams(window.location.search)
+    return { callbackError: p.get('error'), callbackErrorCode: p.get('error_code') }
   })
   const [claim, setClaim] = useState<string | null>(null)
   const [note, setNote] = useState('')
@@ -83,6 +91,8 @@ export default function Callback({ platform }: { platform: Platform }) {
     const failed = () => { const q = loadQueue(); if (q && !finished(q)) saveQueue(recordFailure(q, Date.now())) }
     if (err || !code || !state) {
       failed()
+      const report = callbackReport(platform, failure)
+      if (report && isTesterPlatform(platform)) reportTesterFailure(platform, { error: report }).catch(() => {})
       return
     }
     group.current = takeGroupConnect()
@@ -96,8 +106,13 @@ export default function Callback({ platform }: { platform: Platform }) {
         failed()
         setErr(ae.message)
         if (ae.data?.code === 'account_taken' && ae.data.claim_token) setClaim(ae.data.claim_token)
+        if (ae.data?.code) setFailure({ apiCode: ae.data.code, usernameKnown: ae.data.username_known === true })
       })
-  }, []) // eslint-disable-line react-hooks/exhaustive-deps -- échange du code une seule fois au montage, l'adresse est vidée aussitôt ; platform, err et finish sont lus à ce moment
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps -- échange du code une seule fois au montage, l'adresse est vidée aussitôt ; platform, err, failure et finish sont lus à ce moment
+
+  const retry = async () => {
+    try { window.location.assign((await startOAuth(platform, null)).authorize_url) } catch (e) { setErr((e as Error).message) }
+  }
 
   const ask = async () => {
     if (!claim) return
@@ -122,6 +137,9 @@ export default function Callback({ platform }: { platform: Platform }) {
         </>
       )}
       {err && <Msg kind="err">{err}</Msg>}
+      {err && isTesterPlatform(platform) && showTesterHelp(platform, failure) && (
+        <TesterHelp platform={platform} askUsername={askTesterUsername(platform, failure)} onRetry={retry} />
+      )}
       {claim && (
         <div className="card col" style={{ gap: 12 }}>
           <h2>{t('Ce compte est géré par quelqu’un d’autre')}</h2>
