@@ -75,10 +75,11 @@ class BatchEntry(BaseModel):
 
 
 async def _flags_open_for_caller() -> None:
-    """Fonctionnalité `flags` de la personne qui appelle, au canal mcp (le tiroir visé, lui, suit son propriétaire)."""
+    """Réglages mcp de `flags` de la personne qui appelle, sans son état app : la porte app est celle du propriétaire
+    du tiroir, vérifiée par la route."""
     async with cm_user_mcp.SessionFactory() as db:
         user = await db.get(User, caller().person.id)
-        open_ = user is not None and await cm_features.has(db, user, "flags", channel=cm_features.MCP)
+        open_ = user is not None and await cm_features.mcp_setting_allows(db, user, "flags")
     if not open_:
         raise BridgeError(403, FLAGS_OFF_MCP, code="feature_off")
 

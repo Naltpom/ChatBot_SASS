@@ -264,9 +264,10 @@ erreurs, même effet que le bouton de l'app. L'appel ponté ne porte ni cookie n
 - « Lu », réponse et masquage changent le statut du commentaire (pas de « Traité MCP », réservé au jeton de service).
 
 Étiquettes : la porte du tiroir reste celle de son **propriétaire, au canal app** (`cm_flags.user_open`) ; les quatre
-outils d'étiquettes exigent en plus `flags` ouverte au canal mcp pour la **personne qui appelle**, sinon refus
-`feature_off` (« Les étiquettes ne sont pas ouvertes aux assistants IA pour votre compte. »). Un propriétaire qui ferme
-les étiquettes à ses propres assistants ne les ferme pas à ses invités.
+outils d'étiquettes ne regardent, pour la **personne qui appelle**, que ses réglages mcp de `flags` (son exception
+mcp, sinon le réglage global mcp, sinon ouvert, sans son état app), et refusent s'ils la ferment : `feature_off`
+(« Les étiquettes ne sont pas ouvertes aux assistants IA pour votre compte. »). Un propriétaire qui ferme les étiquettes
+à ses propres assistants ne les ferme pas à ses invités.
 
 Tiroir déduit de l'objet : commentaire et règle existante, premier tiroir où la route les trouve (un 404 précède toute
 écriture) ; compte (`account`), son tiroir dans `GET /accounts` ; nouvelle règle, le tiroir de son premier compte, sinon

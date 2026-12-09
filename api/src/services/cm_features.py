@@ -354,6 +354,12 @@ async def has(db: AsyncSession, user, key: str, cache: Optional[dict] = None,
 async def _has_mcp(db: AsyncSession, user, key: str, cache: Optional[dict]) -> bool:
     if not await has(db, user, key, cache, channel=APP):
         return False
+    return await mcp_setting_allows(db, user, key, cache)
+
+
+async def mcp_setting_allows(db: AsyncSession, user, key: str, cache: Optional[dict] = None) -> bool:
+    """Réglages propres au canal mcp seuls (exception de la personne, sinon réglage global, sinon ouvert), sans
+    l'état app : pour une fonctionnalité dont l'app ne juge pas cette personne."""
     uid = getattr(user, "id", None)
     ck = (MCP, uid, key)
     if cache is not None and ck in cache:

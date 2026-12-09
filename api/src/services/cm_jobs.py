@@ -68,6 +68,7 @@ from src.models.cm import (
 )
 from src.models.cm_media import CmMediaObject
 from src.services import account_purge
+from src.services import cm_ai_connections
 from src.services import cm_archive
 from src.services import cm_chain_engine
 from src.services import cm_diffusion
@@ -490,7 +491,6 @@ async def housekeeping(db: AsyncSession) -> None:
     await cm_predictions.purge(db)
     await cm_events.purge(db)
     await signup_signals.purge(db)
-    from src.services import cm_ai_connections
     await cm_ai_connections.APP.purge_unused_clients(db)
     await db.commit()
     try:

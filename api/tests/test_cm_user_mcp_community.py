@@ -1,7 +1,7 @@
 """Outils d'écriture Community du MCP utilisateur (cm_user_mcp_community) : chaque action a le même effet que la route
 de l'app pour la même personne (commentaire jumeau traité par sa session) ; invité « Lecture seule » refusé ; `flags`
-fermée au canal mcp pour la personne qui appelle → outils d'étiquettes refusés, sans dépendre des réglages MCP du
-propriétaire du tiroir ; garde « never » des routines non appliquée (la personne agit) ; consentement lecture seule.
+fermée par les réglages mcp de la personne qui appelle → outils d'étiquettes refusés ; son état app ne compte pas (la
+porte app est celle du propriétaire du tiroir), ni les réglages MCP du propriétaire ; garde « never » des routines non appliquée (la personne agit) ; consentement lecture seule.
 Plateformes simulées, aucun appel réseau.
 
 Vraie base jetable (real_db)."""
@@ -308,6 +308,54 @@ async def test_flags_closed_to_the_caller_on_mcp_refuse_flag_tools(world, env, s
     rows = (await env.execute(select(McpAuditLog.tool, McpAuditLog.status, McpAuditLog.error_code)
                               .where(McpAuditLog.app == "cm", McpAuditLog.tool.in_(FLAG_TOOLS)))).all()
     assert sorted(rows) == sorted((n, "denied", "feature_off") for n in FLAG_TOOLS)
+
+
+async def _all_flag_tools(c, at: str, env, w) -> None:
+    """Les quatre outils d'étiquettes réussissent sur des commentaires du tiroir de titi."""
+    cid, ai = await twins(env, w, "outils")
+    await cm_flags.set_flags(env, await env.get(CmComment, ai), [{"key": "fan_club", "confidence": 0.8}],
+                             source="ai", client="routine", user_id=None)
+    await env.commit()
+    assert [f["key"] for f in (await ok(c, at, "community_set_flags", comment_id=cid,
+                                        flags=[{"key": "fan_club"}]))["flags"]] == ["fan_club"]
+    assert (await ok(c, at, "community_remove_flag", comment_id=cid, key="fan_club"))["flags"] == []
+    assert view(await ok(c, at, "community_confirm_flag", comment_id=ai, key="fan_club"))["flags"] \
+        == [("fan_club", "ai", True)]
+    out = await ok(c, at, "community_flags_batch", items=[{"comment_id": cid, "flags": [{"key": "fan_club"}]}])
+    assert [(r["comment_id"], r["ok"]) for r in out["results"]] == [(cid, True)]
+
+
+async def _all_flag_tools_refused(c, at: str, cid: int) -> None:
+    calls = {"community_set_flags": {"comment_id": cid, "flags": [{"key": "fan_club"}]},
+             "community_remove_flag": {"comment_id": cid, "key": "fan_club"},
+             "community_confirm_flag": {"comment_id": cid, "key": "fan_club"},
+             "community_flags_batch": {"items": [{"comment_id": cid, "flags": [{"key": "fan_club"}]}]}}
+    assert set(calls) == set(FLAG_TOOLS)
+    for name, args in calls.items():
+        done, text = await tool(c, at, name, **args)
+        assert not done and text.endswith(community.FLAGS_OFF_MCP), name
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_guest_flags_closed_in_app_still_uses_the_owner_gate(world, env):
+    """toto : étiquettes fermées dans l'app, aucun réglage mcp ; chez titi (ouvertes), les outils d'étiquettes passent."""
+    w, toto = world, world["toto"]
+    await cm_features.set_user(env, toto.id, "flags", False)
+    assert not await cm_features.has(env, toto, "flags", channel=cm_features.APP)
+    async with http() as c:
+        await _all_flag_tools(c, await _token(env, toto), env, w)
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_flags_closed_by_the_global_mcp_setting_refuse_flag_tools(world, env, sent):
+    w, toto = world, world["toto"]
+    cid, = await twins(env, w, "global", n=1)
+    await cm_features.set_default(env, "flags", False, None, channel=cm_features.MCP)
+    async with http() as c:
+        await _all_flag_tools_refused(c, await _token(env, toto), cid)
+    assert (await env.execute(select(CmCommentFlag).where(CmCommentFlag.comment_id == cid))).first() is None
 
 
 @pytest.mark.real_db

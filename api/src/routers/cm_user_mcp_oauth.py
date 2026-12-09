@@ -33,8 +33,7 @@ router = APIRouter(prefix="/api/cm/user-mcp", tags=["cm-user-mcp-oauth"],
 
 APP = connections.APP
 NO_STORE = {"Cache-Control": "no-store", "Pragma": "no-cache"}
-# « same-origin » : le formulaire garde son Origin (no-referrer l'enverrait à « null », refusé par origin_ok), et rien
-# ne part vers l'adresse de retour du client.
+# « same-origin » : le formulaire garde son Origin (no-referrer l'enverrait à « null », refusé par origin_ok).
 PAGE_HEADERS = {**NO_STORE, "Content-Security-Policy": consent_pages.CSP, "Referrer-Policy": "same-origin"}
 
 
