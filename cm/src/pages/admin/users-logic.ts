@@ -1,7 +1,7 @@
 // Règles d'affichage des pages Utilisateurs, profil d'une personne, Quotas et stockage des médias (sans React,
 // testées : users-logic.test.ts). Libellés en français, traduits avec t() à l'affichage.
 import type {
-  AdminFeature, AdminUser, AppKey, FeatureState, MemberRole, MemberStatus, ProfileFeature, QuotaAccount,
+  AdminFeature, AdminUser, AppKey, FeatureState, MemberRole, MemberStatus, ProfileFeature,
   QuotaRule, QuotaUsage, QuotasQuery, UsersFilter, UsersQuery, UsersSort,
 } from '../../api/admin'
 import type { AdminStorageMonth, MediaType } from '../../core/types.ts'
@@ -149,13 +149,6 @@ export function quotaSourceText(u: Pick<QuotaUsage, 'source' | 'rule'>): string 
 
 export const quotaKey = (platform: string, kind: string) => `${platform}:${kind}`
 
-/** Champs « règle personnelle » d'un profil : un par plateforme × nature de ses comptes (deux comptes de la même
- *  plateforme partagent la règle). */
-export function personalDraft(accounts: Pick<QuotaAccount, 'platform' | 'kinds'>[]): Record<string, string> {
-  const out: Record<string, string> = {}
-  for (const a of accounts) for (const k of a.kinds) out[quotaKey(a.platform, k.kind)] = k.personal == null ? '' : String(k.personal)
-  return out
-}
 /** Champs des règles globales exactes (plateforme et nature précises). */
 export function globalDraft(rules: Pick<QuotaRule, 'platform' | 'kind' | 'max_posts'>[]): Record<string, string> {
   const out: Record<string, string> = {}
