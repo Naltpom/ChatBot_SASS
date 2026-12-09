@@ -9,7 +9,7 @@ import { ExampleWeek, PlanningNudge } from '../components/StartChecklist'
 import { PlatformLogo } from '../components/PlatformLogo'
 import { PlanRow, useGroupOf, type Group_ } from './PlanningParts'
 import { PublicationSheet } from './PublicationSheet'
-import { frozenList, navOf } from './publication-nav.ts'
+import { frozenList, navOf, shownGroupsOf } from './publication-nav.ts'
 import { usePlanningMenu } from './PlanningMenu'
 import { ForecastBlock } from './PlanningForecast'
 import { readShown, saveShown } from '../forecast-logic'
@@ -207,11 +207,9 @@ export default function Planning() {
   const periodFollowers = (cal.data?.days || []).reduce((s, d) => s + (d.followers_delta || 0), 0)
 
   const jump = (k: string) => setSelected(k)
-  // Publications affichées, dans l'ordre : résultats de la recherche, sinon les 7 jours (Semaine) ou le jour choisi.
-  const shownGroups = (): Group[] => search ? results.flatMap(([, list]) => groupItems(list))
-    : view === 'week' ? week.flatMap(d => groupItems(byDay.get(dayKey(d)) || []))
-    : groupItems(byDay.get(selected) || [])
-  const openSheet = (g: Group_) => setOpen(frozenList(shownGroups(), g))
+  const openSheet = (g: Group_) => setOpen(frozenList(shownGroupsOf({
+    search, view, results, weekDays: week.map(dayKey), byDay, selected, group: groupItems,
+  }), g))
   // Agenda (téléphone) : un seul jour affiché ; glisser à gauche / à droite = jour suivant / précédent.
   const goDay = (n: number) => {
     const d = addDays(new Date(`${selected}T12:00:00`), n)

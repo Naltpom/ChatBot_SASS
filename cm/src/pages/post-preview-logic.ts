@@ -4,10 +4,13 @@ import type { CalendarItem, Post } from '../api'
 import type { PostMediaItem, PostPreviewImage } from '../core/post-preview.ts'
 import type { LightboxSlide } from './PostLightbox'
 
-/** Miniatures d'une vidéo, essayées dans l'ordre : celle du serveur, celle gardée en base, puis celle de la
- *  bibliothèque (vidéo de la bibliothèque sans couverture). Vides et doublons retirés. */
-export function videoPosterSources(x: { thumbnail: string; preview?: PostPreviewImage | null; assetThumbnail?: string | null }): string[] {
-  const list = [x.thumbnail, x.preview?.url, x.assetThumbnail].filter((s): s is string => !!s)
+/** Miniatures d'une vidéo, essayées dans l'ordre : celle du serveur, celle gardée en base, celle de la bibliothèque
+ *  (vidéo de la bibliothèque sans couverture), puis celle de la plateforme (vidéo publiée dont cm n'a plus d'image).
+ *  Vides et doublons retirés. */
+export function videoPosterSources(x: {
+  thumbnail: string; preview?: PostPreviewImage | null; assetThumbnail?: string | null; platformThumbnail?: string | null
+}): string[] {
+  const list = [x.thumbnail, x.preview?.url, x.assetThumbnail, x.platformThumbnail].filter((s): s is string => !!s)
   return [...new Set(list)]
 }
 

@@ -11,6 +11,18 @@ export function frozenList<G extends { key: string; at: string }>(shown: readonl
   return current ? { list: [...shown], current } : { list: [opened], current: opened }
 }
 
+/** Publications affichées derrière la fiche, dans l'ordre : les résultats d'une recherche en cours (jours dans l'ordre
+ *  de `results`), sinon les 7 jours de la vue Semaine, sinon le jour choisi (Jour, Agenda, Mois). `group` regroupe les
+ *  éléments d'un jour en publications. */
+export function shownGroupsOf<I, G>(x: {
+  search: string; view: string; results: readonly (readonly [string, I[]])[]
+  weekDays: readonly string[]; byDay: ReadonlyMap<string, I[]>; selected: string; group: (list: I[]) => G[]
+}): G[] {
+  if (x.search) return x.results.flatMap(([, list]) => x.group(list))
+  const day = (k: string) => x.group(x.byDay.get(k) || [])
+  return x.view === 'week' ? x.weekDays.flatMap(day) : day(x.selected)
+}
+
 /** Navigation de la fiche ouverte sur `current` ; `show` ouvre une autre publication de la même liste. */
 export function navOf<G>(list: readonly G[], current: G, show: (g: G) => void): SheetNav | undefined {
   const p = listPosition(list, current)

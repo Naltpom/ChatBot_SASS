@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { frozenList, keyDirection, navOf, type NavKeyEvent } from './publication-nav.ts'
+import { frozenList, keyDirection, navOf, shownGroupsOf, type NavKeyEvent } from './publication-nav.ts'
 
 const key = (k: string, more: Partial<NavKeyEvent> = {}): NavKeyEvent =>
   ({ key: k, altKey: false, ctrlKey: false, metaKey: false, defaultPrevented: false, target: { tagName: 'DIV' }, ...more })
@@ -66,4 +66,24 @@ test('navigation : voisines, pas de boucle, publication seule sans voisine', () 
   const one = navOf([list[0]], list[0], show)
   assert.deepEqual({ prev: one?.prev, next: one?.next, total: one?.total }, { prev: null, next: null, total: 1 })
   assert.equal(navOf(list, g('a', '1'), show), undefined)
+})
+
+const byDay = new Map([['2026-12-07', ['a1', 'a2']], ['2026-12-08', ['b1']], ['2026-12-13', ['c1']], ['2026-12-14', ['d1']]])
+const weekDays = ['2026-12-07', '2026-12-08', '2026-12-09', '2026-12-10', '2026-12-11', '2026-12-12', '2026-12-13']
+const shownOf = (more: Partial<Parameters<typeof shownGroupsOf<string, string>>[0]>) =>
+  shownGroupsOf<string, string>({ search: '', view: 'week', results: [], weekDays, byDay, selected: '2026-12-08', group: list => list.map(i => `g:${i}`), ...more })
+
+test('liste affichée : vue Semaine, les 7 jours dans l’ordre, rien hors de la semaine', () => {
+  assert.deepEqual(shownOf({}), ['g:a1', 'g:a2', 'g:b1', 'g:c1'])
+})
+
+test('liste affichée : Jour, Agenda et Mois, le jour choisi seulement', () => {
+  for (const view of ['day', 'agenda', 'month']) assert.deepEqual(shownOf({ view }), ['g:b1'], view)
+  assert.deepEqual(shownOf({ view: 'day', selected: '2026-12-09' }), [])
+})
+
+test('liste affichée : une recherche en cours passe avant la vue', () => {
+  const results: [string, string[]][] = [['2026-12-14', ['r2']], ['2026-12-01', ['r1', 'r0']]]
+  assert.deepEqual(shownOf({ search: 'reel', results }), ['g:r2', 'g:r1', 'g:r0'])
+  assert.deepEqual(shownOf({ search: 'reel', view: 'day', results: [] }), [])
 })

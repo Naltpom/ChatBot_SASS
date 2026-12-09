@@ -14,6 +14,13 @@ test('videoPosterSources : serveur, base, puis miniature de la bibliothèque en 
   assert.deepEqual(videoPosterSources({ thumbnail, preview: { ...preview, url: thumbnail }, assetThumbnail: '' }), [thumbnail])
 })
 
+test('videoPosterSources : miniature de la plateforme en tout dernier recours', () => {
+  const ig = 'https://cdn.instagram/t.jpg'
+  assert.deepEqual(videoPosterSources({ thumbnail, preview, assetThumbnail: 'https://drive/t.jpg', platformThumbnail: ig }), [thumbnail, preview.url, 'https://drive/t.jpg', ig])
+  assert.deepEqual(videoPosterSources({ thumbnail, platformThumbnail: ig }), [thumbnail, ig])
+  assert.deepEqual(videoPosterSources({ thumbnail, platformThumbnail: null }), [thumbnail])
+})
+
 test('carouselSlides : diapos triées, perdues sans source ; sans liste, la miniature en base', () => {
   const slides = carouselSlides({
     items: [{ index: 1, mime: 'video/mp4', duration_sec: 4, available: true }, { index: 0, mime: 'image/jpeg', duration_sec: null, available: false }],

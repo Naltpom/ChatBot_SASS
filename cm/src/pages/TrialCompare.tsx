@@ -1,7 +1,7 @@
 // Encart « Versions d'essai » de la fiche de publication : les chiffres Instagram de chaque Reel d'essai côte à côte ;
 // un clic sur une colonne affiche sa version dans l'aperçu de la fiche.
 // Règles (ordre des lignes, meilleure valeur, mise en forme) : core/trial-compare.ts ; ici, seulement l'affichage.
-import { useEffect, useRef, useState, type MouseEvent } from 'react'
+import { useEffect, useRef, useState, type Dispatch, type MouseEvent, type SetStateAction } from 'react'
 import { getAsset, getPost, getTrialStats, type Asset, type Post } from '../api'
 import { PlatformLogo } from '../components/PlatformLogo'
 import { StatusText } from '../components/ui'
@@ -26,24 +26,33 @@ export function useTrialComparison(postId: number | undefined): TrialComparison 
 }
 
 export type VersionMedia = { post: Post; asset: Asset | null } | 'failed'
+type Known = Record<number, VersionMedia>
 
-/** Publication et vidéo de la bibliothèque d'une version, lues une fois chacune ; `undefined` pendant la lecture.
- *  Une lecture en échec est retentée quand la version est choisie de nouveau. */
-export function useVersionMedia(postId: number | null): VersionMedia | undefined {
-  const [known, setKnown] = useState<Record<number, VersionMedia>>({})
+function readVersion(postId: number, asked: Set<number>, setKnown: Dispatch<SetStateAction<Known>>) {
+  asked.add(postId)
+  getPost(postId).then(post => {
+    setKnown(k => ({ ...k, [postId]: { post, asset: null } }))
+    if (post.asset_id) getAsset(post.org_id ?? null, post.asset_id).then(asset => setKnown(k => ({ ...k, [postId]: { post, asset } }))).catch(() => {})
+  }).catch(() => {
+    asked.delete(postId)
+    setKnown(k => ({ ...k, [postId]: 'failed' }))
+  })
+}
+
+/** Publication et vidéo de la bibliothèque d'une version, lues une fois chacune ; `media` vaut `undefined` pendant la
+ *  lecture. Une lecture en échec est relancée quand la version est choisie de nouveau, ou par `retry`. */
+export function useVersionMedia(postId: number | null): { media: VersionMedia | undefined; retry: () => void } {
+  const [known, setKnown] = useState<Known>({})
   const asked = useRef(new Set<number>())
   useEffect(() => {
-    if (postId == null || asked.current.has(postId)) return
-    asked.current.add(postId)
-    getPost(postId).then(post => {
-      setKnown(k => ({ ...k, [postId]: { post, asset: null } }))
-      if (post.asset_id) getAsset(post.org_id ?? null, post.asset_id).then(asset => setKnown(k => ({ ...k, [postId]: { post, asset } }))).catch(() => {})
-    }).catch(() => {
-      asked.current.delete(postId)
-      setKnown(k => ({ ...k, [postId]: 'failed' }))
-    })
+    if (postId != null && !asked.current.has(postId)) readVersion(postId, asked.current, setKnown)
   }, [postId])
-  return postId == null ? undefined : known[postId]
+  const retry = () => {
+    if (postId == null || known[postId] !== 'failed' || asked.current.has(postId)) return
+    setKnown(k => Object.fromEntries(Object.entries(k).filter(([id]) => Number(id) !== postId)))
+    readVersion(postId, asked.current, setKnown)
+  }
+  return { media: postId == null ? undefined : known[postId], retry }
 }
 
 /** `shown` : publication affichée dans l'aperçu ; toute la colonne la choisit, le bouton de l'en-tête sert au clavier
