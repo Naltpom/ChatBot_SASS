@@ -70,14 +70,17 @@ async def _publish_facebook_now(db, t, post, acc: FacebookPage) -> None:
         if post.kind == POST_KIND_TEXT:
             t.external_id = await fb.publish_feed(token, acc.page_id, o.get("description") or "", o.get("link"))
         elif post.kind == POST_KIND_CAROUSEL:
-            ids = [await fb.upload_unpublished_photo(token, acc.page_id, cm.media_url(t, it.get("mime"), i))
+            ids = [await fb.upload_unpublished_photo(token, acc.page_id,
+                                                     cm.media_url(t, it.get("mime"), i, path=it.get("path")))
                    for i, it in enumerate(post.items or [])]
             t.external_id = await fb.publish_photos(token, acc.page_id, ids, o.get("description") or "")
         elif post.kind == POST_KIND_STORY:
-            photo = await fb.upload_unpublished_photo(token, acc.page_id, cm.media_url(t, post.mime_type))
+            photo = await fb.upload_unpublished_photo(token, acc.page_id,
+                                                      cm.media_url(t, post.mime_type, path=post.media_path))
             t.external_id = await fb.publish_photo_story(token, acc.page_id, photo)
         else:
-            body = await fb.publish_photo(token, acc.page_id, cm.media_url(t, post.mime_type), o.get("description") or "")
+            body = await fb.publish_photo(token, acc.page_id, cm.media_url(t, post.mime_type, path=post.media_path),
+                                          o.get("description") or "")
             t.external_id = str(body.get("post_id") or body["id"])
         t.url = await fb.post_permalink(token, t.external_id)
     except fb.ReconnectRequired:
@@ -241,7 +244,7 @@ class Adapter(PlatformAdapter):
             t.status = T_PUBLISHING
             t.options = {**o, "published_as": fmt}
             await db.commit()
-            url = cm.media_url(t, post.mime_type)
+            url = cm.media_url(t, post.mime_type, path=post.media_path)
             if fmt == "reel":
                 video_id, upload_url = await fb.start_reel(token, acc.page_id)
                 t.ig_container_id = video_id
@@ -274,7 +277,8 @@ class Adapter(PlatformAdapter):
             video_id, upload_url = await fb.start_video_story(token, acc.page_id)
             t.ig_container_id = video_id
             await db.commit()
-            await fb.upload_reel_from_url(token, video_id, cm.media_url(t, post.mime_type), upload_url)
+            await fb.upload_reel_from_url(token, video_id, cm.media_url(t, post.mime_type, path=post.media_path),
+                                          upload_url)
             await fb.finish_video_story(token, acc.page_id, video_id)
         except fb.ReconnectRequired:
             raise Fail("reconnect_required", fb.ERROR_MESSAGES["invalid_token"])

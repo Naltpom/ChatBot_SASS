@@ -168,14 +168,20 @@ def cover_kind(data: bytes) -> str:
     return kind
 
 
-def write_cover(post: CmPost, data: bytes, kind: str) -> None:
-    """Remplace la couverture de la publication (servie à Instagram en `cover_url`) ; commit à faire par l'appelant."""
-    cm.remove_cover(post)
+async def write_cover(db: AsyncSession, post: CmPost, data: bytes, kind: str,
+                      user_id: Optional[int] = None) -> list[tuple[str, str]]:
+    """Remplace la couverture de la publication (servie à Instagram en `cover_url`) ; celle d'une publication prête
+    va tout de suite dans le magasin de médias (CM_MEDIA_STORE=s3). Commit à faire par l'appelant, puis
+    `cm.drop_sources` sur ce qui est rendu."""
+    await cm.release_cover(db, post, "replaced")
     path = str(cm.media_dir() / f"{uuid.uuid4().hex}.{'jpg' if kind == 'jpeg' else 'png'}")
     with open(path, "wb") as f:
         f.write(data)
     os.chmod(path, 0o600)
     post.cover_path = path
+    if post.status != POST_READY:
+        return []
+    return await cm.store_cover(db, post, source=cm.SOURCE_COMPOSER, user_id=user_id)
 
 
 def mark_scheduled(post: CmPost, targets: list[CmTarget]) -> list[int]:
@@ -312,7 +318,8 @@ async def create_video_post(db: AsyncSession, user: User, source: str, *, title:
     except BaseException:
         cm.unlink_quiet(path)
         raise
-    post = None
+    stored: list[tuple[str, str]] = []
+    cover_path = None
     try:
         post = CmPost(organization_id=tenant.org_id, owner_user_id=tenant.owner_user_id, user_id=user.id,
                       title=title, caption=caption or None, kind=POST_KIND_VIDEO,
@@ -324,7 +331,8 @@ async def create_video_post(db: AsyncSession, user: User, source: str, *, title:
                       # Publication de l'outil : archivée dans le Drive de l'espace (cm_archive).
                       archive_state="pending" if ref else None)
         if cover_data is not None:
-            write_cover(post, cover_data, kind)
+            await write_cover(db, post, cover_data, kind)
+            cover_path = post.cover_path
         db.add(post)
         await db.flush()
         rows = []
@@ -335,13 +343,15 @@ async def create_video_post(db: AsyncSession, user: User, source: str, *, title:
             rows.append(row)
         await db.flush()
         due = mark_scheduled(post, rows)
+        stored = await cm.store_post_files(db, post, source=cm.SOURCE_CLIP, user_id=user.id)
         await db.commit()
     except BaseException:
         await db.rollback()
+        await cm.undo_store(stored)
         cm.unlink_quiet(path)
-        if post is not None:
-            cm.unlink_quiet(post.cover_path)
+        cm.unlink_quiet(cover_path)
         raise
+    cm.drop_sources(stored)
     await after_scheduled(db, user, post, due, launch=launch)
     if wait_preview:
         await cm_post_preview.refresh_detached(db.bind, post.id)

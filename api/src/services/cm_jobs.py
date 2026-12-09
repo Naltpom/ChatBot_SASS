@@ -28,9 +28,7 @@ L'envoi et le suivi propres à chaque plateforme sont dans son adaptateur (servi
 Aucun jeton ni lien signé n'est jamais loggé.
 """
 import asyncio
-import os
 import logging
-import shutil
 import time
 import uuid
 from datetime import timedelta
@@ -140,7 +138,7 @@ def fail_target(t: CmTarget, code: str, message: str) -> None:
 
 async def _copy_media(post: CmPost, folder) -> str:
     dest = folder / f"{uuid.uuid4().hex}.part"
-    await asyncio.to_thread(shutil.copyfile, post.media_path, dest)
+    await cm.copy_media_to(post.media_path, str(dest))
     dest.chmod(0o600)
     return str(dest)
 
@@ -178,9 +176,9 @@ async def dispatch_target(db: AsyncSession, target_id: int) -> None:
         if post.kind in TEXT_POST_KINDS:
             pass                                   # rien à télécharger
         elif post.kind == POST_KIND_CAROUSEL:
-            if not cm.item_paths(post) or not all(os.path.exists(p) for p in cm.item_paths(post)):
+            if not cm.item_paths(post) or not all(cm.has_file(p) for p in cm.item_paths(post)):
                 raise _Fail("media_missing", "Les fichiers du carrousel ne sont plus disponibles : recréez la publication.")
-        elif not post.media_path or not os.path.exists(post.media_path):
+        elif not cm.has_file(post.media_path):
             # Vidéo de la bibliothèque : téléchargée depuis le Drive maintenant (une fois par publication).
             try:
                 post = await cm_library.ensure_media(db, post.id)
@@ -360,7 +358,7 @@ async def cleanup(db: AsyncSession) -> None:
     )).scalars().all()
     for post in stale:
         post.status = POST_CANCELLED
-        cm.remove_media(post)
+        await cm.release_media(db, post, "cancelled")
         await db.execute(update(CmTarget).where(CmTarget.post_id == post.id).values(status=T_CANCELLED))
     await db.commit()
 
@@ -386,7 +384,7 @@ async def cleanup(db: AsyncSession) -> None:
             continue
         if cm_temp_storage.in_area(post.media_path):   # publication de test d'un compte provisoire : la vidéo
             continue                                   # part dans le Drive à la finalisation, ou au ménage
-        cm.remove_media(post)
+        await cm.release_media(db, post, "done")
     await db.commit()
 
     # Fichiers orphelins.

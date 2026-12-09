@@ -315,16 +315,19 @@ async def missing_steps(db: AsyncSession, user: User) -> list[str]:
     return out
 
 
-async def _to_drive(db: AsyncSession, post: CmPost) -> None:
+async def _to_drive(db: AsyncSession, post: CmPost) -> list[tuple[str, str]]:
     """La vidéo programmée quitte la zone temporaire et sera rangée dans le Drive (cm_archive, au prochain passage
-    de la tâche de fond, dans la minute) : `<compte>/<AAAA-MM>/<date — titre>/`, comme les publications archivées."""
+    de la tâche de fond, dans la minute) : `<compte>/<AAAA-MM>/<date — titre>/`, comme les publications archivées.
+    Elle va aussi dans le magasin de médias (CM_MEDIA_STORE=s3) : rend ce qui a été versé (`cm.drop_sources` après
+    le commit)."""
     from src.services import cm_archive
     from src.services import cm_service as cm
     from src.services import platforms
 
     temp.move_to_media(post)
+    stored = await cm.store_post_files(db, post, source=cm.SOURCE_JOURNEY, user_id=post.user_id)
     if post.status != POST_READY:
-        return
+        return stored
     if not post.ref:
         first = (await db.execute(select(CmTarget).where(CmTarget.post_id == post.id, CmTarget.status != T_CANCELLED)
                                   .order_by(CmTarget.id).limit(1))).scalar_one_or_none()
@@ -332,12 +335,14 @@ async def _to_drive(db: AsyncSession, post: CmPost) -> None:
         compte = cm_archive.clean_name(cm.account_name(first.platform, acc) or "", 60) if acc is not None else "Chapote"
         post.ref = f"{compte.replace('/', ' ')}/parcours-{post.id}"[:200]
     post.archive_state, post.archive_synced_at = "pending", None
+    return stored
 
 
 async def finalise(db: AsyncSession, user: User, request: Optional[Request], response: Optional[Response]) -> bool:
     """Le compte provisoire devient un compte normal avec l'accès bêta, si plus rien ne manque. Rend True s'il vient
     d'être finalisé. Committe ; nouvelle session (cookie) si `response` est donné."""
     from src.services import auth_sessions
+    from src.services import cm_service as cm
     from src.services.user_apps import app_from_request, record_app
 
     # Verrou : jamais en même temps que le ménage (qui supprimerait un compte tout juste finalisé) ni qu'une
@@ -347,17 +352,23 @@ async def finalise(db: AsyncSession, user: User, request: Optional[Request], res
         await db.commit()                        # verrou rendu
         return False
     post = await temp.video_of(db, user.id)
+    stored: list[tuple[str, str]] = []
     if post is not None:
         if post.status == POST_RECEIVING:         # vidéo jamais programmée : rien à garder
             post.status = POST_CANCELLED
             temp.discard(post)
         else:
-            await _to_drive(db, post)
-    await journeys.grant_beta(db, user, prov.journey)
-    await db.delete(prov)
-    if request is not None:
-        await record_app(db, user, app_from_request(request), signup=True)
-    await db.commit()
+            stored = await _to_drive(db, post)
+    try:
+        await journeys.grant_beta(db, user, prov.journey)
+        await db.delete(prov)
+        if request is not None:
+            await record_app(db, user, app_from_request(request), signup=True)
+        await db.commit()
+    except BaseException:
+        await cm.undo_store(stored)
+        raise
+    cm.drop_sources(stored)
     if response is not None:
         # La session provisoire (courte, limitée au parcours) est remplacée par une session normale.
         await auth_sessions.open_session(db, user, request, response, method="signup")

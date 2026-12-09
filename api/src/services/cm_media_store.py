@@ -17,8 +17,8 @@ import os
 import shutil
 import tempfile
 import uuid
-from collections.abc import Iterator
-from contextlib import contextmanager
+from collections.abc import AsyncIterator, Iterator
+from contextlib import asynccontextmanager, contextmanager
 from pathlib import Path
 from typing import Any, Optional, Protocol
 
@@ -216,6 +216,20 @@ def key_of(path: Optional[str]) -> Optional[str]:
     return str(path)[len(PATH_PREFIX):] if is_stored(path) else None
 
 
+def has_file(path: Optional[str]) -> bool:
+    """Fichier présent : objet du magasin (tenu pour présent, sans appel au stockage) ou fichier local."""
+    return is_stored(path) or (bool(path) and os.path.exists(str(path)))
+
+
+def copy_to(path: str, dest: str) -> None:
+    """Copie locale `dest` d'un média, rangé dans le magasin ou fichier local."""
+    key = key_of(path)
+    if key is None:
+        shutil.copyfile(path, dest)
+    else:
+        backend().download(key, dest)
+
+
 def media_type(mime: Optional[str]) -> str:
     major = (mime or "").split("/", 1)[0].lower()
     return major if major in ("video", "image", "audio") else "other"
@@ -238,6 +252,20 @@ def local_copy(path: str, suffix: str = "") -> Iterator[str]:
         yield tmp
     finally:
         Path(tmp).unlink(missing_ok=True)
+
+
+@asynccontextmanager
+async def local_file(path: str) -> AsyncIterator[str]:
+    """`local_copy` sans bloquer la boucle : le téléchargement et l'effacement passent par un fil à part."""
+    if not is_stored(path):
+        yield path
+        return
+    copy = local_copy(path)
+    tmp = await asyncio.to_thread(copy.__enter__)
+    try:
+        yield tmp
+    finally:
+        await asyncio.to_thread(copy.__exit__, None, None, None)
 
 
 # --------------------------------------------------------------------------

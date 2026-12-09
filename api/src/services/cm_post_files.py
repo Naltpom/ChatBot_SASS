@@ -33,7 +33,7 @@ from src.services.video_probe import ProbeError, probe
 
 async def _reject(db: AsyncSession, post: CmPost, message: str, http: int = 400):
     post.status = POST_CANCELLED
-    cm.remove_media(post)
+    await cm.release_media(db, post, "refused")
     for t in (await db.execute(select(CmTarget).where(CmTarget.post_id == post.id))).scalars().all():
         cm_jobs.fail_target(t, "invalid_video", message)
     await db.commit()

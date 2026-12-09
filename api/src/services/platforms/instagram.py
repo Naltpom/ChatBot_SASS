@@ -33,7 +33,6 @@ d'import) ; les valeurs relues sur ces modules (INSIGHTS_PER_SYNC, CONTAINER_TIM
 sont au moment de l'appel. Aucun jeton ni lien signé n'est journalisé (seulement `e.code`, `e.log_ref()`).
 """
 import logging
-import os
 import re
 from datetime import datetime, timedelta
 from typing import Any, Optional
@@ -443,14 +442,14 @@ class Adapter(PlatformAdapter):
             children = []
             for i, it in enumerate(post.items or []):
                 image = (it.get("mime") or "").startswith("image/")
-                url = cm.media_url(t, it.get("mime"), i)
+                url = cm.media_url(t, it.get("mime"), i, path=it.get("path"))
                 children.append(await ig.create_media_container(
                     token, acc.ig_user_id, carousel_item=True, media_type=None if image else "VIDEO",
                     image_url=url if image else None, video_url=None if image else url))
             t.options = {**o, "children": children}
             return None
         image = (post.mime_type or "").startswith("image/")
-        url = cm.media_url(t, post.mime_type)
+        url = cm.media_url(t, post.mime_type, path=post.media_path)
         if post.kind == POST_KIND_STORY:
             return await ig.create_media_container(token, acc.ig_user_id, media_type="STORIES",
                                                    image_url=url if image else None,
@@ -507,9 +506,9 @@ class Adapter(PlatformAdapter):
                 return
             await cm_library.ensure_cover(db, post)
             await cm.ensure_jpeg_cover(db, post)          # Instagram n'accepte que le JPEG pour cover_url
-            cover = cm.cover_url(t) if post.cover_path and os.path.exists(post.cover_path) else None
+            cover = cm.cover_url(t, path=post.cover_path) if cm.has_file(post.cover_path) else None
             container = await ig.create_reel_container(
-                token, acc.ig_user_id, cm.media_url(t, post.mime_type), o.get("caption") or "",
+                token, acc.ig_user_id, cm.media_url(t, post.mime_type, path=post.media_path), o.get("caption") or "",
                 bool(o.get("share_to_feed", True)), o.get("thumb_offset_ms"), cover, o.get("collaborators") or None,
                 o.get("trial"))
         except ig.ReconnectRequired:
