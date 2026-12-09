@@ -91,8 +91,8 @@ ligne par mouvement, octets signés (positif à l'ajout, négatif au retrait), t
 
 La somme du journal d'un tiroir, totaux par jour compris, égale les octets de son registre.
 
-Conservation (politique de confidentialité : 24 mois en détail, puis des totaux par jour) : une ligne n'est jamais
-modifiée. Une fois par jour, les lignes antérieures au jour de Paris d'il y a 24 mois (même jour, ou dernier jour du
+Conservation (politique de confidentialité : 24 mois en détail, puis des totaux par jour gardés 5 ans ; anonymisé
+à la suppression du compte) : une ligne n'est modifiée que pour l'anonymiser. Une fois par jour, les lignes antérieures au jour de Paris d'il y a 24 mois (même jour, ou dernier jour du
 mois s'il est plus court) sont résumées dans `cm_media_daily` puis supprimées
 (`cm_media_quota.compact_journal`, repère `cm_media_settings.journal_compacted_at`) :
 
@@ -101,7 +101,23 @@ mois s'il est plus court) sont résumées dans `cm_media_daily` puis supprimées
   `events_count` (lignes résumées) ;
 - par lots de 5 000 lignes, chaque lot dans une transaction (totaux ajoutés, lignes supprimées) ; un total déjà
   présent pour la même clé et le même sens est complété, jamais doublé ;
-- les courbes et moyennes de l'administration lisent le journal et ces totaux : cumul et dépôts inchangés.
+- les totaux de plus de 5 ans (même jour, 60 mois plus tôt) sont supprimés dans la même passe, leur somme reprise
+  par tiroir dans un report (`kind = carry_over`, sans personne, type `other`, au premier jour gardé ; un report
+  plus ancien y est repris aussi) : la somme d'un tiroir ne change pas ;
+- les courbes et moyennes de l'administration lisent le journal et ces totaux : cumul et dépôts inchangés ; le
+  report ne compte que dans l'espace occupé (jamais en ajout, retrait ni dépôt d'un jour).
+
+Suppression d'un compte (`cm_media_store.forget_person`, dans la transaction de la purge,
+`services/account_purge.py`) :
+
+- `user_id` vidé partout dans le journal et les totaux ;
+- son tiroir et ceux de ses équipes (supprimées avec lui) perdent `owner_user_id` et `organization_id` dans le
+  registre, le journal et les totaux : ces lignes forment un tiroir anonyme (contrainte « au plus un des deux »
+  sur ces trois tables) ; états et alertes de ces tiroirs (`cm_media_storage`) supprimés ;
+- les objets restés au registre, sans publication, sont effacés par le ménage dans les 24 h ; la clé d'un objet
+  effacé sans tiroir (elle contient l'identifiant du tiroir) devient `forgotten/<id>` ;
+- un tiroir anonyme n'a ni quota, ni état, ni alerte, et ne compte que dans les chiffres globaux : courbes
+  globales, espace total, moyenne mensuelle (les tiroirs anonymes y comptent pour une personne).
 
 ## Administration
 
@@ -119,7 +135,8 @@ Routes réservées aux admins de cm (même garde que `/api/cm/admin` : second fa
 | `GET /api/cm/admin/storage/series[?days=\|start=&end=][&user_id=]` | journal par jour de Paris, 90 derniers jours par défaut (`days` 1 à 731, ou `start`/`end` en AAAA-MM-JJ ; fin dans le futur, début après la fin ou plus de 731 jours → 400) : `start_total_bytes` (espace occupé avant le premier jour), puis par jour `added_bytes`, `removed_bytes`, `net_bytes`, `total_bytes` (espace occupé en fin de jour) ; jours sans mouvement compris |
 | `GET /api/cm/admin/storage/monthly[?months=&user_id=]` | dépôts (`upload` seulement : ni migration ni déplacement) par mois de Paris et par type de média, sur `months` mois (12 par défaut, 36 au plus, mois en cours compris) : `bytes`, `persons` (personnes qui ont déposé), `average_bytes` (par personne) |
 
-- Personne (`user_id`) : ses tiroirs, le sien et ceux des équipes dont elle est propriétaire (comme le quota).
+- Personne (`user_id`) : ses tiroirs, le sien et ceux des équipes dont elle est propriétaire (comme le quota) ;
+  les lignes anonymes n'entrent que dans les chiffres globaux.
 - Agrégation en SQL sur `cm_media_events` et `cm_media_daily`, jours et mois de Paris (`date_trunc` sur l'heure de Paris) ; le cumul
   part de la somme du journal avant la période.
 - cm n'a pas de journal d'administration : un changement de quota garde son auteur (`updated_by_id`, `set_by_id`)
@@ -134,7 +151,8 @@ Routes réservées aux admins de cm (même garde que `/api/cm/admin` : second fa
   80 %).
 - Une fois par jour : listage du bucket ; un objet de plus de 24 h sans ligne vivante au registre est effacé (pas
   de ligne, donc pas d'événement : journal applicatif seulement).
-- Une fois par jour : journal de plus de 24 mois résumé par jour (section « Journal `cm_media_events` »).
+- Une fois par jour : journal de plus de 24 mois résumé par jour, totaux de plus de 5 ans repris dans le report
+  (section « Journal `cm_media_events` »).
 
 Le cycle de vie du bucket supprime les envois multipart inachevés au bout d'un jour.
 

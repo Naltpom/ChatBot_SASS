@@ -16,7 +16,9 @@ Ordre, pour un compte (`purge_user`), sous un verrou par compte (chaque worker f
    qui restent. Ceux qu'elle a connectés dans le tiroir d'un autre appartiennent à ce tiroir : ils restent.
 3. Le reste en une transaction (`_delete_rows`), puis la ligne `users` ; les autres tables suivent par clé étrangère
    (CASCADE ou SET NULL). Les commandes music sont ainsi détachées du compte et gardées : ce sont des pièces
-   comptables. Après le commit : photo de profil et images des bots (UPLOAD_DIR), photos des groupes (volume média).
+   comptables. Le magasin des médias (registre, journal, totaux par jour) perd tout lien avec la personne et ses
+   équipes (`cm_media_store.forget_person`) : ses objets, sans publication, sont effacés par le ménage du registre.
+   Après le commit : photo de profil et images des bots (UPLOAD_DIR), photos des groupes (volume média).
 Rien n'est touché dans le Drive de la personne : les fichiers rangés y sont à elle.
 
 Une équipe dont la personne est propriétaire et qui a d'autres membres (rejoints après la fermeture) bloque la purge
@@ -53,7 +55,7 @@ from src.models.user import (
     User,
     WebAuthnCredential,
 )
-from src.services import cm_account_data, cm_archive, cm_group_avatars, platforms
+from src.services import cm_account_data, cm_archive, cm_group_avatars, cm_media_store, platforms
 from src.services import cm_service as cm
 from src.services import tiktok_service as tt
 from src.services import twitch_service as tw
@@ -183,13 +185,16 @@ async def _delete_rows(db: AsyncSession, user_id: int, email: str, org_ids: list
     ON DELETE (bots, clés WebAuthn, adhésions, équipes et leurs invitations), journal d'événements (sans clé), copies
     masquées (clé SET NULL), invitations, partages et transferts en attente à son adresse (aucune clé vers le compte),
     publications (leurs fichiers supprimés avec elles), exécutions de Chain Maker (sans clé vers le compte, gardées sans
-    leur règle sinon ; leurs étapes suivent par clé étrangère)."""
+    leur règle sinon ; leurs étapes suivent par clé étrangère). Magasin des médias anonymisé (identifiants sans clé
+    étrangère, qui resteraient sinon)."""
     await db.execute(delete(CmErasedData).where(_tenant(CmErasedData, user_id, org_ids)))
     await db.execute(delete(CmChainRun).where(_tenant(CmChainRun, user_id, org_ids)))
     await db.execute(delete(CmEvent).where(_tenant(CmEvent, user_id, org_ids)))
     for post in (await db.execute(select(CmPost).where(_tenant(CmPost, user_id, org_ids)))).scalars().all():
         cm.remove_media(post)
         await db.delete(post)
+    await db.flush()
+    await cm_media_store.forget_person(db, user_id, org_ids)
     await db.execute(delete(Bot).where(_tenant(Bot, user_id, org_ids)))
     await db.execute(delete(WebAuthnCredential).where(WebAuthnCredential.user_id == user_id))
     await db.execute(delete(Membership).where(Membership.user_id == user_id))

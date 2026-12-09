@@ -11,6 +11,9 @@
 - Quota d'un tiroir lu en base à chaque appel : exception de la personne (propriétaire pour une organisation),
   sinon quota par défaut ; nul ou 0 = sans limite.
 - Les journaux ne contiennent ni clé d'accès, ni lien présigné, ni clé d'objet.
+- `forget_person` (suppression d'un compte) : registre, journal et totaux par jour perdent tout lien avec la
+  personne ; un objet sans tiroir garde sa clé jusqu'à son effacement par le ménage, puis la perd (elle contient
+  l'identifiant du tiroir).
 """
 import asyncio
 import logging
@@ -27,7 +30,7 @@ from typing import Any, Optional, Protocol
 import boto3
 from botocore.config import Config
 from botocore.exceptions import ClientError
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.config import settings
@@ -37,9 +40,11 @@ from src.models.cm_media import (
     KIND_MOVE,
     KIND_UPLOAD,
     SETTINGS_ROW_ID,
+    CmMediaDaily,
     CmMediaEvent,
     CmMediaObject,
     CmMediaSettings,
+    CmMediaStorage,
     CmMediaUserQuota,
 )
 from src.models.user import Organization
@@ -334,6 +339,8 @@ async def delete_object(db: AsyncSession, obj: CmMediaObject, *, reason: str, ki
     obj.deleted_at = utcnow()
     obj.deleted_reason = reason
     _record_event(db, obj, kind, -int(obj.bytes), user_id)
+    if obj.organization_id is None and obj.owner_user_id is None:
+        obj.key = forgotten_key(obj.id)
     logger.info("cm : média retiré du magasin (publication %s, %s, %s)", obj.post_id, obj.role, reason)
 
 
@@ -347,6 +354,35 @@ def move_object(db: AsyncSession, obj: CmMediaObject, *, org_id: Optional[int], 
     _record_event(db, obj, KIND_MOVE, -size, user_id, source="move")
     obj.organization_id, obj.owner_user_id = (org_id, None) if org_id else (None, owner_id)
     _record_event(db, obj, KIND_MOVE, size, user_id, source="move")
+
+
+FORGOTTEN_PREFIX = "forgotten"
+
+
+def forgotten_key(object_id: int) -> str:
+    return f"{FORGOTTEN_PREFIX}/{object_id}"
+
+
+async def forget_person(db: AsyncSession, user_id: int, org_ids: list[int]) -> None:
+    """Suppression d'un compte (services/account_purge.py) : la personne disparaît des lignes où elle a agi, et son
+    tiroir et ceux de ses équipes deviennent anonymes (chiffres gardés pour les totaux globaux) ; états et alertes
+    de ces tiroirs supprimés. Dans la transaction de l'appelant."""
+    for model in (CmMediaEvent, CmMediaDaily):
+        await db.execute(update(model).where(model.user_id == user_id).values(user_id=None)
+                         .execution_options(synchronize_session=False))
+    for model in (CmMediaObject, CmMediaEvent, CmMediaDaily):
+        mine = model.owner_user_id == user_id
+        cond = or_(mine, model.organization_id.in_(org_ids)) if org_ids else mine
+        await db.execute(update(model).where(cond).values(owner_user_id=None, organization_id=None)
+                         .execution_options(synchronize_session=False))
+    await db.execute(update(CmMediaObject).where(
+        CmMediaObject.owner_user_id.is_(None), CmMediaObject.organization_id.is_(None),
+        CmMediaObject.deleted_at.is_not(None), ~CmMediaObject.key.startswith(FORGOTTEN_PREFIX + "/"))
+        .values(key=func.concat(FORGOTTEN_PREFIX + "/", CmMediaObject.id))
+        .execution_options(synchronize_session=False))
+    mine = CmMediaStorage.owner_user_id == user_id
+    await db.execute(delete(CmMediaStorage).where(
+        or_(mine, CmMediaStorage.organization_id.in_(org_ids)) if org_ids else mine))
 
 
 async def used_bytes(db: AsyncSession, org_id: Optional[int], owner_id: Optional[int]) -> int:

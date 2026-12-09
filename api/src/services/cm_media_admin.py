@@ -9,8 +9,10 @@ docs/STOCKAGE_MEDIAS.md « Administration »).
 - `series` : journal `cm_media_events`, et ses totaux par jour au-delà de 24 mois (`cm_media_daily`), agrégé par
   jour de Paris : octets ajoutés, retirés, net, et espace occupé en fin de jour (cumul depuis le début du journal) ;
   global, ou les tiroirs d'une personne (le sien et ceux des équipes dont elle est propriétaire, comme le quota).
+  Les lignes anonymes (comptes supprimés) ne comptent que dans le global ; le report des totaux de plus de 5 ans,
+  seulement dans l'espace occupé.
 - `monthly` : octets déposés (`upload`, journal et totaux par jour) par mois de Paris et par type de média, total,
-  personnes qui ont déposé, moyenne par personne ; ou ceux d'une personne.
+  personnes qui ont déposé (les tiroirs anonymes comptent pour une), moyenne par personne ; ou ceux d'une personne.
 
 Aucun journal d'administration n'existe dans cm : un changement de quota garde son auteur (`updated_by_id`,
 `set_by_id`) et passe dans le journal applicatif (identifiants seulement).
@@ -27,8 +29,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.time import utcnow
 from src.models.cm_media import (
-    KIND_UPLOAD, SETTINGS_ROW_ID, STATE_ALMOST_FULL, STATE_FULL, CmMediaDaily, CmMediaEvent, CmMediaObject,
-    CmMediaSettings, CmMediaStorage, CmMediaUserQuota,
+    KIND_CARRY_OVER, KIND_UPLOAD, SETTINGS_ROW_ID, STATE_ALMOST_FULL, STATE_FULL, CmMediaDaily, CmMediaEvent,
+    CmMediaObject, CmMediaSettings, CmMediaStorage, CmMediaUserQuota,
 )
 from src.models.user import Organization, User
 from src.services import cm_media_quota
@@ -200,12 +202,14 @@ async def series(db: AsyncSession, start: date, end: date, user_id: Optional[int
     lo, hi = _utc_start(start), _utc_start(end + timedelta(days=1))
     ev, dl = _person_conds(CmMediaEvent, user_id), _person_conds(CmMediaDaily, user_id)
     before = await _sum(db, select(func.sum(CmMediaEvent.bytes)).where(CmMediaEvent.created_at < lo, *ev)) \
-        + await _sum(db, select(func.sum(CmMediaDaily.bytes)).where(CmMediaDaily.day < start, *dl))
+        + await _sum(db, select(func.sum(CmMediaDaily.bytes)).where(
+            or_(CmMediaDaily.day < start, CmMediaDaily.kind == KIND_CARRY_OVER), *dl))
     rows: dict[date, list[int]] = {}
     for model, day, cond in (
             (CmMediaEvent, _paris_day(CmMediaEvent.created_at),
              [CmMediaEvent.created_at >= lo, CmMediaEvent.created_at < hi, *ev]),
-            (CmMediaDaily, CmMediaDaily.day, [CmMediaDaily.day >= start, CmMediaDaily.day <= end, *dl])):
+            (CmMediaDaily, CmMediaDaily.day, [CmMediaDaily.day >= start, CmMediaDaily.day <= end,
+                                              CmMediaDaily.kind != KIND_CARRY_OVER, *dl])):
         added = func.coalesce(func.sum(model.bytes).filter(model.bytes > 0), 0)
         removed = func.coalesce(func.sum(-model.bytes).filter(model.bytes < 0), 0)
         for d, a, r in (await db.execute(select(day.label("day"), added, removed).where(*cond).group_by(day))).all():
@@ -244,7 +248,9 @@ async def monthly(db: AsyncSession, months: int, user_id: Optional[int] = None) 
                      .select_from(model).outerjoin(Organization, Organization.id == model.organization_id)
                      .where(model.kind == KIND_UPLOAD, model.bytes > 0, since))
     u = union_all(*parts).subquery()
-    q = (select(u.c.month, u.c.media_type, func.sum(u.c.bytes), func.count(func.distinct(u.c.person)))
+    # Tiroirs anonymes (comptes supprimés) : comptés ensemble comme une seule personne.
+    persons = func.count(func.distinct(func.coalesce(u.c.person, 0)))
+    q = (select(u.c.month, u.c.media_type, func.sum(u.c.bytes), persons)
          .group_by(u.c.month, u.c.media_type).order_by(u.c.month, u.c.media_type))
     if user_id is not None:
         q = q.where(u.c.person == user_id)

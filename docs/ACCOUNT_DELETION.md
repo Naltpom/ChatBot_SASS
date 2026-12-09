@@ -176,7 +176,7 @@ compte restant : aucune version réduite n'est gardée.
 | comptes réseau qu'elle a connectés dans le tiroir d'une autre personne | ils appartiennent à ce tiroir |
 | journaux d'audit (assistant, accès MCP…), lien vers le compte vidé (`SET NULL`) | traces d'usage et de sécurité du service, qui ne désignent plus personne |
 | fichiers rangés dans son propre Google Drive, si elle en avait relié un | ils sont à elle ; seul l'accès de Chapote est révoqué |
-| journal des mouvements de stockage (`cm_media_events`, puis `cm_media_daily`) : identifiants numériques de la personne et du tiroir, sans lien vers une ligne effacée | dimensionnement, quotas, facturation future (docs/STOCKAGE_MEDIAS.md) ; 24 mois en détail, puis des totaux par jour (jour de Paris, tiroir, personne, type de média, nature), résumés et supprimés une fois par jour (`cm_media_quota.compact_journal`) |
+| journal des mouvements de stockage (`cm_media_events`, puis `cm_media_daily`), anonymisé dans la transaction de la purge (`cm_media_store.forget_person`) : personne effacée de toutes les lignes, son tiroir et ceux de ses équipes deviennent un tiroir anonyme ; registre `cm_media_objects` anonymisé de même (objets effacés par le ménage, clé remplacée ensuite), états du tiroir supprimés | totaux de l'ensemble du service (docs/STOCKAGE_MEDIAS.md) ; 24 mois en détail, puis des totaux par jour, supprimés au bout de 5 ans (`cm_media_quota.compact_journal`) |
 | copies de la base (docs/SAUVEGARDES.md) | effacées par la règle de cycle de vie du bucket au bout de 30 jours |
 
 Les abonnements chapote.fr (`billing_subscriptions`) sont effacés avec le compte ; leurs factures restent chez Stripe,

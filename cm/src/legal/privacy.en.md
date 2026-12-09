@@ -86,7 +86,7 @@ Data obtained through Google APIs is **never sold**, nor used for advertising or
 - **When the quota is reached**: to make room for a new file, or if Chapote lowers the quota, the files of posts published more than 72 hours ago are deleted, **oldest first**. The cover, caption, statistics, links and schedule of those posts are kept. A draft, or a post that is scheduled, in progress or still retryable, is never deleted: if there is no other room, the new upload is refused.
 - **Space that has linked a Google Drive**: files are deleted from Chapote's storage once stored in your Drive and all their posts are complete (48 more hours in case of failure, to allow a retry), and no more than 7 days while awaiting archiving. Files archived in your Drive belong to you and remain there: you manage them yourself.
 - **Files that no longer belong to any post** (deleted post): deleted from storage within 24 hours.
-- **Storage activity log** (section 2): 24 months in detail, then only daily totals.
+- **Storage activity log** (section 2): 24 months in detail, then only daily totals, deleted after 5 years (only a byte balance per space then remains, with no date and no person). When your account is deleted, its entries lose any link to you and to your space: they are only used for totals across the whole service.
 - **Database backup copies**: kept for 30 days, then deleted automatically. Data deleted from Chapote CM therefore disappears from the copies no later than 30 days afterwards.
 - **Post history**: 12 months.
 - **Collected comments**: no more than 12 months; deleted as soon as the account concerned is disconnected.

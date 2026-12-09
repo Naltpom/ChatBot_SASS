@@ -143,3 +143,63 @@ async def test_new_old_lines_merge_into_existing_daily_totals(db_app):
     assert await quota.compact_journal(db, now + timedelta(days=1, minutes=1)) == 2
     assert sorted((r[5], r[6], r[7]) for r in await _daily(db)) == [("delete", -8, 1), ("upload", 42, 2)]
     assert await _sums(db) == {(None, lea.id): 34}
+
+
+async def test_daily_totals_older_than_5_years_become_a_carry_over_per_drawer(db_app):
+    db = db_app
+    boss = await _user(db, "boss@t.dev", superadmin=True)
+    lea = await _user(db, "lea@t.dev")
+    now = utcnow()
+    keep = quota.daily_cutoff(now)
+    assert keep == quota._months_before(now, 60)
+    old, kept = keep - timedelta(days=10), keep + timedelta(days=3)
+    db.add_all([
+        CmMediaDaily(day=old, owner_user_id=lea.id, user_id=lea.id, media_type="video", kind="upload", bytes=500,
+                     events_count=4),
+        CmMediaDaily(day=old - timedelta(days=1), owner_user_id=lea.id, user_id=None, media_type="video",
+                     kind="delete", bytes=-120, events_count=2),
+        CmMediaDaily(day=old, media_type="image", kind="upload", bytes=30, events_count=1),          # anonyme
+        CmMediaDaily(day=kept, owner_user_id=lea.id, user_id=lea.id, media_type="audio", kind="upload", bytes=9,
+                     events_count=1),
+    ])
+    await db.commit()
+    async with _client(boss) as c:
+        before = [(await c.get(f"/api/cm/admin/storage/series{who}")).json() for who in ("", f"?user_id={lea.id}")]
+    sums = await _sums(db)
+
+    await quota.compact_journal(db, now)
+    assert await _sums(db) == sums
+    assert await _daily(db) == sorted([
+        (keep, None, None, None, "other", "carry_over", 30, 1),
+        (keep, None, lea.id, None, "other", "carry_over", 380, 6),
+        (kept, None, lea.id, lea.id, "audio", "upload", 9, 1),
+    ], key=_order)
+    # Le lendemain, le report sort à son tour des 5 ans : repris au nouveau premier jour, jamais doublé.
+    await quota.compact_journal(db, now + timedelta(days=1, minutes=1))
+    carry = [r for r in await _daily(db) if r[5] == "carry_over"]
+    assert sorted(((r[2], r[6], r[7]) for r in carry), key=str) == sorted([(None, 30, 1), (lea.id, 380, 6)], key=str)
+    assert all(r[0] == quota.daily_cutoff(now + timedelta(days=1, minutes=1)) for r in carry)
+    assert await _sums(db) == sums
+    async with _client(boss) as c:
+        after = [(await c.get(f"/api/cm/admin/storage/series{who}")).json() for who in ("", f"?user_id={lea.id}")]
+    assert after == before and after[1]["start_total_bytes"] == 389 and after[0]["start_total_bytes"] == 419
+
+
+async def test_anonymous_drawers_count_once_in_the_monthly_average(db_app):
+    db = db_app
+    boss = await _user(db, "boss@t.dev", superadmin=True)
+    lea = await _user(db, "lea@t.dev")
+    month = adm.today_paris().replace(day=1)
+    db.add_all([_event(_at(month, 9), 600, owner=lea), CmMediaEvent(kind="upload", bytes=300, media_type="video",
+                                                                    created_at=_at(month, 10)),
+                CmMediaEvent(kind="upload", bytes=100, media_type="video", created_at=_at(month, 11))])
+    await db.commit()
+    async with _client(boss) as c:
+        got = (await c.get("/api/cm/admin/storage/monthly?months=1")).json()["items"]
+        assert [(i["bytes"], i["persons"], i["average_bytes"]) for i in got] == [(1000, 2, 500)]
+        mine = (await c.get(f"/api/cm/admin/storage/monthly?months=1&user_id={lea.id}")).json()["items"]
+        assert [(i["bytes"], i["persons"]) for i in mine] == [(600, 1)]
+        days = adm.today_paris().day
+        everyone = (await c.get(f"/api/cm/admin/storage/series?days={days}")).json()["days"]
+        lea_only = (await c.get(f"/api/cm/admin/storage/series?days={days}&user_id={lea.id}")).json()["days"]
+        assert (everyone[-1]["total_bytes"], lea_only[-1]["total_bytes"]) == (1000, 600)

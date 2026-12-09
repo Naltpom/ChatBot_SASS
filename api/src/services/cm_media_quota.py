@@ -16,7 +16,9 @@
   jour, objets du bucket de plus de 24 h sans ligne de registre effacés (sans ligne, pas d'événement au journal).
 - Une fois par jour aussi (`compact_journal`) : les lignes du journal antérieures au jour de Paris d'il y a 24 mois
   deviennent des totaux par jour (`cm_media_daily`, ajouts et retraits à part) puis sont supprimées, par lots, chaque
-  lot dans une transaction : la somme du journal et des totaux d'un tiroir ne change pas.
+  lot dans une transaction ; les totaux de plus de 5 ans sont supprimés et repris dans un report par tiroir
+  (`carry_over`, sans personne ni type, au premier jour gardé) : la somme du journal et des totaux d'un tiroir ne
+  change pas.
 """
 import asyncio
 import calendar
@@ -35,6 +37,7 @@ from src.core.database import AsyncSessionLocal
 from src.core.time import utcnow
 from src.models.cm import POST_RECEIVING, T_FAILED, T_FINAL, CmPost, CmTarget
 from src.models.cm_media import (
+    KIND_CARRY_OVER,
     KIND_ORPHAN_CLEANUP,
     KIND_ROTATE,
     SETTINGS_ROW_ID,
@@ -65,6 +68,7 @@ ORPHAN_BATCH = 200
 LIST_CHUNK = 500
 PARIS = ZoneInfo("Europe/Paris")
 JOURNAL_DETAIL_MONTHS = 24
+DAILY_KEEP_MONTHS = 60
 JOURNAL_BATCH = 5000
 JOURNAL_MAX_BATCHES = 200
 _RANK = {None: 0, STATE_ALMOST_FULL: 1, STATE_FULL: 2}
@@ -303,13 +307,43 @@ async def check_bucket(db: AsyncSession, now: Optional[datetime] = None) -> int:
     return removed
 
 
-def journal_cutoff(now: datetime) -> tuple[date, datetime]:
-    """Premier jour de Paris gardé en détail (même jour 24 mois plus tôt, ou le dernier du mois s'il est plus
-    court) et son minuit en UTC sans fuseau : le journal résumé ne coupe jamais un jour en deux."""
+def _months_before(now: datetime, months: int) -> date:
+    """Même jour de Paris `months` mois plus tôt (le dernier du mois s'il est plus court)."""
     today = now.replace(tzinfo=timezone.utc).astimezone(PARIS).date()
-    y, m = divmod(today.year * 12 + today.month - 1 - JOURNAL_DETAIL_MONTHS, 12)
-    first = date(y, m + 1, min(today.day, calendar.monthrange(y, m + 1)[1]))
+    y, m = divmod(today.year * 12 + today.month - 1 - months, 12)
+    return date(y, m + 1, min(today.day, calendar.monthrange(y, m + 1)[1]))
+
+
+def journal_cutoff(now: datetime) -> tuple[date, datetime]:
+    """Premier jour de Paris gardé en détail (24 mois plus tôt) et son minuit en UTC sans fuseau : le journal résumé
+    ne coupe jamais un jour en deux."""
+    first = _months_before(now, JOURNAL_DETAIL_MONTHS)
     return first, datetime.combine(first, time(0), PARIS).astimezone(timezone.utc).replace(tzinfo=None)
+
+
+def daily_cutoff(now: datetime) -> date:
+    """Premier jour de Paris dont les totaux sont gardés (5 ans plus tôt)."""
+    return _months_before(now, DAILY_KEEP_MONTHS)
+
+
+async def _carry_over(db: AsyncSession, first: date) -> int:
+    """Totaux antérieurs à `first` supprimés, leur somme reprise par tiroir au jour `first` (un report déjà fait
+    y est repris aussi). Rend le nombre de totaux supprimés, reports non comptés. Dans une transaction."""
+    old = (CmMediaDaily.day < first,)
+    groups = (await db.execute(select(CmMediaDaily.organization_id, CmMediaDaily.owner_user_id,
+                                      func.sum(CmMediaDaily.bytes), func.sum(CmMediaDaily.events_count),
+                                      func.count().filter(CmMediaDaily.kind != KIND_CARRY_OVER)).where(*old)
+                               .group_by(CmMediaDaily.organization_id, CmMediaDaily.owner_user_id))).all()
+    if not groups:
+        return 0
+    await db.execute(delete(CmMediaDaily).where(*old))
+    removed = 0
+    for org, owner, size, events, rows in groups:
+        await _merge_daily(db, {"day": first, "organization_id": org, "owner_user_id": owner, "user_id": None,
+                                "media_type": "other", "kind": KIND_CARRY_OVER}, int(size), int(events))
+        removed += int(rows)
+    await db.commit()
+    return removed
 
 
 async def _merge_daily(db: AsyncSession, key: dict, size: int, count: int) -> None:
@@ -357,6 +391,9 @@ async def compact_journal(db: AsyncSession, now: Optional[datetime] = None) -> i
         done += len(ids)
     if done:
         logger.info("cm : %s lignes du journal des médias résumées par jour", done)
+    carried = await _carry_over(db, daily_cutoff(now))
+    if carried:
+        logger.info("cm : %s totaux par jour de plus de 5 ans repris dans le report des tiroirs", carried)
     return done
 
 
@@ -372,7 +409,8 @@ async def _drawers(db: AsyncSession) -> list[tuple[Optional[int], Optional[int]]
     out |= {(o, u) for o, u in (await db.execute(select(
         CmMediaStorage.organization_id, CmMediaStorage.owner_user_id).where(
         or_(CmMediaStorage.state != STATE_OK, CmMediaStorage.alerted_state.is_not(None))))).all()}
-    return sorted(out, key=lambda d: (d[0] or 0, d[1] or 0))
+    # Tiroir anonyme (compte supprimé) : ni quota, ni état, ni alerte.
+    return sorted((d for d in out if d[0] or d[1]), key=lambda d: (d[0] or 0, d[1] or 0))
 
 
 async def _storage_row(db: AsyncSession, org_id: Optional[int], owner_id: Optional[int]) -> CmMediaStorage:
