@@ -1,8 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  GIB, STORAGE_TEXTS, curvePoints, driveVisible, effectiveQuota, fmtBytes, gbInput, isUnlimited, lastTotal, parseGb, rotationList, sizeText,
-  storageGauge, storageState, storageTone, usedPercent,
+  GIB, STORAGE_TEXTS, confirmLoweredQuota, curvePoints, driveVisible, effectiveQuota, fmtBytes, gbInput, isUnlimited, lastTotal, parseGb,
+  quotaImpactQuestion, quotaLowered, rotationList, rotationNotice, sizeText, storageGauge, storageState, storageTone, usedPercent,
 } from './storage.ts'
 import type { StorageInfo } from './types.ts'
 
@@ -127,6 +127,52 @@ test('administration : points de la courbe et dernier total', () => {
   assert.deepEqual(curvePoints([d(0), d(5), d(10)], 100, 50), { points: '0,50 50,25 100,0', max: 10 })
   assert.equal(lastTotal({ start_total_bytes: 7, days: [] }), 7)
   assert.equal(lastTotal({ start_total_bytes: 7, days: [{ day: '2026-12-01', added_bytes: 3, removed_bytes: 0, net_bytes: 3, total_bytes: 10 }] }), 10)
+})
+
+test('espace plein au-delà du quota : date de début de la rotation', () => {
+  const full = info({ state: 'full', used_bytes: 12 * GB, quota_bytes: 10 * GB, unlimited: false, rotation_after: '2027-01-08T09:00:00Z' })
+  assert.deepEqual(rotationNotice(full), {
+    key: 'Espace plein : les médias les plus anciens déjà publiés pourront être supprimés à partir du {date}.', at: '2027-01-08T09:00:00Z',
+  })
+  assert.ok(STORAGE_TEXTS.includes(rotationNotice(full)?.key ?? ''))
+  assert.equal(rotationNotice({ ...full, rotation_after: null }), null)
+  assert.equal(rotationNotice({ ...full, rotation_after: undefined }), null)
+  assert.equal(rotationNotice({ ...full, state: 'almost_full', used_bytes: 9.5 * GB }), null)
+  assert.equal(rotationNotice({ ...full, quota_bytes: null, unlimited: true }), null)
+})
+
+test('quota abaissé : mesuré seulement s\'il passe sous celui qui s\'applique', () => {
+  assert.equal(quotaLowered(10 * GB, 5 * GB), true)
+  assert.equal(quotaLowered(null, 5 * GB), true)
+  assert.equal(quotaLowered(0, 5 * GB), true)
+  assert.equal(quotaLowered(5 * GB, 5 * GB), false)
+  assert.equal(quotaLowered(5 * GB, 10 * GB), false)
+  assert.equal(quotaLowered(5 * GB, 0), false)
+  assert.equal(quotaLowered(5 * GB, null), false)
+})
+
+test('quota abaissé : question selon les tiroirs qui débordent', () => {
+  assert.equal(quotaImpactQuestion({ drawers_over: 0, bytes_over: 0, notice_days: 30 }), null)
+  const one = quotaImpactQuestion({ drawers_over: 1, bytes_over: 2 * GB, notice_days: 30 })
+  assert.deepEqual(one, { key: '1 tiroir dépasse ce quota ({over} en trop). Les médias les plus anciens publiés pourront être supprimés après un préavis de {days} jours. Confirmer ?', n: 1, bytesOver: 2 * GB, days: 30 })
+  const many = quotaImpactQuestion({ drawers_over: 3, bytes_over: 7 * GB, notice_days: 30 })
+  assert.equal(many?.key, '{n} tiroirs dépassent ce quota ({over} en trop). Les médias les plus anciens publiés pourront être supprimés après un préavis de {days} jours. Confirmer ?')
+  assert.equal(many?.n, 3)
+  for (const k of [one?.key, many?.key]) assert.ok(STORAGE_TEXTS.includes(k ?? ''), k)
+})
+
+test('quota abaissé : mesure, question, puis accord', async () => {
+  const calls: string[] = []
+  const measure = (over: number) => async () => { calls.push('measure'); return { drawers_over: over, bytes_over: over * GB, notice_days: 30 } }
+  const ask = (answer: boolean) => async () => { calls.push('ask'); return answer }
+  assert.equal(await confirmLoweredQuota(5 * GB, 10 * GB, measure(2), ask(false)), true)
+  assert.deepEqual(calls, [])
+  assert.equal(await confirmLoweredQuota(10 * GB, 5 * GB, measure(0), ask(false)), true)
+  assert.deepEqual(calls, ['measure'])
+  calls.length = 0
+  assert.equal(await confirmLoweredQuota(null, 5 * GB, measure(2), ask(false)), false)
+  assert.deepEqual(calls, ['measure', 'ask'])
+  assert.equal(await confirmLoweredQuota(null, 5 * GB, measure(2), ask(true)), true)
 })
 
 test('textes : clés françaises sans doublon', () => {

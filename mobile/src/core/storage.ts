@@ -3,7 +3,7 @@
 // médias qui partiraient en premier et visibilité des options Google Drive ; écrans d'administration du stockage
 // (GET /api/cm/admin/storage…) : tailles, saisie d'un quota en Go, remplissage et courbe. Pur : chaque projet affiche et passe les
 // clés françaises rendues ici à son `t` (STORAGE_TEXTS les liste toutes, pour les tests de traduction des projets).
-import type { AdminStorageDay, AdminStorageQuota, AdminStorageSeries, RotationCandidate, StorageInfo, StorageState } from './types.ts'
+import type { AdminStorageDay, AdminStorageQuota, AdminStorageQuotaImpact, AdminStorageSeries, RotationCandidate, StorageInfo, StorageState } from './types.ts'
 
 const GB = 1024 ** 3
 const MB = 1024 ** 2
@@ -19,6 +19,7 @@ const TEXT = {
   rotationTitle: 'Si la place manque, ces médias partiront en premier',
   rotationRule: 'Seuls les médias publiés depuis plus de 72 h partent, les plus anciens d’abord. Couverture, légende, statistiques et liens restent.',
   untitled: 'Publication sans titre',
+  rotationAfter: 'Espace plein : les médias les plus anciens déjà publiés pourront être supprimés à partir du {date}.',
 } as const
 
 export interface StorageTextRef { key: string; params?: Record<string, string> }
@@ -87,6 +88,13 @@ export function rotationList(s: Info & Pick<StorageInfo, 'rotation_next'>, max =
   return rows.length ? { title: TEXT.rotationTitle, rule: TEXT.rotationRule, rows } : null
 }
 
+/** Date de début de la rotation passive, montrée seulement quand le stockage est plein et que l'API la donne.
+ *  `at` : date ISO, formatée par le projet dans `{date}`. */
+export function rotationNotice(s: Info & Partial<Pick<StorageInfo, 'rotation_after'>>): { key: string; at: string } | null {
+  if (storageState(s) !== 'full' || isUnlimited(s) || !s.rotation_after) return null
+  return { key: TEXT.rotationAfter, at: s.rotation_after }
+}
+
 /** Options Google Drive à montrer : seulement pour un tiroir qui en a déjà relié un. Sans `provider`, le serveur ne
  *  connaît que le Drive : options montrées. */
 export function driveVisible(s: Partial<Pick<StorageInfo, 'provider' | 'drive_available'>> | null | undefined): boolean {
@@ -151,6 +159,37 @@ export function effectiveQuota(exception: Pick<AdminStorageQuota, 'quota_bytes'>
   return { bytes: defaultBytes || null, source: 'default' }
 }
 
+const IMPACT = {
+  one: '1 tiroir dépasse ce quota ({over} en trop). Les médias les plus anciens publiés pourront être supprimés après un préavis de {days} jours. Confirmer ?',
+  many: '{n} tiroirs dépassent ce quota ({over} en trop). Les médias les plus anciens publiés pourront être supprimés après un préavis de {days} jours. Confirmer ?',
+} as const
+
+/** Quota à mesurer avant de l'enregistrer : un quota posé (> 0) plus bas que celui qui s'applique (null ou 0 = sans
+ *  limite). */
+export function quotaLowered(current: number | null | undefined, next: number | null | undefined): boolean {
+  if (!next) return false
+  return !current || next < current
+}
+
+export interface QuotaImpactQuestion { key: string; n: number; bytesOver: number; days: number }
+
+/** Question à poser quand des tiroirs dépassent le quota mesuré ; null si aucun. `{over}` : taille de `bytesOver`
+ *  formatée par le projet. */
+export function quotaImpactQuestion(i: Pick<AdminStorageQuotaImpact, 'drawers_over' | 'bytes_over' | 'notice_days'>): QuotaImpactQuestion | null {
+  if (!(i.drawers_over > 0)) return null
+  return { key: i.drawers_over === 1 ? IMPACT.one : IMPACT.many, n: i.drawers_over, bytesOver: i.bytes_over, days: i.notice_days }
+}
+
+/** Avant d'enregistrer `next` à la place de `current` : un quota abaissé est mesuré (`measure`), et s'il fait déborder
+ *  des tiroirs, la personne confirme (`ask`). `true` : on peut enregistrer. */
+export async function confirmLoweredQuota(current: number | null | undefined, next: number | null | undefined,
+  measure: () => Promise<Pick<AdminStorageQuotaImpact, 'drawers_over' | 'bytes_over' | 'notice_days'>>,
+  ask: (q: QuotaImpactQuestion) => Promise<boolean>): Promise<boolean> {
+  if (!quotaLowered(current, next)) return true
+  const q = quotaImpactQuestion(await measure())
+  return q ? ask(q) : true
+}
+
 /** Espace occupé à la fin de la période (le dernier jour, sinon l'avant-période). */
 export const lastTotal = (s: Pick<AdminStorageSeries, 'days' | 'start_total_bytes'>): number =>
   s.days.at(-1)?.total_bytes ?? s.start_total_bytes
@@ -167,4 +206,4 @@ export function curvePoints(days: Pick<AdminStorageDay, 'total_bytes'>[], w: num
 }
 
 /** Tous les textes (clés françaises) de ce module. */
-export const STORAGE_TEXTS: readonly string[] = [...Object.values(TEXT), ...Object.values(SIZE)]
+export const STORAGE_TEXTS: readonly string[] = [...Object.values(TEXT), ...Object.values(SIZE), ...Object.values(IMPACT)]

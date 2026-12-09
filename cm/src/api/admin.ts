@@ -6,7 +6,7 @@ import { ApiError, call, type Platform } from '../api'
 import { getLang, t } from '../i18n'
 import type { LigneVisionAdmin, VisionPublique } from '../core/vision.ts'
 import type {
-  AdminStorageMonthly, AdminStorageOverview, AdminStorageQuota, AdminStorageQuotaPage, AdminStorageSeries,
+  AdminStorageMonthly, AdminStorageOverview, AdminStorageQuota, AdminStorageQuotaImpact, AdminStorageQuotaPage, AdminStorageSeries,
 } from '../core/types.ts'
 
 const send = <T>(method: string, path: string, body?: unknown) =>
@@ -302,6 +302,12 @@ export const getStorageOverview = () => call<AdminStorageOverview>('/api/cm/admi
 /** `quota_bytes` null : sans limite. Rend l'état global. */
 export const setStorageDefault = (quota_bytes: number | null) =>
   send<AdminStorageOverview>('PUT', '/api/cm/admin/storage/default-quota', { quota_bytes })
+/** Effet d'un quota avant de le poser : sur les tiroirs qui suivent le quota par défaut, ou sur ceux de `userId`. */
+export function getStorageQuotaImpact(quota_bytes: number, userId?: number) {
+  const qs = new URLSearchParams({ quota_bytes: String(quota_bytes) })
+  if (userId != null) qs.set('user_id', String(userId))
+  return call<AdminStorageQuotaImpact>(`/api/cm/admin/storage/quota-impact?${qs}`)
+}
 export function getStorageQuotas(p: { q?: string; offset?: number } = {}) {
   const qs = new URLSearchParams()
   if (p.q) qs.set('q', p.q)

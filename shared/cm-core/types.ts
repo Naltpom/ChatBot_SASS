@@ -16,7 +16,8 @@ export interface RotationCandidate { post_id: number; title: string | null; at: 
 /** Stockage d'un tiroir (GET /api/cm/spaces → storage, GET /api/cm/drive/storage et /drive/storages), en octets.
  *  `quota_bytes` null et `unlimited` vrai : aucun quota pour ce tiroir. `drive_available` : le tiroir a déjà relié
  *  un Google Drive ; sinon aucune option Drive n'est montrée. `rotation_next` : médias qui partiraient en premier,
- *  dans l'ordre (absent : non fourni par le serveur). */
+ *  dans l'ordre (absent : non fourni par le serveur). `rotation_after` : date ISO à partir de laquelle la rotation
+ *  passive peut retirer des médias d'un tiroir plein au-delà de son quota (null ou absent : aucune). */
 export interface StorageInfo {
   provider: StorageProvider
   state: StorageState
@@ -25,6 +26,7 @@ export interface StorageInfo {
   unlimited: boolean
   drive_available: boolean
   rotation_next?: readonly RotationCandidate[] | null
+  rotation_after?: string | null
 }
 /** Fichier d'une publication retiré du stockage (GET /api/cm/posts/{id} → media_removed) ; `reason` : 'rotation'
  *  (place libérée pour un nouveau dépôt), d'autres valeurs peuvent venir du serveur. */
@@ -58,6 +60,17 @@ export interface AdminStorageQuota {
   used_bytes: number
   set_by: AdminActor | null
   updated_at: string | null
+}
+/** GET /api/cm/admin/storage/quota-impact : effet d'un quota avant de le poser, sur les tiroirs qui suivent le quota
+ *  par défaut ou sur ceux de `user_id`. `drawers_over` : tiroirs au-delà ; `bytes_over` : octets en trop, en tout ;
+ *  `notice_days` : préavis avant la rotation passive. */
+export interface AdminStorageQuotaImpact {
+  quota_bytes: number | null
+  user_id: number | null
+  drawers: number
+  drawers_over: number
+  bytes_over: number
+  notice_days: number
 }
 export interface AdminStorageQuotaPage { items: AdminStorageQuota[]; total: number; offset: number; limit: number }
 /** Un jour de Paris du journal des médias ; `total_bytes` : espace occupé en fin de jour. */

@@ -1,5 +1,6 @@
 // Pièces communes des écrans d'administration de l'app (app/admin/*) : rubriques, pastilles d'état, carré d'icône,
-// chargement avec re-vérification, ouverture d'une page d'administration sur le site, courbe du stockage des médias.
+// chargement avec re-vérification, ouverture d'une page d'administration sur le site, courbe du stockage des médias,
+// confirmation d'un quota de stockage abaissé.
 // Hors de app/ : expo-router ferait sinon de ce fichier un écran.
 import * as WebBrowser from 'expo-web-browser'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
@@ -8,10 +9,11 @@ import Svg, { Polygon, Polyline } from 'react-native-svg'
 import { API_URL, call } from '../../lib/http'
 import { locale, t } from '../../lib/i18n'
 import { Chip, Icon, Msg, Row, Skeleton, Txt, type IconName } from '../../ui/kit'
+import { showDialog } from '../../ui/dialog'
 import { GROUP_HEX, radius, space, useTheme } from '../../ui/theme'
-import { getStorageSeries, type AdminApp, type QuotaUsage } from '../../lib/api-admin'
+import { getStorageQuotaImpact, getStorageSeries, type AdminApp, type QuotaUsage } from '../../lib/api-admin'
 import type { AdminStorageSeries } from '../../core/types.ts'
-import { STORAGE_DEFAULT_RANGE, STORAGE_RANGES, curvePoints, sizeText } from '../../core/storage.ts'
+import { STORAGE_DEFAULT_RANGE, STORAGE_RANGES, confirmLoweredQuota, curvePoints, sizeText } from '../../core/storage.ts'
 import { APP_SHORT, appName, kindLabel, quotaSource, quotaTone, quotaValue, type Tone } from './logic'
 import { adminCall, adminError } from './stepup'
 
@@ -163,6 +165,16 @@ export const dayTime = (iso: string, loc: string) =>
 export const size = (bytes: number | null | undefined) => { const v = sizeText(bytes); return t(v.text, { n: v.n.toLocaleString(locale()) }) }
 /** Quota en clair : taille, ou « sans limite » (null ou 0). */
 export const quotaSize = (bytes: number | null | undefined) => (bytes ? size(bytes) : t('sans limite'))
+
+/** Avant d'enregistrer un quota de stockage (`userId` : exception d'une personne, sinon quota par défaut) : abaissé et
+ *  dépassé par des tiroirs, il n'est enregistré que si la personne confirme. */
+export const confirmStorageQuota = (current: number | null | undefined, next: number, userId?: number) =>
+  confirmLoweredQuota(current, next, () => adminCall(() => getStorageQuotaImpact(next, userId)), q => new Promise<boolean>(resolve => {
+    showDialog(t('Abaisser le quota'), t(q.key, { n: q.n.toLocaleString(locale()), over: size(q.bytesOver), days: q.days }), [
+      { text: t('Annuler'), style: 'cancel', onPress: () => resolve(false) },
+      { text: t('Confirmer'), style: 'destructive', onPress: () => resolve(true) },
+    ], { onDismiss: () => resolve(false) })
+  }))
 const shortDay = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString(locale(), { day: 'numeric', month: 'short' })
 
 /** Série du journal par jour pour la période choisie (90 jours d'abord) ; `userId` : les tiroirs de la personne. */

@@ -22,7 +22,7 @@ import {
 } from '../../features/admin/logic'
 import { gbInput, parseGb, storageTone } from '../../core/storage.ts'
 import {
-  AppSquares, Bar, Pill, QuotaChip, StorageCurve, dayTime, size, useAdminData, useStorageSeries, useToneColor,
+  AppSquares, Bar, Pill, QuotaChip, StorageCurve, confirmStorageQuota, dayTime, size, useAdminData, useStorageSeries, useToneColor,
 } from '../../features/admin/ui'
 import { adminCall, adminError } from '../../features/admin/stepup'
 import { APP_IDS } from '../../core/apps.ts'
@@ -356,6 +356,7 @@ function StorageCard() {
     setMsg(null)
     if (bytes === undefined) { setMsg({ kind: 'err', text: t('Saisissez un nombre de Go positif (100 000 au plus), ou laissez vide.') }); return }
     try {
+      if (!await confirmStorageQuota(o?.default_quota_bytes, bytes)) return
       setData(await adminCall(() => setStorageDefault(bytes || null)))
       setDraft(null); setMsg({ kind: 'ok', text: t('Quota par défaut enregistré.') })
     } catch (e) { setMsg({ kind: 'err', text: adminError(e) }) }

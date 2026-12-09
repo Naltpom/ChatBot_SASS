@@ -22,7 +22,7 @@ import {
   overridesOf, personalDraft, quotaSource, quotaTone, roleOf, ruleChanges, statusOf, type Choice, type MemberAction,
 } from '../../../features/admin/logic'
 import {
-  Bar, Pill, StorageCurve, SwitchRow, day, dayTime, quotaSize, size, useAdminData, useStorageSeries, useToneColor,
+  Bar, Pill, StorageCurve, SwitchRow, confirmStorageQuota, day, dayTime, quotaSize, size, useAdminData, useStorageSeries, useToneColor,
 } from '../../../features/admin/ui'
 import { adminCall, adminError } from '../../../features/admin/stepup'
 
@@ -267,6 +267,7 @@ function UserStorage({ p }: { p: AdminProfile }) {
     setMsg(null)
     if (bytes === undefined) { setMsg({ kind: 'err', text: t('Saisissez un nombre de Go positif (100 000 au plus), ou laissez vide.') }); return }
     try {
+      if (!await confirmStorageQuota(effectiveQuota(exc, def).bytes, bytes, p.id)) return
       pick(await adminCall(() => setStorageQuota(p.id, bytes, note.trim() || null)))
       setMsg({ kind: 'ok', text: t('Exception enregistrée.') })
     } catch (e) { setMsg({ kind: 'err', text: adminError(e) }) }

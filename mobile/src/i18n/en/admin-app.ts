@@ -297,5 +297,6 @@ const EN: Record<string, string> = {
   '{title} : {last} le {day}, {max} au plus haut': '{title}: {last} on {day}, {max} at the highest',
   '{used} sur {ceiling} ({percent} %)': '{used} of {ceiling} ({percent}%)',
   '{used} · sans plafond': '{used} · no ceiling',
+  'Abaisser le quota': 'Lower the quota',
 }
 export default EN

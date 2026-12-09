@@ -9,6 +9,9 @@ const EN: Record<string, string> = {
   'Si la place manque, ces médias partiront en premier': 'If space runs out, these media will go first',
   'Seuls les médias publiés depuis plus de 72 h partent, les plus anciens d’abord. Couverture, légende, statistiques et liens restent.': 'Only media published more than 72 hours ago are removed, oldest first. Cover, caption, stats and links stay.',
   'Publication sans titre': 'Untitled post',
+  'Espace plein : les médias les plus anciens déjà publiés pourront être supprimés à partir du {date}.': 'Storage full: the oldest media already published may be deleted from {date}.',
+  '1 tiroir dépasse ce quota ({over} en trop). Les médias les plus anciens publiés pourront être supprimés après un préavis de {days} jours. Confirmer ?': '1 drawer exceeds this quota ({over} over). The oldest published media may be deleted after a {days}-day notice. Confirm?',
+  '{n} tiroirs dépassent ce quota ({over} en trop). Les médias les plus anciens publiés pourront être supprimés après un préavis de {days} jours. Confirmer ?': '{n} drawers exceed this quota ({over} over). The oldest published media may be deleted after a {days}-day notice. Confirm?',
 
   'Stockage Chapote': 'Chapote storage',
   'Où sont gardés les fichiers de vos publications.': 'Where the files of your posts are kept.',

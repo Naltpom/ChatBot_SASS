@@ -3,7 +3,7 @@
 // presque plein / plein. Une personne a un seul tiroir ; les comptes qu'on me partage relèvent du stockage de leur
 // propriétaire (`myDrawer`, core/spaces.ts).
 import { driveAlert, myDrawer } from '../core/spaces.ts'
-import { driveVisible, rotationList, storageGauge } from '../core/storage.ts'
+import { driveVisible, rotationList, rotationNotice, storageGauge } from '../core/storage.ts'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { addStorage, ApiError, getAccounts, getStorages, patchStorage, removeStorage, startDriveOAuth, type Account, type Group, type Retention, type Storage, type StorageItem, type Storages } from '../api'
@@ -70,11 +70,14 @@ function Meter({ pct, state }: { pct: number; state: string }) {
 }
 
 /** Stockage Chapote du tiroir : place prise (sur le quota s'il y en a un), et quand la place manque, les médias qui
- *  partiraient en premier. Tailles reformatées dans la langue de l'interface. */
+ *  partiraient en premier et, plein, la date de début de la rotation. Tailles reformatées dans la langue de
+ *  l'interface. */
 function ChapoteStorage({ s }: { s: Storage }) {
-  const info = { used_bytes: s.used_bytes, quota_bytes: s.quota_bytes ?? null, state: s.state, unlimited: s.unlimited, rotation_next: s.rotation_next }
+  const info = { used_bytes: s.used_bytes, quota_bytes: s.quota_bytes ?? null, state: s.state, unlimited: s.unlimited, rotation_next: s.rotation_next,
+    rotation_after: s.rotation_after }
   const g = storageGauge(info)
   const rot = rotationList(info)
+  const after = rotationNotice(info)
   const sizes = { used: bytes(s.used_bytes), ...(s.quota_bytes ? { quota: bytes(s.quota_bytes) } : {}) }
   return (
     <section className="card col" style={{ gap: 12 }} aria-labelledby="t-storage">
@@ -88,6 +91,11 @@ function ChapoteStorage({ s }: { s: Storage }) {
       </div>
       {g.ratio != null && <Meter pct={Math.round(g.ratio * 100)} state={g.state} />}
       {g.notice && <p className="small" style={{ margin: 0 }}>{t(g.notice)}</p>}
+      {after && (
+        <Msg kind="err">
+          {t(after.key, { date: new Date(after.at).toLocaleDateString(locale(), { day: 'numeric', month: 'long', year: 'numeric' }) })}
+        </Msg>
+      )}
       {rot && (
         <div className="col" style={{ gap: 6 }}>
           <b className="small">{t(rot.title)}</b>

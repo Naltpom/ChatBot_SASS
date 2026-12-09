@@ -148,7 +148,7 @@ interface DriveSettings {
 }
 /** Stockage d'un tiroir (GET /api/cm/spaces → storage, GET /api/cm/drive/storage(s)) : `state`, `used_bytes`,
  *  `quota_bytes`… sont ceux du stockage Chapote (core/types.ts StorageInfo) ; ceux du Drive sont préfixés `drive_`. */
-export interface Storage extends DriveSettings, Partial<Pick<StorageInfo, 'provider' | 'quota_bytes' | 'unlimited' | 'drive_available' | 'rotation_next'>> {
+export interface Storage extends DriveSettings, Partial<Pick<StorageInfo, 'provider' | 'quota_bytes' | 'unlimited' | 'drive_available' | 'rotation_next' | 'rotation_after'>> {
   used_bytes: number; state: StorageState
   drive_state?: StorageState | null; drive_used_bytes?: number | null
   /** Tiroir partagé avec moi : sa place est l'affaire de son propriétaire. */

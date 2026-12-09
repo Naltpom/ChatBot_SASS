@@ -2,7 +2,7 @@
 // l'app) et les nouvelles versions des textes légaux à accepter. Contrats : api/src/routers/cm_admin_public.py.
 import type { Platform } from './api'
 import { call } from './http'
-import type { AdminStorageOverview, AdminStorageQuota, AdminStorageQuotaPage, AdminStorageSeries } from '../core/types.ts'
+import type { AdminStorageOverview, AdminStorageQuota, AdminStorageQuotaImpact, AdminStorageQuotaPage, AdminStorageSeries } from '../core/types.ts'
 
 export interface NewsItem { id: number; title: string; body: string; platform: 'all' | 'web' | 'app'; date: string; new: boolean }
 export const getNews = () => call<NewsItem[]>('/api/cm/changelog?platform=app')
@@ -204,6 +204,12 @@ export const getStorageOverview = () => call<AdminStorageOverview>('/api/cm/admi
 /** `quota_bytes` null : sans limite. Rend l'état global. */
 export const setStorageDefault = (quota_bytes: number | null) =>
   send<AdminStorageOverview>('PUT', '/api/cm/admin/storage/default-quota', { quota_bytes })
+/** Effet d'un quota avant de le poser : sur les tiroirs qui suivent le quota par défaut, ou sur ceux de `userId`. */
+export function getStorageQuotaImpact(quota_bytes: number, userId?: number) {
+  const qs = new URLSearchParams({ quota_bytes: String(quota_bytes) })
+  if (userId != null) qs.set('user_id', String(userId))
+  return call<AdminStorageQuotaImpact>(`/api/cm/admin/storage/quota-impact?${qs}`)
+}
 export function getStorageQuotas(p: { q?: string; offset?: number } = {}) {
   const qs = new URLSearchParams()
   if (p.q) qs.set('q', p.q)

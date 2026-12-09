@@ -6,9 +6,9 @@ import { useRouter } from 'expo-router'
 import { View } from 'react-native'
 import { openAuthorize, startDriveOAuth, type Space, type Storage } from '../lib/api'
 import { fmtDate, fmtSize } from '../lib/format'
-import { t } from '../lib/i18n'
+import { locale, t } from '../lib/i18n'
 import { driveAlert } from '../core/spaces.ts'
-import { rotationList, storageGauge } from '../core/storage.ts'
+import { rotationList, rotationNotice, storageGauge } from '../core/storage.ts'
 import { Button, Card, Label, Msg, Row, Txt } from '../ui/kit'
 import { radius, space, useTheme } from '../ui/theme'
 
@@ -63,14 +63,15 @@ export function DriveGauge({ s }: { s: Storage }) {
 
 /** Ce que les règles communes (core/storage.ts) lisent du stockage Chapote. */
 const chapoteOf = (s: Storage) => ({ used_bytes: s.used_bytes ?? 0, quota_bytes: s.quota_bytes ?? null, state: s.state, unlimited: s.unlimited,
-  rotation_next: s.rotation_next })
+  rotation_next: s.rotation_next, rotation_after: s.rotation_after })
 
 /** Stockage Chapote : jauge (sans quota, place prise et phrase « sans limite »), état, médias qui partiraient en
- *  premier. Tailles mises en forme par l'app (unités traduites). */
+ *  premier et, plein, date de début de la rotation. Tailles mises en forme par l'app (unités traduites). */
 export function ChapoteStorageCard({ s }: { s: Storage }) {
   const { c } = useTheme()
   const g = storageGauge(chapoteOf(s))
   const rotation = rotationList(chapoteOf(s))
+  const after = rotationNotice(chapoteOf(s))
   const color = g.state === 'full' ? c.danger : g.state === 'almost_full' ? c.warn : c.primary
   const quota = s.quota_bytes
   const usage = t(g.usage.key, { used: fmtSize(s.used_bytes ?? 0), ...(quota ? { quota: fmtSize(quota) } : {}) })
@@ -86,6 +87,7 @@ export function ChapoteStorageCard({ s }: { s: Storage }) {
       </View>
       {g.notice ? <Txt small muted>{t(g.notice)}</Txt> : null}
       {g.state === 'full' ? <Msg kind="err">{t('Plein : un nouveau fichier est refusé si la place manque encore après le départ des médias publiés depuis plus de 72 h.')}</Msg> : null}
+      {after ? <Msg kind="err">{t(after.key, { date: new Date(after.at).toLocaleDateString(locale(), { day: 'numeric', month: 'long', year: 'numeric' }) })}</Msg> : null}
       {rotation ? (
         <View style={{ gap: space.sm }}>
           <Txt small bold>{t(rotation.title)}</Txt>

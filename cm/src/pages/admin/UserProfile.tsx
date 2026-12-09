@@ -23,7 +23,7 @@ import { useSession } from '../../session'
 import { effectiveQuota, gbInput, lastTotal, parseGb, storageTone, usedPercent } from '../../core/storage.ts'
 import type { AdminStorageQuota } from '../../core/types.ts'
 import { Pill, Progress, errorText, useAdmin } from './shared'
-import { StorageCurve, quotaSize, size, useStorageSeries } from './StorageCard'
+import { StorageCurve, confirmStorageQuota, quotaSize, size, useStorageSeries } from './StorageCard'
 import { AppPills, Avatar, StatusPill, roleText } from './Users'
 import {
   APP_LABEL, appsOf, backOf, choiceOf, enabledOf, featureLabel, memberActions, personalDraft, quotaKey, quotaSourceText,
@@ -418,8 +418,10 @@ function StorageException({ userId, exc, def, onDone, onEdit }: {
   const save = async () => {
     if (bytes === undefined || !changed) return
     setBusy(true); setErr('')
-    try { onDone(await run(() => setStorageQuota(userId, bytes, note.trim() || null)), t('Exception enregistrée.')) }
-    catch (e) { setErr(errorText(e)) } finally { setBusy(false) }
+    try {
+      if (!await confirmStorageQuota(run, effectiveQuota(exc, def).bytes, bytes, userId)) return
+      onDone(await run(() => setStorageQuota(userId, bytes, note.trim() || null)), t('Exception enregistrée.'))
+    } catch (e) { setErr(errorText(e)) } finally { setBusy(false) }
   }
   const remove = async () => {
     if (!await confirmDialog({ message: t('Retirer l’exception ? Le quota par défaut ({quota}) s’appliquera.', { quota: quotaSize(def) }),

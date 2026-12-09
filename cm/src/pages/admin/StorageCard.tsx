@@ -3,10 +3,13 @@
 // taille lisible servent aussi au profil d'une personne.
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
-import { getStorageMonthly, getStorageOverview, getStorageQuotas, getStorageSeries, setStorageDefault } from '../../api/admin'
+import {
+  getStorageMonthly, getStorageOverview, getStorageQuotaImpact, getStorageQuotas, getStorageSeries, setStorageDefault,
+} from '../../api/admin'
+import { confirmDialog } from '../../components/confirm'
 import { Icon, Msg, Skeleton } from '../../components/ui'
 import {
-  STORAGE_DEFAULT_RANGE, STORAGE_RANGES, curvePoints, gbInput, parseGb, sizeText, storageTone,
+  STORAGE_DEFAULT_RANGE, STORAGE_RANGES, confirmLoweredQuota, curvePoints, gbInput, parseGb, sizeText, storageTone,
 } from '../../core/storage.ts'
 import type { AdminStorageMonthly, AdminStorageOverview, AdminStorageQuotaPage, AdminStorageSeries } from '../../core/types.ts'
 import { fmtDateTime, num } from '../../format'
@@ -18,6 +21,13 @@ import { MEDIA_TYPES, MEDIA_TYPE_LABEL, monthlyRows } from './users-logic'
 export const size = (bytes: number | null | undefined) => { const s = sizeText(bytes); return t(s.text, { n: num(s.n) }) }
 /** Quota en clair : taille, ou « sans limite » (null ou 0). */
 export const quotaSize = (bytes: number | null | undefined) => (bytes ? size(bytes) : t('sans limite'))
+/** Avant d'enregistrer un quota de stockage (`userId` : exception d'une personne, sinon quota par défaut) : abaissé et
+ *  dépassé par des tiroirs, il n'est enregistré que si la personne confirme. */
+export const confirmStorageQuota = (run: ReturnType<typeof useAdmin>, current: number | null | undefined, next: number, userId?: number) =>
+  confirmLoweredQuota(current, next, () => run(() => getStorageQuotaImpact(next, userId)), q => confirmDialog({
+    message: t(q.key, { n: num(q.n), over: size(q.bytesOver), days: q.days }),
+    confirmLabel: t('Confirmer'), cancelLabel: t('Annuler'), danger: true,
+  }))
 const dayLabel = (day: string, opts: Intl.DateTimeFormatOptions) => new Date(`${day}T12:00:00`).toLocaleDateString(locale(), opts)
 
 /** Stockage des médias : état global et quota par défaut, courbe, dépôts par mois, exceptions. */
@@ -66,6 +76,7 @@ function StorageState({ o, onSaved }: { o: AdminStorageOverview; onSaved: (o: Ad
     if (bytes === undefined || !changed) return
     setBusy(true); setErr(''); setOk(false)
     try {
+      if (!await confirmStorageQuota(run, o.default_quota_bytes, bytes)) return
       const next = await run(() => setStorageDefault(bytes || null))
       setDraft(gbInput(next.default_quota_bytes)); setOk(true); onSaved(next)
     } catch (e) { setErr(errorText(e)) } finally { setBusy(false) }
