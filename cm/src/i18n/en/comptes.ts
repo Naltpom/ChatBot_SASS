@@ -230,8 +230,6 @@ const EN: Record<string, string> = {
   // Threads et Pages Facebook
   'Votre profil Threads : la connexion se fait chez Threads, puis vous revenez ici.': 'Your Threads profile: you sign in on Threads, then come back here.',
   'Vous choisissez ensuite les Pages à connecter (il faut pouvoir y publier).': 'You then choose the Pages to connect (you need to be able to post on them).',
-  'Connecter Threads': 'Connect Threads',
-  'Connecter une Page Facebook': 'Connect a Facebook Page',
   'Aucune Page Facebook trouvée. Vérifiez que vous gérez une Page et que vous l’avez autorisée sur l’écran de Facebook, puis recommencez.': 'No Facebook Page found. Check that you manage a Page and that you allowed it on the Facebook screen, then try again.',
   'Cochez les Pages que Chapote peut gérer : publier, lire les statistiques, les commentaires et les messages.': 'Tick the Pages Chapote may manage: post, read stats, comments and messages.',
   'Certaines permissions n’ont pas été accordées : quelques fonctions resteront indisponibles. Vous pourrez reconnecter plus tard pour les donner.': 'Some permissions were not granted: a few features will stay unavailable. You can reconnect later to grant them.',

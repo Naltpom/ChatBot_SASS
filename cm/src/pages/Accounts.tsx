@@ -364,7 +364,7 @@ function PlatformChoices({ platforms, enabled, busy, twitch, onPick, first }: {
                 style={{ gap: 12, textAlign: 'left', cursor: enabled(p) ? 'pointer' : 'not-allowed', color: 'var(--text)', opacity: enabled(p) ? 1 : 0.6, width: '100%', border: '1px solid var(--border)' }}>
           <PlatformLogo platform={p} size={28} />
           <span className="col grow" style={{ gap: 2 }}>
-            <span className="strong">{CM_PLATFORMS[p].connectLabel?.() ?? PLATFORM_LABEL[p]}</span>
+            <span className="strong">{PLATFORM_LABEL[p]}</span>
             {!(first && CM_PLATFORMS[p].hideHintWhenFirst && enabled(p)) && <span className="tiny muted">{enabled(p) ? CM_PLATFORMS[p].connectHint() : CM_PLATFORMS[p].unavailable()}</span>}
           </span>
           {enabled(p) && <Icon name="right" size={18} />}
