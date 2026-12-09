@@ -32,7 +32,6 @@ def env(monkeypatch, tmp_path):
     monkeypatch.setattr(settings, "CM_MEDIA_DIR", str(tmp_path / "cm"))
     monkeypatch.setattr(settings, "CM_SERVICE_TOKEN", "svc-ready-token")
     monkeypatch.setattr(settings, "CM_SERVICE_USER_EMAIL", EMAIL)
-    monkeypatch.setattr(settings, "CM_STORAGE_REQUIRED", False)
     monkeypatch.setattr(settings, "TIKTOK_CLIENT_KEY", "ck_test")
     monkeypatch.setattr(settings, "TIKTOK_CLIENT_SECRET", "cs_test")
     monkeypatch.setattr(settings, "THREADS_APP_ID", "th-app")
@@ -205,14 +204,11 @@ async def test_daily_limit_refuses_before_writing(pg_session, env, monkeypatch):
 
 @pytest.mark.real_db
 @pytest.mark.asyncio
-async def test_no_drive_is_storage_required(pg_session, env, monkeypatch):
+async def test_no_drive_needed(pg_session, env):
     u, tenant, tk, _, asset, _ = await _owner(pg_session)
-    monkeypatch.setattr(settings, "CM_STORAGE_REQUIRED", True)
-    with pytest.raises(HTTPException) as e:
-        await ready.verify(pg_session, tenant, u, title="Clip", caption="", targets=[_tiktok(tk.id)],
-                           asset_id=asset.id)
-    assert e.value.status_code == 409 and e.value.detail["code"] == "storage_required"
-    assert await _counts(pg_session) == (0, 0)
+    plan = await ready.verify(pg_session, tenant, u, title="Clip", caption="", targets=[_tiktok(tk.id)],
+                              asset_id=asset.id)
+    assert plan.asset is not None and await _counts(pg_session) == (0, 0)
 
 
 @pytest.mark.real_db

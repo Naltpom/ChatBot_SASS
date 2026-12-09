@@ -19,8 +19,9 @@ publication existante (`source=post`, règles de POST /posts/{id}/targets) ; `so
   route ; plateforme déjà présente (`already_present`) ou retirée du planning par une personne (`removed`) : skipped ;
   format différent de celui de la publication : `invalid`.
 - Refus : compte d'une autre plateforme, texte dans un autre format (`validate`, à l'enregistrement),
-  `access_removed` et `no_free_slot` (skipped), `options_refused`, `storage_required`, limite de publications par
-  24 h (`quota`, skipped), sinon le message du service ou de l'adaptateur, gardé entier dans la sortie `message`.
+  `access_removed` et `no_free_slot` (skipped), `options_refused`, limite de publications par 24 h (`quota`,
+  skipped), sinon le message du service ou de l'adaptateur (stockage plein compris), gardé entier dans la sortie
+  `message`.
 """
 from __future__ import annotations
 
@@ -127,8 +128,6 @@ def _message(e: HTTPException) -> str:
 
 def refusal(e: HTTPException, platform: str) -> b.Outcome:
     output = {"target.platform": platform, "message": _message(e)}
-    if isinstance(e.detail, dict) and e.detail.get("code") == R.STORAGE_REQUIRED:
-        return b.Outcome("failed", R.STORAGE_REQUIRED, output)
     if e.status_code == 429:
         return b.Outcome("skipped", R.QUOTA, output)
     return b.Outcome("failed", output["message"], output)

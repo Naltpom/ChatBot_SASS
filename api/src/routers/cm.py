@@ -421,15 +421,15 @@ async def spaces(db: AsyncSession = Depends(get_db), user: User = Depends(get_cm
         out.append({"org_id": t.space_id, "name": f"Comptes de {name}", "role": None, "cm_role": t.cm_role,
                     "group_ids": t.group_ids, "owner": False, "owner_name": name,
                     "accounts": len(cm_clients.accounts(await cm.tenant_accounts(db, t)))})
-    # Stockage Drive de chaque tiroir (valeurs connues, sans appel à Google ici) : celui de son propriétaire.
+    # Stockage de chaque tiroir (valeurs connues, sans appel à Google ici) : celui de son propriétaire.
     for sp in out:
         st = await cm_storage.status_of(db, None, -sp["org_id"] if sp["org_id"] else user.id)
-        sp["storage"] = {**{k: st[k] for k in ("connected", "email", "folder_url", "quota_gb", "used_bytes",
-                                               "drive_free_bytes", "retention", "delete_after_days", "state")},
+        sp["storage"] = {**{k: st[k] for k in ("provider", "state", "used_bytes", "quota_bytes", "unlimited", "drive_available",
+                                               "rotation_next", "drive_state", "connected", "email", "folder_url", "quota_gb",
+                                               "drive_free_bytes", "retention", "delete_after_days")},
                          "count": len(st["storages"])}
-        if sp["org_id"] is not None and sp["storage"]["state"] == "missing":
-            # Tiroir partagé avec moi : son Drive est l'affaire de son propriétaire, rien à me réclamer.
-            sp["storage"]["state"] = "ok"
+        if sp["org_id"] is not None:
+            # Tiroir partagé avec moi : sa place est l'affaire de son propriétaire, rien à me réclamer.
             sp["storage"]["not_needed"] = True
     return out
 
@@ -1678,6 +1678,7 @@ async def calendar(org_id: Optional[int] = Query(None), group_id: Optional[int] 
                       "rights": post.rights,
                       "group": f"p{post.variant_of or post.id}", "variant_of": post.variant_of,
                       "post_kind": post.kind or POST_KIND_VIDEO, "item_count": len(post.items or []) or None,
+                      "media_removed": cm_posts.media_state(post)["media_removed"],
                       **_target_out(t, names)})
     items.sort(key=lambda i: i["at"] or "")
     if predictions and items:
@@ -2309,6 +2310,7 @@ def _post_out(post: CmPost, targets: list[CmTarget], names: dict, uid: Optional[
         "preview": None,           # rempli par _with_files (une requête par page)
         "draft_at": cm.iso(post.draft_at) if post.draft_at else None,
         "archive": cm_archive.archive_out(post),
+        **cm_posts.media_state(post),
         "references": {},          # rempli par _with_refs (une requête par page)
         "targets": [_target_out(t, names)
                     for t in sorted(cm_clients.targets(targets), key=lambda x: (x.scheduled_at, x.id))],
@@ -2686,9 +2688,7 @@ async def reupload_start(post_id: int, body: VideoIn, db: AsyncSession = Depends
     if body.video_size > cm.max_upload_bytes():
         raise HTTPException(413, f"Vidéo trop volumineuse ({settings.CM_MAX_UPLOAD_MB} Mo maximum).")
     cm.check_space(body.video_size)
-    await cm_storage.check_create(db, tenant.org_id, tenant.owner_user_id, body.video_size,
-                                  [(t.platform, t.account_id) for t in (await db.execute(
-                                      select(CmTarget).where(CmTarget.post_id == post.id))).scalars()])
+    await cm_storage.check_create(db, tenant.org_id, tenant.owner_user_id, body.video_size)
     a = dict(post.archive or {})
     old = (a.get("upload") or {}).get("path")
     if old:
@@ -2757,6 +2757,7 @@ async def reupload_complete(post_id: int, db: AsyncSession = Depends(get_db), us
     post.media_path = final
     post.video_size = post.received_bytes = up["size"]
     post.mime_type, post.duration_sec = video.mime_type, round(video.duration_sec, 2)
+    post.media_removed_at = post.media_removed_reason = None
     if post.ref and not a.get("video_id"):
         post.archive_state, post.archive_synced_at = "pending", None
         a["kept_since"] = cm.iso(utcnow())         # gardée 7 j au plus en attendant l'archivage
@@ -3141,6 +3142,8 @@ async def post_download_link(post_id: int, kind: Literal["video", "thumbnail", "
     `kind=item&index=i` : diapo i (0 = la première) d'un carrousel, l'index faisant partie de la signature."""
     post, tenant = await _get_post(db, user, post_id)
     await _visible_targets(db, tenant, post)
+    if kind != "thumbnail":
+        cm_posts.refuse_removed_media(post)
     if kind == "item":
         if index is None:
             raise HTTPException(status.HTTP_400_BAD_REQUEST, "index : numéro de l'élément du carrousel (0 = le premier).")
@@ -3383,6 +3386,7 @@ async def publish_now(target_id: int, db: AsyncSession = Depends(get_db), user: 
     cm_access.require_account(tenant, t.platform, t.account_id, "edit")
     if t.status != T_SCHEDULED:
         raise HTTPException(status.HTTP_409_CONFLICT, "Cette publication n'est pas en attente.")
+    cm_posts.refuse_removed_media(post)
     t.scheduled_at = utcnow()
     await db.commit()
     cm_jobs.launch(t.id)

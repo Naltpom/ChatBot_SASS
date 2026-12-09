@@ -258,7 +258,8 @@ async def test_masked_copies_purged_after_legal_delay(pg_session):
 @pytest.mark.real_db
 @pytest.mark.asyncio
 async def test_shared_drawer_does_not_ask_for_a_drive(pg_session, cmenv, tiktok):
-    """Mon tiroir sans Drive : à relier ; le tiroir d'une autre personne partagé avec moi : jamais réclamé."""
+    """Aucun tiroir ne réclame de Drive : le mien et le mien vide sont sur le stockage Chapote ; celui d'une autre
+    personne partagé avec moi n'est pas mon affaire (`not_needed`)."""
     boss = await _user(pg_session, "boss@t.dev")
     guest = await _user(pg_session, "guest@t.dev")
     acc = await _account(pg_session, owner=boss)
@@ -267,15 +268,14 @@ async def test_shared_drawer_does_not_ask_for_a_drive(pg_session, cmenv, tiktok)
     async with Client(pg_session) as c:
         mine = {s["org_id"]: s["storage"] for s in (await c.as_(boss).get("/api/cm/spaces")).json()}
         theirs = {s["org_id"]: s["storage"] for s in (await c.as_(guest).get("/api/cm/spaces")).json()}
-    assert mine[None]["state"] == "missing"
+    assert (mine[None]["state"], mine[None]["provider"], mine[None]["drive_available"]) == ("ok", "chapote", False)
     assert theirs[-boss.id]["state"] == "ok" and theirs[-boss.id]["not_needed"] is True
-    assert theirs[None]["state"] == "missing" and not theirs[None].get("not_needed")
-    # Nouvelle personne sans aucun compte : rien ne change (le parcours d'accueil gère).
+    assert theirs[None]["state"] == "ok" and not theirs[None].get("not_needed")
     fresh = await _user(pg_session, "fresh@t.dev")
     await pg_session.commit()
     async with Client(pg_session) as c:
         spaces = {s["org_id"]: s["storage"] for s in (await c.as_(fresh).get("/api/cm/spaces")).json()}
-    assert spaces[None]["state"] == "missing"
+    assert spaces[None]["state"] == "ok"
 
 
 @pytest.mark.real_db

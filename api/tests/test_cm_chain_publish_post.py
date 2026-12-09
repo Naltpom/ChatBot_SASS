@@ -38,7 +38,6 @@ ADMIN = "admin@example.test"
 @pytest.fixture
 def env(pg_session, monkeypatch, tmp_path):
     monkeypatch.setattr(settings, "CM_MEDIA_DIR", str(tmp_path / "cm"))
-    monkeypatch.setattr(settings, "CM_STORAGE_REQUIRED", False)
     monkeypatch.setattr(cm_jobs, "launch", lambda target_id: None)
     monkeypatch.setattr(cm_chain_engine, "_index", (None, {}))
     monkeypatch.setattr(tiktok_service, "is_enabled", lambda: True)

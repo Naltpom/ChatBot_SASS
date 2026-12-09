@@ -10,8 +10,8 @@ prochain créneau de clips libre (`protocut.autoschedule.free_slots`, mêmes rè
   (`publish_kit.clean_texts`) ; jamais d'appel de Claude. Couverture `cover.jpg` du clip si elle existe.
 - TikTok en brouillon (`unattended_options` de l'adaptateur) ; les autres plateformes publient au créneau.
 - Création par `cm_post_create.create_video_post(launch=False)` dans une session à part : elle commite ou annule sa
-  transaction, ce qui expirerait les objets du moteur. Refus : limite par 24 h `quota`, Drive `storage_required`,
-  espace ou compte `access_removed` (skipped), sinon failed avec le message du service.
+  transaction, ce qui expirerait les objets du moteur. Refus : limite par 24 h `quota`, espace ou compte
+  `access_removed` (skipped), sinon failed avec le message du service (stockage plein compris).
 
 Les heures de la plage (`from`, `to`) sont celles de Paris."""
 from __future__ import annotations
@@ -170,8 +170,6 @@ def _refusal(e: pc.PostCreateError, out: dict) -> b.Outcome:
     out = {**out, "state": "refused", "message": message}
     if isinstance(e, pc.DailyLimit):
         return b.Outcome("skipped", R.QUOTA, out)
-    if isinstance(e, pc.StorageFull):
-        return b.Outcome("skipped", R.STORAGE_REQUIRED, out)
     if isinstance(e, pc.AccessRefused):
         return b.Outcome("skipped", R.ACCESS_REMOVED, out)
     return b.Outcome("failed", message, out)

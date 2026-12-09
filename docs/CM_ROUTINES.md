@@ -941,11 +941,29 @@ dès le premier compte connecté et peut être renommé.
   thème. Chaque appareil garde une copie locale (affichage immédiat) et ne réapplique que si `prefs_rev` a changé
   (l'app propose alors l'icône assortie à la couleur).
 - **« À valider »** : `GET /proposals/count` → `{open, by_group: {"<group_id>": n}}` (cacher l'onglet d'un groupe à 0).
-- **Stockage** : une publication est rangée dans le Drive du tiroir du compte, donc chez son propriétaire. S'il n'a
-  pas de Drive : `409 {"code": "storage_required", "owner": "<nom>", "message"}`.
+- **Stockage** : les fichiers d'une publication comptent dans le stockage Chapote du tiroir du compte, donc chez son
+  propriétaire (section 9) ; aucun Drive n'est demandé.
 
-## 9. Stockage Drive (obligatoire pour publier)
-Chaque personne (son tiroir) range ses vidéos dans **son** Google Drive, par la même connexion que l'archivage
+## 9. Stockage (Chapote, Drive facultatif)
+Les fichiers des publications vont dans le stockage Chapote du tiroir (docs/STOCKAGE_MEDIAS.md : quota, rotation,
+plafond global). Publier ne demande aucun Drive.
+- `GET /spaces` → chaque espace porte `storage` ; `GET /drive/storage?org_id=` et `GET /drive/storages?org_id=` rendent
+  le même résumé : `provider` (`drive` si un Drive est relié, sinon `chapote`), `state` (`ok` | `almost_full` | `full`,
+  jamais `missing`), `used_bytes`, `quota_bytes` (null = sans quota), `unlimited`, `rotation_next` (5 premiers médias
+  que la rotation retirerait : `{post_id, title, at, bytes}`, `[]` sans quota) : valeurs du stockage Chapote ;
+  `drive_available` (le tiroir a déjà relié un Drive, même retiré, ou un dossier de bibliothèque).
+- Stockage Chapote plein : `POST /posts` et `PUT /posts/{id}/video` → `409 {"code": "storage_full", "message",
+  "needed_bytes", "free_bytes"}` ; plafond global atteint : `507 {"code": "storage_unavailable", "message"}`.
+- Média retiré par la rotation : `GET /posts/{id}` → `media_removed: {at, reason}` (sinon null), `can_retry`,
+  `can_add_targets`, `can_download` à false et `blocked_reason: "media_removed"` ; les éléments `target` de
+  `GET /calendar` portent `media_removed`. `POST /targets/{id}/retry`, `POST /posts/{id}/targets`,
+  `POST /targets/{id}/publish-now` et `POST /posts/{id}/download-link` (sauf `kind=thumbnail`) →
+  `409 {"code": "media_removed", "message"}`. Le redépôt de la vidéo (`PUT /posts/{id}/video`, puis parties et
+  `complete`) efface `media_removed`.
+- Tiroir sans Drive (`drive_available` false) : `POST /drive/oauth/start`, `POST /drive/storages`, `PUT /drive/storage`
+  et `POST /sources` → `403 {"code": "drive_closed", "message"}`.
+
+**Drive** (tiroirs qui en ont déjà un). Chaque personne (son tiroir) range aussi ses vidéos dans **son** Google Drive, par la même connexion que l'archivage
 (« Connecter Google Drive », droit `drive.file` : Chapote ne voit et ne supprime que ce qu'il a créé).
 Dossier : automatique. À la connexion, Chapote crée « cm.chapote.fr » à la racine du Drive (le nom peut être
 changé, le dossier déplacé : il est suivi par son identifiant, `storage.folder_url`) et y range
@@ -955,7 +973,8 @@ Plusieurs stockages par espace : un autre compte Google (« Connecter Google Dri
 autre dossier du même Drive (« cm.chapote.fr — nom », créé par Chapote). Règles : une vidéo va dans le stockage
 **attribué** à l'un de ses comptes (ou à l'un de leurs groupes) ; sinon dans le premier stockage non attribué qui a la
 place, **dans l'ordre** (`position`). Le stockage retenu est gardé pour la publication (`archive.link_id`).
-- `GET /drive/storages?org_id=` → résumé de l'espace + `storages: [{id, name, position, email, folder_url, assign,
+- `GET /drive/storages?org_id=` → résumé ci-dessus + `drive_state`, `drive_used_bytes`, `drive_free_bytes` (tous les
+  stockages Drive) + `storages: [{id, name, position, email, folder_url, assign,
   quota_gb, used_bytes, drive_free_bytes, room_bytes, retention, delete_after_days, state, max_quota_gb, error}]`.
 - `POST /drive/storages?org_id= {from_id, name}` (admin) : nouveau dossier dans le Drive du stockage `from_id`.
 - `PATCH /drive/storages/{id}?org_id= {name?, quota_gb? | clear_quota, retention?, delete_after_days?, position?,
@@ -964,12 +983,11 @@ place, **dans l'ordre** (`position`). Le stockage retenu est gardé pour la publ
   n'est révoqué que si aucun autre stockage n'utilise ce compte Google).
 - `POST /drive/oauth/start {org_id, name?}` : `name` = nom du nouveau stockage (autre compte Google).
 - `GET`/`PUT /drive/storage` restent valables (résumé ; réglages du **premier** stockage).
-- Sans Drive relié : `POST /posts` → `409 {"code": "storage_required", "message"}`.
-- Vidéo qui ne tient pas (quota réservé ou espace libre du Drive) : `POST /posts` et `PUT /posts/{id}/video` →
-  `409 {"code": "storage_full", "message", "needed_bytes", "free_bytes"}`.
-- `GET /spaces` → chaque espace porte `storage: {count, connected, email, folder_url, quota_gb, used_bytes, drive_free_bytes, retention,
-  delete_after_days, state}` (valeurs connues, sans appel à Google) ; `state` : `ok` | `almost_full` (≥ 90 %) | `full`
-  | `missing` (pas de Drive).
+- Un Drive plein ne bloque pas la publication : il est signalé par `drive_state` (`ok` | `almost_full` (≥ 90 %) |
+  `full`, null sans Drive) et par l'archivage.
+- `GET /spaces` → `storage` porte aussi `count`, `connected`, `email`, `folder_url`, `quota_gb`, `drive_free_bytes`,
+  `retention`, `delete_after_days`, `drive_state` (valeurs connues, sans appel à Google) ; un tiroir partagé avec moi
+  porte `not_needed: true`.
 - `GET /drive/storage?org_id=` → même objet, relu chez Google (≤ 10 min), plus `max_quota_gb`.
 - `PUT /drive/storage?org_id= {quota_gb, retention, delete_after_days}` (administrateur) : `quota_gb` = Go réservés à
   Chapote (null = tout l'espace libre ; au plus `max_quota_gb`, sinon 400) ; `retention` : `keep` |
@@ -978,11 +996,11 @@ place, **dans l'ordre** (`position`). Le stockage retenu est gardé pour la publ
   les fichiers **créés par Chapote** (vidéo, image, son, chaque diapo d'un carrousel, couverture, légende) vont à la
   corbeille du Drive (tout de suite, ou N jours après la dernière publication) ; `infos.json` reste et continue d'être
   mis à jour (`archive.purged_at`).
-- `used_bytes` : octets des fichiers rangés par Chapote et pas encore supprimés (diapos comprises).
+- `drive_used_bytes` (et `storages[].used_bytes`) : octets des fichiers rangés par Chapote dans le Drive et pas encore
+  supprimés (diapos comprises).
 - Notification de l'app mobile : type `storage` (préférence `storage`), `data: {type: "storage", state, org_id}`,
   une fois à chaque passage de 90 % (`almost_full`) puis de 100 % (`full`).
-- Sur le site : carte « Stockage » (Bibliothèque), bandeau presque plein / plein, écran « Connecter votre Google
-  Drive » à la 1re ouverture d'un espace sans Drive. Réglage serveur : `CM_STORAGE_REQUIRED` (true par défaut).
+- Sur le site : carte « Stockage » (Bibliothèque), bandeau presque plein / plein.
 
 ## 7. Mode validation
 Si une vidéo ne doit plus partir (validation, retour en réserve), annuler ses cibles : `POST /targets/{id}/cancel`.

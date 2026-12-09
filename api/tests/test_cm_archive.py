@@ -417,11 +417,17 @@ async def test_robot_probe_and_direct_archive(pg_session, cmenv, wdrive, tiktok)
         assert f"kiwi/{MOIS1}/{JOUR1} — Clair de lune/Clair de lune.mp4" in wdrive.tree()
 
 
+def _had_drive(db, u):
+    """Un tiroir qui a déjà relié un dossier Drive peut encore connecter son Drive ; un nouveau, non."""
+    db.add(CmSource(owner_user_id=u.id, folder_id="1AncienDossier", name="Ancien", role="reader"))
+
+
 @pytest.mark.real_db
 @pytest.mark.asyncio
 async def test_connect_drive(pg_session, cmenv, wdrive, tiktok, monkeypatch):
     from src.routers import cm_library as r
     u = await _user(pg_session, "a@t.dev")
+    _had_drive(pg_session, u)
     await pg_session.commit()
     async with Client(pg_session) as c:
         h = c.as_(u)
@@ -531,6 +537,7 @@ async def test_connect_drive_when_folder_cannot_be_reshared(pg_session, cmenv, w
         raise gd.DriveError("appNotAuthorizedToChild", "The user has not granted the app write access to the child file", 403)
     monkeypatch.setattr(gd, "share_with", refuse)
     u = await _user(pg_session, "a@t.dev")
+    _had_drive(pg_session, u)
     await pg_session.commit()
     async with Client(pg_session) as c:
         h = c.as_(u)
@@ -634,7 +641,7 @@ async def test_every_kind_is_archived_with_its_files(pg_session, cmenv, wdrive, 
     # Stockage de l'espace : les diapos comptent.
     total = sum(p.archive["bytes"] for p in expected)
     assert await cm_storage.link_used(pg_session, link, link.id) == total
-    assert (await cm_storage.status_of(pg_session, None, u.id))["used_bytes"] == total
+    assert (await cm_storage.status_of(pg_session, None, u.id))["drive_used_bytes"] == total
 
 
 @pytest.mark.real_db

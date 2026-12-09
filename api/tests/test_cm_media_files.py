@@ -111,7 +111,6 @@ class FakeIG:
 def s3(monkeypatch, tmp_path):
     monkeypatch.setattr(settings, "CM_MEDIA_DIR", str(tmp_path / "cm"))
     monkeypatch.setattr(settings, "CM_URL", "https://cm.chapote.test")
-    monkeypatch.setattr(settings, "CM_STORAGE_REQUIRED", False)
     monkeypatch.setattr(settings, "INSTAGRAM_CLIENT_ID", "990001")
     monkeypatch.setattr(settings, "INSTAGRAM_CLIENT_SECRET", "ig-secret")
     monkeypatch.setattr(settings, "CM_MEDIA_STORE", "s3")

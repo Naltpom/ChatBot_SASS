@@ -66,7 +66,6 @@ def env(pg_session, pg_engine, monkeypatch, tmp_path):
     monkeypatch.setattr(_clip_schedule, "AsyncSessionLocal", sessions)
     monkeypatch.setattr(settings, "DATABASE_URL", pg_session.bind.url.render_as_string(hide_password=False))
     monkeypatch.setattr(settings, "CM_MEDIA_DIR", str(tmp_path / "cm"))
-    monkeypatch.setattr(settings, "CM_STORAGE_REQUIRED", False)
     for name, value in (("TIKTOK_CLIENT_KEY", "ck"), ("TIKTOK_CLIENT_SECRET", "cs"),
                         ("YOUTUBE_CLIENT_ID", "cid.apps.googleusercontent.com"), ("YOUTUBE_CLIENT_SECRET", "gs")):
         monkeypatch.setattr(settings, name, value)
@@ -227,8 +226,7 @@ async def test_a_clip_already_scheduled_is_never_scheduled_twice(pg_session, env
 
 @pytest.mark.parametrize("error, status, reason", [
     (cm_post_create.DailyLimit(429, "Limite atteinte."), "skipped", "quota"),
-    (cm_post_create.StorageFull(409, {"code": "storage_required", "message": "Reliez un Drive."}), "skipped",
-     "storage_required"),
+    (cm_post_create.StorageFull(409, "Stockage Chapote plein."), "failed", "Stockage Chapote plein."),
     (cm_post_create.AccessRefused(403, "Pas le droit."), "skipped", "access_removed"),
     (cm_post_create.VideoRefused(400, "Vidéo trop longue pour TikTok."), "failed", "Vidéo trop longue pour TikTok."),
 ])

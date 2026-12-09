@@ -75,7 +75,8 @@ Toutes les fonctions d'exécution sont des coroutines.
   faits pendant cet appel (une action qui réessaie sur place), comptés au journal.
 - Raisons nommées (`cm_bricks.Reason`) : `already_present`, `removed`, `access_removed`, `not_found`, `no_post`,
   `no_target`, `not_draft`, `nothing_to_schedule`, `schedule_passed`, `not_failed`, `already_retried`,
-  `no_free_slot`, `storage_required`, `options_missing`, `options_refused`, `cannot_publish`, `target_refused`,
+  `no_free_slot`, `storage_required` (aucune brique ne la rend : lisible dans les exécutions enregistrées),
+  `options_missing`, `options_refused`, `cannot_publish`, `target_refused`,
   `invalid`, `unknown_reference`, `brick_cut`, `brick_missing`, `brick_outdated`, `quota`, `timeout`, `depth_max`,
   `hourly_cap`, `plan_limit`, et celles de Community ([CM_CHAIN_COMMUNITY.md](CM_CHAIN_COMMUNITY.md) §3), chacune avec
   son texte dans `REASON_TEXT` (`shared/cm-core/chain.ts`). `reason` reste un texte libre (code d'erreur de la

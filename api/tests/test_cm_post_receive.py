@@ -38,7 +38,6 @@ JPEG = b"\xff\xd8\xff\xe0" + b"\x00" * 200
 @pytest.fixture
 def env(monkeypatch, tmp_path):
     monkeypatch.setattr(settings, "CM_MEDIA_DIR", str(tmp_path / "cm"))
-    monkeypatch.setattr(settings, "CM_STORAGE_REQUIRED", False)
     monkeypatch.setattr(settings, "TIKTOK_CLIENT_KEY", "ck_test")
     monkeypatch.setattr(settings, "TIKTOK_CLIENT_SECRET", "cs_test")
     monkeypatch.setattr(settings, "INSTAGRAM_CLIENT_ID", "990001")

@@ -159,8 +159,6 @@ class Settings(BaseSettings):
     CM_DAILY_POSTS: int = 150
     # cm : versions d'un Reel d'essai Instagram (montré d'abord aux non-abonnés), la principale comprise.
     CM_IG_TRIAL_MAX: int = 3
-    # cm : un Google Drive connecté est obligatoire pour créer une publication (stockage des vidéos).
-    CM_STORAGE_REQUIRED: bool = True
     # « Supprimer les données » d'un compte : copie masquée gardée la durée légale, puis effacée (cm_erased_data).
     CM_ERASED_RETENTION_DAYS: int = 365
     # Âge minimum pour utiliser cm (majorité numérique en France : 15 ans, loi du 7 juillet 2023).

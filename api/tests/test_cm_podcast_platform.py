@@ -46,7 +46,6 @@ def env(pg_session, monkeypatch, tmp_path):
     monkeypatch.setattr(settings, "CM_URL", "https://cm.chapote.test")
     monkeypatch.setattr(settings, "CM_SERVICE_TOKEN", SERVICE)
     monkeypatch.setattr(settings, "CM_SERVICE_USER_EMAIL", "owner@t.dev")
-    monkeypatch.setattr(settings, "CM_STORAGE_REQUIRED", False)
     monkeypatch.setattr(cm, "PART_SIZE", 256 * 1024)
     started: list[int] = []
     launched: list[int] = []

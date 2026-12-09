@@ -95,8 +95,8 @@ automatique, seuls les clips comptent, maintenant + 20 min au plus tôt). Ordre 
 5. création par `cm_post_create.create_video_post(launch=False)` dans une session à part : textes `caption`, sinon
    `clip.texts`, sinon titre, légende et hashtags de la sélection (jamais d'appel de Claude) ; couverture `cover.jpg`
    du clip si elle existe ; TikTok en brouillon (`mode: draft`, `unattended_options`), YouTube public, pas pour
-   enfants. Refus : limite par 24 h `skipped quota`, Drive `skipped storage_required`, espace `skipped
-   access_removed`, sinon `failed` avec le message du service (sortie `message`).
+   enfants. Refus : limite par 24 h `skipped quota`, espace `skipped access_removed`, sinon `failed` avec
+   le message du service (stockage Chapote plein compris ; sortie `message`).
 
 Sorties : `clip.key` (`<projet>/<clip>`), `post.id`, `post.ref`, `state` (`scheduled`, `already`, `refused`),
 `scheduled_at`. Objets produits : la publication et ses cibles. Le clip n'est pas réécrit : l'état « programmé » de
@@ -147,7 +147,7 @@ toute façon accepté qu'en mode signé.
 | `removed` | projet supprimé pendant l'attente |
 | `not_found` | projet ou clip introuvable, ou d'une autre personne |
 | `timeout` | délai d'attente dépassé (« délai ») |
-| `storage_required`, `access_removed`, `no_free_slot` | refus du planning pour un clip à programmer (`quota` : limite de publications par 24 h) |
+| `access_removed`, `no_free_slot` | refus du planning pour un clip à programmer (`quota` : limite de publications par 24 h) |
 | `brick_cut:<clé>` | app Clip coupée pour la personne |
 
 ## 9. Tests

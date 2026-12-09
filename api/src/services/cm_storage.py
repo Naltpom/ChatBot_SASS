@@ -1,12 +1,19 @@
-"""cm.chapote.fr : stockage des vidéos dans le Google Drive de l'espace (obligatoire pour publier).
+"""cm.chapote.fr : stockage d'un espace (tiroir) : stockage chapote, et Google Drive pour les tiroirs qui en ont un.
+
+Résumé rendu au site et à l'app (`status_of`) : `provider` (`drive` si un Drive est relié, sinon `chapote`), `state`,
+`used_bytes`, `quota_bytes`, `unlimited`, `rotation_next` du stockage chapote (services/cm_media_quota.py ; `state`
+jamais `missing`), `drive_available` (le tiroir a déjà relié un Drive : options Drive montrées, cm_archive), puis les
+champs du Drive (`storages`, et ceux du premier stockage à plat, `drive_state`).
+
+Drive :
 
 Même connexion que l'archivage (CmDriveLink, droit drive.file : cm ne voit et ne supprime que ce qu'il a créé).
 - État par espace : connecté ou non, Go réservés à Chapote (`quota_gb`, null = tout l'espace libre du Drive),
   octets rangés par cm (somme des fichiers archivés des publications), espace libre du Drive (storageQuota,
   relu au plus toutes les 10 min), conservation (`keep` | `delete_after_publish` | `delete_after_days`).
-- `state` : missing (pas de Drive) | full (quota ou Drive plein) | almost_full (≥ 90 %) | ok.
-- Création d'une publication : 409 storage_required sans Drive, 409 storage_full si la vidéo ne tient pas ; puis
-  plafond global et quota de l'espace de stockage chapote (services/cm_media_quota.py).
+- `drive_state` et `state` de chaque stockage : full (quota ou Drive plein) | almost_full (≥ 90 %) | ok.
+- Création d'une publication : plafond global et quota du stockage chapote (services/cm_media_quota.py) ; un Drive
+  plein ne bloque pas la publication, l'archivage le signale.
 - Conservation : une fois toutes les cibles terminées (au moins une publiée), les fichiers rangés par cm (fichier
   principal : vidéo, image ou son ; diapos d'un carrousel ; couverture ; légende) vont à la corbeille du Drive (tout
   de suite ou après N jours) ; infos.json reste.
@@ -20,7 +27,6 @@ from fastapi import HTTPException, status
 from sqlalchemy import case, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.core.config import settings
 from src.core.time import utcnow
 from src.models.cm import T_FINAL, T_INBOX, T_PUBLISHED, CmDriveLink, CmPost, CmTarget
 from src.services import cm_archive
@@ -121,18 +127,24 @@ async def storages(db: AsyncSession, org_id: Optional[int], owner_id: Optional[i
 
 
 async def status_of(db: AsyncSession, org_id: Optional[int], owner_id: Optional[int], refresh: bool = False) -> dict:
-    """Résumé de l'espace (tous ses stockages) + la liste `storages`. Champs du 1er stockage repris à plat
-    (compatibilité : quota_gb, retention…)."""
+    """Stockage chapote du tiroir, Drive disponible ou non, puis résumé de ses stockages Drive et la liste
+    `storages`. Champs du 1er stockage repris à plat (quota_gb, retention…)."""
     items = await storages(db, org_id, owner_id, refresh)
-    if not items:
-        return {**compute(None, await used_bytes(db, org_id, owner_id)), "storages": []}
-    rooms = [i["room_bytes"] for i in items]
-    states = [i["state"] for i in items]
-    state = "full" if all(x == "full" for x in states) else "almost_full" if any(x != "ok" for x in states) else "ok"
-    free = [i["drive_free_bytes"] for i in items if i["drive_free_bytes"] is not None]
-    return {**items[0], "used_bytes": sum(i["used_bytes"] for i in items),
-            "drive_free_bytes": sum(free) if free else None, "state": state,
-            "room_bytes": None if any(r is None for r in rooms) else sum(rooms), "storages": items}
+    if items:
+        rooms = [i["room_bytes"] for i in items]
+        states = [i["state"] for i in items]
+        free = [i["drive_free_bytes"] for i in items if i["drive_free_bytes"] is not None]
+        drive = {**items[0], "drive_used_bytes": sum(i["used_bytes"] for i in items),
+                 "drive_free_bytes": sum(free) if free else None,
+                 "drive_state": "full" if all(x == "full" for x in states)
+                 else "almost_full" if any(x != "ok" for x in states) else "ok",
+                 "room_bytes": None if any(r is None for r in rooms) else sum(rooms)}
+    else:
+        drive = {**compute(None, await used_bytes(db, org_id, owner_id)), "drive_state": None}
+        drive["drive_used_bytes"] = drive["used_bytes"]
+    return {**drive, **await cm_media_quota.drawer_storage(db, org_id, owner_id),
+            "provider": "drive" if items else "chapote",
+            "drive_available": await cm_archive.drive_available(db, org_id, owner_id), "storages": items}
 
 
 async def _groups_of(db: AsyncSession, accounts: list) -> set:
@@ -190,39 +202,10 @@ async def link_for_post(db: AsyncSession, post: CmPost) -> Optional[CmDriveLink]
     return link
 
 
-_human = cm_media_quota.human_size
-
-
 async def check_create(db: AsyncSession, org_id: Optional[int], owner_id: Optional[int], needed: int,
                        accounts: Optional[list] = None, owner_name: Optional[str] = None) -> None:
-    """Avant de créer une publication : Drive relié et assez grand (si obligatoire), puis place dans le magasin des
-    médias (plafond global, quota du tiroir)."""
-    if settings.CM_STORAGE_REQUIRED:
-        await _check_drive(db, org_id, owner_id, needed, accounts, owner_name)
+    """Avant de créer une publication : place dans le magasin des médias (plafond global, quota du tiroir)."""
     await cm_media_quota.check_deposit(db, org_id, owner_id, needed)
-
-
-async def _check_drive(db: AsyncSession, org_id: Optional[int], owner_id: Optional[int], needed: int,
-                       accounts: Optional[list], owner_name: Optional[str]) -> None:
-    """Un stockage relié, et la vidéo tient dans celui que les règles choisissent."""
-    links = await cm_archive.links_of(db, org_id, owner_id)
-    if not links:
-        if owner_name:                 # compte d'un groupe partagé : le stockage est chez son propriétaire
-            raise HTTPException(status.HTTP_409_CONFLICT, {"code": "storage_required", "owner": owner_name, "message":
-                                f"{owner_name}, propriétaire de ce compte, n'a pas encore relié de Google Drive : les vidéos "
-                                "sont rangées dans son Drive. Demandez-lui de le connecter (Bibliothèque → Stockage)."})
-        raise HTTPException(status.HTTP_409_CONFLICT, {"code": "storage_required", "message":
-                            "Connectez d'abord votre Google Drive (Bibliothèque → Stockage) : vos vidéos y sont "
-                            "rangées. Sans Drive, impossible de créer une publication."})
-    if needed <= 0:
-        return
-    link, room = await pick_link(db, org_id, owner_id, accounts or [], needed)
-    if link is None:
-        raise HTTPException(status.HTTP_409_CONFLICT, {
-            "code": "storage_full", "needed_bytes": needed, "free_bytes": max(0, room or 0),
-            "message": f"Stockage plein : cette vidéo fait {_human(needed)}, il reste {_human(max(0, room or 0))}. "
-                       "Libérez de la place dans votre Drive, augmentez le quota réservé à Chapote, ajoutez un stockage "
-                       "ou choisissez de supprimer les vidéos après publication (Bibliothèque → Stockage)."})
 
 
 async def update_settings(db: AsyncSession, link: CmDriveLink, quota_gb: Optional[int], retention: str,

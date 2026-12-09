@@ -140,20 +140,11 @@ EN = {
     "Erreur pendant l'archivage ({}) : nouvel essai dans 30 min.": "Error during archiving ({}). Retrying in 30 min.",
 
     # ---- cm_storage.py : stockage Drive
-    "{}, propriétaire de ce compte, n'a pas encore relié de Google Drive : les vidéos sont rangées dans son Drive. "
-    "Demandez-lui de le connecter (Bibliothèque → Stockage).":
-        "{}, the owner of this account, hasn't linked a Google Drive yet; videos are stored in their Drive. "
-        "Ask them to connect it (Library → Storage).",
-    "Connectez d'abord votre Google Drive (Bibliothèque → Stockage) : vos vidéos y sont rangées. Sans "
-    "Drive, impossible de créer une publication.":
-        "First connect your Google Drive (Library → Storage); your videos are stored there. "
-        "You can't create a post without a Drive.",
-    "Stockage plein : cette vidéo fait {}, il reste {}. Libérez de la place dans votre Drive, augmentez le quota "
-    "réservé à Chapote, ajoutez un stockage ou choisissez de supprimer les vidéos après publication (Bibliothèque → "
-    "Stockage).":
-        "Storage full: this video is {}, only {} left. Free up space in your Drive, raise the quota reserved for "
-        "Chapote, add storage, or choose to delete videos after posting (Library → Storage).",
     "Conservation inconnue.": "Unknown retention setting.",
+
+    # ---- cm_posts.py : média retiré par la rotation
+    "Média supprimé : redéposez le fichier pour le réutiliser.":
+        "Media deleted. Upload the file again to reuse it.",
 
     # ---- cm_media_quota.py : espace de stockage Chapote
     "Capacité de stockage temporairement atteinte : réessayez plus tard.":

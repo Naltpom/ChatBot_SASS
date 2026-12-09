@@ -20,9 +20,9 @@ Règles :
   finalisé (cm_jobs.dispatch_target, et l'envoi des modules TikTok et YouTube). Refus, sauf la publication de test
   du parcours « discussion » (`CmProvisional.test_post_id`, une seule).
 - Finalisation (`finalise`) : compte réclamé (e-mail + mot de passe ou Google : `claim_*`), étape d'identité faite
-  (âge minimum compris), Google Drive connecté. La vidéo quitte la zone temporaire (cm_temp_storage) et part dans le
-  Drive (cm_archive, même rangement que les publications archivées), l'accès bêta est donné, une session normale
-  remplace la session provisoire, puis l'e-mail de confirmation habituel part.
+  (âge minimum compris). La vidéo quitte la zone temporaire (cm_temp_storage) et part dans le stockage des médias
+  (rangée aussi dans le Drive si le tiroir en a relié un, comme les publications archivées), l'accès bêta est donné,
+  une session normale remplace la session provisoire, puis l'e-mail de confirmation habituel part.
 - Expiration (`purge_expired`, chaque minute dans cm_jobs.tick) : jetons des comptes connectés révoqués chez la
   plateforme quand elle le permet (TikTok, Google ; Instagram : jetons effacés), Drive révoqué, vidéo supprimée,
   puis le compte (et en cascade publication, comptes, sessions). L'étape « temps écoulé » reste dans les chiffres.
@@ -298,9 +298,9 @@ async def claim_google(db: AsyncSession, user: User, credential: str) -> None:
 # ------------------------------------------------------------- finalisation ---
 
 async def missing_steps(db: AsyncSession, user: User) -> list[str]:
-    """Ce qui manque pour finaliser : account (adresse), identity (ou `age` : sous l'âge minimum), drive."""
+    """Ce qui manque pour finaliser : account (adresse), identity (ou `age` : sous l'âge minimum)."""
     from src.models.cm_mobile import CmUserIdentity
-    from src.services import cm_archive, cm_identity
+    from src.services import cm_identity
 
     out = []
     if is_placeholder(user.email):
@@ -310,23 +310,20 @@ async def missing_steps(db: AsyncSession, user: User) -> list[str]:
         out.append("identity")
     elif cm_identity.blocked_until(ident) is not None:
         out.append("age")
-    if not await cm_archive.links_of(db, None, user.id):
-        out.append("drive")
     return out
 
 
-async def _to_drive(db: AsyncSession, post: CmPost) -> list[tuple[str, str]]:
-    """La vidéo programmée quitte la zone temporaire et sera rangée dans le Drive (cm_archive, au prochain passage
-    de la tâche de fond, dans la minute) : `<compte>/<AAAA-MM>/<date — titre>/`, comme les publications archivées.
-    Elle va aussi dans le magasin de médias (CM_MEDIA_STORE=s3) : rend ce qui a été versé (`cm.drop_sources` après
-    le commit)."""
+async def _to_store(db: AsyncSession, post: CmPost) -> list[tuple[str, str]]:
+    """La vidéo programmée quitte la zone temporaire pour le magasin de médias : rend ce qui a été versé
+    (`cm.drop_sources` après le commit). Si le tiroir a relié un Drive, elle y sera aussi rangée (cm_archive, au
+    prochain passage de la tâche de fond) : `<compte>/<AAAA-MM>/<date — titre>/`, comme les publications archivées."""
     from src.services import cm_archive
     from src.services import cm_service as cm
     from src.services import platforms
 
     temp.move_to_media(post)
     stored = await cm.store_post_files(db, post, source=cm.SOURCE_JOURNEY, user_id=post.user_id)
-    if post.status != POST_READY:
+    if post.status != POST_READY or not await cm_archive.links_of(db, None, post.user_id):
         return stored
     if not post.ref:
         first = (await db.execute(select(CmTarget).where(CmTarget.post_id == post.id, CmTarget.status != T_CANCELLED)
@@ -358,7 +355,7 @@ async def finalise(db: AsyncSession, user: User, request: Optional[Request], res
             post.status = POST_CANCELLED
             temp.discard(post)
         else:
-            stored = await _to_drive(db, post)
+            stored = await _to_store(db, post)
     try:
         await journeys.grant_beta(db, user, prov.journey)
         await db.delete(prov)

@@ -26,7 +26,7 @@ from src.models.cm import CmPost, CmTarget, InstagramAccount
 from src.models.cm_chain import CmChainProduced, CmChainRun
 from src.models.cm_post_download import CmPostDownload
 from src.services import (
-    cm_bricks, cm_chain, cm_chain_engine, cm_events, cm_jobs, cm_post_receive, cm_tenant, threads_service,
+    cm_bricks, cm_chain, cm_chain_engine, cm_events, cm_jobs, cm_post_receive, cm_storage, cm_tenant, threads_service,
 )
 from src.services.bricks import content_publish_url as by_url
 from src.services.cm_bricks import RunContext
@@ -62,7 +62,6 @@ def env(pg_session, pg_engine, monkeypatch, tmp_path):
 
     app.dependency_overrides[get_db] = _get_db
     monkeypatch.setattr(settings, "CM_MEDIA_DIR", str(tmp_path / "cm"))
-    monkeypatch.setattr(settings, "CM_STORAGE_REQUIRED", False)
     monkeypatch.setattr(cm_jobs, "launch", lambda target_id: None)
     monkeypatch.setattr(cm_chain_engine, "_index", (None, {}))
     monkeypatch.setattr(by_url, "AsyncSessionLocal",
@@ -465,7 +464,9 @@ async def test_dry_run_checks_without_network_and_creates_nothing(env, starts, m
     assert ok.output["target.scheduled_at"] and ok.output["target.options"]["share_to_feed"] is True
     private = await _brick().dry_run(space.ctx(dry=True), space.url(media_url="https://127.0.0.1/clip.mp4"))
     assert (private.status, private.reason) == ("failed", "url_refused:not_public")
-    monkeypatch.setattr(settings, "CM_STORAGE_REQUIRED", True)
-    drive = await _brick().dry_run(space.ctx(dry=True), space.url())
-    assert (drive.status, drive.reason) == ("failed", "storage_required")
+    async def full(*a, **k):
+        raise HTTPException(409, {"code": "storage_full", "message": "Stockage Chapote plein."})
+    monkeypatch.setattr(cm_storage, "check_create", full)
+    refused = await _brick().dry_run(space.ctx(dry=True), space.url())
+    assert (refused.status, refused.reason) == ("failed", "Stockage Chapote plein.")
     assert starts.calls == [] and await _count(env) == 0 and await _count(env, CmPostDownload) == 0

@@ -20,7 +20,7 @@ from src.models.user import User
 from src.models.youtube import YouTubeAccount
 from src.services import (
     cm_bricks, cm_chain, cm_chain_engine, cm_chain_hooks, cm_chain_trial, cm_events, cm_jobs, cm_post_ready, cm_posts,
-    cm_tenant, facebook_service, platforms, threads_service, tiktok_service, youtube_service,
+    cm_storage, cm_tenant, facebook_service, platforms, threads_service, tiktok_service, youtube_service,
 )
 from src.services.cm_chain_vars import render
 from src.services.cm_post_create import TargetSpec
@@ -40,7 +40,6 @@ def env(pg_session, monkeypatch, tmp_path):
 
     app.dependency_overrides[get_db] = _get_db
     monkeypatch.setattr(settings, "CM_MEDIA_DIR", str(tmp_path / "cm"))
-    monkeypatch.setattr(settings, "CM_STORAGE_REQUIRED", False)
     monkeypatch.setattr(settings, "CM_SERVICE_TOKEN", SERVICE)
     monkeypatch.setattr(settings, "CM_SERVICE_USER_EMAIL", ADMIN)
     monkeypatch.setattr(cm_jobs, "launch", lambda target_id: None)
@@ -211,11 +210,20 @@ async def test_ca7_same_options_and_messages_as_the_composer(env):
     assert await _count(env) == 1
 
 
-async def test_ca8_drawer_without_drive(env, monkeypatch):
+async def test_ca8_drawer_without_drive_publishes(env):
     space = await _Space().make(env)
-    monkeypatch.setattr(settings, "CM_STORAGE_REQUIRED", True)
     for out in (await _dry(space, space.video()), await _run(space, space.video())):
-        assert (out.status, out.reason) == ("failed", "storage_required")
+        assert out.status == "ok" and out.reason != "storage_required"
+    assert await _count(env) == 1
+
+
+async def test_ca8_storage_full_is_the_service_message(env, monkeypatch):
+    async def full(*a, **k):
+        raise HTTPException(409, {"code": "storage_full", "message": "Stockage Chapote plein."})
+    monkeypatch.setattr(cm_storage, "check_create", full)
+    space = await _Space().make(env)
+    for out in (await _dry(space, space.video()), await _run(space, space.video())):
+        assert (out.status, out.reason) == ("failed", "Stockage Chapote plein.")
     assert await _count(env) == 0
 
 

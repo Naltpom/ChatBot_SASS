@@ -1,4 +1,4 @@
-"""cm.chapote.fr : stockage Drive obligatoire (storage_required), quota et espace libre (storage_full), réglages,
+"""cm.chapote.fr : stockage du tiroir (chapote, Drive pour qui en a relié un), quota et espace libre du Drive, réglages,
 conservation (corbeille du Drive après publication, fichiers de chaque nature), alertes 90 % / 100 % et notification
 « storage »."""
 from datetime import timedelta
@@ -20,8 +20,7 @@ GB = 1024 ** 3
 
 
 @pytest.fixture
-def required(monkeypatch):
-    monkeypatch.setattr(settings, "CM_STORAGE_REQUIRED", True)
+def big_uploads(monkeypatch):
     monkeypatch.setattr(settings, "CM_MAX_UPLOAD_MB", 4096)
 
 
@@ -31,43 +30,47 @@ def _ig(ig, later):
 
 @pytest.mark.real_db
 @pytest.mark.asyncio
-async def test_storage_required_and_full(pg_session, cmenv, wdrive, tiktok, required):
+async def test_drive_is_optional_and_never_blocks(pg_session, cmenv, wdrive, tiktok, big_uploads):
     u = await _user(pg_session, "a@t.dev")
     ig = await _ig_routine(pg_session, owner=u)
     await pg_session.commit()
     later = (utcnow() + timedelta(days=1)).isoformat() + "Z"
     async with Client(pg_session) as c:
         h = c.as_(u)
-        # Sans Drive : pas de publication, et l'espace le dit.
+        # Sans Drive : la publication se crée, le stockage est celui de Chapote.
         r = await h.post("/api/cm/posts", json={"title": "x", "video_size": 100, "targets": _ig(ig, later)})
-        assert r.status_code == 409 and r.json()["detail"]["code"] == "storage_required"
-        assert (await h.get("/api/cm/spaces")).json()[0]["storage"]["state"] == "missing"
+        assert r.status_code == 200, r.text
+        sp = (await h.get("/api/cm/spaces")).json()[0]["storage"]
+        assert (sp["provider"], sp["state"], sp["unlimited"], sp["quota_bytes"], sp["drive_available"], sp["count"]) == \
+            ("chapote", "ok", True, None, False, 0)
         await _linked(pg_session, u, wdrive)
         st = (await h.get("/api/cm/drive/storage")).json()
-        assert st["connected"] and st["state"] == "ok" and st["drive_free_bytes"] == 14 * GB and st["retention"] == "keep"
+        assert st["connected"] and st["provider"] == "drive" and st["drive_available"] and st["state"] == "ok"
+        assert st["drive_state"] == "ok" and st["drive_free_bytes"] == 14 * GB and st["retention"] == "keep"
         # Quota réservé à Chapote, borné par l'espace libre du Drive.
         assert (await h.put("/api/cm/drive/storage", json={"quota_gb": 200, "retention": "keep"})).status_code == 400
         assert (await h.put("/api/cm/drive/storage", json={"quota_gb": 1, "retention": "delete_after_days"})).status_code == 400
         r = await h.put("/api/cm/drive/storage", json={"quota_gb": 1, "retention": "delete_after_days", "delete_after_days": 7})
         assert r.status_code == 200 and r.json()["quota_gb"] == 1 and r.json()["delete_after_days"] == 7
-        # Vidéo plus grosse que la place restante : 409 storage_full, avec les tailles.
+        # Vidéo plus grosse que la place restante du Drive : elle va dans le stockage Chapote quand même.
         r = await h.post("/api/cm/posts", json={"title": "x", "video_size": 2 * GB, "targets": _ig(ig, later)})
-        assert r.status_code == 409 and r.json()["detail"]["code"] == "storage_full"
-        assert r.json()["detail"]["needed_bytes"] == 2 * GB and r.json()["detail"]["free_bytes"] == GB
-        # Drive presque plein (au-delà du quota) : l'espace libre du Drive limite aussi.
+        assert r.status_code == 200, r.text
+        # Drive presque plein : signalé à part, la publication passe.
         await h.put("/api/cm/drive/storage", json={"quota_gb": None, "retention": "keep"})
         wdrive.quota = {"limit": 15 * GB, "usage": 15 * GB - 500}
         link = (await pg_session.execute(select(CmDriveLink))).scalar_one()
         link.drive_checked_at = None
         await pg_session.commit()
         r = await h.post("/api/cm/posts", json={"title": "x", "video_size": 1000, "targets": _ig(ig, later)})
-        assert r.status_code == 409 and r.json()["detail"]["free_bytes"] == 500
-        assert (await h.get("/api/cm/spaces")).json()[0]["storage"]["state"] == "almost_full"
+        assert r.status_code == 200, r.text
+        st = (await h.get("/api/cm/drive/storage")).json()
+        assert (st["state"], st["drive_state"], st["drive_free_bytes"]) == ("ok", "almost_full", 500)
+        assert (await h.get("/api/cm/spaces")).json()[0]["storage"]["drive_state"] == "almost_full"
 
 
 @pytest.mark.real_db
 @pytest.mark.asyncio
-async def test_retention_alerts_and_push(pg_session, cmenv, wdrive, tiktok, required):
+async def test_retention_alerts_and_push(pg_session, cmenv, wdrive, tiktok, big_uploads):
     u = await _user(pg_session, "a@t.dev")
     ig = await _ig_routine(pg_session, owner=u)
     await pg_session.commit()
@@ -77,7 +80,7 @@ async def test_retention_alerts_and_push(pg_session, cmenv, wdrive, tiktok, requ
         h = c.as_(u)
         pid = await _post(h, ig, data, "kiwi/s1", title="Conservée")
         await cm_archive.sync_due(pg_session)
-        assert (await h.get("/api/cm/drive/storage")).json()["used_bytes"] >= len(data)
+        assert (await h.get("/api/cm/drive/storage")).json()["drive_used_bytes"] >= len(data)
         post = await pg_session.get(CmPost, pid)
         video_id = post.archive["video_id"]
         # « keep » : rien n'est supprimé même publiée.
@@ -92,7 +95,7 @@ async def test_retention_alerts_and_push(pg_session, cmenv, wdrive, tiktok, requ
         await pg_session.refresh(post)
         assert video_id in [f for f, _ in wdrive.trashed] and post.archive["purged_at"] and post.archive["bytes"] == 0
         assert "video_id" not in post.archive and post.archive.get("infos_id")
-        assert (await h.get("/api/cm/drive/storage")).json()["used_bytes"] == 0
+        assert (await h.get("/api/cm/drive/storage")).json()["drive_used_bytes"] == 0
         # Une mise à jour ensuite ne renvoie pas la vidéo.
         n = len(wdrive.items)
         t.updated_at = utcnow() + timedelta(seconds=5)
@@ -118,7 +121,7 @@ async def test_retention_alerts_and_push(pg_session, cmenv, wdrive, tiktok, requ
 
 @pytest.mark.real_db
 @pytest.mark.asyncio
-async def test_several_storages_assign_and_fill(pg_session, cmenv, wdrive, tiktok, required):
+async def test_several_storages_assign_and_fill(pg_session, cmenv, wdrive, tiktok, big_uploads):
     u = await _user(pg_session, "a@t.dev")
     kiwi = await _ig_routine(pg_session, owner=u, username="kiwi.signal")
     neuron = await _ig_routine(pg_session, owner=u, username="easy.neuron")
@@ -142,7 +145,7 @@ async def test_several_storages_assign_and_fill(pg_session, cmenv, wdrive, tikto
         assert any(x.startswith(f"{settings.GDRIVE_ARCHIVE_ROOT_NAME} — Kiwi/kiwi/") and x.endswith("Pour Kiwi.mp4") for x in tree)
         assert any(x.startswith(f"{settings.GDRIVE_ARCHIVE_ROOT_NAME}/easy-neuron/") and x.endswith("Pour Neuron.mp4") for x in tree)
         st = (await h.get("/api/cm/drive/storages")).json()
-        assert all(s["used_bytes"] >= len(data) for s in st["storages"]) and st["used_bytes"] >= 2 * len(data)
+        assert all(s["used_bytes"] >= len(data) for s in st["storages"]) and st["drive_used_bytes"] >= 2 * len(data)
         # « Dans l'ordre » : stockage non attribué plein → le suivant non attribué prend le relais.
         r = await h.post("/api/cm/drive/storages", json={"from_id": first.id, "name": "Débordement"})
         third = r.json()["storages"][2]
@@ -160,7 +163,7 @@ async def test_several_storages_assign_and_fill(pg_session, cmenv, wdrive, tikto
 
 @pytest.mark.real_db
 @pytest.mark.asyncio
-async def test_alerts_emit_almost_full_once_per_threshold(pg_session, cmenv, wdrive, required):
+async def test_alerts_emit_almost_full_once_per_threshold(pg_session, cmenv, wdrive, big_uploads):
     from src.models.cm_events import CmEvent
     u = await _user(pg_session, "a@t.dev")
     await pg_session.commit()
@@ -185,7 +188,7 @@ async def test_alerts_emit_almost_full_once_per_threshold(pg_session, cmenv, wdr
 
 @pytest.mark.real_db
 @pytest.mark.asyncio
-async def test_alerts_emit_again_after_going_back_under_the_threshold(pg_session, cmenv, wdrive, required):
+async def test_alerts_emit_again_after_going_back_under_the_threshold(pg_session, cmenv, wdrive, big_uploads):
     from src.models.cm_events import CmEvent
     u = await _user(pg_session, "a@t.dev")
     await pg_session.commit()
@@ -208,7 +211,7 @@ async def test_alerts_emit_again_after_going_back_under_the_threshold(pg_session
 
 @pytest.mark.real_db
 @pytest.mark.asyncio
-async def test_retention_trashes_images_slides_and_sound(pg_session, cmenv, wdrive, tiktok, required):
+async def test_retention_trashes_images_slides_and_sound(pg_session, cmenv, wdrive, tiktok, big_uploads):
     """« Supprimer après publication » : image, chaque diapo et son à la corbeille comme la vidéo ; infos.json
     reste, les octets repassent à 0 et une mise à jour ensuite ne renvoie rien."""
     u = await _user(pg_session, "a@t.dev")

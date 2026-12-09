@@ -155,6 +155,16 @@ async def links_of(db: AsyncSession, org_id: Optional[int], owner_id: Optional[i
         .order_by(CmDriveLink.position, CmDriveLink.id))).scalars())
 
 
+async def drive_available(db: AsyncSession, org_id: Optional[int], owner_id: Optional[int]) -> bool:
+    """Le tiroir a déjà relié un Google Drive (stockage, même retiré, ou dossier de bibliothèque) : les options Drive
+    lui restent ouvertes ; les autres tiroirs n'en voient aucune."""
+    from src.models.cm import CmSource
+    for model in (CmDriveLink, CmSource):
+        if (await db.execute(select(model.id).where(_tenant_cond(model, org_id, owner_id)).limit(1))).first():
+            return True
+    return False
+
+
 async def active_link(db: AsyncSession, org_id: Optional[int], owner_id: Optional[int]) -> Optional[CmDriveLink]:
     """Premier stockage de l'espace (routes d'un seul stockage, gardées pour compatibilité)."""
     links = await links_of(db, org_id, owner_id)

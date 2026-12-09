@@ -131,12 +131,6 @@ async def _daily_limit(db, u, monkeypatch):
     return [_tt_target(acc.id)], mp4_bytes(20_000)
 
 
-async def _no_drive(db, u, monkeypatch):
-    acc = await _tt_account(db, owner=u)
-    monkeypatch.setattr(settings, "CM_STORAGE_REQUIRED", True)
-    return [_tt_target(acc.id)], mp4_bytes(20_000)
-
-
 async def _media_full(db, u, monkeypatch):
     acc = await _tt_account(db, owner=u)
     monkeypatch.setattr(settings, "CM_MEDIA_MAX_GB", 0)
@@ -149,7 +143,6 @@ async def _media_full(db, u, monkeypatch):
     (_reconnect, svc.TargetRefused, "compte à reconnecter"),
     (_too_long, svc.VideoRefused, "trop longue pour un Short"),
     (_daily_limit, svc.DailyLimit, "publications créées par 24 h"),
-    (_no_drive, svc.StorageFull, "Google Drive"),
     (_media_full, svc.StorageFull, "est plein"),
 ])
 async def test_refusals_match_post_posts_and_write_nothing(pg_session, cmenv, tiktok, google, tmp_path, monkeypatch,
@@ -174,6 +167,17 @@ async def test_refusals_match_post_posts_and_write_nothing(pg_session, cmenv, ti
             await _send(h, pid, data)
             r = await h.post(f"/api/cm/posts/{pid}/submit")
         assert r.status_code == e.value.status and r.json()["detail"] == e.value.detail
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_no_drive_needed(pg_session, cmenv, tiktok, tmp_path):
+    u = await _user(pg_session, "a@t.dev")
+    tacc = await _tt_account(pg_session, owner=u)
+    await pg_session.commit()
+    post, targets = await _create(pg_session, u, _source(tmp_path, mp4_bytes(20_000)), [_spec(_tt_target(tacc.id))])
+    await pg_session.refresh(post)
+    assert post.status == "READY" and [t.status for t in targets] == ["SCHEDULED"]
 
 
 @pytest.mark.real_db

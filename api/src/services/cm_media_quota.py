@@ -158,6 +158,32 @@ async def rotate(db: AsyncSession, org_id: Optional[int], owner_id: Optional[int
     return freed
 
 
+async def rotation_next(db: AsyncSession, org_id: Optional[int], owner_id: Optional[int], limit: int = 5,
+                        now: Optional[datetime] = None) -> list[dict]:
+    """Médias qui partiraient en premier, dans l'ordre de la rotation : publication, titre, dernière publication,
+    octets retirés (fichier principal et diapos)."""
+    now = now or utcnow()
+    last = _last_activity().label("last")
+    rows = (await db.execute(_eligible(org_id, owner_id, now).with_only_columns(CmPost.id, CmPost.title, last)
+                             .limit(limit))).all()
+    if not rows:
+        return []
+    sizes = dict((await db.execute(select(CmMediaObject.post_id, func.sum(CmMediaObject.bytes)).where(
+        CmMediaObject.post_id.in_([r[0] for r in rows]), CmMediaObject.deleted_at.is_(None),
+        CmMediaObject.role != "cover").group_by(CmMediaObject.post_id))).all())
+    return [{"post_id": pid, "title": title, "at": last_at.isoformat() + "Z", "bytes": int(sizes.get(pid) or 0)}
+            for pid, title, last_at in rows]
+
+
+async def drawer_storage(db: AsyncSession, org_id: Optional[int], owner_id: Optional[int]) -> dict:
+    """Stockage chapote d'un tiroir tel que le lisent le site et l'app : état, octets, quota, prochains médias de la
+    rotation (seulement avec un quota). Sans magasin S3, aucun quota n'est appliqué au dépôt : sans limite."""
+    quota = await store.quota_bytes(db, org_id, owner_id) if enabled() else None
+    used = await store.used_bytes(db, org_id, owner_id)
+    return {"state": state_of(used, quota), "used_bytes": used, "quota_bytes": quota, "unlimited": quota is None,
+            "rotation_next": await rotation_next(db, org_id, owner_id) if quota else []}
+
+
 # --------------------------------------------------------------------------
 # Dépôt
 # --------------------------------------------------------------------------

@@ -127,10 +127,11 @@ EN = {
     "Brouillon introuvable": "Draft not found",
     "Lien de connexion Google Drive invalide ou expiré : relancez « Connecter Google Drive ».":
         "Google Drive connection link is invalid or expired. Start “Connect Google Drive” again.",
+    "Google Drive n'est plus proposé : vos médias sont rangés par Chapote.":
+        "Google Drive is no longer offered. Chapote stores your media.",
     "La connexion Google Drive n'est pas encore configurée sur Chapote.":
         "Google Drive connection isn't set up on Chapote yet.",
     "Trop de tentatives : réessayez dans une heure.": "Too many attempts. Try again in an hour.",
-    "Connectez d'abord votre Google Drive (Bibliothèque → Stockage).": "Connect your Google Drive first (Library → Storage).",
     "Stockage introuvable": "Storage not found",
 
     # ---- routers/cm_team.py
