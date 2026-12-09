@@ -161,10 +161,14 @@ function PodcastShowRedirect() {
   return <Navigate to={podcastShowPath(useParams().id)} replace />
 }
 
-/** Déjà connecté sur /connexion ou /inscription : vers la page demandée (?suite=), sinon l'accueil. */
+/** Déjà connecté sur /connexion ou /inscription : vers la page demandée (?suite=), sinon l'accueil. /oauth/… est servi
+ *  par l'API (autorisation d'un assistant IA), pas par le site : navigation complète. */
 function AfterLogin() {
   const n = new URLSearchParams(useLocation().search).get('suite') || '/'
-  return <Navigate to={n.startsWith('/') && !n.startsWith('//') ? n : '/'} replace />
+  const to = n.startsWith('/') && !n.startsWith('//') ? n : '/'
+  const viaApi = to.startsWith('/oauth/')
+  useEffect(() => { if (viaApi) window.location.replace(to) }, [viaApi, to])
+  return viaApi ? <Splash /> : <Navigate to={to} replace />
 }
 
 /** Délai au-delà duquel l'accueil n'attend plus la configuration ni les préférences d'apps : la maison s'ouvre. */

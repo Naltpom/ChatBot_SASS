@@ -56,11 +56,12 @@ def refused(platform: str) -> HTTPException:
     return HTTPException(status.HTTP_403_FORBIDDEN, {"code": PLATFORM_OFF, "platform": platform, "message": MESSAGE})
 
 
-async def allowed(db: AsyncSession, user, platform: str, cache: Optional[dict] = None) -> bool:
+async def allowed(db: AsyncSession, user, platform: str, cache: Optional[dict] = None,
+                  channel: Optional[cm_features.Channel] = None) -> bool:
     key = feature_key(platform)
     if key is None:
         return True
-    return await cm_features.has(db, user, key, cache)
+    return await cm_features.has(db, user, key, cache, channel=channel)
 
 
 async def require(db: AsyncSession, user, platform: str, cache: Optional[dict] = None) -> None:
@@ -70,11 +71,12 @@ async def require(db: AsyncSession, user, platform: str, cache: Optional[dict] =
 
 async def owner_allowed(db: AsyncSession, owner_id: Optional[int], platform: str,
                         cache: Optional[dict] = None) -> bool:
-    """Le propriétaire `owner_id` d'un compte a-t-il le réseau ? Compte d'équipe ou propriétaire disparu : oui."""
+    """Le propriétaire `owner_id` d'un compte a-t-il le réseau ? Compte d'équipe ou propriétaire disparu : oui.
+    Toujours lu au canal app : un appel du MCP suit la personne qui appelle, pas les réglages MCP du propriétaire."""
     if owner_id is None or feature_key(platform) is None:
         return True
     owner = await db.get(User, owner_id)
-    return owner is None or await allowed(db, owner, platform, cache)
+    return owner is None or await allowed(db, owner, platform, cache, channel=cm_features.APP)
 
 
 async def access_map(db: AsyncSession, user, cache: Optional[dict] = None) -> dict[str, bool]:
@@ -90,16 +92,16 @@ def access_from_states(states: Mapping[str, dict]) -> dict[str, bool]:
 async def owner_refusal(db: AsyncSession, owner_id: Optional[int], platform: str, kind: Optional[str],
                         cache: Optional[dict] = None) -> Optional[str]:
     """Droit qui manque au propriétaire `owner_id` d'un compte pour publier `kind` sur `platform` : `platform_off`,
-    `kind_off`, ou None. Compte d'équipe ou propriétaire disparu : None."""
+    `kind_off`, ou None. Compte d'équipe ou propriétaire disparu : None. Canal app, comme `owner_allowed`."""
     if owner_id is None:
         return None
     owner = await db.get(User, owner_id)
     if owner is None:
         return None
-    if not await allowed(db, owner, platform, cache):
+    if not await allowed(db, owner, platform, cache, channel=cm_features.APP):
         return PLATFORM_OFF
     key = cm_features.POST_KIND_FEATURES.get(kind or POST_KIND_VIDEO)
-    if key is not None and not await cm_features.has(db, owner, key, cache):
+    if key is not None and not await cm_features.has(db, owner, key, cache, channel=cm_features.APP):
         return KIND_OFF
     return None
 

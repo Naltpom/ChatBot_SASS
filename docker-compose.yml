@@ -166,6 +166,9 @@ services:
       - MUSIC_DIR=/app/music_files
       # cm.chapote.fr en dev (cd cm && npm run dev : port 3003).
       - CM_URL=${CM_URL:-http://localhost:3003}
+      # MCP utilisateur de cm (docs/CM_MCP_UTILISATEUR.md) : éteint par défaut.
+      - CM_USER_MCP_ENABLED=${CM_USER_MCP_ENABLED:-false}
+      - CM_USER_MCP_REDIRECT_HOSTS=${CM_USER_MCP_REDIRECT_HOSTS:-claude.ai,claude.com}
       - CM_SERVICE_TOKEN=${CM_SERVICE_TOKEN:-}
       - CM_SERVICE_USER_EMAIL=${CM_SERVICE_USER_EMAIL:-}
       - CM_MEDIA_DIR=/tmp/cm_media

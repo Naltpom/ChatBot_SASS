@@ -9,6 +9,7 @@ personne, et obtient la réponse que cette personne aurait avec sa session (mêm
   jamais modifié, même sur une exception. Une requête externe ne peut pas les poser : aucun en-tête ne les lit.
 - La requête pontée ne porte ni cookie ni `Authorization` : la personne agit comme une session, jamais comme le jeton
   de service des routines.
+- Langue de la personne (`lang` « en ») transmise comme le site, par X-Chapote-Lang : messages des routes traduits.
 - IP de l'appelant transmise comme le nginx de cm (X-Cm-Client-IP signé par CM_PROXY_KEY, lu par
   user_apps.client_ip) et comme adresse du client ASGI.
 - Réponse JSON bornée (`max_bytes`) ; erreur HTTP → `BridgeError` dont `message` reprend le `detail` de la route.
@@ -136,7 +137,8 @@ def _message(status_code: int, body: Any) -> tuple[str, Any, Optional[str]]:
 
 
 async def call(user, method: str, path: str, *, allow: Allow, params: Optional[Mapping[str, Any]] = None,
-               json: Any = None, client_ip: Optional[str] = None, max_bytes: int = MAX_BYTES) -> BridgeResponse:
+               json: Any = None, client_ip: Optional[str] = None, lang: Optional[str] = None,
+               max_bytes: int = MAX_BYTES) -> BridgeResponse:
     """Appelle `method path` au nom de `user` (objet avec `.id`). Réponse 2xx : `BridgeResponse` (`data` = JSON, None
     pour un corps vide ; `next_cursor` = en-tête X-Next-Cursor). Sinon `BridgeError`."""
     method = method.upper()
@@ -152,6 +154,8 @@ async def call(user, method: str, path: str, *, allow: Allow, params: Optional[M
 
     ip = _client_ip(client_ip)
     headers = {"accept": "application/json"}
+    if lang == "en":
+        headers["x-chapote-lang"] = "en"
     if ip and settings.CM_PROXY_KEY:
         headers.update({"x-cm-client-ip": ip, "x-cm-proxy-key": settings.CM_PROXY_KEY})
     transport = httpx.ASGITransport(app=_app, raise_app_exceptions=False,

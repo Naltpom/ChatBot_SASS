@@ -290,6 +290,10 @@ class Settings(BaseSettings):
     CM_ASSISTANT_RETENTION_DAYS: int = 30
     TIKTOK_CM_REDIRECT_URI: str = ""
     YOUTUBE_CM_REDIRECT_URI: str = ""
+    # --- MCP utilisateur de cm ({CM_URL}/mcp, docs/CM_MCP_UTILISATEUR.md) : éteint par défaut ---
+    CM_USER_MCP_ENABLED: bool = False
+    # Hôtes https permis pour les retours OAuth des clients IA (la boucle locale est toujours permise).
+    CM_USER_MCP_REDIRECT_HOSTS: str = "claude.ai,claude.com"
 
     # --- Bibliothèque Google Drive de cm (robot = compte de service Google) ---
     # Clé JSON du compte de service, encodée en base64 (base64 -w0 cle.json). Vide = bibliothèque
@@ -545,6 +549,11 @@ class Settings(BaseSettings):
         return f"{self.EMAILS_URL.rstrip('/')}/mcp"
 
     @property
+    def cm_user_mcp_resource(self) -> str:
+        """Ressource du MCP utilisateur de cm (RFC 8707 / RFC 9728)."""
+        return f"{self.CM_URL.rstrip('/')}/mcp"
+
+    @property
     def cookie_domain(self) -> str | None:
         """Domaine du cookie de session. Explicite (AUTH_COOKIE_DOMAIN) ou, en
         production, suffixe commun des hôtes d'APP_URL et MUSIC_URL (au moins
@@ -625,6 +634,8 @@ class Settings(BaseSettings):
                 raise RuntimeError("MAILBOX_ENCRYPTION_KEY n'est pas une clé Fernet valide")
             if not self.EMAILS_URL.startswith("https://"):
                 raise RuntimeError("EMAILS_URL doit être en https:// en production")
+        if self.CM_USER_MCP_ENABLED and not self.CM_URL.startswith("https://"):
+            raise RuntimeError("CM_URL doit être en https:// en production quand CM_USER_MCP_ENABLED=true")
         if (self.STRIPE_SECRET_KEY or "").startswith("sk_live"):
             raise RuntimeError(
                 "Utiliser une Restricted API Key rk_live en production (A3)"

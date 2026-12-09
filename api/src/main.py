@@ -55,9 +55,11 @@ from src.routers import cm_chain_hooks as cm_chain_hooks_router
 # Proto Cut (Clip Maker, cm.chapote.fr/clip-maker) : prototype isolé, pour qui a l'app Clip (src/protocut/).
 from src.protocut.router import router as protocut_router
 from src.routers import cm_twitch
+from src.routers import cm_ai_connections as cm_ai_connections_router
+from src.routers import cm_user_mcp_oauth
 from src.services import cm_push
 from src.services import cm_mcp, emails_mcp
-from src.services import cm_user_mcp_bridge
+from src.services import cm_user_mcp, cm_user_mcp_bridge
 from src.services.auth_service import ensure_dev_admin
 
 logging.basicConfig(level=logging.INFO)
@@ -123,8 +125,8 @@ async def lifespan(app: FastAPI):
             except Exception:  # noqa: BLE001 - un échec ne doit jamais empêcher l'API de démarrer
                 logger.exception("Synchro de l'assistant Chapote CM impossible")
         app.state.assistant_sync = asyncio.create_task(_sync_assistant())
-    # emails.chapote.fr : gestionnaire Streamable HTTP du serveur MCP (sans état, /mcp).
-    async with emails_mcp.running(), cm_mcp.running():
+    # Gestionnaires Streamable HTTP des serveurs MCP (sans état) : emails.chapote.fr, Assistant, MCP utilisateur de cm.
+    async with emails_mcp.running(), cm_mcp.running(), cm_user_mcp.running():
         yield
     await tiktok_jobs.stop_scheduler()
     await youtube_jobs.stop_scheduler()
@@ -460,3 +462,8 @@ app.add_route("/mcp", emails_mcp.endpoint, include_in_schema=False)
 # cm.chapote.fr : serveur MCP « mes données » de l'Assistant Chapote CM (docs/CM_MCP.md), 404 si
 # CM_MCP_ENABLED=false. Sous /api/cm/ : déjà relayé par le nginx de cm.
 app.add_route("/api/cm/mcp", cm_mcp.endpoint, methods=["GET", "POST", "DELETE"], include_in_schema=False)
+# cm.chapote.fr : MCP utilisateur (docs/CM_MCP_UTILISATEUR.md), 404 si CM_USER_MCP_ENABLED=false. Le nginx de cm relaie
+# /mcp, /oauth/* et /.well-known/oauth-* vers /api/cm/user-mcp/… ; connexions de la personne sous /api/cm/ai-connections.
+app.include_router(cm_user_mcp_oauth.router)
+app.include_router(cm_ai_connections_router.router)
+app.add_route("/api/cm/user-mcp", cm_user_mcp.endpoint, methods=["GET", "POST", "DELETE"], include_in_schema=False)
