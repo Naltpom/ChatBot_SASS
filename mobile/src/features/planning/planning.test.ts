@@ -1,10 +1,10 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  byDay, dayCount, dayKey, dayRows, filterByStatus, parseStatusFilter, filterItems, groupItems, matchesStatus, groupOf, openTarget, periodSummary, pillOf, postIdOf, rowNote, rowSide,
+  byDay, dayCount, dayKey, dayRows, filterByStatus, parseStatusFilter, filterItems, groupItems, matchesStatus, groupOf, navPostIds, openTarget, periodSummary, pillOf, postIdOf, rowNote, rowSide,
   searchSections, shiftKey, shortTitle, startOfWeek, stateOf, weekKeys, weekRange,
 } from './calendar.ts'
-import { diffsOf, editableText, initialOpen, postItems, postWindow, splitCommon, tiktokLinkOk, linkOk, manualTexts, postReferences, sheetCards, targetEditMode, targetTextPatch } from './sheet.ts'
+import { diffsOf, editableText, editOpen, initialOpen, loadedFor, postItems, postWindow, splitCommon, tiktokLinkOk, linkOk, manualTexts, postReferences, sheetCards, targetEditMode, targetTextPatch } from './sheet.ts'
 import {
   buildBody, buildTarget, kindProblem, offeredKinds, recapOf, dateOrder, fromParts, postOrg, earliestSlot, daySlots, toSlot, stepProblems, needsOptions, nearbyPosts, tooClose, unavailable, captionCount, defaults, fileNameOf, landingDay, nextHour, parseCollaborators, problems,
   type ComposeState, type TikTokOpts, type YouTubeOpts,
@@ -87,6 +87,21 @@ test('ouverture d’une ligne', () => {
   assert.deepEqual(openTarget(pv), { pathname: '/post/[id]', id: '42' })
 })
 
+test('navPostIds : publications dans l’ordre de la liste, vidéos hors Chapote sautées, une fois chacune', () => {
+  const gs = groupItems([
+    target({ id: 1, post_id: 20, group: 'p20', at: '2026-11-24T08:00:00Z' }),
+    video({ id: 7, group: 'tautre|2026-11-24', at: '2026-11-24T09:00:00Z' }),
+    target({ id: 2, post_id: 10, group: 'p10', at: '2026-11-24T10:00:00Z' }),
+    target({ id: 3, post_id: 20, group: 'p20', at: '2026-11-24T19:00:00Z' }),
+    video({ id: 8, group: 'p30', at: '2026-11-24T20:00:00Z' }),
+  ])
+  assert.equal(gs.length, 5)
+  assert.deepEqual(navPostIds(gs), [20, 10, 30])
+  assert.deepEqual(navPostIds([...gs].reverse()), [30, 20, 10])
+  assert.deepEqual(navPostIds(groupItems([video()])), [])
+  assert.deepEqual(navPostIds([]), [])
+})
+
 test('résumés, notes et groupe', () => {
   const label = (p: string) => p.toUpperCase()
   const [failed] = groupItems([target({ status: 'FAILED', error_message: 'Jeton expiré' })])
@@ -132,6 +147,14 @@ test('fiche : modification d’une cible programmée ou en brouillon, jamais par
   assert.deepEqual(targetTextPatch(null, null, ''), {})
 })
 
+test('fiche : seule une carte dépliée en cours de modification retient la publication', () => {
+  assert.equal(editOpen(true, true, false), true)
+  assert.equal(editOpen(true, false, true), true)
+  assert.equal(editOpen(true, false, false), false)
+  assert.equal(editOpen(false, true, false), false)
+  assert.equal(editOpen(false, false, true), false)
+})
+
 test('fiche : éléments du post', () => {
   const first = { ...target(), kind: undefined, at: undefined }
   const post: Post = { id: 10, title: 'Titre', caption: null, file_name: null, video_size: 0, duration_sec: null, status: 'scheduled', has_media: true,
@@ -149,6 +172,15 @@ test('fiche : éléments du post', () => {
   assert.equal(initialOpen([target({ status: 'FAILED', id: 4 }), video()]), 'target-4')
   assert.equal(initialOpen([video()]), 'video-5')
   assert.equal(initialOpen([video(), target()]), null)
+})
+
+test('fiche : version d’essai affichée seulement avec ses propres données', () => {
+  const v2 = { id: 12, title: 'V2' }
+  assert.equal(loadedFor(v2, 12), v2)
+  // V3 choisie pendant que le chargeur rend encore V2 : rien, pas la vidéo de V2 sous le nom de V3.
+  assert.equal(loadedFor(v2, 13), null)
+  assert.equal(loadedFor(null, 12), null)
+  assert.equal(loadedFor(v2, null), null)
 })
 
 test('fiche : brouillon partiel, cartes des cibles déjà parties gardées', () => {

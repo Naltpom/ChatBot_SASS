@@ -36,12 +36,12 @@ const Missing = ({ post }: { post: Post }) => <p className="pv-missing">{post.st
 
 /** Vidéo : miniature puis lecture sur place au clic ; plein écran par le bouton du coin. `onThumbnail(false)` : la
  *  miniature ordinaire ne se charge pas (le bouton Télécharger lance alors la vidéo seule). */
-function VideoPreview({ post, title, ratio, stream, thumbnail, onMeasure, onThumbnail }: Omit<MediaProps, 'onOpen'> & {
-  ratio: number | null; stream: string | null; thumbnail?: string | null; onThumbnail?: (ok: boolean) => void
+function VideoPreview({ post, title, ratio, stream, thumbnail, platformThumbnail, onMeasure, onThumbnail }: Omit<MediaProps, 'onOpen'> & {
+  ratio: number | null; stream: string | null; thumbnail?: string | null; platformThumbnail?: string | null; onThumbnail?: (ok: boolean) => void
 }) {
   const frame = useRef<HTMLDivElement>(null)
   const [playing, setPlaying] = useState(false)
-  const poster = useSrcChain(videoPosterSources({ thumbnail: postThumbnailPath(post.id), preview: post.preview, assetThumbnail: thumbnail }))
+  const poster = useSrcChain(videoPosterSources({ thumbnail: postThumbnailPath(post.id), preview: post.preview, assetThumbnail: thumbnail, platformThumbnail }))
   const canFull = typeof document !== 'undefined' && document.fullscreenEnabled
   const fullscreen = () => {
     if (stream) setPlaying(true)
@@ -186,10 +186,10 @@ function TextPreview({ post, layout, account }: { post: Post; layout: PreviewLay
 
 /** Aperçu par nature. `stream` : vidéo lue ailleurs que sur le serveur (bibliothèque). Nature inconnue : son fichier
  *  selon son type, sinon son texte, avec une étiquette. */
-export function PostPreview({ post, layout, title, stream, thumbnail, account, onOpen, onThumbnail }: {
+export function PostPreview({ post, layout, title, stream, thumbnail, platformThumbnail, account, onOpen, onThumbnail }: {
   post: Post; layout: PreviewLayout; title: string; stream?: string | null
-  /** Miniature de la vidéo de la bibliothèque : dernier repli de la miniature d'une vidéo. */
-  thumbnail?: string | null
+  /** Miniatures de repli d'une vidéo : celle de la bibliothèque, puis celle de la plateforme qui l'a publiée. */
+  thumbnail?: string | null; platformThumbnail?: string | null
   account: { platform: Platform; name: string | null } | null
   onOpen: (slides: LightboxSlide[], start: number) => void; onThumbnail?: (ok: boolean) => void
 }) {
@@ -199,7 +199,7 @@ export function PostPreview({ post, layout, title, stream, thumbnail, account, o
   const has = mediaAvailable(post)
   const videoSrc = stream || (has ? postMediaPath(post.id) : null)
   if (isTextLayout(layout)) return <TextPreview post={post} layout={layout} account={account} />
-  if (layout === 'video') return <VideoPreview {...media} stream={videoSrc} thumbnail={thumbnail} onThumbnail={onThumbnail} />
+  if (layout === 'video') return <VideoPreview {...media} stream={videoSrc} thumbnail={thumbnail} platformThumbnail={platformThumbnail} onThumbnail={onThumbnail} />
   if (layout === 'image') return <ImagePreview {...media} />
   if (layout === 'carousel') return <CarouselPreview {...media} />
   if (layout === 'audio') return <AudioPreview post={post} title={title} ratio={ratio} />
@@ -207,7 +207,7 @@ export function PostPreview({ post, layout, title, stream, thumbnail, account, o
   return (
     <div className="pv-generic">
       <span className="chip chip-sm">{t('Autre format')}</span>
-      {family === 'video' ? <VideoPreview {...media} stream={videoSrc} thumbnail={thumbnail} />
+      {family === 'video' ? <VideoPreview {...media} stream={videoSrc} thumbnail={thumbnail} platformThumbnail={platformThumbnail} />
         : family === 'audio' ? <AudioPreview post={post} title={title} ratio={ratio} />
         : has || post.preview ? <ImagePreview {...media} />
         : <TextPreview post={post} layout="text" account={account} />}

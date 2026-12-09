@@ -3,10 +3,11 @@
 // la mention « Brouillon », ses comptes mis de côté, son heure prévue, « Programmer » et « Supprimer » à la place de
 // leurs cartes ; ses autres comptes gardent leur carte sous la barre.
 // Téléphone : aperçu en tête sur toute la largeur ; fiche large : aperçu à gauche, détails à droite.
-import { useEffect, useState, type CSSProperties } from 'react'
+import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { Link } from 'react-router-dom'
 import { getAsset, getPost, PLATFORM_LABEL, type Asset, type CalendarItem, type Group, type Post } from '../api'
 import { isTextLayout, mediaAvailable, previewLayout, previewRatio } from '../core/post-preview.ts'
+import { showTrialCompare, shownVersion, versionLabel } from '../core/trial-compare.ts'
 import { fetchedKind, mediaPreview } from '../core/planning-actions.ts'
 import { PlatformLogo } from '../components/PlatformLogo'
 import { GroupAvatar } from '../components/GroupAvatar'
@@ -18,13 +19,15 @@ import { HASHTAG, isTrialItem, PlatformCard, ReferencesBox, RightsBox, shortTitl
 import { PostDownload } from './PostDownload'
 import { PostLightbox, type LightboxSlide } from './PostLightbox'
 import { PostPreview } from './PostPreview'
-import { draftTargets, heldTargetCards } from './post-preview-logic.ts'
+import { draftTargets, heldTargetCards, sheetPostId } from './post-preview-logic.ts'
+import { EditingProvider } from './publication-editing'
+import { PublicationNav } from './PublicationNav'
+import type { SheetNav } from './publication-nav.ts'
 import { ScheduleDraftSheet } from './ScheduleDraftSheet'
-import { TrialCompare } from './TrialCompare'
+import { TrialCompare, useTrialComparison, useVersionMedia } from './TrialCompare'
 import './post-preview.css'
 
 type VideoItem = Extract<CalendarItem, { kind: 'video' }>
-type TargetItem = Extract<CalendarItem, { kind: 'target' }>
 /** Brouillon ouvert depuis Brouillons : `onScheduled` reçoit « Programmée pour le … » ; `onDelete` demande
  *  confirmation et rend vrai si le brouillon est supprimé. */
 export interface DraftActions { canEdit: boolean; onScheduled: (msg: string) => void; onDelete: () => Promise<boolean> }
@@ -70,13 +73,28 @@ function DraftBar({ post, actions, onSchedule }: { post: Post; actions: DraftAct
   )
 }
 
-export function PublicationSheet({ g, draft, group, onClose, onChanged }: {
+interface BodyProps {
   /** Planning : la ligne ouverte ; Brouillons : `draft` avec la publication. */
   g?: Group_; draft?: DraftActions & { post: Post }
-  group: Group | null; onClose: () => void; onChanged: () => void
-}) {
+  group: Group | null; onChanged: () => void
+}
+
+/** `nav` : fiche ouverte depuis le planning, qui passe à la publication voisine sans se fermer ; le contenu est remonté
+ *  à chaque passage (état d'une ouverture neuve), la feuille et ses flèches restent. */
+export function PublicationSheet({ nav, onClose, ...body }: BodyProps & { nav?: SheetNav; onClose: () => void }) {
+  return (
+    <Sheet title={<span className="sr-only">{body.draft ? t('Brouillon') : t('Publication')}</span>} onClose={onClose} className="pub-sheet">
+      <EditingProvider>
+        {nav && nav.total > 1 && <PublicationNav nav={nav} />}
+        <PublicationBody key={`${nav?.index ?? 0}:${body.g?.key ?? ''}`} {...body} />
+      </EditingProvider>
+    </Sheet>
+  )
+}
+
+function PublicationBody({ g, draft, group, onChanged }: BodyProps) {
   const items = g?.items ?? []
-  const postId = draft?.post.id ?? (items.find(i => i.kind === 'target') as TargetItem | undefined)?.post_id
+  const postId = draft?.post.id ?? sheetPostId(items, g?.key)
   const [post, setPost] = useState<Post | null>(draft?.post ?? null)
   const [asset, setAsset] = useState<Asset | null>(null)
   const [openKey, setOpenKey] = useState<string | null>(() => {
@@ -84,10 +102,23 @@ export function PublicationSheet({ g, draft, group, onClose, onChanged }: {
     return f ? `${f.kind}-${f.id}` : null
   })
   const [more, setMore] = useState(false)
-  const [thumbOk, setThumbOk] = useState<boolean | undefined>(undefined)
+  const [thumb, setThumb] = useState<{ id: number; ok: boolean } | null>(null)
   const [lightbox, setLightbox] = useState<{ slides: LightboxSlide[]; start: number } | null>(null)
   const [scheduling, setScheduling] = useState(false)
   const [unreadable, setUnreadable] = useState(false)
+  const [picked, setPicked] = useState<number | null>(null)
+  const aside = useRef<HTMLDivElement>(null)
+  const trialData = useTrialComparison(g ? postId : undefined)
+  const versions = showTrialCompare(trialData) && trialData ? trialData.versions : []
+  const shownId = shownVersion(versions, picked, postId ?? null)
+  const shownTrial = versions.find(v => v.post_id === shownId)
+  const otherId = shownId != null && shownId !== postId ? shownId : null
+  const { media: other, retry: retryOther } = useVersionMedia(otherId)
+  const pickVersion = (id: number) => {
+    if (id === shownId) retryOther()
+    setPicked(id)
+    aside.current?.scrollIntoView({ block: 'nearest' })
+  }
   useEffect(() => {
     if (!postId) return
     getPost(postId).then(p => {
@@ -117,27 +148,38 @@ export function PublicationSheet({ g, draft, group, onClose, onChanged }: {
   const fiche = items.find(i => i.kind === 'video')
   const textOnly = isTextLayout(layout)
   const cards = g ? items : draft && post ? heldTargetCards(post, title) : []
+  // Aperçu, miniature et Télécharger suivent la version choisie ; le reste de la fiche, la publication ouverte.
+  const shown = otherId == null ? (post ? { post, asset } : null) : other && other !== 'failed' ? other : null
+  const shownLayout = shown && otherId != null
+    ? previewLayout(shown.post.kind ?? 'video', { hasMedia: mediaAvailable(shown.post), mime: shown.post.mime_type, itemCount: shown.post.item_count ?? null })
+    : layout
+  const thumbOk = shown && thumb?.id === shown.post.id ? thumb.ok : undefined
+  const shownAccount = otherId != null && shownTrial ? { platform: 'instagram' as const, name: shownTrial.account_name } : account
+  const platformThumb = otherId == null ? video?.thumbnail_url : shownTrial?.thumbnail_url
   // Brouillon : ses cartes viennent de la publication, relue après une action sur l'une d'elles.
   const cardChanged = () => {
     if (!g && postId) getPost(postId).then(setPost).catch(() => {})
     onChanged()
   }
   return (
-    <Sheet title={<span className="sr-only">{draft ? t('Brouillon') : t('Publication')}</span>} onClose={onClose} className="pub-sheet">
+    <>
       <div className="pub" style={group ? { ['--gcolor' as string]: `var(--g-${group.color || 'slate'})` } : undefined}>
         {group && <span className="pub-stripe" aria-hidden="true" />}
         <div className="pub-layout">
-          <div className="pub-aside">
-            {post ? (
-              <PostPreview post={post} layout={layout} title={title} stream={asset?.stream} thumbnail={asset?.thumbnail} account={account}
-                           onOpen={(slides, start) => setLightbox({ slides, start })} onThumbnail={setThumbOk} />
-            ) : postId && !unreadable ? (
+          <div className="pub-aside" ref={aside}>
+            {shown ? (
+              <PostPreview key={shown.post.id} post={shown.post} layout={shownLayout} title={title} stream={shown.asset?.stream} thumbnail={shown.asset?.thumbnail}
+                           platformThumbnail={platformThumb} account={shownAccount} onOpen={(slides, start) => setLightbox({ slides, start })} onThumbnail={ok => setThumb({ id: shown.post.id, ok })} />
+            ) : other === 'failed' ? (
+              <div className="pv-frame pv-empty" style={{ '--pv-ratio': previewRatio(layout) ?? 1 } as CSSProperties}><p className="pv-missing">{t('Aperçu indisponible')}</p></div>
+            ) : otherId != null || (postId && !unreadable) ? (
               <div className={`pv-frame pv-loading${textOnly ? ' pv-loading-text' : ''}`} aria-hidden="true"
                    style={{ '--pv-ratio': previewRatio(layout) ?? 1 } as CSSProperties} />
             ) : (
               <ExternalPreview video={video} platform={items[0]?.platform} text={video?.title || g?.title || null} />
             )}
-            {post && <PostDownload post={post} thumbnail={thumbOk} />}
+            {shownTrial && <p className="tiny muted trial-shown-note" aria-live="polite">{t('Version affichée : {version}', { version: versionLabel(shownTrial) })}</p>}
+            {shown && <PostDownload key={shown.post.id} post={shown.post} thumbnail={thumbOk} />}
           </div>
           <div className="pub-main">
             <div className="col" style={{ gap: 6, minWidth: 0 }}>
@@ -150,7 +192,7 @@ export function PublicationSheet({ g, draft, group, onClose, onChanged }: {
               {asset?.folder_url && <a className="linkbtn muted" href={asset.folder_url} target="_blank" rel="noreferrer">{t('Dossier Drive')}</a>}
             </div>
             {draft && post && <DraftBar post={post} actions={draft} onSchedule={() => setScheduling(true)} />}
-            {g && <TrialCompare group={g} />}
+            {g && <TrialCompare data={trialData} shown={shownId} onSelect={pickVersion} />}
             {post && <RightsBox post={post} onSaved={p => { setPost(p); onChanged() }} />}
             {post && <ReferencesBox post={post} onSaved={p => { setPost(p); onChanged() }} />}
 
@@ -180,6 +222,6 @@ export function PublicationSheet({ g, draft, group, onClose, onChanged }: {
       </div>
       {lightbox && <PostLightbox slides={lightbox.slides} start={lightbox.start} label={title} onClose={() => setLightbox(null)} />}
       {scheduling && post && draft && <ScheduleDraftSheet p={post} onClose={() => setScheduling(false)} onDone={m => { setScheduling(false); draft.onScheduled(m) }} />}
-    </Sheet>
+    </>
   )
 }

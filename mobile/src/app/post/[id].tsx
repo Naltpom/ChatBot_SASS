@@ -2,10 +2,10 @@
 // pleine largeur adapté à la nature, Télécharger, fiche vidéo, légende commune repliable, puis une carte par plateforme
 // avec son état et ses actions ; brouillon : comptes visés, heure prévue, Programmer et Supprimer à la place des cartes
 // de ses cibles en brouillon.
-import { useLocalSearchParams, useRouter } from 'expo-router'
-import { useMemo, useState } from 'react'
-import { Pressable, ScrollView, View } from 'react-native'
-import { deletePost, getAsset, getCalendar, getPost, type CalendarItem, type Post } from '../../lib/api'
+import { useRouter } from 'expo-router'
+import { useMemo, useRef, useState } from 'react'
+import { Pressable, ScrollView, View, type ScrollViewInstance } from 'react-native'
+import { deletePost, getAsset, getCalendar, getPost, type Asset, type CalendarItem, type Post } from '../../lib/api'
 import { fmtDateTime, fmtDuration } from '../../lib/format'
 import { useLoad, useRole, useSession } from '../../lib/session'
 import { Button, Chip, Icon, Loading, Msg, PlatformTag, Row, Screen, Skeleton, Txt, groupHex } from '../../ui/kit'
@@ -26,6 +26,10 @@ import { useCounters } from '../../lib/counters'
 import { t } from '../../lib/i18n'
 import { can } from '../../lib/platforms'
 import { GroupAvatar } from '../../ui/GroupAvatar'
+import { EditingProvider } from '../../features/planning/editing'
+import { PostPager } from '../../features/planning/post-pager'
+import { useShownVersion } from '../../features/planning/trial-version'
+import { versionLabel } from '../../core/trial-compare.ts'
 
 /** Brouillon : comptes visés, heure prévue, Programmer et Supprimer. */
 function DraftPanel({ post, canEdit, onScheduled }: { post: Post; canEdit: boolean; onScheduled: (msg: string) => void }) {
@@ -70,7 +74,7 @@ function DraftPanel({ post, canEdit, onScheduled }: { post: Post; canEdit: boole
 }
 
 /** Légende commune : texte repliable et hashtags. */
-function CommonCaption({ body, tags }: { body: string; tags: string[] }) {
+function CommonCaption({ body, tags, onStripTouch }: { body: string; tags: string[]; onStripTouch: () => void }) {
   const { c } = useTheme()
   const [more, setMore] = useState(false)
   if (!body && !tags.length) return null
@@ -84,7 +88,8 @@ function CommonCaption({ body, tags }: { body: string; tags: string[] }) {
         </Pressable>
       ) : null}
       {tags.length ? (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }} accessibilityLabel={t('Hashtags')}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }} accessibilityLabel={t('Hashtags')}
+          onTouchStart={onStripTouch}>
           {tags.map(tag => <Chip key={tag} label={tag} />)}
         </ScrollView>
       ) : null}
@@ -114,10 +119,24 @@ function PostLinks({ videoId, folderUrl }: { videoId: number | null; folderUrl: 
   )
 }
 
+/** Ce que l'aperçu et Télécharger montrent d'une publication : mise en page, fichiers, lecture, miniature du fichier. */
+function mediaOf(p: Post, asset: Asset | null, org: number | null, thumbnail: boolean) {
+  const available = mediaAvailable(p)
+  const layout = previewLayout(p.kind, { hasMedia: available, mime: p.mime_type, itemCount: p.item_count ?? p.items?.length })
+  const stream = !available ? null : layout === 'video' && asset?.stream ? apiUrl(asset.stream, org) : apiUrl(`/api/cm/posts/${p.id}/video`, null)
+  return { layout, plan: downloadPlan(p, { thumbnail }), stream, assetThumb: asset?.thumbnail ? apiUrl(asset.thumbnail, org) : null }
+}
+
+const PREVIEW_PLACEHOLDER_H = 213
+
+const renderSheet = (id: number, onStripTouch: () => void) => <PublicationSheet key={id} id={id} onStripTouch={onStripTouch} />
+
 export default function PublicationScreen() {
+  return <EditingProvider><PostPager sheet={renderSheet} /></EditingProvider>
+}
+
+function PublicationSheet({ id, onStripTouch }: { id: number; onStripTouch: () => void }) {
   const { c } = useTheme()
-  const { id: raw } = useLocalSearchParams<{ id: string }>()
-  const id = Number(raw)
   const { org, groups } = useSession()
   const { canEdit } = useRole()
 
@@ -137,17 +156,24 @@ export default function PublicationScreen() {
   const [openKey, setOpenKey] = useState<string | null | undefined>(undefined)
   const shownKey = openKey === undefined ? initialOpen(items) : openKey
   const [pulling, setPulling] = useState(false)
-  const [thumbnailFailed, setThumbnailFailed] = useState(false)
+  const [thumbFailed, setThumbFailed] = useState<number[]>([])
   const [note, setNote] = useState('')
+  const version = useShownVersion(id, org)
+  const scroll = useRef<ScrollViewInstance>(null)
+  const previewY = useRef(0)
 
-  const reload = () => { post.reload(); cal.reload() }
+  const reload = () => { post.reload(); cal.reload(); version.reload() }
   const refresh = () => { setPulling(true); reload(); setTimeout(() => setPulling(false), 800) }
+  const choose = (postId: number) => {
+    version.select(postId)
+    scroll.current?.scrollTo({ y: Math.max(0, previewY.current - space.md), animated: true })
+  }
 
   if (!Number.isFinite(id) || id <= 0) return <Screen><Msg kind="err">{t('Publication introuvable.')}</Msg></Screen>
   if (!post.data) {
     return (
       <Screen>
-        {post.error ? <Msg kind="err">{post.error}</Msg> : <><Skeleton h={213} /><Skeleton h={64} n={2} /></>}
+        {post.error ? <Msg kind="err">{post.error}</Msg> : <><Skeleton h={PREVIEW_PLACEHOLDER_H} /><Skeleton h={64} n={2} /></>}
         {post.loading && !post.error ? <Loading /> : null}
       </Screen>
     )
@@ -160,8 +186,8 @@ export default function PublicationScreen() {
   const title = shortTitle(p.title) || t('Sans titre')
   const draft = isDraftPost(p)
   const cards = sheetCards(items, draft)
-  const available = mediaAvailable(p)
-  const layout = previewLayout(p.kind, { hasMedia: available, mime: p.mime_type, itemCount: p.item_count ?? p.items?.length })
+  const main = mediaOf(p, asset.data, org, !thumbFailed.includes(p.id))
+  const layout = main.layout
   const { body, tags } = splitCommon(common)
   // Texte, sondage, fil : le texte entier est déjà dans l'aperçu.
   const showBody = !!body && shortTitle(body) !== title && !isTextLayout(layout)
@@ -169,12 +195,14 @@ export default function PublicationScreen() {
   const at = items[0]?.at || p.targets[0]?.scheduled_at || p.created_at
   // Badge traduit (clé « Carrousel · {n} éléments » passée à t() avant d'y mettre le nombre) : kindLabel.
   const badge = kindLabel(p, t)
-  const plan = downloadPlan(p, { thumbnail: !thumbnailFailed })
-  const stream = !available ? null : layout === 'video' && asset.data?.stream ? apiUrl(asset.data.stream, org) : apiUrl(`/api/cm/posts/${p.id}/video`, null)
-  const platformThumb = video?.thumbnail_url || (asset.data?.thumbnail ? apiUrl(asset.data.thumbnail, org) : null)
+  // Seuls l'aperçu et Télécharger suivent la version choisie ; le reste de la fiche est celui de la publication ouverte.
+  const shown = version.post ?? (version.shownId === p.id ? p : null)
+  const media = !shown ? null : shown === p ? main : mediaOf(shown, version.asset, org, !thumbFailed.includes(shown.id))
+  const externalUrl = shown === p ? video?.url : version.trial?.url
+  const platformThumb = shown === p ? video?.thumbnail_url || main.assetThumb : version.trial?.thumbnail_url || media?.assetThumb
 
   return (
-    <Screen onRefresh={refresh} refreshing={pulling}>
+    <Screen onRefresh={refresh} refreshing={pulling} scrollRef={scroll}>
       {group ? <View style={{ height: 5, borderRadius: 3, backgroundColor: groupHex(group.color) }} accessibilityElementsHidden /> : null}
       <View style={{ gap: 6 }}>
         {group ? <Row gap={6}><GroupAvatar group={group} /><Txt small bold numberOfLines={1}>{group.name}</Txt></Row> : null}
@@ -186,18 +214,26 @@ export default function PublicationScreen() {
       </View>
       {note ? <Msg kind="ok">{note}</Msg> : null}
 
-      <PostPreview post={p} layout={layout} missing={plan.reason} stream={stream} externalUrl={video?.url} platformThumb={platformThumb}
-        onThumbnailError={() => setThumbnailFailed(true)} />
+      <View onLayout={e => { previewY.current = e.nativeEvent.layout.y }} style={{ gap: 6 }}>
+        {shown && media ? (
+          <PostPreview key={shown.id} post={shown} layout={media.layout} missing={media.plan.reason} stream={media.stream} externalUrl={externalUrl}
+            platformThumb={platformThumb} onStripTouch={onStripTouch}
+            onThumbnailError={() => setThumbFailed(f => (f.includes(shown.id) ? f : [...f, shown.id]))} />
+        ) : version.error ? <Msg kind="err">{version.error}</Msg> : <Skeleton h={PREVIEW_PLACEHOLDER_H} />}
+        {version.trial ? (
+          <View accessibilityLiveRegion="polite"><Txt small muted>{t('Version affichée : {version}', { version: versionLabel(version.trial) })}</Txt></View>
+        ) : null}
+      </View>
       <Row gap={space.md} wrap style={{ alignItems: 'flex-start' }}>
-        <DownloadButton post={p} plan={plan} />
+        {shown && media ? <DownloadButton post={shown} plan={media.plan} /> : null}
         <PostLinks videoId={video ? video.id : null} folderUrl={asset.data?.folder_url} />
       </Row>
 
       <RightsBox post={p} canEdit={canEdit} onSaved={next => post.setData(next)} />
       <ReferencesBox post={p} />
-      <TrialCompare postId={id} refreshKey={post.data} />
+      {version.trials ? <TrialCompare data={version.trials} shown={version.shownId} onSelect={choose} onStripTouch={onStripTouch} /> : null}
 
-      <CommonCaption body={showBody ? body : ''} tags={tags} />
+      <CommonCaption body={showBody ? body : ''} tags={tags} onStripTouch={onStripTouch} />
 
       {draft ? <DraftPanel post={p} canEdit={canEdit} onScheduled={msg => { setNote(msg); reload() }} /> : null}
       {draft && cards.length === 0 ? null : (

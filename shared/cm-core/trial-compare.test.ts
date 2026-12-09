@@ -1,7 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  bestOf, cellText, formatWatch, severalAccounts, showTrialCompare, trialGrid, trialStatsPath, TRIAL_ROWS, versionLabel,
+  bestOf, cellText, formatWatch, severalAccounts, showTrialCompare, shownVersion, trialGrid, trialStatsPath, TRIAL_ROWS,
+  versionLabel,
   type TrialComparison, type TrialStats, type TrialVersion,
 } from './trial-compare.ts'
 import type { Fmt } from './stats.ts'
@@ -112,4 +113,26 @@ test('temps regardé : affichage égal → les deux meilleures', () => {
   ], num)
   assert.deepEqual(g.find(r => r.key === 'avg_watch_ms')?.cells.map(c => [c.text, c.best]),
     [['3,1 s', true], ['3,1 s', true], ['2,9 s', false]])
+})
+
+test('version affichée : la choisie gagne', () => {
+  const versions = [version(1, null), version(2, null), version(3, null)]
+  assert.equal(shownVersion(versions, 103, 101), 103)
+  assert.equal(shownVersion(versions, 101, 102), 101)
+})
+
+test('version affichée : choisie absente → publication ouverte', () => {
+  const versions = [version(1, null), version(2, null)]
+  assert.equal(shownVersion(versions, 999, 102), 102)
+  assert.equal(shownVersion(versions, null, 101), 101)
+})
+
+test('version affichée : ouverte absente → aucune', () => {
+  const versions = [version(1, null), version(2, null)]
+  assert.equal(shownVersion(versions, 999, 998), null)
+  assert.equal(shownVersion(versions, null, null), null)
+})
+
+test('version affichée : liste vide → aucune', () => {
+  assert.equal(shownVersion([], 101, 101), null)
 })
