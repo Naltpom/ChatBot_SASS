@@ -2,8 +2,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  PROFILE_TABS, appsExceptionCount, appsOpenCount, kindFeatures, networkQuotaGrid, networksOpenCount, parseProfileTab,
-  personalRuleCount, quotaRuleDraft,
+  PROFILE_TABS, appsExceptionCount, appsOpenCount, gridQuotaChanges, kindFeatures, networkQuotaGrid, networksOpenCount, parseProfileTab,
+  parseQuotaCell, personalRuleCount, profileTabSummary, quotaRuleDraft,
 } from './admin-profile.ts'
 import type { AdminNetwork, AdminNetworkQuota } from './network-admin.ts'
 
@@ -114,4 +114,44 @@ test('brouillon de la grille : règles exactes seulement, `*` ignorée', () => {
   ]
   assert.deepEqual(quotaRuleDraft(rules), { 'instagram:video': '5', 'instagram:story': '0' })
   assert.deepEqual(quotaRuleDraft([]), {})
+})
+
+test('case de la grille : vide → null, entier positif ou nul, le reste invalide', () => {
+  assert.equal(parseQuotaCell(undefined), null)
+  assert.equal(parseQuotaCell('  '), null)
+  assert.equal(parseQuotaCell(' 12 '), 12)
+  assert.equal(parseQuotaCell('0'), 0)
+  for (const bad of ['-1', '2.5', 'abc', '1e3']) assert.equal(parseQuotaCell(bad), undefined)
+})
+
+test('envoi de la grille : cases affichées et changées seulement, vide → null, invalide → rien', () => {
+  const before = { 'instagram:video': '5', 'instagram:story': '2', 'tiktok:video': '1' }
+  const open = [net('instagram', true, [quota('video', 5, 'user'), quota('story', 2, 'user'), quota('image')]), net('tiktok', true, [quota('video', 1, 'user')])]
+  const draft = { ...before, 'instagram:video': '5', 'instagram:story': '', 'instagram:image': '7', 'tiktok:video': '3' }
+  assert.deepEqual(gridQuotaChanges(before, draft, networkQuotaGrid(open)), [
+    { platform: 'tiktok', kind: 'video', max_posts: 3 },
+    { platform: 'instagram', kind: 'story', max_posts: null },
+    { platform: 'instagram', kind: 'image', max_posts: 7 },
+  ])
+  // TikTok fermé après la saisie : sa case ne part pas, même invalide.
+  const closed = [open[0], net('tiktok', false, [quota('video', 1, 'user')])]
+  assert.deepEqual(gridQuotaChanges(before, { ...draft, 'tiktok:video': 'abc' }, networkQuotaGrid(closed)), [
+    { platform: 'instagram', kind: 'story', max_posts: null },
+    { platform: 'instagram', kind: 'image', max_posts: 7 },
+  ])
+  assert.deepEqual(gridQuotaChanges(before, before, networkQuotaGrid(open)), [])
+  assert.equal(gridQuotaChanges(before, { ...before, 'instagram:image': '2.5' }, networkQuotaGrid(open)), null)
+})
+
+test('résumés des onglets : rien à 0 ni sans données chargées, « sans limite » pour le stockage sans quota', () => {
+  const d = { exceptions: 0, networks: null, rules: 0, storage: null }
+  for (const tab of PROFILE_TABS) assert.equal(profileTabSummary(tab, d), null)
+  assert.deepEqual(profileTabSummary('apps', { ...d, exceptions: 1 }), ['1 exception', { n: 1 }])
+  assert.deepEqual(profileTabSummary('apps', { ...d, exceptions: 3 }), ['{n} exceptions', { n: 3 }])
+  assert.deepEqual(profileTabSummary('reseaux', { ...d, networks: { open: 0, total: 5 } }), ['{open} / {total}', { open: 0, total: 5 }])
+  assert.equal(profileTabSummary('reseaux', { ...d, networks: { open: 0, total: 0 } }), null)
+  assert.deepEqual(profileTabSummary('quotas', { ...d, rules: 1 }), ['1 règle perso', { n: 1 }])
+  assert.deepEqual(profileTabSummary('quotas', { ...d, rules: 2 }), ['{n} règles perso', { n: 2 }])
+  assert.deepEqual(profileTabSummary('stockage', { ...d, storage: 0 }), ['{percent} %', { percent: 0 }])
+  assert.deepEqual(profileTabSummary('stockage', { ...d, storage: 'unlimited' }), ['sans limite', {}])
 })

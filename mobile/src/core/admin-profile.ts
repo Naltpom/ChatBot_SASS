@@ -87,3 +87,50 @@ export function quotaRuleDraft(rules: readonly QuotaRuleLike[]): Record<string, 
   }
   return out
 }
+
+/** Valeur d'une case de la grille : vide → null (pas de règle personnelle), entier positif ou nul, sinon undefined
+ *  (invalide). Même règle que l'envoi (`gridQuotaChanges`). */
+export function parseQuotaCell(v: string | undefined): number | null | undefined {
+  const s = (v ?? '').trim()
+  if (!s) return null
+  return /^\d+$/.test(s) ? Number(s) : undefined
+}
+
+type GridShape = { rows: readonly { network: Pick<AdminNetwork, 'platform'>; cells: readonly ({ kind: string } | null)[] }[] }
+
+/** Règles envoyées par la grille : seulement ses cases (réseau ouvert × nature acceptée), changées ; vide → null,
+ *  qui efface la règle personnelle. Une case d'un réseau fermé après la saisie ne part pas. Une case invalide : null
+ *  en retour, rien ne part. */
+export function gridQuotaChanges(before: Record<string, string>, draft: Record<string, string>, grid: GridShape):
+  QuotaRuleLike[] | null {
+  const out: QuotaRuleLike[] = []
+  for (const { network, cells } of grid.rows) for (const cell of cells) {
+    if (!cell) continue
+    const key = networkQuotaKey(network.platform, cell.kind)
+    const next = parseQuotaCell(draft[key])
+    if (next === undefined) return null
+    if (next !== parseQuotaCell(before[key])) out.push({ platform: network.platform, kind: cell.kind, max_posts: next })
+  }
+  return out
+}
+
+/** Stockage pour le résumé : pourcentage occupé, `'unlimited'` (sans quota), null tant que ce n'est pas chargé. */
+export type StorageSummary = number | 'unlimited' | null
+export interface ProfileTabSummaryData {
+  exceptions: number
+  /** null : réseaux pas encore chargés (ou en erreur). */
+  networks: OpenCount | null
+  rules: number
+  storage: StorageSummary
+}
+
+/** Résumé sous le libellé d'un onglet (texte et valeurs pour t()) ; null : rien à montrer (zéro, aucun réseau, ou
+ *  donnée pas encore chargée). */
+export function profileTabSummary(tab: ProfileTab, d: ProfileTabSummaryData): [string, Record<string, number>] | null {
+  switch (tab) {
+    case 'apps': return d.exceptions ? [d.exceptions > 1 ? '{n} exceptions' : '1 exception', { n: d.exceptions }] : null
+    case 'reseaux': return d.networks?.total ? ['{open} / {total}', { open: d.networks.open, total: d.networks.total }] : null
+    case 'quotas': return d.rules ? [d.rules > 1 ? '{n} règles perso' : '1 règle perso', { n: d.rules }] : null
+    case 'stockage': return d.storage === 'unlimited' ? ['sans limite', {}] : d.storage == null ? null : ['{percent} %', { percent: d.storage }]
+  }
+}
