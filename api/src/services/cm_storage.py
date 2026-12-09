@@ -1,8 +1,8 @@
 """cm.chapote.fr : stockage d'un espace (tiroir) : stockage chapote, et Google Drive pour les tiroirs qui en ont un.
 
 Résumé rendu au site et à l'app (`status_of`) : `provider` (`drive` si un Drive est relié, sinon `chapote`), `state`,
-`used_bytes`, `quota_bytes`, `unlimited`, `rotation_next` du stockage chapote (services/cm_media_quota.py ; `state`
-jamais `missing`), `drive_available` (le tiroir a déjà relié un Drive : options Drive montrées, cm_archive), puis les
+`used_bytes`, `quota_bytes`, `unlimited`, `rotation_next`, `rotation_after` du stockage chapote
+(services/cm_media_quota.py ; `state` jamais `missing`), `drive_available` (le tiroir a déjà relié un Drive : options Drive montrées, cm_archive), puis les
 champs du Drive (`storages`, et ceux du premier stockage à plat, `drive_state`).
 
 Drive :

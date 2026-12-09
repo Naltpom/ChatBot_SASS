@@ -196,13 +196,16 @@ async def rotation_next(db: AsyncSession, org_id: Optional[int], owner_id: Optio
 
 async def drawer_storage(db: AsyncSession, org_id: Optional[int], owner_id: Optional[int]) -> dict:
     """Stockage chapote d'un tiroir tel que le lisent le site et l'app : état, octets, quota, prochains médias de la
-    rotation (seulement presque plein ou plein). Sans magasin S3, aucun quota n'est appliqué au dépôt : sans
-    limite."""
+    rotation (seulement presque plein ou plein), début de la rotation passive d'un tiroir au-delà de son quota
+    (`rotation_after`). Sans magasin S3, aucun quota n'est appliqué au dépôt : sans limite."""
     quota = await store.quota_bytes(db, org_id, owner_id) if enabled() else None
     used = await store.used_bytes(db, org_id, owner_id)
     state = state_of(used, quota)
+    row = (await db.execute(select(CmMediaStorage).where(
+        _of_drawer(CmMediaStorage, org_id, owner_id)))).scalar_one_or_none()
     return {"state": state, "used_bytes": used, "quota_bytes": quota, "unlimited": quota is None,
-            "rotation_next": await rotation_next(db, org_id, owner_id) if state != STATE_OK else []}
+            "rotation_next": await rotation_next(db, org_id, owner_id) if state != STATE_OK else [],
+            "rotation_after": _rotation_after(row, used, quota) if row is not None else None}
 
 
 # --------------------------------------------------------------------------

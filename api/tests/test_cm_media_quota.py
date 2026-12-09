@@ -330,6 +330,7 @@ async def test_almost_full_drawer_alerts_once(pg_session, s3, tmp_path, mails):
         await cm_push.collect(db)
     row = (await db.execute(select(CmMediaStorage).execution_options(populate_existing=True))).scalar_one()
     assert (row.owner_user_id, row.state, row.alerted_state) == (u.id, "almost_full", "almost_full")
+    assert (await quota.drawer_storage(db, None, u.id))["rotation_after"] is None
     events = (await db.execute(select(CmEvent.key, CmEvent.owner_user_id, CmEvent.data))).all()
     assert [(k, o, d["state"]) for k, o, d in events] == [("storage.media.almost_full", u.id, "almost_full")]
     bell = (await db.execute(select(CmNotification.user_id, CmNotification.title, CmNotification.data))).all()
@@ -392,6 +393,7 @@ async def test_upload_that_does_not_fit_rotates_the_oldest_published_media(pg_se
 async def test_lowered_quota_rotates_only_after_30_days_full(pg_session, s3, tmp_path, mails):
     db = pg_session
     u, acc = await _owner(db)
+    uid = u.id
     old = await _stored_post(db, tmp_path, u, acc, "ancienne", int(0.6 * GB), T_PUBLISHED, timedelta(days=10),
                              published=True, cover=False)
     newer = await _stored_post(db, tmp_path, u, acc, "recente", int(0.3 * GB), T_PUBLISHED, timedelta(days=5),
@@ -403,7 +405,12 @@ async def test_lowered_quota_rotates_only_after_30_days_full(pg_session, s3, tmp
     row = (await db.execute(select(CmMediaStorage).execution_options(populate_existing=True))).scalar_one()
     assert (row.state, row.alerted_state) == ("full", "full")
     [data] = (await db.execute(select(CmEvent.data).where(CmEvent.key == "storage.media.full"))).scalars()
-    assert data["rotation_after"] == (row.state_changed_at + quota.FULL_NOTICE).isoformat() + "Z"
+    due = (row.state_changed_at + quota.FULL_NOTICE).isoformat() + "Z"
+    assert data["rotation_after"] == due
+    assert (await quota.drawer_storage(db, None, uid))["rotation_after"] == due
+    async with _client(db, SimpleNamespace(id=uid)) as h:
+        assert (await h.get("/api/cm/spaces")).json()[0]["storage"]["rotation_after"] == due
+        assert (await h.get("/api/cm/drive/storage")).json()["rotation_after"] == due
     await quota.housekeeping(db, start + quota.FULL_NOTICE - timedelta(hours=1))
     assert await _live(db, old_id) == ["main"] and await _live(db, newer_id) == ["main"]
     assert (await _post(db, old_id)).media_removed_at is None
@@ -413,6 +420,7 @@ async def test_lowered_quota_rotates_only_after_30_days_full(pg_session, s3, tmp
     assert await _live(db, newer_id) == ["main"]
     row = (await db.execute(select(CmMediaStorage).execution_options(populate_existing=True))).scalar_one()
     assert row.state == "ok" and row.alerted_state is None
+    assert (await quota.drawer_storage(db, None, uid))["rotation_after"] is None
 
 
 @pytest.mark.real_db

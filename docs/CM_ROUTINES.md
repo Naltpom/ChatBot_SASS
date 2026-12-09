@@ -961,7 +961,8 @@ plafond global). Publier ne demande aucun Drive.
   le même résumé : `provider` (`drive` si un Drive est relié, sinon `chapote`), `state` (`ok` | `almost_full` | `full`,
   jamais `missing`), `used_bytes`, `quota_bytes` (null = sans quota), `unlimited`, `rotation_next` (5 premiers médias
   que la rotation retirerait : `{post_id, title, at, bytes}`, rempli seulement à l'état `almost_full` ou `full`, `[]`
-  sinon) : valeurs du stockage Chapote ;
+  sinon), `rotation_after` (date ISO du début de la rotation d'un tiroir au-delà de son quota, 30 jours après son
+  passage à plein ; null sinon) : valeurs du stockage Chapote ;
   `drive_available` (le tiroir a déjà relié un Drive, même retiré, ou un dossier de bibliothèque).
 - Stockage Chapote plein : `POST /posts` et `PUT /posts/{id}/video` → `409 {"code": "storage_full", "message",
   "needed_bytes", "free_bytes"}` ; plafond global atteint : `507 {"code": "storage_unavailable", "message"}`.

@@ -94,8 +94,11 @@ Rotation (seulement quand un quota existe) :
 La rotation au dépôt est immédiate : c'est la personne qui dépose qui la provoque. Un tiroir qui dépasse son quota
 sans dépôt (quota baissé par l'administration) ne tourne au ménage horaire qu'après **30 jours** à l'état `full`
 (`cm_media_storage.state_changed_at`) : le préavis est la notification « Stockage Chapote plein » ; pendant ce
-temps, un dépôt qui ne trouve pas de place est refusé (`409 storage_full`). Avant de baisser un quota,
-l'administration peut en mesurer l'effet (`GET /api/cm/admin/storage/quota-impact`).
+temps, un dépôt qui ne trouve pas de place est refusé (`409 storage_full`). Le résumé du stockage rendu au site et
+à l'app (`GET /spaces` → `storage`, `GET /drive/storage`, `GET /drive/storages`) porte `rotation_after` : date ISO
+du début de cette rotation (passage à `full` + 30 jours), null si le tiroir ne dépasse pas son quota ou n'en a pas.
+Avant de baisser un quota, l'administration du site et de l'app en mesure l'effet
+(`GET /api/cm/admin/storage/quota-impact`) et fait confirmer la baisse quand des tiroirs passeraient au-delà.
 
 ## Conservation selon le Drive
 

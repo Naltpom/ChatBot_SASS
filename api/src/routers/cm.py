@@ -427,8 +427,9 @@ async def spaces(db: AsyncSession = Depends(get_db), user: User = Depends(get_cm
     for sp in out:
         st = await cm_storage.status_of(db, None, -sp["org_id"] if sp["org_id"] else user.id)
         sp["storage"] = {**{k: st[k] for k in ("provider", "state", "used_bytes", "quota_bytes", "unlimited", "drive_available",
-                                               "rotation_next", "drive_state", "connected", "email", "folder_url", "quota_gb",
-                                               "drive_free_bytes", "retention", "delete_after_days")},
+                                               "rotation_next", "rotation_after", "drive_state", "connected", "email",
+                                               "folder_url", "quota_gb", "drive_free_bytes", "retention",
+                                               "delete_after_days")},
                          "count": len(st["storages"])}
         if sp["org_id"] is not None:
             # Tiroir partagé avec moi : sa place est l'affaire de son propriétaire, rien à me réclamer.
