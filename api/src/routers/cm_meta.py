@@ -338,8 +338,8 @@ def _signed_user(platform: str, signed_request: str, kind: str) -> str:
 
 
 async def _revoke_meta_user(db: AsyncSession, platform: str, meta_user_id: str, erase: bool) -> int:
-    """Comptes de cette personne Meta : jetons supprimés, comptes déconnectés (et profil effacé pour une suppression).
-    Vidéos, commentaires et chiffres : supprimés par le nettoyage planifié des comptes déconnectés (cm_jobs.cleanup)."""
+    """Comptes de cette personne Meta : jetons supprimés, comptes déconnectés. Suppression des données : profil,
+    vidéos, commentaires et chiffres effacés tout de suite ; simple désautorisation : chiffres gardés, masqués."""
     adapter = platforms.get(platform)
     model = adapter.model
     rows = (await db.execute(select(model).where(getattr(model, adapter.meta_user_attr) == meta_user_id))).scalars().all()
@@ -354,6 +354,8 @@ async def _revoke_meta_user(db: AsyncSession, platform: str, meta_user_id: str, 
         acc.needs_reconnect = False
         if erase:
             adapter.erase_profile(acc)
+    if erase:
+        await cm_account_data.erase_collected(db, platform, [acc.id for acc in rows])
     await db.commit()
     return n if not erase else len(rows)
 
@@ -427,8 +429,8 @@ async def data_deletion_status(platform: MetaPlatform, code: str, db: AsyncSessi
                   f"{what} ont été supprimés le {req.completed_at:%d/%m/%Y à %H:%M} (UTC).")
     else:
         status_txt = "en cours"
-        detail = ("Les jetons d'accès ont été supprimés et les comptes déconnectés. Les publications relevées, "
-                  "commentaires et statistiques sont supprimés automatiquement dans les minutes qui suivent.")
+        detail = ("Les jetons d'accès, le profil, les publications relevées, les commentaires et les statistiques ont "
+                  "été supprimés et les comptes déconnectés. La demande est close automatiquement dans l'heure.")
     base = settings.CM_URL.rstrip("/")
     page = _DELETION_PAGE.format(name=adapter.label, code=code, status=status_txt, detail=detail,
                                  created=f"{req.created_at:%d/%m/%Y à %H:%M}", privacy=f"{base}/privacy",

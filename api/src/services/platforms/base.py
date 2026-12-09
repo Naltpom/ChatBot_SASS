@@ -207,6 +207,9 @@ class PlatformAdapter(ABC):
     serves_cover: ClassVar[bool] = False            # route /cover (Instagram seulement)
     supports_full_sync: ClassVar[bool] = False      # bouton Actualiser : relevé complet (Instagram)
     clears_token_on_invalid: ClassVar[bool] = False  # sync_account : invalid_token -> jetons effacés (3 Meta)
+    # Chiffres, vidéos et commentaires d'un compte déconnecté effacés au ménage horaire (YouTube : 7 jours au plus
+    # après la révocation, règles des API) ; sinon gardés jusqu'à « Supprimer les données ».
+    purges_data_on_disconnect: ClassVar[bool] = False
     # routers/cm.METRICS : chiffres réellement relevés par vidéo. Chaque adaptateur DOIT le déclarer (GET /stats
     # en a besoin pour chaque compte du périmètre ; test_cm_platform_fixes le vérifie).
     stats_metrics: ClassVar[Optional[tuple[str, ...]]] = None

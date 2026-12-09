@@ -8,8 +8,10 @@
                        groupes (reconnecter le reprend tel quel), jusqu'à « Supprimer les données ».
 
 Déconnecter (`on_disconnect`) : seulement les jetons, plus les publications à venir annulées (remises en
-programmation par `on_reconnect` si le compte revient dans le même espace). Les chiffres relevés chez la
-plateforme partent au ménage horaire (règles des API Meta, TikTok, Google), pas le compte.
+programmation par `on_reconnect` si le compte revient dans le même espace). Les chiffres, vidéos relevées et
+commentaires restent, masqués, et reviennent à la reconnexion, jusqu'à « Supprimer les données » ou la purge du compte
+Chapote ; exceptions imposées par les plateformes : YouTube les efface au ménage horaire (`purges_data_on_disconnect`),
+une demande de suppression des données de Meta tout de suite (`erase_collected`).
 
 Supprimer les données (`preview` puis `erase`), propriétaire du compte seulement, compte déconnecté seulement :
   - `posts="future"` : publications pas encore parties (légende, réglages, couverture, vidéo sur le serveur) ;
@@ -139,6 +141,15 @@ async def on_reconnect(db: AsyncSession, platform: str, acc) -> int:
         CmTarget.platform == platform, CmTarget.account_id == acc.id, CmTarget.status == T_CANCELLED,
         CmTarget.fail_reason == DISCONNECTED, CmTarget.scheduled_at > utcnow())
         .values(status=T_SCHEDULED, fail_reason=None))).rowcount or 0
+
+
+async def erase_collected(db: AsyncSession, platform: str, account_ids: list[int]) -> None:
+    """Ce que Chapote a relevé chez la plateforme pour ces comptes (chiffres, vidéos, commentaires, jours d'export) ;
+    sans commit."""
+    if not account_ids:
+        return
+    for model in (CmAccountStat, CmVideo, CmComment, CmExportDay):
+        await db.execute(delete(model).where(model.platform == platform, model.account_id.in_(account_ids)))
 
 
 async def disconnected_elsewhere(db: AsyncSession, platform: str, ext_id: Optional[str], tenant, user,

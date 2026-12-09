@@ -366,6 +366,8 @@ async def _comment(db: AsyncSession, user: User, comment_id: int, org_id: Option
     if not same or not cm_access.account_allowed(tenant, c.platform, c.account_id):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Commentaire introuvable")
     acc = await inbox.account_of(db, c.platform, c.account_id)
+    if acc is not None and acc.revoked_at is not None:     # gardé masqué jusqu'à la reconnexion
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Commentaire introuvable")
     return c, tenant, acc
 
 
