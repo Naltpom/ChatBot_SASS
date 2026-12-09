@@ -28,11 +28,12 @@ export type MeIcon = 'users' | 'share' | 'folder' | 'settings' | 'star' | 'info'
 export interface MeItem { to: string; label: string; icon: MeIcon; wait?: MeWait; hint?: string }
 
 /** Feuille « Moi » : pages hors des barres d'app, mêmes libellés que le site. La Bibliothèque n'est dans aucune
- *  barre, même sans Assistant : elle est ici dès que Content est disponible. */
-export const meItems = (content: boolean, whatsNew: boolean): MeItem[] => [
+ *  barre, même sans Assistant : elle est ici dès que Content est disponible et que le tiroir a un Google Drive
+ *  (`drive` : core/storage.ts, driveVisible). */
+export const meItems = (content: boolean, whatsNew: boolean, drive = true): MeItem[] => [
   { to: '/accounts', label: 'Mes réseaux', icon: 'users', wait: 'reconnect' },
   { to: '/people', label: 'Partage', icon: 'share', wait: 'invitations' },
-  ...(content ? [{ to: '/library', label: 'Bibliothèque', icon: 'folder' as const }] : []),
+  ...(content && drive ? [{ to: '/library', label: 'Bibliothèque', icon: 'folder' as const }] : []),
   { to: '/settings', label: 'Réglages', icon: 'settings' },
   ...(whatsNew ? [{ to: '/whats-new', label: 'Quoi de neuf', icon: 'star' as const, wait: 'news' as const }] : []),
   { to: '/settings/help', label: 'Aide et avis', icon: 'info' },

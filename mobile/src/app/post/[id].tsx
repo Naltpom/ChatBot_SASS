@@ -1,7 +1,8 @@
 // Fiche d'une publication ou d'un brouillon (comme la fenêtre « Publication » du planning web) : titre, date, aperçu
 // pleine largeur adapté à la nature, Télécharger, fiche vidéo, légende commune repliable, puis une carte par plateforme
 // avec son état et ses actions ; brouillon : comptes visés, heure prévue, Programmer et Supprimer à la place des cartes
-// de ses cibles en brouillon.
+// de ses cibles en brouillon. Fichier retiré du stockage : « Média supprimé » sous l'aperçu (couverture et légende
+// restent), téléchargement, « Publier maintenant » et « Relancer » grisés avec leur motif.
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import { useMemo, useState } from 'react'
 import { Pressable, ScrollView, View } from 'react-native'
@@ -15,7 +16,7 @@ import { groupOf, isTrial, shortTitle, type VideoItem } from '../../features/pla
 import { apiUrl, openLink } from '../../features/planning/media'
 import { PlatformCard } from '../../features/planning/PlatformCard'
 import { initialOpen, isVideoPost, kindLabel, postItems, postWindow, sheetCards, splitCommon } from '../../features/planning/sheet'
-import { downloadPlan, isDraftPost, isTextLayout, mediaAvailable, previewLayout } from '../../core/post-preview.ts'
+import { downloadPlan, isDraftPost, isTextLayout, mediaAvailable, mediaRemovedState, previewLayout, type MediaRemovedState } from '../../core/post-preview.ts'
 import { RightsBox } from '../../features/planning/RightsBox'
 import { ReferencesBox } from '../../features/planning/ReferencesBox'
 import { TrialCompare } from '../../features/planning/TrialCompare'
@@ -114,6 +115,18 @@ function PostLinks({ videoId, folderUrl }: { videoId: number | null; folderUrl: 
   )
 }
 
+/** « Média supprimé » : pourquoi, quand, et, pour une vidéo, où la redéposer (le redépôt se fait sur le site). */
+function RemovedNotice({ removed, video }: { removed: MediaRemovedState; video: boolean }) {
+  return (
+    <Msg kind="warn">
+      <Txt small bold>{t(removed.label)}</Txt>
+      <Txt small>{t(removed.detail)}</Txt>
+      {removed.at ? <Txt small muted>{t('Supprimé le {date}', { date: fmtDateTime(removed.at) })}</Txt> : null}
+      {video ? <Txt small>{t('Pour la réutiliser, redéposez la vidéo depuis cm.chapote.fr.')}</Txt> : null}
+    </Msg>
+  )
+}
+
 export default function PublicationScreen() {
   const { c } = useTheme()
   const { id: raw } = useLocalSearchParams<{ id: string }>()
@@ -161,6 +174,7 @@ export default function PublicationScreen() {
   const draft = isDraftPost(p)
   const cards = sheetCards(items, draft)
   const available = mediaAvailable(p)
+  const removed = mediaRemovedState(p)
   const layout = previewLayout(p.kind, { hasMedia: available, mime: p.mime_type, itemCount: p.item_count ?? p.items?.length })
   const { body, tags } = splitCommon(common)
   // Texte, sondage, fil : le texte entier est déjà dans l'aperçu.
@@ -188,6 +202,7 @@ export default function PublicationScreen() {
 
       <PostPreview post={p} layout={layout} missing={plan.reason} stream={stream} externalUrl={video?.url} platformThumb={platformThumb}
         onThumbnailError={() => setThumbnailFailed(true)} />
+      {removed ? <RemovedNotice removed={removed} video={isVideoPost(p)} /> : null}
       <Row gap={space.md} wrap style={{ alignItems: 'flex-start' }}>
         <DownloadButton post={p} plan={plan} />
         <PostLinks videoId={video ? video.id : null} folderUrl={asset.data?.folder_url} />
@@ -208,7 +223,7 @@ export default function PublicationScreen() {
             const k = `${i.kind}-${i.id}`
             const n = trials.indexOf(i)
             return <PlatformCard key={k} item={i} common={common} open={shownKey === k} canEdit={canEdit} targets={p.targets} kind={p.kind}
-              trial={n >= 0 ? { n: n + 1, total: trials.length } : undefined}
+              trial={n >= 0 ? { n: n + 1, total: trials.length } : undefined} removed={removed}
               onToggle={() => setOpenKey(shownKey === k ? null : k)} onChanged={reload} />
           })}
         </View>

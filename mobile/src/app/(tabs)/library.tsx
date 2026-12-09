@@ -1,5 +1,6 @@
 // Bibliothèque : les vidéos des dossiers Google Drive partagés avec le robot de Chapote
 // (comme cm/src/pages/Library.tsx). En haut ce qui attend une action (à valider), puis les vidéos ; les dossiers sont repliés. Recherche, tri et filtre faits par l'API, pages au défilement.
+// Tiroir sans Google Drive : aucune option Drive, seulement le chemin vers une nouvelle publication.
 import { useRouter } from 'expo-router'
 import { useState } from 'react'
 import { Pressable, RefreshControl, View } from 'react-native'
@@ -7,19 +8,37 @@ import { useLegalBannerInset } from '../../features/LegalBanner'
 import { t } from '../../lib/i18n'
 import { getAssetsPage, getFolders, getProposalCount, getRobot, getSources, type Asset, type AssetState, type Order, type Source } from '../../lib/api'
 import { useLoad, useRole, useSession } from '../../lib/session'
-import { Button, Card, Empty, Icon, Msg, Row, SearchField, Seg, Skeleton, Txt } from '../../ui/kit'
+import { Button, Card, Empty, Icon, Msg, Row, Screen, SearchField, Seg, Skeleton, Txt } from '../../ui/kit'
 import { List } from '../../ui/list'
-import { Gauge, StorageBanner } from '../../features/storage'
+import { DriveGauge, StorageBanner } from '../../features/storage'
 import { space, useTheme } from '../../ui/theme'
 import { AddFolderSheet, AssetCard, SourceCard } from '../../features/library/components'
 import { useAuthHeaders, useDebounced, usePaged } from '../../features/library/hooks'
 import { ASSET_SORTS, STATE_OPTIONS, addedFlash, assetNaturalOrder, emptyAssetsText, type AssetSort } from '../../features/library/logic'
 import { Select, SortBar } from '../../features/library/ui'
 import { myDrawer } from '../../core/spaces.ts'
+import { driveVisible } from '../../core/storage.ts'
 
 // Espace entre les cartes, et entre la grille et ce qui l'entoure : chaque cellule a la moitié d'une rangée de large et
 // porte cet espace dans sa marge intérieure, côté voisine et au-dessus.
 const GAP = 10
+
+/** Bibliothèque d'un tiroir sans Google Drive. */
+function NoDriveLibrary() {
+  const { c } = useTheme()
+  const router = useRouter()
+  return (
+    <Screen>
+      <Empty title={t('Rien dans la bibliothèque')} icon="folder"
+        action={<Button kind="primary" icon="plus" title={t('Nouvelle publication')} onPress={() => router.push('/new')} />}>
+        {t('Vos publications et leurs fichiers sont dans le planning. Pour programmer une vidéo, créez une publication.')}
+      </Empty>
+      <Pressable onPress={() => router.navigate('/')} accessibilityRole="link" style={{ minHeight: 44, justifyContent: 'center' }}>
+        <Txt small color={c.accent}>{t('Voir le planning')}</Txt>
+      </Pressable>
+    </Screen>
+  )
+}
 
 export default function Library() {
   const bannerInset = useLegalBannerInset()   // bandeau des conditions : rien ne reste caché dessous
@@ -106,7 +125,7 @@ export default function Library() {
               <Icon name="folder" size={20} color={c.muted} />
               <View style={{ flex: 1 }}>
                 <Txt bold>{list.length > 1 ? t('{n} dossiers Drive', { n: list.length }) : t('{n} dossier Drive', { n: list.length })}</Txt>
-                {current?.storage && current.storage.state !== 'missing' ? <Gauge s={current.storage} /> : <Txt small muted numberOfLines={1}>{list.map(x => x.name || t('Dossier Drive')).join(', ')}</Txt>}
+                {current?.storage?.connected ? <DriveGauge s={current.storage} /> : <Txt small muted numberOfLines={1}>{list.map(x => x.name || t('Dossier Drive')).join(', ')}</Txt>}
               </View>
               <View style={{ transform: [{ rotate: showFolders ? '180deg' : '0deg' }] }}><Icon name="down" size={18} color={c.muted} /></View>
             </Row>
@@ -184,6 +203,8 @@ export default function Library() {
     </View>
   )
 
+  // Bibliothèque affichée : celle du tiroir choisi (le Drive d'un tiroir partagé est celui de son propriétaire).
+  if (!driveVisible(spaces.find(s => s.org_id === org)?.storage)) return <NoDriveLibrary />
   return (
     <View style={{ flex: 1, backgroundColor: c.bg }}>
       <List

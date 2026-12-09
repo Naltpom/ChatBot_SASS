@@ -7,7 +7,10 @@ import { Platform as RNPlatform, Pressable, View } from 'react-native'
 import { putIdentity } from '../lib/api'
 import { useIdentity } from '../lib/identity'
 import { useChangedOrMount } from '../lib/hooks'
-import { STEPS } from '../lib/onboarding'
+import { stepTotal } from '../lib/onboarding'
+import { useSession } from '../lib/session'
+import { myDrawer } from '../core/spaces.ts'
+import { driveVisible } from '../core/storage.ts'
 import { StepHeader, useOwnAccounts } from '../features/steps'
 import { Missing, StepProgress } from '../ui/Progress'
 import { Button, Card, Field, H1, Icon, Msg, Screen, Txt } from '../ui/kit'
@@ -38,6 +41,7 @@ export default function Onboarding() {
   const { identity, set } = useIdentity()
   const { c, dark } = useTheme()
   const own = useOwnAccounts()
+  const { spaces } = useSession()
   const [first, setFirst] = useState('')
   const [last, setLast] = useState('')
   const [born, setBorn] = useState<Date | null>(null)
@@ -78,7 +82,7 @@ export default function Onboarding() {
     <Screen>
       <StepHeader n={1} />
       <View style={{ gap: space.md }}>
-        <StepProgress step={1} total={STEPS} label={t('Vos informations')} />
+        <StepProgress step={1} total={stepTotal(driveVisible(myDrawer(spaces)?.storage))} label={t('Vos informations')} />
         <H1>{t('Faisons connaissance')}</H1>
         <Txt muted>{t('Trois informations, puis on connecte vos comptes.')}</Txt>
       </View>

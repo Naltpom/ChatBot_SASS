@@ -9,7 +9,7 @@ export { ApiError, type Page }
 
 
 // Types communs au site et à l'app : module partagé (src/core, copie de shared/cm-core).
-import type { AccountStatus, GroupColor, Platform } from '../core/types.ts'
+import type { AccountStatus, GroupColor, MediaRemoved, Platform, StorageInfo } from '../core/types.ts'
 import { REF_VALUES_PATH, refSlotsPath, type CommentAgent, type RefSlots, type RefSlotsQuery, type RefValueItem, type RefValueResult } from '../core/references.ts'
 import type { Forecast } from '../core/forecast.ts'
 import { isPlatformWith, oauthPath, PLATFORM_IDS, platformDef, platformsWhere, type PlatformWith, type PostKind } from '../core/platforms.ts'
@@ -91,6 +91,8 @@ export interface Post {
   /** Références de la publication ({clé: valeur}, ex. url_music), citées par les mots-clés ({url_music}) ;
    *  absent : serveur plus ancien. Lecture seule dans l'app (modifiables sur le site). */
   references?: Record<string, string | null>
+  /** Fichier retiré du stockage, et actions qui relisent le média permises par le serveur (core/post-preview.ts). */
+  media_removed?: MediaRemoved | null; can_retry?: boolean; can_add_targets?: boolean; can_download?: boolean; blocked_reason?: string | null
 }
 /** Droits d'auteur de l'œuvre jouée (absent = non précisés). */
 export type Rights = 'public_domain' | 'protected' | 'unknown'
@@ -101,13 +103,18 @@ export type CmRole = 'admin' | 'editor' | 'viewer'
 /** Tiroir de comptes (GET /api/cm/spaces) : le mien (`org_id: null`), puis un par personne qui me partage des groupes
  *  (`org_id: -N`, nom « Comptes de <nom> »). Règles communes : ../core/spaces.ts. */
 export interface Space { org_id: number | null; name: string | null; role: string | null; cm_role?: CmRole; group_ids?: number[] | null; owner?: boolean; owner_name?: string | null; accounts?: number; storage?: Storage | null }
-/** Mon stockage Drive (obligatoire pour publier mes comptes, voir docs/CM_ROUTINES.md §9). */
+/** État d'un stockage (docs/CM_ROUTINES.md §9). */
 export type StorageState = 'ok' | 'almost_full' | 'full' | 'missing'
 export type Retention = 'keep' | 'delete_after_publish' | 'delete_after_days'
-export interface Storage {
-  connected: boolean; email: string | null; quota_gb: number | null; used_bytes: number | null; drive_free_bytes: number | null
-  retention: Retention; delete_after_days: number | null; state: StorageState; max_quota_gb?: number | null
-  /** Pas de Drive à relier (aucun compte à moi) : lu comme « ok ». */
+/** Stockage d'un tiroir : `state`, `used_bytes`, `quota_bytes`, `unlimited`, `rotation_next` sont ceux du stockage
+ *  Chapote (core/types.ts, StorageInfo) ; le Drive, s'il y en a un, est dans `drive_*`, `connected`, `email`,
+ *  `quota_gb`, `retention`. Les champs facultatifs manquent sur un serveur qui ne connaît que le Drive. */
+export interface Storage extends Partial<Omit<StorageInfo, 'state' | 'used_bytes'>> {
+  state: StorageState; used_bytes: number | null
+  connected: boolean; email: string | null; quota_gb: number | null; drive_free_bytes: number | null
+  drive_state?: StorageState | null; drive_used_bytes?: number | null
+  retention: Retention; delete_after_days: number | null; max_quota_gb?: number | null
+  /** Tiroir partagé avec moi : sa place est l'affaire de son propriétaire. */
   not_needed?: boolean
 }
 export const getStorage = (org: number | null) => call<Storage>(`/api/cm/drive/storage${q(org)}`)
@@ -138,7 +145,9 @@ interface CalendarKind {
 }
 export type CalendarItem =
   | (Video & CalendarKind & { kind: 'video'; at: string; group?: string })
-  | (Target & CalendarKind & { kind: 'target'; at: string; title: string; group?: string; rights?: Rights | null; variant_of?: number | null })
+  | (Target & CalendarKind & { kind: 'target'; at: string; title: string; group?: string; rights?: Rights | null; variant_of?: number | null
+      /** Fichier de la publication retiré du stockage. */
+      media_removed?: MediaRemoved | null })
 export interface CalendarDay { day: string; followers: number | null; views: number | null; followers_delta: number | null; views_delta: number | null }
 export interface Calendar { start: string; end: string; items: CalendarItem[]; days: CalendarDay[] }
 

@@ -54,11 +54,13 @@ import { AccountPager } from '../features/planning/AccountPager'
 import { ReviewSheet } from '../features/planning/ReviewSheet'
 import { fmtTime as fmtMs } from '../features/planning/FramePicker'
 import { parseDrawer } from '../core/spaces.ts'
+import { driveVisible } from '../core/storage.ts'
 import { useChanged, useChangedOrMount } from '../lib/hooks'
 
+const DRIVE_TIP = 'déposez vos vidéos dans votre dossier Drive : elles arrivent dans la Bibliothèque, prêtes à planifier.'
 const TIPS = [
   'vous pouvez fermer l’app : l’envoi reprend où il s’est arrêté.',
-  'déposez vos vidéos dans votre dossier Drive : elles arrivent dans la Bibliothèque, prêtes à planifier.',
+  DRIVE_TIP,
   'une légende écrite une fois part sur chaque compte ; vous pouvez l’adapter par réseau.',
   'les heures de 18 h à 21 h marchent souvent bien pour les vidéos courtes.',
 ]
@@ -77,6 +79,10 @@ export default function NewPost() {
   const accounts = useLoad(() => getAccounts({ org: null, group: null, sel: ['all'] }), [], 'compose-all')
   const robot = useLoad(() => getRobot().catch(() => null), [], 'robot')
   const headers = useAuthHeaders()
+  // Tiroir où part la publication : bandeau de son stockage ; Bibliothèque et astuce Drive seulement s'il a un Drive.
+  const drawer = spacesAll.find(x => x.org_id === org)
+  const drive = driveVisible(drawer?.storage)
+  const tips = drive ? TIPS : TIPS.filter(x => x !== DRIVE_TIP)
 
   const [video, setVideo] = useState<PickedVideo | null>(null)
   const [asset, setAsset] = useState<Asset | null>(null)
@@ -358,8 +364,13 @@ export default function NewPost() {
       router.dismissTo({ pathname: '/', params: { day: landingDay(s), flash: sentFlash(!!asset && isVideo, when === 'now'), t: landingStamp() } })
     } catch (e) {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error).catch(() => {})
-      setErrCode(((e as { data?: { code?: string } }).data?.code) || null)
-      setErr(`${(e as Error).message}${resume.current.file || resume.current.items ? ` ${t('Touchez de nouveau le bouton : l’envoi reprendra où il s’est arrêté.')}` : ''}`)
+      const data = (e as { data?: { code?: string; needed_bytes?: number; free_bytes?: number } }).data
+      setErrCode(data?.code || null)
+      // Stockage plein : phrase de l'app, tailles dans la langue de l'app ; renvoyer tel quel ne servirait à rien.
+      if (data?.code === 'storage_full' && data.needed_bytes != null && data.free_bytes != null) {
+        setErr(t('Stockage plein : ce fichier fait {needed}, il reste {free}. Supprimez des publications dont vous n’avez plus besoin, puis réessayez.',
+          { needed: fmtSize(data.needed_bytes), free: fmtSize(data.free_bytes) }))
+      } else setErr(`${(e as Error).message}${resume.current.file || resume.current.items ? ` ${t('Touchez de nouveau le bouton : l’envoi reprendra où il s’est arrêté.')}` : ''}`)
       setProgress(null)
     }
   }
@@ -382,7 +393,7 @@ export default function NewPost() {
             style={{ height: 6, borderRadius: 3, backgroundColor: c.surface2, overflow: 'hidden' }}>
             <View style={{ width: `${pct}%`, height: 6, backgroundColor: c.primary }} />
           </View>
-          <Txt size={12} faint>{t('Astuce · {tip}', { tip: t(TIPS[Math.floor(tipNow / 6000) % TIPS.length]) })}</Txt>
+          <Txt size={12} faint>{t('Astuce · {tip}', { tip: t(tips[Math.floor(tipNow / 6000) % tips.length]) })}</Txt>
           <Txt size={12} faint>{t('Gardez l’app ouverte pendant l’envoi.')}</Txt>
         </>
       ) : null}
@@ -418,7 +429,7 @@ export default function NewPost() {
       <Stack.Screen options={{ title: labels[step - 1], gestureEnabled: !busy }} />
       <Screen key={step} footer={footer} scrollRef={scroll}>
         <StepProgress step={step} total={total} label={labels[step - 1]} />
-        {step === 1 ? <StorageBanner space={spacesAll.find(x => x.org_id === org)} /> : null}
+        {step === 1 ? <StorageBanner space={drawer} /> : null}
         {resumed && step === 1 ? (
           <Msg kind="info">{t('Saisie reprise là où vous l’aviez laissée.')}{' '}
             <Text onPress={restart} style={{ color: c.primary, fontWeight: '600' }} accessibilityRole="button">{t('Repartir de zéro')}</Text>
@@ -430,7 +441,7 @@ export default function NewPost() {
         {step === 1 ? (
           <>
             <ComposeMediaCard kinds={kinds} onKind={setKind} kind={kind} video={video} asset={asset} image={image} sound={sound} items={items} minItems={minItems} maxItems={maxItems}
-              hasMedia={hasVideo} busy={busy} libraryEnabled={!!robot.data?.enabled} config={config} org={org} headers={headers}
+              hasMedia={hasVideo} busy={busy} libraryEnabled={!!robot.data?.enabled && drive} config={config} org={org} headers={headers}
               onPickVideo={pickVideo} onPickImage={pickImage} onPickSound={chooseSoundFile} onPickItems={pickItems} onLibrary={() => setLibrary(true)}
               onRemoveItem={i => setItems(list => list.filter((_, j) => j !== i))} />
             {hasVideo ? (
@@ -463,9 +474,7 @@ export default function NewPost() {
           return Notice && mine.length ? <Notice key={p} accounts={mine} opts={opts} /> : null
         }) : null}
         {err ? <Msg kind="err">{err}</Msg> : null}
-        {errCode === 'storage_required' || errCode === 'storage_full' ? (
-          <Button icon="folder" title={errCode === 'storage_full' ? t('Voir le stockage') : t('Relier Google Drive')} onPress={() => router.push('/storage')} />
-        ) : null}
+        {errCode === 'storage_full' ? <Button icon="folder" title={t('Voir le stockage')} onPress={() => router.push('/storage')} /> : null}
         <AbandonSheet visible={!!ask} otherText={otherText} onOtherText={setOtherText} onAnswer={answer} />
       </Screen>
 

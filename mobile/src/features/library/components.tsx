@@ -20,6 +20,7 @@ import { RecipeSheet } from './RecipeSheet'
 import { AuthImage, Badge, Fold, Select } from './ui'
 import { showDialog } from '../../ui/dialog'
 import { GroupAvatar } from '../../ui/GroupAvatar'
+import { driveVisible } from '../../core/storage.ts'
 
 const open = (url: string) => Linking.openURL(url).catch(() => WebBrowser.openBrowserAsync(url).catch(() => {}))
 
@@ -195,17 +196,18 @@ export function SourceCard({ s, onChanged, onRemoved }: { s: Source; onChanged: 
   )
 }
 
-/** Drive d'archivage : où cm range les publications de l'outil (vidéo, légende, couverture, infos.json). */
+/** Drive d'archivage : où cm range les publications de l'outil (vidéo, légende, couverture, infos.json). Rien pour un
+ *  tiroir qui n'a jamais relié de Drive. */
 export function DriveArchiveCard() {
   const { c } = useTheme()
-  const { org } = useSession()
+  const { org, spaces } = useSession()
   const [a, setA] = useState<DriveArchive | null>(null)
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
   const [hint, setHint] = useState(false)
   const load = () => getDriveArchive(org).then(setA).catch(() => {})
   useEffect(() => { load() }, [org]) // eslint-disable-line react-hooks/exhaustive-deps -- load recréé à chaque rendu : relu quand org change
-  if (!a) return null
+  if (!a || !driveVisible(spaces.find(s => s.org_id === org)?.storage)) return null
   const connect = async () => {
     setErr(''); setBusy(true); setHint(true)
     try { await openAuthorize((await startDriveOAuth(org)).authorize_url) } catch (e) { setErr((e as Error).message) }

@@ -1,8 +1,12 @@
-// Inscription, étape 4 : un seul objectif, programmer sa première vidéo.
+// Inscription, dernière étape (la 4e après le Drive pour un tiroir qui en a un, sinon la 3e) : un seul objectif,
+// programmer sa première vidéo.
 import { useRouter } from 'expo-router'
 import { View } from 'react-native'
 import { t } from '../../lib/i18n'
-import { STEPS } from '../../lib/onboarding'
+import { stepTotal } from '../../lib/onboarding'
+import { useSession } from '../../lib/session'
+import { myDrawer } from '../../core/spaces.ts'
+import { driveVisible } from '../../core/storage.ts'
 import { StepHeader, StickyFooter, useOwnAccounts } from '../../features/steps'
 import { StepProgress } from '../../ui/Progress'
 import { Button, Card, H1, Icon, PlatformLogo, Row, Screen, Txt, type IconName } from '../../ui/kit'
@@ -12,8 +16,11 @@ export default function FirstVideo() {
   const router = useRouter()
   const { c } = useTheme()
   const own = useOwnAccounts()
+  const { spaces } = useSession()
+  const drive = driveVisible(myDrawer(spaces)?.storage)
+  const step = stepTotal(drive)
   const steps: [IconName, string][] = [
-    ['upload', t('Choisissez une vidéo dans votre galerie (ou votre Bibliothèque Drive).')],
+    ['upload', drive ? t('Choisissez une vidéo dans votre galerie (ou votre Bibliothèque Drive).') : t('Choisissez une vidéo dans votre galerie.')],
     ['edit', t('Écrivez la légende une fois : elle part sur chaque compte.')],
     ['clock', t('Choisissez l’heure. Chapote publie, même téléphone éteint.')],
   ]
@@ -24,9 +31,9 @@ export default function FirstVideo() {
         <Button kind="ghost" title={t('Je le ferai plus tard')} onPress={() => router.replace('/')} />
       </StickyFooter>
     }>
-      <StepHeader n={4} />
+      <StepHeader n={step} />
       <View style={{ gap: space.md }}>
-        <StepProgress step={4} total={STEPS} label={t('Première vidéo')} />
+        <StepProgress step={step} total={step} label={t('Première vidéo')} />
         <H1>{t('Dernière étape : votre première vidéo')}</H1>
         <Txt muted>{t('C’est le moment où Chapote commence à travailler pour vous. Une minute suffit.')}</Txt>
       </View>

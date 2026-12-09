@@ -2,7 +2,8 @@
 // confirmation qui dit la conséquence, appels d'API existants, message dans le planning. Les actions portent sur les
 // cibles DE LA CARTE (withPost), la publication est relue au choix d'une action. Même déroulé que le site
 // (cm/src/pages/Planning.tsx) : logique commune dans ../../core/planning-actions.ts, propre à l'app dans ./menu.ts
-// (dont « Relancer » une cible en échec).
+// (dont « Relancer » une cible en échec). Fichier retiré du stockage : « Média supprimé » en tête, « Publier
+// maintenant » et « Relancer » grisés avec leur motif.
 import * as Haptics from 'expo-haptics'
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { AccessibilityInfo, ActivityIndicator, Pressable, View } from 'react-native'
@@ -15,8 +16,9 @@ import {
   confirmationOf, listNames, namesOf, refreshAction, resultMessage, runSteps, stepsOf, withPost,
   type PlanningAction, type PlanningSubject,
 } from '../../core/planning-actions.ts'
+import { MEDIA_REMOVED_BLOCKED, mediaRemovedState } from '../../core/post-preview.ts'
 import { openTarget, shortTitle, type PlanGroup } from './calendar'
-import { execWith, hasMore, MENU_ICON, RETRY_LABEL, retryAll, retryTargets, rightsOf, rowMenu } from './menu'
+import { execWith, hasMore, MENU_ICON, RETRY_LABEL, retryAll, retryBlocked, retryTargets, rightsOf, rowMenu } from './menu'
 import { confirm } from './PlatformCard'
 
 /** Message après une action (déjà traduit : ne pas le repasser dans t()). */
@@ -28,7 +30,8 @@ const exec = execWith({ cancelTarget, publishNow, publishedByHand: id => publish
  *  l'affiche pas. */
 const afterSheet = () => new Promise<void>(r => setTimeout(r, 380))
 
-interface Current { g: PlanGroup; subject: PlanningSubject; actions: PlanningAction[]; retry: ReturnType<typeof retryTargets> }
+type Retry = ReturnType<typeof retryTargets>
+interface Current { g: PlanGroup; subject: PlanningSubject; actions: PlanningAction[]; retry: Retry; blocked: Retry }
 
 /** Menu des cartes du planning. `onOpen` : ouvrir la carte (comme un appui) ; `onNotice` : message à afficher ;
  *  `onChanged` : relire le planning. Renvoie `menuFor(g)` (undefined : rien d'autre qu'« Ouvrir », pas de menu) et
@@ -50,13 +53,15 @@ export function usePlanMenu({ onOpen, onNotice, onChanged }: {
   const show = (g: PlanGroup) => {
     const { subject, actions } = rowMenu(g, rights, openTarget(g) != null)
     const retry = retryTargets(g, rights)
-    if (!hasMore(actions) && !retry.length) { if (actions.length) onOpen(g); return }
+    const blocked = retryBlocked(g, rights)
+    if (!hasMore(actions) && !retry.length && !blocked.length) { if (actions.length) onOpen(g); return }
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {})
     run.current++
-    setBusy(null); setCur({ g, subject, actions, retry }); setVisible(true)
+    setBusy(null); setCur({ g, subject, actions, retry, blocked }); setVisible(true)
   }
   const menuFor = (g: PlanGroup) =>
-    (hasMore(rowMenu(g, rights, openTarget(g) != null).actions) || retryTargets(g, rights).length ? () => show(g) : undefined)
+    (hasMore(rowMenu(g, rights, openTarget(g) != null).actions) || retryTargets(g, rights).length || retryBlocked(g, rights).length
+      ? () => show(g) : undefined)
   const close = () => { run.current++; setBusy(null); setVisible(false) }
 
   const finish = (n: Notice) => {
@@ -68,7 +73,7 @@ export function usePlanMenu({ onOpen, onNotice, onChanged }: {
   }
 
   const choose = async (a: PlanningAction) => {
-    if (!cur || busy) return
+    if (!cur || busy || a.disabled) return
     if (a.id === 'open') { close(); onOpen(cur.g); return }
     const token = ++run.current
     setBusy(a.id)
@@ -103,28 +108,51 @@ export function usePlanMenu({ onOpen, onNotice, onChanged }: {
   }
 
   const title = cur ? t('Actions sur « {title} »', { title: shortTitle(cur.g.title) || t('Sans titre') }) : ''
+  const removedItem = cur?.g.items.find(i => i.kind === 'target' && i.media_removed)
+  const removed = cur ? mediaRemovedState({ media_removed: removedItem?.kind === 'target' ? removedItem.media_removed : null,
+    blocked_reason: cur.subject.mediaRemoved ? 'media_removed' : null }) : null
+  const hasRetry = !!cur && (cur.retry.length > 0 || cur.blocked.length > 0)
+  const retryRows = cur && hasRetry ? (
+    <>
+      {cur.retry.length ? <RetryRow targets={cur.retry} disabled={!!busy} onPress={() => { relaunch() }} /> : null}
+      {cur.blocked.length ? <RetryRow targets={cur.blocked} reason={MEDIA_REMOVED_BLOCKED} disabled /> : null}
+    </>
+  ) : null
   const sheet = (
     <Sheet visible={visible} title={title} onClose={close} scroll={false}>
       <View style={{ paddingBottom: space.sm }}>
+        {removed ? <RemovedNote label={removed.label} detail={removed.detail} /> : null}
         {cur?.actions.map(a => (
           <Fragment key={a.id}>
-            {a.danger && cur.retry.length ? <RetryRow cur={cur} disabled={!!busy} onPress={() => { relaunch() }} /> : null}
+            {a.danger ? retryRows : null}
             {a.danger ? <Divider /> : null}
-            <ActionRow action={a} busy={busy === a.id} disabled={!!busy && busy !== a.id} onPress={() => { choose(a) }} />
+            <ActionRow action={a} busy={busy === a.id} disabled={!!a.disabled || (!!busy && busy !== a.id)} onPress={() => { choose(a) }} />
           </Fragment>
         ))}
-        {cur?.retry.length && !cur.actions.some(a => a.danger) ? <RetryRow cur={cur} disabled={!!busy} onPress={() => { relaunch() }} /> : null}
+        {cur && !cur.actions.some(a => a.danger) ? retryRows : null}
       </View>
     </Sheet>
   )
   return { menuFor, sheet }
 }
 
-/** Une ligne de la feuille : icône, action, plateformes concernées (sauf « Ouvrir »). */
+/** « Média supprimé » en tête de la feuille. */
+function RemovedNote({ label, detail }: { label: string; detail: string }) {
+  const { c } = useTheme()
+  return (
+    <View style={{ gap: 2, paddingHorizontal: space.sm, paddingBottom: space.sm }} accessible accessibilityLabel={`${t(label)}. ${t(detail)}`}>
+      <Txt bold color={c.warn}>{t(label)}</Txt>
+      <Txt small muted>{t(detail)}</Txt>
+    </View>
+  )
+}
+
+/** Une ligne de la feuille : icône, action, plateformes concernées (sauf « Ouvrir ») ; action grisée : son motif. */
 function ActionRow({ action: a, busy, disabled, onPress }: { action: PlanningAction; busy: boolean; disabled: boolean; onPress: () => void }) {
   const { c } = useTheme()
   const color = a.danger ? c.danger : c.text
-  const sub = a.id === 'open' ? '' : listNames(namesOf(a.targets), t)
+  const names = a.id === 'open' ? '' : listNames(namesOf(a.targets), t)
+  const sub = a.disabled ? [names, t(a.disabled)].filter(Boolean).join(' · ') : names
   const label = t(a.label)
   return (
     <Pressable onPress={onPress} disabled={disabled || busy} accessibilityRole="button"
@@ -141,11 +169,12 @@ function ActionRow({ action: a, busy, disabled, onPress }: { action: PlanningAct
   )
 }
 
-/** « Relancer » : cibles en échec de la carte, renvoyées par le serveur. */
-function RetryRow({ cur, disabled, onPress }: { cur: Current; disabled: boolean; onPress: () => void }) {
+/** « Relancer » : cibles en échec de la carte, renvoyées par le serveur ; `reason` : grisé, avec ce motif. */
+function RetryRow({ targets, reason, disabled, onPress }: { targets: Retry; reason?: string; disabled: boolean; onPress?: () => void }) {
   const { c } = useTheme()
   const label = t(RETRY_LABEL)
-  const sub = listNames(namesOf(cur.retry), t)
+  const names = listNames(namesOf(targets), t)
+  const sub = reason ? [names, t(reason)].filter(Boolean).join(' · ') : names
   return (
     <Pressable onPress={onPress} disabled={disabled} accessibilityRole="button" accessibilityLabel={sub ? `${label}, ${sub}` : label}
       accessibilityState={{ disabled }}

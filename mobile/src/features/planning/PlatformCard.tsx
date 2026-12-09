@@ -2,7 +2,7 @@
 // actions (changer l'heure ou le texte, modifier un brouillon, publier maintenant, annuler, réessayer) et « publier soi-même » (textes à
 // copier + « Publié » avec le lien) : brouillon TikTok, publication ratée, ou prévue. Une émission de podcast ne se
 // publie pas à la main (cm sert lui-même son flux) : ni « publier soi-même », ni textes à copier ; une cible ratée se
-// relance.
+// relance. Fichier retiré du stockage : « Publier maintenant » et « Relancer » grisés, avec leur motif.
 import * as Clipboard from 'expo-clipboard'
 import * as Haptics from 'expo-haptics'
 import { useState } from 'react'
@@ -14,6 +14,7 @@ import { fmtDateTime, num } from '../../lib/format'
 import { locale, t } from '../../lib/i18n'
 import { useSession } from '../../lib/session'
 import { confirmationOf, planningActions, shownMetrics, type PlanningSubject } from '../../core/planning-actions.ts'
+import type { MediaRemovedState } from '../../core/post-preview.ts'
 import { Button, Field, Icon, Msg, PlatformLogo, Row, Txt } from '../../ui/kit'
 import { radius, space, useTheme } from '../../ui/theme'
 import { STATE_LABEL, stateOf, type TargetItem } from './calendar'
@@ -45,12 +46,14 @@ function publishNowAsk(item: TargetItem, kind: string | null | undefined) {
   return c ? { title: c.title, message: c.message, ok: c.confirmLabel } : { title: t('Publier maintenant ?'), message: '', ok: t('Publier') }
 }
 
-export function PlatformCard({ item, common, open, onToggle, onChanged, canEdit, targets = [], trial, kind }: {
+export function PlatformCard({ item, common, open, onToggle, onChanged, canEdit, targets = [], trial, kind, removed }: {
   item: CalendarItem; common: string; open: boolean; onToggle: () => void; onChanged: () => void; canEdit: boolean; targets?: Target[]
   /** Reel d'essai Instagram : numéro de la version parmi celles du post. */
   trial?: { n: number; total: number }
   /** Nature de la publication (Post.kind ; absente : vidéo) : phrases de confirmation et de « publier soi-même ». */
   kind?: string | null
+  /** Fichier de la publication retiré du stockage (mediaRemovedState). */
+  removed?: MediaRemovedState | null
 }) {
   const { c } = useTheme()
   const { config } = useSession()
@@ -152,13 +155,15 @@ export function PlatformCard({ item, common, open, onToggle, onChanged, canEdit,
               {targetEditMode(item) === 'draft' && (editableText(item) || threadsKindEditOf(item, kind))
                 ? <Button small icon="edit" title={t('Modifier')} disabled={busy} onPress={() => setEditing(true)} /> : null}
               {item.status === 'SCHEDULED' ? (
-                <Button small icon="bolt" title={t('Publier maintenant')} disabled={busy}
+                <Button small icon="bolt" title={t('Publier maintenant')} disabled={busy || !!removed}
                   onPress={() => act(() => publishNow(item.id), publishNowAsk(item, kind))} />
               ) : null}
               {item.status === 'SCHEDULED' && !manual && handPublishable ? <Button small icon="copy" title={t('Publier moi-même')} disabled={busy} onPress={() => setManual(true)} /> : null}
-              {item.can_retry ? <Button small kind="primary" icon="refresh" title={t('Relancer')} disabled={busy} onPress={() => act(() => retryTarget(item.id))} /> : null}
+              {item.can_retry ? <Button small kind="primary" icon="refresh" title={t('Relancer')} disabled={busy || !!removed} onPress={() => act(() => retryTarget(item.id))} /> : null}
             </Row>
           ) : null}
+          {item.kind === 'target' && canEdit && !editing && !inbox && removed && (item.status === 'SCHEDULED' || item.can_retry)
+            ? <Txt small muted>{t(item.status === 'SCHEDULED' ? removed.blocked.publishNow : removed.blocked.retry)}</Txt> : null}
           {item.kind === 'target' && canEdit && !editing && byHand && item.can_cancel ? (
             <View style={{ alignItems: 'flex-end', marginTop: space.sm }}>
               <Button small kind="danger" title={t('Retirer du planning')} disabled={busy}

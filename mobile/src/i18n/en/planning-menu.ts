@@ -105,5 +105,12 @@ const EN: Record<string, string> = {
   'Lire le texte long': 'Read the long text',
   'Masquer le texte long': 'Hide the long text',
   'Comptes visés': 'Target accounts',
+  'Supprimé le {date}': 'Deleted on {date}',
+  'Pour la réutiliser, redéposez la vidéo depuis cm.chapote.fr.': 'To reuse it, upload the video again from cm.chapote.fr.',
+  'Média supprimé': 'Media deleted',
+  'Le fichier a été retiré du stockage pour faire de la place. Couverture, légende, statistiques et liens restent.': 'The file was removed from storage to free up space. Cover, caption, stats and links stay.',
+  'Le fichier n’est plus disponible. Couverture, légende, statistiques et liens restent.': 'The file is no longer available. Cover, caption, stats and links stay.',
+  'Média supprimé : redéposez le fichier pour le réutiliser.': 'Media deleted: upload the file again to reuse it.',
+  'Redéposer le fichier': 'Upload the file again',
 }
 export default EN
