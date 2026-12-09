@@ -336,7 +336,7 @@ lire `detail.code` ; pour une 422, `detail` est la liste des erreurs de validati
 | quand | réponse |
 |---|---|
 | `POST /posts`, `ref` déjà portée par une publication active | 409 `{"detail": {"code": "duplicate_ref", "post_id": …, "message": "Une publication active porte déjà la référence « … »."}, "code": "conflict", "message": "Conflit avec l'état actuel."}` : lire `detail.code`, puis réutiliser le post `detail.post_id`, ou lui ajouter une cible par `POST /posts/{id}/targets` |
-| `POST /posts` ou `PUT /posts/{id}/video`, fichier qui ne tient pas dans le stockage chapote de l'espace, même après retrait des plus anciens fichiers publiés (section 8) | 409 `{"detail": {"code": "storage_full", "needed_bytes": …, "free_bytes": …, "message": "Stockage Chapote plein : ce fichier fait …, il reste …. …"}}` |
+| `POST /posts` ou `PUT /posts/{id}/video`, fichier qui ne tient pas dans le stockage chapote de l'espace, même après retrait des plus anciens fichiers publiés (section 8) | 409 `{"detail": {"code": "storage_full", "reason": "scheduled" (ou "file_too_large" : fichier plus grand que tout le stockage), "needed_bytes": …, "free_bytes": …, "message": "Quota de stockage atteint : vos publications programmées et en cours occupent toute la place, rien ne peut être supprimé pour en faire. …"}}` |
 | `POST /posts` ou `PUT /posts/{id}/video`, capacité totale du stockage chapote atteinte | 507 `{"detail": {"code": "storage_unavailable", "message": "Capacité de stockage temporairement atteinte : réessayez plus tard."}}` ; les publications déjà programmées partent |
 | `POST /posts`, trop d'envois en cours dans le tiroir | 429 « Des vidéos sont déjà en cours d'envoi : attendez qu'elles se terminent. » |
 | `POST /posts`, `kind` inconnu | 422 (validation du corps) |
@@ -962,10 +962,20 @@ plafond global). Publier ne demande aucun Drive.
   jamais `missing`), `used_bytes`, `quota_bytes` (null = sans quota), `unlimited`, `rotation_next` (5 premiers médias
   que la rotation retirerait : `{post_id, title, at, bytes}`, rempli seulement à l'état `almost_full` ou `full`, `[]`
   sinon), `rotation_after` (date ISO du début de la rotation d'un tiroir au-delà de son quota, 30 jours après son
-  passage à plein ; null sinon) : valeurs du stockage Chapote ;
+  passage à plein ; null sinon), `retention_days` (durée de conservation choisie : 7, 30 ou 90 jours, null = jamais) :
+  valeurs du stockage Chapote ;
   `drive_available` (le tiroir a déjà relié un Drive, même retiré, ou un dossier de bibliothèque).
-- Stockage Chapote plein : `POST /posts` et `PUT /posts/{id}/video` → `409 {"code": "storage_full", "message",
-  "needed_bytes", "free_bytes"}` ; plafond global atteint : `507 {"code": "storage_unavailable", "message"}`.
+- Fichier qui ne tient qu'en retirant des médias déjà publiés : avec le jeton de service, la rotation est
+  automatique (personne pour confirmer), comme pour les automatisations et Clip Maker. Le site et l'app reçoivent
+  d'abord `409 {"code": "rotation_required", "needed_bytes", "free_bytes", "freed_bytes", "candidates", "message"}`
+  et renvoient la demande avec `confirm_rotation: true` ; `confirm_rotation` est accepté, sans effet, avec le jeton.
+- Stockage Chapote plein, même après rotation : `POST /posts` et `PUT /posts/{id}/video` → `409 {"code":
+  "storage_full", "reason", "message", "needed_bytes", "free_bytes"}`, rien n'est retiré (`reason` :
+  `file_too_large` si le fichier dépasse à lui seul le quota entier, sinon `scheduled`) ; plafond global atteint :
+  `507 {"code": "storage_unavailable", "message"}`.
+- Conservation choisie : `PUT /storage/retention?org_id= {"retention_days": 7 | 30 | 90 | null}` (la personne pour
+  son tiroir, un administrateur pour une équipe ; autre valeur → 422) rend le résumé ; au ménage horaire, les médias
+  publiés depuis plus longtemps sont retirés comme par la rotation (`media_removed.reason = "retention"`).
 - Média retiré par la rotation : `GET /posts/{id}` → `media_removed: {at, reason}` (sinon null), `can_retry`,
   `can_add_targets`, `can_download` à false et `blocked_reason: "media_removed"` ; les éléments `target` de
   `GET /calendar` portent `media_removed`. `POST /targets/{id}/retry`, `POST /posts/{id}/targets`,
@@ -1076,8 +1086,8 @@ son, diapos, couverture) sont d'abord dans le stockage de chapote (docs/STOCKAGE
 - espace **sans** Drive : gardés dans le stockage de chapote après la publication ; quand le quota de l'espace est
   atteint, les plus anciens fichiers publiés sont retirés pour faire de la place (jamais un brouillon, une cible
   programmée, une cible en échec depuis moins de 30 jours, ni une publication de moins de 72 h ; couverture, légende,
-  chiffres et liens restent). Rien ne peut partir : `POST /posts` → `409 {"code": "storage_full", "needed_bytes",
-  "free_bytes", "message"}`. Capacité totale atteinte : `507 {"code": "storage_unavailable", "message"}`, à
+  chiffres et liens restent ; retrait automatique avec le jeton de service, section 9). Rien ne peut partir :
+  `POST /posts` → `409 {"code": "storage_full", "needed_bytes", "free_bytes", "message"}`. Capacité totale atteinte : `507 {"code": "storage_unavailable", "message"}`, à
   réessayer plus tard (les publications déjà programmées partent).
 
 Limites : `CM_MAX_UPLOAD_MB` par vidéo, nombre de publications par jour et par espace (`post_limiter`), quota

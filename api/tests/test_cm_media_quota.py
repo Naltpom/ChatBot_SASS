@@ -6,6 +6,7 @@ pas, sans jamais toucher un brouillon, une cible programmée, une cible relança
 quand même) ; octets d'un membre d'un groupe partagé comptés chez le propriétaire ; tiroir sans Drive qui garde ses
 médias après publication ; compte déplacé écrit au journal ; espace total dans le bilan d'audience. Vraie base
 jetable ; Meta simulé, aucun réseau."""
+import importlib.util
 import struct
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
@@ -405,7 +406,7 @@ async def test_almost_full_drawer_alerts_once(pg_session, s3, tmp_path, mails):
 
 @pytest.mark.real_db
 @pytest.mark.asyncio
-async def test_upload_that_does_not_fit_rotates_the_oldest_published_media(pg_session, s3, tmp_path):
+async def test_upload_that_does_not_fit_asks_then_rotates_the_oldest_published_media(pg_session, s3, tmp_path):
     db = pg_session
     u, acc = await _owner(db)
     await _quota(db, u, GB)
@@ -420,7 +421,23 @@ async def test_upload_that_does_not_fit_rotates_the_oldest_published_media(pg_se
     cover_key = store.key_of(oldest.cover_path)
 
     async with _client(db, u) as h:
+        used = await store.used_bytes(db, None, u.id)
+        r = await _create(h, acc.id, int(0.5 * GB))
+        assert r.status_code == 409, r.text
+        detail = r.json()["detail"]
+        assert (detail["code"], detail["needed_bytes"], detail["free_bytes"], detail["freed_bytes"]) == (
+            "rotation_required", int(0.5 * GB), GB - used, int(0.4 * GB) + int(0.2 * GB))
+        assert [(c["post_id"], c["title"], c["kind"], c["size_bytes"]) for c in detail["candidates"]] == [
+            (oldest.id, "ancienne", "video", int(0.4 * GB)), (older.id, "moins-ancienne", "video", int(0.2 * GB))]
+        assert all(c["published_at"].endswith("Z") for c in detail["candidates"])
         r = await _create(h, acc.id, int(0.2 * GB))
+        assert r.status_code == 409 and [c["post_id"] for c in r.json()["detail"]["candidates"]] == [oldest.id]
+        assert (await _post(db, oldest.id)).media_removed_at is None
+        assert await _live(db, oldest.id) == ["main", "cover"] and await _live(db, older.id) == ["main", "cover"]
+        assert (await db.execute(select(func.count()).select_from(CmMediaEvent).where(
+            CmMediaEvent.kind == "rotate"))).scalar() == 0
+
+        r = await _create(h, acc.id, int(0.2 * GB), confirm_rotation=True)
         assert r.status_code == 200, r.text
         post = await _post(db, oldest.id)
         assert post.media_removed_reason == "rotation" and post.media_removed_at is not None
@@ -435,20 +452,22 @@ async def test_upload_that_does_not_fit_rotates_the_oldest_published_media(pg_se
             CmMediaEvent.kind == "rotate"))).all()
         assert rotated == [("rotate", -int(0.4 * GB))]
 
-        r = await _create(h, acc.id, int(0.5 * GB))
+        r = await _create(h, acc.id, int(0.5 * GB), confirm_rotation=True)
         assert r.status_code == 200, r.text
         assert (await _post(db, older.id)).media_removed_reason == "rotation"
 
-        r = await _create(h, acc.id, int(0.7 * GB))
+        r = await _create(h, acc.id, int(0.7 * GB), confirm_rotation=True)
         assert r.status_code == 409
         detail = r.json()["detail"]
         used = await store.used_bytes(db, None, u.id)
-        assert (detail["code"], detail["needed_bytes"], detail["free_bytes"]) == ("storage_full", int(0.7 * GB),
-                                                                                 GB - used)
-        assert detail["message"].startswith("Stockage Chapote plein : ce fichier fait 0,7 Go, il reste ")
+        assert detail == {"code": "storage_full", "reason": "scheduled", "needed_bytes": int(0.7 * GB),
+                          "free_bytes": GB - used, "message": quota.STORAGE_FULL_MESSAGE}
+        assert detail["message"].startswith("Quota de stockage atteint : vos publications programmées et en cours")
+        r = await _create(h, acc.id, int(0.7 * GB))
+        assert r.json()["detail"]["code"] == "storage_full" and "candidates" not in r.json()["detail"]
         h.headers["X-Chapote-Lang"] = "en"
         r = await _create(h, acc.id, int(0.7 * GB))
-        assert r.json()["detail"]["message"].startswith("Chapote storage full: this file is")
+        assert r.json()["detail"]["message"].startswith("Storage quota reached: your scheduled and in-progress")
     for p in untouched:
         assert (await _post(db, p.id)).media_removed_at is None and await _live(db, p.id) == ["main", "cover"]
 
@@ -592,3 +611,175 @@ async def test_admin_analytics_reports_the_media_storage(pg_session, s3, tmp_pat
     assert res["media_storage"] == {"used_bytes": GB // 4, "objects": 1, "ceiling_bytes": GB, "percent": 25.0}
     monkeypatch.setattr(settings, "CM_MEDIA_STORE", "local")
     assert (await ca.collecte_stockage())["used_bytes"] == 0
+
+
+# --------------------------------------------------------------------------
+# Rotation confirmée, jeton de service, renvoi d'une vidéo
+# --------------------------------------------------------------------------
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_service_token_rotates_without_asking(pg_session, s3, tmp_path, monkeypatch):
+    db = pg_session
+    monkeypatch.setattr(settings, "CM_SERVICE_TOKEN", "jeton-de-service")
+    monkeypatch.setattr(settings, "CM_SERVICE_USER_EMAIL", "a@t.dev")
+    u, acc = await _owner(db)
+    await _quota(db, u, GB)
+    old = await _stored_post(db, tmp_path, u, acc, "ancienne", int(0.9 * GB), T_PUBLISHED, timedelta(days=10),
+                             published=True, cover=False)
+    async with _client(db, u) as h:
+        h.cookies.clear()
+        h.headers["Authorization"] = "Bearer jeton-de-service"
+        r = await _create(h, acc.id, int(0.3 * GB))
+        assert r.status_code == 200, r.text
+    post = await _post(db, old.id)
+    assert post.media_removed_reason == "rotation" and await _live(db, old.id) == []
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_file_larger_than_the_whole_quota_is_refused_without_rotation(pg_session, s3, tmp_path):
+    db = pg_session
+    u, acc = await _owner(db)
+    await _quota(db, u, GB // 2)
+    old = await _stored_post(db, tmp_path, u, acc, "ancienne", GB // 4, T_PUBLISHED, timedelta(days=10),
+                             published=True, cover=False)
+    async with _client(db, u) as h:
+        r = await _create(h, acc.id, int(0.8 * GB), confirm_rotation=True)
+        assert r.status_code == 409
+        assert r.json()["detail"] == {
+            "code": "storage_full", "reason": "file_too_large", "needed_bytes": int(0.8 * GB),
+            "free_bytes": GB // 4,
+            "message": "Ce fichier fait 0,8 Go, plus que tout votre espace de stockage (0,5 Go) : réduisez-le ou "
+                       "demandez plus d'espace."}
+        h.headers["X-Chapote-Lang"] = "en"
+        r = await _create(h, acc.id, int(0.8 * GB))
+        assert r.json()["detail"]["message"] == ("This file is 0,8 Go, more than your entire storage space (0,5 Go). "
+                                                 "Make it smaller or ask for more space.")
+    assert await _live(db, old.id) == ["main"]
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_reupload_asks_before_rotating_then_rotates_once_confirmed(pg_session, s3, tmp_path):
+    db = pg_session
+    u, acc = await _owner(db)
+    await _quota(db, u, GB)
+    old = await _stored_post(db, tmp_path, u, acc, "ancienne", int(0.9 * GB), T_PUBLISHED, timedelta(days=10),
+                             published=True, cover=False)
+    missing = CmPost(owner_user_id=u.id, user_id=u.id, title="a-renvoyer", kind="video", status=POST_READY,
+                     video_size=10, received_bytes=10, mime_type="video/mp4")
+    db.add(missing)
+    await db.flush()
+    db.add(CmTarget(post_id=missing.id, platform="instagram", account_id=acc.id, status=T_SCHEDULED, options={},
+                    scheduled_at=utcnow() + timedelta(days=1)))
+    await db.commit()
+    async with _client(db, u) as h:
+        r = await h.put(f"/api/cm/posts/{missing.id}/video", json={"video_size": int(0.3 * GB)})
+        assert r.status_code == 409, r.text
+        detail = r.json()["detail"]
+        assert detail["code"] == "rotation_required" and [c["post_id"] for c in detail["candidates"]] == [old.id]
+        assert await _live(db, old.id) == ["main"]
+        r = await h.put(f"/api/cm/posts/{missing.id}/video?confirm_rotation=true", json={"video_size": int(0.3 * GB)})
+        assert r.status_code == 200, r.text
+    assert (await _post(db, old.id)).media_removed_reason == "rotation" and await _live(db, old.id) == []
+
+
+# --------------------------------------------------------------------------
+# Conservation choisie
+# --------------------------------------------------------------------------
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_retention_is_set_by_the_drawer_owner_and_shown_in_the_storage_summary(pg_session, s3):
+    db = pg_session
+    owner, acc = await _owner(db)
+    member = await _user(db, "b@t.dev")
+    group = CmGroup(owner_user_id=owner.id, name="Ghost Hands")
+    db.add(group)
+    await db.flush()
+    db.add_all([CmGroupAccount(group_id=group.id, platform="instagram", account_id=acc.id),
+                CmGroupShare(group_id=group.id, email=member.email, user_id=member.id, role="admin",
+                             status="accepted")])
+    await db.commit()
+    async with _client(db, owner) as h:
+        assert (await h.get("/api/cm/drive/storage")).json()["retention_days"] is None
+        r = await h.put("/api/cm/storage/retention", json={"retention_days": 30})
+        assert r.status_code == 200, r.text
+        assert (r.json()["retention_days"], r.json()["provider"]) == (30, "chapote")
+        assert (await h.get("/api/cm/drive/storage")).json()["retention_days"] == 30
+        assert (await h.get("/api/cm/drive/storages")).json()["retention_days"] == 30
+        assert (await h.get("/api/cm/spaces")).json()[0]["storage"]["retention_days"] == 30
+        for bad in ({"retention_days": 14}, {"retention_days": "30"}, {}):
+            assert (await h.put("/api/cm/storage/retention", json=bad)).status_code == 422
+        r = await h.put("/api/cm/storage/retention", json={"retention_days": None})
+        assert r.status_code == 200 and r.json()["retention_days"] is None
+        assert (await h.put("/api/cm/storage/retention", json={"retention_days": 7})).status_code == 200
+    async with _client(db, member) as h:
+        r = await h.put(f"/api/cm/storage/retention?org_id=-{owner.id}", json={"retention_days": 90})
+        assert r.status_code == 403
+        assert (await h.get("/api/cm/drive/storage")).json()["retention_days"] is None
+    row = (await db.execute(select(CmMediaStorage).execution_options(populate_existing=True))).scalar_one()
+    assert (row.owner_user_id, row.retention_days) == (owner.id, 7)
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_retention_removes_media_published_longer_ago_within_rotation_guards(pg_session, s3, tmp_path):
+    db = pg_session
+    u, acc = await _owner(db)
+    other, other_acc = await _owner(db, "c@t.dev")
+    mk = lambda *a, **kw: _stored_post(db, tmp_path, u, acc, *a, **kw)  # noqa: E731
+    old = await mk("vieille", 100, T_PUBLISHED, timedelta(days=40), published=True)
+    recent = await mk("recente", 100, T_PUBLISHED, timedelta(days=3), published=True)
+    failed = await mk("en-echec", 100, T_FAILED, timedelta(days=10))
+    scheduled = await mk("programmee", 100, T_SCHEDULED, timedelta(days=40))
+    draft = await mk("brouillon", 100, T_DRAFT, timedelta(days=40))
+    elsewhere = await _stored_post(db, tmp_path, other, other_acc, "sans-conservation", 100, T_PUBLISHED,
+                                   timedelta(days=40), published=True)
+    ids = {p.title: p.id for p in (old, recent, failed, scheduled, draft, elsewhere)}
+    await quota.set_retention(db, None, u.id, 7)
+
+    await quota.housekeeping(db)
+    post = await _post(db, ids["vieille"])
+    assert post.media_removed_reason == "retention" and post.media_path is None and post.cover_path
+    assert await _live(db, ids["vieille"]) == ["cover"]
+    [obj] = (await db.execute(select(CmMediaObject).where(CmMediaObject.post_id == ids["vieille"],
+                                                          CmMediaObject.role == "main"))).scalars()
+    assert obj.deleted_reason == "retention"
+    events = (await db.execute(select(CmMediaEvent.kind, CmMediaEvent.bytes, CmMediaEvent.source).where(
+        CmMediaEvent.bytes < 0))).all()
+    assert events == [("rotate", -100, "composer")]
+    for title in ("recente", "en-echec", "programmee", "brouillon", "sans-conservation"):
+        pid = ids[title]
+        assert (await _post(db, pid)).media_removed_at is None and await _live(db, pid) == ["main", "cover"]
+
+    await quota.housekeeping(db, utcnow() + timedelta(days=5))
+    assert (await _post(db, ids["recente"])).media_removed_reason == "retention"
+    assert (await _post(db, ids["en-echec"])).media_removed_at is None
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_retention_migration_goes_up_and_down(pg_engine):
+    from alembic.migration import MigrationContext
+    from alembic.operations import Operations
+    from sqlalchemy import inspect
+
+    path = next(Path(__file__).parent.parent.glob("alembic/versions/*_74d26f8dcf28_*.py"))
+    spec = importlib.util.spec_from_file_location("m_74d26f8dcf28", path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+
+    def run(conn, step):
+        with Operations.context(MigrationContext.configure(conn)):
+            getattr(mod, step)()
+        insp = inspect(conn)
+        return ({c["name"] for c in insp.get_columns("cm_media_storage")},
+                {c["name"] for c in insp.get_check_constraints("cm_media_storage")})
+
+    async with pg_engine.begin() as conn:
+        cols, checks = await conn.run_sync(run, "downgrade")
+        assert "retention_days" not in cols and "ck_cm_media_storage_retention" not in checks
+        cols, checks = await conn.run_sync(run, "upgrade")
+        assert "retention_days" in cols and "ck_cm_media_storage_retention" in checks

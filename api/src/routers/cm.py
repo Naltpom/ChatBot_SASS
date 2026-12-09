@@ -429,7 +429,7 @@ async def spaces(db: AsyncSession = Depends(get_db), user: User = Depends(get_cm
         sp["storage"] = {**{k: st[k] for k in ("provider", "state", "used_bytes", "quota_bytes", "unlimited", "drive_available",
                                                "rotation_next", "rotation_after", "drive_state", "connected", "email",
                                                "folder_url", "quota_gb", "drive_free_bytes", "retention",
-                                               "delete_after_days")},
+                                               "delete_after_days", "retention_days")},
                          "count": len(st["storages"])}
         if sp["org_id"] is not None:
             # Tiroir partagé avec moi : sa place est l'affaire de son propriétaire, rien à me réclamer.
@@ -2281,6 +2281,9 @@ class PostIn(BaseModel):
     references: Optional[dict[str, Optional[str]]] = Field(None, max_length=30)
     # Brouillon (page Brouillons) : rien ne part ; les cibles restent DRAFT jusqu'à POST /posts/{id}/schedule.
     draft: bool = False
+    # Fichier qui ne tient qu'en retirant le média de publications déjà publiées : la personne l'a accepté après un
+    # 409 rotation_required (sans effet pour le jeton de service, dont la rotation est automatique).
+    confirm_rotation: bool = False
     targets: list[TargetIn] = Field(min_length=1, max_length=MAX_TARGETS)
 
 
@@ -2362,6 +2365,12 @@ def _ref_setter(request: Optional[Request]) -> str:
     return "human"
 
 
+def _asks_rotation(request: Optional[Request], confirmed: bool) -> bool:
+    """La rotation d'un dépôt attend l'accord d'une personne (session du site ou de l'app) ; un jeton de service ou
+    un appel interne sans requête n'a personne pour confirmer : rotation automatique."""
+    return not confirmed and request is not None and _bearer(request) is None
+
+
 def _ref_error(e) -> HTTPException:
     return HTTPException(status.HTTP_400_BAD_REQUEST, {"code": e.code, "key": e.key, "message": e.message})
 
@@ -2441,7 +2450,8 @@ async def create_post(body: PostIn, request: Request = None, db: AsyncSession = 
     ready = await cm_post_ready.plan(db, tenant, user, title=body.title, caption=body.caption, targets=body.targets,
                                      kind=body.kind, asset=asset, size=body.video_size, ref=body.ref,
                                      rights=body.rights, variant_of=body.variant_of,
-                                     item_count=len(body.items) if body.kind == POST_KIND_CAROUSEL else None)
+                                     item_count=len(body.items) if body.kind == POST_KIND_CAROUSEL else None,
+                                     ask_rotation=_asks_rotation(request, body.confirm_rotation))
     title, ref, planned = ready.title, ready.ref, ready.planned
     rights = {"rights": body.rights, "rights_note": (body.rights_note or "").strip() or None}
     from src.services import cm_references
@@ -2676,12 +2686,16 @@ async def archive_retry_all(body: ArchiveRetryIn = ArchiveRetryIn(), db: AsyncSe
 
 class VideoIn(BaseModel):
     video_size: int = Field(gt=0)
+    confirm_rotation: bool = False
 
 
 @router.put("/posts/{post_id}/video")
-async def reupload_start(post_id: int, body: VideoIn, db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
+async def reupload_start(post_id: int, body: VideoIn, request: Request,
+                         confirm_rotation: bool = Query(False), db: AsyncSession = Depends(get_db),
+                         user: User = Depends(get_cm_user)):
     """Renvoyer la vidéo d'une publication qui n'est plus sur le serveur (pour l'archiver, relancer un brouillon
-    TikTok…). Même découpage que la création : PUT …/video/parts/{n}, puis POST …/video/complete."""
+    TikTok…). Même découpage que la création : PUT …/video/parts/{n}, puis POST …/video/complete. Rotation à
+    confirmer comme POST /posts (`confirm_rotation` dans le corps ou en paramètre de requête)."""
     post, tenant = await _get_post(db, user, post_id, lock=True)
     await _editable_post(db, tenant, post)
     if post.status != POST_READY:
@@ -2694,7 +2708,8 @@ async def reupload_start(post_id: int, body: VideoIn, db: AsyncSession = Depends
     if body.video_size > cm.max_upload_bytes():
         raise HTTPException(413, f"Vidéo trop volumineuse ({settings.CM_MAX_UPLOAD_MB} Mo maximum).")
     cm.check_space(body.video_size)
-    await cm_storage.check_create(db, tenant.org_id, tenant.owner_user_id, body.video_size)
+    await cm_storage.check_create(db, tenant.org_id, tenant.owner_user_id, body.video_size,
+                                  ask_rotation=_asks_rotation(request, body.confirm_rotation or confirm_rotation))
     a = dict(post.archive or {})
     old = (a.get("upload") or {}).get("path")
     if old:
