@@ -1,10 +1,10 @@
 // Pièces communes des écrans d'administration de l'app (app/admin/*) : rubriques, pastilles d'état, carré d'icône,
 // chargement avec re-vérification, ouverture d'une page d'administration sur le site, courbe du stockage des médias,
-// confirmation d'un quota de stockage abaissé.
+// confirmation d'un quota de stockage abaissé, barre d'onglets d'une fiche, réglage compact à deux ou trois états.
 // Hors de app/ : expo-router ferait sinon de ce fichier un écran.
 import * as WebBrowser from 'expo-web-browser'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { StyleSheet, Switch, View } from 'react-native'
+import { Pressable, StyleSheet, Switch, View } from 'react-native'
 import Svg, { Polygon, Polyline } from 'react-native-svg'
 import { API_URL, call } from '../../lib/http'
 import { locale, t } from '../../lib/i18n'
@@ -177,19 +177,22 @@ export const confirmStorageQuota = (current: number | null | undefined, next: nu
   }))
 const shortDay = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString(locale(), { day: 'numeric', month: 'short' })
 
-/** Série du journal par jour pour la période choisie (90 jours d'abord) ; `userId` : les tiroirs de la personne. */
+/** Série du journal par jour pour la période choisie (90 jours d'abord), relue par `reload` ; `userId` : les tiroirs de la
+ *  personne. */
 export function useStorageSeries(userId?: number) {
   const [days, setDays] = useState<number>(STORAGE_DEFAULT_RANGE)
   const [data, setData] = useState<AdminStorageSeries | null>(null)
   const [err, setErr] = useState('')
+  const [rev, setRev] = useState(0)
   const seq = useRef(0)
   useEffect(() => {
     const n = ++seq.current
     adminCall(() => getStorageSeries({ days, user_id: userId }))
       .then(d => { if (n === seq.current) { setData(d); setErr('') } })
       .catch(e => { if (n === seq.current) setErr(adminError(e)) })
-  }, [days, userId])
-  return { days, setDays, data, err }
+  }, [days, userId, rev])
+  const reload = useCallback(() => setRev(r => r + 1), [])
+  return { days, setDays, data, err, reload }
 }
 
 const CW = 300, CH = 100
@@ -235,6 +238,54 @@ export function StorageCurve({ days, setDays, data, err, title }: ReturnType<typ
           ))}
         </>
       ) : null}
+    </View>
+  )
+}
+
+/** Barre d'onglets d'une fiche : un résumé sous chaque libellé, cibles de 44 px au moins. */
+export function TabBar<K extends string>({ label, tabs, value, onChange }: {
+  label: string; tabs: { key: K; label: string; summary?: string | null }[]; value: K; onChange: (k: K) => void
+}) {
+  const { c } = useTheme()
+  return (
+    <View accessibilityRole="tablist" accessibilityLabel={label} style={{ flexDirection: 'row', borderBottomWidth: hairline, borderColor: c.border }}>
+      {tabs.map(tab => {
+        const on = tab.key === value
+        return (
+          <Pressable key={tab.key} onPress={() => onChange(tab.key)} accessibilityRole="tab" accessibilityState={{ selected: on }}
+            style={{ flex: 1, minHeight: 44, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 2, paddingVertical: 6,
+              borderBottomWidth: 2, borderColor: on ? c.primary : 'transparent' }}>
+            <Txt size={13} bold color={on ? c.text : c.muted} numberOfLines={1}>{tab.label}</Txt>
+            {tab.summary ? <Txt size={11} muted numberOfLines={1}>{tab.summary}</Txt> : null}
+          </Pressable>
+        )
+      })}
+    </View>
+  )
+}
+
+/** Un état du réglage compact : `short` s'affiche (✓, Déf., ✕), `label` est lu par le lecteur d'écran. */
+export interface CompactOption<V extends string> { value: V; short: string; label: string; danger?: boolean }
+
+/** Réglage compact à deux ou trois états, pour une liste dense : chaque bouton fait 44 px. */
+export function CompactChoice<V extends string>({ label, value, options, onChange, disabled }: {
+  label: string; value: V; options: CompactOption<V>[]; onChange: (v: V) => void; disabled?: boolean
+}) {
+  const { c } = useTheme()
+  return (
+    <View accessibilityRole="radiogroup" accessibilityLabel={label}
+      style={{ flexDirection: 'row', flexShrink: 0, padding: 2, gap: 2, borderRadius: radius.sm, backgroundColor: c.surface2 }}>
+      {options.map(o => {
+        const on = o.value === value
+        return (
+          <Pressable key={o.value} onPress={() => { if (!on) onChange(o.value) }} disabled={disabled}
+            accessibilityRole="radio" accessibilityLabel={o.label} accessibilityState={{ checked: on, disabled: !!disabled }}
+            style={{ minWidth: 44, minHeight: 44, paddingHorizontal: 6, alignItems: 'center', justifyContent: 'center', borderRadius: radius.sm - 2,
+              backgroundColor: on ? c.surface : 'transparent', borderWidth: on ? hairline : 0, borderColor: c.border, opacity: disabled ? 0.45 : 1 }}>
+            <Txt size={13} bold={on} color={on ? (o.danger ? c.danger : c.text) : c.muted} numberOfLines={1}>{o.short}</Txt>
+          </Pressable>
+        )
+      })}
     </View>
   )
 }

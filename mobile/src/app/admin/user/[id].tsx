@@ -1,34 +1,28 @@
-// Administration → profil d'une personne : adhésion et rôle, puis une carte par app (accès, et ses fonctionnalités
-// quand l'app est ouverte), ses réseaux (features/admin/networks.tsx : accès, natures et quotas de chaque réseau, réglés
-// là plutôt que dans la carte de l'app), puis ses comptes connectés avec le quota de chaque nature et ses règles
-// personnelles, puis son stockage des médias (espace occupé, quota effectif, exception au quota par défaut, courbe par
-// jour).
-// Règles : features/admin/logic.ts.
+// Administration → profil d'une personne : en-tête compact (adhésion, rôle, comptes et stockage), puis quatre onglets
+// gardés montés pour ne pas perdre un brouillon en passant de l'un à l'autre : apps et fonctionnalités
+// (features/admin/UserApps.tsx), réseaux et natures (features/admin/networks.tsx), quotas
+// (features/admin/UserQuotas.tsx), stockage des médias (features/admin/UserStorage.tsx).
+// Règles : features/admin/logic.ts et core/admin-profile.ts.
 import { Stack, useLocalSearchParams } from 'expo-router'
-import { useEffect, useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { View } from 'react-native'
-import {
-  deleteStorageQuota, getAdminUser, getAdminUserNetworks, getStorageOverview, getStorageQuotas, giveAccessWithEmail, setStorageQuota, setUserFeature,
-  setUserMembership, setUserQuotas, type AdminProfile, type AdminUser, type ProfileApp, type QuotaAccount, type UserFeature,
-} from '../../../lib/api-admin'
+import { getAdminUser, getAdminUserNetworks, giveAccessWithEmail, setUserMembership, type AdminProfile, type AdminUser } from '../../../lib/api-admin'
 import { locale, t } from '../../../lib/i18n'
 import { useSession } from '../../../lib/session'
-import { Avatar, Button, Card, Divider, Field, H1, Label, Msg, PlatformLogo, Row, Screen, Seg, Skeleton, Txt } from '../../../ui/kit'
+import { Avatar, Button, Card, Divider, Msg, Row, Screen, Skeleton, Txt } from '../../../ui/kit'
 import { showDialog } from '../../../ui/dialog'
 import { space } from '../../../ui/theme'
-import { PLATFORM_LABEL } from '../../../lib/api'
-import { effectiveQuota, gbInput, lastTotal, parseGb, storageTone, usedPercent } from '../../../core/storage.ts'
-import type { AdminStorageQuota } from '../../../core/types.ts'
 import {
-  ROLE_LABEL, STATUS_LABEL, STATUS_TONE, appName, badgesOf, choiceOf, draftKey, enabledOf, featureSource, kindLabel, memberActions,
-  overridesOf, personalDraft, quotaSource, quotaTone, roleOf, ruleChanges, statusOf, type Choice, type MemberAction,
+  ROLE_LABEL, STATUS_LABEL, STATUS_TONE, badgesOf, memberActions, overridesOf, profileTabSummary, roleOf, statusOf, type MemberAction,
 } from '../../../features/admin/logic'
-import {
-  Bar, Pill, StorageCurve, SwitchRow, confirmStorageQuota, day, dayTime, quotaSize, size, useAdminData, useStorageSeries, useToneColor,
-} from '../../../features/admin/ui'
+import { Pill, SwitchRow, TabBar, dayTime, quotaSize, size, useAdminData } from '../../../features/admin/ui'
 import { adminCall, adminError } from '../../../features/admin/stepup'
 import { UserNetworks } from '../../../features/admin/networks'
-import { isNetworkFeatureKey, sortAdminNetworks } from '../../../core/network-admin.ts'
+import { UserApps } from '../../../features/admin/UserApps'
+import { UserQuotas } from '../../../features/admin/UserQuotas'
+import { UserStorage, useUserStorage } from '../../../features/admin/UserStorage'
+import { sortAdminNetworks } from '../../../core/network-admin.ts'
+import { PROFILE_TABS, appsExceptionCount, networksOpenCount, personalRuleCount, type ProfileTab } from '../../../core/admin-profile.ts'
 
 const ACTION: Record<MemberAction, { label: string; message?: string; danger?: boolean; kind: 'primary' | 'secondary' | 'danger' }> = {
   give: { label: 'Donner l’accès', kind: 'primary' },
@@ -38,50 +32,91 @@ const ACTION: Record<MemberAction, { label: string; message?: string; danger?: b
   unadmin: { label: 'Retirer le rôle admin', message: 'Retirer le rôle admin de CM à {name} ?', danger: true, kind: 'danger' },
 }
 
+const TAB_LABEL: Record<ProfileTab, string> = { apps: 'Apps', reseaux: 'Réseaux', quotas: 'Quotas', stockage: 'Stockage' }
+const PANEL_LABEL: Record<ProfileTab, string> = {
+  apps: 'Apps et fonctionnalités', reseaux: 'Réseaux et natures', quotas: 'Quotas', stockage: 'Stockage des médias',
+}
+
 export default function AdminUserProfile() {
   const { id } = useLocalSearchParams<{ id: string }>()
   const uid = Number(id)
-  const { data: p, setData, err, setErr, reload, refresh, refreshing } = useAdminData(() => getAdminUser(uid), [uid])
+  const { data: p, setData, err, setErr, reload } = useAdminData(() => getAdminUser(uid), [uid])
   const name = p ? p.name || p.email : ''
-  // Réseaux de la personne ; null : API sans cette section, natures restées dans la carte de leur app.
-  const nets = useAdminData(() => getAdminUserNetworks(uid).then(sortAdminNetworks).catch(() => null), [uid])
-  const [quotaRev, setQuotaRev] = useState(0)
-  const apps = p && nets.data ? p.apps.map(a => ({ ...a, features: a.features.filter(f => !isNetworkFeatureKey(f.key)) })) : p?.apps ?? []
-  // Un réglage de réseau change aussi les natures et les règles personnelles montrées plus bas.
-  const reloadNets = async () => { await Promise.all([reload(), nets.reload()]); setQuotaRev(r => r + 1) }
+  const nets = useAdminData(() => getAdminUserNetworks(uid).then(sortAdminNetworks), [uid])
+  const [tab, setTab] = useState<ProfileTab>('apps')
+  const [refreshing, setRefreshing] = useState(false)
+  const storage = useUserStorage({ id: uid, email: p?.email ?? '' })
+  // Un réglage de réseau ou de nature change aussi la grille des quotas et l'utilisation des comptes.
+  const reloadNets = async () => { await Promise.all([reload(), nets.reload()]) }
+  const refreshAll = async () => {
+    setRefreshing(true)
+    try { await Promise.all([reload(), nets.reload(), storage.reload()]) } finally { setRefreshing(false) }
+  }
 
-  const pickFeature = async (f: UserFeature, enabled: boolean | null) => {
-    setErr('')
-    try {
-      await adminCall(() => setUserFeature(uid, f.key, enabled))
-      await reload()
-    } catch (e) { setErr(adminError(e)) }
+  const summaryOf = (k: ProfileTab) => {
+    if (!p) return null
+    const v = profileTabSummary(k, {
+      exceptions: appsExceptionCount(p.apps), networks: nets.data ? networksOpenCount(nets.data) : null,
+      rules: personalRuleCount(p.quota_rules), percent: storage.percent,
+    })
+    return v ? t(v.text, v.vars) : null
   }
 
   return (
-    <Screen onRefresh={() => { nets.reload(); return refresh() }} refreshing={refreshing}>
+    <Screen onRefresh={refreshAll} refreshing={refreshing}>
       <Stack.Screen options={{ title: name || t('Profil') }} />
       {err ? <><Msg kind="err">{err}</Msg>{!p ? <Button title={t('Réessayer')} icon="refresh" onPress={reload} /> : null}</> : null}
       {!p && !err ? <Skeleton h={140} n={3} /> : null}
       {p ? (
         <>
-          <Membership p={p} onChange={u => setData({ ...p, ...u, accounts: p.accounts })} onError={setErr} reread={reload} />
-          <View style={{ gap: 2 }}>
-            <Label>{t('Apps et fonctionnalités')}</Label>
-            <Txt size={12} muted>{t('« Par défaut » suit le réglage global ; la source du réglage s’affiche sous chaque ligne.')}</Txt>
-          </View>
-          {apps.map(a => <AppCard key={a.app} a={a} onPick={pickFeature} />)}
-          {nets.data?.length ? <UserNetworks userId={uid} networks={nets.data} onChanged={reloadNets} /> : null}
-          <Quotas key={quotaRev} p={p} onSaved={next => { setData(next); nets.reload() }} />
-          <UserStorage p={p} />
+          <ProfileHeader p={p} usage={usageText(p, storage)} onChange={u => setData({ ...p, ...u, accounts: p.accounts })} onError={setErr} reread={reload} />
+          <TabBar label={t('Sections du profil')} value={tab} onChange={setTab}
+            tabs={PROFILE_TABS.map(k => ({ key: k, label: t(TAB_LABEL[k]), summary: summaryOf(k) }))} />
+          <Panel tab="apps" current={tab}>
+            <UserApps userId={uid} apps={p.apps} onChanged={reload} />
+          </Panel>
+          <Panel tab="reseaux" current={tab}>
+            <NetworksState nets={nets} />
+            <UserNetworks userId={uid} apps={p.apps} networks={nets.data} onChanged={reloadNets} />
+          </Panel>
+          <Panel tab="quotas" current={tab}>
+            <NetworksState nets={nets} />
+            <UserQuotas p={p} networks={nets.data} onSaved={next => { setData(next); nets.reload() }} />
+          </Panel>
+          <Panel tab="stockage" current={tab}>
+            <UserStorage p={p} s={storage} />
+          </Panel>
         </>
       ) : null}
     </Screen>
   )
 }
 
-function Membership({ p, onChange, onError, reread }:
-  { p: AdminProfile; onChange: (u: AdminUser) => void; onError: (e: string) => void; reread: () => Promise<void> }) {
+/** « 3 comptes · 4,2 Go / 10 Go » : comptes connectés, puis stockage dès qu'il est chargé. */
+function usageText(p: AdminProfile, s: ReturnType<typeof useUserStorage>): string {
+  const n = p.accounts.length
+  const parts = [n === 1 ? t('1 compte') : t('{n} comptes', { n })]
+  if (s.used != null && s.eff) parts.push(t('{used} / {quota}', { used: size(s.used), quota: quotaSize(s.eff.bytes) }))
+  return parts.join(' · ')
+}
+
+/** Panneau d'onglet : caché sans être démonté, il garde ses brouillons. */
+function Panel({ tab, current, children }: { tab: ProfileTab; current: ProfileTab; children: ReactNode }) {
+  return (
+    <View role="tabpanel" accessibilityLabel={t(PANEL_LABEL[tab])} style={{ gap: space.md, display: tab === current ? 'flex' : 'none' }}>
+      {children}
+    </View>
+  )
+}
+
+/** Réseaux en cours de chargement ou en erreur : les onglets Apps et Stockage restent utilisables. */
+function NetworksState({ nets }: { nets: { data: unknown; err: string; reload: () => Promise<void> } }) {
+  if (nets.err) return <><Msg kind="err">{nets.err}</Msg><Button title={t('Réessayer')} icon="refresh" onPress={nets.reload} /></>
+  return nets.data ? null : <Skeleton h={80} />
+}
+
+function ProfileHeader({ p, usage, onChange, onError, reread }:
+  { p: AdminProfile; usage: string; onChange: (u: AdminUser) => void; onError: (e: string) => void; reread: () => Promise<void> }) {
   const { me } = useSession()
   const [mail, setMail] = useState(true)
   const acts = memberActions(p, me?.id)
@@ -108,231 +143,32 @@ function Membership({ p, onChange, onError, reread }:
   }
 
   return (
-    <Card>
-      <Row gap={space.md} style={{ alignItems: 'flex-start' }}>
-        <Avatar src={p.avatar_url} name={name} size={56} />
-        <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
-          <H1>{name}</H1>
-          <Txt size={12} muted selectable>
-            {[p.email, t('inscrit le {date}', { date: day(p.created_at, locale()) }),
-              p.last_login ? t('vu le {date}', { date: dayTime(p.last_login, locale()) }) : t('Jamais connecté')].join(' · ')}
+    <Card style={{ padding: space.md }}>
+      <Row gap={space.sm}>
+        <Avatar src={p.avatar_url} name={name} size={40} />
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Txt bold size={18} accessibilityRole="header" numberOfLines={1}>{name}</Txt>
+          <Txt size={12} muted selectable numberOfLines={2}>
+            {[p.email, p.last_login ? t('vu le {date}', { date: dayTime(p.last_login, locale()) }) : t('Jamais connecté')].join(' · ')}
           </Txt>
-          <Row wrap gap={4}>
-            {st ? <Pill tone={STATUS_TONE[st]}>{t(STATUS_LABEL[st])}</Pill> : <Pill>{t('Sans adhésion')}</Pill>}
-            <Pill tone="purple">{t(p.owner ? 'Propriétaire' : ROLE_LABEL[role])}</Pill>
-            {badgesOf(p).filter(b => b.label === 'Bêta' || b.label === 'Désactivé').map(b => <Pill key={b.label} tone={b.tone}>{t(b.label)}</Pill>)}
-            {n ? <Pill tone="info">{n > 1 ? t('{n} exceptions', { n }) : t('1 exception')}</Pill> : null}
-          </Row>
         </View>
+      </Row>
+      <Row wrap gap={4} style={{ alignItems: 'center' }}>
+        {st ? <Pill tone={STATUS_TONE[st]}>{t(STATUS_LABEL[st])}</Pill> : <Pill>{t('Sans adhésion')}</Pill>}
+        <Pill tone="purple">{t(p.owner ? 'Propriétaire' : ROLE_LABEL[role])}</Pill>
+        {badgesOf(p).filter(b => b.label === 'Bêta' || b.label === 'Désactivé').map(b => <Pill key={b.label} tone={b.tone}>{t(b.label)}</Pill>)}
+        {n ? <Pill tone="info">{n > 1 ? t('{n} exceptions', { n }) : t('1 exception')}</Pill> : null}
+        <Txt size={12} muted>{usage}</Txt>
       </Row>
       {acts.length ? (
         <>
           <Divider />
           {acts.includes('give') ? <SwitchRow label={t('Envoyer l’e-mail de bienvenue')} value={mail} onChange={setMail} /> : null}
-          {acts.map(a => <Button key={a} kind={ACTION[a].kind} title={t(ACTION[a].label)} onPress={() => act(a)} />)}
+          <Row wrap gap={space.sm}>
+            {acts.map(a => <Button key={a} kind={ACTION[a].kind} title={t(ACTION[a].label)} onPress={() => act(a)} style={{ flexGrow: 1 }} />)}
+          </Row>
         </>
       ) : p.owner ? <Msg>{t('Propriétaire de la plateforme : rien ne se change ici.')}</Msg> : null}
     </Card>
-  )
-}
-
-function Source({ f }: { f: UserFeature }) {
-  const s = featureSource(f)
-  return <Txt size={12} muted>{t(s.text, s.vars)}</Txt>
-}
-
-function AppCard({ a, onPick }: { a: ProfileApp; onPick: (f: UserFeature, enabled: boolean | null) => Promise<void> }) {
-  const open = a.access ? a.access.on : true
-  const access = a.access
-  return (
-    <Card>
-      <Txt bold size={16}>{appName(a.app)}</Txt>
-      {access ? (
-        <>
-          <Source f={access} />
-          <Seg label={t('Accès à {app}', { app: appName(a.app) })} value={access.on ? 'on' : 'off'}
-            onChange={v => { if ((v === 'on') !== access.on) onPick(access, v === 'on') }}
-            options={[['on', t('Activer')], ['off', t('Refuser')]]} />
-          {access.override != null
-            ? <Button small kind="ghost" title={t('Revenir au réglage par défaut')} onPress={() => onPick(access, null)} />
-            : null}
-        </>
-      ) : null}
-      {open ? a.features.map(f => (
-        <View key={f.key} style={{ gap: 6, paddingTop: space.sm }}>
-          <Row style={{ justifyContent: 'space-between' }}>
-            <Txt bold style={{ flex: 1 }}>{f.label}</Txt>
-            <Pill tone={f.on ? 'ok' : 'danger'}>{f.on ? t('Activée') : t('Désactivée')}</Pill>
-          </Row>
-          <Source f={f} />
-          <Seg<Choice> label={f.label} value={choiceOf(f)} onChange={c => { if (c !== choiceOf(f)) onPick(f, enabledOf(c)) }}
-            options={[['on', t('Activée')], ['default', t('Par défaut')], ['off', t('Désactivée')]]} />
-        </View>
-      )) : <Txt small muted>{t('App refusée : ses fonctionnalités sont masquées et refusées par l’API.')}</Txt>}
-    </Card>
-  )
-}
-
-function Quotas({ p, onSaved }: { p: AdminProfile; onSaved: (p: AdminProfile) => void }) {
-  const [before, setBefore] = useState(() => personalDraft(p.accounts))
-  const [draft, setDraft] = useState(before)
-  const [err, setErr] = useState('')
-  const [ok, setOk] = useState(false)
-  const changes = ruleChanges(before, draft)
-  const save = async () => {
-    setErr(''); setOk(false)
-    if (changes.invalid.length) { setErr(t('Un quota est un nombre entier, ou vide pour la règle globale.')); return }
-    try {
-      const next = await adminCall(() => setUserQuotas(p.id, changes.rules))
-      const d = personalDraft(next.accounts)
-      setBefore(d); setDraft(d); setOk(true)
-      onSaved(next)
-    } catch (e) { setErr(adminError(e)) }
-  }
-  return (
-    <>
-      <View style={{ gap: 2, paddingTop: space.sm }}>
-        <Label>{t('Comptes et quotas')}</Label>
-        <Txt size={12} muted>{t('Par compte connecté, sur 24 h glissantes. Champ vide = règle globale (vue Quotas).')}</Txt>
-      </View>
-      {!p.accounts.length ? <Txt small muted>{t('Aucun compte connecté.')}</Txt> : null}
-      {p.accounts.map(a => (
-        <AccountQuotas key={`${a.platform}${a.id}`} a={a} draft={draft} onChange={(k, v) => { setOk(false); setDraft({ ...draft, [k]: v }) }} />
-      ))}
-      {err ? <Msg kind="err">{err}</Msg> : null}
-      {ok ? <Msg kind="ok">{t('Quotas enregistrés.')}</Msg> : null}
-      {p.accounts.length ? (
-        <Button kind="primary" icon="check" title={t('Enregistrer les quotas')} onPress={save} disabled={!changes.rules.length && !changes.invalid.length} />
-      ) : null}
-    </>
-  )
-}
-
-function AccountQuotas({ a, draft, onChange }: { a: QuotaAccount; draft: Record<string, string>; onChange: (key: string, v: string) => void }) {
-  const color = useToneColor()
-  return (
-    <Card>
-      <Row>
-        <PlatformLogo platform={a.platform} size={16} />
-        <Txt bold numberOfLines={1} style={{ flex: 1 }}>{a.name}</Txt>
-        <Txt size={12} muted>{PLATFORM_LABEL[a.platform]}</Txt>
-      </Row>
-      {a.kinds.map(k => {
-        const key = draftKey(a.platform, k.kind)
-        return (
-          <View key={k.kind} style={{ gap: 6, paddingTop: space.sm }}>
-            <Row style={{ justifyContent: 'space-between' }}>
-              <Txt small bold>{t(kindLabel(k.kind))}</Txt>
-              <Txt small muted>
-                {k.limit == null ? t('{used} · sans limite', { used: k.used })
-                  : k.limit === 0 ? t('bloqué') : t('{used} / {limit} sur 24 h', { used: k.used, limit: k.limit })}
-              </Txt>
-            </Row>
-            <Bar value={k.limit ? k.used : k.limit === 0 ? 1 : 0} max={k.limit || 1} color={color(quotaTone(k))} />
-            <Row style={{ justifyContent: 'space-between', alignItems: 'flex-end' }}>
-              <Txt size={12} muted style={{ flex: 1 }}>{t(quotaSource(k))}</Txt>
-              <View style={{ width: 120 }}>
-                <Field label={t('Ma règle')} value={draft[key] ?? ''} placeholder={t('globale')} keyboardType="number-pad" inputMode="numeric"
-                  onChangeText={v => onChange(key, v)} />
-              </View>
-            </Row>
-          </View>
-        )
-      })}
-    </Card>
-  )
-}
-
-/** Stockage des médias de la personne (ses tiroirs, ceux de ses équipes compris) : espace occupé, quota effectif,
- *  exception au quota par défaut (poser, modifier, retirer) et courbe par jour. */
-function UserStorage({ p }: { p: AdminProfile }) {
-  const color = useToneColor()
-  const series = useStorageSeries(p.id)
-  const [def, setDef] = useState<number | null | undefined>(undefined)
-  const [exc, setExc] = useState<AdminStorageQuota | null | undefined>(undefined)
-  const [draft, setDraft] = useState('')
-  const [note, setNote] = useState('')
-  const [msg, setMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null)
-  const pick = (x: AdminStorageQuota | null) => { setExc(x); setDraft(gbInput(x?.quota_bytes)); setNote(x?.note ?? '') }
-  useEffect(() => {
-    let alive = true
-    // Pas de route pour une seule personne : la recherche par adresse rend son exception, s'il y en a une.
-    Promise.all([adminCall(getStorageOverview), adminCall(() => getStorageQuotas({ q: p.email }))])
-      .then(([o, page]) => {
-        if (!alive) return
-        setDef(o.default_quota_bytes)
-        const x = page.items.find(i => i.user_id === p.id) ?? null
-        setExc(x); setDraft(gbInput(x?.quota_bytes)); setNote(x?.note ?? '')
-      })
-      .catch(e => { if (alive) setMsg({ kind: 'err', text: adminError(e) }) })
-    return () => { alive = false }
-  }, [p.id, p.email])
-
-  const used = series.data ? lastTotal(series.data) : null
-  const eff = def === undefined || exc === undefined ? null : effectiveQuota(exc, def)
-  const percent = used != null && eff ? usedPercent(used, eff.bytes) : null
-  const bytes = parseGb(draft)
-  const changed = bytes !== undefined && (!exc || bytes !== exc.quota_bytes || note.trim() !== (exc.note ?? ''))
-
-  const save = async () => {
-    setMsg(null)
-    if (bytes === undefined) { setMsg({ kind: 'err', text: t('Saisissez un nombre de Go positif (100 000 au plus), ou laissez vide.') }); return }
-    try {
-      if (!await confirmStorageQuota(effectiveQuota(exc, def).bytes, bytes, p.id)) return
-      pick(await adminCall(() => setStorageQuota(p.id, bytes, note.trim() || null)))
-      setMsg({ kind: 'ok', text: t('Exception enregistrée.') })
-    } catch (e) { setMsg({ kind: 'err', text: adminError(e) }) }
-  }
-  const remove = () => showDialog(t('Retirer l’exception'), t('Retirer l’exception ? Le quota par défaut ({quota}) s’appliquera.', { quota: quotaSize(def) }), [
-    { text: t('Annuler'), style: 'cancel' },
-    { text: t('Retirer l’exception'), style: 'destructive', onPress: async () => {
-      setMsg(null)
-      try {
-        if (!await confirmStorageQuota(effectiveQuota(exc, def).bytes, def, p.id)) return
-        await adminCall(() => deleteStorageQuota(p.id))
-        pick(null); setMsg({ kind: 'ok', text: t('Exception retirée : le quota par défaut s’applique.') })
-      } catch (e) { setMsg({ kind: 'err', text: adminError(e) }) }
-    } },
-  ])
-
-  return (
-    <>
-      <View style={{ gap: 2, paddingTop: space.sm }}>
-        <Label>{t('Stockage des médias')}</Label>
-        <Txt size={12} muted>{t('Ses tiroirs, ceux des équipes dont la personne est propriétaire compris.')}</Txt>
-      </View>
-      <Card>
-        {!eff && !msg ? <Skeleton h={60} /> : null}
-        {eff ? (
-          <>
-            <Txt bold>
-              {used == null ? '—' : eff.bytes
-                ? t('{used} sur {ceiling} ({percent} %)', { used: size(used), ceiling: size(eff.bytes), percent: percent ?? 0 })
-                : t('{used} · sans limite', { used: size(used) })}
-            </Txt>
-            {used != null && eff.bytes ? <Bar value={used} max={eff.bytes} color={color(storageTone(percent))} /> : null}
-            <Txt size={12} muted>
-              {t('Quota effectif : {quota}', { quota: quotaSize(eff.bytes) })} · {eff.source === 'exception' ? t('exception') : t('quota par défaut')}
-            </Txt>
-            <Field label={exc ? t('Exception au quota (Go)') : t('Poser une exception (Go)')} value={draft} placeholder={t('sans limite')}
-              keyboardType="decimal-pad" inputMode="decimal" error={bytes === undefined ? t('Nombre de Go positif, ou vide.') : null}
-              hint={t('Vide ou 0 = sans limite. Sans exception, le quota par défaut s’applique ({quota}).', { quota: quotaSize(def) })}
-              onChangeText={v => { setMsg(null); setDraft(v) }} />
-            <Field label={t('Note (facultative)')} value={note} maxLength={300} onChangeText={v => { setMsg(null); setNote(v) }} />
-          </>
-        ) : null}
-        {msg ? <Msg kind={msg.kind}>{msg.text}</Msg> : null}
-        {eff ? (
-          <>
-            <Button kind="primary" icon="check" title={t('Enregistrer l’exception')} onPress={save} disabled={!changed} />
-            {exc ? <Button kind="danger" title={t('Retirer l’exception')} onPress={remove} /> : null}
-          </>
-        ) : null}
-      </Card>
-      <Card>
-        <Label>{t('Espace occupé par jour')}</Label>
-        <StorageCurve {...series} title={t('Espace occupé par jour : {name}', { name: p.name || p.email })} />
-      </Card>
-    </>
   )
 }
