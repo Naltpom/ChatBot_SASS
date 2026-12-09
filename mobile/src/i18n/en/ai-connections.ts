@@ -7,6 +7,7 @@ const EN: Record<string, string> = {
   'Chatbot': 'Chatbot',
   'Relier un assistant IA': 'Connect an AI assistant',
   'Ajouter à Claude': 'Add to Claude',
+  'Ce que l’assistant peut faire': 'What the assistant can do',
   'Ouvre claude.ai avec le connecteur déjà rempli : il reste à confirmer.':
     'Opens claude.ai with the connector already filled in: you just need to confirm.',
   'Dans claude.ai ou un autre assistant compatible MCP, ajoutez un connecteur personnalisé avec cette adresse. Chapote vous demande ensuite quelles apps lui confier, en lecture ou en écriture.':

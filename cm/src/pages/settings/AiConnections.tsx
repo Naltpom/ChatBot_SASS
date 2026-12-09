@@ -1,9 +1,9 @@
-// Réglages → IA & MCP, onglet MCP (docs/CM_MCP_UTILISATEUR.md) : lien « Ajouter à Claude », adresse du connecteur MCP
-// et commande Claude Code à copier, installation dans les autres assistants, assistants connectés à révoquer, journal de
-// leurs appels. L'onglet n'est proposé que si l'API le permet (ai-settings-logic.ts) ; « MCP disponible » éteint, les
-// connexions restent révocables.
+// Réglages → IA & MCP, onglet MCP (docs/CM_MCP_UTILISATEUR.md) : lien vers la page publique du connecteur, lien
+// « Ajouter à Claude », adresse du connecteur MCP et commande Claude Code à copier, installation dans les autres
+// assistants, assistants connectés à révoquer, journal de leurs appels. L'onglet n'est proposé que si l'API le permet
+// (ai-settings-logic.ts) ; « MCP disponible » éteint, les connexions restent révocables.
 import { useEffect, useState } from 'react'
-import { Navigate } from 'react-router-dom'
+import { Link, Navigate } from 'react-router-dom'
 import { getAiConnections, getAiJournal, revokeAiConnection, revokeAllAiConnections } from '../../api/ai-connections'
 import { ApiError } from '../../api'
 import { confirmDialog } from '../../components/confirm'
@@ -12,6 +12,7 @@ import {
   OTHER_ASSISTANTS, aiConnectionsView, appendJournal, claudeConnectorLink, connectionAppLines, connectionName,
   cursorInstallLink, durationText, hostLabel, journalStatus, vscodeInstallLink, type AiConnection, type AiConnections, type AiJournalEntry,
 } from '../../core/mcp-access.ts'
+import { MCP_CONNECTOR_PAGE } from '../../core/mcp-tools.ts'
 import { fmtAgo, fmtDayTime } from '../../format'
 import { locale, t } from '../../i18n'
 import { connectorTexts, JOURNAL_PAGE, journalError, withoutConnection } from './ai-connections-logic'
@@ -190,6 +191,7 @@ export default function AiConnectionsSettings() {
   return (
     <>
       <p className="muted" style={{ margin: 0 }}>{t('Les assistants IA (Claude…) que vous avez autorisés à utiliser Chapote CM pour vous.')}</p>
+      <Link to={MCP_CONNECTOR_PAGE} className="small sec-start">{t('Ce que l’assistant peut faire')} →</Link>
       {note && <Msg kind={note.kind}>{note.text}</Msg>}
       {loadErr && <Msg kind="err">{loadErr}</Msg>}
       {view === 'paused' && <Msg kind="info">{t('MCP temporairement coupé pour tous : vos assistants ne peuvent rien faire pour l’instant. Vos connexions sont gardées.')}</Msg>}
