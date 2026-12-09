@@ -1,19 +1,18 @@
-// Réglages → Connexions IA (docs/CM_MCP_UTILISATEUR.md) : assistants IA reliés au MCP de cm. Selon l'état de la
-// personne (aiConnectionsView) :
+// Réglages → IA & MCP, onglet MCP (app/settings/ai.tsx, docs/CM_MCP_UTILISATEUR.md) : assistants IA reliés au MCP de
+// cm. Selon l'état de la personne (aiConnectionsView) :
 // - ready : adresse du connecteur et commande Claude Code à copier, autres assistants ;
 // - paused : bandeau « MCP temporairement coupé pour tous », connexions gardées ;
 // - user_off : « MCP disponible » éteint pour la personne, connexions encore révocables ;
-// - hidden (404 de l'API, ou ni MCP ni connexion) : retour aux Réglages.
+// - hidden (404 de l'API, ou ni MCP ni connexion) : `onHidden`, l'écran retire l'onglet.
 // Puis les connexions (révoquer une ou toutes, avec confirmation) et le journal des appels, page par page.
-import { useRouter } from 'expo-router'
 import { useCallback, useEffect, useState } from 'react'
 import { RefreshControl, View } from 'react-native'
 import { aiConnectionsView, appendJournal, connectionName, type AiConnection, type AiConnections, type AiJournalEntry } from '../../core/mcp-access.ts'
 import { getAiConnections, getAiJournal, revokeAiConnection, revokeAllAiConnections } from '../../lib/api-ai-connections'
 import { API_URL, ApiError } from '../../lib/http'
 import { t } from '../../lib/i18n'
-import { ConnectionsCard, ConnectorCard, JournalRow, OtherAssistantsCard } from '../../features/ai-connections/parts'
-import { revokedText } from '../../features/ai-connections/logic'
+import { ConnectionsCard, ConnectorCard, JournalRow, OtherAssistantsCard } from './parts'
+import { revokedText } from './logic'
 import { Button, Label, Msg, SCREEN_MAX_WIDTH, Skeleton, Txt } from '../../ui/kit'
 import { CellDivider, List } from '../../ui/list'
 import { space, useTheme } from '../../ui/theme'
@@ -22,8 +21,7 @@ import { showDialog } from '../../ui/dialog'
 type Journal = { items: AiJournalEntry[]; next: string | null }
 const errorText = (e: unknown) => (e as Error)?.message || t('Erreur')
 
-export default function AiConnectionsSettings() {
-  const router = useRouter()
+export function McpPanel({ onHidden }: { onHidden: () => void }) {
   const { c } = useTheme()
   // undefined : pas encore lu ; null : rubrique absente (404).
   const [data, setData] = useState<AiConnections | null | undefined>(undefined)
@@ -40,11 +38,7 @@ export default function AiConnectionsSettings() {
   useEffect(() => { load() }, [load])
 
   const view = data === undefined ? null : aiConnectionsView(data)
-  useEffect(() => {
-    if (view !== 'hidden') return
-    if (router.canGoBack()) router.back()
-    else router.replace('/settings')
-  }, [view]) // eslint-disable-line react-hooks/exhaustive-deps -- router omis : quitté seulement quand la rubrique devient absente
+  useEffect(() => { if (view === 'hidden') onHidden() }, [view, onHidden])
 
   const showMore = () => {
     const next = journal?.next

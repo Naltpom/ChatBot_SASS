@@ -1,6 +1,7 @@
-// Traductions anglaises (clé = texte français exact passé à t()) : Réglages → Connexions IA.
+// Traductions anglaises (clé = texte français exact passé à t()) : Réglages → IA & MCP, onglet MCP.
 const EN: Record<string, string> = {
-  'Connexions IA': 'AI connections',
+  'IA & MCP': 'AI & MCP',
+  'Chatbot': 'Chatbot',
   'Les assistants IA (Claude…) que vous avez autorisés à utiliser Chapote CM pour vous.': 'The AI assistants (Claude…) you allowed to use Chapote CM on your behalf.',
   // Sommaire et bandeaux
   'Aucune connexion': 'No connections',

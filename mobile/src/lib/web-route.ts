@@ -6,21 +6,24 @@
 //   /reglages/notifications?compte=<clé>           → /settings/notifications?account=<clé>
 //   /commentaires?vue=keyword                      → /keyword ; autre vue ou sans vue → /comments
 //   /reglages/securite#appareils                   → /settings/security?bloc=appareils
+//   /reglages/ia?onglet=chatbot                    → /settings/ai?onglet=chatbot ; /reglages/assistant-ia et
+//   /reglages/connexions-ia (liens déjà envoyés, redirigés aussi par le site) → onglet Chatbot ou MCP
 //   /clip-maker?onglet=projets                     → /clip?onglet=projets ; /clip-maker/<id> → /clip/<id>
 //   de même pour /admin/proto-cut[/<id>] (lien des notifications de Proto Cut, favoris)
 //   /podcasts → /accounts ; /podcasts/<id> → /account-sheet/podcast:<id> (fiche de l'émission) ; /stats/podcasts → /stats
 //   /chain/<id>                                    → /chain/<id> (journal de l'automatisation)
 
 import { ACCOUNT_KEY_RE } from '../core/platforms.ts'
+import { AI_SETTINGS_TABS } from '../core/ai-settings.ts'
 
 const ROUTES: [RegExp, string][] = [
   [/^\/(planning)?\/?$/, '/'], [/^\/stats\/?$/, '/stats'], [/^\/bibliotheque\/?$/, '/library'],
   [/^\/nouvelle\/?$/, '/new'], [/^\/a-valider\/?$/, '/drafts'], [/^\/(comptes|accounts)\/?$/, '/accounts'],
   [/^\/(partage|personnes|equipe|people)\/?$/, '/people'], [/^\/commentaires\/?$/, '/comments'], [/^\/videos\/?$/, '/videos'],
-  [/^\/reglages\/assistant-ia\/?$/, '/assistant-settings'], [/^\/reglages\/compte\/?$/, '/account'], [/^\/reglages\/?$/, '/settings'],
+  [/^\/reglages\/assistant-ia\/?$/, '/settings/ai?onglet=chatbot'], [/^\/reglages\/compte\/?$/, '/account'], [/^\/reglages\/?$/, '/settings'],
   [/^\/reglages\/preferences\/?$/, '/settings/preferences'], [/^\/reglages\/notifications\/?$/, '/settings/notifications'],
   [/^\/reglages\/securite\/?$/, '/settings/security'], [/^\/reglages\/aide\/?$/, '/settings/help'], [/^\/reglages\/stockage\/?$/, '/storage'],
-  [/^\/reglages\/connexions-ia\/?$/, '/settings/ai-connections'],
+  [/^\/reglages\/connexions-ia\/?$/, '/settings/ai?onglet=mcp'], [/^\/reglages\/ia\/?$/, '/settings/ai'],
   [/^\/quoi-de-neuf\/?$/, '/whats-new'], [/^\/(clip-maker|admin\/proto-cut)\/?$/, '/clip'],
   [/^\/podcasts\/?$/, '/accounts'], [/^\/stats\/podcasts\/?$/, '/stats'], [/^\/chain\/?$/, '/chain'],
 ]
@@ -82,6 +85,7 @@ export function appPathFor(path: string): string | null {
   if (base === '/comments' && query.vue === 'keyword') return '/keyword'
   if (base === '/settings/security' && hash === 'appareils') return '/settings/security?bloc=appareils'
   if (base === '/clip') return CLIP_TABS.has(query.onglet) ? `/clip?onglet=${query.onglet}` : '/clip'
+  if (base === '/settings/ai') return (AI_SETTINGS_TABS as readonly string[]).includes(query.onglet) ? `/settings/ai?onglet=${query.onglet}` : base
   const names = PARAMS[base]
   if (!names) return base
   const kept = Object.entries(names)

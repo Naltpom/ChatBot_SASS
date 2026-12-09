@@ -10,6 +10,7 @@ import './styles.css'
 import { applyAppearance, getAppearance, syncAppearance } from './palette'
 import { t } from './i18n'
 import { SECTIONS } from './pages/settings/sections'
+import { aiSettingsWebPath } from './core/ai-settings.ts'
 import { isNewAccount } from './onboarding'
 import { JOURNEY_PATHS, journeyOfPath, type Journey } from './parcours'
 import { clipMakerPath, podcastShowPath } from './nav'
@@ -87,8 +88,7 @@ const Preferences = lazyPage(() => import('./pages/settings/Preferences'))
 const NotificationSettings = lazyPage(() => import('./pages/settings/Notifications'))
 const Security = lazyPage(() => import('./pages/settings/Security'))
 const StorageSettings = lazyPage(() => import('./pages/settings/Storage'))
-const AssistantSettings = lazyPage(() => import('./pages/AssistantSettings'))
-const AiConnectionsSettings = lazyPage(() => import('./pages/settings/AiConnections'))
+const AiSettings = lazyPage(() => import('./pages/settings/AiSettings'))
 const Help = lazyPage(() => import('./pages/settings/Help'))
 const AppsSettings = lazyPage(() => import('./pages/settings/AppsSettingsPage'))
 const AppsPortal = lazyPage(() => import('./pages/AppsPortalPage'))
@@ -416,8 +416,9 @@ function Pages({ me, ready }: { me: boolean; ready: boolean }) {
           <Route path="notifications" element={<NotificationSettings />} />
           <Route path="securite" element={<Security />} />
           <Route path="stockage" element={<StorageSettings />} />
-          <Route path="assistant-ia" element={<AssistantSettings />} />
-          <Route path="connexions-ia" element={<AiConnectionsSettings />} />
+          <Route path="ia" element={<AiSettings />} />
+          <Route path="assistant-ia" element={<Navigate to={aiSettingsWebPath('chatbot')} replace />} />
+          <Route path="connexions-ia" element={<Navigate to={aiSettingsWebPath('mcp')} replace />} />
           <Route path="aide" element={<Help />} />
           <Route path="*" element={<Navigate to="/reglages" replace />} />
         </Route>

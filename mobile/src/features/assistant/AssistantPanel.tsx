@@ -1,15 +1,16 @@
-// Réglages → Assistant IA (comme cm/src/pages/AssistantSettings.tsx, docs/CM_MCP.md §3 et §7) : accord IA
-// facultatif, ce que l'assistant peut lire, permissions de chaque compte (modifiables par son possesseur,
-// en lecture seule pour les invités), effacement des conversations. Retirer l'accord : un geste, effet immédiat.
+// Réglages → IA & MCP, onglet Chatbot (app/settings/ai.tsx ; comme cm/src/pages/AssistantSettings.tsx, docs/CM_MCP.md
+// §3 et §7) : accord IA facultatif, ce que l'assistant peut lire, permissions de chaque compte (modifiables par son
+// possesseur, en lecture seule pour les invités), effacement des conversations. Retirer l'accord : un geste, effet
+// immédiat.
 import { useEffect, useState } from 'react'
 import { Text, View } from 'react-native'
-import { eraseAiConversations, getAiStatus, PLATFORM_LABEL, putAiConsent, putAiPermissions, type AiAccount, type AiKind, type AiStatus } from '../lib/api'
-import { openLink } from '../features/planning/media'
-import { Check } from '../features/planning/ui'
-import { Button, Card, Label, Loading, Msg, Screen, Txt } from '../ui/kit'
-import { space, useTheme } from '../ui/theme'
-import { showDialog } from '../ui/dialog'
-import { t } from '../lib/i18n'
+import { eraseAiConversations, getAiStatus, PLATFORM_LABEL, putAiConsent, putAiPermissions, type AiAccount, type AiKind, type AiStatus } from '../../lib/api'
+import { openLink } from '../planning/media'
+import { Check } from '../planning/ui'
+import { Button, Card, Label, Loading, Msg, Screen, Txt } from '../../ui/kit'
+import { space, useTheme } from '../../ui/theme'
+import { showDialog } from '../../ui/dialog'
+import { t } from '../../lib/i18n'
 
 const KINDS: { id: AiKind; label: string; hint: string }[] = [
   { id: 'stats', label: 'Statistiques', hint: 'Vues, j’aime, partages, enregistrements, abonnés.' },
@@ -18,7 +19,7 @@ const KINDS: { id: AiKind; label: string; hint: string }[] = [
 ]
 const POLICY = 'https://cm.chapote.fr/politique-ia'
 
-export default function AssistantSettings() {
+export function AssistantPanel() {
   const { c } = useTheme()
   const [st, setSt] = useState<AiStatus | null>(null)
   const [off, setOff] = useState(false)

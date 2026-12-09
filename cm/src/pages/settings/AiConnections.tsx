@@ -1,7 +1,7 @@
-// Réglages → Connexions IA (docs/CM_MCP_UTILISATEUR.md) : lien « Ajouter à Claude », adresse du connecteur MCP et
-// commande Claude Code à copier, installation dans les autres assistants, assistants connectés à révoquer, journal de
-// leurs appels. La rubrique n'est ouverte
-// que si l'API la propose (Settings.tsx, sectionGate) ; « MCP disponible » éteint, les connexions restent révocables.
+// Réglages → IA & MCP, onglet MCP (docs/CM_MCP_UTILISATEUR.md) : lien « Ajouter à Claude », adresse du connecteur MCP
+// et commande Claude Code à copier, installation dans les autres assistants, assistants connectés à révoquer, journal de
+// leurs appels. L'onglet n'est proposé que si l'API le permet (ai-settings-logic.ts) ; « MCP disponible » éteint, les
+// connexions restent révocables.
 import { useEffect, useState } from 'react'
 import { Navigate } from 'react-router-dom'
 import { getAiConnections, getAiJournal, revokeAiConnection, revokeAllAiConnections } from '../../api/ai-connections'
@@ -15,7 +15,6 @@ import {
 import { fmtAgo, fmtDayTime } from '../../format'
 import { locale, t } from '../../i18n'
 import { connectorTexts, JOURNAL_PAGE, journalError, withoutConnection } from './ai-connections-logic'
-import { SetHead } from './shared'
 
 type Note = { kind: 'ok' | 'err'; text: string } | null
 const COPIED_MS = 1500
@@ -190,7 +189,7 @@ export default function AiConnectionsSettings() {
   if (missing) return <Navigate to="/reglages" replace />
   return (
     <>
-      <SetHead title={t('Connexions IA')}>{t('Les assistants IA (Claude…) que vous avez autorisés à utiliser Chapote CM pour vous.')}</SetHead>
+      <p className="muted" style={{ margin: 0 }}>{t('Les assistants IA (Claude…) que vous avez autorisés à utiliser Chapote CM pour vous.')}</p>
       {note && <Msg kind={note.kind}>{note.text}</Msg>}
       {loadErr && <Msg kind="err">{loadErr}</Msg>}
       {view === 'paused' && <Msg kind="info">{t('MCP temporairement coupé pour tous : vos assistants ne peuvent rien faire pour l’instant. Vos connexions sont gardées.')}</Msg>}
