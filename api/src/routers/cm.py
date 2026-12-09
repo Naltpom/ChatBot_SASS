@@ -67,6 +67,7 @@ from src.models.cm import (
     T_INBOX,
     T_FINAL,
     T_MANUAL,
+    T_PAUSED,
     T_PUBLISHED,
     T_PUBLISHING,
     T_ROUTINE_CLAIMED,
@@ -112,7 +113,10 @@ from src.services import cm_post_preview
 from src.services import cm_post_ready
 from src.services.cm_post_receive import MAX_RECEIVING, RECEIVING_BUSY, receiving_count
 from src.services import cm_posts
+from src.services import cm_features
+from src.services import cm_platform_access
 from src.services import cm_quotas
+from src.services import twitch_service as tw
 from src.services.cm_post_files import _check_carousel, _check_file, _final_path, _reject
 from src.services.cm_posts import (
     CAROUSEL_MIN,
@@ -372,7 +376,11 @@ async def config(db: AsyncSession = Depends(get_db), user: User = Depends(get_cm
                      # GET /videos/snapshots ; docs/CM_ROUTINES.md §12).
                      "predictions": True,
                      "ig_trials_unlimited": app_states["ig_trials_unlimited"]["on"],
-                     "clip_relay": app_states["app_clip"]["on"] and app_states["clip_relay"]["on"]},
+                     "clip_relay": app_states["app_clip"]["on"] and app_states["clip_relay"]["on"],
+                     # platform_<réseau> : réseau ouvert pour cette personne (services/cm_platform_access.py) ; fermé,
+                     # pas de connexion ni de nouvelle publication, ses comptes restent visibles.
+                     **{key: app_states[key]["on"] for key in cm_features.PLATFORM_FEATURES.values()}},
+        "platform_access": cm_platform_access.access_from_states(app_states),
         # Apps du lanceur (services/cm_features.py, clés app_*). chain exige aussi d'être admin de CM : c'est une app
         # d'admins de CM, la fonctionnalité donnée à quelqu'un d'autre n'ouvre rien.
         "apps": {"content": app_states["app_content"]["on"],
@@ -536,6 +544,33 @@ async def _annotate_accounts(db: AsyncSession, user: User, accounts, out: list) 
                   "can_reconnect": t is not None and _can_reconnect(t, p, a, user)})
 
 
+async def _annotate_can_post(db: AsyncSession, user: User, accounts, out: list) -> None:
+    cache: dict = {}
+    for (p, a), v in zip(accounts, out):
+        ok = await cm_platform_access.allowed(db, user, p, cache) \
+            and await cm_platform_access.owner_allowed(db, a.owner_user_id, p, cache)
+        v.update({"can_post": ok, "blocked_reason": None if ok else cm_platform_access.PLATFORM_OFF})
+
+
+async def _twitch_rows(db: AsyncSession, user: User) -> list[dict]:
+    """Mes chaînes Twitch, aux clés des autres comptes : jamais de publication."""
+    can_connect = await cm_platform_access.allowed(db, user, cm_features.TWITCH)
+    owner = user.name or user.email
+    out = []
+    for acc in await tw.list_accounts(db, user.id):
+        a = tw.account_out(acc)
+        out.append({"platform": cm_features.TWITCH, "id": a["id"], "name": a["display_name"],
+                    "slug": f"twitch:{a['login']}", "avatar_url": a["profile_image_url"],
+                    "needs_reconnect": bool(acc.needs_reconnect),
+                    "status": "expired" if acc.needs_reconnect else "connected", "disconnected_at": None,
+                    "can_publish": False, "stats_available": False, "connected_at": cm.iso(acc.created_at),
+                    "mode": "api", "username": a["login"], "broadcaster_type": a["broadcaster_type"], "stats": None,
+                    "org_id": None, "owner": owner, "mine": True, "groups": [], "role": "admin", "can_manage": True,
+                    "can_reconnect": can_connect, "can_post": False,
+                    "blocked_reason": cm_platform_access.NO_PUBLISHING})
+    return out
+
+
 def _can_reconnect(tenant, platform: str, acc, user) -> bool:
     adapter = platforms.find(platform)
     if adapter is not None and not adapter.oauth_state_scope:
@@ -556,9 +591,15 @@ async def list_accounts(org_id: Optional[int] = Query(None), days: int = Query(7
                         group_id: Optional[int] = Query(None), q: Optional[str] = Query(None, max_length=100),
                         sort: Optional[Literal["name", "followers", "views", "connected", "platform"]] = None,
                         order: Literal["asc", "desc"] = "asc", disconnected: bool = Query(False),
+                        twitch: bool = Query(False),
                         db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
     """Comptes du périmètre. `q` : nom ou pseudo ; `sort` : nom, abonnés, vues, date de connexion.
-    `disconnected=1` (clients à jour) : aussi les comptes déconnectés gardés (`status: "disconnected"`), à la fin."""
+    `disconnected=1` (clients à jour) : aussi les comptes déconnectés gardés (`status: "disconnected"`), à la fin.
+    `can_post` : réseau ouvert pour la personne qui demande et pour le propriétaire du compte, sinon `blocked_reason:
+    "platform_off"` (le compte reste listé, ses statistiques lisibles ; `can_publish` dit l'état de la connexion).
+    `twitch=1` (mon tiroir, sans groupe ni `?account=`) : aussi mes chaînes Twitch (`platform: "twitch"`, `can_post`
+    faux, `blocked_reason: "no_publishing"`), qui n'entrent ni dans le planning, ni dans les groupes, ni dans les
+    cibles."""
     tenant = await _tenant(db, user, org_id)
     accounts = await _scoped(db, tenant, group_id)
     await _fill_tiktok_usernames(db, accounts)
@@ -572,6 +613,10 @@ async def list_accounts(org_id: Optional[int] = Query(None), days: int = Query(7
         accounts = accounts + gone
         out += [cm.account_view(p, a) for p, a in gone]
     await _annotate_accounts(db, user, accounts, out)
+    await _annotate_can_post(db, user, accounts, out)
+    if twitch and group_id is None and _ACCOUNT_SCOPE.get() is None and tenant.org_id is None \
+            and tenant.owner_user_id == user.id:
+        out += await _twitch_rows(db, user)
     needle = (q or "").strip().lower().lstrip("@")
     if needle:
         out = [v for v in out if needle in " ".join(str(v.get(f) or "") for f in ("name", "handle", "username")).lower()]
@@ -2176,10 +2221,16 @@ async def instagram_deauthorize(signed_request: str = Form(...), db: AsyncSessio
 
 @router.post("/instagram/data-deletion")
 async def instagram_data_deletion(signed_request: str = Form(...), db: AsyncSession = Depends(get_db)):
-    """Rappel Meta : demande de suppression des données. Jetons, nom et photo effacés tout de suite ;
-    vidéos, commentaires et chiffres supprimés par le nettoyage planifié (comptes déconnectés), qui
-    passe alors la demande à « terminée ». Meta affiche à l'utilisateur l'URL de suivi renvoyée."""
-    n = await _revoke_ig_user(db, _meta_user_id(signed_request, "suppression des données"), erase_profile=True)
+    """Rappel Meta : demande de suppression des données. Jetons, nom, photo, vidéos, commentaires et chiffres
+    effacés tout de suite, y compris pour un compte déjà déconnecté ; le ménage horaire passe la demande à
+    « terminée ». Meta affiche à l'utilisateur l'URL de suivi renvoyée."""
+    meta_id = _meta_user_id(signed_request, "suppression des données")
+    n = await _revoke_ig_user(db, meta_id, erase_profile=True)
+    rows = (await db.execute(select(InstagramAccount).where(
+        (InstagramAccount.ig_app_user_id == meta_id) | (InstagramAccount.ig_user_id == meta_id)))).scalars().all()
+    for acc in rows:
+        _IG.erase_profile(acc)
+    await cm_account_data.erase_collected(db, _IG.name, [acc.id for acc in rows])
     code = secrets.token_hex(8)
     db.add(IgDeletionRequest(code=code, accounts=n))
     await db.commit()
@@ -2215,8 +2266,8 @@ async def instagram_data_deletion_status(code: str, db: AsyncSession = Depends(g
                   f"compte Instagram ont été supprimés le {req.completed_at:%d/%m/%Y à %H:%M} (UTC).")
     else:
         status_txt = "en cours"
-        detail = ("Les jetons d'accès ont été supprimés et le compte a été déconnecté. Les vidéos, commentaires "
-                  "et statistiques sont supprimés automatiquement dans les minutes qui suivent.")
+        detail = ("Les jetons d'accès, le profil, les vidéos, les commentaires et les statistiques ont été supprimés "
+                  "et le compte a été déconnecté. La demande est close automatiquement dans l'heure.")
     page = _DELETION_PAGE.format(code=code, status=status_txt, detail=detail, created=f"{req.created_at:%d/%m/%Y à %H:%M}",
                                  privacy=f"{settings.CM_URL.rstrip('/')}/privacy")
     return HTMLResponse(page, headers={"Cache-Control": "no-store"})
@@ -2296,7 +2347,7 @@ def _target_out(t: CmTarget, names: dict) -> dict:
         "id": t.id, "post_id": t.post_id, "platform": t.platform, "account_id": t.account_id,
         "account_name": names.get((t.platform, t.account_id)),
         "scheduled_at": cm.iso(t.scheduled_at), "options": {k: v for k, v in (t.options or {}).items()},
-        "status": t.status, "external_id": t.external_id, "url": t.url,
+        "status": cm_clients.status_out(t.status), "external_id": t.external_id, "url": t.url,
         "fail_reason": t.fail_reason, "error_message": t.error_message, "notice": t.notice,
         "published_at": cm.iso(t.published_at), "updated_at": cm.iso(t.updated_at),
         "can_edit": t.status in T_EDITABLE, "can_retry": t.status == T_FAILED, "can_cancel": t.status in CANCELLABLE,
@@ -3396,14 +3447,15 @@ class TargetPatch(BaseModel):
 @router.patch("/targets/{target_id}")
 async def update_target(target_id: int, body: TargetPatch, db: AsyncSession = Depends(get_db),
                         user: User = Depends(get_cm_user), background: BackgroundTasks = None):
-    """Heure et/ou textes d'une cible pas encore partie (DRAFT, SCHEDULED). `options` partielles, fusionnées avec
-    les options de la cible puis revérifiées (mêmes règles que POST /posts) ; une clé à null revient au texte
-    commun du post ; les hashtags ne sont ajoutés que s'ils manquent."""
+    """Heure et/ou textes d'une cible pas encore partie (DRAFT, SCHEDULED, PAUSED : elle reste en pause). `options`
+    partielles, fusionnées avec les options de la cible puis revérifiées (mêmes règles que POST /posts) ; une clé à
+    null revient au texte commun du post ; les hashtags ne sont ajoutés que s'ils manquent."""
     t, post, tenant = await _get_target(db, user, target_id)
     cm_access.require(tenant, "edit")
     cm_access.require_account(tenant, t.platform, t.account_id, "edit")
-    if t.status not in (T_DRAFT, T_SCHEDULED):
+    if t.status not in (T_DRAFT, T_SCHEDULED, T_PAUSED):
         raise HTTPException(status.HTTP_409_CONFLICT, "Cette publication est déjà partie : elle ne peut plus être modifiée.")
+    await cm_platform_access.require(db, user, t.platform)
     acc = await cm.get_account(db, tenant, t.platform, t.account_id)
     if body.options is not None:
         merged = {**(t.options or {}), **body.options}
@@ -3433,6 +3485,7 @@ async def publish_now(target_id: int, db: AsyncSession = Depends(get_db), user: 
     cm_access.require_account(tenant, t.platform, t.account_id, "edit")
     if t.status != T_SCHEDULED:
         raise HTTPException(status.HTTP_409_CONFLICT, "Cette publication n'est pas en attente.")
+    await cm_platform_access.require(db, user, t.platform)
     cm_posts.refuse_removed_media(post)
     t.scheduled_at = utcnow()
     await db.commit()
@@ -3507,6 +3560,7 @@ class RetryIn(BaseModel):
 async def retry_target(target_id: int, body: RetryIn = RetryIn(), db: AsyncSession = Depends(get_db),
                        user: User = Depends(get_cm_user)):
     t, post, tenant = await _get_target(db, user, target_id)
+    await cm_platform_access.require(db, user, t.platform)
     await cm_posts.retry_target(db, tenant, t, post, body.scheduled_at)
     _, names = await _tenant_index(db, tenant)
     return _target_out(t, names)

@@ -17,6 +17,7 @@ import type { CommentAgent, RefKind } from './core/references.ts'
 import { launcherPrefs, type AppsConfig, type AppsPrefs } from './core/apps.ts'
 import { profileAppsPath, twitchAccountsPath, twitchOAuthPath } from './core/api-paths.ts'
 import type { TwitchAccounts, TwitchExchange } from './core/twitch.ts'
+import { publishableAccounts, type NetworkFeatures, type PostRight } from './core/networks.ts'
 import { APPLE_LOGIN_PATH, appleLoginBody, ssoExtras, type PublicConfig, type SignupGuard, type SsoExtras } from './core/sso.ts'
 import type { AccountDeleted } from './core/account-deletion.ts'
 import { trialStatsPath, type TrialComparison } from './core/trial-compare.ts'
@@ -45,7 +46,7 @@ export interface Stats {
   /** « export » : chiffres d'un export TikTok Studio, affichés tant que l'API ne les donne pas. */
   source?: 'api' | 'export'
 }
-export interface Account {
+export interface Account extends PostRight {
   platform: Platform; id: number; name: string | null; avatar_url: string | null
   needs_reconnect: boolean; can_publish: boolean; stats_available: boolean; connected_at: string | null
   mode: 'api' | 'routine'; can_direct?: boolean; can_draft?: boolean; handle?: string | null; username?: string; public_domain_only?: boolean
@@ -79,7 +80,7 @@ export interface Overview {
   series: SeriesPoint[]; accounts: Account[]; top_videos: Video[]
 }
 export type TargetStatus = 'DRAFT' | 'SCHEDULED' | 'DISPATCHING' | 'PUBLISHING' | 'AWAITING_ROUTINE' | 'ROUTINE_CLAIMED'
-  | 'PUBLISHED' | 'INBOX' | 'FAILED' | 'CANCELLED' | 'MANUAL'
+  | 'PUBLISHED' | 'INBOX' | 'FAILED' | 'CANCELLED' | 'MANUAL' | 'PAUSED'
 export interface Target {
   id: number; post_id: number; platform: Platform; account_id: number; account_name: string | null
   scheduled_at: string; options: Record<string, unknown>; status: TargetStatus; external_id: string | null
@@ -220,7 +221,7 @@ export interface Config {
   stats_metrics?: Partial<Record<Platform, Metric[]>>
   /** Fonctions ouvertes à la personne connectée ; `flags` : étiquettes des commentaires (docs/CM_FLAGS.md). Absent :
    *  fermé. */
-  features?: {
+  features?: NetworkFeatures & {
     flags?: boolean
     /** Références des publications ({url_music}… dans les mots-clés : GET /references, PATCH /posts references). */
     references?: boolean
@@ -470,7 +471,7 @@ export const patchAppsPrefs = (patch: Partial<AppsPrefs>) => send<unknown>('PATC
 export type Order = 'asc' | 'desc'
 /** Recherche et tri faits par l'API (jamais en mémoire côté navigateur). */
 export interface ListOpts { q?: string; sort?: string; order?: Order }
-export const getAccounts = (s: ScopeArg, opts: ListOpts = {}) => call<Account[]>(`/api/cm/accounts${q(s, { ...opts })}`)
+export const getAccounts = (s: ScopeArg, opts: ListOpts = {}) => call<Account[]>(`/api/cm/accounts${q(s, { ...opts })}`).then(publishableAccounts)
 export const syncAccount = (org: number | null, a: Account) => send<Account>('POST', `/api/cm/accounts/${a.platform}/${a.id}/sync${q(org)}`)
 export const getOverview = (s: ScopeArg, days: number) => call<Overview>(`/api/cm/overview${q(s, { days })}`)
 export const getVideos = (s: ScopeArg, opts: { platform?: string; sort?: string; order?: Order; limit?: number; days?: number }) =>

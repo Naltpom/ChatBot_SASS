@@ -93,7 +93,8 @@ Les données obtenues via les API Google ne sont **jamais vendues**, ni utilisé
 - **Journal des mouvements de stockage** (section 2) : 24 mois en détail, puis seulement des totaux par jour, supprimés au bout de 5 ans (il ne reste alors qu'un solde d'octets par espace, sans date ni personne). À la suppression de votre compte, ses lignes perdent tout lien avec vous et avec votre espace : elles ne servent plus qu'aux totaux de l'ensemble du service.
 - **Copies de sauvegarde de la base de données** : gardées 30 jours, puis effacées automatiquement. Une donnée supprimée de Chapote CM disparaît donc des copies au plus tard 30 jours après.
 - **Historique des publications** : 12 mois.
-- **Commentaires relevés** : 12 mois au plus ; supprimés dès la déconnexion du compte concerné.
+- **Commentaires relevés** : 12 mois au plus.
+- **Statistiques, vidéos et commentaires relevés d'un compte déconnecté** : gardés, masqués, et retrouvés si vous le reconnectez, jusqu'à « Supprimer les données » (page Comptes) ou la suppression de votre compte. Deux exceptions : pour une chaîne YouTube, ils sont supprimés dans l'heure qui suit la déconnexion (les règles de Google imposent 7 jours au plus) ; une demande de suppression des données faite chez Meta les supprime aussitôt.
 - **Relevé de prévention de la fraude à l'inscription** (section 3) : 6 mois, puis supprimé automatiquement ; supprimé plus tôt avec le compte.
 - **Compte** : jusqu'à sa suppression ; les données associées sont alors supprimées **sous 7 jours**, et les fichiers stockés par Chapote pour ses publications dans les 24 heures qui suivent, sauf les pièces comptables (commandes et abonnements music.chapote.fr, gardés 10 ans, article L123-22 du Code de commerce) et ce qui appartient à l'équipe d'une autre personne (publications créées dans son équipe, comptes connectés dans son espace).
 - **Compte créé par e-mail depuis Chapote CM et jamais confirmé** (liste d'attente, tant que Chapote CM est en bêta privée) : si l'adresse n'est pas confirmée **dans les 7 jours** qui suivent l'inscription et que le compte n'a aucune autre activité (équipe, compte connecté, publication, Drive, achat ou abonnement, autre moyen de connexion…), le compte et sa place sur la liste d'attente sont **supprimés automatiquement**, comme par « Supprimer mon compte ». Si vous avez commencé le questionnaire de la liste d'attente, un e-mail de rappel avec le lien de confirmation vous est envoyé **au moins 2 jours avant**.
@@ -112,9 +113,9 @@ La connexion à Instagram passe par l'application Meta **« Chapote Publisher »
 
 - **Depuis Chapote CM** : page Comptes → compte Instagram → **« Déconnecter »**. Le jeton d'accès est supprimé immédiatement et les publications à venir sur ce compte sont annulées.
 - **Depuis Instagram** : Paramètres → **Applications et sites web** → « Chapote Publisher » → **Supprimer**. Meta prévient Chapote CM, qui supprime aussitôt le jeton d'accès et déconnecte le compte.
-- **Demande de suppression des données** : depuis Instagram ou Facebook, vous pouvez demander la suppression des données transmises à « Chapote Publisher ». Meta vous donne alors un **code de confirmation** et un lien pour suivre l'état de la demande. Le jeton, le nom et la photo du compte sont supprimés immédiatement ; les vidéos, commentaires et statistiques relevés le sont automatiquement dans l'heure.
+- **Demande de suppression des données** : depuis Instagram ou Facebook, vous pouvez demander la suppression des données transmises à « Chapote Publisher ». Meta vous donne alors un **code de confirmation** et un lien pour suivre l'état de la demande. Le jeton, le nom et la photo du compte, ainsi que les vidéos, commentaires et statistiques relevés, sont supprimés immédiatement.
 
-Dans tous les cas, les vidéos, commentaires et statistiques du compte déconnecté sont supprimés de nos serveurs automatiquement. Les publications déjà en ligne sur Instagram restent sur votre compte : vous les gérez depuis Instagram.
+Sans demande de suppression, les vidéos, commentaires et statistiques du compte déconnecté sont gardés, masqués, jusqu'à « Supprimer les données » ou la suppression de votre compte (section 7). Les publications déjà en ligne sur Instagram restent sur votre compte : vous les gérez depuis Instagram.
 
 ### Threads et Pages Facebook
 
@@ -122,7 +123,7 @@ La connexion à Threads et aux Pages Facebook passe par la même application Met
 
 - **Depuis Chapote CM** : page Comptes → profil Threads ou Page Facebook → **« Déconnecter »**. Le jeton est supprimé immédiatement et les publications à venir sur ce compte sont annulées.
 - **Depuis Threads** : Paramètres → Compte → **Autorisations de sites web** → « Chapote Publisher » → **Supprimer**. **Depuis Facebook** : Paramètres et confidentialité → Paramètres → **Intégrations professionnelles** → « Chapote Publisher » → **Supprimer**. Meta prévient Chapote CM, qui supprime aussitôt les jetons et déconnecte les comptes.
-- **Demande de suppression des données** : depuis Threads ou Facebook, Meta vous donne un **code de confirmation** et un lien de suivi (`cm.chapote.fr/api/cm/threads/data-deletion/…` ou `…/facebook/data-deletion/…`). Les jetons, la photo et le profil sont supprimés immédiatement ; les publications relevées, commentaires, messages et statistiques le sont automatiquement dans l'heure.
+- **Demande de suppression des données** : depuis Threads ou Facebook, Meta vous donne un **code de confirmation** et un lien de suivi (`cm.chapote.fr/api/cm/threads/data-deletion/…` ou `…/facebook/data-deletion/…`). Les jetons, la photo et le profil, ainsi que les publications relevées, commentaires, messages et statistiques, sont supprimés immédiatement.
 
 Les messages Messenger ne sont pas conservés par Chapote CM : ils sont relus chez Meta à l'ouverture de la conversation.
 

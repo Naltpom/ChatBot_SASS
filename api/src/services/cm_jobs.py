@@ -80,6 +80,7 @@ from src.services import cm_library
 from src.services import cm_media_quota
 from src.services import cm_media_store as store
 from src.services import cm_journeys
+from src.services import cm_platform_access
 from src.services import cm_provisional
 from src.services import cm_post_store
 from src.services import cm_service as cm
@@ -178,6 +179,10 @@ async def dispatch_target(db: AsyncSession, target_id: int) -> None:
         refusal = await cm_provisional.publish_refusal(db, (post.user_id, post.owner_user_id), post.id)
         if refusal:
             raise _Fail("signup_unfinished", refusal)
+        missing = await cm_platform_access.departure_refusal(db, t, post)
+        if missing:
+            await cm_platform_access.pause_at_departure(db, t, missing)
+            return
         if post.kind in TEXT_POST_KINDS:
             pass                                   # rien à télécharger
         elif post.kind == POST_KIND_CAROUSEL:
@@ -407,15 +412,17 @@ async def cleanup(db: AsyncSession) -> None:
         if f.is_file() and str(f) not in live and time.time() - f.stat().st_mtime > 3600:
             f.unlink(missing_ok=True)
 
-    # Données des comptes déconnectés (règles des API : suppression des données).
+    # Données des comptes déconnectés des plateformes qui l'exigent, et des comptes qui n'existent plus.
     for a in platforms.ALL:
         platform, model = a.name, a.model
-        gone = select(model.id).where(model.revoked_at.is_not(None))
-        await db.execute(delete(CmVideo).where(CmVideo.platform == platform, CmVideo.account_id.in_(gone)))
-        await db.execute(delete(CmComment).where(CmComment.platform == platform, CmComment.account_id.in_(gone)))
-        await db.execute(delete(CmAccountStat).where(CmAccountStat.platform == platform,
-                                                     CmAccountStat.account_id.in_(gone)))
-        await db.execute(delete(CmExportDay).where(CmExportDay.platform == platform, CmExportDay.account_id.in_(gone)))
+        if a.purges_data_on_disconnect:
+            gone = select(model.id).where(model.revoked_at.is_not(None))
+            await db.execute(delete(CmVideo).where(CmVideo.platform == platform, CmVideo.account_id.in_(gone)))
+            await db.execute(delete(CmComment).where(CmComment.platform == platform, CmComment.account_id.in_(gone)))
+            await db.execute(delete(CmAccountStat).where(CmAccountStat.platform == platform,
+                                                         CmAccountStat.account_id.in_(gone)))
+            await db.execute(delete(CmExportDay).where(CmExportDay.platform == platform,
+                                                       CmExportDay.account_id.in_(gone)))
         alive = select(model.id)
         await db.execute(delete(CmVideo).where(CmVideo.platform == platform, CmVideo.account_id.not_in(alive)))
         await db.execute(delete(CmComment).where(CmComment.platform == platform, CmComment.account_id.not_in(alive)))
@@ -423,7 +430,7 @@ async def cleanup(db: AsyncSession) -> None:
                                                      CmAccountStat.account_id.not_in(alive)))
         await db.execute(delete(CmExportDay).where(CmExportDay.platform == platform,
                                                    CmExportDay.account_id.not_in(alive)))
-    # Demandes de suppression Meta : les données des comptes déconnectés viennent d'être supprimées.
+    # Demandes de suppression Meta : données effacées par le rappel lui-même, terminées au premier ménage.
     await db.execute(update(IgDeletionRequest).where(IgDeletionRequest.status == "received",
                                                    IgDeletionRequest.created_at <= now)
                      .values(status="done", completed_at=now))

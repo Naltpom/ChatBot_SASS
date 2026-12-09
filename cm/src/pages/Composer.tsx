@@ -28,6 +28,7 @@ import { useLoad, useRole, useSession } from '../session'
 import { useChanged, useNow } from '../hooks'
 import { myDrawer, parseDrawer } from '../core/spaces.ts'
 import { driveVisible, isRotationCancelled } from '../core/storage.ts'
+import { platformOffMessage, postBlockedReason } from '../core/networks.ts'
 import { askRotation, depositError } from '../components/Storage'
 import { isThreadsTextKind, threadsKindLimits, THREADS_TEXT_KINDS } from '../core/threads-kinds'
 import { emptyThreadsKind, threadsKindMessages, threadsKindRecap, threadsKindTargetOptions, type ThreadsKindValue } from './threads-kind-logic'
@@ -154,6 +155,8 @@ export default function Composer() {
   // Nature acceptée par ce compte (Instagram géré par la routine : le Reel seulement).
   const accepts = (a: Pick<Account, 'platform' | 'mode'>, k: PostKind = kind) => accountAccepts(config?.post_kinds, k, a)
   const why = (a: Account): string | null => {
+    const closed = postBlockedReason(a)
+    if (closed) return t(closed)
     if (!a.can_publish) return a.needs_reconnect ? t('Indisponible : à reconnecter') : t('Indisponible')
     if (a.role === 'viewer') return t('Lecture seule')
     if (!accepts(a)) return a.platform === 'instagram' && a.mode === 'routine' && kind !== 'video'
@@ -447,8 +450,9 @@ export default function Composer() {
       done(when === 'now' ? t('Publication lancée.') : t('Publication programmée.'))
     } catch (e) {
       if (unsubmittedRef !== null) await deletePost(unsubmittedRef).catch(() => undefined)
+      const off = platformOffMessage(e)
       setErr(e instanceof ApiError && e.status === 409 && e.data?.code === 'duplicate_ref'
-        ? t('Ce clip est déjà programmé dans le planning.') : depositError(e))
+        ? t('Ce clip est déjà programmé dans le planning.') : off ? t(off[0], off[1]) : depositError(e))
       setProgress(null)
     }
   }

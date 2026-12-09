@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.models.cm import POST_CANCELLED, T_CANCELLED, CmPost, CmTarget, CmVideo
 from src.services import cm_access
+from src.services import cm_clients
 from src.services import cm_service as cm
 
 # Reel d'essai : fonction d'Instagram seule (option `trial` de ses cibles), littéral gardé.
@@ -40,8 +41,10 @@ async def _versions(db: AsyncSession, tenant, main_id: int) -> list[tuple[CmPost
     return sorted(out, key=lambda pt: (pt[0].id != main_id, pt[0].id, pt[1].id))
 
 
-async def _videos(db: AsyncSession, targets: list[CmTarget]) -> dict[int, CmVideo]:
-    """Carte de chaque cible : par `target_id`, sinon par (plateforme, compte, id Instagram)."""
+async def _videos(db: AsyncSession, targets: list[CmTarget], connected: set) -> dict[int, CmVideo]:
+    """Carte de chaque cible : par `target_id`, sinon par (plateforme, compte, id Instagram). Seulement pour les
+    comptes `connected` du tiroir : ceux d'un compte déconnecté restent masqués jusqu'à la reconnexion."""
+    targets = [t for t in targets if (t.platform, t.account_id) in connected]
     if not targets:
         return {}
     keys = [(t.platform, t.account_id, t.external_id) for t in targets if t.external_id]
@@ -70,15 +73,15 @@ async def comparison(db: AsyncSession, tenant, post: CmPost) -> dict:
     """Réponse de GET /posts/{id}/variants/stats pour la principale ou l'une de ses versions."""
     main_id = main_id_of(post)
     pairs = await _versions(db, tenant, main_id)
-    videos = await _videos(db, [t for _, t in pairs])
     names = {(p, a.id): cm.account_name(p, a) for p, a in await cm.tenant_accounts(db, tenant)} if pairs else {}
+    videos = await _videos(db, [t for _, t in pairs], set(names))
     versions = []
     for n, (p, t) in enumerate(pairs, start=1):
         v = videos.get(t.id)
         versions.append({
             "n": n, "post_id": p.id, "target_id": t.id, "is_main": p.id == main_id,
             "account_id": t.account_id, "account_name": names.get((t.platform, t.account_id)),
-            "status": t.status, "scheduled_at": cm.iso(t.scheduled_at),
+            "status": cm_clients.status_out(t.status), "scheduled_at": cm.iso(t.scheduled_at),
             "published_at": cm.iso(t.published_at or (v.published_at if v else None)),
             "url": t.url or (v.url if v else None), "external_id": t.external_id or (v.external_id if v else None),
             "video_id": v.id if v else None, "thumbnail_url": v.thumbnail_url if v else None,

@@ -46,6 +46,10 @@ test('états et pastilles', () => {
   assert.equal(pillOf(target({ status: 'MANUAL' })), 'manual')
   assert.equal(matchesStatus(target({ status: 'MANUAL' }), 'action'), true)
   assert.equal(matchesStatus(target({ status: 'MANUAL' }), 'planned'), false)
+  // En pause faute de droit : reste visible, « à faire ».
+  assert.equal(stateOf(target({ status: 'PAUSED' })), 'planned')
+  assert.equal(matchesStatus(target({ status: 'PAUSED' }), 'action'), true)
+  assert.deepEqual(filterItems([target({ status: 'PAUSED' })]).length, 1)
 })
 
 test('titre court', () => {
@@ -110,6 +114,8 @@ test('résumés, notes et groupe', () => {
   const [draft] = groupItems([target({ status: 'INBOX' })])
   assert.equal(rowNote(draft, label)?.tone, 'warn')
   assert.equal(rowSide(draft).text, 'à publier')
+  const [paused] = groupItems([target({ status: 'PAUSED', fail_reason: 'platform_off' })])
+  assert.deepEqual(rowNote(paused, label), { text: 'En pause : droits', tone: 'warn' })
   const [v] = groupItems([video()])
   assert.deepEqual(rowSide(v, n => `${n}`), { text: '', err: false, views: '1200' })
   assert.deepEqual(periodSummary([video(), target()]), { done: 1, planned: 1, views: 1200 })
@@ -268,6 +274,7 @@ test('publication : espace des comptes choisis, comptes en lecture seule', () =>
   assert.deepEqual(postOrg([], 7), { org: 7, mixed: false })
   assert.equal(unavailable({ can_publish: true, needs_reconnect: false, role: 'viewer' }), 'Lecture seule')
   assert.equal(unavailable({ can_publish: true, needs_reconnect: false, role: 'editor' }), null)
+  assert.equal(unavailable({ can_publish: false, needs_reconnect: false, role: 'editor', can_post: false, blocked_reason: 'platform_off' }), 'Réseau fermé pour ce compte')
 })
 
 test('compose : problèmes par étape, réglages obligatoires, publications proches', () => {

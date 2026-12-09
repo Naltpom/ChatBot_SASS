@@ -6,7 +6,7 @@ sa plateforme (échange du code, profil, choix des Pages…) et ses objets : `st
 `oauth_limiter` et leurs préfixes Redis, passés en paramètre.
 
 - `start` : state signé (JWT, 10 min, scope = `adapter.oauth_state_scope`, jti) après les contrôles d'accès
-  (espace, groupe visé) et la limite de tentatives.
+  (réseau ouvert pour la personne, espace, groupe visé) et la limite de tentatives.
 - `verify_state` : state signé, bon usage, même personne, jti consommé une seule fois (`SingleUseTokens.claim`) ;
   sinon 400 `adapter.oauth_bad_state_message`. Les variantes des flux d'origine sont gardées par paramètres
   (coupe au « # », raison détaillée pour le journal de diagnostic, contrôle groupé de TikTok / YouTube).
@@ -70,14 +70,17 @@ async def start(adapter, db, user, body, *, limiter, limiter_key: str, ttl: int 
                 home_org: bool = True, teams: bool = False, explicit_only: bool = False,
                 extra_claims: Optional[dict] = None, check: Optional[Callable[[], None]] = None,
                 debug: bool = False) -> str:
-    """State signé d'un départ de connexion (`body` : org_id, group_id). Ordre des contrôles : tiroir d'accueil
+    """State signé d'un départ de connexion (`body` : org_id, group_id). Ordre des contrôles : réseau ouvert pour la
+    personne (403 `platform_off`, sauf Espace client chapote.fr), tiroir d'accueil
     (`home_org` : le mien, ou celui du propriétaire du groupe visé), tiroir, groupe visé, limite de tentatives (429),
     `check` (contrôle propre à la plateforme), puis state. `teams` : Espace client chapote.fr (TikTok / YouTube hors
     cm), qui garde ses équipes (services/cm_tenant.tenant). Le state porte le tiroir tel que l'API l'émet pour la
     personne (`space_id` : null, -N ou une équipe). `extra_claims` (ex. « app » de TikTok / YouTube) se placent entre
     jti et grp, comme avant."""
     from src.routers import tiktok as tenants
-    from src.services import cm_access
+    from src.services import cm_access, cm_platform_access
+    if not teams:
+        await cm_platform_access.require(db, user, adapter.name)
     if home_org:                       # dans mon tiroir, ou dans celui du propriétaire du groupe visé
         body.org_id = await cm_access.home_org(db, user, body.group_id)
     tenant = await tenants._tenant(db, user, body.org_id, teams=teams)

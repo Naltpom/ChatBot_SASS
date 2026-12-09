@@ -18,6 +18,7 @@ import type { MediaRemovedState } from '../../core/post-preview.ts'
 import { Button, Field, Icon, Msg, PlatformLogo, Row, Txt } from '../../ui/kit'
 import { radius, space, useTheme } from '../../ui/theme'
 import { STATE_LABEL, stateOf, type TargetItem } from './calendar'
+import { PAUSED_LABEL, pausedRights } from '../../core/networks.ts'
 import { apiUrl, openLink, useAuthHeaders } from './media'
 import { Image } from 'expo-image'
 import { diffsOf, editableText, editMultiline, editOpen, linkOk, LINK_EXAMPLE, manualTexts, targetEditMode, targetTextPatch, threadsKindEditOf } from './sheet'
@@ -65,6 +66,7 @@ export function PlatformCard({ item, common, open, onToggle, onChanged, canEdit,
   // s'ouvre sur « Publier moi-même » (textes à copier, « Publié dans l'app »), comme un brouillon TikTok.
   const byHand = item.kind === 'target' && item.status === 'MANUAL'
   const draft = item.kind === 'target' && item.status === 'DRAFT'
+  const paused = item.kind === 'target' ? pausedRights(item, item.post_kind) : null
   const handPublishable = isOAuth(item.platform)
   const [editing, setEditing] = useState(false)
   const [manual, setManual] = useState(false)
@@ -89,7 +91,8 @@ export function PlatformCard({ item, common, open, onToggle, onChanged, canEdit,
     : st === 'planned' ? '{account} · prévue {date}' : '{account} · publiée {date}',
     { account: item.account_name || name, date: fmtDateTime(when) })
   const url = item.url
-  const stateText = inbox ? t('À publier dans l’app') : byHand ? t('À publier à la main') : draft ? t('Brouillon') : t(STATE_LABEL[st])
+  const stateText = inbox ? t('À publier dans l’app') : byHand ? t('À publier à la main') : draft ? t('Brouillon')
+    : paused ? t(PAUSED_LABEL) : t(STATE_LABEL[st])
   return (
     <View style={{ backgroundColor: c.surface, borderRadius: radius.lg, borderWidth: st === 'failed' ? 1.5 : StyleSheet.hairlineWidth * 2,
       borderColor: st === 'failed' ? c.danger : c.border, overflow: 'hidden' }}>
@@ -112,6 +115,10 @@ export function PlatformCard({ item, common, open, onToggle, onChanged, canEdit,
       </Pressable>
       {item.kind === 'target' && item.status === 'FAILED' && item.error_message
         ? <Txt small color={c.danger} style={{ paddingHorizontal: space.md, paddingBottom: space.md }}>{item.error_message}</Txt> : null}
+      {paused
+        ? <Txt small color={c.warn} style={{ paddingHorizontal: space.md, paddingBottom: space.md }}>
+            {t(paused.text, { network: paused.network, nature: paused.nature ? t(paused.nature) : '' })}
+          </Txt> : null}
       {open ? (
         <View style={{ paddingHorizontal: space.md, paddingBottom: space.md, gap: space.md }}>
           {item.kind === 'target' && item.notice ? <Msg>{item.notice}</Msg> : null}

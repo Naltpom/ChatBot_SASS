@@ -8,6 +8,7 @@ import {
   THREADS_TEXT_KINDS, isThreadsTextKind, threadsKindLimits, threadsKindProblemTexts, threadsKindRecap, threadsKindTargetOptions, withoutOwnText,
   type ThreadsKindState,
 } from './threads-kind.ts'
+import { postBlockedReason } from '../../core/networks.ts'
 
 export {
   FB_FORMAT_LABEL, THREADS_REPLY_CONTROLS, THREADS_REPLY_LABEL, TRIAL_MAX, YT_CATEGORIES, YT_PRIVACY,
@@ -115,9 +116,9 @@ export function groupAccounts(g: Group, all: Account[]): Account[] {
 }
 
 /** Raison pour laquelle un compte ne peut pas être choisi (ou null). */
-export const unavailable = (a: Pick<Account, 'can_publish' | 'needs_reconnect' | 'role'>) =>
+export const unavailable = (a: Pick<Account, 'can_publish' | 'needs_reconnect' | 'role' | 'can_post' | 'blocked_reason'>) =>
   a.role === 'viewer' ? 'Lecture seule'
-    : !a.can_publish ? `Indisponible${a.needs_reconnect ? ' : à reconnecter' : ''}` : null
+    : postBlockedReason(a) ?? (!a.can_publish ? `Indisponible${a.needs_reconnect ? ' : à reconnecter' : ''}` : null)
 
 /** Espace (propriétaire) où créer la publication : celui des comptes choisis ; `mixed` s'ils sont chez plusieurs propriétaires. */
 export function postOrg(chosen: Pick<Account, 'org_id'>[], fallback: number | null): { org: number | null; mixed: boolean } {

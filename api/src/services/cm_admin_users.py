@@ -4,6 +4,7 @@ connectés de toutes les personnes avec leurs quotas.
 - Fonctionnalités : états de services/cm_features.py (`decide`), rangés par app ; Chain liste ses briques.
 - Quotas : limite effective, source et nombre compté de services/cm_quotas.py (`owner_rules`, `usage`) : règles du
   propriétaire du compte et règles globales, qui visent tout le monde.
+- Réseaux : accès de la personne à chaque réseau (`platform_<réseau>`), natures acceptées et quotas, en un appel.
 - Comptes connectés : comptes non déconnectés d'un tiroir personnel (`owner_user_id`) ; les comptes d'une équipe de
   l'Espace client chapote.fr n'en font pas partie.
 """
@@ -213,6 +214,44 @@ async def apps_of(db: AsyncSession, user) -> list[dict]:
         else:
             apps[f.app]["features"].append(out)
     return list(apps.values())
+
+
+async def platforms_of(db: AsyncSession, user) -> list[dict]:
+    """Par réseau (ordre du registre, puis Twitch) : accès de la personne (`source` « user » : son exception, sinon
+    « default » : réglage global ou règle automatique), natures que le réseau accepte avec la fonctionnalité qui les
+    ouvre (la vidéo n'en a pas : toujours ouverte), et limite effective de chaque nature sur ses comptes (`scope` :
+    règle personnelle « user », globale « global », aucune null ; `global_max_posts` : limite des seules règles
+    globales, celle qui s'applique sans règle personnelle)."""
+    await memberships.load(db, user)
+    defaults = await cm_features.defaults(db)
+    overrides = (await cm_features.overrides(db, [user.id])).get(user.id, {})
+    rules = await cm_quotas.rules_for(db, user.id)
+    global_rules = [r for r in rules if r.user_id is None]
+    out = []
+    for name, key in cm_features.PLATFORM_FEATURES.items():
+        state = cm_features.decide(cm_features.get(key), user, overrides.get(key), defaults.get(key))
+        adapter = platforms.find(name)
+        kinds, quotas = [], []
+        for kind in _kinds(adapter) if adapter is not None else []:
+            kind_key = cm_features.POST_KIND_FEATURES.get(kind)
+            if kind_key is None:
+                kinds.append({"kind": kind, "feature_key": None, "effective": True, "user_override": None})
+            else:
+                k = cm_features.decide(cm_features.get(kind_key), user, overrides.get(kind_key), defaults.get(kind_key))
+                kinds.append({"kind": kind, "feature_key": kind_key, "effective": k["on"],
+                              "user_override": k["override"]})
+            rule = cm_quotas.pick(rules, name, kind)
+            global_rule = cm_quotas.pick(global_rules, name, kind)
+            quotas.append({"kind": kind, "max_posts": None if rule is None else rule.max_posts,
+                           "scope": None if rule is None else ("user" if rule.user_id is not None else "global"),
+                           "rule": None if rule is None else {"platform": rule.platform, "kind": rule.kind},
+                           "global_max_posts": None if global_rule is None else global_rule.max_posts})
+        out.append({"platform": name, "label": cm_features.PLATFORM_LABELS[name], "feature_key": key,
+                    "access": {"effective": state["on"], "source": "user" if state["source"] == "user" else "default",
+                               "user_override": state["override"], "global_default": defaults.get(key),
+                               "note": state["note"]},
+                    "kinds": kinds, "quotas": quotas})
+    return out
 
 
 async def profile(db: AsyncSession, user) -> dict:

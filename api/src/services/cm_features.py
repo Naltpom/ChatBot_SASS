@@ -11,7 +11,9 @@ Ordre de décision (aucune variable du serveur : tout se règle dans l'administr
 
 Chaque fonctionnalité appartient à une app (`app` : content, community, clip, chain) et a une nature (`kind`) :
 `access` ouvre l'app elle-même, `feature` règle une fonction à l'intérieur. Les natures de publication autres que la
-vidéo ont chacune la leur (`kind_<nature>`, POST_KIND_FEATURES) : la vidéo n'est jamais coupée.
+vidéo ont chacune la leur (`kind_<nature>`, POST_KIND_FEATURES) : la vidéo n'est jamais coupée. Chaque réseau a la
+sienne (`platform_<réseau>`, PLATFORM_FEATURES, appliquée par services/cm_platform_access.py) : ouverte à tous, sauf
+Twitch, fermé pour tous tant qu'on ne l'ouvre pas à la main.
 
 Ajouter une fonctionnalité : une entrée dans REGISTRY, puis `await cm_features.has(db, user, "<clé>")` là où elle
 s'applique. La page de l'administration la montre aussitôt (GET /api/cm/admin/features).
@@ -32,8 +34,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.time import utcnow
 from src.models.cm import (
-    POST_KIND_AUDIO, POST_KIND_CAROUSEL, POST_KIND_IMAGE, POST_KIND_LONG_TEXT, POST_KIND_POLL, POST_KIND_STORY,
-    POST_KIND_TEXT, POST_KIND_THREAD,
+    PLATFORMS, POST_KIND_AUDIO, POST_KIND_CAROUSEL, POST_KIND_IMAGE, POST_KIND_LONG_TEXT, POST_KIND_POLL,
+    POST_KIND_STORY, POST_KIND_TEXT, POST_KIND_THREAD,
 )
 from src.models.cm_admin import CmFeatureDefault, CmUserFeature
 from src.models.cm_plans import CmPlan, CmUserPlan
@@ -76,9 +78,33 @@ def _everyone(user) -> bool:
     return True
 
 
+def _nobody(user) -> bool:
+    return False
+
+
 def _kind(key: str, label: str, description: str) -> Feature:
     return Feature(key=key, label=label, description=description, auto_text="Tout le monde", auto=_everyone,
                    app="content")
+
+
+PLATFORM_PREFIX = "platform_"
+TWITCH = "twitch"
+PLATFORM_LABELS: Mapping[str, str] = {"tiktok": "TikTok", "youtube": "YouTube", "instagram": "Instagram",
+                                      "threads": "Threads", "facebook": "Facebook", "podcast": "Podcast",
+                                      TWITCH: "Twitch"}
+
+
+def _platform(name: str) -> Feature:
+    label = PLATFORM_LABELS[name]
+    if name == TWITCH:
+        return Feature(key=PLATFORM_PREFIX + name, label=f"Réseau : {label}",
+                       description="Connecter une chaîne Twitch (lecture des clips et des streams, aucune "
+                                   "publication).",
+                       auto_text="Personne (ouverture à la main)", auto=_nobody, app="content")
+    return Feature(key=PLATFORM_PREFIX + name, label=f"Réseau : {label}",
+                   description=f"Connecter un compte {label} et y publier. Fermé : ses comptes déjà connectés restent "
+                               "visibles avec leurs statistiques, sans publication.",
+                   auto_text="Tout le monde", auto=_everyone, app="content")
 
 
 REGISTRY: tuple[Feature, ...] = (
@@ -154,6 +180,7 @@ REGISTRY: tuple[Feature, ...] = (
     _kind("kind_text", "Publication : texte",
           "Publier un texte, un sondage, un texte long ou un fil (Threads, Facebook)."),
     _kind("kind_audio", "Publication : son", "Publier un épisode de podcast."),
+    *(_platform(name) for name in (*PLATFORMS, TWITCH)),
 )
 BY_KEY = {f.key: f for f in REGISTRY}
 POST_KIND_FEATURES: Mapping[str, str] = {
@@ -161,6 +188,7 @@ POST_KIND_FEATURES: Mapping[str, str] = {
     POST_KIND_TEXT: "kind_text", POST_KIND_POLL: "kind_text", POST_KIND_LONG_TEXT: "kind_text",
     POST_KIND_THREAD: "kind_text", POST_KIND_AUDIO: "kind_audio",
 }
+PLATFORM_FEATURES: Mapping[str, str] = {name: PLATFORM_PREFIX + name for name in (*PLATFORMS, TWITCH)}
 BRICK_PREFIX = "brick."
 _SOURCES: list[Callable[[], Mapping[str, Feature]]] = []
 

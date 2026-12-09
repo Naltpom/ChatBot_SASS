@@ -36,7 +36,7 @@ const KIND_KEY = 'cm.planning.status.v3'   // .v3 : liste JSON (choix multiple, 
 
 const isPlanned = (i: CalendarItem) => i.kind === 'target' && i.status !== 'PUBLISHED'   // brouillon TikTok : encore à publier
 const itemKey = (i: CalendarItem) => `${i.kind}-${i.id}`
-const needsAction = (i: CalendarItem) => i.kind === 'target' && (i.status === 'FAILED' || i.status === 'INBOX' || i.status === 'MANUAL')
+const needsAction = (i: CalendarItem) => i.kind === 'target' && ['FAILED', 'INBOX', 'MANUAL', 'PAUSED'].includes(i.status)
 const matchesKind = (i: CalendarItem, k: Kind) =>
   k === 'failed' ? i.kind === 'target' && i.status === 'FAILED'
     : k === 'app' ? i.kind === 'target' && (i.status === 'INBOX' || i.status === 'MANUAL')

@@ -551,6 +551,19 @@ const EN: Record<string, string> = {
   'En Go ; vide ou 0 = sans limite. Sans exception, le quota par défaut s’applique ({quota}).': 'In GB; empty or 0 = no limit. Without an exception, the default quota applies ({quota}).',
   'Modifiée le {date}': 'Changed on {date}',
   'Enregistrer l’exception': 'Save exception',
+  'Un réseau fermé n’est plus proposé à la connexion ; ses comptes déjà connectés restent visibles avec leurs statistiques, sans publication.': 'A closed network is no longer offered for connection; its already connected accounts stay visible with their stats, without publishing.',
+  'Accès à {network}': 'Access to {network}',
+  'Défaut': 'Default',
+  'Réseau fermé : ses natures et ses quotas ne servent pas tant qu’il reste fermé.': 'Network closed: its post types and quotas don’t apply while it stays closed.',
+  'Natures permises sur {network}': 'Post types allowed on {network}',
+  'Quotas par compte, sur 24 h': 'Quotas per account, over 24 h',
+  'Exception : activé pour cette personne': 'Exception: on for this person',
+  'Exception : désactivé pour cette personne': 'Exception: off for this person',
+  'Réglage global : activé': 'Global setting: on',
+  'Réglage global : désactivé': 'Global setting: off',
+  'globale : {n}': 'global: {n}',
+  'Réglage de la personne, valable sur : {networks}': 'Person-level setting, applies on: {networks}',
+  'Désactivé pour tous : le réseau n’est plus proposé à la connexion ; ses comptes déjà connectés restent visibles avec leurs statistiques, sans publication. Exception par personne : dans son profil.': 'Off for everyone: the network is no longer offered for connection; its already connected accounts stay visible with their stats, without publishing. Per-person exception: in their profile.',
 }
 
 export default EN

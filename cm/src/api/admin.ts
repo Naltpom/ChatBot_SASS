@@ -5,6 +5,7 @@
 import { ApiError, call, type Platform } from '../api'
 import { getLang, t } from '../i18n'
 import type { LigneVisionAdmin, VisionPublique } from '../core/vision.ts'
+import { adminUserPlatformsPath, type AdminNetwork } from '../core/network-admin.ts'
 import type {
   AdminStorageMonthly, AdminStorageOverview, AdminStorageQuota, AdminStorageQuotaImpact, AdminStorageQuotaPage, AdminStorageSeries,
 } from '../core/types.ts'
@@ -282,6 +283,8 @@ export interface AdminQuotas extends QuotaSettings {
 export interface QuotasQuery { q?: string; platform?: string | null; near?: boolean; personal?: boolean; offset?: number }
 
 export const getUserProfile = (userId: number) => call<AdminProfile>(`/api/cm/admin/users/${userId}`)
+/** Réseaux d'une personne : accès, natures et quotas (section « Réseaux » du profil). */
+export const getUserNetworks = (userId: number) => call<AdminNetwork[]>(adminUserPlatformsPath(userId))
 /** 422 (message en clair) : règle invalide, rien n'est écrit. */
 export const setUserQuotas = (userId: number, rules: QuotaRule[]) =>
   send<AdminProfile>('PUT', `/api/cm/admin/users/${userId}/quotas`, { rules })

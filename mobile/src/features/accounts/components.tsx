@@ -17,8 +17,10 @@ import { t } from '../../lib/i18n'
 import { upgradeOf } from '../../lib/platforms'
 import { GroupAvatar } from '../../ui/GroupAvatar'
 import {
-  akey, canReconnectAccount, filterChips, initiallyOpen, isEmail, problemOf, sectionsOf, sectionState, stateOf, SECTION_PAGE, type Filter, type Section,
+  akey, canReconnectAccount, initiallyOpen, isEmail, problemOf, sectionsOf, sectionState, stateOf, SECTION_PAGE, type Section,
 } from './logic'
+import { networkChips, networkLabel, postBlockedLabel, type NetworkFilter, type NetworkRow } from '../../core/networks.ts'
+import { TwitchLogo } from './TwitchLogo'
 
 const accName = (a: ManagedAccount) => a.name || a.username || PLATFORM_LABEL[a.platform]
 
@@ -30,15 +32,23 @@ export function AccountLine({ a, onOpen, first, checked }: { a: ManagedAccount; 
   const tone = { ok: c.ok, warn: c.warn, danger: c.danger, muted: c.muted }[st.tone]
   const name = accName(a)
   const followers = a.stats_available && a.stats?.followers != null ? a.stats.followers : null
+  const blocked = postBlockedLabel(a)
   return (
     <Pressable onPress={onOpen} accessibilityRole={checked !== undefined ? 'checkbox' : 'button'} accessibilityState={checked !== undefined ? { checked } : undefined}
-      accessibilityLabel={`${name}, ${PLATFORM_LABEL[a.platform]}, ${t(st.label)}`}
+      accessibilityLabel={[name, PLATFORM_LABEL[a.platform], t(st.label), blocked ? t(blocked) : null].filter(Boolean).join(', ')}
       style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 64, paddingVertical: space.sm,
         borderTopWidth: first ? 0 : StyleSheet.hairlineWidth, borderColor: c.border, opacity: pressed ? 0.6 : 1 })}>
       {checked !== undefined ? <Box on={checked} /> : null}
       <Avatar src={a.avatar_url} name={name} platform={a.platform} />
       <View style={{ flex: 1, minWidth: 0 }}>
-        <Txt bold numberOfLines={1}>{name}</Txt>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
+          <Txt bold numberOfLines={1} style={{ flexShrink: 1 }}>{name}</Txt>
+          {blocked ? (
+            <View style={{ paddingHorizontal: 8, paddingVertical: 1, borderRadius: 999, borderWidth: StyleSheet.hairlineWidth, borderColor: c.border, backgroundColor: c.surface2 }}>
+              <Txt size={11} bold color={c.muted}>{t(blocked)}</Txt>
+            </View>
+          ) : null}
+        </View>
         <Txt small muted numberOfLines={1}>
           <Txt small color={tone}>{t(st.label)}</Txt>
           {followers != null ? ` · ${t('{n} abonnés', { n: short(followers) })}` : ''}
@@ -50,17 +60,19 @@ export function AccountLine({ a, onOpen, first, checked }: { a: ManagedAccount; 
   )
 }
 
-export function FilterBar({ list, value, onChange }: { list: ManagedAccount[]; value: Filter; onChange: (f: Filter) => void }) {
+/** Pastilles de la liste unique de Mes réseaux (comptes et chaînes Twitch). */
+export function FilterBar({ rows, value, onChange }: { rows: NetworkRow<ManagedAccount>[]; value: NetworkFilter; onChange: (f: NetworkFilter) => void }) {
   const { c } = useTheme()
-  const chips = filterChips(list)
-  const label = (f: Filter) => (f === 'all' ? t('Tous') : f === 'todo' ? t('À traiter') : PLATFORM_LABEL[f])
+  const chips = networkChips(rows)
+  const label = (f: NetworkFilter) => (f === 'all' ? t('Tous') : f === 'todo' ? t('À traiter') : networkLabel(f))
   return (
     // Passe à la ligne plutôt que de couper une puce au bord de l'écran.
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }} accessibilityLabel={t('Filtrer les comptes')}>
       {chips.map(ch => (
         <Chip key={ch.value} selected={ch.value === value} onPress={() => onChange(ch.value)} label={`${label(ch.value)} ${ch.count}`}
           left={<>
-            {ch.value !== 'all' && ch.value !== 'todo' ? <PlatformLogo platform={ch.value as Platform} size={16} /> : null}
+            {ch.value === 'twitch' ? <TwitchLogo size={16} />
+              : ch.value !== 'all' && ch.value !== 'todo' ? <PlatformLogo platform={ch.value as Platform} size={16} /> : null}
             {ch.alert ? <View accessibilityLabel={t('à traiter')} style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: c.danger }} /> : null}
           </>} />
       ))}

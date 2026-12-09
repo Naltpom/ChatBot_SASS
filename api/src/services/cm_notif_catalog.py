@@ -123,6 +123,12 @@ TYPES: dict[str, NotifType] = {t.key: t for t in (
               "C'est l'heure d'une vidéo sur une plateforme sans publication programmée : publiez-la vous-même.",
               "It's time for a video on a platform without scheduled posting: post it yourself.",
               "publications", "important", quiet_when_on_site=False, bell_kind="manual"),
+    NotifType("paused", "Publications en pause", "Posts on hold",
+              "Un droit retiré à votre compte (réseau ou nature de publication) met en pause des publications "
+              "programmées ; elles reprennent s'il revient.",
+              "A right removed from your account (network or post type) puts scheduled posts on hold; they resume if "
+              "it comes back.",
+              "publications", "important", account=False, quiet_when_on_site=False, bell_kind="paused"),
     NotifType("drafts_ready", "Nouvelles vidéos à valider", "New videos to review",
               "Vidéos préparées automatiquement depuis votre Drive.", "Videos prepared automatically from your Drive.",
               "publications", "info", account=False, bell_kind="drafts_ready"),
@@ -169,7 +175,7 @@ BELL_KINDS: dict[str, str] = {"published": "published", "failed": "failed", "dra
                               "comments": "comments", "messages": "messages", "storage": "storage",
                               "reconnect": "reconnect", "drafts_ready": "drafts_ready", "new_login": "new_login",
                               "invitation": "invitation", "beta_signup": "beta_signup", "protocut": "protocut",
-                              "keyword_blocked": "keyword_blocked", "chain": "chain"}
+                              "keyword_blocked": "keyword_blocked", "chain": "chain", "paused": "paused"}
 
 
 def reserved_categories() -> set[str]:

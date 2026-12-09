@@ -53,7 +53,7 @@ Même compte que chapote.fr et music.chapote.fr (cookie de session sur `chapote.
   Instagram, `cm_meta.py` pour Threads et Facebook). Leur logique commune est dans `services/cm_oauth.py` :
   - `start` / `verify_state` : state JWT signé, à usage unique (Redis), scope `oauth_state_scope` de l'adaptateur ;
   - `attach_account` / `finish_connect` : choix de la ligne du compte, reconnexion ;
-  - `revoke_local` / `disconnect` : déconnexion (jetons effacés, données effacées, journal) ;
+  - `revoke_local` / `disconnect` : déconnexion (jetons effacés, publications à venir annulées, journal) ;
   - `signed_user` : rappels Meta (désautorisation, suppression) des 3 plateformes Meta, 403 si la signature ne
     correspond pas, 400 sans user_id.
   Les jetons sont chiffrés en base et jamais journalisés.
@@ -234,9 +234,22 @@ npm run build` ; `cd mobile && npx tsc --noEmit && npm test && node scripts/i18n
   donner : reconnecter), `expired` (autorisation expirée ou retirée chez la plateforme : reconnecter), `disconnected`.
 - **Déconnecter** ne supprime que les jetons. Le compte reste (« Déconnecté », avec `disconnected_at`) et reste dans
   ses groupes ; ses publications à venir passent en attente (`CANCELLED`, motif `account_disconnected`) et reprennent
-  à la reconnexion dans le même espace (celles dont l'heure est passée entre-temps restent annulées). Les chiffres
-  relevés chez la plateforme partent au ménage horaire (règles Meta, TikTok, Google). Plus de suppression automatique
-  des comptes TikTok / YouTube déconnectés.
+  à la reconnexion dans le même espace (celles dont l'heure est passée entre-temps restent annulées). Les chiffres,
+  vidéos relevées et commentaires restent, masqués, et reviennent à la reconnexion, jusqu'à « Supprimer les données »
+  ou la purge du compte Chapote (`account_purge`, qui efface ses comptes réseau). Exceptions imposées par les
+  plateformes :
+  - YouTube (`purges_data_on_disconnect` de l'adaptateur) : effacés au ménage horaire. YouTube API Services
+    Developer Policies, III.D.2 « Revocation » : les données autorisées sont supprimées dans les 7 jours calendaires
+    suivant la révocation ;
+  - Meta (Instagram, Threads, Facebook) : gardés tant que le compte Chapote existe. Meta Platform Terms, 3.d :
+    suppression sur demande de la personne, quand elles ne sont plus nécessaires à une fin légitime, ou quand la
+    personne n'a plus de compte. Une demande de suppression des données (rappel `…/data-deletion`) les efface tout de suite
+    (`cm_account_data.erase_collected`, envois des mots-clés compris), même pour un compte déjà déconnecté ; la demande
+    passe « terminée » au ménage horaire suivant. Une simple désautorisation les garde, comme une déconnexion ;
+  - TikTok : gardés. TikTok Developer Terms et Developer Data Sharing Agreement, annexe I.B : pas de conservation
+    plus longue que nécessaire, pas de règle de suppression à la révocation.
+  Les données d'un compte qui n'existe plus partent au ménage horaire, sur toutes les plateformes. Les commentaires de
+  plus de 12 mois partent aussi au ménage horaire.
 - Les comptes déconnectés ne sortent que sur demande : `GET /api/cm/accounts?disconnected=1` (page Comptes, en fin de
   liste) et `GET /api/cm/groups` → `disconnected_accounts` (à part de `accounts`, sur quoi rien ne publie ; modifier
   un groupe ne les en retire pas). Les anciennes versions de l'app ne les voient pas.
@@ -358,21 +371,72 @@ unique, un compte dans UN espace, ligne déconnectée réactivée à la reconnex
 - **Mentions légales** : `https://cm.chapote.fr/mentions-legales` (pré-rendue : le nom de l'éditeur est dans le HTML,
   sans JavaScript ; lien dans le pied des pages publiques).
 
+## Accès par réseau
+
+`services/cm_platform_access.py`, tests `api/tests/test_cm_platform_access.py`. Chaque réseau s'ouvre personne par
+personne : une fonctionnalité par réseau dans `services/cm_features.py` (`platform_tiktok`, `platform_youtube`,
+`platform_instagram`, `platform_threads`, `platform_facebook`, `platform_podcast`, `platform_twitch`), avec son réglage
+global et ses exceptions par personne (Administration → Utilisateurs, routes des fonctionnalités). Règle automatique :
+tous les réseaux ouverts à tout le monde, sauf Twitch, fermé pour tous (admins compris) tant qu'on ne l'ouvre pas à la
+main.
+
+- **Lecture** : `GET /api/cm/config` → `features.platform_<réseau>` (booléens) et `platform_access: {tiktok, youtube,
+  instagram, threads, facebook, podcast, twitch}` pour la personne qui demande. Un réseau fermé ne propose pas de
+  connexion.
+- **Connexion** : départ OAuth (TikTok et YouTube depuis cm, Instagram, Threads, Facebook), création ou reconnexion
+  d'une émission, départ et échange Twitch : réseau fermé, 403 `{"code": "platform_off", "platform", "message"}`.
+  L'Espace client chapote.fr (équipes TikTok / YouTube) n'y est pas soumis.
+- **Création de cibles** : `POST /posts`, `POST /posts/{id}/targets`, programmation d'un brouillon, blocs de Chain,
+  Clip Maker, parcours, et action sur une cible (`PATCH /targets/{id}`, `POST /targets/{id}/publish-now`,
+  `POST /targets/{id}/retry`) : réseau fermé pour la personne qui agit (une routine : la personne du jeton), 403
+  `platform_off`, rien n'est écrit.
+- **Cibles déjà programmées : « En pause : droits »** : le propriétaire du compte perd le réseau ou la nature de la
+  publication (`kind_<nature>`, exception ou réglage global) ; ses cibles programmées encore à venir passent `PAUSED`,
+  `fail_reason` `platform_off` ou `kind_off` (le réseau d'abord), `error_message` qui l'explique. Jamais envoyées,
+  jamais finales (le média reste, ni rotation ni ménage), visibles dans le planning (« Votre compte ne peut plus publier
+  sur {réseau}. », ou « … de {nature} sur {réseau}. »), modifiables (`PATCH /targets/{id}`, elles restent en pause)
+  et annulables. Une notification par personne et par réglage (type `paused`, cloche et téléphones, nombre de
+  publications). Droit revenu : celles dont l'heure est encore devant repassent `SCHEDULED` ; les autres passent
+  `DRAFT` (page Brouillons, `fail_reason: "pause_expired"`, `notice` « L'heure est passée pendant la pause :
+  reprogrammez cette publication. »), jamais publiées en retard ; compte déconnecté entre-temps : `CANCELLED`, motif
+  `account_disconnected`, comme une déconnexion. Une cible arrivée à son heure sans le droit passe `PAUSED` au départ
+  (tentative rendue). Un compte d'équipe (sans propriétaire personne) n'est jamais mis en pause ; un compte partagé
+  suit les droits de son propriétaire.
+- **Apps installées** : une app qui n'envoie pas `X-Chapote-Statuses: PAUSED` reçoit une cible en pause comme
+  `CANCELLED` (même `fail_reason`), qu'elle sait afficher ; le site, les routines et l'app à jour reçoivent `PAUSED`.
+- **Comptes connectés** : toujours listés, statistiques lisibles. `GET /api/cm/accounts` donne à chacun `can_post`
+  (réseau ouvert pour la personne qui demande et pour le propriétaire du compte) et, s'il est faux, `blocked_reason:
+  "platform_off"` (sinon null) ; `can_publish` reste l'état de la connexion.
+- **Administration** : `GET /api/cm/admin/users/{id}/platforms` → par réseau `{platform, label, feature_key, access:
+  {effective, source: "default"|"user", user_override, global_default, note}, kinds: [{kind, feature_key, effective,
+  user_override}], quotas: [{kind, max_posts, scope: "user"|"global"|null, rule, global_max_posts}]}` (natures
+  acceptées par le réseau, la vidéo sans fonctionnalité, réglées pour la personne et valables sur tous les réseaux ;
+  limite effective de chaque nature ; `global_max_posts` : limite des seules règles globales, celle qui s'applique sans
+  règle personnelle). Le réglage passe par
+  `PUT /api/cm/admin/users/{id}/features/platform_<réseau>`, `PUT /api/cm/admin/features/platform_<réseau>` et les
+  routes des quotas.
+
 ## Twitch (connexion d'une chaîne pour Clip Maker)
 
 `routers/cm_twitch.py`, `services/twitch_service.py`, modèle `TwitchAccount` (`twitch_accounts`, migration
-`0a69895d379b`), tests `api/tests/test_twitch.py`. Twitch n'est pas une plateforme de publication : hors du registre
-`services/platforms/`, absent de la liste des comptes (`GET /api/cm/accounts`), du planning, des groupes et des
-statistiques. Les chaînes se connectent, se reconnectent et se déconnectent dans Mes réseaux (`/comptes`), rubrique
-« Twitch » à part, visible seulement avec l'accès à Clip Maker (un 403 la cache) et Twitch configuré (`enabled`) ; la
-page de retour y ramène. Clip Maker → Réglages ne garde que la récupération des streams et l'espace de leurs copies ;
+`0a69895d379b`), tests `api/tests/test_twitch.py`. Twitch ne publie jamais : hors du registre `services/platforms/`,
+du planning, des groupes, des cibles et des statistiques. Les chaînes se connectent, se reconnectent et se
+déconnectent dans Mes réseaux (`/comptes`), dans la même liste que les autres comptes : `GET /api/cm/accounts?twitch=1`
+(mon tiroir, sans groupe) ajoute mes chaînes aux clés des autres comptes (`platform: "twitch"`, `slug`
+`twitch:<login>`, `stats` null, `groups` vide, `can_publish` et `can_post` faux, `blocked_reason: "no_publishing"`,
+`can_reconnect` = réseau Twitch ouvert ; « Reconnecter » caché s'il est faux) ; ni avec `group_id`, ni avec
+`?account=` ; sans `twitch=1`, rien ne change pour les clients qui ne les connaissent pas.
+La page de retour y ramène. Clip Maker → Réglages ne garde que la récupération des streams et l'espace de leurs copies ;
 Clip Maker → Nouveau renvoie vers Mes réseaux quand aucune chaîne n'est connectée.
 
 - **App Twitch** : type « Confidential » sur dev.twitch.tv, URL de redirection déclarée telle quelle :
   `https://cm.chapote.fr/twitch/callback` (`TWITCH_REDIRECT_URI`, jamais lue dans une requête). Portée demandée :
   `channel:manage:clips` (lecture et téléchargement des clips de la chaîne).
-- **Accès** : celui de Clip Maker (app Clip ou admin de CM, sinon 403 `clip_off`). Une chaîne appartient à la personne
-  qui l'a connectée ; chacun ne voit et ne déconnecte que les siennes (celle d'un autre : 404).
+- **Accès** : connecter (départ et échange) demande le réseau Twitch (`platform_twitch`, voir « Accès par réseau »),
+  sinon 403 `platform_off` ; lister et déconnecter ses chaînes reste permis sans lui, sauf la liste sans aucune chaîne
+  connectée (403 `platform_off`, que le site et l'app lisent comme une rubrique cachée). Une chaîne appartient à la
+  personne qui l'a connectée ; chacun ne voit et ne déconnecte que les siennes (celle d'un autre : 404). La lecture des
+  clips et des streams reste celle de Clip Maker (`/api/cm/admin/proto-cut/twitch/…`).
 - **Connexion** : `POST /api/cm/twitch/oauth/start` → `{authorize_url}` sur `https://id.twitch.tv/oauth2/authorize`
   (`client_id`, `redirect_uri`, `response_type=code`, `scope`, `force_verify=true`, state signé : portée
   `twitch_oauth`, 10 min, personne qui l'a lancé, usage unique ; 20 départs par heure et par personne) → page
@@ -393,7 +457,7 @@ Clip Maker → Nouveau renvoie vers Mes réseaux quand aucune chaîne n'est conn
   active dont la dernière validation tentée (`checked_at`) date d'une heure ou plus, 50 par tick ; 401 : jeton
   rafraîchi, sinon « à reconnecter » ; Twitch injoignable : nouvel essai une heure plus tard.
 - **Hôtes appelés** : `id.twitch.tv` et `api.twitch.tv` seulement (adresses fixes, tout autre hôte refusé).
-- **Erreurs** (`detail` = `{code, message}`) : 503 `twitch_disabled`, 429 `twitch_too_many` (départs), 400
+- **Erreurs** (`detail` = `{code, message}`) : 403 `platform_off`, 503 `twitch_disabled`, 429 `twitch_too_many` (départs), 400
   `twitch_bad_state`, `twitch_code_invalid`, `twitch_scope_missing`, 404 `twitch_not_found`, 409 `twitch_reconnect`,
   429 `twitch_rate_limited` (Twitch), 502 `twitch_unavailable` (5xx, réseau, réponse illisible).
 

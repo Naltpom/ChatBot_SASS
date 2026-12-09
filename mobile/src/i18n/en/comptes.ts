@@ -180,8 +180,6 @@ const EN: Record<string, string> = {
   'Épisodes': 'Episodes',
 
   // Chaînes Twitch de Clip Maker (features/accounts/twitch.tsx)
-  'Chaînes dont Clip Maker lit les clips et les streams. Vous pouvez en connecter plusieurs et retirer chaque connexion à tout moment.':
-    'Channels whose clips and streams Clip Maker reads. You can connect several and remove each connection at any time.',
   'Adresse de connexion Twitch inattendue.': 'Unexpected Twitch sign-in address.',
   'Reconnecter {name}': 'Reconnect {name}',
   'Déconnecter {name}': 'Disconnect {name}',
@@ -191,6 +189,30 @@ const EN: Record<string, string> = {
   'Chaîne Twitch déconnectée.': 'Twitch channel disconnected.',
   'Demande reçue à rgpd@chapote.fr : cherchez le compte, puis effacez tout ce que Chapote garde sur lui ; les fichiers de ses publications quittent le stockage de Chapote dans les 24 heures. Un Google Drive relié et le compte chez la plateforme ne sont pas touchés.':
     'Request received at rgpd@chapote.fr: find the account, then erase everything Chapote keeps about it; its posts’ files leave Chapote’s storage within 24 hours. A linked Google Drive and the account on the platform are not touched.',
+  'Twitch': 'Twitch',
+  'Votre chaîne Twitch, pour que Clip Maker lise vos clips et vos streams.': 'Your Twitch channel, so Clip Maker can read your clips and streams.',
+  'Publication fermée': 'Publishing closed',
+  'Ne publie pas (Clip Maker)': 'Doesn’t publish (Clip Maker)',
+  'Réseau fermé pour ce compte': 'Network closed for this account',
+  '{network} n’est pas ouvert pour votre compte.': '{network} isn’t open for your account.',
+  'Ce réseau n’est pas ouvert pour votre compte.': 'This network isn’t open for your account.',
+  'Réseau fermé pour ce compte : la publication reprendra s’il est rouvert avant son heure.': 'Network closed for this account: the post will resume if it’s reopened before its time.',
+  'Réseau fermé pour ce compte : la publication n’est pas partie.': 'Network closed for this account: the post wasn’t published.',
+  'Compte déconnecté : la publication reprendra s’il est reconnecté avant son heure.': 'Account disconnected: the post will resume if it’s reconnected before its time.',
+  'Compte déconnecté : la publication n’est pas partie.': 'Account disconnected: the post wasn’t published.',
+  'En pause : droits': 'On hold: rights',
+  'Votre compte ne peut plus publier sur {network}.': 'Your account can no longer post on {network}.',
+  'Votre compte ne peut plus publier {nature} sur {network}.': 'Your account can no longer post {nature} on {network}.',
+  'de vidéos': 'videos',
+  'd’images': 'images',
+  'de textes': 'texts',
+  'de carrousels': 'carousels',
+  'de stories': 'stories',
+  'd’épisodes': 'episodes',
+  'de sondages': 'polls',
+  'de textes longs': 'long texts',
+  'de fils': 'threads',
+  'L’heure est passée pendant la pause : reprogrammez cette publication.': 'The time passed while it was on hold: schedule this post again.',
 }
 
 export default EN

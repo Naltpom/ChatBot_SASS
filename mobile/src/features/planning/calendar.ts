@@ -69,7 +69,7 @@ export const STATUS_CHOICES: readonly Exclude<StatusFilter, 'all' | 'action'>[] 
 export const STATUS_CHOICE_LABEL: Record<Exclude<StatusFilter, 'all' | 'action'>, string> = {
   failed: 'Échec', inapp: 'À finir dans l’app', done: 'Publié', planned: 'Non publié',
 }
-export const needsAction = (i: CalendarItem) => i.kind === 'target' && (i.status === 'FAILED' || i.status === 'INBOX' || i.status === 'MANUAL')
+export const needsAction = (i: CalendarItem) => i.kind === 'target' && ['FAILED', 'INBOX', 'MANUAL', 'PAUSED'].includes(i.status)
 export function matchesStatus(i: CalendarItem, f: StatusFilter): boolean {
   if (f === 'all') return true
   if (f === 'action') return needsAction(i)
@@ -185,6 +185,7 @@ export function rowNote(g: PlanGroup, label: (p: Platform) => string): { text: s
   if (failed) return { text: `${label(failed.platform)} : ${failed.error_message || 'échec de la publication'}`, tone: 'danger' }
   if (g.items.some(i => i.kind === 'target' && i.status === 'INBOX')) return { text: 'Brouillon dans l’app TikTok : à publier', tone: 'warn' }
   if (g.items.some(i => i.kind === 'target' && i.status === 'MANUAL')) return { text: 'À publier à la main', tone: 'warn' }
+  if (g.items.some(i => i.kind === 'target' && i.status === 'PAUSED')) return { text: 'En pause : droits', tone: 'warn' }
   return null
 }
 

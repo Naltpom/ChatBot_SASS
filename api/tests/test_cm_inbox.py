@@ -240,6 +240,10 @@ async def test_comment_thread(pg_session, cmenv):
         other = await _user(pg_session, "b@t.dev")
         await pg_session.commit()
         assert (await c.as_(other).get(f"/api/cm/inbox/comments/{r2}/thread")).status_code == 404
+        acc.revoked_at = utcnow()
+        await pg_session.commit()
+        assert (await h.get(f"/api/cm/inbox/comments/{r2}/thread")).status_code == 404
+        assert (await h.get("/api/cm/inbox/comments?status=all")).json() == []
 
 
 @pytest.mark.real_db

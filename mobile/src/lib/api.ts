@@ -20,6 +20,7 @@ import type { NotifLink, NotifState } from '../core/notifications.ts'
 import type { PostMediaItem, PostPreviewImage } from '../core/post-preview.ts'
 import type { PublicConfig } from '../core/sso.ts'
 import type { AccountDeleted } from '../core/account-deletion.ts'
+import { publishableAccounts, type NetworkFeatures, type PostRight } from '../core/networks.ts'
 export type { AccountStatus, GroupColor, Platform }
 // Plateformes : registre partagé (src/core/platforms.ts) ; ces exports restent pour les écrans qui les importent d'ici.
 /** Les plateformes, dans l'ordre du registre. */
@@ -39,7 +40,7 @@ export interface Stats {
   followers: number | null; views: number | null; likes: number | null; videos: number | null
   updated_at: string | null; error: string | null; delta_followers?: number | null; delta_views?: number | null
 }
-export interface Account {
+export interface Account extends PostRight {
   platform: Platform; id: number; name: string | null; avatar_url: string | null
   needs_reconnect: boolean; can_publish: boolean; stats_available: boolean; connected_at: string | null
   mode: 'api' | 'routine'; can_direct?: boolean; can_draft?: boolean; handle?: string | null; username?: string; public_domain_only?: boolean
@@ -70,7 +71,7 @@ export interface Overview {
   series: SeriesPoint[]; accounts: Account[]; top_videos: Video[]
 }
 export type TargetStatus = 'DRAFT' | 'SCHEDULED' | 'DISPATCHING' | 'PUBLISHING' | 'AWAITING_ROUTINE' | 'ROUTINE_CLAIMED'
-  | 'PUBLISHED' | 'INBOX' | 'FAILED' | 'CANCELLED' | 'MANUAL'
+  | 'PUBLISHED' | 'INBOX' | 'FAILED' | 'CANCELLED' | 'MANUAL' | 'PAUSED'
 export interface Target {
   id: number; post_id: number; platform: Platform; account_id: number; account_name: string | null
   scheduled_at: string; options: Record<string, unknown>; status: TargetStatus; external_id: string | null
@@ -187,7 +188,7 @@ export interface Config {
   /** Chiffres que l'API relève pour chaque plateforme (comme GET /stats → metrics) ; absent : ceux du registre. */
   stats_metrics?: Partial<Record<Platform, Metric[]>>
   /** Fonctions ouvertes à la personne ; ig_trials_unlimited : pas de plafond de versions d'essai (Administration → Utilisateurs). */
-  features?: { flags?: boolean; ig_trials_unlimited?: boolean; references?: boolean }
+  features?: NetworkFeatures & { flags?: boolean; ig_trials_unlimited?: boolean; references?: boolean }
   /** Apps de cm ouvertes à la personne ; absent (API sans lanceur) : la maison seule. */
   apps?: AppsConfig
 }
@@ -270,7 +271,7 @@ export type Order = 'asc' | 'desc'
 export interface ListOpts { q?: string; sort?: string; order?: Order }
 // Mesure d'audience : une liste relue termine une connexion de réseau commencée dans l'app (lib/analytics.ts).
 export const getAccounts = (s: ScopeArg, opts: ListOpts = {}) =>
-  call<Account[]>(`/api/cm/accounts${q(s, { ...opts })}`).then(list => { comptesVus(list); return list })
+  call<Account[]>(`/api/cm/accounts${q(s, { ...opts })}`).then(list => { comptesVus(list); return publishableAccounts(list) })
 export const syncAccount = (org: number | null, a: Account) => send<Account>('POST', `/api/cm/accounts/${a.platform}/${a.id}/sync${q(org)}`)
 export const getOverview = (s: ScopeArg, days: number) => call<Overview>(`/api/cm/overview${q(s, { days })}`)
 export const getVideos = (s: ScopeArg, opts: { platform?: string; sort?: string; order?: Order; limit?: number; days?: number }) =>
@@ -575,7 +576,7 @@ export function seenId(messages: DmMessage[], seenAt?: number | null): string | 
   return Date.parse(mine.at.replace(/\+0000$/, 'Z')) / 1000 <= seenAt + 1 ? mine.id : null
 }
 /** Notifications (même liste que la cloche du site) : 50 dernières, lues ou non. */
-export type NotifKind = 'published' | 'failed' | 'draft' | 'manual' | 'comments' | 'messages' | 'storage' | 'reconnect' | 'drafts_ready' | 'new_login' | 'invitation' | 'beta_signup' | 'protocut' | 'chain' | 'keyword_blocked'
+export type NotifKind = 'published' | 'failed' | 'draft' | 'manual' | 'comments' | 'messages' | 'storage' | 'reconnect' | 'drafts_ready' | 'new_login' | 'invitation' | 'beta_signup' | 'protocut' | 'chain' | 'keyword_blocked' | 'paused'
 export interface Notif {
   id: number; kind: NotifKind; title: string; body: string | null; read: boolean; created_at: string
   state?: NotifState

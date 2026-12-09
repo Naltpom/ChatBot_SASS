@@ -4,7 +4,9 @@
 // puis la liste, triée (à traiter d'abord, puis plateforme et nom), avec des outils qui apparaissent selon le
 // nombre de comptes (accounts-logic.ts). Une ligne ouvre la fiche du compte (?compte=<platform>:<id>), où se font
 // toutes ses actions. Les groupes et le partage se gèrent dans Partage. La liste ignore le filtre « Afficher ».
-// Sous la liste, les chaînes Twitch de Clip Maker (AccountsTwitch.tsx), à part : Twitch ne publie rien.
+// Une seule liste pour tous les réseaux : les chaînes Twitch de Clip Maker y figurent (AccountsTwitch.tsx), et un compte
+// d'un réseau fermé pour la personne y reste, avec ses statistiques, marqué « Publication fermée ». « Connecter un
+// compte » ne propose que les réseaux ouverts à la personne.
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import {
@@ -13,7 +15,7 @@ import {
 } from '../api'
 import {
   acceptAccountRequest, cancelAccountRequest, declineAccountRequest, disputeAccountRequest, getAccountRequests,
-  type AccountRequest, type ManagedAccount, getAllAccounts,
+  type AccountRequest, type ManagedAccount, getAllNetworks,
 } from '../api/comptes'
 import { PlatformLogo } from '../components/PlatformLogo'
 import { Avatar, Empty, Icon, Msg, Sheet, Skeleton } from '../components/ui'
@@ -25,15 +27,21 @@ import { useLoad, useSession } from '../session'
 import { useChangedOrMount, useNow } from '../hooks'
 import { t } from '../i18n'
 import {
-  accountKey, addChoices, applyFilter, bulkTargets, canReconnectAccount, connectEnabled, connectsByForm, filterChips, initiallyOpen, isDisconnected, listTools, parseAccountKey, problemOf, sectionsOf, sectionState,
-  sortAccounts, stateOf, toggleKey, toggleSection, SECTION_PAGE, type Filter, type Section,
+  accountKey, addChoices, bulkTargets, canReconnectAccount, connectEnabled, connectsByForm, initiallyOpen, isDisconnected, listTools, parseAccountKey, problemOf, sectionsOf, sectionState,
+  sortAccounts, stateOf, toggleKey, toggleSection, SECTION_PAGE, type Section,
 } from './accounts-logic'
 import { patchNotifSettings } from '../api/notifications'
 import { GiveAccessSheet } from '../components/groups'
 import type { ManagedGroup } from '../api/partage'
 import { AccountSheet } from './AccountSheet'
 import { AddToGroupSheet, canAddToGroup, ReconnectPanel } from './AccountsBulk'
-import { AccountsTwitch } from './AccountsTwitch'
+import { TwitchLine, useTwitchChannels, type TwitchChannels } from './AccountsTwitch'
+import { TwitchLogo } from '../components/TwitchLogo'
+import {
+  TWITCH_CONNECT_HINT, filterNetworkRows, networkChips, networkLabel, networkRows, platformOffMessage, postBlockedLabel, twitchCanReconnect,
+  type NetworkFilter, type NetworkRow, type TwitchOffer,
+} from '../core/networks.ts'
+import type { TwitchAccount } from '../core/twitch.ts'
 import { needsReconnect, planReconnect, progress as queueProgress, syncQueue, type ReconnectQueue } from './reconnect-logic'
 import { loadQueue, saveQueue } from './reconnect-store'
 import { CM_PLATFORMS, upgradeOf } from '../platforms'
@@ -49,22 +57,27 @@ export default function Accounts() {
   const { config, groups, reloadGroups, me, spaces } = useSession()
   const loc = useLocation()
   const [params, setParams] = useSearchParams()
-  const accounts = useLoad(() => getAllAccounts(), ['all'])
+  const networks = useLoad(() => getAllNetworks(), ['all'])
+  const accountsData = networks.data?.accounts ?? null
   const transfers = useLoad(() => getTransfers().catch(() => null), [])
   const requests = useLoad(() => getAccountRequests().catch(() => null), [])
   const [msg, setMsg] = useState<Flash>(
     (loc.state as { flash?: string } | null)?.flash ? { kind: 'ok', text: (loc.state as { flash: string }).flash } : null)
   const [busy, setBusy] = useState<string | null>(null)
   const [adding, setAdding] = useState(false)
-  const [filter, setFilter] = useState<Filter>('all')
+  const [filter, setFilter] = useState<NetworkFilter>('all')
   const [q, setQ] = useState('')
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null)
 
   // Déconnectés (gardés jusqu'à « Supprimer les données ») : à part, en bas, hors des outils de la liste.
-  const all = useMemo(() => sortAccounts((accounts.data || []).filter(a => !isDisconnected(a))), [accounts.data])
-  const gone = useMemo(() => sortAccounts((accounts.data || []).filter(isDisconnected)), [accounts.data])
-  const tools = listTools(all.length)
-  const shown = useMemo(() => applyFilter(all, tools.chips ? filter : 'all', tools.search ? q : ''), [all, filter, q, tools.chips, tools.search])
+  const all = useMemo(() => sortAccounts((accountsData || []).filter(a => !isDisconnected(a))), [accountsData])
+  const gone = useMemo(() => sortAccounts((accountsData || []).filter(isDisconnected)), [accountsData])
+  const twitch = useTwitchChannels(networks.data?.twitch, setMsg)
+  const rows = networkRows(all, twitch.channels)
+  const tools = listTools(rows.length)
+  const shownRows = filterNetworkRows(rows, tools.chips ? filter : 'all', tools.search ? q : '')
+  const shown = shownRows.flatMap(r => ('account' in r ? [r.account] : []))
+  const shownTwitch = shownRows.flatMap(r => ('twitch' in r ? [r.twitch] : []))
   // Sélection en lot (≥ 50 comptes, spec §1.1) : cases par compte et « Tout le groupe » ; gardée quand le filtre ou la
   // recherche change, vidée après une action ou « Annuler ». Actions : actualiser, donner accès, ajouter à un groupe,
   // reconnecter à la suite (AccountsBulk.tsx), notifications.
@@ -82,11 +95,11 @@ export default function Accounts() {
   const setQueue = (q: ReconnectQueue | null) => { saveQueue(q); setQueueState(q) }
   const returned = useRef(true)
   useEffect(() => {
-    if (!queue || !accounts.data || accounts.loading) return
-    const next = syncQueue(queue, accounts.data, returned.current, Date.now())
+    if (!queue || !accountsData || networks.loading) return
+    const next = syncQueue(queue, accountsData, returned.current, Date.now())
     returned.current = false
     if (next !== queue) setQueue(next)
-  }, [accounts.data, accounts.loading]) // eslint-disable-line react-hooks/exhaustive-deps -- queue lu à ce moment : la file avance à chaque relecture des comptes, pas quand l'effet vient de la mettre à jour
+  }, [accountsData, networks.loading]) // eslint-disable-line react-hooks/exhaustive-deps -- queue lu à ce moment : la file avance à chaque relecture des comptes, pas quand l'effet vient de la mettre à jour
   const startReconnect = () => {
     const plan = planReconnect(all, selected, canReconnectAccount, Date.now())
     stopSelecting()
@@ -121,11 +134,11 @@ export default function Accounts() {
   const openSheet = (a: ManagedAccount) => setParams(p => { p.set('compte', accountKey(a)); return p })
   const closeSheet = () => setParams(p => { p.delete('compte'); return p }, { replace: true })
   // Lien vers un compte qui n'est plus là (déconnecté, plus partagé) : on le dit au lieu de ne rien ouvrir.
-  const openChanged = useChangedOrMount(openKey, accounts.data, accounts.loading)
-  if (openChanged && openKey && accounts.data && !accounts.loading && !open) setMsg({ kind: 'info', text: t('Ce compte a été déconnecté, ou il n’est plus partagé avec vous.') })
+  const openChanged = useChangedOrMount(openKey, accountsData, networks.loading)
+  if (openChanged && openKey && accountsData && !networks.loading && !open) setMsg({ kind: 'info', text: t('Ce compte a été déconnecté, ou il n’est plus partagé avec vous.') })
   useEffect(() => {
-    if (openKey && accounts.data && !accounts.loading && !open) closeSheet()
-  }, [openKey, accounts.data, accounts.loading]) // eslint-disable-line react-hooks/exhaustive-deps -- open dérive de l'adresse et des comptes ; closeSheet, recréée à chaque rendu, est lue à ce moment : la fiche ne se ferme que si la fiche demandée ou les comptes changent
+    if (openKey && accountsData && !networks.loading && !open) closeSheet()
+  }, [openKey, accountsData, networks.loading]) // eslint-disable-line react-hooks/exhaustive-deps -- open dérive de l'adresse et des comptes ; closeSheet, recréée à chaque rendu, est lue à ce moment : la fiche ne se ferme que si la fiche demandée ou les comptes changent
 
   const enabled = (p: Platform) => connectEnabled(config, p)
   const choices = addChoices(config)
@@ -137,7 +150,10 @@ export default function Accounts() {
     if (connectsByForm(p)) { setCreating(true); return }
     setBusy(p)
     try { window.location.assign((await startOAuth(p, where, opts)).authorize_url) }
-    catch (e) { setMsg({ kind: 'err', text: (e as Error).message }); setBusy(null) }
+    catch (e) {
+      const off = platformOffMessage(e)
+      setMsg({ kind: 'err', text: off ? t(off[0], off[1]) : (e as Error).message }); setBusy(null)
+    }
   }
   const reconnect = (a: ManagedAccount) => {
     const name = a.name || PLATFORM_LABEL[a.platform]
@@ -147,13 +163,13 @@ export default function Accounts() {
   // Émission créée : la liste est relue avant d'ouvrir sa fiche (adresse du flux, inscription sur les plateformes).
   const created = async (s: PodcastShow) => {
     setCreating(false); setAdding(false)
-    const list = await getAllAccounts().catch(() => null)
-    if (list) accounts.setData(list)
+    const list = await getAllNetworks().catch(() => null)
+    if (list) networks.setData(list)
     reloadGroups()
     setMsg({ kind: 'ok', text: t('Émission « {title} » connectée : inscrivez son flux sur les plateformes d’écoute.', { title: s.title }) })
     setParams(p => { p.set('compte', `podcast:${s.id}`); return p })
   }
-  const reloadAll = () => { accounts.reload(); transfers.reload(); requests.reload(); reloadGroups() }
+  const reloadAll = () => { networks.reload(); transfers.reload(); requests.reload(); reloadGroups() }
   const act = async (id: string, fn: () => Promise<unknown>, ok: string) => {
     setBusy(id); setMsg(null)
     try { await fn(); setMsg({ kind: 'ok', text: ok }); reloadAll() }
@@ -192,7 +208,12 @@ export default function Accounts() {
     // YouTube, pas une liste de plateformes.
     ...(me?.is_superadmin && enabled('youtube') ? [{ label: t('Connexion de test : commentaires YouTube (équipe)'), onClick: () => connect('youtube', null, { commentsTest: true }) }] : []),
   ]
-  const loaded = !!accounts.data
+  const loaded = !!accountsData
+  const twitchLine = (a: TwitchAccount) => (
+    <TwitchLine key={`twitch:${a.id}`} a={a} busy={twitch.busy === a.id} locked={twitch.busy !== null}
+                canReconnect={twitchCanReconnect(twitch.offer, a)} onReconnect={twitch.connect} onDisconnect={() => twitch.disconnect(a)} />
+  )
+  const pickChoice = (p: Platform | 'twitch') => (p === 'twitch' ? twitch.connect() : connect(p))
 
   return (
     <>
@@ -200,7 +221,7 @@ export default function Accounts() {
         <div>
           <h1>{t('Mes réseaux')}</h1>
         </div>
-        {loaded && all.length > 0 && (
+        {loaded && rows.length > 0 && (
           <div className="row-nw" style={{ gap: 4 }}>
             <button type="button" className="btn btn-primary" onClick={() => setAdding(true)}><Icon name="plus" />{t('Connecter un compte')}</button>
             <MoreMenu items={menu} />
@@ -208,26 +229,27 @@ export default function Accounts() {
         )}
       </div>
       {msg && <Msg kind={msg.kind}>{msg.text}</Msg>}
-      {accounts.error && <Msg kind="err">{accounts.error}</Msg>}
+      {networks.error && <Msg kind="err">{networks.error}</Msg>}
+      {twitch.loadError && <Msg kind="err">{twitch.loadError}</Msg>}
 
       {queue && <ReconnectPanel queue={queue} accounts={all} hint={p => (CM_PLATFORMS[p].reconnectHint ? CM_PLATFORMS[p].connectHint() : null)} onChange={setQueue} onStop={stopReconnect} onReload={reloadAll} />}
 
       <TodoBlock accounts={all} transfers={transfers.data} requests={requests.data} busy={busy} highlight={Number(params.get('demande')) || null}
                  onOpen={openSheet} onReconnect={reconnect} onAct={act} queued={queue != null} />
 
-      {!loaded && accounts.loading && <Skeleton h={64} n={4} />}
-      {loaded && all.length === 0 && (
+      {!loaded && networks.loading && <Skeleton h={64} n={4} />}
+      {loaded && rows.length === 0 && (
         <Empty title={t('Connectez votre premier compte')} icon="users">
           <p style={{ marginTop: 0 }}>{t('Chapote publie vos vidéos et lit vos commentaires sur TikTok, YouTube, Instagram, Threads et Facebook. Choisissez la plateforme : sa page de connexion s’ouvre.')}</p>
-          <PlatformChoices first platforms={choices} enabled={enabled} busy={busy} onPick={p => connect(p)} />
+          <PlatformChoices first platforms={choices} enabled={enabled} busy={busy} twitch={twitch} onPick={pickChoice} />
         </Empty>
       )}
 
-      {loaded && all.length > 0 && (
+      {loaded && rows.length > 0 && (
         <>
           {(tools.chips || tools.search) && (
             <div className="col" style={{ gap: 10 }}>
-              {tools.chips && <FilterBar list={all} value={filter} onChange={setFilter} />}
+              {tools.chips && <FilterBar rows={rows} value={filter} onChange={setFilter} />}
               {tools.search && <SearchBox value={q} onChange={setQ} label={t('Rechercher un compte')} />}
               {tools.sections && (
                 <button type="button" className="btn btn-sm" style={{ alignSelf: 'flex-start' }} aria-pressed={selecting}
@@ -243,14 +265,26 @@ export default function Accounts() {
               )}
             </div>
           )}
-          {shown.length === 0 ? (
+          {shownRows.length === 0 ? (
             <p className="muted small">{q ? t('Aucun compte ne correspond à « {q} ».', { q }) : t('Aucun compte ici.')}</p>
           ) : tools.sections ? (
-            <Sections list={shown} groups={groups} openKey={openKey} onOpen={openSheet} forceOpen={!!q || filter !== 'all'}
-                      selection={selecting ? { selected, onToggle: k => setSelected(s => toggleKey(s, k)), onToggleAll: ks => setSelected(s => toggleSection(s, ks)) } : null} />
+            <>
+              {shown.length > 0 && (
+                <Sections list={shown} groups={groups} openKey={openKey} onOpen={openSheet} forceOpen={!!q || filter !== 'all'}
+                          selection={selecting ? { selected, onToggle: k => setSelected(s => toggleKey(s, k)), onToggleAll: ks => setSelected(s => toggleSection(s, ks)) } : null} />
+              )}
+              {shownTwitch.length > 0 && (
+                <section className="card acc-section" aria-labelledby="acc-twitch-h">
+                  <h2 id="acc-twitch-h" className="acc-section-head"><TwitchLogo size={18} /><span>{t('Twitch')}</span><span className="muted" style={{ fontWeight: 400 }}>{shownTwitch.length}</span></h2>
+                  <ul className="list acc-list">{shownTwitch.map(twitchLine)}</ul>
+                </section>
+              )}
+            </>
           ) : (
             <ul className="list card acc-list" style={{ padding: '4px 8px' }} aria-label={t('Comptes')}>
-              {shown.map(a => <AccountLine key={accountKey(a)} a={a} current={openKey === accountKey(a)} onOpen={() => openSheet(a)} />)}
+              {shownRows.map((r: NetworkRow<ManagedAccount>) => ('account' in r
+                ? <AccountLine key={r.key} a={r.account} current={openKey === r.key} onOpen={() => openSheet(r.account)} />
+                : twitchLine(r.twitch)))}
             </ul>
           )}
           {gone.length > 0 && <Disconnected list={gone} openKey={openKey} onOpen={openSheet} />}
@@ -282,8 +316,7 @@ export default function Accounts() {
           )}
         </>
       )}
-      {loaded && all.length === 0 && gone.length > 0 && <Disconnected list={gone} openKey={openKey} onOpen={openSheet} />}
-      <AccountsTwitch />
+      {loaded && rows.length === 0 && gone.length > 0 && <Disconnected list={gone} openKey={openKey} onOpen={openSheet} />}
       {grouping && <AddToGroupSheet picked={grouping} onClose={() => setGrouping(null)}
                                     onDone={m => { setGrouping(null); stopSelecting(); setMsg(m); reloadAll() }} />}
       {sharing && <GiveAccessSheet initialAccounts={sharing} onClose={() => setSharing(null)}
@@ -291,7 +324,7 @@ export default function Accounts() {
 
       {adding && (
         <Sheet title={t('Connecter un compte')} onClose={() => setAdding(false)}>
-          <PlatformChoices platforms={choices} enabled={enabled} busy={busy} onPick={p => connect(p)} />
+          <PlatformChoices platforms={choices} enabled={enabled} busy={busy} twitch={twitch} onPick={p => { if (p === 'twitch') setAdding(false); pickChoice(p) }} />
         </Sheet>
       )}
       {creating && <ShowForm show={null} onClose={() => { setCreating(false); reloadAll() }} onDone={created} />}
@@ -317,13 +350,15 @@ function Disconnected({ list, openKey, onOpen }: { list: ManagedAccount[]; openK
   )
 }
 
-/** Choix de la plateforme : sa page de connexion s'ouvre (avec l'astuce utile pour chacune ; celle de TikTok sur le
- *  « compte de plus » n'a pas de sens pour un premier compte : `hideHintWhenFirst`). */
-function PlatformChoices({ platforms, enabled, busy, onPick, first }: {
-  platforms: Platform[]; enabled: (p: Platform) => boolean; busy: string | null; onPick: (p: Platform) => void; first?: boolean
+/** Choix du réseau : sa page de connexion s'ouvre (avec l'astuce utile pour chacun ; celle de TikTok sur le
+ *  « compte de plus » n'a pas de sens pour un premier compte : `hideHintWhenFirst`). Twitch en dernier, s'il est ouvert
+ *  à la personne. */
+function PlatformChoices({ platforms, enabled, busy, twitch, onPick, first }: {
+  platforms: Platform[]; enabled: (p: Platform) => boolean; busy: string | null; twitch: Pick<TwitchChannels, 'offer' | 'busy'>
+  onPick: (p: Platform | 'twitch') => void; first?: boolean
 }) {
   return (
-    <div className="col" style={{ gap: 10, width: '100%', textAlign: 'left' }}>
+    <div className="col" style={{ gap: 10, width: '100%', textAlign: 'start' }}>
       {platforms.map(p => (
         <button key={p} type="button" className="card row-nw" disabled={!enabled(p) || busy === p} onClick={() => onPick(p)}
                 style={{ gap: 12, textAlign: 'left', cursor: enabled(p) ? 'pointer' : 'not-allowed', color: 'var(--text)', opacity: enabled(p) ? 1 : 0.6, width: '100%', border: '1px solid var(--border)' }}>
@@ -335,21 +370,37 @@ function PlatformChoices({ platforms, enabled, busy, onPick, first }: {
           {enabled(p) && <Icon name="right" size={18} />}
         </button>
       ))}
+      {twitch.offer !== 'hidden' && <TwitchChoice offer={twitch.offer} busy={twitch.busy === 'connect'} onPick={() => onPick('twitch')} />}
     </div>
   )
 }
 
-function FilterBar({ list, value, onChange }: { list: ManagedAccount[]; value: Filter; onChange: (f: Filter) => void }) {
-  const chips = filterChips(list)
+function TwitchChoice({ offer, busy, onPick }: { offer: Exclude<TwitchOffer, 'hidden'>; busy: boolean; onPick: () => void }) {
+  const on = offer === 'open'
+  return (
+    <button type="button" className="card row-nw" disabled={!on || busy} onClick={onPick}
+            style={{ gap: 12, textAlign: 'start', cursor: on ? 'pointer' : 'not-allowed', color: 'var(--text)', opacity: on ? 1 : 0.6, width: '100%', border: '1px solid var(--border)' }}>
+      <TwitchLogo size={28} />
+      <span className="col grow" style={{ gap: 2 }}>
+        <span className="strong">{busy ? t('Ouverture de Twitch…') : t('Twitch')}</span>
+        <span className="tiny muted">{on ? t(TWITCH_CONNECT_HINT) : t('La connexion Twitch n’est pas encore disponible.')}</span>
+      </span>
+      {on && <Icon name="right" size={18} />}
+    </button>
+  )
+}
+
+function FilterBar({ rows, value, onChange }: { rows: NetworkRow<ManagedAccount>[]; value: NetworkFilter; onChange: (f: NetworkFilter) => void }) {
+  const chips = networkChips(rows)
   // Le filtre choisi n'existe plus (plus rien à traiter) : retour à « Tous ».
   useEffect(() => { if (!chips.some(c => c.value === value)) onChange('all') }, [chips.map(c => c.value).join(), value]) // eslint-disable-line react-hooks/exhaustive-deps -- chips comparé par ses valeurs jointes (tableau neuf à chaque rendu) ; onChange est lu à ce moment
-  const label = (f: Filter) => (f === 'all' ? t('Tous') : f === 'todo' ? t('À traiter') : PLATFORM_LABEL[f])
+  const label = (f: NetworkFilter) => (f === 'all' ? t('Tous') : f === 'todo' ? t('À traiter') : networkLabel(f))
   return (
     <div className="chips chips-wrap" role="group" aria-label={t('Filtrer les comptes')}>
       {chips.map(c => (
         <button key={c.value} type="button" className="chip" aria-pressed={c.value === value} onClick={() => onChange(c.value)}
                 aria-label={`${label(c.value)} ${c.count}${c.alert ? ` · ${t('à traiter')}` : ''}`}>
-          {c.value !== 'all' && c.value !== 'todo' && <PlatformLogo platform={c.value} size={16} />}
+          {c.value === 'twitch' ? <TwitchLogo size={16} /> : c.value !== 'all' && c.value !== 'todo' && <PlatformLogo platform={c.value} size={16} />}
           {label(c.value)} <span className="muted" style={{ fontWeight: 400 }}>{c.count}</span>
           {c.alert && <span className="acc-dot" aria-hidden="true" />}
         </button>
@@ -364,6 +415,7 @@ function AccountLine({ a, current, onOpen, checked }: { a: ManagedAccount; curre
   const st = stateOf(a)
   const name = a.name || a.username || PLATFORM_LABEL[a.platform]
   const followers = a.stats_available && a.stats?.followers != null ? a.stats.followers : null
+  const blocked = postBlockedLabel(a)
   return (
     <li>
       <button type="button" className="acc-line" aria-current={current || undefined} onClick={onOpen}
@@ -371,7 +423,10 @@ function AccountLine({ a, current, onOpen, checked }: { a: ManagedAccount; curre
         {checked !== undefined && <input type="checkbox" checked={checked} readOnly tabIndex={-1} aria-hidden="true" />}
         <Avatar src={a.avatar_url} name={name} platform={a.platform} />
         <span className="acc-main">
-          <span className="strong ellipsis">{name}</span>
+          <span className="acc-name-row">
+            <span className="strong ellipsis">{name}</span>
+            {blocked && <span className="acc-badge">{t(blocked)}</span>}
+          </span>
           <span className="tiny muted ellipsis">
             <span className={`status-${st.tone}`}>{t(st.label)}</span>
             {followers != null && <> · {t('{n} abonnés', { n: short(followers) })}</>}

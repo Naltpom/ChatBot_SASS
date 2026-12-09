@@ -2,14 +2,15 @@
 // pleine largeur adapté à la nature, Télécharger, fiche vidéo, légende commune repliable, puis une carte par plateforme
 // avec son état et ses actions ; brouillon : comptes visés, heure prévue, Programmer et Supprimer à la place des cartes
 // de ses cibles en brouillon. Fichier retiré du stockage : « Média supprimé » sous l'aperçu (couverture et légende
-// restent), téléchargement, « Publier maintenant » et « Relancer » grisés avec leur motif.
+// restent), téléchargement, « Publier maintenant » et « Relancer » grisés avec leur motif. Compte dont la publication
+// est mise en attente par cm (réseau fermé, compte déconnecté) : son motif sous l'aperçu.
 import { useRouter } from 'expo-router'
 import { useMemo, useRef, useState } from 'react'
 import { Pressable, ScrollView, View, type ScrollViewInstance } from 'react-native'
-import { deletePost, getAsset, getCalendar, getPost, type Asset, type CalendarItem, type Post } from '../../lib/api'
+import { deletePost, getAsset, getCalendar, getPost, PLATFORM_LABEL, type Asset, type CalendarItem, type Post } from '../../lib/api'
 import { fmtDateTime, fmtDuration } from '../../lib/format'
 import { useLoad, useRole, useSession } from '../../lib/session'
-import { Button, Chip, Icon, Loading, Msg, PlatformTag, Row, Screen, Skeleton, Txt, groupHex } from '../../ui/kit'
+import { Button, Chip, Icon, Loading, Msg, PlatformLogo, PlatformTag, Row, Screen, Skeleton, Txt, groupHex } from '../../ui/kit'
 import { showDialog } from '../../ui/dialog'
 import { space, useTheme } from '../../ui/theme'
 import { groupOf, isTrial, shortTitle, type VideoItem } from '../../features/planning/calendar'
@@ -31,6 +32,8 @@ import { EditingProvider } from '../../features/planning/editing'
 import { PostPager } from '../../features/planning/post-pager'
 import { useShownVersion } from '../../features/planning/trial-version'
 import { versionLabel } from '../../core/trial-compare.ts'
+import { pausedReason, pausedRights } from '../../core/networks.ts'
+import { useNow } from '../../lib/hooks'
 
 /** Brouillon : comptes visés, heure prévue, Programmer et Supprimer. */
 function DraftPanel({ post, canEdit, onScheduled }: { post: Post; canEdit: boolean; onScheduled: (msg: string) => void }) {
@@ -129,6 +132,27 @@ function RemovedNotice({ removed, video }: { removed: MediaRemovedState; video: 
       <Txt small>{t(removed.detail)}</Txt>
       {removed.at ? <Txt small muted>{t('Supprimé le {date}', { date: fmtDateTime(removed.at) })}</Txt> : null}
       <Txt small>{video ? t('Pour la réutiliser, redéposez la vidéo depuis cm.chapote.fr.') : t(removed.blocked.retry)}</Txt>
+    </Msg>
+  )
+}
+
+/** Comptes dont la publication est annulée ou mise en pause par cm, avec son motif (reprise possible avant son heure). */
+function PausedNotice({ post }: { post: Post }) {
+  const now = useNow(60_000)
+  const list = post.targets.flatMap(x => {
+    const rights = pausedRights(x, post.kind)
+    const why = rights ? t(rights.text, { network: rights.network, nature: rights.nature ? t(rights.nature) : '' }) : pausedReason(x, now)
+    return why ? [{ x, why }] : []
+  })
+  if (!list.length) return null
+  return (
+    <Msg kind="warn">
+      {list.map(({ x, why }) => (
+        <Row key={x.id} gap={space.xs} style={{ alignItems: 'flex-start' }}>
+          <PlatformLogo platform={x.platform} size={16} />
+          <Txt small style={{ flex: 1 }}><Txt small bold>{x.account_name || PLATFORM_LABEL[x.platform]}</Txt>{` · ${t(why)}`}</Txt>
+        </Row>
+      ))}
     </Msg>
   )
 }
@@ -240,6 +264,7 @@ function PublicationSheet({ id, onStripTouch }: { id: number; onStripTouch: () =
         ) : null}
       </View>
       {removed ? <RemovedNotice removed={removed} video={isVideoPost(p)} /> : null}
+      <PausedNotice post={p} />
       <Row gap={space.md} wrap style={{ alignItems: 'flex-start' }}>
         {shown && media ? <DownloadButton post={shown} plan={media.plan} /> : null}
         <PostLinks videoId={video ? video.id : null} folderUrl={asset.data?.folder_url} />

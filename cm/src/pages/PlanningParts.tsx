@@ -21,6 +21,7 @@ import { useChanged } from '../hooks'
 import { t } from '../i18n'
 import { can, cmPlatform, isPlatform, platformDef } from '../platforms'
 import { confirmationOf, planningActions, shownMetrics, type PlanningSubject } from '../core/planning-actions.ts'
+import { PAUSED_LABEL, pausedRights } from '../core/networks.ts'
 import { cardKey, hasMenu, kindMarkOf, targetButtons, viewsTitleOf } from './planning-menu.ts'
 import { cardBlocked } from './post-preview-logic.ts'
 import type { PlanMenu } from './PlanningMenu'
@@ -147,6 +148,7 @@ export function PlatformCard({ item, common, open, onToggle, onChanged, targets 
   const inbox = item.kind === 'target' && item.status === 'INBOX'
   // À publier à la main (publication programmée coupée pour la plateforme) : la fiche s'ouvre sur « Publier moi-même ».
   const byHand = item.kind === 'target' && item.status === 'MANUAL'
+  const paused = item.kind === 'target' ? pausedRights(item, item.post_kind) : null
   const buttons = item.kind === 'target' ? targetButtons(item) : { retry: false, byHand: false }
   const blocked = item.kind === 'target' ? cardBlocked(item, post) : null
   // Cible publiée derrière la carte (vidéo relevée : retrouvée dans la publication) : son lien se corrige.
@@ -188,10 +190,13 @@ export function PlatformCard({ item, common, open, onToggle, onChanged, targets 
           <span className="strong">{PLATFORM_LABEL[item.platform]}{trial && <span className="chip chip-sm trial-chip">{t('Reel d’essai · version {n}/{total}', trial)}</span>}</span>
           <span className="small muted ellipsis">{item.account_name} · {inbox ? t('brouillon envoyé {date}', { date: fmtDateTime(when) }) : byHand ? t('à publier depuis le {date}', { date: fmtDateTime(when) }) : st === 'planned' ? t('prévue {date}', { date: fmtDateTime(when) }) : t('publiée {date}', { date: fmtDateTime(when) })}</span>
         </span>
-        <span className={`small strong pstate ${st}`}>{inbox ? t('À publier dans l’app') : byHand ? t('À publier à la main') : t(STATE_LABEL[st])}</span>
+        <span className={`small strong pstate ${st}`}>
+          {inbox ? t('À publier dans l’app') : byHand ? t('À publier à la main') : paused ? t(PAUSED_LABEL) : t(STATE_LABEL[st])}
+        </span>
         <Icon name="down" size={16} />
       </button>
       {item.kind === 'target' && item.status === 'FAILED' && item.error_message && <p className="pcard-err">{item.error_message}</p>}
+      {paused && <p className="pcard-err">{t(paused.text, { network: paused.network, nature: paused.nature ? t(paused.nature) : '' })}</p>}
       {open && (
         <div className="pcard-body">
           {item.kind === 'target' && item.notice && <Msg>{item.notice}</Msg>}

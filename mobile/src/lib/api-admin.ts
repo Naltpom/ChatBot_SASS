@@ -3,6 +3,7 @@
 import type { Platform } from './api'
 import { call } from './http'
 import type { AdminStorageOverview, AdminStorageQuota, AdminStorageQuotaImpact, AdminStorageQuotaPage, AdminStorageSeries } from '../core/types.ts'
+import { adminUserPlatformsPath, type AdminNetwork } from '../core/network-admin.ts'
 
 export interface NewsItem { id: number; title: string; body: string; platform: 'all' | 'web' | 'app'; date: string; new: boolean }
 export const getNews = () => call<NewsItem[]>('/api/cm/changelog?platform=app')
@@ -186,6 +187,8 @@ export interface AdminQuotas {
 }
 export type QuotaRuleInput = Pick<QuotaRule, 'platform' | 'kind' | 'max_posts'>
 export const getAdminUser = (id: number) => call<AdminProfile>(`/api/cm/admin/users/${id}`)
+/** Réseaux d'une personne : accès, natures et quotas (section « Réseaux » du profil). */
+export const getAdminUserNetworks = (id: number) => call<AdminNetwork[]>(adminUserPlatformsPath(id))
 export const setUserQuotas = (id: number, rules: QuotaRuleInput[]) => send<AdminProfile>('PUT', `/api/cm/admin/users/${id}/quotas`, { rules })
 export function getAdminQuotas(p: { platform?: string | null; near?: boolean; personal?: boolean; q?: string; offset?: number } = {}) {
   const qs = new URLSearchParams()

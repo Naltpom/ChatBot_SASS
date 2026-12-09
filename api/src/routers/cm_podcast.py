@@ -5,7 +5,8 @@ Une émission est le compte de la plateforme « podcast » (services/platforms/p
 
 Gestion (session du site, ou jeton de service des routines : `Authorization: Bearer <CM_SERVICE_TOKEN>`) :
   GET    /api/cm/podcasts                              mes émissions (dans le tiroir demandé)
-  POST   /api/cm/podcasts                              créer une émission (connexion du compte, dans mon tiroir)
+  POST   /api/cm/podcasts                              créer une émission (connexion du compte, dans mon tiroir ;
+                                                       podcast fermé pour la personne : 403 `platform_off`)
   DELETE /api/cm/podcast/accounts/{id}                 déconnecter (cibles à venir annulées, flux toujours servi)
   POST   /api/cm/podcast/accounts/{id}/reconnect       reconnecter une émission déconnectée
   GET    /api/cm/podcasts/stats                        écoutes de toutes mes émissions
@@ -60,6 +61,7 @@ from src.routers.tiktok import Tenant, _tenant, _tenant_of
 from src.services import cm_access
 from src.services import cm_account_data
 from src.services import cm_oauth
+from src.services import cm_platform_access
 from src.services import cm_podcast as pod
 from src.services import cm_podcast_feed as feed
 from src.services import cm_podcast_stats as stats
@@ -182,6 +184,7 @@ async def list_shows(org_id: Optional[int] = Query(None), db: AsyncSession = Dep
 
 @router.post("/podcasts", status_code=status.HTTP_201_CREATED)
 async def create_show(body: ShowIn, db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
+    await cm_platform_access.require(db, user, pod.PLATFORM)
     tenant = await _tenant(db, user, body.org_id)
     if getattr(tenant, "multi", False) or getattr(tenant, "allowed", None) is not None:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Créez l'émission dans votre propre espace.")
@@ -302,7 +305,8 @@ async def disconnect_show(account_id: int, org_id: Optional[int] = Query(None), 
 async def reconnect_show(account_id: int, org_id: Optional[int] = Query(None), db: AsyncSession = Depends(get_db),
                          user: User = Depends(get_cm_user)):
     """Émission déconnectée reconnectée par son propriétaire : connectée, ses publications annulées par la déconnexion
-    et encore à venir reprennent. Déjà connectée : rien ne change."""
+    et encore à venir reprennent. Déjà connectée : rien ne change. Podcast fermé pour la personne : 403 `platform_off`."""
+    await cm_platform_access.require(db, user, pod.PLATFORM)
     tenant = await _tenant(db, user, org_id)
     show = await cm_account_data.get_disconnected(db, tenant, pod.PLATFORM, account_id)
     cm_access.require_owner(tenant, pod.PLATFORM, show, user)

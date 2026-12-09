@@ -498,3 +498,15 @@ _TIKTOK = {
 }
 EN.update({k + " (réf. {})": v + " (ref. {})" for k, v in _TIKTOK.items()})
 EN.update(_TIKTOK)
+EN.update({
+    "Ce réseau n'est pas ouvert pour votre compte.": "This network isn't open for your account.",
+    "Ce réseau n'est plus ouvert pour le propriétaire du compte : la publication est en pause.":
+        "This network is no longer open for the account owner: the post is on hold.",
+    "Cette nature de publication n'est plus ouverte pour le propriétaire du compte : la publication est en pause.":
+        "This post type is no longer open for the account owner: the post is on hold.",
+    "L'heure est passée pendant la pause : reprogrammez cette publication.":
+        "The time passed while it was on hold: schedule this post again.",
+    "Publications en pause": "Posts on hold",
+    "{} publication(s) programmée(s) en pause : un droit de votre compte a été retiré. Elles reprendront s'il revient.":
+        "{} scheduled post(s) on hold: a right was removed from your account. They will resume if it comes back.",
+})

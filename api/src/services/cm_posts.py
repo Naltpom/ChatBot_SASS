@@ -46,17 +46,18 @@ from src.models.cm import (
     CmTarget,
     CmVideo,
 )
+from src.models.user import User
 from src.services import cm_access
 from src.services import cm_clients
 from src.services import cm_events
 from src.services import cm_jobs
+from src.services import cm_platform_access
 from src.services import cm_quotas
 from src.services.cm_post_files import _media_refused
 from src.services import cm_service as cm
 from src.services import platforms
 
 if TYPE_CHECKING:
-    from src.models.user import User
     from src.services.cm_tenant import Tenant
 
 MAX_TARGETS = 12
@@ -130,13 +131,21 @@ async def _account_by_slug(db: AsyncSession, tenant: Tenant, platform: str, slug
     raise HTTPException(status.HTTP_404_NOT_FOUND, f"Compte « {slug} » introuvable parmi vos comptes (voir GET /api/cm/accounts → slug).")
 
 
+async def _actor(db: AsyncSession, tenant: Tenant) -> Optional[User]:
+    user_id = getattr(tenant, "user_id", None)
+    return None if user_id is None else await db.get(User, user_id)
+
+
 async def _plan_targets(db: AsyncSession, tenant: Tenant, targets: list, title: str, caption: str,
                         mime: Optional[str], duration: Optional[float], size: int, rights: Optional[str] = None,
                         kind: str = POST_KIND_VIDEO, item_count: Optional[int] = None) -> list:
-    """Règles communes des cibles (POST /posts et POST /posts/{id}/targets) : compte (slug ou id), publication
-    possible, options normalisées, vidéo compatible si connue, heure. Tout est vérifié avant d'écrire."""
+    """Règles communes des cibles (POST /posts et POST /posts/{id}/targets) : compte (slug ou id), réseau ouvert pour
+    la personne qui agit (cm_platform_access), publication possible, options normalisées, vidéo compatible si connue,
+    heure. Tout est vérifié avant d'écrire."""
     seen = set()
     planned = []
+    actor = await _actor(db, tenant)
+    cache: dict = {}
     for t in targets:
         if t.account_id is None:
             t.account_id = await _account_by_slug(db, tenant, t.platform, t.account)
@@ -147,6 +156,8 @@ async def _plan_targets(db: AsyncSession, tenant: Tenant, targets: list, title: 
         if err:
             raise HTTPException(status.HTTP_400_BAD_REQUEST, err)
         seen.add(key)
+        if actor is not None:
+            await cm_platform_access.require(db, actor, t.platform, cache)
         adapter = platforms.get(t.platform)
         acc = await cm.get_account(db, tenant, t.platform, t.account_id)
         cm_access.require_account(tenant, t.platform, acc.id, "edit")     # rôle par groupe partagé
@@ -327,9 +338,10 @@ async def retry_target(db: AsyncSession, tenant: Tenant, t: CmTarget, post: CmPo
 
 async def schedule_draft(db: AsyncSession, tenant: Tenant, post: CmPost, *, immediate: bool,
                          scheduled_at: Optional[datetime]) -> list[CmTarget]:
-    """Programme un brouillon, ligne verrouillée par l'appelant : ses cibles DRAFT (que la personne peut modifier)
-    passent SCHEDULED, à `scheduled_at`, tout de suite (`immediate`), ou sinon chacune à son heure si elle est
-    encore à venir (400 sinon). Rend toutes les cibles du post. Commit fait ; les cibles dues sont lancées."""
+    """Programme un brouillon, ligne verrouillée par l'appelant : ses cibles DRAFT (que la personne peut modifier, sur
+    des réseaux qui lui sont ouverts, sinon 403 `platform_off`) passent SCHEDULED, à `scheduled_at`, tout de suite
+    (`immediate`), ou sinon chacune à son heure si elle est encore à venir (400 sinon). Rend toutes les cibles du post.
+    Commit fait ; les cibles dues sont lancées."""
     cm_access.require(tenant, "edit")
     if post.status != POST_READY or post.draft_at is None:
         raise HTTPException(status.HTTP_409_CONFLICT, "Cette publication n'est pas un brouillon.")
@@ -341,9 +353,16 @@ async def schedule_draft(db: AsyncSession, tenant: Tenant, post: CmPost, *, imme
         raise HTTPException(status.HTTP_409_CONFLICT, "Rien à programmer dans ce brouillon.")
     if when is None and any(t.scheduled_at <= now for t in mine):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "L'heure prévue est passée : choisissez une nouvelle heure.")
+    actor = await _actor(db, tenant)
+    if actor is not None:
+        cache: dict = {}
+        for t in mine:
+            await cm_platform_access.require(db, actor, t.platform, cache)
     due = []
     for t in mine:
         t.status = T_SCHEDULED
+        if t.fail_reason == cm_platform_access.PAUSE_EXPIRED:
+            t.fail_reason = t.notice = None
         cm_events.emit_target(t, "scheduled")
         if when is not None:
             t.scheduled_at = max(when, now)

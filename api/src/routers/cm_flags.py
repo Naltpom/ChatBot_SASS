@@ -240,10 +240,13 @@ async def _write_scope_guard(db: AsyncSession, user) -> None:
 
 async def _home(db: AsyncSession, c: CmComment):
     """Ligne qui décide du tiroir d'un commentaire : son compte (tiroir ACTUEL), sinon le commentaire (compte disparu).
-    None : le commentaire est resté dans un autre tiroir que son compte (déplacé avant cm_flags.on_account_moved)."""
+    None : le commentaire est resté dans un autre tiroir que son compte (déplacé avant cm_flags.on_account_moved), ou
+    son compte est déconnecté (commentaires masqués jusqu'à la reconnexion)."""
     acc = await inbox.account_of(db, c.platform, c.account_id)
     if acc is None:
         return c
+    if acc.revoked_at is not None:
+        return None
     return acc if fl.row_drawer(acc) == fl.row_drawer(c) else None
 
 

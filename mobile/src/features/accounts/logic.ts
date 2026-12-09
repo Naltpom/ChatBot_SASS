@@ -4,6 +4,7 @@
 import type { Account, Config, Group, Platform } from '../../lib/api'
 import { PLATFORM_ORDER } from '../../core/accounts.ts'
 import { APP_PLATFORMS, configEnabled, isOAuth, PLATFORM_IDS, platformDef, type ConfigFlag } from '../../lib/platforms.ts'
+import { networkClosed } from '../../core/networks.ts'
 
 export * from '../../core/accounts.ts'
 
@@ -30,19 +31,22 @@ export const BROWSER_HINT = 'Si cm.chapote.fr vous demande de vous connecter, co
 export function connectEnabled(config: Pick<Config, ConfigFlag> | null, p: Platform): boolean {
   return configEnabled(config, p)
 }
+type ChoiceConfig = (Pick<Config, ConfigFlag> & Partial<Pick<Config, 'features'>>) | null
 
-/** Plateformes proposées à la connexion par leur page d'autorisation (inscription, fiche d'un groupe) : Threads et
- *  Pages Facebook seulement quand le serveur les ouvre, les autres toujours (leur page dit si le module est
- *  indisponible). Une plateforme sans OAuth (émission de podcast) n'y est jamais : elle naît d'un formulaire de Mes
- *  réseaux, dans mon tiroir. */
-export const offeredPlatforms = (config: Parameters<typeof connectEnabled>[0]): Platform[] =>
-  PLATFORM_ORDER.filter(p => isOAuth(p) && (!platformDef(p).optIn || connectEnabled(config, p)))
+/** Plateformes proposées à la connexion par leur page d'autorisation (inscription, fiche d'un groupe) : jamais un
+ *  réseau fermé à la personne ; Threads et Pages Facebook seulement quand le serveur les ouvre, les autres toujours
+ *  (leur page dit si le module est indisponible). Une plateforme sans OAuth (émission de podcast) n'y est jamais :
+ *  elle naît d'un formulaire de Mes réseaux, dans mon tiroir. */
+export const offeredPlatforms = (config: ChoiceConfig): Platform[] =>
+  PLATFORM_ORDER.filter(p => isOAuth(p) && !networkClosed(config, p) && (!platformDef(p).optIn || connectEnabled(config, p)))
 
-/** Choix de « Connecter un compte » dans Mes réseaux, dans l'ordre du registre : page d'autorisation de la plateforme
- *  (`oauth`) ou formulaire propre (`form` : émission de podcast) ; `enabled` faux si le serveur ne l'ouvre pas. */
+/** Choix de « Connecter un compte » dans Mes réseaux, dans l'ordre du registre, sans les réseaux fermés à la
+ *  personne : page d'autorisation de la plateforme (`oauth`) ou formulaire propre (`form` : émission de podcast) ;
+ *  `enabled` faux si le serveur ne l'ouvre pas. */
 export interface ConnectChoice { platform: Platform; mode: 'oauth' | 'form'; enabled: boolean }
-export const connectChoices = (config: Parameters<typeof connectEnabled>[0]): ConnectChoice[] =>
-  PLATFORM_ORDER.map(p => ({ platform: p, mode: isOAuth(p) ? 'oauth' : 'form', enabled: connectEnabled(config, p) }))
+export const connectChoices = (config: ChoiceConfig): ConnectChoice[] =>
+  PLATFORM_ORDER.filter(p => !networkClosed(config, p))
+    .map(p => ({ platform: p, mode: isOAuth(p) ? 'oauth' : 'form', enabled: connectEnabled(config, p) }))
 
 export const groupsOf = <G extends Group>(groups: G[], a: Pick<Account, 'platform' | 'id'>) =>
   groups.filter(g => g.accounts.some(x => x.platform === a.platform && x.id === a.id))

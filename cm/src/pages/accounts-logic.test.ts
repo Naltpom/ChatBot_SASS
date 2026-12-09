@@ -44,6 +44,14 @@ test('connexion : Threads et Facebook seulement quand /config les ouvre', () => 
   assert.deepEqual(connectChoices(null), ['tiktok', 'youtube', 'instagram'])
 })
 
+test('connexion : un réseau fermé à la personne n’est jamais proposé', () => {
+  const base = { tiktok: true, youtube: true, instagram_api: true, threads: true, facebook: true, podcast: true }
+  const closed = { ...base, features: { platform_access: { youtube: false, threads: false, podcast: false } } }
+  assert.deepEqual(addChoices(closed), ['tiktok', 'instagram', 'facebook'])
+  assert.deepEqual(connectChoices(closed), ['tiktok', 'instagram', 'facebook'])
+  assert.deepEqual(addChoices({ ...base, features: { platform_tiktok: false } }), ['youtube', 'instagram', 'threads', 'facebook', 'podcast'])
+})
+
 test('podcast : proposé par formulaire dans Mes réseaux quand /config l’ouvre, jamais dans les listes OAuth', () => {
   const base = { tiktok: true, youtube: true, instagram_api: true, threads: true, facebook: true }
   assert.deepEqual(addChoices({ ...base, podcast: true }), ['tiktok', 'youtube', 'instagram', 'threads', 'facebook', 'podcast'])
