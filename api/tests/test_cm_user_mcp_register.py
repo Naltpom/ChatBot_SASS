@@ -1,16 +1,17 @@
-"""MCP utilisateur de cm : découverte OAuth, 401 et WWW-Authenticate, drapeau éteint, inscription filtrée (boucle
-locale à port libre), clients jamais utilisés supprimés par le ménage horaire.
+"""MCP utilisateur de cm : découverte OAuth, 401 et WWW-Authenticate, interrupteur global coupé (refus, découverte et
+connexions IA servies), inscription filtrée (boucle locale à port libre), clients jamais utilisés supprimés par le
+ménage horaire.
 
 Vraie base jetable (real_db)."""
 from datetime import timedelta
 
 import pytest
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 
 from src.core.config import settings
 from src.core.time import utcnow
-from src.models.emails import McpOAuthClient
-from src.services import cm_jobs
+from src.models.emails import McpOAuthClient, McpOAuthCode
+from src.services import cm_ai_connections, cm_jobs
 
 from test_cm_user_mcp_oauth import env  # noqa: F401  (fixture)
 from test_cm_user_mcp_oauth import ALL_SCOPES, BASE, CLAUDE, P, _authorize, _pkce, _register, _user, as_, http
@@ -37,20 +38,30 @@ async def test_discovery_and_401(env):
 
 @pytest.mark.real_db
 @pytest.mark.asyncio
-async def test_disabled_flag_is_404(env, monkeypatch):
-    monkeypatch.setattr(settings, "CM_USER_MCP_ENABLED", False)
+async def test_switch_off_refuses_but_serves_discovery_and_connections(env):
     u = await _user(env, "a@t.dev")
     async with http() as c:
-        assert (await c.post(P, json={})).status_code == 404
-        assert (await c.get(f"{P}/.well-known/oauth-authorization-server")).status_code == 404
-        assert (await c.get(f"{P}/.well-known/oauth-protected-resource")).status_code == 404
-        assert (await _register(c, [CLAUDE])).status_code == 404
-        assert (await c.get(f"{P}/oauth/authorize")).status_code == 404
-        assert (await c.post(f"{P}/oauth/token", data={})).status_code == 404
+        client = (await _register(c, [CLAUDE])).json()
+        await cm_ai_connections.set_global(env, False, None, None)
+        r = await c.post(P, json={})
+        assert r.status_code == 503 and r.json()["error"]["message"] == cm_ai_connections.GLOBAL_OFF_MESSAGE
+        for path in ("/.well-known/oauth-authorization-server", "/.well-known/oauth-protected-resource",
+                     "/.well-known/oauth-protected-resource/mcp"):
+            assert (await c.get(P + path)).status_code == 200, path
+        r = await _register(c, [CLAUDE])
+        assert r.status_code == 503 and r.json()["error"] == "temporarily_unavailable"
+        assert (await c.post(f"{P}/oauth/token", data={})).status_code == 503
         as_(c, u)
-        assert (await c.get("/api/cm/ai-connections")).status_code == 404
-        assert (await c.get("/api/cm/ai-connections/journal")).status_code == 404
-
+        _, challenge = _pkce()
+        page = await _authorize(c, client["client_id"], challenge)
+        assert page.status_code == 503 and "temporairement coupé" in page.text and 'name="req"' not in page.text
+        assert (await c.post(f"{P}/oauth/consent", data={"req": "x", "decision": "allow"},
+                             headers={"Origin": BASE})).status_code == 503
+        assert (await env.execute(select(func.count(McpOAuthCode.id)))).scalar_one() == 0
+        r = await c.get("/api/cm/ai-connections")
+        assert r.status_code == 200 and r.json()["mcp_global_enabled"] is False
+        assert (await c.get("/api/cm/ai-connections/journal")).status_code == 200
+        assert (await c.delete("/api/cm/ai-connections")).json() == {"revoked": 0}
 
 @pytest.mark.real_db
 @pytest.mark.asyncio

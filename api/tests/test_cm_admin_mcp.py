@@ -1,7 +1,7 @@
-"""Administration → canal mcp des fonctionnalités et « MCP disponible » (routers/cm_admin.py,
-services/cm_admin_users.py) : accès réservé aux admins de cm, réglages mcp sans effet sur l'app ni pause des
-publications, forme des réponses ; migration 5b8e1f0c3a72 montée, descendue et remontée sur une base jetable. Vraie
-base jetable."""
+"""Administration → canal mcp des fonctionnalités, « MCP disponible » et interrupteur global du MCP utilisateur
+(routers/cm_admin.py, services/cm_admin_users.py, services/cm_ai_connections.py) : accès réservé aux admins de cm,
+réglages mcp sans effet sur l'app ni pause des publications, forme des réponses, cache de l'interrupteur global ;
+migrations 5b8e1f0c3a72 et 04299ed8924a montées, descendues et remontées sur une base jetable. Vraie base jetable."""
 import os
 import subprocess
 import sys
@@ -12,6 +12,7 @@ from urllib.parse import urlsplit, urlunsplit
 import asyncpg
 import httpx
 import pytest
+from sqlalchemy import text
 
 from app_admins import make_admin
 from src.core.config import settings
@@ -21,7 +22,7 @@ from src.core.time import utcnow
 from src.main import app
 from src.models.cm import CmPost, CmTarget, InstagramAccount
 from src.models.user import User, UserApp
-from src.services import cm_features, cm_platform_access
+from src.services import cm_ai_connections, cm_features, cm_platform_access
 from src.services import instagram_service as ig
 from src.services.crypto import encrypt_secret
 
@@ -30,6 +31,7 @@ pytestmark = [pytest.mark.real_db, pytest.mark.asyncio]
 API_DIR = Path(__file__).resolve().parents[1]
 MIG_DB = os.getenv("TEST_MIGRATION_DB_NAME", "chatbot_saas_mig_mcp")
 BEFORE, AFTER = "74d26f8dcf28", "5b8e1f0c3a72"
+BEFORE_SWITCH, AFTER_SWITCH = "c9d2a4e6f813", "04299ed8924a"
 MCP_TABLES = {"cm_feature_defaults_mcp", "cm_user_features_mcp", "cm_mcp_access"}
 
 
@@ -226,6 +228,74 @@ async def test_global_mcp_default_and_features_list(db_app, feature_changes):
         assert feature_changes == [("kind_story", None)]
 
 
+@pytest.fixture
+def fresh_switch():
+    cm_ai_connections.clear_global_cache()
+    yield
+    cm_ai_connections.clear_global_cache()
+
+
+async def test_global_mcp_switch_routes(db_app, fresh_switch):
+    db = db_app
+    boss = await _user(db, "boss@t.dev", admin=True)
+    member = await _user(db, "member@t.dev")
+    async with _client(member) as c:
+        assert (await c.get("/api/cm/admin/mcp")).status_code == 403
+        assert (await c.put("/api/cm/admin/mcp", json={"enabled": True})).status_code == 403
+    assert await cm_ai_connections.global_enabled(db) is False
+    async with _client(boss) as c:
+        r = await c.get("/api/cm/admin/mcp")
+        assert r.status_code == 200
+        assert r.json() == {"enabled": False, "note": None, "set_by_id": None, "updated_at": None}
+
+        r = await c.put("/api/cm/admin/mcp", json={"enabled": True, "note": "  ouverture bêta  "})
+        assert r.status_code == 200, r.text
+        body = r.json()
+        assert set(body) == {"enabled", "note", "set_by_id", "updated_at"}
+        assert (body["enabled"], body["note"], body["set_by_id"]) == (True, "ouverture bêta", boss.id)
+        assert body["updated_at"].endswith("Z")
+        assert (await c.get("/api/cm/admin/mcp")).json() == body
+        assert await cm_ai_connections.global_enabled(db) is True
+
+        r = await c.put("/api/cm/admin/mcp", json={"enabled": False})
+        assert r.status_code == 200 and (r.json()["enabled"], r.json()["note"]) == (False, None)
+        assert await cm_ai_connections.global_enabled(db) is False
+
+        assert (await c.put("/api/cm/admin/mcp", json={})).status_code == 422
+        assert (await c.put("/api/cm/admin/mcp", json={"enabled": True, "note": "x" * 301})).status_code == 422
+        assert (await c.get("/api/cm/admin/mcp")).json()["enabled"] is False
+
+
+async def test_global_mcp_switch_needs_https_in_production(db_app, fresh_switch, monkeypatch):
+    db = db_app
+    monkeypatch.setattr(settings, "ENV", "production")
+    monkeypatch.setattr(settings, "CM_URL", "http://cm.chapote.fr")
+    with pytest.raises(cm_ai_connections.GlobalSwitchError):
+        await cm_ai_connections.set_global(db, True, None, None)
+    assert (await cm_ai_connections.global_settings(db))["enabled"] is False
+    assert (await cm_ai_connections.set_global(db, False, "coupé", None))["enabled"] is False
+    monkeypatch.setattr(settings, "CM_URL", "https://cm.chapote.fr")
+    assert (await cm_ai_connections.set_global(db, True, None, None))["enabled"] is True
+
+
+async def test_global_mcp_switch_cache(db_app, fresh_switch, monkeypatch):
+    db = db_app
+    now = [1000.0]
+    monkeypatch.setattr(cm_ai_connections, "_clock", lambda: now[0])
+    await cm_ai_connections.set_global(db, True, None, None)
+    assert await cm_ai_connections.global_enabled(db) is True
+    # Écrit par un autre worker : vu au plus tard à l'expiration du cache.
+    await db.execute(text("UPDATE cm_mcp_settings SET enabled = false"))
+    await db.commit()
+    now[0] += cm_ai_connections.GLOBAL_CACHE_SECONDS - 0.5
+    assert await cm_ai_connections.global_enabled(db) is True
+    now[0] += 1
+    assert await cm_ai_connections.global_enabled(db) is False
+    # Le worker qui écrit vide son cache : effet immédiat.
+    await cm_ai_connections.set_global(db, True, None, None)
+    assert await cm_ai_connections.global_enabled(db) is True
+
+
 # --------------------------------------------------------------------------
 # Migration
 # --------------------------------------------------------------------------
@@ -317,5 +387,39 @@ async def test_migration_mcp_channel_up_down_up_keeps_app_settings():
         again = await _state()
         assert again["tables"] == MCP_TABLES and again["app"] == before["app"]
         assert again["mcp_defaults"] == [("platform_tiktok", False)]
+    finally:
+        await _recreate(drop_only=True)
+
+
+async def test_migration_mcp_global_switch_up_down_up():
+    await _recreate()
+    try:
+        _alembic("upgrade", BEFORE_SWITCH)
+        await _seed()
+        _alembic("upgrade", AFTER_SWITCH)
+        conn = await asyncpg.connect(_dsn(MIG_DB))
+        try:
+            uid = await conn.fetchval("SELECT id FROM users WHERE email = 'anna@t.dev'")
+            await conn.execute("INSERT INTO cm_mcp_settings (id, enabled, note, set_by_id, updated_at) "
+                               "VALUES (1, true, 'bêta', $1, now())", uid)
+            with pytest.raises(asyncpg.exceptions.CheckViolationError):
+                await conn.execute("INSERT INTO cm_mcp_settings (id, enabled, updated_at) VALUES (2, true, now())")
+        finally:
+            await conn.close()
+
+        _alembic("downgrade", "-1")
+        conn = await asyncpg.connect(_dsn(MIG_DB))
+        try:
+            assert await conn.fetchval("SELECT to_regclass('public.cm_mcp_settings')") is None
+            assert await conn.fetchval("SELECT count(*) FROM users") == 1
+        finally:
+            await conn.close()
+
+        _alembic("upgrade", "head")
+        conn = await asyncpg.connect(_dsn(MIG_DB))
+        try:
+            assert await conn.fetchval("SELECT count(*) FROM cm_mcp_settings") == 0
+        finally:
+            await conn.close()
     finally:
         await _recreate(drop_only=True)

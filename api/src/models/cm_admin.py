@@ -31,6 +31,8 @@ légaux et acceptations, « Quoi de neuf ».
 - `CmFeatureDefaultMcp`, `CmUserFeatureMcp` : réglage global et exceptions d'une fonctionnalité pour le canal « mcp »
   (MCP utilisateur), à part du canal de l'app ; sans ligne, le canal mcp suit l'état de l'app (services/cm_features.py).
 - `CmMcpAccess` : interrupteur « MCP disponible » d'une personne, posé par un admin de cm ; sans ligne : éteint.
+- `CmMcpSettings` : interrupteur global du MCP utilisateur (une seule ligne, `id` = 1), posé par un admin de cm ;
+  sans ligne : éteint. Lu par services/cm_ai_connections.py.
 - `CmQuota` : nombre de publications permises par 24 h glissantes sur chaque compte cible, pour une plateforme et
   une nature (`'*'` : toutes), règle d'une personne ou globale (`user_id` vide). Lu par services/cm_quotas.py.
 - `CmVisionEntry` : une ligne de la feuille de route des réseaux (page publique /vision, Administration → Vision) :
@@ -260,6 +262,18 @@ class CmMcpAccess(Base):
 
     user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
     enabled = Column(Boolean, nullable=False)
+    set_by_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    updated_at = Column(DateTime, default=utcnow, onupdate=utcnow, nullable=False)
+
+
+class CmMcpSettings(Base):
+    """Interrupteur global du MCP utilisateur. Une ligne éteinte garde qui l'a éteinte, quand et pourquoi."""
+    __tablename__ = "cm_mcp_settings"
+    __table_args__ = (CheckConstraint("id = 1", name="ck_cm_mcp_settings_single_row"),)
+
+    id = Column(Integer, primary_key=True, default=1)
+    enabled = Column(Boolean, nullable=False)
+    note = Column(String(300), nullable=True)
     set_by_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     updated_at = Column(DateTime, default=utcnow, onupdate=utcnow, nullable=False)
 

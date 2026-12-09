@@ -45,6 +45,9 @@ re-vérification POST /api/auth/2fa/step-up puis réessaie).
   fonctionnalité de `apps`, `mcp {on, source (app|user|default), override, note, default}` ;
   `GET /api/cm/admin/users/{id}/platforms` ajoute `mcp` (réseau) et `mcp_kinds {<nature>: mcp | null}`.
   `PUT /api/cm/admin/users/{id}/mcp {enabled}` : interrupteur « MCP disponible » de la personne (rend le profil).
+- Interrupteur global du MCP utilisateur (services/cm_ai_connections.py, sans réglage : coupé) :
+  `GET /api/cm/admin/mcp` → `{enabled, note, set_by_id, updated_at}` ; `PUT /api/cm/admin/mcp {enabled, note?}`
+  (note absente : effacée ; même forme en réponse ; allumer en production sans `CM_URL` en https : 409).
 - Personnes et quotas (services/cm_admin_users.py, règles de services/cm_quotas.py) :
   `GET /api/cm/admin/users[?sort=joined|seen|name&app=content|community|clip|chain]` : en plus, par ligne,
   `accounts {count, platforms}` (comptes connectés) et `overrides` (nombre d'exceptions) ;
@@ -73,8 +76,9 @@ from src.core.time import utcnow
 from src.i18n import lang_of
 from src.models.cm_admin import CmChangelogEntry, CmUserStory
 from src.models.user import User
-from src.services import (cm_admin_levels, cm_admin_users, cm_changelog, cm_diffusion, cm_features, cm_launch, cm_legal,
-                          cm_platform_access, cm_quotas, cm_user_stories, cm_vision, memberships, platforms)
+from src.services import (cm_admin_levels, cm_admin_users, cm_ai_connections, cm_changelog, cm_diffusion, cm_features,
+                          cm_launch, cm_legal, cm_platform_access, cm_quotas, cm_user_stories, cm_vision, memberships,
+                          platforms)
 from src.services.platforms import PlatformName
 from src.services.cm_changelog import ChangelogError
 from src.services.cm_legal import LegalError
@@ -743,3 +747,22 @@ async def set_user_mcp(user_id: int, body: McpAccessIn, db: AsyncSession = Depen
     await cm_features.set_mcp_access(db, target.id, body.enabled, user.id)
     await db.refresh(target)
     return await _profile(db, target)
+
+
+class McpGlobalIn(BaseModel):
+    enabled: bool
+    note: Optional[str] = Field(None, max_length=300)
+
+
+@router.get("/mcp")
+async def get_mcp_global(db: AsyncSession = Depends(get_db), user: User = Depends(require_cm_admin)):
+    return await cm_ai_connections.global_settings(db)
+
+
+@router.put("/mcp")
+async def set_mcp_global(body: McpGlobalIn, db: AsyncSession = Depends(get_db),
+                         user: User = Depends(require_cm_admin)):
+    try:
+        return await cm_ai_connections.set_global(db, body.enabled, body.note, user.id)
+    except cm_ai_connections.GlobalSwitchError as e:
+        raise HTTPException(status.HTTP_409_CONFLICT, str(e))

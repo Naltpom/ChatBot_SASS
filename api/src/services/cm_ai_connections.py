@@ -5,23 +5,27 @@ Une connexion est une famille de jetons : son identifiant public est le plus pet
 d'un rafraîchissement à l'autre. Scopes : `content:read`, `content:write`, `community:read`, `community:write` ;
 le consentement donne la lecture avec l'écriture.
 
+Interrupteur global (`global_enabled`, table `cm_mcp_settings`, sans ligne : éteint), réglé par un admin de cm : relu
+en base au plus toutes les `GLOBAL_CACHE_SECONDS` secondes par worker ; `set_global` vide le cache du worker qui écrit.
+
 Contrôles de la personne (`access_problem`), rejoués au consentement, à l'échange du code, au rafraîchissement et à
-chaque appel du MCP : compte actif, âge minimum, accès à cm (liste d'attente, maintenance hors staff), interrupteur
-« MCP disponible ». Un refus ne révoque rien : la connexion revient dès que la cause disparaît.
+chaque appel du MCP : interrupteur global, compte actif, âge minimum, accès à cm (liste d'attente, maintenance hors
+staff), interrupteur « MCP disponible ». Un refus ne révoque rien : la connexion revient dès que la cause disparaît.
 """
 from __future__ import annotations
 
+import time
 from dataclasses import dataclass
 from datetime import timedelta
 from typing import Optional
 from urllib.parse import urlparse
 
-from fastapi import HTTPException, status
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.config import settings
 from src.core.time import utcnow
+from src.models.cm_admin import CmMcpSettings
 from src.models.cm_mobile import CmUserIdentity
 from src.models.emails import McpAuditLog, McpOAuthClient, McpOAuthToken
 from src.models.user import User
@@ -34,8 +38,11 @@ READ, WRITE = "read", "write"
 SCOPES = tuple(f"{app}:{level}" for app in APPS for level in (READ, WRITE))
 JOURNAL_MAX = 100
 
+GLOBAL_OFF = "mcp_global_off"
 INACTIVE, AGE_BLOCKED, WAITLIST, MAINTENANCE, MCP_OFF = "inactive", "age_blocked", "waitlist", "maintenance", "mcp_off"
+GLOBAL_OFF_MESSAGE = "Le MCP de Chapote CM est temporairement coupé."
 PROBLEM_MESSAGES = {
+    GLOBAL_OFF: GLOBAL_OFF_MESSAGE,
     INACTIVE: "Ce compte Chapote CM est désactivé.",
     AGE_BLOCKED: "Chapote CM n'est pas encore ouvert à votre âge.",
     WAITLIST: "Chapote CM est en bêta privée : vous êtes sur la liste d'attente.",
@@ -45,14 +52,65 @@ PROBLEM_MESSAGES = {
 }
 
 
-def require_enabled() -> None:
-    """Dépendance des routes du MCP utilisateur : 404 tant que CM_USER_MCP_ENABLED est faux."""
-    if not settings.CM_USER_MCP_ENABLED:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Not found")
+GLOBAL_CACHE_SECONDS = 5.0
+_clock = time.monotonic
+_global_cache: Optional[tuple[float, bool]] = None
+
+
+class GlobalSwitchError(Exception):
+    pass
+
+
+async def global_enabled(db: AsyncSession) -> bool:
+    """Interrupteur global du MCP utilisateur (sans ligne : éteint)."""
+    global _global_cache
+    now = _clock()
+    if _global_cache is not None and now - _global_cache[0] < GLOBAL_CACHE_SECONDS:
+        return _global_cache[1]
+    value = bool(await db.scalar(select(CmMcpSettings.enabled).where(CmMcpSettings.id == 1)))
+    _global_cache = (now, value)
+    return value
+
+
+def clear_global_cache() -> None:
+    global _global_cache
+    _global_cache = None
+
+
+def _global_out(row: Optional[CmMcpSettings]) -> dict:
+    if row is None:
+        return {"enabled": False, "note": None, "set_by_id": None, "updated_at": None}
+    return {"enabled": bool(row.enabled), "note": row.note, "set_by_id": row.set_by_id,
+            "updated_at": row.updated_at.isoformat() + "Z" if row.updated_at else None}
+
+
+async def global_settings(db: AsyncSession) -> dict:
+    """{enabled, note, set_by_id, updated_at} de l'interrupteur global, lu sans cache."""
+    return _global_out(await db.get(CmMcpSettings, 1, populate_existing=True))
+
+
+async def set_global(db: AsyncSession, enabled: bool, note: Optional[str], by_id: Optional[int]) -> dict:
+    """Allume ou coupe le MCP utilisateur pour tout le monde ; jetons et connexions gardés. `note` remplace la note
+    précédente (absente : effacée)."""
+    if enabled and settings.is_production and not settings.CM_URL.startswith("https://"):
+        raise GlobalSwitchError("CM_URL doit être en https:// en production pour allumer le MCP.")
+    note = (note or "").strip() or None
+    row = await db.get(CmMcpSettings, 1)
+    if row is None:
+        row = CmMcpSettings(id=1, enabled=enabled, note=note, set_by_id=by_id, updated_at=utcnow())
+        db.add(row)
+    else:
+        row.enabled, row.note, row.set_by_id, row.updated_at = enabled, note, by_id, utcnow()
+    out = _global_out(row)
+    await db.commit()
+    clear_global_cache()
+    return out
 
 
 async def access_problem(db: AsyncSession, user: Optional[User]) -> Optional[str]:
     """Raison pour laquelle la personne ne peut pas utiliser le MCP de cm (clé de PROBLEM_MESSAGES), ou None."""
+    if not await global_enabled(db):
+        return GLOBAL_OFF
     if user is None or not user.is_active:
         return INACTIVE
     if cm_identity.blocked_until(await db.get(CmUserIdentity, user.id)) is not None:

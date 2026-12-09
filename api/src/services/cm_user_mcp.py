@@ -3,11 +3,11 @@ Streamable HTTP, sans état, réponses JSON : n'importe quel worker sert n'impor
 Mcp-Session-Id). Contrat : docs/CM_MCP_UTILISATEUR.md.
 
 `endpoint` (monté sur /api/cm/user-mcp, que le nginx de cm sert sous /mcp), à chaque requête :
-1. `CM_USER_MCP_ENABLED` faux → 404 ;
-2. jeton Bearer de l'app cm (`cm_ai_connections.APP.verify_access`), sinon 401 + `WWW-Authenticate` (découverte) ;
-3. limite d'appels par connexion (Redis, partagée entre workers) ;
-4. état de la personne relu : contrôles de `cm_ai_connections.access_problem`, apps ouvertes au canal mcp
-   (`app_<id>`), langue ; puis le gestionnaire du SDK.
+1. jeton Bearer de l'app cm (`cm_ai_connections.APP.verify_access`) ; sans jeton valide : interrupteur global coupé →
+   503 (erreur JSON-RPC au message clair, sans inviter à l'OAuth), sinon 401 + `WWW-Authenticate` (découverte) ;
+2. limite d'appels par connexion (Redis, partagée entre workers) ;
+3. état de la personne relu : contrôles de `cm_ai_connections.access_problem` (interrupteur global compris), apps
+   ouvertes au canal mcp (`app_<id>`), langue ; puis le gestionnaire du SDK.
 
 Déclarer un outil (`tool`) : app (`content`, `community`, ou None pour un outil commun), niveau (`read` ou `write`),
 description, annotations. La liste (`tools/list`) ne montre que les outils permis par le consentement (scope
@@ -39,7 +39,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.requests import Request
 from starlette.responses import JSONResponse
 
-from src.core.config import settings
 from src.core.database import AsyncSessionLocal
 from src.i18n import tr
 from src.models.cm import CmProfile
@@ -354,9 +353,6 @@ class McpEndpoint:
     async def __call__(self, scope, receive, send) -> None:
         if scope["type"] != "http":
             return
-        if not settings.CM_USER_MCP_ENABLED:
-            await _reply(scope, receive, send, {"detail": "Not found"}, 404)
-            return
         request = Request(scope)
         auth = request.headers.get("authorization") or ""
         token = auth[7:].strip() if auth[:7].lower() == "bearer " else ""
@@ -368,6 +364,15 @@ class McpEndpoint:
         if state is None:
             if not await cm_user_mcp_anon_limiter.check(client_ip(request) or "?"):
                 await _reply(scope, receive, send, {"error": "rate_limited"}, 429, {"Retry-After": "60"})
+                return
+            async with SessionFactory() as db:
+                switched_on = await connections.global_enabled(db)
+            if not switched_on:
+                # Un 401 lancerait l'OAuth du client, refusé lui aussi : le message dit tout de suite la cause.
+                text = tr(connections.GLOBAL_OFF_MESSAGE, _lang(None, request))
+                await _reply(scope, receive, send,
+                             {"jsonrpc": "2.0", "id": None, "error": {"code": -32000, "message": text}}, 503,
+                             {"Retry-After": "60"})
                 return
             if not token:
                 await _reply(scope, receive, send,

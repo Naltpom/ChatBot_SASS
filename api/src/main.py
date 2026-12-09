@@ -462,7 +462,7 @@ app.add_route("/mcp", emails_mcp.endpoint, include_in_schema=False)
 # cm.chapote.fr : serveur MCP « mes données » de l'Assistant Chapote CM (docs/CM_MCP.md), 404 si
 # CM_MCP_ENABLED=false. Sous /api/cm/ : déjà relayé par le nginx de cm.
 app.add_route("/api/cm/mcp", cm_mcp.endpoint, methods=["GET", "POST", "DELETE"], include_in_schema=False)
-# cm.chapote.fr : MCP utilisateur (docs/CM_MCP_UTILISATEUR.md), 404 si CM_USER_MCP_ENABLED=false. Le nginx de cm relaie
+# cm.chapote.fr : MCP utilisateur (docs/CM_MCP_UTILISATEUR.md), interrupteur global en base. Le nginx de cm relaie
 # /mcp, /oauth/* et /.well-known/oauth-* vers /api/cm/user-mcp/… ; connexions de la personne sous /api/cm/ai-connections.
 app.include_router(cm_user_mcp_oauth.router)
 app.include_router(cm_ai_connections_router.router)

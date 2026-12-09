@@ -121,7 +121,6 @@ services:
       - CM_SERVICE_TOKEN=${CM_SERVICE_TOKEN:-}
       - CM_SERVICE_USER_EMAIL=${CM_SERVICE_USER_EMAIL:-}
       # MCP utilisateur de cm (docs/CM_MCP_UTILISATEUR.md) : éteint par défaut.
-      - CM_USER_MCP_ENABLED=${CM_USER_MCP_ENABLED:-false}
       - CM_USER_MCP_REDIRECT_HOSTS=${CM_USER_MCP_REDIRECT_HOSTS:-claude.ai,claude.com}
       # Suivi d'audience de cm (GET /api/cm/admin/analytics, docs/ANALYTICS.md) : toutes optionnelles.
       - POSTHOG_HOST=${POSTHOG_HOST:-https://eu.posthog.com}

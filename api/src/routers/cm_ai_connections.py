@@ -1,8 +1,9 @@
 """Connexions IA de la personne connectée (MCP utilisateur de cm, docs/CM_MCP_UTILISATEUR.md) : liste, révocation,
-journal. Session cm seulement (ni jeton de service ni appel ponté) ; 404 si CM_USER_MCP_ENABLED est faux.
+journal. Session cm seulement (ni jeton de service ni appel ponté) ; servies même quand l'interrupteur global du MCP
+est coupé, pour que la personne garde la main sur ses connexions.
 
-- GET /api/cm/ai-connections : {mcp_enabled, connections: [{id, client_name, redirect_host, apps {app: read|write},
-  created_at, last_used_at, expires_at}]} ;
+- GET /api/cm/ai-connections : {mcp_enabled, mcp_global_enabled, connections: [{id, client_name, redirect_host,
+  apps {app: read|write}, created_at, last_used_at, expires_at}]} ;
 - DELETE /api/cm/ai-connections/{id} : {ok: true} ; connexion inconnue ou d'une autre personne : 404 ;
 - DELETE /api/cm/ai-connections : {revoked: n} ;
 - GET /api/cm/ai-connections/journal?cursor=&limit= : [{id, at, client, tool, status, error_code, duration_ms, items,
@@ -22,7 +23,7 @@ from src.services import cm_features, cm_user_mcp_bridge
 from src.services.cm_launch import gate as cm_launch_gate
 
 router = APIRouter(prefix="/api/cm/ai-connections", tags=["cm-ai-connections"],
-                   dependencies=[Depends(connections.require_enabled), Depends(cm_launch_gate)])
+                   dependencies=[Depends(cm_launch_gate)])
 
 
 async def session_user(request: Request, db: AsyncSession = Depends(get_db)) -> User:
@@ -35,6 +36,7 @@ async def session_user(request: Request, db: AsyncSession = Depends(get_db)) -> 
 async def list_connections(user: User = Depends(session_user), db: AsyncSession = Depends(get_db)):
     items = await connections.connections(db, user.id)
     return {"mcp_enabled": await cm_features.mcp_enabled(db, user),
+            "mcp_global_enabled": await connections.global_enabled(db),
             "connections": [asdict(c) for c in items]}
 
 

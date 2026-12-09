@@ -43,7 +43,7 @@ FORBIDDEN_FIELDS = {"user_id", "org_id", "owner", "space"}
 
 @pytest_asyncio.fixture
 async def env(pg_engine, pg_session, monkeypatch):
-    monkeypatch.setattr(settings, "CM_USER_MCP_ENABLED", True)
+    await cm_ai_connections.set_global(pg_session, True, None, None)
     monkeypatch.setattr(settings, "CM_URL", BASE)
     monkeypatch.setattr(cm_user_mcp, "SessionFactory",
                         async_sessionmaker(pg_engine, class_=AsyncSession, expire_on_commit=False))
@@ -69,6 +69,7 @@ async def env(pg_engine, pg_session, monkeypatch):
         stop.set()
         await task
         app.dependency_overrides.pop(get_db, None)
+        cm_ai_connections.clear_global_cache()
 
 
 def http() -> httpx.AsyncClient:

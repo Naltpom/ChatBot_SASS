@@ -1,5 +1,6 @@
 """Connexions IA de la personne (routers/cm_ai_connections.py) : liste de mes connexions vivantes, révocation (la
-mienne, celle d'une autre personne → 404, toutes), journal sans contenu paginé par curseur, session cm seulement.
+mienne, celle d'une autre personne → 404, toutes), journal sans contenu paginé par curseur, session cm seulement,
+servies même quand l'interrupteur global du MCP est coupé.
 
 Vraie base jetable (real_db)."""
 import base64
@@ -17,7 +18,7 @@ from src.core.security import AUTH_COOKIE_NAME, create_dashboard_token
 from src.main import app
 from src.models.emails import McpAuditLog
 from src.models.user import User
-from src.services import cm_features, cm_user_mcp
+from src.services import cm_ai_connections, cm_features, cm_user_mcp
 from src.services.cm_ai_connections import APP
 from src.services.mcp_oauth import OAuthError
 
@@ -27,7 +28,7 @@ CLAUDE = "https://claude.ai/api/mcp/auth_callback"
 
 @pytest_asyncio.fixture
 async def env(pg_engine, pg_session, monkeypatch):
-    monkeypatch.setattr(settings, "CM_USER_MCP_ENABLED", True)
+    await cm_ai_connections.set_global(pg_session, True, None, None)
     monkeypatch.setattr(settings, "CM_URL", BASE)
     monkeypatch.setattr(cm_user_mcp, "SessionFactory",
                         async_sessionmaker(pg_engine, class_=AsyncSession, expire_on_commit=False))
@@ -43,6 +44,7 @@ async def env(pg_engine, pg_session, monkeypatch):
         yield pg_session
     finally:
         app.dependency_overrides.pop(get_db, None)
+        cm_ai_connections.clear_global_cache()
 
 
 def http(user: User | None = None) -> httpx.AsyncClient:
@@ -88,7 +90,7 @@ async def test_list_and_revoke(env):
         others = (await c.get("/api/cm/ai-connections")).json()["connections"]
     async with http(me) as c:
         data = (await c.get("/api/cm/ai-connections")).json()
-        assert data["mcp_enabled"] is True
+        assert data["mcp_enabled"] is True and data["mcp_global_enabled"] is True
         assert [(x["client_name"], x["apps"]) for x in data["connections"]] == [
             ("Claude Code", {"community": "read"}), ("Claude", {"content": "write"})]
         first = data["connections"][1]
@@ -142,14 +144,15 @@ async def test_journal_without_content_and_cursor(env):
 
 @pytest.mark.real_db
 @pytest.mark.asyncio
-async def test_session_only(env, monkeypatch):
+async def test_session_only(env):
     me = await _user(env, "me@t.dev")
     async with http(me) as c:
         r = await c.get("/api/cm/ai-connections", headers={"Authorization": "Bearer ccm_at_x"})
         assert r.status_code == 403
     async with http() as anon:
         assert (await anon.get("/api/cm/ai-connections")).status_code == 401
-    monkeypatch.setattr(settings, "CM_USER_MCP_ENABLED", False)
+    await cm_ai_connections.set_global(env, False, None, None)
     async with http(me) as c:
-        assert (await c.get("/api/cm/ai-connections")).status_code == 404
-        assert (await c.delete("/api/cm/ai-connections")).status_code == 404
+        r = await c.get("/api/cm/ai-connections")
+        assert r.status_code == 200 and r.json()["mcp_global_enabled"] is False
+        assert (await c.delete("/api/cm/ai-connections")).status_code == 200

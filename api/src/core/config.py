@@ -290,8 +290,7 @@ class Settings(BaseSettings):
     CM_ASSISTANT_RETENTION_DAYS: int = 30
     TIKTOK_CM_REDIRECT_URI: str = ""
     YOUTUBE_CM_REDIRECT_URI: str = ""
-    # --- MCP utilisateur de cm ({CM_URL}/mcp, docs/CM_MCP_UTILISATEUR.md) : éteint par défaut ---
-    CM_USER_MCP_ENABLED: bool = False
+    # --- MCP utilisateur de cm ({CM_URL}/mcp, docs/CM_MCP_UTILISATEUR.md) : interrupteur en base, Administration ---
     # Hôtes https permis pour les retours OAuth des clients IA (la boucle locale est toujours permise).
     CM_USER_MCP_REDIRECT_HOSTS: str = "claude.ai,claude.com"
 
@@ -634,8 +633,6 @@ class Settings(BaseSettings):
                 raise RuntimeError("MAILBOX_ENCRYPTION_KEY n'est pas une clé Fernet valide")
             if not self.EMAILS_URL.startswith("https://"):
                 raise RuntimeError("EMAILS_URL doit être en https:// en production")
-        if self.CM_USER_MCP_ENABLED and not self.CM_URL.startswith("https://"):
-            raise RuntimeError("CM_URL doit être en https:// en production quand CM_USER_MCP_ENABLED=true")
         if (self.STRIPE_SECRET_KEY or "").startswith("sk_live"):
             raise RuntimeError(
                 "Utiliser une Restricted API Key rk_live en production (A3)"

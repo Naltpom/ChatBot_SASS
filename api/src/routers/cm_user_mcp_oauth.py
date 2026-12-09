@@ -2,7 +2,10 @@
 inscription dynamique (RFC 7591), autorisation avec écran de consentement, jetons, révocation (RFC 7009).
 
 Chemins publics sur cm.chapote.fr, relayés par le nginx de cm vers /api/cm/user-mcp/… : /.well-known/oauth-*,
-/oauth/register, /oauth/authorize, /oauth/consent, /oauth/token, /oauth/revoke. 404 si CM_USER_MCP_ENABLED est faux.
+/oauth/register, /oauth/authorize, /oauth/consent, /oauth/token, /oauth/revoke.
+Interrupteur global coupé (`cm_ai_connections.global_enabled`) : inscription et jetons → 503
+`temporarily_unavailable` (rien n'est révoqué), autorisation et consentement → page de refus 503 sans code ;
+découverte et révocation toujours servies.
 Logique : services/cm_ai_connections (serveur d'autorisation de l'app « cm », contrôles de la personne) et
 services/cm_user_mcp_consent (pages, demande signée).
 """
@@ -17,7 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.database import get_db
 from src.core.security import get_optional_user
-from src.i18n import browser_lang
+from src.i18n import browser_lang, tr
 from src.models.emails import McpAuditLog
 from src.services import cm_features
 from src.services import cm_ai_connections as connections
@@ -28,8 +31,7 @@ from src.services.rate_limit import (cm_user_mcp_authorize_limiter, cm_user_mcp_
 from src.services.user_apps import client_ip
 
 
-router = APIRouter(prefix="/api/cm/user-mcp", tags=["cm-user-mcp-oauth"],
-                   dependencies=[Depends(connections.require_enabled)])
+router = APIRouter(prefix="/api/cm/user-mcp", tags=["cm-user-mcp-oauth"])
 
 APP = connections.APP
 NO_STORE = {"Cache-Control": "no-store", "Pragma": "no-cache"}
@@ -54,6 +56,17 @@ def _too_many() -> JSONResponse:
 
 def _page(html: str, status_code: int = 200) -> HTMLResponse:
     return HTMLResponse(html, status_code=status_code, headers=PAGE_HEADERS)
+
+
+def _switched_off(request: Request) -> JSONResponse:
+    # « temporarily_unavailable » plutôt qu'« invalid_grant » : le client garde ses jetons et réessaie plus tard.
+    text = tr(connections.GLOBAL_OFF_MESSAGE, browser_lang(request))
+    return JSONResponse({"error": "temporarily_unavailable", "error_description": text}, status_code=503,
+                        headers={"Retry-After": "60", **NO_STORE})
+
+
+def _switched_off_page(lang: str) -> HTMLResponse:
+    return _page(consent_pages.message_html(lang, connections.GLOBAL_OFF_MESSAGE), 503)
 
 
 def _with(uri: str, params: dict) -> str:
@@ -100,6 +113,8 @@ async def register(request: Request, db: AsyncSession = Depends(get_db)):
     ip = client_ip(request)
     if not await cm_user_mcp_register_limiter.check(ip or "?"):
         return _too_many()
+    if not await connections.global_enabled(db):
+        return _switched_off(request)
     try:
         data = await request.json()
     except ValueError:
@@ -132,6 +147,8 @@ async def authorize(request: Request, db: AsyncSession = Depends(get_db), user=D
     lang = browser_lang(request)
     if not await cm_user_mcp_authorize_limiter.check(client_ip(request) or "?"):
         return _page(consent_pages.message_html(lang, "Trop de requêtes, patientez une minute."), 429)
+    if not await connections.global_enabled(db):
+        return _switched_off_page(lang)
     q = request.query_params
     client = await APP.active_client(db, q.get("client_id"))
     # Tant que le client et son adresse de retour ne sont pas validés, aucune redirection vers le client.
@@ -180,6 +197,8 @@ async def consent(request: Request, db: AsyncSession = Depends(get_db), user=Dep
     # Défense CSRF en plus du cookie SameSite=Lax et de la demande signée liée à la personne.
     if not consent_pages.origin_ok(request.headers.get("origin")):
         return _page(consent_pages.message_html(lang, "Requête refusée."), 403)
+    if not await connections.global_enabled(db):
+        return _switched_off_page(lang)
     if user is None:
         return _page(consent_pages.message_html(
             lang, "Session expirée : relancez la connexion depuis votre assistant IA."), 401)
@@ -231,6 +250,8 @@ def _client_credentials(request: Request, form) -> tuple[Optional[str], Optional
 async def token(request: Request, db: AsyncSession = Depends(get_db)):
     if not await cm_user_mcp_token_limiter.check(client_ip(request) or "?"):
         return _too_many()
+    if not await connections.global_enabled(db):
+        return _switched_off(request)
     form = await request.form()
     cid, secret = _client_credentials(request, form)
     client = await APP.active_client(db, cid)

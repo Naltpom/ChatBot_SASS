@@ -5,6 +5,7 @@ Clé = texte français exact du code ; ``{}`` = une valeur, dans l'ordre du fran
 """
 EN = {
     # ---- Contrôles de la personne
+    "Le MCP de Chapote CM est temporairement coupé.": "The Chapote CM MCP is temporarily switched off.",
     "Ce compte Chapote CM est désactivé.": "This Chapote CM account is deactivated.",
     "Chapote CM n'est pas encore ouvert à votre âge.": "Chapote CM is not yet open at your age.",
     "L'accès des assistants IA (MCP) n'est pas ouvert pour votre compte Chapote CM. Votre connexion est gardée : elle "

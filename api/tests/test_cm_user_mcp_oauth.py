@@ -32,7 +32,8 @@ from src.models.cm import CmProfile
 from src.models.cm_mobile import CmUserIdentity
 from src.models.emails import McpAuditLog, McpOAuthCode
 from src.models.user import User
-from src.services import cm_features, cm_platform_access, cm_user_mcp, cm_user_mcp_bridge, rate_limit
+from src.services import (cm_ai_connections, cm_features, cm_platform_access, cm_user_mcp, cm_user_mcp_bridge,
+                          rate_limit)
 from src.services.rate_limit import RateLimiter
 
 BASE = "https://cm.chapote.fr"
@@ -45,7 +46,7 @@ LIMITERS = ("cm_user_mcp_register_limiter", "cm_user_mcp_authorize_limiter", "cm
 
 @pytest_asyncio.fixture
 async def env(pg_engine, pg_session, monkeypatch):
-    monkeypatch.setattr(settings, "CM_USER_MCP_ENABLED", True)
+    await cm_ai_connections.set_global(pg_session, True, None, None)
     monkeypatch.setattr(settings, "CM_URL", BASE)
     monkeypatch.setattr(cm_user_mcp, "SessionFactory",
                         async_sessionmaker(pg_engine, class_=AsyncSession, expire_on_commit=False))
@@ -73,6 +74,7 @@ async def env(pg_engine, pg_session, monkeypatch):
         stop.set()
         await task
         app.dependency_overrides.pop(get_db, None)
+        cm_ai_connections.clear_global_cache()
 
 
 def http() -> httpx.AsyncClient:
@@ -309,6 +311,44 @@ async def test_per_call_controls(env, monkeypatch):
         assert not ok and "désactivé" in text
     denied = (await env.execute(select(McpAuditLog.error_code).where(McpAuditLog.status == "denied"))).scalars().all()
     assert set(denied) >= {"mcp_off", "maintenance", "waitlist", "age_blocked", "inactive"}
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_global_switch_off_refuses_and_keeps_connections(env):
+    u = await _user(env, "a@t.dev")
+    uid = u.id
+    async with http() as c:
+        client, tokens = await _flow(c, u)
+        at, rt = tokens["access_token"], tokens["refresh_token"]
+        assert (await tool(c, at, "my_access"))[0]
+
+        await cm_ai_connections.set_global(env, False, "incident", None)
+        ok, text = await tool(c, at, "my_access")
+        assert not ok and "Le MCP de Chapote CM est temporairement coupé." in text
+        assert (await rpc(c, at, "tools/list")).status_code == 200
+        r = await c.post(f"{P}/oauth/token", data={"grant_type": "refresh_token", "client_id": client["client_id"],
+                                                   "refresh_token": rt})
+        assert r.status_code == 503 and r.json()["error"] == "temporarily_unavailable"
+        assert r.headers["retry-after"] == "60"
+        # Sans jeton valide : 503 et message JSON-RPC, jamais un 401 qui relancerait l'OAuth.
+        for headers in ({}, {"Authorization": "Bearer ccm_at_faux"}):
+            r = await c.post(P, json={"jsonrpc": "2.0", "id": 1, "method": "tools/list"}, headers=headers)
+            assert r.status_code == 503 and "www-authenticate" not in r.headers
+            assert r.json()["error"]["message"] == "Le MCP de Chapote CM est temporairement coupé."
+        r = await c.post(P, json={}, headers={"Accept-Language": "en-GB,en;q=0.8"})
+        assert r.json()["error"]["message"] == "The Chapote CM MCP is temporarily switched off."
+        assert len(await cm_ai_connections.connections(env, uid)) == 1
+
+        # Rallumé : même jeton d'accès, même jeton de rafraîchissement, aucun nouveau consentement.
+        await cm_ai_connections.set_global(env, True, None, None)
+        assert (await tool(c, at, "my_access"))[0]
+        r = await c.post(f"{P}/oauth/token", data={"grant_type": "refresh_token", "client_id": client["client_id"],
+                                                   "refresh_token": rt})
+        assert r.status_code == 200, r.text
+        assert (await tool(c, r.json()["access_token"], "my_access"))[0]
+    denied = (await env.execute(select(McpAuditLog.error_code).where(McpAuditLog.status == "denied"))).scalars().all()
+    assert denied == ["mcp_global_off"]
 
 
 @pytest_asyncio.fixture

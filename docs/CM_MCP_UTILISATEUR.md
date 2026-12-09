@@ -4,8 +4,8 @@ Serveur MCP distant qui donne à un assistant IA (Claude, Claude Code…) l'acc�
 qui s'y connecte**, avec ses droits de l'app. Distinct de l'Assistant Chapote CM (`/api/cm/mcp`,
 [CM_MCP.md](CM_MCP.md)), qui n'est pas touché.
 
-**Statut : socle codé, éteint par défaut** (`CM_USER_MCP_ENABLED=false`). Drapeau éteint : `/mcp`, `/oauth/*`,
-`/.well-known/oauth-*` de cm.chapote.fr et `/api/cm/ai-connections*` répondent 404.
+**Statut : socle codé, coupé par défaut** : interrupteur global en base (`cm_mcp_settings`, sans ligne : coupé),
+réglé par un admin de cm (voir « Interrupteur global »).
 
 ## Code
 
@@ -13,7 +13,7 @@ qui s'y connecte**, avec ses droits de l'app. Distinct de l'Assistant Chapote CM
 |---|---|
 | Serveur MCP (`/api/cm/user-mcp`), contrôles par appel, déclaration des outils, `my_access`, journal | `api/src/services/cm_user_mcp.py` |
 | Outils d'écriture Content, Community | `api/src/services/cm_user_mcp_content.py`, `cm_user_mcp_community.py` |
-| Serveur d'autorisation de l'app « cm », contrôles de la personne, connexions, journal | `api/src/services/cm_ai_connections.py` |
+| Serveur d'autorisation de l'app « cm », interrupteur global, contrôles de la personne, connexions, journal | `api/src/services/cm_ai_connections.py` |
 | Pages de consentement, demande signée | `api/src/services/cm_user_mcp_consent.py` |
 | Routes OAuth (découverte, inscription, autorisation, consentement, jetons, révocation) | `api/src/routers/cm_user_mcp_oauth.py` |
 | Routes « Connexions IA » | `api/src/routers/cm_ai_connections.py` |
@@ -44,7 +44,7 @@ Ajouter le connecteur : adresse `https://cm.chapote.fr/mcp` (claude.ai : connect
 
 ## Flux OAuth 2.1
 
-1. `POST /mcp` sans jeton → 401 + `WWW-Authenticate: Bearer resource_metadata="https://cm.chapote.fr/.well-known/oauth-protected-resource"`.
+1. `POST /mcp` sans jeton (interrupteur global allumé) → 401 + `WWW-Authenticate: Bearer resource_metadata="https://cm.chapote.fr/.well-known/oauth-protected-resource"`.
 2. Découverte : ressource `https://cm.chapote.fr/mcp`, serveur d'autorisation `https://cm.chapote.fr`, scopes
    `content:read content:write community:read community:write`, PKCE `S256` seulement.
 3. Inscription dynamique (RFC 7591) : `redirect_uris` en https sur un hôte de `CM_USER_MCP_REDIRECT_HOSTS` (et ses
@@ -81,19 +81,39 @@ Page HTML rendue par l'API, en français ou en anglais selon `Accept-Language` (
 - Le retour vers le client est une page 200 (`meta refresh` + lien) : le nginx de cm pose `form-action 'self'`, que
   Chrome applique aussi à une redirection qui suit un formulaire.
 
+## Interrupteur global
+
+Table `cm_mcp_settings` (une ligne ; sans ligne : coupé), réglée par `PUT /api/cm/admin/mcp` (voir « API
+d'administration »). Chaque worker la relit au plus toutes les 5 s (`GLOBAL_CACHE_SECONDS`) ; le worker qui traite le
+`PUT` vide son cache aussitôt : l'effet gagne tous les workers en 5 s au plus.
+
+Coupé (message « Le MCP de Chapote CM est temporairement coupé. », en anglais selon la langue de la requête) :
+
+| Adresse | Réponse |
+|---|---|
+| `/mcp` avec un jeton valide | traité comme un refus du point 1 des contrôles : `initialize` et `tools/list` répondent, chaque appel d'outil rend le message (`isError`, code de journal `mcp_global_off`) |
+| `/mcp` sans jeton ou jeton invalide | 503 + `Retry-After: 60`, corps JSON-RPC `{"jsonrpc": "2.0", "id": null, "error": {"code": -32000, "message": …}}` (pas de 401 : il lancerait l'OAuth) |
+| `/oauth/register`, `/oauth/token` (code et rafraîchissement) | 503 `{"error": "temporarily_unavailable", "error_description": …}` + `Retry-After: 60` ; rien n'est révoqué |
+| `/oauth/authorize`, `/oauth/consent` | page de refus 503, aucun code |
+| `/oauth/revoke`, `/.well-known/oauth-*`, `/api/cm/ai-connections*` | servis comme d'habitude |
+
+Jetons et connexions sont gardés : rallumé, tout refonctionne sans nouveau consentement (un jeton d'accès expiré
+pendant la coupure se rafraîchit avec le jeton de rafraîchissement d'origine).
+
 ## Contrôles à chaque appel
 
 À chaque requête sur `/mcp` : jeton de l'app cm valide, limite de 120 requêtes par minute par connexion (Redis,
 partagée entre workers ; 60 par minute par IP sans jeton valide), puis l'état de la personne est relu :
 
-1. compte actif, âge minimum (`cm_identity`), accès à cm (`cm_launch.access_for` : liste d'attente, maintenance hors
-   staff), « MCP disponible » allumé ;
+1. interrupteur global allumé, compte actif, âge minimum (`cm_identity`), accès à cm (`cm_launch.access_for` : liste
+   d'attente, maintenance hors staff), « MCP disponible » allumé ;
 2. scope de la connexion : un outil de l'app `a` au niveau `n` exige `a:n` ;
 3. `app_<a>` ouverte au canal mcp.
 
 Un refus du point 1 rend un message clair à l'appel d'outil (résultat `isError`), sans révoquer la connexion : elle
 refonctionne dès que la cause disparaît, sans nouveau consentement. Le rafraîchissement est refusé
-(`access_denied`) pendant ce temps, la famille de jetons gardée. `tools/list` ne montre que les outils couverts par le
+(`access_denied`, ou 503 `temporarily_unavailable` pour l'interrupteur global) pendant ce temps, la famille de jetons
+gardée. `tools/list` ne montre que les outils couverts par le
 consentement et dont l'app est ouverte au canal mcp ; les fonctionnalités fines (natures, réseaux, `flags`) sont
 vérifiées par les routes de l'app à l'appel.
 
@@ -301,11 +321,12 @@ Toutes les routes sont sous `/api/cm/`. Messages privés : texte seulement (pas 
 
 ## Connexions IA (API de la personne)
 
-Session cm seulement (ni jeton de service, ni appel ponté : 403) ; 404 si le drapeau est éteint.
+Session cm seulement (ni jeton de service, ni appel ponté : 403) ; servie même quand l'interrupteur global est coupé.
 
-- `GET /api/cm/ai-connections` → `{mcp_enabled, connections: [{id, client_name, redirect_host, apps {app: read|write},
-  created_at, last_used_at, expires_at}]}` : connexions vivantes de la personne, plus récentes d'abord. `id` ne change
-  pas au rafraîchissement.
+- `GET /api/cm/ai-connections` → `{mcp_enabled, mcp_global_enabled, connections: [{id, client_name, redirect_host,
+  apps {app: read|write}, created_at, last_used_at, expires_at}]}` : `mcp_enabled` = « MCP disponible » de la
+  personne, `mcp_global_enabled` = interrupteur global ; connexions vivantes de la personne, plus récentes d'abord.
+  `id` ne change pas au rafraîchissement.
 - `DELETE /api/cm/ai-connections/{id}` → `{ok: true}` : jetons d'accès et de rafraîchissement révoqués ; l'appel MCP
   suivant répond 401. Inconnue ou d'une autre personne : 404.
 - `DELETE /api/cm/ai-connections` → `{revoked: n}` : toutes les connexions de la personne.
@@ -315,8 +336,12 @@ Session cm seulement (ni jeton de service, ni appel ponté : 403) ; 404 si le dr
 
 ## API d'administration (canal mcp)
 
-Routes de `api/src/routers/cm_admin.py`, admins de cm seulement :
+Routes de `api/src/routers/cm_admin.py`, admins de cm seulement (sinon 403) :
 
+- `GET /api/cm/admin/mcp` → `{"enabled": bool, "note": str | null, "set_by_id": int | null, "updated_at": ISO | null}`
+  : interrupteur global (jamais réglé : `{"enabled": false, "note": null, "set_by_id": null, "updated_at": null}`).
+- `PUT /api/cm/admin/mcp {"enabled": bool, "note"?: str}` (note de 300 caractères au plus ; absente ou vide :
+  effacée) → même forme. Allumer en production avec un `CM_URL` qui n'est pas en https : 409, rien n'est écrit.
 - `PUT /api/cm/admin/users/{id}/mcp {enabled}` : interrupteur « MCP disponible » de la personne (éteint sans
   réglage) ; rend le profil.
 - `?channel=mcp` sur `PUT /api/cm/admin/features/{key} {default}` (réglage global mcp ; rend la fonctionnalité vue du
@@ -336,19 +361,19 @@ réglage global mcp (`default`) ; sinon ouverte comme dans l'app (`app`).
 
 | Variable | Défaut | Rôle |
 |---|---|---|
-| `CM_USER_MCP_ENABLED` | `false` | Ouvre le serveur, l'OAuth et les « Connexions IA ». En production, `CM_URL` doit être en https. |
 | `CM_USER_MCP_REDIRECT_HOSTS` | `claude.ai,claude.com` | Hôtes https permis pour les retours OAuth (sous-domaines compris). |
-| `CM_URL` | | Émetteur OAuth ; ressource `{CM_URL}/mcp`. |
+| `CM_URL` | | Émetteur OAuth ; ressource `{CM_URL}/mcp`. En production, en https pour allumer l'interrupteur global. |
 | `CM_PROXY_KEY` | | Signature de l'IP du visiteur par le nginx de cm. |
 | `REDIS_URL` | | Limites partagées entre workers (sinon un seul worker). |
 
 ## Mise en service
 
 1. Déployer l'API (migrations jouées) et reconstruire le conteneur `cm` (nouvelles locations du nginx).
-2. Vérifier : `curl -si https://cm.chapote.fr/.well-known/oauth-protected-resource` (404 tant que le drapeau est
-   éteint), `curl -si https://cm.chapote.fr/.well-known/assetlinks.json` (toujours servi).
-3. `CM_USER_MCP_ENABLED=true`, redémarrer l'API ; `curl -si -X POST https://cm.chapote.fr/mcp` → 401 avec
-   `WWW-Authenticate`.
+2. Vérifier : `curl -si https://cm.chapote.fr/.well-known/oauth-protected-resource` (200, servi même coupé),
+   `curl -si https://cm.chapote.fr/.well-known/assetlinks.json` (toujours servi), `curl -si -X POST
+   https://cm.chapote.fr/mcp` → 503 tant que l'interrupteur global est coupé.
+3. Allumer l'interrupteur global (`PUT /api/cm/admin/mcp {"enabled": true}`), sans redémarrage ; 5 s plus tard,
+   `curl -si -X POST https://cm.chapote.fr/mcp` → 401 avec `WWW-Authenticate`.
 4. Allumer « MCP disponible » pour une personne (`PUT /api/cm/admin/users/{id}/mcp {"enabled": true}`), ajouter le
    connecteur dans Claude, passer le consentement (Chrome : vérifier le retour après « Autoriser »), appeler
    `my_access`.
@@ -358,4 +383,5 @@ réglage global mcp (`default`) ; sinon ouverte comme dans l'app (`app`).
 - La personne : « Connexions IA » (une connexion ou toutes), ou depuis son client (`/oauth/revoke`).
 - Un admin : éteindre « MCP disponible » (appels et rafraîchissements refusés, connexions gardées), ou fermer une app
   ou une fonctionnalité au canal mcp.
-- Tout couper : `CM_USER_MCP_ENABLED=false` (404 partout, jetons gardés en base).
+- Tout couper (urgence) : `PUT /api/cm/admin/mcp {"enabled": false, "note": "<raison>"}` ; effet en 5 s au plus sur
+  tous les workers, jetons et connexions gardés (voir « Interrupteur global »).
