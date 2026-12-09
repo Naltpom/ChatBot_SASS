@@ -311,5 +311,17 @@ const EN: Record<string, string> = {
   'Réglage global : désactivé': 'Global setting: off',
   'globale : {n}': 'global: {n}',
   'Réglage de la personne, valable sur : {networks}': 'Person-level setting, applies on: {networks}',
+  'Sections du profil': 'Profile sections',
+  'Réseaux et natures': 'Networks and post types',
+  '{used} / {quota}': '{used} / {quota}',
+  '{percent} %': '{percent}%',
+  '{app} · refusée': '{app} · refused',
+  '{n} fonctionnalités masquées': '{n} hidden features',
+  '1 fonctionnalité masquée': '1 hidden feature',
+  '{n} exceptions masquées': '{n} hidden exceptions',
+  '1 exception masquée': '1 hidden exception',
+  'Déf.': 'Def.',
+  'Note : {note}': 'Note: {note}',
+  'désactivée': 'off',
 }
 export default EN
