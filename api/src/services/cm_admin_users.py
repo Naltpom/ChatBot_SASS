@@ -3,8 +3,7 @@ connectés de toutes les personnes avec leurs quotas.
 
 - Fonctionnalités : états de services/cm_features.py (`decide`), rangés par app ; Chain liste ses briques.
 - Quotas : limite effective, source et nombre compté de services/cm_quotas.py (`owner_rules`, `usage`) : règles du
-  propriétaire du compte et règles globales, qui visent tout le monde (`exempt` et `quota_exempt` valent toujours
-  faux, gardés pour les clients qui les lisent).
+  propriétaire du compte et règles globales, qui visent tout le monde.
 - Comptes connectés : comptes non déconnectés d'un tiroir personnel (`owner_user_id`) ; les comptes d'une équipe de
   l'Espace client chapote.fr n'en font pas partie.
 """
@@ -148,7 +147,6 @@ async def _account_items(db: AsyncSession, found: list[tuple]) -> list[dict]:
             "slug": f"{adapter.name}:@{adapter.slug_handle(acc).lower()}", "avatar_url": adapter.avatar(acc),
             "connected_at": _iso(acc.created_at),
             "owner": None if owner is None else {"id": owner.id, "name": owner.name, "email": owner.email},
-            "exempt": False,
             "personal_rules": any(r.user_id == acc.owner_user_id for r in rules),
             "kinds": kinds, "max_ratio": max(ratios) if ratios else None})
     return items
@@ -224,6 +222,5 @@ async def profile(db: AsyncSession, user) -> dict:
     accounts = await _account_items(db, await _connected(db, owner_id=user.id))
     accounts.sort(key=lambda i: (order.get(i["platform"], 99), (i["name"] or "").lower(), i["id"]))
     rules = [cm_quotas.rule_out(r) for r in await cm_quotas.all_rules(db) if r.user_id == user.id]
-    return {"apps": await apps_of(db, user), "accounts": accounts, "quota_rules": rules,
-            "quota_exempt": False}
+    return {"apps": await apps_of(db, user), "accounts": accounts, "quota_rules": rules}
 

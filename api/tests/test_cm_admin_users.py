@@ -83,8 +83,8 @@ async def test_profile_apps_accounts_and_personal_quotas(db_app):
         assert (image["used"], image["used_kind"], image["limit"], image["source"], image["rule"]) == (
             2, 1, 5, "global", {"platform": "instagram", "kind": "*"})
         assert _kind(prof["accounts"][0], "video")["limit"] is None
-        assert prof["quota_rules"][0]["max_posts"] == 2 and prof["quota_exempt"] is False
-        assert acc["exempt"] is False
+        assert prof["quota_rules"][0]["max_posts"] == 2
+        assert "exempt" not in acc and "quota_exempt" not in prof
 
         r = await c.put(f"/api/cm/admin/users/{anna.id}/quotas",
                         json={"rules": [{"platform": "instagram", "kind": "story", "max_posts": None},
@@ -185,7 +185,7 @@ async def test_quotas_page_lists_every_connected_account(db_app):
         bob_video = _kind(items[1], "video")
         assert (bob_video["used"], bob_video["limit"], bob_video["ratio"]) == (4, 5, 0.8)
         boss_video = _kind(items[2], "video")
-        assert items[2]["exempt"] is False and (boss_video["used"], boss_video["limit"]) == (4, 5)
+        assert (boss_video["used"], boss_video["limit"]) == (4, 5)
 
         async def listed(**params):
             got = (await c.get("/api/cm/admin/quotas", params=params)).json()["accounts"]

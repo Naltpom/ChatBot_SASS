@@ -169,11 +169,11 @@ export interface QuotaUsage {
 }
 export interface QuotaAccount {
   platform: Platform; id: number; name: string; slug: string; avatar_url: string | null; connected_at: string | null
-  owner: { id: number; name: string | null; email: string } | null; exempt: boolean; personal_rules: boolean
+  owner: { id: number; name: string | null; email: string } | null; personal_rules: boolean
   kinds: QuotaUsage[]; max_ratio: number | null
 }
 export interface AdminProfile extends Omit<AdminUser, 'accounts'> {
-  apps: ProfileApp[]; accounts: QuotaAccount[]; quota_rules: QuotaRule[]; quota_exempt: boolean
+  apps: ProfileApp[]; accounts: QuotaAccount[]; quota_rules: QuotaRule[]
 }
 export interface QuotaPlatform {
   platform: Platform; label: string; kinds: string[]; known_limit: { max: number | null; per: 'space' | 'checked_on_send' } | null

@@ -40,9 +40,9 @@ re-vérification POST /api/auth/2fa/step-up puis réessaie).
   `GET /api/cm/admin/users[?sort=joined|seen|name&app=content|community|clip|chain]` : en plus, par ligne,
   `accounts {count, platforms}` (comptes connectés) et `overrides` (nombre d'exceptions) ;
   `GET /api/cm/admin/users/{id}` (profil : la ligne, plus `apps` (accès et fonctionnalités de chaque app, briques de
-  Chain comprises), `accounts` (comptes connectés, quota de chaque nature acceptée), `quota_rules`,
-  `quota_exempt`) ; `PUT /api/cm/admin/users/{id}/quotas {rules: [{platform, kind, max_posts}]}` (règles
-  personnelles, `*` accepté, max_posts null efface ; rend le profil) ;
+  Chain comprises), `accounts` (comptes connectés, quota de chaque nature acceptée), `quota_rules`) ;
+  `PUT /api/cm/admin/users/{id}/quotas {rules: [{platform, kind, max_posts}]}` (règles personnelles, `*` accepté,
+  max_posts null efface ; rend le profil) ;
   `GET /api/cm/admin/quotas[?platform=&near=1&personal=1&q=&offset=]` (règles globales et personnelles,
   plateformes avec leurs natures et leur limite connue, comptes connectés de toutes les personnes, 50 par page,
   les plus proches de leur quota d'abord) ; `PUT /api/cm/admin/quotas {rules: […]}` (règles globales ; rend les

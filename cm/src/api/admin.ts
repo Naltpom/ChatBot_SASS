@@ -259,11 +259,11 @@ export interface QuotaUsage {
 }
 export interface QuotaAccount {
   platform: Platform; id: number; name: string; slug: string; avatar_url: string | null; connected_at: string | null
-  owner: { id: number; name: string; email: string } | null; exempt: boolean; personal_rules: boolean
+  owner: { id: number; name: string; email: string } | null; personal_rules: boolean
   kinds: QuotaUsage[]; max_ratio: number | null
 }
 export interface AdminProfile extends Omit<AdminUser, 'accounts'> {
-  apps: ProfileApp[]; accounts: QuotaAccount[]; quota_rules: QuotaRule[]; quota_exempt: boolean
+  apps: ProfileApp[]; accounts: QuotaAccount[]; quota_rules: QuotaRule[]
 }
 /** Limite propre à la plateforme : `per` space = par espace, checked_on_send = vérifiée par la plateforme à l'envoi. */
 export interface KnownLimit { max: number | null; per: 'space' | 'checked_on_send' }
