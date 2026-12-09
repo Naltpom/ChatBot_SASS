@@ -418,15 +418,17 @@ async def cleanup(db: AsyncSession) -> None:
         if f.is_file() and str(f) not in live and time.time() - f.stat().st_mtime > 3600:
             f.unlink(missing_ok=True)
 
-    # Données des comptes déconnectés (règles des API : suppression des données).
+    # Données des comptes déconnectés des plateformes qui l'exigent, et des comptes qui n'existent plus.
     for a in platforms.ALL:
         platform, model = a.name, a.model
-        gone = select(model.id).where(model.revoked_at.is_not(None))
-        await db.execute(delete(CmVideo).where(CmVideo.platform == platform, CmVideo.account_id.in_(gone)))
-        await db.execute(delete(CmComment).where(CmComment.platform == platform, CmComment.account_id.in_(gone)))
-        await db.execute(delete(CmAccountStat).where(CmAccountStat.platform == platform,
-                                                     CmAccountStat.account_id.in_(gone)))
-        await db.execute(delete(CmExportDay).where(CmExportDay.platform == platform, CmExportDay.account_id.in_(gone)))
+        if a.purges_data_on_disconnect:
+            gone = select(model.id).where(model.revoked_at.is_not(None))
+            await db.execute(delete(CmVideo).where(CmVideo.platform == platform, CmVideo.account_id.in_(gone)))
+            await db.execute(delete(CmComment).where(CmComment.platform == platform, CmComment.account_id.in_(gone)))
+            await db.execute(delete(CmAccountStat).where(CmAccountStat.platform == platform,
+                                                         CmAccountStat.account_id.in_(gone)))
+            await db.execute(delete(CmExportDay).where(CmExportDay.platform == platform,
+                                                       CmExportDay.account_id.in_(gone)))
         alive = select(model.id)
         await db.execute(delete(CmVideo).where(CmVideo.platform == platform, CmVideo.account_id.not_in(alive)))
         await db.execute(delete(CmComment).where(CmComment.platform == platform, CmComment.account_id.not_in(alive)))
@@ -434,7 +436,7 @@ async def cleanup(db: AsyncSession) -> None:
                                                      CmAccountStat.account_id.not_in(alive)))
         await db.execute(delete(CmExportDay).where(CmExportDay.platform == platform,
                                                    CmExportDay.account_id.not_in(alive)))
-    # Demandes de suppression Meta : les données des comptes déconnectés viennent d'être supprimées.
+    # Demandes de suppression Meta : données effacées par le rappel lui-même, terminées au premier ménage.
     await db.execute(update(IgDeletionRequest).where(IgDeletionRequest.status == "received",
                                                    IgDeletionRequest.created_at <= now)
                      .values(status="done", completed_at=now))

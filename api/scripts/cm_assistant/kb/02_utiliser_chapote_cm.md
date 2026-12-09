@@ -13,7 +13,7 @@ Source : documentation de Chapote CM (docs/CM.md), réécrite en mots simples. S
 - La connexion passe par la page officielle de chaque réseau : TikTok, Google pour YouTube, Meta pour Instagram. Chapote CM ne voit jamais le mot de passe.
 - Instagram demande un compte professionnel (Créateur ou Entreprise).
 - Un compte de réseau ne peut être relié qu'à un seul espace. S'il est déjà relié ailleurs, Chapote CM le refuse et vous invite à vous rapprocher de la personne qui le gère.
-- Pour retirer l'accès : page Comptes, « Déconnecter », ou depuis les réglages du réseau. Les chiffres du compte déconnecté sont supprimés.
+- Pour retirer l'accès : page Comptes, « Déconnecter », ou depuis les réglages du réseau. Les chiffres du compte déconnecté sont gardés, masqués, et reviennent si vous le reconnectez, jusqu'à « Supprimer les données » ou la suppression de votre compte ; ceux d'une chaîne YouTube sont supprimés dans l'heure.
 
 ## Programmer une vidéo (Nouvelle publication)
 

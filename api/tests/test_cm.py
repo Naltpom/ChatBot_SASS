@@ -27,7 +27,7 @@ from sqlalchemy import select
 from src.core.config import settings
 from src.core.security import _encode
 from src.core.time import utcnow
-from src.models.cm import CmAccountStat, CmPost, CmTarget, CmVideo, InstagramAccount
+from src.models.cm import CmAccountStat, CmExportDay, CmPost, CmTarget, CmVideo, InstagramAccount
 from src.models.tiktok import TikTokPost
 from src.models.youtube import YouTubePost
 from src.services import cm_jobs
@@ -637,6 +637,10 @@ async def test_meta_deauthorize_and_data_deletion_callbacks(pg_session, cmenv, m
     acc.ig_app_user_id, acc.name, acc.profile_picture_url = IG_APP_ID, "Ghost Hands", "https://cdn.ig/p.jpg"
     other = await _ig_api(pg_session, u)
     other.ig_user_id, other.ig_app_user_id, other.username = "17841400000000002", "26000000000000002", "autre"
+    await pg_session.flush()
+    for a in (acc, other):
+        pg_session.add(CmVideo(platform="instagram", account_id=a.id, external_id=f"r{a.id}", views=10))
+        pg_session.add(CmAccountStat(platform="instagram", account_id=a.id, day=utcnow().date(), followers=1))
     await pg_session.commit()
     async with Client(pg_session) as c:
         r = await c.http.post("/api/cm/instagram/deauthorize",
@@ -654,6 +658,8 @@ async def test_meta_deauthorize_and_data_deletion_callbacks(pg_session, cmenv, m
         assert acc.name is None and acc.profile_picture_url is None
         await pg_session.refresh(other)
         assert other.revoked_at is None                     # seul le compte concerné
+        assert {r.account_id for r in (await pg_session.execute(select(CmVideo))).scalars()} == {other.id}
+        assert {r.account_id for r in (await pg_session.execute(select(CmAccountStat))).scalars()} == {other.id}
         # Page publique de suivi : en cours, puis terminée après le nettoyage planifié.
         page = await c.http.get(urlparse(url).path)
         assert page.status_code == 200 and code in page.text and "en cours" in page.text
@@ -669,6 +675,30 @@ async def test_meta_deauthorize_and_data_deletion_callbacks(pg_session, cmenv, m
         assert r.status_code == 200
         await pg_session.refresh(other)
         assert other.revoked_at is not None and other.access_token_enc is None
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_instagram_data_deletion_of_an_already_disconnected_account(pg_session, cmenv, meta):
+    u = await _user(pg_session, "a@t.dev")
+    acc = await _ig_api(pg_session, u)
+    acc.ig_app_user_id, acc.name, acc.profile_picture_url = IG_APP_ID, "Ghost Hands", "https://cdn.ig/p.jpg"
+    pg_session.add(CmVideo(platform="instagram", account_id=acc.id, external_id="r1", views=10))
+    pg_session.add(CmAccountStat(platform="instagram", account_id=acc.id, day=utcnow().date(), followers=1))
+    await pg_session.commit()
+    async with Client(pg_session) as c:
+        r = await c.http.post("/api/cm/instagram/deauthorize",
+                              data={"signed_request": _signed({"user_id": IG_APP_ID}, "ig-secret")})
+        assert r.status_code == 200
+        await cm_jobs.cleanup(pg_session)
+        assert len((await pg_session.execute(select(CmAccountStat))).scalars().all()) == 1
+        r = await c.http.post("/api/cm/instagram/data-deletion",
+                              data={"signed_request": _signed({"user_id": IG_APP_ID}, "ig-secret")})
+        assert r.status_code == 200, r.text
+    await pg_session.refresh(acc)
+    assert acc.name is None and acc.profile_picture_url is None
+    assert (await pg_session.execute(select(CmVideo))).scalars().all() == []
+    assert (await pg_session.execute(select(CmAccountStat))).scalars().all() == []
 
 
 @pytest.mark.real_db
@@ -884,7 +914,7 @@ async def test_routine_stats_and_service_token(pg_session, cmenv, monkeypatch):
 
 @pytest.mark.real_db
 @pytest.mark.asyncio
-async def test_removing_instagram_cancels_upcoming_and_deletes_data(pg_session, cmenv):
+async def test_removing_instagram_cancels_upcoming_and_keeps_stats(pg_session, cmenv):
     u = await _user(pg_session, "a@t.dev")
     acc = await _ig_routine(pg_session, owner=u)
     pg_session.add(CmVideo(platform="instagram", account_id=acc.id, external_id="r1", views=10))
@@ -901,9 +931,32 @@ async def test_removing_instagram_cancels_upcoming_and_deletes_data(pg_session, 
     await pg_session.refresh(t)
     assert t.status == "CANCELLED"
     await cm_jobs.cleanup(pg_session)
-    assert (await pg_session.execute(select(CmVideo))).scalars().all() == []
-    assert (await pg_session.execute(select(CmAccountStat))).scalars().all() == []
+    assert len((await pg_session.execute(select(CmVideo))).scalars().all()) == 1
+    assert len((await pg_session.execute(select(CmAccountStat))).scalars().all()) == 1
     assert os.listdir(settings.CM_MEDIA_DIR) == []
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_cleanup_purges_youtube_and_gone_accounts_keeps_other_disconnected(pg_session, cmenv):
+    u = await _user(pg_session, "a@t.dev")
+    now = utcnow()
+    ig_acc = await _ig_routine(pg_session, owner=u)
+    tt_acc = await _tt_account(pg_session, owner=u)
+    yt_acc = await _yt_account(pg_session, owner=u)
+    for acc in (ig_acc, tt_acc, yt_acc):
+        acc.revoked_at = now
+    gone_id = 987654
+    rows = (("instagram", ig_acc.id), ("tiktok", tt_acc.id), ("youtube", yt_acc.id), ("tiktok", gone_id))
+    for platform, aid in rows:
+        pg_session.add(CmVideo(platform=platform, account_id=aid, external_id=f"v{aid}", views=10))
+        pg_session.add(CmAccountStat(platform=platform, account_id=aid, day=now.date(), followers=1))
+        pg_session.add(CmExportDay(platform=platform, account_id=aid, day=now.date(), views=1))
+    await pg_session.commit()
+    await cm_jobs.cleanup(pg_session)
+    for model in (CmVideo, CmAccountStat, CmExportDay):
+        left = {(r.platform, r.account_id) for r in (await pg_session.execute(select(model))).scalars()}
+        assert left == {("instagram", ig_acc.id), ("tiktok", tt_acc.id)}, model.__name__
 
 
 @pytest.mark.real_db

@@ -2216,10 +2216,16 @@ async def instagram_deauthorize(signed_request: str = Form(...), db: AsyncSessio
 
 @router.post("/instagram/data-deletion")
 async def instagram_data_deletion(signed_request: str = Form(...), db: AsyncSession = Depends(get_db)):
-    """Rappel Meta : demande de suppression des données. Jetons, nom et photo effacés tout de suite ;
-    vidéos, commentaires et chiffres supprimés par le nettoyage planifié (comptes déconnectés), qui
-    passe alors la demande à « terminée ». Meta affiche à l'utilisateur l'URL de suivi renvoyée."""
-    n = await _revoke_ig_user(db, _meta_user_id(signed_request, "suppression des données"), erase_profile=True)
+    """Rappel Meta : demande de suppression des données. Jetons, nom, photo, vidéos, commentaires et chiffres
+    effacés tout de suite, y compris pour un compte déjà déconnecté ; le ménage horaire passe la demande à
+    « terminée ». Meta affiche à l'utilisateur l'URL de suivi renvoyée."""
+    meta_id = _meta_user_id(signed_request, "suppression des données")
+    n = await _revoke_ig_user(db, meta_id, erase_profile=True)
+    rows = (await db.execute(select(InstagramAccount).where(
+        (InstagramAccount.ig_app_user_id == meta_id) | (InstagramAccount.ig_user_id == meta_id)))).scalars().all()
+    for acc in rows:
+        _IG.erase_profile(acc)
+    await cm_account_data.erase_collected(db, _IG.name, [acc.id for acc in rows])
     code = secrets.token_hex(8)
     db.add(IgDeletionRequest(code=code, accounts=n))
     await db.commit()
@@ -2255,8 +2261,8 @@ async def instagram_data_deletion_status(code: str, db: AsyncSession = Depends(g
                   f"compte Instagram ont été supprimés le {req.completed_at:%d/%m/%Y à %H:%M} (UTC).")
     else:
         status_txt = "en cours"
-        detail = ("Les jetons d'accès ont été supprimés et le compte a été déconnecté. Les vidéos, commentaires "
-                  "et statistiques sont supprimés automatiquement dans les minutes qui suivent.")
+        detail = ("Les jetons d'accès, le profil, les vidéos, les commentaires et les statistiques ont été supprimés "
+                  "et le compte a été déconnecté. La demande est close automatiquement dans l'heure.")
     page = _DELETION_PAGE.format(code=code, status=status_txt, detail=detail, created=f"{req.created_at:%d/%m/%Y à %H:%M}",
                                  privacy=f"{settings.CM_URL.rstrip('/')}/privacy")
     return HTMLResponse(page, headers={"Cache-Control": "no-store"})

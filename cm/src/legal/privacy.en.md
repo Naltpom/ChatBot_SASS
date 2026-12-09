@@ -89,7 +89,8 @@ Data obtained through Google APIs is **never sold**, nor used for advertising or
 - **Storage activity log** (section 2): 24 months in detail, then only daily totals, deleted after 5 years (only a byte balance per space then remains, with no date and no person). When your account is deleted, its entries lose any link to you and to your space: they are only used for totals across the whole service.
 - **Database backup copies**: kept for 30 days, then deleted automatically. Data deleted from Chapote CM therefore disappears from the copies no later than 30 days afterwards.
 - **Post history**: 12 months.
-- **Collected comments**: no more than 12 months; deleted as soon as the account concerned is disconnected.
+- **Collected comments**: no more than 12 months.
+- **Statistics, videos and comments collected for a disconnected account**: kept, hidden, and restored if you reconnect it, until "Delete data" (Accounts page) or the deletion of your account. Two exceptions: for a YouTube channel, they are deleted within the hour after disconnection (Google's rules require 7 days at most); a data deletion request made through Meta deletes them right away.
 - **Sign-up fraud prevention record** (section 3): 6 months, then deleted automatically; deleted earlier with the account.
 - **Account**: until it is deleted; the associated data is then deleted **within 7 days**, and the files stored by Chapote for its posts within the following 24 hours, except accounting records (music.chapote.fr orders and subscriptions, kept for 10 years under article L123-22 of the French Commercial Code) and what belongs to another person's team (posts created in their team, accounts connected in their space).
 - **Account created by email from Chapote CM and never confirmed** (waiting list, while Chapote CM is in private beta): if the email address is not confirmed **within 7 days** of signing up and the account has no other activity (team, connected account, post, Drive, purchase or subscription, other sign-in method…), the account and its place on the waiting list are **deleted automatically**, as with "Delete my account". If you have started the waiting list questionnaire, a reminder email with the confirmation link is sent to you **at least 2 days before**.
@@ -106,9 +107,9 @@ The connection to Instagram goes through the Meta app **"Chapote Publisher"**. T
 
 - **From Chapote CM**: Accounts page → Instagram account → **"Disconnect"**. The access token is deleted immediately and upcoming posts on that account are cancelled.
 - **From Instagram**: Settings → **Apps and websites** → "Chapote Publisher" → **Remove**. Meta notifies Chapote CM, which immediately deletes the access token and disconnects the account.
-- **Data deletion request**: from Instagram or Facebook, you can request the deletion of the data shared with "Chapote Publisher". Meta then gives you a **confirmation code** and a link to track the status of the request. The account's token, name and picture are deleted immediately; the videos, comments and statistics collected are deleted automatically within the hour.
+- **Data deletion request**: from Instagram or Facebook, you can request the deletion of the data shared with "Chapote Publisher". Meta then gives you a **confirmation code** and a link to track the status of the request. The account's token, name and picture, as well as the videos, comments and statistics collected, are deleted immediately.
 
-In all cases, the videos, comments and statistics of a disconnected account are deleted from our servers automatically. Posts already live on Instagram stay on your account: you manage them from Instagram.
+Without a deletion request, the videos, comments and statistics of a disconnected account are kept, hidden, until "Delete data" or the deletion of your account (section 7). Posts already live on Instagram stay on your account: you manage them from Instagram.
 
 ### Threads and Facebook Pages
 
@@ -116,7 +117,7 @@ The connection to Threads and Facebook Pages goes through the same Meta app **"C
 
 - **From Chapote CM**: Accounts page → Threads profile or Facebook Page → **"Disconnect"**. The token is deleted immediately and upcoming posts on that account are cancelled.
 - **From Threads**: Settings → Account → **Website permissions** → "Chapote Publisher" → **Remove**. **From Facebook**: Settings & privacy → Settings → **Business integrations** → "Chapote Publisher" → **Remove**. Meta notifies Chapote CM, which immediately deletes the tokens and disconnects the accounts.
-- **Data deletion request**: from Threads or Facebook, Meta gives you a **confirmation code** and a tracking link (`cm.chapote.fr/api/cm/threads/data-deletion/…` or `…/facebook/data-deletion/…`). Tokens, picture and profile are deleted immediately; collected posts, comments, messages and statistics are deleted automatically within the hour.
+- **Data deletion request**: from Threads or Facebook, Meta gives you a **confirmation code** and a tracking link (`cm.chapote.fr/api/cm/threads/data-deletion/…` or `…/facebook/data-deletion/…`). Tokens, picture and profile, as well as collected posts, comments, messages and statistics, are deleted immediately.
 
 Messenger messages are not stored by Chapote CM: they are read from Meta when the conversation is opened.
 

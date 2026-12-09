@@ -22,7 +22,7 @@ from sqlalchemy import select
 
 from src.core.config import settings
 from src.core.time import utcnow
-from src.models.cm import CmPost, CmTarget, FacebookPage, IgDeletionRequest, ThreadsAccount
+from src.models.cm import CmAccountStat, CmComment, CmPost, CmTarget, CmVideo, FacebookPage, IgDeletionRequest, ThreadsAccount
 from src.services import cm_jobs
 from src.services import facebook_service as fb
 from src.services import meta_graph
@@ -280,7 +280,15 @@ async def test_facebook_deauthorize_and_data_deletion(pg_session, cmenv, metaenv
     u = await _user(pg_session, "a@t.dev")
     page = await _page(pg_session, u)
     other = await _page(pg_session, u, page_id=PAGE_B, fb_user="10000000000000002")
+    for p in (page, other):
+        pg_session.add(CmVideo(platform="facebook", account_id=p.id, external_id=f"fb{p.id}", views=10))
+        pg_session.add(CmAccountStat(platform="facebook", account_id=p.id, day=utcnow().date(), followers=1))
+        pg_session.add(CmComment(owner_user_id=u.id, platform="facebook", account_id=p.id, external_id=f"c{p.id}",
+                                 media_id=f"fb{p.id}", text="Bravo", created_at=utcnow()))
     await pg_session.commit()
+
+    async def kept(model) -> set:
+        return {r.account_id for r in (await pg_session.execute(select(model))).scalars()}
     async with Client(pg_session) as c:
         r = await c.http.post("/api/cm/facebook/deauthorize", data={"signed_request": _signed(_payload(FB_USER), TH_SECRET)})
         assert r.status_code == 403
@@ -290,12 +298,17 @@ async def test_facebook_deauthorize_and_data_deletion(pg_session, cmenv, metaenv
         await pg_session.refresh(other)
         assert page.revoked_at is not None and page.access_token_enc is None and page.fb_user_id == FB_USER
         assert other.revoked_at is None                     # seule la personne concernée
+        await cm_jobs.cleanup(pg_session)
+        for model in (CmVideo, CmAccountStat, CmComment):
+            assert await kept(model) == {page.id, other.id}, model.__name__
         r = await c.http.post("/api/cm/facebook/data-deletion", data={"signed_request": _signed(_payload(FB_USER), META_SECRET)})
         assert r.status_code == 200, r.text
         code = r.json()["confirmation_code"]
         assert r.json()["url"] == f"https://cm.chapote.test/api/cm/facebook/data-deletion/{code}"
         await pg_session.refresh(page)
         assert page.picture_url is None and page.fb_user_id is None
+        for model in (CmVideo, CmAccountStat, CmComment):
+            assert await kept(model) == {other.id}, model.__name__
         status_page = await c.http.get(f"/api/cm/facebook/data-deletion/{code}")
         assert status_page.status_code == 200 and "Facebook" in status_page.text and "PAGEtok" not in status_page.text
         r = await c.http.post("/api/cm/facebook/data-deletion", data={"signed_request": "abc"})

@@ -53,7 +53,7 @@ Même compte que chapote.fr et music.chapote.fr (cookie de session sur `chapote.
   Instagram, `cm_meta.py` pour Threads et Facebook). Leur logique commune est dans `services/cm_oauth.py` :
   - `start` / `verify_state` : state JWT signé, à usage unique (Redis), scope `oauth_state_scope` de l'adaptateur ;
   - `attach_account` / `finish_connect` : choix de la ligne du compte, reconnexion ;
-  - `revoke_local` / `disconnect` : déconnexion (jetons effacés, données effacées, journal) ;
+  - `revoke_local` / `disconnect` : déconnexion (jetons effacés, publications à venir annulées, journal) ;
   - `signed_user` : rappels Meta (désautorisation, suppression) des 3 plateformes Meta, 403 si la signature ne
     correspond pas, 400 sans user_id.
   Les jetons sont chiffrés en base et jamais journalisés.
@@ -234,9 +234,17 @@ npm run build` ; `cd mobile && npx tsc --noEmit && npm test && node scripts/i18n
   donner : reconnecter), `expired` (autorisation expirée ou retirée chez la plateforme : reconnecter), `disconnected`.
 - **Déconnecter** ne supprime que les jetons. Le compte reste (« Déconnecté », avec `disconnected_at`) et reste dans
   ses groupes ; ses publications à venir passent en attente (`CANCELLED`, motif `account_disconnected`) et reprennent
-  à la reconnexion dans le même espace (celles dont l'heure est passée entre-temps restent annulées). Les chiffres
-  relevés chez la plateforme partent au ménage horaire (règles Meta, TikTok, Google). Plus de suppression automatique
-  des comptes TikTok / YouTube déconnectés.
+  à la reconnexion dans le même espace (celles dont l'heure est passée entre-temps restent annulées). Les chiffres,
+  vidéos relevées et commentaires restent, masqués, et reviennent à la reconnexion, jusqu'à « Supprimer les données »
+  ou la purge du compte Chapote (`account_purge`, qui efface ses comptes réseau). Exceptions imposées par les
+  plateformes :
+  - YouTube (`purges_data_on_disconnect` de l'adaptateur) : effacés au ménage horaire, la règle des services d'API
+    YouTube (III.D.2) imposant la suppression sous 7 jours après la révocation ;
+  - Meta (Instagram, Threads, Facebook) : une demande de suppression des données (rappel `…/data-deletion`) les efface
+    tout de suite (`cm_account_data.erase_collected`), même pour un compte déjà déconnecté ; la demande passe
+    « terminée » au ménage horaire suivant. Une simple désautorisation les garde, comme une déconnexion.
+  Les données d'un compte qui n'existe plus partent au ménage horaire, sur toutes les plateformes. Les commentaires de
+  plus de 12 mois partent aussi au ménage horaire.
 - Les comptes déconnectés ne sortent que sur demande : `GET /api/cm/accounts?disconnected=1` (page Comptes, en fin de
   liste) et `GET /api/cm/groups` → `disconnected_accounts` (à part de `accounts`, sur quoi rien ne publie ; modifier
   un groupe ne les en retire pas). Les anciennes versions de l'app ne les voient pas.
