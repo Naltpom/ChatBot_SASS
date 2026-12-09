@@ -12,7 +12,7 @@ from src.main import app  # noqa: F401  (routes et briques enregistrées)
 from src.models.cm import POST_KIND_VIDEO, POST_READY, T_CANCELLED, T_SCHEDULED, CmPost, CmTarget
 from src.models.cm_admin import CmQuota
 from src.models.twitch import TwitchAccount
-from src.services import cm_admin_users, cm_features, cm_jobs, cm_platform_access, platforms
+from src.services import cm_account_data, cm_admin_users, cm_features, cm_jobs, cm_platform_access, platforms
 
 from test_cm_chain_publish import _Space
 from test_cm_chain_publish import _run as _chain_run
@@ -21,7 +21,7 @@ from test_cm_admin import _client as _admin_client
 from test_cm_admin import _user as _cm_user
 from test_cm_admin import db_app  # noqa: F401  (fixture)
 from test_cm import _ig_api, _ig_target, _service, _tt_target, cmenv, meta  # noqa: F401  (fixtures)
-from test_tiktok import Client, _user, tiktok  # noqa: F401  (fixture)
+from test_tiktok import Client, _shared_group, _user, tiktok  # noqa: F401  (fixture)
 from test_tiktok import _account as _tt_account
 
 OFF = {"code": "platform_off", "platform": "tiktok", "message": "Ce réseau n'est pas ouvert pour votre compte."}
@@ -51,6 +51,17 @@ async def _at(db, owner, acc, *, minutes: int, status: str = T_SCHEDULED) -> CmT
 async def _fresh(db, t: CmTarget) -> CmTarget:
     await db.refresh(t)
     return t
+
+
+async def _set(db, user_id, key, enabled):
+    """Réglage par personne suivi de la remise en ordre des cibles, comme la route de l'administration."""
+    await cm_features.set_user(db, user_id, key, enabled)
+    await cm_platform_access.on_feature_changed(db, key, [user_id])
+
+
+async def _set_default(db, key, enabled):
+    await cm_features.set_default(db, key, enabled, None)
+    await cm_platform_access.on_feature_changed(db, key)
 
 
 @pytest.mark.real_db
@@ -153,18 +164,18 @@ async def test_scheduled_target_cancelled_then_resumed_before_its_time(pg_sessio
     bobs = await _at(db, bob, other, minutes=120)
     await db.commit()
 
-    await cm_features.set_user(db, anna.id, "platform_tiktok", False)
+    await _set(db, anna.id, "platform_tiktok", False)
     later = await _fresh(db, later)
     assert (later.status, later.fail_reason) == (T_CANCELLED, "platform_off")
     assert (await _fresh(db, bobs)).status == T_SCHEDULED
-    await cm_features.set_user(db, anna.id, "platform_tiktok", None)
+    await _set(db, anna.id, "platform_tiktok", None)
     later = await _fresh(db, later)
     assert (later.status, later.fail_reason, later.error_message) == (T_SCHEDULED, None, None)
     assert (await _fresh(db, gone)).status == T_CANCELLED              # son heure est passée : pas reprise
 
-    await cm_features.set_default(db, "platform_tiktok", False, None)
+    await _set_default(db, "platform_tiktok", False)
     assert (await _fresh(db, later)).status == T_CANCELLED and (await _fresh(db, bobs)).status == T_CANCELLED
-    await cm_features.set_user(db, bob.id, "platform_tiktok", True)
+    await _set(db, bob.id, "platform_tiktok", True)
     assert (await _fresh(db, bobs)).status == T_SCHEDULED and (await _fresh(db, later)).status == T_CANCELLED
 
 
@@ -180,7 +191,7 @@ async def test_due_target_cancelled_at_departure_when_owner_lost_platform(pg_ses
     await db.commit()
     await cm_jobs.dispatch_target(db, due.id)
     due = await _fresh(db, due)
-    assert (due.status, due.fail_reason) == (T_CANCELLED, "platform_off")
+    assert (due.status, due.fail_reason, due.attempts) == (T_CANCELLED, "platform_off", 0)
     assert tiktok.launched == []
 
 
@@ -258,3 +269,138 @@ async def test_chain_block_refused_when_platform_closed_for_its_owner(env):
     assert closed.status == "failed" and "réseau n'est pas ouvert" in closed.reason
     await cm_features.set_user(env, space.user.id, "platform_threads", None)
     assert (await _chain_run(space, space.text())).status == "ok"
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_reopening_keeps_targets_of_a_disconnected_account_waiting(pg_session, cmenv, tiktok):
+    db = pg_session
+    anna = await _user(db, "anna@t.dev")
+    tacc = await _tt_account(db, owner=anna)
+    await db.commit()
+    t = await _at(db, anna, tacc, minutes=120)
+    await _set(db, anna.id, "platform_tiktok", False)
+    assert (await _fresh(db, t)).fail_reason == "platform_off"
+    tacc.revoked_at = utcnow()
+    await db.commit()
+    await _set(db, anna.id, "platform_tiktok", None)
+    t = await _fresh(db, t)
+    assert (t.status, t.fail_reason) == (T_CANCELLED, cm_account_data.DISCONNECTED)
+    tacc.revoked_at = None
+    await cm_account_data.on_reconnect(db, "tiktok", tacc)
+    await db.commit()
+    assert (await _fresh(db, t)).status == T_SCHEDULED
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_admin_routes_resync_targets(db_app, tiktok):
+    db = db_app
+    boss = await _cm_user(db, "boss@t.dev", superadmin=True)
+    anna = await _cm_user(db, "anna@t.dev")
+    tacc = await _tt_account(db, owner=anna)
+    await db.commit()
+    t = await _at(db, anna, tacc, minutes=120)
+    async with _admin_client(boss) as c:
+        r = await c.put(f"/api/cm/admin/users/{anna.id}/features/platform_tiktok", json={"enabled": False})
+        assert r.status_code == 200, r.text
+        assert (await _fresh(db, t)).fail_reason == "platform_off"
+        r = await c.put(f"/api/cm/admin/users/{anna.id}/features/platform_tiktok", json={"enabled": None})
+        assert r.status_code == 200, r.text
+        assert (await _fresh(db, t)).status == T_SCHEDULED
+        assert (await c.put("/api/cm/admin/features/platform_tiktok", json={"default": False})).status_code == 200
+        assert (await _fresh(db, t)).fail_reason == "platform_off"
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_admin_quota_gives_the_global_rule_apart(db_app):
+    db = db_app
+    anna = await _cm_user(db, "anna@t.dev")
+    db.add_all([CmQuota(user_id=None, platform="instagram", kind="story", max_posts=5),
+                CmQuota(user_id=anna.id, platform="instagram", kind="*", max_posts=3)])
+    await db.commit()
+    quotas = {q["kind"]: q for q in next(p for p in await cm_admin_users.platforms_of(db, anna)
+                                         if p["platform"] == "instagram")["quotas"]}
+    story = quotas["story"]
+    assert (story["max_posts"], story["scope"], story["global_max_posts"]) == (3, "user", 5)
+    assert (quotas["image"]["scope"], quotas["image"]["global_max_posts"]) == ("user", None)
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_twitch_list_hidden_without_network_nor_channel(pg_session, cmenv):
+    db = pg_session
+    anna = await _user(db, "anna@t.dev")
+    bob = await _user(db, "bob@t.dev")
+    db.add(TwitchAccount(owner_user_id=bob.id, twitch_user_id="4242", login="streamer", display_name="Streamer"))
+    await db.commit()
+    async with Client(db) as c:
+        r = await c.as_(anna).get("/api/cm/twitch/accounts")
+        assert r.status_code == 403 and r.json()["detail"]["code"] == "platform_off"
+        assert r.json()["detail"]["platform"] == "twitch"
+        r = await c.as_(bob).get("/api/cm/twitch/accounts")
+        assert r.status_code == 200 and [a["login"] for a in r.json()["accounts"]] == ["streamer"]
+        await cm_features.set_user(db, anna.id, "platform_twitch", True)
+        r = await c.as_(anna).get("/api/cm/twitch/accounts")
+        assert r.status_code == 200 and r.json()["accounts"] == []
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_no_twitch_rows_when_restricted_to_one_account(pg_session, cmenv, tiktok):
+    db = pg_session
+    anna = await _user(db, "anna@t.dev")
+    tacc = await _tt_account(db, owner=anna)
+    db.add(TwitchAccount(owner_user_id=anna.id, twitch_user_id="4242", login="streamer", display_name="Streamer"))
+    await db.commit()
+    async with Client(db) as c:
+        h = c.as_(anna)
+        assert {r["platform"] for r in (await h.get("/api/cm/accounts?twitch=1")).json()} == {"tiktok", "twitch"}
+        rows = (await h.get(f"/api/cm/accounts?twitch=1&account=tiktok:{tacc.id}")).json()
+        assert [r["platform"] for r in rows] == ["tiktok"]
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_target_actions_refused_when_platform_closed_for_the_actor(pg_session, cmenv, tiktok):
+    db = pg_session
+    anna = await _user(db, "anna@t.dev")
+    tacc = await _tt_account(db, owner=anna)
+    await db.commit()
+    scheduled = await _at(db, anna, tacc, minutes=120)
+    failed = await _at(db, anna, tacc, minutes=-5, status="FAILED")
+    db.add(cm_features.CmUserFeature(user_id=anna.id, key="platform_tiktok", enabled=False))
+    await db.commit()
+    async with Client(db) as c:
+        h = c.as_(anna)
+        later = (utcnow() + timedelta(hours=3)).isoformat()
+        r = await h.patch(f"/api/cm/targets/{scheduled.id}", json={"scheduled_at": later})
+        assert r.status_code == 403 and r.json()["detail"] == OFF
+        r = await h.post(f"/api/cm/targets/{scheduled.id}/publish-now")
+        assert r.status_code == 403 and r.json()["detail"] == OFF
+        r = await h.post(f"/api/cm/targets/{failed.id}/retry", json={})
+        assert r.status_code == 403 and r.json()["detail"] == OFF
+    assert (await _fresh(db, failed)).status == "FAILED"
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_shared_group_member_with_network_closed(pg_session, cmenv, tiktok):
+    db = pg_session
+    owner = await _user(db, "owner@t.dev")
+    guest = await _user(db, "guest@t.dev")
+    tacc = await _tt_account(db, owner=owner)
+    await _shared_group(db, owner, guest, tacc, role="editor")
+    db.add(cm_features.CmUserFeature(user_id=guest.id, key="platform_tiktok", enabled=False))
+    await db.commit()
+    body = {"org_id": -owner.id, "title": "Clair de lune", "caption": "Debussy", "file_name": "clip.mp4",
+            "video_size": 2048, "targets": [_tt_target(tacc.id)]}
+    async with Client(db) as c:
+        h = c.as_(guest)
+        rows = (await h.get(f"/api/cm/accounts?org_id={-owner.id}")).json()
+        assert [(r["id"], r["can_post"], r["blocked_reason"]) for r in rows] == [(tacc.id, False, "platform_off")]
+        r = await h.post("/api/cm/posts", json=body)
+        assert r.status_code == 403 and r.json()["detail"] == OFF
+        rows = (await c.as_(owner).get("/api/cm/accounts")).json()
+        assert [(r["id"], r["can_post"]) for r in rows] == [(tacc.id, True)]

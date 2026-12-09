@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import {
   NETWORK_IDS, canPost, filterNetworkRows, mergeTwitch, networkAccess, networkChips, networkClosed, networkLabel, networkRows,
   pausedReason, platformOffMessage, platformOffOf, postBlockedLabel, postBlockedReason, publishableAccounts, splitNetworks,
-  twitchFromRow, twitchOffer,
+  twitchCanReconnect, twitchFromRow, twitchOffer,
 } from './networks.ts'
 import type { TwitchAccount } from './twitch.ts'
 
@@ -44,6 +44,8 @@ test('Twitch à la connexion : fermé caché, ouvert proposé, serveur sans Twit
   assert.equal(twitchOffer(on, null, null), 'open')
   assert.equal(twitchOffer(on, { enabled: false }, null), 'unavailable')
   assert.equal(twitchOffer(on, null, { status: 403 }), 'hidden')
+  assert.equal(twitchOffer(on, null, { status: 403, data: { code: 'platform_off', platform: 'twitch' } }), 'hidden')
+  assert.equal(twitchOffer(null, null, { status: 403, data: { code: 'platform_off', platform: 'twitch' } }), 'hidden')
   assert.equal(twitchOffer(null, { enabled: true }, null), 'open')
   assert.equal(twitchOffer(null, { enabled: false }, null), 'hidden')
   assert.equal(twitchOffer(null, null, { status: 403 }), 'hidden')
@@ -84,6 +86,20 @@ test('chaîne Twitch dans la liste des comptes : lue comme une chaîne, déconne
 test('chaînes des deux sources : une fois chacune, la première source gagne', () => {
   const merged = mergeTwitch([chan(1, { login: 'a' })], [chan(1, { login: 'b' }), chan(2)], null)
   assert.deepEqual(merged.map(c => [c.id, c.login]), [[1, 'a'], [2, 'chaine2']])
+})
+
+test('« Reconnecter » d’une chaîne : caché si le choix Twitch l’est ou si la ligne dit can_reconnect faux', () => {
+  const row = twitchFromRow({ platform: 'twitch', id: 1, login: 'a', needs_reconnect: true, can_reconnect: false })
+  assert.equal(row.can_reconnect, false)
+  assert.equal('can_reconnect' in twitchFromRow({ platform: 'twitch', id: 2, login: 'b' }), false)
+  const merged = mergeTwitch([chan(1)], [row])
+  assert.equal(merged[0].can_reconnect, false)
+  assert.equal(merged[0].login, 'chaine1')
+  assert.equal(twitchCanReconnect('open', merged[0]), false)
+  assert.equal(twitchCanReconnect('open', chan(1)), true)
+  assert.equal(twitchCanReconnect('unavailable', chan(1)), true)
+  assert.equal(twitchCanReconnect('hidden', chan(1)), false)
+  assert.equal(twitchCanReconnect('open', { ...chan(1), can_reconnect: true }), true)
 })
 
 test('liste unique : à traiter d’abord (Twitch compris), puis réseaux, Twitch en dernier', () => {

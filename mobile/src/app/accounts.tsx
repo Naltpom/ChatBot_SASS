@@ -29,7 +29,7 @@ import { loadQueue, saveQueue } from '../features/accounts/reconnect-store'
 import { TwitchLine, useTwitchChannels, type TwitchChannels } from '../features/accounts/twitch'
 import { TwitchLogo } from '../features/accounts/TwitchLogo'
 import {
-  TWITCH_CONNECT_HINT, filterNetworkRows, networkRows, platformOffMessage, type NetworkFilter,
+  TWITCH_CONNECT_HINT, filterNetworkRows, networkRows, platformOffMessage, twitchCanReconnect, type NetworkFilter,
 } from '../core/networks.ts'
 import type { TwitchAccount } from '../core/twitch.ts'
 import { GiveAccessSheet } from '../features/people/components'
@@ -205,7 +205,7 @@ export default function Accounts() {
     onPick={p => (p === 'twitch' ? connectTwitch() : connect(p))} />
   const twitchLines = (list: TwitchAccount[]) => list.map((a, i) => (
     <TwitchLine key={`twitch:${a.id}`} a={a} first={i === 0} busy={twitch.busy === a.id} locked={twitch.busy !== null || twitch.connecting}
-      onReconnect={connectTwitch} onDisconnect={() => twitch.askDisconnect(a)} />
+      canReconnect={twitchCanReconnect(twitch.offer, a)} onReconnect={connectTwitch} onDisconnect={() => twitch.askDisconnect(a)} />
   ))
   return (
     <Screen refreshing={refreshing} onRefresh={async () => { setRefreshing(true); reloadAll(); setTimeout(() => setRefreshing(false), 600) }}>
@@ -267,6 +267,7 @@ export default function Accounts() {
             : <Card style={{ paddingVertical: space.xs }}>{shownRows.map((r, i) => ('account' in r
                 ? <AccountLine key={r.key} a={r.account} first={i === 0} onOpen={() => open(r.account)} />
                 : <TwitchLine key={r.key} a={r.twitch} first={i === 0} busy={twitch.busy === r.twitch.id} locked={twitch.busy !== null || twitch.connecting}
+                    canReconnect={twitchCanReconnect(twitch.offer, r.twitch)}
                     onReconnect={connectTwitch} onDisconnect={() => twitch.askDisconnect(r.twitch)} />))}</Card>}
           {gone.length ? <Disconnected list={gone} onOpen={open} /> : null}
           <Txt small muted>{t('Pour organiser vos comptes en groupes ou les partager :')} <Txt small bold color={c.primary} onPress={() => router.push('/people')}>{t('Partage')}</Txt></Txt>

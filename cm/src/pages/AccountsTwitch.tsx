@@ -76,9 +76,9 @@ export function useTwitchChannels(fromAccounts: readonly TwitchAccount[] | undef
 }
 
 /** Une chaîne : avatar, nom, état et « Ne publie pas (Clip Maker) » ; « Reconnecter » quand l'autorisation ne marche
- *  plus, puis « Déconnecter ». */
-export function TwitchLine({ a, busy, locked, onReconnect, onDisconnect }: {
-  a: TwitchAccount; busy: boolean; locked: boolean; onReconnect: () => void; onDisconnect: () => void
+ *  plus et que le réseau Twitch est ouvert (`canReconnect`), puis « Déconnecter ». */
+export function TwitchLine({ a, busy, locked, canReconnect, onReconnect, onDisconnect }: {
+  a: TwitchAccount; busy: boolean; locked: boolean; canReconnect: boolean; onReconnect: () => void; onDisconnect: () => void
 }) {
   const st = twitchStatusView(a)
   const name = twitchName(a)
@@ -97,7 +97,7 @@ export function TwitchLine({ a, busy, locked, onReconnect, onDisconnect }: {
         </span>
       </span>
       <span className="acc-twitch-actions">
-        {twitchNeedsReconnect(a) && (
+        {canReconnect && twitchNeedsReconnect(a) && (
           <button className="btn btn-sm btn-primary" type="button" onClick={onReconnect} disabled={locked}
                   aria-label={t('Reconnecter {name}', { name })}>{t('Reconnecter')}</button>
         )}

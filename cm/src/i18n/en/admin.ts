@@ -562,6 +562,7 @@ const EN: Record<string, string> = {
   'Réglage global : activé': 'Global setting: on',
   'Réglage global : désactivé': 'Global setting: off',
   'globale : {n}': 'global: {n}',
+  'Réglage de la personne, valable sur : {networks}': 'Person-level setting, applies on: {networks}',
   'Désactivé pour tous : le réseau n’est plus proposé à la connexion ; ses comptes déjà connectés restent visibles avec leurs statistiques, sans publication. Exception par personne : dans son profil.': 'Off for everyone: the network is no longer offered for connection; its already connected accounts stay visible with their stats, without publishing. Per-person exception: in their profile.',
 }
 

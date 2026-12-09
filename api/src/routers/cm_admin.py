@@ -43,7 +43,7 @@ re-vérification POST /api/auth/2fa/step-up puis réessaie).
   Chain comprises), `accounts` (comptes connectés, quota de chaque nature acceptée), `quota_rules`) ;
   `GET /api/cm/admin/users/{id}/platforms` (par réseau : `access {effective, source, user_override,
   global_default, note}`, `kinds [{kind, feature_key, effective, user_override}]`, `quotas [{kind, max_posts, scope,
-  rule}]` ; réglage par les routes des fonctionnalités `platform_<réseau>` et des quotas) ;
+  rule, global_max_posts}]` ; réglage par les routes des fonctionnalités `platform_<réseau>` et des quotas) ;
   `PUT /api/cm/admin/users/{id}/quotas {rules: [{platform, kind, max_posts}]}` (règles personnelles, `*` accepté,
   max_posts null efface ; rend le profil) ;
   `GET /api/cm/admin/quotas[?platform=&near=1&personal=1&q=&offset=]` (règles globales et personnelles,
@@ -65,7 +65,7 @@ from src.i18n import lang_of
 from src.models.cm_admin import CmChangelogEntry, CmUserStory
 from src.models.user import User
 from src.services import (cm_admin_levels, cm_admin_users, cm_changelog, cm_diffusion, cm_features, cm_launch, cm_legal,
-                          cm_quotas, cm_user_stories, cm_vision, memberships, platforms)
+                          cm_platform_access, cm_quotas, cm_user_stories, cm_vision, memberships, platforms)
 from src.services.platforms import PlatformName
 from src.services.cm_changelog import ChangelogError
 from src.services.cm_legal import LegalError
@@ -567,6 +567,7 @@ async def set_feature_default(key: str, body: FeatureDefaultIn, db: AsyncSession
                               user: User = Depends(require_cm_admin)):
     _feature_or_404(key)
     await cm_features.set_default(db, key, body.default, user.id)
+    await cm_platform_access.on_feature_changed(db, key)
     return (await cm_features.feature_out(db, key))[0]
 
 
@@ -713,5 +714,6 @@ async def set_user_feature(user_id: int, key: str, body: UserFeatureIn, db: Asyn
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Compte introuvable.")
     note = body.note if "note" in body.model_fields_set else cm_features._KEEP   # absente : note gardée
     await cm_features.set_user(db, user_id, key, body.enabled, note, user.id)
+    await cm_platform_access.on_feature_changed(db, key, [user_id])
     await db.refresh(target)
     return (await _user_rows(db, [target]))[0]

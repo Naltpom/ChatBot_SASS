@@ -84,32 +84,45 @@ export interface TwitchAccountRow {
   platform: string; id: number; name?: string | null; username?: string | null; handle?: string | null; login?: string | null
   display_name?: string | null; avatar_url?: string | null; profile_image_url?: string | null; needs_reconnect?: boolean
   status?: string | null; connected_at?: string | null; twitch_user_id?: string | null; broadcaster_type?: string | null
+  can_reconnect?: boolean
 }
 
+/** Chaîne Twitch ; `can_reconnect` faux (liste des comptes) : réseau Twitch fermé pour la personne. */
+export type TwitchChannel = TwitchAccount & { can_reconnect?: boolean }
+
 /** Ligne de la liste des comptes lue comme une chaîne Twitch ; une connexion expirée se lit « à reconnecter ». */
-export function twitchFromRow(a: TwitchAccountRow): TwitchAccount {
+export function twitchFromRow(a: TwitchAccountRow): TwitchChannel {
   const login = a.login || a.username || a.handle || a.display_name || a.name || ''
   const lost = !!a.needs_reconnect || ['expired', 'reconnect', 'update_permissions'].includes(a.status || '')
   return {
     id: a.id, twitch_user_id: a.twitch_user_id || '', login, display_name: a.display_name || a.name || login,
     profile_image_url: a.profile_image_url ?? a.avatar_url ?? null, broadcaster_type: a.broadcaster_type || '', scopes: [],
     status: lost ? 'reconnect' : 'ok', connected_at: a.connected_at ?? null, checked_at: null,
+    ...(typeof a.can_reconnect === 'boolean' ? { can_reconnect: a.can_reconnect } : {}),
   }
 }
+
+/** « Reconnecter » proposé sur une chaîne : choix Twitch pas caché, et la ligne ne dit pas le réseau fermé. */
+export const twitchCanReconnect = (offer: TwitchOffer, a: TwitchChannel): boolean => offer !== 'hidden' && a.can_reconnect !== false
 
 /** Sépare une réponse de GET /api/cm/accounts : comptes des plateformes du registre (publiables ou non, voir
  *  publishableAccounts) et chaînes Twitch ; une autre plateforme inconnue est ignorée, une chaîne déconnectée aussi. */
 export function splitNetworks<A extends { platform: string; can_publish: boolean } & PostRight>(list: readonly (A | TwitchAccountRow)[]):
-  { accounts: A[]; twitch: TwitchAccount[] } {
+  { accounts: A[]; twitch: TwitchChannel[] } {
   const twitch = list.filter(a => a.platform === 'twitch' && (a as TwitchAccountRow).status !== 'disconnected').map(a => twitchFromRow(a as TwitchAccountRow))
   return { accounts: publishableAccounts(list.filter((a): a is A => isPlatform(a.platform))), twitch }
 }
 
-/** Chaînes des deux sources, une fois chacune (par id) ; celles de GET /twitch/accounts d'abord, plus complètes. */
-export function mergeTwitch(...lists: (readonly TwitchAccount[] | null | undefined)[]): TwitchAccount[] {
-  const seen = new Set<number>()
-  const out: TwitchAccount[] = []
-  for (const list of lists) for (const a of list || []) if (!seen.has(a.id)) { seen.add(a.id); out.push(a) }
+/** Chaînes des deux sources, une fois chacune (par id) ; celles de GET /twitch/accounts d'abord, plus complètes, avec
+ *  le `can_reconnect` que donne l'autre source. */
+export function mergeTwitch(...lists: (readonly TwitchChannel[] | null | undefined)[]): TwitchChannel[] {
+  const at = new Map<number, number>()
+  const out: TwitchChannel[] = []
+  for (const list of lists) for (const a of list || []) {
+    const i = at.get(a.id)
+    if (i === undefined) { at.set(a.id, out.length); out.push(a) }
+    else if (out[i].can_reconnect === undefined && a.can_reconnect !== undefined) out[i] = { ...out[i], can_reconnect: a.can_reconnect }
+  }
   return out
 }
 

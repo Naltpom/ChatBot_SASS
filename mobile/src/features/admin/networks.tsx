@@ -1,7 +1,8 @@
 // Administration → profil d'une personne, section « Réseaux » (comme cm/src/pages/admin/UserNetworks.tsx) : une carte par
 // réseau, avec son accès en Défaut / Activé / Désactivé (exception de la fonctionnalité platform_<réseau>), puis, réseau
-// ouvert, ses natures permises (fonctionnalités kind_*) et ses quotas par compte et par 24 h (règle personnelle ; vide =
-// ce qui s'applique sans elle). Règles : core/network-admin.ts.
+// ouvert, les natures qu'il accepte (fonctionnalités kind_*, réglées pour la personne et valables sur tous les réseaux)
+// et ses quotas par compte et par 24 h (règle personnelle ; vide = ce qui s'applique sans elle). Règles :
+// core/network-admin.ts.
 import { useState } from 'react'
 import { View } from 'react-native'
 import { setUserFeature, setUserQuotas } from '../../lib/api-admin'
@@ -10,7 +11,7 @@ import { isPlatform } from '../../lib/platforms'
 import { Button, Card, Field, Label, Msg, PlatformLogo, Row, Seg, Txt } from '../../ui/kit'
 import { space } from '../../ui/theme'
 import {
-  networkAccessSource, networkQuotaChanges, networkQuotaDraft, networkQuotaFallback, networkQuotaKey, overrideChoice, overrideValue,
+  kindScopeText, networkAccessSource, networkQuotaChanges, networkQuotaDraft, networkQuotaFallback, networkQuotaKey, overrideChoice, overrideValue,
   type AdminNetwork, type AdminNetworkKind, type OverrideChoice,
 } from '../../core/network-admin.ts'
 import { platformFeatureKey } from '../../core/networks.ts'
@@ -29,12 +30,14 @@ export function UserNetworks({ userId, networks, onChanged }: { userId: number; 
         <Label>{t('Réseaux')}</Label>
         <Txt size={12} muted>{t('Un réseau fermé n’est plus proposé à la connexion ; ses comptes déjà connectés restent visibles avec leurs statistiques, sans publication.')}</Txt>
       </View>
-      {networks.map(n => <NetworkCard key={n.platform} userId={userId} n={n} onChanged={onChanged} />)}
+      {networks.map(n => <NetworkCard key={n.platform} userId={userId} n={n} networks={networks} onChanged={onChanged} />)}
     </>
   )
 }
 
-function NetworkCard({ userId, n, onChanged }: { userId: number; n: AdminNetwork; onChanged: () => Promise<void> }) {
+function NetworkCard({ userId, n, networks, onChanged }: {
+  userId: number; n: AdminNetwork; networks: AdminNetwork[]; onChanged: () => Promise<void>
+}) {
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
   const put = async (key: string, enabled: boolean | null) => {
@@ -61,7 +64,10 @@ function NetworkCard({ userId, n, onChanged }: { userId: number; n: AdminNetwork
         ? <Txt small muted>{t('Réseau fermé : ses natures et ses quotas ne servent pas tant qu’il reste fermé.')}</Txt>
         : (
           <>
-            {n.kinds.map(k => <KindLine key={k.kind} k={k} onPick={c => { if (!busy && k.feature_key) put(k.feature_key, overrideValue(c)) }} />)}
+            {n.kinds.map(k => (
+              <KindLine key={k.kind} k={k} networks={networks}
+                onPick={c => { if (!busy && k.feature_key) put(k.feature_key, overrideValue(c)) }} />
+            ))}
             {n.quotas.length ? <NetworkQuotas userId={userId} n={n} onChanged={onChanged} /> : null}
           </>
         )}
@@ -69,9 +75,10 @@ function NetworkCard({ userId, n, onChanged }: { userId: number; n: AdminNetwork
   )
 }
 
-function KindLine({ k, onPick }: { k: AdminNetworkKind; onPick: (c: OverrideChoice) => void }) {
+function KindLine({ k, networks, onPick }: { k: AdminNetworkKind; networks: AdminNetwork[]; onPick: (c: OverrideChoice) => void }) {
   const name = t(kindLabel(k.kind))
   const c = overrideChoice(k.user_override)
+  const [scope, scopeVars] = k.feature_key ? kindScopeText(networks, k.feature_key) : ['', {}]
   return (
     <View style={{ gap: 6, paddingTop: space.sm }}>
       <Row style={{ justifyContent: 'space-between' }}>
@@ -79,7 +86,12 @@ function KindLine({ k, onPick }: { k: AdminNetworkKind; onPick: (c: OverrideChoi
         <Pill tone={k.effective ? 'ok' : 'danger'}>{k.effective ? t('Activée') : t('Désactivée')}</Pill>
       </Row>
       {k.feature_key
-        ? <Seg<OverrideChoice> label={name} value={c} onChange={v => { if (v !== c) onPick(v) }} options={KIND_CHOICES.map(([v, l]) => [v, t(l)])} />
+        ? (
+          <>
+            <Seg<OverrideChoice> label={name} value={c} onChange={v => { if (v !== c) onPick(v) }} options={KIND_CHOICES.map(([v, l]) => [v, t(l)])} />
+            <Txt size={12} muted>{t(scope, scopeVars)}</Txt>
+          </>
+        )
         : <Txt size={12} muted>{t('Toujours permise')}</Txt>}
     </View>
   )

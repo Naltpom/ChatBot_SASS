@@ -347,13 +347,6 @@ async def set_default(db: AsyncSession, key: str, enabled: Optional[bool], by_id
     else:
         row.enabled, row.set_by_id, row.updated_at = enabled, by_id, utcnow()
     await db.commit()
-    await _platform_changed(db, key, None)
-
-
-async def _platform_changed(db: AsyncSession, key: str, user_ids: Optional[list[int]]) -> None:
-    if key.startswith(PLATFORM_PREFIX):
-        from src.services import cm_platform_access
-        await cm_platform_access.sync_targets(db, key[len(PLATFORM_PREFIX):], user_ids)
 
 
 _KEEP = object()
@@ -378,4 +371,3 @@ async def set_user(db: AsyncSession, user_id: int, key: str, enabled: Optional[b
     else:
         row.enabled, row.note, row.set_by_id, row.updated_at = enabled, note, by_id, utcnow()
     await db.commit()
-    await _platform_changed(db, key, [user_id])

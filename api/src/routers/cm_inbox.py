@@ -423,9 +423,12 @@ def _agent_by(service: bool) -> str:
 
 
 async def _home_tenant(db: AsyncSession, user: User, c: CmComment, cache: dict) -> Optional[Tenant]:
-    """Tiroir ACTUEL du compte du commentaire (sinon le commentaire), résolu pour cette personne ; None : invisible."""
+    """Tiroir ACTUEL du compte du commentaire (sinon le commentaire), résolu pour cette personne ; None : invisible
+    (compte déconnecté compris : ses commentaires restent masqués jusqu'à la reconnexion)."""
     from src.routers.tiktok import _tenant_of
     acc = await inbox.account_of(db, c.platform, c.account_id)
+    if acc is not None and acc.revoked_at is not None:
+        return None
     home = c if acc is None else (acc if cm_flags.row_drawer(acc) == cm_flags.row_drawer(c) else None)
     if home is None:
         return None
@@ -821,6 +824,9 @@ async def rule_sends(rule_id: int, org_id: Optional[int] = Query(None), limit: i
                              .where(CmKeywordSend.rule_id == r.id).order_by(CmKeywordSend.sent_at.desc()).limit(limit))).all()
     if tenant.allowed is not None:              # accès partagé : les envois de ses comptes seulement
         rows = [(x, text) for x, text in rows if (x.platform, x.account_id) in tenant.allowed]
+    # Texte d'un commentaire d'un compte déconnecté : masqué jusqu'à la reconnexion, l'envoi reste dans l'historique.
+    connected = {(p, a.id) for p, a in await cm.tenant_accounts(db, tenant)}
+    rows = [(x, text if (x.platform, x.account_id) in connected else None) for x, text in rows]
     return [{"id": x.id, "author": x.author, "comment_id": x.comment_id, "comment": text, "account": f"{x.platform}:{x.account_id}",
              "sent_at": cm.iso(x.sent_at), "error": x.error, "first_contact": x.first_contact, "scope": x.scope_key or None,
              "tracking_code": x.tracking_code}

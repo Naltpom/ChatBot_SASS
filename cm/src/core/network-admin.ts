@@ -10,8 +10,11 @@ export interface AdminNetworkAccess { effective: boolean; source: 'default' | 'u
 /** Nature de publication sur ce réseau : `feature_key` = fonctionnalité `kind_*` qui la règle (null : toujours
  *  permise, comme la vidéo). */
 export interface AdminNetworkKind { kind: string; feature_key: string | null; effective: boolean; user_override: boolean | null }
-/** Quota d'une nature sur ce réseau, par compte et par 24 h : règle personnelle (`user`), globale, ou aucune. */
-export interface AdminNetworkQuota { kind: string; max_posts: number | null; scope: 'user' | 'global' | null }
+/** Quota d'une nature sur ce réseau, par compte et par 24 h : règle personnelle (`user`), globale, ou aucune.
+ *  `global_max_posts` : limite des seules règles globales (absente : serveur qui ne l'envoie pas). */
+export interface AdminNetworkQuota {
+  kind: string; max_posts: number | null; scope: 'user' | 'global' | null; global_max_posts?: number | null
+}
 export interface AdminNetwork {
   platform: string; label: string; access: AdminNetworkAccess; kinds: AdminNetworkKind[]; quotas: AdminNetworkQuota[]
 }
@@ -35,6 +38,17 @@ export function networkAccessSource(a: AdminNetworkAccess): string {
   return a.effective ? 'Réglage global : activé' : 'Réglage global : désactivé'
 }
 
+/** Réseaux (libellés, dans l'ordre reçu) où s'applique la fonctionnalité de nature `featureKey` : une nature se règle
+ *  pour la personne, pas pour un réseau, et vaut sur chacun de ceux qui l'acceptent. */
+export function kindNetworkLabels(networks: readonly Pick<AdminNetwork, 'label' | 'kinds'>[], featureKey: string): string[] {
+  return networks.filter(n => n.kinds.some(k => k.feature_key === featureKey)).map(n => n.label)
+}
+/** Mention sous une nature réglable (texte et valeurs pour t()). */
+export function kindScopeText(networks: readonly Pick<AdminNetwork, 'label' | 'kinds'>[], featureKey: string):
+  [string, Record<string, string>] {
+  return ['Réglage de la personne, valable sur : {networks}', { networks: kindNetworkLabels(networks, featureKey).join(', ') }]
+}
+
 /** Fonctionnalités réglées dans la section « Réseaux » plutôt que dans la carte de leur app. */
 export const isNetworkFeatureKey = (key: string): boolean => isPlatformFeatureKey(key) || key.startsWith('kind_')
 
@@ -51,7 +65,8 @@ export function networkQuotaDraft(networks: readonly Pick<AdminNetwork, 'platfor
 
 /** Ce qui s'applique sans règle personnelle (texte et valeurs pour t()). */
 export function networkQuotaFallback(q: AdminNetworkQuota): [string, Record<string, number>] {
-  if (q.scope === 'global' && q.max_posts != null) return ['globale : {n}', { n: q.max_posts }]
+  const global = q.global_max_posts !== undefined ? q.global_max_posts : q.scope === 'global' ? q.max_posts : null
+  if (global != null) return ['globale : {n}', { n: global }]
   return ['sans limite', {}]
 }
 

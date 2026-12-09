@@ -2,7 +2,8 @@
 
 Accès : connecter une chaîne demande le réseau Twitch (fonctionnalité `platform_twitch`, fermée pour tous tant qu'on ne
 l'ouvre pas à la main, services/cm_platform_access.py), sinon 403 `platform_off`. Lister et déconnecter ses chaînes
-reste permis sans lui : une chaîne connectée reste visible. Chacun ne voit et ne déconnecte que ses chaînes (celle
+reste permis sans lui : une chaîne connectée reste visible ; sans lui et sans chaîne, la liste répond 403
+`platform_off`. Chacun ne voit et ne déconnecte que ses chaînes (celle
 d'un autre : 404 comme un id inexistant). Les chaînes figurent aussi dans GET /api/cm/accounts?twitch=1.
 
 - `POST   /api/cm/twitch/oauth/start`         → `{authorize_url}` (id.twitch.tv, state signé 10 min, usage unique)
@@ -129,7 +130,11 @@ async def oauth_exchange(body: ExchangeIn, p: User = Depends(twitch_user), db: A
 
 @router.get("/accounts")
 async def list_accounts(p: User = Depends(get_cm_user), db: AsyncSession = Depends(get_db)):
-    return {"enabled": tw.is_enabled(), "accounts": [tw.account_out(a) for a in await tw.list_accounts(db, p.id)]}
+    """Sans le réseau Twitch ni chaîne connectée : 403 `platform_off` (la rubrique se cache)."""
+    accounts = await tw.list_accounts(db, p.id)
+    if not accounts:
+        await cm_platform_access.require(db, p, cm_features.TWITCH)
+    return {"enabled": tw.is_enabled(), "accounts": [tw.account_out(a) for a in accounts]}
 
 
 @router.delete("/accounts/{account_id}")

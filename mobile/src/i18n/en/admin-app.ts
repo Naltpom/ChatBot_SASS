@@ -310,5 +310,6 @@ const EN: Record<string, string> = {
   'Réglage global : activé': 'Global setting: on',
   'Réglage global : désactivé': 'Global setting: off',
   'globale : {n}': 'global: {n}',
+  'Réglage de la personne, valable sur : {networks}': 'Person-level setting, applies on: {networks}',
 }
 export default EN

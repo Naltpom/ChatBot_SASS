@@ -167,7 +167,8 @@ async def test_start_builds_authorize_url_for_people_with_twitch_only(twitch, pg
             assert r.status_code == 403
             assert _detail(r) == {"code": "platform_off", "platform": "twitch",
                                   "message": "Ce réseau n'est pas ouvert pour votre compte."}
-        assert (await c.get(f"{BASE}/accounts")).json() == {"enabled": True, "accounts": []}
+        r = await c.get(f"{BASE}/accounts")                       # ni réseau ni chaîne : rubrique cachée
+        assert r.status_code == 403 and _detail(r)["code"] == "platform_off"
         assert (await c.delete(f"{BASE}/accounts/1")).status_code == 404
     assert twitch.requests == []
 

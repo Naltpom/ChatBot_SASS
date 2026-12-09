@@ -1,6 +1,6 @@
 // Administration → profil d'une personne, section « Réseaux » : une carte par réseau, avec son accès en Défaut /
-// Activé / Désactivé (exception de la fonctionnalité platform_<réseau>), puis, réseau ouvert, ses natures permises
-// (fonctionnalités kind_*) et ses quotas par compte et par 24 h (règle personnelle ; vide = ce qui s'applique sans elle).
+// Activé / Désactivé (exception de la fonctionnalité platform_<réseau>), puis, réseau ouvert, les natures qu'il accepte
+// (fonctionnalités kind_*, réglées pour la personne et valables sur tous les réseaux) et ses quotas par compte et par 24 h (règle personnelle ; vide = ce qui s'applique sans elle).
 // API : GET /api/cm/admin/users/{id}/platforms, PUT …/features/{key}, PUT …/quotas (api/src/routers/cm_admin.py).
 import { useState } from 'react'
 import { setUserFeature, setUserQuotas } from '../../api/admin'
@@ -11,7 +11,7 @@ import { Msg } from '../../components/ui'
 import { t } from '../../i18n'
 import { isPlatform } from '../../core/platforms.ts'
 import {
-  networkAccessSource, networkQuotaChanges, networkQuotaDraft, networkQuotaFallback, networkQuotaKey, overrideChoice, overrideValue,
+  kindScopeText, networkAccessSource, networkQuotaChanges, networkQuotaDraft, networkQuotaFallback, networkQuotaKey, overrideChoice, overrideValue,
   type AdminNetwork, type AdminNetworkKind, type OverrideChoice,
 } from '../../core/network-admin.ts'
 import { platformFeatureKey } from '../../core/networks.ts'
@@ -30,7 +30,7 @@ export function UserNetworks({ userId, networks, onChanged }: { userId: number; 
         <p className="small muted">{t('Un réseau fermé n’est plus proposé à la connexion ; ses comptes déjà connectés restent visibles avec leurs statistiques, sans publication.')}</p>
       </div>
       <div className="adm-pf-apps">
-        {networks.map(n => <NetworkCard key={n.platform} userId={userId} n={n} onChanged={onChanged} />)}
+        {networks.map(n => <NetworkCard key={n.platform} userId={userId} n={n} networks={networks} onChanged={onChanged} />)}
       </div>
     </section>
   )
@@ -41,7 +41,9 @@ function NetworkLogo({ platform }: { platform: string }) {
   return isPlatform(platform) ? <PlatformLogo platform={platform} size={20} /> : null
 }
 
-function NetworkCard({ userId, n, onChanged }: { userId: number; n: AdminNetwork; onChanged: () => Promise<void> }) {
+function NetworkCard({ userId, n, networks, onChanged }: {
+  userId: number; n: AdminNetwork; networks: AdminNetwork[]; onChanged: () => Promise<void>
+}) {
   const run = useAdmin()
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
@@ -75,7 +77,10 @@ function NetworkCard({ userId, n, onChanged }: { userId: number; n: AdminNetwork
         <>
           {n.kinds.length > 0 && (
             <ul className="adm-pf-feats" aria-label={t('Natures permises sur {network}', { network: n.label })}>
-              {n.kinds.map(k => <KindLine key={k.kind} k={k} disabled={busy} onPick={c => { if (k.feature_key) put(k.feature_key, overrideValue(c)) }} />)}
+              {n.kinds.map(k => (
+                <KindLine key={k.kind} k={k} networks={networks} disabled={busy}
+                          onPick={c => { if (k.feature_key) put(k.feature_key, overrideValue(c)) }} />
+              ))}
             </ul>
           )}
           {n.quotas.length > 0 && <NetworkQuotas userId={userId} n={n} onChanged={onChanged} />}
@@ -85,9 +90,12 @@ function NetworkCard({ userId, n, onChanged }: { userId: number; n: AdminNetwork
   )
 }
 
-function KindLine({ k, disabled, onPick }: { k: AdminNetworkKind; disabled: boolean; onPick: (c: OverrideChoice) => void }) {
+function KindLine({ k, networks, disabled, onPick }: {
+  k: AdminNetworkKind; networks: AdminNetwork[]; disabled: boolean; onPick: (c: OverrideChoice) => void
+}) {
   const name = kindLabel(k.kind)
   const c = overrideChoice(k.user_override)
+  const [scope, scopeVars] = k.feature_key ? kindScopeText(networks, k.feature_key) : ['', {}]
   return (
     <li className="adm-pf-feat">
       <span className="adm-pf-feat-top">
@@ -95,11 +103,14 @@ function KindLine({ k, disabled, onPick }: { k: AdminNetworkKind; disabled: bool
         <span className={`adm-pf-state${k.effective ? ' on' : ''}`}>{t(k.effective ? 'Activée' : 'Désactivée')}</span>
       </span>
       {k.feature_key ? (
-        <div className="adm-tri" role="group" aria-label={name}>
-          {KIND_CHOICES.map(([v, l]) => (
-            <button key={v} type="button" aria-pressed={c === v} disabled={disabled} onClick={() => { if (v !== c) onPick(v) }}>{t(l)}</button>
-          ))}
-        </div>
+        <>
+          <div className="adm-tri" role="group" aria-label={name}>
+            {KIND_CHOICES.map(([v, l]) => (
+              <button key={v} type="button" aria-pressed={c === v} disabled={disabled} onClick={() => { if (v !== c) onPick(v) }}>{t(l)}</button>
+            ))}
+          </div>
+          <span className="tiny muted">{t(scope, scopeVars)}</span>
+        </>
       ) : <span className="tiny muted">{t('Toujours permise')}</span>}
     </li>
   )

@@ -46,6 +46,7 @@ from src.models.cm import (
     CmTarget,
     CmVideo,
 )
+from src.models.user import User
 from src.services import cm_access
 from src.services import cm_clients
 from src.services import cm_events
@@ -57,7 +58,6 @@ from src.services import cm_service as cm
 from src.services import platforms
 
 if TYPE_CHECKING:
-    from src.models.user import User
     from src.services.cm_tenant import Tenant
 
 MAX_TARGETS = 12
@@ -132,7 +132,6 @@ async def _account_by_slug(db: AsyncSession, tenant: Tenant, platform: str, slug
 
 
 async def _actor(db: AsyncSession, tenant: Tenant) -> Optional[User]:
-    from src.models.user import User
     user_id = getattr(tenant, "user_id", None)
     return None if user_id is None else await db.get(User, user_id)
 
@@ -340,8 +339,9 @@ async def retry_target(db: AsyncSession, tenant: Tenant, t: CmTarget, post: CmPo
 async def schedule_draft(db: AsyncSession, tenant: Tenant, post: CmPost, *, immediate: bool,
                          scheduled_at: Optional[datetime]) -> list[CmTarget]:
     """Programme un brouillon, ligne verrouillée par l'appelant : ses cibles DRAFT (que la personne peut modifier, sur
-    des réseaux qui lui sont ouverts, sinon 403 `platform_off`) passent SCHEDULED, à `scheduled_at`, tout de suite (`immediate`), ou sinon chacune à son heure si elle est
-    encore à venir (400 sinon). Rend toutes les cibles du post. Commit fait ; les cibles dues sont lancées."""
+    des réseaux qui lui sont ouverts, sinon 403 `platform_off`) passent SCHEDULED, à `scheduled_at`, tout de suite
+    (`immediate`), ou sinon chacune à son heure si elle est encore à venir (400 sinon). Rend toutes les cibles du post.
+    Commit fait ; les cibles dues sont lancées."""
     cm_access.require(tenant, "edit")
     if post.status != POST_READY or post.draft_at is None:
         raise HTTPException(status.HTTP_409_CONFLICT, "Cette publication n'est pas un brouillon.")

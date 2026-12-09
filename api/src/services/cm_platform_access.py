@@ -3,11 +3,13 @@ global et exception par personne, comme les autres fonctionnalités).
 
 - Connexion (départ OAuth, formulaire d'une émission, départ Twitch) : réseau fermé pour la personne, 403
   `platform_off`. Les connexions de l'Espace client chapote.fr (équipes) n'y sont pas soumises.
-- Création de cibles (POST /posts, ajout de cibles, programmation d'un brouillon, Chain, Clip Maker) : réseau fermé
-  pour la personne qui agit (une routine agit sous la personne de son jeton), 403 `platform_off`.
-- Cibles programmées d'un compte dont le propriétaire perd le réseau : annulées (motif `platform_off`) dès le
-  réglage (`sync_targets`), et au plus tard au moment de partir (cm_jobs.dispatch_target) ; reprises si le réseau
-  est rouvert avant leur heure. Un compte d'équipe (sans propriétaire personne) n'est jamais coupé.
+- Création de cibles (POST /posts, ajout de cibles, programmation d'un brouillon, Chain, Clip Maker) et action sur
+  une cible (modifier, publier maintenant, relancer) : réseau fermé pour la personne qui agit (une routine agit sous
+  la personne de son jeton), 403 `platform_off`.
+- Cibles programmées d'un compte dont le propriétaire perd le réseau : annulées (motif `platform_off`) dès le réglage
+  (`on_feature_changed`, appelée par les routes de l'administration), et au plus tard au moment de partir
+  (cm_jobs.dispatch_target) ; reprises si le réseau est rouvert avant leur heure, ou mises en attente de la
+  reconnexion si le compte est déconnecté. Un compte d'équipe (sans propriétaire personne) n'est jamais coupé.
 - Comptes déjà connectés : toujours listés, statistiques lisibles ; GET /accounts leur donne `can_post` faux et
   `blocked_reason: "platform_off"`.
 
@@ -24,7 +26,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from src.core.time import utcnow
 from src.models.cm import T_CANCELLED, T_SCHEDULED, CmTarget
 from src.models.user import User
-from src.services import cm_features, platforms
+from src.services import cm_account_data, cm_features, platforms
 
 PLATFORM_OFF = "platform_off"
 NO_PUBLISHING = "no_publishing"
@@ -78,13 +80,14 @@ def access_from_states(states: Mapping[str, dict]) -> dict[str, bool]:
 
 async def sync_targets(db: AsyncSession, platform: str, user_ids: Optional[list[int]] = None) -> int:
     """Cibles à venir des comptes de `platform` (de ces propriétaires, ou de tous) : programmées et propriétaire sans le
-    réseau, annulées (motif `platform_off`) ; annulées pour ce motif et réseau rouvert, reprogrammées. Commit fait ;
-    rend le nombre de cibles changées."""
+    réseau, annulées (motif `platform_off`) ; annulées pour ce motif et réseau rouvert, reprogrammées, ou mises en
+    attente de la reconnexion (motif `account_disconnected`) si le compte est déconnecté. Commit fait ; rend le nombre
+    de cibles changées."""
     adapter = platforms.find(platform)
     if adapter is None:
         return 0
     model = adapter.model
-    stmt = (select(CmTarget, model.owner_user_id).join(model, model.id == CmTarget.account_id)
+    stmt = (select(CmTarget, model.owner_user_id, model.revoked_at).join(model, model.id == CmTarget.account_id)
             .where(CmTarget.platform == platform, CmTarget.scheduled_at > utcnow(),
                    or_(CmTarget.status == T_SCHEDULED,
                        and_(CmTarget.status == T_CANCELLED, CmTarget.fail_reason == PLATFORM_OFF)))
@@ -93,10 +96,13 @@ async def sync_targets(db: AsyncSession, platform: str, user_ids: Optional[list[
         stmt = stmt.where(model.owner_user_id.in_(user_ids))
     cache: dict = {}
     changed = 0
-    for t, owner_id in (await db.execute(stmt)).all():
+    for t, owner_id, revoked_at in (await db.execute(stmt)).all():
         ok = await owner_allowed(db, owner_id, platform, cache)
         if t.status == T_SCHEDULED and not ok:
             t.status, t.fail_reason, t.error_message = T_CANCELLED, PLATFORM_OFF, OWNER_MESSAGE
+            changed += 1
+        elif t.status == T_CANCELLED and ok and revoked_at is not None:
+            t.fail_reason, t.error_message = cm_account_data.DISCONNECTED, None
             changed += 1
         elif t.status == T_CANCELLED and ok:
             t.status, t.fail_reason, t.error_message = T_SCHEDULED, None, None
@@ -105,6 +111,15 @@ async def sync_targets(db: AsyncSession, platform: str, user_ids: Optional[list[
     return changed
 
 
+async def on_feature_changed(db: AsyncSession, key: str, user_ids: Optional[list[int]] = None) -> int:
+    """Après le réglage de la fonctionnalité `key` (de ces personnes, ou globale) : `sync_targets` pour un réseau."""
+    if not key.startswith(cm_features.PLATFORM_PREFIX):
+        return 0
+    return await sync_targets(db, key[len(cm_features.PLATFORM_PREFIX):], user_ids)
+
+
 def cancel_at_departure(t: CmTarget) -> None:
-    """Cible arrivée à son heure alors que le propriétaire du compte n'a plus le réseau."""
+    """Cible arrivée à son heure alors que le propriétaire du compte n'a plus le réseau ; la tentative comptée au
+    départ est rendue, rien n'ayant été envoyé."""
     t.status, t.fail_reason, t.error_message = T_CANCELLED, PLATFORM_OFF, OWNER_MESSAGE
+    t.attempts = max(0, (t.attempts or 1) - 1)

@@ -56,7 +56,8 @@ async def _drawers(db, pairs: set[tuple[str, int]]) -> dict[tuple[str, int], tup
         if model is None:
             continue
         ids = [i for p, i in pairs if p == name]
-        rows = await db.execute(select(model.id, model.organization_id, model.owner_user_id).where(model.id.in_(ids)))
+        rows = await db.execute(select(model.id, model.organization_id, model.owner_user_id)
+                                 .where(model.id.in_(ids), model.revoked_at.is_(None)))
         out.update({(name, r.id): (r.organization_id, r.owner_user_id) for r in rows})
     return out
 

@@ -1,8 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  adminUserPlatformsPath, isNetworkFeatureKey, networkAccessSource, networkQuotaChanges, networkQuotaDraft, networkQuotaFallback,
-  overrideChoice, overrideValue, sortAdminNetworks,
+  adminUserPlatformsPath, isNetworkFeatureKey, kindNetworkLabels, kindScopeText, networkAccessSource, networkQuotaChanges,
+  networkQuotaDraft, networkQuotaFallback, overrideChoice, overrideValue, sortAdminNetworks,
 } from './network-admin.ts'
 
 test('adresse de la section Réseaux d’une personne', () => {
@@ -45,8 +45,27 @@ test('quotas : brouillon des règles personnelles, repli, changements', () => {
   assert.deepEqual(before, { 'instagram:video': '5', 'instagram:story': '', 'instagram:image': '' })
   assert.deepEqual(networkQuotaFallback(nets[0].quotas[1]), ['globale : {n}', { n: 10 }])
   assert.deepEqual(networkQuotaFallback(nets[0].quotas[2]), ['sans limite', {}])
+  assert.deepEqual(networkQuotaFallback({ kind: 'video', max_posts: 5, scope: 'user', global_max_posts: 20 }),
+    ['globale : {n}', { n: 20 }])
+  assert.deepEqual(networkQuotaFallback({ kind: 'video', max_posts: 5, scope: 'user', global_max_posts: null }),
+    ['sans limite', {}])
+  assert.deepEqual(networkQuotaFallback({ kind: 'story', max_posts: 3, scope: 'global', global_max_posts: 3 }),
+    ['globale : {n}', { n: 3 }])
   assert.deepEqual(networkQuotaChanges(before, { ...before, 'instagram:video': '', 'instagram:story': '3' }),
     [{ platform: 'instagram', kind: 'video', max_posts: null }, { platform: 'instagram', kind: 'story', max_posts: 3 }])
   assert.deepEqual(networkQuotaChanges(before, before), [])
   assert.equal(networkQuotaChanges(before, { ...before, 'instagram:image': '2,5' }), null)
+})
+
+test('nature : réglage de la personne, réseaux qui l’acceptent', () => {
+  const story = { kind: 'story', feature_key: 'kind_story', effective: true, user_override: null }
+  const text = { kind: 'text', feature_key: 'kind_text', effective: true, user_override: null }
+  const video = { kind: 'video', feature_key: null, effective: true, user_override: null }
+  const nets = [
+    { label: 'Instagram', kinds: [video, story] }, { label: 'Threads', kinds: [text] },
+    { label: 'Facebook', kinds: [video, story, text] }, { label: 'Twitch', kinds: [] },
+  ]
+  assert.deepEqual(kindNetworkLabels(nets, 'kind_story'), ['Instagram', 'Facebook'])
+  assert.deepEqual(kindNetworkLabels(nets, 'kind_audio'), [])
+  assert.deepEqual(kindScopeText(nets, 'kind_text'), ['Réglage de la personne, valable sur : {networks}', { networks: 'Threads, Facebook' }])
 })

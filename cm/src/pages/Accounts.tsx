@@ -38,7 +38,7 @@ import { AddToGroupSheet, canAddToGroup, ReconnectPanel } from './AccountsBulk'
 import { TwitchLine, useTwitchChannels, type TwitchChannels } from './AccountsTwitch'
 import { TwitchLogo } from '../components/TwitchLogo'
 import {
-  TWITCH_CONNECT_HINT, filterNetworkRows, networkChips, networkLabel, networkRows, platformOffMessage, postBlockedLabel,
+  TWITCH_CONNECT_HINT, filterNetworkRows, networkChips, networkLabel, networkRows, platformOffMessage, postBlockedLabel, twitchCanReconnect,
   type NetworkFilter, type NetworkRow, type TwitchOffer,
 } from '../core/networks.ts'
 import type { TwitchAccount } from '../core/twitch.ts'
@@ -211,7 +211,7 @@ export default function Accounts() {
   const loaded = !!accountsData
   const twitchLine = (a: TwitchAccount) => (
     <TwitchLine key={`twitch:${a.id}`} a={a} busy={twitch.busy === a.id} locked={twitch.busy !== null}
-                onReconnect={twitch.connect} onDisconnect={() => twitch.disconnect(a)} />
+                canReconnect={twitchCanReconnect(twitch.offer, a)} onReconnect={twitch.connect} onDisconnect={() => twitch.disconnect(a)} />
   )
   const pickChoice = (p: Platform | 'twitch') => (p === 'twitch' ? twitch.connect() : connect(p))
 

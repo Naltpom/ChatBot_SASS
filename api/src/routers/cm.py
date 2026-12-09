@@ -115,6 +115,7 @@ from src.services import cm_posts
 from src.services import cm_features
 from src.services import cm_platform_access
 from src.services import cm_quotas
+from src.services import twitch_service as tw
 from src.services.cm_post_files import _check_carousel, _check_file, _final_path, _reject
 from src.services.cm_posts import (
     CAROUSEL_MIN,
@@ -550,7 +551,6 @@ async def _annotate_can_post(db: AsyncSession, user: User, accounts, out: list) 
 
 async def _twitch_rows(db: AsyncSession, user: User) -> list[dict]:
     """Mes chaînes Twitch, aux clés des autres comptes : jamais de publication."""
-    from src.services import twitch_service as tw
     can_connect = await cm_platform_access.allowed(db, user, cm_features.TWITCH)
     owner = user.name or user.email
     out = []
@@ -594,8 +594,9 @@ async def list_accounts(org_id: Optional[int] = Query(None), days: int = Query(7
     `disconnected=1` (clients à jour) : aussi les comptes déconnectés gardés (`status: "disconnected"`), à la fin.
     `can_post` : réseau ouvert pour la personne qui demande et pour le propriétaire du compte, sinon `blocked_reason:
     "platform_off"` (le compte reste listé, ses statistiques lisibles ; `can_publish` dit l'état de la connexion).
-    `twitch=1` (mon tiroir, sans groupe) : aussi mes chaînes Twitch (`platform: "twitch"`, `can_post` faux,
-    `blocked_reason: "no_publishing"`), qui n'entrent ni dans le planning, ni dans les groupes, ni dans les cibles."""
+    `twitch=1` (mon tiroir, sans groupe ni `?account=`) : aussi mes chaînes Twitch (`platform: "twitch"`, `can_post`
+    faux, `blocked_reason: "no_publishing"`), qui n'entrent ni dans le planning, ni dans les groupes, ni dans les
+    cibles."""
     tenant = await _tenant(db, user, org_id)
     accounts = await _scoped(db, tenant, group_id)
     await _fill_tiktok_usernames(db, accounts)
@@ -610,7 +611,8 @@ async def list_accounts(org_id: Optional[int] = Query(None), days: int = Query(7
         out += [cm.account_view(p, a) for p, a in gone]
     await _annotate_accounts(db, user, accounts, out)
     await _annotate_can_post(db, user, accounts, out)
-    if twitch and group_id is None and tenant.org_id is None and tenant.owner_user_id == user.id:
+    if twitch and group_id is None and _ACCOUNT_SCOPE.get() is None and tenant.org_id is None \
+            and tenant.owner_user_id == user.id:
         out += await _twitch_rows(db, user)
     needle = (q or "").strip().lower().lstrip("@")
     if needle:
@@ -3423,6 +3425,7 @@ async def update_target(target_id: int, body: TargetPatch, db: AsyncSession = De
     cm_access.require_account(tenant, t.platform, t.account_id, "edit")
     if t.status not in (T_DRAFT, T_SCHEDULED):
         raise HTTPException(status.HTTP_409_CONFLICT, "Cette publication est déjà partie : elle ne peut plus être modifiée.")
+    await cm_platform_access.require(db, user, t.platform)
     acc = await cm.get_account(db, tenant, t.platform, t.account_id)
     if body.options is not None:
         merged = {**(t.options or {}), **body.options}
@@ -3452,6 +3455,7 @@ async def publish_now(target_id: int, db: AsyncSession = Depends(get_db), user: 
     cm_access.require_account(tenant, t.platform, t.account_id, "edit")
     if t.status != T_SCHEDULED:
         raise HTTPException(status.HTTP_409_CONFLICT, "Cette publication n'est pas en attente.")
+    await cm_platform_access.require(db, user, t.platform)
     cm_posts.refuse_removed_media(post)
     t.scheduled_at = utcnow()
     await db.commit()
@@ -3526,6 +3530,7 @@ class RetryIn(BaseModel):
 async def retry_target(target_id: int, body: RetryIn = RetryIn(), db: AsyncSession = Depends(get_db),
                        user: User = Depends(get_cm_user)):
     t, post, tenant = await _get_target(db, user, target_id)
+    await cm_platform_access.require(db, user, t.platform)
     await cm_posts.retry_target(db, tenant, t, post, body.scheduled_at)
     _, names = await _tenant_index(db, tenant)
     return _target_out(t, names)

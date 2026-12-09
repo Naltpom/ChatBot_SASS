@@ -144,11 +144,19 @@ async def on_reconnect(db: AsyncSession, platform: str, acc) -> int:
 
 
 async def erase_collected(db: AsyncSession, platform: str, account_ids: list[int]) -> None:
-    """Ce que Chapote a relevé chez la plateforme pour ces comptes (chiffres, vidéos, commentaires, jours d'export) ;
-    sans commit."""
+    """Ce que Chapote a relevé chez la plateforme pour ces comptes (chiffres, vidéos, commentaires, jours d'export,
+    envois des mots-clés) ; sans commit. Les liens suivis de la boutique déclarés par ces envois perdent le pseudo de la
+    personne, comme dans `erase`."""
     if not account_ids:
         return
-    for model in (CmAccountStat, CmVideo, CmComment, CmExportDay):
+    from src.models.music import MusicTrackLink
+    from src.services.cm_keywords import TRACK_SOURCE
+    codes = select(CmKeywordSend.tracking_code).where(CmKeywordSend.platform == platform,
+                                                      CmKeywordSend.account_id.in_(account_ids),
+                                                      CmKeywordSend.tracking_code.is_not(None))
+    await db.execute(update(MusicTrackLink).where(MusicTrackLink.code.in_(codes), MusicTrackLink.source == TRACK_SOURCE)
+                     .values(instagram_username=None))
+    for model in (CmAccountStat, CmVideo, CmComment, CmExportDay, CmKeywordSend):
         await db.execute(delete(model).where(model.platform == platform, model.account_id.in_(account_ids)))
 
 
@@ -156,9 +164,9 @@ async def disconnected_elsewhere(db: AsyncSession, platform: str, ext_id: Option
                                  *, app_id: Optional[str] = None, username: Optional[str] = None):
     """Connexion d'un compte absent de cet espace mais gardé DÉCONNECTÉ ailleurs chez la personne (ses comptes, ceux
     d'un groupe partagé avec elle, ou ceux d'une équipe de l'Espace client chapote.fr dont elle est membre) : il
-    retourne chez son propriétaire, avec ses groupes et son planning en attente. Rend (compte, tenant de son espace) si la personne peut l'y reconnecter ; 409
-    `account_disconnected_elsewhere` si elle n'en a pas le droit ; None si rien (nouvelle ligne, comme avant).
-    Avant, une deuxième ligne était créée ici et l'ancienne restait seule dans ses groupes (groupes « fantômes »)."""
+    retourne chez son propriétaire, avec ses groupes et son planning en attente, plutôt qu'une deuxième ligne seule
+    dans ses groupes. Rend (compte, tenant de son espace) si la personne peut l'y reconnecter ; 409
+    `account_disconnected_elsewhere` si elle n'en a pas le droit ; None si rien (nouvelle ligne)."""
     from sqlalchemy import or_
     from src.services.cm_tenant import tenant_of as _tenant_of
     adapter = platforms.get(platform)   # KeyError (UnknownPlatform) si inconnue, comme cm.MODELS[platform]
@@ -179,7 +187,7 @@ async def disconnected_elsewhere(db: AsyncSession, platform: str, ext_id: Option
     for row in rows:
         where = await cm_access._space_label(db, row, user)
         if not where:
-            continue                          # chez quelqu'un d'autre : rien à dire, nouvelle ligne comme avant
+            continue                          # chez quelqu'un d'autre : rien à dire, nouvelle ligne
         home = await _tenant_of(db, user, row)
         if home is not None:
             try:

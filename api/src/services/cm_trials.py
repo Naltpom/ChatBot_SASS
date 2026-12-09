@@ -40,8 +40,10 @@ async def _versions(db: AsyncSession, tenant, main_id: int) -> list[tuple[CmPost
     return sorted(out, key=lambda pt: (pt[0].id != main_id, pt[0].id, pt[1].id))
 
 
-async def _videos(db: AsyncSession, targets: list[CmTarget]) -> dict[int, CmVideo]:
-    """Carte de chaque cible : par `target_id`, sinon par (plateforme, compte, id Instagram)."""
+async def _videos(db: AsyncSession, targets: list[CmTarget], connected: set) -> dict[int, CmVideo]:
+    """Carte de chaque cible : par `target_id`, sinon par (plateforme, compte, id Instagram). Seulement pour les
+    comptes `connected` du tiroir : ceux d'un compte déconnecté restent masqués jusqu'à la reconnexion."""
+    targets = [t for t in targets if (t.platform, t.account_id) in connected]
     if not targets:
         return {}
     keys = [(t.platform, t.account_id, t.external_id) for t in targets if t.external_id]
@@ -70,8 +72,8 @@ async def comparison(db: AsyncSession, tenant, post: CmPost) -> dict:
     """Réponse de GET /posts/{id}/variants/stats pour la principale ou l'une de ses versions."""
     main_id = main_id_of(post)
     pairs = await _versions(db, tenant, main_id)
-    videos = await _videos(db, [t for _, t in pairs])
     names = {(p, a.id): cm.account_name(p, a) for p, a in await cm.tenant_accounts(db, tenant)} if pairs else {}
+    videos = await _videos(db, [t for _, t in pairs], set(names))
     versions = []
     for n, (p, t) in enumerate(pairs, start=1):
         v = videos.get(t.id)
