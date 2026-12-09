@@ -125,6 +125,7 @@ export function isDraftPost(post: Pick<PreviewPost, 'draft_at' | 'status'>): boo
 const REMOVED = {
   label: 'Média supprimé',
   rotation: 'Le fichier a été retiré du stockage pour faire de la place. Couverture, légende, statistiques et liens restent.',
+  retention: 'Le fichier a été retiré du stockage à la fin de la durée de conservation choisie. Couverture, légende, statistiques et liens restent.',
   other: 'Le fichier n’est plus disponible. Couverture, légende, statistiques et liens restent.',
   blockedVideo: 'Média supprimé : redéposez la vidéo pour la réutiliser.',
   blockedOther: 'Média supprimé : recréez la publication pour la réutiliser.',
@@ -164,8 +165,9 @@ export function mediaRemovedState(post: RemovedPost): MediaRemovedState | null {
   if (!isMediaRemoved(post)) return null
   const r = post.media_removed
   const blocked = mediaRemovedBlocked(post.kind)
+  const detail = !r || r.reason === 'rotation' ? REMOVED.rotation : r.reason === 'retention' ? REMOVED.retention : REMOVED.other
   return {
-    at: r?.at ?? null, label: REMOVED.label, detail: r && r.reason !== 'rotation' ? REMOVED.other : REMOVED.rotation,
+    at: r?.at ?? null, label: REMOVED.label, detail,
     reupload: REMOVED.reupload,
     blocked: { retry: blocked, addTargets: blocked, download: blocked, publishNow: blocked },
   }

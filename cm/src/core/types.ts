@@ -28,9 +28,27 @@ export interface StorageInfo {
   drive_available: boolean
   rotation_next?: readonly RotationCandidate[] | null
   rotation_after?: string | null
+  /** Médias publiés retirés au bout de ce nombre de jours (PUT /api/cm/storage/retention) ; null : jamais ; absent :
+   *  serveur sans ce réglage. */
+  retention_days?: RetentionDays | null
+}
+/** Durées de conservation des médias publiés proposées par l'API, en jours. */
+export type RetentionDays = 7 | 30 | 90
+/** Publication déjà publiée dont le média partirait pour faire de la place à un dépôt (409 rotation_required →
+ *  candidates). */
+export interface RotationRequiredCandidate { post_id: number; title: string | null; kind: string; size_bytes: number; published_at: string | null }
+/** Dépôt refusé tant que la personne n'accepte pas de retirer ces médias (409 rotation_required, rien n'est supprimé
+ *  avant la confirmation). */
+export interface RotationRequired {
+  code: 'rotation_required'
+  needed_bytes: number
+  free_bytes: number
+  freed_bytes: number
+  candidates: RotationRequiredCandidate[]
 }
 /** Fichier d'une publication retiré du stockage (GET /api/cm/posts/{id} → media_removed) ; `reason` : 'rotation'
- *  (place libérée pour un nouveau dépôt), d'autres valeurs peuvent venir du serveur. */
+ *  (place libérée pour un nouveau dépôt), 'retention' (durée de conservation choisie atteinte), d'autres valeurs
+ *  peuvent venir du serveur. */
 export interface MediaRemoved { at: string; reason: string }
 /** Personne qui a fait un réglage d'administration. */
 export interface AdminActor { id: number; email: string; name: string | null }

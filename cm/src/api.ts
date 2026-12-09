@@ -6,7 +6,8 @@ import { webClient } from './version'
 // (compte partagé avec chapote.fr). Le cookie de session est posé par l'API (httpOnly).
 
 // Types communs au site et à l'app : module partagé (src/core, copie de shared/cm-core).
-import type { AccountStatus, GroupColor, MediaRemoved, Platform, StorageInfo, StorageState } from './core/types.ts'
+import type { AccountStatus, GroupColor, MediaRemoved, Platform, RetentionDays, StorageInfo, StorageState } from './core/types.ts'
+import { withRotationBody, withRotationConsent, type RotationQuestion } from './core/storage.ts'
 import {
   oauthPath, platformDef, PLATFORM_IDS, PLATFORMS as PLATFORM_DEFS, PLATFORMS_HEADER, PLATFORMS_HEADER_VALUE, platformsWhere, type PlatformWith,
   type PostKind,
@@ -148,7 +149,7 @@ interface DriveSettings {
 }
 /** Stockage d'un tiroir (GET /api/cm/spaces → storage, GET /api/cm/drive/storage(s)) : `state`, `used_bytes`,
  *  `quota_bytes`… sont ceux du stockage Chapote (core/types.ts StorageInfo) ; ceux du Drive sont préfixés `drive_`. */
-export interface Storage extends DriveSettings, Partial<Pick<StorageInfo, 'provider' | 'quota_bytes' | 'unlimited' | 'drive_available' | 'rotation_next' | 'rotation_after'>> {
+export interface Storage extends DriveSettings, Partial<Pick<StorageInfo, 'provider' | 'quota_bytes' | 'unlimited' | 'drive_available' | 'rotation_next' | 'rotation_after' | 'retention_days'>> {
   used_bytes: number; state: StorageState
   drive_state?: StorageState | null; drive_used_bytes?: number | null
   /** Tiroir partagé avec moi : sa place est l'affaire de son propriétaire. */
@@ -526,8 +527,11 @@ export interface GroupAddResult {
 }
 export const addAccountsToGroup = (org: number | null, target: { group_id: number } | { group_name: string }, accounts: { platform: Platform; account_id: number }[]) =>
   send<GroupAddResult>('POST', `/api/cm/groups/add-accounts${q(org)}`, { ...target, accounts })
-export const createPost = (body: unknown) =>
-  send<{ post_id: number; part_size?: number; part_count?: number; ready?: boolean; items?: { index: number; part_count: number }[] }>('POST', '/api/cm/posts', body)
+/** Question « Supprimer et publier ? » posée quand le dépôt demande de retirer des médias déjà publiés. */
+export type RotationAsk = (q: RotationQuestion) => Promise<boolean>
+/** Création d'une publication ; `ask` : accord demandé sur un 409 rotation_required avant de renvoyer la requête. */
+export const createPost = (body: object, ask?: RotationAsk) => withRotationConsent(confirm =>
+  send<{ post_id: number; part_size?: number; part_count?: number; ready?: boolean; items?: { index: number; part_count: number }[] }>('POST', '/api/cm/posts', withRotationBody(body, confirm)), ask)
 export const submitPost = (id: number) => send<Post>('POST', `/api/cm/posts/${id}/submit`)
 /** Annule ce qui n'est pas encore parti. `onlyTargets` : seulement ces cibles (celles que la personne a confirmées) ;
  *  `deleted` : plus rien n'est à venir, le fichier est effacé. */
@@ -600,10 +604,11 @@ async function putChunk(path: string, bytes: Blob): Promise<void> {
   }
 }
 
-/** Redépôt de la vidéo d'une publication dont le fichier a été retiré : PUT /posts/{id}/video, morceaux, puis
- *  validation (efface `media_removed`). `onProgress` : part envoyée, de 0 à 1. */
-export async function reuploadVideo(postId: number, file: File, onProgress?: (p: number) => void): Promise<Post> {
-  const plan = await send<{ part_size: number; part_count: number }>('PUT', `/api/cm/posts/${postId}/video`, { video_size: file.size })
+/** Redépôt de la vidéo d'une publication dont le fichier a été retiré : PUT /posts/{id}/video (accord `ask` sur un
+ *  409 rotation_required), morceaux, puis validation (efface `media_removed`). `onProgress` : part envoyée, de 0 à 1. */
+export async function reuploadVideo(postId: number, file: File, ask: RotationAsk, onProgress?: (p: number) => void): Promise<Post> {
+  const plan = await withRotationConsent(confirm =>
+    send<{ part_size: number; part_count: number }>('PUT', `/api/cm/posts/${postId}/video${confirm ? '?confirm_rotation=true' : ''}`, { video_size: file.size }), ask)
   for (let i = 0; i < plan.part_count; i++) {
     await putChunk(`/api/cm/posts/${postId}/video/parts/${i}`, file.slice(i * plan.part_size, Math.min(file.size, (i + 1) * plan.part_size)))
     onProgress?.((i + 1) / plan.part_count)
@@ -712,6 +717,8 @@ export interface StorageItem extends DriveSettings {
 }
 export type Storages = Storage & { storages: StorageItem[] }
 export const getStorages = (org: number | null) => call<Storages>(`/api/cm/drive/storages${q(org)}`)
+/** Durée de conservation des médias publiés de mon tiroir (null : jamais). */
+export const putRetention = (retention_days: RetentionDays | null) => send<StorageInfo>('PUT', '/api/cm/storage/retention', { retention_days })
 export const addStorage = (org: number | null, from_id: number, name: string) => send<Storages>('POST', `/api/cm/drive/storages${q(org)}`, { from_id, name })
 export const patchStorage = (org: number | null, id: number, body: Record<string, unknown>) => send<Storages>('PATCH', `/api/cm/drive/storages/${id}${q(org)}`, body)
 export const removeStorage = (org: number | null, id: number) => send<Storages>('DELETE', `/api/cm/drive/storages/${id}${q(org)}`)

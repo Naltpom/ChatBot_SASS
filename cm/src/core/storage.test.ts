@@ -4,6 +4,8 @@ import assert from 'node:assert/strict'
 import {
   GIB, STORAGE_TEXTS, confirmLoweredQuota, curvePoints, driveVisible, effectiveQuota, fmtBytes, gbInput, isUnlimited, lastTotal, parseGb,
   quotaImpactQuestion, quotaLowered, rotationList, rotationNotice, sizeText, storageGauge, storageState, storageTone, usedPercent,
+  RETENTION_HELP, isRotationCancelled, parseRetentionField, retentionAccess, retentionField, retentionOptions, retentionValue, rotationQuestion,
+  rotationRequired, storageFullText, withRotationBody, withRotationConsent,
 } from './storage.ts'
 import type { StorageInfo } from './types.ts'
 
@@ -184,4 +186,83 @@ test('textes : clés françaises sans doublon', () => {
   assert.equal(new Set(STORAGE_TEXTS).size, STORAGE_TEXTS.length)
   assert.ok(STORAGE_TEXTS.includes('Pendant la bêta, le stockage est sans limite pour tout ce que vous programmez.'))
   for (const k of ['{n} To', '{n} Go', '{n} Mo']) assert.ok(STORAGE_TEXTS.includes(k), k)
+})
+
+const rotation409 = (candidates: unknown[]) => Object.assign(new Error('Place insuffisante'), {
+  status: 409, data: { code: 'rotation_required', needed_bytes: 3 * GB, free_bytes: GB, freed_bytes: 2 * GB, candidates },
+})
+const candidate = { post_id: 4, title: '  Récap  ', kind: 'video', size_bytes: GB, published_at: '2026-11-01T10:00:00Z' }
+
+test('409 rotation_required : lu seulement avec son code et sa liste', () => {
+  assert.deepEqual(rotationRequired(rotation409([candidate]))?.candidates, [candidate])
+  assert.equal(rotationRequired(Object.assign(new Error(), { status: 409, data: { code: 'storage_full' } })), null)
+  assert.equal(rotationRequired(Object.assign(new Error(), { status: 400, data: { code: 'rotation_required', candidates: [] } })), null)
+  assert.equal(rotationRequired(Object.assign(new Error(), { status: 409, data: { code: 'rotation_required' } })), null)
+  assert.equal(rotationRequired(null), null)
+})
+
+test('question avant de retirer des médias : titre ou « Sans titre », nature, taille, date', () => {
+  const q = rotationQuestion({ candidates: [candidate, { post_id: 5, title: null, kind: 'mystery', size_bytes: -1, published_at: null }] })
+  assert.match(q.message, /perdront leur média/)
+  assert.equal(q.confirm, 'Supprimer et continuer')
+  assert.deepEqual(q.rows[0], { postId: 4, title: 'Récap', untitled: false, kind: 'Vidéo', sizeBytes: GB, publishedAt: '2026-11-01T10:00:00Z', line: '{title} · {kind} · {size} · publiée le {date}' })
+  assert.deepEqual(q.rows[1], { postId: 5, title: 'Sans titre', untitled: true, kind: 'Publication', sizeBytes: 0, publishedAt: null, line: '{title} · {kind} · {size}' })
+  for (const k of [q.title, q.message, q.confirm, q.cancel, ...q.rows.flatMap(r => [r.kind, r.line]), q.rows[1].title]) assert.ok(STORAGE_TEXTS.includes(k), k)
+})
+
+test('dépôt : question posée sur rotation_required, même requête renvoyée avec l’accord', async () => {
+  const calls: boolean[] = []
+  const send = async (confirm: boolean) => { calls.push(confirm); if (!confirm) throw rotation409([candidate]); return 'ok' }
+  let asked = 0
+  assert.equal(await withRotationConsent(send, async q => { asked += q.rows.length; return true }), 'ok')
+  assert.deepEqual(calls, [false, true])
+  assert.equal(asked, 1)
+})
+
+test('dépôt : refus = rien de renvoyé, erreur d’abandon ; autre erreur ou sans question : remontée telle quelle', async () => {
+  const calls: boolean[] = []
+  const send = async (confirm: boolean) => { calls.push(confirm); throw rotation409([candidate]) }
+  await assert.rejects(withRotationConsent(send, async () => false), e => isRotationCancelled(e))
+  assert.deepEqual(calls, [false])
+  await assert.rejects(withRotationConsent(send), e => !isRotationCancelled(e) && (e as Error).message === 'Place insuffisante')
+  const other = Object.assign(new Error('Erreur 500'), { status: 500 })
+  let asked = false
+  await assert.rejects(withRotationConsent(async () => { throw other }, async () => { asked = true; return true }), e => e === other)
+  assert.equal(asked, false)
+  assert.equal(isRotationCancelled(new Error('x')), false)
+  assert.deepEqual(withRotationBody({ a: 1 }, true), { a: 1, confirm_rotation: true })
+  assert.deepEqual(withRotationBody({ a: 1 }, false), { a: 1 })
+})
+
+test('storage_full : phrase alignée sur le serveur, tailles à formater', () => {
+  const r = storageFullText({ status: 409, data: { code: 'storage_full', needed_bytes: 5, free_bytes: 2 } })
+  assert.equal(r?.neededBytes, 5); assert.equal(r?.freeBytes, 2)
+  assert.match(r?.key ?? '', /^Quota de stockage atteint/)
+  assert.ok(STORAGE_TEXTS.includes(r?.key ?? ''))
+  assert.equal(storageFullText({ status: 409, data: { code: 'storage_full', reason: 'scheduled', needed_bytes: 5, free_bytes: 2 } })?.key, r?.key)
+  assert.equal(storageFullText({ data: { code: 'storage_full' } }), null)
+  assert.equal(storageFullText(new Error('x')), null)
+})
+
+test('storage_full file_too_large : fichier plus grand que tout le quota, message du serveur sans taille du quota', () => {
+  const big = storageFullText({ status: 409, data: { code: 'storage_full', reason: 'file_too_large', needed_bytes: 30 * GB, free_bytes: GB, quota_bytes: 20 * GB } })
+  assert.match(big?.key ?? '', /^Ce fichier fait \{needed\}, plus que tout votre espace de stockage \(\{quota\}\)/)
+  assert.equal(big?.neededBytes, 30 * GB); assert.equal(big?.quotaBytes, 20 * GB)
+  assert.ok(STORAGE_TEXTS.includes(big?.key ?? ''))
+  assert.equal(storageFullText({ status: 409, data: { code: 'storage_full', reason: 'file_too_large', needed_bytes: 30 * GB, free_bytes: GB } }), null)
+})
+
+test('conservation : Jamais / 7 / 30 / 90 jours, valeurs inconnues = Jamais, accès selon le tiroir', () => {
+  assert.deepEqual(retentionOptions().map(o => o.value), [null, 7, 30, 90])
+  for (const o of retentionOptions()) assert.ok(STORAGE_TEXTS.includes(o.key), o.key)
+  assert.ok(STORAGE_TEXTS.includes(RETENTION_HELP))
+  assert.equal(retentionValue(30), 30)
+  assert.equal(retentionValue(14), null)
+  assert.equal(retentionValue(undefined), null)
+  assert.equal(retentionField(null), 'never'); assert.equal(retentionField(90), '90')
+  assert.equal(parseRetentionField('7'), 7); assert.equal(parseRetentionField('never'), null)
+  assert.equal(retentionAccess(info({ retention_days: null })), 'edit')
+  assert.equal(retentionAccess({ retention_days: 30, not_needed: true }), 'read')
+  assert.equal(retentionAccess(info()), null)
+  assert.equal(retentionAccess(null), null)
 })

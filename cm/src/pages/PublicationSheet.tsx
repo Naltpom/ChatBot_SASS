@@ -13,7 +13,7 @@ import { fetchedKind, mediaPreview } from '../core/planning-actions.ts'
 import { PlatformLogo } from '../components/PlatformLogo'
 import { GroupAvatar } from '../components/GroupAvatar'
 import { Icon, Msg, Sheet } from '../components/ui'
-import { depositError } from '../components/Storage'
+import { askRotation, depositError } from '../components/Storage'
 import { fmtDateTime, fmtDuration } from '../format'
 import { useNow } from '../hooks'
 import { useRole } from '../session'
@@ -87,7 +87,7 @@ function RemovedBox({ post, onSaved }: { post: Post; onSaved: (p: Post) => void 
   const upload = async (f: File | null | undefined) => {
     if (!f) return
     setErr(''); setProgress(0)
-    try { onSaved(await reuploadVideo(post.id, f, setProgress)) } catch (e) { setErr(depositError(e)) } finally { setProgress(null) }
+    try { onSaved(await reuploadVideo(post.id, f, askRotation, setProgress)) } catch (e) { setErr(depositError(e)) } finally { setProgress(null) }
   }
   return (
     <section className="msg msg-warn col" style={{ gap: 6 }} aria-labelledby="pub-removed">
