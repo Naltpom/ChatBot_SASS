@@ -116,6 +116,11 @@ jobs:
     needs: changes
     if: needs.changes.outputs.api == 'true'
     runs-on: ubuntu-latest
+    # La suite en série dure environ 40 min : quatre morceaux en parallèle, chacun avec son Postgres.
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3]
 
     services:
       # IMPÉRATIF : image pgvector (pas postgres:16 standard) — le harness
@@ -204,8 +209,13 @@ jobs:
         # sont désormais corrigés (assertion always_invoice + mock de
         # schedule_subscription_downgrade, plus d'appel Stripe réel) : ils tournent
         # dans la suite. Tout échec casse le build.
+        env:
+          SHARDS: 4
+          SHARD: ${{ matrix.shard }}
         run: |
-          python -m pytest -q
+          files=$(ls tests/test_*.py | sort | awk -v n="$SHARDS" -v k="$SHARD" '(NR - 1) % n == k')
+          echo "$files" | wc -l
+          python -m pytest -q $files
 
   # ---------------------------------------------------------------------------
   # JOB — front emails.chapote.fr (service compose `emails`) : typage + build Vite,

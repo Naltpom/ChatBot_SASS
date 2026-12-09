@@ -10,7 +10,7 @@ automatiquement.
 
 | Job | Runner | Sert à | Skip toléré ? |
 |-----|--------|--------|---------------|
-| `pytest` | ubuntu-latest + service Postgres `pgvector/pgvector:pg16` | Suite backend complète, **dont les real_db** (harness PR-10) exécutés pour de vrai | Non — `REQUIRE_REAL_DB=1` transforme « DB absente » en échec dur |
+| `pytest` | ubuntu-latest + service Postgres `pgvector/pgvector:pg16` | Suite backend complète, **dont les real_db** (harness PR-10) exécutés pour de vrai, en 4 morceaux parallèles (matrice `shard`, fichiers `tests/test_*.py` répartis un sur quatre, chacun avec son Postgres) | Non — `REQUIRE_REAL_DB=1` transforme « DB absente » en échec dur |
 | `e2e-billing` | ubuntu-latest + stack `docker compose` | Specs `billing-*.spec.ts` avec le billing **armé** ; un garde casse le build si une spec skippe | Non — garde anti-skip explicite |
 
 ## Jobs selon les fichiers modifiés
