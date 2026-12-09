@@ -1,7 +1,7 @@
 """socle : passages de la copie de la base
 
 Revision ID: e2b4824cc7a0
-Revises: c342976f8279
+Revises: 5b1e7c0d9a42
 Create Date: 2027-02-08 10:00:00.000000
 
 La ligne `installed` sert de point de départ à la surveillance : sans copie réussie dans le délai qui suit, l'alerte
@@ -14,7 +14,7 @@ from alembic import op
 
 
 revision: str = 'e2b4824cc7a0'
-down_revision: Union[str, None] = 'c342976f8279'
+down_revision: Union[str, None] = '5b1e7c0d9a42'
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 

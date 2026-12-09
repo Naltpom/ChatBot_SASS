@@ -258,6 +258,7 @@ class CmTarget(Base):
     __tablename__ = "cm_targets"
     __table_args__ = (
         Index("ix_cm_targets_due", "status", "scheduled_at"),
+        Index("ix_cm_targets_account_created", "platform", "account_id", "created_at"),
     )
 
     id = Column(Integer, primary_key=True)

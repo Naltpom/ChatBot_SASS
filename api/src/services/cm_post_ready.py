@@ -31,6 +31,7 @@ from src.services import cm_features
 from src.services import cm_jobs
 from src.services import cm_journeys
 from src.services import cm_post_create
+from src.services import cm_quotas
 from src.services import cm_service as cm
 from src.services import cm_storage
 from src.services.cm_posts import _check_daily_posts, _check_variant, _plan_targets
@@ -76,7 +77,9 @@ async def plan(db: AsyncSession, tenant: Tenant, user: User, *, title: str, capt
                variant_of: Optional[int] = None) -> Plan:
     """Contrôles communs de POST /posts, dans son ordre, sans rien écrire. `size` : octets annoncés d'un fichier à
     envoyer (ignoré pour une vidéo de la bibliothèque, qui a sa taille, et pour un texte) ; `rights` : public_domain,
-    protected ou unknown ; `item_count` : éléments d'un carrousel."""
+    protected ou unknown ; `item_count` : éléments d'un carrousel. Nature ouverte pour `user` et quotas des comptes
+    (cm_quotas) compris."""
+    await cm_quotas.require_kind(db, user, kind)
     if asset is not None and kind != POST_KIND_VIDEO:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Une vidéo de la bibliothèque se publie en vidéo.")
     if kind in TEXT_POST_KINDS:
@@ -94,6 +97,7 @@ async def plan(db: AsyncSession, tenant: Tenant, user: User, *, title: str, capt
     planned = await _plan_targets(db, tenant, targets, title, caption,
                                   asset.mime_type if asset else None, asset.duration_sec if asset else None, size,
                                   rights, kind, item_count)
+    await cm_quotas.check(db, tenant.owner_user_id, kind, [(t.platform, t.account_id) for t, _, _ in planned])
     if variant_of is not None:
         await _check_variant(db, tenant, variant_of, planned,
                              illimite=await cm_features.has(db, user, "ig_trials_unlimited"))

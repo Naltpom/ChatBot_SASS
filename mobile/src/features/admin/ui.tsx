@@ -6,9 +6,10 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { StyleSheet, Switch, View } from 'react-native'
 import { API_URL, call } from '../../lib/http'
 import { t } from '../../lib/i18n'
-import { Icon, Txt, type IconName } from '../../ui/kit'
-import { GROUP_HEX, space, useTheme } from '../../ui/theme'
-import type { Tone } from './logic'
+import { Icon, Row, Txt, type IconName } from '../../ui/kit'
+import { GROUP_HEX, radius, space, useTheme } from '../../ui/theme'
+import type { AdminApp, QuotaUsage } from '../../lib/api-admin'
+import { APP_SHORT, appName, kindLabel, quotaSource, quotaTone, quotaValue, type Tone } from './logic'
 import { adminCall, adminError } from './stepup'
 
 /** Rubriques de l'administration, dans l'ordre du site. `web` : seulement sur le site (ouverte dans le navigateur). */
@@ -87,6 +88,39 @@ export function Bar({ value, max, color }: { value: number; max: number; color?:
 }
 
 export const hairline = StyleSheet.hairlineWidth
+
+/** Les quatre apps d'une personne en petits carrés : vert ouverte, barré refusée, gris inconnue. */
+export function AppSquares({ apps }: { apps: { app: AdminApp; on: boolean | null }[] }) {
+  const color = useToneColor()
+  return (
+    <Row gap={6}>
+      {apps.map(({ app, on }) => {
+        const c = color(on ? 'ok' : 'muted')
+        const state = on ? t('activée') : on === false ? t('refusée') : t('inconnue')
+        return (
+          <View key={app} accessible accessibilityLabel={`${appName(app)} : ${state}`}
+            style={{ width: 30, height: 30, borderRadius: radius.sm - 2, alignItems: 'center', justifyContent: 'center', backgroundColor: `${c}1F` }}>
+            <Txt size={12} bold color={c} style={on === false ? { textDecorationLine: 'line-through' } : undefined}>{APP_SHORT[app]}</Txt>
+          </View>
+        )
+      })}
+    </Row>
+  )
+}
+
+/** Pastille de quota d'une nature : « Vidéo 4 / 5 », couleur selon la part utilisée. */
+export function QuotaChip({ usage }: { usage: QuotaUsage }) {
+  const c = useToneColor()(quotaTone(usage))
+  const v = quotaValue(usage)
+  const label = t(kindLabel(usage.kind))
+  return (
+    <View accessible accessibilityLabel={`${label} : ${t(v.text, v.vars)}, ${t(quotaSource(usage))}`}
+      style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 10, paddingVertical: 6, borderRadius: radius.sm, backgroundColor: `${c}1F` }}>
+      <Txt size={13} color={c}>{label}</Txt>
+      <Txt size={13} bold color={c}>{t(v.text, v.vars)}</Txt>
+    </View>
+  )
+}
 
 /** Données d'un écran d'administration : chargement (re-vérification comprise), erreur en clair, rechargement. */
 export function useAdminData<T>(load: () => Promise<T>, deps: unknown[] = []) {

@@ -3,8 +3,9 @@ POST /posts + PUT /posts/{id}/parts/{n} + POST /posts/{id}/submit, et pièces pa
 
 - `create_video_post` : dans la session de l'appelant ; `create_video_post_detached` : sa propre connexion (moteur
   jetable), pour un processus sans requête.
-- Tout est vérifié avant d'écrire (droits, titre, référence libre, comptes et options, stockage, limite par 24 h,
-  place sur le disque, couverture, puis vidéo lue sur sa copie) : un refus ne laisse ni ligne en base ni fichier.
+- Tout est vérifié avant d'écrire (droits, titre, référence libre, comptes et options, quotas par compte, stockage,
+  limite par 24 h, place sur le disque, couverture, puis vidéo lue sur sa copie) : un refus ne laisse ni ligne en
+  base ni fichier.
 - Les refus sont des `PostCreateError` nommées qui portent le statut et le détail que POST /posts renverrait ; le
   routeur les convertit en réponse HTTP.
 """
@@ -34,6 +35,7 @@ from src.services import cm_events
 from src.services import cm_jobs
 from src.services import cm_journeys
 from src.services import cm_post_preview
+from src.services import cm_quotas
 from src.services import cm_service as cm
 from src.services import cm_storage
 from src.services import cm_tenant
@@ -94,6 +96,10 @@ class VideoRefused(PostCreateError):
 
 class DailyLimit(PostCreateError):
     """Limite de publications créées par 24 h atteinte."""
+
+
+class QuotaReached(PostCreateError):
+    """Quota de publications par 24 h atteint sur un compte cible (services/cm_quotas.py)."""
 
 
 class StorageFull(PostCreateError):
@@ -293,6 +299,9 @@ async def create_video_post(db: AsyncSession, user: User, source: str, *, title:
         await check_ref_free(db, tenant, ref)
     with _as(TargetRefused):
         planned = await _plan_targets(db, tenant, targets, title, caption, None, None, size, rights)
+    with _as(QuotaReached):
+        await cm_quotas.check(db, tenant.owner_user_id, POST_KIND_VIDEO,
+                              [(t.platform, t.account_id) for t, _, _ in planned])
     owner_id = tenant.owner_user_id                                    # le Drive est celui du propriétaire du tiroir
     owner = await db.get(User, owner_id) if owner_id and owner_id != user.id else None
     with _as(StorageFull):

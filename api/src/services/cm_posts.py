@@ -50,11 +50,13 @@ from src.services import cm_access
 from src.services import cm_clients
 from src.services import cm_events
 from src.services import cm_jobs
+from src.services import cm_quotas
 from src.services.cm_post_files import _media_refused
 from src.services import cm_service as cm
 from src.services import platforms
 
 if TYPE_CHECKING:
+    from src.models.user import User
     from src.services.cm_tenant import Tenant
 
 MAX_TARGETS = 12
@@ -237,12 +239,13 @@ def refuse_removed_media(post: CmPost) -> None:
         raise HTTPException(status.HTTP_409_CONFLICT, {"code": BLOCKED_MEDIA_REMOVED, "message": MEDIA_REMOVED_MESSAGE})
 
 
-async def add_targets(db: AsyncSession, tenant: Tenant, post: CmPost, targets: list, *, skip_removed: bool,
-                      on_added: Optional[Callable[[list[CmTarget]], None]] = None
+async def add_targets(db: AsyncSession, tenant: Tenant, post: CmPost, targets: list, *, user: User,
+                      skip_removed: bool, on_added: Optional[Callable[[list[CmTarget]], None]] = None
                       ) -> tuple[list[CmTarget], list[dict], list[CmTarget]]:
     """Complète un post déjà créé, ligne verrouillée par l'appelant. Rend (cibles ajoutées, ignorées, cibles visibles
-    d'avant l'ajout). `skip_removed` : une plateforme qu'une personne a retirée du planning (`removed_at`) est
-    ignorée (`status: "REMOVED"`) au lieu d'être rajoutée. `on_added` reçoit les cibles ajoutées, ids connus, avant
+    d'avant l'ajout). Nature de la publication ouverte pour `user` et quotas des comptes ajoutés (cm_quotas),
+    après les refus propres à l'ajout. `skip_removed` : une plateforme qu'une personne a retirée du planning
+    (`removed_at`) est ignorée (`status: "REMOVED"`) au lieu d'être rajoutée. `on_added` reçoit les cibles ajoutées, ids connus, avant
     le commit : ce qu'il écrit l'est dans la même transaction. Commit fait ; les cibles dues sont lancées."""
     cm_access.require(tenant, "edit")
     if post.status == POST_CANCELLED:
@@ -262,6 +265,8 @@ async def add_targets(db: AsyncSession, tenant: Tenant, post: CmPost, targets: l
     if len(active) + len(wanted) > MAX_TARGETS:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, f"{MAX_TARGETS} comptes au plus par publication.")
     planned = await _plan_post_targets(db, tenant, post, wanted)
+    await cm_quotas.check_post(db, user, tenant.owner_user_id, post.kind or POST_KIND_VIDEO,
+                               [(t.platform, t.account_id) for t, _, _ in planned])
     now = utcnow()
     ready = post.status == POST_READY and post.draft_at is None      # brouillon : la cible ajoutée attend aussi
     added = []

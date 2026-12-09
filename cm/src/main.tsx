@@ -108,6 +108,8 @@ const Waitlist = lazyPage(() => import('./pages/Waitlist'))
 const Maintenance = lazyPage(() => import('./pages/Maintenance'))
 const AdminBeta = lazyPage(() => import('./pages/admin/Beta'))
 const AdminUsers = lazyPage(() => import('./pages/admin/Users'))
+const AdminUserProfile = lazyPage(() => import('./pages/admin/UserProfile'))
+const AdminQuotas = lazyPage(() => import('./pages/admin/Quotas'))
 const AdminRgpd = lazyPage(() => import('./pages/admin/Rgpd'))
 const AdminFonctionnalites = lazyPage(() => import('./pages/admin/Fonctionnalites'))
 const AdminVision = lazyPage(() => import('./pages/admin/Vision'))
@@ -142,6 +144,7 @@ const TITLES: Record<string, string> = {
   ...Object.fromEntries(SECTIONS.map(s => [`/reglages/${s.id}`, s.label])), '/politique-ia': 'Politique IA',
   '/nouvelle': 'Nouvelle publication', '/connexion': 'Connexion', '/inscription': 'Créer un compte', '/bienvenue': 'Bienvenue',
   '/mot-de-passe-oublie': 'Mot de passe oublié', '/confirmer-email': 'Confirmer mon adresse e-mail', '/avis': 'Donner mon avis', '/admin/utilisateurs': 'Utilisateurs', '/admin/utilisateurs/attente': 'Liste d’attente',
+  '/admin/quotas': 'Quotas des comptes',
   '/admin/fonctionnalites': 'Fonctionnalités par plateforme', '/admin/vision': 'Notre vision', '/admin/automates': 'Catalogue des automates',
   '/admin/chain': 'Chain Maker : briques et plans', '/admin/chain/plans': 'Plans de Chain Maker',
   '/apps': 'Tes apps', '/chain': 'Chain Maker', '/chain/new': 'Nouvelle automatisation', [CLIP_ROOT]: 'Clip Maker',
@@ -433,6 +436,8 @@ function Pages({ me, ready }: { me: boolean; ready: boolean }) {
           <Route path="nouveautes/:id?" element={<AdminNews />} />
           <Route path="utilisateurs" element={<AdminUsers />} />
           <Route path="utilisateurs/attente" element={<AdminBeta />} />
+          <Route path="utilisateurs/:id" element={<AdminUserProfile />} />
+          <Route path="quotas" element={<AdminQuotas />} />
           <Route path="beta" element={<Navigate to="/admin/utilisateurs/attente" replace />} />
           <Route path="user-stories/:id?" element={<AdminStories />} />
           <Route path="rgpd" element={<AdminRgpd />} />

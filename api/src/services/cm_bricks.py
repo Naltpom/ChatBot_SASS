@@ -358,7 +358,7 @@ def _features() -> dict[str, cm_features.Feature]:
     index = {f"{FEATURE_PREFIX}{b.key}": cm_features.Feature(
         key=f"{FEATURE_PREFIX}{b.key}", label=b.label, description=_description(b.summary), label_en=b.label_en,
         description_en=_description(b.summary_en), group=b.provider, auto=b.auto,
-        auto_text="Admins de CM" if b.auto is cm_admin else "Règle de la brique",
+        auto_text="Admins de CM" if b.auto is cm_admin else "Règle de la brique", app="chain",
     ) for b in bricks}
     _feature_index = (bricks, index)
     return index

@@ -28,12 +28,16 @@ légaux et acceptations, « Quoi de neuf ».
 - `CmPlatformSetting` : diffusion d'une plateforme (Administration → Diffusion) : `scheduled` faux = cm n'envoie
   plus rien à cette plateforme à l'heure prévue, la cible passe « à publier à la main » (services/cm_diffusion.py).
   Sans ligne : publication programmée active.
+- `CmQuota` : nombre de publications permises par 24 h glissantes sur chaque compte cible, pour une plateforme et
+  une nature (`'*'` : toutes), règle d'une personne ou globale (`user_id` vide). Lu par services/cm_quotas.py.
 - `CmVisionEntry` : une ligne de la feuille de route des réseaux (page publique /vision, Administration → Vision) :
   réseau, rang (`position`), état, audience, ce qu'en font les concurrents, accès à l'API, effort, user story,
   note interne, et `public` (affichée ou non sur la page publique). Textes publics en français et en anglais
   (`*_en`, vide : le français). Écrite seulement par l'administration (services/cm_vision.py).
 """
-from sqlalchemy import Boolean, Column, DateTime, ForeignKey, Index, Integer, String, Text, UniqueConstraint, false, text
+from sqlalchemy import (
+    Boolean, CheckConstraint, Column, DateTime, ForeignKey, Index, Integer, String, Text, UniqueConstraint, false, text,
+)
 
 from src.core.database import Base
 from src.core.time import utcnow
@@ -221,6 +225,24 @@ class CmUserFeature(Base):
     key = Column(String(40), primary_key=True)
     enabled = Column(Boolean, nullable=False)
     note = Column(String(300), nullable=True)
+    set_by_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    updated_at = Column(DateTime, default=utcnow, onupdate=utcnow, nullable=False)
+
+
+class CmQuota(Base):
+    __tablename__ = "cm_quotas"
+    __table_args__ = (
+        Index("uq_cm_quotas_user", "user_id", "platform", "kind", unique=True,
+              postgresql_where=text("user_id IS NOT NULL")),
+        Index("uq_cm_quotas_global", "platform", "kind", unique=True, postgresql_where=text("user_id IS NULL")),
+        CheckConstraint("max_posts >= 0", name="ck_cm_quotas_max_posts"),
+    )
+
+    id = Column(Integer, primary_key=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=True)
+    platform = Column(String(20), nullable=False)
+    kind = Column(String(12), nullable=False)
+    max_posts = Column(Integer, nullable=False)
     set_by_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     updated_at = Column(DateTime, default=utcnow, onupdate=utcnow, nullable=False)
 

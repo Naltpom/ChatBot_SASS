@@ -2,8 +2,9 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import type { AdminFeature, AdminUser } from '../../api/admin'
 import {
-  badgesOf, choiceOf, defaultLabel, enabledOf, featureDescription, featureLabel, globalChoiceOf, memberActions,
-  memberLine, overridesOf, roleOf, statusOf, withChoice,
+  accessKeyOf, appsOf, backOf, choiceOf, enabledOf, featureDescription, featureLabel, globalChoiceOf, globalDraft,
+  memberActions, parseLimit, parseQuotasQuery, parseUsersQuery, personalDraft, quotaSourceText, quotaText, quotaTone,
+  quotasQueryString, roleOf, rulesDiff, sourceText, statusOf, usersQueryString,
 } from './users-logic.ts'
 
 const feat = (o: Partial<AdminFeature> = {}): AdminFeature => ({
@@ -28,30 +29,6 @@ test('choix et valeur envoyée', () => {
   assert.equal(globalChoiceOf({ default: false }), 'off')
 })
 
-test('libellé « Par défaut » avec sa valeur seulement sans exception', () => {
-  assert.equal(defaultLabel({ on: true, source: 'auto', override: null, note: null }), 'Par défaut (oui)')
-  assert.equal(defaultLabel({ on: false, source: 'default', override: null, note: null }), 'Par défaut (non)')
-  assert.equal(defaultLabel({ on: true, source: 'user', override: true, note: null }), 'Par défaut')
-  assert.equal(defaultLabel(undefined), 'Par défaut')
-})
-
-test('mise à jour optimiste', () => {
-  const u = user()
-  assert.deepEqual(withChoice(u, 'flags', 'on', feat()).features.flags, { on: true, source: 'user', override: true, note: null })
-  assert.deepEqual(withChoice(u, 'flags', 'default', feat({ default: true })).features.flags, { on: true, source: 'default', override: null, note: null })
-  assert.equal(overridesOf(withChoice(u, 'flags', 'off', feat())), 1)
-})
-
-test('badges', () => {
-  assert.deepEqual(badgesOf(user({ is_superadmin: true, is_staff: true })).map(b => b.label), ['Admin de CM'])
-  assert.deepEqual(badgesOf(user({ is_superadmin: true, owner: true })).map(b => b.label), ['Propriétaire'])
-  assert.deepEqual(badgesOf(user({ is_staff: true, cm_access: 'beta' })).map(b => b.label), ['Équipe', 'Bêta'])
-  assert.deepEqual(badgesOf(user({ role: 'service', is_staff: true })).map(b => b.label), ['Service'])
-  assert.deepEqual(badgesOf(user({ access: 'waitlist', is_active: false })).map(b => b.label), ['Liste d’attente', 'Désactivé'])
-  // Refusée : ni « Bêta » ni « Liste d'attente » (l'accès répond pourtant « waitlist »).
-  assert.deepEqual(badgesOf(user({ status: 'blocked', access: 'waitlist', cm_access: 'beta' })).map(b => b.label), ['Refusé'])
-})
-
 test('rôle et adhésion', () => {
   assert.equal(roleOf(user()), 'member')
   assert.equal(roleOf(user({ is_superadmin: true, role: 'admin' })), 'admin')
@@ -63,8 +40,6 @@ test('rôle et adhésion', () => {
   assert.equal(statusOf(user({ access: 'waitlist' })), 'waitlist')
   assert.equal(statusOf(user({ cm_access: 'beta' })), 'active')
   assert.equal(statusOf(user()), null)
-  assert.deepEqual(memberLine(user({ role: 'member', status: 'active' })), ['Membre', 'Accès donné'])
-  assert.deepEqual(memberLine(user({ owner: true, is_superadmin: true, status: 'active' })), ['Propriétaire', 'Accès donné'])
 })
 
 test('actions de la fiche', () => {
@@ -86,4 +61,74 @@ test('libellé et description dans la langue, repli sur le français puis sur la
   assert.equal(featureLabel(feat({ label_en: null }), 'en'), 'Étiquettes')
   assert.equal(featureDescription(feat({ description: 'trier' }), 'en'), 'trier')
   assert.equal(featureLabel(feat({ key: 'brick.x.y.z', label: '' }), 'fr'), 'brick.x.y.z')
+})
+
+test('apps d’une personne : clé d’accès du registre, repli sur app_<app>', () => {
+  const reg = [feat({ key: 'app_content', app: 'content', kind: 'access' }), feat({ key: 'open_chain', app: 'chain', kind: 'access' })]
+  assert.equal(accessKeyOf('chain', reg), 'open_chain')
+  assert.equal(accessKeyOf('clip', reg), 'app_clip')
+  const on = { on: true, source: 'auto' as const, override: null, note: null }
+  const u = user({ features: { app_content: on, open_chain: { ...on, on: false }, app_clip: on } })
+  assert.deepEqual(appsOf(u, reg), [
+    { app: 'content', on: true }, { app: 'community', on: false }, { app: 'clip', on: true }, { app: 'chain', on: false },
+  ])
+})
+
+test('filtres et tri de la liste gardés dans l’adresse', () => {
+  assert.deepEqual(parseUsersQuery(new URLSearchParams('q=léo&filter=waitlist&app=clip&sort=name')),
+    { q: 'léo', filter: 'waitlist', app: 'clip', sort: 'name' })
+  assert.deepEqual(parseUsersQuery(new URLSearchParams('filter=x&app=y&sort=z')), { q: '', filter: 'all', app: null, sort: 'joined' })
+  assert.equal(usersQueryString({ q: ' a ', filter: 'all', app: null, sort: 'joined' }), '?q=a')
+  assert.equal(usersQueryString({ q: '', filter: 'override', app: 'chain', sort: 'seen' }), '?filter=override&app=chain&sort=seen')
+  assert.equal(usersQueryString({}), '')
+  const back = usersQueryString(parseUsersQuery(new URLSearchParams('sort=name&app=content')))
+  assert.deepEqual(parseUsersQuery(new URLSearchParams(back)), { q: '', filter: 'all', app: 'content', sort: 'name' })
+  assert.deepEqual(parseQuotasQuery(new URLSearchParams('platform=youtube&near=1')), { q: '', platform: 'youtube', near: true, personal: false })
+  assert.equal(quotasQueryString({ platform: null, near: false, personal: true, q: '' }), '?personal=1')
+})
+
+test('retour du profil : une page de l’administration seulement', () => {
+  assert.equal(backOf({ back: '/admin/utilisateurs?sort=name' }), '/admin/utilisateurs?sort=name')
+  assert.equal(backOf({ back: '/admin/quotas?near=1' }), '/admin/quotas?near=1')
+  assert.equal(backOf({ back: 'https://ailleurs.example' }), '/admin/utilisateurs')
+  assert.equal(backOf(null), '/admin/utilisateurs')
+})
+
+test('source d’un réglage', () => {
+  const f = { source: 'user' as const, override: true, on: true, auto: 'Tout le monde' }
+  assert.deepEqual(sourceText(f), ['Exception : activée pour cette personne'])
+  assert.deepEqual(sourceText({ ...f, override: false, on: false }), ['Exception : désactivée pour cette personne'])
+  assert.deepEqual(sourceText({ ...f, source: 'default', override: null, on: false }), ['Réglage global : désactivée pour tous'])
+  assert.deepEqual(sourceText({ ...f, source: 'auto', override: null }), ['Par défaut : {rule}', { rule: 'Tout le monde' }])
+})
+
+test('couleur et texte d’une pastille de quota', () => {
+  assert.equal(quotaTone({ used: 3, limit: null }), 'muted')
+  assert.equal(quotaTone({ used: 0, limit: 0 }), 'danger')
+  assert.equal(quotaTone({ used: 5, limit: 5 }), 'danger')
+  assert.equal(quotaTone({ used: 4, limit: 5 }), 'warn')
+  assert.equal(quotaTone({ used: 7, limit: 10 }), 'ok')
+  assert.deepEqual(quotaText({ used: 2, limit: null }), ['{used} · ∞', { used: 2 }])
+  assert.deepEqual(quotaText({ used: 0, limit: 0 }), ['bloqué', {}])
+  assert.deepEqual(quotaText({ used: 4, limit: 5 }), ['{used} / {limit}', { used: 4, limit: 5 }])
+  assert.equal(quotaSourceText({ source: null, rule: null }), 'aucune règle')
+  assert.equal(quotaSourceText({ source: 'global', rule: { platform: '*', kind: 'video' } }), 'règle globale commune')
+  assert.equal(quotaSourceText({ source: 'personal', rule: { platform: 'youtube', kind: 'video' } }), 'règle personnelle')
+})
+
+test('règles de quota : champs, valeurs et changements seulement', () => {
+  const k = (kind: string, personal: number | null) => ({ kind, used: 0, used_kind: 0, limit: null, source: null, rule: null, personal, ratio: null })
+  const draft = personalDraft([{ platform: 'youtube', kinds: [k('video', 5), k('text', null)] }, { platform: 'youtube', kinds: [k('video', 5)] }])
+  assert.deepEqual(draft, { 'youtube:video': '5', 'youtube:text': '' })
+  assert.deepEqual(globalDraft([{ platform: 'instagram', kind: 'story', max_posts: 5 }, { platform: '*', kind: 'video', max_posts: 9 }]),
+    { 'instagram:story': '5' })
+  assert.equal(parseLimit(''), null)
+  assert.equal(parseLimit(' 12 '), 12)
+  assert.equal(parseLimit('-1'), undefined)
+  assert.equal(parseLimit('2.5'), undefined)
+  assert.deepEqual(rulesDiff(draft, { ...draft, 'youtube:video': '', 'youtube:text': '0' }), [
+    { platform: 'youtube', kind: 'video', max_posts: null }, { platform: 'youtube', kind: 'text', max_posts: 0 },
+  ])
+  assert.deepEqual(rulesDiff(draft, draft), [])
+  assert.equal(rulesDiff(draft, { ...draft, 'youtube:text': 'abc' }), null)
 })
