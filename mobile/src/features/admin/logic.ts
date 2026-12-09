@@ -1,7 +1,6 @@
 // Règles d'affichage de l'administration dans l'app (sans React, testées : logic.test.ts). Mêmes règles que le site
 // (cm/src/pages/admin/users-logic.ts et stories-meta.ts). Libellés en français, traduits avec t() à l'affichage.
 import { APPS, APP_IDS } from '../../core/apps.ts'
-import type { OpenCount, ProfileTab } from '../../core/admin-profile.ts'
 import type {
   AdminApp, AdminFeature, AdminNews, AdminQuotas, AdminUser, FeatureSource, FeatureState, MemberRole, MemberStatus,
   QuotaPlatform, QuotaRuleInput, QuotaUsage, StoryPriority, StoryStatus, UserFeature, UserStory, UsersFilter, UsersSort,
@@ -209,7 +208,8 @@ export function knownLimit(p: Pick<QuotaPlatform, 'known_limit'>): { text: strin
 }
 
 const ruleKey = (platform: string, kind: string) => `${platform}:${kind}`
-/** Champ « Ma règle » : entier ≥ 0, vide = règle globale ; undefined si la saisie n'est pas un nombre. */
+/** Champ d'une règle de quota : entier de 6 chiffres au plus, vide = pas de règle ; undefined si la saisie n'est pas un
+ *  nombre. */
 export function parseLimit(v: string): number | null | undefined {
   const s = v.trim()
   if (!s) return null
@@ -245,15 +245,3 @@ export const draftKey = ruleKey
 /** Le mot à taper pour confirmer un effacement (comme le site). */
 export const ERASE_WORD = 'EFFACER'
 export const eraseConfirmed = (typed: string) => typed.trim().toUpperCase() === ERASE_WORD
-
-// ---------- Fiche d'une personne ----------
-/** Résumé sous le libellé d'un onglet de la fiche ; null : rien à montrer (zéro, ou donnée pas encore chargée). */
-export function profileTabSummary(tab: ProfileTab, s: { exceptions: number; networks: OpenCount | null; rules: number; percent: number | null }):
-  { text: string; vars: Record<string, number> } | null {
-  switch (tab) {
-    case 'apps': return s.exceptions ? { text: s.exceptions > 1 ? '{n} exceptions' : '1 exception', vars: { n: s.exceptions } } : null
-    case 'reseaux': return s.networks ? { text: '{open} / {total}', vars: { open: s.networks.open, total: s.networks.total } } : null
-    case 'quotas': return s.rules ? { text: s.rules > 1 ? '{n} règles perso' : '1 règle perso', vars: { n: s.rules } } : null
-    case 'stockage': return s.percent == null ? null : { text: '{percent} %', vars: { percent: s.percent } }
-  }
-}

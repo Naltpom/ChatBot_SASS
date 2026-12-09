@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   appsOf, badgesOf, choiceOf, countByStatus, eraseConfirmed, featureSource, filterStories, globalDraft, groupByApp, historyLine,
-  knownLimit, memberActions, needsStepUp, parseLimit, profileTabSummary, quotaTone, quotaValue, ruleChanges, storiesActive, usersQuery,
+  knownLimit, memberActions, needsStepUp, parseLimit, quotaTone, quotaValue, ruleChanges, storiesActive, usersQuery,
   withChoice,
 } from './logic.ts'
 import type { AdminUser, QuotaUsage, UserStory } from '../../lib/api-admin'
@@ -114,17 +114,6 @@ test('quotas : règles envoyées', () => {
     rules: [{ platform: 'youtube', kind: 'video', max_posts: 5 }, { platform: '*', kind: '*', max_posts: 9 }],
   })
   assert.deepEqual(g, { 'youtube:video': '5', 'youtube:text': '' })
-})
-
-test('fiche : résumé des onglets, rien à zéro ni avant chargement', () => {
-  const s = { exceptions: 0, networks: null, rules: 0, percent: null }
-  for (const tab of ['apps', 'reseaux', 'quotas', 'stockage'] as const) assert.equal(profileTabSummary(tab, s), null)
-  assert.deepEqual(profileTabSummary('apps', { ...s, exceptions: 1 }), { text: '1 exception', vars: { n: 1 } })
-  assert.deepEqual(profileTabSummary('apps', { ...s, exceptions: 3 }), { text: '{n} exceptions', vars: { n: 3 } })
-  assert.deepEqual(profileTabSummary('reseaux', { ...s, networks: { open: 0, total: 5 } }), { text: '{open} / {total}', vars: { open: 0, total: 5 } })
-  assert.deepEqual(profileTabSummary('quotas', { ...s, rules: 1 }), { text: '1 règle perso', vars: { n: 1 } })
-  assert.deepEqual(profileTabSummary('quotas', { ...s, rules: 2 }), { text: '{n} règles perso', vars: { n: 2 } })
-  assert.deepEqual(profileTabSummary('stockage', { ...s, percent: 0 }), { text: '{percent} %', vars: { percent: 0 } })
 })
 
 test('RGPD : le mot de confirmation', () => {

@@ -13,7 +13,7 @@ import { Avatar, Button, Card, Divider, Msg, Row, Screen, Skeleton, Txt } from '
 import { showDialog } from '../../../ui/dialog'
 import { space } from '../../../ui/theme'
 import {
-  ROLE_LABEL, STATUS_LABEL, STATUS_TONE, badgesOf, memberActions, overridesOf, profileTabSummary, roleOf, statusOf, type MemberAction,
+  ROLE_LABEL, STATUS_LABEL, STATUS_TONE, badgesOf, memberActions, overridesOf, roleOf, statusOf, type MemberAction,
 } from '../../../features/admin/logic'
 import { Pill, SwitchRow, TabBar, dayTime, quotaSize, size, useAdminData } from '../../../features/admin/ui'
 import { adminCall, adminError } from '../../../features/admin/stepup'
@@ -22,7 +22,9 @@ import { UserApps } from '../../../features/admin/UserApps'
 import { UserQuotas } from '../../../features/admin/UserQuotas'
 import { UserStorage, useUserStorage } from '../../../features/admin/UserStorage'
 import { sortAdminNetworks } from '../../../core/network-admin.ts'
-import { PROFILE_TABS, appsExceptionCount, networksOpenCount, personalRuleCount, type ProfileTab } from '../../../core/admin-profile.ts'
+import {
+  PROFILE_TABS, appsExceptionCount, networksOpenCount, personalRuleCount, profileTabSummary, type ProfileTab,
+} from '../../../core/admin-profile.ts'
 
 const ACTION: Record<MemberAction, { label: string; message?: string; danger?: boolean; kind: 'primary' | 'secondary' | 'danger' }> = {
   give: { label: 'Donner l’accès', kind: 'primary' },
@@ -57,9 +59,9 @@ export default function AdminUserProfile() {
     if (!p) return null
     const v = profileTabSummary(k, {
       exceptions: appsExceptionCount(p.apps), networks: nets.data ? networksOpenCount(nets.data) : null,
-      rules: personalRuleCount(p.quota_rules), percent: storage.percent,
+      rules: personalRuleCount(p.quota_rules), storage: !storage.eff ? null : storage.eff.bytes ? storage.percent : 'unlimited',
     })
-    return v ? t(v.text, v.vars) : null
+    return v ? t(...v) : null
   }
 
   return (

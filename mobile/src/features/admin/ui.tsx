@@ -1,20 +1,23 @@
 // Pièces communes des écrans d'administration de l'app (app/admin/*) : rubriques, pastilles d'état, carré d'icône,
 // chargement avec re-vérification, ouverture d'une page d'administration sur le site, courbe du stockage des médias,
-// confirmation d'un quota de stockage abaissé, barre d'onglets d'une fiche, réglage compact à deux ou trois états.
+// confirmation d'un quota de stockage abaissé, barre d'onglets d'une fiche, réglage compact à deux ou trois états, logo d'un
+// réseau.
 // Hors de app/ : expo-router ferait sinon de ce fichier un écran.
 import * as WebBrowser from 'expo-web-browser'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Pressable, StyleSheet, Switch, View } from 'react-native'
 import Svg, { Polygon, Polyline } from 'react-native-svg'
 import { API_URL, call } from '../../lib/http'
+import { isPlatform } from '../../lib/platforms'
 import { locale, t } from '../../lib/i18n'
-import { Chip, Icon, Msg, Row, Skeleton, Txt, type IconName } from '../../ui/kit'
+import { Chip, Icon, Msg, PlatformLogo, Row, Skeleton, Txt, type IconName } from '../../ui/kit'
 import { showDialog } from '../../ui/dialog'
 import { GROUP_HEX, radius, space, useTheme } from '../../ui/theme'
 import { getStorageQuotaImpact, getStorageSeries, type AdminApp, type QuotaUsage } from '../../lib/api-admin'
 import type { AdminStorageSeries } from '../../core/types.ts'
 import { STORAGE_DEFAULT_RANGE, STORAGE_RANGES, confirmLoweredQuota, curvePoints, sizeText } from '../../core/storage.ts'
 import { APP_SHORT, appName, kindLabel, quotaSource, quotaTone, quotaValue, type Tone } from './logic'
+import { TwitchLogo } from '../accounts/TwitchLogo'
 import { adminCall, adminError } from './stepup'
 
 /** Rubriques de l'administration, dans l'ordre du site. `web` : seulement sur le site (ouverte dans le navigateur). */
@@ -288,4 +291,10 @@ export function CompactChoice<V extends string>({ label, value, options, onChang
       })}
     </View>
   )
+}
+
+/** Logo d'un réseau de l'administration ; réseau que l'app ne connaît pas : rien. */
+export function NetworkLogo({ platform, size = 18 }: { platform: string; size?: number }) {
+  if (platform === 'twitch') return <TwitchLogo size={size} />
+  return isPlatform(platform) ? <PlatformLogo platform={platform} size={size} /> : null
 }

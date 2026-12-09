@@ -7,15 +7,13 @@ import { useState, type ReactNode } from 'react'
 import { View } from 'react-native'
 import { setUserFeature, type ProfileApp, type UserFeature } from '../../lib/api-admin'
 import { t } from '../../lib/i18n'
-import { isPlatform } from '../../lib/platforms'
-import { Card, Label, Msg, PlatformLogo, Txt } from '../../ui/kit'
+import { Card, Label, Msg, Txt } from '../../ui/kit'
 import { space, useTheme } from '../../ui/theme'
 import { kindNetworkLabels, kindScopeText, networkAccessSource, overrideChoice, overrideValue, type AdminNetwork, type OverrideChoice } from '../../core/network-admin.ts'
 import { kindFeatures } from '../../core/admin-profile.ts'
 import { platformFeatureKey } from '../../core/networks.ts'
-import { TwitchLogo } from '../accounts/TwitchLogo'
 import { choiceOf, enabledOf, featureSource, kindLabel, type Choice } from './logic'
-import { CompactChoice, hairline, type CompactOption } from './ui'
+import { CompactChoice, NetworkLogo, hairline, type CompactOption } from './ui'
 import { adminCall, adminError } from './stepup'
 
 /** Nature sans fonctionnalité qui la règle : toujours permise. */
@@ -62,7 +60,7 @@ function NetworkAccess({ networks, busy, onPut }: { networks: AdminNetwork[]; bu
           const open = n.access.effective
           return (
             <Line key={n.platform}>
-              {n.platform === 'twitch' ? <TwitchLogo size={18} /> : isPlatform(n.platform) ? <PlatformLogo platform={n.platform} size={18} /> : null}
+              <NetworkLogo platform={n.platform} />
               <View style={{ flex: 1, minWidth: 0 }}>
                 <Txt size={14} color={open ? c.text : c.muted}>{n.label}</Txt>
                 <Txt size={12} muted>{[open ? t('Ouvert') : t('Fermé'), t(networkAccessSource(n.access))].join(' · ')}</Txt>
