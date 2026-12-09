@@ -37,8 +37,7 @@ from fastapi import (APIRouter, BackgroundTasks, Depends, File, Form, HTTPExcept
                      status)
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from pydantic import BaseModel, Field
-from sqlalchemy import func, or_, select
-from sqlalchemy import update as sa_update
+from sqlalchemy import func, or_, select, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.services.cm_launch import gate as cm_launch_gate
@@ -1019,11 +1018,14 @@ async def video_sheet(video_id: int, org_id: Optional[int] = Query(None),
             siblings = [x for x in (await db.execute(select(CmVideo).where(CmVideo.target_id.in_(tids))
                                                      .order_by(CmVideo.platform))).scalars()
                         if (x.platform, x.account_id) in allowed] or [v]
-    counts = dict((await db.execute(select(CmComment.media_id, func.count()).where(
-        CmComment.media_id.in_([x.external_id for x in siblings])).group_by(CmComment.media_id))).all())
+    keys = [(x.platform, x.account_id, x.external_id) for x in siblings]
+    counts = {(p, a, m): n for p, a, m, n in (await db.execute(
+        select(CmComment.platform, CmComment.account_id, CmComment.media_id, func.count())
+        .where(tuple_(CmComment.platform, CmComment.account_id, CmComment.media_id).in_(keys))
+        .group_by(CmComment.platform, CmComment.account_id, CmComment.media_id))).all()}
     refs = await _video_refs(db, tenant, siblings)
     rows = [{**_video_out(x, names), "ref": refs.get(x.target_id), "embed": _embed(x),
-             "comments_stored": counts.get(x.external_id, 0)} for x in siblings]
+             "comments_stored": counts.get((x.platform, x.account_id, x.external_id), 0)} for x in siblings]
     total = {f: (sum(getattr(x, f) or 0 for x in siblings) if any(getattr(x, f) is not None for x in siblings) else None)
              for f in ("views", "likes", "comments", "shares", "saves", "reach", "interactions")}
     asset = None
@@ -1898,10 +1900,6 @@ def _require_ig() -> None:
     cm_oauth.require_enabled(_IG)     # 503 « La connexion Instagram n'est pas encore disponible (validation Meta en cours). »
 
 
-# Publications à venir annulées par la déconnexion d'un compte (remises en programmation s'il est reconnecté).
-DISCONNECTED = "account_disconnected"
-
-
 class StartIn(BaseModel):
     org_id: Optional[int] = None
     # Groupe partagé où ranger le compte : permet à l'admin du groupe d'y connecter ses propres comptes.
@@ -2202,10 +2200,7 @@ async def debug_instagram_reattach(body: ReattachIn, db: AsyncSession = Depends(
     dst.revoked_at = None
     ig.clear_tokens(src_acc)
     src_acc.revoked_at = utcnow()
-    restored = (await db.execute(sa_update(CmTarget).where(     # route de maintenance Instagram seule
-        CmTarget.platform == "instagram", CmTarget.account_id == dst.id, CmTarget.status == T_CANCELLED,
-        CmTarget.fail_reason == DISCONNECTED, CmTarget.scheduled_at > utcnow())
-        .values(status=T_SCHEDULED, fail_reason=None))).rowcount
+    restored = await cm_account_data.on_reconnect(db, "instagram", dst)
     await db.commit()
     await cm_debug.record("instagram.reattach", from_id=src_acc.id, into_id=dst.id, username=dst.username,
                           owner=dst.owner_user_id, restored_targets=restored)

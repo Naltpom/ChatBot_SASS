@@ -52,6 +52,7 @@ from src.models.cm import (
 )
 from src.models.cm_journey import CmProvisional
 from src.models.user import User
+from src.services import cm_clients
 from src.services import cm_journeys as journeys
 
 logger = logging.getLogger(__name__)
@@ -111,7 +112,7 @@ async def test_view(db: AsyncSession, prov: CmProvisional) -> Optional[dict]:
     if t.status in SENT and prov.window_started_at is None:
         await cm_provisional.note_test_sent(db, prov)
         await db.commit()
-    return {"post_id": prov.test_post_id, "platform": t.platform, "account_id": t.account_id, "status": t.status,
+    return {"post_id": prov.test_post_id, "platform": t.platform, "account_id": t.account_id, "status": cm_clients.status_out(t.status),
             "scheduled_at": cm.iso(t.scheduled_at), "published_at": cm.iso(t.published_at), "url": t.url,
             "sent": t.status in SENT, "error": t.error_message if t.status == T_FAILED else None,
             "notice": t.notice}

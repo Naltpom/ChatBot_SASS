@@ -54,6 +54,22 @@ def test_render_and_placeholders():
 
 @pytest.mark.real_db
 @pytest.mark.asyncio
+async def test_missing_shows_a_paused_target_as_cancelled_to_an_old_app(pg_session, cmenv):
+    u = await _user(pg_session, "a@t.dev")
+    acc = await _ig_routine(pg_session, owner=u)
+    await _post(pg_session, u, acc, "kiwi/2026-11-22", None, status="PAUSED")
+    uid = u.id
+    await pg_session.commit()
+    async with Client(pg_session) as c:
+        h = _as(c, uid)
+        assert (await h.post("/api/cm/references", json={"key": "url_music", "kind": "url"})).status_code == 201
+        old = {"X-Chapote-App": "cm-mobile"}
+        for headers, expected in ((old, "CANCELLED"), ({**old, "X-Chapote-Statuses": "PAUSED"}, "PAUSED"), ({}, "PAUSED")):
+            miss = (await h.get("/api/cm/references/missing?key=url_music", headers=headers)).json()
+            assert miss[0]["targets"][0]["status"] == expected
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
 async def test_keys_crud_values_missing_and_posts(pg_session, cmenv):
     u = await _user(pg_session, "a@t.dev")
     other = (await _user(pg_session, "b@t.dev")).id

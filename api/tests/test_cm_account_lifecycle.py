@@ -15,7 +15,7 @@ from jose import jwt
 from sqlalchemy import select
 
 from src.core.time import utcnow
-from src.models.cm import T_CANCELLED, T_PUBLISHED, T_SCHEDULED, CmGroup, CmGroupAccount, CmPost, CmTarget
+from src.models.cm import T_CANCELLED, T_DRAFT, T_PUBLISHED, T_SCHEDULED, CmGroup, CmGroupAccount, CmPost, CmTarget
 from src.models.tiktok import TikTokAccount
 from src.services import cm_account_data
 from test_cm import cmenv  # noqa: F401  (fixture)
@@ -48,6 +48,8 @@ async def test_disconnect_keeps_account_groups_and_planning(pg_session, cmenv, t
     acc = await _account(pg_session, owner=boss)
     group = await _shared_group(pg_session, boss, None, acc, name="Musique")
     post = await _post(pg_session, boss, acc, when=utcnow() + timedelta(days=1))
+    draft = await _post(pg_session, boss, acc, when=utcnow() + timedelta(days=2), status=T_DRAFT)
+    late_draft = await _post(pg_session, boss, acc, when=utcnow() + timedelta(seconds=2), status=T_DRAFT)
     await pg_session.commit()
     async with Client(pg_session) as c:
         assert await _status(c, boss, acc.id) == "connected"
@@ -66,12 +68,24 @@ async def test_disconnect_keeps_account_groups_and_planning(pg_session, cmenv, t
         target = (await pg_session.execute(select(CmTarget).where(CmTarget.post_id == post.id))).scalar_one()
         await pg_session.refresh(target)
         assert target.status == T_CANCELLED and target.fail_reason == cm_account_data.DISCONNECTED
-        # Reconnexion dans le même tiroir : même ligne, planning repris.
+        drafts = [(await pg_session.execute(select(CmTarget).where(CmTarget.post_id == p.id))).scalar_one()
+                  for p in (draft, late_draft)]
+        for t in drafts:
+            await pg_session.refresh(t)
+            assert (t.status, t.fail_reason) == (T_CANCELLED, cm_account_data.DISCONNECTED)
+        drafts[1].scheduled_at = utcnow() - timedelta(minutes=1)
+        await pg_session.commit()
+        # Reconnexion dans le même tiroir : même ligne, planning repris, brouillons rendus brouillons (à l'heure passée :
+        # restent en attente).
         r = await c.as_(boss).post("/api/tiktok/oauth/exchange", json={"code": "ok", "state": _state(boss.id, app="cm")})
         assert r.status_code == 200, r.text
         assert r.json()["account"]["id"] == acc.id
         await pg_session.refresh(target)
         assert target.status == T_SCHEDULED and target.fail_reason is None
+        for t in drafts:
+            await pg_session.refresh(t)
+        assert (drafts[0].status, drafts[0].fail_reason, drafts[0].options) == (T_DRAFT, None, {})
+        assert (drafts[1].status, drafts[1].fail_reason) == (T_CANCELLED, cm_account_data.DISCONNECTED)
         assert await _status(c, boss, acc.id) == "connected"
 
 

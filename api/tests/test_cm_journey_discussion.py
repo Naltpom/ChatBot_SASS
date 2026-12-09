@@ -155,6 +155,24 @@ async def test_test_video_kept_in_temp_area_after_publication(pg_session, disc):
     assert post.media_path and cm_temp_storage.in_area(post.media_path)
 
 
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_old_app_sees_a_paused_test_post_as_cancelled(pg_session, disc):
+    async with Client(pg_session) as c:
+        u, pid, acc = await _ready(c, pg_session)
+        assert (await c.http.post("/api/cm/journeys/schedule", json=_target(acc))).status_code == 200
+        t = (await pg_session.execute(select(CmTarget).where(CmTarget.post_id == pid))).scalar_one()
+        t.status, t.fail_reason = "PAUSED", "platform_off"
+        await pg_session.commit()
+        old = {"X-Chapote-App": "cm-mobile"}
+        new = {**old, "X-Chapote-Statuses": "PAUSED"}
+        for headers, expected in ((old, "CANCELLED"), (new, "PAUSED"), ({}, "PAUSED")):
+            st = (await c.http.get("/api/cm/journeys/discussion/state", headers=headers)).json()
+            assert st["test"]["status"] == expected and st["video"]["targets"][0]["status"] == expected
+            me = (await c.http.get("/api/cm/journeys/me", headers=headers)).json()
+            assert me["video"]["targets"][0]["status"] == expected
+
+
 # ------------------------------------------------------------ conversation ---
 
 @pytest.mark.real_db

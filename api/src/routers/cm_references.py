@@ -29,6 +29,7 @@ from src.routers.cm import (
 )
 from src.routers.tiktok import Tenant, _tenant
 from src.services import cm_access
+from src.services import cm_clients
 from src.services import cm_paging as paging
 from src.services import cm_references as refs
 from src.services import cm_service as cm
@@ -277,5 +278,5 @@ async def missing(response: Response, key: str = Query(min_length=2, max_length=
                 targets.setdefault(t.post_id, []).append(t)
     return [{"post_id": p.id, "ref": p.ref, "title": p.title, "variant_of": p.variant_of,
              "targets": [{"platform": t.platform, "account_id": t.account_id, "external_id": t.external_id, "url": t.url,
-                          "status": t.status, "published_at": cm.iso(t.published_at)} for t in targets.get(p.id, [])]}
+                          "status": cm_clients.status_out(t.status), "published_at": cm.iso(t.published_at)} for t in targets.get(p.id, [])]}
             for p in posts]

@@ -22,14 +22,15 @@ from src.core.database import get_db
 from src.core.security import get_current_user
 from src.i18n import lang_of
 from src.models.user import User
-from src.routers.cm import get_cm_user
+from src.routers.cm import capture_clients, get_cm_user
 from src.routers.cm_journeys import _prov, _state
 from src.services import cm_discussion as discussion
 from src.services import cm_journeys as journeys
 from src.services.cm_launch import gate as cm_launch_gate
 from src.services.rate_limit import RateLimiter
 
-router = APIRouter(prefix="/api/cm/journeys/discussion", tags=["cm-journeys"], dependencies=[Depends(cm_launch_gate)])
+router = APIRouter(prefix="/api/cm/journeys/discussion", tags=["cm-journeys"],
+                   dependencies=[Depends(cm_launch_gate), Depends(capture_clients)])
 
 # Aide à l'écriture : 12 demandes par heure et par compte provisoire (coût du prestataire).
 caption_limiter = RateLimiter("rl:cmjourneyai:", 12, 3600)
