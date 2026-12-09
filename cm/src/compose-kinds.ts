@@ -3,7 +3,8 @@
 // vidéo partout (podcast compris : cm en extrait le son), image sur Instagram, Threads et Facebook, texte sur Threads et
 // Facebook, carrousel sur Instagram et Threads, story sur Instagram, son (MP3 ou M4A) sur le podcast seul. Les problèmes
 // sont rendus en codes, traduits par l'écran. Sondage, texte long et fil de posts (Threads) : absents de KINDS, proposés
-// seulement quand l'écran les passe à availableKinds.
+// seulement quand l'écran les passe à availableKinds. Une nature fermée pour la personne vaut [] dans post_kinds : elle
+// n'est proposée nulle part (la vidéo ne se ferme jamais).
 import type { PostKind } from './api'
 
 export const KINDS: PostKind[] = ['video', 'image', 'text', 'carousel', 'story', 'audio']

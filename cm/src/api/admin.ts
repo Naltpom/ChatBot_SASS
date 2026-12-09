@@ -181,14 +181,18 @@ export const rgpdEraseArchive = (id: number) =>
   send<{ ok: boolean; targets_deleted: number; posts_deleted: number }>('POST', `/api/cm/admin/rgpd/archives/${id}/erase`, { confirm: 'EFFACER' })
 
 // ---------- Utilisateurs et fonctionnalités (/admin/utilisateurs) ----------
+/** App du lanceur à laquelle appartient une fonctionnalité. */
+export type AppKey = 'content' | 'community' | 'clip' | 'chain'
 /** Une fonctionnalité du registre (api : services/cm_features.py). `default` : réglage global choisi dans la page
- *  (null = règle automatique `auto`). Brique de Chain (`brick.<clé>`) : `group` = fournisseur, textes anglais. */
+ *  (null = règle automatique `auto`). `kind` : `access` ouvre l'app elle-même. Brique de Chain (`brick.<clé>`) :
+ *  `group` = fournisseur, textes anglais. */
 export interface AdminFeature {
   key: string; label: string; description: string; auto: string; default: boolean | null
   users_on: number; users_off: number
+  app?: AppKey; kind?: 'access' | 'feature'
   group?: string; label_en?: string | null; description_en?: string | null
 }
-export type FeatureSource = 'user' | 'default' | 'auto'
+export type FeatureSource = 'user' | 'default' | 'auto' | 'plan'
 /** État d'une fonctionnalité pour une personne : `on` = ce qui s'applique ; `override` = son exception (null : aucune). */
 export interface FeatureState { on: boolean; source: FeatureSource; override: boolean | null; note: string | null }
 /** Adhésion à cm : membre (accès), liste d'attente ou refusée ; rôle membre, admin de cm ou service. */
@@ -196,29 +200,34 @@ export type MemberStatus = 'active' | 'waitlist' | 'blocked'
 export type MemberRole = 'member' | 'admin' | 'service'
 /** Une personne de cm (un compte Chapote, une adhésion par app). `is_superadmin` : admin de CM (plus celui de
  *  chapote.fr) ; `owner` : propriétaire de la plateforme, admin de chaque app, rien ne se change ; `status` : null
- *  sans adhésion (API plus ancienne). */
+ *  sans adhésion. `overrides` : exceptions de fonctionnalités plus règles de quota personnelles. */
 export interface AdminUser {
   id: number; email: string; name: string; avatar_url: string | null; created_at: string; last_login: string | null
   is_active: boolean; is_superadmin: boolean; is_staff: boolean; cm_access: 'beta' | 'actif' | null
   access: 'ok' | 'waitlist' | 'maintenance'; waitlist: boolean; features: Record<string, FeatureState>
   owner?: boolean; role?: MemberRole; status?: MemberStatus | null
+  accounts?: { count: number; platforms: string[] }; overrides?: number
 }
-/** `admin` : admins de CM (`superadmin` : ancien nom, encore accepté par l'API) ; `all` : les membres (accès donné). */
+/** `admin` : admins de CM ; `all` : les membres (accès donné). */
 export type UsersFilter = 'all' | 'admin' | 'waitlist' | 'blocked' | 'beta' | 'override'
+export type UsersSort = 'joined' | 'seen' | 'name'
 export interface AdminUsers {
   total: number; offset: number; limit: number; items: AdminUser[]; features: AdminFeature[]
-  /** Briques de Chain réglables comme des fonctionnalités. Absent : API plus ancienne. */
+  /** Briques de Chain réglables comme des fonctionnalités. */
   bricks?: AdminFeature[]
-  /** Membres, en liste d'attente, personnes avec exception. Absent : API plus ancienne. */
+  /** Membres, en liste d'attente, personnes avec exception. */
   counts?: { total: number; waitlist: number; overrides: number }
 }
+export interface UsersQuery { q?: string; filter?: UsersFilter; app?: AppKey | null; sort?: UsersSort; offset?: number }
 export const getAdminFeatures = () => call<{ features: AdminFeature[] }>('/api/cm/admin/features')
 export const setFeatureDefault = (key: string, value: boolean | null) =>
   send<AdminFeature>('PUT', `/api/cm/admin/features/${encodeURIComponent(key)}`, { default: value })
-export function getAdminUsers(p: { q?: string; filter?: UsersFilter; offset?: number } = {}) {
+export function getAdminUsers(p: UsersQuery = {}) {
   const qs = new URLSearchParams()
   if (p.q) qs.set('q', p.q)
   if (p.filter && p.filter !== 'all') qs.set('filter', p.filter)
+  if (p.app) qs.set('app', p.app)
+  if (p.sort && p.sort !== 'joined') qs.set('sort', p.sort)
   if (p.offset) qs.set('offset', String(p.offset))
   const s = qs.toString()
   return call<AdminUsers>(`/api/cm/admin/users${s ? `?${s}` : ''}`)
@@ -230,6 +239,59 @@ export const setUserFeature = (userId: number, key: string, enabled: boolean | n
  *  `role` member ou admin. 409 (message en clair) : propriétaire de la plateforme, ou son propre rôle d'admin. */
 export const setUserMembership = (userId: number, body: { status?: MemberStatus; role?: Exclude<MemberRole, 'service'> }) =>
   send<AdminUser>('PUT', `/api/cm/admin/users/${userId}/membership`, body)
+
+// ---------- Profil d'une personne et quotas (/admin/utilisateurs/<id>, /admin/quotas) ----------
+/** Fonctionnalité telle que le profil la montre : son état pour la personne et le réglage global (`default`). */
+export interface ProfileFeature extends FeatureState {
+  key: string; label: string; description: string; kind: 'access' | 'feature'; auto: string; default: boolean | null
+  group?: string
+}
+/** Une app : son accès (null si l'app n'en a pas) et ses fonctionnalités (briques comprises pour Chain). */
+export interface ProfileApp { app: AppKey; access: ProfileFeature | null; features: ProfileFeature[] }
+/** Règle de quota : nombre de publications par compte et par 24 h glissantes ; `*` vise toutes les plateformes ou
+ *  toutes les natures. `max_posts` null efface la règle (écriture seulement). */
+export interface QuotaRule { platform: string; kind: string; max_posts: number | null; updated_at?: string | null }
+/** Quota d'un compte pour une nature. `used` : ce que compte la règle (toutes natures si elle vise `*`) ;
+ *  `limit` null = sans limite, 0 = bloqué ; `personal` : la règle personnelle exacte de cette nature. */
+export interface QuotaUsage {
+  kind: string; used: number; used_kind: number; limit: number | null; source: 'personal' | 'global' | null
+  rule: { platform: string; kind: string } | null; personal: number | null; ratio: number | null
+}
+export interface QuotaAccount {
+  platform: Platform; id: number; name: string; slug: string; avatar_url: string | null; connected_at: string | null
+  owner: { id: number; name: string; email: string } | null; exempt: boolean; personal_rules: boolean
+  kinds: QuotaUsage[]; max_ratio: number | null
+}
+export interface AdminProfile extends Omit<AdminUser, 'accounts'> {
+  apps: ProfileApp[]; accounts: QuotaAccount[]; quota_rules: QuotaRule[]; quota_exempt: boolean
+}
+/** Limite propre à la plateforme : `per` space = par espace, checked_on_send = vérifiée par la plateforme à l'envoi. */
+export interface KnownLimit { max: number | null; per: 'space' | 'checked_on_send' }
+export interface QuotaPlatform { platform: Platform; label: string; kinds: string[]; known_limit: KnownLimit | null }
+export interface QuotaSettings {
+  kinds: string[]; platforms: QuotaPlatform[]; cm_daily_posts: { max: number; per: 'space' }
+  rules: QuotaRule[]; personal_rules: (QuotaRule & { user: { id: number; name: string; email: string } | null })[]
+}
+export interface AdminQuotas extends QuotaSettings {
+  accounts: { total: number; offset: number; limit: number; items: QuotaAccount[] }
+}
+export interface QuotasQuery { q?: string; platform?: string | null; near?: boolean; personal?: boolean; offset?: number }
+
+export const getUserProfile = (userId: number) => call<AdminProfile>(`/api/cm/admin/users/${userId}`)
+/** 422 (message en clair) : règle invalide, rien n'est écrit. */
+export const setUserQuotas = (userId: number, rules: QuotaRule[]) =>
+  send<AdminProfile>('PUT', `/api/cm/admin/users/${userId}/quotas`, { rules })
+export function getAdminQuotas(p: QuotasQuery = {}) {
+  const qs = new URLSearchParams()
+  if (p.q) qs.set('q', p.q)
+  if (p.platform) qs.set('platform', p.platform)
+  if (p.near) qs.set('near', '1')
+  if (p.personal) qs.set('personal', '1')
+  if (p.offset) qs.set('offset', String(p.offset))
+  const s = qs.toString()
+  return call<AdminQuotas>(`/api/cm/admin/quotas${s ? `?${s}` : ''}`)
+}
+export const setGlobalQuotas = (rules: QuotaRule[]) => send<QuotaSettings>('PUT', '/api/cm/admin/quotas', { rules })
 
 // ---------- « Notre vision » : feuille de route des réseaux ----------
 /** Lignes publiques (sans compte) : la page /vision les affiche à la place de son contenu de repli. */

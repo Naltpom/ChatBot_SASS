@@ -1,86 +1,94 @@
 // Administration → Utilisateurs (/admin/utilisateurs) : les fonctionnalités de la plateforme (réglage global : règle
-// automatique, activée ou désactivée pour tous), les personnes de CM (un compte Chapote, une adhésion par app : un
-// compte chapote.fr seul n'y est pas ; recherche, filtres) et la fiche de chacune (accès à CM, rôle admin de CM,
-// exceptions par fonctionnalité). Onglet « Liste d'attente » (/admin/utilisateurs/attente) : l'ancienne page Bêta et
-// lancement (pages/BetaAdmin.tsx). Le registre des fonctionnalités vient de l'API : rien n'est en dur ici.
-// API : GET/PUT /api/cm/admin/features, GET /api/cm/admin/users, PUT /api/cm/admin/users/{id}/features/{key}
-// (api/src/services/cm_features.py), PUT /api/cm/admin/users/{id}/membership (accès et rôle ; 409 en clair pour le
-// propriétaire de la plateforme ou son propre rôle) ; accès avec e-mail de bienvenue : POST /api/cm/launch/admin/{id}/access.
-import { useEffect, useRef, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
-import { setBetaAccess } from '../../api'
+// automatique, activée ou désactivée pour tous) et les personnes de CM (un compte Chapote, une adhésion par app : un
+// compte chapote.fr seul n'y est pas). Recherche, filtres et tri sont dans l'adresse : le retour du profil
+// (/admin/utilisateurs/<id>, UserProfile.tsx) les retrouve. Onglets : liste d'attente (/admin/utilisateurs/attente,
+// BetaAdmin.tsx) et quotas des comptes (/admin/quotas, Quotas.tsx). Le registre des fonctionnalités vient de l'API.
+// API : GET/PUT /api/cm/admin/features, GET /api/cm/admin/users (api/src/routers/cm_admin.py).
+import { useEffect, useMemo, useState } from 'react'
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import {
-  getAdminUsers, setFeatureDefault, setUserFeature, setUserMembership,
-  type AdminFeature, type AdminUser, type AdminUsers, type UsersFilter,
+  getAdminUsers, setFeatureDefault,
+  type AdminFeature, type AdminUser, type AdminUsers, type AppKey, type UsersFilter, type UsersSort,
 } from '../../api/admin'
 import { confirmDialog } from '../../components/confirm'
-import { Icon, Msg, Seg, Sheet, Skeleton } from '../../components/ui'
-import { fmtDateTime } from '../../format'
+import { Icon, Msg, Seg, Skeleton } from '../../components/ui'
+import { fmtAgo, fmtDateTime } from '../../format'
 import { getLang, t } from '../../i18n'
-import { useSession } from '../../session'
 import BetaAdmin from '../BetaAdmin'
 import { AdminHead, Pill, errorText, useAdmin } from './shared'
 import {
-  ROLE_LABEL, SOURCE_LABEL, STATUS_LABEL, STATUS_TONE, badgesOf, choiceOf, defaultLabel, enabledOf, featureDescription,
-  featureLabel, globalChoiceOf, memberActions, memberLine, overridesOf, roleOf, statusOf, withChoice,
-  type Choice, type GlobalChoice, type MemberAction,
+  APPS, APP_CHIP, APP_LABEL, APP_SHORT, ROLE_LABEL, STATUS_LABEL, STATUS_TONE, appsOf, enabledOf, featureDescription,
+  featureLabel, globalChoiceOf, parseUsersQuery, roleOf, statusOf, usersQueryString, type GlobalChoice,
 } from './users-logic'
 
-// « Membres » : accès donné ; la liste d'attente et les refusés ont leur filtre.
-const FILTERS: [UsersFilter, string][] = [
-  ['all', 'Membres'], ['admin', 'Admin de CM'], ['waitlist', 'Liste d’attente'], ['blocked', 'Refusés'], ['beta', 'Bêta'], ['override', 'Exceptions'],
-]
+type Tab = 'people' | 'waitlist' | 'quotas'
+const TAB_PATH: Record<Tab, string> = { people: '/admin/utilisateurs', waitlist: '/admin/utilisateurs/attente', quotas: '/admin/quotas' }
+
+/** Onglets communs aux pages Personnes, Liste d'attente et Quotas. */
+export function UsersTabs({ tab }: { tab: Tab }) {
+  const nav = useNavigate()
+  return (
+    <Seg label={t('Vue')} value={tab} onChange={v => nav(TAB_PATH[v])}
+         options={[['people', t('Personnes')], ['waitlist', t('Liste d’attente')], ['quotas', t('Quotas')]]} />
+  )
+}
 
 export default function AdminUsersPage({ tab = 'people' }: { tab?: 'people' | 'waitlist' }) {
-  const nav = useNavigate()
   return (
     <div className="col" style={{ gap: 18 }}>
       <AdminHead title={t('Utilisateurs')} />
-      <Seg label={t('Vue')} value={tab} onChange={v => nav(v === 'waitlist' ? '/admin/utilisateurs/attente' : '/admin/utilisateurs')}
-           options={[['people', t('Personnes')], ['waitlist', t('Liste d’attente')]]} />
+      <UsersTabs tab={tab} />
       {tab === 'waitlist' ? <BetaAdmin embedded /> : <People />}
     </div>
   )
 }
 
+// Statut (un seul filtre côté API, les exceptions comprises) : un clic sur le filtre actif revient aux membres.
+const STATUS_CHIPS: [UsersFilter, string][] = [
+  ['all', 'Actifs'], ['waitlist', 'En attente'], ['blocked', 'Refusés'], ['admin', 'Admins'], ['override', 'Exceptions'],
+]
+const SORT_LABEL: Record<UsersSort, string> = { joined: 'Inscription', seen: 'Connexion', name: 'Nom' }
+
 function People() {
   const run = useAdmin()
-  const [q, setQ] = useState('')
-  const [filter, setFilter] = useState<UsersFilter>('all')
+  const [sp, setSp] = useSearchParams()
+  const qy = useMemo(() => parseUsersQuery(sp), [sp])
+  const [q, setQ] = useState(qy.q)
   const [data, setData] = useState<AdminUsers | null>(null)
   const [err, setErr] = useState('')
   const [more, setMore] = useState(false)
-  const [open, setOpen] = useState<number | null>(null)
-  const seq = useRef(0)
 
-  const load = async () => {
-    const n = ++seq.current
-    try {
-      const d = await run(() => getAdminUsers({ q: q.trim() || undefined, filter }))
-      if (n === seq.current) { setData(d); setErr('') }
-    } catch (e) { if (n === seq.current) setErr(errorText(e)) }
-  }
-  useEffect(() => { const h = window.setTimeout(load, q ? 250 : 0); return () => window.clearTimeout(h) }, [q, filter]) // eslint-disable-line react-hooks/exhaustive-deps -- load, recréée à chaque rendu : relue (avec délai à la frappe) quand q ou filter change
+  const go = (next: Partial<typeof qy>) => setSp(usersQueryString({ ...qy, ...next }), { replace: true })
+  useEffect(() => {
+    if (q.trim() === qy.q) return
+    const h = window.setTimeout(() => setSp(usersQueryString({ ...qy, q }), { replace: true }), 250)
+    return () => window.clearTimeout(h)
+  }, [q, qy, setSp])
+  useEffect(() => {
+    let alive = true
+    run(() => getAdminUsers({ ...qy, q: qy.q || undefined }))
+      .then(d => { if (alive) { setData(d); setErr('') } })
+      .catch(e => { if (alive) setErr(errorText(e)) })
+    return () => { alive = false }
+  }, [qy, run])
 
   const loadMore = async () => {
     if (!data) return
     setMore(true)
     try {
-      const d = await run(() => getAdminUsers({ q: q.trim() || undefined, filter, offset: data.items.length }))
+      const d = await run(() => getAdminUsers({ ...qy, q: qy.q || undefined, offset: data.items.length }))
       setData({ ...d, items: [...data.items, ...d.items.filter(u => !data.items.some(x => x.id === u.id))] })
     } catch (e) { setErr(errorText(e)) } finally { setMore(false) }
   }
+  const reload = () => run(() => getAdminUsers({ ...qy, q: qy.q || undefined })).then(setData).catch(e => setErr(errorText(e)))
 
   const features = data?.features || []
-  const putUser = (u: AdminUser) => setData(d => d && { ...d, items: d.items.map(x => x.id === u.id ? u : x) })
   const putFeature = (f: AdminFeature) => setData(d => d && { ...d, features: d.features.map(x => x.key === f.key ? f : x) })
-  const current = data?.items.find(u => u.id === open) || null
 
   return (
     <>
       {err && <Msg kind="err">{err}</Msg>}
       {!data && !err && <Skeleton h={180} n={2} />}
-      {data && features.length > 0 && <Features features={features} onChange={putFeature} onReload={load} />}
       {data && (
         <section className="card card-flush" aria-labelledby="users-head">
           <h2 id="users-head" className="adm-cat-head">{t('Personnes de CM')}<span className="adm-count">{data.total}</span></h2>
@@ -93,16 +101,29 @@ function People() {
               <Icon name="search" size={16} />
               <input type="search" value={q} onChange={e => setQ(e.target.value)} placeholder={t('Nom ou e-mail')} aria-label={t('Rechercher une personne')} />
             </label>
-            <Seg label={t('Filtre')} value={filter} onChange={setFilter}
-                 options={FILTERS.map(([v, l]) => [v, v === 'waitlist' && data.counts?.waitlist ? `${t(l)} · ${data.counts.waitlist}` : t(l)])} />
+            <label className="adm-users-sort small">{t('Tri')}
+              <select className="select" value={qy.sort} onChange={e => go({ sort: e.target.value as UsersSort })}>
+                {(Object.keys(SORT_LABEL) as UsersSort[]).map(s => <option key={s} value={s}>{t(SORT_LABEL[s])}</option>)}
+              </select>
+            </label>
+            <div className="chips adm-users-chips" role="group" aria-label={t('Filtres')}>
+              {STATUS_CHIPS.map(([v, l]) => (
+                <button key={v} type="button" className="chip" aria-pressed={qy.filter === v}
+                        onClick={() => go({ filter: qy.filter === v ? 'all' : v })}>
+                  {v === 'waitlist' && data.counts?.waitlist ? `${t(l)} · ${data.counts.waitlist}` : t(l)}
+                </button>
+              ))}
+              {APPS.map(a => (
+                <button key={a} type="button" className="chip" aria-pressed={qy.app === a}
+                        onClick={() => go({ app: qy.app === a ? null : a })}>{APP_CHIP[a]}</button>
+              ))}
+            </div>
           </div>
           {data.items.length === 0 && <p className="muted small adm-users-empty">{t('Personne ne correspond.')}</p>}
           <ul className="adm-users-cards">
-            {data.items.map(u => (
-              <li key={u.id}><UserCard u={u} features={features} onOpen={() => setOpen(u.id)} /></li>
-            ))}
+            {data.items.map(u => <li key={u.id}><UserCard u={u} features={features} /></li>)}
           </ul>
-          {data.items.length > 0 && <UsersTable users={data.items} features={features} onOpen={id => setOpen(id)} />}
+          {data.items.length > 0 && <UsersTable users={data.items} features={features} />}
           {data.items.length < data.total && (
             <div className="adm-users-more">
               <button type="button" className="btn btn-sm" disabled={more} onClick={loadMore}>
@@ -112,7 +133,7 @@ function People() {
           )}
         </section>
       )}
-      {current && <UserSheet u={current} features={features} onChange={putUser} onClose={() => setOpen(null)} />}
+      {data && features.length > 0 && <Features features={features} onChange={putFeature} onReload={reload} />}
     </>
   )
 }
@@ -175,239 +196,113 @@ function FeatureRow({ f, onPick }: { f: AdminFeature; onPick: (c: GlobalChoice) 
   )
 }
 
-function Avatar({ u, size = 40 }: { u: AdminUser; size?: number }) {
-  if (u.avatar_url) return <img className="adm-avatar" src={u.avatar_url} alt="" width={size} height={size} style={{ width: size, height: size, objectFit: 'cover' }} />
+export function Avatar({ u, size = 40 }: { u: Pick<AdminUser, 'avatar_url' | 'name' | 'email'>; size?: number }) {
+  if (u.avatar_url) return <img className="adm-avatar" src={u.avatar_url} alt="" width={size} height={size} loading="lazy" style={{ width: size, height: size, objectFit: 'cover' }} />
   return <span className="adm-avatar" aria-hidden="true" style={{ width: size, height: size }}>{(u.name || u.email || '?').trim().charAt(0).toUpperCase()}</span>
 }
 
-function Badges({ u }: { u: AdminUser }) {
-  const b = badgesOf(u)
-  if (!b.length) return null
-  return <span className="row" style={{ gap: 4 }}>{b.map(x => <Pill key={x.label} tone={x.tone}>{t(x.label)}</Pill>)}</span>
-}
-
-/** « Membre · Accès donné » : rôle et adhésion à CM. */
-function MemberLine({ u }: { u: AdminUser }) {
-  return <span className="tiny muted">{memberLine(u).map(l => t(l)).join(' · ')}</span>
-}
-
-/** Carte d'une personne (téléphone et tablette). */
-function UserCard({ u, features, onOpen }: { u: AdminUser; features: AdminFeature[]; onOpen: () => void }) {
-  const on = features.filter(f => u.features[f.key]?.on)
+/** Pastilles des 4 apps : ouvertes ou refusées pour la personne. */
+export function AppPills({ apps }: { apps: { app: AppKey; on: boolean }[] }) {
   return (
-    <button type="button" className="adm-user-card" onClick={onOpen}>
-      <Avatar u={u} />
-      <span className="adm-user-main">
-        <span className="strong ellipsis">{u.name || u.email}</span>
-        <span className="small muted ellipsis">{u.email}</span>
-        <MemberLine u={u} />
-        <Badges u={u} />
-        {on.length > 0 && (
-          <span className="adm-user-feats">
-            {on.map(f => (
-              <span key={f.key} className={`adm-feat-chip${u.features[f.key]?.source === 'user' ? ' own' : ''}`}
-                    title={u.features[f.key]?.source === 'user' ? t('Exception') : undefined}>{f.label}</span>
-            ))}
-          </span>
-        )}
-      </span>
-      <Icon name="right" size={16} />
-    </button>
+    <span className="adm-apps">
+      {apps.map(a => (
+        <span key={a.app} className={`adm-app${a.on ? ' on' : ''}`}
+              title={t(a.on ? '{app} : activée' : '{app} : refusée', { app: APP_LABEL[a.app] })}>
+          <span aria-hidden="true">{APP_SHORT[a.app]}</span>
+          <span className="sr-only">{t(a.on ? '{app} : activée' : '{app} : refusée', { app: APP_LABEL[a.app] })}</span>
+        </span>
+      ))}
+    </span>
   )
 }
 
-/** Tableau (grand écran) : une colonne par fonctionnalité. */
-function UsersTable({ users, features, onOpen }: { users: AdminUser[]; features: AdminFeature[]; onOpen: (id: number) => void }) {
+/** Statut d'adhésion en pastille ; propriétaire et sans adhésion compris. */
+export function StatusPill({ u }: { u: AdminUser }) {
+  const st = statusOf(u)
+  return st ? <Pill tone={STATUS_TONE[st]} dot>{t(STATUS_LABEL[st])}</Pill> : <Pill dot>{t('Sans adhésion')}</Pill>
+}
+
+export const roleText = (u: AdminUser) => t(u.owner ? 'Propriétaire' : ROLE_LABEL[roleOf(u)])
+const accountsText = (u: AdminUser) => {
+  const n = u.accounts?.count ?? 0
+  return n === 0 ? t('aucun compte') : n > 1 ? t('{n} comptes', { n }) : t('1 compte')
+}
+const overridesText = (n: number) => n > 1 ? t('{n} exceptions', { n }) : n === 1 ? t('1 exception') : t('aucune')
+
+/** Lien vers le profil, avec l'adresse de la liste pour le retour. */
+function useProfileLink() {
+  const { pathname, search } = useLocation()
+  return (u: AdminUser) => ({ to: `/admin/utilisateurs/${u.id}`, state: { back: pathname + search } })
+}
+
+/** Carte d'une personne (téléphone). */
+function UserCard({ u, features }: { u: AdminUser; features: AdminFeature[] }) {
+  const link = useProfileLink()(u)
+  const n = u.overrides ?? 0
+  return (
+    <Link className="adm-user-card" to={link.to} state={link.state}>
+      <span className="adm-user-top">
+        <Avatar u={u} />
+        <span className="adm-user-main">
+          <span className="strong ellipsis">{u.name || u.email}</span>
+          <span className="small muted ellipsis">{u.email}</span>
+        </span>
+        <StatusPill u={u} />
+      </span>
+      <span className="adm-user-bottom">
+        <AppPills apps={appsOf(u, features)} />
+        <span className="tiny muted">
+          {[accountsText(u), n ? overridesText(n) : u.last_login ? fmtAgo(u.last_login) : t('Jamais connecté')].join(' · ')}
+        </span>
+      </span>
+    </Link>
+  )
+}
+
+/** Tableau (ordinateur) : une ligne par personne, clic sur la ligne : son profil. */
+function UsersTable({ users, features }: { users: AdminUser[]; features: AdminFeature[] }) {
+  const nav = useNavigate()
+  const linkOf = useProfileLink()
   return (
     <div className="adm-users-table">
       <table>
         <thead>
           <tr>
             <th scope="col">{t('Personne')}</th>
-            <th scope="col">{t('Rôle et accès')}</th>
-            {features.map(f => <th key={f.key} scope="col">{f.label}</th>)}
+            <th scope="col">{t('Statut · rôle')}</th>
+            <th scope="col">{t('Apps')}</th>
+            <th scope="col">{t('Comptes')}</th>
+            <th scope="col">{t('Exceptions')}</th>
             <th scope="col">{t('Inscription')}</th>
             <th scope="col">{t('Dernière connexion')}</th>
           </tr>
         </thead>
         <tbody>
-          {users.map(u => (
-            <tr key={u.id} onClick={() => onOpen(u.id)}>
-              <td>
-                <button type="button" className="adm-user-cell" onClick={e => { e.stopPropagation(); onOpen(u.id) }}>
-                  <Avatar u={u} size={32} />
-                  <span className="col" style={{ gap: 2, minWidth: 0 }}>
-                    <span className="strong ellipsis">{u.name || u.email}</span>
-                    <span className="tiny muted ellipsis">{u.email}</span>
-                  </span>
-                </button>
-                <Badges u={u} />
-              </td>
-              <td><MemberLine u={u} /></td>
-              {features.map(f => {
-                const s = u.features[f.key]
-                return (
-                  <td key={f.key}>
-                    {s ? (
-                      <span className="col" style={{ gap: 2 }}>
-                        <Pill tone={s.on ? 'ok' : 'muted'} dot>{s.on ? t('Oui') : t('Non')}</Pill>
-                        <span className={`tiny${s.source === 'user' ? '' : ' muted'}`}>{t(SOURCE_LABEL[s.source])}</span>
-                      </span>
-                    ) : '—'}
-                  </td>
-                )
-              })}
-              <td className="small muted">{fmtDateTime(u.created_at)}</td>
-              <td className="small muted">{u.last_login ? fmtDateTime(u.last_login) : t('Jamais')}</td>
-            </tr>
-          ))}
+          {users.map(u => {
+            const link = linkOf(u)
+            const n = u.overrides ?? 0
+            return (
+              <tr key={u.id} onClick={() => nav(link.to, { state: link.state })}>
+                <td>
+                  <Link className="adm-user-cell" to={link.to} state={link.state} onClick={e => e.stopPropagation()}>
+                    <Avatar u={u} size={32} />
+                    <span className="col" style={{ gap: 2, minWidth: 0 }}>
+                      <span className="strong ellipsis">{u.name || u.email}</span>
+                      <span className="tiny muted ellipsis">{u.email}</span>
+                    </span>
+                  </Link>
+                </td>
+                <td><span className="col" style={{ gap: 4, alignItems: 'flex-start' }}><StatusPill u={u} /><span className="tiny muted">{roleText(u)}</span></span></td>
+                <td><AppPills apps={appsOf(u, features)} /></td>
+                <td className="small">{accountsText(u)}</td>
+                <td className={`small${n ? ' adm-warn-text' : ' muted'}`}>{overridesText(n)}</td>
+                <td className="small muted">{fmtDateTime(u.created_at)}</td>
+                <td className="small muted">{u.last_login ? fmtAgo(u.last_login) : t('Jamais')}</td>
+              </tr>
+            )
+          })}
         </tbody>
       </table>
     </div>
-  )
-}
-
-/** Confirmation de chaque action sur l'adhésion (« Donner l'accès » : sans question). */
-const CONFIRM: Record<Exclude<MemberAction, 'give'>, { message: string; label: string; danger: boolean }> = {
-  waitlist: { message: 'Remettre {name} sur la liste d’attente ? La personne n’a plus accès à CM.', label: 'Remettre en liste d’attente', danger: true },
-  block: { message: 'Refuser l’accès à CM de {name} ?', label: 'Refuser', danger: true },
-  admin: { message: 'Nommer {name} admin de CM ? La personne aura accès à l’administration de CM (pas à celle de chapote.fr).', label: 'Nommer admin de CM', danger: false },
-  unadmin: { message: 'Retirer le rôle admin de CM à {name} ?', label: 'Retirer le rôle admin', danger: true },
-}
-
-/** Fiche d'une personne : accès à CM, rôle et exceptions par fonctionnalité. */
-function UserSheet({ u, features, onChange, onClose }: { u: AdminUser; features: AdminFeature[]; onChange: (u: AdminUser) => void; onClose: () => void }) {
-  const run = useAdmin()
-  const { me } = useSession()
-  const [err, setErr] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [mail, setMail] = useState(true)
-  const acts = memberActions(u, me?.id)
-  const st = statusOf(u)
-  const role = roleOf(u)
-  const self = me?.id === u.id
-
-  const reread = async () => {
-    const d = await run(() => getAdminUsers({ q: u.email }))
-    const fresh = d.items.find(x => x.id === u.id)
-    if (fresh) onChange(fresh)
-  }
-  // Donner l'accès avec l'e-mail de bienvenue : route de la bêta (adhésion active aussi) ; sinon l'adhésion seule.
-  // Erreur (409 : propriétaire, son propre rôle) : le message de l'API, en clair.
-  const act = async (a: MemberAction) => {
-    if (a !== 'give') {
-      const c = CONFIRM[a]
-      if (!await confirmDialog({ message: t(c.message, { name: u.name || u.email }), confirmLabel: t(c.label), cancelLabel: t('Annuler'), danger: c.danger })) return
-    }
-    setBusy(true); setErr('')
-    try {
-      if (a === 'give' && mail) { await run(() => setBetaAccess(u.id, 'beta', true)); await reread() }
-      else onChange(await run(() => setUserMembership(u.id,
-        a === 'admin' ? { role: 'admin' } : a === 'unadmin' ? { role: 'member' }
-          : { status: a === 'give' ? 'active' : a === 'waitlist' ? 'waitlist' : 'blocked' })))
-    } catch (e) { setErr(errorText(e)) } finally { setBusy(false) }
-  }
-  const choose = async (f: AdminFeature, c: Choice) => {
-    if (c === choiceOf(u.features[f.key])) return
-    const before = u
-    onChange(withChoice(u, f.key, c, f))
-    setErr('')
-    try { onChange(await run(() => setUserFeature(u.id, f.key, enabledOf(c)))) }
-    catch (e) { onChange(before); setErr(errorText(e)) }
-  }
-  const saveNote = async (f: AdminFeature, note: string) => {
-    const s = u.features[f.key]
-    if (!s || s.override == null || (s.note || '') === note.trim()) return
-    try { onChange(await run(() => setUserFeature(u.id, f.key, s.override, note.trim() || null))) }
-    catch (e) { setErr(errorText(e)) }
-  }
-
-  return (
-    <Sheet title={u.name || u.email} onClose={onClose} className="adm-user-sheet">
-      <div className="adm-person-head">
-        <Avatar u={u} size={48} />
-        <span className="col" style={{ gap: 4, minWidth: 0, flex: 1 }}>
-          <span className="small ellipsis">{u.email}</span>
-          <Badges u={u} />
-        </span>
-      </div>
-      <dl className="adm-user-facts">
-        <div><dt>{t('Rôle')}</dt><dd>{t(u.owner ? 'Propriétaire' : ROLE_LABEL[role])}</dd></div>
-        <div><dt>{t('Accès à CM')}</dt><dd>{st ? t(STATUS_LABEL[st]) : t('Sans adhésion')}</dd></div>
-        <div><dt>{t('Inscription')}</dt><dd>{fmtDateTime(u.created_at)}</dd></div>
-        <div><dt>{t('Dernière connexion')}</dt><dd>{u.last_login ? fmtDateTime(u.last_login) : t('Jamais')}</dd></div>
-        {overridesOf(u) > 0 && <div><dt>{t('Exceptions')}</dt><dd>{overridesOf(u)}</dd></div>}
-      </dl>
-      {err && <Msg kind="err">{err}</Msg>}
-
-      {u.owner ? (
-        <p className="small muted">{t('Propriétaire de la plateforme : admin de chaque app, son accès et son rôle ne se changent pas.')}</p>
-      ) : (
-        <>
-          <section className="col" style={{ gap: 8 }} aria-labelledby="us-access">
-            <h3 id="us-access" className="adm-sheet-h">{t('Accès à CM')}</h3>
-            <span className="row" style={{ gap: 8 }}>
-              {st ? <Pill tone={STATUS_TONE[st]} dot>{t(STATUS_LABEL[st])}</Pill> : <Pill dot>{t('Sans adhésion')}</Pill>}
-              {st === 'active' && u.cm_access === 'beta' && <Pill tone="ok">{t('Bêta')}</Pill>}
-            </span>
-            {u.is_staff && <span className="small muted">{t('Accès direct (équipe).')}</span>}
-            {st === 'active' && u.cm_access === 'actif' && <span className="small muted">{t('Compte actif, inscrit avant la liste d’attente.')}</span>}
-            {acts.includes('give') && (
-              <div className="col" style={{ gap: 8 }}>
-                <label className="row-nw small" style={{ gap: 8 }}>
-                  <input type="checkbox" checked={mail} onChange={e => setMail(e.target.checked)} />{t('Prévenir par e-mail')}
-                </label>
-                <button type="button" className="btn btn-primary" disabled={busy} onClick={() => act('give')}>{t('Donner l’accès à CM')}</button>
-              </div>
-            )}
-            {(acts.includes('waitlist') || acts.includes('block')) && (
-              <div className="row" style={{ gap: 8 }}>
-                {acts.includes('waitlist') && <button type="button" className="btn btn-sm" disabled={busy} onClick={() => act('waitlist')}>{t('Remettre en liste d’attente')}</button>}
-                {acts.includes('block') && <button type="button" className="btn btn-sm btn-danger" disabled={busy} onClick={() => act('block')}>{t('Refuser')}</button>}
-              </div>
-            )}
-            {self && <span className="small muted">{t('Votre propre accès ne se retire pas ici.')}</span>}
-          </section>
-
-          <section className="col" style={{ gap: 8 }} aria-labelledby="us-role">
-            <h3 id="us-role" className="adm-sheet-h">{t('Rôle')}</h3>
-            <div className="row" style={{ gap: 10, justifyContent: 'space-between' }}>
-              <Pill tone={role === 'admin' ? 'purple' : role === 'service' ? 'info' : 'muted'} dot>{t(ROLE_LABEL[role])}</Pill>
-              {acts.includes('admin') && <button type="button" className="btn btn-sm" disabled={busy} onClick={() => act('admin')}>{t('Nommer admin de CM')}</button>}
-              {acts.includes('unadmin') && <button type="button" className="btn btn-sm btn-danger" disabled={busy} onClick={() => act('unadmin')}>{t('Retirer le rôle admin')}</button>}
-            </div>
-            <span className="small muted">{role === 'service'
-              ? t('Jeton de service : son rôle ne se change pas ici.')
-              : self && role === 'admin' ? t('Vous ne pouvez pas vous retirer vous-même l’administration.')
-              : t('Admin de CM : l’administration de CM seulement, pas celle de chapote.fr.')}</span>
-          </section>
-        </>
-      )}
-
-      {features.length > 0 && (
-        <section className="col" style={{ gap: 12 }} aria-labelledby="us-feats">
-          <h3 id="us-feats" className="adm-sheet-h">{t('Fonctionnalités')}</h3>
-          {features.map(f => {
-            const s = u.features[f.key]
-            const c = choiceOf(s)
-            return (
-              <div key={f.key} className="adm-user-feat">
-                <span className="row" style={{ gap: 8, justifyContent: 'space-between' }}>
-                  <span className="strong">{f.label}</span>
-                  {s && <Pill tone={s.on ? 'ok' : 'muted'} dot>{s.on ? t('Oui') : t('Non')}</Pill>}
-                </span>
-                <Seg label={t('Réglage de « {name} »', { name: f.label })} value={c} onChange={v => choose(f, v)}
-                     options={[['default', t(defaultLabel(s))], ['on', t('Activé')], ['off', t('Désactivé')]]} />
-                {c !== 'default' && (
-                  <input key={`${f.key}-${s?.note ?? ''}`} type="text" className="input" maxLength={300} defaultValue={s?.note || ''}
-                         placeholder={t('Note (facultative)')} aria-label={t('Note pour « {name} »', { name: f.label })}
-                         onBlur={e => saveNote(f, e.target.value)} />
-                )}
-              </div>
-            )
-          })}
-        </section>
-      )}
-    </Sheet>
   )
 }
