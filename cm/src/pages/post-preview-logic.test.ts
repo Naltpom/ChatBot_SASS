@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Target } from '../api'
-import { MEDIA_REMOVED_BLOCKED, MEDIA_REMOVED_TEXTS } from '../core/post-preview.ts'
+import { MEDIA_REMOVED_TEXTS } from '../core/post-preview.ts'
 import { cardBlocked, carouselSlides, draftTargets, heldTargetCards, removedView, slideView, videoPosterSources } from './post-preview-logic.ts'
 
 const preview = { url: '/api/cm/posts/7/preview?v=1', width: 1080, height: 1350 }
@@ -61,28 +61,33 @@ test('brouillon mis de côté pour une partie des comptes : barre pour les DRAFT
 })
 
 const removed = { at: '2026-12-01T10:00:00Z', reason: 'rotation' }
+const VIDEO = 'Média supprimé : redéposez la vidéo pour la réutiliser.'
+const OTHER = 'Média supprimé : recréez la publication pour la réutiliser.'
 
-test('removedView : mention, date et motif ; redépôt pour une vidéo seulement, et à qui peut modifier', () => {
+test('removedView : mention, date et motif ; redépôt pour une vidéo seulement, et à qui peut modifier ; sinon recréer', () => {
   assert.equal(removedView({ media_removed: null, kind: 'video' }, true), null)
   const v = removedView({ media_removed: removed, kind: 'video' }, true)
   assert.equal(v?.label, 'Média supprimé')
   assert.equal(v?.at, removed.at)
-  assert.equal(v?.blocked.retry, MEDIA_REMOVED_BLOCKED)
+  assert.equal(v?.blocked.retry, VIDEO)
   assert.equal(v?.canReupload, true)
   assert.equal(removedView({ media_removed: removed }, true)?.canReupload, true)
   assert.equal(removedView({ media_removed: removed, kind: 'image' }, true)?.canReupload, false)
   assert.equal(removedView({ media_removed: removed, kind: 'carousel' }, true)?.canReupload, false)
+  for (const kind of ['image', 'story', 'carousel', 'audio'] as const) assert.equal(removedView({ media_removed: removed, kind }, true)?.blocked.retry, OTHER, kind)
   assert.equal(removedView({ media_removed: removed, kind: 'video' }, false)?.canReupload, false)
   // Refus du serveur sans date : mention quand même.
   assert.equal(removedView({ media_removed: null, blocked_reason: 'media_removed', kind: 'video' }, true)?.at, null)
 })
 
 test('cardBlocked : la publication relue prime sur la cible du planning', () => {
-  assert.equal(cardBlocked({ media_removed: removed }), MEDIA_REMOVED_BLOCKED)
+  assert.equal(cardBlocked({ media_removed: removed }), VIDEO)
   assert.equal(cardBlocked({ media_removed: null }), null)
   assert.equal(cardBlocked({}), null)
   assert.equal(cardBlocked({ media_removed: removed }, { media_removed: null }), null)
-  assert.equal(cardBlocked({ media_removed: null }, { media_removed: removed }), MEDIA_REMOVED_BLOCKED)
+  assert.equal(cardBlocked({ media_removed: null }, { media_removed: removed }), VIDEO)
+  assert.equal(cardBlocked({ media_removed: removed, post_kind: 'image' }), OTHER)
+  assert.equal(cardBlocked({ media_removed: null }, { media_removed: removed, kind: 'carousel' }), OTHER)
 })
 
 test('textes de « Média supprimé » : chaque clé a son anglais', () => {

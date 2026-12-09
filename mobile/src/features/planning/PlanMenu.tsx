@@ -16,7 +16,7 @@ import {
   confirmationOf, listNames, namesOf, refreshAction, resultMessage, runSteps, stepsOf, withPost,
   type PlanningAction, type PlanningSubject,
 } from '../../core/planning-actions.ts'
-import { MEDIA_REMOVED_BLOCKED, mediaRemovedState } from '../../core/post-preview.ts'
+import { mediaRemovedState } from '../../core/post-preview.ts'
 import { openTarget, shortTitle, type PlanGroup } from './calendar'
 import { execWith, hasMore, MENU_ICON, RETRY_LABEL, retryAll, retryBlocked, retryTargets, rightsOf, rowMenu } from './menu'
 import { confirm } from './PlatformCard'
@@ -110,12 +110,12 @@ export function usePlanMenu({ onOpen, onNotice, onChanged }: {
   const title = cur ? t('Actions sur « {title} »', { title: shortTitle(cur.g.title) || t('Sans titre') }) : ''
   const removedItem = cur?.g.items.find(i => i.kind === 'target' && i.media_removed)
   const removed = cur ? mediaRemovedState({ media_removed: removedItem?.kind === 'target' ? removedItem.media_removed : null,
-    blocked_reason: cur.subject.mediaRemoved ? 'media_removed' : null }) : null
+    blocked_reason: cur.subject.mediaRemoved ? 'media_removed' : null, kind: cur.subject.kind ?? cur.subject.itemKind }) : null
   const hasRetry = !!cur && (cur.retry.length > 0 || cur.blocked.length > 0)
   const retryRows = cur && hasRetry ? (
     <>
       {cur.retry.length ? <RetryRow targets={cur.retry} disabled={!!busy} onPress={() => { relaunch() }} /> : null}
-      {cur.blocked.length ? <RetryRow targets={cur.blocked} reason={MEDIA_REMOVED_BLOCKED} disabled /> : null}
+      {cur.blocked.length ? <RetryRow targets={cur.blocked} reason={removed?.blocked.retry} disabled /> : null}
     </>
   ) : null
   const sheet = (

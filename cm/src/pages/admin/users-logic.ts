@@ -4,7 +4,7 @@ import type {
   AdminFeature, AdminUser, AppKey, FeatureState, MemberRole, MemberStatus, ProfileFeature, QuotaAccount,
   QuotaRule, QuotaUsage, QuotasQuery, UsersFilter, UsersQuery, UsersSort,
 } from '../../api/admin'
-import type { AdminStorageDay, AdminStorageMonth, AdminStorageQuota, AdminStorageSeries, MediaType } from '../../core/types.ts'
+import type { AdminStorageMonth, MediaType } from '../../core/types.ts'
 
 /** Choix d'une personne pour une fonctionnalité : suivre le défaut, ou une exception. */
 export type Choice = 'default' | 'on' | 'off'
@@ -183,72 +183,8 @@ export function rulesDiff(before: Record<string, string>, draft: Record<string, 
 }
 
 // ---------- Stockage des médias ----------
-/** 1 Go de la saisie et de l'affichage : unités binaires, comme l'API. */
-export const GIB = 1024 ** 3
-const MIB = 1024 ** 2
-const TIB = 1024 ** 4
-/** Plus grand quota accepté par l'API (100 To). */
-export const MAX_QUOTA_BYTES = 100 * TIB
-/** Périodes proposées pour la courbe, en jours ; la première vue montre la deuxième. */
-export const STORAGE_RANGES = [30, 90, 365] as const
-export const STORAGE_DEFAULT_RANGE = 90
 export const MEDIA_TYPES: MediaType[] = ['video', 'image', 'audio', 'other']
 export const MEDIA_TYPE_LABEL: Record<MediaType, string> = { video: 'Vidéo', image: 'Image', audio: 'Audio', other: 'Autre' }
-
-/** Taille lisible (texte et nombre pour t()) : To dès 1 To, Go dès 0,1 Go, sinon Mo entiers. */
-export function sizeText(bytes: number | null | undefined): { text: string; n: number } {
-  const v = Math.max(0, bytes ?? 0)
-  if (v >= TIB) return { text: '{n} To', n: Math.round((v / TIB) * 100) / 100 }
-  if (v >= GIB / 10) return { text: '{n} Go', n: Math.round((v / GIB) * 10) / 10 }
-  return { text: '{n} Mo', n: Math.round(v / MIB) }
-}
-
-/** Valeur du champ « Go » d'un quota : vide sans limite (null ou 0), sinon en Go, deux décimales au plus. */
-export function gbInput(bytes: number | null | undefined): string {
-  if (!bytes) return ''
-  return String(Math.round((bytes / GIB) * 100) / 100)
-}
-/** Saisie en Go → octets : vide ou 0 = 0 (sans limite), virgule ou point ; négatif, texte ou plus de 100 To :
- *  undefined (invalide). */
-export function parseGb(s: string | undefined): number | undefined {
-  const v = (s ?? '').trim().replace(',', '.')
-  if (!v) return 0
-  if (!/^\d+(\.\d+)?$/.test(v)) return undefined
-  const bytes = Math.round(Number(v) * GIB)
-  return bytes > MAX_QUOTA_BYTES ? undefined : bytes
-}
-
-/** Couleur d'un remplissage en % : rouge plein, orange à 90 % (seuil « presque plein » de l'API), gris sans plafond. */
-export function storageTone(percent: number | null | undefined): QuotaTone {
-  if (percent == null) return 'muted'
-  if (percent >= 100) return 'danger'
-  return percent >= 90 ? 'warn' : 'ok'
-}
-/** Part utilisée en % (entier), null sans plafond. */
-export const usedPercent = (used: number, limit: number | null | undefined): number | null =>
-  limit ? Math.round((used / limit) * 100) : null
-
-/** Quota qui s'applique à une personne : son exception, sinon le défaut ; `bytes` null = sans limite. */
-export function effectiveQuota(exception: Pick<AdminStorageQuota, 'quota_bytes'> | null | undefined,
-  defaultBytes: number | null | undefined): { bytes: number | null; source: 'exception' | 'default' } {
-  if (exception) return { bytes: exception.quota_bytes || null, source: 'exception' }
-  return { bytes: defaultBytes || null, source: 'default' }
-}
-
-/** Espace occupé à la fin de la période (le dernier jour, sinon l'avant-période). */
-export const lastTotal = (s: Pick<AdminStorageSeries, 'days' | 'start_total_bytes'>): number =>
-  s.days.at(-1)?.total_bytes ?? s.start_total_bytes
-
-/** Courbe de l'espace occupé dans un cadre `w` × `h` : points SVG (`x,y` séparés par des espaces), de 0 en bas au
- *  plus haut total en haut ; un seul jour : un trait plat sur toute la largeur. */
-export function curvePoints(days: Pick<AdminStorageDay, 'total_bytes'>[], w: number, h: number): { points: string; max: number } {
-  const max = days.reduce((m, d) => Math.max(m, d.total_bytes), 0)
-  if (!days.length) return { points: '', max }
-  const y = (v: number) => Math.round((max ? h - (v / max) * h : h) * 10) / 10
-  if (days.length === 1) return { points: `0,${y(days[0].total_bytes)} ${w},${y(days[0].total_bytes)}`, max }
-  const step = w / (days.length - 1)
-  return { points: days.map((d, i) => `${Math.round(i * step * 10) / 10},${y(d.total_bytes)}`).join(' '), max }
-}
 
 /** Tableau des dépôts par mois : un rang par mois, le plus récent d'abord, une case par type de média. */
 export function monthlyRows(items: AdminStorageMonth[]): { month: string; byType: Partial<Record<MediaType, AdminStorageMonth>> }[] {

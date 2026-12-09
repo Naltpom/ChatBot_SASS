@@ -1,9 +1,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  GIB, appsOf, badgesOf, choiceOf, countByStatus, curvePoints, effectiveQuota, eraseConfirmed, featureSource, filterStories, gbInput,
-  globalDraft, groupByApp, historyLine, knownLimit, lastTotal, memberActions, needsStepUp, parseGb, parseLimit, personalDraft,
-  quotaTone, quotaValue, ruleChanges, sizeText, storageTone, storiesActive, usedPercent, usersQuery, withChoice,
+  appsOf, badgesOf, choiceOf, countByStatus, eraseConfirmed, featureSource, filterStories, globalDraft, groupByApp, historyLine,
+  knownLimit, memberActions, needsStepUp, parseLimit, personalDraft, quotaTone, quotaValue, ruleChanges, storiesActive, usersQuery,
+  withChoice,
 } from './logic.ts'
 import type { AdminUser, QuotaAccount, QuotaUsage, UserStory } from '../../lib/api-admin'
 
@@ -121,38 +121,4 @@ test('quotas : champs « Ma règle » et règles envoyées', () => {
 test('RGPD : le mot de confirmation', () => {
   assert.equal(eraseConfirmed(' effacer '), true)
   assert.equal(eraseConfirmed('EFFACE'), false)
-})
-
-test('stockage : taille lisible et saisie en Go', () => {
-  assert.deepEqual(sizeText(0), { text: '{n} Mo', n: 0 })
-  assert.deepEqual(sizeText(9.5 * GIB), { text: '{n} Go', n: 9.5 })
-  assert.deepEqual(sizeText(2 * 1024 ** 4), { text: '{n} To', n: 2 })
-  assert.equal(gbInput(null), '')
-  assert.equal(gbInput(0), '')
-  assert.equal(gbInput(2.5 * GIB), '2.5')
-  assert.equal(parseGb(''), 0)
-  assert.equal(parseGb('0'), 0)
-  assert.equal(parseGb('2,5'), 2.5 * GIB)
-  assert.equal(parseGb('-3'), undefined)
-  assert.equal(parseGb('beaucoup'), undefined)
-  assert.equal(parseGb('102401'), undefined)
-})
-
-test('stockage : couleur, pourcentage, quota effectif', () => {
-  assert.equal(storageTone(null), 'muted')
-  assert.equal(storageTone(89), 'ok')
-  assert.equal(storageTone(90), 'warn')
-  assert.equal(storageTone(120), 'danger')
-  assert.equal(usedPercent(1, 4), 25)
-  assert.equal(usedPercent(1, null), null)
-  assert.deepEqual(effectiveQuota(undefined, 5 * GIB), { bytes: 5 * GIB, source: 'default' })
-  assert.deepEqual(effectiveQuota({ quota_bytes: 0 }, 5 * GIB), { bytes: null, source: 'exception' })
-})
-
-test('stockage : courbe et dernier total', () => {
-  const d = (total_bytes: number) => ({ total_bytes })
-  assert.deepEqual(curvePoints([], 300, 100), { points: '', max: 0 })
-  assert.deepEqual(curvePoints([d(3)], 300, 100), { points: '0,0 300,0', max: 3 })
-  assert.deepEqual(curvePoints([d(10), d(0), d(5)], 300, 100), { points: '0,0 150,100 300,50', max: 10 })
-  assert.equal(lastTotal({ start_total_bytes: 4, days: [] }), 4)
 })

@@ -5,7 +5,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { PLANNING_TEXTS, confirmationOf, planningActions, runSteps, stepsOf, withPost } from '../../core/planning-actions.ts'
-import { MEDIA_REMOVED_BLOCKED, MEDIA_REMOVED_TEXTS, POST_PREVIEW_TEXTS } from '../../core/post-preview.ts'
+import { MEDIA_REMOVED_TEXTS, POST_PREVIEW_TEXTS } from '../../core/post-preview.ts'
 import { STORAGE_TEXTS } from '../../core/storage.ts'
 import { allVideos, countKey, execWith, hasMore, MENU_ICON, MENU_UI_TEXTS, retryAll, retryBlocked, retryTargets, rightsOf, rowBadge, rowKind, rowMenu, rowRemoved } from './menu.ts'
 
@@ -136,7 +136,9 @@ test('média supprimé : « Publier maintenant » grisé avec son motif, « Rela
   const rights = rightsOf(true, [])
   const { actions } = rowMenu(g, rights)
   const now = actions.find(a => a.id === 'publishNow')
-  assert.equal(now?.disabled, MEDIA_REMOVED_BLOCKED)
+  assert.equal(now?.disabled, 'Média supprimé : redéposez la vidéo pour la réutiliser.')
+  const image = { key: 'p9', items: [target(15, 'tiktok', 'SCHEDULED', { post_kind: 'image', ...removed })] }
+  assert.equal(rowMenu(image, rights).actions.find(a => a.id === 'publishNow')?.disabled, 'Média supprimé : recréez la publication pour la réutiliser.')
   assert.deepEqual(retryTargets(g, rights), [])
   assert.deepEqual(retryBlocked(g, rights).map(x => x.id), [12])
   assert.deepEqual(retryBlocked(g, rightsOf(false, [])), [])

@@ -18,9 +18,9 @@ import { showDialog } from '../../ui/dialog'
 import { space, useTheme } from '../../ui/theme'
 import {
   APP_SHORT, STATUS_LABEL, STATUS_TONE, USER_FILTERS, USER_SORTS, appName, appsOf, badgesOf, draftKey, enabledOf, globalChoiceOf,
-  gbInput, globalDraft, groupByApp, kindLabel, knownLimit, overridesOf, parseGb, ruleChanges, statusOf, storageTone, usersQuery,
-  type GlobalChoice,
+  globalDraft, groupByApp, kindLabel, knownLimit, overridesOf, ruleChanges, statusOf, usersQuery, type GlobalChoice,
 } from '../../features/admin/logic'
+import { gbInput, parseGb, storageTone } from '../../core/storage.ts'
 import {
   AppSquares, Bar, Pill, QuotaChip, StorageCurve, dayTime, size, useAdminData, useStorageSeries, useToneColor,
 } from '../../features/admin/ui'

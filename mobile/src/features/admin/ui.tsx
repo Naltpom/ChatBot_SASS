@@ -11,10 +11,8 @@ import { Chip, Icon, Msg, Row, Skeleton, Txt, type IconName } from '../../ui/kit
 import { GROUP_HEX, radius, space, useTheme } from '../../ui/theme'
 import { getStorageSeries, type AdminApp, type QuotaUsage } from '../../lib/api-admin'
 import type { AdminStorageSeries } from '../../core/types.ts'
-import {
-  APP_SHORT, STORAGE_DEFAULT_RANGE, STORAGE_RANGES, appName, curvePoints, kindLabel, quotaSource, quotaTone, quotaValue, sizeText,
-  type Tone,
-} from './logic'
+import { STORAGE_DEFAULT_RANGE, STORAGE_RANGES, curvePoints, sizeText } from '../../core/storage.ts'
+import { APP_SHORT, appName, kindLabel, quotaSource, quotaTone, quotaValue, type Tone } from './logic'
 import { adminCall, adminError } from './stepup'
 
 /** Rubriques de l'administration, dans l'ordre du site. `web` : seulement sur le site (ouverte dans le navigateur). */

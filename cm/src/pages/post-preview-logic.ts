@@ -2,7 +2,7 @@
 // brouillon (celles qui attendent d'être programmées, celles déjà parties gardent leur carte), mention « Média
 // supprimé ».
 import type { CalendarItem, Post } from '../api'
-import { mediaBlocked, mediaRemovedState, type MediaRemovedState, type PostMediaItem, type PostPreviewImage } from '../core/post-preview.ts'
+import { isReuploadable, mediaBlocked, mediaRemovedState, type MediaRemovedState, type PostMediaItem, type PostPreviewImage } from '../core/post-preview.ts'
 import type { LightboxSlide } from './PostLightbox'
 
 /** Miniatures d'une vidéo, essayées dans l'ordre : celle du serveur, celle gardée en base, puis celle de la
@@ -61,14 +61,15 @@ export interface RemovedView extends MediaRemovedState {
 }
 
 /** Mention « Média supprimé » de la fiche ; null si le fichier est là. Le serveur ne reprend qu'une vidéo : une
- *  image ou un carrousel montre le motif sans redépôt. */
+ *  image, une story ou un carrousel montre le motif « recréez la publication » sans redépôt. */
 export function removedView(post: Pick<Post, 'media_removed' | 'blocked_reason' | 'kind'>, canEdit: boolean): RemovedView | null {
   const r = mediaRemovedState(post)
-  return r && { ...r, canReupload: canEdit && (post.kind ?? 'video') === 'video' }
+  return r && { ...r, canReupload: canEdit && isReuploadable(post.kind) }
 }
 
 /** Motif qui grise « Publier maintenant » et « Relancer » d'une carte : la publication relue si on l'a, sinon la
- *  cible du planning (`media_removed` de GET /calendar). */
-export function cardBlocked(item: { media_removed?: Post['media_removed'] }, post?: Pick<Post, 'media_removed' | 'blocked_reason'> | null): string | null {
-  return mediaBlocked(post ?? { media_removed: item.media_removed ?? null }, 'retry')
+ *  cible du planning (`media_removed` et `post_kind` de GET /calendar). */
+export function cardBlocked(item: { media_removed?: Post['media_removed']; post_kind?: string | null },
+  post?: Pick<Post, 'media_removed' | 'blocked_reason' | 'kind'> | null): string | null {
+  return mediaBlocked(post ?? { media_removed: item.media_removed ?? null, kind: item.post_kind }, 'retry')
 }

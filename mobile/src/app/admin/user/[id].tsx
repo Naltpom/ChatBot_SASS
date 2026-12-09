@@ -15,11 +15,11 @@ import { Avatar, Button, Card, Divider, Field, H1, Label, Msg, PlatformLogo, Row
 import { showDialog } from '../../../ui/dialog'
 import { space } from '../../../ui/theme'
 import { PLATFORM_LABEL } from '../../../lib/api'
+import { effectiveQuota, gbInput, lastTotal, parseGb, storageTone, usedPercent } from '../../../core/storage.ts'
 import type { AdminStorageQuota } from '../../../core/types.ts'
 import {
-  ROLE_LABEL, STATUS_LABEL, STATUS_TONE, appName, badgesOf, choiceOf, draftKey, effectiveQuota, enabledOf, featureSource, gbInput,
-  kindLabel, lastTotal, memberActions, overridesOf, parseGb, personalDraft, quotaSource, quotaTone, roleOf, ruleChanges, statusOf,
-  storageTone, usedPercent, type Choice, type MemberAction,
+  ROLE_LABEL, STATUS_LABEL, STATUS_TONE, appName, badgesOf, choiceOf, draftKey, enabledOf, featureSource, kindLabel, memberActions,
+  overridesOf, personalDraft, quotaSource, quotaTone, roleOf, ruleChanges, statusOf, type Choice, type MemberAction,
 } from '../../../features/admin/logic'
 import {
   Bar, Pill, StorageCurve, SwitchRow, day, dayTime, quotaSize, size, useAdminData, useStorageSeries, useToneColor,

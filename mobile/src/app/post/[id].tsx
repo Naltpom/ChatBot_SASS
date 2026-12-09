@@ -115,14 +115,15 @@ function PostLinks({ videoId, folderUrl }: { videoId: number | null; folderUrl: 
   )
 }
 
-/** « Média supprimé » : pourquoi, quand, et, pour une vidéo, où la redéposer (le redépôt se fait sur le site). */
+/** « Média supprimé » : pourquoi, quand, et, pour une vidéo, où la redéposer (le redépôt se fait sur le site) ; pour le
+ *  reste, recréer la publication. */
 function RemovedNotice({ removed, video }: { removed: MediaRemovedState; video: boolean }) {
   return (
     <Msg kind="warn">
       <Txt small bold>{t(removed.label)}</Txt>
       <Txt small>{t(removed.detail)}</Txt>
       {removed.at ? <Txt small muted>{t('Supprimé le {date}', { date: fmtDateTime(removed.at) })}</Txt> : null}
-      {video ? <Txt small>{t('Pour la réutiliser, redéposez la vidéo depuis cm.chapote.fr.')}</Txt> : null}
+      <Txt small>{video ? t('Pour la réutiliser, redéposez la vidéo depuis cm.chapote.fr.') : t(removed.blocked.retry)}</Txt>
     </Msg>
   )
 }

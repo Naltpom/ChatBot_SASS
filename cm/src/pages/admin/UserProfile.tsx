@@ -20,14 +20,14 @@ import { Icon, Msg, Skeleton } from '../../components/ui'
 import { fmtAgo, fmtDateTime } from '../../format'
 import { getLang, t } from '../../i18n'
 import { useSession } from '../../session'
+import { effectiveQuota, gbInput, lastTotal, parseGb, storageTone, usedPercent } from '../../core/storage.ts'
 import type { AdminStorageQuota } from '../../core/types.ts'
 import { Pill, Progress, errorText, useAdmin } from './shared'
-import { StorageCurve, quotaSize, size, useStorageSeries } from './Quotas'
+import { StorageCurve, quotaSize, size, useStorageSeries } from './StorageCard'
 import { AppPills, Avatar, StatusPill, roleText } from './Users'
 import {
-  APP_LABEL, appsOf, backOf, choiceOf, effectiveQuota, enabledOf, featureLabel, gbInput, lastTotal, memberActions, parseGb,
-  personalDraft, quotaKey, quotaSourceText, quotaText, quotaTone, roleOf, rulesDiff, sourceText, statusOf, storageTone, usedPercent,
-  type Choice, type MemberAction,
+  APP_LABEL, appsOf, backOf, choiceOf, enabledOf, featureLabel, memberActions, personalDraft, quotaKey, quotaSourceText,
+  quotaText, quotaTone, roleOf, rulesDiff, sourceText, statusOf, type Choice, type MemberAction,
 } from './users-logic'
 import type { PostKind } from '../../api'
 

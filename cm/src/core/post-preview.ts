@@ -126,11 +126,18 @@ const REMOVED = {
   label: 'Média supprimé',
   rotation: 'Le fichier a été retiré du stockage pour faire de la place. Couverture, légende, statistiques et liens restent.',
   other: 'Le fichier n’est plus disponible. Couverture, légende, statistiques et liens restent.',
-  blocked: 'Média supprimé : redéposez le fichier pour le réutiliser.',
+  blockedVideo: 'Média supprimé : redéposez la vidéo pour la réutiliser.',
+  blockedOther: 'Média supprimé : recréez la publication pour la réutiliser.',
   reupload: 'Redéposer le fichier',
 } as const
-/** Motif d'une action grisée parce que le média a été retiré (clé française). */
-export const MEDIA_REMOVED_BLOCKED: string = REMOVED.blocked
+
+/** Seule une vidéo se redépose (PUT /posts/{id}/video) ; nature absente : vidéo, valeur par défaut de l'API. */
+export const isReuploadable = (kind: PreviewPost['kind']): boolean => (kind ?? 'video') === 'video'
+
+/** Motif d'une action grisée parce que le média a été retiré (clé française), même texte que l'API : redépôt pour
+ *  une vidéo, nouvelle publication pour le reste (image, story, carrousel, son). */
+export const mediaRemovedBlocked = (kind: PreviewPost['kind']): string =>
+  isReuploadable(kind) ? REMOVED.blockedVideo : REMOVED.blockedOther
 
 /** Le fichier a été retiré du stockage : annoncé par `media_removed`, ou par le refus du serveur. */
 export const isMediaRemoved = (post: Pick<PreviewPost, 'media_removed' | 'blocked_reason'>): boolean =>
@@ -144,26 +151,29 @@ export interface MediaRemovedState {
   at: string | null
   label: string
   detail: string
-  /** Libellé du lien vers le redépôt du fichier (PUT /posts/{id}/video). */
+  /** Libellé du lien vers le redépôt d'une vidéo (PUT /posts/{id}/video). */
   reupload: string
   /** Motif à montrer sur chaque action grisée. */
   blocked: Readonly<Record<MediaAction, string>>
 }
 
+type RemovedPost = Pick<PreviewPost, 'media_removed' | 'blocked_reason'> & Partial<Pick<PreviewPost, 'kind'>>
+
 /** Mention « Média supprimé » d'une publication (fiche, carte du planning) ; null si son fichier est là. */
-export function mediaRemovedState(post: Pick<PreviewPost, 'media_removed' | 'blocked_reason'>): MediaRemovedState | null {
+export function mediaRemovedState(post: RemovedPost): MediaRemovedState | null {
   if (!isMediaRemoved(post)) return null
   const r = post.media_removed
+  const blocked = mediaRemovedBlocked(post.kind)
   return {
     at: r?.at ?? null, label: REMOVED.label, detail: r && r.reason !== 'rotation' ? REMOVED.other : REMOVED.rotation,
     reupload: REMOVED.reupload,
-    blocked: { retry: REMOVED.blocked, addTargets: REMOVED.blocked, download: REMOVED.blocked, publishNow: REMOVED.blocked },
+    blocked: { retry: blocked, addTargets: blocked, download: blocked, publishNow: blocked },
   }
 }
 
 /** Motif qui grise une action à cause du média retiré, null si le média n'empêche rien. Les autres refus (statut,
  *  droits) restent l'affaire de l'écran. */
-export function mediaBlocked(post: Pick<PreviewPost, 'media_removed' | 'blocked_reason'>, action: MediaAction): string | null {
+export function mediaBlocked(post: RemovedPost, action: MediaAction): string | null {
   return mediaRemovedState(post)?.blocked[action] ?? null
 }
 
@@ -225,7 +235,7 @@ export function downloadPlan(post: PreviewPost, x: { thumbnail?: boolean } = {})
   const layout = previewLayout(post.kind, { hasMedia, mime: post.mime_type, itemCount: post.item_count ?? items.length })
   const none: DownloadPlan = { files: [], reason: null, notice: null }
   if (isTextLayout(layout)) return none
-  if (isMediaRemoved(post)) return { files: [], reason: REMOVED.blocked, notice: null }
+  if (isMediaRemoved(post)) return { files: [], reason: mediaRemovedBlocked(post.kind), notice: null }
   const unavailable: DownloadPlan = { files: [], reason: post.status === 'RECEIVING' ? TEXT.receiving : TEXT.missing, notice: null }
   const base = `cm-${post.id}`
   if (layout === 'carousel') {

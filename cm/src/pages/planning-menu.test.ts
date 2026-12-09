@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { PLANNING_TEXTS, planningActions, type ActionTarget, type Step, type Translate } from '../core/planning-actions.ts'
-import { MEDIA_REMOVED_BLOCKED, POST_PREVIEW_TEXTS } from '../core/post-preview.ts'
+import { POST_PREVIEW_TEXTS } from '../core/post-preview.ts'
 import { execWith, hasMenu, kindMarkOf, menuItemsOf, PLANNING_MENU_UI_TEXTS, rightsOf, targetButtons, viewsTitleOf } from './planning-menu.ts'
 
 // Dictionnaire anglais du site, lu comme scripts/i18n-check.mjs.
@@ -29,7 +29,9 @@ test('textes de l’aperçu et du téléchargement de la fiche Publication : cha
 test('menuItemsOf : média retiré, « Publier maintenant » grisé avec son motif traduit, les autres actions libres', () => {
   const subject = { postId: 7, kind: 'video', targets: [tg(1, 'tiktok', 'SCHEDULED')], published: [], complete: true, mediaRemoved: true }
   const items = menuItemsOf(planningActions(subject, { canEdit: true }), t)
-  assert.equal(items.find(i => i.id === 'publishNow')?.disabled, MEDIA_REMOVED_BLOCKED)
+  assert.equal(items.find(i => i.id === 'publishNow')?.disabled, 'Média supprimé : redéposez la vidéo pour la réutiliser.')
+  const image = menuItemsOf(planningActions({ ...subject, kind: 'image' }, { canEdit: true }), t)
+  assert.equal(image.find(i => i.id === 'publishNow')?.disabled, 'Média supprimé : recréez la publication pour la réutiliser.')
   assert.deepEqual(items.filter(i => i.disabled).map(i => i.id), ['publishNow'])
 })
 

@@ -1,7 +1,10 @@
 // FICHIER COPIÉ depuis shared/cm-core/storage.test.ts : ne le modifiez pas ici (node shared/sync.mjs).
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { STORAGE_TEXTS, driveVisible, fmtBytes, isUnlimited, rotationList, storageGauge, storageState } from './storage.ts'
+import {
+  GIB, STORAGE_TEXTS, curvePoints, driveVisible, effectiveQuota, fmtBytes, gbInput, isUnlimited, lastTotal, parseGb, rotationList, sizeText,
+  storageGauge, storageState, storageTone, usedPercent,
+} from './storage.ts'
 import type { StorageInfo } from './types.ts'
 
 const GB = 1024 ** 3
@@ -75,7 +78,60 @@ test('options Google Drive : seulement pour un tiroir qui en a déjà relié un'
   assert.equal(driveVisible(null), false)
 })
 
+test('administration : taille lisible en unités binaires', () => {
+  assert.deepEqual(sizeText(0), { text: '{n} Mo', n: 0 })
+  assert.deepEqual(sizeText(null), { text: '{n} Mo', n: 0 })
+  assert.deepEqual(sizeText(300 * 1024 ** 2), { text: '{n} Go', n: 0.3 })
+  assert.deepEqual(sizeText(50 * 1024 ** 2), { text: '{n} Mo', n: 50 })
+  assert.deepEqual(sizeText(9.5 * GIB), { text: '{n} Go', n: 9.5 })
+  assert.deepEqual(sizeText(1.5 * 1024 ** 4), { text: '{n} To', n: 1.5 })
+})
+
+test('administration : saisie en Go', () => {
+  assert.equal(gbInput(null), '')
+  assert.equal(gbInput(0), '')
+  assert.equal(gbInput(10 * GIB), '10')
+  assert.equal(gbInput(2.5 * GIB), '2.5')
+  assert.equal(parseGb(''), 0)
+  assert.equal(parseGb('  '), 0)
+  assert.equal(parseGb('0'), 0)
+  assert.equal(parseGb('10'), 10 * GIB)
+  assert.equal(parseGb('2,5'), 2.5 * GIB)
+  assert.equal(parseGb('2.5'), 2.5 * GIB)
+  assert.equal(parseGb('-1'), undefined)
+  assert.equal(parseGb('dix'), undefined)
+  assert.equal(parseGb('1e3'), undefined)
+  // 100 To au plus, comme l'API.
+  assert.equal(parseGb('102400'), 102400 * GIB)
+  assert.equal(parseGb('102401'), undefined)
+})
+
+test('administration : couleur, pourcentage et quota effectif', () => {
+  assert.equal(storageTone(null), 'muted')
+  assert.equal(storageTone(50), 'ok')
+  assert.equal(storageTone(90), 'warn')
+  assert.equal(storageTone(100), 'danger')
+  assert.equal(usedPercent(5, 10), 50)
+  assert.equal(usedPercent(5, null), null)
+  assert.equal(usedPercent(5, 0), null)
+  assert.deepEqual(effectiveQuota(null, 10 * GIB), { bytes: 10 * GIB, source: 'default' })
+  assert.deepEqual(effectiveQuota(null, null), { bytes: null, source: 'default' })
+  assert.deepEqual(effectiveQuota({ quota_bytes: 0 }, 10 * GIB), { bytes: null, source: 'exception' })
+  assert.deepEqual(effectiveQuota({ quota_bytes: 2 * GIB }, null), { bytes: 2 * GIB, source: 'exception' })
+})
+
+test('administration : points de la courbe et dernier total', () => {
+  const d = (total_bytes: number) => ({ total_bytes })
+  assert.deepEqual(curvePoints([], 100, 50), { points: '', max: 0 })
+  assert.deepEqual(curvePoints([d(4)], 100, 50), { points: '0,0 100,0', max: 4 })
+  assert.deepEqual(curvePoints([d(0), d(0)], 100, 50), { points: '0,50 100,50', max: 0 })
+  assert.deepEqual(curvePoints([d(0), d(5), d(10)], 100, 50), { points: '0,50 50,25 100,0', max: 10 })
+  assert.equal(lastTotal({ start_total_bytes: 7, days: [] }), 7)
+  assert.equal(lastTotal({ start_total_bytes: 7, days: [{ day: '2026-12-01', added_bytes: 3, removed_bytes: 0, net_bytes: 3, total_bytes: 10 }] }), 10)
+})
+
 test('textes : clés françaises sans doublon', () => {
   assert.equal(new Set(STORAGE_TEXTS).size, STORAGE_TEXTS.length)
   assert.ok(STORAGE_TEXTS.includes('Pendant la bêta, le stockage est sans limite pour tout ce que vous programmez.'))
+  for (const k of ['{n} To', '{n} Go', '{n} Mo']) assert.ok(STORAGE_TEXTS.includes(k), k)
 })

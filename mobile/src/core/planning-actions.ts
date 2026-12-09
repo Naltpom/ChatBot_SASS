@@ -18,7 +18,7 @@
 // et mobile/src/i18n/en/*.ts (PLANNING_TEXTS les liste toutes, pour les tests de traduction des projets).
 // Statuts : les mêmes ensembles que l'API (api/src/models/cm.py, routers/cm.py CANCELLABLE, cm_manual.py BY_HAND).
 import { PLATFORM_IDS, isOAuth, isPlatform, platformDef, type PostKind, type StatMetric } from './platforms.ts'
-import { MEDIA_REMOVED_BLOCKED } from './post-preview.ts'
+import { mediaRemovedBlocked } from './post-preview.ts'
 import type { MediaRemoved } from './types.ts'
 
 /** Traduction du projet : t(clé française, paramètres). */
@@ -63,6 +63,8 @@ export interface PlanningSubject {
   hidden?: number
   /** Fichier retiré du stockage : « Publier maintenant » grisé (rien à envoyer). */
   mediaRemoved?: boolean
+  /** Nature lue sur la carte du planning (`post_kind`), pour le motif du média retiré avant la relecture. */
+  itemKind?: PostKind | string | null
 }
 /** Droits : rôle (useRole().canEdit) et, si le projet le sait, droit par compte (rôle du compte ≠ « viewer »). */
 export interface ActionRights { canEdit: boolean; canEditAccount?: (platform: string, accountId: number) => boolean }
@@ -73,6 +75,8 @@ export interface ItemLike {
   account_name?: string | null; status?: string; post_id?: number; group?: string
   /** Cible d'une publication dont le fichier a été retiré du stockage. */
   media_removed?: MediaRemoved | null
+  /** Nature de la publication (GET /calendar). */
+  post_kind?: PostKind | string | null
 }
 /** Numéro de publication d'une clé de groupe « p123 » ou « p123#1 ». */
 const postOfKey = (k: string | null | undefined): number | null => { const m = /^p(\d+)/.exec(k || ''); return m ? Number(m[1]) : null }
@@ -92,8 +96,8 @@ export function subjectFromItems(items: readonly ItemLike[], key?: string | null
   const keyed = postOfKey(key) ?? postOfKey(items.find(i => i.group)?.group)
   const shown = targets.map(x => x.post_id).filter((x): x is number => x != null)
   const postId = (keyed != null && shown.includes(keyed) ? keyed : shown[0]) ?? keyed ?? null
-  const removed = items.some(i => i.kind === 'target' && i.post_id === postId && i.media_removed != null)
-  return { postId, kind: null, targets, published, complete: false, ...(removed ? { mediaRemoved: true } : {}) }
+  const removed = items.find(i => i.kind === 'target' && i.post_id === postId && i.media_removed != null)
+  return { postId, kind: null, targets, published, complete: false, ...(removed ? { mediaRemoved: true, itemKind: removed.post_kind ?? null } : {}) }
 }
 
 /** Publication relue (GET /posts/{id}) : ce que withPost en lit. */
@@ -177,7 +181,7 @@ export function planningActions(s: PlanningSubject, rights: ActionRights, opts: 
   }
   const mine = live(s).filter(editableBy(rights))
   const now = mine.filter(x => PUBLISHABLE_NOW.includes(x.status))
-  if (now.length) out.push(s.mediaRemoved ? { ...make('publishNow', now), disabled: MEDIA_REMOVED_BLOCKED } : make('publishNow', now))
+  if (now.length) out.push(s.mediaRemoved ? { ...make('publishNow', now), disabled: mediaRemovedBlocked(s.kind ?? s.itemKind) } : make('publishNow', now))
   // Un épisode de podcast n'existe que dans le flux servi par Chapote : rien à publier soi-même ailleurs.
   const hand = mine.filter(x => BY_HAND.includes(x.status) && !(isPlatform(x.platform) && !isOAuth(x.platform)))
   if (hand.length) out.push(make('markPublished', hand))
