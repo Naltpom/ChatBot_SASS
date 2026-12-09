@@ -5,13 +5,14 @@
 //   n'est prévu ni publié, sous l'en-tête du calendrier.
 // - « Protégez vos comptes » : après le premier compte connecté, proposer une clé d'accès (masquable 30 jours).
 // Une seule carte à la fois au-dessus du calendrier (PlanningNudge) : sur téléphone, empilées, elles repoussaient le
-// planning trois écrans plus bas. Priorité : connecter un compte (écran vide du Planning) > Google Drive (bandeau
-// général de Layout) > clé d'accès > Bien démarrer.
+// planning trois écrans plus bas. Priorité : connecter un compte (écran vide du Planning) > clé d'accès > Bien
+// démarrer.
 import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { ALL, get2fa, getPosts, requestEmailVerification, type Platform } from '../api'
 import { useSession } from '../session'
-import { driveAlert, myDrawer } from '../core/spaces.ts'
+import { myDrawer } from '../core/spaces.ts'
+import { driveVisible } from '../core/storage.ts'
 import { t } from '../i18n'
 import { PlatformLogo } from './PlatformLogo'
 import { Icon } from './ui'
@@ -36,12 +37,14 @@ export function StartChecklist() {
       .then(p => setHasPost(p.length > 0)).catch(() => setHasPost(null))
   }, [own.length])
 
-  const storage = myDrawer(spaces)?.storage        // mon Drive (une personne = un tiroir)
+  const storage = myDrawer(spaces)?.storage        // une personne = un tiroir
+  // Relier un Drive : proposé seulement à un tiroir qui en a déjà relié un ; sans `provider`, le serveur exige un Drive.
+  const driveDone = !!storage && (storage.provider ? storage.provider === 'drive' : storage.state !== 'missing')
   const items: Item[] = [
     { key: 'account', title: t('Compte Chapote créé'), done: true },
     { key: 'connect', title: t('Connecter un compte TikTok, YouTube, Instagram, Threads ou Facebook'), done: own.length > 0 || shared.length > 0, run: () => nav('/comptes') },
     ...(own.length ? [
-      { key: 'drive', title: t('Relier Google Drive'), done: !!storage && storage.state !== 'missing', run: () => nav('/reglages/stockage') },
+      ...(driveVisible(storage) ? [{ key: 'drive', title: t('Relier Google Drive'), done: driveDone, run: () => nav('/reglages/stockage') }] : []),
       { key: 'video', title: t('Planifier une première vidéo'), done: !!hasPost, run: () => nav('/nouvelle') },
     ] : []),
     // Vérification de l'e-mail demandée après la 1re victoire, pas à l'inscription.
@@ -125,31 +128,24 @@ export function ExampleWeek({ canEdit }: { canEdit: boolean }) {
 const PROTECT_SNOOZE = 30 * 864e5
 
 /** Clé d'accès à proposer ? null tant qu'on ne sait pas (pas de carte pendant le chargement, pour ne pas sauter). */
-function useProtect(enabled: boolean) {
+function useProtect() {
   const { me, accounts } = useSession()
   const key = `cm.protect.snoozed.${me?.id}`
   const [snoozed, setSnoozed] = useState(() => Date.now() - Number(read(key) || 0) < PROTECT_SNOOZE)
   const [needed, setNeeded] = useState<boolean | null>(null)
   const own = accounts.some(a => a.mine !== false)
   useEffect(() => {
-    if (!enabled || !own || snoozed) return
+    if (!own || snoozed) return
     get2fa().then(s => setNeeded(s.passkeys.length === 0)).catch(() => setNeeded(false))
-  }, [enabled, own, snoozed])
+  }, [own, snoozed])
   const later = () => { write(key, String(Date.now())); setSnoozed(true) }
   return { needed: !own || snoozed ? false : needed, later }
 }
 
-/** Le bandeau « Connectez un Google Drive » (StorageGate, Layout) est affiché : c'est déjà LA carte de la page. */
-function useDriveMissing() {
-  const { spaces } = useSession()
-  return driveAlert(myDrawer(spaces)) === 'missing'
-}
-
 /** La carte d'accueil du Planning : une seule, la plus utile (voir l'en-tête du fichier). */
 export function PlanningNudge() {
-  const drive = useDriveMissing()
-  const protect = useProtect(!drive)
-  if (drive || protect.needed === null) return null
+  const protect = useProtect()
+  if (protect.needed === null) return null
   return protect.needed ? <ProtectCard onLater={protect.later} /> : <StartChecklist />
 }
 

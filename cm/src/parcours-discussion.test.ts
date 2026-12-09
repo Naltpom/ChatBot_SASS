@@ -5,15 +5,17 @@ const store = new Map<string, string>()
 ;(globalThis as { sessionStorage?: unknown }).sessionStorage = {
   getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => { store.set(k, v) }, removeItem: (k: string) => { store.delete(k) },
 }
-const { clearLocal, driveGb, isPast, loadLocal, mergeAnswers, nextStep, notifPrefs, offerPlan, parseTags, saveLocal, withTags } = await import('./parcours-discussion.ts')
+const { clearLocal, isPast, loadLocal, mergeAnswers, nextStep, notifPrefs, parseTags, saveLocal, STEP_ORDER, withTags } = await import('./parcours-discussion.ts')
 
 const none = { uploaded: false, accounts: 0, scheduled: false, status: null }
-const base = { who: 'own', count: '1', platforms: ['tiktok'], drive: '5', per_time: 10 } as const
+const base = { who: 'own', count: '1', platforms: ['tiktok'], per_time: 10 } as const
 
 test('les questions dans l’ordre, puis la vidéo, la légende, le compte et la programmation', () => {
   assert.equal(nextStep({}, none), 'who')
   assert.equal(nextStep({ who: 'own' }, none), 'count')
   assert.equal(nextStep({ who: 'own', count: '1', platforms: [] }, none), 'platforms')
+  // Aucune question sur Google Drive : après les plateformes, le nombre de vidéos à la fois.
+  assert.equal(nextStep({ who: 'own', count: '1', platforms: ['tiktok'] }, none), 'per_time')
   assert.equal(nextStep({ ...base }, none), 'video')
   assert.equal(nextStep({ ...base }, { ...none, uploaded: true }), 'typical')
   assert.equal(nextStep({ ...base, typical: 'yes' }, { ...none, uploaded: true }), 'caption')
@@ -43,11 +45,10 @@ test('pendant l’attente, les petites questions ; après la mise en ligne, le c
   assert.ok(isPast('who', 'count') && !isPast('finalise', 'comment'))
 })
 
-test('place du Drive et offre au Go', () => {
-  assert.equal(driveGb('15'), 15)
-  assert.equal(driveGb('unsure'), null)
-  assert.equal(driveGb(undefined), null)
-  assert.ok(offerPlan('0') && offerPlan('unsure') && !offerPlan('5'))
+test('aucune étape Google Drive dans la conversation, même si les réponses enregistrées en contiennent une', () => {
+  assert.ok(!(STEP_ORDER as string[]).includes('drive'))
+  const saved = { who: 'own', count: '1', platforms: ['tiktok'], drive: '0' } as Parameters<typeof nextStep>[0]
+  assert.equal(nextStep(saved, none), 'per_time')
 })
 
 test('notifications : « Tout », « Seulement l’important », « Le strict minimum », sans toucher aux canaux verrouillés', () => {

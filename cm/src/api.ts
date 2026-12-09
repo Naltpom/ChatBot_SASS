@@ -6,7 +6,7 @@ import { webClient } from './version'
 // (compte partagé avec chapote.fr). Le cookie de session est posé par l'API (httpOnly).
 
 // Types communs au site et à l'app : module partagé (src/core, copie de shared/cm-core).
-import type { AccountStatus, GroupColor, Platform } from './core/types.ts'
+import type { AccountStatus, GroupColor, MediaRemoved, Platform, StorageInfo, StorageState } from './core/types.ts'
 import {
   oauthPath, platformDef, PLATFORM_IDS, PLATFORMS as PLATFORM_DEFS, PLATFORMS_HEADER, PLATFORMS_HEADER_VALUE, platformsWhere, type PlatformWith,
   type PostKind,
@@ -107,6 +107,9 @@ export interface Post {
   /** Fichier principal : type, et lisible sur le serveur, dans la bibliothèque ou dans le Drive. Diapos d'un carrousel
    *  (`items`) et miniature gardée en base (`preview`). Absents si l'API ne les rend pas : replis de core/post-preview.ts. */
   mime_type?: string | null; media_available?: boolean; items?: PostMediaItem[]; preview?: PostPreviewImage | null
+  /** Fichier retiré du stockage et actions qui relisent le média (core/post-preview.ts, mediaRemovedState). */
+  media_removed?: MediaRemoved | null; can_retry?: boolean | null; can_add_targets?: boolean | null; can_download?: boolean | null
+  blocked_reason?: string | null
 }
 /** Fichiers d'une publication, lus avec la session : fichier principal (vidéo, image ou son), diapo, miniature. */
 export const postMediaPath = (id: number) => `/api/cm/posts/${id}/video`
@@ -137,11 +140,18 @@ export const setYoutubeAccount = (org: number | null, id: number, body: { public
   send<Account>('PATCH', `/api/cm/accounts/youtube/${id}${q(org)}`, body)
 export type CmRole = 'admin' | 'editor' | 'viewer'
 export type Retention = 'keep' | 'delete_after_publish' | 'delete_after_days'
-export type StorageState = 'ok' | 'almost_full' | 'full' | 'missing'
-export interface Storage {
-  connected: boolean; email: string | null; folder_url?: string | null; quota_gb: number | null; used_bytes: number; drive_free_bytes: number | null
-  retention: Retention | null; delete_after_days: number | null; state: StorageState; max_quota_gb?: number | null
-  /** Pas de Drive à relier (aucun compte à moi) : lu comme « ok ». */
+export type { StorageState }
+/** Réglages d'un Google Drive relié (premier stockage Drive repris à plat dans le résumé). */
+interface DriveSettings {
+  connected: boolean; email: string | null; folder_url?: string | null; quota_gb: number | null; drive_free_bytes: number | null
+  retention: Retention | null; delete_after_days: number | null; max_quota_gb?: number | null
+}
+/** Stockage d'un tiroir (GET /api/cm/spaces → storage, GET /api/cm/drive/storage(s)) : `state`, `used_bytes`,
+ *  `quota_bytes`… sont ceux du stockage Chapote (core/types.ts StorageInfo) ; ceux du Drive sont préfixés `drive_`. */
+export interface Storage extends DriveSettings, Partial<Pick<StorageInfo, 'provider' | 'quota_bytes' | 'unlimited' | 'drive_available' | 'rotation_next'>> {
+  used_bytes: number; state: StorageState
+  drive_state?: StorageState | null; drive_used_bytes?: number | null
+  /** Tiroir partagé avec moi : sa place est l'affaire de son propriétaire. */
   not_needed?: boolean
 }
 /** Tiroir de comptes (GET /api/cm/spaces) : le mien (`org_id: null`), puis un par personne qui m'a partagé un groupe
@@ -167,7 +177,7 @@ import type { Forecast } from './core/forecast'
 export type CalendarItem =
   | (Video & { kind: 'video'; at: string; group?: string; post_kind?: PostKind | null; item_count?: number | null; forecast?: Forecast })
   | (Target & { kind: 'target'; at: string; title: string; group?: string; rights?: Rights | null; variant_of?: number | null
-      post_kind?: PostKind | null; item_count?: number | null; forecast?: Forecast })
+      post_kind?: PostKind | null; item_count?: number | null; forecast?: Forecast; media_removed?: MediaRemoved | null })
 /** KPI prédictif d'une publication (GET /calendar?predictions=1 → `forecast`) : types communs du site et de l'app. */
 export type { Forecast, ForecastKpi, ForecastMetric } from './core/forecast'
 export interface CalendarDay { day: string; followers: number | null; views: number | null; followers_delta: number | null; views_delta: number | null }
@@ -567,7 +577,10 @@ export async function putCover(postId: number, image: File): Promise<void> {
 
 /** `item` : élément d'un carrousel (PUT /posts/{id}/items/{item}/parts/{n}). */
 export async function putPart(postId: number, index: number, bytes: Blob, item?: number): Promise<void> {
-  const path = item == null ? `/api/cm/posts/${postId}/parts/${index}` : `/api/cm/posts/${postId}/items/${item}/parts/${index}`
+  await putChunk(item == null ? `/api/cm/posts/${postId}/parts/${index}` : `/api/cm/posts/${postId}/items/${item}/parts/${index}`, bytes)
+}
+
+async function putChunk(path: string, bytes: Blob): Promise<void> {
   for (let attempt = 0; ; attempt++) {
     let res: Response
     try {
@@ -585,6 +598,17 @@ export async function putPart(postId: number, index: number, bytes: Blob, item?:
     try { const b = await res.json(); if (typeof b?.detail === 'string') message = b.detail } catch { /* */ }
     throw new ApiError(res.status, message)
   }
+}
+
+/** Redépôt de la vidéo d'une publication dont le fichier a été retiré : PUT /posts/{id}/video, morceaux, puis
+ *  validation (efface `media_removed`). `onProgress` : part envoyée, de 0 à 1. */
+export async function reuploadVideo(postId: number, file: File, onProgress?: (p: number) => void): Promise<Post> {
+  const plan = await send<{ part_size: number; part_count: number }>('PUT', `/api/cm/posts/${postId}/video`, { video_size: file.size })
+  for (let i = 0; i < plan.part_count; i++) {
+    await putChunk(`/api/cm/posts/${postId}/video/parts/${i}`, file.slice(i * plan.part_size, Math.min(file.size, (i + 1) * plan.part_size)))
+    onProgress?.((i + 1) / plan.part_count)
+  }
+  return send<Post>('POST', `/api/cm/posts/${postId}/video/complete`)
 }
 
 // Connexion des comptes
@@ -680,8 +704,10 @@ export type DriveArchive = { oauth_enabled: boolean; connected: boolean; email: 
 export const getDriveArchive = (org: number | null) => call<DriveArchive>(`/api/cm/drive/archive${q(org)}`)
 export const startDriveOAuth = (org: number | null, name?: string) =>
   send<{ authorize_url: string }>('POST', '/api/cm/drive/oauth/start', { org_id: org, ...(name ? { name } : {}) })
-export interface StorageItem extends Storage {
+/** Un stockage Google Drive : `state` et `used_bytes` sont ceux de ce Drive. */
+export interface StorageItem extends DriveSettings {
   id: number; name: string; position: number; room_bytes: number | null; error: string | null
+  used_bytes: number; state: StorageState
   assign: { accounts?: [Platform, number][]; groups?: number[] } | null
 }
 export type Storages = Storage & { storages: StorageItem[] }

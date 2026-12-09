@@ -102,9 +102,9 @@ export function badgeKeys(): (keyof Waiting)[] {
   return ['news']
 }
 
-/** Pages où le Drive compte (publier, préparer, ranger des vidéos, comptes) : seules à montrer le bandeau ou la
- *  fenêtre « Connecter votre Google Drive ». Ailleurs (Réglages, Aide, Partage, Administration…), rien. Même
- *  règle dans l'app (mobile/src/lib/nav-logic.ts, `drivePromptHere`). */
+/** Pages où le stockage compte (publier, préparer, ranger des vidéos, comptes) : seules à montrer le bandeau
+ *  « stockage presque plein / plein ». Ailleurs (Réglages, Aide, Partage, Administration…), rien. Même règle dans
+ *  l'app (mobile/src/lib/nav-logic.ts, `drivePromptHere`). */
 const DRIVE_PAGES = ['/planning', '/nouvelle', '/brouillon', '/brouillons', '/a-valider', '/bibliotheque', '/comptes']
 export function driveMatters(path: string): boolean {
   return path === '/' || DRIVE_PAGES.some(p => under(path, p))

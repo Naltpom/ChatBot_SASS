@@ -1,15 +1,17 @@
-// Mon stockage Drive (obligatoire pour publier mes comptes) : carte de réglages, bandeau presque plein / plein,
-// et écran « Connecter votre Google Drive » à la 1re ouverture si j'ai des comptes et pas de Drive. Une personne a un
-// seul tiroir, donc un seul ensemble de stockages (le sien) ; les comptes qu'on me partage rangent leurs vidéos dans
-// le Drive de leur propriétaire (`myDrawer`, core/spaces.ts).
-import { myDrawer } from '../core/spaces.ts'
+// Stockage de mon tiroir : stockage Chapote (jauge, phrase « sans limite », médias qui partiraient en premier), puis
+// mes Google Drive, seulement pour un tiroir qui en a déjà relié un (`driveVisible`, core/storage.ts), et bandeau
+// presque plein / plein. Une personne a un seul tiroir ; les comptes qu'on me partage relèvent du stockage de leur
+// propriétaire (`myDrawer`, core/spaces.ts).
+import { driveAlert, myDrawer } from '../core/spaces.ts'
+import { driveVisible, rotationList, storageGauge } from '../core/storage.ts'
 import { useState } from 'react'
-import { Link, useLocation, useSearchParams } from 'react-router-dom'
-import { addStorage, getAccounts, getStorages, patchStorage, removeStorage, startDriveOAuth, type Account, type Group, type Retention, type Storage, type StorageItem, type Storages } from '../api'
+import { Link } from 'react-router-dom'
+import { addStorage, ApiError, getAccounts, getStorages, patchStorage, removeStorage, startDriveOAuth, type Account, type Group, type Retention, type Storage, type StorageItem, type Storages } from '../api'
 import { useLoad, useSession } from '../session'
-import { Icon, Msg, Sheet } from './ui'
+import { Icon, Msg } from './ui'
 import { confirmDialog } from './confirm'
 import { locale, t } from '../i18n'
+import { fmtDayTime } from '../format'
 import { noteDriveReturn } from '../drive-return'
 
 const GB = 1024 ** 3
@@ -17,6 +19,17 @@ export function bytes(n: number | null | undefined): string {
   if (n == null) return '—'
   return n >= GB / 10 ? t('{n} Go', { n: (n / GB).toLocaleString(locale(), { minimumFractionDigits: 1, maximumFractionDigits: 1 }) })
     : t('{n} Mo', { n: Math.max(0, Math.round(n / (1024 * 1024))) })
+}
+/** Message d'un dépôt refusé faute de place (409 storage_full, 507 storage_unavailable), dans la langue de
+ *  l'interface ; sinon celui de l'erreur. */
+export function depositError(e: unknown): string {
+  if (e instanceof ApiError && e.data?.code === 'storage_full') {
+    const n = (v: unknown) => (typeof v === 'number' ? v : null)
+    return t('Stockage plein : ce fichier fait {needed}, il reste {free}. Les publications programmées, en cours, en brouillon, à relancer ou publiées depuis moins de 72 h ne sont jamais supprimées : supprimez des publications dont vous n’avez plus besoin.',
+      { needed: bytes(n(e.data.needed_bytes)), free: bytes(n(e.data.free_bytes)) })
+  }
+  if (e instanceof ApiError && e.data?.code === 'storage_unavailable') return t('Capacité de stockage temporairement atteinte : réessayez plus tard.')
+  return (e as Error).message
 }
 const RETENTION: [Retention, string][] = [
   ['keep', 'Tout garder dans le Drive'],
@@ -30,17 +43,13 @@ async function connectDrive(org: number | null, setErr: (s: string) => void, nam
   try { window.location.assign((await startDriveOAuth(org, name)).authorize_url) } catch (e) { setErr((e as Error).message) }
 }
 
-/** Jauge : octets rangés par Chapote sur le quota réservé (ou sur ce qui reste dans le Drive). */
-function Gauge({ s }: { s: Storage }) {
+/** Jauge d'un Google Drive : octets rangés par Chapote sur le quota réservé (ou sur ce qui reste dans le Drive). */
+function DriveGauge({ s }: { s: StorageItem }) {
   const cap = s.quota_gb ? s.quota_gb * GB : s.drive_free_bytes != null ? s.used_bytes + s.drive_free_bytes : null
   const pct = cap ? Math.min(100, Math.round((s.used_bytes / cap) * 100)) : 0
-  const color = s.state === 'full' ? 'var(--danger)' : s.state === 'almost_full' ? 'var(--warn)' : 'var(--primary)'
   return (
     <div className="col" style={{ gap: 6 }}>
-      <div role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} aria-label={t('Stockage utilisé')}
-           style={{ height: 10, borderRadius: 999, background: 'var(--surface-2)', overflow: 'hidden' }}>
-        <div style={{ width: `${pct}%`, height: '100%', background: color }} />
-      </div>
+      <Meter pct={pct} state={s.state} />
       <span className="tiny muted">
         {s.quota_gb ? t('{used} utilisés par Chapote sur {quota} Go réservés', { used: bytes(s.used_bytes), quota: s.quota_gb })
           : cap ? t('{used} utilisés par Chapote · {free} libres dans le Drive', { used: bytes(s.used_bytes), free: bytes(s.drive_free_bytes) })
@@ -50,22 +59,81 @@ function Gauge({ s }: { s: Storage }) {
   )
 }
 
-/** Mes stockages : un ou plusieurs Google Drive (ou dossiers d'un même Drive), dans l'ordre de remplissage,
- *  éventuellement attribués à mes comptes ou à mes groupes. */
-export function StorageCard() {
+function Meter({ pct, state }: { pct: number; state: string }) {
+  const color = state === 'full' ? 'var(--danger)' : state === 'almost_full' ? 'var(--warn)' : 'var(--primary)'
+  return (
+    <div role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} aria-label={t('Stockage utilisé')}
+         style={{ height: 10, borderRadius: 999, background: 'var(--surface-2)', overflow: 'hidden' }}>
+      <div style={{ width: `${pct}%`, height: '100%', background: color }} />
+    </div>
+  )
+}
+
+/** Stockage Chapote du tiroir : place prise (sur le quota s'il y en a un), et quand la place manque, les médias qui
+ *  partiraient en premier. Tailles reformatées dans la langue de l'interface. */
+function ChapoteStorage({ s }: { s: Storage }) {
+  const info = { used_bytes: s.used_bytes, quota_bytes: s.quota_bytes ?? null, state: s.state, unlimited: s.unlimited, rotation_next: s.rotation_next }
+  const g = storageGauge(info)
+  const rot = rotationList(info)
+  const sizes = { used: bytes(s.used_bytes), ...(s.quota_bytes ? { quota: bytes(s.quota_bytes) } : {}) }
+  return (
+    <section className="card col" style={{ gap: 12 }} aria-labelledby="t-storage">
+      <div className="row" style={{ gap: 10 }}>
+        <span className="empty-ico" style={{ width: 36, height: 36, flex: 'none' }}><Icon name="layers" /></span>
+        <div className="grow" style={{ minWidth: 0, flex: '1 1 200px' }}>
+          <h2 id="t-storage" style={{ margin: 0, fontSize: 16 }}>{t('Stockage Chapote')}</h2>
+          <div className="tiny muted">{t(g.usage.key, sizes)}</div>
+        </div>
+        {g.badge && <span className="chip tiny strong" style={{ color: g.state === 'full' ? 'var(--danger)' : 'var(--warn)' }}>{t(g.badge)}</span>}
+      </div>
+      {g.ratio != null && <Meter pct={Math.round(g.ratio * 100)} state={g.state} />}
+      {g.notice && <p className="small" style={{ margin: 0 }}>{t(g.notice)}</p>}
+      {rot && (
+        <div className="col" style={{ gap: 6 }}>
+          <b className="small">{t(rot.title)}</b>
+          <ul className="small" style={{ margin: 0, paddingLeft: 0, listStyle: 'none', display: 'grid', gap: 4 }}>
+            {rot.rows.map(r => (
+              <li key={r.postId} className="row-nw" style={{ gap: 8 }}>
+                <span className="grow ellipsis">{r.untitled ? t(r.title) : r.title}</span>
+                <span className="tiny muted" style={{ flex: 'none' }}>{fmtDayTime(r.at)}</span>
+              </li>
+            ))}
+          </ul>
+          <span className="tiny muted">{t(rot.rule)}</span>
+        </div>
+      )}
+    </section>
+  )
+}
+
+/** Mon stockage : le stockage Chapote (`chapote`, sauf demande contraire ; absent d'un serveur sans `provider`, qui ne
+ *  connaît que le Drive), puis mes Google Drive si mon tiroir en a déjà relié un. */
+export function StorageCard({ chapote = true }: { chapote?: boolean }) {
+  const st = useLoad(() => getStorages(null), [])
+  const data = st.data
+  if (!data) return st.error ? <Msg kind="err">{st.error}</Msg> : null
+  return (
+    <>
+      {chapote && data.provider && <ChapoteStorage s={data} />}
+      {driveVisible(data) && <DriveCard data={data} setData={st.setData} />}
+    </>
+  )
+}
+
+/** Mes Google Drive (ou dossiers d'un même Drive), dans l'ordre de remplissage, éventuellement attribués à mes
+ *  comptes ou à mes groupes. */
+function DriveCard({ data, setData }: { data: Storages; setData: (d: Storages) => void }) {
   const { groups: all } = useSession()
   const groups = all.filter(g => g.org_id == null)
-  const st = useLoad(() => getStorages(null), [])
   const accounts = useLoad(() => getAccounts(null), [])
   const [err, setErr] = useState('')
   const [ok, setOk] = useState('')
   const [adding, setAdding] = useState(false)
-  const data = st.data
-  if (!data) return st.error ? <Msg kind="err">{st.error}</Msg> : null
   const list = data.storages
+  const driveUsed = data.drive_used_bytes ?? list.reduce((n, x) => n + x.used_bytes, 0)
   const run = async (fn: () => Promise<Storages>, done?: string) => {
     setErr(''); setOk('')
-    try { st.setData(await fn()); if (done) setOk(done) } catch (e) { setErr((e as Error).message) }
+    try { setData(await fn()); if (done) setOk(done) } catch (e) { setErr((e as Error).message) }
   }
   const move = (i: number, d: number) => {
     const j = i + d
@@ -73,13 +141,13 @@ export function StorageCard() {
     run(async () => { await patchStorage(null, list[i].id, { position: list[j].position }); return patchStorage(null, list[j].id, { position: list[i].position }) })
   }
   return (
-    <section className="card col" style={{ gap: 12 }} aria-labelledby="t-storage">
+    <section className="card col" style={{ gap: 12 }} aria-labelledby="t-drive">
       {/* Ligne qui passe à la ligne : sur téléphone, le bouton descend sous le texte (pleine largeur). */}
       <div className="row" style={{ gap: 10 }}>
         <span className="empty-ico" style={{ width: 36, height: 36, flex: 'none' }}><Icon name="layers" /></span>
         <div className="grow" style={{ minWidth: 0, flex: '1 1 200px' }}>
-          <h2 id="t-storage" style={{ margin: 0, fontSize: 16 }}>{t('Stockage')}</h2>
-          <div className="tiny muted">{list.length ? (list.length > 1 ? t('{n} stockages · {used} utilisés', { n: list.length, used: bytes(data.used_bytes) }) : t('{n} stockage · {used} utilisés', { n: list.length, used: bytes(data.used_bytes) })) : t('Aucun Google Drive relié : obligatoire pour publier.')}</div>
+          <h2 id="t-drive" style={{ margin: 0, fontSize: 16 }}>{t('Google Drive')}</h2>
+          <div className="tiny muted">{list.length ? (list.length > 1 ? t('{n} stockages · {used} utilisés', { n: list.length, used: bytes(driveUsed) }) : t('{n} stockage · {used} utilisés', { n: list.length, used: bytes(driveUsed) })) : t('Aucun Google Drive relié.')}</div>
         </div>
         {list.length
           ? <button type="button" className="btn btn-sm storage-cta" onClick={() => setAdding(a => !a)}><Icon name="plus" size={16} />{t('Ajouter')}</button>
@@ -93,7 +161,7 @@ export function StorageCard() {
                     first={i === 0} last={i === list.length - 1} onMove={d => move(i, d)}
                     onSave={body => run(() => patchStorage(null, s.id, body), t('Stockage enregistré.'))}
                     onRemove={async () => {
-                      if (await confirmDialog({ message: list.length === 1 ? t('Retirer « {name} » ? Les fichiers déjà rangés restent dans le Drive. Sans stockage, impossible de publier.', { name: s.name }) : t('Retirer « {name} » ? Les fichiers déjà rangés restent dans le Drive.', { name: s.name }), confirmLabel: t('Retirer'), danger: true }))
+                      if (await confirmDialog({ message: t('Retirer « {name} » ? Les fichiers déjà rangés restent dans le Drive.', { name: s.name }), confirmLabel: t('Retirer'), danger: true }))
                         run(() => removeStorage(null, s.id), t('Stockage retiré.'))
                     }} />
       ))}
@@ -159,7 +227,7 @@ function StorageRow({ s, accounts, groups, first, last, onMove, onSave, onRemove
           <button type="button" className="btn btn-ghost icon-btn btn-sm" aria-label={t('Descendre « {name} »', { name: s.name })} disabled={last} onClick={() => onMove(1)}><Icon name="down" size={16} /></button>
         </span>
       </div>
-      <Gauge s={s} />
+      <DriveGauge s={s} />
       {s.error && <Msg kind="err">{s.error}</Msg>}
       {s.state === 'full' && <Msg kind="err">{t('Plein : ce stockage ne reçoit plus de vidéos.')}</Msg>}
       {s.state === 'almost_full' && <div className="msg msg-warn" role="status">{t('Presque plein (plus de 90 %).')}</div>}
@@ -212,49 +280,14 @@ function StorageRow({ s, accounts, groups, first, last, onMove, onSave, onRemove
   )
 }
 
-/** Bandeau (presque plein / plein) et écran de connexion de mon Drive à la 1re ouverture, si j'ai des comptes. */
+/** Bandeau de mon stockage presque plein ou plein, si j'ai des comptes à moi (comptes partagés avec moi : leur
+ *  propriétaire s'en occupe). */
 export function StorageGate() {
   const { spaces } = useSession()
   const sp = myDrawer(spaces)
-  const { pathname } = useLocation()
-  const [params] = useSearchParams()
-  // Pages qui ont déjà leur carte « Connecter Google Drive » : rien de plus. Adresse qui ouvre une fiche (lien de la
-  // cloche ou d'un e-mail) : bandeau seulement, jamais une deuxième fenêtre par-dessus (la fenêtre viendra plus tard,
-  // sur une page simple : « vu » n'est pas noté).
-  const ownCard = pathname.startsWith('/reglages/stockage') || pathname.startsWith('/bibliotheque')
-  const quiet = ownCard || ['compte', 'personne', 'groupe'].some(k => params.has(k))
-  const s = sp?.storage
-  const key = 'cm.storage-gate.perso'
-  const [seen, setSeen] = useState(() => { try { return sessionStorage.getItem(key) === '1' } catch { return false } })
-  const [err, setErr] = useState('')
-  // Le Drive est celui du propriétaire des comptes : rien à demander à qui n'a pas de comptes à lui
-  // (comptes partagés avec moi : c'est leur propriétaire qui range les vidéos).
-  if (!s || s.not_needed || !(sp?.accounts || 0)) return null
-  const later = () => { try { sessionStorage.setItem(key, '1') } catch { /* */ } setSeen(true) }
-  if (s.state === 'missing') {
-    if (ownCard) return null
-    return seen || quiet ? (
-      <div className="msg msg-warn" role="status" style={{ margin: '0 0 12px' }}>
-        {t('Connectez un Google Drive pour pouvoir publier.')} <Link to="/reglages/stockage">{t('Stockage')}</Link>
-      </div>
-    ) : (
-      <Sheet title={t('Connecter votre Google Drive')} onClose={later}>
-        <div className="col" style={{ gap: 12 }}>
-          <p style={{ margin: 0 }}>{t('Chapote range vos vidéos, légendes et couvertures dans')} <b>{t('votre')}</b> {t('Google Drive : c’est là qu’elles sont stockées, et vous les gardez.')}</p>
-          <p className="small" style={{ margin: 0 }}>{t('Rien à choisir : Chapote crée son dossier « cm.chapote.fr » à la racine de votre Drive (renommez-le ou déplacez-le si vous voulez), et y range chaque vidéo par compte, mois et date.')}</p>
-          <ul className="small" style={{ margin: 0, paddingLeft: 18 }}>
-            <li>{t('Chapote ne voit que les fichiers qu’il crée, rien d’autre de votre Drive.')}</li>
-            <li>{t('Vous choisissez combien de place lui réserver, et si les vidéos sont supprimées après publication.')}</li>
-            <li>{t('Sans Drive relié, impossible de créer une publication.')}</li>
-          </ul>
-          {err && <Msg kind="err">{err}</Msg>}
-          <button type="button" className="btn btn-primary" onClick={() => connectDrive(null, setErr)}>{t('Connecter Google Drive')}</button>
-          <button type="button" className="btn btn-ghost" onClick={later}>{t('Plus tard')}</button>
-        </div>
-      </Sheet>
-    )
-  }
-  if (s.state === 'full') return <div className="msg msg-err" role="alert" style={{ margin: '0 0 12px' }}>{t('Stockage Drive plein : les nouvelles publications sont bloquées.')} <Link to="/reglages/stockage">{t('Gérer le stockage')}</Link></div>
-  if (s.state === 'almost_full') return <div className="msg msg-warn" role="status" style={{ margin: '0 0 12px' }}>{t('Stockage Drive presque plein (plus de 90 %).')} <Link to="/reglages/stockage">{t('Gérer le stockage')}</Link></div>
+  const alert = driveAlert(sp)
+  if (!(sp?.accounts || 0)) return null
+  if (alert === 'full') return <div className="msg msg-err" role="alert" style={{ margin: '0 0 12px' }}>{t('Stockage plein : les nouveaux fichiers sont refusés tant que de la place n’est pas libérée.')} <Link to="/reglages/stockage">{t('Gérer le stockage')}</Link></div>
+  if (alert === 'almost_full') return <div className="msg msg-warn" role="status" style={{ margin: '0 0 12px' }}>{t('Stockage presque plein (plus de 90 %).')} <Link to="/reglages/stockage">{t('Gérer le stockage')}</Link></div>
   return null
 }

@@ -1,9 +1,12 @@
-// Bibliothèque : les vidéos des dossiers Google Drive partagés avec le robot de Chapote.
+// Bibliothèque : les vidéos des dossiers Google Drive partagés avec le robot de Chapote, seulement pour un tiroir qui
+// a déjà relié un Drive (`driveVisible`) ; sinon retour au planning.
 // Les monteurs déposent dans le Drive ; ici on retrouve chaque vidéo (miniature, durée, légende
 // du .txt du même nom) et on la programme sur les comptes, sans rien renvoyer.
 import { StorageCard } from '../components/Storage'
 import { useEffect, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, Navigate, useNavigate } from 'react-router-dom'
+import { myDrawer } from '../core/spaces.ts'
+import { driveVisible } from '../core/storage.ts'
 import {
   addIdentity, addSource, getAssetsPage, getFolders, getIdentities, getRobot, getSources, patchAsset, patchSource,
   removeIdentity, removeSource, scanSource, type Asset, type AssetState, type Identities, type Source,
@@ -362,7 +365,7 @@ const gridCols = (n: number) => (n <= 1 ? 1 : n === 2 || n === 4 ? 2 : 3)
 const autogrid = (n: number) => ({ ['--cols' as string]: String(gridCols(n)), ['--cols-md' as string]: String(Math.min(gridCols(n), 2)) })
 
 export default function Library() {
-  const { org } = useSession()
+  const { org, spaces } = useSession()
   const robot = useLoad(() => getRobot(), [])
   const sources = useLoad(() => getSources(org), [org])
   const [adding, setAdding] = useState(false)
@@ -381,6 +384,8 @@ export default function Library() {
   const enabled = robot.data?.enabled && canAdmin
   const { ownerOf } = useSession()
   const owner = ownerOf({ org_id: org })        // bibliothèque d'une personne qui me partage un groupe
+  const space = org == null ? myDrawer(spaces) : spaces.find(x => x.org_id === org)
+  if (spaces.length && !driveVisible(space?.storage)) return <Navigate to="/planning" replace />
 
   return (
     <>
@@ -394,7 +399,7 @@ export default function Library() {
       {sources.error && <Msg kind="err">{sources.error}</Msg>}
       {!sources.data && sources.loading && <Skeleton h={90} n={2} />}
 
-      <StorageCard />
+      <StorageCard chapote={false} />
       {sources.data && list.length === 0 && enabled && (
         <Empty title={t('Reliez le dossier de vos monteurs')} icon="layers">
           <p style={{ margin: '0 0 14px' }}>{t("Partagez un dossier Google Drive avec le robot de Chapote : chaque vidéo déposée apparaît ici, avec sa légende si un fichier .txt du même nom l'accompagne. Vous n'avez plus qu'à programmer.")}</p>

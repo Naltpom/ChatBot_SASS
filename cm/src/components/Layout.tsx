@@ -9,6 +9,7 @@
 // À partir de 2 apps, le lanceur des apps (Launcher.tsx) remplace le logo. App ouverte : celle de l'adresse ; une page
 // partagée (Bibliothèque, Réglages…) garde l'app ouverte juste avant, sinon la dernière app choisie au lanceur.
 import { StorageGate } from './Storage'
+import { driveVisible } from '../core/storage.ts'
 import { Component, Suspense, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useSession } from '../session'
@@ -48,8 +49,8 @@ const ME_MENU = (superadmin: boolean): NavItem[] => [
 ]
 /** Feuille « Moi » sur téléphone : ce qui n'est pas dans la barre du bas, comme « Gérer » (`manageNav`). Mêmes
  *  libellés que l'app. */
-const ME_SHEET = (superadmin: boolean, content: boolean): NavItem[] => [
-  ...manageNav(MANAGE, content),
+const ME_SHEET = (superadmin: boolean, library: boolean): NavItem[] => [
+  ...manageNav(MANAGE, library),
   { to: '/reglages', label: 'Réglages', icon: 'settings' }, ...WHATS_NEW,
   { to: '/reglages/aide', label: 'Aide et avis', icon: 'info' }, ...(superadmin ? ADMIN : []),
 ]
@@ -184,7 +185,7 @@ function MeList({ items, waiting, onPick }: { items: NavItem[]; waiting: Waiting
 /** En haut à droite : la cloche, puis l'avatar (menu sur ordinateur, feuille « Moi » sur téléphone). La pastille
  *  de l'avatar dit ce qui attend ; sur ordinateur, seulement les nouveautés (le reste est dans la barre latérale,
  *  « Quoi de neuf » n'est que dans ce menu). */
-function HeaderActions({ waiting, content }: { waiting: Waiting; content: boolean }) {
+function HeaderActions({ waiting, library }: { waiting: Waiting; library: boolean }) {
   const desktop = useDesktop()
   const { me, signOut } = useSession()
   const [open, setOpen] = useState(false)
@@ -230,7 +231,7 @@ function HeaderActions({ waiting, content }: { waiting: Waiting; content: boolea
           </button>
         </div>
       )}
-      {open && !desktop && <Sheet title={t('Moi')} onClose={() => setOpen(false)}><MeList items={ME_SHEET(superadmin, content)} waiting={waiting} onPick={() => setOpen(false)} /></Sheet>}
+      {open && !desktop && <Sheet title={t('Moi')} onClose={() => setOpen(false)}><MeList items={ME_SHEET(superadmin, library)} waiting={waiting} onPick={() => setOpen(false)} /></Sheet>}
     </span>
   )
 }
@@ -289,11 +290,12 @@ export function LoadError({ onRetry }: { onRetry: () => Promise<void> }) {
 
 export default function Layout({ fallback }: { fallback?: ReactNode }) {
   const { pathname, search } = useLocation()
-  const { invitations, accounts, scope, me, identity, signOut, config, configError, refresh } = useSession()
+  const { invitations, accounts, scope, me, identity, signOut, config, configError, refresh, spaces } = useSession()
   const apps = config?.apps
   const launcher = showLauncher(apps)
   const home = APPS[homeApp(apps)].siteHome
-  const content = launcherHas(apps, 'content')
+  // Bibliothèque (dossiers Google Drive) : avec Content, et seulement si un de mes tiroirs a déjà relié un Drive.
+  const library = launcherHas(apps, 'content') && spaces.some(sp => driveVisible(sp.storage))
   // App ouverte gardée pour les pages partagées ; notée seulement une fois les préférences lues, pour qu'une page
   // partagée ouverte directement prenne la dernière app choisie au lanceur.
   const { prefs, failed } = useAppsPrefs()
@@ -310,9 +312,9 @@ export default function Layout({ fallback }: { fallback?: ReactNode }) {
   const title = rawTitle ? t(rawTitle) : null
   const back = backTo(pathname, superadmin)
   useEffect(() => { window.scrollTo(0, 0) }, [pathname])
-  // Retour d'une connexion (compte, Drive) lancée depuis /bienvenue : on reprend l'étape où l'on était.
+  // Retour d'une connexion de compte lancée depuis /bienvenue : on reprend l'étape où l'on était.
   const goTo = useNavigate()
-  useEffect(() => { if ((pathname === '/comptes' || pathname === '/bibliotheque') && takeWelcomeReturn()) goTo('/bienvenue', { replace: true }) }, [pathname]) // eslint-disable-line react-hooks/exhaustive-deps -- seul un changement de page décide du retour à /bienvenue ; goTo est lu à ce moment
+  useEffect(() => { if (pathname === '/comptes' && takeWelcomeReturn()) goTo('/bienvenue', { replace: true }) }, [pathname]) // eslint-disable-line react-hooks/exhaustive-deps -- seul un changement de page décide du retour à /bienvenue ; goTo est lu à ce moment
   // Vidéos à valider (pastille) : relu à chaque changement de page. Le lien reste toujours visible (la page
   // explique ce qui y arrive quand elle est vide).
   const [drafts, setDrafts] = useState(0)
@@ -361,7 +363,7 @@ export default function Layout({ fallback }: { fallback?: ReactNode }) {
             )
           })}
           <div className="side-label">{t('Gérer')}</div>
-          {manageNav(MANAGE, content).map(n => {
+          {manageNav(MANAGE, library).map(n => {
             const w = n.wait ? waiting[n.wait] : 0
             return (
               <NavLink key={n.to} to={n.to}><Icon name={n.icon} />{t(n.label)}
@@ -381,12 +383,12 @@ export default function Layout({ fallback }: { fallback?: ReactNode }) {
             : <span className="only-mobile row-nw" style={{ flex: 'none' }}>{launcher ? <Launcher variant="header" current={app} unread={unread} /> : <Brand to={home} />}</span>}
           {title && <span className="appbar-title ellipsis">{title}</span>}
           <span className="grow" />
-          {!composing && <HeaderActions waiting={waiting} content={content} />}
+          {!composing && <HeaderActions waiting={waiting} library={library} />}
         </header>
         {filtered && <ScopeBar />}
         <main id="contenu" className={`content${composing ? ' no-tabbar' : ''}`}>
           <LegalBanner />
-          {/* Bandeau ou fenêtre « Connecter votre Google Drive » : seulement là où le Drive compte (nav.ts). */}
+          {/* Bandeau stockage presque plein ou plein : seulement là où le stockage compte (nav.ts). */}
           {driveMatters(pathname) && <StorageGate />}
           {configError
             ? <LoadError onRetry={refresh} />

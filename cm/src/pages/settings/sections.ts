@@ -11,7 +11,7 @@ export const SECTIONS: { id: SectionId; label: string; short?: string; icon: Ico
   { id: 'apps', label: 'Apps', icon: 'grid' },
   { id: 'notifications', label: 'Notifications', icon: 'bell' },
   { id: 'securite', label: 'Sécurité et connexion', short: 'Sécurité', icon: 'shield' },
-  { id: 'stockage', label: 'Stockage Google Drive', short: 'Stockage', icon: 'layers' },
+  { id: 'stockage', label: 'Stockage', icon: 'layers' },
   { id: 'assistant-ia', label: 'Assistant IA', icon: 'bolt' },
   { id: 'aide', label: 'Aide et avis', icon: 'info' },
 ]

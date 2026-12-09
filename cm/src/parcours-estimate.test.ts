@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
-const { DEFAULT_RATE, GB, MB, RATES, driveFit, estimate, measuredRate, platformFit, sizeRange, typicalSeconds } = await import('./parcours-estimate.ts')
+const { DEFAULT_RATE, GB, MB, RATES, estimate, measuredRate, platformFit, sizeRange, typicalSeconds } = await import('./parcours-estimate.ts')
 
 // Limites telles que l'API les rend (constantes de tiktok_service, youtube_service, instagram_service, CM_MAX_UPLOAD_MB).
 const LIMITS = {
@@ -41,13 +41,6 @@ test('vidéo de test : débit mesuré et durée habituelle ajustée', () => {
   assert.equal(typicalSeconds(40, 'longer'), 80)
   assert.equal(typicalSeconds(40, 'shorter'), 20)
   assert.equal(typicalSeconds(null, 'yes'), 30)          // durée inconnue : 30 s
-})
-
-test('place du Drive face au besoin', () => {
-  assert.equal(driveFit(null, 1.5), 'unknown')
-  assert.equal(driveFit(0, 1.5), 'none')
-  assert.equal(driveFit(5, 1.5), 'ok')
-  assert.equal(driveFit(5, 6), 'tight')
 })
 
 test('limites des plateformes : taille, durée maximale, durée minimale d’un Reel', () => {

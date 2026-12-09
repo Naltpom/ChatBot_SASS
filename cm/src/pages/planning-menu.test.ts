@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { PLANNING_TEXTS, planningActions, type ActionTarget, type Step, type Translate } from '../core/planning-actions.ts'
-import { POST_PREVIEW_TEXTS } from '../core/post-preview.ts'
+import { MEDIA_REMOVED_BLOCKED, POST_PREVIEW_TEXTS } from '../core/post-preview.ts'
 import { execWith, hasMenu, kindMarkOf, menuItemsOf, PLANNING_MENU_UI_TEXTS, rightsOf, targetButtons, viewsTitleOf } from './planning-menu.ts'
 
 // Dictionnaire anglais du site, lu comme scripts/i18n-check.mjs.
@@ -24,6 +24,13 @@ test('textes du menu (logique commune et interface du site) : tous traduits en a
 
 test('textes de l’aperçu et du téléchargement de la fiche Publication : chaque clé a son anglais', () => {
   assert.deepEqual(POST_PREVIEW_TEXTS.filter(k => !keys.has(k)), [])
+})
+
+test('menuItemsOf : média retiré, « Publier maintenant » grisé avec son motif traduit, les autres actions libres', () => {
+  const subject = { postId: 7, kind: 'video', targets: [tg(1, 'tiktok', 'SCHEDULED')], published: [], complete: true, mediaRemoved: true }
+  const items = menuItemsOf(planningActions(subject, { canEdit: true }), t)
+  assert.equal(items.find(i => i.id === 'publishNow')?.disabled, MEDIA_REMOVED_BLOCKED)
+  assert.deepEqual(items.filter(i => i.disabled).map(i => i.id), ['publishNow'])
 })
 
 test('execWith : chaque étape appelle la fonction d\'API existante', async () => {

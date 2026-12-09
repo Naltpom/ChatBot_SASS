@@ -2,7 +2,8 @@
 // (src/core/planning-actions.ts, copie de shared/cm-core). Pur, testé sous Node (planning-menu.test.ts) :
 //   - execWith : branche chaque étape (stepsOf) sur la fonction d'API du site ;
 //   - rightsOf : droits du menu (rôle + rôle du compte, comme le reste du site) ;
-//   - menuItemsOf : éléments du menu (libellé traduit, plateformes concernées, icône, rouge pour Retirer) ;
+//   - menuItemsOf : éléments du menu (libellé traduit, plateformes concernées, icône, rouge pour Retirer, motif d'une
+//     action grisée) ;
 //   - kindMarkOf : marque de nature d'une carte (image, texte, carrousel, story, son, sondage, texte long, fil de posts ;
 //     jamais pour une vidéo) ;
 //   - targetButtons : Relancer et publication à la main d'une cible dans la fiche ;
@@ -41,13 +42,18 @@ type MenuIcon = 'external' | 'bolt' | 'check' | 'clock' | 'trash'
 const ICON: Record<PlanningActionId, MenuIcon> = {
   open: 'external', publishNow: 'bolt', markPublished: 'check', hold: 'clock', remove: 'trash',
 }
-export interface PlanningMenuItem { id: PlanningActionId; label: string; detail?: string; icon: MenuIcon; danger: boolean }
+export interface PlanningMenuItem {
+  id: PlanningActionId; label: string; detail?: string; icon: MenuIcon; danger: boolean
+  /** Action grisée : son motif, traduit (montré à la place des plateformes). */
+  disabled?: string
+}
 
 /** Éléments du menu, dans l'ordre des actions ; sous-ligne : les plateformes concernées (sauf « Ouvrir »). */
 export function menuItemsOf(actions: readonly PlanningAction[], t: Translate): PlanningMenuItem[] {
   return actions.map(a => ({
     id: a.id, label: t(a.label), icon: ICON[a.id], danger: a.danger,
     detail: a.id === 'open' ? undefined : listNames(namesOf(a.targets), t) || undefined,
+    ...(a.disabled ? { disabled: t(a.disabled) } : {}),
   }))
 }
 

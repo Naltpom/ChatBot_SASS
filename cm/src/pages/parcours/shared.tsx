@@ -42,16 +42,15 @@ export function JourneyFrame({ children, top, wide, aside }: { children: ReactNo
 /** Inscription finalisée (nouvelle session normale) : rechargement complet sur le planning, avec le message de bienvenue
  *  (état d'historique lu par le routeur comme `location.state`). */
 export function openPlanning(flash?: string) {
-  window.history.replaceState({ usr: { flash: flash ?? t('Bienvenue ! Votre vidéo part dans votre Google Drive et sera publiée à l’heure prévue.') }, key: 'parcours', idx: 0 }, '', '/planning')
+  window.history.replaceState({ usr: { flash: flash ?? t('Bienvenue ! Votre vidéo est programmée et sera publiée à l’heure prévue.') }, key: 'parcours', idx: 0 }, '', '/planning')
   window.location.reload()
 }
 
 /** Message d'arrivée sur le planning à la fin du parcours « discussion » (la vidéo de test est déjà publiée). */
-export const discussionWelcome = () => t('Bienvenue ! Votre compte est prêt et votre vidéo de test part dans votre Google Drive.')
+export const discussionWelcome = () => t('Bienvenue ! Votre compte est prêt : retrouvez votre vidéo de test dans votre planning.')
 
 /** Retour d'une connexion (plateforme ou Google Drive) pendant un parcours provisoire : échange du code, puis retour
- *  au parcours. Drive : c'est la dernière étape ; si l'inscription est finalisée, la session devient normale et on
- *  ouvre le planning. */
+ *  au parcours. Drive : si l'inscription est finalisée, la session devient normale et on ouvre le planning. */
 export function JourneyCallback({ platform, journey }: { platform: Platform | 'drive'; journey: Journey }) {
   const nav = useNavigate()
   const [err, setErr] = useState(() => {

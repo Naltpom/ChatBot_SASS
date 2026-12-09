@@ -1,7 +1,7 @@
 // Parcours d'arrivée (web) : deux drapeaux de session, sans état serveur.
 // - « nouveau » : posé à l'inscription ; l'accueil (/) envoie alors vers /bienvenue, qui l'efface (une seule fois).
 // - « retour » : posé quand /bienvenue envoie chez TikTok, Google ou Instagram ; au retour sur la page d'arrivée de
-//   la connexion (Comptes, Bibliothèque), on revient à l'étape au lieu de laisser la personne perdue (30 min au plus).
+//   la connexion (Comptes), on revient à l'étape au lieu de laisser la personne perdue (30 min au plus).
 const NEW = 'cm.welcome.new'
 const BACK = 'cm.welcome.back'
 const BACK_TTL = 30 * 60_000
@@ -23,4 +23,4 @@ export function takeWelcomeReturn(now = Date.now()): boolean {
 }
 
 /** Étapes de /bienvenue, reprises telles quelles par /inscription (précédées de « Compte ») : mêmes mots, même ordre. */
-export const WELCOME_STEPS = ['Vos informations', 'Vos comptes', 'Google Drive', 'Première vidéo'] as const
+export const WELCOME_STEPS = ['Vos informations', 'Vos comptes', 'Première vidéo'] as const

@@ -3,7 +3,7 @@
 // son avec son lecteur, texte, sondage, texte long et fil lisibles en entier.
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { postItemPath, postMediaPath, postThumbnailPath, type Platform, type Post } from '../api'
-import { isTextLayout, mediaAvailable, previewRatio, previewTexts, type PreviewLayout } from '../core/post-preview.ts'
+import { isMediaRemoved, isTextLayout, mediaAvailable, previewRatio, previewTexts, type PreviewLayout } from '../core/post-preview.ts'
 import { PlatformLogo } from '../components/PlatformLogo'
 import { Icon } from '../components/ui'
 import { t } from '../i18n'
@@ -31,8 +31,10 @@ function Frame({ ratio, className = '', children }: { ratio: number | null; clas
   return <div className={`pv-frame ${className}`} style={{ '--pv-ratio': ratio ?? 1 } as CSSProperties}>{children}</div>
 }
 
-/** Fichier principal illisible : encore en cours d'envoi, ou perdu (effacé du serveur et absent du Drive). */
-const Missing = ({ post }: { post: Post }) => <p className="pv-missing">{post.status === 'RECEIVING' ? t('Fichier en cours d’envoi') : t('Fichier original indisponible')}</p>
+/** Fichier principal illisible : encore en cours d'envoi, retiré du stockage, ou perdu (effacé du serveur et absent
+ *  du Drive). La couverture reste affichée derrière. */
+const Missing = ({ post }: { post: Post }) => <p className="pv-missing">{post.status === 'RECEIVING' ? t('Fichier en cours d’envoi')
+  : isMediaRemoved(post) ? t('Média supprimé') : t('Fichier original indisponible')}</p>
 
 /** Vidéo : miniature puis lecture sur place au clic ; plein écran par le bouton du coin. `onThumbnail(false)` : la
  *  miniature ordinaire ne se charge pas (le bouton Télécharger lance alors la vidéo seule). */
@@ -90,17 +92,21 @@ function ImagePreview({ post, title, ratio, onMeasure, onOpen }: MediaProps & { 
 /** Carrousel : toutes les diapos, glisser ou flèches (← → au clavier), « k / N » ; une diapo image s'ouvre en plein
  *  écran, une diapo vidéo se lit sur place (ce que montre chaque diapo : slideView). */
 function CarouselPreview({ post, title, ratio, onMeasure, onOpen }: MediaProps & { ratio: number | null }) {
-  const slides = carouselSlides({ items: post.items, preview: post.preview, itemPath: i => postItemPath(post.id, i), thumbnail: postThumbnailPath(post.id), alt: title })
+  // Média retiré : aucune diapo n'est plus lisible, la miniature en base tient la première place.
+  const removed = isMediaRemoved(post)
+  const items = removed ? post.items?.map(i => ({ ...i, available: false })) : post.items
+  const lost = removed ? t('Média supprimé') : t('Fichier plus disponible')
+  const slides = carouselSlides({ items, preview: post.preview, itemPath: i => postItemPath(post.id, i), thumbnail: postThumbnailPath(post.id), alt: title })
   const { track, index, go } = useSnapIndex(slides.length)
   const many = slides.length > 1
   const slide = (s: LightboxSlide, i: number) => {
     const view = slideView(s, i, index, post.preview?.url ?? null)
     const label = t('{k} sur {n}', { k: i + 1, n: slides.length })
     switch (view.look) {
-      case 'missing': return <p className="pv-missing">{t('Fichier plus disponible')}</p>
+      case 'missing': return <p className="pv-missing">{lost}</p>
       case 'still': return <>
         <img src={view.src} alt="" className="pv-contain" fetchPriority="high" />
-        {view.lost && <p className="pv-missing pv-badge">{t('Fichier plus disponible')}</p>}
+        {view.lost && <p className="pv-missing pv-badge">{lost}</p>}
       </>
       case 'video-icon': return <span className="pv-audio-icon" aria-hidden="true"><Icon name="video" size={40} /></span>
       case 'video': return <video src={s.src ?? undefined} controls playsInline preload="metadata" aria-label={label} />
@@ -197,7 +203,7 @@ export function PostPreview({ post, layout, title, stream, thumbnail, account, o
   const ratio = previewRatio(layout, { preview: post.preview, measured })
   const media = { post, title, ratio, onMeasure: setMeasured, onOpen }
   const has = mediaAvailable(post)
-  const videoSrc = stream || (has ? postMediaPath(post.id) : null)
+  const videoSrc = isMediaRemoved(post) ? null : stream || (has ? postMediaPath(post.id) : null)
   if (isTextLayout(layout)) return <TextPreview post={post} layout={layout} account={account} />
   if (layout === 'video') return <VideoPreview {...media} stream={videoSrc} thumbnail={thumbnail} onThumbnail={onThumbnail} />
   if (layout === 'image') return <ImagePreview {...media} />

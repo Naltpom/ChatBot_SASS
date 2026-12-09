@@ -4,7 +4,8 @@
 // Clavier comme un bouton de menu WAI-ARIA : focus sur le premier élément (ou le dernier, ouvert par ↑), ↑ ↓ en
 // boucle, Début / Fin, Entrée / Espace choisissent, Échap ferme (le parent rend le focus au bouton d'origine), Tab
 // ferme. Se ferme aussi au clic à côté, au défilement et au redimensionnement. Élément occupé (en attente) :
-// aria-disabled + `busyLabel`, les autres sont désactivés. Règles pures : action-menu-logic.ts.
+// aria-disabled + `busyLabel`, les autres sont désactivés. Élément grisé (`disabled`) : aria-disabled, jamais choisi,
+// son motif à la place de la sous-ligne. Règles pures : action-menu-logic.ts.
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Icon, type IconName } from './ui'
@@ -19,6 +20,8 @@ export interface ActionMenuItem {
   icon?: IconName
   /** Geste qui retire ou efface : rouge, séparé des autres. */
   danger?: boolean
+  /** Élément grisé : son motif, affiché sous le libellé. */
+  disabled?: string
 }
 /** Où poser le menu : sous un élément (ancré), ou au point d'un clic droit. */
 export type MenuPlace = { anchor: HTMLElement } | { x: number; y: number }
@@ -75,7 +78,7 @@ export function ActionMenu({ id, labelledBy, label, items, place, initial = 'fir
     <div ref={box} id={id} popover={popover} role="menu" aria-labelledby={labelledBy} aria-label={labelledBy ? undefined : label} aria-busy={busy ? true : undefined}
          className="menu-pop action-menu" onKeyDown={onKeyDown} onContextMenu={e => e.preventDefault()}>
       {items.map((it, i) => {
-        const off = !!busy
+        const off = !!busy || !!it.disabled
         return (
           <Fragment key={it.id}>
             {it.danger && i > 0 && <hr className="menu-sep" />}
@@ -85,7 +88,8 @@ export function ActionMenu({ id, labelledBy, label, items, place, initial = 'fir
               {it.icon && <Icon name={it.icon} size={18} />}
               <span className="action-menu-text">
                 <span>{it.label}</span>
-                {busy === it.id ? <span className="tiny muted">{busyLabel}</span> : it.detail ? <span className="tiny muted">{it.detail}</span> : null}
+                {busy === it.id ? <span className="tiny muted">{busyLabel}</span> : it.disabled ? <span className="tiny muted">{it.disabled}</span>
+                  : it.detail ? <span className="tiny muted">{it.detail}</span> : null}
               </span>
             </button>
           </Fragment>
