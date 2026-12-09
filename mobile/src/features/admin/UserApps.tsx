@@ -1,9 +1,11 @@
 // Administration → profil d'une personne, onglet « Apps et fonctionnalités » : une ligne de groupe par app (Activer /
 // Refuser), puis ses fonctionnalités en liste dense avec leur réglage ✓ / Déf. / ✕ et leur source. Les natures (kind_*)
-// et les réseaux (platform_*) se règlent dans l'onglet Réseaux : ils n'apparaissent pas ici.
+// et les réseaux (platform_*) se règlent dans l'onglet Réseaux : ils n'apparaissent pas ici. « MCP disponible » allumé :
+// sous chaque ligne, son réglage MCP (features/admin/mcp.tsx), qui ne touche jamais le réglage App.
 import { useState, type ReactNode } from 'react'
 import { View, type StyleProp, type ViewStyle } from 'react-native'
 import { setUserFeature, type ProfileApp, type UserFeature } from '../../lib/api-admin'
+import type { FeatureChannel } from '../../core/mcp-access.ts'
 import { t } from '../../lib/i18n'
 import { Button, Card, Label, Msg, Txt } from '../../ui/kit'
 import { space, useTheme } from '../../ui/theme'
@@ -11,16 +13,20 @@ import { isNetworkFeatureKey } from '../../core/network-admin.ts'
 import { appName, choiceOf, enabledOf, featureSource, type Choice } from './logic'
 import { CompactChoice, hairline, type CompactOption } from './ui'
 import { adminCall, adminError } from './stepup'
+import { McpLine } from './mcp'
 
-type OnPick = (f: UserFeature, enabled: boolean | null) => void
+type OnPick = (f: UserFeature, enabled: boolean | null, channel?: FeatureChannel) => void
 
-export function UserApps({ userId, apps, onChanged }: { userId: number; apps: ProfileApp[]; onChanged: () => Promise<void> }) {
+/** `mcp` : « MCP disponible » allumé pour la personne. */
+export function UserApps({ userId, apps, mcp, onChanged }: {
+  userId: number; apps: ProfileApp[]; mcp: boolean; onChanged: () => Promise<void>
+}) {
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
-  const pick: OnPick = async (f, enabled) => {
+  const pick: OnPick = async (f, enabled, channel) => {
     if (busy) return
     setBusy(true); setErr('')
-    try { await adminCall(() => setUserFeature(userId, f.key, enabled)); await onChanged() }
+    try { await adminCall(() => setUserFeature(userId, f.key, enabled, channel)); await onChanged() }
     catch (e) { setErr(adminError(e)) } finally { setBusy(false) }
   }
   return (
@@ -31,13 +37,13 @@ export function UserApps({ userId, apps, onChanged }: { userId: number; apps: Pr
       </View>
       {err ? <Msg kind="err">{err}</Msg> : null}
       <Card style={{ padding: 0, gap: 0, overflow: 'hidden' }}>
-        {apps.map(a => <AppGroup key={a.app} a={a} busy={busy} onPick={pick} />)}
+        {apps.map(a => <AppGroup key={a.app} a={a} mcp={mcp} busy={busy} onPick={pick} />)}
       </Card>
     </>
   )
 }
 
-function AppGroup({ a, busy, onPick }: { a: ProfileApp; busy: boolean; onPick: OnPick }) {
+function AppGroup({ a, mcp, busy, onPick }: { a: ProfileApp; mcp: boolean; busy: boolean; onPick: OnPick }) {
   const { c } = useTheme()
   const access = a.access
   const open = access ? access.on : true
@@ -62,8 +68,9 @@ function AppGroup({ a, busy, onPick }: { a: ProfileApp; busy: boolean; onPick: O
             style={{ minHeight: 44 }} />
         </Line>
       ) : null}
+      {mcp && access ? <FeatureMcp f={access} label={t('Accès à {app}', { app: name })} busy={busy} onPick={onPick} /> : null}
       {open
-        ? features.map(f => <FeatureLine key={f.key} f={f} busy={busy} onPick={onPick} />)
+        ? features.map(f => <FeatureLine key={f.key} f={f} mcp={mcp} busy={busy} onPick={onPick} />)
         : features.length ? <Line><Txt size={13} muted style={{ flex: 1 }}>{hiddenText(features)}</Txt></Line> : null}
     </>
   )
@@ -78,22 +85,29 @@ function hiddenText(features: UserFeature[]): string {
   return parts.join(' · ')
 }
 
-function FeatureLine({ f, busy, onPick }: { f: UserFeature; busy: boolean; onPick: OnPick }) {
+function FeatureLine({ f, mcp, busy, onPick }: { f: UserFeature; mcp: boolean; busy: boolean; onPick: OnPick }) {
   const options: CompactOption<Choice>[] = [
     { value: 'on', short: '✓', label: t('Activée') },
     { value: 'default', short: t('Déf.'), label: t('Par défaut') },
     { value: 'off', short: '✕', label: t('Désactivée'), danger: true },
   ]
   return (
-    <Line>
-      <View style={{ flex: 1, minWidth: 0 }}>
-        <Txt size={14}>{f.label}</Txt>
-        <Source f={f} />
-        {f.override != null && f.note ? <Txt size={12} muted>{t('Note : {note}', { note: f.note })}</Txt> : null}
-      </View>
-      <CompactChoice label={f.label} value={choiceOf(f)} disabled={busy} onChange={v => onPick(f, enabledOf(v))} options={options} />
-    </Line>
+    <>
+      <Line>
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Txt size={14}>{f.label}</Txt>
+          <Source f={f} />
+          {f.override != null && f.note ? <Txt size={12} muted>{t('Note : {note}', { note: f.note })}</Txt> : null}
+        </View>
+        <CompactChoice label={f.label} value={choiceOf(f)} disabled={busy} onChange={v => onPick(f, enabledOf(v))} options={options} />
+      </Line>
+      {mcp ? <FeatureMcp f={f} label={f.label} busy={busy} onPick={onPick} /> : null}
+    </>
   )
+}
+
+function FeatureMcp({ f, label, busy, onPick }: { f: UserFeature; label: string; busy: boolean; onPick: OnPick }) {
+  return f.mcp ? <McpLine s={f.mcp} label={label} busy={busy} onPick={enabled => onPick(f, enabled, 'mcp')} /> : null
 }
 
 function Source({ f }: { f: UserFeature }) {

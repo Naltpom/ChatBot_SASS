@@ -1,5 +1,8 @@
 # Assistant Chapote CM : mode « mes données » (conception)
 
+> Le **MCP utilisateur** de cm (`https://cm.chapote.fr/mcp`, connecteur d'un assistant IA au nom de la personne)
+> est un autre serveur : [CM_MCP_UTILISATEUR.md](CM_MCP_UTILISATEUR.md).
+
 **Statut : codé (étape 4), désactivé par défaut** (`CM_MCP_ENABLED=false`). Tant que le drapeau est
 éteint : routes `/api/cm/assistant/*` et `/api/cm/mcp` en 404 (sauf `/public`, qui répond
 `enabled: false`), aucun outil cm proposé à l'IA, page « Assistant IA » et case d'inscription masquées.

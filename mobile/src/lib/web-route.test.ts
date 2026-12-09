@@ -16,6 +16,7 @@ test('pages du site vers les écrans de l’app, paramètres compris', () => {
   assert.equal(appPathFor('/reglages/securite#appareils'), '/settings/security?bloc=appareils')
   assert.equal(appPathFor('/reglages/securite'), '/settings/security')
   assert.equal(appPathFor('/reglages/stockage'), '/storage')
+  assert.equal(appPathFor('/reglages/connexions-ia'), '/settings/ai-connections')
   assert.equal(appPathFor('/quoi-de-neuf'), '/whats-new')
   assert.equal(appPathFor('/videos/7'), '/video/7')
   assert.equal(appRoute('https://cm.chapote.fr'), '/')

@@ -290,6 +290,9 @@ class Settings(BaseSettings):
     CM_ASSISTANT_RETENTION_DAYS: int = 30
     TIKTOK_CM_REDIRECT_URI: str = ""
     YOUTUBE_CM_REDIRECT_URI: str = ""
+    # --- MCP utilisateur de cm ({CM_URL}/mcp, docs/CM_MCP_UTILISATEUR.md) : interrupteur en base, Administration ---
+    # Hôtes https permis pour les retours OAuth des clients IA (la boucle locale est toujours permise).
+    CM_USER_MCP_REDIRECT_HOSTS: str = "claude.ai,claude.com"
 
     # --- Bibliothèque Google Drive de cm (robot = compte de service Google) ---
     # Clé JSON du compte de service, encodée en base64 (base64 -w0 cle.json). Vide = bibliothèque
@@ -543,6 +546,11 @@ class Settings(BaseSettings):
     def emails_resource(self) -> str:
         """Identifiant canonique de la ressource MCP (RFC 8707 / RFC 9728)."""
         return f"{self.EMAILS_URL.rstrip('/')}/mcp"
+
+    @property
+    def cm_user_mcp_resource(self) -> str:
+        """Ressource du MCP utilisateur de cm (RFC 8707 / RFC 9728)."""
+        return f"{self.CM_URL.rstrip('/')}/mcp"
 
     @property
     def cookie_domain(self) -> str | None:

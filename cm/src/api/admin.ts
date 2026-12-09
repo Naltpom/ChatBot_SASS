@@ -6,6 +6,9 @@ import { ApiError, call, type Platform } from '../api'
 import { getLang, t } from '../i18n'
 import type { LigneVisionAdmin, VisionPublique } from '../core/vision.ts'
 import { adminUserPlatformsPath, type AdminNetwork } from '../core/network-admin.ts'
+import {
+  ADMIN_MCP_PATH, adminFeaturePath, adminUserFeaturePath, adminUserMcpPath, type McpAccess, type McpFeatureState, type McpGlobal,
+} from '../core/mcp-access.ts'
 import type {
   AdminStorageMonthly, AdminStorageOverview, AdminStorageQuota, AdminStorageQuotaImpact, AdminStorageQuotaPage, AdminStorageSeries,
 } from '../core/types.ts'
@@ -211,7 +214,7 @@ export interface AdminUser {
   is_active: boolean; is_superadmin: boolean; is_staff: boolean; cm_access: 'beta' | 'actif' | null
   access: 'ok' | 'waitlist' | 'maintenance'; waitlist: boolean; features: Record<string, FeatureState>
   owner?: boolean; role?: MemberRole; status?: MemberStatus | null
-  accounts?: { count: number; platforms: string[] }; overrides?: number
+  accounts?: { count: number; platforms: string[] }; overrides?: number; mcp_enabled?: boolean
 }
 /** `admin` : admins de CM ; `all` : les membres (accès donné). */
 export type UsersFilter = 'all' | 'admin' | 'waitlist' | 'blocked' | 'beta' | 'override'
@@ -224,9 +227,14 @@ export interface AdminUsers {
   counts?: { total: number; waitlist: number; overrides: number }
 }
 export interface UsersQuery { q?: string; filter?: UsersFilter; app?: AppKey | null; sort?: UsersSort; offset?: number }
-export const getAdminFeatures = () => call<{ features: AdminFeature[] }>('/api/cm/admin/features')
+/** `mcp_default` : « MCP par défaut » de chaque clé (null : suit l'app ; absent : serveur sans canal mcp). */
+export const getAdminFeatures = () =>
+  call<{ features: AdminFeature[]; mcp_default?: Record<string, boolean | null> }>('/api/cm/admin/features')
 export const setFeatureDefault = (key: string, value: boolean | null) =>
   send<AdminFeature>('PUT', `/api/cm/admin/features/${encodeURIComponent(key)}`, { default: value })
+/** Rend la fonctionnalité vue du canal mcp (`default` : son « MCP par défaut »). */
+export const setFeatureMcpDefault = (key: string, value: boolean | null) =>
+  send<AdminFeature>('PUT', adminFeaturePath(key, 'mcp'), { default: value })
 export function getAdminUsers(p: UsersQuery = {}) {
   const qs = new URLSearchParams()
   if (p.q) qs.set('q', p.q)
@@ -240,16 +248,26 @@ export function getAdminUsers(p: UsersQuery = {}) {
 export const setUserFeature = (userId: number, key: string, enabled: boolean | null, note?: string | null) =>
   send<AdminUser>('PUT', `/api/cm/admin/users/${userId}/features/${encodeURIComponent(key)}`,
     note === undefined ? { enabled } : { enabled, note })
+/** Exception mcp de la personne ; ne touche jamais le réglage de l'app. `note` absente : note gardée. */
+export const setUserMcpFeature = (userId: number, key: string, enabled: boolean | null, note?: string | null) =>
+  send<AdminUser>('PUT', adminUserFeaturePath(userId, key, 'mcp'), note === undefined ? { enabled } : { enabled, note })
+/** « MCP disponible » de la personne ; rend son profil. */
+export const setUserMcp = (userId: number, enabled: boolean) => send<AdminProfile>('PUT', adminUserMcpPath(userId), { enabled })
+/** Interrupteur global du MCP. `note` absente ou vide : effacée. 409 (message en clair) : allumage refusé. */
+export const getAdminMcp = () => call<McpGlobal>(ADMIN_MCP_PATH)
+export const setAdminMcp = (enabled: boolean, note: string | null) =>
+  send<McpGlobal>('PUT', ADMIN_MCP_PATH, note ? { enabled, note } : { enabled })
 /** Adhésion à cm d'une personne : `status` active (accès), waitlist (retour en liste d'attente) ou blocked (refusée) ;
  *  `role` member ou admin. 409 (message en clair) : propriétaire de la plateforme, ou son propre rôle d'admin. */
 export const setUserMembership = (userId: number, body: { status?: MemberStatus; role?: Exclude<MemberRole, 'service'> }) =>
   send<AdminUser>('PUT', `/api/cm/admin/users/${userId}/membership`, body)
 
 // ---------- Profil d'une personne et quotas (/admin/utilisateurs/<id>, /admin/quotas) ----------
-/** Fonctionnalité telle que le profil la montre : son état pour la personne et le réglage global (`default`). */
+/** Fonctionnalité telle que le profil la montre : son état pour la personne et le réglage global (`default`) ;
+ *  `mcp` : son état au canal mcp (absent : serveur sans canal mcp). */
 export interface ProfileFeature extends FeatureState {
   key: string; label: string; description: string; kind: 'access' | 'feature'; auto: string; default: boolean | null
-  group?: string; label_en?: string | null; description_en?: string | null
+  group?: string; label_en?: string | null; description_en?: string | null; mcp?: McpFeatureState
 }
 /** Une app : son accès (null si l'app n'en a pas) et ses fonctionnalités (briques comprises pour Chain). */
 export interface ProfileApp { app: AppKey; access: ProfileFeature | null; features: ProfileFeature[] }
@@ -268,7 +286,7 @@ export interface QuotaAccount {
   kinds: QuotaUsage[]; max_ratio: number | null
 }
 export interface AdminProfile extends Omit<AdminUser, 'accounts'> {
-  apps: ProfileApp[]; accounts: QuotaAccount[]; quota_rules: QuotaRule[]
+  apps: ProfileApp[]; accounts: QuotaAccount[]; quota_rules: QuotaRule[]; mcp?: McpAccess
 }
 /** Limite propre à la plateforme : `per` space = par espace, checked_on_send = vérifiée par la plateforme à l'envoi. */
 export interface KnownLimit { max: number | null; per: 'space' | 'checked_on_send' }

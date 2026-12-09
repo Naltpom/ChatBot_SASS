@@ -20,6 +20,7 @@ const ROUTES: [RegExp, string][] = [
   [/^\/reglages\/assistant-ia\/?$/, '/assistant-settings'], [/^\/reglages\/compte\/?$/, '/account'], [/^\/reglages\/?$/, '/settings'],
   [/^\/reglages\/preferences\/?$/, '/settings/preferences'], [/^\/reglages\/notifications\/?$/, '/settings/notifications'],
   [/^\/reglages\/securite\/?$/, '/settings/security'], [/^\/reglages\/aide\/?$/, '/settings/help'], [/^\/reglages\/stockage\/?$/, '/storage'],
+  [/^\/reglages\/connexions-ia\/?$/, '/settings/ai-connections'],
   [/^\/quoi-de-neuf\/?$/, '/whats-new'], [/^\/(clip-maker|admin\/proto-cut)\/?$/, '/clip'],
   [/^\/podcasts\/?$/, '/accounts'], [/^\/stats\/podcasts\/?$/, '/stats'], [/^\/chain\/?$/, '/chain'],
 ]

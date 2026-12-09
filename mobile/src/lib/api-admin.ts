@@ -4,6 +4,10 @@ import type { Platform } from './api'
 import { call } from './http'
 import type { AdminStorageOverview, AdminStorageQuota, AdminStorageQuotaImpact, AdminStorageQuotaPage, AdminStorageSeries } from '../core/types.ts'
 import { adminUserPlatformsPath, type AdminNetwork } from '../core/network-admin.ts'
+import {
+  ADMIN_MCP_PATH, adminFeaturePath, adminUserFeaturePath, adminUserMcpPath, type FeatureChannel, type McpAccess, type McpFeatureState,
+  type McpGlobal,
+} from '../core/mcp-access.ts'
 
 export interface NewsItem { id: number; title: string; body: string; platform: 'all' | 'web' | 'app'; date: string; new: boolean }
 export const getNews = () => call<NewsItem[]>('/api/cm/changelog?platform=app')
@@ -129,7 +133,7 @@ export interface AdminUser {
   is_active: boolean; is_superadmin: boolean; is_staff: boolean; cm_access: 'beta' | 'actif' | null
   access: 'ok' | 'waitlist' | 'maintenance'; waitlist: boolean; features: Record<string, FeatureState>
   owner?: boolean; role?: MemberRole; status?: MemberStatus | null
-  accounts?: { count: number; platforms: string[] }; overrides?: number
+  accounts?: { count: number; platforms: string[] }; overrides?: number; mcp_enabled?: boolean
 }
 export type UsersFilter = 'all' | 'admin' | 'waitlist' | 'blocked' | 'beta' | 'override'
 export interface AdminUsers {
@@ -147,10 +151,20 @@ export function getAdminUsers(p: { q?: string; filter?: UsersFilter; sort?: User
   const s = qs.toString()
   return call<AdminUsers>(`/api/cm/admin/users${s ? `?${s}` : ''}`)
 }
-export const setFeatureDefault = (key: string, value: boolean | null) =>
-  send<AdminFeature>('PUT', `/api/cm/admin/features/${encodeURIComponent(key)}`, { default: value })
-export const setUserFeature = (userId: number, key: string, enabled: boolean | null) =>
-  send<AdminUser>('PUT', `/api/cm/admin/users/${userId}/features/${encodeURIComponent(key)}`, { enabled })
+/** `channel` mcp : réglage global du MCP, rendu vu du canal mcp (`default`, `users_on`, `users_off`). */
+export const setFeatureDefault = (key: string, value: boolean | null, channel?: FeatureChannel) =>
+  send<AdminFeature>('PUT', adminFeaturePath(key, channel), { default: value })
+/** Réglage global du MCP de chaque fonctionnalité, briques comprises (null : suit l'app). */
+export const getFeatureMcpDefaults = () =>
+  call<{ mcp_default: Record<string, boolean | null> }>('/api/cm/admin/features').then(r => r.mcp_default)
+/** `channel` mcp : exception MCP seule, le réglage de l'app ne bouge pas. */
+export const setUserFeature = (userId: number, key: string, enabled: boolean | null, channel?: FeatureChannel) =>
+  send<AdminUser>('PUT', adminUserFeaturePath(userId, key, channel), { enabled })
+/** « MCP disponible » d'une personne ; rend le profil. */
+export const setUserMcp = (userId: number, enabled: boolean) => send<AdminProfile>('PUT', adminUserMcpPath(userId), { enabled })
+/** Interrupteur global du MCP (coupé sans réglage). Note vide : effacée ; allumer sans adresse https : 409. */
+export const getMcpGlobal = () => call<McpGlobal>(ADMIN_MCP_PATH)
+export const setMcpGlobal = (enabled: boolean, note: string | null) => send<McpGlobal>('PUT', ADMIN_MCP_PATH, { enabled, note })
 export const setUserMembership = (userId: number, body: { status?: MemberStatus; role?: Exclude<MemberRole, 'service'> }) =>
   send<AdminUser>('PUT', `/api/cm/admin/users/${userId}/membership`, body)
 /** Accès donné avec l'e-mail de bienvenue (route de la bêta, adhésion active aussi). */
@@ -161,7 +175,7 @@ export const giveAccessWithEmail = (userId: number) =>
 /** Fonctionnalité telle que la personne la reçoit (profil). */
 export interface UserFeature {
   key: string; label: string; description: string; kind: FeatureKind; auto: string; default: boolean | null
-  on: boolean; source: FeatureSource; override: boolean | null; note: string | null; group?: string
+  on: boolean; source: FeatureSource; override: boolean | null; note: string | null; group?: string; mcp?: McpFeatureState
 }
 export interface ProfileApp { app: AdminApp; access: UserFeature | null; features: UserFeature[] }
 export interface QuotaRule { platform: string; kind: string; max_posts: number | null; updated_at?: string | null }
@@ -175,7 +189,7 @@ export interface QuotaAccount {
   kinds: QuotaUsage[]; max_ratio: number | null
 }
 export interface AdminProfile extends Omit<AdminUser, 'accounts'> {
-  apps: ProfileApp[]; accounts: QuotaAccount[]; quota_rules: QuotaRule[]
+  apps: ProfileApp[]; accounts: QuotaAccount[]; quota_rules: QuotaRule[]; mcp?: McpAccess
 }
 export interface QuotaPlatform {
   platform: Platform; label: string; kinds: string[]; known_limit: { max: number | null; per: 'space' | 'checked_on_send' } | null

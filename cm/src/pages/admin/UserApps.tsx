@@ -1,38 +1,40 @@
 // Administration → profil d'une personne, onglet « Apps et fonctionnalités » : un tableau, une ligne de groupe par app
 // (accès Activer / Refuser), puis ses fonctionnalités en Activée / Par défaut / Désactivée avec leur état effectif, leur
-// source et la note d'une exception. Les natures et les réseaux se règlent dans l'onglet Réseaux.
-// API : PUT /api/cm/admin/users/{id}/features/{key} (api/src/routers/cm_admin.py).
+// source et la note d'une exception. « MCP disponible » allumé : une colonne MCP de plus, réglée à part (McpCell).
+// Les natures et les réseaux se règlent dans l'onglet Réseaux.
+// API : PUT /api/cm/admin/users/{id}/features/{key}[?channel=mcp] (api/src/routers/cm_admin.py).
 import { useState } from 'react'
-import { setUserFeature, type ProfileApp, type ProfileFeature } from '../../api/admin'
+import { setUserFeature, setUserMcpFeature, type ProfileApp, type ProfileFeature } from '../../api/admin'
 import { Msg } from '../../components/ui'
 import { getLang, t } from '../../i18n'
 import { isNetworkFeatureKey } from '../../core/network-admin.ts'
-import { errorText, useAdmin } from './shared'
+import { McpCell, errorText, useAdmin } from './shared'
 import { APP_LABEL, choiceOf, enabledOf, featureLabel, sourceText, type Choice } from './users-logic'
 
-const COLS = 5
 const CHOICES: [Choice, string][] = [['on', 'Activée'], ['default', 'Par défaut'], ['off', 'Désactivée']]
 const src = (f: ProfileFeature) => { const [text, vars] = sourceText(f); return t(text, vars) }
 
-export function UserApps({ userId, apps, onDone }: { userId: number; apps: ProfileApp[]; onDone: () => Promise<void> }) {
+/** `mcp` : « MCP disponible » allumé pour la personne. */
+export function UserApps({ userId, apps, mcp, onDone }: { userId: number; apps: ProfileApp[]; mcp: boolean; onDone: () => Promise<void> }) {
   return (
     <div className="adm-pf-scroll card card-flush">
       <table className="adm-pf-table">
         <caption className="sr-only">{t('Apps et fonctionnalités')}</caption>
         <thead>
           <tr>
-            <th scope="col">{t('Fonctionnalité')}</th><th scope="col">{t('Réglage')}</th><th scope="col">{t('Effectif')}</th>
-            <th scope="col">{t('Source')}</th><th scope="col">{t('Note')}</th>
+            <th scope="col">{t('Fonctionnalité')}</th><th scope="col">{mcp ? t('App (web + mobile)') : t('Réglage')}</th>
+            <th scope="col">{t('Effectif')}</th><th scope="col">{t('Source')}</th><th scope="col">{t('Note')}</th>
+            {mcp && <th scope="col">{t('MCP')}</th>}
           </tr>
         </thead>
-        {apps.map(a => <AppRows key={a.app} userId={userId} app={a} onDone={onDone} />)}
+        {apps.map(a => <AppRows key={a.app} userId={userId} app={a} mcp={mcp} onDone={onDone} />)}
       </table>
     </div>
   )
 }
 
 /** Lignes d'une app : son accès, puis ses fonctionnalités si elle est ouverte. */
-function AppRows({ userId, app, onDone }: { userId: number; app: ProfileApp; onDone: () => Promise<void> }) {
+function AppRows({ userId, app, mcp, onDone }: { userId: number; app: ProfileApp; mcp: boolean; onDone: () => Promise<void> }) {
   const run = useAdmin()
   const [busy, setBusy] = useState<string | null>(null)
   const [err, setErr] = useState('')
@@ -41,12 +43,15 @@ function AppRows({ userId, app, onDone }: { userId: number; app: ProfileApp; onD
   const on = access ? access.on : true
   const features = app.features.filter(f => !isNetworkFeatureKey(f.key))
   const hidden = features.filter(f => f.override != null).length
+  const cols = mcp ? 6 : 5
 
-  const put = async (key: string, enabled: boolean | null, note?: string | null) => {
+  const save = async (key: string, write: () => Promise<unknown>) => {
     setBusy(key); setErr('')
-    try { await run(() => setUserFeature(userId, key, enabled, note)); await onDone() }
+    try { await run(write); await onDone() }
     catch (e) { setErr(errorText(e)) } finally { setBusy(null) }
   }
+  const put = (key: string, enabled: boolean | null, note?: string | null) => save(key, () => setUserFeature(userId, key, enabled, note))
+  const putMcp = (key: string, enabled: boolean | null, note?: string | null) => save(key, () => setUserMcpFeature(userId, key, enabled, note))
 
   return (
     <tbody>
@@ -68,17 +73,19 @@ function AppRows({ userId, app, onDone }: { userId: number; app: ProfileApp; onD
           )}
         </td>
         <td />
+        {mcp && (access ? <McpCell s={access.mcp} name={name} disabled={!!busy} onPut={(v, note) => putMcp(access.key, v, note)} /> : <td />)}
       </tr>
-      {err && <tr><td colSpan={COLS}><Msg kind="err">{err}</Msg></td></tr>}
+      {err && <tr><td colSpan={cols}><Msg kind="err">{err}</Msg></td></tr>}
       {on ? (
         features.map(f => (
-          <FeatureRow key={f.key} f={f} busy={busy === f.key} disabled={!!busy}
+          <FeatureRow key={f.key} f={f} busy={busy === f.key} disabled={!!busy} mcp={mcp}
                       onPick={c => { if (c !== choiceOf(f)) put(f.key, enabledOf(c)) }}
-                      onNote={note => { if (f.override != null && (f.note || '') !== note.trim()) put(f.key, f.override, note.trim() || null) }} />
+                      onNote={note => { if (f.override != null && (f.note || '') !== note.trim()) put(f.key, f.override, note.trim() || null) }}
+                      onMcp={(v, note) => putMcp(f.key, v, note)} />
         ))
       ) : (
         <tr>
-          <td colSpan={COLS} className="small muted adm-pf-off">
+          <td colSpan={cols} className="small muted adm-pf-off">
             {t('App refusée : ses fonctionnalités sont masquées et refusées par l’API.')}
             {hidden > 0 && ` ${hidden > 1 ? t('{n} exceptions masquées', { n: hidden }) : t('1 exception masquée')}`}
           </td>
@@ -92,8 +99,9 @@ function State({ on, label }: { on: boolean; label: string }) {
   return <span className={`adm-pf-state${on ? ' on' : ''}`}>{t(label)}</span>
 }
 
-function FeatureRow({ f, busy, disabled, onPick, onNote }: {
-  f: ProfileFeature; busy: boolean; disabled: boolean; onPick: (c: Choice) => void; onNote: (note: string) => void
+function FeatureRow({ f, busy, disabled, mcp, onPick, onNote, onMcp }: {
+  f: ProfileFeature; busy: boolean; disabled: boolean; mcp: boolean; onPick: (c: Choice) => void; onNote: (note: string) => void
+  onMcp: (enabled: boolean | null, note?: string | null) => void
 }) {
   const c = choiceOf(f)
   const name = featureLabel(f, getLang())
@@ -117,6 +125,7 @@ function FeatureRow({ f, busy, disabled, onPick, onNote }: {
                  onBlur={e => onNote(e.target.value)} />
         )}
       </td>
+      {mcp && <McpCell s={f.mcp} name={name} disabled={disabled} onPut={onMcp} />}
     </tr>
   )
 }

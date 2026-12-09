@@ -1,0 +1,175 @@
+// Réglages → Connexions IA (docs/CM_MCP_UTILISATEUR.md) : adresse du connecteur MCP et commande Claude Code à
+// copier, assistants connectés à révoquer, journal de leurs appels. La rubrique n'est ouverte que si l'API la
+// propose (Settings.tsx, sectionGate) ; « MCP disponible » éteint, les connexions restent révocables.
+import { useEffect, useState } from 'react'
+import { Navigate } from 'react-router-dom'
+import { getAiConnections, getAiJournal, revokeAiConnection, revokeAllAiConnections } from '../../api/ai-connections'
+import { ApiError } from '../../api'
+import { confirmDialog } from '../../components/confirm'
+import { Icon, Msg, Skeleton } from '../../components/ui'
+import {
+  aiConnectionsView, appendJournal, connectionAppLines, connectionName, durationText, hostLabel, journalStatus,
+  type AiConnection, type AiConnections, type AiJournalEntry,
+} from '../../core/mcp-access.ts'
+import { fmtAgo, fmtDayTime } from '../../format'
+import { locale, t } from '../../i18n'
+import { connectorTexts, JOURNAL_PAGE, journalError, withoutConnection } from './ai-connections-logic'
+import { SetHead } from './shared'
+
+type Note = { kind: 'ok' | 'err'; text: string } | null
+const COPIED_MS = 1500
+
+function CopyLine({ label, value }: { label: string; value: string }) {
+  const [copied, setCopied] = useState(false)
+  const copy = async () => {
+    try { await navigator.clipboard.writeText(value); setCopied(true); window.setTimeout(() => setCopied(false), COPIED_MS) } catch { /* presse-papiers refusé */ }
+  }
+  return (
+    <div className="col" style={{ gap: 4 }}>
+      <span className="small strong">{label}</span>
+      <div className="row-nw" style={{ gap: 8 }}>
+        <code className="grow ellipsis" title={value}>{value}</code>
+        <button type="button" className="btn btn-sm" onClick={copy} aria-label={t('Copier : {label}', { label })}>
+          <Icon name={copied ? 'check' : 'link'} size={16} />{copied ? t('Copié') : t('Copier')}
+        </button>
+      </div>
+    </div>
+  )
+}
+
+function Connector() {
+  const { url, command } = connectorTexts(window.location.origin)
+  return (
+    <section className="card col set-card" aria-labelledby="t-mcp-add">
+      <h2 id="t-mcp-add">{t('Connecter un assistant')}</h2>
+      <CopyLine label={t('Adresse du connecteur')} value={url} />
+      <p className="tiny muted" style={{ margin: 0 }}>{t('claude.ai : Paramètres → Connecteurs → « Ajouter un connecteur personnalisé », collez cette adresse, puis autorisez l’accès sur la page de Chapote CM qui s’ouvre.')}</p>
+      <CopyLine label={t('Commande Claude Code')} value={command} />
+      <p className="tiny muted" style={{ margin: 0 }}>{t('À lancer dans un terminal ; Claude Code ouvre ensuite la page d’autorisation dans votre navigateur.')}</p>
+    </section>
+  )
+}
+
+function ConnectionRow({ c, busy, onRevoke }: { c: AiConnection; busy: boolean; onRevoke: (c: AiConnection) => void }) {
+  const host = c.redirect_host ? hostLabel(c.redirect_host, t) : null
+  const dates = [
+    c.created_at && t('Créée le {date}', { date: fmtDayTime(c.created_at) }),
+    c.last_used_at ? t('dernier usage {ago}', { ago: fmtAgo(c.last_used_at) }) : t('jamais utilisée'),
+  ].filter(Boolean).join(' · ')
+  return (
+    <li>
+      <span className="grow col" style={{ gap: 2, minWidth: 0 }}>
+        <span className="strong ellipsis">{connectionName(c, t)}</span>
+        {host && <span className="tiny muted ellipsis">{host}</span>}
+        <span className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
+          {connectionAppLines(c).map(a => <span key={a.app} className="chip chip-sm">{t('{app} : {level}', { app: a.name, level: t(a.level) })}</span>)}
+        </span>
+        <span className="tiny muted">{dates}</span>
+      </span>
+      <button type="button" className="btn btn-sm btn-ghost btn-danger" disabled={busy} onClick={() => onRevoke(c)}>{t('Révoquer')}</button>
+    </li>
+  )
+}
+
+function JournalRow({ e }: { e: AiJournalEntry }) {
+  const st = journalStatus(e.status)
+  const err = journalError(e)
+  const dur = e.duration_ms != null ? t(...durationText(e.duration_ms, locale())) : null
+  const meta = [e.at && fmtDayTime(e.at), e.client, e.object && t('objet {object}', { object: e.object }), dur]
+  return (
+    <li>
+      <span className="grow col" style={{ gap: 2, minWidth: 0 }}>
+        <span className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
+          <span className={`chip chip-sm status-${st.tone}`}>{t(st.text)}</span>
+          <code className="ellipsis">{e.tool}</code>
+        </span>
+        <span className="tiny muted">{meta.filter(Boolean).join(' · ')}</span>
+        {err && <span className={`tiny status-${st.tone}`}>{t(err)}</span>}
+      </span>
+    </li>
+  )
+}
+
+function Journal() {
+  const [items, setItems] = useState<AiJournalEntry[] | null>(null)
+  const [next, setNext] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
+  useEffect(() => {
+    getAiJournal(null, JOURNAL_PAGE).then(p => { setItems(p.items); setNext(p.next) }).catch(e => setErr((e as Error).message))
+  }, [])
+  const more = async (cursor: string) => {
+    setBusy(true); setErr('')
+    try { const p = await getAiJournal(cursor, JOURNAL_PAGE); setItems(l => appendJournal(l ?? [], p.items)); setNext(p.next) }
+    catch (e) { setErr((e as Error).message) } finally { setBusy(false) }
+  }
+  return (
+    <section className="card col set-card" aria-labelledby="t-mcp-log">
+      <h2 id="t-mcp-log">{t('Journal des appels')}</h2>
+      {items == null && !err ? <Skeleton h={48} n={2} /> : items?.length === 0 ? (
+        <p className="small muted" style={{ margin: 0 }}>{t('Aucun appel pour l’instant.')}</p>
+      ) : items && <ul className="list">{items.map(e => <JournalRow key={e.id} e={e} />)}</ul>}
+      {err && <Msg kind="err">{err}</Msg>}
+      {next && <button type="button" className="btn btn-sm btn-ghost sec-start" disabled={busy} onClick={() => more(next)}>{t('Afficher plus')}</button>}
+    </section>
+  )
+}
+
+function useConnections() {
+  const [data, setData] = useState<AiConnections | null>(null)
+  const [loadErr, setLoadErr] = useState('')
+  const [missing, setMissing] = useState(false)
+  useEffect(() => {
+    getAiConnections().then(r => { if (r) setData(r); else setMissing(true) }).catch(e => setLoadErr((e as Error).message))
+  }, [])
+  return { data, setData, loadErr, missing }
+}
+
+export default function AiConnectionsSettings() {
+  const { data, setData, loadErr, missing } = useConnections()
+  const [note, setNote] = useState<Note>(null)
+  const [busy, setBusy] = useState(false)
+  const view = data ? aiConnectionsView(data) : null
+  const run = async (fn: () => Promise<string>) => {
+    setNote(null); setBusy(true)
+    try { setNote({ kind: 'ok', text: await fn() }) } catch (e) { setNote({ kind: 'err', text: (e as Error).message }) } finally { setBusy(false) }
+  }
+  const revoke = async (c: AiConnection) => {
+    const name = connectionName(c, t)
+    if (!await confirmDialog({ message: t('Révoquer « {name} » ? Cet assistant perdra l’accès à Chapote CM ; il faudra l’autoriser de nouveau pour le reconnecter.', { name }), confirmLabel: t('Révoquer'), danger: true })) return
+    run(async () => {
+      try { await revokeAiConnection(c.id) } catch (e) { if (!(e instanceof ApiError && e.status === 404)) throw e }
+      setData(d => d && withoutConnection(d, c.id))
+      return t('Connexion « {name} » révoquée.', { name })
+    })
+  }
+  const revokeAll = async () => {
+    if (!await confirmDialog({ message: t('Révoquer toutes vos connexions IA ? Les assistants connectés perdront l’accès à Chapote CM.'), confirmLabel: t('Tout révoquer'), danger: true })) return
+    run(async () => {
+      const r = await revokeAllAiConnections()
+      setData(d => d && withoutConnection(d))
+      return r.revoked === 1 ? t('1 connexion révoquée.') : t('{n} connexions révoquées.', { n: r.revoked })
+    })
+  }
+  if (missing) return <Navigate to="/reglages" replace />
+  return (
+    <>
+      <SetHead title={t('Connexions IA')}>{t('Les assistants IA (Claude…) que vous avez autorisés à utiliser Chapote CM pour vous.')}</SetHead>
+      {note && <Msg kind={note.kind}>{note.text}</Msg>}
+      {loadErr && <Msg kind="err">{loadErr}</Msg>}
+      {view === 'paused' && <Msg kind="info">{t('MCP temporairement coupé pour tous : vos assistants ne peuvent rien faire pour l’instant. Vos connexions sont gardées.')}</Msg>}
+      {view === 'user_off' && <Msg kind="info">{t('Le MCP n’est pas disponible pour votre compte : vos assistants ne peuvent plus rien faire. Vous pouvez révoquer leurs connexions.')}</Msg>}
+      {view === 'ready' && <Connector />}
+      {!data && !loadErr ? <Skeleton h={56} n={2} /> : data && (
+        <section className="card col set-card" aria-labelledby="t-mcp-list">
+          <h2 id="t-mcp-list">{t('Assistants connectés · {n}', { n: data.connections.length })}</h2>
+          {data.connections.length === 0 ? <p className="small muted" style={{ margin: 0 }}>{t('Aucun assistant connecté.')}</p> : (
+            <ul className="list">{data.connections.map(c => <ConnectionRow key={c.id} c={c} busy={busy} onRevoke={revoke} />)}</ul>
+          )}
+          {data.connections.length > 1 && <button type="button" className="btn sec-start" disabled={busy} onClick={revokeAll}><Icon name="trash" size={16} />{t('Tout révoquer')}</button>}
+        </section>
+      )}
+      {data && <Journal />}
+    </>
+  )
+}

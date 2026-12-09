@@ -68,6 +68,7 @@ from src.models.cm import (
 )
 from src.models.cm_media import CmMediaObject
 from src.services import account_purge
+from src.services import cm_ai_connections
 from src.services import cm_archive
 from src.services import cm_chain_engine
 from src.services import cm_diffusion
@@ -471,8 +472,9 @@ async def housekeeping(db: AsyncSession) -> None:
     """Une fois par heure : sessions et appareils de confiance terminés (navigateur et empreinte de l'adresse
     gardés le temps de l'alerte de nouvelle connexion), cloche de plus de 30 jours, réservations d'envoi
     dépassées, relevés anti-fraude des inscriptions passé leur durée de conservation (services/signup_signals.py),
-    comptes e-mail jamais confirmés de la liste d'attente (services/cm_waitlist_purge.py), puis comptes fermés par
-    « Supprimer mon compte » (chacun dans sa transaction). Avant les purges : surveillance des copies de la base
+    clients OAuth du MCP utilisateur jamais utilisés (services/cm_ai_connections.py), comptes e-mail jamais
+    confirmés de la liste d'attente (services/cm_waitlist_purge.py), puis comptes fermés par « Supprimer mon
+    compte » (chacun dans sa transaction). Avant les purges : surveillance des copies de la base
     (services/db_backups.py) et ménage du magasin des médias (services/cm_media_quota.py)."""
     global _housekeeping_at
     if time.time() - _housekeeping_at < HOUSEKEEPING_EVERY:
@@ -489,6 +491,7 @@ async def housekeeping(db: AsyncSession) -> None:
     await cm_predictions.purge(db)
     await cm_events.purge(db)
     await signup_signals.purge(db)
+    await cm_ai_connections.APP.purge_unused_clients(db)
     await db.commit()
     try:
         await db_backups.watch(db)

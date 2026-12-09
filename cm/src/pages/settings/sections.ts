@@ -2,7 +2,7 @@
 // /reglages/<id>. Fichier léger (sans React) : la coque (titre de la barre du haut) le lit sans charger la page.
 import type { IconName } from '../../components/ui'
 
-export type SectionId = 'compte' | 'preferences' | 'apps' | 'notifications' | 'securite' | 'stockage' | 'assistant-ia' | 'aide'
+export type SectionId = 'compte' | 'preferences' | 'apps' | 'notifications' | 'securite' | 'stockage' | 'assistant-ia' | 'connexions-ia' | 'aide'
 
 /** `short` : titre de la barre du haut (téléphone : place comptée) ; `label` reste celui du sommaire et de la page. */
 export const SECTIONS: { id: SectionId; label: string; short?: string; icon: IconName }[] = [
@@ -13,6 +13,7 @@ export const SECTIONS: { id: SectionId; label: string; short?: string; icon: Ico
   { id: 'securite', label: 'Sécurité et connexion', short: 'Sécurité', icon: 'shield' },
   { id: 'stockage', label: 'Stockage', icon: 'layers' },
   { id: 'assistant-ia', label: 'Assistant IA', icon: 'bolt' },
+  { id: 'connexions-ia', label: 'Connexions IA', icon: 'link' },
   { id: 'aide', label: 'Aide et avis', icon: 'info' },
 ]
 

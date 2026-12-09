@@ -1,13 +1,13 @@
 // Administration → Utilisateurs (comme cm.chapote.fr/admin/utilisateurs), trois vues : les personnes de CM (recherche,
 // filtres de statut, de rôle et d'app, tri ; une personne ouvre son profil, app/admin/user/[id].tsx), le réglage
-// global de chaque fonctionnalité rangé par app (réseaux en tête), et les quotas de tous les comptes connectés avec les
-// règles globales, précédés du stockage des médias (espace occupé, quota par défaut, courbe par jour). Règles :
-// features/admin/logic.ts.
+// global de chaque fonctionnalité rangé par app (réseaux en tête) avec son « MCP par défaut », sous l'interrupteur
+// global du MCP (features/admin/mcp.tsx), et les quotas de tous les comptes connectés avec les règles globales,
+// précédés du stockage des médias (espace occupé, quota par défaut, courbe par jour). Règles : features/admin/logic.ts.
 import { useRouter } from 'expo-router'
 import { useEffect, useRef, useState } from 'react'
 import { Pressable, RefreshControl, ScrollView, View } from 'react-native'
 import {
-  getAdminQuotas, getAdminUsers, getStorageOverview, setFeatureDefault, setGlobalQuotas, setStorageDefault,
+  getAdminQuotas, getAdminUsers, getFeatureMcpDefaults, getStorageOverview, setFeatureDefault, setGlobalQuotas, setStorageDefault,
   type AdminApp, type AdminFeature, type AdminQuotas, type AdminUser, type AdminUsers, type QuotaAccount, type UsersFilter, type UsersSort,
 } from '../../lib/api-admin'
 import { locale, t } from '../../lib/i18n'
@@ -26,6 +26,7 @@ import {
   AppSquares, Bar, Pill, QuotaChip, StorageCurve, confirmStorageQuota, dayTime, size, useAdminData, useStorageSeries, useToneColor,
 } from '../../features/admin/ui'
 import { adminCall, adminError } from '../../features/admin/stepup'
+import { McpDefaultSetting, McpGlobalCard } from '../../features/admin/mcp'
 import { isPlatformFeatureKey } from '../../core/networks.ts'
 import { APP_IDS } from '../../core/apps.ts'
 
@@ -42,6 +43,8 @@ export default function AdminUsersScreen() {
   const [tab, setTab] = useState<Tab>('people')
   const people = usePeople()
   const quotas = useQuotas(tab === 'quotas')
+  const mcpDefaults = useAdminData(() => (tab === 'features' ? getFeatureMcpDefaults() : Promise.resolve(null)), [tab === 'features'])
+  const setMcpDefault = (key: string, value: boolean | null) => mcpDefaults.setData(m => m && { ...m, [key]: value })
   const [rulesOpen, setRulesOpen] = useState(false)
   const openProfile = (id: number) => router.push(`/admin/user/${id}` as never)
 
@@ -61,7 +64,7 @@ export default function AdminUsersScreen() {
       ]
       : (quotas.data?.accounts?.items || []).map(a => ({ key: `a${a.platform}${a.id}`, type: 'account', a }))
   const err = tab === 'quotas' ? quotas.err : people.err
-  const reload = tab === 'quotas' ? quotas.load : people.load
+  const reload = tab === 'quotas' ? quotas.load : tab === 'features' ? async () => { await Promise.all([people.load(), mcpDefaults.reload()]) } : people.load
 
   return (
     <View style={{ flex: 1, backgroundColor: c.bg }}>
@@ -70,6 +73,7 @@ export default function AdminUsersScreen() {
         data={items}
         keyExtractor={i => i.key}
         getItemType={i => i.type}
+        extraData={mcpDefaults.data}
         contentInsetAdjustmentBehavior="automatic"
         keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag"
         contentContainerStyle={{ padding: space.lg, paddingBottom: 48, width: '100%', maxWidth: SCREEN_MAX_WIDTH, alignSelf: 'center' }}
@@ -78,7 +82,8 @@ export default function AdminUsersScreen() {
           <View style={{ paddingBottom: space.md }}>
             {item.type === 'user' ? <PersonCard u={item.u} onPress={() => openProfile(item.u.id)} />
               : item.type === 'section' ? <Label style={{ paddingTop: space.sm }}>{item.title}</Label>
-              : item.type === 'feature' ? <FeatureCard f={item.f} onChange={people.putFeature} onError={people.setErr} />
+              : item.type === 'feature' ? <FeatureCard f={item.f} mcpDefaults={mcpDefaults.data} onMcpDefault={setMcpDefault}
+                onChange={people.putFeature} onError={people.setErr} />
               : <AccountCard a={item.a} onOwner={openProfile} />}
           </View>
         )}
@@ -87,6 +92,8 @@ export default function AdminUsersScreen() {
             <Seg label={t('Vue')} value={tab} onChange={setTab} options={[['people', t('Personnes')], ['features', t('Fonctions')], ['quotas', t('Quotas')]]} />
             {err ? <><Msg kind="err">{err}</Msg><Button title={t('Réessayer')} icon="refresh" onPress={reload} /></> : null}
             {tab === 'people' ? <PeopleHeader p={people} /> : null}
+            {tab === 'features' ? <McpGlobalCard /> : null}
+            {tab === 'features' && mcpDefaults.err ? <Msg kind="err">{mcpDefaults.err}</Msg> : null}
             {tab === 'quotas' ? <QuotasHeader q={quotas} onRules={() => setRulesOpen(true)} /> : null}
           </View>
         }
@@ -228,8 +235,12 @@ function PersonCard({ u, onPress }: { u: AdminUser; onPress: () => void }) {
   )
 }
 
-/** Réglage global d'une fonctionnalité : règle automatique, ou activée / désactivée pour tous. */
-function FeatureCard({ f, onChange, onError }: { f: AdminFeature; onChange: (f: AdminFeature) => void; onError: (e: string) => void }) {
+/** Réglage global d'une fonctionnalité : règle automatique, ou activée / désactivée pour tous ; puis son « MCP par
+ *  défaut » une fois les réglages MCP chargés. */
+function FeatureCard({ f, mcpDefaults, onMcpDefault, onChange, onError }: {
+  f: AdminFeature; mcpDefaults: Record<string, boolean | null> | null; onMcpDefault: (key: string, value: boolean | null) => void
+  onChange: (f: AdminFeature) => void; onError: (e: string) => void
+}) {
   const set = async (c: GlobalChoice) => {
     if (c === globalChoiceOf(f)) return
     const apply = async () => { try { onChange(await adminCall(() => setFeatureDefault(f.key, enabledOf(c)))) } catch (e) { onError(adminError(e)) } }
@@ -252,6 +263,7 @@ function FeatureCard({ f, onChange, onError }: { f: AdminFeature; onChange: (f: 
       {f.users_on || f.users_off ? (
         <Txt size={12} muted>{t('Exceptions : {on} activées, {off} désactivées', { on: f.users_on, off: f.users_off })}</Txt>
       ) : null}
+      {mcpDefaults ? <McpDefaultSetting f={f} value={mcpDefaults[f.key]} onSaved={onMcpDefault} onError={onError} /> : null}
     </Card>
   )
 }

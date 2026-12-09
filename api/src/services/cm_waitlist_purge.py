@@ -16,8 +16,8 @@ Un compte n'est purgé que si tout est vrai (`eligible_sql`, puis `still_waiting
   commande ou abonnement music (par compte ou par adresse), abonnement chapote.fr, client Stripe, compte réseau cm
   (possédé ou connecté) ou transfert en attente vers son adresse, publication cm, groupe, Google Drive relié, compte
   provisoire de parcours, clé d'accès (passkey) ou empreinte de l'app, double authentification, identité Apple ou
-  Google reliée, avis envoyé depuis l'app, exception de fonctionnalité posée par un admin, extension WordPress ou
-  client MCP reliés.
+  Google reliée, avis envoyé depuis l'app, exception de fonctionnalité (app ou mcp) ou « MCP disponible » posés par
+  un admin, extension WordPress ou client MCP reliés.
 
 Chaque compte retenu est fermé comme par « Supprimer mon compte » (`account_deletion.close_account`, sans e-mail),
 relu (un accès donné ou une confirmation pendant la fermeture le rouvre), puis purgé tout de suite par
@@ -50,7 +50,7 @@ from src.models.apple_identity import AppleIdentity
 from src.models.billing import BillingSubscription
 from src.models.bot import Bot
 from src.models.cm import CmDriveLink, CmGoogleIdentity, CmGroup, CmGroupShare, CmPost, CmTransfer
-from src.models.cm_admin import CmUserFeature
+from src.models.cm_admin import CmMcpAccess, CmUserFeature, CmUserFeatureMcp
 from src.models.cm_journey import CmProvisional
 from src.models.cm_launch import CmWaitlist
 from src.models.cm_mobile import CmBiometricKey, CmFeedback
@@ -92,8 +92,8 @@ def _activity_sql(apple: bool = True) -> list[ColumnElement[bool]]:
         MusicSubscription.user_id, BillingSubscription.user_id, CmPost.owner_user_id, CmPost.user_id,
         CmGroup.owner_user_id, CmDriveLink.owner_user_id, CmDriveLink.connected_by_user_id, CmProvisional.user_id,
         WebAuthnCredential.user_id, CmGoogleIdentity.user_id, CmFeedback.user_id,
-        CmUserFeature.user_id, OAuthToken.user_id, OAuthRedirectDomain.user_id, McpOAuthToken.user_id,
-        CmBiometricKey.user_id,
+        CmUserFeature.user_id, CmUserFeatureMcp.user_id, CmMcpAccess.user_id, OAuthToken.user_id,
+        OAuthRedirectDomain.user_id, McpOAuthToken.user_id, CmBiometricKey.user_id,
     ]
     if apple:
         by_user.append(AppleIdentity.user_id)

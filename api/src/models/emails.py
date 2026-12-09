@@ -7,13 +7,14 @@ Réservé au superadmin. Cinq tables :
   MAILBOX_ENCRYPTION_KEY (clé dédiée). Droits : `allow_send` (envoi SMTP, sinon brouillons
   seulement), `allow_delete` (corbeille ; faux par défaut). `save_sent` : copie de l'envoi
   dans « Envoyés » par APPEND (Gmail le fait déjà côté serveur : faux pour lui).
-- McpOAuthClient : client OAuth inscrit dynamiquement (RFC 7591), en pratique Claude.
+- McpOAuthClient : client OAuth inscrit dynamiquement (RFC 7591), en pratique Claude. `app`
+  (`emails`, `cm`) : serveur MCP auquel il appartient ; tables communes au socle services/mcp_oauth.py.
 - McpOAuthCode : code d'autorisation (PKCE S256, usage unique, 5 min), haché.
 - McpOAuthToken : une paire jeton d'accès (1 h) + jeton de rafraîchissement (rotation),
   tous deux HACHÉS (SHA-256). `family_id` relie les rotations successives : un
   rafraîchissement rejoué révoque toute la famille.
-- McpAuditLog : un appel d'outil MCP (date, client, outil, boîte, statut, durée) —
-  jamais de contenu (ni requête, ni objet, ni corps, ni destinataire).
+- McpAuditLog : un appel d'outil MCP (app, date, client, outil, boîte, statut, durée, objet
+  visé `type:id`) — jamais de contenu (ni requête, ni objet, ni corps, ni destinataire).
 
 Conventions repo : utcnow() (src/core/time), DateTime SANS timezone.
 """
@@ -68,6 +69,7 @@ class McpOAuthClient(Base):
     __tablename__ = "mcp_oauth_clients"
 
     id = Column(Integer, primary_key=True)
+    app = Column(String(20), nullable=False, default="emails", server_default="emails")
     client_id = Column(String(64), nullable=False, unique=True)     # public, aléatoire
     client_secret_hash = Column(String(64), nullable=True)          # NULL = client public (PKCE seul)
     client_name = Column(String(200), nullable=True)
@@ -88,7 +90,7 @@ class McpOAuthCode(Base):
     user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
     redirect_uri = Column(Text, nullable=False)
     code_challenge = Column(String(128), nullable=False)
-    scope = Column(String(100), nullable=False, default="emails")
+    scope = Column(String(300), nullable=False, default="emails")
     resource = Column(String(300), nullable=True)
     created_at = Column(DateTime, default=utcnow, nullable=False)
     expires_at = Column(DateTime, nullable=False)
@@ -108,7 +110,7 @@ class McpOAuthToken(Base):
     access_expires_at = Column(DateTime, nullable=False)
     refresh_hash = Column(String(64), nullable=True, unique=True)
     refresh_expires_at = Column(DateTime, nullable=True)
-    scope = Column(String(100), nullable=False, default="emails")
+    scope = Column(String(300), nullable=False, default="emails")
     resource = Column(String(300), nullable=True)
     created_at = Column(DateTime, default=utcnow, nullable=False)
     last_used_at = Column(DateTime, nullable=True)
@@ -121,6 +123,7 @@ class McpAuditLog(Base):
     __tablename__ = "mcp_audit_log"
 
     id = Column(Integer, primary_key=True)
+    app = Column(String(20), nullable=False, default="emails", server_default="emails")
     created_at = Column(DateTime, default=utcnow, nullable=False, index=True)
     client_pk = Column(Integer, ForeignKey("mcp_oauth_clients.id", ondelete="SET NULL"), nullable=True)
     user_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
@@ -130,3 +133,4 @@ class McpAuditLog(Base):
     error_code = Column(String(40), nullable=True)       # catégorie (auth_imap, timeout…), jamais un message
     duration_ms = Column(Integer, nullable=True)
     items = Column(Integer, nullable=True)               # nombre de résultats / messages touchés
+    object_ref = Column(String(60), nullable=True)       # objet écrit, « post:123 » ; jamais son contenu

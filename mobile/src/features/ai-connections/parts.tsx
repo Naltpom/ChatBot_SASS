@@ -1,0 +1,110 @@
+// Pièces de Réglages → Connexions IA : adresse du connecteur à copier, liste des connexions, ligne du journal.
+import * as Clipboard from 'expo-clipboard'
+import { useEffect, useState } from 'react'
+import { View } from 'react-native'
+import {
+  claudeCodeCommand, connectionAppLines, connectionName, hostLabel, journalErrorText, journalStatus, mcpConnectorUrl,
+  type AiConnection, type AiJournalEntry,
+} from '../../core/mcp-access.ts'
+import { fmtAgo, fmtDateTime } from '../../lib/format'
+import { locale, t } from '../../lib/i18n'
+import { Button, Card, Divider, Label, Row, Skeleton, Txt } from '../../ui/kit'
+import { radius, space, useTheme } from '../../ui/theme'
+import { canRevokeAll, journalDetails } from './logic'
+
+const COPIED_MS = 1800
+
+function CopyBlock({ title, value, button, copied, onCopy }: { title: string; value: string; button: string; copied: boolean; onCopy: () => void }) {
+  const { c } = useTheme()
+  return (
+    <View style={{ gap: space.xs }}>
+      <Txt small bold>{title}</Txt>
+      <View style={{ backgroundColor: c.surface2, borderRadius: radius.sm, padding: space.sm }}>
+        <Txt selectable size={13} style={{ fontFamily: 'monospace' }}>{value}</Txt>
+      </View>
+      <Button small icon={copied ? 'check' : 'copy'} title={copied ? t('Copié') : button} onPress={onCopy} />
+    </View>
+  )
+}
+
+/** Adresse du connecteur (`origin` : adresse de cm servie à l'app) et commande Claude Code, chacune à copier. */
+export function ConnectorCard({ origin }: { origin: string }) {
+  const url = mcpConnectorUrl(origin)
+  const command = claudeCodeCommand(url)
+  const [copied, setCopied] = useState<'url' | 'command' | null>(null)
+  useEffect(() => {
+    if (!copied) return
+    const tm = setTimeout(() => setCopied(null), COPIED_MS)
+    return () => clearTimeout(tm)
+  }, [copied])
+  const copy = (key: 'url' | 'command', text: string) => { Clipboard.setStringAsync(text).then(() => setCopied(key)).catch(() => {}) }
+  return (
+    <Card>
+      <Label>{t('Relier un assistant IA')}</Label>
+      <Txt small muted>{t('Dans claude.ai ou un autre assistant compatible MCP, ajoutez un connecteur personnalisé avec cette adresse. Chapote vous demande ensuite quelles apps lui confier, en lecture ou en écriture.')}</Txt>
+      <CopyBlock title={t('Adresse du connecteur')} value={url} button={t('Copier l’adresse')} copied={copied === 'url'} onCopy={() => copy('url', url)} />
+      <CopyBlock title={t('Commande Claude Code')} value={command} button={t('Copier la commande')} copied={copied === 'command'} onCopy={() => copy('command', command)} />
+      <Txt size={12} muted>{t('Lancez la commande dans un terminal, puis autorisez la connexion dans le navigateur qui s’ouvre.')}</Txt>
+    </Card>
+  )
+}
+
+function Badge({ label, color }: { label: string; color?: string }) {
+  const { c } = useTheme()
+  return <View style={{ backgroundColor: c.surface2, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2 }}><Txt size={12} color={color}>{label}</Txt></View>
+}
+
+function ConnectionRow({ conn, onRevoke }: { conn: AiConnection; onRevoke: () => void }) {
+  const used = conn.last_used_at ? t('Dernier usage {quand}', { quand: fmtAgo(conn.last_used_at) }) : t('Jamais utilisée')
+  const created = conn.created_at ? t('Créée {quand}', { quand: fmtAgo(conn.created_at) }) : ''
+  return (
+    <Row gap={space.md} style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
+      <View style={{ flex: 1, gap: 4 }}>
+        <Txt bold numberOfLines={1}>{connectionName(conn, t)}</Txt>
+        {conn.redirect_host ? <Txt size={12} muted numberOfLines={1}>{hostLabel(conn.redirect_host, t)}</Txt> : null}
+        <Row gap={6} wrap>
+          {connectionAppLines(conn).map(a => <Badge key={a.app} label={t('{app} : {niveau}', { app: a.name, niveau: t(a.level) })} />)}
+        </Row>
+        <Txt size={12} muted>{created ? t('{creee} · {usage}', { creee: created, usage: used }) : used}</Txt>
+      </View>
+      <Button small kind="danger" title={t('Révoquer')} onPress={onRevoke} />
+    </Row>
+  )
+}
+
+/** Connexions de la personne (null : pas encore lues), chacune révocable, « Tout révoquer » à partir de deux. */
+export function ConnectionsCard({ connections, onRevoke, onRevokeAll }:
+  { connections: AiConnection[] | null; onRevoke: (conn: AiConnection) => void; onRevokeAll: () => void }) {
+  return (
+    <Card>
+      <Label>{connections ? t('Connexions · {n}', { n: connections.length }) : t('Connexions')}</Label>
+      {!connections ? <Skeleton h={64} n={2} /> : connections.length === 0 ? <Txt small muted>{t('Aucun assistant relié pour l’instant.')}</Txt> : (
+        connections.map((conn, i) => (
+          <View key={conn.id} style={{ gap: space.sm }}>
+            {i > 0 ? <Divider /> : null}
+            <ConnectionRow conn={conn} onRevoke={() => onRevoke(conn)} />
+          </View>
+        ))
+      )}
+      {connections && canRevokeAll(connections.length) ? <Button icon="logout" title={t('Révoquer toutes les connexions')} onPress={onRevokeAll} /> : null}
+    </Card>
+  )
+}
+
+export function JournalRow({ entry }: { entry: AiJournalEntry }) {
+  const { c } = useTheme()
+  const status = journalStatus(entry.status)
+  const color = { ok: c.ok, danger: c.danger, warn: c.warn, muted: c.muted }[status.tone]
+  const details = journalDetails(entry, t, locale())
+  return (
+    <View style={{ gap: 2, paddingVertical: space.sm }}>
+      <Row gap={space.sm} style={{ justifyContent: 'space-between' }}>
+        <Txt bold numberOfLines={1} style={{ flex: 1, fontFamily: 'monospace' }}>{entry.tool}</Txt>
+        <Badge label={t(status.text)} color={color} />
+      </Row>
+      {entry.at ? <Txt size={12} muted>{fmtDateTime(entry.at)}</Txt> : null}
+      {details ? <Txt size={12} muted>{details}</Txt> : null}
+      {entry.error_code ? <Txt size={12} color={c.danger}>{t(journalErrorText(entry.error_code))}</Txt> : null}
+    </View>
+  )
+}

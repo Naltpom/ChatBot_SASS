@@ -88,6 +88,7 @@ const NotificationSettings = lazyPage(() => import('./pages/settings/Notificatio
 const Security = lazyPage(() => import('./pages/settings/Security'))
 const StorageSettings = lazyPage(() => import('./pages/settings/Storage'))
 const AssistantSettings = lazyPage(() => import('./pages/AssistantSettings'))
+const AiConnectionsSettings = lazyPage(() => import('./pages/settings/AiConnections'))
 const Help = lazyPage(() => import('./pages/settings/Help'))
 const AppsSettings = lazyPage(() => import('./pages/settings/AppsSettingsPage'))
 const AppsPortal = lazyPage(() => import('./pages/AppsPortalPage'))
@@ -161,10 +162,14 @@ function PodcastShowRedirect() {
   return <Navigate to={podcastShowPath(useParams().id)} replace />
 }
 
-/** Déjà connecté sur /connexion ou /inscription : vers la page demandée (?suite=), sinon l'accueil. */
+/** Déjà connecté sur /connexion ou /inscription : vers la page demandée (?suite=), sinon l'accueil. /oauth/… est servi
+ *  par l'API (autorisation d'un assistant IA), pas par le site : navigation complète. */
 function AfterLogin() {
   const n = new URLSearchParams(useLocation().search).get('suite') || '/'
-  return <Navigate to={n.startsWith('/') && !n.startsWith('//') ? n : '/'} replace />
+  const to = n.startsWith('/') && !n.startsWith('//') ? n : '/'
+  const viaApi = to.startsWith('/oauth/')
+  useEffect(() => { if (viaApi) window.location.replace(to) }, [viaApi, to])
+  return viaApi ? <Splash /> : <Navigate to={to} replace />
 }
 
 /** Délai au-delà duquel l'accueil n'attend plus la configuration ni les préférences d'apps : la maison s'ouvre. */
@@ -412,6 +417,7 @@ function Pages({ me, ready }: { me: boolean; ready: boolean }) {
           <Route path="securite" element={<Security />} />
           <Route path="stockage" element={<StorageSettings />} />
           <Route path="assistant-ia" element={<AssistantSettings />} />
+          <Route path="connexions-ia" element={<AiConnectionsSettings />} />
           <Route path="aide" element={<Help />} />
           <Route path="*" element={<Navigate to="/reglages" replace />} />
         </Route>

@@ -5,6 +5,8 @@ import type {
   QuotaRule, QuotaUsage, QuotasQuery, UsersFilter, UsersQuery, UsersSort,
 } from '../../api/admin'
 import type { AdminStorageMonth, MediaType } from '../../core/types.ts'
+import { mcpChoiceOf, mcpLocked, type McpFeatureState } from '../../core/mcp-access.ts'
+import { overrideValue, type OverrideChoice } from '../../core/network-admin.ts'
 
 /** Choix d'une personne pour une fonctionnalité : suivre le défaut, ou une exception. */
 export type Choice = 'default' | 'on' | 'off'
@@ -123,6 +125,19 @@ export function sourceText(f: Pick<ProfileFeature, 'source' | 'override' | 'on' 
   if (f.source === 'default') return [f.on ? 'Réglage global : activée pour tous' : 'Réglage global : désactivée pour tous']
   if (f.source === 'plan') return [f.on ? 'Plan de la personne : comprise' : 'Plan de la personne : non comprise']
   return ['Par défaut : {rule}', { rule: f.auto }]
+}
+
+// ---------- Canal mcp ----------
+/** Valeur à envoyer pour un choix MCP ; undefined : rien à envoyer (même choix, ou fermée dans l'app). */
+export function mcpPickValue(s: McpFeatureState, c: OverrideChoice): boolean | null | undefined {
+  if (mcpLocked(s) || c === mcpChoiceOf(s)) return undefined
+  return overrideValue(c)
+}
+/** Note de l'exception MCP à envoyer (vide : effacée) ; undefined : pas d'exception, fermée dans l'app, ou inchangée. */
+export function mcpNoteValue(s: McpFeatureState, note: string): string | null | undefined {
+  if (s.override == null || mcpLocked(s)) return undefined
+  const next = note.trim()
+  return (s.note || '') === next ? undefined : next || null
 }
 
 // ---------- Quotas ----------

@@ -10,13 +10,16 @@ Réservé au superadmin avec une session 2FA validée (services/emails_access), 
 - Journal d'audit des appels MCP (pages par curseur, du plus récent au plus ancien).
 - Consentement OAuth : lecture de la demande signée par /oauth/authorize, puis accord ou
   refus (le code d'autorisation naît ici).
+
+Les tables OAuth et le journal sont communs aux serveurs MCP (services/mcp_oauth.py) : ces routes ne voient et ne
+révoquent que les lignes d'`app` emails ; un objet d'une autre app est introuvable (404).
 """
 from typing import Optional
 from urllib.parse import urlencode, urlparse
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from pydantic import BaseModel, Field
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.config import settings
@@ -33,6 +36,8 @@ from src.services.mailbox_crypto import encrypt_password
 from src.services.mailboxes import HOST_RE, PRESETS, SLUG_RE, config_of, mailbox_out
 
 router = APIRouter(prefix="/api/emails", tags=["emails"], dependencies=[Depends(require_enabled)])
+
+APP = eo.APP.app
 
 
 def _dt(v) -> Optional[str]:
@@ -246,7 +251,8 @@ async def test_unsaved(body: MailboxIn, _: User = Depends(require_emails_admin))
 @router.get("/clients")
 async def list_clients(_: User = Depends(require_emails_admin), db: AsyncSession = Depends(get_db)):
     now = utcnow()
-    clients = (await db.execute(select(McpOAuthClient).order_by(McpOAuthClient.created_at.desc()))).scalars().all()
+    clients = (await db.execute(select(McpOAuthClient).where(McpOAuthClient.app == APP)
+                                .order_by(McpOAuthClient.created_at.desc()))).scalars().all()
     counts = dict((await db.execute(
         select(McpOAuthToken.client_pk, func.count(func.distinct(McpOAuthToken.family_id)))
         .where(McpOAuthToken.revoked_at.is_(None), McpOAuthToken.refresh_expires_at > now)
@@ -266,7 +272,7 @@ async def list_tokens(_: User = Depends(require_emails_admin), db: AsyncSession 
         .join(McpOAuthClient, McpOAuthClient.id == McpOAuthToken.client_pk)
         .join(User, User.id == McpOAuthToken.user_id)
         .where(McpOAuthToken.revoked_at.is_(None), McpOAuthToken.refresh_expires_at > now,
-               McpOAuthClient.revoked_at.is_(None))
+               McpOAuthClient.revoked_at.is_(None), McpOAuthClient.app == APP)
         .order_by(McpOAuthToken.created_at.desc()))).all()
     firsts = dict((await db.execute(select(McpOAuthToken.family_id, func.min(McpOAuthToken.created_at))
                                     .group_by(McpOAuthToken.family_id))).all())
@@ -282,7 +288,8 @@ async def list_tokens(_: User = Depends(require_emails_admin), db: AsyncSession 
 @router.post("/tokens/{token_id}/revoke")
 async def revoke_token(token_id: int, user: User = Depends(require_emails_admin), db: AsyncSession = Depends(get_db)):
     tok = await db.get(McpOAuthToken, token_id)
-    if tok is None:
+    client = await db.get(McpOAuthClient, tok.client_pk) if tok is not None else None
+    if client is None or client.app != APP:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Jeton introuvable")
     n = await eo.revoke_family(db, tok.family_id)
     db.add(McpAuditLog(client_pk=tok.client_pk, user_id=user.id, tool="admin.revoke_token", status="ok", items=n))
@@ -293,7 +300,7 @@ async def revoke_token(token_id: int, user: User = Depends(require_emails_admin)
 @router.post("/clients/{client_pk}/revoke")
 async def revoke_client(client_pk: int, user: User = Depends(require_emails_admin), db: AsyncSession = Depends(get_db)):
     client = await db.get(McpOAuthClient, client_pk)
-    if client is None:
+    if client is None or client.app != APP:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Client introuvable")
     n = await eo.revoke_client(db, client)
     db.add(McpAuditLog(client_pk=client.id, user_id=user.id, tool="admin.revoke_client", status="ok", items=n))
@@ -303,8 +310,10 @@ async def revoke_client(client_pk: int, user: User = Depends(require_emails_admi
 
 @router.post("/tokens/revoke-all")
 async def revoke_all(user: User = Depends(require_emails_admin), db: AsyncSession = Depends(get_db)):
-    from sqlalchemy import update
-    res = await db.execute(update(McpOAuthToken).where(McpOAuthToken.revoked_at.is_(None)).values(revoked_at=utcnow()))
+    of_app = select(McpOAuthClient.id).where(McpOAuthClient.app == APP)
+    res = await db.execute(update(McpOAuthToken)
+                           .where(McpOAuthToken.revoked_at.is_(None), McpOAuthToken.client_pk.in_(of_app))
+                           .values(revoked_at=utcnow()))
     db.add(McpAuditLog(user_id=user.id, tool="admin.revoke_all", status="ok", items=res.rowcount or 0))
     await db.commit()
     return {"ok": True, "revoked": res.rowcount or 0}
@@ -321,6 +330,7 @@ async def audit(_: User = Depends(require_emails_admin), db: AsyncSession = Depe
     limit = max(1, min(limit, 200))
     q = (select(McpAuditLog, McpOAuthClient.client_name)
          .outerjoin(McpOAuthClient, McpOAuthClient.id == McpAuditLog.client_pk)
+         .where(McpAuditLog.app == APP)
          .order_by(McpAuditLog.id.desc()).limit(limit + 1))
     if cursor:
         q = q.where(McpAuditLog.id < cursor)

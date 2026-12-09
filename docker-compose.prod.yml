@@ -120,6 +120,9 @@ services:
       - CM_ASSISTANT_BOT_KEY=${CM_ASSISTANT_BOT_KEY:-}
       - CM_SERVICE_TOKEN=${CM_SERVICE_TOKEN:-}
       - CM_SERVICE_USER_EMAIL=${CM_SERVICE_USER_EMAIL:-}
+      # MCP utilisateur de cm (docs/CM_MCP_UTILISATEUR.md) : hôtes de retour OAuth ; interrupteur global en base,
+      # réglé dans l'administration.
+      - CM_USER_MCP_REDIRECT_HOSTS=${CM_USER_MCP_REDIRECT_HOSTS:-claude.ai,claude.com}
       # Suivi d'audience de cm (GET /api/cm/admin/analytics, docs/ANALYTICS.md) : toutes optionnelles.
       - POSTHOG_HOST=${POSTHOG_HOST:-https://eu.posthog.com}
       - POSTHOG_PROJECT_ID=${POSTHOG_PROJECT_ID:-}

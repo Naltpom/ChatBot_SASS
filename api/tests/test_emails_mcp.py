@@ -27,6 +27,7 @@ from src.models.user import User
 from src.services import emails_access, emails_mcp, mail_client
 from src.services import rate_limit
 from src.services.mailbox_crypto import encrypt_password
+from src.services.mcp_oauth import OAuthApp
 
 import emails_fakes as fk
 
@@ -334,6 +335,47 @@ async def test_rate_limit_on_registration(env, monkeypatch):
     async with http() as c:
         codes = [(await c.post("/oauth/register", json={"redirect_uris": [CLAUDE_REDIRECT]})).status_code for _ in range(3)]
     assert codes == [201, 201, 429]
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_other_app_clients_and_tokens_are_invisible_from_emails(env):
+    """Tables OAuth communes : emails ne liste, ne journalise ni ne révoque les clients et jetons d'une autre app."""
+    async def allowed(db, user_id):
+        return True
+    cm = OAuthApp(app="cm", issuer=lambda: "https://cm.chapote.fr", resource=lambda: "https://cm.chapote.fr/mcp",
+                  scopes=("content:read",), token_prefix="ccm", redirect_hosts=lambda: "claude.ai",
+                  user_allowed=allowed, loopback_redirects=True)
+    async with http() as c:
+        admin = await _user(env, "boss@chapote.fr", superadmin=True, totp=True)
+        em_client, em_tokens, _ = await _oauth_tokens(c, admin)
+        cm_client, _ = await cm.register_client(env, {"client_name": "Client cm", "redirect_uris": [CLAUDE_REDIRECT]},
+                                                None)
+        await env.commit()
+        verifier, challenge = _pkce()
+        code = await cm.create_code(env, cm_client, admin.id, CLAUDE_REDIRECT, challenge, "content:read", None)
+        await env.commit()
+        cm_tokens = await cm.exchange_code(env, cm_client, code, CLAUDE_REDIRECT, verifier, None)
+        cm_pk, cm_client_id = cm_client.id, cm_client.client_id
+        cm_token_pk = (await env.execute(select(McpOAuthToken.id).where(McpOAuthToken.client_pk == cm_pk))).scalar_one()
+
+        assert (await rpc(c, cm_tokens["access_token"], "tools/list")).status_code == 401
+        r = await c.post("/oauth/token", data={"grant_type": "refresh_token", "client_id": cm_client_id,
+                                               "refresh_token": cm_tokens["refresh_token"]})
+        assert r.status_code == 401 and r.json()["error"] == "invalid_client"
+
+        as_(c, admin)
+        assert [x["client_id"] for x in (await c.get("/api/emails/clients")).json()] == [em_client["client_id"]]
+        assert [x["client_id"] for x in (await c.get("/api/emails/tokens")).json()] == [em_client["client_id"]]
+        assert "Client cm" not in {x["client"] for x in (await c.get("/api/emails/audit")).json()["items"]}
+        assert (await c.post(f"/api/emails/tokens/{cm_token_pk}/revoke")).status_code == 404
+        assert (await c.post(f"/api/emails/clients/{cm_pk}/revoke")).status_code == 404
+        assert (await c.post("/api/emails/tokens/revoke-all")).json()["revoked"] == 1
+        c.cookies.clear()
+        assert (await rpc(c, em_tokens["access_token"], "tools/list")).status_code == 401
+    env.expire_all()
+    assert await cm.verify_access(env, cm_tokens["access_token"]) is not None
+    assert (await env.get(McpOAuthClient, cm_pk)).revoked_at is None
 
 
 # --------------------------------------------------------------------------

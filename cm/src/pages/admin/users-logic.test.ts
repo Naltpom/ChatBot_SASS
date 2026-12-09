@@ -3,9 +3,10 @@ import assert from 'node:assert/strict'
 import type { AdminFeature, AdminUser } from '../../api/admin'
 import {
   accessKeyOf, appsOf, backOf, choiceOf, enabledOf, featureDescription, featureLabel, globalChoiceOf, globalDraft,
-  memberActions, monthlyRows, parseLimit, parseQuotasQuery, parseUsersQuery, quotaSourceText, quotaText,
+  mcpNoteValue, mcpPickValue, memberActions, monthlyRows, parseLimit, parseQuotasQuery, parseUsersQuery, quotaSourceText, quotaText,
   quotaTone, quotasQueryString, roleOf, rulesDiff, sourceText, statusOf, usersQueryString,
 } from './users-logic.ts'
+import type { McpFeatureState } from '../../core/mcp-access.ts'
 
 const feat = (o: Partial<AdminFeature> = {}): AdminFeature => ({
   key: 'flags', label: 'Étiquettes', description: '', auto: '', default: null, users_on: 0, users_off: 0, ...o,
@@ -138,4 +139,27 @@ test('stockage : dépôts par mois, le plus récent d’abord', () => {
   assert.equal(rows[1].byType.video?.bytes, 5)
   assert.equal(rows[1].byType.image?.bytes, 1)
   assert.equal(rows[0].byType.video, undefined)
+})
+
+const mcp = (o: Partial<McpFeatureState> = {}): McpFeatureState => ({
+  on: true, source: 'app', override: null, note: null, default: null, ...o,
+})
+
+test('réglage MCP : valeur envoyée, rien si même choix ou fermée dans l’app', () => {
+  assert.equal(mcpPickValue(mcp(), 'on'), true)
+  assert.equal(mcpPickValue(mcp(), 'off'), false)
+  assert.equal(mcpPickValue(mcp(), 'default'), undefined)
+  assert.equal(mcpPickValue(mcp({ source: 'user', override: false, on: false }), 'default'), null)
+  assert.equal(mcpPickValue(mcp({ on: false }), 'on'), undefined)
+  // Exception gardée alors que l'app ferme : grisée, rien ne part.
+  assert.equal(mcpPickValue(mcp({ on: false, override: true }), 'default'), undefined)
+})
+
+test('note de l’exception MCP', () => {
+  const s = mcp({ source: 'user', override: true, note: 'essai' })
+  assert.equal(mcpNoteValue(s, ' essai '), undefined)
+  assert.equal(mcpNoteValue(s, ' autre '), 'autre')
+  assert.equal(mcpNoteValue(s, '  '), null)
+  assert.equal(mcpNoteValue(mcp(), 'note'), undefined)
+  assert.equal(mcpNoteValue(mcp({ on: false, override: false }), 'note'), undefined)
 })
