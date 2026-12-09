@@ -11,7 +11,7 @@ import { getAsset, getPost, PLATFORM_LABEL, reuploadVideo, type Asset, type Cale
 import { isTextLayout, mediaAvailable, previewLayout, previewRatio } from '../core/post-preview.ts'
 import { showTrialCompare, shownVersion, versionLabel } from '../core/trial-compare.ts'
 import { fetchedKind, mediaPreview } from '../core/planning-actions.ts'
-import { pausedReason } from '../core/networks.ts'
+import { pausedReason, pausedRights } from '../core/networks.ts'
 import { PlatformLogo } from '../components/PlatformLogo'
 import { GroupAvatar } from '../components/GroupAvatar'
 import { Icon, Msg, Sheet } from '../components/ui'
@@ -109,10 +109,14 @@ function RemovedBox({ post, onSaved }: { post: Post; onSaved: (p: Post) => void 
   )
 }
 
-/** Comptes dont la publication est annulée par cm, avec son motif (reprise possible avant son heure). */
+/** Comptes dont la publication est annulée ou mise en pause par cm, avec son motif (reprise possible avant son heure). */
 function PausedTargets({ post }: { post: Post }) {
   const now = useNow(60_000)
-  const list = post.targets.flatMap(x => { const why = pausedReason(x, now); return why ? [{ x, why }] : [] })
+  const list = post.targets.flatMap(x => {
+    const rights = pausedRights(x, post.kind)
+    const why = rights ? t(rights.text, { network: rights.network, nature: rights.nature ? t(rights.nature) : '' }) : pausedReason(x, now)
+    return why ? [{ x, why }] : []
+  })
   if (!list.length) return null
   return (
     <ul className="msg msg-warn col pub-paused" aria-label={t('Publications en attente')}>

@@ -26,8 +26,8 @@ export type Translate = (key: string, params?: Record<string, string | number>) 
 // --- statuts (miroir de l'API) ---
 /** Annulables par POST /targets/{id}/cancel : pas encore partie (DRAFT, SCHEDULED, AWAITING_ROUTINE), brouillon
  *  TikTok (INBOX, il reste dans l'app TikTok), échec (FAILED), à publier à la main (MANUAL : publication programmée
- *  coupée pour la plateforme dans Administration → Diffusion). */
-export const CANCELLABLE: readonly string[] = ['DRAFT', 'SCHEDULED', 'AWAITING_ROUTINE', 'INBOX', 'FAILED', 'MANUAL']
+ *  coupée pour la plateforme dans Administration → Diffusion), en pause faute de droit (PAUSED). */
+export const CANCELLABLE: readonly string[] = ['DRAFT', 'SCHEDULED', 'AWAITING_ROUTINE', 'INBOX', 'FAILED', 'MANUAL', 'PAUSED']
 /** Publiables tout de suite par POST /targets/{id}/publish-now. */
 export const PUBLISHABLE_NOW: readonly string[] = ['SCHEDULED']
 /** Notables « publiée à la main » par POST /targets/{id}/published-by-hand. */

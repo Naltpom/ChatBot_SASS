@@ -390,11 +390,20 @@ main.
   Clip Maker, parcours, et action sur une cible (`PATCH /targets/{id}`, `POST /targets/{id}/publish-now`,
   `POST /targets/{id}/retry`) : réseau fermé pour la personne qui agit (une routine : la personne du jeton), 403
   `platform_off`, rien n'est écrit.
-- **Cibles déjà programmées** : le réseau fermé pour le propriétaire du compte (exception ou réglage global), ses
-  cibles programmées encore à venir passent `CANCELLED`, motif `platform_off` ; rouvert avant leur heure, elles
-  reprennent (`SCHEDULED`), sauf celles d'un compte déconnecté entre-temps, qui attendent sa reconnexion (motif
-  `account_disconnected`). Une cible arrivée à son heure sur un réseau fermé pour le propriétaire est annulée au
-  départ, même motif. Un compte d'équipe (sans propriétaire personne) n'est jamais coupé.
+- **Cibles déjà programmées : « En pause : droits »** : le propriétaire du compte perd le réseau ou la nature de la
+  publication (`kind_<nature>`, exception ou réglage global) ; ses cibles programmées encore à venir passent `PAUSED`,
+  `fail_reason` `platform_off` ou `kind_off` (le réseau d'abord), `error_message` qui l'explique. Jamais envoyées,
+  jamais finales (le média reste, ni rotation ni ménage), visibles dans le planning (« Votre compte ne peut plus publier
+  sur {réseau}. », ou « … de {nature} sur {réseau}. »), modifiables (`PATCH /targets/{id}`, elles restent en pause)
+  et annulables. Une notification par personne et par réglage (type `paused`, cloche et téléphones, nombre de
+  publications). Droit revenu : celles dont l'heure est encore devant repassent `SCHEDULED` ; les autres passent
+  `DRAFT` (page Brouillons, `fail_reason: "pause_expired"`, `notice` « L'heure est passée pendant la pause :
+  reprogrammez cette publication. »), jamais publiées en retard ; compte déconnecté entre-temps : `CANCELLED`, motif
+  `account_disconnected`, comme une déconnexion. Une cible arrivée à son heure sans le droit passe `PAUSED` au départ
+  (tentative rendue). Un compte d'équipe (sans propriétaire personne) n'est jamais mis en pause ; un compte partagé
+  suit les droits de son propriétaire.
+- **Apps installées** : une app qui n'envoie pas `X-Chapote-Statuses: PAUSED` reçoit une cible en pause comme
+  `CANCELLED` (même `fail_reason`), qu'elle sait afficher ; le site, les routines et l'app à jour reçoivent `PAUSED`.
 - **Comptes connectés** : toujours listés, statistiques lisibles. `GET /api/cm/accounts` donne à chacun `can_post`
   (réseau ouvert pour la personne qui demande et pour le propriétaire du compte) et, s'il est faux, `blocked_reason:
   "platform_off"` (sinon null) ; `can_publish` reste l'état de la connexion.

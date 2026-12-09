@@ -27,13 +27,13 @@ const REFRESH_MS = 60_000
 const KIND_ICON: Record<NotifKind, IconName> = {
   published: 'check', failed: 'info', draft: 'edit', manual: 'clock', comments: 'comment', messages: 'comment', storage: 'folder', reconnect: 'link',
   drafts_ready: 'video', new_login: 'shield', invitation: 'users', beta_signup: 'users', protocut: 'video', chain: 'bolt',
-  keyword_blocked: 'info',
+  keyword_blocked: 'info', paused: 'clock',
 }
 const FALLBACK: Record<NotifKind, string> = {
   published: '/planning', failed: '/planning', draft: '/planning', manual: '/planning', comments: '/commentaires',
   messages: '/commentaires?vue=messages', storage: '/reglages/stockage', reconnect: '/comptes',
   drafts_ready: '/brouillons', new_login: '/reglages/securite#appareils', invitation: '/partage', beta_signup: '/admin/utilisateurs/attente', protocut: APPS.clip.siteHome,
-  chain: '/chain', keyword_blocked: '/commentaires?vue=keyword',
+  chain: '/chain', keyword_blocked: '/commentaires?vue=keyword', paused: '/planning',
 }
 const linkOf = (n: Notif) => (n.data?.link && n.data.link.startsWith('/') && !n.data.link.startsWith('//') ? n.data.link : FALLBACK[n.kind] || '/planning')
 

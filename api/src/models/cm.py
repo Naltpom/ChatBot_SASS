@@ -95,7 +95,9 @@ KIND_PLATFORMS = {
 # AWAITING_ROUTINE (Instagram géré par la routine : à publier), ROUTINE_CLAIMED
 # (pris en charge par la routine), MANUAL (à publier à la main : la publication programmée de la plateforme est
 # coupée dans Administration → Diffusion, services/cm_diffusion.py ; la personne est prévenue à l'heure et publie
-# elle-même). Fins : PUBLISHED, INBOX (brouillon TikTok envoyé dans l'app), FAILED, CANCELLED.
+# elle-même), PAUSED (en pause : le propriétaire du compte a perdu le réseau ou la nature de la publication,
+# services/cm_platform_access.py ; jamais envoyée, reprise au retour du droit). Fins : PUBLISHED, INBOX (brouillon
+# TikTok envoyé dans l'app), FAILED, CANCELLED.
 T_DRAFT = "DRAFT"
 T_SCHEDULED = "SCHEDULED"
 T_DISPATCHING = "DISPATCHING"
@@ -107,8 +109,9 @@ T_PUBLISHED = "PUBLISHED"
 T_INBOX = "INBOX"
 T_FAILED = "FAILED"
 T_CANCELLED = "CANCELLED"
+T_PAUSED = "PAUSED"
 T_FINAL = (T_PUBLISHED, T_INBOX, T_FAILED, T_CANCELLED)
-T_EDITABLE = (T_DRAFT, T_SCHEDULED, T_AWAITING_ROUTINE)
+T_EDITABLE = (T_DRAFT, T_SCHEDULED, T_AWAITING_ROUTINE, T_PAUSED)
 
 
 def _tenant_check(table: str):

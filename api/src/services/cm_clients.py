@@ -8,6 +8,9 @@ du registre, vaut un en-tête absent. Le site, les routines (jeton de service) e
 Un téléphone garde la liste annoncée à l'enregistrement de ses notifications (CmMobileDevice.platforms,
 services/cm_push.py). À retirer quand la version minimale de l'app envoie X-Chapote-Platforms.
 
+États de cible : une app installée qui n'annonce pas `X-Chapote-Statuses: PAUSED` reçoit une cible en pause
+(`PAUSED`) comme annulée (`CANCELLED`, même `fail_reason`), état qu'elle sait afficher (`status_out`).
+
 `capture` est appelé une fois par requête (dépendance routers/cm.capture_clients des routeurs cm) ; les routes
 lisent ensuite `hidden()`.
 """
@@ -22,6 +25,9 @@ MOBILE_APP = "cm-mobile"
 ORIGINAL = ("tiktok", "youtube", "instagram", "threads", "facebook")
 
 _HIDDEN: ContextVar[frozenset] = ContextVar("cm_hidden_platforms", default=frozenset())
+PAUSED = "PAUSED"
+LATER_STATUSES = {PAUSED: "CANCELLED"}
+_OLD_STATUSES: ContextVar[frozenset] = ContextVar("cm_old_statuses", default=frozenset())
 
 Row = TypeVar("Row")
 
@@ -46,8 +52,22 @@ def hidden_for(headers: Mapping[str, str], *, service: bool = False) -> frozense
     return frozenset(n for n in platforms.NAMES if not knows(said, n))
 
 
+def unknown_statuses(headers: Mapping[str, str], *, service: bool = False) -> frozenset:
+    """États de cible ajoutés après les premières versions de l'app que ce client n'annonce pas."""
+    if service or (headers.get("x-chapote-app") or "").strip().lower() != MOBILE_APP:
+        return frozenset()
+    said = {s.strip().upper() for s in (headers.get("x-chapote-statuses") or "").split(",")}
+    return frozenset(s for s in LATER_STATUSES if s not in said)
+
+
 def capture(headers: Mapping[str, str], *, service: bool = False) -> None:
     _HIDDEN.set(hidden_for(headers, service=service))
+    _OLD_STATUSES.set(unknown_statuses(headers, service=service))
+
+
+def status_out(status: str) -> str:
+    """État d'une cible tel que ce client sait l'afficher."""
+    return LATER_STATUSES[status] if status in _OLD_STATUSES.get() else status
 
 
 def hidden() -> frozenset:

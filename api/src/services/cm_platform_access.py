@@ -6,10 +6,12 @@ global et exception par personne, comme les autres fonctionnalités).
 - Création de cibles (POST /posts, ajout de cibles, programmation d'un brouillon, Chain, Clip Maker) et action sur
   une cible (modifier, publier maintenant, relancer) : réseau fermé pour la personne qui agit (une routine agit sous
   la personne de son jeton), 403 `platform_off`.
-- Cibles programmées d'un compte dont le propriétaire perd le réseau : annulées (motif `platform_off`) dès le réglage
-  (`on_feature_changed`, appelée par les routes de l'administration), et au plus tard au moment de partir
-  (cm_jobs.dispatch_target) ; reprises si le réseau est rouvert avant leur heure, ou mises en attente de la
-  reconnexion si le compte est déconnecté. Un compte d'équipe (sans propriétaire personne) n'est jamais coupé.
+- Cibles programmées d'un compte dont le propriétaire perd le réseau ou la nature de la publication (`kind_<nature>`) :
+  en pause (`PAUSED`, motif `platform_off` ou `kind_off`), jamais envoyées, dès le réglage (`on_feature_changed`,
+  appelée par les routes de l'administration, une notification par personne) et au plus tard au moment de partir
+  (`pause_at_departure`). Droit revenu : reprises à leur heure si elle est encore devant, sinon en brouillon à
+  reprogrammer (motif `pause_expired`), jamais publiées en retard ; compte déconnecté entre-temps : en attente de sa
+  reconnexion. Un compte d'équipe (sans propriétaire personne) n'est jamais mis en pause.
 - Comptes déjà connectés : toujours listés, statistiques lisibles ; GET /accounts leur donne `can_post` faux et
   `blocked_reason: "platform_off"`.
 
@@ -17,21 +19,28 @@ Une plateforme sans fonctionnalité (plateforme factice des tests) est ouverte.
 """
 from __future__ import annotations
 
-from typing import Mapping, Optional
+from typing import Iterable, Mapping, Optional
 
 from fastapi import HTTPException, status
-from sqlalchemy import and_, or_, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.time import utcnow
-from src.models.cm import T_CANCELLED, T_SCHEDULED, CmTarget
+from src.i18n import tr, trf
+from src.models.cm import POST_KIND_VIDEO, T_CANCELLED, T_DRAFT, T_PAUSED, T_SCHEDULED, CmPost, CmTarget
 from src.models.user import User
-from src.services import cm_account_data, cm_features, platforms
+from src.services import cm_account_data, cm_features, cm_push, platforms
 
 PLATFORM_OFF = "platform_off"
+KIND_OFF = "kind_off"
+PAUSE_EXPIRED = "pause_expired"
 NO_PUBLISHING = "no_publishing"
+NOTIF_TYPE = "paused"
 MESSAGE = "Ce réseau n'est pas ouvert pour votre compte."
-OWNER_MESSAGE = "Ce réseau n'est plus ouvert pour le propriétaire du compte : la publication est annulée."
+PLATFORM_PAUSE_MESSAGE = "Ce réseau n'est plus ouvert pour le propriétaire du compte : la publication est en pause."
+KIND_PAUSE_MESSAGE = ("Cette nature de publication n'est plus ouverte pour le propriétaire du compte : la publication "
+                      "est en pause.")
+EXPIRED_NOTICE = "L'heure est passée pendant la pause : reprogrammez cette publication."
 
 
 def feature_key(platform: str) -> Optional[str]:
@@ -78,48 +87,117 @@ def access_from_states(states: Mapping[str, dict]) -> dict[str, bool]:
     return {name: bool(states[key]["on"]) for name, key in cm_features.PLATFORM_FEATURES.items()}
 
 
-async def sync_targets(db: AsyncSession, platform: str, user_ids: Optional[list[int]] = None) -> int:
-    """Cibles à venir des comptes de `platform` (de ces propriétaires, ou de tous) : programmées et propriétaire sans le
-    réseau, annulées (motif `platform_off`) ; annulées pour ce motif et réseau rouvert, reprogrammées, ou mises en
-    attente de la reconnexion (motif `account_disconnected`) si le compte est déconnecté. Commit fait ; rend le nombre
-    de cibles changées."""
-    adapter = platforms.find(platform)
-    if adapter is None:
-        return 0
-    model = adapter.model
-    stmt = (select(CmTarget, model.owner_user_id, model.revoked_at).join(model, model.id == CmTarget.account_id)
-            .where(CmTarget.platform == platform, CmTarget.scheduled_at > utcnow(),
-                   or_(CmTarget.status == T_SCHEDULED,
-                       and_(CmTarget.status == T_CANCELLED, CmTarget.fail_reason == PLATFORM_OFF)))
-            .with_for_update(of=CmTarget))
-    if user_ids is not None:
-        stmt = stmt.where(model.owner_user_id.in_(user_ids))
+async def owner_refusal(db: AsyncSession, owner_id: Optional[int], platform: str, kind: Optional[str],
+                        cache: Optional[dict] = None) -> Optional[str]:
+    """Droit qui manque au propriétaire `owner_id` d'un compte pour publier `kind` sur `platform` : `platform_off`,
+    `kind_off`, ou None. Compte d'équipe ou propriétaire disparu : None."""
+    if owner_id is None:
+        return None
+    owner = await db.get(User, owner_id)
+    if owner is None:
+        return None
+    if not await allowed(db, owner, platform, cache):
+        return PLATFORM_OFF
+    key = cm_features.POST_KIND_FEATURES.get(kind or POST_KIND_VIDEO)
+    if key is not None and not await cm_features.has(db, owner, key, cache):
+        return KIND_OFF
+    return None
+
+
+def _pause(t: CmTarget, reason: str) -> None:
+    t.status, t.fail_reason, t.notice = T_PAUSED, reason, None
+    t.error_message = PLATFORM_PAUSE_MESSAGE if reason == PLATFORM_OFF else KIND_PAUSE_MESSAGE
+
+
+def _resume(t: CmTarget, post: CmPost, revoked: bool, now) -> None:
+    """Droit revenu : à son heure si elle est encore devant, sinon en brouillon à reprogrammer (jamais en retard) ;
+    compte déconnecté entre-temps : attend sa reconnexion."""
+    t.error_message = None
+    if revoked:
+        t.status, t.fail_reason = T_CANCELLED, cm_account_data.DISCONNECTED
+    elif t.scheduled_at > now:
+        t.status, t.fail_reason, t.notice = T_SCHEDULED, None, None
+    else:
+        t.status, t.fail_reason, t.notice = T_DRAFT, PAUSE_EXPIRED, EXPIRED_NOTICE
+        post.draft_at = post.draft_at or now
+
+
+async def sync_targets(db: AsyncSession, *, platform: Optional[str] = None, kinds: Optional[Iterable[str]] = None,
+                       user_ids: Optional[list[int]] = None) -> dict[int, int]:
+    """Cibles des comptes (de ces propriétaires, ou de tous ; de ce réseau ; de ces natures) dont le propriétaire a
+    perdu ou retrouvé un droit : programmées à venir et droit perdu, en pause (`PAUSED`, motif `platform_off` ou
+    `kind_off`) ; en pause et droit revenu, reprises (`_resume`). Commit fait ; rend {propriétaire: cibles mises en
+    pause}."""
+    now = utcnow()
     cache: dict = {}
-    changed = 0
-    for t, owner_id, revoked_at in (await db.execute(stmt)).all():
-        ok = await owner_allowed(db, owner_id, platform, cache)
-        if t.status == T_SCHEDULED and not ok:
-            t.status, t.fail_reason, t.error_message = T_CANCELLED, PLATFORM_OFF, OWNER_MESSAGE
-            changed += 1
-        elif t.status == T_CANCELLED and ok and revoked_at is not None:
-            t.fail_reason, t.error_message = cm_account_data.DISCONNECTED, None
-            changed += 1
-        elif t.status == T_CANCELLED and ok:
-            t.status, t.fail_reason, t.error_message = T_SCHEDULED, None, None
-            changed += 1
+    paused: dict[int, int] = {}
+    for adapter in platforms.ALL:
+        if platform is not None and adapter.name != platform:
+            continue
+        model = adapter.model
+        stmt = (select(CmTarget, CmPost, model.owner_user_id, model.revoked_at)
+                .join(model, model.id == CmTarget.account_id).join(CmPost, CmPost.id == CmTarget.post_id)
+                .where(CmTarget.platform == adapter.name, model.owner_user_id.is_not(None),
+                       or_(and_(CmTarget.status == T_SCHEDULED, CmTarget.scheduled_at > now),
+                           CmTarget.status == T_PAUSED))
+                .with_for_update(of=CmTarget))
+        if user_ids is not None:
+            stmt = stmt.where(model.owner_user_id.in_(user_ids))
+        if kinds is not None:
+            wanted = list(kinds)
+            stmt = stmt.where(func.coalesce(CmPost.kind, POST_KIND_VIDEO).in_(wanted))
+        for t, post, owner_id, revoked_at in (await db.execute(stmt)).all():
+            reason = await owner_refusal(db, owner_id, adapter.name, post.kind, cache)
+            if t.status == T_SCHEDULED and reason:
+                _pause(t, reason)
+                paused[owner_id] = paused.get(owner_id, 0) + 1
+            elif t.status == T_PAUSED and reason and reason != t.fail_reason:
+                _pause(t, reason)
+            elif t.status == T_PAUSED and not reason:
+                _resume(t, post, revoked_at is not None, now)
     await db.commit()
-    return changed
+    return paused
 
 
-async def on_feature_changed(db: AsyncSession, key: str, user_ids: Optional[list[int]] = None) -> int:
-    """Après le réglage de la fonctionnalité `key` (de ces personnes, ou globale) : `sync_targets` pour un réseau."""
-    if not key.startswith(cm_features.PLATFORM_PREFIX):
-        return 0
-    return await sync_targets(db, key[len(cm_features.PLATFORM_PREFIX):], user_ids)
+async def notify_paused(db: AsyncSession, paused: Mapping[int, int]) -> None:
+    """Une notification par personne : combien de ses publications viennent d'être mises en pause."""
+    for owner_id, n in paused.items():
+        if n:
+            await cm_push.notify_person(
+                db, owner_id, NOTIF_TYPE, link="/planning", email=False, data={"count": n},
+                title=lambda lg: tr("Publications en pause", lg or "fr"),
+                body=lambda lg, n=n: trf("{} publication(s) programmée(s) en pause : un droit de votre compte a été "
+                                         "retiré. Elles reprendront s'il revient.", lg, n))
 
 
-def cancel_at_departure(t: CmTarget) -> None:
-    """Cible arrivée à son heure alors que le propriétaire du compte n'a plus le réseau ; la tentative comptée au
-    départ est rendue, rien n'ayant été envoyé."""
-    t.status, t.fail_reason, t.error_message = T_CANCELLED, PLATFORM_OFF, OWNER_MESSAGE
+async def on_feature_changed(db: AsyncSession, key: str, user_ids: Optional[list[int]] = None) -> dict[int, int]:
+    """Après le réglage de la fonctionnalité `key` (de ces personnes, ou globale) : `sync_targets` pour un réseau ou
+    une nature, puis la notification des personnes concernées."""
+    if key.startswith(cm_features.PLATFORM_PREFIX):
+        paused = await sync_targets(db, platform=key[len(cm_features.PLATFORM_PREFIX):], user_ids=user_ids)
+    elif key in cm_features.POST_KIND_FEATURES.values():
+        kinds = [k for k, v in cm_features.POST_KIND_FEATURES.items() if v == key]
+        paused = await sync_targets(db, kinds=kinds, user_ids=user_ids)
+    else:
+        return {}
+    await notify_paused(db, paused)
+    return paused
+
+
+async def departure_refusal(db: AsyncSession, t: CmTarget, post: CmPost) -> Optional[str]:
+    """Droit qui manque au propriétaire du compte d'une cible arrivée à son heure (None : elle part)."""
+    adapter = platforms.find(t.platform)
+    acc = None if adapter is None else await db.get(adapter.model, t.account_id)
+    return None if acc is None else await owner_refusal(db, acc.owner_user_id, t.platform, post.kind)
+
+
+async def pause_at_departure(db: AsyncSession, t: CmTarget, reason: str) -> None:
+    """Cible arrivée à son heure sans le droit : en pause plutôt qu'envoyée ; la tentative comptée au départ est
+    rendue, rien n'ayant été envoyé. Commit fait, propriétaire prévenu."""
+    _pause(t, reason)
     t.attempts = max(0, (t.attempts or 1) - 1)
+    await db.commit()
+    adapter = platforms.find(t.platform)
+    acc = None if adapter is None else await db.get(adapter.model, t.account_id)
+    if acc is not None and acc.owner_user_id is not None:
+        await notify_paused(db, {acc.owner_user_id: 1})

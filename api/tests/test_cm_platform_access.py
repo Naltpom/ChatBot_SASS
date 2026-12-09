@@ -9,7 +9,10 @@ from sqlalchemy import select
 
 from src.core.time import utcnow
 from src.main import app  # noqa: F401  (routes et briques enregistrées)
-from src.models.cm import POST_KIND_VIDEO, POST_READY, T_CANCELLED, T_SCHEDULED, CmPost, CmTarget
+from src.models.cm import (
+    POST_KIND_STORY, POST_KIND_VIDEO, POST_READY, T_CANCELLED, T_DRAFT, T_EDITABLE, T_FINAL, T_PAUSED, T_SCHEDULED,
+    CmPost, CmTarget,
+)
 from src.models.cm_admin import CmQuota
 from src.models.twitch import TwitchAccount
 from src.services import cm_account_data, cm_admin_users, cm_features, cm_jobs, cm_platform_access, platforms
@@ -36,12 +39,13 @@ def test_one_feature_per_platform_open_to_everyone_but_twitch():
     assert cm_platform_access.feature_key("fake") is None
 
 
-async def _at(db, owner, acc, *, minutes: int, status: str = T_SCHEDULED) -> CmTarget:
-    post = CmPost(owner_user_id=owner.id, user_id=owner.id, title="Clip", video_size=10, kind=POST_KIND_VIDEO,
+async def _at(db, owner, acc, *, minutes: int, status: str = T_SCHEDULED, platform: str = "tiktok",
+              kind: str = POST_KIND_VIDEO) -> CmTarget:
+    post = CmPost(owner_user_id=owner.id, user_id=owner.id, title="Clip", video_size=10, kind=kind,
                   status=POST_READY)
     db.add(post)
     await db.flush()
-    t = CmTarget(post_id=post.id, platform="tiktok", account_id=acc.id, status=status,
+    t = CmTarget(post_id=post.id, platform=platform, account_id=acc.id, status=status,
                  scheduled_at=utcnow() + timedelta(minutes=minutes), options={})
     db.add(t)
     await db.commit()
@@ -56,12 +60,12 @@ async def _fresh(db, t: CmTarget) -> CmTarget:
 async def _set(db, user_id, key, enabled):
     """Réglage par personne suivi de la remise en ordre des cibles, comme la route de l'administration."""
     await cm_features.set_user(db, user_id, key, enabled)
-    await cm_platform_access.on_feature_changed(db, key, [user_id])
+    return await cm_platform_access.on_feature_changed(db, key, [user_id])
 
 
 async def _set_default(db, key, enabled):
     await cm_features.set_default(db, key, enabled, None)
-    await cm_platform_access.on_feature_changed(db, key)
+    return await cm_platform_access.on_feature_changed(db, key)
 
 
 @pytest.mark.real_db
@@ -151,7 +155,7 @@ async def test_draft_scheduling_refused_when_platform_closed(pg_session, cmenv, 
 
 @pytest.mark.real_db
 @pytest.mark.asyncio
-async def test_scheduled_target_cancelled_then_resumed_before_its_time(pg_session, cmenv, tiktok):
+async def test_scheduled_target_paused_then_resumed_or_back_to_draft(pg_session, cmenv, tiktok):
     db = pg_session
     anna = await _user(db, "anna@t.dev")
     bob = await _user(db, "bob@t.dev")
@@ -159,40 +163,161 @@ async def test_scheduled_target_cancelled_then_resumed_before_its_time(pg_sessio
     other = await _tt_account(db, owner=bob, open_id="oid-2")
     await db.commit()
     later = await _at(db, anna, tacc, minutes=120)
-    gone = await _at(db, anna, tacc, minutes=-5, status=T_CANCELLED)
-    gone.fail_reason = cm_platform_access.PLATFORM_OFF
+    soon = await _at(db, anna, tacc, minutes=60)
     bobs = await _at(db, bob, other, minutes=120)
-    await db.commit()
 
     await _set(db, anna.id, "platform_tiktok", False)
-    later = await _fresh(db, later)
-    assert (later.status, later.fail_reason) == (T_CANCELLED, "platform_off")
+    for t in (later, soon):
+        t = await _fresh(db, t)
+        assert (t.status, t.fail_reason) == (T_PAUSED, "platform_off") and "en pause" in t.error_message
     assert (await _fresh(db, bobs)).status == T_SCHEDULED
+    soon.scheduled_at = utcnow() - timedelta(minutes=1)              # son heure passe pendant la pause
+    await db.commit()
+    async with Client(db) as c:
+        items = (await c.as_(anna).get("/api/cm/calendar")).json()["items"]
+        assert {(i["id"], i["status"], i["fail_reason"]) for i in items} == {
+            (later.id, "PAUSED", "platform_off"), (soon.id, "PAUSED", "platform_off")}
+    await cm_jobs.dispatch_due(db)
+    assert cmenv == [] and tiktok.launched == []                       # en pause : jamais envoyées
+
     await _set(db, anna.id, "platform_tiktok", None)
     later = await _fresh(db, later)
     assert (later.status, later.fail_reason, later.error_message) == (T_SCHEDULED, None, None)
-    assert (await _fresh(db, gone)).status == T_CANCELLED              # son heure est passée : pas reprise
+    soon = await _fresh(db, soon)
+    assert (soon.status, soon.fail_reason, soon.notice) == (
+        T_DRAFT, "pause_expired", "L'heure est passée pendant la pause : reprogrammez cette publication.")
+    assert (await db.get(CmPost, soon.post_id)).draft_at is not None
+    async with Client(db) as c:
+        r = await c.as_(anna).post(f"/api/cm/posts/{soon.post_id}/schedule",
+                                   json={"scheduled_at": (utcnow() + timedelta(hours=2)).isoformat()})
+        assert r.status_code == 200, r.text
+    soon = await _fresh(db, soon)
+    assert (soon.status, soon.fail_reason, soon.notice) == (T_SCHEDULED, None, None)
 
     await _set_default(db, "platform_tiktok", False)
-    assert (await _fresh(db, later)).status == T_CANCELLED and (await _fresh(db, bobs)).status == T_CANCELLED
+    assert (await _fresh(db, later)).status == T_PAUSED and (await _fresh(db, bobs)).status == T_PAUSED
     await _set(db, bob.id, "platform_tiktok", True)
-    assert (await _fresh(db, bobs)).status == T_SCHEDULED and (await _fresh(db, later)).status == T_CANCELLED
+    assert (await _fresh(db, bobs)).status == T_SCHEDULED and (await _fresh(db, later)).status == T_PAUSED
 
 
 @pytest.mark.real_db
 @pytest.mark.asyncio
-async def test_due_target_cancelled_at_departure_when_owner_lost_platform(pg_session, cmenv, tiktok):
+async def test_kind_removed_pauses_only_that_kind(pg_session, cmenv, meta):
+    db = pg_session
+    anna = await _user(db, "anna@t.dev")
+    iacc = await _ig_api(db, anna)
+    await db.commit()
+    story = await _at(db, anna, iacc, minutes=120, platform="instagram", kind=POST_KIND_STORY)
+    video = await _at(db, anna, iacc, minutes=120, platform="instagram")
+    paused = await _set(db, anna.id, "kind_story", False)
+    assert paused == {anna.id: 1}
+    story = await _fresh(db, story)
+    assert (story.status, story.fail_reason) == (T_PAUSED, "kind_off")
+    assert (await _fresh(db, video)).status == T_SCHEDULED
+    await _set(db, anna.id, "platform_instagram", False)
+    assert (await _fresh(db, story)).fail_reason == "platform_off"
+    await _set(db, anna.id, "platform_instagram", None)
+    assert (await _fresh(db, story)).fail_reason == "kind_off"
+    await _set(db, anna.id, "kind_story", None)
+    assert (await _fresh(db, story)).status == T_SCHEDULED
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_pause_notifies_the_owner_once_per_change(pg_session, cmenv, tiktok, monkeypatch):
     db = pg_session
     anna = await _user(db, "anna@t.dev")
     tacc = await _tt_account(db, owner=anna)
     await db.commit()
+    for m in (60, 120):
+        await _at(db, anna, tacc, minutes=m)
+    sent = []
+
+    async def notify_person(db_, user_id, key, **kw):
+        sent.append((user_id, key, kw["data"], kw["title"]("fr"), kw["body"]("en")))
+        return 0
+    monkeypatch.setattr(cm_platform_access.cm_push, "notify_person", notify_person)
+    await _set(db, anna.id, "platform_tiktok", False)
+    assert sent == [(anna.id, "paused", {"count": 2}, "Publications en pause",
+                     "2 scheduled post(s) on hold: a right was removed from your account. They will resume if it "
+                     "comes back.")]
+    await _set(db, anna.id, "platform_tiktok", False)
+    assert len(sent) == 1
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_due_target_paused_at_departure_when_owner_lost_a_right(pg_session, cmenv, tiktok, meta):
+    db = pg_session
+    anna = await _user(db, "anna@t.dev")
+    tacc = await _tt_account(db, owner=anna)
+    iacc = await _ig_api(db, anna)
+    await db.commit()
     due = await _at(db, anna, tacc, minutes=-1)
-    db.add(cm_features.CmUserFeature(user_id=anna.id, key="platform_tiktok", enabled=False))
+    story = await _at(db, anna, iacc, minutes=-1, platform="instagram", kind=POST_KIND_STORY)
+    db.add_all([cm_features.CmUserFeature(user_id=anna.id, key="platform_tiktok", enabled=False),
+                cm_features.CmUserFeature(user_id=anna.id, key="kind_story", enabled=False)])
     await db.commit()
     await cm_jobs.dispatch_target(db, due.id)
-    due = await _fresh(db, due)
-    assert (due.status, due.fail_reason, due.attempts) == (T_CANCELLED, "platform_off", 0)
-    assert tiktok.launched == []
+    await cm_jobs.dispatch_target(db, story.id)
+    due, story = await _fresh(db, due), await _fresh(db, story)
+    assert (due.status, due.fail_reason, due.attempts) == (T_PAUSED, "platform_off", 0)
+    assert (story.status, story.fail_reason) == (T_PAUSED, "kind_off")
+    assert tiktok.launched == [] and meta.created == []
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_paused_media_never_rotated(pg_session, cmenv, tiktok):
+    db = pg_session
+    anna = await _user(db, "anna@t.dev")
+    tacc = await _tt_account(db, owner=anna)
+    await db.commit()
+    t = await _at(db, anna, tacc, minutes=120)
+    await _set(db, anna.id, "platform_tiktok", False)
+    active = select(CmTarget.post_id).where(CmTarget.status.not_in(T_FINAL))
+    assert t.post_id in (await db.execute(active)).scalars().all()
+    assert T_PAUSED not in T_FINAL and T_PAUSED in T_EDITABLE
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_shared_account_follows_its_owner_rights(pg_session, cmenv, tiktok):
+    db = pg_session
+    owner = await _user(db, "owner@t.dev")
+    guest = await _user(db, "guest@t.dev")
+    tacc = await _tt_account(db, owner=owner)
+    await _shared_group(db, owner, guest, tacc, role="editor")
+    await db.commit()
+    t = await _at(db, guest, tacc, minutes=120)
+    await _set(db, guest.id, "platform_tiktok", False)
+    assert (await _fresh(db, t)).status == T_SCHEDULED
+    await _set(db, owner.id, "platform_tiktok", False)
+    assert (await _fresh(db, t)).status == T_PAUSED
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_old_app_sees_a_paused_target_as_cancelled(pg_session, cmenv, tiktok):
+    db = pg_session
+    anna = await _user(db, "a@t.dev")                                   # = CM_SERVICE_USER_EMAIL
+    tacc = await _tt_account(db, owner=anna)
+    await db.commit()
+    t = await _at(db, anna, tacc, minutes=120)
+    await _set(db, anna.id, "platform_tiktok", False)
+    async with Client(db) as c:
+        h = c.as_(anna)
+        path = f"/api/cm/posts/{t.post_id}"
+        old = {"X-Chapote-App": "cm-mobile"}
+        new = {**old, "X-Chapote-Statuses": "PAUSED"}
+        assert (await h.get(path, headers=old)).json()["targets"][0]["status"] == "CANCELLED"
+        assert (await h.get(path, headers=old)).json()["targets"][0]["fail_reason"] == "platform_off"
+        assert (await h.get(path, headers=new)).json()["targets"][0]["status"] == "PAUSED"
+        assert (await h.get(path)).json()["targets"][0]["status"] == "PAUSED"                 # site
+        assert (await _service(h).get(path)).json()["targets"][0]["status"] == "PAUSED"       # routines
+        h.headers.pop("Authorization", None)
+        r = await c.as_(anna).post(f"/api/cm/targets/{t.id}/cancel")
+        assert r.status_code == 200 and r.json()["status"] == "CANCELLED"
 
 
 @pytest.mark.real_db

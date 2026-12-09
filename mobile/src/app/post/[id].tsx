@@ -32,7 +32,7 @@ import { EditingProvider } from '../../features/planning/editing'
 import { PostPager } from '../../features/planning/post-pager'
 import { useShownVersion } from '../../features/planning/trial-version'
 import { versionLabel } from '../../core/trial-compare.ts'
-import { pausedReason } from '../../core/networks.ts'
+import { pausedReason, pausedRights } from '../../core/networks.ts'
 import { useNow } from '../../lib/hooks'
 
 /** Brouillon : comptes visés, heure prévue, Programmer et Supprimer. */
@@ -136,10 +136,14 @@ function RemovedNotice({ removed, video }: { removed: MediaRemovedState; video: 
   )
 }
 
-/** Comptes dont la publication est annulée par cm, avec son motif (reprise possible avant son heure). */
+/** Comptes dont la publication est annulée ou mise en pause par cm, avec son motif (reprise possible avant son heure). */
 function PausedNotice({ post }: { post: Post }) {
   const now = useNow(60_000)
-  const list = post.targets.flatMap(x => { const why = pausedReason(x, now); return why ? [{ x, why }] : [] })
+  const list = post.targets.flatMap(x => {
+    const rights = pausedRights(x, post.kind)
+    const why = rights ? t(rights.text, { network: rights.network, nature: rights.nature ? t(rights.nature) : '' }) : pausedReason(x, now)
+    return why ? [{ x, why }] : []
+  })
   if (!list.length) return null
   return (
     <Msg kind="warn">

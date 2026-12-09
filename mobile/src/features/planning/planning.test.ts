@@ -46,6 +46,10 @@ test('états et pastilles', () => {
   assert.equal(pillOf(target({ status: 'MANUAL' })), 'manual')
   assert.equal(matchesStatus(target({ status: 'MANUAL' }), 'action'), true)
   assert.equal(matchesStatus(target({ status: 'MANUAL' }), 'planned'), false)
+  // En pause faute de droit : reste visible, « à faire ».
+  assert.equal(stateOf(target({ status: 'PAUSED' })), 'planned')
+  assert.equal(matchesStatus(target({ status: 'PAUSED' }), 'action'), true)
+  assert.deepEqual(filterItems([target({ status: 'PAUSED' })]).length, 1)
 })
 
 test('titre court', () => {
@@ -110,6 +114,8 @@ test('résumés, notes et groupe', () => {
   const [draft] = groupItems([target({ status: 'INBOX' })])
   assert.equal(rowNote(draft, label)?.tone, 'warn')
   assert.equal(rowSide(draft).text, 'à publier')
+  const [paused] = groupItems([target({ status: 'PAUSED', fail_reason: 'platform_off' })])
+  assert.deepEqual(rowNote(paused, label), { text: 'En pause : droits', tone: 'warn' })
   const [v] = groupItems([video()])
   assert.deepEqual(rowSide(v, n => `${n}`), { text: '', err: false, views: '1200' })
   assert.deepEqual(periodSummary([video(), target()]), { done: 1, planned: 1, views: 1200 })

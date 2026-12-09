@@ -55,6 +55,7 @@ export const STATUS: Record<TargetStatus, { label: string; tone: 'ok' | 'warn' |
   FAILED: { label: 'Échec', tone: 'danger' },
   CANCELLED: { label: 'Annulée', tone: 'muted' },
   MANUAL: { label: 'À publier à la main', tone: 'warn' },
+  PAUSED: { label: 'En pause : droits', tone: 'warn' },
 }
 
 export const TIKTOK_PRIVACY: Record<string, string> = {

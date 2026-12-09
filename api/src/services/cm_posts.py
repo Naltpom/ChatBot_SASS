@@ -361,6 +361,8 @@ async def schedule_draft(db: AsyncSession, tenant: Tenant, post: CmPost, *, imme
     due = []
     for t in mine:
         t.status = T_SCHEDULED
+        if t.fail_reason == cm_platform_access.PAUSE_EXPIRED:
+            t.fail_reason = t.notice = None
         cm_events.emit_target(t, "scheduled")
         if when is not None:
             t.scheduled_at = max(when, now)

@@ -2,9 +2,10 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  NETWORK_IDS, canPost, filterNetworkRows, mergeTwitch, networkAccess, networkChips, networkClosed, networkLabel, networkRows,
-  pausedReason, platformOffMessage, platformOffOf, postBlockedLabel, postBlockedReason, publishableAccounts, splitNetworks,
-  twitchCanReconnect, twitchFromRow, twitchOffer,
+  NETWORK_IDS, PAUSE_EXPIRED_TEXT, STATUSES_HEADER, STATUSES_HEADER_VALUE, canPost, filterNetworkRows, mergeTwitch,
+  networkAccess, networkChips, networkClosed, networkLabel, networkRows, pausedReason, pausedRights, platformOffMessage,
+  platformOffOf, postBlockedLabel, postBlockedReason, publishableAccounts, splitNetworks, twitchCanReconnect, twitchFromRow,
+  twitchOffer,
 } from './networks.ts'
 import type { TwitchAccount } from './twitch.ts'
 
@@ -139,4 +140,16 @@ test('refus platform_off : réseau lu dans l’erreur, message clair', () => {
   assert.deepEqual(platformOffMessage(e({ code: 'platform_off', platform: 'facebook' })), ['{network} n’est pas ouvert pour votre compte.', { network: 'Facebook' }])
   assert.deepEqual(platformOffMessage(e({ code: 'platform_off' })), ['Ce réseau n’est pas ouvert pour votre compte.', {}])
   assert.equal(platformOffMessage(null), null)
+})
+
+test('en pause faute de droit : message par réseau ou par nature ; brouillon après une pause', () => {
+  assert.deepEqual(pausedRights({ status: 'PAUSED', fail_reason: 'platform_off', platform: 'tiktok' }, 'video'),
+    { text: 'Votre compte ne peut plus publier sur {network}.', network: 'TikTok', nature: null })
+  assert.deepEqual(pausedRights({ status: 'PAUSED', fail_reason: 'kind_off', platform: 'instagram' }, 'story'),
+    { text: 'Votre compte ne peut plus publier {nature} sur {network}.', network: 'Instagram', nature: 'de stories' })
+  assert.equal(pausedRights({ status: 'PAUSED', fail_reason: 'kind_off', platform: 'threads' }, 'image')?.nature, 'd’images')
+  assert.equal(pausedRights({ status: 'SCHEDULED', fail_reason: null, platform: 'tiktok' }, 'video'), null)
+  assert.equal(pausedReason({ status: 'DRAFT', fail_reason: 'pause_expired', scheduled_at: '2026-01-01T00:00:00Z' }, 0), PAUSE_EXPIRED_TEXT)
+  assert.equal(pausedReason({ status: 'DRAFT', fail_reason: null, scheduled_at: '2026-01-01T00:00:00Z' }, 0), null)
+  assert.deepEqual([STATUSES_HEADER, STATUSES_HEADER_VALUE], ['X-Chapote-Statuses', 'PAUSED'])
 })

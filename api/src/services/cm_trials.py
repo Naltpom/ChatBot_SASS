@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.models.cm import POST_CANCELLED, T_CANCELLED, CmPost, CmTarget, CmVideo
 from src.services import cm_access
+from src.services import cm_clients
 from src.services import cm_service as cm
 
 # Reel d'essai : fonction d'Instagram seule (option `trial` de ses cibles), littéral gardé.
@@ -80,7 +81,7 @@ async def comparison(db: AsyncSession, tenant, post: CmPost) -> dict:
         versions.append({
             "n": n, "post_id": p.id, "target_id": t.id, "is_main": p.id == main_id,
             "account_id": t.account_id, "account_name": names.get((t.platform, t.account_id)),
-            "status": t.status, "scheduled_at": cm.iso(t.scheduled_at),
+            "status": cm_clients.status_out(t.status), "scheduled_at": cm.iso(t.scheduled_at),
             "published_at": cm.iso(t.published_at or (v.published_at if v else None)),
             "url": t.url or (v.url if v else None), "external_id": t.external_id or (v.external_id if v else None),
             "video_id": v.id if v else None, "thumbnail_url": v.thumbnail_url if v else None,

@@ -188,12 +188,41 @@ const PAUSED: Record<string, { future: string; past: string }> = {
   },
 }
 
-/** Motif d'une cible annulée par cm (réseau fermé, compte déconnecté) ; null pour une annulation par la personne ou
- *  un motif inconnu. `now` en millisecondes. */
+export const PAUSE_EXPIRED_TEXT = 'L’heure est passée pendant la pause : reprogrammez cette publication.'
+
+/** Motif d'une cible annulée par cm (réseau fermé, compte déconnecté), ou remise en brouillon parce que son heure est
+ *  passée pendant une pause ; null pour une annulation par la personne ou un motif inconnu. `now` en millisecondes. */
 export function pausedReason(t: { status: string; fail_reason?: string | null; scheduled_at: string }, now: number): string | null {
+  if (t.status === 'DRAFT' && t.fail_reason === 'pause_expired') return PAUSE_EXPIRED_TEXT
   const p = t.status === 'CANCELLED' && t.fail_reason ? PAUSED[t.fail_reason] : undefined
   if (!p) return null
   return Date.parse(t.scheduled_at) > now ? p.future : p.past
+}
+
+// ---- En pause faute de droit (status PAUSED, motif platform_off ou kind_off)
+
+/** État d'une cible que cm n'envoie pas tant que le propriétaire du compte n'a pas retrouvé le réseau ou la nature. */
+export const PAUSED_STATUS = 'PAUSED'
+export const PAUSED_LABEL = 'En pause : droits'
+/** En-tête par lequel l'app annonce qu'elle sait afficher l'état PAUSED (sans lui : reçu comme CANCELLED). */
+export const STATUSES_HEADER = 'X-Chapote-Statuses'
+export const STATUSES_HEADER_VALUE = PAUSED_STATUS
+
+/** Nature au pluriel, avec son article, dans « Votre compte ne peut plus publier {nature} sur {network}. ». */
+export const KIND_PLURAL: Record<string, string> = {
+  video: 'de vidéos', image: 'd’images', text: 'de textes', carousel: 'de carrousels', story: 'de stories',
+  audio: 'd’épisodes', poll: 'de sondages', long_text: 'de textes longs', thread: 'de fils',
+}
+
+/** Message d'une cible en pause faute de droit : texte, réseau et nature (à traduire aussi) pour t() ; null sinon. */
+export function pausedRights(t: { status: string; fail_reason?: string | null; platform: string }, kind?: string | null):
+  { text: string; network: string; nature: string | null } | null {
+  if (t.status !== PAUSED_STATUS) return null
+  const network = isNetwork(t.platform) ? networkLabel(t.platform) : t.platform
+  const nature = t.fail_reason === 'kind_off' ? KIND_PLURAL[kind || 'video'] ?? null : null
+  return nature
+    ? { text: 'Votre compte ne peut plus publier {nature} sur {network}.', network, nature }
+    : { text: 'Votre compte ne peut plus publier sur {network}.', network, nature: null }
 }
 
 // ---- Refus de l'API : 403 { code: 'platform_off', platform }

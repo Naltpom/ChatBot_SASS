@@ -67,6 +67,7 @@ from src.models.cm import (
     T_INBOX,
     T_FINAL,
     T_MANUAL,
+    T_PAUSED,
     T_PUBLISHED,
     T_PUBLISHING,
     T_ROUTINE_CLAIMED,
@@ -2339,7 +2340,7 @@ def _target_out(t: CmTarget, names: dict) -> dict:
         "id": t.id, "post_id": t.post_id, "platform": t.platform, "account_id": t.account_id,
         "account_name": names.get((t.platform, t.account_id)),
         "scheduled_at": cm.iso(t.scheduled_at), "options": {k: v for k, v in (t.options or {}).items()},
-        "status": t.status, "external_id": t.external_id, "url": t.url,
+        "status": cm_clients.status_out(t.status), "external_id": t.external_id, "url": t.url,
         "fail_reason": t.fail_reason, "error_message": t.error_message, "notice": t.notice,
         "published_at": cm.iso(t.published_at), "updated_at": cm.iso(t.updated_at),
         "can_edit": t.status in T_EDITABLE, "can_retry": t.status == T_FAILED, "can_cancel": t.status in CANCELLABLE,
@@ -3417,13 +3418,13 @@ class TargetPatch(BaseModel):
 @router.patch("/targets/{target_id}")
 async def update_target(target_id: int, body: TargetPatch, db: AsyncSession = Depends(get_db),
                         user: User = Depends(get_cm_user), background: BackgroundTasks = None):
-    """Heure et/ou textes d'une cible pas encore partie (DRAFT, SCHEDULED). `options` partielles, fusionnées avec
-    les options de la cible puis revérifiées (mêmes règles que POST /posts) ; une clé à null revient au texte
-    commun du post ; les hashtags ne sont ajoutés que s'ils manquent."""
+    """Heure et/ou textes d'une cible pas encore partie (DRAFT, SCHEDULED, PAUSED : elle reste en pause). `options`
+    partielles, fusionnées avec les options de la cible puis revérifiées (mêmes règles que POST /posts) ; une clé à
+    null revient au texte commun du post ; les hashtags ne sont ajoutés que s'ils manquent."""
     t, post, tenant = await _get_target(db, user, target_id)
     cm_access.require(tenant, "edit")
     cm_access.require_account(tenant, t.platform, t.account_id, "edit")
-    if t.status not in (T_DRAFT, T_SCHEDULED):
+    if t.status not in (T_DRAFT, T_SCHEDULED, T_PAUSED):
         raise HTTPException(status.HTTP_409_CONFLICT, "Cette publication est déjà partie : elle ne peut plus être modifiée.")
     await cm_platform_access.require(db, user, t.platform)
     acc = await cm.get_account(db, tenant, t.platform, t.account_id)

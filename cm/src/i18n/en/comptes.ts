@@ -257,6 +257,19 @@ const EN: Record<string, string> = {
   'Compte déconnecté : la publication reprendra s’il est reconnecté avant son heure.': 'Account disconnected: the post will resume if it’s reconnected before its time.',
   'Compte déconnecté : la publication n’est pas partie.': 'Account disconnected: the post wasn’t published.',
   'Publications en attente': 'Posts on hold',
+  'En pause : droits': 'On hold: rights',
+  'Votre compte ne peut plus publier sur {network}.': 'Your account can no longer post on {network}.',
+  'Votre compte ne peut plus publier {nature} sur {network}.': 'Your account can no longer post {nature} on {network}.',
+  'de vidéos': 'videos',
+  'd’images': 'images',
+  'de textes': 'texts',
+  'de carrousels': 'carousels',
+  'de stories': 'stories',
+  'd’épisodes': 'episodes',
+  'de sondages': 'polls',
+  'de textes longs': 'long texts',
+  'de fils': 'threads',
+  'L’heure est passée pendant la pause : reprogrammez cette publication.': 'The time passed while it was on hold: schedule this post again.',
 }
 
 export default EN

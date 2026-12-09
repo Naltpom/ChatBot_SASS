@@ -40,6 +40,7 @@ from src.models.cm import (
     T_FAILED,
     T_INBOX,
     T_MANUAL,
+    T_PAUSED,
     T_PUBLISHED,
     T_PUBLISHING,
     T_ROUTINE_CLAIMED,
@@ -348,7 +349,8 @@ PERIODS = {"7d": 7, "30d": 30, "90d": 90, "365d": 365}
 UPCOMING = (T_SCHEDULED, T_AWAITING_ROUTINE, T_DISPATCHING, T_PUBLISHING, T_ROUTINE_CLAIMED)
 STATUS_FR = {T_SCHEDULED: "programmée", T_AWAITING_ROUTINE: "programmée", T_DISPATCHING: "en cours d'envoi",
              T_PUBLISHING: "en cours d'envoi", T_ROUTINE_CLAIMED: "en cours d'envoi", T_PUBLISHED: "publiée",
-             T_INBOX: "envoyée en brouillon", T_FAILED: "en échec", T_MANUAL: "à publier à la main"}
+             T_INBOX: "envoyée en brouillon", T_FAILED: "en échec", T_MANUAL: "à publier à la main",
+             T_PAUSED: "en pause (droit retiré)"}
 
 
 JOURS = ("lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche")
@@ -745,7 +747,7 @@ async def tool_predictions(db, refs, consent, day: str = "today", account: Optio
     at = func.coalesce(CmTarget.published_at, CmTarget.scheduled_at)
     rows = (await db.execute(select(CmTarget, CmPost.title).join(CmPost, CmPost.id == CmTarget.post_id)
                              .where(_cond(CmTarget, picked), at >= start, at < end,
-                                    CmTarget.status.in_(UPCOMING + (T_PUBLISHED, T_INBOX, T_MANUAL)))
+                                    CmTarget.status.in_(UPCOMING + (T_PUBLISHED, T_INBOX, T_MANUAL, T_PAUSED)))
                              .order_by(at).limit(200))).all()
     targets = [t for t, _ in rows]
     fc = await pred.forecasts(db, await pred.subjects_for_targets(db, targets))

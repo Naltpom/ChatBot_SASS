@@ -8,6 +8,7 @@ import { errorMessage, sessionIsFresh } from './session-logic'
 import { erreurApi } from './analytics'
 import { sessionStore } from './session-events'
 import { PLATFORMS_HEADER, PLATFORMS_HEADER_VALUE } from '../core/platforms.ts'
+import { STATUSES_HEADER, STATUSES_HEADER_VALUE } from '../core/networks.ts'
 
 export const API_URL: string = (Constants.expoConfig?.extra as { apiUrl?: string } | undefined)?.apiUrl || 'https://cm.chapote.fr'
 /** Même API, servie aussi par chapote.fr. Le serveur web de cm.chapote.fr ne laisse passer qu'une partie de
@@ -17,8 +18,9 @@ export { baseFor } from './route-logic'
 import { baseFor } from './route-logic'
 const url = (path: string) => baseFor(path, API_URL, MAIN_URL) + path
 const DEVICE_KEY = 'cm.device'
-/** Identité de l'app pour l'API, avec les plateformes que cette version sait afficher : l'API lui cache les autres. */
-const APP_HEADERS = { 'X-Chapote-App': 'cm-mobile', [PLATFORMS_HEADER]: PLATFORMS_HEADER_VALUE }
+/** Identité de l'app pour l'API, avec les plateformes que cette version sait afficher (l'API lui cache les autres) et
+ *  les états de cible ajoutés qu'elle sait afficher. */
+const APP_HEADERS = { 'X-Chapote-App': 'cm-mobile', [PLATFORMS_HEADER]: PLATFORMS_HEADER_VALUE, [STATUSES_HEADER]: STATUSES_HEADER_VALUE }
 
 export type ApiErrorData = { code?: string; message?: string; claim_token?: string; [key: string]: unknown }
 
