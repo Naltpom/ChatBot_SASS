@@ -1,7 +1,8 @@
-// Administration → profil d'une personne : en-tête compact (adhésion, rôle, comptes et stockage), puis quatre onglets
-// gardés montés pour ne pas perdre un brouillon en passant de l'un à l'autre : apps et fonctionnalités
-// (features/admin/UserApps.tsx), réseaux et natures (features/admin/networks.tsx), quotas
-// (features/admin/UserQuotas.tsx), stockage des médias (features/admin/UserStorage.tsx).
+// Administration → profil d'une personne : en-tête compact (adhésion, rôle, comptes et stockage), interrupteur « MCP
+// disponible » (features/admin/mcp.tsx), puis quatre onglets gardés montés pour ne pas perdre un brouillon en passant
+// de l'un à l'autre : apps et fonctionnalités (features/admin/UserApps.tsx), réseaux et natures
+// (features/admin/networks.tsx), quotas (features/admin/UserQuotas.tsx), stockage des médias
+// (features/admin/UserStorage.tsx).
 // Règles : features/admin/logic.ts et core/admin-profile.ts.
 import { Stack, useLocalSearchParams } from 'expo-router'
 import { useState, type ReactNode } from 'react'
@@ -21,6 +22,7 @@ import { UserNetworks } from '../../../features/admin/networks'
 import { UserApps } from '../../../features/admin/UserApps'
 import { UserQuotas } from '../../../features/admin/UserQuotas'
 import { UserStorage, useUserStorage } from '../../../features/admin/UserStorage'
+import { UserMcpSwitch } from '../../../features/admin/mcp'
 import { sortAdminNetworks } from '../../../core/network-admin.ts'
 import {
   PROFILE_TABS, appsExceptionCount, networksOpenCount, personalRuleCount, profileTabSummary, type ProfileTab,
@@ -72,14 +74,15 @@ export default function AdminUserProfile() {
       {p ? (
         <>
           <ProfileHeader p={p} usage={usageText(p, storage)} onChange={u => setData({ ...p, ...u, accounts: p.accounts })} onError={setErr} reread={reload} />
+          <UserMcpSwitch p={p} onChanged={setData} />
           <TabBar label={t('Sections du profil')} value={tab} onChange={setTab}
             tabs={PROFILE_TABS.map(k => ({ key: k, label: t(TAB_LABEL[k]), summary: summaryOf(k) }))} />
           <Panel tab="apps" current={tab}>
-            <UserApps userId={uid} apps={p.apps} onChanged={reload} />
+            <UserApps userId={uid} apps={p.apps} mcp={!!p.mcp?.enabled} onChanged={reload} />
           </Panel>
           <Panel tab="reseaux" current={tab}>
             <NetworksState nets={nets} />
-            <UserNetworks userId={uid} apps={p.apps} networks={nets.data} onChanged={reloadNets} />
+            <UserNetworks userId={uid} apps={p.apps} networks={nets.data} mcp={!!p.mcp?.enabled} onChanged={reloadNets} />
           </Panel>
           <Panel tab="quotas" current={tab}>
             <NetworksState nets={nets} />
