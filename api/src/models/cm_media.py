@@ -3,11 +3,12 @@
 - `CmMediaObject` : un objet du magasin (fichier principal, diapo de carrousel, couverture) : tiroir, publication,
   rôle, octets, type ; `deleted_at` et `deleted_reason` une fois l'objet effacé. La ligne reste après la
   suppression de sa publication (`post_id` nul) : le ménage efface alors l'objet.
-- `CmMediaEvent` : journal des mouvements, en ajout seul (envoi, suppression, rotation, ménage, migration) ;
+- `CmMediaEvent` : journal des mouvements, en ajout seul (envoi, suppression, rotation, ménage, migration,
+  déplacement d'un compte vers un autre tiroir : un retrait dans l'ancien, un ajout dans le nouveau) ;
   `bytes` positif pour un ajout, négatif pour un retrait. Jamais modifié ni supprimé par le code.
 - `CmMediaStorage` : état du stockage d'un tiroir (ok | almost_full | full) et dernière alerte envoyée.
 - `CmMediaSettings` : réglage global, une seule ligne : quota par défaut de chaque tiroir (octets ; nul ou 0 =
-  sans limite), modifiable dans l'administration.
+  sans limite), modifiable dans l'administration ; dernière alerte du plafond global et dernier contrôle du bucket.
 - `CmMediaUserQuota` : exception d'une personne au quota par défaut (octets, 0 = sans limite) ; un tiroir
   d'organisation suit celle de son propriétaire.
 
@@ -24,7 +25,8 @@ KIND_DELETE = "delete"
 KIND_ROTATE = "rotate"
 KIND_ORPHAN_CLEANUP = "orphan_cleanup"
 KIND_MIGRATE = "migrate"
-EVENT_KINDS = (KIND_UPLOAD, KIND_DELETE, KIND_ROTATE, KIND_ORPHAN_CLEANUP, KIND_MIGRATE)
+KIND_MOVE = "move"
+EVENT_KINDS = (KIND_UPLOAD, KIND_DELETE, KIND_ROTATE, KIND_ORPHAN_CLEANUP, KIND_MIGRATE, KIND_MOVE)
 
 STATE_OK = "ok"
 STATE_ALMOST_FULL = "almost_full"
@@ -64,7 +66,7 @@ class CmMediaEvent(Base):
     __tablename__ = "cm_media_events"
     __table_args__ = (
         _tenant_check("cm_media_events"),
-        CheckConstraint("kind IN ('upload', 'delete', 'rotate', 'orphan_cleanup', 'migrate')",
+        CheckConstraint("kind IN ('upload', 'delete', 'rotate', 'orphan_cleanup', 'migrate', 'move')",
                         name="ck_cm_media_events_kind"),
         Index("ix_cm_media_events_user_created", "user_id", "created_at"),
         Index("ix_cm_media_events_org_created", "organization_id", "created_at"),
@@ -109,6 +111,9 @@ class CmMediaSettings(Base):
 
     id = Column(Integer, primary_key=True)
     default_quota_bytes = Column(BigInteger, nullable=True)
+    ceiling_alerted_state = Column(String(12), nullable=True)
+    ceiling_alerted_at = Column(DateTime, nullable=True)
+    bucket_checked_at = Column(DateTime, nullable=True)
     updated_by_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     updated_at = Column(DateTime, default=utcnow, onupdate=utcnow, nullable=False)
 

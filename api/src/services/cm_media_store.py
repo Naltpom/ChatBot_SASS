@@ -5,7 +5,8 @@
 - Clé : `media/<tiroir>/<publication>/<rôle>-<uuid>.<ext>` (tiroir `o<org>` ou `u<personne>`, rôle `main`,
   `item<n>` ou `cover`) ; les chemins rangés en base valent `s3:<clé>`, un chemin local reste un fichier du volume.
 - Le bucket n'a pas de versions : un objet n'est jamais écrasé (HEAD avant l'envoi, uuid dans la clé).
-- `store_file` et `delete_object` tiennent le registre (`cm_media_objects`) et écrivent l'événement du journal
+- `list_objects` parcourt le bucket (contrôle quotidien des objets sans ligne de registre).
+- `store_file`, `delete_object` et `move_object` tiennent le registre (`cm_media_objects`) et écrivent l'événement du journal
   (`cm_media_events`) dans la même transaction : l'appelant commite.
 - Quota d'un tiroir lu en base à chaque appel : exception de la personne (propriétaire pour une organisation),
   sinon quota par défaut ; nul ou 0 = sans limite.
@@ -19,6 +20,7 @@ import tempfile
 import uuid
 from collections.abc import AsyncIterator, Iterator
 from contextlib import asynccontextmanager, contextmanager
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Optional, Protocol
 
@@ -32,6 +34,7 @@ from src.core.config import settings
 from src.core.time import utcnow
 from src.models.cm_media import (
     KIND_DELETE,
+    KIND_MOVE,
     KIND_UPLOAD,
     SETTINGS_ROW_ID,
     CmMediaEvent,
@@ -67,6 +70,11 @@ class MediaBackend(Protocol):
     def presign_get(self, key: str, mime: Optional[str], ttl: int = LINK_TTL_SECONDS) -> Optional[str]: ...
     def download(self, key: str, dest: str) -> None: ...
     def iter_bytes(self, key: str, chunk: int = CHUNK) -> Iterator[bytes]: ...
+    def list_objects(self, prefix: str) -> Iterator[tuple[str, int, datetime]]: ...
+
+
+def _naive_utc(at: datetime) -> datetime:
+    return at.astimezone(timezone.utc).replace(tzinfo=None) if at.tzinfo else at
 
 
 class LocalBackend:
@@ -109,6 +117,15 @@ class LocalBackend:
             while block := f.read(chunk):
                 yield block
 
+    def list_objects(self, prefix: str) -> Iterator[tuple[str, int, datetime]]:
+        """(clé, octets, date UTC de dépôt) ; les envois inachevés (`.part`) ne sont pas des objets."""
+        root = self.root.resolve()
+        for p in sorted((root / prefix).rglob("*")) if (root / prefix).is_dir() else []:
+            if p.is_file() and not p.name.endswith(".part"):
+                st = p.stat()
+                at = datetime.fromtimestamp(st.st_mtime, timezone.utc).replace(tzinfo=None)
+                yield p.relative_to(root).as_posix(), st.st_size, at
+
 
 class S3Backend:
     def __init__(self, client: Any, bucket: str):
@@ -148,6 +165,16 @@ class S3Backend:
             yield from body.iter_chunks(chunk)
         finally:
             body.close()
+
+    def list_objects(self, prefix: str) -> Iterator[tuple[str, int, datetime]]:
+        params = {"Bucket": self.bucket, "Prefix": prefix}
+        while True:
+            page = self.client.list_objects_v2(**params)
+            for o in page.get("Contents") or []:
+                yield o["Key"], int(o["Size"]), _naive_utc(o["LastModified"])
+            if not page.get("IsTruncated"):
+                return
+            params["ContinuationToken"] = page["NextContinuationToken"]
 
 
 def s3_client() -> Any:
@@ -272,10 +299,11 @@ async def local_file(path: str) -> AsyncIterator[str]:
 # Registre et journal
 # --------------------------------------------------------------------------
 
-def _record_event(db: AsyncSession, obj: CmMediaObject, kind: str, size: int, user_id: Optional[int]) -> None:
+def _record_event(db: AsyncSession, obj: CmMediaObject, kind: str, size: int, user_id: Optional[int],
+                  source: Optional[str] = None) -> None:
     db.add(CmMediaEvent(
         user_id=user_id, organization_id=obj.organization_id, owner_user_id=obj.owner_user_id, object_id=obj.id,
-        kind=kind, bytes=size, media_type=media_type(obj.mime), mime=obj.mime, source=obj.source,
+        kind=kind, bytes=size, media_type=media_type(obj.mime), mime=obj.mime, source=source or obj.source,
         created_at=utcnow().replace(microsecond=0)))
 
 
@@ -307,6 +335,18 @@ async def delete_object(db: AsyncSession, obj: CmMediaObject, *, reason: str, ki
     obj.deleted_reason = reason
     _record_event(db, obj, kind, -int(obj.bytes), user_id)
     logger.info("cm : média retiré du magasin (publication %s, %s, %s)", obj.post_id, obj.role, reason)
+
+
+def move_object(db: AsyncSession, obj: CmMediaObject, *, org_id: Optional[int], owner_id: Optional[int],
+                user_id: Optional[int] = None) -> None:
+    """Objet compté dans un autre tiroir : retrait dans l'ancien et ajout dans le nouveau au journal, pour que la
+    somme du journal d'un tiroir reste égale à son registre (à commiter par l'appelant)."""
+    if obj.deleted_at is not None:
+        return
+    size = int(obj.bytes)
+    _record_event(db, obj, KIND_MOVE, -size, user_id, source="move")
+    obj.organization_id, obj.owner_user_id = (org_id, None) if org_id else (None, owner_id)
+    _record_event(db, obj, KIND_MOVE, size, user_id, source="move")
 
 
 async def used_bytes(db: AsyncSession, org_id: Optional[int], owner_id: Optional[int]) -> int:

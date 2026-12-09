@@ -1,0 +1,474 @@
+"""Quota, rotation, plafond global et ménage du magasin des médias (services/cm_media_quota.py, CM_MEDIA_STORE=s3,
+faux client S3 en mémoire) : objets sans publication effacés après 24 h et contrôle quotidien du bucket ; état
+presque plein avec une seule alerte (push) ; rotation des médias publiés les plus anciens à un dépôt qui ne tient
+pas, sans jamais toucher un brouillon, une cible programmée, une cible relançable ni une publication de moins de
+72 h, sinon 409 storage_full ; plafond global (e-mail aux admins une fois, 507 au-delà, cible programmée qui part
+quand même) ; octets d'un membre d'un groupe partagé comptés chez le propriétaire ; tiroir sans Drive qui garde ses
+médias après publication ; compte déplacé écrit au journal ; espace total dans le bilan d'audience. Vraie base
+jetable ; Meta simulé, aucun réseau."""
+import struct
+from contextlib import asynccontextmanager
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from types import SimpleNamespace
+from urllib.parse import parse_qs
+
+import httpx
+import pytest
+from botocore.exceptions import ClientError
+from sqlalchemy import delete, func, select, update
+from sqlalchemy.ext.asyncio import async_sessionmaker
+
+from src.core.config import settings
+from src.core.database import get_db
+from src.core.security import AUTH_COOKIE_NAME, create_dashboard_token
+from src.core.time import utcnow
+from src.main import app
+from src.models.cm import (
+    POST_READY, T_DRAFT, T_FAILED, T_PUBLISHED, T_SCHEDULED, CmGroup, CmGroupAccount, CmGroupShare, CmPost,
+    CmTarget, InstagramAccount,
+)
+from src.models.cm_events import CmEvent
+from src.models.cm_media import CmMediaEvent, CmMediaObject, CmMediaStorage, CmMediaUserQuota
+from src.models.cm_notifications import CmNotification
+from src.models.user import User, UserApp
+from src.services import cm_access
+from src.services import cm_analytics as ca
+from src.services import cm_jobs
+from src.services import cm_media_quota as quota
+from src.services import cm_media_store as store
+from src.services import cm_notif_email
+from src.services import cm_push
+from src.services import cm_service as cm
+from src.services import email_service
+from src.services import instagram_service as ig
+from src.services.crypto import encrypt_secret
+
+ENDPOINT = "https://s3.gra.io.cloud.ovh.net"
+BUCKET = "bucket-de-test"
+IG_ID = "17841400000000001"
+GB = 1024 ** 3
+
+
+class FakeS3:
+    """Client S3 en mémoire, listage par pages de deux objets ; liens présignés d'un vrai client boto3 (sans
+    réseau)."""
+
+    def __init__(self, presigner):
+        self.objects: dict[str, bytes] = {}
+        self.modified: dict[str, datetime] = {}
+        self.presigner = presigner
+        self.listings = 0
+
+    def head_object(self, Bucket, Key):
+        if Key not in self.objects:
+            raise ClientError({"Error": {"Code": "404"}}, "HeadObject")
+        return {"ContentLength": len(self.objects[Key])}
+
+    def upload_file(self, path, bucket, key, ExtraArgs=None):
+        self.objects[key] = Path(path).read_bytes()
+        self.modified[key] = datetime.now(timezone.utc)
+
+    def delete_object(self, Bucket, Key):
+        self.objects.pop(Key, None)
+        self.modified.pop(Key, None)
+
+    def download_file(self, bucket, key, dest):
+        Path(dest).write_bytes(self.objects[key])
+
+    def list_objects_v2(self, Bucket, Prefix, ContinuationToken=None):
+        if ContinuationToken is None:
+            self.listings += 1
+        keys = sorted(k for k in self.objects if k.startswith(Prefix))
+        start = int(ContinuationToken or 0)
+        page = keys[start:start + 2]
+        out = {"Contents": [{"Key": k, "Size": len(self.objects[k]), "LastModified": self.modified[k]}
+                            for k in page], "IsTruncated": start + 2 < len(keys)}
+        if out["IsTruncated"]:
+            out["NextContinuationToken"] = str(start + 2)
+        return out
+
+    def generate_presigned_url(self, *args, **kwargs):
+        return self.presigner.generate_presigned_url(*args, **kwargs)
+
+
+class FakeIG:
+    def __init__(self):
+        self.containers: dict[str, dict] = {}
+
+    def handler(self, req: httpx.Request) -> httpx.Response:
+        v = f"/{settings.INSTAGRAM_API_VERSION}"
+        if req.url.path == f"{v}/{IG_ID}/content_publishing_limit":
+            return httpx.Response(200, json={"data": [{"quota_usage": 1, "config": {"quota_total": 100}}]})
+        if req.url.path == f"{v}/{IG_ID}/media" and req.method == "POST":
+            cid = f"c{len(self.containers) + 1}"
+            self.containers[cid] = {k: x[0] for k, x in parse_qs(req.content.decode()).items()}
+            return httpx.Response(200, json={"id": cid})
+        return httpx.Response(200, json={"status_code": "IN_PROGRESS"})
+
+
+@pytest.fixture
+def s3(monkeypatch, tmp_path, pg_engine):
+    monkeypatch.setattr(settings, "CM_MEDIA_DIR", str(tmp_path / "cm"))
+    monkeypatch.setattr(settings, "CM_URL", "https://cm.chapote.test")
+    monkeypatch.setattr(settings, "CM_STORAGE_REQUIRED", False)
+    monkeypatch.setattr(settings, "INSTAGRAM_CLIENT_ID", "990001")
+    monkeypatch.setattr(settings, "INSTAGRAM_CLIENT_SECRET", "ig-secret")
+    monkeypatch.setattr(settings, "CM_MEDIA_STORE", "s3")
+    monkeypatch.setattr(settings, "CM_MEDIA_PROXY", False)
+    monkeypatch.setattr(settings, "CM_MEDIA_GLOBAL_MAX_GB", 0)
+    monkeypatch.setattr(settings, "S3_ENDPOINT", ENDPOINT)
+    monkeypatch.setattr(settings, "S3_REGION", "gra")
+    monkeypatch.setattr(settings, "S3_BUCKET_MEDIA", BUCKET)
+    monkeypatch.setattr(settings, "S3_MEDIA_ACCESS_KEY_ID", "TESTKEYID")
+    monkeypatch.setattr(settings, "S3_MEDIA_SECRET_ACCESS_KEY", "test-secret")
+    monkeypatch.setattr(store, "_backends", {})
+    monkeypatch.setattr(cm, "PART_SIZE", 1024)
+    monkeypatch.setattr(cm_jobs, "launch", lambda target_id: None)
+    factory = async_sessionmaker(pg_engine, expire_on_commit=False)
+    monkeypatch.setattr(quota, "session_factory", factory)
+    monkeypatch.setattr(ca, "session_factory", factory)
+    fake = FakeS3(store.s3_client())
+    monkeypatch.setattr(store, "s3_client", lambda: fake)
+    return fake
+
+
+@pytest.fixture
+def meta(monkeypatch):
+    fake = FakeIG()
+    monkeypatch.setattr(ig, "_transport", httpx.MockTransport(fake.handler))
+    return fake
+
+
+@pytest.fixture
+def mails(monkeypatch):
+    sent: list[tuple] = []
+
+    async def send_email(to, subject, body, **kw):
+        sent.append((tuple(to), subject, body))
+        return True
+    monkeypatch.setattr(email_service, "send_email", send_email)
+    monkeypatch.setattr(cm_notif_email, "send_account_email", lambda *a, **kw: None)
+    return sent
+
+
+def _mp4() -> bytes:
+    def box(kind: bytes, payload: bytes) -> bytes:
+        return struct.pack(">I", 8 + len(payload)) + kind + payload
+    mvhd = bytes(4) + struct.pack(">IIII", 0, 0, 1000, 20_000) + bytes(80)
+    return box(b"ftyp", b"isom" + bytes(4) + b"isom") + box(b"moov", box(b"mvhd", mvhd)) + box(b"mdat", bytes(3000))
+
+
+@asynccontextmanager
+async def _client(db, user):
+    async def _get_db():
+        yield db
+    app.dependency_overrides[get_db] = _get_db
+    try:
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test",
+                                     cookies={AUTH_COOKIE_NAME: create_dashboard_token(user.id)}) as h:
+            yield h
+    finally:
+        app.dependency_overrides.pop(get_db, None)
+
+
+async def _user(db, email: str, **kw) -> User:
+    u = User(email=email, name=email.split("@")[0], hashed_password="x", is_active=True, email_verified=True, **kw)
+    db.add(u)
+    await db.flush()
+    return u
+
+
+async def _owner(db, email: str = "a@t.dev"):
+    u = await _user(db, email)
+    acc = InstagramAccount(owner_user_id=u.id, mode="api", ig_user_id=IG_ID, username="ghosthands.music",
+                           scopes=ig.SCOPES, access_token_enc=encrypt_secret("IGlong"),
+                           access_token_expires_at=utcnow() + timedelta(days=50))
+    db.add(acc)
+    await db.commit()
+    return u, acc
+
+
+async def _quota(db, user: User, size: int) -> None:
+    db.add(CmMediaUserQuota(user_id=user.id, quota_bytes=size))
+    await db.commit()
+
+
+async def _stored_post(db, tmp: Path, user: User, acc, title: str, size: int, status: str, ago: timedelta,
+                       published: bool = False, cover: bool = True, data: bytes = b"0123456789",
+                       mime: str = "video/mp4", kind: str = "video") -> CmPost:
+    """Publication rangée dans le magasin ; la ligne de registre du fichier principal compte `size` octets."""
+    when = utcnow() - ago
+    post = CmPost(owner_user_id=user.id, user_id=user.id, title=title, caption=f"Légende {title}", kind=kind,
+                  status=POST_READY, video_size=len(data), received_bytes=len(data), mime_type=mime)
+    db.add(post)
+    await db.flush()
+    src = tmp / f"{title}.bin"
+    src.write_bytes(data)
+    obj = await store.store_file(db, str(src), org_id=None, owner_id=user.id, post_id=post.id, role="main",
+                                 mime=mime, source="composer")
+    obj.bytes = size
+    post.media_path = store.stored_path(obj.key)
+    if cover:
+        jpg = tmp / f"{title}.jpg"
+        jpg.write_bytes(b"\xff\xd8\xff" + b"0" * 20)
+        c = await store.store_file(db, str(jpg), org_id=None, owner_id=user.id, post_id=post.id, role="cover",
+                                   mime="image/jpeg", source="composer")
+        post.cover_path = store.stored_path(c.key)
+    db.add(CmTarget(post_id=post.id, platform="instagram", account_id=acc.id, status=status, options={},
+                    scheduled_at=when, updated_at=when, published_at=when if published else None,
+                    url=f"https://www.instagram.com/reel/{title}/" if published else None,
+                    external_id=f"m-{title}" if published else None))
+    await db.commit()
+    return post
+
+
+async def _post(db, pid: int) -> CmPost:
+    return await db.get(CmPost, pid, populate_existing=True)
+
+
+async def _live(db, post_id: int) -> list[str]:
+    return [o.role for o in (await db.execute(select(CmMediaObject).where(
+        CmMediaObject.post_id == post_id, CmMediaObject.deleted_at.is_(None)).order_by(CmMediaObject.id)
+        .execution_options(populate_existing=True))).scalars()]
+
+
+async def _create(h, acc_id: int, size: int, **body):
+    return await h.post("/api/cm/posts", json={"title": "Nouveau", "file_name": "n.mp4", "video_size": size,
+                                               "targets": [{"platform": "instagram", "account_id": acc_id,
+                                                            "options": {}}], **body})
+
+
+# --------------------------------------------------------------------------
+# Ménage
+# --------------------------------------------------------------------------
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_rows_without_post_cleaned_after_24h_and_bucket_checked_daily(pg_session, s3, tmp_path):
+    db = pg_session
+    u, acc = await _owner(db)
+    kept = await _stored_post(db, tmp_path, u, acc, "garde", 100, T_SCHEDULED, timedelta(hours=1), cover=False)
+    gone = await _stored_post(db, tmp_path, u, acc, "supprimee", 100, T_PUBLISHED, timedelta(days=3), cover=False)
+    young = await _stored_post(db, tmp_path, u, acc, "recente", 100, T_PUBLISHED, timedelta(hours=1), cover=False)
+    keys = {p.title: store.key_of(p.media_path) for p in (kept, gone, young)}
+    await db.execute(update(CmMediaObject).where(CmMediaObject.post_id == gone.id)
+                     .values(created_at=utcnow() - timedelta(days=3)))
+    await db.execute(delete(CmPost).where(CmPost.id.in_([gone.id, young.id])))
+    await db.commit()
+    stray_old, stray_new = "media/u999/1/main-ancien.mp4", "media/u999/1/main-neuf.mp4"
+    for k, age in ((stray_old, timedelta(days=2)), (stray_new, timedelta(hours=2))):
+        s3.objects[k] = b"x"
+        s3.modified[k] = datetime.now(timezone.utc) - age
+
+    await quota.housekeeping(db)
+    rows = {o.key: o for o in (await db.execute(select(CmMediaObject).execution_options(
+        populate_existing=True))).scalars()}
+    assert (rows[keys["supprimee"]].deleted_reason, rows[keys["supprimee"]].post_id) == ("orphan", None)
+    assert rows[keys["recente"]].deleted_at is None and rows[keys["garde"]].deleted_at is None
+    assert sorted(s3.objects) == sorted([keys["garde"], keys["recente"], stray_new])
+    events = (await db.execute(select(CmMediaEvent.kind, CmMediaEvent.bytes).where(
+        CmMediaEvent.kind == "orphan_cleanup"))).all()
+    assert events == [("orphan_cleanup", -100)]
+    assert s3.listings == 1
+
+    s3.objects[stray_old] = b"x"
+    s3.modified[stray_old] = datetime.now(timezone.utc) - timedelta(days=2)
+    await quota.housekeeping(db)
+    assert s3.listings == 1 and stray_old in s3.objects
+    await quota.housekeeping(db, utcnow() + timedelta(days=1, minutes=1))
+    assert s3.listings == 2 and stray_old not in s3.objects
+    assert (await db.execute(select(func.count()).select_from(CmMediaEvent).where(
+        CmMediaEvent.kind == "orphan_cleanup"))).scalar() == 2      # la ligne « recente » à son tour, pas le bucket
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_drawer_without_drive_keeps_its_media_after_publication(pg_session, s3, tmp_path):
+    db = pg_session
+    u, acc = await _owner(db)
+    post = await _stored_post(db, tmp_path, u, acc, "publiee", 100, T_PUBLISHED, timedelta(days=1), published=True)
+    await cm_jobs.cleanup(db)
+    post = await _post(db, post.id)
+    assert post.media_path and post.cover_path and await _live(db, post.id) == ["main", "cover"]
+    assert store.key_of(post.media_path) in s3.objects
+
+
+# --------------------------------------------------------------------------
+# Quota et rotation
+# --------------------------------------------------------------------------
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_almost_full_drawer_alerts_once(pg_session, s3, tmp_path, mails):
+    db = pg_session
+    u, acc = await _owner(db)
+    await _quota(db, u, GB)
+    await _stored_post(db, tmp_path, u, acc, "lourde", int(0.95 * GB), T_PUBLISHED, timedelta(hours=1),
+                       published=True, cover=False)
+    for _ in range(2):
+        await quota.housekeeping(db)
+        await cm_push.collect(db)
+    row = (await db.execute(select(CmMediaStorage).execution_options(populate_existing=True))).scalar_one()
+    assert (row.owner_user_id, row.state, row.alerted_state) == (u.id, "almost_full", "almost_full")
+    events = (await db.execute(select(CmEvent.key, CmEvent.owner_user_id, CmEvent.data))).all()
+    assert [(k, o, d["state"]) for k, o, d in events] == [("storage.media.almost_full", u.id, "almost_full")]
+    bell = (await db.execute(select(CmNotification.user_id, CmNotification.title, CmNotification.data))).all()
+    assert [(uid, t, d["link"]) for uid, t, d in bell] == [(u.id, "Stockage Chapote presque plein",
+                                                           "/reglages/stockage")]
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_upload_that_does_not_fit_rotates_the_oldest_published_media(pg_session, s3, tmp_path):
+    db = pg_session
+    u, acc = await _owner(db)
+    await _quota(db, u, GB)
+    mk = lambda *a, **kw: _stored_post(db, tmp_path, u, acc, *a, **kw)  # noqa: E731
+    oldest = await mk("ancienne", int(0.4 * GB), T_PUBLISHED, timedelta(days=10), published=True)
+    older = await mk("moins-ancienne", int(0.2 * GB), T_PUBLISHED, timedelta(days=5), published=True)
+    draft = await mk("brouillon", int(0.1 * GB), T_DRAFT, timedelta(days=40))
+    scheduled = await mk("programmee", int(0.1 * GB), T_SCHEDULED, timedelta(days=40))
+    retryable = await mk("en-echec", int(0.05 * GB), T_FAILED, timedelta(days=10))
+    recent = await mk("recente", int(0.1 * GB), T_PUBLISHED, timedelta(hours=24), published=True)
+    untouched = [draft, scheduled, retryable, recent]
+    cover_key = store.key_of(oldest.cover_path)
+
+    async with _client(db, u) as h:
+        r = await _create(h, acc.id, int(0.2 * GB))
+        assert r.status_code == 200, r.text
+        post = await _post(db, oldest.id)
+        assert post.media_removed_reason == "rotation" and post.media_removed_at is not None
+        assert post.media_path is None and post.cover_path == oldest.cover_path and cover_key in s3.objects
+        assert post.caption == "Légende ancienne" and await _live(db, oldest.id) == ["cover"]
+        t = (await db.execute(select(CmTarget).where(CmTarget.post_id == oldest.id)
+                              .execution_options(populate_existing=True))).scalar_one()
+        assert (t.status, t.url, t.external_id) == (T_PUBLISHED, "https://www.instagram.com/reel/ancienne/",
+                                                    "m-ancienne")
+        assert await _live(db, older.id) == ["main", "cover"]
+        rotated = (await db.execute(select(CmMediaEvent.kind, CmMediaEvent.bytes).where(
+            CmMediaEvent.kind == "rotate"))).all()
+        assert rotated == [("rotate", -int(0.4 * GB))]
+
+        r = await _create(h, acc.id, int(0.5 * GB))
+        assert r.status_code == 200, r.text
+        assert (await _post(db, older.id)).media_removed_reason == "rotation"
+
+        r = await _create(h, acc.id, int(0.7 * GB))
+        assert r.status_code == 409
+        detail = r.json()["detail"]
+        used = await store.used_bytes(db, None, u.id)
+        assert (detail["code"], detail["needed_bytes"], detail["free_bytes"]) == ("storage_full", int(0.7 * GB),
+                                                                                 GB - used)
+        assert detail["message"].startswith("Stockage Chapote plein : ce fichier fait 0,7 Go, il reste ")
+        h.headers["X-Chapote-Lang"] = "en"
+        r = await _create(h, acc.id, int(0.7 * GB))
+        assert r.json()["detail"]["message"].startswith("Chapote storage full: this file is")
+    for p in untouched:
+        assert (await _post(db, p.id)).media_removed_at is None and await _live(db, p.id) == ["main", "cover"]
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_member_of_a_shared_group_uploads_into_the_owner_drawer(pg_session, s3):
+    db = pg_session
+    owner, acc = await _owner(db)
+    member = await _user(db, "b@t.dev")
+    group = CmGroup(owner_user_id=owner.id, name="Ghost Hands")
+    db.add(group)
+    await db.flush()
+    db.add_all([CmGroupAccount(group_id=group.id, platform="instagram", account_id=acc.id),
+                CmGroupShare(group_id=group.id, email=member.email, user_id=member.id, role="editor",
+                             status="accepted")])
+    await db.commit()
+    data = _mp4()
+    async with _client(db, member) as h:
+        r = await _create(h, acc.id, len(data), org_id=-owner.id, draft=True)
+        assert r.status_code == 200, r.text
+        pid = r.json()["post_id"]
+        for i in range(0, len(data), 1024):
+            assert (await h.put(f"/api/cm/posts/{pid}/parts/{i // 1024}", content=data[i:i + 1024])).status_code == 200
+        assert (await h.post(f"/api/cm/posts/{pid}/submit")).status_code == 200
+        [obj] = (await db.execute(select(CmMediaObject))).scalars().all()
+        assert (obj.owner_user_id, obj.organization_id, obj.bytes) == (owner.id, None, len(data))
+        assert await store.used_bytes(db, None, owner.id) == len(data)
+        assert await store.used_bytes(db, None, member.id) == 0
+        [ev] = (await db.execute(select(CmMediaEvent))).scalars().all()
+        assert (ev.owner_user_id, ev.user_id, ev.bytes) == (owner.id, member.id, len(data))
+
+        await _quota(db, owner, len(data) + 10)                 # le quota du propriétaire s'applique au membre
+        r = await _create(h, acc.id, len(data), org_id=-owner.id)
+        assert r.status_code == 409 and r.json()["detail"]["code"] == "storage_full"
+
+
+# --------------------------------------------------------------------------
+# Plafond global
+# --------------------------------------------------------------------------
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_global_ceiling_mails_admins_once_then_refuses_new_uploads(pg_session, s3, tmp_path, meta, mails,
+                                                                         monkeypatch):
+    db = pg_session
+    monkeypatch.setattr(settings, "CM_MEDIA_GLOBAL_MAX_GB", 1)
+    u, acc = await _owner(db)
+    for email in ("admin1@t.dev", "admin2@t.dev"):
+        admin = await _user(db, email)
+        db.add(UserApp(user_id=admin.id, app="cm", role="admin", status="active"))
+    await db.commit()
+    image = b"\xff\xd8\xff" + b"1" * 50
+    post = await _stored_post(db, tmp_path, u, acc, "programmee", int(0.85 * GB), T_SCHEDULED, timedelta(seconds=1),
+                              cover=False, data=image, mime="image/jpeg", kind="image")
+
+    await quota.housekeeping(db)
+    await quota.housekeeping(db)
+    assert sorted(to for to, _, _ in mails) == [("admin1@t.dev",), ("admin2@t.dev",)]
+    assert mails[0][1] == "Magasin des médias de cm : 85 % du plafond"
+
+    await db.execute(update(CmMediaObject).where(CmMediaObject.post_id == post.id).values(bytes=GB))
+    await db.commit()
+    async with _client(db, u) as h:
+        r = await _create(h, acc.id, 1000)
+        assert r.status_code == 507
+        assert r.json()["detail"] == {"code": "storage_unavailable",
+                                      "message": "Capacité de stockage temporairement atteinte : réessayez plus tard."}
+    t = (await db.execute(select(CmTarget).where(CmTarget.post_id == post.id))).scalar_one()
+    await cm_jobs.dispatch_target(db, t.id)
+    assert meta.containers["c1"]["image_url"].startswith(f"https://{BUCKET}.s3.gra.io.cloud.ovh.net/")
+
+
+# --------------------------------------------------------------------------
+# Compte déplacé, bilan d'audience
+# --------------------------------------------------------------------------
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_moved_account_is_written_to_the_journal(pg_session, s3, tmp_path):
+    db = pg_session
+    u, acc = await _owner(db)
+    dest = await _user(db, "b@t.dev")
+    await db.commit()
+    await _stored_post(db, tmp_path, u, acc, "a-venir", 10, T_SCHEDULED, timedelta(hours=-5))
+    await cm_access.move_account(db, "instagram", acc, SimpleNamespace(owner_user_id=dest.id), u.id)
+    cover = len(b"\xff\xd8\xff" + b"0" * 20)
+    moves = (await db.execute(select(CmMediaEvent.owner_user_id, CmMediaEvent.bytes, CmMediaEvent.source,
+                                     CmMediaEvent.user_id).where(CmMediaEvent.kind == "move"))).all()
+    assert sorted(moves) == sorted([(u.id, -10, "move", u.id), (dest.id, 10, "move", u.id),
+                                    (u.id, -cover, "move", u.id), (dest.id, cover, "move", u.id)])
+    for who, used in ((u, 0), (dest, 10 + cover)):
+        journal = (await db.execute(select(func.coalesce(func.sum(CmMediaEvent.bytes), 0)).where(
+            CmMediaEvent.owner_user_id == who.id))).scalar()
+        assert journal == await store.used_bytes(db, None, who.id) == used
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_admin_analytics_reports_the_media_storage(pg_session, s3, tmp_path, monkeypatch):
+    db = pg_session
+    monkeypatch.setattr(settings, "CM_MEDIA_GLOBAL_MAX_GB", 1)
+    u, acc = await _owner(db)
+    await _stored_post(db, tmp_path, u, acc, "une", GB // 4, T_SCHEDULED, timedelta(hours=-5), cover=False)
+    res = await ca.collecte(1)
+    assert res["media_storage"] == {"used_bytes": GB // 4, "objects": 1, "ceiling_bytes": GB, "percent": 25.0}
+    monkeypatch.setattr(settings, "CM_MEDIA_STORE", "local")
+    assert (await ca.collecte_stockage())["used_bytes"] == 0

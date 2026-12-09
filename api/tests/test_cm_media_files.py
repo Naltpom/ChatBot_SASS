@@ -438,6 +438,9 @@ async def test_post_with_a_local_path_works_as_before(pg_session, s3, meta):
 @pytest.mark.asyncio
 async def test_drive_tenant_object_kept_until_archived_and_targets_done(pg_session, s3):
     u, acc = await _owner(pg_session)
+    pg_session.add(CmDriveLink(owner_user_id=u.id, refresh_token_enc=encrypt_secret("1//refresh"),
+                               root_folder_id="racine", email="a@gmail.test"))
+    await pg_session.commit()
     async with _client(pg_session, u) as h:
         pid, tid = await _upload(h, acc.id, _mp4(), draft=True)
     post = await _post(pg_session, pid)

@@ -453,10 +453,9 @@ async def move_account(db: AsyncSession, platform: str, acc, dest, by_user_id: i
         if not others:
             post.organization_id = None
             post.owner_user_id = dest.owner_user_id
-            # Ses objets du magasin comptent dans le tiroir d'arrivée.
-            await db.execute(update(CmMediaObject).where(CmMediaObject.post_id == post.id,
-                                                         CmMediaObject.deleted_at.is_(None))
-                             .values(organization_id=None, owner_user_id=dest.owner_user_id))
+            for obj in (await db.execute(select(CmMediaObject).where(
+                    CmMediaObject.post_id == post.id, CmMediaObject.deleted_at.is_(None)))).scalars().all():
+                store.move_object(db, obj, org_id=None, owner_id=dest.owner_user_id, user_id=by_user_id)
         else:
             stored = store.is_stored(post.media_path)
             clone = CmPost(owner_user_id=dest.owner_user_id, user_id=by_user_id, title=post.title, caption=post.caption, file_name=post.file_name,

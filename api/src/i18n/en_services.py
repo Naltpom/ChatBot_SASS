@@ -154,6 +154,15 @@ EN = {
         "Storage full: this video is {}, only {} left. Free up space in your Drive, raise the quota reserved for "
         "Chapote, add storage, or choose to delete videos after posting (Library → Storage).",
     "Conservation inconnue.": "Unknown retention setting.",
+
+    # ---- cm_media_quota.py : espace de stockage Chapote
+    "Capacité de stockage temporairement atteinte : réessayez plus tard.":
+        "Storage capacity temporarily reached. Please try again later.",
+    "Stockage Chapote plein : ce fichier fait {}, il reste {}. Les publications programmées, en cours, en "
+    "brouillon, à relancer ou publiées depuis moins de 72 h ne sont jamais supprimées : supprimez des publications "
+    "dont vous n'avez plus besoin.":
+        "Chapote storage full: this file is {}, only {} left. Scheduled, in-progress, draft, retryable posts and posts "
+        "published less than 72 hours ago are never deleted. Delete posts you no longer need.",
     "Indiquez un nombre de jours entre 1 et 365.": "Enter a number of days between 1 and 365.",
     "Quota : 1 Go au moins (ou vide = tout l'espace libre).": "Quota: at least 1 GB (or empty = all free space).",
     "Votre Drive n'a que {} Go disponibles pour Chapote.": "Your Drive only has {} GB available for Chapote.",
@@ -249,6 +258,13 @@ EN = {
     "Les nouvelles publications sont bloquées : libérez de la place ou changez la conservation.":
         "New posts are blocked. Free up space or change the retention setting.",
     "Stockage Drive presque plein": "Drive storage almost full",
+    "Stockage Chapote plein": "Chapote storage full",
+    "Les médias publiés les plus anciens sont retirés pour faire de la place ; sans eux, les nouveaux envois sont "
+    "refusés.":
+        "The oldest posted media are removed to make room; without them, new uploads are refused.",
+    "Stockage Chapote presque plein": "Chapote storage almost full",
+    "Plus de 90 % utilisés : les médias publiés les plus anciens seront retirés pour faire de la place.":
+        "Over 90% used. The oldest posted media will be removed to make room.",
     "Plus de 90 % utilisés : pensez à libérer de la place ou à changer la conservation.":
         "Over 90% used. Consider freeing up space or changing the retention setting.",
     "Nouveau commentaire": "New comment",

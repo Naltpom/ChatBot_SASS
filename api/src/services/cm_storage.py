@@ -5,7 +5,8 @@ Même connexion que l'archivage (CmDriveLink, droit drive.file : cm ne voit et n
   octets rangés par cm (somme des fichiers archivés des publications), espace libre du Drive (storageQuota,
   relu au plus toutes les 10 min), conservation (`keep` | `delete_after_publish` | `delete_after_days`).
 - `state` : missing (pas de Drive) | full (quota ou Drive plein) | almost_full (≥ 90 %) | ok.
-- Création d'une publication : 409 storage_required sans Drive, 409 storage_full si la vidéo ne tient pas.
+- Création d'une publication : 409 storage_required sans Drive, 409 storage_full si la vidéo ne tient pas ; puis
+  plafond global et quota de l'espace de stockage chapote (services/cm_media_quota.py).
 - Conservation : une fois toutes les cibles terminées (au moins une publiée), les fichiers rangés par cm (fichier
   principal : vidéo, image ou son ; diapos d'un carrousel ; couverture ; légende) vont à la corbeille du Drive (tout
   de suite ou après N jours) ; infos.json reste.
@@ -24,6 +25,7 @@ from src.core.time import utcnow
 from src.models.cm import T_FINAL, T_INBOX, T_PUBLISHED, CmDriveLink, CmPost, CmTarget
 from src.services import cm_archive
 from src.services import cm_events
+from src.services import cm_media_quota
 from src.services import gdrive_service as gd
 
 logger = logging.getLogger(__name__)
@@ -188,17 +190,21 @@ async def link_for_post(db: AsyncSession, post: CmPost) -> Optional[CmDriveLink]
     return link
 
 
-def _human(n: Optional[int]) -> str:
-    if n is None:
-        return "?"
-    return f"{n / GB:.1f} Go".replace(".", ",") if n >= GB / 10 else f"{max(1, n // (1024 * 1024))} Mo"
+_human = cm_media_quota.human_size
 
 
 async def check_create(db: AsyncSession, org_id: Optional[int], owner_id: Optional[int], needed: int,
                        accounts: Optional[list] = None, owner_name: Optional[str] = None) -> None:
-    """Avant de créer une publication : un stockage relié, et la vidéo tient dans celui que les règles choisissent."""
-    if not settings.CM_STORAGE_REQUIRED:
-        return
+    """Avant de créer une publication : Drive relié et assez grand (si obligatoire), puis place dans le magasin des
+    médias (plafond global, quota du tiroir)."""
+    if settings.CM_STORAGE_REQUIRED:
+        await _check_drive(db, org_id, owner_id, needed, accounts, owner_name)
+    await cm_media_quota.check_deposit(db, org_id, owner_id, needed)
+
+
+async def _check_drive(db: AsyncSession, org_id: Optional[int], owner_id: Optional[int], needed: int,
+                       accounts: Optional[list], owner_name: Optional[str]) -> None:
+    """Un stockage relié, et la vidéo tient dans celui que les règles choisissent."""
     links = await cm_archive.links_of(db, org_id, owner_id)
     if not links:
         if owner_name:                 # compte d'un groupe partagé : le stockage est chez son propriétaire
