@@ -153,10 +153,14 @@ EN = {
     # ---- cm_media_quota.py : espace de stockage Chapote
     "Capacité de stockage temporairement atteinte : réessayez plus tard.":
         "Storage capacity temporarily reached. Please try again later.",
-    "Quota de stockage atteint : vos publications programmées et en cours occupent toute la place, rien ne peut être "
-    "supprimé pour en faire. Attendez qu'elles partent, supprimez-en, ou demandez plus d'espace.":
-        "Storage quota reached: your scheduled and in-progress posts take up all the space, nothing can be deleted "
-        "to make room. Wait for them to go out, delete some, or ask for more space.",
+    "Quota de stockage atteint : ce qui reste est programmé, en cours, publié récemment ou encore relançable, rien ne "
+    "peut être supprimé pour faire de la place. Supprimez des publications dont vous n'avez plus besoin, ou demandez "
+    "plus d'espace.":
+        "Storage quota reached: what is left is scheduled, in progress, recently published or still retriable, nothing "
+        "can be deleted to make room. Delete posts you no longer need, or ask for more space.",
+    "Le stockage de ce tiroir est plein : seul son propriétaire peut libérer de la place, depuis la page Stockage de "
+    "cm.chapote.fr.":
+        "This space's storage is full: only its owner can free up room, from the Storage page on cm.chapote.fr.",
     "Ce fichier fait {}, plus que tout votre espace de stockage ({}) : réduisez-le ou demandez plus d'espace.":
         "This file is {}, more than your entire storage space ({}). Make it smaller or ask for more space.",
     "Stockage Chapote plein : ce fichier fait {}, il reste {}. Confirmez la suppression du média de {} "

@@ -812,7 +812,14 @@ async def get_storage(org_id: Optional[int] = Query(None), db: AsyncSession = De
                       user: User = Depends(get_cm_user)):
     """État du stockage : Drive connecté, Go réservés, octets rangés par cm, espace libre du Drive, conservation."""
     tenant = await _tenant(db, user, org_id)
-    return await cm_storage.status_of(db, tenant.org_id, tenant.owner_user_id, refresh=True)
+    return _seen_by(tenant, await cm_storage.status_of(db, tenant.org_id, tenant.owner_user_id, refresh=True))
+
+
+def _seen_by(tenant, st: dict) -> dict:
+    """Tiroir d'une autre personne partagé avec moi : pas de liste de ses publications que la rotation retirerait."""
+    if not tenant.org_id and tenant.owner_user_id != tenant.user_id:
+        return {**st, "rotation_next": []}
+    return st
 
 
 class StorageIn(BaseModel):
@@ -843,7 +850,7 @@ class RetentionIn(BaseModel):
 async def put_retention(body: RetentionIn, org_id: Optional[int] = Query(None), db: AsyncSession = Depends(get_db),
                         user: User = Depends(get_cm_user)):
     """Durée de conservation des médias du stockage chapote de l'espace (null = jamais) : la personne pour son
-    tiroir, un administrateur pour celui d'une équipe ; jamais le tiroir d'une autre personne partagé avec moi."""
+    tiroir, un administrateur pour celui d'une équipe ; 403 pour le tiroir d'une autre personne partagé avec moi."""
     tenant = await _tenant(db, user, org_id)
     cm_access.require(tenant, "admin")
     await cm_media_quota.set_retention(db, tenant.org_id, tenant.owner_user_id, body.retention_days)
@@ -881,7 +888,7 @@ async def list_storages(org_id: Optional[int] = Query(None), db: AsyncSession = 
                         user: User = Depends(get_cm_user)):
     """Stockages de l'espace (ordre de remplissage, attribution, place) et résumé."""
     tenant = await _tenant(db, user, org_id)
-    return await cm_storage.status_of(db, tenant.org_id, tenant.owner_user_id, refresh=True)
+    return _seen_by(tenant, await cm_storage.status_of(db, tenant.org_id, tenant.owner_user_id, refresh=True))
 
 
 @router.post("/drive/storages")

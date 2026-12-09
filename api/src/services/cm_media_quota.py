@@ -3,17 +3,19 @@
 - État d'un tiroir : ok | almost_full (90 % du quota) | full (quota atteint) ; sans quota, toujours ok. Quota relu
   en base à chaque contrôle (services/cm_media_store.quota_bytes).
 - Dépôt (`check_deposit`, appelé par cm_storage.check_create) : plafond global CM_MEDIA_GLOBAL_MAX_GB dépassé →
-  507 storage_unavailable ; quota dépassé et rotation suffisante (`rotation_plan`) → rotation des médias les plus
-  anciens jusqu'à la place, ou, pour une personne qui n'a pas confirmé (`ask_rotation`), 409 rotation_required avec
-  les publications qui perdraient leur média, rien retiré ; rotation insuffisante → 409 storage_full
-  (reason scheduled, needed_bytes, free_bytes), rien retiré ; fichier plus grand que le quota entier → 409
-  storage_full (reason file_too_large). Un média encore utile n'est jamais retiré pour faire de la place.
+  507 storage_unavailable ; fichier plus grand que le quota entier → 409 storage_full (reason file_too_large) ;
+  dépôt d'une autre personne dans un tiroir partagé avec elle (`owner_only`) → 409 storage_full (reason owner_only),
+  sans liste ni rotation ; rotation insuffisante → 409 storage_full (reason scheduled), rien retiré ; rotation
+  suffisante (`rotation_plan`) → rotation des médias les plus anciens jusqu'à la place, automatique sans accord
+  demandé (`consent` None : jeton de service, client qui n'envoie pas l'accord), sinon limitée aux publications
+  acceptées (`consent`) : un plan qui en sort donne 409 rotation_required avec le plan du moment, rien retiré. Un
+  média encore utile n'est jamais retiré pour faire de la place.
 - Rotation : publication dont toutes les cibles sont terminées, sans cible en échec depuis moins de 30 jours
   (relançable), dernière publication il y a plus de 72 h. Fichier principal et diapos retirés ; couverture,
   légende, chiffres, liens et planning gardés ; `media_removed_at` et `media_removed_reason` = rotation.
 - Conservation choisie (`cm_media_storage.retention_days` : 7, 30 ou 90 jours, nul = jamais) : au ménage horaire,
-  médias retirés comme par la rotation (mêmes garde-fous) dès que la dernière publication dépasse la durée, sans
-  attendre que le tiroir soit plein ; `media_removed_reason` = retention.
+  médias des publications publiées retirés comme par la rotation (mêmes garde-fous) dès que leur dernière publication
+  dépasse la durée, sans attendre que le tiroir soit plein ; une publication jamais publiée (annulée) n'est pas touchée ; `media_removed_reason` = retention.
 - Ménage horaire (`housekeeping`) : objets dont la ligne n'a plus de publication depuis 24 h effacés
   (orphan_cleanup), rotation des tiroirs au-delà de leur quota (quota baissé dans l'administration) seulement après
   30 jours à l'état plein (préavis donné par l'alerte `storage.media.full`), état et alerte de chaque tiroir (`storage.media.almost_full` puis `storage.media.full`, une fois par passage, push par
@@ -78,6 +80,7 @@ REASON_RETENTION = "retention"
 RETENTION_CHOICES = (7, 30, 90)
 PLAN_CHUNK = 50
 ORPHAN_BATCH = 200
+CANDIDATES_SHOWN = 20
 ORPHAN_BUDGET = timedelta(minutes=5)
 LIST_CHUNK = 500
 PARIS = ZoneInfo("Europe/Paris")
@@ -86,9 +89,11 @@ DAILY_KEEP_MONTHS = 60
 JOURNAL_BATCH = 5000
 JOURNAL_MAX_BATCHES = 200
 _RANK = {None: 0, STATE_ALMOST_FULL: 1, STATE_FULL: 2}
-STORAGE_FULL_MESSAGE = ("Quota de stockage atteint : vos publications programmées et en cours occupent toute la place, "
-                        "rien ne peut être supprimé pour en faire. Attendez qu'elles partent, supprimez-en, ou "
-                        "demandez plus d'espace.")
+STORAGE_FULL_MESSAGE = ("Quota de stockage atteint : ce qui reste est programmé, en cours, publié récemment ou encore "
+                        "relançable, rien ne peut être supprimé pour faire de la place. Supprimez des publications dont "
+                        "vous n'avez plus besoin, ou demandez plus d'espace.")
+OWNER_ONLY_MESSAGE = ("Le stockage de ce tiroir est plein : seul son propriétaire peut libérer de la place, depuis la "
+                      "page Stockage de cm.chapote.fr.")
 
 # Session à part pour la rotation d'un dépôt : elle commite ses retraits sans toucher à la transaction de la
 # requête qui contrôle le dépôt.
@@ -131,25 +136,37 @@ def _last_activity():
         .where(CmTarget.post_id == CmPost.id).scalar_subquery()
 
 
-def _eligible(org_id: Optional[int], owner_id: Optional[int], now: datetime, margin: timedelta = ROTATION_MARGIN):
+def _last_publication():
+    """Dernière publication réelle de la publication ; nulle si aucune cible n'a été publiée."""
+    return select(func.max(CmTarget.published_at)).where(CmTarget.post_id == CmPost.id).scalar_subquery()
+
+
+def _eligible(org_id: Optional[int], owner_id: Optional[int], now: datetime, margin: timedelta = ROTATION_MARGIN,
+              only: Optional[list[int]] = None, published: bool = False):
+    """Publications dont la rotation peut retirer le média ; `published` : seulement celles qui ont été publiées,
+    mesurées depuis leur dernière publication (conservation choisie)."""
     live = select(CmMediaObject.post_id).where(
         _of_drawer(CmMediaObject, org_id, owner_id), CmMediaObject.deleted_at.is_(None),
         CmMediaObject.post_id.is_not(None), CmMediaObject.role != "cover")
     active = select(CmTarget.post_id).where(CmTarget.status.not_in(T_FINAL))
     retryable = select(CmTarget.post_id).where(CmTarget.status == T_FAILED,
                                                CmTarget.updated_at >= now - RETRY_WINDOW)
-    last = _last_activity()
-    return select(CmPost).where(
+    last = _last_publication() if published else _last_activity()
+    q = select(CmPost).where(
         CmPost.id.in_(live), CmPost.media_removed_at.is_(None), CmPost.status != POST_RECEIVING,
         exists().where(CmTarget.post_id == CmPost.id), CmPost.id.not_in(active), CmPost.id.not_in(retryable),
-        last < now - margin).order_by(last, CmPost.id)
+        last < now - margin)
+    if only is not None:
+        q = q.where(CmPost.id.in_(only))
+    return q.order_by(last, CmPost.id)
 
 
 async def _locked_eligible(db: AsyncSession, org_id: Optional[int], owner_id: Optional[int], now: datetime,
-                           post_id: int, margin: timedelta = ROTATION_MARGIN) -> Optional[CmPost]:
+                           post_id: int, margin: timedelta = ROTATION_MARGIN,
+                           only: Optional[list[int]] = None, published: bool = False) -> Optional[CmPost]:
     """Publication relue sous verrou : une cible ajoutée entre-temps (POST /posts/{id}/targets) la rend inéligible ;
     None (transaction annulée) si elle ne l'est plus ou si une autre tâche la tient."""
-    post = (await db.execute(_eligible(org_id, owner_id, now, margin).where(CmPost.id == post_id)
+    post = (await db.execute(_eligible(org_id, owner_id, now, margin, only, published).where(CmPost.id == post_id)
                              .with_for_update(skip_locked=True, of=CmPost))).scalar_one_or_none()
     if post is None:
         await db.rollback()
@@ -166,16 +183,27 @@ async def _media_sizes(db: AsyncSession, post_ids: list[int]) -> dict[int, int]:
     return {pid: int(size or 0) for pid, size in rows}
 
 
-async def rotation_plan(db: AsyncSession, org_id: Optional[int], owner_id: Optional[int], needed: int,
-                        now: Optional[datetime] = None) -> tuple[list[dict], int]:
-    """Publications que la rotation retirerait pour libérer `needed` octets, dans son ordre, et octets libérés ;
-    toutes les éligibles si elles ne suffisent pas. Sert à la fois à la réponse rotation_required et à la rotation."""
+async def eligible_bytes(db: AsyncSession, org_id: Optional[int], owner_id: Optional[int],
+                         now: Optional[datetime] = None) -> int:
+    """Octets que la rotation pourrait libérer en tout dans le tiroir, en une requête."""
     now = now or utcnow()
-    published = select(func.max(CmTarget.published_at)).where(CmTarget.post_id == CmPost.id).scalar_subquery()
+    ids = _eligible(org_id, owner_id, now).with_only_columns(CmPost.id).order_by(None)
+    return int((await db.execute(select(func.coalesce(func.sum(CmMediaObject.bytes), 0)).where(
+        CmMediaObject.post_id.in_(ids), CmMediaObject.deleted_at.is_(None),
+        CmMediaObject.role != "cover"))).scalar() or 0)
+
+
+async def rotation_plan(db: AsyncSession, org_id: Optional[int], owner_id: Optional[int], needed: int,
+                        now: Optional[datetime] = None, only: Optional[list[int]] = None) -> tuple[list[dict], int]:
+    """Publications que la rotation retirerait pour libérer `needed` octets, dans son ordre, et octets libérés ;
+    toutes les éligibles si elles ne suffisent pas ; `only` : parmi ces publications seulement. Sert à la fois à la
+    réponse rotation_required et à la rotation."""
+    now = now or utcnow()
+    published = _last_publication()
     out: list[dict] = []
     freed, offset = 0, 0
     while freed < needed:
-        rows = (await db.execute(_eligible(org_id, owner_id, now).with_only_columns(
+        rows = (await db.execute(_eligible(org_id, owner_id, now, only=only).with_only_columns(
             CmPost.id, CmPost.title, CmPost.kind, published).offset(offset).limit(PLAN_CHUNK))).all()
         sizes = await _media_sizes(db, [r[0] for r in rows])
         for pid, title, kind, published_at in rows:
@@ -210,16 +238,17 @@ async def _rotate_post(db: AsyncSession, post: CmPost, now: datetime, reason: st
 
 
 async def rotate(db: AsyncSession, org_id: Optional[int], owner_id: Optional[int], needed: int,
-                 now: Optional[datetime] = None) -> int:
-    """Retire les médias du plan de rotation du tiroir jusqu'à libérer `needed` octets ; commit après chaque
-    publication. Un plan devenu faux entre-temps est refait selon les mêmes règles. Rend les octets libérés."""
+                 now: Optional[datetime] = None, only: Optional[list[int]] = None) -> int:
+    """Retire les médias du plan de rotation du tiroir jusqu'à libérer `needed` octets, parmi `only` s'il est
+    donné ; commit après chaque publication. Un plan devenu faux entre-temps est refait selon les mêmes règles. Rend
+    les octets libérés."""
     now = now or utcnow()
     freed = 0
     while freed < needed:
-        candidates, _ = await rotation_plan(db, org_id, owner_id, needed - freed, now)
+        candidates, _ = await rotation_plan(db, org_id, owner_id, needed - freed, now, only)
         rotated = False
         for c in candidates:
-            post = await _locked_eligible(db, org_id, owner_id, now, c["post_id"])
+            post = await _locked_eligible(db, org_id, owner_id, now, c["post_id"], only=only)
             if post is None:
                 continue
             freed += await _rotate_post(db, post, now)
@@ -266,8 +295,17 @@ async def set_retention(db: AsyncSession, org_id: Optional[int], owner_id: Optio
     """Durée de conservation du tiroir (une de RETENTION_CHOICES, None = jamais) ; commit fait."""
     if days is not None and days not in RETENTION_CHOICES:
         raise ValueError(days)
-    row = await _storage_row(db, org_id, owner_id)
-    row.retention_days = days
+    o, u = _drawer(org_id, owner_id)
+    ins = pg_insert(CmMediaStorage).values(organization_id=o, owner_user_id=u, state=STATE_OK, retention_days=days)
+    if o:
+        ins = ins.on_conflict_do_update(index_elements=["organization_id"],
+                                        index_where=CmMediaStorage.organization_id.is_not(None),
+                                        set_={"retention_days": days})
+    else:
+        ins = ins.on_conflict_do_update(index_elements=["owner_user_id"],
+                                        index_where=CmMediaStorage.owner_user_id.is_not(None),
+                                        set_={"retention_days": days})
+    await db.execute(ins)
     await db.commit()
 
 
@@ -276,9 +314,10 @@ async def set_retention(db: AsyncSession, org_id: Optional[int], owner_id: Optio
 # --------------------------------------------------------------------------
 
 async def check_deposit(db: AsyncSession, org_id: Optional[int], owner_id: Optional[int], needed: int,
-                        ask_rotation: bool = False) -> None:
-    """Avant un dépôt de `needed` octets dans le magasin : plafond global, puis quota du tiroir. Rotation si elle
-    suffit ; `ask_rotation` (personne qui n'a pas encore confirmé) : 409 rotation_required à la place, rien retiré."""
+                        consent: Optional[list[int]] = None, owner_only: bool = False) -> None:
+    """Avant un dépôt de `needed` octets dans le magasin : plafond global, puis quota du tiroir. `consent` : None,
+    rotation automatique ; sinon publications dont la personne a accepté le retrait du média (vide : aucune encore).
+    `owner_only` : la personne dépose dans le tiroir d'une autre, rien ne lui est montré ni retiré."""
     if not enabled() or needed <= 0:
         return
     ceiling = store.global_max_bytes()
@@ -299,25 +338,41 @@ async def check_deposit(db: AsyncSession, org_id: Optional[int], owner_id: Optio
             "free_bytes": max(0, quota - used),
             "message": f"Ce fichier fait {human_size(needed)}, plus que tout votre espace de stockage "
                        f"({human_size(quota)}) : réduisez-le ou demandez plus d'espace."})
+    if owner_only:
+        raise HTTPException(status.HTTP_409_CONFLICT, {
+            "code": "storage_full", "reason": "owner_only", "needed_bytes": needed,
+            "free_bytes": max(0, quota - used), "message": OWNER_ONLY_MESSAGE})
     missing = used + needed - quota
-    candidates, freed = await rotation_plan(db, org_id, owner_id, missing)
-    if freed >= missing:
-        if ask_rotation:
-            free = max(0, quota - used)
-            raise HTTPException(status.HTTP_409_CONFLICT, {
-                "code": "rotation_required", "needed_bytes": needed, "free_bytes": free, "freed_bytes": freed,
-                "candidates": candidates,
-                "message": f"Stockage Chapote plein : ce fichier fait {human_size(needed)}, il reste "
-                           f"{human_size(free)}. Confirmez la suppression du média de {len(candidates)} "
-                           "publication(s) déjà publiée(s) pour faire de la place."})
-        async with session_factory() as s:
-            await rotate(s, org_id, owner_id, missing)
-        used = await store.used_bytes(db, org_id, owner_id)
-        if used + needed <= quota:
-            return
+    if await eligible_bytes(db, org_id, owner_id) >= missing:
+        candidates, freed = await rotation_plan(db, org_id, owner_id, missing)
+        if freed >= missing:
+            if consent is not None and not {c["post_id"] for c in candidates} <= set(consent):
+                raise _rotation_required(needed, max(0, quota - used), freed, candidates)
+            async with session_factory() as s:
+                await rotate(s, org_id, owner_id, missing, only=consent)
+            used = await store.used_bytes(db, org_id, owner_id)
+            if used + needed <= quota:
+                return
+            if consent is not None:
+                missing = used + needed - quota
+                candidates, freed = await rotation_plan(db, org_id, owner_id, missing)
+                if freed >= missing:
+                    raise _rotation_required(needed, max(0, quota - used), freed, candidates)
     raise HTTPException(status.HTTP_409_CONFLICT, {
         "code": "storage_full", "reason": "scheduled", "needed_bytes": needed, "free_bytes": max(0, quota - used),
         "message": STORAGE_FULL_MESSAGE})
+
+
+def _rotation_required(needed: int, free: int, freed: int, candidates: list[dict]) -> HTTPException:
+    """409 rotation_required : les CANDIDATES_SHOWN premières publications du plan à montrer, et tous les
+    identifiants du plan (`candidate_ids`) que le client renvoie en `confirm_rotation` une fois l'accord donné."""
+    return HTTPException(status.HTTP_409_CONFLICT, {
+        "code": "rotation_required", "needed_bytes": needed, "free_bytes": free, "freed_bytes": freed,
+        "candidates": candidates[:CANDIDATES_SHOWN], "candidates_count": len(candidates),
+        "candidate_ids": [c["post_id"] for c in candidates],
+        "message": f"Stockage Chapote plein : ce fichier fait {human_size(needed)}, il reste "
+                   f"{human_size(free)}. Confirmez la suppression du média de {len(candidates)} "
+                   "publication(s) déjà publiée(s) pour faire de la place."})
 
 
 # --------------------------------------------------------------------------
@@ -345,8 +400,8 @@ async def clean_orphans(db: AsyncSession, now: Optional[datetime] = None) -> int
 
 
 async def apply_retention(db: AsyncSession, now: Optional[datetime] = None) -> int:
-    """Médias retirés des publications éligibles à la rotation dont la dernière publication dépasse la conservation
-    choisie par leur tiroir, par lots commités ; au-delà de ORPHAN_BUDGET, la suite attend le passage suivant. Rend
+    """Médias retirés des publications publiées et éligibles à la rotation dont la dernière publication dépasse la
+    conservation choisie par leur tiroir, par lots commités ; au-delà de ORPHAN_BUDGET, la suite attend le passage suivant. Rend
     le nombre de publications touchées."""
     now = now or utcnow()
     deadline = time_monotonic() + ORPHAN_BUDGET.total_seconds()
@@ -358,11 +413,12 @@ async def apply_retention(db: AsyncSession, now: Optional[datetime] = None) -> i
     for org_id, owner_id, days in drawers:
         margin = timedelta(days=days)
         while True:
-            ids = list((await db.execute(_eligible(org_id, owner_id, now, margin).with_only_columns(CmPost.id)
+            ids = list((await db.execute(_eligible(org_id, owner_id, now, margin, published=True)
+                                         .with_only_columns(CmPost.id)
                                          .limit(ORPHAN_BATCH))).scalars())
             removed = 0
             for pid in ids:
-                post = await _locked_eligible(db, org_id, owner_id, now, pid, margin)
+                post = await _locked_eligible(db, org_id, owner_id, now, pid, margin, published=True)
                 if post is None:
                     continue
                 await _rotate_post(db, post, now, REASON_RETENTION)

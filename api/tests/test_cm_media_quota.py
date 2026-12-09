@@ -26,7 +26,7 @@ from src.core.security import AUTH_COOKIE_NAME, create_dashboard_token
 from src.core.time import utcnow
 from src.main import app
 from src.models.cm import (
-    POST_READY, T_DRAFT, T_FAILED, T_PUBLISHED, T_SCHEDULED, CmGroup, CmGroupAccount, CmGroupShare, CmPost,
+    POST_READY, T_CANCELLED, T_DRAFT, T_FAILED, T_PUBLISHED, T_SCHEDULED, CmGroup, CmGroupAccount, CmGroupShare, CmPost,
     CmTarget, InstagramAccount,
 )
 from src.models.cm_events import CmEvent
@@ -422,22 +422,25 @@ async def test_upload_that_does_not_fit_asks_then_rotates_the_oldest_published_m
 
     async with _client(db, u) as h:
         used = await store.used_bytes(db, None, u.id)
-        r = await _create(h, acc.id, int(0.5 * GB))
+        r = await _create(h, acc.id, int(0.5 * GB), confirm_rotation=False)
         assert r.status_code == 409, r.text
         detail = r.json()["detail"]
         assert (detail["code"], detail["needed_bytes"], detail["free_bytes"], detail["freed_bytes"]) == (
             "rotation_required", int(0.5 * GB), GB - used, int(0.4 * GB) + int(0.2 * GB))
+        assert (detail["candidates_count"], detail["candidate_ids"]) == (2, [oldest.id, older.id])
         assert [(c["post_id"], c["title"], c["kind"], c["size_bytes"]) for c in detail["candidates"]] == [
             (oldest.id, "ancienne", "video", int(0.4 * GB)), (older.id, "moins-ancienne", "video", int(0.2 * GB))]
         assert all(c["published_at"].endswith("Z") for c in detail["candidates"])
-        r = await _create(h, acc.id, int(0.2 * GB))
+        r = await _create(h, acc.id, int(0.2 * GB), confirm_rotation=False)
         assert r.status_code == 409 and [c["post_id"] for c in r.json()["detail"]["candidates"]] == [oldest.id]
+        r = await _create(h, acc.id, int(0.2 * GB), confirm_rotation=True)
+        assert r.status_code == 409 and r.json()["detail"]["candidate_ids"] == [oldest.id]
         assert (await _post(db, oldest.id)).media_removed_at is None
         assert await _live(db, oldest.id) == ["main", "cover"] and await _live(db, older.id) == ["main", "cover"]
         assert (await db.execute(select(func.count()).select_from(CmMediaEvent).where(
             CmMediaEvent.kind == "rotate"))).scalar() == 0
 
-        r = await _create(h, acc.id, int(0.2 * GB), confirm_rotation=True)
+        r = await _create(h, acc.id, int(0.2 * GB), confirm_rotation=[oldest.id])
         assert r.status_code == 200, r.text
         post = await _post(db, oldest.id)
         assert post.media_removed_reason == "rotation" and post.media_removed_at is not None
@@ -452,22 +455,22 @@ async def test_upload_that_does_not_fit_asks_then_rotates_the_oldest_published_m
             CmMediaEvent.kind == "rotate"))).all()
         assert rotated == [("rotate", -int(0.4 * GB))]
 
-        r = await _create(h, acc.id, int(0.5 * GB), confirm_rotation=True)
+        r = await _create(h, acc.id, int(0.5 * GB), confirm_rotation=[older.id])
         assert r.status_code == 200, r.text
         assert (await _post(db, older.id)).media_removed_reason == "rotation"
 
-        r = await _create(h, acc.id, int(0.7 * GB), confirm_rotation=True)
+        r = await _create(h, acc.id, int(0.7 * GB), confirm_rotation=False)
         assert r.status_code == 409
         detail = r.json()["detail"]
         used = await store.used_bytes(db, None, u.id)
         assert detail == {"code": "storage_full", "reason": "scheduled", "needed_bytes": int(0.7 * GB),
                           "free_bytes": GB - used, "message": quota.STORAGE_FULL_MESSAGE}
-        assert detail["message"].startswith("Quota de stockage atteint : vos publications programmées et en cours")
+        assert detail["message"].startswith("Quota de stockage atteint : ce qui reste est programmé, en cours")
         r = await _create(h, acc.id, int(0.7 * GB))
         assert r.json()["detail"]["code"] == "storage_full" and "candidates" not in r.json()["detail"]
         h.headers["X-Chapote-Lang"] = "en"
         r = await _create(h, acc.id, int(0.7 * GB))
-        assert r.json()["detail"]["message"].startswith("Storage quota reached: your scheduled and in-progress")
+        assert r.json()["detail"]["message"].startswith("Storage quota reached: what is left is scheduled")
     for p in untouched:
         assert (await _post(db, p.id)).media_removed_at is None and await _live(db, p.id) == ["main", "cover"]
 
@@ -645,7 +648,7 @@ async def test_file_larger_than_the_whole_quota_is_refused_without_rotation(pg_s
     old = await _stored_post(db, tmp_path, u, acc, "ancienne", GB // 4, T_PUBLISHED, timedelta(days=10),
                              published=True, cover=False)
     async with _client(db, u) as h:
-        r = await _create(h, acc.id, int(0.8 * GB), confirm_rotation=True)
+        r = await _create(h, acc.id, int(0.8 * GB), confirm_rotation=[old.id])
         assert r.status_code == 409
         assert r.json()["detail"] == {
             "code": "storage_full", "reason": "file_too_large", "needed_bytes": int(0.8 * GB), "quota_bytes": GB // 2,
@@ -675,14 +678,111 @@ async def test_reupload_asks_before_rotating_then_rotates_once_confirmed(pg_sess
                     scheduled_at=utcnow() + timedelta(days=1)))
     await db.commit()
     async with _client(db, u) as h:
-        r = await h.put(f"/api/cm/posts/{missing.id}/video", json={"video_size": int(0.3 * GB)})
+        r = await h.put(f"/api/cm/posts/{missing.id}/video", json={"video_size": int(0.3 * GB),
+                                                                   "confirm_rotation": False})
         assert r.status_code == 409, r.text
         detail = r.json()["detail"]
         assert detail["code"] == "rotation_required" and [c["post_id"] for c in detail["candidates"]] == [old.id]
         assert await _live(db, old.id) == ["main"]
-        r = await h.put(f"/api/cm/posts/{missing.id}/video?confirm_rotation=true", json={"video_size": int(0.3 * GB)})
+        r = await h.put(f"/api/cm/posts/{missing.id}/video", json={"video_size": int(0.3 * GB),
+                                                                   "confirm_rotation": detail["candidate_ids"]})
         assert r.status_code == 200, r.text
     assert (await _post(db, old.id)).media_removed_reason == "rotation" and await _live(db, old.id) == []
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_client_that_does_not_send_the_consent_keeps_the_automatic_rotation(pg_session, s3, tmp_path):
+    db = pg_session
+    u, acc = await _owner(db)
+    await _quota(db, u, GB)
+    old = await _stored_post(db, tmp_path, u, acc, "ancienne", int(0.9 * GB), T_PUBLISHED, timedelta(days=10),
+                             published=True, cover=False)
+    async with _client(db, u) as h:
+        r = await _create(h, acc.id, int(0.3 * GB))
+        assert r.status_code == 200, r.text
+    assert (await _post(db, old.id)).media_removed_reason == "rotation" and await _live(db, old.id) == []
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_rotation_is_limited_to_the_accepted_posts_and_asks_again_when_the_plan_changes(pg_session, s3,
+                                                                                             tmp_path):
+    db = pg_session
+    u, acc = await _owner(db)
+    await _quota(db, u, GB)
+    mk = lambda *a, **kw: _stored_post(db, tmp_path, u, acc, *a, **kw, published=True, cover=False)  # noqa: E731
+    oldest = await mk("ancienne", int(0.2 * GB), T_PUBLISHED, timedelta(days=10))
+    older = await mk("moins-ancienne", int(0.4 * GB), T_PUBLISHED, timedelta(days=5))
+    async with _client(db, u) as h:
+        r = await _create(h, acc.id, int(0.5 * GB), confirm_rotation=False)
+        assert r.status_code == 409 and r.json()["detail"]["candidate_ids"] == [oldest.id]
+
+        await db.execute(update(CmMediaUserQuota).where(CmMediaUserQuota.user_id == u.id)
+                         .values(quota_bytes=int(0.8 * GB)))
+        await db.commit()
+        r = await _create(h, acc.id, int(0.5 * GB), confirm_rotation=[oldest.id])
+        assert r.status_code == 409, r.text
+        detail = r.json()["detail"]
+        assert (detail["code"], detail["candidate_ids"]) == ("rotation_required", [oldest.id, older.id])
+        assert await _live(db, oldest.id) == ["main"] and await _live(db, older.id) == ["main"]
+        assert (await _post(db, oldest.id)).media_removed_at is None
+
+        r = await _create(h, acc.id, int(0.5 * GB), confirm_rotation=detail["candidate_ids"])
+        assert r.status_code == 200, r.text
+    assert await _live(db, oldest.id) == [] and await _live(db, older.id) == []
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_rotation_required_shows_the_first_candidates_and_returns_every_id(pg_session, s3, tmp_path,
+                                                                                monkeypatch):
+    db = pg_session
+    monkeypatch.setattr(quota, "CANDIDATES_SHOWN", 2)
+    u, acc = await _owner(db)
+    await _quota(db, u, GB)
+    posts = [await _stored_post(db, tmp_path, u, acc, f"p{i}", int(0.3 * GB), T_PUBLISHED, timedelta(days=10 - i),
+                                published=True, cover=False) for i in range(3)]
+    async with _client(db, u) as h:
+        r = await _create(h, acc.id, int(0.9 * GB), confirm_rotation=False)
+    detail = r.json()["detail"]
+    assert [c["post_id"] for c in detail["candidates"]] == [posts[0].id, posts[1].id]
+    assert (detail["candidates_count"], detail["candidate_ids"]) == (3, [p.id for p in posts])
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_member_of_a_shared_drawer_is_told_only_the_owner_can_free_space(pg_session, s3, tmp_path):
+    db = pg_session
+    owner, acc = await _owner(db)
+    member = await _user(db, "b@t.dev")
+    group = CmGroup(owner_user_id=owner.id, name="Ghost Hands")
+    db.add(group)
+    await db.flush()
+    db.add_all([CmGroupAccount(group_id=group.id, platform="instagram", account_id=acc.id),
+                CmGroupShare(group_id=group.id, email=member.email, user_id=member.id, role="editor",
+                             status="accepted")])
+    await db.commit()
+    await _quota(db, owner, GB)
+    old = await _stored_post(db, tmp_path, owner, acc, "ancienne", int(0.95 * GB), T_PUBLISHED, timedelta(days=10),
+                             published=True, cover=False)
+    async with _client(db, member) as h:
+        for consent in ({}, {"confirm_rotation": False}, {"confirm_rotation": [old.id]}):
+            r = await _create(h, acc.id, int(0.3 * GB), org_id=-owner.id, **consent)
+            assert r.status_code == 409, r.text
+            assert r.json()["detail"] == {"code": "storage_full", "reason": "owner_only", "needed_bytes": int(0.3 * GB),
+                                          "free_bytes": GB - int(0.95 * GB), "message": quota.OWNER_ONLY_MESSAGE}
+        h.headers["X-Chapote-Lang"] = "en"
+        r = await _create(h, acc.id, int(0.3 * GB), org_id=-owner.id)
+        assert r.json()["detail"]["message"].startswith("This space's storage is full: only its owner")
+        shared = next(sp for sp in (await h.get("/api/cm/spaces")).json() if sp["org_id"] == -owner.id)
+        assert shared["storage"]["state"] == "almost_full" and shared["storage"]["rotation_next"] == []
+        assert (await h.get(f"/api/cm/drive/storage?org_id=-{owner.id}")).json()["rotation_next"] == []
+        assert (await h.get(f"/api/cm/drive/storages?org_id=-{owner.id}")).json()["rotation_next"] == []
+    assert await _live(db, old.id) == ["main"] and (await _post(db, old.id)).media_removed_at is None
+    async with _client(db, owner) as h:
+        mine = (await h.get("/api/cm/spaces")).json()[0]["storage"]["rotation_next"]
+        assert [c["post_id"] for c in mine] == [old.id]
 
 
 # --------------------------------------------------------------------------
@@ -735,9 +835,10 @@ async def test_retention_removes_media_published_longer_ago_within_rotation_guar
     failed = await mk("en-echec", 100, T_FAILED, timedelta(days=10))
     scheduled = await mk("programmee", 100, T_SCHEDULED, timedelta(days=40))
     draft = await mk("brouillon", 100, T_DRAFT, timedelta(days=40))
+    cancelled = await mk("annulee", 100, T_CANCELLED, timedelta(days=40))
     elsewhere = await _stored_post(db, tmp_path, other, other_acc, "sans-conservation", 100, T_PUBLISHED,
                                    timedelta(days=40), published=True)
-    ids = {p.title: p.id for p in (old, recent, failed, scheduled, draft, elsewhere)}
+    ids = {p.title: p.id for p in (old, recent, failed, scheduled, draft, cancelled, elsewhere)}
     await quota.set_retention(db, None, u.id, 7)
 
     await quota.housekeeping(db)
@@ -750,13 +851,14 @@ async def test_retention_removes_media_published_longer_ago_within_rotation_guar
     events = (await db.execute(select(CmMediaEvent.kind, CmMediaEvent.bytes, CmMediaEvent.source).where(
         CmMediaEvent.bytes < 0))).all()
     assert events == [("rotate", -100, "composer")]
-    for title in ("recente", "en-echec", "programmee", "brouillon", "sans-conservation"):
+    for title in ("recente", "en-echec", "programmee", "brouillon", "annulee", "sans-conservation"):
         pid = ids[title]
         assert (await _post(db, pid)).media_removed_at is None and await _live(db, pid) == ["main", "cover"]
 
     await quota.housekeeping(db, utcnow() + timedelta(days=5))
     assert (await _post(db, ids["recente"])).media_removed_reason == "retention"
     assert (await _post(db, ids["en-echec"])).media_removed_at is None
+    assert (await _post(db, ids["annulee"])).media_removed_at is None
 
 
 @pytest.mark.real_db
