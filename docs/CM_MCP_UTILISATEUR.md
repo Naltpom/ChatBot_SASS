@@ -300,9 +300,29 @@ erreurs, même effet que le bouton de l'app. L'appel ponté ne porte ni cookie n
 
 - les étiquettes posées, retirées ou confirmées le sont comme par une personne (source `human`, pose confirmée ; un
   retrait laisse une pierre tombale qu'une routine ne repose pas) ;
-- la garde `reply_mode` « never » des routines ne s'applique pas : la personne peut répondre, comme dans l'app ; le
-  journal MCP trace l'action ;
-- « Lu », réponse et masquage changent le statut du commentaire (pas de « Traité MCP », réservé au jeton de service).
+- « Lu », « Contacté » et « Remettre à traiter » changent le statut du commentaire, comme dans l'app.
+
+Répondre, répondre en privé et masquer suivent en plus, au canal mcp seulement, les gardes des automatisations
+(`cm_inbox_actions.auto_guard`, chemin de Chain Maker) : aucun paramètre ne les lève, l'exception se fait dans l'app,
+où la personne en session n'y est pas soumise ; le jeton de service garde ses règles. Refus avant tout appel à la
+plateforme, HTTP 409 `{code, message}` (message traduit en anglais si la personne l'a choisi) :
+
+| `code` | cas |
+|---|---|
+| `own_comment` | commentaire écrit par l'un des comptes du tiroir (les trois actions) |
+| `already_replied` | répondre : réponse notée, action en file pour la routine, « Traité MCP » fort, ou réponse de l'un de mes comptes dans le fil ; réponse privée : déjà envoyée, notée ou en file ; envoi réservé ailleurs et en cours |
+| `already_present` | masquer : déjà masqué, masquage en cours ailleurs, ou réaffiché par une personne (« Remettre à traiter ») |
+| `reply_blocked_by_flag` | répondre ou répondre en privé : une étiquette au mode « never », tiroir ouvert aux étiquettes |
+| `keyword_rule` | répondre ou répondre en privé : une règle de mot-clé envoie elle-même à ce commentaire (`will_send`, `queued`, `sent`, `missing_reference`) |
+| `send_uncertain` | envoi précédent à l'issue incertaine : jamais refait, ni par un assistant ni par une automatisation |
+
+Une seule tentative vers la plateforme. L'envoi est réservé avant l'appel (« Traité MCP » au nom de `mcp:<personne>`,
+qui reste une fois l'action faite, le statut changeant comme dans l'app) ; compte dont l'action revient à la routine :
+action mise en file, au même nom (une réponse en file est annulée si le commentaire passe en « never » avant d'être
+livrée, [CM_FLAGS.md](CM_FLAGS.md)). Plateforme en 5xx, coupure ou délai : HTTP 502 `send_uncertain`, la réservation
+reste et tout nouvel appel rend 409 `send_uncertain`. Refus de la plateforme (4xx) : HTTP 502 `platform_refused` avec
+son message, la réservation est rendue et un nouvel appel est possible ; permission en attente : 403
+`permission_pending` ; compte à reconnecter : 409.
 
 Étiquettes : la porte du tiroir reste celle de son **propriétaire, au canal app** (`cm_flags.user_open`) ; les quatre
 outils d'étiquettes ne regardent, pour la **personne qui appelle**, que ses réglages mcp de `flags` (son exception

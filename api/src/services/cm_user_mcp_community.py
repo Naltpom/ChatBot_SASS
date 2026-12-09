@@ -3,9 +3,11 @@ mots-clés, messages privés, commentaire d'appel, relecture. Chaque outil appel
 de la personne et comme sa session (contrat : docs/CM_MCP_UTILISATEUR.md, « Outils Community »).
 
 L'appel ponté ne porte ni cookie ni jeton de service : les routes le traitent comme une personne (poses d'étiquettes
-« humaines », pas de garde « never » des routines). La porte des étiquettes du tiroir reste celle de son propriétaire
-au canal app (cm_flags.user_open) ; les outils d'étiquettes exigent en plus `flags` ouverte au canal mcp pour la
-personne qui appelle.
+« humaines »). Répondre, répondre en privé et masquer suivent en plus, au canal mcp, les gardes des automatisations
+(services/cm_inbox_actions.perform) : refus 409 `own_comment`, `already_replied`, `already_present`,
+`reply_blocked_by_flag` (étiquette « never »), `keyword_rule`, `send_uncertain`, sans paramètre pour passer outre. La
+porte des étiquettes du tiroir reste celle de son propriétaire au canal app (cm_flags.user_open) ; les outils
+d'étiquettes exigent en plus `flags` ouverte au canal mcp pour la personne qui appelle.
 """
 from __future__ import annotations
 
@@ -97,21 +99,27 @@ async def _act(comment_id: int, action: str, text: Optional[str] = None) -> dict
 
 @tool(app="community", level="write", open_world=True, description=(
     "Répond publiquement à un commentaire, sur la plateforme, au nom du compte (comme « Répondre » de l'app). Le "
-    "commentaire passe en « replied »."))
+    "commentaire passe en « replied ». Une seule tentative. Refusé (rien n'est envoyé) : already_replied (déjà une "
+    "réponse, en file ou de l'un de vos comptes dans le fil), keyword_rule (une règle de mot-clé y répond), "
+    "reply_blocked_by_flag (étiquette « jamais »), own_comment, send_uncertain (envoi précédent non confirmé, jamais "
+    "refait) ; pour répondre quand même, la personne passe par l'app."))
 async def community_reply(comment_id: CommentId, text: ReplyText) -> dict:
     return await _act(comment_id, "reply", text)
 
 
 @tool(app="community", level="write", open_world=True, description=(
     "Réponse privée à l'auteur d'un commentaire (message privé lié au commentaire, une seule fois par commentaire), "
-    "comme « Réponse privée » de l'app."))
+    "comme « Réponse privée » de l'app. Une seule tentative. Refusée (rien n'est envoyé) : already_replied (réponse "
+    "privée déjà envoyée ou en file), keyword_rule, reply_blocked_by_flag (étiquette « jamais »), own_comment, "
+    "send_uncertain (envoi précédent non confirmé, jamais refait)."))
 async def community_private_reply(comment_id: CommentId, text: ReplyText) -> dict:
     return await _act(comment_id, "private-reply", text)
 
 
 @tool(app="community", level="write", destructive=True, open_world=True, description=(
     "Masque un commentaire pour tout le monde sur la plateforme (« Masquer le commentaire »). Pour le démasquer : "
-    "community_reopen."))
+    "community_reopen. Refusé : already_present (déjà masqué, en cours de masquage, ou réaffiché par une personne), "
+    "own_comment, send_uncertain (masquage précédent non confirmé, jamais refait)."))
 async def community_hide(comment_id: CommentId) -> dict:
     return await _act(comment_id, "hide")
 
