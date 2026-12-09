@@ -276,8 +276,7 @@
 .adm-channels > .off { background: var(--surface-2); color: var(--faint); text-decoration: line-through; }
 
 /* Liste d'attente (BetaAdmin.tsx), vues « Inscrits » et « Statistiques ». Inscrits : cartes compactes sur téléphone ;
-   dès que la liste mesure 591 px, tableau dont les colonnes secondaires apparaissent avec la place. La liste est une
-   zone : le tableau se règle sur sa largeur. */
+   dès que la zone mesure 591 px, tableau dont les colonnes secondaires apparaissent avec la place. */
 .adm-wl-page { gap: 12px; }
 .adm-wl-tabs { min-width: 0; }
 .adm-wl-main { min-width: 0; }

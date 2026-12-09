@@ -216,7 +216,9 @@ function PersonCard({ r, open, onToggle, act }: { r: BetaRow; open: boolean; onT
       </div>
       <div className="adm-wl-card-meta tiny">
         <StepCell r={r} />
-        {auth && <span className={auth.tone === 'warn' ? 'adm-wl-unconfirmed' : 'muted'}>{t(auth.label)}</span>}
+        {auth && (auth.tone === 'warn'
+          ? <span className="adm-wl-unconfirmed">{t(auth.label)}</span>
+          : <span className="muted" title={t('Méthode d’inscription')}>{t(auth.label)}</span>)}
         {r.role && <span className="muted">{t(ROLE[r.role] || r.role)}</span>}
         {nets && <span className="muted">{nets}</span>}
       </div>
