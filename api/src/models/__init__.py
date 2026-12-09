@@ -13,7 +13,7 @@ from src.models.music import MusicSheet, MusicSettings, MusicPromoCode, MusicOrd
 from src.models.cm_assistant import CmAiConsent, CmAiConsentEvent, CmAccountAiPermission, CmAssistantAudit  # noqa: F401
 from src.models.emails import Mailbox, McpOAuthClient, McpOAuthCode, McpOAuthToken, McpAuditLog  # noqa: F401
 from src.models.auth_session import TrustedDevice, UserSession  # noqa: F401
-from src.models.cm_admin import CmChangelogEntry, CmChangelogSeen, CmFeatureDefault, CmUserFeature, CmLegalAcceptance, CmLegalEmail, CmLegalVersion, CmNotifLevel, CmPlatformSetting, CmUserStory, CmUserStoryComment, CmUserStoryEvent, CmUserStoryMedia, CmVisionEntry  # noqa: F401
+from src.models.cm_admin import CmChangelogEntry, CmChangelogSeen, CmFeatureDefault, CmFeatureDefaultMcp, CmUserFeature, CmUserFeatureMcp, CmMcpAccess, CmLegalAcceptance, CmLegalEmail, CmLegalVersion, CmNotifLevel, CmPlatformSetting, CmUserStory, CmUserStoryComment, CmUserStoryEvent, CmUserStoryMedia, CmVisionEntry  # noqa: F401
 from src.models.cm_journey import CmJourneyMilestone, CmProvisional  # noqa: F401
 from src.models.cm_podcast import CmPodcastDownload, CmPodcastEpisode, CmPodcastSalt, CmPodcastShow  # noqa: F401
 from src.models.cm_events import CmEvent  # noqa: F401

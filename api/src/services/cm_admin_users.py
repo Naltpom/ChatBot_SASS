@@ -1,7 +1,8 @@
 """Administration → Utilisateurs et Quotas : profil d'une personne, liste des personnes triée et filtrée, comptes
 connectés de toutes les personnes avec leurs quotas.
 
-- Fonctionnalités : états de services/cm_features.py (`decide`), rangés par app ; Chain liste ses briques.
+- Fonctionnalités : états de services/cm_features.py (`decide`), rangés par app ; Chain liste ses briques. Chaque
+  fonctionnalité porte aussi son état canal mcp (`mcp`, `decide_mcp`).
 - Quotas : limite effective, source et nombre compté de services/cm_quotas.py (`owner_rules`, `usage`) : règles du
   propriétaire du compte et règles globales, qui visent tout le monde.
 - Réseaux : accès de la personne à chaque réseau (`platform_<réseau>`), natures acceptées et quotas, en un appel.
@@ -190,9 +191,13 @@ async def quotas_settings(db: AsyncSession) -> dict:
 # Profil
 # --------------------------------------------------------------------------
 
-def _feature_out(f, state: dict, default: Optional[bool]) -> dict:
+def _mcp_out(app_state: dict, override, default: Optional[bool]) -> dict:
+    return {**cm_features.decide_mcp(app_state, override, default), "default": default}
+
+
+def _feature_out(f, state: dict, default: Optional[bool], mcp: dict) -> dict:
     out = {"key": f.key, "label": f.label, "description": f.description, "kind": f.kind, "auto": f.auto_text,
-           "default": default, **state}
+           "default": default, **state, "mcp": mcp}
     if f.group is not None:
         out.update(group=f.group, label_en=f.label_en, description_en=f.description_en)
     return out
@@ -203,12 +208,15 @@ async def apps_of(db: AsyncSession, user) -> list[dict]:
     await memberships.load(db, user)
     defaults = await cm_features.defaults(db)
     overrides = (await cm_features.overrides(db, [user.id])).get(user.id, {})
+    mcp_defaults = await cm_features.defaults(db, cm_features.MCP)
+    mcp_overrides = (await cm_features.overrides(db, [user.id], cm_features.MCP)).get(user.id, {})
     plan = await cm_features.user_plan(db, user.id)
     keys = None if plan is None else plan.features
     apps = {app: {"app": app, "access": None, "features": []} for app in cm_features.APPS}
     for f in [*cm_features.REGISTRY, *cm_features.dynamic()]:
-        out = _feature_out(f, cm_features.decide(f, user, overrides.get(f.key), defaults.get(f.key), keys),
-                           defaults.get(f.key))
+        state = cm_features.decide(f, user, overrides.get(f.key), defaults.get(f.key), keys)
+        out = _feature_out(f, state, defaults.get(f.key),
+                           _mcp_out(state, mcp_overrides.get(f.key), mcp_defaults.get(f.key)))
         if f.kind == cm_features.ACCESS:
             apps[f.app]["access"] = out
         else:
@@ -221,25 +229,30 @@ async def platforms_of(db: AsyncSession, user) -> list[dict]:
     « default » : réglage global ou règle automatique), natures que le réseau accepte avec la fonctionnalité qui les
     ouvre (la vidéo n'en a pas : toujours ouverte), et limite effective de chaque nature sur ses comptes (`scope` :
     règle personnelle « user », globale « global », aucune null ; `global_max_posts` : limite des seules règles
-    globales, celle qui s'applique sans règle personnelle)."""
+    globales, celle qui s'applique sans règle personnelle). Canal mcp : `mcp` pour le réseau, `mcp_kinds` par nature
+    (null pour la vidéo)."""
     await memberships.load(db, user)
     defaults = await cm_features.defaults(db)
     overrides = (await cm_features.overrides(db, [user.id])).get(user.id, {})
+    mcp_defaults = await cm_features.defaults(db, cm_features.MCP)
+    mcp_overrides = (await cm_features.overrides(db, [user.id], cm_features.MCP)).get(user.id, {})
     rules = await cm_quotas.rules_for(db, user.id)
     global_rules = [r for r in rules if r.user_id is None]
     out = []
     for name, key in cm_features.PLATFORM_FEATURES.items():
         state = cm_features.decide(cm_features.get(key), user, overrides.get(key), defaults.get(key))
         adapter = platforms.find(name)
-        kinds, quotas = [], []
+        kinds, quotas, mcp_kinds = [], [], {}
         for kind in _kinds(adapter) if adapter is not None else []:
             kind_key = cm_features.POST_KIND_FEATURES.get(kind)
             if kind_key is None:
                 kinds.append({"kind": kind, "feature_key": None, "effective": True, "user_override": None})
+                mcp_kinds[kind] = None
             else:
                 k = cm_features.decide(cm_features.get(kind_key), user, overrides.get(kind_key), defaults.get(kind_key))
                 kinds.append({"kind": kind, "feature_key": kind_key, "effective": k["on"],
                               "user_override": k["override"]})
+                mcp_kinds[kind] = _mcp_out(k, mcp_overrides.get(kind_key), mcp_defaults.get(kind_key))
             rule = cm_quotas.pick(rules, name, kind)
             global_rule = cm_quotas.pick(global_rules, name, kind)
             quotas.append({"kind": kind, "max_posts": None if rule is None else rule.max_posts,
@@ -250,16 +263,18 @@ async def platforms_of(db: AsyncSession, user) -> list[dict]:
                     "access": {"effective": state["on"], "source": "user" if state["source"] == "user" else "default",
                                "user_override": state["override"], "global_default": defaults.get(key),
                                "note": state["note"]},
-                    "kinds": kinds, "quotas": quotas})
+                    "kinds": kinds, "quotas": quotas,
+                    "mcp": _mcp_out(state, mcp_overrides.get(key), mcp_defaults.get(key)), "mcp_kinds": mcp_kinds})
     return out
 
 
 async def profile(db: AsyncSession, user) -> dict:
     """Ce que le profil ajoute à la ligne de la liste : apps, comptes connectés avec leurs quotas, règles
-    personnelles."""
+    personnelles, « MCP disponible » (`mcp`)."""
     order = {name: n for n, name in enumerate(platforms.NAMES)}
     accounts = await _account_items(db, await _connected(db, owner_id=user.id))
     accounts.sort(key=lambda i: (order.get(i["platform"], 99), (i["name"] or "").lower(), i["id"]))
     rules = [cm_quotas.rule_out(r) for r in await cm_quotas.all_rules(db) if r.user_id == user.id]
-    return {"apps": await apps_of(db, user), "accounts": accounts, "quota_rules": rules}
+    return {"apps": await apps_of(db, user), "accounts": accounts, "quota_rules": rules,
+            "mcp": await cm_features.mcp_access(db, user.id)}
 

@@ -36,6 +36,15 @@ re-vérification POST /api/auth/2fa/step-up puis réessaie).
   `PUT /api/cm/admin/users/{id}/features/{key} {enabled, note}` (exception de la personne ; null = retour au défaut ;
   clés de `features` et `brick.<clé>`) ; filtre et compte « override » : exceptions des clés de `features` et règles
   de quota personnelles. L'accès bêta reste `POST /api/cm/launch/admin/{id}/access`.
+- Canal mcp (MCP utilisateur, services/cm_features.py `decide_mcp`) : `?channel=mcp` sur
+  `PUT /api/cm/admin/features/{key}` (réglage global mcp ; rend la fonctionnalité vue du canal mcp : `default`,
+  `users_on`, `users_off` du canal mcp) et sur `PUT /api/cm/admin/users/{id}/features/{key}` (exception mcp ; rend la
+  ligne) ; sans `channel` ou `channel=app` : canal de l'app, seul à mettre en pause les publications touchées.
+  `GET /api/cm/admin/features` ajoute `mcp_default {<clé>: vrai|faux|null}` (briques comprises) ; chaque ligne de
+  `GET /api/cm/admin/users` ajoute `mcp_enabled` ; le profil ajoute `mcp {enabled, set_by_id, updated_at}` et, par
+  fonctionnalité de `apps`, `mcp {on, source (app|user|default), override, note, default}` ;
+  `GET /api/cm/admin/users/{id}/platforms` ajoute `mcp` (réseau) et `mcp_kinds {<nature>: mcp | null}`.
+  `PUT /api/cm/admin/users/{id}/mcp {enabled}` : interrupteur « MCP disponible » de la personne (rend le profil).
 - Personnes et quotas (services/cm_admin_users.py, règles de services/cm_quotas.py) :
   `GET /api/cm/admin/users[?sort=joined|seen|name&app=content|community|clip|chain]` : en plus, par ligne,
   `accounts {count, platforms}` (comptes connectés) et `overrides` (nombre d'exceptions) ;
@@ -537,6 +546,7 @@ async def _user_rows(db: AsyncSession, users: list) -> list[dict]:
         await memberships.load(db, u)
     states = await cm_features.states_for(db, users)
     extras = await cm_admin_users.row_extras(db, ids)
+    mcp_on = await cm_features.mcp_enabled_ids(db, ids)
     out = []
     for u in users:
         admin = memberships.is_admin(u, "cm")
@@ -548,14 +558,15 @@ async def _user_rows(db: AsyncSession, users: list) -> list[dict]:
                     "role": role, "status": memberships.status_of(u, "cm"),
                     "is_staff": cm_launch.is_staff(u), "cm_access": u.cm_access,
                     "access": await cm_launch.access_for(db, u), "waitlist": u.id in listed,
-                    "features": states.get(u.id, {}), **extras[u.id]})
+                    "features": states.get(u.id, {}), "mcp_enabled": u.id in mcp_on, **extras[u.id]})
     return out
 
 
 @router.get("/features")
 async def list_features(db: AsyncSession = Depends(get_db), user: User = Depends(require_cm_admin)):
     return {"features": await cm_features.feature_out(db),
-            "bricks": await cm_features.feature_out(db, dynamic_only=True)}
+            "bricks": await cm_features.feature_out(db, dynamic_only=True),
+            "mcp_default": await cm_features.mcp_default_map(db)}
 
 
 class FeatureDefaultIn(BaseModel):
@@ -563,12 +574,13 @@ class FeatureDefaultIn(BaseModel):
 
 
 @router.put("/features/{key}")
-async def set_feature_default(key: str, body: FeatureDefaultIn, db: AsyncSession = Depends(get_db),
-                              user: User = Depends(require_cm_admin)):
+async def set_feature_default(key: str, body: FeatureDefaultIn, channel: cm_features.Channel = cm_features.APP,
+                              db: AsyncSession = Depends(get_db), user: User = Depends(require_cm_admin)):
     _feature_or_404(key)
-    await cm_features.set_default(db, key, body.default, user.id)
-    await cm_platform_access.on_feature_changed(db, key)
-    return (await cm_features.feature_out(db, key))[0]
+    await cm_features.set_default(db, key, body.default, user.id, channel)
+    if channel == cm_features.APP:
+        await cm_platform_access.on_feature_changed(db, key)
+    return (await cm_features.feature_out(db, key, channel=channel))[0]
 
 
 @router.get("/users")
@@ -706,14 +718,28 @@ class UserFeatureIn(BaseModel):
 
 
 @router.put("/users/{user_id}/features/{key}")
-async def set_user_feature(user_id: int, key: str, body: UserFeatureIn, db: AsyncSession = Depends(get_db),
-                           user: User = Depends(require_cm_admin)):
+async def set_user_feature(user_id: int, key: str, body: UserFeatureIn, channel: cm_features.Channel = cm_features.APP,
+                           db: AsyncSession = Depends(get_db), user: User = Depends(require_cm_admin)):
     _feature_or_404(key)
     target = await db.get(User, user_id)
     if target is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Compte introuvable.")
     note = body.note if "note" in body.model_fields_set else cm_features._KEEP   # absente : note gardée
-    await cm_features.set_user(db, user_id, key, body.enabled, note, user.id)
-    await cm_platform_access.on_feature_changed(db, key, [user_id])
+    await cm_features.set_user(db, user_id, key, body.enabled, note, user.id, channel)
+    if channel == cm_features.APP:
+        await cm_platform_access.on_feature_changed(db, key, [user_id])
     await db.refresh(target)
     return (await _user_rows(db, [target]))[0]
+
+
+class McpAccessIn(BaseModel):
+    enabled: bool
+
+
+@router.put("/users/{user_id}/mcp")
+async def set_user_mcp(user_id: int, body: McpAccessIn, db: AsyncSession = Depends(get_db),
+                       user: User = Depends(require_cm_admin)):
+    target = await _target(db, user_id)
+    await cm_features.set_mcp_access(db, target.id, body.enabled, user.id)
+    await db.refresh(target)
+    return await _profile(db, target)

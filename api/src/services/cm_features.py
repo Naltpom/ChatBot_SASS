@@ -23,11 +23,20 @@ fonctionnalités par clé (briques de Chain : `brick.<clé>`, enregistrées par 
 REGISTRY : l'administration les liste à part ; elles ont un réglage global et des exceptions par personne.
 
 Le plan d'une personne est lu une fois par `cache` (`user_plan`), partagé avec `cm_plans.plan_of` et `limit_of`.
+
+Canal « mcp » (MCP utilisateur, `has(..., channel="mcp")`), réglé à part (`cm_feature_defaults_mcp`,
+`cm_user_features_mcp`) et jamais plus ouvert que l'app (`decide_mcp`) :
+1. fonctionnalité fermée dans l'app (canal app ci-dessus) : fermée (source « app ») ;
+2. exception mcp de la personne (source « user ») ;
+3. réglage global mcp (source « default ») ;
+4. sinon ouverte, comme dans l'app (source « app »).
+Le MCP d'une personne ne sert que si son interrupteur « MCP disponible » est allumé (`cm_mcp_access`, `mcp_enabled`) :
+éteint sans ligne.
 """
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Callable, Collection, Iterable, Mapping, Optional
+from typing import Callable, Collection, Iterable, Literal, Mapping, Optional
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -37,7 +46,7 @@ from src.models.cm import (
     PLATFORMS, POST_KIND_AUDIO, POST_KIND_CAROUSEL, POST_KIND_IMAGE, POST_KIND_LONG_TEXT, POST_KIND_POLL,
     POST_KIND_STORY, POST_KIND_TEXT, POST_KIND_THREAD,
 )
-from src.models.cm_admin import CmFeatureDefault, CmUserFeature
+from src.models.cm_admin import CmFeatureDefault, CmFeatureDefaultMcp, CmMcpAccess, CmUserFeature, CmUserFeatureMcp
 from src.models.cm_plans import CmPlan, CmUserPlan
 
 
@@ -52,6 +61,10 @@ def _staff(user) -> bool:
 
 
 APPS = ("content", "community", "clip", "chain")
+Channel = Literal["app", "mcp"]
+APP = "app"
+MCP = "mcp"
+_TABLES = {APP: (CmFeatureDefault, CmUserFeature), MCP: (CmFeatureDefaultMcp, CmUserFeatureMcp)}
 ACCESS = "access"
 FEATURE = "feature"
 
@@ -227,17 +240,26 @@ def get(key: str) -> Feature:
     return f
 
 
-async def defaults(db: AsyncSession) -> dict[str, bool]:
-    rows = (await db.execute(select(CmFeatureDefault.key, CmFeatureDefault.enabled))).all()
+def _tables(channel: Channel) -> tuple[type, type]:
+    if channel not in _TABLES:
+        raise ValueError(f"canal {channel!r} inconnu")
+    return _TABLES[channel]
+
+
+async def defaults(db: AsyncSession, channel: Channel = APP) -> dict[str, bool]:
+    model = _tables(channel)[0]
+    rows = (await db.execute(select(model.key, model.enabled))).all()
     return {k: bool(v) for k, v in rows if _kept(k)}
 
 
-async def overrides(db: AsyncSession, user_ids: Iterable[int]) -> dict[int, dict[str, CmUserFeature]]:
+async def overrides(db: AsyncSession, user_ids: Iterable[int],
+                    channel: Channel = APP) -> dict[int, dict[str, CmUserFeature | CmUserFeatureMcp]]:
+    model = _tables(channel)[1]
     ids = list({int(i) for i in user_ids if i is not None})
-    out: dict[int, dict[str, CmUserFeature]] = {i: {} for i in ids}
+    out: dict[int, dict] = {i: {} for i in ids}
     if not ids:
         return out
-    for r in (await db.execute(select(CmUserFeature).where(CmUserFeature.user_id.in_(ids)))).scalars():
+    for r in (await db.execute(select(model).where(model.user_id.in_(ids)))).scalars():
         if _kept(r.key):
             out.setdefault(r.user_id, {})[r.key] = r
     return out
@@ -274,8 +296,27 @@ def decide(f: Feature, user, override: Optional[CmUserFeature], default: Optiona
     return {"on": bool(user is not None and f.auto(user)), "source": "auto", "override": None, "note": None}
 
 
-async def has(db: AsyncSession, user, key: str, cache: Optional[dict] = None) -> bool:
-    """La personne a-t-elle la fonctionnalité ? `cache` (facultatif) : dict partagé le temps d'une requête."""
+def decide_mcp(app_state: Mapping, override: Optional[CmUserFeatureMcp], default: Optional[bool]) -> dict:
+    """État canal mcp : {on, source, override, note}, d'après l'état app (`decide`). L'exception mcp reste visible
+    (`override`, `note`) même quand l'app ferme la fonctionnalité."""
+    ov = None if override is None else bool(override.enabled)
+    note = None if override is None else override.note
+    if not app_state["on"]:
+        return {"on": False, "source": "app", "override": ov, "note": note}
+    if ov is not None:
+        return {"on": ov, "source": "user", "override": ov, "note": note}
+    if default is not None:
+        return {"on": bool(default), "source": "default", "override": None, "note": None}
+    return {"on": True, "source": "app", "override": None, "note": None}
+
+
+async def has(db: AsyncSession, user, key: str, cache: Optional[dict] = None, channel: Channel = APP) -> bool:
+    """La personne a-t-elle la fonctionnalité ? `cache` (facultatif) : dict partagé le temps d'une requête ;
+    `channel` : « app » (site et app mobile) ou « mcp » (MCP utilisateur, jamais plus ouvert que l'app)."""
+    if channel == MCP:
+        return await _has_mcp(db, user, key, cache)
+    if channel != APP:
+        raise ValueError(f"canal {channel!r} inconnu")
     f = get(key)
     if user is None:                     # personne inconnue : seul le réglage global « pour tous » compte
         row = await db.get(CmFeatureDefault, key)
@@ -298,6 +339,24 @@ async def has(db: AsyncSession, user, key: str, cache: Optional[dict] = None) ->
             found = await user_plan(db, uid, cache)
             plan = None if found is None else found.features
     ok = decide(f, user, ov, d, plan)["on"]
+    if cache is not None:
+        cache[ck] = ok
+    return ok
+
+
+async def _has_mcp(db: AsyncSession, user, key: str, cache: Optional[dict]) -> bool:
+    if not await has(db, user, key, cache):
+        return False
+    uid = getattr(user, "id", None)
+    ck = (MCP, uid, key)
+    if cache is not None and ck in cache:
+        return cache[ck]
+    ov = None if uid is None else await db.get(CmUserFeatureMcp, (uid, key))
+    d = None
+    if ov is None:
+        row = await db.get(CmFeatureDefaultMcp, key)
+        d = None if row is None else bool(row.enabled)
+    ok = decide_mcp({"on": True}, ov, d)["on"]
     if cache is not None:
         cache[ck] = ok
     return ok
@@ -327,23 +386,34 @@ def _out(f: Feature, default: Optional[bool], counts: dict) -> dict:
     return out
 
 
-async def feature_out(db: AsyncSession, key: Optional[str] = None, *, dynamic_only: bool = False) -> list[dict]:
-    """Une fonctionnalité (`key`), sinon celles de REGISTRY, ou les dynamiques seules (`dynamic_only`)."""
-    d = await defaults(db)
+async def feature_out(db: AsyncSession, key: Optional[str] = None, *, dynamic_only: bool = False,
+                      channel: Channel = APP) -> list[dict]:
+    """Une fonctionnalité (`key`), sinon celles de REGISTRY, ou les dynamiques seules (`dynamic_only`) : réglage
+    global (`default`) et nombre d'exceptions (`users_on`, `users_off`) du canal `channel`."""
+    model = _tables(channel)[1]
+    d = await defaults(db, channel)
     counts = dict(((k, bool(e)), int(n)) for k, e, n in (await db.execute(
-        select(CmUserFeature.key, CmUserFeature.enabled, func.count()).group_by(CmUserFeature.key, CmUserFeature.enabled))).all())
+        select(model.key, model.enabled, func.count()).group_by(model.key, model.enabled))).all())
     feats = [get(key)] if key is not None else dynamic() if dynamic_only else REGISTRY
     return [_out(f, d.get(f.key), counts) for f in feats]
 
 
-async def set_default(db: AsyncSession, key: str, enabled: Optional[bool], by_id: Optional[int]) -> None:
+async def mcp_default_map(db: AsyncSession) -> dict[str, Optional[bool]]:
+    """Réglage global mcp de chaque fonctionnalité, briques comprises (null : suit l'app)."""
+    d = await defaults(db, MCP)
+    return {f.key: d.get(f.key) for f in (*REGISTRY, *dynamic())}
+
+
+async def set_default(db: AsyncSession, key: str, enabled: Optional[bool], by_id: Optional[int],
+                      channel: Channel = APP) -> None:
     get(key)
-    row = await db.get(CmFeatureDefault, key)
+    model = _tables(channel)[0]
+    row = await db.get(model, key)
     if enabled is None:
         if row is not None:
             await db.delete(row)
     elif row is None:
-        db.add(CmFeatureDefault(key=key, enabled=enabled, set_by_id=by_id, updated_at=utcnow()))
+        db.add(model(key=key, enabled=enabled, set_by_id=by_id, updated_at=utcnow()))
     else:
         row.enabled, row.set_by_id, row.updated_at = enabled, by_id, utcnow()
     await db.commit()
@@ -353,13 +423,14 @@ _KEEP = object()
 
 
 async def set_user(db: AsyncSession, user_id: int, key: str, enabled: Optional[bool], note=_KEEP,
-                   by_id: Optional[int] = None) -> None:
+                   by_id: Optional[int] = None, channel: Channel = APP) -> None:
     """Exception d'une personne, pour une clé de REGISTRY ou une clé `brick.*` connue ; `note` absente (_KEEP) : la
     note existante est gardée."""
     get(key)
     if not _kept(key):
         raise UnknownFeature(key)
-    row = await db.get(CmUserFeature, (user_id, key))
+    model = _tables(channel)[1]
+    row = await db.get(model, (user_id, key))
     if note is _KEEP:
         note = row.note if row is not None else None
     note = (note or "").strip()[:300] or None
@@ -367,7 +438,41 @@ async def set_user(db: AsyncSession, user_id: int, key: str, enabled: Optional[b
         if row is not None:
             await db.delete(row)
     elif row is None:
-        db.add(CmUserFeature(user_id=user_id, key=key, enabled=enabled, note=note, set_by_id=by_id, updated_at=utcnow()))
+        db.add(model(user_id=user_id, key=key, enabled=enabled, note=note, set_by_id=by_id, updated_at=utcnow()))
     else:
         row.enabled, row.note, row.set_by_id, row.updated_at = enabled, note, by_id, utcnow()
+    await db.commit()
+
+
+async def mcp_enabled(db: AsyncSession, user) -> bool:
+    """« MCP disponible » allumé pour cette personne."""
+    uid = getattr(user, "id", None)
+    row = None if uid is None else await db.get(CmMcpAccess, uid)
+    return bool(row is not None and row.enabled)
+
+
+async def mcp_enabled_ids(db: AsyncSession, user_ids: Iterable[int]) -> set[int]:
+    """Parmi ces personnes, celles dont « MCP disponible » est allumé."""
+    ids = list({int(i) for i in user_ids if i is not None})
+    if not ids:
+        return set()
+    return set((await db.execute(select(CmMcpAccess.user_id).where(
+        CmMcpAccess.user_id.in_(ids), CmMcpAccess.enabled.is_(True)))).scalars())
+
+
+async def mcp_access(db: AsyncSession, user_id: int) -> dict:
+    """{enabled, set_by_id, updated_at} de « MCP disponible » (jamais réglé : éteint, sans auteur ni date)."""
+    row = await db.get(CmMcpAccess, user_id)
+    if row is None:
+        return {"enabled": False, "set_by_id": None, "updated_at": None}
+    return {"enabled": bool(row.enabled), "set_by_id": row.set_by_id,
+            "updated_at": row.updated_at.isoformat() + "Z" if row.updated_at else None}
+
+
+async def set_mcp_access(db: AsyncSession, user_id: int, enabled: bool, by_id: Optional[int]) -> None:
+    row = await db.get(CmMcpAccess, user_id)
+    if row is None:
+        db.add(CmMcpAccess(user_id=user_id, enabled=enabled, set_by_id=by_id, updated_at=utcnow()))
+    else:
+        row.enabled, row.set_by_id, row.updated_at = enabled, by_id, utcnow()
     await db.commit()
