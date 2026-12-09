@@ -1,6 +1,7 @@
 // Pastilles d'une ligne de la liste d'attente (/admin/utilisateurs/attente) : méthode d'inscription, adresse e-mail
-// confirmée ou non, risque du relevé anti-fraude. Libellés en français, traduits à l'affichage.
-import type { BetaAdmin, BetaRisk } from '../api'
+// confirmée ou non, risque du relevé anti-fraude ; filtres et leurs nombres, étape, réseaux, lignes dépliées.
+// Libellés en français, traduits à l'affichage.
+import type { BetaAdmin, BetaNet, BetaRisk, BetaRow } from '../api'
 
 /** `method` : méthode connue ; `neutral` : valeur que le site ne connaît pas. */
 export type MethodTone = 'method' | 'neutral'
@@ -105,6 +106,35 @@ export function withoutRow(data: BetaAdmin, userId: number): BetaAdmin {
   if (!gone) return data
   const suspect = data.stats.suspect != null && gone.risk?.suspect ? { suspect: Math.max(0, data.stats.suspect - 1) } : {}
   return { ...data, rows: data.rows.filter(r => r.user_id !== userId), stats: { ...data.stats, ...suspect } }
+}
+
+/** Filtre de la liste (`only` de GET /api/cm/launch/admin) ; '' : tout le monde. */
+export type WaitlistFilter = '' | 'waiting' | 'android' | 'beta' | 'suspect'
+
+/** Nombre affiché à côté de chaque filtre, ou null quand il ne correspondrait pas à la liste : la liste montre aussi
+ *  les adresses non confirmées, que l'API compte à part (`unconfirmed`) ; « Android » et « Bêta » ne comptent que les
+ *  confirmées. « Suspects » les compte toutes, comme son filtre. */
+export function filterCounts(stats: Pick<BetaAdmin['stats'], 'total' | 'unconfirmed' | 'suspect'>): Record<WaitlistFilter, number | null> {
+  return { '': stats.total + (stats.unconfirmed ?? 0), waiting: null, android: null, beta: null, suspect: stats.suspect ?? null }
+}
+
+/** Dernière étape franchie du questionnaire, bornée à 0..last ; une demande finalisée sans `step` compte comme finie. */
+export function rowStep(r: Pick<BetaRow, 'step' | 'filled_at'>, last: number): number {
+  return Math.min(last, Math.max(0, r.step ?? (r.filled_at ? last : 0)))
+}
+
+/** Réseaux indiqués : liste `networks`, sinon les champs fixes instagram, tiktok, youtube des réponses qui n'ont qu'eux. */
+export function rowNetworks(r: Pick<BetaRow, 'networks' | 'instagram' | 'tiktok' | 'youtube'>): BetaNet[] {
+  if (r.networks?.length) return r.networks
+  return (['instagram', 'tiktok', 'youtube'] as const).filter(p => r[p]).map(p => ({ p, h: r[p] as string }))
+}
+
+/** Lignes dépliées : l'identifiant ajouté s'il n'y était pas, retiré sinon. */
+export function toggleId(open: ReadonlySet<number>, id: number): Set<number> {
+  const next = new Set(open)
+  if (next.has(id)) next.delete(id)
+  else next.add(id)
+  return next
 }
 
 export type RemoveRefusal = 'not_removable' | 'already_removed'

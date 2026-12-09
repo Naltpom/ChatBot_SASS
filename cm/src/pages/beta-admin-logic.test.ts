@@ -2,8 +2,8 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import type { BetaAdmin, BetaRisk, BetaRow } from '../api.ts'
 import {
-  authMethodBadge, captchaLabel, confirmationBadge, deviceLabel, originLabel, placeLabel, removeRefusal, riskBadge,
-  riskReasons, withRisk, withoutRow,
+  authMethodBadge, captchaLabel, confirmationBadge, deviceLabel, filterCounts, originLabel, placeLabel, removeRefusal,
+  riskBadge, riskReasons, rowNetworks, rowStep, toggleId, withRisk, withoutRow,
 } from './beta-admin-logic.ts'
 
 test('méthode d’inscription : Google, Apple, E-mail', () => {
@@ -110,4 +110,34 @@ test('« Retirer » refusé : 409 not_removable et already_removed reconnus, le 
   assert.equal(removeRefusal({ status: 400, data: { code: 'already_removed' } }), null)
   assert.equal(removeRefusal({ status: 404 }), null)
   assert.equal(removeRefusal(null), null)
+})
+
+test('nombres des filtres : tous = confirmés + non confirmés, suspects ; Android, Bêta, En attente sans nombre', () => {
+  assert.deepEqual(filterCounts({ total: 23, unconfirmed: 2, suspect: 3 }), { '': 25, waiting: null, android: null, beta: null, suspect: 3 })
+  assert.equal(filterCounts({ total: 23 })[''], 23)
+  assert.equal(filterCounts({ total: 0 }).suspect, null)
+  assert.equal(filterCounts({ total: 0, suspect: 0 }).suspect, 0)
+})
+
+test('étape du questionnaire : bornée, finalisée sans étape comptée comme finie', () => {
+  assert.equal(rowStep({ step: 3, filled_at: null }, 7), 3)
+  assert.equal(rowStep({ step: 12, filled_at: null }, 7), 7)
+  assert.equal(rowStep({ step: -1, filled_at: null }, 7), 0)
+  assert.equal(rowStep({ step: undefined as unknown as number, filled_at: '2026-12-01T10:00:00Z' }, 7), 7)
+  assert.equal(rowStep({ step: undefined as unknown as number, filled_at: null }, 7), 0)
+})
+
+test('réseaux : liste du questionnaire, sinon champs fixes remplis', () => {
+  const nets = [{ p: 'threads' as const, h: 'marie' }]
+  assert.deepEqual(rowNetworks({ networks: nets, instagram: 'x', tiktok: null, youtube: null }), nets)
+  assert.deepEqual(rowNetworks({ networks: [], instagram: 'ig', tiktok: null, youtube: '@yt' }),
+    [{ p: 'instagram', h: 'ig' }, { p: 'youtube', h: '@yt' }])
+  assert.deepEqual(rowNetworks({ networks: [], instagram: null, tiktok: null, youtube: null }), [])
+})
+
+test('lignes dépliées : ajout, retrait, ensemble d’origine intact', () => {
+  const open = new Set([1])
+  assert.deepEqual([...toggleId(open, 2)].sort(), [1, 2])
+  assert.deepEqual([...toggleId(open, 1)], [])
+  assert.deepEqual([...open], [1])
 })

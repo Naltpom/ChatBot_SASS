@@ -1,28 +1,33 @@
-// Bêta et lancement (réservé au superadmin, onglet « Liste d'attente » de /admin/utilisateurs ; `embedded` : sans son en-tête) : la liste d'attente, l'accès bêta donné un par un
-// (e-mail de bienvenue, lien du test Android), la liste des adresses à coller dans la Play Console, et
-// l'e-mail d'ouverture. Les interrupteurs eux-mêmes sont dans le .env de l'API (CM_APP_AVAILABLE…) : la page
-// les dit en clair, les noms des variables restent sous « Pour le développeur ».
-// Relevé anti-fraude de chaque inscrit : pastille de risque, détail dépliable, « Marquer suspect » et « Retirer »
-// (compte et place supprimés sans e-mail). Pays et ville viennent de DB-IP Lite (CC BY 4.0) : attribution sous la liste.
-import { useEffect, useState } from 'react'
+// Liste d'attente (réservée au superadmin, onglet « Liste d'attente » de /admin/utilisateurs ; `embedded` : sans son
+// en-tête), en deux vues gardées dans l'adresse (`?vue=stats`). « Inscrits » : exports, filtres, recherche, puis la
+// liste en pleine largeur : cartes compactes sur téléphone, tableau dès que la zone est assez large, chaque personne
+// dépliable pour son détail (message, pseudos, apps, relevé anti-fraude, « Marquer suspect », « Retirer » : compte et
+// place supprimés sans e-mail). « Statistiques » : chiffres, lancement (ouverture, maintenance, e-mail d'ouverture,
+// lien du test Android), étapes et temps du questionnaire, prix, parcours d'inscription. Les interrupteurs eux-mêmes
+// sont dans le .env de l'API (CM_APP_AVAILABLE…) : la page les dit en clair, les noms des variables restent sous
+// « Réglages serveur ». Pays et ville viennent de DB-IP Lite (CC BY 4.0) : attribution sous la liste.
+import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import {
-  ApiError, getBetaAdmin, notifyOpening, removeBetaUser, setBetaAccess, setBetaSuspect, type BetaAdmin as Data, type BetaRisk,
-  type BetaRow,
+  ApiError, PLATFORM_LABEL, getBetaAdmin, notifyOpening, removeBetaUser, setBetaAccess, setBetaSuspect, type BetaAdmin as Data,
+  type BetaNet, type BetaRisk, type BetaRow,
 } from '../api'
 import { PlatformLogo } from '../components/PlatformLogo'
 import { waitlistFirstName } from '../waitlist-logic'
 import JourneyFunnel from './JourneyFunnel'
 import {
-  authMethodBadge, captchaLabel, confirmationBadge, deviceLabel, originLabel, placeLabel, riskBadge, riskMethodLabel,
-  removeRefusal, riskReasons, withoutRow, withRisk, type Shown,
+  authMethodBadge, captchaLabel, confirmationBadge, deviceLabel, filterCounts, originLabel, placeLabel, riskBadge,
+  riskMethodLabel, removeRefusal, riskReasons, rowNetworks, rowStep, toggleId, withoutRow, withRisk, type Shown,
+  type WaitlistFilter,
 } from './beta-admin-logic'
-import { Empty, Msg, Seg, Skeleton } from '../components/ui'
+import { Empty, Icon, Msg, Seg, Skeleton } from '../components/ui'
 import { confirmDialog } from '../components/confirm'
 import { useSession } from '../session'
 import { getLang, t } from '../i18n'
 import '../launch.css'
 
-type Only = '' | 'waiting' | 'android' | 'beta' | 'suspect'
+type View = 'list' | 'stats'
+const FILTERS: [WaitlistFilter, string][] = [['', 'Tous'], ['waiting', 'En attente'], ['android', 'Android'], ['beta', 'Bêta'], ['suspect', 'Suspects']]
 const ACCOUNTS: Record<string, string> = { '1': '1 compte', '2-5': '2 à 5 comptes', '6-20': '6 à 20 comptes', '20+': 'Plus de 20 comptes' }
 const PRICE: Record<string, string> = { gratuit: 'Gratuit seulement', '0-5': 'Moins de 5 €', '5-10': '5 à 10 €', '10-20': '10 à 20 €', '20-50': '20 à 50 €', '50+': 'Plus de 50 €', nsp: 'Prix : ne sait pas' }
 const ROLE: Record<string, string> = { cm: 'Community manager', createur: 'Créateur ou créatrice', agence: 'Agence', marque: 'Marque', autre: 'Autre' }
@@ -41,28 +46,42 @@ const netUrl = (p: string, h: string) => p === 'instagram' ? `https://www.instag
   : p === 'threads' ? `https://www.threads.com/@${h}`
   : h.startsWith('http') ? h : /^(www\.|m\.|web\.|facebook\.|youtube\.)/.test(h) ? `https://${h}`
   : p === 'facebook' ? `https://www.facebook.com/${h}` : `https://www.youtube.com/${h}`
+// Noms courts des réseaux sur la carte du téléphone.
+const NET_SHORT: Record<string, string> = { instagram: 'IG', tiktok: 'TikTok', youtube: 'YT', threads: 'Threads', facebook: 'FB' }
+const netHandle = (n: BetaNet) => n.p === 'youtube' || n.p === 'facebook' ? n.h : `@${n.h}`
 
-const METHOD_CLASS = { method: 'chip chip-sm strong', neutral: 'chip chip-sm muted' } as const
-const CONFIRM_CLASS = { ok: 'chip chip-sm status-ok', warn: 'chip chip-sm status-warn' } as const
 const RISK_CLASS = { low: 'chip chip-sm muted', neutral: 'chip chip-sm muted', watch: 'chip chip-sm status-warn', suspect: 'chip chip-sm status-danger' } as const
 
-function RowBadges({ r }: { r: BetaRow }) {
-  const method = authMethodBadge(r.auth_source)
-  const confirmed = confirmationBadge(r.email_confirmed)
-  const risk = riskBadge(r.risk)
-  return (
-    <span className="row" style={{ gap: 6 }}>
-      {method && <span className={METHOD_CLASS[method.tone]} title={t('Méthode d’inscription')}>{t(method.label)}</span>}
-      {confirmed && <span className={CONFIRM_CLASS[confirmed.tone]} title={t('Adresse e-mail')}>{t(confirmed.label)}</span>}
-      {risk && r.risk
-        ? <span className={RISK_CLASS[risk.tone]} title={t('Score {n}', { n: r.risk.score })}>{t(risk.label)}</span>
-        : <span className="chip chip-sm muted">{t('Pas de relevé')}</span>}
-      {r.risk?.suspect_source === 'admin' && <span className="tiny muted">{t('marqué par l’admin')}</span>}
-    </span>
-  )
+const granted = (r: BetaRow) => r.cm_access === 'beta' || r.cm_access === 'actif'
+const show = (v: Shown | null) => v ? (v.known ? t(v.label) : v.label) : '—'
+const dateText = (iso: string | null, o: Intl.DateTimeFormatOptions) => {
+  if (!iso) return ''
+  try { return new Intl.DateTimeFormat(getLang() === 'en' ? 'en-GB' : 'fr-FR', o).format(new Date(iso)) } catch { return '' }
+}
+const day = (iso: string | null) => dateText(iso, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
+const dayShort = (iso: string | null) => dateText(iso, { day: 'numeric', month: 'short' })
+const priceText = (p: string | null) => p ? `${t(PRICE[p] || p)}${p !== 'gratuit' && p !== 'nsp' ? ` ${t('/ mois')}` : ''}` : ''
+
+/** Barre de progression ; `pct` de 0 à 100, passé en variable CSS (la largeur est dans admin.css). */
+function Bar({ pct, done = false }: { pct: number; done?: boolean }) {
+  return <span className={`adm-wl-bar${done ? ' done' : ''}`} style={{ '--pct': `${pct}%` } as CSSProperties} aria-hidden="true"><span /></span>
 }
 
-const show = (v: Shown | null) => v ? (v.known ? t(v.label) : v.label) : '—'
+/** Ligne d'une liste à barres : libellé, barre, valeur. */
+function BarRow({ label, pct, done, children }: { label: ReactNode; pct: number; done?: boolean; children: ReactNode }) {
+  return <li className="adm-wl-barrow"><span className="adm-wl-barlabel">{label}</span><Bar pct={pct} done={done} /><span className="adm-wl-barval">{children}</span></li>
+}
+
+/** Ligne d'état de la carte « Lancement » : pastille, libellé, valeur, précision. */
+function Fact({ label, value, sub, dot }: { label: string; value: ReactNode; sub?: ReactNode; dot?: 'ok' | 'warn' | 'danger' | 'muted' }) {
+  return (
+    <div className="adm-wl-fact">
+      <dt>{dot && <i className={`adm-dot adm-wl-dot-${dot}`} aria-hidden="true" />}{label}</dt>
+      <dd className="adm-wl-fact-value">{value}</dd>
+      {sub && <dd className="adm-wl-fact-sub">{sub}</dd>}
+    </div>
+  )
+}
 
 /** Détail du relevé anti-fraude, déplié à la demande. */
 function RiskDetail({ risk }: { risk: BetaRisk }) {
@@ -82,34 +101,242 @@ function RiskDetail({ risk }: { risk: BetaRisk }) {
     [t('Comptes du même sous-réseau en 24 h'), String(risk.same_subnet_24h)],
   ]
   return (
-    <details className="small">
+    <details className="small adm-wl-risk">
       <summary>{t('Relevé à l’inscription · score {n}', { n: risk.score })}</summary>
-      <dl className="col" style={{ gap: 4, margin: '8px 0 0' }}>
-        {facts.map(([k, v]) => <div key={k} className="row" style={{ gap: 6 }}><dt className="muted">{k}</dt><dd style={{ margin: 0 }}>{v}</dd></div>)}
+      <dl>
+        {facts.map(([k, v]) => <div key={k}><dt className="muted">{k}</dt><dd>{v}</dd></div>)}
       </dl>
       {reasons.length > 0
-        ? <ul style={{ margin: '8px 0 0', paddingInlineStart: 18 }}>
-            {reasons.map((x, i) => <li key={i}>{x.known ? t(x.label) : x.label} <span className="muted">(+{x.points})</span></li>)}
-          </ul>
-        : <p className="muted" style={{ margin: '8px 0 0' }}>{t('Aucune raison de se méfier.')}</p>}
+        ? <ul>{reasons.map((x, i) => <li key={i}>{x.known ? t(x.label) : x.label} <span className="muted">(+{x.points})</span></li>)}</ul>
+        : <p className="muted">{t('Aucune raison de se méfier.')}</p>}
     </details>
   )
 }
 
-const day = (iso: string | null) => {
-  if (!iso) return ''
-  try { return new Intl.DateTimeFormat(getLang() === 'en' ? 'en-GB' : 'fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(iso)) } catch { return '' }
+interface RowActions {
+  busy: number | 'notify' | null
+  rowErr: { id: number; text: string } | null
+  grant: (r: BetaRow, access: 'beta' | null) => void
+  markSuspect: (r: BetaRow, suspect: boolean) => void
+  remove: (r: BetaRow) => void
+}
+
+function RiskPill({ r }: { r: BetaRow }) {
+  const risk = riskBadge(r.risk)
+  return risk && r.risk
+    ? <span className={RISK_CLASS[risk.tone]} title={t('Score {n}', { n: r.risk.score })}>{t(risk.label)}</span>
+    : <span className="chip chip-sm muted">{t('Pas de relevé')}</span>
+}
+
+function MessageHint() {
+  return <span className="adm-wl-hint" title={t('A laissé un message')}><Icon name="comment" size={14} /><span className="sr-only">{t('A laissé un message')}</span></span>
+}
+
+/** Initiale, prénom, e-mail ; avec `meta`, méthode d'inscription et adresse non confirmée après l'e-mail. */
+function Who({ r, meta = true }: { r: BetaRow; meta?: boolean }) {
+  const name = waitlistFirstName(r, null)
+  const method = authMethodBadge(r.auth_source)
+  const confirmed = confirmationBadge(r.email_confirmed)
+  return (
+    <span className="adm-wl-who">
+      <span className="adm-wl-avatar" aria-hidden="true">{(name || r.email).slice(0, 1).toUpperCase()}</span>
+      <span className="adm-wl-who-text">
+        <span className="adm-wl-who-line">
+          <strong className="ellipsis">{name || <span className="muted">{t('Sans prénom')}</span>}</strong>
+          {r.message && <MessageHint />}
+        </span>
+        <span className="adm-wl-who-line tiny muted">
+          <span className="ellipsis">{r.email}</span>
+          {meta && method && <span title={t('Méthode d’inscription')}>· {t(method.label)}</span>}
+          {meta && confirmed?.tone === 'warn' && <span className="adm-wl-unconfirmed">· {t(confirmed.label)}</span>}
+        </span>
+      </span>
+    </span>
+  )
+}
+
+function AccessButton({ r, act }: { r: BetaRow; act: RowActions }) {
+  return granted(r)
+    ? <button type="button" className="btn btn-sm adm-wl-access" disabled={act.busy === r.user_id || r.cm_access === 'actif'} onClick={() => act.grant(r, null)}>
+        {r.cm_access === 'actif' ? t('Accès complet') : t('Retirer l’accès')}
+      </button>
+    : <button type="button" className="btn btn-sm btn-primary adm-wl-access" disabled={act.busy === r.user_id} onClick={() => act.grant(r, 'beta')}>{t('Donner l’accès bêta')}</button>
+}
+
+function ToggleButton({ r, open, controls, onToggle }: { r: BetaRow; open: boolean; controls: string; onToggle: () => void }) {
+  return (
+    <button type="button" className="btn btn-sm icon-btn adm-wl-toggle" aria-expanded={open} aria-controls={controls} onClick={onToggle}
+            aria-label={t('Détail de {nom}', { nom: waitlistFirstName(r, null) || r.email })}>
+      <Icon name="down" size={16} />
+    </button>
+  )
+}
+
+/** Logos des réseaux, chacun lié au profil, pseudo en nom accessible. */
+function NetLinks({ r }: { r: BetaRow }) {
+  return (
+    <span className="adm-wl-nets">
+      {rowNetworks(r).map((n, i) => {
+        const label = `${PLATFORM_LABEL[n.p] ?? n.p} ${netHandle(n)}`
+        return <a key={`${n.p}-${i}`} href={netUrl(n.p, n.h)} target="_blank" rel="noopener" aria-label={label} title={label}><PlatformLogo platform={n.p} size={16} /></a>
+      })}
+    </span>
+  )
+}
+
+function StepCell({ r }: { r: BetaRow }) {
+  const step = rowStep(r, LAST)
+  return (
+    <span className="adm-wl-step" title={t('Étape {i} sur {n} : {label}', { i: step, n: LAST, label: t(STEPS[step]) })}>
+      <Bar pct={stepPct(step)} done={step === LAST} /><b>{stepPct(step)} %</b>
+    </span>
+  )
+}
+
+function AppsCell({ r }: { r: BetaRow }) {
+  if (!r.android && !r.ios) return <span className="muted">—</span>
+  return (
+    <span className="adm-wl-apps">
+      {r.android && <span className="adm-tag adm-wl-android">{t('Android')}</span>}
+      {r.ios && <span className="adm-tag adm-wl-ios">{t('iPhone')}</span>}
+    </span>
+  )
+}
+
+/** Détail d'une personne : message, profil, avancement, pseudos, apps, relevé anti-fraude et actions ; `access` : bouton
+ *  d'accès en tête des actions (téléphone, où la carte ne l'a pas). */
+function Detail({ r, act, access = false }: { r: BetaRow; act: RowActions; access?: boolean }) {
+  const step = rowStep(r, LAST)
+  const nets = rowNetworks(r)
+  const ok = granted(r)
+  const profile = [r.role && t(ROLE[r.role] || r.role), r.accounts && t(ACCOUNTS[r.accounts] || r.accounts), priceText(r.price),
+    t('inscrit le {d}', { d: day(r.created_at) })].filter(Boolean).join(' · ')
+  return (
+    <div className="adm-wl-detail">
+      {r.message && <p className="small adm-wl-msg">« {r.message} »</p>}
+      <p className="small muted">{profile}</p>
+      <p className="small"><b>{stepPct(step)} %</b> <span className="muted">· {step}/{LAST} · {t(STEPS[step])}
+        {r.active_ms != null && <> · {t('Bouclé en {t}', { t: secs(r.active_ms) })}</>}</span></p>
+      {(nets.length > 0 || r.android || r.ios || ok || r.notify) && (
+        <div className="lw-handles small adm-wl-handles">
+          {nets.map((n, i) => (
+            <a key={`${n.p}-${i}`} href={netUrl(n.p, n.h)} target="_blank" rel="noopener"><span><PlatformLogo platform={n.p} size={16} />{netHandle(n)}</span></a>
+          ))}
+          {r.android && <span className="chip chip-sm adm-wl-android">{t('Android')}{r.play_email ? ` · ${r.play_email}` : ''}</span>}
+          {r.ios && <span className="chip chip-sm adm-wl-ios">{t('iPhone')}</span>}
+          {ok && <span className="chip chip-sm">{r.cm_access === 'beta' ? t('Bêta') : t('Actif')}</span>}
+          {r.notify && <span className="chip chip-sm">{t('À prévenir')}{r.notified_at ? ' ✓' : ''}</span>}
+        </div>
+      )}
+      {r.risk?.suspect_source === 'admin' && <p className="tiny muted">{t('marqué par l’admin')}</p>}
+      {r.risk && <RiskDetail risk={r.risk} />}
+      {(access || r.risk || !ok) && <div className="adm-wl-detail-actions">
+        {access && <AccessButton r={r} act={act} />}
+        {r.risk && (
+          <button type="button" className="btn btn-sm" disabled={act.busy === r.user_id} onClick={() => act.markSuspect(r, !r.risk?.suspect)}>
+            {r.risk.suspect ? t('Pas suspect') : t('Marquer suspect')}
+          </button>
+        )}
+        {!ok && <button type="button" className="btn btn-sm btn-danger" disabled={act.busy === r.user_id} onClick={() => act.remove(r)}>{t('Retirer')}</button>}
+      </div>}
+      {act.rowErr?.id === r.user_id && <Msg kind="err">{act.rowErr.text}</Msg>}
+    </div>
+  )
+}
+
+/** Carte d'une personne (téléphone) : identité, risque et bouton de dépliage ; dessous, avancement, méthode ou adresse
+ *  non confirmée, rôle et réseaux. Le bouton d'accès est dans le détail. */
+function PersonCard({ r, open, onToggle, act }: { r: BetaRow; open: boolean; onToggle: () => void; act: RowActions }) {
+  const id = `wl-c-${r.user_id}`
+  const method = authMethodBadge(r.auth_source)
+  const confirmed = confirmationBadge(r.email_confirmed)
+  const nets = rowNetworks(r).map(n => NET_SHORT[n.p] ?? n.p).join(' · ')
+  return (
+    <li className="adm-wl-card">
+      <div className="adm-wl-card-top">
+        <Who r={r} meta={false} />
+        <RiskPill r={r} />
+        <ToggleButton r={r} open={open} controls={id} onToggle={onToggle} />
+      </div>
+      <div className="adm-wl-card-meta tiny">
+        <StepCell r={r} />
+        {confirmed?.tone === 'warn'
+          ? <span className="adm-wl-unconfirmed">{t(confirmed.label)}</span>
+          : method && <span className="muted" title={t('Méthode d’inscription')}>{t(method.label)}</span>}
+        {r.role && <span className="muted">{t(ROLE[r.role] || r.role)}</span>}
+        {nets && <span className="muted">{nets}</span>}
+      </div>
+      <div id={id} hidden={!open}><Detail r={r} act={act} access /></div>
+    </li>
+  )
+}
+
+/** Tableau (zone assez large) : une ligne par personne, son détail dans une ligne pleine largeur dessous. Les colonnes
+ *  secondaires n'apparaissent qu'avec la place (admin.css). */
+function PeopleTable({ rows, open, onToggle, act }: { rows: BetaRow[]; open: ReadonlySet<number>; onToggle: (id: number) => void; act: RowActions }) {
+  return (
+    <div className="adm-wl-table">
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">{t('Personne')}</th>
+            <th scope="col" className="adm-wl-c-profile">{t('Profil')}</th>
+            <th scope="col" className="adm-wl-c-nets">{t('Réseaux')}</th>
+            <th scope="col" className="adm-wl-c-apps">{t('Apps')}</th>
+            <th scope="col">{t('Questionnaire')}</th>
+            <th scope="col">{t('Risque')}</th>
+            <th scope="col" className="adm-wl-c-date">{t('Inscrit le')}</th>
+            <th scope="col"><span className="sr-only">{t('Accès')}</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map(r => {
+            const id = `wl-t-${r.user_id}`
+            const isOpen = open.has(r.user_id)
+            const role = r.role ? t(ROLE[r.role] || r.role) : '—'
+            const more = [r.accounts && t(ACCOUNTS[r.accounts] || r.accounts), priceText(r.price)].filter(Boolean).join(' · ')
+            return [
+              <tr key={r.user_id} className={isOpen ? 'open' : undefined}>
+                <td><Who r={r} /></td>
+                <td className="adm-wl-c-profile">
+                  <span className="adm-wl-profile" title={more ? `${role} · ${more}` : role}><span className="tiny">{role}</span><span className="tiny muted">{more}</span></span>
+                </td>
+                <td className="adm-wl-c-nets"><NetLinks r={r} /></td>
+                <td className="adm-wl-c-apps"><AppsCell r={r} /></td>
+                <td><StepCell r={r} /></td>
+                <td><RiskPill r={r} /></td>
+                <td className="adm-wl-c-date tiny muted" title={day(r.created_at)}>{dayShort(r.created_at)}</td>
+                <td><span className="adm-wl-acts"><AccessButton r={r} act={act} /><ToggleButton r={r} open={isOpen} controls={id} onToggle={() => onToggle(r.user_id)} /></span></td>
+              </tr>,
+              <tr key={`${r.user_id}-d`} id={id} className="adm-wl-detail-row" hidden={!isOpen}>
+                <td colSpan={8}><Detail r={r} act={act} /></td>
+              </tr>,
+            ]
+          })}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
+/** Petite tuile de chiffre de la vue Statistiques. */
+function Tile({ label, value, sub }: { label: string; value: ReactNode; sub?: ReactNode }) {
+  return <div className="adm-wl-tile"><span className="adm-wl-tile-label">{label}</span><b>{value}</b>{sub && <span className="adm-wl-tile-sub">{sub}</span>}</div>
 }
 
 export default function BetaAdmin({ embedded = false }: { embedded?: boolean } = {}) {
   const { me } = useSession()
   const [data, setData] = useState<Data | null>(null)
-  const [only, setOnly] = useState<Only>('')
+  const [only, setOnly] = useState<WaitlistFilter>('')
   const [q, setQ] = useState('')
   const [err, setErr] = useState('')
   const [info, setInfo] = useState('')
   const [busy, setBusy] = useState<number | 'notify' | null>(null)
   const [rowErr, setRowErr] = useState<{ id: number; text: string } | null>(null)
+  const [open, setOpen] = useState<Set<number>>(() => new Set())
+  const [params, setParams] = useSearchParams()
+  const view: View = params.get('vue') === 'stats' ? 'stats' : 'list'
+  const setView = (v: View) => setParams(p => { const n = new URLSearchParams(p); if (v === 'stats') n.set('vue', 'stats'); else n.delete('vue'); return n }, { replace: true })
 
   const load = async () => {
     try { setData(await getBetaAdmin({ q: q.trim() || undefined, only: only || undefined })); setErr('') }
@@ -156,9 +383,12 @@ export default function BetaAdmin({ embedded = false }: { embedded?: boolean } =
     catch (e) { setErr((e as ApiError).message) } finally { setBusy(null) }
   }
 
+  const act: RowActions = { busy, rowErr, grant, markSuspect, remove }
+  const toggle = (id: number) => setOpen(o => toggleId(o, id))
   const s = data?.stats
+  const counts = s ? filterCounts(s) : null
   return (
-    <div className="col adm-beta" style={{ gap: 18 }}>
+    <div className="col adm-wl-page">
       {!embedded && (
         <div className="page-head adm-head">
           <div className="adm-head-text">
@@ -167,209 +397,149 @@ export default function BetaAdmin({ embedded = false }: { embedded?: boolean } =
           </div>
         </div>
       )}
-      {data && (
-        <div className="col" style={{ gap: 8 }}>
-          {/* L'état en clair ; les réglages eux-mêmes sont sur le serveur (nommés plus bas pour le développeur). */}
-          <div className="adm-states">
-            <div className={`adm-state ${data.available ? 'ok' : 'warn'}`}>
-              <span className="tiny muted">{t('Ouverture au public')}</span>
-              <span className="strong">{data.available ? t('Ouverte') : t('Fermée (bêta privée)')}</span>
-              {!data.available && data.opens_at && <span className="tiny muted">{t('prévue le {d}', { d: day(data.opens_at) })}</span>}
-            </div>
-            <div className={`adm-state ${data.maintenance ? 'danger' : 'ok'}`}>
-              <span className="tiny muted">{t('Maintenance')}</span>
-              <span className="strong">{data.maintenance ? t('En cours') : t('Non')}</span>
-              {data.maintenance && data.maintenance_end && <span className="tiny muted">{t('fin prévue le {d}', { d: day(data.maintenance_end) })}</span>}
-            </div>
-            <div className="adm-state muted">
-              <span className="tiny muted">{t('Accès direct, sans liste d’attente')}</span>
-              <span className="strong">{t('Administration et adresses autorisées')}</span>
-            </div>
-          </div>
-          <details className="muted small">
-            <summary>{t('Réglages serveur, pour le développeur')}</summary>
-            {t('Fichier .env de l’API : CM_APP_AVAILABLE (ouverture), CM_APP_MAINTENANCE et CM_APP_MAINTENANCE_FIN (maintenance), CM_ACCESS_EMAILS (accès direct), CM_PLAY_TEST_URL (lien du test Android), puis redémarrer l’API.')}
-          </details>
+      <div className="adm-wl-tabs">
+        <Seg<View> label={t('Liste d’attente')} value={view} onChange={setView}
+                   options={[['list', counts?.[''] != null ? `${t('Inscrits')} · ${counts['']}` : t('Inscrits')], ['stats', t('Statistiques')]]} />
+      </div>
+      {/* Après la liste sur téléphone, à droite des onglets sur ordinateur (ordre et grille dans admin.css). */}
+      {view === 'list' && (
+        <div className="adm-wl-exports">
+          <a className="btn btn-sm" href="/api/cm/launch/admin/export.csv" download><Icon name="download" size={16} />{t('Exporter la liste (CSV)')}</a>
+          <a className="btn btn-sm" href="/api/cm/launch/admin/play.csv" download><Icon name="download" size={16} />{t('Adresses Google Play (testeurs acceptés)')}</a>
         </div>
       )}
-
-      <div className="kpis">
-        {s ? <>
-          <div className="kpi"><div className="kpi-label">{t('Inscrits sur la liste')}</div><div className="kpi-value">{s.total}</div>
-            {s.finished != null && <div className="kpi-sub">{t('{n} questionnaires finalisés', { n: s.finished })}</div>}</div>
-          {/* s.android : volontaires (accès bêta ou non) ; s.android_beta : ceux de « Adresses Google Play » à inviter. */}
-          <div className="kpi"><div className="kpi-label">{t('Volontaires pour l’app Android')}</div><div className="kpi-value">{s.android}</div>
-            <div className="kpi-sub">{t('{n} à inviter (12 minimum pour Google Play)', { n: s.android_beta ?? 0 })}</div></div>
-          {s.ios != null && <div className="kpi"><div className="kpi-label">{t('Volontaires pour l’app iPhone')}</div><div className="kpi-value">{s.ios}</div></div>}
-          <div className="kpi"><div className="kpi-label">{t('Accès bêta donnés')}</div><div className="kpi-value">{s.beta}</div></div>
-          <div className="kpi"><div className="kpi-label">{t('À prévenir à l’ouverture')}</div><div className="kpi-value">{s.to_notify}</div></div>
-          {s.unconfirmed != null && <div className="kpi"><div className="kpi-label">{t('Adresses e-mail non confirmées')}</div><div className="kpi-value">{s.unconfirmed}</div>
-            <div className="kpi-sub">{t('Comptées à part : les autres chiffres ne comptent que les adresses confirmées.')}</div></div>}
-          {s.suspect != null && <div className="kpi"><div className="kpi-label">{t('Suspects')}</div><div className="kpi-value">{s.suspect}</div>
-            <div className="kpi-sub">{t('Marqués par l’admin ou score de 4 et plus, adresses confirmées ou non.')}</div></div>}
-        </> : <Skeleton h={104} n={4} />}
-      </div>
-
-      <div className="adm-beta-grid">
-      <JourneyFunnel />
-
-      {s?.steps && s.total > 0 && (
-        <div className="card col" style={{ gap: 10 }}>
-          <h2 style={{ fontSize: 17, margin: 0 }}>{t('Où en sont les inscrits dans le questionnaire')}</h2>
-          <p className="muted small" style={{ margin: 0 }}>{t('Dernière étape franchie par chaque personne. Sans finalisation, une relance part une semaine après l’inscription.')}</p>
-          {(() => {
-            const max = Math.max(...s.steps)
-            return s.steps.map((n, i) => (
-              <div key={i} className="row-nw" style={{ gap: 10 }}>
-                <span className="small" style={{ width: 190, flex: 'none' }}><b>{i}</b> · {t(STEPS[i])} <span className="muted">({stepPct(i)} %)</span></span>
-                <span style={{ flex: 1, height: 10, borderRadius: 99, background: 'var(--surface-2)', overflow: 'hidden' }}>
-                  <span style={{ display: 'block', height: '100%', width: `${max ? (n / max) * 100 : 0}%`, background: i === LAST ? 'var(--ok)' : 'var(--primary)', borderRadius: 99 }} />
-                </span>
-                <span className="small strong" style={{ width: 28, textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{n}</span>
-              </div>
-            ))
-          })()}
-        </div>
-      )}
-
-      {s?.timing && SCREENS.some(([k]) => s.timing?.steps[k as keyof typeof s.timing.steps]?.n) && (
-        <div className="card col" style={{ gap: 10 }}>
-          <h2 style={{ fontSize: 17, margin: 0 }}>{t('Temps de réponse')}</h2>
-          <p className="muted small" style={{ margin: 0 }}>{t('Médiane par question, et avant le premier geste (hésitation). Une question qui fait traîner ou hésiter mérite d’être raccourcie.')}</p>
-          {(() => {
-            const tm = s.timing
-            const rows = SCREENS.map(([k, l]) => [l, tm.steps[k as keyof typeof tm.steps]] as const)
-            const max = Math.max(1, ...rows.map(([, v]) => v?.median_ms || 0))
-            return rows.map(([l, v]) => (
-              <div key={l} className="row-nw" style={{ gap: 10 }}>
-                <span className="small" style={{ width: 150, flex: 'none' }}>{t(l)}</span>
-                <span style={{ flex: 1, height: 10, borderRadius: 99, background: 'var(--surface-2)', overflow: 'hidden' }}>
-                  <span style={{ display: 'block', height: '100%', width: `${((v?.median_ms || 0) / max) * 100}%`, background: 'var(--primary)', borderRadius: 99 }} />
-                </span>
-                <span className="small" style={{ width: 150, textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>
-                  <b>{secs(v?.median_ms)}</b>{v?.first_ms != null && <span className="muted"> · {t('hésitation {s}', { s: secs(v.first_ms) })}</span>}
-                </span>
-              </div>
-            ))
-          })()}
-          <p className="small" style={{ margin: 0 }}>
-            <span className="strong">{t('Questionnaire complet (médiane)')}</span> {secs(s.timing.total_median_ms)} <span className="muted">({s.timing.finished})</span>
-            {s.timing.backs_avg != null && <> · <span className="strong">{t('Retours en arrière (moyenne)')}</span> {s.timing.backs_avg}</>}
-          </p>
-        </div>
-      )}
-
-      {s && Object.values(s.prices).some(Boolean) && (
-        <div className="card col" style={{ gap: 10 }}>
-          <h2 style={{ fontSize: 17, margin: 0 }}>{t('Prix prêt à payer par mois')}</h2>
-          {(() => {
-            const max = Math.max(...Object.values(s.prices))
-            return (Object.entries(s.prices) as [string, number][]).map(([k, n]) => (
-              <div key={k} className="row-nw" style={{ gap: 10 }}>
-                <span className="small" style={{ width: 150, flex: 'none' }}>{t(PRICE[k])}</span>
-                <span style={{ flex: 1, height: 10, borderRadius: 99, background: 'var(--surface-2)', overflow: 'hidden' }}>
-                  <span style={{ display: 'block', height: '100%', width: `${max ? (n / max) * 100 : 0}%`, background: 'var(--primary)', borderRadius: 99 }} />
-                </span>
-                <span className="small strong" style={{ width: 28, textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{n}</span>
-              </div>
-            ))
-          })()}
-        </div>
-      )}
-      </div>
-
-      <div className="card col" style={{ gap: 12 }}>
-        <div className="row" style={{ gap: 8 }}>
-          <a className="btn btn-sm" href="/api/cm/launch/admin/export.csv" download>{t('Exporter la liste (CSV)')}</a>
-          <a className="btn btn-sm" href="/api/cm/launch/admin/play.csv" download>{t('Adresses Google Play (testeurs acceptés)')}</a>
-          <button type="button" className="btn btn-sm btn-primary" onClick={notify} disabled={!data?.available || !s?.to_notify || busy === 'notify'}
-                  title={!data?.available ? t('Ouvrez d’abord au public (réglage serveur).') : undefined}>
-            {t('Prévenir l’ouverture ({n})', { n: s?.to_notify ?? 0 })}
-          </button>
-        </div>
-        <p className="muted small" style={{ margin: 0 }}>
-          {data?.play_test_url
-            ? <>{t('Lien du test Android envoyé aux testeurs :')} <a href={data.play_test_url} target="_blank" rel="noopener">{data.play_test_url}</a></>
-            : t('Pas encore de lien de test Android (réglage serveur) : les testeurs reçoivent l’e-mail sans lien.')}
-        </p>
-      </div>
-
-      <div className="adm-toolbar">
-        <Seg<Only> label={t('Filtre')} value={only} onChange={setOnly}
-             options={[['', t('Tous')], ['waiting', t('En attente')], ['android', t('Android')], ['beta', t('Bêta')], ['suspect', t('Suspects')]]} />
-        <div className="adm-toolbar-search">
-          <input className="input" style={{ minHeight: 44, fontSize: 15 }} type="search" value={q} onChange={e => setQ(e.target.value)}
-                 placeholder={t('E-mail, nom ou pseudo')} aria-label={t('Rechercher')} />
-        </div>
-      </div>
-
       {err && <Msg kind="err">{err}</Msg>}
       {info && <Msg kind="ok">{info}</Msg>}
 
-      {!data ? <Skeleton h={90} n={4} /> : data.rows.length === 0 ? (
-        <Empty title={t('Personne pour l’instant')} icon="users">{t('Les inscrits apparaissent ici dès leur arrivée sur la liste d’attente.')}</Empty>
+      {view === 'list' ? (
+        <section className="card card-flush adm-wl-main" aria-label={t('Inscrits')}>
+          <div className="adm-wl-tools">
+            <div className="chips adm-wl-chips" role="group" aria-label={t('Filtre')}>
+              {FILTERS.map(([v, l]) => {
+                const n = counts?.[v]
+                return (
+                  <button key={v} type="button" className="chip" aria-pressed={only === v} onClick={() => setOnly(v)}>
+                    {t(l)}{n != null && <span className="adm-count">{n}</span>}
+                  </button>
+                )
+              })}
+            </div>
+            <label className="adm-users-search adm-wl-search">
+              <Icon name="search" size={16} />
+              <input type="search" value={q} onChange={e => setQ(e.target.value)} placeholder={t('E-mail, nom ou pseudo')} aria-label={t('Rechercher')} />
+            </label>
+          </div>
+          {!data ? <div className="adm-wl-pad"><Skeleton h={44} n={8} /></div> : data.rows.length === 0 ? (
+            <Empty title={t('Personne pour l’instant')} icon="users">{t('Les inscrits apparaissent ici dès leur arrivée sur la liste d’attente.')}</Empty>
+          ) : <>
+            <ul className="adm-wl-cards">
+              {data.rows.map(r => <PersonCard key={r.user_id} r={r} open={open.has(r.user_id)} onToggle={() => toggle(r.user_id)} act={act} />)}
+            </ul>
+            <PeopleTable rows={data.rows} open={open} onToggle={toggle} act={act} />
+          </>}
+          {data && <p className="tiny muted adm-wl-credit">IP Geolocation by <a href="https://db-ip.com" target="_blank" rel="noopener">DB-IP</a></p>}
+        </section>
       ) : (
-        <ul className="col" style={{ listStyle: 'none', margin: 0, padding: 0, gap: 10 }}>
-          {data.rows.map(r => {
-            const granted = r.cm_access === 'beta' || r.cm_access === 'actif'
-            const step = Math.min(LAST, r.step ?? (r.filled_at ? LAST : 0))
-            // Anciennes réponses : champs fixes du formulaire de la bêta (BetaNetwork), pas la liste des plateformes.
-            const nets = r.networks?.length ? r.networks
-              : (['instagram', 'tiktok', 'youtube'] as const).filter(p => r[p]).map(p => ({ p, h: r[p] as string }))
-            return (
-              <li key={r.user_id} className="card col adm-person" style={{ gap: 10 }}>
-                <div className="adm-person-head">
-                  <span className="adm-avatar" aria-hidden="true">{(waitlistFirstName(r, null) || r.email).slice(0, 1).toUpperCase()}</span>
-                  <div className="col" style={{ gap: 2, flex: 1, minWidth: 0 }}>
-                    <strong className="ellipsis">{waitlistFirstName(r, null) || <span className="muted">{t('Sans prénom')}</span>}</strong>
-                    <span className="small muted ellipsis">{r.email}</span>
-                    <RowBadges r={r} />
-                    <span className="muted small">
-                      {[r.role && t(ROLE[r.role] || r.role), r.accounts && t(ACCOUNTS[r.accounts] || r.accounts), t('inscrit le {d}', { d: day(r.created_at) })].filter(Boolean).join(' · ')}
-                    </span>
-                  </div>
-                  {granted
-                    ? <button type="button" className="btn btn-sm" disabled={busy === r.user_id || r.cm_access === 'actif'} onClick={() => grant(r, null)}>
-                        {r.cm_access === 'actif' ? t('Accès complet') : t('Retirer l’accès')}
-                      </button>
-                    : <button type="button" className="btn btn-sm btn-primary" disabled={busy === r.user_id} onClick={() => grant(r, 'beta')}>{t('Donner l’accès bêta')}</button>}
-                </div>
-                <div className="row-nw small" style={{ gap: 10 }} title={t('Étape {i} sur {n} : {label}', { i: step, n: LAST, label: t(STEPS[step]) })}>
-                  <span style={{ flex: 'none', width: 120, height: 8, borderRadius: 99, background: 'var(--surface-2)', overflow: 'hidden' }}>
-                    <span style={{ display: 'block', height: '100%', width: `${stepPct(step)}%`, background: step === LAST ? 'var(--ok)' : 'var(--primary)', borderRadius: 99 }} />
-                  </span>
-                  <span><b>{stepPct(step)} %</b> <span className="muted">· {step}/{LAST} · {t(STEPS[step])}</span>
-                    {r.active_ms != null && <span className="muted"> · {t('Bouclé en {t}', { t: secs(r.active_ms) })}</span>}</span>
-                </div>
-                <div className="lw-handles small">
-                  {nets.map((n, i) => (
-                    <a key={`${n.p}-${i}`} href={netUrl(n.p, n.h)} target="_blank" rel="noopener">
-                      <span><PlatformLogo platform={n.p} size={16} />{n.p === 'youtube' || n.p === 'facebook' ? n.h : `@${n.h}`}</span>
-                    </a>
-                  ))}
-                  {r.android && <span className="chip chip-sm" style={{ background: 'color-mix(in srgb, #34A853 16%, transparent)' }}>{t('Android')}{r.play_email ? ` · ${r.play_email}` : ''}</span>}
-                  {r.ios && <span className="chip chip-sm" style={{ background: 'color-mix(in srgb, #0071e3 16%, transparent)' }}>{t('iPhone')}</span>}
-                  {r.price && <span className="chip chip-sm">{t(PRICE[r.price] || r.price)}{r.price !== 'gratuit' && r.price !== 'nsp' ? ` ${t('/ mois')}` : ''}</span>}
-                  {granted && <span className="chip chip-sm">{r.cm_access === 'beta' ? t('Bêta') : t('Actif')}</span>}
-                  {r.notify && <span className="chip chip-sm">{t('À prévenir')}{r.notified_at ? ` ✓` : ''}</span>}
-                </div>
-                {r.message && <p className="small" style={{ margin: 0, whiteSpace: 'pre-wrap' }}>« {r.message} »</p>}
-                {r.risk && <RiskDetail risk={r.risk} />}
-                {(r.risk || !granted) && <div className="row" style={{ gap: 8 }}>
-                  {r.risk && (
-                    <button type="button" className="btn btn-sm" disabled={busy === r.user_id} onClick={() => markSuspect(r, !r.risk?.suspect)}>
-                      {r.risk.suspect ? t('Pas suspect') : t('Marquer suspect')}
-                    </button>
-                  )}
-                  {!granted && <button type="button" className="btn btn-sm btn-danger" disabled={busy === r.user_id} onClick={() => remove(r)}>{t('Retirer')}</button>}
-                </div>}
-                {rowErr?.id === r.user_id && <Msg kind="err">{rowErr.text}</Msg>}
-              </li>
-            )
-          })}
-        </ul>
+        <section className="col adm-wl-stats" aria-label={t('Statistiques')}>
+          {s ? (
+            <div className="adm-wl-tiles">
+              <Tile label={t('Inscrits sur la liste')} value={s.total} sub={s.finished != null && t('{n} questionnaires finalisés', { n: s.finished })} />
+              {/* s.android : volontaires (accès bêta ou non) ; s.android_beta : ceux de « Adresses Google Play » à inviter. */}
+              <Tile label={t('Volontaires pour l’app Android')} value={s.android} sub={t('{n} à inviter (12 minimum pour Google Play)', { n: s.android_beta ?? 0 })} />
+              {s.ios != null && <Tile label={t('Volontaires pour l’app iPhone')} value={s.ios} />}
+              <Tile label={t('Accès bêta donnés')} value={s.beta} />
+              <Tile label={t('À prévenir à l’ouverture')} value={s.to_notify} />
+              {s.unconfirmed != null && <Tile label={t('Adresses e-mail non confirmées')} value={s.unconfirmed}
+                                              sub={t('Comptées à part des autres chiffres')} />}
+              {s.suspect != null && <Tile label={t('Suspects')} value={s.suspect} sub={t('Admin ou score ≥ 4')} />}
+            </div>
+          ) : <Skeleton h={72} n={4} />}
+
+          <div className="adm-wl-cardgrid">
+            <section className="card adm-wl-panel adm-wl-launch" aria-labelledby="wl-launch">
+              <h2 id="wl-launch" className="adm-side-title">{t('Lancement')}</h2>
+              {data && (
+                // L'état en clair ; les réglages eux-mêmes sont sur le serveur (nommés plus bas pour le développeur).
+                <dl className="adm-wl-facts">
+                  <Fact dot={data.available ? 'ok' : 'warn'} label={t('Ouverture au public')}
+                        value={data.available ? t('Ouverte') : t('Fermée (bêta privée)')}
+                        sub={!data.available && data.opens_at && t('prévue le {d}', { d: day(data.opens_at) })} />
+                  <Fact dot={data.maintenance ? 'danger' : 'ok'} label={t('Maintenance')} value={data.maintenance ? t('En cours') : t('Non')}
+                        sub={data.maintenance && data.maintenance_end && t('fin prévue le {d}', { d: day(data.maintenance_end) })} />
+                  <Fact dot="muted" label={t('Accès direct, sans liste d’attente')} value={t('Administration et adresses autorisées')} />
+                </dl>
+              )}
+              <button type="button" className="btn btn-sm btn-primary adm-wl-notify" onClick={notify} disabled={!data?.available || !s?.to_notify || busy === 'notify'}
+                      title={!data?.available ? t('Ouvrez d’abord au public (réglage serveur).') : undefined}>
+                {t('Prévenir l’ouverture ({n})', { n: s?.to_notify ?? 0 })}
+              </button>
+              <p className="tiny muted adm-wl-link">
+                {data?.play_test_url
+                  ? <>{t('Lien du test Android envoyé aux testeurs :')} <a href={data.play_test_url} target="_blank" rel="noopener">{data.play_test_url}</a></>
+                  : t('Pas encore de lien de test Android (réglage serveur) : les testeurs reçoivent l’e-mail sans lien.')}
+              </p>
+              <details className="tiny muted adm-wl-dev">
+                <summary>{t('Réglages serveur, pour le développeur')}</summary>
+                {t('Fichier .env de l’API : CM_APP_AVAILABLE (ouverture), CM_APP_MAINTENANCE et CM_APP_MAINTENANCE_FIN (maintenance), CM_ACCESS_EMAILS (accès direct), CM_PLAY_TEST_URL (lien du test Android), puis redémarrer l’API.')}
+              </details>
+            </section>
+            {s?.steps && s.total > 0 && (() => {
+              const steps = s.steps
+              const max = Math.max(...steps)
+              return (
+                <section className="card adm-wl-panel adm-wl-steps" aria-labelledby="wl-steps">
+                  <h2 id="wl-steps" className="adm-side-title">{t('Où en sont les inscrits dans le questionnaire')}</h2>
+                  <p className="tiny muted">{t('Dernière étape franchie par chaque personne. Sans finalisation, une relance part une semaine après l’inscription.')}</p>
+                  <ul className="adm-wl-bars">
+                    {steps.map((n, i) => (
+                      <BarRow key={i} pct={max ? (n / max) * 100 : 0} done={i === LAST}
+                              label={<><b>{i}</b> · {t(STEPS[i])} <span className="muted">({stepPct(i)} %)</span></>}><b>{n}</b></BarRow>
+                    ))}
+                  </ul>
+                </section>
+              )
+            })()}
+
+            {s && Object.values(s.prices).some(Boolean) && (() => {
+              const max = Math.max(...Object.values(s.prices))
+              return (
+                <section className="card adm-wl-panel adm-wl-prices" aria-labelledby="wl-prices">
+                  <h2 id="wl-prices" className="adm-side-title">{t('Prix prêt à payer par mois')}</h2>
+                  <ul className="adm-wl-bars">
+                    {(Object.entries(s.prices) as [string, number][]).map(([k, n]) => (
+                      <BarRow key={k} label={t(PRICE[k])} pct={max ? (n / max) * 100 : 0}><b>{n}</b></BarRow>
+                    ))}
+                  </ul>
+                </section>
+              )
+            })()}
+
+            {s?.timing && SCREENS.some(([k]) => s.timing?.steps[k as keyof typeof s.timing.steps]?.n) && (() => {
+              const tm = s.timing
+              const rows = SCREENS.map(([k, l]) => [l, tm.steps[k as keyof typeof tm.steps]] as const)
+              const max = Math.max(1, ...rows.map(([, v]) => v?.median_ms || 0))
+              return (
+                <section className="card adm-wl-panel adm-wl-timing" aria-labelledby="wl-timing">
+                  <h2 id="wl-timing" className="adm-side-title">{t('Temps de réponse')}</h2>
+                  <p className="tiny muted">{t('Médiane par question, et avant le premier geste (hésitation). Une question qui fait traîner ou hésiter mérite d’être raccourcie.')}</p>
+                  <ul className="adm-wl-bars">
+                    {rows.map(([l, v]) => (
+                      <BarRow key={l} label={t(l)} pct={((v?.median_ms || 0) / max) * 100}>
+                        <b>{secs(v?.median_ms)}</b>{v?.first_ms != null && <span className="tiny muted"> · {t('hésitation {s}', { s: secs(v.first_ms) })}</span>}
+                      </BarRow>
+                    ))}
+                  </ul>
+                  <p className="small">
+                    <span className="strong">{t('Questionnaire complet (médiane)')}</span> {secs(tm.total_median_ms)} <span className="muted">({tm.finished})</span>
+                    {tm.backs_avg != null && <> · <span className="strong">{t('Retours en arrière (moyenne)')}</span> {tm.backs_avg}</>}
+                  </p>
+                </section>
+              )
+            })()}
+          </div>
+          <JourneyFunnel />
+        </section>
       )}
-      {data && <p className="tiny muted" style={{ margin: 0 }}>IP Geolocation by <a href="https://db-ip.com" target="_blank" rel="noopener">DB-IP</a></p>}
     </div>
   )
 }
