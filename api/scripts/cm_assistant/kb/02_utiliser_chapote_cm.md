@@ -17,12 +17,12 @@ Source : documentation de Chapote CM (docs/CM.md), réécrite en mots simples. S
 
 ## Programmer une vidéo (Nouvelle publication)
 
-- Deux étapes. 1. La vidéo : choisissez-la dans la Bibliothèque (vos dossiers Drive) ou envoyez un fichier, puis un titre et une légende. Vous indiquez aussi la limite d'âge (YouTube : vidéo conçue pour les enfants ou non), les droits d'auteur et si la vidéo est générée par IA. 2. Les comptes et l'heure : choisissez les comptes (ou un groupe), puis le jour et l'heure.
+- Deux étapes. 1. La vidéo : envoyez un fichier depuis votre appareil (ou, si votre espace a déjà relié un Google Drive, choisissez-la dans la Bibliothèque), puis un titre et une légende. Vous indiquez aussi la limite d'âge (YouTube : vidéo conçue pour les enfants ou non), les droits d'auteur et si la vidéo est générée par IA. 2. Les comptes et l'heure : choisissez les comptes (ou un groupe), puis le jour et l'heure.
 - « Planifier » montre un récapitulatif avant de tout programmer. « Suivant » ouvre les réglages de chaque compte (un onglet par compte : qui peut voir la vidéo, duo et collage TikTok, titre YouTube…), puis une vérification compte par compte : « Valider », « Modifier » ou « Retirer ce compte ».
 - Rien ne part avant l'heure choisie.
 - Pour TikTok, Chapote CM reprend les choix proposés par TikTok pour votre compte (par exemple qui peut voir la vidéo).
 - Miniature : choisissez l'image de la vidéo qui servira de miniature (on glisse sur la barre ou on avance image par image). Pour Instagram, vous pouvez aussi envoyer une image à part (JPEG ou PNG).
-- Si un envoi échoue, la vidéo est gardée 48 heures pour pouvoir « Réessayer ».
+- Si un envoi échoue, la vidéo est gardée 30 jours pour pouvoir « Réessayer » (48 heures pour un espace qui a relié un Google Drive, où elle est archivée).
 - Une publication partie se télécharge depuis sa page : la vidéo et sa miniature.
 
 ## Préparer une publication en discutant avec l'assistant
@@ -44,19 +44,30 @@ Source : documentation de Chapote CM (docs/CM.md), réécrite en mots simples. S
 - Par compte ou par groupe.
 - Les chiffres sont relevés automatiquement plusieurs fois par jour, selon ce que chaque réseau permet.
 
+## Stockage des vidéos (Réglages → Stockage)
+
+- Les fichiers de vos publications (vidéos, images, sons, couvertures) sont stockés par Chapote, dans un espace de stockage privé hébergé en France (OVHcloud). Aucun Google Drive n'est nécessaire pour publier.
+- La page Réglages → Stockage montre la place utilisée par votre espace. Chaque espace a un quota de stockage, de 20 Go par défaut, que Chapote peut modifier ; sans quota, la page indique que le stockage est sans limite pendant la bêta.
+- Vous êtes prévenu quand le stockage est presque plein (90 %), puis plein. La page montre alors les médias qui partiraient en premier.
+- Quand la place manque pour un nouveau fichier, les médias publiés depuis plus de 72 heures sont supprimés, les plus anciens d'abord. La couverture, la légende, les statistiques, les liens et le planning restent. Un brouillon, une publication programmée, en cours ou encore relançable n'est jamais supprimé : s'il n'y a pas d'autre place, le nouveau fichier est refusé.
+- Si Chapote baisse le quota d'un espace qui le dépasse alors, rien n'est supprimé avant un préavis de 30 jours, annoncé par une notification. En attendant, un nouveau fichier qui ne trouve pas de place est refusé.
+- Une publication dont le fichier a été supprimé affiche « Média supprimé » dans sa fiche ; pour une vidéo, vous pouvez la renvoyer depuis cette fiche.
+- Les publications déjà programmées partent normalement, même si le stockage est plein.
+
 ## Bibliothèque Google Drive (page Bibliothèque)
 
-- Les vidéos restent dans votre Google Drive. Chapote CM les lit, il ne les garde pas.
+- Seulement pour les espaces qui ont déjà relié un Google Drive : un nouveau compte ne peut plus en relier, et n'en a pas besoin pour publier. Sans Drive relié, la page Bibliothèque n'est pas proposée.
+- Les vidéos des dossiers partagés restent dans votre Google Drive. Chapote CM les lit pour vous les proposer.
 - Ajouter un dossier : partagez le dossier Drive avec l'adresse de Chapote indiquée dans la page Bibliothèque (en lecture, ou en modification pour ranger les vidéos publiées), puis collez le lien du dossier avec « Ajouter un dossier Drive ».
 - Chapote CM repère aussi tout seul un dossier que vous lui partagez depuis l'adresse de votre compte Chapote, ou depuis une adresse Google associée dans la page Bibliothèque.
 - Les vidéos du dossier et de ses sous-dossiers apparaissent dans la bibliothèque, prêtes à programmer. « Relire maintenant » met la liste à jour tout de suite.
 - Astuce légende : un fichier texte (.txt) du même nom que la vidéo devient sa légende.
 - Option « Ranger dans Publié » : après publication, la vidéo est déplacée dans un sous-dossier « Publié » de votre Drive (il faut avoir donné le droit de modification).
-- Pour arrêter : retirez le partage dans Google Drive, ou retirez le stockage dans la page Bibliothèque.
+- Pour arrêter : retirez le partage dans Google Drive, ou retirez le Drive dans Réglages → Stockage.
 
 ## Brouillons automatiques (page À valider)
 
-- Pour un dossier de la bibliothèque, Chapote CM peut préparer des brouillons de publication à partir de l'organisation de vos dossiers et du nom de vos fichiers (jamais à partir du contenu des vidéos) : comptes, date et heure, titre, légende, couverture.
+- Pour un dossier de la bibliothèque (espaces qui ont relié un Google Drive), Chapote CM peut préparer des brouillons de publication à partir de l'organisation de vos dossiers et du nom de vos fichiers (jamais à partir du contenu des vidéos) : comptes, date et heure, titre, légende, couverture.
 - Les brouillons arrivent dans la page « À valider ». Rien ne part sans votre validation : « Vérifier et programmer » ouvre la publication pré-remplie, « Écarter » retire le brouillon.
 
 ## Langue et apparence

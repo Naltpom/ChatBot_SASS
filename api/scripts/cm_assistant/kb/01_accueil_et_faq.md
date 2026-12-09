@@ -8,7 +8,7 @@ Vos vidéos courtes sur TikTok, YouTube et Instagram, à l'heure choisie, sur to
 
 - Gratuit pendant la bêta.
 - Connexion officielle TikTok, Google et Meta.
-- Vos vidéos restent dans votre Google Drive.
+- Vos vidéos stockées en France.
 
 Réseaux pris en charge : TikTok, YouTube, Instagram.
 
@@ -27,9 +27,6 @@ Ce qui est programmé, ce qui est parti et ce qui a échoué, jour par jour. Cha
 
 ### Statistiques : vos chiffres réunis, sans tableur.
 Vues, abonnés, j'aime, partages et engagement sur 7 jours, 30 jours, 90 jours ou un an. Par compte ou par groupe.
-
-### Bibliothèque Google Drive : vos dossiers Drive, prêts à programmer.
-Ajoutez un dossier de votre Google Drive : ses vidéos apparaissent dans Chapote CM. Les fichiers restent chez vous.
 
 ### Groupes et partage : par client, artiste ou chaîne. Et en équipe.
 Rangez vos comptes en groupes : planning et statistiques se filtrent d'un geste. Partagez un groupe avec d'autres personnes, comme administrateur, éditeur ou lecteur.
@@ -65,7 +62,7 @@ L'idée vient de Nathan, le créateur de Chapote. Au départ, il avait un compte
 Vous vous connectez par les pages officielles de TikTok, de Google (YouTube) et de Meta (Instagram). Chapote CM ne voit jamais vos mots de passe. Vous pouvez retirer l'accès à tout moment, depuis Chapote CM ou depuis le réseau.
 
 ### Où vont mes vidéos ?
-Dans votre propre Google Drive, dans un dossier créé par Chapote CM. Chapote CM ne voit que les fichiers qu'il y range. Après publication, vous choisissez de les garder ou de les supprimer.
+Chez Chapote, dans un espace de stockage privé hébergé en France (OVHcloud). Elles partent sur vos réseaux à l'heure prévue, puis restent dans la limite du quota de votre espace : quand il est plein, les plus anciennes déjà publiées laissent la place, jamais une vidéo programmée.
 
 ### Combien ça coûte ?
 Chapote CM est gratuit pendant la bêta. Si un abonnement arrive un jour, les bêta-testeurs garderont une certaine liberté.
