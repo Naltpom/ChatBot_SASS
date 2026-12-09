@@ -12,10 +12,29 @@
   background: color-mix(in srgb, var(--warn) 14%, transparent);
   color: var(--warn);
 }
+/* Publication précédente / suivante : collée sous l'en-tête de la feuille, dont le bas est à 40 px du bord du contenu
+   (téléphone et ordinateur), et au-dessus du bandeau du groupe. */
+.pub-nav {
+  position: sticky;
+  inset-block-start: 40px;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  padding-block: 4px;
+  background: var(--surface);
+  .pv-arrow { position: static; translate: none; }
+  .pv-arrow[aria-disabled='true'] { opacity: .35; box-shadow: none; cursor: default; }
+}
+.pub-nav-mid { display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 0; text-align: center; }
+.pub-nav-count { margin: 0; font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.pub-nav-msg { margin: 0; color: var(--warn); font-size: 12.5px; }
 @container zone (width >= 680px) {
   .pub-layout { display: grid; grid-template-columns: minmax(320px, 42%) minmax(0, 1fr); gap: 24px; align-items: start; }
-  /* Le média reste visible pendant qu'on parcourt les cartes des plateformes. */
+  /* Le média reste visible pendant qu'on parcourt les cartes des plateformes, sous la rangée des flèches s'il y en a. */
   .pub-aside { position: sticky; inset-block-start: 56px; }
+  .pub-sheet:has(> .pub-nav) .pub-aside { inset-block-start: 100px; }
 }
 
 /* Cadre au ratio du média : téléphone, toute la largeur et 60 % de la hauteur au plus ; bandes neutres autour d'un

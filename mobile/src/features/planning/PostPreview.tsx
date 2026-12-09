@@ -56,15 +56,15 @@ function Note({ text, corner = 'left' }: { text: string; corner?: 'left' | 'righ
 
 /** Vidéo : image (miniature, sinon miniature en base, sinon celle de la plateforme), puis lecture sur place avec plein
  *  écran ; vidéo relevée hors Chapote : ouverte sur la plateforme. */
-function VideoFrame({ size, sources, stream, externalUrl, missing, headers, onLoad, onSourceError }: {
+function VideoFrame({ size, sources, stream, externalUrl, missing, headers, onLoad, onSourceError, onStripTouch }: {
   size: Size; sources: (string | null | undefined)[]; stream: string | null; externalUrl?: string | null; missing: string | null
-  headers: Headers; onLoad: (e: ImageLoadEventData) => void; onSourceError: (uri: string) => void
+  headers: Headers; onLoad: (e: ImageLoadEventData) => void; onSourceError: (uri: string) => void; onStripTouch?: () => void
 }) {
   const { c } = useTheme()
   const [playing, setPlaying] = useState(false)
   const [failed, setFailed] = useState<string[]>([])
   if (playing && stream && headers) {
-    return <View style={{ ...size, borderRadius: radius.md, overflow: 'hidden', backgroundColor: '#000' }}><MediaPlayer uri={stream} headers={headers} style={{ flex: 1 }} label={t('Vidéo')} /></View>
+    return <View onTouchStart={onStripTouch} style={{ ...size, borderRadius: radius.md, overflow: 'hidden', backgroundColor: '#000' }}><MediaPlayer uri={stream} headers={headers} style={{ flex: 1 }} label={t('Vidéo')} /></View>
   }
   const shown = sources.find((u): u is string => !!u && !failed.includes(u)) ?? null
   const open = stream ? () => setPlaying(true) : externalUrl ? () => { openLink(externalUrl) } : undefined
@@ -97,15 +97,15 @@ function ImageFrame({ size, uri, placeholder, missing, headers, onLoad }: {
 }
 
 /** Carrousel : toutes les diapos, glissables, « k / N » ; toucher ouvre la visionneuse sur la diapo touchée. */
-function CarouselFrame({ size, slides, placeholder, headers, onLoad }: {
-  size: Size; slides: Slide[]; placeholder: string | null; headers: Headers; onLoad: (e: ImageLoadEventData) => void
+function CarouselFrame({ size, slides, placeholder, headers, onLoad, onStripTouch }: {
+  size: Size; slides: Slide[]; placeholder: string | null; headers: Headers; onLoad: (e: ImageLoadEventData) => void; onStripTouch?: () => void
 }) {
   const { c } = useTheme()
   const [index, setIndex] = useState(0)
   const [viewerAt, setViewerAt] = useState<number | null>(null)
   return (
     <View style={{ ...size, borderRadius: radius.md, overflow: 'hidden', backgroundColor: c.surface2 }}>
-      <ScrollView horizontal pagingEnabled showsHorizontalScrollIndicator={false}
+      <ScrollView horizontal pagingEnabled showsHorizontalScrollIndicator={false} onTouchStart={onStripTouch}
         onMomentumScrollEnd={e => setIndex(Math.round(e.nativeEvent.contentOffset.x / size.width))}>
         {slides.map((s, k) => (
           <Frame key={`${k}-${s.uri}`} size={size} onPress={s.uri && headers ? () => setViewerAt(k) : undefined}
@@ -125,7 +125,9 @@ function CarouselFrame({ size, slides, placeholder, headers, onLoad }: {
 }
 
 /** Son : image de l'épisode s'il y en a une, puis lecteur (lecture, position, durée) au toucher. */
-function AudioFrame({ size, cover, stream, missing, headers }: { size: Size; cover: string | null; stream: string | null; missing: string | null; headers: Headers }) {
+function AudioFrame({ size, cover, stream, missing, headers, onStripTouch }: {
+  size: Size; cover: string | null; stream: string | null; missing: string | null; headers: Headers; onStripTouch?: () => void
+}) {
   const { c } = useTheme()
   const [playing, setPlaying] = useState(false)
   return (
@@ -133,7 +135,7 @@ function AudioFrame({ size, cover, stream, missing, headers }: { size: Size; cov
       {cover ? <AuthedImage uri={cover} headers={headers} /> : <Icon name="mic" size={36} color={c.faint} />}
       {stream && !playing ? <RoundIcon name="right" /> : null}
       {playing && stream && headers ? (
-        <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: AUDIO_BAR_HEIGHT, backgroundColor: '#000' }}>
+        <View onTouchStart={onStripTouch} style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: AUDIO_BAR_HEIGHT, backgroundColor: '#000' }}>
           <MediaPlayer uri={stream} headers={headers} style={{ flex: 1 }} label={t('Son')} />
         </View>
       ) : null}
@@ -142,7 +144,7 @@ function AudioFrame({ size, cover, stream, missing, headers }: { size: Size; cov
   )
 }
 
-export function PostPreview({ post, layout, missing, stream, externalUrl, platformThumb, onThumbnailError }: {
+export function PostPreview({ post, layout, missing, stream, externalUrl, platformThumb, onThumbnailError, onStripTouch }: {
   post: Post; layout: PreviewLayout
   /** Motif d'un fichier absent (downloadPlan) : mention sur l'aperçu. */
   missing: string | null
@@ -154,6 +156,9 @@ export function PostPreview({ post, layout, missing, stream, externalUrl, platfo
   platformThumb?: string | null
   /** La miniature ordinaire ne charge pas (le téléchargement prend alors la miniature en base). */
   onThumbnailError?: () => void
+  /** Un toucher commence sur ce qui glisse de côté (diapos du carrousel, barre du lecteur) : il ne doit pas changer
+   *  de publication. */
+  onStripTouch?: () => void
 }) {
   const win = useWindowDimensions()
   const headers = useAuthHeaders()
@@ -171,12 +176,12 @@ export function PostPreview({ post, layout, missing, stream, externalUrl, platfo
 
   if (shown === 'video') {
     return <VideoFrame size={size} sources={[thumbnail, preview, platformThumb]} stream={stream} externalUrl={externalUrl} missing={missing}
-      headers={headers} onLoad={measure} onSourceError={u => { if (u === thumbnail) onThumbnailError?.() }} />
+      headers={headers} onLoad={measure} onSourceError={u => { if (u === thumbnail) onThumbnailError?.() }} onStripTouch={onStripTouch} />
   }
-  if (shown === 'audio') return <AudioFrame size={size} cover={preview} stream={stream} missing={missing} headers={headers} />
+  if (shown === 'audio') return <AudioFrame size={size} cover={preview} stream={stream} missing={missing} headers={headers} onStripTouch={onStripTouch} />
   if (shown === 'carousel' && items.length) {
     const slides = items.map((i): Slide => ({ uri: i.available ? apiUrl(`/api/cm/posts/${post.id}/items/${i.index}`, null) : null, video: (i.mime || '').startsWith('video/') }))
-    return <CarouselFrame size={size} slides={slides} placeholder={preview} headers={headers} onLoad={measure} />
+    return <CarouselFrame size={size} slides={slides} placeholder={preview} headers={headers} onLoad={measure} onStripTouch={onStripTouch} />
   }
   const main = shown === 'image' && stream ? file : shown === 'carousel' ? thumbnail : null
   return <ImageFrame size={size} uri={main} placeholder={preview} missing={missing} headers={headers} onLoad={measure} />

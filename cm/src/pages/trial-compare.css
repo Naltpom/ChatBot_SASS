@@ -1,4 +1,4 @@
-/* Encart « Versions d'essai » de la fiche de publication (pages/TrialCompare.tsx). */
+/* Encart « Versions d'essai » de la fiche de publication (pages/TrialCompare.tsx) et version affichée sous l'aperçu. */
 
 /* Le tableau défile seul : la fiche ne déborde pas, même à 360 px avec quatre versions. */
 .trial { min-width: 0; }
@@ -36,11 +36,48 @@
 /* Meilleure valeur : gras (lisible sans la couleur) sur un fond teinté. */
 .trial-best { background: color-mix(in srgb, var(--primary) 10%, transparent); }
 
-.trial-head { display: flex; flex-direction: column; gap: 3px; font-weight: 400; }
-.trial-n {
-  display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px; font-weight: 600;
-  a { color: inherit; }
+/* Colonne de la version affichée : fond et filets par des ombres internes, sans changer la largeur des colonnes ;
+   le libellé « affichée » et le bouton enfoncé la distinguent sans la couleur. */
+.trial-table {
+  [data-post] { cursor: pointer; }
+  .trial-shown {
+    background: color-mix(in srgb, var(--primary) 7%, transparent);
+    box-shadow: inset 2px 0 var(--primary), inset -2px 0 var(--primary);
+  }
+  .trial-shown.trial-best { background: color-mix(in srgb, var(--primary) 16%, transparent); }
+  thead .trial-shown { box-shadow: inset 2px 0 var(--primary), inset -2px 0 var(--primary), inset 0 2px var(--primary); }
+  tfoot .trial-shown { box-shadow: inset 2px 0 var(--primary), inset -2px 0 var(--primary), inset 0 -2px var(--primary); }
 }
+
+.trial-head { display: flex; flex-direction: column; gap: 3px; font-weight: 400; }
+.trial-n { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; font-weight: 600; }
+.trial-pick {
+  min-height: 32px;
+  min-width: 44px;
+  padding: 4px 10px;
+  border: 1.5px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  &[aria-pressed="true"] { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
+  &:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+}
+.trial-ig {
+  display: inline-grid;
+  place-items: center;
+  min-width: 32px;
+  min-height: 32px;
+  border-radius: 8px;
+  color: inherit;
+  &:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+}
+.trial-tags { display: flex; flex-wrap: wrap; gap: 6px; }
 .trial-main { font-size: 11px; font-weight: 500; color: var(--muted); }
+.trial-tag { font-size: 11px; font-weight: 700; color: var(--text); }
 .trial-account { white-space: normal; overflow-wrap: anywhere; }
 .trial-thumb { display: block; width: 45px; aspect-ratio: 9 / 16; height: auto; object-fit: cover; border-radius: 6px; background: var(--surface-2); }
+
+.trial-shown-note { margin: 0; text-align: center; }

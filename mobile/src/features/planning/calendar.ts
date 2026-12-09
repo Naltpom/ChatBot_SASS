@@ -145,6 +145,15 @@ export function postIdOf(g: PlanGroup): number | null {
   const t = g.items.find(i => i.kind === 'target') as TargetItem | undefined
   return t ? t.post_id : null
 }
+/** Publications Chapote des lignes, dans l'ordre de la liste, une fois chacune : ce que parcourt la fiche ouverte. */
+export function navPostIds(groups: readonly PlanGroup[]): number[] {
+  const ids: number[] = []
+  for (const g of groups) {
+    const id = postIdOf(g)
+    if (id != null && !ids.includes(id)) ids.push(id)
+  }
+  return ids
+}
 /** Où ouvre une ligne : la fiche de publication, sinon la fiche vidéo. */
 export function openTarget(g: PlanGroup): { pathname: '/post/[id]' | '/video/[id]'; id: string } | null {
   const post = postIdOf(g)

@@ -70,6 +70,16 @@ export const showTrialCompare = (data: TrialComparison | null | undefined): bool
 /** En-tête de colonne : V1…Vn. */
 export const versionLabel = (v: Pick<TrialVersion, 'n'>): string => `V${v.n}`
 
+/** Version affichée, par id de publication : celle choisie si elle est dans la liste, sinon la publication ouverte
+ *  (donc V1 quand la fiche est ouverte depuis le planning), sinon `null`. */
+export function shownVersion(
+  versions: readonly Pick<TrialVersion, 'post_id'>[], selected: number | null, opened: number | null,
+): number | null {
+  const listed = (id: number | null) => id !== null && versions.some(v => v.post_id === id)
+  if (listed(selected)) return selected
+  return listed(opened) ? opened : null
+}
+
 /** Nom du compte sous chaque colonne seulement si les versions sont sur plusieurs comptes. */
 export const severalAccounts = (versions: readonly Pick<TrialVersion, 'account_id'>[]): boolean =>
   new Set(versions.map(v => v.account_id)).size > 1

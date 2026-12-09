@@ -1,11 +1,14 @@
 // Traductions anglaises (clé = texte français exact passé à t()) : encart « Versions d'essai » de la fiche de
-// publication. Les libellés des lignes et « meilleure » viennent de core/trial-compare.ts, sans appel t('…') que
+// publication et version affichée dans son aperçu. Les libellés des lignes et « meilleure » viennent de core/trial-compare.ts, sans appel t('…') que
 // i18n-check puisse y relever.
 const EN: Record<string, string> = {
   'Versions d’essai': 'Trial versions',
   'Chiffres des versions d’essai': 'Trial version stats',
   'principale': 'main',
   '{version} sur Instagram': '{version} on Instagram',
+  'Afficher {version}': 'Show {version}',
+  'affichée': 'shown',
+  'Version affichée : {version}': 'Version shown: {version}',
   'Relevé': 'Fetched',
   'Pas encore de chiffres': 'No stats yet',
   'Chiffres Instagram, avec jusqu’à 48 h de retard. Portée estimée par Instagram. Instagram ne donne pas les abonnés gagnés par un Reel.':

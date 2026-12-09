@@ -2,9 +2,9 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import type { Target } from '../api'
+import type { CalendarItem, Target } from '../api'
 import { MEDIA_REMOVED_TEXTS } from '../core/post-preview.ts'
-import { cardBlocked, carouselSlides, draftTargets, heldTargetCards, removedView, slideView, videoPosterSources } from './post-preview-logic.ts'
+import { cardBlocked, carouselSlides, draftTargets, heldTargetCards, removedView, sheetPostId, slideView, videoPosterSources } from './post-preview-logic.ts'
 
 const preview = { url: '/api/cm/posts/7/preview?v=1', width: 1080, height: 1350 }
 const thumbnail = '/api/cm/posts/7/thumbnail'
@@ -15,6 +15,13 @@ test('videoPosterSources : serveur, base, puis miniature de la bibliothèque en 
   assert.deepEqual(videoPosterSources({ thumbnail, preview: null, assetThumbnail: 'https://drive/t.jpg' }), [thumbnail, 'https://drive/t.jpg'])
   assert.deepEqual(videoPosterSources({ thumbnail, assetThumbnail: null }), [thumbnail])
   assert.deepEqual(videoPosterSources({ thumbnail, preview: { ...preview, url: thumbnail }, assetThumbnail: '' }), [thumbnail])
+})
+
+test('videoPosterSources : miniature de la plateforme en tout dernier recours', () => {
+  const ig = 'https://cdn.instagram/t.jpg'
+  assert.deepEqual(videoPosterSources({ thumbnail, preview, assetThumbnail: 'https://drive/t.jpg', platformThumbnail: ig }), [thumbnail, preview.url, 'https://drive/t.jpg', ig])
+  assert.deepEqual(videoPosterSources({ thumbnail, platformThumbnail: ig }), [thumbnail, ig])
+  assert.deepEqual(videoPosterSources({ thumbnail, platformThumbnail: null }), [thumbnail])
 })
 
 test('carouselSlides : diapos triées, perdues sans source ; sans liste, la miniature en base', () => {
@@ -97,4 +104,26 @@ test('textes de « Média supprimé » : chaque clé a son anglais', () => {
     for (const m of readFileSync(join(dir, f), 'utf8').matchAll(/^\s*(['"`])((?:\\.|(?!\1).)*)\1\s*:/gm)) keys.add(m[2].replaceAll(/\\(['"`\\])/g, '$1'))
   }
   assert.deepEqual(MEDIA_REMOVED_TEXTS.filter(k => !keys.has(k)), [])
+})
+
+const targetItem = (post_id: number, variant_of: number | null): CalendarItem =>
+  ({ ...target(post_id, 'SCHEDULED'), post_id, kind: 'target', at: '2026-12-08T10:00:00Z', title: 'Reel', variant_of })
+const fetched = (id: number): CalendarItem => ({
+  id, kind: 'video', at: '2026-12-08T10:00:00Z', platform: 'instagram', account_id: 1, account_name: null, external_id: `x${id}`,
+  title: null, url: null, thumbnail_url: null, published_at: null, duration_sec: null, views: null, likes: null, comments: null,
+  shares: null, saves: null, via_chapote: true,
+})
+
+test('sheetPostId : version d’essai → sa principale, quelle que soit la cible trouvée en premier', () => {
+  assert.equal(sheetPostId([targetItem(43, 42), targetItem(42, null)], 'p42'), 42)
+  assert.equal(sheetPostId([fetched(9), targetItem(44, 42)], 'p42'), 42)
+  assert.equal(sheetPostId([targetItem(42, null)], 'target-5'), 42)
+})
+
+test('sheetPostId : sans cible, la clé « p42 » du groupe ; clé d’un autre regroupement → aucune', () => {
+  assert.equal(sheetPostId([fetched(9), fetched(10)], 'p42#1'), 42)
+  assert.equal(sheetPostId([fetched(9)], 'p42'), 42)
+  assert.equal(sheetPostId([fetched(9)], 't-reel du matin'), undefined)
+  assert.equal(sheetPostId([fetched(9)], 'video-9'), undefined)
+  assert.equal(sheetPostId([], null), undefined)
 })
