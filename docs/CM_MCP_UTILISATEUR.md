@@ -199,7 +199,42 @@ tous refusent, l'erreur de l'app.
 
 ### Outils Content
 
-À compléter.
+Code : `api/src/services/cm_user_mcp_content.py`. Outils d'écriture (`content:write`), sauf
+`content_list_proposals` (lecture). Chaque outil appelle la route du bouton de l'app par le pont : mêmes contrôles et
+mêmes messages que l'app pour la même personne (rôle sur le compte, nature et réseau ouverts au canal mcp, quotas,
+heure, droits). Annotations : `readOnlyHint=false` ; `destructiveHint=true` pour annuler, retirer, supprimer et écarter
+un brouillon proposé ; `openWorldHint=true` quand l'action peut faire partir une publication. Le journal note l'objet
+écrit (`post:<id>`, `target:<id>`, `proposal:<id>`, `asset:<id>`).
+
+Aucun outil ne prend d'identifiant d'espace. Le tiroir vient des comptes visés (`GET /accounts?scope=all` : tous dans le
+même tiroir, sinon refus « même propriétaire »), de la publication ou de la cible (déduit par la route), du brouillon
+proposé (`GET /proposals/{id}`) ou de la vidéo de la bibliothèque (premier tiroir qui l'a). Un invité « Peut publier »
+programme sur les comptes partagés avec lui, même si leur propriétaire n'a pas le MCP ; « Lecture seule » reçoit le
+refus de l'app. Aucun fichier ne part de l'assistant : une publication est un texte ou une vidéo de la bibliothèque
+(`asset_id`) ; image, carrousel, story et son restent à l'app.
+
+| Outil | Paramètres | Rend | Route |
+|---|---|---|---|
+| `content_create_post` | `title`, `targets [{account, scheduled_at, options}]` (1-20), `caption`, `asset_id`, `kind` (video\|text\|poll\|long_text\|thread ; absent : vidéo avec `asset_id`, sinon texte), `poll_choices`, `long_text`, `thread` (Threads), `draft`, `rights`, `rights_note`, `references` | `post_id`, `post` | `POST /posts` (publication prête : ni envoi ni `submit`, comme le site pour un texte ou une vidéo de la bibliothèque) |
+| `content_update_target` | `target_id`, `scheduled_at`, `text`, `options` | cible | `PATCH /targets/{id}` ; `text` part sous la clé du réseau (`editKey` du site : `caption` Instagram, `text` Threads, `description` Facebook, `title` TikTok, YouTube et podcast), lue par un `PATCH` vide préalable |
+| `content_publish_now` | `target_id` | cible | `POST /targets/{id}/publish-now` |
+| `content_cancel_target` | `target_id` | cible | `POST /targets/{id}/cancel` (définitif pour les routines, comme une personne) |
+| `content_retry_target` | `target_id`, `scheduled_at` | cible | `POST /targets/{id}/retry` |
+| `content_remove_published` | `target_id` | `platform` | `DELETE /targets/{id}/published` (reste en ligne sur le réseau) |
+| `content_hold_post` | `post_id`, `only_targets` | publication | `POST /posts/{id}/hold` |
+| `content_schedule_post` | `post_id`, `scheduled_at`, `now` | publication | `POST /posts/{id}/schedule` |
+| `content_add_targets` | `post_id`, `targets [{account, scheduled_at, options}]` | `added`, `skipped`, `post` | `POST /posts/{id}/targets` |
+| `content_update_post` | `post_id`, `rights`, `rights_note`, `references` | publication | `PATCH /posts/{id}` |
+| `content_delete_post` | `post_id`, `only_targets` | `ok`, `deleted` | `DELETE /posts/{id}` |
+| `content_list_proposals` | `limit` (1-100, 30), `cursor` | `proposals [{id, title, caption, scheduled_at, accounts, asset, options, owner, mine…}]`, `next_cursor` | `GET /proposals?org_id=` par tiroir |
+| `content_launch_proposal` | `proposal_id`, `scheduled_at`, `options {account: {…}}` | `post_id`, `post` | `GET /proposals/{id}` puis `POST /posts` avec la vidéo, le texte, les comptes, l'heure et les réglages du brouillon |
+| `content_dismiss_proposal` | `proposal_id` | `ok` | `GET /proposals/{id}` puis `POST /proposals/{id}/dismiss?org_id=` |
+| `content_update_asset` | `asset_id`, `title`, `caption` | vidéo de la bibliothèque | `PATCH /assets/{id}?org_id=` (premier tiroir qui l'a) |
+
+`content_launch_proposal` fait ce que fait « Valider » dans l'app (composeur pré-rempli puis `POST /posts`) : le
+brouillon passe « utilisé » au passage suivant de la bibliothèque. `POST /proposals/{id}/launch` n'est pas appelé : il
+exige la signature du lien donné par l'Assistant Chapote CM. Une tâche de fond lancée par l'action (envoi d'une cible
+due) voit le canal app et aucune personne pontée.
 
 ### Outils Community
 
