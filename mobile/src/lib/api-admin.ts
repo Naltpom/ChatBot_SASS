@@ -112,8 +112,13 @@ export const deleteUserStory = (id: number) => send<{ ok: boolean }>('DELETE', `
 export const addStoryComment = (id: number, body: string) => send<StoryComment>('POST', `/api/cm/admin/user-stories/${id}/comments`, { body })
 
 // Utilisateurs et fonctionnalités
-export interface AdminFeature { key: string; label: string; description: string; auto: string; default: boolean | null; users_on: number; users_off: number }
-export type FeatureSource = 'user' | 'default' | 'auto'
+export type AdminApp = 'content' | 'community' | 'clip' | 'chain'
+export type FeatureKind = 'access' | 'feature'
+export interface AdminFeature {
+  key: string; label: string; description: string; auto: string; default: boolean | null; users_on: number; users_off: number
+  app?: AdminApp; kind?: FeatureKind
+}
+export type FeatureSource = 'user' | 'default' | 'plan' | 'auto'
 export interface FeatureState { on: boolean; source: FeatureSource; override: boolean | null; note: string | null }
 export type MemberStatus = 'active' | 'waitlist' | 'blocked'
 export type MemberRole = 'member' | 'admin' | 'service'
@@ -122,16 +127,20 @@ export interface AdminUser {
   is_active: boolean; is_superadmin: boolean; is_staff: boolean; cm_access: 'beta' | 'actif' | null
   access: 'ok' | 'waitlist' | 'maintenance'; waitlist: boolean; features: Record<string, FeatureState>
   owner?: boolean; role?: MemberRole; status?: MemberStatus | null
+  accounts?: { count: number; platforms: string[] }; overrides?: number
 }
 export type UsersFilter = 'all' | 'admin' | 'waitlist' | 'blocked' | 'beta' | 'override'
 export interface AdminUsers {
   total: number; offset: number; limit: number; items: AdminUser[]; features: AdminFeature[]
   counts?: { total: number; waitlist: number; overrides: number }
 }
-export function getAdminUsers(p: { q?: string; filter?: UsersFilter; offset?: number } = {}) {
+export type UsersSort = 'joined' | 'seen' | 'name'
+export function getAdminUsers(p: { q?: string; filter?: UsersFilter; sort?: UsersSort; app?: AdminApp | null; offset?: number } = {}) {
   const qs = new URLSearchParams()
   if (p.q) qs.set('q', p.q)
   if (p.filter && p.filter !== 'all') qs.set('filter', p.filter)
+  if (p.sort && p.sort !== 'joined') qs.set('sort', p.sort)
+  if (p.app) qs.set('app', p.app)
   if (p.offset) qs.set('offset', String(p.offset))
   const s = qs.toString()
   return call<AdminUsers>(`/api/cm/admin/users${s ? `?${s}` : ''}`)
@@ -145,6 +154,49 @@ export const setUserMembership = (userId: number, body: { status?: MemberStatus;
 /** Accès donné avec l'e-mail de bienvenue (route de la bêta, adhésion active aussi). */
 export const giveAccessWithEmail = (userId: number) =>
   send<{ user_id: number; cm_access: string | null }>('POST', `/api/cm/launch/admin/${userId}/access`, { access: 'beta', email: true })
+
+// Profil d'une personne et quotas des comptes connectés
+/** Fonctionnalité telle que la personne la reçoit (profil). */
+export interface UserFeature {
+  key: string; label: string; description: string; kind: FeatureKind; auto: string; default: boolean | null
+  on: boolean; source: FeatureSource; override: boolean | null; note: string | null; group?: string
+}
+export interface ProfileApp { app: AdminApp; access: UserFeature | null; features: UserFeature[] }
+export interface QuotaRule { platform: string; kind: string; max_posts: number | null; updated_at?: string | null }
+export interface QuotaUsage {
+  kind: string; used: number; used_kind: number; limit: number | null; source: 'personal' | 'global' | null
+  rule: { platform: string; kind: string } | null; personal: number | null; ratio: number | null
+}
+export interface QuotaAccount {
+  platform: Platform; id: number; name: string; slug: string; avatar_url: string | null; connected_at: string | null
+  owner: { id: number; name: string | null; email: string } | null; personal_rules: boolean
+  kinds: QuotaUsage[]; max_ratio: number | null
+}
+export interface AdminProfile extends Omit<AdminUser, 'accounts'> {
+  apps: ProfileApp[]; accounts: QuotaAccount[]; quota_rules: QuotaRule[]
+}
+export interface QuotaPlatform {
+  platform: Platform; label: string; kinds: string[]; known_limit: { max: number | null; per: 'space' | 'checked_on_send' } | null
+}
+export interface AdminQuotas {
+  kinds: string[]; platforms: QuotaPlatform[]; cm_daily_posts: { max: number; per: 'space' }
+  rules: QuotaRule[]; personal_rules: (QuotaRule & { user: { id: number; name: string | null; email: string } | null })[]
+  accounts?: { total: number; offset: number; limit: number; items: QuotaAccount[] }
+}
+export type QuotaRuleInput = Pick<QuotaRule, 'platform' | 'kind' | 'max_posts'>
+export const getAdminUser = (id: number) => call<AdminProfile>(`/api/cm/admin/users/${id}`)
+export const setUserQuotas = (id: number, rules: QuotaRuleInput[]) => send<AdminProfile>('PUT', `/api/cm/admin/users/${id}/quotas`, { rules })
+export function getAdminQuotas(p: { platform?: string | null; near?: boolean; personal?: boolean; q?: string; offset?: number } = {}) {
+  const qs = new URLSearchParams()
+  if (p.platform) qs.set('platform', p.platform)
+  if (p.near) qs.set('near', '1')
+  if (p.personal) qs.set('personal', '1')
+  if (p.q) qs.set('q', p.q)
+  if (p.offset) qs.set('offset', String(p.offset))
+  const s = qs.toString()
+  return call<AdminQuotas>(`/api/cm/admin/quotas${s ? `?${s}` : ''}`)
+}
+export const setGlobalQuotas = (rules: QuotaRuleInput[]) => send<AdminQuotas>('PUT', '/api/cm/admin/quotas', { rules })
 
 // RGPD : effacer tout ce que Chapote garde sur un compte réseau
 export interface RgpdAccount {

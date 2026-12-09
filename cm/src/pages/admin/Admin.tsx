@@ -1,7 +1,8 @@
 // Administration de la plateforme (/admin), réservée aux superadmins : réglages qui valent pour tous les
 // utilisateurs de Chapote CM. Coque = onglets des rubriques (shared.tsx) au-dessus de chaque page ; tableau de
 // bord = une tuile par rubrique avec son état : diffusion par plateforme (/admin/diffusion), niveaux des notifications (/admin/notifications), textes légaux
-// (/admin/legal), nouveautés de « Quoi de neuf » (/admin/nouveautes), utilisateurs et fonctionnalités, liste d'attente comprise (/admin/utilisateurs), carnet des
+// (/admin/legal), nouveautés de « Quoi de neuf » (/admin/nouveautes), utilisateurs et fonctionnalités, liste d'attente comprise (/admin/utilisateurs),
+// quotas des comptes connectés (/admin/quotas, onglet des utilisateurs : pas de rubrique à elle), carnet des
 // user stories (/admin/user-stories), fonctionnalités par plateforme (/admin/fonctionnalites), feuille de route des
 // réseaux de la page publique /vision (/admin/vision), briques et plans de Chain Maker (/admin/chain). L'accès est vérifié par l'API (second facteur exigé, re-vérification : ./shared.tsx).
 // Le plan de lancement (/promo) n'est pas de l'administration : il n'est pas ici.
@@ -162,6 +163,14 @@ export function AdminHome() {
                 </span>
               : <span className="small muted">{t('Fonctionnalités par personne, liste d’attente et accès bêta.')}</span>}
           </Tile>
+          <Link to="/admin/quotas" className="adm-tile" style={{ '--tone': 'var(--g-teal)' } as CSSProperties}>
+            <span className="adm-tile-top">
+              <SectionIcon icon="chart" tone="var(--g-teal)" />
+              <span className="adm-tile-title">{t('Quotas des comptes')}</span>
+              <span className="adm-tile-go" aria-hidden="true"><Icon name="right" size={16} /></span>
+            </span>
+            <span className="adm-tile-body"><span className="small muted">{t('Publications par compte et par 24 h : utilisation, règles globales et personnelles.')}</span></span>
+          </Link>
         </div>
       )}
     </>

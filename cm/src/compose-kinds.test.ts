@@ -22,6 +22,13 @@ test('natures proposées : celles de mes plateformes, la vidéo toujours', () =>
   assert.deepEqual(availableKinds(KINDS, []), ['video'])
 })
 
+test('nature fermée pour la personne ([] dans post_kinds) : plus proposée, la vidéo toujours', () => {
+  const closed = { ...KINDS, image: [], carousel: [], poll: [] }
+  assert.deepEqual(availableKinds(closed, ['threads', 'facebook'], ['poll']), ['video', 'text'])
+  assert.equal(kindAccepts(closed, 'image', 'facebook'), false)
+  assert.deepEqual(availableKinds({ ...KINDS, video: [] }, ['tiktok']), ['video'])
+})
+
 test('son : proposé seulement quand /config.post_kinds.audio le dit, pour ses plateformes', () => {
   const withAudio = { ...KINDS, video: [...KINDS.video, 'podcast'], audio: ['podcast'] }
   assert.deepEqual(availableKinds(withAudio, ['tiktok', 'podcast']), ['video', 'audio'])

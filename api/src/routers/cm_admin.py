@@ -27,30 +27,42 @@ re-vérification POST /api/auth/2fa/step-up puis réessaie).
   /api/cm/routine/user-stories (routers/cm.py, auteur « service »).
 - « Notre vision », feuille de route des réseaux : routes à part, routers/cm_vision.py (le tableau de bord donne
   `vision {total, public}`).
-- Utilisateurs et fonctionnalités (services/cm_features.py) : `GET /api/cm/admin/features` (registre, réglage
-  global, nombre d'exceptions ; `bricks` : briques de Chain `brick.<clé>`, avec `group` = fournisseur) ;
+- Utilisateurs et fonctionnalités (services/cm_features.py) : `GET /api/cm/admin/features` (registre avec l'app
+  `app` et la nature `kind` (access : accès à l'app, feature : fonction), réglage global, nombre d'exceptions ;
+  `bricks` : briques de Chain `brick.<clé>`, avec `group` = fournisseur) ;
   `PUT /api/cm/admin/features/{key} {default}` (vrai, faux, ou null = règle automatique ; `brick.<clé>` accepté) ;
   `GET /api/cm/admin/users[?q=&filter=all|superadmin|waitlist|beta|override&offset=]` (50 par page, état de chaque
   fonctionnalité de `features` et sa source ; `bricks` comme ci-dessus) ;
   `PUT /api/cm/admin/users/{id}/features/{key} {enabled, note}` (exception de la personne ; null = retour au défaut ;
-  clés de `features` et `brick.<clé>`) ; filtre et compte « override » : exceptions des clés de `features` seulement.
-  L'accès bêta reste `POST /api/cm/launch/admin/{id}/access`.
+  clés de `features` et `brick.<clé>`) ; filtre et compte « override » : exceptions des clés de `features` et règles
+  de quota personnelles. L'accès bêta reste `POST /api/cm/launch/admin/{id}/access`.
+- Personnes et quotas (services/cm_admin_users.py, règles de services/cm_quotas.py) :
+  `GET /api/cm/admin/users[?sort=joined|seen|name&app=content|community|clip|chain]` : en plus, par ligne,
+  `accounts {count, platforms}` (comptes connectés) et `overrides` (nombre d'exceptions) ;
+  `GET /api/cm/admin/users/{id}` (profil : la ligne, plus `apps` (accès et fonctionnalités de chaque app, briques de
+  Chain comprises), `accounts` (comptes connectés, quota de chaque nature acceptée), `quota_rules`) ;
+  `PUT /api/cm/admin/users/{id}/quotas {rules: [{platform, kind, max_posts}]}` (règles personnelles, `*` accepté,
+  max_posts null efface ; rend le profil) ;
+  `GET /api/cm/admin/quotas[?platform=&near=1&personal=1&q=&offset=]` (règles globales et personnelles,
+  plateformes avec leurs natures et leur limite connue, comptes connectés de toutes les personnes, 50 par page,
+  les plus proches de leur quota d'abord) ; `PUT /api/cm/admin/quotas {rules: […]}` (règles globales ; rend les
+  réglages sans les comptes). Règle refusée : 422, rien n'est écrit.
 """
 from typing import Literal, Optional
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile, status
 from pydantic import BaseModel, Field
-from sqlalchemy import exists, func, or_, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.config import settings
 from src.core.database import get_db
 from src.core.time import utcnow
 from src.i18n import lang_of
-from src.models.cm_admin import CmChangelogEntry, CmUserFeature, CmUserStory
+from src.models.cm_admin import CmChangelogEntry, CmUserStory
 from src.models.user import User
-from src.services import (cm_admin_levels, cm_changelog, cm_diffusion, cm_features, cm_launch, cm_legal, cm_user_stories,
-                          cm_vision, memberships, platforms)
+from src.services import (cm_admin_levels, cm_admin_users, cm_changelog, cm_diffusion, cm_features, cm_launch, cm_legal,
+                          cm_quotas, cm_user_stories, cm_vision, memberships, platforms)
 from src.services.platforms import PlatformName
 from src.services.cm_changelog import ChangelogError
 from src.services.cm_legal import LegalError
@@ -503,8 +515,7 @@ async def _users_counts(db: AsyncSession) -> dict:
     total = await db.scalar(select(func.count()).select_from(User).where(_cm_rows((memberships.ACTIVE,)))) or 0
     waiting = await db.scalar(select(func.count()).select_from(UserApp).where(
         UserApp.app == "cm", UserApp.status == memberships.WAITLIST)) or 0
-    overrides = await db.scalar(select(func.count(func.distinct(CmUserFeature.user_id)))
-                                .where(CmUserFeature.key.in_(list(cm_features.BY_KEY)))) or 0
+    overrides = await db.scalar(select(func.count()).select_from(User).where(cm_admin_users.override_filter())) or 0
     return {"total": int(total), "waitlist": int(waiting), "overrides": int(overrides)}
 
 
@@ -522,6 +533,7 @@ async def _user_rows(db: AsyncSession, users: list) -> list[dict]:
     for u in users:
         await memberships.load(db, u)
     states = await cm_features.states_for(db, users)
+    extras = await cm_admin_users.row_extras(db, ids)
     out = []
     for u in users:
         admin = memberships.is_admin(u, "cm")
@@ -533,7 +545,7 @@ async def _user_rows(db: AsyncSession, users: list) -> list[dict]:
                     "role": role, "status": memberships.status_of(u, "cm"),
                     "is_staff": cm_launch.is_staff(u), "cm_access": u.cm_access,
                     "access": await cm_launch.access_for(db, u), "waitlist": u.id in listed,
-                    "features": states.get(u.id, {})})
+                    "features": states.get(u.id, {}), **extras[u.id]})
     return out
 
 
@@ -558,6 +570,8 @@ async def set_feature_default(key: str, body: FeatureDefaultIn, db: AsyncSession
 @router.get("/users")
 async def list_users(q: Optional[str] = Query(None, max_length=100),
                      filter: Literal["all", "admin", "superadmin", "waitlist", "beta", "blocked", "override"] = "all",
+                     sort: Literal["joined", "seen", "name"] = "joined",
+                     app: Optional[Literal["content", "community", "clip", "chain"]] = None,
                      offset: int = Query(0, ge=0),
                      db: AsyncSession = Depends(get_db), user: User = Depends(require_cm_admin)):
     """Les personnes de cm (pas les comptes chapote.fr ou music qui n'y sont jamais entrés) : membres, et avec les
@@ -576,15 +590,74 @@ async def list_users(q: Optional[str] = Query(None, max_length=100),
         conds.append(_cm_rows((memberships.ACTIVE,)))
         conds.append(User.cm_access == "beta")
     elif filter == "override":
-        conds.append(exists().where(CmUserFeature.user_id == User.id, CmUserFeature.key.in_(list(cm_features.BY_KEY))))
+        conds.append(cm_admin_users.override_filter())
     else:
         conds.append(_cm_rows((memberships.ACTIVE,)))
+    if app is not None:
+        conds.append(await cm_admin_users.app_filter(db, app))
     total = await db.scalar(select(func.count()).select_from(User).where(*conds)) or 0
-    users = list((await db.execute(select(User).where(*conds).order_by(User.created_at.desc(), User.id.desc())
+    users = list((await db.execute(select(User).where(*conds).order_by(*cm_admin_users.order_by(sort))
                                    .offset(offset).limit(USERS_PAGE))).scalars())
     return {"total": int(total), "offset": offset, "limit": USERS_PAGE, "items": await _user_rows(db, users),
             "features": await cm_features.feature_out(db),
             "bricks": await cm_features.feature_out(db, dynamic_only=True), "counts": await _users_counts(db)}
+
+
+async def _target(db: AsyncSession, user_id: int) -> User:
+    target = await db.get(User, user_id)
+    if target is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Compte introuvable.")
+    return target
+
+
+async def _profile(db: AsyncSession, target: User) -> dict:
+    return {**(await _user_rows(db, [target]))[0], **await cm_admin_users.profile(db, target)}
+
+
+@router.get("/users/{user_id}")
+async def user_profile(user_id: int, db: AsyncSession = Depends(get_db), user: User = Depends(require_cm_admin)):
+    return await _profile(db, await _target(db, user_id))
+
+
+class QuotaRuleIn(BaseModel):
+    platform: str = Field(max_length=20)
+    kind: str = Field(max_length=12)
+    max_posts: Optional[int] = Field(None, ge=0, le=100000)
+
+
+class QuotaRulesIn(BaseModel):
+    rules: list[QuotaRuleIn] = Field(max_length=100)
+
+
+async def _set_rules(db: AsyncSession, user_id: Optional[int], body: QuotaRulesIn, by_id: int) -> None:
+    try:
+        await cm_quotas.set_rules(db, user_id, [(r.platform, r.kind, r.max_posts) for r in body.rules], by_id)
+    except cm_quotas.RuleError as e:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(e))
+
+
+@router.put("/users/{user_id}/quotas")
+async def set_user_quotas(user_id: int, body: QuotaRulesIn, db: AsyncSession = Depends(get_db),
+                          user: User = Depends(require_cm_admin)):
+    target = await _target(db, user_id)
+    await _set_rules(db, target.id, body, user.id)
+    return await _profile(db, target)
+
+
+@router.get("/quotas")
+async def list_quotas(platform: Optional[PlatformName] = None, near: bool = False, personal: bool = False,
+                      q: Optional[str] = Query(None, max_length=100), offset: int = Query(0, ge=0),
+                      db: AsyncSession = Depends(get_db), user: User = Depends(require_cm_admin)):
+    return {**await cm_admin_users.quotas_settings(db),
+            "accounts": await cm_admin_users.accounts_page(db, platform=platform, q=q, near=near, personal=personal,
+                                                           offset=offset)}
+
+
+@router.put("/quotas")
+async def set_global_quotas(body: QuotaRulesIn, db: AsyncSession = Depends(get_db),
+                            user: User = Depends(require_cm_admin)):
+    await _set_rules(db, None, body, user.id)
+    return await cm_admin_users.quotas_settings(db)
 
 
 class MembershipIn(BaseModel):
