@@ -118,7 +118,6 @@ const EN: Record<string, string> = {
   'Je ne sais pas encore': 'I don’t know yet',
   'Gratuit seulement': 'Free only',
   'Prix : ne sait pas': 'Price: doesn’t know',
-  '/ mois': '/ month',
   'Prix prêt à payer par mois': 'Willingness to pay per month',
   // Questionnaire de la liste d'attente (tutoiement), inscription, administration
   'Indique ton e-mail.': 'Enter your email.',
@@ -256,7 +255,6 @@ const EN: Record<string, string> = {
   'Méthode d’inscription': 'Sign-up method',
   'Adresse e-mail': 'Email address',
   'Adresses e-mail non confirmées': 'Unconfirmed email addresses',
-  'Comptées à part : les autres chiffres ne comptent que les adresses confirmées.': 'Counted separately: the other figures only count confirmed addresses.',
   // Administration de la liste d'attente : relevé anti-fraude
   'Score {n}': 'Score {n}',
   'Pas de relevé': 'No record',
@@ -268,7 +266,6 @@ const EN: Record<string, string> = {
   'Risque inconnu': 'Unknown risk',
   'Marquer suspect': 'Mark as suspect',
   'Suspects': 'Suspects',
-  'Marqués par l’admin ou score de 4 et plus, adresses confirmées ou non.': 'Marked by an admin or scored 4 or more, confirmed addresses or not.',
   'Relevé à l’inscription · score {n}': 'Sign-up record · score {n}',
   'Méthode': 'Method',
   'relevé à l’arrivée sur la liste d’attente': 'recorded on joining the waiting list',
@@ -306,5 +303,16 @@ const EN: Record<string, string> = {
   '{email} retiré de la liste.': '{email} removed from the list.',
   'Ce compte a d’autres activités : à traiter dans Utilisateurs.': 'This account has other activity: handle it in Users.',
   'Ce compte est déjà retiré, il sera supprimé dans l’heure.': 'This account is already removed; it will be deleted within the hour.',
+  // Administration de la liste d'attente : tableau des inscrits et statistiques
+  'Inscrits': 'Sign-ups',
+  'Inscrits · {n}': 'Sign-ups · {n}',
+  '{prix} / mois': '{prix} / month',
+  'Risque': 'Risk',
+  'Inscrit le': 'Joined',
+  'A laissé un message': 'Left a message',
+  'Détail de {nom}': 'Details for {nom}',
+  'Lancement': 'Launch',
+  'Comptées à part des autres chiffres': 'Counted apart from the other figures',
+  'Admin ou score ≥ 4': 'Admin or score ≥ 4',
 }
 export default EN
