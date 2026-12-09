@@ -157,6 +157,13 @@ TYPES: dict[str, NotifType] = {t.key: t for t in (
               "Quelqu’un rejoint la bêta (où il s’est arrêté dans le questionnaire), ou revient le finir.",
               "Someone joins the beta (and where they stopped in the questions), or comes back to finish.",
               "admin", "info", account=False, quiet_when_on_site=False, staff_only=True, bell_kind="beta_signup"),
+    NotifType("meta_tester", "Connexion Instagram ou Threads refusée", "Instagram or Threads connection refused",
+              "Meta refuse la connexion d’un compte pendant la phase de test (compte pas encore testeur), ou la "
+              "personne envoie son pseudo pour être invitée.",
+              "Meta refuses to connect an account during the test phase (account not a tester yet), or the person "
+              "sends their username to be invited.",
+              "admin", "important", account=False, quiet_when_on_site=False, staff_only=True,
+              bell_kind="meta_tester"),
     NotifType("protocut", "Clip Maker : projets", "Clip Maker: projects",
               "Un projet de découpage est lancé, bloqué, repris après un redémarrage, ou ses clips sont prêts.",
               "A clipping project starts, gets stuck, resumes after a restart, or its clips are ready.",
@@ -175,7 +182,8 @@ BELL_KINDS: dict[str, str] = {"published": "published", "failed": "failed", "dra
                               "comments": "comments", "messages": "messages", "storage": "storage",
                               "reconnect": "reconnect", "drafts_ready": "drafts_ready", "new_login": "new_login",
                               "invitation": "invitation", "beta_signup": "beta_signup", "protocut": "protocut",
-                              "keyword_blocked": "keyword_blocked", "chain": "chain", "paused": "paused"}
+                              "keyword_blocked": "keyword_blocked", "chain": "chain", "paused": "paused",
+                              "meta_tester": "meta_tester"}
 
 
 def reserved_categories() -> set[str]:

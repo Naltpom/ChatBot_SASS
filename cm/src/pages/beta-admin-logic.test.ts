@@ -2,8 +2,9 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import type { BetaAdmin, BetaRisk, BetaRow } from '../api.ts'
 import {
-  authMethodBadge, captchaLabel, confirmationBadge, deviceLabel, originLabel, placeLabel, removeRefusal, riskBadge,
-  riskReasons, withRisk, withoutRow,
+  authMethodBadge, captchaLabel, cardAuthLabel, confirmationBadge, dateLabel, deviceLabel, filterCounts, originLabel,
+  placeLabel, removeRefusal, riskBadge, riskReasons, rowNetworks, rowStep, secs, stepPct, toggleId, viewFromParams,
+  withRisk, withoutRow,
 } from './beta-admin-logic.ts'
 
 test('méthode d’inscription : Google, Apple, E-mail', () => {
@@ -110,4 +111,67 @@ test('« Retirer » refusé : 409 not_removable et already_removed reconnus, le 
   assert.equal(removeRefusal({ status: 400, data: { code: 'already_removed' } }), null)
   assert.equal(removeRefusal({ status: 404 }), null)
   assert.equal(removeRefusal(null), null)
+})
+
+test('nombres des filtres : tous = confirmés + non confirmés, suspects ; Android, Bêta, En attente sans nombre', () => {
+  assert.deepEqual(filterCounts({ total: 23, unconfirmed: 2, suspect: 3 }), { '': 25, waiting: null, android: null, beta: null, suspect: 3 })
+  assert.equal(filterCounts({ total: 23 })[''], 23)
+  assert.equal(filterCounts({ total: 0 }).suspect, null)
+  assert.equal(filterCounts({ total: 0, suspect: 0 }).suspect, 0)
+  assert.equal(filterCounts({ total: 23, unconfirmed: 0, suspect: 1 })[''], 23)
+  assert.deepEqual(filterCounts({ total: 23, unconfirmed: 2 }), { '': 25, waiting: null, android: null, beta: null, suspect: null })
+})
+
+test('étape du questionnaire : bornée, finalisée sans étape comptée comme finie', () => {
+  assert.equal(rowStep({ step: 3, filled_at: null }, 7), 3)
+  assert.equal(rowStep({ step: 12, filled_at: null }, 7), 7)
+  assert.equal(rowStep({ step: -1, filled_at: null }, 7), 0)
+  assert.equal(rowStep({ step: undefined as unknown as number, filled_at: '2026-12-01T10:00:00Z' }, 7), 7)
+  assert.equal(rowStep({ step: undefined as unknown as number, filled_at: null }, 7), 0)
+})
+
+test('réseaux : liste du questionnaire, sinon champs fixes remplis', () => {
+  const nets = [{ p: 'threads' as const, h: 'marie' }]
+  assert.deepEqual(rowNetworks({ networks: nets, instagram: 'x', tiktok: null, youtube: null }), nets)
+  assert.deepEqual(rowNetworks({ networks: [], instagram: 'ig', tiktok: null, youtube: '@yt' }),
+    [{ p: 'instagram', h: 'ig' }, { p: 'youtube', h: '@yt' }])
+  assert.deepEqual(rowNetworks({ networks: [], instagram: null, tiktok: null, youtube: null }), [])
+})
+
+test('lignes dépliées : ajout, retrait, ensemble d’origine intact', () => {
+  const open = new Set([1])
+  assert.deepEqual([...toggleId(open, 2)].sort(), [1, 2])
+  assert.deepEqual([...toggleId(open, 1)], [])
+  assert.deepEqual([...open], [1])
+})
+
+test('vue de la page : stats seulement pour vue=stats, sinon la liste', () => {
+  assert.equal(viewFromParams(new URLSearchParams('vue=stats')), 'stats')
+  assert.equal(viewFromParams(new URLSearchParams('')), 'list')
+  assert.equal(viewFromParams(new URLSearchParams('vue=autre')), 'list')
+  assert.equal(viewFromParams(new URLSearchParams('vue=STATS&x=1')), 'list')
+})
+
+test('libellé de la carte : non confirmée avant la méthode, méthode inconnue « Autre », rien sans les deux', () => {
+  assert.deepEqual(cardAuthLabel({ auth_source: 'google', email_confirmed: false }), { label: 'Non confirmé', tone: 'warn' })
+  assert.deepEqual(cardAuthLabel({ auth_source: 'google', email_confirmed: true }), { label: 'Google', tone: 'muted' })
+  assert.deepEqual(cardAuthLabel({ auth_source: 'facebook', email_confirmed: true }), { label: 'Autre', tone: 'muted' })
+  assert.deepEqual(cardAuthLabel({ auth_source: undefined, email_confirmed: false }), { label: 'Non confirmé', tone: 'warn' })
+  assert.equal(cardAuthLabel({ auth_source: undefined, email_confirmed: undefined }), null)
+})
+
+test('durées et avancement', () => {
+  assert.equal(secs(null), '—')
+  assert.equal(secs(8_400), '8 s')
+  assert.equal(secs(65_000), '1 min 05')
+  assert.equal(stepPct(0), 0)
+  assert.equal(stepPct(7), 100)
+  assert.equal(stepPct(12), 100)
+})
+
+test('dates : vide sans date ou date illisible, jour et mois seuls en version courte', () => {
+  assert.equal(dateLabel(null, 'fr'), '')
+  assert.equal(dateLabel('pas une date', 'fr'), '')
+  assert.match(dateLabel('2026-11-03T10:00:00Z', 'en', true), /^3 Nov$/)
+  assert.ok(!/\d{2}:\d{2}/.test(dateLabel('2026-11-03T10:00:00Z', 'fr', true)))
 })

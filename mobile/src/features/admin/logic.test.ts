@@ -2,10 +2,10 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   appsOf, badgesOf, choiceOf, countByStatus, eraseConfirmed, featureSource, filterStories, globalDraft, groupByApp, historyLine,
-  knownLimit, memberActions, needsStepUp, parseLimit, personalDraft, quotaTone, quotaValue, ruleChanges, storiesActive, usersQuery,
+  knownLimit, memberActions, needsStepUp, parseLimit, quotaTone, quotaValue, ruleChanges, storiesActive, usersQuery,
   withChoice,
 } from './logic.ts'
-import type { AdminUser, QuotaAccount, QuotaUsage, UserStory } from '../../lib/api-admin'
+import type { AdminUser, QuotaUsage, UserStory } from '../../lib/api-admin'
 
 const story = (id: number, over: Partial<UserStory> = {}): UserStory => ({
   id, title: `Story ${id}`, story: 'En tant que…', details: null, area: null, status: 'idea', priority: 'medium',
@@ -100,10 +100,8 @@ test('quotas : couleur et valeur de la pastille', () => {
   assert.deepEqual(knownLimit({ known_limit: { max: 50, per: 'space' } }), { text: '{n} envois / 24 h par espace', vars: { n: 50 } })
 })
 
-test('quotas : champs « Ma règle » et règles envoyées', () => {
-  const acc = (id: number, kinds: QuotaUsage[]) => ({ platform: 'instagram', id, kinds } as QuotaAccount)
-  const draft = personalDraft([acc(1, [usage({ kind: 'video', personal: 5 }), usage({ kind: 'story' })]), acc(2, [usage({ kind: 'video', personal: 5 })])])
-  assert.deepEqual(draft, { 'instagram:video': '5', 'instagram:story': '' })
+test('quotas : règles envoyées', () => {
+  const draft = { 'instagram:video': '5', 'instagram:story': '' }
   assert.equal(parseLimit(''), null)
   assert.equal(parseLimit(' 12 '), 12)
   assert.equal(parseLimit('-1'), undefined)

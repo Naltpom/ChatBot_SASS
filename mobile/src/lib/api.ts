@@ -19,6 +19,7 @@ import type { AppsConfig, AppsPrefs } from '../core/apps.ts'
 import type { NotifLink, NotifState } from '../core/notifications.ts'
 import type { PostMediaItem, PostPreviewImage } from '../core/post-preview.ts'
 import type { PublicConfig } from '../core/sso.ts'
+import { testerFailurePath, type TesterFailureBody, type TesterFailureResult, type TesterPlatform } from '../core/meta-testers.ts'
 import type { AccountDeleted } from '../core/account-deletion.ts'
 import { publishableAccounts, type NetworkFeatures, type PostRight } from '../core/networks.ts'
 export type { AccountStatus, GroupColor, Platform }
@@ -372,6 +373,9 @@ export async function openAuthorize(authorizeUrl: string) {
 export const exchangeOAuth = (platform: Platform, code: string, state: string) =>
   send<{ account: unknown; org_id: number | null }>('POST',
     oauthPath(platform, 'exchange'), { code, state })
+/** Connexion Instagram ou Threads refusée pendant la phase de test : erreur du retour et pseudo envoyés aux admins. */
+export const reportTesterFailure = (platform: TesterPlatform, body: TesterFailureBody) =>
+  send<TesterFailureResult>('POST', testerFailurePath(platform), body)
 export const addRoutineAccount = (org: number | null, username: string) =>
   send<Account>('POST', '/api/cm/instagram/routine-accounts', { org_id: org, username })
 export const disconnect = (org: number | null, a: Account) => {
@@ -576,7 +580,7 @@ export function seenId(messages: DmMessage[], seenAt?: number | null): string | 
   return Date.parse(mine.at.replace(/\+0000$/, 'Z')) / 1000 <= seenAt + 1 ? mine.id : null
 }
 /** Notifications (même liste que la cloche du site) : 50 dernières, lues ou non. */
-export type NotifKind = 'published' | 'failed' | 'draft' | 'manual' | 'comments' | 'messages' | 'storage' | 'reconnect' | 'drafts_ready' | 'new_login' | 'invitation' | 'beta_signup' | 'protocut' | 'chain' | 'keyword_blocked' | 'paused'
+export type NotifKind = 'published' | 'failed' | 'draft' | 'manual' | 'comments' | 'messages' | 'storage' | 'reconnect' | 'drafts_ready' | 'new_login' | 'invitation' | 'beta_signup' | 'protocut' | 'chain' | 'keyword_blocked' | 'paused' | 'meta_tester'
 export interface Notif {
   id: number; kind: NotifKind; title: string; body: string | null; read: boolean; created_at: string
   state?: NotifState

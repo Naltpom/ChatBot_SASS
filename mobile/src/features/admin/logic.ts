@@ -2,7 +2,7 @@
 // (cm/src/pages/admin/users-logic.ts et stories-meta.ts). Libellés en français, traduits avec t() à l'affichage.
 import { APPS, APP_IDS } from '../../core/apps.ts'
 import type {
-  AdminApp, AdminFeature, AdminNews, AdminQuotas, AdminUser, FeatureSource, FeatureState, MemberRole, MemberStatus, QuotaAccount,
+  AdminApp, AdminFeature, AdminNews, AdminQuotas, AdminUser, FeatureSource, FeatureState, MemberRole, MemberStatus,
   QuotaPlatform, QuotaRuleInput, QuotaUsage, StoryPriority, StoryStatus, UserFeature, UserStory, UsersFilter, UsersSort,
 } from '../../lib/api-admin'
 
@@ -208,18 +208,12 @@ export function knownLimit(p: Pick<QuotaPlatform, 'known_limit'>): { text: strin
 }
 
 const ruleKey = (platform: string, kind: string) => `${platform}:${kind}`
-/** Champ « Ma règle » : entier ≥ 0, vide = règle globale ; undefined si la saisie n'est pas un nombre. */
+/** Champ d'une règle de quota : entier de 6 chiffres au plus, vide = pas de règle ; undefined si la saisie n'est pas un
+ *  nombre. */
 export function parseLimit(v: string): number | null | undefined {
   const s = v.trim()
   if (!s) return null
   return /^\d{1,6}$/.test(s) ? Number(s) : undefined
-}
-
-/** Valeurs des champs « Ma règle » du profil, une par plateforme et nature (deux comptes d'une plateforme partagent la règle). */
-export function personalDraft(accounts: QuotaAccount[]): Record<string, string> {
-  const out: Record<string, string> = {}
-  for (const a of accounts) for (const k of a.kinds) out[ruleKey(a.platform, k.kind)] ??= k.personal == null ? '' : String(k.personal)
-  return out
 }
 
 /** Valeurs des champs des règles globales, une par plateforme et nature acceptée. */

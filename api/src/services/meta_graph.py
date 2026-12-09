@@ -24,14 +24,16 @@ import httpx
 
 TRANSIENT_CODES = (1, 2, 4, 17, 32, 341, 368, 613, 80001, 80002, 80005, 80006)
 RATE_CODES = (4, 17, 32, 613, 80001, 80002, 80005, 80006)
+# Threads : « The user has not accepted the invite to test the app » (app en phase de test).
+NOT_TESTER_CODE = 1349245
 
 # Remplacé dans les tests (httpx.MockTransport).
 _transport: Optional[httpx.AsyncBaseTransport] = None
 
 
 class MetaError(Exception):
-    """Erreur d'une API Meta. `code` : nom court (invalid_token, rate_limited, scope_missing, no_access, network,
-    invalid_response, meta_<code>, http_<statut>)."""
+    """Erreur d'une API Meta. `code` : nom court (invalid_token, rate_limited, scope_missing, no_access, not_tester,
+    network, invalid_response, meta_<code>, http_<statut>)."""
 
     def __init__(self, code: str, message: str = "", http_status: int = 0, subcode: Optional[int] = None,
                  transient: bool = False, fbtrace_id: Optional[str] = None, raw_code: Optional[int] = None):
@@ -78,6 +80,8 @@ def parse_error(resp: httpx.Response, body: dict, err_cls) -> MetaError:
             name = "scope_missing"
         elif code == 100 and str(err.get("message") or "").lower().startswith("unsupported"):
             name = "no_access"
+        elif NOT_TESTER_CODE in (code, sub):
+            name = "not_tester"
         else:
             name = f"meta_{code}" if code else f"http_{resp.status_code}"
         transient = name != "invalid_token" and (
@@ -87,7 +91,8 @@ def parse_error(resp: httpx.Response, body: dict, err_cls) -> MetaError:
     if isinstance(err, str):
         return err_cls("oauth_error", body.get("error_description") or body.get("error_message") or err, resp.status_code)
     if body.get("error_type"):   # OAuth Threads : {"error_type": "OAuthException", "code": 400, "error_message": "..."}
-        return err_cls("oauth_error", body.get("error_message") or "", resp.status_code)
+        name = "not_tester" if body.get("code") == NOT_TESTER_CODE else "oauth_error"
+        return err_cls(name, body.get("error_message") or "", resp.status_code)
     return err_cls(f"http_{resp.status_code}", "", resp.status_code, transient=resp.status_code >= 500)
 
 
