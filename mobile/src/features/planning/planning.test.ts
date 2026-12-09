@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  byDay, dayCount, dayKey, dayRows, filterByStatus, parseStatusFilter, filterItems, groupItems, matchesStatus, groupOf, openTarget, periodSummary, pillOf, postIdOf, rowNote, rowSide,
+  byDay, dayCount, dayKey, dayRows, filterByStatus, parseStatusFilter, filterItems, groupItems, matchesStatus, groupOf, navPostIds, openTarget, periodSummary, pillOf, postIdOf, rowNote, rowSide,
   searchSections, shiftKey, shortTitle, startOfWeek, stateOf, weekKeys, weekRange,
 } from './calendar.ts'
 import { diffsOf, editableText, initialOpen, postItems, postWindow, splitCommon, tiktokLinkOk, linkOk, manualTexts, postReferences, sheetCards, targetEditMode, targetTextPatch } from './sheet.ts'
@@ -85,6 +85,21 @@ test('ouverture d’une ligne', () => {
   assert.deepEqual(openTarget(v), { pathname: '/video/[id]', id: '5' })
   const [pv] = groupItems([video({ group: 'p42' })])
   assert.deepEqual(openTarget(pv), { pathname: '/post/[id]', id: '42' })
+})
+
+test('navPostIds : publications dans l’ordre de la liste, vidéos hors Chapote sautées, une fois chacune', () => {
+  const gs = groupItems([
+    target({ id: 1, post_id: 20, group: 'p20', at: '2026-11-24T08:00:00Z' }),
+    video({ id: 7, group: 'tautre|2026-11-24', at: '2026-11-24T09:00:00Z' }),
+    target({ id: 2, post_id: 10, group: 'p10', at: '2026-11-24T10:00:00Z' }),
+    target({ id: 3, post_id: 20, group: 'p20', at: '2026-11-24T19:00:00Z' }),
+    video({ id: 8, group: 'p30', at: '2026-11-24T20:00:00Z' }),
+  ])
+  assert.equal(gs.length, 5)
+  assert.deepEqual(navPostIds(gs), [20, 10, 30])
+  assert.deepEqual(navPostIds([...gs].reverse()), [30, 20, 10])
+  assert.deepEqual(navPostIds(groupItems([video()])), [])
+  assert.deepEqual(navPostIds([]), [])
 })
 
 test('résumés, notes et groupe', () => {

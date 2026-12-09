@@ -2,9 +2,13 @@
 // pleine largeur adapté à la nature, Télécharger, fiche vidéo, légende commune repliable, puis une carte par plateforme
 // avec son état et ses actions ; brouillon : comptes visés, heure prévue, Programmer et Supprimer à la place des cartes
 // de ses cibles en brouillon.
-import { useLocalSearchParams, useRouter } from 'expo-router'
-import { useMemo, useState } from 'react'
-import { Pressable, ScrollView, View } from 'react-native'
+import { Stack, useLocalSearchParams, useRouter } from 'expo-router'
+import * as Haptics from 'expo-haptics'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Pressable, ScrollView, View, useWindowDimensions } from 'react-native'
+import { GestureDetector, usePanGesture } from 'react-native-gesture-handler'
+import Animated, { Easing, ReduceMotion, useAnimatedStyle, useReducedMotion, useSharedValue, withSpring, withTiming } from 'react-native-reanimated'
+import { scheduleOnRN } from 'react-native-worklets'
 import { deletePost, getAsset, getCalendar, getPost, type CalendarItem, type Post } from '../../lib/api'
 import { fmtDateTime, fmtDuration } from '../../lib/format'
 import { useLoad, useRole, useSession } from '../../lib/session'
@@ -26,6 +30,9 @@ import { useCounters } from '../../lib/counters'
 import { t } from '../../lib/i18n'
 import { can } from '../../lib/platforms'
 import { GroupAvatar } from '../../ui/GroupAvatar'
+import { listPosition, swipeDirection, type ListPosition } from '../../core/planning-nav.ts'
+import { navList } from '../../features/planning/nav-store'
+import { EditingProvider, useOpenEdits } from '../../features/planning/editing'
 
 /** Brouillon : comptes visés, heure prévue, Programmer et Supprimer. */
 function DraftPanel({ post, canEdit, onScheduled }: { post: Post; canEdit: boolean; onScheduled: (msg: string) => void }) {
@@ -70,7 +77,7 @@ function DraftPanel({ post, canEdit, onScheduled }: { post: Post; canEdit: boole
 }
 
 /** Légende commune : texte repliable et hashtags. */
-function CommonCaption({ body, tags }: { body: string; tags: string[] }) {
+function CommonCaption({ body, tags, onStripTouch }: { body: string; tags: string[]; onStripTouch: () => void }) {
   const { c } = useTheme()
   const [more, setMore] = useState(false)
   if (!body && !tags.length) return null
@@ -84,7 +91,8 @@ function CommonCaption({ body, tags }: { body: string; tags: string[] }) {
         </Pressable>
       ) : null}
       {tags.length ? (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }} accessibilityLabel={t('Hashtags')}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }} accessibilityLabel={t('Hashtags')}
+          onTouchStart={onStripTouch}>
           {tags.map(tag => <Chip key={tag} label={tag} />)}
         </ScrollView>
       ) : null}
@@ -114,10 +122,112 @@ function PostLinks({ videoId, folderUrl }: { videoId: number | null; folderUrl: 
   )
 }
 
+const SLIDE_OUT_MS = 170
+const SPRING = { damping: 18, stiffness: 200, mass: 1, reduceMotion: ReduceMotion.Never }
+/** Part du glisser suivie au-delà de la première ou de la dernière publication (retour élastique). */
+const EDGE_RESISTANCE = 0.25
+const BLOCKED_NOTE_MS = 4000
+
 export default function PublicationScreen() {
-  const { c } = useTheme()
-  const { id: raw } = useLocalSearchParams<{ id: string }>()
+  return <EditingProvider><PostPager /></EditingProvider>
+}
+
+/** Passage à la publication voisine : le contenu suit le doigt, part de côté et la suivante arrive de l'autre côté ;
+ *  mouvement réduit demandé par le système : changement sans glissement. */
+function usePostSwipe(pos: ListPosition<number> | null, locked: boolean, go: (id: number) => void) {
+  const { width } = useWindowDimensions()
+  const reduced = useReducedMotion()
+  const shift = useSharedValue(0)
+  const style = useAnimatedStyle(() => ({ transform: [{ translateX: shift.get() }] }))
+  // Un glisser commencé sur ce qui défile de côté (diapos, hashtags, barre du lecteur) le fait défiler, sans changer de publication.
+  const onStrip = useRef(false)
+  const [blocked, setBlocked] = useState(false)
+  useEffect(() => { if (!blocked) return; const x = setTimeout(() => setBlocked(false), BLOCKED_NOTE_MS); return () => clearTimeout(x) }, [blocked])
+  const arrive = (next: number, out: -1 | 1) => {
+    go(next)
+    shift.set(-out * width)
+    shift.set(withSpring(0, SPRING))
+  }
+  const move = (dir: 'next' | 'prev') => {
+    const next = dir === 'next' ? pos?.next : pos?.prev
+    if (next == null || locked) return
+    if (reduced) { go(next); return }
+    const out = dir === 'next' ? -1 : 1
+    shift.set(withTiming(out * width, { duration: SLIDE_OUT_MS, easing: Easing.in(Easing.quad), reduceMotion: ReduceMotion.Never }, () => scheduleOnRN(arrive, next, out)))
+  }
+  const pan = usePanGesture({
+    enabled: !!pos, activeOffsetX: [-24, 24], failOffsetY: [-14, 14], runOnJS: true,
+    onUpdate: e => {
+      if (onStrip.current || locked || reduced) return
+      const free = (e.translationX < 0 ? pos?.next : pos?.prev) != null
+      shift.set(free ? e.translationX : e.translationX * EDGE_RESISTANCE)
+    },
+    onDeactivate: e => {
+      const dir = e.canceled || onStrip.current ? null : swipeDirection(e.translationX, e.translationY)
+      if (dir && locked) setBlocked(true)
+      if (dir && !locked && (dir === 'next' ? pos?.next : pos?.prev) != null) move(dir)
+      else shift.set(withSpring(0, SPRING))
+    },
+    onFinalize: () => { onStrip.current = false },
+  })
+  return { pan, style, move, blocked, onStripTouch: () => { onStrip.current = true } }
+}
+
+/** Ouverte depuis le planning : glisser de côté ou chevrons de l'en-tête pour passer à la publication voisine dans la
+ *  liste figée à l'ouverture. Ouverte ailleurs (jeton absent ou inconnu) : la fiche seule. */
+function PostPager() {
+  const router = useRouter()
+  const { id: raw, nav: token } = useLocalSearchParams<{ id: string; nav?: string }>()
   const id = Number(raw)
+  const [keys] = useState(() => navList(token))
+  const at = keys ? listPosition(keys, id) : null
+  const pos = at && at.total > 1 ? at : null
+  const locked = useOpenEdits() > 0
+  // Mêmes paramètres, autre id : la fiche change sur place, le retour ramène au planning.
+  const go = (next: number) => { Haptics.selectionAsync().catch(() => {}); router.setParams({ id: String(next) }) }
+  const swipe = usePostSwipe(pos, locked, go)
+  return (
+    <>
+      {pos ? <Stack.Screen options={{ headerRight: () => <PostNav pos={pos} locked={locked} onMove={swipe.move} /> }} /> : null}
+      <GestureDetector gesture={swipe.pan}>
+        <Animated.View style={[{ flex: 1 }, swipe.style]}>
+          <PublicationSheet key={id} id={id} onStripTouch={swipe.onStripTouch} />
+        </Animated.View>
+      </GestureDetector>
+      {swipe.blocked ? (
+        <View style={{ position: 'absolute', top: space.sm, left: space.lg, right: space.lg, pointerEvents: 'none' }}>
+          <Msg kind="warn">{t('Enregistrez ou annulez la modification en cours pour changer de publication')}</Msg>
+        </View>
+      ) : null}
+    </>
+  )
+}
+
+/** Chevrons Précédente / Suivante et « k sur N » de l'en-tête ; inactifs aux bornes et pendant une modification. */
+function PostNav({ pos, locked, onMove }: { pos: ListPosition<number>; locked: boolean; onMove: (dir: 'next' | 'prev') => void }) {
+  const { c } = useTheme()
+  const hint = locked ? t('Enregistrez ou annulez la modification en cours pour changer de publication') : undefined
+  const step = (dir: 'next' | 'prev') => {
+    const off = locked || (dir === 'next' ? pos.next : pos.prev) == null
+    return (
+      <Pressable onPress={() => onMove(dir)} disabled={off} accessibilityRole="button" accessibilityState={{ disabled: off }} accessibilityHint={hint}
+        accessibilityLabel={dir === 'next' ? t('Publication suivante') : t('Publication précédente')} hitSlop={4}
+        style={({ pressed }) => ({ width: 40, height: 44, alignItems: 'center', justifyContent: 'center', opacity: off ? 0.3 : pressed ? 0.6 : 1 })}>
+        <Icon name={dir === 'next' ? 'right' : 'left'} size={22} color={c.text} />
+      </Pressable>
+    )
+  }
+  return (
+    <Row gap={0}>
+      {step('prev')}
+      <Txt small muted>{t('{k} sur {n}', { k: pos.index + 1, n: pos.total })}</Txt>
+      {step('next')}
+    </Row>
+  )
+}
+
+function PublicationSheet({ id, onStripTouch }: { id: number; onStripTouch: () => void }) {
+  const { c } = useTheme()
   const { org, groups } = useSession()
   const { canEdit } = useRole()
 
@@ -187,7 +297,7 @@ export default function PublicationScreen() {
       {note ? <Msg kind="ok">{note}</Msg> : null}
 
       <PostPreview post={p} layout={layout} missing={plan.reason} stream={stream} externalUrl={video?.url} platformThumb={platformThumb}
-        onThumbnailError={() => setThumbnailFailed(true)} />
+        onThumbnailError={() => setThumbnailFailed(true)} onStripTouch={onStripTouch} />
       <Row gap={space.md} wrap style={{ alignItems: 'flex-start' }}>
         <DownloadButton post={p} plan={plan} />
         <PostLinks videoId={video ? video.id : null} folderUrl={asset.data?.folder_url} />
@@ -197,7 +307,7 @@ export default function PublicationScreen() {
       <ReferencesBox post={p} />
       <TrialCompare postId={id} refreshKey={post.data} />
 
-      <CommonCaption body={showBody ? body : ''} tags={tags} />
+      <CommonCaption body={showBody ? body : ''} tags={tags} onStripTouch={onStripTouch} />
 
       {draft ? <DraftPanel post={p} canEdit={canEdit} onScheduled={msg => { setNote(msg); reload() }} /> : null}
       {draft && cards.length === 0 ? null : (

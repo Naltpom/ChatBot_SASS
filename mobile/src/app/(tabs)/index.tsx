@@ -21,7 +21,7 @@ import { Button, Chip, Delta, Empty, Msg, PlatformLogo, Row, SearchField, Skelet
 import { List } from '../../ui/list'
 import { radius, space, useTheme } from '../../ui/theme'
 import {
-  byDay, dayCount, dayKey, dayRows, filterByStatus, filterItems, fromKey, groupItems, groupOf, openTarget, periodSummary,
+  byDay, dayCount, dayKey, dayRows, filterByStatus, filterItems, fromKey, groupItems, groupOf, navPostIds, openTarget, periodSummary,
   searchRange, searchSections, shiftKey, weekKeys, weekRange, parseStatusFilter, STATUS_CHOICES, STATUS_CHOICE_LABEL,
   type PlanGroup, type StatusFilter,
 } from '../../features/planning/calendar'
@@ -29,6 +29,7 @@ import { PlanRow } from '../../features/planning/ui'
 import { ForecastBlock, useForecastShown } from '../../features/planning/Forecast'
 import { usePlanMenu, type Notice } from '../../features/planning/PlanMenu'
 import { allVideos, countKey } from '../../features/planning/menu'
+import { saveNavList } from '../../features/planning/nav-store'
 import { useLegalBannerInset } from '../../features/LegalBanner'
 import { t, locale } from '../../lib/i18n'
 import { FEATURES } from '../../lib/features'
@@ -154,9 +155,13 @@ function PlanningScreen() {
     },
     onFinalize: () => { onStrip.current = false },
   })
+  // La fiche d'une publication garde la liste affichée (jour ou recherche) pour passer à la voisine.
   const open = (g: PlanGroup) => {
     const t = openTarget(g)
-    if (t) router.push({ pathname: t.pathname, params: { id: t.id } })
+    if (!t) return
+    if (t.pathname === '/video/[id]') { router.push({ pathname: t.pathname, params: { id: t.id } }); return }
+    const nav = saveNavList(navPostIds(search ? results.flatMap(s => s.groups) : dayGroups))
+    router.push({ pathname: t.pathname, params: { id: t.id, nav } })
   }
   // Menu des cartes (appui long) : Ouvrir, Publier maintenant, Marquer comme publiée, Supprimer.
   const menu = usePlanMenu({ onOpen: open, onNotice: n => { setFlash(null); setNotice(n) }, onChanged: () => { cal.reload(); if (search) found.reload() } })

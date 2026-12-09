@@ -24,6 +24,7 @@ import { threadsLength } from './compose'
 import { ThreadsKindFields } from './ThreadsKindFields'
 import { THREADS_CAPTION, threadsKindFromOptions, threadsKindLimits, threadsKindPatch, threadsKindProblemTexts } from './threads-kind'
 import { DateTimeField } from './ui'
+import { useEditOpen } from './editing'
 import { isOAuth } from '../../lib/platforms'
 import { showDialog } from '../../ui/dialog'
 
@@ -65,6 +66,7 @@ export function PlatformCard({ item, common, open, onToggle, onChanged, canEdit,
   const [editing, setEditing] = useState(false)
   const [manual, setManual] = useState(false)
   const [linkEdit, setLinkEdit] = useState(false)
+  useEditOpen(editing || linkEdit)
   // Cible publiée derrière la carte (vidéo relevée : retrouvée dans la publication) : son lien se corrige.
   const published = item.kind === 'target' ? (item.status === 'PUBLISHED' ? item : null)
     : targets.find(x => x.status === 'PUBLISHED' && x.platform === item.platform && x.account_id === item.account_id && x.external_id === item.external_id) || null
@@ -189,6 +191,7 @@ function ManualBox({ item, common, busy, act, canEdit, onClose, video = true }: 
   const texts = manualTexts(item, common)
   const [copied, setCopied] = useState<string | null>(null)
   const [asking, setAsking] = useState(false)
+  useEditOpen(asking)
   const [link, setLink] = useState('')
   const copy = async (k: string, v: string) => {
     try { await Clipboard.setStringAsync(v); Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {}); setCopied(k); setTimeout(() => setCopied(null), 2000) }
