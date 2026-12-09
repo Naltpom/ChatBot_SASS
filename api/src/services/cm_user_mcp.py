@@ -56,7 +56,10 @@ logger = logging.getLogger(__name__)
 # Fabrique de sessions DB ; les tests y mettent celle de la base jetable.
 SessionFactory: Callable[[], Any] = AsyncSessionLocal
 
-TOOL_MODULES: tuple[str, ...] = ()
+TOOL_MODULES: tuple[str, ...] = (
+    "src.services.cm_user_mcp_read_content",
+    "src.services.cm_user_mcp_read_community",
+)
 
 Level = Literal["read", "write"]
 STATE_KEY = "cm_user_mcp"

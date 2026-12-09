@@ -397,7 +397,9 @@ async def test_tools_list_filtered_by_consent_and_mcp_channel(env, demo_tools):
     async with http() as c:
         _, tokens = await _flow(c, u, apps=("content",), level="read")
         at = tokens["access_token"]
-        assert await tool_names(c, at) == {"my_access", "demo_content_accounts"}
+        names = await tool_names(c, at)
+        assert {"my_access", "demo_content_accounts"} <= names
+        assert not {n for n in names if n.startswith("community_") or n == "demo_community_write"}
         ok, data = await tool(c, at, "demo_content_accounts")
         assert ok and data == {"accounts": (await as_(c, u).get("/api/cm/accounts")).json()}
         as_(c, None)
@@ -408,7 +410,7 @@ async def test_tools_list_filtered_by_consent_and_mcp_channel(env, demo_tools):
         at = tokens["access_token"]
         r = await rpc(c, at, "tools/list")
         listed = {t["name"]: t for t in r.json()["result"]["tools"]}
-        assert set(listed) == {"my_access", "demo_content_accounts", "demo_community_write"}
+        assert {"my_access", "demo_content_accounts", "demo_community_write"} <= set(listed)
         assert listed["demo_content_accounts"]["annotations"]["readOnlyHint"] is True
         assert listed["demo_community_write"]["annotations"]["destructiveHint"] is True
         assert listed["demo_community_write"]["annotations"]["readOnlyHint"] is False

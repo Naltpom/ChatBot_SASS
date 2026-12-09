@@ -17,6 +17,7 @@ qui s'y connecte**, avec ses droits de l'app. Distinct de l'Assistant Chapote CM
 | Routes OAuth (découverte, inscription, autorisation, consentement, jetons, révocation) | `api/src/routers/cm_user_mcp_oauth.py` |
 | Routes « Connexions IA » | `api/src/routers/cm_ai_connections.py` |
 | Pont vers les routes de l'app | `api/src/services/cm_user_mcp_bridge.py` |
+| Outils en lecture, aides communes des outils | `api/src/services/cm_user_mcp_read_content.py`, `cm_user_mcp_read_community.py`, `cm_user_mcp_read.py` |
 | Socle OAuth commun avec emails.chapote.fr | `api/src/services/mcp_oauth.py` ([EMAILS_MCP.md](EMAILS_MCP.md)) |
 | Canal mcp des fonctionnalités, « MCP disponible » | `api/src/services/cm_features.py` |
 | Textes anglais | `api/src/i18n/en_mcp.py` |
@@ -150,7 +151,51 @@ Commun, toujours listé. Rend `user {name}`, `apps {content|community: read|writ
 
 ### Outils en lecture
 
-À compléter.
+Code : `api/src/services/cm_user_mcp_read_content.py`, `api/src/services/cm_user_mcp_read_community.py`, aides
+communes dans `api/src/services/cm_user_mcp_read.py`. Annotations `readOnlyHint=true`, `idempotentHint=true`.
+
+Chaque outil appelle la route de l'app par le pont et rend les mêmes éléments que l'app pour la même personne et les
+mêmes filtres, réduits aux champs utiles. Un compte se désigne par `account` = « plateforme:id » (`instagram:12`),
+tel que rendu par `content_list_accounts`. Aucun outil ne prend d'identifiant d'espace :
+
+- routes à vue combinée : `scope` de l'app posé par l'outil, `all` (tous mes tiroirs), `group:<group_id>`,
+  `acc:<account>` ;
+- routes rangées par tiroir (bibliothèque, étiquettes, mots-clés) : l'outil parcourt mes tiroirs (`GET /spaces`, le
+  mien d'abord) et marque chaque élément de `owner` (nom du propriétaire du tiroir) et `mine` ;
+- objet sans tiroir connu (vidéo de la bibliothèque, commentaire) : premier tiroir où la route le trouve ;
+- compte à messages privés : son tiroir est lu dans `GET /accounts?scope=acc:<account>`.
+
+Listes : textes longs (légendes) coupés à 500 caractères (le détail d'un objet les rend en entier). Pages :
+`next_cursor` à repasser en `cursor` ; pour une route rangée par tiroir, le curseur porte le rang du tiroir et celui
+de la route.
+
+| Outil | Paramètres | Rend | Route |
+|---|---|---|---|
+| `content_list_accounts` | `q`, `account`, `group_id`, `days` (1-90, 7), `include_disconnected` | `accounts [{account, platform, id, name, slug, status, role (viewer\|editor\|admin), owner, mine, can_publish, can_post, blocked_reason, groups, stats}]` | `GET /accounts?scope=` |
+| `content_list_groups` | | `groups [{id, name, description, owner, mine, my_role, accounts, disconnected_accounts}]` | `GET /groups?scope=all` |
+| `content_calendar` | `start`, `end`, `q`, `account`, `group_id`, `limit` (1-500, 200) | `items` (vidéos relevées `kind=video`, cibles programmées `kind=target`), `truncated`, `days` | `GET /calendar?scope=` |
+| `content_list_posts` | `start`, `end`, `q`, `status` (upcoming\|published\|failed\|inbox\|action), `ref`, `order`, `account`, `group_id`, `limit` (1-100, 50), `cursor` | `posts [{id, ref, title, caption, kind, status, targets […]}]`, `next_cursor` | `GET /posts?scope=` |
+| `content_get_post` | `post_id` | publication entière, options de chaque cible, `hidden_targets` | `GET /posts/{id}` |
+| `content_list_drafts` | `account`, `group_id`, `limit` (1-100, 50) | `drafts […]` | `GET /drafts?scope=` |
+| `content_list_assets` | `q`, `state` (all\|new\|used), `sort`, `order`, `source_id`, `folder`, `limit` (1-100, 40), `cursor` | `assets [{id, source_id, source_name, name, title, caption, folder, duration_sec, scheduled, published, owner, mine…}]`, `next_cursor` | `GET /assets?org_id=` par tiroir |
+| `content_get_asset` | `asset_id` | vidéo de la bibliothèque entière | `GET /assets/{id}?org_id=` (premier tiroir trouvé) |
+| `content_stats` | `days` (7-365, 30), `q`, `sort`, `order`, `account`, `group_id` | `totals`, `platforms`, `accounts`, `groups` | `GET /stats?scope=` |
+| `content_overview` | `days` (7-365, 30), `account`, `group_id` | `totals`, `series`, `accounts`, `top_videos` | `GET /overview?scope=` |
+| `content_list_videos` | `platform`, `sort`, `order`, `q`, `days`, `account`, `group_id`, `limit` (1-100, 50), `cursor` | `videos [{id, account, title, url, published_at, views, likes…, ref}]`, `next_cursor` | `GET /videos?scope=` |
+| `content_video_sheet` | `video_id` | même vidéo sur chaque plateforme, `totals`, `caption`, `asset` | `GET /videos/{id}/sheet?scope=all` |
+| `content_post_kinds` | | `kinds {nature: [réseaux]}`, `platforms {réseau: ouvert}`, `manual_platforms`, `limits` | `GET /config`, filtré au canal mcp |
+| `community_list_accounts` | `group_id` | `accounts [{account, name, new, read, reply, hide, private_reply, notice…}]` | `GET /inbox/accounts?scope=` |
+| `community_list_comments` | `status` (todo\|new\|replied\|hidden\|ignored\|contacted\|all), `q`, `sort`, `order`, `account`, `group_id`, `video_id`, `flags`, `no_flags`, `unclassified`, `unconfirmed`, `limit` (1-100, 30), `cursor` | `comments [{id, account, author, text, status, reply_text, flags, reply_mode, agent, keyword, video_refs…}]`, `next_cursor` | `GET /inbox/comments?scope=` |
+| `community_comment_thread` | `comment_id` | `comments` (départ puis réponses) | `GET /inbox/comments/{id}/thread?org_id=` (premier tiroir trouvé) |
+| `community_list_conversations` | `account` (`instagram:id` ou `facebook:id`) | `conversations [{id, with, with_id, updated_at, last, last_from_me}]` | `GET /inbox/conversations` |
+| `community_get_conversation` | `account`, `conversation_id` | `messages`, `can_write`, `seen_at` | `GET /inbox/conversations/{id}` |
+| `community_list_flags` | `account`, `status` (active\|proposed\|archived\|all) | `flags [{key, label, kind, reply_mode, accounts, groups, status, system, owner, mine…}]` (étiquettes système une fois) | `GET /flags?org_id=` par tiroir |
+| `community_list_keyword_rules` | | `rules […, owner, mine]` | `GET /inbox/keyword-rules?org_id=` par tiroir |
+
+Toutes les routes sont sous `/api/cm/`. `content_post_kinds` retire les natures (`kind_*`) et les réseaux
+(`platform_*`) fermés à la personne au canal mcp, et une nature qui n'a plus de réseau : `GET /config` les calcule au
+canal app. Un tiroir qui refuse une route rangée par tiroir (étiquettes fermées pour son propriétaire) est passé ; si
+tous refusent, l'erreur de l'app.
 
 ### Outils Content
 
