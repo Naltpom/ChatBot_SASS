@@ -1,7 +1,7 @@
 // FICHIER COPIÉ depuis shared/cm-core/admin-profile.ts : ne le modifiez pas ici (node shared/sync.mjs).
 // Administration → fiche d'une personne : onglets, chiffres des résumés et grille des règles personnelles, communs au
 // site et à l'app. Données de GET /api/cm/admin/users/{id} (apps) et de GET …/platforms (réseaux). Sans interface.
-import { isNetworkFeatureKey, sortAdminNetworks, type AdminNetwork } from './network-admin.ts'
+import { isNetworkFeatureKey, networkQuotaKey, sortAdminNetworks, type AdminNetwork } from './network-admin.ts'
 
 export const PROFILE_TABS = ['apps', 'reseaux', 'quotas', 'stockage'] as const
 export type ProfileTab = typeof PROFILE_TABS[number]
@@ -67,9 +67,23 @@ export function networkQuotaGrid<N extends GridNetwork>(networks: readonly N[]):
   }
 }
 
-/** Cases de la grille qui portent une règle personnelle. */
-export function personalRuleCount(networks: readonly Pick<AdminNetwork, 'access' | 'quotas'>[]): number {
-  let n = 0
-  for (const net of networks) if (net.access.effective) for (const q of net.quotas) if (q.scope === 'user') n++
-  return n
+/** Règle personnelle du profil (`quota_rules` de GET /api/cm/admin/users/{id}) : `*` vise toutes les plateformes ou
+ *  toutes les natures. */
+export interface QuotaRuleLike { platform: string; kind: string; max_posts: number | null }
+
+/** Règles personnelles de la personne, communes (`*`) et réseaux fermés compris. Compté sur les règles et non sur
+ *  `quotas[].scope` des réseaux : `scope` dit quelle règle donne la limite effective, donc une règle personnelle plus
+ *  large que la globale n'y apparaît pas et une règle `*` y apparaît sur plusieurs cases. */
+export function personalRuleCount(rules: readonly Pick<QuotaRuleLike, 'max_posts'>[]): number {
+  return rules.filter(r => r.max_posts != null).length
+}
+
+/** Valeurs de départ de la grille, clés de `networkQuotaKey` : les règles personnelles exactes seulement (une règle
+ *  `*` ne correspond à aucune case). */
+export function quotaRuleDraft(rules: readonly QuotaRuleLike[]): Record<string, string> {
+  const out: Record<string, string> = {}
+  for (const r of rules) {
+    if (r.platform !== '*' && r.kind !== '*' && r.max_posts != null) out[networkQuotaKey(r.platform, r.kind)] = String(r.max_posts)
+  }
+  return out
 }
