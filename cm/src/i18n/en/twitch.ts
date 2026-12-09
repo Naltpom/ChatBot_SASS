@@ -4,8 +4,6 @@
 // (protocut/Twitch.tsx) et libellés communs de core/twitch.ts et core/clip-twitch.ts.
 const EN: Record<string, string> = {
   'Twitch': 'Twitch',
-  'Chaînes dont Clip Maker lit les clips et les streams. Vous pouvez en connecter plusieurs et retirer chaque connexion à tout moment.':
-    'Channels whose clips and streams Clip Maker reads. You can connect several and remove each connection at any time.',
   'Aucune chaîne Twitch connectée.': 'No Twitch channel connected.',
   'Chaînes Twitch connectées': 'Connected Twitch channels',
   'Connecter Twitch': 'Connect Twitch',
@@ -117,5 +115,6 @@ const EN: Record<string, string> = {
   'Aucune copie de stream': 'No stream copies',
   '{n} copies de streams ({size})': '{n} stream copies ({size})',
   '1 copie de stream ({size})': '1 stream copy ({size})',
+  'Votre chaîne Twitch, pour que Clip Maker lise vos clips et vos streams.': 'Your Twitch channel, so Clip Maker can read your clips and streams.',
 }
 export default EN

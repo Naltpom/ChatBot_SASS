@@ -64,3 +64,14 @@
 .acc-reco { gap: 10px; border: 1px solid var(--primary, var(--border)); }
 .acc-reco h2 { font-size: 17px; }
 .acc-reco-bar { width: 100%; height: 6px; accent-color: var(--primary); }
+
+/* Chaîne Twitch dans la liste : pas de fiche, ses boutons sur la ligne (passent dessous sur un écran étroit). */
+.acc-list > .acc-twitch { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; min-height: 64px; padding: 8px 4px;
+  .acc-main { flex: 1 1 140px; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+  .acc-twitch-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-inline-start: auto; }
+}
+
+/* Compte d'un réseau fermé pour la personne : listé, statistiques lisibles, mention à côté du nom. */
+.acc-name-row { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.acc-badge { flex: none; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface-2);
+  color: var(--muted); font-size: 11px; font-weight: 600; white-space: nowrap; }

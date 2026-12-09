@@ -3,6 +3,7 @@
 import type { Platform } from '../api'
 import { PLATFORM_ORDER } from '../core/accounts.ts'
 import { configEnabled, isOAuth, platformDef, type ConfigFlag } from '../core/platforms.ts'
+import { networkClosed, type NetworkConfig } from '../core/networks.ts'
 
 export * from '../core/accounts.ts'
 
@@ -10,14 +11,16 @@ export * from '../core/accounts.ts'
 export function connectEnabled(config: Partial<Record<ConfigFlag, boolean>> | null | undefined, p: Platform): boolean {
   return configEnabled(config, p)
 }
-/** Plateformes proposées par « Connecter un compte » de Mes réseaux : les optionnelles (`optIn` : Threads, Facebook,
- *  Podcast) seulement quand /config les ouvre (les autres sont toujours listées, grisées si le module est éteint). */
-export function addChoices(config: Parameters<typeof connectEnabled>[0]): Platform[] {
-  return PLATFORM_ORDER.filter(p => (platformDef(p).optIn ? connectEnabled(config, p) : true))
+type ChoiceConfig = Partial<Record<ConfigFlag, boolean>> & NetworkConfig
+/** Plateformes proposées par « Connecter un compte » de Mes réseaux : jamais un réseau fermé à la personne ; les
+ *  optionnelles (`optIn` : Threads, Facebook, Podcast) seulement quand /config les ouvre (les autres sont toujours
+ *  listées, grisées si le module est éteint). */
+export function addChoices(config: ChoiceConfig | null | undefined): Platform[] {
+  return PLATFORM_ORDER.filter(p => !networkClosed(config, p) && (platformDef(p).optIn ? connectEnabled(config, p) : true))
 }
 /** Plateformes connectées par la page de la plateforme (OAuth) : seules proposées là où un clic l'ouvre directement
  *  (accueil, fiche d'un groupe). Une émission de podcast naît d'un formulaire, seulement depuis Mes réseaux. */
-export function connectChoices(config: Parameters<typeof connectEnabled>[0]): Platform[] {
+export function connectChoices(config: ChoiceConfig | null | undefined): Platform[] {
   return addChoices(config).filter(isOAuth)
 }
 /** Le compte de cette plateforme naît d'un formulaire de Chapote (émission de podcast), pas d'une connexion chez elle. */

@@ -1,7 +1,8 @@
 // Administration → Utilisateurs (comme cm.chapote.fr/admin/utilisateurs), trois vues : les personnes de CM (recherche,
 // filtres de statut, de rôle et d'app, tri ; une personne ouvre son profil, app/admin/user/[id].tsx), le réglage
-// global de chaque fonctionnalité rangé par app, et les quotas de tous les comptes connectés avec les règles globales,
-// précédés du stockage des médias (espace occupé, quota par défaut, courbe par jour). Règles : features/admin/logic.ts.
+// global de chaque fonctionnalité rangé par app (réseaux en tête), et les quotas de tous les comptes connectés avec les
+// règles globales, précédés du stockage des médias (espace occupé, quota par défaut, courbe par jour). Règles :
+// features/admin/logic.ts.
 import { useRouter } from 'expo-router'
 import { useEffect, useRef, useState } from 'react'
 import { Pressable, RefreshControl, ScrollView, View } from 'react-native'
@@ -25,6 +26,7 @@ import {
   AppSquares, Bar, Pill, QuotaChip, StorageCurve, confirmStorageQuota, dayTime, size, useAdminData, useStorageSeries, useToneColor,
 } from '../../features/admin/ui'
 import { adminCall, adminError } from '../../features/admin/stepup'
+import { isPlatformFeatureKey } from '../../core/networks.ts'
 import { APP_IDS } from '../../core/apps.ts'
 
 type Tab = 'people' | 'features' | 'quotas'
@@ -43,13 +45,20 @@ export default function AdminUsersScreen() {
   const [rulesOpen, setRulesOpen] = useState(false)
   const openProfile = (id: number) => router.push(`/admin/user/${id}` as never)
 
+  const networkFeatures = (people.data?.features || []).filter(f => isPlatformFeatureKey(f.key))
+  const otherFeatures = (people.data?.features || []).filter(f => !isPlatformFeatureKey(f.key))
   const items: Item[] = tab === 'people'
     ? (people.data?.items || []).map(u => ({ key: `u${u.id}`, type: 'user', u }))
     : tab === 'features'
-      ? groupByApp(people.data?.features || []).flatMap(g => [
-        { key: `s${g.app}`, type: 'section' as const, title: g.app ? appName(g.app) : t('Autres') },
-        ...g.items.map(f => ({ key: `f${f.key}`, type: 'feature' as const, f })),
-      ])
+      ? [
+        // Réseaux d'abord, à part : désactivé pour tous, un réseau n'est plus proposé à la connexion.
+        ...networkFeatures.length ? [{ key: 'snetworks', type: 'section' as const, title: t('Réseaux') }] : [],
+        ...networkFeatures.map(f => ({ key: `f${f.key}`, type: 'feature' as const, f })),
+        ...groupByApp(otherFeatures).flatMap(g => [
+          { key: `s${g.app}`, type: 'section' as const, title: g.app ? appName(g.app) : t('Autres') },
+          ...g.items.map(f => ({ key: `f${f.key}`, type: 'feature' as const, f })),
+        ]),
+      ]
       : (quotas.data?.accounts?.items || []).map(a => ({ key: `a${a.platform}${a.id}`, type: 'account', a }))
   const err = tab === 'quotas' ? quotas.err : people.err
   const reload = tab === 'quotas' ? quotas.load : people.load

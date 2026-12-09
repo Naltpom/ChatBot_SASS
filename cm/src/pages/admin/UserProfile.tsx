@@ -1,5 +1,6 @@
 // Administration → profil d'une personne (/admin/utilisateurs/<id>) : adhésion à CM et rôle, une carte par app
-// (accès activé ou refusé, puis ses fonctionnalités en Activée / Par défaut / Désactivée avec leur source), comptes
+// (accès activé ou refusé, puis ses fonctionnalités en Activée / Par défaut / Désactivée avec leur source), ses réseaux
+// (UserNetworks.tsx : accès, natures et quotas de chaque réseau, réglés là plutôt que dans la carte de l'app), comptes
 // connectés et quotas par nature (règle personnelle ; vide = règle globale), puis son stockage des médias (espace
 // occupé, quota effectif, exception au quota par défaut, courbe par jour). Le retour ramène à la page d'où l'on
 // vient (liste des personnes ou quotas), filtres compris, passée dans l'état de la navigation.
@@ -10,7 +11,7 @@ import { useEffect, useState } from 'react'
 import { Link, useLocation, useParams } from 'react-router-dom'
 import { PLATFORM_LABEL, setBetaAccess } from '../../api'
 import {
-  deleteStorageQuota, getStorageOverview, getStorageQuotas, getUserProfile, setStorageQuota, setUserFeature, setUserMembership,
+  deleteStorageQuota, getStorageOverview, getStorageQuotas, getUserNetworks, getUserProfile, setStorageQuota, setUserFeature, setUserMembership,
   setUserQuotas, type AdminProfile, type AdminUser, type ProfileApp, type ProfileFeature, type QuotaAccount,
 } from '../../api/admin'
 import { KIND_LABEL } from '../../compose-kinds'
@@ -30,6 +31,8 @@ import {
   quotaText, quotaTone, roleOf, rulesDiff, sourceText, statusOf, type Choice, type MemberAction,
 } from './users-logic'
 import type { PostKind } from '../../api'
+import { isNetworkFeatureKey, sortAdminNetworks, type AdminNetwork } from '../../core/network-admin.ts'
+import { UserNetworks } from './UserNetworks'
 
 /** Confirmation de chaque action sur l'adhésion (« Donner l'accès » : sans question). */
 const CONFIRM: Record<Exclude<MemberAction, 'give'>, { message: string; label: string; danger: boolean }> = {
@@ -48,14 +51,25 @@ export default function UserProfile() {
   const back = backOf(state)
   const [p, setP] = useState<AdminProfile | null>(null)
   const [err, setErr] = useState('')
+  // Réseaux de la personne ; null : API sans cette section, natures restées dans la carte de leur app.
+  const [nets, setNets] = useState<AdminNetwork[] | null>(null)
+  const [quotaRev, setQuotaRev] = useState(0)
+  const loadNets = () => run(() => getUserNetworks(id)).then(sortAdminNetworks).catch(() => null)
 
   useEffect(() => {
     let alive = true
     run(() => getUserProfile(id)).then(d => { if (alive) { setP(d); setErr('') } }).catch(e => { if (alive) setErr(errorText(e)) })
+    run(() => getUserNetworks(id)).then(sortAdminNetworks).catch(() => null).then(n => { if (alive) setNets(n) })
     return () => { alive = false }
   }, [id, run])
 
   const reload = async () => setP(await run(() => getUserProfile(id)))
+  // Un réglage de réseau change aussi les natures et les règles personnelles montrées plus bas.
+  const reloadNets = async () => {
+    const [profile, n] = await Promise.all([run(() => getUserProfile(id)), loadNets()])
+    setP(profile); setNets(n); setQuotaRev(r => r + 1)
+  }
+  const apps = p && nets ? p.apps.map(a => ({ ...a, features: a.features.filter(f => !isNetworkFeatureKey(f.key)) })) : p?.apps ?? []
 
   return (
     <div className="col adm-profile" style={{ gap: 18 }}>
@@ -73,10 +87,11 @@ export default function UserProfile() {
               <p className="small muted">{t('« Par défaut » suit le réglage global ; la source du réglage s’affiche sous chaque ligne.')}</p>
             </div>
             <div className="adm-pf-apps">
-              {p.apps.map(a => <AppCard key={a.app} userId={p.id} app={a} onDone={reload} />)}
+              {apps.map(a => <AppCard key={a.app} userId={p.id} app={a} onDone={reload} />)}
             </div>
           </section>
-          <Quotas p={p} onSaved={setP} />
+          {nets && nets.length > 0 && <UserNetworks userId={p.id} networks={nets} onChanged={reloadNets} />}
+          <Quotas key={quotaRev} p={p} onSaved={next => { setP(next); loadNets().then(setNets) }} />
           <UserStorage p={p} />
         </>
       )}

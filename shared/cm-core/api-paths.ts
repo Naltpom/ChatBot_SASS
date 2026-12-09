@@ -12,6 +12,8 @@ const qs = (p: Record<string, string | number | null | undefined>) => {
 
 /** Tous mes comptes et ceux partagés avec moi, déconnectés gardés compris (page Comptes, fiche compte). */
 export const accountsAllPath = () => '/api/cm/accounts?scope=all&disconnected=1'
+/** Même liste, plus mes chaînes Twitch (`platform: "twitch"`) : Mes réseaux. */
+export const networksAllPath = () => `${accountsAllPath()}&twitch=1`
 /** Espaces de la personne (avec leur Drive). */
 export const spacesPath = () => '/api/cm/spaces'
 /** Stockage Drive d'un espace (null = comptes perso). */

@@ -112,6 +112,13 @@ test('podcast : proposé par formulaire dans Mes réseaux, jamais par une page d
   assert.equal(connectChoices(null).find(c => c.platform === 'podcast')?.enabled, false)
 })
 
+test('connexion : un réseau fermé à la personne n’est jamais proposé', () => {
+  const cfg = { tiktok: true, youtube: true, instagram_api: true, threads: true, facebook: true, podcast: true,
+    features: { platform_access: { youtube: false, podcast: false } } }
+  assert.deepEqual(offeredPlatforms(cfg), ['tiktok', 'instagram', 'threads', 'facebook'])
+  assert.deepEqual(connectChoices(cfg).map(c => c.platform), ['tiktok', 'instagram', 'threads', 'facebook'])
+})
+
 test('nature du compte : profil Threads, Page Facebook', () => {
   assert.equal(accountKind({ platform: 'threads' }), 'Profil Threads')
   assert.equal(accountKind({ platform: 'facebook', category: 'Musicien' }), 'Page Facebook')

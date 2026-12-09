@@ -7,15 +7,17 @@
 // relue au retour dans l'app. Threads et Pages Facebook : la page web de retour termine la connexion (choix des
 // Pages Facebook à connecter compris). Podcast : pas de page d'autorisation, le formulaire de l'émission s'ouvre et
 // la fiche du compte créé suit. Chaque action sur un compte vise le tiroir du compte (a.org_id : null = le mien, -N =
-// celui de la personne N) ; un nouveau compte va toujours dans mon tiroir. Sous la liste, les chaînes Twitch de Clip
-// Maker (features/accounts/twitch.tsx), à part : Twitch ne publie rien.
+// celui de la personne N) ; un nouveau compte va toujours dans mon tiroir. Une seule liste pour tous les réseaux : les
+// chaînes Twitch de Clip Maker y figurent (features/accounts/twitch.tsx), et un compte d'un réseau fermé pour la personne
+// y reste, avec ses statistiques, marqué « Publication fermée ». « Connecter un compte » ne propose que les réseaux
+// ouverts à la personne.
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AppState, Pressable, View } from 'react-native'
 import {
   addRoutineAccount, getAccountRequests, getTransfers, openAuthorize, startOAuth, syncAccount, PLATFORM_LABEL, type Config, type Platform,
 } from '../lib/api'
-import { getAllAccounts, isSuperadmin, type ManagedAccount } from '../lib/api-comptes'
+import { getAllNetworks, isSuperadmin, type ManagedAccount } from '../lib/api-comptes'
 import type { ManagedGroup } from '../lib/api-partage'
 import { useLoad, useSession } from '../lib/session'
 import { Button, Card, Empty, Field, Icon, Label, Msg, PlatformLogo, Row, Screen, SearchField, Sheet, Skeleton, Txt } from '../ui/kit'
@@ -24,12 +26,17 @@ import { AccountLine, FilterBar, Sections, TodoBlock } from '../features/account
 import { AddToGroupSheet, canAddToGroup, ReconnectPanel } from '../features/accounts/bulk'
 import { needsReconnect, planReconnect, progress as queueProgress, syncQueue, type ReconnectQueue } from '../features/accounts/reconnect-logic'
 import { loadQueue, saveQueue } from '../features/accounts/reconnect-store'
-import { TwitchAccountsBlock } from '../features/accounts/twitch'
+import { TwitchLine, useTwitchChannels, type TwitchChannels } from '../features/accounts/twitch'
+import { TwitchLogo } from '../features/accounts/TwitchLogo'
+import {
+  TWITCH_CONNECT_HINT, filterNetworkRows, networkRows, platformOffMessage, type NetworkFilter,
+} from '../core/networks.ts'
+import type { TwitchAccount } from '../core/twitch.ts'
 import { GiveAccessSheet } from '../features/people/components'
 import { patchNotifSettings } from '../lib/api-notifications'
 import {
-  BROWSER_HINT, CONNECT_HINT, akey, applyFilter, bulkTargets, canReconnectAccount, connectChoices, listTools, parseAccountKey, sortAccounts, toggleKey, toggleSection,
-  isDisconnected, type Filter,
+  BROWSER_HINT, CONNECT_HINT, akey, bulkTargets, canReconnectAccount, connectChoices, listTools, parseAccountKey, sortAccounts, toggleKey, toggleSection,
+  isDisconnected,
 } from '../features/accounts/logic'
 import { ShowSheet } from '../features/podcasts/ShowSheet'
 import { reconnectShow } from '../features/podcasts/api'
@@ -46,7 +53,8 @@ export default function Accounts() {
   const router = useRouter()
   const { c } = useTheme()
   const { config, groups, reloadGroups, me, spaces } = useSession()
-  const accounts = useLoad(() => getAllAccounts(), [], 'accounts.all')
+  const networks = useLoad(() => getAllNetworks(), [], 'accounts.networks')
+  const accountsData = networks.data?.accounts ?? null
   const transfers = useLoad(() => getTransfers().catch(() => null), [], 'accounts.transfers')
   const requests = useLoad(() => getAccountRequests().catch(() => null), [], 'accounts.requests')
   const [msg, setMsg] = useState<Flash>(null)
@@ -54,17 +62,21 @@ export default function Accounts() {
   const [browserHint, setBrowserHint] = useState(false)
   const [adding, setAdding] = useState(false)
   const [creatingShow, setCreatingShow] = useState(false)
-  const [filter, setFilter] = useState<Filter>('all')
+  const [filter, setFilter] = useState<NetworkFilter>('all')
   const [input, setInput] = useState('')
   const q = useDebounced(input.trim(), 200)
   const [routineName, setRoutineName] = useState('')
   const [refreshing, setRefreshing] = useState(false)
 
   // Déconnectés (gardés jusqu'à « Supprimer les données ») : à part, en bas, hors des outils de la liste.
-  const all = useMemo(() => sortAccounts((accounts.data || []).filter(a => !isDisconnected(a))), [accounts.data])
-  const gone = useMemo(() => sortAccounts((accounts.data || []).filter(isDisconnected)), [accounts.data])
-  const tools = listTools(all.length)
-  const shown = useMemo(() => applyFilter(all, tools.chips ? filter : 'all', tools.search ? q : ''), [all, filter, q, tools.chips, tools.search])
+  const all = useMemo(() => sortAccounts((accountsData || []).filter(a => !isDisconnected(a))), [accountsData])
+  const gone = useMemo(() => sortAccounts((accountsData || []).filter(isDisconnected)), [accountsData])
+  const twitch = useTwitchChannels(networks.data?.twitch, refreshing, n => { setMsg(n); setBrowserHint(false) })
+  const rows = networkRows(all, twitch.channels)
+  const tools = listTools(rows.length)
+  const shownRows = filterNetworkRows(rows, tools.chips ? filter : 'all', tools.search ? q : '')
+  const shown = shownRows.flatMap(r => ('account' in r ? [r.account] : []))
+  const shownTwitch = shownRows.flatMap(r => ('twitch' in r ? [r.twitch] : []))
   const open = (a: Pick<ManagedAccount, 'platform' | 'id'>) => router.push({ pathname: '/account-sheet/[key]', params: { key: akey(a.platform, a.id) } })
   // Sélection en lot (≥ 50 comptes, spec §1.1), comme le site : actualiser, donner accès, ajouter à un groupe,
   // reconnecter à la suite, notifications.
@@ -83,11 +95,11 @@ export default function Accounts() {
   const setQueue = (q: ReconnectQueue | null) => { setQueueState(q); saveQueue(q) }
   const afterReturn = () => loadQueue().then(q => {
     if (!q) { setQueueState(null); return }
-    return getAllAccounts().then(fresh => {
-      accounts.setData(fresh)
+    return getAllNetworks().then(fresh => {
+      networks.setData(fresh)
       // Relue après le chargement : l'écran oauth-return a pu noter le retour entre-temps.
       return loadQueue().then(latest => {
-        if (latest) setQueue(syncQueue(latest, fresh, true, Date.now()))
+        if (latest) setQueue(syncQueue(latest, fresh.accounts, true, Date.now()))
         else setQueueState(null)
       })
     }).catch(() => { setQueueState(q) })
@@ -134,19 +146,19 @@ export default function Accounts() {
     }
   }, [reconnect]) // eslint-disable-line react-hooks/exhaustive-deps -- router omis : la fiche ne s'ouvre qu'à l'arrivée d'un nouveau ?reconnect= (handled empêche de la rouvrir)
 
-  const reloadAll = () => { accounts.reload(); transfers.reload(); requests.reload(); reloadGroups() }
+  const reloadAll = () => { networks.reload(); transfers.reload(); requests.reload(); reloadGroups() }
   // Retour depuis la fiche d'un compte (déconnecté, changé de propriétaire…) : la liste est relue.
   const focused = useRef(false)
   const [onTop, setOnTop] = useState(true)
   useFocusEffect(useCallback(() => {
-    if (focused.current) { accounts.reload(); transfers.reload(); afterReturn() }
+    if (focused.current) { networks.reload(); transfers.reload(); afterReturn() }
     focused.current = true
     setOnTop(true)
     return () => setOnTop(false)
-  }, [])) // eslint-disable-line react-hooks/exhaustive-deps -- rappel créé une fois : accounts.reload, transfers.reload et afterReturn, neufs à chaque rendu, ne lisent que le stockage et l'API et n'écrivent que le stockage et des setState stables
+  }, [])) // eslint-disable-line react-hooks/exhaustive-deps -- rappel créé une fois : networks.reload, transfers.reload et afterReturn, neufs à chaque rendu, ne lisent que le stockage et l'API et n'écrivent que le stockage et des setState stables
   // Retour dans l'app (après la connexion d'un compte dans le navigateur) : tout est relu.
   useEffect(() => {
-    const sub = AppState.addEventListener('change', s => { if (s === 'active') { accounts.reload(); transfers.reload(); requests.reload(); afterReturn() } })
+    const sub = AppState.addEventListener('change', s => { if (s === 'active') { networks.reload(); transfers.reload(); requests.reload(); afterReturn() } })
     return () => sub.remove()
   }, []) // eslint-disable-line react-hooks/exhaustive-deps -- écoute posée une fois au montage : les reload et afterReturn, neufs à chaque rendu, ne lisent que le stockage et l'API et n'écrivent que le stockage et des setState stables
 
@@ -160,7 +172,10 @@ export default function Accounts() {
     }
     setBusy(p); setMsg(null); setBrowserHint(true); setAdding(false)
     try { await openAuthorize((await startOAuth(p, where)).authorize_url) }
-    catch (e) { setMsg({ kind: 'err', text: (e as Error).message }) }
+    catch (e) {
+      const off = platformOffMessage(e)
+      setMsg({ kind: 'err', text: off ? t(off[0], off[1]) : (e as Error).message })
+    }
     finally { setBusy(null); reloadAll() }
   }
   // Un compte existant : l'émission de podcast se reconnecte sur place, les autres par la page de leur plateforme.
@@ -184,14 +199,21 @@ export default function Accounts() {
     } catch (e) { setMsg({ kind: 'err', text: (e as Error).message }) } finally { setBusy(null) }
   }
 
-  const loaded = !!accounts.data
-  const choices = <PlatformChoices config={config} busy={busy} first={loaded && all.length === 0} onPick={p => connect(p)} />
+  const loaded = !!accountsData
+  const connectTwitch = () => { setAdding(false); setBrowserHint(false); twitch.connect() }
+  const choices = <PlatformChoices config={config} busy={busy} twitch={twitch} first={loaded && rows.length === 0}
+    onPick={p => (p === 'twitch' ? connectTwitch() : connect(p))} />
+  const twitchLines = (list: TwitchAccount[]) => list.map((a, i) => (
+    <TwitchLine key={`twitch:${a.id}`} a={a} first={i === 0} busy={twitch.busy === a.id} locked={twitch.busy !== null || twitch.connecting}
+      onReconnect={connectTwitch} onDisconnect={() => twitch.askDisconnect(a)} />
+  ))
   return (
     <Screen refreshing={refreshing} onRefresh={async () => { setRefreshing(true); reloadAll(); setTimeout(() => setRefreshing(false), 600) }}>
-      {loaded && all.length > 0 ? <Button kind="primary" icon="plus" title={t('Connecter un compte')} onPress={() => setAdding(true)} /> : null}
+      {loaded && rows.length > 0 ? <Button kind="primary" icon="plus" title={t('Connecter un compte')} onPress={() => setAdding(true)} /> : null}
       {msg ? <Msg kind={msg.kind}>{msg.text}</Msg> : null}
       {browserHint ? <Msg>{t(BROWSER_HINT)}</Msg> : null}
-      {accounts.error ? <Msg kind="err">{accounts.error}</Msg> : null}
+      {networks.error ? <Msg kind="err">{networks.error}</Msg> : null}
+      {twitch.loadError ? <Msg kind="err">{twitch.loadError}</Msg> : null}
 
       {queue ? <ReconnectPanel queue={queue} accounts={all} hint={p => (APP_PLATFORMS[p]?.reconnectHint ? t(CONNECT_HINT[p]) : null)} onChange={setQueue} onStop={stopReconnect} focused={onTop} /> : null}
 
@@ -199,17 +221,17 @@ export default function Accounts() {
         onOpen={open} onReconnect={reconnectOne}
         onChanged={(text, err) => { setMsg(err ? { kind: 'err', text: err } : { kind: 'ok', text: text || '' }); reloadAll() }} />
 
-      {!loaded && accounts.loading ? <Skeleton h={64} n={4} /> : null}
-      {loaded && all.length === 0 ? (
+      {!loaded && networks.loading ? <Skeleton h={64} n={4} /> : null}
+      {loaded && rows.length === 0 ? (
         <Empty title={t('Connectez votre premier compte')} icon="users">
           <Txt muted center small>{t('Chapote publie vos vidéos et lit vos commentaires sur TikTok, YouTube, Instagram, Threads et Facebook. Choisissez la plateforme : sa page de connexion s’ouvre.')}</Txt>
           <View style={{ alignSelf: 'stretch', marginTop: space.sm }}>{choices}</View>
         </Empty>
       ) : null}
 
-      {loaded && all.length > 0 ? (
+      {loaded && rows.length > 0 ? (
         <>
-          {tools.chips ? <FilterBar list={all} value={filter} onChange={setFilter} /> : null}
+          {tools.chips ? <FilterBar rows={rows} value={filter} onChange={setFilter} /> : null}
           {tools.search ? <SearchField value={input} onChangeText={setInput} placeholder={t('Rechercher un compte')} /> : null}
           {tools.sections ? <Button small icon="check" style={{ alignSelf: 'flex-start' }} title={selecting ? t('Annuler la sélection') : t('Sélectionner')}
             onPress={() => (selecting ? stopSelecting() : setSelecting(true))} /> : null}
@@ -229,17 +251,29 @@ export default function Accounts() {
               </Row>
             </Card>
           ) : null}
-          {shown.length === 0 ? <Txt small muted>{q ? t('Aucun compte ne correspond à « {q} ».', { q }) : t('Aucun compte ici.')}</Txt>
-            : tools.sections ? <Sections list={shown} groups={groups} onOpen={open} forceOpen={!!q || filter !== 'all'}
-                selection={selecting ? { selected, onToggle: k => setSelected(s => toggleKey(s, k)), onToggleAll: ks => setSelected(s => toggleSection(s, ks)) } : null} />
-            : <Card style={{ paddingVertical: space.xs }}>{shown.map((a, i) => <AccountLine key={akey(a.platform, a.id)} a={a} first={i === 0} onOpen={() => open(a)} />)}</Card>}
+          {shownRows.length === 0 ? <Txt small muted>{q ? t('Aucun compte ne correspond à « {q} ».', { q }) : t('Aucun compte ici.')}</Txt>
+            : tools.sections ? (
+              <>
+                {shown.length ? <Sections list={shown} groups={groups} onOpen={open} forceOpen={!!q || filter !== 'all'}
+                  selection={selecting ? { selected, onToggle: k => setSelected(s => toggleKey(s, k)), onToggleAll: ks => setSelected(s => toggleSection(s, ks)) } : null} /> : null}
+                {shownTwitch.length ? (
+                  <View style={{ gap: space.xs }}>
+                    <Label>{t('Twitch')}</Label>
+                    <Card style={{ paddingVertical: space.xs }}>{twitchLines(shownTwitch)}</Card>
+                  </View>
+                ) : null}
+              </>
+            )
+            : <Card style={{ paddingVertical: space.xs }}>{shownRows.map((r, i) => ('account' in r
+                ? <AccountLine key={r.key} a={r.account} first={i === 0} onOpen={() => open(r.account)} />
+                : <TwitchLine key={r.key} a={r.twitch} first={i === 0} busy={twitch.busy === r.twitch.id} locked={twitch.busy !== null || twitch.connecting}
+                    onReconnect={connectTwitch} onDisconnect={() => twitch.askDisconnect(r.twitch)} />))}</Card>}
           {gone.length ? <Disconnected list={gone} onOpen={open} /> : null}
           <Txt small muted>{t('Pour organiser vos comptes en groupes ou les partager :')} <Txt small bold color={c.primary} onPress={() => router.push('/people')}>{t('Partage')}</Txt></Txt>
         </>
       ) : null}
 
-      {loaded && all.length === 0 && gone.length ? <Disconnected list={gone} onOpen={open} /> : null}
-      <TwitchAccountsBlock refreshing={refreshing} />
+      {loaded && rows.length === 0 && gone.length ? <Disconnected list={gone} onOpen={open} /> : null}
 
       {isSuperadmin(me) ? (
         <Card>
@@ -277,9 +311,11 @@ function Disconnected({ list, onOpen }: { list: ManagedAccount[]; onOpen: (a: Ma
   )
 }
 
-/** Choix de la plateforme : sa page de connexion s'ouvre, ou le formulaire de l'émission pour un podcast (avec
- *  l'astuce utile pour chacune). */
-function PlatformChoices({ config, busy, onPick, first }: { config: Config | null; busy: string | null; onPick: (p: Platform) => void; first?: boolean }) {
+/** Choix du réseau : sa page de connexion s'ouvre, ou le formulaire de l'émission pour un podcast (avec l'astuce
+ *  utile pour chacun) ; Twitch en dernier, s'il est ouvert à la personne. */
+function PlatformChoices({ config, busy, twitch, onPick, first }: {
+  config: Config | null; busy: string | null; twitch: Pick<TwitchChannels, 'offer' | 'connecting'>; onPick: (p: Platform | 'twitch') => void; first?: boolean
+}) {
   const { c } = useTheme()
   return (
     <View style={{ gap: space.sm }}>
@@ -299,6 +335,24 @@ function PlatformChoices({ config, busy, onPick, first }: { config: Config | nul
           </Pressable>
         )
       })}
+      {twitch.offer !== 'hidden' ? <TwitchChoice open={twitch.offer === 'open'} busy={twitch.connecting} onPick={() => onPick('twitch')} /> : null}
     </View>
+  )
+}
+
+function TwitchChoice({ open, busy, onPick }: { open: boolean; busy: boolean; onPick: () => void }) {
+  const { c } = useTheme()
+  return (
+    <Pressable disabled={!open || busy} onPress={onPick} accessibilityRole="button"
+      accessibilityLabel={t('Connecter un compte {plateforme}', { plateforme: 'Twitch' })} accessibilityState={{ disabled: !open, busy }}
+      style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: space.md, padding: space.md, borderRadius: 14,
+        backgroundColor: c.surface, borderWidth: 1, borderColor: c.border, opacity: !open ? 0.5 : pressed || busy ? 0.7 : 1 })}>
+      <TwitchLogo size={28} />
+      <View style={{ flex: 1 }}>
+        <Txt bold>{t('Twitch')}</Txt>
+        <Txt small muted>{open ? t(TWITCH_CONNECT_HINT) : t('La connexion Twitch n’est pas encore disponible.')}</Txt>
+      </View>
+      {open ? <Icon name="right" size={18} color={c.muted} /> : null}
+    </Pressable>
   )
 }

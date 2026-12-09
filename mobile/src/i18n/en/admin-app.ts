@@ -298,5 +298,17 @@ const EN: Record<string, string> = {
   '{used} sur {ceiling} ({percent} %)': '{used} of {ceiling} ({percent}%)',
   '{used} · sans plafond': '{used} · no ceiling',
   'Abaisser le quota': 'Lower the quota',
+  'Un réseau fermé n’est plus proposé à la connexion ; ses comptes déjà connectés restent visibles avec leurs statistiques, sans publication.': 'A closed network is no longer offered for connection; its already connected accounts stay visible with their stats, without publishing.',
+  'Accès à {network}': 'Access to {network}',
+  'Défaut': 'Default',
+  'Activé': 'On',
+  'Réseau fermé : ses natures et ses quotas ne servent pas tant qu’il reste fermé.': 'Network closed: its post types and quotas don’t apply while it stays closed.',
+  'Toujours permise': 'Always allowed',
+  'Quotas par compte, sur 24 h': 'Quotas per account, over 24 h',
+  'Exception : activé pour cette personne': 'Exception: on for this person',
+  'Exception : désactivé pour cette personne': 'Exception: off for this person',
+  'Réglage global : activé': 'Global setting: on',
+  'Réglage global : désactivé': 'Global setting: off',
+  'globale : {n}': 'global: {n}',
 }
 export default EN

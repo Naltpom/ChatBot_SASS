@@ -1,7 +1,8 @@
 // Administration → Utilisateurs (/admin/utilisateurs) : les fonctionnalités de la plateforme (réglage global : règle
 // automatique, activée ou désactivée pour tous) et les personnes de CM (un compte Chapote, une adhésion par app : un
 // compte chapote.fr seul n'y est pas). Recherche, filtres et tri sont dans l'adresse : le retour du profil
-// (/admin/utilisateurs/<id>, UserProfile.tsx) les retrouve. Onglets : liste d'attente (/admin/utilisateurs/attente,
+// (/admin/utilisateurs/<id>, UserProfile.tsx) les retrouve. Les réseaux (fonctionnalités platform_*) ont leur carte :
+// ouverts ou fermés pour tous, exceptions par personne dans son profil. Onglets : liste d'attente (/admin/utilisateurs/attente,
 // BetaAdmin.tsx) et quotas des comptes (/admin/quotas, Quotas.tsx). Le registre des fonctionnalités vient de l'API.
 // API : GET/PUT /api/cm/admin/features, GET /api/cm/admin/users (api/src/routers/cm_admin.py).
 import { useEffect, useMemo, useState } from 'react'
@@ -15,6 +16,7 @@ import { Icon, Msg, Seg, Skeleton } from '../../components/ui'
 import { fmtAgo, fmtDateTime } from '../../format'
 import { getLang, t } from '../../i18n'
 import BetaAdmin from '../BetaAdmin'
+import { isPlatformFeatureKey } from '../../core/networks.ts'
 import { AdminHead, Pill, errorText, useAdmin } from './shared'
 import {
   APPS, APP_CHIP, APP_LABEL, APP_SHORT, ROLE_LABEL, STATUS_LABEL, STATUS_TONE, appsOf, enabledOf, featureDescription,
@@ -134,18 +136,25 @@ function People() {
           )}
         </section>
       )}
-      {data && features.length > 0 && <Features features={features} onChange={putFeature} onReload={reload} />}
+      {data && features.some(f => isPlatformFeatureKey(f.key)) && (
+        <Features networks features={features.filter(f => isPlatformFeatureKey(f.key))} onChange={putFeature} onReload={reload} />
+      )}
+      {data && features.some(f => !isPlatformFeatureKey(f.key)) && (
+        <Features features={features.filter(f => !isPlatformFeatureKey(f.key))} onChange={putFeature} onReload={reload} />
+      )}
     </>
   )
 }
 
-/** Réglage global de chaque fonctionnalité ; les briques de Chain se règlent dans leur rubrique. */
-function Features({ features, onChange, onReload }: {
-  features: AdminFeature[]; onChange: (f: AdminFeature) => void; onReload: () => void
+/** Réglage global de chaque fonctionnalité ; les briques de Chain se règlent dans leur rubrique. `networks` : la carte
+ *  des réseaux (un réseau désactivé pour tous n'est plus proposé à la connexion, ses comptes connectés ne publient plus). */
+function Features({ features, onChange, onReload, networks = false }: {
+  features: AdminFeature[]; onChange: (f: AdminFeature) => void; onReload: () => void; networks?: boolean
 }) {
   const run = useAdmin()
   const [busy, setBusy] = useState<string | null>(null)
   const [err, setErr] = useState('')
+  const head = networks ? 'feat-net-head' : 'feat-head'
   const pick = async (f: AdminFeature, c: GlobalChoice) => {
     if (c === globalChoiceOf(f)) return
     const name = featureLabel(f, getLang())
@@ -160,14 +169,16 @@ function Features({ features, onChange, onReload }: {
     catch (e) { setErr(errorText(e)) } finally { setBusy(null) }
   }
   return (
-    <section className="card card-flush" aria-labelledby="feat-head">
-      <h2 id="feat-head" className="adm-cat-head">{t('Fonctionnalités')}<span className="adm-count">{features.length}</span></h2>
+    <section className="card card-flush" aria-labelledby={head}>
+      <h2 id={head} className="adm-cat-head">{networks ? t('Réseaux') : t('Fonctionnalités')}<span className="adm-count">{features.length}</span></h2>
       {err && <div style={{ padding: '0 16px 8px' }}><Msg kind="err">{err}</Msg></div>}
       {features.map(f => <FeatureRow key={f.key} f={f} onPick={c => { if (!busy) pick(f, c) }} />)}
-      <div className="adm-notif">
+      {networks ? (
+        <p className="adm-notif small muted" style={{ margin: 0 }}>{t('Désactivé pour tous : le réseau n’est plus proposé à la connexion ; ses comptes déjà connectés restent visibles avec leurs statistiques, sans publication. Exception par personne : dans son profil.')}</p>
+      ) : <div className="adm-notif">
         <span className="adm-notif-text small">{t('Les briques de Chain Maker (coupure pour tous ou par personne, plans) se règlent dans leur rubrique.')}</span>
         <div className="adm-notif-pick"><Link to="/admin/chain" className="btn btn-sm">{t('Briques et plans')}<Icon name="right" size={16} /></Link></div>
-      </div>
+      </div>}
     </section>
   )
 }

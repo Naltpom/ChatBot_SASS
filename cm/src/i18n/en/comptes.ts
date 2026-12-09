@@ -247,6 +247,16 @@ const EN: Record<string, string> = {
   '{n} Pages Facebook connectées.': '{n} Facebook Pages connected.',
   'Connexion des Pages Facebook': 'Connecting Facebook Pages',
   'Page Facebook': 'Facebook Page',
+  'Publication fermée': 'Publishing closed',
+  'Ne publie pas (Clip Maker)': 'Doesn’t publish (Clip Maker)',
+  'Réseau fermé pour ce compte': 'Network closed for this account',
+  '{network} n’est pas ouvert pour votre compte.': '{network} isn’t open for your account.',
+  'Ce réseau n’est pas ouvert pour votre compte.': 'This network isn’t open for your account.',
+  'Réseau fermé pour ce compte : la publication reprendra s’il est rouvert avant son heure.': 'Network closed for this account: the post will resume if it’s reopened before its time.',
+  'Réseau fermé pour ce compte : la publication n’est pas partie.': 'Network closed for this account: the post wasn’t published.',
+  'Compte déconnecté : la publication reprendra s’il est reconnecté avant son heure.': 'Account disconnected: the post will resume if it’s reconnected before its time.',
+  'Compte déconnecté : la publication n’est pas partie.': 'Account disconnected: the post wasn’t published.',
+  'Publications en attente': 'Posts on hold',
 }
 
 export default EN

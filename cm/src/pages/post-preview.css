@@ -6,6 +6,7 @@
 .pub-layout { display: flex; flex-direction: column; gap: 16px; }
 .pub-aside { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .pub-main { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.pub-paused { gap: 6px; margin: 0; list-style: none; }
 .pub-draft-chip {
   align-self: flex-start;
   font-weight: 600;

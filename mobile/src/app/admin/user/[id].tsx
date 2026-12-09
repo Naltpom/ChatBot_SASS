@@ -1,12 +1,14 @@
 // Administration → profil d'une personne : adhésion et rôle, puis une carte par app (accès, et ses fonctionnalités
-// quand l'app est ouverte), puis ses comptes connectés avec le quota de chaque nature et ses règles personnelles, puis
-// son stockage des médias (espace occupé, quota effectif, exception au quota par défaut, courbe par jour).
+// quand l'app est ouverte), ses réseaux (features/admin/networks.tsx : accès, natures et quotas de chaque réseau, réglés
+// là plutôt que dans la carte de l'app), puis ses comptes connectés avec le quota de chaque nature et ses règles
+// personnelles, puis son stockage des médias (espace occupé, quota effectif, exception au quota par défaut, courbe par
+// jour).
 // Règles : features/admin/logic.ts.
 import { Stack, useLocalSearchParams } from 'expo-router'
 import { useEffect, useState } from 'react'
 import { View } from 'react-native'
 import {
-  deleteStorageQuota, getAdminUser, getStorageOverview, getStorageQuotas, giveAccessWithEmail, setStorageQuota, setUserFeature,
+  deleteStorageQuota, getAdminUser, getAdminUserNetworks, getStorageOverview, getStorageQuotas, giveAccessWithEmail, setStorageQuota, setUserFeature,
   setUserMembership, setUserQuotas, type AdminProfile, type AdminUser, type ProfileApp, type QuotaAccount, type UserFeature,
 } from '../../../lib/api-admin'
 import { locale, t } from '../../../lib/i18n'
@@ -25,6 +27,8 @@ import {
   Bar, Pill, StorageCurve, SwitchRow, confirmStorageQuota, day, dayTime, quotaSize, size, useAdminData, useStorageSeries, useToneColor,
 } from '../../../features/admin/ui'
 import { adminCall, adminError } from '../../../features/admin/stepup'
+import { UserNetworks } from '../../../features/admin/networks'
+import { isNetworkFeatureKey, sortAdminNetworks } from '../../../core/network-admin.ts'
 
 const ACTION: Record<MemberAction, { label: string; message?: string; danger?: boolean; kind: 'primary' | 'secondary' | 'danger' }> = {
   give: { label: 'Donner l’accès', kind: 'primary' },
@@ -39,6 +43,12 @@ export default function AdminUserProfile() {
   const uid = Number(id)
   const { data: p, setData, err, setErr, reload, refresh, refreshing } = useAdminData(() => getAdminUser(uid), [uid])
   const name = p ? p.name || p.email : ''
+  // Réseaux de la personne ; null : API sans cette section, natures restées dans la carte de leur app.
+  const nets = useAdminData(() => getAdminUserNetworks(uid).then(sortAdminNetworks).catch(() => null), [uid])
+  const [quotaRev, setQuotaRev] = useState(0)
+  const apps = p && nets.data ? p.apps.map(a => ({ ...a, features: a.features.filter(f => !isNetworkFeatureKey(f.key)) })) : p?.apps ?? []
+  // Un réglage de réseau change aussi les natures et les règles personnelles montrées plus bas.
+  const reloadNets = async () => { await Promise.all([reload(), nets.reload()]); setQuotaRev(r => r + 1) }
 
   const pickFeature = async (f: UserFeature, enabled: boolean | null) => {
     setErr('')
@@ -49,7 +59,7 @@ export default function AdminUserProfile() {
   }
 
   return (
-    <Screen onRefresh={refresh} refreshing={refreshing}>
+    <Screen onRefresh={() => { nets.reload(); return refresh() }} refreshing={refreshing}>
       <Stack.Screen options={{ title: name || t('Profil') }} />
       {err ? <><Msg kind="err">{err}</Msg>{!p ? <Button title={t('Réessayer')} icon="refresh" onPress={reload} /> : null}</> : null}
       {!p && !err ? <Skeleton h={140} n={3} /> : null}
@@ -60,8 +70,9 @@ export default function AdminUserProfile() {
             <Label>{t('Apps et fonctionnalités')}</Label>
             <Txt size={12} muted>{t('« Par défaut » suit le réglage global ; la source du réglage s’affiche sous chaque ligne.')}</Txt>
           </View>
-          {p.apps.map(a => <AppCard key={a.app} a={a} onPick={pickFeature} />)}
-          <Quotas p={p} onSaved={setData} />
+          {apps.map(a => <AppCard key={a.app} a={a} onPick={pickFeature} />)}
+          {nets.data?.length ? <UserNetworks userId={uid} networks={nets.data} onChanged={reloadNets} /> : null}
+          <Quotas key={quotaRev} p={p} onSaved={next => { setData(next); nets.reload() }} />
           <UserStorage p={p} />
         </>
       ) : null}

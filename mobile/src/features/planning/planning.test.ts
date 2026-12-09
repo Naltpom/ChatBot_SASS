@@ -268,6 +268,7 @@ test('publication : espace des comptes choisis, comptes en lecture seule', () =>
   assert.deepEqual(postOrg([], 7), { org: 7, mixed: false })
   assert.equal(unavailable({ can_publish: true, needs_reconnect: false, role: 'viewer' }), 'Lecture seule')
   assert.equal(unavailable({ can_publish: true, needs_reconnect: false, role: 'editor' }), null)
+  assert.equal(unavailable({ can_publish: false, needs_reconnect: false, role: 'editor', can_post: false, blocked_reason: 'platform_off' }), 'Réseau fermé pour ce compte')
 })
 
 test('compose : problèmes par étape, réglages obligatoires, publications proches', () => {

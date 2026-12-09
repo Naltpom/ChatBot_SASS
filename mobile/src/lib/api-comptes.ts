@@ -2,7 +2,8 @@
 import { type Account, type Me, type Platform } from './api'
 import { call } from './http'
 import { comptesVus } from './analytics'
-import { accountsAllPath, erasePath } from '../core/api-paths.ts'
+import { accountsAllPath, erasePath, networksAllPath } from '../core/api-paths.ts'
+import { splitNetworks, type TwitchAccountRow } from '../core/networks.ts'
 
 /** Compte de la vue « Tous », avec les droits du propriétaire (déconnecter, changer de propriétaire, réglages).
  *  `can_manage` absent (ancien serveur) : on retombe sur « admin et à moi ». */
@@ -12,9 +13,13 @@ export const canManage = (a: ManagedAccount) => a.can_manage ?? ((a.role || 'adm
 export const canReconnect = (a: ManagedAccount) => a.can_reconnect ?? (canManage(a) || a.role === 'admin')
 
 /** Tous mes comptes et ceux partagés avec moi, quel que soit le filtre « Afficher » (la page Comptes l'ignore),
- *  y compris les comptes déconnectés gardés (`status: 'disconnected'`, en fin de liste). */
+ *  y compris les comptes déconnectés gardés (`status: 'disconnected'`, en fin de liste) ; `getAllNetworks` : avec mes
+ *  chaînes Twitch. */
 // Mesure d'audience : une liste relue termine une connexion de réseau commencée dans l'app (lib/analytics.ts).
-export const getAllAccounts = () => call<ManagedAccount[]>(accountsAllPath()).then(list => { comptesVus(list); return list })
+export const getAllNetworks = () => call<(ManagedAccount | TwitchAccountRow)[]>(networksAllPath())
+  .then(list => { comptesVus(list); return splitNetworks<ManagedAccount>(list) })
+export const getAllAccounts = () => call<ManagedAccount[]>(accountsAllPath())
+  .then(list => { comptesVus(list); return splitNetworks<ManagedAccount>(list).accounts })
 
 // « Supprimer les données » d'un compte déconnecté (propriétaire seulement ; api/src/services/cm_account_data.py).
 export type ErasePosts = 'future' | 'all'

@@ -55,6 +55,7 @@ import { ReviewSheet } from '../features/planning/ReviewSheet'
 import { fmtTime as fmtMs } from '../features/planning/FramePicker'
 import { parseDrawer } from '../core/spaces.ts'
 import { driveVisible } from '../core/storage.ts'
+import { platformOffMessage } from '../core/networks.ts'
 import { useChanged, useChangedOrMount } from '../lib/hooks'
 
 const DRIVE_TIP = 'déposez vos vidéos dans votre dossier Drive : elles arrivent dans la Bibliothèque, prêtes à planifier.'
@@ -366,11 +367,13 @@ export default function NewPost() {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error).catch(() => {})
       const data = (e as { data?: { code?: string; needed_bytes?: number; free_bytes?: number } }).data
       setErrCode(data?.code || null)
+      const off = platformOffMessage(e)
       // Stockage plein : phrase de l'app, tailles dans la langue de l'app ; renvoyer tel quel ne servirait à rien.
       if (data?.code === 'storage_full' && data.needed_bytes != null && data.free_bytes != null) {
         setErr(t('Stockage plein : ce fichier fait {needed}, il reste {free}. Supprimez des publications dont vous n’avez plus besoin, puis réessayez.',
           { needed: fmtSize(data.needed_bytes), free: fmtSize(data.free_bytes) }))
-      } else setErr(`${(e as Error).message}${resume.current.file || resume.current.items ? ` ${t('Touchez de nouveau le bouton : l’envoi reprendra où il s’est arrêté.')}` : ''}`)
+      } else if (off) setErr(t(off[0], off[1]))
+      else setErr(`${(e as Error).message}${resume.current.file || resume.current.items ? ` ${t('Touchez de nouveau le bouton : l’envoi reprendra où il s’est arrêté.')}` : ''}`)
       setProgress(null)
     }
   }

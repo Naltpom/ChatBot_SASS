@@ -2,7 +2,8 @@
 // Télécharger discret, titre et textes communs, puis une carte par plateforme ; un brouillon garde la même fiche, avec
 // la mention « Brouillon », ses comptes mis de côté, son heure prévue, « Programmer » et « Supprimer » à la place de
 // leurs cartes ; ses autres comptes gardent leur carte sous la barre. Fichier retiré du stockage : mention « Média
-// supprimé », couverture et légende gardées, redépôt d'une vidéo.
+// supprimé », couverture et légende gardées, redépôt d'une vidéo. Compte dont la publication est mise en attente par
+// cm (réseau fermé, compte déconnecté) : son motif sous le titre.
 // Téléphone : aperçu en tête sur toute la largeur ; fiche large : aperçu à gauche, détails à droite.
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { Link } from 'react-router-dom'
@@ -10,6 +11,7 @@ import { getAsset, getPost, PLATFORM_LABEL, reuploadVideo, type Asset, type Cale
 import { isTextLayout, mediaAvailable, previewLayout, previewRatio } from '../core/post-preview.ts'
 import { showTrialCompare, shownVersion, versionLabel } from '../core/trial-compare.ts'
 import { fetchedKind, mediaPreview } from '../core/planning-actions.ts'
+import { pausedReason } from '../core/networks.ts'
 import { PlatformLogo } from '../components/PlatformLogo'
 import { GroupAvatar } from '../components/GroupAvatar'
 import { Icon, Msg, Sheet } from '../components/ui'
@@ -104,6 +106,23 @@ function RemovedBox({ post, onSaved }: { post: Post; onSaved: (p: Post) => void 
       {progress != null && <div className="progress"><span style={{ width: `${Math.round(progress * 100)}%` }} /></div>}
       {err && <Msg kind="err">{err}</Msg>}
     </section>
+  )
+}
+
+/** Comptes dont la publication est annulée par cm, avec son motif (reprise possible avant son heure). */
+function PausedTargets({ post }: { post: Post }) {
+  const now = useNow(60_000)
+  const list = post.targets.flatMap(x => { const why = pausedReason(x, now); return why ? [{ x, why }] : [] })
+  if (!list.length) return null
+  return (
+    <ul className="msg msg-warn col pub-paused" aria-label={t('Publications en attente')}>
+      {list.map(({ x, why }) => (
+        <li key={x.id} className="row-nw small" style={{ gap: 8, alignItems: 'flex-start' }}>
+          <PlatformLogo platform={x.platform} size={16} />
+          <span><b>{x.account_name || PLATFORM_LABEL[x.platform]}</b> · {t(why)}</span>
+        </li>
+      ))}
+    </ul>
   )
 }
 
@@ -226,6 +245,7 @@ function PublicationBody({ g, draft, group, onChanged }: BodyProps) {
               {asset?.folder_url && <a className="linkbtn muted" href={asset.folder_url} target="_blank" rel="noreferrer">{t('Dossier Drive')}</a>}
             </div>
             {post && <RemovedBox post={post} onSaved={p => { setPost(p); onChanged() }} />}
+            {post && <PausedTargets post={post} />}
             {draft && post && <DraftBar post={post} actions={draft} onSchedule={() => setScheduling(true)} />}
             {g && <TrialCompare data={trialData} shown={shownId} onSelect={pickVersion} />}
             {post && <RightsBox post={post} onSaved={p => { setPost(p); onChanged() }} />}
