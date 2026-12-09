@@ -1,208 +1,224 @@
-// Administration → Utilisateurs (comme cm.chapote.fr/admin/utilisateurs) : les personnes de CM (recherche, filtres :
-// membres, admins, liste d'attente, refusés, bêta, exceptions), la fiche de chacune (accès à CM, rôle d'admin, exceptions
-// par fonctionnalité) et le réglage global de chaque fonctionnalité. Règles : features/admin/logic.ts.
+// Administration → Utilisateurs (comme cm.chapote.fr/admin/utilisateurs), trois vues : les personnes de CM (recherche,
+// filtres de statut, de rôle et d'app, tri ; une personne ouvre son profil, app/admin/user/[id].tsx), le réglage
+// global de chaque fonctionnalité rangé par app, et les quotas de tous les comptes connectés avec les règles globales.
+// Règles : features/admin/logic.ts.
+import { useRouter } from 'expo-router'
 import { useEffect, useRef, useState } from 'react'
-import { Pressable, ScrollView, View } from 'react-native'
+import { Pressable, RefreshControl, ScrollView, View } from 'react-native'
 import {
-  getAdminUsers, giveAccessWithEmail, setFeatureDefault, setUserFeature, setUserMembership,
-  type AdminFeature, type AdminUser, type AdminUsers, type UsersFilter,
+  getAdminQuotas, getAdminUsers, setFeatureDefault, setGlobalQuotas,
+  type AdminApp, type AdminFeature, type AdminQuotas, type AdminUser, type AdminUsers, type QuotaAccount, type UsersFilter, type UsersSort,
 } from '../../lib/api-admin'
 import { locale, t } from '../../lib/i18n'
-import { useSession } from '../../lib/session'
-import { Avatar, Button, Card, Chip, Divider, Empty, Label, Msg, Row, Screen, SearchField, Seg, Sheet, Skeleton, Txt } from '../../ui/kit'
-import { showDialog } from '../../ui/dialog'
-import { space } from '../../ui/theme'
 import {
-  ROLE_LABEL, SOURCE_LABEL, STATUS_LABEL, badgesOf, choiceOf, defaultLabel, enabledOf, globalChoiceOf, memberActions, overridesOf,
-  roleOf, statusOf, withChoice, type Choice, type GlobalChoice, type MemberAction,
+  Avatar, Button, Card, Chip, Empty, Field, Label, Msg, PlatformLogo, Row, SCREEN_MAX_WIDTH, SearchField, Seg, Sheet, Skeleton, Txt,
+} from '../../ui/kit'
+import { List } from '../../ui/list'
+import { showDialog } from '../../ui/dialog'
+import { space, useTheme } from '../../ui/theme'
+import {
+  APP_SHORT, STATUS_LABEL, STATUS_TONE, USER_FILTERS, USER_SORTS, appName, appsOf, badgesOf, draftKey, enabledOf, globalChoiceOf,
+  globalDraft, groupByApp, kindLabel, knownLimit, overridesOf, ruleChanges, statusOf, usersQuery, type GlobalChoice,
 } from '../../features/admin/logic'
-import { Pill, SwitchRow, dayTime } from '../../features/admin/ui'
+import { AppSquares, Pill, QuotaChip, dayTime } from '../../features/admin/ui'
 import { adminCall, adminError } from '../../features/admin/stepup'
+import { APP_IDS } from '../../core/apps.ts'
 
-const FILTERS: [UsersFilter, string][] = [
-  ['all', 'Membres'], ['waitlist', 'Liste d’attente'], ['admin', 'Admin de CM'], ['blocked', 'Refusés'], ['beta', 'Bêta'], ['override', 'Exceptions'],
-]
-const ACTION: Record<MemberAction, { label: string; message?: string; danger?: boolean; kind: 'primary' | 'secondary' | 'danger' }> = {
-  give: { label: 'Donner l’accès', kind: 'primary' },
-  waitlist: { label: 'Remettre en liste d’attente', message: 'Remettre {name} sur la liste d’attente ? La personne n’a plus accès à CM.', danger: true, kind: 'secondary' },
-  block: { label: 'Refuser', message: 'Refuser l’accès à CM de {name} ?', danger: true, kind: 'danger' },
-  admin: { label: 'Nommer admin de CM', message: 'Nommer {name} admin de CM ? La personne aura accès à l’administration de CM (pas à celle de chapote.fr).', kind: 'secondary' },
-  unadmin: { label: 'Retirer le rôle admin', message: 'Retirer le rôle admin de CM à {name} ?', danger: true, kind: 'danger' },
-}
+type Tab = 'people' | 'features' | 'quotas'
+type Item =
+  | { key: string; type: 'user'; u: AdminUser }
+  | { key: string; type: 'section'; title: string }
+  | { key: string; type: 'feature'; f: AdminFeature }
+  | { key: string; type: 'account'; a: QuotaAccount }
 
 export default function AdminUsersScreen() {
-  const [tab, setTab] = useState<'people' | 'features'>('people')
-  const [q, setQ] = useState('')
-  const [filter, setFilter] = useState<UsersFilter>('all')
-  const [data, setData] = useState<AdminUsers | null>(null)
-  const [err, setErr] = useState('')
-  const [more, setMore] = useState(false)
-  const [open, setOpen] = useState<number | null>(null)
-  const seq = useRef(0)
+  const { c } = useTheme()
+  const router = useRouter()
+  const [tab, setTab] = useState<Tab>('people')
+  const people = usePeople()
+  const quotas = useQuotas(tab === 'quotas')
+  const [rulesOpen, setRulesOpen] = useState(false)
+  const openProfile = (id: number) => router.push(`/admin/user/${id}` as never)
 
-  const load = async () => {
-    const n = ++seq.current
-    try {
-      const d = await adminCall(() => getAdminUsers({ q: q.trim() || undefined, filter }))
-      if (n === seq.current) { setData(d); setErr('') }
-    } catch (e) { if (n === seq.current) setErr(adminError(e) || t('Vérification annulée : touchez « Réessayer ».')) }
-  }
-  useEffect(() => { const h = setTimeout(load, q ? 300 : 0); return () => clearTimeout(h) }, [q, filter]) // eslint-disable-line react-hooks/exhaustive-deps -- load recréé à chaque rendu : relu seulement quand la recherche ou le filtre change
-  const loadMore = async () => {
-    if (!data) return
-    setMore(true)
-    try {
-      const d = await adminCall(() => getAdminUsers({ q: q.trim() || undefined, filter, offset: data.items.length }))
-      setData({ ...d, items: [...data.items, ...d.items.filter(u => !data.items.some(x => x.id === u.id))] })
-    } catch (e) { setErr(adminError(e)) } finally { setMore(false) }
-  }
-  const putUser = (u: AdminUser) => setData(d => d && { ...d, items: d.items.map(x => x.id === u.id ? u : x) })
-  const putFeature = (f: AdminFeature) => setData(d => d && { ...d, features: d.features.map(x => x.key === f.key ? f : x) })
-  const current = data?.items.find(u => u.id === open) || null
-  const counts = data?.counts
+  const items: Item[] = tab === 'people'
+    ? (people.data?.items || []).map(u => ({ key: `u${u.id}`, type: 'user', u }))
+    : tab === 'features'
+      ? groupByApp(people.data?.features || []).flatMap(g => [
+        { key: `s${g.app}`, type: 'section' as const, title: g.app ? appName(g.app) : t('Autres') },
+        ...g.items.map(f => ({ key: `f${f.key}`, type: 'feature' as const, f })),
+      ])
+      : (quotas.data?.accounts?.items || []).map(a => ({ key: `a${a.platform}${a.id}`, type: 'account', a }))
+  const err = tab === 'quotas' ? quotas.err : people.err
+  const reload = tab === 'quotas' ? quotas.load : people.load
 
   return (
-    <View style={{ flex: 1 }}>
-      <Screen onRefresh={load}>
-        <Seg label={t('Vue')} value={tab} onChange={setTab} options={[['people', t('Personnes')], ['features', t('Fonctionnalités')]]} />
-        {err ? <><Msg kind="err">{err}</Msg><Button title={t('Réessayer')} icon="refresh" onPress={load} /></> : null}
-        {tab === 'people' ? (
-          <>
-            <SearchField value={q} onChangeText={setQ} placeholder={t('Nom ou e-mail')} />
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.sm }}>
-              {FILTERS.map(([k, l]) => {
-                const n = k === 'all' ? counts?.total : k === 'waitlist' ? counts?.waitlist : k === 'override' ? counts?.overrides : undefined
-                return <Chip key={k} label={n != null ? `${t(l)} · ${n}` : t(l)} selected={filter === k} onPress={() => setFilter(k)} />
-              })}
-            </ScrollView>
-            {!data && !err ? <Skeleton h={64} n={6} /> : null}
-            {data && !data.items.length ? <Empty title={t('Personne ici')} icon="users">{q ? t('Aucun résultat pour cette recherche.') : null}</Empty> : null}
-            {data?.items.length ? (
-              <Card style={{ paddingVertical: space.sm }}>
-                {data.items.map((u, i) => (
-                  <View key={u.id}>
-                    {i ? <Divider /> : null}
-                    <PersonRow u={u} onPress={() => setOpen(u.id)} />
-                  </View>
-                ))}
-              </Card>
-            ) : null}
-            {data && data.items.length < data.total
-              ? <Button title={t('Voir plus ({n} sur {total})', { n: data.items.length, total: data.total })} onPress={loadMore} loading={more} />
-              : null}
-          </>
-        ) : (
-          <Features features={data?.features || null} onChange={putFeature} onError={setErr} />
+    <View style={{ flex: 1, backgroundColor: c.bg }}>
+      <List
+        style={{ flex: 1 }}
+        data={items}
+        keyExtractor={i => i.key}
+        getItemType={i => i.type}
+        contentInsetAdjustmentBehavior="automatic"
+        keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag"
+        contentContainerStyle={{ padding: space.lg, paddingBottom: 48, width: '100%', maxWidth: SCREEN_MAX_WIDTH, alignSelf: 'center' }}
+        refreshControl={<RefreshControl refreshing={false} onRefresh={reload} tintColor={c.muted} />}
+        renderItem={({ item }) => (
+          <View style={{ paddingBottom: space.md }}>
+            {item.type === 'user' ? <PersonCard u={item.u} onPress={() => openProfile(item.u.id)} />
+              : item.type === 'section' ? <Label style={{ paddingTop: space.sm }}>{item.title}</Label>
+              : item.type === 'feature' ? <FeatureCard f={item.f} onChange={people.putFeature} onError={people.setErr} />
+              : <AccountCard a={item.a} onOwner={openProfile} />}
+          </View>
         )}
-      </Screen>
-      {current ? <UserSheet u={current} features={data?.features || []} onChange={putUser} onClose={() => setOpen(null)} reread={load} /> : null}
+        ListHeaderComponent={
+          <View style={{ gap: space.md, paddingBottom: space.md }}>
+            <Seg label={t('Vue')} value={tab} onChange={setTab} options={[['people', t('Personnes')], ['features', t('Fonctions')], ['quotas', t('Quotas')]]} />
+            {err ? <><Msg kind="err">{err}</Msg><Button title={t('Réessayer')} icon="refresh" onPress={reload} /></> : null}
+            {tab === 'people' ? <PeopleHeader p={people} /> : null}
+            {tab === 'quotas' ? <QuotasHeader q={quotas} onRules={() => setRulesOpen(true)} /> : null}
+          </View>
+        }
+        ListEmptyComponent={
+          (tab === 'quotas' ? !quotas.data : !people.data) && !err ? <Skeleton h={tab === 'features' ? 110 : 88} n={5} />
+            : tab === 'people' ? <Empty title={t('Personne ici')} icon="users">{people.q ? t('Aucun résultat pour cette recherche.') : null}</Empty>
+            : tab === 'quotas' ? <Empty title={t('Aucun compte connecté')} icon="users">{quotas.q ? t('Aucun résultat pour cette recherche.') : null}</Empty>
+            : null
+        }
+        ListFooterComponent={
+          tab === 'people' && people.data && people.data.items.length < people.data.total
+            ? <Button title={t('Charger plus ({n} sur {total})', { n: people.data.items.length, total: people.data.total })} onPress={people.loadMore} loading={people.more} />
+            : tab === 'quotas' && quotas.data?.accounts ? (
+              <View style={{ gap: space.md }}>
+                {quotas.data.accounts.items.length < quotas.data.accounts.total
+                  ? <Button title={t('Charger plus ({n} sur {total})', { n: quotas.data.accounts.items.length, total: quotas.data.accounts.total })} onPress={quotas.loadMore} loading={quotas.more} />
+                  : null}
+                <Txt size={12} muted>{t('Vert : sous 80 % · orange : 80 % et plus · rouge : atteint · gris : sans limite. Touchez la personne : son profil, où se règlent ses quotas personnels.')}</Txt>
+              </View>
+            ) : null
+        }
+      />
+      {rulesOpen && quotas.data ? <GlobalRules settings={quotas.data} onClose={() => setRulesOpen(false)} onSaved={quotas.load} /> : null}
     </View>
   )
 }
 
-function PersonRow({ u, onPress }: { u: AdminUser; onPress: () => void }) {
+function usePeople() {
+  const [q, setQ] = useState('')
+  const [filter, setFilter] = useState<UsersFilter>('all')
+  const [app, setApp] = useState<AdminApp | null>(null)
+  const [sort, setSort] = useState<UsersSort>('joined')
+  const [data, setData] = useState<AdminUsers | null>(null)
+  const [err, setErr] = useState('')
+  const [more, setMore] = useState(false)
+  const seq = useRef(0)
+  const query = usersQuery({ q, filter, sort, app })
+
+  const load = async () => {
+    const n = ++seq.current
+    try {
+      const d = await adminCall(() => getAdminUsers(query))
+      if (n === seq.current) { setData(d); setErr('') }
+    } catch (e) { if (n === seq.current) setErr(adminError(e) || t('Vérification annulée : touchez « Réessayer ».')) }
+  }
+  useEffect(() => { const h = setTimeout(load, q ? 300 : 0); return () => clearTimeout(h) }, [q, filter, sort, app]) // eslint-disable-line react-hooks/exhaustive-deps -- load recréé à chaque rendu : relu seulement quand la recherche, un filtre ou le tri change
+  const loadMore = async () => {
+    if (!data) return
+    setMore(true)
+    try {
+      const d = await adminCall(() => getAdminUsers({ ...query, offset: data.items.length }))
+      setData({ ...d, items: [...data.items, ...d.items.filter(u => !data.items.some(x => x.id === u.id))] })
+    } catch (e) { setErr(adminError(e)) } finally { setMore(false) }
+  }
+  const putFeature = (f: AdminFeature) => setData(d => d && { ...d, features: d.features.map(x => x.key === f.key ? { ...x, ...f } : x) })
+  return { q, setQ, filter, setFilter, app, setApp, sort, setSort, data, err, setErr, more, load, loadMore, putFeature }
+}
+
+function useQuotas(active: boolean) {
+  const [q, setQ] = useState('')
+  const [platform, setPlatform] = useState<string | null>(null)
+  const [near, setNear] = useState(false)
+  const [personal, setPersonal] = useState(false)
+  const [data, setData] = useState<AdminQuotas | null>(null)
+  const [err, setErr] = useState('')
+  const [more, setMore] = useState(false)
+  const seq = useRef(0)
+  const query = { q: q.trim() || undefined, platform, near, personal }
+
+  const load = async () => {
+    const n = ++seq.current
+    try {
+      const d = await adminCall(() => getAdminQuotas(query))
+      if (n === seq.current) { setData(d); setErr('') }
+    } catch (e) { if (n === seq.current) setErr(adminError(e) || t('Vérification annulée : touchez « Réessayer ».')) }
+  }
+  useEffect(() => {
+    if (!active) return
+    const h = setTimeout(load, q ? 300 : 0)
+    return () => clearTimeout(h)
+  }, [active, q, platform, near, personal]) // eslint-disable-line react-hooks/exhaustive-deps -- load recréé à chaque rendu : relu seulement à l'ouverture de la vue ou quand un filtre change
+  const loadMore = async () => {
+    const page = data?.accounts
+    if (!data || !page) return
+    setMore(true)
+    try {
+      const d = await adminCall(() => getAdminQuotas({ ...query, offset: page.items.length }))
+      const seen = new Set(page.items.map(a => `${a.platform}:${a.id}`))
+      setData({ ...d, accounts: d.accounts && { ...d.accounts, items: [...page.items, ...d.accounts.items.filter(a => !seen.has(`${a.platform}:${a.id}`))] } })
+    } catch (e) { setErr(adminError(e)) } finally { setMore(false) }
+  }
+  return { q, setQ, platform, setPlatform, near, setNear, personal, setPersonal, data, err, more, load, loadMore }
+}
+
+function PeopleHeader({ p }: { p: ReturnType<typeof usePeople> }) {
+  const counts = p.data?.counts
+  return (
+    <>
+      <SearchField value={p.q} onChangeText={p.setQ} placeholder={t('Nom ou e-mail')} />
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.sm }}>
+        {USER_FILTERS.map(([k, l]) => {
+          const n = k === 'all' ? counts?.total : k === 'waitlist' ? counts?.waitlist : k === 'override' ? counts?.overrides : undefined
+          return <Chip key={k} label={n != null ? `${t(l)} · ${n}` : t(l)} selected={p.filter === k} onPress={() => p.setFilter(k)} />
+        })}
+        {APP_IDS.map(a => <Chip key={a} label={appName(a)} selected={p.app === a} onPress={() => p.setApp(p.app === a ? null : a)} />)}
+      </ScrollView>
+      <Seg label={t('Tri')} value={p.sort} onChange={p.setSort} options={USER_SORTS.map(([k, l]) => [k, t(l)])} />
+      {p.data ? <Txt small muted>{p.data.total > 1 ? t('{n} personnes', { n: p.data.total }) : t('{n} personne', { n: p.data.total })}</Txt> : null}
+    </>
+  )
+}
+
+function PersonCard({ u, onPress }: { u: AdminUser; onPress: () => void }) {
   const st = statusOf(u)
   const n = overridesOf(u)
+  const accounts = u.accounts?.count ?? 0
+  const meta = [
+    accounts > 1 ? t('{n} comptes', { n: accounts }) : accounts ? t('1 compte') : t('Aucun compte'),
+    n ? (n > 1 ? t('{n} exceptions', { n }) : t('1 exception')) : u.last_login ? dayTime(u.last_login, locale()) : t('Jamais connecté'),
+  ].join(' · ')
   return (
-    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={u.name || u.email}
-      style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: space.md, paddingVertical: 10, opacity: pressed ? 0.6 : 1 })}>
-      <Avatar src={u.avatar_url} name={u.name || u.email} size={40} />
-      <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
-        <Txt bold numberOfLines={1}>{u.name || u.email}</Txt>
-        <Txt size={12} muted numberOfLines={1}>{u.email}</Txt>
-        <Row wrap gap={4}>
-          {badgesOf(u).map(b => <Pill key={b.label} tone={b.tone}>{t(b.label)}</Pill>)}
-          {!badgesOf(u).length && st ? <Pill tone="ok">{t(STATUS_LABEL[st])}</Pill> : null}
-          {n ? <Pill tone="info">{n > 1 ? t('{n} exceptions', { n }) : t('1 exception')}</Pill> : null}
-        </Row>
-      </View>
-      <Txt size={12} faint>{u.last_login ? dayTime(u.last_login, locale()) : t('Jamais')}</Txt>
-    </Pressable>
-  )
-}
-
-function UserSheet({ u, features, onChange, onClose, reread }: { u: AdminUser; features: AdminFeature[]; onChange: (u: AdminUser) => void; onClose: () => void; reread: () => Promise<void> }) {
-  const { me } = useSession()
-  const [err, setErr] = useState('')
-  const [mail, setMail] = useState(true)
-  const acts = memberActions(u, me?.id)
-  const st = statusOf(u)
-  const role = roleOf(u)
-
-  const run = async (a: MemberAction) => {
-    setErr('')
-    try {
-      if (a === 'give' && mail) { await adminCall(() => giveAccessWithEmail(u.id)); await reread() }
-      else onChange(await adminCall(() => setUserMembership(u.id,
-        a === 'admin' ? { role: 'admin' } : a === 'unadmin' ? { role: 'member' }
-          : { status: a === 'give' ? 'active' : a === 'waitlist' ? 'waitlist' : 'blocked' })))
-    } catch (e) { setErr(adminError(e)) }
-  }
-  const act = (a: MemberAction) => {
-    const c = ACTION[a]
-    if (!c.message) return run(a)
-    showDialog(t(c.label), t(c.message, { name: u.name || u.email }), [
-      { text: t('Annuler'), style: 'cancel' }, { text: t(c.label), style: c.danger ? 'destructive' : 'default', onPress: () => { run(a) } },
-    ])
-  }
-  const choose = async (f: AdminFeature, c: Choice) => {
-    if (c === choiceOf(u.features[f.key])) return
-    const before = u
-    onChange(withChoice(u, f.key, c, f))
-    setErr('')
-    try { onChange(await adminCall(() => setUserFeature(u.id, f.key, enabledOf(c)))) }
-    catch (e) { onChange(before); setErr(adminError(e)) }
-  }
-
-  return (
-    <Sheet visible title={u.name || u.email} onClose={onClose}>
+    <Card onPress={onPress} accessibilityLabel={u.name || u.email}>
       <Row gap={space.md}>
-        <Avatar src={u.avatar_url} name={u.name || u.email} size={48} />
-        <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
-          <Txt small selectable numberOfLines={1}>{u.email}</Txt>
-          <Row wrap gap={4}>{badgesOf(u).map(b => <Pill key={b.label} tone={b.tone}>{t(b.label)}</Pill>)}</Row>
+        <Avatar src={u.avatar_url} name={u.name || u.email} size={40} />
+        <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+          <Txt bold numberOfLines={1}>{u.name || u.email}</Txt>
+          <Txt size={12} muted numberOfLines={1}>{u.email}</Txt>
         </View>
+        {st ? <Pill tone={STATUS_TONE[st]}>{t(STATUS_LABEL[st])}</Pill> : null}
       </Row>
-      <Card style={{ gap: 6 }}>
-        <Fact k={t('Rôle')} v={t(u.owner ? 'Propriétaire' : ROLE_LABEL[role])} />
-        <Fact k={t('Accès à CM')} v={st ? t(STATUS_LABEL[st]) : t('Sans adhésion')} />
-        <Fact k={t('Inscription')} v={dayTime(u.created_at, locale())} />
-        <Fact k={t('Dernière connexion')} v={u.last_login ? dayTime(u.last_login, locale()) : t('Jamais')} />
-      </Card>
-      {err ? <Msg kind="err">{err}</Msg> : null}
-      {acts.length ? (
-        <>
-          <Label>{t('Accès et rôle')}</Label>
-          {acts.includes('give') ? <SwitchRow label={t('Envoyer l’e-mail de bienvenue')} value={mail} onChange={setMail} /> : null}
-          {acts.map(a => <Button key={a} kind={ACTION[a].kind} title={t(ACTION[a].label)} onPress={() => act(a)} />)}
-        </>
-      ) : u.owner ? <Msg>{t('Propriétaire de la plateforme : rien ne se change ici.')}</Msg> : null}
-      {features.length ? <Label>{t('Fonctionnalités')}</Label> : null}
-      {features.map(f => {
-        const s = u.features[f.key]
-        return (
-          <View key={f.key} style={{ gap: 6 }}>
-            <Row style={{ justifyContent: 'space-between' }}>
-              <Txt bold style={{ flex: 1 }}>{f.label}</Txt>
-              {s ? <Pill tone={s.on ? 'ok' : 'muted'}>{s.on ? t('Oui') : t('Non')} · {t(SOURCE_LABEL[s.source])}</Pill> : null}
-            </Row>
-            <Seg label={f.label} value={choiceOf(s)} onChange={c => choose(f, c)}
-              options={[['default', t(defaultLabel(s))], ['on', t('Oui')], ['off', t('Non')]]} />
-          </View>
-        )
-      })}
-    </Sheet>
+      {badgesOf(u).filter(b => b.tone === 'purple' || b.tone === 'info').length ? (
+        <Row wrap gap={4}>{badgesOf(u).filter(b => b.tone === 'purple' || b.tone === 'info').map(b => <Pill key={b.label} tone={b.tone}>{t(b.label)}</Pill>)}</Row>
+      ) : null}
+      <Row style={{ justifyContent: 'space-between' }}>
+        <AppSquares apps={appsOf(u)} />
+        <Txt size={12} muted numberOfLines={1} style={{ flexShrink: 1 }}>{meta}</Txt>
+      </Row>
+    </Card>
   )
 }
 
-function Fact({ k, v }: { k: string; v: string }) {
-  return <Row style={{ justifyContent: 'space-between' }}><Txt small muted>{k}</Txt><Txt small bold>{v}</Txt></Row>
-}
-
-/** Réglage global de chaque fonctionnalité : règle automatique, ou activée / désactivée pour tous. */
-function Features({ features, onChange, onError }: { features: AdminFeature[] | null; onChange: (f: AdminFeature) => void; onError: (e: string) => void }) {
-  if (!features) return <Skeleton h={110} n={3} />
-  const set = async (f: AdminFeature, c: GlobalChoice) => {
+/** Réglage global d'une fonctionnalité : règle automatique, ou activée / désactivée pour tous. */
+function FeatureCard({ f, onChange, onError }: { f: AdminFeature; onChange: (f: AdminFeature) => void; onError: (e: string) => void }) {
+  const set = async (c: GlobalChoice) => {
     if (c === globalChoiceOf(f)) return
     const apply = async () => { try { onChange(await adminCall(() => setFeatureDefault(f.key, enabledOf(c)))) } catch (e) { onError(adminError(e)) } }
     if (c === 'auto') return apply()
@@ -212,19 +228,110 @@ function Features({ features, onChange, onError }: { features: AdminFeature[] | 
       ])
   }
   return (
+    <Card>
+      <Row style={{ justifyContent: 'space-between' }}>
+        <Txt bold style={{ flex: 1 }}>{f.label}</Txt>
+        {f.kind === 'access' && f.app ? <Pill tone="info">{t('Accès')} · {APP_SHORT[f.app]}</Pill> : null}
+      </Row>
+      <Txt small muted>{f.description}</Txt>
+      {f.auto ? <Txt size={12} faint>{t('Automatique : {regle}', { regle: f.auto })}</Txt> : null}
+      <Seg label={f.label} value={globalChoiceOf(f)} onChange={set}
+        options={[['auto', t('Automatique')], ['on', t('Pour tous')], ['off', t('Personne')]]} />
+      {f.users_on || f.users_off ? (
+        <Txt size={12} muted>{t('Exceptions : {on} activées, {off} désactivées', { on: f.users_on, off: f.users_off })}</Txt>
+      ) : null}
+    </Card>
+  )
+}
+
+function QuotasHeader({ q, onRules }: { q: ReturnType<typeof useQuotas>; onRules: () => void }) {
+  const total = q.data?.accounts?.total
+  return (
     <>
-      {features.map(f => (
-        <Card key={f.key}>
-          <Txt bold>{f.label}</Txt>
-          <Txt small muted>{f.description}</Txt>
-          {f.auto ? <Txt size={12} faint>{t('Automatique : {regle}', { regle: f.auto })}</Txt> : null}
-          <Seg label={f.label} value={globalChoiceOf(f)} onChange={c => set(f, c)}
-            options={[['auto', t('Automatique')], ['on', t('Pour tous')], ['off', t('Personne')]]} />
-          {f.users_on || f.users_off ? (
-            <Txt size={12} muted>{t('Exceptions : {on} activées, {off} désactivées', { on: f.users_on, off: f.users_off })}</Txt>
-          ) : null}
-        </Card>
-      ))}
+      <Button icon="settings" title={t('Règles globales')} onPress={onRules} disabled={!q.data} />
+      <SearchField value={q.q} onChangeText={q.setQ} placeholder={t('Compte ou personne')} />
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.sm }}>
+        {(q.data?.platforms || []).map(p => (
+          <Chip key={p.platform} label={p.label} left={<PlatformLogo platform={p.platform} size={14} />}
+            selected={q.platform === p.platform} onPress={() => q.setPlatform(q.platform === p.platform ? null : p.platform)} />
+        ))}
+        <Chip label={t('80 % et plus')} selected={q.near} onPress={() => q.setNear(!q.near)} />
+        <Chip label={t('Règle personnelle')} selected={q.personal} onPress={() => q.setPersonal(!q.personal)} />
+      </ScrollView>
+      {total != null ? (
+        <View style={{ gap: 2 }}>
+          <Txt small muted>{total > 1 ? t('{n} comptes connectés', { n: total }) : t('{n} compte connecté', { n: total })}</Txt>
+          <Txt size={12} faint>{t('Utilisé / quota sur 24 h, par type de contenu')}</Txt>
+        </View>
+      ) : null}
     </>
+  )
+}
+
+function AccountCard({ a, onOwner }: { a: QuotaAccount; onOwner: (id: number) => void }) {
+  const { c } = useTheme()
+  const owner = a.owner
+  return (
+    <Card>
+      <Row gap={space.md}>
+        <Avatar src={a.avatar_url} name={a.name} platform={a.platform} size={40} />
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Txt bold numberOfLines={1}>{a.name}</Txt>
+          {owner ? (
+            <Pressable onPress={() => onOwner(owner.id)} accessibilityRole="link" accessibilityLabel={t('Profil de {name}', { name: owner.name || owner.email })}
+              style={({ pressed }) => ({ minHeight: 44, justifyContent: 'center', opacity: pressed ? 0.6 : 1 })}>
+              <Txt small color={c.primary} numberOfLines={1}>{owner.name || owner.email}</Txt>
+            </Pressable>
+          ) : null}
+        </View>
+        {a.exempt ? <Pill tone="purple">{t('Sans quota')}</Pill> : a.personal_rules ? <Pill tone="info">{t('Règle personnelle')}</Pill> : null}
+      </Row>
+      <Row wrap gap={6}>{a.kinds.map(k => <QuotaChip key={k.kind} usage={k} />)}</Row>
+    </Card>
+  )
+}
+
+/** Règles globales : par plateforme, un champ par nature acceptée ; vide = sans limite. */
+function GlobalRules({ settings, onClose, onSaved }: { settings: AdminQuotas; onClose: () => void; onSaved: () => Promise<void> }) {
+  const [before] = useState(() => globalDraft(settings))
+  const [draft, setDraft] = useState(before)
+  const [err, setErr] = useState('')
+  const changes = ruleChanges(before, draft)
+  const save = async () => {
+    setErr('')
+    if (changes.invalid.length) { setErr(t('Un quota est un nombre entier, ou vide pour aucune limite.')); return }
+    try {
+      await adminCall(() => setGlobalQuotas(changes.rules))
+      await onSaved()
+      onClose()
+    } catch (e) { setErr(adminError(e)) }
+  }
+  const limits = settings.platforms.flatMap(p => { const k = knownLimit(p); return k ? [`${p.label} : ${t(k.text, k.vars)}`] : [] })
+  return (
+    <Sheet visible title={t('Règles globales')} onClose={onClose} footer={
+      <Row>
+        <Button flex title={t('Fermer')} onPress={onClose} />
+        <Button flex kind="primary" title={t('Enregistrer')} onPress={save} disabled={!changes.rules.length && !changes.invalid.length} />
+      </Row>
+    }>
+      <Txt small muted>{t('Par compte et par 24 h. Vide = sans limite · pas pour les superadmins · une règle personnelle passe avant (profil).')}</Txt>
+      <Card style={{ gap: 4 }}>
+        <Txt size={12} muted>{t('cm : {n} publications / 24 h par espace', { n: settings.cm_daily_posts.max })}</Txt>
+        {limits.map(l => <Txt key={l} size={12} muted>{l}</Txt>)}
+      </Card>
+      {err ? <Msg kind="err">{err}</Msg> : null}
+      {settings.platforms.map(p => (
+        <View key={p.platform} style={{ gap: space.sm }}>
+          <Row><PlatformLogo platform={p.platform} size={16} /><Label>{p.label}</Label></Row>
+          {p.kinds.map(k => {
+            const key = draftKey(p.platform, k)
+            return (
+              <Field key={key} label={t(kindLabel(k))} value={draft[key] ?? ''} placeholder="—" keyboardType="number-pad" inputMode="numeric"
+                onChangeText={v => setDraft({ ...draft, [key]: v })} />
+            )
+          })}
+        </View>
+      ))}
+    </Sheet>
   )
 }
