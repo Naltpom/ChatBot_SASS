@@ -68,5 +68,6 @@ const en: Record<string, string> = {
   'Programmation…': 'Scheduling…',
   'Programmer {n} clips': 'Schedule {n} clips',
   'Programmer 1 clip': 'Schedule 1 clip',
+  'Non envoyé : la place n’a pas été libérée.': 'Not sent: space was not freed.',
 }
 export default en

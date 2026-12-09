@@ -10,7 +10,8 @@
 - `CmMediaDaily` : totaux par jour de Paris du journal ancien, par tiroir, personne, type de média et nature ;
   ajouts et retraits sur des lignes séparées (`bytes` positif ou négatif), `events_count` lignes résumées ; gardés
   5 ans, puis repris dans un report par tiroir (nature `carry_over`).
-- `CmMediaStorage` : état du stockage d'un tiroir (ok | almost_full | full) et dernière alerte envoyée.
+- `CmMediaStorage` : état du stockage d'un tiroir (ok | almost_full | full), dernière alerte envoyée et durée de
+  conservation choisie (`retention_days`, nul = jamais : médias gardés jusqu'à leur rotation).
 - `CmMediaSettings` : réglage global, une seule ligne : quota par défaut de chaque tiroir (octets ; nul ou 0 =
   sans limite), modifiable dans l'administration ; dernière alerte du plafond global et dernier contrôle du bucket.
 - `CmMediaUserQuota` : exception d'une personne au quota par défaut (octets, 0 = sans limite) ; un tiroir
@@ -121,6 +122,7 @@ class CmMediaStorage(Base):
     __tablename__ = "cm_media_storage"
     __table_args__ = (
         _tenant_check("cm_media_storage"),
+        CheckConstraint("retention_days IS NULL OR retention_days > 0", name="ck_cm_media_storage_retention"),
         Index("uq_cm_media_storage_org", "organization_id", unique=True,
               postgresql_where=text("organization_id IS NOT NULL")),
         Index("uq_cm_media_storage_owner", "owner_user_id", unique=True,
@@ -134,6 +136,7 @@ class CmMediaStorage(Base):
     state_changed_at = Column(DateTime, nullable=True)
     alerted_state = Column(String(12), nullable=True)
     alerted_at = Column(DateTime, nullable=True)
+    retention_days = Column(Integer, nullable=True)
 
 
 class CmMediaSettings(Base):

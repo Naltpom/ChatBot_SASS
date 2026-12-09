@@ -1,15 +1,23 @@
-// Stockage de mon tiroir (docs/CM_ROUTINES.md §9) : stockage Chapote (jauge, médias qui partiraient en premier) et,
-// seulement pour un tiroir qui en a déjà relié un, Google Drive. Les comptes qu'on me partage utilisent le stockage
-// de leur propriétaire.
+// Stockage de mon tiroir (docs/CM_ROUTINES.md §9) : stockage Chapote (jauge, médias qui partiraient en premier, durée de
+// conservation des médias publiés) et, seulement pour un tiroir qui en a déjà relié un, Google Drive. Les comptes qu'on
+// me partage utilisent le stockage de leur propriétaire. Dépôt refusé ou qui demande de faire de la place :
+// `depositError`, `askRotation`.
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { useRouter } from 'expo-router'
+import { useState } from 'react'
 import { View } from 'react-native'
-import { openAuthorize, startDriveOAuth, type Space, type Storage } from '../lib/api'
+import { openAuthorize, putRetention, startDriveOAuth, type Space, type Storage } from '../lib/api'
 import { fmtDate, fmtSize } from '../lib/format'
 import { locale, t } from '../lib/i18n'
 import { driveAlert } from '../core/spaces.ts'
-import { rotationList, rotationNotice, storageGauge } from '../core/storage.ts'
-import { Button, Card, Label, Msg, Row, Txt } from '../ui/kit'
+import {
+  isRotationCancelled, RETENTION_HELP, RETENTION_LABEL, RETENTION_SAVED, retentionAccess, retentionField, retentionOptions, retentionValue, rotationList,
+  rotationNotice, storageFullText, storageGauge, type RotationQuestion,
+} from '../core/storage.ts'
+import type { RetentionDays } from '../core/types.ts'
+import { errorInfo } from '../lib/session-logic'
+import { showDialog } from '../ui/dialog'
+import { Button, Card, Chip, Label, Msg, Row, Txt } from '../ui/kit'
 import { radius, space, useTheme } from '../ui/theme'
 
 /** Lien vers l'écran Stockage. Un lien avec ?org= reste valable : le paramètre est ignoré. */
@@ -61,13 +69,30 @@ export function DriveGauge({ s }: { s: Storage }) {
   )
 }
 
+/** Message d'un dépôt refusé faute de place (409 storage_full) dans la langue de l'app ; vide quand la personne a
+ *  refusé de faire de la place ; null pour toute autre erreur ou s'il manque une taille (message du serveur). */
+export function depositError(e: unknown): string | null {
+  if (isRotationCancelled(e)) return ''
+  const full = storageFullText(e)
+  return full ? t(full.key, { needed: fmtSize(full.neededBytes), ...(full.freeBytes != null ? { free: fmtSize(full.freeBytes) } : {}), ...(full.quotaBytes != null ? { quota: fmtSize(full.quotaBytes) } : {}) }) : null
+}
+
+/** « Supprimer et publier ? » avec les médias qui partiraient : titre, nature, taille et date de publication. */
+export function askRotation(q: RotationQuestion): Promise<boolean> {
+  const lines = q.rows.map(r => `• ${t(r.line, { title: r.untitled ? t(r.title) : r.title, kind: t(r.kind), size: fmtSize(r.sizeBytes), ...(r.publishedAt ? { date: fmtDate(r.publishedAt) } : {}) })}`)
+  const more = q.more ? [t(q.more.key, { n: q.more.n })] : []
+  return new Promise<boolean>(res => showDialog(t(q.title), [t(q.message), '', ...lines, ...more].join('\n'), [
+    { text: t(q.cancel), style: 'cancel', onPress: () => res(false) }, { text: t(q.confirm), style: 'destructive', onPress: () => res(true) },
+  ], { cancelable: true, onDismiss: () => res(false) }))
+}
+
 /** Ce que les règles communes (core/storage.ts) lisent du stockage Chapote. */
 const chapoteOf = (s: Storage) => ({ used_bytes: s.used_bytes ?? 0, quota_bytes: s.quota_bytes ?? null, state: s.state, unlimited: s.unlimited,
   rotation_next: s.rotation_next, rotation_after: s.rotation_after })
 
 /** Stockage Chapote : jauge (sans quota, place prise et phrase « sans limite »), état, médias qui partiraient en
  *  premier et, plein, date de début de la rotation. Tailles mises en forme par l'app (unités traduites). */
-export function ChapoteStorageCard({ s }: { s: Storage }) {
+export function ChapoteStorageCard({ s, onSaved }: { s: Storage; onSaved: (info: Partial<Storage>) => void }) {
   const { c } = useTheme()
   const g = storageGauge(chapoteOf(s))
   const rotation = rotationList(chapoteOf(s))
@@ -100,7 +125,38 @@ export function ChapoteStorageCard({ s }: { s: Storage }) {
           <Txt small faint>{t(rotation.rule)}</Txt>
         </View>
       ) : null}
+      <RetentionChoice s={s} onSaved={onSaved} />
     </Card>
+  )
+}
+
+/** Durée de conservation des médias publiés : enregistrée dès qu'on touche un choix (mon tiroir), lecture seule pour
+ *  un tiroir partagé avec moi ; rien sur un serveur qui ne connaît pas ce réglage. */
+function RetentionChoice({ s, onSaved }: { s: Storage; onSaved: (info: Partial<Storage>) => void }) {
+  const [busy, setBusy] = useState(false)
+  const [note, setNote] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null)
+  const access = retentionAccess(s)
+  if (!access) return null
+  const current = retentionValue(s.retention_days)
+  const save = async (v: RetentionDays | null) => {
+    if (busy || v === current) return
+    setBusy(true); setNote(null)
+    try { onSaved(await putRetention(v)); setNote({ kind: 'ok', text: t(RETENTION_SAVED) }) }
+    catch (e) { setNote({ kind: 'err', text: errorInfo(e).message || t('Erreur') }) }
+    finally { setBusy(false) }
+  }
+  return (
+    <View style={{ gap: space.sm }}>
+      <Txt small bold>{t(RETENTION_LABEL)}</Txt>
+      <Row wrap>
+        {retentionOptions().map(o => (
+          <Chip key={retentionField(o.value)} label={t(o.key, o.n != null ? { n: o.n } : undefined)} selected={current === o.value}
+            onPress={access === 'edit' ? () => save(o.value) : undefined} />
+        ))}
+      </Row>
+      <Txt small faint>{t(RETENTION_HELP)}</Txt>
+      {note ? <Msg kind={note.kind}>{note.text}</Msg> : null}
+    </View>
   )
 }
 

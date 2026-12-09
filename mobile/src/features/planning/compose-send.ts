@@ -8,6 +8,8 @@ import { t } from '../../lib/i18n'
 import { can } from '../../lib/platforms'
 import { uploadCover, uploadItemParts, uploadParts } from '../../lib/upload'
 import { showDialog } from '../../ui/dialog'
+import { isRotationCancelled } from '../../core/storage.ts'
+import { askRotation } from '../storage'
 import { accKey, buildBody, postOrg, type ComposeState, type InstaOpts } from './compose'
 import type { Cover, PickedVideo } from './compose-pickers'
 import { isThreadsTextKind } from './threads-kind'
@@ -56,7 +58,9 @@ async function sendVersions(mainId: number, { s, chosen, org, asset, video, cove
       const body = vid ? buildBody(postOrg(chosen, org).org, one, { kind: 'file', name: vid.name, size: vid.size })
         : asset ? buildBody(postOrg(chosen, org).org, one, { kind: 'asset', id: asset.id }) : null
       if (!body) continue
-      const made = await createPostApi({ ...body, variant_of: mainId })
+      // La principale est déjà validée : refuser de faire de la place pour une version ne fait que la sauter.
+      const made = await createPostApi({ ...body, variant_of: mainId }, askRotation).catch((e: unknown) => { if (isRotationCancelled(e)) return null; throw e })
+      if (!made) continue
       if (vid) await uploadParts(made.post_id, vid.uri, vid.size, made.part_size || vid.size, () => {}, 0)
       const cv = v.cover || cover
       if (cv) await uploadCover(made.post_id, cv.uri, cv.mime)
@@ -65,12 +69,13 @@ async function sendVersions(mainId: number, { s, chosen, org, asset, video, cove
   }
 }
 
-/** Envoie la publication ; `onProgress` reçoit la part envoyée (0 à 1). Lève l'erreur de l'API. */
+/** Envoie la publication ; `onProgress` reçoit la part envoyée (0 à 1). Lève l'erreur de l'API, ou l'abandon
+ *  reconnu par `isRotationCancelled` quand la personne refuse de faire de la place. */
 export async function sendPost(input: SendInput, resume: SendResume, onProgress: (p: number) => void): Promise<void> {
   const { s, kind, chosen, org, video, image, sound, items, asset, cover, asDraft } = input
   const isVideo = kind === 'video'
   const file = isVideo ? video : kind === 'image' ? image : kind === 'audio' ? sound : null
-  const createPost = (body: unknown) => createPostApi(asDraft ? { ...(body as object), draft: true } : body)
+  const createPost = (body: object) => createPostApi(asDraft ? { ...body, draft: true } : body, askRotation)
   if (kind === 'text' || isThreadsTextKind(kind)) {
     // Texte seul, sondage, texte long, fil : rien à envoyer, la publication est prête tout de suite.
     await createPost(buildBody(postOrg(chosen, org).org, s, { kind: 'none' }))

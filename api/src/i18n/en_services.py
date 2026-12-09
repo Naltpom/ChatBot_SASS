@@ -153,11 +153,20 @@ EN = {
     # ---- cm_media_quota.py : espace de stockage Chapote
     "Capacité de stockage temporairement atteinte : réessayez plus tard.":
         "Storage capacity temporarily reached. Please try again later.",
-    "Stockage Chapote plein : ce fichier fait {}, il reste {}. Les publications programmées, en cours, en "
-    "brouillon, à relancer ou publiées depuis moins de 72 h ne sont jamais supprimées : supprimez des publications "
-    "dont vous n'avez plus besoin.":
-        "Chapote storage full: this file is {}, only {} left. Scheduled, in-progress, draft, retryable posts and posts "
-        "published less than 72 hours ago are never deleted. Delete posts you no longer need.",
+    "Quota de stockage atteint : ce qui reste est programmé, en cours, publié récemment ou encore relançable, rien ne "
+    "peut être supprimé pour faire de la place. Supprimez des publications dont vous n'avez plus besoin, ou demandez "
+    "plus d'espace.":
+        "Storage quota reached: what is left is scheduled, in progress, recently published or still retriable, nothing "
+        "can be deleted to make room. Delete posts you no longer need, or ask for more space.",
+    "Le stockage de ce tiroir est plein : seul son propriétaire peut libérer de la place, depuis la page Stockage de "
+    "cm.chapote.fr.":
+        "This space's storage is full: only its owner can free up room, from the Storage page on cm.chapote.fr.",
+    "Ce fichier fait {}, plus que tout votre espace de stockage ({}) : réduisez-le ou demandez plus d'espace.":
+        "This file is {}, more than your entire storage space ({}). Make it smaller or ask for more space.",
+    "Stockage Chapote plein : ce fichier fait {}, il reste {}. Confirmez la suppression du média de {} "
+    "publication(s) déjà publiée(s) pour faire de la place.":
+        "Chapote storage full: this file is {}, only {} left. Confirm removing the media of {} already published "
+        "post(s) to make room.",
     "Indiquez un nombre de jours entre 1 et 365.": "Enter a number of days between 1 and 365.",
     "Quota : 1 Go au moins (ou vide = tout l'espace libre).": "Quota: at least 1 GB (or empty = all free space).",
     "Votre Drive n'a que {} Go disponibles pour Chapote.": "Your Drive only has {} GB available for Chapote.",

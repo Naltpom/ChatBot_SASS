@@ -109,6 +109,7 @@ const EN: Record<string, string> = {
   'Pour la réutiliser, redéposez la vidéo depuis cm.chapote.fr.': 'To reuse it, upload the video again from cm.chapote.fr.',
   'Média supprimé': 'Media deleted',
   'Le fichier a été retiré du stockage pour faire de la place. Couverture, légende, statistiques et liens restent.': 'The file was removed from storage to free up space. Cover, caption, stats and links stay.',
+  'Le fichier a été retiré du stockage à la fin de la durée de conservation choisie. Couverture, légende, statistiques et liens restent.': 'The file was removed from storage at the end of the retention period you chose. Cover, caption, stats and links stay.',
   'Le fichier n’est plus disponible. Couverture, légende, statistiques et liens restent.': 'The file is no longer available. Cover, caption, stats and links stay.',
   'Média supprimé : redéposez la vidéo pour la réutiliser.': 'Media deleted: upload the video again to reuse it.',
   'Média supprimé : recréez la publication pour la réutiliser.': 'Media deleted: create the post again to reuse it.',

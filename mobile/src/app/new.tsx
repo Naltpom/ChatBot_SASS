@@ -10,7 +10,7 @@ import * as Haptics from 'expo-haptics'
 import { File } from 'expo-file-system'
 import { Stack, useLocalSearchParams, usePreventRemove, useRouter } from 'expo-router'
 import { useSharedVideo } from '../lib/share'
-import { StorageBanner } from '../features/storage'
+import { depositError, StorageBanner } from '../features/storage'
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Text, View, type ScrollViewInstance } from 'react-native'
@@ -363,14 +363,14 @@ export default function NewPost() {
       }
       router.dismissTo({ pathname: '/', params: { day: landingDay(s), flash: sentFlash(!!asset && isVideo, when === 'now'), t: landingStamp() } })
     } catch (e) {
+      // Place refusée : l'envoi s'arrête là, le brouillon reste tel quel.
+      const deposit = depositError(e)
+      if (deposit === '') { setProgress(null); return }
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error).catch(() => {})
-      const data = (e as { data?: { code?: string; needed_bytes?: number; free_bytes?: number } }).data
-      setErrCode(data?.code || null)
+      setErrCode((e as { data?: { code?: string } }).data?.code || null)
       // Stockage plein : phrase de l'app, tailles dans la langue de l'app ; renvoyer tel quel ne servirait à rien.
-      if (data?.code === 'storage_full' && data.needed_bytes != null && data.free_bytes != null) {
-        setErr(t('Stockage plein : ce fichier fait {needed}, il reste {free}. Supprimez des publications dont vous n’avez plus besoin, puis réessayez.',
-          { needed: fmtSize(data.needed_bytes), free: fmtSize(data.free_bytes) }))
-      } else setErr(`${(e as Error).message}${resume.current.file || resume.current.items ? ` ${t('Touchez de nouveau le bouton : l’envoi reprendra où il s’est arrêté.')}` : ''}`)
+      if (deposit) setErr(deposit)
+      else setErr(`${(e as Error).message}${resume.current.file || resume.current.items ? ` ${t('Touchez de nouveau le bouton : l’envoi reprendra où il s’est arrêté.')}` : ''}`)
       setProgress(null)
     }
   }

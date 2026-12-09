@@ -62,7 +62,7 @@ L'idée vient de Nathan, le créateur de Chapote. Au départ, il avait un compte
 Vous vous connectez par les pages officielles de TikTok, de Google (YouTube) et de Meta (Instagram). Chapote CM ne voit jamais vos mots de passe. Vous pouvez retirer l'accès à tout moment, depuis Chapote CM ou depuis le réseau.
 
 ### Où vont mes vidéos ?
-Chez Chapote, dans un espace de stockage privé hébergé en France (OVHcloud). Elles partent sur vos réseaux à l'heure prévue, puis restent dans la limite du quota de votre espace : quand il est plein, les plus anciennes déjà publiées laissent la place, jamais une vidéo programmée.
+Chez Chapote, dans un espace de stockage privé hébergé en France (OVHcloud). Elles partent sur vos réseaux à l'heure prévue, puis restent dans la limite du quota de votre espace : quand il est plein, Chapote vous demande votre accord avant de retirer le média des plus anciennes déjà publiées, jamais celui d'une vidéo programmée. Vous pouvez aussi choisir de supprimer vos médias publiés 7, 30 ou 90 jours après leur publication.
 
 ### Combien ça coûte ?
 Chapote CM est gratuit pendant la bêta. Si un abonnement arrive un jour, les bêta-testeurs garderont une certaine liberté.

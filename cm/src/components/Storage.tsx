@@ -1,12 +1,19 @@
-// Stockage de mon tiroir : stockage Chapote (jauge, phrase « sans limite », médias qui partiraient en premier), puis
-// mes Google Drive, seulement pour un tiroir qui en a déjà relié un (`driveVisible`, core/storage.ts), et bandeau
-// presque plein / plein. Une personne a un seul tiroir ; les comptes qu'on me partage relèvent du stockage de leur
-// propriétaire (`myDrawer`, core/spaces.ts).
+// Stockage de mon tiroir : stockage Chapote (jauge, phrase « sans limite », médias qui partiraient en premier, durée de
+// conservation des médias publiés), puis mes Google Drive, seulement pour un tiroir qui en a déjà relié un
+// (`driveVisible`, core/storage.ts), et bandeau presque plein / plein. Une personne a un seul tiroir ; les comptes qu'on
+// me partage relèvent du stockage de leur propriétaire (`myDrawer`, core/spaces.ts). Dépôt refusé ou qui demande de
+// faire de la place : `depositError`, `askRotation`.
 import { driveAlert, myDrawer } from '../core/spaces.ts'
-import { driveVisible, rotationList, rotationNotice, storageGauge } from '../core/storage.ts'
-import { useState } from 'react'
+import {
+  driveVisible, isRotationCancelled, parseRetentionField, RETENTION_HELP, RETENTION_LABEL, RETENTION_SAVED, retentionAccess, retentionField, retentionOptions,
+  retentionValue, rotationList, rotationNotice, storageFullText, storageGauge, type RotationQuestion,
+} from '../core/storage.ts'
+import { useId, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { addStorage, ApiError, getAccounts, getStorages, patchStorage, removeStorage, startDriveOAuth, type Account, type Group, type Retention, type Storage, type StorageItem, type Storages } from '../api'
+import {
+  addStorage, ApiError, getAccounts, getStorages, patchStorage, putRetention, removeStorage, startDriveOAuth, type Account, type Group, type Retention, type Storage,
+  type StorageItem, type Storages,
+} from '../api'
 import { useLoad, useSession } from '../session'
 import { Icon, Msg } from './ui'
 import { confirmDialog } from './confirm'
@@ -21,15 +28,24 @@ export function bytes(n: number | null | undefined): string {
     : t('{n} Mo', { n: Math.max(0, Math.round(n / (1024 * 1024))) })
 }
 /** Message d'un dépôt refusé faute de place (409 storage_full, 507 storage_unavailable), dans la langue de
- *  l'interface ; sinon celui de l'erreur. */
+ *  l'interface (message du serveur s'il manque une taille) ; vide quand la personne a refusé de faire de la place ;
+ *  sinon celui de l'erreur. */
 export function depositError(e: unknown): string {
-  if (e instanceof ApiError && e.data?.code === 'storage_full') {
-    const n = (v: unknown) => (typeof v === 'number' ? v : null)
-    return t('Stockage plein : ce fichier fait {needed}, il reste {free}. Les publications programmées, en cours, en brouillon, à relancer ou publiées depuis moins de 72 h ne sont jamais supprimées : supprimez des publications dont vous n’avez plus besoin.',
-      { needed: bytes(n(e.data.needed_bytes)), free: bytes(n(e.data.free_bytes)) })
-  }
+  if (isRotationCancelled(e)) return ''
+  const full = storageFullText(e)
+  if (full) return t(full.key, { needed: bytes(full.neededBytes), free: bytes(full.freeBytes), quota: bytes(full.quotaBytes) })
   if (e instanceof ApiError && e.data?.code === 'storage_unavailable') return t('Capacité de stockage temporairement atteinte : réessayez plus tard.')
   return (e as Error).message
+}
+
+/** « Supprimer et publier ? » avec les médias qui partiraient : titre, nature, taille et date de publication. */
+export function askRotation(q: RotationQuestion): Promise<boolean> {
+  const lines = q.rows.map(r => t(r.line, {
+    title: r.untitled ? t(r.title) : r.title, kind: t(r.kind), size: bytes(r.sizeBytes),
+    ...(r.publishedAt ? { date: new Date(r.publishedAt).toLocaleDateString(locale(), { day: 'numeric', month: 'long', year: 'numeric' }) } : {}),
+  }))
+  const more = q.more ? [t(q.more.key, { n: q.more.n })] : []
+  return confirmDialog({ title: t(q.title), message: [t(q.message), '', ...lines.map(l => `• ${l}`), ...more].join('\n'), confirmLabel: t(q.confirm), cancelLabel: t(q.cancel), danger: true })
 }
 const RETENTION: [Retention, string][] = [
   ['keep', 'Tout garder dans le Drive'],
@@ -72,7 +88,7 @@ function Meter({ pct, state }: { pct: number; state: string }) {
 /** Stockage Chapote du tiroir : place prise (sur le quota s'il y en a un), et quand la place manque, les médias qui
  *  partiraient en premier et, plein, la date de début de la rotation. Tailles reformatées dans la langue de
  *  l'interface. */
-function ChapoteStorage({ s }: { s: Storage }) {
+function ChapoteStorage({ s, onSaved }: { s: Storage; onSaved: (s: Partial<Storage>) => void }) {
   const info = { used_bytes: s.used_bytes, quota_bytes: s.quota_bytes ?? null, state: s.state, unlimited: s.unlimited, rotation_next: s.rotation_next,
     rotation_after: s.rotation_after }
   const g = storageGauge(info)
@@ -110,7 +126,37 @@ function ChapoteStorage({ s }: { s: Storage }) {
           <span className="tiny muted">{t(rot.rule)}</span>
         </div>
       )}
+      <RetentionField s={s} onSaved={onSaved} />
     </section>
+  )
+}
+
+/** Durée de conservation des médias publiés : choix enregistré dès qu'il change (mon tiroir), lecture seule pour un
+ *  tiroir partagé avec moi ; rien sur un serveur qui ne connaît pas ce réglage. */
+function RetentionField({ s, onSaved }: { s: Storage; onSaved: (s: Partial<Storage>) => void }) {
+  const id = useId()
+  const [busy, setBusy] = useState(false)
+  const [note, setNote] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null)
+  const access = retentionAccess(s)
+  if (!access) return null
+  const current = retentionValue(s.retention_days)
+  const save = async (v: string) => {
+    setBusy(true); setNote(null)
+    try { onSaved(await putRetention(parseRetentionField(v))); setNote({ kind: 'ok', text: t(RETENTION_SAVED) }) }
+    catch (e) { setNote({ kind: 'err', text: (e as Error).message }) }
+    finally { setBusy(false) }
+  }
+  return (
+    <div className="col" style={{ gap: 6 }}>
+      <label className="field" htmlFor={id}>{t(RETENTION_LABEL)}
+        <select id={id} className="input" value={retentionField(current)} disabled={access === 'read' || busy} aria-describedby={`${id}-help`}
+                onChange={e => save(e.target.value)}>
+          {retentionOptions().map(o => <option key={retentionField(o.value)} value={retentionField(o.value)}>{t(o.key, o.n != null ? { n: o.n } : undefined)}</option>)}
+        </select>
+      </label>
+      <span id={`${id}-help`} className="tiny muted">{t(RETENTION_HELP)}</span>
+      {note && <Msg kind={note.kind}>{note.text}</Msg>}
+    </div>
   )
 }
 
@@ -122,7 +168,7 @@ export function StorageCard({ chapote = true }: { chapote?: boolean }) {
   if (!data) return st.error ? <Msg kind="err">{st.error}</Msg> : null
   return (
     <>
-      {chapote && data.provider && <ChapoteStorage s={data} />}
+      {chapote && data.provider && <ChapoteStorage s={data} onSaved={info => st.setData({ ...data, ...info })} />}
       {driveVisible(data) && <DriveCard data={data} setData={st.setData} />}
     </>
   )

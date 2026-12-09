@@ -1,7 +1,7 @@
 """cm.chapote.fr : stockage d'un espace (tiroir) : stockage chapote, et Google Drive pour les tiroirs qui en ont un.
 
 Résumé rendu au site et à l'app (`status_of`) : `provider` (`drive` si un Drive est relié, sinon `chapote`), `state`,
-`used_bytes`, `quota_bytes`, `unlimited`, `rotation_next`, `rotation_after` du stockage chapote
+`used_bytes`, `quota_bytes`, `unlimited`, `rotation_next`, `rotation_after`, `retention_days` du stockage chapote
 (services/cm_media_quota.py ; `state` jamais `missing`), `drive_available` (le tiroir a déjà relié un Drive : options Drive montrées, cm_archive), puis les
 champs du Drive (`storages`, et ceux du premier stockage à plat, `drive_state`).
 
@@ -203,9 +203,11 @@ async def link_for_post(db: AsyncSession, post: CmPost) -> Optional[CmDriveLink]
 
 
 async def check_create(db: AsyncSession, org_id: Optional[int], owner_id: Optional[int], needed: int,
-                       accounts: Optional[list] = None, owner_name: Optional[str] = None) -> None:
-    """Avant de créer une publication : place dans le magasin des médias (plafond global, quota du tiroir)."""
-    await cm_media_quota.check_deposit(db, org_id, owner_id, needed)
+                       accounts: Optional[list] = None, owner_name: Optional[str] = None,
+                       consent: Optional[list[int]] = None, owner_only: bool = False) -> None:
+    """Avant de créer une publication : place dans le magasin des médias (plafond global, quota du tiroir) ;
+    `consent` et `owner_only` : voir cm_media_quota.check_deposit."""
+    await cm_media_quota.check_deposit(db, org_id, owner_id, needed, consent, owner_only)
 
 
 async def update_settings(db: AsyncSession, link: CmDriveLink, quota_gb: Optional[int], retention: str,

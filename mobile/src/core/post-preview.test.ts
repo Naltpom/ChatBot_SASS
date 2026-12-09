@@ -181,6 +181,8 @@ test('média supprimé : mention, couverture et légende gardées, actions qui r
   assert.deepEqual(downloadPlan(post({ kind: 'carousel', items: [item(0)], blocked_reason: 'media_removed' })).files, [])
   // Autre motif du serveur : mention générique ; refus sans date : date inconnue.
   assert.match(mediaRemovedState(post({ media_removed: { at: '2026-11-30T10:00:00Z', reason: 'admin' } }))?.detail ?? '', /plus disponible/)
+  // Durée de conservation choisie par la personne : mention propre.
+  assert.match(mediaRemovedState(post({ media_removed: { at: '2026-11-30T10:00:00Z', reason: 'retention' } }))?.detail ?? '', /durée de conservation/)
   assert.equal(mediaRemovedState(post({ blocked_reason: 'media_removed' }))?.at, null)
   // Fichier présent : rien de grisé par le média.
   assert.equal(isMediaRemoved(post()), false)
