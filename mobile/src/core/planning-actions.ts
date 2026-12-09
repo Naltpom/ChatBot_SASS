@@ -18,6 +18,8 @@
 // et mobile/src/i18n/en/*.ts (PLANNING_TEXTS les liste toutes, pour les tests de traduction des projets).
 // Statuts : les mêmes ensembles que l'API (api/src/models/cm.py, routers/cm.py CANCELLABLE, cm_manual.py BY_HAND).
 import { PLATFORM_IDS, isOAuth, isPlatform, platformDef, type PostKind, type StatMetric } from './platforms.ts'
+import { MEDIA_REMOVED_BLOCKED } from './post-preview.ts'
+import type { MediaRemoved } from './types.ts'
 
 /** Traduction du projet : t(clé française, paramètres). */
 export type Translate = (key: string, params?: Record<string, string | number>) => string
@@ -59,6 +61,8 @@ export interface PlanningSubject {
   elsewhere?: ActionTarget[]
   /** Cibles sur des comptes que la personne ne voit pas (GET /posts/{id} → hidden_targets) : rien n'y change. */
   hidden?: number
+  /** Fichier retiré du stockage : « Publier maintenant » grisé (rien à envoyer). */
+  mediaRemoved?: boolean
 }
 /** Droits : rôle (useRole().canEdit) et, si le projet le sait, droit par compte (rôle du compte ≠ « viewer »). */
 export interface ActionRights { canEdit: boolean; canEditAccount?: (platform: string, accountId: number) => boolean }
@@ -67,6 +71,8 @@ export interface ActionRights { canEdit: boolean; canEditAccount?: (platform: st
 export interface ItemLike {
   kind: 'video' | 'target'; id: number; platform: string; account_id: number
   account_name?: string | null; status?: string; post_id?: number; group?: string
+  /** Cible d'une publication dont le fichier a été retiré du stockage. */
+  media_removed?: MediaRemoved | null
 }
 /** Numéro de publication d'une clé de groupe « p123 » ou « p123#1 ». */
 const postOfKey = (k: string | null | undefined): number | null => { const m = /^p(\d+)/.exec(k || ''); return m ? Number(m[1]) : null }
@@ -86,11 +92,15 @@ export function subjectFromItems(items: readonly ItemLike[], key?: string | null
   const keyed = postOfKey(key) ?? postOfKey(items.find(i => i.group)?.group)
   const shown = targets.map(x => x.post_id).filter((x): x is number => x != null)
   const postId = (keyed != null && shown.includes(keyed) ? keyed : shown[0]) ?? keyed ?? null
-  return { postId, kind: null, targets, published, complete: false }
+  const removed = items.some(i => i.kind === 'target' && i.post_id === postId && i.media_removed != null)
+  return { postId, kind: null, targets, published, complete: false, ...(removed ? { mediaRemoved: true } : {}) }
 }
 
 /** Publication relue (GET /posts/{id}) : ce que withPost en lit. */
-export interface PostLike { id: number; kind?: string | null; targets: readonly ActionTarget[]; hidden_targets?: number | null }
+export interface PostLike {
+  id: number; kind?: string | null; targets: readonly ActionTarget[]; hidden_targets?: number | null
+  media_removed?: MediaRemoved | null; blocked_reason?: string | null
+}
 
 /** Sujet relu : les cibles DE LA CARTE prennent leur état à jour (disparues ou annulées : retirées) ; les cibles
  *  publiées que la carte montre comme vidéo relevée en font partie. Les autres cibles de la publication (autre jour,
@@ -108,9 +118,10 @@ export function withPost(s: PlanningSubject, post: PostLike): PlanningSubject {
   // Vidéos relevées : celles qui ont maintenant leur cible publiée sont déjà comptées.
   const published = refs.filter(r => !own.some(x => x.status === 'PUBLISHED' && x.platform === r.platform && x.account_id === r.account_id))
   const hidden = Math.max(0, post.hidden_targets || 0)
+  const removed = post.media_removed != null || post.blocked_reason === 'media_removed'
   return {
     postId: post.id, kind: post.kind ?? 'video', targets: [...own, ...others], published, elsewhere, hidden,
-    complete: others.length === 0 && elsewhere.length === 0 && hidden === 0,
+    complete: others.length === 0 && elsewhere.length === 0 && hidden === 0, ...(removed ? { mediaRemoved: true } : {}),
   }
 }
 
@@ -130,6 +141,8 @@ export interface PlanningAction {
   deletesPost: boolean
   /** Supprimer : vidéos relevées (sans cible connue) supprimées par DELETE /videos/{id}. */
   videos: PublishedRef[]
+  /** Action grisée, avec ce motif (clé française) : aucune étape n'est faite. */
+  disabled?: string
 }
 
 const LABEL: Record<PlanningActionId, string> = {
@@ -164,7 +177,7 @@ export function planningActions(s: PlanningSubject, rights: ActionRights, opts: 
   }
   const mine = live(s).filter(editableBy(rights))
   const now = mine.filter(x => PUBLISHABLE_NOW.includes(x.status))
-  if (now.length) out.push(make('publishNow', now))
+  if (now.length) out.push(s.mediaRemoved ? { ...make('publishNow', now), disabled: MEDIA_REMOVED_BLOCKED } : make('publishNow', now))
   // Un épisode de podcast n'existe que dans le flux servi par Chapote : rien à publier soi-même ailleurs.
   const hand = mine.filter(x => BY_HAND.includes(x.status) && !(isPlatform(x.platform) && !isOAuth(x.platform)))
   if (hand.length) out.push(make('markPublished', hand))
@@ -301,6 +314,7 @@ export interface Step {
  *  cibles annulées (rien d'autre n'est annulé ; le serveur efface le fichier et le dit dans `deleted`). Fait par une
  *  personne, c'est définitif : la routine ne recrée rien. */
 export function stepsOf(a: PlanningAction, postId: number | null): Step[] {
+  if (a.disabled) return []
   const per = (op: StepOp) => a.targets.map(x => ({ op, id: x.id, platform: x.platform, account_name: x.account_name ?? null }))
   if (a.id === 'publishNow') return per('publishNow')
   if (a.id === 'markPublished') return per('publishedByHand')

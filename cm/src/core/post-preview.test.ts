@@ -2,7 +2,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  POST_PREVIEW_TEXTS, downloadLabel, downloadPlan, downloadStatus, isDraftPost, mediaAvailable, previewLayout, previewRatio, previewTexts,
+  MEDIA_REMOVED_TEXTS, POST_PREVIEW_TEXTS, downloadLabel, downloadPlan, downloadStatus, isDraftPost, isMediaRemoved, mediaAvailable, mediaBlocked,
+  mediaRemovedState, previewLayout, previewRatio, previewTexts,
   type PostMediaItem, type PreviewPost,
 } from './post-preview.ts'
 
@@ -161,4 +162,33 @@ test('textes du module : uniques, sans gabarit JavaScript, tous rendus', () => {
   for (const k of ['Fichier original indisponible', 'Vidéo seule : pas de miniature', 'Réessayer', 'Télécharger la vidéo et sa miniature']) {
     assert.ok(POST_PREVIEW_TEXTS.includes(k), k)
   }
+})
+
+test('média supprimé : mention, couverture et légende gardées, actions qui relisent le média grisées', () => {
+  const removed = post({ caption: 'Récap', has_cover: true, media_available: false, media_removed: { at: '2026-11-30T10:00:00Z', reason: 'rotation' } })
+  const st = mediaRemovedState(removed)
+  assert.ok(st)
+  assert.equal(st.label, 'Média supprimé')
+  assert.equal(st.at, '2026-11-30T10:00:00Z')
+  assert.match(st.detail, /pour faire de la place/)
+  assert.equal(st.reupload, 'Redéposer le fichier')
+  for (const a of ['retry', 'addTargets', 'download', 'publishNow'] as const) assert.equal(mediaBlocked(removed, a), 'Média supprimé : redéposez le fichier pour le réutiliser.')
+  assert.equal(previewTexts(removed).text, 'Récap')
+  assert.equal(mediaAvailable(removed), false)
+  // Télécharger grisé avec la raison, même si le serveur dit encore le fichier lisible.
+  assert.deepEqual(downloadPlan(post({ media_available: true, media_removed: { at: '2026-11-30T10:00:00Z', reason: 'rotation' } })),
+    { files: [], reason: 'Média supprimé : redéposez le fichier pour le réutiliser.', notice: null })
+  assert.deepEqual(downloadPlan(post({ kind: 'carousel', items: [item(0)], blocked_reason: 'media_removed' })).files, [])
+  // Autre motif du serveur : mention générique ; refus sans date : date inconnue.
+  assert.match(mediaRemovedState(post({ media_removed: { at: '2026-11-30T10:00:00Z', reason: 'admin' } }))?.detail ?? '', /plus disponible/)
+  assert.equal(mediaRemovedState(post({ blocked_reason: 'media_removed' }))?.at, null)
+  // Fichier présent : rien de grisé par le média.
+  assert.equal(isMediaRemoved(post()), false)
+  assert.equal(mediaRemovedState(post()), null)
+  assert.equal(mediaBlocked(post({ blocked_reason: 'other' }), 'retry'), null)
+  assert.deepEqual(names(post()), ['cm-42.mp4', 'cm-42-miniature.jpg'])
+  // Une publication texte n'a pas de fichier : pas de bouton, même tournée.
+  assert.deepEqual(downloadPlan(post({ kind: 'text', media_removed: { at: '2026-11-30T10:00:00Z', reason: 'rotation' } })), { files: [], reason: null, notice: null })
+  assert.equal(new Set(MEDIA_REMOVED_TEXTS).size, MEDIA_REMOVED_TEXTS.length)
+  assert.deepEqual(MEDIA_REMOVED_TEXTS.filter(k => POST_PREVIEW_TEXTS.includes(k)), [])
 })
