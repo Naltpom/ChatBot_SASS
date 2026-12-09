@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   PROFILE_TABS, appsExceptionCount, appsOpenCount, kindFeatures, networkQuotaGrid, networksOpenCount, parseProfileTab,
-  personalRuleCount,
+  personalRuleCount, quotaRuleDraft,
 } from './admin-profile.ts'
 import type { AdminNetwork, AdminNetworkQuota } from './network-admin.ts'
 
@@ -79,18 +79,39 @@ test('grille des quotas : réseaux ouverts dans l’ordre affiché, colonnes sta
   assert.deepEqual(grid.columns, ['video', 'story', 'image', 'text'])
   assert.deepEqual(grid.rows[0].cells.map(c => c?.max_posts ?? null), [5, 10, null, null])
   assert.equal(grid.rows[0].cells[1], igStory)
+  assert.equal(grid.rows[0].cells[2]?.kind, 'image')
   assert.equal(grid.rows[0].cells[3], null)
   assert.deepEqual(grid.rows[1].cells.map(c => (c ? c.kind : null)), [null, null, 'image', 'text'])
   assert.equal(grid.columns.includes('carousel'), false)
   assert.deepEqual(networkQuotaGrid([net('tiktok', false, [quota('video')])]), { columns: [], rows: [] })
 })
 
-test('règles personnelles : réseaux ouverts seulement', () => {
-  const nets = [
-    net('instagram', true, [quota('video', 5, 'user'), quota('story', 10, 'global'), quota('image', 0, 'user')]),
-    net('tiktok', false, [quota('video', 1, 'user')]),
+test('règles personnelles : comptées sur les règles du profil, communes et réseaux fermés compris', () => {
+  const rules = [
+    { platform: 'instagram', kind: 'video', max_posts: 50 },
+    { platform: '*', kind: 'story', max_posts: 2 },
+    { platform: 'tiktok', kind: '*', max_posts: 0 },
+    { platform: 'threads', kind: 'text', max_posts: null },
   ]
-  assert.equal(personalRuleCount(nets), 2)
-  assert.equal(personalRuleCount([net('instagram', true, [quota('video', 10, 'global'), quota('story')])]), 0)
+  assert.equal(personalRuleCount(rules), 3)
   assert.equal(personalRuleCount([]), 0)
+})
+
+test('règle personnelle au-dessus de la globale : comptée et préremplie même si la globale s’applique', () => {
+  // GET …/platforms rend alors cette case en `scope: 'global'`.
+  const rules = [{ platform: 'instagram', kind: 'video', max_posts: 50 }]
+  assert.equal(personalRuleCount(rules), 1)
+  assert.deepEqual(quotaRuleDraft(rules), { 'instagram:video': '50' })
+})
+
+test('brouillon de la grille : règles exactes seulement, `*` ignorée', () => {
+  const rules = [
+    { platform: 'instagram', kind: 'video', max_posts: 5 },
+    { platform: 'instagram', kind: 'story', max_posts: 0 },
+    { platform: '*', kind: 'story', max_posts: 2 },
+    { platform: 'tiktok', kind: '*', max_posts: 1 },
+    { platform: 'threads', kind: 'text', max_posts: null },
+  ]
+  assert.deepEqual(quotaRuleDraft(rules), { 'instagram:video': '5', 'instagram:story': '0' })
+  assert.deepEqual(quotaRuleDraft([]), {})
 })
