@@ -157,6 +157,7 @@ function Gate() {
         <Stack.Screen name="settings/security" options={{ title: t('Sécurité et connexion') }} />
         <Stack.Screen name="settings/help" options={{ title: t('Aide et avis') }} />
         <Stack.Screen name="settings/apps" options={{ title: t('Apps') }} />
+        <Stack.Screen name="settings/ai-connections" options={{ title: t('Connexions IA') }} />
         <Stack.Screen name="portal" options={{ title: '' }} />
         <Stack.Screen name="chain/[id]" options={{ title: t('Automatisation') }} />
         <Stack.Screen name="chain/edit" options={{ title: t('Automatisation') }} />

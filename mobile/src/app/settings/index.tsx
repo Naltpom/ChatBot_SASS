@@ -1,8 +1,9 @@
 import { t, locale } from '../../lib/i18n'
 // Réglages : un sommaire de rubriques, comme sur le site (/reglages). Chaque ligne dit l'état en une ligne et
 // ouvre sa rubrique : Mon compte, Préférences, Apps (à partir de deux apps), Notifications, Sécurité et connexion,
-// Stockage Google Drive, Assistant IA (si proposé), Aide et avis ; « Se déconnecter » en bas, bouton neutre. Comptes
-// et Partage n'y sont pas : ils sont dans la feuille « Moi » de l'avatar ; les brouillons, dans la barre de Content.
+// Stockage Google Drive, Assistant IA (si proposé), Connexions IA (si la personne a le MCP ou une connexion), Aide et
+// avis ; « Se déconnecter » en bas, bouton neutre. Comptes et Partage n'y sont pas : ils sont dans la feuille « Moi »
+// de l'avatar ; les brouillons, dans la barre de Content.
 // Admins de CM : « Administration » (app/admin/*). Les adresses /settings?section=… et ?passkey=1 mènent à la bonne
 // rubrique.
 import { myDrawer } from '../../core/spaces.ts'
@@ -11,6 +12,9 @@ import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router'
 import { useCallback, useEffect, useState } from 'react'
 import { Pressable, View } from 'react-native'
 import { getAiPublic } from '../../lib/api'
+import { getAiConnections } from '../../lib/api-ai-connections'
+import { aiConnectionsView } from '../../core/mcp-access.ts'
+import { settingsSummary, type Text } from '../../features/ai-connections/logic'
 import { getPush, pushOn, pushUnsupported } from '../../lib/push'
 import { useSession } from '../../lib/session'
 import { settingsTarget } from '../../lib/settings-route'
@@ -43,6 +47,11 @@ export default function SettingsHome() {
   const [ai, setAi] = useState(false)
   // Rubrique seulement si l'assistant est proposé (sans appeler son API privée, qui répond 404 sinon).
   useEffect(() => { getAiPublic().then(r => setAi(!!r.enabled)).catch(() => setAi(false)) }, [])
+  // Relu au retour : une révocation faite dans la rubrique peut la faire disparaître.
+  const [mcp, setMcp] = useState<Text | null>(null)
+  useFocusEffect(useCallback(() => {
+    getAiConnections().then(r => setMcp(settingsSummary(aiConnectionsView(r), r?.connections.length ?? 0))).catch(() => setMcp(null))
+  }, []))
 
   // Mon Drive (même que l'écran Stockage) : une personne n'en a qu'un ensemble.
   const space0 = myDrawer(spaces)
@@ -79,6 +88,7 @@ export default function SettingsHome() {
         <Divider />
         <NavRow icon="layers" label={t('Stockage Google Drive')} value={storage} onPress={() => router.push('/storage')} />
         {ai ? <><Divider /><NavRow icon="bolt" label={t('Assistant IA')} onPress={() => router.push('/assistant-settings')} /></> : null}
+        {mcp ? <><Divider /><NavRow icon="link" label={t('Connexions IA')} value={t(...mcp)} onPress={() => router.push('/settings/ai-connections')} /></> : null}
         <Divider />
         <NavRow icon="info" label={t('Aide et avis')} value={t('Donner mon avis, conditions, version')} onPress={() => router.push('/settings/help')} />
       </Card>
