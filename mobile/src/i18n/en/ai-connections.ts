@@ -4,6 +4,9 @@
 const EN: Record<string, string> = {
   'Connexions IA': 'AI connections',
   'Relier un assistant IA': 'Connect an AI assistant',
+  'Ajouter à Claude': 'Add to Claude',
+  'Ouvre claude.ai avec le connecteur déjà rempli : il reste à confirmer.':
+    'Opens claude.ai with the connector already filled in: you just need to confirm.',
   'Dans claude.ai ou un autre assistant compatible MCP, ajoutez un connecteur personnalisé avec cette adresse. Chapote vous demande ensuite quelles apps lui confier, en lecture ou en écriture.':
     'In claude.ai or another MCP-compatible assistant, add a custom connector with this address. Chapote then asks which apps to entrust to it, read-only or read and write.',
   'Adresse du connecteur': 'Connector address',

@@ -1,10 +1,11 @@
-// Pièces de Réglages → Connexions IA : adresse du connecteur à copier, liste des connexions, ligne du journal.
+// Pièces de Réglages → Connexions IA : lien « Ajouter à Claude » et adresse du connecteur à copier, liste des
+// connexions, ligne du journal.
 import * as Clipboard from 'expo-clipboard'
 import { useEffect, useState } from 'react'
-import { View } from 'react-native'
+import { Linking, View } from 'react-native'
 import {
-  claudeCodeCommand, connectionAppLines, connectionName, hostLabel, journalErrorText, journalStatus, mcpConnectorUrl,
-  type AiConnection, type AiJournalEntry,
+  claudeCodeCommand, claudeConnectorLink, connectionAppLines, connectionName, hostLabel, journalErrorText, journalStatus,
+  mcpConnectorUrl, type AiConnection, type AiJournalEntry,
 } from '../../core/mcp-access.ts'
 import { fmtAgo, fmtDateTime } from '../../lib/format'
 import { locale, t } from '../../lib/i18n'
@@ -27,7 +28,8 @@ function CopyBlock({ title, value, button, copied, onCopy }: { title: string; va
   )
 }
 
-/** Adresse du connecteur (`origin` : adresse de cm servie à l'app) et commande Claude Code, chacune à copier. */
+/** Lien « Ajouter à Claude », adresse du connecteur (`origin` : adresse de cm servie à l'app) et commande Claude Code,
+ *  chacune à copier. */
 export function ConnectorCard({ origin }: { origin: string }) {
   const url = mcpConnectorUrl(origin)
   const command = claudeCodeCommand(url)
@@ -41,6 +43,9 @@ export function ConnectorCard({ origin }: { origin: string }) {
   return (
     <Card>
       <Label>{t('Relier un assistant IA')}</Label>
+      <Button kind="primary" icon="external" title={t('Ajouter à Claude')}
+        onPress={() => { Linking.openURL(claudeConnectorLink(url)).catch(() => {}) }} />
+      <Txt size={12} muted>{t('Ouvre claude.ai avec le connecteur déjà rempli : il reste à confirmer.')}</Txt>
       <Txt small muted>{t('Dans claude.ai ou un autre assistant compatible MCP, ajoutez un connecteur personnalisé avec cette adresse. Chapote vous demande ensuite quelles apps lui confier, en lecture ou en écriture.')}</Txt>
       <CopyBlock title={t('Adresse du connecteur')} value={url} button={t('Copier l’adresse')} copied={copied === 'url'} onCopy={() => copy('url', url)} />
       <CopyBlock title={t('Commande Claude Code')} value={command} button={t('Copier la commande')} copied={copied === 'command'} onCopy={() => copy('command', command)} />

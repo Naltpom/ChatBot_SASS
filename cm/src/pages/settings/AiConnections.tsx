@@ -1,6 +1,6 @@
-// Réglages → Connexions IA (docs/CM_MCP_UTILISATEUR.md) : adresse du connecteur MCP et commande Claude Code à
-// copier, assistants connectés à révoquer, journal de leurs appels. La rubrique n'est ouverte que si l'API la
-// propose (Settings.tsx, sectionGate) ; « MCP disponible » éteint, les connexions restent révocables.
+// Réglages → Connexions IA (docs/CM_MCP_UTILISATEUR.md) : lien « Ajouter à Claude », adresse du connecteur MCP et
+// commande Claude Code à copier, assistants connectés à révoquer, journal de leurs appels. La rubrique n'est ouverte
+// que si l'API la propose (Settings.tsx, sectionGate) ; « MCP disponible » éteint, les connexions restent révocables.
 import { useEffect, useState } from 'react'
 import { Navigate } from 'react-router-dom'
 import { getAiConnections, getAiJournal, revokeAiConnection, revokeAllAiConnections } from '../../api/ai-connections'
@@ -8,8 +8,8 @@ import { ApiError } from '../../api'
 import { confirmDialog } from '../../components/confirm'
 import { Icon, Msg, Skeleton } from '../../components/ui'
 import {
-  aiConnectionsView, appendJournal, connectionAppLines, connectionName, durationText, hostLabel, journalStatus,
-  type AiConnection, type AiConnections, type AiJournalEntry,
+  aiConnectionsView, appendJournal, claudeConnectorLink, connectionAppLines, connectionName, durationText, hostLabel,
+  journalStatus, type AiConnection, type AiConnections, type AiJournalEntry,
 } from '../../core/mcp-access.ts'
 import { fmtAgo, fmtDayTime } from '../../format'
 import { locale, t } from '../../i18n'
@@ -42,6 +42,10 @@ function Connector() {
   return (
     <section className="card col set-card" aria-labelledby="t-mcp-add">
       <h2 id="t-mcp-add">{t('Connecter un assistant')}</h2>
+      <a className="btn btn-primary sec-start" href={claudeConnectorLink(url)} target="_blank" rel="noopener noreferrer">
+        <Icon name="external" size={16} />{t('Ajouter à Claude')}
+      </a>
+      <p className="tiny muted" style={{ margin: 0 }}>{t('Ouvre claude.ai avec le connecteur déjà rempli : il reste à confirmer.')}</p>
       <CopyLine label={t('Adresse du connecteur')} value={url} />
       <p className="tiny muted" style={{ margin: 0 }}>{t('claude.ai : Paramètres → Connecteurs → « Ajouter un connecteur personnalisé », collez cette adresse, puis autorisez l’accès sur la page de Chapote CM qui s’ouvre.')}</p>
       <CopyLine label={t('Commande Claude Code')} value={command} />

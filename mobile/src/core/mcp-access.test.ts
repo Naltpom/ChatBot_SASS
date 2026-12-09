@@ -4,8 +4,8 @@ import assert from 'node:assert/strict'
 import {
   ADMIN_MCP_PATH, JOURNAL_STATUS, LEVEL_TEXT, MCP_ACCESS_TEXTS, MCP_DEFAULT_LABEL, MCP_NOTE_MAX, adminFeaturePath,
   adminUserFeaturePath, adminUserMcpPath, aiConnectionPath, aiConnectionsPath, aiConnectionsSummary, aiConnectionsView,
-  aiJournalPath, appendJournal, claudeCodeCommand, connectionAppLines, connectionApps, connectionName, durationText,
-  hostLabel, journalErrorText, journalStatus, mcpChoiceOf, mcpConnectorUrl, mcpDefaultChoice, mcpDefaultConfirm,
+  aiJournalPath, appendJournal, claudeCodeCommand, claudeConnectorLink, connectionAppLines, connectionApps, connectionName,
+  durationText, hostLabel, journalErrorText, journalStatus, mcpChoiceOf, mcpConnectorUrl, mcpDefaultChoice, mcpDefaultConfirm,
   mcpDefaultValue, mcpGlobalNote, mcpLocked, mcpSourceText, type AiConnection, type AiConnectionsView, type AiJournalEntry,
   type McpFeatureState,
 } from './mcp-access.ts'
@@ -101,6 +101,13 @@ test('adresse du connecteur et commande Claude Code', () => {
   assert.equal(mcpConnectorUrl('https://cm.chapote.fr'), 'https://cm.chapote.fr/mcp')
   assert.equal(mcpConnectorUrl('https://cm.chapote.fr/'), 'https://cm.chapote.fr/mcp')
   assert.equal(claudeCodeCommand('https://cm.chapote.fr/mcp'), 'claude mcp add --transport http cm https://cm.chapote.fr/mcp')
+})
+
+test('lien « Ajouter à Claude » : connecteur personnalisé prérempli sur claude.ai', () => {
+  assert.equal(claudeConnectorLink('https://cm.chapote.fr/mcp'),
+    'https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=Chapote%20CM&connectorUrl=https%3A%2F%2Fcm.chapote.fr%2Fmcp')
+  assert.equal(claudeConnectorLink('https://x.test/mcp?a=1&b=2', 'A & B'),
+    'https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=A%20%26%20B&connectorUrl=https%3A%2F%2Fx.test%2Fmcp%3Fa%3D1%26b%3D2')
 })
 
 test('codes d’erreur du journal : textes connus, code inconnu tel quel', () => {

@@ -179,6 +179,10 @@ export function appendJournal(current: AiJournalEntry[], page: AiJournalEntry[])
 
 export const mcpConnectorUrl = (origin: string): string => `${origin.replace(/\/+$/, '')}/mcp`
 export const claudeCodeCommand = (url: string): string => `claude mcp add --transport http cm ${url}`
+/** Lien qui ouvre claude.ai sur l'ajout d'un connecteur personnalisé déjà rempli ; il reste à confirmer. Le nom est un
+ *  nom propre, jamais traduit. */
+export const claudeConnectorLink = (connectorUrl: string, name = 'Chapote CM'): string =>
+  `https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=${encodeURIComponent(name)}&connectorUrl=${encodeURIComponent(connectorUrl)}`
 
 const JOURNAL_ERROR_TEXT = new Map<string, string>([
   ['mcp_off', 'MCP non disponible pour ce compte'],

@@ -12,6 +12,9 @@ const EN: Record<string, string> = {
     'MCP isn’t available for your account: your assistants can’t do anything anymore. You can revoke their connections.',
   // Connecteur
   'Connecter un assistant': 'Connect an assistant',
+  'Ajouter à Claude': 'Add to Claude',
+  'Ouvre claude.ai avec le connecteur déjà rempli : il reste à confirmer.':
+    'Opens claude.ai with the connector already filled in: you just need to confirm.',
   'Adresse du connecteur': 'Connector URL',
   'claude.ai : Paramètres → Connecteurs → « Ajouter un connecteur personnalisé », collez cette adresse, puis autorisez l’accès sur la page de Chapote CM qui s’ouvre.':
     'claude.ai: Settings → Connectors → “Add custom connector”, paste this URL, then allow access on the Chapote CM page that opens.',
