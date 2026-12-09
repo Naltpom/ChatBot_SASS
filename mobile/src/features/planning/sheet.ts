@@ -76,6 +76,11 @@ export function sheetCards(items: CalendarItem[], draft: boolean): CalendarItem[
   return draft ? items.filter(i => !(i.kind === 'target' && i.status === 'DRAFT')) : items
 }
 
+/** Données chargées pour cet id, sinon null : pendant le chargement d'une autre version, le chargeur garde celles de la
+ *  précédente, qu'il ne faut pas montrer sous le nom de la nouvelle. */
+export const loadedFor = <T extends { id: number }>(data: T | null | undefined, id: number | null): T | null =>
+  id !== null && data?.id === id ? data : null
+
 /** Carte ouverte au départ : l'échec s'il y en a un, sinon la seule carte. */
 export function initialOpen(items: CalendarItem[]): string | null {
   const f = items.find(i => i.kind === 'target' && i.status === 'FAILED') || (items.length === 1 ? items[0] : null)
