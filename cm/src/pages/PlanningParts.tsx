@@ -24,6 +24,7 @@ import { confirmationOf, planningActions, shownMetrics, type PlanningSubject } f
 import { cardKey, hasMenu, kindMarkOf, targetButtons, viewsTitleOf } from './planning-menu.ts'
 import type { PlanMenu } from './PlanningMenu'
 import { ThreadsKindEdit } from './ThreadsKindEdit'
+import { useEditOpen } from './publication-editing'
 
 export interface Group_ { key: string; items: CalendarItem[]; at: string; title: string | null }
 type State = 'done' | 'planned' | 'failed'
@@ -148,6 +149,7 @@ export function PlatformCard({ item, common, open, onToggle, onChanged, targets 
   const [editing, setEditing] = useState(false)
   const [manual, setManual] = useState(false)
   const [linkEdit, setLinkEdit] = useState(false)
+  useEditOpen(open && (editing || linkEdit))
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
   const act = async (fn: () => Promise<unknown>, ask?: ConfirmOptions) => {
@@ -243,6 +245,7 @@ function ManualBox({ item, common, busy, act, onClose, kind }: {
   const texts = manualTexts(item, common)
   const [copied, setCopied] = useState<string | null>(null)
   const [asking, setAsking] = useState(false)
+  useEditOpen(asking)
   const [link, setLink] = useState('')
   const ok = linkOk(item.platform, link)
   const copy = async (k: string, v: string) => {
@@ -324,6 +327,7 @@ export function RightsBox({ post, onSaved }: { post: Post; onSaved: (p: Post) =>
   const [editing, setEditing] = useState(false)
   const [rights, setRights] = useState<Rights>(post.rights || 'unknown')
   const [note, setNote] = useState(post.rights_note || '')
+  useEditOpen(editing)
   const [err, setErr] = useState('')
   const risky = post.rights === 'protected' || post.rights === 'unknown'
   const save = async () => {
@@ -368,6 +372,7 @@ export function ReferencesBox({ post, onSaved }: { post: Post; onSaved: (p: Post
   const [keys, setKeys] = useState<RefKey[] | null>(null)
   const [editing, setEditing] = useState(false)
   const [values, setValues] = useState<Record<string, string>>({})
+  useEditOpen(editing)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
   const org = post.org_id ?? null

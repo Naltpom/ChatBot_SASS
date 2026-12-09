@@ -3,12 +3,13 @@
 // la mention « Brouillon », ses comptes mis de côté, son heure prévue, « Programmer » et « Supprimer » à la place de
 // leurs cartes ; ses autres comptes gardent leur carte sous la barre.
 // Téléphone : aperçu en tête sur toute la largeur ; fiche large : aperçu à gauche, détails à droite.
-import { useEffect, useRef, useState, type CSSProperties } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import { Link } from 'react-router-dom'
 import { getAsset, getPost, PLATFORM_LABEL, type Asset, type CalendarItem, type Group, type Post } from '../api'
 import { isTextLayout, mediaAvailable, previewLayout, previewRatio } from '../core/post-preview.ts'
 import { showTrialCompare, shownVersion, versionLabel } from '../core/trial-compare.ts'
 import { fetchedKind, mediaPreview } from '../core/planning-actions.ts'
+import { swipeDirection, type SwipeDirection } from '../core/planning-nav.ts'
 import { PlatformLogo } from '../components/PlatformLogo'
 import { GroupAvatar } from '../components/GroupAvatar'
 import { Icon, Sheet } from '../components/ui'
@@ -20,6 +21,8 @@ import { PostDownload } from './PostDownload'
 import { PostLightbox, type LightboxSlide } from './PostLightbox'
 import { PostPreview } from './PostPreview'
 import { draftTargets, heldTargetCards, sheetPostId } from './post-preview-logic.ts'
+import { EditingProvider, useOpenEdits } from './publication-editing'
+import { keyDirection, SWIPE_OWNERS, type SheetNav } from './publication-nav.ts'
 import { ScheduleDraftSheet } from './ScheduleDraftSheet'
 import { TrialCompare, useTrialComparison, useVersionMedia } from './TrialCompare'
 import './post-preview.css'
@@ -70,11 +73,99 @@ function DraftBar({ post, actions, onSchedule }: { post: Post; actions: DraftAct
   )
 }
 
-export function PublicationSheet({ g, draft, group, onClose, onChanged }: {
+/** Publication précédente et suivante de la liste du planning : flèches, « k sur N », ← → dans la fiche, glisser de
+ *  côté sur téléphone. Inactifs tant qu'une modification est ouverte. */
+function PublicationNav({ nav }: { nav: SheetNav }) {
+  const row = useRef<HTMLDivElement>(null)
+  const blocked = useOpenEdits() > 0
+  const msgId = useId()
+  const go = (dir: SwipeDirection) => {
+    const move = dir === 'next' ? nav.next : nav.prev
+    const el = row.current
+    if (!move || blocked || !el) return
+    const box = el.closest<HTMLElement>('.sheet')
+    // Le contenu va être remonté : un focus resté dedans tomberait hors de la fiche.
+    if (box && !el.contains(document.activeElement)) box.focus({ preventScroll: true })
+    move()
+    box?.scrollTo({ top: 0 })
+  }
+  const latestGo = useRef(go)
+  useLayoutEffect(() => { latestGo.current = go })
+  useEffect(() => {
+    const dlg = row.current?.closest('dialog')
+    const box = row.current?.closest<HTMLElement>('.sheet')
+    if (!dlg || !box) return
+    // La visionneuse et les fenêtres ouvertes par-dessus sont d'autres <dialog> : leurs touches et gestes ne comptent pas.
+    const own = (target: EventTarget | null): target is Element => target instanceof Element && target.closest('dialog') === dlg
+    let start: { x: number; y: number } | null = null
+    const onKey = (e: KeyboardEvent) => {
+      const dir = own(e.target) ? keyDirection(e) : null
+      if (!dir) return
+      e.preventDefault()
+      latestGo.current(dir)
+    }
+    const onStart = (e: TouchEvent) => {
+      const p = e.touches[0]
+      start = e.touches.length === 1 && own(e.target) && !e.target.closest(SWIPE_OWNERS) ? { x: p.clientX, y: p.clientY } : null
+    }
+    const onEnd = (e: TouchEvent) => {
+      const s = start
+      const p = e.changedTouches[0]
+      start = null
+      const dir = s && p ? swipeDirection(p.clientX - s.x, p.clientY - s.y) : null
+      if (dir) latestGo.current(dir)
+    }
+    const onCancel = () => { start = null }
+    // Sur le document : les gestionnaires React de la feuille (carrousel, visionneuse) ont déjà pu prendre la touche.
+    document.addEventListener('keydown', onKey)
+    box.addEventListener('touchstart', onStart, { passive: true })
+    box.addEventListener('touchend', onEnd)
+    box.addEventListener('touchcancel', onCancel)
+    return () => {
+      document.removeEventListener('keydown', onKey)
+      box.removeEventListener('touchstart', onStart)
+      box.removeEventListener('touchend', onEnd)
+      box.removeEventListener('touchcancel', onCancel)
+    }
+  }, [])
+  const arrow = (dir: SwipeDirection, label: string, open: (() => void) | null) => (
+    <button type="button" className="pv-arrow" aria-label={label} title={label} aria-disabled={blocked || !open}
+            aria-describedby={blocked ? msgId : undefined} onClick={() => go(dir)}>
+      <Icon name={dir === 'next' ? 'right' : 'left'} size={18} />
+    </button>
+  )
+  return (
+    <div ref={row} className="pub-nav">
+      {arrow('prev', t('Publication précédente'), nav.prev)}
+      <div className="pub-nav-mid">
+        <p className="pub-nav-count" aria-live="polite">{t('{k} sur {n}', { k: nav.index + 1, n: nav.total })}</p>
+        {blocked && <p id={msgId} className="pub-nav-msg">{t('Enregistrez ou annulez la modification en cours pour changer de publication')}</p>}
+      </div>
+      {arrow('next', t('Publication suivante'), nav.next)}
+    </div>
+  )
+}
+
+interface BodyProps {
   /** Planning : la ligne ouverte ; Brouillons : `draft` avec la publication. */
   g?: Group_; draft?: DraftActions & { post: Post }
-  group: Group | null; onClose: () => void; onChanged: () => void
-}) {
+  group: Group | null; onChanged: () => void
+}
+
+/** `nav` : fiche ouverte depuis le planning, qui passe à la publication voisine sans se fermer ; le contenu est remonté
+ *  à chaque passage (état d'une ouverture neuve), la feuille et ses flèches restent. */
+export function PublicationSheet({ nav, onClose, ...body }: BodyProps & { nav?: SheetNav; onClose: () => void }) {
+  return (
+    <Sheet title={<span className="sr-only">{body.draft ? t('Brouillon') : t('Publication')}</span>} onClose={onClose} className="pub-sheet">
+      <EditingProvider>
+        {nav && nav.total > 1 && <PublicationNav nav={nav} />}
+        <PublicationBody key={`${nav?.index ?? 0}:${body.g?.key ?? ''}`} {...body} />
+      </EditingProvider>
+    </Sheet>
+  )
+}
+
+function PublicationBody({ g, draft, group, onChanged }: BodyProps) {
   const items = g?.items ?? []
   const postId = draft?.post.id ?? sheetPostId(items, g?.key)
   const [post, setPost] = useState<Post | null>(draft?.post ?? null)
@@ -141,7 +232,7 @@ export function PublicationSheet({ g, draft, group, onClose, onChanged }: {
     onChanged()
   }
   return (
-    <Sheet title={<span className="sr-only">{draft ? t('Brouillon') : t('Publication')}</span>} onClose={onClose} className="pub-sheet">
+    <>
       <div className="pub" style={group ? { ['--gcolor' as string]: `var(--g-${group.color || 'slate'})` } : undefined}>
         {group && <span className="pub-stripe" aria-hidden="true" />}
         <div className="pub-layout">
@@ -201,6 +292,6 @@ export function PublicationSheet({ g, draft, group, onClose, onChanged }: {
       </div>
       {lightbox && <PostLightbox slides={lightbox.slides} start={lightbox.start} label={title} onClose={() => setLightbox(null)} />}
       {scheduling && post && draft && <ScheduleDraftSheet p={post} onClose={() => setScheduling(false)} onDone={m => { setScheduling(false); draft.onScheduled(m) }} />}
-    </Sheet>
+    </>
   )
 }

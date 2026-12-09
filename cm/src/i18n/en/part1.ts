@@ -463,5 +463,8 @@ const EN: Record<string, string> = {
   '{max} photos au plus dans un post Facebook.': '{max} photos max in a Facebook post.',
   'Une image JPEG ou PNG (WebP : Instagram seulement), 8 Mo au plus sur Instagram et Threads, 10 Mo sur Facebook.': 'One JPEG or PNG image (WebP: Instagram only), 8 MB max on Instagram and Threads, 10 MB on Facebook.',
   'De 2 à {max} images (JPEG, PNG) ou vidéos (MP4, MOV), dans l’ordre d’affichage. Instagram : 10 éléments au plus ; Facebook : 10 photos, sans vidéo.': '2 to {max} images (JPEG, PNG) or videos (MP4, MOV), in display order. Instagram: 10 items max; Facebook: 10 photos, no video.',
+  'Publication précédente': 'Previous post',
+  'Publication suivante': 'Next post',
+  'Enregistrez ou annulez la modification en cours pour changer de publication': 'Save or cancel the current edit to switch posts',
 }
 export default EN

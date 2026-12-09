@@ -9,6 +9,7 @@ import { ExampleWeek, PlanningNudge } from '../components/StartChecklist'
 import { PlatformLogo } from '../components/PlatformLogo'
 import { PlanRow, useGroupOf, type Group_ } from './PlanningParts'
 import { PublicationSheet } from './PublicationSheet'
+import { frozenList, navOf } from './publication-nav.ts'
 import { usePlanningMenu } from './PlanningMenu'
 import { ForecastBlock } from './PlanningForecast'
 import { readShown, saveShown } from '../forecast-logic'
@@ -139,7 +140,8 @@ export default function Planning() {
   const [platforms, setPlatforms] = useState<Platform[]>([])
   const [kind, setKindState] = useState<Kind[]>(storedKinds)
   const setKind = (k: Kind[]) => { setKindState(k); try { localStorage.setItem(KIND_KEY, JSON.stringify(k)) } catch { /* stockage refusé */ } }
-  const [openGroup, setOpenGroup] = useState<Group | null>(null)
+  // Fiche ouverte et liste affichée derrière elle, figée à l'ouverture : la fiche passe d'une publication à sa voisine.
+  const [open, setOpen] = useState<{ list: Group[]; current: Group } | null>(null)
   const groupOf = useGroupOf()
   const desktopChanged = useChanged(desktop)
   if (desktopChanged) setView(v => (desktop && v === 'agenda' ? 'week' : !desktop && (v === 'week' || v === 'day') ? 'agenda' : v))
@@ -156,7 +158,7 @@ export default function Planning() {
   useEffect(() => { const t = setTimeout(() => setSearch(input.trim()), 300); return () => clearTimeout(t) }, [input])
   const found = useLoad(s => (search ? getCalendar(s, addDays(new Date(), -365), addDays(new Date(), 180), search) : Promise.resolve(null)), [search])
   // Menu d'actions des cartes (« ⋯ », clic droit, clavier) : un seul ouvert à la fois ; planning relu après chaque action.
-  const plan = usePlanningMenu({ onOpen: g => setOpenGroup(g as Group), onChanged: () => { cal.reload(); if (search) found.reload() } })
+  const plan = usePlanningMenu({ onOpen: g => openSheet(g), onChanged: () => { cal.reload(); if (search) found.reload() } })
   const filters = (list: CalendarItem[]) => byKind(list
     .filter(i => !(i.kind === 'target' && i.status === 'CANCELLED'))
     .filter(i => !platforms.length || platforms.includes(i.platform)), kind)
@@ -205,6 +207,11 @@ export default function Planning() {
   const periodFollowers = (cal.data?.days || []).reduce((s, d) => s + (d.followers_delta || 0), 0)
 
   const jump = (k: string) => setSelected(k)
+  // Publications affichées, dans l'ordre : résultats de la recherche, sinon les 7 jours (Semaine) ou le jour choisi.
+  const shownGroups = (): Group[] => search ? results.flatMap(([, list]) => groupItems(list))
+    : view === 'week' ? week.flatMap(d => groupItems(byDay.get(dayKey(d)) || []))
+    : groupItems(byDay.get(selected) || [])
+  const openSheet = (g: Group_) => setOpen(frozenList(shownGroups(), g))
   // Agenda (téléphone) : un seul jour affiché ; glisser à gauche / à droite = jour suivant / précédent.
   const goDay = (n: number) => {
     const d = addDays(new Date(`${selected}T12:00:00`), n)
@@ -233,7 +240,7 @@ export default function Planning() {
           ? <p className="tiny muted" style={{ padding: '2px 2px 4px' }}>{date < today && !sameDay(date, today) ? t('Aucune publication') : t('Rien de prévu')}</p>
           : groupItems(list).map(gx => (
             <Fragment key={gx.key}>
-              <PlanRow g={gx} group={groupOf(gx.items)} onOpen={setOpenGroup} menu={plan.menu} />
+              <PlanRow g={gx} group={groupOf(gx.items)} onOpen={openSheet} menu={plan.menu} />
               {fcOn && <ForecastBlock items={gx.items} />}
             </Fragment>
           ))}
@@ -302,7 +309,7 @@ export default function Planning() {
           {results.map(([k, list]) => (
             <section key={k} className="agenda-day" aria-label={new Date(`${k}T12:00:00`).toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}>
               <div className="agenda-day-head"><h2>{cap(new Date(`${k}T12:00:00`).toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'short', year: 'numeric' }))}</h2></div>
-              {groupItems(list).map(gx => <PlanRow key={gx.key} g={gx} group={groupOf(gx.items)} onOpen={setOpenGroup} menu={plan.menu} />)}
+              {groupItems(list).map(gx => <PlanRow key={gx.key} g={gx} group={groupOf(gx.items)} onOpen={openSheet} menu={plan.menu} />)}
             </section>
           ))}
         </section>
@@ -365,7 +372,7 @@ export default function Planning() {
                   <DayStats d={stats.get(k)} />
                 </div>
                 {list.length === 0 ? <p className="tiny faint">{past ? t('Aucune publication') : t('Rien de prévu')}</p>
-                  : groupItems(list).map(gx => <PlanRow key={gx.key} g={gx} group={groupOf(gx.items)} onOpen={setOpenGroup} menu={plan.menu} />)}
+                  : groupItems(list).map(gx => <PlanRow key={gx.key} g={gx} group={groupOf(gx.items)} onOpen={openSheet} menu={plan.menu} />)}
                 {!past && <Link to="/nouvelle" className="btn btn-sm btn-ghost" style={{ marginTop: 'auto', color: 'var(--muted)' }}><Icon name="plus" size={16} />{t('Programmer')}</Link>}
               </section>
             )
@@ -417,8 +424,9 @@ export default function Planning() {
       )}
 
       {plan.view}
-      {openGroup && <PublicationSheet g={openGroup} group={groupOf(openGroup.items)} onClose={() => setOpenGroup(null)}
-                                      onChanged={() => { setOpenGroup(null); cal.reload() }} />}
+      {open && <PublicationSheet g={open.current} group={groupOf(open.current.items)} onClose={() => setOpen(null)}
+                                 nav={navOf(open.list, open.current, current => setOpen({ list: open.list, current }))}
+                                 onChanged={() => { setOpen(null); cal.reload() }} />}
     </>
   )
 }
