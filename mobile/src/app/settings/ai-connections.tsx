@@ -1,6 +1,6 @@
 // Réglages → Connexions IA (docs/CM_MCP_UTILISATEUR.md) : assistants IA reliés au MCP de cm. Selon l'état de la
 // personne (aiConnectionsView) :
-// - ready : adresse du connecteur et commande Claude Code à copier ;
+// - ready : adresse du connecteur et commande Claude Code à copier, autres assistants ;
 // - paused : bandeau « MCP temporairement coupé pour tous », connexions gardées ;
 // - user_off : « MCP disponible » éteint pour la personne, connexions encore révocables ;
 // - hidden (404 de l'API, ou ni MCP ni connexion) : retour aux Réglages.
@@ -12,7 +12,7 @@ import { aiConnectionsView, appendJournal, connectionName, type AiConnection, ty
 import { getAiConnections, getAiJournal, revokeAiConnection, revokeAllAiConnections } from '../../lib/api-ai-connections'
 import { API_URL, ApiError } from '../../lib/http'
 import { t } from '../../lib/i18n'
-import { ConnectionsCard, ConnectorCard, JournalRow } from '../../features/ai-connections/parts'
+import { ConnectionsCard, ConnectorCard, JournalRow, OtherAssistantsCard } from '../../features/ai-connections/parts'
 import { revokedText } from '../../features/ai-connections/logic'
 import { Button, Label, Msg, SCREEN_MAX_WIDTH, Skeleton, Txt } from '../../ui/kit'
 import { CellDivider, List } from '../../ui/list'
@@ -93,7 +93,7 @@ export default function AiConnectionsSettings() {
         </Msg>
       ) : null}
       {view === 'user_off' ? <Msg>{t('Le MCP n’est pas disponible pour votre compte : vos assistants IA ne peuvent plus agir. Vous pouvez encore révoquer leurs connexions.')}</Msg> : null}
-      {view === 'ready' ? <ConnectorCard origin={API_URL} /> : null}
+      {view === 'ready' ? <><ConnectorCard origin={API_URL} /><OtherAssistantsCard /></> : null}
       <ConnectionsCard connections={data ? connections : null} onRevoke={revoke} onRevokeAll={revokeAll} />
       <Label>{t('Journal des appels')}</Label>
       {journal && journal.items.length === 0 ? <Txt small muted>{t('Aucun appel pour l’instant.')}</Txt> : null}

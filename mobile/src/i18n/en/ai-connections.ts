@@ -15,6 +15,17 @@ const EN: Record<string, string> = {
   'Copier la commande': 'Copy command',
   'Lancez la commande dans un terminal, puis autorisez la connexion dans le navigateur qui s’ouvre.':
     'Run the command in a terminal, then authorize the connection in the browser that opens.',
+  'Autres assistants': 'Other assistants',
+  'Copiez l’adresse du connecteur ci-dessus, puis ajoutez-la dans l’assistant :': 'Copy the connector address above, then add it in the assistant:',
+  'Ouvrir {app}': 'Open {app}',
+  'Paramètres → Applis et connecteurs → Créer (mode développeur selon l’offre), collez l’adresse, authentification OAuth.':
+    'Settings → Apps & Connectors → Create (developer mode, depending on your plan), paste the address, OAuth authentication.',
+  'Offres payantes : Paramètres → Connecteurs → Connecteur distant personnalisé, collez l’adresse.':
+    'Paid plans: Settings → Connectors → Custom remote connector, paste the address.',
+  'Connecteurs → Connecteur MCP personnalisé, collez l’adresse, authentification OAuth 2.1.':
+    'Connectors → Custom MCP connector, paste the address, OAuth 2.1 authentication.',
+  'VS Code et Cursor : depuis le site, sur ordinateur.': 'VS Code and Cursor: from the website, on a computer.',
+  'Gemini et DeepSeek n’acceptent pas encore de connecteur personnalisé.': 'Gemini and DeepSeek don’t accept custom connectors yet.',
   'MCP temporairement coupé pour tous': 'MCP temporarily turned off for everyone',
   'Vos assistants IA ne peuvent rien faire pour l’instant. Vos connexions sont gardées et remarcheront à la réouverture.':
     'Your AI assistants can’t do anything for now. Your connections are kept and will work again once it reopens.',

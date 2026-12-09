@@ -2,12 +2,12 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  ADMIN_MCP_PATH, JOURNAL_STATUS, LEVEL_TEXT, MCP_ACCESS_TEXTS, MCP_DEFAULT_LABEL, MCP_NOTE_MAX, adminFeaturePath,
-  adminUserFeaturePath, adminUserMcpPath, aiConnectionPath, aiConnectionsPath, aiConnectionsSummary, aiConnectionsView,
-  aiJournalPath, appendJournal, claudeCodeCommand, claudeConnectorLink, connectionAppLines, connectionApps, connectionName,
-  durationText, hostLabel, journalErrorText, journalStatus, mcpChoiceOf, mcpConnectorUrl, mcpDefaultChoice, mcpDefaultConfirm,
-  mcpDefaultValue, mcpGlobalNote, mcpLocked, mcpSourceText, type AiConnection, type AiConnectionsView, type AiJournalEntry,
-  type McpFeatureState,
+  ADMIN_MCP_PATH, JOURNAL_STATUS, LEVEL_TEXT, MCP_ACCESS_TEXTS, MCP_DEFAULT_LABEL, MCP_NOTE_MAX, OTHER_ASSISTANTS,
+  adminFeaturePath, adminUserFeaturePath, adminUserMcpPath, aiConnectionPath, aiConnectionsPath, aiConnectionsSummary,
+  aiConnectionsView, aiJournalPath, appendJournal, base64Text, claudeCodeCommand, claudeConnectorLink, connectionAppLines,
+  connectionApps, connectionName, cursorInstallLink, durationText, hostLabel, journalErrorText, journalStatus, mcpChoiceOf,
+  mcpConnectorUrl, mcpDefaultChoice, mcpDefaultConfirm, mcpDefaultValue, mcpGlobalNote, mcpLocked, mcpSourceText,
+  vscodeInstallLink, type AiConnection, type AiConnectionsView, type AiJournalEntry, type McpFeatureState,
 } from './mcp-access.ts'
 
 const state = (s: Partial<McpFeatureState>): McpFeatureState =>
@@ -110,6 +110,34 @@ test('lien « Ajouter à Claude » : connecteur personnalisé prérempli sur cla
     'https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=A%20%26%20B&connectorUrl=https%3A%2F%2Fx.test%2Fmcp%3Fa%3D1%26b%3D2')
 })
 
+test('base64 du texte en UTF-8, comme Buffer, pour chaque longueur de reste', () => {
+  for (const text of ['', 'a', 'ab', 'abc', 'abcd', '{"url":"https://cm.chapote.fr/mcp"}', 'éà€😀'])
+    assert.equal(base64Text(text), Buffer.from(text, 'utf8').toString('base64'))
+})
+
+test('lien d’installation VS Code : configuration http encodée', () => {
+  assert.equal(vscodeInstallLink('https://cm.chapote.fr/mcp'),
+    'vscode:mcp/install?%7B%22name%22%3A%22chapote-cm%22%2C%22type%22%3A%22http%22%2C%22url%22%3A%22https%3A%2F%2Fcm.chapote.fr%2Fmcp%22%7D')
+  assert.equal(vscodeInstallLink('https://x.test/mcp?a=1&b=2', 'A & B'),
+    `vscode:mcp/install?${encodeURIComponent('{"name":"A & B","type":"http","url":"https://x.test/mcp?a=1&b=2"}')}`)
+})
+
+test('lien d’installation Cursor : nom encodé, configuration en base64 encodée', () => {
+  assert.equal(cursorInstallLink('https://cm.chapote.fr/mcp'),
+    'cursor://anysphere.cursor-deeplink/mcp/install?name=chapote-cm&config=eyJ1cmwiOiJodHRwczovL2NtLmNoYXBvdGUuZnIvbWNwIn0%3D')
+  assert.equal(cursorInstallLink('https://x.test/mcp?a=1', 'A & B'),
+    `cursor://anysphere.cursor-deeplink/mcp/install?name=A%20%26%20B&config=${encodeURIComponent(Buffer.from('{"url":"https://x.test/mcp?a=1"}').toString('base64'))}`)
+})
+
+test('autres assistants : ChatGPT, Perplexity, Mistral, pages https, étapes à traduire', () => {
+  assert.deepEqual(OTHER_ASSISTANTS.map(a => [a.id, a.name, a.url]), [
+    ['chatgpt', 'ChatGPT', 'https://chatgpt.com'],
+    ['perplexity', 'Perplexity', 'https://www.perplexity.ai'],
+    ['mistral', 'Mistral (Le Chat)', 'https://chat.mistral.ai'],
+  ])
+  for (const a of OTHER_ASSISTANTS) assert.ok(MCP_ACCESS_TEXTS.includes(a.steps))
+})
+
 test('codes d’erreur du journal : textes connus, code inconnu tel quel', () => {
   for (const code of ['mcp_off', 'mcp_global_off', 'waitlist', 'scope', 'app_off', 'feature_off']) {
     assert.notEqual(journalErrorText(code), code)
@@ -207,6 +235,7 @@ test('chaque texte rendu par les Connexions IA et le MCP par défaut est dans la
   const spy = (text: string) => { asked.push(text); return text }
   connectionName({ client_name: null }, spy)
   hostLabel('localhost:1', spy)
+  asked.push(...OTHER_ASSISTANTS.map(a => a.steps))
   assert.deepEqual([...texts, ...asked].filter(s => !MCP_ACCESS_TEXTS.includes(s)), [])
   assert.equal(new Set(MCP_ACCESS_TEXTS).size, MCP_ACCESS_TEXTS.length)
 })

@@ -1,10 +1,10 @@
-// Pièces de Réglages → Connexions IA : lien « Ajouter à Claude » et adresse du connecteur à copier, liste des
-// connexions, ligne du journal.
+// Pièces de Réglages → Connexions IA : lien « Ajouter à Claude » et adresse du connecteur à copier, autres assistants,
+// liste des connexions, ligne du journal.
 import * as Clipboard from 'expo-clipboard'
 import { useEffect, useState } from 'react'
 import { Linking, View } from 'react-native'
 import {
-  claudeCodeCommand, claudeConnectorLink, connectionAppLines, connectionName, hostLabel, journalErrorText, journalStatus,
+  OTHER_ASSISTANTS, claudeCodeCommand, claudeConnectorLink, connectionAppLines, connectionName, hostLabel, journalErrorText, journalStatus,
   mcpConnectorUrl, type AiConnection, type AiJournalEntry,
 } from '../../core/mcp-access.ts'
 import { fmtAgo, fmtDateTime } from '../../lib/format'
@@ -50,6 +50,32 @@ export function ConnectorCard({ origin }: { origin: string }) {
       <CopyBlock title={t('Adresse du connecteur')} value={url} button={t('Copier l’adresse')} copied={copied === 'url'} onCopy={() => copy('url', url)} />
       <CopyBlock title={t('Commande Claude Code')} value={command} button={t('Copier la commande')} copied={copied === 'command'} onCopy={() => copy('command', command)} />
       <Txt size={12} muted>{t('Lancez la commande dans un terminal, puis autorisez la connexion dans le navigateur qui s’ouvre.')}</Txt>
+    </Card>
+  )
+}
+
+/** ChatGPT, Perplexity et Mistral à la main, avec l'adresse copiée sur la carte du connecteur ; VS Code et Cursor sont
+ *  des applis d'ordinateur, installées depuis le site. */
+export function OtherAssistantsCard() {
+  return (
+    <Card>
+      <Label>{t('Autres assistants')}</Label>
+      <Txt small muted>{t('Copiez l’adresse du connecteur ci-dessus, puis ajoutez-la dans l’assistant :')}</Txt>
+      {OTHER_ASSISTANTS.map((a, i) => (
+        <View key={a.id} style={{ gap: space.sm }}>
+          {i > 0 ? <Divider /> : null}
+          <Row gap={space.md} style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
+            <View style={{ flex: 1, gap: 4 }}>
+              <Txt bold>{a.name}</Txt>
+              <Txt size={12} muted>{t(a.steps)}</Txt>
+            </View>
+            <Button small icon="external" title={t('Ouvrir')} accessibilityLabel={t('Ouvrir {app}', { app: a.name })}
+              onPress={() => { Linking.openURL(a.url).catch(() => {}) }} />
+          </Row>
+        </View>
+      ))}
+      <Txt size={12} muted>{t('VS Code et Cursor : depuis le site, sur ordinateur.')}</Txt>
+      <Txt size={12} muted>{t('Gemini et DeepSeek n’acceptent pas encore de connecteur personnalisé.')}</Txt>
     </Card>
   )
 }

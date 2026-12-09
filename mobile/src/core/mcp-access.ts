@@ -185,6 +185,41 @@ export const claudeCodeCommand = (url: string): string => `claude mcp add --tran
 export const claudeConnectorLink = (connectorUrl: string, name = 'Chapote CM'): string =>
   `https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=${encodeURIComponent(name)}&connectorUrl=${encodeURIComponent(connectorUrl)}`
 
+const B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'
+/** base64 standard, avec « = », du texte encodé en UTF-8 ; écrit ici car btoa refuse tout caractère hors Latin-1. */
+export function base64Text(text: string): string {
+  const bytes = new TextEncoder().encode(text)
+  let out = ''
+  for (let i = 0; i < bytes.length; i += 3) {
+    const n = (bytes[i] << 16) | ((bytes[i + 1] ?? 0) << 8) | (bytes[i + 2] ?? 0)
+    out += B64[(n >> 18) & 63] + B64[(n >> 12) & 63]
+    out += i + 1 < bytes.length ? B64[(n >> 6) & 63] : '='
+    out += i + 2 < bytes.length ? B64[n & 63] : '='
+  }
+  return out
+}
+
+/** Nom du serveur MCP dans la configuration de l'éditeur : identifiant technique, jamais traduit. */
+const MCP_SERVER_NAME = 'chapote-cm'
+/** Installation en un clic dans VS Code (format « vscode:mcp/install?{json-configuration} »). */
+export const vscodeInstallLink = (url: string, name = MCP_SERVER_NAME): string =>
+  `vscode:mcp/install?${encodeURIComponent(JSON.stringify({ name, type: 'http', url }))}`
+/** Installation en un clic dans Cursor : configuration JSON en base64 dans `config`. */
+export const cursorInstallLink = (url: string, name = MCP_SERVER_NAME): string =>
+  `cursor://anysphere.cursor-deeplink/mcp/install?name=${encodeURIComponent(name)}&config=${encodeURIComponent(base64Text(JSON.stringify({ url })))}`
+
+/** Assistant qui accepte un connecteur MCP personnalisé ajouté à la main : nom propre jamais traduit, page d'accueil et
+ *  étapes à traduire, l'adresse du connecteur étant copiée depuis la carte du connecteur. */
+export interface OtherAssistant { id: 'chatgpt' | 'perplexity' | 'mistral'; name: string; url: string; steps: string }
+export const OTHER_ASSISTANTS: readonly OtherAssistant[] = [
+  { id: 'chatgpt', name: 'ChatGPT', url: 'https://chatgpt.com',
+    steps: 'Paramètres → Applis et connecteurs → Créer (mode développeur selon l’offre), collez l’adresse, authentification OAuth.' },
+  { id: 'perplexity', name: 'Perplexity', url: 'https://www.perplexity.ai',
+    steps: 'Offres payantes : Paramètres → Connecteurs → Connecteur distant personnalisé, collez l’adresse.' },
+  { id: 'mistral', name: 'Mistral (Le Chat)', url: 'https://chat.mistral.ai',
+    steps: 'Connecteurs → Connecteur MCP personnalisé, collez l’adresse, authentification OAuth 2.1.' },
+]
+
 const JOURNAL_ERROR_TEXT = new Map<string, string>([
   ['mcp_off', 'MCP non disponible pour ce compte'],
   ['mcp_global_off', 'MCP temporairement coupé pour tous'],
@@ -201,5 +236,5 @@ export const MCP_ACCESS_TEXTS: readonly string[] = [
   ...Object.values(MCP_SOURCE_TEXTS), ...JOURNAL_ERROR_TEXT.values(), ...Object.values(MCP_DEFAULT_LABEL),
   ...Object.values(MCP_DEFAULT_CONFIRM).flatMap(c => [c.title, c.label]), MCP_DEFAULT_CONFIRM_MESSAGE,
   ...Object.values(SUMMARY_TEXTS), NO_NAME, LOOPBACK, ...Object.values(LEVEL_TEXT),
-  ...Object.values(JOURNAL_STATUS).map(s => s.text), ...Object.values(DURATION_TEXTS),
+  ...Object.values(JOURNAL_STATUS).map(s => s.text), ...Object.values(DURATION_TEXTS), ...OTHER_ASSISTANTS.map(a => a.steps),
 ]

@@ -1,5 +1,6 @@
 // Réglages → Connexions IA (docs/CM_MCP_UTILISATEUR.md) : lien « Ajouter à Claude », adresse du connecteur MCP et
-// commande Claude Code à copier, assistants connectés à révoquer, journal de leurs appels. La rubrique n'est ouverte
+// commande Claude Code à copier, installation dans les autres assistants, assistants connectés à révoquer, journal de
+// leurs appels. La rubrique n'est ouverte
 // que si l'API la propose (Settings.tsx, sectionGate) ; « MCP disponible » éteint, les connexions restent révocables.
 import { useEffect, useState } from 'react'
 import { Navigate } from 'react-router-dom'
@@ -8,8 +9,8 @@ import { ApiError } from '../../api'
 import { confirmDialog } from '../../components/confirm'
 import { Icon, Msg, Skeleton } from '../../components/ui'
 import {
-  aiConnectionsView, appendJournal, claudeConnectorLink, connectionAppLines, connectionName, durationText, hostLabel,
-  journalStatus, type AiConnection, type AiConnections, type AiJournalEntry,
+  OTHER_ASSISTANTS, aiConnectionsView, appendJournal, claudeConnectorLink, connectionAppLines, connectionName,
+  cursorInstallLink, durationText, hostLabel, journalStatus, vscodeInstallLink, type AiConnection, type AiConnections, type AiJournalEntry,
 } from '../../core/mcp-access.ts'
 import { fmtAgo, fmtDayTime } from '../../format'
 import { locale, t } from '../../i18n'
@@ -50,6 +51,37 @@ function Connector() {
       <p className="tiny muted" style={{ margin: 0 }}>{t('claude.ai : Paramètres → Connecteurs → « Ajouter un connecteur personnalisé », collez cette adresse, puis autorisez l’accès sur la page de Chapote CM qui s’ouvre.')}</p>
       <CopyLine label={t('Commande Claude Code')} value={command} />
       <p className="tiny muted" style={{ margin: 0 }}>{t('À lancer dans un terminal ; Claude Code ouvre ensuite la page d’autorisation dans votre navigateur.')}</p>
+    </section>
+  )
+}
+
+/** VS Code et Cursor par un lien d'installation ; ChatGPT, Perplexity et Mistral à la main, avec l'adresse copiée sur la
+ *  carte du connecteur. */
+function OtherAssistants() {
+  const { url } = connectorTexts(window.location.origin)
+  return (
+    <section className="card col set-card" aria-labelledby="t-mcp-others">
+      <h2 id="t-mcp-others">{t('Autres assistants')}</h2>
+      <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+        <a className="btn" href={vscodeInstallLink(url)}><Icon name="external" size={16} />{t('Installer dans {app}', { app: 'VS Code (Copilot)' })}</a>
+        <a className="btn" href={cursorInstallLink(url)}><Icon name="external" size={16} />{t('Installer dans {app}', { app: 'Cursor' })}</a>
+      </div>
+      <p className="tiny muted" style={{ margin: 0 }}>{t('S’ouvre dans l’application installée sur cet ordinateur.')}</p>
+      <p className="small muted" style={{ margin: 0 }}>{t('Pour les assistants suivants, copiez l’adresse du connecteur avec le bouton de la carte ci-dessus.')}</p>
+      <ul className="list">
+        {OTHER_ASSISTANTS.map(a => (
+          <li key={a.id}>
+            <span className="grow col" style={{ gap: 2, minWidth: 0 }}>
+              <span className="strong">{a.name}</span>
+              <span className="tiny muted">{t(a.steps)}</span>
+            </span>
+            <a className="btn btn-sm" href={a.url} target="_blank" rel="noopener noreferrer" aria-label={t('Ouvrir {app}', { app: a.name })}>
+              <Icon name="external" size={16} />{t('Ouvrir')}
+            </a>
+          </li>
+        ))}
+      </ul>
+      <p className="tiny muted" style={{ margin: 0 }}>{t('Gemini et DeepSeek n’acceptent pas encore de connecteur personnalisé.')}</p>
     </section>
   )
 }
@@ -163,7 +195,7 @@ export default function AiConnectionsSettings() {
       {loadErr && <Msg kind="err">{loadErr}</Msg>}
       {view === 'paused' && <Msg kind="info">{t('MCP temporairement coupé pour tous : vos assistants ne peuvent rien faire pour l’instant. Vos connexions sont gardées.')}</Msg>}
       {view === 'user_off' && <Msg kind="info">{t('Le MCP n’est pas disponible pour votre compte : vos assistants ne peuvent plus rien faire. Vous pouvez révoquer leurs connexions.')}</Msg>}
-      {view === 'ready' && <Connector />}
+      {view === 'ready' && <><Connector /><OtherAssistants /></>}
       {!data && !loadErr ? <Skeleton h={56} n={2} /> : data && (
         <section className="card col set-card" aria-labelledby="t-mcp-list">
           <h2 id="t-mcp-list">{t('Assistants connectés · {n}', { n: data.connections.length })}</h2>
