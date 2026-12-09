@@ -88,6 +88,7 @@ const NotificationSettings = lazyPage(() => import('./pages/settings/Notificatio
 const Security = lazyPage(() => import('./pages/settings/Security'))
 const StorageSettings = lazyPage(() => import('./pages/settings/Storage'))
 const AssistantSettings = lazyPage(() => import('./pages/AssistantSettings'))
+const AiConnectionsSettings = lazyPage(() => import('./pages/settings/AiConnections'))
 const Help = lazyPage(() => import('./pages/settings/Help'))
 const AppsSettings = lazyPage(() => import('./pages/settings/AppsSettingsPage'))
 const AppsPortal = lazyPage(() => import('./pages/AppsPortalPage'))
@@ -416,6 +417,7 @@ function Pages({ me, ready }: { me: boolean; ready: boolean }) {
           <Route path="securite" element={<Security />} />
           <Route path="stockage" element={<StorageSettings />} />
           <Route path="assistant-ia" element={<AssistantSettings />} />
+          <Route path="connexions-ia" element={<AiConnectionsSettings />} />
           <Route path="aide" element={<Help />} />
           <Route path="*" element={<Navigate to="/reglages" replace />} />
         </Route>

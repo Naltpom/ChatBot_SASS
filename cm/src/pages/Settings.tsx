@@ -7,6 +7,7 @@ import { Suspense, useEffect, useState } from 'react'
 import { Navigate, NavLink, Outlet, useLocation, useOutletContext } from 'react-router-dom'
 import { get2fa, getAiPublic } from '../api'
 import { getNotifSettings } from '../api/notifications'
+import { getAiConnections } from '../api/ai-connections'
 import { Avatar, Icon } from '../components/ui'
 import { useDesktop } from '../hooks'
 import { locale, t } from '../i18n'
@@ -15,6 +16,7 @@ import { useSession } from '../session'
 import { iosPushHelpHere } from '../pwa'
 import { currentSubscription, pushPermission, pushSupported } from '../webpush'
 import { legacyTarget, SECTIONS, type SectionId } from './settings/sections'
+import { inSummary, MCP_STATUS_FAILED, mcpStatusOf, sectionGate, summaryLine, type McpStatus } from './settings/ai-connections-logic'
 import { myDrawer } from '../core/spaces.ts'
 import { APPS, showLauncher, type AppsPrefs } from '../core/apps.ts'
 import { useAppsPrefs } from '../components/Launcher'
@@ -28,8 +30,8 @@ const openLabel = (open: AppsPrefs['open']) =>
 
 /** État de chaque rubrique en une ligne (« Français · Automatique · Orange », « 2,3 Go utilisés »…). */
 /** `ai` : l'assistant IA est-il proposé (null tant que l'API n'a pas répondu) ; sinon sa rubrique n'existe pas.
- *  `launcher` : la rubrique Apps n'existe qu'avec le lanceur. */
-function useStatus(): Partial<Record<SectionId, string>> & { ai: boolean | null; launcher: boolean } {
+ *  `launcher` : la rubrique Apps n'existe qu'avec le lanceur. `mcp` : rubrique Connexions IA (null : pas de réponse). */
+function useStatus(): Partial<Record<SectionId, string>> & { ai: boolean | null; launcher: boolean; mcp: McpStatus | null } {
   const { me, spaces, config } = useSession()
   const { prefs: appsPrefs } = useAppsPrefs()
   const { pathname } = useLocation()
@@ -37,6 +39,7 @@ function useStatus(): Partial<Record<SectionId, string>> & { ai: boolean | null;
   const [push, setPush] = useState<'on' | 'off' | 'none' | 'install' | null>(null)
   const [twofa, setTwofa] = useState<boolean | null>(null)
   const [ai, setAi] = useState<boolean | null>(null)
+  const [mcp, setMcp] = useState<McpStatus | null>(null)
   useEffect(() => {
     const sync = () => setLook(getAppearance())
     window.addEventListener('cm-appearance', sync)
@@ -55,6 +58,7 @@ function useStatus(): Partial<Record<SectionId, string>> & { ai: boolean | null;
       } catch { setPush(null) }   // inconnu : pas de ligne d'état plutôt qu'une fausse
     })
     get2fa().then(s => setTwofa(s.enabled)).catch(() => setTwofa(null))
+    getAiConnections().then(r => setMcp(mcpStatusOf(r))).catch(() => setMcp(MCP_STATUS_FAILED))
   }, [pathname])
   const supported = pushSupported()
   const help = supported ? null : iosPushHelpHere(false)
@@ -67,8 +71,10 @@ function useStatus(): Partial<Record<SectionId, string>> & { ai: boolean | null;
     : undefined
   const theme = THEME_LABEL[look.theme]
   const palette = PALETTES.find(x => x.id === look.palette)?.label ?? ''
+  const mcpLine = summaryLine(mcp)
   return {
     ai,
+    mcp,
     launcher: showLauncher(config?.apps),
     compte: me?.email,
     preferences: `${t(LANG_LABEL[look.language])} · ${t(theme)} · ${t(palette)}`,
@@ -77,6 +83,7 @@ function useStatus(): Partial<Record<SectionId, string>> & { ai: boolean | null;
       : pushShown === 'install' ? t('À ajouter à l’écran d’accueil pour les recevoir') : undefined,
     securite: twofa == null ? undefined : twofa ? t('Vérification en deux étapes activée') : t('Vérification en deux étapes désactivée'),
     stockage: storage,
+    'connexions-ia': mcpLine ? t(mcpLine[0], mcpLine[1]) : undefined,
     aide: t('Donner mon avis, conditions'),
   }
 }
@@ -95,7 +102,7 @@ function Summary({ status }: { status: ReturnType<typeof useStatus> }) {
         <Icon name="right" />
       </NavLink>
       <div className="card set-card set-list">
-        {SECTIONS.filter(s => s.id !== 'compte' && (s.id !== 'assistant-ia' || status.ai) && (s.id !== 'apps' || status.launcher)).map(s => (
+        {SECTIONS.filter(s => s.id !== 'compte' && (s.id !== 'assistant-ia' || status.ai) && (s.id !== 'apps' || status.launcher) && (s.id !== 'connexions-ia' || inSummary(status.mcp))).map(s => (
           <NavLink key={s.id} to={`/reglages/${s.id}`} className="set-row">
             <Icon name={s.icon} />
             <span className="grow col" style={{ gap: 0, minWidth: 0 }}>
@@ -140,6 +147,9 @@ export default function Settings() {
   const aiPage = pathname.startsWith('/reglages/assistant-ia')
   if (aiPage && status.ai === false) return <Navigate to="/reglages" replace />
   if (aiPage && status.ai == null) return null
+  const mcpGate = pathname.startsWith('/reglages/connexions-ia') ? sectionGate(status.mcp) : 'show'
+  if (mcpGate === 'away') return <Navigate to="/reglages" replace />
+  if (mcpGate === 'wait') return null
   if (!desktop || pathname === '/reglages' || pathname === '/reglages/') return <Outlet context={ctx} />
   return (
     <div className="set-layout">
