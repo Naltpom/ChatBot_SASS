@@ -1,9 +1,10 @@
 """Nature « document » (PDF, LinkedIn seul) : registre et fonctionnalité `kind_document`, contrôles du document (type,
-octets, pages), lecture des pages d'un PDF, extension du fichier reçu, envoi par la Documents API avec le titre de la
-publication ; puis, sur une vraie base jetable (`real_db`) : GET /config (nature et taille maximale annoncées, app
-installée qui ne connaît pas LinkedIn, nature fermée), document programmé par le jeton de service, reçu, vérifié et
-publié à son heure, document trop lourd, fichier qui n'est pas un PDF, PDF de plus de 300 pages, nature fermée.
-LinkedIn simulé par un httpx.MockTransport (aucun appel réseau)."""
+octets, pages), lecture des pages d'un PDF, extension du fichier reçu, rangé dans le Drive et téléchargé, envoi par
+la Documents API avec le titre de la publication ; puis, sur une vraie base jetable (`real_db`) : GET /config (nature
+et taille maximale annoncées, app installée qui ne connaît pas LinkedIn, nature fermée), document programmé par le
+jeton de service, reçu, vérifié et publié à son heure, document trop lourd, fichier qui n'est pas un PDF, PDF de plus
+de 300 pages, nature fermée (403 avant le contrôle de taille). LinkedIn simulé par un httpx.MockTransport (aucun appel
+réseau)."""
 import io
 import json
 from datetime import timedelta
@@ -22,7 +23,7 @@ from src.core.time import utcnow
 from src.main import app
 from src.models.cm import KIND_PLATFORMS, POST_KINDS, CmTarget, LinkedInAccount
 from src.models.user import User
-from src.services import cm_features, cm_jobs, cm_post_files, platforms
+from src.services import cm_archive, cm_features, cm_jobs, cm_library, cm_post_files, platforms
 from src.services import cm_service as cm
 from src.services import linkedin_service as li
 from src.services.crypto import encrypt_secret
@@ -150,6 +151,9 @@ class FakeDb:
     async def get(self, model, ident):
         return self.acc if model is LinkedInAccount and ident == self.acc.id else None
 
+    async def execute(self, stmt):
+        return SimpleNamespace(rowcount=1)
+
     async def commit(self):
         pass
 
@@ -164,7 +168,7 @@ async def test_dispatch_document(linkedin, monkeypatch, tmp_path):
     path = tmp_path / "deck.pdf"
     path.write_bytes(_pdf(2))
     t = SimpleNamespace(id=11, account_id=5, options={"text": "Mon deck", "visibility": "PUBLIC"},
-                        ig_container_id=None, status="DISPATCHING", notice=None, external_id=None, url=None)
+                        ig_container_id=None, status="DISPATCHING", attempts=1, notice=None, external_id=None, url=None)
     post = SimpleNamespace(kind="document", title="Bilan 2026", media_path=str(path), mime_type="application/pdf")
     await ADAPTER.dispatch(FakeDb(_account()), t, post)
     assert done == [t] and t.external_id == "urn:li:share:8001"
@@ -312,4 +316,13 @@ async def test_document_kind_closed(pg_session, service, linkedin):
     await pg_session.commit()
     async with _Client(pg_session) as c:
         r = await _send(c, acc_id, _pdf(1))
+        heavy = await c.post("/api/cm/posts", json={
+            "title": "Gros", "kind": "document", "video_size": li.MAX_DOCUMENT_SIZE + 1,
+            "targets": [{"platform": "linkedin", "account_id": acc_id}]})
     assert r.status_code == 403 and r.json()["detail"]["code"] == "feature_off"
+    assert heavy.status_code == 403 and heavy.json()["detail"]["code"] == "feature_off"
+
+
+def test_extensions_in_drive_and_downloads():
+    assert [cm_archive.media_ext(m) for m in ("application/pdf", "image/gif")] == ["pdf", "gif"]
+    assert [cm_library.file_ext(m) for m in ("application/pdf", "image/gif")] == ["pdf", "gif"]

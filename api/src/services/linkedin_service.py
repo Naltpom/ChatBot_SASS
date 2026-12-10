@@ -25,6 +25,7 @@ dans les appels à LinkedIn, ils passent dans le corps ou les en-têtes, jamais 
 """
 from __future__ import annotations
 
+import asyncio
 import logging
 import os
 from datetime import datetime, timedelta
@@ -145,6 +146,18 @@ def post_url(urn: str) -> str:
 
 def escape_little_text(text: str) -> str:
     return "".join(f"\\{c}" if c in LITTLE_TEXT_RESERVED else c for c in text)
+
+
+def commentary(text: str, hashtags: Optional[list[str]] = None) -> str:
+    """Texte du post en little text : tout est échappé, sauf la dernière ligne de hashtags quand elle ne contient que
+    des `hashtags` donnés à part (option de la cible), rendus cliquables (`{hashtag|\\#|mot}`)."""
+    wanted = {h.lower() for h in hashtags or []}
+    head, sep, last = text.rpartition("\n\n")
+    words = last.split()
+    if not wanted or not sep or not words or not all(w.startswith("#") and w[1:].lower() in wanted for w in words):
+        return escape_little_text(text)
+    tags = " ".join("{hashtag|\\#|" + escape_little_text(w[1:]) + "}" for w in words)
+    return f"{escape_little_text(head)}{sep}{tags}"
 
 
 # --------------------------------------------------------------------------- HTTP
@@ -272,7 +285,7 @@ async def _read_range(path: str, start: int, end: int) -> AsyncIterator[bytes]:
         f.seek(start)
         left = end - start + 1
         while left > 0:
-            block = f.read(min(READ_BLOCK, left))
+            block = await asyncio.to_thread(f.read, min(READ_BLOCK, left))
             if not block:
                 break
             left -= len(block)
@@ -341,16 +354,17 @@ async def upload_video(token: str, owner: str, path: str) -> str:
 # --------------------------------------------------------------------------- Publication
 
 async def create_post(token: str, author: str, text: str, *, visibility: str = "PUBLIC",
-                      content: Optional[dict] = None) -> str:
-    """Publie le post et rend son URN (en-tête x-restli-id). `text` est échappé ici (little text) ; `content` est
-    celui de la Posts API ({"media": …} ou {"multiImage": …}). Texte trop long ou visibilité inconnue : ValueError."""
+                      content: Optional[dict] = None, hashtags: Optional[list[str]] = None) -> str:
+    """Publie le post et rend son URN (en-tête x-restli-id). `text` est échappé ici (little text, `commentary`) ;
+    `content` est celui de la Posts API ({"media": …} ou {"multiImage": …}). Texte trop long ou visibilité inconnue :
+    ValueError. `network` ici (délai, réseau, 5xx, réponse sans URN) : LinkedIn a peut-être publié."""
     if len(text) > TEXT_MAX:
         raise ValueError(f"texte LinkedIn : {TEXT_MAX} caractères au plus")
     if visibility not in VISIBILITIES:
         raise ValueError("visibilité LinkedIn inconnue")
     body: dict = {
         "author": author,
-        "commentary": escape_little_text(text),
+        "commentary": commentary(text, hashtags),
         "visibility": visibility,
         "distribution": {"feedDistribution": "MAIN_FEED", "targetEntities": [], "thirdPartyDistributionChannels": []},
         "lifecycleState": "PUBLISHED",

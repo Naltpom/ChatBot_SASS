@@ -581,4 +581,6 @@ EN.update({
     "Document refusé : PDF illisible ou protégé par un mot de passe.":
         "Document refused: unreadable or password-protected PDF.",
     "Choisissez un document PDF.": "Choose a PDF document.",
+    "LinkedIn n'a pas confirmé la publication : vérifiez votre profil avant de relancer.":
+        "LinkedIn didn't confirm the post: check your profile before retrying.",
 })

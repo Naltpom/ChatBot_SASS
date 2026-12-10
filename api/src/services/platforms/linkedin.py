@@ -2,8 +2,9 @@
 
 Profil personnel (auteur `author_urn` du compte) : textes, une image, plusieurs images (kind « carousel », 2 à 20,
 images seulement), vidéos et documents PDF (titre = celui de la publication), publiés tout de suite par la Posts API ;
-les fichiers sont envoyés par cm (Images API, Videos API, Documents API), LinkedIn ne les télécharge pas. Ni chiffres ni commentaires : `w_member_social` ne donne pas la lecture
-des publications. Le relevé relit le profil (/v2/userinfo) et repère ainsi un accès retiré.
+les fichiers sont envoyés par cm (Images API, Videos API, Documents API), LinkedIn ne les télécharge pas. Ni chiffres
+ni commentaires : `w_member_social` ne donne pas la lecture des publications. Le relevé relit le profil
+(/v2/userinfo) et repère ainsi un accès retiré.
 
 Client `linkedin_service` appelé par attribut de module : les tests remplacent `li._transport` (et peuvent remplacer
 n'importe quel `li.*`). cm_service et cm_jobs sont importés dans les fonctions (cycles d'import). Journalisation :
@@ -12,7 +13,7 @@ logger `src.services.cm_jobs`, jamais de jeton (seulement `e.code`).
 import logging
 from typing import Any, Optional
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 
 from src.core.time import utcnow
 from src.models.cm import (
@@ -20,7 +21,9 @@ from src.models.cm import (
     POST_KIND_DOCUMENT,
     POST_KIND_IMAGE,
     POST_KIND_VIDEO,
+    T_DISPATCHING,
     T_PUBLISHING,
+    CmTarget,
     LinkedInAccount,
 )
 from src.services import linkedin_service as li
@@ -33,6 +36,7 @@ _jobs_logger = logging.getLogger("src.services.cm_jobs")
 ALT_TEXT_MAX = 1000
 DISCONNECTED = "Ce profil LinkedIn a été déconnecté."
 INTERRUPTED = "L'envoi à LinkedIn a été interrompu. Réessayez."
+UNCERTAIN = "LinkedIn n'a pas confirmé la publication : vérifiez votre profil avant de relancer."
 
 
 def _fail(acc_id: int, e: li.LinkedInError) -> Exception:
@@ -42,6 +46,22 @@ def _fail(acc_id: int, e: li.LinkedInError) -> Exception:
     if e.transient:
         return Retry(e.code, e.describe())
     return Fail(e.code, e.describe())
+
+
+async def _start_publishing(db, t) -> bool:
+    """Cible passée PUBLISHING (commitée) seulement si elle est toujours dans l'envoi qui l'a prise : un envoi trop
+    long, remis en file par le suivi et repris ailleurs (`attempts` augmenté), ne publie pas une 2ᵉ fois."""
+    now = utcnow()
+    res = await db.execute(update(CmTarget).where(CmTarget.id == t.id, CmTarget.status == T_DISPATCHING,
+                                                  CmTarget.attempts == t.attempts)
+                           .values(status=T_PUBLISHING, ig_container_id=t.ig_container_id, updated_at=now)
+                           .execution_options(synchronize_session=False))
+    if res.rowcount != 1:
+        await db.rollback()
+        return False
+    t.status, t.updated_at = T_PUBLISHING, now
+    await db.commit()
+    return True
 
 
 async def _content(t, post, token: str, author: str) -> Optional[dict]:
@@ -132,7 +152,12 @@ class Adapter(PlatformAdapter):
         if visibility not in li.VISIBILITIES:
             raise bad("LinkedIn : visibilité inconnue (PUBLIC ou CONNECTIONS).")
         alt = str(o.get("alt_text") or "").strip()[:ALT_TEXT_MAX] or None
-        return {"text": text, "visibility": visibility, "alt_text": alt}
+        out = {"text": text, "visibility": visibility, "alt_text": alt}
+        # Hashtags donnés à part : rendus cliquables à l'envoi (li.commentary), le texte libre restant tel quel.
+        tags = [str(h).strip().lstrip("#").replace(" ", "") for h in o.get("hashtags") or o.get("hashtag_links") or []]
+        if any(tags):
+            out["hashtag_links"] = [h for h in tags if h]
+        return out
 
     def options_schema(self, kind: str) -> dict:
         return opt.assemble(kind, self.kinds, {
@@ -182,8 +207,9 @@ class Adapter(PlatformAdapter):
 
     async def dispatch(self, db, t, post) -> None:
         """Fichiers envoyés à LinkedIn, puis post publié tout de suite. La cible passe PUBLISHING (commitée) juste
-        avant la création du post : un envoi interrompu à ce moment n'est jamais refait, il échoue au suivi.
-        Vidéo encore en traitement chez LinkedIn : nouvel essai plus tard, sans renvoyer la vidéo."""
+        avant la création du post : un envoi interrompu à ce moment n'est jamais refait, il échoue au suivi. Création
+        sans réponse sûre (délai, réseau, 5xx) : échec `publish_uncertain`, sans nouvel essai ; seule une limite de
+        débit (429) ou une vidéo encore en traitement réessaie plus tard, sans renvoyer la vidéo."""
         from src.services import cm_jobs
         acc = await db.get(LinkedInAccount, t.account_id)
         if acc is None or acc.revoked_at is not None:
@@ -196,15 +222,26 @@ class Adapter(PlatformAdapter):
         try:
             token = await li.valid_token(db, acc)
             content = await _content(t, post, token, acc.author_urn)
-            t.status = T_PUBLISHING
-            await db.commit()
-            urn = await li.create_post(token, acc.author_urn, o.get("text") or "",
-                                       visibility=o.get("visibility") or "PUBLIC", content=content)
         except li.ReconnectRequired:
             raise Fail("reconnect_required", li.ERROR_MESSAGES["invalid_token"])
         except li.LinkedInError as e:
+            _jobs_logger.info("cm : envoi LinkedIn de la cible %s refusé (%s)", t.id, e.code)
+            raise await self._refused(db, acc, e)
+        except ValueError as e:
+            raise Fail("invalid_post", f"LinkedIn : publication refusée ({e}).")
+        if not await _start_publishing(db, t):
+            _jobs_logger.info("cm : cible LinkedIn %s reprise par un autre envoi, rien publié ici", t.id)
+            return
+        try:
+            urn = await li.create_post(token, acc.author_urn, o.get("text") or "",
+                                       visibility=o.get("visibility") or "PUBLIC", content=content,
+                                       hashtags=o.get("hashtag_links"))
+        except li.LinkedInError as e:
             _jobs_logger.info("cm : publication LinkedIn de la cible %s refusée (%s)", t.id, e.code)
-            raise _fail(acc.id, e)
+            if e.code == "network":
+                # Délai, coupure ou 5xx après l'envoi : le post est peut-être en ligne, jamais republié seul.
+                raise Fail("publish_uncertain", UNCERTAIN)
+            raise await self._refused(db, acc, e)
         except ValueError as e:
             raise Fail("invalid_post", f"LinkedIn : publication refusée ({e}).")
         t.external_id = urn
@@ -214,6 +251,15 @@ class Adapter(PlatformAdapter):
             t.notice = None
         await cm_jobs._record_published(db, t, post)
         await db.commit()
+
+    async def _refused(self, db, acc, e: li.LinkedInError) -> Exception:
+        """Erreur à renvoyer à cm_jobs. Jeton refusé (401) : jetons effacés tout de suite (commités : cm_jobs annule
+        la transaction avant de marquer le profil « à reconnecter »)."""
+        if e.code == "invalid_token":
+            self.clear_tokens(acc)
+            acc.needs_reconnect = True
+            await db.commit()
+        return _fail(acc.id, e)
 
     async def follow(self, db, t, post, now) -> None:
         """Le post est créé pendant l'envoi : une cible restée PUBLISHING a été interrompue juste avant ou pendant la

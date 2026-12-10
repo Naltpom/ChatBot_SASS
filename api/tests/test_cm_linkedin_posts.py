@@ -1,5 +1,6 @@
 """Adaptateur LinkedIn (services/platforms/linkedin.py) : options d'une cible, contrôles des fichiers, schéma des options,
-envoi (texte, image, plusieurs images, vidéo, vidéo encore en traitement, jeton refusé, profil à reconnecter),
+envoi (texte, hashtags cliquables, image, plusieurs images, vidéo, vidéo encore en traitement, création non confirmée
+jamais refaite, cible reprise par un autre envoi, jeton refusé et effacé, profil à reconnecter),
 suivi d'un envoi interrompu, relevé du profil ; puis, sur une vraie base jetable (`real_db`) : GET /config
 (LinkedIn annoncé selon la configuration, natures, app installée qui ne connaît pas LinkedIn), texte programmé par le
 jeton de service avec la cible `linkedin:@<slug>` et publié à son heure, texte trop long refusé. LinkedIn simulé par
@@ -77,21 +78,31 @@ def _account(**kw) -> LinkedInAccount:
 
 
 class FakeDb:
-    def __init__(self, acc):
+    """`claimed` : nombre de lignes rendu par le passage en PUBLISHING (0 : cible reprise par un autre envoi)."""
+
+    def __init__(self, acc, claimed: int = 1):
         self.acc = acc
+        self.claimed = claimed
         self.commits = 0
+        self.rollbacks = 0
 
     async def get(self, model, ident):
         return self.acc if model is LinkedInAccount and ident == self.acc.id else None
 
+    async def execute(self, stmt):
+        return SimpleNamespace(rowcount=self.claimed)
+
     async def commit(self):
         self.commits += 1
+
+    async def rollback(self):
+        self.rollbacks += 1
 
 
 def _target(**options) -> SimpleNamespace:
     return SimpleNamespace(id=11, account_id=5, options={"text": "Bonjour", "visibility": "PUBLIC", **options},
-                           ig_container_id=None, status="DISPATCHING", notice=None, external_id=None, url=None,
-                           updated_at=utcnow())
+                           ig_container_id=None, status="DISPATCHING", attempts=1, notice=None, external_id=None,
+                           url=None, updated_at=utcnow())
 
 
 @pytest.fixture
@@ -140,7 +151,8 @@ def test_normalize_options():
         {"text": "Légende", "visibility": "PUBLIC", "alt_text": None}
     out = ADAPTER.normalize_options(acc, {"text": "Salut", "visibility": "CONNECTIONS", "hashtags": ["piano"],
                                           "alt_text": "  Un piano  "}, "", "")
-    assert out == {"text": "Salut\n\n#piano", "visibility": "CONNECTIONS", "alt_text": "Un piano"}
+    assert out == {"text": "Salut\n\n#piano", "visibility": "CONNECTIONS", "alt_text": "Un piano",
+                   "hashtag_links": ["piano"]}
     assert ADAPTER.normalize_options(acc, {"text": "x" * li.TEXT_MAX}, "", "")["text"] == "x" * li.TEXT_MAX
     with pytest.raises(Exception) as e:
         ADAPTER.normalize_options(acc, {"text": "x" * (li.TEXT_MAX + 1)}, "", "")
@@ -196,6 +208,40 @@ async def test_dispatch_text(linkedin, published):
     sent, = linkedin.bodies("/rest/posts")
     assert sent["author"] == AUTHOR and sent["visibility"] == "CONNECTIONS"
     assert sent["commentary"] == r"\(test\) \@nom \#tag \* \_" and "content" not in sent
+
+
+@pytest.mark.asyncio
+async def test_hashtags_option_clickable(linkedin, published):
+    options = ADAPTER.normalize_options(_account(), {"text": "Concert (live) #direct",
+                                                     "hashtags": ["piano", "#jazz_2"]}, "", "")
+    await ADAPTER.dispatch(FakeDb(_account()), _target(**options), SimpleNamespace(kind="text"))
+    sent, = linkedin.bodies("/rest/posts")
+    assert sent["commentary"] == "Concert \\(live\\) \\#direct\n\n{hashtag|\\#|piano} {hashtag|\\#|jazz\\_2}"
+
+
+@pytest.mark.asyncio
+async def test_target_taken_by_another_dispatch_not_published(linkedin, published):
+    db, t = FakeDb(_account(), claimed=0), _target()
+    await ADAPTER.dispatch(db, t, SimpleNamespace(kind="text"))
+    assert published == [] and db.rollbacks == 1 and t.status == "DISPATCHING"
+    assert linkedin.count("POST", "/rest/posts") == 0
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("failure", ["timeout", "503", "no_urn"])
+async def test_unconfirmed_post_fails_without_retry(linkedin, published, monkeypatch, failure):
+    if failure == "timeout":
+        def handler(request):
+            linkedin.requests.append((request, request.read()))
+            raise httpx.ReadTimeout("délai dépassé", request=request)
+        monkeypatch.setattr(li, "_transport", httpx.MockTransport(handler))
+    else:
+        linkedin.on("POST", "/rest/posts", (503, {}) if failure == "503" else (201, {}))
+    with pytest.raises(Fail) as e:
+        await ADAPTER.dispatch(FakeDb(_account()), _target(), SimpleNamespace(kind="text"))
+    assert e.value.code == "publish_uncertain"
+    assert e.value.message == "LinkedIn n'a pas confirmé la publication : vérifiez votre profil avant de relancer."
+    assert linkedin.count("POST", "/rest/posts") == 1 and published == []
 
 
 @pytest.mark.asyncio
@@ -261,10 +307,12 @@ async def test_video_still_processing_retries_without_new_upload(linkedin, publi
 @pytest.mark.asyncio
 async def test_dispatch_rejected_token_marks_reconnect(linkedin, published):
     linkedin.on("POST", "/rest/posts", (401, {"message": "Invalid access token"}))
+    acc = _account(refresh_token_enc=encrypt_secret("ref-SECRET"))
     with pytest.raises(Fail) as e:
-        await ADAPTER.dispatch(FakeDb(_account()), _target(), SimpleNamespace(kind="text"))
+        await ADAPTER.dispatch(FakeDb(acc), _target(), SimpleNamespace(kind="text"))
     assert e.value.code == "invalid_token" and e.value.reconnect == ("linkedin", 5)
     assert e.value.message == li.ERROR_MESSAGES["invalid_token"] and published == []
+    assert acc.needs_reconnect is True and acc.access_token_enc is None and acc.refresh_token_enc is None
 
 
 @pytest.mark.asyncio
@@ -277,11 +325,14 @@ async def test_dispatch_expired_token_needs_reconnect(linkedin, published):
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("status,code", [(429, "rate_limited"), (503, "network")])
-async def test_dispatch_transient_errors_retry(linkedin, published, status, code):
-    linkedin.on("POST", "/rest/posts", (status, {}))
+@pytest.mark.parametrize("path,status,code", [("/rest/posts", 429, "rate_limited"),
+                                              ("/rest/images", 503, "network")])
+async def test_dispatch_transient_errors_retry(linkedin, published, tmp_path, path, status, code):
+    linkedin.on("POST", path, (status, {}), action="initializeUpload" if path == "/rest/images" else "")
+    post = SimpleNamespace(kind="text") if path == "/rest/posts" else \
+        SimpleNamespace(kind="image", media_path=_file(tmp_path, "a.png", b"\x89PNG"), mime_type="image/png")
     with pytest.raises(Retry) as e:
-        await ADAPTER.dispatch(FakeDb(_account()), _target(), SimpleNamespace(kind="text"))
+        await ADAPTER.dispatch(FakeDb(_account()), _target(), post)
     assert e.value.code == code
 
 
@@ -434,3 +485,30 @@ async def test_service_text_too_long_refused(pg_session, service, linkedin):
     assert r.status_code == 400
     assert r.json()["detail"] == "LinkedIn : texte trop long (3000 caractères maximum)."
     assert linkedin.requests == []
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_unconfirmed_post_failed_and_never_resent(pg_session, service, linkedin, monkeypatch):
+    _, acc = await _owner_with_account(pg_session)
+    async with _Client(pg_session) as c:
+        r = await c.post("/api/cm/posts", json={
+            "title": "Annonce", "caption": "Bonjour", "kind": "text",
+            "targets": [{"platform": "linkedin", "account_id": acc.id}]})
+    assert r.status_code == 200, r.text
+    target_id = r.json()["post"]["targets"][0]["id"]
+
+    def handler(request):
+        linkedin.requests.append((request, request.read()))
+        raise httpx.ReadTimeout("délai dépassé", request=request)
+    monkeypatch.setattr(li, "_transport", httpx.MockTransport(handler))
+    await pg_session.execute(update(CmTarget).where(CmTarget.id == target_id)
+                             .values(scheduled_at=utcnow() - timedelta(minutes=1)))
+    await pg_session.commit()
+    await cm_jobs.dispatch_due(pg_session)
+    await cm_jobs.follow_pending(pg_session)
+    await cm_jobs.dispatch_due(pg_session)
+    t = await pg_session.get(CmTarget, target_id)
+    await pg_session.refresh(t)
+    assert t.status == "FAILED" and t.fail_reason == "publish_uncertain"
+    assert sum(1 for req, _ in linkedin.requests if req.url.path == "/rest/posts") == 1

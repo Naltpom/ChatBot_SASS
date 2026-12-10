@@ -516,7 +516,8 @@ STAGING = "envoi en cours (cm)"
 
 
 MEDIA_EXT = {"video/quicktime": "mov", "audio/mpeg": "mp3", "audio/x-m4a": "m4a",
-             "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp"}
+             "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/gif": "gif",
+             "application/pdf": "pdf"}
 
 
 def media_ext(mime: Optional[str]) -> str:

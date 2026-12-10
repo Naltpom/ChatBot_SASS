@@ -13,6 +13,7 @@ import os
 from typing import Optional
 
 from fastapi import HTTPException, status
+from pypdf import PdfReader
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -56,7 +57,6 @@ PDF_MIME = "application/pdf"
 
 def pdf_pages(path: str) -> Optional[int]:
     """Nombre de pages d'un PDF, ou None s'il est illisible ou protégé par un mot de passe."""
-    from pypdf import PdfReader
     try:
         reader = PdfReader(path, strict=False)
         if reader.is_encrypted:

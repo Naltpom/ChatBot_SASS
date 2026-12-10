@@ -2529,8 +2529,10 @@ async def create_post(body: PostIn, request: Request = None, db: AsyncSession = 
                              POST_KIND_AUDIO: "Choisissez un son (MP3 ou M4A).",
                              POST_KIND_DOCUMENT: "Choisissez un document PDF."}.get(body.kind, "Choisissez une vidéo."))
     if body.kind == POST_KIND_DOCUMENT:
-        # Taille annoncée contrôlée avant l'envoi (et avant le contrôle de place) ; le type et les pages le sont à
-        # la réception (cm_post_files). Une plateforme sans document est refusée ensuite par check_kind.
+        # Taille annoncée contrôlée avant l'envoi, après la nature (403 feature_off d'abord) et avant le contrôle de
+        # place ; le type et les pages le sont à la réception (cm_post_files). Une plateforme sans document est
+        # refusée ensuite par check_kind.
+        await cm_quotas.require_kind(db, user, body.kind)
         err = next((e for t in body.targets if (a := platforms.find(t.platform)) and POST_KIND_DOCUMENT in a.kinds
                     and (e := a.check_document("application/pdf", body.video_size))), None)
         if err:
