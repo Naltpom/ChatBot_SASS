@@ -25,6 +25,7 @@ from sqlalchemy import (
     JSON,
     String,
     Text,
+    UniqueConstraint,
     text,
 )
 
@@ -106,6 +107,13 @@ class YouTubePost(Base):
     made_for_kids = Column(Boolean, nullable=False, default=False)
     synthetic_media = Column(Boolean, nullable=False, default=False)   # contenu modifié ou synthétique
     notify_subscribers = Column(Boolean, nullable=False, default=True)
+    # Réglages de YouTube Studio. Langue de l'audio vide : celle de la vidéo ; licence vide : « youtube ».
+    default_audio_language = Column(String, nullable=True)
+    license = Column(String(20), nullable=True)
+    embeddable = Column(Boolean, nullable=False, default=True, server_default=text("true"))
+    public_stats_viewable = Column(Boolean, nullable=False, default=True, server_default=text("true"))
+    recording_date = Column(String(10), nullable=True)               # AAAA-MM-JJ
+    paid_product_placement = Column(Boolean, nullable=False, default=False, server_default=text("false"))
     # Vidéo (fichier temporaire, supprimé après l'envoi à YouTube)
     file_name = Column(String, nullable=True)
     mime_type = Column(String, nullable=True)
@@ -127,5 +135,31 @@ class YouTubePost(Base):
     # valeur a été changé dans YouTube Studio depuis.
     remote = Column(JSON, nullable=True)
     remote_read_at = Column(DateTime, nullable=True)
+    created_at = Column(DateTime, default=utcnow, nullable=False)
+    updated_at = Column(DateTime, default=utcnow, onupdate=utcnow, nullable=False)
+
+
+CAPTION_PENDING = "pending"
+CAPTION_SENT = "sent"
+CAPTION_FAILED = "failed"
+
+
+class YouTubeCaption(Base):
+    """Fichier de sous-titres d'une cible YouTube de cm, un par langue (services/youtube_captions.py). `video_id` :
+    vidéo qui a reçu la piste `caption_id` ; une autre vidéo (remplacement, nouvel essai) la reçoit de nouveau."""
+    __tablename__ = "youtube_captions"
+    __table_args__ = (
+        UniqueConstraint("target_id", "language", name="uq_youtube_captions_target_language"),
+    )
+
+    id = Column(Integer, primary_key=True)
+    target_id = Column(Integer, ForeignKey("cm_targets.id", ondelete="CASCADE"), nullable=False)
+    language = Column(String(20), nullable=False)
+    name = Column(String(150), nullable=True)
+    path = Column(String, nullable=True)
+    caption_id = Column(String, nullable=True)
+    video_id = Column(String, nullable=True)
+    status = Column(String(20), nullable=False, default=CAPTION_PENDING, index=True)
+    error = Column(Text, nullable=True)
     created_at = Column(DateTime, default=utcnow, nullable=False)
     updated_at = Column(DateTime, default=utcnow, onupdate=utcnow, nullable=False)

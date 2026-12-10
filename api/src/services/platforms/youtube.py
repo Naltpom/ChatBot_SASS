@@ -18,7 +18,7 @@ yt.comment_threads, yt.comment_counts, yt.reply_comment, yt.hold_comment). `yout
 cm_jobs, cm_inbox et les routeurs sont importés dans les fonctions (cycles d'import). Aucun jeton n'est journalisé.
 """
 import re
-from datetime import timedelta
+from datetime import date, timedelta
 from typing import Any, Optional
 
 from src.core.config import settings
@@ -41,6 +41,32 @@ DATE_FROZEN = "La vidéo est déjà sortie : sa date ne peut plus changer."
 NOTIFY_FROZEN = "YouTube : “Prévenir les abonnés” ne se change plus après l'envoi."
 RECONNECT_TO_EDIT = "YouTube : reconnectez la chaîne pour modifier une vidéo publiée."
 NOT_SENT_BY_CM = "Cette publication est déjà partie : elle ne peut plus être modifiée."
+BAD_RECORDING_DATE = "YouTube : date d'enregistrement invalide (AAAA-MM-JJ)."
+# Catégories que YouTube laisse choisir pour une vidéo (videoCategories assignables), libellés de YouTube Studio.
+CATEGORIES = (
+    ("1", "Film et animation", "Film & Animation"), ("2", "Auto et véhicules", "Autos & Vehicles"),
+    ("10", "Musique", "Music"), ("15", "Animaux", "Pets & Animals"), ("17", "Sports", "Sports"),
+    ("19", "Voyages et événements", "Travel & Events"), ("20", "Jeux vidéo", "Gaming"),
+    ("22", "Personnes et blogs", "People & Blogs"), ("23", "Humour", "Comedy"),
+    ("24", "Divertissement", "Entertainment"), ("25", "Actualités et politique", "News & Politics"),
+    ("26", "Vie pratique et style", "Howto & Style"), ("27", "Éducation", "Education"),
+    ("28", "Science et technologie", "Science & Technology"),
+    ("29", "Associations et militantisme", "Nonprofits & Activism"),
+)
+
+
+def _recording_date(value: Any) -> Optional[str]:
+    """Date d'enregistrement AAAA-MM-JJ (une date et heure ISO est ramenée à son jour) ; vide : aucune."""
+    if not value:
+        return None
+    text, day = str(value), str(value)[:10]
+    if len(day) != 10 or text[10:11] not in ("", "T", " "):
+        raise bad(BAD_RECORDING_DATE)
+    try:
+        date.fromisoformat(day)
+    except ValueError:
+        raise bad(BAD_RECORDING_DATE) from None
+    return day
 
 
 def _yt_item(c: dict) -> dict:
@@ -65,7 +91,8 @@ class Adapter(PlatformAdapter):
     service = yt
     kinds = ("video",)
     reusable_options = ("privacy_status", "made_for_kids", "category_id", "default_language",
-                        "notify_subscribers")
+                        "notify_subscribers", "default_audio_language", "license", "embeddable",
+                        "public_stats_viewable")
     error_name = "YouTubeError"
 
     oauth_state_scope = "youtube_oauth"
@@ -136,14 +163,22 @@ class Adapter(PlatformAdapter):
         cat = str(o.get("category_id") or yt.DEFAULT_CATEGORY)
         if not cat.isdigit() or len(cat) > 3:
             raise bad(yt.ERROR_MESSAGES["invalidCategoryId"])
-        lang = o.get("default_language") or None
-        if lang is not None and not LANG.match(str(lang)):
-            raise bad("YouTube : langue invalide (code comme « fr », « en » ou « pt-BR »).")
+        for key in ("default_language", "default_audio_language"):
+            if o.get(key) and not LANG.match(str(o[key])):
+                raise bad("YouTube : langue invalide (code comme « fr », « en » ou « pt-BR »).")
+        license_ = o.get("license") or yt.DEFAULT_LICENSE
+        if license_ not in yt.LICENSES:
+            raise bad("YouTube : licence inconnue.")
         out = {"title": title, "description": desc, "tags": tags, "category_id": cat,
                "privacy_status": privacy, "made_for_kids": bool(o.get("made_for_kids")),
                "synthetic_media": _bool(o.get("synthetic_media")),
                "notify_subscribers": _bool(o.get("notify_subscribers"), True),
-               "default_language": o.get("default_language") or None}
+               "default_language": o.get("default_language") or None,
+               "default_audio_language": o.get("default_audio_language") or None, "license": license_,
+               "embeddable": _bool(o.get("embeddable"), True),
+               "public_stats_viewable": _bool(o.get("public_stats_viewable"), True),
+               "recording_date": _recording_date(o.get("recording_date")),
+               "paid_product_placement": _bool(o.get("paid_product_placement"))}
         if isinstance(o.get(yt.UPLOAD_OPTION), dict):      # avancement d'un envoi anticipé, tenu par cm
             out[yt.UPLOAD_OPTION] = o[yt.UPLOAD_OPTION]
         return out
@@ -157,11 +192,17 @@ class Adapter(PlatformAdapter):
                 ("public", "Publique", "Public"), ("unlisted", "Non répertoriée", "Unlisted"),
                 ("private", "Privée", "Private")), "public"),
             "made_for_kids": opt.flag("Conçue pour les enfants", "Made for kids"),
-            "category_id": opt.choice("Catégorie", "Category", (
-                ("10", "Musique", "Music"), ("22", "Personnes et blogs", "People & Blogs"),
-                ("24", "Divertissement", "Entertainment"), ("27", "Éducation", "Education"),
-                ("26", "Vie pratique et style", "Howto & Style")), yt.DEFAULT_CATEGORY),
+            "category_id": opt.choice("Catégorie", "Category", CATEGORIES, yt.DEFAULT_CATEGORY),
             "default_language": opt.text("Langue de la vidéo", "Video language"),
+            "default_audio_language": opt.text("Langue de l'audio", "Audio language"),
+            "license": opt.choice("Licence", "License", (
+                ("youtube", "Licence YouTube standard", "Standard YouTube License"),
+                ("creativeCommon", "Creative Commons – Attribution", "Creative Commons – Attribution")),
+                yt.DEFAULT_LICENSE),
+            "embeddable": opt.flag("Autoriser l'intégration", "Allow embedding", True),
+            "public_stats_viewable": opt.flag("Statistiques publiques", "Public statistics", True),
+            "recording_date": opt.text("Date d'enregistrement (AAAA-MM-JJ)", "Recording date (YYYY-MM-DD)"),
+            "paid_product_placement": opt.flag("Placement de produit payant", "Paid product placement", False),
             "synthetic_media": opt.flag("Contenu modifié ou synthétique réaliste",
                                         "Altered or realistic synthetic content", False),
             "notify_subscribers": opt.flag("Prévenir les abonnés", "Notify followers", True),
@@ -254,9 +295,12 @@ class Adapter(PlatformAdapter):
         youtube_jobs.launch(yp.id)
 
     async def upload_ahead(self, db, now) -> None:
-        """Envoi à l'avance des vidéos longues (youtube_ahead), puis relecture de YouTube Studio et changements faits
-        dans cm après la sortie (youtube_sync)."""
+        """Réglages de Studio des vidéos envoyées à l'avance (youtube_sync.push_studio : avant youtube_ahead, qui
+        reporte une langue de la vidéo changée sur la langue de l'audio), envoi à l'avance des vidéos longues
+        (youtube_ahead), puis relecture de YouTube Studio, changements faits dans cm après la sortie et sous-titres
+        (youtube_sync)."""
         from src.services import youtube_ahead, youtube_sync
+        await youtube_sync.push_studio(db)
         await youtube_ahead.upload_ahead(db, now, self)
         await youtube_sync.sync(db, now)
 

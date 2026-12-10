@@ -29,7 +29,8 @@ BASE_OPTIONS = {
 }
 
 # Valeur d'essai valide pour les options texte dont le format est contraint.
-SAMPLES = {("youtube", "default_language"): "pt-BR", ("threads", "link"): "https://example.com/a",
+SAMPLES = {("youtube", "default_language"): "pt-BR", ("youtube", "default_audio_language"): "en",
+           ("youtube", "recording_date"): "2026-11-30", ("threads", "link"): "https://example.com/a",
            ("facebook", "link"): "https://example.com/a", ("instagram", "collaborators"): ["compte.ami"]}
 
 TOO_LONG = {
@@ -47,6 +48,7 @@ OUT_OF_ENUM = {
     ("tiktok", "mode"): "TikTok : mode de publication inconnu.",
     ("youtube", "privacy_status"): "YouTube : visibilité inconnue.",
     ("youtube", "category_id"): yt.ERROR_MESSAGES["invalidCategoryId"],
+    ("youtube", "license"): "YouTube : licence inconnue.",
     ("instagram", "trial"): "Instagram : Reel d'essai « auto » ou « manual ».",
     ("threads", "reply_control"): "Threads : choix inconnu pour « qui peut répondre ».",
     ("facebook", "format"): "Facebook : format inconnu (« reel » ou « video »).",
@@ -60,6 +62,8 @@ EXCEPTIONS = {
     ("youtube", "description"): "longueur en octets UTF-8",
     ("youtube", "tags"): "longueur cumulée des mots-clés",
     ("youtube", "default_language"): "expression régulière de code de langue",
+    ("youtube", "default_audio_language"): "expression régulière de code de langue",
+    ("youtube", "recording_date"): "date AAAA-MM-JJ",
     ("instagram", "collaborators"): "3 au plus",
     ("threads", "text"): "longueur comptée par threads_len (un emoji compte pour plusieurs)",
     ("threads", "alt_text"): "tronqué à 1000 caractères, jamais refusé",
@@ -75,7 +79,9 @@ EXPECTED_KEYS = {
     ("tiktok", "video"): {"mode", "title", "privacy_level", "allow_comment", "allow_duet", "allow_stitch",
                           "brand_organic", "brand_content", "fallback_draft", "is_aigc", "cover_timestamp_ms"},
     ("youtube", "video"): {"title", "description", "tags", "privacy_status", "made_for_kids", "category_id",
-                           "default_language", "synthetic_media", "notify_subscribers"},
+                           "default_language", "default_audio_language", "license", "embeddable",
+                           "public_stats_viewable", "recording_date", "paid_product_placement", "synthetic_media",
+                           "notify_subscribers"},
     ("instagram", "video"): {"caption", "share_to_feed", "thumb_offset_ms", "collaborators", "trial"},
     ("instagram", "image"): {"caption", "collaborators"},
     ("instagram", "carousel"): {"caption", "collaborators"},
@@ -286,8 +292,20 @@ def test_exception_youtube_tags_total_length():
 
 
 def test_exception_youtube_language_pattern():
-    assert _refused("youtube", {"made_for_kids": False, "default_language": "français"}) == \
-        "YouTube : langue invalide (code comme « fr », « en » ou « pt-BR »)."
+    for key in ("default_language", "default_audio_language"):
+        assert _refused("youtube", {"made_for_kids": False, key: "français"}) == \
+            "YouTube : langue invalide (code comme « fr », « en » ou « pt-BR »)."
+
+
+@pytest.mark.parametrize("value", ["30/11/2026", "2026-02-30", "20261130", "2026-11-30x"])
+def test_exception_youtube_recording_date_format(value):
+    assert _refused("youtube", {"made_for_kids": False, "recording_date": value}) == \
+        "YouTube : date d'enregistrement invalide (AAAA-MM-JJ)."
+
+
+def test_exception_youtube_recording_date_keeps_the_day():
+    assert _normalize("youtube", {"made_for_kids": False, "recording_date": "2026-11-30T08:00:00Z"})[
+        "recording_date"] == "2026-11-30"
 
 
 def test_exception_instagram_three_collaborators():
@@ -375,6 +393,33 @@ def test_threads_reply_control_composer_order():
 def test_youtube_made_for_kids_required():
     schema = platforms.get("youtube").options_schema("video")
     assert "default" not in schema["properties"]["made_for_kids"] and "made_for_kids" in schema["required"]
+
+
+def test_youtube_schema_has_only_what_the_api_can_write():
+    props = _props("youtube", "video")
+    assert not {"age_restricted", "age_restriction", "comments", "comment_order", "premiere", "location",
+                "recording_location", "localizations"} & set(props)
+    assert props["category_id"]["enum"] == ["1", "2", "10", "15", "17", "19", "20", "22", "23", "24", "25", "26",
+                                            "27", "28", "29"]
+    assert props["license"]["enum"] == list(yt.LICENSES)
+
+
+def test_youtube_empty_fields_from_the_client_fall_back():
+    empty = {"title": None, "description": None, "default_language": None, "default_audio_language": None,
+             "license": None, "embeddable": None, "public_stats_viewable": None, "recording_date": None,
+             "paid_product_placement": None, "synthetic_media": None, "notify_subscribers": None,
+             "privacy_status": None, "category_id": None, "made_for_kids": False}
+    out = _normalize("youtube", empty)
+    assert out["title"] == POST_TITLE and out["description"] == POST_CAPTION
+    assert {k: out[k] for k in ("default_language", "default_audio_language", "license", "embeddable",
+                                "public_stats_viewable", "recording_date", "paid_product_placement",
+                                "synthetic_media", "notify_subscribers", "privacy_status", "category_id")} == {
+        "default_language": None, "default_audio_language": None, "license": "youtube", "embeddable": True,
+        "public_stats_viewable": True, "recording_date": None, "paid_product_placement": False,
+        "synthetic_media": False, "notify_subscribers": True, "privacy_status": "public",
+        "category_id": yt.DEFAULT_CATEGORY}
+    assert _refused("youtube", {**empty, "made_for_kids": None}) == \
+        "YouTube : indiquez si la vidéo est conçue pour les enfants."
 
 
 def test_instagram_trial_and_collaborators_by_kind():

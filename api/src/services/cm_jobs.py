@@ -94,6 +94,7 @@ from src.services import signup_signals
 from src.services import db_backups
 from src.services import platforms
 from src.services import twitch_service
+from src.services import youtube_captions
 from src.services.platforms import base as _platform_base
 # Repli TikTok (option fallback_draft) : constantes de l'adaptateur TikTok, ré-exportées (mêmes objets).
 from src.services.platforms.tiktok import DRAFT_FALLBACK_NOTICE, DRAFT_FALLBACK_REASONS  # noqa: F401
@@ -407,7 +408,9 @@ async def cleanup(db: AsyncSession) -> None:
     # Fichiers orphelins.
     # Vidéos ET couvertures encore rattachées à une publication : une couverture envoyée la veille au soir
     # (routines) doit survivre jusqu'à l'heure de publication, sinon Instagram prend une image de la vidéo.
+    # Sous-titres YouTube : effacés avec la vidéo du post, sauf ceux pas encore envoyés à une vidéo publiée.
     live = {p for p in (await db.execute(select(CmPost.media_path).where(CmPost.media_path.is_not(None)))).scalars()}
+    live |= await youtube_captions.live_paths(db)
     live |= {p for p in (await db.execute(select(CmPost.cover_path).where(CmPost.cover_path.is_not(None)))).scalars()}
     for items in (await db.execute(select(CmPost.items).where(CmPost.items.is_not(None)))).scalars():
         live |= {str(it["path"]) for it in (items or []) if isinstance(it, dict) and it.get("path")}

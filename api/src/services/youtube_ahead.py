@@ -294,7 +294,8 @@ async def _sync(t: CmTarget, post: CmPost, yp: YouTubePost, db: AsyncSession, no
     snippet, status, cols = _changes(t, post, yp, now)
     if not cols:
         return
-    found = await _youtube(db, t, yp, lambda token, video_id: yt.update_video(token, video_id, snippet, status))
+    found = await _youtube(db, t, yp, lambda token, video_id: yt.update_video(token, video_id, snippet, status,
+                                                                              synthetic=yp.synthetic_media))
     if found is False:
         _gone(t)
     elif found:
@@ -441,7 +442,8 @@ async def _release_now(db: AsyncSession, t: CmTarget, post: Optional[CmPost], yp
     vidéo qui reste privée et n'a plus de `publishAt`."""
     if privacy != "private" or yp.privacy_status == "public":
         status = {"privacyStatus": privacy, "publishAt": None}
-        found = await _youtube(db, t, yp, lambda token, video_id: yt.update_video(token, video_id, {}, status))
+        found = await _youtube(db, t, yp, lambda token, video_id: yt.update_video(token, video_id, {}, status,
+                                                                                  synthetic=yp.synthetic_media))
         if not found:
             if found is False:
                 _gone(t)

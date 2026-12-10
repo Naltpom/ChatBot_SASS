@@ -140,6 +140,7 @@ from src.services import instagram_service as ig
 from src.services import linkedin_service as li
 from src.services import threads_service as th
 from src.services import tiktok_service as tt
+from src.services import youtube_captions
 from src.services import youtube_service as yt
 from src.services.rate_limit import RateLimiter, SingleUseTokens
 from src.services.video_probe import ProbeError, probe
@@ -402,6 +403,9 @@ async def config(db: AsyncSession = Depends(get_db), user: User = Depends(get_cm
                      # ne change plus), couverture reposée en miniature, PUT /posts/{id}/video avec `replace` avant
                      # la sortie, relecture de YouTube Studio dans `options` (services/youtube_sync.py).
                      "youtube_edit": True,
+                     # youtube_captions : PUT /targets/{id}/captions?language=&name= (corps .srt ou .vtt, 2 Mo) et
+                     # DELETE /targets/{id}/captions/{langue} ; état dans options.youtube_upload.captions.
+                     "youtube_captions": True,
                      "ig_trials_unlimited": app_states["ig_trials_unlimited"]["on"],
                      "clip_relay": app_states["app_clip"]["on"] and app_states["clip_relay"]["on"],
                      # platform_<réseau> : réseau ouvert pour cette personne (services/cm_platform_access.py) ; fermé,
@@ -3580,6 +3584,41 @@ async def update_target(target_id: int, body: TargetPatch, db: AsyncSession = De
     thumb_keys = {a.thumbnail_option for a in platforms.ALL if a.thumbnail_option}
     if body.options and thumb_keys & body.options.keys() and not post.cover_path:
         _preview_later(background, db, post.id)          # instant de la miniature choisi : l'image de l'aperçu suit
+    _, names = await _tenant_index(db, tenant)
+    return _target_out(t, names)
+
+
+@router.put("/targets/{target_id}/captions")
+async def put_target_captions(target_id: int, request: Request, language: str = Query(..., max_length=20),
+                              name: Optional[str] = Query(None, max_length=500), db: AsyncSession = Depends(get_db),
+                              user: User = Depends(get_cm_user)):
+    """Sous-titres d'une cible YouTube (corps brut .srt ou .vtt, 2 Mo au plus), un fichier par langue : un nouveau
+    fichier remplace celui de sa langue. Envoyés à la vidéo par le planificateur (services/youtube_captions.py),
+    état dans `options.youtube_upload.captions`. 400 : fichier trop lourd ou sans horodatage ; 409 : chaîne sans
+    youtube.force-ssl, ou publication fermée. → la cible."""
+    t, _, tenant = await _get_target(db, user, target_id)
+    cm_access.require(tenant, "edit")
+    cm_access.require_account(tenant, t.platform, t.account_id, "edit")
+    await cm_platform_access.require(db, user, t.platform)
+    acc = await cm.get_account(db, tenant, t.platform, t.account_id)
+    data = await youtube_captions.read_limited(request.stream())
+    await youtube_captions.put(db, t, acc, language, name, data)
+    await db.commit()
+    _, names = await _tenant_index(db, tenant)
+    return _target_out(t, names)
+
+
+@router.delete("/targets/{target_id}/captions/{language}")
+async def delete_target_captions(target_id: int, language: str, db: AsyncSession = Depends(get_db),
+                                 user: User = Depends(get_cm_user)):
+    """Sous-titres d'une langue retirés d'une cible YouTube : supprimés chez YouTube s'ils y sont (409 : chaîne sans
+    youtube.force-ssl ; 502 : refus de YouTube), sinon seulement le fichier gardé par cm. → la cible."""
+    t, _, tenant = await _get_target(db, user, target_id)
+    cm_access.require(tenant, "edit")
+    cm_access.require_account(tenant, t.platform, t.account_id, "edit")
+    acc = await cm.get_account(db, tenant, t.platform, t.account_id)
+    await youtube_captions.remove(db, t, acc, language)
+    await db.commit()
     _, names = await _tenant_index(db, tenant)
     return _target_out(t, names)
 

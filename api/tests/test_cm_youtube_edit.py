@@ -34,7 +34,7 @@ from src.services.rate_limit import RateLimiter
 pytestmark = [pytest.mark.real_db, pytest.mark.asyncio]
 
 STUDIO_STATUS = {"embeddable": False, "license": "creativeCommon", "publicStatsViewable": False}
-LIST_PARTS = "snippet,status,recordingDetails,contentDetails"
+LIST_PARTS = "snippet,status,recordingDetails,paidProductPlacementDetails,contentDetails"
 
 
 def _mp4(duration_sec: int) -> bytes:

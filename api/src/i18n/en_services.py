@@ -46,6 +46,8 @@ EN = {
     "YouTube : indiquez si la vidéo est conçue pour les enfants.": "YouTube: say whether the video is made for kids.",
     "YouTube : langue invalide (code comme « fr », « en » ou « pt-BR »).":
         "YouTube: invalid language (use a code like “fr”, “en” or “pt-BR”).",
+    "YouTube : licence inconnue.": "YouTube: unknown license.",
+    "YouTube : date d'enregistrement invalide (AAAA-MM-JJ).": "YouTube: invalid recording date (YYYY-MM-DD).",
     "Instagram : légende trop longue ({} caractères maximum).": "Instagram: caption too long ({} characters max).",
     "Instagram : 30 hashtags au plus.": "Instagram: 30 hashtags max.",
     "Instagram : 3 collaborateurs au plus, nom d'utilisateur Instagram sans espace.":
@@ -131,6 +133,17 @@ EN = {
         "again: retrying now would post it twice.",
     "YouTube : la vidéo est déjà sortie sur la chaîne. Un nouvel essai la publierait une deuxième fois.":
         "YouTube: the video is already out on the channel. Retrying would post it a second time.",
+    # ---- youtube_captions.py : sous-titres d'une cible YouTube
+    "Sous-titres trop lourds (2 Mo au plus).": "Subtitles too large (2 MB max).",
+    "Sous-titres refusés : fichier .srt ou .vtt sans horodatage.":
+        "Subtitles rejected: .srt or .vtt file without timestamps.",
+    "Les sous-titres ne s'ajoutent qu'à une publication YouTube.": "Subtitles can only be added to a YouTube post.",
+    "Cette publication n'accepte plus de sous-titres.": "This post no longer accepts subtitles.",
+    "YouTube : reconnectez la chaîne pour ajouter ou retirer des sous-titres.":
+        "YouTube: reconnect the channel to add or remove subtitles.",
+    "Sous-titres introuvables.": "Subtitles not found.",
+    "Fichier de sous-titres introuvable : ajoutez-le de nouveau.": "Subtitle file not found: add it again.",
+    "Identifiant de la piste de sous-titres absent": "Missing subtitle track ID",
     "L'envoi à Instagram a été interrompu. Réessayez.": "Upload to Instagram was interrupted. Try again.",
     "L'envoi a été interrompu plusieurs fois. Réessayez.": "The upload was interrupted several times. Try again.",
     "La routine n'a pas confirmé la publication.": "The routine didn't confirm the post.",

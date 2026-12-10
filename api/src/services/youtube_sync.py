@@ -13,9 +13,13 @@
     réglages modifiés dans Studio sont gardés) ; visibilité (dépublier, republier) ; couverture remplacée →
     miniature reposée (`youtube_ahead.thumbnail`). Vidéos sorties depuis moins de `WINDOW`, ou cible modifiée
     depuis le dernier envoi à YouTube.
+  - sous-titres (`youtube_captions.sync`).
+- `push_studio(db)` (avant `youtube_ahead.upload_ahead`) : réglages de `STUDIO` (langue de l'audio, licence,
+  intégration, statistiques publiques, date d'enregistrement, placement de produit payant) changés dans cm reportés
+  sur une vidéo envoyée à l'avance et pas sortie ; après la sortie, `_push` les envoie avec le reste.
 - `withdraw_for_replace(db, t)` (vidéo du post remplacée, PUT /posts/{id}/video avec `replace`) : la vidéo envoyée
   à l'avance et pas sortie est supprimée chez YouTube ; `youtube_ahead.upload_ahead` envoie la nouvelle avec la
-  même date, les mêmes options et la couverture. Une vidéo sortie n'est jamais supprimée.
+  même date, les mêmes options, la couverture et les sous-titres. Une vidéo sortie n'est jamais supprimée.
 """
 import logging
 from collections import defaultdict
@@ -26,11 +30,12 @@ from sqlalchemy import and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.models import youtube as yt_models
-from src.models.cm import T_PUBLISHED, T_SCHEDULED, CmPost, CmTarget
+from src.models.cm import POST_CANCELLED, T_PUBLISHED, T_SCHEDULED, CmPost, CmTarget
 from src.models.youtube import YouTubeAccount, YouTubePost
 from src.services import cm_diffusion
 from src.services import cm_jobs
 from src.services import youtube_ahead
+from src.services import youtube_captions
 from src.services import youtube_service as yt
 
 logger = logging.getLogger(__name__)
@@ -47,22 +52,64 @@ REPLACE_UPLOADING = "YouTube : la vidéo est en cours d'envoi. Recommencez le re
 RELEASED = "released"
 AGE_RESTRICTED = "ytAgeRestricted"
 
-# Option de la cible (= colonne du YouTubePost) : partie et champ de la ressource vidéo de YouTube.
+# Réglages de Studio que `youtube_ahead` ne reporte pas : option de la cible (= colonne du YouTubePost), partie et
+# champ de la ressource vidéo de YouTube. Le contenu synthétique n'est pas relu : YouTube ne le renvoie pas.
+STUDIO = {"default_audio_language": ("snippet", "defaultAudioLanguage"), "license": ("status", "license"),
+          "embeddable": ("status", "embeddable"), "public_stats_viewable": ("status", "publicStatsViewable"),
+          "recording_date": ("recordingDetails", "recordingDate"),
+          "paid_product_placement": ("paidProductPlacementDetails", "hasPaidProductPlacement")}
 _READ = {"title": ("snippet", "title"), "description": ("snippet", "description"), "tags": ("snippet", "tags"),
          "category_id": ("snippet", "categoryId"), "default_language": ("snippet", "defaultLanguage"),
-         "made_for_kids": ("status", "selfDeclaredMadeForKids"), "privacy_status": ("status", "privacyStatus")}
+         "made_for_kids": ("status", "selfDeclaredMadeForKids"), "privacy_status": ("status", "privacyStatus"),
+         **STUDIO}
 # YouTube omet ces champs quand ils sont vides ; les autres absents ne sont pas lisibles et restent tels quels.
-_EMPTY_WHEN_ABSENT = ("description", "tags", "default_language")
+_EMPTY_WHEN_ABSENT = ("description", "tags", "default_language", "default_audio_language", "recording_date")
+_TRUE_BY_DEFAULT = ("embeddable", "public_stats_viewable")
 _SENT = or_(YouTubePost.upload_status.is_(None), YouTubePost.upload_status != "deleted")
 
 
 def _norm(key: str, value: Any) -> Any:
     """Forme comparable d'un champ, qu'il vienne des options, des colonnes ou de YouTube."""
-    if key == "made_for_kids":
+    if key in ("made_for_kids", "paid_product_placement"):
         return bool(value)
+    if key in _TRUE_BY_DEFAULT:
+        return True if value is None else bool(value)
+    if key == "license":
+        return value or yt.DEFAULT_LICENSE
+    if key == "recording_date":
+        return str(value)[:10] if value else None
     if key == "tags":
         return list(value) if value else None
     return value or None
+
+
+def _value(source: Any, key: str) -> Any:
+    """Champ d'une colonne du YouTubePost ou de `yt.upload_fields`, tel que YouTube le reçoit : la langue de l'audio
+    vide vaut celle de la vidéo."""
+    get = source.get if isinstance(source, dict) else (lambda k: getattr(source, k))
+    value = get(key)
+    if key == "default_audio_language":
+        value = value or get("default_language")
+    return _norm(key, value)
+
+
+def studio_changes(t: CmTarget, post: CmPost, yp: YouTubePost) -> tuple[dict[str, dict], dict]:
+    """(parties de la ressource, colonnes du YouTubePost) : réglages de `STUDIO` changés dans cm depuis le dernier
+    envoi. La langue de la vidéo part avec la langue de l'audio quand celle-ci est choisie : `youtube_ahead` donnerait
+    à l'audio la langue de la vidéo."""
+    wanted = yt.upload_fields(t.options or {}, post.title)
+    parts: dict[str, dict] = defaultdict(dict)
+    cols: dict[str, Any] = {}
+    audio = "default_audio_language"
+    if (_value(wanted, audio) != _value(yp, audio) or wanted[audio] != yp.default_audio_language
+            or (wanted[audio] and wanted["default_language"] != yp.default_language)):
+        cols["default_language"], cols[audio] = wanted["default_language"], wanted[audio]
+        parts["snippet"].update(defaultLanguage=wanted["default_language"], defaultAudioLanguage=_value(wanted, audio))
+    for key, (part, name) in STUDIO.items():
+        if key != audio and _value(wanted, key) != _value(yp, key):
+            cols[key] = wanted[key]
+            parts[part][name] = yt.recording_datetime(wanted[key]) if key == "recording_date" else wanted[key]
+    return dict(parts), cols
 
 
 def _option(key: str, value: Any) -> Any:
@@ -86,8 +133,8 @@ def _merge(t: CmTarget, post: CmPost, yp: YouTubePost, item: dict, released: boo
         if (key == "privacy_status" and not released) or (name not in values and key not in _EMPTY_WHEN_ABSENT):
             continue
         studio = seen[key] = _norm(key, values.get(name))
-        sent = _norm(key, getattr(yp, key))
-        if studio == previous.get(key, sent) or _norm(key, wanted[key]) != sent:
+        sent = _value(yp, key)
+        if studio == previous.get(key, sent) or _value(wanted, key) != sent:
             continue
         options[key] = _option(key, studio)
         setattr(yp, key, studio)
@@ -169,9 +216,13 @@ async def _push_one(db: AsyncSession, t: CmTarget, post: CmPost, yp: YouTubePost
     if privacy != yp.privacy_status:
         cols["privacy_status"] = status["privacyStatus"] = privacy
         status["publishAt"] = None
+    parts, studio_cols = studio_changes(t, post, yp)
+    snippet.update(parts.pop("snippet", {}))
+    status.update(parts.pop("status", {}))
+    cols.update(studio_cols)
     if cols:
         found = await youtube_ahead._youtube(db, t, yp, lambda token, video_id: yt.update_video(
-            token, video_id, snippet, status))
+            token, video_id, snippet, status, synthetic=yp.synthetic_media, **parts))
         if found is False:
             _deleted(t, yp, True)
             return
@@ -201,9 +252,38 @@ async def _push(db: AsyncSession, now: datetime) -> None:
             await db.rollback()
 
 
+async def push_studio(db: AsyncSession) -> None:
+    """Vidéos envoyées à l'avance et pas sorties : réglages de `STUDIO` changés dans cm reportés chez YouTube (le
+    reste est reporté par `youtube_ahead`). Une vidéo introuvable est laissée à `youtube_ahead` et à la
+    relecture."""
+    ids = (await db.execute(
+        select(CmTarget.id).join(YouTubePost, YouTubePost.id == CmTarget.youtube_post_id)
+        .join(CmPost, CmPost.id == CmTarget.post_id)
+        .where(CmTarget.platform == "youtube", CmTarget.status == T_SCHEDULED, CmPost.status != POST_CANCELLED,
+               YouTubePost.publish_at.is_not(None), YouTubePost.video_id.is_not(None),
+               YouTubePost.status != yt_models.POST_FAILED, _SENT)
+        .order_by(CmTarget.updated_at.desc()).limit(PUSH_LIMIT)
+    )).scalars().all()
+    for target_id in ids:
+        try:
+            t = await db.get(CmTarget, target_id)
+            yp = await db.get(YouTubePost, t.youtube_post_id)
+            parts, cols = studio_changes(t, await db.get(CmPost, t.post_id), yp)
+            snippet, status = parts.pop("snippet", {}), parts.pop("status", {})
+            if cols and await youtube_ahead._youtube(db, t, yp, lambda token, video_id: yt.update_video(
+                    token, video_id, snippet, status, synthetic=yp.synthetic_media, **parts)):
+                for col, value in cols.items():
+                    setattr(yp, col, value)
+            await db.commit()
+        except Exception:
+            logger.exception("YouTube : réglages de Studio de la cible %s pas reportés", target_id)
+            await db.rollback()
+
+
 async def sync(db: AsyncSession, now: datetime) -> None:
     await _reread(db, now)
     await _push(db, now)
+    await youtube_captions.sync(db, now)
 
 
 async def withdraw_for_replace(db: AsyncSession, t: CmTarget) -> Optional[str]:
