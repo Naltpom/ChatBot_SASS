@@ -120,5 +120,8 @@ class YouTubePost(Base):
     final_privacy = Column(String, nullable=True)      # privacyStatus relu chez YouTube
     fail_reason = Column(String, nullable=True)        # code YouTube ou interne
     error_message = Column(Text, nullable=True)        # message FR affiché
+    # Miniature personnalisée d'une vidéo longue cm (couverture du post) : set | refused ; posée ou refusée le.
+    thumbnail_status = Column(String(20), nullable=True)
+    thumbnail_set_at = Column(DateTime, nullable=True)
     created_at = Column(DateTime, default=utcnow, nullable=False)
     updated_at = Column(DateTime, default=utcnow, onupdate=utcnow, nullable=False)

@@ -235,11 +235,13 @@ class Adapter(PlatformAdapter):
         await youtube_ahead.upload_ahead(db, now, self)
 
     async def follow(self, db, t, post, now) -> None:
-        """Suivi de la publication du module YouTube (follow_target commite après). Vidéo envoyée avant l'heure :
-        youtube_ahead.follow_release."""
+        """Suivi de la publication du module YouTube (follow_target commite après) : miniature d'une vidéo longue
+        dès son id connu (youtube_ahead.thumbnail) ; vidéo envoyée avant l'heure : youtube_ahead.follow_release."""
         from src.services import cm_jobs, youtube_ahead
         if t.youtube_post_id:
             yp = await db.get(YouTubePost, t.youtube_post_id)
+            if yp is not None:
+                await youtube_ahead.thumbnail(db, t, post, yp)
             if yp is None:
                 cm_jobs.fail_target(t, "lost", "Publication YouTube introuvable.")
             elif yp.publish_at is not None:

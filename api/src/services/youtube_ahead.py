@@ -17,14 +17,20 @@ lisible dans `options.youtube_upload` {state: uploading | sent | processed, vide
   la cible, retenté au passage suivant ; une erreur de YouTube n'est retentée qu'après `RETRY_EVERY` (quota).
 - `withdraw_for_retry(db, t)` (POST /targets/{id}/retry) : la vidéo envoyée à l'avance est supprimée avant le
   nouvel essai, qui sinon la publierait une deuxième fois ; impossible → nouvel essai refusé.
+- `thumbnail(db, t, post, yp)` : couverture du post posée en miniature d'une vidéo longue dès que YouTube a son id
+  (envoyée à l'avance comme à l'heure), reposée si la couverture est plus récente que `thumbnail_set_at`. Refus de
+  YouTube (chaîne non vérifiée) : notice, la vidéo continue ; erreur passagère : retentée après `RETRY_EVERY`.
 - `follow_release(db, t, post, yp, now)` (suivi de la cible à son heure) : publiée quand YouTube a rendu la vidéo
   publique, avec `published_at` = heure prévue ; sortie avancée (« Publier maintenant ») ou visibilité non publique :
   cm lui donne sa visibilité tout de suite.
 
 Importé dans les fonctions de l'adaptateur YouTube : ce module importe cm_jobs, qui importe le registre des plateformes.
 """
+import asyncio
 import logging
-from datetime import datetime, timedelta
+import os
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
 from typing import Any, Optional
 
 from sqlalchemy import or_, select
@@ -44,9 +50,11 @@ from src.models.cm import (
     CmPost,
     CmTarget,
 )
+from src.models.cm_media import CmMediaObject
 from src.models.youtube import YouTubeAccount, YouTubePost
 from src.services import cm_diffusion
 from src.services import cm_jobs
+from src.services import cm_media_store as store
 from src.services import cm_platform_access
 from src.services import cm_provisional
 from src.services import cm_service as cm
@@ -68,6 +76,9 @@ RETRY_REFUSED = ("YouTube : la vidéo déjà envoyée n'a pas pu être retirée 
                  "relancez : un nouvel essai maintenant la publierait deux fois.")
 RETRY_RELEASED = "YouTube : la vidéo est déjà sortie sur la chaîne. Un nouvel essai la publierait une deuxième fois."
 RETRY_EVERY = timedelta(minutes=30)
+THUMB_REFUSED = ("YouTube a refusé la miniature personnalisée (chaîne à vérifier sur youtube.com/verify) : la vidéo "
+                 "garde celle choisie par YouTube.")
+_THUMB_REFUSALS = (400, 403, 413)
 _OUT = ("public", "unlisted")
 # Projet Google non audité : YouTube garde privée toute vidéo envoyée par l'API, publishAt compris.
 RELEASE_GRACE = timedelta(minutes=30)
@@ -134,8 +145,8 @@ def _clear_note(t: CmTarget) -> None:
         t.options = {**t.options, UPLOAD_KEY: {k: v for k, v in upload.items() if k not in ("notice", "retry_at")}}
 
 
-def _waiting(t: CmTarget) -> bool:
-    retry_at = ((t.options or {}).get(UPLOAD_KEY) or {}).get("retry_at")
+def _waiting(t: CmTarget, key: str = "retry_at") -> bool:
+    retry_at = ((t.options or {}).get(UPLOAD_KEY) or {}).get(key)
     return bool(retry_at) and datetime.fromisoformat(retry_at.rstrip("Z")) > utcnow()
 
 
@@ -167,6 +178,51 @@ async def _privacy(token: str, video_id: str) -> Any:
     """Visibilité relue chez YouTube ; False si la vidéo n'existe plus."""
     item = await yt.video_status(token, video_id)
     return False if item is None else (item.get("status") or {}).get("privacyStatus") or "private"
+
+
+async def _cover_time(db: AsyncSession, path: str) -> Optional[datetime]:
+    """Heure du fichier de couverture (objet du magasin de médias : son rangement), comparée à `thumbnail_set_at`."""
+    key = store.key_of(path)
+    if key is None:
+        stamp = os.path.getmtime(path)
+        return datetime.fromtimestamp(stamp, timezone.utc).replace(tzinfo=None)
+    return (await db.execute(select(CmMediaObject.created_at).where(CmMediaObject.key == key))).scalar_one_or_none()
+
+
+async def thumbnail(db: AsyncSession, t: CmTarget, post: Optional[CmPost], yp: YouTubePost) -> None:
+    """Couverture posée en miniature d'une vidéo longue dont YouTube a l'id (pas de commit). Une miniature déjà posée
+    ou refusée n'est reposée que si la couverture est plus récente."""
+    if (post is None or not yp.video_id or yp.status == yt_models.POST_FAILED or not cm.has_file(post.cover_path)
+            or (post.duration_sec or 0) <= yt.MAX_DURATION_SEC or _waiting(t, "thumbnail_retry_at")):
+        return
+    changed = await _cover_time(db, post.cover_path)
+    if yp.thumbnail_set_at is not None and (changed is None or changed <= yp.thumbnail_set_at):
+        return
+    acc = await db.get(YouTubeAccount, yp.youtube_account_id)
+    if acc is None:
+        return
+    try:
+        async with cm.local_file(post.cover_path) as local:
+            data = await asyncio.to_thread(Path(local).read_bytes)
+        await yt.set_thumbnail(await yt.valid_access_token(db, acc), yp.video_id, data)
+    except yt.ReconnectRequired:
+        return
+    except yt.YouTubeError as e:
+        if e.http_status not in _THUMB_REFUSALS:
+            logger.warning("YouTube : miniature du post %s pas posée (%s, HTTP %s)", yp.id, e.code, e.http_status)
+            upload = {**((t.options or {}).get(UPLOAD_KEY) or {}),
+                      "thumbnail_retry_at": cm_diffusion.iso(utcnow() + RETRY_EVERY)}
+            t.options = {**(t.options or {}), UPLOAD_KEY: upload}
+            return
+        yp.thumbnail_status, t.notice = "refused", THUMB_REFUSED
+    except (OSError, ValueError):
+        logger.warning("YouTube : couverture du post %s illisible pour la miniature", yp.id)
+        yp.thumbnail_status, t.notice = "refused", THUMB_REFUSED
+    else:
+        yp.thumbnail_status = "set"
+        if t.notice == THUMB_REFUSED:
+            t.notice = None
+    yp.thumbnail_set_at = utcnow()
 
 
 def _changes(t: CmTarget, post: CmPost, yp: YouTubePost, now: datetime) -> tuple[dict, dict, dict]:
@@ -269,6 +325,7 @@ async def _reconcile(db: AsyncSession, now: datetime) -> None:
                 await _withdraw(t, yp, post, db, now)
             elif t.status == T_SCHEDULED:
                 await _sync(t, post, yp, db, now)
+                await thumbnail(db, t, post, yp)
             await db.commit()
         except Exception:
             logger.exception("YouTube : report sur la vidéo de la cible %s en échec", target_id)

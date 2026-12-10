@@ -102,6 +102,10 @@ EN = {
         "Video deleted from YouTube: the post was cancelled in cm before its release.",
     "YouTube : reconnectez la chaîne pour que cm reporte vos changements sur la vidéo déjà envoyée.":
         "YouTube: reconnect the channel so cm can apply your changes to the video already uploaded.",
+    "YouTube a refusé la miniature personnalisée (chaîne à vérifier sur youtube.com/verify) : la vidéo garde celle "
+    "choisie par YouTube.":
+        "YouTube refused the custom thumbnail (verify the channel at youtube.com/verify): the video keeps the one "
+        "YouTube picked.",
     "Publication annulée trop tard : la vidéo est déjà sortie sur YouTube.":
         "Cancelled too late: the video is already out on YouTube.",
     "YouTube : la vidéo déjà envoyée n'a pas pu être retirée de la chaîne. Reconnectez la chaîne puis relancez : un "

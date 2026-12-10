@@ -29,10 +29,12 @@ Contrats Google :
 import asyncio
 import logging
 from datetime import datetime, timedelta
+from io import BytesIO
 from typing import Any, Optional
 from urllib.parse import urlencode
 
 import httpx
+from PIL import Image
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -475,6 +477,39 @@ async def update_video(access_token: str, video_id: str, snippet: dict, status: 
             resource[part] = {k: v for k, v in {**current, **changes}.items() if v is not None}
     await _api("PUT", "/youtube/v3/videos", access_token, params={"part": ",".join(parts)}, json=resource)
     return True
+
+
+THUMBNAIL_MAX_BYTES = 2 * 1024 * 1024
+THUMBNAIL_SIZE = (1280, 720)
+_JPEG_QUALITIES = (90, 80, 70, 60, 50, 40)
+
+
+def thumbnail_image(data: bytes) -> tuple[bytes, str]:
+    """Image de thumbnails.set : telle quelle jusqu'à 2 Mo (limite YouTube), sinon réencodée en JPEG ramené à
+    1280×720 au plus, qualité baissée jusqu'à passer."""
+    if len(data) <= THUMBNAIL_MAX_BYTES:
+        return data, "image/png" if data[:8] == b"\x89PNG\r\n\x1a\n" else "image/jpeg"
+    img = Image.open(BytesIO(data)).convert("RGB")
+    img.thumbnail(THUMBNAIL_SIZE)
+    out = b""
+    for quality in _JPEG_QUALITIES:
+        buf = BytesIO()
+        img.save(buf, "JPEG", quality=quality, optimize=True)
+        out = buf.getvalue()
+        if len(out) <= THUMBNAIL_MAX_BYTES:
+            break
+    return out, "image/jpeg"
+
+
+async def set_thumbnail(access_token: str, video_id: str, data: bytes) -> None:
+    """thumbnails.set (youtube.upload suffit). Refus d'une chaîne non vérifiée : YouTubeError HTTP 403."""
+    body, mime = await asyncio.to_thread(thumbnail_image, data)
+    async with _client(timeout=120) as c:
+        resp = await c.post(f"{settings.YOUTUBE_API_BASE}/upload/youtube/v3/thumbnails/set",
+                            params={"videoId": video_id, "uploadType": "media"}, content=body,
+                            headers={"Authorization": f"Bearer {access_token}", "Content-Type": mime})
+    if resp.status_code >= 400:
+        raise _api_error(resp)
 
 
 async def delete_video(access_token: str, video_id: str) -> bool:
