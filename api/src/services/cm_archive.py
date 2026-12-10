@@ -7,6 +7,9 @@ Arborescence :
                                                   « Titre.txt » (légende), couverture.jpg, infos.json
   contes/<KHM-NNN — Titre>/                       « Titre — partie N.mp4 » (…txt, couverture — partie N.jpg), infos.json « parties »
 
+`archive.video_stale` : vidéo du post remplacée après son rangement, renvoyée au passage suivant (contenu du
+fichier de cm remplacé ; fichier de quelqu'un d'autre gardé, nouvelle vidéo rangée sous « Titre — nouvelle
+version.<ext> »).
 `archive.video_id` est le fichier principal, quelle que soit sa nature ; `archive.items` les diapos dans l'ordre,
 [{id, ours, bytes}] (`ours` : créé par cm, donc compté dans le stockage et supprimable par la conservation). Une
 publication texte, sondage, texte long ou fil n'a que sa légende et infos.json.
@@ -513,6 +516,7 @@ async def _destination(db: AsyncSession, post: CmPost) -> Optional[_Dest]:
 
 
 STAGING = "envoi en cours (cm)"
+REPLACEMENT_SUFFIX = " — nouvelle version"
 
 
 MEDIA_EXT = {"video/quicktime": "mov", "audio/mpeg": "mp3", "audio/x-m4a": "m4a",
@@ -601,6 +605,17 @@ async def sync_post(db: AsyncSession, post: CmPost, now=None) -> None:
         ext = media_ext(post.mime_type)
         purged = bool(a.get("purged_at"))   # fichiers déjà supprimés (conservation) : seul infos.json est tenu à jour
         main = _has_main(post)
+        if main and a.get("video_stale") and post.media_path and not purged:
+            # Vidéo du post remplacée : un fichier de cm reçoit le nouveau contenu ; celui de quelqu'un d'autre reste
+            # tel quel, la nouvelle vidéo est rangée à côté sous un autre nom.
+            async with store.local_file(post.media_path) as local:
+                mime = post.mime_type or "video/mp4"
+                if a.get("video_id") and a.get("video_ours"):
+                    await gd.put_file(dest.files, folder, f"{stem}.{ext}", local, mime, a["video_id"])
+                else:
+                    a["video_id"] = await new_file(f"{stem}{REPLACEMENT_SUFFIX}.{ext}", path=local, mime=mime)
+                    a["video_ours"] = True
+            a.pop("video_stale")
         if main and not a.get("video_id") and not purged:
             # Déjà rangé là (par le PC, ou un essai précédent) : pas de doublon.
             a["video_id"] = await gd.find_child(dest.folders, folder, f"{stem}.{ext}", False)
@@ -673,7 +688,7 @@ async def sync_post(db: AsyncSession, post: CmPost, now=None) -> None:
         a["bytes"] = ((post.video_size or 0) if a.get("video_ours") else 0) + (a.get("cover_bytes") or 0) \
             + (a.get("caption_bytes") or 0 if a.get("caption_ours") else 0) \
             + sum(it.get("bytes") or 0 for it in _archived_items(a) if it.get("ours"))
-        missing_main = main and not a.get("video_id")
+        missing_main = main and (not a.get("video_id") or a.get("video_stale"))
         missing = [i for i, it in enumerate(_archived_items(a)) if not it.get("id")]
         if purged or not (missing_main or missing):
             post.archive_state = "ok"

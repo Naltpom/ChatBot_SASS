@@ -402,12 +402,15 @@ async def put_bytes(token: str, parent_id: str, name: str, data: bytes, mime: st
     return _json(resp)["id"]
 
 
-async def put_file(token: str, parent_id: str, name: str, path: str, mime: str) -> str:
-    """Envoi d'une vidéo (envoi « resumable » en une passe, lu sur le disque par morceaux)."""
+async def put_file(token: str, parent_id: str, name: str, path: str, mime: str,
+                   file_id: Optional[str] = None) -> str:
+    """Envoi d'une vidéo (envoi « resumable » en une passe, lu sur le disque par morceaux) ; `file_id` : contenu de
+    ce fichier remplacé (même id, même dossier), renommé `name`."""
     size = os.path.getsize(path)
-    init = await _call(token, "POST", f"{settings.GDRIVE_API_BASE}/upload/drive/v3/files",
+    url = f"{settings.GDRIVE_API_BASE}/upload/drive/v3/files"
+    init = await _call(token, "PATCH" if file_id else "POST", f"{url}/{file_id}" if file_id else url,
                        params={"uploadType": "resumable", "fields": "id"},
-                       json_body={"name": name, "parents": [parent_id]},
+                       json_body={"name": name} if file_id else {"name": name, "parents": [parent_id]},
                        headers={"X-Upload-Content-Type": mime, "X-Upload-Content-Length": str(size)})
     location = init.headers.get("location")
     if not location:

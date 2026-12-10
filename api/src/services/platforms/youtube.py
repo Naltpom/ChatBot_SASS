@@ -24,7 +24,7 @@ from typing import Any, Optional
 from src.core.config import settings
 from src.core.time import utcnow
 from src.models import youtube as yt_models
-from src.models.cm import T_PUBLISHING
+from src.models.cm import T_PUBLISHED, T_PUBLISHING
 from src.models.youtube import YouTubeAccount, YouTubePost
 from src.services import crypto
 from src.services import youtube_jobs
@@ -37,6 +37,10 @@ LANG = re.compile(r"^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})?$")
 # Saisie manuelle d'un lien publié (ancien routers/cm_manual.LINKS["youtube"] et YT_ID).
 MANUAL_LINK_RE = re.compile(r"^https://(?:(?:www\.|m\.)?youtube\.com/(?:shorts/|watch\?v=|live/)|youtu\.be/)[\w-]{6,}\S*$")
 YT_ID = re.compile(r"(?:shorts/|watch\?v=|live/|youtu\.be/)([\w-]{6,})")
+DATE_FROZEN = "La vidéo est déjà sortie : sa date ne peut plus changer."
+NOTIFY_FROZEN = "YouTube : “Prévenir les abonnés” ne se change plus après l'envoi."
+RECONNECT_TO_EDIT = "YouTube : reconnectez la chaîne pour modifier une vidéo publiée."
+NOT_SENT_BY_CM = "Cette publication est déjà partie : elle ne peut plus être modifiée."
 
 
 def _yt_item(c: dict) -> dict:
@@ -77,6 +81,7 @@ class Adapter(PlatformAdapter):
                                "depuis l'Espace client.")
     oauth_incomplete_message = "Réponse Google incomplète : réessayez."
     manual_link_example = "https://youtube.com/shorts/…"
+    editable_online = True
 
     # ---- Affichage ---------------------------------------------------------------------------------------
     def account_name(self, acc) -> Optional[str]:
@@ -176,6 +181,24 @@ class Adapter(PlatformAdapter):
             return "YouTube : vidéo trop volumineuse."
         return None
 
+    def online_edit_refused(self, acc, t, changes: dict) -> Optional[str]:
+        """« Prévenir les abonnés » est un paramètre de videos.insert seulement ; `publishAt` ne se pose que sur une
+        vidéo jamais publiée ; videos.update exige youtube.force-ssl. Une vidéo publiée sans cm (lien saisi à la
+        main) n'est pas modifiable."""
+        notify = changes.get("notify_subscribers")
+        sent = t.youtube_post_id is not None or t.status == T_PUBLISHED
+        if sent and notify is not None and notify != _bool((t.options or {}).get("notify_subscribers"), True):
+            raise bad(NOTIFY_FROZEN)
+        if t.status != T_PUBLISHED:
+            return None
+        if "scheduled_at" in changes:
+            return DATE_FROZEN
+        if t.youtube_post_id is None:
+            return NOT_SENT_BY_CM
+        if not yt.has_scope(acc, yt.SCOPE_FORCE_SSL):
+            return RECONNECT_TO_EDIT
+        return None
+
     def rights_refused(self, acc, rights: Optional[str]) -> bool:
         """Chaîne « domaine public seulement » visée par une œuvre protégée ou de droits inconnus."""
         return bool(getattr(acc, "public_domain_only", False) and rights != "public_domain")
@@ -231,8 +254,11 @@ class Adapter(PlatformAdapter):
         youtube_jobs.launch(yp.id)
 
     async def upload_ahead(self, db, now) -> None:
-        from src.services import youtube_ahead
+        """Envoi à l'avance des vidéos longues (youtube_ahead), puis relecture de YouTube Studio et changements faits
+        dans cm après la sortie (youtube_sync)."""
+        from src.services import youtube_ahead, youtube_sync
         await youtube_ahead.upload_ahead(db, now, self)
+        await youtube_sync.sync(db, now)
 
     async def follow(self, db, t, post, now) -> None:
         """Suivi de la publication du module YouTube (follow_target commite après) : miniature d'une vidéo longue

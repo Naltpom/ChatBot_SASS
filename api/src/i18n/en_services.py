@@ -106,6 +106,23 @@ EN = {
     "choisie par YouTube.":
         "YouTube refused the custom thumbnail (verify the channel at youtube.com/verify): the video keeps the one "
         "YouTube picked.",
+    "La vidéo est déjà sortie : sa date ne peut plus changer.":
+        "The video is already out: its date can no longer change.",
+    "YouTube : “Prévenir les abonnés” ne se change plus après l'envoi.":
+        "YouTube: “Notify subscribers” can no longer change once the video is uploaded.",
+    "YouTube : reconnectez la chaîne pour modifier une vidéo publiée.":
+        "YouTube: reconnect the channel to edit a published video.",
+    "Vidéo supprimée dans YouTube Studio.": "Video deleted in YouTube Studio.",
+    "Vidéo remplacée dans cm avant sa sortie : la nouvelle est envoyée à sa place.":
+        "Video replaced in cm before its release: the new one is uploaded instead.",
+    "YouTube : la vidéo déjà envoyée n'a pas pu être retirée de la chaîne. Reconnectez la chaîne puis recommencez le "
+    "remplacement.":
+        "YouTube: the video already uploaded couldn't be removed from the channel. Reconnect the channel, then "
+        "replace the video again.",
+    "YouTube : la vidéo est en cours d'envoi. Recommencez le remplacement dans quelques minutes.":
+        "YouTube: the video is being uploaded. Replace it again in a few minutes.",
+    "La vidéo est déjà sortie : elle ne peut plus être remplacée.":
+        "The video is already out: it can no longer be replaced.",
     "Publication annulée trop tard : la vidéo est déjà sortie sur YouTube.":
         "Cancelled too late: the video is already out on YouTube.",
     "YouTube : la vidéo déjà envoyée n'a pas pu être retirée de la chaîne. Reconnectez la chaîne puis relancez : un "

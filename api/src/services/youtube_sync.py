@@ -1,0 +1,224 @@
+"""Vidéo YouTube envoyée par cm, tenue à jour avec YouTube Studio et avec cm après sa sortie.
+
+- `sync(db, now)` (planificateur de cm, par l'adaptateur YouTube, après `youtube_ahead.upload_ahead`) :
+  - relecture de Studio (`_reread`) toutes les `REREAD_EVERY` à partir de l'envoi, par lots de
+    `yt.VIDEOS_LIST_MAX` (`videos.list`, 1 unité par lot), des vidéos envoyées à l'avance pas encore sorties ou
+    sorties depuis moins de `WINDOW`. Un champ changé dans Studio depuis la relecture précédente
+    (`YouTubePost.remote`) est repris dans les options de la cible, sauf s'il a aussi changé dans cm : cm l'emporte
+    et l'envoie. La visibilité n'est relue qu'après la sortie
+    (avant, YouTube la garde privée jusqu'à `publishAt`) ; miniature et playlists ne sont pas relues.
+    `options.youtube_upload` reçoit `checked_at` et `age_restricted` (restriction d'âge, posée dans Studio
+    seulement). Vidéo absente de la chaîne : cible en échec avant la sortie, notice après.
+  - changements faits dans cm sur une vidéo sortie (`_push`) : seuls les champs changés, après lecture (les
+    réglages modifiés dans Studio sont gardés) ; visibilité (dépublier, republier) ; couverture remplacée →
+    miniature reposée (`youtube_ahead.thumbnail`). Vidéos sorties depuis moins de `WINDOW`, ou cible modifiée
+    depuis le dernier envoi à YouTube.
+- `withdraw_for_replace(db, t)` (vidéo du post remplacée, PUT /posts/{id}/video avec `replace`) : la vidéo envoyée
+  à l'avance et pas sortie est supprimée chez YouTube ; `youtube_ahead.upload_ahead` envoie la nouvelle avec la
+  même date, les mêmes options et la couverture. Une vidéo sortie n'est jamais supprimée.
+"""
+import logging
+from collections import defaultdict
+from datetime import datetime, timedelta
+from typing import Any, Optional
+
+from sqlalchemy import and_, func, or_, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from src.models import youtube as yt_models
+from src.models.cm import T_PUBLISHED, T_SCHEDULED, CmPost, CmTarget
+from src.models.youtube import YouTubeAccount, YouTubePost
+from src.services import cm_diffusion
+from src.services import cm_jobs
+from src.services import youtube_ahead
+from src.services import youtube_service as yt
+
+logger = logging.getLogger(__name__)
+
+REREAD_EVERY = timedelta(minutes=30)
+WINDOW = timedelta(days=30)
+REREAD_LIMIT = 10 * yt.VIDEOS_LIST_MAX
+PUSH_LIMIT = 200
+STUDIO_DELETED = "Vidéo supprimée dans YouTube Studio."
+REPLACED = "Vidéo remplacée dans cm avant sa sortie : la nouvelle est envoyée à sa place."
+REPLACE_REFUSED = ("YouTube : la vidéo déjà envoyée n'a pas pu être retirée de la chaîne. Reconnectez la chaîne puis "
+                   "recommencez le remplacement.")
+REPLACE_UPLOADING = "YouTube : la vidéo est en cours d'envoi. Recommencez le remplacement dans quelques minutes."
+RELEASED = "released"
+AGE_RESTRICTED = "ytAgeRestricted"
+
+# Option de la cible (= colonne du YouTubePost) : partie et champ de la ressource vidéo de YouTube.
+_READ = {"title": ("snippet", "title"), "description": ("snippet", "description"), "tags": ("snippet", "tags"),
+         "category_id": ("snippet", "categoryId"), "default_language": ("snippet", "defaultLanguage"),
+         "made_for_kids": ("status", "selfDeclaredMadeForKids"), "privacy_status": ("status", "privacyStatus")}
+# YouTube omet ces champs quand ils sont vides ; les autres absents ne sont pas lisibles et restent tels quels.
+_EMPTY_WHEN_ABSENT = ("description", "tags", "default_language")
+_SENT = or_(YouTubePost.upload_status.is_(None), YouTubePost.upload_status != "deleted")
+
+
+def _norm(key: str, value: Any) -> Any:
+    """Forme comparable d'un champ, qu'il vienne des options, des colonnes ou de YouTube."""
+    if key == "made_for_kids":
+        return bool(value)
+    if key == "tags":
+        return list(value) if value else None
+    return value or None
+
+
+def _option(key: str, value: Any) -> Any:
+    """Valeur reprise de Studio écrite dans les options de la cible (forme de `normalize_options`)."""
+    if key == "description":
+        return value or ""
+    if key == "tags":
+        return value or []
+    return value
+
+
+def _merge(t: CmTarget, post: CmPost, yp: YouTubePost, item: dict, released: bool, now: datetime) -> None:
+    """Champs changés dans Studio depuis la relecture précédente repris dans la cible, sauf ceux que cm a changés et
+    pas encore envoyés (cm l'emporte). Pas de commit."""
+    wanted = yt.upload_fields(t.options or {}, post.title)
+    previous = yp.remote or {}
+    seen: dict[str, Any] = {}
+    options = dict(t.options or {})
+    for key, (part, name) in _READ.items():
+        values = item.get(part) or {}
+        if (key == "privacy_status" and not released) or (name not in values and key not in _EMPTY_WHEN_ABSENT):
+            continue
+        studio = seen[key] = _norm(key, values.get(name))
+        sent = _norm(key, getattr(yp, key))
+        if studio == previous.get(key, sent) or _norm(key, wanted[key]) != sent:
+            continue
+        options[key] = _option(key, studio)
+        setattr(yp, key, studio)
+        if key == "privacy_status":
+            yp.final_privacy = studio
+    rating = ((item.get("contentDetails") or {}).get("contentRating") or {}).get("ytRating")
+    upload = {**(options.get(youtube_ahead.UPLOAD_KEY) or {}), "checked_at": cm_diffusion.iso(now),
+              "age_restricted": rating == AGE_RESTRICTED}
+    t.options = {**options, youtube_ahead.UPLOAD_KEY: upload}
+    yp.remote = seen
+
+
+def _deleted(t: CmTarget, yp: YouTubePost, released: bool) -> None:
+    """Vidéo supprimée dans Studio : la cible pas encore sortie échoue (un nouvel essai la renvoie) ; sortie, elle
+    reste publiée avec une notice. Plus suivie ensuite."""
+    yp.upload_status = "deleted"
+    if released:
+        t.notice = STUDIO_DELETED
+        return
+    yp.status, yp.fail_reason, yp.error_message = yt_models.POST_FAILED, "deleted", STUDIO_DELETED
+    cm_jobs.fail_target(t, "deleted", STUDIO_DELETED)
+    youtube_ahead.forget(t)
+
+
+async def _reread_channel(db: AsyncSession, account_id: int, rows: list, now: datetime) -> None:
+    acc = await db.get(YouTubeAccount, account_id)
+    items: Optional[dict[str, dict]] = None
+    if acc is not None and acc.revoked_at is None and not acc.needs_reconnect:
+        try:
+            items = await yt.videos_list(await yt.valid_access_token(db, acc), [yp.video_id for _, yp in rows])
+        except yt.ReconnectRequired:
+            pass
+        except yt.YouTubeError as e:
+            logger.warning("YouTube : relecture de la chaîne %s en échec (%s, HTTP %s)", account_id, e.code,
+                           e.http_status)
+    for t, yp in rows:
+        yp.remote_read_at = now
+        if items is None:
+            continue
+        released = t.status == T_PUBLISHED
+        item = items.get(yp.video_id)
+        if item is None:
+            _deleted(t, yp, released)
+        else:
+            _merge(t, await db.get(CmPost, t.post_id), yp, item, released, now)
+    await db.commit()
+
+
+async def _reread(db: AsyncSession, now: datetime) -> None:
+    """Vidéos envoyées à l'avance, à relire : chaque chaîne lit les siennes, par lots."""
+    rows = (await db.execute(
+        select(CmTarget, YouTubePost).join(YouTubePost, YouTubePost.id == CmTarget.youtube_post_id)
+        .where(CmTarget.platform == "youtube", YouTubePost.publish_at.is_not(None), YouTubePost.video_id.is_not(None),
+               YouTubePost.status != yt_models.POST_FAILED, _SENT,
+               or_(CmTarget.status == T_SCHEDULED,
+                   and_(CmTarget.status == T_PUBLISHED, CmTarget.published_at >= now - WINDOW)),
+               func.coalesce(YouTubePost.remote_read_at, YouTubePost.created_at) <= now - REREAD_EVERY)
+        .order_by(YouTubePost.remote_read_at.nulls_first(), YouTubePost.id).limit(REREAD_LIMIT)
+    )).all()
+    by_channel: dict[int, list] = defaultdict(list)
+    for t, yp in rows:
+        by_channel[yp.youtube_account_id].append((t, yp))
+    for account_id, channel_rows in by_channel.items():
+        try:
+            await _reread_channel(db, account_id, channel_rows, now)
+        except Exception:
+            logger.exception("YouTube : relecture de la chaîne %s en échec", account_id)
+            await db.rollback()
+
+
+async def _push_one(db: AsyncSession, t: CmTarget, post: CmPost, yp: YouTubePost, now: datetime) -> None:
+    """Vidéo sortie : ce qui a changé dans cm depuis le dernier envoi est reporté chez YouTube. `publishAt` ne se
+    pose plus : la visibilité voulue est donnée telle quelle."""
+    snippet, status, cols = youtube_ahead._changes(t, post, yp, now)
+    for col, key in (("publish_at", "publishAt"), ("privacy_status", "privacyStatus")):
+        cols.pop(col, None)
+        status.pop(key, None)
+    privacy = yt.upload_fields(t.options or {}, post.title)["privacy_status"]
+    if privacy != yp.privacy_status:
+        cols["privacy_status"] = status["privacyStatus"] = privacy
+        status["publishAt"] = None
+    if cols:
+        found = await youtube_ahead._youtube(db, t, yp, lambda token, video_id: yt.update_video(
+            token, video_id, snippet, status))
+        if found is False:
+            _deleted(t, yp, True)
+            return
+        if found:
+            for col, value in cols.items():
+                setattr(yp, col, value)
+            if "privacy_status" in cols:
+                yp.final_privacy = privacy
+    await youtube_ahead.thumbnail(db, t, post, yp)
+
+
+async def _push(db: AsyncSession, now: datetime) -> None:
+    ids = (await db.execute(
+        select(CmTarget.id).join(YouTubePost, YouTubePost.id == CmTarget.youtube_post_id)
+        .where(CmTarget.platform == "youtube", CmTarget.status == T_PUBLISHED, YouTubePost.video_id.is_not(None),
+               YouTubePost.status != yt_models.POST_FAILED, _SENT,
+               or_(CmTarget.published_at >= now - WINDOW, CmTarget.updated_at > YouTubePost.updated_at))
+        .order_by(CmTarget.updated_at.desc()).limit(PUSH_LIMIT)
+    )).scalars().all()
+    for target_id in ids:
+        try:
+            t = await db.get(CmTarget, target_id)
+            await _push_one(db, t, await db.get(CmPost, t.post_id), await db.get(YouTubePost, t.youtube_post_id), now)
+            await db.commit()
+        except Exception:
+            logger.exception("YouTube : report sur la vidéo publiée de la cible %s en échec", target_id)
+            await db.rollback()
+
+
+async def sync(db: AsyncSession, now: datetime) -> None:
+    await _reread(db, now)
+    await _push(db, now)
+
+
+async def withdraw_for_replace(db: AsyncSession, t: CmTarget) -> Optional[str]:
+    """Vidéo du post remplacée : celle envoyée à l'avance pour la cible `t` est supprimée chez YouTube et la cible
+    détachée (pas de commit). Rend None (rien à retirer, ou retirée), `RELEASED` (déjà sortie) ou le message du
+    refus."""
+    yp = await db.get(YouTubePost, t.youtube_post_id) if t.youtube_post_id else None
+    if yp is None or yp.publish_at is None or yp.status == yt_models.POST_FAILED:
+        return None
+    if not yp.video_id:
+        return REPLACE_UPLOADING
+    refusal = await youtube_ahead.withdraw_for_retry(db, t)
+    if refusal == youtube_ahead.RETRY_RELEASED:
+        return RELEASED
+    if refusal:
+        return REPLACE_REFUSED
+    yp.fail_reason, yp.error_message = "replaced", REPLACED
+    return None

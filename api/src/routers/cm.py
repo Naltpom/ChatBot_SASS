@@ -398,6 +398,10 @@ async def config(db: AsyncSession = Depends(get_db), user: User = Depends(get_cm
                      # youtube_long_max_duration_sec ; 15 min pour une chaîne dont GET /accounts dit long_uploads
                      # eligible ou disallowed).
                      "youtube_long": True,
+                     # youtube_edit : PATCH /targets/{id} d'une cible YouTube publiée (textes, visibilité ; la date
+                     # ne change plus), couverture reposée en miniature, PUT /posts/{id}/video avec `replace` avant
+                     # la sortie, relecture de YouTube Studio dans `options` (services/youtube_sync.py).
+                     "youtube_edit": True,
                      "ig_trials_unlimited": app_states["ig_trials_unlimited"]["on"],
                      "clip_relay": app_states["app_clip"]["on"] and app_states["clip_relay"]["on"],
                      # platform_<réseau> : réseau ouvert pour cette personne (services/cm_platform_access.py) ; fermé,
@@ -2784,14 +2788,16 @@ async def archive_retry_all(body: ArchiveRetryIn = ArchiveRetryIn(), db: AsyncSe
 class VideoIn(BaseModel):
     video_size: int = Field(gt=0)
     confirm_rotation: RotationConsent = False
+    replace: bool = False
 
 
 @router.put("/posts/{post_id}/video")
 async def reupload_start(post_id: int, body: VideoIn, request: Request, db: AsyncSession = Depends(get_db),
                          user: User = Depends(get_cm_user)):
     """Renvoyer la vidéo d'une publication qui n'est plus sur le serveur (pour l'archiver, relancer un brouillon
-    TikTok…). Même découpage que la création : PUT …/video/parts/{n}, puis POST …/video/complete. Rotation à
-    confirmer comme POST /posts (`confirm_rotation` dans le corps)."""
+    TikTok…), ou la remplacer (`replace`) tant qu'aucune cible n'est partie (409 `already_released` sinon). Même
+    découpage que la création : PUT …/video/parts/{n}, puis POST …/video/complete. Rotation à confirmer comme
+    POST /posts (`confirm_rotation` dans le corps)."""
     post, tenant = await _get_post(db, user, post_id, lock=True)
     await _editable_post(db, tenant, post)
     if post.status != POST_READY:
@@ -2799,7 +2805,9 @@ async def reupload_start(post_id: int, body: VideoIn, request: Request, db: Asyn
     if not cm_posts.reuploadable(post):
         raise HTTPException(status.HTTP_409_CONFLICT, cm_posts.MEDIA_REMOVED_OTHER if post.media_removed_at
                             else "Seule la vidéo d'une publication vidéo peut être redéposée.")
-    if cm.has_file(post.media_path):
+    if body.replace:
+        await cm_posts.check_replacement(db, post)
+    elif cm.has_file(post.media_path):
         raise HTTPException(status.HTTP_409_CONFLICT, "La vidéo est encore sur le serveur : rien à renvoyer.")
     if body.video_size > cm.max_upload_bytes():
         raise HTTPException(413, f"Vidéo trop volumineuse ({settings.CM_MAX_UPLOAD_MB} Mo maximum).")
@@ -2813,7 +2821,7 @@ async def reupload_start(post_id: int, body: VideoIn, request: Request, db: Asyn
     path = cm.media_dir() / f"{uuid.uuid4().hex}.part"
     fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
     os.close(fd)
-    a["upload"] = {"path": str(path), "size": body.video_size, "received": 0}
+    a["upload"] = {"path": str(path), "size": body.video_size, "received": 0, "replace": body.replace}
     post.archive = a
     await db.commit()
     return {"post_id": post.id, "part_size": cm.PART_SIZE, "part_count": -(-body.video_size // cm.PART_SIZE)}
@@ -2855,32 +2863,47 @@ async def reupload_part(post_id: int, index: int, request: Request, db: AsyncSes
 @router.post("/posts/{post_id}/video/complete")
 async def reupload_complete(post_id: int, db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user),
                             background: BackgroundTasks = None):
-    """Vidéo renvoyée complète : vérifiée, remise à la publication ; archivée au prochain passage si elle a une ref."""
+    """Vidéo renvoyée complète : vérifiée, remise à la publication ; archivée au prochain passage si elle a une ref.
+    Remplacement : vérifiée pour chaque compte, l'ancienne retirée (vidéo YouTube envoyée à l'avance supprimée puis
+    renvoyée par le planificateur ; 409 en gardant l'envoi si YouTube ne la laisse pas retirer)."""
     post, tenant = await _get_post(db, user, post_id, lock=True)
     await _editable_post(db, tenant, post)
     up = _upload_of(post)
     a = {k: v for k, v in post.archive.items() if k != "upload"}
     if up["received"] != up["size"] or os.path.getsize(up["path"]) != up["size"]:
         raise HTTPException(status.HTTP_409_CONFLICT, "La vidéo n'a pas été entièrement reçue.")
+    replace = bool(up.get("replace"))
     try:
         video = probe(up["path"])
-    except ProbeError as e:
+        if replace:
+            await cm_posts.check_replacement(db, post, video, up["size"])
+    except (ProbeError, HTTPException) as e:
         cm.unlink_quiet(up["path"])
         post.archive = a
         await db.commit()
+        if isinstance(e, HTTPException):
+            raise
         raise HTTPException(status.HTTP_400_BAD_REQUEST, f"Vidéo refusée : {e}.")
+    if replace:
+        await cm_posts.withdraw_sent_videos(db, post)
+    old = post.media_path if replace else None
     final = up["path"][:-5] + ".mp4"
     os.replace(up["path"], final)
     post.media_path = final
     post.video_size = post.received_bytes = up["size"]
     post.mime_type, post.duration_sec = video.mime_type, round(video.duration_sec, 2)
     post.media_removed_at = post.media_removed_reason = None
-    if post.ref and not a.get("video_id"):
+    if replace and a.get("video_id"):
+        a["video_stale"] = True                    # déjà rangée dans le Drive : renvoyée au passage suivant
+    if (post.ref and not a.get("video_id")) or a.get("video_stale"):
         post.archive_state, post.archive_synced_at = "pending", None
         a["kept_since"] = cm.iso(utcnow())         # gardée 7 j au plus en attendant l'archivage
     post.archive = a
-    await _commit_stored(db, await cm_post_store.store_post_files(db, post, source=cm_post_store.SOURCE_COMPOSER,
-                                                                  user_id=user.id))
+    stored = await cm_post_store.store_post_files(db, post, source=cm_post_store.SOURCE_COMPOSER, user_id=user.id)
+    if old:
+        await cm_post_store.release_paths(db, [old], "replaced")
+    await _commit_stored(db, stored)
+    cm.unlink_quiet(old)
     _preview_later(background, db, post.id)
     targets = await _visible_targets(db, tenant, post)
     _, names = await _tenant_index(db, tenant)
@@ -3522,28 +3545,36 @@ class TargetPatch(BaseModel):
 @router.patch("/targets/{target_id}")
 async def update_target(target_id: int, body: TargetPatch, db: AsyncSession = Depends(get_db),
                         user: User = Depends(get_cm_user), background: BackgroundTasks = None):
-    """Heure et/ou textes d'une cible pas encore partie (DRAFT, SCHEDULED, PAUSED : elle reste en pause). `options`
-    partielles, fusionnées avec les options de la cible puis revérifiées (mêmes règles que POST /posts) ; une clé à
-    null revient au texte commun du post ; les hashtags ne sont ajoutés que s'ils manquent."""
+    """Heure et/ou textes d'une cible pas encore partie (DRAFT, SCHEDULED, PAUSED : elle reste en pause), ou publiée
+    sur une plateforme qui la laisse modifier (`editable_online` : l'heure ne change plus, la plateforme reçoit le
+    reste au passage suivant du planificateur). `options` partielles, fusionnées avec les options de la cible puis
+    revérifiées (mêmes règles que POST /posts) ; une clé à null revient au texte commun du post ; les hashtags ne
+    sont ajoutés que s'ils manquent. La plateforme peut refuser un changement (`online_edit_refused`)."""
     t, post, tenant = await _get_target(db, user, target_id)
     cm_access.require(tenant, "edit")
     cm_access.require_account(tenant, t.platform, t.account_id, "edit")
-    if t.status not in (T_DRAFT, T_SCHEDULED, T_PAUSED):
+    adapter = platforms.get(t.platform)
+    online = t.status == T_PUBLISHED and adapter.editable_online
+    if t.status not in (T_DRAFT, T_SCHEDULED, T_PAUSED) and not online:
         raise HTTPException(status.HTTP_409_CONFLICT, "Cette publication est déjà partie : elle ne peut plus être modifiée.")
     await cm_platform_access.require(db, user, t.platform)
     acc = await cm.get_account(db, tenant, t.platform, t.account_id)
+    options = None
     if body.options is not None:
         merged = {**(t.options or {}), **body.options}
         merged.pop("username", None)
         options = cm.normalize_options(t.platform, acc, merged, post.title, post.caption or "")
-        adapter = platforms.get(t.platform)
         err = adapter.kind_refused(acc, post.kind or POST_KIND_VIDEO, options)
         if not err and post.kind in TEXT_POST_KINDS:     # publication sans fichier : texte vide refusé
             err = adapter.check_text_post(options)
         if err:
             raise HTTPException(status.HTTP_400_BAD_REQUEST, err)
+    refusal = adapter.online_edit_refused(acc, t, cm_posts.target_changes(t, options, body.scheduled_at))
+    if refusal:
+        raise HTTPException(status.HTTP_409_CONFLICT, refusal)
+    if options is not None:
         t.options = options
-    if body.scheduled_at is not None:
+    if body.scheduled_at is not None and not online:
         t.scheduled_at = cm.check_schedule(body.scheduled_at)
     await db.commit()
     thumb_keys = {a.thumbnail_option for a in platforms.ALL if a.thumbnail_option}

@@ -250,6 +250,9 @@ class PlatformAdapter(ABC):
     # Administration → Diffusion peut couper la publication programmée (cible « à publier à la main », MANUAL :
     # services/cm_diffusion.py). Faux : toujours programmée (podcast : cm publie lui-même dans son flux).
     manual_switch: ClassVar[bool] = True
+    # Une publication en ligne se modifie encore chez la plateforme : PATCH /targets/{id} accepté sur une cible
+    # PUBLISHED, sauf refus de `online_edit_refused`.
+    editable_online: ClassVar[bool] = False
 
     # Clés de `normalize_options` reprises par Chain d'une cible à la suivante du même compte : des réglages, jamais
     # les textes, la miniature ni ce qui ne vaut que pour une publication (lien, collaborateurs, marque, IA).
@@ -382,6 +385,12 @@ class PlatformAdapter(ABC):
         """Droits de la publication incompatibles avec le compte (YouTube « domaine public seulement »).
         Défaut : jamais. Le message 422 est dans services/cm_posts._rights_refused."""
         return False
+
+    def online_edit_refused(self, acc, t, changes: dict) -> Optional[str]:
+        """Message du refus (409) d'une modification de la cible `t` (PATCH /targets/{id}), sinon None ; lève
+        HTTPException 400 pour un réglage que la plateforme ne laisse plus changer. `changes` : options normalisées
+        qui changent, et `scheduled_at` s'il bouge. Défaut : rien de plus que les statuts modifiables."""
+        return None
 
     @abstractmethod
     async def dispatch(self, db, t, post) -> None:

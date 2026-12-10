@@ -123,5 +123,9 @@ class YouTubePost(Base):
     # Miniature personnalisée d'une vidéo longue cm (couverture du post) : set | refused ; posée ou refusée le.
     thumbnail_status = Column(String(20), nullable=True)
     thumbnail_set_at = Column(DateTime, nullable=True)
+    # Champs lus chez YouTube à la dernière relecture (services/youtube_sync.py) : un champ qui n'y a plus la même
+    # valeur a été changé dans YouTube Studio depuis.
+    remote = Column(JSON, nullable=True)
+    remote_read_at = Column(DateTime, nullable=True)
     created_at = Column(DateTime, default=utcnow, nullable=False)
     updated_at = Column(DateTime, default=utcnow, onupdate=utcnow, nullable=False)

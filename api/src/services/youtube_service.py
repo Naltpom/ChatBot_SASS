@@ -461,6 +461,21 @@ async def video_status(access_token: str, video_id: str) -> Optional[dict]:
     return items[0] if items else None
 
 
+VIDEOS_LIST_MAX = 50                        # ids par appel de videos.list (limite YouTube)
+
+
+async def videos_list(access_token: str, video_ids: list[str]) -> dict[str, dict]:
+    """snippet, status, recordingDetails et contentDetails des vidéos qui existent encore, par id ; un appel
+    (1 unité) par lot de `VIDEOS_LIST_MAX`."""
+    out: dict[str, dict] = {}
+    for i in range(0, len(video_ids), VIDEOS_LIST_MAX):
+        body = await _api("GET", "/youtube/v3/videos", access_token, params={
+            "part": "snippet,status,recordingDetails,contentDetails",
+            "id": ",".join(video_ids[i:i + VIDEOS_LIST_MAX]), "maxResults": str(VIDEOS_LIST_MAX)})
+        out.update({item["id"]: item for item in body.get("items") or [] if item.get("id")})
+    return out
+
+
 async def update_video(access_token: str, video_id: str, snippet: dict, status: dict) -> bool:
     """videos.update des seuls champs donnés (valeur None : champ retiré). YouTube remplace toute partie envoyée : la
     ressource est relue d'abord et les champs que cm ne change pas, modifiés dans YouTube Studio compris, sont
