@@ -1,6 +1,6 @@
 """Publication reçue depuis l'URL d'un fichier, côté base (services/cm_post_receive.py) : création en réception,
 fin une fois le fichier téléchargé (mêmes contrôles que l'envoi du Composer), retrait, limite des envois simultanés
-partagée avec POST /posts. Vraie base jetable ; aucun appel réseau."""
+partagée avec POST /posts, import direct (origine « direct ») hors du ménage de Chain et annulé avec sa raison. Vraie base jetable ; aucun appel réseau."""
 import os
 import struct
 from contextlib import asynccontextmanager
@@ -17,7 +17,7 @@ from src.core.security import AUTH_COOKIE_NAME, create_dashboard_token
 from src.core.time import utcnow
 from src.main import app
 from src.models.cm import CmPost, CmTarget, InstagramAccount
-from src.models.cm_post_download import CmPostDownload
+from src.models.cm_post_download import ORIGIN_CHAIN, ORIGIN_DIRECT, CmPostDownload
 from src.models.tiktok import TikTokAccount
 from src.models.user import User
 from src.routers import cm as cm_router
@@ -420,3 +420,36 @@ async def test_post_deleted_by_the_composer_during_the_download_loses_its_file(p
     assert (await pg_session.get(CmPost, post_id, populate_existing=True)).status == "CANCELLED"
     row = await pg_session.get(CmPostDownload, post_id, populate_existing=True)
     assert row.state == "running" and row.reason_code is None
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_direct_import_is_never_an_orphan_of_the_chain_cleanup(pg_session, env):
+    u, tenant, _, iacc = await _owner(pg_session)
+    chain = await _receiving(pg_session, u, tenant, [_instagram(iacc.id)])
+    direct = await _receiving(pg_session, u, tenant, [_instagram(iacc.id)], origin=ORIGIN_DIRECT)
+    rows = {p.id: await pg_session.get(CmPostDownload, p.id, populate_existing=True) for p in (chain, direct)}
+    assert (rows[chain.id].origin, rows[direct.id].origin) == (ORIGIN_CHAIN, ORIGIN_DIRECT)
+    assert await receive.drop_orphans(pg_session, utcnow() + timedelta(hours=1)) == 1
+    assert await pg_session.get(CmPost, chain.id, populate_existing=True) is None
+    assert (await pg_session.get(CmPost, direct.id, populate_existing=True)).status == "RECEIVING"
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_cancel_direct_touches_only_a_direct_import_still_receiving(pg_session, env):
+    u, tenant, _, iacc = await _owner(pg_session)
+    chain = await _receiving(pg_session, u, tenant, [_instagram(iacc.id)])
+    direct = await _receiving(pg_session, u, tenant, [_instagram(iacc.id)], origin=ORIGIN_DIRECT)
+    chain_id, direct_id, now = chain.id, direct.id, utcnow()
+    assert not await receive.cancel_direct(pg_session, chain_id, receive.TIMEOUT, now)
+    assert not await receive.cancel_direct(pg_session, direct_id, receive.TIMEOUT, now, stuck_only=True)
+    assert await receive.settle_direct(pg_session, now) == 0
+    assert await receive.cancel_direct(pg_session, direct_id, "url_refused:redirect", now)
+    post = await pg_session.get(CmPost, direct_id, populate_existing=True)
+    assert post.status == "CANCELLED" and post.media_path is None
+    [t] = await _targets(pg_session, direct_id)
+    assert (t.status, t.fail_reason) == ("FAILED", "url_refused:redirect")
+    assert t.error_message == receive.DOWNLOAD_FAILED.format("url_refused:redirect")
+    assert not await receive.cancel_direct(pg_session, direct_id, receive.TIMEOUT, now)
+    assert (await pg_session.get(CmPost, chain_id, populate_existing=True)).status == "RECEIVING"

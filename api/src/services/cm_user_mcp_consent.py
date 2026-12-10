@@ -4,7 +4,8 @@ Accept-Language), demande d'autorisation signée, choix des apps et du niveau (d
 - La demande validée par /oauth/authorize est signée 10 min et liée à la personne (`sign_request`) ; le formulaire
   la renvoie à /oauth/consent, qui exige aussi l'en-tête Origin de cm (`origin_ok`).
 - La page montre le nom déclaré du client (non vérifié), l'hôte de retour (« une application de cet ordinateur »
-  pour la boucle locale), les apps ouvertes à la personne au canal mcp parmi celles demandées, et le niveau.
+  pour la boucle locale et un schéma privé), les apps ouvertes à la personne au canal mcp parmi celles demandées, et
+  le niveau.
 - Après le choix, une page 200 renvoie vers le client (`meta refresh` + lien) : le nginx de cm pose
   `form-action 'self'`, que Chrome applique aussi à une redirection qui suit un formulaire.
 """
@@ -106,6 +107,8 @@ def _page(lang: str, title: str, body: str, head: str = "") -> str:
 
 def _host_label(lang: str, redirect_uri: str) -> str:
     p = urlparse(redirect_uri)
+    if p.scheme not in ("http", "https"):
+        return trf("une application de cet ordinateur ({})", lang, escape(f"{p.scheme}://{p.netloc}"))
     host = escape(p.netloc)
     if (p.hostname or "").lower() in LOOPBACK_HOSTS:
         return trf("une application de cet ordinateur ({})", lang, host)

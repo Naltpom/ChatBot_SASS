@@ -16,7 +16,9 @@ import { useSession } from '../session'
 import { iosPushHelpHere } from '../pwa'
 import { currentSubscription, pushPermission, pushSupported } from '../webpush'
 import { legacyTarget, SECTIONS, type SectionId } from './settings/sections'
-import { inSummary, MCP_STATUS_FAILED, mcpStatusOf, sectionGate, summaryLine, type McpStatus } from './settings/ai-connections-logic'
+import { MCP_STATUS_FAILED, mcpStatusOf, summaryLine, type McpStatus } from './settings/ai-connections-logic'
+import { aiInSummary, aiPageGate, isAiSettingsPage, siteAiTabs } from './settings/ai-settings-logic'
+import type { AiSettingsTab } from '../core/ai-settings.ts'
 import { myDrawer } from '../core/spaces.ts'
 import { APPS, showLauncher, type AppsPrefs } from '../core/apps.ts'
 import { useAppsPrefs } from '../components/Launcher'
@@ -29,8 +31,8 @@ const openLabel = (open: AppsPrefs['open']) =>
   open === 'last' ? t('Dernière app utilisée') : open === 'portal' ? t('Choisir à chaque ouverture') : APPS[open].name
 
 /** État de chaque rubrique en une ligne (« Français · Automatique · Orange », « 2,3 Go utilisés »…). */
-/** `ai` : l'assistant IA est-il proposé (null tant que l'API n'a pas répondu) ; sinon sa rubrique n'existe pas.
- *  `launcher` : la rubrique Apps n'existe qu'avec le lanceur. `mcp` : rubrique Connexions IA (null : pas de réponse). */
+/** `ai` : l'assistant IA est-il proposé, `mcp` : état du MCP (null tant que l'API n'a pas répondu) ; la rubrique
+ *  IA & MCP n'existe qu'avec l'un des deux. `launcher` : la rubrique Apps n'existe qu'avec le lanceur. */
 function useStatus(): Partial<Record<SectionId, string>> & { ai: boolean | null; launcher: boolean; mcp: McpStatus | null } {
   const { me, spaces, config } = useSession()
   const { prefs: appsPrefs } = useAppsPrefs()
@@ -83,7 +85,7 @@ function useStatus(): Partial<Record<SectionId, string>> & { ai: boolean | null;
       : pushShown === 'install' ? t('À ajouter à l’écran d’accueil pour les recevoir') : undefined,
     securite: twofa == null ? undefined : twofa ? t('Vérification en deux étapes activée') : t('Vérification en deux étapes désactivée'),
     stockage: storage,
-    'connexions-ia': mcpLine ? t(mcpLine[0], mcpLine[1]) : undefined,
+    ia: mcpLine ? t(mcpLine[0], mcpLine[1]) : undefined,
     aide: t('Donner mon avis, conditions'),
   }
 }
@@ -102,7 +104,7 @@ function Summary({ status }: { status: ReturnType<typeof useStatus> }) {
         <Icon name="right" />
       </NavLink>
       <div className="card set-card set-list">
-        {SECTIONS.filter(s => s.id !== 'compte' && (s.id !== 'assistant-ia' || status.ai) && (s.id !== 'apps' || status.launcher) && (s.id !== 'connexions-ia' || inSummary(status.mcp))).map(s => (
+        {SECTIONS.filter(s => s.id !== 'compte' && (s.id !== 'ia' || aiInSummary(status.ai, status.mcp)) && (s.id !== 'apps' || status.launcher)).map(s => (
           <NavLink key={s.id} to={`/reglages/${s.id}`} className="set-row">
             <Icon name={s.icon} />
             <span className="grow col" style={{ gap: 0, minWidth: 0 }}>
@@ -119,11 +121,12 @@ function Summary({ status }: { status: ReturnType<typeof useStatus> }) {
   )
 }
 
-type Ctx = { status: ReturnType<typeof useStatus> }
+/** `aiTabs` : onglets de la rubrique IA & MCP. */
+export type SettingsCtx = { status: ReturnType<typeof useStatus>; aiTabs: AiSettingsTab[] }
 
 /** /reglages : anciennes ancres vers leur rubrique ; ordinateur : « Mon compte » ; téléphone : le sommaire. */
 export function SettingsHome() {
-  const { status } = useOutletContext<Ctx>()
+  const { status } = useOutletContext<SettingsCtx>()
   const desktop = useDesktop()
   const { hash, search } = useLocation()
   const to = legacyTarget(hash, search)
@@ -142,14 +145,11 @@ export default function Settings() {
   const status = useStatus()
   const desktop = useDesktop()
   const { pathname } = useLocation()
-  const ctx: Ctx = { status }
-  // Assistant IA pas proposé : sa rubrique n'existe pas (retour au sommaire, sans appeler son API).
-  const aiPage = pathname.startsWith('/reglages/assistant-ia')
-  if (aiPage && status.ai === false) return <Navigate to="/reglages" replace />
-  if (aiPage && status.ai == null) return null
-  const mcpGate = pathname.startsWith('/reglages/connexions-ia') ? sectionGate(status.mcp) : 'show'
-  if (mcpGate === 'away') return <Navigate to="/reglages" replace />
-  if (mcpGate === 'wait') return null
+  const ctx: SettingsCtx = { status, aiTabs: siteAiTabs(status.ai, status.mcp) }
+  // Ni assistant proposé ni MCP montré : la rubrique IA & MCP n'existe pas (retour au sommaire, sans appeler leur API).
+  const aiGate = isAiSettingsPage(pathname) ? aiPageGate(status.ai, status.mcp) : 'show'
+  if (aiGate === 'away') return <Navigate to="/reglages" replace />
+  if (aiGate === 'wait') return null
   if (!desktop || pathname === '/reglages' || pathname === '/reglages/') return <Outlet context={ctx} />
   return (
     <div className="set-layout">

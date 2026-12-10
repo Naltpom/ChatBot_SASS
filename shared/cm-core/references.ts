@@ -95,9 +95,15 @@ export const AGENT_ACTION_LABEL: Readonly<Record<AgentAction, string>> = {
 export function agentActionLabel(action: string | null | undefined): string | null {
   return action && action in AGENT_ACTION_LABEL ? AGENT_ACTION_LABEL[action as AgentAction] : null
 }
-/** Qui a traité : le nom du client (« routine », « claude »…) ; « human » = une personne via le site ou l'app (null :
- *  l'appelant affiche « une personne »). */
-export const agentBy = (a: Pick<CommentAgent, 'by'>): string | null => (a.by && a.by !== 'human' ? a.by : null)
+/** Libellé (clé de traduction) d'un assistant du MCP utilisateur, noté `mcp:<personne>` : cet identifiant ne dit rien
+ *  à la personne. */
+export const AGENT_BY_ASSISTANT = 'Assistant IA'
+/** Qui a traité : `AGENT_BY_ASSISTANT` pour un assistant du MCP utilisateur, sinon le nom du client (« routine »,
+ *  « claude »…) ; « human » = une personne via le site ou l'app (null : l'appelant affiche « une personne »). */
+export function agentBy(a: Pick<CommentAgent, 'by'>): string | null {
+  if (!a.by || a.by === 'human') return null
+  return a.by.startsWith('mcp:') ? AGENT_BY_ASSISTANT : a.by
+}
 
 // Emplacements de références d'une fiche (publication, média en ligne, ou comptes choisis à la création) et écriture de
 // leurs valeurs en lot. `account` : « <plateforme>:@<pseudo> » ou « <plateforme>:<id> », comme `PUT /references/values` (`account`).

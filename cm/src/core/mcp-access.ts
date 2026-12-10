@@ -1,7 +1,8 @@
 // FICHIER COPIÉ depuis shared/cm-core/mcp-access.ts : ne le modifiez pas ici (node shared/sync.mjs).
 // MCP utilisateur de cm, commun au site et à l'app : canal mcp des fonctionnalités (fiche d'une personne, réglages
-// globaux), interrupteur global et « Connexions IA » de la personne. Contrat : docs/CM_MCP_UTILISATEUR.md. Sans
-// interface ; les textes rendus sont en français, traduits par t() côté site et app (liste : MCP_ACCESS_TEXTS).
+// globaux), interrupteur global et connexions IA de la personne (Réglages → IA & MCP, onglet MCP). Contrat :
+// docs/CM_MCP_UTILISATEUR.md. Sans interface ; les textes rendus sont en français, traduits par t() côté site et app
+// (liste : MCP_ACCESS_TEXTS).
 import { APPS, type AppId } from './apps.ts'
 import { overrideChoice, type OverrideChoice } from './network-admin.ts'
 
@@ -101,8 +102,7 @@ export const MCP_NOTE_MAX = 300
 /** Note de l'interrupteur global telle qu'envoyée : vide, elle est effacée. */
 export const mcpGlobalNote = (draft: string): string | null => draft.trim().slice(0, MCP_NOTE_MAX) || null
 
-// ---------- Connexions IA ----------
-/** Rubrique « Connexions IA » : absente (404 de l'API, ou ni « MCP disponible » ni connexion), « MCP disponible »
+/** Onglet MCP de Réglages → IA & MCP : absent (404 de l'API, ou ni « MCP disponible » ni connexion), « MCP disponible »
  *  éteint pour la personne, MCP coupé pour tous, ou utilisable. L'état de la personne passe avant la coupure globale :
  *  rouvrir le MCP pour tous ne lui rendrait pas l'accès. */
 export type AiConnectionsView = 'hidden' | 'user_off' | 'paused' | 'ready'
@@ -180,6 +180,108 @@ export function appendJournal(current: AiJournalEntry[], page: AiJournalEntry[])
 
 export const mcpConnectorUrl = (origin: string): string => `${origin.replace(/\/+$/, '')}/mcp`
 export const claudeCodeCommand = (url: string): string => `claude mcp add --transport http cm ${url}`
+/** Lien qui ouvre claude.ai sur l'ajout d'un connecteur personnalisé déjà rempli ; il reste à confirmer. Le nom est un
+ *  nom propre, jamais traduit. */
+export const claudeConnectorLink = (connectorUrl: string, name = 'Chapote CM'): string =>
+  `https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=${encodeURIComponent(name)}&connectorUrl=${encodeURIComponent(connectorUrl)}`
+
+const B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'
+/** base64 standard, avec « = », du texte encodé en UTF-8 ; écrit ici car btoa refuse tout caractère hors Latin-1. */
+export function base64Text(text: string): string {
+  const bytes = new TextEncoder().encode(text)
+  let out = ''
+  for (let i = 0; i < bytes.length; i += 3) {
+    const n = (bytes[i] << 16) | ((bytes[i + 1] ?? 0) << 8) | (bytes[i + 2] ?? 0)
+    out += B64[(n >> 18) & 63] + B64[(n >> 12) & 63]
+    out += i + 1 < bytes.length ? B64[(n >> 6) & 63] : '='
+    out += i + 2 < bytes.length ? B64[n & 63] : '='
+  }
+  return out
+}
+
+/** Nom du serveur MCP dans la configuration de l'éditeur : identifiant technique, jamais traduit. */
+const MCP_SERVER_NAME = 'chapote-cm'
+/** Installation en un clic dans VS Code (format « vscode:mcp/install?{json-configuration} »). */
+export const vscodeInstallLink = (url: string, name = MCP_SERVER_NAME): string =>
+  `vscode:mcp/install?${encodeURIComponent(JSON.stringify({ name, type: 'http', url }))}`
+/** Installation en un clic dans Cursor : configuration JSON en base64 dans `config`. */
+export const cursorInstallLink = (url: string, name = MCP_SERVER_NAME): string =>
+  `cursor://anysphere.cursor-deeplink/mcp/install?name=${encodeURIComponent(name)}&config=${encodeURIComponent(base64Text(JSON.stringify({ url })))}`
+
+/** Assistant qui accepte un connecteur MCP personnalisé ajouté à la main : nom propre jamais traduit, page d'accueil et
+ *  étapes à traduire, l'adresse du connecteur étant copiée depuis la carte du connecteur. */
+export interface OtherAssistant { id: 'chatgpt' | 'perplexity' | 'mistral'; name: string; url: string; steps: string }
+export const OTHER_ASSISTANTS: readonly OtherAssistant[] = [
+  { id: 'chatgpt', name: 'ChatGPT', url: 'https://chatgpt.com',
+    steps: 'Paramètres → Applis et connecteurs → Créer (mode développeur selon l’offre), collez l’adresse, authentification OAuth.' },
+  { id: 'perplexity', name: 'Perplexity', url: 'https://www.perplexity.ai',
+    steps: 'Offres payantes : Paramètres → Connecteurs → Connecteur distant personnalisé, collez l’adresse.' },
+  { id: 'mistral', name: 'Mistral (Le Chat)', url: 'https://chat.mistral.ai',
+    steps: 'Connecteurs → Connecteur MCP personnalisé, collez l’adresse, authentification OAuth 2.1.' },
+]
+
+// ---------- Publier depuis un agent ----------
+/** Carte « Publier depuis un agent » du site, de l'app et de la page publique : textes à traduire. */
+export const AGENT_PUBLISH = {
+  title: 'Publier depuis un agent',
+  intro: 'Un agent qui a la vidéo sur son disque et un shell (Claude Code…) la publie lui-même par le connecteur : il crée la publication, envoie le fichier, puis la valide.',
+  script: 'Exemple pour un agent avec un shell',
+  copyScript: 'Copier l’exemple',
+  chatTitle: 'Depuis claude.ai ou une autre IA de chat',
+  chat: 'Sans shell, donnez l’adresse https publique de la vidéo : Chapote CM la télécharge, puis la programme seul.',
+  prompt: 'Programme la vidéo https://exemple.fr/clip.mp4 sur mon compte Instagram demain à 18 h, avec la légende « Les coulisses du tournage ». Montre-moi le résumé avant de l’envoyer.',
+  copyPrompt: 'Copier la demande',
+} as const
+
+/** Étapes de l'agent, dans l'ordre : outil du connecteur (ou commande) montré tel quel, rôle à traduire. */
+export const AGENT_PUBLISH_STEPS: readonly { tool: string; text: string }[] = [
+  { tool: 'content_list_accounts', text: 'Choisit le compte où publier.' },
+  { tool: 'content_create_media_post', text: 'Crée la publication avec le nom et la taille du fichier, et reçoit ses liens d’envoi, valables 2 h.' },
+  { tool: 'curl -X PUT', text: 'Envoie le fichier en morceaux de 8 Mio, dans l’ordre, puis la couverture si besoin.' },
+  { tool: 'content_submit_post', text: 'Valide : le fichier est vérifié pour chaque réseau, puis programmé à son heure.' },
+  { tool: 'content_get_post', text: 'Suit l’état de la publication sur chaque réseau.' },
+]
+
+const AGENT_SCRIPT_TEXTS = {
+  connect: 'Brancher le connecteur, une fois :',
+  accounts: 'content_list_accounts : identifiant du compte visé (account).',
+  create: 'content_create_media_post avec le nom et la taille exacte du fichier (wc -c < clip.mp4) :',
+  links: 'Réponse : post_id, parts_url et cover_url, valables 2 h.',
+  parts: 'Morceaux de 8 Mio, dans l’ordre ; leur numéro, à partir de 0, remplace index dans parts_url.',
+  cover: 'Couverture facultative : JPEG ou PNG, 8 Mo au plus.',
+  submit: 'content_submit_post : vérifie le fichier et programme la publication ; rien ne part avant.',
+  follow: 'content_get_post : état de la publication sur chaque réseau.',
+} as const
+
+/** Exemple complet à copier pour un agent avec un shell (bash ou zsh) : les commentaires passent par `tr`, les
+ *  commandes et les paramètres des outils restent tels quels. */
+export function agentPublishScript(connectorUrl: string, tr: Translate): string {
+  const T = AGENT_SCRIPT_TEXTS
+  const say = (text: string) => `# ${tr(text)}`
+  return [
+    say(T.connect),
+    claudeCodeCommand(connectorUrl),
+    say(T.accounts),
+    say(T.create),
+    '#   {"title": "clip", "kind": "video", "file": {"name": "clip.mp4", "size": 52428800},',
+    '#    "targets": [{"account": "instagram:…", "scheduled_at": "…T18:00:00+01:00", "options": {"caption": "…"}}]}',
+    say(T.links),
+    "PARTS_URL='<parts_url>'",
+    "COVER_URL='<cover_url>'",
+    say(T.parts),
+    'split -b 8388608 -d -a 4 clip.mp4 part_',
+    'i=0',
+    'for f in part_*; do',
+    '  curl -sf -X PUT -H \'Content-Type: application/octet-stream\' --data-binary "@$f" "${PARTS_URL/\\{index\\}/$i}" || break',
+    '  i=$((i + 1))',
+    'done',
+    say(T.cover),
+    'curl -sf -X PUT -H \'Content-Type: application/octet-stream\' --data-binary @cover.jpg "$COVER_URL"',
+    say(T.submit),
+    '#   {"post_id": …}',
+    say(T.follow),
+  ].join('\n')
+}
 
 const JOURNAL_ERROR_TEXT = new Map<string, string>([
   ['mcp_off', 'MCP non disponible pour ce compte'],
@@ -197,5 +299,6 @@ export const MCP_ACCESS_TEXTS: readonly string[] = [
   ...Object.values(MCP_SOURCE_TEXTS), ...JOURNAL_ERROR_TEXT.values(), ...Object.values(MCP_DEFAULT_LABEL),
   ...Object.values(MCP_DEFAULT_CONFIRM).flatMap(c => [c.title, c.label]), MCP_DEFAULT_CONFIRM_MESSAGE,
   ...Object.values(SUMMARY_TEXTS), NO_NAME, LOOPBACK, ...Object.values(LEVEL_TEXT),
-  ...Object.values(JOURNAL_STATUS).map(s => s.text), ...Object.values(DURATION_TEXTS),
+  ...Object.values(JOURNAL_STATUS).map(s => s.text), ...Object.values(DURATION_TEXTS), ...OTHER_ASSISTANTS.map(a => a.steps),
+  ...Object.values(AGENT_PUBLISH), ...AGENT_PUBLISH_STEPS.map(s => s.text), ...Object.values(AGENT_SCRIPT_TEXTS),
 ]

@@ -12,6 +12,7 @@ personne, et obtient la réponse que cette personne aurait avec sa session (mêm
 - Langue de la personne (`lang` « en ») transmise comme le site, par X-Chapote-Lang : messages des routes traduits.
 - IP de l'appelant transmise comme le nginx de cm (X-Cm-Client-IP signé par CM_PROXY_KEY, lu par
   user_apps.client_ip) et comme adresse du client ASGI.
+- Corps JSON (`json`) ou brut (`content` avec son `content_type`, ex. une image pour PUT /posts/{id}/cover).
 - Réponse JSON bornée (`max_bytes`) ; erreur HTTP → `BridgeError` dont `message` reprend le `detail` de la route.
 """
 from __future__ import annotations
@@ -137,13 +138,17 @@ def _message(status_code: int, body: Any) -> tuple[str, Any, Optional[str]]:
 
 
 async def call(user, method: str, path: str, *, allow: Allow, params: Optional[Mapping[str, Any]] = None,
-               json: Any = None, client_ip: Optional[str] = None, lang: Optional[str] = None,
+               json: Any = None, content: Optional[bytes] = None, content_type: Optional[str] = None,
+               client_ip: Optional[str] = None, lang: Optional[str] = None,
                max_bytes: int = MAX_BYTES) -> BridgeResponse:
-    """Appelle `method path` au nom de `user` (objet avec `.id`). Réponse 2xx : `BridgeResponse` (`data` = JSON, None
-    pour un corps vide ; `next_cursor` = en-tête X-Next-Cursor). Sinon `BridgeError`."""
+    """Appelle `method path` au nom de `user` (objet avec `.id`), avec un corps JSON (`json`) ou brut (`content` de
+    type `content_type`), jamais les deux. Réponse 2xx : `BridgeResponse` (`data` = JSON, None pour un corps vide ;
+    `next_cursor` = en-tête X-Next-Cursor). Sinon `BridgeError`."""
     method = method.upper()
     if _app is None:
         raise RuntimeError("pont du MCP utilisateur non lié (bind)")
+    if content is not None and (json is not None or not content_type):
+        raise ValueError("corps brut : sans `json`, avec son `content_type`")
     if PRINCIPAL.get() is not None:
         raise RuntimeError("appel ponté imbriqué")
     uid = getattr(user, "id", None)
@@ -158,6 +163,8 @@ async def call(user, method: str, path: str, *, allow: Allow, params: Optional[M
         headers["x-chapote-lang"] = "en"
     if ip and settings.CM_PROXY_KEY:
         headers.update({"x-cm-client-ip": ip, "x-cm-proxy-key": settings.CM_PROXY_KEY})
+    if content is not None:
+        headers["content-type"] = content_type
     transport = httpx.ASGITransport(app=_app, raise_app_exceptions=False,
                                     **({"client": (ip, 0)} if ip else {}))
 
@@ -165,7 +172,7 @@ async def call(user, method: str, path: str, *, allow: Allow, params: Optional[M
         PRINCIPAL.set(uid)
         cm_features.CHANNEL.set(cm_features.MCP)
         async with httpx.AsyncClient(transport=transport, base_url=_BASE_URL, headers=headers) as client:
-            return await client.request(method, path, params=params, json=json)
+            return await client.request(method, path, params=params, json=json, content=content)
 
     resp = await asyncio.create_task(run(), context=contextvars.copy_context())
 

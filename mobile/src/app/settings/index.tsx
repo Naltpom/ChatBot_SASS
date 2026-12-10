@@ -1,7 +1,7 @@
 import { t, locale } from '../../lib/i18n'
 // Réglages : un sommaire de rubriques, comme sur le site (/reglages). Chaque ligne dit l'état en une ligne et
 // ouvre sa rubrique : Mon compte, Préférences, Apps (à partir de deux apps), Notifications, Sécurité et connexion,
-// Stockage Google Drive, Assistant IA (si proposé), Connexions IA (si la personne a le MCP ou une connexion), Aide et
+// Stockage Google Drive, IA & MCP (si l'assistant est proposé, ou si la personne a le MCP ou une connexion), Aide et
 // avis ; « Se déconnecter » en bas, bouton neutre. Comptes et Partage n'y sont pas : ils sont dans la feuille « Moi »
 // de l'avatar ; les brouillons, dans la barre de Content.
 // Admins de CM : « Administration » (app/admin/*). Les adresses /settings?section=… et ?passkey=1 mènent à la bonne
@@ -44,9 +44,9 @@ export default function SettingsHome() {
   const [push, setPush] = useState<boolean | null>(null)
   useFocusEffect(useCallback(() => { getPush().then(p => setPush(pushOn(p))).catch(() => setPush(null)) }, []))
   const [ai, setAi] = useState(false)
-  // Rubrique seulement si l'assistant est proposé (sans appeler son API privée, qui répond 404 sinon).
+  // Assistant proposé ou non, sans appeler son API privée, qui répond 404 sinon.
   useEffect(() => { getAiPublic().then(r => setAi(!!r.enabled)).catch(() => setAi(false)) }, [])
-  // Relu au retour : une révocation faite dans la rubrique peut la faire disparaître.
+  // Relu au retour : une révocation faite dans l'onglet MCP peut le faire disparaître.
   const [mcp, setMcp] = useState<McpText | null>(null)
   useFocusEffect(useCallback(() => {
     getAiConnections().then(r => setMcp(aiConnectionsSummary(aiConnectionsView(r), r?.connections.length ?? 0))).catch(() => setMcp(null))
@@ -86,8 +86,7 @@ export default function SettingsHome() {
           value={me?.twofa_enabled ? t('Vérification en deux étapes activée') : t('Vérification en deux étapes désactivée')} />
         <Divider />
         <NavRow icon="layers" label={t('Stockage Google Drive')} value={storage} onPress={() => router.push('/storage')} />
-        {ai ? <><Divider /><NavRow icon="bolt" label={t('Assistant IA')} onPress={() => router.push('/assistant-settings')} /></> : null}
-        {mcp ? <><Divider /><NavRow icon="link" label={t('Connexions IA')} value={t(...mcp)} onPress={() => router.push('/settings/ai-connections')} /></> : null}
+        {ai || mcp ? <><Divider /><NavRow icon="bolt" label={t('IA & MCP')} value={mcp ? t(...mcp) : null} onPress={() => router.push('/settings/ai')} /></> : null}
         <Divider />
         <NavRow icon="info" label={t('Aide et avis')} value={t('Donner mon avis, conditions, version')} onPress={() => router.push('/settings/help')} />
       </Card>

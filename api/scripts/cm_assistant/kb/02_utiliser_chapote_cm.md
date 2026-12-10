@@ -27,7 +27,7 @@ Source : documentation de Chapote CM (docs/CM.md), réécrite en mots simples. S
 
 ## Préparer une publication en discutant avec l'assistant
 
-- Une fois l'assistant activé (Réglages → Assistant IA, et pour chaque compte le droit « planning »), vous pouvez lui demander par exemple : « programme ma vidéo Paul's Dream sur TikTok demain soir ».
+- Une fois l'assistant activé (Réglages → IA & MCP → Chatbot, et pour chaque compte le droit « planning »), vous pouvez lui demander par exemple : « programme ma vidéo Paul's Dream sur TikTok demain soir ».
 - L'assistant cherche la vidéo dans votre bibliothèque, propose des créneaux libres d'après votre planning et vos meilleures heures, reprend le style de vos légendes, et vous demande ce qu'il ne peut pas choisir à votre place (qui peut voir la vidéo sur TikTok, vidéo pour enfants ou non sur YouTube).
 - Il prépare alors un brouillon et vous donne deux liens : « Lancer la programmation » (programme le brouillon tel qu'il est, une seule fois) et « Ouvrir le brouillon » (pour le relire et le modifier dans Nouvelle publication).
 - L'assistant ne programme jamais rien lui-même : c'est vous qui cliquez. Le lien est signé par Chapote CM ; s'il ne correspond plus au brouillon (brouillon modifié depuis), il est refusé.

@@ -707,17 +707,19 @@ async def set_flags(db: AsyncSession, c: CmComment, items: list[dict], *, source
 
 def service_reply(c: CmComment) -> bool:
     """Réponse (publique ou privée) en file pour la routine, demandée avec le jeton de service, par une règle de
-    mot-clé (via « rule:<id> ») ou par une automatisation (via « chain:<règle> »)."""
+    mot-clé (via « rule:<id> »), par une automatisation (via « chain:<règle> ») ou par un assistant du MCP utilisateur
+    (via « mcp:<personne> »)."""
     act = c.pending_action or {}
     via = str(act.get("via") or "")
-    return (via == "service" or via.startswith(("rule:", "chain:"))) and act.get("type") in ("reply", "private_reply")
+    return (via == "service" or via.startswith(("rule:", "chain:", "mcp:"))) \
+        and act.get("type") in ("reply", "private_reply")
 
 
 def block_service_reply(c: CmComment) -> None:
-    """Commentaire passé en « never » : la réponse demandée par le jeton de service, une règle de mot-clé ou une
-    automatisation n'est jamais livrée (GET /routine/actions ne la rend plus ; erreur visible sur le commentaire).
-    Celles d'une personne ne sont pas touchées. Le « Traité MCP » posé à la demande de l'agent est retiré (rien n'est
-    parti). Ne valide pas."""
+    """Commentaire passé en « never » : la réponse demandée par le jeton de service, une règle de mot-clé, une
+    automatisation ou un assistant du MCP utilisateur n'est jamais livrée (GET /routine/actions ne la rend plus ;
+    erreur visible sur le commentaire). Celles d'une personne ne sont pas touchées. Le « Traité MCP » posé à la
+    demande de l'agent est retiré (rien n'est parti). Ne valide pas."""
     from src.services import cm_inbox
     cm_inbox.unmark_queued_agent(c)
     c.pending_action = None

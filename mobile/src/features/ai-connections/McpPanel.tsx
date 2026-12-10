@@ -1,19 +1,21 @@
-// Réglages → Connexions IA (docs/CM_MCP_UTILISATEUR.md) : assistants IA reliés au MCP de cm. Selon l'état de la
-// personne (aiConnectionsView) :
-// - ready : adresse du connecteur et commande Claude Code à copier ;
+// Réglages → IA & MCP, onglet MCP (app/settings/ai.tsx, docs/CM_MCP_UTILISATEUR.md) : assistants IA reliés au MCP de
+// cm. Selon l'état de la personne (aiConnectionsView) :
+// - ready : adresse du connecteur et commande Claude Code à copier, autres assistants, publication depuis un agent ;
 // - paused : bandeau « MCP temporairement coupé pour tous », connexions gardées ;
 // - user_off : « MCP disponible » éteint pour la personne, connexions encore révocables ;
-// - hidden (404 de l'API, ou ni MCP ni connexion) : retour aux Réglages.
-// Puis les connexions (révoquer une ou toutes, avec confirmation) et le journal des appels, page par page.
-import { useRouter } from 'expo-router'
+// - hidden (404 de l'API, ou ni MCP ni connexion) : `onHidden`, l'écran retire l'onglet.
+// Puis le lien vers la page publique du connecteur (outils, sécurité), ouverte dans le navigateur, les connexions
+// (révoquer une ou toutes, avec confirmation) et le journal des appels, page par page.
 import { useCallback, useEffect, useState } from 'react'
 import { RefreshControl, View } from 'react-native'
+import * as WebBrowser from 'expo-web-browser'
 import { aiConnectionsView, appendJournal, connectionName, type AiConnection, type AiConnections, type AiJournalEntry } from '../../core/mcp-access.ts'
+import { MCP_CONNECTOR_PAGE } from '../../core/mcp-tools.ts'
 import { getAiConnections, getAiJournal, revokeAiConnection, revokeAllAiConnections } from '../../lib/api-ai-connections'
 import { API_URL, ApiError } from '../../lib/http'
 import { t } from '../../lib/i18n'
-import { ConnectionsCard, ConnectorCard, JournalRow } from '../../features/ai-connections/parts'
-import { revokedText } from '../../features/ai-connections/logic'
+import { AgentPublishCard, ConnectionsCard, ConnectorCard, JournalRow, OtherAssistantsCard } from './parts'
+import { revokedText } from './logic'
 import { Button, Label, Msg, SCREEN_MAX_WIDTH, Skeleton, Txt } from '../../ui/kit'
 import { CellDivider, List } from '../../ui/list'
 import { space, useTheme } from '../../ui/theme'
@@ -22,8 +24,7 @@ import { showDialog } from '../../ui/dialog'
 type Journal = { items: AiJournalEntry[]; next: string | null }
 const errorText = (e: unknown) => (e as Error)?.message || t('Erreur')
 
-export default function AiConnectionsSettings() {
-  const router = useRouter()
+export function McpPanel({ onHidden }: { onHidden: () => void }) {
   const { c } = useTheme()
   // undefined : pas encore lu ; null : rubrique absente (404).
   const [data, setData] = useState<AiConnections | null | undefined>(undefined)
@@ -40,11 +41,7 @@ export default function AiConnectionsSettings() {
   useEffect(() => { load() }, [load])
 
   const view = data === undefined ? null : aiConnectionsView(data)
-  useEffect(() => {
-    if (view !== 'hidden') return
-    if (router.canGoBack()) router.back()
-    else router.replace('/settings')
-  }, [view]) // eslint-disable-line react-hooks/exhaustive-deps -- router omis : quitté seulement quand la rubrique devient absente
+  useEffect(() => { if (view === 'hidden') onHidden() }, [view, onHidden])
 
   const showMore = () => {
     const next = journal?.next
@@ -93,7 +90,9 @@ export default function AiConnectionsSettings() {
         </Msg>
       ) : null}
       {view === 'user_off' ? <Msg>{t('Le MCP n’est pas disponible pour votre compte : vos assistants IA ne peuvent plus agir. Vous pouvez encore révoquer leurs connexions.')}</Msg> : null}
-      {view === 'ready' ? <ConnectorCard origin={API_URL} /> : null}
+      {view === 'ready' ? <><ConnectorCard origin={API_URL} /><OtherAssistantsCard /><AgentPublishCard origin={API_URL} /></> : null}
+      <Button small kind="ghost" icon="external" title={t('Ce que l’assistant peut faire')}
+        onPress={() => { WebBrowser.openBrowserAsync(`${API_URL}${MCP_CONNECTOR_PAGE}`).catch(() => {}) }} />
       <ConnectionsCard connections={data ? connections : null} onRevoke={revoke} onRevokeAll={revokeAll} />
       <Label>{t('Journal des appels')}</Label>
       {journal && journal.items.length === 0 ? <Txt small muted>{t('Aucun appel pour l’instant.')}</Txt> : null}

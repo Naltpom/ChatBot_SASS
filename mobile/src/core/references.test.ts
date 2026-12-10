@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  agentActionLabel, agentBy, insertKey, keywordState, noRuleReads, ownValues, placeholders, refChanges, refKeyError, refKeysOf,
+  AGENT_BY_ASSISTANT, agentActionLabel, agentBy, insertKey, keywordState, noRuleReads, ownValues, placeholders, refChanges, refKeyError, refKeysOf,
   refSlotsPath, refValueError, showRefsBlock, slotEffect, slotState, slotsErrors, sortSlots, unknownRefs, valueItems,
   REF_VALUES_PATH,
 } from './references.ts'
@@ -58,6 +58,7 @@ test('« Traité MCP » : action et auteur', () => {
   assert.equal(agentBy({ by: 'routine' }), 'routine')
   assert.equal(agentBy({ by: 'human' }), null)
   assert.equal(agentBy({ by: null }), null)
+  assert.equal(agentBy({ by: 'mcp:12' }), AGENT_BY_ASSISTANT)
 })
 
 const rule = (id: number, words: string[], blocks: boolean): RefSlotRule => ({ id, words, blocks })

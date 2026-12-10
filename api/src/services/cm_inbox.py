@@ -188,14 +188,21 @@ def is_chain(via: Optional[str]) -> bool:
     return str(via or "").startswith("chain:")
 
 
+def is_named_agent(via: Optional[str]) -> bool:
+    """Action notée « Traité MCP » au nom de `via` : automatisation de Chain Maker (`chain:<règle>`) ou assistant du
+    MCP utilisateur (`mcp:<personne>`, cm_inbox_actions.mcp_via)."""
+    return is_chain(via) or str(via or "").startswith("mcp:")
+
+
 def unmark_queued_agent(c: CmComment) -> None:
-    """Action du jeton de service ou d'une automatisation en file pour la routine, annulée ou en échec (routine
+    """Action du jeton de service, d'une automatisation ou d'un assistant du MCP utilisateur en file pour la routine,
+    annulée ou en échec (routine
     ok=false, étiquette « never », compte déplacé) : le « Traité MCP » posé à la demande est retiré, le commentaire
     revient dans agent=todo (rien n'a été fait sur la plateforme). À appeler AVANT de vider pending_action. Ne valide
     pas."""
     act = c.pending_action or {}
     via = act.get("via")
-    mine = via == "service" or (is_chain(via) and c.agent_processed_by == str(via)[:48])
+    mine = via == "service" or (is_named_agent(via) and c.agent_processed_by == str(via)[:48])
     if mine and c.agent_action == AGENT_OF_KIND.get(act.get("type")):
         c.agent_processed_at = c.agent_processed_by = c.agent_action = c.agent_note = None
 
@@ -749,7 +756,8 @@ def done(c: CmComment, kind: str, text: Optional[str], user_id: Optional[int], w
          via: Optional[str] = None) -> None:
     """Action faite (par l'API ou par la routine). Demandée par le jeton de service (`via = "service"`) : la réponse
     est notée (texte, heure) mais le statut ne change pas ; « Traité MCP » à la place (agent_*). Demandée par une
-    automatisation (`via = "chain:<règle>"`) : statut changé, et « Traité MCP » à son nom."""
+    automatisation (`via = "chain:<règle>"`) ou un assistant du MCP utilisateur (`via = "mcp:<personne>"`) : statut
+    changé, et « Traité MCP » à son nom."""
     agent = via == "service"
     if kind == "reply":
         c.reply_text, c.replied_at, c.replied_by_user_id = text, when, user_id
@@ -762,8 +770,8 @@ def done(c: CmComment, kind: str, text: Optional[str], user_id: Optional[int], w
         c.private_replied_at = when
         if not agent and c.status == "new":
             c.status = "contacted"
-    if (agent or is_chain(via)) and kind in AGENT_OF_KIND:
-        mark_agent(c, AGENT_OF_KIND[kind], by=via if is_chain(via) else None, when=when)
+    if (agent or is_named_agent(via)) and kind in AGENT_OF_KIND:
+        mark_agent(c, AGENT_OF_KIND[kind], by=via if is_named_agent(via) else None, when=when)
     c.pending_action = None
     c.action_error = None
 
@@ -785,4 +793,4 @@ def dm_window_open(messages: list[dict], me) -> bool:
     return False
 
 
-__all__ = ["capabilities", "effective_caps", "gap_videos", "backfill", "mark_synced", "mark_agent", "is_chain", "unmark_queued_agent", "cancel_queued", "agent_out", "comment_out", "ingest_routine", "sync_due", "act", "done", "pending", "IG_MODE_API"]
+__all__ = ["capabilities", "effective_caps", "gap_videos", "backfill", "mark_synced", "mark_agent", "is_chain", "is_named_agent", "unmark_queued_agent", "cancel_queued", "agent_out", "comment_out", "ingest_routine", "sync_due", "act", "done", "pending", "IG_MODE_API"]

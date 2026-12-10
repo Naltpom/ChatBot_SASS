@@ -26,13 +26,29 @@ EN = {
     "Personne inconnue.": "Unknown person.",
     "Une publication ne vise que des comptes d'un même propriétaire : faites une publication par propriétaire.":
         "A post can only target accounts of the same owner: make one post per owner.",
-    "Une vidéo se programme depuis la bibliothèque : donnez `asset_id` (content_list_assets).":
-        "A video is scheduled from the library: give `asset_id` (content_list_assets).",
+    "Une vidéo se programme ici depuis la bibliothèque (`asset_id`, content_list_assets) ; un fichier de "
+    "l'assistant ou d'une adresse : content_create_media_post.":
+        "Here a video is scheduled from the library (`asset_id`, content_list_assets); for a file from the assistant "
+        "or from an address: content_create_media_post.",
     "Ce brouillon a déjà été programmé ou écarté.": "This draft has already been scheduled or dismissed.",
     "Ce brouillon ne vise aucun compte : ouvrez-le pour choisir.":
         "This draft targets no account: open it to choose.",
     "Les étiquettes ne sont pas ouvertes aux assistants IA pour votre compte.":
         "Labels are not open to AI assistants for your account.",
+    "Donnez une seule source du fichier : `file`, `items` (carrousel) ou `media_url`.":
+        "Give a single source for the file: `file`, `items` (carousel) or `media_url`.",
+    "Un carrousel se décrit par `items` : un élément par image ou vidéo, dans l'ordre.":
+        "A carousel is described by `items`: one element per image or video, in order.",
+    "`items` sert au carrousel seulement : pour une vidéo, une image ou une story, donnez `file`.":
+        "`items` is for carousels only: for a video, an image or a story, give `file`.",
+    "Rien n'a été créé. Montrez ces publications à la personne : avec son accord explicite, refaites le même appel "
+    "avec `confirm_rotation` = `candidate_ids` ; sinon, un fichier plus petit ou de la place libérée dans l'app.":
+        "Nothing was created. Show these posts to the person: with their explicit consent, make the same call again "
+        "with `confirm_rotation` = `candidate_ids`; otherwise, use a smaller file or free up space in the app.",
+    "Image de couverture refusée ({}).": "Cover image refused ({}).",
+    "Image de couverture non récupérée ({}).": "Cover image not retrieved ({}).",
+    "{} La publication est annulée : créez-en une nouvelle avec un fichier accepté.":
+        "{} The post is cancelled: create a new one with an accepted file.",
 
     # ---- Pages de consentement
     "Connexion d'un assistant IA": "Connect an AI assistant",

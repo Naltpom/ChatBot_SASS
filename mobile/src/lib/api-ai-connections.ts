@@ -1,4 +1,4 @@
-// Connexions IA de la personne connectée (Réglages → Connexions IA) : assistants reliés au MCP de cm, révocation,
+// Connexions IA de la personne connectée (Réglages → IA & MCP, onglet MCP) : assistants reliés au MCP de cm, révocation,
 // journal des appels. Routes de api/src/routers/cm_ai_connections.py (docs/CM_MCP_UTILISATEUR.md).
 import { ApiError, call, callPage, type Page } from './http'
 import { aiConnectionPath, aiConnectionsPath, aiJournalPath, type AiConnections, type AiJournalEntry } from '../core/mcp-access.ts'

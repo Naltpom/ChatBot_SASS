@@ -541,9 +541,11 @@ l'heure : la routine la publie elle-même (`GET /routine/due`, `GET /routine/tar
   puis `POST /routine/actions/{id}/done?org_id=` `{ok: true}` ou `{ok: false, error}`. `via` : `null` (une personne
   dans cm), `"service"` (le jeton de service : statut inchangé une fois faite, « Traité MCP »), `"rule:<id>"` (une
   règle de mot-clé : faite, le commentaire passe « contacté » pour la réponse privée à un commentaire à traiter,
-  « répondu » pour la réponse publique) ou `"chain:<règle>"` (une automatisation de Chain Maker,
+  « répondu » pour la réponse publique), `"chain:<règle>"` (une automatisation de Chain Maker,
   docs/CM_CHAIN_COMMUNITY.md §6 : faite, statut changé comme pour une personne (répondu, masqué, contacté), et
-  « Traité MCP » à son nom ; `ok: false` retire ce « Traité MCP », le commentaire revient dans `agent=todo`). Une
+  « Traité MCP » à son nom ; `ok: false` retire ce « Traité MCP », le commentaire revient dans `agent=todo`) ou
+  `"mcp:<personne>"` (un assistant du MCP utilisateur au nom de cette personne, docs/CM_MCP_UTILISATEUR.md
+  « Outils Community » : même suite que `"chain:<règle>"`, « Traité MCP » à ce nom). Une
   réponse en file passée en « never » avant d'être livrée est annulée (`reply_blocked_by_flag`), quel que soit `via`
   sauf `null`, si la fonction étiquettes est ouverte pour le tiroir du commentaire.
 - Tant que la permission « commentaires » n'est pas accordée à cm par Meta, les actions sur les commentaires

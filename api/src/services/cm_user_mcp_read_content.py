@@ -146,11 +146,15 @@ async def content_list_posts(
 
 @tool(app="content", level="read", description=(
     "Une publication en entier : titre, légende, nature, références et chaque cible avec ses options par réseau. "
-    "`hidden_targets` : cibles sur des comptes que je ne vois pas."))
+    "`hidden_targets` : cibles sur des comptes que je ne vois pas. Fichier en cours d'envoi (status RECEIVING) : "
+    "`received_bytes` (octets reçus, `video_size` attendus) ; fichier que cm télécharge depuis une adresse : "
+    "`download` {state : running, done ou failed ; reason_code de l'échec}, puis les cibles programmées, ou en "
+    "échec avec la raison si le fichier est refusé."))
 async def content_get_post(
         post_id: Annotated[int, Field(ge=1, description="Publication (content_list_posts).")]) -> dict:
     r = await bridge("GET", f"/api/cm/posts/{post_id}", allow=[POST])
-    return _post(r.data or {}, full=True)
+    data = r.data or {}
+    return {**_post(data, full=True), **pick(data, "video_size", "received_bytes", "download")}
 
 
 @tool(app="content", level="read", description=(

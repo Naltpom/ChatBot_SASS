@@ -784,11 +784,13 @@ sur un détail (publication, projet de clip, fiche vidéo…).
 - **Confirmations** (site) : jamais de fenêtre du navigateur ; `confirmDialog()` (`cm/src/components/confirm.tsx`)
   ouvre une feuille « Annuler / geste », seulement pour ce qui retire, efface ou ne se défait pas.
 - **Réglages** = sommaire de rubriques, chacune avec son adresse : web `/reglages/compte|preferences|apps|notifications|
-  securite|stockage|assistant-ia|aide` (sommaire à gauche sur ordinateur, `/reglages` ouvre « Mon compte ») ; app
-  `/settings` (sommaire), `/settings/preferences|apps|notifications|security|help`, `/account`, `/storage`,
-  `/assistant-settings`. La rubrique Apps n'apparaît qu'à partir de deux apps (voir « Apps et lanceur »). Les
-  anciennes adresses (`/reglages#notifications`, `?avis=1`, `/avis`, `/settings?section=…`, `?passkey=1`) mènent à la
-  bonne rubrique.
+  securite|stockage|ia|aide` (sommaire à gauche sur ordinateur, `/reglages` ouvre « Mon compte ») ; app
+  `/settings` (sommaire), `/settings/preferences|apps|notifications|security|help|ai`, `/account`, `/storage`.
+  La rubrique Apps n'apparaît qu'à partir de deux apps (voir « Apps et lanceur »). La rubrique « IA & MCP » a deux
+  onglets, MCP (assistants externes, docs/CM_MCP_UTILISATEUR.md) puis Chatbot (assistant intégré, docs/CM_MCP.md),
+  choisis par `?onglet=mcp|chatbot` ; un onglet sans objet n'est pas proposé, un seul s'affiche sans barre, aucun : pas
+  de rubrique. Les anciennes adresses (`/reglages#notifications`, `?avis=1`, `/avis`, `/settings?section=…`,
+  `?passkey=1`, `/reglages/assistant-ia`, `/reglages/connexions-ia`) mènent à la bonne rubrique.
 - **Préférences** : la langue et la couleur sont enregistrées sur le compte (`/api/cm/profile`, `prefs_rev`) ; le
   thème clair / sombre est propre à chaque appareil (ni envoyé ni repris : `cm/src/appearance-logic.ts`,
   `mobile/src/lib/appearance-logic.ts`). App Android : interrupteur « Icône assortie à la couleur » (module natif).

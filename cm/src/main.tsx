@@ -10,6 +10,7 @@ import './styles.css'
 import { applyAppearance, getAppearance, syncAppearance } from './palette'
 import { t } from './i18n'
 import { SECTIONS } from './pages/settings/sections'
+import { aiSettingsWebPath } from './core/ai-settings.ts'
 import { isNewAccount } from './onboarding'
 import { JOURNEY_PATHS, journeyOfPath, type Journey } from './parcours'
 import { clipMakerPath, podcastShowPath } from './nav'
@@ -80,6 +81,8 @@ const Contact = lazyPage(() => import('./pages/Contact'))
 const Fonctionnalites = lazyPage(() => import('./pages/Fonctionnalites'))
 // Page publique « Notre vision » (pré-rendue, données de l'API) et son édition dans l'administration (user story 62).
 const Vision = lazyPage(() => import('./pages/Vision'))
+// Page publique « Connecteur MCP » (pré-rendue) : le MCP utilisateur expliqué, liste des outils comprise.
+const ConnecteurMcp = lazyPage(() => import('./pages/ConnecteurMcp'))
 const Settings = lazyPage(() => import('./pages/Settings'))
 const SettingsHome = lazyPage(async () => ({ default: (await import('./pages/Settings')).SettingsHome }))
 const Account = lazyPage(() => import('./pages/settings/Account'))
@@ -87,8 +90,7 @@ const Preferences = lazyPage(() => import('./pages/settings/Preferences'))
 const NotificationSettings = lazyPage(() => import('./pages/settings/Notifications'))
 const Security = lazyPage(() => import('./pages/settings/Security'))
 const StorageSettings = lazyPage(() => import('./pages/settings/Storage'))
-const AssistantSettings = lazyPage(() => import('./pages/AssistantSettings'))
-const AiConnectionsSettings = lazyPage(() => import('./pages/settings/AiConnections'))
+const AiSettings = lazyPage(() => import('./pages/settings/AiSettings'))
 const Help = lazyPage(() => import('./pages/settings/Help'))
 const AppsSettings = lazyPage(() => import('./pages/settings/AppsSettingsPage'))
 const AppsPortal = lazyPage(() => import('./pages/AppsPortalPage'))
@@ -126,7 +128,7 @@ const JourneyPlanifier = lazyPage(() => import('./pages/parcours/Planifier'))
 const JourneyDiscussion = lazyPage(() => import('./pages/parcours/Discussion'))
 const JourneyCallback = lazyPage(async () => ({ default: (await import('./pages/parcours/shared')).JourneyCallback }))
 
-const PUBLIC = ['/', '/connexion', '/inscription', '/mot-de-passe-oublie', '/privacy', '/terms', '/cgv', '/avis', '/politique-ia', '/mentions-legales', '/fonctionnalites', '/vision', '/test-accueil',
+const PUBLIC = ['/', '/connexion', '/inscription', '/mot-de-passe-oublie', '/privacy', '/terms', '/cgv', '/avis', '/politique-ia', '/mentions-legales', '/fonctionnalites', '/vision', '/connecteur-mcp', '/test-accueil',
   ...Object.values(JOURNEY_PATHS)]
 const HINT = 'cm.session'
 const hadSession = () => { try { return localStorage.getItem(HINT) === '1' } catch { return false } }
@@ -234,7 +236,7 @@ function Shell() {
     : (launchStatus?.maintenance ? 'maintenance' : 'app')
   useEffect(() => {
     if (mode !== 'app') return                    // pages de la liste d'attente et de maintenance : leur propre titre
-    if ((pathname === '/' && !me) || pathname === '/privacy' || pathname === '/terms' || pathname === '/cgv' || pathname === '/mentions-legales' || pathname === '/fonctionnalites' || pathname === '/vision' || pathname === '/test-accueil' || pathname.startsWith("/promo")) return   // la landing, les pages légales, /fonctionnalites, /vision, /test-accueil et /promo posent leur titre
+    if ((pathname === '/' && !me) || pathname === '/privacy' || pathname === '/terms' || pathname === '/cgv' || pathname === '/mentions-legales' || pathname === '/fonctionnalites' || pathname === '/vision' || pathname === '/connecteur-mcp' || pathname === '/test-accueil' || pathname.startsWith("/promo")) return   // la landing, les pages légales, /fonctionnalites, /vision, /connecteur-mcp, /test-accueil et /promo posent leur titre
     document.title = `${TITLES[pathname] ? t(TITLES[pathname]) + ' · ' : ''}Chapote CM`
   }, [pathname, me, mode])
 
@@ -307,6 +309,7 @@ function JourneyRoutes({ journey }: { journey: Journey }) {
         <Route path="/fonctionnalites" element={<Fonctionnalites />} />
         <Route path="/test-accueil" element={<TestAccueil />} />
         <Route path="/vision" element={<Vision />} />
+        <Route path="/connecteur-mcp" element={<ConnecteurMcp />} />
         <Route path="/confirmer-email" element={<ConfirmEmail />} />
         {PLATFORM_IDS.filter(isOAuth).map(p => <Route key={p} path={`/${p}/callback`} element={<JourneyCallback platform={p} journey={journey} />} />)}
         <Route path="/drive/callback" element={<JourneyCallback platform="drive" journey={journey} />} />
@@ -331,6 +334,7 @@ function Closed({ mode, me }: { mode: Exclude<Mode, 'app'>; me: boolean }) {
         <Route path="/test-accueil" element={<TestAccueil />} />
         {/* Lit l'API publique, avec son contenu de repli si elle ne répond pas. */}
         <Route path="/vision" element={<Vision />} />
+        <Route path="/connecteur-mcp" element={<ConnecteurMcp />} />
         {mode === 'waitlist' && <Route path="/avis" element={<Contact />} />}
         <Route path="/confirmer-email" element={<ConfirmEmail />} />
         {mode === 'maintenance' && !me && <Route path="/connexion" element={<Login />} />}
@@ -361,6 +365,7 @@ function Pages({ me, ready }: { me: boolean; ready: boolean }) {
         <Route path="/politique-ia" element={<AiPolicy />} />
         <Route path="/fonctionnalites" element={<Fonctionnalites />} />
         <Route path="/vision" element={<Vision />} />
+        <Route path="/connecteur-mcp" element={<ConnecteurMcp />} />
         <Route path="/avis" element={<Contact />} />
         <Route path="*" element={ready ? <ToLogin /> : <Splash />} />
       </Routes>
@@ -380,6 +385,7 @@ function Pages({ me, ready }: { me: boolean; ready: boolean }) {
       <Route path="/politique-ia" element={<Suspense fallback={<Splash />}><AiPolicy /></Suspense>} />
       <Route path="/fonctionnalites" element={<Suspense fallback={<Splash />}><Fonctionnalites /></Suspense>} />
       <Route path="/vision" element={<Suspense fallback={<Splash />}><Vision /></Suspense>} />
+      <Route path="/connecteur-mcp" element={<Suspense fallback={<Splash />}><ConnecteurMcp /></Suspense>} />
       {/* Plan de lancement (réservé au superadmin, contrôlé dans la page ; noindex). */}
       <Route path="/promo/*" element={<Suspense fallback={<Splash />}><Promo /></Suspense>} />
       <Route path="/test-accueil" element={<Suspense fallback={<Splash />}><TestAccueil /></Suspense>} />
@@ -416,8 +422,9 @@ function Pages({ me, ready }: { me: boolean; ready: boolean }) {
           <Route path="notifications" element={<NotificationSettings />} />
           <Route path="securite" element={<Security />} />
           <Route path="stockage" element={<StorageSettings />} />
-          <Route path="assistant-ia" element={<AssistantSettings />} />
-          <Route path="connexions-ia" element={<AiConnectionsSettings />} />
+          <Route path="ia" element={<AiSettings />} />
+          <Route path="assistant-ia" element={<Navigate to={aiSettingsWebPath('chatbot')} replace />} />
+          <Route path="connexions-ia" element={<Navigate to={aiSettingsWebPath('mcp')} replace />} />
           <Route path="aide" element={<Help />} />
           <Route path="*" element={<Navigate to="/reglages" replace />} />
         </Route>
