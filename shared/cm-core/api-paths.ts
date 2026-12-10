@@ -27,3 +27,7 @@ export const profileAppsPath = () => '/api/cm/profile/apps'
 export const twitchOAuthPath = (step: 'start' | 'exchange') => `/api/cm/twitch/oauth/${step}`
 /** Chaînes Twitch de la personne (GET) ; avec un id : déconnexion (DELETE). */
 export const twitchAccountsPath = (id?: number) => `/api/cm/twitch/accounts${id === undefined ? '' : `/${id}`}`
+/** Sous-titres YouTube d'une cible : liste (GET), ajout (POST, fichier .srt ou .vtt) ; avec une langue : retrait
+ *  (DELETE). */
+export const targetCaptionsPath = (id: number, language?: string) =>
+  `/api/cm/targets/${id}/captions${language ? `/${encodeURIComponent(language)}` : ''}`

@@ -1,0 +1,151 @@
+// FICHIER COPIÉ depuis shared/cm-core/youtube.test.ts : ne le modifiez pas ici (node shared/sync.mjs).
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { targetCaptionsPath } from './api-paths.ts'
+import {
+  canReplaceVideo, captionProblem, defaults, durationProblem, fromApi, isLongVideo, onlineEditable, studioUrl, tagsLength,
+  toApi, uploadStep, visibilityChoices, youtubeProblems, youtubeUpload, YT_PLAYLISTS_MAX,
+} from './youtube.ts'
+import type { YouTubeConfig, YouTubeOpts } from './youtube.ts'
+
+const LONG: YouTubeConfig = { youtube_max_duration_sec: 180, youtube_long_max_duration_sec: 43200, features: { youtube_long: true } }
+const SHORTS_ONLY: YouTubeConfig = { youtube_max_duration_sec: 180 }
+
+const full: YouTubeOpts = {
+  title: 'Blanche-Neige, le conte en entier', description: '00:00 Début\n05:12 Le miroir', tags: 'conte, grimm, histoire du soir',
+  category: '24', language: 'fr', audioLanguage: 'fr-FR', visibility: 'scheduled', publishAt: '2027-01-04T20:30:00Z',
+  license: 'creativeCommon', embeddable: false, publicStats: false, kids: 'no', synthetic: true, recordingDate: '2026-11-30',
+  paidPlacement: true, notify: false, playlists: [{ id: 'PL123' }, { title: 'Contes en entier' }], firstComment: 'Quel conte ensuite ?',
+}
+
+test('durée : vidéo longue acceptée, 15 min au plus sur une chaîne connue non vérifiée', () => {
+  assert.equal(durationProblem(600, LONG, 'allowed'), null)
+  assert.equal(durationProblem(600, LONG, null), null)
+  assert.ok(durationProblem(1000, LONG, 'eligible'))
+  assert.ok(durationProblem(1000, LONG, 'disallowed'))
+  assert.equal(durationProblem(1000, LONG, null), null)
+  assert.equal(durationProblem(1000, LONG, 'allowed'), null)
+  assert.ok(durationProblem(43201, LONG, 'allowed'))
+  assert.equal(durationProblem(43200, LONG, 'allowed'), null)
+  assert.equal(durationProblem(null, LONG, 'eligible'), null)
+})
+
+test('durée : serveur sans vidéo longue, Shorts seulement', () => {
+  assert.equal(durationProblem(180, SHORTS_ONLY, null), null)
+  assert.equal(durationProblem(181, SHORTS_ONLY, null), 'vidéo trop longue pour un Short (3 min au plus).')
+  assert.equal(durationProblem(181, null, null), 'vidéo trop longue pour un Short (3 min au plus).')
+  assert.equal(durationProblem(600, { youtube_long_max_duration_sec: 43200 }, null), null)
+  assert.equal(isLongVideo(181, LONG), true)
+  assert.equal(isLongVideo(180, LONG), false)
+  assert.equal(isLongVideo(null, LONG), false)
+})
+
+test('aller-retour fromApi / toApi de toutes les options', () => {
+  const api = toApi(full)
+  assert.deepEqual(api, {
+    title: 'Blanche-Neige, le conte en entier', description: '00:00 Début\n05:12 Le miroir', tags: ['conte', 'grimm', 'histoire du soir'],
+    category_id: '24', default_language: 'fr', default_audio_language: 'fr-FR', privacy_status: 'public',
+    publish_at: '2027-01-04T20:30:00Z', license: 'creativeCommon', embeddable: false, public_stats_viewable: false,
+    made_for_kids: false, synthetic_media: true, recording_date: '2026-11-30', paid_product_placement: true,
+    notify_subscribers: false, playlists: [{ id: 'PL123' }, { title: 'Contes en entier' }], first_comment: 'Quel conte ensuite ?',
+  })
+  assert.deepEqual(fromApi(api), full)
+  for (const visibility of ['public', 'unlisted', 'private'] as const) {
+    const o = { ...full, visibility, publishAt: '' }
+    assert.deepEqual(fromApi(toApi(o)), o)
+  }
+  assert.deepEqual(fromApi(toApi(defaults())), defaults())
+})
+
+test('toApi : champs vides à null, « planifiée » = publique + date', () => {
+  const api = toApi({ ...defaults(), title: '  ', tags: ' #a , ,b ', visibility: 'private', publishAt: '2027-01-01T00:00:00Z' })
+  assert.equal(api.title, null)
+  assert.equal(api.description, null)
+  assert.deepEqual(api.tags, ['a', 'b'])
+  assert.equal(api.privacy_status, 'private')
+  assert.equal(api.publish_at, null)
+  assert.equal(api.default_language, null)
+  assert.equal(api.recording_date, null)
+  assert.equal(api.first_comment, null)
+  assert.equal(api.made_for_kids, null)
+  assert.deepEqual(api.playlists, [])
+})
+
+test('fromApi : valeurs inconnues ignorées, replis de la base', () => {
+  const b = defaults()
+  const o = fromApi({ privacy_status: 'secret', license: 'gpl', category_id: 27, recording_date: '2026-11-30T00:00:00Z',
+    playlists: [{ id: ' PL9 ' }, { title: '' }, null, { title: 'X' }], made_for_kids: true }, b)
+  assert.equal(o.visibility, 'public')
+  assert.equal(o.license, 'youtube')
+  assert.equal(o.category, '27')
+  assert.equal(o.recordingDate, '2026-11-30')
+  assert.deepEqual(o.playlists, [{ id: 'PL9' }, { title: 'X' }])
+  assert.equal(o.kids, 'yes')
+  assert.equal(fromApi({ privacy_status: 'public', publish_at: '2027-01-04T20:30:00Z' }).visibility, 'scheduled')
+})
+
+test('problèmes de saisie : mêmes contrôles que l’API', () => {
+  assert.deepEqual(youtubeProblems(full, { duration: 600, config: LONG, longUploads: 'allowed' }), [])
+  assert.deepEqual(youtubeProblems({ ...full, kids: '' }, { duration: null, config: LONG }), ['indiquez si la vidéo est conçue pour les enfants.'])
+  const bad = youtubeProblems({ ...full, title: 'a <b>', language: 'français', publishAt: '',
+    playlists: Array.from({ length: YT_PLAYLISTS_MAX + 1 }, (_, i) => ({ id: `PL${i}` })) }, { duration: 1000, config: LONG, longUploads: 'eligible' })
+  assert.equal(bad.length, 5)
+  assert.ok(youtubeProblems({ ...full, description: 'é'.repeat(2501) }, { duration: null, config: LONG }).length === 1)
+  assert.equal(tagsLength(['a b', 'c']), 7)
+})
+
+test('visibilités : « planifiée » impossible après la sortie', () => {
+  assert.ok(visibilityChoices(false).some(([k]) => k === 'scheduled'))
+  assert.ok(!visibilityChoices(true).some(([k]) => k === 'scheduled'))
+  assert.equal(visibilityChoices(true).length, 3)
+})
+
+test('étapes d’avancement d’une vidéo envoyée à l’avance', () => {
+  assert.equal(uploadStep(null, 'SCHEDULED'), null)
+  assert.equal(uploadStep({ state: 'uploading' }, 'SCHEDULED'), 'upload')
+  assert.equal(uploadStep(null, 'DISPATCHING'), 'upload')
+  assert.equal(uploadStep({ state: 'sent', video_id: 'abc' }, 'SCHEDULED'), 'processing')
+  assert.equal(uploadStep({ state: 'processed', video_id: 'abc', publish_at: '2027-01-04T20:30:00Z' }, 'SCHEDULED'), 'ready')
+  assert.equal(uploadStep({ state: 'processed' }, 'PUBLISHED'), 'published')
+  assert.deepEqual(youtubeUpload({ youtube_upload: { state: 'sent' } }), { state: 'sent' })
+  assert.equal(youtubeUpload({ youtube_upload: [] }), null)
+  assert.equal(youtubeUpload(null), null)
+})
+
+test('lien YouTube Studio', () => {
+  assert.equal(studioUrl({ video_id: 'abc_1' }), 'https://studio.youtube.com/video/abc_1/edit')
+  assert.equal(studioUrl({ video_id: 'abc', studio_url: 'https://studio.youtube.com/video/abc/edit?x=1' }), 'https://studio.youtube.com/video/abc/edit?x=1')
+  assert.equal(studioUrl({}), null)
+  assert.equal(studioUrl(null), null)
+})
+
+test('après la sortie : heure et « Prévenir les abonnés » non modifiables', () => {
+  assert.equal(onlineEditable('scheduled_at', true), false)
+  assert.equal(onlineEditable('notify_subscribers', true), false)
+  assert.equal(onlineEditable('publish_at', true), false)
+  assert.equal(onlineEditable('first_comment', true), false)
+  assert.equal(onlineEditable('title', true), true)
+  assert.equal(onlineEditable('privacy_status', true), true)
+  assert.equal(onlineEditable('license', true), true)
+  assert.equal(onlineEditable('scheduled_at', false), true)
+  assert.equal(onlineEditable('notify_subscribers', false), true)
+  assert.equal(onlineEditable('notify_subscribers', false, true), false)
+  assert.equal(onlineEditable('scheduled_at', false, true), true)
+})
+
+test('remplacement de la vidéo refusé dès qu’une cible est partie', () => {
+  assert.equal(canReplaceVideo([{ status: 'SCHEDULED' }, { status: 'DRAFT' }, { status: 'FAILED' }]), true)
+  assert.equal(canReplaceVideo([]), true)
+  for (const status of ['PUBLISHED', 'PUBLISHING', 'DISPATCHING', 'ROUTINE_CLAIMED', 'INBOX']) {
+    assert.equal(canReplaceVideo([{ status: 'SCHEDULED' }, { status }]), false, status)
+  }
+})
+
+test('sous-titres : .srt ou .vtt, 2 Mo au plus ; adresse par cible et langue', () => {
+  assert.equal(captionProblem({ name: 'conte.FR.srt', size: 1000 }), null)
+  assert.equal(captionProblem({ name: 'conte.vtt', size: 2 * 1024 * 1024 }), null)
+  assert.ok(captionProblem({ name: 'conte.vtt', size: 2 * 1024 * 1024 + 1 }))
+  assert.ok(captionProblem({ name: 'conte.txt', size: 10 }))
+  assert.equal(targetCaptionsPath(12), '/api/cm/targets/12/captions')
+  assert.equal(targetCaptionsPath(12, 'pt-BR'), '/api/cm/targets/12/captions/pt-BR')
+})
