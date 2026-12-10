@@ -357,10 +357,10 @@ vers la politique.
 >
 > **Combien de temps.** Les conversations « mes données » sont gardées 30 jours, puis supprimées.
 > Si vous déconnectez un compte YouTube, elles sont supprimées sous 7 jours.
-> Vous pouvez les effacer à tout moment : Profil → Assistant IA → « Effacer mes conversations ».
+> Vous pouvez les effacer à tout moment : Réglages → IA & MCP → Chatbot → « Effacer mes conversations ».
 >
 > **Pourquoi c'est permis.** Uniquement avec votre accord, que vous pouvez retirer à tout moment,
-> aussi simplement que vous l'avez donné : Profil → Assistant IA. Refuser ou retirer votre accord
+> aussi simplement que vous l'avez donné : Réglages → IA & MCP → Chatbot. Refuser ou retirer votre accord
 > ne change rien d'autre dans Chapote CM.
 >
 > **Âge.** Il faut avoir au moins 15 ans pour activer l'assistant.
@@ -485,7 +485,7 @@ Source : [Meta Platform Terms](https://developers.facebook.com/terms/) (mise à 
 ### À ajouter dans la politique de confidentialité de cm (brouillon, pas en ligne)
 
 1. Nouvelle finalité : assistant IA facultatif sur ses propres données.
-2. Base légale : consentement, retirable à tout moment, aussi simplement (Profil → Assistant IA).
+2. Base légale : consentement, retirable à tout moment, aussi simplement (Réglages → IA & MCP → Chatbot).
 3. Données : statistiques, planning, comptes sous alias ; titres et légendes seulement avec la case
    dédiée ; jamais de nom, e-mail, téléphone, date de naissance, jetons, commentaires.
 4. Destinataires : chapote.fr (même éditeur, OVH France) et le prestataire d'IA configuré sur

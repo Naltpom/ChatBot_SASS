@@ -29,22 +29,22 @@ export default function AiSettings() {
     return q
   }, { replace: true })
   if (!tab) return <Navigate to="/reglages" replace />
+  const tabbed = showAiSettingsTabBar(aiTabs)
+  // Même arbre avec ou sans barre : le retrait de l'onglet MCP ne remonte pas le panneau Chatbot (lecture et saisie gardées).
   return (
     <>
       <SetHead title={t('IA & MCP')} />
-      {showAiSettingsTabBar(aiTabs) ? (
-        <>
-          <Tabs tabs={aiTabs} tab={tab} onPick={pick} />
-          {aiTabs.map(k => <Panel key={k} k={k} on={k === tab}>{panelOf(k)}</Panel>)}
-        </>
-      ) : panelOf(tab)}
+      {tabbed && <Tabs tabs={aiTabs} tab={tab} onPick={pick} />}
+      {aiTabs.map(k => <Panel key={k} k={k} on={k === tab} tabbed={tabbed}>{panelOf(k)}</Panel>)}
     </>
   )
 }
 
-function Panel({ k, on, children }: { k: AiSettingsTab; on: boolean; children: ReactNode }) {
+/** Sans barre d'onglets, pas de rôle d'onglet : un tabpanel sans tablist est faux pour les lecteurs d'écran. */
+function Panel({ k, on, tabbed, children }: { k: AiSettingsTab; on: boolean; tabbed: boolean; children: ReactNode }) {
+  const tabAttrs = tabbed ? { role: 'tabpanel', 'aria-labelledby': `ai-tab-${k}` } : {}
   return (
-    <section role="tabpanel" id={`ai-panel-${k}`} aria-labelledby={`ai-tab-${k}`} hidden={!on} style={on ? PANEL_STYLE : undefined}>
+    <section id={`ai-panel-${k}`} {...tabAttrs} hidden={!on} style={on ? PANEL_STYLE : undefined}>
       {children}
     </section>
   )
