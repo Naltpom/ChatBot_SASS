@@ -22,6 +22,7 @@ from datetime import timedelta
 from typing import Any, Optional
 
 from src.core.config import settings
+from src.core.time import utcnow
 from src.models import youtube as yt_models
 from src.models.cm import T_PUBLISHING
 from src.models.youtube import YouTubeAccount, YouTubePost
@@ -133,11 +134,14 @@ class Adapter(PlatformAdapter):
         lang = o.get("default_language") or None
         if lang is not None and not LANG.match(str(lang)):
             raise bad("YouTube : langue invalide (code comme « fr », « en » ou « pt-BR »).")
-        return {"title": title, "description": desc, "tags": tags, "category_id": cat,
-                "privacy_status": privacy, "made_for_kids": bool(o.get("made_for_kids")),
-                "synthetic_media": _bool(o.get("synthetic_media")),
-                "notify_subscribers": _bool(o.get("notify_subscribers"), True),
-                "default_language": o.get("default_language") or None}
+        out = {"title": title, "description": desc, "tags": tags, "category_id": cat,
+               "privacy_status": privacy, "made_for_kids": bool(o.get("made_for_kids")),
+               "synthetic_media": _bool(o.get("synthetic_media")),
+               "notify_subscribers": _bool(o.get("notify_subscribers"), True),
+               "default_language": o.get("default_language") or None}
+        if isinstance(o.get(yt.UPLOAD_OPTION), dict):      # avancement d'un envoi anticipé, tenu par cm
+            out[yt.UPLOAD_OPTION] = o[yt.UPLOAD_OPTION]
+        return out
 
     def options_schema(self, kind: str) -> dict:
         return opt.assemble(kind, self.kinds, {
@@ -194,16 +198,11 @@ class Adapter(PlatformAdapter):
             raise Later()
         if not await youtube_router.post_limiter.check(tenant.key):
             raise Fail("daily_limit", f"Limite de {settings.YOUTUBE_DAILY_POSTS} vidéos YouTube par 24 h atteinte pour vos comptes : réessayez plus tard.")
-        o = t.options or {}
         path = await cm_jobs._copy_media(post, youtube_jobs.tmp_dir())
         yp = YouTubePost(
             organization_id=post.organization_id, owner_user_id=post.owner_user_id,
-            youtube_account_id=acc.id, user_id=post.user_id, title=o.get("title") or post.title,
-            description=o.get("description") or None, tags=o.get("tags") or None,
-            category_id=o.get("category_id") or yt.DEFAULT_CATEGORY, default_language=o.get("default_language"),
-            privacy_status=o.get("privacy_status") or "public", publish_at=publish_at,
-            made_for_kids=bool(o.get("made_for_kids")), synthetic_media=bool(o.get("synthetic_media")),
-            notify_subscribers=bool(o.get("notify_subscribers", True)),
+            youtube_account_id=acc.id, user_id=post.user_id, publish_at=publish_at,
+            **yt.upload_fields(t.options or {}, post.title),
             file_name=post.file_name, mime_type=post.mime_type, video_size=post.video_size,
             received_bytes=post.video_size, duration_sec=post.duration_sec, tmp_path=path,
             status=yt_models.POST_QUEUED,
@@ -215,11 +214,14 @@ class Adapter(PlatformAdapter):
 
     async def dispatch(self, db, t, post) -> None:
         """Crée la publication du module YouTube et la lance (envoi repris par morceaux par youtube_jobs). Vidéo
-        envoyée avant l'heure et pas en échec : rien n'est renvoyé, le suivi attend sa sortie."""
+        envoyée avant l'heure et pas en échec : rien n'est renvoyé ; sortie avancée (« Publier maintenant ») ou
+        visibilité non publique, elle sort tout de suite, sinon le suivi attend que YouTube la rende publique."""
         from src.services import youtube_ahead
         sent = await db.get(YouTubePost, t.youtube_post_id) if t.youtube_post_id else None
         if sent is not None and sent.status != yt_models.POST_FAILED:
             t.status = T_PUBLISHING
+            await db.commit()
+            await youtube_ahead.follow_release(db, t, post, sent, utcnow())
             await db.commit()
             return
         yp = await self.create_upload(db, t, post)

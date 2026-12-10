@@ -322,6 +322,25 @@ async def my_channel(access_token: str) -> dict:
             "thumbnail_url": thumb}
 
 
+UPLOAD_OPTION = "youtube_upload"            # avancement d'un envoi anticipé, dans les options d'une cible cm
+WRITABLE_SNIPPET = ("title", "description", "tags", "categoryId", "defaultLanguage", "defaultAudioLanguage")
+WRITABLE_STATUS = ("privacyStatus", "publishAt", "embeddable", "license", "publicStatsViewable",
+                   "selfDeclaredMadeForKids", "containsSyntheticMedia")
+
+
+def rfc3339(d: datetime) -> str:
+    return d.strftime("%Y-%m-%dT%H:%M:%S.000Z")
+
+
+def upload_fields(o: dict, title: str) -> dict:
+    """Colonnes d'une publication du module YouTube tirées des options d'une cible cm et du titre du post."""
+    return {"title": o.get("title") or title, "description": o.get("description") or None,
+            "tags": o.get("tags") or None, "category_id": o.get("category_id") or DEFAULT_CATEGORY,
+            "default_language": o.get("default_language"), "privacy_status": o.get("privacy_status") or "public",
+            "made_for_kids": bool(o.get("made_for_kids")), "synthetic_media": bool(o.get("synthetic_media")),
+            "notify_subscribers": bool(o.get("notify_subscribers", True))}
+
+
 def video_resource(post) -> dict:
     """Corps snippet + status de videos.insert pour une publication."""
     snippet = {"title": post.title, "description": post.description or "",
@@ -337,7 +356,7 @@ def video_resource(post) -> dict:
               "embeddable": True}
     if post.publish_at:
         status["privacyStatus"] = "private"   # exigé par YouTube pour une mise en ligne programmée
-        status["publishAt"] = post.publish_at.strftime("%Y-%m-%dT%H:%M:%S.000Z")
+        status["publishAt"] = rfc3339(post.publish_at)
     return {"snippet": snippet, "status": status}
 
 
@@ -438,6 +457,35 @@ async def video_status(access_token: str, video_id: str) -> Optional[dict]:
                       params={"part": "status,processingDetails", "id": video_id})
     items = body.get("items") or []
     return items[0] if items else None
+
+
+async def update_video(access_token: str, video_id: str, snippet: dict, status: dict) -> bool:
+    """videos.update des seuls champs donnés (valeur None : champ retiré). YouTube remplace toute partie envoyée : la
+    ressource est relue d'abord et les champs que cm ne change pas, modifiés dans YouTube Studio compris, sont
+    renvoyés tels quels. False si la vidéo n'existe plus."""
+    parts = [p for p, changes in (("snippet", snippet), ("status", status)) if changes]
+    body = await _api("GET", "/youtube/v3/videos", access_token, params={"part": ",".join(parts), "id": video_id})
+    items = body.get("items") or []
+    if not items:
+        return False
+    resource: dict[str, Any] = {"id": video_id}
+    for part, changes, writable in (("snippet", snippet, WRITABLE_SNIPPET), ("status", status, WRITABLE_STATUS)):
+        if changes:
+            current = {k: v for k, v in (items[0].get(part) or {}).items() if k in writable}
+            resource[part] = {k: v for k, v in {**current, **changes}.items() if v is not None}
+    await _api("PUT", "/youtube/v3/videos", access_token, params={"part": ",".join(parts)}, json=resource)
+    return True
+
+
+async def delete_video(access_token: str, video_id: str) -> bool:
+    """videos.delete ; False si la vidéo n'existe déjà plus."""
+    try:
+        await _api("DELETE", "/youtube/v3/videos", access_token, params={"id": video_id})
+    except YouTubeError as e:
+        if e.http_status == 404:
+            return False
+        raise
+    return True
 
 
 # --------------------------------------------------------------------------

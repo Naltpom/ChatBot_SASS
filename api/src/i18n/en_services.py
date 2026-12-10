@@ -98,6 +98,18 @@ EN = {
     "Publication refusée par TikTok.": "Post rejected by TikTok.",
     "Publication YouTube introuvable.": "YouTube post not found.",
     "Vidéo refusée par YouTube.": "Video rejected by YouTube.",
+    "Vidéo supprimée de YouTube : publication annulée dans cm avant sa sortie.":
+        "Video deleted from YouTube: the post was cancelled in cm before its release.",
+    "YouTube : reconnectez la chaîne pour que cm reporte vos changements sur la vidéo déjà envoyée.":
+        "YouTube: reconnect the channel so cm can apply your changes to the video already uploaded.",
+    "Publication annulée trop tard : la vidéo est déjà sortie sur YouTube.":
+        "Cancelled too late: the video is already out on YouTube.",
+    "YouTube : la vidéo déjà envoyée n'a pas pu être retirée de la chaîne. Reconnectez la chaîne puis relancez : un "
+    "nouvel essai maintenant la publierait deux fois.":
+        "YouTube: the video already uploaded couldn't be removed from the channel. Reconnect the channel, then try "
+        "again: retrying now would post it twice.",
+    "YouTube : la vidéo est déjà sortie sur la chaîne. Un nouvel essai la publierait une deuxième fois.":
+        "YouTube: the video is already out on the channel. Retrying would post it a second time.",
     "L'envoi à Instagram a été interrompu. Réessayez.": "Upload to Instagram was interrupted. Try again.",
     "L'envoi a été interrompu plusieurs fois. Réessayez.": "The upload was interrupted several times. Try again.",
     "La routine n'a pas confirmé la publication.": "The routine didn't confirm the post.",

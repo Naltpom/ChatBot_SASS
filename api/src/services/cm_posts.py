@@ -56,6 +56,7 @@ from src.services import cm_quotas
 from src.services.cm_post_files import _media_refused
 from src.services import cm_service as cm
 from src.services import platforms
+from src.services import youtube_ahead
 
 if TYPE_CHECKING:
     from src.services.cm_tenant import Tenant
@@ -310,7 +311,9 @@ async def add_targets(db: AsyncSession, tenant: Tenant, post: CmPost, targets: l
 async def retry_target(db: AsyncSession, tenant: Tenant, t: CmTarget, post: CmPost,
                        scheduled_at: Optional[datetime]) -> None:
     """Relance une cible en échec, ligne verrouillée par l'appelant : elle repart à `scheduled_at` (vérifiée), sans
-    l'état laissé par l'essai raté. Commit fait ; lancée tout de suite si elle est due."""
+    l'état laissé par l'essai raté. Vidéo YouTube envoyée à l'avance : supprimée d'abord, sinon elle sortirait en plus
+    du nouvel envoi (409 si c'est impossible ou si elle est déjà sortie). Commit fait ; lancée tout de suite si elle
+    est due."""
     cm_access.require(tenant, "edit")
     cm_access.require_account(tenant, t.platform, t.account_id, "edit")
     if t.status != T_FAILED:
@@ -322,6 +325,10 @@ async def retry_target(db: AsyncSession, tenant: Tenant, t: CmTarget, post: CmPo
     acc = await cm.get_account(db, tenant, t.platform, t.account_id)
     if not cm.can_publish(t.platform, acc):
         raise HTTPException(status.HTTP_409_CONFLICT, "Ce compte doit d'abord être reconnecté.")
+    if t.platform == "youtube":
+        refusal = await youtube_ahead.withdraw_for_retry(db, t)
+        if refusal:
+            raise HTTPException(status.HTTP_409_CONFLICT, refusal)
     if "children" in (t.options or {}):          # carrousel : éléments renvoyés au nouvel essai
         t.options = {k: v for k, v in t.options.items() if k != "children"}
     t.status = T_SCHEDULED

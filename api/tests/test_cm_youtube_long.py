@@ -412,7 +412,7 @@ async def test_sent_ahead_video_released_at_its_time_without_second_upload(pg_se
     await pg_session.execute(update(YouTubePost).where(YouTubePost.id == yp.id).values(publish_at=due))
     await pg_session.commit()
     await cm_jobs.dispatch_due(pg_session)
-    assert (await _target(pg_session)).status == T_PUBLISHING
+    assert (await _target(pg_session)).status == ("PUBLISHED" if kept_private else T_PUBLISHING)
     if not kept_private:
         await cm_jobs.follow_pending(pg_session)
         assert (await _target(pg_session)).status == T_PUBLISHING      # YouTube ne l'a pas encore rendue publique
