@@ -1,7 +1,7 @@
 """socle : comptes LinkedIn (auteur personne ou organisation, jetons chiffrés)
 
 Revision ID: 8a3e5c71d2f4
-Revises: 04299ed8924a
+Revises: 8293dac01428
 Create Date: 2027-02-16 10:00:00.000000
 """
 from typing import Sequence, Union
@@ -11,7 +11,7 @@ from alembic import op
 
 
 revision: str = '8a3e5c71d2f4'
-down_revision: Union[str, None] = '04299ed8924a'
+down_revision: Union[str, None] = '8293dac01428'
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
