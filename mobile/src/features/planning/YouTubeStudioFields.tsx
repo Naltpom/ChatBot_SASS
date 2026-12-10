@@ -10,9 +10,11 @@ import { YT_LICENSES, YT_PLAYLISTS_MAX, YT_STUDIO_ONLY, YT_STUDIO_ONLY_HINT, typ
 import { Check, Choice } from './ui'
 import { isRecordingDate, playlistLines, playlistRefs } from './youtube-studio-logic'
 
-export function YouTubeStudioFields({ o, busy, set, playlists }: { o: YouTubeOpts; busy: boolean; set: (p: Partial<YouTubeOpts>) => void
-  /** Playlists et premier commentaire annoncés par le serveur. */
-  playlists: boolean }) {
+export function YouTubeStudioFields({ o, busy, set, playlists, firstComment = playlists }: { o: YouTubeOpts; busy: boolean; set: (p: Partial<YouTubeOpts>) => void
+  /** Playlists annoncées par le serveur. */
+  playlists: boolean
+  /** Premier commentaire proposé (absent : comme les playlists, que le serveur annonce ensemble) ; il part à la sortie. */
+  firstComment?: boolean }) {
   // Saisies gardées telles quelles : une date incomplète n'est pas envoyée, une ligne vide reste en place pendant la frappe.
   const [day, setDay] = useState(o.recordingDate)
   const [lists, setLists] = useState(() => playlistLines(o.playlists))
@@ -31,13 +33,13 @@ export function YouTubeStudioFields({ o, busy, set, playlists }: { o: YouTubeOpt
         error={day && !isRecordingDate(day) ? t('Date invalide (format AAAA-MM-JJ).') : null}
         onChangeText={v => { setDay(v); if (!v || isRecordingDate(v)) set({ recordingDate: v }) }} />
       {playlists ? (
-        <>
-          <Field label={t('Playlists (facultatif)')} value={lists} editable={!busy} multiline placeholder={t('Une playlist par ligne')}
-            hint={t('Titre ou identifiant, {max} au plus. Une playlist absente de la chaîne est créée.', { max: YT_PLAYLISTS_MAX })}
-            onChangeText={v => { setLists(v); set({ playlists: playlistRefs(v) }) }} />
-          <Field label={t('Premier commentaire (facultatif)')} value={o.firstComment} editable={!busy} multiline onChangeText={v => set({ firstComment: v })}
-            hint={t('Publié sous la vidéo à sa sortie. YouTube ne permet pas de l’épingler depuis Chapote.')} />
-        </>
+        <Field label={t('Playlists (facultatif)')} value={lists} editable={!busy} multiline placeholder={t('Une playlist par ligne')}
+          hint={t('Titre ou identifiant, {max} au plus. Une playlist absente de la chaîne est créée.', { max: YT_PLAYLISTS_MAX })}
+          onChangeText={v => { setLists(v); set({ playlists: playlistRefs(v) }) }} />
+      ) : null}
+      {firstComment ? (
+        <Field label={t('Premier commentaire (facultatif)')} value={o.firstComment} editable={!busy} multiline onChangeText={v => set({ firstComment: v })}
+          hint={t('Publié sous la vidéo à sa sortie. YouTube ne permet pas de l’épingler depuis Chapote.')} />
       ) : null}
       <Txt small bold>{t('À régler dans YouTube Studio')}</Txt>
       <Txt size={12} muted>{YT_STUDIO_ONLY.map(x => t(x)).join(' · ')}</Txt>

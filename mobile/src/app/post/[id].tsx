@@ -284,7 +284,7 @@ function PublicationSheet({ id, onStripTouch }: { id: number; onStripTouch: () =
           {cards.map(i => {
             const k = `${i.kind}-${i.id}`
             const n = trials.indexOf(i)
-            return <PlatformCard key={k} item={i} common={common} open={shownKey === k} canEdit={canEdit} targets={p.targets} kind={p.kind}
+            return <PlatformCard key={k} item={i} common={common} open={shownKey === k} canEdit={canEdit} targets={p.targets} kind={p.kind} duration={duration}
               trial={n >= 0 ? { n: n + 1, total: trials.length } : undefined} removed={removed}
               onToggle={() => setOpenKey(shownKey === k ? null : k)} onChanged={reload} />
           })}
