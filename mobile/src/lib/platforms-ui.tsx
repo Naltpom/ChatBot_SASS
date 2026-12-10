@@ -4,18 +4,20 @@
 // testé avec Node ; une plateforme a une entrée dans chacun des deux fichiers (Record<Platform, …> : TypeScript
 // refuse un oubli).
 import type { ComponentType, ReactElement } from 'react'
-import { Switch, Text, View } from 'react-native'
+import { Pressable, Switch, Text, View } from 'react-native'
 import { setYoutubeAccount, PLATFORM_LABEL, type Account, type Config, type PostKind } from './api'
 import type { ManagedAccount } from './api-comptes'
 import { TIKTOK_BC_URL, TIKTOK_MUSIC_URL, TIKTOK_PRIVACY } from './format'
-import { t } from './i18n'
-import { Row, Txt } from '../ui/kit'
-import { useTheme } from '../ui/theme'
+import { locale, t } from './i18n'
+import { Field, Row, Txt } from '../ui/kit'
+import { space, useTheme } from '../ui/theme'
 import { accKey, FB_FORMAT_LABEL, KIND_LABEL, THREADS_REPLY_LABEL, YT_PRIVACY } from '../features/planning/compose'
 import { openLink } from '../features/planning/media'
+import { Choice } from '../features/planning/ui'
 import { FacebookPanel, InstaPanel, PodcastPanel, ThreadsPanel, TikTokPanel, YouTubePanel, type Common, type Media } from '../features/planning/Panels'
 import { EPISODE_TYPE_LABEL } from '../core/podcast.ts'
-import type { CreatorState, FacebookOpts, InstaOpts, Opts, Platform, PodcastOpts, ThreadsOpts, TikTokOpts, YouTubeOpts } from './platforms'
+import { LINKEDIN_VISIBILITY_LABEL, type CreatorState, type FacebookOpts, type InstaOpts, type LinkedInOpts, type LinkedInVisibility, type Opts, type Platform,
+  type PodcastOpts, type ThreadsOpts, type TikTokOpts, type YouTubeOpts } from './platforms'
 
 /** Ce que le Composer donne au panneau d'options d'un compte. */
 export interface PanelProps {
@@ -92,6 +94,41 @@ export const PLATFORM_UI: Record<Platform, PlatformUi> = {
     },
     panel: p => <PodcastPanel o={p.o as PodcastOpts} busy={p.busy} set={p.set} common={p.common} />,
   },
+  linkedin: {
+    detail: () => '',
+    summary: o => t('Visible par : {who}', { who: t(LINKEDIN_VISIBILITY_LABEL[(o as LinkedInOpts).visibility]).toLowerCase() }),
+    panel: p => <LinkedInPanel o={p.o as LinkedInOpts} busy={p.busy} set={p.set} common={p.common} kind={p.kind} max={p.config?.linkedin_text_max || 3000} />,
+  },
+}
+
+/** LinkedIn : texte propre (déjà rempli avec le texte commun), qui peut voir la publication, texte alternatif d'une
+ *  image. */
+function LinkedInPanel({ o, busy, set, common, kind, max }: { o: LinkedInOpts; busy: boolean; set: (p: Partial<LinkedInOpts>) => void
+  common: Common; kind: PostKind; max: number }) {
+  const { c } = useTheme()
+  const base = common.caption || common.title
+  const shown = o.text || base
+  const own = !!o.text && o.text !== base
+  return (
+    <View style={{ gap: space.sm }}>
+      <View style={{ gap: 6 }}>
+        <Field label={t('Texte LinkedIn')} value={shown} onChangeText={v => set({ text: v === base ? '' : v })} maxLength={max} editable={!busy} multiline
+          placeholder={t('Le texte de la publication')}
+          hint={t(own ? '{n} / {max} · propre à ce réseau' : '{n} / {max} · le texte commun', { n: shown.length.toLocaleString(locale()), max: max.toLocaleString(locale()) })} />
+        {own ? (
+          <Pressable onPress={() => set({ text: '' })} disabled={busy} accessibilityRole="button" style={{ minHeight: 36, justifyContent: 'center' }}>
+            <Txt small bold color={c.accent}>{t('Reprendre le texte commun')}</Txt>
+          </Pressable>
+        ) : null}
+      </View>
+      <Choice label={t('Visible par')} value={o.visibility} disabled={busy} onChange={v => set({ visibility: v })}
+        options={(['PUBLIC', 'CONNECTIONS'] as const).map(v => [v, t(LINKEDIN_VISIBILITY_LABEL[v])] as [LinkedInVisibility, string])} />
+      {kind === 'image' ? (
+        <Field label={t('Texte alternatif (facultatif)')} value={o.alt} editable={!busy} onChangeText={v => set({ alt: v })} maxLength={1000}
+          hint={t('Décrit l’image pour les personnes qui ne la voient pas.')} />
+      ) : null}
+    </View>
+  )
 }
 
 /** TikTok : en publiant, on accepte ses règles (Music Usage Confirmation, et Branded Content Policy pour un contenu de marque). */

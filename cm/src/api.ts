@@ -213,6 +213,9 @@ export interface Config {
   // Photos, carrousels et stories Instagram (absents d'une API plus ancienne : replis 8 Mo, 10 éléments, 60 s).
   instagram_image_max_bytes?: number; instagram_carousel_max?: number; instagram_story_max_sec?: number
   facebook_reel_max_sec?: number; facebook_image_max_bytes?: number
+  /** Profil LinkedIn (absent : serveur sans LinkedIn, connexion indisponible) et ses limites. */
+  linkedin?: boolean; linkedin_text_max?: number; linkedin_max_duration_sec?: number; linkedin_image_max_bytes?: number
+  linkedin_carousel_max?: number; linkedin_document_max_bytes?: number
   /** Émissions de podcast (absent : serveur sans la plateforme podcast, connexion indisponible). */
   podcast?: boolean
   /** Nature de publication → plateformes qui l'acceptent. */
@@ -618,7 +621,7 @@ export async function reuploadVideo(postId: number, file: File, ask: RotationAsk
 }
 
 // Connexion des comptes
-/** Plateformes de Meta connectées par /api/cm/{plateforme}/... (les autres : /api/{plateforme}/...) : registre commun. */
+/** Plateformes connectées par /api/cm/{plateforme}/... (Meta et LinkedIn ; les autres : /api/{plateforme}/...) : registre commun. */
 export const META_PLATFORMS: Platform[] = platformsWhere(d => d.oauth === 'meta')
 export const startOAuth = (platform: Platform, org: number | null, opts: { commentsTest?: boolean } = {}) =>
   (track('compte_connexion_debut', { plateforme: platform }), send<{ authorize_url: string }>('POST', oauthPath(platform, 'start'), platformDef(platform).oauth === 'meta' ? { org_id: org }

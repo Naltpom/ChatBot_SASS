@@ -50,8 +50,12 @@ export interface FacebookOpts { description: string; title: string; format: 'aut
 /** Podcast : épisode de l'émission. Numéros gardés en texte tels que saisis ; `explicit` vide : le réglage de
  *  l'émission. */
 export interface PodcastOpts { title: string; description: string; episode: string; season: string; type: EpisodeType; explicit: '' | 'yes' | 'no' }
-export type Opts = TikTokOpts | YouTubeOpts | InstaOpts | ThreadsOpts | FacebookOpts | PodcastOpts
-type OptsOf = { tiktok: TikTokOpts; youtube: YouTubeOpts; instagram: InstaOpts; threads: ThreadsOpts; facebook: FacebookOpts; podcast: PodcastOpts }
+/** Profil LinkedIn : texte (3 000 caractères au plus), qui peut voir la publication, texte alternatif (image). */
+export interface LinkedInOpts { text: string; visibility: LinkedInVisibility; alt: string }
+export type LinkedInVisibility = 'PUBLIC' | 'CONNECTIONS'
+export type Opts = TikTokOpts | YouTubeOpts | InstaOpts | ThreadsOpts | FacebookOpts | PodcastOpts | LinkedInOpts
+type OptsOf = { tiktok: TikTokOpts; youtube: YouTubeOpts; instagram: InstaOpts; threads: ThreadsOpts; facebook: FacebookOpts; podcast: PodcastOpts
+  linkedin: LinkedInOpts }
 export type CreatorState = CreatorInfo | 'loading' | { error: string }
 
 export const THREADS_REPLY_CONTROLS = ['everyone', 'accounts_you_follow', 'mentioned_only', 'parent_post_author_only', 'followers_only'] as const
@@ -60,6 +64,22 @@ export const THREADS_REPLY_LABEL: Record<string, string> = {
   parent_post_author_only: 'Vous seulement', followers_only: 'Vos abonnés',
 }
 export const FB_FORMAT_LABEL: Record<FacebookOpts['format'], string> = { auto: 'Reel si 3 à 90 s, sinon vidéo', reel: 'Reel', video: 'Vidéo classique' }
+export const LINKEDIN_VISIBILITY_LABEL: Record<LinkedInVisibility, string> = { PUBLIC: 'Tout le monde', CONNECTIONS: 'Vos relations' }
+const extOf = (name: string) => (/\.([a-z0-9]+)$/i.exec(name)?.[1] || '').toLowerCase()
+// Le type MIME du sélecteur prime ; sans lui, l'extension du nom.
+const isWebp = (f: MediaFile) => (f.mime ? f.mime === 'image/webp' : extOf(f.name) === 'webp')
+const isVideoMedia = (f: MediaFile) => (f.mime ? f.mime.startsWith('video/') : ['mp4', 'mov', 'm4v', 'webm', '3gp', 'mkv'].includes(extOf(f.name)))
+const isMp4 = (f: MediaFile) => (f.mime ? f.mime === 'video/mp4' : extOf(f.name) === 'mp4')
+/** Format des fichiers refusé par LinkedIn : WebP, vidéo dans un carrousel, vidéo autre que MP4. */
+export function linkedinFileProblems(kind: PostKind, files: readonly MediaFile[] | undefined): string[] {
+  const out: string[] = [], list = files || []
+  if (kind === 'video' && list.some(f => isVideoMedia(f) && !isMp4(f))) out.push(`vidéo MP4 seulement sur LinkedIn.`)
+  if (kind === 'carousel' && list.some(isVideoMedia)) out.push(`images seulement dans un carrousel LinkedIn (pas de vidéo).`)
+  if ((kind === 'image' || kind === 'carousel') && list.some(isWebp)) out.push(`image JPEG, PNG ou GIF seulement sur LinkedIn (pas de WebP).`)
+  return out
+}
+/** Texte qui partira sur LinkedIn : le sien, sinon la légende commune, sinon le titre. */
+export const linkedinText = (o: Pick<LinkedInOpts, 'text'>, caption: string, title: string) => (o.text || caption || title).trim()
 /** Facebook : format d'une vidéo déjà planifiée (fiche de publication ; libellés plus courts que FB_FORMAT_LABEL). */
 export const FACEBOOK_FORMAT: Record<string, string> = { auto: 'Automatique', reel: 'Reel', video: 'Vidéo classique' }
 export const YT_CATEGORIES: [string, string][] = [['10', 'Musique'], ['22', 'Personnes et blogs'], ['24', 'Divertissement'], ['27', 'Éducation'], ['26', 'Vie pratique et style']]
@@ -109,7 +129,12 @@ export interface ProblemContext {
   /** Options du compte lues chez la plateforme (TikTok : creator info). */
   creator: CreatorState | undefined
   config: Config | null; fmtDuration: Fmt; fmtSize: Fmt
+  /** Fichiers choisis (la vidéo, l'image ou les éléments du carrousel) : nom et type MIME quand le sélecteur le donne ;
+   *  absent : rien à contrôler sur le format. */
+  files?: readonly MediaFile[]
 }
+/** Fichier choisi sur le téléphone, tel que le sélecteur le décrit. */
+export interface MediaFile { name: string; mime?: string | null }
 /** Réglages communs de l'étape 1, recopiés dans les réseaux qui les connaissent. */
 export interface CommonChoices { kids: '' | 'yes' | 'no'; ai: boolean }
 export interface RecapExtra { privacyLabel?: (v: string) => string; coverImage?: boolean; fmtMs?: (ms: number) => string; kind: PostKind }
@@ -602,6 +627,58 @@ export const APP_PLATFORMS: { [P in Platform]: AppPlatform<OptsOf[P]> } = {
           ['Contenu explicite', o.explicit ? yes(o.explicit === 'yes') : 'Comme l’émission'],
         ]
       },
+    },
+  },
+
+  linkedin: {
+    color: { light: '#0a66c2', dark: '#70b5f9' },
+    logo: {
+      parts: [
+        ['rect', { x: '1.5', y: '1.5', width: '21', height: '21', rx: '4', fill: '#0A66C2' }],
+        ['circle', { cx: '7.6', cy: '7.4', r: '1.6', fill: '#fff' }],
+        ['path', { d: 'M6.2 9.9h2.8V18H6.2zM10.8 9.9h2.7v1.1c.4-.7 1.3-1.3 2.6-1.3 2.6 0 3.1 1.7 3.1 3.9V18h-2.8v-3.8c0-.9 0-2.1-1.3-2.1s-1.5 1-1.5 2V18h-2.8z', fill: '#fff' }],
+      ],
+    },
+    connectHint: 'Votre profil LinkedIn personnel, connecté dans le navigateur du téléphone.',
+    // Retour OAuth terminé par la page web (pas de lien d'app pour LinkedIn).
+    hideHintWhenFirst: false, reconnectHint: false, unavailable: MODULE_UNAVAILABLE, appCallback: false, kindLabel: 'Profil LinkedIn',
+    upgrade: {
+      title: UPGRADE.title, short: 'publication depuis Chapote', line: 'Nouvelle permission : publier sur ce profil LinkedIn depuis Chapote.',
+      text: 'LinkedIn demande une nouvelle permission pour ce profil (publication). Reconnectez-le et acceptez-la : rien d’autre ne change.',
+    },
+    statsPending: () => 'Statistiques : LinkedIn ne les donne pas pour un profil personnel.',
+    sheet: {
+      ownLabel: 'Texte',
+      diffs: o => [
+        ...(o.visibility === 'CONNECTIONS' ? [['Visible par', LINKEDIN_VISIBILITY_LABEL.CONNECTIONS] as Row] : []),
+        ...(o.alt_text ? [['Texte alternatif', String(o.alt_text)] as Row] : []),
+      ],
+      edit: { label: 'Texte LinkedIn', max: 3000, multiline: true },
+      manualTexts: (o, common, withTags) => { const own = String(o.text || common || '').trim(); return own ? [['Texte', withTags(own)]] : [] },
+    },
+    composer: {
+      defaults: () => ({ text: '', visibility: 'PUBLIC', alt: '' }),
+      fromApi: (v, b: LinkedInOpts): LinkedInOpts => ({ ...b, text: str(v.text) ?? str(v.caption) ?? b.text, alt: str(v.alt_text) ?? b.alt,
+        visibility: v.visibility === 'PUBLIC' || v.visibility === 'CONNECTIONS' ? v.visibility : b.visibility }),
+      toApi: (l: LinkedInOpts, s) => ({ visibility: l.visibility, ...(l.text.trim() ? { text: l.text } : {}),
+        ...(s.kind === 'image' && l.alt.trim() ? { alt_text: l.alt.trim() } : {}) }),
+      problems: (l: LinkedInOpts, s) => {
+        const out: string[] = [], max = s.config?.linkedin_text_max || 3000, text = linkedinText(l, s.caption, s.title)
+        if (text.length > max) out.push(`texte trop long pour LinkedIn (${max} caractères au plus).`)
+        if (s.kind === 'text' && !text) out.push(`écrivez le texte de la publication.`)
+        const maxSec = s.config?.linkedin_max_duration_sec || 1800
+        if (s.kind === 'video' && s.duration != null && (s.duration < 3 || s.duration > maxSec)) out.push(`une vidéo LinkedIn dure de 3 s à ${s.fmtDuration(maxSec)}.`)
+        const maxImg = s.config?.linkedin_image_max_bytes || 10 * 1024 * 1024
+        if (s.kind === 'image' && s.size != null && s.size > maxImg) out.push(`image trop lourde pour LinkedIn (${s.fmtSize(maxImg)} au plus).`)
+        out.push(...linkedinFileProblems(s.kind, s.files))
+        return out
+      },
+      needsOptions: () => false,
+      recap: (l: LinkedInOpts, common, extra) => [
+        ['Texte', linkedinText(l, common.caption, common.title) || '—'],
+        ['Visible par', LINKEDIN_VISIBILITY_LABEL[l.visibility]],
+        ...(extra.kind === 'image' && l.alt.trim() ? [['Texte alternatif', l.alt.trim()] as Row] : []),
+      ],
     },
   },
 }

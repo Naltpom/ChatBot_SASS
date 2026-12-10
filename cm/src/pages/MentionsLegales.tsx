@@ -64,7 +64,7 @@ export default function MentionsLegales() {
         )}
 
         <h2 id="donnees-personnelles">Données personnelles</h2>
-        <p>Le traitement des données (comptes TikTok, YouTube, Instagram, Threads et Pages Facebook connectés, vidéos, statistiques) est décrit dans la <Link to="/privacy">politique de confidentialité</Link>. Pour exercer vos droits : <a href={`mailto:${EDITOR.privacyEmail}`}>{EDITOR.privacyEmail}</a>.</p>
+        <p>Le traitement des données (comptes TikTok, YouTube, Instagram, Threads, Pages Facebook et profils LinkedIn connectés, vidéos, statistiques) est décrit dans la <Link to="/privacy">politique de confidentialité</Link>. Pour exercer vos droits : <a href={`mailto:${EDITOR.privacyEmail}`}>{EDITOR.privacyEmail}</a>.</p>
 
         <h2 id="propriete-intellectuelle">Propriété intellectuelle</h2>
         <p>Les éléments du service (marque « Chapote », logo, interface, code, textes) sont la propriété de l’éditeur, sauf mention contraire. Toute reproduction non autorisée est interdite.</p>

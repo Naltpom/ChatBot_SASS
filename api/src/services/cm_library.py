@@ -625,7 +625,8 @@ def _drive_refusal(e: "gd.DriveError") -> MediaError:
 # ne sont plus sur le serveur. Lecture seule : la relance d'une publication passe par ensure_media.
 
 FILE_EXT = {"video/mp4": "mp4", "video/quicktime": "mov", "image/jpeg": "jpg", "image/png": "png",
-            "image/webp": "webp", "audio/mpeg": "mp3", "audio/x-m4a": "m4a"}
+            "image/webp": "webp", "image/gif": "gif", "audio/mpeg": "mp3", "audio/x-m4a": "m4a",
+            "application/pdf": "pdf"}
 
 
 def file_ext(mime: Optional[str]) -> str:

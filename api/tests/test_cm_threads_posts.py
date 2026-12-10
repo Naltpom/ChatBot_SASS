@@ -66,7 +66,8 @@ async def test_service_config_announces_threads_natures(pg_session, cmenv):
     async with Client(pg_session) as c:
         kinds = (await _service(c.http).get("/api/cm/config")).json()["post_kinds"]
     assert kinds["poll"] == ["threads"] and kinds["long_text"] == ["threads"] and kinds["thread"] == ["threads"]
-    assert set(kinds) == {"video", "image", "text", "carousel", "story", "audio", "poll", "long_text", "thread"}
+    assert set(kinds) == {"video", "image", "text", "carousel", "story", "audio", "poll", "long_text", "thread",
+                         "document"}
 
 
 @pytest.mark.real_db

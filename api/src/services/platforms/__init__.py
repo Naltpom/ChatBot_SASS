@@ -2,8 +2,9 @@
 
     from src.services import platforms
     platforms.get("instagram").account_label     # « Compte Instagram »
-    for a in platforms.ALL: ...                   # ordre : tiktok, youtube, instagram, threads, facebook, podcast
-    platforms.NAMES                               # ("tiktok", "youtube", "instagram", "threads", "facebook", "podcast")
+    for a in platforms.ALL: ...                   # ordre : tiktok, youtube, instagram, threads, facebook, podcast, linkedin
+    platforms.NAMES                               # ("tiktok", "youtube", "instagram", "threads", "facebook", "podcast",
+                                                  #  "linkedin")
     platform: platforms.PlatformName              # Literal des noms du registre pour FastAPI / Pydantic
 
 L'ORDRE du registre est celui de `models.cm.PLATFORMS` : il fixe l'ordre de tenant_accounts(), des relevés du
@@ -33,6 +34,7 @@ from pydantic_core import PydanticKnownError
 from src.services.platforms import base
 from src.services.platforms import facebook as _facebook
 from src.services.platforms import instagram as _instagram
+from src.services.platforms import linkedin as _linkedin
 from src.services.platforms import podcast as _podcast
 from src.services.platforms import threads as _threads
 from src.services.platforms import tiktok as _tiktok
@@ -45,7 +47,7 @@ __all__ = [
 ]
 
 # Ordre du registre (= models.cm.PLATFORMS).
-_MODULES = (_tiktok, _youtube, _instagram, _threads, _facebook, _podcast)
+_MODULES = (_tiktok, _youtube, _instagram, _threads, _facebook, _podcast, _linkedin)
 
 
 class UnknownPlatform(KeyError, ValueError):

@@ -27,33 +27,58 @@ ne sont pas passées.
 
 ## Tableau
 
-| règle | Instagram | TikTok | YouTube | Threads | Facebook | Podcast |
-|---|---|---|---|---|---|---|
-| **Vidéo verticale** | 🟢 Reel 3 s → 15 min (après ~90 s, absent de l'onglet Reels) | 🟠 3 s → plafond du compte (souvent 3 min, 10 min max) ; public bloqué par l'audit | 🟢 Short ≤ 3 min | 🟢 > 0 s → 5 min | 🟢 Reel 3 → 90 s | 🟢 son extrait par cm (MP3 128 kb/s, −16 LUFS), l'image n'est pas gardée |
-| **Vidéo horizontale** | 🟢 publiée en Reel, bandes noires | 🟠 mêmes durées | 🟢 ≤ 15 min (12 h si chaîne vérifiée) | 🟢 > 0 s → 5 min | 🟢 vidéo classique (≤ 4 h\*) | 🟢 idem |
-| **Taille vidéo max** | 300 Mo | 4 Go | 256 Go | 1 Go | 1 Go\* | limite d'envoi de cm |
-| **Image seule** | 🟢 JPEG 8 Mo, 4:5 → 1.91:1 (PNG/WebP convertis par cm) | 🟡 JPEG/WebP 20 Mo (en carrousel) | ❌ | 🟢 JPEG/PNG 8 Mo | 🟢 | – |
-| **Carrousel** | 🟢 2 à 10 éléments (= 1 publication) | 🟡 photos (2 à 35\*) | – | 🟢 2 à 20 | 🟢 plusieurs photos (2 à 10, sans vidéo) | – |
-| **Texte seul** | – | – | ❌ (posts Communauté sans API) | 🟢 500 car. | 🟢 | – |
-| **Texte long** | – | – | – | 🟢 10 000 car. sous un texte de 500, sans lien joint (`kind: long_text`) | 🟢 | – |
-| **Story** | 🟢 photo, vidéo 3-60 s, 100 Mo (`kind: story`) | ❌ | – | 🟢 partage du post en story Instagram (`threads_share_to_instagram`) | 🟢 photo, vidéo 3-60 s (`kind: story`) | – |
-| **Son seul (MP3 / M4A)** | – | – | – | – | – | 🟢 gardé tel quel (`kind: audio`) |
-| **Sticker de story (lien, sondage, lieu)** | ❌ | – | – | – | ❌ | – |
-| **Sondage** | ❌ | ❌ | ❌ | 🟢 question de 500 car., 2 à 4 choix de 25 octets UTF-8 (`kind: poll`) | ❌ | – |
-| **Fil de posts** | – | – | – | 🟢 1er post et 1 à 10 suites de 500 car. (`kind: thread`) | – | – |
-| **Lien cliquable** | ❌ bio seulement | ❌ bio seulement | ⚪ vidéos longues · ❌ Shorts | ⚪ aperçu, 5 liens max | ⚪ post avec lien | 🟢 description HTML de l'épisode (réglages de l'émission) |
-| **Légende** | 🟢 2 200 car., 30 hashtags | 🟠 2 200 car. (règle maison : 5 hashtags) | 🟢 titre 100, description 5 000 | 🟢 500 car., 1 sujet | 🟢 | 🟢 titre 255, description 4 000 |
-| **Couverture** | 🟢 | 🟠 image de la vidéo seulement | ⚪ vidéos longues | ❌ | ⚪ | 🟢 image de l'émission ou de l'épisode, carré 1 400-3 000 px |
-| **Collaborateurs** | 🟢 | ❌ | ❌ | ❌ | ❌ | – |
-| **Musique de la plateforme** | ❌ | ❌ | ❌ | ❌ | ❌ | – |
-| **Commentaires** | 🟢 | ❌ | 🟢 lecture · 🟠 réponse (`youtube.force-ssl` en revue) | 🟢 | 🟢 | – |
-| **Réponse privée à un commentaire** | 🟢 | ❌ | ❌ | ❌ | 🟢 | – |
-| **Messages privés** | 🟢 fenêtre de 24 h | ❌ | ❌ | ❌ | 🟢 | – |
-| **Réponse auto par mot-clé** | 🟢 | ❌ | 🟡 en public | ⚪ en public | ⚪ | – |
-| **Statistiques** | 🟢 | 🟠 en revue (relevé en échec, normal) | 🟢 publiques · 🔵 Analytics (`yt-analytics.readonly` jamais déclaré) | 🟢 | 🟢 | 🟢 écoutes comptées par cm (`views`) |
-| **Veille (comptes similaires)** | 🔵 Business Discovery (`instagram_manage_insights` + `pages_read_engagement`, voie Facebook Login) | ❌ (Research API réservée) | ⚪ recherche publique, 100 req./jour | 🔵 `threads_keyword_search`, `threads_profile_discovery` | ❌ | – |
-| **Limite d'envois** | 100 / 24 h par compte | ≈ 15 / jour par compte ; sans audit : 5 comptes / 24 h, en privé | 100 envois / jour pour tout le projet (cm : `youtube_daily_posts`) | 250 / 24 h par profil | 30 Reels / 24 h par Page | aucune (flux RSS) |
-| **Blocage actuel** | clients : accès Avancé | audit Direct Post en revue | aucun | clients : accès Avancé | clients : accès Avancé | aucun |
+| règle | Instagram | TikTok | YouTube | Threads | Facebook | Podcast | LinkedIn |
+|---|---|---|---|---|---|---|---|
+| **Vidéo verticale** | 🟢 Reel 3 s → 15 min (après ~90 s, absent de l'onglet Reels) | 🟠 3 s → plafond du compte (souvent 3 min, 10 min max) ; public bloqué par l'audit | 🟢 Short ≤ 3 min | 🟢 > 0 s → 5 min | 🟢 Reel 3 → 90 s | 🟢 son extrait par cm (MP3 128 kb/s, −16 LUFS), l'image n'est pas gardée | 🟣 MP4 3 s → 30 min |
+| **Vidéo horizontale** | 🟢 publiée en Reel, bandes noires | 🟠 mêmes durées | 🟢 ≤ 15 min (12 h si chaîne vérifiée) | 🟢 > 0 s → 5 min | 🟢 vidéo classique (≤ 4 h\*) | 🟢 idem | 🟣 mêmes durées |
+| **Taille vidéo max** | 300 Mo | 4 Go | 256 Go | 1 Go | 1 Go\* | limite d'envoi de cm | 500 Mo (75 Ko min.) |
+| **Image seule** | 🟢 JPEG 8 Mo, 4:5 → 1.91:1 (PNG/WebP convertis par cm) | 🟡 JPEG/WebP 20 Mo (en carrousel) | ❌ | 🟢 JPEG/PNG 8 Mo | 🟢 | – | 🟣 JPEG/PNG/GIF 10 Mo, < 36 152 320 px (WebP refusé) |
+| **Carrousel** | 🟢 2 à 10 éléments (= 1 publication) | 🟡 photos (2 à 35\*) | – | 🟢 2 à 20 | 🟢 plusieurs photos (2 à 10, sans vidéo) | – | 🟣 2 à 20 images (MultiImage, sans vidéo) |
+| **Texte seul** | – | – | ❌ (posts Communauté sans API) | 🟢 500 car. | 🟢 | – | 🟣 3 000 car.\* |
+| **Texte long** | – | – | – | 🟢 10 000 car. sous un texte de 500, sans lien joint (`kind: long_text`) | 🟢 | – | – |
+| **Story** | 🟢 photo, vidéo 3-60 s, 100 Mo (`kind: story`) | ❌ | – | 🟢 partage du post en story Instagram (`threads_share_to_instagram`) | 🟢 photo, vidéo 3-60 s (`kind: story`) | – | – |
+| **Son seul (MP3 / M4A)** | – | – | – | – | – | 🟢 gardé tel quel (`kind: audio`) | – |
+| **Document (PDF)** | – | – | – | – | – | – | 🟣 PDF 100 Mo, 300 pages, titre = celui de la publication (`kind: document`, site seulement) |
+| **Sticker de story (lien, sondage, lieu)** | ❌ | – | – | – | ❌ | – | – |
+| **Sondage** | ❌ | ❌ | ❌ | 🟢 question de 500 car., 2 à 4 choix de 25 octets UTF-8 (`kind: poll`) | ❌ | – | 🔵\* |
+| **Fil de posts** | – | – | – | 🟢 1er post et 1 à 10 suites de 500 car. (`kind: thread`) | – | – | – |
+| **Lien cliquable** | ❌ bio seulement | ❌ bio seulement | ⚪ vidéos longues · ❌ Shorts | ⚪ aperçu, 5 liens max | ⚪ post avec lien | 🟢 description HTML de l'épisode (réglages de l'émission) | 🟣 dans le texte · ⚪ aperçu d'article |
+| **Légende** | 🟢 2 200 car., 30 hashtags | 🟠 2 200 car. (règle maison : 5 hashtags) | 🟢 titre 100, description 5 000 | 🟢 500 car., 1 sujet | 🟢 | 🟢 titre 255, description 4 000 | 🟣 3 000 car.\*, caractères réservés échappés par cm |
+| **Couverture** | 🟢 | 🟠 image de la vidéo seulement | ⚪ vidéos longues | ❌ | ⚪ | 🟢 image de l'émission ou de l'épisode, carré 1 400-3 000 px | ⚪ |
+| **Collaborateurs** | 🟢 | ❌ | ❌ | ❌ | ❌ | – | ❌ |
+| **Musique de la plateforme** | ❌ | ❌ | ❌ | ❌ | ❌ | – | – |
+| **Commentaires** | 🟢 | ❌ | 🟢 lecture · 🟠 réponse (`youtube.force-ssl` en revue) | 🟢 | 🟢 | – | ❌ lecture réservée (`r_member_social`) |
+| **Réponse privée à un commentaire** | 🟢 | ❌ | ❌ | ❌ | 🟢 | – | ❌ |
+| **Messages privés** | 🟢 fenêtre de 24 h | ❌ | ❌ | ❌ | 🟢 | – | ❌ |
+| **Réponse auto par mot-clé** | 🟢 | ❌ | 🟡 en public | ⚪ en public | ⚪ | – | ❌ |
+| **Statistiques** | 🟢 | 🟠 en revue (relevé en échec, normal) | 🟢 publiques · 🔵 Analytics (`yt-analytics.readonly` jamais déclaré) | 🟢 | 🟢 | 🟢 écoutes comptées par cm (`views`) | ❌ profil personnel (lecture réservée) |
+| **Veille (comptes similaires)** | 🔵 Business Discovery (`instagram_manage_insights` + `pages_read_engagement`, voie Facebook Login) | ❌ (Research API réservée) | ⚪ recherche publique, 100 req./jour | 🔵 `threads_keyword_search`, `threads_profile_discovery` | ❌ | – | ❌ |
+| **Limite d'envois** | 100 / 24 h par compte | ≈ 15 / jour par compte ; sans audit : 5 comptes / 24 h, en privé | 100 envois / jour pour tout le projet (cm : `youtube_daily_posts`) | 250 / 24 h par profil | 30 Reels / 24 h par Page | aucune (flux RSS) | 150 requêtes / jour par membre, 100 000 pour l'app |
+| **Blocage actuel** | clients : accès Avancé | audit Direct Post en revue | aucun | clients : accès Avancé | clients : accès Avancé | aucun | app LinkedIn et variables à configurer |
+
+LinkedIn : profil personnel seulement (la page d'entreprise demande la Community Management API, validée par LinkedIn).
+Produits en libre-service, sans revue : les droits s'obtiennent en les activant sur l'app (🟣 = fait par cm, app à
+créer). Un jeton qui n'a que `w_member_social` écrit mais ne relit rien (ni posts, ni images, ni commentaires).
+
+## LinkedIn : configuration
+
+- **App** : une app LinkedIn Developer associée à une page LinkedIn, avec les produits « Sign In with LinkedIn using
+  OpenID Connect » (`openid`, `profile`, `email`) et « Share on LinkedIn » (`w_member_social`).
+- **URL de redirection** autorisée : `https://cm.chapote.fr/linkedin/callback`.
+- **Variables** de l'API : `LINKEDIN_CLIENT_ID`, `LINKEDIN_CLIENT_SECRET` (sans elles, `GET /config` → `linkedin:
+  false` et LinkedIn n'est proposé nulle part), `LINKEDIN_REDIRECT_URI` (défaut
+  `https://cm.chapote.fr/linkedin/callback`), `LINKEDIN_API_VERSION` (version de la Posts API au format AAAAMM, en-tête
+  `Linkedin-Version`, défaut `202611` ; chaque version est tenue au moins un an).
+- **Connexion** : dans Mes réseaux (site et app), routes `/api/cm/linkedin/oauth/start` et `/exchange`, déconnexion
+  `DELETE /api/cm/linkedin/accounts/{id}`. cm garde le nom, la photo et l'identifiant du membre (auteur
+  `urn:li:person:<sub>`) ; l'e-mail est demandé par OpenID mais jamais gardé.
+- **Jeton** : accès de 60 jours, chiffré ; refresh token seulement si LinkedIn l'accorde à l'app (réservé aux
+  partenaires approuvés), sinon le profil passe « à reconnecter » à l'expiration.
+- **Publication** : Posts API (`POST /rest/posts`), images par l'Images API, plusieurs images en MultiImage, vidéo par
+  la Videos API (envoi par morceaux de 4 Mo), document PDF par la Documents API (100 Mo et 300 pages au plus, titre =
+  celui de la publication ; proposé sur le site, pas dans l'app, qui n'a pas de sélecteur de documents). Natures, limites et options : docs/CM_ROUTINES.md §2 bis.
+- **Pas de statistiques** ni de commentaires : la lecture (`r_member_social`) est réservée ; le relevé relit seulement
+  le profil (nom, photo) et repère un accès retiré.
 
 ## Podcasts : où le flux de l'émission est relayé
 
@@ -84,6 +109,7 @@ ensuite seule chaque épisode publié par une cible podcast (docs/CM_ROUTINES.md
 | Google | `youtube.force-ssl` | en revue (relance de Google le 03/12) | mails |
 | Meta | vérification d'entreprise | refusée le 02/12 | console |
 | Meta | App Review (23 permissions) | brouillon, non soumis | console |
+| LinkedIn | « Sign In with LinkedIn using OpenID Connect », « Share on LinkedIn » | libre-service, sans revue ; app à créer | documentation Microsoft Learn |
 
 ## Sources
 - Instagram : [Content Publishing](https://developers.facebook.com/docs/instagram-platform/content-publishing/),
@@ -97,3 +123,12 @@ ensuite seule chaque épisode publié par une cible podcast (docs/CM_ROUTINES.md
   [Content Sharing Guidelines](https://developers.tiktok.com/docs/en/content-sharing-guidelines),
   [Media Transfer Guide](https://developers.tiktok.com/doc/content-posting-api-media-transfer-guide)
 - YouTube : [videos.insert](https://developers.google.com/youtube/v3/docs/videos/insert)
+- LinkedIn : [Share on LinkedIn](https://learn.microsoft.com/linkedin/consumer/integrations/self-serve/share-on-linkedin),
+  [Posts API](https://learn.microsoft.com/linkedin/marketing/community-management/shares/posts-api),
+  [Images API](https://learn.microsoft.com/linkedin/marketing/community-management/shares/images-api),
+  [MultiImage](https://learn.microsoft.com/linkedin/marketing/community-management/shares/multiimage-post-api),
+  [Documents API](https://learn.microsoft.com/linkedin/marketing/community-management/shares/documents-api),
+  [Videos API](https://learn.microsoft.com/linkedin/marketing/community-management/shares/videos-api),
+  [little text](https://learn.microsoft.com/linkedin/marketing/community-management/shares/little-text-format),
+  [jetons](https://learn.microsoft.com/linkedin/shared/authentication/authorization-code-flow),
+  [versions](https://learn.microsoft.com/linkedin/marketing/versioning)

@@ -2,9 +2,9 @@
 
 *This is a translation; the French version prevails.*
 
-Last updated: December 9, 2026.
+Last updated: December 10, 2026.
 
-Chapote CM ([cm.chapote.fr](https://cm.chapote.fr)) is Chapote's social media management tool: scheduling and publishing your videos (and, on Threads and Facebook Pages, your images and text posts) on TikTok, YouTube, Instagram, Threads and Facebook, tracking their statistics and comments, hosting the RSS feed of your podcasts and connecting a Twitch channel so that Clip Maker can read its clips and streams. Post files are stored by Chapote; accounts that have already linked a Google Drive can keep archiving their content there. It shares the account and infrastructure of [chapote.fr](https://chapote.fr). This policy describes the data processed by Chapote CM, in accordance with the **GDPR** (Regulation (EU) 2016/679) and the French Data Protection Act (loi Informatique et Libertés).
+Chapote CM ([cm.chapote.fr](https://cm.chapote.fr)) is Chapote's social media management tool: scheduling and publishing your videos (and, on Threads, Facebook Pages and LinkedIn, your images and text posts) on TikTok, YouTube, Instagram, Threads, Facebook and LinkedIn, tracking their statistics and comments, hosting the RSS feed of your podcasts and connecting a Twitch channel so that Clip Maker can read its clips and streams. Post files are stored by Chapote; accounts that have already linked a Google Drive can keep archiving their content there. It shares the account and infrastructure of [chapote.fr](https://chapote.fr). This policy describes the data processed by Chapote CM, in accordance with the **GDPR** (Regulation (EU) 2016/679) and the French Data Protection Act (loi Informatique et Libertés).
 
 ## 1. Data controller
 
@@ -16,11 +16,12 @@ Chapote CM ([cm.chapote.fr](https://cm.chapote.fr)) is Chapote's social media ma
 
 - **Account**: name, email address, password (stored hashed), space and team, members' roles.
 - **Connected social media accounts** (TikTok, YouTube, Instagram, Threads, Facebook Pages): identifier, name, username, picture; for a Facebook Page, its name, category, the person's role on the Page and the (app-scoped) identifier of the person who connected it; **OAuth tokens** issued by each platform (Page token for Facebook).
+- **Connected LinkedIn profiles**: profile name, address of its picture at LinkedIn, app-scoped member identifier (OpenID Connect `sub`, from which the author of posts `urn:li:person:…` is built), permissions granted, token expiry date, **OAuth tokens** issued by LinkedIn. LinkedIn also sends the profile's email address when connecting: it is **never stored**. Chapote CM does not read the profile's posts, comments or statistics.
 - **Connected Twitch channels** (Clip Maker): channel identifier and username, display name, profile picture, affiliate or partner status, permissions granted, **OAuth tokens** issued by Twitch; the channel's clips and past broadcasts are read from Twitch and, if stream copying is turned on, finished broadcasts are copied to our servers to be cut.
 - **Podcast shows**: title, subtitle, description, author, owner name and email address, language, categories, website, copyright, image, the show's addresses on listening platforms; for each episode, audio, title, description, image, transcript, numbers and dates. This information, except the addresses on the platforms, is published in the show's public RSS feed (an episode's, once the episode is published).
 - **Podcast listens**: for each listen to an episode, the episode, the date and time, and the recognized listening app (Spotify, Apple Podcasts… or "other"). To count the same person only once over 24 hours, a **fingerprint** (SHA-256) of their IP address and browser is computed with a random daily salt; the IP address is never stored in clear, the fingerprint is erased after 48 hours and each salt after 2 days.
 - **Google Drive connection** (optional, only for accounts that have already linked one): email address of the connected Google account, OAuth refresh **token**, identifiers of the folders and files created by Chapote CM.
-- **Published content**: videos, images, audio, covers, titles, captions, hashtags, publishing settings, scheduled dates, links and identifiers of posts returned by the platforms, history.
+- **Published content**: videos, images, audio, PDF documents (LinkedIn), covers, titles, captions, hashtags, publishing settings, scheduled dates, links and identifiers of posts returned by the platforms, history.
 - **Statistics and comments** on the posts of the connected accounts, where the platform allows it.
 - **Storage activity log**: for each file uploaded or deleted, its size, its type (video, image, audio, other), its origin (post, library, draft…), the time, the space concerned and the person who triggered it (section 7).
 - **Technical data**: connection and error logs (without any token or password); when the account is created, the fraud prevention record (section 3) and bot verification data (section 5).
@@ -29,7 +30,7 @@ Chapote CM ([cm.chapote.fr](https://cm.chapote.fr)) is Chapote's social media ma
 
 This data is used **solely** to provide the service requested by the user: signing in, linking their accounts, scheduling and publishing their content, displaying its tracking (status, statistics, comments), storing the files of their posts, publishing the feed of their podcasts, reading the clips and streams of their Twitch channel and, if they have linked a Google Drive, archiving their content there.
 
-Legal basis: **performance of the contract** (Article 6(1)(b) GDPR) entered into with the user, and the authorization the user gives each platform (TikTok, Google, Meta, Twitch) themselves when connecting. Technical logs, sign-up fraud prevention (below) and bot verification (section 5) are based on **legitimate interest** (security of the service, Article 6(1)(f)). The storage activity log is also based on **legitimate interest**: sizing the storage, applying quotas and preparing possible billing. Counting podcast listens is based on the **legitimate interest** of the show's author in knowing their audience, as listening platforms provide no statistics: it keeps one row per listen (episode, date and time, app), with no IP address and no fingerprint beyond 48 hours.
+Legal basis: **performance of the contract** (Article 6(1)(b) GDPR) entered into with the user, and the authorization the user gives each platform (TikTok, Google, Meta, LinkedIn, Twitch) themselves when connecting. Technical logs, sign-up fraud prevention (below) and bot verification (section 5) are based on **legitimate interest** (security of the service, Article 6(1)(f)). The storage activity log is also based on **legitimate interest**: sizing the storage, applying quotas and preparing possible billing. Counting podcast listens is based on the **legitimate interest** of the show's author in knowing their audience, as listening platforms provide no statistics: it keeps one row per listen (episode, date and time, app), with no IP address and no fingerprint beyond 48 hours.
 
 ### Sign-up fraud prevention
 
@@ -57,7 +58,7 @@ cm.chapote.fr's use and transfer to any other app of information received from G
 
 ## 5. Recipients
 
-Data is transmitted only to the platforms required for what the user requests: **TikTok**, **Google / YouTube** and **Meta (Instagram, Threads, Facebook)** for posts, **Twitch** to read the clips and streams of a connected channel, and **Google Drive** for archiving if you have linked one. A podcast show's feed is public: listening platforms (Spotify, Apple Podcasts, Deezer, Amazon Music, YouTube Music, Podcast Index) and their listeners' apps read it, along with its episodes. For Instagram, Threads and Facebook to fetch the file of a post, Chapote sends them a temporary access link, valid for 2 hours. No data is sold or rented.
+Data is transmitted only to the platforms required for what the user requests: **TikTok**, **Google / YouTube** and **Meta (Instagram, Threads, Facebook)** and **LinkedIn** for posts, **Twitch** to read the clips and streams of a connected channel, and **Google Drive** for archiving if you have linked one. A podcast show's feed is public: listening platforms (Spotify, Apple Podcasts, Deezer, Amazon Music, YouTube Music, Podcast Index) and their listeners' apps read it, along with its episodes. For Instagram, Threads and Facebook to fetch the file of a post, Chapote sends them a temporary access link, valid for 2 hours. No data is sold or rented.
 
 **Hosting and storage processor**: **OVHcloud** (OVH SAS, 2 rue Kellermann, 59100 Roubaix, France) hosts the Chapote CM servers in France and stores, in its **Object Storage** service (Gravelines region, France), post files and backup copies of the database. This data stays in the European Union.
 
@@ -66,13 +67,13 @@ Data is transmitted only to the platforms required for what the user requests: *
 ## 6. Hosting and data protection
 
 - **Hosting**: **OVH SAS** (2 rue Kellermann, 59100 Roubaix, France), servers located **in France**.
-- **File storage**: post files (videos, images, audio, covers) are stored by Chapote in a private space of **OVH Object Storage**, **Gravelines (France)** region.
+- **File storage**: post files (videos, images, audio, documents, covers) are stored by Chapote in a private space of **OVH Object Storage**, **Gravelines (France)** region.
 - **Backups**: a copy of the database is made every night in another private space of OVH Object Storage (Gravelines, France), off the server; tokens remain encrypted in it.
 
 These measures protect all your data, including data obtained through Google APIs (Google Drive OAuth token, email address of the connected Google account, identifiers of the Drive folders and files created by Chapote CM):
 
-- **Encryption in transit**: the website and the mobile app communicate with our servers only over HTTPS (TLS); the browser is required to always use HTTPS (HSTS) and the session cookie is sent only over HTTPS. Our servers call the Google, TikTok, Meta and Twitch APIs, and OVH Object Storage, only over HTTPS.
-- **Encryption at rest**: OAuth tokens (Google Drive, TikTok, YouTube, Instagram, Threads, Facebook, Twitch) are encrypted in the database (authenticated symmetric encryption). The encryption key is kept outside the database and outside the code. Tokens are never displayed, never transmitted to the browser or the mobile app, and never written to logs.
+- **Encryption in transit**: the website and the mobile app communicate with our servers only over HTTPS (TLS); the browser is required to always use HTTPS (HSTS) and the session cookie is sent only over HTTPS. Our servers call the Google, TikTok, Meta, LinkedIn and Twitch APIs, and OVH Object Storage, only over HTTPS.
+- **Encryption at rest**: OAuth tokens (Google Drive, TikTok, YouTube, Instagram, Threads, Facebook, LinkedIn, Twitch) are encrypted in the database (authenticated symmetric encryption). The encryption key is kept outside the database and outside the code. Tokens are never displayed, never transmitted to the browser or the mobile app, and never written to logs.
 - **Passwords**: stored only in hashed and salted form (bcrypt), never in plain text.
 - **Access control**: every request is checked by the server. A user can access only their own accounts and the account groups shared with them, according to the role given (Admin, Can post, Read-only).
 - **Isolation**: uploaded files are stored in a private storage space, never published on the Internet. They are read only by authorized users, or by the publishing platform, through a temporary link valid for 2 hours. The database is not exposed to the Internet: only the application accesses it.
@@ -85,7 +86,7 @@ Data obtained through Google APIs is **never sold**, nor used for advertising or
 ## 7. Retention periods
 
 - **OAuth tokens** (social media and Google Drive): as long as the account or the Drive is connected; deleted **immediately** upon disconnection from Chapote CM, and as soon as access revoked from the platform is detected.
-- **Post files** (videos, images, audio, covers) stored by Chapote: kept as long as the post is a draft, is scheduled, in progress, or can be retried after a failure (30 days after the failure). Once published, they stay until the **storage quota** of the space that holds the accounts requires otherwise (20 GB by default, adjustable by Chapote), or until the end of the **retention period** chosen in Settings → Storage: 7, 30 or 90 days after publication, or never. The person who holds that space is notified when it is almost full (90%), then full.
+- **Post files** (videos, images, audio, documents, covers) stored by Chapote: kept as long as the post is a draft, is scheduled, in progress, or can be retried after a failure (30 days after the failure). Once published, they stay until the **storage quota** of the space that holds the accounts requires otherwise (20 GB by default, adjustable by Chapote), or until the end of the **retention period** chosen in Settings → Storage: 7, 30 or 90 days after publication, or never. The person who holds that space is notified when it is almost full (90%), then full.
 - **When the quota is reached**: to make room for a new file, the files of posts published more than 72 hours ago are deleted, **oldest first**. On the website and the up-to-date app, the list of these posts is shown before the upload, and nothing is deleted without your confirmation; for a post made by an automation, a tool connected with a token or an older version of the app, room is made automatically. If Chapote lowers the quota and the space then exceeds it, these deletions only take place after **30 days' notice** from the "full" notification; until then, a new upload that cannot find room is refused. The cover, caption, statistics, links and schedule of those posts are kept. A draft, or a post that is scheduled, in progress or still retryable, is never deleted: if there is no other room, the new upload is refused.
 - **Space that has linked a Google Drive**: files are deleted from Chapote's storage once stored in your Drive and all their posts are complete (48 more hours in case of failure, to allow a retry), and no more than 7 days while awaiting archiving. Files archived in your Drive belong to you and remain there: you manage them yourself.
 - **Chosen retention period**: the files of posts published longer ago are deleted automatically, with the same safeguards: a draft, or a post that is scheduled, in progress or still retryable, is never deleted. The cover, caption, statistics, links and schedule remain.
@@ -128,6 +129,15 @@ The connection to Threads and Facebook Pages goes through the same Meta app **"C
 - **Data deletion request**: from Threads or Facebook, Meta gives you a **confirmation code** and a tracking link (`cm.chapote.fr/api/cm/threads/data-deletion/…` or `…/facebook/data-deletion/…`). Tokens, picture and profile, as well as collected posts, comments, messages and statistics, are deleted immediately.
 
 Messenger messages are not stored by Chapote CM: they are read from Meta when the conversation is opened.
+
+### LinkedIn
+
+Connecting a personal LinkedIn profile goes through Chapote's LinkedIn app, with the "Sign In with LinkedIn using OpenID Connect" permissions (name, picture, email address, the latter never stored) and "Share on LinkedIn" (posting on the member's behalf). Chapote CM only publishes the content you schedule; it does not read your posts, comments or statistics. The access token issued by LinkedIn lasts 60 days: when it expires, the profile shows as needing reconnection.
+
+- **From Chapote CM**: Accounts page → LinkedIn profile → **"Disconnect"**. Tokens are deleted immediately and upcoming posts on this profile are cancelled; "Delete data…" then removes the profile from Chapote CM.
+- **From LinkedIn**: Settings → Data privacy → Other applications → **Permitted services** → remove Chapote's app. Chapote CM deletes the tokens as soon as it notices the removal, and the profile shows as needing reconnection.
+
+Posts already live on LinkedIn stay on your profile: you manage them from LinkedIn.
 
 ## 9. Your rights
 

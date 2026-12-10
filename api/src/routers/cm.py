@@ -52,6 +52,7 @@ from src.models.cm import (
     POST_CANCELLED,
     POST_KIND_AUDIO,
     POST_KIND_CAROUSEL,
+    POST_KIND_DOCUMENT,
     POST_KIND_IMAGE,
     POST_KIND_STORY,
     POST_KIND_TEXT,
@@ -136,6 +137,7 @@ from src.services import platforms
 from src.services.platforms import PlatformName
 from src.services import facebook_service as fb
 from src.services import instagram_service as ig
+from src.services import linkedin_service as li
 from src.services import threads_service as th
 from src.services import tiktok_service as tt
 from src.services import youtube_service as yt
@@ -362,6 +364,11 @@ async def config(db: AsyncSession = Depends(get_db), user: User = Depends(get_cm
         "facebook_image_max_bytes": fb.MAX_IMAGE_SIZE,
         # Émissions de podcast (plateforme « podcast » : cm sert lui-même les flux, docs/CM_ROUTINES.md §13).
         **({"podcast": pod.is_enabled()} if cm_clients.shows("podcast") else {}),
+        # Profil LinkedIn : seulement pour un client qui sait l'afficher (cm_clients).
+        **({"linkedin": li.is_enabled(), "linkedin_text_max": li.TEXT_MAX,
+            "linkedin_max_duration_sec": li.MAX_VIDEO_SEC, "linkedin_image_max_bytes": li.MAX_IMAGE_SIZE,
+            "linkedin_carousel_max": li.CAROUSEL_MAX, "linkedin_document_max_bytes": li.MAX_DOCUMENT_SIZE}
+           if cm_clients.shows("linkedin") else {}),
         # Nature de publication -> plateformes qui l'acceptent, parmi les natures que POST /posts accepte : une
         # nature annoncée doit pouvoir être créée. Une app qui ne connaît pas une nature l'ignore : elle ne la propose
         # pas. Une nature fermée pour cette personne vaut [].
@@ -1667,8 +1674,9 @@ async def delete_group(group_id: int, org_id: Optional[int] = Query(None), db: A
 CALENDAR_MAX_DAYS = 120
 CALENDAR_SEARCH_DAYS = 550             # recherche : environ un an en arrière et quelques mois devant
 # Chiffres que chaque plateforme fournit réellement par vidéo (API officielles) : {"tiktok": [...], ...}, ordre du
-# registre. Les 5 plateformes déclarent stats_metrics : GET /stats lit METRICS[p] pour chaque compte du périmètre.
-METRICS = {a.name: list(a.stats_metrics) for a in platforms.ALL if a.stats_metrics}
+# registre. Chaque plateforme déclare stats_metrics (vide : aucun chiffre lisible) : GET /stats lit METRICS[p] pour
+# chaque compte du périmètre.
+METRICS = {a.name: list(a.stats_metrics) for a in platforms.ALL if a.stats_metrics is not None}
 
 
 @router.get("/calendar")
@@ -2323,8 +2331,10 @@ class PostIn(BaseModel):
     # video (défaut) | image (Instagram, Threads, Facebook) | text (Threads, Facebook : sans fichier) | carousel
     # (Instagram : 2 à 10, Threads : 2 à 20 éléments) | story (Instagram : une photo, ou une vidéo de 3 à 60 s) |
     # audio (podcast : un MP3 ou un M4A) | poll, long_text, thread (Threads, sans fichier : sondage en
-    # options.poll_choices, texte long en options.long_text, suites du fil en options.thread).
-    kind: Literal["video", "image", "text", "carousel", "story", "audio", "poll", "long_text", "thread"] = "video"
+    # options.poll_choices, texte long en options.long_text, suites du fil en options.thread) | document (LinkedIn :
+    # un PDF, publié avec `title` comme titre du document).
+    kind: Literal["video", "image", "text", "carousel", "story", "audio", "poll", "long_text", "thread",
+                  "document"] = "video"
     items: list[ItemIn] = Field(default_factory=list, max_length=20)
     # Vidéo envoyée depuis l'appareil (video_size) OU vidéo de la bibliothèque Drive (asset_id) OU fichier téléchargé
     # par cm depuis une adresse https publique (media_url : vidéo, image ou story).
@@ -2557,7 +2567,17 @@ async def create_post(body: PostIn, request: Request = None, db: AsyncSession = 
     elif body.kind not in TEXT_POST_KINDS and body.video_size <= 0:
         raise HTTPException(status.HTTP_400_BAD_REQUEST,
                             {POST_KIND_IMAGE: "Choisissez une image.", POST_KIND_STORY: "Choisissez une photo ou une vidéo.",
-                             POST_KIND_AUDIO: "Choisissez un son (MP3 ou M4A)."}.get(body.kind, "Choisissez une vidéo."))
+                             POST_KIND_AUDIO: "Choisissez un son (MP3 ou M4A).",
+                             POST_KIND_DOCUMENT: "Choisissez un document PDF."}.get(body.kind, "Choisissez une vidéo."))
+    if body.kind == POST_KIND_DOCUMENT:
+        # Taille annoncée contrôlée avant l'envoi, après la nature (403 feature_off d'abord) et avant le contrôle de
+        # place ; le type et les pages le sont à la réception (cm_post_files). Une plateforme sans document est
+        # refusée ensuite par check_kind.
+        await cm_quotas.require_kind(db, user, body.kind)
+        err = next((e for t in body.targets if (a := platforms.find(t.platform)) and POST_KIND_DOCUMENT in a.kinds
+                    and (e := a.check_document("application/pdf", body.video_size))), None)
+        if err:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, err)
     ready = await cm_post_ready.plan(db, tenant, user, title=body.title, caption=body.caption, targets=body.targets,
                                      kind=body.kind, asset=asset, size=body.video_size, ref=body.ref,
                                      rights=body.rights, variant_of=body.variant_of,
@@ -3199,7 +3219,7 @@ async def _thumbnail_file(db: AsyncSession, post: CmPost, targets: list[CmTarget
         first = next((it for it in post.items or [] if (it.get("mime") or "").startswith("image/")
                       and cm.has_file(it.get("path"))), None)
         return first["path"] if first else None
-    if post.kind in TEXT_POST_KINDS:
+    if post.kind in TEXT_POST_KINDS or post.kind == POST_KIND_DOCUMENT:
         return None
     # Publiée et archivée : la couverture n'est plus sur le serveur, on la reprend dans le Drive
     # (copie de passage, effacée par le nettoyage au bout d'une heure).

@@ -16,7 +16,7 @@ import {
   type Proposal,
 } from '../api'
 import {
-  accountAccepts, availableKinds, isImageFile, isVideoFile, KIND_LABEL, mediaProblems, type MediaProblem,
+  accountAccepts, availableKinds, DOCUMENT_ACCEPT, isImageFile, isVideoFile, KIND_LABEL, mediaProblems, type MediaProblem,
 } from '../compose-kinds'
 import { Avatar, Icon, Loading, Msg, Seg, Sheet } from '../components/ui'
 import { confirmDialog } from '../components/confirm'
@@ -85,6 +85,8 @@ function mediaText(m: MediaProblem, l: { imageMax: number; carouselMax: number; 
   if (m === 'need_audio') return t('Choisissez un son (MP3 ou M4A).')
   if (m === 'audio_type') return t('Son MP3 ou M4A seulement.')
   if (m === 'audio_kind') return t('Un son seul se publie en nature « Son » (podcast).')
+  if (m === 'need_document') return t('Choisissez un document PDF.')
+  if (m === 'document_type') return t('Document PDF seulement.')
   if (m === 'image_size') return t('Image trop lourde ({max} au plus).', { max: fmtSize(l.imageMax) })
   if (m === 'carousel_count') return t('Un carrousel compte de 2 à {max} images ou vidéos.', { max: l.carouselMax })
   if (m === 'carousel_type') return t('Carrousel : images JPEG, PNG ou WebP et vidéos MP4 ou MOV seulement.')
@@ -324,7 +326,8 @@ export default function Composer() {
     const size = kind === 'carousel' ? items.reduce((n, f) => n + f.size, 0) : file?.size || 0
     if (config && size > config.max_upload_bytes) {
       const max = fmtSize(config.max_upload_bytes)
-      out.push(kind === 'audio' ? t('Son trop volumineux ({max} au plus).', { max }) : t('Vidéo trop volumineuse ({max} au plus).', { max }))
+      out.push(kind === 'audio' ? t('Son trop volumineux ({max} au plus).', { max })
+        : kind === 'document' ? t('Document trop volumineux ({max} au plus).', { max }) : t('Vidéo trop volumineuse ({max} au plus).', { max }))
     }
     return out
   }, [file, asset, title, config, kind, items, caption, threadsKind])
@@ -573,6 +576,16 @@ export default function Composer() {
                   <input type="file" accept="audio/mpeg,audio/mp4,audio/x-m4a,.mp3,.m4a" disabled={busy} className="sr-only" onChange={e => onFile(e.target.files?.[0] || null)} />
                 </label>
                 <span className="tiny muted" style={{ textAlign: 'center' }}>{t('Un épisode de podcast : MP3 ou M4A, gardé tel quel dans le flux de l’émission.')}</span>
+              </>
+            )}
+            {kind === 'document' && (
+              <>
+                {file && <span className="small"><span className="strong">{file.name}</span> <span className="muted">· {fmtSize(file.size)}</span></span>}
+                <label className="btn">
+                  <Icon name="upload" />{file ? t('Autre document') : t('Choisir un document PDF')}
+                  <input type="file" accept={DOCUMENT_ACCEPT} disabled={busy} className="sr-only" onChange={e => onFile(e.target.files?.[0] || null)} />
+                </label>
+                <span className="tiny muted" style={{ textAlign: 'center' }}>{t('Un PDF de {max} et 300 pages au plus, publié sur LinkedIn. Le titre de la publication devient le titre du document.', { max: fmtSize(config?.linkedin_document_max_bytes || 100 * 1024 * 1024) })}</span>
               </>
             )}
             {kind === 'text' && <p className="small muted" style={{ margin: 0 }}>{t('Publication de texte seul, sans fichier : le texte est la légende ci-dessous (modifiable pour chaque compte, avec un lien si besoin).')}</p>}

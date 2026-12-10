@@ -41,11 +41,12 @@ export const offeredPlatforms = (config: ChoiceConfig): Platform[] =>
   PLATFORM_ORDER.filter(p => isOAuth(p) && !networkClosed(config, p) && (!platformDef(p).optIn || connectEnabled(config, p)))
 
 /** Choix de « Connecter un compte » dans Mes réseaux, dans l'ordre du registre, sans les réseaux fermés à la
- *  personne : page d'autorisation de la plateforme (`oauth`) ou formulaire propre (`form` : émission de podcast) ;
- *  `enabled` faux si le serveur ne l'ouvre pas. */
+ *  personne ni les plateformes optionnelles (`optIn`) que le serveur n'ouvre pas, comme sur le site : page
+ *  d'autorisation de la plateforme (`oauth`) ou formulaire propre (`form` : émission de podcast) ; `enabled` faux si
+ *  le serveur n'ouvre pas une plateforme toujours listée. */
 export interface ConnectChoice { platform: Platform; mode: 'oauth' | 'form'; enabled: boolean }
 export const connectChoices = (config: ChoiceConfig): ConnectChoice[] =>
-  PLATFORM_ORDER.filter(p => !networkClosed(config, p))
+  PLATFORM_ORDER.filter(p => !networkClosed(config, p) && (!platformDef(p).optIn || connectEnabled(config, p)))
     .map(p => ({ platform: p, mode: isOAuth(p) ? 'oauth' : 'form', enabled: connectEnabled(config, p) }))
 
 export const groupsOf = <G extends Group>(groups: G[], a: Pick<Account, 'platform' | 'id'>) =>

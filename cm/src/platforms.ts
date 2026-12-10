@@ -26,7 +26,7 @@ import { EPISODE_TYPE_LABEL, TITLE_MAX, type EpisodeType } from './core/podcast.
 import { threadsKindDetails } from './core/threads-kinds.ts'
 import { num } from './format'
 import {
-  facebookLogo, FacebookDmClosed, instagramLogo, InstagramDmClosed, podcastLogo, threadsLogo, tiktokLogo, TikTokSheetPublication, youtubeLogo,
+  facebookLogo, FacebookDmClosed, instagramLogo, InstagramDmClosed, linkedinLogo, podcastLogo, threadsLogo, tiktokLogo, TikTokSheetPublication, youtubeLogo,
   YouTubeSheetPublication, type DmClosedProps, type DrawLogo, type SheetPublicationProps,
 } from './components/platform-parts'
 
@@ -250,6 +250,27 @@ export const CM_PLATFORMS: Record<Platform, CmPlatform> = {
         return out
       },
       edit: { label: () => t('Titre de l’épisode'), input: { maxLength: TITLE_MAX } },
+    },
+  },
+  linkedin: {
+    color: 'var(--linkedin)', logo: linkedinLogo,
+    connectHint: () => t('Votre profil LinkedIn personnel : la connexion se fait chez LinkedIn, puis vous revenez ici.'),
+    unavailable: moduleOff,
+    upgrade: {
+      title: genericUpgradeTitle('linkedin'), short: () => t('publication depuis Chapote'),
+      line: () => t('Nouvelle permission : publier sur ce profil LinkedIn depuis Chapote.'),
+      text: () => t('LinkedIn demande une nouvelle permission pour ce profil (publication). Reconnectez-le et acceptez-la : rien d’autre ne change.'),
+    },
+    kindLabel: () => t('Profil LinkedIn'),
+    statsPending: () => t('Statistiques : LinkedIn ne les donne pas pour un profil personnel.'),
+    pickerDetail: () => '', limitName: 'LinkedIn',
+    sheet: {
+      ownLabel: () => t('Texte'),
+      diffs: o => [
+        ...(o.visibility === 'CONNECTIONS' ? [[t('Visible par'), t('Vos relations')] as [string, string]] : []),
+        ...(o.alt_text ? [[t('Texte alternatif'), String(o.alt_text)] as [string, string]] : []),
+      ],
+      edit: { label: () => t('Texte LinkedIn') },
     },
   },
 }

@@ -107,9 +107,9 @@ test('podcast : proposé par formulaire dans Mes réseaux, jamais par une page d
   assert.deepEqual(choices.map(c => c.platform), ['tiktok', 'youtube', 'instagram', 'threads', 'facebook', 'podcast'])
   assert.deepEqual(choices.filter(c => c.mode === 'form').map(c => c.platform), ['podcast'])
   assert.equal(choices.find(c => c.platform === 'podcast')?.enabled, true)
-  // Serveur sans la plateforme podcast : choix grisé.
-  assert.equal(connectChoices({ ...cfg, podcast: false }).find(c => c.platform === 'podcast')?.enabled, false)
-  assert.equal(connectChoices(null).find(c => c.platform === 'podcast')?.enabled, false)
+  // Serveur sans la plateforme podcast : pas proposée, comme sur le site.
+  assert.equal(connectChoices({ ...cfg, podcast: false }).find(c => c.platform === 'podcast'), undefined)
+  assert.equal(connectChoices(null).find(c => c.platform === 'podcast'), undefined)
 })
 
 test('connexion : un réseau fermé à la personne n’est jamais proposé', () => {
@@ -192,4 +192,17 @@ test('reconnecter : une émission par son propriétaire seulement, un réseau pa
   assert.equal(canReconnectAccount({ platform: 'instagram', role: 'admin', mine: false }), true)
   assert.equal(canReconnectAccount({ platform: 'podcast' }), true)
   assert.equal(canReconnectAccount({ platform: 'podcast', role: 'editor' }), false)
+})
+
+test('connexion : une plateforme optionnelle (LinkedIn, Threads, Facebook, podcast) n’est proposée que si /config l’ouvre', () => {
+  const cfg = { tiktok: false, youtube: true, instagram_api: true, threads: false, facebook: false, podcast: false }
+  const without = connectChoices(cfg)
+  assert.deepEqual(without.map(c => c.platform), ['tiktok', 'youtube', 'instagram'])
+  assert.equal(without.find(c => c.platform === 'tiktok')?.enabled, false)
+  const withLinkedIn = connectChoices({ ...cfg, linkedin: true })
+  assert.deepEqual(withLinkedIn.map(c => c.platform), ['tiktok', 'youtube', 'instagram', 'linkedin'])
+  assert.deepEqual(withLinkedIn.find(c => c.platform === 'linkedin'), { platform: 'linkedin', mode: 'oauth', enabled: true })
+  assert.deepEqual(connectChoices({ ...cfg, linkedin: true, features: { platform_access: { linkedin: false } } }).map(c => c.platform), ['tiktok', 'youtube', 'instagram'])
+  assert.deepEqual(connectChoices(null).map(c => c.platform), ['tiktok', 'youtube', 'instagram'])
+  assert.deepEqual(offeredPlatforms({ ...cfg, linkedin: true }), ['tiktok', 'youtube', 'instagram', 'linkedin'])
 })

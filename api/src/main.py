@@ -55,6 +55,7 @@ from src.routers import cm_chain_hooks as cm_chain_hooks_router
 # Proto Cut (Clip Maker, cm.chapote.fr/clip-maker) : prototype isolé, pour qui a l'app Clip (src/protocut/).
 from src.protocut.router import router as protocut_router
 from src.routers import cm_twitch
+from src.routers import cm_linkedin
 from src.routers import cm_ai_connections as cm_ai_connections_router
 from src.routers import cm_user_mcp_oauth
 from src.services import cm_push
@@ -430,6 +431,7 @@ app.include_router(cm_podcast_router.router)
 app.include_router(cm_podcast_router.public_router)
 app.include_router(protocut_router)
 app.include_router(cm_twitch.router)
+app.include_router(cm_linkedin.router)
 app.include_router(cm_launch_router.router)
 app.include_router(cm_journeys_router.router)
 app.include_router(cm_journeys_discussion_router.router)

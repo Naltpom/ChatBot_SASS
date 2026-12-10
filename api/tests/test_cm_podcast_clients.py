@@ -32,7 +32,9 @@ APPLE_UA = "AppleCoreMedia/1.0.0.21E236 (iPhone; U; CPU OS 17_4 like Mac OS X; f
 SHOW = {"title": "Contes d'automne", "description": "Les contes de Grimm, lus en entier.", "author": "Chapote",
         "owner_email": "podcast@chapote.test", "categories": [["Kids & Family", "Stories for Kids"]]}
 SLUG = "podcast:@contes-d-automne"
-ALL = "tiktok,youtube,instagram,threads,facebook,podcast"
+ALL = "tiktok,youtube,instagram,threads,facebook,podcast,linkedin"
+# Plateformes ajoutées après les premières versions de l'app.
+LATER = {"podcast", "linkedin"}
 
 pytestmark = [pytest.mark.real_db, pytest.mark.asyncio,
               pytest.mark.skipif(not shutil.which("ffmpeg"), reason="ffmpeg absent")]
@@ -235,12 +237,12 @@ async def test_old_mobile_podcast_only_post_is_404(env, tmp_path):
 
 async def test_empty_platforms_header_is_like_no_header():
     old = {"x-chapote-app": "cm-mobile"}
-    assert cm_clients.hidden_for({**old, "x-chapote-platforms": ""}) == cm_clients.hidden_for(old) == {"podcast"}
-    assert cm_clients.hidden_for({**old, "x-chapote-platforms": "  "}) == {"podcast"}
+    assert cm_clients.hidden_for({**old, "x-chapote-platforms": ""}) == cm_clients.hidden_for(old) == LATER
+    assert cm_clients.hidden_for({**old, "x-chapote-platforms": "  "}) == LATER
     assert cm_clients.hidden_for({**old, "x-chapote-platforms": ALL}) == frozenset()
     assert cm_clients.announced({"x-chapote-platforms": " "}) is None
     assert cm_clients.announced({"x-chapote-platforms": "inconnu, autre"}) is None
-    assert cm_clients.hidden_for({**old, "x-chapote-platforms": "inconnu"}) == {"podcast"}
+    assert cm_clients.hidden_for({**old, "x-chapote-platforms": "inconnu"}) == LATER
     assert cm_clients.announced({"x-chapote-platforms": "Podcast, instagram, inconnu"}) == "instagram,podcast"
 
 

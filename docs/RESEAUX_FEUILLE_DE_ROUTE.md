@@ -8,7 +8,7 @@ relevé Claude in Chrome du 04/12 (`docs/CONCURRENTS_FONCTIONS.md`). Aujourd'hui
 |---|---|---|---|---|---|---|
 | 1 | **Podcasts** : Spotify, Apple Podcasts, Deezer, Amazon Music, YouTube Music (un flux RSS pour tous) | Spotify ~700 M d'auditeurs | Repurpose.io seulement (Libsyn, Captivate) | aucun audit : flux RSS hébergé par cm, inscrit une fois à la main | faible | 57 (développé : branche du 04/12, à déployer ; docs/CM_ROUTINES.md §13) |
 | 2 | **Pinterest** | ~550 M | 9 sur 11 | API v5 gratuite, app à faire valider | moyen | 58 |
-| 3 | **LinkedIn** (pages et profils) | ~1 Md de membres | 11 sur 11 | API gratuite mais accès « Community Management » sur dossier | moyen + attente | à créer |
+| 3 | **LinkedIn** (pages et profils) | ~1 Md de membres | 11 sur 11 | profil personnel : produits en libre-service (« Share on LinkedIn », `w_member_social`) ; page d'entreprise : accès « Community Management » sur dossier | moyen + attente | 221 (profil personnel : développé, à déployer ; docs/PLATEFORMES.md « LinkedIn : configuration ») ; page d'entreprise : à créer |
 | 4 | **X** | ~550 M | 9 sur 11, souvent en option payante | API payante dès qu'on publie | moyen + coût | à créer |
 | 5 | **Snapchat** (Spotlight, Stories) | ~900 M | Later, Vista Social, Repurpose.io | API de publication réservée aux partenaires | fort | à créer |
 | 6 | **Telegram** (chaînes) | ~1 Md | Publer | Bot API gratuite : le bot de cm admin de la chaîne | faible | 60 |

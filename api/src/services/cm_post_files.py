@@ -1,6 +1,7 @@
 """Fichiers reçus d'une publication de cm, vérifiés pour chaque compte.
 
-- `_check_file` : type et durée d'une photo, d'une story, d'un son ou d'une vidéo, refusé si un compte ne l'accepte pas.
+- `_check_file` : type et durée d'une photo, d'une story, d'un son ou d'une vidéo, type et pages d'un document, refusé
+  si un compte ne l'accepte pas.
 - `_check_carousel` : chaque élément d'un carrousel reçu en entier, vérifié puis renommé à son extension.
 - `_media_refused` : fichiers déjà reçus vérifiés pour des cibles ajoutées ensuite.
 - `_cancel` : publication annulée, fichier effacé, cibles en échec avec leur raison, sans commit.
@@ -8,10 +9,12 @@
 """
 from __future__ import annotations
 
+import asyncio
 import os
 from typing import Optional
 
 from fastapi import HTTPException, status
+from pypdf import PdfReader
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -19,6 +22,7 @@ from src.models.cm import (
     POST_CANCELLED,
     POST_KIND_AUDIO,
     POST_KIND_CAROUSEL,
+    POST_KIND_DOCUMENT,
     POST_KIND_IMAGE,
     POST_KIND_STORY,
     POST_KIND_VIDEO,
@@ -47,9 +51,24 @@ async def _reject(db: AsyncSession, post: CmPost, message: str, http: int = 400)
 
 
 def _final_path(path: str, mime: Optional[str]) -> str:
-    ext = {"image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp", "audio/mpeg": ".mp3",
-           "audio/x-m4a": ".m4a"}.get(mime or "", ".mp4")
+    ext = {"image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp", "image/gif": ".gif",
+           "audio/mpeg": ".mp3", "audio/x-m4a": ".m4a", "application/pdf": ".pdf"}.get(mime or "", ".mp4")
     return path[:-5] + ext if path.endswith(".part") else path
+
+
+PDF_MAGIC = b"%PDF-"
+PDF_MIME = "application/pdf"
+
+
+def pdf_pages(path: str) -> Optional[int]:
+    """Nombre de pages d'un PDF, ou None s'il est illisible ou protégé par un mot de passe."""
+    try:
+        reader = PdfReader(path, strict=False)
+        if reader.is_encrypted:
+            return None
+        return len(reader.pages)
+    except Exception:  # noqa: BLE001 — pypdf lève des erreurs variées sur un fichier abîmé : refusé comme illisible
+        return None
 
 
 async def _check_file(db: AsyncSession, post: CmPost, path: str, size: int, kind: str, targets, tenant) -> tuple:
@@ -78,11 +97,24 @@ async def _check_file(db: AsyncSession, post: CmPost, path: str, size: int, kind
             if err:
                 await _reject(db, post, err)
         return mime, duration
+    if kind == POST_KIND_DOCUMENT:
+        with open(path, "rb") as f:
+            if f.read(len(PDF_MAGIC)) != PDF_MAGIC:
+                await _reject(db, post, "Document refusé : PDF seulement.")
+        pages = await asyncio.to_thread(pdf_pages, path)
+        if not pages:
+            await _reject(db, post, "Document refusé : PDF illisible ou protégé par un mot de passe.")
+        for t in targets:
+            a = platforms.get(t.platform)
+            err = a.check_document(PDF_MIME, size, pages)
+            if err:
+                await _reject(db, post, err)
+        return PDF_MIME, None
     if kind == POST_KIND_IMAGE:
         with open(path, "rb") as f:
             k = cm.media_image_kind(f.read(16))
         if k is None:
-            await _reject(db, post, "Image refusée : JPEG, PNG ou WebP seulement.")
+            await _reject(db, post, "Image refusée : JPEG, PNG, WebP ou GIF seulement.")
         mime = f"image/{k}"
         for t in targets:
             err = cm.check_image_for(t.platform, mime, size)
@@ -126,11 +158,14 @@ async def _check_carousel(db: AsyncSession, tenant, post: CmPost, targets) -> No
 
 
 async def _media_refused(db: AsyncSession, tenant, post: CmPost, targets) -> Optional[str]:
-    """Fichiers déjà reçus (post READY) d'une photo, d'une story ou d'un carrousel, vérifiés pour des cibles ajoutées
-    ensuite (POST /posts/{id}/targets) : message d'erreur, sinon None. La vidéo garde ses contrôles (_plan_targets)."""
+    """Fichiers déjà reçus (post READY) d'une photo, d'un document, d'une story ou d'un carrousel, vérifiés pour des
+    cibles ajoutées ensuite (POST /posts/{id}/targets) : message d'erreur, sinon None. La vidéo garde ses contrôles
+    (_plan_targets)."""
     for t in targets:
         if post.kind == POST_KIND_IMAGE and post.mime_type:
             err = cm.check_image_for(t.platform, post.mime_type, post.video_size or 0)
+        elif post.kind == POST_KIND_DOCUMENT and post.mime_type:
+            err = platforms.get(t.platform).check_document(post.mime_type, post.video_size or 0)
         elif post.kind == POST_KIND_STORY and post.mime_type:
             acc = await cm.get_account(db, tenant, t.platform, t.account_id)
             err = cm.check_story_for(t.platform, acc, post.mime_type, post.duration_sec, post.video_size or 0)

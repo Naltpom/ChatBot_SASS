@@ -188,6 +188,10 @@ services:
       - META_APP_SECRET=${META_APP_SECRET:-}
       - FB_LOGIN_CONFIG_ID=${FB_LOGIN_CONFIG_ID:-}
       - FACEBOOK_REDIRECT_URI=${FACEBOOK_REDIRECT_URI:-http://localhost:3003/facebook/callback}
+      # LinkedIn (profil personnel). Vides = désactivé.
+      - LINKEDIN_CLIENT_ID=${LINKEDIN_CLIENT_ID:-}
+      - LINKEDIN_CLIENT_SECRET=${LINKEDIN_CLIENT_SECRET:-}
+      - LINKEDIN_REDIRECT_URI=${LINKEDIN_REDIRECT_URI:-http://localhost:3003/linkedin/callback}
       # Twitch (Clip Maker). Vides = désactivé.
       - TWITCH_CLIENT_ID=${TWITCH_CLIENT_ID:-}
       - TWITCH_CLIENT_SECRET=${TWITCH_CLIENT_SECRET:-}

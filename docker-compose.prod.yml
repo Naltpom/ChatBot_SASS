@@ -182,6 +182,11 @@ services:
       - TWITCH_CLIENT_ID=${TWITCH_CLIENT_ID:-}
       - TWITCH_CLIENT_SECRET=${TWITCH_CLIENT_SECRET:-}
       - TWITCH_REDIRECT_URI=${TWITCH_REDIRECT_URI:-https://cm.chapote.fr/twitch/callback}
+      # LinkedIn (profil personnel : OpenID Connect et Share on LinkedIn). Vides = LinkedIn non proposé.
+      - LINKEDIN_CLIENT_ID=${LINKEDIN_CLIENT_ID:-}
+      - LINKEDIN_CLIENT_SECRET=${LINKEDIN_CLIENT_SECRET:-}
+      - LINKEDIN_REDIRECT_URI=${LINKEDIN_REDIRECT_URI:-https://cm.chapote.fr/linkedin/callback}
+      - LINKEDIN_API_VERSION=${LINKEDIN_API_VERSION:-202611}
       # Notifications du navigateur (Web Push) sur cm.chapote.fr. Vides = désactivé (la cloche marche quand même).
       - WEB_PUSH_VAPID_PUBLIC_KEY=${WEB_PUSH_VAPID_PUBLIC_KEY:-}
       - WEB_PUSH_VAPID_PRIVATE_KEY=${WEB_PUSH_VAPID_PRIVATE_KEY:-}

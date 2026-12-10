@@ -554,3 +554,59 @@ EN.update({
     "{} publication(s) programmée(s) en pause : un droit de votre compte a été retiré. Elles reprendront s'il revient.":
         "{} scheduled post(s) on hold: a right was removed from your account. They will resume if it comes back.",
 })
+EN.update({
+    # ---- linkedin_service.py et platforms/linkedin.py
+    "L'autorisation LinkedIn a expiré ou a été retirée : reconnectez le profil.":
+        "The LinkedIn authorization has expired or was removed: reconnect the profile.",
+    "Chapote n'a pas reçu l'autorisation de publier sur ce profil LinkedIn : reconnectez-le en acceptant toutes "
+    "les autorisations.":
+        "Chapote didn't get permission to post on this LinkedIn profile: reconnect it and accept all permissions.",
+    "Trop de requêtes vers LinkedIn. Réessayez plus tard.": "Too many requests to LinkedIn. Try again later.",
+    "LinkedIn ne répond pas pour le moment. Réessayez dans quelques minutes.":
+        "LinkedIn isn't responding right now. Try again in a few minutes.",
+    "LinkedIn a refusé l'autorisation : reconnectez le profil.":
+        "LinkedIn refused the authorization: reconnect the profile.",
+    "Vous avez refusé l'accès : aucun profil LinkedIn n'a été connecté.":
+        "You refused access: no LinkedIn profile was connected.",
+    "LinkedIn traite encore le fichier envoyé. Nouvel essai dans quelques minutes.":
+        "LinkedIn is still processing the uploaded file. Retrying in a few minutes.",
+    "Erreur LinkedIn": "LinkedIn error",
+    "Erreur LinkedIn : {}": "LinkedIn error: {}",
+    "Profil LinkedIn": "LinkedIn profile",
+    "Ce profil LinkedIn": "This LinkedIn profile",
+    "Ce profil LinkedIn a été déconnecté.": "This LinkedIn profile was disconnected.",
+    "L'envoi à LinkedIn a été interrompu. Réessayez.": "The upload to LinkedIn was interrupted. Try again.",
+    "La connexion LinkedIn n'est pas disponible pour le moment.": "LinkedIn connection isn't available right now.",
+    "Trop de tentatives de connexion LinkedIn. Réessayez dans une heure.":
+        "Too many LinkedIn connection attempts. Try again in an hour.",
+    "Lien de connexion LinkedIn invalide ou expiré : relancez « Connecter LinkedIn ».":
+        "Invalid or expired LinkedIn connection link: start “Connect LinkedIn” again.",
+    "Réponse LinkedIn incomplète : réessayez.": "Incomplete LinkedIn response: try again.",
+    "LinkedIn : texte trop long ({} caractères maximum).": "LinkedIn: text too long ({} characters maximum).",
+    "LinkedIn : visibilité inconnue (PUBLIC ou CONNECTIONS).": "LinkedIn: unknown visibility (PUBLIC or CONNECTIONS).",
+    "LinkedIn : format non pris en charge (MP4 seulement).": "LinkedIn: unsupported format (MP4 only).",
+    "LinkedIn : vidéo trop courte ({} s minimum).": "LinkedIn: video too short ({} s minimum).",
+    "LinkedIn : vidéo trop longue ({} s pour {} min maximum).": "LinkedIn: video too long ({} s for {} min maximum).",
+    "LinkedIn : vidéo trop légère (75 Ko minimum).": "LinkedIn: video too small (75 KB minimum).",
+    "LinkedIn : vidéo trop volumineuse (500 Mo maximum).": "LinkedIn: video too large (500 MB maximum).",
+    "LinkedIn : image au format JPEG, PNG ou GIF seulement.": "LinkedIn: JPEG, PNG or GIF images only.",
+    "LinkedIn : image trop lourde (10 Mo maximum).": "LinkedIn: image too large (10 MB maximum).",
+    "LinkedIn : écrivez le texte de la publication.": "LinkedIn: write the post text.",
+    "LinkedIn : publication refusée ({}).": "LinkedIn: post refused ({}).",
+    "Les commentaires LinkedIn ne sont pas lisibles par Chapote.": "Chapote can't read LinkedIn comments.",
+    "Jetons supprimés de Chapote. Pour retirer aussi l'accès côté LinkedIn : Préférences > Confidentialité des "
+    "données > Autres applications > Services autorisés, dans LinkedIn.":
+        "Tokens deleted from Chapote. To also remove access on LinkedIn: Settings > Data privacy > Other "
+        "applications > Permitted services, in LinkedIn.",
+    "Image refusée : JPEG, PNG, WebP ou GIF seulement.": "Image refused: JPEG, PNG, WebP or GIF only.",
+    "{} : publication de documents non prise en charge.": "{}: documents aren't supported.",
+    "LinkedIn : document au format PDF seulement.": "LinkedIn: PDF documents only.",
+    "LinkedIn : document trop lourd (100 Mo maximum).": "LinkedIn: document too large (100 MB maximum).",
+    "LinkedIn : document trop long ({} pages pour {} maximum).": "LinkedIn: document too long ({} pages for {} maximum).",
+    "Document refusé : PDF seulement.": "Document refused: PDF only.",
+    "Document refusé : PDF illisible ou protégé par un mot de passe.":
+        "Document refused: unreadable or password-protected PDF.",
+    "Choisissez un document PDF.": "Choose a PDF document.",
+    "LinkedIn n'a pas confirmé la publication : vérifiez votre profil avant de relancer.":
+        "LinkedIn didn't confirm the post: check your profile before retrying.",
+})

@@ -307,6 +307,7 @@ export default function NewPost() {
     hasVideo: isVideo ? !!video || !!asset : kind === 'image' ? !!image : kind === 'audio' ? !!sound : kind === 'carousel' ? items.length > 0 : true,
     size: isVideo ? (video ? video.size : null) : kind === 'image' && image ? image.size : kind === 'audio' && sound ? sound.size : null,
     duration: isVideo ? (video ? video.duration : asset ? asset.duration_sec : null) : null,
+    files: isVideo ? (video ? [video] : []) : kind === 'image' && image ? [image] : kind === 'carousel' ? items : [],
     title, chosen, opts, creators, when, at, sameTime, times, coverImage: isVideo && !!cover, threads,
   }
   const kinds = offeredKinds(config, all)

@@ -3,7 +3,7 @@
 // Ce qui est propre à chaque plateforme (réglages de départ, options de l'API, problèmes, récapitulatif) est dans
 // son entrée du registre (lib/platforms.ts, composer) ; ici les règles communes et l'aiguillage.
 import type { Account, Config, Group, Platform, PostKind } from '../../lib/api'
-import { APP_PLATFORMS, appPlatform, platformOfKey, platformsWhere, type CommonChoices, type Composer, type CreatorState, type Opts } from '../../lib/platforms.ts'
+import { APP_PLATFORMS, appPlatform, platformOfKey, platformsWhere, type CommonChoices, type Composer, type CreatorState, type MediaFile, type Opts } from '../../lib/platforms.ts'
 import {
   THREADS_TEXT_KINDS, isThreadsTextKind, threadsKindLimits, threadsKindProblemTexts, threadsKindRecap, threadsKindTargetOptions, withoutOwnText,
   type ThreadsKindState,
@@ -37,9 +37,10 @@ export function offeredKinds(config: Pick<Config, 'post_kinds'> | null | undefin
   return (['video', 'image', 'text', 'carousel', 'audio', ...THREADS_TEXT_KINDS] as PostKind[]).filter(k => k === 'video'
     || (((k !== 'audio' && !isThreadsTextKind(k)) || announced(k)) && accounts.some(a => kindAllows(config, k, a.platform))))
 }
-// Story (Instagram) : connue pour l'affichage, absente des natures proposées (offeredKinds).
+// Story (Instagram) et document (LinkedIn, PDF choisi sur le site) : connus pour l'affichage, absents des natures
+// proposées (offeredKinds).
 export const KIND_LABEL: Record<PostKind, string> = { video: 'Vidéo', image: 'Image', text: 'Texte', carousel: 'Carrousel', story: 'Story', audio: 'Son',
-  poll: 'Sondage', long_text: 'Texte long', thread: 'Fil de posts' }
+  poll: 'Sondage', long_text: 'Texte long', thread: 'Fil de posts', document: 'Document' }
 /** Pourquoi ce compte ne peut pas recevoir cette nature de publication (ou null). */
 export function kindProblem(config: Pick<Config, 'post_kinds'> | null | undefined, kind: PostKind, platform: Platform): string | null {
   if (kindAllows(config, kind, platform)) return null
@@ -140,6 +141,8 @@ export interface ComposeState {
   size: number | null
   /** Durée en secondes (null : inconnue). */
   duration: number | null
+  /** Fichiers choisis sur le téléphone (vidéo, image ou éléments du carrousel), pour les formats refusés par un réseau. */
+  files?: MediaFile[]
   title: string
   chosen: Account[]
   opts: Record<string, Opts>
@@ -164,7 +167,7 @@ export function problems(s: ComposeState, config: Config | null, now = Date.now(
 }
 
 /** Problèmes d'un compte (sans son nom), pour la fenêtre de validation et l'étape des réglages. */
-export function accountProblems(a: Account, s: Pick<ComposeState, 'opts' | 'creators' | 'duration'> & Partial<Pick<ComposeState, 'kind' | 'caption' | 'title' | 'size'>>,
+export function accountProblems(a: Account, s: Pick<ComposeState, 'opts' | 'creators' | 'duration'> & Partial<Pick<ComposeState, 'kind' | 'caption' | 'title' | 'size' | 'files'>>,
   config: Config | null, fmtDuration: Fmt = sec => `${sec} s`, fmtSize: Fmt = b => `${b} o`): string[] {
   const k = accKey(a), o = s.opts[k]
   if (!o) return []
@@ -172,7 +175,7 @@ export function accountProblems(a: Account, s: Pick<ComposeState, 'opts' | 'crea
   const kp = kindProblem(config, kind, a.platform)
   if (kp) return [`${kp.charAt(0).toLowerCase()}${kp.slice(1)}.`]
   return composerOf(a.platform).problems(withoutOwnText(a.platform, o, kind), { kind, caption: s.caption || '', title: s.title || '', size: s.size, duration: s.duration,
-    creator: s.creators[k], config, fmtDuration, fmtSize })
+    files: s.files, creator: s.creators[k], config, fmtDuration, fmtSize })
 }
 
 /** Problèmes rangés par étape du parcours : 1 contenu, 2 comptes et heure, 3 réglages par réseau. */
