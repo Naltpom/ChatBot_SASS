@@ -74,6 +74,8 @@ class YouTubeAccount(Base):
     needs_reconnect = Column(Boolean, nullable=False, default=False, server_default=text("false"))
     # cm : n'accepter que des œuvres du domaine public sur cette chaîne (refus 422 rights_protected sinon).
     public_domain_only = Column(Boolean, nullable=False, default=False, server_default=text("false"))
+    # status.longUploadsStatus relu à chaque relevé (allowed | eligible | disallowed) ; null : pas encore relevé.
+    long_uploads = Column(String(20), nullable=True)
     revoked_at = Column(DateTime, nullable=True)
     created_at = Column(DateTime, default=utcnow, nullable=False)
     updated_at = Column(DateTime, default=utcnow, onupdate=utcnow, nullable=False)

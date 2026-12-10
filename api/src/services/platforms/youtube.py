@@ -106,6 +106,7 @@ class Adapter(PlatformAdapter):
         # Nouvelles permissions (commentaires) une fois YOUTUBE_SCOPE_MODE=force_ssl : une reconnexion suffit.
         out["missing_scopes"] = yt.missing_scopes(acc)
         out["public_domain_only"] = bool(getattr(acc, "public_domain_only", False))
+        out["long_uploads"] = getattr(acc, "long_uploads", None)
         return out
 
     # ---- Publication -------------------------------------------------------------------------------------
@@ -158,10 +159,15 @@ class Adapter(PlatformAdapter):
         }, required=("made_for_kids",))
 
     def check_video(self, acc, mime: str, duration: float, size: int) -> Optional[str]:
+        """Au-delà de yt.MAX_DURATION_SEC, la vidéo part en vidéo longue. Chaîne sans relevé (`long_uploads` null)
+        ou compte absent : la limite des chaînes non vérifiées ne s'applique pas, YouTube tranchera à l'envoi."""
         if mime not in yt.ALLOWED_MIME:
             return "YouTube : format non pris en charge (MP4, MOV ou WebM)."
-        if duration > yt.MAX_DURATION_SEC:
-            return f"YouTube : vidéo trop longue pour un Short ({int(duration)} s pour {yt.MAX_DURATION_SEC} s maximum)."
+        if duration > yt.LONG_MAX_DURATION_SEC:
+            return (f"YouTube : vidéo trop longue ({int(duration)} s pour "
+                    f"{yt.LONG_MAX_DURATION_SEC // 3600} h maximum).")
+        if duration > yt.UNVERIFIED_MAX_SEC and getattr(acc, "long_uploads", None) in yt.LONG_UPLOADS_LIMITED:
+            return "YouTube : chaîne non vérifiée, 15 min au plus."
         if size > yt.max_upload_bytes():
             return "YouTube : vidéo trop volumineuse."
         return None
@@ -209,7 +215,7 @@ class Adapter(PlatformAdapter):
         youtube_jobs.launch(yp.id)
 
     async def follow(self, db, t, post, now) -> None:
-        """Ancienne branche youtube de cm_jobs.follow_target (follow_target commite après)."""
+        """Suivi de la publication du module YouTube (follow_target commite après)."""
         from src.services import cm_jobs
         if t.youtube_post_id:
             yp = await db.get(YouTubePost, t.youtube_post_id)
@@ -217,7 +223,7 @@ class Adapter(PlatformAdapter):
                 cm_jobs.fail_target(t, "lost", "Publication YouTube introuvable.")
             elif yp.status == yt_models.POST_PUBLISHED:
                 t.external_id = yp.video_id
-                t.url = f"https://youtube.com/shorts/{yp.video_id}" if yp.video_id else None
+                t.url = yt.video_url(yp.video_id, yp.duration_sec) if yp.video_id else None
                 if yp.fail_reason == "locked_private":
                     t.notice = yp.error_message
                 await cm_jobs._record_published(db, t, post)
@@ -228,13 +234,14 @@ class Adapter(PlatformAdapter):
 
     # ---- Statistiques ------------------------------------------------------------------------------------
     async def sync_stats(self, db, acc, full: bool = False):
-        """Ancien cm_service._sync_youtube (`full` sans effet : tout est relu à chaque relevé)."""
+        """Relevé de la chaîne et de ses vidéos récentes (`full` sans effet : tout est relu à chaque relevé)."""
         from src.services import cm_service as cm
         token = await yt.valid_access_token(db, acc)
         ch = await yt.channel_stats(token)
         acc.title = ch.get("title") or acc.title
         acc.handle = ch.get("handle") or acc.handle
         acc.thumbnail_url = ch.get("thumbnail_url") or acc.thumbnail_url
+        acc.long_uploads = ch.get("long_uploads")
         videos = await yt.recent_videos(token, ch["uploads_playlist"])
         for v in videos:
             if v.get("id"):

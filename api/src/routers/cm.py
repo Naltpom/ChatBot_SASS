@@ -343,6 +343,7 @@ async def config(db: AsyncSession = Depends(get_db), user: User = Depends(get_cm
         "tiktok_title_max": tt.TITLE_MAX,
         "youtube_title_max": yt.TITLE_MAX,
         "youtube_max_duration_sec": yt.MAX_DURATION_SEC,
+        "youtube_long_max_duration_sec": yt.LONG_MAX_DURATION_SEC,
         "youtube_daily_posts": settings.YOUTUBE_DAILY_POSTS,
         "instagram_caption_max": ig.CAPTION_MAX,
         "instagram_max_duration_sec": ig.MAX_DURATION_SEC,
@@ -393,6 +394,10 @@ async def config(db: AsyncSession = Depends(get_db), user: User = Depends(get_cm
                      # predictions : KPI prédictifs (GET/POST /predictions, calendar?predictions=1, relevés datés
                      # GET /videos/snapshots ; docs/CM_ROUTINES.md §12).
                      "predictions": True,
+                     # youtube_long : au-delà de youtube_max_duration_sec, la vidéo part en vidéo longue (jusqu'à
+                     # youtube_long_max_duration_sec ; 15 min pour une chaîne dont GET /accounts dit long_uploads
+                     # eligible ou disallowed).
+                     "youtube_long": True,
                      "ig_trials_unlimited": app_states["ig_trials_unlimited"]["on"],
                      "clip_relay": app_states["app_clip"]["on"] and app_states["clip_relay"]["on"],
                      # platform_<réseau> : réseau ouvert pour cette personne (services/cm_platform_access.py) ; fermé,

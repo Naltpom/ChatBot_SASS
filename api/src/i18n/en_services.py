@@ -57,8 +57,8 @@ EN = {
     "TikTok : vidéo trop longue ({} s pour {} s maximum).": "TikTok: video too long ({} s, {} s max).",
     "TikTok : vidéo trop volumineuse.": "TikTok: video file too large.",
     "YouTube : format non pris en charge (MP4, MOV ou WebM).": "YouTube: unsupported format (MP4, MOV or WebM).",
-    "YouTube : vidéo trop longue pour un Short ({} s pour {} s maximum).":
-        "YouTube: video too long for a Short ({} s, {} s max).",
+    "YouTube : vidéo trop longue ({} s pour {} h maximum).": "YouTube: video too long ({} s, {} h max).",
+    "YouTube : chaîne non vérifiée, 15 min au plus.": "YouTube: unverified channel, 15 min max.",
     "YouTube : vidéo trop volumineuse.": "YouTube: video file too large.",
     "Instagram : format non pris en charge (MP4 ou MOV).": "Instagram: unsupported format (MP4 or MOV).",
     "Instagram : un Reel dure de {} s à {} min.": "Instagram: a Reel must be {} s to {} min long.",

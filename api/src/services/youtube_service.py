@@ -95,6 +95,10 @@ CHUNK_UNIT = 256 * 1024
 CHUNK_SIZE = 32 * CHUNK_UNIT
 MAX_VIDEO_SIZE = 256 * 1024 * 1024 * 1024   # 256 Go (limite YouTube)
 MAX_DURATION_SEC = 180                      # Short : 3 min au plus
+LONG_MAX_DURATION_SEC = 12 * 3600           # vidéo longue : 12 h au plus (limite YouTube)
+UNVERIFIED_MAX_SEC = 15 * 60                # chaîne non vérifiée : 15 min au plus
+LONG_UPLOADS_STATUSES = ("allowed", "eligible", "disallowed")
+LONG_UPLOADS_LIMITED = ("eligible", "disallowed")
 ALLOWED_MIME = {"video/mp4", "video/quicktime", "video/webm"}
 TITLE_MAX = 100
 DESCRIPTION_MAX_BYTES = 5000
@@ -187,6 +191,13 @@ def is_enabled() -> bool:
 
 def max_upload_bytes() -> int:
     return min(settings.YOUTUBE_MAX_UPLOAD_MB * 1024 * 1024, MAX_VIDEO_SIZE)
+
+
+def video_url(video_id: str, duration_sec: Optional[float]) -> str:
+    """Lien public : Short jusqu'à MAX_DURATION_SEC (durée inconnue comprise), page de lecture au-delà."""
+    if duration_sec is not None and duration_sec > MAX_DURATION_SEC:
+        return f"https://www.youtube.com/watch?v={video_id}"
+    return f"https://youtube.com/shorts/{video_id}"
 
 
 def _client(**kw) -> httpx.AsyncClient:
@@ -531,10 +542,11 @@ def iso_duration(value: Optional[str]) -> Optional[float]:
 
 
 async def channel_stats(access_token: str) -> dict:
-    """{views, subscribers, videos, uploads_playlist, title, handle, thumbnail_url} de la chaîne autorisée
-    (nom et photo relus à chaque relevé : la chaîne a pu les changer)."""
+    """{views, subscribers, videos, uploads_playlist, title, handle, thumbnail_url, long_uploads} de la chaîne
+    autorisée (nom et photo relus à chaque relevé : la chaîne a pu les changer). long_uploads : allowed, eligible,
+    disallowed, ou None si YouTube ne le dit pas."""
     body = await _api("GET", "/youtube/v3/channels", access_token,
-                      params={"part": "snippet,statistics,contentDetails", "mine": "true"})
+                      params={"part": "snippet,statistics,contentDetails,status", "mine": "true"})
     items = body.get("items") or []
     if not items:
         raise YouTubeError("no_channel", "Aucune chaîne pour ce compte Google", 400)
@@ -542,6 +554,7 @@ async def channel_stats(access_token: str) -> dict:
     uploads = ((items[0].get("contentDetails") or {}).get("relatedPlaylists") or {}).get("uploads")
     sn = items[0].get("snippet") or {}
     thumbs = sn.get("thumbnails") or {}
+    long_uploads = (items[0].get("status") or {}).get("longUploadsStatus")
     return {
         "views": _int(st.get("viewCount")),
         "subscribers": None if st.get("hiddenSubscriberCount") else _int(st.get("subscriberCount")),
@@ -549,6 +562,7 @@ async def channel_stats(access_token: str) -> dict:
         "uploads_playlist": uploads,
         "title": sn.get("title"), "handle": sn.get("customUrl"),
         "thumbnail_url": (thumbs.get("default") or thumbs.get("medium") or {}).get("url"),
+        "long_uploads": long_uploads if long_uploads in LONG_UPLOADS_STATUSES else None,
     }
 
 

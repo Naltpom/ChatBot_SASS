@@ -121,8 +121,8 @@ async def _reconnect(db, u, monkeypatch):
 
 
 async def _too_long(db, u, monkeypatch):
-    acc = await _yt_account(db, owner=u)
-    return [_yt_target(acc.id)], mp4_bytes(200_000)
+    acc = await _yt_account(db, owner=u, long_uploads="eligible")
+    return [_yt_target(acc.id)], mp4_bytes(1_000_000)
 
 
 async def _daily_limit(db, u, monkeypatch):
@@ -141,7 +141,7 @@ async def _media_full(db, u, monkeypatch):
 @pytest.mark.asyncio
 @pytest.mark.parametrize("setup, error, fragment", [
     (_reconnect, svc.TargetRefused, "compte à reconnecter"),
-    (_too_long, svc.VideoRefused, "trop longue pour un Short"),
+    (_too_long, svc.VideoRefused, "chaîne non vérifiée"),
     (_daily_limit, svc.DailyLimit, "publications créées par 24 h"),
     (_media_full, svc.StorageFull, "est plein"),
 ])
