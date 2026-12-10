@@ -16,7 +16,7 @@ Only what you allow, on the accounts you allow:
 - your schedule: upcoming, published and failed posts;
 - the titles and captions of your videos, only if you check that box.
 
-For accounts shared with you, their owner decides what may be sent. You can see their settings in Settings → AI assistant.
+For accounts shared with you, their owner decides what may be sent. You can see their settings in Settings → AI & MCP → Chatbot.
 
 Your accounts are replaced with names such as "TikTok account 1" before being sent to the AI: it does not see your usernames. **Never** sent: your name, your email, your phone number, your date of birth, your social media login credentials, comments.
 
@@ -26,11 +26,11 @@ The questions and this data go through chapote.fr (same publisher, OVH servers i
 
 ## How long
 
-Conversations about your data are kept for {retention} days, then deleted. If you disconnect an account, they are deleted immediately. You can erase them at any time: Settings → AI assistant → "Erase my conversations".
+Conversations about your data are kept for {retention} days, then deleted. If you disconnect an account, they are deleted immediately. You can erase them at any time: Settings → AI & MCP → Chatbot → "Erase my conversations".
 
 ## Why this is allowed
 
-Only with your consent, which you can withdraw at any time, as easily as you gave it: Settings → AI assistant. Refusing or withdrawing your consent changes nothing else in Chapote CM.
+Only with your consent, which you can withdraw at any time, as easily as you gave it: Settings → AI & MCP → Chatbot. Refusing or withdrawing your consent changes nothing else in Chapote CM.
 
 ## Age
 

@@ -1,5 +1,5 @@
 // Traductions des textes du MCP utilisateur passés à t() par variable (`npm run i18n:check` ne les voit pas) : textes
-// de core/mcp-access.ts (source de l'état MCP, MCP par défaut, Connexions IA) et choix des réglages de l'administration.
+// de core/mcp-access.ts (source de l'état MCP, MCP par défaut, onglet MCP de Réglages → IA & MCP) et choix des réglages de l'administration.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'

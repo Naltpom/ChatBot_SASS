@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { MCP_STATUS_FAILED, type McpStatus } from './ai-connections-logic.ts'
-import { aiInSummary, aiPageGate, isAiSettingsPage, siteAiTabs, tabForKey } from './ai-settings-logic.ts'
+import { aiInSummary, aiPageGate, isAiSettingsPage, shownAiTabs, siteAiTabs, tabForKey } from './ai-settings-logic.ts'
 
 const ready: McpStatus = { view: 'ready', count: 1 }
 const hidden: McpStatus = { view: 'hidden', count: 0 }
@@ -36,6 +36,13 @@ test('ouverture de /reglages/ia : attendre les deux réponses, puis afficher ou 
   assert.equal(aiPageGate(true, hidden), 'show')
   assert.equal(aiPageGate(false, ready), 'show')
   assert.equal(aiPageGate(false, MCP_STATUS_FAILED), 'show')
+})
+
+test('panneau MCP sans rubrique (404) : son onglet est retiré, l’onglet Chatbot reste', () => {
+  assert.deepEqual(shownAiTabs(['mcp', 'chatbot'], false), ['mcp', 'chatbot'])
+  assert.deepEqual(shownAiTabs(['mcp', 'chatbot'], true), ['chatbot'])
+  assert.deepEqual(shownAiTabs(['mcp'], true), [])
+  assert.deepEqual(shownAiTabs(['chatbot'], true), ['chatbot'])
 })
 
 test('adresse de la page', () => {

@@ -3,7 +3,7 @@
 // assistants, publication depuis un agent, assistants connectés à révoquer, journal de leurs appels. L'onglet n'est proposé que si l'API le permet
 // (ai-settings-logic.ts) ; « MCP disponible » éteint, les connexions restent révocables.
 import { useEffect, useState } from 'react'
-import { Link, Navigate } from 'react-router-dom'
+import { Link } from 'react-router-dom'
 import { getAiConnections, getAiJournal, revokeAiConnection, revokeAllAiConnections } from '../../api/ai-connections'
 import { ApiError } from '../../api'
 import { confirmDialog } from '../../components/confirm'
@@ -207,8 +207,10 @@ function useConnections() {
   return { data, setData, loadErr, missing }
 }
 
-export default function AiConnectionsSettings() {
+/** `onHidden` : la rubrique MCP n'existe pas (404) ; AiSettings retire alors l'onglet, sans quitter celui qui est ouvert. */
+export default function AiConnectionsSettings({ onHidden }: { onHidden: () => void }) {
   const { data, setData, loadErr, missing } = useConnections()
+  useEffect(() => { if (missing) onHidden() }, [missing, onHidden])
   const [note, setNote] = useState<Note>(null)
   const [busy, setBusy] = useState(false)
   const view = data ? aiConnectionsView(data) : null
@@ -233,7 +235,7 @@ export default function AiConnectionsSettings() {
       return r.revoked === 1 ? t('1 connexion révoquée.') : t('{n} connexions révoquées.', { n: r.revoked })
     })
   }
-  if (missing) return <Navigate to="/reglages" replace />
+  if (missing) return null
   return (
     <>
       <p className="muted" style={{ margin: 0 }}>{t('Les assistants IA (Claude…) que vous avez autorisés à utiliser Chapote CM pour vous.')}</p>

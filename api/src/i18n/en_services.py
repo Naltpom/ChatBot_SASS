@@ -230,14 +230,20 @@ EN = {
     "plateforme, puis agissez depuis l'app si besoin.":
         "Uncertain send: the platform didn't confirm. An AI assistant will never retry it. Check on the platform, "
         "then act from the app if needed.",
+    "Ce compte n'est plus accessible : vérifiez qu'il est toujours connecté (page Comptes) et votre niveau sur lui.":
+        "This account is no longer accessible. Check that it's still connected (Accounts page) and your level on it.",
 
     # ---- cm_assistant.py / cm_mcp.py : assistant IA (erreurs renvoyées)
     "Jeton assistant absent.": "Missing assistant token.",
     "Jeton assistant invalide.": "Invalid assistant token.",
     "Jeton assistant invalide ou expiré.": "Invalid or expired assistant token.",
     "Compte introuvable.": "Account not found.",
-    "Accord IA absent ou à revoir : activez l'assistant dans Réglages → Assistant IA.":
-        "AI consent missing or needs review. Turn on the assistant in Settings → AI assistant.",
+    "Accord IA absent ou à revoir : activez l'assistant dans Réglages → IA & MCP → Chatbot.":
+        "AI consent missing or needs review. Turn on the assistant in Settings → AI & MCP → Chatbot.",
+    "Pour chercher une vidéo par son nom, autorisez les titres et légendes dans les réglages de l'assistant "
+    "(Réglages → IA & MCP → Chatbot).":
+        "To search for a video by name, allow titles and captions in the assistant settings "
+        "(Settings → AI & MCP → Chatbot).",
     "Votre accord IA a changé : la page va redemander un jeton.": "Your AI consent changed. The page will request a new token.",
     "Aucun compte de ce nom dans votre périmètre autorisé. Appelez my_accounts pour connaître les alias.":
         "No account with that name in your allowed scope. Call my_accounts to get the aliases.",

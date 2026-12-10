@@ -45,7 +45,8 @@ comptes provisoires pendant le parcours d'inscription (versée dans le magasin �
   ou le message du contrôle du fichier, aucun fichier gardé. `GET /posts/{id}` rend `download {state, reason_code}`
   (null pour un fichier envoyé). Ménage chaque minute (`cm_jobs.direct_downloads`) : un import dont la tâche s'est
   arrêtée (signe de vie figé depuis 2 min, ou départ il y a plus de 17 min) est annulé en
-  `download_failed:timeout` ; un fichier reçu mais pas encore programmé l'est. Le ménage des étapes Chain
+  `download_failed:timeout` ; un fichier reçu mais pas encore programmé l'est ; une fin qui lève une erreur imprévue
+  est retentée chaque minute puis annulée en `download_failed:unreachable` passé `SETTLE_MAX` (environ 32 min). Le ménage des étapes Chain
   (`drop_orphans`) ne touche que les téléchargements d'origine `chain` (`cm_post_downloads.origin`). L'adresse
   n'est ni gardée ni journalisée.
 - **Clé** : `media/<tiroir>/<publication>/<rôle>-<uuid>.<ext>` (tiroir `o<équipe>` ou `u<personne>`, rôle `main`,

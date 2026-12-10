@@ -315,3 +315,44 @@ async def test_download_finished_but_not_scheduled_is_scheduled_by_the_cleanup(p
     assert (await _post(pg_session, pid)).status == POST_READY
     assert [t.status for t in await _targets(pg_session, pid)] == [T_SCHEDULED]
     assert cm.has_file((await _post(pg_session, pid)).media_path)
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_post_whose_end_raises_does_not_block_the_cleanup_and_is_cancelled_in_the_end(
+        pg_session, env, monkeypatch, caplog):
+    u, acc = await _owner(pg_session)
+    tenant = receive.Tenant(None, u.id, None)
+    async with _http(u) as h:
+        broken, lost = [await _create(h, _body(acc.id)) for _ in range(2)]
+    env.calls.clear()
+    with open((await _post(pg_session, broken)).media_path, "wb") as f:
+        f.write(_mp4())
+    now = utcnow()
+    await pg_session.execute(update(CmPostDownload).where(CmPostDownload.post_id == broken).values(
+        state="done", started_at=now - timedelta(minutes=5), heartbeat_at=now - timedelta(minutes=3)))
+    await pg_session.execute(update(CmPostDownload).where(CmPostDownload.post_id == lost).values(
+        heartbeat_at=now - timedelta(minutes=3)))
+    await pg_session.commit()
+
+    async def store_down(*a, **k):
+        raise RuntimeError("magasin injoignable")
+    monkeypatch.setattr(receive.cm_post_store, "store_post_files", store_down)
+    caplog.set_level(logging.ERROR)
+
+    await cm_jobs.direct_downloads(pg_session)
+    assert (await _post(pg_session, broken)).status == "RECEIVING"
+    assert cm.has_file((await _post(pg_session, broken)).media_path)
+    lost_post = await _post(pg_session, lost)
+    assert lost_post.status == POST_CANCELLED
+    assert [t.fail_reason for t in await _targets(pg_session, lost)] == ["download_failed:timeout"]
+    assert "RuntimeError" in caplog.text and HOST not in caplog.text and "magasin injoignable" not in caplog.text
+
+    await receive.settle_direct(pg_session, now + receive.SETTLE_MAX)
+    post = await _post(pg_session, broken)
+    assert post.status == POST_CANCELLED and post.media_path is None
+    [t] = await _targets(pg_session, broken)
+    assert (t.status, t.fail_reason) == (T_FAILED, receive.UNKNOWN_FAILURE)
+    row = await pg_session.get(CmPostDownload, broken, populate_existing=True)
+    assert (row.state, row.reason_code) == ("failed", receive.UNKNOWN_FAILURE)
+    assert await receive.receiving_count(pg_session, tenant) == 0

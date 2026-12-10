@@ -10,11 +10,13 @@
 - `start_direct` : téléchargement d'une publication créée par POST /posts avec `media_url` (origine « direct »), fini
   par la tâche elle-même : `finish`, ou publication annulée avec la raison du téléchargement (`cancel_direct`).
 - `settle_direct` : ménage des téléchargements directs que leur tâche n'a pas finis (redémarrage) : terminés comme
-  par la tâche, ou annulés en `download_failed:timeout` s'ils sont figés.
+  par la tâche, ou annulés en `download_failed:timeout` s'ils sont figés ; une fin qui lève est retentée jusqu'à
+  `SETTLE_MAX` après le départ, puis la publication est annulée.
 """
 from __future__ import annotations
 
 import asyncio
+import logging
 import os
 import uuid
 from contextlib import suppress
@@ -33,7 +35,6 @@ from src.models.cm import (
 from src.models.cm_chain import CmChainRun
 from src.models.cm_post_download import ORIGIN_CHAIN, ORIGIN_DIRECT, CmPostDownload
 from src.models.user import User
-from src.services import cm_jobs
 from src.services import cm_post_create
 from src.services import cm_post_download
 from src.services import cm_post_preview
@@ -41,7 +42,7 @@ from src.services import cm_post_store
 from src.services import cm_service as cm
 from src.services.background import spawn_background
 from src.services.cm_post_download import DOWNLOAD_MAX_MIN, STALE
-from src.services.cm_post_files import _check_file, _final_path, _reject
+from src.services.cm_post_files import _cancel, _check_file, _final_path, _reject
 from src.services.cm_tenant import Tenant
 
 if TYPE_CHECKING:
@@ -63,6 +64,11 @@ DOWNLOAD_FAILED = "Fichier non récupéré depuis son adresse ({})."
 # Un téléchargement direct borné à `DOWNLOAD_MAX_MIN` : au-delà, avec la marge du signe de vie, sa tâche est perdue.
 DIRECT_MAX = timedelta(minutes=DOWNLOAD_MAX_MIN) + STALE
 DIRECT_BATCH = 20
+# Fin d'un fichier reçu qui lève (magasin de médias, analyse du fichier, programmation) : retentée chaque minute par le
+# ménage, puis publication annulée pour libérer sa place de `MAX_RECEIVING`.
+SETTLE_MAX = DIRECT_MAX + timedelta(minutes=15)
+
+logger = logging.getLogger(__name__)
 
 
 class ReceivingBusy(cm_post_create.PostCreateError):
@@ -244,7 +250,7 @@ async def download_state(db: AsyncSession, post_id: int) -> Optional[dict]:
 
 
 def start_direct(post_id: int, url: str, kind: str) -> None:
-    """Téléchargement d'une publication d'origine « direct » en tâche de fond, fini par `complete_direct`."""
+    """Téléchargement d'une publication d'origine « direct » en tâche de fond, fini par `run_direct` (`_settle`)."""
     spawn_background(run_direct(post_id, url, kind),
                      error_label=f"cm : import depuis une adresse de la publication {post_id} en échec")
 
@@ -264,8 +270,9 @@ def _stuck(row: CmPostDownload, now: datetime) -> bool:
 async def cancel_direct(db: AsyncSession, post_id: int, reason: str, now: datetime,
                         stuck_only: bool = False) -> bool:
     """Publication d'origine « direct » encore en réception annulée : fichier effacé, cibles en échec avec la raison
-    (`fail_reason` = `reason`), ligne de téléchargement `failed` si elle était encore `running`. `stuck_only` : seulement
-    si le téléchargement est toujours figé, jugé sous verrou. Commit fait ; rend True si la publication est annulée."""
+    (`fail_reason` = `reason`), ligne de téléchargement `failed` avec cette raison si elle ne l'était pas déjà.
+    `stuck_only` : seulement si le téléchargement est toujours figé, jugé sous verrou. Commit fait ; rend True si la
+    publication est annulée."""
     post = await _locked(db, post_id)
     row = await db.get(CmPostDownload, post_id, with_for_update=True,
                        populate_existing=True) if post is not None else None
@@ -273,11 +280,8 @@ async def cancel_direct(db: AsyncSession, post_id: int, reason: str, now: dateti
             or (stuck_only and not _stuck(row, now)):
         await db.rollback()
         return False
-    post.status = POST_CANCELLED
-    await cm_post_store.release_media(db, post, "refused")
-    for t in (await db.execute(select(CmTarget).where(CmTarget.post_id == post.id))).scalars().all():
-        cm_jobs.fail_target(t, reason, DOWNLOAD_FAILED.format(reason))
-    if row.state == "running":
+    await _cancel(db, post, reason, DOWNLOAD_FAILED.format(reason))
+    if row.state != "failed":
         row.state, row.reason_code = "failed", reason
     await db.commit()
     return True
@@ -307,7 +311,9 @@ async def _settle(db: AsyncSession, post_id: int, now: datetime, *, stuck_only: 
 
 async def settle_direct(db: AsyncSession, now: datetime) -> int:
     """Téléchargements directs que leur tâche n'a pas finis depuis `STALE` (arrêtée par un redémarrage entre la fin
-    du transfert et la programmation), ou figés : terminés par `_settle`. Rend le nombre traité."""
+    du transfert et la programmation), ou figés : terminés par `_settle`, chacun à part. Une publication qui lève est
+    journalisée (type d'exception seul) sans arrêter les suivantes, puis annulée en `download_failed:unreachable` si
+    son téléchargement est parti depuis plus de `SETTLE_MAX`. Rend le nombre traité."""
     ids = (await db.execute(
         select(CmPost.id).join(CmPostDownload, CmPostDownload.post_id == CmPost.id)
         .where(CmPost.status == POST_RECEIVING, CmPostDownload.origin == ORIGIN_DIRECT,
@@ -316,5 +322,25 @@ async def settle_direct(db: AsyncSession, now: datetime) -> int:
         .order_by(CmPost.id).limit(DIRECT_BATCH))).scalars().all()
     await db.rollback()
     for post_id in ids:
-        await _settle(db, post_id, now, stuck_only=True)
+        try:
+            await _settle(db, post_id, now, stuck_only=True)
+        except Exception as e:
+            await db.rollback()
+            logger.error("cm : fin de l'import depuis une adresse de la publication %s en échec (%s)",
+                         post_id, type(e).__name__)
+            await _give_up(db, post_id, now)
     return len(ids)
+
+
+async def _give_up(db: AsyncSession, post_id: int, now: datetime) -> None:
+    """Publication dont la fin a levé : annulée si son téléchargement est parti depuis plus de `SETTLE_MAX`."""
+    try:
+        row = await db.get(CmPostDownload, post_id, populate_existing=True)
+        if row is not None and row.started_at < now - SETTLE_MAX:
+            await cancel_direct(db, post_id, UNKNOWN_FAILURE, now)
+        else:
+            await db.rollback()
+    except Exception as e:
+        await db.rollback()
+        logger.error("cm : annulation de l'import depuis une adresse de la publication %s en échec (%s)",
+                     post_id, type(e).__name__)

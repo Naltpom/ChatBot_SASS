@@ -17,7 +17,7 @@ réglé par un admin de cm (voir « Interrupteur global »).
 | Serveur d'autorisation de l'app « cm », interrupteur global, contrôles de la personne, connexions, journal | `api/src/services/cm_ai_connections.py` |
 | Pages de consentement, demande signée | `api/src/services/cm_user_mcp_consent.py` |
 | Routes OAuth (découverte, inscription, autorisation, consentement, jetons, révocation) | `api/src/routers/cm_user_mcp_oauth.py` |
-| Routes « Connexions IA » | `api/src/routers/cm_ai_connections.py` |
+| Routes des connexions IA (Réglages → IA & MCP, onglet MCP) | `api/src/routers/cm_ai_connections.py` |
 | Pont vers les routes de l'app | `api/src/services/cm_user_mcp_bridge.py` |
 | Personne pontée et canal de la requête (`PRINCIPAL`, `CHANNEL`), sans dépendance | `api/src/core/request_context.py` |
 | Personne pontée lue avant la session | `get_cm_user` de `api/src/routers/cm.py` |
@@ -80,7 +80,7 @@ Un autre client s'ajoute par `CM_USER_MCP_REDIRECT_HOSTS` (hôte https) ou `CM_U
 5. `/oauth/token` : code (5 min, usage unique) + `code_verifier` → jeton d'accès (1 h, `ccm_at_…`) + jeton de
    rafraîchissement (30 j, `ccm_rt_…`, rotation à chaque usage). Code ou rafraîchissement rejoué : famille révoquée.
    Le `scope` rendu est celui choisi au consentement.
-6. `/oauth/revoke` (RFC 7009), et révocation depuis « Connexions IA ».
+6. `/oauth/revoke` (RFC 7009), et révocation depuis Réglages → IA & MCP, onglet MCP.
 
 20 connexions vivantes au plus par personne. Un jeton cm n'est accepté que par ce serveur ; un jeton d'emails ou de
 l'Assistant y est refusé (401), et un jeton cm n'est pas le jeton de service des routes `/api/cm/*`.
@@ -510,7 +510,7 @@ Restent aux routines et à l'app, sans outil du connecteur :
 - relais de Proto Cut ;
 - carrousel par adresse et son (podcast) : le carrousel passe par `items`, le son par l'app.
 
-## Connexions IA (API de la personne)
+## Connexions IA (API de la personne, onglet MCP de Réglages → IA & MCP)
 
 Session cm seulement (ni jeton de service, ni appel ponté : 403) ; servie même quand l'interrupteur global est coupé.
 
@@ -572,7 +572,7 @@ réglage global mcp (`default`) ; sinon ouverte comme dans l'app (`app`).
 
 ## Révocation
 
-- La personne : « Connexions IA » (une connexion ou toutes), ou depuis son client (`/oauth/revoke`).
+- La personne : Réglages → IA & MCP, onglet MCP (une connexion ou toutes), ou depuis son client (`/oauth/revoke`).
 - Un admin : éteindre « MCP disponible » (appels et rafraîchissements refusés, connexions gardées), ou fermer une app
   ou une fonctionnalité au canal mcp.
 - Tout couper (urgence) : `PUT /api/cm/admin/mcp {"enabled": false, "note": "<raison>"}` ; effet en 5 s au plus sur

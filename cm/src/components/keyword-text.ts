@@ -2,7 +2,7 @@
 // aperçu d'une règle → skipped[].reason) et pour le « Traité MCP » d'un commentaire (champ `agent`).
 // Lecture des valeurs : core/references.ts (commun avec l'app) ; ici seulement les phrases traduites.
 import type { CommentAgent } from '../api'
-import { agentActionLabel, agentBy, keywordState } from '../core/references.ts'
+import { AGENT_BY_ASSISTANT, agentActionLabel, agentBy, keywordState } from '../core/references.ts'
 import { t } from '../i18n'
 
 /** « partira au prochain passage », « référence « url_music » sans valeur pour cette publication »… */
@@ -26,6 +26,6 @@ export function keywordStateText(state: string | null | undefined): string {
 export function agentText(a: CommentAgent): string {
   const by = agentBy(a)
   const action = agentActionLabel(a.action)
-  const head = by ? t('Traité MCP ({by})', { by }) : t('Traité MCP (une personne)')
+  const head = by ? t('Traité MCP ({by})', { by: by === AGENT_BY_ASSISTANT ? t(AGENT_BY_ASSISTANT) : by }) : t('Traité MCP (une personne)')
   return action ? `${head} · ${t(action)}` : head
 }

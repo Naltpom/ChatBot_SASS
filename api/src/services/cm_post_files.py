@@ -3,7 +3,8 @@
 - `_check_file` : type et durée d'une photo, d'une story, d'un son ou d'une vidéo, refusé si un compte ne l'accepte pas.
 - `_check_carousel` : chaque élément d'un carrousel reçu en entier, vérifié puis renommé à son extension.
 - `_media_refused` : fichiers déjà reçus vérifiés pour des cibles ajoutées ensuite.
-- `_reject` : publication annulée, fichier effacé, cibles en échec, puis HTTPException.
+- `_cancel` : publication annulée, fichier effacé, cibles en échec avec leur raison, sans commit.
+- `_reject` : `_cancel` en `invalid_video`, commit, puis HTTPException.
 """
 from __future__ import annotations
 
@@ -32,11 +33,15 @@ from src.services.platforms import podcast as podcast_adapter
 from src.services.video_probe import ProbeError, probe
 
 
-async def _reject(db: AsyncSession, post: CmPost, message: str, http: int = 400):
+async def _cancel(db: AsyncSession, post: CmPost, code: str, message: str) -> None:
     post.status = POST_CANCELLED
     await cm_post_store.release_media(db, post, "refused")
     for t in (await db.execute(select(CmTarget).where(CmTarget.post_id == post.id))).scalars().all():
-        cm_jobs.fail_target(t, "invalid_video", message)
+        cm_jobs.fail_target(t, code, message)
+
+
+async def _reject(db: AsyncSession, post: CmPost, message: str, http: int = 400):
+    await _cancel(db, post, "invalid_video", message)
     await db.commit()
     raise HTTPException(http, message)
 

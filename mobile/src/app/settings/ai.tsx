@@ -49,8 +49,9 @@ export default function AiSettings() {
         </View>
       ) : null}
       {tabs.map(k => (
-        <View key={k} role={bar ? 'tabpanel' : undefined} accessibilityLabel={bar ? t(AI_SETTINGS_TAB_LABEL[k]) : undefined}
-          style={{ flex: 1, display: k === tab ? 'flex' : 'none' }}>
+        // Sans rôle « tabpanel » : React Native n'a pas d'aria-controls pour le relier à son onglet ; Seg annonce l'onglet
+        // choisi (tablist, tab, selected).
+        <View key={k} style={{ flex: 1, display: k === tab ? 'flex' : 'none' }}>
           {k === 'mcp' ? <McpPanel onHidden={mcpHidden} /> : <AssistantPanel />}
         </View>
       ))}

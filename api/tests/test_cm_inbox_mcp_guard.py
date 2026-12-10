@@ -14,6 +14,7 @@ from src.core.config import settings
 from src.core.database import get_db
 from src.core.security import AUTH_COOKIE_NAME, create_dashboard_token
 from src.core.time import utcnow
+from src.i18n import tr
 from src.main import app
 from src.models.cm import CmComment, CmKeywordRule, InstagramAccount
 from src.models.cm_admin import CmFeatureDefault
@@ -23,6 +24,7 @@ from src.services import cm_inbox as inbox
 from src.services import cm_inbox_actions as actions
 from src.services import cm_user_mcp_bridge as bridge
 from src.services import instagram_service as ig
+from src.services.cm_tenant import Tenant
 from src.services.rate_limit import RateLimiter
 
 ACTION = [("POST", "/api/cm/comments/{comment_id}/{action}")]
@@ -275,3 +277,46 @@ async def test_session_and_service_token_unchanged(db, limiter, platform, monkey
         assert r.status_code == 409 and r.json()["detail"]["code"] == "reply_blocked_by_flag"
     assert [call[0] for call in platform.calls] == ["noted", "never", "svc"]
     assert not set(GUARD_CODES) - set(actions.MCP_REFUSALS)
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_fresh_reservation_of_one_agent_blocks_the_other(db, limiter, platform):
+    u, acc = await _drawer(db)
+    by_mcp, by_chain = await _add(db, _c(u, acc, "mcp"), _c(u, acc, "chain", author="tom"))
+    inbox.mark_agent(by_mcp, "replied", by=actions.mcp_via(u.id), note=actions.RESERVED)
+    inbox.mark_agent(by_chain, "replied", by="chain:7", note=actions.RESERVED)
+    await db.commit()
+    got = await actions.auto_perform(db, Tenant(None, u.id, None), await _fresh(db, by_mcp), acc, "reply", "Merci",
+                                     rule_id=7)
+    assert (got.status, got.reason, got.called) == ("skipped", "already_replied", False)
+    e = await _mcp_refused(u, by_chain, "reply", "Merci")
+    assert (e.status, e.code, e.message) == (409, "already_replied", actions.MCP_REFUSALS["already_replied"])
+    assert platform.calls == []
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_hiding_an_already_hidden_comment_is_refused(db, limiter, platform):
+    u, acc = await _drawer(db)
+    hidden, by_agent = await _add(db, _c(u, acc, "hidden", status="hidden"),
+                                  _c(u, acc, "agent", author="tom", agent_action="hidden", agent_processed_by="chain:7",
+                                     agent_processed_at=utcnow() - timedelta(hours=1)))
+    for c in (hidden, by_agent):
+        e = await _mcp_refused(u, c, "hide")
+        assert (e.status, e.code, e.message) == (409, "already_present", actions.MCP_REFUSALS["already_present"])
+    assert platform.calls == []
+
+
+@pytest.mark.parametrize("platform_name", ["instagram", "youtube", "tiktok", "facebook"])
+def test_account_removed_gives_the_same_neutral_refusal_on_every_platform(platform_name):
+    c = CmComment(platform=platform_name, account_id=5, external_id="c1")
+    removed = actions.AutoResult("skipped", "access_removed")
+    e = actions._mcp_error(removed, c, "reply", Tenant(None, 1, None))
+    assert (e.status_code, e.detail) == (403, actions.ACCOUNT_GONE)
+    assert tr(e.detail, "en").startswith("This account is no longer accessible.")
+    viewer = Tenant(None, 1, None)
+    viewer.account_roles = {(platform_name, 5): "viewer"}
+    e = actions._mcp_error(removed, c, "hide", viewer)
+    assert (e.status_code, e.detail) == (403, "Votre niveau sur ce compte (Lecture seule) ne permet pas de modifier "
+                                              "le planning.")

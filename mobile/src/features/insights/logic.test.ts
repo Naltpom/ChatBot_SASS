@@ -161,6 +161,8 @@ test('agentBadge : « Traité MCP » lu dans agent, indépendant du statut', () 
   assert.equal(agentBadge(cm({ agent: { processed_at: 'x', by: null, action: 'nouvelle' } }))?.action, null)
   // Agent-done posé depuis le site ou l'app (cookie) : by = « human », pas de nom de client affiché.
   assert.equal(agentBadge(cm({ agent: { processed_at: 'x', by: 'human', action: 'skipped' } }))?.by, null)
+  // Assistant du MCP utilisateur : son identifiant `mcp:<personne>` n'est jamais affiché.
+  assert.equal(agentBadge(cm({ agent: { processed_at: 'x', by: 'mcp:12', action: 'replied' } }))?.by, 'Assistant IA')
 })
 
 test('ruleWebOnly : étiquettes, une fois par publication, mot exact ou sans mot = lecture seule', () => {

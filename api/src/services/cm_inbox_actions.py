@@ -367,9 +367,24 @@ MCP_REFUSALS = {
 }
 
 
-def _mcp_error(got: AutoResult, c: CmComment, kind: AutoKind) -> HTTPException:
+# Compte retiré du tiroir ou déconnecté entre la lecture de la route et l'action, quelle que soit sa plateforme.
+ACCOUNT_GONE = ("Ce compte n'est plus accessible : vérifiez qu'il est toujours connecté (page Comptes) et votre "
+                "niveau sur lui.")
+
+
+def _access_error(tenant: Tenant, c: CmComment) -> HTTPException:
+    """Refus de `cm_access` pour le compte du commentaire (403 de la route), sinon `ACCOUNT_GONE` en 403."""
+    try:
+        cm_access.require(tenant, "edit")
+        cm_access.require_account(tenant, c.platform, c.account_id, "edit")
+    except HTTPException as e:
+        return e
+    return HTTPException(status.HTTP_403_FORBIDDEN, ACCOUNT_GONE)
+
+
+def _mcp_error(got: AutoResult, c: CmComment, kind: AutoKind, tenant: Tenant) -> HTTPException:
     """Erreur HTTP d'un résultat de `_perform_once` qui n'a rien fait, avec les statuts de la route pour une
-    personne (403 permission en attente, 400, 429, 409 à reconnecter, 502 refus de la plateforme)."""
+    personne (403 droits ou permission en attente, 400, 429, 409 à reconnecter, 502 refus de la plateforme)."""
     reason = got.reason or ""
     if reason in MCP_REFUSALS:
         http = status.HTTP_502_BAD_GATEWAY if got.called else status.HTTP_409_CONFLICT
@@ -391,7 +406,7 @@ def _mcp_error(got: AutoResult, c: CmComment, kind: AutoKind) -> HTTPException:
             return HTTPException(status.HTTP_400_BAD_REQUEST, "Réponse privée : Instagram et Pages Facebook seulement.")
         return inbox.pending("tiktok")
     if reason == R.ACCESS_REMOVED:
-        return inbox.pending("tiktok")
+        return _access_error(tenant, c)
     return HTTPException(status.HTTP_400_BAD_REQUEST, got.message or reason)
 
 
@@ -402,4 +417,4 @@ async def _mcp_perform(db: AsyncSession, tenant: Tenant, c: CmComment, acc, kind
     got, row = await _perform_once(db, tenant, c, acc, kind, text, via=mcp_via(actor), actor=actor)
     if got.status in ("ok", "queued") and row is not None:
         return row
-    raise _mcp_error(got, row or c, kind)
+    raise _mcp_error(got, row or c, kind, tenant)

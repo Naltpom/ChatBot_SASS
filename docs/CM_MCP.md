@@ -5,7 +5,7 @@
 
 **Statut : codé (étape 4), désactivé par défaut** (`CM_MCP_ENABLED=false`). Tant que le drapeau est
 éteint : routes `/api/cm/assistant/*` et `/api/cm/mcp` en 404 (sauf `/public`, qui répond
-`enabled: false`), aucun outil cm proposé à l'IA, page « Assistant IA » et case d'inscription masquées.
+`enabled: false`), aucun outil cm proposé à l'IA, onglet Chatbot de Réglages → IA & MCP et case d'inscription masqués.
 
 ### Code (où est quoi)
 
@@ -17,7 +17,7 @@
 | Tables (accord, historique, permissions par compte, audit) + `conversations.data_mode` / `user_hash` | `api/src/models/cm_assistant.py`, migration `c1e3a5b7d9f2` |
 | Relais par chapote.fr : jeton dans une variable de contexte propre à la requête ; outils cm appelés **dans le même processus**, sans réseau | `api/src/routers/widget.py`, `api/src/services/mcp_client.py` |
 | Widget : `setUserTokenProvider`, `setAliases`, 409 = nouvelle conversation | `widget/widget.js` |
-| cm : Réglages → Assistant IA, case à l'inscription, `/politique-ia` (brouillon), composant | `cm/src/pages/AssistantSettings.tsx`, `pages/auth/Register.tsx`, `pages/AiPolicy.tsx`, `components/ChapoteAssistant.tsx` |
+| cm : Réglages → IA & MCP → Chatbot, case à l'inscription, `/politique-ia` (brouillon), composant | `cm/src/pages/AssistantSettings.tsx`, `pages/auth/Register.tsx`, `pages/AiPolicy.tsx`, `components/ChapoteAssistant.tsx` |
 | Conversations « mes données » : hors boîte de réception, statistiques et rapports ; purge à 30 jours ; effacées à la déconnexion d'un compte | `routers/inbox.py`, `services/stats_service.py`, `routers/bots.py`, `services/cm_jobs.py`, `routers/youtube.py`, `routers/tiktok.py`, `routers/cm.py` |
 | Tests (les 12 cas du §6) | `api/tests/test_cm_assistant.py` |
 
@@ -281,13 +281,13 @@ conditions… », **sans case à cocher**. L'app mobile enregistre la version de
 
 La première fois qu'un utilisateur connecté pose une question sur ses données, l'assistant répond :
 « Pour lire vos données, j'ai besoin de votre accord. » La réponse contient un bouton qui ouvre, **dans
-la page cm**, la même fenêtre que la page « Assistant IA » : texte complet, interrupteurs, lien
+la page cm**, la même fenêtre que l'onglet Chatbot de Réglages → IA & MCP : texte complet, interrupteurs, lien
 vers la politique.
 - L'accord est enregistré par cm, de la même façon, jamais par chapote.fr ni par l'IA.
 - Avantage : on demande au bon moment, quand la personne en voit l'intérêt.
 - Je recommande les deux : la case à l'inscription et la demande dans le chat.
 
-### Profil : nouvelle page « Assistant IA »
+### Réglages → IA & MCP, onglet Chatbot
 
 - **Interrupteur général** « Assistant IA sur mes données ».
 - **Par compte connecté** (TikTok, YouTube, Instagram) : la personne peut décocher les comptes
@@ -340,7 +340,7 @@ vers la politique.
 > - les titres et légendes de vos vidéos, seulement si vous cochez cette case.
 >
 > Pour les comptes partagés avec vous, c'est leur possesseur qui décide de ce qui peut être envoyé ;
-> vous voyez ses réglages dans Profil → Assistant IA.
+> vous voyez ses réglages dans Réglages → IA & MCP → Chatbot.
 >
 > Vos comptes sont remplacés par des noms comme « Compte TikTok 1 » avant d'être envoyés à l'IA :
 > elle ne voit pas vos pseudos. Ne sont **jamais** envoyés : votre nom, votre e-mail, votre
@@ -545,7 +545,7 @@ Tous automatiques, sur une vraie base Postgres jetable (`real_db`), MCP appelé 
    données sont traitées par {prestataire}, notre fournisseur d'IA » (nom renvoyé par l'API) et un
    lien « Politique IA ». Masquée si la personne a moins de 15 ans. Envoyer le choix à l'API
    (`PUT /api/cm/assistant/consent`, source `mobile`).
-2. **Réglages → « Assistant IA »** : mêmes éléments que la page du site :
+2. **Réglages → IA & MCP, onglet Chatbot** : mêmes éléments que la page du site :
    - interrupteur général ;
    - comptes et groupes (alias jamais montrés : l'app affiche les vrais noms) ;
    - trois types de données (statistiques, planning activés ; titres et légendes désactivé) ;

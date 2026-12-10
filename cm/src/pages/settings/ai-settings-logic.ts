@@ -19,6 +19,10 @@ export function aiPageGate(ai: boolean | null, mcp: McpStatus | null): 'wait' | 
   return siteAiTabs(ai, mcp).length ? 'show' : 'away'
 }
 
+/** Onglets affichés : sans MCP une fois que son panneau a lu que la rubrique n'existe pas ; aucun : retour au sommaire. */
+export const shownAiTabs = (tabs: readonly AiSettingsTab[], mcpGone: boolean): AiSettingsTab[] =>
+  mcpGone ? tabs.filter(k => k !== 'mcp') : [...tabs]
+
 /** Onglet atteint au clavier : flèches gauche et droite en boucle, Début, Fin ; null : touche sans effet. */
 export function tabForKey<T>(tabs: readonly T[], current: T, key: string): T | null {
   const i = tabs.indexOf(current), n = tabs.length

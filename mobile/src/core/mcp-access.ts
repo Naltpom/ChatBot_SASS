@@ -1,7 +1,8 @@
 // FICHIER COPIÉ depuis shared/cm-core/mcp-access.ts : ne le modifiez pas ici (node shared/sync.mjs).
 // MCP utilisateur de cm, commun au site et à l'app : canal mcp des fonctionnalités (fiche d'une personne, réglages
-// globaux), interrupteur global et « Connexions IA » de la personne. Contrat : docs/CM_MCP_UTILISATEUR.md. Sans
-// interface ; les textes rendus sont en français, traduits par t() côté site et app (liste : MCP_ACCESS_TEXTS).
+// globaux), interrupteur global et connexions IA de la personne (Réglages → IA & MCP, onglet MCP). Contrat :
+// docs/CM_MCP_UTILISATEUR.md. Sans interface ; les textes rendus sont en français, traduits par t() côté site et app
+// (liste : MCP_ACCESS_TEXTS).
 import { APPS, type AppId } from './apps.ts'
 import { overrideChoice, type OverrideChoice } from './network-admin.ts'
 
@@ -101,8 +102,7 @@ export const MCP_NOTE_MAX = 300
 /** Note de l'interrupteur global telle qu'envoyée : vide, elle est effacée. */
 export const mcpGlobalNote = (draft: string): string | null => draft.trim().slice(0, MCP_NOTE_MAX) || null
 
-// ---------- Connexions IA ----------
-/** Rubrique « Connexions IA » : absente (404 de l'API, ou ni « MCP disponible » ni connexion), « MCP disponible »
+/** Onglet MCP de Réglages → IA & MCP : absent (404 de l'API, ou ni « MCP disponible » ni connexion), « MCP disponible »
  *  éteint pour la personne, MCP coupé pour tous, ou utilisable. L'état de la personne passe avant la coupure globale :
  *  rouvrir le MCP pour tous ne lui rendrait pas l'accès. */
 export type AiConnectionsView = 'hidden' | 'user_off' | 'paused' | 'ready'

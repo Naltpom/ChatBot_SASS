@@ -1,4 +1,4 @@
-// Pièces de Réglages → Connexions IA : lien « Ajouter à Claude » et adresse du connecteur à copier, autres assistants,
+// Pièces de Réglages → IA & MCP, onglet MCP : lien « Ajouter à Claude » et adresse du connecteur à copier, autres assistants,
 // publication depuis un agent, liste des connexions, ligne du journal.
 import * as Clipboard from 'expo-clipboard'
 import { useEffect, useState } from 'react'
