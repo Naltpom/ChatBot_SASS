@@ -3,7 +3,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
-import { APP_PLATFORMS, PLATFORM_IDS, appCallbackPlatforms, appPlatform, can, draftsLabel, platformColors, publishedLinkOf, upgradeOf, type LinkedInOpts, type PodcastOpts } from './platforms.ts'
+import { APP_PLATFORMS, PLATFORM_IDS, appCallbackPlatforms, appPlatform, can, draftsLabel, linkedinFileProblems, platformColors, publishedLinkOf, upgradeOf, type LinkedInOpts, type PodcastOpts } from './platforms.ts'
 import { kindAllows } from '../features/planning/compose.ts'
 import { LINK_EXAMPLE } from '../features/planning/sheet.ts'
 
@@ -142,4 +142,26 @@ test('LinkedIn : options écrites puis relues, texte limité à 3 000 caractère
   assert.deepEqual(c.problems(base, { ...ctx, kind: 'image', title: 'T', caption: '', size: 11 * 1024 * 1024 }), ['image trop lourde pour LinkedIn (10485760 o au plus).'])
   const recap = c.recap(o, { title: 'Titre', caption: '' }, { kind: 'image' })
   assert.deepEqual(recap, [['Texte', '(test) @nom #tag * _'], ['Visible par', 'Vos relations'], ['Texte alternatif', 'Un chat']])
+})
+
+test('LinkedIn : WebP, vidéo dans un carrousel et vidéo non MP4 signalés (type MIME, sinon extension)', () => {
+  const c = APP_PLATFORMS.linkedin.composer
+  const base: LinkedInOpts = c.defaults({ platform: 'linkedin' })
+  const ctx = { title: 'T', caption: '', size: null, duration: 10, creator: undefined, config: null, fmtDuration: (n: number) => `${n} s`, fmtSize: (n: number) => `${n} o` }
+  const webp = 'image JPEG, PNG ou GIF seulement sur LinkedIn (pas de WebP).'
+  const mp4 = 'vidéo MP4 seulement sur LinkedIn.'
+  const noVideo = 'images seulement dans un carrousel LinkedIn (pas de vidéo).'
+  assert.deepEqual(c.problems(base, { ...ctx, kind: 'image', files: [{ name: 'photo.webp', mime: 'image/webp' }] }), [webp])
+  assert.deepEqual(c.problems(base, { ...ctx, kind: 'image', files: [{ name: 'photo.WEBP' }] }), [webp])
+  assert.deepEqual(c.problems(base, { ...ctx, kind: 'image', files: [{ name: 'photo.jpg', mime: 'image/jpeg' }] }), [])
+  assert.deepEqual(c.problems(base, { ...ctx, kind: 'image', files: [{ name: 'anim.gif', mime: 'image/gif' }] }), [])
+  assert.deepEqual(c.problems(base, { ...ctx, kind: 'video', files: [{ name: 'clip.mov', mime: 'video/quicktime' }] }), [mp4])
+  assert.deepEqual(c.problems(base, { ...ctx, kind: 'video', files: [{ name: 'clip.mov' }] }), [mp4])
+  assert.deepEqual(c.problems(base, { ...ctx, kind: 'video', files: [{ name: 'clip.mp4', mime: 'video/mp4' }] }), [])
+  assert.deepEqual(c.problems(base, { ...ctx, kind: 'carousel', files: [{ name: 'a.jpg', mime: 'image/jpeg' }, { name: 'b.mp4', mime: 'video/mp4' }] }), [noVideo])
+  assert.deepEqual(c.problems(base, { ...ctx, kind: 'carousel', files: [{ name: 'a.jpg' }, { name: 'b.webp' }] }), [webp])
+  assert.deepEqual(c.problems(base, { ...ctx, kind: 'carousel', files: [{ name: 'a.png', mime: 'image/png' }, { name: 'b.jpg', mime: 'image/jpeg' }] }), [])
+  // Sans description des fichiers (vidéo de la bibliothèque, appel sans fichiers) : rien à contrôler.
+  assert.deepEqual(c.problems(base, { ...ctx, kind: 'video' }), [])
+  assert.deepEqual(linkedinFileProblems('text', [{ name: 'x.webp' }]), [])
 })

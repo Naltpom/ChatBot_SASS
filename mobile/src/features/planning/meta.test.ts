@@ -138,3 +138,18 @@ test('document (LinkedIn) : libellé connu, jamais proposé dans l’app, même 
   assert.deepEqual(offeredKinds(withDoc, [li]), ['video', 'image', 'text', 'carousel'])
   assert.ok(!offeredKinds(null, [li]).includes('document'))
 })
+
+test('accountProblems : les fichiers choisis vont au contrôle du réseau (LinkedIn : MOV, vidéo en carrousel, WebP)', () => {
+  const li = acc({ platform: 'linkedin', id: 5, name: 'li' })
+  const cfg: Config = { ...config, post_kinds: { ...config.post_kinds, video: [...(config.post_kinds?.video || []), 'linkedin'], image: ['linkedin'], carousel: ['linkedin'] } }
+  const opts = { 'linkedin:5': defaults(li) }
+  const st = (o: Partial<ComposeState>) => ({ ...state({ chosen: [li], opts, ...o }) })
+  assert.deepEqual(accountProblems(li, st({ files: [{ name: 'clip.mov', mime: 'video/quicktime' }] }), cfg), ['vidéo MP4 seulement sur LinkedIn.'])
+  assert.deepEqual(accountProblems(li, st({ files: [{ name: 'clip.mp4', mime: 'video/mp4' }] }), cfg), [])
+  assert.deepEqual(accountProblems(li, st({ kind: 'image', files: [{ name: 'p.webp', mime: 'image/webp' }] }), cfg),
+    ['image JPEG, PNG ou GIF seulement sur LinkedIn (pas de WebP).'])
+  assert.deepEqual(accountProblems(li, st({ kind: 'carousel', files: [{ name: 'a.jpg', mime: 'image/jpeg' }, { name: 'b.mp4', mime: 'video/mp4' }] }), cfg),
+    ['images seulement dans un carrousel LinkedIn (pas de vidéo).'])
+  assert.deepEqual(accountProblems(li, st({}), cfg), [])
+  assert.ok(stepProblems(st({ files: [{ name: 'clip.mov' }] }), cfg, now).options.some(p => p.endsWith('vidéo MP4 seulement sur LinkedIn.')))
+})
