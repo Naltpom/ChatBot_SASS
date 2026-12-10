@@ -213,9 +213,9 @@ function PublicationBody({ g, draft, group, onChanged }: BodyProps) {
   const thumbOk = shown && thumb?.id === shown.post.id ? thumb.ok : undefined
   const shownAccount = otherId != null && shownTrial ? { platform: 'instagram' as const, name: shownTrial.account_name } : account
   const platformThumb = otherId == null ? video?.thumbnail_url : shownTrial?.thumbnail_url
-  // Brouillon : ses cartes viennent de la publication, relue après une action sur l'une d'elles.
+  // Publication relue après une action sur une carte : cartes d'un brouillon, vidéo remplacée, miniature changée.
   const cardChanged = () => {
-    if (!g && postId) getPost(postId).then(setPost).catch(() => {})
+    if (postId) getPost(postId).then(setPost).catch(() => {})
     onChanged()
   }
   return (

@@ -15,8 +15,9 @@ import {
 import type { CommentFlag, ReplyMode } from './core/flags.ts'
 import type { CommentAgent, RefKind } from './core/references.ts'
 import { launcherPrefs, type AppsConfig, type AppsPrefs } from './core/apps.ts'
-import { profileAppsPath, twitchAccountsPath, twitchOAuthPath } from './core/api-paths.ts'
+import { profileAppsPath, targetCaptionsPath, twitchAccountsPath, twitchOAuthPath } from './core/api-paths.ts'
 import type { TwitchAccounts, TwitchExchange } from './core/twitch.ts'
+import type { LongUploads, YouTubeFeatures } from './core/youtube.ts'
 import { publishableAccounts, type NetworkFeatures, type PostRight } from './core/networks.ts'
 import { APPLE_LOGIN_PATH, appleLoginBody, ssoExtras, type PublicConfig, type SignupGuard, type SsoExtras } from './core/sso.ts'
 import type { AccountDeleted } from './core/account-deletion.ts'
@@ -54,6 +55,8 @@ export interface Account extends PostRight {
   missing_scopes?: string[]
   /** Page Facebook : identifiant de la Page et sa catégorie. */
   page_id?: string | null; category?: string | null
+  /** Chaîne YouTube : vidéos de plus de 15 min permises (chaîne vérifiée) ; null : pas encore relevé. */
+  long_uploads?: LongUploads
   /** État (serveur à jour) : connecté, droits à mettre à jour, expiré, ou déconnecté (gardé jusqu'à « Supprimer les données »). */
   status?: AccountStatus; disconnected_at?: string | null
   stats: Stats | null
@@ -206,6 +209,8 @@ export interface DetailedStats {
 export interface Config {
   tiktok: boolean; youtube: boolean; instagram_api: boolean; max_upload_bytes: number; part_size: number
   tiktok_title_max: number; youtube_title_max: number; youtube_max_duration_sec: number; youtube_daily_posts: number
+  /** Vidéo YouTube longue (au-delà de `youtube_max_duration_sec`, celle des Shorts) ; absent : Shorts seulement. */
+  youtube_long_max_duration_sec?: number
   instagram_caption_max: number; instagram_max_duration_sec: number; tiktok_stats: boolean
   threads?: boolean; facebook?: boolean; threads_text_max?: number; threads_max_duration_sec?: number
   threads_poll_choices_max?: number; threads_long_text_max?: number; threads_thread_max?: number
@@ -224,7 +229,7 @@ export interface Config {
   stats_metrics?: Partial<Record<Platform, Metric[]>>
   /** Fonctions ouvertes à la personne connectée ; `flags` : étiquettes des commentaires (docs/CM_FLAGS.md). Absent :
    *  fermé. */
-  features?: NetworkFeatures & {
+  features?: NetworkFeatures & YouTubeFeatures & {
     flags?: boolean
     /** Références des publications ({url_music}… dans les mots-clés : GET /references, PATCH /posts references). */
     references?: boolean
@@ -570,7 +575,7 @@ export const fixLink = (id: number, url: string) => send<Target>('PUT', `/api/cm
 /** Brouillon TikTok supprimé dans l'app : renvoyé (même vidéo, même légende). */
 export const resendDraft = (id: number) => send<Target>('POST', `/api/cm/targets/${id}/resend-draft`)
 
-/** Couverture personnalisée (JPEG ou PNG, 8 Mo max), utilisée pour Instagram. */
+/** Couverture personnalisée (JPEG ou PNG, 8 Mo max) : couverture Instagram et miniature d'une vidéo YouTube longue. */
 export async function putCover(postId: number, image: File): Promise<void> {
   const res = await fetch(`/api/cm/posts/${postId}/cover`, {
     method: 'PUT', body: image, credentials: 'same-origin',
@@ -608,17 +613,26 @@ async function putChunk(path: string, bytes: Blob): Promise<void> {
   }
 }
 
-/** Redépôt de la vidéo d'une publication dont le fichier a été retiré : PUT /posts/{id}/video (accord `ask` sur un
- *  409 rotation_required), morceaux, puis validation (efface `media_removed`). `onProgress` : part envoyée, de 0 à 1. */
-export async function reuploadVideo(postId: number, file: File, ask: RotationAsk, onProgress?: (p: number) => void): Promise<Post> {
+/** Redépôt de la vidéo d'une publication : PUT /posts/{id}/video (accord `ask` sur un 409 rotation_required), morceaux,
+ *  puis validation (efface `media_removed`). `onProgress` : part envoyée, de 0 à 1. `replace` : remplace une vidéo
+ *  encore présente, tant qu'aucune cible n'est partie (409 `already_released` sinon). */
+export async function reuploadVideo(postId: number, file: File, ask: RotationAsk, onProgress?: (p: number) => void,
+  { replace = false }: { replace?: boolean } = {}): Promise<Post> {
+  const body = { video_size: file.size, ...(replace ? { replace: true } : {}) }
   const plan = await withRotationConsent(confirm =>
-    send<{ part_size: number; part_count: number }>('PUT', `/api/cm/posts/${postId}/video`, withRotationBody({ video_size: file.size }, confirm)), ask)
+    send<{ part_size: number; part_count: number }>('PUT', `/api/cm/posts/${postId}/video`, withRotationBody(body, confirm)), ask)
   for (let i = 0; i < plan.part_count; i++) {
     await putChunk(`/api/cm/posts/${postId}/video/parts/${i}`, file.slice(i * plan.part_size, Math.min(file.size, (i + 1) * plan.part_size)))
     onProgress?.((i + 1) / plan.part_count)
   }
   return send<Post>('POST', `/api/cm/posts/${postId}/video/complete`)
 }
+
+/** Sous-titres d'une cible YouTube (.srt ou .vtt, 2 Mo au plus), un fichier par langue : corps = le fichier. */
+export const putCaptions = (targetId: number, language: string, file: File) =>
+  call<Target>(`${targetCaptionsPath(targetId)}?${new URLSearchParams({ language, name: file.name })}`,
+    { method: 'PUT', body: file, headers: { 'Content-Type': file.type || 'application/octet-stream' } })
+export const deleteCaptions = (targetId: number, language: string) => send<Target>('DELETE', targetCaptionsPath(targetId, language))
 
 // Connexion des comptes
 /** Plateformes connectées par /api/cm/{plateforme}/... (Meta et LinkedIn ; les autres : /api/{plateforme}/...) : registre commun. */

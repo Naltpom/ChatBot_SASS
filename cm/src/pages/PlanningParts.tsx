@@ -26,6 +26,7 @@ import { cardKey, hasMenu, kindMarkOf, targetButtons, viewsTitleOf } from './pla
 import { cardBlocked } from './post-preview-logic.ts'
 import type { PlanMenu } from './PlanningMenu'
 import { ThreadsKindEdit } from './ThreadsKindEdit'
+import { YouTubeTargetEdit } from './YouTubeTargetEdit'
 import { useEditOpen } from './publication-editing'
 
 export interface Group_ { key: string; items: CalendarItem[]; at: string; title: string | null }
@@ -215,7 +216,8 @@ export function PlatformCard({ item, common, open, onToggle, onChanged, targets 
             </div>
           )}
           {err && <Msg kind="err">{err}</Msg>}
-          {item.kind === 'target' && editing && (item.platform === 'threads' && item.post_kind && isThreadsTextKind(item.post_kind)
+          {item.kind === 'target' && item.platform === 'youtube' && <YouTubeTargetEdit item={item} post={post} common={common} editing={editing} onEditing={setEditing} onChanged={onChanged} />}
+          {item.kind === 'target' && editing && item.platform !== 'youtube' && (item.platform === 'threads' && item.post_kind && isThreadsTextKind(item.post_kind)
             ? <ThreadsKindEdit item={item} kind={item.post_kind} onDone={() => { setEditing(false); onChanged() }} onCancel={() => setEditing(false)} />
             : <EditInline item={item} onDone={() => { setEditing(false); onChanged() }} onCancel={() => setEditing(false)} />)}
           {item.kind === 'target' && !editing && buttons.byHand && (inbox || byHand || item.status === 'FAILED' || (item.status === 'SCHEDULED' && manual)) && (
