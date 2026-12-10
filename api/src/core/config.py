@@ -376,6 +376,14 @@ class Settings(BaseSettings):
     TWITCH_CLIENT_SECRET: str | None = None
     TWITCH_REDIRECT_URI: str = "https://cm.chapote.fr/twitch/callback"
 
+    # --- LinkedIn (app de developer.linkedin.com : « Sign In with LinkedIn using OpenID Connect » et « Share on
+    # LinkedIn ») --- Vides = LinkedIn non proposé. L'URI de retour doit être déclarée telle quelle dans l'app.
+    LINKEDIN_CLIENT_ID: str | None = None
+    LINKEDIN_CLIENT_SECRET: str | None = None
+    LINKEDIN_REDIRECT_URI: str = "https://cm.chapote.fr/linkedin/callback"
+    # En-tête Linkedin-Version (AAAAMM) des API versionnées : chaque version est tenue au moins un an.
+    LINKEDIN_API_VERSION: str = "202611"
+
     # --- Notifications du navigateur (Web Push) sur cm.chapote.fr ---
     # Paire de clés VAPID (base64url : clé publique P-256 non compressée, clé privée brute de 32 octets),
     # générée une fois : `python -m src.services.web_push`. Vides = Web Push désactivé (la cloche marche quand même).

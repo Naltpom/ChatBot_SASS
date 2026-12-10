@@ -11,6 +11,9 @@ perso, CHECK ; accès toujours scopé dans routers/cm.py).
 - FacebookPage : une Page Facebook (Facebook Login for Business : jeton de Page CHIFFRÉ, sans expiration tant
   que la personne qui l'a connectée garde l'accès ; fb_user_id = l'ID « app-scoped » de cette personne, celui
   des rappels de désautorisation et de suppression des données).
+- LinkedInAccount : un auteur LinkedIn (`author_type` « person » : profil de la personne connectée, `author_urn`
+  = urn:li:person:<sub OpenID> ; « organization » possible sans changer le schéma). Jeton d'accès CHIFFRÉ de
+  60 jours ; refresh token chiffré seulement si LinkedIn l'accorde à l'app.
 - CmPost : une vidéo à publier sur un ou plusieurs comptes. Le fichier est gardé
   dans CM_MEDIA_DIR jusqu'à ce que toutes ses cibles soient terminées.
 - CmTarget : une publication sur UN compte (TikTok, YouTube ou Instagram), avec
@@ -188,6 +191,40 @@ class FacebookPage(Base):
     tasks = Column(Text, nullable=True)                 # rôle sur la Page : CREATE_CONTENT, MODERATE, MESSAGING…
     access_token_enc = Column(Text, nullable=True)      # jeton de Page
     access_token_expires_at = Column(DateTime, nullable=True)   # NULL : jeton de Page sans expiration
+    needs_reconnect = Column(Boolean, nullable=False, default=False, server_default=text("false"))
+    revoked_at = Column(DateTime, nullable=True)
+    created_at = Column(DateTime, default=utcnow, nullable=False)
+    updated_at = Column(DateTime, default=utcnow, onupdate=utcnow, nullable=False)
+
+
+LINKEDIN_AUTHOR_PERSON = "person"
+LINKEDIN_AUTHOR_ORGANIZATION = "organization"
+
+
+class LinkedInAccount(Base):
+    __tablename__ = "linkedin_accounts"
+    __table_args__ = (
+        _tenant_check("linkedin_accounts"),
+        CheckConstraint("author_type IN ('person', 'organization')", name="ck_linkedin_accounts_author_type"),
+    )
+
+    id = Column(Integer, primary_key=True)
+    organization_id = Column(Integer, ForeignKey("organizations.id", ondelete="CASCADE"), nullable=True, index=True)
+    owner_user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=True, index=True)
+    connected_by_user_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    author_type = Column(String(16), nullable=False, default=LINKEDIN_AUTHOR_PERSON,
+                         server_default=LINKEDIN_AUTHOR_PERSON)
+    # Auteur des publications (urn:li:person:… ou urn:li:organization:…) : celui de la Posts API.
+    author_urn = Column(String, nullable=False, index=True)
+    # Membre dont le jeton publie (sub OpenID) : le même que l'auteur pour un profil, l'administrateur pour une page.
+    member_sub = Column(String, nullable=False, index=True)
+    name = Column(String, nullable=False)
+    profile_picture_url = Column(Text, nullable=True)
+    scopes = Column(Text, nullable=True)                # séparés par des virgules
+    access_token_enc = Column(Text, nullable=True)
+    access_token_expires_at = Column(DateTime, nullable=True)
+    refresh_token_enc = Column(Text, nullable=True)
+    refresh_token_expires_at = Column(DateTime, nullable=True)
     needs_reconnect = Column(Boolean, nullable=False, default=False, server_default=text("false"))
     revoked_at = Column(DateTime, nullable=True)
     created_at = Column(DateTime, default=utcnow, nullable=False)
