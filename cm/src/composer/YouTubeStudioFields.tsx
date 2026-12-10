@@ -1,16 +1,19 @@
-// Options de YouTube Studio d'une cible YouTube (Nouvelle publication), pliées sous le panneau YouTube : catégorie,
+// Options de YouTube Studio d'une cible YouTube (Nouvelle publication, modification depuis le planning) : catégorie,
 // licence, langues, date d'enregistrement, intégration, statistiques, placement de produit, contenu synthétique,
 // abonnés prévenus, playlists et premier commentaire, fichiers de sous-titres, et ce que l'API ne permet pas de régler.
 import { Icon } from '../components/ui'
-import { YT_CAPTION_EXTENSIONS, YT_CATEGORIES, YT_LICENSES, YT_STUDIO_ONLY, YT_STUDIO_ONLY_HINT, type YouTubeLicense } from '../core/youtube.ts'
+import { YT_CAPTION_EXTENSIONS, YT_CATEGORIES, YT_LICENSES, YT_NOTIFY_FROZEN_HINT, YT_STUDIO_ONLY, YT_STUDIO_ONLY_HINT, type YouTubeLicense } from '../core/youtube.ts'
 import { t } from '../i18n'
 import { Check } from './parts'
 import type { CaptionPick, YouTubeOpts } from './youtube-options'
 
 interface FieldsProps { o: YouTubeOpts; set: (p: Partial<YouTubeOpts>) => void; busy: boolean }
 
+/** Réglages que YouTube ne laisse plus changer (vidéo envoyée, ou sortie) : affichés, désactivés. */
+export interface StudioFrozen { notify?: boolean; firstComment?: boolean }
+
 /** `playlistsOn`, `captionsOn` : fonctions annoncées par /config (playlists et premier commentaire, sous-titres). */
-export function YouTubeStudioFields({ o, set, busy, playlistsOn, captionsOn }: FieldsProps & { playlistsOn: boolean; captionsOn: boolean }) {
+export function YouTubeStudioFields({ o, set, busy, playlistsOn, captionsOn, frozen = {} }: FieldsProps & { playlistsOn: boolean; captionsOn: boolean; frozen?: StudioFrozen }) {
   return (
     <details style={{ borderTop: '1px solid var(--border)', paddingTop: 12 }}>
       <summary className="small strong">{t('Options YouTube Studio')}</summary>
@@ -20,8 +23,9 @@ export function YouTubeStudioFields({ o, set, busy, playlistsOn, captionsOn }: F
         <Check label={t('Statistiques de la vidéo visibles par tous')} checked={o.publicStats} disabled={busy} onChange={v => set({ publicStats: v })} />
         <Check label={t('Placement de produit payant')} hint={t('YouTube affiche une mention au début de la vidéo.')} checked={o.paidPlacement} disabled={busy} onChange={v => set({ paidPlacement: v })} />
         <Check label={t('Contenu modifié ou synthétique réaliste')} hint={t('Une personne, un lieu ou un événement réaliste créé ou modifié (IA comprise).')} checked={o.synthetic} disabled={busy} onChange={v => set({ synthetic: v })} />
-        <Check label={t('Prévenir les abonnés')} hint={t('Réglé à l’envoi de la vidéo : YouTube ne permet plus de le changer ensuite.')} checked={o.notify} disabled={busy} onChange={v => set({ notify: v })} />
-        {playlistsOn && <PlaylistFields o={o} set={set} busy={busy} />}
+        <Check label={t('Prévenir les abonnés')} hint={frozen.notify ? t(YT_NOTIFY_FROZEN_HINT) : t('Réglé à l’envoi de la vidéo : YouTube ne permet plus de le changer ensuite.')}
+               checked={o.notify} disabled={busy || frozen.notify} onChange={v => set({ notify: v })} />
+        {playlistsOn && <PlaylistFields o={o} set={set} busy={busy} commentFrozen={frozen.firstComment === true} />}
         {captionsOn && <CaptionFiles o={o} set={set} busy={busy} />}
         <div className="col" style={{ gap: 4 }}>
           <span className="small strong">{t('À régler dans YouTube Studio')}</span>
@@ -64,7 +68,7 @@ function ChoiceFields({ o, set, busy }: FieldsProps) {
   )
 }
 
-function PlaylistFields({ o, set, busy }: FieldsProps) {
+function PlaylistFields({ o, set, busy, commentFrozen }: FieldsProps & { commentFrozen: boolean }) {
   return (
     <>
       <label className="field">{t('Playlists')}
@@ -72,8 +76,9 @@ function PlaylistFields({ o, set, busy }: FieldsProps) {
         <span className="field-hint">{t('Une par ligne : son titre (créée si la chaîne ne l’a pas) ou son identifiant (PL…). 5 au plus.')}</span>
       </label>
       <label className="field">{t('Premier commentaire')}
-        <textarea className="textarea" rows={2} value={o.firstComment} disabled={busy} onChange={e => set({ firstComment: e.target.value })} />
-        <span className="field-hint">{t('Publié à la sortie de la vidéo. YouTube ne permet pas de l’épingler par l’API : épinglez-le dans YouTube Studio.')}</span>
+        <textarea className="textarea" rows={2} value={o.firstComment} disabled={busy || commentFrozen} onChange={e => set({ firstComment: e.target.value })} />
+        <span className="field-hint">{commentFrozen ? t('Publié à la sortie de la vidéo : il ne se modifie plus ici.')
+          : t('Publié à la sortie de la vidéo. YouTube ne permet pas de l’épingler par l’API : épinglez-le dans YouTube Studio.')}</span>
       </label>
     </>
   )
