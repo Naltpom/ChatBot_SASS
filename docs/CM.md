@@ -1,6 +1,6 @@
 # Gestion des réseaux sociaux — cm.chapote.fr
 
-Planning et publication d'une vidéo sur plusieurs comptes TikTok, YouTube (Shorts), Instagram (Reels), Threads et
+Planning et publication d'une vidéo sur plusieurs comptes TikTok, YouTube (Shorts et vidéos longues), Instagram (Reels), Threads et
 Pages Facebook (Threads et Facebook acceptent aussi image et texte ; Threads, le carrousel),
 maintenant ou à une heure précise, et chiffres de chaque compte (abonnés, vues, vidéos récentes).
 Même compte que chapote.fr et music.chapote.fr (cookie de session sur `chapote.fr`, `X-Chapote-App: cm`).
@@ -74,7 +74,13 @@ Même compte que chapote.fr et music.chapote.fr (cookie de session sur `chapote.
   (heure, options, statut). À l'heure dite, la tâche de fond (1 tick / min, un seul worker via Redis, prise en charge atomique) :
   - TikTok : relit les options du créateur (confidentialité proposée, durée max), copie la vidéo et crée une `tiktok_posts`
     que le module TikTok envoie (Direct Post ou brouillon) ;
-  - YouTube : crée une `youtube_posts` que le module YouTube envoie (quota `YOUTUBE_DAILY_POSTS` respecté) ;
+  - YouTube : crée une `youtube_posts` que le module YouTube envoie (quota `YOUTUBE_DAILY_POSTS` respecté) ; une vidéo
+    de plus de 180 s est une vidéo longue (12 h au plus, 15 min pour une chaîne non vérifiée) : publique et programmée
+    à plus d'1 h sur une chaîne qui a `youtube.force-ssl`, elle part à l'avance, en privé avec `publishAt`
+    (`services/youtube_ahead.py`, crochet d'adaptateur `upload_ahead` appelé à chaque tick), et sa miniature est la
+    couverture du post. Après l'envoi, `services/youtube_sync.py` reporte ce qui change dans cm (cible publiée
+    comprise : `editable_online`), relit YouTube Studio et passe la main à `youtube_captions.py` (sous-titres) et
+    `youtube_playlists.py` (playlists, premier commentaire). Contrat : docs/CM_ROUTINES.md §2 et §3 ;
   - Instagram, connexion officielle : conteneur `REELS` avec un **lien valable 2 h** vers la vidéo (lien présigné du
     bucket, ou `/api/cm/media/{cible}/{exp}/{signature}.mp4` en local ou avec `CM_MEDIA_PROXY=1`), suivi, puis
     `media_publish` ;
@@ -1003,7 +1009,10 @@ fait publier une vraie vidéo de test avant de créer le compte. Serveur : `serv
    lit les limites que l'API rend (`platform_limits`), reprises des constantes du code : TikTok
    `tiktok_service.MAX_DURATION_SEC` (600 s) et `max_upload_bytes()`, YouTube Shorts `youtube_service.MAX_DURATION_SEC`
    (180 s) et `max_upload_bytes()`, Instagram `instagram_service.MAX_VIDEO_SIZE` (300 Mo), `MIN_DURATION_SEC` (3 s),
-   `MAX_DURATION_SEC` (900 s), le tout borné par `CM_MAX_UPLOAD_MB` (les mêmes que `cm_service.check_video_for`).
+   `MAX_DURATION_SEC` (900 s), le tout borné par `CM_MAX_UPLOAD_MB` (les mêmes que `cm_service.check_video_for`, sauf
+   YouTube : le parcours montre la limite d'un Short, alors que `check_video_for` accepte au-delà une vidéo longue
+   jusqu'à `youtube_service.LONG_MAX_DURATION_SEC` (12 h), ou `UNVERIFIED_MAX_SEC` (15 min) pour une chaîne dont
+   `long_uploads` vaut `eligible` ou `disallowed`).
    Estimation : N vidéos à la fois × durée × débit (1080p ≈ 10 Mbit/s par défaut, puis le débit mesuré sur la vidéo
    de test) + 10 %, arrondie au demi-Go ; dite « estimation », elle se précise avec les publications. Chapote ne
    compresse pas : au-delà de la limite d'une plateforme, la vidéo est refusée pour elle avant la programmation.
