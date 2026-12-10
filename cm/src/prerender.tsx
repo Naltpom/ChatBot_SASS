@@ -15,6 +15,7 @@ import AiPolicy from './pages/AiPolicy'
 import Contact from './pages/Contact'
 import Fonctionnalites from './pages/Fonctionnalites'
 import Vision from './pages/Vision'
+import ConnecteurMcp from './pages/ConnecteurMcp'
 import TestAccueil from './pages/TestAccueil'
 
 /** Route → page et module source (pour retrouver ses CSS dans le manifeste de Vite). */
@@ -29,6 +30,8 @@ export const PAGES: Record<string, { el: () => ReactElement; src: string }> = {
   '/fonctionnalites': { el: () => <Fonctionnalites />, src: 'src/pages/Fonctionnalites.tsx' },
   // Contenu de repli (core/vision.ts → VISION_DEPART) : le pré-rendu n'appelle pas l'API ; la page la lit ensuite.
   '/vision': { el: () => <Vision />, src: 'src/pages/Vision.tsx' },
+  // Liste des outils complète (core/mcp-tools.ts), lue au build.
+  '/connecteur-mcp': { el: () => <ConnecteurMcp />, src: 'src/pages/ConnecteurMcp.tsx' },
   '/test-accueil': { el: () => <TestAccueil />, src: 'src/pages/TestAccueil.tsx' },
 }
 

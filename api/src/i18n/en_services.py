@@ -211,13 +211,39 @@ EN = {
         "{} only allows a private reply within 7 days of the comment. Message them from {}.",
     "Une réponse privée a déjà été envoyée pour ce commentaire.": "A private reply was already sent for this comment.",
 
+    # ---- cm_inbox_actions.py : gardes du canal mcp
+    "Ce commentaire a été écrit par l'un de vos comptes : un assistant IA n'y touche pas.":
+        "This comment was written by one of your accounts. An AI assistant doesn't touch it.",
+    "Ce commentaire a déjà une réponse (envoyée, en file, ou écrite par l'un de vos comptes dans le fil) : rien n'est "
+    "envoyé. Pour répondre quand même, passez par l'app.":
+        "This comment already has a reply (sent, queued, or written by one of your accounts in the thread). Nothing "
+        "was sent. To reply anyway, use the app.",
+    "Ce commentaire est déjà masqué, en cours de masquage, ou a été réaffiché par une personne : rien n'est fait.":
+        "This comment is already hidden, being hidden, or was unhidden by a person. Nothing was done.",
+    "Une étiquette de ce commentaire dit que personne n'y répond (mode « jamais ») : un assistant IA n'y répond pas. "
+    "Pour répondre quand même, passez par l'app.":
+        "A label on this comment says no one replies to it (“never” mode), so an AI assistant doesn't. To reply "
+        "anyway, use the app.",
+    "Une règle de mot-clé répond déjà à ce commentaire : rien n'est envoyé.":
+        "A keyword rule already replies to this comment. Nothing was sent.",
+    "Envoi incertain : la plateforme n'a pas confirmé. Il ne sera jamais refait par un assistant IA : vérifiez sur la "
+    "plateforme, puis agissez depuis l'app si besoin.":
+        "Uncertain send: the platform didn't confirm. An AI assistant will never retry it. Check on the platform, "
+        "then act from the app if needed.",
+    "Ce compte n'est plus accessible : vérifiez qu'il est toujours connecté (page Comptes) et votre niveau sur lui.":
+        "This account is no longer accessible. Check that it's still connected (Accounts page) and your level on it.",
+
     # ---- cm_assistant.py / cm_mcp.py : assistant IA (erreurs renvoyées)
     "Jeton assistant absent.": "Missing assistant token.",
     "Jeton assistant invalide.": "Invalid assistant token.",
     "Jeton assistant invalide ou expiré.": "Invalid or expired assistant token.",
     "Compte introuvable.": "Account not found.",
-    "Accord IA absent ou à revoir : activez l'assistant dans Réglages → Assistant IA.":
-        "AI consent missing or needs review. Turn on the assistant in Settings → AI assistant.",
+    "Accord IA absent ou à revoir : activez l'assistant dans Réglages → IA & MCP → Chatbot.":
+        "AI consent missing or needs review. Turn on the assistant in Settings → AI & MCP → Chatbot.",
+    "Pour chercher une vidéo par son nom, autorisez les titres et légendes dans les réglages de l'assistant "
+    "(Réglages → IA & MCP → Chatbot).":
+        "To search for a video by name, allow titles and captions in the assistant settings "
+        "(Settings → AI & MCP → Chatbot).",
     "Votre accord IA a changé : la page va redemander un jeton.": "Your AI consent changed. The page will request a new token.",
     "Aucun compte de ce nom dans votre périmètre autorisé. Appelez my_accounts pour connaître les alias.":
         "No account with that name in your allowed scope. Call my_accounts to get the aliases.",

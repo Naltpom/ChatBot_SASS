@@ -1,12 +1,12 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  ADMIN_MCP_PATH, JOURNAL_STATUS, LEVEL_TEXT, MCP_ACCESS_TEXTS, MCP_DEFAULT_LABEL, MCP_NOTE_MAX, adminFeaturePath,
-  adminUserFeaturePath, adminUserMcpPath, aiConnectionPath, aiConnectionsPath, aiConnectionsSummary, aiConnectionsView,
-  aiJournalPath, appendJournal, claudeCodeCommand, connectionAppLines, connectionApps, connectionName, durationText,
-  hostLabel, journalErrorText, journalStatus, mcpChoiceOf, mcpConnectorUrl, mcpDefaultChoice, mcpDefaultConfirm,
-  mcpDefaultValue, mcpGlobalNote, mcpLocked, mcpSourceText, type AiConnection, type AiConnectionsView, type AiJournalEntry,
-  type McpFeatureState,
+  ADMIN_MCP_PATH, AGENT_PUBLISH, AGENT_PUBLISH_STEPS, JOURNAL_STATUS, LEVEL_TEXT, MCP_ACCESS_TEXTS, MCP_DEFAULT_LABEL, MCP_NOTE_MAX, OTHER_ASSISTANTS,
+  adminFeaturePath, adminUserFeaturePath, adminUserMcpPath, aiConnectionPath, aiConnectionsPath, aiConnectionsSummary,
+  agentPublishScript, aiConnectionsView, aiJournalPath, appendJournal, base64Text, claudeCodeCommand, claudeConnectorLink, connectionAppLines,
+  connectionApps, connectionName, cursorInstallLink, durationText, hostLabel, journalErrorText, journalStatus, mcpChoiceOf,
+  mcpConnectorUrl, mcpDefaultChoice, mcpDefaultConfirm, mcpDefaultValue, mcpGlobalNote, mcpLocked, mcpSourceText,
+  vscodeInstallLink, type AiConnection, type AiConnectionsView, type AiJournalEntry, type McpFeatureState,
 } from './mcp-access.ts'
 
 const state = (s: Partial<McpFeatureState>): McpFeatureState =>
@@ -15,6 +15,7 @@ const conn = (apps: AiConnection['apps']): AiConnection =>
   ({ id: 1, client_name: 'Claude', redirect_host: 'claude.ai', apps, created_at: null, last_used_at: null, expires_at: null })
 const entry = (id: number): AiJournalEntry =>
   ({ id, at: null, client: null, tool: 'list_posts', status: 'ok', error_code: null, duration_ms: null, items: null, object: null })
+const CONNECTOR = 'https://cm.chapote.fr/mcp'
 const tr = (text: string, values?: Record<string, string | number>) =>
   `[${text.replaceAll(/\{(\w+)\}/g, (_, k: string) => String(values?.[k] ?? `{${k}}`))}]`
 
@@ -100,6 +101,41 @@ test('adresse du connecteur et commande Claude Code', () => {
   assert.equal(mcpConnectorUrl('https://cm.chapote.fr'), 'https://cm.chapote.fr/mcp')
   assert.equal(mcpConnectorUrl('https://cm.chapote.fr/'), 'https://cm.chapote.fr/mcp')
   assert.equal(claudeCodeCommand('https://cm.chapote.fr/mcp'), 'claude mcp add --transport http cm https://cm.chapote.fr/mcp')
+})
+
+test('lien « Ajouter à Claude » : connecteur personnalisé prérempli sur claude.ai', () => {
+  assert.equal(claudeConnectorLink('https://cm.chapote.fr/mcp'),
+    'https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=Chapote%20CM&connectorUrl=https%3A%2F%2Fcm.chapote.fr%2Fmcp')
+  assert.equal(claudeConnectorLink('https://x.test/mcp?a=1&b=2', 'A & B'),
+    'https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=A%20%26%20B&connectorUrl=https%3A%2F%2Fx.test%2Fmcp%3Fa%3D1%26b%3D2')
+})
+
+test('base64 du texte en UTF-8, comme Buffer, pour chaque longueur de reste', () => {
+  for (const text of ['', 'a', 'ab', 'abc', 'abcd', '{"url":"https://cm.chapote.fr/mcp"}', 'éà€😀'])
+    assert.equal(base64Text(text), Buffer.from(text, 'utf8').toString('base64'))
+})
+
+test('lien d’installation VS Code : configuration http encodée', () => {
+  assert.equal(vscodeInstallLink('https://cm.chapote.fr/mcp'),
+    'vscode:mcp/install?%7B%22name%22%3A%22chapote-cm%22%2C%22type%22%3A%22http%22%2C%22url%22%3A%22https%3A%2F%2Fcm.chapote.fr%2Fmcp%22%7D')
+  assert.equal(vscodeInstallLink('https://x.test/mcp?a=1&b=2', 'A & B'),
+    `vscode:mcp/install?${encodeURIComponent('{"name":"A & B","type":"http","url":"https://x.test/mcp?a=1&b=2"}')}`)
+})
+
+test('lien d’installation Cursor : nom encodé, configuration en base64 encodée', () => {
+  assert.equal(cursorInstallLink('https://cm.chapote.fr/mcp'),
+    'cursor://anysphere.cursor-deeplink/mcp/install?name=chapote-cm&config=eyJ1cmwiOiJodHRwczovL2NtLmNoYXBvdGUuZnIvbWNwIn0%3D')
+  assert.equal(cursorInstallLink('https://x.test/mcp?a=1', 'A & B'),
+    `cursor://anysphere.cursor-deeplink/mcp/install?name=A%20%26%20B&config=${encodeURIComponent(Buffer.from('{"url":"https://x.test/mcp?a=1"}').toString('base64'))}`)
+})
+
+test('autres assistants : ChatGPT, Perplexity, Mistral, pages https, étapes à traduire', () => {
+  assert.deepEqual(OTHER_ASSISTANTS.map(a => [a.id, a.name, a.url]), [
+    ['chatgpt', 'ChatGPT', 'https://chatgpt.com'],
+    ['perplexity', 'Perplexity', 'https://www.perplexity.ai'],
+    ['mistral', 'Mistral (Le Chat)', 'https://chat.mistral.ai'],
+  ])
+  for (const a of OTHER_ASSISTANTS) assert.ok(MCP_ACCESS_TEXTS.includes(a.steps))
 })
 
 test('codes d’erreur du journal : textes connus, code inconnu tel quel', () => {
@@ -199,6 +235,37 @@ test('chaque texte rendu par les Connexions IA et le MCP par défaut est dans la
   const spy = (text: string) => { asked.push(text); return text }
   connectionName({ client_name: null }, spy)
   hostLabel('localhost:1', spy)
+  asked.push(...OTHER_ASSISTANTS.map(a => a.steps))
   assert.deepEqual([...texts, ...asked].filter(s => !MCP_ACCESS_TEXTS.includes(s)), [])
   assert.equal(new Set(MCP_ACCESS_TEXTS).size, MCP_ACCESS_TEXTS.length)
+})
+
+test('publier depuis un agent : étapes dans l’ordre des outils, textes à traduire', () => {
+  assert.deepEqual(AGENT_PUBLISH_STEPS.map(s => s.tool),
+    ['content_list_accounts', 'content_create_media_post', 'curl -X PUT', 'content_submit_post', 'content_get_post'])
+  for (const text of [...Object.values(AGENT_PUBLISH), ...AGENT_PUBLISH_STEPS.map(s => s.text)]) assert.ok(MCP_ACCESS_TEXTS.includes(text), text)
+  assert.match(AGENT_PUBLISH.prompt, /https:\/\/\S+\.mp4/)
+})
+
+test('exemple de l’agent : adresse du connecteur, outils dans l’ordre, envoi en morceaux de 8 Mio', () => {
+  const url = mcpConnectorUrl('https://cm.chapote.fr/')
+  const script = agentPublishScript(url, s => s)
+  assert.equal(script.split('\n')[1], 'claude mcp add --transport http cm https://cm.chapote.fr/mcp')
+  const at = (needle: string) => { const i = script.indexOf(needle); assert.ok(i >= 0, needle); return i }
+  const order = ['content_list_accounts', 'content_create_media_post', 'split -b 8388608 -d -a 4 clip.mp4 part_',
+    '"${PARTS_URL/\\{index\\}/$i}"', '"$COVER_URL"', 'content_submit_post', 'content_get_post'].map(at)
+  assert.deepEqual(order, [...order].sort((a, b) => a - b))
+  assert.match(script, /"file": \{"name": "clip\.mp4", "size": \d+\}/)
+})
+
+test('exemple de l’agent : chaque commentaire traduit, chaque commande telle quelle', () => {
+  const fr = agentPublishScript(CONNECTOR, s => s).split('\n')
+  const en = agentPublishScript(CONNECTOR, tr).split('\n')
+  assert.equal(en.length, fr.length)
+  fr.forEach((line, i) => {
+    const said = /^# \S/.test(line)
+    assert.equal(en[i], said ? `# [${line.slice(2)}]` : line)
+    if (said) assert.ok(MCP_ACCESS_TEXTS.includes(line.slice(2)), line)
+  })
+  assert.equal(fr.filter(l => /^# \S/.test(l)).length, 8)
 })

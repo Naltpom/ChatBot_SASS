@@ -85,7 +85,7 @@ from src.models.cm import (
     IgDeletionRequest,
     InstagramAccount,
 )
-from src.models.cm_post_download import CmPostDownload
+from src.models.cm_post_download import ORIGIN_DIRECT, CmPostDownload
 from src.models.user import User
 from src.routers.tiktok import Tenant, _tenant, _tenant_of
 from src.services import apple_oauth
@@ -110,10 +110,13 @@ from src.services import cm_meta_testers
 from src.services import cm_oauth
 from src.services import cm_podcast as pod
 from src.services import cm_post_create
+from src.services import cm_post_upload
 from src.services import cm_post_preview
 from src.services import cm_user_mcp_bridge
 from src.services import cm_post_ready
+from src.services import cm_post_receive
 from src.services.cm_post_receive import MAX_RECEIVING, RECEIVING_BUSY, receiving_count
+from src.services.safe_fetch import check_download_url
 from src.services import cm_posts
 from src.services import cm_features
 from src.services import cm_platform_access
@@ -2333,9 +2336,11 @@ class PostIn(BaseModel):
     kind: Literal["video", "image", "text", "carousel", "story", "audio", "poll", "long_text", "thread",
                   "document"] = "video"
     items: list[ItemIn] = Field(default_factory=list, max_length=20)
-    # Vidéo envoyée depuis l'appareil (video_size) OU vidéo de la bibliothèque Drive (asset_id).
+    # Vidéo envoyée depuis l'appareil (video_size) OU vidéo de la bibliothèque Drive (asset_id) OU fichier téléchargé
+    # par cm depuis une adresse https publique (media_url : vidéo, image ou story).
     video_size: int = Field(default=0, ge=0)
     asset_id: Optional[int] = None
+    media_url: Optional[str] = Field(None, max_length=cm_post_receive.URL_MAX)
     # Référence de l'outil qui publie (« compte/id », ex. claude-cloud) : relie la publication à sa vidéo
     # du Drive (infos.json) et refuse un doublon tant qu'une publication active porte la même référence.
     ref: Optional[str] = Field(None, max_length=200)
@@ -2509,13 +2514,49 @@ def _refusal(e: cm_post_create.PostCreateError) -> HTTPException:
     return HTTPException(e.status, e.detail, headers=e.headers)
 
 
+MEDIA_URL_ALONE = "media_url ne se combine pas avec asset_id, video_size, items, variant_of ni archive."
+MEDIA_URL_KINDS = "media_url : une vidéo, une image ou une story seulement."
+MEDIA_URL_REFUSED = "Adresse du fichier refusée ({})."
+
+
+def _check_media_url(body: "PostIn") -> None:
+    """Refus d'un import depuis une adresse sans aucune connexion : autre source du fichier, nature sans fichier
+    unique, adresse qui n'est pas en https:// vers un hôte public (`url_refused:<raison>`, jugée sans DNS ; l'adresse
+    résolue est contrôlée au téléchargement)."""
+    if body.asset_id is not None or body.video_size or body.items or body.variant_of is not None \
+            or body.archive is not None:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, MEDIA_URL_ALONE)
+    if body.kind not in cm_post_receive.URL_KINDS:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, MEDIA_URL_KINDS)
+    reason = check_download_url(body.media_url)
+    if reason:
+        code = f"url_refused:{reason}"
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, {"code": code, "message": MEDIA_URL_REFUSED.format(code)})
+
+
+async def _create_from_url(db: AsyncSession, tenant: Tenant, user: User, ready, body: "PostIn",
+                           rights: dict) -> dict:
+    """Publication en réception, fichier téléchargé en tâche de fond puis programmée, ou annulée avec la raison de
+    l'échec (services/cm_post_receive.start_direct) ; l'adresse n'est ni gardée ni journalisée."""
+    try:
+        post = await cm_post_receive.create_receiving(
+            db, tenant, user, ready, body.kind, body.caption, run_id=None, draft=body.draft, ref=ready.ref,
+            rights=rights, file_name=body.file_name, origin=ORIGIN_DIRECT)
+    except cm_post_create.PostCreateError as e:
+        raise _refusal(e)
+    cm_post_receive.start_direct(post.id, body.media_url, body.kind)
+    return {"post_id": post.id, "download": {"state": "running", "reason_code": None}}
+
+
 @router.post("/posts")
 async def create_post(body: PostIn, request: Request = None, db: AsyncSession = Depends(get_db),
                       user: User = Depends(get_cm_user), background: BackgroundTasks = None):
     tenant = await _tenant(db, user, body.org_id)
     cm_access.require(tenant, "edit")
     asset = None
-    if body.asset_id is not None:
+    if body.media_url is not None:
+        _check_media_url(body)
+    elif body.asset_id is not None:
         asset = await cm_post_ready.library_asset(db, tenant, body.asset_id)
     elif body.kind == POST_KIND_CAROUSEL:
         # Bornes larges ici (la plus grande des plateformes) ; celles de chaque plateforme dans _plan_targets.
@@ -2560,6 +2601,8 @@ async def create_post(body: PostIn, request: Request = None, db: AsyncSession = 
             if out.get("post"):
                 await _with_refs(db, [out["post"]])
         return out
+    if body.media_url is not None:
+        return await _refs_on(await _create_from_url(db, tenant, user, ready, body, rights))
     if asset is not None:
         out = await _create_from_asset(db, tenant, user, asset, title, body.caption, planned, ref, rights,
                                        body.variant_of, draft=body.draft)
@@ -2616,32 +2659,8 @@ async def upload_item_part(post_id: int, item: int, index: int, request: Request
     """Carrousel : un morceau (8 Mio) de l'élément `item`, dans l'ordre, comme PUT /posts/{id}/parts/{n}."""
     post, tenant = await _get_post(db, user, post_id, lock=True)
     await _editable_post(db, tenant, post)
-    items = list(post.items or [])
-    if post.status != POST_RECEIVING or post.kind != POST_KIND_CAROUSEL or not (0 <= item < len(items)) \
-            or not items[item].get("path"):
-        raise HTTPException(status.HTTP_409_CONFLICT, "Cette publication n'attend plus ce fichier.")
-    it = dict(items[item])
-    start = index * cm.PART_SIZE
-    if index < 0 or start >= it["size"]:
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Morceau hors limites.")
-    expected = min(cm.PART_SIZE, it["size"] - start)
-    content = await request.body()
-    if len(content) != expected:
-        raise HTTPException(status.HTTP_400_BAD_REQUEST,
-                            f"Taille du morceau {index} incorrecte ({len(content)} octets, {expected} attendus).")
-    if start + expected <= it["received"]:
-        return {"ok": True, "received_bytes": it["received"]}
-    if start != it["received"]:
-        raise HTTPException(status.HTTP_409_CONFLICT, "Morceaux reçus dans le désordre : relancez la publication.")
-    with open(it["path"], "r+b") as f:
-        f.seek(start)
-        f.write(content)
-    it["received"] = start + expected
-    items[item] = it
-    post.items = items
-    post.received_bytes = sum(int(x.get("received") or 0) for x in items)
-    await db.commit()
-    return {"ok": True, "received_bytes": it["received"]}
+    received = await cm_post_upload.write_item_part(db, post, item, index, await request.body())
+    return {"ok": True, "received_bytes": received}
 
 
 @router.put("/posts/{post_id}/parts/{index}")
@@ -2649,26 +2668,8 @@ async def upload_part(post_id: int, index: int, request: Request, db: AsyncSessi
                       user: User = Depends(get_cm_user)):
     post, tenant = await _get_post(db, user, post_id, lock=True)
     await _editable_post(db, tenant, post)
-    if post.status != POST_RECEIVING or not post.media_path:
-        raise HTTPException(status.HTTP_409_CONFLICT, "Cette publication n'attend plus de vidéo.")
-    start = index * cm.PART_SIZE
-    if index < 0 or start >= post.video_size:
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Morceau hors limites.")
-    expected = min(cm.PART_SIZE, post.video_size - start)
-    content = await request.body()
-    if len(content) != expected:
-        raise HTTPException(status.HTTP_400_BAD_REQUEST,
-                            f"Taille du morceau {index} incorrecte ({len(content)} octets, {expected} attendus).")
-    if start + expected <= post.received_bytes:
-        return {"ok": True, "received_bytes": post.received_bytes}
-    if start != post.received_bytes:
-        raise HTTPException(status.HTTP_409_CONFLICT, "Morceaux reçus dans le désordre : relancez la publication.")
-    with open(post.media_path, "r+b") as f:
-        f.seek(start)
-        f.write(content)
-    post.received_bytes = start + expected
-    await db.commit()
-    return {"ok": True, "received_bytes": post.received_bytes}
+    received = await cm_post_upload.write_part(db, post, index, await request.body())
+    return {"ok": True, "received_bytes": received}
 
 
 async def _check_ref_free(db: AsyncSession, tenant: Tenant, ref: str, post_id: Optional[int] = None) -> None:
@@ -2887,14 +2888,57 @@ async def upload_cover(post_id: int, request: Request, db: AsyncSession = Depend
     """Couverture personnalisée (JPEG ou PNG, 8 Mo max), utilisée par Instagram (`cover_url`)."""
     post, tenant = await _get_post(db, user, post_id, lock=True)
     await _editable_post(db, tenant, post)
-    if post.status == POST_CANCELLED:
-        raise HTTPException(status.HTTP_409_CONFLICT, "Publication annulée.")
+    cm_post_upload.refuse_cancelled(post)
     data = await request.body()
-    try:
-        kind = cm_post_create.cover_kind(data)
-    except cm_post_create.PostCreateError as e:
-        raise _refusal(e)
-    await _commit_stored(db, await cm_post_create.write_cover(db, post, data, kind, user.id))
+    await _commit_stored(db, await cm_post_upload.write_cover(db, post, data, user.id))
+    _preview_later(background, db, post.id)
+    return {"ok": True, "size": len(data)}
+
+
+@router.post("/posts/{post_id}/upload-links")
+async def post_upload_links(post_id: int, db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
+    """Liens d'envoi signés (2 h) du fichier et de la couverture, pour un agent qui envoie sans session
+    (services/cm_post_upload.py) : réservés à une personne qui peut utiliser le MCP de cm et modifier la
+    publication."""
+    post, tenant = await _get_post(db, user, post_id)
+    await _editable_post(db, tenant, post)
+    await cm_post_upload.require_mcp_access(db, user)
+    return cm_post_upload.links(post, user.id)
+
+
+async def _post_by_link(db: AsyncSession, post_id: int, target: str, uid: int, exp: int,
+                        sig: str) -> tuple[User, CmPost]:
+    user = await cm_post_upload.link_user(db, uid, post_id, target, exp, sig)
+    post, tenant = await _get_post(db, user, post_id, lock=True)
+    await _editable_post(db, tenant, post)
+    return user, post
+
+
+@router.put("/uploads/{post_id}/{target}/parts/{index}")
+async def upload_part_by_link(post_id: int, target: str, index: int, request: Request,
+                              uid: int = Query(...), exp: int = Query(...), sig: str = Query(..., max_length=128),
+                              db: AsyncSession = Depends(get_db)):
+    """Morceau `index` par lien d'envoi signé (`parts_url` de POST /posts/{id}/upload-links), sans session : mêmes
+    règles que PUT /posts/{id}/parts/{n} (`target` = main) ou PUT /posts/{id}/items/{i}/parts/{n} (`item-<i>`)."""
+    item = cm_post_upload.part_target(target)
+    _, post = await _post_by_link(db, post_id, target, uid, exp, sig)
+    content = await request.body()
+    if item is None:
+        received = await cm_post_upload.write_part(db, post, index, content)
+    else:
+        received = await cm_post_upload.write_item_part(db, post, item, index, content)
+    return {"ok": True, "received_bytes": received}
+
+
+@router.put("/uploads/{post_id}/cover")
+async def upload_cover_by_link(post_id: int, request: Request, uid: int = Query(...), exp: int = Query(...),
+                               sig: str = Query(..., max_length=128), db: AsyncSession = Depends(get_db),
+                               background: BackgroundTasks = None):
+    """Couverture par lien d'envoi signé (`cover_url`), sans session : mêmes règles que PUT /posts/{id}/cover."""
+    user, post = await _post_by_link(db, post_id, cm_post_upload.COVER, uid, exp, sig)
+    cm_post_upload.refuse_cancelled(post)
+    data = await request.body()
+    await _commit_stored(db, await cm_post_upload.write_cover(db, post, data, user.id))
     _preview_later(background, db, post.id)
     return {"ok": True, "size": len(data)}
 
@@ -3322,7 +3366,8 @@ async def get_post(post_id: int, db: AsyncSession = Depends(get_db), user: User 
     # que son client ne sait pas afficher ; le menu du planning ne propose alors jamais de supprimer la publication
     # (elle n'en connaît pas tout).
     out = (await _with_files(db, await _with_refs(db, [_post_out(post, targets, names, user.id)]), [post]))[0]
-    return {**out, "hidden_targets": total - len(targets)}
+    return {**out, "hidden_targets": total - len(targets), "received_bytes": post.received_bytes,
+            "download": await cm_post_receive.download_state(db, post.id)}
 
 
 @router.get("/posts/{post_id}/variants/stats")

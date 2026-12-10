@@ -1,7 +1,8 @@
 """Outils d'écriture Community du MCP utilisateur (cm_user_mcp_community) : chaque action a le même effet que la route
 de l'app pour la même personne (commentaire jumeau traité par sa session), étiquettes comprises ; invité « Lecture
-seule » refusé ; garde « never » des routines non appliquée (la personne agit) ; consentement lecture seule. Porte des
-outils d'étiquettes : test_cm_user_mcp_flags.py. Plateformes simulées, aucun appel réseau.
+seule » refusé ; étiquette « never » qui bloque les réponses au canal mcp, pas dans l'app ; consentement lecture seule.
+Porte des outils d'étiquettes : test_cm_user_mcp_flags.py ; autres gardes du canal mcp : test_cm_inbox_mcp_guard.py.
+Plateformes simulées, aucun appel réseau.
 
 Vraie base jetable (real_db)."""
 import asyncio
@@ -25,6 +26,7 @@ from src.models.cm_notifications import CmNotification
 from src.models.emails import McpAuditLog
 from src.models.user import User
 from src.services import cm_ai_connections, cm_features, cm_flags, cm_inbox, cm_user_mcp, mcp_oauth, rate_limit
+from src.services import cm_inbox_actions as actions
 from src.services import instagram_service as ig
 
 from messages_helpers import FakeGraph, ig_account, message
@@ -206,7 +208,11 @@ async def test_comment_actions_match_app(world, env, sent):
             sent.clear()
             app_out = await as_app(c, toto, "POST", f"/api/cm/comments/{theirs}/{action}",
                                    params={"org_id": w["drawer"]}, json={"text": text} if text else None)
-            assert out["id"] == mine and view(out) == view(app_out), action
+            # Le MCP réserve l'envoi au nom de l'assistant : « Traité MCP » noté pour les actions envoyées.
+            agent = cm_inbox.AGENT_OF_KIND.get(action.replace("-", "_"))
+            assert out["id"] == mine and app_out["agent"] is None, action
+            assert (out["agent"] or {}).get("action") == agent, action
+            assert {**view(out), "agent": None} == view(app_out), action
             assert by_mcp == sent, action
         reopened = next(r for r in (await env.execute(select(CmComment).where(CmComment.external_id == "reopen-0")))
                         .scalars())
@@ -284,8 +290,9 @@ async def test_flag_tools_match_app_and_pose_as_a_person(world, env):
 
 @pytest.mark.real_db
 @pytest.mark.asyncio
-async def test_never_flag_does_not_block_the_person(world, env, sent):
-    """La garde « never » vise les routines ; le MCP agit comme la personne, qui peut répondre dans l'app."""
+async def test_never_flag_blocks_the_assistant_not_the_app(world, env, sent):
+    """Étiquette « never » : un assistant ne répond pas, sans moyen de passer outre ; la personne peut répondre dans
+    l'app."""
     w, toto = world, world["toto"]
     mine, theirs = await twins(env, w, "jamais")
     async with http() as c:
@@ -295,11 +302,17 @@ async def test_never_flag_does_not_block_the_person(world, env, sent):
         for cid in (mine, theirs):
             await as_app(c, toto, "POST", f"/api/cm/inbox/comments/{cid}/flags",
                          json={"flags": [{"key": "ne_pas_repondre"}]})
-        out = await ok(c, at, "community_reply", comment_id=mine, text="Merci")
+        for name in ("community_reply", "community_private_reply"):
+            done, text = await tool(c, at, name, comment_id=mine, text="Merci")
+            assert not done and text.endswith(actions.MCP_REFUSALS["reply_blocked_by_flag"]), name
+        assert sent == []
         app_out = await as_app(c, toto, "POST", f"/api/cm/comments/{theirs}/reply", params={"org_id": w["drawer"]},
                                json={"text": "Merci"})
-        assert out["reply_mode"] == "never" and view(out) == view(app_out) and out["status"] == "replied"
-    assert sent == [("reply", "Merci"), ("reply", "Merci")]
+        assert app_out["reply_mode"] == "never" and app_out["status"] == "replied"
+    assert sent == [("reply", "Merci")]
+    row = await env.get(CmComment, mine)
+    await env.refresh(row)
+    assert (row.status, row.reply_text, row.private_replied_at, row.agent_action) == ("new", None, None, None)
 
 
 @pytest.mark.real_db

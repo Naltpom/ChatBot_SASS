@@ -1,4 +1,4 @@
-// Règles de Réglages → Connexions IA propres à l'app, sans React (testées dans logic.test.ts). Libellés communs au
+// Règles de Réglages → IA & MCP, onglet MCP, propres à l'app, sans React (testées dans logic.test.ts). Libellés communs au
 // site et à l'app : core/mcp-access.ts. Les textes sont en français, passés à t() par l'écran avec leurs valeurs.
 import { durationText, type AiJournalEntry, type Translate } from '../../core/mcp-access.ts'
 

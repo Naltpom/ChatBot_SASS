@@ -276,9 +276,11 @@ Contrôles dans cet ordre ; le premier qui refuse donne le résultat de l'étape
 2. Texte rendu vide ou de plus de 2 200 caractères : `failed`, `invalid`.
 3. Gardes d'automatisation (`cm_inbox_actions.auto_guard`), toutes en `skipped` :
    - commentaire écrit par un compte du tiroir : `own_comment` ;
-   - envoi réservé par une automatisation et pas conclu (« Envoi unique ») : pour répondre, `already_replied` si la
-     réponse est déjà là ; sinon réservation de moins de 5 min (envoi en cours ailleurs) : `already_replied`
-     (`already_present` pour masquer) ; plus ancienne : `send_uncertain` ;
+   - envoi réservé par une automatisation ou par un assistant du MCP utilisateur (`by = "mcp:<personne>"`,
+     [CM_MCP_UTILISATEUR.md](CM_MCP_UTILISATEUR.md) « Outils Community ») et pas conclu (« Envoi unique ») : pour
+     répondre, `already_replied` si la réponse est déjà là ; sinon issue notée incertaine par le MCP (note
+     `send_uncertain`) : `send_uncertain` ; réservation de moins de 5 min (envoi en cours ailleurs) :
+     `already_replied` (`already_present` pour masquer) ; plus ancienne : `send_uncertain` ;
    - masquer un commentaire déjà masqué, ou réaffiché par une personne (« Remettre à traiter ») : `already_present` ;
    - répondre à un commentaire déjà répondu (réponse notée, action en file, « Traité MCP » fort, réponse du compte
      dans le fil) : `already_replied` ; réponse privée déjà envoyée, notée par un agent ou action en file :
@@ -314,6 +316,10 @@ répondre en privé rendent déjà `already_replied` aux gardes ; masquer quand 
   `platform_refused:<code de la plateforme>`, message de l'adaptateur dans `message` ; la réservation est rendue ;
 - issue incertaine (HTTP 5xx, coupure réseau, délai, réponse illisible d'un appel réussi, erreur inattendue) :
   `failed`, `send_uncertain` ; la réservation reste : aucune automatisation ne refait cet envoi.
+
+Le même chemin sert aux réponses et masquages demandés par un assistant du MCP utilisateur (`via = "mcp:<personne>"`) :
+ses réservations se lisent ici comme celles d'une autre règle. Après une issue incertaine, il remplace la note par
+`send_uncertain`, qui donne `send_uncertain` tout de suite, sans attendre les 5 min.
 
 Une réservation de plus de 5 min jamais conclue (processus arrêté pendant l'appel) donne `skipped`, `send_uncertain`
 aux exécutions suivantes.

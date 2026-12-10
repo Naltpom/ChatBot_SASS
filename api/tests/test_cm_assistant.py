@@ -16,6 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from src.core.config import settings
 from src.core.security import create_dashboard_token, create_widget_token
 from src.core.time import utcnow
+from src.i18n import tr
 from src.models.bot import Bot
 from src.models.cm import CmAccountStat, CmPost, CmTarget, CmVideo, T_FAILED, T_SCHEDULED
 from src.models.cm_assistant import CmAccountAiPermission, CmAssistantAudit
@@ -184,6 +185,10 @@ async def test_consent_required_and_kinds(pg_session, assistant, tiktok):
         assert (await ha.get("/api/cm/assistant/token")).status_code == 204        # pas d'accord
         await _consent(ha)                                                        # captions décoché par défaut
         token = await _token(ha)
+        text_, err = await ca.run_tool(token, "execute_action",
+                                       {"action": "library_search", "arguments": {"query": "paul"}})
+        assert err and "(Réglages → IA & MCP → Chatbot)" in text_
+        assert tr(text_, "en").endswith("(Settings → AI & MCP → Chatbot).")
         out = await _all_tools(token)
         assert "Titre Alice" not in out and "Post Alice" not in out and '"titre"' not in out
         text_, err = await ca.run_tool(token, "schedule", {"when": "upcoming", "days": 2})
@@ -203,6 +208,8 @@ async def test_consent_required_and_kinds(pg_session, assistant, tiktok):
         await ha.put("/api/cm/assistant/consent", json={"enabled": False})
         text_, err = await ca.run_tool(token, "my_accounts", {})
         assert err and "1234" not in text_
+        assert text_.endswith("activez l'assistant dans Réglages → IA & MCP → Chatbot.")
+        assert tr(text_, "en").endswith("Turn on the assistant in Settings → AI & MCP → Chatbot.")
         assert (await ha.get("/api/cm/assistant/token")).status_code == 204
     # Sans jeton, le client MCP de chapote.fr ne propose aucun outil cm au modèle.
     assert await mcp_client.list_mcp_tools(assistant, "conv-public") == []

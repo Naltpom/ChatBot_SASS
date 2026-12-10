@@ -9,6 +9,7 @@ import { useLayoutEffect, useRef, useState } from 'react'
 import { Pressable, View } from 'react-native'
 import { commentAction, PLATFORM_LABEL, type Comment } from '../../lib/api'
 import { commentUrl } from '../../lib/platforms'
+import { AGENT_BY_ASSISTANT } from '../../core/references.ts'
 import { fmtDateTime } from '../../lib/format'
 import { useSession } from '../../lib/session'
 import { Avatar, Button, Field, Icon, IconButton, Msg, Row, Txt } from '../../ui/kit'
@@ -63,6 +64,7 @@ export function CommentCard({ c, onChanged, canEdit, template, drafts }:
   // Aucune variante utilisable sans référence manquante : message trop long une fois rempli.
   const tooLong = keyword && c.message === null && !missing.length
   const agent = agentBadge(c)
+  const agentWho = agent?.by === AGENT_BY_ASSISTANT ? t(AGENT_BY_ASSISTANT) : agent?.by
   const { main, more } = commentActions(c, keyword)
 
   const run = async (fn: () => Promise<Comment>) => {
@@ -134,11 +136,11 @@ export function CommentCard({ c, onChanged, canEdit, template, drafts }:
           <Row gap={6} wrap>
             {done ? <Txt small color={col.ok}>{done}</Txt> : null}
             {agent ? (
-              <View accessible accessibilityLabel={`${t('Traité MCP')}${agent.action ? ` : ${t(agent.action)}` : ''}${agent.by ? `, ${agent.by}` : ''}`}
+              <View accessible accessibilityLabel={`${t('Traité MCP')}${agent.action ? ` : ${t(agent.action)}` : ''}${agentWho ? `, ${agentWho}` : ''}`}
                 style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, paddingVertical: 2, borderRadius: 999, backgroundColor: col.surface2 }}>
                 <Icon name="check" size={12} color={col.muted} />
                 <Txt size={12} muted numberOfLines={1}>
-                  {t('Traité MCP')}{agent.action ? ` · ${t(agent.action)}` : ''}{agent.by ? ` · ${agent.by}` : ''}
+                  {t('Traité MCP')}{agent.action ? ` · ${t(agent.action)}` : ''}{agentWho ? ` · ${agentWho}` : ''}
                 </Txt>
               </View>
             ) : null}

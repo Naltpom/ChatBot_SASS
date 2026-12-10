@@ -79,7 +79,7 @@ async def library_search(db, user, refs, consent, query: str = "", limit: int = 
     les dernières ajoutées)."""
     if not getattr(consent, "captions", False):
         raise DraftError("Pour chercher une vidéo par son nom, autorisez les titres et légendes dans les réglages "
-                         "de l'assistant (Réglages → Assistant IA).", "no_captions")
+                         "de l'assistant (Réglages → IA & MCP → Chatbot).", "no_captions")
     from difflib import SequenceMatcher
     words = [w for w in _fold(query).split() if len(w) > 1]
 

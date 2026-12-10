@@ -253,8 +253,12 @@ le reste de cm. Cookie de session **ou** jeton de service (Bearer).
 - **Garde** : `POST /comments/{id}/reply|private-reply` avec un Bearer sur un commentaire dont le `reply_mode` est `never`
   → `409` `reply_blocked_by_flag`, seulement si le tiroir du commentaire a la fonction ouverte (§6 ; fermée, la routine ne
   voit ni ne retire les étiquettes). Un humain peut toujours répondre.
-- Réponse **mise en file** pour la routine avec un Bearer, par une règle de mot-clé ou par une automatisation
-  (`pending_action.via` = `"service"`, `"rule:<id>"` ou `"chain:<règle>"`) : si le commentaire passe en `never` (pose
+- Même garde, sans Bearer, pour une réponse demandée par un assistant du MCP utilisateur (canal mcp) : `409`
+  `reply_blocked_by_flag`, sans moyen de passer outre ([CM_MCP_UTILISATEUR.md](CM_MCP_UTILISATEUR.md)
+  « Outils Community »).
+- Réponse **mise en file** pour la routine avec un Bearer, par une règle de mot-clé, par une automatisation ou par un
+  assistant du MCP utilisateur (`pending_action.via` = `"service"`, `"rule:<id>"`, `"chain:<règle>"` ou
+  `"mcp:<personne>"`) : si le commentaire passe en `never` (pose
   unique ou en lot, pose d'une automatisation, ou étiquette passée en `never`), elle est annulée (`pending_action` vidé,
   erreur `reply_blocked_by_flag` dans `error` du commentaire) et `GET /routine/actions` ne la rend plus. Une réponse
   demandée par une personne n'est pas touchée.

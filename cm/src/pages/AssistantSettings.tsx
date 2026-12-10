@@ -1,5 +1,5 @@
-// Réglages → Assistant IA (/reglages/assistant-ia ; docs/CM_MCP.md, §3) : accord IA de l'utilisateur, ce qu'il autorise, et le
-// tableau de permissions de chaque compte (modifiable par son possesseur, en lecture seule pour les
+// Réglages → IA & MCP, onglet Chatbot (settings/AiSettings.tsx ; docs/CM_MCP.md, §3) : accord IA de l'utilisateur, ce
+// qu'il autorise, et le tableau de permissions de chaque compte (modifiable par son possesseur, en lecture seule pour les
 // personnes invitées). Retirer l'accord se fait en un geste et prend effet tout de suite.
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
@@ -9,7 +9,6 @@ import {
 } from '../api'
 import { Icon, Msg } from '../components/ui'
 import { confirmDialog } from '../components/confirm'
-import { SetHead } from './settings/shared'
 import { t } from '../i18n'
 
 const KINDS: { id: AiKind; label: string; hint: string }[] = [
@@ -33,8 +32,8 @@ export default function AssistantSettings() {
     try { const r = await fn(); if (r) setSt(r); setDone(msg) } catch (e) { setErr((e as Error).message) } finally { setBusy(false) }
   }
 
-  if (off) return <><SetHead title={t('Assistant IA')} /><Msg kind="info">{t('L’assistant sur vos données n’est pas encore proposé.')}</Msg></>
-  if (!st) return <div className="col" aria-busy="true"><SetHead title={t('Assistant IA')} />{err && <Msg kind="err">{err}</Msg>}</div>
+  if (off) return <Msg kind="info">{t('L’assistant sur vos données n’est pas encore proposé.')}</Msg>
+  if (!st) return <div className="col" aria-busy="true">{err && <Msg kind="err">{err}</Msg>}</div>
 
   const c = st.consent
   const provider = st.provider || t('notre prestataire d’IA')
@@ -52,10 +51,10 @@ export default function AssistantSettings() {
 
   return (
     <>
-      <SetHead title={t('Assistant IA')}>
+      <p className="muted" style={{ margin: 0 }}>
         {t('L’assistant peut lire vos données Chapote CM pour répondre à vos questions, par exemple « fais-moi le bilan de mes vidéos de la semaine ». Il ne fait que lire. Ces données sont traitées par')}{' '}
         <b>{provider}</b>{t(', notre fournisseur d’IA.')}
-      </SetHead>
+      </p>
       {err && <Msg kind="err">{err}</Msg>}
       {st.needs_review && <Msg kind="info">{t('La politique IA ou le prestataire a changé : relisez-la et réactivez l’assistant si vous êtes d’accord.')}</Msg>}
 

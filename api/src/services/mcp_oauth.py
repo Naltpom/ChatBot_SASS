@@ -11,6 +11,8 @@ rejoué révoque toute la famille de jetons. Jetons opaques aléatoires (256 bit
 
 Boucle locale (RFC 8252 §7.3) : une app qui l'accepte inscrit `http://localhost|127.0.0.1|[::1]` sur n'importe
 quel port, et à l'autorisation le port peut différer de celui inscrit (le client natif ouvre un port libre).
+Schéma privé (RFC 8252 §7.1) : seulement une URI de la liste exacte de l'app, comparée en entier.
+Les retours vers le client portent `iss` (RFC 9207) : le client vérifie qu'ils viennent bien de cet émetteur.
 """
 from __future__ import annotations
 
@@ -21,7 +23,7 @@ import secrets
 from dataclasses import dataclass
 from datetime import timedelta
 from typing import Awaitable, Callable, Optional
-from urllib.parse import urlparse
+from urllib.parse import urlencode, urlparse
 
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -35,6 +37,9 @@ REFRESH_TTL = timedelta(days=30)
 CODE_TTL = timedelta(minutes=5)
 MAX_REDIRECT_URIS = 5
 LOOPBACK_HOSTS = ("localhost", "127.0.0.1", "::1")
+# Jamais acceptés dans la liste exacte : le retour s'ouvre dans le navigateur (lien et meta refresh de cm), et http
+# hors boucle locale exposerait le code.
+UNSAFE_EXACT_SCHEMES = ("http", "javascript", "data", "file", "vbscript", "blob", "about")
 
 
 class OAuthError(Exception):
@@ -91,9 +96,13 @@ UserAllowed = Callable[[AsyncSession, int], Awaitable[bool]]
 
 
 class OAuthApp:
-    """Serveur d'autorisation d'une app. `issuer`, `resource` et `redirect_hosts` sont lus à chaque appel (réglages
-    modifiables à chaud, et par les tests).
+    """Serveur d'autorisation d'une app. `issuer`, `resource`, `redirect_hosts` et `exact_redirects` sont lus à chaque
+    appel (réglages modifiables à chaud, et par les tests).
 
+    - `redirect_hosts` : hôtes https permis, séparés par des virgules ; `redirect_subdomains` : leurs sous-domaines
+      aussi (sinon égalité exacte de l'hôte) ;
+    - `exact_redirects` : URI permises telles quelles, séparées par des virgules (schémas privés des apps natives) ;
+    - `max_redirect_uris` : adresses de retour par client (un client natif inscrit toutes les siennes d'un coup) ;
     - `loopback_redirects` : boucle locale permise partout, port libre à l'autorisation ;
     - `dev_localhost_redirects` : `http://localhost` et `http://127.0.0.1` hors production seulement, port exact ;
     - `max_active_clients` : plafond global des clients non révoqués de l'app (None : aucun) ;
@@ -106,6 +115,8 @@ class OAuthApp:
 
     def __init__(self, *, app: str, issuer: Callable[[], str], resource: Callable[[], str], scopes: tuple[str, ...],
                  token_prefix: str, redirect_hosts: Callable[[], str], user_allowed: UserAllowed,
+                 redirect_subdomains: bool = True, exact_redirects: Optional[Callable[[], str]] = None,
+                 max_redirect_uris: int = MAX_REDIRECT_URIS,
                  loopback_redirects: bool = False, dev_localhost_redirects: bool = False,
                  max_active_clients: Optional[int] = None, max_connections_per_user: Optional[int] = None,
                  unused_client_ttl: Optional[timedelta] = None, verify_user: bool = True,
@@ -120,6 +131,9 @@ class OAuthApp:
         self.access_prefix = f"{token_prefix}_at_"
         self.refresh_prefix = f"{token_prefix}_rt_"
         self._redirect_hosts = redirect_hosts
+        self.redirect_subdomains = redirect_subdomains
+        self._exact_redirects = exact_redirects
+        self.max_redirect_uris = max_redirect_uris
         self.user_allowed = user_allowed
         self.loopback_redirects = loopback_redirects
         self.dev_localhost_redirects = dev_localhost_redirects
@@ -151,10 +165,17 @@ class OAuthApp:
             raise OAuthError("invalid_scope", "Scope inconnu.")
         return " ".join(s for s in self.scopes if s in asked)
 
+    def _exact_redirect_ok(self, uri: str, p) -> bool:
+        if self._exact_redirects is None or p.scheme in UNSAFE_EXACT_SCHEMES or p.fragment:
+            return False
+        return uri in {u.strip() for u in self._exact_redirects().split(",") if u.strip()}
+
     def redirect_uri_ok(self, uri: str) -> bool:
         p = _parse(uri)
         if p is None:
             return False
+        if self._exact_redirect_ok(uri, p):
+            return True
         host = (p.hostname or "").lower()
         if not host or p.fragment or p.username or p.password:
             return False
@@ -165,7 +186,7 @@ class OAuthApp:
         if p.scheme != "https":
             return False
         allowed = [h.strip().lower() for h in self._redirect_hosts().split(",") if h.strip()]
-        return any(host == h or host.endswith("." + h) for h in allowed)
+        return any(host == h or (self.redirect_subdomains and host.endswith("." + h)) for h in allowed)
 
     def client_redirect_ok(self, client: McpOAuthClient, uri: str) -> bool:
         """`uri` vaut-il une adresse inscrite par le client ? Égalité exacte, ou, en boucle locale, même adresse sur un
@@ -185,6 +206,12 @@ class OAuthApp:
                 return True
         return False
 
+    def authorization_response(self, uri: str, params: dict) -> str:
+        """Adresse de retour vers le client : `params` (valeurs None omises) puis `iss` (RFC 9207)."""
+        sep = "&" if "?" in uri else "?"
+        values = {k: v for k, v in params.items() if v is not None}
+        return uri + sep + urlencode({**values, "iss": self.issuer()})
+
 
     def _client_of_app(self):
         return select(McpOAuthClient.id).where(McpOAuthClient.app == self.app)
@@ -192,9 +219,9 @@ class OAuthApp:
     async def register_client(self, db: AsyncSession, data: dict,
                               ip: Optional[str]) -> tuple[McpOAuthClient, Optional[str]]:
         uris = data.get("redirect_uris")
-        if not isinstance(uris, list) or not uris or len(uris) > MAX_REDIRECT_URIS \
+        if not isinstance(uris, list) or not uris or len(uris) > self.max_redirect_uris \
                 or not all(isinstance(u, str) and len(u) <= 500 for u in uris):
-            raise OAuthError("invalid_redirect_uri", "redirect_uris : 1 à 5 URL attendues.")
+            raise OAuthError("invalid_redirect_uri", f"redirect_uris : 1 à {self.max_redirect_uris} URL attendues.")
         if not all(self.redirect_uri_ok(u) for u in uris):
             raise OAuthError("invalid_redirect_uri", "redirect_uri non autorisé (hôte hors liste ou non https).")
         method = data.get("token_endpoint_auth_method") or "none"

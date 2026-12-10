@@ -15,6 +15,40 @@ comptes provisoires pendant le parcours d'inscription (versée dans le magasin �
 - **Envoi** : protocole inchangé pour le site, l'app, les routines et les automatisations (`POST /posts`, morceaux,
   `submit` ; carrousel, couverture). Le fichier est assemblé dans `CM_MEDIA_DIR`, contrôlé (taille réelle, type,
   ffprobe, conversion JPEG), puis versé dans le magasin ; la copie locale est effacée après le commit.
+- **Liens d'envoi signés** (agent sans session, par le MCP de cm) : `POST /posts/{id}/upload-links` rend
+  `part_size` (8 Mio), `part_count`, `parts_url` (`{index}` = numéro du morceau, à partir de 0) pendant la réception
+  d'un fichier unique, `items` (un `parts_url` par élément) pour un carrousel en réception, `cover_url` tant que la
+  publication n'est pas annulée, et `expires_at` (2 h). Chaque morceau part en `PUT` sur
+  `/api/cm/uploads/{id}/main|item-<i>/parts/{n}?uid=…&exp=…&sig=…` (corps brut, par exemple
+  `curl -X PUT --data-binary @morceau`), la couverture sur `/api/cm/uploads/{id}/cover?…` ; ensuite `POST
+  /posts/{id}/submit` comme le site. Mêmes règles que les morceaux et la couverture du site : `200`
+  `received_bytes`, taille fausse `400`, morceaux dans le désordre ou publication sortie de réception `409`,
+  couverture JPEG ou PNG de 8 Mo au plus. Signature HMAC sur la personne, la publication, la cible (`main`,
+  `item-<i>`, `cover`) et l'expiration, avec un préfixe distinct de celui des liens `/dl/` : signature fausse,
+  expirée, d'une autre publication, d'une autre cible ou d'un lien `/dl/` → `403 upload_link_invalid` sans
+  écriture. Liens délivrés et acceptés seulement si la personne peut utiliser le MCP de cm (compte actif, accès
+  « MCP disponible » allumé, interrupteur global, ni liste d'attente ni maintenance) et modifier la publication :
+  sinon `403` avec la raison (`inactive`, `mcp_off`…). Les liens ne sont pas liés à la connexion de l'assistant : une connexion
+  révoquée laisse au plus 2 h aux liens déjà délivrés. Personne, expiration et signature sont des paramètres d'URL : les
+  journaux d'accès d'uvicorn et du nginx de cm n'écrivent pas les paramètres. `GET /posts/{id}` rend
+  `received_bytes` (octets reçus, tous éléments d'un carrousel confondus).
+- **Import depuis une adresse** (`POST /posts` avec `media_url`, vidéo, image ou story ; pas de carrousel ; ni
+  `video_size`, ni `items`, ni `asset_id`, ni `variant_of`, ni `archive`) : adresse jugée sans connexion (https://
+  seulement, pas d'identifiants, pas d'IP privée ou réservée écrite dans l'adresse) → sinon `400
+  url_refused:<raison>` et rien n'est créé. La publication est créée en réception (même limite de 3 envois
+  simultanés, place réservée = plus gros fichier accepté) et la réponse rend `post_id` et `download`
+  (`{state: "running", reason_code: null}`). cm télécharge le fichier en tâche de fond avec `safe_fetch` (IP
+  publiques à la résolution, redirections refusées, types et taille bornés, 15 min au plus), le vérifie comme un
+  fichier du Composer, le verse dans le magasin et programme les cibles. Tout échec annule la publication : cibles
+  `FAILED` avec `fail_reason` = la raison (`url_refused:redirect`, `url_refused:content_type`,
+  `url_refused:not_public`, `download_failed:too_large`, `download_failed:http_<code>`, `download_failed:timeout`…)
+  ou le message du contrôle du fichier, aucun fichier gardé. `GET /posts/{id}` rend `download {state, reason_code}`
+  (null pour un fichier envoyé). Ménage chaque minute (`cm_jobs.direct_downloads`) : un import dont la tâche s'est
+  arrêtée (signe de vie figé depuis 2 min, ou départ il y a plus de 17 min) est annulé en
+  `download_failed:timeout` ; un fichier reçu mais pas encore programmé l'est ; une fin qui lève une erreur imprévue
+  est retentée chaque minute puis annulée en `download_failed:unreachable` passé `SETTLE_MAX` (environ 32 min). Le ménage des étapes Chain
+  (`drop_orphans`) ne touche que les téléchargements d'origine `chain` (`cm_post_downloads.origin`). L'adresse
+  n'est ni gardée ni journalisée.
 - **Clé** : `media/<tiroir>/<publication>/<rôle>-<uuid>.<ext>` (tiroir `o<équipe>` ou `u<personne>`, rôle `main`,
   `item<n>` ou `cover`). En base, `media_path`, `cover_path` et `items[].path` valent `s3:<clé>` ; un chemin local
   reste lisible. Le bucket n'a pas de versions : un objet n'est jamais écrasé (HEAD avant l'envoi, uuid dans la clé).

@@ -1,10 +1,12 @@
-// Pièces de Réglages → Connexions IA : adresse du connecteur à copier, liste des connexions, ligne du journal.
+// Pièces de Réglages → IA & MCP, onglet MCP : lien « Ajouter à Claude » et adresse du connecteur à copier, autres assistants,
+// publication depuis un agent, liste des connexions, ligne du journal.
 import * as Clipboard from 'expo-clipboard'
 import { useEffect, useState } from 'react'
-import { View } from 'react-native'
+import { Linking, View } from 'react-native'
 import {
-  claudeCodeCommand, connectionAppLines, connectionName, hostLabel, journalErrorText, journalStatus, mcpConnectorUrl,
-  type AiConnection, type AiJournalEntry,
+  AGENT_PUBLISH, AGENT_PUBLISH_STEPS, OTHER_ASSISTANTS, agentPublishScript, claudeCodeCommand, claudeConnectorLink,
+  connectionAppLines, connectionName, hostLabel, journalErrorText, journalStatus, mcpConnectorUrl, type AiConnection,
+  type AiJournalEntry,
 } from '../../core/mcp-access.ts'
 import { fmtAgo, fmtDateTime } from '../../lib/format'
 import { locale, t } from '../../lib/i18n'
@@ -27,7 +29,8 @@ function CopyBlock({ title, value, button, copied, onCopy }: { title: string; va
   )
 }
 
-/** Adresse du connecteur (`origin` : adresse de cm servie à l'app) et commande Claude Code, chacune à copier. */
+/** Lien « Ajouter à Claude », adresse du connecteur (`origin` : adresse de cm servie à l'app) et commande Claude Code,
+ *  chacune à copier. */
 export function ConnectorCard({ origin }: { origin: string }) {
   const url = mcpConnectorUrl(origin)
   const command = claudeCodeCommand(url)
@@ -41,10 +44,72 @@ export function ConnectorCard({ origin }: { origin: string }) {
   return (
     <Card>
       <Label>{t('Relier un assistant IA')}</Label>
+      <Button kind="primary" icon="external" title={t('Ajouter à Claude')}
+        onPress={() => { Linking.openURL(claudeConnectorLink(url)).catch(() => {}) }} />
+      <Txt size={12} muted>{t('Ouvre claude.ai avec le connecteur déjà rempli : il reste à confirmer.')}</Txt>
       <Txt small muted>{t('Dans claude.ai ou un autre assistant compatible MCP, ajoutez un connecteur personnalisé avec cette adresse. Chapote vous demande ensuite quelles apps lui confier, en lecture ou en écriture.')}</Txt>
       <CopyBlock title={t('Adresse du connecteur')} value={url} button={t('Copier l’adresse')} copied={copied === 'url'} onCopy={() => copy('url', url)} />
       <CopyBlock title={t('Commande Claude Code')} value={command} button={t('Copier la commande')} copied={copied === 'command'} onCopy={() => copy('command', command)} />
       <Txt size={12} muted>{t('Lancez la commande dans un terminal, puis autorisez la connexion dans le navigateur qui s’ouvre.')}</Txt>
+    </Card>
+  )
+}
+
+/** Un agent avec un shell envoie lui-même le fichier par les liens signés ; une IA de chat donne une adresse publique.
+ *  `origin` : adresse de cm servie à l'app. */
+export function AgentPublishCard({ origin }: { origin: string }) {
+  const script = agentPublishScript(mcpConnectorUrl(origin), t)
+  const prompt = t(AGENT_PUBLISH.prompt)
+  const [copied, setCopied] = useState<'script' | 'prompt' | null>(null)
+  useEffect(() => {
+    if (!copied) return
+    const tm = setTimeout(() => setCopied(null), COPIED_MS)
+    return () => clearTimeout(tm)
+  }, [copied])
+  const copy = (key: 'script' | 'prompt', text: string) => { Clipboard.setStringAsync(text).then(() => setCopied(key)).catch(() => {}) }
+  return (
+    <Card>
+      <Label>{t(AGENT_PUBLISH.title)}</Label>
+      <Txt small muted>{t(AGENT_PUBLISH.intro)}</Txt>
+      {AGENT_PUBLISH_STEPS.map((s, i) => (
+        <View key={s.tool} style={{ gap: 2 }}>
+          <Txt size={13} bold style={{ fontFamily: 'monospace' }}>{`${i + 1}. ${s.tool}`}</Txt>
+          <Txt size={12} muted>{t(s.text)}</Txt>
+        </View>
+      ))}
+      <CopyBlock title={t(AGENT_PUBLISH.script)} value={script} button={t(AGENT_PUBLISH.copyScript)} copied={copied === 'script'}
+        onCopy={() => copy('script', script)} />
+      <Divider />
+      <Txt bold>{t(AGENT_PUBLISH.chatTitle)}</Txt>
+      <Txt size={12} muted>{t(AGENT_PUBLISH.chat)}</Txt>
+      <CopyBlock title={t('Exemple de demande')} value={prompt} button={t(AGENT_PUBLISH.copyPrompt)} copied={copied === 'prompt'}
+        onCopy={() => copy('prompt', prompt)} />
+    </Card>
+  )
+}
+
+/** ChatGPT, Perplexity et Mistral à la main, avec l'adresse copiée sur la carte du connecteur ; VS Code et Cursor sont
+ *  des applis d'ordinateur, installées depuis le site. */
+export function OtherAssistantsCard() {
+  return (
+    <Card>
+      <Label>{t('Autres assistants')}</Label>
+      <Txt small muted>{t('Copiez l’adresse du connecteur ci-dessus, puis ajoutez-la dans l’assistant :')}</Txt>
+      {OTHER_ASSISTANTS.map((a, i) => (
+        <View key={a.id} style={{ gap: space.sm }}>
+          {i > 0 ? <Divider /> : null}
+          <Row gap={space.md} style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
+            <View style={{ flex: 1, gap: 4 }}>
+              <Txt bold>{a.name}</Txt>
+              <Txt size={12} muted>{t(a.steps)}</Txt>
+            </View>
+            <Button small icon="external" title={t('Ouvrir')} accessibilityLabel={t('Ouvrir {app}', { app: a.name })}
+              onPress={() => { Linking.openURL(a.url).catch(() => {}) }} />
+          </Row>
+        </View>
+      ))}
+      <Txt size={12} muted>{t('VS Code et Cursor : depuis le site, sur ordinateur.')}</Txt>
+      <Txt size={12} muted>{t('Gemini et DeepSeek n’acceptent pas encore de connecteur personnalisé.')}</Txt>
     </Card>
   )
 }

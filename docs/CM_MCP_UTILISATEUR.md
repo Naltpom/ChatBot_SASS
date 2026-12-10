@@ -13,10 +13,11 @@ réglé par un admin de cm (voir « Interrupteur global »).
 |---|---|
 | Serveur MCP (`/api/cm/user-mcp`), contrôles par appel, déclaration des outils, `my_access`, journal | `api/src/services/cm_user_mcp.py` |
 | Outils d'écriture Content, Community | `api/src/services/cm_user_mcp_content.py`, `cm_user_mcp_community.py` |
+| Outils d'envoi (fichier de l'assistant ou d'une adresse, couverture, validation) | `api/src/services/cm_user_mcp_media.py` |
 | Serveur d'autorisation de l'app « cm », interrupteur global, contrôles de la personne, connexions, journal | `api/src/services/cm_ai_connections.py` |
 | Pages de consentement, demande signée | `api/src/services/cm_user_mcp_consent.py` |
 | Routes OAuth (découverte, inscription, autorisation, consentement, jetons, révocation) | `api/src/routers/cm_user_mcp_oauth.py` |
-| Routes « Connexions IA » | `api/src/routers/cm_ai_connections.py` |
+| Routes des connexions IA (Réglages → IA & MCP, onglet MCP) | `api/src/routers/cm_ai_connections.py` |
 | Pont vers les routes de l'app | `api/src/services/cm_user_mcp_bridge.py` |
 | Personne pontée et canal de la requête (`PRINCIPAL`, `CHANNEL`), sans dépendance | `api/src/core/request_context.py` |
 | Personne pontée lue avant la session | `get_cm_user` de `api/src/routers/cm.py` |
@@ -26,6 +27,8 @@ réglé par un admin de cm (voir « Interrupteur global »).
 | Canal mcp des fonctionnalités, « MCP disponible » | `api/src/services/cm_features.py` |
 | Contrôles du propriétaire d'un compte partagé au canal app | `api/src/services/cm_platform_access.py`, `cm_flags.py` |
 | Textes anglais | `api/src/i18n/en_mcp.py` |
+| Liste des outils de la page publique `/connecteur-mcp` (instantané du registre) | `shared/cm-core/mcp-tools.ts`, traductions `cm/src/i18n/en/connecteur-mcp.ts` |
+| « Publier depuis un agent » (réglages du site et de l'app, page publique) : textes, étapes, exemple à copier | `shared/cm-core/mcp-access.ts` (`AGENT_PUBLISH`, `AGENT_PUBLISH_STEPS`, `agentPublishScript`), traductions `cm/src/i18n/en/ai-connections.ts`, `mobile/src/i18n/en/ai-connections.ts` |
 | Relais | `cm/nginx.conf` |
 
 ## Adresses
@@ -42,21 +45,42 @@ Les autres fichiers de `/.well-known/` (`assetlinks.json` de l'app Android) rest
 Ajouter le connecteur : adresse `https://cm.chapote.fr/mcp` (claude.ai : connecteur personnalisé ; Claude Code :
 `claude mcp add --transport http cm https://cm.chapote.fr/mcp`).
 
+### Clients pris en charge
+
+Adresses de retour acceptées avec les réglages par défaut (inscription dynamique : toutes les adresses envoyées par
+un client doivent passer, une seule refusée bloque l'inscription) :
+
+| client | adresses de retour |
+|---|---|
+| Claude (claude.ai, appli) | `https://claude.ai/…`, `https://claude.com/…` |
+| Claude Code | boucle locale |
+| ChatGPT | `https://chatgpt.com/connector_platform_oauth_redirect`, `https://chatgpt.com/connector/oauth/{id}` |
+| Perplexity | `https://www.perplexity.ai/rest/connections/oauth_callback`, `https://enterprise.perplexity.ai/rest/connections/oauth_callback` |
+| Mistral (Le Chat, Vibe) | `https://callback.mistral.ai/v1/integrations_auth/oauth2_callback` |
+| VS Code | `https://vscode.dev/redirect`, `https://insiders.vscode.dev/redirect`, boucle locale (`http://127.0.0.1/`, `http://127.0.0.1:33418/`) |
+| Cursor | `https://www.cursor.com/agents/mcp/oauth/callback`, `cursor://anysphere.cursor-mcp/oauth/callback`, boucle locale (`http://localhost:8787/callback`) |
+
+Un autre client s'ajoute par `CM_USER_MCP_REDIRECT_HOSTS` (hôte https) ou `CM_USER_MCP_REDIRECT_URIS` (schéma privé).
+
 ## Flux OAuth 2.1
 
 1. `POST /mcp` sans jeton (interrupteur global allumé) → 401 + `WWW-Authenticate: Bearer resource_metadata="https://cm.chapote.fr/.well-known/oauth-protected-resource"`.
 2. Découverte : ressource `https://cm.chapote.fr/mcp`, serveur d'autorisation `https://cm.chapote.fr`, scopes
    `content:read content:write community:read community:write`, PKCE `S256` seulement.
-3. Inscription dynamique (RFC 7591) : `redirect_uris` en https sur un hôte de `CM_USER_MCP_REDIRECT_HOSTS` (et ses
-   sous-domaines), ou boucle locale `http://localhost|127.0.0.1|[::1]` sur n'importe quel port, en production aussi ;
-   tout autre hôte → 400 `invalid_redirect_uri`. 10 inscriptions par heure et par IP. Un client sans jeton émis au
+3. Inscription dynamique (RFC 7591) : 1 à 10 `redirect_uris`, chacune en https sur un hôte de
+   `CM_USER_MCP_REDIRECT_HOSTS` (hôte exact, sans sous-domaine), en schéma privé égale à une URI de
+   `CM_USER_MCP_REDIRECT_URIS` (URI entière, RFC 8252 §7.1), ou en boucle locale `http://localhost|127.0.0.1|[::1]` sur
+   n'importe quel port, en production aussi ; toute autre adresse → 400 `invalid_redirect_uri`. 10 inscriptions par
+   heure et par IP. Un client sans jeton émis au
    bout de 24 h est supprimé à l'inscription suivante et au ménage horaire (`cm_jobs.housekeeping`).
 4. `/oauth/authorize` : client et adresse de retour validés avant toute redirection ; en boucle locale, un port
-   différent de celui inscrit est accepté (RFC 8252 §7.3). Puis la page de consentement (ci-dessous).
+   différent de celui inscrit est accepté (RFC 8252 §7.3). Puis la page de consentement (ci-dessous). Chaque retour
+   vers le client (code ou erreur) porte `iss` = `https://cm.chapote.fr` (RFC 9207), annoncé par
+   `authorization_response_iss_parameter_supported` dans les métadonnées.
 5. `/oauth/token` : code (5 min, usage unique) + `code_verifier` → jeton d'accès (1 h, `ccm_at_…`) + jeton de
    rafraîchissement (30 j, `ccm_rt_…`, rotation à chaque usage). Code ou rafraîchissement rejoué : famille révoquée.
    Le `scope` rendu est celui choisi au consentement.
-6. `/oauth/revoke` (RFC 7009), et révocation depuis « Connexions IA ».
+6. `/oauth/revoke` (RFC 7009), et révocation depuis Réglages → IA & MCP, onglet MCP.
 
 20 connexions vivantes au plus par personne. Un jeton cm n'est accepté que par ce serveur ; un jeton d'emails ou de
 l'Assistant y est refusé (401), et un jeton cm n'est pas le jeton de service des routes `/api/cm/*`.
@@ -71,7 +95,7 @@ Page HTML rendue par l'API, en français ou en anglais selon `Accept-Language` (
 - **Personne refusée** (compte désactivé, âge minimum, liste d'attente, maintenance hors staff, « MCP disponible »
   éteint) : page de refus explicite, 403, aucun code.
 - **Sinon** : nom déclaré du client (« non vérifié »), hôte de retour (« une application de cet ordinateur » pour la
-  boucle locale), personne connectée, apps proposées = apps demandées par le client et ouvertes à la personne au canal
+  boucle locale et un schéma privé), personne connectée, apps proposées = apps demandées par le client et ouvertes à la personne au canal
   mcp (`app_content`, `app_community`), niveau « Lecture seule » ou « Lecture et actions » (proposé si le client a
   demandé l'écriture). Aucune app ouverte : refus.
 - Le formulaire repart vers `/oauth/consent` avec la demande signée (10 min, liée à la personne) ; l'en-tête `Origin`
@@ -126,7 +150,8 @@ sinon français ; transmise aux routes pontées par `X-Chapote-Lang`.
 ## Canal mcp et pont
 
 Les outils appellent les routes existantes de l'API en mémoire (`cm_user_mcp_bridge`), au nom de la personne, comme
-sa session : mêmes contrôles, mêmes erreurs. Pendant l'appel, `cm_features.has` lit le canal **mcp** : une
+sa session : mêmes contrôles, mêmes erreurs. Corps JSON, ou brut avec son type (`content`, `content_type` : une image
+pour `PUT /posts/{id}/cover`). Pendant l'appel, `cm_features.has` lit le canal **mcp** : une
 fonctionnalité n'y est jamais plus ouverte que dans l'app (`decide_mcp`). Les contrôles faits sur le **propriétaire**
 d'un compte partagé (`cm_platform_access.owner_allowed`, `owner_refusal`) restent au canal app : un appel du MCP suit
 la personne qui appelle, jamais les réglages MCP du propriétaire.
@@ -176,6 +201,11 @@ async def content_cancel_target(target_id: Annotated[int, Field(ge=1, descriptio
 - `bridge(method, path, allow=…)` : la route doit figurer dans la liste blanche de l'outil ; erreur de la route →
   message de l'outil. `caller()` : personne, consentement (`grants()`), langue. `note("<type>:<id>")` : objet écrit.
 - Nom de l'outil : 40 caractères au plus, préfixé `content_` ou `community_`.
+- Page publique : chaque outil a sa ligne dans l'instantané `shared/cm-core/mcp-tools.ts` (nom, app, niveau, libellé
+  court en français), puis `node shared/sync.mjs`, et la traduction du libellé dans
+  `cm/src/i18n/en/connecteur-mcp.ts`. `api/tests/test_cm_user_mcp_tools_list.py` compare l'instantané au registre et
+  échoue sur un outil absent, disparu ou d'une autre app ou d'un autre niveau (la CI lance pytest aussi quand seul
+  l'instantané change).
 
 ### `my_access`
 
@@ -209,7 +239,7 @@ de la route.
 | `content_list_groups` | | `groups [{id, name, description, owner, mine, my_role, accounts, disconnected_accounts}]` | `GET /groups?scope=all` |
 | `content_calendar` | `start`, `end`, `q`, `account`, `group_id`, `limit` (1-500, 200) | `items` (vidéos relevées `kind=video`, cibles programmées `kind=target`), `truncated`, `days` | `GET /calendar?scope=` |
 | `content_list_posts` | `start`, `end`, `q`, `status` (upcoming\|published\|failed\|inbox\|action), `ref`, `order`, `account`, `group_id`, `limit` (1-100, 50), `cursor` | `posts [{id, ref, title, caption, kind, status, targets […]}]`, `next_cursor` | `GET /posts?scope=` |
-| `content_get_post` | `post_id` | publication entière, options de chaque cible, `hidden_targets` | `GET /posts/{id}` |
+| `content_get_post` | `post_id` | publication entière, options de chaque cible, `hidden_targets`, `video_size`, `received_bytes` (envoi en cours), `download {state, reason_code}` (fichier pris à une adresse, sinon `null`) | `GET /posts/{id}` |
 | `content_list_drafts` | `account`, `group_id`, `limit` (1-100, 50) | `drafts […]` | `GET /drafts?scope=` |
 | `content_list_assets` | `q`, `state` (all\|new\|used), `sort`, `order`, `source_id`, `folder`, `limit` (1-100, 40), `cursor` | `assets [{id, source_id, source_name, name, title, caption, folder, duration_sec, scheduled, published, owner, mine…}]`, `next_cursor` | `GET /assets?org_id=` par tiroir |
 | `content_get_asset` | `asset_id` | vidéo de la bibliothèque entière | `GET /assets/{id}?org_id=` (premier tiroir trouvé) |
@@ -244,8 +274,9 @@ Aucun outil ne prend d'identifiant d'espace. Le tiroir vient des comptes visés 
 même tiroir, sinon refus « même propriétaire »), de la publication ou de la cible (déduit par la route), du brouillon
 proposé (`GET /proposals/{id}`) ou de la vidéo de la bibliothèque (premier tiroir qui l'a). Un invité « Peut publier »
 programme sur les comptes partagés avec lui, même si leur propriétaire n'a pas le MCP ; « Lecture seule » reçoit le
-refus de l'app. Aucun fichier ne part de l'assistant : une publication est un texte ou une vidéo de la bibliothèque
-(`asset_id`) ; image, carrousel, story et son restent à l'app.
+refus de l'app. `content_create_post` crée un texte ou une vidéo de la bibliothèque (`asset_id`) ; une publication
+avec un fichier (vidéo, image, story, carrousel) passe par les outils d'envoi ci-dessous ; le son (podcast) reste à
+l'app.
 
 | Outil | Paramètres | Rend | Route |
 |---|---|---|---|
@@ -270,6 +301,65 @@ brouillon passe « utilisé » au passage suivant de la bibliothèque. `POST /pr
 exige la signature du lien donné par l'Assistant Chapote CM. Une tâche de fond lancée par l'action (envoi d'une cible
 due) voit le canal app et aucune personne pontée.
 
+### Outils d'envoi
+
+Code : `api/src/services/cm_user_mcp_media.py`. Outils d'écriture Content (`content:write`) : absents de `tools/list`
+avec un consentement en lecture seule. Comme les autres outils Content, ils appellent les routes de l'app par le pont
+(nature `kind_*` et réseau `platform_*` fermés au canal mcp refusés par la route) ; tiroir déduit des comptes visés.
+Deux façons d'apporter le fichier :
+
+- **Fichier envoyé par l'assistant** (agent avec un shell) : `content_create_media_post` avec `file {name, size}`
+  (vidéo, image, story) ou `items [{name, size}]` (carrousel, 2 à 20 éléments dans l'ordre ; Instagram 10 au plus)
+  crée la publication en réception (`POST /posts`, `video_size` ou `items`) puis rend ses liens d'envoi signés
+  (`POST /posts/{id}/upload-links`, [STOCKAGE_MEDIAS.md](STOCKAGE_MEDIAS.md)) : `parts_url` (carrousel : un par
+  élément dans `items`), `part_size` (8 Mio), `part_count`, `cover_url`, `expires_at` (2 h). Le client pose chaque
+  morceau dans l'ordre par `PUT` du corps brut sur `parts_url`, où il remplace seulement `{index}` (0, 1, 2…) :
+  adresse opaque, personne, expiration et signature en paramètres. Couverture facultative : `PUT` d'un JPEG ou PNG
+  (8 Mo) sur `cover_url`. Puis `content_submit_post` : vérification du fichier pour chaque réseau, rangement dans le
+  magasin, programmation ; rien n'est programmé avant. Liens expirés : `content_upload_links`.
+- **Fichier pris à une adresse** (IA de chat sans shell) : `content_create_media_post` avec `media_url` (https public,
+  vidéo, image ou story ; ni carrousel ni son). L'adresse est jugée par la route avant toute connexion (`url_refused:
+  <raison>` : `scheme`, `credentials`, `url`, `not_public`) ; cm télécharge ensuite le fichier (sans redirection,
+  types et taille bornés) puis programme seul, ou annule la publication avec la raison sur ses cibles
+  ([STOCKAGE_MEDIAS.md](STOCKAGE_MEDIAS.md)). Rendu : `post_id`, `download {state, reason_code}`, `cover_url` et
+  `expires_at` (pas de `parts_url` : une publication qui reçoit son fichier d'une adresse n'accepte aucun morceau).
+  Suivi par `content_get_post` ; `content_submit_post` est refusé.
+
+Garde-fous :
+
+- une seule source : `file`, `items` ou `media_url` ; `items` seulement pour un carrousel ;
+- `ref` (votre référence, passée telle quelle) déjà portée par une publication active : `{duplicate: true, post_id,
+  post}` de la première, rien n'est créé ni envoyé ;
+- stockage plein : `confirm_rotation` part toujours, à `false` par défaut (sans ce champ, la route ferait la rotation
+  seule). Une rotation nécessaire rend, sans erreur, `{post_id: null, rotation_required: true, message, needed_bytes,
+  free_bytes, freed_bytes, candidates, candidates_count, candidate_ids, next_step}` ; rien n'est retiré tant que
+  l'assistant ne refait pas l'appel avec `confirm_rotation` = les `candidate_ids` acceptés par la personne. Les autres
+  refus avant transfert sont ceux de la route : taille au-delà de `CM_MAX_UPLOAD_MB` (413), `storage_full`, quatrième
+  envoi simultané (429) ;
+- fichier refusé à la validation (type, durée d'un réseau) : la publication est annulée, ses cibles passent en échec
+  avec le message de l'app, et l'outil rend ce message suivi de « La publication est annulée : créez-en une nouvelle
+  avec un fichier accepté. » ;
+- journal : objet `post:<id>`, code d'erreur de la route (`url_refused:scheme`…) ; jamais l'adresse, la signature ni
+  un texte. Les liens signés ne figurent ni au journal MCP ni dans les journaux d'accès (paramètres non écrits).
+
+| Outil | Paramètres | Rend | Route | Annotations |
+|---|---|---|---|---|
+| `content_create_media_post` | `title`, `targets [{account, scheduled_at, options}]` (1-20), `kind` (video\|image\|story\|carousel, `video`), `caption`, `file {name, size}` \| `items [{name, size}]` (2-20) \| `media_url`, `ref`, `draft`, `rights`, `rights_note`, `references`, `confirm_rotation` (`candidate_ids`) | liens d'envoi (`post_id`, `part_size`, `part_count`, `parts_url`, `items`, `cover_url`, `expires_at`) ; avec `media_url` : `post_id`, `download`, `cover_url`, `expires_at` ; ou `duplicate`, ou `rotation_required` | `GET /accounts?scope=all`, `POST /posts`, `POST /posts/{id}/upload-links` (`GET /posts/{id}` pour un doublon) | destructif (rotation acceptée), monde ouvert |
+| `content_upload_links` | `post_id` | liens d'envoi : `parts_url` ou `items` tant que le fichier est attendu, `cover_url` tant que la publication n'est pas annulée | `POST /posts/{id}/upload-links` | idempotent |
+| `content_set_cover` | `post_id`, `cover_url` (https public) | `post_id`, `has_cover`, `size` | image téléchargée par `safe_fetch` (https, IP publiques, sans redirection, JPEG ou PNG, 8 Mo, 60 s), puis `PUT /posts/{id}/cover` en corps brut | idempotent, monde ouvert |
+| `content_submit_post` | `post_id` | la publication (cibles programmées à leur heure, brouillon gardé) | `POST /posts/{id}/submit` (`GET /posts/{id}` après un refus) | monde ouvert |
+
+Textes par réseau dans `targets[].options`, comme `POST /posts` ([CM_ROUTINES.md](CM_ROUTINES.md) §2) : Instagram
+`caption`, `hashtags`, `collaborators` ; TikTok `title` (légende), `mode`, `privacy_level`, `allow_comment`,
+`allow_duet`, `allow_stitch` ; YouTube `title`, `description`, `tags`, `privacy_status`, `made_for_kids` ; Threads
+`text` ; Facebook `description`. Sans heure, une cible part dès la validation du fichier.
+
+`content_set_cover` refuse une adresse en `http://`, avec identifiants ou vers une IP non publique sans connexion
+(`url_refused:<raison>`), une redirection (`url_refused:redirect`), un autre type que JPEG ou PNG
+(`url_refused:content_type`) et une image trop grosse (`download_failed:too_large`) ; la route refuse ensuite ce qui
+n'est pas une image JPEG ou PNG de 8 Mo au plus. Un agent qui a l'image sur son disque la pose par `PUT` sur
+`cover_url`.
+
 ### Outils Community
 
 Écritures Community (`community:write`). Code : `api/src/services/cm_user_mcp_community.py`.
@@ -279,9 +369,29 @@ erreurs, même effet que le bouton de l'app. L'appel ponté ne porte ni cookie n
 
 - les étiquettes posées, retirées ou confirmées le sont comme par une personne (source `human`, pose confirmée ; un
   retrait laisse une pierre tombale qu'une routine ne repose pas) ;
-- la garde `reply_mode` « never » des routines ne s'applique pas : la personne peut répondre, comme dans l'app ; le
-  journal MCP trace l'action ;
-- « Lu », réponse et masquage changent le statut du commentaire (pas de « Traité MCP », réservé au jeton de service).
+- « Lu », « Contacté » et « Remettre à traiter » changent le statut du commentaire, comme dans l'app.
+
+Répondre, répondre en privé et masquer suivent en plus, au canal mcp seulement, les gardes des automatisations
+(`cm_inbox_actions.auto_guard`, chemin de Chain Maker) : aucun paramètre ne les lève, l'exception se fait dans l'app,
+où la personne en session n'y est pas soumise ; le jeton de service garde ses règles. Refus avant tout appel à la
+plateforme, HTTP 409 `{code, message}` (message traduit en anglais si la personne l'a choisi) :
+
+| `code` | cas |
+|---|---|
+| `own_comment` | commentaire écrit par l'un des comptes du tiroir (les trois actions) |
+| `already_replied` | répondre : réponse notée, action en file pour la routine, « Traité MCP » fort, ou réponse de l'un de mes comptes dans le fil ; réponse privée : déjà envoyée, notée ou en file ; envoi réservé ailleurs et en cours |
+| `already_present` | masquer : déjà masqué, masquage en cours ailleurs, ou réaffiché par une personne (« Remettre à traiter ») |
+| `reply_blocked_by_flag` | répondre ou répondre en privé : une étiquette au mode « never », tiroir ouvert aux étiquettes |
+| `keyword_rule` | répondre ou répondre en privé : une règle de mot-clé envoie elle-même à ce commentaire (`will_send`, `queued`, `sent`, `missing_reference`) |
+| `send_uncertain` | envoi précédent à l'issue incertaine : jamais refait, ni par un assistant ni par une automatisation |
+
+Une seule tentative vers la plateforme. L'envoi est réservé avant l'appel (« Traité MCP » au nom de `mcp:<personne>`,
+qui reste une fois l'action faite, le statut changeant comme dans l'app) ; compte dont l'action revient à la routine :
+action mise en file, au même nom (une réponse en file est annulée si le commentaire passe en « never » avant d'être
+livrée, [CM_FLAGS.md](CM_FLAGS.md)). Plateforme en 5xx, coupure ou délai : HTTP 502 `send_uncertain`, la réservation
+reste et tout nouvel appel rend 409 `send_uncertain`. Refus de la plateforme (4xx) : HTTP 502 `platform_refused` avec
+son message, la réservation est rendue et un nouvel appel est possible ; permission en attente : 403
+`permission_pending` ; compte à reconnecter : 409.
 
 Étiquettes : la porte du tiroir reste celle de son **propriétaire, au canal app** (`cm_flags.user_open`) ; les quatre
 outils d'étiquettes ne regardent, pour la **personne qui appelle**, que ses réglages mcp de `flags` (son exception
@@ -319,7 +429,88 @@ refusés par la route, comme dans l'app.
 Toutes les routes sont sous `/api/cm/`. Messages privés : texte seulement (pas de pièce jointe). Objet du journal :
 `comment:<id>`, `keyword_rule:<id>`, `account:<plateforme:id>`.
 
-## Connexions IA (API de la personne)
+## Publier depuis un agent
+
+Un assistant branché au connecteur avec Content en « Lecture et actions » publie un fichier par les outils d'envoi.
+La carte « Publier depuis un agent » de Réglages → IA & MCP, onglet MCP (site et app, MCP utilisable) en montre les
+étapes, l'exemple ci-dessous à copier (adresse du connecteur de l'instance) et une demande type pour une IA de chat ;
+la page publique `/connecteur-mcp` en reprend les étapes et la demande, et renvoie aux réglages pour l'exemple.
+
+### Agent avec un shell (Claude Code…)
+
+L'agent appelle les outils du connecteur et lance les commandes `split` et `curl` dans son shell (bash ou zsh) :
+
+```sh
+# Brancher le connecteur, une fois :
+claude mcp add --transport http cm https://cm.chapote.fr/mcp
+# content_list_accounts : identifiant du compte visé (account).
+# content_create_media_post avec le nom et la taille exacte du fichier (wc -c < clip.mp4) :
+#   {"title": "clip", "kind": "video", "file": {"name": "clip.mp4", "size": 52428800},
+#    "targets": [{"account": "instagram:…", "scheduled_at": "…T18:00:00+01:00", "options": {"caption": "…"}}]}
+# Réponse : post_id, parts_url et cover_url, valables 2 h.
+PARTS_URL='<parts_url>'
+COVER_URL='<cover_url>'
+# Morceaux de 8 Mio, dans l’ordre ; leur numéro, à partir de 0, remplace index dans parts_url.
+split -b 8388608 -d -a 4 clip.mp4 part_
+i=0
+for f in part_*; do
+  curl -sf -X PUT -H 'Content-Type: application/octet-stream' --data-binary "@$f" "${PARTS_URL/\{index\}/$i}" || break
+  i=$((i + 1))
+done
+# Couverture facultative : JPEG ou PNG, 8 Mo au plus.
+curl -sf -X PUT -H 'Content-Type: application/octet-stream' --data-binary @cover.jpg "$COVER_URL"
+# content_submit_post : vérifie le fichier et programme la publication ; rien ne part avant.
+#   {"post_id": …}
+# content_get_post : état de la publication sur chaque réseau.
+```
+
+- `split -d -a 4` numérote `part_0000`, `part_0001`… : l'ordre alphabétique est celui des morceaux. Seul `{index}`
+  change dans `parts_url` ; le reste de l'adresse (personne, expiration, signature) est passé tel quel.
+- Un morceau refusé arrête la boucle. Liens expirés (2 h) : `content_upload_links` en rend de nouveaux ; un morceau
+  déjà reçu est ignoré, l'envoi reprend au premier manquant (`received_bytes` / `part_size` de `content_get_post`).
+- Carrousel : `items [{name, size}]` à la place de `file`, puis la même boucle pour chaque élément de `items`, avec
+  son propre `parts_url`.
+- Image de couverture déjà en ligne : `content_set_cover` avec son adresse https plutôt que le `PUT`.
+- Sans `scheduled_at`, la cible part dès la validation du fichier ; `draft: true` garde un brouillon.
+
+### IA de chat sans shell (claude.ai…)
+
+La personne donne l'adresse https publique du fichier (vidéo, image ou story ; ni carrousel ni son) ; l'assistant
+appelle `content_create_media_post` avec `media_url`, cm télécharge le fichier et programme seul en 15 min au plus,
+puis l'assistant suit avec `content_get_post` (`download`, cibles). Pas de `content_submit_post`. Demande type :
+
+> Programme la vidéo https://exemple.fr/clip.mp4 sur mon compte Instagram demain à 18 h, avec la légende « Les
+> coulisses du tournage ». Montre-moi le résumé avant de l'envoyer.
+
+### Options par réseau
+
+Dans `targets[].options`, comme `POST /posts` ([CM_ROUTINES.md](CM_ROUTINES.md) §2) :
+
+| Réseau | Clés |
+|---|---|
+| Instagram | `caption`, `hashtags`, `collaborators` |
+| TikTok | `title` (légende), `mode` (`direct` ou `draft`), `privacy_level`, `allow_comment`, `allow_duet`, `allow_stitch` |
+| YouTube | `title`, `description`, `tags`, `privacy_status`, `made_for_kids` |
+| Threads | `text` |
+| Facebook | `description` |
+
+Une clé absente prend le texte commun `caption`. Natures et réseaux ouverts à la personne : `content_post_kinds`.
+
+### Hors MCP
+
+Restent aux routines et à l'app, sans outil du connecteur :
+
+- Instagram « géré par la routine » (`prend`, `fait`, `echec`, `/routine/actions`, `/routine/comments`) ;
+- file « Traité MCP » du jeton de service (`agent=todo`, `agent-done` en lot) ;
+- prévisions (`POST /predictions`, jeton de service seul) ;
+- rotation du stockage sans accord : elle ne se fait qu'avec `confirm_rotation` = les `candidate_ids` acceptés ;
+- bloc `archive` des contes et renvoi des couvertures ;
+- Reels d'essai liés (`variant_of`) ;
+- user stories et bilan d'audience (superadmins) ;
+- relais de Proto Cut ;
+- carrousel par adresse et son (podcast) : le carrousel passe par `items`, le son par l'app.
+
+## Connexions IA (API de la personne, onglet MCP de Réglages → IA & MCP)
 
 Session cm seulement (ni jeton de service, ni appel ponté : 403) ; servie même quand l'interrupteur global est coupé.
 
@@ -361,7 +552,8 @@ réglage global mcp (`default`) ; sinon ouverte comme dans l'app (`app`).
 
 | Variable | Défaut | Rôle |
 |---|---|---|
-| `CM_USER_MCP_REDIRECT_HOSTS` | `claude.ai,claude.com` | Hôtes https permis pour les retours OAuth (sous-domaines compris). |
+| `CM_USER_MCP_REDIRECT_HOSTS` | `claude.ai,claude.com,chatgpt.com,www.perplexity.ai,enterprise.perplexity.ai,callback.mistral.ai,vscode.dev,insiders.vscode.dev,www.cursor.com` | Hôtes https permis pour les retours OAuth, hôte exact (sans sous-domaine). |
+| `CM_USER_MCP_REDIRECT_URIS` | `cursor://anysphere.cursor-mcp/oauth/callback` | Retours OAuth en schéma privé, URI exactes (jamais `http`, `javascript`, `data`, `file`…). |
 | `CM_URL` | | Émetteur OAuth ; ressource `{CM_URL}/mcp`. En production, en https pour allumer l'interrupteur global. |
 | `CM_PROXY_KEY` | | Signature de l'IP du visiteur par le nginx de cm. |
 | `REDIS_URL` | | Limites partagées entre workers (sinon un seul worker). |
@@ -380,7 +572,7 @@ réglage global mcp (`default`) ; sinon ouverte comme dans l'app (`app`).
 
 ## Révocation
 
-- La personne : « Connexions IA » (une connexion ou toutes), ou depuis son client (`/oauth/revoke`).
+- La personne : Réglages → IA & MCP, onglet MCP (une connexion ou toutes), ou depuis son client (`/oauth/revoke`).
 - Un admin : éteindre « MCP disponible » (appels et rafraîchissements refusés, connexions gardées), ou fermer une app
   ou une fonctionnalité au canal mcp.
 - Tout couper (urgence) : `PUT /api/cm/admin/mcp {"enabled": false, "note": "<raison>"}` ; effet en 5 s au plus sur

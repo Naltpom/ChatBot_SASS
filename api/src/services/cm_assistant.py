@@ -225,8 +225,8 @@ async def authorize(db: AsyncSession, token: str) -> tuple[User, CmAiConsent, di
         raise AssistantDenied("Compte introuvable.", "no_user")
     c = await db.get(CmAiConsent, user.id)
     if not consent_active(c, await provider(db)):
-        raise AssistantDenied("Accord IA absent ou à revoir : activez l'assistant dans Réglages → Assistant IA.",
-                              "no_consent")
+        raise AssistantDenied("Accord IA absent ou à revoir : activez l'assistant dans Réglages → IA & MCP → "
+                              "Chatbot.", "no_consent")
     if claims.get("crev") != c.rev:
         raise AssistantDenied("Votre accord IA a changé : la page va redemander un jeton.", "stale_token")
     return user, c, claims

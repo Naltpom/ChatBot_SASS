@@ -43,7 +43,8 @@ EDIT_KEY = {"tiktok": "title", "youtube": "title", "instagram": "caption", "thre
             "facebook": "description", "podcast": "title", "linkedin": "text"}
 
 SPREAD = "Une publication ne vise que des comptes d'un même propriétaire : faites une publication par propriétaire."
-VIDEO_NEEDS_ASSET = "Une vidéo se programme depuis la bibliothèque : donnez `asset_id` (content_list_assets)."
+VIDEO_NEEDS_ASSET = ("Une vidéo se programme ici depuis la bibliothèque (`asset_id`, content_list_assets) ; un fichier de "
+                     "l'assistant ou d'une adresse : content_create_media_post.")
 NOT_OPEN = "Ce brouillon a déjà été programmé ou écarté."
 NO_TARGET = "Ce brouillon ne vise aucun compte : ouvrez-le pour choisir."
 
@@ -120,8 +121,9 @@ async def _target_action(method: str, route: tuple[str, str], target_id: int, js
 @tool(app="content", level="write", open_world=True, description=(
     "Crée une publication et la programme sur un ou plusieurs comptes (même propriétaire), comme « Nouvelle "
     "publication » de l'app : texte (Threads, Facebook ; sondage, texte long et fil sur Threads), ou vidéo de la "
-    "bibliothèque (`asset_id`) ; aucun fichier ne part de l'assistant. Sans heure, elle part tout de suite : "
-    "confirmez avec la personne. `draft` : brouillon, rien ne part. Natures et réseaux permis : content_post_kinds."))
+    "bibliothèque (`asset_id`) ; un fichier de l'assistant ou d'une adresse : content_create_media_post. Sans heure, "
+    "elle part tout de suite : confirmez avec la personne. `draft` : brouillon, rien ne part. Natures et réseaux "
+    "permis : content_post_kinds."))
 async def content_create_post(
         title: Annotated[str, Field(min_length=1, max_length=200, description="Titre (repère dans le planning).")],
         targets: Annotated[list[TargetSpec], Field(min_length=1, max_length=MAX_TARGETS,

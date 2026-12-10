@@ -31,7 +31,7 @@
       ]
     },
     "planifier": {
-      "message": "Deux façons de faire :\n\n- **Avec moi** : dites-moi la vidéo, les comptes et le moment (par exemple « ma vidéo Paul's Dream sur TikTok demain soir »). Je prépare le brouillon et vous donne un lien pour lancer la programmation. Il faut avoir activé l'assistant : [Réglages → Assistant IA](https://cm.chapote.fr/reglages/assistant-ia).\n- **Vous-même** : [Nouvelle publication](https://cm.chapote.fr/nouvelle), en deux étapes (la vidéo, puis les comptes et l'heure).",
+      "message": "Deux façons de faire :\n\n- **Avec moi** : dites-moi la vidéo, les comptes et le moment (par exemple « ma vidéo Paul's Dream sur TikTok demain soir »). Je prépare le brouillon et vous donne un lien pour lancer la programmation. Il faut avoir activé l'assistant : [Réglages → IA & MCP → Chatbot](https://cm.chapote.fr/reglages/ia?onglet=chatbot).\n- **Vous-même** : [Nouvelle publication](https://cm.chapote.fr/nouvelle), en deux étapes (la vidéo, puis les comptes et l'heure).",
       "options": [
         {
           "label": "Préparer avec l'assistant",

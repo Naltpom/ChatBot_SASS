@@ -168,7 +168,8 @@ services:
       - CM_URL=${CM_URL:-http://localhost:3003}
       # MCP utilisateur de cm (docs/CM_MCP_UTILISATEUR.md) : hôtes de retour OAuth ; interrupteur global en base,
       # réglé dans l'administration.
-      - CM_USER_MCP_REDIRECT_HOSTS=${CM_USER_MCP_REDIRECT_HOSTS:-claude.ai,claude.com}
+      - CM_USER_MCP_REDIRECT_HOSTS=${CM_USER_MCP_REDIRECT_HOSTS:-claude.ai,claude.com,chatgpt.com,www.perplexity.ai,enterprise.perplexity.ai,callback.mistral.ai,vscode.dev,insiders.vscode.dev,www.cursor.com}
+      - CM_USER_MCP_REDIRECT_URIS=${CM_USER_MCP_REDIRECT_URIS:-cursor://anysphere.cursor-mcp/oauth/callback}
       - CM_SERVICE_TOKEN=${CM_SERVICE_TOKEN:-}
       - CM_SERVICE_USER_EMAIL=${CM_SERVICE_USER_EMAIL:-}
       - CM_MEDIA_DIR=/tmp/cm_media

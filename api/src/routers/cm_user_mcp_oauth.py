@@ -12,7 +12,7 @@ services/cm_user_mcp_consent (pages, demande signée).
 import base64
 import binascii
 from typing import Optional
-from urllib.parse import quote, unquote, urlencode
+from urllib.parse import quote, unquote
 
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
@@ -70,8 +70,7 @@ def _switched_off_page(lang: str) -> HTMLResponse:
 
 
 def _with(uri: str, params: dict) -> str:
-    sep = "&" if "?" in uri else "?"
-    return uri + sep + urlencode({k: v for k, v in params.items() if v is not None})
+    return APP.authorization_response(uri, params)
 
 
 @router.get("/.well-known/oauth-protected-resource", include_in_schema=False)
@@ -104,6 +103,7 @@ async def authorization_server():
         "token_endpoint_auth_methods_supported": ["none", "client_secret_post", "client_secret_basic"],
         "revocation_endpoint_auth_methods_supported": ["none", "client_secret_post", "client_secret_basic"],
         "code_challenge_methods_supported": ["S256"],
+        "authorization_response_iss_parameter_supported": True,
         "service_documentation": f"{base}/",
     }, headers={"Cache-Control": "public, max-age=3600"})
 

@@ -44,7 +44,8 @@ jobs:
   # master). Lancement à la main, hebdomadaire, base inconnue (1er push, historique
   # réécrit) ou modification de ce fichier : tout tourne.
   #
-  #   api      api/**                                   → pytest + e2e (l'API sert chapote.fr)
+  #   api      api/**, shared/cm-core/mcp-tools.ts      → pytest + e2e (l'API sert chapote.fr ; l'instantané des
+  #                                                       outils MCP est comparé au registre par pytest)
   #   chapote  app/**, widget/**, demo/**, e2e/**,
   #            docker-compose.yml                       → e2e-full + e2e-billing
   #   cm       cm/**, shared/**,
@@ -101,7 +102,7 @@ jobs:
             echo "$1=$v" >> "$GITHUB_OUTPUT"
             echo "- $1 : $v" >> "$GITHUB_STEP_SUMMARY"
           }
-          part api     '^api/'
+          part api     '^api/|^shared/cm-core/mcp-tools\.ts$'
           part chapote '^(app|widget|demo|e2e)/|^docker-compose\.yml$'
           part cm      '^(cm|shared)/|^docs/BONNES-PRATIQUES\.md$'
           part mobile  '^(mobile|shared)/'

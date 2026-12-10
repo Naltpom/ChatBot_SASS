@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { MCP_ACCESS_TEXTS, type AiConnections } from '../../core/mcp-access.ts'
+import { AI_SETTINGS_TAB_LABEL } from '../../core/ai-settings.ts'
 import {
   connectorTexts, inSummary, journalError, MCP_STATUS_FAILED, mcpStatusOf, sectionGate, summaryLine, withoutConnection,
 } from './ai-connections-logic.ts'
@@ -61,6 +62,6 @@ const keyRe = /^\s*(['"`])((?:\\.|(?!\1).)*)\1\s*:/gm
 const keys = new Set<string>()
 for (const f of readdirSync(dir)) for (const m of readFileSync(join(dir, f), 'utf8').matchAll(keyRe)) keys.add(m[2].replaceAll(/\\(['"`\\])/g, '$1'))
 
-test('textes communs du MCP et nom de la rubrique traduits', () => {
-  assert.deepEqual([...MCP_ACCESS_TEXTS, 'Connexions IA'].filter(s => !keys.has(s)), [])
+test('textes communs du MCP, nom de la rubrique et de ses onglets traduits', () => {
+  assert.deepEqual([...MCP_ACCESS_TEXTS, 'IA & MCP', ...Object.values(AI_SETTINGS_TAB_LABEL)].filter(s => !keys.has(s)), [])
 })
