@@ -176,9 +176,10 @@ class Adapter(PlatformAdapter):
         """Chaîne « domaine public seulement » visée par une œuvre protégée ou de droits inconnus."""
         return bool(getattr(acc, "public_domain_only", False) and rights != "public_domain")
 
-    async def dispatch(self, db, t, post) -> None:
-        """Ancien cm_jobs._dispatch_youtube : crée la publication du module YouTube et la lance (envoi repris
-        par morceaux par youtube_jobs). Garde `is_enabled` AVANT le compte (ordre historique)."""
+    async def create_upload(self, db, t, post, publish_at=None) -> YouTubePost:
+        """Contrôles de l'envoi, copie de la vidéo et publication du module YouTube rattachée à la cible, sans commit
+        ni lancement. `is_enabled` est contrôlé AVANT le compte. `publish_at` : sortie programmée chez YouTube, la
+        vidéo reste privée jusque-là."""
         from src.routers import youtube as youtube_router
         from src.services import cm_jobs
         if not yt.is_enabled():
@@ -200,7 +201,7 @@ class Adapter(PlatformAdapter):
             youtube_account_id=acc.id, user_id=post.user_id, title=o.get("title") or post.title,
             description=o.get("description") or None, tags=o.get("tags") or None,
             category_id=o.get("category_id") or yt.DEFAULT_CATEGORY, default_language=o.get("default_language"),
-            privacy_status=o.get("privacy_status") or "public", publish_at=None,
+            privacy_status=o.get("privacy_status") or "public", publish_at=publish_at,
             made_for_kids=bool(o.get("made_for_kids")), synthetic_media=bool(o.get("synthetic_media")),
             notify_subscribers=bool(o.get("notify_subscribers", True)),
             file_name=post.file_name, mime_type=post.mime_type, video_size=post.video_size,
@@ -210,17 +211,37 @@ class Adapter(PlatformAdapter):
         db.add(yp)
         await db.flush()
         t.youtube_post_id = yp.id
+        return yp
+
+    async def dispatch(self, db, t, post) -> None:
+        """Crée la publication du module YouTube et la lance (envoi repris par morceaux par youtube_jobs). Vidéo
+        envoyée avant l'heure et pas en échec : rien n'est renvoyé, le suivi attend sa sortie."""
+        from src.services import youtube_ahead
+        sent = await db.get(YouTubePost, t.youtube_post_id) if t.youtube_post_id else None
+        if sent is not None and sent.status != yt_models.POST_FAILED:
+            t.status = T_PUBLISHING
+            await db.commit()
+            return
+        yp = await self.create_upload(db, t, post)
+        youtube_ahead.forget(t)
         t.status = T_PUBLISHING
         await db.commit()
         youtube_jobs.launch(yp.id)
 
+    async def upload_ahead(self, db, now) -> None:
+        from src.services import youtube_ahead
+        await youtube_ahead.upload_ahead(db, now, self)
+
     async def follow(self, db, t, post, now) -> None:
-        """Suivi de la publication du module YouTube (follow_target commite après)."""
-        from src.services import cm_jobs
+        """Suivi de la publication du module YouTube (follow_target commite après). Vidéo envoyée avant l'heure :
+        youtube_ahead.follow_release."""
+        from src.services import cm_jobs, youtube_ahead
         if t.youtube_post_id:
             yp = await db.get(YouTubePost, t.youtube_post_id)
             if yp is None:
                 cm_jobs.fail_target(t, "lost", "Publication YouTube introuvable.")
+            elif yp.publish_at is not None:
+                await youtube_ahead.follow_release(db, t, post, yp, now)
             elif yp.status == yt_models.POST_PUBLISHED:
                 t.external_id = yp.video_id
                 t.url = yt.video_url(yp.video_id, yp.duration_sec) if yp.video_id else None

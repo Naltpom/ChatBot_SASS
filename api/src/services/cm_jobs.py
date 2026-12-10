@@ -13,7 +13,8 @@
     (/videos, file_url) ; le suivi attend la fin du traitement.
   Prise en charge atomique (UPDATE … WHERE status = SCHEDULED) : jamais deux envois.
 - `scheduler_loop()` : 1 tick / min, un seul worker par tick (jeton Redis) :
-  cibles arrivées à leur heure, suivi des envois, jetons Instagram, relevés des
+  cibles arrivées à leur heure, suivi des envois, envois avant l'heure de sortie (adaptateur `upload_ahead` :
+  vidéo longue YouTube publique), jetons Instagram, relevés des
   statistiques (toutes les CM_STATS_EVERY_HOURS), nettoyage des vidéos terminées (tiroir sans Drive : fichiers
   du magasin des médias gardés jusqu'à leur rotation, services/cm_media_quota.py),
   e-mails des nouvelles versions des textes légaux (services/cm_legal.py, par lots), comptes provisoires des
@@ -532,9 +533,21 @@ async def waitlist_reminders(db: AsyncSession) -> None:
             await db.rollback()
 
 
+async def upload_ahead(db: AsyncSession) -> None:
+    """Envois avant l'heure de sortie, plateforme par plateforme : l'échec de l'une n'arrête pas les autres."""
+    now = utcnow()
+    for a in platforms.ALL:
+        try:
+            await a.upload_ahead(db, now)
+        except Exception:
+            logger.exception("cm : envoi anticipé %s en échec", a.name)
+            await db.rollback()
+
+
 async def tick(db: AsyncSession) -> None:
-    for step in (dispatch_due, follow_pending, refresh_instagram_tokens, sync_due, cleanup, direct_downloads,
-                 cm_library.detect_shared, cm_library.scan_due, cm_library.organize_published, cm_inbox.sync_due, cm_keywords.auto_due,
+    for step in (dispatch_due, follow_pending, upload_ahead, refresh_instagram_tokens, sync_due, cleanup,
+                 direct_downloads, cm_library.detect_shared, cm_library.scan_due, cm_library.organize_published,
+                 cm_inbox.sync_due, cm_keywords.auto_due,
                  cm_archive.launch_due, cm_legal.send_due, cm_provisional.purge_expired, waitlist_reminders,
                  cm_chain_engine.tick, twitch_service.validate_due, housekeeping):
         try:

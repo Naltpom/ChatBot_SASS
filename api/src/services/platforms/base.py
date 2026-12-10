@@ -393,6 +393,11 @@ class PlatformAdapter(ABC):
         """Suivi d'une cible en cours de publication. Peut commiter quand un effet chez la plateforme doit être gardé
         avant l'appel suivant ; follow_target commite après."""
 
+    async def upload_ahead(self, db, now: datetime) -> None:
+        """Envois faits avant l'heure de sortie, à chaque passage du planificateur (cm_jobs.upload_ahead). La cible
+        reste programmée ; `dispatch` la reprend à son heure. Commite lui-même. Défaut : rien."""
+        return None
+
     # ---- Statistiques ------------------------------------------------------------------------------------
     @abstractmethod
     async def sync_stats(self, db, acc, full: bool = False):

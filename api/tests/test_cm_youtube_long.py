@@ -1,8 +1,10 @@
 """Vidéos longues YouTube dans cm : contrôle de la durée selon `long_uploads` de la chaîne, lien public (Short ou page
 de lecture), relevé de `status.longUploadsStatus` ; puis, sur une vraie base jetable (`real_db`) : vidéo de plus de
 3 min acceptée au submit, refus au-delà de 15 min sur une chaîne non vérifiée, Short et vidéo longue envoyés puis
-suivis jusqu'à leur lien, GET /config et GET /accounts. Google simulé par un httpx.MockTransport (aucun appel
-réseau)."""
+suivis jusqu'à leur lien, GET /config et GET /accounts, envoi anticipé d'une vidéo longue publique (privée avec
+publishAt, cible programmée, sortie à l'heure sans second envoi, refus de YouTube puis nouvel essai) et cas envoyés à
+l'heure. Google simulé par un httpx.MockTransport (aucun appel réseau)."""
+import json
 import struct
 from datetime import timedelta
 from types import SimpleNamespace
@@ -19,11 +21,11 @@ from src.core.time import utcnow
 from src.i18n import tr
 from src.main import app
 from src.models import youtube as yt_models
-from src.models.cm import CmTarget
+from src.models.cm import CmTarget, T_PUBLISHING
 from src.models.user import User
 from src.models.youtube import YouTubeAccount, YouTubePost
 from src.routers import youtube as youtube_router
-from src.services import cm_jobs, cm_service, platforms, youtube_jobs
+from src.services import cm_jobs, cm_service, platforms, youtube_ahead, youtube_jobs
 from src.services import youtube_service as yt
 from src.services.crypto import encrypt_secret
 from src.services.rate_limit import RateLimiter
@@ -167,7 +169,8 @@ async def test_follow_sets_url_by_duration(monkeypatch, duration, url):
     async def record(db, t, post):
         t.recorded = True
     monkeypatch.setattr(cm_jobs, "_record_published", record)
-    yp = SimpleNamespace(status=yt_models.POST_PUBLISHED, video_id="vid42", duration_sec=duration, fail_reason=None)
+    yp = SimpleNamespace(status=yt_models.POST_PUBLISHED, video_id="vid42", duration_sec=duration, fail_reason=None,
+                         publish_at=None)
     t = SimpleNamespace(youtube_post_id=3, external_id=None, url=None, notice=None)
     await ADAPTER.follow(_GetOnly(yp), t, None, utcnow())
     assert t.external_id == "vid42" and t.url == url and t.recorded
@@ -219,12 +222,13 @@ def cmyt(monkeypatch, tmp_path):
     return launched
 
 
-async def _owner_with_channel(db, long_uploads: Optional[str] = None) -> tuple[User, YouTubeAccount]:
+async def _owner_with_channel(db, long_uploads: Optional[str] = None,
+                              scopes: str = yt.SCOPES) -> tuple[User, YouTubeAccount]:
     u = User(email="ada@t.dev", hashed_password="x", is_active=True, email_verified=True, name="ada")
     db.add(u)
     await db.flush()
     acc = YouTubeAccount(owner_user_id=u.id, connected_by_user_id=u.id, channel_id="UC123", title="Ghost Hands",
-                         scopes=yt.SCOPES, access_token_enc=encrypt_secret("ya29.1"),
+                         scopes=scopes, access_token_enc=encrypt_secret("ya29.1"),
                          refresh_token_enc=encrypt_secret("1//rt"),
                          access_token_expires_at=utcnow() + timedelta(minutes=50), long_uploads=long_uploads)
     db.add(acc)
@@ -232,12 +236,13 @@ async def _owner_with_channel(db, long_uploads: Optional[str] = None) -> tuple[U
     return u, acc
 
 
-async def _submit(h, acc_id: int, data: bytes) -> tuple[int, httpx.Response]:
-    when = (utcnow() + timedelta(hours=1)).isoformat() + "Z"
+async def _submit(h, acc_id: int, data: bytes, ahead: timedelta = timedelta(hours=1),
+                  privacy: str = "public") -> tuple[int, httpx.Response]:
+    when = (utcnow() + ahead).isoformat() + "Z"
     r = await h.post("/api/cm/posts", json={
         "title": "Clair de lune", "caption": "Debussy au piano", "file_name": "clip.mp4", "video_size": len(data),
         "targets": [{"platform": "youtube", "account_id": acc_id, "scheduled_at": when,
-                     "options": {"privacy_status": "public", "made_for_kids": False}}]})
+                     "options": {"privacy_status": privacy, "made_for_kids": False}}]})
     assert r.status_code == 200, r.text
     post_id = r.json()["post_id"]
     for i in range(0, len(data), 1024):
@@ -322,3 +327,167 @@ async def test_accounts_show_long_uploads(pg_session, cmyt):
     assert r.status_code == 200, r.text
     channel, = [a for a in r.json() if a["platform"] == "youtube" and a["id"] == acc.id]
     assert channel["long_uploads"] == "eligible"
+
+
+# --------------------------------------------------------------------------- envoi anticipé (vraie base)
+
+@pytest.fixture
+def google(monkeypatch):
+    """YouTube simulé : session d'envoi « resumable » (POST puis PUT) et videos.list."""
+    g = SimpleNamespace(privacy="private", insert_error=None, inserts=[])
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        if req.method == "POST":
+            g.inserts.append(json.loads(req.content))
+            if g.insert_error:
+                return httpx.Response(400, json={"error": {"errors": [{"reason": g.insert_error}]}})
+            return httpx.Response(200, headers={"location": "https://upload.test/session/1"})
+        if req.method == "PUT":
+            return httpx.Response(200, json={"id": "vid42", "status": {"privacyStatus": "private"}})
+        return httpx.Response(200, json={"items": [{"id": "vid42", "status": {
+            "uploadStatus": "processed", "privacyStatus": g.privacy}}]})
+    monkeypatch.setattr(yt, "_transport", httpx.MockTransport(handler))
+    return g
+
+
+FORCE_SSL = yt.SCOPE_FORCE_SSL
+
+
+async def _target(db) -> CmTarget:
+    t = (await db.execute(select(CmTarget))).scalars().one()
+    await db.refresh(t)
+    return t
+
+
+async def _uploads(db) -> list[YouTubePost]:
+    rows = (await db.execute(select(YouTubePost).order_by(YouTubePost.id))).scalars().all()
+    for yp in rows:
+        await db.refresh(yp)
+    return list(rows)
+
+
+async def _sent_ahead(db) -> tuple[User, CmTarget, YouTubePost]:
+    u, acc = await _owner_with_channel(db, scopes=FORCE_SSL)
+    async with _Client(db, u) as h:
+        _, r = await _submit(h, acc.id, _mp4(600), ahead=timedelta(hours=3))
+    assert r.status_code == 200, r.text
+    await cm_jobs.upload_ahead(db)
+    yp, = await _uploads(db)
+    return u, await _target(db), yp
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_public_long_video_sent_ahead_privately(pg_session, cmyt, google):
+    _, t, yp = await _sent_ahead(pg_session)
+    assert cmyt == [yp.id] and yp.publish_at == t.scheduled_at and t.status == "SCHEDULED"
+    publish_at = t.scheduled_at.isoformat() + "Z"
+    assert t.options["youtube_upload"] == {"state": "uploading", "video_id": None, "publish_at": publish_at,
+                                           "studio_url": None}
+    await youtube_jobs.process_post(pg_session, yp)
+    insert, = google.inserts
+    assert insert["status"]["privacyStatus"] == "private"
+    assert insert["status"]["publishAt"] == t.scheduled_at.strftime("%Y-%m-%dT%H:%M:%S.000Z")
+    await cm_jobs.upload_ahead(pg_session)
+    t = await _target(pg_session)
+    assert t.status == "SCHEDULED" and t.options["youtube_upload"] == {
+        "state": "sent", "video_id": "vid42", "publish_at": publish_at,
+        "studio_url": "https://studio.youtube.com/video/vid42/edit"}
+    await youtube_jobs.poll_post(pg_session, yp)
+    await cm_jobs.upload_ahead(pg_session)
+    t = await _target(pg_session)
+    assert t.status == "SCHEDULED" and t.options["youtube_upload"]["state"] == "processed"
+    assert cmyt == [yp.id] and len(await _uploads(pg_session)) == 1
+
+
+@pytest.mark.real_db
+@pytest.mark.parametrize("kept_private", [False, True])
+@pytest.mark.asyncio
+async def test_sent_ahead_video_released_at_its_time_without_second_upload(pg_session, cmyt, google, kept_private):
+    _, t, yp = await _sent_ahead(pg_session)
+    await youtube_jobs.process_post(pg_session, yp)
+    await youtube_jobs.poll_post(pg_session, yp)
+    due = utcnow() - (youtube_ahead.RELEASE_GRACE if kept_private else timedelta(0)) - timedelta(minutes=2)
+    await pg_session.execute(update(CmTarget).where(CmTarget.id == t.id).values(scheduled_at=due))
+    await pg_session.execute(update(YouTubePost).where(YouTubePost.id == yp.id).values(publish_at=due))
+    await pg_session.commit()
+    await cm_jobs.dispatch_due(pg_session)
+    assert (await _target(pg_session)).status == T_PUBLISHING
+    if not kept_private:
+        await cm_jobs.follow_pending(pg_session)
+        assert (await _target(pg_session)).status == T_PUBLISHING      # YouTube ne l'a pas encore rendue publique
+        google.privacy = "public"
+    await cm_jobs.follow_pending(pg_session)
+    t = await _target(pg_session)
+    assert t.status == "PUBLISHED" and t.external_id == "vid42" and t.url == "https://www.youtube.com/watch?v=vid42"
+    assert t.published_at == due and t.notice == (yt.ERROR_MESSAGES["locked_private"] if kept_private else None)
+    assert len(google.inserts) == 1 and len(await _uploads(pg_session)) == 1 and cmyt == [yp.id]
+
+
+@pytest.mark.real_db
+@pytest.mark.parametrize("privacy, ahead, scopes, duration, url", [
+    ("unlisted", timedelta(hours=3), FORCE_SSL, 600, "https://www.youtube.com/watch?v=vid42"),
+    ("private", timedelta(hours=3), FORCE_SSL, 600, "https://www.youtube.com/watch?v=vid42"),
+    ("public", timedelta(minutes=30), FORCE_SSL, 600, "https://www.youtube.com/watch?v=vid42"),
+    ("public", timedelta(hours=3), yt.SCOPES, 600, "https://www.youtube.com/watch?v=vid42"),
+    ("public", timedelta(hours=3), FORCE_SSL, 120, "https://youtube.com/shorts/vid42"),
+])
+@pytest.mark.asyncio
+async def test_sent_on_time_otherwise(pg_session, cmyt, google, privacy, ahead, scopes, duration, url):
+    u, acc = await _owner_with_channel(pg_session, scopes=scopes)
+    async with _Client(pg_session, u) as h:
+        _, r = await _submit(h, acc.id, _mp4(duration), ahead=ahead, privacy=privacy)
+    assert r.status_code == 200, r.text
+    await cm_jobs.upload_ahead(pg_session)
+    t = await _target(pg_session)
+    assert await _uploads(pg_session) == [] and cmyt == [] and "youtube_upload" not in t.options
+    await pg_session.execute(update(CmTarget).where(CmTarget.id == t.id)
+                             .values(scheduled_at=utcnow() - timedelta(minutes=1)))
+    await pg_session.commit()
+    await cm_jobs.dispatch_due(pg_session)
+    yp, = await _uploads(pg_session)
+    assert cmyt == [yp.id] and yp.publish_at is None
+    await youtube_jobs.process_post(pg_session, yp)
+    assert "publishAt" not in google.inserts[0]["status"]
+    yp.status = yt_models.POST_PUBLISHED
+    await pg_session.commit()
+    await cm_jobs.follow_pending(pg_session)
+    t = await _target(pg_session)
+    assert t.status == "PUBLISHED" and t.url == url
+
+
+@pytest.mark.real_db
+@pytest.mark.parametrize("seen", ["at_its_time", "retry_now", "retry_later"])
+@pytest.mark.asyncio
+async def test_refused_ahead_upload_is_sent_again(pg_session, cmyt, google, seen):
+    google.insert_error = "invalidPublishAt"
+    u, t, yp = await _sent_ahead(pg_session)
+    await youtube_jobs.process_post(pg_session, yp)
+    google.insert_error = None
+    if seen == "at_its_time":                     # refus pas encore relevé quand l'heure arrive : envoi à l'heure
+        await pg_session.execute(update(CmTarget).where(CmTarget.id == t.id)
+                                 .values(scheduled_at=utcnow() - timedelta(minutes=1)))
+        await pg_session.commit()
+        await cm_jobs.dispatch_due(pg_session)
+    else:
+        await cm_jobs.upload_ahead(pg_session)
+        t = await _target(pg_session)
+        assert t.status == "FAILED" and t.scheduled_at > utcnow() and "youtube_upload" not in t.options
+        assert t.error_message == yt.ERROR_MESSAGES["invalidPublishAt"]
+        body = {} if seen == "retry_now" else {"scheduled_at": (utcnow() + timedelta(hours=3)).isoformat() + "Z"}
+        async with _Client(pg_session, u) as h:
+            r = await h.post(f"/api/cm/targets/{t.id}/retry", json=body)
+        assert r.status_code == 200, r.text
+        await (cm_jobs.upload_ahead if seen == "retry_later" else cm_jobs.dispatch_due)(pg_session)
+    first, second = await _uploads(pg_session)
+    t = await _target(pg_session)
+    assert cmyt == [first.id, second.id] and t.youtube_post_id == second.id
+    assert (second.publish_at is not None) == ("youtube_upload" in t.options) == (seen == "retry_later")
+    await youtube_jobs.process_post(pg_session, second)
+    assert len(google.inserts) == 2 and second.video_id == "vid42"
+
+
+def test_only_youtube_uploads_ahead():
+    base = platforms.base.PlatformAdapter.upload_ahead
+    assert [a.name for a in platforms.ALL if type(a).upload_ahead is not base] == ["youtube"]
+    assert youtube_ahead.AHEAD_MIN_LEAD == timedelta(hours=1)
