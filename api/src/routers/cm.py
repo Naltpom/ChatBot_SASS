@@ -133,6 +133,7 @@ from src.services import platforms
 from src.services.platforms import PlatformName
 from src.services import facebook_service as fb
 from src.services import instagram_service as ig
+from src.services import linkedin_service as li
 from src.services import threads_service as th
 from src.services import tiktok_service as tt
 from src.services import youtube_service as yt
@@ -359,6 +360,10 @@ async def config(db: AsyncSession = Depends(get_db), user: User = Depends(get_cm
         "facebook_image_max_bytes": fb.MAX_IMAGE_SIZE,
         # Émissions de podcast (plateforme « podcast » : cm sert lui-même les flux, docs/CM_ROUTINES.md §13).
         **({"podcast": pod.is_enabled()} if cm_clients.shows("podcast") else {}),
+        # Profil LinkedIn : seulement pour un client qui sait l'afficher (cm_clients).
+        **({"linkedin": li.is_enabled(), "linkedin_text_max": li.TEXT_MAX,
+            "linkedin_max_duration_sec": li.MAX_VIDEO_SEC, "linkedin_image_max_bytes": li.MAX_IMAGE_SIZE,
+            "linkedin_carousel_max": li.CAROUSEL_MAX} if cm_clients.shows("linkedin") else {}),
         # Nature de publication -> plateformes qui l'acceptent, parmi les natures que POST /posts accepte : une
         # nature annoncée doit pouvoir être créée. Une app qui ne connaît pas une nature l'ignore : elle ne la propose
         # pas. Une nature fermée pour cette personne vaut [].
@@ -1664,8 +1669,9 @@ async def delete_group(group_id: int, org_id: Optional[int] = Query(None), db: A
 CALENDAR_MAX_DAYS = 120
 CALENDAR_SEARCH_DAYS = 550             # recherche : environ un an en arrière et quelques mois devant
 # Chiffres que chaque plateforme fournit réellement par vidéo (API officielles) : {"tiktok": [...], ...}, ordre du
-# registre. Les 5 plateformes déclarent stats_metrics : GET /stats lit METRICS[p] pour chaque compte du périmètre.
-METRICS = {a.name: list(a.stats_metrics) for a in platforms.ALL if a.stats_metrics}
+# registre. Chaque plateforme déclare stats_metrics (vide : aucun chiffre lisible) : GET /stats lit METRICS[p] pour
+# chaque compte du périmètre.
+METRICS = {a.name: list(a.stats_metrics) for a in platforms.ALL if a.stats_metrics is not None}
 
 
 @router.get("/calendar")

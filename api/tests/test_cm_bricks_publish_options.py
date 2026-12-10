@@ -15,7 +15,7 @@ from src.services.platforms import base
 
 ACC = SimpleNamespace(scopes="video.publish,video.upload", mode=IG_MODE_API, public_domain_only=False)
 POST_TITLE, POST_CAPTION = "Titre de la publication", "Légende de la publication"
-NAMES = ("tiktok", "youtube", "instagram", "threads", "facebook")
+NAMES = ("tiktok", "youtube", "instagram", "threads", "facebook", "linkedin")
 CASES = [(name, kind) for name in NAMES for kind in publish_kinds(platforms.get(name))]
 IDS = [f"{name}-{kind}" for name, kind in CASES]
 PATH = "steps.0.params"

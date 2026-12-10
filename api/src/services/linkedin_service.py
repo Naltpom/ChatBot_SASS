@@ -19,19 +19,25 @@ Contrats LinkedIn (learn.microsoft.com/linkedin) :
 
 Erreurs : `LinkedInError.code` = `invalid_token` (401), `scope_missing` (403), `rate_limited` (429), `network`
 (réseau, 5xx, réponse illisible), `refused` (code OAuth ou refresh token refusé), `media_processing` (média encore
-en traitement chez LinkedIn), `bad_request` (autre 4xx). Aucun jeton, code ni secret n'est journalisé ni renvoyé ;
+en traitement chez LinkedIn), `bad_request` (autre 4xx) ; `ReconnectRequired` quand le profil doit être reconnecté
+(`valid_token`). Jetons stockés chiffrés (services/crypto). Aucun jeton, code ni secret n'est journalisé ni renvoyé ;
 dans les appels à LinkedIn, ils passent dans le corps ou les en-têtes, jamais dans l'URL.
 """
 from __future__ import annotations
 
 import logging
 import os
+from datetime import datetime, timedelta
 from typing import Any, AsyncIterator, Optional
 from urllib.parse import quote, urlencode, urlsplit
 
 import httpx
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.config import settings
+from src.core.time import utcnow
+from src.models.cm import LinkedInAccount
+from src.services.crypto import decrypt_secret, encrypt_secret
 
 logger = logging.getLogger(__name__)
 
@@ -63,6 +69,10 @@ DOCUMENT_MIME = {"application/pdf"}
 MAX_DOCUMENT_SIZE = 100 * 1024 * 1024
 MAX_DOCUMENT_PAGES = 300
 POST_URL = "https://www.linkedin.com/feed/update/{urn}"
+ACCESS_TOKEN_TTL = timedelta(days=60)
+# Marge avant l'expiration du jeton d'accès : il est rafraîchi à l'usage s'il existe un refresh token.
+REFRESH_MARGIN = timedelta(days=1)
+TRANSIENT_CODES = frozenset({"network", "rate_limited", "media_processing"})
 
 ERROR_MESSAGES = {
     "invalid_token": "L'autorisation LinkedIn a expiré ou a été retirée : reconnectez le profil.",
@@ -86,6 +96,11 @@ class LinkedInError(Exception):
         self.status = status
         self.message = message
 
+    @property
+    def transient(self) -> bool:
+        """Erreur passagère : un nouvel essai plus tard peut réussir."""
+        return self.code in TRANSIENT_CODES
+
     def describe(self) -> str:
         txt = ERROR_MESSAGES.get(self.code)
         if txt is None:
@@ -93,6 +108,10 @@ class LinkedInError(Exception):
             if self.message:
                 txt += f" : {self.message}"
         return txt
+
+
+class ReconnectRequired(Exception):
+    """Le profil doit être reconnecté : jeton expiré, refusé par LinkedIn ou illisible."""
 
 
 def is_enabled() -> bool:
@@ -368,3 +387,79 @@ def multi_image_content(urns: list[str], alt_texts: Optional[list[Optional[str]]
             image["altText"] = alts[i]
         images.append(image)
     return {"multiImage": {"images": images}}
+
+
+# --------------------------------------------------------------------------- Jetons stockés
+
+def has_scope(acc: LinkedInAccount, scope: str) -> bool:
+    return scope in (acc.scopes or "").replace(" ", ",").split(",")
+
+
+def missing_scopes(acc: LinkedInAccount) -> list[str]:
+    """Scopes demandés que ce profil n'a pas accordés : une reconnexion les ajoute."""
+    return [s for s in SCOPES if not has_scope(acc, s)]
+
+
+def can_publish(acc: LinkedInAccount) -> bool:
+    return has_scope(acc, SCOPE_SHARE)
+
+
+def apply_tokens(acc: LinkedInAccount, tok: dict, now: Optional[datetime] = None) -> None:
+    """Jetons d'une réponse de /oauth/v2/accessToken, chiffrés. Un refresh token absent de la réponse garde
+    l'ancien : LinkedIn ne le renvoie pas toujours au rafraîchissement."""
+    now = now or utcnow()
+    acc.access_token_enc = encrypt_secret(tok["access_token"])
+    ttl = int(tok.get("expires_in") or ACCESS_TOKEN_TTL.total_seconds())
+    acc.access_token_expires_at = now + timedelta(seconds=ttl)
+    if tok.get("refresh_token"):
+        acc.refresh_token_enc = encrypt_secret(tok["refresh_token"])
+        refresh_ttl = tok.get("refresh_token_expires_in")
+        acc.refresh_token_expires_at = now + timedelta(seconds=int(refresh_ttl)) if refresh_ttl else None
+    acc.needs_reconnect = False
+
+
+def clear_tokens(acc: LinkedInAccount) -> None:
+    acc.access_token_enc = None
+    acc.access_token_expires_at = None
+    acc.refresh_token_enc = None
+    acc.refresh_token_expires_at = None
+
+
+async def _reconnect(db: AsyncSession, acc: LinkedInAccount, reason: str) -> ReconnectRequired:
+    acc.needs_reconnect = True
+    await db.commit()
+    return ReconnectRequired(reason)
+
+
+async def valid_token(db: AsyncSession, acc: LinkedInAccount) -> str:
+    """Jeton d'accès valable. Proche de l'expiration : rafraîchi si le profil a un refresh token encore valable (une
+    panne passagère garde le jeton tant qu'il n'a pas expiré). Expiré sans refresh token, refresh refusé ou jeton
+    illisible : « à reconnecter » (ReconnectRequired)."""
+    if acc.revoked_at is not None:
+        raise ReconnectRequired("profil déconnecté")
+    token = decrypt_secret(acc.access_token_enc) if acc.access_token_enc else None
+    if not token:
+        raise await _reconnect(db, acc, "jeton illisible")
+    now = utcnow()
+    expires = acc.access_token_expires_at
+    if expires is None or expires - REFRESH_MARGIN > now:
+        return token
+    refresh_token = decrypt_secret(acc.refresh_token_enc) if acc.refresh_token_enc else None
+    refresh_alive = refresh_token and (acc.refresh_token_expires_at is None or acc.refresh_token_expires_at > now)
+    if not refresh_alive:
+        if expires <= now:
+            raise await _reconnect(db, acc, "jeton expiré")
+        return token
+    try:
+        tok = await refresh(refresh_token)
+    except LinkedInError as e:
+        if e.code == "refused":
+            logger.warning("linkedin : rafraîchissement refusé pour le profil %s", acc.id)
+            raise await _reconnect(db, acc, "refresh token refusé")
+        if expires <= now:
+            raise
+        logger.info("linkedin : rafraîchissement du profil %s reporté (%s)", acc.id, e.code)
+        return token
+    apply_tokens(acc, tok, now)
+    await db.commit()
+    return tok["access_token"]

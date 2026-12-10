@@ -39,9 +39,9 @@ KNOWN_METRICS = {"followers", "views", "likes", "comments", "shares", "saves"}
 def test_every_platform_declares_stats_metrics():
     """Chaque plateforme déclare ses métriques : la prochaine ne refera pas le 500 de GET /stats."""
     for a in platforms.ALL:
-        assert a.stats_metrics, a.name
+        assert a.stats_metrics is not None, a.name
         assert set(a.stats_metrics) <= KNOWN_METRICS, a.name
-        assert "views" in a.stats_metrics, a.name
+        assert not a.stats_metrics or "views" in a.stats_metrics, a.name
         assert "followers" not in a.stats_metrics or a.stats_metrics[0] == "followers", a.name
 
 

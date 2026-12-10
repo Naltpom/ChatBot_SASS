@@ -49,7 +49,7 @@ from src.core.time import utcnow
 
 # Littéral gardé (contrat du registre, models/cm.py:45) : ce module n'importe jamais src.services.platforms
 # (cycle instagram_service -> models.cm). Égalité avec platforms.NAMES vérifiée par tests/test_platforms_registry.py.
-PLATFORMS = ("tiktok", "youtube", "instagram", "threads", "facebook", "podcast")
+PLATFORMS = ("tiktok", "youtube", "instagram", "threads", "facebook", "podcast", "linkedin")
 
 IG_MODE_API = "api"
 IG_MODE_ROUTINE = "routine"
@@ -82,10 +82,10 @@ TEXT_POST_KINDS = (POST_KIND_TEXT, POST_KIND_POLL, POST_KIND_LONG_TEXT, POST_KIN
 # Plateformes qui acceptent chaque nature de publication (les autres : vidéo seulement).
 # Littéral gardé (même raison que PLATFORMS) ; égalité avec platforms.kind_platforms() vérifiée par les tests.
 KIND_PLATFORMS = {
-    POST_KIND_VIDEO: ("tiktok", "youtube", "instagram", "threads", "facebook", "podcast"),
-    POST_KIND_IMAGE: ("instagram", "threads", "facebook"),
-    POST_KIND_TEXT: ("threads", "facebook"),
-    POST_KIND_CAROUSEL: ("instagram", "threads", "facebook"),
+    POST_KIND_VIDEO: ("tiktok", "youtube", "instagram", "threads", "facebook", "podcast", "linkedin"),
+    POST_KIND_IMAGE: ("instagram", "threads", "facebook", "linkedin"),
+    POST_KIND_TEXT: ("threads", "facebook", "linkedin"),
+    POST_KIND_CAROUSEL: ("instagram", "threads", "facebook", "linkedin"),
     POST_KIND_STORY: ("instagram", "facebook"),
     POST_KIND_AUDIO: ("podcast",),
     POST_KIND_POLL: ("threads",),

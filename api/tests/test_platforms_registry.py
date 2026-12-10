@@ -22,7 +22,7 @@ from src.models.cm import KIND_PLATFORMS, PLATFORMS, POST_KINDS
 from src.services import platforms
 from src.services.platforms import base
 
-OLD_LITERAL = Literal["tiktok", "youtube", "instagram", "threads", "facebook", "podcast"]
+OLD_LITERAL = Literal["tiktok", "youtube", "instagram", "threads", "facebook", "podcast", "linkedin"]
 
 ADAPTERS = list(platforms.ALL)
 IDS = [a.name for a in ADAPTERS]
@@ -33,7 +33,7 @@ IDS = [a.name for a in ADAPTERS]
 # --------------------------------------------------------------------------
 
 def test_order_is_historic():
-    assert platforms.NAMES == ("tiktok", "youtube", "instagram", "threads", "facebook", "podcast")
+    assert platforms.NAMES == ("tiktok", "youtube", "instagram", "threads", "facebook", "podcast", "linkedin")
     assert platforms.NAMES == PLATFORMS
     assert tuple(a.name for a in platforms.ALL) == platforms.NAMES
 
@@ -50,49 +50,58 @@ def test_kind_platforms_match_models():
 
 
 def test_compat_mappings():
-    from src.models.cm import FacebookPage, InstagramAccount, ThreadsAccount
+    from src.models.cm import FacebookPage, InstagramAccount, LinkedInAccount, ThreadsAccount
     from src.models.cm_podcast import CmPodcastShow
     from src.models.tiktok import TikTokAccount
     from src.models.youtube import YouTubeAccount
-    from src.services import (cm_podcast, facebook_service, instagram_service, threads_service, tiktok_service,
-                              youtube_service)
+    from src.services import (cm_podcast, facebook_service, instagram_service, linkedin_service, threads_service,
+                              tiktok_service, youtube_service)
 
     assert platforms.mapping("model") == {"tiktok": TikTokAccount, "youtube": YouTubeAccount,
                                           "instagram": InstagramAccount, "threads": ThreadsAccount,
-                                          "facebook": FacebookPage, "podcast": CmPodcastShow}
+                                          "facebook": FacebookPage, "podcast": CmPodcastShow,
+                                          "linkedin": LinkedInAccount}
     assert platforms.mapping("service") == {"tiktok": tiktok_service, "youtube": youtube_service,
                                             "instagram": instagram_service, "threads": threads_service,
-                                            "facebook": facebook_service, "podcast": cm_podcast}
+                                            "facebook": facebook_service, "podcast": cm_podcast,
+                                            "linkedin": linkedin_service}
     assert platforms.labels() == {"tiktok": "TikTok", "youtube": "YouTube", "instagram": "Instagram",
-                                  "threads": "Threads", "facebook": "Facebook", "podcast": "Podcast"}
+                                  "threads": "Threads", "facebook": "Facebook", "podcast": "Podcast",
+                                  "linkedin": "LinkedIn"}
     assert platforms.mapping("account_label") == {"tiktok": "Compte TikTok", "youtube": "Chaîne YouTube",
                                                   "instagram": "Compte Instagram", "threads": "Profil Threads",
-                                                  "facebook": "Page Facebook", "podcast": "Émission"}
+                                                  "facebook": "Page Facebook", "podcast": "Émission",
+                                                  "linkedin": "Profil LinkedIn"}
     assert platforms.mapping("access_label") == {"tiktok": "Ce compte TikTok", "youtube": "Cette chaîne YouTube",
                                                  "instagram": "Ce compte Instagram", "threads": "Ce profil Threads",
-                                                 "facebook": "Cette Page Facebook", "podcast": "Cette émission"}
+                                                 "facebook": "Cette Page Facebook", "podcast": "Cette émission",
+                                                 "linkedin": "Ce profil LinkedIn"}
     assert platforms.mapping("ext_key") == {"tiktok": "open_id", "youtube": "channel_id", "instagram": "ig_user_id",
-                                            "threads": "threads_user_id", "facebook": "page_id", "podcast": "slug"}
+                                            "threads": "threads_user_id", "facebook": "page_id", "podcast": "slug",
+                                            "linkedin": "author_urn"}
     assert platforms.mapping("name_cols") == {
         "tiktok": ("display_name", "username", "open_id"), "youtube": ("title", "handle", "channel_id"),
         "instagram": ("username", "name", "ig_user_id"), "threads": ("username", "name", "threads_user_id"),
-        "facebook": ("name", "username", "page_id"), "podcast": ("title", "slug")}
+        "facebook": ("name", "username", "page_id"), "podcast": ("title", "slug"),
+        "linkedin": ("name", "author_urn", "member_sub")}
     assert {a.name: a.inbox_sync_every for a in platforms.INBOX} == {
         "instagram": timedelta(minutes=15), "youtube": timedelta(minutes=5), "threads": timedelta(minutes=10),
         "facebook": timedelta(minutes=15)}
     assert {a.name: (a.health_key or a.name) for a in platforms.ALL} == {
         "tiktok": "tiktok", "youtube": "youtube", "instagram": "instagram_api", "threads": "threads",
-        "facebook": "facebook", "podcast": "podcast"}
+        "facebook": "facebook", "podcast": "podcast", "linkedin": "linkedin"}
     assert [a.name for a in platforms.ALL if a.pulls_media] == ["instagram", "threads", "facebook"]
     assert [a.name for a in platforms.ALL if a.connect_explicit_only] == ["tiktok", "youtube"]
-    assert [a.name for a in platforms.ALL if a.clears_token_on_invalid] == ["instagram", "threads", "facebook"]
+    assert [a.name for a in platforms.ALL if a.clears_token_on_invalid] == ["instagram", "threads", "facebook",
+                                                                           "linkedin"]
     assert {a.name: a.stats_metrics for a in platforms.ALL if a.stats_metrics is not None} == {
         "tiktok": ("followers", "views", "likes", "comments", "shares"),
         "youtube": ("followers", "views", "likes", "comments"),
         "instagram": ("followers", "views", "likes", "comments", "shares", "saves"),
         "threads": ("followers", "views", "likes", "comments", "shares"),
         "facebook": ("followers", "views", "likes", "comments"),
-        "podcast": ("views",)}
+        "podcast": ("views",),
+        "linkedin": ()}
     assert [a.name for a in platforms.ALL if not a.oauth_state_scope] == ["podcast"]
     assert [a.name for a in platforms.ALL if not a.manual_switch] == ["podcast"]
 

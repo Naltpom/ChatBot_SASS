@@ -40,7 +40,7 @@ UPDATE_ASSET = ("PATCH", "/api/cm/assets/{asset_id}")
 MAX_TARGETS = 20
 # Texte modifiable d'une cible déjà planifiée, par réseau : la même clé que le site (`editKey` du registre commun).
 EDIT_KEY = {"tiktok": "title", "youtube": "title", "instagram": "caption", "threads": "text",
-            "facebook": "description", "podcast": "title"}
+            "facebook": "description", "podcast": "title", "linkedin": "text"}
 
 SPREAD = "Une publication ne vise que des comptes d'un même propriétaire : faites une publication par propriétaire."
 VIDEO_NEEDS_ASSET = "Une vidéo se programme depuis la bibliothèque : donnez `asset_id` (content_list_assets)."

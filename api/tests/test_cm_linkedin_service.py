@@ -1,15 +1,20 @@
 """Client LinkedIn : activation, adresse d'autorisation, échange et rafraîchissement des jetons, profil OpenID, texte
 « little text », publication (texte, image, plusieurs images, vidéo par morceaux, document), erreurs de LinkedIn,
-hôtes d'envoi refusés et journaux sans secret. LinkedIn simulé par un httpx.MockTransport (aucun appel réseau)."""
+hôtes d'envoi refusés, journaux sans secret ; jetons stockés (scopes, chiffrement, jeton valable, rafraîchissement,
+« à reconnecter »). LinkedIn simulé par un httpx.MockTransport (aucun appel réseau)."""
 import json
 import logging
+from datetime import timedelta
 from urllib.parse import parse_qs, urlsplit
 
 import httpx
 import pytest
 
 from src.core.config import settings
+from src.core.time import utcnow
+from src.models.cm import LinkedInAccount
 from src.services import linkedin_service as li
+from src.services.crypto import decrypt_secret, encrypt_secret
 
 ACCESS, REFRESH, CODE, SECRET = "acc-tok-SECRET-1", "ref-tok-SECRET-1", "code-SECRET-xyz", "csecret-SECRET"
 AUTHOR = "urn:li:person:abc123"
@@ -338,3 +343,125 @@ async def test_upload_rejected_by_linkedin(fake, tmp_path):
     with pytest.raises(li.LinkedInError) as e:
         await li.upload_image(ACCESS, AUTHOR, str(f))
     assert e.value.code == "scope_missing"
+
+
+# --------------------------------------------------------------------------- Jetons stockés
+
+class FakeDb:
+    def __init__(self):
+        self.commits = 0
+
+    async def commit(self):
+        self.commits += 1
+
+
+def account(*, expires_in=timedelta(days=30), refresh=None, refresh_expires_in=None,
+            scopes="openid,profile,email,w_member_social") -> LinkedInAccount:
+    now = utcnow()
+    return LinkedInAccount(
+        id=7, owner_user_id=1, author_urn=AUTHOR, member_sub="abc123", name="Ada", scopes=scopes,
+        access_token_enc=encrypt_secret(ACCESS), access_token_expires_at=now + expires_in if expires_in else None,
+        refresh_token_enc=encrypt_secret(refresh) if refresh else None,
+        refresh_token_expires_at=now + refresh_expires_in if refresh_expires_in else None, needs_reconnect=False)
+
+
+def test_transient_codes():
+    assert {c for c in ("network", "rate_limited", "media_processing", "invalid_token", "scope_missing", "refused",
+                        "bad_request") if li.LinkedInError(c).transient} == {"network", "rate_limited",
+                                                                             "media_processing"}
+
+
+def test_scopes_and_publish_right():
+    acc = account()
+    assert li.can_publish(acc) and li.missing_scopes(acc) == []
+    acc.scopes = "openid,profile"
+    assert not li.can_publish(acc) and li.missing_scopes(acc) == ["email", "w_member_social"]
+    acc.scopes = None
+    assert li.missing_scopes(acc) == list(li.SCOPES)
+
+
+def test_apply_and_clear_tokens():
+    acc = account(expires_in=None)
+    acc.needs_reconnect = True
+    li.apply_tokens(acc, {"access_token": "acc-new", "expires_in": 100, "refresh_token": "ref-new",
+                          "refresh_token_expires_in": 1000})
+    assert decrypt_secret(acc.access_token_enc) == "acc-new" and decrypt_secret(acc.refresh_token_enc) == "ref-new"
+    assert acc.refresh_token_expires_at > acc.access_token_expires_at and acc.needs_reconnect is False
+    li.apply_tokens(acc, {"access_token": "acc-3"})
+    assert decrypt_secret(acc.refresh_token_enc) == "ref-new"
+    assert acc.access_token_expires_at - utcnow() > timedelta(days=59)
+    li.clear_tokens(acc)
+    assert (acc.access_token_enc, acc.access_token_expires_at, acc.refresh_token_enc,
+            acc.refresh_token_expires_at) == (None, None, None, None)
+
+
+@pytest.mark.asyncio
+async def test_valid_token_still_valid(fake):
+    db = FakeDb()
+    assert await li.valid_token(db, account()) == ACCESS
+    assert fake.requests == [] and db.commits == 0
+
+
+@pytest.mark.asyncio
+async def test_valid_token_expired_without_refresh_needs_reconnect(fake):
+    db, acc = FakeDb(), account(expires_in=-timedelta(minutes=1))
+    with pytest.raises(li.ReconnectRequired):
+        await li.valid_token(db, acc)
+    assert acc.needs_reconnect is True and db.commits == 1 and fake.requests == []
+
+
+@pytest.mark.asyncio
+async def test_valid_token_close_to_expiry_without_refresh_is_kept(fake):
+    acc = account(expires_in=timedelta(hours=2))
+    assert await li.valid_token(FakeDb(), acc) == ACCESS
+    assert acc.needs_reconnect is False
+
+
+@pytest.mark.asyncio
+async def test_valid_token_refreshed(fake):
+    fake.on("POST", "/oauth/v2/accessToken", (200, {"access_token": "acc-2", "expires_in": 5184000}))
+    db, acc = FakeDb(), account(expires_in=timedelta(hours=2), refresh=REFRESH)
+    assert await li.valid_token(db, acc) == "acc-2"
+    assert decrypt_secret(acc.access_token_enc) == "acc-2" and decrypt_secret(acc.refresh_token_enc) == REFRESH
+    assert db.commits == 1
+    (_, body), = fake.calls("/oauth/v2/accessToken")
+    assert form(body)["refresh_token"] == REFRESH
+
+
+@pytest.mark.asyncio
+async def test_valid_token_refresh_refused_needs_reconnect(fake):
+    fake.on("POST", "/oauth/v2/accessToken", (400, {"error": "invalid_grant"}))
+    db, acc = FakeDb(), account(expires_in=timedelta(hours=2), refresh=REFRESH)
+    with pytest.raises(li.ReconnectRequired):
+        await li.valid_token(db, acc)
+    assert acc.needs_reconnect is True
+
+
+@pytest.mark.asyncio
+async def test_valid_token_refresh_outage(fake):
+    fake.on("POST", "/oauth/v2/accessToken", (503, {}))
+    assert await li.valid_token(FakeDb(), account(expires_in=timedelta(hours=2), refresh=REFRESH)) == ACCESS
+    with pytest.raises(li.LinkedInError) as e:
+        await li.valid_token(FakeDb(), account(expires_in=-timedelta(minutes=1), refresh=REFRESH))
+    assert e.value.transient
+
+
+@pytest.mark.asyncio
+async def test_valid_token_expired_refresh_token_needs_reconnect(fake):
+    acc = account(expires_in=-timedelta(minutes=1), refresh=REFRESH, refresh_expires_in=-timedelta(days=1))
+    with pytest.raises(li.ReconnectRequired):
+        await li.valid_token(FakeDb(), acc)
+    assert fake.requests == []
+
+
+@pytest.mark.asyncio
+async def test_valid_token_revoked_or_unreadable(fake):
+    acc = account()
+    acc.revoked_at = utcnow()
+    with pytest.raises(li.ReconnectRequired):
+        await li.valid_token(FakeDb(), acc)
+    acc = account()
+    acc.access_token_enc = None
+    with pytest.raises(li.ReconnectRequired):
+        await li.valid_token(FakeDb(), acc)
+    assert acc.needs_reconnect is True

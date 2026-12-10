@@ -107,6 +107,7 @@ PLATFORM_PREFIX = "platform_"
 TWITCH = "twitch"
 PLATFORM_LABELS: Mapping[str, str] = {"tiktok": "TikTok", "youtube": "YouTube", "instagram": "Instagram",
                                       "threads": "Threads", "facebook": "Facebook", "podcast": "Podcast",
+                                      "linkedin": "LinkedIn",
                                       TWITCH: "Twitch"}
 
 

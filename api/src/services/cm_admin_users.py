@@ -101,7 +101,8 @@ def platforms_out() -> list[dict]:
     """Plateformes, natures qu'elles acceptent et limite connue de la plateforme (`known_limit`)."""
     known = {"youtube": {"max": settings.YOUTUBE_DAILY_POSTS, "per": "space"},
              "instagram": {"max": None, "per": "checked_on_send"},
-             "threads": {"max": None, "per": "checked_on_send"}}
+             "threads": {"max": None, "per": "checked_on_send"},
+             "linkedin": {"max": None, "per": "checked_on_send"}}
     return [{"platform": a.name, "label": a.label, "kinds": _kinds(a), "known_limit": known.get(a.name)}
             for a in platforms.ALL]
 
