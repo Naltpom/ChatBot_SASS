@@ -45,8 +45,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from src.core import request_context
 from src.core.time import utcnow
 from src.models.cm import (
-    PLATFORMS, POST_KIND_AUDIO, POST_KIND_CAROUSEL, POST_KIND_IMAGE, POST_KIND_LONG_TEXT, POST_KIND_POLL,
-    POST_KIND_STORY, POST_KIND_TEXT, POST_KIND_THREAD,
+    PLATFORMS, POST_KIND_AUDIO, POST_KIND_CAROUSEL, POST_KIND_DOCUMENT, POST_KIND_IMAGE, POST_KIND_LONG_TEXT,
+    POST_KIND_POLL, POST_KIND_STORY, POST_KIND_TEXT, POST_KIND_THREAD,
 )
 from src.models.cm_admin import CmFeatureDefault, CmFeatureDefaultMcp, CmMcpAccess, CmUserFeature, CmUserFeatureMcp
 from src.models.cm_plans import CmPlan, CmUserPlan
@@ -197,13 +197,14 @@ REGISTRY: tuple[Feature, ...] = (
     _kind("kind_text", "Publication : texte",
           "Publier un texte, un sondage, un texte long ou un fil (Threads, Facebook)."),
     _kind("kind_audio", "Publication : son", "Publier un épisode de podcast."),
+    _kind("kind_document", "Publication : document", "Publier un document PDF (LinkedIn)."),
     *(_platform(name) for name in (*PLATFORMS, TWITCH)),
 )
 BY_KEY = {f.key: f for f in REGISTRY}
 POST_KIND_FEATURES: Mapping[str, str] = {
     POST_KIND_IMAGE: "kind_image", POST_KIND_CAROUSEL: "kind_carousel", POST_KIND_STORY: "kind_story",
     POST_KIND_TEXT: "kind_text", POST_KIND_POLL: "kind_text", POST_KIND_LONG_TEXT: "kind_text",
-    POST_KIND_THREAD: "kind_text", POST_KIND_AUDIO: "kind_audio",
+    POST_KIND_THREAD: "kind_text", POST_KIND_AUDIO: "kind_audio", POST_KIND_DOCUMENT: "kind_document",
 }
 PLATFORM_FEATURES: Mapping[str, str] = {name: PLATFORM_PREFIX + name for name in (*PLATFORMS, TWITCH)}
 BRICK_PREFIX = "brick."

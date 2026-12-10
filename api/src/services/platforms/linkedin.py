@@ -1,8 +1,8 @@
 """Adaptateur LinkedIn : ce qui distingue LinkedIn des autres plateformes de Chapote CM.
 
 Profil personnel (auteur `author_urn` du compte) : textes, une image, plusieurs images (kind « carousel », 2 à 20,
-images seulement) et vidéos, publiés tout de suite par la Posts API ; les fichiers sont envoyés par cm (Images API,
-Videos API), LinkedIn ne les télécharge pas. Ni chiffres ni commentaires : `w_member_social` ne donne pas la lecture
+images seulement), vidéos et documents PDF (titre = celui de la publication), publiés tout de suite par la Posts API ;
+les fichiers sont envoyés par cm (Images API, Videos API, Documents API), LinkedIn ne les télécharge pas. Ni chiffres ni commentaires : `w_member_social` ne donne pas la lecture
 des publications. Le relevé relit le profil (/v2/userinfo) et repère ainsi un accès retiré.
 
 Client `linkedin_service` appelé par attribut de module : les tests remplacent `li._transport` (et peuvent remplacer
@@ -15,7 +15,14 @@ from typing import Any, Optional
 from sqlalchemy import select
 
 from src.core.time import utcnow
-from src.models.cm import POST_KIND_CAROUSEL, POST_KIND_IMAGE, POST_KIND_VIDEO, T_PUBLISHING, LinkedInAccount
+from src.models.cm import (
+    POST_KIND_CAROUSEL,
+    POST_KIND_DOCUMENT,
+    POST_KIND_IMAGE,
+    POST_KIND_VIDEO,
+    T_PUBLISHING,
+    LinkedInAccount,
+)
 from src.services import linkedin_service as li
 from src.services.platforms import options as opt
 from src.services.platforms.base import Fail, PlatformAdapter, Retry, _slugify, _with_hashtags, bad
@@ -57,6 +64,10 @@ async def _content(t, post, token: str, author: str) -> Optional[dict]:
             async with cm.local_file(post.media_path) as path:
                 t.ig_container_id = await li.upload_video(token, author, path)
         return li.media_content(t.ig_container_id)
+    if post.kind == POST_KIND_DOCUMENT:
+        async with cm.local_file(post.media_path) as path:
+            urn = await li.upload_document(token, author, path)
+        return li.media_content(urn, title=post.title)
     return None
 
 
@@ -69,7 +80,7 @@ class Adapter(PlatformAdapter):
     name_cols = ("name", "author_urn", "member_sub")
     model = LinkedInAccount
     service = li
-    kinds = ("video", "image", "text", "carousel")
+    kinds = ("video", "image", "text", "carousel", "document")
     reusable_options = ("visibility",)
     carousel_max = li.CAROUSEL_MAX
     carousel_videos = False
@@ -154,6 +165,15 @@ class Adapter(PlatformAdapter):
 
     def image_max_bytes(self) -> Optional[int]:
         return li.MAX_IMAGE_SIZE
+
+    def check_document(self, mime: Optional[str], size: int, pages: Optional[int] = None) -> Optional[str]:
+        if mime not in li.DOCUMENT_MIME:
+            return "LinkedIn : document au format PDF seulement."
+        if size > li.MAX_DOCUMENT_SIZE:
+            return "LinkedIn : document trop lourd (100 Mo maximum)."
+        if pages is not None and pages > li.MAX_DOCUMENT_PAGES:
+            return f"LinkedIn : document trop long ({pages} pages pour {li.MAX_DOCUMENT_PAGES} maximum)."
+        return None
 
     def check_text_post(self, options: dict) -> Optional[str]:
         if not options.get("text"):

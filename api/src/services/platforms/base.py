@@ -167,7 +167,7 @@ def meta_fail(platform: str, acc_id: int, e) -> Exception:
 # --------------------------------------------------------------------------
 
 # Natures de publication connues (= models.cm.POST_KINDS, répété ici pour ne pas importer les modèles).
-KNOWN_KINDS = ("video", "image", "text", "carousel", "story", "audio", "poll", "long_text", "thread")
+KNOWN_KINDS = ("video", "image", "text", "carousel", "story", "audio", "poll", "long_text", "thread", "document")
 
 INBOX_SYNC_EVERY = timedelta(minutes=15)   # = cm_inbox.SYNC_EVERY
 
@@ -357,6 +357,11 @@ class PlatformAdapter(ABC):
         n'est jamais atteint car check_kind refuse l'image avant). Le garde `kind == POST_KIND_IMAGE and size`
         est dans _plan_targets ; au-delà, le message est celui de `check_image("image/jpeg", size)`."""
         return None
+
+    def check_document(self, mime: Optional[str], size: int, pages: Optional[int] = None) -> Optional[str]:
+        """Message d'erreur pour un document refusé (type, octets, pages ; `pages` None : pas encore compté), sinon
+        None. Défaut : documents non pris en charge (check_kind les refuse avant)."""
+        return f"{self.label} : publication de documents non prise en charge."
 
     def check_story(self, acc, mime: Optional[str], duration: Optional[float], size: int) -> Optional[str]:
         """Message d'erreur pour le fichier d'une story (image si `mime` commence par « image/ », sinon vidéo de

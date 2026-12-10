@@ -130,7 +130,7 @@ def test_poll_on_another_platform_refused(platform):
 def test_poll_announced_for_threads_only():
     assert platforms.kind_platforms()["poll"] == ("threads",)
     assert set(_post_kinds()) == {"video", "image", "text", "carousel", "story", "audio", "poll", "long_text",
-                                  "thread"}
+                                  "thread", "document"}
     assert _post_kinds()["poll"] == ["threads"]
 
 

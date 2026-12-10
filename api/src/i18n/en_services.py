@@ -573,4 +573,12 @@ EN.update({
         "Tokens deleted from Chapote. To also remove access on LinkedIn: Settings > Data privacy > Other "
         "applications > Permitted services, in LinkedIn.",
     "Image refusée : JPEG, PNG, WebP ou GIF seulement.": "Image refused: JPEG, PNG, WebP or GIF only.",
+    "{} : publication de documents non prise en charge.": "{}: documents aren't supported.",
+    "LinkedIn : document au format PDF seulement.": "LinkedIn: PDF documents only.",
+    "LinkedIn : document trop lourd (100 Mo maximum).": "LinkedIn: document too large (100 MB maximum).",
+    "LinkedIn : document trop long ({} pages pour {} maximum).": "LinkedIn: document too long ({} pages for {} maximum).",
+    "Document refusé : PDF seulement.": "Document refused: PDF only.",
+    "Document refusé : PDF illisible ou protégé par un mot de passe.":
+        "Document refused: unreadable or password-protected PDF.",
+    "Choisissez un document PDF.": "Choose a PDF document.",
 })

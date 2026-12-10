@@ -75,8 +75,10 @@ POST_KIND_POLL = "poll"
 POST_KIND_LONG_TEXT = "long_text"
 # Fil (Threads) : un premier post (le texte) et options.thread, 1 à 10 suites publiées en réponse l'une à l'autre.
 POST_KIND_THREAD = "thread"
+# Document (LinkedIn) : un PDF, publié avec le titre de la publication.
+POST_KIND_DOCUMENT = "document"
 POST_KINDS = (POST_KIND_VIDEO, POST_KIND_IMAGE, POST_KIND_TEXT, POST_KIND_CAROUSEL, POST_KIND_STORY, POST_KIND_AUDIO,
-              POST_KIND_POLL, POST_KIND_LONG_TEXT, POST_KIND_THREAD)
+              POST_KIND_POLL, POST_KIND_LONG_TEXT, POST_KIND_THREAD, POST_KIND_DOCUMENT)
 # Natures publiées sans fichier.
 TEXT_POST_KINDS = (POST_KIND_TEXT, POST_KIND_POLL, POST_KIND_LONG_TEXT, POST_KIND_THREAD)
 # Plateformes qui acceptent chaque nature de publication (les autres : vidéo seulement).
@@ -91,6 +93,7 @@ KIND_PLATFORMS = {
     POST_KIND_POLL: ("threads",),
     POST_KIND_LONG_TEXT: ("threads",),
     POST_KIND_THREAD: ("threads",),
+    POST_KIND_DOCUMENT: ("linkedin",),
 }
 
 # Cible : DRAFT (vidéo pas encore reçue), SCHEDULED (attend son heure),

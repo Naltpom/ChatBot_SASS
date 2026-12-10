@@ -114,8 +114,9 @@ def _file(tmp_path, name: str, data: bytes) -> str:
 # --------------------------------------------------------------------------- Registre et options
 
 def test_registry_entry():
-    assert ADAPTER.kinds == ("video", "image", "text", "carousel")
-    assert [k for k, names in KIND_PLATFORMS.items() if "linkedin" in names] == ["video", "image", "text", "carousel"]
+    assert ADAPTER.kinds == ("video", "image", "text", "carousel", "document")
+    assert [k for k, names in KIND_PLATFORMS.items() if "linkedin" in names] == ["video", "image", "text", "carousel",
+                                                                                "document"]
     assert ADAPTER.carousel_max == 20 and ADAPTER.carousel_videos is False
     assert ADAPTER.stats_metrics == () and not ADAPTER.has_inbox and ADAPTER.pulls_media is False
     acc = _account()
@@ -389,7 +390,7 @@ async def test_config_announces_linkedin_kinds(pg_session, service, linkedin):
                                                           "X-Chapote-Platforms": "instagram,linkedin"})).json()
     assert cfg["linkedin"] is True and cfg["linkedin_text_max"] == 3000 and cfg["linkedin_carousel_max"] == 20
     assert [k for k, names in cfg["post_kinds"].items() if "linkedin" in names] == ["video", "image", "text",
-                                                                                     "carousel"]
+                                                                                     "carousel", "document"]
     assert cfg["stats_metrics"]["linkedin"] == []
     assert "linkedin" not in old_app and all("linkedin" not in v for v in old_app["post_kinds"].values())
     assert "linkedin" not in old_app["stats_metrics"]
