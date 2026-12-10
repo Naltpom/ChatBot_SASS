@@ -175,7 +175,7 @@ export function accountProblems(a: Account, s: Pick<ComposeState, 'opts' | 'crea
   const kp = kindProblem(config, kind, a.platform)
   if (kp) return [`${kp.charAt(0).toLowerCase()}${kp.slice(1)}.`]
   return composerOf(a.platform).problems(withoutOwnText(a.platform, o, kind), { kind, caption: s.caption || '', title: s.title || '', size: s.size, duration: s.duration,
-    files: s.files, creator: s.creators[k], config, fmtDuration, fmtSize })
+    files: s.files, creator: s.creators[k], longUploads: a.long_uploads, config, fmtDuration, fmtSize })
 }
 
 /** Problèmes rangés par étape du parcours : 1 contenu, 2 comptes et heure, 3 réglages par réseau. */
@@ -320,7 +320,7 @@ export const titleFromFile = (name: string) => name.replace(/\.[^.]+$/, '').slic
 /** Ce qui partira sur un compte, ligne par ligne (fenêtre de validation avant de planifier). */
 export function recapOf(a: Pick<Account, 'platform'>, o: Opts, common: { title: string; caption: string },
   extra: { privacyLabel?: (v: string) => string; coverImage?: boolean; fmtMs?: (ms: number) => string; kind?: PostKind
-    threads?: ThreadsKindState; config?: Config | null; fmtNumber?: (n: number) => string } = {}): [string, string][] {
+    threads?: ThreadsKindState; config?: Config | null; fmtNumber?: (n: number) => string; duration?: number | null } = {}): [string, string][] {
   const kind = extra.kind || 'video'
   const rows = composerOf(a.platform).recap(withoutOwnText(a.platform, o, kind), common, { ...extra, kind })
   return a.platform === 'threads' && isThreadsTextKind(kind) && extra.threads

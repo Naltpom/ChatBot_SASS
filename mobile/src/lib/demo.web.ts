@@ -18,7 +18,7 @@ const at = (d: number, h: number, m = 0) => { const x = new Date(now + d * D); x
 const stats = (f: number, v: number) => ({ followers: f, views: v, likes: Math.round(v / 12), videos: 48, updated_at: iso(now - H), error: null, delta_followers: Math.round(f / 90), delta_views: Math.round(v / 20) })
 const own = ['new', 'young', 'welcome'].includes(state) ? [] : [
   { platform: 'tiktok', id: 1, name: 'Contes du soir', handle: 'contesdusoir', stats: stats(18400, 912000) },
-  { platform: 'youtube', id: 2, name: 'Contes du soir', handle: '@contesdusoir', stats: stats(6300, 254000) },
+  { platform: 'youtube', id: 2, name: 'Contes du soir', handle: '@contesdusoir', long_uploads: 'allowed', stats: stats(6300, 254000) },
   { platform: 'instagram', id: 3, name: 'contes.du.soir', handle: 'contes.du.soir', stats: stats(9100, 388000) },
 ].map(a => ({ avatar_url: null, needs_reconnect: false, can_publish: true, stats_available: true, connected_at: iso(now - 40 * D),
   mode: 'api', can_direct: true, can_draft: true, org_id: null, owner: 'Nathan', mine: true, groups: state === 'full' || state === 'popup' ? [1] : [], role: 'admin', ...a }))
@@ -241,6 +241,7 @@ const routes: Route[] = [
   [/\/api\/auth\/2fa\/totp\/setup$/, () => ({ secret: 'JBSWY3DPEHPK3PXP', otpauth_uri: 'otpauth://totp/Chapote:nathan@exemple.fr?secret=JBSWY3DPEHPK3PXP&issuer=Chapote' })],
   [/\/api\/cm\/public-config$/, () => ({ google_client_id: null, app_url: 'https://cm.chapote.fr' })],
   [/\/api\/cm\/config$/, () => ({ tiktok: true, youtube: true, instagram_api: true, max_upload_bytes: 4e9, part_size: 8e6, tiktok_title_max: 2200, youtube_title_max: 100, youtube_max_duration_sec: 180, youtube_daily_posts: 50, instagram_caption_max: 2200, instagram_max_duration_sec: 90, tiktok_stats: true,
+    youtube_long_max_duration_sec: 43200, features: { youtube_long: true, youtube_edit: true, youtube_captions: true, youtube_playlists: true },
     ...(state === 'admin' ? { apps: { content: true, community: true, clip: true, chain: false } } : {}) })],
   [/\/api\/cm\/spaces$/, () => [{ org_id: null, name: null, role: 'owner', cm_role: 'admin', owner: true, accounts: own.length, storage: storage ? { ...storage } : { connected: false, state: 'missing', email: null, quota_gb: null, used_bytes: null, drive_free_bytes: null, retention: 'keep', delete_after_days: null } }]],
   [/\/api\/cm\/accounts/, () => own],

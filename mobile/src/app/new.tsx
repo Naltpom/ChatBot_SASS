@@ -56,6 +56,7 @@ import { fmtTime as fmtMs } from '../features/planning/FramePicker'
 import { parseDrawer } from '../core/spaces.ts'
 import { driveVisible } from '../core/storage.ts'
 import { platformOffMessage } from '../core/networks.ts'
+import { isLongVideo } from '../core/youtube.ts'
 import { useChanged, useChangedOrMount } from '../lib/hooks'
 
 const DRIVE_TIP = 'déposez vos vidéos dans votre dossier Drive : elles arrivent dans la Bibliothèque, prêtes à planifier.'
@@ -103,7 +104,7 @@ export default function NewPost() {
   const [at, setAt] = useState(() => earliestSlot())
   const [sameTime, setSameTime] = useState(true)
   const [times, setTimes] = useState<Record<string, Date>>({})
-  const [cover, setCover] = useState<Cover | null>(null)          // image Instagram à part (facultative)
+  const [cover, setCover] = useState<Cover | null>(null)          // couverture Instagram, miniature YouTube d'une vidéo longue
   const [progress, setProgress] = useState<number | null>(null)
   const [err, setErr] = useState('')
   const [picking, setPicking] = useState(false)
@@ -320,8 +321,9 @@ export default function NewPost() {
   const n = chosen.length
   // Un réseau demande si la vidéo est conçue pour les enfants (YouTube).
   const asksKids = chosen.some(a => APP_PLATFORMS[a.platform]?.composer.asksKids)
-  // Réglages compte par compte seulement si un réseau en demande (TikTok direct : visibilité à choisir à la main).
-  const needSettings = needsOptions(chosen, opts)
+  // Réglages compte par compte si un réseau en demande (TikTok direct : visibilité à choisir), ou pour la miniature d'une vidéo YouTube longue.
+  const longYouTube = isVideo && chosen.some(a => a.platform === 'youtube') && isLongVideo(state.duration, config)
+  const needSettings = needsOptions(chosen, opts) || longYouTube
   const total = needSettings || step === 3 ? 3 : 2
   const timeOf = (k: string) => (when === 'now' ? new Date() : sameTime ? at : times[k] || at)
   const kidsMissing = isVideo && asksKids && !kids ? ['Indiquez si la vidéo est conçue pour les enfants (YouTube le demande).'] : []
@@ -425,7 +427,7 @@ export default function NewPost() {
   }
   const recap = (a: Account) => {
     const o = opts[accKey(a)]
-    return o ? recapOf(a, o, common, { privacyLabel: v => (TIKTOK_PRIVACY[v] ? t(TIKTOK_PRIVACY[v]) : v), coverImage: isVideo && !!cover, fmtMs: ms => fmtMs(ms / 1000), kind, threads, config, fmtNumber: num }) : []
+    return o ? recapOf(a, o, common, { privacyLabel: v => (TIKTOK_PRIVACY[v] ? t(TIKTOK_PRIVACY[v]) : v), coverImage: isVideo && !!cover, fmtMs: ms => fmtMs(ms / 1000), kind, threads, config, fmtNumber: num, duration: state.duration }) : []
   }
 
   return (
@@ -485,7 +487,8 @@ export default function NewPost() {
       <ReviewSheet visible={review} onClose={() => setReview(false)} accounts={chosen} busy={busy} finalLabel={finalLabel}
         when={a => (when === 'now' ? null : timeOf(accKey(a)))} recap={recap} problems={accProblems} renderEdit={panel}
         onRemove={a => remove(accKey(a))} onDone={() => publish()} onDraft={() => publish(true)} />
-      <AccountSheet visible={picking} onClose={() => setPicking(false)} picked={picked} detail={accountDetail} why={a => kindProblem(config, kind, a.platform)}
+      <AccountSheet visible={picking} onClose={() => setPicking(false)} picked={picked} detail={a => accountDetail(a, { duration: state.duration, config })}
+        why={a => kindProblem(config, kind, a.platform)}
         onChange={(keys, added) => {
           if (busy) return
           setPicked(p => p.filter(k => keys.includes(k)))

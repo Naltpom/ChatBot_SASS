@@ -21,8 +21,14 @@ import type { Account, Config, CreatorInfo } from './api'
 import { PLATFORM_IDS, isPlatform, platformDef, platformsWhere, threadsLength, type Platform, type PostKind } from '../core/platforms.ts'
 import { EPISODE_PROBLEM_TEXT, EPISODE_TYPE_LABEL, EPISODE_TYPES, TITLE_MAX, episodeProblems, type EpisodeType } from '../core/podcast.ts'
 import { threadsKindDetails } from '../core/threads-kinds.ts'
+import {
+  YT_TITLE_MAX, categoryLabel, defaults as youtubeDefaults, fromApi as youtubeFromApi, isLongVideo, toApi as youtubeToApi, visibilityChoices,
+  visibilityLabel, youtubeProblems, type LongUploads, type YouTubeOpts,
+} from '../core/youtube.ts'
 
 export * from '../core/platforms.ts'
+export { YT_CATEGORIES } from '../core/youtube.ts'
+export type { YouTubeOpts }
 
 // ——— Réglages du Composer : types et listes d'options (repris par compose.ts et Panels.tsx) ———
 
@@ -32,8 +38,6 @@ export interface TikTokOpts { mode: 'direct' | 'draft'; privacy: string; comment
   coverMs?: number | null
   /** Contenu généré par IA (étiquette TikTok). */
   aigc?: boolean }
-export interface YouTubeOpts { title: string; description: string; privacy: string; kids: '' | 'yes' | 'no'; synthetic: boolean
-  category: string; notify: boolean; tags: string }
 /** Version d'essai Instagram en plus de la principale : vidéo (vide = celle de l'étape 1), couverture, légende. */
 export interface TrialVersion { video: { uri: string; name: string; size: number } | null; cover: { uri: string; mime: string } | null; text: string }
 export interface InstaOpts { text: string; feed: boolean; collaborators: string
@@ -82,10 +86,10 @@ export function linkedinFileProblems(kind: PostKind, files: readonly MediaFile[]
 export const linkedinText = (o: Pick<LinkedInOpts, 'text'>, caption: string, title: string) => (o.text || caption || title).trim()
 /** Facebook : format d'une vidéo déjà planifiée (fiche de publication ; libellés plus courts que FB_FORMAT_LABEL). */
 export const FACEBOOK_FORMAT: Record<string, string> = { auto: 'Automatique', reel: 'Reel', video: 'Vidéo classique' }
-export const YT_CATEGORIES: [string, string][] = [['10', 'Musique'], ['22', 'Personnes et blogs'], ['24', 'Divertissement'], ['27', 'Éducation'], ['26', 'Vie pratique et style']]
-export const YT_PRIVACY: [string, string][] = [['public', 'Publique'], ['unlisted', 'Non répertoriée'], ['private', 'Privée']]
-/** Visibilité YouTube d'une publication déjà planifiée (fiche de publication). */
-const YT_PRIVACY_SHEET: Record<string, string> = { public: 'Publique', unlisted: 'Non répertoriée', private: 'Privée' }
+/** Visibilités YouTube du Composer : la sortie est l'heure de la cible, pas une visibilité « planifiée ». */
+export const YT_PRIVACY = visibilityChoices(true)
+/** Format d'une vidéo YouTube (clé i18n) : vidéo longue au-delà de la limite des Shorts. */
+export const youtubeFormat = (duration: number | null | undefined, config?: Config | null) => (isLongVideo(duration, config) ? 'Vidéo' : 'Short')
 
 /** Pseudos des collaborateurs Instagram (séparés par virgules ou espaces, sans @). */
 export const parseCollaborators = (s: string) => [...new Set(s.split(/[\s,;]+/).map(x => x.trim().replace(/^@/, '')).filter(Boolean))]
@@ -126,8 +130,8 @@ type ApiOptions = Record<string, unknown>
 /** Ce que les règles d'un compte lisent de la publication en cours (problèmes bloquants). */
 export interface ProblemContext {
   kind: PostKind; caption: string; title: string; size: number | null | undefined; duration: number | null
-  /** Options du compte lues chez la plateforme (TikTok : creator info). */
-  creator: CreatorState | undefined
+  /** Options du compte lues chez la plateforme (TikTok : creator info ; YouTube : vidéos de plus de 15 min permises). */
+  creator: CreatorState | undefined; longUploads?: LongUploads
   config: Config | null; fmtDuration: Fmt; fmtSize: Fmt
   /** Fichiers choisis (la vidéo, l'image ou les éléments du carrousel) : nom et type MIME quand le sélecteur le donne ;
    *  absent : rien à contrôler sur le format. */
@@ -137,7 +141,8 @@ export interface ProblemContext {
 export interface MediaFile { name: string; mime?: string | null }
 /** Réglages communs de l'étape 1, recopiés dans les réseaux qui les connaissent. */
 export interface CommonChoices { kids: '' | 'yes' | 'no'; ai: boolean }
-export interface RecapExtra { privacyLabel?: (v: string) => string; coverImage?: boolean; fmtMs?: (ms: number) => string; kind: PostKind }
+export interface RecapExtra { privacyLabel?: (v: string) => string; coverImage?: boolean; fmtMs?: (ms: number) => string; kind: PostKind
+  duration?: number | null; config?: Config | null }
 
 /** Réglages d'un compte dans le Composer (logique pure ; le panneau est dans lib/platforms-ui.tsx). Méthodes : un
  *  Composer<TikTokOpts> vaut pour un Composer<Opts>. */
@@ -341,15 +346,15 @@ export const APP_PLATFORMS: { [P in Platform]: AppPlatform<OptsOf[P]> } = {
       text: 'Google peut maintenant donner à Chapote l’accès aux commentaires de cette chaîne. Reconnectez-la et acceptez la nouvelle permission : rien d’autre ne change.',
     },
     // Au-delà de 3 minutes : une vidéo classique (paysage), pas un Short.
-    landscape: v => (v.duration_sec || 0) > 180,
+    landscape: v => isLongVideo(v.duration_sec),
     sheet: {
       ownLabel: 'Description',
       diffs: o => [
         ...(o.title ? [['Titre YouTube', String(o.title)] as Row] : []),
         ...(Array.isArray(o.tags) && o.tags.length ? [['Mots-clés', o.tags.join(', ')] as Row] : []),
-        ...(o.privacy_status ? [['Visibilité', `${YT_PRIVACY_SHEET[String(o.privacy_status)] || 'Privée'}${o.made_for_kids ? ' · pour enfants' : ''}`] as Row] : []),
+        ...(o.privacy_status ? [['Visibilité', `${visibilityLabel(String(o.privacy_status))}${o.made_for_kids ? ' · pour enfants' : ''}`] as Row] : []),
       ],
-      edit: { label: 'Titre YouTube', max: 100, multiline: false },
+      edit: { label: 'Titre YouTube', max: YT_TITLE_MAX, multiline: false },
       manualTexts: (o, common) => {
         const out: Row[] = []
         if (o.title) out.push(['Titre YouTube', String(o.title)])
@@ -359,30 +364,19 @@ export const APP_PLATFORMS: { [P in Platform]: AppPlatform<OptsOf[P]> } = {
       },
     },
     composer: {
-      defaults: () => ({ title: '', description: '', privacy: 'public', kids: '', synthetic: false, category: '10', notify: true, tags: '' }),
-      fromApi: (v, b: YouTubeOpts): YouTubeOpts => ({ ...b, title: str(v.title) ?? b.title, description: str(v.description) ?? b.description,
-        tags: Array.isArray(v.tags) ? (v.tags as unknown[]).map(String).join(', ') : b.tags, privacy: str(v.privacy_status) ?? b.privacy,
-        kids: typeof v.made_for_kids === 'boolean' ? (v.made_for_kids ? 'yes' : 'no') : b.kids,
-        synthetic: bool(v.synthetic_media) ?? b.synthetic, category: str(v.category_id) ?? b.category }),
-      toApi: (y: YouTubeOpts) => ({
-        ...(y.title.trim() ? { title: y.title.trim() } : {}), ...(y.description.trim() ? { description: y.description } : {}),
-        tags: y.tags.split(',').map(x => x.trim()).filter(Boolean), privacy_status: y.privacy, made_for_kids: y.kids === 'yes',
-        synthetic_media: y.synthetic, category_id: y.category, notify_subscribers: y.notify }),
-      problems: (y: YouTubeOpts, s) => {
-        const out: string[] = []
-        if (!y.kids) out.push(`indiquez si la vidéo est conçue pour les enfants.`)
-        if (s.duration != null && s.duration > (s.config?.youtube_max_duration_sec || 180)) out.push(`vidéo trop longue pour un Short (3 min au plus).`)
-        return out
-      },
+      defaults: youtubeDefaults,
+      fromApi: (v, b: YouTubeOpts) => youtubeFromApi(v, b),
+      toApi: (y: YouTubeOpts) => youtubeToApi(y),
+      problems: (y: YouTubeOpts, s) => youtubeProblems(y, { duration: s.duration, config: s.config, longUploads: s.longUploads }),
       needsOptions: (y: YouTubeOpts) => !y.kids,
-      recap: (y: YouTubeOpts, common) => [
+      recap: (y: YouTubeOpts, common, extra) => [
         ['Titre', (y.title || common.title).trim() || '—'],
         ['Description', (y.description || common.caption).trim() || '—'],
-        ['Visibilité', YT_PRIVACY.find(([v]) => v === y.privacy)?.[1] || y.privacy],
-        ['Catégorie', YT_CATEGORIES.find(([v]) => v === y.category)?.[1] || y.category],
+        ['Visibilité', visibilityLabel(y.visibility)],
+        ['Catégorie', categoryLabel(y.category)],
         ['Pour les enfants', y.kids ? yes(y.kids === 'yes') : 'à indiquer'],
         ['Contenu IA', yes(y.synthetic)],
-        ['Miniature', 'choisie par YouTube'],
+        ['Miniature', extra.coverImage && isLongVideo(extra.duration, extra.config) ? 'image choisie' : 'choisie par YouTube'],
       ],
       applyCommon: (o: YouTubeOpts, c) => ({ ...o, kids: c.kids, synthetic: c.ai }),
       asksKids: true,
