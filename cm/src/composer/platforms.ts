@@ -10,15 +10,17 @@ import { PLATFORM_IDS, type Platform } from '../core/platforms.ts'
 import type { ComposerDef } from './parts'
 import { facebookComposer, type FacebookOpts } from './facebook'
 import { instagramComposer, type InstaOpts } from './instagram'
+import { linkedinComposer, type LinkedInOpts } from './linkedin'
 import { podcastComposer, type PodcastOpts } from './podcast'
 import { threadsComposer, type ThreadsOpts } from './threads'
 import { tiktokComposer, type TikTokOpts } from './tiktok'
 import { youtubeComposer, type YouTubeOpts } from './youtube'
 
 /** Réglages de l'écran d'un compte, toutes plateformes. */
-export type Opts = TikTokOpts | YouTubeOpts | InstaOpts | ThreadsOpts | FacebookOpts | PodcastOpts
+export type Opts = TikTokOpts | YouTubeOpts | InstaOpts | ThreadsOpts | FacebookOpts | PodcastOpts | LinkedInOpts
 
-type OptsOf = { tiktok: TikTokOpts; youtube: YouTubeOpts; instagram: InstaOpts; threads: ThreadsOpts; facebook: FacebookOpts; podcast: PodcastOpts }
+type OptsOf = { tiktok: TikTokOpts; youtube: YouTubeOpts; instagram: InstaOpts; threads: ThreadsOpts; facebook: FacebookOpts; podcast: PodcastOpts
+  linkedin: LinkedInOpts }
 
 const REGISTRY: { [P in Platform]: ComposerDef<OptsOf[P]> } = {
   tiktok: tiktokComposer,
@@ -27,6 +29,7 @@ const REGISTRY: { [P in Platform]: ComposerDef<OptsOf[P]> } = {
   threads: threadsComposer,
   facebook: facebookComposer,
   podcast: podcastComposer,
+  linkedin: linkedinComposer,
 }
 /** Entrées du Composer (les réglages sont typés par plateforme dans chaque module ; ici, Opts). */
 export const COMPOSER = REGISTRY as Record<Platform, ComposerDef<Opts>>

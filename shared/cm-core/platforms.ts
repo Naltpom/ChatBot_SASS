@@ -16,7 +16,7 @@ export type TextKey = 'caption' | 'title' | 'text' | 'description'
  *  publication). */
 export type StatMetric = 'followers' | 'views' | 'likes' | 'comments' | 'shares' | 'saves'
 /** Drapeau de GET /config qui ouvre la connexion d'une plateforme. */
-export type ConfigFlag = 'tiktok' | 'youtube' | 'instagram_api' | 'threads' | 'facebook' | 'podcast'
+export type ConfigFlag = 'tiktok' | 'youtube' | 'instagram_api' | 'threads' | 'facebook' | 'podcast' | 'linkedin'
 /** Ce que le lien de profil lit d'un compte. */
 export interface ProfileRef { username?: string | null; handle?: string | null; page_id?: string | null }
 
@@ -31,8 +31,9 @@ interface Def<P extends string = string> {
   /** Plateforme optionnelle : proposée à la connexion seulement si /config l'ouvre, pastille de filtre seulement
    *  avec un compte (les autres : toujours listées, grisées si le module est éteint). */
   optIn: boolean
-  /** Connexion : OAuth 'meta' → /api/cm/{p}/oauth/… {org_id} ; OAuth 'own' → /api/{p}/oauth/… {org_id, app:'cm'} ;
-   *  'form' : pas d'OAuth, le compte naît d'un formulaire propre à la plateforme (émission de podcast). */
+  /** Connexion : OAuth 'meta' (Meta, et LinkedIn par les mêmes routes) → /api/cm/{p}/oauth/… {org_id} ; OAuth 'own' →
+   *  /api/{p}/oauth/… {org_id, app:'cm'} ; 'form' : pas d'OAuth, le compte naît d'un formulaire propre à la plateforme
+   *  (émission de podcast). */
   oauth: 'meta' | 'own' | 'form'
   /** Connexion par choix de Pages : l'échange OAuth ne connecte rien, il rend des Pages à choisir (Facebook). */
   pagePicker: boolean
@@ -130,10 +131,21 @@ const DEFS = [
     // Un épisode a une adresse par appli d'écoute : toute adresse https convient.
     publishedLink: { pattern: /^https:\/\/\S+\.\S+/i, example: 'https://open.spotify.com/episode/…' },
   },
+  {
+    // Profil personnel : LinkedIn ne donne à l'app ni la lecture des posts, ni les commentaires, ni l'adresse publique
+    // du profil (pas de chiffres, pas de boîte de réception, pas de lien « Voir sur LinkedIn »).
+    id: 'linkedin', label: 'LinkedIn', signupHint: 'Profil LinkedIn', configFlag: 'linkedin', optIn: true,
+    oauth: 'meta', pagePicker: false, disconnect: { path: id => `/api/cm/linkedin/accounts/${id}`, withOrg: true },
+    kinds: ['video', 'image', 'text', 'carousel'], metrics: [], textKey: 'text', editKey: 'text',
+    comments: false, privateReply: false, dm: false, keywordReplies: false, trials: false, hasCategory: false, countsPosts: true,
+    inboxDrafts: false,
+    profileUrl: () => null,
+    publishedLink: { pattern: /^https:\/\/(www\.)?linkedin\.com\/(feed\/update|posts)\/\S+/i, example: 'https://www.linkedin.com/feed/update/…' },
+  },
 ] as const satisfies readonly Def[]
 
-/** Identifiant d'une plateforme ('tiktok' | 'youtube' | 'instagram' | 'threads' | 'facebook' | 'podcast'), dérivé du
- *  registre. */
+/** Identifiant d'une plateforme ('tiktok' | 'youtube' | 'instagram' | 'threads' | 'facebook' | 'podcast' |
+ *  'linkedin'), dérivé du registre. */
 export type Platform = (typeof DEFS)[number]['id']
 /** Entrée du registre. */
 export type PlatformDef = Def<Platform>

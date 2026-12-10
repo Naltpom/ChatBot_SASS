@@ -283,6 +283,23 @@ const EN: Record<string, string> = {
   '{platform} est en phase de test chez Meta : seuls les comptes invités comme testeurs, invitation acceptée, peuvent se connecter.': '{platform} is in its test phase at Meta: only accounts invited as testers, with the invite accepted, can connect.',
   'Ouvrir la page d’invitation': 'Open the invite page',
   'J’ai accepté, réessayer': 'I’ve accepted, try again',
+  // LinkedIn : connexion, fiche du compte, Composer
+  'Votre profil LinkedIn personnel : la connexion se fait chez LinkedIn, puis vous revenez ici.': 'Your personal LinkedIn profile: you sign in on LinkedIn, then come back here.',
+  'Profil LinkedIn': 'LinkedIn profile',
+  'publication depuis Chapote': 'posting from Chapote',
+  'Nouvelle permission : publier sur ce profil LinkedIn depuis Chapote.': 'New permission: post to this LinkedIn profile from Chapote.',
+  'LinkedIn demande une nouvelle permission pour ce profil (publication). Reconnectez-le et acceptez-la : rien d’autre ne change.':
+    'LinkedIn is asking for a new permission for this profile (posting). Reconnect it and accept it: nothing else changes.',
+  'Statistiques : LinkedIn ne les donne pas pour un profil personnel.': 'Statistics: LinkedIn doesn’t provide them for a personal profile.',
+  'Texte LinkedIn': 'LinkedIn text',
+  'Visible par': 'Visible to',
+  'Vos relations': 'Your connections',
+  'écrivez le texte de la publication.': 'write the text of the post.',
+  'vidéo MP4 seulement sur LinkedIn.': 'MP4 video only on LinkedIn.',
+  'une vidéo LinkedIn dure de 3 s à {max}.': 'a LinkedIn video lasts 3 s to {max}.',
+  'image trop lourde ({max} au plus sur LinkedIn).': 'image too large ({max} max on LinkedIn).',
+  '{max} images au plus dans un post LinkedIn.': '{max} images max in a LinkedIn post.',
+  'images JPEG ou PNG seulement sur LinkedIn (pas de WebP).': 'JPEG or PNG images only on LinkedIn (no WebP).',
 }
 
 export default EN

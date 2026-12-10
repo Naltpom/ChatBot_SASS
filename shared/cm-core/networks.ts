@@ -23,7 +23,7 @@ export const isPlatformFeatureKey = (key: string): boolean => key.startsWith('pl
 export interface NetworkFeatures {
   platform_access?: Partial<Record<string, boolean>> | null
   platform_tiktok?: boolean; platform_youtube?: boolean; platform_instagram?: boolean; platform_threads?: boolean
-  platform_facebook?: boolean; platform_podcast?: boolean; platform_twitch?: boolean
+  platform_facebook?: boolean; platform_podcast?: boolean; platform_linkedin?: boolean; platform_twitch?: boolean
 }
 export interface NetworkConfig { features?: NetworkFeatures | null; platform_access?: Partial<Record<string, boolean>> | null }
 

@@ -228,6 +228,25 @@ const EN: Record<string, string> = {
   '3. Revenez ici et touchez « J’ai accepté, réessayer ». L’invitation peut mettre quelques minutes à apparaître.': '3. Come back here and tap “I’ve accepted, try again”. The invite can take a few minutes to show up.',
   '1. Ouvrez les paramètres du compte Threads, connecté au profil à relier.': '1. Open the Threads account settings, signed in to the profile to connect.',
   '2. « Autorisations du site web » puis « Invitations » : acceptez celle de Chapote Publisher.': '2. “Website permissions” then “Invites”: accept the one from Chapote Publisher.',
+  // LinkedIn : connexion, fiche du compte, Composer
+  'Votre profil LinkedIn personnel, connecté dans le navigateur du téléphone.': 'Your personal LinkedIn profile, signed in to in the phone’s browser.',
+  'Profil LinkedIn': 'LinkedIn profile',
+  'publication depuis Chapote': 'posting from Chapote',
+  'Nouvelle permission : publier sur ce profil LinkedIn depuis Chapote.': 'New permission: post to this LinkedIn profile from Chapote.',
+  'LinkedIn demande une nouvelle permission pour ce profil (publication). Reconnectez-le et acceptez-la : rien d’autre ne change.':
+    'LinkedIn is asking for a new permission for this profile (posting). Reconnect it and accept it: nothing else changes.',
+  'Statistiques : LinkedIn ne les donne pas pour un profil personnel.': 'Statistics: LinkedIn doesn’t provide them for a personal profile.',
+  'Texte LinkedIn': 'LinkedIn text',
+  'Visible par': 'Visible to',
+  'Visible par : {who}': 'Visible to: {who}',
+  'Vos relations': 'Your connections',
+  'Texte alternatif': 'Alt text',
+  'Texte alternatif (facultatif)': 'Alt text (optional)',
+  'Décrit l’image pour les personnes qui ne la voient pas.': 'Describes the image for people who can’t see it.',
+  'texte trop long pour LinkedIn ({max} caractères au plus).': 'text too long for LinkedIn ({max} characters max).',
+  'écrivez le texte de la publication.': 'write the text of the post.',
+  'une vidéo LinkedIn dure de 3 s à {max}.': 'a LinkedIn video lasts 3 s to {max}.',
+  'image trop lourde pour LinkedIn ({max} au plus).': 'image too large for LinkedIn ({max} max).',
 }
 
 export default EN

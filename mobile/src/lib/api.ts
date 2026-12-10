@@ -28,9 +28,9 @@ export type { AccountStatus, GroupColor, Platform }
 export const PLATFORMS: Platform[] = [...PLATFORM_IDS]
 /** Nom affiché (jamais traduit). */
 export const PLATFORM_LABEL = Object.fromEntries(PLATFORM_IDS.map(p => [p, platformDef(p).label])) as Record<Platform, string>
-/** Plateformes Meta connectées par Chapote (Instagram, Threads, Pages Facebook) : routes /api/cm/<plateforme>/… */
+/** Plateformes connectées par les routes /api/cm/<plateforme>/… (Instagram, Threads, Pages Facebook, LinkedIn). */
 export const META_PLATFORMS: Platform[] = platformsWhere(d => d.oauth === 'meta')
-/** Nature d'une publication : vidéo (toutes), image et texte (Threads, Facebook), carrousel (Threads). */
+/** Nature d'une publication : vidéo (toutes), image et texte (Threads, Facebook, LinkedIn), carrousel (Threads, LinkedIn). */
 export type { PostKind }
 export const POST_KINDS: PostKind[] = ['video', 'image', 'text', 'carousel']
 
@@ -182,6 +182,9 @@ export interface Config {
   threads_poll_choices_max?: number; threads_long_text_max?: number; threads_thread_max?: number
   threads_image_max_bytes?: number; threads_carousel_max?: number; facebook_description_max?: number
   facebook_reel_max_sec?: number; facebook_image_max_bytes?: number
+  /** Profil LinkedIn (absent : serveur sans LinkedIn, connexion indisponible) et ses limites. */
+  linkedin?: boolean; linkedin_text_max?: number; linkedin_max_duration_sec?: number; linkedin_image_max_bytes?: number
+  linkedin_carousel_max?: number
   /** Émissions de podcast (absent : serveur sans la plateforme podcast, connexion indisponible). */
   podcast?: boolean
   /** Nature de publication → plateformes qui l'acceptent. */
@@ -368,8 +371,8 @@ export async function openAuthorize(authorizeUrl: string) {
   } catch { /* serveur pas encore à jour : ancienne ouverture directe */ }
   await WebBrowser.openBrowserAsync(url)
 }
-/** Échange du code dans l'app (TikTok, YouTube, Instagram, Threads). Pages Facebook : jamais ici, la page web
- *  de cm.chapote.fr termine la connexion (choix des Pages). */
+/** Échange du code dans l'app (TikTok, YouTube, Instagram, Threads, LinkedIn). Pages Facebook : jamais ici, la page
+ *  web de cm.chapote.fr termine la connexion (choix des Pages). */
 export const exchangeOAuth = (platform: Platform, code: string, state: string) =>
   send<{ account: unknown; org_id: number | null }>('POST',
     oauthPath(platform, 'exchange'), { code, state })
