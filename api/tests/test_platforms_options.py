@@ -31,6 +31,7 @@ BASE_OPTIONS = {
 # Valeur d'essai valide pour les options texte dont le format est contraint.
 SAMPLES = {("youtube", "default_language"): "pt-BR", ("youtube", "default_audio_language"): "en",
            ("youtube", "recording_date"): "2026-11-30", ("threads", "link"): "https://example.com/a",
+           ("youtube", "playlists"): [{"title": "Contes d'automne — contes en entier"}],
            ("facebook", "link"): "https://example.com/a", ("instagram", "collaborators"): ["compte.ami"]}
 
 TOO_LONG = {
@@ -38,6 +39,7 @@ TOO_LONG = {
     ("youtube", "title"): yt.ERROR_MESSAGES["invalidTitle"],
     ("youtube", "description"): yt.ERROR_MESSAGES["invalidDescription"],
     ("youtube", "tags"): yt.ERROR_MESSAGES["invalidTags"],
+    ("youtube", "first_comment"): "YouTube : premier commentaire trop long (10 000 caractères au plus).",
     ("instagram", "caption"): f"Instagram : légende trop longue ({ig.CAPTION_MAX} caractères maximum).",
     ("threads", "text"): f"Threads : texte trop long ({th.TEXT_MAX} caractères maximum, un emoji compte pour plusieurs).",
     ("threads", "topic_tag"): "Threads : sujet invalide (50 caractères au plus, sans point ni « & »).",
@@ -64,6 +66,7 @@ EXCEPTIONS = {
     ("youtube", "default_language"): "expression régulière de code de langue",
     ("youtube", "default_audio_language"): "expression régulière de code de langue",
     ("youtube", "recording_date"): "date AAAA-MM-JJ",
+    ("youtube", "playlists"): "5 au plus, chacune par son id ou son titre",
     ("instagram", "collaborators"): "3 au plus",
     ("threads", "text"): "longueur comptée par threads_len (un emoji compte pour plusieurs)",
     ("threads", "alt_text"): "tronqué à 1000 caractères, jamais refusé",
@@ -81,7 +84,7 @@ EXPECTED_KEYS = {
     ("youtube", "video"): {"title", "description", "tags", "privacy_status", "made_for_kids", "category_id",
                            "default_language", "default_audio_language", "license", "embeddable",
                            "public_stats_viewable", "recording_date", "paid_product_placement", "synthetic_media",
-                           "notify_subscribers"},
+                           "notify_subscribers", "playlists", "first_comment"},
     ("instagram", "video"): {"caption", "share_to_feed", "thumb_offset_ms", "collaborators", "trial"},
     ("instagram", "image"): {"caption", "collaborators"},
     ("instagram", "carousel"): {"caption", "collaborators"},
@@ -420,6 +423,38 @@ def test_youtube_empty_fields_from_the_client_fall_back():
         "category_id": yt.DEFAULT_CATEGORY}
     assert _refused("youtube", {**empty, "made_for_kids": None}) == \
         "YouTube : indiquez si la vidéo est conçue pour les enfants."
+
+
+def test_exception_youtube_playlists_by_id_or_title():
+    out = _normalize("youtube", {"made_for_kids": False, "playlists": [
+        {"id": " PLabcdefghijklmnop12 "}, {"title": " Contes "}, {"title": "contes"}, {"id": "PLabcdefghijklmnop12"}]})
+    assert out["playlists"] == [{"id": "PLabcdefghijklmnop12"}, {"title": "Contes"}]
+    assert _normalize("youtube", {"made_for_kids": False, "playlists": None})["playlists"] == []
+    six = [{"title": f"Liste {i}"} for i in range(6)]
+    assert _refused("youtube", {"made_for_kids": False, "playlists": six}) == "YouTube : 5 playlists au plus."
+    for bad in (["Contes"], [{}], [{"id": "PL x"}], "Contes"):
+        assert _refused("youtube", {"made_for_kids": False, "playlists": bad}) == \
+            "YouTube : playlist invalide (son id ou son titre)."
+    assert _refused("youtube", {"made_for_kids": False, "playlists": [{"title": "a" * 151}]}) == \
+        "YouTube : titre de playlist trop long (150 caractères au plus)."
+
+
+def test_youtube_first_comment_empty_is_none():
+    assert _normalize("youtube", {"made_for_kids": False, "first_comment": "  "})["first_comment"] is None
+    assert _normalize("youtube", {"made_for_kids": False, "first_comment": " Merci ! "})["first_comment"] == "Merci !"
+
+
+@pytest.mark.parametrize("value,privacy,expected", [
+    ("2027-03-01T20:30:00.000Z", "public", "2027-03-01T20:30:00Z"),
+    ("2027-03-01T21:30:00+01:00", "public", "2027-03-01T20:30:00Z"),
+    ("2027-03-01T20:30:00Z", "unlisted", None), (None, "public", None), ("", "public", None)])
+def test_youtube_publish_at_kept_as_the_scheduled_choice(value, privacy, expected):
+    out = _normalize("youtube", {"made_for_kids": False, "privacy_status": privacy, "publish_at": value})
+    assert out.get("publish_at") == expected
+
+
+def test_youtube_publish_at_invalid():
+    assert _refused("youtube", {"made_for_kids": False, "publish_at": "demain"}) == "YouTube : date de sortie invalide."
 
 
 def test_instagram_trial_and_collaborators_by_kind():

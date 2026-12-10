@@ -135,6 +135,10 @@ class YouTubePost(Base):
     # valeur a été changé dans YouTube Studio depuis.
     remote = Column(JSON, nullable=True)
     remote_read_at = Column(DateTime, nullable=True)
+    # Vidéo ajoutée aux playlists de la cible par cm (services/youtube_playlists.py) : {id de la playlist : id de
+    # l'élément} ; premier commentaire posté à la sortie.
+    playlist_items = Column(JSON(none_as_null=True), nullable=True)
+    first_comment_id = Column(String, nullable=True)
     created_at = Column(DateTime, default=utcnow, nullable=False)
     updated_at = Column(DateTime, default=utcnow, onupdate=utcnow, nullable=False)
 

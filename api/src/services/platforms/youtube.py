@@ -18,7 +18,7 @@ yt.comment_threads, yt.comment_counts, yt.reply_comment, yt.hold_comment). `yout
 cm_jobs, cm_inbox et les routeurs sont importés dans les fonctions (cycles d'import). Aucun jeton n'est journalisé.
 """
 import re
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 from typing import Any, Optional
 
 from src.core.config import settings
@@ -28,6 +28,7 @@ from src.models.cm import T_PUBLISHED, T_PUBLISHING
 from src.models.youtube import YouTubeAccount, YouTubePost
 from src.services import crypto
 from src.services import youtube_jobs
+from src.services import youtube_playlists
 from src.services import youtube_service as yt
 from src.services.platforms import options as opt
 from src.services.platforms.base import Fail, Later, PlatformAdapter, _bool, _slugify, active_count, bad
@@ -42,6 +43,13 @@ NOTIFY_FROZEN = "YouTube : “Prévenir les abonnés” ne se change plus après
 RECONNECT_TO_EDIT = "YouTube : reconnectez la chaîne pour modifier une vidéo publiée."
 NOT_SENT_BY_CM = "Cette publication est déjà partie : elle ne peut plus être modifiée."
 BAD_RECORDING_DATE = "YouTube : date d'enregistrement invalide (AAAA-MM-JJ)."
+BAD_PUBLISH_AT = "YouTube : date de sortie invalide."
+BAD_PLAYLIST = "YouTube : playlist invalide (son id ou son titre)."
+PLAYLIST_TITLE_TOO_LONG = "YouTube : titre de playlist trop long (150 caractères au plus)."
+TOO_MANY_PLAYLISTS = "YouTube : 5 playlists au plus."
+FIRST_COMMENT_TOO_LONG = "YouTube : premier commentaire trop long (10 000 caractères au plus)."
+FIRST_COMMENT_FROZEN = "YouTube : le premier commentaire part à la sortie de la vidéo, il ne se change plus ensuite."
+PLAYLIST_ID = re.compile(r"^[\w-]{2,64}$")
 # Catégories que YouTube laisse choisir pour une vidéo (videoCategories assignables), libellés de YouTube Studio.
 CATEGORIES = (
     ("1", "Film et animation", "Film & Animation"), ("2", "Auto et véhicules", "Autos & Vehicles"),
@@ -67,6 +75,59 @@ def _recording_date(value: Any) -> Optional[str]:
     except ValueError:
         raise bad(BAD_RECORDING_DATE) from None
     return day
+
+
+def _publish_at(value: Any, privacy: str) -> Optional[str]:
+    """Choix « Planifiée » du composeur (publique à sa date), gardé et ramené en UTC. cm ne le lit pas : la vidéo
+    sort à l'heure de la cible. Sans objet pour une vidéo qui n'est pas publique."""
+    if not value:
+        return None
+    try:
+        when = datetime.fromisoformat(str(value))
+    except ValueError:
+        raise bad(BAD_PUBLISH_AT) from None
+    if privacy != "public":
+        return None
+    if when.tzinfo is not None:
+        when = when.astimezone(timezone.utc).replace(tzinfo=None)
+    return when.isoformat(timespec="seconds") + "Z"
+
+
+def _playlists(value: Any) -> list[dict]:
+    """Playlists de la vidéo : [{id}] ou [{title}], sans doublon, `yt.PLAYLISTS_MAX` au plus."""
+    if not value:
+        return []
+    if not isinstance(value, list):
+        raise bad(BAD_PLAYLIST)
+    out: list[dict] = []
+    seen: set[tuple[str, str]] = set()
+    for ref in value:
+        if not isinstance(ref, dict):
+            raise bad(BAD_PLAYLIST)
+        playlist_id, title = str(ref.get("id") or "").strip(), str(ref.get("title") or "").strip()
+        if playlist_id:
+            if not PLAYLIST_ID.match(playlist_id):
+                raise bad(BAD_PLAYLIST)
+            item, key = {"id": playlist_id}, ("id", playlist_id)
+        elif title:
+            if len(title) > yt.PLAYLIST_TITLE_MAX:
+                raise bad(PLAYLIST_TITLE_TOO_LONG)
+            item, key = {"title": title}, ("title", title.casefold())
+        else:
+            raise bad(BAD_PLAYLIST)
+        if key not in seen:
+            seen.add(key)
+            out.append(item)
+    if len(out) > yt.PLAYLISTS_MAX:
+        raise bad(TOO_MANY_PLAYLISTS)
+    return out
+
+
+def _first_comment(value: Any) -> Optional[str]:
+    text = str(value or "").strip()
+    if len(text) > yt.FIRST_COMMENT_MAX:
+        raise bad(FIRST_COMMENT_TOO_LONG)
+    return text or None
 
 
 def _yt_item(c: dict) -> dict:
@@ -178,7 +239,11 @@ class Adapter(PlatformAdapter):
                "embeddable": _bool(o.get("embeddable"), True),
                "public_stats_viewable": _bool(o.get("public_stats_viewable"), True),
                "recording_date": _recording_date(o.get("recording_date")),
-               "paid_product_placement": _bool(o.get("paid_product_placement"))}
+               "paid_product_placement": _bool(o.get("paid_product_placement")),
+               "playlists": _playlists(o.get("playlists")), "first_comment": _first_comment(o.get("first_comment"))}
+        publish_at = _publish_at(o.get("publish_at"), privacy)
+        if publish_at:
+            out["publish_at"] = publish_at
         if isinstance(o.get(yt.UPLOAD_OPTION), dict):      # avancement d'un envoi anticipé, tenu par cm
             out[yt.UPLOAD_OPTION] = o[yt.UPLOAD_OPTION]
         return out
@@ -206,6 +271,13 @@ class Adapter(PlatformAdapter):
             "synthetic_media": opt.flag("Contenu modifié ou synthétique réaliste",
                                         "Altered or realistic synthetic content", False),
             "notify_subscribers": opt.flag("Prévenir les abonnés", "Notify followers", True),
+            "playlists": {**opt.texts("Playlists (5 au plus)", "Playlists (5 max)"), "items": {
+                "type": "object", "properties": {
+                    "id": opt.text("Id de la playlist", "Playlist ID"),
+                    "title": opt.text("Titre de la playlist (créée si absente)",
+                                      "Playlist title (created if missing)", yt.PLAYLIST_TITLE_MAX)}}},
+            "first_comment": opt.text("Premier commentaire (posté à la sortie)", "First comment (posted at release)",
+                                      yt.FIRST_COMMENT_MAX),
         }, required=("made_for_kids",))
 
     def check_video(self, acc, mime: str, duration: float, size: int) -> Optional[str]:
@@ -224,16 +296,21 @@ class Adapter(PlatformAdapter):
 
     def online_edit_refused(self, acc, t, changes: dict) -> Optional[str]:
         """« Prévenir les abonnés » est un paramètre de videos.insert seulement ; `publishAt` ne se pose que sur une
-        vidéo jamais publiée ; videos.update exige youtube.force-ssl. Une vidéo publiée sans cm (lien saisi à la
-        main) n'est pas modifiable."""
+        vidéo jamais publiée ; le premier commentaire part à la sortie ; videos.update, playlistItems.insert et
+        commentThreads.insert exigent youtube.force-ssl. Une vidéo publiée sans cm (lien saisi à la main) n'est pas
+        modifiable."""
         notify = changes.get("notify_subscribers")
         sent = t.youtube_post_id is not None or t.status == T_PUBLISHED
         if sent and notify is not None and notify != _bool((t.options or {}).get("notify_subscribers"), True):
             raise bad(NOTIFY_FROZEN)
+        if (changes.get("playlists") or changes.get("first_comment")) and not yt.has_scope(acc, yt.SCOPE_FORCE_SSL):
+            return youtube_playlists.RECONNECT
         if t.status != T_PUBLISHED:
             return None
-        if "scheduled_at" in changes:
+        if "scheduled_at" in changes or changes.get("publish_at"):
             return DATE_FROZEN
+        if "first_comment" in changes:
+            return FIRST_COMMENT_FROZEN
         if t.youtube_post_id is None:
             return NOT_SENT_BY_CM
         if not yt.has_scope(acc, yt.SCOPE_FORCE_SSL):

@@ -144,6 +144,25 @@ EN = {
     "Sous-titres introuvables.": "Subtitles not found.",
     "Fichier de sous-titres introuvable : ajoutez-le de nouveau.": "Subtitle file not found: add it again.",
     "Identifiant de la piste de sous-titres absent": "Missing subtitle track ID",
+    # ---- youtube_playlists.py, platforms/youtube.py : playlists et premier commentaire d'une cible YouTube
+    "YouTube : date de sortie invalide.": "YouTube: invalid release date.",
+    "YouTube : playlist invalide (son id ou son titre).": "YouTube: invalid playlist (its ID or its title).",
+    "YouTube : titre de playlist trop long (150 caractères au plus).":
+        "YouTube: playlist title too long (150 characters max).",
+    "YouTube : 5 playlists au plus.": "YouTube: 5 playlists max.",
+    "YouTube : premier commentaire trop long (10 000 caractères au plus).":
+        "YouTube: first comment too long (10,000 characters max).",
+    "YouTube : le premier commentaire part à la sortie de la vidéo, il ne se change plus ensuite.":
+        "YouTube: the first comment is posted when the video is released and can't change afterwards.",
+    "YouTube : reconnectez la chaîne pour ajouter la vidéo à une playlist ou poster un commentaire.":
+        "YouTube: reconnect the channel to add the video to a playlist or post a comment.",
+    "Épinglez-le dans YouTube Studio : l'API ne permet pas d'épingler.":
+        "Pin it in YouTube Studio: the API can't pin comments.",
+    "YouTube : commentaires désactivés sur la vidéo, le premier commentaire n'a pas été posté.":
+        "YouTube: comments are turned off on the video, so the first comment wasn't posted.",
+    "Identifiant de la playlist absent": "Missing playlist ID",
+    "Identifiant de l'élément de playlist absent": "Missing playlist item ID",
+    "Identifiant du commentaire absent": "Missing comment ID",
     "L'envoi à Instagram a été interrompu. Réessayez.": "Upload to Instagram was interrupted. Try again.",
     "L'envoi a été interrompu plusieurs fois. Réessayez.": "The upload was interrupted several times. Try again.",
     "La routine n'a pas confirmé la publication.": "The routine didn't confirm the post.",

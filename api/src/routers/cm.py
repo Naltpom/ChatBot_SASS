@@ -406,6 +406,9 @@ async def config(db: AsyncSession = Depends(get_db), user: User = Depends(get_cm
                      # youtube_captions : PUT /targets/{id}/captions?language=&name= (corps .srt ou .vtt, 2 Mo) et
                      # DELETE /targets/{id}/captions/{langue} ; état dans options.youtube_upload.captions.
                      "youtube_captions": True,
+                     # youtube_playlists : options `playlists` ([{id} | {title}], 5 au plus, créée si absente) et
+                     # `first_comment` (posté à la sortie) ; état dans options.youtube_upload.
+                     "youtube_playlists": True,
                      "ig_trials_unlimited": app_states["ig_trials_unlimited"]["on"],
                      "clip_relay": app_states["app_clip"]["on"] and app_states["clip_relay"]["on"],
                      # platform_<réseau> : réseau ouvert pour cette personne (services/cm_platform_access.py) ; fermé,

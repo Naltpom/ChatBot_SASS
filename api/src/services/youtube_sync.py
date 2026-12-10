@@ -13,7 +13,7 @@
     réglages modifiés dans Studio sont gardés) ; visibilité (dépublier, republier) ; couverture remplacée →
     miniature reposée (`youtube_ahead.thumbnail`). Vidéos sorties depuis moins de `WINDOW`, ou cible modifiée
     depuis le dernier envoi à YouTube.
-  - sous-titres (`youtube_captions.sync`).
+  - sous-titres (`youtube_captions.sync`), playlists et premier commentaire (`youtube_playlists.sync`).
 - `push_studio(db)` (avant `youtube_ahead.upload_ahead`) : réglages de `STUDIO` (langue de l'audio, licence,
   intégration, statistiques publiques, date d'enregistrement, placement de produit payant) changés dans cm reportés
   sur une vidéo envoyée à l'avance et pas sortie ; après la sortie, `_push` les envoie avec le reste.
@@ -36,6 +36,7 @@ from src.services import cm_diffusion
 from src.services import cm_jobs
 from src.services import youtube_ahead
 from src.services import youtube_captions
+from src.services import youtube_playlists
 from src.services import youtube_service as yt
 
 logger = logging.getLogger(__name__)
@@ -140,6 +141,8 @@ def _merge(t: CmTarget, post: CmPost, yp: YouTubePost, item: dict, released: boo
         setattr(yp, key, studio)
         if key == "privacy_status":
             yp.final_privacy = studio
+            if studio != "public":      # le choix « Planifiée » du composeur ne vaut que pour une vidéo publique
+                options.pop("publish_at", None)
     rating = ((item.get("contentDetails") or {}).get("contentRating") or {}).get("ytRating")
     upload = {**(options.get(youtube_ahead.UPLOAD_KEY) or {}), "checked_at": cm_diffusion.iso(now),
               "age_restricted": rating == AGE_RESTRICTED}
@@ -284,6 +287,7 @@ async def sync(db: AsyncSession, now: datetime) -> None:
     await _reread(db, now)
     await _push(db, now)
     await youtube_captions.sync(db, now)
+    await youtube_playlists.sync(db, now)
 
 
 async def withdraw_for_replace(db: AsyncSession, t: CmTarget) -> Optional[str]:

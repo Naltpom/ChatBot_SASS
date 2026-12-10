@@ -626,6 +626,59 @@ async def captions_delete(access_token: str, caption_id: str) -> bool:
     return True
 
 
+PLAYLISTS_MAX = 5
+PLAYLIST_TITLE_MAX = 150
+PLAYLISTS_READ_MAX = 1000
+FIRST_COMMENT_MAX = 10000
+
+
+async def playlists_mine(access_token: str) -> list[dict]:
+    """Playlists de la chaîne, {id, title}, toutes les pages (1 unité par page de 50)."""
+    items = await _pages("/youtube/v3/playlists", access_token,
+                         {"part": "snippet", "mine": "true", "maxResults": "50"}, PLAYLISTS_READ_MAX)
+    return [{"id": p["id"], "title": (p.get("snippet") or {}).get("title") or ""} for p in items if p.get("id")]
+
+
+async def playlist_insert(access_token: str, title: str, privacy: str = "public") -> str:
+    """playlists.insert (50 unités) ; rend l'id de la playlist créée."""
+    body = await _api("POST", "/youtube/v3/playlists", access_token, params={"part": "snippet,status"},
+                      json={"snippet": {"title": title}, "status": {"privacyStatus": privacy}})
+    if not body.get("id"):
+        raise YouTubeError("invalid_response", "Identifiant de la playlist absent")
+    return str(body["id"])
+
+
+async def playlist_item_insert(access_token: str, playlist_id: str, video_id: str) -> str:
+    """playlistItems.insert (50 unités) : vidéo ajoutée en fin de playlist ; rend l'id de l'élément."""
+    body = await _api("POST", "/youtube/v3/playlistItems", access_token, params={"part": "snippet"},
+                      json={"snippet": {"playlistId": playlist_id,
+                                        "resourceId": {"kind": "youtube#video", "videoId": video_id}}})
+    if not body.get("id"):
+        raise YouTubeError("invalid_response", "Identifiant de l'élément de playlist absent")
+    return str(body["id"])
+
+
+async def playlist_item_delete(access_token: str, item_id: str) -> bool:
+    """playlistItems.delete (50 unités) ; False si l'élément n'existe déjà plus."""
+    try:
+        await _api("DELETE", "/youtube/v3/playlistItems", access_token, params={"id": item_id})
+    except YouTubeError as e:
+        if e.http_status == 404:
+            return False
+        raise
+    return True
+
+
+async def comment_thread_insert(access_token: str, video_id: str, text: str) -> str:
+    """commentThreads.insert (50 unités) : commentaire de la chaîne sous sa vidéo ; rend l'id du fil. Commentaires
+    désactivés sur la vidéo : YouTubeError HTTP 403."""
+    body = await _api("POST", "/youtube/v3/commentThreads", access_token, params={"part": "snippet"},
+                      json={"snippet": {"videoId": video_id, "topLevelComment": {"snippet": {"textOriginal": text}}}})
+    if not body.get("id"):
+        raise YouTubeError("invalid_response", "Identifiant du commentaire absent")
+    return str(body["id"])
+
+
 # --------------------------------------------------------------------------
 # Jetons stockés
 # --------------------------------------------------------------------------
