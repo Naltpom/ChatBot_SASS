@@ -220,6 +220,69 @@ export const OTHER_ASSISTANTS: readonly OtherAssistant[] = [
     steps: 'Connecteurs → Connecteur MCP personnalisé, collez l’adresse, authentification OAuth 2.1.' },
 ]
 
+// ---------- Publier depuis un agent ----------
+/** Carte « Publier depuis un agent » du site, de l'app et de la page publique : textes à traduire. */
+export const AGENT_PUBLISH = {
+  title: 'Publier depuis un agent',
+  intro: 'Un agent qui a la vidéo sur son disque et un shell (Claude Code…) la publie lui-même par le connecteur : il crée la publication, envoie le fichier, puis la valide.',
+  script: 'Exemple pour un agent avec un shell',
+  copyScript: 'Copier l’exemple',
+  chatTitle: 'Depuis claude.ai ou une autre IA de chat',
+  chat: 'Sans shell, donnez l’adresse https publique de la vidéo : Chapote CM la télécharge, puis la programme seul.',
+  prompt: 'Programme la vidéo https://exemple.fr/clip.mp4 sur mon compte Instagram demain à 18 h, avec la légende « Les coulisses du tournage ». Montre-moi le résumé avant de l’envoyer.',
+  copyPrompt: 'Copier la demande',
+} as const
+
+/** Étapes de l'agent, dans l'ordre : outil du connecteur (ou commande) montré tel quel, rôle à traduire. */
+export const AGENT_PUBLISH_STEPS: readonly { tool: string; text: string }[] = [
+  { tool: 'content_list_accounts', text: 'Choisit le compte où publier.' },
+  { tool: 'content_create_media_post', text: 'Crée la publication avec le nom et la taille du fichier, et reçoit ses liens d’envoi, valables 2 h.' },
+  { tool: 'curl -X PUT', text: 'Envoie le fichier en morceaux de 8 Mio, dans l’ordre, puis la couverture si besoin.' },
+  { tool: 'content_submit_post', text: 'Valide : le fichier est vérifié pour chaque réseau, puis programmé à son heure.' },
+  { tool: 'content_get_post', text: 'Suit l’état de la publication sur chaque réseau.' },
+]
+
+const AGENT_SCRIPT_TEXTS = {
+  connect: 'Brancher le connecteur, une fois :',
+  accounts: 'content_list_accounts : identifiant du compte visé (account).',
+  create: 'content_create_media_post avec le nom et la taille exacte du fichier (wc -c < clip.mp4) :',
+  links: 'Réponse : post_id, parts_url et cover_url, valables 2 h.',
+  parts: 'Morceaux de 8 Mio, dans l’ordre ; leur numéro, à partir de 0, remplace index dans parts_url.',
+  cover: 'Couverture facultative : JPEG ou PNG, 8 Mo au plus.',
+  submit: 'content_submit_post : vérifie le fichier et programme la publication ; rien ne part avant.',
+  follow: 'content_get_post : état de la publication sur chaque réseau.',
+} as const
+
+/** Exemple complet à copier pour un agent avec un shell (bash ou zsh) : les commentaires passent par `tr`, les
+ *  commandes et les paramètres des outils restent tels quels. */
+export function agentPublishScript(connectorUrl: string, tr: Translate): string {
+  const T = AGENT_SCRIPT_TEXTS
+  const say = (text: string) => `# ${tr(text)}`
+  return [
+    say(T.connect),
+    claudeCodeCommand(connectorUrl),
+    say(T.accounts),
+    say(T.create),
+    '#   {"title": "clip", "kind": "video", "file": {"name": "clip.mp4", "size": 52428800},',
+    '#    "targets": [{"account": "instagram:…", "scheduled_at": "…T18:00:00+01:00", "options": {"caption": "…"}}]}',
+    say(T.links),
+    "PARTS_URL='<parts_url>'",
+    "COVER_URL='<cover_url>'",
+    say(T.parts),
+    'split -b 8388608 -d -a 4 clip.mp4 part_',
+    'i=0',
+    'for f in part_*; do',
+    '  curl -sf -X PUT -H \'Content-Type: application/octet-stream\' --data-binary "@$f" "${PARTS_URL/\\{index\\}/$i}" || break',
+    '  i=$((i + 1))',
+    'done',
+    say(T.cover),
+    'curl -sf -X PUT -H \'Content-Type: application/octet-stream\' --data-binary @cover.jpg "$COVER_URL"',
+    say(T.submit),
+    '#   {"post_id": …}',
+    say(T.follow),
+  ].join('\n')
+}
+
 const JOURNAL_ERROR_TEXT = new Map<string, string>([
   ['mcp_off', 'MCP non disponible pour ce compte'],
   ['mcp_global_off', 'MCP temporairement coupé pour tous'],
@@ -237,4 +300,5 @@ export const MCP_ACCESS_TEXTS: readonly string[] = [
   ...Object.values(MCP_DEFAULT_CONFIRM).flatMap(c => [c.title, c.label]), MCP_DEFAULT_CONFIRM_MESSAGE,
   ...Object.values(SUMMARY_TEXTS), NO_NAME, LOOPBACK, ...Object.values(LEVEL_TEXT),
   ...Object.values(JOURNAL_STATUS).map(s => s.text), ...Object.values(DURATION_TEXTS), ...OTHER_ASSISTANTS.map(a => a.steps),
+  ...Object.values(AGENT_PUBLISH), ...AGENT_PUBLISH_STEPS.map(s => s.text), ...Object.values(AGENT_SCRIPT_TEXTS),
 ]

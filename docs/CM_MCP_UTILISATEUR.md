@@ -28,6 +28,7 @@ réglé par un admin de cm (voir « Interrupteur global »).
 | Contrôles du propriétaire d'un compte partagé au canal app | `api/src/services/cm_platform_access.py`, `cm_flags.py` |
 | Textes anglais | `api/src/i18n/en_mcp.py` |
 | Liste des outils de la page publique `/connecteur-mcp` (instantané du registre) | `shared/cm-core/mcp-tools.ts`, traductions `cm/src/i18n/en/connecteur-mcp.ts` |
+| « Publier depuis un agent » (réglages du site et de l'app, page publique) : textes, étapes, exemple à copier | `shared/cm-core/mcp-access.ts` (`AGENT_PUBLISH`, `AGENT_PUBLISH_STEPS`, `agentPublishScript`), traductions `cm/src/i18n/en/ai-connections.ts`, `mobile/src/i18n/en/ai-connections.ts` |
 | Relais | `cm/nginx.conf` |
 
 ## Adresses
@@ -427,6 +428,87 @@ refusés par la route, comme dans l'app.
 
 Toutes les routes sont sous `/api/cm/`. Messages privés : texte seulement (pas de pièce jointe). Objet du journal :
 `comment:<id>`, `keyword_rule:<id>`, `account:<plateforme:id>`.
+
+## Publier depuis un agent
+
+Un assistant branché au connecteur avec Content en « Lecture et actions » publie un fichier par les outils d'envoi.
+La carte « Publier depuis un agent » de Réglages → IA & MCP, onglet MCP (site et app, MCP utilisable) en montre les
+étapes, l'exemple ci-dessous à copier (adresse du connecteur de l'instance) et une demande type pour une IA de chat ;
+la page publique `/connecteur-mcp` en reprend les étapes et la demande, et renvoie aux réglages pour l'exemple.
+
+### Agent avec un shell (Claude Code…)
+
+L'agent appelle les outils du connecteur et lance les commandes `split` et `curl` dans son shell (bash ou zsh) :
+
+```sh
+# Brancher le connecteur, une fois :
+claude mcp add --transport http cm https://cm.chapote.fr/mcp
+# content_list_accounts : identifiant du compte visé (account).
+# content_create_media_post avec le nom et la taille exacte du fichier (wc -c < clip.mp4) :
+#   {"title": "clip", "kind": "video", "file": {"name": "clip.mp4", "size": 52428800},
+#    "targets": [{"account": "instagram:…", "scheduled_at": "…T18:00:00+01:00", "options": {"caption": "…"}}]}
+# Réponse : post_id, parts_url et cover_url, valables 2 h.
+PARTS_URL='<parts_url>'
+COVER_URL='<cover_url>'
+# Morceaux de 8 Mio, dans l’ordre ; leur numéro, à partir de 0, remplace index dans parts_url.
+split -b 8388608 -d -a 4 clip.mp4 part_
+i=0
+for f in part_*; do
+  curl -sf -X PUT -H 'Content-Type: application/octet-stream' --data-binary "@$f" "${PARTS_URL/\{index\}/$i}" || break
+  i=$((i + 1))
+done
+# Couverture facultative : JPEG ou PNG, 8 Mo au plus.
+curl -sf -X PUT -H 'Content-Type: application/octet-stream' --data-binary @cover.jpg "$COVER_URL"
+# content_submit_post : vérifie le fichier et programme la publication ; rien ne part avant.
+#   {"post_id": …}
+# content_get_post : état de la publication sur chaque réseau.
+```
+
+- `split -d -a 4` numérote `part_0000`, `part_0001`… : l'ordre alphabétique est celui des morceaux. Seul `{index}`
+  change dans `parts_url` ; le reste de l'adresse (personne, expiration, signature) est passé tel quel.
+- Un morceau refusé arrête la boucle. Liens expirés (2 h) : `content_upload_links` en rend de nouveaux ; un morceau
+  déjà reçu est ignoré, l'envoi reprend au premier manquant (`received_bytes` / `part_size` de `content_get_post`).
+- Carrousel : `items [{name, size}]` à la place de `file`, puis la même boucle pour chaque élément de `items`, avec
+  son propre `parts_url`.
+- Image de couverture déjà en ligne : `content_set_cover` avec son adresse https plutôt que le `PUT`.
+- Sans `scheduled_at`, la cible part dès la validation du fichier ; `draft: true` garde un brouillon.
+
+### IA de chat sans shell (claude.ai…)
+
+La personne donne l'adresse https publique du fichier (vidéo, image ou story ; ni carrousel ni son) ; l'assistant
+appelle `content_create_media_post` avec `media_url`, cm télécharge le fichier et programme seul en 15 min au plus,
+puis l'assistant suit avec `content_get_post` (`download`, cibles). Pas de `content_submit_post`. Demande type :
+
+> Programme la vidéo https://exemple.fr/clip.mp4 sur mon compte Instagram demain à 18 h, avec la légende « Les
+> coulisses du tournage ». Montre-moi le résumé avant de l'envoyer.
+
+### Options par réseau
+
+Dans `targets[].options`, comme `POST /posts` ([CM_ROUTINES.md](CM_ROUTINES.md) §2) :
+
+| Réseau | Clés |
+|---|---|
+| Instagram | `caption`, `hashtags`, `collaborators` |
+| TikTok | `title` (légende), `mode` (`direct` ou `draft`), `privacy_level`, `allow_comment`, `allow_duet`, `allow_stitch` |
+| YouTube | `title`, `description`, `tags`, `privacy_status`, `made_for_kids` |
+| Threads | `text` |
+| Facebook | `description` |
+
+Une clé absente prend le texte commun `caption`. Natures et réseaux ouverts à la personne : `content_post_kinds`.
+
+### Hors MCP
+
+Restent aux routines et à l'app, sans outil du connecteur :
+
+- Instagram « géré par la routine » (`prend`, `fait`, `echec`, `/routine/actions`, `/routine/comments`) ;
+- file « Traité MCP » du jeton de service (`agent=todo`, `agent-done` en lot) ;
+- prévisions (`POST /predictions`, jeton de service seul) ;
+- rotation du stockage sans accord : elle ne se fait qu'avec `confirm_rotation` = les `candidate_ids` acceptés ;
+- bloc `archive` des contes et renvoi des couvertures ;
+- Reels d'essai liés (`variant_of`) ;
+- user stories et bilan d'audience (superadmins) ;
+- relais de Proto Cut ;
+- carrousel par adresse et son (podcast) : le carrousel passe par `items`, le son par l'app.
 
 ## Connexions IA (API de la personne)
 

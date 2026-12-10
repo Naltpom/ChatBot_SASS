@@ -26,8 +26,10 @@ EN = {
     "Personne inconnue.": "Unknown person.",
     "Une publication ne vise que des comptes d'un même propriétaire : faites une publication par propriétaire.":
         "A post can only target accounts of the same owner: make one post per owner.",
-    "Une vidéo se programme depuis la bibliothèque : donnez `asset_id` (content_list_assets).":
-        "A video is scheduled from the library: give `asset_id` (content_list_assets).",
+    "Une vidéo se programme ici depuis la bibliothèque (`asset_id`, content_list_assets) ; un fichier de "
+    "l'assistant ou d'une adresse : content_create_media_post.":
+        "Here a video is scheduled from the library (`asset_id`, content_list_assets); for a file from the assistant "
+        "or from an address: content_create_media_post.",
     "Ce brouillon a déjà été programmé ou écarté.": "This draft has already been scheduled or dismissed.",
     "Ce brouillon ne vise aucun compte : ouvrez-le pour choisir.":
         "This draft targets no account: open it to choose.",

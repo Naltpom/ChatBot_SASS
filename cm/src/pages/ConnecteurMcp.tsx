@@ -1,13 +1,14 @@
 // Page publique /connecteur-mcp : le connecteur MCP de cm expliqué à qui ne connaît pas le MCP (ce qu'il permet, comment
-// le brancher, liste des outils, sécurité ; contrat : docs/CM_MCP_UTILISATEUR.md). Mise en page et classes de
-// /fonctionnalites et /vision. PRÉ-RENDUE au build (src/prerender.tsx, scripts/prerender.mjs) : la liste des outils
-// vient de core/mcp-tools.ts, instantané du registre de l'API vérifié par api/tests/test_cm_user_mcp_tools_list.py.
+// le brancher, publier depuis un agent, liste des outils, sécurité ; contrat : docs/CM_MCP_UTILISATEUR.md). Mise en page
+// et classes de /fonctionnalites et /vision. PRÉ-RENDUE au build (src/prerender.tsx, scripts/prerender.mjs) : la liste
+// des outils vient de core/mcp-tools.ts, instantané du registre de l'API vérifié par
+// api/tests/test_cm_user_mcp_tools_list.py.
 import { useEffect } from 'react'
 import { Link } from 'react-router-dom'
 import { BrandMark } from '../components/ui'
 import { aiSettingsWebPath } from '../core/ai-settings.ts'
 import { APPS } from '../core/apps.ts'
-import { LEVEL_TEXT } from '../core/mcp-access.ts'
+import { AGENT_PUBLISH, AGENT_PUBLISH_STEPS, LEVEL_TEXT } from '../core/mcp-access.ts'
 import { mcpToolSections, mcpToolsOf, type McpTool } from '../core/mcp-tools.ts'
 import { t } from '../i18n'
 import { CONNECTOR_URL, SECURITY_POINTS, assistantGuides, type AssistantGuide } from './connecteur-mcp-logic'
@@ -41,6 +42,25 @@ function ToolList({ tools }: { tools: McpTool[] }) {
         </li>
       ))}
     </ul>
+  )
+}
+
+/** Version courte de la carte « Publier depuis un agent » des réglages, où se trouve l'exemple complet à copier. */
+function AgentPublish() {
+  return (
+    <section className="fx-wrap fx-block" aria-labelledby="mcp-agent">
+      <h2 id="mcp-agent">{t(AGENT_PUBLISH.title)}</h2>
+      <p className="fx-sub">{t(AGENT_PUBLISH.intro)}</p>
+      <ol className="list">
+        {AGENT_PUBLISH_STEPS.map(s => (
+          <li key={s.tool}><span><strong>{t(s.text)}</strong><code className="fx-hint">{s.tool}</code></span></li>
+        ))}
+      </ol>
+      <h3>{t(AGENT_PUBLISH.chatTitle)}</h3>
+      <p className="fx-sub">{t(AGENT_PUBLISH.chat)}</p>
+      <p><code className="secret">{t(AGENT_PUBLISH.prompt)}</code></p>
+      <Link to={SETTINGS} className="vx-link">{t('Ouvrir Réglages → IA & MCP')} →</Link>
+    </section>
   )
 }
 
@@ -119,6 +139,8 @@ export default function ConnecteurMcp() {
           <ul className="fx-cards">{assistantGuides().map(g => <Guide key={g.id} g={g} />)}</ul>
           <p className="fx-sources">{t('Gemini et DeepSeek n’acceptent pas encore de connecteur personnalisé.')}</p>
         </section>
+
+        <AgentPublish />
 
         <Tools />
 

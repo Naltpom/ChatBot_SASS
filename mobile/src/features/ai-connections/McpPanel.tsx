@@ -1,6 +1,6 @@
 // Réglages → IA & MCP, onglet MCP (app/settings/ai.tsx, docs/CM_MCP_UTILISATEUR.md) : assistants IA reliés au MCP de
 // cm. Selon l'état de la personne (aiConnectionsView) :
-// - ready : adresse du connecteur et commande Claude Code à copier, autres assistants ;
+// - ready : adresse du connecteur et commande Claude Code à copier, autres assistants, publication depuis un agent ;
 // - paused : bandeau « MCP temporairement coupé pour tous », connexions gardées ;
 // - user_off : « MCP disponible » éteint pour la personne, connexions encore révocables ;
 // - hidden (404 de l'API, ou ni MCP ni connexion) : `onHidden`, l'écran retire l'onglet.
@@ -14,7 +14,7 @@ import { MCP_CONNECTOR_PAGE } from '../../core/mcp-tools.ts'
 import { getAiConnections, getAiJournal, revokeAiConnection, revokeAllAiConnections } from '../../lib/api-ai-connections'
 import { API_URL, ApiError } from '../../lib/http'
 import { t } from '../../lib/i18n'
-import { ConnectionsCard, ConnectorCard, JournalRow, OtherAssistantsCard } from './parts'
+import { AgentPublishCard, ConnectionsCard, ConnectorCard, JournalRow, OtherAssistantsCard } from './parts'
 import { revokedText } from './logic'
 import { Button, Label, Msg, SCREEN_MAX_WIDTH, Skeleton, Txt } from '../../ui/kit'
 import { CellDivider, List } from '../../ui/list'
@@ -90,7 +90,7 @@ export function McpPanel({ onHidden }: { onHidden: () => void }) {
         </Msg>
       ) : null}
       {view === 'user_off' ? <Msg>{t('Le MCP n’est pas disponible pour votre compte : vos assistants IA ne peuvent plus agir. Vous pouvez encore révoquer leurs connexions.')}</Msg> : null}
-      {view === 'ready' ? <><ConnectorCard origin={API_URL} /><OtherAssistantsCard /></> : null}
+      {view === 'ready' ? <><ConnectorCard origin={API_URL} /><OtherAssistantsCard /><AgentPublishCard origin={API_URL} /></> : null}
       <Button small kind="ghost" icon="external" title={t('Ce que l’assistant peut faire')}
         onPress={() => { WebBrowser.openBrowserAsync(`${API_URL}${MCP_CONNECTOR_PAGE}`).catch(() => {}) }} />
       <ConnectionsCard connections={data ? connections : null} onRevoke={revoke} onRevokeAll={revokeAll} />

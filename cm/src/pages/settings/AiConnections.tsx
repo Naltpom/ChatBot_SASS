@@ -1,6 +1,6 @@
 // Réglages → IA & MCP, onglet MCP (docs/CM_MCP_UTILISATEUR.md) : lien vers la page publique du connecteur, lien
 // « Ajouter à Claude », adresse du connecteur MCP et commande Claude Code à copier, installation dans les autres
-// assistants, assistants connectés à révoquer, journal de leurs appels. L'onglet n'est proposé que si l'API le permet
+// assistants, publication depuis un agent, assistants connectés à révoquer, journal de leurs appels. L'onglet n'est proposé que si l'API le permet
 // (ai-settings-logic.ts) ; « MCP disponible » éteint, les connexions restent révocables.
 import { useEffect, useState } from 'react'
 import { Link, Navigate } from 'react-router-dom'
@@ -9,7 +9,7 @@ import { ApiError } from '../../api'
 import { confirmDialog } from '../../components/confirm'
 import { Icon, Msg, Skeleton } from '../../components/ui'
 import {
-  OTHER_ASSISTANTS, aiConnectionsView, appendJournal, claudeConnectorLink, connectionAppLines, connectionName,
+  AGENT_PUBLISH, AGENT_PUBLISH_STEPS, OTHER_ASSISTANTS, agentPublishScript, aiConnectionsView, appendJournal, claudeConnectorLink, connectionAppLines, connectionName,
   cursorInstallLink, durationText, hostLabel, journalStatus, vscodeInstallLink, type AiConnection, type AiConnections, type AiJournalEntry,
 } from '../../core/mcp-access.ts'
 import { MCP_CONNECTOR_PAGE } from '../../core/mcp-tools.ts'
@@ -20,20 +20,38 @@ import { connectorTexts, JOURNAL_PAGE, journalError, withoutConnection } from '.
 type Note = { kind: 'ok' | 'err'; text: string } | null
 const COPIED_MS = 1500
 
-function CopyLine({ label, value }: { label: string; value: string }) {
+/** `label` : ce qui est copié, pour les lecteurs d'écran quand le bouton ne dit que « Copier » ; `text` : libellé qui le
+ *  dit déjà. */
+function CopyButton({ value, label, text }: { value: string; label?: string; text?: string }) {
   const [copied, setCopied] = useState(false)
   const copy = async () => {
     try { await navigator.clipboard.writeText(value); setCopied(true); window.setTimeout(() => setCopied(false), COPIED_MS) } catch { /* presse-papiers refusé */ }
   }
   return (
+    <button type="button" className="btn btn-sm" onClick={copy} aria-label={label ? t('Copier : {label}', { label }) : undefined}>
+      <Icon name={copied ? 'check' : 'link'} size={16} />{copied ? t('Copié') : text ?? t('Copier')}
+    </button>
+  )
+}
+
+function CopyLine({ label, value }: { label: string; value: string }) {
+  return (
     <div className="col" style={{ gap: 4 }}>
       <span className="small strong">{label}</span>
       <div className="row-nw" style={{ gap: 8 }}>
         <code className="grow ellipsis" title={value}>{value}</code>
-        <button type="button" className="btn btn-sm" onClick={copy} aria-label={t('Copier : {label}', { label })}>
-          <Icon name={copied ? 'check' : 'link'} size={16} />{copied ? t('Copié') : t('Copier')}
-        </button>
+        <CopyButton value={value} label={label} />
       </div>
+    </div>
+  )
+}
+
+/** Texte de plusieurs lignes montré en entier, avec son bouton de copie. */
+function CopyBlock({ value, text }: { value: string; text: string }) {
+  return (
+    <div className="col" style={{ gap: 8 }}>
+      <pre className="kw-msg" style={{ margin: 0 }}>{value}</pre>
+      <span className="sec-start"><CopyButton value={value} text={text} /></span>
     </div>
   )
 }
@@ -82,6 +100,34 @@ function OtherAssistants() {
         ))}
       </ul>
       <p className="tiny muted" style={{ margin: 0 }}>{t('Gemini et DeepSeek n’acceptent pas encore de connecteur personnalisé.')}</p>
+    </section>
+  )
+}
+
+/** Un agent avec un shell envoie lui-même le fichier par les liens signés ; une IA de chat donne une adresse publique. */
+function AgentPublish() {
+  const { url } = connectorTexts(window.location.origin)
+  return (
+    <section className="card col set-card" aria-labelledby="t-mcp-agent">
+      <h2 id="t-mcp-agent">{t(AGENT_PUBLISH.title)}</h2>
+      <p className="tiny muted" style={{ margin: 0 }}>{t(AGENT_PUBLISH.intro)}</p>
+      <ol className="list">
+        {AGENT_PUBLISH_STEPS.map(s => (
+          <li key={s.tool}>
+            <span className="grow col" style={{ gap: 2, minWidth: 0 }}>
+              <code className="small">{s.tool}</code>
+              <span className="tiny muted">{t(s.text)}</span>
+            </span>
+          </li>
+        ))}
+      </ol>
+      <details className="fold-plain">
+        <summary className="small strong">{t(AGENT_PUBLISH.script)}</summary>
+        <div style={{ marginTop: 8 }}><CopyBlock value={agentPublishScript(url, t)} text={t(AGENT_PUBLISH.copyScript)} /></div>
+      </details>
+      <h3 className="small strong" style={{ margin: 0 }}>{t(AGENT_PUBLISH.chatTitle)}</h3>
+      <p className="tiny muted" style={{ margin: 0 }}>{t(AGENT_PUBLISH.chat)}</p>
+      <CopyBlock value={t(AGENT_PUBLISH.prompt)} text={t(AGENT_PUBLISH.copyPrompt)} />
     </section>
   )
 }
@@ -196,7 +242,7 @@ export default function AiConnectionsSettings() {
       {loadErr && <Msg kind="err">{loadErr}</Msg>}
       {view === 'paused' && <Msg kind="info">{t('MCP temporairement coupé pour tous : vos assistants ne peuvent rien faire pour l’instant. Vos connexions sont gardées.')}</Msg>}
       {view === 'user_off' && <Msg kind="info">{t('Le MCP n’est pas disponible pour votre compte : vos assistants ne peuvent plus rien faire. Vous pouvez révoquer leurs connexions.')}</Msg>}
-      {view === 'ready' && <><Connector /><OtherAssistants /></>}
+      {view === 'ready' && <><Connector /><OtherAssistants /><AgentPublish /></>}
       {!data && !loadErr ? <Skeleton h={56} n={2} /> : data && (
         <section className="card col set-card" aria-labelledby="t-mcp-list">
           <h2 id="t-mcp-list">{t('Assistants connectés · {n}', { n: data.connections.length })}</h2>

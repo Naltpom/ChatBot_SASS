@@ -2,9 +2,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  ADMIN_MCP_PATH, JOURNAL_STATUS, LEVEL_TEXT, MCP_ACCESS_TEXTS, MCP_DEFAULT_LABEL, MCP_NOTE_MAX, OTHER_ASSISTANTS,
+  ADMIN_MCP_PATH, AGENT_PUBLISH, AGENT_PUBLISH_STEPS, JOURNAL_STATUS, LEVEL_TEXT, MCP_ACCESS_TEXTS, MCP_DEFAULT_LABEL, MCP_NOTE_MAX, OTHER_ASSISTANTS,
   adminFeaturePath, adminUserFeaturePath, adminUserMcpPath, aiConnectionPath, aiConnectionsPath, aiConnectionsSummary,
-  aiConnectionsView, aiJournalPath, appendJournal, base64Text, claudeCodeCommand, claudeConnectorLink, connectionAppLines,
+  agentPublishScript, aiConnectionsView, aiJournalPath, appendJournal, base64Text, claudeCodeCommand, claudeConnectorLink, connectionAppLines,
   connectionApps, connectionName, cursorInstallLink, durationText, hostLabel, journalErrorText, journalStatus, mcpChoiceOf,
   mcpConnectorUrl, mcpDefaultChoice, mcpDefaultConfirm, mcpDefaultValue, mcpGlobalNote, mcpLocked, mcpSourceText,
   vscodeInstallLink, type AiConnection, type AiConnectionsView, type AiJournalEntry, type McpFeatureState,
@@ -16,6 +16,7 @@ const conn = (apps: AiConnection['apps']): AiConnection =>
   ({ id: 1, client_name: 'Claude', redirect_host: 'claude.ai', apps, created_at: null, last_used_at: null, expires_at: null })
 const entry = (id: number): AiJournalEntry =>
   ({ id, at: null, client: null, tool: 'list_posts', status: 'ok', error_code: null, duration_ms: null, items: null, object: null })
+const CONNECTOR = 'https://cm.chapote.fr/mcp'
 const tr = (text: string, values?: Record<string, string | number>) =>
   `[${text.replaceAll(/\{(\w+)\}/g, (_, k: string) => String(values?.[k] ?? `{${k}}`))}]`
 
@@ -238,4 +239,34 @@ test('chaque texte rendu par les Connexions IA et le MCP par défaut est dans la
   asked.push(...OTHER_ASSISTANTS.map(a => a.steps))
   assert.deepEqual([...texts, ...asked].filter(s => !MCP_ACCESS_TEXTS.includes(s)), [])
   assert.equal(new Set(MCP_ACCESS_TEXTS).size, MCP_ACCESS_TEXTS.length)
+})
+
+test('publier depuis un agent : étapes dans l’ordre des outils, textes à traduire', () => {
+  assert.deepEqual(AGENT_PUBLISH_STEPS.map(s => s.tool),
+    ['content_list_accounts', 'content_create_media_post', 'curl -X PUT', 'content_submit_post', 'content_get_post'])
+  for (const text of [...Object.values(AGENT_PUBLISH), ...AGENT_PUBLISH_STEPS.map(s => s.text)]) assert.ok(MCP_ACCESS_TEXTS.includes(text), text)
+  assert.match(AGENT_PUBLISH.prompt, /https:\/\/\S+\.mp4/)
+})
+
+test('exemple de l’agent : adresse du connecteur, outils dans l’ordre, envoi en morceaux de 8 Mio', () => {
+  const url = mcpConnectorUrl('https://cm.chapote.fr/')
+  const script = agentPublishScript(url, s => s)
+  assert.equal(script.split('\n')[1], 'claude mcp add --transport http cm https://cm.chapote.fr/mcp')
+  const at = (needle: string) => { const i = script.indexOf(needle); assert.ok(i >= 0, needle); return i }
+  const order = ['content_list_accounts', 'content_create_media_post', 'split -b 8388608 -d -a 4 clip.mp4 part_',
+    '"${PARTS_URL/\\{index\\}/$i}"', '"$COVER_URL"', 'content_submit_post', 'content_get_post'].map(at)
+  assert.deepEqual(order, [...order].sort((a, b) => a - b))
+  assert.match(script, /"file": \{"name": "clip\.mp4", "size": \d+\}/)
+})
+
+test('exemple de l’agent : chaque commentaire traduit, chaque commande telle quelle', () => {
+  const fr = agentPublishScript(CONNECTOR, s => s).split('\n')
+  const en = agentPublishScript(CONNECTOR, tr).split('\n')
+  assert.equal(en.length, fr.length)
+  fr.forEach((line, i) => {
+    const said = /^# \S/.test(line)
+    assert.equal(en[i], said ? `# [${line.slice(2)}]` : line)
+    if (said) assert.ok(MCP_ACCESS_TEXTS.includes(line.slice(2)), line)
+  })
+  assert.equal(fr.filter(l => /^# \S/.test(l)).length, 8)
 })

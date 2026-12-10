@@ -1,11 +1,12 @@
 // Pièces de Réglages → Connexions IA : lien « Ajouter à Claude » et adresse du connecteur à copier, autres assistants,
-// liste des connexions, ligne du journal.
+// publication depuis un agent, liste des connexions, ligne du journal.
 import * as Clipboard from 'expo-clipboard'
 import { useEffect, useState } from 'react'
 import { Linking, View } from 'react-native'
 import {
-  OTHER_ASSISTANTS, claudeCodeCommand, claudeConnectorLink, connectionAppLines, connectionName, hostLabel, journalErrorText, journalStatus,
-  mcpConnectorUrl, type AiConnection, type AiJournalEntry,
+  AGENT_PUBLISH, AGENT_PUBLISH_STEPS, OTHER_ASSISTANTS, agentPublishScript, claudeCodeCommand, claudeConnectorLink,
+  connectionAppLines, connectionName, hostLabel, journalErrorText, journalStatus, mcpConnectorUrl, type AiConnection,
+  type AiJournalEntry,
 } from '../../core/mcp-access.ts'
 import { fmtAgo, fmtDateTime } from '../../lib/format'
 import { locale, t } from '../../lib/i18n'
@@ -50,6 +51,39 @@ export function ConnectorCard({ origin }: { origin: string }) {
       <CopyBlock title={t('Adresse du connecteur')} value={url} button={t('Copier l’adresse')} copied={copied === 'url'} onCopy={() => copy('url', url)} />
       <CopyBlock title={t('Commande Claude Code')} value={command} button={t('Copier la commande')} copied={copied === 'command'} onCopy={() => copy('command', command)} />
       <Txt size={12} muted>{t('Lancez la commande dans un terminal, puis autorisez la connexion dans le navigateur qui s’ouvre.')}</Txt>
+    </Card>
+  )
+}
+
+/** Un agent avec un shell envoie lui-même le fichier par les liens signés ; une IA de chat donne une adresse publique.
+ *  `origin` : adresse de cm servie à l'app. */
+export function AgentPublishCard({ origin }: { origin: string }) {
+  const script = agentPublishScript(mcpConnectorUrl(origin), t)
+  const prompt = t(AGENT_PUBLISH.prompt)
+  const [copied, setCopied] = useState<'script' | 'prompt' | null>(null)
+  useEffect(() => {
+    if (!copied) return
+    const tm = setTimeout(() => setCopied(null), COPIED_MS)
+    return () => clearTimeout(tm)
+  }, [copied])
+  const copy = (key: 'script' | 'prompt', text: string) => { Clipboard.setStringAsync(text).then(() => setCopied(key)).catch(() => {}) }
+  return (
+    <Card>
+      <Label>{t(AGENT_PUBLISH.title)}</Label>
+      <Txt small muted>{t(AGENT_PUBLISH.intro)}</Txt>
+      {AGENT_PUBLISH_STEPS.map((s, i) => (
+        <View key={s.tool} style={{ gap: 2 }}>
+          <Txt size={13} bold style={{ fontFamily: 'monospace' }}>{`${i + 1}. ${s.tool}`}</Txt>
+          <Txt size={12} muted>{t(s.text)}</Txt>
+        </View>
+      ))}
+      <CopyBlock title={t(AGENT_PUBLISH.script)} value={script} button={t(AGENT_PUBLISH.copyScript)} copied={copied === 'script'}
+        onCopy={() => copy('script', script)} />
+      <Divider />
+      <Txt bold>{t(AGENT_PUBLISH.chatTitle)}</Txt>
+      <Txt size={12} muted>{t(AGENT_PUBLISH.chat)}</Txt>
+      <CopyBlock title={t('Exemple de demande')} value={prompt} button={t(AGENT_PUBLISH.copyPrompt)} copied={copied === 'prompt'}
+        onCopy={() => copy('prompt', prompt)} />
     </Card>
   )
 }
