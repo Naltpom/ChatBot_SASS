@@ -247,6 +247,9 @@ const EN: Record<string, string> = {
   'écrivez le texte de la publication.': 'write the text of the post.',
   'une vidéo LinkedIn dure de 3 s à {max}.': 'a LinkedIn video lasts 3 s to {max}.',
   'image trop lourde pour LinkedIn ({max} au plus).': 'image too large for LinkedIn ({max} max).',
+  'vidéo MP4 seulement sur LinkedIn.': 'MP4 video only on LinkedIn.',
+  'images seulement dans un carrousel LinkedIn (pas de vidéo).': 'images only in a LinkedIn carousel (no video).',
+  'image JPEG, PNG ou GIF seulement sur LinkedIn (pas de WebP).': 'JPEG, PNG or GIF image only on LinkedIn (no WebP).',
   'Document': 'Document',
 }
 

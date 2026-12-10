@@ -65,6 +65,19 @@ export const THREADS_REPLY_LABEL: Record<string, string> = {
 }
 export const FB_FORMAT_LABEL: Record<FacebookOpts['format'], string> = { auto: 'Reel si 3 à 90 s, sinon vidéo', reel: 'Reel', video: 'Vidéo classique' }
 export const LINKEDIN_VISIBILITY_LABEL: Record<LinkedInVisibility, string> = { PUBLIC: 'Tout le monde', CONNECTIONS: 'Vos relations' }
+const extOf = (name: string) => (/\.([a-z0-9]+)$/i.exec(name)?.[1] || '').toLowerCase()
+// Le type MIME du sélecteur prime ; sans lui, l'extension du nom.
+const isWebp = (f: MediaFile) => (f.mime ? f.mime === 'image/webp' : extOf(f.name) === 'webp')
+const isVideoMedia = (f: MediaFile) => (f.mime ? f.mime.startsWith('video/') : ['mp4', 'mov', 'm4v', 'webm', '3gp', 'mkv'].includes(extOf(f.name)))
+const isMp4 = (f: MediaFile) => (f.mime ? f.mime === 'video/mp4' : extOf(f.name) === 'mp4')
+/** Format des fichiers refusé par LinkedIn : WebP, vidéo dans un carrousel, vidéo autre que MP4. */
+export function linkedinFileProblems(kind: PostKind, files: readonly MediaFile[] | undefined): string[] {
+  const out: string[] = [], list = files || []
+  if (kind === 'video' && list.some(f => isVideoMedia(f) && !isMp4(f))) out.push(`vidéo MP4 seulement sur LinkedIn.`)
+  if (kind === 'carousel' && list.some(isVideoMedia)) out.push(`images seulement dans un carrousel LinkedIn (pas de vidéo).`)
+  if ((kind === 'image' || kind === 'carousel') && list.some(isWebp)) out.push(`image JPEG, PNG ou GIF seulement sur LinkedIn (pas de WebP).`)
+  return out
+}
 /** Texte qui partira sur LinkedIn : le sien, sinon la légende commune, sinon le titre. */
 export const linkedinText = (o: Pick<LinkedInOpts, 'text'>, caption: string, title: string) => (o.text || caption || title).trim()
 /** Facebook : format d'une vidéo déjà planifiée (fiche de publication ; libellés plus courts que FB_FORMAT_LABEL). */
@@ -116,7 +129,12 @@ export interface ProblemContext {
   /** Options du compte lues chez la plateforme (TikTok : creator info). */
   creator: CreatorState | undefined
   config: Config | null; fmtDuration: Fmt; fmtSize: Fmt
+  /** Fichiers choisis (la vidéo, l'image ou les éléments du carrousel) : nom et type MIME quand le sélecteur le donne ;
+   *  absent : rien à contrôler sur le format. */
+  files?: readonly MediaFile[]
 }
+/** Fichier choisi sur le téléphone, tel que le sélecteur le décrit. */
+export interface MediaFile { name: string; mime?: string | null }
 /** Réglages communs de l'étape 1, recopiés dans les réseaux qui les connaissent. */
 export interface CommonChoices { kids: '' | 'yes' | 'no'; ai: boolean }
 export interface RecapExtra { privacyLabel?: (v: string) => string; coverImage?: boolean; fmtMs?: (ms: number) => string; kind: PostKind }
@@ -652,6 +670,7 @@ export const APP_PLATFORMS: { [P in Platform]: AppPlatform<OptsOf[P]> } = {
         if (s.kind === 'video' && s.duration != null && (s.duration < 3 || s.duration > maxSec)) out.push(`une vidéo LinkedIn dure de 3 s à ${s.fmtDuration(maxSec)}.`)
         const maxImg = s.config?.linkedin_image_max_bytes || 10 * 1024 * 1024
         if (s.kind === 'image' && s.size != null && s.size > maxImg) out.push(`image trop lourde pour LinkedIn (${s.fmtSize(maxImg)} au plus).`)
+        out.push(...linkedinFileProblems(s.kind, s.files))
         return out
       },
       needsOptions: () => false,
