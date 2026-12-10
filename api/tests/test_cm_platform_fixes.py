@@ -73,7 +73,7 @@ async def test_stats_with_threads_and_facebook_accounts(pg_session, cmenv, metae
         assert by["facebook"]["metrics"] == ["followers", "views", "likes", "comments"]
         assert "saves" not in by["threads"]["metrics"] and "saves" not in by["facebook"]["metrics"]
         assert "shares" not in by["facebook"]["metrics"]
-        assert set(st["metrics"]) == {"tiktok", "youtube", "instagram", "threads", "facebook", "podcast"}
+        assert set(st["metrics"]) == {"tiktok", "youtube", "instagram", "threads", "facebook", "podcast", "linkedin"}
         assert by["threads"]["views"] == 50 and by["facebook"]["views"] == 70
         assert st["totals"]["views"] == 220 and st["totals"]["followers"] == 1500
         fb_row = next(r for r in st["accounts"] if r["platform"] == "facebook")

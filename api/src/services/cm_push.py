@@ -581,7 +581,8 @@ async def _collect_events(db: AsyncSession, fan: _Fanout) -> None:
             if not (phone or bell):
                 continue
             label = _label(platform)
-            name = getattr(acc, "username", None) or getattr(acc, "display_name", None) or getattr(acc, "title", None) or ""
+            name = getattr(acc, "username", None) or getattr(acc, "display_name", None) or getattr(acc, "title", None) \
+                or getattr(acc, "name", None) or ""
             data = {"type": "reconnect", "platform": platform, "account_id": acc.id}
             fan.add(await audience.users(acc, platform, acc.id), key="reconnect",
                     title=f"{label} à reconnecter",

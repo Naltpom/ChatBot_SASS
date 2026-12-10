@@ -77,7 +77,7 @@ async def _check_file(db: AsyncSession, post: CmPost, path: str, size: int, kind
         with open(path, "rb") as f:
             k = cm.media_image_kind(f.read(16))
         if k is None:
-            await _reject(db, post, "Image refusée : JPEG, PNG ou WebP seulement.")
+            await _reject(db, post, "Image refusée : JPEG, PNG, WebP ou GIF seulement.")
         mime = f"image/{k}"
         for t in targets:
             err = cm.check_image_for(t.platform, mime, size)

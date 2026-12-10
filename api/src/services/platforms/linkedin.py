@@ -12,6 +12,9 @@ logger `src.services.cm_jobs`, jamais de jeton (seulement `e.code`).
 import logging
 from typing import Any, Optional
 
+from sqlalchemy import select
+
+from src.core.time import utcnow
 from src.models.cm import POST_KIND_CAROUSEL, POST_KIND_IMAGE, POST_KIND_VIDEO, T_PUBLISHING, LinkedInAccount
 from src.services import linkedin_service as li
 from src.services.platforms import options as opt
@@ -215,6 +218,24 @@ class Adapter(PlatformAdapter):
     # ---- Jetons ------------------------------------------------------------------------------------------
     async def valid_token(self, db, acc) -> str:
         return await li.valid_token(db, acc)
+
+    async def refresh_tokens_due(self, db) -> None:
+        """Jetons proches de l'expiration : rafraîchis s'il existe un refresh token, sinon le profil passe « à
+        reconnecter » dès que son jeton a expiré (notification `reconnect` sans attendre une publication)."""
+        due = (await db.execute(select(LinkedInAccount).where(
+            LinkedInAccount.revoked_at.is_(None), LinkedInAccount.needs_reconnect.is_(False),
+            LinkedInAccount.access_token_expires_at <= utcnow() + li.REFRESH_MARGIN))).scalars().all()
+        for acc in due:
+            try:
+                await li.valid_token(db, acc)
+            except li.ReconnectRequired:
+                _jobs_logger.info("cm : profil LinkedIn %s à reconnecter", acc.id)
+            except li.LinkedInError as e:
+                _jobs_logger.info("cm : rafraîchissement du profil LinkedIn %s reporté (%s)", acc.id, e.code)
+
+    def disconnect_warning(self, acc) -> Optional[str]:
+        return ("Jetons supprimés de Chapote. Pour retirer aussi l'accès côté LinkedIn : Préférences > Confidentialité "
+                "des données > Autres applications > Services autorisés, dans LinkedIn.")
 
     # ---- Boîte de réception ------------------------------------------------------------------------------
     def inbox_capabilities(self, acc) -> dict[str, Any]:

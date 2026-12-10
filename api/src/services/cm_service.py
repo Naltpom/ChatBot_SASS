@@ -384,12 +384,15 @@ def image_kind(data: bytes) -> Optional[str]:
 
 
 def media_image_kind(data: bytes) -> Optional[str]:
-    """jpeg | png | webp : image d'une publication (photo, élément de carrousel, story). Le WebP n'est accepté que
-    par Instagram (converti en JPEG avant l'envoi) ; Threads et Facebook le refusent dans leur check_image. Les
-    couvertures et les avatars gardent image_kind (JPEG ou PNG)."""
+    """jpeg | png | webp | gif : image d'une publication (photo, élément de carrousel, story). Le WebP n'est accepté
+    que par Instagram (converti en JPEG avant l'envoi) ; Threads et Facebook le refusent dans leur check_image. Le GIF
+    n'est accepté que par LinkedIn ; les autres le refusent dans leur check_image. Les couvertures et les avatars
+    gardent image_kind (JPEG ou PNG)."""
     kind = image_kind(data)
     if kind is None and data[:4] == b"RIFF" and data[8:12] == b"WEBP":
         return "webp"
+    if kind is None and data[:6] in (b"GIF87a", b"GIF89a"):
+        return "gif"
     return kind
 
 

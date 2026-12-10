@@ -568,4 +568,9 @@ EN.update({
     "LinkedIn : écrivez le texte de la publication.": "LinkedIn: write the post text.",
     "LinkedIn : publication refusée ({}).": "LinkedIn: post refused ({}).",
     "Les commentaires LinkedIn ne sont pas lisibles par Chapote.": "Chapote can't read LinkedIn comments.",
+    "Jetons supprimés de Chapote. Pour retirer aussi l'accès côté LinkedIn : Préférences > Confidentialité des "
+    "données > Autres applications > Services autorisés, dans LinkedIn.":
+        "Tokens deleted from Chapote. To also remove access on LinkedIn: Settings > Data privacy > Other "
+        "applications > Permitted services, in LinkedIn.",
+    "Image refusée : JPEG, PNG, WebP ou GIF seulement.": "Image refused: JPEG, PNG, WebP or GIF only.",
 })
