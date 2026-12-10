@@ -3,8 +3,8 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { targetCaptionsPath } from './api-paths.ts'
 import {
-  canReplaceVideo, captionProblem, defaults, durationProblem, fromApi, isLongVideo, onlineEditable, studioUrl, tagsLength,
-  toApi, uploadStep, visibilityChoices, youtubeProblems, youtubeUpload, YT_PLAYLISTS_MAX,
+  canReplaceVideo, captionProblem, captionStatus, defaults, durationProblem, firstCommentStatus, fromApi, isLongVideo, onlineEditable,
+  playlistStatus, studioUrl, tagsLength, toApi, uploadStatuses, uploadStep, visibilityChoices, youtubeProblems, youtubeUpload, YT_PLAYLISTS_MAX,
 } from './youtube.ts'
 import type { YouTubeConfig, YouTubeOpts } from './youtube.ts'
 
@@ -148,4 +148,44 @@ test('sous-titres : .srt ou .vtt, 2 Mo au plus ; adresse par cible et langue', (
   assert.ok(captionProblem({ name: 'conte.txt', size: 10 }))
   assert.equal(targetCaptionsPath(12), '/api/cm/targets/12/captions')
   assert.equal(targetCaptionsPath(12, 'pt-BR'), '/api/cm/targets/12/captions/pt-BR')
+})
+
+test('sous-titres : état lisible de chaque piste, refus et blocage avec leur message', () => {
+  assert.deepEqual(captionStatus({ language: 'fr', state: 'sent' }), { label: 'Envoyés à YouTube', tone: 'ok', detail: null })
+  assert.deepEqual(captionStatus({ language: 'fr', state: 'pending' }), { label: 'En attente d’envoi à YouTube', tone: 'muted', detail: null })
+  const reconnect = 'YouTube : reconnectez la chaîne pour ajouter ou retirer des sous-titres.'
+  assert.deepEqual(captionStatus({ language: 'fr', state: 'pending', error: reconnect }), { label: 'En attente d’envoi à YouTube', tone: 'warn', detail: reconnect })
+  assert.deepEqual(captionStatus({ language: 'fr', state: 'failed', error: 'YouTube : fichier refusé.' }),
+    { label: 'Refusés par YouTube', tone: 'danger', detail: 'YouTube : fichier refusé.' })
+  assert.equal(captionStatus({ language: 'fr', state: 'bizarre' as never }).label, 'En attente d’envoi à YouTube')
+})
+
+test('playlists : ajoutée, en attente, refusée', () => {
+  assert.deepEqual(playlistStatus({ id: 'PL1', state: 'added' }), { label: 'Vidéo ajoutée', tone: 'ok', detail: null })
+  assert.deepEqual(playlistStatus({ title: 'Contes', state: 'failed', error: 'YouTube : playlist introuvable.' }),
+    { label: 'Refusée par YouTube', tone: 'danger', detail: 'YouTube : playlist introuvable.' })
+  assert.equal(playlistStatus({ title: 'Contes', state: 'pending', error: 'YouTube : reconnectez la chaîne.' }).tone, 'warn')
+  assert.equal(playlistStatus({ title: 'Contes' }).tone, 'muted')
+})
+
+test('premier commentaire : posté (épinglage à faire), refusé, en attente', () => {
+  const pin = 'Épinglez-le dans YouTube Studio : l\'API ne permet pas d\'épingler.'
+  assert.deepEqual(firstCommentStatus({ state: 'posted', notice: pin }), { label: 'Premier commentaire posté', tone: 'ok', detail: pin })
+  const off = 'YouTube : commentaires désactivés sur la vidéo, le premier commentaire n\'a pas été posté.'
+  assert.deepEqual(firstCommentStatus({ state: 'refused', notice: off }), { label: 'Premier commentaire non posté', tone: 'danger', detail: off })
+  assert.deepEqual(firstCommentStatus({ state: 'pending' }), { label: 'Posté à la sortie de la vidéo', tone: 'muted', detail: null })
+  assert.deepEqual(firstCommentStatus({ state: 'pending', error: 'quota', notice: pin }).detail, 'quota')
+})
+
+test('états de l’avancement : pistes, playlists et premier commentaire, entrées illisibles écartées', () => {
+  const s = uploadStatuses({
+    captions: [{ language: 'fr', name: 'conte.srt', state: 'sent' }, { language: '' }, null as never, { language: 'en', state: 'failed', error: 'x' }],
+    playlists: [{ id: 'PL1', title: 'Contes', state: 'added' }, { title: 'Soirée', state: 'pending' }, {}, { id: 'PL2', state: 'failed', error: 'y' }],
+    first_comment: { state: 'refused', notice: 'z' },
+  })
+  assert.deepEqual(s.captions.map(c => [c.language, c.name, c.status.tone]), [['fr', 'conte.srt', 'ok'], ['en', '', 'danger']])
+  assert.deepEqual(s.playlists.map(p => [p.key, p.name, p.status.tone]), [['PL1', 'Contes', 'ok'], ['title:Soirée', 'Soirée', 'muted'], ['PL2', 'PL2', 'danger']])
+  assert.equal(s.firstComment?.detail, 'z')
+  assert.deepEqual(uploadStatuses(null), { captions: [], playlists: [], firstComment: null })
+  assert.deepEqual(uploadStatuses({ captions: 'x' as never, first_comment: [] as never }), { captions: [], playlists: [], firstComment: null })
 })

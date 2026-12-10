@@ -1,5 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { readdirSync, readFileSync } from 'node:fs'
+import { YT_CAPTION_STATE_TEXT, YT_FIRST_COMMENT_STATE_TEXT, YT_PLAYLIST_STATE_TEXT } from '../core/youtube.ts'
 import {
   editProblems, frozenOpts, initialOpts, targetActions, targetPatch, targetState, withoutFrozen, type YouTubeTargetLike,
 } from './youtube-target-logic.ts'
@@ -87,4 +89,30 @@ test('saisie refusée : mêmes contrôles que le composeur, sans la durée', () 
   assert.deepEqual(editProblems(o, WHEN, { youtube_max_duration_sec: 180 }), [])
   assert.deepEqual(editProblems({ ...o, kids: '' }, WHEN, null), ['indiquez si la vidéo est conçue pour les enfants.'])
   assert.deepEqual(editProblems({ ...o, visibility: 'scheduled' }, '', null), ['indiquez la date de sortie de la vidéo planifiée.'])
+})
+
+test('état de chaque piste, playlist et du premier commentaire, refus et chaîne à reconnecter compris', () => {
+  const reconnect = 'YouTube : reconnectez la chaîne pour ajouter la vidéo à une playlist ou poster un commentaire.'
+  const s = targetState(target({ status: 'PUBLISHED', external_id: 'xyz', options: { youtube_upload: {
+    captions: [{ language: 'fr', name: 'conte.srt', state: 'sent' }, { language: 'en', name: 'tale.vtt', state: 'failed', error: 'YouTube : fichier refusé.' }],
+    playlists: [{ id: 'PL1', title: 'Contes', state: 'added' }, { title: 'Soirée', state: 'pending', error: reconnect }],
+    first_comment: { state: 'pending', error: reconnect },
+  } } }))
+  assert.deepEqual(s.statuses.captions.map(c => [c.language, c.status.label, c.status.tone, c.status.detail]), [
+    ['fr', 'Envoyés à YouTube', 'ok', null], ['en', 'Refusés par YouTube', 'danger', 'YouTube : fichier refusé.'],
+  ])
+  assert.deepEqual(s.statuses.playlists.map(p => [p.name, p.status.tone, p.status.detail]), [['Contes', 'ok', null], ['Soirée', 'warn', reconnect]])
+  assert.deepEqual(s.statuses.firstComment, { label: 'Posté à la sortie de la vidéo', tone: 'warn', detail: reconnect })
+  assert.deepEqual(targetState(target()).statuses, { captions: [], playlists: [], firstComment: null })
+})
+
+test('états et messages de l’API traduits en anglais', () => {
+  const dir = new URL('../i18n/en/', import.meta.url), keys = new Set<string>()
+  for (const f of readdirSync(dir)) {
+    for (const m of readFileSync(new URL(f, dir), 'utf8').matchAll(/^\s*(['"`])((?:\\.|(?!\1).)*)\1\s*:/gm)) keys.add(m[2].replaceAll(/\\(['"`\\])/g, '$1'))
+  }
+  const labels = [YT_CAPTION_STATE_TEXT, YT_PLAYLIST_STATE_TEXT, YT_FIRST_COMMENT_STATE_TEXT].flatMap(o => Object.values(o))
+  for (const k of [...labels, 'YouTube : reconnectez la chaîne pour ajouter ou retirer des sous-titres.',
+    'YouTube : reconnectez la chaîne pour ajouter la vidéo à une playlist ou poster un commentaire.',
+    "Épinglez-le dans YouTube Studio : l'API ne permet pas d'épingler."]) assert.ok(keys.has(k), k)
 })

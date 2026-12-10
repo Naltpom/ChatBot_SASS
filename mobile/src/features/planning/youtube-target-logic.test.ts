@@ -1,7 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
-import { YT_NOTIFY_FROZEN_HINT, YT_UPLOAD_STEP_TEXT, YT_UPLOAD_STEPS, type YouTubeConfig } from '../../core/youtube.ts'
+import {
+  YT_CAPTION_STATE_TEXT, YT_FIRST_COMMENT_STATE_TEXT, YT_NOTIFY_FROZEN_HINT, YT_PLAYLIST_STATE_TEXT, YT_UPLOAD_STEP_TEXT, YT_UPLOAD_STEPS,
+  type YouTubeConfig,
+} from '../../core/youtube.ts'
 import {
   UNPUBLISH_PATCH, studioFieldsShown, timeProblem, withRelease, youtubeEditProblems, youtubeEditStart, youtubeTargetPatch, youtubeTargetView,
   type YouTubeTargetCtx, type YouTubeTargetInput,
@@ -57,9 +60,37 @@ test('serveur sans modification YouTube ou lecture seule : aucune action d’éc
   assert.equal(youtubeTargetView(target('FAILED'), ctx()).actions.edit, false)
 })
 
-test('sous-titres listés depuis youtube_upload, entrées sans langue écartées', () => {
-  const v = youtubeTargetView(target('PUBLISHED', { youtube_upload: { captions: [{ language: 'fr', name: 'Français' }, { language: '' }] } }, 'xyz'), ctx())
-  assert.deepEqual(v.captions, [{ language: 'fr', name: 'Français' }])
+test('sous-titres listés depuis youtube_upload avec leur état, entrées sans langue écartées', () => {
+  const v = youtubeTargetView(target('PUBLISHED', { youtube_upload: { captions: [{ language: 'fr', name: 'Français', state: 'sent' }, { language: '' }] } }, 'xyz'), ctx())
+  assert.deepEqual(v.captions, [{ language: 'fr', name: 'Français', status: { label: 'Envoyés à YouTube', tone: 'ok', detail: null } }])
+})
+
+test('playlists et premier commentaire : refus de YouTube et chaîne à reconnecter visibles', () => {
+  const reconnect = 'YouTube : reconnectez la chaîne pour ajouter la vidéo à une playlist ou poster un commentaire.'
+  const v = youtubeTargetView(target('PUBLISHED', { youtube_upload: {
+    captions: [{ language: 'en', state: 'failed', error: 'YouTube : fichier refusé.' }],
+    playlists: [{ id: 'PL1', title: 'Contes', state: 'failed', error: 'YouTube : playlist introuvable.' }, { title: 'Soirée', state: 'pending', error: reconnect }],
+    first_comment: { state: 'refused', notice: 'YouTube : commentaires désactivés sur la vidéo, le premier commentaire n\'a pas été posté.' },
+  } }, 'xyz'), ctx())
+  assert.deepEqual(v.captions[0].status, { label: 'Refusés par YouTube', tone: 'danger', detail: 'YouTube : fichier refusé.' })
+  assert.deepEqual(v.playlists.map(p => [p.name, p.status.label, p.status.tone, p.status.detail]), [
+    ['Contes', 'Refusée par YouTube', 'danger', 'YouTube : playlist introuvable.'], ['Soirée', 'Ajout en attente', 'warn', reconnect],
+  ])
+  assert.equal(v.firstComment?.label, 'Premier commentaire non posté')
+  assert.equal(v.firstComment?.tone, 'danger')
+  const none = youtubeTargetView(target('SCHEDULED'), ctx())
+  assert.deepEqual([none.playlists, none.firstComment], [[], null])
+})
+
+test('envoi en cours : vidéo considérée comme reçue, « Prévenir les abonnés » figé', () => {
+  for (const state of ['uploading', 'sent', 'processed']) {
+    assert.equal(youtubeTargetView(target('SCHEDULED', { youtube_upload: { state } }), ctx()).uploaded, true, state)
+  }
+  assert.equal(youtubeTargetView(target('SCHEDULED'), ctx()).uploaded, false)
+  const view = youtubeTargetView(target('SCHEDULED', { youtube_upload: { state: 'uploading' } }), ctx())
+  const start = youtubeEditStart(target('SCHEDULED', { youtube_upload: { state: 'uploading' } }))
+  const from = new Date(AT)
+  assert.equal(youtubeTargetPatch(start, { ...start, notify: !start.notify }, { released: view.released, uploaded: view.uploaded, from, when: from }), null)
 })
 
 test('saisie de départ : publique envoyée à l’avance = planifiée à l’heure de la cible ; après la sortie, jamais planifiée', () => {
@@ -138,10 +169,14 @@ test('contrôles : public enfant à indiquer, date de sortie prise sur l’heure
   assert.equal(timeProblem(from, new Date(now + 3_600_000), now), null)
 })
 
-test('étapes et réglage figé traduits en anglais', () => {
+test('étapes, réglage figé, états et messages de l’API traduits en anglais', () => {
   const dir = new URL('../../i18n/en/', import.meta.url), keys = new Set<string>()
   for (const f of readdirSync(dir)) {
     for (const m of readFileSync(new URL(f, dir), 'utf8').matchAll(/^\s*(['"`])((?:\\.|(?!\1).)*)\1\s*:/gm)) keys.add(m[2].replaceAll(/\\(['"`\\])/g, '$1'))
   }
-  for (const k of [...YT_UPLOAD_STEPS.map(s => YT_UPLOAD_STEP_TEXT[s]), YT_NOTIFY_FROZEN_HINT, "L'heure choisie est déjà passée."]) assert.ok(keys.has(k), k)
+  const states = [YT_CAPTION_STATE_TEXT, YT_PLAYLIST_STATE_TEXT, YT_FIRST_COMMENT_STATE_TEXT].flatMap(o => Object.values(o))
+  const messages = ['YouTube : reconnectez la chaîne pour ajouter ou retirer des sous-titres.',
+    'YouTube : reconnectez la chaîne pour ajouter la vidéo à une playlist ou poster un commentaire.',
+    "Épinglez-le dans YouTube Studio : l'API ne permet pas d'épingler."]
+  for (const k of [...YT_UPLOAD_STEPS.map(s => YT_UPLOAD_STEP_TEXT[s]), YT_NOTIFY_FROZEN_HINT, "L'heure choisie est déjà passée.", ...states, ...messages]) assert.ok(keys.has(k), k)
 })

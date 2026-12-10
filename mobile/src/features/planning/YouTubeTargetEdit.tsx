@@ -1,6 +1,7 @@
-// Cible YouTube dans la fiche de publication : avancement de l'envoi, lien vers YouTube Studio, sous-titres (listés et
-// retirables : l'ajout d'un fichier se fait sur le site), miniature d'une vidéo longue, remplacement de la vidéo avant
-// la sortie, « Dépublier » après, et saisie des textes, de la visibilité et des réglages, figés selon la sortie.
+// Cible YouTube dans la fiche de publication : avancement de l'envoi, lien vers YouTube Studio, sous-titres (listés
+// avec leur état et retirables : l'ajout d'un fichier se fait sur le site), état des playlists et du premier commentaire,
+// miniature d'une vidéo longue, remplacement de la vidéo avant la sortie, « Dépublier » après, et saisie des textes, de la
+// visibilité et des réglages, figés selon la sortie.
 import { useState } from 'react'
 import { Pressable, View } from 'react-native'
 import { deleteCaptions, patchTarget, uploadPostVideo, type Target } from '../../lib/api'
@@ -11,7 +12,7 @@ import { uploadCover } from '../../lib/upload'
 import { isRotationCancelled } from '../../core/storage.ts'
 import {
   YT_CATEGORIES, YT_DESCRIPTION_MAX_BYTES, YT_NOTIFY_FROZEN_HINT, YT_TITLE_MAX, YT_UPLOAD_STEP_TEXT, onlineEditable, visibilityChoices,
-  type YouTubeOpts, type YouTubeVisibility,
+  type YouTubeItemStatus, type YouTubeOpts, type YouTubeVisibility,
 } from '../../core/youtube.ts'
 import { Button, Field, Icon, Msg, Row, Txt } from '../../ui/kit'
 import { space, useTheme } from '../../ui/theme'
@@ -44,6 +45,7 @@ export function YouTubeTargetEdit({ item, targets, duration, video, canEdit, edi
       <UploadStep view={view} />
       {view.studio ? <StudioLink url={view.studio} /> : null}
       <Captions item={item} view={view} busy={busy} act={act} canAdd={canEdit && !!config?.features?.youtube_captions} />
+      <PlaylistsState view={view} />
       <Actions item={item} view={view} busy={busy} act={act} onEdit={() => onEdit(true)} />
     </View>
   )
@@ -72,6 +74,37 @@ function StudioLink({ url }: { url: string }) {
   )
 }
 
+/** État d'une piste, d'une playlist ou du premier commentaire, avec le message de YouTube ou de cm. */
+function ItemState({ status }: { status: YouTubeItemStatus }) {
+  const { c } = useTheme()
+  const color = { ok: c.ok, muted: c.muted, warn: c.warn, danger: c.danger }[status.tone]
+  return <Txt size={12} color={color}>{status.detail ? `${t(status.label)} · ${t(status.detail)}` : t(status.label)}</Txt>
+}
+
+function PlaylistsState({ view }: { view: YouTubeTargetView }) {
+  return (
+    <>
+      {view.playlists.length ? (
+        <View style={{ gap: space.sm }}>
+          <Txt small bold>{t('Playlists')}</Txt>
+          {view.playlists.map(p => (
+            <View key={p.key}>
+              <Txt small numberOfLines={1}>{p.name}</Txt>
+              <ItemState status={p.status} />
+            </View>
+          ))}
+        </View>
+      ) : null}
+      {view.firstComment ? (
+        <View>
+          <Txt small bold>{t('Premier commentaire')}</Txt>
+          <ItemState status={view.firstComment} />
+        </View>
+      ) : null}
+    </>
+  )
+}
+
 function Captions({ item, view, busy, act, canAdd }: { item: Target; view: YouTubeTargetView; busy: boolean; act: Act; canAdd: boolean }) {
   if (!view.captions.length) return canAdd ? <Txt size={12} muted>{t('Ajout de sous-titres depuis cm.chapote.fr (fichier .srt ou .vtt).')}</Txt> : null
   return (
@@ -79,7 +112,10 @@ function Captions({ item, view, busy, act, canAdd }: { item: Target; view: YouTu
       <Txt small bold>{t('Sous-titres')}</Txt>
       {view.captions.map(cap => (
         <Row key={cap.language} gap={space.sm} style={{ alignItems: 'center' }}>
-          <Txt small style={{ flex: 1 }}>{cap.name ? t('{language} · {name}', { language: cap.language, name: cap.name }) : cap.language}</Txt>
+          <View style={{ flex: 1 }}>
+            <Txt small>{cap.name ? t('{language} · {name}', { language: cap.language, name: cap.name }) : cap.language}</Txt>
+            <ItemState status={cap.status} />
+          </View>
           {view.actions.removeCaptions ? (
             <Button small kind="ghost" title={t('Retirer')} disabled={busy} accessibilityLabel={t('Retirer les sous-titres {language}', { language: cap.language })}
               onPress={() => act(() => deleteCaptions(item.id, cap.language), {
