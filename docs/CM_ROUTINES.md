@@ -94,23 +94,24 @@ qu'on écrit dans `compte.json` (`diffusion.comptes_cm`), jamais l'`id`. Tiroirs
 3. `PUT /posts/{id}/cover` (facultatif ; JPEG/PNG ≤ 8 Mo) → couverture Instagram (`cover_url`) ; gardée sur le serveur jusqu'à la publication (`GET /posts/{id}` → `has_cover`), renvoyable tant que la cible Instagram n'est pas partie
 4. `POST /posts/{id}/submit` → vérifie la vidéo pour chaque compte, puis programme.
 
-## 2 bis. Photo, carrousel, story (Instagram, Page Facebook), son (podcast), sondage, texte long ou fil (Threads), profil LinkedIn (`kind`)
+## 2 bis. Photo, carrousel, story (Instagram, Page Facebook), son (podcast), sondage, texte long ou fil (Threads), document et profil LinkedIn (`kind`)
 `POST /posts` prend `kind` : `"video"` (défaut, tout ce qui précède), `"image"`, `"carousel"`, `"story"`, `"audio"`,
-`"text"` (Threads, Facebook et LinkedIn), et `"poll"`, `"long_text"`, `"thread"` (Threads seulement). **Lire `GET /config` → `post_kinds`** (`{nature: [plateformes]}`) : une plateforme
-absente de la liste d'une nature la refuse (400 « Instagram : impossible de publier … »). Relire `post_kinds` avant
-de choisir une nature : il dit quelles natures sont publiables sur quelle plateforme (exemple de réponse :
-`image: [instagram, threads, facebook, linkedin]`, `carousel: [instagram, threads, facebook, linkedin]`,
-`text: [threads, facebook, linkedin]`, `story: [instagram, facebook]`, `audio: [podcast]`, `poll: [threads]`, `long_text: [threads]`, `thread: [threads]`). Une app qui ne connaît pas une
-nature l'ignore. `post_kinds` est propre à la personne du jeton : une nature à `[]` est fermée pour elle
-(Administration → Utilisateurs, fonctionnalités `kind_image`, `kind_carousel`, `kind_story`, `kind_text` pour texte,
-sondage, texte long et fil, `kind_audio`), et `POST /posts` comme `POST /posts/{id}/targets` la refusent (403
-`{"code": "feature_off", "kind": …}`). La vidéo n'est jamais fermée. Quotas par compte (table `cm_quotas`, nombre de
-publications par 24 h glissantes sur un compte cible, pour une plateforme et une nature ou toutes) : dépassé, 429
-`{"code": "quota_reached", "platform", "kind", "limit", "message"}`, sur les deux mêmes routes et sur les blocs de
-Chain. Les quotas tiennent les limites des API des réseaux : les règles globales visent tout le monde, superadmins
-et compte des routines compris ; une règle personnelle ne peut que baisser la limite (limite effective = la plus
-petite de la règle personnelle et de la règle globale qui s'appliquent). Une nature « désactivée pour tous » l'est
-aussi pour le compte des routines.
+`"text"` (Threads, Facebook et LinkedIn), `"poll"`, `"long_text"`, `"thread"` (Threads seulement), et `"document"`
+(LinkedIn seulement). **Lire `GET /config` → `post_kinds`** (`{nature: [plateformes]}`) : une plateforme absente de la
+liste d'une nature la refuse (400 « Instagram : impossible de publier … »). Relire `post_kinds` avant de choisir une
+nature : il dit quelles natures sont publiables sur quelle plateforme (exemple de réponse : `image: [instagram, threads,
+facebook, linkedin]`, `carousel: [instagram, threads, facebook, linkedin]`, `text: [threads, facebook, linkedin]`,
+`story: [instagram, facebook]`, `audio: [podcast]`, `document: [linkedin]`, `poll: [threads]`, `long_text: [threads]`,
+`thread: [threads]`). Une app qui ne connaît pas une nature l'ignore. `post_kinds` est propre à la personne du jeton :
+une nature à `[]` est fermée pour elle (Administration → Utilisateurs, fonctionnalités `kind_image`, `kind_carousel`,
+`kind_story`, `kind_text` pour texte, sondage, texte long et fil, `kind_audio`, `kind_document`), et `POST /posts` comme
+`POST /posts/{id}/targets` la refusent (403 `{"code": "feature_off", "kind": …}`). La vidéo n'est jamais fermée. Quotas
+par compte (table `cm_quotas`, nombre de publications par 24 h glissantes sur un compte cible, pour une plateforme et
+une nature ou toutes) : dépassé, 429 `{"code": "quota_reached", "platform", "kind", "limit", "message"}`, sur les deux
+mêmes routes et sur les blocs de Chain. Les quotas tiennent les limites des API des réseaux : les règles globales visent
+tout le monde, superadmins et compte des routines compris ; une règle personnelle ne peut que baisser la limite (limite
+effective = la plus petite de la règle personnelle et de la règle globale qui s'appliquent). Une nature « désactivée
+pour tous » l'est aussi pour le compte des routines.
 Réseaux ouverts à la personne du jeton : `GET /config` → `platform_access: {tiktok, youtube, instagram, threads,
 facebook, podcast, linkedin, twitch}` (fonctionnalités `platform_<réseau>`, docs/CM.md « Accès par réseau »). Une cible sur un
 réseau fermé pour elle est refusée par `POST /posts`, `POST /posts/{id}/targets`, la programmation d'un brouillon et
@@ -120,12 +121,12 @@ nature passe `PAUSED`, `fail_reason` `platform_off` ou `kind_off` : jamais envoy
 nouvelle publication à faire ; elle reprend seule (`SCHEDULED`) si le droit revient avant son heure, sinon passe
 `DRAFT` (`fail_reason: "pause_expired"`, à reprogrammer par `POST /posts/{id}/schedule`). `GET /accounts` →
 `can_post` (faux : `blocked_reason: "platform_off"`) dit si un compte peut recevoir une cible.
-Limites Instagram dans `GET /config` : `instagram_image_max_bytes` (8 Mo), `instagram_carousel_max`
-(10), `instagram_story_max_sec` (60) ; Facebook : `facebook_image_max_bytes` (10 Mo) ; Threads : `threads_text_max`
-(500), `threads_poll_choices_max` (4), `threads_long_text_max` (10000), `threads_thread_max` (10) ; LinkedIn :
-`linkedin` (connexion ouverte : faux sans `LINKEDIN_CLIENT_ID` et `LINKEDIN_CLIENT_SECRET`), `linkedin_text_max`
-(3000), `linkedin_max_duration_sec` (1800), `linkedin_image_max_bytes` (10 Mo), `linkedin_carousel_max` (20) ;
-découpage : `part_size` (8 Mio).
+Limites Instagram dans `GET /config` : `instagram_image_max_bytes` (8 Mo), `instagram_carousel_max` (10),
+`instagram_story_max_sec` (60) ; Facebook : `facebook_image_max_bytes` (10 Mo) ; Threads : `threads_text_max` (500),
+`threads_poll_choices_max` (4), `threads_long_text_max` (10000), `threads_thread_max` (10) ; LinkedIn : `linkedin`
+(connexion ouverte : faux sans `LINKEDIN_CLIENT_ID` et `LINKEDIN_CLIENT_SECRET`), `linkedin_text_max` (3000),
+`linkedin_max_duration_sec` (1800), `linkedin_image_max_bytes` (10 Mo), `linkedin_carousel_max` (20),
+`linkedin_document_max_bytes` (100 Mo) ; découpage : `part_size` (8 Mio).
 
 | nature | envoi | règles Instagram |
 |---|---|---|
@@ -141,9 +142,9 @@ découpage : `part_size` (8 Mio).
   `story` = photo (JPEG ou PNG, 10 Mo) ou vidéo MP4/MOV de **3 à 60 s**, sans texte (Page Stories API) ; la photo part
   tout de suite, la vidéo est suivie comme un Reel (`options.published_as: "story"`). WebP refusé par Facebook (et
   Threads).
-- **Profil LinkedIn** (profil personnel de la personne qui l'a connecté) : `video`, `image`, `text`, `carousel` ;
-  `story`, `audio`, `poll`, `long_text` et `thread` refusés (400). Texte dans `options.text` (sinon la `caption`
-  commune, `hashtags` ajoutés), 3 000 caractères au plus (400 « LinkedIn : texte trop long (3000 caractères
+- **Profil LinkedIn** (profil personnel de la personne qui l'a connecté) : `video`, `image`, `text`, `carousel`,
+  `document` ; `story`, `audio`, `poll`, `long_text` et `thread` refusés (400). Texte dans `options.text` (sinon la
+  `caption` commune, `hashtags` ajoutés), 3 000 caractères au plus (400 « LinkedIn : texte trop long (3000 caractères
   maximum). »), publié tel quel : cm échappe lui-même les caractères réservés de LinkedIn
   (`| { } @ [ ] ( ) < > # \ * _ ~`). `options.visibility` : `PUBLIC` (défaut) ou `CONNECTIONS` (relations seulement) ;
   `options.alt_text` sur une image. Image : JPEG, PNG ou GIF, 10 Mo, WebP refusé (une image de plus de 36 152 320
@@ -153,6 +154,14 @@ découpage : `part_size` (8 Mio).
   `https://www.linkedin.com/feed/update/<urn>` ; vidéo encore en traitement chez LinkedIn : nouvel essai automatique
   plus tard. Ni statistiques (`stats_metrics.linkedin` = `[]`), ni commentaires, ni messages privés : LinkedIn ne
   donne pas leur lecture à l'app. Jeton refusé ou expiré (60 jours) : compte « à reconnecter », cible `FAILED`.
+- **`document` (LinkedIn seulement)** : un PDF, envoyé comme une photo : `file_name`, `video_size` (taille du PDF),
+  `PUT /posts/{id}/parts/{n}`, `submit`. Le titre du document est le `title` de la publication, obligatoire. Le texte
+  du post reste l'option `text` (sinon `caption`, puis `title`), avec `visibility`. Limites : PDF seulement, 100 Mo
+  (`linkedin_document_max_bytes`) et 300 pages. Taille annoncée trop grande : 400 « LinkedIn : document trop lourd
+  (100 Mo maximum). » dès `POST /posts`. Au `submit` : 400 et post annulé pour un fichier non PDF, un PDF illisible ou
+  protégé, plus de 300 pages. Sans fichier : 400 « Choisissez un document PDF. ». Les autres plateformes refusent la
+  nature (400 « Threads : impossible de publier un document. »). Fonctionnalité `kind_document`. Pas de document dans
+  un carrousel ni depuis la bibliothèque Drive. Pas de miniature. Le site le propose ; l'app ne le propose pas.
 - Comptes Instagram en mode « routine » (sans connexion officielle) : photo, carrousel et story refusés (400 « …
   demandent un compte connecté officiellement (pas la routine) ») ; seul le Reel part par la routine.
 - Reel d'essai (`trial`) : vidéo seulement (400 « Instagram : seul un Reel peut être un Reel d'essai. »).

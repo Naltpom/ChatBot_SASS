@@ -247,6 +247,7 @@ const EN: Record<string, string> = {
   'écrivez le texte de la publication.': 'write the text of the post.',
   'une vidéo LinkedIn dure de 3 s à {max}.': 'a LinkedIn video lasts 3 s to {max}.',
   'image trop lourde pour LinkedIn ({max} au plus).': 'image too large for LinkedIn ({max} max).',
+  'Document': 'Document',
 }
 
 export default EN

@@ -4,7 +4,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   accountProblems, buildBody, buildTarget, carouselRange, defaults, fromApiOptions, imageNameOf, kindAllows, kindProblem, offeredKinds,
-  recapOf, stepProblems, threadsLength, type ComposeState, type FacebookOpts, type ThreadsOpts,
+  KIND_LABEL, recapOf, stepProblems, threadsLength, type ComposeState, type FacebookOpts, type ThreadsOpts,
 } from './compose.ts'
 import { diffsOf, editableText, isVideoPost, kindLabel, linkOk, manualTexts } from './sheet.ts'
 import type { Account, CalendarItem, Config } from '../../lib/api'
@@ -128,4 +128,13 @@ test('fiche : nature, texte modifiable, lien, textes à copier', () => {
     url: null, fail_reason: null, error_message: null, notice: null, published_at: null, can_edit: true, can_retry: false }
   assert.deepEqual(diffsOf(item, 'Commun'), [['Texte', 'Propre'], ['Qui peut répondre', 'Vos abonnés'], ['Sujet', 'piano']])
   assert.deepEqual(diffsOf({ ...item, platform: 'facebook', options: { description: 'Commun', format: 'reel' } }, 'Commun'), [['Format', 'Reel']])
+})
+
+test('document (LinkedIn) : libellé connu, jamais proposé dans l’app, même annoncé par le serveur', () => {
+  const li = acc({ platform: 'linkedin', id: 4, name: 'li' })
+  const withDoc: Config = { ...config, post_kinds: { ...config.post_kinds, image: ['linkedin'], text: ['linkedin'], carousel: ['linkedin'], document: ['linkedin'] } }
+  assert.equal(KIND_LABEL.document, 'Document')
+  assert.equal(kindAllows(withDoc, 'document', 'linkedin'), true)
+  assert.deepEqual(offeredKinds(withDoc, [li]), ['video', 'image', 'text', 'carousel'])
+  assert.ok(!offeredKinds(null, [li]).includes('document'))
 })

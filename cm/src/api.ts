@@ -215,7 +215,7 @@ export interface Config {
   facebook_reel_max_sec?: number; facebook_image_max_bytes?: number
   /** Profil LinkedIn (absent : serveur sans LinkedIn, connexion indisponible) et ses limites. */
   linkedin?: boolean; linkedin_text_max?: number; linkedin_max_duration_sec?: number; linkedin_image_max_bytes?: number
-  linkedin_carousel_max?: number
+  linkedin_carousel_max?: number; linkedin_document_max_bytes?: number
   /** Émissions de podcast (absent : serveur sans la plateforme podcast, connexion indisponible). */
   podcast?: boolean
   /** Nature de publication → plateformes qui l'acceptent. */

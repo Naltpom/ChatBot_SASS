@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { accountAccepts, availableKinds, facebookFormat, isAudioFile, isImageFile, isWebpFile, kindAccepts, linkOk, mediaProblems, storyDurationOk, topicOk } from './compose-kinds.ts'
+import { accountAccepts, availableKinds, DOCUMENT_ACCEPT, facebookFormat, isAudioFile, isImageFile, isPdfFile, isWebpFile, KIND_LABEL, kindAccepts, linkOk, mediaProblems, storyDurationOk, topicOk } from './compose-kinds.ts'
 import { isThreadsTextKind, THREADS_TEXT_KINDS } from './core/threads-kinds.ts'
 
 const KINDS = { video: ['tiktok', 'youtube', 'instagram', 'threads', 'facebook'], image: ['threads', 'facebook'], text: ['threads', 'facebook'], carousel: ['threads'] }
@@ -141,4 +141,24 @@ test('natures texte de Threads demandées : ajoutées après les autres pour un 
   assert.deepEqual(availableKinds(KINDS_TEXT, [], THREADS_TEXT_KINDS), ['video'])
   assert.deepEqual(availableKinds(KINDS, ['threads'], THREADS_TEXT_KINDS), ['video', 'image', 'text', 'carousel'])
   assert.deepEqual(availableKinds(undefined, ['threads'], THREADS_TEXT_KINDS), ['video'])
+})
+
+test('document (LinkedIn) : libellé, PDF seulement, proposé seulement avec un profil LinkedIn', () => {
+  const withDoc = { ...KINDS, video: [...KINDS.video, 'linkedin'], image: [...KINDS.image, 'linkedin'], text: [...KINDS.text, 'linkedin'],
+    carousel: [...KINDS.carousel, 'linkedin'], document: ['linkedin'] }
+  assert.equal(KIND_LABEL.document, 'Document')
+  assert.equal(DOCUMENT_ACCEPT, 'application/pdf,.pdf')
+  assert.deepEqual(availableKinds(withDoc, ['linkedin']), ['video', 'image', 'text', 'carousel', 'document'])
+  assert.deepEqual(availableKinds(withDoc, ['threads', 'facebook']), ['video', 'image', 'text', 'carousel'])
+  assert.deepEqual(availableKinds(KINDS, ['linkedin']), ['video'])
+  assert.deepEqual(availableKinds(undefined, ['linkedin']), ['video'])
+  assert.deepEqual(availableKinds({ ...withDoc, document: [] }, ['linkedin']), ['video', 'image', 'text', 'carousel'])
+  assert.equal(kindAccepts(withDoc, 'document', 'threads'), false)
+  assert.deepEqual(mediaProblems('document', null, [], LIMITS), ['need_document'])
+  assert.deepEqual(mediaProblems('document', f('deck.pdf', 10, 'application/pdf'), [], LIMITS), [])
+  assert.deepEqual(mediaProblems('document', f('deck.PDF', 10), [], LIMITS), [])
+  assert.deepEqual(mediaProblems('document', f('deck.docx', 10, 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'), [], LIMITS), ['document_type'])
+  assert.deepEqual(mediaProblems('document', f('a.png', 10, 'image/png'), [], LIMITS), ['document_type'])
+  assert.equal(isPdfFile(f('a.pdf', 1, 'application/pdf')), true)
+  assert.equal(isPdfFile(f('a.pdf', 1, 'image/png')), false)
 })

@@ -300,6 +300,18 @@ const EN: Record<string, string> = {
   'image trop lourde ({max} au plus sur LinkedIn).': 'image too large ({max} max on LinkedIn).',
   '{max} images au plus dans un post LinkedIn.': '{max} images max in a LinkedIn post.',
   'images JPEG ou PNG seulement sur LinkedIn (pas de WebP).': 'JPEG or PNG images only on LinkedIn (no WebP).',
+  // Document PDF (LinkedIn)
+  'Document': 'Document',
+  'Titre du document : {title}': 'Document title: {title}',
+  'Titre du document': 'Document title',
+  'document trop lourd ({max} au plus sur LinkedIn).': 'document too large ({max} max on LinkedIn).',
+  'Choisissez un document PDF.': 'Choose a PDF document.',
+  'Document PDF seulement.': 'PDF document only.',
+  'Document trop volumineux ({max} au plus).': 'Document too large ({max} max).',
+  'Autre document': 'Other document',
+  'Choisir un document PDF': 'Choose a PDF document',
+  'Un PDF de {max} et 300 pages au plus, publié sur LinkedIn. Le titre de la publication devient le titre du document.':
+    'A PDF of {max} and 300 pages at most, posted on LinkedIn. The post title becomes the document title.',
 }
 
 export default EN

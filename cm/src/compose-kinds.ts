@@ -1,15 +1,16 @@
-// Nature d'une publication (Nouvelle publication) : vidéo, image, texte seul, carrousel, story ou son seul. Logique
-// pure, testée par compose-kinds.test.ts. Les plateformes qui acceptent chaque nature viennent de /config (post_kinds) :
-// vidéo partout (podcast compris : cm en extrait le son), image sur Instagram, Threads et Facebook, texte sur Threads et
-// Facebook, carrousel sur Instagram et Threads, story sur Instagram, son (MP3 ou M4A) sur le podcast seul. Les problèmes
+// Nature d'une publication (Nouvelle publication) : vidéo, image, texte seul, carrousel, story, son seul ou document.
+// Logique pure, testée par compose-kinds.test.ts. Les plateformes qui acceptent chaque nature viennent de /config
+// (post_kinds) : vidéo partout (podcast compris : cm en extrait le son), image sur Instagram, Threads, Facebook et
+// LinkedIn, texte sur Threads, Facebook et LinkedIn, carrousel sur Instagram, Threads, Facebook et LinkedIn, story sur
+// Instagram et Facebook, son (MP3 ou M4A) sur le podcast seul, document PDF sur LinkedIn seul. Les problèmes
 // sont rendus en codes, traduits par l'écran. Sondage, texte long et fil de posts (Threads) : absents de KINDS, proposés
 // seulement quand l'écran les passe à availableKinds. Une nature fermée pour la personne vaut [] dans post_kinds : elle
 // n'est proposée nulle part (la vidéo ne se ferme jamais).
 import type { PostKind } from './api'
 
-export const KINDS: PostKind[] = ['video', 'image', 'text', 'carousel', 'story', 'audio']
+export const KINDS: PostKind[] = ['video', 'image', 'text', 'carousel', 'story', 'audio', 'document']
 export const KIND_LABEL: Record<PostKind, string> = { video: 'Vidéo', image: 'Image', text: 'Texte', carousel: 'Carrousel', story: 'Story', audio: 'Son',
-  poll: 'Sondage', long_text: 'Texte long', thread: 'Fil de posts' }
+  poll: 'Sondage', long_text: 'Texte long', thread: 'Fil de posts', document: 'Document' }
 type PostKinds = Partial<Record<PostKind, string[]>> | null | undefined
 
 /** Cette plateforme accepte-t-elle cette nature ? Sans `post_kinds` (ancienne API) : la vidéo seulement. */
@@ -46,11 +47,14 @@ export const isVideoFile = (f: { type?: string; name: string }) =>
 // Son seul : MP3, ou AAC dans un M4A (seuls formats gardés tels quels dans le flux d'un podcast).
 const AUDIO_TYPES = ['audio/mpeg', 'audio/mp3', 'audio/mp4', 'audio/x-m4a', 'audio/m4a']
 export const isAudioFile = (f: { type?: string; name: string }) => AUDIO_TYPES.includes(f.type || '') || ['mp3', 'm4a'].includes(ext(f.name))
+/** Document (LinkedIn) : PDF seulement. */
+export const DOCUMENT_ACCEPT = 'application/pdf,.pdf'
+export const isPdfFile = (f: { type?: string; name: string }) => (f.type ? f.type === 'application/pdf' : ext(f.name) === 'pdf')
 /** Tout fichier son, quel que soit son format. */
 const anyAudio = (f: { type?: string; name: string }) => /^audio\//.test(f.type || '') || isAudioFile(f)
 
 export type MediaProblem = 'need_image' | 'image_type' | 'image_size' | 'carousel_count' | 'carousel_type' | 'carousel_image_size'
-  | 'need_story' | 'story_type' | 'need_audio' | 'audio_type' | 'audio_kind'
+  | 'need_story' | 'story_type' | 'need_audio' | 'audio_type' | 'audio_kind' | 'need_document' | 'document_type'
 export interface MediaLimits { imageMax: number; carouselMax: number; carouselImageMax: number }
 type FileLike = { type?: string; name: string; size: number }
 
@@ -75,6 +79,10 @@ export function mediaProblems(kind: PostKind, file: FileLike | null, items: File
   if (kind === 'audio') {
     if (!file) out.push('need_audio')
     else if (!isAudioFile(file)) out.push('audio_type')
+  }
+  if (kind === 'document') {
+    if (!file) out.push('need_document')
+    else if (!isPdfFile(file)) out.push('document_type')
   }
   // Un son seul ne part qu'en nature « Son » (podcast) : une vidéo sans image serait refusée par les réseaux.
   if (kind === 'video' && file && anyAudio(file)) out.push('audio_kind')

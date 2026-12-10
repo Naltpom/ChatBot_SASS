@@ -38,6 +38,7 @@ ne sont pas passées.
 | **Texte long** | – | – | – | 🟢 10 000 car. sous un texte de 500, sans lien joint (`kind: long_text`) | 🟢 | – | – |
 | **Story** | 🟢 photo, vidéo 3-60 s, 100 Mo (`kind: story`) | ❌ | – | 🟢 partage du post en story Instagram (`threads_share_to_instagram`) | 🟢 photo, vidéo 3-60 s (`kind: story`) | – | – |
 | **Son seul (MP3 / M4A)** | – | – | – | – | – | 🟢 gardé tel quel (`kind: audio`) | – |
+| **Document (PDF)** | – | – | – | – | – | – | 🟣 PDF 100 Mo, 300 pages, titre = celui de la publication (`kind: document`, site seulement) |
 | **Sticker de story (lien, sondage, lieu)** | ❌ | – | – | – | ❌ | – | – |
 | **Sondage** | ❌ | ❌ | ❌ | 🟢 question de 500 car., 2 à 4 choix de 25 octets UTF-8 (`kind: poll`) | ❌ | – | 🔵\* |
 | **Fil de posts** | – | – | – | 🟢 1er post et 1 à 10 suites de 500 car. (`kind: thread`) | – | – | – |
@@ -74,7 +75,8 @@ créer). Un jeton qui n'a que `w_member_social` écrit mais ne relit rien (ni po
 - **Jeton** : accès de 60 jours, chiffré ; refresh token seulement si LinkedIn l'accorde à l'app (réservé aux
   partenaires approuvés), sinon le profil passe « à reconnecter » à l'expiration.
 - **Publication** : Posts API (`POST /rest/posts`), images par l'Images API, plusieurs images en MultiImage, vidéo par
-  la Videos API (envoi par morceaux de 4 Mo). Natures, limites et options : docs/CM_ROUTINES.md §2 bis.
+  la Videos API (envoi par morceaux de 4 Mo), document PDF par la Documents API (100 Mo et 300 pages au plus, titre =
+  celui de la publication ; proposé sur le site, pas dans l'app, qui n'a pas de sélecteur de documents). Natures, limites et options : docs/CM_ROUTINES.md §2 bis.
 - **Pas de statistiques** ni de commentaires : la lecture (`r_member_social`) est réservée ; le relevé relit seulement
   le profil (nom, photo) et repère un accès retiré.
 
@@ -125,6 +127,7 @@ ensuite seule chaque épisode publié par une cible podcast (docs/CM_ROUTINES.md
   [Posts API](https://learn.microsoft.com/linkedin/marketing/community-management/shares/posts-api),
   [Images API](https://learn.microsoft.com/linkedin/marketing/community-management/shares/images-api),
   [MultiImage](https://learn.microsoft.com/linkedin/marketing/community-management/shares/multiimage-post-api),
+  [Documents API](https://learn.microsoft.com/linkedin/marketing/community-management/shares/documents-api),
   [Videos API](https://learn.microsoft.com/linkedin/marketing/community-management/shares/videos-api),
   [little text](https://learn.microsoft.com/linkedin/marketing/community-management/shares/little-text-format),
   [jetons](https://learn.microsoft.com/linkedin/shared/authentication/authorization-code-flow),
