@@ -1,8 +1,8 @@
 # Politique de confidentialité – Chapote CM (cm.chapote.fr)
 
-Dernière mise à jour : 9 décembre 2026.
+Dernière mise à jour : 10 décembre 2026.
 
-Chapote CM ([cm.chapote.fr](https://cm.chapote.fr)) est l'outil de gestion des réseaux sociaux de Chapote : programmer et publier ses vidéos (et, sur Threads et les Pages Facebook, ses images et textes) sur TikTok, YouTube, Instagram, Threads et Facebook, suivre leurs statistiques et leurs commentaires, héberger le flux RSS de ses podcasts et connecter une chaîne Twitch pour que Clip Maker lise ses clips et ses streams. Les fichiers des publications sont stockés par Chapote ; les comptes qui ont déjà relié un Google Drive peuvent continuer d'y archiver leurs contenus. Il partage le compte et l'infrastructure de [chapote.fr](https://chapote.fr). Cette politique décrit les données traitées par Chapote CM, conformément au **RGPD** (Règlement (UE) 2016/679) et à la loi Informatique et Libertés.
+Chapote CM ([cm.chapote.fr](https://cm.chapote.fr)) est l'outil de gestion des réseaux sociaux de Chapote : programmer et publier ses vidéos (et, sur Threads, les Pages Facebook et LinkedIn, ses images et textes) sur TikTok, YouTube, Instagram, Threads, Facebook et LinkedIn, suivre leurs statistiques et leurs commentaires, héberger le flux RSS de ses podcasts et connecter une chaîne Twitch pour que Clip Maker lise ses clips et ses streams. Les fichiers des publications sont stockés par Chapote ; les comptes qui ont déjà relié un Google Drive peuvent continuer d'y archiver leurs contenus. Il partage le compte et l'infrastructure de [chapote.fr](https://chapote.fr). Cette politique décrit les données traitées par Chapote CM, conformément au **RGPD** (Règlement (UE) 2016/679) et à la loi Informatique et Libertés.
 
 ## 1. Responsable du traitement
 
@@ -14,6 +14,7 @@ Chapote CM ([cm.chapote.fr](https://cm.chapote.fr)) est l'outil de gestion des r
 
 - **Compte** : nom, adresse e-mail, mot de passe (stocké haché), espace et équipe, rôle des membres.
 - **Comptes de réseaux sociaux connectés** (TikTok, YouTube, Instagram, Threads, Pages Facebook) : identifiant, nom, pseudo, image ; pour une Page Facebook, son nom, sa catégorie, le rôle de la personne sur la Page et l'identifiant (propre à l'application) de la personne qui l'a connectée ; **jetons OAuth** délivrés par chaque plateforme (jeton de Page pour Facebook).
+- **Profils LinkedIn connectés** : nom du profil, adresse de sa photo chez LinkedIn, identifiant du membre propre à l'application (`sub` d'OpenID Connect, d'où l'auteur des publications `urn:li:person:…`), autorisations accordées, date d'expiration du jeton, **jetons OAuth** délivrés par LinkedIn. LinkedIn transmet aussi l'adresse e-mail du profil à la connexion : elle n'est **jamais enregistrée**. Chapote CM ne lit ni les publications, ni les commentaires, ni les statistiques du profil.
 - **Chaînes Twitch connectées** (Clip Maker) : identifiant et pseudo de la chaîne, nom affiché, image de profil, statut d'affiliée ou de partenaire, autorisations accordées, **jetons OAuth** délivrés par Twitch ; les clips et les rediffusions de la chaîne sont lus chez Twitch et, si la copie des streams est activée, les rediffusions terminées sont copiées sur nos serveurs pour être découpées.
 - **Émissions de podcast** : titre, sous-titre, description, auteur, nom et adresse e-mail du propriétaire, langue, catégories, site web, droits d'auteur, image, adresses de l'émission sur les plateformes d'écoute ; pour chaque épisode, son, titre, description, image, transcription, numéros et dates. Ces informations, sauf les adresses sur les plateformes, sont publiées dans le flux RSS public de l'émission (celles d'un épisode, une fois l'épisode publié).
 - **Écoutes des podcasts** : pour chaque écoute d'un épisode, l'épisode, la date et l'heure, et l'application d'écoute reconnue (Spotify, Apple Podcasts… ou « autre »). Pour ne compter qu'une fois une même personne sur 24 heures, une **empreinte** (SHA-256) de son adresse IP et de son navigateur est calculée avec un sel aléatoire du jour ; l'adresse IP n'est jamais enregistrée en clair, l'empreinte est effacée au bout de 48 heures et chaque sel au bout de 2 jours.
@@ -27,7 +28,7 @@ Chapote CM ([cm.chapote.fr](https://cm.chapote.fr)) est l'outil de gestion des r
 
 Ces données servent **uniquement** à fournir le service demandé par l'utilisateur : se connecter, relier ses comptes, programmer et publier ses contenus, afficher leur suivi (statut, statistiques, commentaires), stocker les fichiers de ses publications, publier le flux de ses podcasts, lire les clips et les streams de sa chaîne Twitch et, s'il a relié un Google Drive, y archiver ses contenus.
 
-Base légale : **exécution du contrat** (article 6.1.b du RGPD) conclu avec l'utilisateur, et l'autorisation qu'il donne lui-même à chaque plateforme (TikTok, Google, Meta, Twitch) lors de la connexion. Les journaux techniques, la prévention de la fraude à l'inscription (ci-dessous) et la vérification anti-robot (section 5) reposent sur l'**intérêt légitime** (sécurité du service, article 6.1.f). Le journal des mouvements de stockage repose aussi sur l'**intérêt légitime** : dimensionner le stockage, appliquer les quotas et préparer une éventuelle facturation. Le comptage des écoutes des podcasts repose sur l'**intérêt légitime** de l'auteur de l'émission à connaître son audience, les plateformes d'écoute ne donnant pas de statistiques : il garde une ligne par écoute (épisode, date et heure, application), sans adresse IP ni empreinte au-delà de 48 heures.
+Base légale : **exécution du contrat** (article 6.1.b du RGPD) conclu avec l'utilisateur, et l'autorisation qu'il donne lui-même à chaque plateforme (TikTok, Google, Meta, LinkedIn, Twitch) lors de la connexion. Les journaux techniques, la prévention de la fraude à l'inscription (ci-dessous) et la vérification anti-robot (section 5) reposent sur l'**intérêt légitime** (sécurité du service, article 6.1.f). Le journal des mouvements de stockage repose aussi sur l'**intérêt légitime** : dimensionner le stockage, appliquer les quotas et préparer une éventuelle facturation. Le comptage des écoutes des podcasts repose sur l'**intérêt légitime** de l'auteur de l'émission à connaître son audience, les plateformes d'écoute ne donnant pas de statistiques : il garde une ligne par écoute (épisode, date et heure, application), sans adresse IP ni empreinte au-delà de 48 heures.
 
 ### Prévention de la fraude à l'inscription
 
@@ -55,7 +56,7 @@ L'utilisation et le transfert vers toute autre application des informations reç
 
 ## 5. Destinataires
 
-Les données ne sont transmises qu'aux plateformes nécessaires à ce que l'utilisateur demande : **TikTok**, **Google / YouTube** et **Meta (Instagram, Threads, Facebook)** pour les publications, **Twitch** pour lire les clips et les streams d'une chaîne connectée, et **Google Drive** pour l'archivage si vous en avez relié un. Le flux d'une émission de podcast est public : les plateformes d'écoute (Spotify, Apple Podcasts, Deezer, Amazon Music, YouTube Music, Podcast Index) et les applications de leurs auditeurs le lisent, avec ses épisodes. Pour qu'Instagram, Threads et Facebook récupèrent le fichier d'une publication, Chapote leur transmet un lien d'accès temporaire, valable 2 heures. Aucune donnée n'est vendue ni louée.
+Les données ne sont transmises qu'aux plateformes nécessaires à ce que l'utilisateur demande : **TikTok**, **Google / YouTube** et **Meta (Instagram, Threads, Facebook)** et **LinkedIn** pour les publications, **Twitch** pour lire les clips et les streams d'une chaîne connectée, et **Google Drive** pour l'archivage si vous en avez relié un. Le flux d'une émission de podcast est public : les plateformes d'écoute (Spotify, Apple Podcasts, Deezer, Amazon Music, YouTube Music, Podcast Index) et les applications de leurs auditeurs le lisent, avec ses épisodes. Pour qu'Instagram, Threads et Facebook récupèrent le fichier d'une publication, Chapote leur transmet un lien d'accès temporaire, valable 2 heures. Aucune donnée n'est vendue ni louée.
 
 **Sous-traitant d'hébergement et de stockage** : **OVHcloud** (OVH SAS, 2 rue Kellermann, 59100 Roubaix, France) héberge les serveurs de Chapote CM en France et stocke, dans son service **Object Storage** (région de Gravelines, France), les fichiers des publications et les copies de sauvegarde de la base de données. Ces données restent dans l'Union européenne.
 
@@ -69,8 +70,8 @@ Les données ne sont transmises qu'aux plateformes nécessaires à ce que l'util
 
 Ces mesures protègent toutes vos données, y compris celles obtenues via les API Google (jeton OAuth Google Drive, adresse e-mail du compte Google connecté, identifiants des dossiers et fichiers Drive créés par Chapote CM) :
 
-- **Chiffrement en transit** : le site et l'application mobile n'échangent avec nos serveurs qu'en HTTPS (TLS) ; le navigateur est tenu de toujours utiliser HTTPS (HSTS) et le cookie de session n'est envoyé qu'en HTTPS. Nos serveurs appellent les API de Google, TikTok, Meta et Twitch, et le stockage OVH Object Storage, uniquement en HTTPS.
-- **Chiffrement au repos** : les jetons OAuth (Google Drive, TikTok, YouTube, Instagram, Threads, Facebook, Twitch) sont chiffrés en base de données (chiffrement symétrique authentifié). La clé de chiffrement est conservée hors de la base et hors du code. Les jetons ne sont jamais affichés, jamais transmis au navigateur ni à l'application mobile, et jamais écrits dans les journaux.
+- **Chiffrement en transit** : le site et l'application mobile n'échangent avec nos serveurs qu'en HTTPS (TLS) ; le navigateur est tenu de toujours utiliser HTTPS (HSTS) et le cookie de session n'est envoyé qu'en HTTPS. Nos serveurs appellent les API de Google, TikTok, Meta, LinkedIn et Twitch, et le stockage OVH Object Storage, uniquement en HTTPS.
+- **Chiffrement au repos** : les jetons OAuth (Google Drive, TikTok, YouTube, Instagram, Threads, Facebook, LinkedIn, Twitch) sont chiffrés en base de données (chiffrement symétrique authentifié). La clé de chiffrement est conservée hors de la base et hors du code. Les jetons ne sont jamais affichés, jamais transmis au navigateur ni à l'application mobile, et jamais écrits dans les journaux.
 - **Mots de passe** : stockés uniquement sous forme hachée et salée (bcrypt), jamais en clair.
 - **Contrôle d'accès** : chaque demande est vérifiée par le serveur. Un utilisateur n'accède qu'à ses propres comptes et aux groupes de comptes qu'on lui a partagés, selon le rôle donné (Admin, Peut publier, Lecture seule).
 - **Cloisonnement** : les fichiers envoyés sont stockés dans un espace de stockage privé, jamais publié sur Internet. Ils ne sont lus que par les utilisateurs autorisés, ou par la plateforme qui publie, grâce à un lien temporaire valable 2 heures. La base de données n'est pas exposée sur Internet : seule l'application y accède.
@@ -126,6 +127,15 @@ La connexion à Threads et aux Pages Facebook passe par la même application Met
 - **Demande de suppression des données** : depuis Threads ou Facebook, Meta vous donne un **code de confirmation** et un lien de suivi (`cm.chapote.fr/api/cm/threads/data-deletion/…` ou `…/facebook/data-deletion/…`). Les jetons, la photo et le profil, ainsi que les publications relevées, commentaires, messages et statistiques, sont supprimés immédiatement.
 
 Les messages Messenger ne sont pas conservés par Chapote CM : ils sont relus chez Meta à l'ouverture de la conversation.
+
+### LinkedIn
+
+La connexion à un profil LinkedIn personnel passe par l'application LinkedIn de Chapote, avec les autorisations « Sign In with LinkedIn using OpenID Connect » (nom, photo, adresse e-mail, cette dernière jamais enregistrée) et « Share on LinkedIn » (publier au nom du membre). Chapote CM publie seulement les contenus que vous programmez ; il ne lit pas vos publications, vos commentaires ni vos statistiques. Le jeton d'accès délivré par LinkedIn vaut 60 jours : à son expiration, le profil apparaît à reconnecter.
+
+- **Depuis Chapote CM** : page Comptes → profil LinkedIn → **« Déconnecter »**. Les jetons sont supprimés immédiatement et les publications à venir sur ce profil sont annulées ; « Supprimer les données… » efface ensuite le profil de Chapote CM.
+- **Depuis LinkedIn** : Préférences → Confidentialité des données → Autres applications → **Services autorisés** → retirer l'application de Chapote. Chapote CM supprime les jetons dès qu'il constate le retrait, et le profil apparaît à reconnecter.
+
+Les publications déjà en ligne sur LinkedIn restent sur votre profil : vous les gérez depuis LinkedIn.
 
 ## 9. Vos droits
 

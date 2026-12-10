@@ -94,13 +94,13 @@ qu'on écrit dans `compte.json` (`diffusion.comptes_cm`), jamais l'`id`. Tiroirs
 3. `PUT /posts/{id}/cover` (facultatif ; JPEG/PNG ≤ 8 Mo) → couverture Instagram (`cover_url`) ; gardée sur le serveur jusqu'à la publication (`GET /posts/{id}` → `has_cover`), renvoyable tant que la cible Instagram n'est pas partie
 4. `POST /posts/{id}/submit` → vérifie la vidéo pour chaque compte, puis programme.
 
-## 2 bis. Photo, carrousel, story (Instagram, Page Facebook), son (podcast), sondage, texte long ou fil (Threads) (`kind`)
+## 2 bis. Photo, carrousel, story (Instagram, Page Facebook), son (podcast), sondage, texte long ou fil (Threads), profil LinkedIn (`kind`)
 `POST /posts` prend `kind` : `"video"` (défaut, tout ce qui précède), `"image"`, `"carousel"`, `"story"`, `"audio"`,
-`"text"` (Threads et Facebook), et `"poll"`, `"long_text"`, `"thread"` (Threads seulement). **Lire `GET /config` → `post_kinds`** (`{nature: [plateformes]}`) : une plateforme
+`"text"` (Threads, Facebook et LinkedIn), et `"poll"`, `"long_text"`, `"thread"` (Threads seulement). **Lire `GET /config` → `post_kinds`** (`{nature: [plateformes]}`) : une plateforme
 absente de la liste d'une nature la refuse (400 « Instagram : impossible de publier … »). Relire `post_kinds` avant
 de choisir une nature : il dit quelles natures sont publiables sur quelle plateforme (exemple de réponse :
-`image: [instagram, threads, facebook]`, `carousel: [instagram, threads, facebook]`, `story: [instagram, facebook]`,
-`audio: [podcast]`, `poll: [threads]`, `long_text: [threads]`, `thread: [threads]`). Une app qui ne connaît pas une
+`image: [instagram, threads, facebook, linkedin]`, `carousel: [instagram, threads, facebook, linkedin]`,
+`text: [threads, facebook, linkedin]`, `story: [instagram, facebook]`, `audio: [podcast]`, `poll: [threads]`, `long_text: [threads]`, `thread: [threads]`). Une app qui ne connaît pas une
 nature l'ignore. `post_kinds` est propre à la personne du jeton : une nature à `[]` est fermée pour elle
 (Administration → Utilisateurs, fonctionnalités `kind_image`, `kind_carousel`, `kind_story`, `kind_text` pour texte,
 sondage, texte long et fil, `kind_audio`), et `POST /posts` comme `POST /posts/{id}/targets` la refusent (403
@@ -112,7 +112,7 @@ et compte des routines compris ; une règle personnelle ne peut que baisser la l
 petite de la règle personnelle et de la règle globale qui s'appliquent). Une nature « désactivée pour tous » l'est
 aussi pour le compte des routines.
 Réseaux ouverts à la personne du jeton : `GET /config` → `platform_access: {tiktok, youtube, instagram, threads,
-facebook, podcast, twitch}` (fonctionnalités `platform_<réseau>`, docs/CM.md « Accès par réseau »). Une cible sur un
+facebook, podcast, linkedin, twitch}` (fonctionnalités `platform_<réseau>`, docs/CM.md « Accès par réseau »). Une cible sur un
 réseau fermé pour elle est refusée par `POST /posts`, `POST /posts/{id}/targets`, la programmation d'un brouillon et
 les blocs de Chain (403 `{"code": "platform_off", "platform", "message"}`, rien n'est écrit), comme modifier, publier
 maintenant ou relancer une cible. Une cible déjà programmée d'un compte dont le propriétaire perd le réseau ou la
@@ -122,8 +122,10 @@ nouvelle publication à faire ; elle reprend seule (`SCHEDULED`) si le droit rev
 `can_post` (faux : `blocked_reason: "platform_off"`) dit si un compte peut recevoir une cible.
 Limites Instagram dans `GET /config` : `instagram_image_max_bytes` (8 Mo), `instagram_carousel_max`
 (10), `instagram_story_max_sec` (60) ; Facebook : `facebook_image_max_bytes` (10 Mo) ; Threads : `threads_text_max`
-(500), `threads_poll_choices_max` (4), `threads_long_text_max` (10000), `threads_thread_max` (10) ; découpage :
-`part_size` (8 Mio).
+(500), `threads_poll_choices_max` (4), `threads_long_text_max` (10000), `threads_thread_max` (10) ; LinkedIn :
+`linkedin` (connexion ouverte : faux sans `LINKEDIN_CLIENT_ID` et `LINKEDIN_CLIENT_SECRET`), `linkedin_text_max`
+(3000), `linkedin_max_duration_sec` (1800), `linkedin_image_max_bytes` (10 Mo), `linkedin_carousel_max` (20) ;
+découpage : `part_size` (8 Mio).
 
 | nature | envoi | règles Instagram |
 |---|---|---|
@@ -139,6 +141,18 @@ Limites Instagram dans `GET /config` : `instagram_image_max_bytes` (8 Mo), `inst
   `story` = photo (JPEG ou PNG, 10 Mo) ou vidéo MP4/MOV de **3 à 60 s**, sans texte (Page Stories API) ; la photo part
   tout de suite, la vidéo est suivie comme un Reel (`options.published_as: "story"`). WebP refusé par Facebook (et
   Threads).
+- **Profil LinkedIn** (profil personnel de la personne qui l'a connecté) : `video`, `image`, `text`, `carousel` ;
+  `story`, `audio`, `poll`, `long_text` et `thread` refusés (400). Texte dans `options.text` (sinon la `caption`
+  commune, `hashtags` ajoutés), 3 000 caractères au plus (400 « LinkedIn : texte trop long (3000 caractères
+  maximum). »), publié tel quel : cm échappe lui-même les caractères réservés de LinkedIn
+  (`| { } @ [ ] ( ) < > # \ * _ ~`). `options.visibility` : `PUBLIC` (défaut) ou `CONNECTIONS` (relations seulement) ;
+  `options.alt_text` sur une image. Image : JPEG, PNG ou GIF, 10 Mo, WebP refusé (une image de plus de 36 152 320
+  pixels, non vérifiée par cm, est refusée par LinkedIn : cible `FAILED`) ; `carousel` : 2 à 20 images, pas de vidéo ;
+  vidéo : MP4 de 3 s à 30 min, de 75 Ko à 500 Mo. Le post part en un seul passage à l'heure
+  (fichiers envoyés à LinkedIn, puis post créé) → `PUBLISHED`, `external_id` = URN du post, `url` =
+  `https://www.linkedin.com/feed/update/<urn>` ; vidéo encore en traitement chez LinkedIn : nouvel essai automatique
+  plus tard. Ni statistiques (`stats_metrics.linkedin` = `[]`), ni commentaires, ni messages privés : LinkedIn ne
+  donne pas leur lecture à l'app. Jeton refusé ou expiré (60 jours) : compte « à reconnecter », cible `FAILED`.
 - Comptes Instagram en mode « routine » (sans connexion officielle) : photo, carrousel et story refusés (400 « …
   demandent un compte connecté officiellement (pas la routine) ») ; seul le Reel part par la routine.
 - Reel d'essai (`trial`) : vidéo seulement (400 « Instagram : seul un Reel peut être un Reel d'essai. »).
@@ -156,6 +170,8 @@ Limites Instagram dans `GET /config` : `instagram_image_max_bytes` (8 Mo), `inst
   nom vide → `compte`. Exemples : « Ghost Hands Music » → `facebook:@ghost-hands-music`, « Cœur & Âme » →
   `facebook:@cur-ame`. L'identifiant de Page Meta (`page_id`) n'est **pas** accepté ici ;
 - Threads : `threads:@<pseudo>` (sans pseudo : nom simplifié, même règle) ;
+- LinkedIn : `linkedin:@<nom simplifié>` du nom du profil, même règle (« Jeanne Dupont » → `linkedin:@jeanne-dupont`) :
+  LinkedIn ne donne pas l'adresse publique du profil ;
 - le préfixe `<plateforme>:` et le `@` sont facultatifs (`"@ghost-hands-music"` sur une cible `facebook` suffit), la
   casse est ignorée ;
 - ou `account_id` = l'`id` cm du compte dans `GET /accounts` (pas le `page_id`).
@@ -212,9 +228,9 @@ Réponse :
 ```json
 {"post_id": 514, "part_size": 8388608, "part_count": 3}
 ```
-Texte seul (Threads, Facebook) : `{"kind": "text", "title": …, "caption": "…", "targets": […]}`, sans fichier ; texte
-de la cible dans `options.text` (Threads) ou `options.description` et `options.link` (Facebook), sinon la `caption`
-commune. Réponse `{post_id, ready: true, post}` : programmé tout de suite, ni morceaux ni `submit`.
+Texte seul (Threads, Facebook, LinkedIn) : `{"kind": "text", "title": …, "caption": "…", "targets": […]}`, sans
+fichier ; texte de la cible dans `options.text` (Threads, LinkedIn) ou `options.description` et `options.link`
+(Facebook), sinon la `caption` commune. Réponse `{post_id, ready: true, post}` : programmé tout de suite, ni morceaux ni `submit`.
 
 ### Sondage, texte long, fil (Threads)
 Trois natures sans fichier, comme `text` : pas de `file_name`, `video_size` ni `items`, pas de morceaux ni de
@@ -308,6 +324,9 @@ est ignorée, sauf `collaborators` sur une story Instagram, `trial` hors vidéo 
   `PUBLISHING` (`options.published_as: "story"`, suivie comme un Reel) → `PUBLISHED`.
 - Threads, sondage et texte long : `SCHEDULED` → `DISPATCHING` → `PUBLISHING` → `PUBLISHED` (`external_id`, `url`) ;
   fil : voir « Sondage, texte long, fil (Threads) » ci-dessus.
+- LinkedIn : `SCHEDULED` → `DISPATCHING` (fichiers envoyés) → `PUBLISHING` (création du post) → `PUBLISHED`
+  (`external_id` = URN, `url`). Une cible interrompue en `PUBLISHING` passe `FAILED` sans republier (le post est
+  peut-être en ligne).
 - Échec : `FAILED` avec `fail_reason` et `error_message` (texte à montrer). Relancer : `POST /targets/{id}/retry`
   (`{scheduled_at?}`, cible `FAILED` seulement, sinon 409) ; un carrousel renvoie ses éléments. Les fichiers d'une
   photo, d'un carrousel ou d'une story ne sont pas archivés dans le Drive : une fois effacés du serveur (48 h après
@@ -521,6 +540,7 @@ L'id de la cible se lit dans `GET /posts/{id}` → `targets[].id`.
   | TikTok | `title` (ou `caption`), `hashtags` | `privacy_level`, `allow_comment`, `allow_duet`, `allow_stitch`… |
   | YouTube | `title`, `description`, `tags` | `category_id`, `privacy_status`, `made_for_kids`… |
   | Threads | `text`, `hashtags` | `reply_control`, `topic_tag` ; sondage : `poll_choices` ; texte long : `long_text` ; fil : `thread` |
+  | LinkedIn | `text`, `hashtags` | `visibility` (`PUBLIC`, `CONNECTIONS`), `alt_text` (image) |
 
   Exemple : `PATCH /api/cm/targets/981 {"options": {"title": "Clair de lune #piano", "hashtags": ["debussy"]}}`.
 - Les options fusionnées sont contrôlées comme à `POST /posts`, nature comprise : un sondage, un texte long ou un fil
@@ -1367,8 +1387,8 @@ publication, comme un Reel naît d'une cible Instagram.
   compte et par groupe compris).
 - **Clients** : le site et le jeton de service voient le podcast partout. L'app mobile annonce les plateformes qu'elle
   sait afficher par l'en-tête `X-Chapote-Platforms` (noms séparés par des virgules, ex.
-  `tiktok,youtube,instagram,threads,facebook,podcast`) ; un client `X-Chapote-App: cm-mobile` sans cet en-tête ne reçoit
-  que les cinq réseaux d'origine : aucune donnée `podcast` (comptes, `/config`, planning, publications et cibles, y
+  `tiktok,youtube,instagram,threads,facebook,podcast,linkedin`) ; un client `X-Chapote-App: cm-mobile` sans cet en-tête
+  ne reçoit que les cinq réseaux d'origine : aucune donnée `podcast` ni `linkedin` (comptes, `/config`, planning, publications et cibles, y
   compris dans la réponse des actions sur une publication, vidéos, chiffres, groupes, `/me/capabilities`, Partage,
   notifications et leurs réglages) ; une publication dont toutes les cibles sont cachées répond 404. Un en-tête vide
   vaut un en-tête absent. Notifications du téléphone : l'app annonce ses plateformes à l'enregistrement

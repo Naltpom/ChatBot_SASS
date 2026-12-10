@@ -393,16 +393,17 @@ unique, un compte dans UN espace, ligne déconnectée réactivée à la reconnex
 
 `services/cm_platform_access.py`, tests `api/tests/test_cm_platform_access.py`. Chaque réseau s'ouvre personne par
 personne : une fonctionnalité par réseau dans `services/cm_features.py` (`platform_tiktok`, `platform_youtube`,
-`platform_instagram`, `platform_threads`, `platform_facebook`, `platform_podcast`, `platform_twitch`), avec son réglage
-global et ses exceptions par personne (Administration → Utilisateurs, routes des fonctionnalités). Règle automatique :
-tous les réseaux ouverts à tout le monde, sauf Twitch, fermé pour tous (admins compris) tant qu'on ne l'ouvre pas à la
-main.
+`platform_instagram`, `platform_threads`, `platform_facebook`, `platform_podcast`, `platform_linkedin`,
+`platform_twitch`), avec son réglage global et ses exceptions par personne (Administration → Utilisateurs, routes des
+fonctionnalités). Règle automatique : tous les réseaux ouverts à tout le monde, sauf Twitch, fermé pour tous (admins
+compris) tant qu'on ne l'ouvre pas à la main.
 
 - **Lecture** : `GET /api/cm/config` → `features.platform_<réseau>` (booléens) et `platform_access: {tiktok, youtube,
-  instagram, threads, facebook, podcast, twitch}` pour la personne qui demande. Un réseau fermé ne propose pas de
-  connexion.
-- **Connexion** : départ OAuth (TikTok et YouTube depuis cm, Instagram, Threads, Facebook), création ou reconnexion
-  d'une émission, départ et échange Twitch : réseau fermé, 403 `{"code": "platform_off", "platform", "message"}`.
+  instagram, threads, facebook, podcast, linkedin, twitch}` pour la personne qui demande. Un réseau fermé ne propose pas
+  de connexion.
+- **Connexion** : départ OAuth (TikTok et YouTube depuis cm, Instagram, Threads, Facebook, LinkedIn), création ou
+  reconnexion d'une émission, départ et échange Twitch : réseau fermé, 403 `{"code": "platform_off", "platform",
+  "message"}`.
   L'Espace client chapote.fr (équipes TikTok / YouTube) n'y est pas soumis.
 - **Création de cibles** : `POST /posts`, `POST /posts/{id}/targets`, programmation d'un brouillon, blocs de Chain,
   Clip Maker, parcours, et action sur une cible (`PATCH /targets/{id}`, `POST /targets/{id}/publish-now`,
