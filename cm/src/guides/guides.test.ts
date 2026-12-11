@@ -5,6 +5,7 @@ import {
   DESCRIPTION_MAX, GUIDE_SECTIONS, GUIDES, guideFaq, guideFile, guideHeadline, guideJsonLd, guidePages, isGuidePath,
   pageAlternates, pageBySlug, plainText, relatedPages, sectionPath, servedIndexes, TITLE_MAX, type Guide,
 } from './guides.ts'
+import { publicEntries, sitemapXml } from '../public-pages.ts'
 
 const SITE = 'https://cm.chapote.fr'
 const articles = new URL('./articles/', import.meta.url)
@@ -86,7 +87,7 @@ test('liens internes vers un guide ou une alternative : une adresse du registre'
 })
 
 test('sitemap : chaque page et index servis, avec leur date et leurs versions, et rien d’autre sous ces adresses', () => {
-  const sitemap = readFileSync(new URL('../../public/sitemap.xml', import.meta.url), 'utf8')
+  const sitemap = sitemapXml(SITE, publicEntries(pages))
   assert.match(sitemap, /xmlns:xhtml="http:\/\/www\.w3\.org\/1999\/xhtml"/)
   const blocks = new Map([...sitemap.matchAll(/<url>([\s\S]*?)<\/url>/g)].map(([, b]) => [/<loc>([^<]+)<\/loc>/.exec(b)?.[1] ?? '', b]))
   const altsOf = (b: string) => [...b.matchAll(/<xhtml:link rel="alternate" hreflang="([^"]+)" href="([^"]+)" \/>/g)]

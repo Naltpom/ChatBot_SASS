@@ -4,7 +4,7 @@
 // fonctionnalites-i18n.test.ts, puisqu'ils passent à t() par variable).
 const EN: Record<string, string> = {
   // --- Page publique
-  'Fonctionnalités de Chapote CM : TikTok, YouTube, Instagram, Threads et Facebook': "Chapote CM features: TikTok, YouTube, Instagram, Threads and Facebook",
+  'Fonctionnalités de Chapote CM : TikTok, YouTube, Instagram, Threads et Facebook': 'Social media scheduler features, network by network · Chapote CM',
   'Réseau par réseau': "Network by network",
   'Fonction par fonction': "Feature by feature",
   'Fonction': "Feature",

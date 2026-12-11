@@ -9,7 +9,7 @@ const EN: Record<string, string> = {
   'Écarté': 'Ruled out',
 
   // --- Page publique et liens
-  'Notre vision : les réseaux qui arrivent sur Chapote CM': 'Our vision: the networks coming to Chapote CM',
+  'Notre vision : les réseaux qui arrivent sur Chapote CM': 'Roadmap: the social networks coming next to Chapote CM',
   'Notre vision': 'Our vision',
   'Vision': 'Vision',
   'Les réseaux qui arrivent': 'The networks coming next',

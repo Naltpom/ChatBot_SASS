@@ -8,7 +8,7 @@
 //
 // Choix de la langue : réglage « Langue » (Réglages → Préférences) : « Automatique » par défaut (français si le
 // navigateur est en français, sinon anglais), enregistré sur le compte. Pages publiques qui ont une version anglaise :
-// langue donnée par l'adresse (lang-path.ts), sans changer le réglage.
+// langue donnée par l'adresse (lang-path.ts, ou `?lang=` de public-pages.ts), sans changer le réglage.
 import { pathLang } from '../lang-path.ts'
 
 export type Lang = 'fr' | 'en'
@@ -37,6 +37,8 @@ const showLang = () => { if (typeof document !== 'undefined') document.documentE
 showLang()
 
 export const getLang = (): Lang => forced ?? lang
+/** Langue du réglage (ou du navigateur), sans celle qu'impose l'adresse de la page. */
+export const settingLang = (): Lang => lang
 /** Change la langue tout de suite (la page se recharge pour tout réafficher). */
 export function applyLang(next: Lang, reload = true) {
   if (next === lang) return
@@ -45,10 +47,10 @@ export function applyLang(next: Lang, reload = true) {
   if (reload) window.location.reload()
 }
 
-/** Langue de la page affichée, d'après son adresse : appelé par la coque à chaque changement d'adresse, avant le
- *  rendu des pages, pour que tout le rendu soit dans la même langue. */
-export function followPath(pathname: string) {
-  const next = pathLang(pathname)
+/** Langue de la page affichée, d'après son adresse (ou son `?lang=`, `fromQuery`) : appelé par la coque à chaque
+ *  changement d'adresse, avant le rendu des pages, pour que tout le rendu soit dans la même langue. */
+export function followPath(pathname: string, fromQuery: Lang | null = null) {
+  const next = pathLang(pathname) ?? fromQuery
   if (next === forced) return
   forced = next
   showLang()

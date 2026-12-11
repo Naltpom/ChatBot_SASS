@@ -9,6 +9,7 @@ import { GUIDE_SECTIONS, pageBySlug, relatedPages, sectionPath, type GuideKind, 
 import { PAGES, pageText } from '../guides/guide-texts'
 import { headingId } from '../legal/platform-legal'
 import { locale, t, type Lang } from '../i18n'
+import { localPath } from '../public-links'
 
 const textOf = (children: ReactNode): string =>
   (Array.isArray(children) ? children : [children]).map(c => (typeof c === 'string' ? c : '')).join('')
@@ -26,7 +27,7 @@ const dateOf = (day: string) =>
   new Date(`${day}T12:00:00`).toLocaleDateString(locale(), { day: 'numeric', month: 'long', year: 'numeric' })
 
 function MdLink({ href, children }: { href?: string; children?: ReactNode }) {
-  if (href?.startsWith('/')) return <Link to={href}>{children}</Link>
+  if (href?.startsWith('/')) return <Link to={localPath(href)}>{children}</Link>
   if (!href || /^(?:#|mailto:)/.test(href)) return <a href={href}>{children}</a>
   return <a href={href} target="_blank" rel="noreferrer">{children}</a>
 }
@@ -68,13 +69,13 @@ export default function Guide({ kind, lang }: { kind: GuideKind; lang: Lang }) {
   const otherLang: Lang = lang === 'fr' ? 'en' : 'fr'
   return (
     <GuideFrame
-      crumbs={[{ label: t('Accueil'), to: '/' }, { label: section.label, to: sectionPath(kind, lang) }, { label: page ? page.title : t('Page introuvable') }]}
+      crumbs={[{ label: t('Accueil'), to: localPath('/') }, { label: section.label, to: sectionPath(kind, lang) }, { label: page ? page.title : t('Page introuvable') }]}
       other={page?.other ? { path: page.other, lang: otherLang } : null}
     >
       {page ? <Article page={page} /> : (
         <>
           <h1>{t('Page introuvable')}</h1>
-          <p><Link to={sectionPath(kind, lang)}>{section.label}</Link> · <Link to="/">{t('Retour à l’accueil')}</Link></p>
+          <p><Link to={sectionPath(kind, lang)}>{section.label}</Link> · <Link to={localPath('/')}>{t('Retour à l’accueil')}</Link></p>
         </>
       )}
     </GuideFrame>

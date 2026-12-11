@@ -58,6 +58,21 @@ Community managers, content managers, freelances et agences social media, créat
 - [Alternatives](https://cm.chapote.fr/alternatives): Chapote CM comparé à Metricool et à Buffer, faits et sources des deux côtés.
 - Versions anglaises : [guides](https://cm.chapote.fr/en/guides) et [alternatives](https://cm.chapote.fr/en/alternatives).
 
+## Version anglaise
+
+Les pages publiques ont leur version anglaise sous /en (les mentions légales restent en français) :
+
+- [Home](https://cm.chapote.fr/en): Chapote CM in English, free social media scheduler for all your networks.
+- [Features](https://cm.chapote.fr/en/features)
+- [Post types](https://cm.chapote.fr/en/post-types)
+- [MCP connector](https://cm.chapote.fr/en/mcp-connector)
+- [Roadmap](https://cm.chapote.fr/en/vision)
+- [Privacy policy](https://cm.chapote.fr/en/privacy)
+- [Terms of use](https://cm.chapote.fr/en/terms)
+- [AI policy](https://cm.chapote.fr/en/ai-policy)
+- [Feedback](https://cm.chapote.fr/en/feedback)
+- Privacy by network: [TikTok](https://cm.chapote.fr/en/legal/tiktok-privacy), [YouTube](https://cm.chapote.fr/en/legal/youtube-privacy), [Instagram](https://cm.chapote.fr/en/legal/instagram-privacy), [Threads](https://cm.chapote.fr/en/legal/threads-privacy), [Facebook](https://cm.chapote.fr/en/legal/facebook-privacy), [LinkedIn](https://cm.chapote.fr/en/legal/linkedin-privacy), [Podcast](https://cm.chapote.fr/en/legal/podcast-privacy), [Twitch](https://cm.chapote.fr/en/legal/twitch-privacy)
+
 ## Confidentialité par réseau
 
 Autorisations demandées, données traitées, conservation, retrait et suppression, réseau par réseau :

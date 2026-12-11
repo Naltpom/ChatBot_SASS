@@ -6,6 +6,7 @@ import GuideFrame from '../components/GuideFrame'
 import { GUIDE_SECTIONS, sectionIndex, type GuideKind } from '../guides/guides'
 import { PAGES } from '../guides/guide-texts'
 import { t, type Lang } from '../i18n'
+import { localPath } from '../public-links'
 
 export default function GuidesIndex({ kind, lang }: { kind: GuideKind; lang: Lang }) {
   const section = GUIDE_SECTIONS[kind][lang]
@@ -19,7 +20,7 @@ export default function GuidesIndex({ kind, lang }: { kind: GuideKind; lang: Lan
 
   return (
     <GuideFrame
-      crumbs={[{ label: t('Accueil'), to: '/' }, { label: section.label }]}
+      crumbs={[{ label: t('Accueil'), to: localPath('/') }, { label: section.label }]}
       other={pages.length && other.pages.length ? { path: other.path, lang: otherLang } : null}
     >
       <h1>{section.heading}</h1>

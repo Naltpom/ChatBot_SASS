@@ -3,6 +3,7 @@
 // platforms/<réseau>.en.md (anglais) ; titres et descriptions sont traduits dans i18n/en/legal-plateformes.ts.
 import { ACCES_META, AUDIT_TIKTOK, META } from '../core/fonctionnalites.ts'
 import type { Platform } from '../core/platforms.ts'
+import { EN_PREFIX } from '../lang-path.ts'
 
 /** Réseau qui a sa page : une plateforme du registre, ou Twitch (Clip Maker). */
 export type LegalNetwork = Platform | 'twitch'
@@ -67,12 +68,20 @@ export const PLATFORM_LEGAL: readonly PlatformLegalPage[] = [
 
 export const legalPath = (slug: string): string => `${LEGAL_ROOT}/${slug}`
 
-export function platformLegalBySlug(slug: string | undefined): PlatformLegalPage | null {
-  return PLATFORM_LEGAL.find(p => p.slug === slug) ?? null
+/** Version anglaise des pages de réseau : /en/legal/<réseau>-privacy. */
+const EN_LEGAL_ROOT = `${EN_PREFIX}${LEGAL_ROOT}`
+export const PLATFORM_LEGAL_EN_ROUTE = `${EN_LEGAL_ROOT}/:page`
+const enSlug = (network: LegalNetwork): string => `${network}-privacy`
+export const legalEnPath = (network: LegalNetwork): string => `${EN_LEGAL_ROOT}/${enSlug(network)}`
+
+/** Page d'un slug de l'adresse : slug français, ou slug anglais (`lang` = 'en', route /en/legal/…). */
+export function platformLegalBySlug(slug: string | undefined, lang: 'fr' | 'en' = 'fr'): PlatformLegalPage | null {
+  return PLATFORM_LEGAL.find(p => (lang === 'en' ? enSlug(p.network) : p.slug) === slug) ?? null
 }
 
 /** Vrai pour toute adresse sous /legal/, connue ou non : ces pages se lisent sans compte. */
-export const isLegalPath = (pathname: string): boolean => pathname.startsWith(`${LEGAL_ROOT}/`)
+export const isLegalPath = (pathname: string): boolean =>
+  pathname.startsWith(`${LEGAL_ROOT}/`) || pathname.startsWith(`${EN_LEGAL_ROOT}/`)
 
 /** Fichiers du texte, relatifs à ce dossier. */
 export const legalFiles = (network: LegalNetwork): { fr: string; en: string } =>

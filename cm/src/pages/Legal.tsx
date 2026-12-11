@@ -6,6 +6,7 @@
 import { useEffect, useState } from 'react'
 import ReactMarkdown, { type Components } from 'react-markdown'
 import { Link, useLocation } from 'react-router-dom'
+import LangSwitch from '../components/LangSwitch'
 import { getLegal, type LegalDoc, type LegalKind } from '../api/admin'
 import { BrandMark, Msg } from '../components/ui'
 import { useLegalPending } from '../components/LegalBanner'
@@ -15,6 +16,7 @@ import terms from '../legal/terms.md?raw'
 import privacyEn from '../legal/privacy.en.md?raw'
 import termsEn from '../legal/terms.en.md?raw'
 import { getLang, locale, t } from '../i18n'
+import { localPath } from '../public-links'
 import { useSession } from '../session'
 import { ConsentSettings } from '../components/ConsentBanner'
 import { headingId, splitAfterSection } from '../legal/platform-legal'
@@ -27,7 +29,7 @@ function slug(children: unknown): string {
 const MARKDOWN: Components = {
   h2: ({ children }) => <h2 id={slug(children)}>{children}</h2>,
   h3: ({ children }) => <h3 id={slug(children)}>{children}</h3>,
-  a: ({ href, children }) => href?.startsWith('/') ? <Link to={href}>{children}</Link>
+  a: ({ href, children }) => href?.startsWith('/') ? <Link to={localPath(href)}>{children}</Link>
     : <a href={href} target="_blank" rel="noreferrer">{children}</a>,
 }
 // Ancre de la fenêtre d'accord (« En savoir plus ») : le titre « Cookies » du texte s'il en a un, le réglage suit
@@ -91,7 +93,8 @@ export default function Legal({ doc }: { doc: 'privacy' | 'terms' | 'sales' }) {
   return (
     <div style={{ minHeight: '100dvh', background: 'var(--bg)' }}>
       <header style={{ maxWidth: 760, margin: '0 auto', padding: '16px 16px 0', display: 'flex', alignItems: 'center', gap: 10 }}>
-        <Link to="/" className="row-nw" style={{ gap: 8, color: 'var(--text)', fontWeight: 700 }} aria-label={t('Chapote CM, accueil')}><BrandMark size={28} />Chapote CM</Link>
+        <Link to={localPath('/')} className="row-nw" style={{ gap: 8, color: 'var(--text)', fontWeight: 700 }} aria-label={t('Chapote CM, accueil')}><BrandMark size={28} />Chapote CM</Link>
+        <LangSwitch style={{ marginInlineStart: 'auto' }} />
       </header>
       <main className="legal" style={{ maxWidth: 760, margin: '0 auto', padding: '8px 16px 48px', lineHeight: 1.6, overflowWrap: 'anywhere' }}>
         {pub && (
@@ -117,7 +120,7 @@ export default function Legal({ doc }: { doc: 'privacy' | 'terms' | 'sales' }) {
         ) : pub === null && (
           <>
             <h1>{t(d.title)}</h1>
-            <p>{t('Aucune version n’est publiée pour l’instant.')} <Link to="/terms">{t('Conditions d’utilisation')}</Link></p>
+            <p>{t('Aucune version n’est publiée pour l’instant.')} <Link to={localPath('/terms')}>{t('Conditions d’utilisation')}</Link></p>
           </>
         )}
         {doc === 'privacy' && !cookies && <ConsentSettings />}

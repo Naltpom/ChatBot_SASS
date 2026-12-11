@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom'
 import { BrandMark } from '../../components/ui'
 import { t } from '../../i18n'
+import { localPath } from '../../public-links'
 import { landingSteps } from '../etapes-logic.ts'
 import Inscription, { useBeta } from './Inscription'
 import './fin.css'
@@ -21,7 +22,7 @@ export default function Fin() {
             {etapes.map((e, i) => <li key={e.title}><b aria-hidden="true">{i + 1}</b><span><strong>{t(e.title)}</strong>{t(e.text)}</span></li>)}
           </ol>
           <Inscription />
-          <Link to="/connexion" className="tr-lien">{t('J’ai déjà un compte')}</Link>
+          <Link to={localPath('/connexion')} className="tr-lien">{t('J’ai déjà un compte')}</Link>
         </div>
       </div>
     </section>

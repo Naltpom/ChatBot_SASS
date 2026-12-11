@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom'
 import { BrandMark } from '../../components/ui'
 import { t } from '../../i18n'
+import { localPath } from '../../public-links'
 import './createur.css'
 
 /** Qui est derrière Chapote CM, dans ses mots. Aucun avis d'utilisateur tant qu'il n'y en a pas de réels. */
@@ -17,7 +18,7 @@ export default function Createur() {
           <figcaption>
             <BrandMark size={36} />
             <span><b>Nathan</b><small>{t('Créateur de Chapote')}</small></span>
-            <Link to="/avis" className="tr-lien">{t('Donner mon avis à Nathan')}&nbsp;→</Link>
+            <Link to={localPath('/avis')} className="tr-lien">{t('Donner mon avis à Nathan')}&nbsp;→</Link>
           </figcaption>
         </figure>
       </div>

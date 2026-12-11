@@ -3,7 +3,7 @@
 // connecteur-mcp-logic.test.ts, puisqu'ils passent à t() par variable) et liens vers la page.
 const EN: Record<string, string> = {
   // --- Page
-  'Connecteur MCP de Chapote CM : votre assistant IA branché sur vos réseaux': 'Chapote CM MCP connector: your AI assistant plugged into your social accounts',
+  'Connecteur MCP de Chapote CM : votre assistant IA branché sur vos réseaux': 'Social media MCP server for Claude and ChatGPT · Chapote CM',
   'Connecteur MCP': 'MCP connector',
   'Connecteur MCP pour assistants IA': 'MCP connector for AI assistants',
   'Votre assistant IA, branché sur Chapote CM': 'Your AI assistant, plugged into Chapote CM',

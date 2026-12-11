@@ -319,7 +319,7 @@ export function guideJsonLd(site: string, page: GuidePage, md: string, crumbs: {
         datePublished: page.updated, dateModified: page.updated, inLanguage: LD_LANGUAGE[page.lang],
         author: { '@id': ORGANIZATION_ID }, publisher: { '@id': ORGANIZATION_ID }, mainEntityOfPage: url, image: `${site}/og.jpg`,
       },
-      breadcrumbLd(site, [[crumbs.home, '/'], [crumbs.section, sectionPath(page.guide.kind, page.lang)], [page.title, page.path]]),
+      breadcrumbLd(site, [[crumbs.home, homePath(page.lang)], [crumbs.section, sectionPath(page.guide.kind, page.lang)], [page.title, page.path]]),
       ...(faq.length ? [{
         '@type': 'FAQPage', '@id': `${url}#faq`, inLanguage: LD_LANGUAGE[page.lang],
         mainEntity: faq.map(([name, text]) => ({ '@type': 'Question', name, acceptedAnswer: { '@type': 'Answer', text } })),
@@ -331,8 +331,11 @@ export function guideJsonLd(site: string, page: GuidePage, md: string, crumbs: {
 /** Données structurées d'une page d'index : fil d'Ariane. */
 export function sectionJsonLd(site: string, kind: GuideKind, lang: Lang, home: string) {
   const s = GUIDE_SECTIONS[kind][lang]
-  return { '@context': 'https://schema.org', '@graph': [breadcrumbLd(site, [[home, '/'], [s.label, s.root]])] }
+  return { '@context': 'https://schema.org', '@graph': [breadcrumbLd(site, [[home, homePath(lang)], [s.label, s.root]])] }
 }
+
+/** Accueil de la langue de la page, premier élément du fil d'Ariane. */
+const homePath = (lang: Lang): string => (lang === 'en' ? EN_PREFIX : '/')
 
 function breadcrumbLd(site: string, items: [string, string][]) {
   return {

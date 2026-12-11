@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { Link } from 'react-router-dom'
 import { PlatformLogo } from '../../components/PlatformLogo'
 import { t } from '../../i18n'
+import { localPath } from '../../public-links'
 import { demoNets, doneText, statusText, type DemoNet } from '../demo-logic.ts'
 import { betaNetworkStates } from '../plateformes-logic.ts'
 import { repartition } from './accueil-logic.ts'
@@ -102,7 +103,7 @@ export default function Promesse() {
           </div>
           <p className="tr-pm-fin" aria-hidden="true">{t(fin.text, fin.vars)}</p>
         </div>
-        <Link to="/fonctionnalites" className="tr-lien">{t('Le détail, réseau par réseau')}&nbsp;→</Link>
+        <Link to={localPath('/fonctionnalites')} className="tr-lien">{t('Le détail, réseau par réseau')}&nbsp;→</Link>
       </div>
     </section>
   )

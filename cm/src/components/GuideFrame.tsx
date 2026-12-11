@@ -6,6 +6,7 @@ import { BrandMark } from './ui'
 import LegalFooter from './LegalFooter'
 import Inscription from '../landing/accueil/Inscription'
 import { t, type Lang } from '../i18n'
+import { localPath } from '../public-links'
 import '../landing/accueil/accueil.css'
 import '../guides/guides.css'
 
@@ -22,7 +23,7 @@ export default function GuideFrame({ crumbs, other, children }: {
   return (
     <div className="gd">
       <header className="gd-head">
-        <Link to="/" className="row-nw gd-brand" aria-label={t('Chapote CM, accueil')}><BrandMark size={28} />Chapote CM</Link>
+        <Link to={localPath('/')} className="row-nw gd-brand" aria-label={t('Chapote CM, accueil')}><BrandMark size={28} />Chapote CM</Link>
         {other && <Link to={other.path} hrefLang={other.lang} lang={other.lang} className="gd-lang">{LANG_NAME[other.lang]}</Link>}
       </header>
       <nav className="gd-crumbs" aria-label={t('Fil d’Ariane')}>

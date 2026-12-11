@@ -3,11 +3,13 @@
 // /connecteur-mcp et /fonctionnalites. PRÉ-RENDUE au build (src/prerender.tsx, scripts/prerender.mjs).
 import { useEffect } from 'react'
 import { Link } from 'react-router-dom'
+import LangSwitch from '../components/LangSwitch'
 import { BrandMark } from '../components/ui'
 import { PlatformLogo } from '../components/PlatformLogo'
 import { BY_ACCOUNT, type RuleFormat } from '../core/post-kinds.ts'
 import { num } from '../format'
 import { t } from '../i18n'
+import { localPath } from '../public-links'
 import { kindSections, uploadLines, type KindSection, type RuleLine } from './types-publication-logic'
 import '../landing.css'
 import '../fonctionnalites.css'
@@ -63,12 +65,13 @@ export default function TypesPublication() {
       <a className="lp-skip" href="#contenu">{t('Aller au contenu')}</a>
       <header className="lp-top">
         <div className="lp-wrap lp-top-row">
-          <Link to="/" className="lp-brand" aria-label={t('Chapote CM, accueil')}><BrandMark size={32} /><span>Chapote CM</span></Link>
+          <Link to={localPath('/')} className="lp-brand" aria-label={t('Chapote CM, accueil')}><BrandMark size={32} /><span>Chapote CM</span></Link>
           <nav className="lp-nav fx-nav" aria-label={t('Sections')}>
-            <Link to="/fonctionnalites">{t('Fonctionnalités')}</Link>
-            <Link to="/vision">{t('Vision')}</Link>
+            <Link to={localPath('/fonctionnalites')}>{t('Fonctionnalités')}</Link>
+            <Link to={localPath('/vision')}>{t('Vision')}</Link>
           </nav>
-          <Link to="/connexion" className="lp-login">{t('Se connecter')}</Link>
+          <Link to={localPath('/connexion')} className="lp-login">{t('Se connecter')}</Link>
+          <LangSwitch />
         </div>
       </header>
 
@@ -82,7 +85,7 @@ export default function TypesPublication() {
             </div>
             <div className="fx-hero-side">
               <p className="fx-view-note">{t('Les règles valent quand le réseau est ouvert sur votre compte : ce qui est disponible aujourd’hui (validation de Meta, audit de TikTok) est sur la page Fonctionnalités.')}</p>
-              <Link to="/fonctionnalites" className="vx-link">{t('Voir ce qui est disponible aujourd’hui')} →</Link>
+              <Link to={localPath('/fonctionnalites')} className="vx-link">{t('Voir ce qui est disponible aujourd’hui')} →</Link>
               <span className="fx-view-note">{t('Pour tout fichier envoyé à Chapote CM')}</span>
               <Rules rules={uploadLines(FORMAT)} />
             </div>
@@ -103,17 +106,17 @@ export default function TypesPublication() {
               <h2 id="tp-fin">{t('Un seul envoi, chaque réseau dans son format')}</h2>
               <p>{t('Dans le formulaire « Nouvelle publication », le (i) de chaque type rappelle ces règles et montre lesquels de vos comptes peuvent le recevoir.')}</p>
             </div>
-            <Link to="/inscription" className="lp-cta">{t('Créer mon compte')}</Link>
+            <Link to={localPath('/inscription')} className="lp-cta">{t('Créer mon compte')}</Link>
           </div>
           <nav className="fx-foot" aria-label={t('Légal')}>
-            <Link to="/">{t('Accueil')}</Link>
-            <Link to="/fonctionnalites">{t('Fonctionnalités')}</Link>
-            <Link to="/vision">{t('Notre vision')}</Link>
-            <Link to="/connecteur-mcp">{t('Connecteur MCP pour assistants IA')}</Link>
-            <Link to="/avis">{t('Donner mon avis')}</Link>
-            <Link to="/privacy">{t('Confidentialité')}</Link>
-            <Link to="/terms">{t('Conditions d’utilisation')}</Link>
-            <Link to="/mentions-legales">{t('Mentions légales')}</Link>
+            <Link to={localPath('/')}>{t('Accueil')}</Link>
+            <Link to={localPath('/fonctionnalites')}>{t('Fonctionnalités')}</Link>
+            <Link to={localPath('/vision')}>{t('Notre vision')}</Link>
+            <Link to={localPath('/connecteur-mcp')}>{t('Connecteur MCP pour assistants IA')}</Link>
+            <Link to={localPath('/avis')}>{t('Donner mon avis')}</Link>
+            <Link to={localPath('/privacy')}>{t('Confidentialité')}</Link>
+            <Link to={localPath('/terms')}>{t('Conditions d’utilisation')}</Link>
+            <Link to={localPath('/mentions-legales')}>{t('Mentions légales')}</Link>
           </nav>
         </section>
       </main>
