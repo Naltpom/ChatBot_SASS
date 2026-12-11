@@ -11,8 +11,12 @@ const EN: Record<string, string> = {
   'Légende à recopier': 'Caption to copy again',
   'Texte à recoller': 'Text to paste again',
   'Reel à republier': 'Reel to post again',
+  'Épisode à mettre en ligne': 'Episode to upload',
+  'Post à réécrire': 'Post to rewrite',
 
   // Promesse
+  'Planifie une fois.': 'Schedule once.',
+  'Publie partout.': 'Post everywhere.',
   'Publier partout': 'Send it everywhere',
 
   // Produit
@@ -48,7 +52,30 @@ const EN: Record<string, string> = {
   'Me prévenir': 'Notify me',
   '« {titre} » a {n} vues dans ses 24 premières heures.': '“{titre}” has {n} views in its first 24 hours.',
 
+  // Et aussi
+  'Et aussi,': 'And also,',
+  'dans la même app.': 'in the same app.',
+  'Pas seulement des vidéos.': 'Not just videos.',
+  '{n} types de publication, et chaque réseau reçoit ceux qu’il accepte.': '{n} post types, and each network gets the ones it accepts.',
+  'Voir les types de publication': 'See post types',
+  'Ton assistant IA, branché sur ton compte.': 'Your AI assistant, plugged into your account.',
+  'Avec le connecteur MCP, Claude, ChatGPT ou Mistral lit ton planning et tes statistiques, et agit comme dans l’app, avec tes droits. L’accès s’ouvre compte par compte.':
+    'With the MCP connector, Claude, ChatGPT or Mistral reads your schedule and your stats, and acts as in the app, with your permissions. Access opens account by account.',
+  'Découvrir le connecteur MCP': 'Discover the MCP connector',
+  'Comment ont marché mes vidéos cette semaine ?': 'How did my videos do this week?',
+  'Ta vidéo de mardi est en tête, surtout sur YouTube.': 'Your Tuesday video is ahead, especially on YouTube.',
+  'Rien ne part sans toi.': 'Nothing goes out without you.',
+  'Un brouillon attend que tu le programmes. Active les brouillons automatiques sur un dossier Drive : chaque nouvelle vidéo arrive en brouillon, remplie d’après le rangement du dossier, et ne part qu’une fois validée.':
+    'A draft waits until you schedule it. Turn on automatic drafts for a Drive folder: each new video arrives as a draft, filled in from how the folder is organised, and only goes out once you approve it.',
+  'Les coulisses du tournage': 'Behind the scenes',
+  'Ton podcast, dans le même planning.': 'Your podcast, in the same schedule.',
+  'Chapote CM héberge le flux RSS de ton émission : une vidéo ou un son programmé devient un épisode. Inscris le flux une fois chez Spotify, Apple Podcasts ou Deezer, ils relèvent ensuite chaque épisode tout seuls.':
+    'Chapote CM hosts your show’s RSS feed: a scheduled video or audio file becomes an episode. Submit the feed once to Spotify, Apple Podcasts or Deezer, and they pick up every episode on their own.',
+  'Nouvel épisode': 'New episode',
+  'Ajouté au flux RSS': 'Added to the RSS feed',
+
   // Bénéfice
+  'Le détail, réseau par réseau': 'The details, network by network',
   '{n} seul planning': '{n} schedule',
   '{n} copier-coller': '{n} copy-paste',
   'Moins d’onglets.': 'Fewer tabs.',

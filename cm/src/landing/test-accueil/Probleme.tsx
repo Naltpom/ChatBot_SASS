@@ -1,11 +1,12 @@
 import { useEffect, useLayoutEffect, useRef, type CSSProperties } from 'react'
-import { PLATFORM_LABEL } from '../../api'
 import { PlatformLogo } from '../../components/PlatformLogo'
-import { PLATEFORMES, type Reseau } from '../../core/fonctionnalites.ts'
+import type { Platform } from '../../core/platforms.ts'
 import { locale, t } from '../../i18n'
+import { networkStates } from '../plateformes-logic.ts'
 import './probleme.css'
 
 const HEURE = new Date(2026, 11, 10, 18, 0)
+const RESEAUX = networkStates()
 /** Couches intermédiaires du boîtier, entre l'écran et le dos : elles remplissent les coins arrondis que les tranches
  *  droites (inset du rayon) laissent vides. */
 const COUCHES = [-0.25, 0, 0.25]
@@ -14,12 +15,14 @@ const COUCHES = [-0.25, 0, 0.25]
 const useAvantPeinture = typeof document === 'undefined' ? useEffect : useLayoutEffect
 
 function Telephone() {
-  const corvees: Record<Reseau, string> = {
+  const corvees: Record<Platform, string> = {
     tiktok: t('Vidéo à réimporter'),
     youtube: t('Titre et miniature à refaire'),
     instagram: t('Légende à recopier'),
     threads: t('Texte à recoller'),
     facebook: t('Reel à republier'),
+    podcast: t('Épisode à mettre en ligne'),
+    linkedin: t('Post à réécrire'),
   }
   return (
     <div className="ta-scene" aria-hidden="true">
@@ -39,12 +42,12 @@ function Telephone() {
         </div>
       </div>
       <ul className="ta-notifs">
-        {PLATEFORMES.map((p, i) => (
-          <li key={p} className="ta-notif" style={{ '--i': i } as CSSProperties}>
-            <PlatformLogo platform={p} size={22} />
+        {RESEAUX.map(({ platform, name }, i) => (
+          <li key={platform} className="ta-notif" style={{ '--i': i } as CSSProperties}>
+            <PlatformLogo platform={platform} size={22} />
             <span className="ta-notif-txt">
-              <span className="ta-notif-h"><b>{PLATFORM_LABEL[p]}</b><small>{t('maintenant')}</small></span>
-              <span>{corvees[p]}</span>
+              <span className="ta-notif-h"><b>{name}</b><small>{t('maintenant')}</small></span>
+              <span>{corvees[platform]}</span>
             </span>
           </li>
         ))}
@@ -61,7 +64,7 @@ export default function Probleme() {
     const fcp = performance.getEntriesByName('first-contentful-paint')[0]?.startTime ?? 0
     section.current?.style.setProperty('--ta-avance', `${-Math.max(0, Math.round(performance.now() - fcp))}ms`)
   }, [])
-  const n = PLATEFORMES.length
+  const n = RESEAUX.length
   return (
     <section ref={section} className="ta-sec ta-pb" aria-labelledby="ta-pb-titre">
       <div className="ta-wrap ta-pb-in">

@@ -2,6 +2,7 @@ import { useEffect } from 'react'
 import { t } from '../i18n'
 import '../landing/test-accueil/test-accueil.css'
 import Benefice from '../landing/test-accueil/Benefice'
+import EtAussi from '../landing/test-accueil/EtAussi'
 import Fin from '../landing/test-accueil/Fin'
 import Fonctions from '../landing/test-accueil/Fonctions'
 import Probleme from '../landing/test-accueil/Probleme'
@@ -24,6 +25,7 @@ export default function TestAccueil() {
         <Promesse />
         <Produit />
         <Fonctions />
+        <EtAussi />
         <Benefice />
         <Fin />
       </main>
