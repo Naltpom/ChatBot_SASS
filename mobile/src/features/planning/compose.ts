@@ -9,6 +9,7 @@ import {
   type ThreadsKindState,
 } from './threads-kind.ts'
 import { postBlockedReason } from '../../core/networks.ts'
+import { POST_KINDS } from '../../core/post-kinds.ts'
 
 export {
   FB_FORMAT_LABEL, THREADS_REPLY_CONTROLS, THREADS_REPLY_LABEL, TRIAL_MAX, YT_CATEGORIES, YT_PRIVACY,
@@ -39,8 +40,7 @@ export function offeredKinds(config: Pick<Config, 'post_kinds'> | null | undefin
 }
 // Story (Instagram) et document (LinkedIn, PDF choisi sur le site) : connus pour l'affichage, absents des natures
 // proposées (offeredKinds).
-export const KIND_LABEL: Record<PostKind, string> = { video: 'Vidéo', image: 'Image', text: 'Texte', carousel: 'Carrousel', story: 'Story', audio: 'Son',
-  poll: 'Sondage', long_text: 'Texte long', thread: 'Fil de posts', document: 'Document' }
+export const KIND_LABEL = Object.fromEntries(POST_KINDS.map(e => [e.kind, e.label])) as Record<PostKind, string>
 /** Pourquoi ce compte ne peut pas recevoir cette nature de publication (ou null). */
 export function kindProblem(config: Pick<Config, 'post_kinds'> | null | undefined, kind: PostKind, platform: Platform): string | null {
   if (kindAllows(config, kind, platform)) return null

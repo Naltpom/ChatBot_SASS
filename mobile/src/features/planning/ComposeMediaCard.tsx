@@ -2,19 +2,18 @@
 // carrousel), boutons pour le choisir et aide sur les formats acceptés.
 import { Image } from 'expo-image'
 import { useVideoPlayer, VideoView } from 'expo-video'
+import { useState } from 'react'
 import { Pressable, StyleSheet, View } from 'react-native'
-import type { Asset, Config, PostKind } from '../../lib/api'
+import type { Account, Asset, Config, PostKind } from '../../lib/api'
 import { fmtDuration, fmtSize } from '../../lib/format'
 import { t } from '../../lib/i18n'
-import { Button, Icon, Row, Seg, Txt } from '../../ui/kit'
+import { Button, Icon, Row, Txt } from '../../ui/kit'
 import { radius, space, useTheme } from '../../ui/theme'
-import { KIND_LABEL } from './compose'
 import type { PickedVideo } from './compose-pickers'
+import { KindChoice } from './KindChoice'
+import { KindInfoSheet } from './KindInfoSheet'
 import { apiUrl } from './media'
 import { isThreadsTextKind } from './threads-kind'
-import { Choice } from './ui'
-
-const SEG_MAX_KINDS = 5
 
 function LocalPreview({ uri }: { uri: string }) {
   const player = useVideoPlayer(uri, p => { p.muted = true })
@@ -23,13 +22,15 @@ function LocalPreview({ uri }: { uri: string }) {
 }
 
 export function ComposeMediaCard({
-  kinds, onKind, kind, video, asset, image, sound, items, minItems, maxItems, hasMedia, busy, libraryEnabled, config, org, headers,
+  kinds, onKind, kind, accounts, video, asset, image, sound, items, minItems, maxItems, hasMedia, busy, libraryEnabled, config, org, headers,
   onPickVideo, onPickImage, onPickSound, onPickItems, onLibrary, onRemoveItem,
 }: {
   /** Natures proposées : le choix n'apparaît qu'à partir de deux. */
   kinds: PostKind[]
   onKind: (k: PostKind) => void
   kind: PostKind
+  /** Comptes de la personne, listés dans la fenêtre (i) d'un type. */
+  accounts: Account[]
   video: PickedVideo | null
   asset: Asset | null
   image: PickedVideo | null
@@ -53,6 +54,8 @@ export function ComposeMediaCard({
   onRemoveItem: (index: number) => void
 }) {
   const { c } = useTheme()
+  const [infoKind, setInfoKind] = useState<PostKind>(kind)
+  const [infoOpen, setInfoOpen] = useState(false)
   const textOnly = kind === 'text' || isThreadsTextKind(kind)
   const maxUpload = config ? fmtSize(config.max_upload_bytes) : t('1 Go')
   const pickers = kind === 'audio' ? (
@@ -76,13 +79,11 @@ export function ComposeMediaCard({
 
   return (
     <>
-      {kinds.length > SEG_MAX_KINDS ? (
-        <Choice<PostKind> label={t('Type de publication')} value={kind} disabled={busy} onChange={onKind}
-          options={kinds.map(k => [k, t(KIND_LABEL[k])] as [PostKind, string])} />
-      ) : kinds.length > 1 ? (
-        <Seg<PostKind> label={t('Type de publication')} value={kind} onChange={v => !busy && onKind(v)}
-          options={kinds.map(k => [k, t(KIND_LABEL[k])] as [PostKind, string])} />
+      {kinds.length > 1 ? (
+        <KindChoice label={t('Type de publication')} kinds={kinds} value={kind} disabled={busy} onChange={onKind}
+          onInfo={k => { setInfoKind(k); setInfoOpen(true) }} />
       ) : null}
+      <KindInfoSheet visible={infoOpen} kind={infoKind} config={config} accounts={accounts} onClose={() => setInfoOpen(false)} />
       <View style={{ backgroundColor: c.surface, borderRadius: radius.lg, padding: space.lg, gap: space.md, borderWidth: StyleSheet.hairlineWidth, borderColor: c.border }}>
         {kind === 'audio' ? (sound ? (
           <Row gap={space.md}>

@@ -1,7 +1,9 @@
-// Icônes du site (cm/src/components/ui.tsx), mêmes tracés.
+// Icônes du site (cm/src/components/ui.tsx), mêmes tracés ; `play`, `type`, `story`, `music`, `pilcrow`, `thread` et
+// `file` servent à la grille des types de publication de l'app.
 export type IconName = 'left' | 'right' | 'down' | 'upload' | 'refresh' | 'external' | 'home' | 'calendar' | 'chart'
   | 'users' | 'plus' | 'close' | 'video' | 'eye' | 'eye-off' | 'heart' | 'comment' | 'share' | 'bookmark' | 'check'
   | 'settings' | 'copy' | 'more' | 'folder' | 'bell' | 'layers' | 'clock' | 'logout' | 'grid' | 'list' | 'trend' | 'edit' | 'trash' | 'bolt' | 'shield' | 'link' | 'menu' | 'search' | 'star' | 'info' | 'download' | 'mic'
+  | 'play' | 'image' | 'type' | 'story' | 'music' | 'pilcrow' | 'thread' | 'file'
 
 export const PATHS: Record<IconName, string> = {
   search: 'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4',
@@ -46,5 +48,13 @@ export const PATHS: Record<IconName, string> = {
   info: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 11v6M12 7.5v.5',
   download: 'M12 4v12M7 11l5 5 5-5M4 20h16',
   mic: 'M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5 11a7 7 0 0 0 14 0M12 18v3M8.5 21h7',
+  play: 'M7 4.5v15l12-7.5z',
+  image: 'M5 4h14a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM4 16l5-5 4 4 3-3 4 4M15 8.5h.01',
+  type: 'M5 7V5h14v2M12 5v14M9 19h6',
+  story: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 3v9h9',
+  music: 'M10 17V4l7 3M10 17a3 3 0 1 1-6 0 3 3 0 0 1 6 0z',
+  pilcrow: 'M13 4v16M17 4v16M19 4H9.5a4.5 4.5 0 0 0 0 9H13',
+  thread: 'M5 3h14v6H5zM5 15h14v6H5zM9 9v6',
+  file: 'M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8zM14 3v5h5',
 }
 
