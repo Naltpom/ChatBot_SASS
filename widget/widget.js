@@ -312,6 +312,11 @@
     return resp;
   }
 
+  // Le jeton renouvelé d'une conversation remplacée entre-temps n'écrase jamais celui de la suivante.
+  function rotateIfCurrent(conv) {
+    return function (resp) { return conv === state.conv ? applyTokenRotation(resp) : resp; };
+  }
+
   // Retry-401 commun : sur un 401 non encore réessayé, on rejoue un handshake
   // de session propre puis on relance la requête (flag retried -> une seule
   // fois). Le poll et le feedback n'utilisent PAS ce helper (cf. leurs
@@ -1439,14 +1444,14 @@
     return api("/api/widget/feedback", {
       method: "POST", auth: true,
       body: { message_id: messageId, rating: rating },
-    }).then(function (resp) { return conv === state.conv ? applyTokenRotation(resp) : resp; });
+    }).then(rotateIfCurrent(conv));
   }
 
   // Miroir de postMessage : même retry-401 + refresh_token
   function postLead(body, retried) {
     const conv = state.conv;
     return api("/api/widget/lead", { method: "POST", auth: true, body: body })
-      .then(function (resp) { return conv === state.conv ? applyTokenRotation(resp) : resp; })
+      .then(rotateIfCurrent(conv))
       .catch(function (err) {
         if (conv !== state.conv) throw err;
         return retryAfterSession(err, retried, function () { return postLead(body, true); });
@@ -1546,9 +1551,8 @@
     if (AUDIENCE) body.audience = AUDIENCE;
     const conv = state.conv;
     return api("/api/widget/message", { method: "POST", auth: true, body: body })
-      // Sliding session : le serveur renouvelle le JWT quand l'expiration approche. Le jeton
-      // d'une conversation remplacée entre-temps n'écrase jamais celui de la suivante.
-      .then(function (resp) { return conv === state.conv ? applyTokenRotation(resp) : resp; })
+      // Sliding session : le serveur renouvelle le JWT quand l'expiration approche
+      .then(rotateIfCurrent(conv))
       .catch(function (err) {
         if (conv !== state.conv) throw err;
         // Re-handshake silencieux : on ignore le message d'accueil (first)
@@ -1736,14 +1740,10 @@
     if (next === AUDIENCE) return;
     AUDIENCE = next;
     if (state.busy) {
-      // Le fil disparaît tout de suite ; la nouvelle session s'ouvre à la fin de l'envoi (release).
-      state.conv++;
+      // Le fil disparaît tout de suite ; la conversation suivante démarre à la fin de l'envoi (release).
+      forgetConversation();
+      state.busy = true;
       state.resetPending = true;
-      stopPolling();
-      clearSession();
-      state.token = null;
-      state.restored = false;
-      if (ui.msgs) ui.msgs.textContent = "";
       return;
     }
     restartForAudience();

@@ -135,3 +135,26 @@ def test_prune_rebranches_node_shared_by_both_starts_to_start():
     tree["nodes"]["help"] = {"message": "Aide", "options": [{"label": "IA", "next": "__ai__"}]}
     pruned, _ = prune_tree_with_removed(tree, set())
     assert pruned["nodes"]["help"]["options"] == [{"label": "IA", "next": "root"}]
+
+
+def test_prune_node_reached_from_start_only_through_guest_start_goes_back_to_guest_start():
+    tree = _tree(starts={"guest": "guest_root"})
+    tree["nodes"]["root"]["options"].append({"label": "Espace visiteur", "next": "guest_root"})
+    tree["nodes"]["offers"]["options"].append({"label": "Contact", "next": "contact"})
+    tree["nodes"]["contact"] = {"type": "lead", "fields": ["email"], "message": "Vos coordonnées",
+                                "options": [{"label": "Menu", "next": "root"}]}
+    pruned, removed = prune_tree_with_removed(tree, set())
+    assert removed == ["contact"]
+    assert {"label": "Contact", "next": "guest_root"} in pruned["nodes"]["offers"]["options"]
+
+
+def test_prune_with_starts_is_idempotent():
+    tree = _tree(starts={"guest": "guest_root"})
+    tree["nodes"]["offers"]["options"].append({"label": "Contact", "next": "contact"})
+    tree["nodes"]["posts"]["options"].append({"label": "IA", "next": "__ai__"})
+    tree["nodes"]["contact"] = {"type": "lead", "fields": ["email"], "message": "Vos coordonnées",
+                                "options": [{"label": "Menu", "next": "root"}]}
+    once, _ = prune_tree_with_removed(tree, set())
+    twice, removed_again = prune_tree_with_removed(once, set())
+    assert twice == once
+    assert removed_again == []
