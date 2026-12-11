@@ -21,7 +21,7 @@ Le forfait Essentials coûte 5 $ par canal et par mois, soit 60 $ par canal et p
 
 ## Ce que propose Chapote CM
 
-Chapote CM est édité par Chapote, en France. Il est en bêta privée : tu t'inscris sur la liste d'attente depuis [/inscription](/inscription), puis l'accès s'ouvre compte par compte. C'est gratuit pendant la bêta. Aucun prix n'est annoncé pour la suite : si un abonnement arrive un jour, les bêta-testeurs garderont une certaine liberté.
+Chapote CM est édité par Chapote, en France. Il est en bêta privée : tu t'inscris sur la liste d'attente depuis la [page d’inscription](/inscription), puis l'accès s'ouvre compte par compte. C'est gratuit pendant la bêta. Aucun prix n'est annoncé pour la suite : si un abonnement arrive un jour, les bêta-testeurs garderont une certaine liberté.
 
 Ce qui marche aujourd'hui (détail à jour sur [/fonctionnalites](/fonctionnalites)) :
 
@@ -83,7 +83,7 @@ Buffer reste le meilleur choix si :
 
 ## Passer de Buffer à Chapote CM
 
-1. Inscris-toi sur [/inscription](/inscription) et attends l'ouverture de ton accès.
+1. [Inscris-toi](/inscription) et attends l'ouverture de ton accès.
 2. Relie tes comptes par leur page de connexion officielle : YouTube, TikTok, LinkedIn et, si tu es dans la bêta Meta, Instagram, Threads et Facebook.
 3. Reprends ta file Buffer dans le planning de Chapote CM, publication par publication.
 4. Garde Buffer pour les réseaux que Chapote CM ne gère pas.

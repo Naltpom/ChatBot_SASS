@@ -19,7 +19,7 @@ These limits work for a small brand that posts a few times a week. They get tigh
 
 ## What Chapote CM offers
 
-Chapote CM is built and hosted in France by Chapote. It is in private beta: you join the waitlist from [/inscription](/inscription), then access opens account by account. It is free during the beta. No price has been announced for later; if a subscription ever comes, beta testers will keep some leeway.
+Chapote CM is built and hosted in France by Chapote. It is in private beta: you join the waitlist from the [sign-up page](/inscription), then access opens account by account. It is free during the beta. No price has been announced for later; if a subscription ever comes, beta testers will keep some leeway.
 
 What works today, network by network (up-to-date details on [/fonctionnalites](/fonctionnalites)):
 
@@ -80,7 +80,7 @@ Metricool remains the better choice if:
 
 ## Switching from Metricool to Chapote CM
 
-1. Sign up on [/inscription](/inscription) and wait for your access to open.
+1. [Sign up](/inscription) and wait for your access to open.
 2. Connect your YouTube, TikTok and LinkedIn accounts and, if you are in the Meta beta, Instagram, Threads and Facebook, through each network's official login page.
 3. Reschedule your upcoming posts in Chapote CM's planner.
 4. Keep Metricool for any network Chapote CM doesn't handle.

@@ -20,7 +20,7 @@ Ces limites suffisent pour une petite marque qui publie quelques fois par semain
 
 ## Ce que propose Chapote CM
 
-Chapote CM est un outil français, édité par Chapote, en bêta privée : tu t'inscris sur la liste d'attente depuis [/inscription](/inscription), puis l'accès s'ouvre compte par compte. C'est gratuit pendant la bêta. Aucun prix n'est annoncé pour la suite : si un abonnement arrive un jour, les bêta-testeurs garderont une certaine liberté.
+Chapote CM est un outil français, édité par Chapote, en bêta privée : tu t'inscris sur la liste d'attente depuis la [page d’inscription](/inscription), puis l'accès s'ouvre compte par compte. C'est gratuit pendant la bêta. Aucun prix n'est annoncé pour la suite : si un abonnement arrive un jour, les bêta-testeurs garderont une certaine liberté.
 
 Ce qui marche aujourd'hui, réseau par réseau (détail à jour sur [/fonctionnalites](/fonctionnalites)) :
 
@@ -82,7 +82,7 @@ Metricool reste le meilleur choix si :
 
 ## Passer de Metricool à Chapote CM
 
-1. Inscris-toi sur [/inscription](/inscription) et attends l'ouverture de ton accès.
+1. [Inscris-toi](/inscription) et attends l'ouverture de ton accès.
 2. Relie tes comptes YouTube, TikTok, LinkedIn et, si tu es dans la bêta Meta, Instagram, Threads et Facebook, par leur page de connexion officielle.
 3. Reprogramme tes prochaines publications dans le planning de Chapote CM.
 4. Garde Metricool tant que tu utilises un réseau que Chapote CM ne gère pas.

@@ -21,7 +21,7 @@ Essentials costs $5 per channel per month, or $60 per channel per year billed ye
 
 ## What Chapote CM offers
 
-Chapote CM is built and hosted in France by Chapote. It is in private beta: you join the waitlist from [/inscription](/inscription), then access opens account by account. It is free during the beta. No price has been announced for later; if a subscription ever comes, beta testers will keep some leeway.
+Chapote CM is built and hosted in France by Chapote. It is in private beta: you join the waitlist from the [sign-up page](/inscription), then access opens account by account. It is free during the beta. No price has been announced for later; if a subscription ever comes, beta testers will keep some leeway.
 
 What works today (up-to-date details on [/fonctionnalites](/fonctionnalites)):
 
@@ -83,7 +83,7 @@ Buffer remains the better choice if:
 
 ## Switching from Buffer to Chapote CM
 
-1. Sign up on [/inscription](/inscription) and wait for your access to open.
+1. [Sign up](/inscription) and wait for your access to open.
 2. Connect your accounts through each network's official login page: YouTube, TikTok, LinkedIn and, if you are in the Meta beta, Instagram, Threads and Facebook.
 3. Move your Buffer queue into Chapote CM's planner, post by post.
 4. Keep Buffer for the networks Chapote CM doesn't handle.
