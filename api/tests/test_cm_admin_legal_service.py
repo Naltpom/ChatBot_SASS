@@ -12,7 +12,7 @@ from src.core.security import AUTH_COOKIE_NAME, create_dashboard_token
 from src.main import app
 from src.models.cm_admin import CmLegalVersion
 from src.models.user import User, UserApp
-from src.routers import cm as cm_router
+from src.routers import cm_auth
 from src.services import cm_legal, cm_vision, memberships
 
 SERVICE = "service-token-legal"
@@ -75,7 +75,7 @@ def api(monkeypatch):
         state["calls"].append(("publish", kind, by))
 
     app.dependency_overrides[get_db] = _get_db
-    monkeypatch.setattr(cm_router, "get_current_user", session_user)
+    monkeypatch.setattr(cm_auth, "get_current_user", session_user)
     monkeypatch.setattr(memberships, "is_admin_db", admin_cm)
     monkeypatch.setattr(memberships, "enforce_admin_2fa", twofa)
     for name, fn in (("admin_out", admin_out), ("save_draft", save_draft), ("delete_draft", delete_draft),

@@ -27,6 +27,7 @@ from src.models.cm import (
     CmTarget,
     LinkedInAccount,
 )
+from src.services import cm_media_direct
 from src.services import linkedin_service as li
 from src.services.platforms import options as opt
 from src.services.platforms.base import Fail, PlatformAdapter, Retry, _slugify, _with_hashtags, bad
@@ -66,10 +67,8 @@ async def _start_publishing(db, t) -> bool:
 
 
 async def _content(t, post, token: str, author: str) -> Optional[dict]:
-    """Contenu du post : fichiers envoyés à LinkedIn d'abord ; la vidéo est lue sans copie (`cm_jobs.open_media`).
-    Une vidéo déjà envoyée (cible remise à plus tard pendant que LinkedIn la traite) est réutilisée par son URN gardé
-    dans `ig_container_id`."""
-    from src.services import cm_jobs
+    """Contenu du post : fichiers envoyés à LinkedIn d'abord. Une vidéo déjà envoyée (cible remise à plus tard
+    pendant que LinkedIn la traite) est réutilisée par son URN gardé dans `ig_container_id`."""
     from src.services import cm_service as cm
     o = t.options or {}
     if post.kind == POST_KIND_IMAGE:
@@ -84,7 +83,7 @@ async def _content(t, post, token: str, author: str) -> Optional[dict]:
         return li.multi_image_content(urns)
     if post.kind == POST_KIND_VIDEO:
         if not t.ig_container_id:
-            with await asyncio.to_thread(cm_jobs.open_media, post.media_path) as f:
+            with await asyncio.to_thread(cm_media_direct.open_media, post.media_path) as f:
                 t.ig_container_id = await li.upload_video(token, author, f)
         return li.media_content(t.ig_container_id)
     if post.kind == POST_KIND_DOCUMENT:

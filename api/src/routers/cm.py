@@ -87,6 +87,7 @@ from src.models.cm import (
 )
 from src.models.cm_post_download import ORIGIN_DIRECT, CmPostDownload
 from src.models.user import User
+from src.routers.cm_auth import _bearer, _service_user
 from src.routers.tiktok import Tenant, _tenant, _tenant_of
 from src.services import apple_oauth
 from src.services import cm_access
@@ -208,26 +209,6 @@ full_sync_limiter = RateLimiter("rl:cmsyncfull:", 1, 3600)
 # Authentification : session, ou jeton de service (routine)
 # --------------------------------------------------------------------------
 
-def _bearer(request: Request) -> Optional[str]:
-    auth = request.headers.get("authorization") or ""
-    return auth[7:].strip() if auth[:7].lower() == "bearer " else None
-
-
-async def _service_user(db: AsyncSession, given: str) -> User:
-    token, email = settings.CM_SERVICE_TOKEN, settings.CM_SERVICE_USER_EMAIL
-    if not token or not email:
-        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "Jeton de service cm non configuré")
-    if not given or not hmac.compare_digest(given.encode(), token.encode()):
-        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Jeton invalide")
-    user = (await db.execute(
-        select(User).where(func.lower(User.email) == email.strip().lower())
-    )).scalar_one_or_none()
-    if user is None or not user.is_active:
-        logger.error("cm : utilisateur du jeton de service introuvable ou inactif")
-        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "Jeton de service cm mal configuré")
-    return user
-
-
 async def get_cm_user(request: Request, db: AsyncSession = Depends(get_db)) -> User:
     """Personne du pont du MCP utilisateur (services/cm_user_mcp_bridge.py) d'abord, traitée comme une session ;
     sinon Bearer présent = jeton de service (jamais de repli sur le cookie) ; sinon session. Personne sous l'âge
@@ -261,23 +242,6 @@ async def get_routine_user(request: Request, db: AsyncSession = Depends(get_db))
     if given is None:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Jeton de service requis")
     return await _service_user(db, given)
-
-
-async def get_cm_admin_or_service(request: Request, db: AsyncSession = Depends(get_db)) -> tuple[User, bool]:
-    """(personne, jeton de service ?) des routes d'administration de cm ouvertes à la routine : jeton de service dont
-    le compte est superadmin ou admin de cm, sinon session d'un admin de cm (second facteur compris). Un Bearer présent
-    est toujours lu comme le jeton de service, jamais de repli sur le cookie."""
-    given = _bearer(request)
-    if given is not None:
-        user = await _service_user(db, given)
-        if not (user.is_superadmin or await memberships.is_admin_db(db, user, "cm")):
-            raise HTTPException(status.HTTP_403_FORBIDDEN, "Réservé aux administrateurs")
-        return user, True
-    user = await get_current_user(request, db)
-    if not await memberships.is_admin_db(db, user, "cm"):
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "Réservé aux administrateurs")
-    await memberships.enforce_admin_2fa(request, db, user)
-    return user, False
 
 
 def _same(row, tenant: Tenant) -> bool:

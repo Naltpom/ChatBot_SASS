@@ -1,7 +1,7 @@
 """Envoi direct des médias de cm dans le bucket (services/cm_media_direct.py) : envoi multipart présigné ouvert par
-l'API (clé, type et taille des parts imposés, quota sur la taille annoncée), liens de dépôt par lot, complétion à
-partir des parts lues chez S3, abandon, refus en magasin local ou interrupteur éteint, lecture d'un objet par plages,
-journaux sans secret ni lien, envois directs supprimés avec le compte."""
+l'API (clé, extension, type et taille des parts imposés, quota sur la taille annoncée), liens de dépôt par lot,
+complétion à partir des parts lues chez S3, abandon, refus en magasin local ou interrupteur éteint, lecture d'un objet
+par plages, journaux sans secret ni lien, envois directs supprimés avec le compte."""
 import io
 import logging
 import os
@@ -218,6 +218,16 @@ async def test_direct_upload_refused_when_unavailable(fake_s3, monkeypatch, chan
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("ext", ["", ".", "mp4/../x", "m p4", "mpeg-4", "verylongext", "mp4\n", "é"])
+async def test_invalid_extension_refused(fake_s3, ext):
+    db, space = FakeDb(), Space()
+    with pytest.raises(HTTPException) as e:
+        await _create(db, 3 * GIB, space, ext=ext)
+    assert e.value.status_code == 400 and e.value.detail["code"] == "invalid_ext"
+    assert space.sizes == [] and fake_s3.calls == [] and db.added == []
+
+
+@pytest.mark.asyncio
 async def test_size_limits(fake_s3, monkeypatch):
     with pytest.raises(HTTPException) as e:
         await _create(FakeDb(), 0)
@@ -285,6 +295,23 @@ async def test_complete_from_listed_parts(fake_s3):
     with pytest.raises(HTTPException) as e:
         direct.presign_parts(upload, [1])
     assert e.value.detail["code"] == "upload_finished"
+
+
+@pytest.mark.asyncio
+async def test_complete_without_head_takes_the_size_of_the_listed_parts(fake_s3, monkeypatch):
+    size = 40 * MIB + 3
+    upload = await _create(FakeDb(), size)
+    _deposit(fake_s3, upload)
+    complete = fake_s3.complete_multipart_upload
+
+    def complete_not_yet_visible(Bucket, Key, UploadId, MultipartUpload):
+        complete(Bucket, Key, UploadId, MultipartUpload)
+        del fake_s3.objects[Key]
+    monkeypatch.setattr(fake_s3, "complete_multipart_upload", complete_not_yet_visible)
+
+    assert await direct.complete_upload(upload) == size
+    assert fake_s3.calls[-2:] == ["complete", "head"]
+    assert upload.state == UPLOAD_COMPLETED and upload.bytes == size and upload.finished_at is not None
 
 
 @pytest.mark.asyncio

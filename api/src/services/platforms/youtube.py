@@ -27,7 +27,6 @@ from src.core.time import utcnow
 from src.models import youtube as yt_models
 from src.models.cm import T_PUBLISHED, T_PUBLISHING
 from src.models.youtube import YouTubeAccount, YouTubePost
-from src.services import cm_media_direct
 from src.services import crypto
 from src.services import youtube_jobs
 from src.services import youtube_playlists
@@ -39,14 +38,6 @@ from src.services.platforms.base import RELEASED, Fail, Later, PlatformAdapter, 
 
 # Langue par défaut d'une vidéo (ancien cm_service.LANG, ré-exporté là-bas).
 LANG = re.compile(r"^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})?$")
-
-
-def video_max_bytes() -> int:
-    """Taille d'une vidéo YouTube publiée par cm : limite de YouTube sous le garde-fou CM_DIRECT_MAX_UPLOAD_MB.
-    YOUTUBE_MAX_UPLOAD_MB (`yt.max_upload_bytes`) reste propre au module YouTube de chapote.fr."""
-    return min(yt.MAX_VIDEO_SIZE, cm_media_direct.direct_max_bytes())
-
-
 # Saisie manuelle d'un lien publié (ancien routers/cm_manual.LINKS["youtube"] et YT_ID).
 MANUAL_LINK_RE = re.compile(r"^https://(?:(?:www\.|m\.)?youtube\.com/(?:shorts/|watch\?v=|live/)|youtu\.be/)[\w-]{6,}\S*$")
 YT_ID = re.compile(r"(?:shorts/|watch\?v=|live/|youtu\.be/)([\w-]{6,})")
@@ -222,7 +213,7 @@ class Adapter(PlatformAdapter):
                     f"{yt.LONG_MAX_DURATION_SEC // 3600} h maximum).")
         if duration > yt.UNVERIFIED_MAX_SEC and getattr(acc, "long_uploads", None) in yt.LONG_UPLOADS_LIMITED:
             return "YouTube : chaîne non vérifiée, 15 min au plus."
-        if size > video_max_bytes():
+        if size > yt_options.video_max_bytes():
             return "YouTube : vidéo trop volumineuse."
         return None
 
@@ -253,7 +244,7 @@ class Adapter(PlatformAdapter):
 
     async def create_upload(self, db, t, post, publish_at=None) -> YouTubePost:
         """Contrôles de l'envoi et publication du module YouTube rattachée à la cible, sans commit ni lancement. La
-        vidéo du post, parfois de plusieurs Go, est copiée par la tâche d'envoi (youtube_jobs.process_post), pas
+        vidéo du post, parfois de plusieurs Go, est lue par la tâche d'envoi (youtube_jobs.process_post), pas
         ici : ni le passage du planificateur ni l'envoi des autres cibles ne l'attendent. `is_enabled` est contrôlé
         AVANT le compte. `publish_at` : sortie programmée chez YouTube, la vidéo reste privée jusque-là."""
         from src.routers import youtube as youtube_router
@@ -480,7 +471,7 @@ class Adapter(PlatformAdapter):
 
     # ---- Divers (assistant, parcours, saisie manuelle) ----------------------------------------------------
     def discussion_limits(self, upload_max: int) -> Optional[dict]:
-        return {"max_bytes": min(yt.max_upload_bytes(), upload_max), "max_duration_sec": yt.MAX_DURATION_SEC,
+        return {"max_bytes": min(yt_options.video_max_bytes(), upload_max), "max_duration_sec": yt.MAX_DURATION_SEC,
                 "min_duration_sec": 0}
 
     def own_ids(self, acc) -> tuple[set, set]:

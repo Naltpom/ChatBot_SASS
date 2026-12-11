@@ -42,6 +42,7 @@ from src.models.youtube import (
     YouTubeAccount,
     YouTubePost,
 )
+from src.services import cm_media_direct
 from src.services import youtube_service as yt
 from src.services.background import spawn_background
 from src.services.rate_limit import SingleUseTokens
@@ -112,14 +113,13 @@ async def _source(db: AsyncSession, post: YouTubePost) -> Optional[str]:
 
 
 async def _open_source(db: AsyncSession, post: YouTubePost) -> BinaryIO:
-    """Vidéo du post cm ouverte en lecture, sans copie (`cm_jobs.open_media`). Remplacée pendant l'ouverture :
-    rouverte, YouTube ne reçoit jamais l'ancienne. FileNotFoundError si elle manque."""
-    from src.services import cm_jobs                # cm_jobs importe les adaptateurs, qui importent ce module
+    """Vidéo du post cm ouverte en lecture, sans copie. Remplacée pendant l'ouverture : rouverte, YouTube ne reçoit
+    jamais l'ancienne. FileNotFoundError si elle manque."""
     for _ in range(2):
         source = await _source(db, post)
         if not source:
             break
-        f = await asyncio.to_thread(cm_jobs.open_media, source)
+        f = await asyncio.to_thread(cm_media_direct.open_media, source)
         if await _source(db, post) == source:
             return f
         f.close()
@@ -202,11 +202,8 @@ async def _record(db: AsyncSession, post: YouTubePost, run: int, video: dict, to
 
 
 async def process_post(db: AsyncSession, post: YouTubePost, run: Optional[int] = None) -> bool:
-    """Session d'envoi + morceaux depuis le fichier temporaire, ou depuis la vidéo du post cm lue sans copie, pour la
-    tâche `run` (`upload_run` à son départ). Le fichier temporaire est supprimé dans tous les cas. Ne lève pas :
-    l'échec est porté par le post. Rend False si la ligne a été reprise par `resume_stale` (rien n'est écrit, la
-    vidéo créée par cette tâche est supprimée chez YouTube) ou si la base n'a pas pu noter la fin de l'envoi, ou pas
-    confirmé un commit qu'elle avait accepté."""
+    """Envoi pour la tâche `run` depuis le fichier temporaire ou la vidéo cm lue sans copie ; ne lève pas. False si
+    la ligne a été reprise par `resume_stale` ou si la fin n'a pas pu être notée."""
     if post.status != POST_QUEUED:
         return True
     post_id, run = post.id, post.upload_run if run is None else run

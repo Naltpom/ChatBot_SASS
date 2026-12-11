@@ -8,13 +8,13 @@ from fastapi import HTTPException
 from src.core.config import Settings, settings
 from src.services import cm_post_create
 from src.services import cm_post_ready
-from src.services import cm_service as cm
+from src.services import cm_upload_limits as limits
 from src.services import instagram_service as ig
 from src.services import platforms
 
 MIB = 1024 * 1024
 GIB = 1024 * MIB
-DIRECT = cm.UPLOAD_DIRECT
+DIRECT = limits.UPLOAD_DIRECT
 
 
 @pytest.fixture(autouse=True)
@@ -35,7 +35,7 @@ def default_upload_settings(monkeypatch):
     ("linkedin", "video", 500 * MIB),
 ])
 def test_each_network_has_its_own_limit_in_direct_upload(platform, kind, limit):
-    assert cm.upload_max_bytes([platform], kind, DIRECT) == (limit, platform)
+    assert limits.upload_max_bytes([platform], kind, DIRECT) == (limit, platform)
 
 
 @pytest.mark.parametrize("names, expected", [
@@ -44,36 +44,36 @@ def test_each_network_has_its_own_limit_in_direct_upload(platform, kind, limit):
     (["threads", "instagram", "youtube"], (300 * MIB, "instagram")),
 ])
 def test_smallest_limit_applies_with_several_accounts(names, expected):
-    assert cm.upload_max_bytes(names, "video", DIRECT) == expected
+    assert limits.upload_max_bytes(names, "video", DIRECT) == expected
 
 
 def test_upload_through_api_stays_at_one_gigabyte():
-    assert cm.upload_max_bytes(["youtube"]) == (GIB, None)
-    assert cm.upload_max_bytes(["youtube", "tiktok"]) == (GIB, None)
-    assert cm.upload_max_bytes(["youtube", "instagram"]) == (300 * MIB, "instagram")
-    assert cm.upload_max_bytes(["facebook"]) == (GIB, "facebook")
+    assert limits.upload_max_bytes(["youtube"]) == (GIB, None)
+    assert limits.upload_max_bytes(["youtube", "tiktok"]) == (GIB, None)
+    assert limits.upload_max_bytes(["youtube", "instagram"]) == (300 * MIB, "instagram")
+    assert limits.upload_max_bytes(["facebook"]) == (GIB, "facebook")
 
 
 def test_direct_guard_caps_youtube(monkeypatch):
     monkeypatch.setattr(settings, "CM_DIRECT_MAX_UPLOAD_MB", 2048)
-    assert cm.upload_max_bytes(["youtube"], "video", DIRECT) == (2 * GIB, "youtube")
-    assert cm.upload_max_bytes(["tiktok"], "video", DIRECT) == (2 * GIB, None)
-    assert cm.upload_max_bytes([], "video", DIRECT) == (2 * GIB, None)
+    assert limits.upload_max_bytes(["youtube"], "video", DIRECT) == (2 * GIB, "youtube")
+    assert limits.upload_max_bytes(["tiktok"], "video", DIRECT) == (2 * GIB, None)
+    assert limits.upload_max_bytes([], "video", DIRECT) == (2 * GIB, None)
 
 
 def test_network_without_own_limit_and_other_kinds_keep_one_gigabyte():
-    assert cm.upload_max_bytes(["podcast"], "video", DIRECT) == (GIB, None)
-    assert cm.upload_max_bytes(["podcast", "youtube"], "video", DIRECT) == (GIB, None)
+    assert limits.upload_max_bytes(["podcast"], "video", DIRECT) == (GIB, None)
+    assert limits.upload_max_bytes(["podcast", "youtube"], "video", DIRECT) == (GIB, None)
     for kind in ("image", "carousel", "document", "audio"):
-        assert cm.upload_max_bytes(["linkedin", "instagram", "podcast"], kind, DIRECT) == (GIB, None)
+        assert limits.upload_max_bytes(["linkedin", "instagram", "podcast"], kind, DIRECT) == (GIB, None)
 
 
 def test_too_large_message_names_the_network_and_its_limit():
-    assert cm.too_large_message(4_000_000_000, "tiktok") == "Vidéo trop volumineuse pour TikTok (3,7 Go maximum)."
-    assert cm.too_large_message(256 * GIB, "youtube") == "Vidéo trop volumineuse pour YouTube (256 Go maximum)."
-    assert cm.too_large_message(500 * MIB, "linkedin") == (
+    assert limits.too_large_message(4_000_000_000, "tiktok") == "Vidéo trop volumineuse pour TikTok (3,7 Go maximum)."
+    assert limits.too_large_message(256 * GIB, "youtube") == "Vidéo trop volumineuse pour YouTube (256 Go maximum)."
+    assert limits.too_large_message(500 * MIB, "linkedin") == (
         f"Vidéo trop volumineuse pour {platforms.get('linkedin').label} (500 Mo maximum).")
-    assert cm.too_large_message(GIB, None) == "Vidéo trop volumineuse (1024 Mo maximum)."
+    assert limits.too_large_message(GIB, None) == "Vidéo trop volumineuse (1024 Mo maximum)."
 
 
 def test_adapters_accept_up_to_the_network_limit():
@@ -82,6 +82,15 @@ def test_adapters_accept_up_to_the_network_limit():
     assert youtube.check_video(None, "video/mp4", 60, 256 * GIB + 1) == "YouTube : vidéo trop volumineuse."
     assert tiktok.check_video(None, "video/mp4", 60, 4_000_000_000) is None
     assert tiktok.check_video(None, "video/mp4", 60, 4_000_000_001) == "TikTok : vidéo trop volumineuse."
+
+
+def test_discovery_limits_follow_the_network_limits(monkeypatch):
+    youtube, tiktok = platforms.get("youtube"), platforms.get("tiktok")
+    assert tiktok.discussion_limits(10 * GIB)["max_bytes"] == 4_000_000_000
+    assert youtube.discussion_limits(10 * GIB)["max_bytes"] == 10 * GIB
+    assert tiktok.discussion_limits(GIB)["max_bytes"] == youtube.discussion_limits(GIB)["max_bytes"] == GIB
+    monkeypatch.setattr(settings, "CM_DIRECT_MAX_UPLOAD_MB", 2048)
+    assert youtube.discussion_limits(10 * GIB)["max_bytes"] == 2 * GIB
 
 
 def _target(platform: str) -> SimpleNamespace:

@@ -35,6 +35,7 @@ from src.models.cm_post_download import CmPostDownload
 from src.models.user import User
 from src.services import cm_jobs
 from src.services import cm_library
+from src.services import cm_media_direct
 from src.services import cm_media_store as store
 from src.services import cm_post_create as pc
 from src.services import cm_post_ready as ready
@@ -459,11 +460,8 @@ async def test_tiktok_youtube_and_linkedin_read_the_video_without_a_copy(pg_sess
     async with _client(pg_session, u) as h:
         pid, _ = await _upload(h, acc.id, data, draft=True)
     post = await _post(pg_session, pid)
-
-    def no_download(*args, **kwargs):
-        raise AssertionError("copie complète de l'objet")
-    monkeypatch.setattr(s3, "download_file", no_download)
-    with cm_jobs.open_media(post.media_path) as f:
+    monkeypatch.setattr(s3, "download_file", lambda *a, **k: pytest.fail("copie complète de l'objet"))
+    with cm_media_direct.open_media(post.media_path) as f:
         f.seek(len(data) - 10)
         assert f.read() == data[-10:]
         f.seek(0)
@@ -471,7 +469,7 @@ async def test_tiktok_youtube_and_linkedin_read_the_video_without_a_copy(pg_sess
     assert not (Path(settings.CM_MEDIA_DIR) / store.TRANSIT_SUBDIR).exists()
     local = tmp_path / "ancienne.mp4"
     local.write_bytes(data)
-    with cm_jobs.open_media(str(local)) as f:
+    with cm_media_direct.open_media(str(local)) as f:
         assert f.name == str(local) and f.read() == data
 
 

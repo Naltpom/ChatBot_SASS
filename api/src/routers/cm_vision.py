@@ -12,11 +12,7 @@ Administration (Administration → Vision, /admin/vision)
 - `PUT /api/cm/admin/vision/order {ids}` : nouvel ordre complet (chaque ligne une seule fois) ; rend la liste.
 - `DELETE /api/cm/admin/vision/{id}` : supprime et renumérote.
 
-Accès à l'administration : la même règle que les autres routes /api/cm/admin (admin de cm, `memberships.is_admin_db`,
-second facteur en production), ou la routine Claude avec `Authorization: Bearer <CM_SERVICE_TOKEN>` quand le compte du
-jeton (CM_SERVICE_USER_EMAIL) est superadmin ou admin de cm — comme GET /api/cm/admin/analytics, les textes légaux
-/api/cm/admin/legal et les tickets /api/cm/routine/user-stories. Un Bearer présent est toujours lu comme le jeton de
-service (jamais de repli sur le cookie). Règle commune : `get_cm_admin_or_service` (routers/cm.py).
+Accès : `get_cm_admin_or_service` (routers/cm_auth.py).
 """
 from typing import Literal, Optional
 
@@ -26,7 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.database import get_db
 from src.models.user import User
-from src.routers import cm as cm_router
+from src.routers.cm_auth import get_cm_admin_or_service
 from src.services import cm_vision
 from src.services.cm_vision import VisionError
 
@@ -39,7 +35,7 @@ class Admin:
         self.user, self.via = user, via
 
 
-async def require_vision_admin(who: tuple[User, bool] = Depends(cm_router.get_cm_admin_or_service)) -> Admin:
+async def require_vision_admin(who: tuple[User, bool] = Depends(get_cm_admin_or_service)) -> Admin:
     user, service = who
     return Admin(user, "service" if service else "human")
 

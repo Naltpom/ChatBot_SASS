@@ -1,28 +1,27 @@
 """Envoi direct des médias de cm dans le bucket et lecture par plages : les fichiers ne passent pas par le disque du
 serveur.
 
-- Envoi direct (`create_upload`, CM_MEDIA_STORE=s3 et CM_DIRECT_UPLOAD) : le client dépose le fichier dans le bucket
-  par un envoi multipart S3, avec des liens présignés part par part ; clé, type et taille de chaque part imposés par
-  l'API (Content-Length signé dans le lien). La complétion lit les parts chez S3 (ListParts) : le client n'envoie pas
-  les ETag. Une ligne `cm_media_uploads` suit l'envoi ; un envoi multipart créé sans ligne commitée est effacé par la
-  règle de cycle de vie du bucket (envois inachevés).
-- `open_range` : objet du magasin lu comme un fichier (seek, read), chaque lecture ne demandant au stockage que les
-  octets voulus.
+- Envoi direct (`create_upload`) : multipart S3, liens présignés par part (taille signée), complétion d'après
+  ListParts. Un multipart sans ligne commitée est effacé par le cycle de vie du bucket.
 - Les journaux ne contiennent ni clé d'accès, ni lien présigné, ni clé d'objet, ni identifiant d'envoi.
 """
 import asyncio
 import io
 import logging
+import re
 from collections.abc import Awaitable, Callable
-from typing import Any, Optional
+from contextlib import AbstractContextManager, nullcontext
+from typing import Any, BinaryIO, Optional, Union
 
+from botocore.exceptions import BotoCoreError, ClientError
 from fastapi import HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
+from urllib3.exceptions import ProtocolError, ReadTimeoutError
 
 from src.core.config import settings
 from src.core.time import utcnow
 from src.models.cm_media import UPLOAD_ABORTED, UPLOAD_COMPLETED, UPLOAD_PENDING, CmMediaUpload
-from src.services.cm_media_store import MediaBackend, S3Backend, backend, object_key
+from src.services.cm_media_store import MediaBackend, ObjectExists, S3Backend, backend, key_of, object_key
 
 logger = logging.getLogger(__name__)
 
@@ -33,6 +32,12 @@ DIRECT_MAX_PARTS = 10_000
 PART_URL_TTL_SECONDS = 3600
 PART_URLS_PER_BATCH = 100
 RANGE_BUFFER = 256 * 1024
+# botocore ne rejoue pas une lecture coupée au milieu du corps d'un GetObject.
+READ_ATTEMPTS = 3
+READ_RETRIED = (BotoCoreError, ClientError, ProtocolError, ReadTimeoutError)
+EXT = re.compile(r"[a-z0-9]{1,8}")
+
+Source = Union[str, BinaryIO]
 
 
 class IncompleteUpload(Exception):
@@ -66,7 +71,10 @@ class RangeReader(io.RawIOBase):
         return self._pos
 
     def seek(self, offset: int, whence: int = io.SEEK_SET) -> int:
-        base = {io.SEEK_SET: 0, io.SEEK_CUR: self._pos, io.SEEK_END: self.size}[whence]
+        bases = {io.SEEK_SET: 0, io.SEEK_CUR: self._pos, io.SEEK_END: self.size}
+        if whence not in bases:
+            raise ValueError("whence inconnu")
+        base = bases[whence]
         if base + offset < 0:
             raise ValueError("position négative")
         self._pos = base + offset
@@ -78,13 +86,21 @@ class RangeReader(io.RawIOBase):
             return 0
         view = memoryview(buffer).cast("B")
         got = 0
-        self.requests += 1
-        for block in self._store.iter_bytes(self._key, start=self._pos, end=self._pos + wanted - 1):
-            block = block[:wanted - got]
-            view[got:got + len(block)] = block
-            got += len(block)
-            if got >= wanted:
+        for attempt in range(1, READ_ATTEMPTS + 1):
+            self.requests += 1
+            try:
+                for block in self._store.iter_bytes(self._key, start=self._pos + got, end=self._pos + wanted - 1):
+                    block = block[:wanted - got]
+                    view[got:got + len(block)] = block
+                    got += len(block)
+                    if got >= wanted:
+                        break
                 break
+            except READ_RETRIED as e:
+                if attempt == READ_ATTEMPTS:
+                    raise
+                logger.warning("cm : lecture du magasin coupée (%s), reprise %s/%s", type(e).__name__, attempt,
+                               READ_ATTEMPTS - 1)
         self._pos += got
         self.bytes_fetched += got
         return got
@@ -99,6 +115,26 @@ def open_range(key: str, size: Optional[int] = None, buffer_size: int = RANGE_BU
         if size is None:
             raise FileNotFoundError("objet absent du magasin")
     return io.BufferedReader(RangeReader(store, key, size), buffer_size)
+
+
+def open_media(path: str) -> BinaryIO:
+    """Média d'une publication lu sans copie (objet du magasin lu par plages). Bloquant (HEAD) ; FileNotFoundError
+    si le média manque."""
+    key = key_of(path)
+    return open(path, "rb") if key is None else open_range(key)
+
+
+def opened(source: Source) -> AbstractContextManager[BinaryIO]:
+    """Chemin ouvert ici et refermé en sortie, ou fichier déjà ouvert, que l'appelant ferme."""
+    return open(source, "rb") if isinstance(source, str) else nullcontext(source)
+
+
+async def read_at(f: BinaryIO, offset: int, size: int) -> bytes:
+    """`size` octets lus à `offset`, hors de la boucle d'événements."""
+    def read() -> bytes:
+        f.seek(offset)
+        return f.read(size)
+    return await asyncio.to_thread(read)
 
 
 def direct_upload_enabled() -> bool:
@@ -133,14 +169,15 @@ def _s3() -> S3Backend:
 async def create_upload(db: AsyncSession, *, org_id: Optional[int], owner_id: Optional[int],
                         post_id: Optional[int], ext: str, mime: Optional[str], size: int,
                         check_space: Callable[[int], Awaitable[None]], role: str = "main") -> CmMediaUpload:
-    """Ouvre l'envoi direct d'un fichier de `size` octets annoncés et rend sa ligne (à commiter par l'appelant).
-    Refus lisible par le client : 409 direct_upload_unavailable (magasin local ou CM_DIRECT_UPLOAD éteint), 400
-    invalid_size, 413 file_too_large (au-delà de CM_DIRECT_MAX_UPLOAD_MB). `check_space` contrôle la place du tiroir
-    pour la taille annoncée (cm_media_quota.check_deposit) avant toute écriture dans le bucket : les règles de quota
-    dépendent du magasin, le magasin ne les importe pas."""
+    """Ouvre l'envoi direct (ligne à commiter par l'appelant). `check_space` vient de l'appelant : le magasin
+    n'importe pas les règles de quota."""
     if not direct_upload_enabled():
         raise _unavailable()
     store = _s3()
+    ext = ext.lstrip(".").lower()
+    if not EXT.fullmatch(ext):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, {
+            "code": "invalid_ext", "message": "Extension du fichier invalide."})
     if size <= 0:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, {
             "code": "invalid_size", "message": "Taille du fichier manquante."})
@@ -154,7 +191,7 @@ async def create_upload(db: AsyncSession, *, org_id: Optional[int], owner_id: Op
     part_size = part_size_for(size)
     part_count = -(-size // part_size)
     key = object_key(org_id, owner_id, post_id, role, ext)
-    upload_id = await asyncio.to_thread(store.create_multipart, key, mime)
+    upload_id = await asyncio.to_thread(_create_multipart, store, key, mime)
     now = utcnow()
     upload = CmMediaUpload(
         upload_id=upload_id, key=key, organization_id=org_id if org_id else None,
@@ -164,6 +201,47 @@ async def create_upload(db: AsyncSession, *, org_id: Optional[int], owner_id: Op
     await db.flush()
     logger.info("cm : envoi direct ouvert (publication %s, %s, %s octets, %s parts)", post_id, role, size, part_count)
     return upload
+
+
+def _create_multipart(store: S3Backend, key: str, mime: Optional[str]) -> str:
+    if store.head(key) is not None:
+        raise ObjectExists()
+    extra = {"ContentType": mime} if mime else {}
+    return store.client.create_multipart_upload(Bucket=store.bucket, Key=key, **extra)["UploadId"]
+
+
+def _presign_part(store: S3Backend, upload: CmMediaUpload, part_number: int, size: int) -> str:
+    """Lien de dépôt d'une part ; la taille est signée : S3 refuse une part d'une autre taille."""
+    return store.client.generate_presigned_url("upload_part", Params={
+        "Bucket": store.bucket, "Key": upload.key, "UploadId": upload.upload_id, "PartNumber": part_number,
+        "ContentLength": size}, ExpiresIn=PART_URL_TTL_SECONDS)
+
+
+def _list_parts(store: S3Backend, upload: CmMediaUpload) -> list[tuple[int, int, str]]:
+    """Parts déposées (numéro, octets, ETag), dans l'ordre des numéros."""
+    params: dict[str, Any] = {"Bucket": store.bucket, "Key": upload.key, "UploadId": upload.upload_id}
+    parts: list[tuple[int, int, str]] = []
+    while True:
+        page = store.client.list_parts(**params)
+        parts += [(int(p["PartNumber"]), int(p["Size"]), p["ETag"]) for p in page.get("Parts") or []]
+        if not page.get("IsTruncated"):
+            return sorted(parts)
+        params["PartNumberMarker"] = page["NextPartNumberMarker"]
+
+
+def _complete_multipart(store: S3Backend, upload: CmMediaUpload, parts: list[tuple[int, int, str]]) -> None:
+    store.client.complete_multipart_upload(
+        Bucket=store.bucket, Key=upload.key, UploadId=upload.upload_id,
+        MultipartUpload={"Parts": [{"PartNumber": n, "ETag": etag} for n, _, etag in parts]})
+
+
+def _abort_multipart(store: S3Backend, upload: CmMediaUpload) -> None:
+    """Un envoi déjà fini ou abandonné ne change rien."""
+    try:
+        store.client.abort_multipart_upload(Bucket=store.bucket, Key=upload.key, UploadId=upload.upload_id)
+    except ClientError as e:
+        if str(e.response.get("Error", {}).get("Code", "")) not in {"NoSuchUpload", "404"}:
+            raise
 
 
 def _pending(upload: CmMediaUpload) -> None:
@@ -193,28 +271,30 @@ def presign_parts(upload: CmMediaUpload, part_numbers: list[int]) -> list[dict]:
     for n in numbers:
         size = part_bytes(upload, n)
         links.append({"part_number": n, "bytes": size,
-                      "url": store.presign_part(upload.key, upload.upload_id, n, size, PART_URL_TTL_SECONDS)})
+                      "url": _presign_part(store, upload, n, size)})
     upload.active_at = utcnow()
     return links
 
 
 async def list_parts(upload: CmMediaUpload) -> list[tuple[int, int, str]]:
     """Parts déjà déposées dans le bucket (numéro, octets, ETag)."""
-    return await asyncio.to_thread(_s3().list_parts, upload.key, upload.upload_id)
+    return await asyncio.to_thread(_list_parts, _s3(), upload)
 
 
-async def complete_upload(upload: CmMediaUpload) -> Optional[int]:
-    """Assemble l'objet à partir des parts lues chez S3 et rend sa taille dans le bucket ; ligne passée à
-    completed (à commiter par l'appelant). Part manquante ou taille totale différente de l'annonce :
-    IncompleteUpload, rien n'est assemblé (l'appelant décide de l'abandon)."""
+async def complete_upload(upload: CmMediaUpload) -> int:
+    """Assemble l'objet à partir des parts lues chez S3 et rend sa taille dans le bucket (somme des parts si le
+    HEAD ne la donne pas) ; ligne passée à completed (à commiter par l'appelant). Part manquante ou taille totale
+    différente de l'annonce : IncompleteUpload, rien n'est assemblé (l'appelant décide de l'abandon)."""
     _pending(upload)
     store = _s3()
     parts = await list_parts(upload)
     received = sum(size for _, size, _ in parts)
     if [n for n, _, _ in parts] != list(range(1, upload.part_count + 1)) or received != upload.bytes:
         raise IncompleteUpload(len(parts), received)
-    await asyncio.to_thread(store.complete_multipart, upload.key, upload.upload_id, parts)
+    await asyncio.to_thread(_complete_multipart, store, upload, parts)
     size = await asyncio.to_thread(store.head, upload.key)
+    if size is None:
+        size = received
     upload.state = UPLOAD_COMPLETED
     upload.finished_at = utcnow()
     logger.info("cm : envoi direct assemblé (publication %s, %s, %s octets)", upload.post_id, upload.role, size)
@@ -226,7 +306,7 @@ async def abort_upload(upload: CmMediaUpload) -> None:
     envoi déjà terminé ne change pas."""
     if upload.state != UPLOAD_PENDING:
         return
-    await asyncio.to_thread(_s3().abort_multipart, upload.key, upload.upload_id)
+    await asyncio.to_thread(_abort_multipart, _s3(), upload)
     upload.state = UPLOAD_ABORTED
     upload.finished_at = utcnow()
     logger.info("cm : envoi direct abandonné (publication %s, %s)", upload.post_id, upload.role)

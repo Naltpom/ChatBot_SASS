@@ -15,7 +15,6 @@
 - Quota d'un tiroir lu en base à chaque appel : exception de la personne (propriétaire pour une organisation),
   sinon quota par défaut ; nul ou 0 = sans limite.
 - Les journaux ne contiennent ni clé d'accès, ni lien présigné, ni clé d'objet.
-- `S3Backend` porte aussi les appels de l'envoi multipart que services/cm_media_direct.py fait faire au client.
 - `forget_person` (suppression d'un compte) : registre, journal et totaux par jour perdent tout lien avec la
   personne ; un objet sans tiroir garde sa clé jusqu'à son effacement par le ménage, puis la perd (elle contient
   l'identifiant du tiroir) ; les envois directs de ses tiroirs sont supprimés.
@@ -198,43 +197,6 @@ class S3Backend:
             yield from body.iter_chunks(chunk)
         finally:
             body.close()
-
-    def create_multipart(self, key: str, mime: Optional[str]) -> str:
-        """Ouvre un envoi multipart ; rend son identifiant chez S3."""
-        if self.head(key) is not None:
-            raise ObjectExists()
-        extra = {"ContentType": mime} if mime else {}
-        return self.client.create_multipart_upload(Bucket=self.bucket, Key=key, **extra)["UploadId"]
-
-    def presign_part(self, key: str, upload_id: str, part_number: int, size: int, ttl: int) -> str:
-        """Lien de dépôt d'une part ; la taille est signée : S3 refuse une part d'une autre taille."""
-        return self.client.generate_presigned_url("upload_part", Params={
-            "Bucket": self.bucket, "Key": key, "UploadId": upload_id, "PartNumber": part_number,
-            "ContentLength": size}, ExpiresIn=ttl)
-
-    def list_parts(self, key: str, upload_id: str) -> list[tuple[int, int, str]]:
-        """Parts déposées (numéro, octets, ETag), dans l'ordre des numéros."""
-        params: dict[str, Any] = {"Bucket": self.bucket, "Key": key, "UploadId": upload_id}
-        parts: list[tuple[int, int, str]] = []
-        while True:
-            page = self.client.list_parts(**params)
-            parts += [(int(p["PartNumber"]), int(p["Size"]), p["ETag"]) for p in page.get("Parts") or []]
-            if not page.get("IsTruncated"):
-                return sorted(parts)
-            params["PartNumberMarker"] = page["NextPartNumberMarker"]
-
-    def complete_multipart(self, key: str, upload_id: str, parts: list[tuple[int, int, str]]) -> None:
-        self.client.complete_multipart_upload(
-            Bucket=self.bucket, Key=key, UploadId=upload_id,
-            MultipartUpload={"Parts": [{"PartNumber": n, "ETag": etag} for n, _, etag in parts]})
-
-    def abort_multipart(self, key: str, upload_id: str) -> None:
-        """Abandon de l'envoi et de ses parts ; un envoi déjà fini ou abandonné ne change rien."""
-        try:
-            self.client.abort_multipart_upload(Bucket=self.bucket, Key=key, UploadId=upload_id)
-        except ClientError as e:
-            if str(e.response.get("Error", {}).get("Code", "")) not in {"NoSuchUpload", "404"}:
-                raise
 
     def list_objects(self, prefix: str) -> Iterator[tuple[str, int, datetime]]:
         params = {"Bucket": self.bucket, "Prefix": prefix}

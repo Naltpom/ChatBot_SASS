@@ -31,7 +31,7 @@ from src.services import cm_jobs
 from src.services import cm_journeys
 from src.services import cm_post_create
 from src.services import cm_quotas
-from src.services import cm_service as cm
+from src.services import cm_upload_limits as limits
 from src.services import cm_storage
 from src.services.cm_posts import _check_daily_posts, _check_variant, _plan_targets
 
@@ -74,12 +74,12 @@ async def plan(db: AsyncSession, tenant: Tenant, user: User, *, title: str, capt
                kind: str = POST_KIND_VIDEO, asset: Optional[CmAsset] = None, size: int = 0,
                ref: Optional[str] = None, rights: Optional[str] = None, item_count: Optional[int] = None,
                variant_of: Optional[int] = None, consent: Optional[list[int]] = None,
-               owner_only: bool = False, upload: str = cm.UPLOAD_API) -> Plan:
+               owner_only: bool = False, upload: str = limits.UPLOAD_API) -> Plan:
     """Contrôles communs de POST /posts, dans son ordre, sans rien écrire. `size` : octets annoncés d'un fichier à
     envoyer (ignoré pour une vidéo de la bibliothèque, qui a sa taille, et pour un texte) ; `rights` : public_domain,
     protected ou unknown ; `item_count` : éléments d'un carrousel. Nature ouverte pour `user` et quotas des comptes
     (cm_quotas) compris. `consent` et `owner_only` : rotation au dépôt (cm_media_quota.check_deposit). `upload` :
-    mode d'envoi du fichier (cm.UPLOAD_API ou cm.UPLOAD_DIRECT), qui fixe le plafond de cm.upload_max_bytes."""
+    mode d'envoi du fichier (limits.UPLOAD_API ou limits.UPLOAD_DIRECT), qui fixe le plafond de taille."""
     await cm_quotas.require_kind(db, user, kind)
     if asset is not None and kind != POST_KIND_VIDEO:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Une vidéo de la bibliothèque se publie en vidéo.")
@@ -87,9 +87,9 @@ async def plan(db: AsyncSession, tenant: Tenant, user: User, *, title: str, capt
         size = 0
     if asset is not None:
         size = asset.size or 0
-    limit, network = cm.upload_max_bytes([t.platform for t in targets], kind, upload)
+    limit, network = limits.upload_max_bytes([t.platform for t in targets], kind, upload)
     if size > limit:
-        raise HTTPException(413, cm.too_large_message(limit, network))
+        raise HTTPException(413, limits.too_large_message(limit, network))
     title = title.strip()
     if not title:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Donnez un titre à la publication.")

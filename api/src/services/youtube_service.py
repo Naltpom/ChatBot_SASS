@@ -30,10 +30,9 @@ import asyncio
 import json
 import logging
 import uuid
-from contextlib import nullcontext
 from datetime import datetime, timedelta
 from io import BytesIO
-from typing import Any, BinaryIO, Optional, Union
+from typing import Any, Optional
 from urllib.parse import urlencode
 
 import httpx
@@ -45,6 +44,7 @@ from sqlalchemy.orm.attributes import set_committed_value
 from src.core.config import settings
 from src.core.time import utcnow
 from src.models.youtube import YouTubeAccount
+from src.services import cm_media_direct
 from src.services import google_pkce
 from src.services.crypto import decrypt_secret, encrypt_secret
 
@@ -448,22 +448,16 @@ async def upload_status(session_url: str, video_size: int) -> tuple[int, Optiona
     raise _api_error(resp)
 
 
-def _read_at(f: BinaryIO, offset: int, size: int) -> bytes:
-    f.seek(offset)
-    return f.read(size)
-
-
-async def upload_file(session_url: str, source: Union[str, BinaryIO], video_size: int, mime_type: str,
+async def upload_file(session_url: str, source: cm_media_direct.Source, video_size: int, mime_type: str,
                       chunk_size: int = 0) -> dict:
-    """Envoie la vidéo par morceaux et renvoie la ressource vidéo créée. `source` : chemin d'un fichier local, ou
-    fichier déjà ouvert, fermé par l'appelant (objet du magasin lu par plages) ; un seul morceau en mémoire, lu hors de
-    la boucle d'événements. Sur erreur passagère, demande à YouTube l'octet atteint et reprend de là."""
+    """Envoie la vidéo par morceaux et renvoie la ressource vidéo créée (`source` : chemin, ou fichier ouvert que
+    l'appelant ferme). Sur erreur passagère, demande à YouTube l'octet atteint et reprend de là."""
     chunk_size = chunk_size or CHUNK_SIZE
     offset = 0
     failures = 0
-    with open(source, "rb") if isinstance(source, str) else nullcontext(source) as f:
+    with cm_media_direct.opened(source) as f:
         while True:
-            content = await asyncio.to_thread(_read_at, f, offset, chunk_size)
+            content = await cm_media_direct.read_at(f, offset, chunk_size)
             end = offset + len(content) - 1
             headers = {"Content-Type": mime_type, "Content-Length": str(len(content)),
                        "Content-Range": f"bytes {offset}-{end}/{video_size}"}

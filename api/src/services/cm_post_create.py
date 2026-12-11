@@ -38,6 +38,7 @@ from src.services import cm_post_preview
 from src.services import cm_quotas
 from src.services import cm_post_store
 from src.services import cm_service as cm
+from src.services import cm_upload_limits as limits
 from src.services import cm_storage
 from src.services import cm_tenant
 from src.services import platforms
@@ -294,9 +295,9 @@ async def create_video_post(db: AsyncSession, user: User, source: str, *, title:
         raise VideoRefused(status.HTTP_400_BAD_REQUEST, "Choisissez une vidéo.") from None
     if size <= 0:
         raise VideoRefused(status.HTTP_400_BAD_REQUEST, "Choisissez une vidéo.")
-    limit, network = cm.upload_max_bytes([t.platform for t in targets])
+    limit, network = limits.upload_max_bytes([t.platform for t in targets])
     if size > limit:
-        raise VideoRefused(413, cm.too_large_message(limit, network))
+        raise VideoRefused(413, limits.too_large_message(limit, network))
     ref = (ref or "").strip() or None
     if ref:
         await check_ref_free(db, tenant, ref)

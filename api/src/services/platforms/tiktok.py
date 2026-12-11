@@ -331,7 +331,7 @@ class Adapter(PlatformAdapter):
     # ---- Divers ------------------------------------------------------------------------------------------
     def discussion_limits(self, upload_max: int) -> Optional[dict]:
         # cm_discussion.platform_limits
-        return {"max_bytes": min(tt.max_upload_bytes(), upload_max), "max_duration_sec": tt.MAX_DURATION_SEC,
+        return {"max_bytes": min(tt.MAX_VIDEO_SIZE, upload_max), "max_duration_sec": tt.MAX_DURATION_SEC,
                 "min_duration_sec": 0}
 
     def assistant_draft_options(self, o: dict, kids: Optional[bool], ai: Optional[bool]) -> dict:

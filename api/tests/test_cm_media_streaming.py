@@ -1,9 +1,9 @@
 """Vidéo de cm envoyée à YouTube, TikTok et LinkedIn depuis le magasin des médias, sans copie sur le disque : objet lu
-par plages, un morceau à la fois (YouTube : morceaux de 8 Mio, reprise à l'octet confirmé après une 503 ; TikTok :
-chunks FILE_UPLOAD ; LinkedIn : parts données par initializeUpload), rien écrit dans les dossiers temporaires des
-modules ni dans CM_MEDIA_DIR. Faux client S3 en mémoire qui note chaque plage demandée ; YouTube, TikTok et LinkedIn
-simulés par des httpx.MockTransport (aucun réseau). Envois de publications par les tâches de fond : vraie base
-jetable (`real_db`)."""
+par plages, un morceau à la fois, lecture coupée reprise à l'octet atteint (YouTube : morceaux de 8 Mio, reprise à
+l'octet confirmé après une 503 ; TikTok : chunks FILE_UPLOAD, vidéo absente refusée avant l'init ; LinkedIn : parts
+données par initializeUpload, relues à un nouvel essai), rien écrit dans les dossiers temporaires des modules ni dans
+CM_MEDIA_DIR. Faux client S3 en mémoire qui note chaque plage demandée ; YouTube, TikTok et LinkedIn simulés par des
+httpx.MockTransport (aucun réseau). Envois de publications par les tâches de fond : vraie base jetable (`real_db`)."""
 import json
 import os
 from datetime import timedelta
@@ -12,7 +12,8 @@ from types import SimpleNamespace
 
 import httpx
 import pytest
-from botocore.exceptions import ClientError
+from botocore.exceptions import ClientError, ReadTimeoutError
+from urllib3.exceptions import ProtocolError
 
 from src.core.config import settings
 from src.core.time import utcnow
@@ -22,7 +23,7 @@ from src.models.cm import POST_KIND_VIDEO, POST_READY, CmPost, CmTarget
 from src.models.tiktok import TikTokAccount, TikTokPost
 from src.models.user import User
 from src.models.youtube import YouTubeAccount, YouTubePost
-from src.services import cm_jobs
+from src.services import cm_media_direct
 from src.services import cm_media_store as store
 from src.services import linkedin_service as li
 from src.services import tiktok_jobs
@@ -40,11 +41,13 @@ TT_UPLOAD = "https://upload.tiktok.test/video/?token=xyz"
 
 
 class RangeS3:
-    """Client S3 en mémoire : GetObject servi par plages, chaque plage demandée notée (octets de début et de fin)."""
+    """Client S3 en mémoire : GetObject servi par plages, chaque plage demandée notée (octets de début et de fin).
+    `cuts` : coupures du corps, une par GetObject (octets servis avant la coupure, exception levée)."""
 
     def __init__(self):
         self.objects: dict[str, bytes] = {}
         self.ranges: list[tuple[int, int]] = []
+        self.cuts: list[tuple[int, Exception]] = []
 
     def head_object(self, Bucket, Key):
         if Key not in self.objects:
@@ -60,10 +63,14 @@ class RangeS3:
         start, end = int(start), int(end)
         self.ranges.append((start, end))
         data = self.objects[Key][start:end + 1]
+        cut = self.cuts.pop(0) if self.cuts else None
 
         class Body:
             def iter_chunks(self, size):
                 for i in range(0, len(data), size):
+                    if cut is not None and i + size > cut[0]:
+                        yield data[i:cut[0]]
+                        raise cut[1]
                     yield data[i:i + size]
 
             def close(self):
@@ -125,6 +132,37 @@ class ResumableYouTube:
         return self._progress()
 
 
+# --------------------------------------------------------------------------- Lecture par plages
+
+@pytest.mark.parametrize("error", [ProtocolError("Connection broken: IncompleteRead"),
+                                   ReadTimeoutError(endpoint_url="https://s3.test")])
+def test_cut_read_is_resumed_at_the_byte_reached(s3, caplog, error):
+    data = os.urandom(3 * MIB)
+    s3.objects[KEY] = data
+    s3.cuts = [(100_000, error), (50_000, error)]
+    raw = cm_media_direct.RangeReader(store.backend(), KEY, len(data))
+    raw.seek(MIB)
+    buffer = bytearray(2 * MIB)
+
+    assert raw.readinto(buffer) == 2 * MIB
+
+    assert bytes(buffer) == data[MIB:] and raw.tell() == 3 * MIB and raw.requests == 3
+    end = 3 * MIB - 1
+    assert s3.ranges == [(MIB, end), (MIB + 100_000, end), (MIB + 150_000, end)]
+    assert caplog.text.count("lecture du magasin coupée") == 2 and KEY not in caplog.text
+
+
+def test_read_cut_three_times_fails(s3):
+    s3.objects[KEY] = os.urandom(3 * MIB)
+    s3.cuts = [(10, ProtocolError("coupure"))] * 3
+    raw = cm_media_direct.RangeReader(store.backend(), KEY, 3 * MIB)
+    with pytest.raises(ProtocolError):
+        raw.readinto(bytearray(MIB))
+    assert raw.requests == cm_media_direct.READ_ATTEMPTS == 3 and raw.tell() == 0
+    with pytest.raises(ValueError):
+        raw.seek(0, 3)
+
+
 # --------------------------------------------------------------------------- YouTube
 
 @pytest.mark.asyncio
@@ -137,7 +175,7 @@ async def test_youtube_upload_reads_8_mib_ranges_and_resumes_at_the_confirmed_by
     monkeypatch.setattr(yt, "_transport", httpx.MockTransport(google.handler))
     monkeypatch.setattr(yt, "CHUNK_RETRY_DELAYS", (0, 0, 0))
 
-    with cm_jobs.open_media(store.stored_path(KEY)) as f:
+    with cm_media_direct.open_media(store.stored_path(KEY)) as f:
         video = await yt.upload_file(YT_SESSION, f, size, "video/mp4")
 
     assert video["id"] == "vidS3" and bytes(google.data) == data
@@ -282,6 +320,42 @@ async def test_tiktok_job_sends_the_stored_video_in_conform_chunks(pg_session, s
     assert _nothing_on_disk()
 
 
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_tiktok_job_fails_cleanly_when_the_stored_video_is_gone(pg_session, s3, monkeypatch, caplog):
+    calls: list[str] = []
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        calls.append(req.url.path)
+        return httpx.Response(500)
+    monkeypatch.setattr(tt, "_transport", httpx.MockTransport(handler))
+    u, post = await _cm_post(pg_session, 1000)
+    now = utcnow()
+    acc = TikTokAccount(owner_user_id=u.id, connected_by_user_id=u.id, open_id="oid-1", display_name="studio.demo",
+                        scopes="user.info.basic,video.upload,video.publish", access_token_enc=encrypt_secret("act.1"),
+                        refresh_token_enc=encrypt_secret("rft.1"), access_token_expires_at=now + timedelta(hours=10),
+                        refresh_token_expires_at=now + timedelta(days=300))
+    pg_session.add(acc)
+    await pg_session.flush()
+    tp = TikTokPost(owner_user_id=u.id, tiktok_account_id=acc.id, user_id=u.id, mode="direct",
+                    privacy_level="SELF_ONLY", disable_comment=True, disable_duet=True, disable_stitch=True,
+                    brand_organic=False, brand_content=False, video_size=1000, received_bytes=1000,
+                    mime_type="video/mp4", status=tk_models.POST_QUEUED)
+    pg_session.add(tp)
+    await pg_session.flush()
+    pg_session.add(CmTarget(post_id=post.id, platform="tiktok", account_id=acc.id, scheduled_at=now, options={},
+                            tiktok_post_id=tp.id))
+    await pg_session.commit()
+
+    await tiktok_jobs.process_post(pg_session, tp)
+
+    assert tp.status == tk_models.POST_FAILED and tp.fail_reason == "media_missing"
+    assert tp.error_message == "La vidéo n'est plus disponible : recréez la publication."
+    assert tp.publish_id is None and calls == []
+    assert "Traceback" not in caplog.text and not [r for r in caplog.records if r.levelname == "ERROR"]
+    assert _nothing_on_disk()
+
+
 # --------------------------------------------------------------------------- LinkedIn
 
 def _linkedin(monkeypatch, size: int, cuts: list[int]) -> dict:
@@ -325,6 +399,35 @@ async def test_linkedin_video_sent_from_the_store_part_by_part(s3, monkeypatch):
     assert seen["final"]["finalizeUploadRequest"]["uploadedPartIds"] == ["etag-0", "etag-1", "etag-2"]
     assert max(s3.sizes()) <= li.READ_BLOCK and sum(s3.sizes()) <= size + 256 * 1024
     assert _nothing_on_disk()
+
+
+@pytest.mark.asyncio
+async def test_linkedin_video_sent_again_after_a_failed_part_rereads_every_part(s3, monkeypatch):
+    size = 9 * MIB + 777
+    data = os.urandom(size)
+    s3.objects[KEY] = data
+    seen = _linkedin(monkeypatch, size, [4 * MIB, 8 * MIB])
+    transport = li._transport
+    failed: list[bytes] = []
+
+    async def part_1_fails_once(req: httpx.Request) -> httpx.Response:
+        if req.url.path == "/dms-uploads/v/part-1" and not failed:
+            failed.append(await req.aread())
+            return httpx.Response(503)
+        return await transport.handle_async_request(req)
+    monkeypatch.setattr(li, "_transport", httpx.MockTransport(part_1_fails_once))
+    t = SimpleNamespace(options={}, ig_container_id=None)
+    post = SimpleNamespace(kind=POST_KIND_VIDEO, media_path=store.stored_path(KEY))
+
+    with pytest.raises(li.LinkedInError) as e:
+        await linkedin_adapter._content(t, post, "AQX-token", "urn:li:person:abc")
+    assert e.value.transient and t.ig_container_id is None
+    await linkedin_adapter._content(t, post, "AQX-token", "urn:li:person:abc")
+
+    a, b = seen["bounds"][1]
+    assert failed == [data[a:b + 1]]
+    assert [seen["parts"][f"/dms-uploads/v/part-{i}"] for i in range(3)] == [data[a:b + 1] for a, b in seen["bounds"]]
+    assert t.ig_container_id == "urn:li:video:9"
 
 
 @pytest.mark.asyncio

@@ -6,7 +6,7 @@ Source : page d'accueil de cm.chapote.fr (cm/src/pages/Accueil.tsx et cm/src/lan
 
 Chapote CM · planning de publication.
 
-Pose-le une fois sur ton planning. Il part à l'heure sur YouTube, Instagram, Threads, Facebook, LinkedIn et ton podcast. Dans TikTok, tu n'as plus qu'à valider la publication.
+Programme-le une fois, il part à l'heure sur tous tes réseaux et ton podcast.
 
 - Connexion officielle à chaque réseau, sans tes mots de passe.
 - Tes fichiers hébergés en France.

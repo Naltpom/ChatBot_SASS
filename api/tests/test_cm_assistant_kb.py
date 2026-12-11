@@ -15,9 +15,8 @@ from src.models.bot import MAX_SYSTEM_PROMPT_CHARS
 API_DIR = Path(__file__).resolve().parents[1]
 HERE = API_DIR / "scripts" / "cm_assistant"
 LANDING = API_DIR.parent / "cm" / "src" / "landing"
-# FAQ de « / » : les questions choisies par l'accueil (accueil/accueil-logic.ts), dans landing/faq.ts.
+# FAQ de « / ».
 FAQ_SOURCE = LANDING / "faq.ts"
-QUESTIONS_SOURCE = LANDING / "accueil" / "accueil-logic.ts"
 
 
 def _norm(s: str) -> str:
@@ -35,9 +34,7 @@ def _sent_to_ai() -> str:
 
 def _home_faq() -> list[tuple[str, str]]:
     faq = re.search(r"const FAQ[^=]*=\s*\[(.*?)\n\]", FAQ_SOURCE.read_text(encoding="utf-8"), re.S).group(1)
-    answers = dict(re.findall(r"\['([^']+)',\s*'([^']+)'\]", faq))
-    chosen = re.search(r"const QUESTIONS = \[(.*?)\] as const", QUESTIONS_SOURCE.read_text(encoding="utf-8"), re.S).group(1)
-    return [(q, answers[q]) for q in re.findall(r"'([^']+)'", chosen)]
+    return re.findall(r"\['([^']+)',\s*'([^']+)'\]", faq)
 
 
 def test_faq_answers_are_verbatim():
@@ -67,5 +64,5 @@ def test_key_facts_present():
 def test_system_prompt_bounds():
     prompt = (HERE / "system_prompt.md").read_text(encoding="utf-8")
     assert len(prompt) < MAX_SYSTEM_PROMPT_CHARS
-    assert "vouvoy" in prompt and "https://cm.chapote.fr/avis" in prompt
+    assert "tutoy" in prompt and "vouvoy" not in prompt and "https://cm.chapote.fr/avis" in prompt
 

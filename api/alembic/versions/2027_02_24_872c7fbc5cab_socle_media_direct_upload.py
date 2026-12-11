@@ -3,10 +3,6 @@
 Revision ID: 872c7fbc5cab
 Revises: 54aa448f7c3d
 Create Date: 2027-02-24 10:00:00.000000
-
-cm_media_uploads : un envoi multipart S3 fait par le client avec des liens présignés (identifiant de l'envoi chez S3,
-clé imposée, taille annoncée, taille et nombre des parts, tiroir, publication, état pending | completed | aborted,
-dernière demande de liens, fin).
 """
 from typing import Sequence, Union
 

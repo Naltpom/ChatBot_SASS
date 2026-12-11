@@ -16,9 +16,7 @@
   sans limite), modifiable dans l'administration ; dernière alerte du plafond global et dernier contrôle du bucket.
 - `CmMediaUserQuota` : exception d'une personne au quota par défaut (octets, 0 = sans limite) ; un tiroir
   d'organisation suit celle de son propriétaire.
-- `CmMediaUpload` : envoi direct d'un fichier par le client dans le bucket (envoi multipart S3) : identifiant de
-  l'envoi chez S3, clé imposée, taille annoncée, taille et nombre des parts, tiroir, publication, état
-  (pending | completed | aborted), dernière demande de liens d'envoi (`active_at`) et fin (`finished_at`).
+- `CmMediaUpload` : envoi multipart direct du client dans le bucket, jusqu'à sa complétion ou son abandon.
 
 Les colonnes de tiroir du registre, du journal et des états n'ont pas de clé étrangère : leurs lignes survivent à
 la suppression du compte, pour que le ménage efface les objets restés dans le bucket et que le journal reste entier.

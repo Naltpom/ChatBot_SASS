@@ -14,6 +14,7 @@ from src.routers.cm import PostIn
 from src.services import cm_podcast as pod
 from src.services import cm_posts
 from src.services import cm_service as cm
+from src.services import cm_upload_limits as upload_limits
 from src.services import facebook_service as fb
 from src.services import instagram_service as ig
 from src.services import linkedin_service as li
@@ -92,8 +93,8 @@ def _image(name: str, image_mime: set) -> dict:
 def _tiktok_limits() -> dict:
     return {("video", "tiktok"): {"formats": _mimes(tt.ALLOWED_MIME),
                                   "duration_sec": (tt.MAX_DURATION_SEC, "tiktok_service.MAX_DURATION_SEC"),
-                                  "max_bytes": (cm.network_max_bytes("tiktok"),
-                                                "cm_service.network_max_bytes('tiktok')")}}
+                                  "max_bytes": (upload_limits.network_max_bytes("tiktok"),
+                                                "cm_upload_limits.network_max_bytes('tiktok')")}}
 
 
 def _youtube_limits() -> dict:
@@ -101,8 +102,8 @@ def _youtube_limits() -> dict:
                                    "short_max_sec": (yt.MAX_DURATION_SEC, "youtube_service.MAX_DURATION_SEC"),
                                    "duration_sec": (yt.LONG_MAX_DURATION_SEC, "youtube_service.LONG_MAX_DURATION_SEC"),
                                    "unverified_max_sec": (yt.UNVERIFIED_MAX_SEC, "youtube_service.UNVERIFIED_MAX_SEC"),
-                                   "max_bytes": (cm.network_max_bytes("youtube"),
-                                                 "cm_service.network_max_bytes('youtube')")}}
+                                   "max_bytes": (upload_limits.network_max_bytes("youtube"),
+                                                 "cm_upload_limits.network_max_bytes('youtube')")}}
 
 
 def _instagram_limits() -> dict:

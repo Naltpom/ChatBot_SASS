@@ -29,9 +29,8 @@ import asyncio
 import io
 import logging
 import os
-from contextlib import nullcontext
 from datetime import datetime, timedelta
-from typing import Any, AsyncIterator, BinaryIO, Optional, Union
+from typing import Any, AsyncIterator, Optional
 from urllib.parse import quote, urlencode, urlsplit
 
 import httpx
@@ -40,6 +39,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from src.core.config import settings
 from src.core.time import utcnow
 from src.models.cm import LinkedInAccount
+from src.services import cm_media_direct
 from src.services.crypto import decrypt_secret, encrypt_secret
 
 logger = logging.getLogger(__name__)
@@ -281,7 +281,7 @@ async def userinfo(token: str) -> dict:
 
 # --------------------------------------------------------------------------- Fichiers
 
-Source = Union[str, BinaryIO]
+Source = cm_media_direct.Source
 
 
 def _size(source: Source) -> int:
@@ -290,8 +290,8 @@ def _size(source: Source) -> int:
 
 async def _read_range(source: Source, start: int, end: int) -> AsyncIterator[bytes]:
     """Octets [start, end] inclus du fichier, par blocs : une vidéo de 500 Mo ne passe jamais en mémoire. `source` :
-    chemin d'un fichier local, ou fichier déjà ouvert, fermé par l'appelant (objet du magasin lu par plages)."""
-    with open(source, "rb") if isinstance(source, str) else nullcontext(source) as f:
+    chemin, ou fichier ouvert que l'appelant ferme."""
+    with cm_media_direct.opened(source) as f:
         f.seek(start)
         left = end - start + 1
         while left > 0:
@@ -338,8 +338,7 @@ async def upload_document(token: str, owner: str, path: str) -> str:
 
 
 async def upload_video(token: str, owner: str, source: Source) -> str:
-    """initializeUpload, PUT de chaque morceau donné par LinkedIn (ETag gardé dans l'ordre), finalizeUpload. `source` :
-    chemin d'un fichier local, ou fichier déjà ouvert (objet du magasin lu par plages, sans copie)."""
+    """initializeUpload, PUT de chaque morceau donné par LinkedIn (ETag gardé dans l'ordre), finalizeUpload."""
     size = _size(source)
     value = _value(await _rest_post(token, "/videos?action=initializeUpload", {"initializeUploadRequest": {
         "owner": owner, "fileSizeBytes": size, "uploadCaptions": False, "uploadThumbnail": False}}))

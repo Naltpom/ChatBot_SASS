@@ -3,7 +3,7 @@
 - `dispatch_target(target_id)` : une cible arrivée à son heure.
   * TikTok / YouTube : vérifie le compte (et, pour TikTok, les options du créateur
     du moment), crée la publication du module (tiktok_posts / youtube_posts) et la
-    lance : sa tâche d'envoi lit la vidéo du post sans copie (`open_media`).
+    lance : sa tâche d'envoi lit la vidéo du post sans copie (`cm_media_direct.open_media`).
   * Instagram (connexion officielle) : crée le conteneur du Reel (ou de la photo, de la story, des éléments du
     carrousel) avec un lien signé vers le fichier, que Meta télécharge ; le suivi publie quand il est prêt.
   * Instagram (géré par la routine) : passe en « à publier par la routine ».
@@ -37,7 +37,7 @@ import asyncio
 import logging
 import time
 from datetime import timedelta
-from typing import BinaryIO, Callable, Optional
+from typing import Callable, Optional
 
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -58,7 +58,6 @@ from src.models.cm import (
     T_FAILED,
     T_FINAL,
     T_MANUAL,
-    T_PUBLISHED,
     T_PUBLISHING,
     T_ROUTINE_CLAIMED,
     T_SCHEDULED,
@@ -81,7 +80,6 @@ from src.services import cm_keywords
 from src.services import cm_launch as launch_service
 from src.services import cm_legal
 from src.services import cm_library
-from src.services import cm_media_direct
 from src.services import cm_media_quota
 from src.services import cm_media_store as store
 from src.services import cm_platform_access
@@ -144,14 +142,6 @@ def _tenant_of_post(post: CmPost):
 # --------------------------------------------------------------------------
 # Envoi d'une cible
 # --------------------------------------------------------------------------
-
-def open_media(path: str) -> BinaryIO:
-    """Média d'une publication ouvert en lecture, sans copie sur le disque : fichier local, ou objet du magasin lu
-    par plages (chaque lecture ne demande au stockage que les octets voulus). Appel bloquant (HEAD de l'objet) ;
-    FileNotFoundError si le média manque."""
-    key = store.key_of(path)
-    return open(path, "rb") if key is None else cm_media_direct.open_range(key)
-
 
 # Envoi propre à chaque plateforme : `dispatch` de son adaptateur (plateforme inconnue : KeyError, attrapée par
 # dispatch_target -> internal_error, comme avant).

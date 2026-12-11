@@ -155,7 +155,6 @@ services:
       - S3_BUCKET_MEDIA=${S3_BUCKET_MEDIA:-}
       - S3_MEDIA_ACCESS_KEY_ID=${S3_MEDIA_ACCESS_KEY_ID:-}
       - S3_MEDIA_SECRET_ACCESS_KEY=${S3_MEDIA_SECRET_ACCESS_KEY:-}
-      # Envoi direct au bucket (règle CORS posée d'abord) ; taille maximale d'un envoi direct en Mo.
       - CM_DIRECT_UPLOAD=${CM_DIRECT_UPLOAD:-false}
       - CM_DIRECT_MAX_UPLOAD_MB=${CM_DIRECT_MAX_UPLOAD_MB:-262144}
       - CM_STORY_MEDIA_MAX_MB=${CM_STORY_MEDIA_MAX_MB:-1024}

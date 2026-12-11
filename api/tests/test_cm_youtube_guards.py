@@ -32,6 +32,7 @@ from src.services import (
     cm_account_data,
     cm_diffusion,
     cm_jobs,
+    cm_media_direct,
     cm_oauth,
     cm_platform_access,
     cm_provisional,
@@ -39,7 +40,6 @@ from src.services import (
     platforms,
     youtube_ahead,
     youtube_jobs,
-    youtube_target,
 )
 from src.services import youtube_service as yt
 from src.services.crypto import encrypt_secret
@@ -419,7 +419,7 @@ async def test_video_replaced_while_opening_is_opened_again(pg_session, pg_engin
     new = cm_service.media_dir() / "nouvelle.mp4"
     new.write_bytes(_mp4(600, pad=4000))
     opened: list[str] = []
-    real_open, real_source = cm_jobs.open_media, youtube_jobs._source
+    real_open, real_source = cm_media_direct.open_media, youtube_jobs._source
     other = async_sessionmaker(pg_engine, class_=AsyncSession, expire_on_commit=False)
 
     def open_media(path):
@@ -434,7 +434,7 @@ async def test_video_replaced_while_opening_is_opened_again(pg_session, pg_engin
         sources.append(1)
         return await real_source(db, post)
     sources: list[int] = []
-    monkeypatch.setattr(cm_jobs, "open_media", open_media)
+    monkeypatch.setattr(cm_media_direct, "open_media", open_media)
     monkeypatch.setattr(youtube_jobs, "_source", source)
     await youtube_jobs.process_post(pg_session, yp)
     assert len(opened) == 2 and opened[1] == str(new) and opened[0] != str(new)
