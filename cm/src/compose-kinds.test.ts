@@ -2,6 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { accountAccepts, availableKinds, DOCUMENT_ACCEPT, facebookFormat, isAudioFile, isImageFile, isPdfFile, isWebpFile, KIND_LABEL, kindAccepts, linkOk, mediaProblems, storyDurationOk, topicOk } from './compose-kinds.ts'
 import { isThreadsTextKind, THREADS_TEXT_KINDS } from './core/threads-kinds.ts'
+import { kindLabel, POST_KIND_ORDER } from './core/post-kinds.ts'
 
 const KINDS = { video: ['tiktok', 'youtube', 'instagram', 'threads', 'facebook'], image: ['threads', 'facebook'], text: ['threads', 'facebook'], carousel: ['threads'] }
 const LIMITS = { imageMax: 10 * 2 ** 20, carouselMax: 20, carouselImageMax: 8 * 2 ** 20 }
@@ -161,4 +162,10 @@ test('document (LinkedIn) : libellé, PDF seulement, proposé seulement avec un 
   assert.deepEqual(mediaProblems('document', f('a.png', 10, 'image/png'), [], LIMITS), ['document_type'])
   assert.equal(isPdfFile(f('a.pdf', 1, 'application/pdf')), true)
   assert.equal(isPdfFile(f('a.pdf', 1, 'image/png')), false)
+})
+
+test('libellés des types : ceux du référentiel, pour chaque type', () => {
+  assert.deepEqual(Object.keys(KIND_LABEL), [...POST_KIND_ORDER])
+  for (const k of POST_KIND_ORDER) assert.equal(KIND_LABEL[k], kindLabel(k))
+  assert.equal(KIND_LABEL.thread, 'Fil de posts')
 })
