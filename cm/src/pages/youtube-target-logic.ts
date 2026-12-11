@@ -1,8 +1,9 @@
-// Planning, cible YouTube : avancement, actions proposées selon la sortie et ce qu'une modification envoie à
-// PATCH /targets/{id}. Règles communes au site et à l'app : core/youtube.ts ; saisie : composer/youtube-options.ts.
+// Planning, cible YouTube : avancement (sous-titres, playlists et premier commentaire compris), actions proposées selon
+// la sortie et ce qu'une modification envoie à PATCH /targets/{id}. Règles communes au site et à l'app :
+// core/youtube.ts ; saisie : composer/youtube-options.ts.
 import {
-  canReplaceVideo, onlineEditable, studioUrl, uploadStep, youtubeUpload,
-  type YouTubeConfig, type YouTubeField, type YouTubeUpload, type YouTubeUploadStep,
+  canReplaceVideo, onlineEditable, studioUrl, uploadStatuses, uploadStep, youtubeUpload,
+  type YouTubeConfig, type YouTubeField, type YouTubeUpload, type YouTubeUploadStatuses, type YouTubeUploadStep,
 } from '../core/youtube.ts'
 import { problemsOf, youtubeDefaults, youtubeFromApi, youtubeToApi, type YouTubeOpts } from '../composer/youtube-options.ts'
 
@@ -16,6 +17,8 @@ export interface YouTubeTargetState {
   upload: YouTubeUpload | null
   step: YouTubeUploadStep | null
   studio: string | null
+  /** État de chaque piste de sous-titres, de chaque playlist et du premier commentaire. */
+  statuses: YouTubeUploadStatuses
 }
 
 export function targetState(x: YouTubeTargetLike): YouTubeTargetState {
@@ -25,6 +28,7 @@ export function targetState(x: YouTubeTargetLike): YouTubeTargetState {
   return {
     released, uploaded: released || !!upload?.state || !!upload?.video_id, upload,
     step: uploadStep(upload, x.status), studio: studioUrl({ studio_url: upload?.studio_url, video_id: videoId }),
+    statuses: uploadStatuses(upload),
   }
 }
 

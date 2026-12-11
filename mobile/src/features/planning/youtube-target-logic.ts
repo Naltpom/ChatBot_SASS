@@ -1,9 +1,10 @@
-// Cible YouTube dans la fiche de publication : avancement de l'envoi, actions proposées selon la sortie de la vidéo et
-// les fonctions annoncées par le serveur, saisie de départ et corps de PATCH /targets/{id} réduit aux champs changés
-// encore modifiables.
+// Cible YouTube dans la fiche de publication : avancement de l'envoi (sous-titres, playlists et premier commentaire
+// compris), actions proposées selon la sortie de la vidéo et les fonctions annoncées par le serveur, saisie de départ et
+// corps de PATCH /targets/{id} réduit aux champs changés encore modifiables.
 import {
-  canReplaceVideo, defaults, fromApi, isLongVideo, onlineEditable, studioUrl, toApi, uploadStep, youtubeProblems, youtubeUpload,
-  type YouTubeCaption, type YouTubeConfig, type YouTubeField, type YouTubeOpts, type YouTubeUploadStep,
+  canReplaceVideo, defaults, fromApi, isLongVideo, onlineEditable, studioUrl, toApi, uploadStatuses, uploadStep, youtubeProblems,
+  youtubeUpload, type YouTubeCaptionRow, type YouTubeConfig, type YouTubeField, type YouTubeItemStatus, type YouTubeOpts,
+  type YouTubePlaylistRow, type YouTubeUploadStep,
 } from '../../core/youtube.ts'
 
 export interface YouTubeTargetInput {
@@ -21,13 +22,15 @@ export interface YouTubeTargetCtx {
 export interface YouTubeTargetActions { edit: boolean; unpublish: boolean; thumbnail: boolean; replaceVideo: boolean; removeCaptions: boolean }
 export interface YouTubeTargetView {
   released: boolean
-  /** Vidéo déjà chez YouTube (envoyée à l'avance ou publiée) : « Prévenir les abonnés » est figé. */
+  /** Vidéo en cours d'envoi ou déjà chez YouTube (envoyée à l'avance ou publiée) : « Prévenir les abonnés » est figé. */
   uploaded: boolean
   step: YouTubeUploadStep | null
   /** Date de sortie de l'étape « prête ». */
   releaseAt: string
   studio: string | null
-  captions: YouTubeCaption[]
+  captions: YouTubeCaptionRow[]
+  playlists: YouTubePlaylistRow[]
+  firstComment: YouTubeItemStatus | null
   actions: YouTubeTargetActions
 }
 
@@ -38,12 +41,13 @@ export function youtubeTargetView(item: YouTubeTargetInput, ctx: YouTubeTargetCt
   const features = ctx.config?.features
   const edit = ctx.canEdit && features?.youtube_edit === true
   const long = ctx.video && isLongVideo(ctx.duration, ctx.config)
+  const { captions, playlists, firstComment } = uploadStatuses(upload)
   return {
-    released, uploaded: released || !!upload?.video_id,
+    released, uploaded: released || !!upload?.state || !!upload?.video_id,
     step: uploadStep(upload, item.status),
     releaseAt: upload?.publish_at || item.scheduled_at,
     studio: studioUrl({ studio_url: upload?.studio_url, video_id: upload?.video_id || item.external_id }),
-    captions: (upload?.captions ?? []).filter(c => typeof c?.language === 'string' && !!c.language),
+    captions, playlists, firstComment,
     actions: {
       edit: edit && (scheduled || released),
       unpublish: edit && released && item.options?.privacy_status !== 'private',

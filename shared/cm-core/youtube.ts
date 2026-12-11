@@ -188,22 +188,86 @@ export function captionProblem(file: { name: string; size: number }): string | n
   return null
 }
 
-export interface YouTubeCaption { language: string; name?: string | null; state?: string | null }
+export type YouTubeCaptionState = 'pending' | 'sent' | 'failed'
+export type YouTubePlaylistState = 'pending' | 'added' | 'failed'
+export type YouTubeFirstCommentState = 'pending' | 'posted' | 'refused'
+/** `error` : refus de YouTube, ou blocage (chaîne à reconnecter, erreur passagère retentée) quand l'état reste `pending`. */
+export interface YouTubeCaption { language: string; name?: string | null; state?: YouTubeCaptionState | null; error?: string | null }
+export interface YouTubePlaylistProgress { id?: string | null; title?: string | null; state?: YouTubePlaylistState | null; error?: string | null }
+export interface YouTubeFirstComment { state?: YouTubeFirstCommentState | null; notice?: string | null; error?: string | null }
 export interface YouTubeUpload {
   /** `uploading` : envoi en cours ; `sent` : reçue, YouTube la traite ; `processed` : prête. */
-  state?: string | null
+  state?: 'uploading' | 'sent' | 'processed' | null
   video_id?: string | null; publish_at?: string | null; studio_url?: string | null
   /** Dernière relecture de YouTube Studio (ISO). */
   checked_at?: string | null
+  notice?: string | null; retry_at?: string | null
   age_restricted?: boolean | null
   captions?: YouTubeCaption[] | null
-  playlists?: { id?: string | null; title?: string | null; state?: string | null }[] | null
-  first_comment?: { state?: string | null; notice?: string | null } | null
+  playlists?: YouTubePlaylistProgress[] | null
+  first_comment?: YouTubeFirstComment | null
+  first_comment_id?: string | null
 }
 
 export const youtubeUpload = (options: Record<string, unknown> | null | undefined): YouTubeUpload | null => {
   const u = options?.youtube_upload
   return u && typeof u === 'object' && !Array.isArray(u) ? (u as YouTubeUpload) : null
+}
+
+export type YouTubeItemTone = 'ok' | 'muted' | 'warn' | 'danger'
+export interface YouTubeItemStatus {
+  /** Clé française de l'état, traduite par l'appelant. */
+  label: string
+  tone: YouTubeItemTone
+  /** Message de cm ou de YouTube (refus, chaîne à reconnecter, épinglage à faire), passé tel quel à t(). */
+  detail: string | null
+}
+export const YT_CAPTION_STATE_TEXT: Record<YouTubeCaptionState, string> = {
+  pending: 'En attente d’envoi à YouTube', sent: 'Envoyés à YouTube', failed: 'Refusés par YouTube',
+}
+export const YT_PLAYLIST_STATE_TEXT: Record<YouTubePlaylistState, string> = {
+  pending: 'Ajout en attente', added: 'Vidéo ajoutée', failed: 'Refusée par YouTube',
+}
+export const YT_FIRST_COMMENT_STATE_TEXT: Record<YouTubeFirstCommentState, string> = {
+  pending: 'Posté à la sortie de la vidéo', posted: 'Premier commentaire posté', refused: 'Premier commentaire non posté',
+}
+
+const text = (x: unknown): string | null => (typeof x === 'string' && x.trim() ? x : null)
+
+// Un état inconnu se lit comme « en attente » ; une attente avec un message est bloquée ou retentée plus tard.
+function itemStatus<S extends string>(state: unknown, texts: Record<S, string>, done: S, detail: string | null): YouTubeItemStatus {
+  const s = (typeof state === 'string' && state in texts ? state : 'pending') as S
+  const tone: YouTubeItemTone = s === done ? 'ok' : s !== 'pending' ? 'danger' : detail ? 'warn' : 'muted'
+  return { label: texts[s], tone, detail }
+}
+
+export const captionStatus = (c: YouTubeCaption): YouTubeItemStatus =>
+  itemStatus(c.state, YT_CAPTION_STATE_TEXT, 'sent', text(c.error))
+export const playlistStatus = (p: YouTubePlaylistProgress): YouTubeItemStatus =>
+  itemStatus(p.state, YT_PLAYLIST_STATE_TEXT, 'added', text(p.error))
+export const firstCommentStatus = (f: YouTubeFirstComment): YouTubeItemStatus =>
+  itemStatus(f.state, YT_FIRST_COMMENT_STATE_TEXT, 'posted', text(f.error) ?? text(f.notice))
+
+export interface YouTubeCaptionRow { language: string; name: string; status: YouTubeItemStatus }
+export interface YouTubePlaylistRow { key: string; name: string; status: YouTubeItemStatus }
+export interface YouTubeUploadStatuses { captions: YouTubeCaptionRow[]; playlists: YouTubePlaylistRow[]; firstComment: YouTubeItemStatus | null }
+
+const entries = <T>(v: unknown): Partial<T>[] =>
+  (Array.isArray(v) ? v.filter((x): x is Partial<T> => !!x && typeof x === 'object') : [])
+
+/** État de chaque piste de sous-titres, de chaque playlist et du premier commentaire ; entrées illisibles écartées. */
+export function uploadStatuses(upload: YouTubeUpload | null | undefined): YouTubeUploadStatuses {
+  const captions = entries<YouTubeCaption>(upload?.captions).flatMap((c): YouTubeCaptionRow[] => {
+    const language = text(c.language)
+    return language ? [{ language, name: text(c.name) ?? '', status: captionStatus({ ...c, language }) }] : []
+  })
+  const playlists = entries<YouTubePlaylistProgress>(upload?.playlists).flatMap((p): YouTubePlaylistRow[] => {
+    const id = text(p.id), title = text(p.title)
+    return id || title ? [{ key: id ?? `title:${title}`, name: title ?? id ?? '', status: playlistStatus(p) }] : []
+  })
+  const f = upload?.first_comment
+  const firstComment = f && typeof f === 'object' && !Array.isArray(f) ? firstCommentStatus(f) : null
+  return { captions, playlists, firstComment }
 }
 
 export type YouTubeUploadStep = 'upload' | 'processing' | 'ready' | 'published'

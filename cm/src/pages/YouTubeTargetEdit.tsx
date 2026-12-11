@@ -1,12 +1,13 @@
-// Planning, carte d'une cible YouTube : avancement de l'envoi, lien de YouTube Studio, sous-titres, miniature d'une
-// vidéo longue, remplacement de la vidéo avant la sortie, « Dépublier » après ; « Modifier » ouvre textes, visibilité et
-// options de Studio (PATCH /targets/{id}), avec les champs que YouTube ne laisse plus changer figés.
+// Planning, carte d'une cible YouTube : avancement de l'envoi, lien de YouTube Studio, sous-titres, playlists et premier
+// commentaire avec leur état, miniature d'une vidéo longue, remplacement de la vidéo avant la sortie, « Dépublier »
+// après ; « Modifier » ouvre textes, visibilité et options de Studio (PATCH /targets/{id}), avec les champs que YouTube
+// ne laisse plus changer figés.
 // Décisions : youtube-target-logic.ts ; règles communes : core/youtube.ts.
 import { useState } from 'react'
 import { deleteCaptions, patchTarget, putCaptions, putCover, reuploadVideo, type CalendarItem, type Post } from '../api'
 import {
   visibilityChoices, YT_DESCRIPTION_MAX_BYTES, YT_TITLE_MAX, YT_UPLOAD_STEP_TEXT,
-  type YouTubeUpload, type YouTubeVisibility,
+  type YouTubeCaptionRow, type YouTubeItemStatus, type YouTubeUploadStatuses, type YouTubeVisibility,
 } from '../core/youtube.ts'
 import { Icon, Msg } from '../components/ui'
 import { confirmDialog, type ConfirmOptions } from '../components/confirm'
@@ -55,13 +56,15 @@ function TargetPanel({ item, post, onEdit, onChanged }: { item: TargetItem; post
     { message: t('Rendre la vidéo privée sur YouTube ? Elle reste sur la chaîne, visible de vous seul ; changez sa visibilité pour la republier.'), confirmLabel: t('Dépublier'), danger: true })
   const buttons = can.editOnline || can.cover || can.replace || can.unpublish
   const pct = progress == null ? null : Math.round(progress * 100)
-  if (!s.step && !s.studio && !can.captions && !buttons) return null
+  const { playlists, firstComment } = s.statuses
+  if (!s.step && !s.studio && !can.captions && !buttons && !playlists.length && !firstComment) return null
   return (
     <div className="col" style={{ gap: 8 }}>
       {s.step && <p className="small strong" role="status" style={{ margin: 0 }}>{t(YT_UPLOAD_STEP_TEXT[s.step], { date: fmtDateTime(s.upload?.publish_at || item.scheduled_at) })}</p>}
       {s.upload?.age_restricted && <p className="small muted" style={{ margin: 0 }}>{t('Restriction d’âge posée dans YouTube Studio.')}</p>}
       {s.studio && <a className="linkbtn" href={s.studio} target="_blank" rel="noreferrer">{t('Ouvrir dans YouTube Studio')} <Icon name="external" size={14} /></a>}
-      {can.captions && <Captions targetId={item.id} upload={s.upload} busy={busy} act={act} />}
+      {can.captions && <Captions targetId={item.id} captions={s.statuses.captions} busy={busy} act={act} />}
+      <PlaylistsState statuses={s.statuses} />
       {pct != null && <div className="progress" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} aria-label={t('Remplacer la vidéo')}><span style={{ width: `${pct}%` }} /></div>}
       {err && <Msg kind="err">{err}</Msg>}
       {buttons && (
@@ -87,8 +90,44 @@ function FileButton({ label, accept, busy, onFile }: { label: string; accept: st
   )
 }
 
-/** Sous-titres de la cible : listés, retirés, ajoutés (un nouveau fichier remplace celui de sa langue). */
-function Captions({ targetId, upload, busy, act }: { targetId: number; upload: YouTubeUpload | null; busy: boolean; act: Act }) {
+const TONE_CLASS: Record<YouTubeItemStatus['tone'], string> = { ok: 'status-ok', muted: 'muted', warn: 'status-warn', danger: 'status-danger' }
+
+/** État d'une piste, d'une playlist ou du premier commentaire, avec le message de YouTube ou de cm. */
+function ItemState({ status }: { status: YouTubeItemStatus }) {
+  return (
+    <span className={`tiny ${TONE_CLASS[status.tone]}`}>
+      {t(status.label)}{status.detail ? ` · ${t(status.detail)}` : ''}
+    </span>
+  )
+}
+
+function PlaylistsState({ statuses }: { statuses: YouTubeUploadStatuses }) {
+  const { playlists, firstComment } = statuses
+  return (
+    <>
+      {playlists.length > 0 && (
+        <div className="col" style={{ gap: 4 }}>
+          <span className="small strong">{t('Playlists')}</span>
+          {playlists.map(p => (
+            <div key={p.key} className="col" style={{ gap: 0 }}>
+              <span className="small ellipsis">{p.name}</span>
+              <ItemState status={p.status} />
+            </div>
+          ))}
+        </div>
+      )}
+      {firstComment && (
+        <div className="col" style={{ gap: 0 }}>
+          <span className="small strong">{t('Premier commentaire')}</span>
+          <ItemState status={firstComment} />
+        </div>
+      )}
+    </>
+  )
+}
+
+/** Sous-titres de la cible : listés avec leur état, retirés, ajoutés (un nouveau fichier remplace celui de sa langue). */
+function Captions({ targetId, captions, busy, act }: { targetId: number; captions: YouTubeCaptionRow[]; busy: boolean; act: Act }) {
   const [language, setLanguage] = useState('')
   const [file, setFile] = useState<File | null>(null)
   const problems = file ? captionsProblems([{ language, file }]) : []
@@ -96,11 +135,14 @@ function Captions({ targetId, upload, busy, act }: { targetId: number; upload: Y
   return (
     <div className="col" style={{ gap: 6 }}>
       <span className="small strong">{t('Sous-titres')}</span>
-      {!upload?.captions?.length && <span className="small muted">{t('Aucun fichier de sous-titres.')}</span>}
-      {upload?.captions?.map(c => (
+      {!captions.length && <span className="small muted">{t('Aucun fichier de sous-titres.')}</span>}
+      {captions.map(c => (
         <div key={c.language} className="row-nw" style={{ gap: 8, alignItems: 'center' }}>
           <span className="chip chip-sm">{c.language}</span>
-          <span className="grow ellipsis small">{c.name || ''}</span>
+          <span className="grow col" style={{ gap: 0, minWidth: 0 }}>
+            <span className="ellipsis small">{c.name}</span>
+            <ItemState status={c.status} />
+          </span>
           <button type="button" className="btn btn-sm btn-ghost" disabled={busy} aria-label={t('Retirer {name}', { name: c.name || c.language })}
                   onClick={() => act(() => deleteCaptions(targetId, c.language), { message: t('Retirer les sous-titres « {language} » de la vidéo ?', { language: c.language }), confirmLabel: t('Retirer'), danger: true })}>
             <Icon name="close" size={14} />
