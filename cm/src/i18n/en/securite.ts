@@ -5,14 +5,14 @@ const EN: Record<string, string> = {
   'Activez d’abord la vérification en deux étapes.': 'Turn on two-step verification first.',
   'Confirmez que c’est vous': 'Confirm it’s you',
   'Cette action demande votre second facteur, même sur un appareil de confiance.': 'This action needs your second step, even on a trusted device.',
-  'Clé d’accès non reconnue. Connectez-vous avec votre e-mail, puis ajoutez une clé dans Réglages → Sécurité et connexion.':
+  'Clé d’accès non reconnue. Connecte-toi avec ton e-mail, puis ajoute une clé dans Réglages → Sécurité et connexion.':
     'Passkey not recognized. Sign in with your email, then add a passkey in Settings → Security and sign-in.',
-  'Votre session a expiré : reconnectez-vous, vous retrouverez la page où vous étiez.': 'Your session expired. Sign in again to get back to the page you were on.',
+  'Ta session a expiré : reconnecte-toi, tu retrouveras la page où tu étais.': 'Your session expired. Sign in again to get back to the page you were on.',
   'Se connecter avec une clé d’accès': 'Sign in with a passkey',
   'Clé d’accès non reconnue pour ce compte.': 'Passkey not recognized for this account.',
-  'Ce compte se vérifie avec une clé d’accès, que ce navigateur ne sait pas utiliser. Ouvrez Chapote dans un navigateur récent (Chrome, Safari, Edge, Firefox).':
+  'Ce compte se vérifie avec une clé d’accès, que ce navigateur ne sait pas utiliser. Ouvre Chapote dans un navigateur récent (Chrome, Safari, Edge, Firefox).':
     'This account is verified with a passkey, which this browser can’t use. Open Chapote in a recent browser (Chrome, Safari, Edge, Firefox).',
-  'Confirmez avec votre clé d’accès : empreinte, visage ou code de votre appareil.': 'Confirm with your passkey: fingerprint, face or your device’s PIN.',
+  'Confirme avec ta clé d’accès : empreinte, visage ou code de ton appareil.': 'Confirm with your passkey: fingerprint, face or your device’s PIN.',
   'Utiliser ma clé d’accès': 'Use my passkey',
   'C’est mon appareil : ne plus demander pendant 14 jours': 'This is my device: don’t ask again for 14 days',
   'Saisir un code à la place': 'Enter a code instead',

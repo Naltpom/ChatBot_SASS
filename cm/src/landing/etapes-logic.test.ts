@@ -11,6 +11,10 @@ test('app ouverte : les étapes de /bienvenue seules, dans leur ordre', () => {
   assert.deepEqual(steps.map(s => s.title), ['Tes informations', 'Tes comptes', 'Première vidéo'])
 })
 
+test('/bienvenue et /inscription affichent les mêmes mots que l’accueil', () => {
+  assert.deepEqual([...WELCOME_STEPS], landingSteps(false).map(s => s.title))
+})
+
 test('bêta privée : inscription, ticket et ouverture, puis les étapes de /bienvenue', () => {
   const steps = landingSteps(true)
   assert.equal(steps.length, BETA_STEPS.length + WELCOME_STEPS.length)
@@ -35,4 +39,20 @@ test('chaque texte a sa traduction anglaise', () => {
   for (const f of readdirSync(dir)) for (const m of readFileSync(join(dir, f), 'utf8').matchAll(entry)) keys.add(m[2].replaceAll(/\\(['"`\\])/g, '$1'))
   const texts = landingSteps(true).flatMap(s => [s.title, s.text])
   assert.deepEqual(texts.filter(s => !keys.has(s)), [])
+})
+
+// Inscription, connexion et premiers pas tutoient comme l'accueil : textes passés à t() dans chaque écran.
+test('les écrans de connexion et de premiers pas tutoient', () => {
+  const screens = [
+    '../pages/Welcome.tsx', '../pages/auth/AuthLayout.tsx', '../pages/auth/Login.tsx', '../pages/auth/Register.tsx',
+    '../pages/auth/Forgot.tsx', '../pages/auth/TwoFactor.tsx', '../pages/auth/ConfirmEmail.tsx', '../pages/auth/fields.tsx',
+    '../pages/Waitlist.tsx', '../components/TooYoung.tsx', '../components/AppleButton.tsx',
+  ]
+  const call = /\bt\(\s*'((?:\\.|[^'\\])*)'/g
+  const formal = /\b(vous|votre|vos)\b|\b(?!chez\b|assez\b)\p{L}+ez\b/iu
+  for (const f of screens) {
+    const texts = [...readFileSync(new URL(f, import.meta.url), 'utf8').matchAll(call)].map(m => m[1])
+    assert.ok(texts.length > 0, f)
+    assert.deepEqual(texts.filter(x => formal.test(x)), [], f)
+  }
 })

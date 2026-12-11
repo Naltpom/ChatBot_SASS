@@ -30,7 +30,7 @@ export default function AuthLayout({ children, aside }: { children: ReactNode; a
           {OPEN}{SOON && <><br />{t('Bientôt : {names}', { names: SOON })}</>}
         </div>
         {aside ?? (
-          <h2>{t('Publiez partout.')}<br /><span className="em">{t('Voyez tout.')}</span></h2>
+          <h2>{t('Planifie une fois.')}<br /><span className="em">{t('Publie partout.')}</span></h2>
         )}
         <div className="dm-frame"><Demo autoOnly /></div>
       </aside>

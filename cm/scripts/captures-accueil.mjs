@@ -1,4 +1,5 @@
-// Captures de l'app pour l'accueil (cm/src/landing/*.webp) : `npm run captures`, sans API ni base.
+// Captures de l'app pour l'accueil (cm/src/landing/*.webp) et image de partage des liens (cm/public/og.jpg, fabriquée
+// par ./captures-accueil/og.mjs) : `npm run captures`, sans API ni base.
 // Build sans clé de mesure (donc sans fenêtre d'accord ni assistant), `vite preview`, puis Chromium sur un téléphone de
 // 390 px en thème clair, API simulée par les données de ./captures-accueil/donnees.mjs. Une route /api/ sans réponse
 // simulée fait échouer le script avant d'écrire la moindre image. `--sans-build` réutilise le dist/ existant.
@@ -8,6 +9,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright'
 import { NOW, ROUTES, SETUP } from './captures-accueil/donnees.mjs'
+import { OG, shareImage } from './captures-accueil/og.mjs'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const dist = join(root, 'dist')
@@ -19,10 +21,11 @@ const VIEW = { width: 390, height: 706 }
 const FRAME = { width: 540, height: 978 }
 
 /** Écrans capturés : `ready` prouve l'écran attendu ; `scrollTo` amène ce bloc sous l'en-tête collant (tuile du lanceur
- *  et puce « Afficher »), pour que le cadre montre le contenu et pas seulement les filtres. */
+ *  et puce « Afficher »), pour que le cadre montre le contenu et pas seulement les filtres. Planning : cadré à partir du
+ *  résumé de la semaine, sous les puces de réseaux, qui listent aussi les réseaux Meta pas encore ouverts. */
 const SCREENS = [
   { file: 'nouvelle.webp', path: '/nouvelle', ready: 'text=Type de publication' },
-  { file: 'planning.webp', path: '/planning', ready: '.pcard, .agenda-day-head', scrollTo: '[role="group"].chips' },
+  { file: 'planning.webp', path: '/planning', ready: '.pcard, .agenda-day-head', scrollTo: '[role="group"].chips + span' },
   { file: 'commentaires.webp', path: '/commentaires', ready: '.ccard', scrollTo: '.ccard' },
   { file: 'stats.webp', path: '/stats', ready: 'text=Vue d’ensemble' },
   { file: 'apps.webp', path: '/apps', ready: 'text=Chain Maker' },
@@ -134,6 +137,9 @@ async function main() {
       await writeFile(join(out, s.file), bytes)
       console.log(`${s.file} : ${FRAME.width}×${FRAME.height}, ${Math.round(bytes.length / 1024)} Kio`)
     }
+    const og = await shareImage(browser, ORIGIN)
+    await writeFile(join(root, 'public', 'og.jpg'), og)
+    console.log(`og.jpg : ${OG.width}×${OG.height}, ${Math.round(og.length / 1024)} Kio`)
   } finally {
     await browser.close()
     preview.kill()

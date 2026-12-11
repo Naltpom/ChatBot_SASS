@@ -23,4 +23,4 @@ export function takeWelcomeReturn(now = Date.now()): boolean {
 }
 
 /** Étapes de /bienvenue, reprises telles quelles par /inscription (précédées de « Compte ») : mêmes mots, même ordre. */
-export const WELCOME_STEPS = ['Vos informations', 'Vos comptes', 'Première vidéo'] as const
+export const WELCOME_STEPS = ['Tes informations', 'Tes comptes', 'Première vidéo'] as const

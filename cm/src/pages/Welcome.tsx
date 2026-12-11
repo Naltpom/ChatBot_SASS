@@ -1,5 +1,5 @@
-// Bienvenue : les trois mêmes étapes que dans l'app, avec les mêmes mots.
-// 1 Vos informations · 2 Vos comptes · 3 Première vidéo.
+// Bienvenue : les trois étapes annoncées par l'accueil (landing/etapes-logic), avec les mêmes mots.
+// 1 Tes informations · 2 Tes comptes · 3 Première vidéo.
 // L'étape de départ est la première non faite (on peut quitter et revenir) ; « Explorer d'abord » laisse regarder
 // le planning sans rien connecter. Rien n'est bloquant : le site reste utilisable à tout moment.
 // Ordinateur : même mise en page que connexion et inscription (formulaire à gauche, panneau de marque à droite).
@@ -30,7 +30,7 @@ function Steps({ step }: { step: number }) {
   )
 }
 
-/** Étape « Vos informations » (aussi celle de la finalisation des parcours d'inscription, pages/parcours). */
+/** Étape « Tes informations » (aussi celle de la finalisation des parcours d'inscription, pages/parcours). */
 export function IdentityStep({ id, onDone, cta, intro }: { id: Identity; onDone: (i: Identity) => void; cta?: string; intro?: string }) {
   const [first, setFirst] = useState(id.first_name || '')
   const [last, setLast] = useState(id.last_name || '')
@@ -50,7 +50,7 @@ export function IdentityStep({ id, onDone, cta, intro }: { id: Identity; onDone:
     <form className="col" style={{ gap: 16 }} onSubmit={submit}>
       <div className="col" style={{ gap: 6 }}>
         <h1>{t('Faisons connaissance')}</h1>
-        <p className="muted">{intro ?? t('Trois informations, puis on connecte vos comptes.')}</p>
+        <p className="muted">{intro ?? t('Trois informations, puis on connecte tes comptes.')}</p>
       </div>
       {err && <Msg kind="err">{err}</Msg>}
       <label className="field" htmlFor="w-first">{t('Prénom')}
@@ -62,7 +62,7 @@ export function IdentityStep({ id, onDone, cta, intro }: { id: Identity; onDone:
       <label className="field" htmlFor="w-born">{t('Date de naissance')}
         <input id="w-born" className="input" type="date" value={born} disabled={fixed} max={new Date().toISOString().slice(0, 10)}
                onChange={e => setBorn(e.target.value)} autoComplete="bday" />
-        {fixed && <span className="field-hint">{t('Déjà enregistrée. Une erreur ? Écrivez à contact@chapote.fr.')}</span>}
+        {fixed && <span className="field-hint">{t('Déjà enregistrée. Une erreur ? Écris à contact@chapote.fr.')}</span>}
       </label>
       <label className="check small">
         <input type="checkbox" checked={ok} onChange={e => setOk(e.target.checked)} />
@@ -70,7 +70,7 @@ export function IdentityStep({ id, onDone, cta, intro }: { id: Identity; onDone:
           <a href={id.legal.cgv} target="_blank" rel="noreferrer">{t('conditions de vente')}</a>{t(' et la')}{' '}
           <a href={id.legal.privacy} target="_blank" rel="noreferrer">{t('politique de confidentialité')}</a>.</span>
       </label>
-      <p className="tiny muted">{t('Chapote CM est réservé aux {n} ans et plus. Votre date de naissance ne sert qu’à le vérifier.', { n: id.min_age })}</p>
+      <p className="tiny muted">{t('Chapote CM est réservé aux {n} ans et plus. Ta date de naissance ne sert qu’à le vérifier.', { n: id.min_age })}</p>
       <button className="btn btn-primary btn-lg btn-block" disabled={busy || missing.length > 0}>{cta ?? t('Continuer : connecter mes comptes')}</button>
       {missing.length > 0 && <p className="tiny muted" style={{ textAlign: 'center' }}>{t('Il manque : {items}.', { items: missing.join(', ') })}</p>}
     </form>
@@ -133,14 +133,14 @@ export default function Welcome() {
                   {/* Invité par quelqu'un : l'invitation d'abord (on n'a pas forcément de comptes à soi). */}
                   {answered && <Msg kind="ok">{answered}</Msg>}
                   {invitationList.length > 0 && (
-                    <Invitations list={invitationList} title={invitationList.length > 1 ? t('{n} invitations vous attendent', { n: invitationList.length }) : t('Une invitation vous attend')}
+                    <Invitations list={invitationList} title={invitationList.length > 1 ? t('{n} invitations t’attendent', { n: invitationList.length }) : t('Une invitation t’attend')}
                                  onAnswered={text => setAnswered(text)} />
                   )}
                   {invitationList.length > 1 && <Link to="/partage" className="small">{t('Voir toutes les invitations')}</Link>}
                   <div className="col" style={{ gap: 6 }}>
-                    <h1>{invitationList.length > 0 || answered ? t('Vous avez aussi vos propres comptes ? Connectez-les')
-                      : me?.name ? t('{prenom}, connectez vos comptes', { prenom: me.name.split(' ')[0] }) : t('Connectez vos comptes')}</h1>
-                    <p className="muted">{t('Chapote publie à votre place et relève vos chiffres. La connexion se fait chez TikTok, Google ou Instagram, puis vous revenez ici.')}</p>
+                    <h1>{invitationList.length > 0 || answered ? t('Tu as aussi tes propres comptes ? Connecte-les')
+                      : me?.name ? t('{prenom}, connecte tes comptes', { prenom: me.name.split(' ')[0] }) : t('Connecte tes comptes')}</h1>
+                    <p className="muted">{t('Chapote publie à ta place et relève tes chiffres. La connexion se fait sur la page officielle de chaque réseau, puis tu reviens ici.')}</p>
                   </div>
                   <div className="col" style={{ gap: 10 }}>
                     {connectChoices(config).map(p => {
@@ -158,24 +158,24 @@ export default function Welcome() {
                       )
                     })}
                   </div>
-                  <p className="small muted">{t('Vous pouvez en connecter plusieurs, et en ajouter d’autres plus tard.')}</p>
+                  <p className="small muted">{t('Tu peux en connecter plusieurs, et en ajouter d’autres plus tard.')}</p>
                   {own.length > 0
                     ? <button type="button" className="btn btn-primary btn-lg btn-block" onClick={() => setStep(3)}>{t('Continuer : ma première vidéo')}</button>
                     : <>
                         <button type="button" className="btn btn-lg btn-block" onClick={() => nav('/planning')}>{t('Explorer d’abord')}</button>
-                        <p className="tiny muted" style={{ textAlign: 'center' }}>{t('Sans compte connecté, vous pouvez regarder le site ; il vous proposera d’en connecter un quand il en aura besoin.')}</p>
+                        <p className="tiny muted" style={{ textAlign: 'center' }}>{t('Sans compte connecté, tu peux regarder le site ; il te proposera d’en connecter un quand il en aura besoin.')}</p>
                       </>}
                 </>
               )}
               {step === 3 && (
                 <>
                   <div className="col" style={{ gap: 6 }}>
-                    <h1>{t('Dernière étape : votre première vidéo')}</h1>
-                    <p className="muted">{t('C’est le moment où Chapote commence à travailler pour vous. Une minute suffit.')}</p>
+                    <h1>{t('Dernière étape : ta première vidéo')}</h1>
+                    <p className="muted">{t('C’est le moment où Chapote commence à travailler pour toi. Une minute suffit.')}</p>
                   </div>
                   <ol className="card col" style={{ gap: 10, margin: 0, paddingLeft: 36 }}>
-                    <li>{t('Choisissez une vidéo sur votre ordinateur.')}</li>
-                    <li>{t('Écrivez la légende une fois : elle part sur chaque compte.')}</li>
+                    <li>{t('Choisis une vidéo sur ton ordinateur.')}</li>
+                    <li>{t('Écris la légende une fois : elle part sur chaque compte.')}</li>
                     <li>{t('Choisis l’heure. Chapote publie, même ordinateur éteint.')}</li>
                   </ol>
                   <Link className="btn btn-primary btn-lg btn-block" to="/nouvelle"><Icon name="plus" size={18} />{t('Planifier ma première vidéo')}</Link>
@@ -194,7 +194,7 @@ export default function Welcome() {
       </div>
       <aside className="auth-aside" aria-hidden="true">
         <div style={{ fontSize: 15, fontWeight: 600, color: '#a1a1a6' }}>TikTok · YouTube Shorts · Instagram Reels</div>
-        <h2>{t('Planifiez une fois.')}<br /><span className="em">{t('Publiez partout.')}</span></h2>
+        <h2>{t('Planifie une fois.')}<br /><span className="em">{t('Publie partout.')}</span></h2>
         <div className="dm-frame"><Demo autoOnly /></div>
       </aside>
     </div>

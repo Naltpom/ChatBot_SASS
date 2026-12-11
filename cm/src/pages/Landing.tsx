@@ -129,9 +129,8 @@ export default function Landing() {
               <div className="lp-act">
                 <Link to="/inscription" className="lp-cta">{t(cta)}<span aria-hidden="true" className="lp-arrow">→</span></Link>
                 <ul className="lp-proof">
-                  <li><Check />{beta ? t('Testeurs Android en avant-première') : t('Gratuit pendant la bêta')}</li>
-                  <li><Check />{t('Connexion officielle à chaque réseau')}</li>
-                  <li><Check />{t('Tes fichiers stockés en France')}</li>
+                  <li><Check />{t('Connexion officielle à chaque réseau, sans tes mots de passe')}</li>
+                  <li><Check />{t('Tes fichiers hébergés en France')}</li>
                 </ul>
               </div>
             </div>

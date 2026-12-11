@@ -14,14 +14,14 @@ export const BETA_STEPS: readonly Step[] = [
   { title: 'Ouverture', text: 'Les places s’ouvrent par petits groupes. Un e-mail te prévient quand c’est ton tour.' },
 ]
 
-/** Étapes de /bienvenue, dans son ordre, avec le texte de l'accueil (tutoiement). */
-const WELCOME_TEXT: Record<WelcomeStep, Step> = {
-  'Vos informations': { title: 'Tes informations', text: 'Ton prénom, ton nom et ta date de naissance.' },
-  'Vos comptes': { title: 'Tes comptes', text: 'Relie tes réseaux par leur page de connexion officielle.' },
-  'Première vidéo': { title: 'Première vidéo', text: 'Choisis la vidéo, les comptes et l’heure. Chapote CM publie, même ordinateur éteint.' },
+/** Texte de l'accueil sous chaque étape de /bienvenue ; le titre est celui de l'écran. */
+const WELCOME_TEXT: Record<WelcomeStep, string> = {
+  'Tes informations': 'Ton prénom, ton nom et ta date de naissance.',
+  'Tes comptes': 'Relie tes réseaux par leur page de connexion officielle.',
+  'Première vidéo': 'Choisis la vidéo, les comptes et l’heure. Chapote CM publie, même ordinateur éteint.',
 }
 
 export function landingSteps(beta: boolean): Step[] {
-  const welcome = WELCOME_STEPS.map(s => WELCOME_TEXT[s])
+  const welcome = WELCOME_STEPS.map(title => ({ title, text: WELCOME_TEXT[title] }))
   return beta ? [...BETA_STEPS, ...welcome] : welcome
 }

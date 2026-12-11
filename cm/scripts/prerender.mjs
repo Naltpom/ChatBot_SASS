@@ -24,11 +24,11 @@ const META = {
   },
   '/privacy': {
     title: 'Politique de confidentialité · Chapote CM',
-    description: 'Données traitées par Chapote CM (cm.chapote.fr), conformément au RGPD : comptes TikTok, YouTube et Instagram, vidéos stockées en France (OVHcloud), Google Drive facultatif, durées de conservation et vos droits.',
+    description: 'Données traitées par Chapote CM (cm.chapote.fr), conformément au RGPD : comptes YouTube, LinkedIn, TikTok, Instagram, Threads et Facebook, émissions de podcast, fichiers stockés en France (OVHcloud), Google Drive facultatif, durées de conservation et tes droits.',
   },
   '/terms': {
     title: 'Conditions d’utilisation · Chapote CM',
-    description: 'Conditions d’utilisation de Chapote CM (cm.chapote.fr), l’outil de Chapote pour programmer et publier vos vidéos sur TikTok, YouTube et Instagram.',
+    description: 'Conditions d’utilisation de Chapote CM (cm.chapote.fr), l’outil de Chapote pour programmer et publier tes contenus : sur YouTube, LinkedIn et en podcast aujourd’hui, sur TikTok en brouillon ou en privé pendant son audit, sur Instagram, Threads et Facebook dès la validation de Meta.',
   },
   '/mentions-legales': {
     title: 'Mentions légales · Chapote CM',
@@ -64,7 +64,7 @@ const META = {
   },
   '/avis': {
     title: 'Donner mon avis · Chapote CM',
-    description: 'Écrivez à Nathan, le créateur de Chapote CM : vos retours sur la planification de vos vidéos TikTok, YouTube et Instagram.',
+    description: 'Écris à Nathan, le créateur de Chapote CM : tes retours sur la planification de tes contenus sur YouTube, LinkedIn, TikTok et en podcast, et bientôt sur Instagram, Threads et Facebook.',
   },
 }
 

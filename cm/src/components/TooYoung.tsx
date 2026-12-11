@@ -11,9 +11,9 @@ export function TooYoung({ id, onSignOut }: { id: Identity; onSignOut: () => voi
     <div className="col" style={{ gap: 16 }}>
       <h1>{t('Inscription réussie')}</h1>
       <p className="muted">{until
-        ? t('Chapote CM est réservé aux personnes de {age} ans et plus. Votre compte est créé et s’ouvrira le {date}.', { age: id.min_age, date: until.toLocaleDateString(locale(), { day: 'numeric', month: 'long', year: 'numeric' }) })
-        : t('Chapote CM est réservé aux personnes de {age} ans et plus. Votre compte est créé et s’ouvrira à cet âge.', { age: id.min_age })}</p>
-      <p className="small muted">{t('Une erreur sur votre date de naissance ?')} <a href="mailto:contact@chapote.fr">{t('Écrivez-nous : nous la corrigerons.')}</a></p>
+        ? t('Chapote CM est réservé aux personnes de {age} ans et plus. Ton compte est créé et s’ouvrira le {date}.', { age: id.min_age, date: until.toLocaleDateString(locale(), { day: 'numeric', month: 'long', year: 'numeric' }) })
+        : t('Chapote CM est réservé aux personnes de {age} ans et plus. Ton compte est créé et s’ouvrira à cet âge.', { age: id.min_age })}</p>
+      <p className="small muted">{t('Une erreur sur ta date de naissance ?')} <a href="mailto:contact@chapote.fr">{t('Écris-nous : nous la corrigerons.')}</a></p>
       <button type="button" className="btn btn-block" onClick={onSignOut}><Icon name="logout" size={16} />{t('Se déconnecter')}</button>
     </div>
   )

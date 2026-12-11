@@ -1,6 +1,7 @@
 // Données de démo des captures de l'accueil : une session fictive et les réponses de l'API qu'elle lit. Noms de
 // comptes inventés, aucune vraie personne. Les formes suivent les types de cm/src/api.ts et cm/src/api/*.ts.
-// Réseaux montrés : ceux qu'un client peut connecter tant que l'accès Meta est standard (aucun réseau Meta).
+// Réseaux montrés : ceux qu'un client peut connecter tant que l'accès Meta est standard (aucun réseau Meta), dans leur
+// état de l'accueil (src/landing/plateformes-logic.ts) : TikTok en brouillon ou en privé, statistiques YouTube seules.
 
 /** Heure figée du navigateur : mercredi matin, au milieu de la semaine affichée par le planning. */
 export const NOW = '2026-12-09T09:41:00+01:00'
@@ -47,13 +48,14 @@ const account = (platform, id, name, handle, color, groups, accountStats, extra 
   org_id: null, owner: null, mine: true, groups, role: 'admin', stats: accountStats, ...extra,
 })
 
+// Sans chiffres hors de YouTube : relevé du jour sans valeur, comme les adaptateurs de l'API.
+const NO_STATS = stats(null, null, null, null, null, null)
 const ACCOUNTS = [
-  account('tiktok', 11, 'Maison Brindille', 'maisonbrindille', '#c93f17', [1], stats(18400, 412000, 36100, 96, 230, 18500)),
+  account('tiktok', 11, 'Maison Brindille', 'maisonbrindille', '#c93f17', [1], NO_STATS, { stats_available: false }),
   account('youtube', 21, 'Maison Brindille', 'maisonbrindille', '#c93f17', [1], stats(6200, 238000, 9100, 74, 41, 7400), { long_uploads: true }),
-  account('podcast', 51, 'Brindille, le podcast', 'brindille-podcast', '#6d28d9', [1], stats(null, 9400, null, 22, null, 640)),
-  // LinkedIn publie mais ne fournit aucun chiffre : relevé du jour sans valeur, comme l'adaptateur de l'API.
-  account('linkedin', 61, 'Maison Brindille', 'maison-brindille', '#c93f17', [1], stats(null, null, null, null, null, null), { stats_available: false }),
-  account('tiktok', 12, 'Sentiers & Cie', 'sentiersetcie', '#2f6b3a', [2], stats(7400, 151000, 12800, 61, 95, 6200)),
+  account('podcast', 51, 'Brindille, le podcast', 'brindille-podcast', '#6d28d9', [1], NO_STATS, { stats_available: false }),
+  account('linkedin', 61, 'Maison Brindille', 'maison-brindille', '#c93f17', [1], NO_STATS, { stats_available: false }),
+  account('tiktok', 12, 'Sentiers & Cie', 'sentiersetcie', '#2f6b3a', [2], NO_STATS, { stats_available: false }),
   account('youtube', 22, 'Sentiers & Cie', 'sentiersetcie', '#2f6b3a', [2], stats(3100, 97000, 4300, 40, 22, 3100)),
 ]
 const byKey = Object.fromEntries(ACCOUNTS.map(a => [`${a.platform}:${a.id}`, a]))
@@ -68,20 +70,17 @@ const GROUPS = [
 ]
 
 const CONFIG = {
-  tiktok: true, youtube: true, instagram_api: true, threads: true, facebook: true, linkedin: true, podcast: true,
+  tiktok: true, youtube: true, instagram_api: false, threads: false, facebook: false, linkedin: true, podcast: true,
   max_upload_bytes: 3_700_000_000, part_size: 16_000_000, tiktok_title_max: 2200, youtube_title_max: 100,
   youtube_max_duration_sec: 180, youtube_long_max_duration_sec: 43_200, youtube_daily_posts: 10,
-  instagram_caption_max: 2200, instagram_max_duration_sec: 900, tiktok_stats: true,
+  instagram_caption_max: 2200, instagram_max_duration_sec: 900, tiktok_stats: false,
+  // Natures des réseaux ouverts seulement : une nature sans plateforme n'est pas annoncée par l'API.
   post_kinds: {
-    video: ['tiktok', 'youtube', 'instagram', 'threads', 'facebook', 'linkedin'],
-    image: ['instagram', 'threads', 'facebook', 'linkedin'],
-    text: ['threads', 'facebook', 'linkedin'],
-    carousel: ['instagram', 'threads', 'linkedin'],
-    story: ['instagram'],
+    video: ['tiktok', 'youtube', 'linkedin'],
+    image: ['linkedin'],
+    text: ['linkedin'],
+    carousel: ['linkedin'],
     audio: ['podcast'],
-    poll: ['threads'],
-    long_text: ['threads'],
-    thread: ['threads'],
     document: ['linkedin'],
   },
   features: { flags: true, references: true },
@@ -112,22 +111,28 @@ const POSTS = [
 ]
 const CAPTION = 'Pâte feuilletée maison, beurre de baratte et 48 h de patience.'
 
+// TikTok pendant son audit : un compte sur deux envoie en brouillon (à terminer dans l'app TikTok), l'autre publie en
+// privé (« Moi uniquement »).
+const TIKTOK_OPTIONS = { 11: { mode: 'draft' }, 12: { mode: 'direct', privacy_level: 'SELF_ONLY' } }
+
 const calendarItems = () => POSTS.flatMap(p => p.on.map((key, i) => {
   const a = byKey[key]
   const when = at(p.day, p.hm)
   const done = Date.parse(when) < NOW_MS
+  const options = a.platform === 'tiktok' ? TIKTOK_OPTIONS[a.id] : {}
+  const doneStatus = options.mode === 'draft' ? 'INBOX' : 'PUBLISHED'
   return {
     kind: 'target', at: when, title: p.title, post_kind: p.kind, item_count: null, rights: null, variant_of: null,
     id: p.id * 10 + i, post_id: p.id, platform: a.platform, account_id: a.id, account_name: a.name, scheduled_at: when,
-    options: {}, status: done ? 'PUBLISHED' : 'SCHEDULED', external_id: done ? `ext-${p.id}-${i}` : null,
-    url: done ? 'https://example.com/' : null, fail_reason: null, error_message: null, notice: null,
-    published_at: done ? when : null, can_edit: !done, can_retry: false, can_cancel: !done, is_draft: false,
+    options, status: done ? doneStatus : 'SCHEDULED', external_id: done && doneStatus === 'PUBLISHED' ? `ext-${p.id}-${i}` : null,
+    url: done && doneStatus === 'PUBLISHED' ? 'https://example.com/' : null, fail_reason: null, error_message: null, notice: null,
+    published_at: done && doneStatus === 'PUBLISHED' ? when : null, can_edit: !done, can_retry: false, can_cancel: !done, is_draft: false,
   }
 }))
 
 const calendarDays = () => [7, 8, 9, 10, 11, 12, 13].map(d => ({
-  day: `2026-12-${String(d).padStart(2, '0')}`, followers: d <= 9 ? 35100 + d * 60 : null, views: d <= 9 ? 939000 + d * 4200 : null,
-  followers_delta: d <= 9 ? 58 + d * 3 : null, views_delta: d <= 9 ? 4100 + d * 150 : null,
+  day: `2026-12-${String(d).padStart(2, '0')}`, followers: d <= 9 ? 9230 + d * 8 : null, views: d <= 9 ? 331000 + d * 1100 : null,
+  followers_delta: d <= 9 ? 6 + d : null, views_delta: d <= 9 ? 980 + d * 40 : null,
 }))
 
 const POST_SAMPLE = {
@@ -137,12 +142,11 @@ const POST_SAMPLE = {
 
 // Statistiques : séries de `days` jours qui finissent à NOW.
 const VIDEOS = [
-  ['Le croissant feuilleté en 60 secondes', 'tiktok:11', 84200, 7400, 312, 820, 1300, ['#f6c177', '#c93f17']],
-  ['Boucle des crêtes : 12 km en Cévennes', 'youtube:22', 41800, 2100, 96, 140, 410, ['#86b18a', '#2f6b3a']],
-  ['Au fournil à 5 h du matin', 'tiktok:11', 37500, 3300, 141, 260, 520, ['#e9b384', '#7c3a10']],
-  ['Pourquoi on travaille au levain', 'youtube:21', 22900, 1200, 88, 61, 230, ['#f2d0a4', '#a0522d']],
-  ['Le refuge du col, en hiver', 'tiktok:12', 19300, 1700, 73, 120, 260, ['#b8d4e3', '#35607a']],
-  ['Épisode 22 · Farines anciennes', 'podcast:51', 1900, null, null, null, null, ['#c4b5fd', '#6d28d9']],
+  ['Le croissant feuilleté en 60 secondes', 'youtube:21', 48200, 2900, 164, null, null, ['#f6c177', '#c93f17']],
+  ['Boucle des crêtes : 12 km en Cévennes', 'youtube:22', 41800, 2100, 96, null, null, ['#86b18a', '#2f6b3a']],
+  ['Pourquoi on travaille au levain', 'youtube:21', 22900, 1200, 88, null, null, ['#f2d0a4', '#a0522d']],
+  ['Le refuge du col, en hiver', 'youtube:22', 19300, 1100, 73, null, null, ['#b8d4e3', '#35607a']],
+  ['Au fournil à 5 h du matin', 'youtube:21', 12500, 640, 41, null, null, ['#e9b384', '#7c3a10']],
 ].map(([title, key, views, likes, comments, shares, saves, colors], i) => {
   const a = byKey[key]
   return {
@@ -152,18 +156,14 @@ const VIDEOS = [
   }
 })
 
-const PLATFORM_SHARE = { tiktok: 0.64, youtube: 0.35, podcast: 0.01 }
 const series = days => Array.from({ length: days }, (_, i) => {
   const ms = NOW_MS - (days - 1 - i) * DAY
   const wave = 1 + 0.35 * Math.sin(i / 2.2) + (i % 7 === 5 ? 0.4 : 0)
-  const gained = Math.round(9800 * wave * (0.8 + i / days / 2))
-  const views = 820_000 + i * 10_500
-  const by = Object.fromEntries(Object.entries(PLATFORM_SHARE).map(([p, k]) => [p, {
-    views: Math.round(views * k), followers: p === 'podcast' ? null : Math.round(34_700 * k + i * 9 * k),
-    views_gained: Math.round(gained * k), followers_gained: p === 'podcast' ? null : Math.round(70 * wave * k), posts: i % 3 === 0 ? 1 : 0, posts_gained: Math.floor(i / 3),
-  }]))
-  return { day: isoDay(ms), views, followers: 34_700 + i * 15, views_gained: gained, followers_gained: Math.round(70 * wave),
-    posts: i % 2 === 0 ? 2 : 1, posts_gained: Math.floor(i * 1.5), by_platform: by }
+  const gained = Math.round(3400 * wave * (0.8 + i / days / 2))
+  const views = 300_000 + i * 3_600
+  const point = { views, followers: 9_100 + i * 7, views_gained: gained, followers_gained: Math.round(12 * wave),
+    posts: i % 3 === 0 ? 1 : 0, posts_gained: Math.floor(i / 3) }
+  return { day: isoDay(ms), ...point, by_platform: { youtube: point } }
 })
 
 const row = (posts, views, likes, comments, shares, saves, followers, followersDelta) => ({
@@ -180,16 +180,13 @@ const METRICS = {
 
 function detailedStats(days) {
   const accounts = [
-    { ...row(14, 196_000, 17_200, 690, 1500, null, 18_400, 230), platform: 'tiktok', id: 11 },
     { ...row(9, 88_000, 3600, 270, null, null, 6200, 41), platform: 'youtube', id: 21 },
-    { ...row(4, 4200, null, null, null, null, null, null), platform: 'podcast', id: 51 },
-    { ...row(10, 71_000, 6100, 240, 420, null, 7400, 95), platform: 'tiktok', id: 12 },
     { ...row(6, 44_500, 2300, 120, null, null, 3100, 22), platform: 'youtube', id: 22 },
   ].map(r => ({ ...r, name: byKey[`${r.platform}:${r.id}`].name, avatar_url: byKey[`${r.platform}:${r.id}`].avatar_url, stats_available: true }))
   const sum = (list, k) => list.some(r => r[k] != null) ? list.reduce((s, r) => s + (r[k] ?? 0), 0) : null
   const total = list => row(sum(list, 'posts'), sum(list, 'views'), sum(list, 'likes'), sum(list, 'comments'), sum(list, 'shares'),
     sum(list, 'saves'), sum(list, 'followers'), sum(list, 'followers_delta'))
-  const platforms = ['tiktok', 'youtube', 'podcast'].map(p => {
+  const platforms = ['youtube'].map(p => {
     const list = accounts.filter(r => r.platform === p)
     return { ...total(list), platform: p, accounts: list.length, metrics: METRICS[p] }
   })
@@ -198,10 +195,10 @@ function detailedStats(days) {
     return { ...total(list), id: g.id, name: g.name, color: g.color, avatar_url: g.avatar_url, accounts: list.length,
       platforms: [...new Set(list.map(r => r.platform))] }
   })
-  const posts = Array.from({ length: 48 }, (_, i) => ({
-    platform: ['tiktok', 'youtube', 'tiktok', 'podcast'][i % 4],
+  const posts = Array.from({ length: 15 }, (_, i) => ({
+    platform: 'youtube',
     published_at: new Date(NOW_MS - (i % days) * DAY - ((i * 5) % 12) * 3_600_000 + (i % 3 === 0 ? 9 : 0) * 3_600_000).toISOString(),
-    views: 2000 + ((i * 7919) % 9000) + (i % 5 === 0 ? 12_000 : 0), interactions: 150 + ((i * 131) % 700),
+    views: 2000 + ((i * 7919) % 9000) + (i % 5 === 0 ? 12_000 : 0), interactions: 90 + ((i * 131) % 400),
   }))
   return { days, totals: { ...total(accounts), accounts: accounts.length }, platforms, accounts, groups, posts, metrics: METRICS }
 }
@@ -210,8 +207,8 @@ function overview(days) {
   const s = series(days)
   return {
     days, series: s, accounts: MEASURED, top_videos: VIDEOS.slice(0, 3),
-    totals: { views: s.at(-1).views, followers: s.at(-1).followers, likes: 39_200, views_gained: s.reduce((n, p) => n + p.views_gained, 0),
-      followers_gained: s.reduce((n, p) => n + p.followers_gained, 0), accounts: MEASURED.length, upcoming: 12, published: 43, failed_recent: 0 },
+    totals: { views: s.at(-1).views, followers: s.at(-1).followers, likes: 13_400, views_gained: s.reduce((n, p) => n + p.views_gained, 0),
+      followers_gained: s.reduce((n, p) => n + p.followers_gained, 0), accounts: MEASURED.length, upcoming: 6, published: 15, failed_recent: 0 },
   }
 }
 

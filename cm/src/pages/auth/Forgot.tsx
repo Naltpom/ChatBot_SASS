@@ -21,13 +21,13 @@ export default function Forgot() {
     <AuthLayout>
       <div className="col" style={{ gap: 6 }}>
         <h1>{t('Mot de passe oublié')}</h1>
-        <p className="muted">{t('Indiquez l’e-mail de votre compte : nous vous envoyons un lien pour en choisir un nouveau.')}</p>
+        <p className="muted">{t('Indique l’e-mail de ton compte : nous t’envoyons un lien pour en choisir un nouveau.')}</p>
       </div>
       {sent ? (
         <>
-          <Msg kind="ok">{t('Si un compte existe pour {email}, un e-mail vient de partir. Pensez à regarder les indésirables.', { email })}</Msg>
-          <p className="small muted">{t('Compte créé avec Google ? Pas de mot de passe à réinitialiser : utilisez « Continuer avec Google ».')}</p>
-          {appleWebClientId && <p className="small muted">{t('Compte créé avec Apple ? Pas de mot de passe à réinitialiser : utilisez « Continuer avec Apple ».')}</p>}
+          <Msg kind="ok">{t('Si un compte existe pour {email}, un e-mail vient de partir. Pense à regarder les indésirables.', { email })}</Msg>
+          <p className="small muted">{t('Compte créé avec Google ? Pas de mot de passe à réinitialiser : utilise « Continuer avec Google ».')}</p>
+          {appleWebClientId && <p className="small muted">{t('Compte créé avec Apple ? Pas de mot de passe à réinitialiser : utilise « Continuer avec Apple ».')}</p>}
         </>
       ) : (
         <form className="col" style={{ gap: 16 }} onSubmit={submit}>
