@@ -264,7 +264,7 @@ export const CASES: Record<Fonction, Record<Reseau, Case>> = {
   // du ticket 56 (la routine sait déjà commenter, pas l'interface).
   premier_commentaire: {
     tiktok: IMPOSSIBLE,
-    youtube: { interne: [p('attente_a_faire')], technique: 'Écrire un commentaire demande youtube.force-ssl (en revue)', ...PAS_PREVU },
+    youtube: { interne: [p('obtenu_fait')], technique: 'Écrire un commentaire : youtube.force-ssl', ...OUI },
     instagram: { interne: [p('obtenu_a_faire')], ticket: 56, technique: 'La routine sait commenter, pas l’interface', ...META_DEV },
     threads: { interne: [p('obtenu_a_faire')], ticket: 56, ...META_DEV },
     facebook: { interne: [p('obtenu_a_faire')], ticket: 56, ...META_DEV },
@@ -292,7 +292,7 @@ export const CASES: Record<Fonction, Record<Reseau, Case>> = {
   },
   mot_cle: {
     tiktok: IMPOSSIBLE,
-    youtube: { interne: [p('attente_a_faire')], note: 'Réponse publique', ...PAS_PREVU },
+    youtube: { interne: [p('obtenu_fait')], note: 'Réponse publique', ...OUI },
     instagram: { interne: [p('obtenu_fait')], note: 'Commentaire → message privé', ...META_FAIT },
     threads: { interne: [p('obtenu_a_faire')], note: 'Réponse publique', ...PAS_PREVU },
     facebook: { interne: [p('obtenu_a_faire')], ...PAS_PREVU },
@@ -514,7 +514,7 @@ export const COMPARATIF: readonly Comparaison[] = [
     cm: [{ plateforme: 'threads', fonction: 'fil' }], sources: [S.MC3, S.BU2, S.PU2] },
   { id: 'premier_commentaire', sens: 'retard', titre: 'Premier commentaire programmé',
     preuve: 'Prouvé sur Instagram chez 9 des 11 outils relevés, souvent dans une offre payante.',
-    cm: [{ plateforme: 'instagram', fonction: 'premier_commentaire' }, { plateforme: 'facebook', fonction: 'premier_commentaire' }, { plateforme: 'threads', fonction: 'premier_commentaire' }],
+    cm: [{ plateforme: 'youtube', fonction: 'premier_commentaire' }, { plateforme: 'instagram', fonction: 'premier_commentaire' }, { plateforme: 'facebook', fonction: 'premier_commentaire' }, { plateforme: 'threads', fonction: 'premier_commentaire' }],
     sources: [S.MC2, S.BU1, S.PU1, S.AG1] },
   { id: 'lien_bio', sens: 'retard', titre: 'Lien en bio',
     preuve: 'Inclus chez Buffer, Publer et Repurpose.io ; dans une offre payante chez Metricool, Later, Hootsuite, Agorapulse et Vista Social.',

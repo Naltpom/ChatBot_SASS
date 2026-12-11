@@ -394,7 +394,7 @@ class Adapter(PlatformAdapter):
     # ---- Boîte de réception ------------------------------------------------------------------------------
     def inbox_capabilities(self, acc) -> dict[str, Any]:
         from src.services.cm_inbox import PENDING
-        # Lire comme répondre demande youtube.force-ssl (en attente de validation Google).
+        # Lire comme répondre demande youtube.force-ssl.
         ok = bool(settings.YOUTUBE_COMMENTS_ENABLED) and yt.has_scope(acc, yt.SCOPE_FORCE_SSL)
         upgrade = not ok and bool(yt.missing_scopes(acc))      # permission validée : il suffit de reconnecter
         return {"read": ok, "reply": ok, "hide": ok, "private_reply": False, "messages": False, "reconnect": upgrade,

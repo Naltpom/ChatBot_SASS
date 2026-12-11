@@ -109,7 +109,7 @@ const EN: Record<string, string> = {
   '500 caractères, 1 sujet': "500 characters, 1 topic",
   'Une image de la vidéo, au choix': "A frame of the video, your choice",
   'Vidéos longues': "Long videos",
-  'Écrire un commentaire demande youtube.force-ssl (en revue)': "Writing a comment needs youtube.force-ssl (under review)",
+  'Écrire un commentaire : youtube.force-ssl': "Writing a comment: youtube.force-ssl",
   'La routine sait commenter, pas l’interface': "The routine can comment, the interface cannot",
   'Lecture et réponse : youtube.force-ssl': "Reading and reply: youtube.force-ssl",
   'Dans les 24 h qui suivent le message de la personne': "Within 24 h of the person's message",
