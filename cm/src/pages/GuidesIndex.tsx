@@ -4,7 +4,7 @@ import { useEffect } from 'react'
 import { Link } from 'react-router-dom'
 import GuideFrame from '../components/GuideFrame'
 import { GUIDE_SECTIONS, sectionIndex, type GuideKind } from '../guides/guides'
-import { PAGES } from '../guides/guide-texts'
+import { PAGES, pageHeadline } from '../guides/guide-texts'
 import { t, type Lang } from '../i18n'
 import { localPath } from '../public-links'
 
@@ -27,7 +27,7 @@ export default function GuidesIndex({ kind, lang }: { kind: GuideKind; lang: Lan
       <p>{section.intro}</p>
       {pages.length ? (
         <ul className="gd-list">
-          {pages.map(p => <li key={p.path}><Link to={p.path}>{p.title}</Link><p>{p.description}</p></li>)}
+          {pages.map(p => <li key={p.path}><Link to={p.path}>{pageHeadline(p)}</Link><p>{p.description}</p></li>)}
         </ul>
       ) : <p className="muted">{t('Aucune page pour l’instant.')}</p>}
     </GuideFrame>

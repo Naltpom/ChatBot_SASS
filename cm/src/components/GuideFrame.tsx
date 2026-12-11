@@ -37,7 +37,7 @@ export default function GuideFrame({ crumbs, other, children }: {
       <div className="gd-cta-wrap">
         <section className="gd-cta" aria-labelledby="gd-cta-titre">
           <h2 id="gd-cta-titre">{t('Programme ta prochaine vidéo.')}</h2>
-          <p>{t('Une publication, tous tes réseaux, un seul planning : Chapote CM la publie à l’heure sur chacun.')}</p>
+          <p>{t('Une publication, tous tes réseaux, un seul planning : Chapote CM l’envoie à l’heure à chacun de tes comptes reliés.')}</p>
           <Inscription />
         </section>
       </div>

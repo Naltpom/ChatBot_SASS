@@ -1,8 +1,8 @@
 // Notifications du navigateur (Web Push), même onglet fermé. Le service worker public/sw-push.js les affiche
 // et ouvre la bonne page au clic. Abonnement : clé publique du serveur (null = désactivé sur Chapote). Ce qui
 // prévient (par type, par compte) se règle pour la personne, page Réglages → Notifications ; ici, seulement
-// l'abonnement de ce navigateur (« Recevoir ici »). La langue affichée (« Automatique » comprise) part avec
-// l'en-tête X-Chapote-Lang de chaque appel : notifications et e-mails la reprennent.
+// l'abonnement de ce navigateur (« Recevoir ici »). La langue du réglage (« Automatique » comprise) part avec
+// l'enregistrement (api/notifications.ts) : notifications et e-mails la reprennent.
 import { deleteWebPush, getWebPushKey, putWebPush } from './api/notifications'
 import { t } from './i18n'
 

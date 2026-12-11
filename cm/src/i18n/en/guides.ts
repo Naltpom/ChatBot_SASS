@@ -4,8 +4,8 @@ const EN: Record<string, string> = {
   'Mis à jour le {date}': 'Updated on {date}',
   'À lire aussi': 'Read next',
   'Aucune page pour l’instant.': 'No pages yet.',
-  'Une publication, tous tes réseaux, un seul planning : Chapote CM la publie à l’heure sur chacun.':
-    'One post, all your social accounts, one schedule: Chapote CM publishes it on time on each of them.',
+  'Une publication, tous tes réseaux, un seul planning : Chapote CM l’envoie à l’heure à chacun de tes comptes reliés.':
+    'One post, all your social accounts, one schedule: Chapote CM sends it on time to each of your connected accounts.',
   'Guides': 'Guides',
   'Guides pour programmer tes publications': 'Guides to schedule your posts',
   'Chapote CM face aux autres outils': 'Chapote CM compared with other tools',

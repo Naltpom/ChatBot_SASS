@@ -6,7 +6,7 @@ import remarkGfm from 'remark-gfm'
 import { Link, useLocation, useParams } from 'react-router-dom'
 import GuideFrame from '../components/GuideFrame'
 import { GUIDE_SECTIONS, pageBySlug, relatedPages, sectionPath, type GuideKind, type GuidePage } from '../guides/guides'
-import { PAGES, pageText } from '../guides/guide-texts'
+import { PAGES, pageHeadline, pageText } from '../guides/guide-texts'
 import { headingId } from '../legal/platform-legal'
 import { locale, t, type Lang } from '../i18n'
 import { localPath } from '../public-links'
@@ -50,7 +50,7 @@ function Article({ page }: { page: GuidePage }) {
         <section className="gd-related" aria-labelledby="gd-related-titre">
           <h2 id="gd-related-titre">{t('À lire aussi')}</h2>
           <ul className="gd-list">
-            {related.map(p => <li key={p.path}><Link to={p.path}>{p.title}</Link><p>{p.description}</p></li>)}
+            {related.map(p => <li key={p.path}><Link to={p.path}>{pageHeadline(p)}</Link><p>{p.description}</p></li>)}
           </ul>
         </section>
       )}
@@ -69,7 +69,7 @@ export default function Guide({ kind, lang }: { kind: GuideKind; lang: Lang }) {
   const otherLang: Lang = lang === 'fr' ? 'en' : 'fr'
   return (
     <GuideFrame
-      crumbs={[{ label: t('Accueil'), to: localPath('/') }, { label: section.label, to: sectionPath(kind, lang) }, { label: page ? page.title : t('Page introuvable') }]}
+      crumbs={[{ label: t('Accueil'), to: localPath('/') }, { label: section.label, to: sectionPath(kind, lang) }, { label: page ? pageHeadline(page) : t('Page introuvable') }]}
       other={page?.other ? { path: page.other, lang: otherLang } : null}
     >
       {page ? <Article page={page} /> : (

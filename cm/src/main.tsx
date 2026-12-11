@@ -1,4 +1,4 @@
-import { lazy, StrictMode, Suspense, useEffect, useState, type ComponentType, type ReactNode } from 'react'
+import { lazy, StrictMode, Suspense, useEffect, useLayoutEffect, useState, type ComponentType, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { BrowserRouter, Link, Navigate, Outlet, Route, Routes, useLocation, useParams } from 'react-router-dom'
 import Layout, { LoadError } from './components/Layout'
@@ -8,7 +8,7 @@ import { BrandMark, Skeleton } from './components/ui'
 import { SessionProvider, useSession } from './session'
 import './styles.css'
 import { applyAppearance, getAppearance, syncAppearance } from './palette'
-import { followPath, t } from './i18n'
+import { followPath, showLang, t } from './i18n'
 import { SECTIONS } from './pages/settings/sections'
 import { aiSettingsWebPath } from './core/ai-settings.ts'
 import { isNewAccount } from './onboarding'
@@ -244,6 +244,7 @@ function Shell() {
   // Avant le rendu des pages : une page à version anglaise s'affiche dans la langue de son adresse.
   const fromQuery = queryLang(pathname, search)
   followPath(pathname, fromQuery)
+  useLayoutEffect(showLang, [pathname, fromQuery])
   // Connecté : l'accès donné par l'API (le staff passe la maintenance). Visiteur : l'état public.
   const mode: Mode = me
     ? (launch?.access === 'maintenance' ? 'maintenance' : launch?.access === 'waitlist' ? 'waitlist'

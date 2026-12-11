@@ -214,7 +214,7 @@ test('JSON-LD : Article de l’organisation Chapote, fil d’Ariane, FAQPage seu
   assert.equal(article.mainEntityOfPage, `${SITE}/guides/a`)
   assert.deepEqual(article.publisher, { '@id': 'https://chapote.fr/#organization' })
   const crumbs = (ld['@graph'][2] as { itemListElement: { name: string; item: string }[] }).itemListElement
-  assert.deepEqual(crumbs.map(c => [c.name, c.item]), [['Accueil', `${SITE}/`], ['Guides', `${SITE}/guides`], ['Titre A', `${SITE}/guides/a`]])
+  assert.deepEqual(crumbs.map(c => [c.name, c.item]), [['Accueil', `${SITE}/`], ['Guides', `${SITE}/guides`], ['Titre fort', `${SITE}/guides/a`]])
   const ldEn = guideJsonLd(SITE, en, '# T\n\nText.', { home: 'Home', section: 'Guides' })
   assert.deepEqual(types(ldEn), ['Organization', 'Article', 'BreadcrumbList'])
   assert.equal((ldEn['@graph'][1] as Record<string, unknown>).inLanguage, 'en-US')

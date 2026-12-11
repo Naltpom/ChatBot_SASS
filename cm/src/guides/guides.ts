@@ -310,16 +310,17 @@ export const ORGANIZATION_ID = 'https://chapote.fr/#organization'
 export function guideJsonLd(site: string, page: GuidePage, md: string, crumbs: { home: string; section: string }) {
   const url = `${site}${page.path}`
   const faq = guideFaq(md)
+  const headline = guideHeadline(md) ?? page.title
   return {
     '@context': 'https://schema.org',
     '@graph': [
       { '@type': 'Organization', '@id': ORGANIZATION_ID, name: 'Chapote', url: 'https://chapote.fr/', logo: 'https://chapote.fr/brand/logo-horizontal.svg' },
       {
-        '@type': 'Article', '@id': `${url}#article`, headline: guideHeadline(md) ?? page.title, description: page.description,
+        '@type': 'Article', '@id': `${url}#article`, headline, description: page.description,
         datePublished: page.updated, dateModified: page.updated, inLanguage: LD_LANGUAGE[page.lang],
         author: { '@id': ORGANIZATION_ID }, publisher: { '@id': ORGANIZATION_ID }, mainEntityOfPage: url, image: `${site}/og.jpg`,
       },
-      breadcrumbLd(site, [[crumbs.home, homePath(page.lang)], [crumbs.section, sectionPath(page.guide.kind, page.lang)], [page.title, page.path]]),
+      breadcrumbLd(site, [[crumbs.home, homePath(page.lang)], [crumbs.section, sectionPath(page.guide.kind, page.lang)], [headline, page.path]]),
       ...(faq.length ? [{
         '@type': 'FAQPage', '@id': `${url}#faq`, inLanguage: LD_LANGUAGE[page.lang],
         mainEntity: faq.map(([name, text]) => ({ '@type': 'Question', name, acceptedAnswer: { '@type': 'Answer', text } })),
