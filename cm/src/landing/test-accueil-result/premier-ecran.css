@@ -1,0 +1,174 @@
+/* Premier écran : marque et catégorie, la question, la réponse, l'inscription et ce qui rassure, puis le téléphone.
+   Sur téléphone, tout le texte et le bouton tiennent dans le premier écran ; le téléphone vient dessous. Hauteur de
+   la scène fixée au chargement (svh, pas dvh) : la barre d'adresse qui se replie ne la change pas. */
+.tr-pe {
+  --h: clamp(300px, 42svh, 400px);
+  padding-block: clamp(24px, 5vw, 56px) 8px;
+  h1 { font-size: clamp(34px, 9.4vw, 72px); }
+}
+.tr-pe-in { display: grid; gap: 8px; }
+.tr-pe-texte { display: grid; justify-items: start; gap: 16px; }
+.tr-pe-lead { margin: 0; max-width: 40ch; font-size: 18px; color: var(--muted); }
+@supports (text-wrap-style: pretty) {
+  .tr-pe-lead { text-wrap-style: pretty; }
+}
+.tr-pe-actions { display: flex; flex-wrap: wrap; align-items: start; gap: 12px 16px; margin-block-start: 4px; }
+.tr-pe-preuves {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--muted);
+  font-size: 14px;
+  li { display: flex; align-items: baseline; gap: 8px; }
+  li::before { content: '✓'; flex: none; color: var(--ok); font-weight: 800; }
+}
+@media (width >= 960px) {
+  .tr-pe { --h: clamp(480px, 70svh, 640px); padding-block: 48px 24px; }
+  .tr-pe-in { grid-template-columns: 1.1fr .9fr; align-items: center; gap: 48px; }
+  .tr-pe-lead { font-size: 21px; }
+}
+
+.tr-scene {
+  --ph: calc(var(--h) * .72);
+  --pw: calc(var(--ph) * .47);
+  --d: calc(var(--ph) * .04);
+  --r: calc(var(--pw) * .17);
+  position: relative;
+  height: var(--h);
+  display: grid;
+  place-items: center;
+  perspective: 1100px;
+  > .tr-tel, > .tr-notifs { grid-area: 1 / 1; }
+  &::before {
+    content: '';
+    position: absolute;
+    inset: 8% 0;
+    background: radial-gradient(closest-side, var(--glow), transparent);
+  }
+}
+.tr-ombre {
+  position: absolute;
+  inset: auto 0 6% 0;
+  margin-inline: auto;
+  width: calc(var(--h) * .5);
+  height: calc(var(--h) * .07);
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgb(0 0 0 / 40%), transparent 70%),
+    radial-gradient(closest-side, color-mix(in srgb, var(--text) 18%, transparent), transparent);
+  opacity: .8;
+  animation: tr-ombre-entree 1s cubic-bezier(.2, .8, .2, 1) both;
+  animation-delay: var(--tr-avance, 0ms);
+}
+
+/* Boîtier en vraie 3D, teintes tirées de la couleur du téléphone de la palette. */
+.tr-tel {
+  position: relative;
+  width: var(--pw);
+  height: var(--ph);
+  transform-style: preserve-3d;
+  transform: translateY(calc(var(--h) * -.05)) rotateX(16deg) rotateY(-26deg) rotateZ(7deg);
+  animation: tr-tel-entree 1s cubic-bezier(.2, .8, .2, 1) both;
+  animation-delay: var(--tr-avance, 0ms);
+  > div { position: absolute; }
+}
+.tr-tel-avant, .tr-tel-dos, .tr-tel-couche { inset: 0; border-radius: var(--r); }
+.tr-tel-avant {
+  transform: translateZ(calc(var(--d) / 2));
+  padding: calc(var(--pw) * .035);
+  background: var(--phone);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 10%);
+}
+.tr-tel-dos { transform: rotateY(180deg) translateZ(calc(var(--d) / 2)); background: color-mix(in srgb, var(--phone) 70%, #000); }
+.tr-tel-couche { transform: translateZ(calc(var(--z) * var(--d))); background: color-mix(in srgb, var(--phone) 93%, #fff); }
+.tr-tel-droite, .tr-tel-gauche { inset: var(--r) auto var(--r) calc(50% - var(--d) / 2); width: var(--d); }
+.tr-tel-droite { transform: rotateY(90deg) translateZ(calc(var(--pw) / 2)); background: linear-gradient(90deg, color-mix(in srgb, var(--phone) 78%, #fff), color-mix(in srgb, var(--phone) 93%, #fff) 70%); }
+.tr-tel-gauche { transform: rotateY(-90deg) translateZ(calc(var(--pw) / 2)); background: color-mix(in srgb, var(--phone) 96%, #fff); }
+.tr-tel-haut, .tr-tel-bas { inset: calc(50% - var(--d) / 2) var(--r) auto; height: var(--d); }
+.tr-tel-haut { transform: rotateX(90deg) translateZ(calc(var(--ph) / 2)); background: color-mix(in srgb, var(--phone) 86%, #fff); }
+.tr-tel-bas { transform: rotateX(-90deg) translateZ(calc(var(--ph) / 2)); background: linear-gradient(color-mix(in srgb, var(--phone) 88%, #fff), color-mix(in srgb, var(--phone) 85%, #000)); }
+
+.tr-ecran {
+  position: relative;
+  height: 100%;
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  padding-top: calc(var(--ph) * .11);
+  border-radius: calc(var(--r) - var(--pw) * .035);
+  overflow: hidden;
+  background: radial-gradient(120% 70% at 30% 10%, color-mix(in srgb, var(--logo) 38%, transparent), transparent 60%),
+    radial-gradient(90% 60% at 70% 90%, var(--glow), transparent), color-mix(in srgb, var(--phone) 80%, #000);
+  color: #fff;
+}
+.tr-ilot {
+  position: absolute;
+  inset: calc(var(--ph) * .022) 0 auto;
+  margin-inline: auto;
+  width: 32%;
+  height: calc(var(--ph) * .032);
+  border-radius: 999px;
+  background: #000;
+}
+.tr-heure { font-family: var(--display); font-weight: 800; font-size: calc(var(--pw) * .3); letter-spacing: -0.04em; line-height: 1; }
+
+/* Notifications : calque frère du téléphone, peint après lui, pour rester devant quel que soit le tri 3D du
+   navigateur ; moins incliné que le boîtier, pour rester lisible. */
+.tr-notifs {
+  position: relative;
+  width: var(--pw);
+  height: var(--ph);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  transform-style: preserve-3d;
+  transform: translateY(calc(var(--h) * -.05)) rotateX(4deg) rotateY(-6deg) rotateZ(2deg);
+}
+.tr-notif {
+  position: absolute;
+  inset: 50% auto auto 50%;
+  width: max(calc(var(--pw) * 1.45), 210px);
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  column-gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 18px 28px -16px rgb(0 0 0 / 50%);
+  font-size: clamp(12px, calc(var(--pw) * .085), 15px);
+  line-height: 1.25;
+  transform: translate(-50%, -50%) translate3d(calc(var(--x) * var(--pw)), calc(var(--y) * var(--ph)), var(--z));
+  animation: tr-notif-sortie .6s cubic-bezier(.34, 1.45, .64, 1) both;
+  animation-delay: calc(var(--tr-avance, 0ms) + 600ms + var(--i) * 150ms);
+  &:nth-child(1) { --x: -.3; --y: -.14; --z: 15px; }
+  &:nth-child(2) { --x: .34; --y: .04; --z: 30px; }
+  &:nth-child(3) { --x: -.32; --y: .22; --z: 20px; }
+  &:nth-child(4) { --x: .3; --y: .4; --z: 40px; }
+  svg { display: block; }
+}
+.tr-notif-txt { display: grid; min-width: 0; }
+.tr-notif-h {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+  small { color: var(--muted); font-size: .9em; }
+}
+
+@keyframes tr-tel-entree {
+  from { transform: translateY(calc(var(--h) * .06)) rotateX(26deg) rotateY(-42deg) rotateZ(2deg); }
+}
+@keyframes tr-ombre-entree {
+  from { transform: scale(1.2); opacity: 1; }
+}
+@keyframes tr-notif-sortie {
+  from { opacity: 0; transform: translate(-50%, -50%) translate3d(0, calc(var(--ph) * .05), 0) scale(.4); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tr-ombre, .tr-tel, .tr-notif { animation: none; }
+}

@@ -1,0 +1,60 @@
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { AppMark } from '../../components/Launcher'
+import { APPS, type AppId } from '../../core/apps.ts'
+import { t } from '../../i18n'
+import type { EtatDemo } from '../test-accueil/fonctions-logic.ts'
+import DemoCommentaires from './DemoCommentaires'
+import DemoPlanning from './DemoPlanning'
+import './fonctions.css'
+
+/** Sans observateur ou en mouvement réduit (et au pré-rendu), la démo est posée dans son état final. */
+const animable = () => typeof IntersectionObserver !== 'undefined' && !matchMedia('(prefers-reduced-motion: reduce)').matches
+
+/** La démo se joue une fois, quand sa fenêtre est assez à l'écran pour être suivie. */
+function useJoue() {
+  const fenetre = useRef<HTMLDivElement>(null)
+  const [etat, setEtat] = useState<EtatDemo>(() => (typeof window !== 'undefined' && animable() ? 'repos' : 'fin'))
+  useEffect(() => {
+    const el = fenetre.current
+    if (!el || !animable()) return
+    const io = new IntersectionObserver(([e]) => {
+      if (!e.isIntersecting) return
+      setEtat('joue')
+      io.disconnect()
+    }, { threshold: 0.6 })
+    io.observe(el)
+    return () => io.disconnect()
+  }, [])
+  return { fenetre, etat }
+}
+
+function Bloc({ id, app, titre, texte, demo, inverse = false }: {
+  id: string; app: AppId; titre: string; texte: ReactNode; demo: (etat: EtatDemo) => ReactNode; inverse?: boolean
+}) {
+  const { fenetre, etat } = useJoue()
+  return (
+    <section className={inverse ? 'tr-fn-bloc tr-fn-inverse' : 'tr-fn-bloc'} aria-labelledby={id}>
+      <div className="tr-fn-legende">
+        <p className="tr-fn-marque"><AppMark id={app} size={22} /><span>{APPS[app].name}</span></p>
+        <h2 id={id}>{titre}</h2>
+        <p>{texte}</p>
+      </div>
+      <div ref={fenetre} className="tr-fn-fenetre" aria-hidden="true">{demo(etat)}</div>
+    </section>
+  )
+}
+
+export default function Fonctions() {
+  return (
+    <div id="fonctions" className="tr-sec tr-fn">
+      <div className="tr-wrap tr-fn-in">
+        <Bloc id="tr-fn-planning" app="content" titre={t('Glisse, c’est programmé.')}
+              texte={t('Glisse une vidéo sur jeudi et elle part jeudi à l’heure choisie, même ordinateur éteint. Chaque publication montre son statut sur chaque réseau, jour par jour.')}
+              demo={etat => <DemoPlanning etat={etat} />} />
+        <Bloc id="tr-fn-commentaires" app="community" inverse titre={t('Tes commentaires YouTube, rangés au même endroit.')}
+              texte={t('Les commentaires de tes vidéos arrivent dans une seule liste. Tu les lis, tu les ranges par étiquettes et tu ouvres la vidéo d’un geste. Répondre depuis Chapote CM viendra après la revue de Google.')}
+              demo={etat => <DemoCommentaires etat={etat} />} />
+      </div>
+    </div>
+  )
+}
