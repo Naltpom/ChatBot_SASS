@@ -18,9 +18,9 @@ const SITE = 'https://cm.chapote.fr'
 
 const META = {
   '/': {
-    // Mots des recherches visées : planifier / programmer, TikTok, YouTube Shorts, Instagram Reels, community manager, gratuit.
-    title: 'Chapote CM · Planifier ses vidéos TikTok, YouTube Shorts et Instagram Reels (gratuit)',
-    description: 'Chapote CM, l’outil gratuit du community manager : programmez vos vidéos courtes sur TikTok, YouTube Shorts et Instagram Reels, sur tous vos comptes en une fois. Planning, statistiques, stockage des vidéos inclus et équipe au même endroit.',
+    // Même titre que l'onglet ouvert par Landing.tsx : le résultat de recherche annonce la page qu'on trouve.
+    title: 'Chapote CM · Planifie une fois, publie partout sur tes réseaux sociaux',
+    description: 'Chapote CM, l’outil du community manager, gratuit pendant la bêta : planifie une fois tes vidéos, images, textes et épisodes de podcast, ils partent à l’heure choisie sur tous tes comptes. Planning, statistiques et commentaires au même endroit.',
   },
   '/privacy': {
     title: 'Politique de confidentialité · Chapote CM',
@@ -58,7 +58,7 @@ const META = {
   },
   '/test-accueil': {
     title: 'Chapote CM · Publie tes vidéos partout, sans tout refaire à la main',
-    description: 'Chapote CM programme ta vidéo une fois pour TikTok, YouTube, Instagram, Threads et Facebook, sur tous tes comptes.',
+    description: 'Chapote CM programme ton contenu une fois pour tous tes comptes : YouTube, LinkedIn et podcast aujourd’hui, TikTok en brouillon ou en privé pendant son audit, Instagram, Threads et Facebook dès la validation de Meta.',
     // Accueil en essai : hors sitemap et hors Google tant que la landing reste à « / ».
     noindex: true,
   },
@@ -94,14 +94,23 @@ function homeJsonLd() {
         url: `${SITE}/`, applicationCategory: 'BusinessApplication', applicationSubCategory: 'Planificateur de réseaux sociaux', operatingSystem: 'Web', inLanguage: ['fr-FR', 'en'],
         publisher: { '@id': 'https://chapote.fr/#organization' },
         description: META['/'].description,
+        // États des réseaux recopiés de src/landing/plateformes-logic.ts : à changer avec lui, sinon les moteurs lisent
+        // une promesse que la page ne fait plus.
         featureList: [
-          'Publication programmée sur TikTok, YouTube Shorts et Instagram Reels',
-          'Plusieurs comptes par réseau, une vidéo envoyée une seule fois',
-          'Planning de la semaine avec le statut de chaque publication',
-          'Statistiques réunies : vues, abonnés, j’aime, partages, engagement',
-          'Stockage des vidéos inclus, hébergé en France (OVHcloud)',
-          'Groupes de comptes et partage en équipe (administrateur, éditeur, lecteur)',
-          'Connexion officielle TikTok, Google et Meta',
+          'Planification et publication sur YouTube (vidéos et Shorts), LinkedIn (profil personnel, sans statistiques pour l’instant) et en podcast (flux RSS hébergé par Chapote)',
+          'TikTok : vidéos envoyées en brouillon ou en privé tant que l’audit de TikTok est en cours',
+          'Instagram, Threads et Facebook : dès que Meta valide l’application',
+          'Plusieurs comptes par réseau, un fichier envoyé une seule fois',
+          'Types de publication : vidéo, image, texte, carrousel, story, son, sondage, texte long, fil de posts et document, selon ce que chaque réseau accepte',
+          'Planning de la semaine avec le statut de chaque publication sur chaque réseau',
+          'Statistiques réunies (vues, abonnés, engagement), aujourd’hui pour YouTube',
+          'Commentaires réunis et rangés par étiquettes, aujourd’hui pour YouTube, en lecture',
+          'Brouillons à valider avant publication, dont les brouillons automatiques d’un dossier Google Drive',
+          'Stockage des fichiers inclus, hébergé en France (OVHcloud)',
+          'Groupes de comptes et partage en équipe (Admin, Peut publier, Lecture seule)',
+          'Connecteur MCP pour brancher un assistant IA (Claude, ChatGPT, Mistral…) sur son compte',
+          'Quatre apps sous un seul compte : Content Manager et Community Manager incluses, Clip Maker sur invitation, Chain Maker réservée à l’équipe Chapote',
+          'Connexion officielle à chaque réseau, sans mot de passe confié',
         ],
         image: `${SITE}/logo-800.png`,
         sameAs: [
@@ -153,11 +162,11 @@ for (const [route, page] of Object.entries(PAGES)) {
     `<meta property="og:description" content="${esc(m.description)}" />`,
     `<meta property="og:url" content="${url}" />`,
     `<meta property="og:locale" content="fr_FR" />`,
-    // Image d'aperçu des liens (Instagram, WhatsApp, Slack…) : sans elle, Instagram prenait une capture de la page.
+    // Image d'aperçu des liens (Instagram, WhatsApp, Slack…) : sans elle, Instagram prend une capture de la page.
     `<meta property="og:image" content="${SITE}/og.jpg" />`,
     `<meta property="og:image:width" content="1200" />`,
     `<meta property="og:image:height" content="630" />`,
-    `<meta property="og:image:alt" content="Chapote CM : planifie tes vidéos une fois, publie partout. Bêta privée sur cm.chapote.fr" />`,
+    `<meta property="og:image:alt" content="Chapote CM : « Planifie une fois. Publie partout. » À côté, le planning de l’app : une même vidéo publiée sur YouTube, LinkedIn et en podcast, et à terminer dans TikTok." />`,
     `<meta name="twitter:card" content="summary_large_image" />`,
     `<meta name="twitter:image" content="${SITE}/og.jpg" />`,
     `<meta name="twitter:title" content="${esc(m.title)}" />`,
@@ -165,7 +174,7 @@ for (const [route, page] of Object.entries(PAGES)) {
     ...(route === '/' ? [homeJsonLd()] : []),
     ...css.map(f => `<link rel="stylesheet" crossorigin href="/${f}" />`),
     `<link rel="modulepreload" crossorigin href="/${js}" />`,
-    // Session connue sur l'accueil : la landing pré-rendue reste cachée (l'app s'ouvre comme avant).
+    // Session connue sur l'accueil : la landing pré-rendue reste cachée et l'app s'ouvre.
     `<style>.cm-session [data-prerender="/"]{display:none}</style>`,
     `<script src="/prerender-hint.js"></script>`,
   ].map(x => '    ' + x).join('\n')

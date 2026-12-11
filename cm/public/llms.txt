@@ -1,34 +1,69 @@
 # Chapote CM
 
-> Chapote CM (cm.chapote.fr) est un outil français et gratuit de community management pour les vidéos courtes : on planifie et publie une vidéo sur TikTok, YouTube Shorts et Instagram Reels, sur plusieurs comptes en une fois, avec un planning, des statistiques réunies, le stockage des vidéos inclus et le partage en équipe. Édité par Chapote (https://chapote.fr).
+> Chapote CM (cm.chapote.fr) est un outil français de community management, gratuit pendant la bêta. Sa promesse : « Planifie une fois. Publie partout. » On planifie une vidéo, une image, un texte ou un épisode de podcast, et il part à l'heure choisie sur tous ses comptes, avec un planning, des statistiques et des commentaires réunis, le stockage des fichiers inclus et le partage en équipe. Édité par Chapote (https://chapote.fr).
+
+## Réseaux et état du jour
+
+- **YouTube** : vidéos et Shorts publiés à l'heure choisie.
+- **Podcast** : Chapote héberge le flux RSS de l'émission ; une vidéo ou un son programmé devient un épisode, relevé ensuite par Spotify, Apple Podcasts ou Deezer.
+- **LinkedIn** : publication sur le profil personnel, sans statistiques tant que LinkedIn n'a pas validé l'accès.
+- **TikTok** : vidéos envoyées en brouillon ou en privé tant que l'audit de TikTok est en cours.
+- **Instagram, Threads et Facebook** : pas encore ouverts aux clients ; ils arrivent dès que Meta valide l'application « Chapote Publisher ».
 
 ## Ce que fait Chapote CM
 
-- **Publication programmée multi-réseaux** : la vidéo est envoyée une fois ; on choisit les comptes TikTok, YouTube (Shorts) et Instagram (Reels), une légende commune ou propre à chaque compte, et l'heure de publication.
+- **Publication programmée multi-réseaux** : le fichier est envoyé une fois ; on choisit les comptes, une légende commune ou propre à chaque compte, et l'heure de publication.
+- **Types de publication** : vidéo, image, texte, carrousel, story, son, sondage, texte long, fil de posts et document ; chaque réseau reçoit ceux qu'il accepte.
 - **Plusieurs comptes par réseau** : pensé pour les community managers, agences, créateurs et artistes qui gèrent plusieurs comptes.
 - **Planning** : la semaine jour par jour, avec le statut de chaque publication sur chaque réseau (programmée, publiée, échouée).
-- **Statistiques** : vues, abonnés, j'aime, partages et engagement sur 7, 30, 90 jours ou un an, par compte ou par groupe.
-- **Stockage inclus** : les fichiers des publications sont stockés par Chapote chez OVHcloud (Object Storage, Gravelines, France), dans la limite d'un quota par espace (20 Go par défaut) ; quand il est plein, les médias publiés depuis plus de 72 heures partent, les plus anciens d'abord, jamais un brouillon ni une publication programmée. Google Drive reste facultatif, pour les comptes qui en ont déjà relié un.
-- **Groupes et équipe** : comptes rangés par client, artiste ou chaîne ; partage avec rôles administrateur, éditeur ou lecteur.
-- **Sécurité** : connexion par les pages officielles de TikTok, Google (YouTube) et Meta (Instagram) ; Chapote CM ne voit jamais les mots de passe.
+- **Statistiques** : vues, abonnés, engagement et publications sur 7, 30, 90 jours ou un an, par compte ou par groupe ; aujourd'hui pour YouTube, les autres réseaux suivent leurs validations.
+- **Commentaires** : les commentaires des comptes réunis et rangés par étiquettes ; aujourd'hui pour YouTube, en lecture.
+- **Brouillons** : un brouillon attend d'être programmé ; les brouillons automatiques d'un dossier Google Drive ne partent qu'après validation.
+- **Stockage inclus** : les fichiers sont stockés par Chapote chez OVHcloud (France), dans la limite du quota de l'espace ; quand il est plein, Chapote demande l'accord avant de retirer le média des publications les plus anciennes déjà parties, jamais celui d'une publication programmée. Google Drive reste facultatif.
+- **Groupes et équipe** : comptes rangés par client, artiste ou chaîne ; partage d'un groupe avec les rôles Admin, Peut publier ou Lecture seule.
+- **Connecteur MCP** : un assistant IA (Claude, ChatGPT, Perplexity, Mistral, VS Code, Cursor, Claude Code) lit le planning et les statistiques et agit comme dans l'app, avec les droits accordés ; l'accès s'ouvre compte par compte.
+- **Sécurité** : chaque réseau se relie par sa page de connexion officielle ; Chapote CM ne voit jamais les mots de passe, et l'accès se retire à tout moment.
 - **Prix** : gratuit pendant la bêta.
-- **Langues** : français et anglais. Disponible sur le web, application Android en préparation.
-- Le compte est le même que sur chapote.fr (e-mail ou Google).
+- **Langues** : français et anglais. Disponible sur le web ; l'application Android est en avant-première pour les testeurs de la bêta.
+- Le compte est le même que sur chapote.fr (e-mail, Google ou Apple).
+
+## Les apps
+
+Quatre apps sous un seul compte, réunies dans le menu « Tes apps » :
+
+- **Content Manager** : planning, publication et statistiques ; inclus dans chaque compte.
+- **Community Manager** : commentaires rangés par étiquettes ; inclus dans chaque compte.
+- **Clip Maker** : découpe une vidéo longue en clips courts ; sur invitation.
+- **Chain Maker** : automatisations « Quand, Et si, Alors » ; réservé à l'équipe Chapote pour l'instant.
 
 ## Pour qui
 
-Community managers, content managers, freelances et agences social media, créateurs de contenu, artistes et marques qui publient des vidéos verticales sur TikTok, YouTube Shorts et Instagram Reels et cherchent une alternative simple et gratuite aux planificateurs de réseaux sociaux.
+Community managers, content managers, freelances et agences social media, créateurs de contenu, podcasteurs, artistes et marques qui publient sur plusieurs réseaux et cherchent une alternative simple et gratuite aux planificateurs de réseaux sociaux.
 
 ## Pages
 
-- [Accueil Chapote CM](https://cm.chapote.fr/): fonctionnalités, démonstration interactive, étapes et FAQ.
-- [Fonctionnalités](https://cm.chapote.fr/fonctionnalites): ce que Chapote CM sait publier sur TikTok, YouTube, Instagram, Threads et Facebook, disponible aujourd'hui ou en cours de finalisation (validations des plateformes), et comparatif daté avec 11 outils de programmation.
-- [Notre vision](https://cm.chapote.fr/vision): les réseaux que Chapote CM veut ajouter ensuite (podcasts, Pinterest, LinkedIn, X, Snapchat, Telegram, Discord, Bluesky…), dans son ordre de priorité, sans date promise.
-- [Connecteur MCP](https://cm.chapote.fr/connecteur-mcp): brancher un assistant IA (Claude, ChatGPT, Perplexity, Mistral, VS Code, Cursor, Claude Code) sur son compte Chapote CM par le protocole MCP ; comment le connecter, liste complète des actions possibles par app (lecture ou actions) et sécurité (OAuth, révocation, coupure générale).
-- [Types de publication](https://cm.chapote.fr/types-de-publication): chaque type de publication (vidéo, image, texte, carrousel, story, son, sondage, texte long, fil de posts, document), les réseaux qui l'acceptent (TikTok, YouTube, Instagram, Threads, Facebook, LinkedIn, podcast) et leurs conditions : formats, durée, taille, nombre d'éléments, caractères.
+- [Accueil Chapote CM](https://cm.chapote.fr/): réseaux et leur état du jour, fonctionnalités, apps, démonstration interactive, étapes et FAQ.
+- [Fonctionnalités](https://cm.chapote.fr/fonctionnalites): ce que Chapote CM sait publier, réseau par réseau, disponible aujourd'hui ou en cours de finalisation (validations des plateformes), et comparatif daté avec 11 outils de programmation.
+- [Types de publication](https://cm.chapote.fr/types-de-publication): chaque type de publication, les réseaux qui l'acceptent (TikTok, YouTube, Instagram, Threads, Facebook, LinkedIn, podcast) et leurs conditions : formats, durée, taille, nombre d'éléments, caractères.
+- [Connecteur MCP](https://cm.chapote.fr/connecteur-mcp): brancher un assistant IA sur son compte Chapote CM par le protocole MCP ; comment le connecter, liste complète des actions possibles par app (lecture ou actions) et sécurité (OAuth, révocation, coupure générale).
+- [Notre vision](https://cm.chapote.fr/vision): les réseaux que Chapote CM veut ajouter ensuite, dans son ordre de priorité, sans date promise.
 - [Créer un compte](https://cm.chapote.fr/inscription)
 - [Politique de confidentialité](https://cm.chapote.fr/privacy)
 - [Conditions d'utilisation](https://cm.chapote.fr/terms)
+- [Mentions légales](https://cm.chapote.fr/mentions-legales)
+
+## Confidentialité par réseau
+
+Autorisations demandées, données traitées, conservation, retrait et suppression, réseau par réseau :
+
+- [TikTok](https://cm.chapote.fr/legal/tiktok-confidentialite)
+- [YouTube](https://cm.chapote.fr/legal/youtube-confidentialite)
+- [Instagram](https://cm.chapote.fr/legal/instagram-confidentialite)
+- [Threads](https://cm.chapote.fr/legal/threads-confidentialite)
+- [Facebook](https://cm.chapote.fr/legal/facebook-confidentialite)
+- [LinkedIn](https://cm.chapote.fr/legal/linkedin-confidentialite)
+- [Podcast](https://cm.chapote.fr/legal/podcast-confidentialite)
+- [Twitch](https://cm.chapote.fr/legal/twitch-confidentialite)
 
 ## Éditeur
 
