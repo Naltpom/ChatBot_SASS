@@ -181,7 +181,7 @@ class Adapter(PlatformAdapter):
             return "TikTok : format non pris en charge (MP4, MOV ou WebM)."
         if duration > tt.MAX_DURATION_SEC:
             return f"TikTok : vidéo trop longue ({int(duration)} s pour {tt.MAX_DURATION_SEC} s maximum)."
-        if size > tt.max_upload_bytes():
+        if size > tt.MAX_VIDEO_SIZE:       # TIKTOK_MAX_UPLOAD_MB reste propre au module TikTok de chapote.fr
             return "TikTok : vidéo trop volumineuse."
         return None
 

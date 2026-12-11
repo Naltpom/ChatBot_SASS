@@ -294,8 +294,9 @@ async def create_video_post(db: AsyncSession, user: User, source: str, *, title:
         raise VideoRefused(status.HTTP_400_BAD_REQUEST, "Choisissez une vidéo.") from None
     if size <= 0:
         raise VideoRefused(status.HTTP_400_BAD_REQUEST, "Choisissez une vidéo.")
-    if size > cm.max_upload_bytes():
-        raise VideoRefused(413, f"Vidéo trop volumineuse ({settings.CM_MAX_UPLOAD_MB} Mo maximum).")
+    limit, network = cm.upload_max_bytes([t.platform for t in targets])
+    if size > limit:
+        raise VideoRefused(413, cm.too_large_message(limit, network))
     ref = (ref or "").strip() or None
     if ref:
         await check_ref_free(db, tenant, ref)
