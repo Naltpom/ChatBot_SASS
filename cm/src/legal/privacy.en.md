@@ -17,20 +17,21 @@ Chapote CM ([cm.chapote.fr](https://cm.chapote.fr)) is Chapote's social media ma
 - **Account**: name, email address, password (stored hashed), space and team, members' roles.
 - **Connected social media accounts** (TikTok, YouTube, Instagram, Threads, Facebook Pages): identifier, name, username, picture; for a Facebook Page, its name, category, the person's role on the Page and the (app-scoped) identifier of the person who connected it; **OAuth tokens** issued by each platform (Page token for Facebook).
 - **Connected Twitch channels** (Clip Maker): channel identifier and username, display name, profile picture, affiliate or partner status, permissions granted, **OAuth tokens** issued by Twitch; the channel's clips and past broadcasts are read from Twitch and, if stream copying is turned on, finished broadcasts are copied to our servers to be cut.
-- **Connected LinkedIn profiles** (personal profile): name, address of the profile picture at LinkedIn, app-scoped member identifier (from which the author of posts, `urn:li:person:…`, is derived), permissions granted, **OAuth tokens** issued by LinkedIn (access token valid for 60 days, and refresh token if LinkedIn issues one) and their expiry dates. LinkedIn also sends the profile's email address when connecting: it is **never stored**. Chapote CM does not read the profile's posts, comments, statistics, connections or messages.
+- **Connected LinkedIn profiles** (personal profile): name, address of the profile picture at LinkedIn, app-scoped member identifier (from which the author of posts, `urn:li:person:…`, is derived), permissions granted, **OAuth tokens** issued by LinkedIn (access token valid for 60 days, and refresh token if LinkedIn issues one) and their expiry dates. Chapote CM does not read the profile's posts, comments, statistics, connections or messages.
 - **Podcast shows**: title, subtitle, description, author, owner name and email address, language, categories, website, copyright, image, the show's addresses on listening platforms; for each episode, audio, title, description, image, transcript, numbers and dates. This information, except the addresses on the platforms, is published in the show's public RSS feed (an episode's, once the episode is published).
 - **Podcast listens**: for each listen to an episode, the episode, the date and time, and the recognized listening app (Spotify, Apple Podcasts… or "other"). To count the same person only once over 24 hours, a **fingerprint** (SHA-256) of their IP address and browser is computed with a random daily salt; the IP address is never stored in clear, the fingerprint is erased after 48 hours and each salt after 2 days.
 - **Google Drive connection** (optional, only for accounts that have already linked one): email address of the connected Google account, OAuth refresh **token**, identifiers of the folders and files created by Chapote CM.
 - **Published content**: videos, images, audio, PDF documents (LinkedIn), covers, titles, captions, hashtags, publishing settings, scheduled dates, links and identifiers of posts returned by the platforms, history.
 - **Statistics and comments** on the posts of the connected accounts, where the platform allows it.
 - **Storage activity log**: for each file uploaded or deleted, its size, its type (video, image, audio, other), its origin (post, library, draft…), the time, the space concerned and the person who triggered it (section 7).
+- **Audience measurement** of the website and the mobile app: section 10.
 - **Technical data**: connection and error logs (without any token or password); when the account is created, the fraud prevention record (section 3) and bot verification data (section 5).
 
 ## 3. Purposes and legal basis
 
 This data is used **solely** to provide the service requested by the user: signing in, linking their accounts, scheduling and publishing their content, displaying its tracking (status, statistics, comments), storing the files of their posts, publishing the feed of their podcasts, reading the clips and streams of their Twitch channel and, if they have linked a Google Drive, archiving their content there.
 
-Legal basis: **performance of the contract** (Article 6(1)(b) GDPR) entered into with the user, and the authorization the user gives each platform (TikTok, Google, Meta, LinkedIn, Twitch) themselves when connecting. Technical logs, sign-up fraud prevention (below) and bot verification (section 5) are based on **legitimate interest** (security of the service, Article 6(1)(f)). The storage activity log is also based on **legitimate interest**: sizing the storage, applying quotas and preparing possible billing. Counting podcast listens is based on the **legitimate interest** of the show's author in knowing their audience, as listening platforms provide no statistics: it keeps one row per listen (episode, date and time, app), with no IP address and no fingerprint beyond 48 hours.
+Legal basis: **performance of the contract** (Article 6(1)(b) GDPR) entered into with the user, and the authorization the user gives each platform (TikTok, Google, Meta, LinkedIn, Twitch) themselves when connecting. Technical logs, sign-up fraud prevention (below) and bot verification (section 5) are based on **legitimate interest** (security of the service, Article 6(1)(f)). The storage activity log is also based on **legitimate interest**: sizing the storage, applying quotas and preparing possible billing. Counting podcast listens is based on the **legitimate interest** of the show's author in knowing their audience, as listening platforms provide no statistics: it keeps one row per listen (episode, date and time, app), with no IP address and no fingerprint beyond 48 hours. Audience measurement of the website and the app is described, with its legal basis, in section 10.
 
 ### Sign-up fraud prevention
 
@@ -68,6 +69,10 @@ Data is transmitted only to the platforms required for what the user requests: *
 - **Chapote CM Assistant** (the website's help bubble): your questions, the address of the page you are viewing and the pages viewed before opening the assistant go through chapote.fr (same publisher, OVH servers in France), and are then sent to Anthropic to write the answer. Legal basis: **legitimate interest** (answering the questions you ask, Article 6(1)(f)). If you turn it on (Settings → AI & MCP → Chatbot), the assistant also reads your statistics, your schedule and, if you check the box, your titles and captions, under account names replaced with aliases, only with your **consent** (Article 6(1)(a)), which you can withdraw at any time: details in the [AI Policy](/politique-ia).
 
 Anthropic processes this data on servers in the United States; this transfer is covered by the European Commission's standard contractual clauses. Anthropic does not use this data to train its models and deletes it within 30 days (except content flagged as violating its usage policies, kept for up to 2 years).
+
+**Notifications**: to send the mobile app's notifications (post published or failed, new comments…), Chapote sends **Expo** (United States), the app's sending service, your phone's notification token, the title and text of the notification, and the identifier of what it opens in the app. Expo relays them to Google's Firebase Cloud Messaging (Android) or Apple's notification service (iPhone), which display them on the phone. Browser notifications, if you turn them on on the website, go through your browser's notification service (Google, Mozilla, Microsoft or Apple, depending on the browser): the message is handed to it encrypted, and it keeps it for up to 24 hours if the browser cannot be reached.
+
+**Audience measurement**: **PostHog** measures the audience of the website and the mobile app, as a processor, on its servers in Frankfurt (European Union). **Microsoft Clarity** is used only on the website, and only if you accept it; Microsoft Ireland Operations Limited is its controller, with a transfer to Microsoft Corporation (United States) covered by standard contractual clauses. Details: section 10.
 
 **Bot verification**: the sign-up page of the cm.chapote.fr website (email sign-up; with Google or Apple, the result is attached if it is already ready), account creation in the mobile app and the "Give feedback" form without an account are protected by **Cloudflare Turnstile**, a service of **Cloudflare, Inc.** (United States). Your browser sends Cloudflare your **IP address** and **technical characteristics of your browser and device** (headers, connection fingerprint); our servers send it the verification token with your IP address to obtain the result. Purpose: preventing automated sign-ups and submissions; legal basis: **legitimate interest** (security of the service, Article 6(1)(f)). No advertising cookies, no profiling. Cloudflare acts as a processor for this verification, and as a controller to improve its bot detection ([Turnstile Privacy Addendum](https://www.cloudflare.com/turnstile-privacy-policy/)). The transfer to the United States is covered by Cloudflare's certification under the **EU-U.S. Data Privacy Framework** and, failing that, by the European Commission's standard contractual clauses. In the mobile app, the verification runs in a cm.chapote.fr web page embedded in the app.
 
@@ -153,3 +158,34 @@ The disconnected profile is kept, hidden, until "Delete data" or the deletion of
 You have the right of **access**, **rectification**, **erasure**, **restriction**, **portability** and **objection** regarding your data. To exercise them: [rgpd@chapote.fr](mailto:rgpd@chapote.fr). You may also lodge a complaint with the **CNIL** ([www.cnil.fr](https://www.cnil.fr)).
 
 See also the [Terms of Use](/terms).
+
+## 10. Cookies
+
+The cm.chapote.fr website measures its audience to see how Chapote CM is used and improve it. None of these tools is used for advertising: Microsoft Clarity is loaded with advertising refused.
+
+### Without your consent: anonymous measurement
+
+As long as you have not made a choice, and if you refuse, the website sends **PostHog** an anonymous measurement: pages viewed and leaving the page, clicks on buttons and links, website errors, page display speed, and a few steps of the journey (sign-up, connecting a network, scheduling a post…). Nothing is written on your device: the anonymous identifier stays in memory and changes on every page load, and visits are neither linked to your account nor recorded. What you type, your email address, your name and your username are never sent, and sensitive areas (tokens, secrets) are never captured.
+
+This data goes through a cm.chapote.fr relay (address `/ingest`), which hands it to PostHog, on its servers in Frankfurt (European Union). The relay passes your IP address on to PostHog, never the website's cookies.
+
+This anonymous measurement neither reads nor writes anything on your device, so it falls outside the consent that Article 82 of the French Data Protection Act requires for cookies and trackers. It is based on our **legitimate interest** in improving the service (Article 6(1)(f) GDPR).
+
+### With your consent: analytics cookies
+
+If you click **Accept**:
+
+- **PostHog** keeps an identifier on your device (cookie `ph_…_posthog`, kept for 365 days, and browser storage) to recognize your next visits. Once you are signed in, your visits are linked to your account by its number, never by your email address. PostHog also records your visits, to see where people drop off: input fields and sensitive areas are masked.
+- **Microsoft Clarity** is loaded: click maps and visit recordings, sensitive areas masked. It sets its own cookies (`_clck`, `_clsk`, `CLID`, `MUID`, `ANONCHK`, `SM`), whose lifetime Microsoft sets ([Microsoft's list](https://learn.microsoft.com/en-us/clarity/setup-and-installation/cookie-list)). Microsoft keeps recordings for 30 days and click maps for up to 9 months. For Clarity, Microsoft Ireland Operations Limited acts as controller; data is stored in the Azure cloud and transferred to Microsoft Corporation (United States) under standard contractual clauses.
+
+Legal basis: your **consent** (Article 6(1)(a) GDPR and Article 82 of the French Data Protection Act).
+
+### Mobile app
+
+The Chapote CM app measures its audience with **PostHog**, on its servers in Frankfurt (European Union), always anonymously: screens opened (without identifiers), opening, moving to the background and returning to the app, and the same journey steps as the website, with the operating system (Android or iOS) and the app version. Nothing is written on the phone (a new anonymous identifier each time the app opens) or linked to your account. No capture of taps, no screen recording, no error or notification tracking by PostHog; never any typed text, email address, username, name or token. The app therefore does not ask for your consent: this measurement is based on our **legitimate interest** (Article 6(1)(f) GDPR).
+
+### Your choice
+
+When you arrive on the website, a window asks for your choice, except on the legal pages: **Refuse** or **Accept**, two buttons of the same size. It only closes with one of the two, and refusing does not deprive you of anything.
+
+Your choice is kept in this browser, on this device, with no expiry date: the window does not come back unless you clear it. You can change your mind at any time with the **Analytics cookies** setting just below. Withdrawing your consent erases the PostHog and Clarity cookies from this device, then reloads the page: only the anonymous measurement remains.
