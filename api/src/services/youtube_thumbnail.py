@@ -1,4 +1,5 @@
-"""Miniature d'une vidéo longue YouTube envoyée par cm : la couverture du post (PUT /posts/{id}/cover).
+"""Miniature d'une vidéo longue YouTube (`yt_options.is_long`) envoyée par cm : la couverture du post
+(PUT /posts/{id}/cover).
 
 `thumbnail(db, t, post, yp)` (suivi de la cible, report avant et après la sortie) : posée par `thumbnails.set` dès que
 YouTube a l'id de la vidéo (envoyée à l'avance comme à l'heure), reposée si la couverture est plus récente que
@@ -25,6 +26,7 @@ from src.services import cm_diffusion
 from src.services import cm_media_store as store
 from src.services import cm_service as cm
 from src.services import youtube_service as yt
+from src.services.platforms import youtube_options as yt_options
 
 logger = logging.getLogger(__name__)
 
@@ -64,7 +66,7 @@ async def thumbnail(db: AsyncSession, t: CmTarget, post: Optional[CmPost], yp: Y
     """Couverture posée en miniature d'une vidéo longue dont YouTube a l'id (pas de commit). Une miniature déjà posée
     ou refusée n'est reposée que si la couverture est plus récente."""
     if (post is None or not yp.video_id or yp.status == yt_models.POST_FAILED or not cm.has_file(post.cover_path)
-            or (post.duration_sec or 0) <= yt.MAX_DURATION_SEC or _waiting(t)):
+            or not yt_options.is_long(t.options, post.duration_sec) or _waiting(t)):
         return
     changed = await _cover_time(db, post.cover_path)
     if yp.thumbnail_set_at is not None and (changed is None or changed <= yp.thumbnail_set_at):

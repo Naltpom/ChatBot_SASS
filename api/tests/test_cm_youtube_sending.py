@@ -3,23 +3,25 @@ pendant l'envoi (la cible suit l'envoi à son heure, jamais « à publier à la 
 de départ pendant l'envoi (vidéo supprimée dès sa réception, sauf sortie déjà passée), fichier du post retiré après
 l'envoi (la cible suit la sortie), report après la sortie qui voit un changement commité juste avant, cible
 verrouillée avant toute écriture du `YouTubePost`, envoi interrompu par un redémarrage relancé, tâche reprise par la
-relance alors qu'elle envoyait encore (une seule vidéo reste chez YouTube). Google simulé par un httpx.MockTransport
-(aucun appel réseau)."""
+relance alors qu'elle envoyait encore (une seule vidéo reste chez YouTube), vidéo gardée quand la base a accepté le
+commit qui la note malgré l'erreur qui l'a suivi, jeton déjà rafraîchi par un autre processus pris sans verrou ni
+commit de la session de la tâche. Google simulé par un httpx.MockTransport (aucun appel réseau)."""
 import asyncio
 import os
 from datetime import timedelta
 
 import pytest
-from sqlalchemy import event, update
+from sqlalchemy import event, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from src.core.time import utcnow
 from src.models import youtube as yt_models
 from src.models.cm import CmPost, CmTarget
-from src.models.youtube import YouTubePost
+from src.models.youtube import YouTubeAccount, YouTubePost
 from src.services import cm_diffusion, cm_jobs, cm_platform_access, cm_provisional, youtube_ahead, youtube_jobs
 from src.services import youtube_service as yt
 from src.services import youtube_sync
+from src.services.crypto import encrypt_secret
 from src.services.platforms import youtube as youtube_adapter
 from test_cm_youtube_guards import (  # noqa: F401 — fixtures cmyt et google
     _ahead,
@@ -332,3 +334,48 @@ async def test_video_not_recorded_when_the_database_is_lost_is_deleted(pg_sessio
     assert google.inserted == 1 and google.videos == {} and _methods(google) == ["DELETE"]
     await pg_session.refresh(yp)
     assert yp.status == yt_models.POST_UPLOADING and yp.video_id is None and yp.upload_run == 0
+
+
+@pytest.mark.parametrize("error", [ConnectionError("réponse du commit perdue"), asyncio.CancelledError()])
+async def test_video_noted_by_a_commit_that_raised_is_kept(pg_session, cmyt, google, monkeypatch, error):
+    u, acc, t, yp = await _queued(pg_session)
+    real = pg_session.commit
+
+    async def commit():
+        await real()
+        if yp.video_id:
+            raise error
+    monkeypatch.setattr(pg_session, "commit", commit)
+    if isinstance(error, asyncio.CancelledError):
+        with pytest.raises(asyncio.CancelledError):
+            await youtube_jobs.process_post(pg_session, yp)
+    else:
+        assert not await youtube_jobs.process_post(pg_session, yp)
+    monkeypatch.setattr(pg_session, "commit", real)
+    await pg_session.rollback()
+    await pg_session.refresh(yp)
+    assert google.inserted == 1 and list(google.videos) == ["vid1"] and "DELETE" not in _methods(google)
+    assert yp.video_id == "vid1" and yp.status == yt_models.POST_PROCESSING and yp.upload_run == 0
+    await cm_jobs.upload_ahead(pg_session)
+    assert (await _target(pg_session)).options["youtube_upload"]["video_id"] == "vid1"
+
+
+async def test_token_refreshed_elsewhere_is_returned_without_keeping_the_channel_locked(pg_session, pg_engine, cmyt,
+                                                                                        google):
+    u, acc = await _owner(pg_session)
+    sessions = _sessions(pg_engine)
+    acc.access_token_expires_at = utcnow() - timedelta(minutes=1)
+    await pg_session.commit()
+    async with sessions() as other:
+        await other.execute(update(YouTubeAccount).where(YouTubeAccount.id == acc.id).values(
+            access_token_enc=encrypt_secret("ya29.other"), access_token_expires_at=utcnow() + timedelta(minutes=50)))
+        await other.commit()
+    t = await _target(pg_session, await _post(pg_session, u, acc))
+    t.notice = "écriture en cours de la tâche"
+    await pg_session.flush()
+    assert await yt.valid_access_token(pg_session, acc) == "ya29.other"
+    async with sessions() as other:
+        locked = select(YouTubeAccount.id).where(YouTubeAccount.id == acc.id).with_for_update(nowait=True)
+        assert (await other.execute(locked)).scalar_one() == acc.id
+        assert (await other.get(CmTarget, t.id)).notice is None
+    assert pg_session.in_transaction() and t.notice == "écriture en cours de la tâche"

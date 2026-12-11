@@ -42,7 +42,6 @@ LANG = re.compile(r"^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})?$")
 MANUAL_LINK_RE = re.compile(r"^https://(?:(?:www\.|m\.)?youtube\.com/(?:shorts/|watch\?v=|live/)|youtu\.be/)[\w-]{6,}\S*$")
 YT_ID = re.compile(r"(?:shorts/|watch\?v=|live/|youtu\.be/)([\w-]{6,})")
 DATE_FROZEN = "La vidéo est déjà sortie : sa date ne peut plus changer."
-NOTIFY_FROZEN = "YouTube : “Prévenir les abonnés” ne se change plus après l'envoi."
 RECONNECT_TO_EDIT = "YouTube : reconnectez la chaîne pour modifier une vidéo publiée."
 NOT_SENT_BY_CM = "Cette publication est déjà partie : elle ne peut plus être modifiée."
 FIRST_COMMENT_FROZEN = "YouTube : le premier commentaire part à la sortie de la vidéo, il ne se change plus ensuite."
@@ -91,6 +90,7 @@ class Adapter(PlatformAdapter):
     manual_link_example = "https://youtube.com/shorts/…"
     editable_online = True
     server_options = (yt.UPLOAD_OPTION,)
+    video_refused = staticmethod(yt_options.video_refused)
     released_despite_stop = RELEASED_DESPITE_STOP
 
     # ---- Affichage ---------------------------------------------------------------------------------------
@@ -163,7 +163,8 @@ class Adapter(PlatformAdapter):
                "recording_date": yt_options.recording_date(o.get("recording_date")),
                "paid_product_placement": _bool(o.get("paid_product_placement")),
                "playlists": yt_options.playlists(o.get("playlists")),
-               "first_comment": yt_options.first_comment(o.get("first_comment"))}
+               "first_comment": yt_options.first_comment(o.get("first_comment")),
+               "format": yt_options.video_format(o.get("format"))}
         publish_at = yt_options.publish_at(o.get("publish_at"), privacy)
         if publish_at:
             out["publish_at"] = publish_at
@@ -199,6 +200,7 @@ class Adapter(PlatformAdapter):
                                       "Playlist title (created if missing)", yt.PLAYLIST_TITLE_MAX)}}},
             "first_comment": opt.text("Premier commentaire (posté à la sortie)", "First comment (posted at release)",
                                       yt.FIRST_COMMENT_MAX),
+            "format": opt.choice("Format", "Format", yt_options.FORMATS),
         }, required=("made_for_kids",))
 
     def check_video(self, acc, mime: str, duration: float, size: int) -> Optional[str]:
@@ -216,14 +218,12 @@ class Adapter(PlatformAdapter):
         return None
 
     def online_edit_refused(self, acc, t, changes: dict) -> Optional[str]:
-        """« Prévenir les abonnés » est un paramètre de videos.insert seulement ; `publishAt` ne se pose que sur une
+        """Options figées une fois la vidéo envoyée (yt_options.refuse_frozen) ; `publishAt` ne se pose que sur une
         vidéo jamais publiée ; le premier commentaire part à la sortie ; videos.update, playlistItems.insert et
         commentThreads.insert exigent youtube.force-ssl. Une vidéo publiée sans cm (lien saisi à la main) n'est pas
         modifiable."""
-        notify = changes.get("notify_subscribers")
-        sent = t.youtube_post_id is not None or t.status == T_PUBLISHED
-        if sent and notify is not None and notify != _bool((t.options or {}).get("notify_subscribers"), True):
-            raise bad(NOTIFY_FROZEN)
+        if t.youtube_post_id is not None or t.status == T_PUBLISHED:
+            yt_options.refuse_frozen(t.options or {}, changes)
         if (changes.get("playlists") or changes.get("first_comment")) and not yt.has_scope(acc, yt.SCOPE_FORCE_SSL):
             return youtube_playlists.RECONNECT
         if t.status != T_PUBLISHED:
@@ -316,7 +316,7 @@ class Adapter(PlatformAdapter):
                 await youtube_ahead.follow_release(db, t, post, yp, now)
             elif yp.status == yt_models.POST_PUBLISHED:
                 t.external_id = yp.video_id
-                t.url = yt.video_url(yp.video_id, yp.duration_sec) if yp.video_id else None
+                t.url = yt.video_url(yp.video_id, yt_options.is_long(t.options, yp.duration_sec)) if yp.video_id else None
                 if yp.fail_reason == "locked_private":
                     t.notice = yp.error_message
                 await cm_jobs._record_published(db, t, post)

@@ -29,6 +29,7 @@ from src.services import cm_jobs, cm_service, youtube_jobs, youtube_sync
 from src.services import youtube_service as yt
 from src.services.crypto import encrypt_secret
 from src.services.platforms import youtube as yt_adapter
+from src.services.platforms import youtube_options as yt_options
 from src.services.rate_limit import RateLimiter
 
 pytestmark = [pytest.mark.real_db, pytest.mark.asyncio]
@@ -236,7 +237,7 @@ async def test_date_after_release_is_refused(pg_session, cmyt, google):
 async def test_notify_subscribers_frozen_once_uploaded(pg_session, cmyt, google, released):
     u, t, yp = await (_released if released else _ahead)(pg_session, google)
     r = await _patch(pg_session, u, t, {"options": {"notify_subscribers": False}})
-    assert r.status_code == 400 and r.json()["detail"] == yt_adapter.NOTIFY_FROZEN
+    assert r.status_code == 400 and r.json()["detail"] == yt_options.NOTIFY_FROZEN
     assert (await _patch(pg_session, u, t, {"options": {"notify_subscribers": True, "title": "T"}})).status_code == 200
 
 

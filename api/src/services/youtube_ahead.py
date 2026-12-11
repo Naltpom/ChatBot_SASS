@@ -3,8 +3,8 @@ rend publique lui-même à l'heure dite. La cible reste `SCHEDULED` jusqu'à son
 lisible dans `options.youtube_upload` {state: uploading | sent | processed, video_id, publish_at, studio_url}.
 
 - `upload_ahead(db, now, adapter)` (planificateur de cm, par l'adaptateur YouTube) : avancement des vidéos déjà
-  envoyées (refus de YouTube → cible en échec avant l'heure), puis envoi des cibles éligibles : vidéo de plus de
-  `yt.MAX_DURATION_SEC`, visibilité publique, sortie dans `AHEAD_MIN_LEAD` au moins, chaîne avec youtube.force-ssl
+  envoyées (refus de YouTube → cible en échec avant l'heure), puis envoi des cibles éligibles : vidéo longue
+  (`yt_options.is_long`), visibilité publique, sortie dans `AHEAD_MIN_LEAD` au moins, chaîne avec youtube.force-ssl
   (sans elle, la vidéo envoyée ne pourrait plus être modifiée ni supprimée par cm). Une cible refusée (compte
   provisoire, droits du propriétaire, Diffusion manuelle, limites d'envoi) n'est pas envoyée à l'avance : elle part à
   son heure par `cm_jobs.dispatch_target`, qui applique ses propres règles. `AHEAD_BATCH` envois par passage au plus,
@@ -67,6 +67,7 @@ from src.services import youtube_service as yt
 from src.services import youtube_target
 from src.services import youtube_thumbnail
 from src.services.cm_target_state import fail_target, record_published
+from src.services.platforms import youtube_options as yt_options
 from src.services.platforms.base import Fail, Later
 
 logger = logging.getLogger(__name__)
@@ -363,7 +364,7 @@ async def _reconcile(db: AsyncSession, now: datetime) -> None:
 
 def _eligible(t: CmTarget, post: Optional[CmPost], acc: Optional[YouTubeAccount], now: datetime) -> bool:
     return (post is not None and post.status == POST_READY and post.kind == POST_KIND_VIDEO
-            and (post.duration_sec or 0) > yt.MAX_DURATION_SEC and cm.has_file(post.media_path)
+            and yt_options.is_long(t.options, post.duration_sec) and cm.has_file(post.media_path)
             and ((t.options or {}).get("privacy_status") or "public") == "public"
             and t.scheduled_at >= now + AHEAD_MIN_LEAD
             and acc is not None and acc.revoked_at is None and not acc.needs_reconnect
@@ -422,8 +423,7 @@ async def upload_ahead(db: AsyncSession, now: datetime, adapter: Any) -> None:
         .join(YouTubeAccount, YouTubeAccount.id == CmTarget.account_id)
         .where(CmTarget.platform == "youtube", CmTarget.status == T_SCHEDULED, CmTarget.youtube_post_id.is_(None),
                CmTarget.scheduled_at >= now + AHEAD_MIN_LEAD, or_(privacy.is_(None), privacy == "public"),
-               CmPost.status == POST_READY, CmPost.kind == POST_KIND_VIDEO,
-               CmPost.duration_sec > yt.MAX_DURATION_SEC,
+               CmPost.status == POST_READY, CmPost.kind == POST_KIND_VIDEO, yt_options.long_clause(),
                YouTubeAccount.revoked_at.is_(None), YouTubeAccount.needs_reconnect.is_(False),
                YouTubeAccount.scopes.contains(yt.SCOPE_FORCE_SSL))
         .order_by(CmTarget.scheduled_at).limit(AHEAD_CANDIDATES)
@@ -495,6 +495,6 @@ async def _release_now(db: AsyncSession, t: CmTarget, post: Optional[CmPost], yp
 
 async def _published(db: AsyncSession, t: CmTarget, post: Optional[CmPost], yp: YouTubePost, at: datetime) -> None:
     t.external_id = yp.video_id
-    t.url = yt.video_url(yp.video_id, yp.duration_sec)
+    t.url = yt.video_url(yp.video_id, yt_options.is_long(t.options, yp.duration_sec))
     t.published_at = at
     await record_published(db, t, post)

@@ -210,7 +210,8 @@ async def dispatch_target(db: AsyncSession, target_id: int) -> None:
             except cm_library.MediaError as e:
                 raise _Fail(e.code, e.message)
             t = await db.get(CmTarget, target_id)
-            err = cm.check_video_for(t.platform, None, post.mime_type, post.duration_sec or 0, post.video_size)
+            err = (cm.check_video_for(t.platform, None, post.mime_type, post.duration_sec or 0, post.video_size)
+                   or (adapter.video_refused(None, t.options, post.duration_sec) if adapter else None))
             if err:
                 raise _Fail("invalid_video", err)
         if not await cm_diffusion.is_scheduled(db, t.platform) and not await _too_late(db, t):

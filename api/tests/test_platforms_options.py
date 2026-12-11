@@ -5,6 +5,7 @@ from types import SimpleNamespace
 import pytest
 from fastapi import HTTPException
 
+from src.i18n import tr
 from src.models.cm import IG_MODE_API
 from src.services import cm_bricks, platforms
 from src.services import facebook_service as fb
@@ -14,6 +15,7 @@ from src.services import tiktok_service as tt
 from src.services import youtube_service as yt
 from src.services.cm_bricks_check import check
 from src.services.platforms import base
+from src.services.platforms import youtube_options as yt_options
 
 ACC = SimpleNamespace(scopes="video.publish,video.upload", mode=IG_MODE_API, public_domain_only=False)
 POST_TITLE, POST_CAPTION = "Titre de la publication", "Légende de la publication"
@@ -54,6 +56,7 @@ OUT_OF_ENUM = {
     ("instagram", "trial"): "Instagram : Reel d'essai « auto » ou « manual ».",
     ("threads", "reply_control"): "Threads : choix inconnu pour « qui peut répondre ».",
     ("facebook", "format"): "Facebook : format inconnu (« reel » ou « video »).",
+    ("youtube", "format"): "YouTube : format inconnu (« short » ou « long »).",
 }
 
 # Écarts acceptés : le schéma ne sait pas exprimer la règle exacte de normalize_options ; chacun a son test plus bas.
@@ -84,7 +87,7 @@ EXPECTED_KEYS = {
     ("youtube", "video"): {"title", "description", "tags", "privacy_status", "made_for_kids", "category_id",
                            "default_language", "default_audio_language", "license", "embeddable",
                            "public_stats_viewable", "recording_date", "paid_product_placement", "synthetic_media",
-                           "notify_subscribers", "playlists", "first_comment"},
+                           "notify_subscribers", "playlists", "first_comment", "format"},
     ("instagram", "video"): {"caption", "share_to_feed", "thumb_offset_ms", "collaborators", "trial"},
     ("instagram", "image"): {"caption", "collaborators"},
     ("instagram", "carousel"): {"caption", "collaborators"},
@@ -451,6 +454,24 @@ def test_youtube_first_comment_empty_is_none():
 def test_youtube_publish_at_kept_as_the_scheduled_choice(value, privacy, expected):
     out = _normalize("youtube", {"made_for_kids": False, "privacy_status": privacy, "publish_at": value})
     assert out.get("publish_at") == expected
+
+
+@pytest.mark.parametrize("value,expected", [(None, None), ("", None), ("short", "short"), ("long", "long")])
+def test_youtube_format_absent_means_by_duration(value, expected):
+    assert _normalize("youtube", {"made_for_kids": False, "format": value})["format"] == expected
+    assert "format" not in platforms.get("youtube").reusable_options
+
+
+@pytest.mark.parametrize("fmt,duration,refusal", [
+    ("short", 600, "YouTube : un Short dure 3 min au plus."), ("short", 180, None), (None, 600, None),
+    ("long", 120, None)])
+def test_youtube_short_over_three_minutes_refused(fmt, duration, refusal):
+    assert platforms.get("youtube").video_refused(None, {"format": fmt}, duration) == refusal
+
+
+def test_youtube_format_messages_are_translated():
+    assert tr(yt_options.SHORT_TOO_LONG, "en") == "YouTube: a Short lasts 3 min max."
+    assert tr(yt_options.BAD_FORMAT, "en") == "YouTube: unknown format (“short” or “long”)."
 
 
 def test_youtube_publish_at_invalid():

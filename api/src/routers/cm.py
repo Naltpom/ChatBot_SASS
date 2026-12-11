@@ -409,6 +409,9 @@ async def config(db: AsyncSession = Depends(get_db), user: User = Depends(get_cm
                      # youtube_playlists : options `playlists` ([{id} | {title}], 5 au plus, créée si absente) et
                      # `first_comment` (posté à la sortie) ; état dans options.youtube_upload.
                      "youtube_playlists": True,
+                     # youtube_format : option `format` d'une cible YouTube (« short », « long », absente : selon la
+                     # durée), figée une fois la vidéo envoyée.
+                     "youtube_format": True,
                      "ig_trials_unlimited": app_states["ig_trials_unlimited"]["on"],
                      "clip_relay": app_states["app_clip"]["on"] and app_states["clip_relay"]["on"],
                      # platform_<réseau> : réseau ouvert pour cette personne (services/cm_platform_access.py) ; fermé,
@@ -3587,7 +3590,8 @@ async def update_target(target_id: int, body: TargetPatch, db: AsyncSession = De
         merged = {**(t.options or {}), **body.options}
         merged.pop("username", None)
         options = cm.normalize_options(t.platform, acc, merged, post.title, post.caption or "")
-        err = adapter.kind_refused(acc, post.kind or POST_KIND_VIDEO, options)
+        err = adapter.kind_refused(acc, post.kind or POST_KIND_VIDEO, options) or \
+            adapter.video_refused(acc, options, post.duration_sec)
         if not err and post.kind in TEXT_POST_KINDS:     # publication sans fichier : texte vide refusé
             err = adapter.check_text_post(options)
         if err:

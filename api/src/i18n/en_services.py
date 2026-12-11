@@ -112,6 +112,10 @@ EN = {
         "The video is already out: its date can no longer change.",
     "YouTube : “Prévenir les abonnés” ne se change plus après l'envoi.":
         "YouTube: “Notify subscribers” can no longer change once the video is uploaded.",
+    "YouTube : format inconnu (« short » ou « long »).": "YouTube: unknown format (“short” or “long”).",
+    "YouTube : un Short dure 3 min au plus.": "YouTube: a Short lasts 3 min max.",
+    "YouTube : le format (Short ou vidéo) ne se change plus après l'envoi.":
+        "YouTube: the format (Short or video) can no longer change once the video is uploaded.",
     "YouTube : reconnectez la chaîne pour modifier une vidéo publiée.":
         "YouTube: reconnect the channel to edit a published video.",
     "Vidéo supprimée dans YouTube Studio.": "Video deleted in YouTube Studio.",

@@ -1,8 +1,10 @@
 """Miniature personnalisée d'une vidéo YouTube longue de cm : image ramenée sous 2 Mo, puis, sur une vraie base jetable
 (`real_db`), couverture du post posée par thumbnails.set une fois l'id de la vidéo connu (envoi à l'avance comme à
 l'heure), une seule fois, reposée si la couverture est remplacée avant la sortie ; refus de YouTube → notice, la
-vidéo sort quand même ; jamais pour un Short ni sans couverture. Google simulé par un httpx.MockTransport (aucun appel
-réseau)."""
+vidéo sort quand même ; jamais pour un Short ni sans couverture. Option `format` : « long » sous 3 min traité en vidéo
+longue (envoi anticipé, miniature, lien watch?v=), figé une fois la vidéo envoyée ; « short » refusé (400) pour une
+vidéo de plus de 3 min au submit, au PATCH, à l'ajout d'une cible et au remplacement de la vidéo. Google simulé par un
+httpx.MockTransport (aucun appel réseau)."""
 import os
 import struct
 from datetime import timedelta
@@ -19,12 +21,13 @@ from src.core.database import get_db
 from src.core.security import AUTH_COOKIE_NAME, create_dashboard_token
 from src.core.time import utcnow
 from src.main import app
-from src.models.cm import CmTarget
+from src.models.cm import CmPost, CmTarget
 from src.models.user import User
 from src.models.youtube import YouTubeAccount, YouTubePost
 from src.routers import youtube as youtube_router
 from src.services import cm_jobs, cm_service, youtube_jobs, youtube_thumbnail
 from src.services import youtube_service as yt
+from src.services.platforms import youtube_options as yt_options
 from src.services.crypto import encrypt_secret
 from src.services.rate_limit import RateLimiter
 
@@ -116,7 +119,7 @@ def google(monkeypatch):
     return g
 
 
-async def _post(db, duration: int, cover: bytes | None, ahead: bool) -> tuple[User, CmTarget]:
+async def _post(db, duration: int, cover: bytes | None, ahead: bool, fmt: str | None = None) -> tuple[User, CmTarget]:
     """Vidéo publique programmée : dans 3 h sur une chaîne force-ssl (`ahead`), sinon dans 1 h sans force-ssl."""
     u = User(email="ada@t.dev", hashed_password="x", is_active=True, email_verified=True, name="ada")
     db.add(u)
@@ -129,20 +132,29 @@ async def _post(db, duration: int, cover: bytes | None, ahead: bool) -> tuple[Us
     await db.commit()
     data = _mp4(duration)
     async with _Client(db, u) as h:
-        r = await h.post("/api/cm/posts", json={
-            "title": "Clair de lune", "caption": "Debussy au piano", "file_name": "clip.mp4", "video_size": len(data),
-            "targets": [{"platform": "youtube", "account_id": acc.id,
-                         "scheduled_at": (utcnow() + timedelta(hours=3 if ahead else 1)).isoformat() + "Z",
-                         "options": {"privacy_status": "public", "made_for_kids": False}}]})
-        assert r.status_code == 200, r.text
-        post_id = r.json()["post_id"]
-        for i in range(0, len(data), 1024):
-            part = await h.put(f"/api/cm/posts/{post_id}/parts/{i // 1024}", content=data[i:i + 1024])
-            assert part.status_code == 200, part.text
+        post_id = await _received(h, acc.id, data, timedelta(hours=3 if ahead else 1), fmt)
         if cover is not None:
             assert (await h.put(f"/api/cm/posts/{post_id}/cover", content=cover)).status_code == 200
         assert (await h.post(f"/api/cm/posts/{post_id}/submit")).status_code == 200
     return u, await _target(db)
+
+
+def _spec(acc_id: int, ahead: timedelta, fmt: str | None) -> dict:
+    return {"platform": "youtube", "account_id": acc_id, "scheduled_at": (utcnow() + ahead).isoformat() + "Z",
+            "options": {"privacy_status": "public", "made_for_kids": False, "format": fmt}}
+
+
+async def _received(h, acc_id: int, data: bytes, ahead: timedelta, fmt: str | None) -> int:
+    """Post d'une vidéo dont le fichier est reçu, pas encore validé ; rend son id."""
+    r = await h.post("/api/cm/posts", json={"title": "Clair de lune", "caption": "Debussy au piano",
+                                            "file_name": "clip.mp4", "video_size": len(data),
+                                            "targets": [_spec(acc_id, ahead, fmt)]})
+    assert r.status_code == 200, r.text
+    post_id = r.json()["post_id"]
+    for i in range(0, len(data), 1024):
+        part = await h.put(f"/api/cm/posts/{post_id}/parts/{i // 1024}", content=data[i:i + 1024])
+        assert part.status_code == 200, part.text
+    return post_id
 
 
 async def _target(db) -> CmTarget:
@@ -250,3 +262,109 @@ async def test_thumbnail_on_time_only_for_long_videos_with_a_cover(pg_session, c
     await cm_jobs.follow_pending(pg_session)
     t = await _target(pg_session)
     assert t.status == "PUBLISHED" and len(google.thumbs) == thumbs and t.notice is None
+
+
+# --------------------------------------------------------------------------- format choisi
+
+WATCH, SHORT = "https://www.youtube.com/watch?v=vid42", "https://youtube.com/shorts/vid42"
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_long_format_under_three_minutes_sent_ahead_like_a_long_video(pg_session, cmyt, google):
+    u, t = await _post(pg_session, 120, _image("JPEG"), ahead=True, fmt="long")
+    await cm_jobs.upload_ahead(pg_session)
+    yp = await _uploaded(pg_session)
+    assert yp.publish_at == t.scheduled_at and yp.duration_sec == 120
+    await youtube_jobs.poll_post(pg_session, yp)
+    await cm_jobs.upload_ahead(pg_session)
+    assert [vid for vid, _, _ in google.thumbs] == ["vid42"]
+    t = await _release(pg_session, google, t, yp)
+    assert t.status == "PUBLISHED" and t.url == WATCH and len(google.thumbs) == 1
+
+
+@pytest.mark.real_db
+@pytest.mark.parametrize("fmt, thumbs, url", [(None, 0, SHORT), ("short", 0, SHORT), ("long", 1, WATCH)])
+@pytest.mark.asyncio
+async def test_format_on_time_under_three_minutes(pg_session, cmyt, google, fmt, thumbs, url):
+    u, t = await _post(pg_session, 120, _image("JPEG"), ahead=False, fmt=fmt)
+    await _release(pg_session, google, t, None)
+    yp = await _uploaded(pg_session)
+    assert yp.publish_at is None
+    await youtube_jobs.poll_post(pg_session, yp)
+    await cm_jobs.follow_pending(pg_session)
+    t = await _target(pg_session)
+    assert t.status == "PUBLISHED" and t.url == url and len(google.thumbs) == thumbs
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_format_changes_until_the_video_is_sent(pg_session, cmyt, google):
+    u, t = await _post(pg_session, 120, None, ahead=True)
+    await cm_jobs.upload_ahead(pg_session)
+    assert (await pg_session.execute(select(YouTubePost))).scalars().all() == []
+    async with _Client(pg_session, u) as h:
+        r = await h.patch(f"/api/cm/targets/{t.id}", json={"options": {"format": "long"}})
+        assert r.status_code == 200, r.text
+        await cm_jobs.upload_ahead(pg_session)
+        yp = (await pg_session.execute(select(YouTubePost))).scalars().one()
+        assert yp.publish_at is not None
+        for fmt in ("short", None):
+            r = await h.patch(f"/api/cm/targets/{t.id}", json={"options": {"format": fmt}})
+            assert r.status_code == 400 and r.json()["detail"] == yt_options.FORMAT_FROZEN
+        r = await h.patch(f"/api/cm/targets/{t.id}", json={"options": {"title": "Clair de lune, Debussy"}})
+        assert r.status_code == 200, r.text
+        r = await h.patch(f"/api/cm/targets/{t.id}", json={"options": {"format": "short"}},
+                          headers={"X-Chapote-Lang": "en"})
+    assert r.status_code == 400
+    assert r.json()["detail"] == "YouTube: the format (Short or video) can no longer change once the video is uploaded."
+    assert (await _target(pg_session)).options["format"] == "long"
+
+
+SHORT_TOO_LONG = "YouTube : un Short dure 3 min au plus."
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_short_over_three_minutes_refused_at_submit(pg_session, cmyt, google):
+    u, t = await _post(pg_session, 120, None, ahead=False)
+    async with _Client(pg_session, u) as h:
+        post_id = await _received(h, t.account_id, _mp4(600), timedelta(hours=1), "short")
+        r = await h.post(f"/api/cm/posts/{post_id}/submit", headers={"X-Chapote-Lang": "en"})
+    assert r.status_code == 400 and r.json()["detail"] == "YouTube: a Short lasts 3 min max."
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_short_over_three_minutes_refused_by_patch_and_new_target(pg_session, cmyt, google):
+    u, t = await _post(pg_session, 600, None, ahead=False)
+    async with _Client(pg_session, u) as h:
+        r = await h.patch(f"/api/cm/targets/{t.id}", json={"options": {"format": "short"}})
+        assert r.status_code == 400 and r.json()["detail"] == SHORT_TOO_LONG
+        assert (await _target(pg_session)).options["format"] is None
+        await pg_session.execute(update(CmTarget).where(CmTarget.id == t.id).values(status="CANCELLED"))
+        await pg_session.commit()
+        r = await h.post(f"/api/cm/posts/{t.post_id}/targets",
+                         json={"targets": [_spec(t.account_id, timedelta(hours=1), "short")]})
+        assert r.status_code == 400 and r.json()["detail"] == SHORT_TOO_LONG
+        r = await h.post(f"/api/cm/posts/{t.post_id}/targets",
+                         json={"targets": [_spec(t.account_id, timedelta(hours=1), "long")]})
+        assert r.status_code == 200, r.text
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+async def test_short_replaced_by_a_video_over_three_minutes_refused(pg_session, cmyt, google):
+    u, t = await _post(pg_session, 120, None, ahead=False, fmt="short")
+    data = _mp4(600)
+    async with _Client(pg_session, u) as h:
+        r = await h.put(f"/api/cm/posts/{t.post_id}/video", json={"video_size": len(data), "replace": True})
+        assert r.status_code == 200, r.text
+        for i in range(0, len(data), 1024):
+            assert (await h.put(f"/api/cm/posts/{t.post_id}/video/parts/{i // 1024}",
+                                content=data[i:i + 1024])).status_code == 200
+        r = await h.post(f"/api/cm/posts/{t.post_id}/video/complete")
+    assert r.status_code == 400 and r.json()["detail"] == SHORT_TOO_LONG
+    post = await pg_session.get(CmPost, t.post_id)
+    await pg_session.refresh(post)
+    assert post.duration_sec == 120

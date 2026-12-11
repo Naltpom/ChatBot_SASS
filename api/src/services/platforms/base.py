@@ -360,6 +360,11 @@ class PlatformAdapter(ABC):
     def check_video(self, acc, mime: str, duration: float, size: int) -> Optional[str]:
         """Message d'erreur pour une vidéo refusée, sinon None (contrôles : format, durée, taille)."""
 
+    def video_refused(self, acc, options: Optional[dict], duration: Optional[float]) -> Optional[str]:
+        """Message d'erreur quand les options de la cible ne conviennent pas à la durée de la vidéo (YouTube : Short
+        de plus de 3 min), sinon None. Appelé à côté de chaque `check_video` et au PATCH d'une cible. Défaut : None."""
+        return None
+
     def check_image(self, mime: Optional[str], size: int) -> Optional[str]:
         """Message d'erreur pour une image refusée, sinon None. Défaut : images non prises en charge."""
         return f"{self.label} : publication d'images non prise en charge (vidéo seulement)."

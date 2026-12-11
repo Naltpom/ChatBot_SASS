@@ -65,10 +65,10 @@ qu'on écrit dans `compte.json` (`diffusion.comptes_cm`), jamais l'`id`. Tiroirs
      default_audio_language?: "fr", privacy_status: "public"|"unlisted"|"private", made_for_kids: false,
      synthetic_media: false, notify_subscribers: true, license?: "youtube"|"creativeCommon", embeddable?: true,
      public_stats_viewable?: true, recording_date?: "AAAA-MM-JJ", paid_product_placement?: false,
-     playlists?: [{id} | {title}], first_comment?: "…", publish_at?}` — mêmes options pour un Short et pour une
-     vidéo longue (« Vidéo YouTube : Short ou vidéo longue » ci-dessous). Une clé absente ou `null` prend la valeur
-     de la colonne « Si absent » du tableau, sauf `made_for_kids` (obligatoire). `youtube_upload` (avancement, section
-     3) est écrit par cm : ne pas l'envoyer.
+     playlists?: [{id} | {title}], first_comment?: "…", publish_at?, format?: "short"|"long"}` — mêmes options
+     pour un Short et pour une vidéo longue (« Vidéo YouTube : Short ou vidéo longue » ci-dessous). Une clé absente
+     ou `null` prend la valeur de la colonne « Si absent » du tableau, sauf `made_for_kids` (obligatoire).
+     `youtube_upload` (avancement, section 3) est écrit par cm : ne pas l'envoyer.
    - options Instagram : `{caption?, hashtags?: [], collaborators?: ["pseudo"], share_to_feed: true, thumb_offset_ms?}` —
      `thumb_offset_ms` : couverture = l'image de la vidéo à cet instant, si aucune image n'est envoyée par `PUT /cover`
    - options Podcast : `{title?, description?, episode_number?, season_number?, episode_type?: "full"|"trailer"|"bonus",
@@ -96,6 +96,7 @@ qu'on écrit dans `compte.json` (`diffusion.comptes_cm`), jamais l'`id`. Tiroirs
      | YouTube | `paid_product_placement` | booléen (placement de produit payant) | `false` |
      | YouTube | `playlists` | 5 au plus, `{id}` (2 à 64 lettres, chiffres, `_` ou `-`) ou `{title}` (150 caractères), doublons retirés | aucune |
      | YouTube | `first_comment` | 10 000 caractères ; posté à la sortie | aucun |
+     | YouTube | `format` | `short` (180 s au plus, sinon 400) ou `long` (« Vidéo YouTube : Short ou vidéo longue ») ; ne se change plus une fois la vidéo envoyée à YouTube (400) ; jamais repris d'une cible à la suivante | selon la durée |
      | YouTube | `publish_at` | date ISO, gardée en UTC si la vidéo est publique, retirée sinon ; choix « Planifiée » du composeur, jamais lu pour la sortie : la vidéo sort à `scheduled_at` de la cible | aucune |
      | Instagram | `caption` | 2 200 caractères, 30 hashtags au plus | `caption` commune |
      | Instagram | `hashtags` | ajoutés à la fin s'ils manquent (compte dans les 30) | aucun |
@@ -114,13 +115,22 @@ qu'on écrit dans `compte.json` (`diffusion.comptes_cm`), jamais l'`id`. Tiroirs
 4. `POST /posts/{id}/submit` → vérifie la vidéo pour chaque compte, puis programme.
 
 ### Vidéo YouTube : Short ou vidéo longue
-cm décide d'après la durée, sans option : jusqu'à `GET /config` → `youtube_max_duration_sec` (180 s) la vidéo est un
-**Short**, au-delà une **vidéo longue**. Clés de `GET /config` :
+Sans option `format` (ou à `null`), cm décide d'après la durée : jusqu'à `GET /config` → `youtube_max_duration_sec`
+(180 s) la vidéo est un **Short**, au-delà une **vidéo longue**. `format: "long"` traite en vidéo longue une vidéo de
+180 s ou moins (lien `watch?v=`, miniature, envoi anticipé, comme au-delà de 180 s) ; `format: "short"` garde le
+traitement d'un Short. YouTube classe lui-même en Short toute vidéo verticale ou carrée de 3 min au plus, quel que
+soit ce choix : `format` dit seulement comment cm la traite (lien, miniature, envoi anticipé). Une fois la vidéo
+envoyée à YouTube (envoi anticipé compris), `format` ne se change plus : `PATCH /targets/{id}` → 400 « YouTube : le
+format (Short ou vidéo) ne se change plus après l'envoi. » ; valeur inconnue → 400 « YouTube : format inconnu
+(« short » ou « long »). » ; `format: "short"` pour une vidéo de plus de 180 s → 400 « YouTube : un Short dure 3 min
+au plus. » au `submit`, à l'ajout d'une cible, au remplacement de la vidéo, au `PATCH /targets/{id}` et à l'envoi
+d'une vidéo de la bibliothèque (cible `FAILED`, `invalid_video`). Clés de `GET /config` :
 - `youtube_max_duration_sec` : 180, durée maximale d'un Short ;
 - `youtube_long_max_duration_sec` : 43200 (12 h, limite de YouTube), durée maximale d'une vidéo longue ;
 - `features.youtube_long` : vidéo longue acceptée ; `features.youtube_edit` : cible publiée modifiable, couverture
   reposée en miniature, remplacement de la vidéo (`replace`), relecture de YouTube Studio ; `features.youtube_captions` :
-  sous-titres ; `features.youtube_playlists` : options `playlists` et `first_comment`. Absentes : cm ne le fait pas.
+  sous-titres ; `features.youtube_playlists` : options `playlists` et `first_comment` ; `features.youtube_format` :
+  option `format`. Absentes : cm ne le fait pas.
 
 Le parcours d'inscription « discussion » garde la limite des Shorts (180 s) dans les limites qu'il affiche : sa
 publication de test part 3 min plus tard, trop tôt pour l'envoi anticipé d'une vidéo longue.
@@ -152,9 +162,10 @@ La miniature (`thumbnails.set`) ne demande que `youtube.upload`.
 ### Vidéo YouTube longue : envoi anticipé
 YouTube met de quelques minutes à plus d'une heure à traiter une vidéo longue : envoyée à l'heure, elle sortirait en
 retard. Une cible YouTube est donc envoyée **dès sa programmation** (au passage suivant du planificateur, chaque minute)
-quand : vidéo de plus de 180 s, `privacy_status` `public` (ou absent), sortie à plus d'1 h, chaîne avec
-`youtube.force-ssl`, publication programmée de YouTube active (Administration → Diffusion, section 3 « À publier à la
-main »). La vidéo part en privé avec `status.publishAt` = `scheduled_at` : YouTube la rend publique à l'heure. Une cible
+quand : vidéo longue (plus de 180 s, ou `format` `long`), `privacy_status` `public` (ou absent), sortie à plus
+d'1 h, chaîne avec `youtube.force-ssl`, publication programmée de YouTube active (Administration → Diffusion,
+section 3 « À publier à la main »). La vidéo part en privé avec `status.publishAt` = `scheduled_at` : YouTube la
+rend publique à l'heure. Une cible
 que la publication refuserait (compte provisoire, réseau fermé, limite d'envois) n'est pas envoyée à l'avance : elle
 part à son heure, avec ses règles. Sinon (vidéo non publique, sortie à moins d'1 h) : envoi à l'heure, comme un Short.
 Deux envois anticipés au plus par passage, et deux en cours au plus pour tout cm : les suivants partent aux passages
@@ -204,7 +215,7 @@ suivants (une vidéo longue pèse parfois plusieurs Go ; sa copie se fait dans l
   supprimez-la dans YouTube Studio, sinon elle sortira à son heure. ».
 
 ### Vidéo YouTube : miniature, playlists, premier commentaire
-- **Miniature** (vidéo longue seulement ; un Short garde l'image choisie par YouTube) : la couverture de
+- **Miniature** (vidéo longue, `format` `long` compris ; un Short garde l'image choisie par YouTube) : la couverture de
   `PUT /posts/{id}/cover` est posée par `thumbnails.set` dès que YouTube a l'id de la vidéo (envoi anticipé ou à
   l'heure). Image envoyée telle quelle jusqu'à 2 Mo, sinon réencodée en JPEG de 1280×720 au plus sous 2 Mo ; 16:9
   conseillé (1280×720). Une nouvelle couverture est reposée, avant comme après la sortie. Refus de YouTube (chaîne non

@@ -134,7 +134,7 @@ async def _copy_source(db: AsyncSession, post: YouTubePost) -> None:
 # --------------------------------------------------------------------------
 
 class _Superseded(Exception):
-    """La ligne a été reprise par `resume_stale` : elle appartient à la tâche relancée."""
+    """La ligne n'est plus à écrire par cette tâche : reprise par `resume_stale`, ou vidéo notée malgré une erreur."""
 
 
 async def _own(db: AsyncSession, post_id: int, run: int) -> bool:
@@ -167,20 +167,25 @@ async def _settle(db: AsyncSession, post_id: int, run: int, tmp: Optional[str], 
     return await _drop(db, post_id, tmp)
 
 
-async def _discard(token: str, post_id: int, video_id: str) -> None:
-    """Vidéo créée par une tâche qui ne peut pas la noter : supprimée, sinon elle sortirait à son heure sans être
-    suivie. YouTube la traite encore : elle n'est pas sortie."""
+async def _discard(db: AsyncSession, token: str, post_id: int, run: int, video_id: str) -> bool:
+    """Vidéo qu'une tâche n'a peut-être pas notée : supprimée chez YouTube, sinon elle sortirait sans être suivie ;
+    gardée (True) si une autre connexion la lit sur la ligne de la tâche `run` (commit accepté avant une coupure)."""
+    noted = select(YouTubePost.id).filter_by(id=post_id, video_id=video_id, upload_run=run)
+    with suppress(Exception):       # base injoignable : vidéo traitée comme non notée
+        async with db.bind.connect() as conn:
+            if (await conn.execute(noted)).first():
+                return True
     try:
         await yt.delete_video(token, video_id)
         logger.info("YouTube : vidéo de l'envoi en double du post %s supprimée", post_id)
     except Exception as e:  # noqa: BLE001 — rien d'autre à tenter : l'erreur est journalisée
         logger.error("YouTube : vidéo %s du post %s pas notée ni supprimée (%s) : à supprimer dans YouTube Studio",
                      video_id, post_id, type(e).__name__)
+    return False
 
 
 async def _record(db: AsyncSession, post: YouTubePost, run: int, video: dict, token: str) -> None:
-    """Vidéo reçue par YouTube notée sur la ligne. Ligne reprise par `resume_stale`, base injoignable ou commit en
-    échec : la vidéo est supprimée chez YouTube et l'exception remonte."""
+    """Vidéo reçue par YouTube notée sur la ligne ; erreur : `_discard`, puis l'exception (`_Superseded` si notée)."""
     post_id = post.id
     try:
         if not await _own(db, post_id, run):
@@ -193,8 +198,9 @@ async def _record(db: AsyncSession, post: YouTubePost, run: int, video: dict, to
         post.error_message = None
         remove_tmp(post)
         await db.commit()
-    except BaseException:
-        await _discard(token, post_id, video["id"])
+    except BaseException as e:
+        if await _discard(db, token, post_id, run, video["id"]) and isinstance(e, Exception):
+            raise _Superseded() from e
         raise
 
 
@@ -202,7 +208,7 @@ async def process_post(db: AsyncSession, post: YouTubePost, run: Optional[int] =
     """Session d'envoi + morceaux depuis le fichier temporaire, pour la tâche `run` (`upload_run` à son départ). Le
     fichier est supprimé dans tous les cas. Ne lève pas : l'échec est porté par le post. Rend False si la ligne a été
     reprise par `resume_stale` (rien n'est écrit, la vidéo créée par cette tâche est supprimée chez YouTube) ou si
-    la base n'a pas pu noter la fin de l'envoi."""
+    la base n'a pas pu noter la fin de l'envoi, ou pas confirmé un commit qu'elle avait accepté."""
     if post.status != POST_QUEUED:
         return True
     post_id, run = post.id, post.upload_run if run is None else run
@@ -235,7 +241,7 @@ async def process_post(db: AsyncSession, post: YouTubePost, run: Optional[int] =
             raise yt.YouTubeError("invalid_response", "Identifiant de vidéo absent")
         await _record(db, post, run, video, token)
     except _Superseded:
-        logger.info("YouTube : envoi du post %s repris par une autre tâche", post_id)
+        logger.info("YouTube : envoi du post %s repris par une autre tâche, ou vidéo déjà notée", post_id)
         return await _drop(db, post_id, tmp)
     except yt.ReconnectRequired:
         return await _settle(db, post_id, run, tmp, "reconnect_required", yt.ERROR_MESSAGES["invalid_grant"])

@@ -1,13 +1,18 @@
 """Options de la cible YouTube propres à ses réglages de Studio, contrôlées par `normalize_options` de l'adaptateur :
-catégories proposées, date d'enregistrement, choix « Planifiée » du composeur, playlists et premier commentaire.
-Erreurs : HTTPException 400 (`bad`), messages en français.
+catégories proposées, date d'enregistrement, choix « Planifiée » du composeur, playlists, premier commentaire, format
+(Short ou vidéo longue) et options figées une fois la vidéo envoyée. Erreurs : HTTPException 400 (`bad`), messages en
+français.
 """
 import re
 from datetime import date, datetime, timezone
 from typing import Any, Optional
 
+from sqlalchemy import or_
+from sqlalchemy.sql.elements import ColumnElement
+
+from src.models.cm import CmPost, CmTarget
 from src.services import youtube_service as yt
-from src.services.platforms.base import bad
+from src.services.platforms.base import _bool, bad
 
 BAD_RECORDING_DATE = "YouTube : date d'enregistrement invalide (AAAA-MM-JJ)."
 BAD_PUBLISH_AT = "YouTube : date de sortie invalide."
@@ -15,6 +20,11 @@ BAD_PLAYLIST = "YouTube : playlist invalide (son id ou son titre)."
 PLAYLIST_TITLE_TOO_LONG = "YouTube : titre de playlist trop long (150 caractères au plus)."
 TOO_MANY_PLAYLISTS = "YouTube : 5 playlists au plus."
 FIRST_COMMENT_TOO_LONG = "YouTube : premier commentaire trop long (10 000 caractères au plus)."
+BAD_FORMAT = "YouTube : format inconnu (« short » ou « long »)."
+SHORT_TOO_LONG = "YouTube : un Short dure 3 min au plus."
+NOTIFY_FROZEN = "YouTube : “Prévenir les abonnés” ne se change plus après l'envoi."
+FORMAT_FROZEN = "YouTube : le format (Short ou vidéo) ne se change plus après l'envoi."
+FORMATS = (("short", "Short", "Short"), ("long", "Vidéo", "Video"))
 PLAYLIST_ID = re.compile(r"^[\w-]{2,64}$")
 # Catégories que YouTube laisse choisir pour une vidéo (videoCategories assignables), libellés de YouTube Studio.
 CATEGORIES = (
@@ -94,3 +104,40 @@ def first_comment(value: Any) -> Optional[str]:
     if len(text) > yt.FIRST_COMMENT_MAX:
         raise bad(FIRST_COMMENT_TOO_LONG)
     return text or None
+
+
+def video_format(value: Any) -> Optional[str]:
+    """`format` choisi, « short » ou « long » ; vide : selon la durée."""
+    if value in (None, ""):
+        return None
+    if value not in ("short", "long"):
+        raise bad(BAD_FORMAT)
+    return value
+
+
+def is_long(options: Optional[dict], duration_sec: Optional[float]) -> bool:
+    """Vidéo traitée en vidéo longue (lien watch?v=, miniature, envoi anticipé) : `format` « long », ou plus de
+    yt.MAX_DURATION_SEC quel que soit le choix, YouTube n'en faisant pas un Short."""
+    return (options or {}).get("format") == "long" or (duration_sec or 0) > yt.MAX_DURATION_SEC
+
+
+def long_clause() -> ColumnElement[bool]:
+    """`is_long` d'une cible jointe à son post, en SQL."""
+    return or_(CmPost.duration_sec > yt.MAX_DURATION_SEC, CmTarget.options["format"].as_string() == "long")
+
+
+def video_refused(acc: Any, options: Optional[dict], duration_sec: Optional[float]) -> Optional[str]:
+    """`PlatformAdapter.video_refused` de YouTube : Short demandé pour une vidéo de plus de yt.MAX_DURATION_SEC."""
+    if (options or {}).get("format") == "short" and (duration_sec or 0) > yt.MAX_DURATION_SEC:
+        return SHORT_TOO_LONG
+    return None
+
+
+def refuse_frozen(options: dict, changes: dict) -> None:
+    """Vidéo déjà envoyée : « Prévenir les abonnés » (paramètre de videos.insert seulement) et `format` (lien,
+    miniature et envoi anticipé en dépendent) ne changent plus."""
+    notify = changes.get("notify_subscribers")
+    if notify is not None and notify != _bool(options.get("notify_subscribers"), True):
+        raise bad(NOTIFY_FROZEN)
+    if "format" in changes:
+        raise bad(FORMAT_FROZEN)

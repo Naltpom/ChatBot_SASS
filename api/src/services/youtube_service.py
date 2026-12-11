@@ -39,6 +39,7 @@ import httpx
 from PIL import Image
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm.attributes import set_committed_value
 
 from src.core.config import settings
 from src.core.time import utcnow
@@ -197,9 +198,9 @@ def max_upload_bytes() -> int:
     return min(settings.YOUTUBE_MAX_UPLOAD_MB * 1024 * 1024, MAX_VIDEO_SIZE)
 
 
-def video_url(video_id: str, duration_sec: Optional[float]) -> str:
-    """Lien public : Short jusqu'à MAX_DURATION_SEC (durée inconnue comprise), page de lecture au-delà."""
-    if duration_sec is not None and duration_sec > MAX_DURATION_SEC:
+def video_url(video_id: str, long_video: bool) -> str:
+    """Lien public : page de lecture d'une vidéo longue (youtube_options.is_long), sinon lien du Short."""
+    if long_video:
         return f"https://www.youtube.com/watch?v={video_id}"
     return f"https://youtube.com/shorts/{video_id}"
 
@@ -708,7 +709,12 @@ async def valid_access_token(db: AsyncSession, account: YouTubeAccount, *,
                              force_refresh: bool = False,
                              margin: timedelta = REFRESH_MARGIN) -> str:
     """Access token valide, rafraîchi au besoin. Un refresh refusé
-    (invalid_grant) marque la chaîne « à reconnecter » et lève ReconnectRequired."""
+    (invalid_grant) marque la chaîne « à reconnecter » et lève ReconnectRequired.
+    Jeton déjà rafraîchi par un autre processus : relu par une autre connexion, sans
+    verrou ni commit de la session de l'appelant (verrous et écritures en cours de ses
+    tâches). Sinon la ligne de la chaîne est verrouillée : rafraîchi ici, commité ;
+    rafraîchi par un autre processus pendant l'attente du verrou, rendu tel quel (la
+    ligne reste verrouillée jusqu'au commit suivant de l'appelant)."""
     if account.revoked_at is not None:
         raise ReconnectRequired("chaîne déconnectée")
     now = utcnow()
@@ -723,8 +729,19 @@ async def valid_access_token(db: AsyncSession, account: YouTubeAccount, *,
     token = _fresh(account)
     if token:
         return token
+    if not force_refresh:
+        async with db.bind.connect() as conn:
+            row = (await conn.execute(select(YouTubeAccount.access_token_enc, YouTubeAccount.access_token_expires_at)
+                                      .where(YouTubeAccount.id == account.id))).first()
+        if row is not None:
+            set_committed_value(account, "access_token_enc", row.access_token_enc)
+            set_committed_value(account, "access_token_expires_at", row.access_token_expires_at)
+            token = _fresh(account)
+            if token:
+                return token
     locked = (await db.execute(
         select(YouTubeAccount).where(YouTubeAccount.id == account.id).with_for_update()
+        .execution_options(populate_existing=True)
     )).scalar_one_or_none() or account
     if not force_refresh:
         token = _fresh(locked)

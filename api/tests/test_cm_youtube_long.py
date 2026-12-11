@@ -27,6 +27,7 @@ from src.models.youtube import YouTubeAccount, YouTubePost
 from src.routers import youtube as youtube_router
 from src.services import cm_jobs, cm_service, platforms, youtube_ahead, youtube_jobs, youtube_target
 from src.services import youtube_service as yt
+from src.services.platforms import youtube_options as yt_options
 from src.services.crypto import encrypt_secret
 from src.services.rate_limit import RateLimiter
 
@@ -70,15 +71,17 @@ def test_short_limit_of_the_youtube_module_is_unchanged():
     assert yt.MAX_DURATION_SEC == 180 and yt.LONG_MAX_DURATION_SEC == 43200 and yt.UNVERIFIED_MAX_SEC == 900
 
 
-@pytest.mark.parametrize("duration, url", [
-    (120, "https://youtube.com/shorts/abc123"),
-    (180, "https://youtube.com/shorts/abc123"),
-    (None, "https://youtube.com/shorts/abc123"),
-    (180.5, "https://www.youtube.com/watch?v=abc123"),
-    (600, "https://www.youtube.com/watch?v=abc123"),
+@pytest.mark.parametrize("duration, fmt, url", [
+    (120, None, "https://youtube.com/shorts/abc123"),
+    (180, None, "https://youtube.com/shorts/abc123"),
+    (None, None, "https://youtube.com/shorts/abc123"),
+    (180.5, None, "https://www.youtube.com/watch?v=abc123"),
+    (600, None, "https://www.youtube.com/watch?v=abc123"),
+    (120, "long", "https://www.youtube.com/watch?v=abc123"),
+    (600, "short", "https://www.youtube.com/watch?v=abc123"),
 ])
-def test_video_url_by_duration(duration, url):
-    assert yt.video_url("abc123", duration) == url
+def test_video_url_by_duration_and_format(duration, fmt, url):
+    assert yt.video_url("abc123", yt_options.is_long({"format": fmt}, duration)) == url
 
 
 # --------------------------------------------------------------------------- relevé de la chaîne
@@ -175,7 +178,7 @@ async def test_follow_sets_url_by_duration(monkeypatch, duration, url):
     monkeypatch.setattr(youtube_target, "keep_options", keep)
     yp = SimpleNamespace(status=yt_models.POST_PUBLISHED, video_id="vid42", duration_sec=duration, fail_reason=None,
                          publish_at=None)
-    t = SimpleNamespace(youtube_post_id=3, external_id=None, url=None, notice=None)
+    t = SimpleNamespace(youtube_post_id=3, external_id=None, url=None, notice=None, options=None)
     await ADAPTER.follow(_GetOnly(yp), t, None, utcnow())
     assert t.external_id == "vid42" and t.url == url and t.recorded
 
@@ -319,7 +322,7 @@ async def test_config_announces_long_videos(pg_session, cmyt):
     assert r.status_code == 200, r.text
     cfg = r.json()
     assert cfg["youtube_max_duration_sec"] == 180 and cfg["youtube_long_max_duration_sec"] == 43200
-    assert cfg["features"]["youtube_long"] is True
+    assert cfg["features"]["youtube_long"] is True and cfg["features"]["youtube_format"] is True
 
 
 @pytest.mark.real_db

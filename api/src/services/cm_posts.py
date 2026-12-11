@@ -196,7 +196,8 @@ async def _plan_targets(db: AsyncSession, tenant: Tenant, targets: list, title: 
             if limit is not None and size > limit:
                 raise HTTPException(status.HTTP_400_BAD_REQUEST, cm.check_image_for(t.platform, "image/jpeg", size))
         if kind == POST_KIND_VIDEO and duration and mime:
-            err = cm.check_video_for(t.platform, acc, mime, duration, size)
+            err = (cm.check_video_for(t.platform, acc, mime, duration, size)
+                   or adapter.video_refused(acc, options, duration))
             if err:
                 raise HTTPException(status.HTTP_400_BAD_REQUEST, err)
         planned.append((t, options, cm.check_schedule(t.scheduled_at)))
@@ -287,7 +288,8 @@ async def check_replacement(db: AsyncSession, post: CmPost, video: Optional[Vide
     for t in targets if video is not None else ():
         if t.status != T_CANCELLED:
             acc = await db.get(platforms.get(t.platform).model, t.account_id)
-            err = cm.check_video_for(t.platform, acc, video.mime_type, video.duration_sec, size)
+            err = (cm.check_video_for(t.platform, acc, video.mime_type, video.duration_sec, size)
+                   or platforms.get(t.platform).video_refused(acc, t.options, video.duration_sec))
             if err:
                 raise HTTPException(status.HTTP_400_BAD_REQUEST, err)
 

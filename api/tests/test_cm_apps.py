@@ -20,7 +20,7 @@ APP_KEYS = {"app_content", "app_community", "app_clip", "app_chain"}
 APPS_DEFAULT = {"open": "last", "last": None, "seen": [], "portal_new": True}
 MEMBER_FEATURES = {"flags": False, "references": True, "agent_status": True, "dm_routine": True, "stats_v2": True,
                    "copyright_check": True, "predictions": True, "youtube_long": True, "youtube_edit": True,
-                   "youtube_captions": True, "youtube_playlists": True,
+                   "youtube_captions": True, "youtube_playlists": True, "youtube_format": True,
                    "ig_trials_unlimited": False, "clip_relay": False,
                    **{key: name != "twitch" for name, key in cm_features.PLATFORM_FEATURES.items()}}
 

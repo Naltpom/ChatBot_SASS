@@ -609,6 +609,7 @@ async def test_feature_gate_tests_drawer_owner_never_service_user(pg_session, fl
                                                                         "predictions": True, "clip_relay": False,
                                                                         "youtube_long": True, "youtube_edit": True,
                                                                         "youtube_captions": True, "youtube_playlists": True,
+                                                                        "youtube_format": True,
                                                                         **PLATFORMS_OPEN}
         # Le jeton de service (staff) ne décide pas : c'est le propriétaire du tiroir, b, qui compte.
         s = _service(c.http)
@@ -637,6 +638,7 @@ async def test_feature_gate_tests_drawer_owner_never_service_user(pg_session, fl
                                                                         "predictions": True, "clip_relay": False,
                                                                         "youtube_long": True, "youtube_edit": True,
                                                                         "youtube_captions": True, "youtube_playlists": True,
+                                                                        "youtube_format": True,
                                                                         **PLATFORMS_OPEN}
         await cm_features.set_user(pg_session, b.id, "flags", True, None)       # exception : ouvert pour b
         s = _service(c.http)
@@ -651,6 +653,7 @@ async def test_feature_gate_tests_drawer_owner_never_service_user(pg_session, fl
                                                                         "predictions": True, "clip_relay": False,
                                                                         "youtube_long": True, "youtube_edit": True,
                                                                         "youtube_captions": True, "youtube_playlists": True,
+                                                                        "youtube_format": True,
                                                                         **PLATFORMS_OPEN}
         await cm_features.set_user(pg_session, b.id, "flags", None)
         await _flags_for_all(pg_session, True)
