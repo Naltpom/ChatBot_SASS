@@ -2,9 +2,59 @@
 // Partie 4 : le site public (accueil, démo, connexion, inscription, avis, pages légales, politique IA).
 const EN: Record<string, string> = {
   // Accueil
-  'Chapote CM · Planifier ses vidéos TikTok, YouTube Shorts et Instagram Reels (gratuit)': 'Chapote CM · Schedule your TikTok, YouTube Shorts and Instagram Reels videos (free)',
   'Chapote CM, c’est quoi ?': 'What is Chapote CM?',
-  'Un planificateur de réseaux sociaux gratuit, pensé pour les community managers, content managers, créateurs et agences : vous programmez vos vidéos courtes sur TikTok, YouTube Shorts et Instagram Reels, sur tous vos comptes en une fois, puis vous suivez vos statistiques au même endroit.': 'A free social media scheduler for community managers, content managers, creators and agencies: schedule your short videos on TikTok, YouTube Shorts and Instagram Reels, on all your accounts at once, then follow your stats in one place.',
+  'Chapote CM · Planifie une fois, publie partout sur tes réseaux sociaux': 'Chapote CM · Schedule once, post everywhere on your social networks',
+  'Bientôt : {names}': 'Coming soon: {names}',
+  'bientôt': 'soon',
+  'Tes vidéos, images, textes et épisodes de podcast partent à l’heure choisie, sur tous tes comptes. Statistiques et commentaires au même endroit.':
+    'Your videos, images, text posts and podcast episodes go out at the time you choose, on all your accounts. Stats and comments in one place.',
+  'Connexion officielle à chaque réseau': 'Official sign-in for each network',
+  'Tes fichiers stockés en France': 'Your files stored in France',
+  'Essaie : c’est l’écran de l’app, avec une vidéo de démonstration. Rien n’est publié.': 'Try it: this is the app’s screen, with a demo video. Nothing gets posted.',
+  '{n} réseaux, chacun à son état du jour': '{n} networks, each with today’s status',
+  'Ce que chaque réseau permet aujourd’hui. Quand une plateforme valide Chapote CM, son état change ici.':
+    'What each network allows today. When a platform approves Chapote CM, its status changes here.',
+  'Le détail par réseau et par fonctionnalité': 'Details by network and by feature',
+  'Tout ce qu’il faut pour publier régulièrement, sans jongler entre les applications de chaque réseau.':
+    'Everything you need to post regularly, without juggling each network’s app.',
+  'Un contenu, tous tes comptes.': 'One post, all your accounts.',
+  'Choisis le type de publication, envoie le fichier une fois, puis les comptes, une légende commune ou propre à chacun, et l’heure. Un type qu’aucun de tes comptes ne reçoit est grisé.':
+    'Pick the post type, upload the file once, then the accounts, one shared caption or one for each, and the time. A type none of your accounts accepts is greyed out.',
+  'Écran Nouvelle publication : la grille des types de publication, « Vidéo » choisie': 'New post screen: the grid of post types, with “Video” selected',
+  'Toute ta semaine d’un coup d’œil.': 'Your whole week at a glance.',
+  'Le planning : la semaine, et les publications du jour sur TikTok, YouTube, LinkedIn et en podcast': 'The schedule: the week, and today’s posts on TikTok, YouTube, LinkedIn and as a podcast',
+  'Tes commentaires dans une seule boîte.': 'Your comments in a single inbox.',
+  'Avec Community Manager, les commentaires de tes comptes arrivent au même endroit : tu les lis, tu les ranges par étiquettes et tu ouvres la publication d’un geste. Aujourd’hui pour YouTube, en lecture ; la réponse attend la revue de Google.':
+    'With Community Manager, comments from your accounts land in one place: you read them, sort them with labels and open the post in one tap. Today for YouTube, read-only; replying awaits Google’s review.',
+  'Écran Commentaires : commentaires YouTube avec leurs étiquettes': 'Comments screen: YouTube comments with their labels',
+  'Tes chiffres réunis, sans tableur.': 'All your numbers together, no spreadsheet.',
+  'Vues, abonnés, engagement et publications sur 7 jours, 30 jours, 90 jours ou un an, par compte ou par groupe. Aujourd’hui pour YouTube ; les autres réseaux suivent leurs validations.':
+    'Views, followers, engagement and posts over 7 days, 30 days, 90 days or a year, by account or by group. Today for YouTube; the other networks follow as their approvals come through.',
+  'Écran Statistiques : vues, abonnés, engagement et publications sur 30 jours': 'Stats screen: views, followers, engagement and posts over 30 days',
+  'Range tes comptes en groupes : la puce « Afficher » réduit le planning, les statistiques et les commentaires à un groupe. Partage un groupe avec d’autres personnes, avec le rôle Admin, Peut publier ou Lecture seule.':
+    'Sort your accounts into groups: the “Showing” chip narrows the schedule, stats and comments to one group. Share a group with other people, as Admin, Can post or Read-only.',
+  'Menu « Tes apps » : Content Manager, Community Manager, Clip Maker et Chain Maker': '“Your apps” menu: Content Manager, Community Manager, Clip Maker and Chain Maker',
+  'Planifie et publie sur tous tes comptes, puis suis tes statistiques.': 'Schedule and post on all your accounts, then follow your stats.',
+  'Les commentaires de tes comptes au même endroit, rangés par étiquettes.': 'Comments from your accounts in one place, sorted with labels.',
+  'Découpe une vidéo longue en clips courts, prêts à publier.': 'Cuts a long video into short clips, ready to post.',
+  'Des automatisations « Quand, Et si, Alors ».': '“When, If, Then” automations.',
+  'Pendant la bêta privée, les places s’ouvrent par petits groupes. Ensuite, Chapote CM te guide jusqu’à ta première vidéo.':
+    'During the private beta, spots open in small groups. Then Chapote CM guides you to your first video.',
+  'Une fois ton compte créé, Chapote CM te guide jusqu’à ta première vidéo.': 'Once your account is created, Chapote CM guides you to your first video.',
+  'Inscris-toi': 'Sign up',
+  'Avec ton e-mail, Google ou Apple : ta place sur la liste d’attente est réservée dès ton arrivée.': 'With your email, Google or Apple: your spot on the waiting list is reserved as soon as you arrive.',
+  'Reçois ton ticket': 'Get your ticket',
+  'Réponds à quelques questions sur ta façon de publier : ton ticket et ton numéro arrivent par e-mail.': 'Answer a few questions about how you post: your ticket and your number arrive by email.',
+  'Ouverture': 'Opening',
+  'Les places s’ouvrent par petits groupes. Un e-mail te prévient quand c’est ton tour.': 'Spots open in small groups. An email lets you know when it’s your turn.',
+  'Tes informations': 'Your details',
+  'Ton prénom, ton nom et ta date de naissance.': 'Your first name, last name and date of birth.',
+  'Tes comptes': 'Your accounts',
+  'Relie tes réseaux par leur page de connexion officielle.': 'Connect your networks through their official sign-in page.',
+  'Choisis la vidéo, les comptes et l’heure. Chapote CM publie, même ordinateur éteint.': 'Pick the video, the accounts and the time. Chapote CM posts, even with your computer off.',
+  'Ta prochaine publication part à l’heure, sur tous tes comptes.': 'Your next post goes out on time, on all your accounts.',
+  'Planification, publication, statistiques et commentaires, sur tous tes comptes.': 'Scheduling, posting, stats and comments, on all your accounts.',
+  'Confidentialité par réseau': 'Privacy by network',
   'Planifier mes vidéos gratuitement': 'Schedule my videos for free',
   'Aller au contenu': 'Skip to content',
   'Chapote CM, accueil': 'Chapote CM, home',
@@ -16,75 +66,52 @@ const EN: Record<string, string> = {
   'Réseaux pris en charge': 'Supported networks',
   'Planifiez une fois.': 'Schedule once.',
   'Publiez partout.': 'Post everywhere.',
-  'Vos vidéos courtes sur TikTok, YouTube et Instagram, à l’heure choisie, sur tous vos comptes. Et toutes vos statistiques au même endroit.':
-    'Your short videos on TikTok, YouTube and Instagram, at the time you choose, on all your accounts. And all your stats in one place.',
   'Gratuit pendant la bêta': 'Free during the beta',
-  'Connexion officielle TikTok, Google et Meta': 'Official TikTok, Google and Meta sign-in',
-  'Vos vidéos stockées en France': 'Your videos stored in France',
-  'Essayez : c’est l’écran de l’app, avec une vidéo de démonstration. Rien n’est publié.': 'Try it: this is the app’s screen, with a demo video. Nothing gets posted.',
   'Ce que fait Chapote CM': 'What Chapote CM does',
-  'Tout ce qu’il faut pour publier régulièrement, sans jongler entre trois applications.': 'Everything you need to post regularly, without juggling three apps.',
-  'Publication multi-réseaux': 'Multi-network posting',
-  'Une vidéo, tous vos comptes.': 'One video, all your accounts.',
-  'Envoyez la vidéo une fois. Choisissez les comptes TikTok, YouTube et Instagram, une légende commune ou propre à chacun, et l’heure. Rien ne part avant.':
-    'Upload the video once. Pick your TikTok, YouTube and Instagram accounts, one shared caption or one for each, and the time. Nothing goes out before then.',
-  'Écran Nouvelle publication : choix de la vidéo, titre, légende et comptes': 'New post screen: choosing the video, title, caption and accounts',
   'Planning': 'Schedule',
-  'Toute la semaine d’un coup d’œil.': 'Your whole week at a glance.',
   'Ce qui est programmé, ce qui est parti et ce qui a échoué, jour par jour. Chaque publication montre son statut sur chaque réseau.':
     'What’s scheduled, what went out and what failed, day by day. Each post shows its status on each network.',
-  'Le planning : la semaine, et les publications du jour programmées sur TikTok, YouTube et Instagram': 'The schedule: the week, and today’s posts scheduled on TikTok, YouTube and Instagram',
   'Statistiques': 'Stats',
-  'Vos chiffres réunis, sans tableur.': 'All your numbers together, no spreadsheet.',
-  'Vues, abonnés, j’aime, partages et engagement sur 7 jours, 30 jours, 90 jours ou un an. Par compte ou par groupe.':
-    'Views, followers, likes, shares and engagement over 7 days, 30 days, 90 days or a year. By account or by group.',
-  'Écran Statistiques : vues, abonnés, engagement et vidéos publiées sur 30 jours': 'Stats screen: views, followers, engagement and videos posted over 30 days',
   'Groupes et partage': 'Groups and sharing',
   'Par client, artiste ou chaîne. Et en équipe.': 'By client, artist or channel. And as a team.',
-  'Rangez vos comptes en groupes : planning et statistiques se filtrent d’un geste. Partagez un groupe avec d’autres personnes, comme administrateur, éditeur ou lecteur.':
-    'Organize your accounts into groups: filter the schedule and stats in one tap. Share a group with other people as an admin, editor or viewer.',
-  'Écran Groupes : création d’un groupe et choix de ses comptes': 'Groups screen: creating a group and choosing its accounts',
-  'Prêt en trois étapes': 'Ready in three steps',
   'Connectez vos comptes': 'Connect your accounts',
-  'Par les connexions officielles de TikTok, Google et Meta.': 'Through the official TikTok, Google and Meta sign-ins.',
-  'Planifiez': 'Schedule',
-  'Une vidéo, les comptes ou un groupe, et l’heure.': 'A video, the accounts or a group, and the time.',
-  'Suivez les résultats': 'Track the results',
-  'Le statut de chaque publication, puis vos statistiques.': 'The status of each post, then your stats.',
   'Pourquoi Chapote CM': 'Why Chapote CM',
   'J’ai créé un compte Instagram, puis un second. Publier régulièrement demandait une planification, et l’app ne le permettait pas. Ensuite, pour plus de visibilité, pourquoi ne pas publier sur TikTok et YouTube ? Là, une vraie galère : je me retrouve avec 6 comptes, un planning pour chacun, et les mêmes vidéos en plus.':
     'I created an Instagram account, then a second one. Posting regularly meant planning ahead, and the app didn’t allow it. Then, for more visibility, why not post on TikTok and YouTube too? That’s when it became a real hassle: I ended up with 6 accounts, a schedule for each, and the same videos on top of that.',
   'J’ai cherché à automatiser, mais je ne gardais aucun visuel, ni la cohérence, ni même le suivi des stats. Certes, avec l’IA, on peut demander des bilans, mais rien n’est moins sûr. Donc l’appli, c’était pour moi.':
     'I tried to automate it, but I kept no visual overview, no consistency, not even any tracking of my stats. Sure, you can ask AI for reports, but nothing is less certain. So the app was for me.',
-  'Puis, au fil des démarches de demande d’API auprès de TikTok, Meta et YouTube, il fallait qu’elle ne soit pas personnelle mais utilisable par tous. La voici en V1, pour publier des vidéos courtes verticales sur TikTok, Instagram et YouTube. Pour moi, c’était simple : un dev s’y retrouve avec 10 000 fonctionnalités partout. Mais pour des personnes qui veulent juste partager leur contenu sur leurs réseaux, je cherche la simplicité, l’efficacité et le coût le moins cher pour vous.':
-    'Then, as I went through the API requests with TikTok, Meta and YouTube, it had to be not a personal tool but one anyone could use. Here it is as a V1, for posting short vertical videos on TikTok, Instagram and YouTube. For me it was simple: a developer can find their way through 10,000 features everywhere. But for people who just want to share their content on their networks, I’m aiming for simplicity, efficiency and the lowest cost for you.',
-  'Les axes d’amélioration sont immenses dans ma tête, et pas encore cadrés. Pour l’instant, recueillir vos avis et vos façons de faire est la plus grande valeur ajoutée de l’app. On le sait, les serveurs, les outils, le développement, ce n’est pas gratuit : pour l’instant, vos retours sont la vraie monnaie. Et si un jour un système d’abonnement est mis en place, les bêta-testeurs garderont une certaine liberté.':
+  'Puis, au fil des démarches de demande d’API auprès de TikTok, Meta et YouTube, il fallait qu’elle ne soit pas personnelle mais utilisable par tous. La voici en bêta : elle publie sur YouTube, LinkedIn et ton podcast, envoie sur TikTok en brouillon ou en privé le temps de son audit, et attend le feu vert de Meta pour Instagram, Threads et Facebook. Pour moi, c’était simple : un dev s’y retrouve avec 10 000 fonctionnalités partout. Mais pour des personnes qui veulent juste partager leur contenu sur leurs réseaux, je cherche la simplicité, l’efficacité et le coût le moins cher pour toi.':
+    'Then, as I went through the API requests with TikTok, Meta and YouTube, it had to be not a personal tool but one anyone could use. Here it is in beta: it posts to YouTube, LinkedIn and your podcast, sends to TikTok as a draft or privately while its audit runs, and waits for Meta’s green light for Instagram, Threads and Facebook. For me it was simple: a developer can find their way through 10,000 features everywhere. But for people who just want to share their content on their networks, I’m aiming for simplicity, efficiency and the lowest cost for you.',
+  'Les axes d’amélioration sont immenses dans ma tête, et pas encore cadrés. Pour l’instant, recueillir tes avis et tes façons de faire est la plus grande valeur ajoutée de l’app. On le sait, les serveurs, les outils, le développement, ce n’est pas gratuit : pour l’instant, tes retours sont la vraie monnaie. Et si un jour un système d’abonnement est mis en place, les bêta-testeurs garderont une certaine liberté.':
     'The ideas for improvement in my head are huge, and not framed yet. For now, collecting your feedback and the way you work is the biggest value for the app. As we all know, servers, tools and development aren’t free: for now, your feedback is the real currency. And if a subscription is ever introduced, beta testers will keep a certain freedom.',
   'Créateur de Chapote': 'Creator of Chapote',
   'Donner mon avis à Nathan': 'Send feedback to Nathan',
   'Questions fréquentes': 'Frequently asked questions',
+  'Un outil pour planifier et publier tes contenus sur tes réseaux sociaux, sur tous tes comptes en une fois, puis suivre tes statistiques et tes commentaires au même endroit. Il est pensé pour les community managers, les créateurs, les agences et les marques.':
+    'A tool to schedule and post your content on your social networks, on all your accounts at once, then follow your stats and comments in one place. It’s built for community managers, creators, agencies and brands.',
+  'Quels réseaux puis-je utiliser aujourd’hui ?': 'Which networks can I use today?',
+  'Sept réseaux, chacun à son état du jour. YouTube : tes vidéos et Shorts partent à l’heure choisie. Podcast : Chapote héberge le flux RSS de ton émission. LinkedIn : tu publies sur ton profil personnel, sans statistiques pour l’instant. TikTok : tes vidéos partent en brouillon ou en privé tant que l’audit de TikTok est en cours. Instagram, Threads et Facebook arrivent dès que Meta valide l’application. Le détail, réseau par réseau, est sur la page Fonctionnalités.':
+    'Seven networks, each with today’s status. YouTube: your videos and Shorts go out at the time you choose. Podcast: Chapote hosts your show’s RSS feed. LinkedIn: you post on your personal profile, without stats for now. TikTok: your videos go out as drafts or privately while TikTok’s audit is in progress. Instagram, Threads and Facebook arrive as soon as Meta approves the app. The details, network by network, are on the Features page.',
+  'Content, Community, Clip et Chain, c’est quoi ?': 'What are Content, Community, Clip and Chain?',
+  'Les apps de Chapote CM, sous un seul compte et dans un même menu. Content Manager (planning, publication, statistiques) et Community Manager (commentaires) sont incluses dans chaque compte. Clip Maker, qui découpe une vidéo longue en clips courts, est ouvert sur invitation. Chain Maker, pour les automatisations, est réservé à l’équipe Chapote pour l’instant.':
+    'The Chapote CM apps, under one account and in the same menu. Content Manager (schedule, posting, stats) and Community Manager (comments) come with every account. Clip Maker, which cuts a long video into short clips, is open by invitation. Chain Maker, for automations, is reserved for the Chapote team for now.',
+  'Faut-il créer un nouveau compte ?': 'Do I need to create a new account?',
+  'Pas si tu as déjà un compte Chapote : c’est le même sur chapote.fr, music.chapote.fr et cm.chapote.fr. Sinon, tu en crées un avec ton e-mail, avec Google ou avec Apple.':
+    'Not if you already have a Chapote account: it’s the same one on chapote.fr, music.chapote.fr and cm.chapote.fr. Otherwise, you create one with your email, with Google or with Apple.',
+  'Tu relies chaque réseau par sa page de connexion officielle. Chapote CM ne voit jamais tes mots de passe, et tu peux retirer l’accès à tout moment, depuis Chapote CM ou depuis le réseau. Chaque réseau a sa page de confidentialité, en bas de cette page.':
+    'You connect each network through its official sign-in page. Chapote CM never sees your passwords, and you can remove access at any time, from Chapote CM or from the network. Each network has its own privacy page, at the bottom of this page.',
+  'Où sont stockés mes fichiers ?': 'Where are my files stored?',
+  'Chez Chapote, dans un espace privé hébergé en France (OVHcloud). Tu n’as pas besoin de Google Drive : il reste facultatif, pour les comptes qui en avaient déjà relié un. Tes fichiers restent dans la limite du quota de ton espace ; quand il est plein, Chapote te demande ton accord avant de retirer le média des publications les plus anciennes déjà parties, jamais celui d’une publication programmée. Tu peux aussi faire supprimer tes médias 7, 30 ou 90 jours après leur publication.':
+    'With Chapote, in a private space hosted in France (OVHcloud). You don’t need Google Drive: it stays optional, for accounts that had already linked one. Your files stay within your space’s quota; when it is full, Chapote asks for your consent before removing the media of the oldest posts already published, never that of a scheduled post. You can also have your media deleted 7, 30 or 90 days after they are posted.',
+  'Rien pendant la bêta. Si un abonnement arrive un jour, les bêta-testeurs garderont une certaine liberté.':
+    'Nothing during the beta. If a subscription ever arrives, beta testers will keep a certain freedom.',
+  'Oui. Range tes comptes en groupes, par client, artiste ou chaîne, et partage un groupe avec d’autres personnes. Chacune voit son planning et ses statistiques selon son rôle : Admin, Peut publier ou Lecture seule.':
+    'Yes. Sort your accounts into groups, by client, artist or channel, and share a group with other people. Each person sees its schedule and stats according to their role: Admin, Can post or Read-only.',
   'Mes comptes sont-ils en sécurité ?': 'Are my accounts safe?',
-  'Vous vous connectez par les pages officielles de TikTok, de Google (YouTube) et de Meta (Instagram). Chapote CM ne voit jamais vos mots de passe. Vous pouvez retirer l’accès à tout moment, depuis Chapote CM ou depuis le réseau.':
-    'You sign in through the official pages of TikTok, Google (YouTube) and Meta (Instagram). Chapote CM never sees your passwords. You can remove access at any time, from Chapote CM or from the network.',
-  'Où vont mes vidéos ?': 'Where do my videos go?',
-  'Chez Chapote, dans un espace de stockage privé hébergé en France (OVHcloud). Elles partent sur vos réseaux à l’heure prévue, puis restent dans la limite du quota de votre espace : quand il est plein, Chapote vous demande votre accord avant de retirer le média des plus anciennes déjà publiées, jamais celui d’une vidéo programmée. Vous pouvez aussi choisir de supprimer vos médias publiés 7, 30 ou 90 jours après leur publication.':
-    'With Chapote, in a private storage space hosted in France (OVHcloud). They go out on your networks at the scheduled time, then stay within your space’s quota: when it is full, Chapote asks for your consent before removing the media of the oldest already-posted ones, never that of a scheduled video. You can also choose to delete your published media 7, 30 or 90 days after they are posted.',
   'Combien ça coûte ?': 'How much does it cost?',
-  'Chapote CM est gratuit pendant la bêta. Si un abonnement arrive un jour, les bêta-testeurs garderont une certaine liberté.':
-    'Chapote CM is free during the beta. If a subscription ever arrives, beta testers will keep some freedom.',
   'Puis-je travailler en équipe ?': 'Can I work as a team?',
-  'Oui. Partagez un groupe de comptes avec d’autres personnes. Chacun voit le planning et les statistiques de ce groupe, selon son rôle : administrateur, éditeur ou lecteur.':
-    'Yes. Share a group of accounts with other people. Everyone sees that group’s schedule and stats, according to their role: admin, editor or viewer.',
-  'Quels réseaux sont pris en charge ?': 'Which networks are supported?',
-  'TikTok, YouTube Shorts et Instagram Reels (compte professionnel Créateur ou Entreprise). Plusieurs comptes par réseau.':
-    'TikTok, YouTube Shorts and Instagram Reels (Creator or Business professional account). Several accounts per network.',
-  'Faut-il un nouveau compte ?': 'Do I need a new account?',
-  'Non si vous en avez déjà un : c’est le même compte Chapote que sur chapote.fr, par e-mail ou avec Google.':
-    'Not if you already have one: it’s the same Chapote account as on chapote.fr, with email or with Google.',
-  'Votre prochaine vidéo part à l’heure, partout.': 'Your next video goes out on time, everywhere.',
   'J’ai déjà un compte': 'I already have an account',
   'Disponible sur Google Play': 'Get it on Google Play',
-  'Planification et statistiques pour TikTok, YouTube et Instagram.': 'Scheduling and stats for TikTok, YouTube and Instagram.',
   'Donner mon avis': 'Give feedback',
   'Légal': 'Legal',
   'Confidentialité': 'Privacy',

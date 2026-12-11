@@ -101,7 +101,7 @@ const EN: Record<string, string> = {
   'C’est le moment où Chapote commence à travailler pour vous. Une minute suffit.': 'This is when Chapote starts working for you. One minute is enough.',
   'Choisissez une vidéo sur votre ordinateur (ou dans votre Bibliothèque Drive).': 'Pick a video on your computer (or from your Drive Library).',
   'Écrivez la légende une fois : elle part sur chaque compte.': 'Write the caption once: it goes out on every account.',
-  'Choisissez l’heure. Chapote publie, même ordinateur éteint.': 'Pick the time. Chapote publishes, even with your computer off.',
+  'Choisis l’heure. Chapote publie, même ordinateur éteint.': 'Pick the time. Chapote publishes, even with your computer off.',
   'Planifier ma première vidéo': 'Schedule my first video',
   'Je le ferai plus tard': 'I’ll do it later',
   'Revenir à l’étape {n}': 'Back to step {n}',

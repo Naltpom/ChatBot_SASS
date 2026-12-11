@@ -176,7 +176,7 @@ export default function Welcome() {
                   <ol className="card col" style={{ gap: 10, margin: 0, paddingLeft: 36 }}>
                     <li>{t('Choisissez une vidéo sur votre ordinateur.')}</li>
                     <li>{t('Écrivez la légende une fois : elle part sur chaque compte.')}</li>
-                    <li>{t('Choisissez l’heure. Chapote publie, même ordinateur éteint.')}</li>
+                    <li>{t('Choisis l’heure. Chapote publie, même ordinateur éteint.')}</li>
                   </ol>
                   <Link className="btn btn-primary btn-lg btn-block" to="/nouvelle"><Icon name="plus" size={18} />{t('Planifier ma première vidéo')}</Link>
                   <Link className="btn btn-ghost btn-block" to="/planning">{t('Je le ferai plus tard')}</Link>
