@@ -42,7 +42,7 @@ test('phrases = règles du référentiel, valeurs formatées', () => {
     assert.deepEqual(info.platforms[0].rules, rules.map(r => ruleLine(r, F)))
   }
   const tiktok = kindInfo('video', config, [], F).platforms[0].rules.map(r => r.text)
-  assert.deepEqual(tiktok.slice(0, 3), ['Formats : MP4, MOV, WebM', 'Durée : 10\u00a0min au plus', 'Fichier de 1\u00a0Go au plus'])
+  assert.deepEqual(tiktok.slice(0, 3), ['Formats : MP4, MOV, WebM', 'Durée : 10\u00a0min au plus', 'Fichier de 3.7\u00a0Go au plus'])
   const insta = kindInfo('video', { ...config, post_kinds: { video: ['instagram'] } }, [], F).platforms[0].rules.map(r => r.text)
   assert.ok(insta.includes('Durée : de 3\u00a0s à 15\u00a0min'))
   assert.ok(insta.includes('Fichier de 300\u00a0Mo au plus'))
@@ -53,7 +53,7 @@ test('phrases = règles du référentiel, valeurs formatées', () => {
 test('plafond d’envoi : celui du serveur sur la seule ligne globale, aucun pour un type sans fichier', () => {
   const info = kindInfo('video', config, [], F)
   assert.deepEqual(info.upload, { text: 'Tous les réseaux : Fichier de 500\u00a0Mo au plus', byAccount: null })
-  assert.ok(info.platforms[0].rules.some(r => r.text === 'Fichier de 1\u00a0Go au plus'))
+  assert.ok(info.platforms[0].rules.some(r => r.text === 'Fichier de 3.7\u00a0Go au plus'))
   assert.equal(kindInfo('video', null, [], F).upload?.text, 'Tous les réseaux : Fichier de 1\u00a0Go au plus')
   assert.equal(kindInfo('text', config, [], F).upload, null)
 })

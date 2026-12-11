@@ -50,8 +50,8 @@ export const POST_KINDS: readonly PostKindEntry[] = [
 export const POST_KIND_RULES: readonly PostKindRuleEntry[] = [
   // POST_KIND_RULES:debut
   {"kind": "*", "platform": "*", "limits": {"max_bytes": 1073741824}},
-  {"kind": "video", "platform": "tiktok", "limits": {"formats": ["MP4", "MOV", "WebM"], "duration_sec": 600, "max_bytes": 1073741824}, "by_account": ["duration_sec"], "notes": ["TikTok peut fixer une durée plus courte pour un créateur."]},
-  {"kind": "video", "platform": "youtube", "limits": {"formats": ["MP4", "MOV", "WebM"], "short_max_sec": 180, "duration_sec": 43200, "unverified_max_sec": 900, "max_bytes": 1073741824}, "by_account": ["unverified_max_sec"], "notes": ["Short : vidéo verticale ou carrée.", "Short ou vidéo au choix dans les options ; sans choix, le format suit la durée."]},
+  {"kind": "video", "platform": "tiktok", "limits": {"formats": ["MP4", "MOV", "WebM"], "duration_sec": 600, "max_bytes": 4000000000}, "by_account": ["duration_sec"], "notes": ["TikTok peut fixer une durée plus courte pour un créateur."]},
+  {"kind": "video", "platform": "youtube", "limits": {"formats": ["MP4", "MOV", "WebM"], "short_max_sec": 180, "duration_sec": 43200, "unverified_max_sec": 900, "max_bytes": 274877906944}, "by_account": ["unverified_max_sec"], "notes": ["Short : vidéo verticale ou carrée.", "Short ou vidéo au choix dans les options ; sans choix, le format suit la durée."]},
   {"kind": "video", "platform": "instagram", "limits": {"formats": ["MP4", "MOV"], "duration_sec": [3, 900], "max_bytes": 314572800}, "notes": ["Publiée en Reel."]},
   {"kind": "video", "platform": "threads", "limits": {"formats": ["MP4", "MOV"], "duration_sec": 300, "max_bytes": 1073741824}},
   {"kind": "video", "platform": "facebook", "limits": {"formats": ["MP4", "MOV"], "reel_max_sec": 90, "duration_sec": 14400, "max_bytes": 1073741824}, "notes": ["Reel ou vidéo classique au choix dans les options ; en automatique, le format suit la durée."]},

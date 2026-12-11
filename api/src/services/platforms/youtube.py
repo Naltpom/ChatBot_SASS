@@ -27,6 +27,7 @@ from src.core.time import utcnow
 from src.models import youtube as yt_models
 from src.models.cm import T_PUBLISHED, T_PUBLISHING
 from src.models.youtube import YouTubeAccount, YouTubePost
+from src.services import cm_media_direct
 from src.services import crypto
 from src.services import youtube_jobs
 from src.services import youtube_playlists
@@ -38,6 +39,14 @@ from src.services.platforms.base import RELEASED, Fail, Later, PlatformAdapter, 
 
 # Langue par défaut d'une vidéo (ancien cm_service.LANG, ré-exporté là-bas).
 LANG = re.compile(r"^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})?$")
+
+
+def video_max_bytes() -> int:
+    """Taille d'une vidéo YouTube publiée par cm : limite de YouTube sous le garde-fou CM_DIRECT_MAX_UPLOAD_MB.
+    YOUTUBE_MAX_UPLOAD_MB (`yt.max_upload_bytes`) reste propre au module YouTube de chapote.fr."""
+    return min(yt.MAX_VIDEO_SIZE, cm_media_direct.direct_max_bytes())
+
+
 # Saisie manuelle d'un lien publié (ancien routers/cm_manual.LINKS["youtube"] et YT_ID).
 MANUAL_LINK_RE = re.compile(r"^https://(?:(?:www\.|m\.)?youtube\.com/(?:shorts/|watch\?v=|live/)|youtu\.be/)[\w-]{6,}\S*$")
 YT_ID = re.compile(r"(?:shorts/|watch\?v=|live/|youtu\.be/)([\w-]{6,})")
@@ -213,7 +222,7 @@ class Adapter(PlatformAdapter):
                     f"{yt.LONG_MAX_DURATION_SEC // 3600} h maximum).")
         if duration > yt.UNVERIFIED_MAX_SEC and getattr(acc, "long_uploads", None) in yt.LONG_UPLOADS_LIMITED:
             return "YouTube : chaîne non vérifiée, 15 min au plus."
-        if size > yt.max_upload_bytes():
+        if size > video_max_bytes():
             return "YouTube : vidéo trop volumineuse."
         return None
 
