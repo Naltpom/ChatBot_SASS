@@ -72,3 +72,48 @@ export async function interceptCalendly(page: Page) {
 export async function openFrame(page: Page, state: E2EState, publicKey: string) {
   await page.goto(`${state.apiUrl}/widget-frame?key=${publicKey}`)
 }
+
+// Arbre à deux départs : `start` (membres, audience absente) et `starts.guest`
+// (visiteurs). Chaque menu a son message et son choix propres pour savoir lequel
+// le widget affiche.
+export const AUDIENCE_TREE = {
+  start: 'root',
+  starts: { guest: 'visitor' },
+  nodes: {
+    root: {
+      message: 'Menu des membres',
+      options: [{ label: 'Mes publications', next: 'posts' }],
+    },
+    posts: {
+      message: 'Vos publications sont dans le planning.',
+      options: [{ label: 'Menu principal', next: 'root' }],
+    },
+    visitor: {
+      message: 'Menu des visiteurs',
+      options: [{ label: 'Découvrir cm', next: 'discover' }],
+    },
+    discover: {
+      message: 'cm planifie vos publications.',
+      options: [{ label: 'Menu visiteur', next: 'visitor' }],
+    },
+  },
+}
+
+// Page hôte servie par page.route (aucun serveur derrière) qui charge le vrai
+// widget.js de l'API en mode bulle, panneau ouvert au chargement. L'origine
+// localhost passe le contrôle de domaine de l'API en ENV=dev.
+export const AUDIENCE_PAGE = 'http://localhost:3001/__e2e/widget-audience'
+
+export async function serveAudiencePage(page: Page, state: E2EState, publicKey: string) {
+  await page.route(`${AUDIENCE_PAGE}**`, (route: Route) => {
+    const audience = new URL(route.request().url()).searchParams.get('audience')
+    const attr = audience ? ` data-audience="${audience}"` : ''
+    route.fulfill({
+      status: 200,
+      contentType: 'text/html',
+      body: '<!doctype html><html><head><meta charset="utf-8"><title>Audience E2E</title></head><body>'
+        + `<script src="${state.apiUrl}/widget.js" data-bot-key="${publicKey}"${attr} data-open="true" defer></script>`
+        + '</body></html>',
+    })
+  })
+}

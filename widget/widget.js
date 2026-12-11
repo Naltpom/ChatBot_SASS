@@ -86,6 +86,10 @@
     if (!PATH_ONLY || !u) return u;
     try { const x = new URL(u); return x.origin + x.pathname; } catch (e) { return ""; }
   }
+  // data-audience="guest|member" : qui regarde la page. Envoyée à /session et /message pour que
+  // l'arbre serve le départ de cette audience ; absente, aucune clé n'est envoyée (départ par défaut).
+  const AUDIENCES = ["guest", "member"];
+  let AUDIENCE = safeEnum(script.getAttribute("data-audience"), AUDIENCES, "");
   // Assistant « mes données » (docs/CM_MCP.md) : la page hôte peut fournir un jeton court par message
   // (fonction asynchrone, jeton gardé EN MÉMOIRE seulement, jamais persisté) et une table
   // alias -> vrai nom, appliquée à l'AFFICHAGE des réponses (la conversation garde les alias).
@@ -229,7 +233,10 @@
     interacted: false, pendingTriggerMsg: null,
     // Persistance : history = fil mémorisé [{r,t,g}] ; restored/restoredOpen =
     // une session valide a été retrouvée au chargement (à ré-afficher).
-    history: [], restored: false, restoredOpen: false };
+    history: [], restored: false, restoredOpen: false,
+    // conv : numéro de la conversation affichée ; une réponse partie sous un autre numéro est
+    // ignorée. resetPending : changement d'audience arrivé pendant un envoi, appliqué à sa fin.
+    conv: 0, resetPending: false };
 
   // --- Persistance de session (localStorage, fenêtre 2 h) -------------------
   // On mémorise le token de session + l'historique du fil pour que la
@@ -242,9 +249,10 @@
   function persistSession() {
     if (PREVIEW_TOKEN) return; // aperçu : éphémère, jamais persisté (reset propre à chaque (re)chargement)
     if (!state.token) return; // rien à mémoriser sans session serveur
+    if (state.resetPending) return; // conversation d'une audience quittée : jamais remémorisée
     try {
       localStorage.setItem(SESS_KEY, JSON.stringify({
-        token: state.token, status: state.chatStatus, lastMsgId: state.lastMsgId,
+        token: state.token, audience: AUDIENCE, status: state.chatStatus, lastMsgId: state.lastMsgId,
         aiMode: state.aiMode, open: state.open, ts: Date.now(),
         msgs: (state.history || []).slice(-50), // borne anti-quota
       }));
@@ -261,6 +269,8 @@
       const s = JSON.parse(raw);
       // Token absent ou fenêtre 2 h dépassée -> on oublie (cooldown écoulé).
       if (!s || !s.token || !s.ts || (Date.now() - s.ts) > SESS_TTL) { clearSession(); return; }
+      // Conversation ouverte pour une autre audience (connexion ou déconnexion entre-temps) : oubliée.
+      if ((s.audience || "") !== AUDIENCE) { clearSession(); return; }
       state.token = s.token;
       state.chatStatus = s.status || "ai";
       state.aiMode = !!s.aiMode;
@@ -364,16 +374,18 @@
   // --- Session ---
   function openSession() {
     return getCaptchaToken().then(function (token) {
+      const body = {
+        public_key: BOT_KEY,
+        visitor_id: visitorId(),
+        page_url: pageUrl(),
+        parent_url: INLINE ? stripUrl(document.referrer) : null,
+        captcha_token: token,
+        journey: getJourney(),
+      };
+      if (AUDIENCE) body.audience = AUDIENCE;
       return api("/api/widget/session" + (PREVIEW_TOKEN ? "?preview_token=" + encodeURIComponent(PREVIEW_TOKEN) : ""), {
         method: "POST",
-        body: {
-          public_key: BOT_KEY,
-          visitor_id: visitorId(),
-          page_url: pageUrl(),
-          parent_url: INLINE ? stripUrl(document.referrer) : null,
-          captcha_token: token,
-          journey: getJourney(),
-        },
+        body: body,
       });
     }).then(function (data) {
       state.token = data.token;
@@ -1267,7 +1279,7 @@
     state.pollTimer = null;
     if (!isHuman() || !state.open || document.hidden) return;
     api("/api/widget/poll?after=" + state.lastMsgId, { auth: true })
-      .then(function (resp) {
+      .then(ifCurrent(function (resp) {
         // Session glissante : critique pendant l'attente passive
         applyTokenRotation(resp);
         (resp.messages || []).forEach(function (m) {
@@ -1277,8 +1289,8 @@
         });
         applyStatus(resp);
         maybeStartPolling(); // replanifie si toujours en mode humain
-      })
-      .catch(function (err) {
+      }))
+      .catch(ifCurrent(function (err) {
         if (err.status === 401 || err.status === 404) {
           // Session expirée (401) ou widget coupé (404 : bot suspendu, org
           // inactive) : retour SILENCIEUX au mode normal, JAMAIS le
@@ -1290,7 +1302,7 @@
         }
         // 429 : backoff ; autre erreur réseau : nouvel essai plus espacé
         schedulePoll(err.status === 429 ? 10000 : 5000);
-      });
+      }));
   }
 
   // Le statut serveur est AUTORITAIRE : appelé sur chaque réponse qui le porte
@@ -1326,7 +1338,7 @@
   // la demande INITIE la relation, un re-handshake propre est acceptable.
   function requestHandoff(retried) {
     return api("/api/widget/handoff", { method: "POST", auth: true })
-      .then(function (resp) {
+      .then(ifCurrent(function (resp) {
         applyTokenRotation(resp);
         clearOptions();
         if (resp.message) addMsg("bot", resp.message);
@@ -1336,13 +1348,13 @@
           state.lastMsgId = resp.last_message_id;
         }
         applyStatus(resp);
-      })
-      .catch(function (err) {
+      }))
+      .catch(ifCurrent(function (err) {
         if (err.status === 401 && !retried) {
           return openSession().then(function () { return requestHandoff(true); });
         }
         addMsg("bot", t("error_generic"));
-      });
+      }));
   }
 
   function renderResponse(resp) {
@@ -1494,19 +1506,19 @@
       state.busy = true;
       submit.disabled = true;
       postLead(body)
-        .then(function (resp) {
+        .then(ifCurrent(function (resp) {
           form.remove();
           addMsg("bot", resp.message || t("lead_sent"));
           addOptions(options);
-        })
-        .catch(function (e) {
+        }))
+        .catch(ifCurrent(function (e) {
           err.textContent = e.status === 429
             ? t("lead_too_many")
             : t("error_generic");
           err.style.display = "block";
           submit.disabled = false;
-        })
-        .finally(function () { state.busy = false; });
+        }))
+        .finally(release);
     });
     form.appendChild(submit);
     // Les choix du nœud (« ↩ Retour »…) restent proposés SOUS le formulaire : on peut en sortir sans
@@ -1528,10 +1540,14 @@
         return { role: m.r === "user" ? "user" : "assistant", content: String(m.t == null ? "" : m.t) };
       }).filter(function (m) { return m.content; });
     }
+    if (AUDIENCE) body.audience = AUDIENCE;
+    const conv = state.conv;
     return api("/api/widget/message", { method: "POST", auth: true, body: body })
-      // Sliding session : le serveur renouvelle le JWT quand l'expiration approche
-      .then(applyTokenRotation)
+      // Sliding session : le serveur renouvelle le JWT quand l'expiration approche. Le jeton
+      // d'une conversation remplacée entre-temps n'écrase jamais celui de la suivante.
+      .then(function (resp) { return conv === state.conv ? applyTokenRotation(resp) : resp; })
       .catch(function (err) {
+        if (conv !== state.conv) throw err;
         // Re-handshake silencieux : on ignore le message d'accueil (first)
         // pour ne pas l'empiler sur la conversation, et on rejoue la requête.
         return retryAfterSession(err, retried, function () { return postMessage(body, true); });
@@ -1561,15 +1577,15 @@
 
     setTyping(true);
     postMessage({ node: next, page_url: pageUrl() })
-      .then(renderResponse)
-      .catch(function () { addMsg("bot", t("error_generic")); })
-      .finally(function () { setTyping(false); state.busy = false; });
+      .then(ifCurrent(renderResponse))
+      .catch(ifCurrent(function () { addMsg("bot", t("error_generic")); }))
+      .finally(function () { setTyping(false); release(); });
   }
 
   // Re-affiche les options racine sans message visiteur (apres refus IA)
   function sendNodeSilent(node) {
     postMessage({ node: node, page_url: pageUrl() })
-      .then(function (resp) { addOptions(resp.options); })
+      .then(ifCurrent(function (resp) { addOptions(resp.options); }))
       .catch(function () { /* best-effort: analytics de nœud, échec ignoré */ });
   }
 
@@ -1581,9 +1597,9 @@
     clearOptions();
     setTyping(true);
     postMessage({ node: "__root__", page_url: pageUrl() })
-      .then(renderResponse)
-      .catch(function () { addMsg("bot", t("error_short")); })
-      .finally(function () { setTyping(false); state.busy = false; updateModeUI(); });
+      .then(ifCurrent(renderResponse))
+      .catch(ifCurrent(function () { addMsg("bot", t("error_short")); }))
+      .finally(function () { setTyping(false); updateModeUI(); release(); });
   }
 
   function fitInput() {
@@ -1611,13 +1627,13 @@
         if (tok) body.user_token = tok;
         return postMessage(body);
       })
-      .then(renderResponse)
-      .catch(function (err) {
+      .then(ifCurrent(renderResponse))
+      .catch(ifCurrent(function (err) {
         // Autre compte connecté sur ce navigateur : nouvelle conversation (jamais de mélange).
         if (err.status === 409) { resetChat(); return; }
         addMsg("bot", err.status === 429 ? t("error_too_fast") : t("error_generic"));
-      })
-      .finally(function () { setTyping(false); state.busy = false; });
+      }))
+      .finally(function () { setTyping(false); release(); });
   }
 
   // Restaure le fil PERSISTÉ (au lieu d'ouvrir une nouvelle session) : re-rend
@@ -1646,8 +1662,9 @@
     state.aiMode = state.config.mode === "ai";
     updateModeUI();
     setTyping(true);
+    const conv = state.conv;
     openSession()
-      .then(function (first) {
+      .then(ifCurrent(function (first) {
         if (state.config.mode === "ai") {
           // Accueil notables (CSAT) : le serveur persiste le message d'accueil
           addMsg("bot", first.message || t("ai_intro_short"), null, first.message_id || null);
@@ -1655,24 +1672,40 @@
         } else {
           renderResponse(first);
         }
-      })
-      .catch(function () { addMsg("bot", t("chat_unavailable")); })
+      }))
+      .catch(ifCurrent(function () { addMsg("bot", t("chat_unavailable")); }))
       .finally(function () {
-        setTyping(false); state.busy = false;
+        setTyping(false);
         // Trigger proactif : bulle LOCALE du message APRÈS l'accueil (aucun
-        // appel serveur, jamais de msgId -> pas de CSAT dessus)
-        if (state.pendingTriggerMsg) {
+        // appel serveur, jamais de msgId -> pas de CSAT dessus). Accueil ignoré
+        // (conversation remplacée) : la bulle attend l'accueil de la suivante.
+        if (state.pendingTriggerMsg && conv === state.conv) {
           addMsg("bot", state.pendingTriggerMsg);
           state.pendingTriggerMsg = null;
         }
+        release();
       });
   }
 
-  // Réinitialise la conversation : coupe le live chat, oublie la session serveur
-  // (token + statut), vide le fil et relance une session fraîche (menu d'accueil).
-  function resetChat() {
+  // Une réponse partie avant que la conversation soit remplacée (nouvelle audience,
+  // « Recommencer », autre compte) n'est jamais affichée dans la suivante.
+  function ifCurrent(fn) {
+    const conv = state.conv;
+    return function (x) { if (conv === state.conv) return fn(x); };
+  }
+
+  // Fin d'un envoi : applique le changement d'audience arrivé pendant l'attente.
+  function release() {
+    state.busy = false;
+    if (state.resetPending) restartForAudience();
+  }
+
+  // Oublie la conversation (session serveur, statut, fil) sans en ouvrir une autre.
+  function forgetConversation() {
     stopPolling();
     clearSession();
+    state.conv++;
+    state.resetPending = false;
     state.token = null;
     state.chatStatus = "ai";
     state.aiMode = state.config && state.config.mode === "ai";
@@ -1680,7 +1713,32 @@
     state.busy = false;
     state.restored = false;
     if (ui.msgs) ui.msgs.textContent = "";
+  }
+
+  // Réinitialise la conversation : coupe le live chat, oublie la session serveur
+  // (token + statut), vide le fil et relance une session fraîche (menu d'accueil).
+  function resetChat() {
+    forgetConversation();
     startSession();
+  }
+
+  // Nouvelle audience : panneau ouvert, nouvelle conversation tout de suite ; fermé, la
+  // suivante s'ouvre au prochain clic. Le fil d'un membre n'est jamais montré après sa déconnexion.
+  function restartForAudience() {
+    if (state.open) resetChat(); else forgetConversation();
+  }
+
+  function setAudience(a) {
+    const next = safeEnum(a, AUDIENCES, "");
+    if (next === AUDIENCE) return;
+    AUDIENCE = next;
+    if (state.busy) {
+      state.conv++;
+      state.resetPending = true;
+      clearSession();
+      return;
+    }
+    restartForAudience();
   }
 
   // Accessibilité — gestion du focus du panneau (boîte de dialogue modale).
@@ -1892,6 +1950,7 @@
         close: function () { if (!INLINE && state.open) toggle(); },
         setAppearance: setAppearance,
         setUserTokenProvider: function (fn) { userTokenProvider = typeof fn === "function" ? fn : null; },
+        setAudience: setAudience,
         setAliases: setAliases,
       };
       try { window.dispatchEvent(new CustomEvent("chapote-widget-ready", { detail: { key: BOT_KEY } })); } catch (e) { /* navigateur ancien */ }

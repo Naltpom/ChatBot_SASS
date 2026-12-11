@@ -173,12 +173,16 @@ rendu comparé au pixel près avec la version de `master`, en clair et en sombre
 | `data-theme` | `light` ou `dark` (le ton des surfaces sombres vient du design du bot : `surfaceTone`) |
 | `data-open="true"` | ouvre le panneau dès qu'il est prêt (chargement au clic) |
 | `data-url-mode="path"` | n'envoie que l'origine + le chemin de la page, jamais les paramètres ni le fragment |
+| `data-audience` | `guest` (visiteur non connecté) ou `member` : envoyé dans `/api/widget/session` et `/api/widget/message`, l'arbre sert le départ de cette audience (`starts`, docs/FONCTIONNALITES_BOT.md) ; absent : aucune audience envoyée, départ `start` ; une conversation gardée dans le navigateur pour une autre audience est oubliée au chargement |
 | CSS `--chapote-widget-lift` | décalage vertical en plus (bulle, accroche, panneau), ex. au-dessus d'une barre d'onglets |
 
 API JavaScript pour la page hôte, une entrée par clé :
 `window.ChapoteWidget["pk_…"].open()`, `.close()`, `.setAppearance({ color, colorText, theme })`,
 `.setUserTokenProvider(fn)` et `.setAliases(table)` (mode « mes données », voir `docs/CM_MCP.md`)
 (sans effet si rien ne change).
+`.setAudience("guest" | "member")` (valeur inconnue = sans audience) : sans effet si l'audience ne
+change pas ; sinon nouvelle conversation, tout de suite si le panneau est ouvert, au prochain clic
+s'il est fermé. Un message en cours d'envoi se termine d'abord et sa réponse n'est pas affichée.
 Événement `chapote-widget-ready` (`detail.key`) quand le widget est prêt.
 
 Captures (page d'accueil, mobile 390 px, trois couleurs en clair et en sombre, bulle fermée,
