@@ -1,8 +1,8 @@
 // Traductions anglaises (clé = texte français exact passé à t()) : en-tête des pages publiques pré-rendues
 // (public-head.ts : titres, descriptions, image d'aperçu, données structurées de l'accueil).
 const EN: Record<string, string> = {
-  'Programme ton contenu une fois, il part à l’heure sur YouTube, Instagram, Threads, Facebook, LinkedIn, TikTok et ton podcast. Gratuit pendant la bêta.':
-    'Social media scheduler: plan your content once, it goes out on time on YouTube, Instagram, Threads, Facebook, LinkedIn, TikTok and your podcast. Free in beta.',
+  'Programme tes contenus sur tous tes réseaux : YouTube, LinkedIn, podcast, TikTok en brouillon, Instagram, Threads et Facebook en bêta Meta. Gratuit en bêta.':
+    'Social media scheduler for all your networks: YouTube, LinkedIn, podcasts, TikTok as drafts, Instagram, Threads and Facebook in Meta beta. Free in beta.',
   'Politique de confidentialité · Chapote CM': 'Privacy policy · Chapote CM',
   'Données traitées par Chapote CM (cm.chapote.fr), conformément au RGPD : comptes YouTube, LinkedIn, TikTok, Instagram, Threads et Facebook, émissions de podcast, fichiers stockés en France (OVHcloud), Google Drive facultatif, durées de conservation et tes droits.':
     'Data processed by Chapote CM under the GDPR: YouTube, LinkedIn, TikTok, Instagram, Threads, Facebook and podcast data, files stored in France, your rights.',
@@ -13,8 +13,8 @@ const EN: Record<string, string> = {
     'How the Chapote CM Assistant uses artificial intelligence: data sent, provider, retention and your choices.',
   'Ce que Chapote CM sait publier, réseau par réseau : vidéos, images, stories, commentaires, statistiques. Ce qui est disponible aujourd’hui, ce qui arrive, et le comparatif daté avec 11 outils de programmation.':
     'What Chapote CM publishes, network by network: videos, images, stories, comments, analytics. Available today, coming next, and a dated comparison with 11 tools.',
-  'Podcasts, Pinterest, LinkedIn, X, Snapchat, Telegram, Discord, Bluesky… Les réseaux que Chapote CM veut ajouter, dans notre ordre de priorité, sans date promise.':
-    'Podcasts, Pinterest, LinkedIn, X, Snapchat, Telegram, Discord, Bluesky… The networks Chapote CM wants to add next, in order of priority, with no promised date.',
+  'Pinterest, X, Snapchat, Telegram, Discord, Bluesky… Les réseaux que Chapote CM veut ajouter, dans notre ordre de priorité, sans date promise.':
+    'Pinterest, X, Snapchat, Telegram, Discord, Bluesky… The networks Chapote CM wants to add next, in order of priority, with no promised date.',
   'Branchez Claude, ChatGPT, Perplexity, Mistral, VS Code, Cursor ou Claude Code sur votre compte Chapote CM : planning, statistiques, commentaires. Comment le connecter, la liste complète des actions et la sécurité (OAuth, révocation).':
     'Connect Claude, ChatGPT, Perplexity, Mistral, VS Code, Cursor or Claude Code to Chapote CM: schedule, analytics, comments. Setup, every action, security.',
   'Types de publication et leurs règles sur TikTok, YouTube, Instagram, Threads, Facebook, LinkedIn et en podcast : formats, durées, tailles, nombre d’éléments.':
@@ -25,8 +25,8 @@ const EN: Record<string, string> = {
   'Chapote CM : « Tu postes encore ton contenu à la main sur chaque réseau ? » À côté, un téléphone et ses notifications, une corvée par réseau : YouTube, Podcast, Instagram et TikTok.':
     'Chapote CM, in French: “Still posting your content by hand on every network?” Next to it, a phone and its notifications, one chore per network: YouTube, Podcast, Instagram and TikTok.',
   'Planificateur de réseaux sociaux': 'Social media scheduler',
-  'Planification et publication sur YouTube (vidéos et Shorts), Instagram, Threads, Facebook, LinkedIn (profil personnel, sans statistiques pour l’instant) et en podcast (flux RSS hébergé par Chapote)':
-    'Scheduling and publishing on YouTube (videos and Shorts), Instagram, Threads, Facebook, LinkedIn (personal profile, no analytics yet) and podcasts (RSS feed hosted by Chapote)',
+  'Planification et publication sur YouTube (vidéos et Shorts), LinkedIn (profil personnel, sans statistiques pour l’instant) et en podcast (flux RSS hébergé par Chapote) ; sur Instagram, Threads et Facebook pendant la bêta, pour les comptes ajoutés comme testeurs de l’app Meta de Chapote, l’ouverture à tous attendant la validation de Meta':
+    'Scheduling and publishing on YouTube (videos and Shorts), LinkedIn (personal profile, no analytics yet) and podcasts (RSS feed hosted by Chapote); on Instagram, Threads and Facebook during the beta, for accounts added as testers of Chapote’s Meta app, with opening to everyone awaiting Meta’s approval',
   'TikTok : la vidéo arrive dans l’app TikTok, en brouillon ou publiée en privé, et tu valides la publication':
     'TikTok: the video lands in the TikTok app, as a draft or posted privately, and you approve the post',
   'Plusieurs comptes par réseau, un fichier envoyé une seule fois': 'Several accounts per network, one file uploaded once',

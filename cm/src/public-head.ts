@@ -10,7 +10,7 @@ export const PAGE_HEADS: Record<string, { title: string; description: string }> 
   '/': {
     // Même titre que l'onglet ouvert par Accueil.tsx : le résultat de recherche annonce la page qu'on trouve.
     title: 'Chapote CM · Programme ton contenu sur tous tes réseaux',
-    description: 'Programme ton contenu une fois, il part à l’heure sur YouTube, Instagram, Threads, Facebook, LinkedIn, TikTok et ton podcast. Gratuit pendant la bêta.',
+    description: 'Programme tes contenus sur tous tes réseaux : YouTube, LinkedIn, podcast, TikTok en brouillon, Instagram, Threads et Facebook en bêta Meta. Gratuit en bêta.',
   },
   '/privacy': {
     title: 'Politique de confidentialité · Chapote CM',
@@ -34,7 +34,7 @@ export const PAGE_HEADS: Record<string, { title: string; description: string }> 
   },
   '/vision': {
     title: 'Notre vision : les réseaux qui arrivent sur Chapote CM',
-    description: 'Podcasts, Pinterest, LinkedIn, X, Snapchat, Telegram, Discord, Bluesky… Les réseaux que Chapote CM veut ajouter, dans notre ordre de priorité, sans date promise.',
+    description: 'Pinterest, X, Snapchat, Telegram, Discord, Bluesky… Les réseaux que Chapote CM veut ajouter, dans notre ordre de priorité, sans date promise.',
   },
   '/connecteur-mcp': {
     title: 'Connecteur MCP de Chapote CM : votre assistant IA branché sur vos réseaux',
@@ -58,7 +58,7 @@ export const HOME_CATEGORY = 'Planificateur de réseaux sociaux'
 // États des réseaux recopiés de la vue bêta de src/landing/plateformes-logic.ts : à changer avec elle, sinon les
 // moteurs lisent une promesse que la page ne fait plus.
 export const HOME_FEATURES: readonly string[] = [
-  'Planification et publication sur YouTube (vidéos et Shorts), Instagram, Threads, Facebook, LinkedIn (profil personnel, sans statistiques pour l’instant) et en podcast (flux RSS hébergé par Chapote)',
+  'Planification et publication sur YouTube (vidéos et Shorts), LinkedIn (profil personnel, sans statistiques pour l’instant) et en podcast (flux RSS hébergé par Chapote) ; sur Instagram, Threads et Facebook pendant la bêta, pour les comptes ajoutés comme testeurs de l’app Meta de Chapote, l’ouverture à tous attendant la validation de Meta',
   'TikTok : la vidéo arrive dans l’app TikTok, en brouillon ou publiée en privé, et tu valides la publication',
   'Plusieurs comptes par réseau, un fichier envoyé une seule fois',
   'Types de publication : vidéo, image, texte, carrousel, story, son, sondage, texte long, fil de posts et document, selon ce que chaque réseau accepte',

@@ -81,7 +81,7 @@ export default function Promesse() {
       <div className="tr-wrap tr-pm-in">
         <div className="tr-pm-texte">
           <h2 id="tr-pm-titre">{t('Planifie une fois.')}</h2>
-          <p className="tr-sous">{t('Tu prépares la publication une fois pour tous tes comptes. Chaque carte montre ce que le réseau en fait aujourd’hui.')}</p>
+          <p className="tr-sous">{t('Tu prépares la publication une fois pour tous tes comptes. Chaque carte montre ce que le réseau en fait aujourd’hui ; Instagram, Threads et Facebook sont en bêta Meta, pour les comptes testeurs.')}</p>
           <button type="button" className="tr-secondaire" onClick={rejoue}>{t('Rejouer la démo')}</button>
           <p className="sr-only" role="status">{envois > 0 ? t(fin.text, fin.vars) : ''}</p>
         </div>

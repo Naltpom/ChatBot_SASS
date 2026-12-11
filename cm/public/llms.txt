@@ -1,14 +1,14 @@
 # Chapote CM
 
-> Chapote CM (cm.chapote.fr) est un outil français de community management, gratuit pendant la bêta. Sa promesse : « Planifie une fois. Publie partout. » On planifie une vidéo, une image, un texte ou un épisode de podcast, et il part à l'heure choisie sur tous ses comptes, avec un planning, des statistiques et des commentaires réunis, le stockage des fichiers inclus et le partage en équipe. Édité par Chapote (https://chapote.fr).
+> Chapote CM (cm.chapote.fr) est un outil français de community management, gratuit pendant la bêta. Sa promesse : « Planifie une fois. Publie partout. » On planifie une vidéo, une image, un texte ou un épisode de podcast une seule fois pour tous ses comptes : il part à l'heure choisie sur YouTube, LinkedIn et en podcast, arrive en brouillon ou en privé sur TikTok, et part sur Instagram, Threads et Facebook pendant la bêta pour les comptes testeurs de l'app Meta de Chapote. Planning, statistiques et commentaires sont réunis, le stockage des fichiers est inclus, et l'équipe partage les comptes. Édité par Chapote (https://chapote.fr).
 
 ## Réseaux
 
 - **YouTube** : vidéos et Shorts publiés à l'heure choisie.
-- **Instagram, Threads et Facebook** : publications parties à l'heure choisie.
+- **Instagram, Threads et Facebook** : pendant la bêta, publications parties à l'heure choisie une fois le compte ajouté comme testeur de l'app Meta de Chapote ; l'ouverture à tous attend la validation de Meta.
 - **Podcast** : Chapote héberge le flux RSS de l'émission ; une vidéo ou un son programmé devient un épisode, relevé ensuite par Spotify, Apple Podcasts ou Deezer.
 - **LinkedIn** : publication sur le profil personnel, sans statistiques pour l'instant.
-- **TikTok** : la vidéo arrive dans l'app TikTok, en brouillon ou publiée en privé, et l'utilisateur valide la publication.
+- **TikTok** : tant que l'audit de TikTok est en cours, la vidéo arrive dans l'app TikTok, en brouillon ou publiée en privé, et l'utilisateur valide la publication.
 
 ## Ce que fait Chapote CM
 
@@ -55,7 +55,7 @@ Community managers, content managers, freelances et agences social media, créat
 ## Guides et comparatifs
 
 - [Guides](https://cm.chapote.fr/guides): programmer une vidéo TikTok, un Short YouTube, un Reel Instagram, un post Threads ou LinkedIn, un épisode de podcast, publier la même vidéo sur TikTok, Reels et Shorts, ou publier depuis un assistant IA (MCP), avec ce que chaque réseau permet vraiment.
-- [Alternatives](https://cm.chapote.fr/alternatives): Chapote CM comparé à Metricool et à Buffer, faits et sources des deux côtés.
+- [Alternatives](https://cm.chapote.fr/alternatives): Chapote CM comparé à Metricool, Buffer et Hootsuite, faits et sources des deux côtés.
 - Versions anglaises : [guides](https://cm.chapote.fr/en/guides) et [alternatives](https://cm.chapote.fr/en/alternatives).
 
 ## Version anglaise

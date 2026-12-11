@@ -22,13 +22,13 @@ const EN: Record<string, string> = {
   'Tu postes encore\nton contenu à la main\nsur chaque réseau ?': 'Still posting\nyour content by hand\non every network?',
 
   // Démo et réseaux
-  'Tu prépares la publication une fois pour tous tes comptes. Chaque carte montre ce que le réseau en fait aujourd’hui.': 'You prepare the post once for all your accounts. Each card shows what the network does with it today.',
+  'Tu prépares la publication une fois pour tous tes comptes. Chaque carte montre ce que le réseau en fait aujourd’hui ; Instagram, Threads et Facebook sont en bêta Meta, pour les comptes testeurs.': 'You prepare the post once for all your accounts. Each card shows what the network does with it today; Instagram, Threads and Facebook are in Meta beta, for tester accounts.',
   'Rejouer la démo': 'Replay the demo',
   'Le détail, réseau par réseau': 'The details, network by network',
 
   // Fonctions
   'Programme ta vidéo pour jeudi : elle part jeudi à l’heure choisie, même ordinateur éteint. Chaque publication montre son statut sur chaque réseau, jour par jour.': 'Schedule your video for Thursday: it goes out Thursday at the time you chose, even with your computer off. Each post shows its status on each network, day by day.',
-  'Les commentaires de YouTube, Instagram, Threads et Facebook arrivent dans une seule liste. Tu les lis, tu y réponds, tu les ranges par étiquettes et tu ouvres la vidéo d’un geste.': 'Comments from YouTube, Instagram, Threads and Facebook land in a single list. You read them, reply to them, sort them with labels and open the video in one tap.',
+  'Les commentaires de YouTube, Instagram, Threads et Facebook (bêta Meta) arrivent dans une seule liste. Tu les lis, tu y réponds, tu les ranges par étiquettes et tu ouvres la vidéo d’un geste.': 'Comments from YouTube, Instagram, Threads and Facebook (Meta beta) land in a single list. You read them, reply to them, sort them with labels and open the video in one tap.',
   'Tes commentaires, rangés au même endroit.': 'Your comments, sorted in one place.',
   'Demande de morceau': 'Track request',
   'Choisis l’heure, c’est programmé.': 'Pick the time, it’s scheduled.',
