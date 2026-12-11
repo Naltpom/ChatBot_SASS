@@ -164,8 +164,10 @@ suivants (une vidéo longue pèse parfois plusieurs Go ; sa copie se fait dans l
   `error_message`) ; `POST /targets/{id}/retry` renvoie toute la vidéo.
 - À l'heure : cible `PUBLISHED` dès que YouTube l'a rendue publique, `published_at` = heure prévue, un seul envoi en
   tout ; la vidéo déjà chez YouTube (ou en cours d'envoi) n'a plus besoin du fichier du post. Envoi interrompu par
-  un redémarrage de cm (rien de la tâche depuis 10 min) : relancé depuis la copie de la vidéo s'il a commencé depuis
-  moins de 3 h, sinon cible `FAILED` (« Envoi de la vidéo vers YouTube interrompu. Relancez la publication. »). Encore privée 30 min après l'heure (projet Google pas audité) : `PUBLISHED` quand même, `notice` « YouTube a
+  un redémarrage de cm, ou sans nouvelles de sa tâche depuis 10 min (base injoignable) : relancé depuis la copie de la
+  vidéo s'il a commencé depuis moins de 3 h, sinon cible `FAILED` (« Envoi de la vidéo vers YouTube interrompu.
+  Relancez la publication. ») ; une tâche encore vivante qui finit son envoi après la relance supprime la vidéo
+  qu'elle vient de créer, une seule reste chez YouTube. Encore privée 30 min après l'heure (projet Google pas audité) : `PUBLISHED` quand même, `notice` « YouTube a
   gardé la vidéo privée : … Passez-la en public depuis YouTube Studio. ».
 - Avant la sortie, ce qui change dans cm est reporté sur la vidéo au passage suivant :
   - cible annulée, en pause, à publier à la main, en échec, ou post annulé → vidéo supprimée de YouTube ; de même pour
@@ -174,8 +176,9 @@ suivants (une vidéo longue pèse parfois plusieurs Go ; sa copie se fait dans l
     l'avance, et à son heure suit les règles de la publication : « à publier à la main », pause…) ; une vidéo déjà
     sortie, ou à moins de 2 min de sa sortie, ne l'est jamais : cible notée publiée, ou `notice` « Publication annulée
     trop tard : la vidéo est déjà sortie sur YouTube. » si elle a été annulée. Changement survenu pendant l'envoi :
-    la vidéo est supprimée dès que YouTube l'a reçue, si sa sortie n'est pas passée de plus de 10 s (YouTube la traite
-    encore). Une cible encore programmée dont la vidéo n'a pas pu être retirée à temps, ou dont l'envoi n'est pas fini
+    la vidéo est supprimée dès que YouTube l'a reçue (il la traite encore, elle n'est pas sortie), même après son
+    heure ; pour une cible encore programmée que seule la publication arrêterait, seulement si sa sortie n'est pas
+    passée de plus de 10 s. Une cible encore programmée dont la vidéo n'a pas pu être retirée à temps, ou dont l'envoi n'est pas fini
     à son heure, n'est pas arrêtée à son heure (ni « à publier à la main », ni en pause) : elle suit l'envoi puis la
     sortie de YouTube jusqu'à `PUBLISHED`, `notice` « YouTube : la vidéo est sortie malgré l'arrêt de la
     publication, faute d'avoir pu être retirée de la chaîne à temps. » ;

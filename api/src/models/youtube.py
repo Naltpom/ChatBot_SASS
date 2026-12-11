@@ -121,6 +121,9 @@ class YouTubePost(Base):
     received_bytes = Column(BigInteger, nullable=False, default=0)
     duration_sec = Column(Float, nullable=True)
     tmp_path = Column(String, nullable=True)
+    # Tâche d'envoi qui a la ligne : augmenté par youtube_jobs.resume_stale à chaque relance. Une tâche dont le numéro
+    # n'est plus celui-ci n'écrit plus rien et supprime la vidéo qu'elle a créée chez YouTube.
+    upload_run = Column(Integer, nullable=False, default=0, server_default=text("0"))
     # YouTube
     video_id = Column(String, nullable=True, index=True)
     status = Column(String, nullable=False, default=POST_RECEIVING, index=True)

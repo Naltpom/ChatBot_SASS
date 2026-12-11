@@ -19,6 +19,7 @@ import logging
 import os
 import time
 import uuid
+from contextlib import suppress
 from datetime import timedelta
 from pathlib import Path
 from typing import Callable, Optional
@@ -77,14 +78,19 @@ def tmp_dir() -> Path:
     return p
 
 
-def remove_tmp(post: YouTubePost) -> None:
-    if post.tmp_path:
+def _unlink(path: Optional[str], post_id: int) -> None:
+    if path:
         try:
-            os.unlink(post.tmp_path)
+            os.unlink(path)
         except FileNotFoundError:
             pass
         except OSError as e:
-            logger.warning("YouTube : suppression du fichier temporaire du post %s impossible (%s)", post.id, e)
+            logger.warning("YouTube : suppression du fichier temporaire du post %s impossible (%s)", post_id, e)
+
+
+def remove_tmp(post: YouTubePost) -> None:
+    if post.tmp_path:
+        _unlink(post.tmp_path, post.id)
         post.tmp_path = None
 
 
@@ -127,38 +133,58 @@ async def _copy_source(db: AsyncSession, post: YouTubePost) -> None:
 # Envoi d'une publication
 # --------------------------------------------------------------------------
 
-async def process_post(db: AsyncSession, post: YouTubePost) -> None:
-    """Session d'envoi + morceaux depuis le fichier temporaire. Le fichier est
-    supprimé dans tous les cas. Ne lève pas : l'échec est porté par le post."""
-    if post.status != POST_QUEUED:
-        return
-    # Compte pas encore finalisé (parcours d'inscription cm) : rien ne part, même par une nouvelle tentative.
-    from src.services import cm_provisional
-    refusal = await cm_provisional.publish_refusal(db, (post.owner_user_id, post.user_id), await _cm_post_id(db, post))
-    if refusal:
-        _fail(post, "signup_unfinished", refusal)
-        await db.commit()
-        return
-    if post.tmp_path is None:
-        try:
-            await _copy_source(db, post)
-        except Exception as e:  # noqa: BLE001 — fichier local ou magasin des médias : l'envoi échoue
-            logger.warning("YouTube : vidéo du post %s pas copiée pour l'envoi (%s)", post.id, type(e).__name__)
-            _fail(post, "media_missing", "La vidéo n'est plus disponible : recréez la publication.")
-            await db.commit()
-            return
-    acc = await db.get(YouTubeAccount, post.youtube_account_id)
+class _Superseded(Exception):
+    """La ligne a été reprise par `resume_stale` : elle appartient à la tâche relancée."""
+
+
+async def _own(db: AsyncSession, post_id: int, run: int) -> bool:
+    """La ligne est encore à la tâche `run`. Verrouillée jusqu'au commit qui suit : `resume_stale` ne la reprend
+    pas entre ce contrôle et l'écriture."""
+    current = (await db.execute(select(YouTubePost.upload_run).where(YouTubePost.id == post_id)
+                                .with_for_update())).scalar_one_or_none()
+    return current == run
+
+
+async def _drop(db: AsyncSession, post_id: int, tmp: Optional[str]) -> bool:
+    """Rien n'est écrit sur la ligne ; seule la copie de cette tâche est supprimée."""
+    with suppress(Exception):       # base injoignable : la transaction meurt avec la connexion
+        await db.rollback()
+    _unlink(tmp, post_id)
+    return False
+
+
+async def _settle(db: AsyncSession, post_id: int, run: int, tmp: Optional[str], code: str, message: str) -> bool:
+    """Envoi fini sans vidéo chez YouTube : échec noté si la ligne est encore à cette tâche. Reprise entre-temps, ou
+    base injoignable : rien n'est écrit (une ligne restée en cours est relancée par `resume_stale`)."""
     try:
-        if acc is None:
-            raise yt.ReconnectRequired("chaîne supprimée")
-        post.status = POST_UPLOADING
-        await db.commit()
-        token = await yt.valid_access_token(db, acc)
-        session_url = await yt.start_upload(token, yt.video_resource(post), post.video_size,
-                                            post.mime_type, post.notify_subscribers)
-        video = await yt.upload_file(session_url, post.tmp_path, post.video_size, post.mime_type)
-        if not video.get("id"):
-            raise yt.YouTubeError("invalid_response", "Identifiant de vidéo absent")
+        if await _own(db, post_id, run):
+            _fail(await db.get(YouTubePost, post_id), code, message)
+            await db.commit()
+            _unlink(tmp, post_id)
+            return True
+    except Exception as e:  # noqa: BLE001 — base injoignable
+        logger.warning("YouTube : échec de l'envoi du post %s pas noté (%s)", post_id, type(e).__name__)
+    return await _drop(db, post_id, tmp)
+
+
+async def _discard(token: str, post_id: int, video_id: str) -> None:
+    """Vidéo créée par une tâche qui ne peut pas la noter : supprimée, sinon elle sortirait à son heure sans être
+    suivie. YouTube la traite encore : elle n'est pas sortie."""
+    try:
+        await yt.delete_video(token, video_id)
+        logger.info("YouTube : vidéo de l'envoi en double du post %s supprimée", post_id)
+    except Exception as e:  # noqa: BLE001 — rien d'autre à tenter : l'erreur est journalisée
+        logger.error("YouTube : vidéo %s du post %s pas notée ni supprimée (%s) : à supprimer dans YouTube Studio",
+                     video_id, post_id, type(e).__name__)
+
+
+async def _record(db: AsyncSession, post: YouTubePost, run: int, video: dict, token: str) -> None:
+    """Vidéo reçue par YouTube notée sur la ligne. Ligne reprise par `resume_stale`, base injoignable ou commit en
+    échec : la vidéo est supprimée chez YouTube et l'exception remonte."""
+    post_id = post.id
+    try:
+        if not await _own(db, post_id, run):
+            raise _Superseded()
         post.video_id = video["id"]
         st = video.get("status") or {}
         post.upload_status = st.get("uploadStatus")
@@ -167,23 +193,62 @@ async def process_post(db: AsyncSession, post: YouTubePost) -> None:
         post.error_message = None
         remove_tmp(post)
         await db.commit()
+    except BaseException:
+        await _discard(token, post_id, video["id"])
+        raise
+
+
+async def process_post(db: AsyncSession, post: YouTubePost, run: Optional[int] = None) -> bool:
+    """Session d'envoi + morceaux depuis le fichier temporaire, pour la tâche `run` (`upload_run` à son départ). Le
+    fichier est supprimé dans tous les cas. Ne lève pas : l'échec est porté par le post. Rend False si la ligne a été
+    reprise par `resume_stale` (rien n'est écrit, la vidéo créée par cette tâche est supprimée chez YouTube) ou si
+    la base n'a pas pu noter la fin de l'envoi."""
+    if post.status != POST_QUEUED:
+        return True
+    post_id, run = post.id, post.upload_run if run is None else run
+    # Compte pas encore finalisé (parcours d'inscription cm) : rien ne part, même par une nouvelle tentative.
+    from src.services import cm_provisional
+    refusal = await cm_provisional.publish_refusal(db, (post.owner_user_id, post.user_id), await _cm_post_id(db, post))
+    if refusal:
+        return await _settle(db, post_id, run, None, "signup_unfinished", refusal)
+    if post.tmp_path is None:
+        try:
+            await _copy_source(db, post)
+        except Exception as e:  # noqa: BLE001 — fichier local ou magasin des médias : l'envoi échoue
+            logger.warning("YouTube : vidéo du post %s pas copiée pour l'envoi (%s)", post_id, type(e).__name__)
+            return await _settle(db, post_id, run, None, "media_missing",
+                                 "La vidéo n'est plus disponible : recréez la publication.")
+    tmp = post.tmp_path
+    acc = await db.get(YouTubeAccount, post.youtube_account_id)
+    try:
+        if acc is None:
+            raise yt.ReconnectRequired("chaîne supprimée")
+        if not await _own(db, post_id, run):
+            raise _Superseded()
+        post.status = POST_UPLOADING
+        await db.commit()
+        token = await yt.valid_access_token(db, acc)
+        session_url = await yt.start_upload(token, yt.video_resource(post), post.video_size,
+                                            post.mime_type, post.notify_subscribers)
+        video = await yt.upload_file(session_url, post.tmp_path, post.video_size, post.mime_type)
+        if not video.get("id"):
+            raise yt.YouTubeError("invalid_response", "Identifiant de vidéo absent")
+        await _record(db, post, run, video, token)
+    except _Superseded:
+        logger.info("YouTube : envoi du post %s repris par une autre tâche", post_id)
+        return await _drop(db, post_id, tmp)
     except yt.ReconnectRequired:
-        _fail(post, "reconnect_required", yt.ERROR_MESSAGES["invalid_grant"])
-        await db.commit()
+        return await _settle(db, post_id, run, tmp, "reconnect_required", yt.ERROR_MESSAGES["invalid_grant"])
     except yt.YouTubeError as e:
-        logger.warning("YouTube : envoi du post %s refusé (%s, HTTP %s)", post.id, e.code, e.http_status)
-        _fail(post, e.code, e.describe())
-        await db.commit()
+        logger.warning("YouTube : envoi du post %s refusé (%s, HTTP %s)", post_id, e.code, e.http_status)
+        return await _settle(db, post_id, run, tmp, e.code, e.describe())
     except Exception:
-        logger.exception("YouTube : envoi du post %s en échec", post.id)
-        _fail(post, "internal_error", "Erreur interne pendant l'envoi de la vidéo à YouTube. Réessayez.")
-        await db.commit()
-    finally:
-        if post.tmp_path:
-            remove_tmp(post)
-            await db.commit()
-    if post.publish_at is not None and post.status == POST_PROCESSING:
+        logger.exception("YouTube : envoi du post %s en échec", post_id)
+        return await _settle(db, post_id, run, tmp, "internal_error",
+                             "Erreur interne pendant l'envoi de la vidéo à YouTube. Réessayez.")
+    if post.publish_at is not None:
         await _withdraw_if_stopped(db, post)
+    return True
 
 
 async def _withdraw_if_stopped(db: AsyncSession, post: YouTubePost) -> None:
@@ -246,13 +311,14 @@ async def poll_post(db: AsyncSession, post: YouTubePost) -> None:
     await db.commit()
 
 
-async def _heartbeat(post_id: int, session_factory: Callable) -> None:
+async def _heartbeat(post_id: int, run: int, session_factory: Callable) -> None:
     while True:
         await asyncio.sleep(HEARTBEAT.total_seconds())
         try:
             async with session_factory() as db:
                 await db.execute(update(YouTubePost).where(
-                    YouTubePost.id == post_id, YouTubePost.status.in_((POST_QUEUED, POST_UPLOADING)))
+                    YouTubePost.id == post_id, YouTubePost.upload_run == run,
+                    YouTubePost.status.in_((POST_QUEUED, POST_UPLOADING)))
                     .values(updated_at=utcnow()))
                 await db.commit()
         except Exception:  # noqa: BLE001 — un battement manqué est repris au suivant
@@ -264,11 +330,14 @@ async def run_post(post_id: int, session_factory: Callable = AsyncSessionLocal) 
         post = await db.get(YouTubePost, post_id)
         if post is None:
             return
-        beat = asyncio.create_task(_heartbeat(post_id, session_factory))
+        run = post.upload_run
+        beat = asyncio.create_task(_heartbeat(post_id, run, session_factory))
         try:
-            await process_post(db, post)
+            kept = await process_post(db, post, run)
         finally:
             beat.cancel()
+        if not kept:
+            return
         started = time.monotonic()
         while post.status == POST_PROCESSING and time.monotonic() - started < FOLLOW_DURATION:
             await asyncio.sleep(FOLLOW_INTERVAL)
@@ -311,10 +380,13 @@ async def check_accounts(db: AsyncSession) -> None:
 
 
 async def resume_stale(db: AsyncSession) -> None:
-    """Envois anticipés d'une publication cm dont la tâche s'est arrêtée pendant la copie ou l'envoi (rien de la
-    tâche depuis `STALE_AFTER`) : relancés depuis la copie, une seule fois par arrêt (la ligne est reprise par un
-    UPDATE conditionnel). YouTube ne crée la vidéo qu'une fois l'envoi fini : un envoi interrompu n'en laisse pas.
-    Au-delà de `UPLOADING_TIMEOUT` après sa création, l'envoi est laissé à `cleanup_stale`, qui le passe en échec."""
+    """Envois anticipés d'une publication cm sans nouvelles de leur tâche depuis `STALE_AFTER` (arrêt pendant la
+    copie ou l'envoi, ou base injoignable pour ses battements) : relancés depuis la copie, une seule fois par arrêt
+    (UPDATE conditionnel qui augmente `upload_run`). Une tâche encore vivante voit le nouveau numéro avant d'écrire :
+    elle s'arrête et supprime la vidéo qu'elle vient de créer (`process_post`). YouTube ne crée la vidéo qu'une fois
+    l'envoi fini, et une tâche qui ne peut pas la noter la supprime ; seule une tâche tuée entre la fin de l'envoi et
+    le commit de `video_id` laisse une vidéo que la relance ne voit pas. Au-delà de `UPLOADING_TIMEOUT` après sa
+    création, l'envoi est laissé à `cleanup_stale`, qui le passe en échec."""
     now = utcnow()
     stale = (YouTubePost.publish_at.is_not(None), YouTubePost.status.in_((POST_QUEUED, POST_UPLOADING)),
              YouTubePost.updated_at <= now - STALE_AFTER)
@@ -322,7 +394,8 @@ async def resume_stale(db: AsyncSession) -> None:
                             .where(*stale, YouTubePost.created_at > now - UPLOADING_TIMEOUT))).scalars().all()
     for post_id in ids:
         claimed = (await db.execute(update(YouTubePost).where(YouTubePost.id == post_id, *stale)
-                                    .values(status=POST_QUEUED, updated_at=now).returning(YouTubePost.id)
+                                    .values(status=POST_QUEUED, updated_at=now, upload_run=YouTubePost.upload_run + 1)
+                                    .returning(YouTubePost.id)
                                     .execution_options(synchronize_session=False))).first()
         if claimed is None:
             await db.rollback()

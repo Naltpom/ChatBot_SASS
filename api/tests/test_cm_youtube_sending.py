@@ -2,8 +2,9 @@
 pendant l'envoi (la cible suit l'envoi à son heure, jamais « à publier à la main » ni en pause), annulation ou règle
 de départ pendant l'envoi (vidéo supprimée dès sa réception, sauf sortie déjà passée), fichier du post retiré après
 l'envoi (la cible suit la sortie), report après la sortie qui voit un changement commité juste avant, cible
-verrouillée avant toute écriture du `YouTubePost`, envoi interrompu par un redémarrage relancé. Google simulé par
-un httpx.MockTransport (aucun appel réseau)."""
+verrouillée avant toute écriture du `YouTubePost`, envoi interrompu par un redémarrage relancé, tâche reprise par la
+relance alors qu'elle envoyait encore (une seule vidéo reste chez YouTube). Google simulé par un httpx.MockTransport
+(aucun appel réseau)."""
 import asyncio
 import os
 from datetime import timedelta
@@ -105,10 +106,13 @@ async def test_rule_during_upload_at_release_time_follows_the_upload(pg_session,
 
 # --------------------------------------------------------------------------- retrait dès la réception
 
-@pytest.mark.parametrize("why", ["cancel", "diffusion"])
+@pytest.mark.parametrize("why", ["cancel", "diffusion", "cancel_late"])
 async def test_stop_during_upload_deletes_the_video_once_received(pg_session, pg_engine, cmyt, google, monkeypatch,
                                                                   why):
     u, acc, t, yp = await _queued(pg_session)
+    if why == "cancel_late":
+        await _due_in(pg_session, t, yp, -timedelta(minutes=1))
+        await pg_session.refresh(yp)
     other = _sessions(pg_engine)
 
     async def stop():
@@ -254,7 +258,7 @@ async def test_heartbeat_keeps_a_live_upload_fresh(pg_session, pg_engine, cmyt, 
     u, acc, t, yp = await _queued(pg_session)
     await _stale(pg_session, yp, yt_models.POST_UPLOADING)
     monkeypatch.setattr(youtube_jobs, "HEARTBEAT", timedelta(milliseconds=10))
-    beat = asyncio.create_task(youtube_jobs._heartbeat(yp.id, _sessions(pg_engine)))
+    beat = asyncio.create_task(youtube_jobs._heartbeat(yp.id, yp.upload_run, _sessions(pg_engine)))
     await asyncio.sleep(0.2)
     beat.cancel()
     await pg_session.refresh(yp)
@@ -263,3 +267,68 @@ async def test_heartbeat_keeps_a_live_upload_fresh(pg_session, pg_engine, cmyt, 
     monkeypatch.setattr(youtube_jobs, "launch", launched.append)
     await youtube_jobs.resume_stale(pg_session)
     assert launched == []
+
+
+# --------------------------------------------------------------------------- tâche reprise pendant qu'elle envoyait
+
+def _hold_first_put(monkeypatch) -> tuple[asyncio.Event, asyncio.Event]:
+    """Le premier morceau envoyé à YouTube attend `gate` (fichier déjà lu) ; `started` : il est arrivé."""
+    real, started, gate = yt._put, asyncio.Event(), asyncio.Event()
+    seen: list[str] = []
+
+    async def put(url, content, headers):
+        seen.append(url)
+        if len(seen) == 1:
+            started.set()
+            await gate.wait()
+        return await real(url, content, headers)
+    monkeypatch.setattr(yt, "_put", put)
+    return started, gate
+
+
+async def test_task_taken_over_while_uploading_deletes_its_video(pg_session, pg_engine, cmyt, google, monkeypatch):
+    u, acc, t, yp = await _queued(pg_session)
+    sessions = _sessions(pg_engine)
+    started, gate = _hold_first_put(monkeypatch)
+    first = asyncio.create_task(youtube_jobs.run_post(yp.id, sessions))
+    await asyncio.wait_for(started.wait(), 10)
+    await _stale(pg_session, yp, yt_models.POST_UPLOADING)
+    launched: list[int] = []
+    monkeypatch.setattr(youtube_jobs, "launch", launched.append)
+    await youtube_jobs.resume_stale(pg_session)
+    await pg_session.refresh(yp)
+    assert launched == [yp.id] and yp.upload_run == 1
+    resumed_at = yp.updated_at
+    monkeypatch.setattr(youtube_jobs, "HEARTBEAT", timedelta(milliseconds=10))
+    old_beat = asyncio.create_task(youtube_jobs._heartbeat(yp.id, 0, sessions))
+    await asyncio.sleep(0.1)
+    old_beat.cancel()
+    await pg_session.refresh(yp)
+    assert yp.updated_at == resumed_at
+    async with sessions() as s:
+        assert await youtube_jobs.process_post(s, await s.get(YouTubePost, yp.id))
+    gate.set()
+    await asyncio.wait_for(first, 10)
+    await pg_session.refresh(yp)
+    assert google.inserted == 2 and list(google.videos) == ["vid2"]
+    assert [c[2] for c in google.calls if c[0] == "DELETE"] == [["vid1"]]
+    assert yp.video_id == "vid2" and yp.status == yt_models.POST_PROCESSING and yp.upload_run == 1
+    await cm_jobs.upload_ahead(pg_session)
+    t = await _target(pg_session)
+    assert t.youtube_post_id == yp.id and t.options["youtube_upload"]["video_id"] == "vid2"
+
+
+async def test_video_not_recorded_when_the_database_is_lost_is_deleted(pg_session, cmyt, google, monkeypatch):
+    u, acc, t, yp = await _queued(pg_session)
+    real, checks = youtube_jobs._own, []
+
+    async def own(db, post_id, run):
+        checks.append(run)
+        if len(checks) >= 2:
+            raise ConnectionError("base injoignable")
+        return await real(db, post_id, run)
+    monkeypatch.setattr(youtube_jobs, "_own", own)
+    assert not await youtube_jobs.process_post(pg_session, yp)
+    assert google.inserted == 1 and google.videos == {} and _methods(google) == ["DELETE"]
+    await pg_session.refresh(yp)
+    assert yp.status == yt_models.POST_UPLOADING and yp.video_id is None and yp.upload_run == 0

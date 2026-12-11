@@ -249,17 +249,17 @@ async def _withdraw(t: CmTarget, yp: YouTubePost, post: CmPost, db: AsyncSession
 
 
 async def withdraw_just_sent(db: AsyncSession, yp: YouTubePost) -> None:
-    """Envoi anticipé tout juste fini d'une cible que cm n'enverrait plus (règles de `_reconcile`, qui ne la retire
-    plus près de sa sortie) : vidéo supprimée aussitôt. Cible déjà prise à son heure, ou sortie passée de plus de
-    `JUST_SENT_GRACE` : la cible suit la sortie (`departure_too_late`, `_reconcile`). Commite."""
+    """Envoi anticipé tout juste fini d'une cible que cm n'enverrait plus (règles de `_reconcile`) : vidéo supprimée
+    aussitôt, même après son heure (YouTube la traite encore). Une cible en route que seules les règles de départ
+    arrêtent la garde si elle est prise à son heure ou en retard de plus de `JUST_SENT_GRACE` (`departure_too_late`)."""
     t = (await db.execute(select(CmTarget).where(CmTarget.youtube_post_id == yp.id)
                           .execution_options(populate_existing=True))).scalar_one_or_none()
     post = await db.get(CmPost, t.post_id, populate_existing=True) if t is not None else None
-    if post is None or yp.publish_at <= utcnow() - JUST_SENT_GRACE or yp.final_privacy in _OUT:
+    if post is None or yp.final_privacy in _OUT:
         return
-    scheduled = await cm_diffusion.is_scheduled(db, "youtube")
-    if (t.status not in _ON_TRACK or post.status == POST_CANCELLED
-            or (t.status == T_SCHEDULED and await _stopped(db, t, post, scheduled))):
+    stopped = t.status not in _ON_TRACK or post.status == POST_CANCELLED
+    if stopped or (t.status == T_SCHEDULED and yp.publish_at > utcnow() - JUST_SENT_GRACE
+                   and await _stopped(db, t, post, await cm_diffusion.is_scheduled(db, "youtube"))):
         if await _youtube(db, t, yp, yt.delete_video, force=True) is not None:
             _withdrawn(t, yp)
         await youtube_target.keep_options(db, t)
