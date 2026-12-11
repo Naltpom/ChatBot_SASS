@@ -40,7 +40,17 @@ async def test_sync_only_when_changed(pg_engine, pg_session, monkeypatch):
     await pg_session.refresh(bot)
     assert bot.system_prompt.startswith("Tu es « Assistant Chapote CM »")
     assert bot.mode == "hybrid" and bot.tree_json["nodes"]["root"]["message"] == "Bonjour ! Comment je peux t'aider ?"
+    assert bot.tree_json["starts"] == {"guest": "visiteur"}
 
     # Rien n'a changé : aucune nouvelle ingestion.
     await m.sync_on_startup()
+    assert len(ingested) == n
+
+    # Arbre sans départ visiteur sur le bot : seul l'arbre est remis, sans nouvelle ingestion.
+    members_only = {k: v for k, v in m._tree().items() if k != "starts"}
+    bot.tree_json = members_only
+    await pg_session.commit()
+    await m.sync_on_startup()
+    await pg_session.refresh(bot)
+    assert bot.tree_json == m._tree() and bot.tree_json["starts"] == {"guest": "visiteur"}
     assert len(ingested) == n
