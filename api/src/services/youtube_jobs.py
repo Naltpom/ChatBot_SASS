@@ -23,7 +23,7 @@ from datetime import timedelta
 from pathlib import Path
 from typing import Callable, Optional
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.config import settings
@@ -56,6 +56,10 @@ NOT_FOUND_GRACE = timedelta(minutes=15)
 PROCESSING_TIMEOUT = timedelta(hours=24)
 RECEIVING_TIMEOUT = timedelta(hours=2)
 UPLOADING_TIMEOUT = timedelta(hours=3)
+# La copie et l'envoi d'une vidéo longue ne touchent pas la ligne pendant des minutes : la tâche vivante rafraîchit
+# `updated_at` tous les `HEARTBEAT` ; sans nouvelle depuis `STALE_AFTER`, elle s'est arrêtée (redémarrage).
+HEARTBEAT = timedelta(minutes=2)
+STALE_AFTER = timedelta(minutes=10)
 ACCOUNT_CHECK_EVERY = timedelta(hours=24)
 # Règles des API YouTube : données d'une chaîne dont l'accès est retiré
 # supprimées sous 7 jours. Une chaîne « à reconnecter » depuis 7 jours est
@@ -178,6 +182,20 @@ async def process_post(db: AsyncSession, post: YouTubePost) -> None:
         if post.tmp_path:
             remove_tmp(post)
             await db.commit()
+    if post.publish_at is not None and post.status == POST_PROCESSING:
+        await _withdraw_if_stopped(db, post)
+
+
+async def _withdraw_if_stopped(db: AsyncSession, post: YouTubePost) -> None:
+    """Envoi anticipé fini : vidéo retirée si la cible ne doit plus sortir (youtube_ahead.withdraw_just_sent). Une
+    erreur ici ne touche pas l'envoi, déjà chez YouTube : le passage suivant du planificateur reprend la vidéo."""
+    from src.services import youtube_ahead          # youtube_ahead importe ce module
+    try:
+        await youtube_ahead.withdraw_just_sent(db, post)
+    except Exception:
+        logger.exception("YouTube : retrait de la vidéo du post %s après son envoi en échec", post.id)
+        await db.rollback()
+        await db.refresh(post)
 
 
 def apply_video_status(post: YouTubePost, item: Optional[dict]) -> None:
@@ -228,12 +246,29 @@ async def poll_post(db: AsyncSession, post: YouTubePost) -> None:
     await db.commit()
 
 
+async def _heartbeat(post_id: int, session_factory: Callable) -> None:
+    while True:
+        await asyncio.sleep(HEARTBEAT.total_seconds())
+        try:
+            async with session_factory() as db:
+                await db.execute(update(YouTubePost).where(
+                    YouTubePost.id == post_id, YouTubePost.status.in_((POST_QUEUED, POST_UPLOADING)))
+                    .values(updated_at=utcnow()))
+                await db.commit()
+        except Exception:  # noqa: BLE001 — un battement manqué est repris au suivant
+            logger.warning("YouTube : envoi du post %s pas signalé vivant", post_id)
+
+
 async def run_post(post_id: int, session_factory: Callable = AsyncSessionLocal) -> None:
     async with session_factory() as db:
         post = await db.get(YouTubePost, post_id)
         if post is None:
             return
-        await process_post(db, post)
+        beat = asyncio.create_task(_heartbeat(post_id, session_factory))
+        try:
+            await process_post(db, post)
+        finally:
+            beat.cancel()
         started = time.monotonic()
         while post.status == POST_PROCESSING and time.monotonic() - started < FOLLOW_DURATION:
             await asyncio.sleep(FOLLOW_INTERVAL)
@@ -273,6 +308,30 @@ async def check_accounts(db: AsyncSession) -> None:
             continue
         except yt.YouTubeError as e:
             logger.warning("YouTube : vérification de la chaîne %s en échec (%s)", acc.id, e.code)
+
+
+async def resume_stale(db: AsyncSession) -> None:
+    """Envois anticipés d'une publication cm dont la tâche s'est arrêtée pendant la copie ou l'envoi (rien de la
+    tâche depuis `STALE_AFTER`) : relancés depuis la copie, une seule fois par arrêt (la ligne est reprise par un
+    UPDATE conditionnel). YouTube ne crée la vidéo qu'une fois l'envoi fini : un envoi interrompu n'en laisse pas.
+    Au-delà de `UPLOADING_TIMEOUT` après sa création, l'envoi est laissé à `cleanup_stale`, qui le passe en échec."""
+    now = utcnow()
+    stale = (YouTubePost.publish_at.is_not(None), YouTubePost.status.in_((POST_QUEUED, POST_UPLOADING)),
+             YouTubePost.updated_at <= now - STALE_AFTER)
+    ids = (await db.execute(select(YouTubePost.id).join(CmTarget, CmTarget.youtube_post_id == YouTubePost.id)
+                            .where(*stale, YouTubePost.created_at > now - UPLOADING_TIMEOUT))).scalars().all()
+    for post_id in ids:
+        claimed = (await db.execute(update(YouTubePost).where(YouTubePost.id == post_id, *stale)
+                                    .values(status=POST_QUEUED, updated_at=now).returning(YouTubePost.id)
+                                    .execution_options(synchronize_session=False))).first()
+        if claimed is None:
+            await db.rollback()
+            continue
+        post = await db.get(YouTubePost, post_id, populate_existing=True)
+        remove_tmp(post)
+        await db.commit()
+        logger.info("YouTube : envoi anticipé du post %s relancé", post_id)
+        launch(post_id)
 
 
 async def poll_pending(db: AsyncSession) -> None:

@@ -13,8 +13,9 @@
     (/videos, file_url) ; le suivi attend la fin du traitement.
   Prise en charge atomique (UPDATE … WHERE status = SCHEDULED) : jamais deux envois. Une cible que les règles de
   départ arrêteraient (compte provisoire, droit retiré, Diffusion coupée) mais dont la plateforme a déjà la
-  publication (adaptateur `departure_too_late` : vidéo YouTube envoyée à l'avance, pas retirée à temps) part quand
-  même, avec une notice, et suit sa sortie.
+  publication (adaptateur `departure_too_late` : vidéo YouTube envoyée à l'avance, ou en cours d'envoi, pas retirée
+  à temps) part quand même, avec une notice, et suit sa sortie. Publication déjà chez la plateforme (adaptateur
+  `sent_ahead`) : son fichier n'est pas contrôlé, la cible suit la sortie même s'il a été retiré.
 - `scheduler_loop()` : 1 tick / min, un seul worker par tick (jeton Redis) :
   cibles arrivées à leur heure, suivi des envois, envois avant l'heure de sortie (adaptateur `upload_ahead` :
   vidéo longue YouTube publique), jetons Instagram, relevés des
@@ -196,8 +197,9 @@ async def dispatch_target(db: AsyncSession, target_id: int) -> None:
         if missing and not await _too_late(db, t):
             await cm_platform_access.pause_at_departure(db, t, missing)
             return
-        if post.kind in TEXT_POST_KINDS:
-            pass                                   # rien à télécharger
+        adapter = platforms.find(t.platform)
+        if post.kind in TEXT_POST_KINDS or (adapter is not None and await adapter.sent_ahead(db, t)):
+            pass                                   # rien à télécharger, ou la plateforme a déjà la vidéo
         elif post.kind == POST_KIND_CAROUSEL:
             if not cm.item_paths(post) or not all(cm.has_file(p) for p in cm.item_paths(post)):
                 raise _Fail("media_missing", "Les fichiers du carrousel ne sont plus disponibles : recréez la publication.")

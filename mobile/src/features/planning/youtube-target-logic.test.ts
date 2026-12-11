@@ -169,7 +169,7 @@ test('contrôles : public enfant à indiquer, date de sortie prise sur l’heure
   assert.equal(timeProblem(from, new Date(now + 3_600_000), now), null)
 })
 
-test('étapes, réglage figé, états et messages de l’API traduits en anglais', () => {
+test('étapes, réglage figé, états, messages et refus de YouTube écrits par l’API traduits en anglais', () => {
   const dir = new URL('../../i18n/en/', import.meta.url), keys = new Set<string>()
   for (const f of readdirSync(dir)) {
     for (const m of readFileSync(new URL(f, dir), 'utf8').matchAll(/^\s*(['"`])((?:\\.|(?!\1).)*)\1\s*:/gm)) keys.add(m[2].replaceAll(/\\(['"`\\])/g, '$1'))
@@ -177,6 +177,14 @@ test('étapes, réglage figé, états et messages de l’API traduits en anglais
   const states = [YT_CAPTION_STATE_TEXT, YT_PLAYLIST_STATE_TEXT, YT_FIRST_COMMENT_STATE_TEXT].flatMap(o => Object.values(o))
   const messages = ['YouTube : reconnectez la chaîne pour ajouter ou retirer des sous-titres.',
     'YouTube : reconnectez la chaîne pour ajouter la vidéo à une playlist ou poster un commentaire.',
-    "Épinglez-le dans YouTube Studio : l'API ne permet pas d'épingler."]
+    "Épinglez-le dans YouTube Studio : l'API ne permet pas d'épingler.",
+    "YouTube : commentaires désactivés sur la vidéo, le premier commentaire n'a pas été posté.",
+    'Fichier de sous-titres introuvable : ajoutez-le de nouveau.',
+    'YouTube : reconnectez la chaîne pour que cm reporte vos changements sur la vidéo déjà envoyée.',
+    "L'autorisation Google a expiré ou a été révoquée : reconnectez la chaîne.",
+    "Le quota quotidien de l'API YouTube est épuisé. Réessayez demain, après 9 h (minuit, heure du Pacifique).",
+    'Trop de requêtes vers YouTube. Patientez une minute puis réessayez.', "YouTube a refusé l'envoi pour cette chaîne.",
+    "Chapote n'a pas reçu l'autorisation d'envoyer des vidéos : reconnectez la chaîne.",
+    'Erreur temporaire chez YouTube. Réessayez plus tard.']
   for (const k of [...YT_UPLOAD_STEPS.map(s => YT_UPLOAD_STEP_TEXT[s]), YT_NOTIFY_FROZEN_HINT, "L'heure choisie est déjà passée.", ...states, ...messages]) assert.ok(keys.has(k), k)
 })

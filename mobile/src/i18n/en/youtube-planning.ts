@@ -1,7 +1,8 @@
 // Traductions anglaises (clé = texte français exact passé à t()).
 // YouTube dans la fiche de publication : avancement de l'envoi, sous-titres, playlists, premier commentaire, miniature,
 // remplacement de la vidéo, « Dépublier » et saisie d'une cible ; étapes, réglage figé et états de core/youtube.ts, messages
-// d'état de l'API (passés à t() par variable, contrôlés par features/planning/youtube-target-logic.test.ts).
+// d'état et refus de YouTube écrits par l'API dans `options.youtube_upload` (mêmes textes que api/src/i18n/en_services.py ;
+// passés à t() par variable, contrôlés par features/planning/youtube-target-logic.test.ts).
 const EN: Record<string, string> = {
   'Envoi à YouTube…': 'Uploading to YouTube…',
   'Traitement par YouTube…': 'YouTube is processing…',
@@ -42,8 +43,19 @@ const EN: Record<string, string> = {
   'YouTube : reconnectez la chaîne pour ajouter la vidéo à une playlist ou poster un commentaire.':
     'YouTube: reconnect the channel to add the video to a playlist or post a comment.',
   'Fichier de sous-titres introuvable : ajoutez-le de nouveau.': 'Subtitle file not found: add it again.',
-  "Épinglez-le dans YouTube Studio : l'API ne permet pas d'épingler.": 'Pin it in YouTube Studio: the API cannot pin comments.',
+  "Épinglez-le dans YouTube Studio : l'API ne permet pas d'épingler.": "Pin it in YouTube Studio: the API can't pin comments.",
   "YouTube : commentaires désactivés sur la vidéo, le premier commentaire n'a pas été posté.":
-    'YouTube: comments are turned off on the video, the first comment was not posted.',
+    "YouTube: comments are turned off on the video, so the first comment wasn't posted.",
+  'YouTube : reconnectez la chaîne pour que cm reporte vos changements sur la vidéo déjà envoyée.':
+    'YouTube: reconnect the channel so cm can apply your changes to the video already uploaded.',
+  "L'autorisation Google a expiré ou a été révoquée : reconnectez la chaîne.":
+    'Google authorization expired or was revoked. Reconnect the channel.',
+  "Le quota quotidien de l'API YouTube est épuisé. Réessayez demain, après 9 h (minuit, heure du Pacifique).":
+    'The daily YouTube API quota is used up. Try again tomorrow after midnight Pacific Time.',
+  'Trop de requêtes vers YouTube. Patientez une minute puis réessayez.': 'Too many requests to YouTube. Wait a minute, then try again.',
+  "YouTube a refusé l'envoi pour cette chaîne.": 'YouTube refused the upload for this channel.',
+  "Chapote n'a pas reçu l'autorisation d'envoyer des vidéos : reconnectez la chaîne.":
+    "Chapote wasn't allowed to upload videos. Reconnect the channel.",
+  'Erreur temporaire chez YouTube. Réessayez plus tard.': 'Temporary YouTube error. Try again later.',
 }
 export default EN

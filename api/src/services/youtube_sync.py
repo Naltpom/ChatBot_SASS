@@ -203,7 +203,8 @@ async def _reread_channel(db: AsyncSession, account_id: int, rows: list, now: da
     acc = await db.get(YouTubeAccount, account_id)
     if acc is not None and acc.revoked_at is None and not acc.needs_reconnect:
         try:
-            await _read(db, await yt.valid_access_token(db, acc), rows, now)
+            with youtube_target.target_first(db):
+                await _read(db, await yt.valid_access_token(db, acc), rows, now)
         except yt.ReconnectRequired:
             pass
         except yt.YouTubeError as e:
@@ -296,11 +297,15 @@ async def _push(db: AsyncSession, now: datetime) -> None:
     )).scalars().all()
     for target_id in ids:
         try:
-            t = await db.get(CmTarget, target_id)
-            yp = await db.get(YouTubePost, t.youtube_post_id)
-            due = (await db.execute(select(YouTubePost.push_due_at).where(YouTubePost.id == yp.id))).scalar()
-            done = await _push_one(db, t, await db.get(CmPost, t.post_id), yp, now)
-            await youtube_target.keep_options(db, t)
+            # `due` lu avant la cible : un changement commité entre les deux est vu par le report, ou laissé noté.
+            due = (await db.execute(select(YouTubePost.push_due_at).join(
+                CmTarget, CmTarget.youtube_post_id == YouTubePost.id).where(CmTarget.id == target_id))).scalar()
+            t = await db.get(CmTarget, target_id, populate_existing=True)
+            yp = await db.get(YouTubePost, t.youtube_post_id, populate_existing=True)
+            post = await db.get(CmPost, t.post_id, populate_existing=True)
+            with youtube_target.target_first(db):
+                done = await _push_one(db, t, post, yp, now)
+                await youtube_target.keep_options(db, t)
             if done and due is not None:
                 # Un changement noté pendant ce report (PATCH /targets) a une heure plus récente : il reste à
                 # reporter au passage suivant.

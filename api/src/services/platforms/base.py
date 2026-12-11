@@ -260,6 +260,8 @@ class PlatformAdapter(ABC):
     # Clés d'options tenues par cm, jamais reçues du client : retirées par `normalize_options`, reprises de la cible
     # par PATCH /targets/{id} (YouTube : avancement de l'envoi).
     server_options: ClassVar[tuple[str, ...]] = ()
+    # Notice d'une cible dont le départ est arrêté trop tard (`departure_too_late`).
+    released_despite_stop: ClassVar[Optional[str]] = None
 
     # Clés de `normalize_options` reprises par Chain d'une cible à la suivante du même compte : des réglages, jamais
     # les textes, la miniature ni ce qui ne vaut que pour une publication (lien, collaborateurs, marque, IA).
@@ -426,11 +428,17 @@ class PlatformAdapter(ABC):
         le message du refus. Défaut : rien à retirer."""
         return None
 
+    async def sent_ahead(self, db, t) -> bool:
+        """La plateforme a reçu la publication de la cible avant son heure, ou la reçoit encore, et la sortira
+        elle-même : à l'heure, rien n'est renvoyé et le fichier du post n'est plus nécessaire. Défaut : False."""
+        return False
+
     async def departure_too_late(self, db, t) -> Optional[str]:
         """Cible arrivée à son heure que les règles de départ arrêteraient (Diffusion coupée, droit retiré, compte
-        provisoire), alors que la plateforme a déjà reçu la publication et la sortira quand même : rend la notice de
-        la cible, qui part et suit cette sortie au lieu d'être arrêtée. Défaut : None (rien reçu avant l'heure)."""
-        return None
+        provisoire), alors que la plateforme a déjà la publication (`sent_ahead`) et la sortira quand même : rend la
+        notice de la cible (`released_despite_stop`), qui part et suit cette sortie au lieu d'être arrêtée, sinon
+        None."""
+        return self.released_despite_stop if await self.sent_ahead(db, t) else None
 
     async def target_changed(self, db, t) -> None:
         """Cible publiée modifiée dans cm (PATCH /targets/{id}, couverture du post) : la plateforme qui reporte ces

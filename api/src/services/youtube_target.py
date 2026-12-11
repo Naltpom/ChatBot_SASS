@@ -5,8 +5,14 @@ Ces tâches lisent la cible, appellent YouTube, puis écrivent ce qu'elles tienn
 `options.youtube_upload` et les champs repris de YouTube Studio. Une modification de la cible commitée pendant leurs
 appels (PATCH /targets) serait écrasée par les options lues avant : `keep_options`, juste avant leur commit, relit
 les options dans la base, ligne verrouillée jusqu'au commit, et n'y reprend que les clés tenues par la tâche.
+
+Ordre des verrous : la cible, puis son `YouTubePost` (PATCH /targets verrouille la cible, puis note le report à faire
+sur le `YouTubePost`). Une tâche qui écrit le `YouTubePost` d'une cible publiée puis lit la base avant `keep_options`
+le fait dans `target_first` : ses écritures n'en partent qu'au flush de `keep_options`, après le verrou de la cible,
+ou à un commit.
 """
-from typing import Iterable
+from contextlib import contextmanager
+from typing import Iterable, Iterator
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -34,3 +40,10 @@ async def keep_options(db: AsyncSession, t: CmTarget, keys: Iterable[str] = OWN)
     if out != mine:
         t.options = out
     await db.flush()      # ligne verrouillée : un second appel avant le commit relit ces options
+
+
+@contextmanager
+def target_first(db: AsyncSession) -> Iterator[None]:
+    """Aucun flush automatique : une requête de la tâche n'écrit pas le `YouTubePost` avant le verrou de la cible."""
+    with db.no_autoflush:
+        yield

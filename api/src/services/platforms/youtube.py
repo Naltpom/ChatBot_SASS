@@ -91,6 +91,7 @@ class Adapter(PlatformAdapter):
     manual_link_example = "https://youtube.com/shorts/…"
     editable_online = True
     server_options = (yt.UPLOAD_OPTION,)
+    released_despite_stop = RELEASED_DESPITE_STOP
 
     # ---- Affichage ---------------------------------------------------------------------------------------
     def account_name(self, acc) -> Optional[str]:
@@ -336,11 +337,11 @@ class Adapter(PlatformAdapter):
         refusal = await youtube_sync.withdraw_for_replace(db, t)
         return RELEASED if refusal == youtube_sync.RELEASED else refusal
 
-    async def departure_too_late(self, db, t) -> Optional[str]:
-        """Vidéo envoyée à l'avance que youtube_ahead n'a pas pu retirer : YouTube la publie, la cible la suit."""
+    async def sent_ahead(self, db, t) -> bool:
+        """Vidéo envoyée à l'avance, ou dont l'envoi anticipé n'est pas fini, et pas retirée : YouTube la publiera."""
         yp = await db.get(YouTubePost, t.youtube_post_id) if t.youtube_post_id else None
-        sent = yp is not None and yp.publish_at is not None and yp.video_id and yp.upload_status != "deleted"
-        return RELEASED_DESPITE_STOP if sent and yp.status != yt_models.POST_FAILED else None
+        return (yp is not None and yp.publish_at is not None and yp.upload_status != "deleted"
+                and yp.status not in (yt_models.POST_RECEIVING, yt_models.POST_FAILED))
 
     async def target_changed(self, db, t) -> None:
         """Vidéo envoyée par cm : changement à reporter chez YouTube au passage suivant, même sortie depuis plus de

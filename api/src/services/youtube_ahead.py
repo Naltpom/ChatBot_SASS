@@ -20,6 +20,8 @@ lisible dans `options.youtube_upload` {state: uploading | sent | processed, vide
   reçu de cm : YouTube n'est appelé que s'il y a une différence. Une chaîne sans youtube.force-ssl ne peut pas être
   modifiée : notice sur la cible, retenté au passage suivant ; une erreur de YouTube n'est retentée qu'après
   `RETRY_EVERY` (quota).
+- `withdraw_just_sent(db, yp)` (fin d'un envoi anticipé, id connu) : mêmes retraits que `_reconcile`, aussitôt. Une
+  tâche d'envoi arrêtée (redémarrage) est relancée par `youtube_jobs.resume_stale`, à chaque passage.
 - `withdraw_for_retry(db, t)` (POST /targets/{id}/retry, par l'adaptateur) : la vidéo envoyée à l'avance est
   supprimée avant le nouvel essai, qui sinon la publierait une deuxième fois, même si cm l'a notée en échec (traitement
   trop long, vidéo introuvable une fois) ; impossible → nouvel essai refusé. Seule une vidéo déjà retirée ou dont
@@ -76,6 +78,8 @@ AHEAD_RUNNING = 2
 AHEAD_CANDIDATES = 20
 # publishAt doit être dans le futur quand YouTube le reçoit : plus près, la sortie se fait par `follow_release`.
 SYNC_MIN_LEAD = timedelta(minutes=2)
+# Vidéo tout juste reçue : YouTube la traite encore et ne la sort pas avant la fin du traitement.
+JUST_SENT_GRACE = timedelta(seconds=10)
 WITHDRAWN = "Vidéo supprimée de YouTube : publication annulée dans cm avant sa sortie."
 RECONNECT_NOTICE = "YouTube : reconnectez la chaîne pour que cm reporte vos changements sur la vidéo déjà envoyée."
 LATE_NOTICE = "Publication annulée trop tard : la vidéo est déjà sortie sur YouTube."
@@ -244,6 +248,24 @@ async def _withdraw(t: CmTarget, yp: YouTubePost, post: CmPost, db: AsyncSession
     _withdrawn(t, yp)
 
 
+async def withdraw_just_sent(db: AsyncSession, yp: YouTubePost) -> None:
+    """Envoi anticipé tout juste fini d'une cible que cm n'enverrait plus (règles de `_reconcile`, qui ne la retire
+    plus près de sa sortie) : vidéo supprimée aussitôt. Cible déjà prise à son heure, ou sortie passée de plus de
+    `JUST_SENT_GRACE` : la cible suit la sortie (`departure_too_late`, `_reconcile`). Commite."""
+    t = (await db.execute(select(CmTarget).where(CmTarget.youtube_post_id == yp.id)
+                          .execution_options(populate_existing=True))).scalar_one_or_none()
+    post = await db.get(CmPost, t.post_id, populate_existing=True) if t is not None else None
+    if post is None or yp.publish_at <= utcnow() - JUST_SENT_GRACE or yp.final_privacy in _OUT:
+        return
+    scheduled = await cm_diffusion.is_scheduled(db, "youtube")
+    if (t.status not in _ON_TRACK or post.status == POST_CANCELLED
+            or (t.status == T_SCHEDULED and await _stopped(db, t, post, scheduled))):
+        if await _youtube(db, t, yp, yt.delete_video, force=True) is not None:
+            _withdrawn(t, yp)
+        await youtube_target.keep_options(db, t)
+        await db.commit()
+
+
 async def withdraw_for_retry(db: AsyncSession, t: CmTarget) -> Optional[str]:
     """Avant un nouvel essai d'une cible : sa vidéo envoyée à l'avance et pas sortie est supprimée chez YouTube
     (introuvable : déjà supprimée), même notée en échec par cm. Rend le message de refus du nouvel essai (vidéo déjà
@@ -377,16 +399,19 @@ async def _send(db: AsyncSession, target_id: int, now: datetime, adapter: Any) -
 
 
 async def _running(db: AsyncSession) -> int:
-    """Envois anticipés pas encore reçus par YouTube (copie de la vidéo comprise)."""
+    """Envois anticipés pas encore reçus par YouTube (copie de la vidéo comprise) dont la tâche est vivante."""
     return (await db.execute(select(func.count()).select_from(YouTubePost).where(
-        YouTubePost.publish_at.is_not(None),
+        YouTubePost.publish_at.is_not(None), YouTubePost.updated_at > utcnow() - youtube_jobs.STALE_AFTER,
         YouTubePost.status.in_((yt_models.POST_QUEUED, yt_models.POST_UPLOADING))))).scalar() or 0
 
 
 async def upload_ahead(db: AsyncSession, now: datetime, adapter: Any) -> None:
     await _refresh(db)
     await _reconcile(db, now)
-    if not yt.is_enabled() or not await cm_diffusion.is_scheduled(db, "youtube"):
+    if not yt.is_enabled():
+        return
+    await youtube_jobs.resume_stale(db)
+    if not await cm_diffusion.is_scheduled(db, "youtube"):
         return
     budget = min(AHEAD_BATCH, AHEAD_RUNNING - await _running(db))
     if budget <= 0:
