@@ -611,7 +611,8 @@ Un composant se met en page selon la zone qui le contient, la page selon l'écra
 - zone : élément qui donne sa largeur aux composants, `container: zone / inline-size`. Zones : `.content` (colonne de
   l'app), `.sheet` (feuille et fenêtre), `.acc-panel` (panneau de compte), `.pr-contenu` (/promo), `.fx-wrap`
   (/fonctionnalites, /vision), `.lw-col` (liste d'attente, inscription), `.wz-aside` et `.wz-sheet-in` (récap),
-  `.wz-intro-in` (intro de la liste d'attente), `.auth-form` (authentification, parcours). Sa largeur ne dépend pas de
+  `.wz-intro-in` (intro de la liste d'attente), `.auth-form` (authentification, parcours), `.lr-zone`
+  (en-tête de l'accueil /accueil/result). Sa largeur ne dépend pas de
   son contenu (bloc, élément étiré, largeur posée) : jamais `width: fit-content`, `inline-*`, ni piste de grille
   `auto` ;
 - composant : `@container zone (width >= Npx)`. Un composant rendu par un portail n'a que la zone de son calque ;

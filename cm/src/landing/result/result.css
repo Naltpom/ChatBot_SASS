@@ -1,0 +1,66 @@
+/* Accueil /accueil/result : complète landing.css (classes lp-*), mobile d'abord. Mises en page sans requête de largeur
+   (grilles auto-fit) ; l'en-tête suit la largeur de sa zone (.lr-zone). */
+.lr-zone { container: zone / inline-size; }
+
+/* En-tête : bouton d'inscription une fois le héros passé */
+.lr-top {
+  .lr-grow { flex: 1; }
+  .lp-login { margin-inline-start: 0; border-color: transparent; padding: 0 10px; }
+  .lp-login:hover { border-color: var(--border-strong); }
+}
+.lr-top-cta {
+  display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; border-radius: 999px;
+  background: var(--primary); color: var(--on-primary); font-weight: 650; font-size: 15px; text-decoration: none; white-space: nowrap;
+  visibility: hidden; opacity: 0; transform: translateY(-4px); transition: opacity .2s, transform .2s, visibility .2s;
+  &:hover { background: var(--primary-hover); color: var(--on-primary); text-decoration: none; }
+  .cta-on & { visibility: visible; opacity: 1; transform: none; }
+}
+.lr-top:not(.cta-on) .lr-top-cta { position: absolute; }
+.lr-top.cta-on .lp-login { display: none; }
+@container zone (width >= 480px) { .lr-top.cta-on .lp-login { display: inline-flex; } }
+@media (prefers-reduced-motion: reduce) { .lr-top-cta { transition: none; } }
+
+/* Héros */
+.lr-eyebrow { font-size: 14px; font-weight: 700; color: var(--primary); text-transform: uppercase; letter-spacing: .04em; margin: 0 0 12px; line-height: 1.4; }
+.lr .lp-hero h1 em { margin-top: 4px; font-size: .78em; }
+@supports (text-wrap-style: balance) { .lr h1, .lr h2 { text-wrap-style: balance; } }
+@supports (text-wrap-style: pretty) { .lr .lp-lead, .lr .lp-sub { text-wrap-style: pretty; } }
+.lr-pending {
+  list-style: none; margin: 18px 0 0; padding: 12px 0 0; border-top: 1px solid var(--border); display: grid; gap: 6px;
+  font-size: 14px; color: var(--muted);
+  li { display: grid; grid-template-columns: auto 1fr; column-gap: 8px; align-items: start; }
+  .lr-pending-more { display: block; }
+  a { display: inline-flex; align-items: center; min-height: 44px; color: var(--primary); font-weight: 600; }
+}
+.lr-logos { display: inline-flex; gap: 3px; padding-top: 2px; [data-reach="bientot"] & { opacity: .6; } }
+.lr-demo-next { margin: 6px auto 0; justify-content: center; gap: 6px; width: 100%; }
+
+/* Problème et mot du fondateur */
+/* Texte plus large que la citation, côte à côte dès qu'il y a la place, sans requête de largeur. */
+.lr-split { display: flex; flex-wrap: wrap; gap: 28px; align-items: center; > :first-child { flex: 1.5 1 440px; min-width: 0; } }
+.lr-quote {
+  flex: 1 1 320px; min-width: 0; margin: 0; background: var(--bg); border: 1px solid var(--border); border-radius: 24px; padding: 24px;
+  blockquote { margin: 0; }
+  blockquote p { font-size: clamp(18px, 4.4vw, 22px); line-height: 1.45; font-weight: 600; }
+  figcaption { display: flex; align-items: center; gap: 12px; margin-top: 16px; }
+  figcaption span { display: flex; flex-direction: column; line-height: 1.3; }
+  small { color: var(--muted); font-size: 14px; }
+  small a { color: var(--primary); font-weight: 600; }
+}
+
+/* Étapes : grille qui s'adapte à la largeur ; numéro à gauche du titre pour une liste courte sur téléphone. */
+.lp-steps.lr-steps {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); gap: 12px;
+  li { display: grid; grid-template-columns: 36px 1fr; column-gap: 14px; align-items: center; align-content: start; padding: 18px; }
+  h3 { margin-top: 0; font-size: 19px; }
+  p { grid-column: 1 / -1; margin-top: 8px; }
+}
+
+/* Captures des fonctionnalités : elles illustrent, on ne les lit pas sur un téléphone. */
+.lr .lp-feat .lp-shot { width: min(56vw, 240px); }
+.lr .lp-act.center { margin-top: 32px; }
+
+/* Fondateur et appel final */
+.lr-founder .lp-act { margin-top: 20px; }
+.lr-final-sub { color: var(--muted); font-size: 17px; margin-top: 10px; }
+.lr .lp-final .lp-act.center { margin-top: 20px; }

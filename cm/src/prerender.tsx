@@ -20,6 +20,7 @@ import ConnecteurMcp from './pages/ConnecteurMcp'
 import TypesPublication from './pages/TypesPublication'
 import { POST_KINDS_PAGE } from './core/post-kinds-page.ts'
 import TestAccueil from './pages/TestAccueil'
+import LandingResultPage from './pages/LandingResultPage'
 import PlatformLegal from './pages/PlatformLegal'
 import { legalPath, PLATFORM_LEGAL, PLATFORM_LEGAL_ROUTE } from './legal/platform-legal'
 
@@ -40,6 +41,7 @@ export const PAGES: Record<string, { el: () => ReactElement; src: string }> = {
   // Toutes les plateformes du référentiel (core/post-kinds.ts), sans appel à l'API.
   [POST_KINDS_PAGE]: { el: () => <TypesPublication />, src: 'src/pages/TypesPublication.tsx' },
   '/test-accueil': { el: () => <TestAccueil />, src: 'src/pages/TestAccueil.tsx' },
+  '/accueil/result': { el: () => <LandingResultPage />, src: 'src/pages/LandingResultPage.tsx' },
   // La page lit son réseau dans l'adresse (useParams) : rendue sous sa route.
   ...Object.fromEntries(PLATFORM_LEGAL.map(p => [legalPath(p.slug), {
     el: () => <Routes><Route path={PLATFORM_LEGAL_ROUTE} element={<PlatformLegal />} /></Routes>,

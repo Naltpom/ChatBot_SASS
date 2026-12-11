@@ -2,7 +2,7 @@
 // Sans lui, le HTML servi n'est qu'un <div id="root"> vide : Google et l'import d'URL de la base de connaissances
 // du chatbot (api/src/services/kb_service.py, sans JavaScript) ne voient aucun texte.
 //   dist/index.html            → « / » (landing)
-//   dist/<route>/index.html    → /privacy, /terms, /mentions-legales, /politique-ia, /avis, /fonctionnalites, /vision, /connecteur-mcp, /types-de-publication, /test-accueil
+//   dist/<route>/index.html    → /privacy, /terms, /mentions-legales, /politique-ia, /avis, /fonctionnalites, /vision, /connecteur-mcp, /types-de-publication, /test-accueil, /accueil/result
 //   dist/legal/<page>/index.html → pages de confidentialité par réseau (registre src/legal/platform-legal.ts, via LEGAL_META)
 //   dist/app.html              → la coquille vide d'origine : repli de nginx pour toutes les autres routes de l'app
 // Chaque page : <title>, description, lien canonique, Open Graph, CSS de la page (manifeste de Vite).
@@ -59,6 +59,12 @@ const META = {
   '/test-accueil': {
     title: 'Chapote CM · Publie tes vidéos partout, sans tout refaire à la main',
     description: 'Chapote CM programme ton contenu une fois pour tous tes comptes : YouTube, LinkedIn et podcast aujourd’hui, TikTok en brouillon ou en privé pendant son audit, Instagram, Threads et Facebook dès la validation de Meta.',
+    // Accueil en essai : hors sitemap et hors Google tant que la landing reste à « / ».
+    noindex: true,
+  },
+  '/accueil/result': {
+    title: 'Planificateur de vidéos gratuit en bêta · Chapote CM',
+    description: 'Planifie ta vidéo une fois : elle part sur YouTube, LinkedIn et ton podcast, TikTok en brouillon. Gratuit pendant la bêta, fichiers hébergés en France.',
     // Accueil en essai : hors sitemap et hors Google tant que la landing reste à « / ».
     noindex: true,
   },

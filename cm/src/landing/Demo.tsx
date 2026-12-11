@@ -1,7 +1,7 @@
 // Démo interactive : le visiteur programme une vidéo de démonstration (comptes + heure), puis la voit passer de
 // « programmée » à son statut final dans le planning. Rien n'est envoyé : tout est local.
 // Sans geste du visiteur, la démo se joue toute seule quand elle est visible ; au premier geste, elle s'arrête et le
-// visiteur prend la main. « Animations réduites » : état final, sans lecture automatique.
+// visiteur prend la main (`keepChoice` : il garde les comptes et l'heure déjà choisis à l'écran de composition). « Animations réduites » : état final, sans lecture automatique.
 // Le choix du visiteur est gardé (sessionStorage) pour le rappeler sur la page d'inscription.
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import type { Platform } from '../api'
@@ -122,7 +122,7 @@ function Planning({ on, autoOnly, user, nets, when, clock, status, done, again }
   )
 }
 
-export default function Demo({ autoOnly = false }: { autoOnly?: boolean }) {
+export default function Demo({ autoOnly = false, keepChoice = false }: { autoOnly?: boolean; keepChoice?: boolean }) {
   const [nets, setNets] = useState<Platform[]>(() => (reduced() ? OPEN : []))
   const [when, setWhen] = useState<When | null>(() => (reduced() ? 'soir' : null))
   const [screen, setScreen] = useState<'compose' | 'planning'>(() => (reduced() ? 'planning' : 'compose'))
@@ -183,7 +183,8 @@ export default function Demo({ autoOnly = false }: { autoOnly?: boolean }) {
 
   const takeOver = () => {
     if (autoOnly || userRef.current) return
-    userRef.current = true; setUser(true); reset()
+    userRef.current = true; setUser(true)
+    if (keepChoice && screen === 'compose') { clear(); setTap('') } else reset()
   }
 
   const toggle = (p: Platform) => setNets(s => s.includes(p) ? s.filter(x => x !== p) : [...s, p])
