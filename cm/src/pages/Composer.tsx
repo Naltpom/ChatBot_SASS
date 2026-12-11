@@ -24,6 +24,7 @@ import { AssetGrid } from './Library'
 import { NoAccount } from '../components/NoAccount'
 import { fmtDuration, fmtSize, num, toLocalInput } from '../format'
 import { peekHandoff, takeFromHandoff } from '../composer/handoff'
+import { KindGrid } from '../composer/KindGrid'
 import { useLoad, useRole, useSession } from '../session'
 import { useChanged, useNow } from '../hooks'
 import { myDrawer, parseDrawer } from '../core/spaces.ts'
@@ -519,8 +520,8 @@ export default function Composer() {
         <>
           <section className="card col" style={{ gap: 12 }} aria-label={kind === 'video' ? t('Vidéo') : t('Contenu')}>
             {kinds.length > 1 && (
-              <Seg<PostKind> label={t('Nature de la publication')} value={kind} onChange={changeKind}
-                             options={kinds.map(k => [k, t(KIND_LABEL[k])] as [PostKind, string])} />
+              <KindGrid kinds={kinds} value={kind} onChange={changeKind} postKinds={config?.post_kinds}
+                        maxUploadBytes={config?.max_upload_bytes} accounts={all} />
             )}
             {kind === 'story' && (
               <>
