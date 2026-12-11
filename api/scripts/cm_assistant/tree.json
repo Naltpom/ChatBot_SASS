@@ -1,5 +1,8 @@
 {
   "start": "root",
+  "starts": {
+    "guest": "visiteur"
+  },
   "nodes": {
     "root": {
       "message": "Bonjour ! Comment je peux t'aider ?",
@@ -93,6 +96,92 @@
         {
           "label": "↩ Retour",
           "next": "root"
+        }
+      ]
+    },
+    "visiteur": {
+      "message": "Bonjour ! Chapote CM programme tes publications sur tous tes réseaux. Comment je peux t'aider ?",
+      "options": [
+        {
+          "label": "🔎 Découvrir Chapote CM",
+          "next": "visiteur_decouvrir"
+        },
+        {
+          "label": "💶 C'est combien ?",
+          "next": "visiteur_prix"
+        },
+        {
+          "label": "🚀 Créer mon compte ou me connecter",
+          "next": "visiteur_compte"
+        },
+        {
+          "label": "💬 Une question sur Chapote CM",
+          "next": "__ai__"
+        },
+        {
+          "label": "🗣️ Donner mon avis",
+          "next": "visiteur_avis"
+        }
+      ]
+    },
+    "visiteur_decouvrir": {
+      "message": "Tu programmes ta publication une fois : elle part à l'heure choisie sur YouTube, Instagram, Threads, Facebook et LinkedIn, même ordinateur éteint, et devient un épisode de ton podcast. Sur TikTok, ta vidéo arrive dans ton app TikTok, en brouillon ou publiée en privé, et tu valides la publication. Les commentaires de YouTube, Instagram, Threads et Facebook arrivent dans une seule liste.\n\nLe détail, réseau par réseau : [Fonctionnalités](https://cm.chapote.fr/fonctionnalites). Ce que chaque réseau accepte : [Types de publication](https://cm.chapote.fr/types-de-publication).",
+      "options": [
+        {
+          "label": "Créer mon compte",
+          "next": "visiteur_compte"
+        },
+        {
+          "label": "Poser une question",
+          "next": "__ai__"
+        },
+        {
+          "label": "↩ Retour",
+          "next": "visiteur"
+        }
+      ]
+    },
+    "visiteur_prix": {
+      "message": "Chapote CM est gratuit pendant la bêta. Si un abonnement arrive un jour, les bêta-testeurs garderont une certaine liberté.\n\n[Créer mon compte](https://cm.chapote.fr/inscription)",
+      "options": [
+        {
+          "label": "Créer mon compte",
+          "next": "visiteur_compte"
+        },
+        {
+          "label": "Poser une question",
+          "next": "__ai__"
+        },
+        {
+          "label": "↩ Retour",
+          "next": "visiteur"
+        }
+      ]
+    },
+    "visiteur_compte": {
+      "message": "[Créer mon compte gratuit](https://cm.chapote.fr/inscription) ou [Me connecter](https://cm.chapote.fr/connexion).\n\nTu relies ensuite chaque réseau par sa page de connexion officielle, sans tes mots de passe. Pendant la bêta privée, les places s'ouvrent par petits groupes : un e-mail te prévient quand c'est ton tour.",
+      "options": [
+        {
+          "label": "Poser une question",
+          "next": "__ai__"
+        },
+        {
+          "label": "↩ Retour",
+          "next": "visiteur"
+        }
+      ]
+    },
+    "visiteur_avis": {
+      "type": "lead",
+      "fields": [
+        "email",
+        "message"
+      ],
+      "message": "Merci ! Écris ton avis ou ton idée ci-dessous : Nathan, le créateur de Chapote CM, lit chaque message et te répond à cette adresse.",
+      "options": [
+        {
+          "label": "↩ Retour",
+          "next": "visiteur"
         }
       ]
     }

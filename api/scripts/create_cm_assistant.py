@@ -7,7 +7,7 @@ Ce que fait le script :
   1. retrouve le compte propriétaire (--owner-email, OBLIGATOIRE : aucune adresse
      n'est écrite dans le code) ; il doit être administrateur (is_superadmin) ;
   2. crée le bot perso s'il n'existe pas (inactif par défaut), puis règle :
-     mode hybride (menu de départ scripts/cm_assistant/tree.json, puis IA), consignes (scripts/cm_assistant/system_prompt.md), apparence,
+     mode hybride (menus de départ des membres et des visiteurs dans scripts/cm_assistant/tree.json, puis IA), consignes (scripts/cm_assistant/system_prompt.md), apparence,
      domaines autorisés (cm.chapote.fr + localhost), captcha Turnstile (clés
      existantes du serveur) ;
   3. pose l'override « offert » (sans Stripe) décidé à l'étape 1 : statut actif,
@@ -79,7 +79,8 @@ DESIGN = {
 
 
 def _tree() -> dict:
-    """Menu de départ (« Comment je peux t'aider ? ») : scripts/cm_assistant/tree.json, validé.
+    """Menus de départ (« Comment je peux t'aider ? ») : scripts/cm_assistant/tree.json, validé.
+    `start` sert les membres, `starts.guest` les visiteurs non connectés.
     Mode « hybride » : on clique un choix, ou on écrit librement et l'IA répond."""
     import json
     from src.services.tree_engine import validate_tree
