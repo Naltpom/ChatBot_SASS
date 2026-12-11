@@ -14,7 +14,7 @@ import { Brand, Loading, Msg } from '../../components/ui'
 import { JOURNEY_PATHS, type Journey } from '../../parcours'
 import { t } from '../../i18n'
 import { CM_PLATFORMS, platformDef } from '../../platforms'
-import { betaNetworkStates, isOpen } from '../../landing/plateformes-logic'
+import ReseauxBandeau from '../../landing/ReseauxBandeau'
 import '../../parcours.css'
 
 /** Les parcours ne sont pas liés et ne doivent pas être indexés. */
@@ -27,10 +27,6 @@ export function useNoIndex() {
   }, [])
 }
 
-const NETWORKS = betaNetworkStates()
-const OPEN = NETWORKS.filter(isOpen).map(n => n.name).join(' · ')
-const SOON = NETWORKS.filter(n => !isOpen(n)).map(n => n.name).join(', ')
-
 /** Cadre des écrans de parcours : formulaire à gauche, panneau de marque à droite sur ordinateur. */
 export function JourneyFrame({ children, top, wide, aside }: { children: ReactNode; top?: ReactNode; wide?: boolean; aside?: ReactNode }) {
   return (
@@ -40,9 +36,7 @@ export function JourneyFrame({ children, top, wide, aside }: { children: ReactNo
         <div className={`auth-form${wide ? ' pc-wide' : ''}`}>{children}</div>
       </div>
       <aside className="auth-aside" aria-hidden="true">
-        <div style={{ fontSize: 15, fontWeight: 600, color: '#a1a1a6' }}>
-          {OPEN}{SOON && <><br />{t('Bientôt : {names}', { names: SOON })}</>}
-        </div>
+        <ReseauxBandeau />
         <h2>{t('Planifie une fois.')}<br /><span className="em">{t('Publie partout.')}</span></h2>
         <p style={{ color: '#d1d1d6', fontSize: 17, maxWidth: 420 }}>{aside ?? t('Choisis la vidéo et l’heure d’abord. Le compte se crée ensuite, en deux minutes.')}</p>
       </aside>

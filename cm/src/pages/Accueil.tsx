@@ -3,7 +3,7 @@
 import { useEffect } from 'react'
 import { t } from '../i18n'
 import { useSession } from '../session'
-import '../landing.css'
+import '../landing/pied-de-page.css'
 import '../landing/accueil/accueil.css'
 import PiedDePage from '../landing/PiedDePage'
 import Controle from '../landing/accueil/Controle'
@@ -19,7 +19,7 @@ import Questions from '../landing/accueil/Questions'
 export default function Accueil() {
   const { appUrl } = useSession()
   // Même titre que le pré-rendu (scripts/prerender.mjs → META).
-  useEffect(() => { document.title = t('Chapote CM · Programme tes vidéos YouTube, LinkedIn, TikTok') }, [])
+  useEffect(() => { document.title = t('Chapote CM · Programme ton contenu sur tous tes réseaux') }, [])
   return (
     <div className="tr">
       <a className="lp-skip" href="#contenu">{t('Aller au contenu')}</a>

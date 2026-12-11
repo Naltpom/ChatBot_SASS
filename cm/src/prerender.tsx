@@ -9,8 +9,7 @@ import { Route, Routes } from 'react-router-dom'
 import { StaticRouter } from 'react-router-dom/server'
 import { SessionProvider } from './session'
 import Accueil from './pages/Accueil'
-import OldAccueil from './pages/OldAccueil'
-export { FAQ_ACCUEIL as FAQ } from './landing/accueil/accueil-logic'
+export { FAQ } from './landing/faq'
 import Legal from './pages/Legal'
 import MentionsLegales from './pages/MentionsLegales'
 import AiPolicy from './pages/AiPolicy'
@@ -20,15 +19,12 @@ import Vision from './pages/Vision'
 import ConnecteurMcp from './pages/ConnecteurMcp'
 import TypesPublication from './pages/TypesPublication'
 import { POST_KINDS_PAGE } from './core/post-kinds-page.ts'
-import TestAccueil from './pages/TestAccueil'
-import LandingResultPage from './pages/LandingResultPage'
 import PlatformLegal from './pages/PlatformLegal'
 import { legalPath, PLATFORM_LEGAL, PLATFORM_LEGAL_ROUTE } from './legal/platform-legal'
 
 /** Route → page et module source (pour retrouver ses CSS dans le manifeste de Vite). */
 export const PAGES: Record<string, { el: () => ReactElement; src: string }> = {
   '/': { el: () => <Accueil />, src: 'src/pages/Accueil.tsx' },
-  '/old-accueil': { el: () => <OldAccueil />, src: 'src/pages/OldAccueil.tsx' },
   '/privacy': { el: () => <Legal doc="privacy" />, src: 'src/pages/Legal.tsx' },
   '/terms': { el: () => <Legal doc="terms" />, src: 'src/pages/Legal.tsx' },
   '/mentions-legales': { el: () => <MentionsLegales />, src: 'src/pages/MentionsLegales.tsx' },
@@ -42,8 +38,6 @@ export const PAGES: Record<string, { el: () => ReactElement; src: string }> = {
   '/connecteur-mcp': { el: () => <ConnecteurMcp />, src: 'src/pages/ConnecteurMcp.tsx' },
   // Toutes les plateformes du référentiel (core/post-kinds.ts), sans appel à l'API.
   [POST_KINDS_PAGE]: { el: () => <TypesPublication />, src: 'src/pages/TypesPublication.tsx' },
-  '/test-accueil': { el: () => <TestAccueil />, src: 'src/pages/TestAccueil.tsx' },
-  '/accueil/result': { el: () => <LandingResultPage />, src: 'src/pages/LandingResultPage.tsx' },
   // La page lit son réseau dans l'adresse (useParams) : rendue sous sa route.
   ...Object.fromEntries(PLATFORM_LEGAL.map(p => [legalPath(p.slug), {
     el: () => <Routes><Route path={PLATFORM_LEGAL_ROUTE} element={<PlatformLegal />} /></Routes>,

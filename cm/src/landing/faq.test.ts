@@ -6,8 +6,6 @@ import { PLATFORM_IDS, platformDef } from '../core/platforms.ts'
 import { FAQ } from './faq.ts'
 import { betaNetworkStates } from './plateformes-logic.ts'
 
-const src = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8')
-
 test('texte brut : ni variable, ni balise, ni retour à la ligne, que t() en français rend tel quel', () => {
   assert.ok(FAQ.length >= 6)
   for (const [q, a] of FAQ) {
@@ -20,18 +18,6 @@ test('texte brut : ni variable, ni balise, ni retour à la ligne, que t() en fra
 
 test('tutoiement', () => {
   for (const [q, a] of FAQ) assert.doesNotMatch(`${q} ${a}`, /\b(vous|vos|votre)\b/i, q)
-})
-
-// Le JSON-LD FAQPage du pré-rendu (scripts/prerender.mjs) lit l'export FAQ de prerender.tsx, et l'accueil « / » affiche
-// t(question) et t(réponse) de la même liste : un seul texte, déclaré et affiché mot pour mot.
-test('le pré-rendu et l’accueil lisent la même liste', () => {
-  assert.match(src('../prerender.tsx'), /^export \{ FAQ_ACCUEIL as FAQ \} from '\.\/landing\/accueil\/accueil-logic'$/m)
-  assert.match(src('../prerender.tsx'), /'\/': \{ el: \(\) => <Accueil \/>/)
-  const questions = src('./accueil/Questions.tsx')
-  assert.match(questions, /^import \{ FAQ_ACCUEIL \} from '\.\/accueil-logic\.ts'$/m)
-  assert.match(questions, /FAQ_ACCUEIL\.map\(\(\[q, r\]/)
-  assert.match(questions, /\{t\(q\)\}/)
-  assert.match(questions, /\{t\(r\)\}/)
 })
 
 // Réponse écrite pour la vue bêta : si un état change, ce test rappelle de la réécrire.

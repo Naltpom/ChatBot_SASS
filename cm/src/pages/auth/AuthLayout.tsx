@@ -5,12 +5,8 @@ import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { Brand } from '../../components/ui'
 import Demo from '../../landing/Demo'
-import { betaNetworkStates, isOpen } from '../../landing/plateformes-logic'
+import ReseauxBandeau from '../../landing/ReseauxBandeau'
 import { t } from '../../i18n'
-
-const NETWORKS = betaNetworkStates()
-const OPEN = NETWORKS.filter(isOpen).map(n => n.name).join(' · ')
-const SOON = NETWORKS.filter(n => !isOpen(n)).map(n => n.name).join(', ')
 
 export default function AuthLayout({ children, aside }: { children: ReactNode; aside?: ReactNode }) {
   return (
@@ -26,9 +22,7 @@ export default function AuthLayout({ children, aside }: { children: ReactNode; a
         </p>
       </div>
       <aside className="auth-aside" aria-hidden="true">
-        <div style={{ fontSize: 15, fontWeight: 600, color: '#a1a1a6' }}>
-          {OPEN}{SOON && <><br />{t('Bientôt : {names}', { names: SOON })}</>}
-        </div>
+        <ReseauxBandeau />
         {aside ?? (
           <h2>{t('Planifie une fois.')}<br /><span className="em">{t('Publie partout.')}</span></h2>
         )}

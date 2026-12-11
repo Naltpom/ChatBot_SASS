@@ -2,7 +2,7 @@ import type { CSSProperties } from 'react'
 import { PLATFORM_LABEL } from '../../api'
 import { PlatformLogo } from '../../components/PlatformLogo'
 import { t } from '../../i18n'
-import type { EtatDemo } from '../test-accueil/fonctions-logic.ts'
+import type { EtatDemo } from './accueil-logic.ts'
 import './demo-commentaires.css'
 
 /** Commentaires YouTube : le seul réseau dont Community Manager lit les commentaires aujourd'hui. */

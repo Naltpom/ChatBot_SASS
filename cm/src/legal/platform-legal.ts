@@ -94,7 +94,7 @@ export function accessNotice(
     : 'État de l’accès : la vérification de l’application « Chapote Publisher » par Meta est en cours. D’ici là, seuls les comptes qui ont un rôle sur l’application (équipe Chapote et testeurs invités) peuvent être connectés. Aucune date n’est annoncée.'
 }
 
-/** Ancre d'un titre (« 6. Retirer l'accès » → retirer-l-acces), même règle que les pages /privacy et /terms. */
+/** Ancre d'un titre (« 6. Retirer l'accès » → retirer-l-acces), pour toutes les pages légales. */
 export function headingId(text: string): string {
   return text.normalize('NFD').replaceAll(/[̀-ͯ]/g, '').toLowerCase()
     .replace(/^[0-9.\s]+/, '').replaceAll(/[^a-z0-9]+/g, '-').replaceAll(/^-|-$/g, '')

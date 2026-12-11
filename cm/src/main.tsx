@@ -1,4 +1,4 @@
-import { lazy, StrictMode, Suspense, useEffect, useState, type ComponentType } from 'react'
+import { lazy, StrictMode, Suspense, useEffect, useState, type ComponentType, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { BrowserRouter, Link, Navigate, Outlet, Route, Routes, useLocation, useParams } from 'react-router-dom'
 import Layout, { LoadError } from './components/Layout'
@@ -55,9 +55,6 @@ function lazyPage<P extends object>(load: () => Promise<{ default: ComponentType
 }
 
 const Accueil = lazyPage(() => import('./pages/Accueil'))
-const OldAccueil = lazyPage(() => import('./pages/OldAccueil'))
-const TestAccueil = lazyPage(() => import('./pages/TestAccueil'))
-const LandingResult = lazyPage(() => import('./pages/LandingResultPage'))
 const Login = lazyPage(() => import('./pages/auth/Login'))
 const Welcome = lazyPage(() => import('./pages/Welcome'))
 const Register = lazyPage(() => import('./pages/auth/Register'))
@@ -135,9 +132,12 @@ const JourneyPlanifier = lazyPage(() => import('./pages/parcours/Planifier'))
 const JourneyDiscussion = lazyPage(() => import('./pages/parcours/Discussion'))
 const JourneyCallback = lazyPage(async () => ({ default: (await import('./pages/parcours/shared')).JourneyCallback }))
 
-const PUBLIC = ['/', '/connexion', '/inscription', '/mot-de-passe-oublie', '/privacy', '/terms', '/cgv', '/avis', '/politique-ia', '/mentions-legales', '/fonctionnalites', '/vision', '/connecteur-mcp', POST_KINDS_PAGE, '/test-accueil', '/accueil/result', '/test-accueil/result', '/old-accueil',
+const PUBLIC = ['/', '/connexion', '/inscription', '/mot-de-passe-oublie', '/privacy', '/terms', '/cgv', '/avis', '/politique-ia', '/mentions-legales', '/fonctionnalites', '/vision', '/connecteur-mcp', POST_KINDS_PAGE, '/test-accueil',
   ...Object.values(JOURNEY_PATHS)]
 const isPublic = (pathname: string) => PUBLIC.includes(pathname) || isLegalPath(pathname)
+/** Pages qui posent leur propre titre, avec les pages légales, /promo et `/` pour un visiteur. */
+const OWN_TITLE = new Set(['/privacy', '/terms', '/cgv', '/mentions-legales', '/fonctionnalites', '/vision', '/connecteur-mcp',
+  POST_KINDS_PAGE])
 const HINT = 'cm.session'
 const hadSession = () => { try { return localStorage.getItem(HINT) === '1' } catch { return false } }
 
@@ -241,7 +241,7 @@ function Shell() {
     : (launchStatus?.maintenance ? 'maintenance' : 'app')
   useEffect(() => {
     if (mode !== 'app') return                    // pages de la liste d'attente et de maintenance : leur propre titre
-    if ((pathname === '/' && !me) || pathname === '/privacy' || pathname === '/terms' || pathname === '/cgv' || pathname === '/mentions-legales' || pathname === '/fonctionnalites' || pathname === '/vision' || pathname === '/connecteur-mcp' || pathname === POST_KINDS_PAGE || pathname === '/test-accueil' || pathname === '/accueil/result' || pathname === '/old-accueil' || pathname.startsWith("/promo") || isLegalPath(pathname)) return   // la landing, les pages légales, /fonctionnalites, /vision, /connecteur-mcp, /types-de-publication, /test-accueil, /accueil/result, /old-accueil et /promo posent leur titre
+    if ((pathname === '/' && !me) || OWN_TITLE.has(pathname) || pathname.startsWith('/promo') || isLegalPath(pathname)) return
     document.title = `${TITLES[pathname] ? t(TITLES[pathname]) + ' · ' : ''}Chapote CM`
   }, [pathname, me, mode])
 
@@ -291,6 +291,26 @@ function Shell() {
   )
 }
 
+/** Pages lisibles sans compte dans tous les états du site : connecté ou non, parcours, liste d'attente, maintenance.
+ *  Fragment appelé comme une fonction : <Routes> n'accepte que des <Route> ou des fragments. */
+function publicRoutes() {
+  const page = (element: ReactNode) => <Suspense fallback={<Splash />}>{element}</Suspense>
+  return (
+    <>
+      <Route path="/privacy" element={page(<Legal doc="privacy" />)} />
+      <Route path="/terms" element={page(<Legal doc="terms" />)} />
+      <Route path="/mentions-legales" element={page(<MentionsLegales />)} />
+      <Route path={PLATFORM_LEGAL_ROUTE} element={page(<PlatformLegal />)} />
+      <Route path="/fonctionnalites" element={page(<Fonctionnalites />)} />
+      <Route path="/vision" element={page(<Vision />)} />
+      <Route path="/connecteur-mcp" element={page(<ConnecteurMcp />)} />
+      <Route path={POST_KINDS_PAGE} element={page(<TypesPublication />)} />
+      <Route path="/test-accueil" element={<Navigate to="/" replace />} />
+      <Route path="/confirmer-email" element={page(<ConfirmEmail />)} />
+    </>
+  )
+}
+
 function JourneyPage({ journey }: { journey: Journey }) {
   return (
     <Suspense fallback={<Splash />}>
@@ -305,20 +325,8 @@ function JourneyRoutes({ journey }: { journey: Journey }) {
   return (
     <Suspense fallback={<Splash />}>
       <Routes>
-        <Route path="/privacy" element={<Legal doc="privacy" />} />
-        <Route path="/terms" element={<Legal doc="terms" />} />
-        <Route path="/mentions-legales" element={<MentionsLegales />} />
+        {publicRoutes()}
         <Route path="/cgv" element={<Legal doc="sales" />} />
-        <Route path={PLATFORM_LEGAL_ROUTE} element={<PlatformLegal />} />
-        <Route path="/fonctionnalites" element={<Fonctionnalites />} />
-        <Route path="/test-accueil" element={<TestAccueil />} />
-        <Route path="/accueil/result" element={<LandingResult />} />
-        <Route path="/old-accueil" element={<OldAccueil />} />
-        <Route path="/test-accueil/result" element={<Navigate to="/" replace />} />
-        <Route path="/vision" element={<Vision />} />
-        <Route path="/connecteur-mcp" element={<ConnecteurMcp />} />
-        <Route path={POST_KINDS_PAGE} element={<TypesPublication />} />
-        <Route path="/confirmer-email" element={<ConfirmEmail />} />
         {PLATFORM_IDS.filter(isOAuth).map(p => <Route key={p} path={`/${p}/callback`} element={<JourneyCallback platform={p} journey={journey} />} />)}
         <Route path="/drive/callback" element={<JourneyCallback platform="drive" journey={journey} />} />
         <Route path="*" element={<Navigate to={JOURNEY_PATHS[journey]} replace />} />
@@ -333,23 +341,9 @@ function Closed({ mode, me }: { mode: Exclude<Mode, 'app'>; me: boolean }) {
   return (
     <Suspense fallback={<Splash />}>
       <Routes>
-        <Route path="/privacy" element={<Legal doc="privacy" />} />
-        <Route path="/terms" element={<Legal doc="terms" />} />
-        <Route path="/mentions-legales" element={<MentionsLegales />} />
+        {publicRoutes()}
         <Route path="/politique-ia" element={<AiPolicy />} />
-        <Route path={PLATFORM_LEGAL_ROUTE} element={<PlatformLegal />} />
-        {/* Page publique sans appel à l'API : lisible pendant la liste d'attente et la maintenance (référencement). */}
-        <Route path="/fonctionnalites" element={<Fonctionnalites />} />
-        <Route path="/test-accueil" element={<TestAccueil />} />
-        <Route path="/accueil/result" element={<LandingResult />} />
-        <Route path="/old-accueil" element={<OldAccueil />} />
-        <Route path="/test-accueil/result" element={<Navigate to="/" replace />} />
-        {/* Lit l'API publique, avec son contenu de repli si elle ne répond pas. */}
-        <Route path="/vision" element={<Vision />} />
-        <Route path="/connecteur-mcp" element={<ConnecteurMcp />} />
-        <Route path={POST_KINDS_PAGE} element={<TypesPublication />} />
         {mode === 'waitlist' && <Route path="/avis" element={<Contact />} />}
-        <Route path="/confirmer-email" element={<ConfirmEmail />} />
         {mode === 'maintenance' && !me && <Route path="/connexion" element={<Login />} />}
         {mode === 'maintenance' && !me && <Route path="/mot-de-passe-oublie" element={<Forgot />} />}
         <Route path="*" element={mode === 'waitlist' ? <Waitlist /> : <Maintenance />} />
@@ -363,27 +357,15 @@ function Pages({ me, ready }: { me: boolean; ready: boolean }) {
     return (
       <Suspense fallback={<Splash />}>
       <Routes>
+        {publicRoutes()}
         <Route path="/" element={<Accueil />} />
-        <Route path="/test-accueil" element={<TestAccueil />} />
-        <Route path="/accueil/result" element={<LandingResult />} />
-        <Route path="/old-accueil" element={<OldAccueil />} />
-        <Route path="/test-accueil/result" element={<Navigate to="/" replace />} />
         <Route path="/connexion" element={<Login />} />
         <Route path="/inscription" element={<Register />} />
         {/* Liens des e-mails d'équipe communs à chapote.fr (email_service : /register, /app). */}
         <Route path="/register" element={<Navigate to="/inscription" replace />} />
         <Route path="/mot-de-passe-oublie" element={<Forgot />} />
-        <Route path="/confirmer-email" element={<ConfirmEmail />} />
-        <Route path="/privacy" element={<Legal doc="privacy" />} />
-        <Route path="/terms" element={<Legal doc="terms" />} />
-        <Route path="/mentions-legales" element={<MentionsLegales />} />
         <Route path="/cgv" element={<Legal doc="sales" />} />
         <Route path="/politique-ia" element={<AiPolicy />} />
-        <Route path={PLATFORM_LEGAL_ROUTE} element={<PlatformLegal />} />
-        <Route path="/fonctionnalites" element={<Fonctionnalites />} />
-        <Route path="/vision" element={<Vision />} />
-        <Route path="/connecteur-mcp" element={<ConnecteurMcp />} />
-        <Route path={POST_KINDS_PAGE} element={<TypesPublication />} />
         <Route path="/avis" element={<Contact />} />
         <Route path="*" element={ready ? <ToLogin /> : <Splash />} />
       </Routes>
@@ -395,23 +377,11 @@ function Pages({ me, ready }: { me: boolean; ready: boolean }) {
       <Route path="/connexion" element={<AfterLogin />} />
       <Route path="/inscription" element={<AfterLogin />} />
       <Route path="/mot-de-passe-oublie" element={<Navigate to="/" replace />} />
-      <Route path="/confirmer-email" element={<Suspense fallback={<Splash />}><ConfirmEmail /></Suspense>} />
-      <Route path="/privacy" element={<Suspense fallback={<Splash />}><Legal doc="privacy" /></Suspense>} />
-      <Route path="/terms" element={<Suspense fallback={<Splash />}><Legal doc="terms" /></Suspense>} />
-      <Route path="/mentions-legales" element={<Suspense fallback={<Splash />}><MentionsLegales /></Suspense>} />
+      {publicRoutes()}
       <Route path="/cgv" element={<Suspense fallback={<Splash />}><Legal doc="sales" /></Suspense>} />
       <Route path="/politique-ia" element={<Suspense fallback={<Splash />}><AiPolicy /></Suspense>} />
-      <Route path={PLATFORM_LEGAL_ROUTE} element={<Suspense fallback={<Splash />}><PlatformLegal /></Suspense>} />
-      <Route path="/fonctionnalites" element={<Suspense fallback={<Splash />}><Fonctionnalites /></Suspense>} />
-      <Route path="/vision" element={<Suspense fallback={<Splash />}><Vision /></Suspense>} />
-      <Route path="/connecteur-mcp" element={<Suspense fallback={<Splash />}><ConnecteurMcp /></Suspense>} />
-      <Route path={POST_KINDS_PAGE} element={<Suspense fallback={<Splash />}><TypesPublication /></Suspense>} />
       {/* Plan de lancement (réservé au superadmin, contrôlé dans la page ; noindex). */}
       <Route path="/promo/*" element={<Suspense fallback={<Splash />}><Promo /></Suspense>} />
-      <Route path="/test-accueil" element={<Suspense fallback={<Splash />}><TestAccueil /></Suspense>} />
-      <Route path="/accueil/result" element={<Suspense fallback={<Splash />}><LandingResult /></Suspense>} />
-      <Route path="/old-accueil" element={<Suspense fallback={<Splash />}><OldAccueil /></Suspense>} />
-      <Route path="/test-accueil/result" element={<Navigate to="/" replace />} />
       <Route path="/bienvenue" element={<Suspense fallback={<Splash />}><Welcome /></Suspense>} />
       <Route path="/apps" element={<Suspense fallback={<Splash />}><AppsPortal /></Suspense>} />
       <Route element={<Layout fallback={<PageLoading />} />}>

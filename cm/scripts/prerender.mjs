@@ -2,7 +2,7 @@
 // Sans lui, le HTML servi n'est qu'un <div id="root"> vide : Google et l'import d'URL de la base de connaissances
 // du chatbot (api/src/services/kb_service.py, sans JavaScript) ne voient aucun texte.
 //   dist/index.html            → « / » (accueil)
-//   dist/<route>/index.html    → /privacy, /terms, /mentions-legales, /politique-ia, /avis, /fonctionnalites, /vision, /connecteur-mcp, /types-de-publication, /test-accueil, /accueil/result, /old-accueil
+//   dist/<route>/index.html    → /privacy, /terms, /mentions-legales, /politique-ia, /avis, /fonctionnalites, /vision, /connecteur-mcp, /types-de-publication
 //   dist/legal/<page>/index.html → pages de confidentialité par réseau (registre src/legal/platform-legal.ts, via LEGAL_META)
 //   dist/app.html              → la coquille vide d'origine : repli de nginx pour toutes les autres routes de l'app
 // Chaque page : <title>, description, lien canonique, Open Graph, CSS de la page (manifeste de Vite).
@@ -19,14 +19,8 @@ const SITE = 'https://cm.chapote.fr'
 const META = {
   '/': {
     // Même titre que l'onglet ouvert par Accueil.tsx : le résultat de recherche annonce la page qu'on trouve.
-    title: 'Chapote CM · Programme tes vidéos YouTube, LinkedIn, TikTok',
-    description: 'Programme ta vidéo une fois : elle part à l’heure sur YouTube, Instagram, Threads, Facebook, LinkedIn et ton podcast, et tu valides la publication dans TikTok. Gratuit pendant la bêta.',
-  },
-  '/old-accueil': {
-    title: 'Chapote CM · Planifie une fois, publie partout sur tes réseaux sociaux',
-    description: 'Chapote CM, l’outil du community manager, gratuit pendant la bêta : planifie une fois tes vidéos, images, textes et épisodes de podcast, ils partent à l’heure choisie sur tous tes comptes. Planning, statistiques et commentaires au même endroit.',
-    // Accueil gardé pour comparaison : hors sitemap et hors Google.
-    noindex: true,
+    title: 'Chapote CM · Programme ton contenu sur tous tes réseaux',
+    description: 'Programme ton contenu une fois, il part à l’heure sur YouTube, Instagram, Threads, Facebook, LinkedIn, TikTok et ton podcast. Gratuit pendant la bêta.',
   },
   '/privacy': {
     title: 'Politique de confidentialité · Chapote CM',
@@ -61,18 +55,6 @@ const META = {
   '/types-de-publication': {
     title: 'Types de publication de Chapote CM : formats, durées et tailles par réseau',
     description: 'Types de publication et leurs règles sur TikTok, YouTube, Instagram, Threads, Facebook, LinkedIn et en podcast : formats, durées, tailles, nombre d’éléments.',
-  },
-  '/test-accueil': {
-    title: 'Chapote CM · Publie tes vidéos partout, sans tout refaire à la main',
-    description: 'Chapote CM programme ton contenu une fois pour tous tes comptes : YouTube, Instagram, Threads, Facebook, LinkedIn et podcast, et TikTok, où tu valides la publication.',
-    // Accueil en essai : hors sitemap et hors Google.
-    noindex: true,
-  },
-  '/accueil/result': {
-    title: 'Planificateur de vidéos gratuit en bêta · Chapote CM',
-    description: 'Planifie ta vidéo une fois : elle part sur YouTube, Instagram, Threads, Facebook, LinkedIn et ton podcast, et arrive dans TikTok pour que tu la valides. Gratuit pendant la bêta, fichiers hébergés en France.',
-    // Accueil en essai : hors sitemap et hors Google.
-    noindex: true,
   },
   '/avis': {
     title: 'Donner mon avis · Chapote CM',
@@ -163,6 +145,9 @@ for (const [route, page] of Object.entries(PAGES)) {
   if (!m) throw new Error(`prerender : pas de titre pour ${route}`)
   const body = render(route)
   if (body.length < 500) throw new Error(`prerender : ${route} presque vide (${body.length} caractères)`)
+  // La FAQ déclarée en FAQPage doit être celle que la page affiche, mot pour mot.
+  const notShown = route === '/' ? FAQ.flat().filter(text => !body.includes(esc(text).replace(/'/g, '&#x27;'))) : []
+  if (notShown.length) throw new Error(`prerender : FAQ déclarée mais absente de « / » : ${notShown[0]}`)
   const url = SITE + (route === '/' ? '/' : route)
   const { css, js } = assetsOf(page.src)
   const head = [

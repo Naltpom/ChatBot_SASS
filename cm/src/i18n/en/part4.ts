@@ -2,45 +2,10 @@
 // Partie 4 : le site public (accueil, démo, connexion, inscription, avis, pages légales, politique IA).
 const EN: Record<string, string> = {
   // Accueil
-  'Chapote CM, c’est quoi ?': 'What is Chapote CM?',
-  'Chapote CM · Planifie une fois, publie partout sur tes réseaux sociaux': 'Chapote CM · Schedule once, post everywhere on your social networks',
   'Bientôt : {names}': 'Coming soon: {names}',
   'bientôt': 'soon',
-  'Tes vidéos, images, textes et épisodes de podcast partent à l’heure choisie, sur tous tes comptes. Statistiques et commentaires au même endroit.':
-    'Your videos, images, text posts and podcast episodes go out at the time you choose, on all your accounts. Stats and comments in one place.',
   'Connexion officielle à chaque réseau, sans tes mots de passe': 'Official sign-in for each network, without your passwords',
   'Tes fichiers hébergés en France': 'Your files hosted in France',
-  'Essaie : c’est l’écran de l’app, avec une vidéo de démonstration. Rien n’est publié.': 'Try it: this is the app’s screen, with a demo video. Nothing gets posted.',
-  '{n} réseaux, ce que tu en fais': '{n} networks, what you do with them',
-  'Ce que chaque réseau permet avec Chapote CM, réseau par réseau.':
-    'What each network lets you do with Chapote CM, network by network.',
-  'Le détail par réseau et par fonctionnalité': 'Details by network and by feature',
-  'Tout ce qu’il faut pour publier régulièrement, sans jongler entre les applications de chaque réseau.':
-    'Everything you need to post regularly, without juggling each network’s app.',
-  'Un contenu, tous tes comptes.': 'One post, all your accounts.',
-  'Choisis le type de publication, envoie le fichier une fois, puis les comptes, une légende commune ou propre à chacun, et l’heure. Un type qu’aucun de tes comptes ne reçoit est grisé.':
-    'Pick the post type, upload the file once, then the accounts, one shared caption or one for each, and the time. A type none of your accounts accepts is greyed out.',
-  'Écran Nouvelle publication : la grille des types de publication, « Vidéo » choisie': 'New post screen: the grid of post types, with “Video” selected',
-  'Toute ta semaine d’un coup d’œil.': 'Your whole week at a glance.',
-  'Le planning : la semaine, et les publications du jour sur TikTok, YouTube, LinkedIn et en podcast': 'The schedule: the week, and today’s posts on TikTok, YouTube, LinkedIn and as a podcast',
-  'Tes commentaires dans une seule boîte.': 'Your comments in a single inbox.',
-  'Avec Community Manager, les commentaires de tes comptes arrivent au même endroit : tu les lis, tu les ranges par étiquettes et tu ouvres la publication d’un geste. Aujourd’hui pour YouTube, en lecture ; la réponse attend la revue de Google.':
-    'With Community Manager, comments from your accounts land in one place: you read them, sort them with labels and open the post in one tap. Today for YouTube, read-only; replying awaits Google’s review.',
-  'Écran Commentaires : commentaires YouTube avec leurs étiquettes': 'Comments screen: YouTube comments with their labels',
-  'Tes chiffres réunis, sans tableur.': 'All your numbers together, no spreadsheet.',
-  'Vues, abonnés, engagement et publications sur 7 jours, 30 jours, 90 jours ou un an, par compte ou par groupe. Aujourd’hui pour YouTube ; les autres réseaux suivent leurs validations.':
-    'Views, followers, engagement and posts over 7 days, 30 days, 90 days or a year, by account or by group. Today for YouTube; the other networks follow as their approvals come through.',
-  'Écran Statistiques : vues, abonnés, engagement et publications sur 30 jours': 'Stats screen: views, followers, engagement and posts over 30 days',
-  'Range tes comptes en groupes : la puce « Afficher » réduit le planning, les statistiques et les commentaires à un groupe. Partage un groupe avec d’autres personnes, avec le rôle Admin, Peut publier ou Lecture seule.':
-    'Sort your accounts into groups: the “Showing” chip narrows the schedule, stats and comments to one group. Share a group with other people, as Admin, Can post or Read-only.',
-  'Menu « Tes apps » : Content Manager, Community Manager, Clip Maker et Chain Maker': '“Your apps” menu: Content Manager, Community Manager, Clip Maker and Chain Maker',
-  'Planifie et publie sur tous tes comptes, puis suis tes statistiques.': 'Schedule and post on all your accounts, then follow your stats.',
-  'Les commentaires de tes comptes au même endroit, rangés par étiquettes.': 'Comments from your accounts in one place, sorted with labels.',
-  'Découpe une vidéo longue en clips courts, prêts à publier.': 'Cuts a long video into short clips, ready to post.',
-  'Des automatisations « Quand, Et si, Alors ».': '“When, If, Then” automations.',
-  'Pendant la bêta privée, les places s’ouvrent par petits groupes. Ensuite, Chapote CM te guide jusqu’à ta première vidéo.':
-    'During the private beta, spots open in small groups. Then Chapote CM guides you to your first video.',
-  'Une fois ton compte créé, Chapote CM te guide jusqu’à ta première vidéo.': 'Once your account is created, Chapote CM guides you to your first video.',
   'Inscris-toi': 'Sign up',
   'Avec ton e-mail, Google ou Apple : ta place sur la liste d’attente est réservée dès ton arrivée.': 'With your email, Google or Apple: your spot on the waiting list is reserved as soon as you arrive.',
   'Reçois ton ticket': 'Get your ticket',
@@ -52,7 +17,6 @@ const EN: Record<string, string> = {
   'Tes comptes': 'Your accounts',
   'Relie tes réseaux par leur page de connexion officielle.': 'Connect your networks through their official sign-in page.',
   'Choisis la vidéo, les comptes et l’heure. Chapote CM publie, même ordinateur éteint.': 'Pick the video, the accounts and the time. Chapote CM posts, even with your computer off.',
-  'Ta prochaine publication part à l’heure, sur tous tes comptes.': 'Your next post goes out on time, on all your accounts.',
   'Planification, publication, statistiques et commentaires, sur tous tes comptes.': 'Scheduling, posting, stats and comments, on all your accounts.',
   'Confidentialité par réseau': 'Privacy by network',
   'Planifier mes vidéos gratuitement': 'Schedule my videos for free',
@@ -64,34 +28,15 @@ const EN: Record<string, string> = {
   'Questions': 'FAQ',
   'Se connecter': 'Sign in',
   'Réseaux pris en charge': 'Supported networks',
-  'Ce que fait Chapote CM': 'What Chapote CM does',
   'Planning': 'Schedule',
-  'Ce qui est programmé, ce qui est parti et ce qui a échoué, jour par jour. Chaque publication montre son statut sur chaque réseau.':
-    'What’s scheduled, what went out and what failed, day by day. Each post shows its status on each network.',
   'Statistiques': 'Stats',
-  'Groupes et partage': 'Groups and sharing',
-  'Par client, artiste ou chaîne. Et en équipe.': 'By client, artist or channel. And as a team.',
   'Connecte tes comptes': 'Connect your accounts',
-  'Pourquoi Chapote CM': 'Why Chapote CM',
-  'J’ai créé un compte Instagram, puis un second. Publier régulièrement demandait une planification, et l’app ne le permettait pas. Ensuite, pour plus de visibilité, pourquoi ne pas publier sur TikTok et YouTube ? Là, une vraie galère : je me retrouve avec 6 comptes, un planning pour chacun, et les mêmes vidéos en plus.':
-    'I created an Instagram account, then a second one. Posting regularly meant planning ahead, and the app didn’t allow it. Then, for more visibility, why not post on TikTok and YouTube too? That’s when it became a real hassle: I ended up with 6 accounts, a schedule for each, and the same videos on top of that.',
-  'J’ai cherché à automatiser, mais je ne gardais aucun visuel, ni la cohérence, ni même le suivi des stats. Certes, avec l’IA, on peut demander des bilans, mais rien n’est moins sûr. Donc l’appli, c’était pour moi.':
-    'I tried to automate it, but I kept no visual overview, no consistency, not even any tracking of my stats. Sure, you can ask AI for reports, but nothing is less certain. So the app was for me.',
-  'Puis, au fil des démarches de demande d’API auprès de TikTok, Meta et YouTube, il fallait qu’elle ne soit pas personnelle mais utilisable par tous. La voici en bêta : elle publie sur YouTube, Instagram, Threads, Facebook, LinkedIn et ton podcast, et sur TikTok, où tu valides la publication. Pour moi, c’était simple : un dev s’y retrouve avec 10 000 fonctionnalités partout. Mais pour des personnes qui veulent juste partager leur contenu sur leurs réseaux, je cherche la simplicité, l’efficacité et le coût le moins cher pour toi.':
-    'Then, as I went through the API requests with TikTok, Meta and YouTube, it had to be not a personal tool but one anyone could use. Here it is in beta: it posts to YouTube, Instagram, Threads, Facebook, LinkedIn and your podcast, and to TikTok, where you approve the post. For me it was simple: a developer can find their way through 10,000 features everywhere. But for people who just want to share their content on their networks, I’m aiming for simplicity, efficiency and the lowest cost for you.',
-  'Les axes d’amélioration sont immenses dans ma tête, et pas encore cadrés. Pour l’instant, recueillir tes avis et tes façons de faire est la plus grande valeur ajoutée de l’app. On le sait, les serveurs, les outils, le développement, ce n’est pas gratuit : pour l’instant, tes retours sont la vraie monnaie. Et si un jour un système d’abonnement est mis en place, les bêta-testeurs garderont une certaine liberté.':
-    'The ideas for improvement in my head are huge, and not framed yet. For now, collecting your feedback and the way you work is the biggest value for the app. As we all know, servers, tools and development aren’t free: for now, your feedback is the real currency. And if a subscription is ever introduced, beta testers will keep a certain freedom.',
   'Créateur de Chapote': 'Creator of Chapote',
   'Donner mon avis à Nathan': 'Send feedback to Nathan',
   'Questions fréquentes': 'Frequently asked questions',
-  'Un outil pour planifier et publier tes contenus sur tes réseaux sociaux, sur tous tes comptes en une fois, puis suivre tes statistiques et tes commentaires au même endroit. Il est pensé pour les community managers, les créateurs, les agences et les marques.':
-    'A tool to schedule and post your content on your social networks, on all your accounts at once, then follow your stats and comments in one place. It’s built for community managers, creators, agencies and brands.',
   'Quels réseaux puis-je utiliser aujourd’hui ?': 'Which networks can I use today?',
   'Sept réseaux. YouTube : tes vidéos et Shorts partent à l’heure choisie. Instagram, Threads et Facebook : tes publications partent à l’heure choisie. Podcast : Chapote héberge le flux RSS de ton émission. LinkedIn : tu publies sur ton profil personnel, sans statistiques pour l’instant. TikTok : ta vidéo arrive dans ton app TikTok, en brouillon ou publiée en privé, et tu valides la publication. Le détail, réseau par réseau, est sur la page Fonctionnalités.':
     'Seven networks. YouTube: your videos and Shorts go out at the time you choose. Instagram, Threads and Facebook: your posts go out at the time you choose. Podcast: Chapote hosts your show’s RSS feed. LinkedIn: you post on your personal profile, without stats for now. TikTok: your video lands in your TikTok app, as a draft or posted privately, and you approve the post. The details, network by network, are on the Features page.',
-  'Content, Community, Clip et Chain, c’est quoi ?': 'What are Content, Community, Clip and Chain?',
-  'Les apps de Chapote CM, sous un seul compte et dans un même menu. Content Manager (planning, publication, statistiques) et Community Manager (commentaires) sont incluses dans chaque compte. Clip Maker, qui découpe une vidéo longue en clips courts, est ouvert sur invitation. Chain Maker, pour les automatisations, est réservé à l’équipe Chapote pour l’instant.':
-    'The Chapote CM apps, under one account and in the same menu. Content Manager (schedule, posting, stats) and Community Manager (comments) come with every account. Clip Maker, which cuts a long video into short clips, is open by invitation. Chain Maker, for automations, is reserved for the Chapote team for now.',
   'Faut-il créer un nouveau compte ?': 'Do I need to create a new account?',
   'Pas si tu as déjà un compte Chapote : c’est le même sur chapote.fr, music.chapote.fr et cm.chapote.fr. Sinon, tu en crées un avec ton e-mail, avec Google ou avec Apple.':
     'Not if you already have a Chapote account: it’s the same one on chapote.fr, music.chapote.fr and cm.chapote.fr. Otherwise, you create one with your email, with Google or with Apple.',
@@ -108,7 +53,6 @@ const EN: Record<string, string> = {
   'Combien ça coûte ?': 'How much does it cost?',
   'Puis-je travailler en équipe ?': 'Can I work as a team?',
   'J’ai déjà un compte': 'I already have an account',
-  'Disponible sur Google Play': 'Get it on Google Play',
   'Donner mon avis': 'Give feedback',
   'Légal': 'Legal',
   'Confidentialité': 'Privacy',
@@ -145,10 +89,11 @@ const EN: Record<string, string> = {
   'Sans statistiques': 'No stats',
   'Statistiques : validation LinkedIn en attente': 'Stats: awaiting LinkedIn approval',
   'Sans statistiques pour l’instant': 'No stats for now',
-  'Tu valides la publication dans l’app TikTok': 'You approve the post in the TikTok app',
   'Recommencer': 'Start over',
 
   // Connexion, inscription, mot de passe oublié
+  'Planifie une fois.': 'Schedule once.',
+  'Publie partout.': 'Post everywhere.',
   'Accueil': 'Home',
   'Un seul compte pour chapote.fr, music.chapote.fr et cm.chapote.fr.': 'One account for chapote.fr, music.chapote.fr and cm.chapote.fr.',
   'Une phrase de passe, c’est encore mieux.': 'A passphrase is even better.',

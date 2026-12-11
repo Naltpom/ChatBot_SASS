@@ -1,9 +1,9 @@
-// État de chaque réseau pour les pages publiques (accueil, essais d'accueil, démo, connexion, premiers pas) : un seul
-// module, pour que ces pages ne se contredisent jamais ni ne contredisent /fonctionnalites. Les pages publiques montrent
-// la vue d'une personne de la bêta (`betaNetworkStates`). Libellés : clés françaises à passer à t().
+// État de chaque réseau pour les pages publiques (accueil, démo, connexion, premiers pas) : un seul module, pour que
+// ces pages ne se contredisent jamais ni ne contredisent /fonctionnalites. Les pages publiques montrent la vue d'une
+// personne de la bêta (`betaNetworkStates`). Libellés : clés françaises à passer à t().
 import { PLATFORM_IDS, platformDef, type Platform } from '../core/platforms.ts'
 import {
-  ACCES_LABEL, ACCES_META, AUDIT_TIKTOK, INFO_PLATEFORMES, META, PLATEFORMES, validationsDe,
+  ACCES_LABEL, ACCES_META, AUDIT_TIKTOK, INFO_PLATEFORMES, META, PLATEFORMES, validationsDe, vueBeta,
   type Acces, type Reseau, type Vue, type VueClient,
 } from '../core/fonctionnalites.ts'
 
@@ -23,11 +23,12 @@ export interface NetworkState {
 }
 
 type SiteOnly = Exclude<Platform, Reseau>
-/** Réseaux absents du tableau des fonctionnalités. `badge` : libellé de la pastille quand il dit mieux que l'accès seul.
- *  LinkedIn publie, mais ses statistiques attendent la validation de l'entreprise par LinkedIn. */
-const SITE_TABLE: Record<SiteOnly, { access: Acces; badge?: string; detail: string }> = {
+/** Réseaux absents du tableau des fonctionnalités. `badge` : libellé de la pastille quand il dit mieux que l'accès seul ;
+ *  `beta` : précision de la vue bêta. LinkedIn publie, mais ses statistiques attendent la validation de l'entreprise
+ *  par LinkedIn. */
+const SITE_TABLE: Record<SiteOnly, { access: Acces; badge?: string; detail: string; beta?: string }> = {
   podcast: { access: 'oui', detail: 'Par flux RSS' },
-  linkedin: { access: 'limite', badge: 'Sans statistiques', detail: 'Statistiques : validation LinkedIn en attente' },
+  linkedin: { access: 'limite', badge: 'Sans statistiques', detail: 'Statistiques : validation LinkedIn en attente', beta: 'Sans statistiques pour l’instant' },
 }
 
 const inTable = (p: Platform): p is Reseau => (PLATEFORMES as readonly Platform[]).includes(p)
@@ -59,20 +60,28 @@ export function networkStates(a: Approvals = CURRENT_APPROVALS): NetworkState[] 
   return PLATFORM_IDS.map(p => networkState(p, a))
 }
 
-/** Précision d'un réseau ouvert avec une limite, dite par ce que la personne fait. */
-const BETA_DETAIL: Partial<Record<Platform, string>> = {
-  tiktok: 'Tu valides la publication dans l’app TikTok',
-  linkedin: 'Sans statistiques pour l’instant',
+/** Vue bêta d'un réseau (`vueBeta`) tant qu'une validation le bloque. Un réseau qu'un client a déjà en partie garde
+ *  l'accès `limite` : la démo l'envoie en brouillon. */
+function betaState(s: NetworkState, a: Approvals): NetworkState {
+  const p = s.platform
+  if (!inTable(p)) return s.access === 'limite' ? { ...s, badge: ACCES_LABEL.oui, detail: SITE_TABLE[p].beta ?? null } : s
+  if (view(p, a) === 'finalisation') return s
+  const b = vueBeta(INFO_PLATEFORMES[p], p)
+  return { ...s, access: isOpen(s) ? s.access : b.acces, badge: ACCES_LABEL[b.acces], detail: b.note ?? null }
 }
 
-/** Ce que fait une personne de la bêta. Ajoutée à la main comme testeuse de l'app Meta, elle publie sur Instagram,
- *  Threads et Facebook comme si l'app était validée ; ailleurs, les validations du jour. Un réseau ouvert est
- *  « Disponible », sa limite dite en précision : aucune validation attendue n'est nommée. */
+/** Ce que fait une personne de la bêta, réseau par réseau. */
 export function betaNetworkStates(a: Approvals = CURRENT_APPROVALS): NetworkState[] {
-  return networkStates({ ...a, meta: 'avance' }).map(s => (s.access === 'limite'
-    ? { ...s, badge: ACCES_LABEL.oui, detail: BETA_DETAIL[s.platform] ?? null }
-    : s))
+  return networkStates(a).map(s => betaState(s, a))
 }
 
 /** Le réseau reçoit les publications d'un client (même avec une limite). */
 export const isOpen = (s: NetworkState): boolean => s.access === 'oui' || s.access === 'limite'
+
+/** Bandeau des réseaux : noms des réseaux ouverts, puis des autres ; `soon` vide si tous sont ouverts. */
+export function networkLine(states: readonly NetworkState[] = betaNetworkStates()): { open: string; soon: string } {
+  return {
+    open: states.filter(isOpen).map(s => s.name).join(' · '),
+    soon: states.filter(s => !isOpen(s)).map(s => s.name).join(', '),
+  }
+}

@@ -679,6 +679,7 @@ dialog::backdrop { overflow: hidden; overscroll-behavior: contain; }
   .auth-aside { display: flex; flex-direction: column; justify-content: space-between; gap: 32px; padding: 48px; background: radial-gradient(700px 480px at 90% -5%, color-mix(in srgb, var(--aside-em) 24%, transparent), transparent 70%), var(--aside-bg); color: #f5f3f0; position: relative; overflow: hidden; }
   .auth-aside h2 { font-size: clamp(40px, 4vw, 64px); line-height: 1.02; letter-spacing: -0.045em; font-weight: 800; color: #fff; }
   .auth-aside .em { color: var(--aside-em); }
+  .auth-networks { font-size: 15px; font-weight: 600; color: #a1a1a6; }
 }
 .list.card { padding: 0; }
 .appbar .brand > span, .appbar .brand > small { display: none; }
@@ -1420,10 +1421,8 @@ details.fold-plain > summary { cursor: pointer; width: fit-content; }
 .prow-side:empty { display: none; }
 .section-title { font-size: 15px; margin: 4px 0 0; }
 
-/* Fenêtre d'accord de la mesure d'audience (components/ConsentBanner.tsx) : feuille de components/ui.tsx, en bas sur
-   toute la largeur sur téléphone, centrée sur ordinateur. Elle ne se ferme que par Refuser ou Accepter : pas de poignée
-   qui inviterait à la glisser, et le message de feuille gardée de `Sheet`, qui parle d'une opération en cours, est
-   masqué. */
+/* Fenêtre d'accord (components/ConsentBanner.tsx) : feuille gardée sans poignée ; son message « opération en cours »
+   ne la concerne pas. */
 .consent {
   gap: 14px; padding-block-start: 20px;
   &::before { display: none; }

@@ -1,6 +1,7 @@
 // Où s'ouvre la fenêtre d'accord des cookies de mesure (components/ConsentBanner.tsx, docs/ANALYTICS.md).
 // Pas sur les pages légales : elles doivent rester lisibles avant de choisir, et /privacy#cookies porte le même choix.
 // Pas sur un retour de connexion (la page repart aussitôt) ni en maintenance.
+import { isLegalPath, LEGAL_ROOT } from './legal/platform-legal.ts'
 
 const LEGAL_PAGES = new Set(['/privacy', '/terms', '/cgv', '/mentions-legales', '/politique-ia'])
 
@@ -8,7 +9,7 @@ const LEGAL_PAGES = new Set(['/privacy', '/terms', '/cgv', '/mentions-legales', 
 export function consentWindowAllowed(pathname: string, maintenance: boolean): boolean {
   if (maintenance) return false
   const path = pathname.replace(/\/+$/, '') || '/'
-  if (LEGAL_PAGES.has(path) || path === '/legal' || path.startsWith('/legal/')) return false
+  if (LEGAL_PAGES.has(path) || path === LEGAL_ROOT || isLegalPath(path)) return false
   return !path.endsWith('/callback')
 }
 

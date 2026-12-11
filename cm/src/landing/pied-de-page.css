@@ -1,0 +1,16 @@
+/* Enveloppe, lien d'évitement et pied de page des pages publiques : l'accueil les lit sans le reste de landing.css. */
+.lp-wrap { max-width: 1120px; margin: 0 auto; padding: 0 16px; }
+@media (min-width: 1024px) { .lp-wrap { padding: 0 32px; } }
+
+.lp-skip { position: absolute; inset-inline-start: 8px; top: -60px; z-index: 50; background: var(--surface); color: var(--text); padding: 12px 16px; border-radius: 10px; }
+.lp-skip:focus { top: 8px; }
+
+.lp-foot { border-top: 1px solid var(--border); padding: 32px 0 calc(40px + env(safe-area-inset-bottom)); font-size: 14px; color: var(--muted); }
+.lp-foot-in { display: grid; gap: 20px; }
+@media (min-width: 900px) { .lp-foot-in { grid-template-columns: 1.5fr repeat(3, 1fr); } }
+.lp-foot-brand { display: flex; align-items: center; gap: 8px; color: var(--text); font-weight: 700; margin-bottom: 6px; }
+.lp-foot h2 { font-size: 14px; letter-spacing: 0; color: var(--text); margin: 0 0 4px; }
+.lp-foot ul { list-style: none; margin: 0; padding: 0; }
+.lp-foot li a { display: inline-flex; align-items: center; min-height: 44px; color: var(--muted); }
+.lp-foot li a:hover { color: var(--text); }
+.lp-foot-cols { columns: 2; column-gap: 16px; }

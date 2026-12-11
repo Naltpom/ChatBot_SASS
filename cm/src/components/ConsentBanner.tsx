@@ -1,7 +1,5 @@
-// Fenêtre d'accord des cookies de mesure (analytics.ts, docs/ANALYTICS.md) : feuille gardée qui ne se ferme que par
-// Refuser ou Accepter, deux boutons de même format, Refuser d'abord, focus initial sur la feuille et non sur Accepter
-// (refuser doit être aussi simple qu'accepter). Ni croix ni Échap : fermer sans choisir ne vaudrait pas accord.
-// Sans choix, la mesure reste anonyme et sans cookie. Pages où elle n'a pas sa place : consent-logic.ts.
+// Fenêtre d'accord des cookies de mesure : ne se ferme que par Refuser ou Accepter (refuser aussi simple qu'accepter,
+// fermer ne vaut pas accord). Pages exclues : consent-logic.ts.
 // `ConsentSettings` : le choix, modifiable à tout moment depuis la page Confidentialité.
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { Link } from 'react-router-dom'

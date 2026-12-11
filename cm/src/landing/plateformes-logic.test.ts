@@ -4,7 +4,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { PLATFORM_IDS } from '../core/platforms.ts'
 import { META } from '../core/fonctionnalites.ts'
-import { CURRENT_APPROVALS, betaNetworkStates, isOpen, networkState, networkStates, type Approvals } from './plateformes-logic.ts'
+import { CURRENT_APPROVALS, betaNetworkStates, isOpen, networkLine, networkState, networkStates, type Approvals } from './plateformes-logic.ts'
 
 const ALL: Approvals[] = [
   { meta: 'standard', tiktok: 'en_revue' }, { meta: 'avance', tiktok: 'en_revue' },
@@ -91,6 +91,15 @@ test('vue bêta : sept réseaux disponibles, la limite dite par ce que la person
 test('vue bêta, audit TikTok passé : TikTok disponible sans précision', () => {
   const tiktok = betaNetworkStates({ meta: 'standard', tiktok: 'accepte' }).find(s => s.platform === 'tiktok')
   assert.deepEqual([tiktok?.access, tiktok?.badge, tiktok?.detail], ['oui', 'Disponible', null])
+})
+
+test('bandeau des réseaux : les ouverts, puis les autres', () => {
+  assert.deepEqual(networkLine(betaNetworkStates({ meta: 'standard', tiktok: 'en_revue' })), {
+    open: 'TikTok · YouTube · Instagram · Threads · Facebook · Podcast · LinkedIn', soon: '',
+  })
+  assert.deepEqual(networkLine(networkStates({ meta: 'standard', tiktok: 'en_revue' })), {
+    open: 'TikTok · YouTube · Podcast · LinkedIn', soon: 'Instagram, Threads, Facebook',
+  })
 })
 
 // Libellés passés à t() par variable : `npm run i18n:check` ne les voit pas. Même lecture des clés que lui.

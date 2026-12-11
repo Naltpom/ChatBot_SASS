@@ -1,7 +1,7 @@
 import { PlatformLogo } from '../../components/PlatformLogo'
 import type { Platform } from '../../core/platforms.ts'
 import { locale, t } from '../../i18n'
-import { libelleProgramme, type EtatDemo } from '../test-accueil/fonctions-logic.ts'
+import { libelleProgramme, type EtatDemo } from './accueil-logic.ts'
 import './demo-planning.css'
 
 const JOURS = Array.from({ length: 7 }, (_, i) => new Date(2026, 11, 7 + i))

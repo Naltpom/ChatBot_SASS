@@ -50,7 +50,6 @@ const EN: Record<string, string> = {
 
   // Accueil et inscription en bêta privée
   'Rejoindre la bêta privée': 'Join the private beta',
-  'Bêta privée · ouverture par petits groupes': 'Private beta · opening in small groups',
   'Réserver ma place': 'Save my spot',
 
   // Administration

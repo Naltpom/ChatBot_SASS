@@ -5,6 +5,7 @@ import { BrandMark } from '../components/ui'
 import { POST_KINDS_PAGE } from '../core/post-kinds-page.ts'
 import { legalPath, PLATFORM_LEGAL } from '../legal/platform-legal'
 import { t } from '../i18n'
+import './pied-de-page.css'
 
 export default function PiedDePage({ chapote, feedback }: { chapote: string; feedback: string }) {
   return (

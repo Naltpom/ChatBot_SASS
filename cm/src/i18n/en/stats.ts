@@ -2,7 +2,6 @@
 // « À retenir », tableau par groupe / par compte, exports TikTok repliés).
 const EN: Record<string, string> = {
   // ---- En-tête et chiffres clés
-  '{n} plateformes': '{n} platforms',
   'Chiffres clés': 'Key figures',
   'Par rapport à la période d’avant, de même durée': 'Compared with the previous period of the same length',
   'dernier relevé': 'latest reading',

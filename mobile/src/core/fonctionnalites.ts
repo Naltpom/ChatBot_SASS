@@ -142,10 +142,12 @@ const META_DEV = { aujourdhui: v('bientot', ['meta', 'dev']), finalisation: v('o
 // Pas encore prévu (droits non demandés, ou droits obtenus sans développement en cours).
 const PAS_PREVU = { aujourdhui: v('non'), finalisation: v('non') }
 // TikTok : cm le fait, mais l'audit Direct Post n'est pas passé : brouillon ou privé.
+// Précision de la vue bêta, aussi affichée par les pages publiques du site, qui tutoient.
+const TIKTOK_BETA_NOTE = 'Tu valides la publication dans l’app TikTok'
 const TIKTOK_AUDIT = {
   aujourdhui: v('limite', ['tiktok'], 'En brouillon ou en privé jusqu’à l’audit TikTok'),
   finalisation: v('oui', ['tiktok']),
-  beta: v('oui', undefined, 'Vous validez la publication dans l’app TikTok'),
+  beta: v('oui', undefined, TIKTOK_BETA_NOTE),
 }
 const OUI = { aujourdhui: v('oui'), finalisation: v('oui') }
 
@@ -320,7 +322,7 @@ export const INFO_PLATEFORMES: Record<Reseau, InfoPlateforme> = {
   tiktok: {
     aujourdhui: { ...v('limite', ['tiktok']), etiquette: 'Brouillon ou privé', resume: 'Vos vidéos partent, mais en brouillon (à terminer dans l’app TikTok) ou en privé tant que l’audit de TikTok n’est pas passé. Réponse annoncée par TikTok entre le 15 et le 29 décembre 2026.' },
     finalisation: { ...v('oui', ['tiktok']), resume: 'Publication publique directe, à l’heure choisie, une fois l’audit de TikTok passé.' },
-    beta: { ...v('oui'), resume: 'Disponible : vos vidéos arrivent dans votre app TikTok, en brouillon ou publiées en privé, et vous validez la publication.' },
+    beta: { ...v('oui', undefined, TIKTOK_BETA_NOTE), resume: 'Disponible : vos vidéos arrivent dans votre app TikTok, en brouillon ou publiées en privé, et vous validez la publication.' },
     taille: '4 Go',
     envois: '≈ 15 / jour par compte ; sans audit : 5 comptes / 24 h, en privé',
     blocage: 'Audit Direct Post en revue',

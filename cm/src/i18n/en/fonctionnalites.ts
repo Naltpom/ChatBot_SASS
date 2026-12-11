@@ -65,7 +65,7 @@ const EN: Record<string, string> = {
   '3 s → plafond du compte (souvent 3 min, 10 min au plus)': "3 s → account cap (often 3 min, 10 min at most)",
   'Public bloqué par l’audit Direct Post': "Public posting blocked by the Direct Post audit",
   'En brouillon ou en privé jusqu’à l’audit TikTok': "As a draft or private until the TikTok audit",
-  'Vous validez la publication dans l’app TikTok': "You approve the post in the TikTok app",
+  'Tu valides la publication dans l’app TikTok': "You approve the post in the TikTok app",
   'Disponible : vos vidéos arrivent dans votre app TikTok, en brouillon ou publiées en privé, et vous validez la publication.':
     "Available: your videos land in your TikTok app, as a draft or posted privately, and you approve the post.",
   'Disponible : vos publications partent à l’heure choisie. Le détail, fonction par fonction, est dans le tableau.':
