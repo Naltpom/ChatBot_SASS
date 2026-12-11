@@ -635,3 +635,22 @@ async def test_message_root_button_returns_to_audience_start(pg_session: AsyncSe
     assert member.json()["node_id"] == "root"
     assert free_text.status_code == 200, free_text.text
     assert free_text.json()["node_id"] == "guest_root"
+
+
+@pytest.mark.real_db
+@pytest.mark.asyncio
+@pytest.mark.parametrize("audience", [42, {"guest": True}, ["guest"]])
+async def test_message_malformed_audience_serves_start(pg_session: AsyncSession, monkeypatch, audience):
+    """Audience d'un autre type qu'une chaîne : 200 et départ `start`, jamais de 422."""
+    _allow_limiters(monkeypatch)
+    bot = await _mk_tree_bot(pg_session, "aud5@test.dev", _AUDIENCE_TREE)
+    conv = await _mk_conv(pg_session, bot)
+    await pg_session.commit()
+
+    token = create_widget_token(bot.id, conv.id, _DOMAIN)
+    async with _RealApp(pg_session) as c:
+        r = await c.post("/api/widget/message",
+                         json={"node": "__root__", "audience": audience}, headers=_hdr(token))
+
+    assert r.status_code == 200, r.text
+    assert r.json()["node_id"] == "root"

@@ -113,6 +113,9 @@ test('setAudience pendant un envoi : la réponse en cours n\'est pas affichée',
   await option(page, 'Découvrir cm').click()
   await sent
   await setAudience(page, 'member')
+  // Le fil disparaît dès le changement d'audience, avant la fin de l'envoi retenu.
+  await expect(userMsgs(page)).toHaveCount(0)
+  await expect(botMsgs(page)).toHaveCount(0)
   release()
 
   await expect(botMsgs(page).first()).toContainText('Menu des membres')
@@ -122,6 +125,61 @@ test('setAudience pendant un envoi : la réponse en cours n\'est pas affichée',
   const seen: string[] = await page.evaluate(() => (window as any).__optionsSeen)
   expect(seen.some((label) => label.includes('Menu visiteur'))).toBe(false)
   expect(seen.some((label) => label.includes('Mes publications'))).toBe(true)
+})
+
+test('setAudience avec une valeur inconnue : plus aucune audience envoyée', async ({ page }) => {
+  const bodies = recordWidgetBodies(page)
+  await serveAudiencePage(page, state, publicKey)
+  await page.goto(`${AUDIENCE_PAGE}?audience=guest`)
+  await option(page, 'Découvrir cm').click()
+  await expect(botMsgs(page).last()).toContainText('cm planifie vos publications.')
+
+  await setAudience(page, 'admin')
+  await expect(botMsgs(page)).toHaveCount(1)
+  await expect(botMsgs(page).first()).toContainText('Menu des membres')
+  await expect(userMsgs(page)).toHaveCount(0)
+
+  // null revient au même « sans audience » : rien ne change.
+  await page.evaluate((key) => (window as any).ChapoteWidget[key].setAudience(null), publicKey)
+  await option(page, 'Mes publications').click()
+  await expect(botMsgs(page).last()).toContainText('Vos publications sont dans le planning.')
+  await expect(userMsgs(page)).toHaveCount(1)
+
+  const after = bodies.slice(2)
+  expect(after.map((b) => b.path)).toEqual(['/api/widget/session', '/api/widget/message'])
+  for (const b of after) expect('audience' in b.body).toBe(false)
+})
+
+test('réponse d\'avis arrivée après setAudience : son jeton n\'est pas repris', async ({ page }) => {
+  await serveAudiencePage(page, state, publicKey)
+  const staleToken = 'jeton-conversation-remplacee-e2e'
+  let release!: () => void
+  const gate = new Promise<void>((resolve) => { release = resolve })
+  await page.route(`${state.apiUrl}/api/widget/feedback`, async (route) => {
+    await gate
+    const response = await route.fetch()
+    const json = await response.json()
+    await route.fulfill({ response, json: { ...json, refresh_token: staleToken } })
+  })
+  await page.goto(`${AUDIENCE_PAGE}?audience=guest`)
+  await option(page, 'Découvrir cm').click()
+  await expect(botMsgs(page).last()).toContainText('cm planifie vos publications.')
+
+  const feedbackSent = page.waitForRequest((req) => req.url().endsWith('/api/widget/feedback'))
+  await page.locator('.kc-rate button').last().click()
+  await feedbackSent
+  await setAudience(page, 'member')
+  await expect(botMsgs(page).first()).toContainText('Menu des membres')
+  const feedbackDone = page.waitForResponse((res) => res.url().endsWith('/api/widget/feedback'))
+  release()
+  await feedbackDone
+
+  const nextMessage = page.waitForRequest((req) => req.url().endsWith('/api/widget/message'))
+  await option(page, 'Mes publications').click()
+  expect((await nextMessage).headers()['authorization']).not.toBe(`Bearer ${staleToken}`)
+  await expect(botMsgs(page).last()).toContainText('Vos publications sont dans le planning.')
+  const stored = await page.evaluate((key) => localStorage.getItem(`kc_sess_${key}`), publicKey)
+  expect(JSON.parse(stored || '{}').token).not.toBe(staleToken)
 })
 
 test('setAudience panneau fermé : nouvelle conversation au prochain clic', async ({ page }) => {

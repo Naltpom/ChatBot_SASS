@@ -284,9 +284,10 @@ function Shell() {
       <ConfirmHost />
       {consent}
       {/* Assistant sur toutes les pages (docs/WIDGET_CM.md), sauf les retours de connexion OAuth et la maintenance.
-          Visiteur : chargé après l'affichage ; connecté : chargé au premier clic. Liste d'attente : mode visiteur.
+          Visiteur : chargé après l'affichage, une fois la session connue ; connecté ou session pas encore lue :
+          chargé au premier clic. Liste d'attente : mode visiteur.
           Bulle en bas à droite, avec une info-bulle ; jamais par-dessus la barre d'onglets ni une fenêtre. */}
-      {mode !== 'maintenance' && !/\/callback$/.test(pathname) && <ChapoteAssistant loadOn={me ? 'click' : 'idle'} signedIn={!!me && mode === 'app'} />}
+      {mode !== 'maintenance' && !/\/callback$/.test(pathname) && <ChapoteAssistant loadOn={me || !ready ? 'click' : 'idle'} signedIn={!!me && mode === 'app'} />}
     </>
   )
 }

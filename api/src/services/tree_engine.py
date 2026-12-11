@@ -241,6 +241,28 @@ def required_modules_for_tree(tree: dict[str, Any]) -> set[str]:
     return required
 
 
+def _entry_of_nodes(nodes: dict[str, Any], entries: set[str], start: str) -> dict[str, str]:
+    """Départ de chaque noeud : l'entrée unique depuis laquelle il est atteint, sans
+    traverser une autre entrée. Atteint depuis plusieurs entrées ou depuis aucune : `start`.
+    Une option rebranchée d'un sous-arbre visiteur revient ainsi au menu visiteur."""
+    reached_by: dict[str, set[str]] = {}
+    for entry in entries:
+        queue = [entry]
+        seen: set[str] = set()
+        while queue:
+            cur = queue.pop()
+            if cur in seen or cur not in nodes:
+                continue
+            seen.add(cur)
+            reached_by.setdefault(cur, set()).add(entry)
+            node = nodes[cur]
+            for opt in (node.get("options") or []) if isinstance(node, dict) else []:
+                nxt = opt.get("next") if isinstance(opt, dict) else None
+                if nxt in nodes and nxt not in entries and nxt not in seen:
+                    queue.append(nxt)
+    return {nid: next(iter(by)) if len(by) == 1 else start for nid, by in reached_by.items()}
+
+
 def _prune_tree(tree: dict[str, Any], kept_modules: set[str]) -> tuple[dict[str, Any], list[str]]:
     """Cœur de l'élagage (retourne (arbre, removed_node_ids)). Voir
     prune_tree_for_modules. Idempotent et NON mutant (copie profonde)."""
@@ -275,10 +297,12 @@ def _prune_tree(tree: dict[str, Any], kept_modules: set[str]) -> tuple[dict[str,
         nodes.pop(nid, None)
 
     # 2. Rebranche toute option vers un noeud supprimé/inexistant OU vers `__ai__`
-    #    (si IA non gardée) -> retour au start. Déduplique (label, next).
-    for node in nodes.values():
+    #    (si IA non gardée) -> retour au départ de son entrée. Déduplique (label, next).
+    home = _entry_of_nodes(nodes, entries, start)
+    for nid, node in nodes.items():
         if not isinstance(node, dict) or not isinstance(node.get("options"), list):
             continue
+        back = home.get(nid, start)
         new_opts: list[dict] = []
         seen: set[tuple] = set()
         for opt in node["options"]:
@@ -287,9 +311,9 @@ def _prune_tree(tree: dict[str, Any], kept_modules: set[str]) -> tuple[dict[str,
             nxt = opt.get("next")
             if nxt == AI_NODE:
                 if not ai_kept:
-                    nxt = start
+                    nxt = back
             elif nxt not in nodes:
-                nxt = start
+                nxt = back
             key = (opt.get("label"), nxt)
             if key in seen:
                 continue
@@ -326,7 +350,8 @@ def prune_tree_for_modules(tree: dict[str, Any], kept_modules: set[str]) -> dict
     """Copie élaguée de l'arbre, ne conservant que les noeuds dont le module
     dérivé appartient à `kept_modules` (le SOCLE — lead/appointment, menus — est
     toujours conservé). Les options pointant vers un noeud supprimé ou vers
-    `__ai__` (IA exclue) sont rebranchées vers le start ; les orphelins sont
+    `__ai__` (IA exclue) sont rebranchées vers le départ de leur entrée (celui de
+    l'audience si le noeud n'est atteint que depuis son départ, sinon `start`) ; les orphelins sont
     retirés. Idempotent, NON mutant. Un résultat invalide retombe sur
     Bot.DEFAULT_TREE (jamais de widget mort)."""
     pruned, _removed = _prune_tree(tree, set(kept_modules))

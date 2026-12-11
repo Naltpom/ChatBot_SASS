@@ -114,3 +114,24 @@ def test_prune_neutralizes_guest_start_type_instead_of_removing_it():
     assert pruned["starts"] == {"guest": "guest_root"}
     kept, _ = prune_tree_with_removed(tree, {MODULE_ACTIONS})
     assert "type" not in kept["nodes"]["guest_root"]
+
+
+def test_prune_rebranches_guest_subtree_to_guest_start():
+    tree = _tree(starts={"guest": "guest_root"})
+    tree["nodes"]["offers"]["options"].append({"label": "Contact", "next": "contact"})
+    tree["nodes"]["posts"]["options"].append({"label": "Contact", "next": "contact"})
+    tree["nodes"]["contact"] = {"type": "lead", "fields": ["email"], "message": "Vos coordonnées",
+                                "options": [{"label": "Menu", "next": "root"}]}
+    pruned, removed = prune_tree_with_removed(tree, set())
+    assert removed == ["contact"]
+    assert {"label": "Contact", "next": "guest_root"} in pruned["nodes"]["offers"]["options"]
+    assert {"label": "Contact", "next": "root"} in pruned["nodes"]["posts"]["options"]
+
+
+def test_prune_rebranches_node_shared_by_both_starts_to_start():
+    tree = _tree(starts={"guest": "guest_root"})
+    tree["nodes"]["guest_root"]["options"].append({"label": "Aide", "next": "help"})
+    tree["nodes"]["root"]["options"].append({"label": "Aide", "next": "help"})
+    tree["nodes"]["help"] = {"message": "Aide", "options": [{"label": "IA", "next": "__ai__"}]}
+    pruned, _ = prune_tree_with_removed(tree, set())
+    assert pruned["nodes"]["help"]["options"] == [{"label": "IA", "next": "root"}]

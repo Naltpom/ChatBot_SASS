@@ -1435,17 +1435,20 @@
   // et le message_id renverrait un 404 garanti, même philosophie que le
   // poll). Échec = rejet de la promesse, revert visuel silencieux côté bouton.
   function postFeedback(messageId, rating) {
+    const conv = state.conv;
     return api("/api/widget/feedback", {
       method: "POST", auth: true,
       body: { message_id: messageId, rating: rating },
-    }).then(applyTokenRotation);
+    }).then(function (resp) { return conv === state.conv ? applyTokenRotation(resp) : resp; });
   }
 
   // Miroir de postMessage : même retry-401 + refresh_token
   function postLead(body, retried) {
+    const conv = state.conv;
     return api("/api/widget/lead", { method: "POST", auth: true, body: body })
-      .then(applyTokenRotation)
+      .then(function (resp) { return conv === state.conv ? applyTokenRotation(resp) : resp; })
       .catch(function (err) {
+        if (conv !== state.conv) throw err;
         return retryAfterSession(err, retried, function () { return postLead(body, true); });
       });
   }
@@ -1733,9 +1736,14 @@
     if (next === AUDIENCE) return;
     AUDIENCE = next;
     if (state.busy) {
+      // Le fil disparaît tout de suite ; la nouvelle session s'ouvre à la fin de l'envoi (release).
       state.conv++;
       state.resetPending = true;
+      stopPolling();
       clearSession();
+      state.token = null;
+      state.restored = false;
+      if (ui.msgs) ui.msgs.textContent = "";
       return;
     }
     restartForAudience();
