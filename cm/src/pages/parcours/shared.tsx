@@ -14,6 +14,7 @@ import { Brand, Loading, Msg } from '../../components/ui'
 import { JOURNEY_PATHS, type Journey } from '../../parcours'
 import { t } from '../../i18n'
 import { CM_PLATFORMS, platformDef } from '../../platforms'
+import { isOpen, networkStates } from '../../landing/plateformes-logic'
 import '../../parcours.css'
 
 /** Les parcours ne sont pas liés et ne doivent pas être indexés. */
@@ -26,6 +27,10 @@ export function useNoIndex() {
   }, [])
 }
 
+const NETWORKS = networkStates()
+const OPEN = NETWORKS.filter(isOpen).map(n => n.name).join(' · ')
+const SOON = NETWORKS.filter(n => !isOpen(n)).map(n => n.name).join(', ')
+
 /** Cadre des écrans de parcours : formulaire à gauche, panneau de marque à droite sur ordinateur. */
 export function JourneyFrame({ children, top, wide, aside }: { children: ReactNode; top?: ReactNode; wide?: boolean; aside?: ReactNode }) {
   return (
@@ -35,9 +40,11 @@ export function JourneyFrame({ children, top, wide, aside }: { children: ReactNo
         <div className={`auth-form${wide ? ' pc-wide' : ''}`}>{children}</div>
       </div>
       <aside className="auth-aside" aria-hidden="true">
-        <div style={{ fontSize: 15, fontWeight: 600, color: '#a1a1a6' }}>TikTok · YouTube Shorts · Instagram Reels</div>
-        <h2>{t('Planifiez une fois.')}<br /><span className="em">{t('Publiez partout.')}</span></h2>
-        <p style={{ color: '#d1d1d6', fontSize: 17, maxWidth: 420 }}>{aside ?? t('Choisissez la vidéo et l’heure d’abord. Le compte se crée ensuite, en deux minutes.')}</p>
+        <div style={{ fontSize: 15, fontWeight: 600, color: '#a1a1a6' }}>
+          {OPEN}{SOON && <><br />{t('Bientôt : {names}', { names: SOON })}</>}
+        </div>
+        <h2>{t('Planifie une fois.')}<br /><span className="em">{t('Publie partout.')}</span></h2>
+        <p style={{ color: '#d1d1d6', fontSize: 17, maxWidth: 420 }}>{aside ?? t('Choisis la vidéo et l’heure d’abord. Le compte se crée ensuite, en deux minutes.')}</p>
       </aside>
     </div>
   )
@@ -46,12 +53,12 @@ export function JourneyFrame({ children, top, wide, aside }: { children: ReactNo
 /** Inscription finalisée (nouvelle session normale) : rechargement complet sur le planning, avec le message de bienvenue
  *  (état d'historique lu par le routeur comme `location.state`). */
 export function openPlanning(flash?: string) {
-  window.history.replaceState({ usr: { flash: flash ?? t('Bienvenue ! Votre vidéo est programmée et sera publiée à l’heure prévue.') }, key: 'parcours', idx: 0 }, '', '/planning')
+  window.history.replaceState({ usr: { flash: flash ?? t('Bienvenue ! Ta vidéo est programmée et sera publiée à l’heure prévue.') }, key: 'parcours', idx: 0 }, '', '/planning')
   window.location.reload()
 }
 
 /** Message d'arrivée sur le planning à la fin du parcours « discussion » (la vidéo de test est déjà publiée). */
-export const discussionWelcome = () => t('Bienvenue ! Votre compte est prêt : retrouvez votre vidéo de test dans votre planning.')
+export const discussionWelcome = () => t('Bienvenue ! Ton compte est prêt : retrouve ta vidéo de test dans ton planning.')
 
 /** Retour d'une connexion (plateforme ou Google Drive) pendant un parcours provisoire : échange du code, puis retour
  *  au parcours. Drive : si l'inscription est finalisée, la session devient normale et on ouvre le planning. */
@@ -61,7 +68,7 @@ export function JourneyCallback({ platform, journey }: { platform: Platform | 'd
     const p = new URLSearchParams(window.location.search)
     if (!p.get('error') && p.get('code') && p.get('state')) return ''
     return p.get('error') === 'access_denied' || p.get('error_reason') === 'user_denied'
-      ? t('Vous avez refusé l’accès : rien n’a été connecté.')
+      ? t('Tu as refusé l’accès : rien n’a été connecté.')
       : t('Connexion interrompue ({reason}).', { reason: p.get('error_description') || p.get('error') || t('réponse incomplète') })
   })
   const [failure, setFailure] = useState<ConnectFailure>(() => {

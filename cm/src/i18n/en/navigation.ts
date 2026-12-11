@@ -105,7 +105,6 @@ const EN: Record<string, string> = {
   'Planifier ma première vidéo': 'Schedule my first video',
   'Je le ferai plus tard': 'I’ll do it later',
   'Revenir à l’étape {n}': 'Back to step {n}',
-  'Vos informations': 'Your details',
   'Vos comptes': 'Your accounts',
   'Compte Chapote': 'Chapote account',
   'Compte TikTok': 'TikTok account',

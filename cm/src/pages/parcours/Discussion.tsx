@@ -50,7 +50,7 @@ const WHO = { own: 'Mes propres comptes', others: 'Ceux d’autres personnes', b
 const COUNT = { '1': 'Un seul', '2-5': '2 à 5', '6-20': '6 à 20', '20+': 'Plus de 20' } as const
 const PER_TIME = [5, 10, 30, 100]
 const TYPICAL = { yes: 'Oui, c’est typique', longer: 'Mes vidéos sont plus longues', shorter: 'Plutôt plus courtes' } as const
-const CAPTION = { own: 'Oui, je l’écris', help: 'Non, aidez-moi' } as const
+const CAPTION = { own: 'Oui, je l’écris', help: 'Non, aide-moi' } as const
 const NOTIF = { all: 'Tout', important: 'Seulement l’important', minimum: 'Le strict minimum', skip: 'Plus tard' } as const
 /** Nom de la plateforme dans les limites de vidéo (registre du site). */
 const limitName = (p: Platform) => CM_PLATFORMS[p].limitName
@@ -150,7 +150,7 @@ export default function Discussion() {
   }, [provisional, refresh, view.uploaded, view.accounts, view.scheduled, view.status]) // eslint-disable-line react-hooks/exhaustive-deps -- view suivi champ par champ (objet neuf à chaque rendu) : answer garde son identité tant que ces valeurs ne changent pas
 
   const restart = async () => {
-    if (!await confirmDialog({ message: t('Tout effacer (vidéo, publication et comptes connectés) et recommencer ? La vidéo déjà publiée reste sur votre compte.'), confirmLabel: t('Tout effacer'), danger: true })) return
+    if (!await confirmDialog({ message: t('Tout effacer (vidéo, publication et comptes connectés) et recommencer ? La vidéo déjà publiée reste sur ton compte.'), confirmLabel: t('Tout effacer'), danger: true })) return
     await abandonJourney().catch(() => { /* déjà effacé */ })
     clearLocal(); clearExpired()
     setAnswers({}); setSt(null); setExpired(false); setStarting(false)
@@ -176,7 +176,7 @@ export default function Discussion() {
   )
 }
 
-const ASIDE = () => t('Une petite conversation, une vraie vidéo publiée sur votre compte, et votre compte Chapote est prêt.')
+const ASIDE = () => t('Une petite conversation, une vraie vidéo publiée sur ton compte, et ton compte Chapote est prêt.')
 
 // ----------------------------------------------------------------- le fil ---
 
@@ -217,14 +217,14 @@ function Chat({ st, answers: a, step, skew, busy, answer, reload, setSt, err, se
 
   return (
     <div className="auth-form dc">
-      <h1 className="sr-only">{t('Votre première publication avec Chapote')}</h1>
+      <h1 className="sr-only">{t('Ta première publication avec Chapote')}</h1>
       <div className="dc-log" role="log" aria-live="polite" aria-relevant="additions" aria-label={t('Conversation')}>
         {items.slice(0, shown).map((it, i) => (
           <div key={it.id} className={`dc-row ${it.from}`}>
             {it.from === 'bot' && <span className={`dc-avatar${items[i + 1]?.from === 'bot' && i + 1 < shown ? ' ghost' : ''}`} aria-hidden="true">C</span>}
             <div className={`dc-bubble${typeof it.body === 'string' ? '' : ' wide'}`}>
               {it.from === 'bot' && <span className="sr-only">{t('Chapote :')} </span>}
-              {it.from === 'me' && <span className="sr-only">{t('Vous :')} </span>}
+              {it.from === 'me' && <span className="sr-only">{t('Toi :')} </span>}
               {typeof it.body === 'string' ? <p>{it.body}</p> : it.body}
             </div>
           </div>
@@ -259,30 +259,30 @@ function useScript(st: DiscussionState | null, a: Answers, step: Step, skew: num
     const limits = st?.platform_limits
     const v = st?.video
 
-    bot('hello', t('Bonjour ! Je suis l’assistant de Chapote. En quelques minutes, on publie ensemble une vraie vidéo sur votre compte, et vous verrez comment tout fonctionne.'))
-    bot('who', t('Pour commencer : c’est pour vos propres comptes, ou pour gérer ceux d’autres personnes (agence, community manager) ?'))
+    bot('hello', t('Bonjour ! Je suis l’assistant de Chapote. En quelques minutes, on publie ensemble une vraie vidéo sur ton compte, et tu verras comment tout fonctionne.'))
+    bot('who', t('Pour commencer : c’est pour tes propres comptes, ou pour gérer ceux d’autres personnes (agence, community manager) ?'))
     if (!past('who') || !a.who) return out
     me('who-a', t(WHO[a.who]))
-    bot('count', a.who === 'own' ? t('Parfait. Combien de comptes connecteriez-vous, à peu près ?')
-      : t('Très bien : Chapote range les comptes de chaque client dans son groupe. Combien de comptes connecteriez-vous, à peu près ?'))
+    bot('count', a.who === 'own' ? t('Parfait. Combien de comptes connecterais-tu, à peu près ?')
+      : t('Très bien : Chapote range les comptes de chaque client dans son groupe. Combien de comptes connecterais-tu, à peu près ?'))
     if (!past('count') || !a.count) return out
     me('count-a', t(COUNT[a.count]))
-    if (a.count === '6-20' || a.count === '20+') bot('count-r', t('Bon à savoir : avec beaucoup de comptes, vous aurez des filtres, la recherche et des actions en lot.'))
-    bot('platforms', t('Sur quelles plateformes publiez-vous ? Choisissez-en une ou plusieurs.'))
+    if (a.count === '6-20' || a.count === '20+') bot('count-r', t('Bon à savoir : avec beaucoup de comptes, tu auras des filtres, la recherche et des actions en lot.'))
+    bot('platforms', t('Sur quelles plateformes publies-tu ? Choisis-en une ou plusieurs.'))
     if (!past('platforms')) return out
     me('platforms-a', (a.platforms || []).map(p => PLATFORM_LABEL[p]).join(', '))
     if (limits) bot('sizes', <Sizes limits={limits} platforms={a.platforms || []} />)
-    bot('per_time', t('Combien de vidéos aimeriez-vous avoir programmées en même temps, environ ?'))
+    bot('per_time', t('Combien de vidéos aimerais-tu avoir programmées en même temps, environ ?'))
     if (!past('per_time') || !a.per_time) return out
     me('per_time-a', t('Environ {n}', { n: a.per_time }))
     const first = estimate(a.per_time)
     bot('estimate', <Estimate n={a.per_time} gb={first.gb} note={t('pour des vidéos d’environ {s} secondes en 1080p', { s: DEFAULT_SECONDS })} />)
-    bot('video', t('Faisons un essai pour de vrai. Choisissez une vidéo courte, sur votre téléphone ou votre ordinateur.'))
+    bot('video', t('Faisons un essai pour de vrai. Choisis une vidéo courte, sur ton téléphone ou ton ordinateur.'))
     if (!past('video')) return out
     const size = v?.video_size ?? 0
     const seconds = a.video_seconds ?? v?.duration_sec ?? null
     me('video-a', <span className="row-nw" style={{ gap: 8 }}><Icon name="video" size={16} />{v?.file_name || t('Vidéo')} · {fmtSize(size)}{seconds ? ` · ${fmtDuration(seconds)}` : ''}</span>)
-    bot('typical', t('Bien reçue : {size}{duration}. C’est typique de ce que vous publiez ?', { size: fmtSize(size), duration: seconds ? `, ${fmtDuration(seconds)}` : '' }))
+    bot('typical', t('Bien reçue : {size}{duration}. C’est typique de ce que tu publies ?', { size: fmtSize(size), duration: seconds ? `, ${fmtDuration(seconds)}` : '' }))
     if (!past('typical') || !a.typical) return out
     me('typical-a', t(TYPICAL[a.typical]))
     const adjusted = estimate(a.per_time, typicalSeconds(seconds, a.typical), measuredRate(size, seconds))
@@ -291,25 +291,25 @@ function useScript(st: DiscussionState | null, a: Answers, step: Step, skew: num
     const over = (a.platforms || []).flatMap(p => { const f = fit?.[p]; return f && f !== 'ok' ? [{ p, f }] : [] })
     bot('adjusted', (
       <>
-        <p>{t('Merci. D’après votre vidéo, avec environ {n} vidéos à la fois, comptez plutôt {size}.', { n: a.per_time, size: gbText(adjusted.gb) })}</p>
+        <p>{t('Merci. D’après ta vidéo, avec environ {n} vidéos à la fois, compte plutôt {size}.', { n: a.per_time, size: gbText(adjusted.gb) })}</p>
         {limits && over.map(({ p, f }) => <p key={p}>{overText(p, f, limits)}</p>)}
       </>
     ))
-    bot('caption', t('Avez-vous déjà une idée de titre, de légende et de hashtags ?'))
+    bot('caption', t('Tu as déjà une idée de titre, de légende et de hashtags ?'))
     if (!past('caption') || !a.caption) return out
     me('caption-a', t(CAPTION[a.caption]))
     bot('caption_edit', a.caption === 'own'
-      ? t('Écrivez-les ici. Si vous voulez, je corrige seulement l’orthographe, sans toucher à vos mots.')
-      : t('Dites-moi en quelques mots de quoi parle la vidéo : je vous propose un titre, une légende et des hashtags, que vous pourrez modifier.'))
+      ? t('Écris-les ici. Si tu veux, je corrige seulement l’orthographe, sans toucher à tes mots.')
+      : t('Dis-moi en quelques mots de quoi parle la vidéo : je te propose un titre, une légende et des hashtags, que tu pourras modifier.'))
     if (!past('caption_edit')) return out
     me('caption_edit-a', <><p className="strong">{v?.title}</p>{v?.caption && <p style={{ whiteSpace: 'pre-line' }}>{v.caption}</p>}</>)
-    bot('connect', t('Sur quelle plateforme faisons-nous l’essai ? Connectez un compte : la connexion se fait chez la plateforme, puis vous revenez ici, au même endroit de la conversation.'))
+    bot('connect', t('Sur quelle plateforme fait-on l’essai ? Connecte un compte : la connexion se fait chez la plateforme, puis tu reviens ici, au même endroit de la conversation.'))
     const acc = st?.accounts.find(x => x.platform === st?.test?.platform && x.id === st?.test?.account_id)
       || st?.accounts.find(x => x.platform === a.test_platform) || st?.accounts[0]
     if (!st || !acc) return out
     me('connect-a', PLATFORM_LABEL[acc.platform])
     bot('connected', t('Compte connecté : {name} ({platform}).', { name: acc.name || PLATFORM_LABEL[acc.platform], platform: PLATFORM_LABEL[acc.platform] }))
-    bot('schedule', t('Je vous propose de la publier dans {n} minutes, pour que vous voyiez ce qui se passe sur votre compte. Vous pourrez la supprimer ensuite.', { n: st.test_lead_minutes }))
+    bot('schedule', t('Je te propose de la publier dans {n} minutes, pour que tu voies ce qui se passe sur ton compte. Tu pourras la supprimer ensuite.', { n: st.test_lead_minutes }))
     if (!past('schedule')) return out
     me('schedule-a', t('D’accord, dans {n} minutes', { n: st.test_lead_minutes }))
     const test = st.test
@@ -317,14 +317,14 @@ function useScript(st: DiscussionState | null, a: Answers, step: Step, skew: num
     const ended = !!test && ['PUBLISHED', 'FAILED', 'INBOX', 'CANCELLED'].includes(test.status)
     // Petites questions de l'attente (celles déjà répondues restent affichées, même après la mise en ligne).
     const askedWait = !ended || a.palette
-    if (askedWait) bot('wait', t('En attendant, quelques petites questions. Quelle couleur préférez-vous pour l’application ?'))
+    if (askedWait) bot('wait', t('En attendant, quelques petites questions. Quelle couleur préfères-tu pour l’application ?'))
     if (a.palette) {
       me('palette-a', t(PALETTES.find(p => p.id === a.palette)?.label || 'Orange'))
-      if (a.theme || !ended) bot('theme', t('Et plutôt clair, sombre, ou selon votre appareil ?'))
+      if (a.theme || !ended) bot('theme', t('Et plutôt clair, sombre, ou selon ton appareil ?'))
     }
     if (a.theme) {
       me('theme-a', t(THEMES.find(x => x.id === a.theme)?.label || 'Automatique'))
-      if (a.notif || !ended) bot('notif', t('Les notifications : vous préférez tout recevoir, ou seulement l’important ? Vous pourrez changer d’avis dans les Réglages.'))
+      if (a.notif || !ended) bot('notif', t('Les notifications : tu préfères tout recevoir, ou seulement l’important ? Tu pourras changer d’avis dans les Réglages.'))
     }
     if (a.notif) {
       me('notif-a', t(NOTIF[a.notif]))
@@ -332,40 +332,40 @@ function useScript(st: DiscussionState | null, a: Answers, step: Step, skew: num
     }
     if (a.tour_done) {
       me('tour-a', t('Compris'))
-      if (!ended) bot('waiting', t('Merci ! Je vous préviens ici dès que la vidéo part.'))
+      if (!ended) bot('waiting', t('Merci ! Je te préviens ici dès que la vidéo part.'))
     }
     if (!ended) return out
     if (test.status === 'PUBLISHED') {
       bot('published', (
         <>
-          <p>{t('C’est en ligne ! Votre vidéo est publiée sur {account}.', { account: acc?.name || PLATFORM_LABEL[test.platform] })}</p>
+          <p>{t('C’est en ligne ! Ta vidéo est publiée sur {account}.', { account: acc?.name || PLATFORM_LABEL[test.platform] })}</p>
           {test.url && <p><a href={test.url} target="_blank" rel="noreferrer" className="strong">{t('Voir la publication')} <Icon name="external" size={14} /></a></p>}
-          <p className="small muted">{t('Vous pourrez la supprimer quand vous voulez, directement sur {platform}.', { platform: PLATFORM_LABEL[test.platform] })}</p>
+          <p className="small muted">{t('Tu pourras la supprimer quand tu veux, directement sur {platform}.', { platform: PLATFORM_LABEL[test.platform] })}</p>
         </>
       ))
       if (a.comment === 'unsupported' || comments?.state === 'unsupported') {
         bot('comment-u', t('{platform} ne donne pas encore les commentaires à Chapote : on passe à la suite.', { platform: PLATFORM_LABEL[test.platform] }))
       } else if (a.comment || comments?.state === 'ready') {
-        bot('comment', t('Allez écrire un commentaire sous votre vidéo, depuis votre compte : je le guette ici quelques minutes.'))
+        bot('comment', t('Va écrire un commentaire sous ta vidéo, depuis ton compte : je le guette ici quelques minutes.'))
       }
       if (a.comment === 'seen') {
         bot('comment-seen', (
           <>
-            <p>{a.comment_mine ? t('Tiens, j’ai reçu un commentaire… c’est vous !') : t('Tiens, un premier commentaire vient d’arriver :')}</p>
+            <p>{a.comment_mine ? t('Tiens, j’ai reçu un commentaire… c’est toi !') : t('Tiens, un premier commentaire vient d’arriver :')}</p>
             <blockquote className="dc-quote">{a.comment_text}{a.comment_author ? <span className="small muted"> · {a.comment_author}</span> : null}</blockquote>
-            <p>{t('Vous retrouverez tous vos commentaires dans Commentaires, pour y répondre au même endroit.')}</p>
+            <p>{t('Tu retrouveras tous tes commentaires dans Commentaires, pour y répondre au même endroit.')}</p>
           </>
         ))
       }
       if (a.comment === 'none') bot('comment-none', t('Pas encore de commentaire : il apparaîtra dans Commentaires. On passe à la suite.'))
       if (a.comment === 'skipped') me('comment-skip', t('Passer'))
     } else if (test.status === 'INBOX') {
-      bot('inbox', t('Votre vidéo vous attend dans l’app TikTok : ouvrez-la pour terminer la publication.'))
+      bot('inbox', t('Ta vidéo t’attend dans l’app TikTok : ouvre-la pour terminer la publication.'))
     } else if (test.status === 'FAILED') {
-      bot('failed', t('La publication n’est pas partie : {error} Pas d’inquiétude : terminez votre inscription, vous pourrez réessayer depuis votre planning.', { error: test.error || '' }))
+      bot('failed', t('La publication n’est pas partie : {error} Pas d’inquiétude : termine ton inscription, tu pourras réessayer depuis ton planning.', { error: test.error || '' }))
     }
     if (step !== 'finalise') return out
-    bot('finalise', t('Dernière étape : créez votre compte pour garder tout ça.'))
+    bot('finalise', t('Dernière étape : crée ton compte pour garder tout ça.'))
     return out
   }, [st, a, step, skew, comments, now])
 }
@@ -383,7 +383,7 @@ function Sizes({ limits, platforms }: { limits: PlatformLimits; platforms: Platf
   const order = [...platforms, ...PLATFORMS.filter(p => !platforms.includes(p))].filter(p => limits[p])
   return (
     <>
-      <p>{t('Pour vous donner une idée : une vidéo de {s} secondes pèse entre {low} et {high} selon sa qualité (du 720p à la 4K).', { s: DEFAULT_SECONDS, low: fmtSize(r.low), high: fmtSize(r.high) })}</p>
+      <p>{t('Pour te donner une idée : une vidéo de {s} secondes pèse entre {low} et {high} selon sa qualité (du 720p à la 4K).', { s: DEFAULT_SECONDS, low: fmtSize(r.low), high: fmtSize(r.high) })}</p>
       <p>{t('Les limites de chaque plateforme :')}</p>
       <ul className="dc-limits">
         {order.map(p => {
@@ -398,7 +398,7 @@ function Sizes({ limits, platforms }: { limits: PlatformLimits; platforms: Platf
           )
         })}
       </ul>
-      <p>{t('Au-delà de la limite d’une plateforme, la vidéo ne peut pas y partir telle quelle : Chapote vous le dit avant de programmer.')}</p>
+      <p>{t('Au-delà de la limite d’une plateforme, la vidéo ne peut pas y partir telle quelle : Chapote te le dit avant de programmer.')}</p>
     </>
   )
 }
@@ -407,21 +407,21 @@ function Estimate({ n, gb, note }: { n: number; gb: number; note: string }) {
   return (
     <>
       <p>{t('Avec environ {n} vidéos programmées en même temps, cela représente à peu près {size} ({note}).', { n, size: gbText(gb), note })}</p>
-      <p className="small">{t('C’est une estimation : tout dépend de l’encodage de vos vidéos. Elle deviendra plus précise au fil de vos publications.')}</p>
-      <p>{t('Chapote garde ces fichiers pour vous, avec vos publications.')}</p>
+      <p className="small">{t('C’est une estimation : tout dépend de l’encodage de tes vidéos. Elle deviendra plus précise au fil de tes publications.')}</p>
+      <p>{t('Chapote garde ces fichiers pour toi, avec tes publications.')}</p>
     </>
   )
 }
 
 function Tour() {
   const screens: [string, string, 'calendar' | 'users' | 'comment'][] = [
-    ['Planning', 'Vos publications à venir, jour par jour, sur tous vos comptes.', 'calendar'],
-    ['Comptes', 'Vos comptes connectés, et ceux qui ont besoin de vous.', 'users'],
-    ['Commentaires', 'Les commentaires de toutes vos vidéos, au même endroit.', 'comment'],
+    ['Planning', 'Tes publications à venir, jour par jour, sur tous tes comptes.', 'calendar'],
+    ['Comptes', 'Tes comptes connectés, et ceux qui ont besoin de toi.', 'users'],
+    ['Commentaires', 'Les commentaires de toutes tes vidéos, au même endroit.', 'comment'],
   ]
   return (
     <>
-      <p>{t('Voici les trois écrans que vous utiliserez le plus :')}</p>
+      <p>{t('Voici les trois écrans que tu utiliseras le plus :')}</p>
       <div className="dc-tour" style={{ marginTop: 8 }}>
         {screens.map(([name, what, icon]) => (
           <div key={name}><Icon name={icon} size={18} /><span className="col" style={{ gap: 2 }}><b>{t(name)}</b><span className="small">{t(what)}</span></span></div>
@@ -444,7 +444,7 @@ function TestClock({ st, now, skew }: { st: DiscussionState; now: number; skew: 
       </>
     )
   }
-  if (test.status === 'AWAITING_ROUTINE' || test.status === 'ROUTINE_CLAIMED') return <p>{t('C’est l’heure : votre routine Instagram la publie.')}</p>
+  if (test.status === 'AWAITING_ROUTINE' || test.status === 'ROUTINE_CLAIMED') return <p>{t('C’est l’heure : ta routine Instagram la publie.')}</p>
   if (!['PUBLISHED', 'FAILED', 'INBOX', 'CANCELLED'].includes(test.status)) return <p>{t('C’est l’heure : envoi en cours…')}</p>
   return <p>{t('C’est l’heure : la vidéo est partie.')}</p>
 }
@@ -540,7 +540,7 @@ function VideoPick({ st, answer, reload, setErr }: ActionProps) {
   const busy = progress != null
   return (
     <div className="dc-card">
-      {st?.video && !busy && <Msg>{t('Choisissez de nouveau la vidéo : l’envoi précédent n’est pas allé au bout.')}</Msg>}
+      {st?.video && !busy && <Msg>{t('Choisis de nouveau la vidéo : l’envoi précédent n’est pas allé au bout.')}</Msg>}
       {busy ? (
         <div className="col" style={{ gap: 6 }} role="status">
           <span className="small">{t('Envoi de {name}… {p} %', { name, p: Math.round((progress || 0) * 100) })}</span>
@@ -552,7 +552,7 @@ function VideoPick({ st, answer, reload, setErr }: ActionProps) {
           <input type="file" accept="video/*,.mp4,.mov,.webm" className="sr-only" onChange={e => pick(e.target.files?.[0] || null)} />
         </label>
       )}
-      <span className="tiny muted">{t('Elle est gardée par Chapote avec vos publications. {max} au plus.', { max: sizeText(max) })}</span>
+      <span className="tiny muted">{t('Elle est gardée par Chapote avec tes publications. {max} au plus.', { max: sizeText(max) })}</span>
     </div>
   )
 }
@@ -590,8 +590,8 @@ function CaptionEditor({ st, a, answer, reload, setErr }: ActionProps) {
       const r = await captionHelp(mode === 'suggest' ? { mode, description: about } : { mode, title, caption, hashtags: parseTags(tags) })
       if (mode !== 'suggest') setBefore({ title, caption, tags })
       setTitle(r.title || title); setCaption(r.caption); setTags(r.hashtags.join(' ')); setShown(true)
-      setNote(mode === 'spelling' ? (r.unchanged ? t('Rien à corriger : votre texte est gardé tel quel.') : t('J’ai seulement corrigé l’orthographe. Vos mots sont les mêmes.'))
-        : mode === 'reword' ? t('Voici une autre formulation. Vous pouvez revenir à votre texte.') : t('Voici ma proposition. Modifiez ce que vous voulez.'))
+      setNote(mode === 'spelling' ? (r.unchanged ? t('Rien à corriger : ton texte est gardé tel quel.') : t('J’ai seulement corrigé l’orthographe. Tes mots sont les mêmes.'))
+        : mode === 'reword' ? t('Voici une autre formulation. Tu peux revenir à ton texte.') : t('Voici ma proposition. Modifie ce que tu veux.'))
     } catch (err) { setErr((err as Error).message); setShown(true) } finally { setBusy('') }
   }
   const save = async () => {
@@ -614,8 +614,8 @@ function CaptionEditor({ st, a, answer, reload, setErr }: ActionProps) {
             <button className="btn btn-primary" disabled={!!busy || about.trim().length < 3}>
               {busy === 'suggest' ? <><span className="spin" aria-hidden="true" />{t('Je réfléchis…')}</> : t('Proposer un texte')}
             </button>
-          ) : <Msg>{t('L’aide à l’écriture n’est pas disponible pour le moment : écrivez votre texte, je le garde tel quel.')}</Msg>}
-          {ai && st?.ai.provider && <span className="tiny muted">{t('Votre description est envoyée à notre prestataire d’IA ({provider}) seulement pour proposer ce texte.', { provider: st.ai.provider })}</span>}
+          ) : <Msg>{t('L’aide à l’écriture n’est pas disponible pour le moment : écris ton texte, je le garde tel quel.')}</Msg>}
+          {ai && st?.ai.provider && <span className="tiny muted">{t('Ta description est envoyée à notre prestataire d’IA ({provider}) seulement pour proposer ce texte.', { provider: st.ai.provider })}</span>}
           <button type="button" className="linkbtn small" onClick={() => setShown(true)}>{t('Finalement, je l’écris moi-même')}</button>
         </form>
       )}
@@ -645,7 +645,7 @@ function CaptionEditor({ st, a, answer, reload, setErr }: ActionProps) {
           )}
           {before && (
             <button type="button" className="linkbtn small" style={{ alignSelf: 'flex-start' }}
-                    onClick={() => { setTitle(before.title); setCaption(before.caption); setTags(before.tags); setBefore(null); setNote(t('Votre texte d’origine est revenu.')) }}>
+                    onClick={() => { setTitle(before.title); setCaption(before.caption); setTags(before.tags); setBefore(null); setNote(t('Ton texte d’origine est revenu.')) }}>
               {t('Revenir à mon texte')}
             </button>
           )}
@@ -676,7 +676,7 @@ function Connect({ st, a, answer, setErr }: ActionProps) {
       window.location.assign(authorize_url)
     } catch (e) { setErr((e as Error).message); setBusy(false) }
   }
-  if (!order.length) return <Msg kind="err">{t('Aucune plateforme n’est disponible pour le moment. Réessayez un peu plus tard.')}</Msg>
+  if (!order.length) return <Msg kind="err">{t('Aucune plateforme n’est disponible pour le moment. Réessaie un peu plus tard.')}</Msg>
   return <Chips options={order.map(p => [p, t('Connecter {platform}', { platform: PLATFORM_LABEL[p] }), <PlatformLogo key="l" platform={p} size={18} />] as [Platform, string, ReactNode])} disabled={busy} onPick={go} />
 }
 
@@ -700,13 +700,13 @@ function Schedule(props: ActionProps) {
     creatorInfo(acc.id).then(x => setCi(c => ({ ...c, [keyOf(acc)]: x }))).catch(e => setCi(c => ({ ...c, [keyOf(acc)]: { error: (e as Error).message } })))
   }, [key]) // eslint-disable-line react-hooks/exhaustive-deps -- relu quand le compte choisi change ; acc en dérive et ci est lu à ce moment (un compte déjà lu ne se relit pas)
   const problem = (() => {
-    if (!acc || !o) return t('connectez un compte qui peut publier')
+    if (!acc || !o) return t('connecte un compte qui peut publier')
     // Problème du compte dans le parcours (TikTok : options du créateur, visibilité ; YouTube : public enfant).
     const p = COMPOSER[acc.platform].journey?.problem(o, ci[keyOf(acc)])
     if (p === 'reading') return t('lecture des options du compte en cours')
     if (p === 'cannot_post') return t('ce compte TikTok ne peut pas publier pour le moment')
-    if (p === 'privacy') return t('choisissez qui peut voir la vidéo')
-    if (p === 'kids') return t('indiquez si la vidéo est conçue pour les enfants')
+    if (p === 'privacy') return t('choisis qui peut voir la vidéo')
+    if (p === 'kids') return t('indique si la vidéo est conçue pour les enfants')
     return ''
   })()
   const go = async () => {
@@ -723,7 +723,7 @@ function Schedule(props: ActionProps) {
   // Panneau du parcours (TikTok, YouTube) et conditions à accepter (TikTok) : registre du Composer.
   const Panel = acc ? COMPOSER[acc.platform].journey?.Panel : undefined
   const Legal = acc ? COMPOSER[acc.platform].legal?.Note : undefined
-  if (!accounts.length) return <><Msg kind="err">{t('Ce compte ne peut pas publier pour le moment. Connectez-en un autre.')}</Msg><Connect {...props} /></>
+  if (!accounts.length) return <><Msg kind="err">{t('Ce compte ne peut pas publier pour le moment. Connecte-en un autre.')}</Msg><Connect {...props} /></>
   return (
     <div className="col" style={{ gap: 10 }}>
       {accounts.length > 1 && (
@@ -792,7 +792,7 @@ function CommentWatch({ st, answer, comments, setComments }: ActionProps) {
   if (!comments) return <Loading label={t('Je regarde si la plateforme donne les commentaires…')} />
   return (
     <div className="col" style={{ gap: 10 }}>
-      <span className="small muted row-nw" style={{ gap: 8 }} role="status"><span className="spin" aria-hidden="true" />{t('J’attends votre commentaire…')}</span>
+      <span className="small muted row-nw" style={{ gap: 8 }} role="status"><span className="spin" aria-hidden="true" />{t('J’attends ton commentaire…')}</span>
       <Chips options={[['skip', t('Passer')]]} onPick={() => { done.current = true; answer({ comment: 'skipped' }) }} />
     </div>
   )
@@ -811,8 +811,8 @@ function FinaliseStep({ st, skew, setSt, reload }: ActionProps & { st: Discussio
         <div className={`pc-banner${urgency(left.ms) === 'urgent' ? ' urgent' : ''}`}>
           <span className="pc-clock" role="timer" aria-label={t('Temps restant : {t}', { t: left.label })}><Icon name="clock" size={18} />{left.label}</span>
           <span>{minutes > 1
-            ? t('Il vous reste {n} minutes pour finaliser votre inscription.', { n: minutes })
-            : t('Il vous reste moins d’une minute pour finaliser votre inscription.')}</span>
+            ? t('Il te reste {n} minutes pour finaliser ton inscription.', { n: minutes })
+            : t('Il te reste moins d’une minute pour finaliser ton inscription.')}</span>
         </div>
       )}
       <Finalise st={st} onState={onState} reload={reload} />
@@ -824,8 +824,8 @@ function Expired({ onRestart }: { onRestart: () => void }) {
   return (
     <JourneyFrame aside={ASIDE()}>
       <div className="pc-banner expired" role="status"><Icon name="clock" size={18} />{t('Le temps est écoulé')}</div>
-      <h1>{t('Votre inscription n’a pas été finalisée à temps')}</h1>
-      <p className="muted">{t('La vidéo gardée par Chapote et les comptes connectés ont été effacés. Si la vidéo de test a été publiée, elle reste sur votre compte : vous pouvez la supprimer depuis la plateforme.')}</p>
+      <h1>{t('Ton inscription n’a pas été finalisée à temps')}</h1>
+      <p className="muted">{t('La vidéo gardée par Chapote et les comptes connectés ont été effacés. Si la vidéo de test a été publiée, elle reste sur ton compte : tu peux la supprimer depuis la plateforme.')}</p>
       <button type="button" className="btn btn-primary btn-lg btn-block" onClick={onRestart}>{t('Recommencer')}</button>
     </JourneyFrame>
   )

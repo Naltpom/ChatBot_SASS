@@ -4,8 +4,8 @@
 //    provisoire lié à ce navigateur, et la vidéo part dans sa zone temporaire (rien ne reste sur l'appareil).
 // 2. Où publier : connexion du compte TikTok, YouTube ou Instagram (vraie connexion chez la plateforme, retour ici),
 //    réglages obligatoires du réseau (mêmes panneaux que « Nouvelle publication »), puis « Planifier ».
-// 3. Le planning, avec le bandeau « Il vous reste 15 minutes… » et son compte à rebours : compte (e-mail ou Google),
-//    puis vos informations. Rien ne manque : l'inscription est finalisée, la vidéo reste programmée et le planning
+// 3. Le planning, avec le bandeau « Il te reste 15 minutes… » et son compte à rebours : compte (e-mail ou Google),
+//    puis tes informations. Rien ne manque : l'inscription est finalisée, la vidéo reste programmée et le planning
 //    normal s'ouvre. Temps écoulé : tout est effacé côté serveur, l'écran le dit clairement.
 // La publication ne part jamais tant que l'inscription n'est pas finalisée (règle du serveur).
 import { confirmDialog } from '../../components/confirm'
@@ -50,10 +50,10 @@ function useNow(every = 1000) {
 }
 
 function Steps({ step }: { step: number }) {
-  const labels = ['Votre vidéo', 'Où publier', 'Votre compte']
+  const labels = [t('Ta vidéo'), t('Où publier'), t('Ton compte')]
   return (
     <ol className="reg-steps" aria-label={t('Étapes')}>
-      {labels.map((l, i) => <li key={l} className={i + 1 <= step ? 'on' : ''} aria-current={i + 1 === step ? 'step' : undefined}>{t(l)}</li>)}
+      {labels.map((l, i) => <li key={l} className={i + 1 <= step ? 'on' : ''} aria-current={i + 1 === step ? 'step' : undefined}>{l}</li>)}
     </ol>
   )
 }
@@ -141,7 +141,7 @@ function VideoStep({ st, provisional, refresh, onDone }: { st: JourneyState | nu
     e.preventDefault()
     if (!file || missing.length) return
     if (file.size > max) { setErr(t('Vidéo trop volumineuse ({max} au plus).', { max: fmtSize(max) })); return }
-    if (tooSoon(at, Date.now(), lead)) { setErr(t('Choisissez une heure au moins {n} minutes après maintenant : le temps de finaliser votre inscription.', { n: lead })); return }
+    if (tooSoon(at, Date.now(), lead)) { setErr(t('Choisis une heure au moins {n} minutes après maintenant : le temps de finaliser ton inscription.', { n: lead })); return }
     setErr(''); setProgress(0)
     try {
       if (!provisional) {
@@ -165,10 +165,10 @@ function VideoStep({ st, provisional, refresh, onDone }: { st: JourneyState | nu
     <form className="col" style={{ gap: 16 }} onSubmit={submit}>
       <Steps step={1} />
       <div className="col" style={{ gap: 6 }}>
-        <h1>{t('Planifiez votre vidéo')}</h1>
-        <p className="muted">{t('Sans créer de compte d’abord : choisissez la vidéo, écrivez la légende, choisissez l’heure. Le compte se crée juste après.')}</p>
+        <h1>{t('Planifie ta vidéo')}</h1>
+        <p className="muted">{t('Sans créer de compte d’abord : choisis la vidéo, écris la légende, choisis l’heure. Le compte se crée juste après.')}</p>
       </div>
-      {st?.video && !file && <Msg>{t('Choisissez de nouveau la vidéo : l’envoi précédent n’est pas allé au bout.')}</Msg>}
+      {st?.video && !file && <Msg>{t('Choisis de nouveau la vidéo : l’envoi précédent n’est pas allé au bout.')}</Msg>}
       <section className="card col" style={{ gap: 12 }} aria-label={t('Vidéo')}>
         {file && <span className="small"><span className="strong">{file.name}</span> <span className="muted">· {fmtSize(file.size)} · {fmtDuration(duration)}</span></span>}
         {preview && (
@@ -187,10 +187,10 @@ function VideoStep({ st, provisional, refresh, onDone }: { st: JourneyState | nu
       </label>
       <label className="field" htmlFor="pc-caption">{t('Légende')}
         <textarea id="pc-caption" className="textarea" rows={4} value={caption} maxLength={2200} disabled={busy} onChange={e => setCaption(e.target.value)}
-                  placeholder={t('Le texte sous la vidéo, avec vos #hashtags')} />
+                  placeholder={t('Le texte sous la vidéo, avec tes #hashtags')} />
       </label>
       <DateParts label={t('Jour et heure de publication')} value={at} onChange={setAt} disabled={busy} />
-      {soon && <p className="small" style={{ color: 'var(--danger)', margin: 0 }}>{t('Au moins {n} minutes après maintenant : le temps de finaliser votre inscription.', { n: lead })}</p>}
+      {soon && <p className="small" style={{ color: 'var(--danger)', margin: 0 }}>{t('Au moins {n} minutes après maintenant : le temps de finaliser ton inscription.', { n: lead })}</p>}
       {err && <Msg kind="err">{err}</Msg>}
       {busy && (
         <div className="col" style={{ gap: 6 }} role="status">
@@ -200,7 +200,7 @@ function VideoStep({ st, provisional, refresh, onDone }: { st: JourneyState | nu
       )}
       <button className="btn btn-primary btn-lg btn-block" disabled={busy || missing.length > 0}>{t('Continuer : choisir où publier')}</button>
       {missing.length > 0 && <p className="tiny muted" style={{ textAlign: 'center' }}>{t('Il manque : {items}.', { items: missing.join(', ') })}</p>}
-      <p className="tiny muted" style={{ textAlign: 'center' }}>{t('La vidéo est gardée par Chapote avec vos publications.')}</p>
+      <p className="tiny muted" style={{ textAlign: 'center' }}>{t('La vidéo est gardée par Chapote avec tes publications.')}</p>
     </form>
   )
 }
@@ -237,15 +237,15 @@ function AccountsStep({ st, video: v, onState }: { st: JourneyState; video: Jour
 
   const problems = useMemo(() => {
     const out: string[] = []
-    if (!chosen.length) out.push(t('choisissez au moins un compte'))
+    if (!chosen.length) out.push(t('choisis au moins un compte'))
     for (const a of chosen) {
       // Problème du compte dans le parcours (TikTok : options du créateur, visibilité ; YouTube : public enfant).
       const name = a.name || PLATFORM_LABEL[a.platform]
       const p = COMPOSER[a.platform].journey?.problem(optOf(a), creators[keyOf(a)])
       if (p === 'reading') out.push(t('{account} : lecture des options en cours', { account: name }))
       else if (p === 'cannot_post') out.push(t('{account} : publication impossible pour le moment', { account: name }))
-      else if (p === 'privacy') out.push(t('{account} : choisissez qui peut voir la vidéo', { account: name }))
-      else if (p === 'kids') out.push(t('{account} : indiquez si la vidéo est conçue pour les enfants', { account: name }))
+      else if (p === 'privacy') out.push(t('{account} : choisis qui peut voir la vidéo', { account: name }))
+      else if (p === 'kids') out.push(t('{account} : indique si la vidéo est conçue pour les enfants', { account: name }))
     }
     if (tooSoon(at, Math.max(now, clickedAt), lead)) out.push(t('une heure au moins {n} minutes après maintenant', { n: lead }))
     return out
@@ -276,7 +276,7 @@ function AccountsStep({ st, video: v, onState }: { st: JourneyState; video: Jour
       <Steps step={2} />
       <div className="col" style={{ gap: 6 }}>
         <h1>{t('Où publier ?')}</h1>
-        <p className="muted">{t('Connectez le compte où la vidéo doit partir. La connexion se fait chez TikTok, Google ou Instagram, puis vous revenez ici.')}</p>
+        <p className="muted">{t('Connecte le compte où la vidéo doit partir. La connexion se fait sur la page officielle du réseau, puis tu reviens ici.')}</p>
       </div>
       <div className="card row-nw" style={{ gap: 12 }}>
         <span className="pc-thumb" aria-hidden="true"><Icon name="video" /></span>
@@ -345,8 +345,8 @@ function Countdown({ st, skew, onExpired }: { st: JourneyState; skew: number; on
     <div className={`pc-banner${urgency(left.ms) === 'urgent' ? ' urgent' : ''}`}>
       <span className="pc-clock" role="timer" aria-label={t('Temps restant : {t}', { t: left.label })}><Icon name="clock" size={18} />{left.label}</span>
       <span>{minutes > 1
-        ? t('Votre vidéo est prête. Il vous reste {n} minutes pour finaliser votre inscription.', { n: minutes })
-        : t('Votre vidéo est prête. Il vous reste moins d’une minute pour finaliser votre inscription.')}</span>
+        ? t('Ta vidéo est prête. Il te reste {n} minutes pour finaliser ton inscription.', { n: minutes })
+        : t('Ta vidéo est prête. Il te reste moins d’une minute pour finaliser ton inscription.')}</span>
     </div>
   )
 }
@@ -358,8 +358,8 @@ function PlanningStep({ st, video: v, skew, onState, reload, onExpired, onRestar
   return (
     <div className="col" style={{ gap: 18 }}>
       <Countdown st={st} skew={skew} onExpired={onExpired} />
-      <section className="col" style={{ gap: 10 }} aria-label={t('Votre planning')}>
-        <h1 style={{ fontSize: 28 }}>{t('Votre planning')}</h1>
+      <section className="col" style={{ gap: 10 }} aria-label={t('Ton planning')}>
+        <h1 style={{ fontSize: 28 }}>{t('Ton planning')}</h1>
         {when && <span className="small strong muted">{cap(relDay(when))}</span>}
         <div className="card row-nw" style={{ gap: 12, alignItems: 'flex-start' }}>
           <span className="pc-thumb" aria-hidden="true"><Icon name="video" /></span>
@@ -369,7 +369,7 @@ function PlanningStep({ st, video: v, skew, onState, reload, onExpired, onRestar
             <span className="row" style={{ gap: 6 }}>
               {v.targets.map(tg => <span key={`${tg.platform}:${tg.account_id}`} className="chip chip-sm"><PlatformLogo platform={tg.platform} size={14} />{tg.account_name || PLATFORM_LABEL[tg.platform]}</span>)}
             </span>
-            <span className="small muted">{t('Programmée. Elle partira à l’heure prévue, une fois votre inscription finalisée.')}</span>
+            <span className="small muted">{t('Programmée. Elle partira à l’heure prévue, une fois ton inscription finalisée.')}</span>
           </div>
         </div>
       </section>
@@ -406,13 +406,13 @@ export function Finalise({ st, onState, reload }: { st: JourneyState; onState: (
   }
   // Compte et informations faits : le parent finalise l'inscription en relisant l'état.
   useEffect(() => { if (step === 3) reload() }, [step, reload])
-  const labels = ['Votre compte', 'Vos informations']
+  const labels = [t('Ton compte'), t('Tes informations')]
   return (
     <section className="card col" style={{ gap: 14 }} aria-label={t('Finaliser l’inscription')}>
       <h2 style={{ margin: 0 }}>{t('Finaliser l’inscription')}</h2>
       <ol className="pc-final">
         {labels.map((l, i) => <li key={l} className={i + 1 < step ? 'done' : i + 1 === step ? 'on' : ''} aria-current={i + 1 === step ? 'step' : undefined}>
-          {i + 1 < step && <Icon name="check" size={14} />}{t(l)}</li>)}
+          {i + 1 < step && <Icon name="check" size={14} />}{l}</li>)}
       </ol>
       {err && <Msg kind="err">{err}</Msg>}
       {step === 1 && (
@@ -420,13 +420,13 @@ export function Finalise({ st, onState, reload }: { st: JourneyState; onState: (
           {googleClientId && (
             <>
               <GoogleButton clientId={googleClientId} text="signup_with" onCredential={async c => { onState(await claimJourneyGoogle(c)) }} />
-              <div className="divider">{t('ou avec votre e-mail')}</div>
+              <div className="divider">{t('ou avec ton e-mail')}</div>
             </>
           )}
           <form className="col" style={{ gap: 12 }} onSubmit={claim}>
             <label className="field" htmlFor="pc-email">{t('E-mail')}
               <input id="pc-email" className="input" type="email" value={email} required onChange={e => setEmail(e.target.value)}
-                     autoComplete="email" inputMode="email" autoCapitalize="none" spellCheck={false} placeholder={t('vous@exemple.fr')} />
+                     autoComplete="email" inputMode="email" autoCapitalize="none" spellCheck={false} placeholder={t('toi@exemple.fr')} />
             </label>
             <div className="field">
               <label htmlFor="pc-password">{t('Mot de passe')}</label>
@@ -448,7 +448,7 @@ function Expired({ onRestart }: { onRestart: () => void }) {
   return (
     <JourneyFrame>
       <div className="pc-banner expired" role="status"><Icon name="clock" size={18} />{t('Le temps est écoulé')}</div>
-      <h1>{t('Votre inscription n’a pas été finalisée à temps')}</h1>
+      <h1>{t('Ton inscription n’a pas été finalisée à temps')}</h1>
       <p className="muted">{t('La vidéo, la publication programmée et les comptes connectés ont été effacés. Rien n’a été publié.')}</p>
       <button type="button" className="btn btn-primary btn-lg btn-block" onClick={onRestart}>{t('Recommencer')}</button>
     </JourneyFrame>

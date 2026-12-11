@@ -18,6 +18,11 @@ import { useSession } from '../session'
 import { useChangedOrMount } from '../hooks'
 import { t } from '../i18n'
 import { platformDef } from '../core/platforms.ts'
+import { isOpen, networkStates } from '../landing/plateformes-logic'
+
+const NETWORKS = networkStates()
+const OPEN = NETWORKS.filter(isOpen).map(n => n.name).join(' · ')
+const SOON = NETWORKS.filter(n => !isOpen(n)).map(n => n.name).join(', ')
 
 /** Type de compte attendu (clé i18n du registre commun). */
 const hint = (p: Platform) => platformDef(p).signupHint
@@ -193,7 +198,9 @@ export default function Welcome() {
         </div>
       </div>
       <aside className="auth-aside" aria-hidden="true">
-        <div style={{ fontSize: 15, fontWeight: 600, color: '#a1a1a6' }}>TikTok · YouTube Shorts · Instagram Reels</div>
+        <div style={{ fontSize: 15, fontWeight: 600, color: '#a1a1a6' }}>
+          {OPEN}{SOON && <><br />{t('Bientôt : {names}', { names: SOON })}</>}
+        </div>
         <h2>{t('Planifie une fois.')}<br /><span className="em">{t('Publie partout.')}</span></h2>
         <div className="dm-frame"><Demo autoOnly /></div>
       </aside>

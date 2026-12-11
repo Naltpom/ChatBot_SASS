@@ -60,52 +60,52 @@ export default function Contact() {
   const needCaptcha = !!cfg?.turnstile_site_key
   const submit = async (e: FormEvent) => {
     e.preventDefault(); setErr('')
-    if (!EMAIL_OK.test(email.trim())) { setEmailErr(t('Adresse incomplète (ex. vous@exemple.fr).')); document.querySelector<HTMLElement>('#c-email')?.focus(); return }
-    if (message.trim().length < 5) { setErr(t('Écrivez votre message.')); return }
-    if (needCaptcha && !token) { setErr(t('Cochez la vérification « Je suis humain » juste au-dessus.')); return }
+    if (!EMAIL_OK.test(email.trim())) { setEmailErr(t('Adresse incomplète (ex. toi@exemple.fr).')); document.querySelector<HTMLElement>('#c-email')?.focus(); return }
+    if (message.trim().length < 5) { setErr(t('Écris ton message.')); return }
+    if (needCaptcha && !token) { setErr(t('Coche la vérification « Je suis humain » juste au-dessus.')); return }
     setState('busy')
     try {
       await sendContact({ name: name.trim(), email: email.trim(), message: message.trim(), website, elapsed_ms: Date.now() - started, turnstile_token: token })
       setState('done')
     } catch (e) {
-      setErr((e as ApiError).message || t('L’envoi n’a pas marché. Réessayez.'))
+      setErr((e as ApiError).message || t('L’envoi n’a pas marché. Réessaie.'))
       setState('idle'); setToken(null)
       if (widget.current) window.turnstile?.reset(widget.current)
     }
   }
 
   return (
-    <AuthLayout aside={<h2>{t('Votre avis')}<br /><span className="em">{t('décide de la suite.')}</span></h2>}>
+    <AuthLayout aside={<h2>{t('Ton avis')}<br /><span className="em">{t('décide de la suite.')}</span></h2>}>
       <div className="col" style={{ gap: 6 }}>
         <h1>{t('Donner mon avis')}</h1>
         <p className="muted">{t('Nathan lit chaque message et répond par e-mail.')}</p>
       </div>
       {state === 'done' ? (
         <div className="col" style={{ gap: 14 }}>
-          <Msg kind="ok">{t('Merci ! Votre message est bien parti. Vous aurez une réponse à l’adresse indiquée.')}</Msg>
+          <Msg kind="ok">{t('Merci ! Ton message est bien parti. Tu auras une réponse à l’adresse indiquée.')}</Msg>
           <Link to="/" className="btn btn-ghost btn-block">{t('Retour à l’accueil')}</Link>
         </div>
       ) : cfg && !cfg.enabled ? (
         <div className="col" style={{ gap: 14 }}>
-          <Msg kind="info">{t('Pour donner votre avis, connectez-vous ou créez un compte gratuit.')}</Msg>
+          <Msg kind="info">{t('Pour donner ton avis, connecte-toi ou crée un compte gratuit.')}</Msg>
           <Link to="/connexion?suite=%2Favis" className="btn btn-primary btn-block">{t('Se connecter')}</Link>
           <Link to="/inscription?suite=%2Favis" className="btn btn-ghost btn-block">{t('Créer un compte')}</Link>
         </div>
       ) : (
         <form className="col" style={{ gap: 16 }} onSubmit={submit} noValidate>
-          <label className="field" htmlFor="c-name">{t('Votre prénom (facultatif)')}
+          <label className="field" htmlFor="c-name">{t('Ton prénom (facultatif)')}
             <input id="c-name" className="input" value={name} onChange={e => setName(e.target.value)} maxLength={80} autoComplete="given-name" />
           </label>
-          <label className="field" htmlFor="c-email">{t('E-mail, pour vous répondre')}
+          <label className="field" htmlFor="c-email">{t('E-mail, pour te répondre')}
             <input id="c-email" className="input" type="email" value={email} required aria-invalid={!!emailErr} aria-describedby={emailErr ? 'c-email-err' : undefined}
                    onChange={e => { setEmail(e.target.value); if (emailErr && EMAIL_OK.test(e.target.value.trim())) setEmailErr('') }}
-                   onBlur={() => email && setEmailErr(EMAIL_OK.test(email.trim()) ? '' : t('Adresse incomplète (ex. vous@exemple.fr).'))}
-                   autoComplete="email" inputMode="email" autoCapitalize="none" spellCheck={false} placeholder={t('vous@exemple.fr')} />
+                   onBlur={() => email && setEmailErr(EMAIL_OK.test(email.trim()) ? '' : t('Adresse incomplète (ex. toi@exemple.fr).'))}
+                   autoComplete="email" inputMode="email" autoCapitalize="none" spellCheck={false} placeholder={t('toi@exemple.fr')} />
             {emailErr && <span id="c-email-err" className="field-err" role="alert">{emailErr}</span>}
           </label>
-          <label className="field" htmlFor="c-msg">{t('Votre message')}
+          <label className="field" htmlFor="c-msg">{t('Ton message')}
             <textarea id="c-msg" className="input" rows={6} maxLength={2000} required value={message} onChange={e => setMessage(e.target.value)}
-                      placeholder={t('Comment publiez-vous vos vidéos aujourd’hui ?\nQu’est-ce qui vous bloque, ou vous manque ?')} />
+                      placeholder={t('Comment publies-tu tes vidéos aujourd’hui ?\nQu’est-ce qui te bloque, ou te manque ?')} />
           </label>
           {/* Piège à robots : invisible et hors du parcours clavier ; un humain ne le remplit jamais. */}
           <div className="hp" aria-hidden="true">
@@ -113,13 +113,13 @@ export default function Contact() {
             <input id="c-website" tabIndex={-1} autoComplete="off" value={website} onChange={e => setWebsite(e.target.value)} />
           </div>
           {needCaptcha && <div ref={box} className="captcha" />}
-          {captchaErr && <Msg kind="err">{t('La vérification anti-robot ne s’est pas chargée. Rechargez la page, ou')} <Link to="/connexion?suite=%2Favis">{t('connectez-vous')}</Link> {t('pour donner votre avis.')}</Msg>}
+          {captchaErr && <Msg kind="err">{t('La vérification anti-robot ne s’est pas chargée. Recharge la page, ou')} <Link to="/connexion?suite=%2Favis">{t('connecte-toi')}</Link> {t('pour donner ton avis.')}</Msg>}
           {err && <Msg kind="err">{err}</Msg>}
           <button className="btn btn-primary btn-lg btn-block" disabled={state === 'busy' || !cfg}>
             {state === 'busy' ? <><span className="spin" aria-hidden="true" />{t('Envoi…')}</> : t('Envoyer mon avis')}
           </button>
           <p className="muted small" style={{ textAlign: 'center' }}>
-            {t('Vous avez un compte ?')} <Link to="/connexion?suite=%2Favis" style={{ fontWeight: 600 }}>{t('Connectez-vous')}</Link> {t('pour envoyer votre avis depuis l’app.')}
+            {t('Tu as un compte ?')} <Link to="/connexion?suite=%2Favis" style={{ fontWeight: 600 }}>{t('Connecte-toi')}</Link> {t('pour envoyer ton avis depuis l’app.')}
           </p>
         </form>
       )}

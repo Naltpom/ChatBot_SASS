@@ -2,8 +2,8 @@
 // Parcours d'inscription cachés (pages/parcours) et leur entonnoir dans « Bêta et lancement ».
 const EN: Record<string, string> = {
   // Cadre, retours de connexion, parcours à venir
-  'Choisissez la vidéo et l’heure d’abord. Le compte se crée ensuite, en deux minutes.': 'Pick the video and the time first. The account comes next, in two minutes.',
-  'Vous avez refusé l’accès : rien n’a été connecté.': 'You declined access: nothing was connected.',
+  'Choisis la vidéo et l’heure d’abord. Le compte se crée ensuite, en deux minutes.': 'Pick the video and the time first. The account comes next, in two minutes.',
+  'Tu as refusé l’accès : rien n’a été connecté.': 'You declined access: nothing was connected.',
   'Connexion interrompue ({reason}).': 'Connection interrupted ({reason}).',
   'Bienvenue ! Votre vidéo part dans votre Google Drive et sera publiée à l’heure prévue.': 'Welcome! Your video is going to your Google Drive and will be published at the planned time.',
   'Connexion en cours…': 'Connecting…',
@@ -12,18 +12,19 @@ const EN: Record<string, string> = {
   'Ce parcours n’est pas encore ouvert. Vous pouvez déjà créer votre compte.': 'This sign-up path isn’t open yet. You can already create your account.',
   'Créer mon compte': 'Create my account',
   // Étapes
-  'Votre vidéo': 'Your video',
+  'Ta vidéo': 'Your video',
   'Où publier': 'Where to post',
-  'Votre compte': 'Your account',
+  'Ton compte': 'Your account',
   // 1. La vidéo
-  'Planifiez votre vidéo': 'Schedule your video',
-  'Sans créer de compte d’abord : choisissez la vidéo, écrivez la légende, choisissez l’heure. Le compte se crée juste après.':
+  'Le texte sous la vidéo, avec tes #hashtags': 'The text under the video, with your #hashtags',
+  'Planifie ta vidéo': 'Schedule your video',
+  'Sans créer de compte d’abord : choisis la vidéo, écris la légende, choisis l’heure. Le compte se crée juste après.':
     'No account needed first: pick the video, write the caption, choose the time. The account comes right after.',
-  'Choisissez de nouveau la vidéo : l’envoi précédent n’est pas allé au bout.': 'Pick the video again: the previous upload didn’t finish.',
+  'Choisis de nouveau la vidéo : l’envoi précédent n’est pas allé au bout.': 'Pick the video again: the previous upload didn’t finish.',
   'Choisir la vidéo': 'Choose the video',
   'Jour et heure de publication': 'Publishing date and time',
-  'Au moins {n} minutes après maintenant : le temps de finaliser votre inscription.': 'At least {n} minutes from now: time to finish signing up.',
-  'Choisissez une heure au moins {n} minutes après maintenant : le temps de finaliser votre inscription.':
+  'Au moins {n} minutes après maintenant : le temps de finaliser ton inscription.': 'At least {n} minutes from now: time to finish signing up.',
+  'Choisis une heure au moins {n} minutes après maintenant : le temps de finaliser ton inscription.':
     'Choose a time at least {n} minutes from now: time to finish signing up.',
   'Envoi de la vidéo… {p} %': 'Uploading the video… {p}%',
   'Continuer : choisir où publier': 'Continue: choose where to post',
@@ -33,23 +34,23 @@ const EN: Record<string, string> = {
   'le titre': 'the title',
   // 2. Où publier
   'Où publier ?': 'Where to post?',
-  'Connectez le compte où la vidéo doit partir. La connexion se fait chez TikTok, Google ou Instagram, puis vous revenez ici.':
+  'Connecte le compte où la vidéo doit partir. La connexion se fait sur la page officielle du réseau, puis tu reviens ici.':
     'Connect the account the video should go to. You sign in on TikTok, Google or Instagram, then come back here.',
   'Vidéo reçue': 'Video received',
   'Publication impossible pour le moment': 'Can’t post for now',
   'Programmation…': 'Scheduling…',
-  'choisissez au moins un compte': 'choose at least one account',
+  'choisis au moins un compte': 'choose at least one account',
   '{account} : lecture des options en cours': '{account}: reading the options',
   '{account} : publication impossible pour le moment': '{account}: can’t post for now',
-  '{account} : choisissez qui peut voir la vidéo': '{account}: choose who can see the video',
-  '{account} : indiquez si la vidéo est conçue pour les enfants': '{account}: say whether the video is made for kids',
+  '{account} : choisis qui peut voir la vidéo': '{account}: choose who can see the video',
+  '{account} : indique si la vidéo est conçue pour les enfants': '{account}: say whether the video is made for kids',
   'une heure au moins {n} minutes après maintenant': 'a time at least {n} minutes from now',
   // 3. Planning et finalisation
   'Temps restant : {t}': 'Time left: {t}',
   'Votre vidéo est prête. Il vous reste {n} minutes pour finaliser votre inscription et connecter un Google Drive.':
     'Your video is ready. You have {n} minutes left to finish signing up and connect a Google Drive.',
-  'Votre planning': 'Your schedule',
-  'Programmée. Elle partira à l’heure prévue, une fois votre inscription finalisée.': 'Scheduled. It will go out at the planned time, once you’ve finished signing up.',
+  'Ton planning': 'Your schedule',
+  'Programmée. Elle partira à l’heure prévue, une fois ton inscription finalisée.': 'Scheduled. It will go out at the planned time, once you’ve finished signing up.',
   'Tout effacer (vidéo, publication et comptes connectés) et recommencer ?': 'Erase everything (video, post and connected accounts) and start over?',
   'Tout effacer et recommencer': 'Erase everything and start over',
   'Finaliser l’inscription': 'Finish signing up',
@@ -65,7 +66,7 @@ const EN: Record<string, string> = {
   'Vos vidéos sont rangées dans votre Google Drive, dans un dossier « cm.chapote.fr ». Chapote ne voit que ce dossier.':
     'Your videos are stored in your Google Drive, in a “cm.chapote.fr” folder. Chapote only sees that folder.',
   'Le temps est écoulé': 'Time’s up',
-  'Votre inscription n’a pas été finalisée à temps': 'Your sign-up wasn’t finished in time',
+  'Ton inscription n’a pas été finalisée à temps': 'Your sign-up wasn’t finished in time',
   'La vidéo, la publication programmée et les comptes connectés ont été effacés. Rien n’a été publié.':
     'The video, the scheduled post and the connected accounts have been erased. Nothing was published.',
   'Recommencer': 'Start over',
@@ -91,18 +92,18 @@ const EN: Record<string, string> = {
   '{n} temps écoulé': '{n} timed out',
   'Zone temporaire des vidéos : {used} utilisés sur {total}.': 'Temporary video area: {used} used of {total}.',
   // Parcours sans Google Drive : fin d'inscription et place des vidéos
-  'Dernière étape : créez votre compte pour garder tout ça.': 'Last step: create your account to keep all this.',
+  'Dernière étape : crée ton compte pour garder tout ça.': 'Last step: create your account to keep all this.',
   'Avec environ {n} vidéos programmées en même temps, cela représente à peu près {size} ({note}).': 'With about {n} videos scheduled at once, that comes to roughly {size} ({note}).',
-  'Chapote garde ces fichiers pour vous, avec vos publications.': 'Chapote keeps these files for you, with your posts.',
-  'Elle est gardée par Chapote avec vos publications. {max} au plus.': 'Chapote keeps it with your posts. {max} max.',
-  'La vidéo est gardée par Chapote avec vos publications.': 'Chapote keeps the video with your posts.',
-  'Il vous reste {n} minutes pour finaliser votre inscription.': 'You have {n} minutes left to finish signing up.',
-  'Il vous reste moins d’une minute pour finaliser votre inscription.': 'You have less than a minute left to finish signing up.',
-  'Votre vidéo est prête. Il vous reste {n} minutes pour finaliser votre inscription.': 'Your video is ready. You have {n} minutes left to finish signing up.',
-  'Votre vidéo est prête. Il vous reste moins d’une minute pour finaliser votre inscription.': 'Your video is ready. You have less than a minute left to finish signing up.',
+  'Chapote garde ces fichiers pour toi, avec tes publications.': 'Chapote keeps these files for you, with your posts.',
+  'Elle est gardée par Chapote avec tes publications. {max} au plus.': 'Chapote keeps it with your posts. {max} max.',
+  'La vidéo est gardée par Chapote avec tes publications.': 'Chapote keeps the video with your posts.',
+  'Il te reste {n} minutes pour finaliser ton inscription.': 'You have {n} minutes left to finish signing up.',
+  'Il te reste moins d’une minute pour finaliser ton inscription.': 'You have less than a minute left to finish signing up.',
+  'Ta vidéo est prête. Il te reste {n} minutes pour finaliser ton inscription.': 'Your video is ready. You have {n} minutes left to finish signing up.',
+  'Ta vidéo est prête. Il te reste moins d’une minute pour finaliser ton inscription.': 'Your video is ready. You have less than a minute left to finish signing up.',
   'Terminer mon inscription': 'Finish signing up',
   'Trois informations, et c’est fini.': 'Three details, and you’re done.',
-  'Bienvenue ! Votre vidéo est programmée et sera publiée à l’heure prévue.': 'Welcome! Your video is scheduled and will be published at the planned time.',
-  'Bienvenue ! Votre compte est prêt : retrouvez votre vidéo de test dans votre planning.': 'Welcome! Your account is ready: find your test video in your planning.',
+  'Bienvenue ! Ta vidéo est programmée et sera publiée à l’heure prévue.': 'Welcome! Your video is scheduled and will be published at the planned time.',
+  'Bienvenue ! Ton compte est prêt : retrouve ta vidéo de test dans ton planning.': 'Welcome! Your account is ready: find your test video in your planning.',
 }
 export default EN

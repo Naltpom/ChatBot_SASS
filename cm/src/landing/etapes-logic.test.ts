@@ -41,17 +41,22 @@ test('chaque texte a sa traduction anglaise', () => {
   assert.deepEqual(texts.filter(s => !keys.has(s)), [])
 })
 
-// Inscription, connexion et premiers pas tutoient comme l'accueil : textes passés à t() dans chaque écran.
+// Inscription, connexion, premiers pas, parcours d'inscription et avis tutoient comme l'accueil. Toutes les chaînes
+// entre apostrophes droites hors commentaires : celles passées à t() par une variable (étapes, puces) comptent aussi.
 test('les écrans de connexion et de premiers pas tutoient', () => {
   const screens = [
     '../pages/Welcome.tsx', '../pages/auth/AuthLayout.tsx', '../pages/auth/Login.tsx', '../pages/auth/Register.tsx',
     '../pages/auth/Forgot.tsx', '../pages/auth/TwoFactor.tsx', '../pages/auth/ConfirmEmail.tsx', '../pages/auth/fields.tsx',
-    '../pages/Waitlist.tsx', '../components/TooYoung.tsx', '../components/AppleButton.tsx',
+    '../pages/Waitlist.tsx', '../components/TooYoung.tsx', '../components/AppleButton.tsx', '../components/GoogleButton.tsx',
+    '../pages/Contact.tsx', '../pages/parcours/shared.tsx', '../pages/parcours/Classique.tsx',
+    '../pages/parcours/Planifier.tsx', '../pages/parcours/Discussion.tsx',
   ]
-  const call = /\bt\(\s*'((?:\\.|[^'\\])*)'/g
+  const comment = /(?<=^|[\s{])\/\*[\s\S]*?\*\/|(?<=^|\s)\/\/.*$/gm
+  const literal = /'((?:\\.|[^'\\\n])*)'/g
   const formal = /\b(vous|votre|vos)\b|\b(?!chez\b|assez\b)\p{L}+ez\b/iu
   for (const f of screens) {
-    const texts = [...readFileSync(new URL(f, import.meta.url), 'utf8').matchAll(call)].map(m => m[1])
+    const code = readFileSync(new URL(f, import.meta.url), 'utf8').replaceAll(comment, '')
+    const texts = [...code.matchAll(literal)].map(m => m[1])
     assert.ok(texts.length > 0, f)
     assert.deepEqual(texts.filter(x => formal.test(x)), [], f)
   }
