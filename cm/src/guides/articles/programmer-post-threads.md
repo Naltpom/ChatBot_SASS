@@ -26,13 +26,13 @@ L'outil de Threads suffit pour un post simple sur un seul profil. Il atteint ses
 
 ## Ce que les outils gratuits proposent pour Threads
 
-Plusieurs outils de programmation gèrent Threads, avec une offre gratuite limitée. D'après notre relevé des pages tarifs du 27 novembre 2026 :
+Plusieurs outils de programmation gèrent Threads, avec une offre gratuite limitée. D'après notre relevé des pages tarifs du 11 décembre 2026 :
 
 | Outil | Offre gratuite | Fil Threads |
 | --- | --- | --- |
-| Buffer | 3 comptes, 10 posts programmés par compte | Jusqu'à 25 posts ([aide Buffer](https://support.buffer.com/articles/using-threads-with-buffer-HN9ZUFnVZv)) |
-| Metricool | 1 marque, 20 posts par mois | Jusqu'à 80 posts ([aide Metricool](https://help.metricool.com/fr/programmer-et-publier-sur-threads-pj8pq)) |
-| Publer | 3 comptes, 10 posts programmés par compte | Dans une offre payante ([types de posts](https://publer.com/help/en/article/what-post-types-are-supported-and-their-limitations-1687rte/)) |
+| Buffer | 3 comptes, 10 posts programmés par compte ([tarifs](https://buffer.com/pricing)) | Jusqu'à 25 posts ([aide Buffer](https://support.buffer.com/articles/using-threads-with-buffer-HN9ZUFnVZv)) |
+| Metricool | 1 marque, 20 posts par mois ([tarifs](https://metricool.com/fr/nos-tarifs/)) | Jusqu'à 80 posts ([aide Metricool](https://help.metricool.com/fr/programmer-et-publier-sur-threads-pj8pq)) |
+| Publer | 3 comptes, 10 posts programmés par compte ([tarifs](https://publer.com/plans)) | Dans une offre payante ([types de posts](https://publer.com/help/en/article/what-post-types-are-supported-and-their-limitations-1687rte/)) |
 | Chapote CM | Gratuit pendant la bêta | Un premier post et 1 à 10 suites |
 
 Au relevé du 4 décembre 2026, aucun des 11 outils que nous avons comparés ne montrait sur une page publique la programmation d'un **sondage Threads**, et un seul (Publer) le **partage d'un post Threads en story Instagram**. Les prix et les limites changent : vérifie toujours la page de l'outil avant de choisir.
@@ -80,10 +80,10 @@ Une fois publié, Chapote CM relève les **statistiques** de tes posts (vues, j'
 | Besoin | Programmation de Threads | Chapote CM |
 | --- | --- | --- |
 | Prix | Gratuit | Gratuit pendant la bêta |
-| Sondage, texte long, fil programmés | Non précisé par Threads | Oui |
+| Sondage, texte long, fil programmés | Non précisé par Threads | Oui (bêta Meta) |
 | Plusieurs profils | Un par un | Dans le même planning |
-| Autres réseaux | Non | Instagram, Facebook, YouTube, TikTok, LinkedIn, podcast |
-| Statistiques et réponses | Dans l'app | Dans un seul écran |
+| Autres réseaux | Non | YouTube, TikTok, LinkedIn, podcast ; Instagram, Facebook (bêta Meta) |
+| Statistiques et réponses | Dans l'app | Dans un seul écran (bêta Meta) |
 | Accès | Tous les profils | Comptes de la bêta, puis tous après la validation de Meta |
 
 Si tu publies une seule pensée par jour sur un seul profil, Threads fait très bien le travail. Si Threads fait partie d'un plan plus large, regarde aussi [comment programmer un Reel Instagram](/guides/programmer-reel-instagram) et [comment programmer un post LinkedIn](/guides/programmer-post-linkedin). Pour comparer les outils : [Chapote CM face à Metricool](/alternatives/metricool) et [face à Buffer](/alternatives/buffer).

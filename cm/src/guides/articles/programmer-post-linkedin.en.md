@@ -82,10 +82,10 @@ What Chapote CM reads and keeps is spelled out on its [LinkedIn privacy page](/l
 | How far ahead | 3 months | 6 months |
 | Personal profile | Yes | Yes (no company Pages) |
 | What you can schedule | All posts except events and jobs | Text, images, video, PDF |
-| Other platforms | No | YouTube, TikTok, Instagram, Threads, Facebook, podcast |
+| Other platforms | No | YouTube, TikTok, podcast; Instagram, Threads, Facebook (Meta beta) |
 | Analytics | In LinkedIn | Not yet |
 
-Not every free plan from other tools includes LinkedIn: Metricool's, for instance, leaves it out, according to its pricing page as reviewed on November 27, 2026. The details are in our comparisons, [Chapote CM vs. Metricool](/en/alternatives/metricool) and [vs. Buffer](/en/alternatives/buffer). If you also post short videos, read [how to schedule YouTube Shorts](/en/guides/schedule-youtube-shorts), and for a more conversational audience, [how to schedule Threads posts](/en/guides/schedule-threads-posts).
+Not every free plan from other tools includes LinkedIn: Metricool's, for instance, leaves it out, according to its [pricing page](https://metricool.com/pricing/) as reviewed on December 11, 2026. The details are in our comparisons, [Chapote CM vs. Metricool](/en/alternatives/metricool) and [vs. Buffer](/en/alternatives/buffer). If you also post short videos, read [how to schedule YouTube Shorts](/en/guides/schedule-youtube-shorts), and for a more conversational audience, [how to schedule Threads posts](/en/guides/schedule-threads-posts).
 
 ## Frequently asked questions
 

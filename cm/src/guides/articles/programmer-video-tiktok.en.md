@@ -74,7 +74,7 @@ The notification bell in Chapote CM shows which videos are waiting in TikTok. Ot
 | How far ahead | 10 days | 6 months |
 | Edit after scheduling | No, delete and re-upload | Yes, until it's sent |
 | Several TikTok accounts | One at a time | In the same post |
-| Other networks | No | YouTube, plus Instagram, Threads and Facebook depending on Meta's review |
+| Other networks | No | YouTube; Instagram, Threads, Facebook (Meta beta) |
 | Public post with no extra step | Yes | Not yet: draft or private until TikTok's audit |
 
 If you only post on TikTok, TikTok's scheduler does the job and publishes publicly on its own. If the same video also goes elsewhere, see [how to cross-post one video to TikTok, Reels and Shorts](/en/guides/cross-post-tiktok-reels-shorts) and [how to schedule YouTube Shorts](/en/guides/schedule-youtube-shorts). Comparing tools? Read [Chapote CM vs Metricool](/en/alternatives/metricool) and [Chapote CM vs Buffer](/en/alternatives/buffer).

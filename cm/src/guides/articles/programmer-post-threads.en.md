@@ -26,13 +26,13 @@ The built-in scheduler is fine for a simple post on one profile. It gets limitin
 
 ## Free tools that schedule to Threads
 
-Several scheduling tools handle Threads and have a limited free plan. From our review of their pricing pages on November 27, 2026:
+Several scheduling tools handle Threads and have a limited free plan. From our review of their pricing pages on December 11, 2026:
 
 | Tool | Free plan | Multi-post threads |
 | --- | --- | --- |
-| Buffer | 3 channels, 10 scheduled posts per channel | Up to 25 posts ([Buffer help](https://support.buffer.com/articles/using-threads-with-buffer-HN9ZUFnVZv)) |
-| Metricool | 1 brand, 20 posts a month | Up to 80 posts ([Metricool help](https://help.metricool.com/en/article/schedule-and-post-on-threads-1qnkz2t)) |
-| Publer | 3 accounts, 10 scheduled posts per account | Paid plan ([post types](https://publer.com/help/en/article/what-post-types-are-supported-and-their-limitations-1687rte/)) |
+| Buffer | 3 channels, 10 scheduled posts per channel ([pricing](https://buffer.com/pricing)) | Up to 25 posts ([Buffer help](https://support.buffer.com/articles/using-threads-with-buffer-HN9ZUFnVZv)) |
+| Metricool | 1 brand, 20 posts a month ([pricing](https://metricool.com/pricing/)) | Up to 80 posts ([Metricool help](https://help.metricool.com/en/article/schedule-and-post-on-threads-1qnkz2t)) |
+| Publer | 3 accounts, 10 scheduled posts per account ([pricing](https://publer.com/plans)) | Paid plan ([post types](https://publer.com/help/en/article/what-post-types-are-supported-and-their-limitations-1687rte/)) |
 | Chapote CM | Free during the beta | A first post plus 1 to 10 replies |
 
 As of our December 4, 2026 review, none of the 11 tools we compared showed **Threads polls** on a public page, and only one (Publer) showed **sharing a Threads post to an Instagram Story**. Prices and limits change, so check each tool's own page before you pick.
@@ -80,10 +80,10 @@ Once a post is live, Chapote CM pulls its **analytics** (views, likes, replies, 
 | What you need | Threads scheduler | Chapote CM |
 | --- | --- | --- |
 | Price | Free | Free during the beta |
-| Scheduled polls, long text, threads | Not documented by Threads | Yes |
+| Scheduled polls, long text, threads | Not documented by Threads | Yes (Meta beta) |
 | Several profiles | One at a time | In the same planner |
-| Other platforms | No | Instagram, Facebook, YouTube, TikTok, LinkedIn, podcast |
-| Analytics and replies | In the app | In one place |
+| Other platforms | No | YouTube, TikTok, LinkedIn, podcast; Instagram, Facebook (Meta beta) |
+| Analytics and replies | In the app | In one place (Meta beta) |
 | Access | All profiles | Beta accounts, everyone after Meta's app review |
 
 If you post one thought a day on one profile, Threads does the job well. If Threads is part of a bigger plan, see [how to schedule Instagram Reels](/en/guides/schedule-instagram-reels) and [how to schedule LinkedIn posts](/en/guides/schedule-linkedin-posts). To compare tools: [Chapote CM vs. Metricool](/en/alternatives/metricool) and [vs. Buffer](/en/alternatives/buffer).

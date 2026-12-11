@@ -1,6 +1,6 @@
 # Alternative gratuite à Metricool : comparatif honnête avec Chapote CM
 
-Si tu cherches une alternative gratuite à Metricool pour programmer des vidéos sur YouTube, Instagram, TikTok, Threads, Facebook, LinkedIn ou en podcast, Chapote CM est gratuit pendant sa bêta privée, sans plafond de 20 contenus par mois. Metricool garde l'avantage sur le nombre de réseaux (X, Pinterest, Bluesky, Google Business) et sur l'analyse de la concurrence. Voici les faits des deux côtés, avec leurs sources.
+Si tu cherches une alternative gratuite à Metricool pour programmer des vidéos sur YouTube, TikTok, LinkedIn, en podcast, et sur Instagram, Threads et Facebook (bêta Meta), Chapote CM est gratuit pendant sa bêta privée, sans plafond de 20 contenus par mois. Metricool garde l'avantage sur le nombre de réseaux (X, Pinterest, Bluesky, Google Business) et sur l'analyse de la concurrence. Voici les faits des deux côtés, avec leurs sources.
 
 ## Ce que propose Metricool gratuitement
 
@@ -34,17 +34,17 @@ Tu envoies une vidéo une fois et elle part sur plusieurs réseaux et plusieurs 
 
 ## Tableau comparatif
 
-Faits relevés le 11 décembre 2026 sur les pages citées, sauf mention contraire.
+Faits relevés le 11 décembre 2026 sur les pages citées, sauf mention contraire. « Bêta Meta » : disponible pour les comptes de la bêta ; l'ouverture à tous attend la validation de Meta.
 
 | | Metricool | Chapote CM |
 | --- | --- | --- |
 | Prix d'entrée | Starter dès 16 € HT/mois en annuel, 20 € HT en mensuel, 5 marques ([tarifs](https://metricool.com/fr/nos-tarifs/)) | Gratuit pendant la bêta privée ; aucun prix annoncé |
 | Offre gratuite | 1 marque, 20 contenus/mois, sans LinkedIn ni X ([tarifs](https://metricool.com/fr/nos-tarifs/)) | Tout est gratuit pendant la bêta, sur liste d'attente ; des quotas peuvent s'appliquer compte par compte ([conditions](/terms)) |
-| Réseaux | Facebook, Instagram, Threads, X, Bluesky, LinkedIn, Pinterest, TikTok, YouTube, Google Business ([aide](https://help.metricool.com/fr/options-de-planification-et-de-publication-par-reseau-social-cwmb3)) | YouTube, Instagram, Threads, Facebook, TikTok (brouillon ou privé), profil LinkedIn personnel, podcast |
+| Réseaux | Facebook, Instagram, Threads, X, Bluesky, LinkedIn, Pinterest, TikTok, YouTube, Google Business ([aide](https://help.metricool.com/fr/options-de-planification-et-de-publication-par-reseau-social-cwmb3)) | YouTube, TikTok (brouillon ou privé), profil LinkedIn personnel, podcast ; Instagram, Threads, Facebook (bêta Meta) |
 | Stockage des fichiers | Pas de quota de fichiers indiqué sur la page tarifs | 20 Go par espace par défaut, chez OVHcloud en France |
-| Commentaires | Boîte de réception Instagram, Facebook, Google Business dès le gratuit ([tarifs](https://metricool.com/fr/nos-tarifs/)) | Une boîte pour YouTube, Instagram, Threads, Facebook ; pas TikTok |
-| Statistiques | 30 jours d'historique en gratuit, analyse de 5 concurrents ([tarifs](https://metricool.com/fr/nos-tarifs/)) | YouTube (chiffres publics), Instagram, Threads, Facebook ; TikTok après sa revue ; pas LinkedIn |
-| Hébergement et RGPD | Metricool Software S.L., Madrid ; données sur des serveurs dans l'Union européenne ([confidentialité](https://metricool.com/fr/politique-de-confidentialite/)) | Serveurs et fichiers chez OVHcloud, en France ([confidentialité](/privacy)) |
+| Commentaires | Boîte de réception Instagram, Facebook, Google Business dès le gratuit ([tarifs](https://metricool.com/fr/nos-tarifs/)) | Une boîte pour YouTube ; Instagram, Threads, Facebook (bêta Meta) ; pas TikTok |
+| Statistiques | 30 jours d'historique en gratuit, analyse de 5 concurrents ([tarifs](https://metricool.com/fr/nos-tarifs/)) | YouTube (chiffres publics) ; Instagram, Threads, Facebook (bêta Meta) ; TikTok après sa revue ; pas LinkedIn |
+| Hébergement et transferts de données | Metricool Software S.L., Madrid ; données sur des serveurs dans l'Union européenne ([confidentialité](https://metricool.com/fr/politique-de-confidentialite/)) | Serveurs et fichiers des publications chez OVHcloud, en France ; quelques sous-traitants hors UE (assistant IA, notifications, mesure d'audience, anti-robot), listés dans la [politique de confidentialité](/privacy) |
 | Connecteur IA | Metricool MCP inclus, gratuit compris ([tarifs](https://metricool.com/fr/nos-tarifs/)) | Connecteur MCP développé, ouvert compte par compte, pas encore à tous ([connecteur](/connecteur-mcp)) |
 
 ## Là où Metricool fait mieux
@@ -65,7 +65,7 @@ Comparatif des fonctions relevé le 4 décembre 2026 sur les pages publiques de 
 - **Podcasts** : un flux RSS hébergé pour ton émission ; les podcasts ne figurent pas dans la liste des réseaux de Metricool ([aide](https://help.metricool.com/fr/options-de-planification-et-de-publication-par-reseau-social-cwmb3)).
 - **Réponse automatique par mot-clé** : un commentaire Instagram qui contient ton mot reçoit un message privé (pour les personnes de la bêta Meta). Chez Metricool, c'est le module Flows, dans une offre payante ([Flows](https://metricool.com/flows/), relevé le 4 décembre 2026).
 - **Sondages Threads** : Chapote CM les publie pour les personnes de la bêta Meta ; aucune page publique de Metricool ne le montrait au relevé du 4 décembre 2026.
-- **Hébergement en France** chez OVHcloud, si c'est un critère pour toi ou pour tes clients.
+- **Serveurs et fichiers des publications chez OVHcloud, en France**, si c'est un critère pour toi ou pour tes clients ; les quelques sous-traitants hors UE sont listés dans la [politique de confidentialité](/privacy).
 - **Partage en équipe** inclus, avec des rôles par groupe de comptes.
 
 Ce que fait Chapote CM, format par format, est sur [/types-de-publication](/types-de-publication).

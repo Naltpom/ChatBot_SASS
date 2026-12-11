@@ -1,6 +1,6 @@
 # Free Metricool alternative: an honest comparison with Chapote CM
 
-If you are looking for a free Metricool alternative to schedule videos on YouTube, Instagram, TikTok, Threads, Facebook, LinkedIn or as a podcast, Chapote CM is free during its private beta, with no 20-posts-a-month cap. Metricool stays ahead on the number of networks (X, Pinterest, Bluesky, Google Business, LinkedIn) and on competitor analysis. Here are the facts on both sides, with their sources.
+If you are looking for a free Metricool alternative to schedule videos on YouTube, TikTok, LinkedIn, as a podcast, and on Instagram, Threads and Facebook (Meta beta), Chapote CM is free during its private beta, with no 20-posts-a-month cap. Metricool stays ahead on the number of networks (X, Pinterest, Bluesky, Google Business, LinkedIn) and on competitor analysis. Here are the facts on both sides, with their sources.
 
 ## What Metricool offers for free
 
@@ -33,17 +33,17 @@ You upload a video once and it goes out to several networks and several accounts
 
 ## Comparison table
 
-Facts checked on December 11, 2026 on the pages linked, unless stated otherwise.
+Facts checked on December 11, 2026 on the pages linked, unless stated otherwise. "Meta beta": available to beta accounts; opening to everyone is waiting on Meta's review.
 
 | | Metricool | Chapote CM |
 | --- | --- | --- |
 | Entry price | Starter from $20/month billed annually, $25 billed monthly, 5 brands, excl. VAT ([pricing](https://metricool.com/pricing/)) | Free during the private beta; no price announced |
 | Free plan | 1 brand, 20 posts/month, no LinkedIn or X ([pricing](https://metricool.com/pricing/)) | Everything is free during the beta, via a waitlist; quotas may apply account by account ([terms](/terms)) |
-| Networks | Facebook, Instagram, Threads, X, Bluesky, LinkedIn, Pinterest, TikTok, YouTube, Google Business ([help](https://help.metricool.com/fr/options-de-planification-et-de-publication-par-reseau-social-cwmb3)) | YouTube, Instagram, Threads, Facebook, TikTok (draft or private), personal LinkedIn profile, podcast |
+| Networks | Facebook, Instagram, Threads, X, Bluesky, LinkedIn, Pinterest, TikTok, YouTube, Google Business ([help](https://help.metricool.com/fr/options-de-planification-et-de-publication-par-reseau-social-cwmb3)) | YouTube, TikTok (draft or private), personal LinkedIn profile, podcast; Instagram, Threads, Facebook (Meta beta) |
 | File storage | No file quota stated on the pricing page | 20 GB per workspace by default, with OVHcloud in France |
-| Comments | Inbox for Instagram, Facebook and Google Business on Free ([pricing, French page](https://metricool.com/fr/nos-tarifs/)) | One inbox for YouTube, Instagram, Threads, Facebook; not TikTok |
-| Analytics | 30 days on Free, 5 competitors ([pricing](https://metricool.com/pricing/)) | YouTube (public figures), Instagram, Threads, Facebook; TikTok after its review; not LinkedIn |
-| Hosting and GDPR | Metricool Software S.L., Madrid, Spain; data on servers in the European Union ([privacy](https://metricool.com/fr/politique-de-confidentialite/)) | Hosted in the EU (France) with OVHcloud, GDPR-compliant ([privacy](/privacy)) |
+| Comments | Inbox for Instagram, Facebook and Google Business on Free ([pricing, French page](https://metricool.com/fr/nos-tarifs/)) | One inbox for YouTube; Instagram, Threads, Facebook (Meta beta); not TikTok |
+| Analytics | 30 days on Free, 5 competitors ([pricing](https://metricool.com/pricing/)) | YouTube (public figures); Instagram, Threads, Facebook (Meta beta); TikTok after its review; not LinkedIn |
+| Hosting and data transfers | Metricool Software S.L., Madrid, Spain; data on servers in the European Union ([privacy](https://metricool.com/fr/politique-de-confidentialite/)) | Servers and post files with OVHcloud, in France; a few processors outside the EU (AI assistant, notifications, audience measurement, anti-bot check), listed in the [privacy policy](/en/privacy) |
 | AI connector | Metricool MCP included, Free plan too ([pricing](https://metricool.com/pricing/)) | MCP connector built, opened account by account, not yet available to everyone ([connector](/connecteur-mcp)) |
 
 ## Where Metricool does better

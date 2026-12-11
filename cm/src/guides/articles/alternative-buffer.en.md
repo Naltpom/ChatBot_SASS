@@ -1,6 +1,6 @@
 # Free Buffer alternative: an honest comparison with Chapote CM
 
-If you are looking for a free Buffer alternative to schedule videos and posts on YouTube, Instagram, Threads, Facebook, TikTok, LinkedIn or as a podcast, Chapote CM is free during its private beta and its price doesn't grow with the number of accounts you connect. Buffer supports more networks and opens right away, with no waitlist. Here are the facts on both sides, with their sources.
+If you are looking for a free Buffer alternative to schedule videos and posts on YouTube, TikTok, LinkedIn, as a podcast, and on Instagram, Threads and Facebook (Meta beta), Chapote CM is free during its private beta and its price doesn't grow with the number of accounts you connect. Buffer supports more networks and opens right away, with no waitlist. Here are the facts on both sides, with their sources.
 
 ## What Buffer offers for free
 
@@ -35,17 +35,17 @@ During the beta, the price doesn't depend on how many accounts you connect, and 
 
 ## Comparison table
 
-Facts checked on December 11, 2026 on the pages linked, unless stated otherwise.
+Facts checked on December 11, 2026 on the pages linked, unless stated otherwise. "Meta beta": available to beta accounts; opening to everyone is waiting on Meta's review.
 
 | | Buffer | Chapote CM |
 | --- | --- | --- |
 | Entry price | Essentials: $5 per channel per month, $60 per channel per year billed yearly ([pricing](https://buffer.com/pricing)) | Free during the private beta; no price announced |
 | Free plan | 3 channels, 10 scheduled posts per channel, 1 user ([pricing](https://buffer.com/pricing)) | Everything is free during the beta, via a waitlist; quotas may apply account by account ([terms](/terms)) |
-| Networks | 12: Instagram, Facebook, LinkedIn, X, Threads, Bluesky, Mastodon, TikTok, YouTube, Pinterest, Google Business Profile, Substack ([MCP page](https://buffer.com/mcp)) | YouTube, Instagram, Threads, Facebook, TikTok (draft or private), personal LinkedIn profile, podcast |
+| Networks | 12: Instagram, Facebook, LinkedIn, X, Threads, Bluesky, Mastodon, TikTok, YouTube, Pinterest, Google Business Profile, Substack ([MCP page](https://buffer.com/mcp)) | YouTube, TikTok (draft or private), personal LinkedIn profile, podcast; Instagram, Threads, Facebook (Meta beta) |
 | File storage | No file quota stated on the pricing page | 20 GB per workspace by default, with OVHcloud in France |
-| Comments | Community inbox included on Free ([pricing](https://buffer.com/pricing)) | One inbox for YouTube, Instagram, Threads, Facebook; not TikTok |
-| Analytics | 30 days of history on Free; reports on paid plans ([pricing](https://buffer.com/pricing)) | YouTube (public figures), Instagram, Threads, Facebook; TikTok after its review; not LinkedIn |
-| Hosting and GDPR | US company; transfers to the US under the EU-U.S. Data Privacy Framework or Standard Contractual Clauses ([privacy](https://buffer.com/privacy)) | Hosted in the EU (France) with OVHcloud, GDPR-compliant ([privacy](/privacy)) |
+| Comments | Community inbox included on Free ([pricing](https://buffer.com/pricing)) | One inbox for YouTube; Instagram, Threads, Facebook (Meta beta); not TikTok |
+| Analytics | 30 days of history on Free; reports on paid plans ([pricing](https://buffer.com/pricing)) | YouTube (public figures); Instagram, Threads, Facebook (Meta beta); TikTok after its review; not LinkedIn |
+| Hosting and data transfers | US company; transfers to the US under the EU-U.S. Data Privacy Framework or Standard Contractual Clauses ([privacy](https://buffer.com/privacy)) | Servers and post files with OVHcloud, in France; a few processors outside the EU (AI assistant, notifications, audience measurement, anti-bot check), listed in the [privacy policy](/en/privacy) |
 | AI connector | MCP included on every plan, Free too ([MCP page](https://buffer.com/mcp)) | MCP connector built, opened account by account, not yet available to everyone ([connector](/connecteur-mcp)) |
 
 ## Where Buffer does better
@@ -67,7 +67,7 @@ Feature comparison checked on December 4, 2026 on Buffer's public pages:
 - **Keyword auto-reply**: an Instagram comment containing your keyword gets a private message (for Meta beta members).
 - **Threads polls** (Meta beta): no public Buffer page showed them as of December 4, 2026.
 - **Teamwork** included during the beta, with roles per group of accounts; Buffer's Free plan is limited to one user.
-- **Hosted in the EU (France)**, if data location matters to you or your clients.
+- **Servers and post files with OVHcloud in France**, if data location matters to you or your clients; the few processors outside the EU are listed in the [privacy policy](/en/privacy).
 
 Every format Chapote CM handles, network by network, is on [/types-de-publication](/types-de-publication). To post from your AI assistant, read [this guide](/en/guides/post-to-social-media-with-ai).
 
@@ -110,6 +110,6 @@ Not publicly yet: until TikTok's audit is passed, the video lands in your TikTok
 
 ### Where is Chapote CM's data hosted?
 
-On OVHcloud servers in France, so your files and data stay in the European Union.
+Servers and post files are with OVHcloud, in France; a few processors outside the EU (AI assistant, notifications, audience measurement, anti-bot check) are listed in the [privacy policy](/en/privacy).
 
 Comparison prepared by the Chapote CM team from the publishers' public pages, checked on December 4 and 11, 2026; write to us via [/avis](/avis) for any correction.

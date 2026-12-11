@@ -75,7 +75,7 @@ The current status is on the [features](/fonctionnalites) page, and formats on t
 | Schedule a Short | Yes | Yes |
 | Schedule a long video | Yes | Yes (15 min, or 12 h if the channel is verified) |
 | Several channels at once | No | Yes |
-| TikTok, Instagram and more | No | Yes (TikTok as a draft or private post for now, Meta platforms depending on Meta's review) |
+| TikTok, Instagram and more | No | Yes: TikTok as a draft or private post for now; Instagram, Threads, Facebook (Meta beta) |
 | Age restriction, Premiere | Yes | No, set them in YouTube Studio |
 
 If your vertical video also goes to TikTok and Instagram, read [how to cross-post one video to TikTok, Reels and Shorts](/en/guides/cross-post-tiktok-reels-shorts), then [how to schedule TikTok videos](/en/guides/schedule-tiktok-videos) and [Instagram Reels](/en/guides/schedule-instagram-reels). Comparing tools? See [Chapote CM vs Metricool](/en/alternatives/metricool) and [Chapote CM vs Buffer](/en/alternatives/buffer).
@@ -92,7 +92,7 @@ In YouTube Studio, click Create, then Upload videos, fill in the details, then o
 
 ### What happens to a scheduled Short before it goes live?
 
-It stays private until the time you picked, then goes public automatically. With Chapote CM, the video is sent to YouTube at the scheduled time and spends a few minutes processing.
+It stays private until the time you picked, then goes public automatically. With Chapote CM, the video goes live at the scheduled time.
 
 ### Does Chapote CM schedule long YouTube videos too?
 

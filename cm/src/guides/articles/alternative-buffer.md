@@ -1,6 +1,6 @@
 # Alternative française à Buffer : comparatif honnête avec Chapote CM
 
-Si tu cherches une alternative française à Buffer, Chapote CM est un outil édité en France, hébergé chez OVHcloud en France et gratuit pendant sa bêta privée, pour programmer tes vidéos et publications sur YouTube, Instagram, Threads, Facebook, TikTok, LinkedIn et en podcast. Buffer reste plus complet en nombre de réseaux et s'ouvre tout de suite, sans liste d'attente. Voici les faits des deux côtés, avec leurs sources.
+Si tu cherches une alternative française à Buffer, Chapote CM est un outil édité en France, hébergé chez OVHcloud en France et gratuit pendant sa bêta privée, pour programmer tes vidéos et publications sur YouTube, TikTok, LinkedIn, en podcast, et sur Instagram, Threads et Facebook (bêta Meta). Buffer reste plus complet en nombre de réseaux et s'ouvre tout de suite, sans liste d'attente. Voici les faits des deux côtés, avec leurs sources.
 
 ## Ce que propose Buffer gratuitement
 
@@ -35,17 +35,17 @@ Le site et l'app sont en français. Le prix ne dépend pas du nombre de comptes 
 
 ## Tableau comparatif
 
-Faits relevés le 11 décembre 2026 sur les pages citées, sauf mention contraire.
+Faits relevés le 11 décembre 2026 sur les pages citées, sauf mention contraire. « Bêta Meta » : disponible pour les comptes de la bêta ; l'ouverture à tous attend la validation de Meta.
 
 | | Buffer | Chapote CM |
 | --- | --- | --- |
 | Prix d'entrée | Essentials : 5 $ par canal et par mois, 60 $ par canal et par an en annuel ([tarifs](https://buffer.com/pricing)) | Gratuit pendant la bêta privée ; aucun prix annoncé |
 | Offre gratuite | 3 canaux, 10 publications programmées par canal, 1 utilisateur ([tarifs](https://buffer.com/pricing)) | Tout est gratuit pendant la bêta, sur liste d'attente ; des quotas peuvent s'appliquer compte par compte ([conditions](/terms)) |
-| Réseaux | 12 : Instagram, Facebook, LinkedIn, X, Threads, Bluesky, Mastodon, TikTok, YouTube, Pinterest, Google Business Profile, Substack ([page MCP](https://buffer.com/mcp)) | YouTube, Instagram, Threads, Facebook, TikTok (brouillon ou privé), profil LinkedIn personnel, podcast |
+| Réseaux | 12 : Instagram, Facebook, LinkedIn, X, Threads, Bluesky, Mastodon, TikTok, YouTube, Pinterest, Google Business Profile, Substack ([page MCP](https://buffer.com/mcp)) | YouTube, TikTok (brouillon ou privé), profil LinkedIn personnel, podcast ; Instagram, Threads, Facebook (bêta Meta) |
 | Stockage des fichiers | Pas de quota de fichiers indiqué sur la page tarifs | 20 Go par espace par défaut, chez OVHcloud en France |
-| Commentaires | Boîte de réception incluse dès le gratuit ([tarifs](https://buffer.com/pricing)) | Une boîte pour YouTube, Instagram, Threads, Facebook ; pas TikTok |
-| Statistiques | 30 jours d'historique en gratuit ; rapports dans les forfaits payants ([tarifs](https://buffer.com/pricing)) | YouTube (chiffres publics), Instagram, Threads, Facebook ; TikTok après sa revue ; pas LinkedIn |
-| Hébergement et RGPD | Société américaine ; transferts vers les États-Unis encadrés par le Data Privacy Framework UE–États-Unis ou des clauses contractuelles types ([confidentialité](https://buffer.com/privacy)) | Serveurs et fichiers chez OVHcloud, en France ; les données restent dans l'Union européenne ([confidentialité](/privacy)) |
+| Commentaires | Boîte de réception incluse dès le gratuit ([tarifs](https://buffer.com/pricing)) | Une boîte pour YouTube ; Instagram, Threads, Facebook (bêta Meta) ; pas TikTok |
+| Statistiques | 30 jours d'historique en gratuit ; rapports dans les forfaits payants ([tarifs](https://buffer.com/pricing)) | YouTube (chiffres publics) ; Instagram, Threads, Facebook (bêta Meta) ; TikTok après sa revue ; pas LinkedIn |
+| Hébergement et transferts de données | Société américaine ; transferts vers les États-Unis encadrés par le Data Privacy Framework UE–États-Unis ou des clauses contractuelles types ([confidentialité](https://buffer.com/privacy)) | Serveurs et fichiers des publications chez OVHcloud, en France ; quelques sous-traitants hors UE (assistant IA, notifications, mesure d'audience, anti-robot), listés dans la [politique de confidentialité](/privacy) |
 | Connecteur IA | MCP inclus dans tous les forfaits, gratuit compris ([page MCP](https://buffer.com/mcp)) | Connecteur MCP développé, ouvert compte par compte, pas encore à tous ([connecteur](/connecteur-mcp)) |
 
 ## Là où Buffer fait mieux

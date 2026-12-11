@@ -74,7 +74,7 @@ La cloche de Chapote CM t'indique les vidéos qui attendent dans TikTok. Autres 
 | Avance maximale | 10 jours | 6 mois |
 | Modifier après coup | Non, il faut supprimer et réimporter | Oui, avant l'envoi |
 | Plusieurs comptes TikTok | Un par un | Dans la même publication |
-| Autres réseaux | Non | YouTube, et Instagram, Threads, Facebook selon la validation de Meta |
+| Autres réseaux | Non | YouTube ; Instagram, Threads, Facebook (bêta Meta) |
 | Publication publique automatique | Oui | Pas encore : brouillon ou privé jusqu'à l'audit de TikTok |
 
 Si tu ne publies que sur TikTok, l'outil de TikTok fait très bien le travail et publie en public tout seul. Si tu publies la même vidéo sur plusieurs réseaux, regarde aussi [comment publier sur TikTok, Reels et Shorts en même temps](/guides/publier-video-tiktok-reels-shorts) et [comment programmer un Short YouTube](/guides/programmer-short-youtube). Pour comparer avec d'autres outils : [Chapote CM face à Metricool](/alternatives/metricool) et [face à Buffer](/alternatives/buffer).

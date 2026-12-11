@@ -1,6 +1,6 @@
 # How to post to social media with ChatGPT or Claude using an MCP server
 
-To post to social media from ChatGPT, Claude or Mistral, you connect the assistant to a scheduling tool through an MCP server. With Chapote CM's MCP server, you type "schedule my video for tomorrow at 6 pm on YouTube and Instagram": the assistant creates the post in your calendar, shows you a summary, then schedules it once you approve. It can also read your analytics and reply to comments, with your permissions and never more.
+To post to social media from ChatGPT, Claude or Mistral, you connect the assistant to a scheduling tool through an MCP server. With Chapote CM's MCP server, you type "schedule my video for tomorrow at 6 pm on YouTube and Instagram" (Instagram: Meta beta), and the assistant creates the post in your calendar, shows you a summary, then schedules it once you approve. It can also read your analytics and reply to comments, with your permissions and never more.
 
 ## How it works
 
@@ -10,16 +10,16 @@ The assistant never posts to Instagram or YouTube directly. It goes through Chap
 
 ## What you can ask your assistant
 
-The server exposes 59 tools across two apps: Content Manager (calendar, posts, analytics) and Community Manager (comments and direct messages). Here is what real requests look like, and the tools behind them:
+The server's tools span two apps: Content Manager (calendar, posts, analytics) and Community Manager (comments and direct messages). Here is what real requests look like, and the tools behind them:
 
 | What you ask | What the assistant does | Tools |
 |---|---|---|
-| "Schedule this video for tomorrow at 6 pm on YouTube and Instagram" | Finds your accounts, creates the post, validates and schedules it | `content_list_accounts`, `content_create_media_post`, `content_submit_post` |
+| "Schedule this video for tomorrow at 6 pm on YouTube and Instagram" | Finds your accounts, creates the post, validates and schedules it (Instagram: Meta beta) | `content_list_accounts`, `content_create_media_post`, `content_submit_post` |
 | "What's going out this week?" | Reads the calendar for that period | `content_calendar` |
 | "Move Thursday's post to 7 pm and shorten the caption" | Edits time and text on a post that hasn't gone out | `content_update_target` |
 | "Yesterday's video failed on one network, retry it" | Reads the post, then retries the failed target | `content_get_post`, `content_retry_target` |
 | "Which videos did best this month?" | Reads the dashboard, published videos and their numbers | `content_overview`, `content_list_videos`, `content_stats` |
-| "Write a Threads poll for tomorrow at noon" | Creates a text post, poll or thread and schedules it | `content_create_post` |
+| "Write a Threads poll for tomorrow at noon" | Creates a text post, poll or thread and schedules it (Threads: Meta beta) | `content_create_post` |
 | "Show me comments to handle and draft replies" | Reads comments, then replies, hides or marks them as read | `community_list_comments`, `community_reply`, `community_hide` |
 | "When someone comments GUIDE, reply automatically" | Creates a keyword rule | `community_create_keyword_rule` |
 

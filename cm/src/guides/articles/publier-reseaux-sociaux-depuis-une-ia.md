@@ -1,6 +1,6 @@
 # Publier sur les réseaux sociaux avec ChatGPT ou Claude, grâce au MCP
 
-Pour publier sur les réseaux sociaux depuis ChatGPT, Claude ou Mistral, il faut relier l'assistant à un outil de programmation par un connecteur MCP. Avec celui de Chapote CM, tu écris « programme ma vidéo demain à 18 h sur YouTube et Instagram » : l'assistant crée la publication dans ton planning, te montre le résumé, puis la programme avec ton accord. Il peut aussi lire tes statistiques et répondre à tes commentaires, avec tes droits et jamais plus.
+Pour publier sur les réseaux sociaux depuis ChatGPT, Claude ou Mistral, il faut relier l'assistant à un outil de programmation par un connecteur MCP. Avec celui de Chapote CM, tu écris « programme ma vidéo demain à 18 h sur YouTube et Instagram » (Instagram : bêta Meta), et l'assistant crée la publication dans ton planning, te montre le résumé, puis la programme avec ton accord. Il peut aussi lire tes statistiques et répondre à tes commentaires, avec tes droits et jamais plus.
 
 ## Comment ça marche, en une minute
 
@@ -10,17 +10,17 @@ L'assistant ne publie rien lui-même sur Instagram ou YouTube. Il passe par Chap
 
 ## Ce que tu peux demander à ton assistant
 
-Le connecteur compte 59 outils, répartis entre Content Manager (planning, publications, statistiques) et Community Manager (commentaires et messages). Quelques demandes concrètes, et ce que l'assistant fait derrière :
+Les outils du connecteur se répartissent entre Content Manager (planning, publications, statistiques) et Community Manager (commentaires et messages). Quelques demandes concrètes, et ce que l'assistant fait derrière :
 
 | Ta demande | Ce que fait l'assistant |
 |---|---|
-| « Programme cette vidéo demain à 18 h sur YouTube et Instagram » | Cherche tes comptes, crée la publication, la valide et la programme |
+| « Programme cette vidéo demain à 18 h sur YouTube et Instagram » | Cherche tes comptes, crée la publication, la valide et la programme (Instagram : bêta Meta) |
 | « Qu'est-ce qui part cette semaine ? » | Lit le planning de la période |
 | « Décale le post de jeudi à 19 h et raccourcis la légende » | Modifie l'heure et le texte d'une publication pas encore partie |
 | « Ma vidéo d'hier a échoué sur un réseau, relance-la » | Lit la publication, puis relance la cible en échec |
 | « Publie tout de suite celle prévue ce soir » | Publie maintenant une publication programmée |
 | « Quelles vidéos ont le mieux marché ce mois-ci ? » | Lit le tableau de bord, les vidéos publiées et leurs chiffres |
-| « Écris un sondage Threads pour demain midi » | Crée un texte, un sondage ou un fil et le programme |
+| « Écris un sondage Threads pour demain midi » | Crée un texte, un sondage ou un fil et le programme (Threads : bêta Meta) |
 | « Montre-moi les commentaires à traiter et propose des réponses » | Lit les commentaires, puis répond, masque ou marque comme lu |
 | « Quand quelqu'un écrit GUIDE en commentaire, réponds-lui » | Crée une règle de mots-clés (réponse automatique) |
 

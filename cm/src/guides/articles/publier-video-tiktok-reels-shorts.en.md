@@ -1,18 +1,18 @@
 # How to cross-post the same video to TikTok, Reels and Shorts
 
-To cross-post one video to TikTok, Instagram Reels and YouTube Shorts, export a single vertical 9:16 file, 3 minutes or shorter, with no watermark, then tailor the caption to each platform. A cross-posting tool like Chapote CM then sends it to all three at the time you pick, from one post. Today, with Chapote CM, YouTube publishes directly, TikTok receives the video as a draft or a private post, and Instagram depends on Meta's app review.
+To cross-post one video to TikTok, Instagram Reels and YouTube Shorts, export a single vertical 9:16 file, 3 minutes or shorter, with no watermark, then tailor the caption to each platform. A cross-posting tool like Chapote CM then sends it to all three at the time you pick, from one post. Today, with Chapote CM, YouTube publishes directly, TikTok receives the video as a draft or a private post, and Instagram is available to beta accounts; opening it to everyone is waiting on Meta's review.
 
 ## One format that works everywhere
 
 All three platforms want vertical video. The safest choice is an **MP4 at 1080 × 1920 (9:16)**, with audio. What really changes from one platform to the next is the length:
 
-| Platform | Length Chapote CM accepts | Formats | Platform limit |
+| Platform | Length Chapote CM accepts | Formats | Platform max file size |
 | --- | --- | --- | --- |
 | TikTok | Up to your account's cap (often 3 min, 10 min max) | MP4, MOV, WebM | 4 GB |
 | YouTube | Short up to 3 min; longer becomes a regular video | MP4, MOV, WebM | 256 GB |
-| Instagram | Reel from 3 s to 15 min | MP4, MOV | 300 MB |
-| Facebook | Reel up to 90 s; longer becomes a regular video | MP4, MOV | 1 GB |
-| Threads | Up to 5 min | MP4, MOV | 1 GB |
+| Instagram (Meta beta) | Reel from 3 s to 15 min | MP4, MOV | 300 MB |
+| Facebook (Meta beta) | Reel up to 90 s; longer becomes a regular video | MP4, MOV | 1 GB |
+| Threads (Meta beta) | Up to 5 min | MP4, MOV | 1 GB |
 
 These numbers come from the [post types](/types-de-publication) page. The file you upload to Chapote CM can be up to 1 GB. On YouTube's side, [YouTube Help](https://support.google.com/youtube/answer/12779649?hl=en) confirms that a Short is a **square or vertical video up to 3 minutes** long.
 

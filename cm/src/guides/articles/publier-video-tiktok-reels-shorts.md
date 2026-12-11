@@ -1,18 +1,18 @@
 # Publier la même vidéo sur TikTok, Reels et Shorts
 
-Pour publier la même vidéo sur TikTok, Instagram Reels et YouTube Shorts, prépare un seul fichier vertical en 9:16, de 3 minutes au plus, sans filigrane, puis adapte la légende à chaque réseau. Un outil de multidiffusion comme Chapote CM l'envoie ensuite sur les trois à l'heure choisie, depuis une seule publication. Aujourd'hui, avec Chapote CM, YouTube publie directement, TikTok reçoit la vidéo en brouillon ou en privé, et Instagram dépend de la validation de Meta.
+Pour publier la même vidéo sur TikTok, Instagram Reels et YouTube Shorts, prépare un seul fichier vertical en 9:16, de 3 minutes au plus, sans filigrane, puis adapte la légende à chaque réseau. Un outil de multidiffusion comme Chapote CM l'envoie ensuite sur les trois à l'heure choisie, depuis une seule publication. Aujourd'hui, avec Chapote CM, YouTube publie directement, TikTok reçoit la vidéo en brouillon ou en privé, et Instagram est disponible pour les comptes de la bêta ; l'ouverture à tous attend la validation de Meta.
 
 ## Le format qui passe partout
 
 Les trois réseaux attendent une vidéo verticale. Le plus sûr est un fichier **MP4, en 1080 × 1920 (9:16)**, son compris. Ce qui change d'un réseau à l'autre, c'est surtout la durée :
 
-| Réseau | Durée acceptée par Chapote CM | Formats | Limite du réseau |
+| Réseau | Durée acceptée par Chapote CM | Formats | Taille max. du réseau |
 | --- | --- | --- | --- |
 | TikTok | Jusqu'au plafond de ton compte (souvent 3 min, 10 min au plus) | MP4, MOV, WebM | 4 Go |
 | YouTube | Short jusqu'à 3 min ; au-delà, vidéo classique | MP4, MOV, WebM | 256 Go |
-| Instagram | Reel de 3 s à 15 min | MP4, MOV | 300 Mo |
-| Facebook | Reel jusqu'à 90 s ; au-delà, vidéo classique | MP4, MOV | 1 Go |
-| Threads | Jusqu'à 5 min | MP4, MOV | 1 Go |
+| Instagram (bêta Meta) | Reel de 3 s à 15 min | MP4, MOV | 300 Mo |
+| Facebook (bêta Meta) | Reel jusqu'à 90 s ; au-delà, vidéo classique | MP4, MOV | 1 Go |
+| Threads (bêta Meta) | Jusqu'à 5 min | MP4, MOV | 1 Go |
 
 Ces chiffres sont ceux de la page [types de publication](/types-de-publication). Le fichier que tu envoies à Chapote CM pèse, lui, 1 Go au plus. Côté YouTube, [l'aide officielle](https://support.google.com/youtube/answer/12779649?hl=fr) le confirme : un Short est une vidéo **carrée ou verticale de 3 minutes au plus**.
 

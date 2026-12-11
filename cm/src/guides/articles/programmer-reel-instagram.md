@@ -95,10 +95,10 @@ Le compte doit être un compte **professionnel** (Créateur ou Entreprise), comm
 | --- | --- | --- |
 | Prix | Gratuit | Gratuit pendant la bêta |
 | Avance maximale | 30 jours (1 an avec Meta One) | 6 mois |
-| Story programmée | Avec un abonnement Meta One | Oui |
-| Reel en collaboration | Non | Oui |
-| Plusieurs comptes | Un par un | Dans la même publication |
-| Autres réseaux | Non | YouTube, TikTok, Threads, Facebook, LinkedIn, podcast |
+| Story programmée | Avec un abonnement Meta One | Oui (bêta Meta) |
+| Reel en collaboration | Non | Oui (bêta Meta) |
+| Plusieurs comptes | Un par un | Dans la même publication (bêta Meta) |
+| Autres réseaux | Non | YouTube, TikTok, LinkedIn, podcast ; Threads, Facebook (bêta Meta) |
 | Type de compte | Compte public | Compte professionnel |
 | Accès | Tous les comptes publics | Comptes de la bêta, puis tous après la validation de Meta |
 

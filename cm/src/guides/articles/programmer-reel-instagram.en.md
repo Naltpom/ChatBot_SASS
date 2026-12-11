@@ -95,10 +95,10 @@ Your account needs to be a **professional** account (Creator or Business), as th
 | --- | --- | --- |
 | Price | Free | Free during the beta |
 | How far ahead | 30 days (1 year with Meta One) | 6 months |
-| Scheduled Stories | With a Meta One subscription | Yes |
-| Collab Reels | No | Yes |
-| Several accounts | One at a time | In the same post |
-| Other platforms | No | YouTube, TikTok, Threads, Facebook, LinkedIn, podcast |
+| Scheduled Stories | With a Meta One subscription | Yes (Meta beta) |
+| Collab Reels | No | Yes (Meta beta) |
+| Several accounts | One at a time | In the same post (Meta beta) |
+| Other platforms | No | YouTube, TikTok, LinkedIn, podcast; Threads, Facebook (Meta beta) |
 | Account type | Public account | Professional account |
 | Access | All public accounts | Beta accounts, everyone after Meta's app review |
 

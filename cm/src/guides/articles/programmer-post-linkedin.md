@@ -82,10 +82,10 @@ Le détail de ce que Chapote CM lit et garde est sur sa [page de confidentialit�
 | Avance maximale | 3 mois | 6 mois |
 | Profil personnel | Oui | Oui (pas de Page entreprise) |
 | Ce qui se programme | Tous les posts, sauf événements et offres d'emploi | Texte, images, vidéo, PDF |
-| Autres réseaux | Non | YouTube, TikTok, Instagram, Threads, Facebook, podcast |
+| Autres réseaux | Non | YouTube, TikTok, podcast ; Instagram, Threads, Facebook (bêta Meta) |
 | Statistiques | Dans LinkedIn | Pas encore |
 
-Parmi les autres outils, toutes les offres gratuites n'incluent pas LinkedIn : celle de Metricool, par exemple, l'exclut, d'après sa page tarifs relevée le 27 novembre 2026. Le détail est dans nos comparatifs [Chapote CM face à Metricool](/alternatives/metricool) et [face à Buffer](/alternatives/buffer). Si tu publies aussi des vidéos courtes, lis [comment programmer un Short YouTube](/guides/programmer-short-youtube), et pour un public plus conversationnel, [comment programmer un post Threads](/guides/programmer-post-threads).
+Parmi les autres outils, toutes les offres gratuites n'incluent pas LinkedIn : celle de Metricool, par exemple, l'exclut, d'après sa [page tarifs](https://metricool.com/fr/nos-tarifs/) relevée le 11 décembre 2026. Le détail est dans nos comparatifs [Chapote CM face à Metricool](/alternatives/metricool) et [face à Buffer](/alternatives/buffer). Si tu publies aussi des vidéos courtes, lis [comment programmer un Short YouTube](/guides/programmer-short-youtube), et pour un public plus conversationnel, [comment programmer un post Threads](/guides/programmer-post-threads).
 
 ## Questions fréquentes
 
