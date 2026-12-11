@@ -9,6 +9,7 @@ import asyncio
 import io
 import logging
 import re
+import time
 from collections.abc import Awaitable, Callable
 from contextlib import AbstractContextManager, nullcontext
 from typing import Any, BinaryIO, Optional, Union
@@ -35,6 +36,7 @@ RANGE_BUFFER = 256 * 1024
 # botocore ne rejoue pas une lecture coupée au milieu du corps d'un GetObject.
 READ_ATTEMPTS = 3
 READ_RETRIED = (BotoCoreError, ClientError, ProtocolError, ReadTimeoutError)
+READ_RETRY_DELAY = 0.5
 EXT = re.compile(r"[a-z0-9]{1,8}")
 
 Source = Union[str, BinaryIO]
@@ -97,13 +99,21 @@ class RangeReader(io.RawIOBase):
                         break
                 break
             except READ_RETRIED as e:
-                if attempt == READ_ATTEMPTS:
+                if attempt == READ_ATTEMPTS or not _transient(e):
                     raise
                 logger.warning("cm : lecture du magasin coupée (%s), reprise %s/%s", type(e).__name__, attempt,
                                READ_ATTEMPTS - 1)
+                time.sleep(READ_RETRY_DELAY * attempt)
         self._pos += got
         self.bytes_fetched += got
         return got
+
+
+def _transient(e: Exception) -> bool:
+    # Une 4xx (NoSuchKey, AccessDenied, InvalidRange) ne passera pas mieux au deuxième essai.
+    if isinstance(e, ClientError):
+        return e.response.get("ResponseMetadata", {}).get("HTTPStatusCode", 500) >= 500
+    return True
 
 
 def open_range(key: str, size: Optional[int] = None, buffer_size: int = RANGE_BUFFER) -> io.BufferedReader:

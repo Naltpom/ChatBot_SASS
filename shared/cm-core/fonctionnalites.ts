@@ -141,8 +141,8 @@ const META_DEV = { aujourdhui: v('bientot', ['meta', 'dev']), finalisation: v('o
 // Pas encore prévu (droits non demandés, ou droits obtenus sans développement en cours).
 const PAS_PREVU = { aujourdhui: v('non'), finalisation: v('non') }
 // TikTok : cm le fait, mais l'audit Direct Post n'est pas passé : brouillon ou privé.
-// Précision de la vue bêta, aussi affichée par les pages publiques du site, qui tutoient.
-const TIKTOK_BETA_NOTE = 'Tu valides la publication dans l’app TikTok'
+// Sans pronom : la note sert aux pages qui tutoient comme à celles qui vouvoient.
+const TIKTOK_BETA_NOTE = 'Publication à valider dans l’app TikTok'
 const TIKTOK_AUDIT = {
   aujourdhui: v('limite', ['tiktok'], 'En brouillon ou en privé jusqu’à l’audit TikTok'),
   finalisation: v('oui', ['tiktok']),

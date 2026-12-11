@@ -3,7 +3,6 @@
 import { useEffect } from 'react'
 import { t } from '../i18n'
 import { useSession } from '../session'
-import '../landing/pied-de-page.css'
 import '../landing/accueil/accueil.css'
 import PiedDePage from '../landing/PiedDePage'
 import Controle from '../landing/accueil/Controle'

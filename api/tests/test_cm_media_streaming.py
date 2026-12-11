@@ -89,6 +89,7 @@ def s3(monkeypatch, tmp_path):
     monkeypatch.setattr(settings, "YOUTUBE_TMP_DIR", str(tmp_path / "yt"))
     monkeypatch.setattr(settings, "TIKTOK_TMP_DIR", str(tmp_path / "tt"))
     monkeypatch.setattr(store, "_backends", {})
+    monkeypatch.setattr(cm_media_direct, "READ_RETRY_DELAY", 0)
     client = RangeS3()
     monkeypatch.setattr(store, "s3_client", lambda: client)
     return client
@@ -161,6 +162,16 @@ def test_read_cut_three_times_fails(s3):
     assert raw.requests == cm_media_direct.READ_ATTEMPTS == 3 and raw.tell() == 0
     with pytest.raises(ValueError):
         raw.seek(0, 3)
+
+
+def test_read_refused_by_s3_is_not_retried(s3):
+    s3.objects[KEY] = os.urandom(MIB)
+    refused = ClientError({"Error": {"Code": "AccessDenied"}, "ResponseMetadata": {"HTTPStatusCode": 403}}, "GetObject")
+    s3.cuts = [(10, refused)]
+    raw = cm_media_direct.RangeReader(store.backend(), KEY, MIB)
+    with pytest.raises(ClientError):
+        raw.readinto(bytearray(MIB))
+    assert raw.requests == 1
 
 
 # --------------------------------------------------------------------------- YouTube

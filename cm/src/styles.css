@@ -666,6 +666,7 @@ dialog::backdrop { overflow: hidden; overscroll-behavior: contain; }
 .auth-form { width: 100%; max-width: 420px; margin: auto; padding: 32px 0; display: flex; flex-direction: column; gap: 18px; container: zone / inline-size; }
 .auth-form h1 { font-size: 34px; }
 .auth-aside { display: none; }
+.auth-networks { font-size: 15px; font-weight: 600; color: #a1a1a6; }
 .divider { display: flex; align-items: center; gap: 12px; color: var(--muted); font-size: 12.5px; }
 .divider::before, .divider::after { content: ""; flex: 1; border-top: 1px solid var(--border); }
 .gbtn { min-height: 44px; display: flex; justify-content: center; align-items: center; border-radius: 999px; }
@@ -679,7 +680,6 @@ dialog::backdrop { overflow: hidden; overscroll-behavior: contain; }
   .auth-aside { display: flex; flex-direction: column; justify-content: space-between; gap: 32px; padding: 48px; background: radial-gradient(700px 480px at 90% -5%, color-mix(in srgb, var(--aside-em) 24%, transparent), transparent 70%), var(--aside-bg); color: #f5f3f0; position: relative; overflow: hidden; }
   .auth-aside h2 { font-size: clamp(40px, 4vw, 64px); line-height: 1.02; letter-spacing: -0.045em; font-weight: 800; color: #fff; }
   .auth-aside .em { color: var(--aside-em); }
-  .auth-networks { font-size: 15px; font-weight: 600; color: #a1a1a6; }
 }
 .list.card { padding: 0; }
 .appbar .brand > span, .appbar .brand > small { display: none; }

@@ -31,8 +31,8 @@ from src.services import cm_jobs
 from src.services import cm_journeys
 from src.services import cm_post_create
 from src.services import cm_quotas
-from src.services import cm_upload_limits as limits
 from src.services import cm_storage
+from src.services import cm_upload_limits as limits
 from src.services.cm_posts import _check_daily_posts, _check_variant, _plan_targets
 
 if TYPE_CHECKING:

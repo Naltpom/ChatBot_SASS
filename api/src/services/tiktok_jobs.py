@@ -28,6 +28,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from src.core.config import settings
 from src.core.database import AsyncSessionLocal
 from src.core.time import utcnow
+from src.models.cm import CmPost, CmTarget
 from src.models.tiktok import (
     POST_ACTIVE,
     POST_COMPLETE,
@@ -41,7 +42,6 @@ from src.models.tiktok import (
     TikTokAccount,
     TikTokPost,
 )
-from src.models.cm import CmPost, CmTarget
 from src.services import cm_media_direct
 from src.services import tiktok_service as tt
 from src.services.background import spawn_background

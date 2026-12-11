@@ -83,7 +83,7 @@ test('vue bêta : sept réseaux disponibles, la limite dite par ce que la person
   }
   const by = Object.fromEntries(beta.map(s => [s.platform, s]))
   for (const p of META) assert.deepEqual([by[p].access, by[p].detail], ['oui', null], p)
-  assert.deepEqual([by.tiktok.access, by.tiktok.detail], ['limite', 'Tu valides la publication dans l’app TikTok'])
+  assert.deepEqual([by.tiktok.access, by.tiktok.detail], ['limite', 'Publication à valider dans l’app TikTok'])
   assert.deepEqual([by.linkedin.access, by.linkedin.detail], ['limite', 'Sans statistiques pour l’instant'])
   assert.deepEqual([by.youtube.detail, by.podcast.detail], [null, 'Par flux RSS'])
 })
