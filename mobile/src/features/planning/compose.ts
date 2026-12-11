@@ -9,7 +9,7 @@ import {
   type ThreadsKindState,
 } from './threads-kind.ts'
 import { postBlockedReason } from '../../core/networks.ts'
-import { POST_KIND_ORDER, POST_KINDS } from '../../core/post-kinds.ts'
+import { POST_KIND_ORDER, POST_KINDS, kindAvailability, type KindAccount, type KindReason } from '../../core/post-kinds.ts'
 import { attachmentAccountProblems, attachmentProblem, isAttachmentKind, type AttachedFile } from './compose-files.ts'
 import type { PickedVideo } from './compose-pickers'
 
@@ -32,15 +32,31 @@ export { platformOfKey }
 export function kindAllows(config: Pick<Config, 'post_kinds'> | null | undefined, kind: PostKind, platform: Platform): boolean {
   return (config?.post_kinds?.[kind] ?? platformsWhere(d => d.kinds.includes(kind))).includes(platform)
 }
-/** Natures proposées, dans l'ordre du référentiel : la vidéo toujours, les autres dès qu'un des comptes les accepte.
+/** Natures de la grille, dans l'ordre du référentiel : la vidéo toujours, les autres dès qu'une plateforme les reçoit.
  *  Le son, la story, le document, le sondage, le texte long et le fil seulement si le serveur les annonce
  *  (config.post_kinds) : un serveur qui ne les connaît pas refuserait la publication. */
-export function offeredKinds(config: Pick<Config, 'post_kinds'> | null | undefined, accounts: Pick<Account, 'platform'>[]): PostKind[] {
+export function gridKinds(config: Pick<Config, 'post_kinds'> | null | undefined): PostKind[] {
   const announced = (k: PostKind) => !!config?.post_kinds?.[k]
   const needsServer = (k: PostKind) => k === 'audio' || isAttachmentKind(k) || isThreadsTextKind(k)
   const known: readonly PostKind[] = ['video', 'image', 'text', 'carousel', 'audio', 'story', 'document', ...THREADS_TEXT_KINDS]
-  return POST_KIND_ORDER.filter(k => known.includes(k) && (k === 'video'
-    || ((!needsServer(k) || announced(k)) && accounts.some(a => kindAllows(config, k, a.platform)))))
+  const receivers = (k: PostKind) => config?.post_kinds?.[k] ?? platformsWhere(d => d.kinds.includes(k))
+  return POST_KIND_ORDER.filter(k => known.includes(k) && (k === 'video' || ((!needsServer(k) || announced(k)) && receivers(k).length > 0)))
+}
+/** Natures que la personne peut choisir : celles de la grille qu'un compte où elle publie reçoit. */
+export function offeredKinds(config: Pick<Config, 'post_kinds'> | null | undefined, accounts: readonly KindAccount[]): PostKind[] {
+  return gridKinds(config).filter(k => kindAvailability(k, accounts, config?.post_kinds).available)
+}
+export interface KindCard { kind: PostKind; off: boolean; reason: KindReason | null }
+/** Cartes de la grille : natures de gridKinds, grisées hors de `offered` avec leur motif. `hide` retire les grisées,
+ *  sauf la nature choisie : elle reste visible tant qu'elle est choisie. */
+export function kindCards(config: Pick<Config, 'post_kinds'> | null | undefined, accounts: readonly KindAccount[],
+  offered: readonly PostKind[], hide: boolean, value: PostKind): KindCard[] {
+  return gridKinds(config)
+    .map(kind => {
+      const off = !offered.includes(kind)
+      return { kind, off, reason: off ? kindAvailability(kind, accounts, config?.post_kinds).reason : null }
+    })
+    .filter(c => !hide || !c.off || c.kind === value)
 }
 export const KIND_LABEL = Object.fromEntries(POST_KINDS.map(e => [e.kind, e.label])) as Record<PostKind, string>
 /** Pourquoi ce compte ne peut pas recevoir cette nature de publication (ou null). */

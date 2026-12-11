@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { formatRule, kindPlatforms, kindRules, POST_KIND_ORDER, type KindRule, type RuleFormat } from '../core/post-kinds.ts'
-import { accountOff, gridKinds, kindAccounts, kindInfo, offText } from './kind-info-logic.ts'
+import { accountOff, gridKinds, kindAccounts, kindCards, kindInfo, offText } from './kind-info-logic.ts'
 
 const F: RuleFormat = { t: (fr, vars) => fr.replaceAll(/\{(\w+)\}/g, (m, k: string) => (vars && k in vars ? String(vars[k]) : m)), num: String }
 const text = (rules: readonly KindRule[]) => rules.map(r => formatRule(r, F))
@@ -83,4 +83,32 @@ test('grille : types dans l’ordre du référentiel, comme dans l’app', () =>
   assert.deepEqual(gridKinds(['video', 'image', 'text', 'carousel', 'story', 'audio', 'document', 'poll', 'long_text', 'thread']),
     ['video', 'image', 'text', 'carousel', 'story', 'audio', 'poll', 'long_text', 'thread', 'document'])
   assert.deepEqual(gridKinds(['document', 'video']), ['video', 'document'])
+})
+
+const GRID = ['video', 'image', 'text', 'carousel', 'story', 'document'] as const
+const OPEN = { ...POST_KINDS, text: ['threads', 'facebook', 'linkedin'], story: ['instagram', 'facebook'], document: ['linkedin'] }
+const cards = (accounts: ReturnType<typeof acc>[], hide = false, value: (typeof GRID)[number] = 'video') =>
+  kindCards(GRID, OPEN, accounts, hide, value).map(c => [c.kind, c.off, c.reason ? formatRuleText(c.reason) : null])
+const formatRuleText = (r: { text: string; values: Readonly<Record<string, string>> }) => F.t(r.text, r.values)
+
+test('grille : type qu’aucun de mes comptes ne reçoit grisé avec le réseau à connecter ; vidéo jamais grisée', () => {
+  assert.deepEqual(cards([acc('tiktok')]), [
+    ['video', false, null],
+    ['image', true, 'Connectez un compte Instagram, Threads ou Facebook'],
+    ['text', true, 'Connectez un compte Threads, Facebook ou LinkedIn'],
+    ['carousel', true, 'Connectez un compte Instagram ou Threads'],
+    ['story', true, 'Connectez un compte Instagram ou Facebook'],
+    ['document', true, 'Connectez un compte LinkedIn'],
+  ])
+  assert.deepEqual(cards([acc('linkedin')]).filter(c => !c[1]).map(c => c[0]), ['video', 'text', 'document'])
+  assert.deepEqual(cards([acc('instagram', { mode: 'routine' })]).find(c => c[0] === 'story'), ['story', true, 'Reel seulement : compte géré par la routine'])
+})
+
+test('types indisponibles masqués : retirés, sauf le type choisi', () => {
+  assert.deepEqual(cards([acc('linkedin')], true).map(c => c[0]), ['video', 'text', 'document'])
+  assert.deepEqual(cards([acc('linkedin')], true, 'story').map(c => [c[0], c[1]]), [['video', false], ['text', false], ['story', true], ['document', false]])
+})
+
+test('(i) d’un type grisé : la fenêtre dit quels réseaux le reçoivent', () => {
+  assert.deepEqual(kindInfo('document', OPEN).platforms.map(p => p.label), ['LinkedIn'])
 })

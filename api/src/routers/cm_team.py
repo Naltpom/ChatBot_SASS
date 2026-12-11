@@ -15,7 +15,7 @@ from datetime import timedelta
 from typing import Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from pydantic import BaseModel, ConfigDict, EmailStr, Field, model_validator
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, StrictBool, model_validator
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -618,7 +618,7 @@ async def set_profile(body: ProfileIn, db: AsyncSession = Depends(get_db), user:
 
 
 AppId = Literal["content", "community", "clip", "chain"]
-APPS_PREFS_DEFAULT = {"open": "last", "last": None, "seen": [], "portal_new": True}
+APPS_PREFS_DEFAULT = {"open": "last", "last": None, "seen": [], "portal_new": True, "hide_unavailable_kinds": False}
 
 
 class AppsPrefsIn(BaseModel):
@@ -628,11 +628,12 @@ class AppsPrefsIn(BaseModel):
     last: Optional[AppId] = None
     seen: Optional[list[AppId]] = None
     portal_new: Optional[bool] = None
+    hide_unavailable_kinds: Optional[StrictBool] = None
 
     @model_validator(mode="after")
     def _only_last_is_nullable(self):
         # PATCH partiel : un champ absent garde sa valeur ; seul `last` peut être remis à null.
-        for k in ("open", "seen", "portal_new"):
+        for k in ("open", "seen", "portal_new", "hide_unavailable_kinds"):
             if k in self.model_fields_set and getattr(self, k) is None:
                 raise ValueError(f"{k} ne peut pas être null")
         return self
@@ -647,9 +648,10 @@ def _apps_prefs_out(p: Optional[CmProfile]) -> dict:
 
 @router.get("/profile/apps")
 async def get_apps_prefs(db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_user)):
-    """Choix de l'app ouverte au lancement, commun au site et à l'app : `open` = "last" | "portal" | id d'app,
-    `last` = dernière app choisie (ou null), `seen` = apps déjà présentées par le portail, `portal_new` = portail
-    quand une app arrive."""
+    """Préférences d'interface communes au site et à l'app : `open` = "last" | "portal" | id d'app (app ouverte au
+    lancement), `last` = dernière app choisie (ou null), `seen` = apps déjà présentées par le portail, `portal_new` =
+    portail quand une app arrive, `hide_unavailable_kinds` = types de publication indisponibles masqués dans la grille
+    de Nouvelle publication."""
     return _apps_prefs_out(await db.get(CmProfile, user.id))
 
 

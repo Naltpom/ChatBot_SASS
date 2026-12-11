@@ -2,6 +2,7 @@
 // chaque type, plateformes qui l'acceptent et leurs limites, mêmes chiffres que l'API (services/platforms/*.py,
 // *_service.py, Settings.CM_MAX_UPLOAD_MB). Les phrases sont fabriquées depuis les chiffres par un modèle par clé de
 // limite : un chiffre n'est écrit qu'une fois. Textes français = clés i18n.
+import { canPost, type PostRight } from './networks.ts'
 import { PLATFORMS, isPlatform, platformDef, type Platform, type PostKind } from './platforms.ts'
 
 export { POST_KINDS_PAGE } from './post-kinds-page.ts'
@@ -276,11 +277,41 @@ export function formatRule(rule: KindRule, f: RuleFormat): string {
   return f.t(rule.text, Object.fromEntries(Object.entries(rule.values).map(([k, v]) => [k, formatRuleValue(v, f)])))
 }
 
-/** Icône de chaque type, nom commun aux jeux d'icônes du site et de l'app. */
-export const KIND_ICON = {
-  video: 'play', image: 'image', text: 'type', carousel: 'copy', story: 'story', audio: 'music', poll: 'list',
-  long_text: 'pilcrow', thread: 'thread', document: 'file',
-} as const satisfies Record<PostKind, string>
+/** Motif d'un type que la personne ne peut pas choisir : un compte à connecter (un réseau, ou plusieurs dont le
+ *  dernier après « ou »), Instagram géré par la routine (Reel seulement), ou aucun réseau ouvert. */
+export const KIND_OFF_TEXTS = {
+  one: 'Connectez un compte {platform}',
+  several: 'Connectez un compte {platforms} ou {last}',
+  routine: 'Reel seulement : compte géré par la routine',
+  closed: 'Aucune plateforme ne propose ce type pour l’instant.',
+} as const
+
+/** Motif à traduire : `text` (clé i18n) et ses variables, noms de réseaux jamais traduits. */
+export interface KindReason { text: string; values: Readonly<Record<string, string>> }
+export interface KindAvailability { available: boolean; reason: KindReason | null }
+export interface KindAccount extends PostRight { platform: string; mode?: string | null; can_publish: boolean; role?: string | null }
+
+/** Le type peut-il être choisi avec ces comptes ? Seuls comptent ceux où la personne peut publier. Réseaux du type :
+ *  `postKinds` (GET /config → post_kinds), sinon les natures du registre. La vidéo, type par défaut, reste toujours
+ *  disponible. */
+export function kindAvailability(kind: PostKind, accounts: readonly KindAccount[],
+  postKinds: Partial<Record<string, readonly string[]>> | null | undefined): KindAvailability {
+  if (kind === 'video') return { available: true, reason: null }
+  const platforms = postKinds?.[kind] ?? PLATFORMS.filter(d => d.kinds.includes(kind)).map(d => d.id as string)
+  const mine = accounts.filter(a => a.can_publish && a.role !== 'viewer' && canPost(a) && platforms.includes(a.platform))
+  if (mine.some(a => !(a.platform === 'instagram' && a.mode === 'routine'))) return { available: true, reason: null }
+  if (mine.length) return { available: false, reason: { text: KIND_OFF_TEXTS.routine, values: {} } }
+  const labels = kindPlatforms(kind, { [kind]: platforms }).map(p => p.label)
+  const last = labels.at(-1)
+  if (last === undefined) return { available: false, reason: { text: KIND_OFF_TEXTS.closed, values: {} } }
+  if (labels.length === 1) return { available: false, reason: { text: KIND_OFF_TEXTS.one, values: { platform: last } } }
+  return { available: false, reason: { text: KIND_OFF_TEXTS.several, values: { platforms: labels.slice(0, -1).join(', '), last } } }
+}
+
+/** Types indisponibles masqués dans la grille (GET /api/cm/profile/apps → hide_unavailable_kinds) ; valeur illisible :
+ *  visibles. */
+export const hideUnavailableKinds = (raw: unknown): boolean =>
+  !!raw && typeof raw === 'object' && (raw as Record<string, unknown>).hide_unavailable_kinds === true
 
 /** Glyphe plein de chaque type pour la grille du choix du type : un tracé SVG (viewBox 0 0 24 24), à remplir avec la
  *  règle evenodd (les formes imbriquées se creusent : cadre de l'image, bord de la story, coin du document). */
@@ -306,4 +337,5 @@ export const POST_KINDS_TEXTS: readonly string[] = [...new Set([
   BY_ACCOUNT,
   ...Object.values(DURATION_TEXTS),
   ...Object.values(SIZE_TEXTS),
+  ...Object.values(KIND_OFF_TEXTS),
 ])]

@@ -286,8 +286,8 @@ export default function Composer() {
   }, [creators, picked, accounts.data])
   const set = <T extends Opts>(k: string, patch: Partial<T>) => setOpts(o => ({ ...o, [k]: { ...(o[k] as T), ...patch } }))
 
-  // Natures proposées : celles qu'acceptent les plateformes de mes comptes (Threads, Facebook : image, texte…).
-  const kinds = availableKinds(config?.post_kinds, all.filter(a => a.can_publish && a.role !== 'viewer'), THREADS_TEXT_KINDS)
+  // Natures de la grille : celles qu'une plateforme reçoit ; KindGrid grise celles qu'aucun de mes comptes ne reçoit.
+  const kinds = availableKinds(config?.post_kinds, [...PLATFORM_IDS], THREADS_TEXT_KINDS)
   // Autre nature : le contenu choisi ne vaut plus, et les comptes qui ne l'acceptent pas sont retirés.
   const changeKind = (k: PostKind) => {
     if (busy || k === kind) return

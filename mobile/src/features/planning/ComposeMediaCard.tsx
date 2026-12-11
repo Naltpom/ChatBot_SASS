@@ -2,13 +2,15 @@
 // carrousel, story, document PDF), boutons pour le choisir et aide sur les formats acceptés.
 import { Image } from 'expo-image'
 import { useVideoPlayer, VideoView } from 'expo-video'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Pressable, StyleSheet, View } from 'react-native'
-import type { Account, Asset, Config, PostKind } from '../../lib/api'
+import { getHideUnavailableKinds, saveHideUnavailableKinds, type Account, type Asset, type Config, type PostKind } from '../../lib/api'
 import { fmtDuration, fmtSize } from '../../lib/format'
 import { t } from '../../lib/i18n'
+import { useSession } from '../../lib/session'
 import { Button, Icon, Row, Txt } from '../../ui/kit'
 import { radius, space, useTheme } from '../../ui/theme'
+import { kindCards } from './compose'
 import { DOCUMENT_MAX_BYTES, isVideoFile } from './compose-files'
 import type { PickedVideo } from './compose-pickers'
 import { KindChoice } from './KindChoice'
@@ -48,15 +50,43 @@ function AttachmentPreview({ file, story }: { file: PickedVideo; story: boolean 
   )
 }
 
+/** Dernier choix connu de la personne : l'écran rouvert l'applique sans attendre la lecture du serveur. */
+let rememberedHide: { user: number; hide: boolean } | null = null
+
+/** Types indisponibles masqués (préférence du compte, commune au site et à l'app) : appliqués tout de suite,
+ *  enregistrés en arrière-plan. */
+function useHideUnavailableKinds(): [boolean, () => void] {
+  const user = useSession().me?.id ?? 0
+  const [hide, setHide] = useState(() => rememberedHide?.user === user && rememberedHide.hide)
+  const touched = useRef(false)
+  useEffect(() => {
+    let alive = true
+    getHideUnavailableKinds()
+      .then(h => { if (!alive || touched.current) return; rememberedHide = { user, hide: h }; setHide(h) })
+      // Lecture impossible : le dernier choix connu reste affiché.
+      .catch(() => {})
+    return () => { alive = false }
+  }, [user])
+  const toggle = () => {
+    touched.current = true
+    const next = !hide
+    rememberedHide = { user, hide: next }
+    setHide(next)
+    // Enregistrement raté : le choix reste appliqué ici, la prochaine lecture redonne celui du serveur.
+    saveHideUnavailableKinds(next).catch(() => {})
+  }
+  return [hide, toggle]
+}
+
 export function ComposeMediaCard({
   kinds, onKind, kind, accounts, video, asset, image, sound, items, attachment, minItems, maxItems, hasMedia, busy, libraryEnabled, config, org, headers,
   onPickVideo, onPickImage, onPickSound, onPickItems, onPickAttachment, onLibrary, onRemoveItem,
 }: {
-  /** Natures proposées : le choix n'apparaît qu'à partir de deux. */
+  /** Natures que la personne peut choisir (offeredKinds) ; les autres natures de la grille sont grisées. */
   kinds: PostKind[]
   onKind: (k: PostKind) => void
   kind: PostKind
-  /** Comptes de la personne, listés dans la fenêtre (i) d'un type. */
+  /** Comptes de la personne : motif d'un type grisé, et liste de la fenêtre (i) d'un type. */
   accounts: Account[]
   video: PickedVideo | null
   asset: Asset | null
@@ -87,6 +117,9 @@ export function ComposeMediaCard({
   const { c } = useTheme()
   const [infoKind, setInfoKind] = useState<PostKind>(kind)
   const [infoOpen, setInfoOpen] = useState(false)
+  const [hideOff, toggleHideOff] = useHideUnavailableKinds()
+  const all = kindCards(config, accounts, kinds, false, kind)
+  const cards = hideOff ? kindCards(config, accounts, kinds, true, kind) : all
   const textOnly = kind === 'text' || isThreadsTextKind(kind)
   const maxUpload = config ? fmtSize(config.max_upload_bytes) : t('1 Go')
   const pickers = kind === 'story' ? (
@@ -116,8 +149,9 @@ export function ComposeMediaCard({
 
   return (
     <>
-      {kinds.length > 1 ? (
-        <KindChoice label={t('Type de publication')} kinds={kinds} value={kind} disabled={busy} onChange={onKind}
+      {all.length > 1 ? (
+        <KindChoice label={t('Type de publication')} cards={cards} value={kind} disabled={busy} onChange={onKind}
+          hidden={all.some(c => c.off) ? hideOff : null} onToggleHidden={toggleHideOff}
           onInfo={k => { setInfoKind(k); setInfoOpen(true) }} />
       ) : null}
       <KindInfoSheet visible={infoOpen} kind={infoKind} config={config} accounts={accounts} onClose={() => setInfoOpen(false)} />

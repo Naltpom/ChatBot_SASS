@@ -1,8 +1,10 @@
-// Fenêtre (i) des types de publication (Nouvelle publication) : réseaux ouverts par le serveur et leurs règles, tirés du
-// référentiel, puis mes comptes, ceux qui ne peuvent pas recevoir ce type à part avec leur motif. Les phrases sont
-// mises en forme par `formatRule` du référentiel, comme sur la page publique et dans l'app.
+// Grille des types de publication (Nouvelle publication) : cartes grisées quand aucun de mes comptes ne reçoit le
+// type. Fenêtre (i) d'un type : réseaux ouverts par le serveur et leurs règles, tirés du référentiel, puis mes
+// comptes, ceux qui ne peuvent pas recevoir ce type à part avec leur motif. Les phrases sont mises en forme par
+// `formatRule` du référentiel, comme sur la page publique et dans l'app.
 import {
-  POST_KIND_ORDER, kindDescription, kindLabel, kindPlatforms, kindTakesFile, uploadRules, type KindPlatform, type KindRule, type RuleFormat,
+  POST_KIND_ORDER, kindAvailability, kindDescription, kindLabel, kindPlatforms, kindTakesFile, uploadRules, type KindPlatform, type KindReason,
+  type KindRule, type RuleFormat,
 } from '../core/post-kinds.ts'
 import { canPost, type PostRight } from '../core/networks.ts'
 import type { PostKind } from '../core/platforms.ts'
@@ -28,6 +30,20 @@ export function kindInfo(kind: PostKind, postKinds: PostKinds, maxUploadBytes?: 
 export function gridKinds(kinds: readonly PostKind[]): PostKind[] {
   const rank = (k: PostKind) => { const i = POST_KIND_ORDER.indexOf(k); return i < 0 ? POST_KIND_ORDER.length : i }
   return [...kinds].sort((a, b) => rank(a) - rank(b))
+}
+
+export interface KindCard { kind: PostKind; off: boolean; reason: KindReason | null }
+
+/** Cartes de la grille dans l'ordre du référentiel : grisées, avec leur motif, quand aucun compte où je publie ne
+ *  reçoit le type. `hide` retire les grisées, sauf le type choisi : il reste visible tant qu'il est choisi. */
+export function kindCards(kinds: readonly PostKind[], postKinds: PostKinds, accounts: readonly AccountLike[], hide: boolean,
+  value: PostKind): KindCard[] {
+  return gridKinds(kinds)
+    .map(kind => {
+      const { available, reason } = kindAvailability(kind, accounts, postKinds)
+      return { kind, off: !available, reason }
+    })
+    .filter(c => !hide || !c.off || c.kind === value)
 }
 
 /** Motif d'un compte qui ne peut pas recevoir ce type : Instagram géré par la routine (Reel seulement), ou type

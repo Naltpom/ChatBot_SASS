@@ -15,6 +15,7 @@ import {
 import type { CommentFlag, ReplyMode } from './core/flags.ts'
 import type { CommentAgent, RefKind } from './core/references.ts'
 import { launcherPrefs, type AppsConfig, type AppsPrefs } from './core/apps.ts'
+import { hideUnavailableKinds } from './core/post-kinds.ts'
 import { profileAppsPath, targetCaptionsPath, twitchAccountsPath, twitchOAuthPath } from './core/api-paths.ts'
 import type { TwitchAccounts, TwitchExchange } from './core/twitch.ts'
 import type { LongUploads, YouTubeFeatures } from './core/youtube.ts'
@@ -476,6 +477,10 @@ export const getSpaces = () => call<Space[]>('/api/cm/spaces')
 /** Préférences d'ouverture des apps, communes au site et à l'app ; `patchAppsPrefs` n'envoie que les champs changés. */
 export const getAppsPrefs = () => call<unknown>(profileAppsPath()).then(launcherPrefs)
 export const patchAppsPrefs = (patch: Partial<AppsPrefs>) => send<unknown>('PATCH', profileAppsPath(), patch).then(launcherPrefs)
+/** Types indisponibles masqués dans la grille de Nouvelle publication : préférence du compte, commune au site et à
+ *  l'app, rangée avec les préférences d'interface. */
+export const getHideUnavailableKinds = () => call<unknown>(profileAppsPath()).then(hideUnavailableKinds)
+export const saveHideUnavailableKinds = (hide: boolean) => send<unknown>('PATCH', profileAppsPath(), { hide_unavailable_kinds: hide })
 export type Order = 'asc' | 'desc'
 /** Recherche et tri faits par l'API (jamais en mémoire côté navigateur). */
 export interface ListOpts { q?: string; sort?: string; order?: Order }

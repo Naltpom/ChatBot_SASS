@@ -1,8 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import type { Account, Config } from '../../lib/api'
-import { KIND_ICON, POST_KIND_ORDER, kindRules, type RuleFormat } from '../../core/post-kinds.ts'
-import { PATHS } from '../../ui/icons.ts'
+import { kindRules, type RuleFormat } from '../../core/post-kinds.ts'
+import { gridKinds, kindCards, offeredKinds } from './compose.ts'
 import { kindInfo, ruleLine } from './kind-info.ts'
 
 const fill = (fr: string, vars?: Record<string, string | number>) =>
@@ -69,6 +69,41 @@ test('comptes publiables : compatibles d’abord, incompatibles avec « Pas de �
   ])
 })
 
-test('chaque type a une icône du jeu de l’app', () => {
-  for (const k of POST_KIND_ORDER) assert.ok(KIND_ICON[k] in PATHS, k)
+const open = {
+  post_kinds: {
+    video: ['tiktok', 'threads', 'linkedin'], image: ['threads', 'linkedin'], text: ['threads'], carousel: ['threads'],
+    document: ['linkedin'], story: [], poll: ['threads'],
+  },
+} as unknown as Pick<Config, 'post_kinds'>
+const cardsOf = (accounts: Account[], hide: boolean, value: Parameters<typeof kindCards>[4] = 'video') =>
+  kindCards(open, accounts, offeredKinds(open, accounts), hide, value).map(c => [c.kind, c.off, c.reason?.text ?? null, c.reason?.values ?? null])
+
+test('grille : natures ouvertes par le serveur, quels que soient mes comptes ; fermée partout ([]) : absente', () => {
+  assert.deepEqual(gridKinds(open), ['video', 'image', 'text', 'carousel', 'poll', 'document'])
+  assert.deepEqual(offeredKinds(open, [account('tiktok', 1)]), ['video'])
+})
+
+test('sans LinkedIn, Document grisé avec « Connectez un compte LinkedIn » ; la vidéo jamais grisée', () => {
+  assert.deepEqual(cardsOf([account('tiktok', 1)], false), [
+    ['video', false, null, null],
+    ['image', true, 'Connectez un compte {platforms} ou {last}', { platforms: 'Threads', last: 'LinkedIn' }],
+    ['text', true, 'Connectez un compte {platform}', { platform: 'Threads' }],
+    ['carousel', true, 'Connectez un compte {platform}', { platform: 'Threads' }],
+    ['poll', true, 'Connectez un compte {platform}', { platform: 'Threads' }],
+    ['document', true, 'Connectez un compte {platform}', { platform: 'LinkedIn' }],
+  ])
+  assert.deepEqual(cardsOf([account('linkedin', 2)], false).filter(c => c[1]).map(c => c[0]), ['text', 'carousel', 'poll'])
+  assert.deepEqual(cardsOf([account('linkedin', 2, { role: 'viewer' })], false).filter(c => !c[1]).map(c => c[0]), ['video'])
+})
+
+test('types indisponibles masqués : retirés de la grille, sauf le type choisi', () => {
+  const li = [account('linkedin', 2)]
+  assert.deepEqual(cardsOf(li, true).map(c => c[0]), ['video', 'image', 'document'])
+  assert.deepEqual(cardsOf(li, true, 'poll').map(c => [c[0], c[1]]), [['video', false], ['image', false], ['poll', true], ['document', false]])
+})
+
+test('la fenêtre (i) d’un type grisé dit quels réseaux le reçoivent', () => {
+  const info = kindInfo('document', { max_upload_bytes: 1, ...open }, [account('tiktok', 1)], F)
+  assert.deepEqual(info.platforms.map(p => p.label), ['LinkedIn'])
+  assert.deepEqual(info.accounts.map(a => a.reason), ['Pas de « Document » sur TikTok'])
 })
