@@ -130,12 +130,12 @@ test('fiche : nature, texte modifiable, lien, textes à copier', () => {
   assert.deepEqual(diffsOf({ ...item, platform: 'facebook', options: { description: 'Commun', format: 'reel' } }, 'Commun'), [['Format', 'Reel']])
 })
 
-test('document (LinkedIn) : libellé connu, jamais proposé dans l’app, même annoncé par le serveur', () => {
+test('document (LinkedIn) : proposé quand le serveur l’annonce, jamais sans lui', () => {
   const li = acc({ platform: 'linkedin', id: 4, name: 'li' })
   const withDoc: Config = { ...config, post_kinds: { ...config.post_kinds, image: ['linkedin'], text: ['linkedin'], carousel: ['linkedin'], document: ['linkedin'] } }
   assert.equal(KIND_LABEL.document, 'Document')
   assert.equal(kindAllows(withDoc, 'document', 'linkedin'), true)
-  assert.deepEqual(offeredKinds(withDoc, [li]), ['video', 'image', 'text', 'carousel'])
+  assert.deepEqual(offeredKinds(withDoc, [li]), ['video', 'image', 'text', 'carousel', 'document'])
   assert.ok(!offeredKinds(null, [li]).includes('document'))
 })
 

@@ -2,13 +2,16 @@
 // Options par plateforme, problèmes bloquants, corps de POST /api/cm/posts.
 // Ce qui est propre à chaque plateforme (réglages de départ, options de l'API, problèmes, récapitulatif) est dans
 // son entrée du registre (lib/platforms.ts, composer) ; ici les règles communes et l'aiguillage.
-import type { Account, Config, Group, Platform, PostKind } from '../../lib/api'
+import type { Account, Asset, Config, Group, Platform, PostKind } from '../../lib/api'
 import { APP_PLATFORMS, appPlatform, platformOfKey, platformsWhere, type CommonChoices, type Composer, type CreatorState, type MediaFile, type Opts } from '../../lib/platforms.ts'
 import {
   THREADS_TEXT_KINDS, isThreadsTextKind, threadsKindLimits, threadsKindProblemTexts, threadsKindRecap, threadsKindTargetOptions, withoutOwnText,
   type ThreadsKindState,
 } from './threads-kind.ts'
 import { postBlockedReason } from '../../core/networks.ts'
+import { POST_KIND_ORDER, POST_KINDS, kindAvailability, type KindAccount, type KindReason } from '../../core/post-kinds.ts'
+import { attachmentAccountProblems, attachmentProblem, isAttachmentKind, type AttachedFile } from './compose-files.ts'
+import type { PickedVideo } from './compose-pickers'
 
 export {
   FB_FORMAT_LABEL, THREADS_REPLY_CONTROLS, THREADS_REPLY_LABEL, TRIAL_MAX, YT_CATEGORIES, YT_PRIVACY,
@@ -29,18 +32,34 @@ export { platformOfKey }
 export function kindAllows(config: Pick<Config, 'post_kinds'> | null | undefined, kind: PostKind, platform: Platform): boolean {
   return (config?.post_kinds?.[kind] ?? platformsWhere(d => d.kinds.includes(kind))).includes(platform)
 }
-/** Natures proposées : la vidéo toujours, les autres dès qu'un des comptes les accepte. Le son, le sondage, le texte
- *  long et le fil seulement si le serveur les annonce (config.post_kinds) : un serveur qui ne les connaît pas
- *  refuserait la publication. */
-export function offeredKinds(config: Pick<Config, 'post_kinds'> | null | undefined, accounts: Pick<Account, 'platform'>[]): PostKind[] {
+/** Natures de la grille, dans l'ordre du référentiel : la vidéo toujours, les autres dès qu'une plateforme les reçoit.
+ *  Le son, la story, le document, le sondage, le texte long et le fil seulement si le serveur les annonce
+ *  (config.post_kinds) : un serveur qui ne les connaît pas refuserait la publication. */
+export function gridKinds(config: Pick<Config, 'post_kinds'> | null | undefined): PostKind[] {
   const announced = (k: PostKind) => !!config?.post_kinds?.[k]
-  return (['video', 'image', 'text', 'carousel', 'audio', ...THREADS_TEXT_KINDS] as PostKind[]).filter(k => k === 'video'
-    || (((k !== 'audio' && !isThreadsTextKind(k)) || announced(k)) && accounts.some(a => kindAllows(config, k, a.platform))))
+  const needsServer = (k: PostKind) => k === 'audio' || isAttachmentKind(k) || isThreadsTextKind(k)
+  const known: readonly PostKind[] = ['video', 'image', 'text', 'carousel', 'audio', 'story', 'document', ...THREADS_TEXT_KINDS]
+  const receivers = (k: PostKind) => config?.post_kinds?.[k] ?? platformsWhere(d => d.kinds.includes(k))
+  return POST_KIND_ORDER.filter(k => known.includes(k) && (k === 'video' || ((!needsServer(k) || announced(k)) && receivers(k).length > 0)))
 }
-// Story (Instagram) et document (LinkedIn, PDF choisi sur le site) : connus pour l'affichage, absents des natures
-// proposées (offeredKinds).
-export const KIND_LABEL: Record<PostKind, string> = { video: 'Vidéo', image: 'Image', text: 'Texte', carousel: 'Carrousel', story: 'Story', audio: 'Son',
-  poll: 'Sondage', long_text: 'Texte long', thread: 'Fil de posts', document: 'Document' }
+/** Natures que la personne peut choisir : celles de la grille qu'un compte où elle publie reçoit. */
+export function offeredKinds(config: Pick<Config, 'post_kinds'> | null | undefined, accounts: readonly KindAccount[]): PostKind[] {
+  return gridKinds(config).filter(k => kindAvailability(k, accounts, config?.post_kinds).available)
+}
+export interface KindCard { kind: PostKind; off: boolean; reason: KindReason | null }
+/** Cartes de la grille : natures de gridKinds, grisées hors de `offered` avec leur motif. `hide` retire les grisées,
+ *  sauf la nature choisie : elle reste visible tant qu'elle est choisie. Comptes pas encore chargés (`offered` null) :
+ *  aucune carte grisée ni retirée, sinon toutes le seraient le temps du chargement. */
+export function kindCards(config: Pick<Config, 'post_kinds'> | null | undefined, accounts: readonly KindAccount[],
+  offered: readonly PostKind[] | null, hide: boolean, value: PostKind): KindCard[] {
+  return gridKinds(config)
+    .map(kind => {
+      const off = !!offered && !offered.includes(kind)
+      return { kind, off, reason: off ? kindAvailability(kind, accounts, config?.post_kinds).reason : null }
+    })
+    .filter(c => !hide || !c.off || c.kind === value)
+}
+export const KIND_LABEL = Object.fromEntries(POST_KINDS.map(e => [e.kind, e.label])) as Record<PostKind, string>
 /** Pourquoi ce compte ne peut pas recevoir cette nature de publication (ou null). */
 export function kindProblem(config: Pick<Config, 'post_kinds'> | null | undefined, kind: PostKind, platform: Platform): string | null {
   if (kindAllows(config, kind, platform)) return null
@@ -49,8 +68,16 @@ export function kindProblem(config: Pick<Config, 'post_kinds'> | null | undefine
   if (kind === 'poll') return 'Sondage : Threads seulement'
   if (kind === 'long_text') return 'Texte long : Threads seulement'
   if (kind === 'thread') return 'Fil de posts : Threads seulement'
+  if (kind === 'story') return 'Story : Instagram et Facebook seulement'
+  if (kind === 'document') return 'Document : LinkedIn seulement'
   if (kind !== 'video' && kindAllows(config, 'audio', platform)) return 'Vidéo ou son seulement'
   return kind === 'video' ? 'Vidéo impossible' : 'Vidéo seulement'
+}
+/** Pourquoi ce compte ne peut pas recevoir cette nature (ou null) : Instagram géré par la routine ne publie que des
+ *  Reels (photos, carrousels et stories demandent la connexion officielle), puis les natures de son réseau. */
+export function accountKindProblem(config: Pick<Config, 'post_kinds'> | null | undefined, kind: PostKind, a: Pick<Account, 'platform' | 'mode'>): string | null {
+  if (a.platform === 'instagram' && a.mode === 'routine' && kind !== 'video') return 'Reel seulement : compte géré par la routine'
+  return kindProblem(config, kind, a.platform)
 }
 /** Nombre d'éléments d'un carrousel : de 2 à threads_carousel_max (20). */
 export const carouselRange = (config: Pick<Config, 'threads_carousel_max'> | null | undefined): [number, number] => [2, config?.threads_carousel_max || 20]
@@ -157,6 +184,26 @@ export interface ComposeState {
   threads?: ThreadsKindState
 }
 
+/** Médias choisis à l'étape 1, un emplacement par nature ; `attachment` : fichier d'une story ou d'un document. */
+export interface PickedMedia {
+  video: PickedVideo | null; asset: Pick<Asset, 'duration_sec'> | null; image: PickedVideo | null; sound: PickedVideo | null
+  items: PickedVideo[]; attachment: PickedVideo | null
+}
+
+/** Ce que l'état retient du média de la nature choisie : choisi ou non (toujours vrai pour un texte), taille du
+ *  fichier du téléphone, durée, fichiers dont le format est contrôlé par réseau. */
+export function mediaFacts(kind: PostKind, m: PickedMedia): Pick<ComposeState, 'hasVideo' | 'size' | 'duration' | 'files'> {
+  if (kind === 'video') {
+    return { hasVideo: !!m.video || !!m.asset, size: m.video ? m.video.size : null,
+      duration: m.video ? m.video.duration : m.asset ? m.asset.duration_sec : null, files: m.video ? [m.video] : [] }
+  }
+  if (kind === 'carousel') return { hasVideo: m.items.length > 0, size: null, duration: null, files: m.items }
+  if (kind === 'audio') return { hasVideo: !!m.sound, size: m.sound ? m.sound.size : null, duration: null, files: [] }
+  const one = kind === 'image' ? m.image : isAttachmentKind(kind) ? m.attachment : null
+  if (!one) return { hasVideo: kind !== 'image' && !isAttachmentKind(kind), size: null, duration: null, files: [] }
+  return { hasVideo: true, size: one.size, duration: kind === 'image' ? null : one.duration, files: [one] }
+}
+
 type Fmt = (n: number) => string
 
 /** Problèmes bloquants, en général puis par compte. */
@@ -172,11 +219,18 @@ export function accountProblems(a: Account, s: Pick<ComposeState, 'opts' | 'crea
   const k = accKey(a), o = s.opts[k]
   if (!o) return []
   const kind = s.kind || 'video'
-  const kp = kindProblem(config, kind, a.platform)
+  const kp = accountKindProblem(config, kind, a)
   if (kp) return [`${kp.charAt(0).toLowerCase()}${kp.slice(1)}.`]
-  return composerOf(a.platform).problems(withoutOwnText(a.platform, o, kind), { kind, caption: s.caption || '', title: s.title || '', size: s.size, duration: s.duration,
-    files: s.files, creator: s.creators[k], longUploads: a.long_uploads, config, fmtDuration, fmtSize })
+  const file = attachedFile(s)
+  // Une story part sans texte ni réglage : seul son fichier compte.
+  const own = kind === 'story' ? [] : composerOf(a.platform).problems(withoutOwnText(a.platform, o, kind), { kind, caption: s.caption || '', title: s.title || '',
+    size: s.size, duration: s.duration, files: s.files, creator: s.creators[k], longUploads: a.long_uploads, config, fmtDuration, fmtSize })
+  return isAttachmentKind(kind) ? [...own, ...attachmentAccountProblems(kind, a.platform, file, fmtDuration, fmtSize)] : own
 }
+
+/** Fichier d'une story ou d'un document, tel que l'état le décrit (null : pas encore choisi). */
+const attachedFile = (s: Partial<Pick<ComposeState, 'files' | 'size' | 'duration'>>): AttachedFile | null =>
+  (s.files?.[0] ? { ...s.files[0], size: s.size ?? 0, duration: s.duration ?? null } : null)
 
 /** Problèmes rangés par étape du parcours : 1 contenu, 2 comptes et heure, 3 réglages par réseau. */
 export function stepProblems(s: ComposeState, config: Config | null, now = Date.now(), fmtSize: Fmt = b => `${b} o`,
@@ -188,6 +242,9 @@ export function stepProblems(s: ComposeState, config: Config | null, now = Date.
     if (n < min || n > max) content.push(`Choisissez de ${min} à ${max} images ou vidéos.`)
   } else if (isThreadsTextKind(kind)) {
     if (s.threads) content.push(...threadsKindProblemTexts(kind, s.caption || '', s.threads, threadsKindLimits(config), fmtNumber))
+  } else if (isAttachmentKind(kind)) {
+    const p = attachmentProblem(kind, attachedFile(s))
+    if (p) content.push(p)
   } else if (!s.hasVideo && kind !== 'text') {
     content.push(kind === 'image' ? 'Choisissez une image.' : kind === 'audio' ? 'Choisissez un son (MP3 ou M4A).' : 'Choisissez une vidéo.')
   }
@@ -202,7 +259,7 @@ export function stepProblems(s: ComposeState, config: Config | null, now = Date.
   for (const a of s.chosen) {
     const k = accKey(a), n = a.name || a.platform
     // Réseau qui n'accepte pas cette nature : à retirer dès l'étape des comptes.
-    const kp = kindProblem(config, kind, a.platform)
+    const kp = accountKindProblem(config, kind, a)
     if (kp) targets.push(`${n} : ${kp.charAt(0).toLowerCase()}${kp.slice(1)}.`)
     else for (const p of accountProblems(a, s, config, fmtDuration, fmtSize)) out.push(`${n} : ${p}`)
     const own = s.times[k]
@@ -270,7 +327,8 @@ export const tooClose = (near: Record<string, Nearby[]>) => Object.keys(near).fi
 export function buildTarget(a: Account, o: Opts, s: Pick<ComposeState, 'when' | 'at' | 'sameTime' | 'times' | 'coverImage' | 'kind' | 'threads'>) {
   const k = accKey(a), kind = s.kind || 'video'
   const scheduled_at = s.when === 'now' ? null : (s.sameTime ? s.at : (s.times[k] || s.at)).toISOString()
-  const options = { ...composerOf(a.platform).toApi(withoutOwnText(a.platform, o, kind), { kind, coverImage: s.coverImage }),
+  // Story : ni texte ni réglage, les réseaux n'en acceptent pas par leur API.
+  const options = kind === 'story' ? {} : { ...composerOf(a.platform).toApi(withoutOwnText(a.platform, o, kind), { kind, coverImage: s.coverImage }),
     ...threadsKindTargetOptions(a.platform, kind, s.threads) }
   return { platform: a.platform, account_id: a.id, scheduled_at, options }
 }
@@ -322,7 +380,9 @@ export function recapOf(a: Pick<Account, 'platform'>, o: Opts, common: { title: 
   extra: { privacyLabel?: (v: string) => string; coverImage?: boolean; fmtMs?: (ms: number) => string; kind?: PostKind
     threads?: ThreadsKindState; config?: Config | null; fmtNumber?: (n: number) => string; duration?: number | null } = {}): [string, string][] {
   const kind = extra.kind || 'video'
+  if (kind === 'story') return [['Nature', 'Story (24 h, sans légende)']]
   const rows = composerOf(a.platform).recap(withoutOwnText(a.platform, o, kind), common, { ...extra, kind })
+  if (kind === 'document') return [...rows, ['Titre du document', common.title.trim() || '—']]
   return a.platform === 'threads' && isThreadsTextKind(kind) && extra.threads
     ? threadsKindRecap(kind, rows, extra.threads, threadsKindLimits(extra.config), extra.fmtNumber) : rows
 }

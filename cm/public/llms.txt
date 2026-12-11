@@ -25,6 +25,7 @@ Community managers, content managers, freelances et agences social media, créat
 - [Fonctionnalités](https://cm.chapote.fr/fonctionnalites): ce que Chapote CM sait publier sur TikTok, YouTube, Instagram, Threads et Facebook, disponible aujourd'hui ou en cours de finalisation (validations des plateformes), et comparatif daté avec 11 outils de programmation.
 - [Notre vision](https://cm.chapote.fr/vision): les réseaux que Chapote CM veut ajouter ensuite (podcasts, Pinterest, LinkedIn, X, Snapchat, Telegram, Discord, Bluesky…), dans son ordre de priorité, sans date promise.
 - [Connecteur MCP](https://cm.chapote.fr/connecteur-mcp): brancher un assistant IA (Claude, ChatGPT, Perplexity, Mistral, VS Code, Cursor, Claude Code) sur son compte Chapote CM par le protocole MCP ; comment le connecter, liste complète des actions possibles par app (lecture ou actions) et sécurité (OAuth, révocation, coupure générale).
+- [Types de publication](https://cm.chapote.fr/types-de-publication): chaque type de publication (vidéo, image, texte, carrousel, story, son, sondage, texte long, fil de posts, document), les réseaux qui l'acceptent (TikTok, YouTube, Instagram, Threads, Facebook, LinkedIn, podcast) et leurs conditions : formats, durée, taille, nombre d'éléments, caractères.
 - [Créer un compte](https://cm.chapote.fr/inscription)
 - [Politique de confidentialité](https://cm.chapote.fr/privacy)
 - [Conditions d'utilisation](https://cm.chapote.fr/terms)

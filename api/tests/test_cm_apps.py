@@ -1,5 +1,5 @@
 """cm.chapote.fr : apps du lanceur (Content, Community, Clip, Chain) dans GET /api/cm/config → apps, réglées par les
-clés app_* de services/cm_features.py, et préférences d'ouverture GET/PATCH /api/cm/profile/apps.
+clés app_* de services/cm_features.py, et préférences d'interface GET/PATCH /api/cm/profile/apps.
 Vraie base jetable ; aucune API externe."""
 import httpx
 import pytest
@@ -17,7 +17,7 @@ from src.services import cm_notif_catalog as catalog
 pytestmark = [pytest.mark.real_db, pytest.mark.asyncio]
 
 APP_KEYS = {"app_content", "app_community", "app_clip", "app_chain"}
-APPS_DEFAULT = {"open": "last", "last": None, "seen": [], "portal_new": True}
+APPS_DEFAULT = {"open": "last", "last": None, "seen": [], "portal_new": True, "hide_unavailable_kinds": False}
 MEMBER_FEATURES = {"flags": False, "references": True, "agent_status": True, "dm_routine": True, "stats_v2": True,
                    "copyright_check": True, "predictions": True, "youtube_long": True, "youtube_edit": True,
                    "youtube_captions": True, "youtube_playlists": True, "youtube_format": True,
@@ -211,15 +211,16 @@ async def test_apps_prefs_partial_patch_keeps_other_fields(db_app):
     async with _client(anna) as c:
         await c.patch("/api/cm/profile/apps", json={"open": "portal", "last": "clip"})
         r = await c.patch("/api/cm/profile/apps", json={"seen": ["content", "chain", "content"]})
-        assert r.json() == {"open": "portal", "last": "clip", "seen": ["content", "chain"], "portal_new": True}
+        assert r.json() == {**APPS_DEFAULT, "open": "portal", "last": "clip", "seen": ["content", "chain"]}
         r = await c.patch("/api/cm/profile/apps", json={"last": None, "portal_new": False})
-        assert r.json() == {"open": "portal", "last": None, "seen": ["content", "chain"], "portal_new": False}
+        assert r.json() == {**APPS_DEFAULT, "open": "portal", "seen": ["content", "chain"], "portal_new": False}
         assert (await c.get("/api/cm/profile/apps")).json() == r.json()
 
 
 @pytest.mark.parametrize("body", [
     {"open": "foo"}, {"last": "foo"}, {"seen": ["foo"]}, {"seen": "content"}, {"portal_new": "maybe"},
     {"open": None}, {"seen": None}, {"portal_new": None}, {"pinned": "content"},
+    {"hide_unavailable_kinds": "yes"}, {"hide_unavailable_kinds": None},
 ])
 async def test_apps_prefs_rejects_unknown_values(db_app, body):
     anna = await _user(db_app, "anna@t.dev")
@@ -228,6 +229,24 @@ async def test_apps_prefs_rejects_unknown_values(db_app, body):
         await c.patch("/api/cm/profile/apps", json={"open": "chain"})
         assert (await c.patch("/api/cm/profile/apps", json=body)).status_code == 422
         assert (await c.get("/api/cm/profile/apps")).json() == {**APPS_DEFAULT, "open": "chain"}
+
+
+async def test_hide_unavailable_kinds_is_kept_per_person(db_app):
+    anna = await _user(db_app, "anna@t.dev")
+    bob = await _user(db_app, "bob@t.dev")
+    await db_app.commit()
+    async with _client(anna) as c:
+        await c.patch("/api/cm/profile/apps", json={"open": "community"})
+        r = await c.patch("/api/cm/profile/apps", json={"hide_unavailable_kinds": True})
+        assert r.status_code == 200 and r.json() == {**APPS_DEFAULT, "open": "community", "hide_unavailable_kinds": True}
+        r = await c.patch("/api/cm/profile/apps", json={"seen": ["content"]})
+        assert r.json()["hide_unavailable_kinds"] is True
+        assert (await c.get("/api/cm/profile/apps")).json()["hide_unavailable_kinds"] is True
+        r = await c.patch("/api/cm/profile/apps", json={"hide_unavailable_kinds": False})
+        assert r.json()["hide_unavailable_kinds"] is False
+        await c.patch("/api/cm/profile/apps", json={"hide_unavailable_kinds": True})
+    async with _client(bob) as c:
+        assert (await c.get("/api/cm/profile/apps")).json() == APPS_DEFAULT
 
 
 async def test_apps_prefs_leave_profile_untouched(db_app):

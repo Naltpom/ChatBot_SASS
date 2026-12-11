@@ -12,6 +12,7 @@ import { isRotationCancelled } from '../../core/storage.ts'
 import { askRotation } from '../storage'
 import { accKey, buildBody, postOrg, type ComposeState, type InstaOpts } from './compose'
 import type { Cover, PickedVideo } from './compose-pickers'
+import { isAttachmentKind } from './compose-files'
 import { isThreadsTextKind } from './threads-kind'
 
 /** Envois en cours, gardés d'un essai à l'autre (un par fichier, un par carrousel). */
@@ -29,6 +30,8 @@ export interface SendInput {
   image: PickedVideo | null
   sound: PickedVideo | null
   items: PickedVideo[]
+  /** Fichier d'une story ou d'un document. */
+  attachment: PickedVideo | null
   asset: Asset | null
   cover: Cover | null
   /** Brouillon : la publication est envoyée mais rien ne part (cibles DRAFT), elle attend dans Brouillons. */
@@ -72,9 +75,9 @@ async function sendVersions(mainId: number, { s, chosen, org, asset, video, cove
 /** Envoie la publication ; `onProgress` reçoit la part envoyée (0 à 1). Lève l'erreur de l'API, ou l'abandon
  *  reconnu par `isRotationCancelled` quand la personne refuse de faire de la place. */
 export async function sendPost(input: SendInput, resume: SendResume, onProgress: (p: number) => void): Promise<void> {
-  const { s, kind, chosen, org, video, image, sound, items, asset, cover, asDraft } = input
+  const { s, kind, chosen, org, video, image, sound, items, attachment, asset, cover, asDraft } = input
   const isVideo = kind === 'video'
-  const file = isVideo ? video : kind === 'image' ? image : kind === 'audio' ? sound : null
+  const file = isVideo ? video : kind === 'image' ? image : kind === 'audio' ? sound : isAttachmentKind(kind) ? attachment : null
   const createPost = (body: object) => createPostApi(asDraft ? { ...body, draft: true } : body, askRotation)
   if (kind === 'text' || isThreadsTextKind(kind)) {
     // Texte seul, sondage, texte long, fil : rien à envoyer, la publication est prête tout de suite.
@@ -126,9 +129,10 @@ export async function sendPost(input: SendInput, resume: SendResume, onProgress:
 }
 
 /** Texte du suivi de l'envoi ; `progress` de 0 à 1. */
-export function sendingLabel({ kind, progress, video, asset, image, sound }: Pick<SendInput, 'kind' | 'video' | 'asset' | 'image' | 'sound'> & { progress: number }): string {
+export function sendingLabel({ kind, progress, video, asset, image, sound, attachment }: Pick<SendInput, 'kind' | 'video' | 'asset' | 'image' | 'sound' | 'attachment'> & { progress: number }): string {
   const pct = Math.round(progress * 100)
-  return kind === 'audio' && sound ? pct >= 100 ? t('Son envoyé · préparation de la publication…') : t('Envoi du son… {pct} %', { pct })
+  return isAttachmentKind(kind) && attachment ? pct >= 100 ? t('Fichier envoyé · préparation de la publication…') : t('Envoi du fichier… {pct} %', { pct })
+    : kind === 'audio' && sound ? pct >= 100 ? t('Son envoyé · préparation de la publication…') : t('Envoi du son… {pct} %', { pct })
     : kind === 'image' && image ? pct >= 100 ? t('Image envoyée · préparation de la publication…') : t('Envoi de l’image… {pct} %', { pct })
     : kind === 'carousel' ? pct >= 100 ? t('Fichiers envoyés · préparation de la publication…') : t('Envoi des fichiers… {pct} %', { pct })
     : kind === 'video' && video && !asset ? pct >= 100 ? t('Vidéo envoyée · préparation de la publication…') : `${t('Envoi de la vidéo… {pct} %', { pct })}${video.size ? ` (${fmtSize(video.size * progress)} / ${fmtSize(video.size)})` : ''}` : t('Envoi…')

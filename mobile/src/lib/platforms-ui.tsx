@@ -75,8 +75,10 @@ export const PLATFORM_UI: Record<Platform, PlatformUi> = {
   },
   instagram: {
     detail: a => ` · Reel${a.mode === 'routine' ? ' · routine' : ''}`,
-    summary: o => ((o as InstaOpts).feed ? t('Reel + fil') : t('Reel seulement')),
-    panel: p => <InstaPanel o={p.o as InstaOpts} busy={p.busy} set={p.set} media={p.media} common={p.common} canTrial={p.account.mode !== 'routine'} image={p.cover} />,
+    summary: (o, kind) => (kind === 'story' ? t('Story (24 h, sans légende)') : (o as InstaOpts).feed ? t('Reel + fil') : t('Reel seulement')),
+    panel: p => p.kind === 'story'
+      ? <Txt small muted>{t('La story reste visible 24 h. Instagram ne permet ni légende ni sticker (lien, sondage, lieu, mention) par une application : ajoutez-les depuis l’app Instagram si besoin.')}</Txt>
+      : <InstaPanel o={p.o as InstaOpts} busy={p.busy} set={p.set} media={p.media} common={p.common} canTrial={p.account.mode !== 'routine'} image={p.cover} />,
   },
   threads: {
     detail: () => '',
@@ -87,7 +89,9 @@ export const PLATFORM_UI: Record<Platform, PlatformUi> = {
   facebook: {
     detail: () => ` · ${t('Page')}`,
     summary: (o, kind) => (kind === 'video' ? t(FB_FORMAT_LABEL[(o as FacebookOpts).format]) : `${t('Page Facebook')} · ${t(KIND_LABEL[kind]).toLowerCase()}`),
-    panel: p => <FacebookPanel o={p.o as FacebookOpts} busy={p.busy} set={p.set} common={p.common} kind={p.kind} max={p.config?.facebook_description_max || 5000} />,
+    panel: p => p.kind === 'story'
+      ? <Txt small muted>{t('La story reste visible 24 h, sans texte : Facebook n’en accepte pas par l’API.')}</Txt>
+      : <FacebookPanel o={p.o as FacebookOpts} busy={p.busy} set={p.set} common={p.common} kind={p.kind} max={p.config?.facebook_description_max || 5000} />,
   },
   podcast: {
     detail: () => ` · ${t('Épisode')}`,
@@ -105,7 +109,7 @@ export const PLATFORM_UI: Record<Platform, PlatformUi> = {
 }
 
 /** LinkedIn : texte propre (déjà rempli avec le texte commun), qui peut voir la publication, texte alternatif d'une
- *  image. */
+ *  image, titre d'un document (celui de la publication). */
 function LinkedInPanel({ o, busy, set, common, kind, max }: { o: LinkedInOpts; busy: boolean; set: (p: Partial<LinkedInOpts>) => void
   common: Common; kind: PostKind; max: number }) {
   const { c } = useTheme()
@@ -130,6 +134,7 @@ function LinkedInPanel({ o, busy, set, common, kind, max }: { o: LinkedInOpts; b
         <Field label={t('Texte alternatif (facultatif)')} value={o.alt} editable={!busy} onChangeText={v => set({ alt: v })} maxLength={1000}
           hint={t('Décrit l’image pour les personnes qui ne la voient pas.')} />
       ) : null}
+      {kind === 'document' ? <Txt small muted>{t('Titre du document : {title}', { title: common.title.trim() || '—' })}</Txt> : null}
     </View>
   )
 }

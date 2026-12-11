@@ -874,10 +874,14 @@ Maker (Proto Cut) et Chain Maker s'y ajoutent (structure : docs/ARCHITECTURE.md)
   liens de l'assistant). Un lien vers un onglet ouvert depuis un écran posé (notification, activité) revient au groupe
   d'onglets existant au lieu d'en empiler un deuxième.
 - **Préférences**, synchronisées entre le site et l'app : `GET /api/cm/profile/apps` → `{open, last, seen,
-  portal_new}`, par défaut `{open: "last", last: null, seen: [], portal_new: true}`. `PATCH /api/cm/profile/apps` est
-  partiel : seuls les champs envoyés changent. `open` = `"last"`, `"portal"` ou un id d'app (app épinglée) ; `last` =
-  id d'app ou `null` ; `seen` = ids d'apps déjà présentées par le portail ; `portal_new` = booléen. Toute autre valeur,
-  un champ inconnu ou `null` ailleurs que dans `last` → 422. Rangées dans `cm_profiles.apps_prefs` (JSON, vide = valeurs
+  portal_new, hide_unavailable_kinds}`, par défaut `{open: "last", last: null, seen: [], portal_new: true,
+  hide_unavailable_kinds: false}`. `PATCH /api/cm/profile/apps` est partiel : seuls les champs envoyés changent.
+  `open` = `"last"`, `"portal"` ou un id d'app (app épinglée) ; `last` = id d'app ou `null` ; `seen` = ids d'apps
+  déjà présentées par le portail ; `portal_new` = booléen ; `hide_unavailable_kinds` = booléen strict, bouton œil de
+  la grille « Type de publication » de Nouvelle publication : un type ouvert par le serveur qu'aucun compte où la
+  personne peut publier ne reçoit y est grisé avec son motif (« Connectez un compte LinkedIn »), son (i) reste
+  ouvert ; `true` le masque, sauf s'il est le type choisi. La vidéo n'est jamais grisée. Toute autre valeur, un champ
+  inconnu ou `null` ailleurs que dans `last` → 422. Rangées dans `cm_profiles.apps_prefs` (JSON, vide = valeurs
   par défaut) ; `GET /api/cm/profile` et `prefs_rev` ne changent pas. `last` n'est écrit que quand on choisit une app
   dans le lanceur ou le portail, pas à chaque navigation. Réglages › Apps : « Dernière app utilisée », une app
   épinglée, « Choisir à chaque ouverture », et l'interrupteur du portail des nouvelles apps (`portal_new`).

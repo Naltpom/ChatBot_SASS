@@ -7,10 +7,10 @@
 // seulement quand l'écran les passe à availableKinds. Une nature fermée pour la personne vaut [] dans post_kinds : elle
 // n'est proposée nulle part (la vidéo ne se ferme jamais).
 import type { PostKind } from './api'
+import { kindLabel, POST_KIND_ORDER } from './core/post-kinds.ts'
 
 export const KINDS: PostKind[] = ['video', 'image', 'text', 'carousel', 'story', 'audio', 'document']
-export const KIND_LABEL: Record<PostKind, string> = { video: 'Vidéo', image: 'Image', text: 'Texte', carousel: 'Carrousel', story: 'Story', audio: 'Son',
-  poll: 'Sondage', long_text: 'Texte long', thread: 'Fil de posts', document: 'Document' }
+export const KIND_LABEL = Object.fromEntries(POST_KIND_ORDER.map(k => [k, kindLabel(k)])) as Record<PostKind, string>
 type PostKinds = Partial<Record<PostKind, string[]>> | null | undefined
 
 /** Cette plateforme accepte-t-elle cette nature ? Sans `post_kinds` (ancienne API) : la vidéo seulement. */

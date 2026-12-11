@@ -15,6 +15,7 @@ import {
   AFFICHAGES, AFFICHAGE_LABEL, CASES, CONCURRENTS, INFO_PLATEFORMES, PLATEFORMES, RELEVE, TRANSVERSES,
   affichage, comparatif, fonctionsPubliques, statutCm, validationsDe, type Affichage, type Case, type Vue, type VueClient,
 } from '../core/fonctionnalites.ts'
+import { POST_KINDS_PAGE } from '../core/post-kinds-page.ts'
 import { getLang, t } from '../i18n'
 import '../landing.css'
 import '../fonctionnalites.css'
@@ -185,6 +186,7 @@ export default function Fonctionnalites() {
             <Link to="/">{t('Accueil')}</Link>
             <Link to="/vision">{t('Notre vision')}</Link>
             <Link to="/connecteur-mcp">{t('Connecteur MCP pour assistants IA')}</Link>
+            <Link to={POST_KINDS_PAGE}>{t('Types de publication et règles par réseau')}</Link>
             <Link to="/avis">{t('Donner mon avis')}</Link>
             <Link to="/privacy">{t('Confidentialité')}</Link>
             <Link to="/terms">{t('Conditions d’utilisation')}</Link>

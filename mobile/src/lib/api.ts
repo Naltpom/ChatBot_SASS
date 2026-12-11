@@ -21,6 +21,7 @@ import { isPlatformWith, oauthPath, PLATFORM_IDS, platformDef, platformsWhere, t
 import { profileAppsPath, targetCaptionsPath } from '../core/api-paths.ts'
 import type { AppsConfig, AppsPrefs } from '../core/apps.ts'
 import type { NotifLink, NotifState } from '../core/notifications.ts'
+import { hideUnavailableKinds } from '../core/post-kinds-prefs.ts'
 import type { PostMediaItem, PostPreviewImage } from '../core/post-preview.ts'
 import type { PublicConfig } from '../core/sso.ts'
 import { testerFailurePath, type TesterFailureBody, type TesterFailureResult, type TesterPlatform } from '../core/meta-testers.ts'
@@ -664,6 +665,10 @@ export const patchAppearance = (body: { palette?: Profile['palette']; theme?: Pr
 /** Choix de l'app ouverte au lancement, commun au site et à l'app (PATCH partiel). */
 export const getAppsPrefs = () => call<AppsPrefs>(profileAppsPath())
 export const patchAppsPrefs = (body: Partial<AppsPrefs>) => send<AppsPrefs>('PATCH', profileAppsPath(), body)
+/** Types indisponibles masqués dans la grille de Nouvelle publication : préférence du compte, commune au site et à
+ *  l'app, rangée avec les préférences d'interface. */
+export const getHideUnavailableKinds = () => call<unknown>(profileAppsPath()).then(hideUnavailableKinds)
+export const saveHideUnavailableKinds = (hide: boolean) => send<unknown>('PATCH', profileAppsPath(), { hide_unavailable_kinds: hide })
 
 // Inscription dans l'app : informations, conditions, âge minimum (api/src/routers/cm_mobile.py)
 export interface Identity {

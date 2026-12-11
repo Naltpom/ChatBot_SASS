@@ -1,0 +1,32 @@
+/* Page publique /types-de-publication (pages/TypesPublication.tsx) : classes de /fonctionnalites (fonctionnalites.css),
+   plus le sommaire des types, les cartes des plateformes et leurs règles. Zone : .fx-wrap. */
+.tp-toc {
+  list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px;
+  a {
+    display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; border: 1px solid var(--border);
+    border-radius: 999px; background: var(--surface); color: var(--text); font-weight: 600; font-size: 14px; text-decoration: none;
+    &:hover { border-color: var(--border-strong); }
+    &:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+  }
+}
+
+/* Sous l'en-tête collant de 60 px : l'ancre d'une section ne se cache pas dessous. */
+.tp-kind { padding-block-start: 40px; scroll-margin-block-start: 72px; }
+
+.tp-platforms {
+  list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr; gap: 12px;
+}
+@container zone (width >= 560px) { .tp-platforms { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@container zone (width >= 900px) { .tp-platforms { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+
+.tp-platform { display: flex; align-items: center; gap: 10px; margin: 0; font-family: var(--sans); font-size: 17px; font-weight: 700; letter-spacing: 0; }
+
+.tp-rules {
+  list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; font-size: 14px; line-height: 1.45; color: var(--muted);
+  li { padding-inline-start: 14px; position: relative; }
+  li::before { content: ""; position: absolute; inset-inline-start: 0; inset-block-start: 0.6em; width: 5px; height: 5px; border-radius: 50%; background: var(--border-strong); }
+}
+.tp-account {
+  display: inline-block; margin-inline-start: 8px; padding: 0 8px; border-radius: 999px; font-size: 12px; font-weight: 600;
+  color: var(--muted); background: var(--surface-2);
+}
