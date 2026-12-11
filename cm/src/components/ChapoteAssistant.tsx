@@ -13,10 +13,14 @@
 // l'appareil, y compris quand ils changent pendant la visite.
 //
 // Données : le widget n'envoie que le chemin de la page (data-url-mode="path" : jamais les
-// paramètres ni le fragment) et le parcours sur le site (chemins seulement). Aucune donnée de compte (nom, e-mail, téléphone, jetons) n'est transmise.
+// paramètres ni le fragment) et le parcours sur le site (chemins seulement). La page lui donne
+// aussi un simple drapeau visiteur ou membre (data-audience, état actuel seulement, sans
+// historique), qui choisit le menu de départ. Aucune donnée de compte (nom, e-mail, téléphone,
+// jetons) n'est transmise.
 import { getLang, t } from '../i18n'
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import type { Palette } from '../palette'
+import { audienceOf, widgetDataset, type Audience, type Look } from './assistant-logic.ts'
 
 const ENABLED = import.meta.env.VITE_CM_ASSISTANT === 'on'
 const BOT_KEY: string = import.meta.env.VITE_CM_ASSISTANT_KEY || ''
@@ -29,8 +33,6 @@ const FALLBACK: Record<Palette, { light: [string, string]; dark: [string, string
   ocean: { light: ['#0066cc', '#ffffff'], dark: ['#2997ff', '#00101f'] },
   forest: { light: ['#1f6b4a', '#ffffff'], dark: ['#5cc495', '#062014'] },
 }
-
-type Look = { color: string; colorText: string; theme: 'light' | 'dark' }
 
 const HEX = /^#[0-9a-fA-F]{6}$/
 
@@ -57,12 +59,16 @@ type WidgetApi = {
   open: () => void; close: () => void; setAppearance: (l: Look) => void
   setUserTokenProvider?: (fn: (() => Promise<string | null>) | null) => void
   setAliases?: (map: Record<string, string> | null) => void
+  setAudience?: (audience: Audience) => void
 }
 declare global {
   interface Window { ChapoteWidget?: Record<string, WidgetApi> }
 }
 
 const widgetApi = () => window.ChapoteWidget?.[BOT_KEY]
+
+// Audience courante, tenue par le composant : openAssistant() charge le widget sans connaître ses props.
+let currentAudience: Audience = 'guest'
 
 /** L'assistant est disponible (activé et clé valide) : la bulle s'affiche alors en bas à droite. */
 export const assistantEnabled = ENABLED && /^pk_[A-Za-z0-9_-]{10,64}$/.test(BOT_KEY)
@@ -85,17 +91,11 @@ function injectWidget(openNow: boolean) {
     else window.addEventListener('chapote-widget-ready', () => widgetApi()?.open(), { once: true })
     return
   }
-  const look = readLook()
   const s = document.createElement('script')
   s.src = WIDGET_SRC
   s.async = true
   s.dataset.botKey = BOT_KEY
-  s.dataset.color = look.color
-  s.dataset.colorText = look.colorText
-  s.dataset.theme = look.theme
-  // Adresse de la page sans paramètres (?account=…, codes de connexion) : seul le chemin part.
-  s.dataset.urlMode = 'path'
-  if (openNow) s.dataset.open = 'true'
+  Object.assign(s.dataset, widgetDataset(readLook(), currentAudience, openNow))
   s.addEventListener('error', () => window.dispatchEvent(new CustomEvent('chapote-widget-error', { detail: { key: BOT_KEY } })))
   document.body.append(s)
 }
@@ -173,6 +173,14 @@ export default function ChapoteAssistant({ loadOn = 'idle', signedIn = false }: 
       } catch { return null }
     })
     return () => { api.setUserTokenProvider?.(null) }
+  }, [active, ready, signedIn])
+
+  // Visiteur ou membre : posé avant tout chargement du widget, puis transmis à chaque connexion ou
+  // déconnexion (le widget ouvre alors une nouvelle conversation). Widget sans setAudience : rien.
+  useEffect(() => {
+    if (!active) return
+    currentAudience = audienceOf(signedIn)
+    if (ready) widgetApi()?.setAudience?.(currentAudience)
   }, [active, ready, signedIn])
 
   // Chargement différé : après le premier affichage complet, quand le navigateur est au repos.

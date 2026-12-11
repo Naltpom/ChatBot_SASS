@@ -71,8 +71,13 @@ Composant : `cm/src/components/ChapoteAssistant.tsx`, placé une seule fois dans
 (`Shell`), à côté des routes :
 
 ```tsx
-{!/\/callback$/.test(pathname) && <ChapoteAssistant loadOn={me ? 'click' : 'idle'} />}
+{mode !== 'maintenance' && !/\/callback$/.test(pathname) && <ChapoteAssistant loadOn={me ? 'click' : 'idle'} signedIn={!!me && mode === 'app'} />}
 ```
+
+`signedIn` donne l'audience du widget : `data-audience="member"` si vrai, `guest` sinon (une personne en
+liste d'attente a donc le menu visiteur). Elle est posée sur le `<script>` au chargement, puis transmise par
+`setAudience` à chaque connexion ou déconnexion sans rechargement (§4). Attributs posés et audience :
+`cm/src/components/assistant-logic.ts`.
 
 Règles d'affichage (`cm/src/styles.css`) :
 - mobile, app connectée : la bulle et le panneau montent au-dessus de la barre d'onglets
@@ -120,7 +125,7 @@ ENV VITE_CM_ASSISTANT=$VITE_CM_ASSISTANT VITE_CM_ASSISTANT_KEY=$VITE_CM_ASSISTAN
 <script src="https://chapote.fr/widget.js" async
         data-bot-key="pk_…"
         data-color="#C93F17" data-color-text="#ffffff" data-theme="light"
-        data-url-mode="path"></script>
+        data-url-mode="path" data-audience="guest"></script>
 ```
 
 ## 3. Chargement différé
@@ -227,9 +232,12 @@ Transmis (mode public) :
 - un identifiant de visiteur aléatoire, créé par le widget dans le navigateur ;
 - les messages que la personne écrit dans le chat.
 
-« Connecté ou non » n'est **pas** transmis à cette étape : le bot répond pareil à tout le monde.
-L'état connecté arrivera avec le jeton court de l'étape 3 (`docs/CM_MCP.md`), seulement si
-l'utilisateur a donné son accord IA.
+- « connecté ou non », sous forme d'un simple drapeau `guest` ou `member` (`data-audience`, état
+  actuel seulement), sans rien de personnel : il choisit le menu de départ, et une connexion ou une
+  déconnexion ouvre un nouveau fil.
+
+Les données du compte ne passent que par le jeton court du mode « mes données » (`docs/CM_MCP.md`),
+seulement si l'utilisateur a donné son accord IA.
 
 Ne part jamais vers le bot ni vers l'IA :
 
@@ -240,7 +248,8 @@ Ne part jamais vers le bot ni vers l'IA :
 - les commentaires des vidéos ;
 - les noms des comptes (@pseudo).
 
-Le composant ne lit ni la session ni le compte de l'utilisateur.
+Le composant ne lit ni la session ni le compte de l'utilisateur : il reçoit seulement le drapeau
+`signedIn` de `main.tsx`.
 Les consignes demandent au bot de ne jamais demander ni répéter une donnée personnelle.
 
 ## 7. App mobile (à copier dans l'autre conversation, aucune modification ici)
