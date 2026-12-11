@@ -33,14 +33,57 @@
   font-variant-numeric: tabular-nums;
 }
 .ta-bn-mot { font-size: clamp(26px, 7.4vw, 44px); line-height: 1; }
-.ta-bn-logos { display: flex; flex-wrap: wrap; gap: 10px; svg { display: block; } }
+/* État du jour de chaque réseau : pastille de couleur à côté d'un texte qui garde la couleur du texte (contraste). */
+.ta-bn-reseaux {
+  display: grid;
+  gap: 14px;
+  ul { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
+  li {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 10px;
+    min-height: 36px;
+    font-size: 16px;
+    line-height: 1.2;
+  }
+  svg { display: block; }
+}
+.ta-bn-etat {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 600;
+  text-align: end;
+  &::before {
+    content: '';
+    flex: none;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--faint);
+  }
+  [data-acces="oui"] > & { color: var(--text); &::before { background: var(--ok); } }
+  [data-acces="limite"] > & { color: var(--text); &::before { background: var(--warn); } }
+}
+.ta-bn-lien {
+  justify-self: start;
+  color: var(--primary);
+  font-weight: 700;
+  text-decoration: none;
+}
+@media (hover: hover) {
+  .ta-bn-lien:hover { text-decoration: underline; }
+}
 .ta-bn-titre {
   font-size: clamp(44px, 12vw, 112px);
   > span { display: block; }
 }
 .ta-bn-em { color: var(--primary); }
 
-@media (min-width: 960px) {
+@media (width >= 960px) {
   .ta-bn-chiffres { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .ta-bn-ligne {
     align-content: start;
@@ -56,10 +99,10 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .ta-bn-chiffres[data-etat="attente"] :is(.ta-bn-n, .ta-bn-mot, .ta-bn-logos) { opacity: 0; translate: 0 40%; }
+  .ta-bn-chiffres[data-etat="attente"] :is(.ta-bn-n, .ta-bn-mot, .ta-bn-reseaux) { opacity: 0; translate: 0 40%; }
   .ta-bn-chiffres[data-etat="vu"] {
     .ta-bn-n { animation: ta-bn-monte .7s cubic-bezier(.2, .8, .2, 1) both; animation-delay: calc(var(--i) * 140ms); }
-    :is(.ta-bn-mot, .ta-bn-logos) { animation: ta-bn-monte .6s cubic-bezier(.2, .8, .2, 1) both; animation-delay: calc(120ms + var(--i) * 140ms); }
+    :is(.ta-bn-mot, .ta-bn-reseaux) { animation: ta-bn-monte .6s cubic-bezier(.2, .8, .2, 1) both; animation-delay: calc(120ms + var(--i) * 140ms); }
   }
 }
 @keyframes ta-bn-monte {

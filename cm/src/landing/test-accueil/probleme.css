@@ -14,7 +14,7 @@
 @supports (text-wrap-style: pretty) {
   .ta-pb-lead { text-wrap-style: pretty; }
 }
-@media (min-width: 960px) {
+@media (width >= 960px) {
   .ta-pb { --h: clamp(480px, 76svh, 680px); }
   .ta-pb-in { grid-template-columns: 1.05fr .95fr; align-items: center; gap: 40px; }
   .ta-pb-lead { font-size: 21px; }
@@ -133,12 +133,14 @@
   line-height: 1.25;
   transform: translate(-50%, -50%) translate3d(calc(var(--x) * var(--pw)), calc(var(--y) * var(--ph)), var(--z));
   animation: ta-notif-sortie .6s cubic-bezier(.34, 1.45, .64, 1) both;
-  animation-delay: calc(var(--ta-avance, 0ms) + 600ms + var(--i) * 200ms);
-  &:nth-child(1) { --x: -.34; --y: -.15; --z: 15px; }
-  &:nth-child(2) { --x: .36; --y: -.01; --z: 30px; }
-  &:nth-child(3) { --x: -.3; --y: .13; --z: 10px; }
-  &:nth-child(4) { --x: .32; --y: .27; --z: 25px; }
-  &:nth-child(5) { --x: -.12; --y: .41; --z: 40px; }
+  animation-delay: calc(var(--ta-avance, 0ms) + 600ms + var(--i) * 150ms);
+  &:nth-child(1) { --x: -.34; --y: -.2; --z: 15px; }
+  &:nth-child(2) { --x: .36; --y: -.08; --z: 30px; }
+  &:nth-child(3) { --x: -.3; --y: .04; --z: 10px; }
+  &:nth-child(4) { --x: .32; --y: .16; --z: 25px; }
+  &:nth-child(5) { --x: -.36; --y: .28; --z: 40px; }
+  &:nth-child(6) { --x: .3; --y: .4; --z: 20px; }
+  &:nth-child(7) { --x: -.12; --y: .52; --z: 45px; }
   svg { display: block; }
 }
 .ta-notif-txt { display: grid; min-width: 0; }

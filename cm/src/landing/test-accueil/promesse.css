@@ -1,12 +1,16 @@
-/* Promesse. La liste des 5 cartes occupe sa place avant le clic (cachée, pas retirée) : rien ne bouge en dessous. */
+/* Promesse. La liste des cartes occupe sa place avant le clic (cachée, pas retirée) : rien ne bouge en dessous. */
 .ta-pm {
   padding-block: clamp(64px, 12vw, 120px);
   h2 { font-size: clamp(40px, 10.6vw, 84px); }
   h2 > span { display: block; }
 }
 .ta-pm-em { color: var(--primary); }
-.ta-pm-in { display: grid; gap: 40px; }
+.ta-pm-in { container-type: inline-size; display: grid; gap: 40px; }
 .ta-pm-texte { display: grid; justify-items: start; gap: 28px; }
+/* Large : la phrase à gauche, le bouton à droite, et toute la largeur pour les cartes des réseaux. */
+@container (width >= 860px) {
+  .ta-pm-texte { grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 40px; }
+}
 .ta-pm-bouton {
   min-height: 52px;
   padding: 14px 28px;
@@ -23,8 +27,8 @@
 @media (hover: hover) {
   .ta-pm-bouton:hover { background: var(--primary-hover); }
 }
-@media (min-width: 960px) {
-  .ta-pm-in { grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); align-items: center; gap: 48px; }
+@media (width >= 960px) {
+  .ta-pm-in { gap: 56px; }
   .ta-pm h2 { font-size: clamp(48px, 4.4vw, 64px); }
 }
 
@@ -87,9 +91,11 @@
 .ta-pm-video-h { font-size: 13px; font-weight: 700; color: var(--muted); }
 .ta-pm-cibles { display: flex; gap: 6px; svg { display: block; } }
 
-/* Mobile : une ligne par réseau. Chaque carte part du centre de la liste : décalage = (2 - rang) × (sa hauteur + écart). */
+/* Étroit : une ligne par réseau ; le statut passe sous le nom quand la ligne manque de place. Chaque carte part du
+   centre de la liste : décalage = (rang du milieu - rang) × (sa hauteur + écart). */
 .ta-pm-cartes {
   --gap: 10px;
+  --milieu: 3;
   display: grid;
   gap: var(--gap);
   margin: 0;
@@ -98,9 +104,9 @@
 }
 .ta-pm-carte {
   --dx: 0px;
-  --dy: calc((2 - var(--i)) * (100% + var(--gap)));
+  --dy: calc((var(--milieu) - var(--i)) * (100% + var(--gap)));
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
   column-gap: 12px;
   padding-block: 10px;
@@ -112,6 +118,14 @@
   visibility: hidden;
   > .ta-pm-vignette { width: 30px; border-radius: 6px; }
 }
+.ta-pm-txt {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+  min-width: 0;
+}
 .ta-pm-reseau {
   display: flex;
   align-items: center;
@@ -120,7 +134,7 @@
   font-size: 16px;
   svg { flex: none; display: block; }
 }
-.ta-pm-statut { display: inline-flex; align-items: center; gap: 6px; color: var(--text); font-size: 15px; font-weight: 700; }
+.ta-pm-statut { display: inline-flex; align-items: center; gap: 6px; color: var(--text); font-size: 15px; font-weight: 700; line-height: 1.2; }
 .ta-pm-coche {
   flex: none;
   display: block;
@@ -135,21 +149,43 @@
     stroke-dashoffset: 0;
   }
 }
+.ta-pm-boite circle { fill: var(--warn); }
+/* Réseau fermé aux clients : vignette et logo éteints, pastille en texte discret. */
+.ta-pm-off {
+  border-style: dashed;
+  background: transparent;
+  box-shadow: none;
+  > .ta-pm-vignette, .ta-pm-reseau svg { opacity: .45; filter: grayscale(1); }
+  .ta-pm-statut { color: var(--muted); font-weight: 600; }
+}
 
-/* Large : les 5 cartes côte à côte, posées au sol comme la carte vidéo, nées de sa place. */
-@container (min-width: 560px) {
-  .ta-pm-cartes { --gap: 14px; grid-template-columns: repeat(5, minmax(0, 1fr)); align-content: end; min-height: 440px; }
+/* Moyen : deux colonnes de lignes ; chaque carte part du centre de la grille (colonne --c, rangée --r). */
+@container (width >= 560px) {
+  .ta-pm-cartes { --gap: 12px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .ta-pm-carte {
-    --dx: calc((2 - var(--i)) * (100% + var(--gap)));
+    --c: 0;
+    --r: calc((var(--i) - var(--c)) / 2);
+    --dx: calc((.5 - var(--c)) * (100% + var(--gap)));
+    --dy: calc((1.5 - var(--r)) * (100% + var(--gap)));
+    &:nth-child(even) { --c: 1; }
+  }
+}
+
+/* Large : une carte par réseau côte à côte, posées au sol comme la carte vidéo, nées de sa place. */
+@container (width >= 860px) {
+  .ta-pm-cartes { --gap: 14px; grid-template-columns: repeat(7, minmax(0, 1fr)); align-content: end; min-height: 440px; }
+  .ta-pm-carte {
+    --dx: calc((var(--milieu) - var(--i)) * (100% + var(--gap)));
     --dy: -40%;
     grid-template-columns: none;
-    justify-items: start;
+    align-content: start;
     row-gap: 10px;
     padding: 7px 7px 12px;
     > .ta-pm-vignette { width: 100%; border-radius: 10px; }
   }
-  .ta-pm-reseau { gap: 5px; font-size: 13px; svg { width: 15px; height: 15px; } }
-  .ta-pm-statut { font-size: 13px; }
+  .ta-pm-txt { flex-direction: column; align-items: start; gap: 6px; }
+  .ta-pm-reseau { gap: 6px; font-size: 14px; svg { width: 16px; height: 16px; } }
+  .ta-pm-statut { align-items: start; font-size: 13px; svg { width: 16px; height: 16px; } }
 }
 
 .ta-pm-fait {

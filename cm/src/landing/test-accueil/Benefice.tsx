@@ -1,9 +1,12 @@
 import { useEffect, useRef, type CSSProperties, type ReactNode } from 'react'
+import { Link } from 'react-router-dom'
 import { PlatformLogo } from '../../components/PlatformLogo'
-import { PLATEFORMES } from '../../core/fonctionnalites.ts'
 import { t } from '../../i18n'
+import { networkStates } from '../plateformes-logic.ts'
 import { autourDuNombre } from './benefice-logic.ts'
 import './benefice.css'
+
+const RESEAUX = networkStates()
 
 function Chiffre({ n, gabarit, i, children }: { n: number; gabarit: string; i: number; children?: ReactNode }) {
   const [avant, apres] = autourDuNombre(gabarit)
@@ -41,8 +44,19 @@ export default function Benefice() {
     <section className="ta-sec ta-bn" aria-labelledby="ta-bn-titre">
       <div className="ta-wrap">
         <ul ref={liste} className="ta-bn-chiffres">
-          <Chiffre n={PLATEFORMES.length} gabarit={t('{n} plateformes')} i={0}>
-            <span className="ta-bn-logos" aria-hidden="true">{PLATEFORMES.map(p => <PlatformLogo key={p} platform={p} size={26} />)}</span>
+          <Chiffre n={RESEAUX.length} gabarit={t('{n} plateformes')} i={0}>
+            <div className="ta-bn-reseaux">
+              <ul>
+                {RESEAUX.map(s => (
+                  <li key={s.platform} data-acces={s.access}>
+                    <PlatformLogo platform={s.platform} size={22} />
+                    <b>{s.name}</b>
+                    <span className="ta-bn-etat">{t(s.badge)}</span>
+                  </li>
+                ))}
+              </ul>
+              <Link to="/fonctionnalites" className="ta-bn-lien">{t('Le détail, réseau par réseau')}&nbsp;→</Link>
+            </div>
           </Chiffre>
           <Chiffre n={1} gabarit={t('{n} seul planning')} i={1} />
           <Chiffre n={0} gabarit={t('{n} copier-coller')} i={2} />
