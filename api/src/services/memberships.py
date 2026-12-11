@@ -1,4 +1,4 @@
-"""Comptes Chapote : une identité commune, une adhésion par app (user story #33, docs/COMPTES.md).
+"""Comptes Chapote : une identité commune, une adhésion par app (docs/COMPTES.md).
 
 Un compte Chapote = une adresse e-mail (pseudo, prénom, nom, date de naissance, mot de passe ou Google : les mêmes
 partout). Chaque app (chapote.fr, cm, music, emails) a ses membres : une ligne `user_apps` avec un état et un rôle.
@@ -17,6 +17,8 @@ Qui entre dans quelle app à la première connexion (`touch`) :
 - cm : membre si cm est ouvert à tous, si la personne a été invitée (groupe partagé) ou fait partie de l'équipe
   (CM_ACCESS_EMAILS, compte de la routine) ; sinon liste d'attente (« Rejoindre la bêta ») ;
 - emails : outil interne, sur invitation d'un admin seulement (refusé sinon).
+Une adhésion à cm qui devient active (`touch`, `set_membership`) allume « MCP disponible » s'il n'a jamais été réglé
+(services/cm_features.py `enable_mcp_on_activation`).
 
 Les contrôles lisent les adhésions chargées une fois par requête (`load`, appelé par get_current_user).
 """
@@ -163,6 +165,7 @@ async def touch(db: AsyncSession, user, app: str, *, signup: bool = False) -> Us
         user.signup_app = app
     row = (await db.execute(select(UserApp).where(UserApp.user_id == user.id, UserApp.app == app))).scalar_one_or_none()
     now = utcnow()
+    was_active = row is not None and row.status == ACTIVE
     if row is None:
         st = await _initial_status(db, user, app)
         row = UserApp(user_id=user.id, app=app, first_seen_at=now, last_seen_at=now, status=st,
@@ -173,8 +176,16 @@ async def touch(db: AsyncSession, user, app: str, *, signup: bool = False) -> Us
         if row.status == WAITLIST and app == "cm" and await _initial_status(db, user, app) == ACTIVE:
             row.status, row.joined_at = ACTIVE, now
     await db.flush()
+    await _activated(db, user, app, was_active, row, None)
     await load(db, user, refresh=True)
     return row
+
+
+async def _activated(db: AsyncSession, user, app: str, was_active: bool, row: UserApp, by_id: Optional[int]) -> None:
+    """Adhésion à cm qui devient active : « MCP disponible » allumé s'il n'a jamais été réglé."""
+    if app == "cm" and row.status == ACTIVE and not was_active:
+        from src.services import cm_features
+        await cm_features.enable_mcp_on_activation(db, user.id, by_id)
 
 
 async def ensure(db: AsyncSession, user, app: str) -> None:
@@ -185,9 +196,10 @@ async def ensure(db: AsyncSession, user, app: str) -> None:
 
 
 async def set_membership(db: AsyncSession, user: User, app: str, *, status: Optional[str] = None,
-                         role: Optional[str] = None) -> UserApp:
+                         role: Optional[str] = None, by_id: Optional[int] = None) -> UserApp:
     """Change l'état ou le rôle d'une personne dans une app (crée l'adhésion au besoin). Le propriétaire de la
-    plateforme reste admin et membre de tout. Pas de commit."""
+    plateforme reste admin et membre de tout. `by_id` : l'admin qui fait le changement (trace de « MCP disponible »
+    allumé à l'activation sur cm). Pas de commit."""
     if app not in APPS:
         raise ValueError(app)
     if status is not None and status not in STATUSES:
@@ -198,6 +210,7 @@ async def set_membership(db: AsyncSession, user: User, app: str, *, status: Opti
         status, role = ACTIVE, ADMIN
     row = (await db.execute(select(UserApp).where(UserApp.user_id == user.id, UserApp.app == app))).scalar_one_or_none()
     now = utcnow()
+    was_active = row is not None and row.status == ACTIVE
     if row is None:
         row = UserApp(user_id=user.id, app=app, first_seen_at=now, last_seen_at=now,
                       status=status or ACTIVE, role=role or MEMBER)
@@ -214,6 +227,7 @@ async def set_membership(db: AsyncSession, user: User, app: str, *, status: Opti
     if app == "chapote" and role is not None:
         user.is_superadmin = row.role == ADMIN
     await db.flush()
+    await _activated(db, user, app, was_active, row, by_id)
     await load(db, user, refresh=True)
     return row
 
