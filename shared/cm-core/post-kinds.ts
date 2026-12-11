@@ -1,0 +1,244 @@
+// Référentiel des types de publication, lu par la fenêtre (i) du formulaire et par la page publique : description de
+// chaque type, plateformes qui l'acceptent et leurs limites, mêmes chiffres que l'API (services/platforms/*.py,
+// *_service.py, Settings.CM_MAX_UPLOAD_MB). Les phrases sont fabriquées depuis les chiffres par un modèle par clé de
+// limite : un chiffre n'est écrit qu'une fois. Textes français = clés i18n.
+import { PLATFORMS, isPlatform, platformDef, type Platform, type PostKind } from './platforms.ts'
+
+/** Page publique du site qui présente les types de publication (une section par type, ancre = id du type). */
+export const POST_KINDS_PAGE = '/types-de-publication'
+
+/** Clés de limite, dans l'ordre d'affichage des phrases. */
+export const LIMIT_KEYS = [
+  'formats', 'duration_sec', 'short_max_sec', 'reel_max_sec', 'unverified_max_sec', 'max_bytes', 'image_max_bytes',
+  'items', 'items_videos', 'chars', 'choices', 'choice_bytes', 'suites', 'pages',
+] as const
+export type LimitKey = (typeof LIMIT_KEYS)[number]
+
+/** Nombre : maximum ; [min, max] : intervalle ([min, null] : minimum seul) ; liste : formats ; booléen : oui ou non. */
+export type LimitValue = number | readonly [number, number | null] | readonly string[] | boolean
+export type Limits = Partial<Record<LimitKey, LimitValue>>
+
+export interface PostKindEntry { kind: PostKind; label: string; description: string }
+/** `kind` et `platform` valent « * » sur la ligne globale (taille d'un fichier envoyé à cm, tous types confondus).
+ *  `by_account` : clés dont la limite réelle dépend du compte (plafond du créateur, chaîne non vérifiée). */
+export interface PostKindRuleEntry {
+  kind: PostKind | '*'
+  platform: Platform | '*'
+  limits: Limits
+  by_account?: readonly LimitKey[]
+  notes?: readonly string[]
+}
+
+/** Le bloc entre les deux marqueurs est du JSON, une ligne par type, lu tel quel par le test de l'API. */
+export const POST_KINDS: readonly PostKindEntry[] = [
+  // POST_KINDS:debut
+  {"kind": "video", "label": "Vidéo", "description": "Une vidéo et son texte, publiée sur chaque réseau dans son format : Reel, Short, vidéo ou épisode."},
+  {"kind": "image", "label": "Image", "description": "Une photo seule, avec son texte."},
+  {"kind": "text", "label": "Texte", "description": "Un texte sans image ni vidéo."},
+  {"kind": "carousel", "label": "Carrousel", "description": "Plusieurs photos, et sur certains réseaux des vidéos, à faire défiler dans une seule publication."},
+  {"kind": "story", "label": "Story", "description": "Une photo ou une vidéo verticale, visible une journée."},
+  {"kind": "audio", "label": "Son", "description": "Un fichier son publié en épisode dans le flux de l’émission."},
+  {"kind": "poll", "label": "Sondage", "description": "Une question et ses choix de réponse."},
+  {"kind": "long_text", "label": "Texte long", "description": "Un texte long joint sous un court texte affiché."},
+  {"kind": "thread", "label": "Fil de posts", "description": "Un premier post suivi de posts publiés en réponse, à lire d’affilée."},
+  {"kind": "document", "label": "Document", "description": "Un PDF à feuilleter page par page dans la publication."},
+  // POST_KINDS:fin
+]
+
+/** Une ligne par couple type × plateforme (plus la ligne globale), lue telle quelle par le test de l'API. */
+export const POST_KIND_RULES: readonly PostKindRuleEntry[] = [
+  // POST_KIND_RULES:debut
+  {"kind": "*", "platform": "*", "limits": {"max_bytes": 1073741824}},
+  {"kind": "video", "platform": "tiktok", "limits": {"formats": ["MP4", "MOV", "WebM"], "duration_sec": 600, "max_bytes": 1073741824}, "by_account": ["duration_sec"], "notes": ["TikTok peut fixer une durée plus courte pour un créateur."]},
+  {"kind": "video", "platform": "youtube", "limits": {"formats": ["MP4", "MOV", "WebM"], "short_max_sec": 180, "duration_sec": 43200, "unverified_max_sec": 900, "max_bytes": 1073741824}, "by_account": ["unverified_max_sec"], "notes": ["Short : vidéo verticale ou carrée.", "Short ou vidéo au choix dans les options ; sans choix, le format suit la durée."]},
+  {"kind": "video", "platform": "instagram", "limits": {"formats": ["MP4", "MOV"], "duration_sec": [3, 900], "max_bytes": 314572800}, "notes": ["Publiée en Reel."]},
+  {"kind": "video", "platform": "threads", "limits": {"formats": ["MP4", "MOV"], "duration_sec": 300, "max_bytes": 1073741824}},
+  {"kind": "video", "platform": "facebook", "limits": {"formats": ["MP4", "MOV"], "reel_max_sec": 90, "duration_sec": 14400, "max_bytes": 1073741824}, "notes": ["Reel ou vidéo classique au choix dans les options ; en automatique, le format suit la durée."]},
+  {"kind": "video", "platform": "podcast", "limits": {"formats": ["MP4", "MOV", "WebM"], "duration_sec": [1, null]}, "notes": ["cm garde le son de la vidéo pour l’épisode."]},
+  {"kind": "video", "platform": "linkedin", "limits": {"formats": ["MP4"], "duration_sec": [3, 1800], "max_bytes": [76800, 524288000]}},
+  {"kind": "image", "platform": "instagram", "limits": {"formats": ["JPEG", "PNG", "WebP"], "image_max_bytes": 8388608}, "notes": ["PNG et WebP sont convertis en JPEG avant l’envoi.", "Compte connecté officiellement seulement, pas par la routine."]},
+  {"kind": "image", "platform": "threads", "limits": {"formats": ["JPEG", "PNG"], "image_max_bytes": 8388608}},
+  {"kind": "image", "platform": "facebook", "limits": {"formats": ["JPEG", "PNG"], "image_max_bytes": 10485760}},
+  {"kind": "image", "platform": "linkedin", "limits": {"formats": ["JPEG", "PNG", "GIF"], "image_max_bytes": 10485760}},
+  {"kind": "text", "platform": "threads", "limits": {"chars": 500}, "notes": ["Un emoji compte pour plusieurs caractères."]},
+  {"kind": "text", "platform": "facebook", "limits": {"chars": 5000}, "notes": ["Un texte, un lien, ou les deux."]},
+  {"kind": "text", "platform": "linkedin", "limits": {"chars": 3000}},
+  {"kind": "carousel", "platform": "instagram", "limits": {"formats": ["JPEG", "PNG", "WebP", "MP4", "MOV"], "items": [2, 10], "items_videos": true, "image_max_bytes": 8388608}, "notes": ["Une vidéo du carrousel suit les règles d’une vidéo sur ce réseau.", "Compte connecté officiellement seulement, pas par la routine."]},
+  {"kind": "carousel", "platform": "threads", "limits": {"formats": ["JPEG", "PNG", "MP4", "MOV"], "items": [2, 20], "items_videos": true, "image_max_bytes": 8388608}, "notes": ["Une vidéo du carrousel suit les règles d’une vidéo sur ce réseau."]},
+  {"kind": "carousel", "platform": "facebook", "limits": {"formats": ["JPEG", "PNG"], "items": [2, 10], "items_videos": false, "image_max_bytes": 10485760}},
+  {"kind": "carousel", "platform": "linkedin", "limits": {"formats": ["JPEG", "PNG", "GIF"], "items": [2, 20], "items_videos": false, "image_max_bytes": 10485760}},
+  {"kind": "story", "platform": "instagram", "limits": {"formats": ["JPEG", "PNG", "WebP", "MP4", "MOV"], "duration_sec": [3, 60], "max_bytes": 104857600, "image_max_bytes": 8388608}, "notes": ["Une photo ou une vidéo.", "Compte connecté officiellement seulement, pas par la routine."]},
+  {"kind": "story", "platform": "facebook", "limits": {"formats": ["JPEG", "PNG", "MP4", "MOV"], "duration_sec": [3, 60], "max_bytes": 1073741824, "image_max_bytes": 10485760}, "notes": ["Une photo ou une vidéo."]},
+  {"kind": "audio", "platform": "podcast", "limits": {"formats": ["MP3", "M4A"], "duration_sec": [1, null]}},
+  {"kind": "poll", "platform": "threads", "limits": {"chars": 500, "choices": [2, 4], "choice_bytes": 25}, "notes": ["La limite de caractères vaut pour la question ; un emoji compte pour plusieurs."]},
+  {"kind": "long_text", "platform": "threads", "limits": {"chars": 10000}, "notes": ["Le texte affiché au-dessus suit la limite d’un texte Threads ; un emoji compte pour plusieurs caractères."]},
+  {"kind": "thread", "platform": "threads", "limits": {"chars": 500, "suites": [1, 10]}, "notes": ["La limite de caractères vaut pour chaque post du fil ; un emoji compte pour plusieurs."]},
+  {"kind": "document", "platform": "linkedin", "limits": {"formats": ["PDF"], "max_bytes": 104857600, "pages": 300}},
+  // POST_KIND_RULES:fin
+]
+
+/** Unité d'une valeur, formatée par chaque projet (durée : readableDuration ; octets, nombres, listes : à sa façon).
+ *  null : clé oui / non, sans valeur affichée. */
+export type RuleUnit = 'sec' | 'bytes' | 'count' | 'chars' | 'list'
+export const LIMIT_UNITS: Readonly<Record<LimitKey, RuleUnit | null>> = {
+  formats: 'list', duration_sec: 'sec', short_max_sec: 'sec', reel_max_sec: 'sec', unverified_max_sec: 'sec',
+  max_bytes: 'bytes', image_max_bytes: 'bytes', items: 'count', items_videos: null, chars: 'chars',
+  choices: 'count', choice_bytes: 'count', suites: 'count', pages: 'count',
+}
+
+/** Forme d'une valeur : `max` (nombre), `range` ([min, max]), `min` ([min, null]), `list`, `yes` / `no` (booléen). */
+export type LimitShape = 'max' | 'range' | 'min' | 'list' | 'yes' | 'no'
+
+/** Modèle de phrase de chaque clé, par forme de valeur ; variables {min}, {max}, {list}. */
+export const RULE_TEXTS: Readonly<Record<LimitKey, Partial<Record<LimitShape, string>>>> = {
+  formats: { list: 'Formats : {list}' },
+  duration_sec: { max: 'Durée : {max} au plus', range: 'Durée : de {min} à {max}', min: 'Durée : {min} au moins' },
+  short_max_sec: { max: 'Short : {max} au plus' },
+  reel_max_sec: { max: 'Reel : {max} au plus' },
+  unverified_max_sec: { max: 'Chaîne non vérifiée : {max} au plus' },
+  max_bytes: { max: 'Fichier de {max} au plus', range: 'Fichier de {min} à {max}' },
+  image_max_bytes: { max: 'Image de {max} au plus' },
+  items: { range: 'De {min} à {max} éléments' },
+  items_videos: { yes: 'Photos et vidéos mélangées', no: 'Photos seulement, pas de vidéo' },
+  chars: { max: '{max} caractères au plus' },
+  choices: { range: 'De {min} à {max} choix' },
+  choice_bytes: { max: 'Choix de {max} octets au plus (é et à comptent 2, un emoji 4 ou plus)' },
+  suites: { range: 'De {min} à {max} posts après le premier' },
+  pages: { max: '{max} pages au plus' },
+}
+
+/** Phrases qui réunissent plusieurs clés (variables nommées) ; la première dont toutes les clés sont présentes passe
+ *  avant les modèles de ces clés. */
+export const RULE_COMBINED: readonly { keys: readonly LimitKey[]; vars: readonly string[]; text: string }[] = [
+  {
+    keys: ['short_max_sec', 'duration_sec', 'unverified_max_sec'], vars: ['short', 'long', 'unverified'],
+    text: 'Short jusqu’à {short} ; au-delà, vidéo jusqu’à {long} ({unverified} si la chaîne n’est pas vérifiée)',
+  },
+  { keys: ['short_max_sec', 'duration_sec'], vars: ['short', 'long'], text: 'Short jusqu’à {short} ; au-delà, vidéo jusqu’à {long}' },
+  { keys: ['reel_max_sec', 'duration_sec'], vars: ['reel', 'long'], text: 'Reel jusqu’à {reel} ; au-delà, vidéo classique jusqu’à {long}' },
+]
+
+/** Mention d'une limite qui dépend du compte. */
+export const BY_ACCOUNT = 'selon le compte'
+
+export type RuleValue = { value: number; unit: Exclude<RuleUnit, 'list'> } | { value: readonly string[]; unit: 'list' }
+/** Une phrase : `text` (clé i18n) et ses variables. `key` : 'note' pour une note libre. */
+export interface KindRule { key: LimitKey | 'note'; text: string; values: Readonly<Record<string, RuleValue>>; byAccount: boolean }
+
+const isList = (v: LimitValue): v is readonly string[] => Array.isArray(v) && v.every(x => typeof x === 'string')
+const isRange = (v: LimitValue): v is readonly [number, number | null] => Array.isArray(v) && typeof v[0] === 'number'
+
+export function limitShape(value: LimitValue): LimitShape {
+  if (typeof value === 'boolean') return value ? 'yes' : 'no'
+  if (typeof value === 'number') return 'max'
+  if (isRange(value)) return value[1] === null ? 'min' : 'range'
+  return 'list'
+}
+
+type NumberUnit = Exclude<RuleUnit, 'list'>
+
+function single(key: LimitKey, value: LimitValue): Record<string, RuleValue> {
+  if (typeof value === 'boolean') return {}
+  if (isList(value)) return { list: { value, unit: 'list' } }
+  const unit = LIMIT_UNITS[key] as NumberUnit
+  if (typeof value === 'number') return { max: { value, unit } }
+  const [min, max] = value as readonly [number, number | null]
+  return max === null ? { min: { value: min, unit } } : { min: { value: min, unit }, max: { value: max, unit } }
+}
+
+/** Valeur d'une clé dans une phrase combinée : son maximum. */
+function upper(key: LimitKey, value: LimitValue): RuleValue {
+  const n = typeof value === 'number' ? value : isRange(value) ? value[1] ?? value[0] : 0
+  return { value: n, unit: LIMIT_UNITS[key] as NumberUnit }
+}
+
+function phrases(entry: PostKindRuleEntry): KindRule[] {
+  const { limits } = entry
+  const byAccount = new Set(entry.by_account ?? [])
+  const done = new Set<LimitKey>()
+  const out: KindRule[] = []
+  for (const key of LIMIT_KEYS) {
+    const value = limits[key]
+    if (value === undefined || done.has(key)) continue
+    const combo = RULE_COMBINED.find(c => c.keys.includes(key) && c.keys.every(k => limits[k] !== undefined))
+    if (combo) {
+      const values = Object.fromEntries(combo.keys.map((k, i) => [combo.vars[i], upper(k, limits[k] as LimitValue)]))
+      combo.keys.forEach(k => done.add(k))
+      out.push({ key, text: combo.text, values, byAccount: combo.keys.some(k => byAccount.has(k)) })
+      continue
+    }
+    done.add(key)
+    const text = RULE_TEXTS[key][limitShape(value)]
+    if (text) out.push({ key, text, values: single(key, value), byAccount: byAccount.has(key) })
+  }
+  for (const note of entry.notes ?? []) out.push({ key: 'note', text: note, values: {}, byAccount: false })
+  return out
+}
+
+const KINDS_BY_ID = new Map<string, PostKindEntry>(POST_KINDS.map(e => [e.kind, e]))
+const RULE_BY_PAIR = new Map<string, PostKindRuleEntry>(POST_KIND_RULES.map(r => [`${r.kind}|${r.platform}`, r]))
+
+/** Ordre des types du référentiel. */
+export const POST_KIND_ORDER: readonly PostKind[] = POST_KINDS.map(e => e.kind)
+
+/** Libellé français d'un type (clé i18n) ; un type inconnu du référentiel garde son identifiant. */
+export function kindLabel(kind: string): string {
+  return KINDS_BY_ID.get(kind)?.label ?? kind
+}
+
+/** Description française d'un type (clé i18n) ; '' pour un type inconnu. */
+export function kindDescription(kind: string): string {
+  return KINDS_BY_ID.get(kind)?.description ?? ''
+}
+
+/** Phrases des règles d'un type sur une plateforme ; [] pour un couple absent du référentiel. */
+export function kindRules(kind: string, platform: string): KindRule[] {
+  const entry = kind === '*' || platform === '*' ? undefined : RULE_BY_PAIR.get(`${kind}|${platform}`)
+  return entry ? phrases(entry) : []
+}
+
+/** Phrases de la ligne globale : taille d'un fichier envoyé à cm, tous types et réseaux confondus. */
+export function uploadRules(): KindRule[] {
+  const entry = RULE_BY_PAIR.get('*|*')
+  return entry ? phrases(entry) : []
+}
+
+const globalMax = RULE_BY_PAIR.get('*|*')?.limits.max_bytes
+/** Taille d'un fichier envoyé à cm, au plus (octets). */
+export const MAX_UPLOAD_BYTES = typeof globalMax === 'number' ? globalMax : 0
+
+export interface KindPlatform { platform: string; label: string; rules: KindRule[] }
+
+/** Plateformes d'un type : celles de `postKinds` (GET /config → post_kinds), sinon toutes celles du référentiel.
+ *  Ordre du registre ; une plateforme inconnue de ce front vient après, par son identifiant, sans règle. */
+export function kindPlatforms(kind: string, postKinds?: Partial<Record<string, readonly string[]>> | null): KindPlatform[] {
+  const ids = postKinds
+    ? [...new Set(postKinds[kind] ?? [])]
+    : POST_KIND_RULES.filter(r => r.kind === kind).map(r => r.platform as string)
+  const rank = (p: string) => (isPlatform(p) ? PLATFORMS.findIndex(d => d.id === p) : PLATFORMS.length)
+  return ids
+    .map((p, i) => ({ p, i }))
+    .sort((a, b) => rank(a.p) - rank(b.p) || a.i - b.i)
+    .map(({ p }) => isPlatform(p)
+      ? { platform: p, label: platformDef(p).label, rules: kindRules(kind, p) }
+      : { platform: p, label: p, rules: [] })
+}
+
+export const DURATION_TEXTS = { s: '{n} s', min: '{n} min', h: '{n} h' } as const
+
+/** Durée lisible : heures ou minutes entières quand elles tombent juste, sinon secondes. */
+export function readableDuration(sec: number): { text: string; n: number } {
+  if (sec >= 3600 && sec % 3600 === 0) return { text: DURATION_TEXTS.h, n: sec / 3600 }
+  if (sec >= 60 && sec % 60 === 0) return { text: DURATION_TEXTS.min, n: sec / 60 }
+  return { text: DURATION_TEXTS.s, n: sec }
+}
+
+/** Tous les textes (clés françaises) de ce module : chaque projet vérifie qu'ils ont leur anglais. */
+export const POST_KINDS_TEXTS: readonly string[] = [...new Set([
+  ...POST_KINDS.flatMap(e => [e.label, e.description]),
+  ...POST_KIND_RULES.flatMap(r => r.notes ?? []),
+  ...Object.values(RULE_TEXTS).flatMap(t => Object.values(t)),
+  ...RULE_COMBINED.map(c => c.text),
+  BY_ACCOUNT,
+  ...Object.values(DURATION_TEXTS),
+])]
