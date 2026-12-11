@@ -446,7 +446,7 @@ export default function NewPost() {
 
         {step === 1 ? (
           <>
-            <ComposeMediaCard kinds={kinds} onKind={setKind} kind={kind} video={video} asset={asset} image={image} sound={sound} items={items} minItems={minItems} maxItems={maxItems}
+            <ComposeMediaCard kinds={kinds} onKind={setKind} kind={kind} accounts={all} video={video} asset={asset} image={image} sound={sound} items={items} minItems={minItems} maxItems={maxItems}
               hasMedia={hasVideo} busy={busy} libraryEnabled={!!robot.data?.enabled && drive} config={config} org={org} headers={headers}
               onPickVideo={pickVideo} onPickImage={pickImage} onPickSound={chooseSoundFile} onPickItems={pickItems} onLibrary={() => setLibrary(true)}
               onRemoveItem={i => setItems(list => list.filter((_, j) => j !== i))} />
