@@ -10,6 +10,7 @@ Client `linkedin_service` appelé par attribut de module : les tests remplacent 
 n'importe quel `li.*`). cm_service et cm_jobs sont importés dans les fonctions (cycles d'import). Journalisation :
 logger `src.services.cm_jobs`, jamais de jeton (seulement `e.code`).
 """
+import asyncio
 import logging
 from typing import Any, Optional
 
@@ -26,6 +27,7 @@ from src.models.cm import (
     CmTarget,
     LinkedInAccount,
 )
+from src.services import cm_media_direct
 from src.services import linkedin_service as li
 from src.services.platforms import options as opt
 from src.services.platforms.base import Fail, PlatformAdapter, Retry, _slugify, _with_hashtags, bad
@@ -81,8 +83,8 @@ async def _content(t, post, token: str, author: str) -> Optional[dict]:
         return li.multi_image_content(urns)
     if post.kind == POST_KIND_VIDEO:
         if not t.ig_container_id:
-            async with cm.local_file(post.media_path) as path:
-                t.ig_container_id = await li.upload_video(token, author, path)
+            with await asyncio.to_thread(cm_media_direct.open_media, post.media_path) as f:
+                t.ig_container_id = await li.upload_video(token, author, f)
         return li.media_content(t.ig_container_id)
     if post.kind == POST_KIND_DOCUMENT:
         async with cm.local_file(post.media_path) as path:

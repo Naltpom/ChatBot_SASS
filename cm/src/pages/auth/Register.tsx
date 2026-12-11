@@ -105,7 +105,7 @@ export default function Register() {
   }
 
   return (
-    <AuthLayout aside={<h2>{t('Planifiez une fois.')}<br /><span className="em">{t('Publiez partout.')}</span></h2>}>
+    <AuthLayout>
       {challenge ? <TwoFactor challenge={challenge} onDone={done} onBack={() => setChallenge(null)} /> : (
         <>
           <ol className="reg-steps" aria-label={t('Étapes')}>

@@ -4,6 +4,12 @@ Allow: /privacy
 Allow: /terms
 Allow: /politique-ia
 Allow: /avis
+Allow: /mentions-legales
+Allow: /fonctionnalites
+Allow: /vision
+Allow: /connecteur-mcp
+Allow: /types-de-publication
+Allow: /legal/
 Disallow: /api/
 Disallow: /promo
 

@@ -3,10 +3,10 @@ retirée quand la publication s'arrêterait à son heure (Diffusion manuelle, dr
 moins de 2 min de sa sortie ; nouvel essai qui retire une vidéo notée en échec ; absence confirmée avant de conclure
 à une suppression dans Studio ; modification commitée pendant un appel à YouTube gardée ; Short relu dans Studio ;
 vidéo sortie depuis plus de 30 jours relue puis modifiée seulement quand cm a un changement à reporter ; envois
-anticipés limités par passage, vidéo copiée par la tâche d'envoi et recopiée si elle est remplacée pendant la copie ;
-départ arrêté trop tard pour retirer la vidéo : la cible suit sa sortie ; chaîne déconnectée (route et effacement
-RGPD compris) ; avancement tenu par cm ; visibilité baissée juste avant l'heure ; historique gardé tant que la
-cible n'est pas terminée. Google simulé par un httpx.MockTransport (aucun appel réseau)."""
+anticipés limités par passage, vidéo lue sans copie par la tâche d'envoi et rouverte si elle est remplacée pendant
+l'ouverture ; départ arrêté trop tard pour retirer la vidéo : la cible suit sa sortie ; chaîne déconnectée (route et
+effacement RGPD compris) ; avancement tenu par cm ; visibilité baissée juste avant l'heure ; historique gardé tant que
+la cible n'est pas terminée. Google simulé par un httpx.MockTransport (aucun appel réseau)."""
 import json
 import struct
 from contextlib import asynccontextmanager
@@ -32,6 +32,7 @@ from src.services import (
     cm_account_data,
     cm_diffusion,
     cm_jobs,
+    cm_media_direct,
     cm_oauth,
     cm_platform_access,
     cm_provisional,
@@ -39,9 +40,7 @@ from src.services import (
     platforms,
     youtube_ahead,
     youtube_jobs,
-    youtube_target,
 )
-from src.services import cm_media_store as store
 from src.services import youtube_service as yt
 from src.services.crypto import encrypt_secret
 from src.services.platforms import youtube as youtube_adapter
@@ -395,9 +394,9 @@ async def test_old_video_is_left_alone_until_cm_changes_it(pg_session, cmyt, goo
     assert google.calls == []
 
 
-# --------------------------------------------------------------------------- envoi anticipé : lots et copie
+# --------------------------------------------------------------------------- envoi anticipé : lots et lecture
 
-async def test_ahead_uploads_are_limited_and_copied_by_the_upload_task(pg_session, cmyt, google):
+async def test_ahead_uploads_are_limited_and_read_by_the_upload_task(pg_session, cmyt, google):
     u, acc = await _owner(pg_session)
     for hours in (3, 4, 5):
         await _post(pg_session, u, acc, ahead=timedelta(hours=hours))
@@ -412,34 +411,35 @@ async def test_ahead_uploads_are_limited_and_copied_by_the_upload_task(pg_sessio
     assert len(await _uploads(pg_session)) == 3
 
 
-async def test_video_replaced_during_the_copy_is_copied_again(pg_session, pg_engine, cmyt, google, monkeypatch):
+async def test_video_replaced_while_opening_is_opened_again(pg_session, pg_engine, cmyt, google, monkeypatch):
     u, acc = await _owner(pg_session)
     post_id = await _post(pg_session, u, acc)
     await cm_jobs.upload_ahead(pg_session)
     yp, = await _uploads(pg_session)
     new = cm_service.media_dir() / "nouvelle.mp4"
     new.write_bytes(_mp4(600, pad=4000))
-    copied: list[str] = []
-    real_copy, real_source = store.copy_to, youtube_jobs._source
+    opened: list[str] = []
+    real_open, real_source = cm_media_direct.open_media, youtube_jobs._source
     other = async_sessionmaker(pg_engine, class_=AsyncSession, expire_on_commit=False)
 
-    def copy(path, dest):
-        copied.append(path)
-        real_copy(path, dest)
+    def open_media(path):
+        opened.append(path)
+        return real_open(path)
 
     async def source(db, post):
-        if len(copied) == 1 and len(sources) == 1:      # remplacement commité pendant la première copie
+        if len(opened) == 1 and len(sources) == 1:      # remplacement commité pendant la première ouverture
             async with other() as s:
                 await s.execute(update(CmPost).where(CmPost.id == post_id).values(media_path=str(new)))
                 await s.commit()
         sources.append(1)
         return await real_source(db, post)
     sources: list[int] = []
-    monkeypatch.setattr(store, "copy_to", copy)
+    monkeypatch.setattr(cm_media_direct, "open_media", open_media)
     monkeypatch.setattr(youtube_jobs, "_source", source)
     await youtube_jobs.process_post(pg_session, yp)
-    assert len(copied) == 2 and copied[1] == str(new) and copied[0] != str(new)
+    assert len(opened) == 2 and opened[1] == str(new) and opened[0] != str(new)
     assert google.uploads == [new.read_bytes()]
+    assert list(youtube_jobs.tmp_dir().iterdir()) == []
 
 
 # --------------------------------------------------------------------------- déconnexion de la chaîne

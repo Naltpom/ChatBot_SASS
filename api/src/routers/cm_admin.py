@@ -2,9 +2,8 @@
 de l'app « cm » au rôle `admin`, et le propriétaire de la plateforme : services/memberships.py). Être admin de
 chapote.fr ne donne rien ici.
 
-Toutes les routes passent par `require_cm_admin` : en production, second facteur obligatoire, et une session
-ouverte par un appareil de confiance seul répond 403 `twofa_session_required` (le site lance alors la
-re-vérification POST /api/auth/2fa/step-up puis réessaie).
+Toutes les routes passent par `require_cm_admin` (second facteur en production, 403 `twofa_session_required` →
+step-up), sauf les textes légaux : `get_cm_admin_user` (routers/cm_auth.py), qui accepte aussi le jeton de service.
 
 - `GET /api/cm/admin` : le tableau de bord (un état par rubrique).
 - Diffusion (services/cm_diffusion.py) : `GET /api/cm/admin/diffusion` ; `PUT /api/cm/admin/diffusion/{platform}
@@ -14,7 +13,7 @@ re-vérification POST /api/auth/2fa/step-up puis réessaie).
   `DELETE /api/cm/admin/notifications/{key}` (retour au niveau du catalogue). Rendent la liste à jour.
 - Textes légaux (services/cm_legal.py) : `GET /api/cm/admin/legal` ; `PUT /api/cm/admin/legal/{kind}/draft`
   (crée ou modifie le brouillon) ; `DELETE /api/cm/admin/legal/{kind}/draft` ;
-  `POST /api/cm/admin/legal/{kind}/publish`. Rendent la liste à jour.
+  `POST /api/cm/admin/legal/{kind}/publish`. Rendent la liste à jour. Session d'admin ou jeton de service (ci-dessus).
 - « Quoi de neuf » (services/cm_changelog.py) : `GET /api/cm/admin/changelog[?q=]` ; `POST` ;
   `PATCH /api/cm/admin/changelog/{id}` ; `DELETE /api/cm/admin/changelog/{id}`.
 - User stories (services/cm_user_stories.py) : `GET /api/cm/admin/user-stories[?q=]` ; `POST` ;
@@ -76,6 +75,7 @@ from src.core.time import utcnow
 from src.i18n import lang_of
 from src.models.cm_admin import CmChangelogEntry, CmUserStory
 from src.models.user import User
+from src.routers.cm_auth import get_cm_admin_user
 from src.services import (cm_admin_levels, cm_admin_users, cm_ai_connections, cm_changelog, cm_diffusion, cm_features,
                           cm_launch, cm_legal, cm_platform_access, cm_quotas, cm_user_stories, cm_vision, memberships,
                           platforms)
@@ -200,13 +200,13 @@ def _legal_error(e: LegalError) -> HTTPException:
 
 
 @router.get("/legal")
-async def list_legal(request: Request, db: AsyncSession = Depends(get_db), user: User = Depends(require_cm_admin)):
+async def list_legal(request: Request, db: AsyncSession = Depends(get_db), user: User = Depends(get_cm_admin_user)):
     return await cm_legal.admin_out(db, _lang(request))
 
 
 @router.put("/legal/{kind}/draft")
 async def save_draft(kind: str, body: DraftIn, request: Request, db: AsyncSession = Depends(get_db),
-                     user: User = Depends(require_cm_admin)):
+                     user: User = Depends(get_cm_admin_user)):
     try:
         await cm_legal.save_draft(db, kind, body.model_dump(exclude_unset=True), user.id)
     except LegalError as e:
@@ -217,7 +217,7 @@ async def save_draft(kind: str, body: DraftIn, request: Request, db: AsyncSessio
 
 @router.delete("/legal/{kind}/draft")
 async def delete_draft(kind: str, request: Request, db: AsyncSession = Depends(get_db),
-                       user: User = Depends(require_cm_admin)):
+                       user: User = Depends(get_cm_admin_user)):
     try:
         await cm_legal.delete_draft(db, kind)
     except LegalError as e:
@@ -228,7 +228,7 @@ async def delete_draft(kind: str, request: Request, db: AsyncSession = Depends(g
 
 @router.post("/legal/{kind}/publish")
 async def publish(kind: str, request: Request, db: AsyncSession = Depends(get_db),
-                  user: User = Depends(require_cm_admin)):
+                  user: User = Depends(get_cm_admin_user)):
     """Publie le brouillon. Les e-mails partent ensuite par lots (tâche planifiée), jamais deux fois."""
     try:
         await cm_legal.publish(db, kind, user.id)

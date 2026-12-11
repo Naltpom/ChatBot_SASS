@@ -165,7 +165,7 @@ test('phrases finales : modèle, valeurs mises en forme, listes jointes par « ,
   assert.deepEqual(sentences('video', 'youtube'), [
     'Formats : MP4, MOV, WebM',
     'Short jusqu’à 3\u00a0min ; au-delà, vidéo jusqu’à 12\u00a0h (15\u00a0min si la chaîne n’est pas vérifiée)',
-    'Fichier de 1\u00a0Go au plus',
+    'Fichier de 256\u00a0Go au plus',
     'Short : vidéo verticale ou carrée.',
     'Short ou vidéo au choix dans les options ; sans choix, le format suit la durée.',
   ])

@@ -1,83 +1,96 @@
 # Chapote CM : page d'accueil et questions fréquentes
 
-Source : page d'accueil de cm.chapote.fr (cm/src/pages/Landing.tsx). Textes repris tels quels.
+Source : page d'accueil de cm.chapote.fr (cm/src/pages/Accueil.tsx et cm/src/landing/accueil/). Textes repris tels quels, au tutoiement comme sur la page.
 
-## Planifiez une fois. Publiez partout.
+## Tu postes encore ton contenu à la main sur chaque réseau ?
 
-Vos vidéos courtes sur TikTok, YouTube et Instagram, à l'heure choisie, sur tous vos comptes. Et toutes vos statistiques au même endroit.
+Chapote CM · planning de publication.
 
+Programme-le une fois, il part à l'heure sur tous tes réseaux et ton podcast.
+
+- Connexion officielle à chaque réseau, sans tes mots de passe.
+- Tes fichiers hébergés en France.
 - Gratuit pendant la bêta.
-- Connexion officielle TikTok, Google et Meta.
-- Vos vidéos stockées en France.
 
-Réseaux pris en charge : TikTok, YouTube, Instagram.
-
-Créer un compte : https://cm.chapote.fr/inscription (bouton « Planifier mes vidéos gratuitement »).
+Créer un compte : https://cm.chapote.fr/inscription (bouton « Créer mon compte gratuit », ou « Rejoindre la bêta privée » pendant la bêta privée).
 Se connecter : https://cm.chapote.fr/connexion.
 
-## Ce que fait Chapote CM
+## Réseaux : où part ta publication
 
-Tout ce qu'il faut pour publier régulièrement, sans jongler entre trois applications.
+Planifie une fois. Tu prépares la publication une fois pour tous tes comptes. Chaque carte montre ce que le réseau en fait aujourd'hui.
 
-### Publication multi-réseaux : une vidéo, tous vos comptes.
-Envoyez la vidéo une fois. Choisissez les comptes TikTok, YouTube et Instagram, une légende commune ou propre à chacun, et l'heure. Rien ne part avant.
+- YouTube : disponible, publiée à l'heure choisie.
+- Instagram : disponible, publiée à l'heure choisie.
+- Threads : disponible, publiée à l'heure choisie.
+- Facebook : disponible, publiée à l'heure choisie.
+- Podcast : disponible, par flux RSS.
+- LinkedIn : disponible, sans statistiques pour l'instant.
+- TikTok : disponible ; la vidéo arrive dans ton app TikTok, en brouillon ou publiée en privé, et tu valides la publication dans l'app TikTok.
 
-### Planning : toute la semaine d'un coup d'œil.
-Ce qui est programmé, ce qui est parti et ce qui a échoué, jour par jour. Chaque publication montre son statut sur chaque réseau.
+Le détail, réseau par réseau : https://cm.chapote.fr/fonctionnalites.
 
-### Statistiques : vos chiffres réunis, sans tableur.
-Vues, abonnés, j'aime, partages et engagement sur 7 jours, 30 jours, 90 jours ou un an. Par compte ou par groupe.
+## Content Manager : glisse, c'est programmé.
 
-### Groupes et partage : par client, artiste ou chaîne. Et en équipe.
-Rangez vos comptes en groupes : planning et statistiques se filtrent d'un geste. Partagez un groupe avec d'autres personnes, comme administrateur, éditeur ou lecteur.
+Glisse une vidéo sur jeudi et elle part jeudi à l'heure choisie, même ordinateur éteint. Chaque publication montre son statut sur chaque réseau, jour par jour.
 
-## Prêt en trois étapes
+## Community Manager : tes commentaires YouTube, rangés au même endroit.
 
-1. Connectez vos comptes : par les connexions officielles de TikTok, Google et Meta.
-2. Planifiez : une vidéo, les comptes ou un groupe, et l'heure.
-3. Suivez les résultats : le statut de chaque publication, puis vos statistiques.
+Les commentaires de tes vidéos arrivent dans une seule liste. Tu les lis, tu les ranges par étiquettes et tu ouvres la vidéo d'un geste. Répondre depuis Chapote CM viendra après la revue de Google.
 
-## Pourquoi Chapote CM
+## Rien ne part sans toi.
 
-Mot de Nathan, créateur de Chapote :
-« J'ai créé un compte Instagram, puis un second. Publier régulièrement demandait une planification, et l'app ne le permettait pas. Ensuite, pour plus de visibilité, pourquoi ne pas publier sur TikTok et YouTube ? Là, une vraie galère : je me retrouve avec 6 comptes, un planning pour chacun, et les mêmes vidéos en plus.
-J'ai cherché à automatiser, mais je ne gardais aucun visuel, ni la cohérence, ni même le suivi des stats. Certes, avec l'IA, on peut demander des bilans, mais rien n'est moins sûr. Donc l'appli, c'était pour moi.
-Puis, au fil des démarches de demande d'API auprès de TikTok, Meta et YouTube, il fallait qu'elle ne soit pas personnelle mais utilisable par tous. La voici en V1, pour publier des vidéos courtes verticales sur TikTok, Instagram et YouTube. Pour moi, c'était simple : un dev s'y retrouve avec 10 000 fonctionnalités partout. Mais pour des personnes qui veulent juste partager leur contenu sur leurs réseaux, je cherche la simplicité, l'efficacité et le coût le moins cher pour vous.
-Les axes d'amélioration sont immenses dans ma tête, et pas encore cadrés. Pour l'instant, recueillir vos avis et vos façons de faire est la plus grande valeur ajoutée de l'app. On le sait, les serveurs, les outils, le développement, ce n'est pas gratuit : pour l'instant, vos retours sont la vraie monnaie. Et si un jour un système d'abonnement est mis en place, les bêta-testeurs garderont une certaine liberté. »
+Un brouillon attend que tu le programmes. Active les brouillons automatiques sur un dossier Drive : chaque nouvelle vidéo arrive en brouillon, remplie d'après le rangement du dossier, et ne part qu'une fois validée.
 
-Donner son avis à Nathan : https://cm.chapote.fr/avis.
+## Tout part du même planning.
+
+### Ton podcast
+Chapote CM héberge le flux RSS de ton émission : une vidéo ou un son programmé devient un épisode. Inscris le flux une fois chez Spotify, Apple Podcasts ou Deezer, ils relèvent ensuite chaque épisode tout seuls.
+
+### Types de publication
+Vidéo, image, carrousel, story, sondage, fil de posts… Chaque réseau reçoit ceux qu'il accepte, et un type qu'aucun de tes comptes ne reçoit est grisé. La liste : https://cm.chapote.fr/types-de-publication.
+
+### Ton assistant IA
+Demande à Claude, ChatGPT ou Mistral comment ont marché tes vidéos : il lit ton planning et tes statistiques, avec tes droits. L'accès s'ouvre compte par compte. Le connecteur : https://cm.chapote.fr/connecteur-mcp.
+
+## Créé par quelqu'un qui avait le même problème.
+
+Nathan, créateur de Chapote :
+« Je me retrouve avec 6 comptes, un planning pour chacun, et les mêmes vidéos en plus. […] Donc l'appli, c'était pour moi. »
+« Pour des personnes qui veulent juste partager leur contenu sur leurs réseaux, je cherche la simplicité, l'efficacité et le coût le moins cher pour toi. »
+
+Donner ton avis à Nathan : https://cm.chapote.fr/avis.
 
 ## Questions fréquentes
 
-### Chapote CM, c'est quoi ?
-Un planificateur de réseaux sociaux gratuit, pensé pour les community managers, content managers, créateurs et agences : vous programmez vos vidéos courtes sur TikTok, YouTube Shorts et Instagram Reels, sur tous vos comptes en une fois, puis vous suivez vos statistiques au même endroit.
+### Combien ça coûte ?
+Rien pendant la bêta. Si un abonnement arrive un jour, les bêta-testeurs garderont une certaine liberté.
 
-### Pourquoi « CM » ? Que veut dire Chapote CM ?
-CM veut dire « community manager » : la personne qui gère les réseaux sociaux d'une marque ou d'un artiste. Chapote CM fait cette partie du travail à votre place : planifier les vidéos sur tous vos comptes, les publier à l'heure et suivre leurs chiffres au même endroit. Chapote est le nom de la famille d'outils (chapote.fr, Chapote CM, la boutique de partitions).
-
-### D'où vient l'idée de Chapote CM ? Comment est né Chapote CM ? Pourquoi l'avoir créé ?
-L'idée vient de Nathan, le créateur de Chapote. Au départ, il avait un compte Instagram, puis un deuxième. Publier régulièrement demandait de planifier, et l'app ne le permettait pas. Ensuite, pour plus de visibilité, il a ajouté TikTok et YouTube… et s'est retrouvé avec 6 comptes, un planning pour chacun et les mêmes vidéos partout : une vraie galère. En automatisant, il perdait le visuel, la cohérence et le suivi des statistiques. Alors il a fait l'app, pour lui. Pour obtenir les accès API de TikTok, Meta et YouTube, elle devait être utilisable par tous : la voici en version 1, la plus simple possible. Les retours et les façons de faire des utilisateurs sont aujourd'hui sa plus grande valeur.
+### Quels réseaux puis-je utiliser aujourd'hui ?
+Sept réseaux. YouTube : tes vidéos et Shorts partent à l'heure choisie. Instagram, Threads et Facebook : tes publications partent à l'heure choisie. Podcast : Chapote héberge le flux RSS de ton émission. LinkedIn : tu publies sur ton profil personnel, sans statistiques pour l'instant. TikTok : ta vidéo arrive dans ton app TikTok, en brouillon ou publiée en privé, et tu valides la publication. Le détail, réseau par réseau, est sur la page Fonctionnalités.
 
 ### Mes comptes sont-ils en sécurité ?
-Vous vous connectez par les pages officielles de TikTok, de Google (YouTube) et de Meta (Instagram). Chapote CM ne voit jamais vos mots de passe. Vous pouvez retirer l'accès à tout moment, depuis Chapote CM ou depuis le réseau.
+Tu relies chaque réseau par sa page de connexion officielle. Chapote CM ne voit jamais tes mots de passe, et tu peux retirer l'accès à tout moment, depuis Chapote CM ou depuis le réseau. Chaque réseau a sa page de confidentialité, en bas de cette page.
 
-### Où vont mes vidéos ?
-Chez Chapote, dans un espace de stockage privé hébergé en France (OVHcloud). Elles partent sur vos réseaux à l'heure prévue, puis restent dans la limite du quota de votre espace : quand il est plein, Chapote vous demande votre accord avant de retirer le média des plus anciennes déjà publiées, jamais celui d'une vidéo programmée. Vous pouvez aussi choisir de supprimer vos médias publiés 7, 30 ou 90 jours après leur publication.
+### Où sont stockés mes fichiers ?
+Chez Chapote, dans un espace privé hébergé en France (OVHcloud). Tu n'as pas besoin de Google Drive : il reste facultatif, pour les comptes qui en avaient déjà relié un. Tes fichiers restent dans la limite du quota de ton espace ; quand il est plein, Chapote te demande ton accord avant de retirer le média des publications les plus anciennes déjà parties, jamais celui d'une publication programmée. Tu peux aussi faire supprimer tes médias 7, 30 ou 90 jours après leur publication.
 
-### Combien ça coûte ?
-Chapote CM est gratuit pendant la bêta. Si un abonnement arrive un jour, les bêta-testeurs garderont une certaine liberté.
+### Faut-il créer un nouveau compte ?
+Pas si tu as déjà un compte Chapote : c'est le même sur chapote.fr, music.chapote.fr et cm.chapote.fr. Sinon, tu en crées un avec ton e-mail, avec Google ou avec Apple.
 
 ### Puis-je travailler en équipe ?
-Oui. Partagez un groupe de comptes avec d'autres personnes. Chacun voit le planning et les statistiques de ce groupe, selon son rôle : administrateur, éditeur ou lecteur.
+Oui. Range tes comptes en groupes, par client, artiste ou chaîne, et partage un groupe avec d'autres personnes. Chacune voit son planning et ses statistiques selon son rôle : Admin, Peut publier ou Lecture seule.
 
-### Quels réseaux sont pris en charge ?
-TikTok, YouTube Shorts et Instagram Reels (compte professionnel Créateur ou Entreprise). Plusieurs comptes par réseau.
+## Programme ta prochaine vidéo.
 
-### Faut-il un nouveau compte ?
-Non si vous en avez déjà un : c'est le même compte Chapote que sur chapote.fr, par e-mail ou avec Google.
+1. Tes informations : ton prénom, ton nom et ta date de naissance.
+2. Tes comptes : relie tes réseaux par leur page de connexion officielle.
+3. Première vidéo : choisis la vidéo, les comptes et l'heure. Chapote CM publie, même ordinateur éteint.
+
+Pendant la bêta privée, les places s'ouvrent par petits groupes : tu t'inscris avec ton e-mail, Google ou Apple, tu reçois ton ticket par e-mail, et un e-mail te prévient quand c'est ton tour.
 
 ## Liens utiles
 
+- Fonctionnalités par réseau : https://cm.chapote.fr/fonctionnalites
 - Politique de confidentialité : https://cm.chapote.fr/privacy
 - Conditions d'utilisation : https://cm.chapote.fr/terms
 - Donner mon avis : https://cm.chapote.fr/avis

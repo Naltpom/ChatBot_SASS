@@ -16,6 +16,7 @@
   sans limite), modifiable dans l'administration ; dernière alerte du plafond global et dernier contrôle du bucket.
 - `CmMediaUserQuota` : exception d'une personne au quota par défaut (octets, 0 = sans limite) ; un tiroir
   d'organisation suit celle de son propriétaire.
+- `CmMediaUpload` : envoi multipart direct du client dans le bucket, jusqu'à sa complétion ou son abandon.
 
 Les colonnes de tiroir du registre, du journal et des états n'ont pas de clé étrangère : leurs lignes survivent à
 la suppression du compte, pour que le ménage efface les objets restés dans le bucket et que le journal reste entier.
@@ -35,6 +36,10 @@ KIND_MIGRATE = "migrate"
 KIND_MOVE = "move"
 KIND_CARRY_OVER = "carry_over"                          # report des totaux de plus de 5 ans (cm_media_daily)
 EVENT_KINDS = (KIND_UPLOAD, KIND_DELETE, KIND_ROTATE, KIND_ORPHAN_CLEANUP, KIND_MIGRATE, KIND_MOVE)
+
+UPLOAD_PENDING = "pending"
+UPLOAD_COMPLETED = "completed"
+UPLOAD_ABORTED = "aborted"
 
 STATE_OK = "ok"
 STATE_ALMOST_FULL = "almost_full"
@@ -162,3 +167,29 @@ class CmMediaUserQuota(Base):
     note = Column(String(300), nullable=True)
     set_by_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     updated_at = Column(DateTime, default=utcnow, onupdate=utcnow, nullable=False)
+
+
+class CmMediaUpload(Base):
+    __tablename__ = "cm_media_uploads"
+    __table_args__ = (
+        _at_most_one_tenant("cm_media_uploads"),
+        CheckConstraint("state IN ('pending', 'completed', 'aborted')", name="ck_cm_media_uploads_state"),
+        CheckConstraint("bytes > 0 AND part_size > 0 AND part_count > 0", name="ck_cm_media_uploads_sizes"),
+        Index("ix_cm_media_uploads_state_active", "state", "active_at"),
+    )
+
+    id = Column(Integer, primary_key=True)
+    upload_id = Column(String(1024), nullable=False)
+    key = Column(String(300), nullable=False, unique=True)
+    organization_id = Column(Integer, nullable=True)
+    owner_user_id = Column(Integer, nullable=True)
+    post_id = Column(Integer, ForeignKey("cm_posts.id", ondelete="SET NULL"), nullable=True, index=True)
+    role = Column(String(16), nullable=False)
+    mime = Column(String(100), nullable=True)
+    bytes = Column(BigInteger, nullable=False)
+    part_size = Column(BigInteger, nullable=False)
+    part_count = Column(Integer, nullable=False)
+    state = Column(String(12), nullable=False, default=UPLOAD_PENDING, server_default=UPLOAD_PENDING)
+    created_at = Column(DateTime, default=utcnow, nullable=False)
+    active_at = Column(DateTime, default=utcnow, nullable=False)
+    finished_at = Column(DateTime, nullable=True)

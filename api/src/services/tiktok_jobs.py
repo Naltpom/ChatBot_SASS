@@ -3,8 +3,9 @@ rafraîchissement des jetons, nettoyage des fichiers temporaires.
 
 - `launch(post_id)` : après le clic « Publier » et la validation serveur, envoie
   la vidéo à TikTok (init Direct Post ou brouillon, puis PUT séquentiel des
-  chunks depuis le fichier temporaire), supprime le fichier (succès comme
-  échec), puis suit le statut quelques minutes.
+  chunks depuis le fichier temporaire, ou depuis la vidéo de la publication cm
+  lue sans copie), supprime le fichier temporaire (succès comme échec), puis
+  suit le statut quelques minutes.
 - `scheduler_loop()` : boucle planifiée (1 tick / min, un seul worker par tick
   via un jeton Redis à usage unique) : refresh des jetons proches de
   l'expiration (compte marqué « à reconnecter » si le refresh échoue), suivi
@@ -19,7 +20,7 @@ import os
 import time
 from datetime import timedelta
 from pathlib import Path
-from typing import Callable, Optional
+from typing import BinaryIO, Callable, Optional
 
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -27,6 +28,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from src.core.config import settings
 from src.core.database import AsyncSessionLocal
 from src.core.time import utcnow
+from src.models.cm import CmPost, CmTarget
 from src.models.tiktok import (
     POST_ACTIVE,
     POST_COMPLETE,
@@ -40,6 +42,7 @@ from src.models.tiktok import (
     TikTokAccount,
     TikTokPost,
 )
+from src.services import cm_media_direct
 from src.services import tiktok_service as tt
 from src.services.background import spawn_background
 from src.services.rate_limit import SingleUseTokens
@@ -98,8 +101,19 @@ def _fail(post: TikTokPost, code: str, message: str) -> None:
 
 async def _cm_post_id(db: AsyncSession, post) -> Optional[int]:
     """Publication cm d'où vient cet envoi (exception de la publication de test des parcours), ou None."""
-    from src.models.cm import CmTarget
     return (await db.execute(select(CmTarget.post_id).where(CmTarget.tiktok_post_id == post.id).limit(1))).scalar_one_or_none()
+
+
+async def _open_video(db: AsyncSession, post: TikTokPost) -> BinaryIO:
+    """Vidéo à envoyer : fichier temporaire reçu par chapote.fr, sinon vidéo de la publication cm ouverte sans copie.
+    FileNotFoundError si elle manque."""
+    if post.tmp_path:
+        return open(post.tmp_path, "rb")
+    source = (await db.execute(select(CmPost.media_path).join(CmTarget, CmTarget.post_id == CmPost.id)
+                               .where(CmTarget.tiktok_post_id == post.id).limit(1))).scalar_one_or_none()
+    if not source:
+        raise FileNotFoundError("vidéo de la publication cm introuvable")
+    return await asyncio.to_thread(cm_media_direct.open_media, source)
 
 
 # --------------------------------------------------------------------------
@@ -124,8 +138,8 @@ def post_info(post: TikTokPost) -> dict:
 
 
 async def process_post(db: AsyncSession, post: TikTokPost) -> None:
-    """Init TikTok + envoi des chunks depuis le fichier temporaire. Le fichier
-    est supprimé dans tous les cas. Ne lève pas : l'échec est porté par le post."""
+    """Init TikTok + envoi des chunks depuis le fichier temporaire ou la vidéo cm, un chunk à la fois en mémoire. Le
+    fichier temporaire est supprimé dans tous les cas. Ne lève pas : l'échec est porté par le post."""
     if post.status != POST_QUEUED:
         return
     # Compte pas encore finalisé (parcours d'inscription cm) : rien ne part, même par une nouvelle tentative.
@@ -138,6 +152,7 @@ async def process_post(db: AsyncSession, post: TikTokPost) -> None:
         return
     acc = await db.get(TikTokAccount, post.tiktok_account_id)
     pull_url = None
+    video: Optional[BinaryIO] = None
     try:
         if acc is None:
             raise tt.ReconnectRequired("compte supprimé")
@@ -149,6 +164,9 @@ async def process_post(db: AsyncSession, post: TikTokPost) -> None:
         if tt.pull_enabled() and cm_post_id is None:
             from src.routers.tiktok_media import media_url
             pull_url = media_url(post)
+        else:
+            # Ouverte avant l'init : une vidéo absente ne laisse pas de publish_id ouvert chez TikTok.
+            video = await _open_video(db, post)
         if post.mode == "direct":
             data = await tt.init_direct_post(token, post_info(post), post.video_size, pull_url)
         else:
@@ -163,13 +181,10 @@ async def process_post(db: AsyncSession, post: TikTokPost) -> None:
             return
 
         chunk_size, total = tt.chunk_plan(post.video_size)
-        with open(post.tmp_path, "rb") as f:
-            for i in range(total):
-                start, end = tt.chunk_range(i, chunk_size, total, post.video_size)
-                f.seek(start)
-                content = f.read(end - start + 1)
-                await tt.put_chunk(data["upload_url"], content, start, end,
-                                   post.video_size, post.mime_type)
+        for i in range(total):
+            start, end = tt.chunk_range(i, chunk_size, total, post.video_size)
+            content = await cm_media_direct.read_at(video, start, end - start + 1)
+            await tt.put_chunk(data["upload_url"], content, start, end, post.video_size, post.mime_type)
         post.status = POST_PROCESSING
         post.error_message = None
         remove_tmp(post)
@@ -181,11 +196,17 @@ async def process_post(db: AsyncSession, post: TikTokPost) -> None:
         logger.warning("TikTok : envoi du post %s refusé (%s, log_id %s)", post.id, e.code, e.log_id)
         _fail(post, e.code, e.describe())
         await db.commit()
+    except FileNotFoundError:
+        logger.warning("TikTok : vidéo du post %s absente pour l'envoi", post.id)
+        _fail(post, "media_missing", "La vidéo n'est plus disponible : recréez la publication.")
+        await db.commit()
     except Exception:
         logger.exception("TikTok : envoi du post %s en échec", post.id)
         _fail(post, "internal_error", "Erreur interne pendant l'envoi de la vidéo à TikTok. Réessayez.")
         await db.commit()
     finally:
+        if video is not None:
+            video.close()
         # Filet : jamais de fichier laissé derrière, sauf celui que TikTok doit encore télécharger.
         if post.tmp_path and not (pull_url and post.status == POST_PROCESSING):
             remove_tmp(post)

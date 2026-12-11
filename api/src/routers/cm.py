@@ -87,6 +87,7 @@ from src.models.cm import (
 )
 from src.models.cm_post_download import ORIGIN_DIRECT, CmPostDownload
 from src.models.user import User
+from src.routers.cm_auth import _bearer, _service_user
 from src.routers.tiktok import Tenant, _tenant, _tenant_of
 from src.services import apple_oauth
 from src.services import cm_access
@@ -207,26 +208,6 @@ full_sync_limiter = RateLimiter("rl:cmsyncfull:", 1, 3600)
 # --------------------------------------------------------------------------
 # Authentification : session, ou jeton de service (routine)
 # --------------------------------------------------------------------------
-
-def _bearer(request: Request) -> Optional[str]:
-    auth = request.headers.get("authorization") or ""
-    return auth[7:].strip() if auth[:7].lower() == "bearer " else None
-
-
-async def _service_user(db: AsyncSession, given: str) -> User:
-    token, email = settings.CM_SERVICE_TOKEN, settings.CM_SERVICE_USER_EMAIL
-    if not token or not email:
-        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "Jeton de service cm non configuré")
-    if not given or not hmac.compare_digest(given.encode(), token.encode()):
-        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Jeton invalide")
-    user = (await db.execute(
-        select(User).where(func.lower(User.email) == email.strip().lower())
-    )).scalar_one_or_none()
-    if user is None or not user.is_active:
-        logger.error("cm : utilisateur du jeton de service introuvable ou inactif")
-        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "Jeton de service cm mal configuré")
-    return user
-
 
 async def get_cm_user(request: Request, db: AsyncSession = Depends(get_db)) -> User:
     """Personne du pont du MCP utilisateur (services/cm_user_mcp_bridge.py) d'abord, traitée comme une session ;

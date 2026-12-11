@@ -10,12 +10,21 @@ Google Search Console. Pas de Semrush (payant).
 |---|---|---|---|
 | Site cm.chapote.fr (`cm/src/analytics.ts`) | PostHog, par le relais `/ingest` de nginx (même origine) | anonyme, en mémoire (rien sur l'appareil, nouvel anonyme à chaque chargement), pas de film | cookie PostHog, visites reliées au compte (id seulement), visites filmées (champs masqués) |
 | Site | Clarity | rien | chargé (cartes de clics, visites filmées) |
-| App mobile (`mobile/src/lib/analytics.ts`) | PostHog | toujours anonyme, en mémoire, pas de film, pas d'identify | (pas de bandeau dans l'app) |
+| App mobile (`mobile/src/lib/analytics.ts`) | PostHog | toujours anonyme, en mémoire, pas de film, pas d'identify | (pas de fenêtre d'accord dans l'app) |
 | Serveur (`api/src/services/cm_analytics.py`) | CrUX, PageSpeed, Search Console, + lecture de PostHog et Clarity | — | — |
 
 Le staff (superadmin) n'est pas compté (site et app) ; `localStorage cm.analytics.staff = 1` pour essayer sur le site.
-Bandeau (`cm/src/components/ConsentBanner.tsx`) : Refuser / Accepter de même poids, pas pendant la liste d'attente ni sur un
-retour de connexion ; choix modifiable sur `/privacy#cookies`. Un retrait d'accord efface les cookies et recharge la page.
+Fenêtre d'accord (`cm/src/components/ConsentBanner.tsx`, site seulement, et seulement si `VITE_POSTHOG_KEY` ou
+`VITE_CLARITY_ID` est posée) : feuille modale gardée (`Sheet` verrouillé, `closedby="none"`), ouverte dès l'arrivée tant
+qu'aucun choix n'est enregistré (`localStorage cm.consent.mesure` = `oui` ou `non`). Ni croix, ni Échap, ni clic sur le
+fond : seuls Refuser et Accepter la ferment, deux boutons de même classe et de même taille, Refuser d'abord, focus
+initial sur la feuille. Refuser donne le même accès au site qu'Accepter : la fenêtre impose de choisir, pas d'accepter.
+Partout (connexion, inscription, liste d'attente et parcours compris), sauf sur les pages légales (`/privacy`, `/terms`,
+`/cgv`, `/mentions-legales`, `/politique-ia`, `/legal/*`), les retours de connexion (`*/callback`) et la maintenance
+(`cm/src/consent-logic.ts`). « En savoir plus » mène à `/privacy#cookies`, où le choix reste possible ; revenir sur une
+autre page sans choisir rouvre la fenêtre. Une autre fenêtre modale déjà ouverte passe d'abord ; la bulle de
+l'assistant est masquée pendant la fenêtre. Absente du HTML pré-rendu. Choix modifiable sur `/privacy#cookies` ; un
+retrait d'accord efface les cookies et recharge la page.
 
 ### Événements (mêmes noms sur le site et dans l'app ; jamais de texte saisi, d'e-mail, de pseudo ni de nom)
 - `$pageview` (site, chaque page), `$screen` (app, chaque écran, ids remplacés par `:id`), `$web_vitals` (site : LCP, INP, CLS, FCP réels).

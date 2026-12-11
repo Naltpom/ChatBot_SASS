@@ -36,6 +36,6 @@ const EN: Record<string, string> = {
   'Capacité de stockage temporairement atteinte : réessayez plus tard.': 'Storage capacity temporarily reached: try again later.',
 
   'Un e-mail et un mot de passe. Ensuite, trois étapes rapides : tes informations, tes comptes, ta première vidéo.': 'An email and a password. Then three quick steps: your details, your accounts, your first video.',
-  'Choisissez une vidéo sur votre ordinateur.': 'Pick a video on your computer.',
+  'Choisis une vidéo sur ton ordinateur.': 'Pick a video on your computer.',
 }
 export default EN

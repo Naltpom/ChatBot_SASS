@@ -62,7 +62,7 @@ export default function Login() {
     try { await done(await login(email.trim(), password), 'email') }
     catch (e) {
       const ae = e as ApiError
-      setErr(ae.status === 401 ? t('E-mail ou mot de passe incorrect.') : ae.status === 429 ? t('Trop d’essais : patientez quelques minutes.') : ae.message)
+      setErr(ae.status === 401 ? t('E-mail ou mot de passe incorrect.') : ae.status === 429 ? t('Trop d’essais : patiente quelques minutes.') : ae.message)
     } finally { setBusy(false) }
   }
   const withKey = async () => {
@@ -70,8 +70,8 @@ export default function Login() {
     try { const me = await passwordlessLogin(); if (me) await done(me, 'cle') }
     catch (e) {
       const ae = e as ApiError
-      setKeyErr(ae.status === 401 ? t('Clé d’accès non reconnue. Connectez-vous avec votre e-mail, puis ajoutez une clé dans Réglages → Sécurité et connexion.')
-        : ae.status === 429 ? t('Trop d’essais : patientez quelques minutes.') : ae.message)
+      setKeyErr(ae.status === 401 ? t('Clé d’accès non reconnue. Connecte-toi avec ton e-mail, puis ajoute une clé dans Réglages → Sécurité et connexion.')
+        : ae.status === 429 ? t('Trop d’essais : patiente quelques minutes.') : ae.message)
     } finally { setKeyBusy(false) }
   }
 
@@ -81,9 +81,9 @@ export default function Login() {
         <>
           <div className="col" style={{ gap: 6 }}>
             <h1>{t('Bon retour')}</h1>
-            <p className="muted">{t('Connectez-vous pour retrouver votre planning et vos chiffres.')}</p>
+            <p className="muted">{t('Connecte-toi pour retrouver ton planning et tes chiffres.')}</p>
           </div>
-          {expired && <Msg>{t('Votre session a expiré : reconnectez-vous, vous retrouverez la page où vous étiez.')}</Msg>}
+          {expired && <Msg>{t('Ta session a expiré : reconnecte-toi, tu retrouveras la page où tu étais.')}</Msg>}
           {(googleClientId || appleWebClientId || passkeysSupported()) && (
             <>
               <div className="col" style={{ gap: 10 }}>
@@ -97,13 +97,13 @@ export default function Login() {
                 )}
                 {keyErr && <Msg kind="err">{keyErr}</Msg>}
               </div>
-              <div className="divider">{t('ou avec votre e-mail')}</div>
+              <div className="divider">{t('ou avec ton e-mail')}</div>
             </>
           )}
           <form className="col" style={{ gap: 16 }} onSubmit={submit} noValidate={false}>
             <label className="field" htmlFor="email">{t('E-mail')}
               <input id="email" className="input" type="email" value={email} onChange={e => setEmail(e.target.value)} required
-                     autoComplete="username email" inputMode="email" autoCapitalize="none" spellCheck={false} placeholder={t('vous@exemple.fr')} />
+                     autoComplete="username email" inputMode="email" autoCapitalize="none" spellCheck={false} placeholder={t('toi@exemple.fr')} />
             </label>
             <div className="field">
               <div className="field-row">

@@ -1,0 +1,54 @@
+/* Fin : carton noir dans les deux thèmes (couleur du téléphone de la palette), logo, phrase, inscription. */
+.tr-fin {
+  padding-block: clamp(24px, 6vw, 64px) clamp(40px, 8vw, 96px);
+}
+.tr-fin-carte {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  display: grid;
+  justify-items: center;
+  gap: clamp(16px, 3vw, 24px);
+  padding: clamp(48px, 10vw, 96px) clamp(20px, 5vw, 64px);
+  border-radius: clamp(24px, 4vw, 36px);
+  background: var(--phone);
+  color: #fff;
+  text-align: center;
+  &::before {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    inset: -40% 10% 40%;
+    background: radial-gradient(closest-side, color-mix(in srgb, var(--logo) 45%, transparent), transparent);
+  }
+  svg { display: block; }
+  h2 { max-width: 14ch; font-size: clamp(36px, 9vw, 72px); }
+  :focus-visible { outline-color: #fff; }
+  .tr-inscription { justify-items: center; }
+  :is(.tr-cta-note, .tr-lien) { color: rgb(255 255 255 / 80%); }
+  .tr-lien { justify-self: center; }
+}
+.tr-fin-etapes {
+  display: grid;
+  gap: 12px;
+  width: min(100%, 880px);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  text-align: start;
+  li { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px; align-items: start; }
+  b {
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    background: rgb(255 255 255 / 12%);
+    font-weight: 800;
+  }
+  span { display: grid; gap: 2px; color: rgb(255 255 255 / 75%); font-size: 15px; }
+  strong { color: #fff; font-size: 16px; }
+}
+@media (width >= 760px) {
+  .tr-fin-etapes { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; }
+}

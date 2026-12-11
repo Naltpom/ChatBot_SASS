@@ -5,6 +5,7 @@ import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { Brand } from '../../components/ui'
 import Demo from '../../landing/Demo'
+import ReseauxBandeau from '../../landing/ReseauxBandeau'
 import { t } from '../../i18n'
 
 export default function AuthLayout({ children, aside }: { children: ReactNode; aside?: ReactNode }) {
@@ -21,9 +22,9 @@ export default function AuthLayout({ children, aside }: { children: ReactNode; a
         </p>
       </div>
       <aside className="auth-aside" aria-hidden="true">
-        <div style={{ fontSize: 15, fontWeight: 600, color: '#a1a1a6' }}>TikTok · YouTube Shorts · Instagram Reels</div>
+        <ReseauxBandeau />
         {aside ?? (
-          <h2>{t('Publiez partout.')}<br /><span className="em">{t('Voyez tout.')}</span></h2>
+          <h2>{t('Planifie une fois.')}<br /><span className="em">{t('Publie partout.')}</span></h2>
         )}
         <div className="dm-frame"><Demo autoOnly /></div>
       </aside>

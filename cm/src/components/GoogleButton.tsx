@@ -131,7 +131,7 @@ export default function GoogleButton({ clientId, onResult, onCredential, text = 
       })
       render()
       if (oneTap) id.prompt()
-    }).catch(() => alive && setErr(t('Connexion Google indisponible pour le moment : utilisez votre e-mail.')))
+    }).catch(() => alive && setErr(t('Connexion Google indisponible pour le moment : utilise ton e-mail.')))
     const ro = new ResizeObserver(() => render())
     if (wrap.current) ro.observe(wrap.current)
     const mq = window.matchMedia?.('(prefers-color-scheme: dark)')

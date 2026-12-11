@@ -12,7 +12,7 @@ import { t } from '../../i18n'
 function codeError(e: unknown): string {
   const ae = e as ApiError
   if (ae.status === 401) return t('Code incorrect ou expiré.')
-  if (ae.status === 429) return t('Trop d’essais : patientez quelques minutes.')
+  if (ae.status === 429) return t('Trop d’essais : patiente quelques minutes.')
   return ae.message
 }
 
@@ -42,7 +42,7 @@ export function TwoFactor({ challenge, onDone, onBack, backLabel, mode = 'login'
       if (me) await onDone(me)
     } catch (e) {
       const ae = e as ApiError
-      setErr(ae.status === 401 ? t('Clé d’accès non reconnue pour ce compte.') : ae.status === 429 ? t('Trop d’essais : patientez quelques minutes.') : ae.message)
+      setErr(ae.status === 401 ? t('Clé d’accès non reconnue pour ce compte.') : ae.status === 429 ? t('Trop d’essais : patiente quelques minutes.') : ae.message)
     } finally { setBusy(false) }
   }
   const submit = async (e: FormEvent) => {
@@ -56,13 +56,13 @@ export function TwoFactor({ challenge, onDone, onBack, backLabel, mode = 'login'
     return (
       <div className="col" style={{ gap: 14 }}>
         {mode === 'login' && <h1>{t('Clé d’accès requise')}</h1>}
-        <Msg>{t('Ce compte se vérifie avec une clé d’accès, que ce navigateur ne sait pas utiliser. Ouvrez Chapote dans un navigateur récent (Chrome, Safari, Edge, Firefox).')}</Msg>
+        <Msg>{t('Ce compte se vérifie avec une clé d’accès, que ce navigateur ne sait pas utiliser. Ouvre Chapote dans un navigateur récent (Chrome, Safari, Edge, Firefox).')}</Msg>
         {onBack && <button type="button" className="btn btn-ghost" onClick={onBack}>← {backLabel || t('Changer de compte')}</button>}
       </div>
     )
   }
-  const intro = !useCode ? t('Confirmez avec votre clé d’accès : empreinte, visage ou code de votre appareil.')
-    : recovery ? t('Saisissez un de vos codes de secours.') : t('Saisissez le code à 6 chiffres de votre application d’authentification.')
+  const intro = !useCode ? t('Confirme avec ta clé d’accès : empreinte, visage ou code de ton appareil.')
+    : recovery ? t('Saisis un de tes codes de secours.') : t('Saisis le code à 6 chiffres de ton application d’authentification.')
   return (
     <form className="col" style={{ gap: mode === 'login' ? 18 : 14 }} onSubmit={submit}>
       <div className="col" style={{ gap: 6 }}>

@@ -17,7 +17,7 @@
 - Les journaux ne contiennent ni clé d'accès, ni lien présigné, ni clé d'objet.
 - `forget_person` (suppression d'un compte) : registre, journal et totaux par jour perdent tout lien avec la
   personne ; un objet sans tiroir garde sa clé jusqu'à son effacement par le ménage, puis la perd (elle contient
-  l'identifiant du tiroir).
+  l'identifiant du tiroir) ; les envois directs de ses tiroirs sont supprimés.
 """
 import asyncio
 import logging
@@ -51,6 +51,7 @@ from src.models.cm_media import (
     CmMediaObject,
     CmMediaSettings,
     CmMediaStorage,
+    CmMediaUpload,
     CmMediaUserQuota,
 )
 from src.models.user import Organization
@@ -415,8 +416,9 @@ def forgotten_key(object_id: int) -> str:
 
 async def forget_person(db: AsyncSession, user_id: int, org_ids: list[int]) -> None:
     """Suppression d'un compte (services/account_purge.py) : la personne disparaît des lignes où elle a agi, et son
-    tiroir et ceux de ses équipes deviennent anonymes (chiffres gardés pour les totaux globaux) ; états et alertes
-    de ces tiroirs supprimés. Dans la transaction de l'appelant."""
+    tiroir et ceux de ses équipes deviennent anonymes (chiffres gardés pour les totaux globaux) ; états, alertes et
+    envois directs de ces tiroirs supprimés (un envoi multipart encore ouvert est effacé du bucket par sa règle de
+    cycle de vie). Dans la transaction de l'appelant."""
     for model in (CmMediaEvent, CmMediaDaily):
         await db.execute(update(model).where(model.user_id == user_id).values(user_id=None)
                          .execution_options(synchronize_session=False))
@@ -430,9 +432,9 @@ async def forget_person(db: AsyncSession, user_id: int, org_ids: list[int]) -> N
         CmMediaObject.deleted_at.is_not(None), ~CmMediaObject.key.startswith(FORGOTTEN_PREFIX + "/"))
         .values(key=func.concat(FORGOTTEN_PREFIX + "/", CmMediaObject.id))
         .execution_options(synchronize_session=False))
-    mine = CmMediaStorage.owner_user_id == user_id
-    await db.execute(delete(CmMediaStorage).where(
-        or_(mine, CmMediaStorage.organization_id.in_(org_ids)) if org_ids else mine))
+    for model in (CmMediaStorage, CmMediaUpload):
+        mine = model.owner_user_id == user_id
+        await db.execute(delete(model).where(or_(mine, model.organization_id.in_(org_ids)) if org_ids else mine))
 
 
 async def used_bytes(db: AsyncSession, org_id: Optional[int], owner_id: Optional[int]) -> int:

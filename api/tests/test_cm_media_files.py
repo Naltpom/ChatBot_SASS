@@ -2,12 +2,11 @@
 Composer (vidéo, carrousel, couverture), Clip Maker, publication depuis une URL et vidéo de la bibliothèque versés en
 `s3:` avec leur ligne de registre ; lien présigné donné à Meta (lien de l'API qui relaie l'objet avec
 CM_MEDIA_PROXY) ; lecture du site et de l'app (session ou Authorization) relayée par l'API en honorant `Range`,
-lien de téléchargement signé redirigé vers un lien présigné ; copie identique pour TikTok et YouTube ; couverture
-PNG convertie en un nouvel objet ; publication d'avant la migration (chemin local) inchangée ; tiroir avec Drive : objet gardé jusqu'à l'archivage et la fin des
-cibles. Vraie base jetable ; Meta et Drive simulés, aucun réseau."""
+lien de téléchargement signé redirigé vers un lien présigné ; vidéo lue sans copie pour TikTok, YouTube et LinkedIn ;
+couverture PNG convertie en un nouvel objet ; publication au chemin local inchangée ; tiroir avec Drive : objet gardé
+jusqu'à l'archivage et la fin des cibles. Vraie base jetable ; Meta et Drive simulés, aucun réseau."""
 import hashlib
 import io
-import os
 import struct
 import uuid
 from contextlib import asynccontextmanager
@@ -36,6 +35,7 @@ from src.models.cm_post_download import CmPostDownload
 from src.models.user import User
 from src.services import cm_jobs
 from src.services import cm_library
+from src.services import cm_media_direct
 from src.services import cm_media_store as store
 from src.services import cm_post_create as pc
 from src.services import cm_post_ready as ready
@@ -454,17 +454,23 @@ async def test_local_store_files_are_served_by_the_api(pg_session, s3, monkeypat
 
 @pytest.mark.real_db
 @pytest.mark.asyncio
-async def test_tiktok_and_youtube_get_an_identical_local_copy(pg_session, s3, tmp_path):
+async def test_tiktok_youtube_and_linkedin_read_the_video_without_a_copy(pg_session, s3, tmp_path, monkeypatch):
     u, acc = await _owner(pg_session)
     data = _mp4()
     async with _client(pg_session, u) as h:
         pid, _ = await _upload(h, acc.id, data, draft=True)
     post = await _post(pg_session, pid)
-    folder = tmp_path / "tiktok"
-    folder.mkdir()
-    copy = await cm_jobs._copy_media(post, folder)
-    assert _sha(Path(copy).read_bytes()) == _sha(data)
-    assert os.path.dirname(copy) == str(folder)
+    monkeypatch.setattr(s3, "download_file", lambda *a, **k: pytest.fail("copie complète de l'objet"))
+    with cm_media_direct.open_media(post.media_path) as f:
+        f.seek(len(data) - 10)
+        assert f.read() == data[-10:]
+        f.seek(0)
+        assert _sha(f.read()) == _sha(data)
+    assert not (Path(settings.CM_MEDIA_DIR) / store.TRANSIT_SUBDIR).exists()
+    local = tmp_path / "ancienne.mp4"
+    local.write_bytes(data)
+    with cm_media_direct.open_media(str(local)) as f:
+        assert f.name == str(local) and f.read() == data
 
 
 @pytest.mark.real_db

@@ -126,6 +126,8 @@ def s3(monkeypatch, tmp_path, pg_engine):
     monkeypatch.setattr(settings, "S3_MEDIA_SECRET_ACCESS_KEY", "test-secret")
     monkeypatch.setattr(store, "_backends", {})
     monkeypatch.setattr(cm, "PART_SIZE", 1024)
+    # Les quotas se mesurent en Go : la limite d'Instagram ne doit pas refuser l'envoi avant eux.
+    monkeypatch.setattr(ig, "MAX_VIDEO_SIZE", 64 * GB)
     monkeypatch.setattr(cm_jobs, "launch", lambda target_id: None)
     factory = async_sessionmaker(pg_engine, expire_on_commit=False)
     monkeypatch.setattr(quota, "session_factory", factory)

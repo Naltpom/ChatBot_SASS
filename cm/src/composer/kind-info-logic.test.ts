@@ -61,7 +61,7 @@ test('Vidéo sur YouTube : Short jusqu’à 3 min, vidéo jusqu’à 12 h, 15 mi
   assert.deepEqual(text(youtube.rules).slice(0, 3), [
     'Formats : MP4, MOV, WebM',
     'Short jusqu’à 3\u00a0min ; au-delà, vidéo jusqu’à 12\u00a0h (15\u00a0min si la chaîne n’est pas vérifiée)',
-    'Fichier de 1\u00a0Go au plus',
+    'Fichier de 256\u00a0Go au plus',
   ])
   assert.equal(youtube.rules[1].byAccount, true)
 })
@@ -71,7 +71,7 @@ test('plafond du serveur : seulement sur la ligne « Tous les réseaux », taill
   assert.deepEqual(text(small.upload), ['Fichier de 500\u00a0Mo au plus'])
   for (const p of small.platforms) assert.deepEqual(p.rules, kindRules('video', p.platform), p.platform)
   const sizes = (platform: string) => text(small.platforms.find(p => p.platform === platform)?.rules ?? []).filter(s => s.startsWith('Fichier'))
-  assert.deepEqual(sizes('tiktok'), ['Fichier de 1\u00a0Go au plus'])
+  assert.deepEqual(sizes('tiktok'), ['Fichier de 3.7\u00a0Go au plus'])
   assert.deepEqual(sizes('instagram'), ['Fichier de 300\u00a0Mo au plus'])
   assert.deepEqual(sizes('linkedin'), ['Fichier de 75\u00a0Ko à 500\u00a0Mo'])
   assert.deepEqual(text(kindInfo('video', POST_KINDS).upload), ['Fichier de 1\u00a0Go au plus'])

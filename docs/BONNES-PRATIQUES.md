@@ -171,16 +171,10 @@ suit la largeur de l'écran, et non celle d'un conteneur :
   `.pr-tb`, `.pr-tb-l` ;
 - authentification, mise en page de l'écran entier (colonne du formulaire, panneau latéral) : `.auth`, `.auth-aside`,
   `.auth-aside .em`, `.auth-aside h2`, `.auth-main` ;
-- pages publiques, sections et enveloppes pleine largeur (accueil, /test-accueil, /fonctionnalites, liste d'attente,
-  inscription, en-tête public) : `.fx .lp-brand`, `.fx .lp-brand > span`, `.fx .lp-login`, `.fx .lp-top-row`,
-  `.fx-hero-in`, `.fx-wrap`, `.lp-act`, `.lp-feat`, `.lp-feat.rev .lp-ft`, `.lp-foot-in`, `.lp-founder`, `.lp-hero`,
-  `.lp-hero .lp-shot`, `.lp-hero-in`, `.lp-lead`, `.lp-nav`, `.lp-nav.fx-nav`, `.lp-nav.fx-nav a`, `.lp-sec`,
-  `.lp-steps`, `.lp-top .brand > span`, `.lp-wrap`, `.lw-aside`, `.lw-main`, `.ta-bn-chiffres`, `.ta-bn-ligne`,
-  `.ta-bn-ligne:first-child`, `.ta-bn-mot`, `.ta-bn-n`, `.ta-bn-texte`, `.ta-fn h2`, `.ta-fn-etape`, `.ta-fn-legende p`,
-  `.ta-fn-moniteur`, `.ta-fn-scene`, `.ta-pb`, `.ta-pb-in`, `.ta-pb-lead`, `.ta-pd h2`, `.ta-pd-app`,
-  `.ta-pd-app-txt b`, `.ta-pd-in`, `.ta-pd-lanceur`, `.ta-pd-lead`, `.ta-pd-marque`, `.ta-pd-scene`, `.ta-pd-texte`,
-  `.ta-pm h2`, `.ta-pm-in`, `.ta-wrap`, `.wz-aside`, `.wz-cta-in`, `.wz-icon-btn.wz-recap-open`, `.wz-main`,
-  `.wz-recap-open` ;
+- pages publiques, sections et enveloppes pleine largeur (accueil, /fonctionnalites, liste d'attente, inscription,
+  en-tête public) : `.fx .lp-brand`, `.fx .lp-brand > span`, `.fx .lp-login`, `.fx .lp-top-row`, `.fx-hero-in`,
+  `.fx-wrap`, `.lp-foot-in`, `.lp-nav`, `.lp-nav.fx-nav`, `.lp-nav.fx-nav a`, `.lp-top .brand > span`, `.lp-wrap`,
+  `.lw-aside`, `.lw-main`, `.wz-aside`, `.wz-cta-in`, `.wz-icon-btn.wz-recap-open`, `.wz-main`, `.wz-recap-open` ;
 - calques posés sur l'écran (position fixe ou couche du dessus), qu'aucune zone ne contient (feuille, fenêtre, panneau
   de compte, panneau des notifications, toast, bandeau) : `.acc-panel`, `.acc-panel-head`, `.adm-user-sheet`,
   `.confirm-actions > .btn`, `.confirm-sheet`, `.consent`, `.notif-foot`, `.notif-pop`, `.notif-pop::backdrop`,
@@ -611,8 +605,8 @@ Un composant se met en page selon la zone qui le contient, la page selon l'écra
 - zone : élément qui donne sa largeur aux composants, `container: zone / inline-size`. Zones : `.content` (colonne de
   l'app), `.sheet` (feuille et fenêtre), `.acc-panel` (panneau de compte), `.pr-contenu` (/promo), `.fx-wrap`
   (/fonctionnalites, /vision), `.lw-col` (liste d'attente, inscription), `.wz-aside` et `.wz-sheet-in` (récap),
-  `.wz-intro-in` (intro de la liste d'attente), `.auth-form` (authentification, parcours). Sa largeur ne dépend pas de
-  son contenu (bloc, élément étiré, largeur posée) : jamais `width: fit-content`, `inline-*`, ni piste de grille
+  `.wz-intro-in` (intro de la liste d'attente), `.auth-form` (authentification, parcours). Sa largeur ne dépend pas
+  de son contenu (bloc, élément étiré, largeur posée) : jamais `width: fit-content`, `inline-*`, ni piste de grille
   `auto` ;
 - composant : `@container zone (width >= Npx)`. Un composant rendu par un portail n'a que la zone de son calque ;
   sans zone, la requête n'est jamais vraie et le composant garde sa mise en page étroite ;

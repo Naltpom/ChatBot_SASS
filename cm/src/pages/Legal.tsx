@@ -17,12 +17,11 @@ import termsEn from '../legal/terms.en.md?raw'
 import { getLang, locale, t } from '../i18n'
 import { useSession } from '../session'
 import { ConsentSettings } from '../components/ConsentBanner'
+import { headingId } from '../legal/platform-legal'
 
 // Ancres stables des titres (#instagram…), déclarées chez les plateformes : « 8. Instagram » -> instagram.
 function slug(children: unknown): string {
-  const text = (Array.isArray(children) ? children : [children]).map(c => typeof c === 'string' ? c : '').join('')
-  return text.normalize('NFD').replaceAll(/[\u0300-\u036f]/g, '').toLowerCase()
-    .replace(/^[0-9.\s]+/, '').replaceAll(/[^a-z0-9]+/g, '-').replaceAll(/^-|-$/g, '')
+  return headingId((Array.isArray(children) ? children : [children]).map(c => typeof c === 'string' ? c : '').join(''))
 }
 
 const DOCS: Record<'privacy' | 'terms' | 'sales', { md: string | null; en: string | null; title: string; kind: LegalKind }> = {

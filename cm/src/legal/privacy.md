@@ -1,6 +1,6 @@
 # Politique de confidentialité – Chapote CM (cm.chapote.fr)
 
-Dernière mise à jour : 10 décembre 2026.
+Dernière mise à jour : 11 décembre 2026.
 
 Chapote CM ([cm.chapote.fr](https://cm.chapote.fr)) est l'outil de gestion des réseaux sociaux de Chapote : programmer et publier ses vidéos (et, sur Threads, les Pages Facebook et LinkedIn, ses images et textes) sur TikTok, YouTube, Instagram, Threads, Facebook et LinkedIn, suivre leurs statistiques et leurs commentaires, héberger le flux RSS de ses podcasts et connecter une chaîne Twitch pour que Clip Maker lise ses clips et ses streams. Les fichiers des publications sont stockés par Chapote ; les comptes qui ont déjà relié un Google Drive peuvent continuer d'y archiver leurs contenus. Il partage le compte et l'infrastructure de [chapote.fr](https://chapote.fr). Cette politique décrit les données traitées par Chapote CM, conformément au **RGPD** (Règlement (UE) 2016/679) et à la loi Informatique et Libertés.
 
@@ -107,6 +107,8 @@ Les données obtenues via les API Google ne sont **jamais vendues**, ni utilisé
 - **Twitch** : page Comptes → rubrique Twitch → **« Déconnecter »** : le jeton est révoqué auprès de Twitch, la chaîne et ses données sont supprimées de Chapote CM, et les copies de ses streams sont effacées. Vous pouvez aussi retirer l'accès depuis Twitch (Paramètres → Connexions) : Chapote CM supprime alors les jetons dès qu'il constate le retrait, et la chaîne apparaît à reconnecter ; déconnectez-la pour supprimer le reste.
 - **Podcasts** : page Comptes → émission → **« Déconnecter »** : les épisodes à venir sont annulés, mais le flux et les épisodes déjà publiés restent servis, comme une vidéo reste en ligne chez une plateforme. Une fois l'émission déconnectée, **« Supprimer les données… »** (propriétaire de l'émission, confirmé par un code reçu par e-mail) supprime l'émission, ses épisodes, leurs fichiers et ses écoutes : le flux n'est plus servi. Les plateformes d'écoute peuvent garder leur propre copie : retirez l'émission chez elles si besoin.
 - **Suppression de toutes vos données** : Réglages → Mon compte → **« Supprimer mon compte »**, dans l'application ou sur le site : le compte est fermé tout de suite et vos données sont supprimées **sous 7 jours** ([détail](https://chapote.fr/suppression-compte.html)). Vous pouvez aussi écrire à [rgpd@chapote.fr](mailto:rgpd@chapote.fr) ; la suppression est alors faite **sous 7 jours**.
+
+**Page de chaque réseau** : autorisations demandées, données traitées, conservation, retrait de l'accès et suppression, réseau par réseau : [TikTok](/legal/tiktok-confidentialite), [YouTube](/legal/youtube-confidentialite), [Instagram](/legal/instagram-confidentialite), [Threads](/legal/threads-confidentialite), [Facebook](/legal/facebook-confidentialite), [LinkedIn](/legal/linkedin-confidentialite), [Podcasts](/legal/podcast-confidentialite) et [Twitch](/legal/twitch-confidentialite).
 
 ### Instagram
 

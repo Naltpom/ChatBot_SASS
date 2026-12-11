@@ -60,13 +60,13 @@ export default function AppleButton({ clientId, onResult, signup = false, contex
     mounted.current = true
     Promise.all([loadAppleJs(), prepareAppleRequest()])
       .then(([, req]) => { if (mounted.current) setRequest(req) })
-      .catch(() => { if (mounted.current) setErr(t('Connexion avec Apple indisponible pour le moment : utilisez votre e-mail.')) })
+      .catch(() => { if (mounted.current) setErr(t('Connexion avec Apple indisponible pour le moment : utilise ton e-mail.')) })
     return () => { mounted.current = false }
   }, [])
 
   const renew = () => prepareAppleRequest()
     .then(req => { if (mounted.current) setRequest(req) })
-    .catch(() => { if (mounted.current) setErr(t('Connexion avec Apple indisponible pour le moment : utilisez votre e-mail.')) })
+    .catch(() => { if (mounted.current) setErr(t('Connexion avec Apple indisponible pour le moment : utilise ton e-mail.')) })
 
   const onClick = () => {
     const auth = window.AppleID?.auth
@@ -77,7 +77,7 @@ export default function AppleButton({ clientId, onResult, signup = false, contex
       .then(async response => {
         const cred = readAppleResponse(response, req.state)
         if (!cred) {
-          if (mounted.current) setErr(t('Réponse d’Apple inattendue : réessayez.'))
+          if (mounted.current) setErr(t('Réponse d’Apple inattendue : réessaie.'))
           return
         }
         await onResult(await appleLogin(cred.idToken, req.rawNonce, cred.name, cred.code,
@@ -86,7 +86,7 @@ export default function AppleButton({ clientId, onResult, signup = false, contex
       .catch((e: unknown) => {
         if (!mounted.current || appleCancelled(e)) return
         // Seul le message de notre API s'adresse à la personne ; celui d'une exception du script d'Apple est technique.
-        setErr(e instanceof ApiError && e.message ? e.message : t('Connexion avec Apple impossible : réessayez ou utilisez votre e-mail.'))
+        setErr(e instanceof ApiError && e.message ? e.message : t('Connexion avec Apple impossible : réessaie ou utilise ton e-mail.'))
       })
       .finally(() => {
         if (!mounted.current) return

@@ -1,0 +1,112 @@
+/* Même planning : trois cartes sur ce qui passe aussi par le planning. Mise en page selon la largeur de la section
+   (conteneur), pas de l'écran. */
+.tr-ea {
+  padding-block: clamp(48px, 9vw, 104px);
+  h2 { font-size: clamp(32px, 8vw, 56px); }
+}
+.tr-ea-in { container-type: inline-size; display: grid; gap: clamp(32px, 6vw, 56px); }
+.tr-ea-grille { display: grid; gap: 16px; margin: 0; padding: 0; list-style: none; }
+.tr-ea-carte {
+  display: grid;
+  grid-template-rows: auto auto 1fr auto;
+  align-content: start;
+  gap: 12px;
+  padding: 20px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  h3 { font-size: clamp(24px, 6.4vw, 28px); margin-block-start: 8px; }
+  p { margin: 0; max-width: 46ch; color: var(--muted); font-size: 16px; }
+}
+@supports (text-wrap-style: pretty) {
+  .tr-ea-carte p { text-wrap-style: pretty; }
+}
+@container (width >= 640px) {
+  .tr-ea-grille { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
+  .tr-ea-carte { padding: 24px; h3 { font-size: 28px; } }
+}
+@container (width >= 960px) {
+  .tr-ea-grille { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+
+/* Zone d'illustration : même hauteur minimale sur les trois cartes, pour aligner les titres d'une rangée. */
+.tr-ea-visuel, .tr-ea-types {
+  min-height: 132px;
+  padding: 14px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+}
+.tr-ea-types {
+  display: flex;
+  flex-wrap: wrap;
+  align-content: center;
+  gap: 8px;
+  margin: 0;
+  list-style: none;
+  li {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 10px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: var(--surface);
+    font-size: 13px;
+    font-weight: 600;
+  }
+}
+
+.tr-ea-chat {
+  display: grid;
+  align-content: center;
+  gap: 8px;
+}
+.tr-ea-bulle {
+  justify-self: start;
+  max-width: 85%;
+  padding: 8px 12px;
+  border-radius: 16px 16px 16px 4px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  font-size: 14px;
+  line-height: 1.35;
+}
+.tr-ea-moi {
+  justify-self: end;
+  border-color: transparent;
+  border-radius: 16px 16px 4px;
+  background: var(--primary);
+  color: var(--on-primary);
+}
+
+.tr-ea-podcast {
+  display: grid;
+  align-content: center;
+  gap: 12px;
+}
+.tr-ea-episode {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  svg { display: block; flex: none; }
+  > span { display: grid; min-width: 0; line-height: 1.25; }
+  small { color: var(--muted); font-size: 13px; }
+}
+.tr-ea-ecoute {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  > span {
+    padding: 3px 10px;
+    border-radius: 999px;
+    background: var(--surface);
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 600;
+  }
+}

@@ -2,9 +2,8 @@
 
 - `dispatch_target(target_id)` : une cible arrivée à son heure.
   * TikTok / YouTube : vérifie le compte (et, pour TikTok, les options du créateur
-    du moment), copie la vidéo dans le dossier temporaire du module (YouTube : par
-    sa tâche d'envoi), crée la publication du module (tiktok_posts / youtube_posts)
-    et la lance : le module fait l'envoi comme depuis l'Espace client.
+    du moment), crée la publication du module (tiktok_posts / youtube_posts) et la
+    lance : sa tâche d'envoi lit la vidéo du post sans copie (`cm_media_direct.open_media`).
   * Instagram (connexion officielle) : crée le conteneur du Reel (ou de la photo, de la story, des éléments du
     carrousel) avec un lien signé vers le fichier, que Meta télécharge ; le suivi publie quand il est prêt.
   * Instagram (géré par la routine) : passe en « à publier par la routine ».
@@ -37,7 +36,6 @@ Aucun jeton ni lien signé n'est jamais loggé.
 import asyncio
 import logging
 import time
-import uuid
 from datetime import timedelta
 from typing import Callable, Optional
 
@@ -60,7 +58,6 @@ from src.models.cm import (
     T_FAILED,
     T_FINAL,
     T_MANUAL,
-    T_PUBLISHED,
     T_PUBLISHING,
     T_ROUTINE_CLAIMED,
     T_SCHEDULED,
@@ -145,13 +142,6 @@ def _tenant_of_post(post: CmPost):
 # --------------------------------------------------------------------------
 # Envoi d'une cible
 # --------------------------------------------------------------------------
-
-async def _copy_media(post: CmPost, folder) -> str:
-    dest = folder / f"{uuid.uuid4().hex}.part"
-    await cm_post_store.copy_media_to(post.media_path, str(dest))
-    dest.chmod(0o600)
-    return str(dest)
-
 
 # Envoi propre à chaque plateforme : `dispatch` de son adaptateur (plateforme inconnue : KeyError, attrapée par
 # dispatch_target -> internal_error, comme avant).

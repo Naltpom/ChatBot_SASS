@@ -1,4 +1,4 @@
-import { lazy, StrictMode, Suspense, useEffect, useState, type ComponentType } from 'react'
+import { lazy, StrictMode, Suspense, useEffect, useState, type ComponentType, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { BrowserRouter, Link, Navigate, Outlet, Route, Routes, useLocation, useParams } from 'react-router-dom'
 import Layout, { LoadError } from './components/Layout'
@@ -16,10 +16,12 @@ import { JOURNEY_PATHS, journeyOfPath, type Journey } from './parcours'
 import { clipMakerPath, podcastShowPath } from './nav'
 import { isOAuth, PLATFORM_IDS } from './core/platforms.ts'
 import { POST_KINDS_PAGE } from './core/post-kinds-page.ts'
+import { isLegalPath, PLATFORM_LEGAL_ROUTE } from './legal/platform-legal'
 import { APPS, homeApp, launcherHas, openingApp, pathApp, showLauncher, showPortal } from './core/apps.ts'
 import { useAppsPrefs } from './components/Launcher'
 import { initAnalytics, setUser } from './analytics'
 import ConsentBanner from './components/ConsentBanner'
+import { consentWindowAllowed } from './consent-logic'
 import { captureConfirmToken } from './pages/auth/confirm-email-logic'
 
 // Apparence (couleur, clair / sombre) : copie locale avant le premier affichage ; celle du compte ensuite.
@@ -52,8 +54,7 @@ function lazyPage<P extends object>(load: () => Promise<{ default: ComponentType
   })
 }
 
-const Landing = lazyPage(() => import('./pages/Landing'))
-const TestAccueil = lazyPage(() => import('./pages/TestAccueil'))
+const Accueil = lazyPage(() => import('./pages/Accueil'))
 const Login = lazyPage(() => import('./pages/auth/Login'))
 const Welcome = lazyPage(() => import('./pages/Welcome'))
 const Register = lazyPage(() => import('./pages/auth/Register'))
@@ -77,6 +78,7 @@ const DriveCallback = lazyPage(() => import('./pages/DriveCallback'))
 const TwitchCallback = lazyPage(() => import('./pages/TwitchCallback'))
 const Legal = lazyPage(() => import('./pages/Legal'))
 const MentionsLegales = lazyPage(() => import('./pages/MentionsLegales'))
+const PlatformLegal = lazyPage(() => import('./pages/PlatformLegal'))
 const Contact = lazyPage(() => import('./pages/Contact'))
 // Page publique « Fonctionnalités » (pré-rendue) et son pendant technique de l'administration (user story 51).
 const Fonctionnalites = lazyPage(() => import('./pages/Fonctionnalites'))
@@ -132,6 +134,10 @@ const JourneyCallback = lazyPage(async () => ({ default: (await import('./pages/
 
 const PUBLIC = ['/', '/connexion', '/inscription', '/mot-de-passe-oublie', '/privacy', '/terms', '/cgv', '/avis', '/politique-ia', '/mentions-legales', '/fonctionnalites', '/vision', '/connecteur-mcp', POST_KINDS_PAGE, '/test-accueil',
   ...Object.values(JOURNEY_PATHS)]
+const isPublic = (pathname: string) => PUBLIC.includes(pathname) || isLegalPath(pathname)
+/** Pages qui posent leur propre titre, avec les pages légales, /promo et `/` pour un visiteur. */
+const OWN_TITLE = new Set(['/privacy', '/terms', '/cgv', '/mentions-legales', '/fonctionnalites', '/vision', '/connecteur-mcp',
+  POST_KINDS_PAGE])
 const HINT = 'cm.session'
 const hadSession = () => { try { return localStorage.getItem(HINT) === '1' } catch { return false } }
 
@@ -225,9 +231,6 @@ function ClipMakerRedirect() {
 /** Lancement (services/cm_launch.py côté API) : app ouverte, liste d'attente de la bêta, ou maintenance. */
 type Mode = 'app' | 'waitlist' | 'maintenance' | 'journey'
 
-/** Pages où le bandeau d'accord ne s'affiche jamais (conversion, retours de connexion, réglage déjà dans la page). */
-const NO_CONSENT = /^\/(connexion|inscription|register|mot-de-passe-oublie|privacy)$|\/callback$/
-
 function Shell() {
   const { me, ready, launch, launchStatus, sessionError, refresh } = useSession()
   const { pathname } = useLocation()
@@ -238,7 +241,7 @@ function Shell() {
     : (launchStatus?.maintenance ? 'maintenance' : 'app')
   useEffect(() => {
     if (mode !== 'app') return                    // pages de la liste d'attente et de maintenance : leur propre titre
-    if ((pathname === '/' && !me) || pathname === '/privacy' || pathname === '/terms' || pathname === '/cgv' || pathname === '/mentions-legales' || pathname === '/fonctionnalites' || pathname === '/vision' || pathname === '/connecteur-mcp' || pathname === POST_KINDS_PAGE || pathname === '/test-accueil' || pathname.startsWith("/promo")) return   // la landing, les pages légales, /fonctionnalites, /vision, /connecteur-mcp, /types-de-publication, /test-accueil et /promo posent leur titre
+    if ((pathname === '/' && !me) || OWN_TITLE.has(pathname) || pathname.startsWith('/promo') || isLegalPath(pathname)) return
     document.title = `${TITLES[pathname] ? t(TITLES[pathname]) + ' · ' : ''}Chapote CM`
   }, [pathname, me, mode])
 
@@ -262,30 +265,48 @@ function Shell() {
 
   // Visiteur sans session connue : la landing et la connexion s'affichent tout de suite,
   // sans attendre la réponse de l'API (elle bascule vers l'app si une session existe).
-  if (!ready && (hadSession() || !PUBLIC.includes(pathname))) return <Splash />
+  if (!ready && (hadSession() || !isPublic(pathname))) return <Splash />
   // Page protégée, ou session connue : un écran d'erreur, jamais la connexion ; page publique d'un visiteur : la page.
-  if (sessionError && mode !== 'maintenance' && (hadSession() || !PUBLIC.includes(pathname))) {
+  if (sessionError && mode !== 'maintenance' && (hadSession() || !isPublic(pathname))) {
     return <main style={{ minHeight: '100dvh', display: 'grid', placeItems: 'center', padding: 16 }}><LoadError onRetry={refresh} /></main>
   }
   // Parcours d'inscription cachés (cm/src/parcours.ts) : même page pour un visiteur, un compte provisoire ou un compte
   // déjà connecté (elle redirige elle-même), sans changer d'arbre quand la session devient provisoire en cours de route.
   const journey = journeyOfPath(pathname)
+  const consent = consentWindowAllowed(pathname, mode === 'maintenance') && <ConsentBanner />
   // Demandes de confirmation (confirmDialog) : leur hôte est monté ici aussi.
-  if (journey && mode !== 'maintenance') return <><JourneyPage journey={journey} /><ConfirmHost /></>
-  if (mode === 'journey') return <><JourneyRoutes journey={launch?.journey || 'planifier'} /><ConfirmHost /></>
+  if (journey && mode !== 'maintenance') return <><JourneyPage journey={journey} /><ConfirmHost />{consent}</>
+  if (mode === 'journey') return <><JourneyRoutes journey={launch?.journey || 'planifier'} /><ConfirmHost />{consent}</>
   return (
     <>
       {mode === 'app' ? <Pages me={!!me} ready={ready} /> : <Closed mode={mode as Exclude<Mode, 'app' | 'journey'>} me={!!me} />}
       {/* Demandes de confirmation (confirmDialog) : une seule fenêtre pour tout le site, liste d'attente comprise. */}
       <ConfirmHost />
+      {consent}
       {/* Assistant sur toutes les pages (docs/WIDGET_CM.md), sauf les retours de connexion OAuth et la maintenance.
           Visiteur : chargé après l'affichage ; connecté : chargé au premier clic. Liste d'attente : mode visiteur.
           Bulle en bas à droite, avec une info-bulle ; jamais par-dessus la barre d'onglets ni une fenêtre. */}
-      {/* Accord pour les cookies de mesure, au bon moment (ConsentBanner) : jamais sur la connexion, l'inscription, un
-          retour de connexion ni /privacy (le même choix y est déjà, section #cookies) ; en liste d'attente, seulement
-          après le ticket (le questionnaire ne le demande pas). La mesure reste anonyme d'ici là. */}
-      {mode !== 'maintenance' && !NO_CONSENT.test(pathname) && <ConsentBanner landing={!me && pathname === '/'} />}
       {mode !== 'maintenance' && !/\/callback$/.test(pathname) && <ChapoteAssistant loadOn={me ? 'click' : 'idle'} signedIn={!!me && mode === 'app'} />}
+    </>
+  )
+}
+
+/** Pages lisibles sans compte dans tous les états du site : connecté ou non, parcours, liste d'attente, maintenance.
+ *  Fragment appelé comme une fonction : <Routes> n'accepte que des <Route> ou des fragments. */
+function publicRoutes() {
+  const page = (element: ReactNode) => <Suspense fallback={<Splash />}>{element}</Suspense>
+  return (
+    <>
+      <Route path="/privacy" element={page(<Legal doc="privacy" />)} />
+      <Route path="/terms" element={page(<Legal doc="terms" />)} />
+      <Route path="/mentions-legales" element={page(<MentionsLegales />)} />
+      <Route path={PLATFORM_LEGAL_ROUTE} element={page(<PlatformLegal />)} />
+      <Route path="/fonctionnalites" element={page(<Fonctionnalites />)} />
+      <Route path="/vision" element={page(<Vision />)} />
+      <Route path="/connecteur-mcp" element={page(<ConnecteurMcp />)} />
+      <Route path={POST_KINDS_PAGE} element={page(<TypesPublication />)} />
+      <Route path="/test-accueil" element={<Navigate to="/" replace />} />
+      <Route path="/confirmer-email" element={page(<ConfirmEmail />)} />
     </>
   )
 }
@@ -304,16 +325,8 @@ function JourneyRoutes({ journey }: { journey: Journey }) {
   return (
     <Suspense fallback={<Splash />}>
       <Routes>
-        <Route path="/privacy" element={<Legal doc="privacy" />} />
-        <Route path="/terms" element={<Legal doc="terms" />} />
-        <Route path="/mentions-legales" element={<MentionsLegales />} />
+        {publicRoutes()}
         <Route path="/cgv" element={<Legal doc="sales" />} />
-        <Route path="/fonctionnalites" element={<Fonctionnalites />} />
-        <Route path="/test-accueil" element={<TestAccueil />} />
-        <Route path="/vision" element={<Vision />} />
-        <Route path="/connecteur-mcp" element={<ConnecteurMcp />} />
-        <Route path={POST_KINDS_PAGE} element={<TypesPublication />} />
-        <Route path="/confirmer-email" element={<ConfirmEmail />} />
         {PLATFORM_IDS.filter(isOAuth).map(p => <Route key={p} path={`/${p}/callback`} element={<JourneyCallback platform={p} journey={journey} />} />)}
         <Route path="/drive/callback" element={<JourneyCallback platform="drive" journey={journey} />} />
         <Route path="*" element={<Navigate to={JOURNEY_PATHS[journey]} replace />} />
@@ -328,19 +341,9 @@ function Closed({ mode, me }: { mode: Exclude<Mode, 'app'>; me: boolean }) {
   return (
     <Suspense fallback={<Splash />}>
       <Routes>
-        <Route path="/privacy" element={<Legal doc="privacy" />} />
-        <Route path="/terms" element={<Legal doc="terms" />} />
-        <Route path="/mentions-legales" element={<MentionsLegales />} />
+        {publicRoutes()}
         <Route path="/politique-ia" element={<AiPolicy />} />
-        {/* Page publique sans appel à l'API : lisible pendant la liste d'attente et la maintenance (référencement). */}
-        <Route path="/fonctionnalites" element={<Fonctionnalites />} />
-        <Route path="/test-accueil" element={<TestAccueil />} />
-        {/* Lit l'API publique, avec son contenu de repli si elle ne répond pas. */}
-        <Route path="/vision" element={<Vision />} />
-        <Route path="/connecteur-mcp" element={<ConnecteurMcp />} />
-        <Route path={POST_KINDS_PAGE} element={<TypesPublication />} />
         {mode === 'waitlist' && <Route path="/avis" element={<Contact />} />}
-        <Route path="/confirmer-email" element={<ConfirmEmail />} />
         {mode === 'maintenance' && !me && <Route path="/connexion" element={<Login />} />}
         {mode === 'maintenance' && !me && <Route path="/mot-de-passe-oublie" element={<Forgot />} />}
         <Route path="*" element={mode === 'waitlist' ? <Waitlist /> : <Maintenance />} />
@@ -354,23 +357,15 @@ function Pages({ me, ready }: { me: boolean; ready: boolean }) {
     return (
       <Suspense fallback={<Splash />}>
       <Routes>
-        <Route path="/" element={<Landing />} />
-        <Route path="/test-accueil" element={<TestAccueil />} />
+        {publicRoutes()}
+        <Route path="/" element={<Accueil />} />
         <Route path="/connexion" element={<Login />} />
         <Route path="/inscription" element={<Register />} />
         {/* Liens des e-mails d'équipe communs à chapote.fr (email_service : /register, /app). */}
         <Route path="/register" element={<Navigate to="/inscription" replace />} />
         <Route path="/mot-de-passe-oublie" element={<Forgot />} />
-        <Route path="/confirmer-email" element={<ConfirmEmail />} />
-        <Route path="/privacy" element={<Legal doc="privacy" />} />
-        <Route path="/terms" element={<Legal doc="terms" />} />
-        <Route path="/mentions-legales" element={<MentionsLegales />} />
         <Route path="/cgv" element={<Legal doc="sales" />} />
         <Route path="/politique-ia" element={<AiPolicy />} />
-        <Route path="/fonctionnalites" element={<Fonctionnalites />} />
-        <Route path="/vision" element={<Vision />} />
-        <Route path="/connecteur-mcp" element={<ConnecteurMcp />} />
-        <Route path={POST_KINDS_PAGE} element={<TypesPublication />} />
         <Route path="/avis" element={<Contact />} />
         <Route path="*" element={ready ? <ToLogin /> : <Splash />} />
       </Routes>
@@ -382,19 +377,11 @@ function Pages({ me, ready }: { me: boolean; ready: boolean }) {
       <Route path="/connexion" element={<AfterLogin />} />
       <Route path="/inscription" element={<AfterLogin />} />
       <Route path="/mot-de-passe-oublie" element={<Navigate to="/" replace />} />
-      <Route path="/confirmer-email" element={<Suspense fallback={<Splash />}><ConfirmEmail /></Suspense>} />
-      <Route path="/privacy" element={<Suspense fallback={<Splash />}><Legal doc="privacy" /></Suspense>} />
-      <Route path="/terms" element={<Suspense fallback={<Splash />}><Legal doc="terms" /></Suspense>} />
-      <Route path="/mentions-legales" element={<Suspense fallback={<Splash />}><MentionsLegales /></Suspense>} />
+      {publicRoutes()}
       <Route path="/cgv" element={<Suspense fallback={<Splash />}><Legal doc="sales" /></Suspense>} />
       <Route path="/politique-ia" element={<Suspense fallback={<Splash />}><AiPolicy /></Suspense>} />
-      <Route path="/fonctionnalites" element={<Suspense fallback={<Splash />}><Fonctionnalites /></Suspense>} />
-      <Route path="/vision" element={<Suspense fallback={<Splash />}><Vision /></Suspense>} />
-      <Route path="/connecteur-mcp" element={<Suspense fallback={<Splash />}><ConnecteurMcp /></Suspense>} />
-      <Route path={POST_KINDS_PAGE} element={<Suspense fallback={<Splash />}><TypesPublication /></Suspense>} />
       {/* Plan de lancement (réservé au superadmin, contrôlé dans la page ; noindex). */}
       <Route path="/promo/*" element={<Suspense fallback={<Splash />}><Promo /></Suspense>} />
-      <Route path="/test-accueil" element={<Suspense fallback={<Splash />}><TestAccueil /></Suspense>} />
       <Route path="/bienvenue" element={<Suspense fallback={<Splash />}><Welcome /></Suspense>} />
       <Route path="/apps" element={<Suspense fallback={<Splash />}><AppsPortal /></Suspense>} />
       <Route element={<Layout fallback={<PageLoading />} />}>

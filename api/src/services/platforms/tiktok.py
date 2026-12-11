@@ -181,7 +181,7 @@ class Adapter(PlatformAdapter):
             return "TikTok : format non pris en charge (MP4, MOV ou WebM)."
         if duration > tt.MAX_DURATION_SEC:
             return f"TikTok : vidéo trop longue ({int(duration)} s pour {tt.MAX_DURATION_SEC} s maximum)."
-        if size > tt.max_upload_bytes():
+        if size > tt.MAX_VIDEO_SIZE:       # TIKTOK_MAX_UPLOAD_MB reste propre au module TikTok de chapote.fr
             return "TikTok : vidéo trop volumineuse."
         return None
 
@@ -220,7 +220,6 @@ class Adapter(PlatformAdapter):
             t.notice = DRAFT_FALLBACK_NOTICE
         if not await tiktok_router.post_limiter.check(tenant.key):
             raise Fail("daily_limit", "Limite quotidienne de publications TikTok atteinte pour vos comptes.")
-        path = await cm_jobs._copy_media(post, tiktok_jobs.tmp_dir())
         tp = TikTokPost(
             organization_id=post.organization_id, owner_user_id=post.owner_user_id,
             tiktok_account_id=acc.id, user_id=post.user_id, mode="direct" if direct else "draft",
@@ -232,7 +231,7 @@ class Adapter(PlatformAdapter):
             cover_timestamp_ms=_cover_in_video(o.get("cover_timestamp_ms"), post.duration_sec) if direct else None,
             is_aigc=direct and bool(o.get("is_aigc")),
             file_name=post.file_name, mime_type=post.mime_type, video_size=post.video_size,
-            received_bytes=post.video_size, duration_sec=post.duration_sec, tmp_path=path,
+            received_bytes=post.video_size, duration_sec=post.duration_sec,
             status=tk_models.POST_QUEUED,
         )
         db.add(tp)
@@ -332,7 +331,7 @@ class Adapter(PlatformAdapter):
     # ---- Divers ------------------------------------------------------------------------------------------
     def discussion_limits(self, upload_max: int) -> Optional[dict]:
         # cm_discussion.platform_limits
-        return {"max_bytes": min(tt.max_upload_bytes(), upload_max), "max_duration_sec": tt.MAX_DURATION_SEC,
+        return {"max_bytes": min(tt.MAX_VIDEO_SIZE, upload_max), "max_duration_sec": tt.MAX_DURATION_SEC,
                 "min_duration_sec": 0}
 
     def assistant_draft_options(self, o: dict, kids: Optional[bool], ai: Optional[bool]) -> dict:

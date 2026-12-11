@@ -213,7 +213,7 @@ class Adapter(PlatformAdapter):
                     f"{yt.LONG_MAX_DURATION_SEC // 3600} h maximum).")
         if duration > yt.UNVERIFIED_MAX_SEC and getattr(acc, "long_uploads", None) in yt.LONG_UPLOADS_LIMITED:
             return "YouTube : chaîne non vérifiée, 15 min au plus."
-        if size > yt.max_upload_bytes():
+        if size > yt_options.video_max_bytes():
             return "YouTube : vidéo trop volumineuse."
         return None
 
@@ -244,7 +244,7 @@ class Adapter(PlatformAdapter):
 
     async def create_upload(self, db, t, post, publish_at=None) -> YouTubePost:
         """Contrôles de l'envoi et publication du module YouTube rattachée à la cible, sans commit ni lancement. La
-        vidéo du post, parfois de plusieurs Go, est copiée par la tâche d'envoi (youtube_jobs.process_post), pas
+        vidéo du post, parfois de plusieurs Go, est lue par la tâche d'envoi (youtube_jobs.process_post), pas
         ici : ni le passage du planificateur ni l'envoi des autres cibles ne l'attendent. `is_enabled` est contrôlé
         AVANT le compte. `publish_at` : sortie programmée chez YouTube, la vidéo reste privée jusque-là."""
         from src.routers import youtube as youtube_router
@@ -471,7 +471,7 @@ class Adapter(PlatformAdapter):
 
     # ---- Divers (assistant, parcours, saisie manuelle) ----------------------------------------------------
     def discussion_limits(self, upload_max: int) -> Optional[dict]:
-        return {"max_bytes": min(yt.max_upload_bytes(), upload_max), "max_duration_sec": yt.MAX_DURATION_SEC,
+        return {"max_bytes": min(yt_options.video_max_bytes(), upload_max), "max_duration_sec": yt.MAX_DURATION_SEC,
                 "min_duration_sec": 0}
 
     def own_ids(self, acc) -> tuple[set, set]:

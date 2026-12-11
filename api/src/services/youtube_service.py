@@ -44,6 +44,7 @@ from sqlalchemy.orm.attributes import set_committed_value
 from src.core.config import settings
 from src.core.time import utcnow
 from src.models.youtube import YouTubeAccount
+from src.services import cm_media_direct
 from src.services import google_pkce
 from src.services.crypto import decrypt_secret, encrypt_secret
 
@@ -447,17 +448,16 @@ async def upload_status(session_url: str, video_size: int) -> tuple[int, Optiona
     raise _api_error(resp)
 
 
-async def upload_file(session_url: str, path: str, video_size: int, mime_type: str,
+async def upload_file(session_url: str, source: cm_media_direct.Source, video_size: int, mime_type: str,
                       chunk_size: int = 0) -> dict:
-    """Envoie le fichier par morceaux et renvoie la ressource vidéo créée.
-    Sur erreur passagère, demande à YouTube l'octet atteint et reprend de là."""
+    """Envoie la vidéo par morceaux et renvoie la ressource vidéo créée (`source` : chemin, ou fichier ouvert que
+    l'appelant ferme). Sur erreur passagère, demande à YouTube l'octet atteint et reprend de là."""
     chunk_size = chunk_size or CHUNK_SIZE
     offset = 0
     failures = 0
-    with open(path, "rb") as f:
+    with cm_media_direct.opened(source) as f:
         while True:
-            f.seek(offset)
-            content = f.read(chunk_size)
+            content = await cm_media_direct.read_at(f, offset, chunk_size)
             end = offset + len(content) - 1
             headers = {"Content-Type": mime_type, "Content-Length": str(len(content)),
                        "Content-Range": f"bytes {offset}-{end}/{video_size}"}

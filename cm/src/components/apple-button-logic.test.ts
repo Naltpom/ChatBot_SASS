@@ -88,5 +88,5 @@ test('aria-busy : vrai pendant un essai ou la préparation, faux une fois prêt 
   assert.equal(appleButtonBusy(true, false, ''), false)
   assert.equal(appleButtonBusy(true, true, ''), true)
   assert.equal(appleButtonBusy(false, true, ''), true)
-  assert.equal(appleButtonBusy(false, false, 'Connexion avec Apple indisponible pour le moment : utilisez votre e-mail.'), false)
+  assert.equal(appleButtonBusy(false, false, 'Connexion avec Apple indisponible pour le moment : utilise ton e-mail.'), false)
 })

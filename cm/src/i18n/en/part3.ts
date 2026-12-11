@@ -188,7 +188,6 @@ const EN: Record<string, string> = {
   '{n} comptes actualisés': '{n} accounts refreshed',
   '{n} déjà actualisé il y a peu': '{n} already refreshed recently',
   '{n} déjà actualisés il y a peu': '{n} already refreshed recently',
-  'Chiffres relevés plusieurs fois par jour, sur les comptes affichés.': 'Numbers collected several times a day for the accounts shown.',
   'Actualisation… {progress}': 'Refreshing… {progress}',
   'Actualiser les chiffres': 'Refresh numbers',
   'Période': 'Period',

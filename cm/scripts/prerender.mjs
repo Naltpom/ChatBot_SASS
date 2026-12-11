@@ -1,8 +1,9 @@
 // Pré-rendu des pages publiques de cm.chapote.fr, après `vite build` (client) et `vite build --ssr src/prerender.tsx`.
 // Sans lui, le HTML servi n'est qu'un <div id="root"> vide : Google et l'import d'URL de la base de connaissances
 // du chatbot (api/src/services/kb_service.py, sans JavaScript) ne voient aucun texte.
-//   dist/index.html            → « / » (landing)
-//   dist/<route>/index.html    → /privacy, /terms, /mentions-legales, /politique-ia, /avis, /fonctionnalites, /vision, /connecteur-mcp, /types-de-publication, /test-accueil
+//   dist/index.html            → « / » (accueil)
+//   dist/<route>/index.html    → /privacy, /terms, /mentions-legales, /politique-ia, /avis, /fonctionnalites, /vision, /connecteur-mcp, /types-de-publication
+//   dist/legal/<page>/index.html → pages de confidentialité par réseau (registre src/legal/platform-legal.ts, via LEGAL_META)
 //   dist/app.html              → la coquille vide d'origine : repli de nginx pour toutes les autres routes de l'app
 // Chaque page : <title>, description, lien canonique, Open Graph, CSS de la page (manifeste de Vite).
 // Dans le navigateur, main.tsx (createRoot) remplace ce contenu : le comportement de l'app ne change pas.
@@ -17,17 +18,17 @@ const SITE = 'https://cm.chapote.fr'
 
 const META = {
   '/': {
-    // Mots des recherches visées : planifier / programmer, TikTok, YouTube Shorts, Instagram Reels, community manager, gratuit.
-    title: 'Chapote CM · Planifier ses vidéos TikTok, YouTube Shorts et Instagram Reels (gratuit)',
-    description: 'Chapote CM, l’outil gratuit du community manager : programmez vos vidéos courtes sur TikTok, YouTube Shorts et Instagram Reels, sur tous vos comptes en une fois. Planning, statistiques, stockage des vidéos inclus et équipe au même endroit.',
+    // Même titre que l'onglet ouvert par Accueil.tsx : le résultat de recherche annonce la page qu'on trouve.
+    title: 'Chapote CM · Programme ton contenu sur tous tes réseaux',
+    description: 'Programme ton contenu une fois, il part à l’heure sur YouTube, Instagram, Threads, Facebook, LinkedIn, TikTok et ton podcast. Gratuit pendant la bêta.',
   },
   '/privacy': {
     title: 'Politique de confidentialité · Chapote CM',
-    description: 'Données traitées par Chapote CM (cm.chapote.fr), conformément au RGPD : comptes TikTok, YouTube et Instagram, vidéos stockées en France (OVHcloud), Google Drive facultatif, durées de conservation et vos droits.',
+    description: 'Données traitées par Chapote CM (cm.chapote.fr), conformément au RGPD : comptes YouTube, LinkedIn, TikTok, Instagram, Threads et Facebook, émissions de podcast, fichiers stockés en France (OVHcloud), Google Drive facultatif, durées de conservation et tes droits.',
   },
   '/terms': {
     title: 'Conditions d’utilisation · Chapote CM',
-    description: 'Conditions d’utilisation de Chapote CM (cm.chapote.fr), l’outil de Chapote pour programmer et publier vos vidéos sur TikTok, YouTube et Instagram.',
+    description: 'Conditions d’utilisation de Chapote CM (cm.chapote.fr), l’outil de Chapote pour programmer et publier tes contenus : sur YouTube, LinkedIn et en podcast aujourd’hui, sur TikTok en brouillon ou en privé pendant son audit, sur Instagram, Threads et Facebook dès la validation de Meta.',
   },
   '/mentions-legales': {
     title: 'Mentions légales · Chapote CM',
@@ -55,15 +56,9 @@ const META = {
     title: 'Types de publication de Chapote CM : formats, durées et tailles par réseau',
     description: 'Types de publication et leurs règles sur TikTok, YouTube, Instagram, Threads, Facebook, LinkedIn et en podcast : formats, durées, tailles, nombre d’éléments.',
   },
-  '/test-accueil': {
-    title: 'Chapote CM · Publie tes vidéos partout, sans tout refaire à la main',
-    description: 'Chapote CM programme ta vidéo une fois pour TikTok, YouTube, Instagram, Threads et Facebook, sur tous tes comptes.',
-    // Accueil en essai : hors sitemap et hors Google tant que la landing reste à « / ».
-    noindex: true,
-  },
   '/avis': {
     title: 'Donner mon avis · Chapote CM',
-    description: 'Écrivez à Nathan, le créateur de Chapote CM : vos retours sur la planification de vos vidéos TikTok, YouTube et Instagram.',
+    description: 'Écris à Nathan, le créateur de Chapote CM : tes retours sur la planification de tes contenus sur YouTube, Instagram, Threads, Facebook, LinkedIn, TikTok et en podcast.',
   },
 }
 
@@ -76,7 +71,8 @@ function replaceOnce(html, from, to, what) {
 
 const template = readFileSync(join(dist, 'index.html'), 'utf8')
 const manifest = JSON.parse(readFileSync(join(dist, '.vite', 'manifest.json'), 'utf8'))
-const { render, PAGES, FAQ } = await import(pathToFileURL(join(ssr, 'prerender.js')).href)
+const { render, PAGES, FAQ, LEGAL_META } = await import(pathToFileURL(join(ssr, 'prerender.js')).href)
+const PAGE_META = { ...META, ...LEGAL_META }
 
 // Données structurées de l'accueil (Google, moteurs IA). Rien d'inventé : pas d'avis ni de note (aggregateRating)
 // tant qu'il n'y en a pas de réels. Comptes officiels et fiches d'annuaires : "sameAs" (à compléter : fiche Google Play, AlternativeTo une fois validée).
@@ -92,14 +88,22 @@ function homeJsonLd() {
         url: `${SITE}/`, applicationCategory: 'BusinessApplication', applicationSubCategory: 'Planificateur de réseaux sociaux', operatingSystem: 'Web', inLanguage: ['fr-FR', 'en'],
         publisher: { '@id': 'https://chapote.fr/#organization' },
         description: META['/'].description,
+        // États des réseaux recopiés de la vue bêta de src/landing/plateformes-logic.ts : à changer avec elle, sinon les
+        // moteurs lisent une promesse que la page ne fait plus.
         featureList: [
-          'Publication programmée sur TikTok, YouTube Shorts et Instagram Reels',
-          'Plusieurs comptes par réseau, une vidéo envoyée une seule fois',
-          'Planning de la semaine avec le statut de chaque publication',
-          'Statistiques réunies : vues, abonnés, j’aime, partages, engagement',
-          'Stockage des vidéos inclus, hébergé en France (OVHcloud)',
-          'Groupes de comptes et partage en équipe (administrateur, éditeur, lecteur)',
-          'Connexion officielle TikTok, Google et Meta',
+          'Planification et publication sur YouTube (vidéos et Shorts), Instagram, Threads, Facebook, LinkedIn (profil personnel, sans statistiques pour l’instant) et en podcast (flux RSS hébergé par Chapote)',
+          'TikTok : la vidéo arrive dans l’app TikTok, en brouillon ou publiée en privé, et tu valides la publication',
+          'Plusieurs comptes par réseau, un fichier envoyé une seule fois',
+          'Types de publication : vidéo, image, texte, carrousel, story, son, sondage, texte long, fil de posts et document, selon ce que chaque réseau accepte',
+          'Planning de la semaine avec le statut de chaque publication sur chaque réseau',
+          'Statistiques réunies (vues, abonnés, engagement), aujourd’hui pour YouTube',
+          'Commentaires réunis et rangés par étiquettes, aujourd’hui pour YouTube, en lecture',
+          'Brouillons à valider avant publication, dont les brouillons automatiques d’un dossier Google Drive',
+          'Stockage des fichiers inclus, hébergé en France (OVHcloud)',
+          'Groupes de comptes et partage en équipe (Admin, Peut publier, Lecture seule)',
+          'Connecteur MCP pour brancher un assistant IA (Claude, ChatGPT, Mistral…) sur son compte',
+          'Quatre apps sous un seul compte : Content Manager et Community Manager incluses, Clip Maker sur invitation, Chain Maker réservée à l’équipe Chapote',
+          'Connexion officielle à chaque réseau, sans mot de passe confié',
         ],
         image: `${SITE}/logo-800.png`,
         sameAs: [
@@ -137,10 +141,13 @@ function assetsOf(src) {
 writeFileSync(join(dist, 'app.html'), template)
 
 for (const [route, page] of Object.entries(PAGES)) {
-  const m = META[route]
+  const m = PAGE_META[route]
   if (!m) throw new Error(`prerender : pas de titre pour ${route}`)
   const body = render(route)
   if (body.length < 500) throw new Error(`prerender : ${route} presque vide (${body.length} caractères)`)
+  // La FAQ déclarée en FAQPage doit être celle que la page affiche, mot pour mot.
+  const notShown = route === '/' ? FAQ.flat().filter(text => !body.includes(esc(text).replace(/'/g, '&#x27;'))) : []
+  if (notShown.length) throw new Error(`prerender : FAQ déclarée mais absente de « / » : ${notShown[0]}`)
   const url = SITE + (route === '/' ? '/' : route)
   const { css, js } = assetsOf(page.src)
   const head = [
@@ -151,11 +158,11 @@ for (const [route, page] of Object.entries(PAGES)) {
     `<meta property="og:description" content="${esc(m.description)}" />`,
     `<meta property="og:url" content="${url}" />`,
     `<meta property="og:locale" content="fr_FR" />`,
-    // Image d'aperçu des liens (Instagram, WhatsApp, Slack…) : sans elle, Instagram prenait une capture de la page.
+    // Image d'aperçu des liens (Instagram, WhatsApp, Slack…) : sans elle, Instagram prend une capture de la page.
     `<meta property="og:image" content="${SITE}/og.jpg" />`,
     `<meta property="og:image:width" content="1200" />`,
     `<meta property="og:image:height" content="630" />`,
-    `<meta property="og:image:alt" content="Chapote CM : planifie tes vidéos une fois, publie partout. Bêta privée sur cm.chapote.fr" />`,
+    `<meta property="og:image:alt" content="Chapote CM : « Tu postes encore ton contenu à la main sur chaque réseau ? » À côté, un téléphone et ses notifications, une corvée par réseau : YouTube, Podcast, Instagram et TikTok." />`,
     `<meta name="twitter:card" content="summary_large_image" />`,
     `<meta name="twitter:image" content="${SITE}/og.jpg" />`,
     `<meta name="twitter:title" content="${esc(m.title)}" />`,
@@ -163,7 +170,7 @@ for (const [route, page] of Object.entries(PAGES)) {
     ...(route === '/' ? [homeJsonLd()] : []),
     ...css.map(f => `<link rel="stylesheet" crossorigin href="/${f}" />`),
     `<link rel="modulepreload" crossorigin href="/${js}" />`,
-    // Session connue sur l'accueil : la landing pré-rendue reste cachée (l'app s'ouvre comme avant).
+    // Session connue sur l'accueil : la landing pré-rendue reste cachée et l'app s'ouvre.
     `<style>.cm-session [data-prerender="/"]{display:none}</style>`,
     `<script src="/prerender-hint.js"></script>`,
   ].map(x => '    ' + x).join('\n')

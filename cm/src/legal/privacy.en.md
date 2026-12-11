@@ -2,7 +2,7 @@
 
 *This is a translation; the French version prevails.*
 
-Last updated: December 10, 2026.
+Last updated: December 11, 2026.
 
 Chapote CM ([cm.chapote.fr](https://cm.chapote.fr)) is Chapote's social media management tool: scheduling and publishing your videos (and, on Threads, Facebook Pages and LinkedIn, your images and text posts) on TikTok, YouTube, Instagram, Threads, Facebook and LinkedIn, tracking their statistics and comments, hosting the RSS feed of your podcasts and connecting a Twitch channel so that Clip Maker can read its clips and streams. Post files are stored by Chapote; accounts that have already linked a Google Drive can keep archiving their content there. It shares the account and infrastructure of [chapote.fr](https://chapote.fr). This policy describes the data processed by Chapote CM, in accordance with the **GDPR** (Regulation (EU) 2016/679) and the French Data Protection Act (loi Informatique et Libertés).
 
@@ -109,6 +109,8 @@ Data obtained through Google APIs is **never sold**, nor used for advertising or
 - **Twitch**: Accounts page → Twitch section → **"Disconnect"**: the token is revoked with Twitch, the channel and its data are deleted from Chapote CM, and its stream copies are erased. You can also remove access from Twitch (Settings → Connections): Chapote CM then deletes the tokens as soon as it detects the removal, and the channel shows as needing reconnection; disconnect it to delete the rest.
 - **Podcasts**: Accounts page → show → **"Disconnect"**: upcoming episodes are cancelled, but the feed and the episodes already published are still served, just as a video stays online on a platform. Once the show is disconnected, **"Delete data…"** (show owner, confirmed by a code received by email) deletes the show, its episodes, their files and its listens: the feed is no longer served. Listening platforms may keep their own copy: remove the show from them if needed.
 - **Deletion of all your data**: Settings → My account → **"Delete my account"**, in the app or on the website: the account is closed immediately and your data is deleted **within 7 days** ([details](https://chapote.fr/suppression-compte.html), in French). You can also write to [rgpd@chapote.fr](mailto:rgpd@chapote.fr); deletion is then carried out **within 7 days**.
+
+**Page for each network**: permissions requested, data processed, retention, removing access and deletion, network by network: [TikTok](/legal/tiktok-confidentialite), [YouTube](/legal/youtube-confidentialite), [Instagram](/legal/instagram-confidentialite), [Threads](/legal/threads-confidentialite), [Facebook](/legal/facebook-confidentialite), [LinkedIn](/legal/linkedin-confidentialite), [Podcasts](/legal/podcast-confidentialite) and [Twitch](/legal/twitch-confidentialite).
 
 ### Instagram
 

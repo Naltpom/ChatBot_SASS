@@ -1,7 +1,7 @@
 """Options de la cible YouTube propres à ses réglages de Studio, contrôlées par `normalize_options` de l'adaptateur :
 catégories proposées, date d'enregistrement, choix « Planifiée » du composeur, playlists, premier commentaire, format
-(Short ou vidéo longue) et options figées une fois la vidéo envoyée. Erreurs : HTTPException 400 (`bad`), messages en
-français.
+(Short ou vidéo longue), options figées une fois la vidéo envoyée et taille maximale d'une vidéo. Erreurs :
+HTTPException 400 (`bad`), messages en français.
 """
 import re
 from datetime import date, datetime, timezone
@@ -11,6 +11,7 @@ from sqlalchemy import or_
 from sqlalchemy.sql.elements import ColumnElement
 
 from src.models.cm import CmPost, CmTarget
+from src.services import cm_media_direct
 from src.services import youtube_service as yt
 from src.services.platforms.base import _bool, bad
 
@@ -141,3 +142,9 @@ def refuse_frozen(options: dict, changes: dict) -> None:
         raise bad(NOTIFY_FROZEN)
     if "format" in changes:
         raise bad(FORMAT_FROZEN)
+
+
+def video_max_bytes() -> int:
+    """Limite de YouTube sous le garde-fou CM_DIRECT_MAX_UPLOAD_MB. YOUTUBE_MAX_UPLOAD_MB (`yt.max_upload_bytes`) ne
+    vaut que pour le module YouTube de chapote.fr."""
+    return min(yt.MAX_VIDEO_SIZE, cm_media_direct.direct_max_bytes())

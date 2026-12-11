@@ -8,7 +8,7 @@ lisible dans `options.youtube_upload` {state: uploading | sent | processed, vide
   (sans elle, la vidéo envoyée ne pourrait plus être modifiée ni supprimée par cm). Une cible refusée (compte
   provisoire, droits du propriétaire, Diffusion manuelle, limites d'envoi) n'est pas envoyée à l'avance : elle part à
   son heure par `cm_jobs.dispatch_target`, qui applique ses propres règles. `AHEAD_BATCH` envois par passage au plus,
-  `AHEAD_RUNNING` en cours au plus : la copie de la vidéo, parfois de plusieurs Go, se fait dans la tâche d'envoi
+  `AHEAD_RUNNING` en cours au plus : la lecture de la vidéo, parfois de plusieurs Go, se fait dans la tâche d'envoi
   (`youtube_jobs.process_post`), pas dans le passage du planificateur.
   Avant la sortie, ce qui change dans cm est reporté sur la vidéo (`_reconcile`) : cible qui n'est plus en route
   (annulée, en pause, à publier à la main, en échec, en brouillon), post annulé, ou cible que les règles de départ
@@ -373,7 +373,7 @@ def _eligible(t: CmTarget, post: Optional[CmPost], acc: Optional[YouTubeAccount]
 
 async def _send(db: AsyncSession, target_id: int, now: datetime, adapter: Any) -> bool:
     """Envoie une cible à l'avance, ligne verrouillée : jamais deux envois (dispatch_target la prend par un UPDATE
-    sur la même ligne, et repart de `youtube_post_id`). La vidéo est copiée par la tâche d'envoi. Rend True si
+    sur la même ligne, et repart de `youtube_post_id`). La vidéo est lue par la tâche d'envoi. Rend True si
     l'envoi est lancé."""
     t = (await db.execute(select(CmTarget).where(
         CmTarget.id == target_id, CmTarget.status == T_SCHEDULED, CmTarget.youtube_post_id.is_(None),
@@ -400,7 +400,7 @@ async def _send(db: AsyncSession, target_id: int, now: datetime, adapter: Any) -
 
 
 async def _running(db: AsyncSession) -> int:
-    """Envois anticipés pas encore reçus par YouTube (copie de la vidéo comprise) dont la tâche est vivante."""
+    """Envois anticipés pas encore reçus par YouTube dont la tâche est vivante."""
     return (await db.execute(select(func.count()).select_from(YouTubePost).where(
         YouTubePost.publish_at.is_not(None), YouTubePost.updated_at > utcnow() - youtube_jobs.STALE_AFTER,
         YouTubePost.status.in_((yt_models.POST_QUEUED, yt_models.POST_UPLOADING))))).scalar() or 0

@@ -14,6 +14,7 @@ from src.routers.cm import PostIn
 from src.services import cm_podcast as pod
 from src.services import cm_posts
 from src.services import cm_service as cm
+from src.services import cm_upload_limits as upload_limits
 from src.services import facebook_service as fb
 from src.services import instagram_service as ig
 from src.services import linkedin_service as li
@@ -92,7 +93,8 @@ def _image(name: str, image_mime: set) -> dict:
 def _tiktok_limits() -> dict:
     return {("video", "tiktok"): {"formats": _mimes(tt.ALLOWED_MIME),
                                   "duration_sec": (tt.MAX_DURATION_SEC, "tiktok_service.MAX_DURATION_SEC"),
-                                  "max_bytes": (tt.max_upload_bytes(), "tiktok_service.max_upload_bytes()")}}
+                                  "max_bytes": (upload_limits.network_max_bytes("tiktok"),
+                                                "cm_upload_limits.network_max_bytes('tiktok')")}}
 
 
 def _youtube_limits() -> dict:
@@ -100,7 +102,8 @@ def _youtube_limits() -> dict:
                                    "short_max_sec": (yt.MAX_DURATION_SEC, "youtube_service.MAX_DURATION_SEC"),
                                    "duration_sec": (yt.LONG_MAX_DURATION_SEC, "youtube_service.LONG_MAX_DURATION_SEC"),
                                    "unverified_max_sec": (yt.UNVERIFIED_MAX_SEC, "youtube_service.UNVERIFIED_MAX_SEC"),
-                                   "max_bytes": (yt.max_upload_bytes(), "youtube_service.max_upload_bytes()")}}
+                                   "max_bytes": (upload_limits.network_max_bytes("youtube"),
+                                                 "cm_upload_limits.network_max_bytes('youtube')")}}
 
 
 def _instagram_limits() -> dict:
@@ -261,7 +264,7 @@ def _key_problems(limit_keys: list[str], expected: dict) -> list[str]:
 @pytest.fixture(autouse=True)
 def default_upload_settings(monkeypatch):
     """Tailles d'envoi des réglages par défaut : le référentiel décrit la production, pas un .env local."""
-    for name in ("CM_MAX_UPLOAD_MB", "TIKTOK_MAX_UPLOAD_MB", "YOUTUBE_MAX_UPLOAD_MB"):
+    for name in ("CM_MAX_UPLOAD_MB", "CM_DIRECT_MAX_UPLOAD_MB"):
         monkeypatch.setattr(settings, name, Settings.model_fields[name].default)
 
 
@@ -346,3 +349,16 @@ def test_changed_format_is_reported(monkeypatch):
     monkeypatch.setattr(th, "IMAGE_MIME", {*th.IMAGE_MIME, "image/webp"})
     problems = _all_problems()
     assert any(p.startswith("image/threads : formats") for p in problems), problems
+
+
+def test_changed_tiktok_size_limit_is_reported(monkeypatch):
+    monkeypatch.setattr(tt, "MAX_VIDEO_SIZE", tt.MAX_VIDEO_SIZE - 1)
+    problems = _all_problems()
+    assert any(p.startswith("video/tiktok : max_bytes") and "network_max_bytes('tiktok')" in p
+               for p in problems), problems
+
+
+def test_youtube_size_follows_direct_guard(monkeypatch):
+    monkeypatch.setattr(settings, "CM_DIRECT_MAX_UPLOAD_MB", 2048)
+    problems = _all_problems()
+    assert any(p.startswith("video/youtube : max_bytes") and "2147483648 dans l'API" in p for p in problems), problems
