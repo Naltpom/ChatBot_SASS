@@ -139,6 +139,8 @@ class YouTubePost(Base):
     # l'élément} ; premier commentaire posté à la sortie.
     playlist_items = Column(JSON(none_as_null=True), nullable=True)
     first_comment_id = Column(String, nullable=True)
+    # Cible ou couverture changée dans cm après la sortie, pas encore reportée chez YouTube (services/youtube_sync.py).
+    push_due_at = Column(DateTime, nullable=True)
     created_at = Column(DateTime, default=utcnow, nullable=False)
     updated_at = Column(DateTime, default=utcnow, onupdate=utcnow, nullable=False)
 

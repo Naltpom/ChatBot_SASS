@@ -14,7 +14,8 @@
   dans la liste ; erreur passagère : retentée après `RETRY_EVERY` ; chaîne sans youtube.force-ssl ou à
   reconnecter : rien d'envoyé, état `pending` et son message.
 - `options.youtube_upload` : `playlists` = [{id?, title?, state, error?}], `state` : pending | added | failed ;
-  `first_comment` = {state : pending | posted | refused, notice?, error?} ; `first_comment_id`.
+  `first_comment` = {state : pending | posted | refused, notice?, error?} ; `first_comment_id` ; écrit après les
+  appels à YouTube par `youtube_target.keep_options`.
 """
 import logging
 from collections import defaultdict
@@ -29,6 +30,7 @@ from src.models.cm import T_DISPATCHING, T_PUBLISHED, T_PUBLISHING, T_SCHEDULED,
 from src.models.youtube import YouTubeAccount, YouTubePost
 from src.services import cm_diffusion
 from src.services import youtube_service as yt
+from src.services import youtube_target
 
 logger = logging.getLogger(__name__)
 
@@ -303,6 +305,7 @@ async def sync(db: AsyncSession, now: datetime) -> None:
             try:
                 t = await db.get(CmTarget, target_id)
                 await _one(ch, t, await db.get(YouTubePost, t.youtube_post_id), now)
+                await youtube_target.keep_options(db, t)
                 await db.commit()
             except Exception:
                 logger.exception("YouTube : playlists ou premier commentaire de la cible %s en échec", target_id)

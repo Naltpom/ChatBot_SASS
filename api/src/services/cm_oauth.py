@@ -12,8 +12,8 @@ sa plateforme (échange du code, profil, choix des Pages…) et ses objets : `st
   (coupe au « # », raison détaillée pour le journal de diagnostic, contrôle groupé de TikTok / YouTube).
 - `attach_account` / `finish_connect` : choix de la ligne du compte (active, déconnectée dans l'espace, gardée
   chez son propriétaire, nouvelle) et reconnexion (Threads, Facebook).
-- `disconnect` / `revoke_local` : déconnexion (jetons effacés, compte gardé « déconnecté », publications à venir
-  annulées, conversations de l'assistant effacées).
+- `disconnect` / `revoke_local` : déconnexion (ce que la plateforme doit faire avant, jetons effacés, compte gardé
+  « déconnecté », publications à venir annulées, conversations de l'assistant effacées).
 - `meta_http`, `signed_user` : erreurs Meta et signed_request des rappels Meta (vérifié avec la clé de l'app
   concernée, via l'adaptateur).
 
@@ -213,18 +213,22 @@ async def finish_connect(db, adapter, acc, grp: Optional[int], restored: bool) -
 # Déconnexion
 # --------------------------------------------------------------------------
 
-async def revoke_local(db, adapter, acc) -> None:
+async def revoke_local(db, adapter, acc) -> Optional[str]:
     """Jetons effacés de Chapote, compte gardé « déconnecté » (dans sa liste et ses groupes jusqu'à « Supprimer les
     données ») ; publications à venir annulées (reprises s'il est reconnecté) ; conversations « mes données » de
-    l'assistant supprimées tout de suite. Commite."""
+    l'assistant supprimées tout de suite. Avant d'effacer les jetons, la plateforme fait ce qu'elle doit encore
+    faire avec eux (`adapter.before_disconnect` : YouTube supprime les vidéos envoyées à l'avance). Commite ; rend
+    l'avertissement de la plateforme, sinon None."""
     from src.services import cm_account_data
     from src.services import cm_assistant
+    warning = await adapter.before_disconnect(db, acc)
     adapter.clear_tokens(acc)
     acc.revoked_at = utcnow()
     acc.needs_reconnect = False
     await cm_account_data.on_disconnect(db, adapter.name, acc)
     await cm_assistant.erase_for_account(db, acc)
     await db.commit()
+    return warning
 
 
 async def disconnect(db, adapter, account_id: int, org_id: Optional[int], user, *, debug_username: bool = False):

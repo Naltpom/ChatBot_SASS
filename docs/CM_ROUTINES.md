@@ -122,6 +122,9 @@ cm décide d'après la durée, sans option : jusqu'à `GET /config` → `youtube
   reposée en miniature, remplacement de la vidéo (`replace`), relecture de YouTube Studio ; `features.youtube_captions` :
   sous-titres ; `features.youtube_playlists` : options `playlists` et `first_comment`. Absentes : cm ne le fait pas.
 
+Le parcours d'inscription « discussion » garde la limite des Shorts (180 s) dans les limites qu'il affiche : sa
+publication de test part 3 min plus tard, trop tôt pour l'envoi anticipé d'une vidéo longue.
+
 Une chaîne non vérifiée par YouTube n'envoie pas plus de 15 min. `GET /accounts` → chaque compte YouTube porte
 `long_uploads`, relu au relevé des statistiques de la chaîne (`status.longUploadsStatus` de YouTube) : `allowed`
 (vérifiée), `eligible` (peut se faire vérifier sur youtube.com/verify), `disallowed`, ou `null` (pas encore relevé).
@@ -154,6 +157,8 @@ quand : vidéo de plus de 180 s, `privacy_status` `public` (ou absent), sortie �
 main »). La vidéo part en privé avec `status.publishAt` = `scheduled_at` : YouTube la rend publique à l'heure. Une cible
 que la publication refuserait (compte provisoire, réseau fermé, limite d'envois) n'est pas envoyée à l'avance : elle
 part à son heure, avec ses règles. Sinon (vidéo non publique, sortie à moins d'1 h) : envoi à l'heure, comme un Short.
+Deux envois anticipés au plus par passage, et deux en cours au plus pour tout cm : les suivants partent aux passages
+suivants (une vidéo longue pèse parfois plusieurs Go ; sa copie se fait dans la tâche d'envoi).
 - La cible reste `SCHEDULED` jusqu'à son heure ; l'avancement est dans `options.youtube_upload` (section 3).
 - Refus de YouTube pendant l'envoi ou le traitement → cible `FAILED` **avant l'heure** (`fail_reason`,
   `error_message`) ; `POST /targets/{id}/retry` renvoie toute la vidéo.
@@ -161,30 +166,44 @@ part à son heure, avec ses règles. Sinon (vidéo non publique, sortie à moins
   tout. Encore privée 30 min après l'heure (projet Google pas audité) : `PUBLISHED` quand même, `notice` « YouTube a
   gardé la vidéo privée : … Passez-la en public depuis YouTube Studio. ».
 - Avant la sortie, ce qui change dans cm est reporté sur la vidéo au passage suivant :
-  - cible annulée, en pause, à publier à la main, en échec, ou post annulé → vidéo supprimée de YouTube ; une vidéo déjà
-    sortie ne l'est jamais : cible notée publiée, ou `notice` « Publication annulée trop tard : la vidéo est déjà sortie
-    sur YouTube. » si elle a été annulée ;
+  - cible annulée, en pause, à publier à la main, en échec, ou post annulé → vidéo supprimée de YouTube ; de même pour
+    une cible encore programmée que la publication arrêterait à son heure : publication programmée de YouTube coupée
+    (Administration → Diffusion), droit retiré au propriétaire du compte, compte provisoire (elle n'est plus envoyée à
+    l'avance, et à son heure suit les règles de la publication : « à publier à la main », pause…) ; une vidéo déjà
+    sortie, ou à moins de 2 min de sa sortie, ne l'est jamais : cible notée publiée, ou `notice` « Publication annulée
+    trop tard : la vidéo est déjà sortie sur YouTube. » si elle a été annulée. Une cible encore programmée dont la
+    vidéo n'a pas pu être retirée à temps n'est pas arrêtée à son heure (ni « à publier à la main », ni en pause) :
+    elle suit la sortie de YouTube jusqu'à `PUBLISHED`, `notice` « YouTube : la vidéo est sortie malgré l'arrêt de la
+    publication, faute d'avoir pu être retirée de la chaîne à temps. » ;
   - nouvelle heure (à plus de 2 min) → `publishAt` déplacé ; plus proche, cm la rend publique lui-même à l'heure ;
-  - `privacy_status` `unlisted` ou `private` → `publishAt` retiré, la vidéo reste privée et prend sa visibilité à l'heure ;
+  - `privacy_status` `unlisted` ou `private` → `publishAt` retiré, même à moins de 2 min de l'heure, la vidéo reste
+    privée et prend sa visibilité à l'heure ;
   - « Publier maintenant » → publique tout de suite, `published_at` = maintenant ;
   - textes et réglages → seuls les champs changés dans cm, après lecture de la vidéo (un champ modifié dans YouTube
     Studio et pas dans cm est gardé).
 - Une erreur de YouTube sur ces reports (quota…) est retentée 30 min plus tard, avec sa `notice` ; une chaîne qui a
   perdu `youtube.force-ssl` : `notice` « YouTube : reconnectez la chaîne pour que cm reporte vos changements sur la
   vidéo déjà envoyée. », retenté au passage suivant.
-- `POST /targets/{id}/retry` d'une cible dont la vidéo est encore programmée chez YouTube : la vidéo est supprimée
-  d'abord ; déjà sortie → 409 « YouTube : la vidéo est déjà sortie sur la chaîne. Un nouvel essai la publierait une
+- `POST /targets/{id}/retry` d'une cible dont la vidéo est encore programmée chez YouTube, même notée en échec par cm
+  (traitement trop long, vidéo introuvable à une lecture) : la vidéo est supprimée d'abord (déjà absente : rien à
+  faire) ; déjà sortie → 409 « YouTube : la vidéo est déjà sortie sur la chaîne. Un nouvel essai la publierait une
   deuxième fois. » ; suppression impossible → 409 « YouTube : la vidéo déjà envoyée n'a pas pu être retirée de la
   chaîne. Reconnectez la chaîne puis relancez : un nouvel essai maintenant la publierait deux fois. ».
+- Déconnexion de la chaîne (ou effacement RGPD du compte) : ses vidéos envoyées à l'avance et pas sorties sont
+  supprimées de YouTube avant que cm efface ses jetons (les cibles, annulées par la déconnexion, sont renvoyées si la
+  chaîne est reconnectée à temps). Suppression impossible → `notice` sur la cible « YouTube : la vidéo déjà envoyée n'a
+  pas pu être retirée de la chaîne avant sa déconnexion. Supprimez-la dans YouTube Studio, sinon elle sortira à son
+  heure. », et `warning` de la réponse de la déconnexion « Une vidéo déjà envoyée à YouTube n'a pas pu être retirée :
+  supprimez-la dans YouTube Studio, sinon elle sortira à son heure. ».
 
 ### Vidéo YouTube : miniature, playlists, premier commentaire
 - **Miniature** (vidéo longue seulement ; un Short garde l'image choisie par YouTube) : la couverture de
   `PUT /posts/{id}/cover` est posée par `thumbnails.set` dès que YouTube a l'id de la vidéo (envoi anticipé ou à
   l'heure). Image envoyée telle quelle jusqu'à 2 Mo, sinon réencodée en JPEG de 1280×720 au plus sous 2 Mo ; 16:9
-  conseillé (1280×720). Une nouvelle couverture est reposée, avant comme après la sortie (dans les 30 jours qui la
-  suivent). Refus de YouTube (chaîne non vérifiée) → la vidéo part quand même avec la miniature de YouTube, `notice`
-  « YouTube a refusé la miniature personnalisée (chaîne à vérifier sur youtube.com/verify) : la vidéo garde celle choisie
-  par YouTube. » ; erreur passagère : retentée 30 min plus tard.
+  conseillé (1280×720). Une nouvelle couverture est reposée, avant comme après la sortie. Refus de YouTube (chaîne non
+  vérifiée) → la vidéo part quand même avec la miniature de YouTube, `notice` « YouTube a refusé la miniature
+  personnalisée (chaîne à vérifier sur youtube.com/verify) : la vidéo garde celle choisie par YouTube. », sauf si la
+  cible a déjà une autre `notice` ; erreur passagère : retentée 30 min plus tard.
 - **Playlists** (`playlists`, 5 au plus) : `{id}` d'une playlist de la chaîne, ou `{title}` : cherchée parmi les
   playlists de la chaîne (titre sans tenir compte des majuscules), sinon **créée publique**, une seule fois (deux
   vidéos qui demandent la même playlist absente n'en créent qu'une). La vidéo y est ajoutée dès que YouTube a son id
@@ -731,7 +750,8 @@ YouTube `PUBLISHED` (ci-dessous) ; sinon 409 « Cette publication est déjà par
 **Cible YouTube publiée** (`GET /config` → `features.youtube_edit`) : la vidéo envoyée par cm reste modifiable après
 sa sortie, par le même `PATCH`. Les changements partent chez YouTube au passage suivant du planificateur (moins d'une
 minute) : seuls les champs changés dans cm, après lecture de la vidéo (un réglage modifié dans YouTube Studio et pas
-dans cm est gardé).
+dans cm est gardé). Une vidéo sortie depuis plus de 30 jours est d'abord relue (voir « Relecture de YouTube Studio »).
+`options.youtube_upload` est tenu par cm : envoyé dans un `PATCH`, il est ignoré.
 - Textes, `category_id`, langues, `made_for_kids`, `synthetic_media`, réglages de Studio (`license`, `embeddable`,
   `public_stats_viewable`, `recording_date`, `paid_product_placement`), `playlists` (ajout et retrait) : reportés.
 - `privacy_status` : appliqué tel quel ; `private` = dépublier, `public` = republier (`publishAt` n'est plus posé).
@@ -748,15 +768,15 @@ dans cm est gardé).
 - Une erreur de YouTube (quota…) laisse la `notice` de la cible et retente 30 min plus tard. Vidéo introuvable chez
   YouTube : la cible reste `PUBLISHED`, `notice` « Vidéo supprimée dans YouTube Studio. », plus suivie.
 
-**Relecture de YouTube Studio** : toutes les 30 min, par lots de 50 (`videos.list`), cm relit les vidéos longues
-qu'il a envoyées à l'avance, pas encore sorties ou sorties depuis moins de 30 jours. Un champ changé dans Studio depuis
-la relecture précédente est repris dans `options` de la cible (titre, description, tags, catégorie, langues,
-`made_for_kids`, réglages de Studio ; la visibilité seulement après la sortie, YouTube la gardant privée jusque-là) ;
-changé des deux côtés, cm l'emporte et renvoie sa valeur. Ni la miniature, ni les playlists, ni `synthetic_media` ne
-sont relus. Vidéo supprimée dans Studio : avant la sortie, cible `FAILED` « Vidéo supprimée dans YouTube Studio. »
-(`POST /targets/{id}/retry` la renvoie) ; après, `notice`. Une vidéo envoyée à l'heure (Short, vidéo longue non
-publique, programmée à moins d'1 h, chaîne sans `youtube.force-ssl`) n'est pas relue : seul ce que cm change lui est
-envoyé.
+**Relecture de YouTube Studio** : toutes les 30 min, par lots de 50 (`videos.list`), cm relit les vidéos qu'il a
+envoyées (à l'avance ou à l'heure, Shorts compris), pas encore sorties ou sorties depuis moins de 30 jours ; une vidéo
+plus ancienne est relue juste avant que cm y reporte un changement (`PATCH`, nouvelle couverture). Un champ changé dans
+Studio depuis la relecture précédente est repris dans `options` de la cible (titre, description, tags, catégorie,
+langues, `made_for_kids`, réglages de Studio ; la visibilité seulement après la sortie, YouTube la gardant privée
+jusque-là) ; changé des deux côtés, cm l'emporte et renvoie sa valeur. Ni la miniature, ni les playlists, ni
+`synthetic_media` ne sont relus. Vidéo supprimée dans Studio (absente de la liste, puis confirmée par une seconde
+lecture) : avant la sortie, cible `FAILED` « Vidéo supprimée dans YouTube Studio. » (`POST /targets/{id}/retry` la
+renvoie) ; après, `notice`. Une chaîne sans `youtube.force-ssl` est relue, mais rien ne lui est écrit (409 au `PATCH`).
 
 ### Sous-titres d'une cible YouTube : `PUT /targets/{id}/captions`
 Sonde : `GET /config` → `features.youtube_captions`. Un fichier par langue, Short comme vidéo longue ; exige

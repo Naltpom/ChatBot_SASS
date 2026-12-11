@@ -128,6 +128,10 @@ async def active_count(db, model, statuses, tenant) -> int:
 # --------------------------------------------------------------------------
 
 
+# `withdraw_for_replace` : la publication est déjà sortie, elle ne peut plus être remplacée.
+RELEASED = "released"
+
+
 class Fail(Exception):
     """Échec définitif de l'envoi d'une cible (cm_jobs.dispatch_target la passe en échec)."""
 
@@ -253,6 +257,9 @@ class PlatformAdapter(ABC):
     # Une publication en ligne se modifie encore chez la plateforme : PATCH /targets/{id} accepté sur une cible
     # PUBLISHED, sauf refus de `online_edit_refused`.
     editable_online: ClassVar[bool] = False
+    # Clés d'options tenues par cm, jamais reçues du client : retirées par `normalize_options`, reprises de la cible
+    # par PATCH /targets/{id} (YouTube : avancement de l'envoi).
+    server_options: ClassVar[tuple[str, ...]] = ()
 
     # Clés de `normalize_options` reprises par Chain d'une cible à la suivante du même compte : des réglages, jamais
     # les textes, la miniature ni ce qui ne vaut que pour une publication (lien, collaborateurs, marque, IA).
@@ -407,6 +414,29 @@ class PlatformAdapter(ABC):
         reste programmée ; `dispatch` la reprend à son heure. Commite lui-même. Défaut : rien."""
         return None
 
+    async def before_retry(self, db, t) -> Optional[str]:
+        """Avant le nouvel essai d'une cible en échec (POST /targets/{id}/retry) : ce que la plateforme garde du premier
+        envoi et qui sortirait en plus est retiré, sans commit. Rend le message du refus (409), sinon None. Défaut :
+        rien à retirer."""
+        return None
+
+    async def withdraw_for_replace(self, db, t) -> Optional[str]:
+        """Vidéo du post remplacée (PUT /posts/{id}/video avec `replace`) : ce qui a été envoyé pour la cible `t`
+        avant sa sortie est retiré, sans commit. Rend None (rien à retirer, ou retiré), `RELEASED` (déjà sortie) ou
+        le message du refus. Défaut : rien à retirer."""
+        return None
+
+    async def departure_too_late(self, db, t) -> Optional[str]:
+        """Cible arrivée à son heure que les règles de départ arrêteraient (Diffusion coupée, droit retiré, compte
+        provisoire), alors que la plateforme a déjà reçu la publication et la sortira quand même : rend la notice de
+        la cible, qui part et suit cette sortie au lieu d'être arrêtée. Défaut : None (rien reçu avant l'heure)."""
+        return None
+
+    async def target_changed(self, db, t) -> None:
+        """Cible publiée modifiée dans cm (PATCH /targets/{id}, couverture du post) : la plateforme qui reporte ces
+        changements après la sortie le note, sans commit. Défaut : rien."""
+        return None
+
     # ---- Statistiques ------------------------------------------------------------------------------------
     @abstractmethod
     async def sync_stats(self, db, acc, full: bool = False):
@@ -438,6 +468,12 @@ class PlatformAdapter(ABC):
         été tentée. Laisse passer les erreurs du client : l'appelant les traite (avertissement ou silence).
         Défaut : rien (Meta : l'accès se retire dans l'app)."""
         return False
+
+    async def before_disconnect(self, db, acc) -> Optional[str]:
+        """Déconnexion, avant que les jetons soient effacés (cm_oauth.revoke_local) : ce que la plateforme doit encore
+        faire avec eux, sans commit. Rend un avertissement pour la réponse de la déconnexion, sinon None. Défaut :
+        rien."""
+        return None
 
     # ---- Boîte de réception ------------------------------------------------------------------------------
     @abstractmethod

@@ -74,13 +74,21 @@ Même compte que chapote.fr et music.chapote.fr (cookie de session sur `chapote.
   (heure, options, statut). À l'heure dite, la tâche de fond (1 tick / min, un seul worker via Redis, prise en charge atomique) :
   - TikTok : relit les options du créateur (confidentialité proposée, durée max), copie la vidéo et crée une `tiktok_posts`
     que le module TikTok envoie (Direct Post ou brouillon) ;
-  - YouTube : crée une `youtube_posts` que le module YouTube envoie (quota `YOUTUBE_DAILY_POSTS` respecté) ; une vidéo
-    de plus de 180 s est une vidéo longue (12 h au plus, 15 min pour une chaîne non vérifiée) : publique et programmée
-    à plus d'1 h sur une chaîne qui a `youtube.force-ssl`, elle part à l'avance, en privé avec `publishAt`
-    (`services/youtube_ahead.py`, crochet d'adaptateur `upload_ahead` appelé à chaque tick), et sa miniature est la
-    couverture du post. Après l'envoi, `services/youtube_sync.py` reporte ce qui change dans cm (cible publiée
-    comprise : `editable_online`), relit YouTube Studio et passe la main à `youtube_captions.py` (sous-titres) et
-    `youtube_playlists.py` (playlists, premier commentaire). Contrat : docs/CM_ROUTINES.md §2 et §3 ;
+  - YouTube : crée une `youtube_posts` que le module YouTube envoie (quota `YOUTUBE_DAILY_POSTS` respecté) ; la vidéo
+    du post est copiée par la tâche d'envoi (`youtube_jobs.process_post`), pas par le tick. Une vidéo de plus de 180 s
+    est une vidéo longue (12 h au plus, 15 min pour une chaîne non vérifiée) : publique et programmée à plus d'1 h sur
+    une chaîne qui a `youtube.force-ssl`, elle part à l'avance, en privé avec `publishAt` (`services/youtube_ahead.py`,
+    crochet d'adaptateur `upload_ahead` appelé à chaque tick, deux envois par tick et deux en cours au plus), qui la
+    retire de YouTube si la cible ne doit plus sortir (annulation, Diffusion coupée, droit retiré, nouvel essai,
+    remplacement, déconnexion : crochets `before_retry`, `withdraw_for_replace`, `before_disconnect` ; pas retirée à
+    temps, la cible suit sa sortie au lieu d'être arrêtée : crochet `departure_too_late`). Sa miniature est
+    la couverture du post (`services/youtube_thumbnail.py`). Après l'envoi, `services/youtube_sync.py` reporte ce qui
+    change dans cm (cible publiée comprise : `editable_online`, crochet `target_changed` pour une vidéo sortie depuis
+    plus de 30 jours), relit YouTube Studio et passe la main à `youtube_captions.py` (sous-titres) et
+    `youtube_playlists.py` (playlists, premier commentaire). Ces tâches écrivent les options de la cible par
+    `services/youtube_target.py` (une modification faite pendant leurs appels à YouTube est gardée) et la terminent
+    par `services/cm_target_state.py` (échec, publication), partagé avec cm_jobs. Les options propres à YouTube Studio
+    sont contrôlées par `services/platforms/youtube_options.py`. Contrat : docs/CM_ROUTINES.md §2 et §3 ;
   - Instagram, connexion officielle : conteneur `REELS` avec un **lien valable 2 h** vers la vidéo (lien présigné du
     bucket, ou `/api/cm/media/{cible}/{exp}/{signature}.mp4` en local ou avec `CM_MEDIA_PROXY=1`), suivi, puis
     `media_publish` ;

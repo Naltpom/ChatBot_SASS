@@ -23,7 +23,7 @@ from src.models.cm import CmTarget
 from src.models.user import User
 from src.models.youtube import YouTubeAccount, YouTubePost
 from src.routers import youtube as youtube_router
-from src.services import cm_jobs, cm_service, youtube_ahead, youtube_jobs
+from src.services import cm_jobs, cm_service, youtube_jobs, youtube_thumbnail
 from src.services import youtube_service as yt
 from src.services.crypto import encrypt_secret
 from src.services.rate_limit import RateLimiter
@@ -224,11 +224,11 @@ async def test_refused_thumbnail_leaves_a_notice_and_the_video_goes_out(pg_sessi
     await cm_jobs.upload_ahead(pg_session)
     await cm_jobs.upload_ahead(pg_session)
     t = await _target(pg_session)
-    assert t.status == "SCHEDULED" and t.notice == youtube_ahead.THUMB_REFUSED and len(google.thumbs) == 1
+    assert t.status == "SCHEDULED" and t.notice == youtube_thumbnail.THUMB_REFUSED and len(google.thumbs) == 1
     await pg_session.refresh(yp)
     assert yp.thumbnail_status == "refused"
     t = await _release(pg_session, google, t, yp)
-    assert t.status == "PUBLISHED" and t.notice == youtube_ahead.THUMB_REFUSED and len(google.thumbs) == 1
+    assert t.status == "PUBLISHED" and t.notice == youtube_thumbnail.THUMB_REFUSED and len(google.thumbs) == 1
 
 
 @pytest.mark.real_db

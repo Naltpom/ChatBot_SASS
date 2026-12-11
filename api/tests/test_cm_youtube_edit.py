@@ -338,7 +338,8 @@ async def test_video_deleted_in_studio(pg_session, cmyt, google, released):
         assert t.status == "FAILED" and t.error_message == youtube_sync.STUDIO_DELETED
     await _reread_due(pg_session)
     await cm_jobs.upload_ahead(pg_session)
-    assert len([c for c in google.calls if c[0] == "GET"]) == 1
+    assert [c[1] for c in google.calls if c[0] == "GET"] == [    # liste vide, absence confirmée, plus suivie
+        "snippet,status,recordingDetails,paidProductPlacementDetails,contentDetails", "status,processingDetails"]
 
 
 async def test_channel_without_force_ssl_cannot_edit_a_published_video(pg_session, cmyt, google):

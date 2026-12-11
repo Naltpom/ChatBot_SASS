@@ -133,6 +133,18 @@ EN = {
         "again: retrying now would post it twice.",
     "YouTube : la vidéo est déjà sortie sur la chaîne. Un nouvel essai la publierait une deuxième fois.":
         "YouTube: the video is already out on the channel. Retrying would post it a second time.",
+    "YouTube : la vidéo déjà envoyée n'a pas pu être retirée de la chaîne avant sa déconnexion. Supprimez-la dans "
+    "YouTube Studio, sinon elle sortira à son heure.":
+        "YouTube: the video already uploaded couldn't be removed from the channel before it was disconnected. "
+        "Delete it in YouTube Studio, or it will go out at its time.",
+    "YouTube : la vidéo est sortie malgré l'arrêt de la publication, faute d'avoir pu être retirée de la chaîne à "
+    "temps.":
+        "YouTube: the video went out despite the post being stopped, as it couldn't be removed from the channel in "
+        "time.",
+    "Une vidéo déjà envoyée à YouTube n'a pas pu être retirée : supprimez-la dans YouTube Studio, sinon elle sortira "
+    "à son heure.":
+        "A video already uploaded to YouTube couldn't be removed: delete it in YouTube Studio, or it will go out at "
+        "its time.",
     # ---- youtube_captions.py : sous-titres d'une cible YouTube
     "Sous-titres trop lourds (2 Mo au plus).": "Subtitles too large (2 MB max).",
     "Sous-titres refusés : fichier .srt ou .vtt sans horodatage.":

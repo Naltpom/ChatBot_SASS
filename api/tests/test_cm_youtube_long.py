@@ -25,7 +25,7 @@ from src.models.cm import CmTarget, T_PUBLISHING
 from src.models.user import User
 from src.models.youtube import YouTubeAccount, YouTubePost
 from src.routers import youtube as youtube_router
-from src.services import cm_jobs, cm_service, platforms, youtube_ahead, youtube_jobs
+from src.services import cm_jobs, cm_service, platforms, youtube_ahead, youtube_jobs, youtube_target
 from src.services import youtube_service as yt
 from src.services.crypto import encrypt_secret
 from src.services.rate_limit import RateLimiter
@@ -168,7 +168,11 @@ class _GetOnly:
 async def test_follow_sets_url_by_duration(monkeypatch, duration, url):
     async def record(db, t, post):
         t.recorded = True
+
+    async def keep(db, t, keys=()):
+        return None
     monkeypatch.setattr(cm_jobs, "_record_published", record)
+    monkeypatch.setattr(youtube_target, "keep_options", keep)
     yp = SimpleNamespace(status=yt_models.POST_PUBLISHED, video_id="vid42", duration_sec=duration, fail_reason=None,
                          publish_at=None)
     t = SimpleNamespace(youtube_post_id=3, external_id=None, url=None, notice=None)

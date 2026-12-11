@@ -15,10 +15,11 @@ Code repris tel quel (mêmes appels, mêmes messages, même ordre des contrôles
 Client appelé par attribut de module (`yt.comment_threads(...)`, monkeypatch des tests : yt._transport,
 yt.comment_threads, yt.comment_counts, yt.reply_comment, yt.hold_comment). `youtube_jobs.launch`,
 `cm_jobs.MAX_ACTIVE_POSTS` et `src.routers.youtube.post_limiter` sont relus au moment de l'appel. cm_service,
-cm_jobs, cm_inbox et les routeurs sont importés dans les fonctions (cycles d'import). Aucun jeton n'est journalisé.
+cm_jobs, cm_inbox, youtube_ahead, youtube_sync, youtube_thumbnail et les routeurs sont importés dans les fonctions
+(cycles d'import : ils importent le registre des plateformes). Aucun jeton n'est journalisé.
 """
 import re
-from datetime import date, datetime, timedelta, timezone
+from datetime import timedelta
 from typing import Any, Optional
 
 from src.core.config import settings
@@ -30,8 +31,10 @@ from src.services import crypto
 from src.services import youtube_jobs
 from src.services import youtube_playlists
 from src.services import youtube_service as yt
+from src.services import youtube_target
 from src.services.platforms import options as opt
-from src.services.platforms.base import Fail, Later, PlatformAdapter, _bool, _slugify, active_count, bad
+from src.services.platforms import youtube_options as yt_options
+from src.services.platforms.base import RELEASED, Fail, Later, PlatformAdapter, _bool, _slugify, active_count, bad
 
 # Langue par défaut d'une vidéo (ancien cm_service.LANG, ré-exporté là-bas).
 LANG = re.compile(r"^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})?$")
@@ -42,92 +45,9 @@ DATE_FROZEN = "La vidéo est déjà sortie : sa date ne peut plus changer."
 NOTIFY_FROZEN = "YouTube : “Prévenir les abonnés” ne se change plus après l'envoi."
 RECONNECT_TO_EDIT = "YouTube : reconnectez la chaîne pour modifier une vidéo publiée."
 NOT_SENT_BY_CM = "Cette publication est déjà partie : elle ne peut plus être modifiée."
-BAD_RECORDING_DATE = "YouTube : date d'enregistrement invalide (AAAA-MM-JJ)."
-BAD_PUBLISH_AT = "YouTube : date de sortie invalide."
-BAD_PLAYLIST = "YouTube : playlist invalide (son id ou son titre)."
-PLAYLIST_TITLE_TOO_LONG = "YouTube : titre de playlist trop long (150 caractères au plus)."
-TOO_MANY_PLAYLISTS = "YouTube : 5 playlists au plus."
-FIRST_COMMENT_TOO_LONG = "YouTube : premier commentaire trop long (10 000 caractères au plus)."
 FIRST_COMMENT_FROZEN = "YouTube : le premier commentaire part à la sortie de la vidéo, il ne se change plus ensuite."
-PLAYLIST_ID = re.compile(r"^[\w-]{2,64}$")
-# Catégories que YouTube laisse choisir pour une vidéo (videoCategories assignables), libellés de YouTube Studio.
-CATEGORIES = (
-    ("1", "Film et animation", "Film & Animation"), ("2", "Auto et véhicules", "Autos & Vehicles"),
-    ("10", "Musique", "Music"), ("15", "Animaux", "Pets & Animals"), ("17", "Sports", "Sports"),
-    ("19", "Voyages et événements", "Travel & Events"), ("20", "Jeux vidéo", "Gaming"),
-    ("22", "Personnes et blogs", "People & Blogs"), ("23", "Humour", "Comedy"),
-    ("24", "Divertissement", "Entertainment"), ("25", "Actualités et politique", "News & Politics"),
-    ("26", "Vie pratique et style", "Howto & Style"), ("27", "Éducation", "Education"),
-    ("28", "Science et technologie", "Science & Technology"),
-    ("29", "Associations et militantisme", "Nonprofits & Activism"),
-)
-
-
-def _recording_date(value: Any) -> Optional[str]:
-    """Date d'enregistrement AAAA-MM-JJ (une date et heure ISO est ramenée à son jour) ; vide : aucune."""
-    if not value:
-        return None
-    text, day = str(value), str(value)[:10]
-    if len(day) != 10 or text[10:11] not in ("", "T", " "):
-        raise bad(BAD_RECORDING_DATE)
-    try:
-        date.fromisoformat(day)
-    except ValueError:
-        raise bad(BAD_RECORDING_DATE) from None
-    return day
-
-
-def _publish_at(value: Any, privacy: str) -> Optional[str]:
-    """Choix « Planifiée » du composeur (publique à sa date), gardé et ramené en UTC. cm ne le lit pas : la vidéo
-    sort à l'heure de la cible. Sans objet pour une vidéo qui n'est pas publique."""
-    if not value:
-        return None
-    try:
-        when = datetime.fromisoformat(str(value))
-    except ValueError:
-        raise bad(BAD_PUBLISH_AT) from None
-    if privacy != "public":
-        return None
-    if when.tzinfo is not None:
-        when = when.astimezone(timezone.utc).replace(tzinfo=None)
-    return when.isoformat(timespec="seconds") + "Z"
-
-
-def _playlists(value: Any) -> list[dict]:
-    """Playlists de la vidéo : [{id}] ou [{title}], sans doublon, `yt.PLAYLISTS_MAX` au plus."""
-    if not value:
-        return []
-    if not isinstance(value, list):
-        raise bad(BAD_PLAYLIST)
-    out: list[dict] = []
-    seen: set[tuple[str, str]] = set()
-    for ref in value:
-        if not isinstance(ref, dict):
-            raise bad(BAD_PLAYLIST)
-        playlist_id, title = str(ref.get("id") or "").strip(), str(ref.get("title") or "").strip()
-        if playlist_id:
-            if not PLAYLIST_ID.match(playlist_id):
-                raise bad(BAD_PLAYLIST)
-            item, key = {"id": playlist_id}, ("id", playlist_id)
-        elif title:
-            if len(title) > yt.PLAYLIST_TITLE_MAX:
-                raise bad(PLAYLIST_TITLE_TOO_LONG)
-            item, key = {"title": title}, ("title", title.casefold())
-        else:
-            raise bad(BAD_PLAYLIST)
-        if key not in seen:
-            seen.add(key)
-            out.append(item)
-    if len(out) > yt.PLAYLISTS_MAX:
-        raise bad(TOO_MANY_PLAYLISTS)
-    return out
-
-
-def _first_comment(value: Any) -> Optional[str]:
-    text = str(value or "").strip()
-    if len(text) > yt.FIRST_COMMENT_MAX:
-        raise bad(FIRST_COMMENT_TOO_LONG)
-    return text or None
+RELEASED_DESPITE_STOP = ("YouTube : la vidéo est sortie malgré l'arrêt de la publication, faute d'avoir pu être "
+                         "retirée de la chaîne à temps.")
 
 
 def _yt_item(c: dict) -> dict:
@@ -170,6 +90,7 @@ class Adapter(PlatformAdapter):
     oauth_incomplete_message = "Réponse Google incomplète : réessayez."
     manual_link_example = "https://youtube.com/shorts/…"
     editable_online = True
+    server_options = (yt.UPLOAD_OPTION,)
 
     # ---- Affichage ---------------------------------------------------------------------------------------
     def account_name(self, acc) -> Optional[str]:
@@ -238,14 +159,13 @@ class Adapter(PlatformAdapter):
                "default_audio_language": o.get("default_audio_language") or None, "license": license_,
                "embeddable": _bool(o.get("embeddable"), True),
                "public_stats_viewable": _bool(o.get("public_stats_viewable"), True),
-               "recording_date": _recording_date(o.get("recording_date")),
+               "recording_date": yt_options.recording_date(o.get("recording_date")),
                "paid_product_placement": _bool(o.get("paid_product_placement")),
-               "playlists": _playlists(o.get("playlists")), "first_comment": _first_comment(o.get("first_comment"))}
-        publish_at = _publish_at(o.get("publish_at"), privacy)
+               "playlists": yt_options.playlists(o.get("playlists")),
+               "first_comment": yt_options.first_comment(o.get("first_comment"))}
+        publish_at = yt_options.publish_at(o.get("publish_at"), privacy)
         if publish_at:
             out["publish_at"] = publish_at
-        if isinstance(o.get(yt.UPLOAD_OPTION), dict):      # avancement d'un envoi anticipé, tenu par cm
-            out[yt.UPLOAD_OPTION] = o[yt.UPLOAD_OPTION]
         return out
 
     def options_schema(self, kind: str) -> dict:
@@ -257,7 +177,7 @@ class Adapter(PlatformAdapter):
                 ("public", "Publique", "Public"), ("unlisted", "Non répertoriée", "Unlisted"),
                 ("private", "Privée", "Private")), "public"),
             "made_for_kids": opt.flag("Conçue pour les enfants", "Made for kids"),
-            "category_id": opt.choice("Catégorie", "Category", CATEGORIES, yt.DEFAULT_CATEGORY),
+            "category_id": opt.choice("Catégorie", "Category", yt_options.CATEGORIES, yt.DEFAULT_CATEGORY),
             "default_language": opt.text("Langue de la vidéo", "Video language"),
             "default_audio_language": opt.text("Langue de l'audio", "Audio language"),
             "license": opt.choice("Licence", "License", (
@@ -322,9 +242,10 @@ class Adapter(PlatformAdapter):
         return bool(getattr(acc, "public_domain_only", False) and rights != "public_domain")
 
     async def create_upload(self, db, t, post, publish_at=None) -> YouTubePost:
-        """Contrôles de l'envoi, copie de la vidéo et publication du module YouTube rattachée à la cible, sans commit
-        ni lancement. `is_enabled` est contrôlé AVANT le compte. `publish_at` : sortie programmée chez YouTube, la
-        vidéo reste privée jusque-là."""
+        """Contrôles de l'envoi et publication du module YouTube rattachée à la cible, sans commit ni lancement. La
+        vidéo du post, parfois de plusieurs Go, est copiée par la tâche d'envoi (youtube_jobs.process_post), pas
+        ici : ni le passage du planificateur ni l'envoi des autres cibles ne l'attendent. `is_enabled` est contrôlé
+        AVANT le compte. `publish_at` : sortie programmée chez YouTube, la vidéo reste privée jusque-là."""
         from src.routers import youtube as youtube_router
         from src.services import cm_jobs
         if not yt.is_enabled():
@@ -339,14 +260,12 @@ class Adapter(PlatformAdapter):
             raise Later()
         if not await youtube_router.post_limiter.check(tenant.key):
             raise Fail("daily_limit", f"Limite de {settings.YOUTUBE_DAILY_POSTS} vidéos YouTube par 24 h atteinte pour vos comptes : réessayez plus tard.")
-        path = await cm_jobs._copy_media(post, youtube_jobs.tmp_dir())
         yp = YouTubePost(
             organization_id=post.organization_id, owner_user_id=post.owner_user_id,
             youtube_account_id=acc.id, user_id=post.user_id, publish_at=publish_at,
             **yt.upload_fields(t.options or {}, post.title),
             file_name=post.file_name, mime_type=post.mime_type, video_size=post.video_size,
-            received_bytes=post.video_size, duration_sec=post.duration_sec, tmp_path=path,
-            status=yt_models.POST_QUEUED,
+            received_bytes=post.video_size, duration_sec=post.duration_sec, status=yt_models.POST_QUEUED,
         )
         db.add(yp)
         await db.flush()
@@ -363,6 +282,7 @@ class Adapter(PlatformAdapter):
             t.status = T_PUBLISHING
             await db.commit()
             await youtube_ahead.follow_release(db, t, post, sent, utcnow())
+            await youtube_target.keep_options(db, t)
             await db.commit()
             return
         yp = await self.create_upload(db, t, post)
@@ -383,12 +303,12 @@ class Adapter(PlatformAdapter):
 
     async def follow(self, db, t, post, now) -> None:
         """Suivi de la publication du module YouTube (follow_target commite après) : miniature d'une vidéo longue
-        dès son id connu (youtube_ahead.thumbnail) ; vidéo envoyée avant l'heure : youtube_ahead.follow_release."""
-        from src.services import cm_jobs, youtube_ahead
+        dès son id connu (youtube_thumbnail) ; vidéo envoyée avant l'heure : youtube_ahead.follow_release."""
+        from src.services import cm_jobs, youtube_ahead, youtube_thumbnail
         if t.youtube_post_id:
             yp = await db.get(YouTubePost, t.youtube_post_id)
             if yp is not None:
-                await youtube_ahead.thumbnail(db, t, post, yp)
+                await youtube_thumbnail.thumbnail(db, t, post, yp)
             if yp is None:
                 cm_jobs.fail_target(t, "lost", "Publication YouTube introuvable.")
             elif yp.publish_at is not None:
@@ -401,8 +321,32 @@ class Adapter(PlatformAdapter):
                 await cm_jobs._record_published(db, t, post)
             elif yp.status == yt_models.POST_FAILED:
                 cm_jobs.fail_target(t, yp.fail_reason or "failed", yp.error_message or "Vidéo refusée par YouTube.")
+            await youtube_target.keep_options(db, t)
         else:
             cm_jobs.fail_target(t, "lost", "Publication YouTube introuvable.")
+
+    async def before_retry(self, db, t) -> Optional[str]:
+        """Vidéo envoyée à l'avance supprimée chez YouTube avant le nouvel essai (youtube_ahead.withdraw_for_retry)."""
+        from src.services import youtube_ahead
+        return await youtube_ahead.withdraw_for_retry(db, t)
+
+    async def withdraw_for_replace(self, db, t) -> Optional[str]:
+        """Vidéo envoyée à l'avance et pas sortie supprimée chez YouTube (youtube_sync.withdraw_for_replace)."""
+        from src.services import youtube_sync
+        refusal = await youtube_sync.withdraw_for_replace(db, t)
+        return RELEASED if refusal == youtube_sync.RELEASED else refusal
+
+    async def departure_too_late(self, db, t) -> Optional[str]:
+        """Vidéo envoyée à l'avance que youtube_ahead n'a pas pu retirer : YouTube la publie, la cible la suit."""
+        yp = await db.get(YouTubePost, t.youtube_post_id) if t.youtube_post_id else None
+        sent = yp is not None and yp.publish_at is not None and yp.video_id and yp.upload_status != "deleted"
+        return RELEASED_DESPITE_STOP if sent and yp.status != yt_models.POST_FAILED else None
+
+    async def target_changed(self, db, t) -> None:
+        """Vidéo envoyée par cm : changement à reporter chez YouTube au passage suivant, même sortie depuis plus de
+        `youtube_sync.WINDOW` (youtube_sync.mark_push)."""
+        from src.services import youtube_sync
+        await youtube_sync.mark_push(db, t)
 
     # ---- Statistiques ------------------------------------------------------------------------------------
     async def sync_stats(self, db, acc, full: bool = False):
@@ -431,12 +375,20 @@ class Adapter(PlatformAdapter):
         return await yt.valid_access_token(db, acc)
 
     async def revoke_remote(self, db, acc) -> bool:
-        """Révoquer le refresh token retire toute l'autorisation chez Google. Les erreurs (yt.YouTubeError,
-        clé de chiffrement…) remontent à l'appelant : avertissement (routers/youtube) ou silence (cm_provisional)."""
+        """Révoquer le refresh token retire toute l'autorisation chez Google, jeton d'accès compris : les vidéos
+        envoyées à l'avance sont retirées d'abord (`before_disconnect`), cm ne pourrait plus les supprimer ensuite.
+        Les erreurs (yt.YouTubeError, clé de chiffrement…) remontent à l'appelant : avertissement (routers/youtube)
+        ou silence (cm_provisional)."""
         if yt.is_enabled() and acc.refresh_token_enc:
+            await self.before_disconnect(db, acc)
             await yt.revoke(crypto.decrypt_secret(acc.refresh_token_enc))
             return True
         return False
+
+    async def before_disconnect(self, db, acc) -> Optional[str]:
+        """Vidéos envoyées à l'avance et pas sorties supprimées chez YouTube (youtube_ahead.withdraw_for_account)."""
+        from src.services import youtube_ahead
+        return await youtube_ahead.withdraw_for_account(db, acc)
 
     # ---- Boîte de réception ------------------------------------------------------------------------------
     def inbox_capabilities(self, acc) -> dict[str, Any]:

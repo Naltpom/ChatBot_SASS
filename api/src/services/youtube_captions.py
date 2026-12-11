@@ -9,7 +9,8 @@
   captions.update pour une langue déjà envoyée à cette vidéo ; une autre vidéo pour la cible (remplacement, nouvel
   essai) les reçoit toutes de nouveau. Refus de YouTube : état `failed` et son message, jusqu'au prochain fichier ;
   erreur passagère ou chaîne à reconnecter : retentée après `RETRY_EVERY` (captions.insert coûte 400 unités).
-- `options.youtube_upload.captions` = [{language, name, state, error?}], `state` : pending | sent | failed.
+- `options.youtube_upload.captions` = [{language, name, state, error?}], `state` : pending | sent | failed ; écrit
+  après les appels à YouTube par `youtube_target.keep_options`.
 - `live_paths(db)` : fichiers gardés par le ménage des médias (cm_jobs.cleanup) : ceux d'une publication dont la
   vidéo est encore là (un remplacement les renvoie), et ceux pas encore envoyés à une vidéo publiée.
 """
@@ -48,6 +49,7 @@ from src.models.youtube import (
 )
 from src.services import cm_service as cm
 from src.services import youtube_service as yt
+from src.services import youtube_target
 from src.services.platforms.base import bad
 
 logger = logging.getLogger(__name__)
@@ -234,6 +236,7 @@ async def sync(db: AsyncSession, now: datetime) -> None:
             await _send(db, c, await db.get(YouTubePost, t.youtube_post_id), now)
             await db.flush()
             _show(t, await _rows(db, t.id))
+            await youtube_target.keep_options(db, t)
             await db.commit()
         except Exception:
             logger.exception("YouTube : sous-titres %s en échec", caption_id)

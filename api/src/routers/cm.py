@@ -2917,6 +2917,16 @@ async def reupload_complete(post_id: int, db: AsyncSession = Depends(get_db), us
     return _post_out(post, targets, names, user.id)
 
 
+async def _cover_changed(db: AsyncSession, post: CmPost) -> None:
+    """Couverture changée : les cibles publiées sur une plateforme qui se modifie en ligne la reçoivent (YouTube :
+    miniature reposée)."""
+    for t in (await db.execute(select(CmTarget).where(CmTarget.post_id == post.id,
+                                                      CmTarget.status == T_PUBLISHED))).scalars():
+        adapter = platforms.find(t.platform)
+        if adapter is not None and adapter.editable_online:
+            await adapter.target_changed(db, t)
+
+
 @router.put("/posts/{post_id}/cover")
 async def upload_cover(post_id: int, request: Request, db: AsyncSession = Depends(get_db),
                        user: User = Depends(get_cm_user), background: BackgroundTasks = None):
@@ -2925,7 +2935,9 @@ async def upload_cover(post_id: int, request: Request, db: AsyncSession = Depend
     await _editable_post(db, tenant, post)
     cm_post_upload.refuse_cancelled(post)
     data = await request.body()
-    await _commit_stored(db, await cm_post_upload.write_cover(db, post, data, user.id))
+    stored = await cm_post_upload.write_cover(db, post, data, user.id)
+    await _cover_changed(db, post)
+    await _commit_stored(db, stored)
     _preview_later(background, db, post.id)
     return {"ok": True, "size": len(data)}
 
@@ -2973,7 +2985,9 @@ async def upload_cover_by_link(post_id: int, request: Request, uid: int = Query(
     user, post = await _post_by_link(db, post_id, cm_post_upload.COVER, uid, exp, sig)
     cm_post_upload.refuse_cancelled(post)
     data = await request.body()
-    await _commit_stored(db, await cm_post_upload.write_cover(db, post, data, user.id))
+    stored = await cm_post_upload.write_cover(db, post, data, user.id)
+    await _cover_changed(db, post)
+    await _commit_stored(db, stored)
     _preview_later(background, db, post.id)
     return {"ok": True, "size": len(data)}
 
@@ -3556,7 +3570,9 @@ async def update_target(target_id: int, body: TargetPatch, db: AsyncSession = De
     sur une plateforme qui la laisse modifier (`editable_online` : l'heure ne change plus, la plateforme reçoit le
     reste au passage suivant du planificateur). `options` partielles, fusionnées avec les options de la cible puis
     revérifiées (mêmes règles que POST /posts) ; une clé à null revient au texte commun du post ; les hashtags ne
-    sont ajoutés que s'ils manquent. La plateforme peut refuser un changement (`online_edit_refused`)."""
+    sont ajoutés que s'ils manquent ; les clés tenues par cm (`server_options`) restent celles de la cible. La
+    plateforme peut refuser un changement (`online_edit_refused`) ; une cible publiée modifiée lui est signalée
+    (`target_changed`)."""
     t, post, tenant = await _get_target(db, user, target_id)
     cm_access.require(tenant, "edit")
     cm_access.require_account(tenant, t.platform, t.account_id, "edit")
@@ -3576,11 +3592,15 @@ async def update_target(target_id: int, body: TargetPatch, db: AsyncSession = De
             err = adapter.check_text_post(options)
         if err:
             raise HTTPException(status.HTTP_400_BAD_REQUEST, err)
-    refusal = adapter.online_edit_refused(acc, t, cm_posts.target_changes(t, options, body.scheduled_at))
+    changes = cm_posts.target_changes(t, options, body.scheduled_at)
+    refusal = adapter.online_edit_refused(acc, t, changes)
     if refusal:
         raise HTTPException(status.HTTP_409_CONFLICT, refusal)
+    if online and changes:
+        await adapter.target_changed(db, t)
     if options is not None:
-        t.options = options
+        held = {k: v for k, v in (t.options or {}).items() if k in adapter.server_options}
+        t.options = {**options, **held}
     if body.scheduled_at is not None and not online:
         t.scheduled_at = cm.check_schedule(body.scheduled_at)
     await db.commit()

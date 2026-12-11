@@ -7,33 +7,38 @@ lisible dans `options.youtube_upload` {state: uploading | sent | processed, vide
   `yt.MAX_DURATION_SEC`, visibilité publique, sortie dans `AHEAD_MIN_LEAD` au moins, chaîne avec youtube.force-ssl
   (sans elle, la vidéo envoyée ne pourrait plus être modifiée ni supprimée par cm). Une cible refusée (compte
   provisoire, droits du propriétaire, Diffusion manuelle, limites d'envoi) n'est pas envoyée à l'avance : elle part à
-  son heure par `cm_jobs.dispatch_target`, qui applique ses propres règles.
+  son heure par `cm_jobs.dispatch_target`, qui applique ses propres règles. `AHEAD_BATCH` envois par passage au plus,
+  `AHEAD_RUNNING` en cours au plus : la copie de la vidéo, parfois de plusieurs Go, se fait dans la tâche d'envoi
+  (`youtube_jobs.process_post`), pas dans le passage du planificateur.
   Avant la sortie, ce qui change dans cm est reporté sur la vidéo (`_reconcile`) : cible qui n'est plus en route
-  (annulée, en pause, à publier à la main, en échec, en brouillon) ou post annulé → vidéo supprimée, jamais une
-  vidéo déjà sortie (heure passée, ou publique chez YouTube : la cible est notée publiée) ; nouvelle heure
-  → `publishAt` ; visibilité non publique → `publishAt` retiré, la vidéo reste privée jusqu'à l'heure ; textes et
-  réglages → seuls les champs changés. Les colonnes du `YouTubePost` gardent ce que YouTube a reçu de cm : YouTube
-  n'est appelé que s'il y a une différence. Une chaîne sans youtube.force-ssl ne peut pas être modifiée : notice sur
-  la cible, retenté au passage suivant ; une erreur de YouTube n'est retentée qu'après `RETRY_EVERY` (quota).
-- `withdraw_for_retry(db, t)` (POST /targets/{id}/retry) : la vidéo envoyée à l'avance est supprimée avant le
-  nouvel essai, qui sinon la publierait une deuxième fois ; impossible → nouvel essai refusé.
-- `thumbnail(db, t, post, yp)` : couverture du post posée en miniature d'une vidéo longue dès que YouTube a son id
-  (envoyée à l'avance comme à l'heure), reposée si la couverture est plus récente que `thumbnail_set_at`. Refus de
-  YouTube (chaîne non vérifiée) : notice, la vidéo continue ; erreur passagère : retentée après `RETRY_EVERY`.
+  (annulée, en pause, à publier à la main, en échec, en brouillon), post annulé, ou cible que les règles de départ
+  de `dispatch_target` arrêteraient à son heure (Diffusion manuelle pour YouTube, droits du propriétaire, compte
+  provisoire) → vidéo supprimée, jamais une vidéo déjà sortie ni à moins de `SYNC_MIN_LEAD` de sa sortie (heure
+  passée, ou publique chez YouTube : la cible est notée publiée) ; nouvelle heure → `publishAt` ; visibilité non
+  publique → `publishAt` retiré, la vidéo reste privée jusqu'à l'heure ; textes et réglages → seuls les champs
+  changés ; couverture → miniature (`youtube_thumbnail`). Les colonnes du `YouTubePost` gardent ce que YouTube a
+  reçu de cm : YouTube n'est appelé que s'il y a une différence. Une chaîne sans youtube.force-ssl ne peut pas être
+  modifiée : notice sur la cible, retenté au passage suivant ; une erreur de YouTube n'est retentée qu'après
+  `RETRY_EVERY` (quota).
+- `withdraw_for_retry(db, t)` (POST /targets/{id}/retry, par l'adaptateur) : la vidéo envoyée à l'avance est
+  supprimée avant le nouvel essai, qui sinon la publierait une deuxième fois, même si cm l'a notée en échec (traitement
+  trop long, vidéo introuvable une fois) ; impossible → nouvel essai refusé. Seule une vidéo déjà retirée ou dont
+  YouTube a confirmé la suppression est laissée.
+- `withdraw_for_account(db, acc)` (déconnexion de la chaîne, avant d'effacer ses jetons) : vidéos envoyées à
+  l'avance et pas sorties supprimées chez YouTube ; échec → notice sur la cible et avertissement de la déconnexion.
 - `follow_release(db, t, post, yp, now)` (suivi de la cible à son heure) : publiée quand YouTube a rendu la vidéo
   publique, avec `published_at` = heure prévue ; sortie avancée (« Publier maintenant ») ou visibilité non publique :
   cm lui donne sa visibilité tout de suite.
 
-Importé dans les fonctions de l'adaptateur YouTube : ce module importe cm_jobs, qui importe le registre des plateformes.
+Les options de la cible sont écrites par `youtube_target.keep_options` (une modification commitée pendant les appels
+à YouTube est gardée). Importé dans les fonctions de l'adaptateur YouTube : ce module importe cm_service,
+cm_diffusion, cm_platform_access et cm_provisional, qui importent le registre des plateformes.
 """
-import asyncio
 import logging
-import os
-from datetime import datetime, timedelta, timezone
-from pathlib import Path
+from datetime import datetime, timedelta
 from typing import Any, Optional
 
-from sqlalchemy import or_, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.time import utcnow
@@ -50,23 +55,25 @@ from src.models.cm import (
     CmPost,
     CmTarget,
 )
-from src.models.cm_media import CmMediaObject
 from src.models.youtube import YouTubeAccount, YouTubePost
 from src.services import cm_diffusion
-from src.services import cm_jobs
-from src.services import cm_media_store as store
 from src.services import cm_platform_access
 from src.services import cm_provisional
 from src.services import cm_service as cm
 from src.services import youtube_jobs
 from src.services import youtube_service as yt
+from src.services import youtube_target
+from src.services import youtube_thumbnail
+from src.services.cm_target_state import fail_target, record_published
 from src.services.platforms.base import Fail, Later
 
 logger = logging.getLogger(__name__)
 
 UPLOAD_KEY = yt.UPLOAD_OPTION
 AHEAD_MIN_LEAD = timedelta(hours=1)
-AHEAD_BATCH = 20
+AHEAD_BATCH = 2
+AHEAD_RUNNING = 2
+AHEAD_CANDIDATES = 20
 # publishAt doit être dans le futur quand YouTube le reçoit : plus près, la sortie se fait par `follow_release`.
 SYNC_MIN_LEAD = timedelta(minutes=2)
 WITHDRAWN = "Vidéo supprimée de YouTube : publication annulée dans cm avant sa sortie."
@@ -75,11 +82,14 @@ LATE_NOTICE = "Publication annulée trop tard : la vidéo est déjà sortie sur 
 RETRY_REFUSED = ("YouTube : la vidéo déjà envoyée n'a pas pu être retirée de la chaîne. Reconnectez la chaîne puis "
                  "relancez : un nouvel essai maintenant la publierait deux fois.")
 RETRY_RELEASED = "YouTube : la vidéo est déjà sortie sur la chaîne. Un nouvel essai la publierait une deuxième fois."
+DISCONNECT_NOTICE = ("YouTube : la vidéo déjà envoyée n'a pas pu être retirée de la chaîne avant sa déconnexion. "
+                     "Supprimez-la dans YouTube Studio, sinon elle sortira à son heure.")
+DISCONNECT_WARNING = ("Une vidéo déjà envoyée à YouTube n'a pas pu être retirée : supprimez-la dans YouTube Studio, "
+                      "sinon elle sortira à son heure.")
 RETRY_EVERY = timedelta(minutes=30)
-THUMB_REFUSED = ("YouTube a refusé la miniature personnalisée (chaîne à vérifier sur youtube.com/verify) : la vidéo "
-                 "garde celle choisie par YouTube.")
-_THUMB_REFUSALS = (400, 403, 413)
 _OUT = ("public", "unlisted")
+# `upload_status` d'une vidéo retirée par cm ou dont YouTube a confirmé la suppression.
+DELETED = "deleted"
 # Projet Google non audité : YouTube garde privée toute vidéo envoyée par l'API, publishAt compris.
 RELEASE_GRACE = timedelta(minutes=30)
 
@@ -111,7 +121,7 @@ def forget(t: CmTarget) -> None:
 
 
 def _fail(t: CmTarget, yp: YouTubePost) -> None:
-    cm_jobs.fail_target(t, yp.fail_reason or "failed", yp.error_message or "Vidéo refusée par YouTube.")
+    fail_target(t, yp.fail_reason or "failed", yp.error_message or "Vidéo refusée par YouTube.")
     forget(t)
 
 
@@ -126,6 +136,7 @@ async def _refresh(db: AsyncSession) -> None:
             _fail(t, yp)
         else:
             set_upload(t, yp)
+        await youtube_target.keep_options(db, t)
     await db.commit()
 
 
@@ -145,8 +156,8 @@ def _clear_note(t: CmTarget) -> None:
         t.options = {**t.options, UPLOAD_KEY: {k: v for k, v in upload.items() if k not in ("notice", "retry_at")}}
 
 
-def _waiting(t: CmTarget, key: str = "retry_at") -> bool:
-    retry_at = ((t.options or {}).get(UPLOAD_KEY) or {}).get(key)
+def _waiting(t: CmTarget) -> bool:
+    retry_at = ((t.options or {}).get(UPLOAD_KEY) or {}).get("retry_at")
     return bool(retry_at) and datetime.fromisoformat(retry_at.rstrip("Z")) > utcnow()
 
 
@@ -180,51 +191,6 @@ async def _privacy(token: str, video_id: str) -> Any:
     return False if item is None else (item.get("status") or {}).get("privacyStatus") or "private"
 
 
-async def _cover_time(db: AsyncSession, path: str) -> Optional[datetime]:
-    """Heure du fichier de couverture (objet du magasin de médias : son rangement), comparée à `thumbnail_set_at`."""
-    key = store.key_of(path)
-    if key is None:
-        stamp = os.path.getmtime(path)
-        return datetime.fromtimestamp(stamp, timezone.utc).replace(tzinfo=None)
-    return (await db.execute(select(CmMediaObject.created_at).where(CmMediaObject.key == key))).scalar_one_or_none()
-
-
-async def thumbnail(db: AsyncSession, t: CmTarget, post: Optional[CmPost], yp: YouTubePost) -> None:
-    """Couverture posée en miniature d'une vidéo longue dont YouTube a l'id (pas de commit). Une miniature déjà posée
-    ou refusée n'est reposée que si la couverture est plus récente."""
-    if (post is None or not yp.video_id or yp.status == yt_models.POST_FAILED or not cm.has_file(post.cover_path)
-            or (post.duration_sec or 0) <= yt.MAX_DURATION_SEC or _waiting(t, "thumbnail_retry_at")):
-        return
-    changed = await _cover_time(db, post.cover_path)
-    if yp.thumbnail_set_at is not None and (changed is None or changed <= yp.thumbnail_set_at):
-        return
-    acc = await db.get(YouTubeAccount, yp.youtube_account_id)
-    if acc is None:
-        return
-    try:
-        async with cm.local_file(post.cover_path) as local:
-            data = await asyncio.to_thread(Path(local).read_bytes)
-        await yt.set_thumbnail(await yt.valid_access_token(db, acc), yp.video_id, data)
-    except yt.ReconnectRequired:
-        return
-    except yt.YouTubeError as e:
-        if e.http_status not in _THUMB_REFUSALS:
-            logger.warning("YouTube : miniature du post %s pas posée (%s, HTTP %s)", yp.id, e.code, e.http_status)
-            upload = {**((t.options or {}).get(UPLOAD_KEY) or {}),
-                      "thumbnail_retry_at": cm_diffusion.iso(utcnow() + RETRY_EVERY)}
-            t.options = {**(t.options or {}), UPLOAD_KEY: upload}
-            return
-        yp.thumbnail_status, t.notice = "refused", THUMB_REFUSED
-    except (OSError, ValueError):
-        logger.warning("YouTube : couverture du post %s illisible pour la miniature", yp.id)
-        yp.thumbnail_status, t.notice = "refused", THUMB_REFUSED
-    else:
-        yp.thumbnail_status = "set"
-        if t.notice == THUMB_REFUSED:
-            t.notice = None
-    yp.thumbnail_set_at = utcnow()
-
-
 def _changes(t: CmTarget, post: CmPost, yp: YouTubePost, now: datetime) -> tuple[dict, dict, dict]:
     """(snippet, status, colonnes du YouTubePost) : ce qui a changé dans cm depuis le dernier envoi à YouTube."""
     wanted = yt.upload_fields(t.options or {}, post.title)
@@ -241,7 +207,9 @@ def _changes(t: CmTarget, post: CmPost, yp: YouTubePost, now: datetime) -> tuple
         if wanted[col] != bool(getattr(yp, col)):
             cols[col] = status[key] = wanted[col]
     privacy = wanted["privacy_status"]
-    if (t.scheduled_at != yp.publish_at or privacy != yp.privacy_status) and t.scheduled_at > now + SYNC_MIN_LEAD:
+    hidden = privacy != "public" and yp.publish_at > now      # YouTube la rendrait publique à son heure
+    if (t.scheduled_at != yp.publish_at or privacy != yp.privacy_status) and (t.scheduled_at > now + SYNC_MIN_LEAD
+                                                                               or hidden):
         cols["publish_at"], cols["privacy_status"] = t.scheduled_at, privacy
         status["privacyStatus"] = "private"
         status["publishAt"] = yt.rfc3339(t.scheduled_at) if privacy == "public" else None
@@ -249,13 +217,13 @@ def _changes(t: CmTarget, post: CmPost, yp: YouTubePost, now: datetime) -> tuple
 
 
 def _withdrawn(t: CmTarget, yp: YouTubePost) -> None:
-    yp.status, yp.upload_status = yt_models.POST_FAILED, "deleted"
+    yp.status, yp.upload_status = yt_models.POST_FAILED, DELETED
     yp.fail_reason, yp.error_message = "withdrawn", WITHDRAWN
     t.youtube_post_id = None
     forget(t)
 
 
-async def _withdraw(t: CmTarget, yp: YouTubePost, post: CmPost, db: AsyncSession, now: datetime) -> None:
+async def _withdraw(t: CmTarget, yp: YouTubePost, post: CmPost, db: AsyncSession) -> None:
     """Cible qui ne sortira pas : vidéo supprimée chez YouTube, cible détachée (elle sera renvoyée si elle repart).
     Une vidéo déjà sortie n'est jamais supprimée : cible notée publiée, ou notice si elle a été annulée."""
     privacy = await _youtube(db, t, yp, _privacy)
@@ -270,16 +238,18 @@ async def _withdraw(t: CmTarget, yp: YouTubePost, post: CmPost, db: AsyncSession
             await _published(db, t, post, yp, yp.publish_at)
         return
     if privacy is not False:
-        if yp.publish_at <= now or await _youtube(db, t, yp, yt.delete_video) is None:
+        # La lecture a pris du temps : à l'approche de publishAt, YouTube peut la sortir pendant la suppression.
+        if yp.publish_at <= utcnow() + SYNC_MIN_LEAD or await _youtube(db, t, yp, yt.delete_video) is None:
             return
     _withdrawn(t, yp)
 
 
 async def withdraw_for_retry(db: AsyncSession, t: CmTarget) -> Optional[str]:
-    """Avant un nouvel essai d'une cible : sa vidéo envoyée à l'avance et pas sortie est supprimée chez YouTube.
-    Rend le message de refus du nouvel essai (vidéo déjà sortie, ou suppression impossible), sinon None."""
+    """Avant un nouvel essai d'une cible : sa vidéo envoyée à l'avance et pas sortie est supprimée chez YouTube
+    (introuvable : déjà supprimée), même notée en échec par cm. Rend le message de refus du nouvel essai (vidéo déjà
+    sortie, ou suppression impossible), sinon None."""
     yp = await db.get(YouTubePost, t.youtube_post_id) if t.youtube_post_id else None
-    if yp is None or yp.publish_at is None or not yp.video_id or yp.status == yt_models.POST_FAILED:
+    if yp is None or yp.publish_at is None or not yp.video_id or yp.upload_status == DELETED:
         return None
     privacy = await _youtube(db, t, yp, _privacy, force=True)
     if privacy in _OUT:
@@ -288,6 +258,29 @@ async def withdraw_for_retry(db: AsyncSession, t: CmTarget) -> Optional[str]:
         return RETRY_REFUSED
     _withdrawn(t, yp)
     return None
+
+
+async def withdraw_for_account(db: AsyncSession, acc: YouTubeAccount) -> Optional[str]:
+    """Chaîne déconnectée, jetons encore là : ses vidéos envoyées à l'avance et pas sorties sont supprimées chez
+    YouTube, cibles détachées (renvoyées si la chaîne est reconnectée). Pas de commit. Rend l'avertissement de la
+    déconnexion si l'une n'a pas pu l'être (notice sur sa cible), sinon None."""
+    rows = (await db.execute(
+        select(CmTarget, YouTubePost).join(YouTubePost, YouTubePost.id == CmTarget.youtube_post_id)
+        .where(YouTubePost.youtube_account_id == acc.id, CmTarget.platform == "youtube",
+               CmTarget.status != T_PUBLISHED, YouTubePost.video_id.is_not(None),
+               YouTubePost.status != yt_models.POST_FAILED, YouTubePost.publish_at > utcnow() + SYNC_MIN_LEAD)
+    )).all()
+    refused = False
+    for t, yp in rows:
+        privacy = await _youtube(db, t, yp, _privacy, force=True)
+        if privacy in _OUT:
+            continue
+        if privacy is False or (privacy is not None
+                                and await _youtube(db, t, yp, yt.delete_video, force=True) is not None):
+            _withdrawn(t, yp)
+        else:
+            t.notice, refused = DISCONNECT_NOTICE, True
+    return DISCONNECT_WARNING if refused else None
 
 
 async def _sync(t: CmTarget, post: CmPost, yp: YouTubePost, db: AsyncSession, now: datetime) -> None:
@@ -305,8 +298,16 @@ async def _sync(t: CmTarget, post: CmPost, yp: YouTubePost, db: AsyncSession, no
 
 
 def _gone(t: CmTarget) -> None:
-    cm_jobs.fail_target(t, "deleted", yt.ERROR_MESSAGES["deleted"])
+    fail_target(t, "deleted", yt.ERROR_MESSAGES["deleted"])
     forget(t)
+
+
+async def _stopped(db: AsyncSession, t: CmTarget, post: CmPost, scheduled: bool) -> bool:
+    """Cible programmée que `dispatch_target` arrêterait à son heure (Diffusion manuelle pour YouTube, droits du
+    propriétaire, compte provisoire) : à son heure elle passerait « à publier à la main » ou en pause, alors que
+    YouTube publierait la vidéo."""
+    return (not scheduled or bool(await cm_platform_access.departure_refusal(db, t, post))
+            or bool(await cm_provisional.publish_refusal(db, (post.user_id, post.owner_user_id), post.id)))
 
 
 async def _reconcile(db: AsyncSession, now: datetime) -> None:
@@ -317,16 +318,21 @@ async def _reconcile(db: AsyncSession, now: datetime) -> None:
                YouTubePost.video_id.is_not(None), YouTubePost.status != yt_models.POST_FAILED,
                YouTubePost.publish_at > now - RELEASE_GRACE)
     )).scalars().all()
+    scheduled = await cm_diffusion.is_scheduled(db, "youtube") if ids else True
     for target_id in ids:
         try:
             t = await db.get(CmTarget, target_id)
             yp = await db.get(YouTubePost, t.youtube_post_id)
             post = await db.get(CmPost, t.post_id)
             if t.status not in _ON_TRACK or post.status == POST_CANCELLED:
-                await _withdraw(t, yp, post, db, now)
+                await _withdraw(t, yp, post, db)
+            elif (t.status == T_SCHEDULED and yp.publish_at > utcnow() + SYNC_MIN_LEAD
+                  and await _stopped(db, t, post, scheduled)):
+                await _withdraw(t, yp, post, db)
             elif t.status == T_SCHEDULED:
                 await _sync(t, post, yp, db, now)
-                await thumbnail(db, t, post, yp)
+                await youtube_thumbnail.thumbnail(db, t, post, yp)
+            await youtube_target.keep_options(db, t)
             await db.commit()
         except Exception:
             logger.exception("YouTube : report sur la vidéo de la cible %s en échec", target_id)
@@ -342,40 +348,48 @@ def _eligible(t: CmTarget, post: Optional[CmPost], acc: Optional[YouTubeAccount]
             and yt.has_scope(acc, yt.SCOPE_FORCE_SSL))
 
 
-async def _send(db: AsyncSession, target_id: int, now: datetime, adapter: Any) -> None:
+async def _send(db: AsyncSession, target_id: int, now: datetime, adapter: Any) -> bool:
     """Envoie une cible à l'avance, ligne verrouillée : jamais deux envois (dispatch_target la prend par un UPDATE
-    sur la même ligne, et repart de `youtube_post_id`)."""
+    sur la même ligne, et repart de `youtube_post_id`). La vidéo est copiée par la tâche d'envoi. Rend True si
+    l'envoi est lancé."""
     t = (await db.execute(select(CmTarget).where(
         CmTarget.id == target_id, CmTarget.status == T_SCHEDULED, CmTarget.youtube_post_id.is_(None),
     ).with_for_update())).scalar_one_or_none()
     post = await db.get(CmPost, t.post_id) if t is not None else None
     acc = await db.get(YouTubeAccount, t.account_id) if t is not None else None
-    if t is None or not _eligible(t, post, acc, now):
+    if t is None or not _eligible(t, post, acc, now) or await _stopped(db, t, post, True):
         await db.rollback()
-        return
-    if (await cm_provisional.publish_refusal(db, (post.user_id, post.owner_user_id), post.id)
-            or await cm_platform_access.departure_refusal(db, t, post)):
-        await db.rollback()
-        return
+        return False
     try:
         yp = await adapter.create_upload(db, t, post, publish_at=t.scheduled_at)
     except Later:
         await db.rollback()
-        return
+        return False
     except Fail as e:
         logger.info("YouTube : cible %s pas envoyée à l'avance (%s)", target_id, e.code)
         await db.rollback()
-        return
+        return False
     forget(t)
     set_upload(t, yp)
     await db.commit()
     youtube_jobs.launch(yp.id)
+    return True
+
+
+async def _running(db: AsyncSession) -> int:
+    """Envois anticipés pas encore reçus par YouTube (copie de la vidéo comprise)."""
+    return (await db.execute(select(func.count()).select_from(YouTubePost).where(
+        YouTubePost.publish_at.is_not(None),
+        YouTubePost.status.in_((yt_models.POST_QUEUED, yt_models.POST_UPLOADING))))).scalar() or 0
 
 
 async def upload_ahead(db: AsyncSession, now: datetime, adapter: Any) -> None:
     await _refresh(db)
     await _reconcile(db, now)
     if not yt.is_enabled() or not await cm_diffusion.is_scheduled(db, "youtube"):
+        return
+    budget = min(AHEAD_BATCH, AHEAD_RUNNING - await _running(db))
+    if budget <= 0:
         return
     privacy = CmTarget.options["privacy_status"].as_string()
     ids = (await db.execute(
@@ -387,14 +401,16 @@ async def upload_ahead(db: AsyncSession, now: datetime, adapter: Any) -> None:
                CmPost.duration_sec > yt.MAX_DURATION_SEC,
                YouTubeAccount.revoked_at.is_(None), YouTubeAccount.needs_reconnect.is_(False),
                YouTubeAccount.scopes.contains(yt.SCOPE_FORCE_SSL))
-        .order_by(CmTarget.scheduled_at).limit(AHEAD_BATCH)
+        .order_by(CmTarget.scheduled_at).limit(AHEAD_CANDIDATES)
     )).scalars().all()
     for target_id in ids:
         try:
-            await _send(db, target_id, now, adapter)
+            budget -= await _send(db, target_id, now, adapter)
         except Exception:
             logger.exception("YouTube : envoi anticipé de la cible %s en échec", target_id)
             await db.rollback()
+        if budget <= 0:
+            return
 
 
 async def follow_release(db: AsyncSession, t: CmTarget, post: Optional[CmPost], yp: YouTubePost,
@@ -408,7 +424,7 @@ async def follow_release(db: AsyncSession, t: CmTarget, post: Optional[CmPost], 
     if yp.status != yt_models.POST_PUBLISHED:
         return
     if not yp.video_id:
-        cm_jobs.fail_target(t, "lost", "Publication YouTube introuvable.")
+        fail_target(t, "lost", "Publication YouTube introuvable.")
         return
     privacy = (t.options or {}).get("privacy_status") or "public"
     if yp.publish_at > now or privacy != "public" or yp.privacy_status != "public":
@@ -416,7 +432,7 @@ async def follow_release(db: AsyncSession, t: CmTarget, post: Optional[CmPost], 
         return
     acc = await db.get(YouTubeAccount, yp.youtube_account_id)
     if acc is None:
-        cm_jobs.fail_target(t, "account_removed", "Cette chaîne YouTube a été déconnectée.")
+        fail_target(t, "account_removed", "Cette chaîne YouTube a été déconnectée.")
         return
     try:
         item = await yt.video_status(await yt.valid_access_token(db, acc), yp.video_id)
@@ -426,7 +442,7 @@ async def follow_release(db: AsyncSession, t: CmTarget, post: Optional[CmPost], 
         logger.info("YouTube : statut de la vidéo du post %s illisible (%s)", yp.id, e.code)
         return
     if item is None:
-        cm_jobs.fail_target(t, "deleted", yt.ERROR_MESSAGES["deleted"])
+        fail_target(t, "deleted", yt.ERROR_MESSAGES["deleted"])
         return
     privacy = (item.get("status") or {}).get("privacyStatus")
     yp.final_privacy = privacy or yp.final_privacy
@@ -456,4 +472,4 @@ async def _published(db: AsyncSession, t: CmTarget, post: Optional[CmPost], yp: 
     t.external_id = yp.video_id
     t.url = yt.video_url(yp.video_id, yp.duration_sec)
     t.published_at = at
-    await cm_jobs._record_published(db, t, post)
+    await record_published(db, t, post)
