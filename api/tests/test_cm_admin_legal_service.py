@@ -215,6 +215,7 @@ async def test_service_token_drafts_and_publishes_as_its_account(db_app):
     db = db_app
     svc = await _user(db, "claude@t.dev")
     await db.commit()
+    svc_id = svc.id
     async with _client(token=SERVICE) as c:
         assert (await c.get("/api/cm/admin/legal")).status_code == 403
     from app_admins import make_admin
@@ -231,4 +232,4 @@ async def test_service_token_drafts_and_publishes_as_its_account(db_app):
     db.expire_all()
     rows = (await db.execute(select(CmLegalVersion).where(CmLegalVersion.kind == "sales"))).scalars().all()
     assert len(rows) == 1
-    assert rows[0].version == 1 and rows[0].created_by == svc.id and rows[0].published_by == svc.id
+    assert rows[0].version == 1 and rows[0].created_by == svc_id and rows[0].published_by == svc_id

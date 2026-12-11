@@ -9,7 +9,7 @@ from sqlalchemy import select
 from src.core.config import settings
 from src.core.time import utcnow
 from src.models.cm import CmDriveLink, CmPost, CmTarget
-from src.services import cm_archive, cm_push, cm_storage
+from src.services import cm_archive, cm_push, cm_storage, instagram_service
 
 from test_cm import _ig_routine, _send, cmenv  # noqa: F401  (fixture)
 from test_cm_archive import JPG, MP3, PNG, _file_post, _linked, _post, wdrive  # noqa: F401  (fixture)
@@ -22,6 +22,7 @@ GB = 1024 ** 3
 @pytest.fixture
 def big_uploads(monkeypatch):
     monkeypatch.setattr(settings, "CM_MAX_UPLOAD_MB", 4096)
+    monkeypatch.setattr(instagram_service, "MAX_VIDEO_SIZE", 4 * GB)
 
 
 def _ig(ig, later):

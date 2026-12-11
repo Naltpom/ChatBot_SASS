@@ -79,7 +79,7 @@ DESIGN = {
 
 
 def _tree() -> dict:
-    """Menu de départ (« Comment puis-je vous aider ? ») : scripts/cm_assistant/tree.json, validé.
+    """Menu de départ (« Comment je peux t'aider ? ») : scripts/cm_assistant/tree.json, validé.
     Mode « hybride » : on clique un choix, ou on écrit librement et l'IA répond."""
     import json
     from src.services.tree_engine import validate_tree
