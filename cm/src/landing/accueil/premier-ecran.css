@@ -4,7 +4,15 @@
 .tr-pe {
   --h: clamp(300px, 42svh, 400px);
   padding-block: clamp(24px, 5vw, 56px) 8px;
-  h1 { font-size: clamp(34px, 9.4vw, 72px); }
+}
+/* Trois lignes à toutes les largeurs, coupées là où le texte le dit. La taille suit la largeur de la colonne : la ligne
+   la plus longue (« ton contenu à la main », environ 9,3 em) y tient, avec une marge. */
+.tr-pe-texte { container-type: inline-size; }
+.tr-pe-titre {
+  font-size: min(var(--tr-pe-titre-max), calc(100cqi / var(--tr-pe-titre-em)));
+  --tr-pe-titre-em: 9.6;
+  --tr-pe-titre-max: 64px;
+  > span { display: block; white-space: nowrap; }
 }
 .tr-pe-in { display: grid; gap: 8px; }
 .tr-pe-texte { display: grid; justify-items: start; gap: 16px; }

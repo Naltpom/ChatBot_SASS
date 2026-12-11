@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   ACCES, ACCES_META, ATTENTES, AUDIT_TIKTOK, CASES, COMPARATIF, ETATS, FAIT, FONCTIONS, INFO_PLATEFORMES, META, PLATEFORMES, RANG,
-  TRANSVERSES, VUES, affichage, comparatif, statutCm, textes, vueDe, type Case, type VueClient,
+  TRANSVERSES, VUES, affichage, comparatif, statutCm, textes, vueBeta, vueDe, vueSelon, type Case, type VueClient,
 } from './fonctionnalites.ts'
 import { PLATFORM_IDS } from './platforms.ts'
 
@@ -146,4 +146,42 @@ test('état affiché : validation d’abord aujourd’hui, développement ensuit
     if (affichage(c[vue]) === 'disponible') assert.ok(c[vue].acces === 'oui' && !c[vue].attente?.includes('dev'), `${f}/${pl}/${vue}`)
     if (vue === 'aujourdhui' && META.includes(pl) && ACCES_META !== 'avance') assert.notEqual(affichage(c[vue]), 'disponible', `${f}/${pl}`)
   }
+})
+
+test('vue bêta : Meta comme une fois validé, sans attente de Meta ; un développement en cours le reste', () => {
+  for (const { f, pl, c } of toutes()) {
+    const b = vueBeta(c, pl)
+    assert.ok(!b.attente?.includes('meta'), `${f}/${pl}`)
+    if (META.includes(pl)) {
+      assert.equal(b.acces, c.finalisation.acces, `${f}/${pl}`)
+      assert.equal(!!b.attente?.includes('dev'), !!c.finalisation.attente?.includes('dev'), `${f}/${pl}`)
+    } else if (!c.beta) {
+      assert.deepEqual(b, c.aujourdhui, `${f}/${pl}`)
+    }
+  }
+  assert.equal(affichage(vueBeta(CASES.video_verticale.instagram, 'instagram')), 'disponible')
+  for (const pl of PLATEFORMES) {
+    const b = vueBeta(INFO_PLATEFORMES[pl], pl)
+    assert.equal(affichage(b), 'disponible', pl)
+    assert.doesNotMatch(`${b.resume} ${b.etiquette ?? ''}`, /bientôt|validation|audit (de )?tiktok/i, pl)
+  }
+  for (const x of TRANSVERSES) assert.deepEqual(vueSelon(x, 'beta'), x.aujourdhui, x.id)
+})
+
+test('vue bêta : TikTok disponible, validé dans l’app, tant que l’audit est en revue', () => {
+  const tiktok = toutes().filter(x => x.pl === 'tiktok' && x.c.beta)
+  if (AUDIT_TIKTOK === 'accepte') return assert.deepEqual(tiktok, [])
+  assert.ok(tiktok.length > 0)
+  for (const { f, c } of tiktok) {
+    assert.equal(c.aujourdhui.acces, 'limite', f)
+    assert.equal(affichage(vueBeta(c, 'tiktok')), 'disponible', f)
+    assert.doesNotMatch(vueBeta(c, 'tiktok').note ?? '', /audit/i, f)
+  }
+})
+
+test('comparatif en vue bêta : les avantages Meta faits comptent, chaque case est connue', () => {
+  for (const c of COMPARATIF) for (const r of c.cm) assert.ok(vueDe(r, 'beta'), c.id)
+  const avance = comparatif('beta').filter(c => c.sens === 'avance').map(c => c.id)
+  assert.ok(avance.includes('archivage'))
+  assert.ok(!comparatif('beta').some(c => c.id === 'instagram_photo'))
 })

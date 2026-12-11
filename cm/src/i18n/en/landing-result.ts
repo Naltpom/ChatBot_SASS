@@ -44,8 +44,7 @@ const EN: Record<string, string> = {
 
   // Réseaux
   'Ce qui marche aujourd’hui, réseau par réseau': 'What works today, network by network',
-  'Chaque réseau doit valider Chapote CM avant d’ouvrir la publication. Quand une validation arrive, cette liste change.':
-    'Each network has to approve Chapote CM before posting opens. When an approval comes through, this list changes.',
+  'Ce que tu fais sur chaque réseau avec Chapote CM.': 'What you do on each network with Chapote CM.',
 
   // Fonctionnalités
   'Ce que tu gagnes': 'What you get',
@@ -74,8 +73,8 @@ const EN: Record<string, string> = {
   // Questions
   'Rien pendant la bêta. Aucun prix n’est décidé pour la suite : ce que les bêta-testeurs en disent fait partie de la décision.':
     'Nothing during the beta. No price has been set for later: what beta testers say is part of the decision.',
-  'YouTube : tes vidéos et Shorts partent à l’heure choisie. Podcast : Chapote héberge le flux RSS de ton émission. LinkedIn : tu publies sur ton profil personnel, sans statistiques pour l’instant. TikTok : tes vidéos partent en brouillon ou en privé tant que l’audit de TikTok est en cours. Instagram, Threads et Facebook arrivent dès que Meta valide l’application.':
-    'YouTube: your videos and Shorts go out at the time you choose. Podcast: Chapote hosts your show’s RSS feed. LinkedIn: you post on your personal profile, without stats for now. TikTok: your videos go out as drafts or private while TikTok’s audit is under way. Instagram, Threads and Facebook arrive as soon as Meta approves the app.',
+  'YouTube : tes vidéos et Shorts partent à l’heure choisie. Instagram, Threads et Facebook : tes publications partent à l’heure choisie. Podcast : Chapote héberge le flux RSS de ton émission. LinkedIn : tu publies sur ton profil personnel, sans statistiques pour l’instant. TikTok : ta vidéo arrive dans ton app TikTok, en brouillon ou publiée en privé, et tu valides la publication.':
+    'YouTube: your videos and Shorts go out at the time you choose. Instagram, Threads and Facebook: your posts go out at the time you choose. Podcast: Chapote hosts your show’s RSS feed. LinkedIn: you post on your personal profile, without stats for now. TikTok: your video lands in your TikTok app, as a draft or posted privately, and you approve the post.',
   'Tu relies chaque réseau par sa page de connexion officielle. Chapote CM ne voit jamais tes mots de passe, et tu peux retirer l’accès à tout moment, depuis Chapote CM ou depuis le réseau.':
     'You connect each network through its official sign-in page. Chapote CM never sees your passwords, and you can revoke access at any time, from Chapote CM or from the network.',
   'Chez Chapote, dans un espace privé hébergé en France (OVHcloud). Tu peux faire supprimer tes médias 7, 30 ou 90 jours après leur publication.':

@@ -13,10 +13,10 @@ import {
   DEMO_KEY, DEMO_KIND, DEMO_KINDS, DEMO_TITLE, WHEN, choiceNames, choosable, demoNets, doneText, finalStatuses,
   hintText, parseDemoChoice, programText, statusText, type DemoChoice, type Status, type Text, type When,
 } from './demo-logic.ts'
-import { networkStates } from './plateformes-logic.ts'
+import { betaNetworkStates } from './plateformes-logic.ts'
 import './demo.css'
 
-const NETS = demoNets(networkStates())
+const NETS = demoNets(betaNetworkStates())
 const OPEN = choosable(NETS)
 type Statuses = Partial<Record<Platform, Status>>
 

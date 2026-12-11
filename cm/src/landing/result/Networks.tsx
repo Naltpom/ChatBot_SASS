@@ -9,7 +9,7 @@ export default function Networks({ networks }: { networks: readonly NetworkState
     <section id="reseaux" className="lp-sec lp-alt" aria-labelledby="lp-reseaux">
       <div className="lp-wrap">
         <h2 id="lp-reseaux">{t('Ce qui marche aujourd’hui, réseau par réseau')}</h2>
-        <p className="lp-sub">{t('Chaque réseau doit valider Chapote CM avant d’ouvrir la publication. Quand une validation arrive, cette liste change.')}</p>
+        <p className="lp-sub">{t('Ce que tu fais sur chaque réseau avec Chapote CM.')}</p>
         <ul className="lp-nets lp-rv">
           {networks.map(n => (
             <li key={n.platform} data-acces={n.access}>

@@ -2,11 +2,11 @@ import { useEffect, useLayoutEffect, useRef, type CSSProperties } from 'react'
 import { PlatformLogo } from '../../components/PlatformLogo'
 import type { Platform } from '../../core/platforms.ts'
 import { locale, t } from '../../i18n'
-import { networkStates } from '../plateformes-logic.ts'
+import { betaNetworkStates } from '../plateformes-logic.ts'
 import './probleme.css'
 
 const HEURE = new Date(2026, 11, 10, 18, 0)
-const RESEAUX = networkStates()
+const RESEAUX = betaNetworkStates()
 /** Couches intermédiaires du boîtier, entre l'écran et le dos : elles remplissent les coins arrondis que les tranches
  *  droites (inset du rayon) laissent vides. */
 const COUCHES = [-0.25, 0, 0.25]

@@ -2,8 +2,8 @@
 // daté avec 11 outils de programmation. Mise en page de la maquette Claude Design (Main.dc.html), avec les classes et
 // variables du site (styles.css, landing.css, fonctionnalites.css).
 // PRÉ-RENDUE au build (src/prerender.tsx, scripts/prerender.mjs) dans la vue « Aujourd'hui », affichée par défaut.
-// Ne jamais mentir : « Aujourd'hui » = ce qu'un client peut faire maintenant ; « En cours de finalisation » = ce qui
-// sera ouvert quand les validations en cours (Meta, TikTok, Google) seront passées et les développements en cours
+// Ne jamais mentir : « Aujourd'hui » = ce qu'une personne de la bêta peut faire maintenant (vue `beta`) ; « En cours de
+// finalisation » = ce qui sera ouvert quand les validations en cours seront passées et les développements en cours
 // finis, sans date promise. Toutes les données viennent de core/fonctionnalites.ts (copie de shared/cm-core/, source
 // unique partagée avec /admin/fonctionnalites) : aucun état n'est écrit ici.
 import { useEffect, useState, type CSSProperties } from 'react'
@@ -13,7 +13,8 @@ import { PLATFORM_LABEL } from '../api'
 import { useSession } from '../session'
 import {
   AFFICHAGES, AFFICHAGE_LABEL, CASES, CONCURRENTS, INFO_PLATEFORMES, PLATEFORMES, RELEVE, TRANSVERSES,
-  affichage, comparatif, fonctionsPubliques, statutCm, validationsDe, type Affichage, type Case, type Vue, type VueClient,
+  affichage, comparatif, fonctionsPubliques, statutCm, validationsDe, vueSelon, type Affichage, type Case, type VueClient,
+  type VuePublique,
 } from '../core/fonctionnalites.ts'
 import { POST_KINDS_PAGE } from '../core/post-kinds-page.ts'
 import { getLang, t } from '../i18n'
@@ -37,13 +38,13 @@ function noteDe(c: Case, x: VueClient): string | undefined {
 export default function Fonctionnalites() {
   const { launchStatus } = useSession()
   const beta = launchStatus ? !launchStatus.available : false
-  const [vue, setVue] = useState<Vue>(() => (typeof window !== 'undefined' && window.location.hash === '#finalisation' ? 'finalisation' : 'aujourdhui'))
+  const [vue, setVue] = useState<VuePublique>(() => (typeof window !== 'undefined' && window.location.hash === '#finalisation' ? 'finalisation' : 'beta'))
   useEffect(() => {
     // Même titre que le pré-rendu (scripts/prerender.mjs → META).
     document.title = t('Fonctionnalités de Chapote CM : TikTok, YouTube, Instagram, Threads et Facebook')
     window.scrollTo(0, 0)
   }, [])
-  const choisir = (v: Vue) => {
+  const choisir = (v: VuePublique) => {
     setVue(v)
     try { window.history.replaceState(null, '', v === 'finalisation' ? '#finalisation' : window.location.pathname) } catch { /* sans historique */ }
   }
@@ -76,12 +77,12 @@ export default function Fonctionnalites() {
             </div>
             <div className="fx-hero-side">
               <div className="fx-seg" role="group" aria-label={t('Choisir la vue')}>
-                <button type="button" aria-pressed={vue === 'aujourdhui'} onClick={() => choisir('aujourdhui')}>{t('Aujourd’hui')}</button>
+                <button type="button" aria-pressed={vue === 'beta'} onClick={() => choisir('beta')}>{t('Aujourd’hui')}</button>
                 <button type="button" aria-pressed={vue === 'finalisation'} onClick={() => choisir('finalisation')}>{t('En cours de finalisation')}</button>
               </div>
-              <p className="fx-view-note" aria-live="polite">{vue === 'aujourdhui'
+              <p className="fx-view-note" aria-live="polite">{vue === 'beta'
                 ? t('Ce que vous pouvez faire dès aujourd’hui avec un compte Chapote CM.')
-                : t('Ce qui sera disponible une fois les validations de Meta, TikTok et Google obtenues et nos développements en cours terminés. Sans date promise.')}</p>
+                : t('Ce qui sera disponible une fois les validations de TikTok et Google obtenues et nos développements en cours terminés. Sans date promise.')}</p>
             </div>
           </div>
         </section>
@@ -89,7 +90,7 @@ export default function Fonctionnalites() {
         <section className="fx-wrap fx-block" aria-label={t('Réseau par réseau')}>
           <ul className="fx-cards">
             {PLATEFORMES.map(pl => {
-              const i = INFO_PLATEFORMES[pl][vue]
+              const i = vueSelon(INFO_PLATEFORMES[pl], vue, pl)
               return (
                 <li key={pl} className="fx-card">
                   <span className="fx-card-name"><i aria-hidden="true" style={{ '--pf': `var(--${pl})` } as CSSProperties} /><strong>{PLATFORM_LABEL[pl]}</strong></span>
@@ -108,7 +109,7 @@ export default function Fonctionnalites() {
           </ul>
           <div className="fx-gridbox" role="region" aria-labelledby="fx-grille-titre" tabIndex={0}>
             <table>
-              <caption className="sr-only">{vue === 'aujourdhui' ? t('Fonctions par réseau, aujourd’hui') : t('Fonctions par réseau, en cours de finalisation')}</caption>
+              <caption className="sr-only">{vue === 'beta' ? t('Fonctions par réseau, aujourd’hui') : t('Fonctions par réseau, en cours de finalisation')}</caption>
               <thead>
                 <tr><th scope="col" className="fx-col-f">{t('Fonction')}</th>{PLATEFORMES.map(pl => <th key={pl} scope="col">{PLATFORM_LABEL[pl]}</th>)}</tr>
               </thead>
@@ -118,8 +119,9 @@ export default function Fonctionnalites() {
                     <th scope="row">{t(f.label)}{f.aide && <span className="fx-hint">{t(f.aide)}</span>}</th>
                     {PLATEFORMES.map(pl => {
                       const c = CASES[f.id][pl]
-                      const note = noteDe(c, c[vue])
-                      return <td key={pl}><Pastille a={affichage(c[vue])} />{note && <span className="fx-cell-note">{note}</span>}</td>
+                      const x = vueSelon(c, vue, pl)
+                      const note = noteDe(c, x)
+                      return <td key={pl}><Pastille a={affichage(x)} />{note && <span className="fx-cell-note">{note}</span>}</td>
                     })}
                   </tr>
                 ))}
@@ -127,7 +129,7 @@ export default function Fonctionnalites() {
                   <tr key={x.id} className="fx-all">
                     <th scope="row">{t(x.label)}<span className="fx-hint">{t('Tous les réseaux')}</span></th>
                     <td colSpan={PLATEFORMES.length}>
-                      <Pastille a={affichage(x[vue])} />
+                      <Pastille a={affichage(vueSelon(x, vue))} />
                       {x.note && <span className="fx-cell-note">{t(x.note)}</span>}
                     </td>
                   </tr>
@@ -155,7 +157,6 @@ export default function Fonctionnalites() {
                   </div>
                 </div>
               ))}
-              {vue === 'aujourdhui' && <p className="fx-col-foot">{t('Sur Instagram, Threads et Facebook, d’autres avantages arrivent avec la validation de Meta : voyez la vue « En cours de finalisation ».')}</p>}
             </div>
             <div className="fx-col fx-col-behind">
               <h3>{t('Ce que d’autres font et pas encore Chapote CM')}</h3>

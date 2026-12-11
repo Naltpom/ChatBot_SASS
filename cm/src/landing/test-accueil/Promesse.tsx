@@ -2,10 +2,10 @@ import { useState, type CSSProperties } from 'react'
 import { PlatformLogo } from '../../components/PlatformLogo'
 import { t } from '../../i18n'
 import { demoNets, doneText, statusText, type DemoNet } from '../demo-logic.ts'
-import { networkStates } from '../plateformes-logic.ts'
+import { betaNetworkStates } from '../plateformes-logic.ts'
 import './promesse.css'
 
-const NETS = demoNets(networkStates())
+const NETS = demoNets(betaNetworkStates())
 const OUVERTS = NETS.filter(n => !n.off)
 
 function Coche() {

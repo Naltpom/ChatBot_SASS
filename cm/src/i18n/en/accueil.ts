@@ -1,5 +1,5 @@
 // Traductions anglaises (clé = texte français exact passé à t()).
-// Page d'accueil d'essai /test-accueil/result (pages/TestAccueilResult.tsx et landing/test-accueil-result/).
+// Page d'accueil « / » (pages/Accueil.tsx et landing/accueil/).
 const EN: Record<string, string> = {
   'Chapote CM · Programme tes vidéos YouTube, LinkedIn, TikTok': 'Chapote CM · Schedule your YouTube, LinkedIn, TikTok videos',
 
@@ -11,10 +11,10 @@ const EN: Record<string, string> = {
   // Premier écran
   'Chapote CM · planning de publication': 'Chapote CM · social media scheduler',
   'Voir où part ta vidéo': 'See where your video goes',
-  'Pose-la une fois sur ton planning. Elle part à l’heure sur {direct}. Dans {brouillon}, elle arrive en brouillon.': 'Drop it once on your schedule. It goes out on time on {direct}. In {brouillon}, it lands as a draft.',
-  'Pose-la une fois sur ton planning. Elle part à l’heure sur {direct}.': 'Drop it once on your schedule. It goes out on time on {direct}.',
+  'Pose-le une fois sur ton planning. Il part à l’heure sur {direct}. Dans {brouillon}, tu n’as plus qu’à valider la publication.': 'Drop it once on your schedule. It goes out on time on {direct}. In {brouillon}, all you do is approve the post.',
+  'Pose-le une fois sur ton planning. Il part à l’heure sur {direct}.': 'Drop it once on your schedule. It goes out on time on {direct}.',
   'ton podcast': 'your podcast',
-  'Tu postes encore ta vidéo à la main sur chaque réseau ?': 'Still posting your video by hand on every network?',
+  'Tu postes encore\nton contenu à la main\nsur chaque réseau ?': 'Still posting\nyour content by hand\non every network?',
 
   // Démo et réseaux
   'Tu prépares la publication une fois pour tous tes comptes. Chaque carte montre ce que le réseau en fait aujourd’hui.': 'You prepare the post once for all your accounts. Each card shows what the network does with it today.',

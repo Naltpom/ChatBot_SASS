@@ -1,7 +1,7 @@
-// Page d'accueil publique de cm.chapote.fr (v4), vue sans être connecté. Une seule action principale
-// (créer un compte), une preuve à côté (captures réelles de l'app, données de démonstration), les
-// objections dans la FAQ. Rien d'inventé : pas d'avis, pas de logo client, pas de chiffre, et chaque réseau
-// montré à son état du jour (plateformes-logic). Seule la première capture est chargée sans attendre le défilement.
+// Accueil gardé à /old-accueil, hors des moteurs de recherche. Une seule action principale (créer un compte), une
+// preuve à côté (captures réelles de l'app, données de démonstration), les objections dans la FAQ. Rien d'inventé : pas
+// d'avis, pas de logo client, pas de chiffre, et chaque réseau montré dans la vue d'une personne de la bêta
+// (plateformes-logic). Seule la première capture est chargée sans attendre le défilement.
 import { useEffect, useRef } from 'react'
 import { Link } from 'react-router-dom'
 import { BrandMark } from '../components/ui'
@@ -19,7 +19,7 @@ import PiedDePage from '../landing/PiedDePage'
 import Reseaux from '../landing/Reseaux'
 import { FAQ } from '../landing/faq'
 import { landingSteps } from '../landing/etapes-logic'
-import { isOpen, networkStates } from '../landing/plateformes-logic'
+import { betaNetworkStates, isOpen } from '../landing/plateformes-logic'
 import { getLang, t } from '../i18n'
 import '../launch.css'
 
@@ -31,7 +31,7 @@ const FEEDBACK = '/avis'
 // Lien du Play Store : à renseigner quand l'app sera publique. Vide = badge masqué.
 const PLAY_STORE_URL = ''
 
-const NETWORKS = networkStates()
+const NETWORKS = betaNetworkStates()
 const OPEN = NETWORKS.filter(isOpen)
 const SOON = NETWORKS.filter(n => !isOpen(n))
 
@@ -66,7 +66,7 @@ const FEATURES: { k: string; title: string; text: string; img: string; alt: stri
 const FOUNDER = [
   'J’ai créé un compte Instagram, puis un second. Publier régulièrement demandait une planification, et l’app ne le permettait pas. Ensuite, pour plus de visibilité, pourquoi ne pas publier sur TikTok et YouTube ? Là, une vraie galère : je me retrouve avec 6 comptes, un planning pour chacun, et les mêmes vidéos en plus.',
   'J’ai cherché à automatiser, mais je ne gardais aucun visuel, ni la cohérence, ni même le suivi des stats. Certes, avec l’IA, on peut demander des bilans, mais rien n’est moins sûr. Donc l’appli, c’était pour moi.',
-  'Puis, au fil des démarches de demande d’API auprès de TikTok, Meta et YouTube, il fallait qu’elle ne soit pas personnelle mais utilisable par tous. La voici en bêta : elle publie sur YouTube, LinkedIn et ton podcast, envoie sur TikTok en brouillon ou en privé le temps de son audit, et attend le feu vert de Meta pour Instagram, Threads et Facebook. Pour moi, c’était simple : un dev s’y retrouve avec 10 000 fonctionnalités partout. Mais pour des personnes qui veulent juste partager leur contenu sur leurs réseaux, je cherche la simplicité, l’efficacité et le coût le moins cher pour toi.',
+  'Puis, au fil des démarches de demande d’API auprès de TikTok, Meta et YouTube, il fallait qu’elle ne soit pas personnelle mais utilisable par tous. La voici en bêta : elle publie sur YouTube, Instagram, Threads, Facebook, LinkedIn et ton podcast, et sur TikTok, où tu valides la publication. Pour moi, c’était simple : un dev s’y retrouve avec 10 000 fonctionnalités partout. Mais pour des personnes qui veulent juste partager leur contenu sur leurs réseaux, je cherche la simplicité, l’efficacité et le coût le moins cher pour toi.',
   'Les axes d’amélioration sont immenses dans ma tête, et pas encore cadrés. Pour l’instant, recueillir tes avis et tes façons de faire est la plus grande valeur ajoutée de l’app. On le sait, les serveurs, les outils, le développement, ce n’est pas gratuit : pour l’instant, tes retours sont la vraie monnaie. Et si un jour un système d’abonnement est mis en place, les bêta-testeurs garderont une certaine liberté.',
 ]
 
@@ -75,12 +75,19 @@ const names = (list: readonly { name: string }[]) => {
   return n.length > 1 ? t('{first} et {last}', { first: n.slice(0, -1).join(', '), last: n.at(-1) }) : n[0]
 }
 
-export default function Landing() {
+export default function OldAccueil() {
   const { appUrl, launchStatus } = useSession()
   const beta = launchStatus ? !launchStatus.available : false
   const cta = beta ? CTA_BETA : CTA
   const steps = landingSteps(beta)
   useEffect(() => { document.title = t('Chapote CM · Planifie une fois, publie partout sur tes réseaux sociaux') }, [])
+  // Hors des moteurs de recherche, comme dans son HTML pré-rendu ; ses liens ne sont pas suivis par ceux qui exécutent
+  // le script.
+  useEffect(() => {
+    const m = document.createElement('meta'); m.name = 'robots'; m.content = 'noindex,nofollow'
+    document.head.append(m)
+    return () => { m.remove() }
+  }, [])
   // Apparition au défilement : un seul observateur pour toute la page. Sans lui, tout reste visible.
   const page = useRef<HTMLDivElement>(null)
   useEffect(() => {

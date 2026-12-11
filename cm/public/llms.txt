@@ -2,13 +2,13 @@
 
 > Chapote CM (cm.chapote.fr) est un outil français de community management, gratuit pendant la bêta. Sa promesse : « Planifie une fois. Publie partout. » On planifie une vidéo, une image, un texte ou un épisode de podcast, et il part à l'heure choisie sur tous ses comptes, avec un planning, des statistiques et des commentaires réunis, le stockage des fichiers inclus et le partage en équipe. Édité par Chapote (https://chapote.fr).
 
-## Réseaux et état du jour
+## Réseaux
 
 - **YouTube** : vidéos et Shorts publiés à l'heure choisie.
+- **Instagram, Threads et Facebook** : publications parties à l'heure choisie.
 - **Podcast** : Chapote héberge le flux RSS de l'émission ; une vidéo ou un son programmé devient un épisode, relevé ensuite par Spotify, Apple Podcasts ou Deezer.
-- **LinkedIn** : publication sur le profil personnel, sans statistiques tant que LinkedIn n'a pas validé l'accès.
-- **TikTok** : vidéos envoyées en brouillon ou en privé tant que l'audit de TikTok est en cours.
-- **Instagram, Threads et Facebook** : pas encore ouverts aux clients ; ils arrivent dès que Meta valide l'application « Chapote Publisher ».
+- **LinkedIn** : publication sur le profil personnel, sans statistiques pour l'instant.
+- **TikTok** : la vidéo arrive dans l'app TikTok, en brouillon ou publiée en privé, et l'utilisateur valide la publication.
 
 ## Ce que fait Chapote CM
 
@@ -42,7 +42,7 @@ Community managers, content managers, freelances et agences social media, créat
 
 ## Pages
 
-- [Accueil Chapote CM](https://cm.chapote.fr/): réseaux et leur état du jour, fonctionnalités, apps, démonstration interactive, étapes et FAQ.
+- [Accueil Chapote CM](https://cm.chapote.fr/): où part une publication réseau par réseau, planning, commentaires YouTube, brouillons, podcast, types de publication, assistant IA, étapes et FAQ.
 - [Fonctionnalités](https://cm.chapote.fr/fonctionnalites): ce que Chapote CM sait publier, réseau par réseau, disponible aujourd'hui ou en cours de finalisation (validations des plateformes), et comparatif daté avec 11 outils de programmation.
 - [Types de publication](https://cm.chapote.fr/types-de-publication): chaque type de publication, les réseaux qui l'acceptent (TikTok, YouTube, Instagram, Threads, Facebook, LinkedIn, podcast) et leurs conditions : formats, durée, taille, nombre d'éléments, caractères.
 - [Connecteur MCP](https://cm.chapote.fr/connecteur-mcp): brancher un assistant IA sur son compte Chapote CM par le protocole MCP ; comment le connecter, liste complète des actions possibles par app (lecture ou actions) et sécurité (OAuth, révocation, coupure générale).

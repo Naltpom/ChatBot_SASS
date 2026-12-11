@@ -3,16 +3,16 @@ import { Link } from 'react-router-dom'
 import { PlatformLogo } from '../../components/PlatformLogo'
 import { t } from '../../i18n'
 import { demoNets, doneText, statusText, type DemoNet } from '../demo-logic.ts'
-import { networkStates } from '../plateformes-logic.ts'
+import { betaNetworkStates } from '../plateformes-logic.ts'
 import { repartition } from './accueil-logic.ts'
 import './promesse.css'
 
-const ETATS = networkStates()
+const ETATS = betaNetworkStates()
 const R = repartition(demoNets(ETATS))
 /** Ceux qui reçoivent la vidéo d'abord, puis ceux qui arrivent. */
 const NETS = [...R.direct, ...R.brouillon, ...R.bientot]
 const OUVERTS = [...R.direct, ...R.brouillon]
-/** Précision de l'état du jour (flux RSS, validation attendue), ou null. */
+/** Précision de l'état du réseau (flux RSS, limite), ou null. */
 const DETAIL = Object.fromEntries(ETATS.map(s => [s.platform, s.detail]))
 
 function Coche() {

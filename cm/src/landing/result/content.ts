@@ -35,7 +35,7 @@ export const FAQ_RESULT: readonly (readonly [question: string, answer: string])[
   ['Combien ça coûte ?',
     'Rien pendant la bêta. Aucun prix n’est décidé pour la suite : ce que les bêta-testeurs en disent fait partie de la décision.'],
   ['Quels réseaux puis-je utiliser aujourd’hui ?',
-    'YouTube : tes vidéos et Shorts partent à l’heure choisie. Podcast : Chapote héberge le flux RSS de ton émission. LinkedIn : tu publies sur ton profil personnel, sans statistiques pour l’instant. TikTok : tes vidéos partent en brouillon ou en privé tant que l’audit de TikTok est en cours. Instagram, Threads et Facebook arrivent dès que Meta valide l’application.'],
+    'YouTube : tes vidéos et Shorts partent à l’heure choisie. Instagram, Threads et Facebook : tes publications partent à l’heure choisie. Podcast : Chapote héberge le flux RSS de ton émission. LinkedIn : tu publies sur ton profil personnel, sans statistiques pour l’instant. TikTok : ta vidéo arrive dans ton app TikTok, en brouillon ou publiée en privé, et tu valides la publication.'],
   ['Mes comptes sont-ils en sécurité ?',
     'Tu relies chaque réseau par sa page de connexion officielle. Chapote CM ne voit jamais tes mots de passe, et tu peux retirer l’accès à tout moment, depuis Chapote CM ou depuis le réseau.'],
   ['Où sont stockés mes fichiers ?',

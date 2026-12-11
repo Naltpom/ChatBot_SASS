@@ -18,9 +18,9 @@ import { useSession } from '../session'
 import { useChangedOrMount } from '../hooks'
 import { t } from '../i18n'
 import { platformDef } from '../core/platforms.ts'
-import { isOpen, networkStates } from '../landing/plateformes-logic'
+import { betaNetworkStates, isOpen } from '../landing/plateformes-logic'
 
-const NETWORKS = networkStates()
+const NETWORKS = betaNetworkStates()
 const OPEN = NETWORKS.filter(isOpen).map(n => n.name).join(' · ')
 const SOON = NETWORKS.filter(n => !isOpen(n)).map(n => n.name).join(', ')
 

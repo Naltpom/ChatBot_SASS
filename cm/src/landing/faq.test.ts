@@ -4,7 +4,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { PLATFORM_IDS, platformDef } from '../core/platforms.ts'
 import { FAQ } from './faq.ts'
-import { networkStates } from './plateformes-logic.ts'
+import { betaNetworkStates } from './plateformes-logic.ts'
 
 const src = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8')
 
@@ -22,23 +22,25 @@ test('tutoiement', () => {
   for (const [q, a] of FAQ) assert.doesNotMatch(`${q} ${a}`, /\b(vous|vos|votre)\b/i, q)
 })
 
-// Le JSON-LD FAQPage du pré-rendu (scripts/prerender.mjs) lit l'export FAQ de prerender.tsx, et l'accueil affiche
+// Le JSON-LD FAQPage du pré-rendu (scripts/prerender.mjs) lit l'export FAQ de prerender.tsx, et l'accueil « / » affiche
 // t(question) et t(réponse) de la même liste : un seul texte, déclaré et affiché mot pour mot.
 test('le pré-rendu et l’accueil lisent la même liste', () => {
-  assert.match(src('../prerender.tsx'), /^export \{ FAQ \} from '\.\/landing\/faq'$/m)
-  const landing = src('../pages/Landing.tsx')
-  assert.match(landing, /^import \{ FAQ \} from '\.\.\/landing\/faq'$/m)
-  assert.match(landing, /FAQ\.map\(\(\[q, a\]/)
-  assert.match(landing, /\{t\(q\)\}/)
-  assert.match(landing, /\{t\(a\)\}/)
+  assert.match(src('../prerender.tsx'), /^export \{ FAQ_ACCUEIL as FAQ \} from '\.\/landing\/accueil\/accueil-logic'$/m)
+  assert.match(src('../prerender.tsx'), /'\/': \{ el: \(\) => <Accueil \/>/)
+  const questions = src('./accueil/Questions.tsx')
+  assert.match(questions, /^import \{ FAQ_ACCUEIL \} from '\.\/accueil-logic\.ts'$/m)
+  assert.match(questions, /FAQ_ACCUEIL\.map\(\(\[q, r\]/)
+  assert.match(questions, /\{t\(q\)\}/)
+  assert.match(questions, /\{t\(r\)\}/)
 })
 
-// Réponse écrite pour les états du jour : si une validation change un état, ce test rappelle de la réécrire.
-test('la réponse sur les réseaux décrit les états du jour de plateformes-logic', () => {
+// Réponse écrite pour la vue bêta : si un état change, ce test rappelle de la réécrire.
+test('la réponse sur les réseaux décrit la vue bêta de plateformes-logic', () => {
   const answer = FAQ.find(([q]) => q.startsWith('Quels réseaux'))?.[1] ?? ''
   for (const p of PLATFORM_IDS) assert.ok(answer.includes(platformDef(p).label), p)
-  assert.deepEqual(networkStates().map(s => [s.platform, s.access]), [
-    ['tiktok', 'limite'], ['youtube', 'oui'], ['instagram', 'bientot'], ['threads', 'bientot'], ['facebook', 'bientot'],
+  assert.doesNotMatch(answer, /bientôt|validation|audit|dès que/i)
+  assert.deepEqual(betaNetworkStates().map(s => [s.platform, s.access]), [
+    ['tiktok', 'limite'], ['youtube', 'oui'], ['instagram', 'oui'], ['threads', 'oui'], ['facebook', 'oui'],
     ['podcast', 'oui'], ['linkedin', 'limite'],
   ])
 })

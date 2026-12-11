@@ -1,5 +1,6 @@
-// État du jour de chaque réseau pour les pages publiques (accueil, /test-accueil, démo) : un seul module, pour que
-// ces pages ne se contredisent jamais ni ne contredisent /fonctionnalites. Libellés : clés françaises à passer à t().
+// État de chaque réseau pour les pages publiques (accueil, essais d'accueil, démo, connexion, premiers pas) : un seul
+// module, pour que ces pages ne se contredisent jamais ni ne contredisent /fonctionnalites. Les pages publiques montrent
+// la vue d'une personne de la bêta (`betaNetworkStates`). Libellés : clés françaises à passer à t().
 import { PLATFORM_IDS, platformDef, type Platform } from '../core/platforms.ts'
 import {
   ACCES_LABEL, ACCES_META, AUDIT_TIKTOK, INFO_PLATEFORMES, META, PLATEFORMES, validationsDe,
@@ -56,6 +57,21 @@ export function networkState(p: Platform, a: Approvals = CURRENT_APPROVALS): Net
 /** Les réseaux du registre, dans son ordre. */
 export function networkStates(a: Approvals = CURRENT_APPROVALS): NetworkState[] {
   return PLATFORM_IDS.map(p => networkState(p, a))
+}
+
+/** Précision d'un réseau ouvert avec une limite, dite par ce que la personne fait. */
+const BETA_DETAIL: Partial<Record<Platform, string>> = {
+  tiktok: 'Tu valides la publication dans l’app TikTok',
+  linkedin: 'Sans statistiques pour l’instant',
+}
+
+/** Ce que fait une personne de la bêta. Ajoutée à la main comme testeuse de l'app Meta, elle publie sur Instagram,
+ *  Threads et Facebook comme si l'app était validée ; ailleurs, les validations du jour. Un réseau ouvert est
+ *  « Disponible », sa limite dite en précision : aucune validation attendue n'est nommée. */
+export function betaNetworkStates(a: Approvals = CURRENT_APPROVALS): NetworkState[] {
+  return networkStates({ ...a, meta: 'avance' }).map(s => (s.access === 'limite'
+    ? { ...s, badge: ACCES_LABEL.oui, detail: BETA_DETAIL[s.platform] ?? null }
+    : s))
 }
 
 /** Le réseau reçoit les publications d'un client (même avec une limite). */

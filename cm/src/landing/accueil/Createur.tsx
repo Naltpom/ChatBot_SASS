@@ -3,7 +3,7 @@ import { BrandMark } from '../../components/ui'
 import { t } from '../../i18n'
 import './createur.css'
 
-/** Qui est derrière Chapote CM, dans ses mots : extraits de son texte de l'accueil (pages/Landing.tsx). Aucun avis
+/** Qui est derrière Chapote CM, dans ses mots : extraits de son texte de pages/OldAccueil.tsx. Aucun avis
  *  d'utilisateur tant qu'il n'y en a pas de réels. */
 export default function Createur() {
   return (

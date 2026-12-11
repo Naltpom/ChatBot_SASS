@@ -1,11 +1,12 @@
-// Questions fréquentes de l'accueil : affichées par la landing et publiées telles quelles en données structurées
-// FAQPage (scripts/prerender.mjs, par prerender.tsx). Texte brut, sans variable ni balise : le texte déclaré aux moteurs
-// est exactement celui de la page. Clés françaises à passer à t().
+// Questions fréquentes : toutes sur /old-accueil ; l'accueil « / » en reprend une partie (accueil/accueil-logic.ts →
+// FAQ_ACCUEIL), publiée telle quelle en données structurées FAQPage (scripts/prerender.mjs, par prerender.tsx). Texte
+// brut, sans variable ni balise : le texte déclaré aux moteurs est exactement celui de la page. Clés françaises à passer
+// à t().
 export const FAQ: readonly (readonly [question: string, answer: string])[] = [
   ['Chapote CM, c’est quoi ?',
     'Un outil pour planifier et publier tes contenus sur tes réseaux sociaux, sur tous tes comptes en une fois, puis suivre tes statistiques et tes commentaires au même endroit. Il est pensé pour les community managers, les créateurs, les agences et les marques.'],
   ['Quels réseaux puis-je utiliser aujourd’hui ?',
-    'Sept réseaux, chacun à son état du jour. YouTube : tes vidéos et Shorts partent à l’heure choisie. Podcast : Chapote héberge le flux RSS de ton émission. LinkedIn : tu publies sur ton profil personnel, sans statistiques pour l’instant. TikTok : tes vidéos partent en brouillon ou en privé tant que l’audit de TikTok est en cours. Instagram, Threads et Facebook arrivent dès que Meta valide l’application. Le détail, réseau par réseau, est sur la page Fonctionnalités.'],
+    'Sept réseaux. YouTube : tes vidéos et Shorts partent à l’heure choisie. Instagram, Threads et Facebook : tes publications partent à l’heure choisie. Podcast : Chapote héberge le flux RSS de ton émission. LinkedIn : tu publies sur ton profil personnel, sans statistiques pour l’instant. TikTok : ta vidéo arrive dans ton app TikTok, en brouillon ou publiée en privé, et tu valides la publication. Le détail, réseau par réseau, est sur la page Fonctionnalités.'],
   ['Content, Community, Clip et Chain, c’est quoi ?',
     'Les apps de Chapote CM, sous un seul compte et dans un même menu. Content Manager (planning, publication, statistiques) et Community Manager (commentaires) sont incluses dans chaque compte. Clip Maker, qui découpe une vidéo longue en clips courts, est ouvert sur invitation. Chain Maker, pour les automatisations, est réservé à l’équipe Chapote pour l’instant.'],
   ['Faut-il créer un nouveau compte ?',

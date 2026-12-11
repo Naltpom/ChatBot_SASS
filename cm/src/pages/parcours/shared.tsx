@@ -14,7 +14,7 @@ import { Brand, Loading, Msg } from '../../components/ui'
 import { JOURNEY_PATHS, type Journey } from '../../parcours'
 import { t } from '../../i18n'
 import { CM_PLATFORMS, platformDef } from '../../platforms'
-import { isOpen, networkStates } from '../../landing/plateformes-logic'
+import { betaNetworkStates, isOpen } from '../../landing/plateformes-logic'
 import '../../parcours.css'
 
 /** Les parcours ne sont pas liés et ne doivent pas être indexés. */
@@ -27,7 +27,7 @@ export function useNoIndex() {
   }, [])
 }
 
-const NETWORKS = networkStates()
+const NETWORKS = betaNetworkStates()
 const OPEN = NETWORKS.filter(isOpen).map(n => n.name).join(' · ')
 const SOON = NETWORKS.filter(n => !isOpen(n)).map(n => n.name).join(', ')
 

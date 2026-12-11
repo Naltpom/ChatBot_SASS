@@ -1,18 +1,18 @@
-import { useEffect, useLayoutEffect, useRef, type CSSProperties } from 'react'
+import { Fragment, useEffect, useLayoutEffect, useRef, type CSSProperties } from 'react'
 import { PlatformLogo } from '../../components/PlatformLogo'
 import type { Platform } from '../../core/platforms.ts'
 import { getLang, locale, t } from '../../i18n'
 import { useSession } from '../../session'
 import { demoNets, type DemoNet } from '../demo-logic.ts'
-import { networkStates } from '../plateformes-logic.ts'
-import { phraseReseaux, podcastEnDernier, repartition } from './accueil-logic.ts'
+import { betaNetworkStates } from '../plateformes-logic.ts'
+import { notifications, phraseReseaux, podcastEnDernier, repartition } from './accueil-logic.ts'
 import Inscription from './Inscription'
 import './premier-ecran.css'
 
 const HEURE = new Date(2026, 11, 10, 18, 0)
-const RESEAUX = repartition(demoNets(networkStates()))
+const RESEAUX = repartition(demoNets(betaNetworkStates()))
 /** Réseaux qui reçoivent vraiment la vidéo : la corvée montrée est celle que la page promet d'enlever. */
-const OUVERTS = [...RESEAUX.direct, ...RESEAUX.brouillon]
+const NOTIFS = notifications(RESEAUX)
 /** Couches intermédiaires du boîtier, entre l'écran et le dos : elles remplissent les coins arrondis que les tranches
  *  droites (inset du rayon) laissent vides. */
 const COUCHES = [-0.25, 0, 0.25]
@@ -53,7 +53,7 @@ function Telephone() {
         </div>
       </div>
       <ul className="tr-notifs">
-        {OUVERTS.map(({ platform, name }, i) => (
+        {NOTIFS.map(({ platform, name }, i) => (
           <li key={platform} className="tr-notif" style={{ '--i': i } as CSSProperties}>
             <PlatformLogo platform={platform} size={22} />
             <span className="tr-notif-txt">
@@ -92,7 +92,9 @@ export default function PremierEcran() {
       <div className="tr-wrap tr-pe-in">
         <div className="tr-pe-texte">
           <p className="tr-surtitre">{t('Chapote CM · planning de publication')}</p>
-          <h1 id="tr-pe-titre">{t('Tu postes encore ta vidéo à la main sur chaque réseau ?')}</h1>
+          <h1 id="tr-pe-titre" className="tr-pe-titre">
+            {t('Tu postes encore\nton contenu à la main\nsur chaque réseau ?').split('\n').map((l, i) => <Fragment key={l}>{i > 0 && ' '}<span>{l}</span></Fragment>)}
+          </h1>
           <p className="tr-pe-lead">{t(phraseReseaux(RESEAUX), { direct: nomsDe(RESEAUX.direct), brouillon: nomsDe(RESEAUX.brouillon) })}</p>
           <div className="tr-pe-actions">
             <Inscription />

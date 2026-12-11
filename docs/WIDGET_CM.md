@@ -50,17 +50,17 @@ Ce que le script règle :
 
 | Fichier | Source dans le dépôt |
 |---|---|
-| `01_accueil_et_faq.md` | `cm/src/pages/Landing.tsx` : textes repris mot pour mot, FAQ comprise |
+| `01_accueil_et_faq.md` | page d'accueil « / » (`cm/src/pages/Accueil.tsx`, `cm/src/landing/accueil/`) : textes repris mot pour mot, au tutoiement, FAQ affichée comprise |
 | `02_utiliser_chapote_cm.md` | `docs/CM.md`, réécrit en mots simples, fonctions proposées aux utilisateurs seulement |
 | `03_confidentialite.md` | `cm/src/legal/privacy.md` |
 | `04_conditions.md` | `cm/src/legal/terms.md` |
 
-Retirés exprès : tout ce qui touche aux commentaires (fonction désactivée), les adresses e-mail
-(remplacées par un renvoi vers la page en ligne), les détails techniques (variables, routine,
-noms de services internes).
-Le test `api/tests/test_cm_assistant_kb.py` vérifie que chaque réponse de la FAQ de la page
-d'accueil figure mot pour mot dans la base, qu'aucune adresse e-mail ni le mot « commentaire »
-n'y figure, et que les faits clés sont présents. **Si la page d'accueil ou les pages légales
+Retirés exprès : les adresses e-mail (remplacées par un renvoi vers la page en ligne), les détails
+techniques (variables, routine, noms de services internes). Les commentaires sont décrits comme sur la
+page d'accueil, qui fait foi.
+Le test `api/tests/test_cm_assistant_kb.py` vérifie que chaque question et chaque réponse de la FAQ
+affichée à « / » figure mot pour mot dans la base, qu'aucune adresse e-mail n'y figure, et que les
+faits clés de la page sont présents. **Si la page d'accueil ou les pages légales
 changent, mettre à jour ces fichiers puis relancer le script.**
 
 ## 2. Code d'intégration

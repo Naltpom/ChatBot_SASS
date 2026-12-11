@@ -1,8 +1,8 @@
 // Pré-rendu des pages publiques de cm.chapote.fr, après `vite build` (client) et `vite build --ssr src/prerender.tsx`.
 // Sans lui, le HTML servi n'est qu'un <div id="root"> vide : Google et l'import d'URL de la base de connaissances
 // du chatbot (api/src/services/kb_service.py, sans JavaScript) ne voient aucun texte.
-//   dist/index.html            → « / » (landing)
-//   dist/<route>/index.html    → /privacy, /terms, /mentions-legales, /politique-ia, /avis, /fonctionnalites, /vision, /connecteur-mcp, /types-de-publication, /test-accueil, /accueil/result, /test-accueil/result
+//   dist/index.html            → « / » (accueil)
+//   dist/<route>/index.html    → /privacy, /terms, /mentions-legales, /politique-ia, /avis, /fonctionnalites, /vision, /connecteur-mcp, /types-de-publication, /test-accueil, /accueil/result, /old-accueil
 //   dist/legal/<page>/index.html → pages de confidentialité par réseau (registre src/legal/platform-legal.ts, via LEGAL_META)
 //   dist/app.html              → la coquille vide d'origine : repli de nginx pour toutes les autres routes de l'app
 // Chaque page : <title>, description, lien canonique, Open Graph, CSS de la page (manifeste de Vite).
@@ -18,9 +18,15 @@ const SITE = 'https://cm.chapote.fr'
 
 const META = {
   '/': {
-    // Même titre que l'onglet ouvert par Landing.tsx : le résultat de recherche annonce la page qu'on trouve.
+    // Même titre que l'onglet ouvert par Accueil.tsx : le résultat de recherche annonce la page qu'on trouve.
+    title: 'Chapote CM · Programme tes vidéos YouTube, LinkedIn, TikTok',
+    description: 'Programme ta vidéo une fois : elle part à l’heure sur YouTube, Instagram, Threads, Facebook, LinkedIn et ton podcast, et tu valides la publication dans TikTok. Gratuit pendant la bêta.',
+  },
+  '/old-accueil': {
     title: 'Chapote CM · Planifie une fois, publie partout sur tes réseaux sociaux',
     description: 'Chapote CM, l’outil du community manager, gratuit pendant la bêta : planifie une fois tes vidéos, images, textes et épisodes de podcast, ils partent à l’heure choisie sur tous tes comptes. Planning, statistiques et commentaires au même endroit.',
+    // Accueil gardé pour comparaison : hors sitemap et hors Google.
+    noindex: true,
   },
   '/privacy': {
     title: 'Politique de confidentialité · Chapote CM',
@@ -58,25 +64,19 @@ const META = {
   },
   '/test-accueil': {
     title: 'Chapote CM · Publie tes vidéos partout, sans tout refaire à la main',
-    description: 'Chapote CM programme ton contenu une fois pour tous tes comptes : YouTube, LinkedIn et podcast aujourd’hui, TikTok en brouillon ou en privé pendant son audit, Instagram, Threads et Facebook dès la validation de Meta.',
-    // Accueil en essai : hors sitemap et hors Google tant que la landing reste à « / ».
+    description: 'Chapote CM programme ton contenu une fois pour tous tes comptes : YouTube, Instagram, Threads, Facebook, LinkedIn et podcast, et TikTok, où tu valides la publication.',
+    // Accueil en essai : hors sitemap et hors Google.
     noindex: true,
   },
   '/accueil/result': {
     title: 'Planificateur de vidéos gratuit en bêta · Chapote CM',
-    description: 'Planifie ta vidéo une fois : elle part sur YouTube, LinkedIn et ton podcast, TikTok en brouillon. Gratuit pendant la bêta, fichiers hébergés en France.',
-    // Accueil en essai : hors sitemap et hors Google tant que la landing reste à « / ».
-    noindex: true,
-  },
-  '/test-accueil/result': {
-    title: 'Chapote CM · Programme tes vidéos YouTube, LinkedIn, TikTok',
-    description: 'Programme ta vidéo une fois : elle part à l’heure sur YouTube, LinkedIn et ton podcast, en brouillon sur TikTok. Gratuit pendant la bêta.',
-    // Accueil en essai, comme /test-accueil : hors sitemap et hors Google tant que la landing reste à « / ».
+    description: 'Planifie ta vidéo une fois : elle part sur YouTube, Instagram, Threads, Facebook, LinkedIn et ton podcast, et arrive dans TikTok pour que tu la valides. Gratuit pendant la bêta, fichiers hébergés en France.',
+    // Accueil en essai : hors sitemap et hors Google.
     noindex: true,
   },
   '/avis': {
     title: 'Donner mon avis · Chapote CM',
-    description: 'Écris à Nathan, le créateur de Chapote CM : tes retours sur la planification de tes contenus sur YouTube, LinkedIn, TikTok et en podcast, et bientôt sur Instagram, Threads et Facebook.',
+    description: 'Écris à Nathan, le créateur de Chapote CM : tes retours sur la planification de tes contenus sur YouTube, Instagram, Threads, Facebook, LinkedIn, TikTok et en podcast.',
   },
 }
 
@@ -106,12 +106,11 @@ function homeJsonLd() {
         url: `${SITE}/`, applicationCategory: 'BusinessApplication', applicationSubCategory: 'Planificateur de réseaux sociaux', operatingSystem: 'Web', inLanguage: ['fr-FR', 'en'],
         publisher: { '@id': 'https://chapote.fr/#organization' },
         description: META['/'].description,
-        // États des réseaux recopiés de src/landing/plateformes-logic.ts : à changer avec lui, sinon les moteurs lisent
-        // une promesse que la page ne fait plus.
+        // États des réseaux recopiés de la vue bêta de src/landing/plateformes-logic.ts : à changer avec elle, sinon les
+        // moteurs lisent une promesse que la page ne fait plus.
         featureList: [
-          'Planification et publication sur YouTube (vidéos et Shorts), LinkedIn (profil personnel, sans statistiques pour l’instant) et en podcast (flux RSS hébergé par Chapote)',
-          'TikTok : vidéos envoyées en brouillon ou en privé tant que l’audit de TikTok est en cours',
-          'Instagram, Threads et Facebook : dès que Meta valide l’application',
+          'Planification et publication sur YouTube (vidéos et Shorts), Instagram, Threads, Facebook, LinkedIn (profil personnel, sans statistiques pour l’instant) et en podcast (flux RSS hébergé par Chapote)',
+          'TikTok : la vidéo arrive dans l’app TikTok, en brouillon ou publiée en privé, et tu valides la publication',
           'Plusieurs comptes par réseau, un fichier envoyé une seule fois',
           'Types de publication : vidéo, image, texte, carrousel, story, son, sondage, texte long, fil de posts et document, selon ce que chaque réseau accepte',
           'Planning de la semaine avec le statut de chaque publication sur chaque réseau',
@@ -178,7 +177,7 @@ for (const [route, page] of Object.entries(PAGES)) {
     `<meta property="og:image" content="${SITE}/og.jpg" />`,
     `<meta property="og:image:width" content="1200" />`,
     `<meta property="og:image:height" content="630" />`,
-    `<meta property="og:image:alt" content="Chapote CM : « Planifie une fois. Publie partout. » À côté, le planning de l’app : une même vidéo publiée sur YouTube, LinkedIn et en podcast, et à terminer dans TikTok." />`,
+    `<meta property="og:image:alt" content="Chapote CM : « Tu postes encore ton contenu à la main sur chaque réseau ? » À côté, un téléphone et ses notifications, une corvée par réseau : YouTube, Podcast, Instagram et TikTok." />`,
     `<meta name="twitter:card" content="summary_large_image" />`,
     `<meta name="twitter:image" content="${SITE}/og.jpg" />`,
     `<meta name="twitter:title" content="${esc(m.title)}" />`,

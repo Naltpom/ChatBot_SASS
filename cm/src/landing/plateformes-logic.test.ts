@@ -4,7 +4,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { PLATFORM_IDS } from '../core/platforms.ts'
 import { META } from '../core/fonctionnalites.ts'
-import { CURRENT_APPROVALS, isOpen, networkState, networkStates, type Approvals } from './plateformes-logic.ts'
+import { CURRENT_APPROVALS, betaNetworkStates, isOpen, networkState, networkStates, type Approvals } from './plateformes-logic.ts'
 
 const ALL: Approvals[] = [
   { meta: 'standard', tiktok: 'en_revue' }, { meta: 'avance', tiktok: 'en_revue' },
@@ -73,12 +73,32 @@ test('LinkedIn : publie, sans statistiques, quelles que soient les validations M
   }
 })
 
+test('vue bêta : sept réseaux disponibles, la limite dite par ce que la personne fait', () => {
+  const beta = betaNetworkStates({ meta: 'standard', tiktok: 'en_revue' })
+  assert.deepEqual(beta.map(s => s.platform), [...PLATFORM_IDS])
+  for (const s of beta) {
+    assert.ok(isOpen(s), s.platform)
+    assert.equal(s.badge, 'Disponible', s.platform)
+    assert.doesNotMatch(s.detail ?? '', /bientôt|validation|audit|attente/i, s.platform)
+  }
+  const by = Object.fromEntries(beta.map(s => [s.platform, s]))
+  for (const p of META) assert.deepEqual([by[p].access, by[p].detail], ['oui', null], p)
+  assert.deepEqual([by.tiktok.access, by.tiktok.detail], ['limite', 'Tu valides la publication dans l’app TikTok'])
+  assert.deepEqual([by.linkedin.access, by.linkedin.detail], ['limite', 'Sans statistiques pour l’instant'])
+  assert.deepEqual([by.youtube.detail, by.podcast.detail], [null, 'Par flux RSS'])
+})
+
+test('vue bêta, audit TikTok passé : TikTok disponible sans précision', () => {
+  const tiktok = betaNetworkStates({ meta: 'standard', tiktok: 'accepte' }).find(s => s.platform === 'tiktok')
+  assert.deepEqual([tiktok?.access, tiktok?.badge, tiktok?.detail], ['oui', 'Disponible', null])
+})
+
 // Libellés passés à t() par variable : `npm run i18n:check` ne les voit pas. Même lecture des clés que lui.
 test('chaque libellé a sa traduction anglaise', () => {
   const dir = new URL('../i18n/en/', import.meta.url).pathname
   const entry = /^\s*(['"`])((?:\\.|(?!\1).)*)\1\s*:/gm
   const keys = new Set<string>()
   for (const f of readdirSync(dir)) for (const m of readFileSync(join(dir, f), 'utf8').matchAll(entry)) keys.add(m[2].replaceAll(/\\(['"`\\])/g, '$1'))
-  const texts = ALL.flatMap(a => networkStates(a).flatMap(s => [s.badge, s.detail ?? '']).filter(Boolean))
+  const texts = ALL.flatMap(a => [...networkStates(a), ...betaNetworkStates(a)].flatMap(s => [s.badge, s.detail ?? '']).filter(Boolean))
   assert.deepEqual([...new Set(texts)].filter(s => !keys.has(s)), [])
 })

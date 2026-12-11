@@ -2,11 +2,11 @@ import { useEffect, useRef, type CSSProperties, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { PlatformLogo } from '../../components/PlatformLogo'
 import { t } from '../../i18n'
-import { networkStates } from '../plateformes-logic.ts'
+import { betaNetworkStates } from '../plateformes-logic.ts'
 import { autourDuNombre } from './benefice-logic.ts'
 import './benefice.css'
 
-const RESEAUX = networkStates()
+const RESEAUX = betaNetworkStates()
 
 function Chiffre({ n, gabarit, i, children }: { n: number; gabarit: string; i: number; children?: ReactNode }) {
   const [avant, apres] = autourDuNombre(gabarit)

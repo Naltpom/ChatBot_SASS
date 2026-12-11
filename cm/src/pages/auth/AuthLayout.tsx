@@ -5,10 +5,10 @@ import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { Brand } from '../../components/ui'
 import Demo from '../../landing/Demo'
-import { isOpen, networkStates } from '../../landing/plateformes-logic'
+import { betaNetworkStates, isOpen } from '../../landing/plateformes-logic'
 import { t } from '../../i18n'
 
-const NETWORKS = networkStates()
+const NETWORKS = betaNetworkStates()
 const OPEN = NETWORKS.filter(isOpen).map(n => n.name).join(' · ')
 const SOON = NETWORKS.filter(n => !isOpen(n)).map(n => n.name).join(', ')
 

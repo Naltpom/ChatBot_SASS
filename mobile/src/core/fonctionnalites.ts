@@ -63,6 +63,8 @@ export const ATTENTES: readonly Attente[] = ['meta', 'tiktok', 'google', 'dev']
 export interface VueClient { acces: Acces; attente?: Attente[]; note?: string }
 export type Vue = 'aujourdhui' | 'finalisation'
 export const VUES: readonly Vue[] = ['aujourdhui', 'finalisation']
+/** Vues de la page publique : `beta` est ce que fait une personne inscrite à la bêta (`vueBeta`). */
+export type VuePublique = Vue | 'beta'
 
 /** Une partie du code couleur d'une case (« 🟢 lecture »). */
 export interface Partie { etat: Etat; texte?: string }
@@ -75,6 +77,8 @@ export interface Case {
   ticket?: number
   aujourdhui: VueClient
   finalisation: VueClient
+  /** Vue d'une personne de la bêta quand la règle de `vueBeta` ne suffit pas à la dire. */
+  beta?: VueClient
 }
 
 /** Fonctions, dans l'ordre des lignes. `aide` : précision sous le nom ; `publique: false` : page d'administration seulement. */
@@ -116,6 +120,7 @@ export interface InfoPlateforme {
   /** `etiquette` : libellé de la pastille de la carte, quand il dit mieux que l'état seul (« Brouillon ou privé »). */
   aujourdhui: VueClient & { resume: string; etiquette?: string }
   finalisation: VueClient & { resume: string; etiquette?: string }
+  beta?: VueClient & { resume: string; etiquette?: string }
   /** Taille de vidéo la plus grande acceptée (affichée sur les deux pages). */
   taille: string
   /** Plafond d'envois de la plateforme (administration). */
@@ -140,6 +145,7 @@ const PAS_PREVU = { aujourdhui: v('non'), finalisation: v('non') }
 const TIKTOK_AUDIT = {
   aujourdhui: v('limite', ['tiktok'], 'En brouillon ou en privé jusqu’à l’audit TikTok'),
   finalisation: v('oui', ['tiktok']),
+  beta: v('oui', undefined, 'Vous validez la publication dans l’app TikTok'),
 }
 const OUI = { aujourdhui: v('oui'), finalisation: v('oui') }
 
@@ -314,6 +320,7 @@ export const INFO_PLATEFORMES: Record<Reseau, InfoPlateforme> = {
   tiktok: {
     aujourdhui: { ...v('limite', ['tiktok']), etiquette: 'Brouillon ou privé', resume: 'Vos vidéos partent, mais en brouillon (à terminer dans l’app TikTok) ou en privé tant que l’audit de TikTok n’est pas passé. Réponse annoncée par TikTok entre le 15 et le 29 décembre 2026.' },
     finalisation: { ...v('oui', ['tiktok']), resume: 'Publication publique directe, à l’heure choisie, une fois l’audit de TikTok passé.' },
+    beta: { ...v('oui'), resume: 'Disponible : vos vidéos arrivent dans votre app TikTok, en brouillon ou publiées en privé, et vous validez la publication.' },
     taille: '4 Go',
     envois: '≈ 15 / jour par compte ; sans audit : 5 comptes / 24 h, en privé',
     blocage: 'Audit Direct Post en revue',
@@ -328,6 +335,7 @@ export const INFO_PLATEFORMES: Record<Reseau, InfoPlateforme> = {
   instagram: {
     aujourdhui: { ...v('bientot', ['meta']), etiquette: 'Validation Meta en cours', resume: 'Bientôt : la validation de Meta est en cours. D’ici là, un client ne peut pas encore connecter son compte Instagram.' },
     finalisation: { ...v('oui', ['meta']), resume: 'Ce que cm fait déjà pour ses propres comptes, plus ce qui est en développement, ouvert à tous une fois la validation de Meta passée.' },
+    beta: { ...v('oui'), resume: 'Disponible : vos publications partent à l’heure choisie. Le détail, fonction par fonction, est dans le tableau.' },
     taille: '300 Mo',
     envois: '100 / 24 h par compte',
     blocage: 'Clients : accès avancé de Meta (vérification d’entreprise refusée le 02/12, App Review non soumise)',
@@ -335,6 +343,7 @@ export const INFO_PLATEFORMES: Record<Reseau, InfoPlateforme> = {
   threads: {
     aujourdhui: { ...v('bientot', ['meta']), etiquette: 'Validation Meta en cours', resume: 'Bientôt : la validation de Meta est en cours. D’ici là, un client ne peut pas encore connecter son profil Threads.' },
     finalisation: { ...v('oui', ['meta']), resume: 'Ce que cm fait déjà pour ses propres comptes, plus ce qui est en développement, ouvert à tous une fois la validation de Meta passée.' },
+    beta: { ...v('oui'), resume: 'Disponible : vos publications partent à l’heure choisie. Le détail, fonction par fonction, est dans le tableau.' },
     taille: '1 Go',
     envois: '250 / 24 h par profil',
     blocage: 'Clients : accès avancé de Meta (vérification d’entreprise refusée le 02/12, App Review non soumise)',
@@ -342,6 +351,7 @@ export const INFO_PLATEFORMES: Record<Reseau, InfoPlateforme> = {
   facebook: {
     aujourdhui: { ...v('bientot', ['meta']), etiquette: 'Validation Meta en cours', resume: 'Bientôt : la validation de Meta est en cours. D’ici là, un client ne peut pas encore connecter sa Page Facebook.' },
     finalisation: { ...v('oui', ['meta']), resume: 'Ce que cm fait déjà pour ses propres comptes, plus ce qui est en développement, ouvert à tous une fois la validation de Meta passée.' },
+    beta: { ...v('oui'), resume: 'Disponible : vos publications partent à l’heure choisie. Le détail, fonction par fonction, est dans le tableau.' },
     taille: '1 Go',
     envois: '30 Reels / 24 h par Page',
     blocage: 'Clients : accès avancé de Meta (vérification d’entreprise refusée le 02/12, App Review non soumise)',
@@ -526,15 +536,32 @@ export const caseDe = (f: Fonction, pl: Reseau): Case => CASES[f][pl]
 /** Une fonction de cm hors plateforme. */
 export const transverse = (id: string): Transverse | undefined => TRANSVERSES.find(x => x.id === id)
 
+/** Ce que fait une personne de la bêta. Ajoutée à la main comme testeuse de l'app Meta, elle a sur Instagram, Threads
+ *  et Facebook ce que l'app fait déjà : la vue « finalisation » sans l'attente de Meta (un développement en cours le
+ *  reste). Ailleurs, la vue « Aujourd'hui ». `beta`, s'il est écrit, passe avant cette règle. */
+export function vueBeta<X extends VueClient>(x: { aujourdhui: X; finalisation: X; beta?: X }, pl?: Platform): X {
+  if (x.beta) return x.beta
+  if (!pl || !META.includes(pl)) return x.aujourdhui
+  const { attente, ...reste } = x.finalisation
+  const sansMeta = (attente || []).filter(a => a !== 'meta')
+  return (sansMeta.length ? { ...reste, attente: sansMeta } : reste) as X
+}
+
+/** Vue d'une case, d'une fonction hors plateforme ou d'une carte de réseau dans une vue de la page publique. */
+export function vueSelon<X extends VueClient>(x: { aujourdhui: X; finalisation: X; beta?: X }, vue: VuePublique, pl?: Platform): X {
+  return vue === 'beta' ? vueBeta(x, pl) : x[vue]
+}
+
 /** Vue client d'une référence du comparatif. */
-export function vueDe(ref: RefCase, vue: Vue): VueClient | undefined {
-  if ('transverse' in ref) return transverse(ref.transverse)?.[vue]
-  return CASES[ref.fonction]?.[ref.plateforme]?.[vue]
+export function vueDe(ref: RefCase, vue: VuePublique): VueClient | undefined {
+  if ('transverse' in ref) { const x = transverse(ref.transverse); return x && vueSelon(x, vue) }
+  const c = CASES[ref.fonction]?.[ref.plateforme]
+  return c && vueSelon(c, vue, ref.plateforme)
 }
 
 /** État de cm pour une ligne du comparatif dans une vue : la moins favorable de ses cases (une ligne « Photo, carrousel
  *  et story » n'est disponible que si les trois le sont), avec toutes leurs attentes. */
-export function statutCm(c: Comparaison, vue: Vue): VueClient {
+export function statutCm(c: Comparaison, vue: VuePublique): VueClient {
   const vs = c.cm.map(r => vueDe(r, vue)).filter((x): x is VueClient => !!x)
   if (!vs.length) return { acces: 'non' }
   const pire = vs.reduce((a, b) => (RANG[b.acces] < RANG[a.acces] ? b : a))
@@ -545,7 +572,7 @@ export function statutCm(c: Comparaison, vue: Vue): VueClient {
 /** Lignes du comparatif à montrer dans une vue : un avantage seulement si cm le propose vraiment dans cette vue
  *  (disponible, ou disponible avec une limite) ; un retard ou le socle tant que cm ne l'a pas entièrement (il sort
  *  de la vue « En cours de finalisation » s'il n'attend plus qu'une validation ; en développement, il reste). */
-export function comparatif(vue: Vue): Comparaison[] {
+export function comparatif(vue: VuePublique): Comparaison[] {
   return COMPARATIF.filter(c => c.sens === 'avance'
     ? RANG[statutCm(c, vue).acces] >= RANG.limite
     : affichage(statutCm(c, vue)) !== 'disponible')
@@ -568,13 +595,14 @@ export function textes(): string[] {
   for (const f of FONCTIONS) { add(f.label); add(f.aide) }
   for (const f of FONCTIONS) for (const pl of PLATEFORMES) {
     const c = CASES[f.id][pl]
-    add(c.note); add(c.technique); add(c.aujourdhui.note); add(c.finalisation.note)
+    add(c.note); add(c.technique); add(c.aujourdhui.note); add(c.finalisation.note); add(c.beta?.note)
     for (const x of c.interne) add(x.texte)
   }
   for (const pl of PLATEFORMES) {
     const i = INFO_PLATEFORMES[pl]
     add(i.aujourdhui.etiquette); add(i.finalisation.etiquette)
     add(i.aujourdhui.resume); add(i.finalisation.resume); add(i.aujourdhui.note); add(i.finalisation.note)
+    add(i.beta?.etiquette); add(i.beta?.resume); add(i.beta?.note)
     add(i.blocage); add(i.envois); add(i.taille)
   }
   for (const x of TRANSVERSES) { add(x.label); add(x.note); add(x.aujourdhui.note); add(x.finalisation.note) }

@@ -1,9 +1,9 @@
 """Base de connaissances de l'« Assistant Chapote CM » (scripts/cm_assistant/).
 
 Garde-fous sur le CONTENU envoyé à l'IA :
-- chaque réponse de la FAQ de la page d'accueil y figure mot pour mot (la page fait foi) ;
-- aucune adresse e-mail, aucun mot « commentaire » (fonction non proposée) ;
-- les faits clés sont présents ; les consignes tiennent dans la borne du system prompt.
+- chaque question et chaque réponse de la FAQ affichée à « / » y figure mot pour mot (la page fait foi) ;
+- aucune adresse e-mail ;
+- les faits clés de la page sont présents ; les consignes tiennent dans la borne du system prompt.
 """
 import re
 from pathlib import Path
@@ -14,7 +14,10 @@ from src.models.bot import MAX_SYSTEM_PROMPT_CHARS
 
 API_DIR = Path(__file__).resolve().parents[1]
 HERE = API_DIR / "scripts" / "cm_assistant"
-LANDING = API_DIR.parent / "cm" / "src" / "pages" / "Landing.tsx"
+LANDING = API_DIR.parent / "cm" / "src" / "landing"
+# FAQ de « / » : les questions choisies par l'accueil (accueil/accueil-logic.ts), dans landing/faq.ts.
+FAQ_SOURCE = LANDING / "faq.ts"
+QUESTIONS_SOURCE = LANDING / "accueil" / "accueil-logic.ts"
 
 
 def _norm(s: str) -> str:
@@ -30,12 +33,17 @@ def _sent_to_ai() -> str:
     return _kb_text() + "\n" + (HERE / "system_prompt.md").read_text(encoding="utf-8")
 
 
+def _home_faq() -> list[tuple[str, str]]:
+    faq = re.search(r"const FAQ[^=]*=\s*\[(.*?)\n\]", FAQ_SOURCE.read_text(encoding="utf-8"), re.S).group(1)
+    answers = dict(re.findall(r"\['([^']+)',\s*'([^']+)'\]", faq))
+    chosen = re.search(r"const QUESTIONS = \[(.*?)\] as const", QUESTIONS_SOURCE.read_text(encoding="utf-8"), re.S).group(1)
+    return [(q, answers[q]) for q in re.findall(r"'([^']+)'", chosen)]
+
+
 def test_faq_answers_are_verbatim():
-    if not LANDING.exists():
+    if not FAQ_SOURCE.exists():
         pytest.skip("cm/ absent (image api seule)")
-    src = LANDING.read_text(encoding="utf-8")
-    faq = re.search(r"const FAQ[^=]*=\s*\[(.*?)\n\]", src, re.S).group(1)
-    pairs = re.findall(r"\['([^']+)',\s*'([^']+)'\]", faq)
+    pairs = _home_faq()
     assert len(pairs) >= 6
     kb = _norm(_kb_text())
     for question, answer in pairs:
@@ -43,17 +51,16 @@ def test_faq_answers_are_verbatim():
         assert _norm(answer) in kb, question
 
 
-def test_no_email_no_comments():
+def test_no_email():
     text = _sent_to_ai()
     assert not re.search(r"[\w.+-]+@[\w-]+\.[\w.]+", text), "aucune adresse e-mail vers l'IA"
-    kb = _kb_text().lower()
-    assert "commentaire" not in kb, "fonction commentaires désactivée : hors base"
 
 
 def test_key_facts_present():
     kb = _norm(_kb_text()).lower()
-    for fact in ("gratuit pendant la bêta", "google drive", "administrateur, éditeur ou lecteur",
-                 "connexion officielle tiktok, google et meta", "https://cm.chapote.fr/avis"):
+    for fact in ("gratuit pendant la bêta", "google drive", "admin, peut publier ou lecture seule",
+                 "connexion officielle à chaque réseau", "ton e-mail, avec google ou avec apple",
+                 "tu valides la publication", "https://cm.chapote.fr/avis"):
         assert fact in kb, fact
 
 

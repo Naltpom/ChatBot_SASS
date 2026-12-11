@@ -1,4 +1,4 @@
-// Réseaux de l'accueil : chacun avec son état du jour (plateformes-logic), le détail étant sur /fonctionnalites.
+// Réseaux de /old-accueil : chacun avec son état dans la vue bêta (plateformes-logic), le détail étant sur /fonctionnalites.
 import { Link } from 'react-router-dom'
 import { PlatformLogo } from '../components/PlatformLogo'
 import { t } from '../i18n'
@@ -8,8 +8,8 @@ export default function Reseaux({ networks }: { networks: readonly NetworkState[
   return (
     <section id="reseaux" className="lp-sec" aria-labelledby="lp-reseaux">
       <div className="lp-wrap">
-        <h2 id="lp-reseaux">{t('{n} réseaux, chacun à son état du jour', { n: networks.length })}</h2>
-        <p className="lp-sub">{t('Ce que chaque réseau permet aujourd’hui. Quand une plateforme valide Chapote CM, son état change ici.')}</p>
+        <h2 id="lp-reseaux">{t('{n} réseaux, ce que tu en fais', { n: networks.length })}</h2>
+        <p className="lp-sub">{t('Ce que chaque réseau permet avec Chapote CM, réseau par réseau.')}</p>
         <ul className="lp-nets lp-rv">
           {networks.map(n => (
             <li key={n.platform} data-acces={n.access}>

@@ -11,9 +11,9 @@ const EN: Record<string, string> = {
   'Connexion officielle à chaque réseau, sans tes mots de passe': 'Official sign-in for each network, without your passwords',
   'Tes fichiers hébergés en France': 'Your files hosted in France',
   'Essaie : c’est l’écran de l’app, avec une vidéo de démonstration. Rien n’est publié.': 'Try it: this is the app’s screen, with a demo video. Nothing gets posted.',
-  '{n} réseaux, chacun à son état du jour': '{n} networks, each with today’s status',
-  'Ce que chaque réseau permet aujourd’hui. Quand une plateforme valide Chapote CM, son état change ici.':
-    'What each network allows today. When a platform approves Chapote CM, its status changes here.',
+  '{n} réseaux, ce que tu en fais': '{n} networks, what you do with them',
+  'Ce que chaque réseau permet avec Chapote CM, réseau par réseau.':
+    'What each network lets you do with Chapote CM, network by network.',
   'Le détail par réseau et par fonctionnalité': 'Details by network and by feature',
   'Tout ce qu’il faut pour publier régulièrement, sans jongler entre les applications de chaque réseau.':
     'Everything you need to post regularly, without juggling each network’s app.',
@@ -77,8 +77,8 @@ const EN: Record<string, string> = {
     'I created an Instagram account, then a second one. Posting regularly meant planning ahead, and the app didn’t allow it. Then, for more visibility, why not post on TikTok and YouTube too? That’s when it became a real hassle: I ended up with 6 accounts, a schedule for each, and the same videos on top of that.',
   'J’ai cherché à automatiser, mais je ne gardais aucun visuel, ni la cohérence, ni même le suivi des stats. Certes, avec l’IA, on peut demander des bilans, mais rien n’est moins sûr. Donc l’appli, c’était pour moi.':
     'I tried to automate it, but I kept no visual overview, no consistency, not even any tracking of my stats. Sure, you can ask AI for reports, but nothing is less certain. So the app was for me.',
-  'Puis, au fil des démarches de demande d’API auprès de TikTok, Meta et YouTube, il fallait qu’elle ne soit pas personnelle mais utilisable par tous. La voici en bêta : elle publie sur YouTube, LinkedIn et ton podcast, envoie sur TikTok en brouillon ou en privé le temps de son audit, et attend le feu vert de Meta pour Instagram, Threads et Facebook. Pour moi, c’était simple : un dev s’y retrouve avec 10 000 fonctionnalités partout. Mais pour des personnes qui veulent juste partager leur contenu sur leurs réseaux, je cherche la simplicité, l’efficacité et le coût le moins cher pour toi.':
-    'Then, as I went through the API requests with TikTok, Meta and YouTube, it had to be not a personal tool but one anyone could use. Here it is in beta: it posts to YouTube, LinkedIn and your podcast, sends to TikTok as a draft or privately while its audit runs, and waits for Meta’s green light for Instagram, Threads and Facebook. For me it was simple: a developer can find their way through 10,000 features everywhere. But for people who just want to share their content on their networks, I’m aiming for simplicity, efficiency and the lowest cost for you.',
+  'Puis, au fil des démarches de demande d’API auprès de TikTok, Meta et YouTube, il fallait qu’elle ne soit pas personnelle mais utilisable par tous. La voici en bêta : elle publie sur YouTube, Instagram, Threads, Facebook, LinkedIn et ton podcast, et sur TikTok, où tu valides la publication. Pour moi, c’était simple : un dev s’y retrouve avec 10 000 fonctionnalités partout. Mais pour des personnes qui veulent juste partager leur contenu sur leurs réseaux, je cherche la simplicité, l’efficacité et le coût le moins cher pour toi.':
+    'Then, as I went through the API requests with TikTok, Meta and YouTube, it had to be not a personal tool but one anyone could use. Here it is in beta: it posts to YouTube, Instagram, Threads, Facebook, LinkedIn and your podcast, and to TikTok, where you approve the post. For me it was simple: a developer can find their way through 10,000 features everywhere. But for people who just want to share their content on their networks, I’m aiming for simplicity, efficiency and the lowest cost for you.',
   'Les axes d’amélioration sont immenses dans ma tête, et pas encore cadrés. Pour l’instant, recueillir tes avis et tes façons de faire est la plus grande valeur ajoutée de l’app. On le sait, les serveurs, les outils, le développement, ce n’est pas gratuit : pour l’instant, tes retours sont la vraie monnaie. Et si un jour un système d’abonnement est mis en place, les bêta-testeurs garderont une certaine liberté.':
     'The ideas for improvement in my head are huge, and not framed yet. For now, collecting your feedback and the way you work is the biggest value for the app. As we all know, servers, tools and development aren’t free: for now, your feedback is the real currency. And if a subscription is ever introduced, beta testers will keep a certain freedom.',
   'Créateur de Chapote': 'Creator of Chapote',
@@ -87,8 +87,8 @@ const EN: Record<string, string> = {
   'Un outil pour planifier et publier tes contenus sur tes réseaux sociaux, sur tous tes comptes en une fois, puis suivre tes statistiques et tes commentaires au même endroit. Il est pensé pour les community managers, les créateurs, les agences et les marques.':
     'A tool to schedule and post your content on your social networks, on all your accounts at once, then follow your stats and comments in one place. It’s built for community managers, creators, agencies and brands.',
   'Quels réseaux puis-je utiliser aujourd’hui ?': 'Which networks can I use today?',
-  'Sept réseaux, chacun à son état du jour. YouTube : tes vidéos et Shorts partent à l’heure choisie. Podcast : Chapote héberge le flux RSS de ton émission. LinkedIn : tu publies sur ton profil personnel, sans statistiques pour l’instant. TikTok : tes vidéos partent en brouillon ou en privé tant que l’audit de TikTok est en cours. Instagram, Threads et Facebook arrivent dès que Meta valide l’application. Le détail, réseau par réseau, est sur la page Fonctionnalités.':
-    'Seven networks, each with today’s status. YouTube: your videos and Shorts go out at the time you choose. Podcast: Chapote hosts your show’s RSS feed. LinkedIn: you post on your personal profile, without stats for now. TikTok: your videos go out as drafts or privately while TikTok’s audit is in progress. Instagram, Threads and Facebook arrive as soon as Meta approves the app. The details, network by network, are on the Features page.',
+  'Sept réseaux. YouTube : tes vidéos et Shorts partent à l’heure choisie. Instagram, Threads et Facebook : tes publications partent à l’heure choisie. Podcast : Chapote héberge le flux RSS de ton émission. LinkedIn : tu publies sur ton profil personnel, sans statistiques pour l’instant. TikTok : ta vidéo arrive dans ton app TikTok, en brouillon ou publiée en privé, et tu valides la publication. Le détail, réseau par réseau, est sur la page Fonctionnalités.':
+    'Seven networks. YouTube: your videos and Shorts go out at the time you choose. Instagram, Threads and Facebook: your posts go out at the time you choose. Podcast: Chapote hosts your show’s RSS feed. LinkedIn: you post on your personal profile, without stats for now. TikTok: your video lands in your TikTok app, as a draft or posted privately, and you approve the post. The details, network by network, are on the Features page.',
   'Content, Community, Clip et Chain, c’est quoi ?': 'What are Content, Community, Clip and Chain?',
   'Les apps de Chapote CM, sous un seul compte et dans un même menu. Content Manager (planning, publication, statistiques) et Community Manager (commentaires) sont incluses dans chaque compte. Clip Maker, qui découpe une vidéo longue en clips courts, est ouvert sur invitation. Chain Maker, pour les automatisations, est réservé à l’équipe Chapote pour l’instant.':
     'The Chapote CM apps, under one account and in the same menu. Content Manager (schedule, posting, stats) and Community Manager (comments) come with every account. Clip Maker, which cuts a long video into short clips, is open by invitation. Chain Maker, for automations, is reserved for the Chapote team for now.',
@@ -144,6 +144,8 @@ const EN: Record<string, string> = {
   'Par flux RSS': 'Via RSS feed',
   'Sans statistiques': 'No stats',
   'Statistiques : validation LinkedIn en attente': 'Stats: awaiting LinkedIn approval',
+  'Sans statistiques pour l’instant': 'No stats for now',
+  'Tu valides la publication dans l’app TikTok': 'You approve the post in the TikTok app',
   'Recommencer': 'Start over',
 
   // Connexion, inscription, mot de passe oublié

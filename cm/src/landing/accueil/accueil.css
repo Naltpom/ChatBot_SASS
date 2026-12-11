@@ -1,4 +1,4 @@
-/* Page d'accueil d'essai /test-accueil/result : couleurs et polices de styles.css, classes préfixées tr-. */
+/* Page d'accueil « / » : couleurs et polices de styles.css, classes préfixées tr-. */
 .tr {
   background: var(--bg);
   color: var(--text);

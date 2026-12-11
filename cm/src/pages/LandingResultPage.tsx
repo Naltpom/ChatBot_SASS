@@ -9,7 +9,7 @@ import '../landing.css'
 import '../launch.css'
 import '../landing/result/result.css'
 import PiedDePage from '../landing/PiedDePage'
-import { networkStates } from '../landing/plateformes-logic'
+import { betaNetworkStates } from '../landing/plateformes-logic'
 import { byReach, heroNetworks, pendingGroups, resultSteps } from '../landing/result/result-logic'
 import { CTA, CTA_BETA, CTA_SHORT, CTA_SHORT_BETA, FAQ_RESULT, FEEDBACK } from '../landing/result/content'
 import { finalTitle } from '../landing/result/text'
@@ -22,7 +22,7 @@ import Problem from '../landing/result/Problem'
 import Steps from '../landing/result/Steps'
 import TopBar from '../landing/result/TopBar'
 
-const NETWORKS = networkStates()
+const NETWORKS = betaNetworkStates()
 const SORTED = byReach(NETWORKS)
 const HERO = heroNetworks(NETWORKS)
 const PENDING = pendingGroups(NETWORKS)
@@ -32,7 +32,7 @@ const TITLE = 'Planificateur de vidéos gratuit en bêta · Chapote CM'
 function useHeroCtaGone(): boolean {
   const [gone, setGone] = useState(false)
   useEffect(() => {
-    const el = document.getElementById('lr-hero-cta')
+    const el = document.querySelector('#lr-hero-cta')
     if (!el || !('IntersectionObserver' in window)) return
     const io = new IntersectionObserver(([e]) => setGone(!e.isIntersecting && e.boundingClientRect.top < 0))
     io.observe(el)

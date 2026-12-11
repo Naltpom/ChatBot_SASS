@@ -65,6 +65,11 @@ const EN: Record<string, string> = {
   '3 s → plafond du compte (souvent 3 min, 10 min au plus)': "3 s → account cap (often 3 min, 10 min at most)",
   'Public bloqué par l’audit Direct Post': "Public posting blocked by the Direct Post audit",
   'En brouillon ou en privé jusqu’à l’audit TikTok': "As a draft or private until the TikTok audit",
+  'Vous validez la publication dans l’app TikTok': "You approve the post in the TikTok app",
+  'Disponible : vos vidéos arrivent dans votre app TikTok, en brouillon ou publiées en privé, et vous validez la publication.':
+    "Available: your videos land in your TikTok app, as a draft or posted privately, and you approve the post.",
+  'Disponible : vos publications partent à l’heure choisie. Le détail, fonction par fonction, est dans le tableau.':
+    "Available: your posts go out at the time you choose. The details, feature by feature, are in the table.",
   'Short jusqu’à 3 min': "Short up to 3 min",
   'Reel de 3 s à 15 min (au-delà de 90 s, absent de l’onglet Reels)': "Reel from 3 s to 15 min (over 90 s, not in the Reels tab)",
   'Jusqu’à 5 min': "Up to 5 min",
@@ -276,8 +281,8 @@ const EN: Record<string, string> = {
   'Choisir la vue': "Choose the view",
   'En cours de finalisation': "Being finalised",
   'Ce que vous pouvez faire dès aujourd’hui avec un compte Chapote CM.': "What you can do today with a Chapote CM account.",
-  'Ce qui sera disponible une fois les validations de Meta, TikTok et Google obtenues et nos développements en cours terminés. Sans date promise.':
-    "What will be available once Meta, TikTok and Google have approved and our ongoing developments are finished. No date promised.",
+  'Ce qui sera disponible une fois les validations de TikTok et Google obtenues et nos développements en cours terminés. Sans date promise.':
+    "What will be available once TikTok and Google have approved and our ongoing developments are finished. No date promised.",
   'Tous les réseaux': "All networks",
   'Face aux autres outils, sans enjoliver': "Against other tools, without embellishing",
   'Relevé des pages publiques de 11 outils de programmation ({outils}) le {date}. Une fonction non documentée publiquement compte comme « non prouvée », pas comme absente.':
@@ -285,8 +290,6 @@ const EN: Record<string, string> = {
   'Ce que Chapote CM fait et que peu d’outils font': "What Chapote CM does and few tools do",
   'Nombre d’outils sur 11 qui le prouvent sur leurs pages.': "Number of tools out of 11 that prove it on their pages.",
   '{n} outils sur 11': "{n} tools out of 11",
-  'Sur Instagram, Threads et Facebook, d’autres avantages arrivent avec la validation de Meta : voyez la vue « En cours de finalisation ».':
-    "On Instagram, Threads and Facebook, more advantages come with Meta's approval: see the “Being finalised” view.",
   'Ce que d’autres font et pas encore Chapote CM': "What others do and Chapote CM not yet",
   'On vous le dit plutôt que de le cacher.': "We'd rather tell you than hide it.",
   'Une vidéo, tous vos comptes, un seul planning': "One video, all your accounts, one schedule",

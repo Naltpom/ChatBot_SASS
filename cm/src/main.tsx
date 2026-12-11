@@ -54,10 +54,10 @@ function lazyPage<P extends object>(load: () => Promise<{ default: ComponentType
   })
 }
 
-const Landing = lazyPage(() => import('./pages/Landing'))
+const Accueil = lazyPage(() => import('./pages/Accueil'))
+const OldAccueil = lazyPage(() => import('./pages/OldAccueil'))
 const TestAccueil = lazyPage(() => import('./pages/TestAccueil'))
 const LandingResult = lazyPage(() => import('./pages/LandingResultPage'))
-const TestAccueilResult = lazyPage(() => import('./pages/TestAccueilResult'))
 const Login = lazyPage(() => import('./pages/auth/Login'))
 const Welcome = lazyPage(() => import('./pages/Welcome'))
 const Register = lazyPage(() => import('./pages/auth/Register'))
@@ -135,7 +135,7 @@ const JourneyPlanifier = lazyPage(() => import('./pages/parcours/Planifier'))
 const JourneyDiscussion = lazyPage(() => import('./pages/parcours/Discussion'))
 const JourneyCallback = lazyPage(async () => ({ default: (await import('./pages/parcours/shared')).JourneyCallback }))
 
-const PUBLIC = ['/', '/connexion', '/inscription', '/mot-de-passe-oublie', '/privacy', '/terms', '/cgv', '/avis', '/politique-ia', '/mentions-legales', '/fonctionnalites', '/vision', '/connecteur-mcp', POST_KINDS_PAGE, '/test-accueil', '/accueil/result', '/test-accueil/result',
+const PUBLIC = ['/', '/connexion', '/inscription', '/mot-de-passe-oublie', '/privacy', '/terms', '/cgv', '/avis', '/politique-ia', '/mentions-legales', '/fonctionnalites', '/vision', '/connecteur-mcp', POST_KINDS_PAGE, '/test-accueil', '/accueil/result', '/test-accueil/result', '/old-accueil',
   ...Object.values(JOURNEY_PATHS)]
 const isPublic = (pathname: string) => PUBLIC.includes(pathname) || isLegalPath(pathname)
 const HINT = 'cm.session'
@@ -241,7 +241,7 @@ function Shell() {
     : (launchStatus?.maintenance ? 'maintenance' : 'app')
   useEffect(() => {
     if (mode !== 'app') return                    // pages de la liste d'attente et de maintenance : leur propre titre
-    if ((pathname === '/' && !me) || pathname === '/privacy' || pathname === '/terms' || pathname === '/cgv' || pathname === '/mentions-legales' || pathname === '/fonctionnalites' || pathname === '/vision' || pathname === '/connecteur-mcp' || pathname === POST_KINDS_PAGE || pathname === '/test-accueil' || pathname === '/accueil/result' || pathname === '/test-accueil/result' || pathname.startsWith("/promo") || isLegalPath(pathname)) return   // la landing, les pages légales, /fonctionnalites, /vision, /connecteur-mcp, /types-de-publication, /test-accueil, /accueil/result, /test-accueil/result et /promo posent leur titre
+    if ((pathname === '/' && !me) || pathname === '/privacy' || pathname === '/terms' || pathname === '/cgv' || pathname === '/mentions-legales' || pathname === '/fonctionnalites' || pathname === '/vision' || pathname === '/connecteur-mcp' || pathname === POST_KINDS_PAGE || pathname === '/test-accueil' || pathname === '/accueil/result' || pathname === '/old-accueil' || pathname.startsWith("/promo") || isLegalPath(pathname)) return   // la landing, les pages légales, /fonctionnalites, /vision, /connecteur-mcp, /types-de-publication, /test-accueil, /accueil/result, /old-accueil et /promo posent leur titre
     document.title = `${TITLES[pathname] ? t(TITLES[pathname]) + ' · ' : ''}Chapote CM`
   }, [pathname, me, mode])
 
@@ -313,7 +313,8 @@ function JourneyRoutes({ journey }: { journey: Journey }) {
         <Route path="/fonctionnalites" element={<Fonctionnalites />} />
         <Route path="/test-accueil" element={<TestAccueil />} />
         <Route path="/accueil/result" element={<LandingResult />} />
-        <Route path="/test-accueil/result" element={<TestAccueilResult />} />
+        <Route path="/old-accueil" element={<OldAccueil />} />
+        <Route path="/test-accueil/result" element={<Navigate to="/" replace />} />
         <Route path="/vision" element={<Vision />} />
         <Route path="/connecteur-mcp" element={<ConnecteurMcp />} />
         <Route path={POST_KINDS_PAGE} element={<TypesPublication />} />
@@ -341,7 +342,8 @@ function Closed({ mode, me }: { mode: Exclude<Mode, 'app'>; me: boolean }) {
         <Route path="/fonctionnalites" element={<Fonctionnalites />} />
         <Route path="/test-accueil" element={<TestAccueil />} />
         <Route path="/accueil/result" element={<LandingResult />} />
-        <Route path="/test-accueil/result" element={<TestAccueilResult />} />
+        <Route path="/old-accueil" element={<OldAccueil />} />
+        <Route path="/test-accueil/result" element={<Navigate to="/" replace />} />
         {/* Lit l'API publique, avec son contenu de repli si elle ne répond pas. */}
         <Route path="/vision" element={<Vision />} />
         <Route path="/connecteur-mcp" element={<ConnecteurMcp />} />
@@ -361,10 +363,11 @@ function Pages({ me, ready }: { me: boolean; ready: boolean }) {
     return (
       <Suspense fallback={<Splash />}>
       <Routes>
-        <Route path="/" element={<Landing />} />
+        <Route path="/" element={<Accueil />} />
         <Route path="/test-accueil" element={<TestAccueil />} />
         <Route path="/accueil/result" element={<LandingResult />} />
-        <Route path="/test-accueil/result" element={<TestAccueilResult />} />
+        <Route path="/old-accueil" element={<OldAccueil />} />
+        <Route path="/test-accueil/result" element={<Navigate to="/" replace />} />
         <Route path="/connexion" element={<Login />} />
         <Route path="/inscription" element={<Register />} />
         {/* Liens des e-mails d'équipe communs à chapote.fr (email_service : /register, /app). */}
@@ -407,7 +410,8 @@ function Pages({ me, ready }: { me: boolean; ready: boolean }) {
       <Route path="/promo/*" element={<Suspense fallback={<Splash />}><Promo /></Suspense>} />
       <Route path="/test-accueil" element={<Suspense fallback={<Splash />}><TestAccueil /></Suspense>} />
       <Route path="/accueil/result" element={<Suspense fallback={<Splash />}><LandingResult /></Suspense>} />
-      <Route path="/test-accueil/result" element={<Suspense fallback={<Splash />}><TestAccueilResult /></Suspense>} />
+      <Route path="/old-accueil" element={<Suspense fallback={<Splash />}><OldAccueil /></Suspense>} />
+      <Route path="/test-accueil/result" element={<Navigate to="/" replace />} />
       <Route path="/bienvenue" element={<Suspense fallback={<Splash />}><Welcome /></Suspense>} />
       <Route path="/apps" element={<Suspense fallback={<Splash />}><AppsPortal /></Suspense>} />
       <Route element={<Layout fallback={<PageLoading />} />}>
