@@ -46,7 +46,7 @@ Faits relevés le 11 décembre 2026 sur les pages citées, sauf mention contrair
 | Commentaires | Boîte de réception incluse dès le gratuit ([tarifs](https://buffer.com/pricing)) | Une boîte pour YouTube ; Instagram, Threads, Facebook (bêta Meta) ; pas TikTok |
 | Statistiques | 30 jours d'historique en gratuit ; rapports dans les forfaits payants ([tarifs](https://buffer.com/pricing)) | YouTube (chiffres publics) ; Instagram, Threads, Facebook (bêta Meta) ; TikTok après sa revue ; pas LinkedIn |
 | Hébergement et transferts de données | Société américaine ; transferts vers les États-Unis encadrés par le Data Privacy Framework UE–États-Unis ou des clauses contractuelles types ([confidentialité](https://buffer.com/privacy)) | Serveurs et fichiers des publications chez OVHcloud, en France ; quelques sous-traitants hors UE (assistant IA, notifications, mesure d'audience, anti-robot), listés dans la [politique de confidentialité](/privacy) |
-| Connecteur IA | MCP inclus dans tous les forfaits, gratuit compris ([page MCP](https://buffer.com/mcp)) | Connecteur MCP développé, ouvert compte par compte, pas encore à tous ([connecteur](/connecteur-mcp)) |
+| Connecteur IA | MCP inclus dans tous les forfaits, gratuit compris ([page MCP](https://buffer.com/mcp)) | Connecteur MCP inclus pour les comptes de la bêta ([connecteur](/connecteur-mcp)) |
 
 ## Là où Buffer fait mieux
 

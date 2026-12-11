@@ -89,7 +89,7 @@ export default function PremierEcran() {
           <h1 id="tr-pe-titre" className="tr-pe-titre">
             {t('Tu postes encore\nton contenu à la main\nsur chaque réseau ?').split('\n').map((l, i) => <Fragment key={l}>{i > 0 && ' '}<span>{l}</span></Fragment>)}
           </h1>
-          <p className="tr-pe-lead">{t('Programme-le une fois, il part à l’heure sur tous tes réseaux et ton podcast.')}</p>
+          <p className="tr-pe-lead">{t('Programme-le une fois pour tous tes réseaux et ton podcast.')}</p>
           <div className="tr-pe-actions">
             <Inscription />
             <a href="#reseaux" className="tr-secondaire">{t('Voir où part ta vidéo')}</a>

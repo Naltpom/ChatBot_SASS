@@ -18,7 +18,7 @@ const EN: Record<string, string> = {
   'Reel à republier': 'Reel to post again',
   'Épisode à mettre en ligne': 'Episode to upload',
   'Post à réécrire': 'Post to rewrite',
-  'Programme-le une fois, il part à l’heure sur tous tes réseaux et ton podcast.': 'Schedule it once, it goes out on time on all your networks and your podcast.',
+  'Programme-le une fois pour tous tes réseaux et ton podcast.': 'Schedule it once for all your networks and your podcast.',
   'Tu postes encore\nton contenu à la main\nsur chaque réseau ?': 'Still posting\nyour content by hand\non every network?',
 
   // Démo et réseaux
@@ -42,7 +42,7 @@ const EN: Record<string, string> = {
   '{n} types de publication': '{n} post types',
   'Vidéo, image, carrousel, story, sondage, fil de posts… Chaque réseau reçoit ceux qu’il accepte, et un type qu’aucun de tes comptes ne reçoit est grisé.': 'Video, image, carousel, story, poll, thread… Each network gets the ones it accepts, and a type none of your accounts can receive is greyed out.',
   'Ton assistant IA': 'Your AI assistant',
-  'Demande à Claude, ChatGPT ou Mistral comment ont marché tes vidéos : il lit ton planning et tes statistiques, avec tes droits. L’accès s’ouvre compte par compte.': 'Ask Claude, ChatGPT or Mistral how your videos did: it reads your schedule and stats, with your permissions. Access opens account by account.',
+  'Demande à Claude, ChatGPT ou Mistral comment ont marché tes vidéos : il lit ton planning et tes statistiques, avec tes droits. Inclus pour les comptes de la bêta.': 'Ask Claude, ChatGPT or Mistral how your videos did: it reads your schedule and stats, with your permissions. Included for beta accounts.',
   'Découvrir le connecteur': 'Discover the connector',
   'Voir les types de publication': 'See post types',
   'Comment ont marché mes vidéos cette semaine ?': 'How did my videos do this week?',

@@ -111,7 +111,7 @@ Depuis « Voir tous les posts programmés », tu peux modifier le texte d'un pos
 
 ### Comment automatiser des posts LinkedIn ?
 
-Programmer, c'est déjà automatiser la sortie : le post part seul à l'heure choisie. Pour préparer plusieurs mois d'un coup, ou le même contenu sur d'autres réseaux, un outil comme Chapote CM publie sur ton profil personnel jusqu'à 6 mois à l'avance, et son connecteur pour [assistant IA](/guides/publier-reseaux-sociaux-depuis-une-ia) s'ouvre compte par compte.
+Programmer, c'est déjà automatiser la sortie : le post part seul à l'heure choisie. Pour préparer plusieurs mois d'un coup, ou le même contenu sur d'autres réseaux, un outil comme Chapote CM publie sur ton profil personnel jusqu'à 6 mois à l'avance, et son connecteur pour [assistant IA](/guides/publier-reseaux-sociaux-depuis-une-ia) est inclus pour les comptes de la bêta.
 
 ### Chapote CM donne-t-il les statistiques de mes posts LinkedIn ?
 

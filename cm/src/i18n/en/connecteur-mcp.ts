@@ -12,8 +12,8 @@ const EN: Record<string, string> = {
   'MCP (Model Context Protocol) : le standard ouvert qui permet à un assistant IA d’utiliser les outils d’un service, avec votre accord.':
     'MCP (Model Context Protocol): the open standard that lets an AI assistant use a service’s tools, with your consent.',
   'Avant de commencer': 'Before you start',
-  'L’accès MCP s’ouvre compte par compte. Ouvrez Réglages → IA & MCP, onglet MCP : si la rubrique n’apparaît pas, ou si elle indique que le MCP n’est pas disponible, il n’est pas encore ouvert pour votre compte. À la connexion de chaque assistant, vous choisissez les apps que vous lui confiez (Content Manager, Community Manager) et le niveau : lecture seule, ou lecture et actions.':
-    'MCP access is opened account by account. Open Settings → AI & MCP, MCP tab: if the section doesn’t show up, or says MCP isn’t available, it isn’t open for your account yet. When you connect each assistant, you choose the apps you entrust to it (Content Manager, Community Manager) and the level: read-only, or read and act.',
+  'Le connecteur MCP est inclus pour les comptes de la bêta. Ouvrez Réglages → IA & MCP, onglet MCP : si la rubrique n’apparaît pas, écrivez à l’équipe depuis « Donner mon avis », en bas de cette page. À la connexion de chaque assistant, vous choisissez les apps que vous lui confiez (Content Manager, Community Manager) et le niveau : lecture seule, ou lecture et actions.':
+    'The MCP connector is included for beta accounts. Open Settings → AI & MCP, MCP tab: if the section doesn’t show up, write to the team from “Give feedback”, at the bottom of this page. When you connect each assistant, you choose the apps you entrust to it (Content Manager, Community Manager) and the level: read-only, or read and act.',
   'Ouvrir Réglages → IA & MCP': 'Open Settings → AI & MCP',
   'Brancher votre assistant': 'Connect your assistant',
   'Ajoutez l’adresse du connecteur dans votre assistant, puis autorisez l’accès sur la page de Chapote CM qui s’ouvre.':

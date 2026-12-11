@@ -45,7 +45,7 @@ Faits relevés le 11 décembre 2026 sur les pages citées, sauf mention contrair
 | Commentaires | Boîte de réception Instagram, Facebook, Google Business dès le gratuit ([tarifs](https://metricool.com/fr/nos-tarifs/)) | Une boîte pour YouTube ; Instagram, Threads, Facebook (bêta Meta) ; pas TikTok |
 | Statistiques | 30 jours d'historique en gratuit, analyse de 5 concurrents ([tarifs](https://metricool.com/fr/nos-tarifs/)) | YouTube (chiffres publics) ; Instagram, Threads, Facebook (bêta Meta) ; TikTok après sa revue ; pas LinkedIn |
 | Hébergement et transferts de données | Metricool Software S.L., Madrid ; données sur des serveurs dans l'Union européenne ([confidentialité](https://metricool.com/fr/politique-de-confidentialite/)) | Serveurs et fichiers des publications chez OVHcloud, en France ; quelques sous-traitants hors UE (assistant IA, notifications, mesure d'audience, anti-robot), listés dans la [politique de confidentialité](/privacy) |
-| Connecteur IA | Metricool MCP inclus, gratuit compris ([tarifs](https://metricool.com/fr/nos-tarifs/)) | Connecteur MCP développé, ouvert compte par compte, pas encore à tous ([connecteur](/connecteur-mcp)) |
+| Connecteur IA | Metricool MCP inclus, gratuit compris ([tarifs](https://metricool.com/fr/nos-tarifs/)) | Connecteur MCP inclus pour les comptes de la bêta ([connecteur](/connecteur-mcp)) |
 
 ## Là où Metricool fait mieux
 
@@ -56,7 +56,7 @@ Comparatif des fonctions relevé le 4 décembre 2026 sur les pages publiques de 
 - **Carrousel photo TikTok** jusqu'à 35 images ([aide](https://help.metricool.com/fr/options-de-planification-et-de-publication-par-reseau-social-cwmb3)) : Chapote CM ne le propose pas encore.
 - **Fils Threads plus longs** : jusqu'à 80 posts chez Metricool ([aide Threads](https://help.metricool.com/fr/programmer-et-publier-sur-threads-pj8pq)), contre un premier post et 10 suites chez Chapote CM.
 - **Premier commentaire programmé** sur Instagram : chez Chapote CM, il n'existe aujourd'hui que sur YouTube.
-- **Connecteur IA ouvert à tous**, même en gratuit, alors que celui de Chapote CM s'ouvre compte par compte.
+- **Connecteur IA ouvert à tous**, même en gratuit, alors que celui de Chapote CM est inclus pour les comptes de la bêta.
 - **Analyse de la concurrence** et ouverture immédiate du compte, sans liste d'attente.
 
 ## Là où Chapote CM peut te convenir mieux
@@ -105,7 +105,7 @@ D'après notre relevé du 27 novembre 2026, Buffer (3 comptes, 10 posts programm
 
 ### Metricool MCP est-il gratuit ?
 
-Oui : d'après sa page tarifs relevée le 11 décembre 2026, le connecteur Metricool MCP est inclus dès l'offre gratuite. Celui de Chapote CM est gratuit pendant la bêta, mais ouvert compte par compte ; le détail est dans le guide [MCP pour les réseaux sociaux](/guides/publier-reseaux-sociaux-depuis-une-ia).
+Oui : d'après sa page tarifs relevée le 11 décembre 2026, le connecteur Metricool MCP est inclus dès l'offre gratuite. Celui de Chapote CM est gratuit pendant la bêta et inclus pour les comptes de la bêta ; le détail est dans le guide [MCP pour les réseaux sociaux](/guides/publier-reseaux-sociaux-depuis-une-ia).
 
 ### Chapote CM est-il vraiment gratuit ?
 

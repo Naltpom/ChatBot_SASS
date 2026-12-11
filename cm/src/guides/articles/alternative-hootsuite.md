@@ -44,7 +44,7 @@ Faits relevés le 11 décembre 2026 sur les pages citées, sauf mention contrair
 | Commentaires et messages | Boîte de réception unifiée dès Standard ; réponses automatiques par mot-clé dès Professional ([forfaits](https://www.hootsuite.com/fr/forfaits)) | Une boîte pour YouTube ; Instagram, Threads, Facebook (bêta Meta) ; réponse par mot-clé sur Instagram (bêta Meta) ; pas TikTok |
 | Veille et concurrents | Veille de marque et de 5 concurrents dès Standard ([forfaits](https://www.hootsuite.com/fr/forfaits)) | Non proposé |
 | Hébergement et transferts de données | Siège au Canada (pays reconnu adéquat par la Commission européenne) ; prestataires hors Europe encadrés par le Data Privacy Framework ou des clauses contractuelles types ([confidentialité](https://www.hootsuite.com/legal/privacy)) | Serveurs et fichiers des publications chez OVHcloud, en France ; quelques sous-traitants hors UE (assistant IA, notifications, mesure d'audience, anti-robot), listés dans la [politique de confidentialité](/privacy) |
-| Connecteur IA | Connecteurs MCP dans tous les forfaits, tous payants ([forfaits](https://www.hootsuite.com/plans)) | Connecteur MCP développé, ouvert compte par compte, pas encore à tous ([connecteur](/connecteur-mcp)) |
+| Connecteur IA | Connecteurs MCP dans tous les forfaits, tous payants ([forfaits](https://www.hootsuite.com/plans)) | Connecteur MCP inclus pour les comptes de la bêta ([connecteur](/connecteur-mcp)) |
 
 ## Là où Hootsuite fait mieux
 

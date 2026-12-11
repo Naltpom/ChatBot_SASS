@@ -21,7 +21,7 @@
 - **Brouillons** : un brouillon attend d'être programmé ; les brouillons automatiques d'un dossier Google Drive ne partent qu'après validation.
 - **Stockage inclus** : les fichiers sont stockés par Chapote chez OVHcloud (France), dans la limite du quota de l'espace ; quand il est plein, Chapote demande l'accord avant de retirer le média des publications les plus anciennes déjà parties, jamais celui d'une publication programmée. Google Drive reste facultatif.
 - **Groupes et équipe** : comptes rangés par client, artiste ou chaîne ; partage d'un groupe avec les rôles Admin, Peut publier ou Lecture seule.
-- **Connecteur MCP** : un assistant IA (Claude, ChatGPT, Perplexity, Mistral, VS Code, Cursor, Claude Code) lit le planning et les statistiques et agit comme dans l'app, avec les droits accordés ; l'accès s'ouvre compte par compte.
+- **Connecteur MCP** : un assistant IA (Claude, ChatGPT, Perplexity, Mistral, VS Code, Cursor, Claude Code) lit le planning et les statistiques et agit comme dans l'app, avec les droits accordés ; inclus pour les comptes de la bêta.
 - **Sécurité** : chaque réseau se relie par sa page de connexion officielle ; Chapote CM ne voit jamais les mots de passe, et l'accès se retire à tout moment.
 - **Prix** : gratuit pendant la bêta.
 - **Langues** : français et anglais. Disponible sur le web ; l'application Android est en avant-première pour les testeurs de la bêta.

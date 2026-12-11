@@ -44,7 +44,7 @@ Facts checked on December 11, 2026 on the pages linked, unless stated otherwise.
 | Comments and messages | Unified inbox from Standard; keyword auto-responses from Professional ([plans](https://www.hootsuite.com/plans)) | One inbox for YouTube; Instagram, Threads, Facebook (Meta beta); Instagram keyword auto-reply (Meta beta); not TikTok |
 | Monitoring and competitors | Brand monitoring and 5 competitors from Standard ([plans](https://www.hootsuite.com/plans)) | Not offered |
 | Hosting and data transfers | Headquartered in Canada (an adequate country for the European Commission); providers outside Europe covered by the Data Privacy Framework or Standard Contractual Clauses ([privacy](https://www.hootsuite.com/legal/privacy)) | Servers and post files with OVHcloud, in France; a few processors outside the EU (AI assistant, notifications, audience measurement, anti-bot check), listed in the [privacy policy](/en/privacy) |
-| AI connector | MCP connectors on every plan, all paid ([plans](https://www.hootsuite.com/plans)) | MCP connector built, opened account by account, not yet available to everyone ([connector](/connecteur-mcp)) |
+| AI connector | MCP connectors on every plan, all paid ([plans](https://www.hootsuite.com/plans)) | MCP connector included for beta accounts ([connector](/connecteur-mcp)) |
 
 ## Where Hootsuite does better
 

@@ -185,3 +185,16 @@ test('comparatif en vue bêta : les avantages Meta faits comptent, chaque case e
   assert.ok(avance.includes('archivage'))
   assert.ok(!comparatif('beta').some(c => c.id === 'instagram_photo'))
 })
+
+test('comparatif : chaque retard et le socle restent visibles dans au moins une vue', () => {
+  const vues = ['aujourdhui', 'finalisation', 'beta'] as const
+  for (const c of COMPARATIF.filter(c => c.sens !== 'avance'))
+    assert.ok(vues.some(vue => comparatif(vue).some(x => x.id === c.id)), `${c.id} : disponible partout, ce n’est plus un ${c.sens}`)
+})
+
+test('connecteur MCP : inclus pour les comptes de la bêta', () => {
+  const mcp = TRANSVERSES.find(x => x.id === 'assistant')
+  assert.ok(mcp)
+  assert.equal(affichage(vueSelon(mcp, 'beta')), 'disponible')
+  assert.equal(mcp.note, 'Inclus pour les comptes de la bêta')
+})

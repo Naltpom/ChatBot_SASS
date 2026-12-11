@@ -44,7 +44,7 @@ Facts checked on December 11, 2026 on the pages linked, unless stated otherwise.
 | Comments | Inbox for Instagram, Facebook and Google Business on Free ([pricing, French page](https://metricool.com/fr/nos-tarifs/)) | One inbox for YouTube; Instagram, Threads, Facebook (Meta beta); not TikTok |
 | Analytics | 30 days on Free, 5 competitors ([pricing](https://metricool.com/pricing/)) | YouTube (public figures); Instagram, Threads, Facebook (Meta beta); TikTok after its review; not LinkedIn |
 | Hosting and data transfers | Metricool Software S.L., Madrid, Spain; data on servers in the European Union ([privacy](https://metricool.com/fr/politique-de-confidentialite/)) | Servers and post files with OVHcloud, in France; a few processors outside the EU (AI assistant, notifications, audience measurement, anti-bot check), listed in the [privacy policy](/en/privacy) |
-| AI connector | Metricool MCP included, Free plan too ([pricing](https://metricool.com/pricing/)) | MCP connector built, opened account by account, not yet available to everyone ([connector](/connecteur-mcp)) |
+| AI connector | Metricool MCP included, Free plan too ([pricing](https://metricool.com/pricing/)) | MCP connector included for beta accounts ([connector](/connecteur-mcp)) |
 
 ## Where Metricool does better
 
@@ -55,7 +55,7 @@ Feature comparison checked on December 4, 2026 on Metricool's public pages:
 - **TikTok photo carousels** of up to 35 images ([help](https://help.metricool.com/fr/options-de-planification-et-de-publication-par-reseau-social-cwmb3)): Chapote CM does not offer them yet.
 - **Longer Threads threads**: up to 80 posts with Metricool ([Threads help](https://help.metricool.com/fr/programmer-et-publier-sur-threads-pj8pq)), versus a first post and 10 follow-ups with Chapote CM.
 - **Scheduled first comment** on Instagram: Chapote CM only offers it on YouTube today.
-- **An AI connector open to everyone**, Free plan included, while Chapote CM's opens account by account.
+- **An AI connector open to everyone**, Free plan included, while Chapote CM's is included for beta accounts.
 - **Competitor analysis** and an account that opens right away, with no waitlist.
 
 ## Where Chapote CM may suit you better

@@ -27,7 +27,7 @@ Sources de vérité : `cm/src/core/fonctionnalites.ts` (état par réseau), `cm/
 | Instagram, Threads, Facebook | Disponible pour les comptes de la bêta ; l'ouverture à tous attend la validation de Meta. |
 | Prix | Gratuit pendant la bêta. |
 | Accès | Bêta privée, avec liste d'attente (`GET /api/cm/launch/status` → `available: false`, sans date d'ouverture). |
-| Connecteur MCP | Ouvert compte par compte (page /connecteur-mcp) ; `fonctionnalites.ts` le marque « Développé, pas encore ouvert ». |
+| Connecteur MCP | Inclus pour les comptes de la bêta (en anglais : « included for beta accounts ») ; page /connecteur-mcp, `fonctionnalites.ts`. |
 | Fichiers | Stockés en France (OVHcloud). |
 | Plateformes de l'app | Web. L'app Android est en test fermé : ne pas la déclarer sur les annuaires. |
 
@@ -47,9 +47,9 @@ TikTok », Instagram « ouvert à tous », un avis, une note, un nombre d'utilis
 
 ### 1.2 Accroche (60 caractères au plus)
 
-| fr (60) | en (56) |
+| fr (52) | en (44) |
 |---|---|
-| Programme ton contenu une fois, il part sur tous tes réseaux | Plan your content once, it goes out on all your networks |
+| Programme ton contenu une fois pour tous tes réseaux | Plan your content once for all your networks |
 
 ### 1.3 Description courte (160 caractères au plus)
 
@@ -73,13 +73,13 @@ description longue, qui porte les réserves TikTok et Meta.
 fr (867) :
 
 ```text
-Chapote CM est un planificateur de réseaux sociaux conçu en France. Tu prépares une vidéo ou une publication une seule fois, tu choisis l’heure, et elle part sur YouTube (vidéos et Shorts), sur LinkedIn (profil personnel) et dans ton podcast, dont Chapote héberge le flux RSS. Sur TikTok, la vidéo arrive dans ton app en brouillon ou en privé pendant l’audit de TikTok, et tu valides la publication. Instagram, Threads et Facebook sont disponibles pour les comptes de la bêta ; l’ouverture à tous attend la validation de Meta. Un planning de la semaine montre le statut de chaque publication, les statistiques et les commentaires sont réunis au même endroit, et tes fichiers sont stockés en France (OVHcloud). Un connecteur MCP, ouvert compte par compte, permet de brancher un assistant IA comme Claude ou ChatGPT. Gratuit pendant la bêta privée, sur liste d’attente.
+Chapote CM est un planificateur de réseaux sociaux conçu en France. Tu prépares une vidéo ou une publication une seule fois, tu choisis l’heure, et elle part sur YouTube (vidéos et Shorts), sur LinkedIn (profil personnel) et dans ton podcast, dont Chapote héberge le flux RSS. Sur TikTok, la vidéo arrive dans ton app en brouillon ou en privé pendant l’audit de TikTok, et tu valides la publication. Instagram, Threads et Facebook sont disponibles pour les comptes de la bêta ; l’ouverture à tous attend la validation de Meta. Un planning de la semaine montre le statut de chaque publication, les statistiques et les commentaires sont réunis au même endroit, et tes fichiers sont stockés en France (OVHcloud). Un connecteur MCP, inclus pour les comptes de la bêta, permet de brancher un assistant IA comme Claude ou ChatGPT. Gratuit pendant la bêta privée, sur liste d’attente.
 ```
 
 en (780) :
 
 ```text
-Chapote CM is a social media scheduler built in France. You prepare a video or a post once, pick the time, and it goes out on YouTube (videos and Shorts), on LinkedIn (personal profile) and in your podcast, whose RSS feed Chapote hosts. On TikTok, the video lands in your app as a draft or posted privately while TikTok’s audit is under way, and you approve the post. Instagram, Threads and Facebook are available to beta accounts; opening to everyone is waiting on Meta’s review. A weekly schedule shows the status of every post, analytics and comments are gathered in one place, and your files are stored in France (OVHcloud). An MCP connector, opened account by account, lets you plug in an AI assistant such as Claude or ChatGPT. Free during the private beta, with a waitlist.
+Chapote CM is a social media scheduler built in France. You prepare a video or a post once, pick the time, and it goes out on YouTube (videos and Shorts), on LinkedIn (personal profile) and in your podcast, whose RSS feed Chapote hosts. On TikTok, the video lands in your app as a draft or posted privately while TikTok’s audit is under way, and you approve the post. Instagram, Threads and Facebook are available to beta accounts; opening to everyone is waiting on Meta’s review. A weekly schedule shows the status of every post, analytics and comments are gathered in one place, and your files are stored in France (OVHcloud). An MCP connector, included for beta accounts, lets you plug in an AI assistant such as Claude or ChatGPT. Free during the private beta, with a waitlist.
 ```
 
 Certains annuaires (Appvizer, G2) refusent le texte déjà publié ailleurs : ils ont leur propre version plus bas.
@@ -99,7 +99,7 @@ Certains annuaires (Appvizer, G2) refusent le texte déjà publié ailleurs : il
 | Brouillons : rien ne part tant que tu ne les as pas programmés | Drafts: nothing goes out until you schedule them |
 | Stockage des fichiers inclus, hébergé en France (OVHcloud) | File storage included, hosted in France (OVHcloud) |
 | Groupes de comptes et partage en équipe (Admin, Peut publier, Lecture seule) | Account groups and team sharing (Admin, Can post, Read-only) |
-| Connecteur MCP pour brancher un assistant IA (Claude, ChatGPT, Mistral…), ouvert compte par compte | MCP connector to plug an AI assistant (Claude, ChatGPT, Mistral…) into your account, opened account by account |
+| Connecteur MCP pour brancher un assistant IA (Claude, ChatGPT, Mistral…), inclus pour les comptes de la bêta | MCP connector to plug an AI assistant (Claude, ChatGPT, Mistral…) into your account, included for beta accounts |
 | Connexion officielle à chaque réseau, sans mot de passe confié | Official sign-in to each network, no password shared |
 
 ### 1.6 Catégories
@@ -383,7 +383,7 @@ Données et sécurité
 Chaque réseau se connecte par sa page officielle, sans mot de passe confié. Les fichiers sont stockés en France chez OVHcloud.
 
 Limites
-Chapote CM est en bêta privée, avec liste d’attente. Il n’y a pas encore de lien en bio ni de premier commentaire programmé sur Instagram. Le connecteur MCP, qui permet de piloter le compte depuis Claude ou ChatGPT, s’ouvre compte par compte.
+Chapote CM est en bêta privée, avec liste d’attente. Il n’y a pas encore de lien en bio ni de premier commentaire programmé sur Instagram. Le connecteur MCP, qui permet de piloter le compte depuis Claude ou ChatGPT, est inclus pour les comptes de la bêta.
 
 Tarif : gratuit pendant la bêta.
 ```
@@ -455,7 +455,7 @@ What it does today:
 • TikTok: the video lands in your TikTok app as a draft or private post while TikTok's audit is under way, and you approve it.
 • Instagram, Threads and Facebook: available to beta accounts; opening to everyone is waiting on Meta's review.
 • A weekly schedule with the status of each post, analytics for YouTube, Instagram, Threads, Facebook and podcasts, and comments in one list.
-• An MCP connector, so Claude, ChatGPT or Cursor can read your schedule and stats and prepare posts with your approval. It is opened account by account.
+• An MCP connector, so Claude, ChatGPT or Cursor can read your schedule and stats and prepare posts with your approval. It is included for beta accounts.
 
 What it doesn't do yet: link in bio, first comment on Instagram, LinkedIn analytics. The full table, network by network, is on the Features page.
 
@@ -525,10 +525,11 @@ Vérifié en production : `POST https://cm.chapote.fr/mcp` sans jeton répond 40
 `WWW-Authenticate: Bearer resource_metadata="https://cm.chapote.fr/.well-known/oauth-protected-resource"`, et la
 découverte répond avec la ressource `https://cm.chapote.fr/mcp`.
 
-**Condition avant de publier** : le connecteur n'est utilisable que par un compte qui a l'accès (bêta, et MCP ouvert
-compte par compte) ; une personne en liste d'attente voit une page de refus. Un serveur listé dans le registre attire
-des visiteurs qui ne pourront pas s'en servir tant que ce n'est pas ouvert. Publier quand le MCP est ouvert au moins à
-tous les comptes de la bêta, et garder la mention « opened account by account » partout jusque-là.
+**Accès** : le connecteur sert à un compte de la bêta dont l'interrupteur « MCP disponible » est allumé
+(`api/src/services/cm_features.py`, `mcp_enabled`, éteint par défaut, allumé par Nathan depuis le profil de la
+personne dans l'administration) ; une personne en liste d'attente voit une page de refus. Le MCP est ouvert à tous les
+comptes de la bêta : la condition pour publier dans le registre et les annuaires est remplie. Mention à employer
+partout : « inclus pour les comptes de la bêta » / « included for beta accounts ».
 
 ### 4.2 Registre MCP officiel (registry.modelcontextprotocol.io)
 
@@ -674,7 +675,8 @@ le § 4.2.
 - Compte de test : un serveur OAuth s'y liste, mais Glama demande ensuite un **compte de test** (Admin → Test Profile
   → OAuth 2.0 → « Authenticate with OAuth ») : compte dédié, au moins de droits possible (lecture seule), sans données
   réelles de clients, sans action facturable. Glama ne s'en sert que pour le contrôle horaire (ouverture de session et
-  liste des outils, jamais d'appel d'outil). Il faut donc un compte cm de démonstration avec l'accès MCP ouvert.
+  liste des outils, jamais d'appel d'outil). Il faut donc un compte cm de démonstration avec l'accès MCP ouvert :
+  interrupteur « MCP disponible » allumé sur son profil (administration → Utilisateurs), sinon le contrôle de Glama échoue.
 - Texte si la soumission manuelle est nécessaire :
   - Name : `Chapote CM`
   - Description : `Schedule and publish social posts, read analytics and handle comments in your Chapote CM account.`
@@ -694,7 +696,7 @@ que des dépôts GitHub publics installables : Chapote CM relève d'awesome-remo
 - Texte :
   - Name : `Chapote CM`
   - URL : `https://cm.chapote.fr/mcp`
-  - Description : `Remote MCP server (Streamable HTTP, OAuth 2.1) for Chapote CM, a social media scheduler: read your schedule, analytics and comments, and create, schedule or publish posts on YouTube, LinkedIn, podcasts, TikTok (drafts during its audit), and Instagram, Threads and Facebook for beta accounts. Access opened account by account.`
+  - Description : `Remote MCP server (Streamable HTTP, OAuth 2.1) for Chapote CM, a social media scheduler, included for beta accounts: read your schedule, analytics and comments, and create, schedule or publish posts on YouTube, LinkedIn, podcasts, TikTok (drafts during its audit), and Instagram, Threads and Facebook for beta accounts.`
   - Page : `https://cm.chapote.fr/connecteur-mcp`
 
 ### 4.6 awesome-remote-mcp-servers (github.com/jaw9c/awesome-remote-mcp-servers)
@@ -730,13 +732,12 @@ Why it fits the list
 What it does
 59 tools: read the posting schedule, analytics and comments; create, schedule, publish, cancel or retry posts on YouTube, LinkedIn and podcasts, TikTok (as drafts or private posts during TikTok's audit), and Instagram, Threads and Facebook for beta accounts; reply to, hide or label comments.
 
-Access is currently opened account by account during the beta.
+The connector is included for beta accounts.
 
 Support: contact@chapote.fr, feedback form at https://cm.chapote.fr/avis.
 ```
 
-Prérequis : un compte GitHub pour forker ; ne soumettre qu'une fois le MCP ouvert à tous les comptes de la bêta
-(§ 4.1), sinon « Production Ready » est discutable.
+Prérequis : un compte GitHub pour forker ; le MCP est ouvert à tous les comptes de la bêta (§ 4.1).
 
 ## 5. Checklist
 
@@ -752,7 +753,7 @@ Temps estimés pour une personne qui a déjà ses accès.
 | 4 | Capterra, GetApp, Software Advice depuis my.G2 → Manage Listings (§ 3.3) | même compte que G2 | 30 min |
 | 5 | Appvizer : compte éditeur, puis fiche sous 24 h (§ 3.4) | — | 15 min + 40 min |
 | 6 | SaaSHub : soumission (§ 3.2) | compte | 20 min |
-| 7 | Décider l'ouverture du MCP à tous les comptes de la bêta (§ 4.1) | — | décision |
+| 7 | Fait : MCP ouvert à tous les comptes de la bêta (§ 4.1) | — | — |
 | 8 | Registre MCP : clé, TXT chez OVH, `validate`, `login dns`, `publish` (§ 4.2) | point 7 | 30 min + propagation |
 | 9 | Glama : vérifier la reprise depuis le registre (jusqu'à une heure), revendiquer par TXT `_glama-claim.cm.chapote.fr`, compte de test (§ 4.4) | points 8 et 14 | 30 min |
 | 10 | mcp.so : soumission gratuite « Remote Server » (§ 4.5) | compte | 10 min |

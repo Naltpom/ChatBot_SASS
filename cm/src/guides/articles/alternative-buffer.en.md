@@ -46,7 +46,7 @@ Facts checked on December 11, 2026 on the pages linked, unless stated otherwise.
 | Comments | Community inbox included on Free ([pricing](https://buffer.com/pricing)) | One inbox for YouTube; Instagram, Threads, Facebook (Meta beta); not TikTok |
 | Analytics | 30 days of history on Free; reports on paid plans ([pricing](https://buffer.com/pricing)) | YouTube (public figures); Instagram, Threads, Facebook (Meta beta); TikTok after its review; not LinkedIn |
 | Hosting and data transfers | US company; transfers to the US under the EU-U.S. Data Privacy Framework or Standard Contractual Clauses ([privacy](https://buffer.com/privacy)) | Servers and post files with OVHcloud, in France; a few processors outside the EU (AI assistant, notifications, audience measurement, anti-bot check), listed in the [privacy policy](/en/privacy) |
-| AI connector | MCP included on every plan, Free too ([MCP page](https://buffer.com/mcp)) | MCP connector built, opened account by account, not yet available to everyone ([connector](/connecteur-mcp)) |
+| AI connector | MCP included on every plan, Free too ([MCP page](https://buffer.com/mcp)) | MCP connector included for beta accounts ([connector](/connecteur-mcp)) |
 
 ## Where Buffer does better
 

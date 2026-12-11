@@ -65,7 +65,7 @@ export default function EtAussi() {
           </Carte>
           <Carte titre={t('Ton assistant IA')} visuel={<Conversation />}
                  lien={{ to: '/connecteur-mcp', texte: t('Découvrir le connecteur') }}>
-            {t('Demande à Claude, ChatGPT ou Mistral comment ont marché tes vidéos : il lit ton planning et tes statistiques, avec tes droits. L’accès s’ouvre compte par compte.')}
+            {t('Demande à Claude, ChatGPT ou Mistral comment ont marché tes vidéos : il lit ton planning et tes statistiques, avec tes droits. Inclus pour les comptes de la bêta.')}
           </Carte>
         </ul>
       </div>

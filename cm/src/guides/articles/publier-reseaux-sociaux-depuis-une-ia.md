@@ -74,7 +74,7 @@ Un assistant peut se tromper d'heure ou de compte : relis toujours le résumé a
 
 ## Ce qui ne marche pas encore
 
-- **Le connecteur n'est pas encore ouvert à tous les comptes.** Il est développé, et l'accès s'ouvre compte par compte. Si l'onglet MCP n'apparaît pas dans Réglages → IA & MCP, il n'est pas encore ouvert pour toi.
+- **Le connecteur est inclus pour les comptes de la bêta.** Si l'onglet MCP n'apparaît pas dans Réglages → IA & MCP, écris à l'équipe via [/avis](/avis).
 - **Pas de fichier de ton ordinateur depuis un chat** : il faut une adresse publique, ou un agent avec un terminal.
 - **Pas d'épisode de podcast** par l'assistant.
 - **Chapote CM ne crée pas les visuels** : l'assistant programme ce que tu lui donnes.
@@ -88,7 +88,7 @@ Plusieurs outils de programmation ont maintenant leur propre serveur MCP. D'apr�
 | Metricool | Metricool MCP ([tarifs](https://metricool.com/fr/nos-tarifs/)) | Toutes les offres, gratuite comprise |
 | Buffer | Buffer MCP ([page MCP](https://buffer.com/mcp)) | Toutes les offres, gratuite comprise |
 | Hootsuite | Connecteurs MCP pour ChatGPT, Claude, Gemini et Copilot ([forfaits](https://www.hootsuite.com/fr/forfaits)) | Toutes les offres ; pas d'offre gratuite, à partir de 69 $ par mois en annuel |
-| Chapote CM | `https://cm.chapote.fr/mcp`, avec OAuth | Gratuit pendant la bêta ; ouvert compte par compte |
+| Chapote CM | `https://cm.chapote.fr/mcp`, avec OAuth | Gratuit pendant la bêta ; inclus pour les comptes de la bêta |
 
 Au relevé du 4 décembre 2026, Planable, Iconosquare, Publer et Vista Social réservaient leur assistant IA ou leur connexion MCP à une offre payante. Le serveur de Chapote CM couvre à la fois la programmation (Content Manager) et les commentaires et messages (Community Manager), et tu choisis pour chaque app la lecture seule ou la lecture et les actions. Les comparaisons détaillées sont sur [Chapote CM ou Metricool](/alternatives/metricool), [Chapote CM ou Buffer](/alternatives/buffer) et [Chapote CM ou Hootsuite](/alternatives/hootsuite).
 
@@ -106,7 +106,7 @@ Le LLM est le modèle qui comprend ta demande et rédige la réponse, comme celu
 
 ### Existe-t-il un MCP gratuit pour les réseaux sociaux ?
 
-Oui. D'après leurs pages relevées le 11 décembre 2026, Metricool et Buffer incluent leur serveur MCP dans leur offre gratuite, et celui de Chapote CM est gratuit pendant la bêta, mais ouvert compte par compte. Celui de Hootsuite n'existe que dans ses offres payantes.
+Oui. D'après leurs pages relevées le 11 décembre 2026, Metricool et Buffer incluent leur serveur MCP dans leur offre gratuite, et celui de Chapote CM est gratuit pendant la bêta et inclus pour les comptes de la bêta. Celui de Hootsuite n'existe que dans ses offres payantes.
 
 ### Peut-on publier sur Instagram avec ChatGPT ?
 

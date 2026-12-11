@@ -160,7 +160,7 @@ const EN: Record<string, string> = {
   'Lien en bio et liens suivis': "Link in bio and tracked links",
   'Podcasts : un flux RSS pour Spotify, Apple Podcasts, Deezer, Amazon Music et YouTube Music': "Podcasts: one RSS feed for Spotify, Apple Podcasts, Deezer, Amazon Music and YouTube Music",
   'Assistant IA relié à vos comptes (MCP)': "AI assistant connected to your accounts (MCP)",
-  'Développé, pas encore ouvert': "Built, not open yet",
+  'Inclus pour les comptes de la bêta': "Included for beta accounts",
 
   // --- core/fonctionnalites.ts : code couleur, accès, attentes
   'Droits obtenus': "Rights granted",
@@ -264,9 +264,6 @@ const EN: Record<string, string> = {
   'Inclus chez Buffer, Publer et Repurpose.io ; dans une offre payante chez Metricool, Later, Hootsuite, Agorapulse et Vista Social.':
     "Included at Buffer, Publer and Repurpose.io; in a paid plan at Metricool, Later, Hootsuite, Agorapulse and Vista Social.",
   'Buffer, réseaux pris en charge': "Buffer, supported networks",
-  'Assistant IA ou connexion MCP': "AI assistant or MCP connection",
-  'Inclus chez Metricool et Buffer ; dans une offre payante chez Hootsuite, Planable, Iconosquare, Publer et Vista Social.':
-    "Included at Metricool and Buffer; in a paid plan at Hootsuite, Planable, Iconosquare, Publer and Vista Social.",
   'Programmer des vidéos TikTok, lire les statistiques Instagram, TikTok et Facebook': "Scheduling TikTok videos, reading Instagram, TikTok and Facebook statistics",
   'Prouvé chez les 11 outils relevés : le minimum attendu.': "Proven at all 11 tools checked: the expected minimum.",
 

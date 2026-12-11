@@ -132,7 +132,7 @@ export default function ConnecteurMcp() {
 
         <section className="fx-wrap fx-block" aria-labelledby="mcp-avant">
           <h2 id="mcp-avant">{t('Avant de commencer')}</h2>
-          <p className="fx-sub">{t('L’accès MCP s’ouvre compte par compte. Ouvrez Réglages → IA & MCP, onglet MCP : si la rubrique n’apparaît pas, ou si elle indique que le MCP n’est pas disponible, il n’est pas encore ouvert pour votre compte. À la connexion de chaque assistant, vous choisissez les apps que vous lui confiez (Content Manager, Community Manager) et le niveau : lecture seule, ou lecture et actions.')}</p>
+          <p className="fx-sub">{t('Le connecteur MCP est inclus pour les comptes de la bêta. Ouvrez Réglages → IA & MCP, onglet MCP : si la rubrique n’apparaît pas, écrivez à l’équipe depuis « Donner mon avis », en bas de cette page. À la connexion de chaque assistant, vous choisissez les apps que vous lui confiez (Content Manager, Community Manager) et le niveau : lecture seule, ou lecture et actions.')}</p>
           <Link to={SETTINGS} className="vx-link">{t('Ouvrir Réglages → IA & MCP')} →</Link>
         </section>
 

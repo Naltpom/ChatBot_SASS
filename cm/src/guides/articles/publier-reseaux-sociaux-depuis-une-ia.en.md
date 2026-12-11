@@ -73,7 +73,7 @@ An assistant can get a time zone or an account wrong: always read the summary be
 
 ## What doesn't work yet
 
-- **The MCP server isn't open to every account yet.** It is built, and access is being opened account by account. If the MCP tab doesn't show up in Settings → AI & MCP, it isn't open for you yet.
+- **The MCP server is included for beta accounts.** If the MCP tab doesn't show up in Settings → AI & MCP, write to the team via [/avis](/avis).
 - **No files from your computer in a chat app**: you need a public URL, or an agent with a shell.
 - **No podcast episodes** through the assistant.
 - **Chapote CM doesn't generate visuals**: the assistant schedules what you give it.
@@ -87,7 +87,7 @@ Several scheduling tools now have their own MCP server. From their public pages,
 | Buffer | Buffer MCP ([MCP page](https://buffer.com/mcp)) | Every plan, Free included |
 | Metricool | Metricool MCP ([pricing](https://metricool.com/pricing/)) | Every plan, Free included |
 | Hootsuite | Hootsuite MCP connectors for ChatGPT, Claude, Gemini and Copilot ([plans](https://www.hootsuite.com/plans)) | Every plan; no free plan, from $69 a month billed annually |
-| Chapote CM | `https://cm.chapote.fr/mcp`, OAuth | Free during the beta; opened account by account |
+| Chapote CM | `https://cm.chapote.fr/mcp`, OAuth | Free during the beta; included for beta accounts |
 
 On December 4, 2026, Planable, Iconosquare, Publer and Vista Social kept their AI assistant or MCP connection for paid plans. Chapote CM's server covers both scheduling (Content Manager) and comments and messages (Community Manager), and you choose per app between read-only and read-and-act access. Detailed comparisons: [Chapote CM vs Metricool](/en/alternatives/metricool), [vs Buffer](/en/alternatives/buffer) and [vs Hootsuite](/en/alternatives/hootsuite).
 
@@ -105,7 +105,7 @@ The LLM is the model that understands your request and writes the answer, like t
 
 ### Is there a free social media MCP server?
 
-Yes. According to their pages checked on December 11, 2026, Buffer and Metricool include their MCP server on their free plans, and Chapote CM's is free during the beta, though it is opened account by account. Hootsuite's comes with paid plans only.
+Yes. According to their pages checked on December 11, 2026, Buffer and Metricool include their MCP server on their free plans, and Chapote CM's is free during the beta and included for beta accounts. Hootsuite's comes with paid plans only.
 
 ### Can ChatGPT post to Instagram?
 
